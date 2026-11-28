@@ -409,9 +409,11 @@ class KafkaStorageConsumer:
                 # Give the producer one short, bounded opportunity to fill a
                 # physical batch across polls. This keeps partition ownership,
                 # offset continuity and the original row/byte budgets intact.
-                # Never use the (potentially 60-second) Kafka poll wait here.
+                # Cap cross-poll accumulation at 200 ms. The capacity
+                # benchmark must validate this provisional bound against
+                # end-to-end latency and per-partition throughput.
                 coalesce_deadline = asyncio.get_running_loop().time() + min(
-                    limits.batch_wait_ms / 1000, 0.08
+                    limits.batch_wait_ms / 1000, 0.2
                 )
                 while rows < limits.batch_max_rows and byte_count < limits.batch_max_bytes:
                     try:
