@@ -1,0 +1,10 @@
+Initial fetch attempts before local verification:
+
+fatal: unable to access 'https://github.com/luoshaozhuo/wind-hub.git/': GnuTLS recv error (-110): The TLS connection was non-properly terminated.
+fatal: unable to access 'https://github.com/luoshaozhuo/wind-hub.git/': GnuTLS recv error (-110): The TLS connection was non-properly terminated.
+git -c http.version=HTTP/1.1 fetch ... timed out after 120s and subsequently exited 128.
+
+Local HEAD and cached origin/feat/storage-wide-table-completion-20261125 were both:
+a0e30d553b1946293ff1e2965e0e71d6a057eb14
+
+Final fetch before delivery succeeded; see fetch_final.log.

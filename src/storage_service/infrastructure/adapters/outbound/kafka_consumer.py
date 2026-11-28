@@ -423,9 +423,7 @@ class KafkaStorageConsumer:
                         if remaining <= 0:
                             break
                         try:
-                            candidate = await asyncio.wait_for(
-                                queue.get(), timeout=remaining
-                            )
+                            candidate = await asyncio.wait_for(queue.get(), timeout=remaining)
                         except TimeoutError:
                             break
                     if candidate is None:

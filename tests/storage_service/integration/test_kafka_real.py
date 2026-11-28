@@ -141,6 +141,9 @@ async def test_commit_timeout_replay_restart_and_rebalance_recovery(tmp_path: Pa
         assert ingestion.calls == [0]
         await asyncio.to_thread(stack.unpause, "kafka")
         await _wait_offset(admin, group, tp, 1)
+        async with asyncio.timeout(5):
+            while len(ingestion.calls) < 2:
+                await asyncio.sleep(0.01)
         assert ingestion.calls[:2] == [0, 0]
 
         # A real broker restart forces coordinator discovery and a new group

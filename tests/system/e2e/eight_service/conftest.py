@@ -228,7 +228,11 @@ class EightServiceHarness:
                 *arguments,
             ],
             cwd=SRC,
-            env={**os.environ, **self.env, "PYTHONPATH": f"{SRC}:{REPO_ROOT}"},
+            env={
+                **os.environ,
+                **self.env,
+                "PYTHONPATH": self.env.get("PYTHONPATH", f"{SRC}:{REPO_ROOT}"),
+            },
             capture_output=True,
             text=True,
             timeout=timeout,

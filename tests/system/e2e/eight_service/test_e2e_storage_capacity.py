@@ -334,6 +334,12 @@ def storage_wide_started(
     assert publish["status"] == "SUCCESS", publish
     harness.env["WIND_HUB_CONFIGURATION_REVISION"] = str(int(publish["data"]["revision_id"]))
     asyncio.run(_ensure_topic(harness.stack.kafka, "windhub.e2e.history"))
+    probe_path = os.environ.get("STORAGE_WIDE_PROBE_PATH")
+    if probe_path:
+        repository = Path(__file__).resolve().parents[4]
+        probe_pythonpath = str(repository / "tests" / "support" / "storage_capacity_probe")
+        harness.env["PYTHONPATH"] = f"{probe_pythonpath}:{repository / 'src'}:{repository}"
+        harness.env["STORAGE_WIDE_PROBE_PATH"] = str(Path(probe_path).resolve())
     harness.start("storage")
     harness.wait_targets("storage")
     return harness
