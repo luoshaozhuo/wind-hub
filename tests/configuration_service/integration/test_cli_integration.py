@@ -66,7 +66,9 @@ def test_configuration_cli_success_matrix(live: LiveConfiguration) -> None:
     assert int(published["data"]["revision_id"]) == 1
     assert published["data"]["file_count"] == 1
     replay = live.cli("config", "publish", "--root", str(root_v1))
-    assert replay["data"]["already_applied"] is True
+    # A fresh no-op publication is unchanged, not an idempotent replay: it must
+    # return the same revision without already_applied and without a broadcast.
+    assert replay["data"]["already_applied"] is False
     assert replay["data"]["revision_id"] == published["data"]["revision_id"]
 
     revision = live.cli("config", "revision")

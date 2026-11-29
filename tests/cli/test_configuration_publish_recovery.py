@@ -13,8 +13,10 @@ pytestmark = pytest.mark.contract
 
 
 def test_publish_same_request_id_recovers_after_commit_response_loss(
-    cli_env: Any, tmp_path: Any
+    cli_env: Any, tmp_path: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # The publish journal must never touch the real user HOME.
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     root = tmp_path / "root"
     services = root / "services"
     services.mkdir(parents=True)
@@ -59,6 +61,53 @@ def test_publish_same_request_id_recovers_after_commit_response_loss(
     assert first.exit_code == 0, first.stdout
 
     # Retry must replay the original stage/commit identities and recover revision 1.
+    retry = cli_env.invoke(*arguments)
+    assert retry.exit_code == 0, retry.stdout
+    assert retry.json()["data"]["revision_id"] == 1
+
+
+def test_publish_recovers_after_stage_response_loss(
+    cli_env: Any, tmp_path: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    root = tmp_path / "root"
+    (root / "services").mkdir(parents=True)
+    (root / "services" / "service_storage-main_v1.1.0.yaml").write_text(
+        "schema_version: 2\nfile_version: 1.1.0\nservice_id: storage-main\n",
+        encoding="utf-8",
+    )
+    state = {"revision": 0, "stage_failed": True}
+    service = "ConfigurationRepositoryService"
+
+    async def current(_request: Any, _context: Any) -> pb.GetCurrentRevisionResponse:
+        return pb.GetCurrentRevisionResponse(revision_id=state["revision"])
+
+    async def create(
+        request: pb.CreateCandidateRequest, context: Any
+    ) -> pb.CreateCandidateResponse:
+        # The first stage RPC is lost after the server commits the candidate.
+        if state["stage_failed"]:
+            state["stage_failed"] = False
+            await context.abort(grpc.StatusCode.UNAVAILABLE, "stage response lost")
+        return pb.CreateCandidateResponse(valid=True, candidate_id="candidate-stage")
+
+    async def commit(
+        _request: pb.PublishCandidateRequest, _context: Any
+    ) -> pb.PublishCandidateResponse:
+        state["revision"] = 1
+        return pb.PublishCandidateResponse(revision_id=1, already_applied=False)
+
+    for method, behavior in (
+        ("GetCurrentRevision", current),
+        ("CreateCandidate", create),
+        ("PublishCandidate", commit),
+    ):
+        cli_env.server.respond(cli_env.server.method_path(service, method), behavior)
+
+    arguments = ("config", "publish", "--root", str(root), "--request-id", "stage-recovery")
+    first = cli_env.invoke(*arguments)
+    assert first.exit_code == 3, first.stdout  # UNAVAILABLE maps to DEADLINE/UNKNOWN
+
     retry = cli_env.invoke(*arguments)
     assert retry.exit_code == 0, retry.stdout
     assert retry.json()["data"]["revision_id"] == 1

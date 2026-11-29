@@ -534,3 +534,32 @@ def test_service_v3_rejects_malformed_target_endpoint(endpoint: str) -> None:
             },
             schema,
         )
+
+
+def _number_schema() -> dict[str, object]:
+    return {
+        "type": "object",
+        "required": ["value"],
+        "properties": {
+            "value": {"type": "number", "minimum": 0.0, "maximum": 100.0},
+        },
+        "additionalProperties": False,
+    }
+
+
+def test_number_schema_accepts_inclusive_float_bounds() -> None:
+    schema = _number_schema()
+    for value in (0.0, 100.0, 42.5):
+        ConfigurationApplication._validate_schema({"value": value}, schema)
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+def test_number_schema_rejects_nonfinite_floats(value: float) -> None:
+    with pytest.raises(ValueError, match="non-finite number"):
+        ConfigurationApplication._validate_schema({"value": value}, _number_schema())
+
+
+@pytest.mark.parametrize("value", [-0.001, 100.001])
+def test_number_schema_rejects_out_of_range_floats(value: float) -> None:
+    with pytest.raises(ValueError, match="number outside allowed range"):
+        ConfigurationApplication._validate_schema({"value": value}, _number_schema())

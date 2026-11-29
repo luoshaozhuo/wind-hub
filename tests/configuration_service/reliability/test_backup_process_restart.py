@@ -89,11 +89,11 @@ def test_full_root_publish_survives_real_process_restarts(tmp_path) -> None:
         revision = live.cli("config", "revision")
         assert int(revision["data"]["revision_id"]) == 1
         live.cli("service", "restart", "configuration", "--yes")
-        # Replaying the identical manifest after restart is idempotent even
-        # without reusing the original request id (the CLI always addresses the
-        # current revision): no new revision is created.
+        # Republishing the identical manifest after restart without reusing the
+        # request id is a no-op, not an idempotent replay: the same revision is
+        # returned without already_applied and without creating a new revision.
         replay = live.cli("config", "publish", "--root", str(root))
-        assert replay["data"]["already_applied"] is True
+        assert replay["data"]["already_applied"] is False
         assert int(replay["data"]["revision_id"]) == 1
     finally:
         live.cli("service", "stop", "configuration", "--yes")

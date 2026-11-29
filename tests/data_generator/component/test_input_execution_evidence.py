@@ -333,3 +333,30 @@ async def test_idempotent_replay_returns_same_reserved_step(configs_root: Any) -
             )
     finally:
         await runtime.stop(generation_id, runtime.settings.revision)
+
+
+async def test_turbulence_intensity_is_not_runtime_writable(configs_root: Any) -> None:
+    runtime, generation_id = await _start_runtime(configs_root)
+    try:
+        # The weather field is configurable only through the immutable Scenario.
+        with pytest.raises(GeneratorError, match="non-writable.*turbulence_intensity"):
+            await runtime.update_inputs(
+                generation_id,
+                DEVICE_ID,
+                CALLER,
+                "request-turbulence",
+                b"fingerprint-turbulence",
+                {"turbulence_intensity": 0.5},
+            )
+        # Legitimate weather inputs remain writable on a weather-bound device.
+        step = await runtime.update_inputs(
+            generation_id,
+            DEVICE_ID,
+            CALLER,
+            "request-wind-mean",
+            b"fingerprint-wind",
+            {"wind_speed_mean": 11.0, "wind_direction": 90.0},
+        )
+        assert step > 0
+    finally:
+        await runtime.stop(generation_id, runtime.settings.revision)

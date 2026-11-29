@@ -46,6 +46,7 @@ class ScriptedGatewayService(gw_rpc.IndustrialGatewayServiceServicer):
         get_gateway_error: grpc.StatusCode | None = None,
         execute_error: grpc.StatusCode | None = None,
         query_error: grpc.StatusCode | None = None,
+        execute_response_request_id: str | None = None,
     ) -> None:
         self._execute_state = execute_state
         self._execute_accepted = execute_accepted
@@ -54,6 +55,7 @@ class ScriptedGatewayService(gw_rpc.IndustrialGatewayServiceServicer):
         self._get_gateway_error = get_gateway_error
         self._execute_error = execute_error
         self._query_error = query_error
+        self._execute_response_request_id = execute_response_request_id
         self.execute_calls: list[gw.SimulationCommandRequest] = []
         self.query_calls: list[gw.SimulationExecutionQuery] = []
 
@@ -83,7 +85,7 @@ class ScriptedGatewayService(gw_rpc.IndustrialGatewayServiceServicer):
         if self._execute_error is not None:
             await context.abort(self._execute_error, "scripted Execute failure")
         return gw.SimulationCommandResponse(
-            request_id=request.request_id,
+            request_id=self._execute_response_request_id or request.request_id,
             accepted=self._execute_accepted,
             execution_id="exec-1",
             state=self._execute_state,
@@ -266,22 +268,24 @@ async def test_execute_rpc_errors_are_classified_without_retry(
 
 
 @pytest.mark.parametrize(
-    ("status", "expected"),
+    "status",
     [
-        (grpc.StatusCode.ABORTED, WriteOutcome.CONFIRMED_FAILURE),
-        (grpc.StatusCode.ALREADY_EXISTS, WriteOutcome.CONFIRMED_FAILURE),
-        (grpc.StatusCode.UNAVAILABLE, WriteOutcome.UNKNOWN),
-        (grpc.StatusCode.DEADLINE_EXCEEDED, WriteOutcome.UNKNOWN),
+        grpc.StatusCode.ABORTED,
+        grpc.StatusCode.ALREADY_EXISTS,
+        grpc.StatusCode.UNAVAILABLE,
+        grpc.StatusCode.DEADLINE_EXCEEDED,
     ],
 )
-async def test_query_rpc_errors_are_classified_without_resubmission(
-    tmp_path: Path, status: grpc.StatusCode, expected: WriteOutcome
+async def test_query_rpc_errors_are_unknown_after_acceptance(
+    tmp_path: Path, status: grpc.StatusCode
 ) -> None:
+    # Once the command has been accepted, a query failure cannot prove
+    # command rejection; every code therefore settles UNKNOWN, never FAILED.
     service = ScriptedGatewayService(query_error=status)
     session, service, server = await _start(tmp_path, service)
     try:
         result = await session.write_authorized(_command(f"cmd-query-{status.name}"))
-        assert result.outcome is expected
+        assert result.outcome is WriteOutcome.UNKNOWN
         assert result.message == status.name
         assert len(service.execute_calls) == 1
         assert len(service.query_calls) == 1
@@ -308,6 +312,40 @@ async def test_confirmation_timeout_is_unknown_without_resubmission(tmp_path: Pa
         assert result.message in {"EXECUTION_CONFIRMATION_TIMEOUT", "PENDING"}
         assert len(service.execute_calls) == 1
         assert {call.request_id for call in service.execute_calls} == {"cmd-timeout"}
+    finally:
+        await session.close()
+        await server.stop(1.0)
+
+
+async def test_execute_response_request_id_mismatch_is_unknown(tmp_path: Path) -> None:
+    service = ScriptedGatewayService(execute_response_request_id="wrong-request-id")
+    session, service, server = await _start(tmp_path, service)
+    try:
+        result = await session.write_authorized(_command("cmd-exec-mismatch"))
+        assert result.outcome is WriteOutcome.UNKNOWN
+        assert result.message == "SIMULATION_REQUEST_ID_MISMATCH"
+        assert len(service.execute_calls) == 1
+        assert service.query_calls == []
+    finally:
+        await session.close()
+        await server.stop(1.0)
+
+
+async def test_query_response_request_id_mismatch_is_unknown(tmp_path: Path) -> None:
+    service = ScriptedGatewayService(
+        evidence=[
+            gw.SimulationCommandResponse(
+                request_id="wrong-query-id", accepted=True, state="APPLIED"
+            )
+        ]
+    )
+    session, service, server = await _start(tmp_path, service)
+    try:
+        result = await session.write_authorized(_command("cmd-query-mismatch"))
+        assert result.outcome is WriteOutcome.UNKNOWN
+        assert result.message == "SIMULATION_REQUEST_ID_MISMATCH"
+        assert len(service.execute_calls) == 1
+        assert len(service.query_calls) == 1
     finally:
         await session.close()
         await server.stop(1.0)

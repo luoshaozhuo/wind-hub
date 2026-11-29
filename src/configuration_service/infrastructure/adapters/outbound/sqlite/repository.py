@@ -734,7 +734,6 @@ class SQLiteRepository:
                 and old_selection == selected_ids
             ):
                 revision_id = expected_revision
-                unchanged = True
             else:
                 connection.execute(
                     "INSERT INTO revisions (parent_revision_id, publisher, request_id, created_at) "
@@ -763,7 +762,6 @@ class SQLiteRepository:
                         "INSERT INTO revision_members VALUES (?, ?, ?)",
                         (revision_id, document_id, version.version_id),
                     )
-                unchanged = False
             connection.execute(
                 "UPDATE candidates SET status = 'PUBLISHED' WHERE candidate_id = ?",
                 (candidate_id,),

@@ -168,9 +168,7 @@ class GatewaySimulationSession:
                 )
             except grpc.aio.AioRpcError as exc:
                 # Once accepted, a query failure cannot prove command rejection.
-                return ProtocolWriteResult(
-                    spec.point_id, WriteOutcome.UNKNOWN, exc.code().name
-                )
+                return ProtocolWriteResult(spec.point_id, WriteOutcome.UNKNOWN, exc.code().name)
             if response.request_id != command.command_id:
                 return ProtocolWriteResult(
                     spec.point_id, WriteOutcome.UNKNOWN, "SIMULATION_REQUEST_ID_MISMATCH"
