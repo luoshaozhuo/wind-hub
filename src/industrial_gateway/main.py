@@ -156,12 +156,14 @@ def main() -> int:
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO)
-    config = load_gateway(args.config, project_root=args.project_root)
     if args.check:
-        # Runtime construction validates adapter capabilities without binding.
+        # Offline check validates only the explicit local bootstrap selection.
+        config = load_gateway(args.config, project_root=args.project_root)
         assemble_gateway(config)
         logger.info("Gateway v1 config valid: %d servers", len(config.servers))
         return 0
+    # Normal startup must select the active Repository closure before loading
+    # runtime Service/Instance files; an old bootstrap is identity only.
     asyncio.run(run(args.config, project_root=args.project_root))
     return 0
 
