@@ -133,6 +133,10 @@ class GatewaySimulationSession:
         except grpc.aio.AioRpcError as exc:
             # Deterministic Gateway rejections are failures; I/O stays UNKNOWN.
             return _rpc_error_result(spec.point_id, exc)
+        if response.request_id != command.command_id:
+            return ProtocolWriteResult(
+                spec.point_id, WriteOutcome.UNKNOWN, "SIMULATION_REQUEST_ID_MISMATCH"
+            )
         if not response.accepted and response.state == "REJECTED":
             return ProtocolWriteResult(
                 spec.point_id, WriteOutcome.CONFIRMED_FAILURE, response.error_code
@@ -163,7 +167,14 @@ class GatewaySimulationSession:
                     metadata=self._metadata,
                 )
             except grpc.aio.AioRpcError as exc:
-                return _rpc_error_result(spec.point_id, exc)
+                # Once accepted, a query failure cannot prove command rejection.
+                return ProtocolWriteResult(
+                    spec.point_id, WriteOutcome.UNKNOWN, exc.code().name
+                )
+            if response.request_id != command.command_id:
+                return ProtocolWriteResult(
+                    spec.point_id, WriteOutcome.UNKNOWN, "SIMULATION_REQUEST_ID_MISMATCH"
+                )
         if response.accepted and response.state == "APPLIED":
             return ProtocolWriteResult(spec.point_id, WriteOutcome.CONFIRMED_SUCCESS)
         if not response.accepted and response.state == "REJECTED":
