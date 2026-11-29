@@ -17,6 +17,7 @@ from google.protobuf.json_format import MessageToDict
 
 from contracts import configuration_repository_pb2 as pb
 from contracts import configuration_repository_pb2_grpc as rpc
+from core.configuration.deployment import closure_sha256
 from core.configuration.publication_identity import (
     resolve_publication_identity,
     validate_relative_path,
@@ -487,22 +488,48 @@ def service_bundle(
             metadata=runtime().get_rpc_metadata(service, "GetServiceConfigBundle"),
         )
         files: list[dict[str, str]] = []
+        manifest = hashlib.sha256()
+        identities: list[tuple[str, str, str, str]] = []
+        seen_paths: set[str] = set()
+        total_bytes = 0
         for document in response.files:
-            validate_relative_path(document.relative_path)
+            name = document.relative_path
+            validate_relative_path(name)
+            if name in seen_paths:
+                raise RuntimeError("duplicate Service closure YAML path")
+            seen_paths.add(name)
             if hashlib.sha256(document.yaml_bytes).hexdigest() != document.yaml_sha256:
                 raise RuntimeError("Service closure YAML digest mismatch")
+            for value in (name, document.version_id, document.yaml_sha256):
+                encoded = value.encode("utf-8")
+                manifest.update(len(encoded).to_bytes(4, "big"))
+                manifest.update(encoded)
+            total_bytes += len(document.yaml_bytes)
+            identities.append(
+                (
+                    document.config_id.config_type,
+                    document.config_id.config_id,
+                    document.file_version,
+                    document.content_sha256,
+                )
+            )
             files.append(
                 {
                     "config_type": document.config_id.config_type,
                     "config_id": document.config_id.config_id,
                     "file_version": document.file_version,
                     "version_id": document.version_id,
-                    "relative_path": document.relative_path,
+                    "relative_path": name,
                     "yaml_sha256": document.yaml_sha256,
                 }
             )
-        if not files or not response.target_revision or not response.manifest_sha256:
-            raise RuntimeError("incomplete authoritative Service closure")
+        if (
+            not files
+            or manifest.hexdigest() != response.manifest_sha256
+            or total_bytes != response.total_bytes
+            or closure_sha256(deployment_id, service_id, identities) != response.target_revision
+        ):
+            raise RuntimeError("Service closure manifest, size or target revision mismatch")
         return {
             "deployment_id": deployment_id,
             "service_id": service_id,
