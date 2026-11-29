@@ -302,6 +302,22 @@ class Runtime:
                 engine.set_inputs(device, model)
         generation.current_step = step
 
+    def _prune_terminal_generations(self) -> None:
+        """Bound retained read-only generation evidence without retiring ownership."""
+        maximum = 1024
+        if len(self.generations) < maximum:
+            return
+        for generation_id, generation in tuple(self.generations.items()):
+            if len(self.generations) < maximum:
+                break
+            if generation_id == self._active or generation.actual_state not in {
+                "COMPLETED", "FAILED", "STOPPED",
+            }:
+                continue
+            if self._blocked(generation):
+                continue
+            self.generations.pop(generation_id, None)
+
     async def start(
         self,
         scenario_id: str,
@@ -312,6 +328,7 @@ class Runtime:
             if revision and revision != self.settings.revision:
                 raise GeneratorError("expected_revision mismatch")
             self._reconcile_locked()
+            self._prune_terminal_generations()
             if self._active is not None:
                 active = self.generations[self._active]
                 raise GeneratorError(
