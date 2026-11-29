@@ -36,7 +36,7 @@ _CONFIG_SOURCES = {
 }
 
 _BASE_SERVICE: dict[str, Any] = {
-    "schema_version": 2,
+    "schema_version": 6,
     "file_version": "1.0.0",
     "service_id": "sink-west",
     "wind_farm_id": "farm-a",
@@ -96,7 +96,7 @@ _BASE_SERVICE: dict[str, Any] = {
         "replay_max_inflight": 1,
         "replay_max_rate_per_second": 50,
         "replay_starvation_alarm_seconds": 300,
-        "dedup_key": "sample_id",
+        "dedup_key": "batch_id",
     },
     "metrics": {
         "metrics_compute_interval_ms": 1000,
@@ -145,7 +145,7 @@ _REDIS_TEMPLATE = {
 }
 
 _KAFKA_TEMPLATE = {
-    "schema_version": 1,
+    "schema_version": 2,
     "file_version": "1.0.0",
     "template_id": "kafka_history",
     "kind": "kafka",
@@ -200,10 +200,35 @@ _RELIABLE_DELIVERY_TEMPLATE = {
 }
 
 
+# Mirrors configs/templates/sinks/sink_gateway_realtime_v1.1.0.yaml: Realtime
+# only, target-lease fenced UpdateVariables; endpoint/gateway_id come from the
+# Sink instance. Fixture version stays 1.0.0 like the other flat templates.
+_GATEWAY_TEMPLATE = {
+    "schema_version": 1,
+    "file_version": "1.0.0",
+    "template_id": "gateway_realtime",
+    "kind": "gateway",
+    "capabilities": {
+        "realtime": True,
+        "reliable": False,
+        "idempotent": False,
+        "supports_concurrent_write": False,
+        "max_safe_inflight": 1,
+    },
+    "connection": {},
+    "output": {
+        "write_timeout_ms": 2000,
+        "lease_ms": 15000,
+        "max_batch_size": 500,
+    },
+}
+
+
 def template_doc(name: str) -> dict[str, Any]:
     mapping = {
         "redis_realtime": _REDIS_TEMPLATE,
         "kafka_history": _KAFKA_TEMPLATE,
+        "gateway_realtime": _GATEWAY_TEMPLATE,
         "realtime_power": _REALTIME_DELIVERY_TEMPLATE,
         "reliable_history": _RELIABLE_DELIVERY_TEMPLATE,
     }
@@ -215,6 +240,7 @@ def template_path(name: str, version: str = "1.0.0") -> str:
     family = {
         "redis_realtime": "sinks",
         "kafka_history": "sinks",
+        "gateway_realtime": "sinks",
         "realtime_power": "deliveries",
         "reliable_history": "deliveries",
     }[name]
