@@ -1,0 +1,1661 @@
+FFFFFFFFFFFFFFFFFFFFFFFFFFFFFF.FFFFFF............FFFFFFFFFF...........   [100%]
+=================================== FAILURES ===================================
+_ test_kafka_target_uses_only_preencoded_interface_with_byte_identical_payloads _
+
+    def test_kafka_target_uses_only_preencoded_interface_with_byte_identical_payloads() -> None:
+        adapter = _RecordingAdapter()
+>       port = _port(kafka_target=True, adapter=adapter)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/sink_service/component/test_b1_encoded_kafka_delivery.py:164: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/sink_service/component/test_b1_encoded_kafka_delivery.py:125: in _port
+    snapshot = validate_snapshot(snapshot_files(_docs()))
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/sink_service/infrastructure/config_io.py:82: in validate_snapshot
+    docs = {item.path: _yaml_doc(item) for item in files}
+                       ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+item = SnapshotFile(path='configs/services/service_sink-west_v1.0.0.yaml', content=b'schema_version: 2\nfile_version: 1.0.0\n..._time_buckets: 120\n  overrun_policy: skip\nconfig_sync:\n  apply_timeout_ms: 10000\nshutdown:\n  grace_seconds: 10\n')
+
+    def _yaml_doc(item: SnapshotFile) -> dict[str, Any]:
+        try:
+            decoded = item.content.decode("utf-8", errors="strict")
+            raw = parse_yaml(decoded)
+        except (UnicodeError, ConfigOperationError) as exc:
+            raise ConfigurationError(f"{item.path}: invalid YAML") from exc
+        doc = expect_mapping(raw, item.path)
+        if item.path.startswith("configs/services/service_"):
+            if type(doc.get("schema_version")) is not int or doc["schema_version"] != 6:
+>               raise ConfigurationError("Sink Service requires token-security schema")
+E               sink_service.domain.config.ConfigurationError: Sink Service requires token-security schema
+
+src/sink_service/infrastructure/config_io.py:41: ConfigurationError
+______ test_more_than_500_points_split_with_heartbeat_between_subbatches _______
+
+    def test_more_than_500_points_split_with_heartbeat_between_subbatches() -> None:
+        adapter = _RecordingAdapter()
+>       port = _port(kafka_target=True, adapter=adapter)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/sink_service/component/test_b1_encoded_kafka_delivery.py:188: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/sink_service/component/test_b1_encoded_kafka_delivery.py:125: in _port
+    snapshot = validate_snapshot(snapshot_files(_docs()))
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/sink_service/infrastructure/config_io.py:82: in validate_snapshot
+    docs = {item.path: _yaml_doc(item) for item in files}
+                       ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+item = SnapshotFile(path='configs/services/service_sink-west_v1.0.0.yaml', content=b'schema_version: 2\nfile_version: 1.0.0\n..._time_buckets: 120\n  overrun_policy: skip\nconfig_sync:\n  apply_timeout_ms: 10000\nshutdown:\n  grace_seconds: 10\n')
+
+    def _yaml_doc(item: SnapshotFile) -> dict[str, Any]:
+        try:
+            decoded = item.content.decode("utf-8", errors="strict")
+            raw = parse_yaml(decoded)
+        except (UnicodeError, ConfigOperationError) as exc:
+            raise ConfigurationError(f"{item.path}: invalid YAML") from exc
+        doc = expect_mapping(raw, item.path)
+        if item.path.startswith("configs/services/service_"):
+            if type(doc.get("schema_version")) is not int or doc["schema_version"] != 6:
+>               raise ConfigurationError("Sink Service requires token-security schema")
+E               sink_service.domain.config.ConfigurationError: Sink Service requires token-security schema
+
+src/sink_service/infrastructure/config_io.py:41: ConfigurationError
+____________ test_non_kafka_target_never_calls_preencoded_interface ____________
+
+    def test_non_kafka_target_never_calls_preencoded_interface() -> None:
+        adapter = _LegacyOnlyAdapter()
+>       port = _port(kafka_target=False, adapter=adapter)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/sink_service/component/test_b1_encoded_kafka_delivery.py:208: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/sink_service/component/test_b1_encoded_kafka_delivery.py:125: in _port
+    snapshot = validate_snapshot(snapshot_files(_docs()))
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/sink_service/infrastructure/config_io.py:82: in validate_snapshot
+    docs = {item.path: _yaml_doc(item) for item in files}
+                       ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+item = SnapshotFile(path='configs/services/service_sink-west_v1.0.0.yaml', content=b'schema_version: 2\nfile_version: 1.0.0\n..._time_buckets: 120\n  overrun_policy: skip\nconfig_sync:\n  apply_timeout_ms: 10000\nshutdown:\n  grace_seconds: 10\n')
+
+    def _yaml_doc(item: SnapshotFile) -> dict[str, Any]:
+        try:
+            decoded = item.content.decode("utf-8", errors="strict")
+            raw = parse_yaml(decoded)
+        except (UnicodeError, ConfigOperationError) as exc:
+            raise ConfigurationError(f"{item.path}: invalid YAML") from exc
+        doc = expect_mapping(raw, item.path)
+        if item.path.startswith("configs/services/service_"):
+            if type(doc.get("schema_version")) is not int or doc["schema_version"] != 6:
+>               raise ConfigurationError("Sink Service requires token-security schema")
+E               sink_service.domain.config.ConfigurationError: Sink Service requires token-security schema
+
+src/sink_service/infrastructure/config_io.py:41: ConfigurationError
+__________ test_point_selector_filters_before_encoding_and_accounting __________
+
+    def test_point_selector_filters_before_encoding_and_accounting() -> None:
+>       snapshot = validate_snapshot(snapshot_files(_docs(points=["p001", "p002"])))
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/sink_service/component/test_b1_encoded_kafka_delivery.py:217: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/sink_service/infrastructure/config_io.py:82: in validate_snapshot
+    docs = {item.path: _yaml_doc(item) for item in files}
+                       ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+item = SnapshotFile(path='configs/services/service_sink-west_v1.0.0.yaml', content=b'schema_version: 2\nfile_version: 1.0.0\n..._time_buckets: 120\n  overrun_policy: skip\nconfig_sync:\n  apply_timeout_ms: 10000\nshutdown:\n  grace_seconds: 10\n')
+
+    def _yaml_doc(item: SnapshotFile) -> dict[str, Any]:
+        try:
+            decoded = item.content.decode("utf-8", errors="strict")
+            raw = parse_yaml(decoded)
+        except (UnicodeError, ConfigOperationError) as exc:
+            raise ConfigurationError(f"{item.path}: invalid YAML") from exc
+        doc = expect_mapping(raw, item.path)
+        if item.path.startswith("configs/services/service_"):
+            if type(doc.get("schema_version")) is not int or doc["schema_version"] != 6:
+>               raise ConfigurationError("Sink Service requires token-security schema")
+E               sink_service.domain.config.ConfigurationError: Sink Service requires token-security schema
+
+src/sink_service/infrastructure/config_io.py:41: ConfigurationError
+_______________ test_adapter_failure_is_not_reported_as_success ________________
+
+    def test_adapter_failure_is_not_reported_as_success() -> None:
+        failure = BatchOutcome((), (), "Kafka sample 2 not queued: boom")
+        adapter = _RecordingAdapter(outcome=failure)
+>       port = _port(kafka_target=True, adapter=adapter)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/sink_service/component/test_b1_encoded_kafka_delivery.py:236: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/sink_service/component/test_b1_encoded_kafka_delivery.py:125: in _port
+    snapshot = validate_snapshot(snapshot_files(_docs()))
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/sink_service/infrastructure/config_io.py:82: in validate_snapshot
+    docs = {item.path: _yaml_doc(item) for item in files}
+                       ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+item = SnapshotFile(path='configs/services/service_sink-west_v1.0.0.yaml', content=b'schema_version: 2\nfile_version: 1.0.0\n..._time_buckets: 120\n  overrun_policy: skip\nconfig_sync:\n  apply_timeout_ms: 10000\nshutdown:\n  grace_seconds: 10\n')
+
+    def _yaml_doc(item: SnapshotFile) -> dict[str, Any]:
+        try:
+            decoded = item.content.decode("utf-8", errors="strict")
+            raw = parse_yaml(decoded)
+        except (UnicodeError, ConfigOperationError) as exc:
+            raise ConfigurationError(f"{item.path}: invalid YAML") from exc
+        doc = expect_mapping(raw, item.path)
+        if item.path.startswith("configs/services/service_"):
+            if type(doc.get("schema_version")) is not int or doc["schema_version"] != 6:
+>               raise ConfigurationError("Sink Service requires token-security schema")
+E               sink_service.domain.config.ConfigurationError: Sink Service requires token-security schema
+
+src/sink_service/infrastructure/config_io.py:41: ConfigurationError
+___________ test_kafka_target_rejects_permanent_point_classification ___________
+
+    def test_kafka_target_rejects_permanent_point_classification() -> None:
+        outcome = BatchOutcome(
+            delivered=(0,),
+            settled=(0, 1),
+            error="",
+            successful_attempts=1,
+            permanent=(1,),
+        )
+        adapter = _RecordingAdapter(outcome=outcome)
+>       port = _port(kafka_target=True, adapter=adapter)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/sink_service/component/test_b1_encoded_kafka_delivery.py:252: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/sink_service/component/test_b1_encoded_kafka_delivery.py:125: in _port
+    snapshot = validate_snapshot(snapshot_files(_docs()))
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/sink_service/infrastructure/config_io.py:82: in validate_snapshot
+    docs = {item.path: _yaml_doc(item) for item in files}
+                       ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+item = SnapshotFile(path='configs/services/service_sink-west_v1.0.0.yaml', content=b'schema_version: 2\nfile_version: 1.0.0\n..._time_buckets: 120\n  overrun_policy: skip\nconfig_sync:\n  apply_timeout_ms: 10000\nshutdown:\n  grace_seconds: 10\n')
+
+    def _yaml_doc(item: SnapshotFile) -> dict[str, Any]:
+        try:
+            decoded = item.content.decode("utf-8", errors="strict")
+            raw = parse_yaml(decoded)
+        except (UnicodeError, ConfigOperationError) as exc:
+            raise ConfigurationError(f"{item.path}: invalid YAML") from exc
+        doc = expect_mapping(raw, item.path)
+        if item.path.startswith("configs/services/service_"):
+            if type(doc.get("schema_version")) is not int or doc["schema_version"] != 6:
+>               raise ConfigurationError("Sink Service requires token-security schema")
+E               sink_service.domain.config.ConfigurationError: Sink Service requires token-security schema
+
+src/sink_service/infrastructure/config_io.py:41: ConfigurationError
+__________________ test_unknown_outcome_falls_back_to_settle ___________________
+
+    def test_unknown_outcome_falls_back_to_settle() -> None:
+        class _UncertainAdapter(_RecordingAdapter):
+            async def write_encoded_batch(
+                self, payloads: tuple[bytes, ...], *, key: bytes, stripe: int
+            ) -> BatchOutcome:
+                self.encoded_calls.append((payloads, key, stripe))
+                return BatchOutcome((), (), "Sink I/O result uncertain; waiting for settlement")
+    
+        adapter = _UncertainAdapter()
+>       port = _port(kafka_target=True, adapter=adapter)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/sink_service/component/test_b1_encoded_kafka_delivery.py:267: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/sink_service/component/test_b1_encoded_kafka_delivery.py:125: in _port
+    snapshot = validate_snapshot(snapshot_files(_docs()))
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/sink_service/infrastructure/config_io.py:82: in validate_snapshot
+    docs = {item.path: _yaml_doc(item) for item in files}
+                       ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+item = SnapshotFile(path='configs/services/service_sink-west_v1.0.0.yaml', content=b'schema_version: 2\nfile_version: 1.0.0\n..._time_buckets: 120\n  overrun_policy: skip\nconfig_sync:\n  apply_timeout_ms: 10000\nshutdown:\n  grace_seconds: 10\n')
+
+    def _yaml_doc(item: SnapshotFile) -> dict[str, Any]:
+        try:
+            decoded = item.content.decode("utf-8", errors="strict")
+            raw = parse_yaml(decoded)
+        except (UnicodeError, ConfigOperationError) as exc:
+            raise ConfigurationError(f"{item.path}: invalid YAML") from exc
+        doc = expect_mapping(raw, item.path)
+        if item.path.startswith("configs/services/service_"):
+            if type(doc.get("schema_version")) is not int or doc["schema_version"] != 6:
+>               raise ConfigurationError("Sink Service requires token-security schema")
+E               sink_service.domain.config.ConfigurationError: Sink Service requires token-security schema
+
+src/sink_service/infrastructure/config_io.py:41: ConfigurationError
+_____________ test_push_validates_and_stages_without_mutating_disk _____________
+
+tmp_path = PosixPath('/tmp/pytest-of-luo/pytest-89/test_push_validates_and_stages0')
+
+    async def test_push_validates_and_stages_without_mutating_disk(tmp_path: Path) -> None:
+>       manager, _registry, _store, initial, _ports = await _wired_writer(tmp_path)
+                                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/sink_service/component/test_config_snapshot.py:127: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/sink_service/component/test_config_snapshot.py:109: in _wired_writer
+    initial = validate_snapshot(snapshot_files(docs))
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/sink_service/infrastructure/config_io.py:82: in validate_snapshot
+    docs = {item.path: _yaml_doc(item) for item in files}
+                       ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+item = SnapshotFile(path='configs/services/service_sink-west_v1.0.0.yaml', content=b'schema_version: 2\nfile_version: 1.0.0\n..._time_buckets: 120\n  overrun_policy: skip\nconfig_sync:\n  apply_timeout_ms: 10000\nshutdown:\n  grace_seconds: 10\n')
+
+    def _yaml_doc(item: SnapshotFile) -> dict[str, Any]:
+        try:
+            decoded = item.content.decode("utf-8", errors="strict")
+            raw = parse_yaml(decoded)
+        except (UnicodeError, ConfigOperationError) as exc:
+            raise ConfigurationError(f"{item.path}: invalid YAML") from exc
+        doc = expect_mapping(raw, item.path)
+        if item.path.startswith("configs/services/service_"):
+            if type(doc.get("schema_version")) is not int or doc["schema_version"] != 6:
+>               raise ConfigurationError("Sink Service requires token-security schema")
+E               sink_service.domain.config.ConfigurationError: Sink Service requires token-security schema
+
+src/sink_service/infrastructure/config_io.py:41: ConfigurationError
+___________________ test_stale_expected_revision_aborts_push ___________________
+
+tmp_path = PosixPath('/tmp/pytest-of-luo/pytest-89/test_stale_expected_revision_a0')
+
+    async def test_stale_expected_revision_aborts_push(tmp_path: Path) -> None:
+>       manager, *_ = await _wired_writer(tmp_path)
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/sink_service/component/test_config_snapshot.py:145: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/sink_service/component/test_config_snapshot.py:109: in _wired_writer
+    initial = validate_snapshot(snapshot_files(docs))
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/sink_service/infrastructure/config_io.py:82: in validate_snapshot
+    docs = {item.path: _yaml_doc(item) for item in files}
+                       ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+item = SnapshotFile(path='configs/services/service_sink-west_v1.0.0.yaml', content=b'schema_version: 2\nfile_version: 1.0.0\n..._time_buckets: 120\n  overrun_policy: skip\nconfig_sync:\n  apply_timeout_ms: 10000\nshutdown:\n  grace_seconds: 10\n')
+
+    def _yaml_doc(item: SnapshotFile) -> dict[str, Any]:
+        try:
+            decoded = item.content.decode("utf-8", errors="strict")
+            raw = parse_yaml(decoded)
+        except (UnicodeError, ConfigOperationError) as exc:
+            raise ConfigurationError(f"{item.path}: invalid YAML") from exc
+        doc = expect_mapping(raw, item.path)
+        if item.path.startswith("configs/services/service_"):
+            if type(doc.get("schema_version")) is not int or doc["schema_version"] != 6:
+>               raise ConfigurationError("Sink Service requires token-security schema")
+E               sink_service.domain.config.ConfigurationError: Sink Service requires token-security schema
+
+src/sink_service/infrastructure/config_io.py:41: ConfigurationError
+__________________ test_invalid_candidate_is_invalid_argument __________________
+
+tmp_path = PosixPath('/tmp/pytest-of-luo/pytest-89/test_invalid_candidate_is_inva0')
+
+    async def test_invalid_candidate_is_invalid_argument(tmp_path: Path) -> None:
+>       manager, _r, _s, initial, _p = await _wired_writer(tmp_path)
+                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/sink_service/component/test_config_snapshot.py:151: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/sink_service/component/test_config_snapshot.py:109: in _wired_writer
+    initial = validate_snapshot(snapshot_files(docs))
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/sink_service/infrastructure/config_io.py:82: in validate_snapshot
+    docs = {item.path: _yaml_doc(item) for item in files}
+                       ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+item = SnapshotFile(path='configs/services/service_sink-west_v1.0.0.yaml', content=b'schema_version: 2\nfile_version: 1.0.0\n..._time_buckets: 120\n  overrun_policy: skip\nconfig_sync:\n  apply_timeout_ms: 10000\nshutdown:\n  grace_seconds: 10\n')
+
+    def _yaml_doc(item: SnapshotFile) -> dict[str, Any]:
+        try:
+            decoded = item.content.decode("utf-8", errors="strict")
+            raw = parse_yaml(decoded)
+        except (UnicodeError, ConfigOperationError) as exc:
+            raise ConfigurationError(f"{item.path}: invalid YAML") from exc
+        doc = expect_mapping(raw, item.path)
+        if item.path.startswith("configs/services/service_"):
+            if type(doc.get("schema_version")) is not int or doc["schema_version"] != 6:
+>               raise ConfigurationError("Sink Service requires token-security schema")
+E               sink_service.domain.config.ConfigurationError: Sink Service requires token-security schema
+
+src/sink_service/infrastructure/config_io.py:41: ConfigurationError
+________________________ test_reader_rejects_mutations _________________________
+
+tmp_path = PosixPath('/tmp/pytest-of-luo/pytest-89/test_reader_rejects_mutations0')
+
+    async def test_reader_rejects_mutations(tmp_path: Path) -> None:
+        docs = snapshot_docs(config_root=str(tmp_path))
+        write_tree(tmp_path, docs)
+>       initial = validate_snapshot(snapshot_files(docs))
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/sink_service/component/test_config_snapshot.py:162: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/sink_service/infrastructure/config_io.py:82: in validate_snapshot
+    docs = {item.path: _yaml_doc(item) for item in files}
+                       ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+item = SnapshotFile(path='configs/services/service_sink-west_v1.0.0.yaml', content=b'schema_version: 2\nfile_version: 1.0.0\n..._time_buckets: 120\n  overrun_policy: skip\nconfig_sync:\n  apply_timeout_ms: 10000\nshutdown:\n  grace_seconds: 10\n')
+
+    def _yaml_doc(item: SnapshotFile) -> dict[str, Any]:
+        try:
+            decoded = item.content.decode("utf-8", errors="strict")
+            raw = parse_yaml(decoded)
+        except (UnicodeError, ConfigOperationError) as exc:
+            raise ConfigurationError(f"{item.path}: invalid YAML") from exc
+        doc = expect_mapping(raw, item.path)
+        if item.path.startswith("configs/services/service_"):
+            if type(doc.get("schema_version")) is not int or doc["schema_version"] != 6:
+>               raise ConfigurationError("Sink Service requires token-security schema")
+E               sink_service.domain.config.ConfigurationError: Sink Service requires token-security schema
+
+src/sink_service/infrastructure/config_io.py:41: ConfigurationError
+______________________ test_candidate_capacity_and_expiry ______________________
+
+tmp_path = PosixPath('/tmp/pytest-of-luo/pytest-89/test_candidate_capacity_and_ex0')
+
+    async def test_candidate_capacity_and_expiry(tmp_path: Path) -> None:
+        import datetime as dt
+    
+>       manager, _r, _s, initial, _p = await _wired_writer(tmp_path)
+                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/sink_service/component/test_config_snapshot.py:173: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/sink_service/component/test_config_snapshot.py:109: in _wired_writer
+    initial = validate_snapshot(snapshot_files(docs))
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/sink_service/infrastructure/config_io.py:82: in validate_snapshot
+    docs = {item.path: _yaml_doc(item) for item in files}
+                       ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+item = SnapshotFile(path='configs/services/service_sink-west_v1.0.0.yaml', content=b'schema_version: 2\nfile_version: 1.0.0\n..._time_buckets: 120\n  overrun_policy: skip\nconfig_sync:\n  apply_timeout_ms: 10000\nshutdown:\n  grace_seconds: 10\n')
+
+    def _yaml_doc(item: SnapshotFile) -> dict[str, Any]:
+        try:
+            decoded = item.content.decode("utf-8", errors="strict")
+            raw = parse_yaml(decoded)
+        except (UnicodeError, ConfigOperationError) as exc:
+            raise ConfigurationError(f"{item.path}: invalid YAML") from exc
+        doc = expect_mapping(raw, item.path)
+        if item.path.startswith("configs/services/service_"):
+            if type(doc.get("schema_version")) is not int or doc["schema_version"] != 6:
+>               raise ConfigurationError("Sink Service requires token-security schema")
+E               sink_service.domain.config.ConfigurationError: Sink Service requires token-security schema
+
+src/sink_service/infrastructure/config_io.py:41: ConfigurationError
+____________ test_apply_commits_and_advances_runtime_when_converged ____________
+
+tmp_path = PosixPath('/tmp/pytest-of-luo/pytest-89/test_apply_commits_and_advance0')
+
+    async def test_apply_commits_and_advances_runtime_when_converged(tmp_path: Path) -> None:
+>       manager, registry, _store, initial, ports = await _wired_writer(tmp_path)
+                                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/sink_service/component/test_config_snapshot.py:190: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/sink_service/component/test_config_snapshot.py:109: in _wired_writer
+    initial = validate_snapshot(snapshot_files(docs))
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/sink_service/infrastructure/config_io.py:82: in validate_snapshot
+    docs = {item.path: _yaml_doc(item) for item in files}
+                       ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+item = SnapshotFile(path='configs/services/service_sink-west_v1.0.0.yaml', content=b'schema_version: 2\nfile_version: 1.0.0\n..._time_buckets: 120\n  overrun_policy: skip\nconfig_sync:\n  apply_timeout_ms: 10000\nshutdown:\n  grace_seconds: 10\n')
+
+    def _yaml_doc(item: SnapshotFile) -> dict[str, Any]:
+        try:
+            decoded = item.content.decode("utf-8", errors="strict")
+            raw = parse_yaml(decoded)
+        except (UnicodeError, ConfigOperationError) as exc:
+            raise ConfigurationError(f"{item.path}: invalid YAML") from exc
+        doc = expect_mapping(raw, item.path)
+        if item.path.startswith("configs/services/service_"):
+            if type(doc.get("schema_version")) is not int or doc["schema_version"] != 6:
+>               raise ConfigurationError("Sink Service requires token-security schema")
+E               sink_service.domain.config.ConfigurationError: Sink Service requires token-security schema
+
+src/sink_service/infrastructure/config_io.py:41: ConfigurationError
+_______________ test_start_desired_change_converges_and_advances _______________
+
+tmp_path = PosixPath('/tmp/pytest-of-luo/pytest-89/test_start_desired_change_conv0')
+
+    async def test_start_desired_change_converges_and_advances(tmp_path: Path) -> None:
+        # Regression: a desired-only signature change must report convergence.
+>       manager, registry, _store, initial, ports = await _wired_writer(tmp_path)
+                                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/sink_service/component/test_config_snapshot.py:210: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/sink_service/component/test_config_snapshot.py:109: in _wired_writer
+    initial = validate_snapshot(snapshot_files(docs))
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/sink_service/infrastructure/config_io.py:82: in validate_snapshot
+    docs = {item.path: _yaml_doc(item) for item in files}
+                       ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+item = SnapshotFile(path='configs/services/service_sink-west_v1.0.0.yaml', content=b'schema_version: 2\nfile_version: 1.0.0\n..._time_buckets: 120\n  overrun_policy: skip\nconfig_sync:\n  apply_timeout_ms: 10000\nshutdown:\n  grace_seconds: 10\n')
+
+    def _yaml_doc(item: SnapshotFile) -> dict[str, Any]:
+        try:
+            decoded = item.content.decode("utf-8", errors="strict")
+            raw = parse_yaml(decoded)
+        except (UnicodeError, ConfigOperationError) as exc:
+            raise ConfigurationError(f"{item.path}: invalid YAML") from exc
+        doc = expect_mapping(raw, item.path)
+        if item.path.startswith("configs/services/service_"):
+            if type(doc.get("schema_version")) is not int or doc["schema_version"] != 6:
+>               raise ConfigurationError("Sink Service requires token-security schema")
+E               sink_service.domain.config.ConfigurationError: Sink Service requires token-security schema
+
+src/sink_service/infrastructure/config_io.py:41: ConfigurationError
+_____________ test_apply_with_failed_convergence_keeps_old_runtime _____________
+
+tmp_path = PosixPath('/tmp/pytest-of-luo/pytest-89/test_apply_with_failed_converg0')
+
+    async def test_apply_with_failed_convergence_keeps_old_runtime(tmp_path: Path) -> None:
+>       manager, registry, _store, initial, ports = await _wired_writer(
+            tmp_path, fail_start={"ems_power"}
+        )
+
+tests/sink_service/component/test_config_snapshot.py:228: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/sink_service/component/test_config_snapshot.py:109: in _wired_writer
+    initial = validate_snapshot(snapshot_files(docs))
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/sink_service/infrastructure/config_io.py:82: in validate_snapshot
+    docs = {item.path: _yaml_doc(item) for item in files}
+                       ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+item = SnapshotFile(path='configs/services/service_sink-west_v1.0.0.yaml', content=b'schema_version: 2\nfile_version: 1.0.0\n..._time_buckets: 120\n  overrun_policy: skip\nconfig_sync:\n  apply_timeout_ms: 10000\nshutdown:\n  grace_seconds: 10\n')
+
+    def _yaml_doc(item: SnapshotFile) -> dict[str, Any]:
+        try:
+            decoded = item.content.decode("utf-8", errors="strict")
+            raw = parse_yaml(decoded)
+        except (UnicodeError, ConfigOperationError) as exc:
+            raise ConfigurationError(f"{item.path}: invalid YAML") from exc
+        doc = expect_mapping(raw, item.path)
+        if item.path.startswith("configs/services/service_"):
+            if type(doc.get("schema_version")) is not int or doc["schema_version"] != 6:
+>               raise ConfigurationError("Sink Service requires token-security schema")
+E               sink_service.domain.config.ConfigurationError: Sink Service requires token-security schema
+
+src/sink_service/infrastructure/config_io.py:41: ConfigurationError
+__________________ test_apply_missing_candidate_is_not_found ___________________
+
+tmp_path = PosixPath('/tmp/pytest-of-luo/pytest-89/test_apply_missing_candidate_i0')
+
+    async def test_apply_missing_candidate_is_not_found(tmp_path: Path) -> None:
+>       manager, *_ = await _wired_writer(tmp_path)
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/sink_service/component/test_config_snapshot.py:261: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/sink_service/component/test_config_snapshot.py:109: in _wired_writer
+    initial = validate_snapshot(snapshot_files(docs))
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/sink_service/infrastructure/config_io.py:82: in validate_snapshot
+    docs = {item.path: _yaml_doc(item) for item in files}
+                       ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+item = SnapshotFile(path='configs/services/service_sink-west_v1.0.0.yaml', content=b'schema_version: 2\nfile_version: 1.0.0\n..._time_buckets: 120\n  overrun_policy: skip\nconfig_sync:\n  apply_timeout_ms: 10000\nshutdown:\n  grace_seconds: 10\n')
+
+    def _yaml_doc(item: SnapshotFile) -> dict[str, Any]:
+        try:
+            decoded = item.content.decode("utf-8", errors="strict")
+            raw = parse_yaml(decoded)
+        except (UnicodeError, ConfigOperationError) as exc:
+            raise ConfigurationError(f"{item.path}: invalid YAML") from exc
+        doc = expect_mapping(raw, item.path)
+        if item.path.startswith("configs/services/service_"):
+            if type(doc.get("schema_version")) is not int or doc["schema_version"] != 6:
+>               raise ConfigurationError("Sink Service requires token-security schema")
+E               sink_service.domain.config.ConfigurationError: Sink Service requires token-security schema
+
+src/sink_service/infrastructure/config_io.py:41: ConfigurationError
+______________ test_apply_revision_conflict_aborts_without_commit ______________
+
+tmp_path = PosixPath('/tmp/pytest-of-luo/pytest-89/test_apply_revision_conflict_a0')
+
+    async def test_apply_revision_conflict_aborts_without_commit(tmp_path: Path) -> None:
+>       manager, _r, _store, initial, _p = await _wired_writer(tmp_path)
+                                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/sink_service/component/test_config_snapshot.py:267: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/sink_service/component/test_config_snapshot.py:109: in _wired_writer
+    initial = validate_snapshot(snapshot_files(docs))
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/sink_service/infrastructure/config_io.py:82: in validate_snapshot
+    docs = {item.path: _yaml_doc(item) for item in files}
+                       ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+item = SnapshotFile(path='configs/services/service_sink-west_v1.0.0.yaml', content=b'schema_version: 2\nfile_version: 1.0.0\n..._time_buckets: 120\n  overrun_policy: skip\nconfig_sync:\n  apply_timeout_ms: 10000\nshutdown:\n  grace_seconds: 10\n')
+
+    def _yaml_doc(item: SnapshotFile) -> dict[str, Any]:
+        try:
+            decoded = item.content.decode("utf-8", errors="strict")
+            raw = parse_yaml(decoded)
+        except (UnicodeError, ConfigOperationError) as exc:
+            raise ConfigurationError(f"{item.path}: invalid YAML") from exc
+        doc = expect_mapping(raw, item.path)
+        if item.path.startswith("configs/services/service_"):
+            if type(doc.get("schema_version")) is not int or doc["schema_version"] != 6:
+>               raise ConfigurationError("Sink Service requires token-security schema")
+E               sink_service.domain.config.ConfigurationError: Sink Service requires token-security schema
+
+src/sink_service/infrastructure/config_io.py:41: ConfigurationError
+_________________ test_second_apply_of_same_candidate_rejected _________________
+
+tmp_path = PosixPath('/tmp/pytest-of-luo/pytest-89/test_second_apply_of_same_cand0')
+
+    async def test_second_apply_of_same_candidate_rejected(tmp_path: Path) -> None:
+>       manager, _r, _store, initial, _p = await _wired_writer(tmp_path)
+                                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/sink_service/component/test_config_snapshot.py:277: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/sink_service/component/test_config_snapshot.py:109: in _wired_writer
+    initial = validate_snapshot(snapshot_files(docs))
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/sink_service/infrastructure/config_io.py:82: in validate_snapshot
+    docs = {item.path: _yaml_doc(item) for item in files}
+                       ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+item = SnapshotFile(path='configs/services/service_sink-west_v1.0.0.yaml', content=b'schema_version: 2\nfile_version: 1.0.0\n..._time_buckets: 120\n  overrun_policy: skip\nconfig_sync:\n  apply_timeout_ms: 10000\nshutdown:\n  grace_seconds: 10\n')
+
+    def _yaml_doc(item: SnapshotFile) -> dict[str, Any]:
+        try:
+            decoded = item.content.decode("utf-8", errors="strict")
+            raw = parse_yaml(decoded)
+        except (UnicodeError, ConfigOperationError) as exc:
+            raise ConfigurationError(f"{item.path}: invalid YAML") from exc
+        doc = expect_mapping(raw, item.path)
+        if item.path.startswith("configs/services/service_"):
+            if type(doc.get("schema_version")) is not int or doc["schema_version"] != 6:
+>               raise ConfigurationError("Sink Service requires token-security schema")
+E               sink_service.domain.config.ConfigurationError: Sink Service requires token-security schema
+
+src/sink_service/infrastructure/config_io.py:41: ConfigurationError
+__________________ test_service_change_marks_restart_required __________________
+
+tmp_path = PosixPath('/tmp/pytest-of-luo/pytest-89/test_service_change_marks_rest0')
+
+    async def test_service_change_marks_restart_required(tmp_path: Path) -> None:
+>       manager, registry, _store, initial, ports = await _wired_writer(tmp_path)
+                                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/sink_service/component/test_config_snapshot.py:288: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/sink_service/component/test_config_snapshot.py:109: in _wired_writer
+    initial = validate_snapshot(snapshot_files(docs))
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/sink_service/infrastructure/config_io.py:82: in validate_snapshot
+    docs = {item.path: _yaml_doc(item) for item in files}
+                       ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+item = SnapshotFile(path='configs/services/service_sink-west_v1.0.0.yaml', content=b'schema_version: 2\nfile_version: 1.0.0\n..._time_buckets: 120\n  overrun_policy: skip\nconfig_sync:\n  apply_timeout_ms: 10000\nshutdown:\n  grace_seconds: 10\n')
+
+    def _yaml_doc(item: SnapshotFile) -> dict[str, Any]:
+        try:
+            decoded = item.content.decode("utf-8", errors="strict")
+            raw = parse_yaml(decoded)
+        except (UnicodeError, ConfigOperationError) as exc:
+            raise ConfigurationError(f"{item.path}: invalid YAML") from exc
+        doc = expect_mapping(raw, item.path)
+        if item.path.startswith("configs/services/service_"):
+            if type(doc.get("schema_version")) is not int or doc["schema_version"] != 6:
+>               raise ConfigurationError("Sink Service requires token-security schema")
+E               sink_service.domain.config.ConfigurationError: Sink Service requires token-security schema
+
+src/sink_service/infrastructure/config_io.py:41: ConfigurationError
+_______________ test_set_delivery_desired_uses_same_cas_as_apply _______________
+
+tmp_path = PosixPath('/tmp/pytest-of-luo/pytest-89/test_set_delivery_desired_uses0')
+
+    async def test_set_delivery_desired_uses_same_cas_as_apply(tmp_path: Path) -> None:
+>       manager, registry, _store, initial, ports = await _wired_writer(tmp_path)
+                                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/sink_service/component/test_config_snapshot.py:299: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/sink_service/component/test_config_snapshot.py:109: in _wired_writer
+    initial = validate_snapshot(snapshot_files(docs))
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/sink_service/infrastructure/config_io.py:82: in validate_snapshot
+    docs = {item.path: _yaml_doc(item) for item in files}
+                       ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+item = SnapshotFile(path='configs/services/service_sink-west_v1.0.0.yaml', content=b'schema_version: 2\nfile_version: 1.0.0\n..._time_buckets: 120\n  overrun_policy: skip\nconfig_sync:\n  apply_timeout_ms: 10000\nshutdown:\n  grace_seconds: 10\n')
+
+    def _yaml_doc(item: SnapshotFile) -> dict[str, Any]:
+        try:
+            decoded = item.content.decode("utf-8", errors="strict")
+            raw = parse_yaml(decoded)
+        except (UnicodeError, ConfigOperationError) as exc:
+            raise ConfigurationError(f"{item.path}: invalid YAML") from exc
+        doc = expect_mapping(raw, item.path)
+        if item.path.startswith("configs/services/service_"):
+            if type(doc.get("schema_version")) is not int or doc["schema_version"] != 6:
+>               raise ConfigurationError("Sink Service requires token-security schema")
+E               sink_service.domain.config.ConfigurationError: Sink Service requires token-security schema
+
+src/sink_service/infrastructure/config_io.py:41: ConfigurationError
+_________ test_construction_pins_disk_and_runtime_to_initial_revision __________
+
+tmp_path = PosixPath('/tmp/pytest-of-luo/pytest-89/test_construction_pins_disk_an0')
+
+    def test_construction_pins_disk_and_runtime_to_initial_revision(tmp_path: Path) -> None:
+        # v1_20 has no separate reader process: a single Main owns disk and runtime,
+        # and both revisions start at the committed generation (mark_active removed).
+        docs = snapshot_docs(config_root=str(tmp_path))
+        write_tree(tmp_path, docs)
+>       initial = validate_snapshot(snapshot_files(docs))
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/sink_service/component/test_config_snapshot.py:321: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/sink_service/infrastructure/config_io.py:82: in validate_snapshot
+    docs = {item.path: _yaml_doc(item) for item in files}
+                       ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+item = SnapshotFile(path='configs/services/service_sink-west_v1.0.0.yaml', content=b'schema_version: 2\nfile_version: 1.0.0\n..._time_buckets: 120\n  overrun_policy: skip\nconfig_sync:\n  apply_timeout_ms: 10000\nshutdown:\n  grace_seconds: 10\n')
+
+    def _yaml_doc(item: SnapshotFile) -> dict[str, Any]:
+        try:
+            decoded = item.content.decode("utf-8", errors="strict")
+            raw = parse_yaml(decoded)
+        except (UnicodeError, ConfigOperationError) as exc:
+            raise ConfigurationError(f"{item.path}: invalid YAML") from exc
+        doc = expect_mapping(raw, item.path)
+        if item.path.startswith("configs/services/service_"):
+            if type(doc.get("schema_version")) is not int or doc["schema_version"] != 6:
+>               raise ConfigurationError("Sink Service requires token-security schema")
+E               sink_service.domain.config.ConfigurationError: Sink Service requires token-security schema
+
+src/sink_service/infrastructure/config_io.py:41: ConfigurationError
+___________________ test_registry_owns_only_matching_channel ___________________
+
+    async def test_registry_owns_only_matching_channel() -> None:
+>       snapshot = _snapshot()
+                   ^^^^^^^^^^^
+
+tests/sink_service/component/test_delivery_runtime.py:73: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/sink_service/component/test_delivery_runtime.py:52: in _snapshot
+    return validate_snapshot(snapshot_files(docs))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/sink_service/infrastructure/config_io.py:82: in validate_snapshot
+    docs = {item.path: _yaml_doc(item) for item in files}
+                       ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+item = SnapshotFile(path='configs/services/service_sink-west_v1.0.0.yaml', content=b'schema_version: 2\nfile_version: 1.0.0\n..._time_buckets: 120\n  overrun_policy: skip\nconfig_sync:\n  apply_timeout_ms: 10000\nshutdown:\n  grace_seconds: 10\n')
+
+    def _yaml_doc(item: SnapshotFile) -> dict[str, Any]:
+        try:
+            decoded = item.content.decode("utf-8", errors="strict")
+            raw = parse_yaml(decoded)
+        except (UnicodeError, ConfigOperationError) as exc:
+            raise ConfigurationError(f"{item.path}: invalid YAML") from exc
+        doc = expect_mapping(raw, item.path)
+        if item.path.startswith("configs/services/service_"):
+            if type(doc.get("schema_version")) is not int or doc["schema_version"] != 6:
+>               raise ConfigurationError("Sink Service requires token-security schema")
+E               sink_service.domain.config.ConfigurationError: Sink Service requires token-security schema
+
+src/sink_service/infrastructure/config_io.py:41: ConfigurationError
+_______________ test_other_role_registry_does_not_start_delivery _______________
+
+    async def test_other_role_registry_does_not_start_delivery() -> None:
+>       snapshot = _snapshot()
+                   ^^^^^^^^^^^
+
+tests/sink_service/component/test_delivery_runtime.py:86: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/sink_service/component/test_delivery_runtime.py:52: in _snapshot
+    return validate_snapshot(snapshot_files(docs))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/sink_service/infrastructure/config_io.py:82: in validate_snapshot
+    docs = {item.path: _yaml_doc(item) for item in files}
+                       ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+item = SnapshotFile(path='configs/services/service_sink-west_v1.0.0.yaml', content=b'schema_version: 2\nfile_version: 1.0.0\n..._time_buckets: 120\n  overrun_policy: skip\nconfig_sync:\n  apply_timeout_ms: 10000\nshutdown:\n  grace_seconds: 10\n')
+
+    def _yaml_doc(item: SnapshotFile) -> dict[str, Any]:
+        try:
+            decoded = item.content.decode("utf-8", errors="strict")
+            raw = parse_yaml(decoded)
+        except (UnicodeError, ConfigOperationError) as exc:
+            raise ConfigurationError(f"{item.path}: invalid YAML") from exc
+        doc = expect_mapping(raw, item.path)
+        if item.path.startswith("configs/services/service_"):
+            if type(doc.get("schema_version")) is not int or doc["schema_version"] != 6:
+>               raise ConfigurationError("Sink Service requires token-security schema")
+E               sink_service.domain.config.ConfigurationError: Sink Service requires token-security schema
+
+src/sink_service/infrastructure/config_io.py:41: ConfigurationError
+______________ test_start_failure_is_failed_and_remains_queryable ______________
+
+    async def test_start_failure_is_failed_and_remains_queryable() -> None:
+>       snapshot = _snapshot()
+                   ^^^^^^^^^^^
+
+tests/sink_service/component/test_delivery_runtime.py:95: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/sink_service/component/test_delivery_runtime.py:52: in _snapshot
+    return validate_snapshot(snapshot_files(docs))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/sink_service/infrastructure/config_io.py:82: in validate_snapshot
+    docs = {item.path: _yaml_doc(item) for item in files}
+                       ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+item = SnapshotFile(path='configs/services/service_sink-west_v1.0.0.yaml', content=b'schema_version: 2\nfile_version: 1.0.0\n..._time_buckets: 120\n  overrun_policy: skip\nconfig_sync:\n  apply_timeout_ms: 10000\nshutdown:\n  grace_seconds: 10\n')
+
+    def _yaml_doc(item: SnapshotFile) -> dict[str, Any]:
+        try:
+            decoded = item.content.decode("utf-8", errors="strict")
+            raw = parse_yaml(decoded)
+        except (UnicodeError, ConfigOperationError) as exc:
+            raise ConfigurationError(f"{item.path}: invalid YAML") from exc
+        doc = expect_mapping(raw, item.path)
+        if item.path.startswith("configs/services/service_"):
+            if type(doc.get("schema_version")) is not int or doc["schema_version"] != 6:
+>               raise ConfigurationError("Sink Service requires token-security schema")
+E               sink_service.domain.config.ConfigurationError: Sink Service requires token-security schema
+
+src/sink_service/infrastructure/config_io.py:41: ConfigurationError
+___________________ test_watchdog_never_revives_manual_stop ____________________
+
+    async def test_watchdog_never_revives_manual_stop() -> None:
+        docs = snapshot_docs()
+>       first = validate_snapshot(snapshot_files(docs))
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/sink_service/component/test_delivery_runtime.py:110: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/sink_service/infrastructure/config_io.py:82: in validate_snapshot
+    docs = {item.path: _yaml_doc(item) for item in files}
+                       ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+item = SnapshotFile(path='configs/services/service_sink-west_v1.0.0.yaml', content=b'schema_version: 2\nfile_version: 1.0.0\n..._time_buckets: 120\n  overrun_policy: skip\nconfig_sync:\n  apply_timeout_ms: 10000\nshutdown:\n  grace_seconds: 10\n')
+
+    def _yaml_doc(item: SnapshotFile) -> dict[str, Any]:
+        try:
+            decoded = item.content.decode("utf-8", errors="strict")
+            raw = parse_yaml(decoded)
+        except (UnicodeError, ConfigOperationError) as exc:
+            raise ConfigurationError(f"{item.path}: invalid YAML") from exc
+        doc = expect_mapping(raw, item.path)
+        if item.path.startswith("configs/services/service_"):
+            if type(doc.get("schema_version")) is not int or doc["schema_version"] != 6:
+>               raise ConfigurationError("Sink Service requires token-security schema")
+E               sink_service.domain.config.ConfigurationError: Sink Service requires token-security schema
+
+src/sink_service/infrastructure/config_io.py:41: ConfigurationError
+____________ test_reapply_unchanged_snapshot_does_not_rebuild_port _____________
+
+    async def test_reapply_unchanged_snapshot_does_not_rebuild_port() -> None:
+>       snapshot = _snapshot()
+                   ^^^^^^^^^^^
+
+tests/sink_service/component/test_delivery_runtime.py:127: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/sink_service/component/test_delivery_runtime.py:52: in _snapshot
+    return validate_snapshot(snapshot_files(docs))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/sink_service/infrastructure/config_io.py:82: in validate_snapshot
+    docs = {item.path: _yaml_doc(item) for item in files}
+                       ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+item = SnapshotFile(path='configs/services/service_sink-west_v1.0.0.yaml', content=b'schema_version: 2\nfile_version: 1.0.0\n..._time_buckets: 120\n  overrun_policy: skip\nconfig_sync:\n  apply_timeout_ms: 10000\nshutdown:\n  grace_seconds: 10\n')
+
+    def _yaml_doc(item: SnapshotFile) -> dict[str, Any]:
+        try:
+            decoded = item.content.decode("utf-8", errors="strict")
+            raw = parse_yaml(decoded)
+        except (UnicodeError, ConfigOperationError) as exc:
+            raise ConfigurationError(f"{item.path}: invalid YAML") from exc
+        doc = expect_mapping(raw, item.path)
+        if item.path.startswith("configs/services/service_"):
+            if type(doc.get("schema_version")) is not int or doc["schema_version"] != 6:
+>               raise ConfigurationError("Sink Service requires token-security schema")
+E               sink_service.domain.config.ConfigurationError: Sink Service requires token-security schema
+
+src/sink_service/infrastructure/config_io.py:41: ConfigurationError
+_________ test_changed_binding_closes_old_port_before_replacement_runs _________
+
+    async def test_changed_binding_closes_old_port_before_replacement_runs() -> None:
+        docs = snapshot_docs()
+>       first = validate_snapshot(snapshot_files(docs))
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/sink_service/component/test_delivery_runtime.py:140: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/sink_service/infrastructure/config_io.py:82: in validate_snapshot
+    docs = {item.path: _yaml_doc(item) for item in files}
+                       ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+item = SnapshotFile(path='configs/services/service_sink-west_v1.0.0.yaml', content=b'schema_version: 2\nfile_version: 1.0.0\n..._time_buckets: 120\n  overrun_policy: skip\nconfig_sync:\n  apply_timeout_ms: 10000\nshutdown:\n  grace_seconds: 10\n')
+
+    def _yaml_doc(item: SnapshotFile) -> dict[str, Any]:
+        try:
+            decoded = item.content.decode("utf-8", errors="strict")
+            raw = parse_yaml(decoded)
+        except (UnicodeError, ConfigOperationError) as exc:
+            raise ConfigurationError(f"{item.path}: invalid YAML") from exc
+        doc = expect_mapping(raw, item.path)
+        if item.path.startswith("configs/services/service_"):
+            if type(doc.get("schema_version")) is not int or doc["schema_version"] != 6:
+>               raise ConfigurationError("Sink Service requires token-security schema")
+E               sink_service.domain.config.ConfigurationError: Sink Service requires token-security schema
+
+src/sink_service/infrastructure/config_io.py:41: ConfigurationError
+______________ test_removed_delivery_stops_and_releases_ownership ______________
+
+    async def test_removed_delivery_stops_and_releases_ownership() -> None:
+        docs = snapshot_docs()
+>       first = validate_snapshot(snapshot_files(docs))
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/sink_service/component/test_delivery_runtime.py:158: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/sink_service/infrastructure/config_io.py:82: in validate_snapshot
+    docs = {item.path: _yaml_doc(item) for item in files}
+                       ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+item = SnapshotFile(path='configs/services/service_sink-west_v1.0.0.yaml', content=b'schema_version: 2\nfile_version: 1.0.0\n..._time_buckets: 120\n  overrun_policy: skip\nconfig_sync:\n  apply_timeout_ms: 10000\nshutdown:\n  grace_seconds: 10\n')
+
+    def _yaml_doc(item: SnapshotFile) -> dict[str, Any]:
+        try:
+            decoded = item.content.decode("utf-8", errors="strict")
+            raw = parse_yaml(decoded)
+        except (UnicodeError, ConfigOperationError) as exc:
+            raise ConfigurationError(f"{item.path}: invalid YAML") from exc
+        doc = expect_mapping(raw, item.path)
+        if item.path.startswith("configs/services/service_"):
+            if type(doc.get("schema_version")) is not int or doc["schema_version"] != 6:
+>               raise ConfigurationError("Sink Service requires token-security schema")
+E               sink_service.domain.config.ConfigurationError: Sink Service requires token-security schema
+
+src/sink_service/infrastructure/config_io.py:41: ConfigurationError
+_____ test_failed_removal_retains_ownership_and_watchdog_does_not_restart ______
+
+    async def test_failed_removal_retains_ownership_and_watchdog_does_not_restart() -> None:
+        docs = snapshot_docs()
+>       first = validate_snapshot(snapshot_files(docs))
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/sink_service/component/test_delivery_runtime.py:179: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/sink_service/infrastructure/config_io.py:82: in validate_snapshot
+    docs = {item.path: _yaml_doc(item) for item in files}
+                       ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+item = SnapshotFile(path='configs/services/service_sink-west_v1.0.0.yaml', content=b'schema_version: 2\nfile_version: 1.0.0\n..._time_buckets: 120\n  overrun_policy: skip\nconfig_sync:\n  apply_timeout_ms: 10000\nshutdown:\n  grace_seconds: 10\n')
+
+    def _yaml_doc(item: SnapshotFile) -> dict[str, Any]:
+        try:
+            decoded = item.content.decode("utf-8", errors="strict")
+            raw = parse_yaml(decoded)
+        except (UnicodeError, ConfigOperationError) as exc:
+            raise ConfigurationError(f"{item.path}: invalid YAML") from exc
+        doc = expect_mapping(raw, item.path)
+        if item.path.startswith("configs/services/service_"):
+            if type(doc.get("schema_version")) is not int or doc["schema_version"] != 6:
+>               raise ConfigurationError("Sink Service requires token-security schema")
+E               sink_service.domain.config.ConfigurationError: Sink Service requires token-security schema
+
+src/sink_service/infrastructure/config_io.py:41: ConfigurationError
+____________ test_shutdown_closes_all_ports_and_aggregates_failures ____________
+
+    async def test_shutdown_closes_all_ports_and_aggregates_failures() -> None:
+>       snapshot = _snapshot(desired={"ems_power": "START", "power_history": "STOP"})
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/sink_service/component/test_delivery_runtime.py:210: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/sink_service/component/test_delivery_runtime.py:52: in _snapshot
+    return validate_snapshot(snapshot_files(docs))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/sink_service/infrastructure/config_io.py:82: in validate_snapshot
+    docs = {item.path: _yaml_doc(item) for item in files}
+                       ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+item = SnapshotFile(path='configs/services/service_sink-west_v1.0.0.yaml', content=b'schema_version: 2\nfile_version: 1.0.0\n..._time_buckets: 120\n  overrun_policy: skip\nconfig_sync:\n  apply_timeout_ms: 10000\nshutdown:\n  grace_seconds: 10\n')
+
+    def _yaml_doc(item: SnapshotFile) -> dict[str, Any]:
+        try:
+            decoded = item.content.decode("utf-8", errors="strict")
+            raw = parse_yaml(decoded)
+        except (UnicodeError, ConfigOperationError) as exc:
+            raise ConfigurationError(f"{item.path}: invalid YAML") from exc
+        doc = expect_mapping(raw, item.path)
+        if item.path.startswith("configs/services/service_"):
+            if type(doc.get("schema_version")) is not int or doc["schema_version"] != 6:
+>               raise ConfigurationError("Sink Service requires token-security schema")
+E               sink_service.domain.config.ConfigurationError: Sink Service requires token-security schema
+
+src/sink_service/infrastructure/config_io.py:41: ConfigurationError
+_______________ test_failed_start_not_revived_when_desired_stop ________________
+
+    async def test_failed_start_not_revived_when_desired_stop() -> None:
+>       snapshot = _snapshot()
+                   ^^^^^^^^^^^
+
+tests/sink_service/component/test_delivery_runtime.py:226: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/sink_service/component/test_delivery_runtime.py:52: in _snapshot
+    return validate_snapshot(snapshot_files(docs))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/sink_service/infrastructure/config_io.py:82: in validate_snapshot
+    docs = {item.path: _yaml_doc(item) for item in files}
+                       ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+item = SnapshotFile(path='configs/services/service_sink-west_v1.0.0.yaml', content=b'schema_version: 2\nfile_version: 1.0.0\n..._time_buckets: 120\n  overrun_policy: skip\nconfig_sync:\n  apply_timeout_ms: 10000\nshutdown:\n  grace_seconds: 10\n')
+
+    def _yaml_doc(item: SnapshotFile) -> dict[str, Any]:
+        try:
+            decoded = item.content.decode("utf-8", errors="strict")
+            raw = parse_yaml(decoded)
+        except (UnicodeError, ConfigOperationError) as exc:
+            raise ConfigurationError(f"{item.path}: invalid YAML") from exc
+        doc = expect_mapping(raw, item.path)
+        if item.path.startswith("configs/services/service_"):
+            if type(doc.get("schema_version")) is not int or doc["schema_version"] != 6:
+>               raise ConfigurationError("Sink Service requires token-security schema")
+E               sink_service.domain.config.ConfigurationError: Sink Service requires token-security schema
+
+src/sink_service/infrastructure/config_io.py:41: ConfigurationError
+______________ test_restart_uses_committed_versioned_service_path ______________
+
+tmp_path = PosixPath('/tmp/pytest-of-luo/pytest-89/test_restart_uses_committed_ve0')
+
+    def test_restart_uses_committed_versioned_service_path(tmp_path: Path) -> None:
+>       store, revision = _committed(tmp_path)
+                          ^^^^^^^^^^^^^^^^^^^^
+
+tests/sink_service/component/test_generation_selection.py:29: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/sink_service/component/test_generation_selection.py:22: in _committed
+    snapshot = validate_snapshot(snapshot_files(snapshot_docs(config_root=str(root))))
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/sink_service/infrastructure/config_io.py:82: in validate_snapshot
+    docs = {item.path: _yaml_doc(item) for item in files}
+                       ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+item = SnapshotFile(path='configs/services/service_sink-west_v1.0.0.yaml', content=b'schema_version: 2\nfile_version: 1.0.0\n..._time_buckets: 120\n  overrun_policy: skip\nconfig_sync:\n  apply_timeout_ms: 10000\nshutdown:\n  grace_seconds: 10\n')
+
+    def _yaml_doc(item: SnapshotFile) -> dict[str, Any]:
+        try:
+            decoded = item.content.decode("utf-8", errors="strict")
+            raw = parse_yaml(decoded)
+        except (UnicodeError, ConfigOperationError) as exc:
+            raise ConfigurationError(f"{item.path}: invalid YAML") from exc
+        doc = expect_mapping(raw, item.path)
+        if item.path.startswith("configs/services/service_"):
+            if type(doc.get("schema_version")) is not int or doc["schema_version"] != 6:
+>               raise ConfigurationError("Sink Service requires token-security schema")
+E               sink_service.domain.config.ConfigurationError: Sink Service requires token-security schema
+
+src/sink_service/infrastructure/config_io.py:41: ConfigurationError
+_______________ test_worker_recovery_rejects_unknown_generation ________________
+
+tmp_path = PosixPath('/tmp/pytest-of-luo/pytest-89/test_worker_recovery_rejects_u0')
+
+    def test_worker_recovery_rejects_unknown_generation(tmp_path: Path) -> None:
+>       store, revision = _committed(tmp_path)
+                          ^^^^^^^^^^^^^^^^^^^^
+
+tests/sink_service/component/test_generation_selection.py:36: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/sink_service/component/test_generation_selection.py:22: in _committed
+    snapshot = validate_snapshot(snapshot_files(snapshot_docs(config_root=str(root))))
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/sink_service/infrastructure/config_io.py:82: in validate_snapshot
+    docs = {item.path: _yaml_doc(item) for item in files}
+                       ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+item = SnapshotFile(path='configs/services/service_sink-west_v1.0.0.yaml', content=b'schema_version: 2\nfile_version: 1.0.0\n..._time_buckets: 120\n  overrun_policy: skip\nconfig_sync:\n  apply_timeout_ms: 10000\nshutdown:\n  grace_seconds: 10\n')
+
+    def _yaml_doc(item: SnapshotFile) -> dict[str, Any]:
+        try:
+            decoded = item.content.decode("utf-8", errors="strict")
+            raw = parse_yaml(decoded)
+        except (UnicodeError, ConfigOperationError) as exc:
+            raise ConfigurationError(f"{item.path}: invalid YAML") from exc
+        doc = expect_mapping(raw, item.path)
+        if item.path.startswith("configs/services/service_"):
+            if type(doc.get("schema_version")) is not int or doc["schema_version"] != 6:
+>               raise ConfigurationError("Sink Service requires token-security schema")
+E               sink_service.domain.config.ConfigurationError: Sink Service requires token-security schema
+
+src/sink_service/infrastructure/config_io.py:41: ConfigurationError
+_ test_worker_recovery_rejects_unsafe_or_unversioned_paths[configs/services/../evil.yaml] _
+
+tmp_path = PosixPath('/tmp/pytest-of-luo/pytest-89/test_worker_recovery_rejects_u1')
+path = 'configs/services/../evil.yaml'
+
+    @pytest.mark.parametrize(
+        "path",
+        [
+            "configs/services/../evil.yaml",
+            "configs/services/sink_service.yaml",
+            "/configs/services/service_sink-west_v1.0.0.yaml",
+        ],
+    )
+    def test_worker_recovery_rejects_unsafe_or_unversioned_paths(tmp_path: Path, path: str) -> None:
+>       store, revision = _committed(tmp_path)
+                          ^^^^^^^^^^^^^^^^^^^^
+
+tests/sink_service/component/test_generation_selection.py:51: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/sink_service/component/test_generation_selection.py:22: in _committed
+    snapshot = validate_snapshot(snapshot_files(snapshot_docs(config_root=str(root))))
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/sink_service/infrastructure/config_io.py:82: in validate_snapshot
+    docs = {item.path: _yaml_doc(item) for item in files}
+                       ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+item = SnapshotFile(path='configs/services/service_sink-west_v1.0.0.yaml', content=b'schema_version: 2\nfile_version: 1.0.0\n..._time_buckets: 120\n  overrun_policy: skip\nconfig_sync:\n  apply_timeout_ms: 10000\nshutdown:\n  grace_seconds: 10\n')
+
+    def _yaml_doc(item: SnapshotFile) -> dict[str, Any]:
+        try:
+            decoded = item.content.decode("utf-8", errors="strict")
+            raw = parse_yaml(decoded)
+        except (UnicodeError, ConfigOperationError) as exc:
+            raise ConfigurationError(f"{item.path}: invalid YAML") from exc
+        doc = expect_mapping(raw, item.path)
+        if item.path.startswith("configs/services/service_"):
+            if type(doc.get("schema_version")) is not int or doc["schema_version"] != 6:
+>               raise ConfigurationError("Sink Service requires token-security schema")
+E               sink_service.domain.config.ConfigurationError: Sink Service requires token-security schema
+
+src/sink_service/infrastructure/config_io.py:41: ConfigurationError
+_ test_worker_recovery_rejects_unsafe_or_unversioned_paths[configs/services/sink_service.yaml] _
+
+tmp_path = PosixPath('/tmp/pytest-of-luo/pytest-89/test_worker_recovery_rejects_u2')
+path = 'configs/services/sink_service.yaml'
+
+    @pytest.mark.parametrize(
+        "path",
+        [
+            "configs/services/../evil.yaml",
+            "configs/services/sink_service.yaml",
+            "/configs/services/service_sink-west_v1.0.0.yaml",
+        ],
+    )
+    def test_worker_recovery_rejects_unsafe_or_unversioned_paths(tmp_path: Path, path: str) -> None:
+>       store, revision = _committed(tmp_path)
+                          ^^^^^^^^^^^^^^^^^^^^
+
+tests/sink_service/component/test_generation_selection.py:51: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/sink_service/component/test_generation_selection.py:22: in _committed
+    snapshot = validate_snapshot(snapshot_files(snapshot_docs(config_root=str(root))))
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/sink_service/infrastructure/config_io.py:82: in validate_snapshot
+    docs = {item.path: _yaml_doc(item) for item in files}
+                       ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+item = SnapshotFile(path='configs/services/service_sink-west_v1.0.0.yaml', content=b'schema_version: 2\nfile_version: 1.0.0\n..._time_buckets: 120\n  overrun_policy: skip\nconfig_sync:\n  apply_timeout_ms: 10000\nshutdown:\n  grace_seconds: 10\n')
+
+    def _yaml_doc(item: SnapshotFile) -> dict[str, Any]:
+        try:
+            decoded = item.content.decode("utf-8", errors="strict")
+            raw = parse_yaml(decoded)
+        except (UnicodeError, ConfigOperationError) as exc:
+            raise ConfigurationError(f"{item.path}: invalid YAML") from exc
+        doc = expect_mapping(raw, item.path)
+        if item.path.startswith("configs/services/service_"):
+            if type(doc.get("schema_version")) is not int or doc["schema_version"] != 6:
+>               raise ConfigurationError("Sink Service requires token-security schema")
+E               sink_service.domain.config.ConfigurationError: Sink Service requires token-security schema
+
+src/sink_service/infrastructure/config_io.py:41: ConfigurationError
+_ test_worker_recovery_rejects_unsafe_or_unversioned_paths[/configs/services/service_sink-west_v1.0.0.yaml] _
+
+tmp_path = PosixPath('/tmp/pytest-of-luo/pytest-89/test_worker_recovery_rejects_u3')
+path = '/configs/services/service_sink-west_v1.0.0.yaml'
+
+    @pytest.mark.parametrize(
+        "path",
+        [
+            "configs/services/../evil.yaml",
+            "configs/services/sink_service.yaml",
+            "/configs/services/service_sink-west_v1.0.0.yaml",
+        ],
+    )
+    def test_worker_recovery_rejects_unsafe_or_unversioned_paths(tmp_path: Path, path: str) -> None:
+>       store, revision = _committed(tmp_path)
+                          ^^^^^^^^^^^^^^^^^^^^
+
+tests/sink_service/component/test_generation_selection.py:51: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/sink_service/component/test_generation_selection.py:22: in _committed
+    snapshot = validate_snapshot(snapshot_files(snapshot_docs(config_root=str(root))))
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/sink_service/infrastructure/config_io.py:82: in validate_snapshot
+    docs = {item.path: _yaml_doc(item) for item in files}
+                       ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+item = SnapshotFile(path='configs/services/service_sink-west_v1.0.0.yaml', content=b'schema_version: 2\nfile_version: 1.0.0\n..._time_buckets: 120\n  overrun_policy: skip\nconfig_sync:\n  apply_timeout_ms: 10000\nshutdown:\n  grace_seconds: 10\n')
+
+    def _yaml_doc(item: SnapshotFile) -> dict[str, Any]:
+        try:
+            decoded = item.content.decode("utf-8", errors="strict")
+            raw = parse_yaml(decoded)
+        except (UnicodeError, ConfigOperationError) as exc:
+            raise ConfigurationError(f"{item.path}: invalid YAML") from exc
+        doc = expect_mapping(raw, item.path)
+        if item.path.startswith("configs/services/service_"):
+            if type(doc.get("schema_version")) is not int or doc["schema_version"] != 6:
+>               raise ConfigurationError("Sink Service requires token-security schema")
+E               sink_service.domain.config.ConfigurationError: Sink Service requires token-security schema
+
+src/sink_service/infrastructure/config_io.py:41: ConfigurationError
+________ test_concurrent_sink_quota_is_intersection_and_adapter_shared _________
+
+fake_kafka = <class 'tests.sink_service.component.test_output_pool_quota.FakeKafkaAdapter'>
+
+    async def test_concurrent_sink_quota_is_intersection_and_adapter_shared(
+        fake_kafka: type[FakeKafkaAdapter],
+    ) -> None:
+>       snapshot = _snapshot(global_quota=128, per_sink=8)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/sink_service/component/test_output_pool_quota.py:166: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/sink_service/component/test_output_pool_quota.py:103: in _snapshot
+    return validate_snapshot(snapshot_files(docs))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/sink_service/infrastructure/config_io.py:82: in validate_snapshot
+    docs = {item.path: _yaml_doc(item) for item in files}
+                       ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+item = SnapshotFile(path='configs/services/service_sink-west_v1.0.0.yaml', content=b'schema_version: 2\nfile_version: 1.0.0\n..._time_buckets: 120\n  overrun_policy: skip\nconfig_sync:\n  apply_timeout_ms: 10000\nshutdown:\n  grace_seconds: 10\n')
+
+    def _yaml_doc(item: SnapshotFile) -> dict[str, Any]:
+        try:
+            decoded = item.content.decode("utf-8", errors="strict")
+            raw = parse_yaml(decoded)
+        except (UnicodeError, ConfigOperationError) as exc:
+            raise ConfigurationError(f"{item.path}: invalid YAML") from exc
+        doc = expect_mapping(raw, item.path)
+        if item.path.startswith("configs/services/service_"):
+            if type(doc.get("schema_version")) is not int or doc["schema_version"] != 6:
+>               raise ConfigurationError("Sink Service requires token-security schema")
+E               sink_service.domain.config.ConfigurationError: Sink Service requires token-security schema
+
+src/sink_service/infrastructure/config_io.py:41: ConfigurationError
+____________ test_distinct_sink_ids_share_one_physical_target_quota ____________
+
+fake_kafka = <class 'tests.sink_service.component.test_output_pool_quota.FakeKafkaAdapter'>
+
+    async def test_distinct_sink_ids_share_one_physical_target_quota(
+        fake_kafka: type[FakeKafkaAdapter],
+    ) -> None:
+>       snapshot = _snapshot(inflight=2)
+                   ^^^^^^^^^^^^^^^^^^^^^
+
+tests/sink_service/component/test_output_pool_quota.py:186: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/sink_service/component/test_output_pool_quota.py:103: in _snapshot
+    return validate_snapshot(snapshot_files(docs))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/sink_service/infrastructure/config_io.py:82: in validate_snapshot
+    docs = {item.path: _yaml_doc(item) for item in files}
+                       ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+item = SnapshotFile(path='configs/services/service_sink-west_v1.0.0.yaml', content=b'schema_version: 2\nfile_version: 1.0.0\n..._time_buckets: 120\n  overrun_policy: skip\nconfig_sync:\n  apply_timeout_ms: 10000\nshutdown:\n  grace_seconds: 10\n')
+
+    def _yaml_doc(item: SnapshotFile) -> dict[str, Any]:
+        try:
+            decoded = item.content.decode("utf-8", errors="strict")
+            raw = parse_yaml(decoded)
+        except (UnicodeError, ConfigOperationError) as exc:
+            raise ConfigurationError(f"{item.path}: invalid YAML") from exc
+        doc = expect_mapping(raw, item.path)
+        if item.path.startswith("configs/services/service_"):
+            if type(doc.get("schema_version")) is not int or doc["schema_version"] != 6:
+>               raise ConfigurationError("Sink Service requires token-security schema")
+E               sink_service.domain.config.ConfigurationError: Sink Service requires token-security schema
+
+src/sink_service/infrastructure/config_io.py:41: ConfigurationError
+___________ test_dynamic_minimum_physical_quota_shrinks_and_restores ___________
+
+fake_kafka = <class 'tests.sink_service.component.test_output_pool_quota.FakeKafkaAdapter'>
+
+    async def test_dynamic_minimum_physical_quota_shrinks_and_restores(
+        fake_kafka: type[FakeKafkaAdapter],
+    ) -> None:
+        """Cross-Sink caps shrink below in-flight work without revoking that work."""
+>       snapshot = _snapshot(inflight=4)
+                   ^^^^^^^^^^^^^^^^^^^^^
+
+tests/sink_service/component/test_output_pool_quota.py:209: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/sink_service/component/test_output_pool_quota.py:103: in _snapshot
+    return validate_snapshot(snapshot_files(docs))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/sink_service/infrastructure/config_io.py:82: in validate_snapshot
+    docs = {item.path: _yaml_doc(item) for item in files}
+                       ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+item = SnapshotFile(path='configs/services/service_sink-west_v1.0.0.yaml', content=b'schema_version: 2\nfile_version: 1.0.0\n..._time_buckets: 120\n  overrun_policy: skip\nconfig_sync:\n  apply_timeout_ms: 10000\nshutdown:\n  grace_seconds: 10\n')
+
+    def _yaml_doc(item: SnapshotFile) -> dict[str, Any]:
+        try:
+            decoded = item.content.decode("utf-8", errors="strict")
+            raw = parse_yaml(decoded)
+        except (UnicodeError, ConfigOperationError) as exc:
+            raise ConfigurationError(f"{item.path}: invalid YAML") from exc
+        doc = expect_mapping(raw, item.path)
+        if item.path.startswith("configs/services/service_"):
+            if type(doc.get("schema_version")) is not int or doc["schema_version"] != 6:
+>               raise ConfigurationError("Sink Service requires token-security schema")
+E               sink_service.domain.config.ConfigurationError: Sink Service requires token-security schema
+
+src/sink_service/infrastructure/config_io.py:41: ConfigurationError
+____________ test_distinct_physical_targets_have_independent_quotas ____________
+
+fake_kafka = <class 'tests.sink_service.component.test_output_pool_quota.FakeKafkaAdapter'>
+
+    async def test_distinct_physical_targets_have_independent_quotas(
+        fake_kafka: type[FakeKafkaAdapter],
+    ) -> None:
+>       snapshot = _snapshot()
+                   ^^^^^^^^^^^
+
+tests/sink_service/component/test_output_pool_quota.py:250: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/sink_service/component/test_output_pool_quota.py:103: in _snapshot
+    return validate_snapshot(snapshot_files(docs))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/sink_service/infrastructure/config_io.py:82: in validate_snapshot
+    docs = {item.path: _yaml_doc(item) for item in files}
+                       ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+item = SnapshotFile(path='configs/services/service_sink-west_v1.0.0.yaml', content=b'schema_version: 2\nfile_version: 1.0.0\n..._time_buckets: 120\n  overrun_policy: skip\nconfig_sync:\n  apply_timeout_ms: 10000\nshutdown:\n  grace_seconds: 10\n')
+
+    def _yaml_doc(item: SnapshotFile) -> dict[str, Any]:
+        try:
+            decoded = item.content.decode("utf-8", errors="strict")
+            raw = parse_yaml(decoded)
+        except (UnicodeError, ConfigOperationError) as exc:
+            raise ConfigurationError(f"{item.path}: invalid YAML") from exc
+        doc = expect_mapping(raw, item.path)
+        if item.path.startswith("configs/services/service_"):
+            if type(doc.get("schema_version")) is not int or doc["schema_version"] != 6:
+>               raise ConfigurationError("Sink Service requires token-security schema")
+E               sink_service.domain.config.ConfigurationError: Sink Service requires token-security schema
+
+src/sink_service/infrastructure/config_io.py:41: ConfigurationError
+___________________ test_legacy_template_forces_serial_quota ___________________
+
+fake_kafka = <class 'tests.sink_service.component.test_output_pool_quota.FakeKafkaAdapter'>
+
+    async def test_legacy_template_forces_serial_quota(fake_kafka: type[FakeKafkaAdapter]) -> None:
+>       snapshot = _snapshot(version="1.0.0", concurrent=False, inflight=1, per_sink=8)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/sink_service/component/test_output_pool_quota.py:267: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/sink_service/component/test_output_pool_quota.py:103: in _snapshot
+    return validate_snapshot(snapshot_files(docs))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/sink_service/infrastructure/config_io.py:82: in validate_snapshot
+    docs = {item.path: _yaml_doc(item) for item in files}
+                       ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+item = SnapshotFile(path='configs/services/service_sink-west_v1.0.0.yaml', content=b'schema_version: 2\nfile_version: 1.0.0\n..._time_buckets: 120\n  overrun_policy: skip\nconfig_sync:\n  apply_timeout_ms: 10000\nshutdown:\n  grace_seconds: 10\n')
+
+    def _yaml_doc(item: SnapshotFile) -> dict[str, Any]:
+        try:
+            decoded = item.content.decode("utf-8", errors="strict")
+            raw = parse_yaml(decoded)
+        except (UnicodeError, ConfigOperationError) as exc:
+            raise ConfigurationError(f"{item.path}: invalid YAML") from exc
+        doc = expect_mapping(raw, item.path)
+        if item.path.startswith("configs/services/service_"):
+            if type(doc.get("schema_version")) is not int or doc["schema_version"] != 6:
+>               raise ConfigurationError("Sink Service requires token-security schema")
+E               sink_service.domain.config.ConfigurationError: Sink Service requires token-security schema
+
+src/sink_service/infrastructure/config_io.py:41: ConfigurationError
+___________ test_distinct_writers_overlap_while_reentry_is_rejected ____________
+
+fake_kafka = <class 'tests.sink_service.component.test_output_pool_quota.FakeKafkaAdapter'>
+
+    async def test_distinct_writers_overlap_while_reentry_is_rejected(
+        fake_kafka: type[FakeKafkaAdapter],
+    ) -> None:
+>       snapshot = _snapshot()
+                   ^^^^^^^^^^^
+
+tests/sink_service/component/test_output_pool_quota.py:280: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/sink_service/component/test_output_pool_quota.py:103: in _snapshot
+    return validate_snapshot(snapshot_files(docs))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/sink_service/infrastructure/config_io.py:82: in validate_snapshot
+    docs = {item.path: _yaml_doc(item) for item in files}
+                       ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+item = SnapshotFile(path='configs/services/service_sink-west_v1.0.0.yaml', content=b'schema_version: 2\nfile_version: 1.0.0\n..._time_buckets: 120\n  overrun_policy: skip\nconfig_sync:\n  apply_timeout_ms: 10000\nshutdown:\n  grace_seconds: 10\n')
+
+    def _yaml_doc(item: SnapshotFile) -> dict[str, Any]:
+        try:
+            decoded = item.content.decode("utf-8", errors="strict")
+            raw = parse_yaml(decoded)
+        except (UnicodeError, ConfigOperationError) as exc:
+            raise ConfigurationError(f"{item.path}: invalid YAML") from exc
+        doc = expect_mapping(raw, item.path)
+        if item.path.startswith("configs/services/service_"):
+            if type(doc.get("schema_version")) is not int or doc["schema_version"] != 6:
+>               raise ConfigurationError("Sink Service requires token-security schema")
+E               sink_service.domain.config.ConfigurationError: Sink Service requires token-security schema
+
+src/sink_service/infrastructure/config_io.py:41: ConfigurationError
+_________________ test_global_quota_serializes_when_set_to_one _________________
+
+fake_kafka = <class 'tests.sink_service.component.test_output_pool_quota.FakeKafkaAdapter'>
+
+    async def test_global_quota_serializes_when_set_to_one(
+        fake_kafka: type[FakeKafkaAdapter],
+    ) -> None:
+        # 服务校验要求 per_sink <= global；两层同时收紧到 1 时写入必须串行。
+>       snapshot = _snapshot(global_quota=1, per_sink=1)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/sink_service/component/test_output_pool_quota.py:313: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/sink_service/component/test_output_pool_quota.py:103: in _snapshot
+    return validate_snapshot(snapshot_files(docs))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/sink_service/infrastructure/config_io.py:82: in validate_snapshot
+    docs = {item.path: _yaml_doc(item) for item in files}
+                       ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+item = SnapshotFile(path='configs/services/service_sink-west_v1.0.0.yaml', content=b'schema_version: 2\nfile_version: 1.0.0\n..._time_buckets: 120\n  overrun_policy: skip\nconfig_sync:\n  apply_timeout_ms: 10000\nshutdown:\n  grace_seconds: 10\n')
+
+    def _yaml_doc(item: SnapshotFile) -> dict[str, Any]:
+        try:
+            decoded = item.content.decode("utf-8", errors="strict")
+            raw = parse_yaml(decoded)
+        except (UnicodeError, ConfigOperationError) as exc:
+            raise ConfigurationError(f"{item.path}: invalid YAML") from exc
+        doc = expect_mapping(raw, item.path)
+        if item.path.startswith("configs/services/service_"):
+            if type(doc.get("schema_version")) is not int or doc["schema_version"] != 6:
+>               raise ConfigurationError("Sink Service requires token-security schema")
+E               sink_service.domain.config.ConfigurationError: Sink Service requires token-security schema
+
+src/sink_service/infrastructure/config_io.py:41: ConfigurationError
+__________ test_quota_released_after_uncertain_timeout_and_settlement __________
+
+fake_kafka = <class 'tests.sink_service.component.test_output_pool_quota.FakeKafkaAdapter'>
+
+    async def test_quota_released_after_uncertain_timeout_and_settlement(
+        fake_kafka: type[FakeKafkaAdapter],
+    ) -> None:
+        # io_wait_timeout_ms=1：门控写入观察超时返回 UNKNOWN，但额度保留至收敛。
+>       snapshot = _snapshot()
+                   ^^^^^^^^^^^
+
+tests/sink_service/component/test_output_pool_quota.py:342: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/sink_service/component/test_output_pool_quota.py:103: in _snapshot
+    return validate_snapshot(snapshot_files(docs))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/sink_service/infrastructure/config_io.py:82: in validate_snapshot
+    docs = {item.path: _yaml_doc(item) for item in files}
+                       ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+item = SnapshotFile(path='configs/services/service_sink-west_v1.0.0.yaml', content=b'schema_version: 2\nfile_version: 1.0.0\n..._time_buckets: 120\n  overrun_policy: skip\nconfig_sync:\n  apply_timeout_ms: 10000\nshutdown:\n  grace_seconds: 10\n')
+
+    def _yaml_doc(item: SnapshotFile) -> dict[str, Any]:
+        try:
+            decoded = item.content.decode("utf-8", errors="strict")
+            raw = parse_yaml(decoded)
+        except (UnicodeError, ConfigOperationError) as exc:
+            raise ConfigurationError(f"{item.path}: invalid YAML") from exc
+        doc = expect_mapping(raw, item.path)
+        if item.path.startswith("configs/services/service_"):
+            if type(doc.get("schema_version")) is not int or doc["schema_version"] != 6:
+>               raise ConfigurationError("Sink Service requires token-security schema")
+E               sink_service.domain.config.ConfigurationError: Sink Service requires token-security schema
+
+src/sink_service/infrastructure/config_io.py:41: ConfigurationError
+___________ test_encoded_batch_keeps_quota_through_uncertain_timeout ___________
+
+fake_kafka = <class 'tests.sink_service.component.test_output_pool_quota.FakeKafkaAdapter'>
+
+    async def test_encoded_batch_keeps_quota_through_uncertain_timeout(
+        fake_kafka: type[FakeKafkaAdapter],
+    ) -> None:
+>       snapshot = _snapshot()
+                   ^^^^^^^^^^^
+
+tests/sink_service/component/test_output_pool_quota.py:372: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/sink_service/component/test_output_pool_quota.py:103: in _snapshot
+    return validate_snapshot(snapshot_files(docs))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/sink_service/infrastructure/config_io.py:82: in validate_snapshot
+    docs = {item.path: _yaml_doc(item) for item in files}
+                       ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+item = SnapshotFile(path='configs/services/service_sink-west_v1.0.0.yaml', content=b'schema_version: 2\nfile_version: 1.0.0\n..._time_buckets: 120\n  overrun_policy: skip\nconfig_sync:\n  apply_timeout_ms: 10000\nshutdown:\n  grace_seconds: 10\n')
+
+    def _yaml_doc(item: SnapshotFile) -> dict[str, Any]:
+        try:
+            decoded = item.content.decode("utf-8", errors="strict")
+            raw = parse_yaml(decoded)
+        except (UnicodeError, ConfigOperationError) as exc:
+            raise ConfigurationError(f"{item.path}: invalid YAML") from exc
+        doc = expect_mapping(raw, item.path)
+        if item.path.startswith("configs/services/service_"):
+            if type(doc.get("schema_version")) is not int or doc["schema_version"] != 6:
+>               raise ConfigurationError("Sink Service requires token-security schema")
+E               sink_service.domain.config.ConfigurationError: Sink Service requires token-security schema
+
+src/sink_service/infrastructure/config_io.py:41: ConfigurationError
+_____________ test_encoded_batch_caller_cancel_does_not_leak_quota _____________
+
+fake_kafka = <class 'tests.sink_service.component.test_output_pool_quota.FakeKafkaAdapter'>
+
+    async def test_encoded_batch_caller_cancel_does_not_leak_quota(
+        fake_kafka: type[FakeKafkaAdapter],
+    ) -> None:
+        # shield 语义：调用方观察被取消时，底层 I/O 任务继续跑到终局，
+        # done_callback 必须释放两层额度，不得留下孤儿任务或额度泄漏。
+>       snapshot = _snapshot()
+                   ^^^^^^^^^^^
+
+tests/sink_service/component/test_output_pool_quota.py:404: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/sink_service/component/test_output_pool_quota.py:103: in _snapshot
+    return validate_snapshot(snapshot_files(docs))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/sink_service/infrastructure/config_io.py:82: in validate_snapshot
+    docs = {item.path: _yaml_doc(item) for item in files}
+                       ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+item = SnapshotFile(path='configs/services/service_sink-west_v1.0.0.yaml', content=b'schema_version: 2\nfile_version: 1.0.0\n..._time_buckets: 120\n  overrun_policy: skip\nconfig_sync:\n  apply_timeout_ms: 10000\nshutdown:\n  grace_seconds: 10\n')
+
+    def _yaml_doc(item: SnapshotFile) -> dict[str, Any]:
+        try:
+            decoded = item.content.decode("utf-8", errors="strict")
+            raw = parse_yaml(decoded)
+        except (UnicodeError, ConfigOperationError) as exc:
+            raise ConfigurationError(f"{item.path}: invalid YAML") from exc
+        doc = expect_mapping(raw, item.path)
+        if item.path.startswith("configs/services/service_"):
+            if type(doc.get("schema_version")) is not int or doc["schema_version"] != 6:
+>               raise ConfigurationError("Sink Service requires token-security schema")
+E               sink_service.domain.config.ConfigurationError: Sink Service requires token-security schema
+
+src/sink_service/infrastructure/config_io.py:41: ConfigurationError
+=============================== warnings summary ===============================
+../miniconda3/envs/wind-hub/lib/python3.14/site-packages/pytest_asyncio/plugin.py:179: 2928 warnings
+  /home/luo/miniconda3/envs/wind-hub/lib/python3.14/site-packages/pytest_asyncio/plugin.py:179: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+    return asyncio.iscoroutinefunction(obj) or inspect.isasyncgenfunction(obj)
+
+../miniconda3/envs/wind-hub/lib/python3.14/site-packages/pytest_asyncio/plugin.py:450: 70 warnings
+  /home/luo/miniconda3/envs/wind-hub/lib/python3.14/site-packages/pytest_asyncio/plugin.py:450: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+    return asyncio.iscoroutinefunction(func)
+
+tests/sink_service/component/test_b1_encoded_kafka_delivery.py::test_kafka_target_uses_only_preencoded_interface_with_byte_identical_payloads
+  /home/luo/miniconda3/envs/wind-hub/lib/python3.14/site-packages/pytest_asyncio/plugin.py:1056: DeprecationWarning: 'asyncio.get_event_loop_policy' is deprecated and slated for removal in Python 3.16
+    return asyncio.get_event_loop_policy()
+
+tests/sink_service/component/test_config_snapshot.py: 13 warnings
+tests/sink_service/component/test_delivery_runtime.py: 11 warnings
+tests/sink_service/component/test_output_pool_quota.py: 10 warnings
+tests/sink_service/component/test_realtime_cache.py: 8 warnings
+  /home/luo/miniconda3/envs/wind-hub/lib/python3.14/site-packages/pytest_asyncio/plugin.py:773: DeprecationWarning: 'asyncio.get_event_loop_policy' is deprecated and slated for removal in Python 3.16
+    _restore_event_loop_policy(asyncio.get_event_loop_policy()),
+
+tests/sink_service/component/test_config_snapshot.py: 13 warnings
+tests/sink_service/component/test_delivery_runtime.py: 11 warnings
+tests/sink_service/component/test_output_pool_quota.py: 10 warnings
+tests/sink_service/component/test_realtime_cache.py: 8 warnings
+  /home/luo/miniconda3/envs/wind-hub/lib/python3.14/site-packages/pytest_asyncio/plugin.py:1028: DeprecationWarning: 'asyncio.set_event_loop_policy' is deprecated and slated for removal in Python 3.16
+    asyncio.set_event_loop_policy(new_loop_policy)
+
+tests/sink_service/component/test_config_snapshot.py: 13 warnings
+tests/sink_service/component/test_delivery_runtime.py: 11 warnings
+tests/sink_service/component/test_output_pool_quota.py: 10 warnings
+tests/sink_service/component/test_realtime_cache.py: 8 warnings
+  /home/luo/miniconda3/envs/wind-hub/lib/python3.14/site-packages/pytest_asyncio/plugin.py:1029: DeprecationWarning: 'asyncio.get_event_loop_policy' is deprecated and slated for removal in Python 3.16
+    loop = asyncio.get_event_loop_policy().new_event_loop()
+
+tests/sink_service/component/test_config_snapshot.py: 13 warnings
+tests/sink_service/component/test_delivery_runtime.py: 11 warnings
+tests/sink_service/component/test_output_pool_quota.py: 10 warnings
+tests/sink_service/component/test_realtime_cache.py: 8 warnings
+  /home/luo/miniconda3/envs/wind-hub/lib/python3.14/site-packages/pytest_asyncio/plugin.py:788: DeprecationWarning: 'asyncio.get_event_loop_policy' is deprecated and slated for removal in Python 3.16
+    policy = asyncio.get_event_loop_policy()
+
+tests/sink_service/component/test_config_snapshot.py: 13 warnings
+tests/sink_service/component/test_delivery_runtime.py: 11 warnings
+tests/sink_service/component/test_output_pool_quota.py: 10 warnings
+tests/sink_service/component/test_realtime_cache.py: 8 warnings
+  /home/luo/miniconda3/envs/wind-hub/lib/python3.14/site-packages/pytest_asyncio/plugin.py:833: DeprecationWarning: 'asyncio.get_event_loop_policy' is deprecated and slated for removal in Python 3.16
+    policy = asyncio.get_event_loop_policy()
+
+tests/sink_service/component/test_config_snapshot.py: 13 warnings
+tests/sink_service/component/test_delivery_runtime.py: 11 warnings
+tests/sink_service/component/test_output_pool_quota.py: 10 warnings
+tests/sink_service/component/test_realtime_cache.py: 8 warnings
+  /home/luo/miniconda3/envs/wind-hub/lib/python3.14/site-packages/pytest_asyncio/plugin.py:857: DeprecationWarning: 'asyncio.set_event_loop_policy' is deprecated and slated for removal in Python 3.16
+    asyncio.set_event_loop_policy(previous_policy)
+
+tests/sink_service/component/test_config_snapshot.py: 13 warnings
+tests/sink_service/component/test_delivery_runtime.py: 11 warnings
+tests/sink_service/component/test_output_pool_quota.py: 10 warnings
+tests/sink_service/component/test_realtime_cache.py: 8 warnings
+  /home/luo/miniconda3/envs/wind-hub/lib/python3.14/site-packages/pytest_asyncio/plugin.py:869: DeprecationWarning: 'asyncio.get_event_loop_policy' is deprecated and slated for removal in Python 3.16
+    policy = asyncio.get_event_loop_policy()
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/sink_service/component/test_b1_encoded_kafka_delivery.py::test_kafka_target_uses_only_preencoded_interface_with_byte_identical_payloads
+FAILED tests/sink_service/component/test_b1_encoded_kafka_delivery.py::test_more_than_500_points_split_with_heartbeat_between_subbatches
+FAILED tests/sink_service/component/test_b1_encoded_kafka_delivery.py::test_non_kafka_target_never_calls_preencoded_interface
+FAILED tests/sink_service/component/test_b1_encoded_kafka_delivery.py::test_point_selector_filters_before_encoding_and_accounting
+FAILED tests/sink_service/component/test_b1_encoded_kafka_delivery.py::test_adapter_failure_is_not_reported_as_success
+FAILED tests/sink_service/component/test_b1_encoded_kafka_delivery.py::test_kafka_target_rejects_permanent_point_classification
+FAILED tests/sink_service/component/test_b1_encoded_kafka_delivery.py::test_unknown_outcome_falls_back_to_settle
+FAILED tests/sink_service/component/test_config_snapshot.py::test_push_validates_and_stages_without_mutating_disk
+FAILED tests/sink_service/component/test_config_snapshot.py::test_stale_expected_revision_aborts_push
+FAILED tests/sink_service/component/test_config_snapshot.py::test_invalid_candidate_is_invalid_argument
+FAILED tests/sink_service/component/test_config_snapshot.py::test_reader_rejects_mutations
+FAILED tests/sink_service/component/test_config_snapshot.py::test_candidate_capacity_and_expiry
+FAILED tests/sink_service/component/test_config_snapshot.py::test_apply_commits_and_advances_runtime_when_converged
+FAILED tests/sink_service/component/test_config_snapshot.py::test_start_desired_change_converges_and_advances
+FAILED tests/sink_service/component/test_config_snapshot.py::test_apply_with_failed_convergence_keeps_old_runtime
+FAILED tests/sink_service/component/test_config_snapshot.py::test_apply_missing_candidate_is_not_found
+FAILED tests/sink_service/component/test_config_snapshot.py::test_apply_revision_conflict_aborts_without_commit
+FAILED tests/sink_service/component/test_config_snapshot.py::test_second_apply_of_same_candidate_rejected
+FAILED tests/sink_service/component/test_config_snapshot.py::test_service_change_marks_restart_required
+FAILED tests/sink_service/component/test_config_snapshot.py::test_set_delivery_desired_uses_same_cas_as_apply
+FAILED tests/sink_service/component/test_config_snapshot.py::test_construction_pins_disk_and_runtime_to_initial_revision
+FAILED tests/sink_service/component/test_delivery_runtime.py::test_registry_owns_only_matching_channel
+FAILED tests/sink_service/component/test_delivery_runtime.py::test_other_role_registry_does_not_start_delivery
+FAILED tests/sink_service/component/test_delivery_runtime.py::test_start_failure_is_failed_and_remains_queryable
+FAILED tests/sink_service/component/test_delivery_runtime.py::test_watchdog_never_revives_manual_stop
+FAILED tests/sink_service/component/test_delivery_runtime.py::test_reapply_unchanged_snapshot_does_not_rebuild_port
+FAILED tests/sink_service/component/test_delivery_runtime.py::test_changed_binding_closes_old_port_before_replacement_runs
+FAILED tests/sink_service/component/test_delivery_runtime.py::test_removed_delivery_stops_and_releases_ownership
+FAILED tests/sink_service/component/test_delivery_runtime.py::test_failed_removal_retains_ownership_and_watchdog_does_not_restart
+FAILED tests/sink_service/component/test_delivery_runtime.py::test_shutdown_closes_all_ports_and_aggregates_failures
+FAILED tests/sink_service/component/test_delivery_runtime.py::test_failed_start_not_revived_when_desired_stop
+FAILED tests/sink_service/component/test_generation_selection.py::test_restart_uses_committed_versioned_service_path
+FAILED tests/sink_service/component/test_generation_selection.py::test_worker_recovery_rejects_unknown_generation
+FAILED tests/sink_service/component/test_generation_selection.py::test_worker_recovery_rejects_unsafe_or_unversioned_paths[configs/services/../evil.yaml]
+FAILED tests/sink_service/component/test_generation_selection.py::test_worker_recovery_rejects_unsafe_or_unversioned_paths[configs/services/sink_service.yaml]
+FAILED tests/sink_service/component/test_generation_selection.py::test_worker_recovery_rejects_unsafe_or_unversioned_paths[/configs/services/service_sink-west_v1.0.0.yaml]
+FAILED tests/sink_service/component/test_output_pool_quota.py::test_concurrent_sink_quota_is_intersection_and_adapter_shared
+FAILED tests/sink_service/component/test_output_pool_quota.py::test_distinct_sink_ids_share_one_physical_target_quota
+FAILED tests/sink_service/component/test_output_pool_quota.py::test_dynamic_minimum_physical_quota_shrinks_and_restores
+FAILED tests/sink_service/component/test_output_pool_quota.py::test_distinct_physical_targets_have_independent_quotas
+FAILED tests/sink_service/component/test_output_pool_quota.py::test_legacy_template_forces_serial_quota
+FAILED tests/sink_service/component/test_output_pool_quota.py::test_distinct_writers_overlap_while_reentry_is_rejected
+FAILED tests/sink_service/component/test_output_pool_quota.py::test_global_quota_serializes_when_set_to_one
+FAILED tests/sink_service/component/test_output_pool_quota.py::test_quota_released_after_uncertain_timeout_and_settlement
+FAILED tests/sink_service/component/test_output_pool_quota.py::test_encoded_batch_keeps_quota_through_uncertain_timeout
+FAILED tests/sink_service/component/test_output_pool_quota.py::test_encoded_batch_caller_cancel_does_not_leak_quota
+46 failed, 24 passed, 3293 warnings in 2.94s

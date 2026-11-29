@@ -1,0 +1,19 @@
+# 静态门禁 @ candidate 9d31d915 / origin/main 141ac2b7
+## mypy src
+Success: no issues found in 483 source files
+## lint-imports
+Contracts: 22 kept, 0 broken.
+## ruff check src tests（5 项，全部 storage_service，main 复现见下）
+src/storage_service/infrastructure/adapters/outbound/kafka_consumer.py
+src/storage_service/infrastructure/adapters/outbound/tdengine_backend.py
+tests/storage_service/integration/test_tdengine_wide_probe.py
+## ruff format --check src tests（6 项，全部 main 既有）
+Would reformat: src/configuration_service/application/schema_catalog.py
+Would reformat: src/sink_service/infrastructure/config_io.py
+Would reformat: src/storage_service/infrastructure/adapters/outbound/kafka_consumer.py
+Would reformat: src/storage_service/infrastructure/adapters/outbound/tdengine_backend.py
+Would reformat: src/storage_service/infrastructure/adapters/outbound/tdengine_schema.py
+Would reformat: tests/storage_service/integration/test_tdengine_wide_probe.py
+## 候选新增/修改的 Sink 转换 4 文件 ruff
+All checks passed!
+4 files already formatted

@@ -1,0 +1,46 @@
+============================= test session starts ==============================
+platform linux -- Python 3.14.7, pytest-8.4.2, pluggy-1.6.0 -- /home/luo/miniconda3/envs/wind-hub/bin/python
+cachedir: .pytest_cache
+rootdir: /home/luo/wind-hub
+configfile: pyproject.toml
+plugins: anyio-4.15.1, asyncio-0.24.0
+asyncio: mode=Mode.AUTO, default_loop_scope=None
+collecting ... collected 1 item
+
+tests/third_party/dc_ems/test_t04_f1f2f3_live.py::test_f3_single_device_stops_updating_and_recovers_with_f2_restart FAILED [100%]
+
+=================================== FAILURES ===================================
+______ test_f3_single_device_stops_updating_and_recovers_with_f2_restart _______
+
+    def test_f3_single_device_stops_updating_and_recovers_with_f2_restart() -> None:
+        """单机注入停止 → 仅该机 BAD/STALE；Delivery START 后恢复 CURRENT。"""
+        operator = "WIND_HUB_DCE_TARGET_OPERATOR_TOKEN"
+        # 基线：十机全部 CURRENT
+        for index in range(1, 11):
+            sample = _read_freshness(f"dcems-target-{index:02d}", "wind_speed", operator)
+>           assert sample.freshness == "CURRENT", (index, sample.freshness)
+E           AssertionError: (1, 'UNINITIALIZED')
+E           assert 'UNINITIALIZED' == 'CURRENT'
+E             
+E             - CURRENT
+E             + UNINITIALIZED
+
+tests/third_party/dc_ems/test_t04_f1f2f3_live.py:69: AssertionError
+=============================== warnings summary ===============================
+../miniconda3/envs/wind-hub/lib/python3.14/site-packages/pytest_asyncio/plugin.py:179: 79 warnings
+  /home/luo/miniconda3/envs/wind-hub/lib/python3.14/site-packages/pytest_asyncio/plugin.py:179: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+    return asyncio.iscoroutinefunction(obj) or inspect.isasyncgenfunction(obj)
+
+../miniconda3/envs/wind-hub/lib/python3.14/site-packages/pytest_asyncio/plugin.py:450
+../miniconda3/envs/wind-hub/lib/python3.14/site-packages/pytest_asyncio/plugin.py:450
+  /home/luo/miniconda3/envs/wind-hub/lib/python3.14/site-packages/pytest_asyncio/plugin.py:450: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+    return asyncio.iscoroutinefunction(func)
+
+tests/third_party/dc_ems/test_t04_f1f2f3_live.py::test_f3_single_device_stops_updating_and_recovers_with_f2_restart
+  /home/luo/miniconda3/envs/wind-hub/lib/python3.14/site-packages/pytest_asyncio/plugin.py:1056: DeprecationWarning: 'asyncio.get_event_loop_policy' is deprecated and slated for removal in Python 3.16
+    return asyncio.get_event_loop_policy()
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/third_party/dc_ems/test_t04_f1f2f3_live.py::test_f3_single_device_stops_updating_and_recovers_with_f2_restart
+======================== 1 failed, 82 warnings in 0.09s ========================

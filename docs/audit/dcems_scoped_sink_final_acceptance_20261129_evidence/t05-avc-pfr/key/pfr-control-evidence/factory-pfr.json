@@ -1,0 +1,97 @@
+{
+  "at": "2026-11-29T15:27:26.486175+00:00",
+  "mode": "pfr",
+  "industrial_target_kw": 950.0,
+  "commands": {
+    "WTG03": {
+      "command_id": "1ce0e0be-a56a-4c55-8dae-4b2a5a0f77fb",
+      "request_id": "aded0b11bb8b4887838865dd90a40a32",
+      "dg_applied": true
+    },
+    "WTG09": {
+      "command_id": "a0bff97a-b397-4c3b-a6d2-98cb006777c9",
+      "request_id": "2c29f3d1a8b34c3b9466f78dd2d43107",
+      "dg_applied": true
+    },
+    "WTG02": {
+      "command_id": "911b8189-919d-4978-84a4-988055a9c2a1",
+      "request_id": "7f6cd359f3754321824732f8f67f7e0f",
+      "dg_applied": true
+    },
+    "WTG05": {
+      "command_id": "27fc2941-243a-4146-a52b-f3bb4834ea0d",
+      "request_id": "6559dff788034291898ec319ae8ad13c",
+      "dg_applied": true
+    },
+    "WTG07": {
+      "command_id": "3f776620-6f3c-4e59-81cb-bc6fc8dfaba4",
+      "request_id": "24cf02fdd31e4d0484508a6315c40f26",
+      "dg_applied": true
+    },
+    "WTG01": {
+      "command_id": "6a56c48b-995d-42ba-9a45-308210859324",
+      "request_id": "8bb9a508836a49b6853e3737acaba000",
+      "dg_applied": true
+    },
+    "WTG10": {
+      "command_id": "470b6be3-4ddf-4eaa-b0d9-0331df38cc1d",
+      "request_id": "45e5137ec06147af9a8aa4103fc90b79",
+      "dg_applied": true
+    },
+    "WTG08": {
+      "command_id": "34ab90ab-73b6-4ad8-83f0-3d0d950e3084",
+      "request_id": "902aa45c6ab94a2f886823ead2f72c0d",
+      "dg_applied": true
+    },
+    "WTG04": {
+      "command_id": "bca8f4a7-dfce-45f4-b9cd-215cccf6d8a6",
+      "request_id": "43a152f423da40ec81d284995d75147a",
+      "dg_applied": true
+    },
+    "WTG06": {
+      "command_id": "6067d339-29c2-446d-b2c9-ad94b198aa94",
+      "request_id": "9fa55004fe2849d7bca3ba7c52c34f74",
+      "dg_applied": true
+    }
+  },
+  "fc16_devices": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+  ],
+  "physical_wtg_kw": {
+    "WTG01": 83.16425,
+    "WTG02": 106.701035,
+    "WTG03": 70.91094,
+    "WTG04": 79.10479,
+    "WTG05": 78.976974,
+    "WTG06": 150.54684,
+    "WTG07": 52.217785,
+    "WTG08": 105.85041,
+    "WTG09": 121.35969,
+    "WTG10": 136.00168
+  },
+  "gateway_dcems_absolute_difference_kw": {
+    "WTG01": 28.378101562499992,
+    "WTG02": 24.7467771875,
+    "WTG03": 2.2912603125000004,
+    "WTG04": 8.4345928125,
+    "WTG05": 28.253658812500007,
+    "WTG06": 4.652699374999997,
+    "WTG07": 0.48894124999999633,
+    "WTG08": 2.955371249999999,
+    "WTG09": 4.796330624999996,
+    "WTG10": 39.541383124999996
+  },
+  "plant_power_kw": 984.834394,
+  "mode_restored_to_false": true,
+  "pfr_control_verified": true,
+  "frequency_to_target_algorithm_verified": false
+}

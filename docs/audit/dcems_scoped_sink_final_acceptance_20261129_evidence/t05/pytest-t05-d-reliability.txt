@@ -1,0 +1,174 @@
+============================= test session starts ==============================
+platform linux -- Python 3.14.7, pytest-8.4.2, pluggy-1.6.0 -- /home/luo/miniconda3/envs/wind-hub/bin/python
+cachedir: .pytest_cache
+rootdir: /home/luo/wind-hub
+configfile: pyproject.toml
+plugins: anyio-4.15.1, asyncio-0.24.0
+asyncio: mode=Mode.AUTO, default_loop_scope=None
+collecting ... collected 2 items
+
+tests/third_party/dc_ems/test_t05_reliability_live.py::test_t05_d_single_delivery_stale_station_and_recovery FAILED [ 50%]
+tests/third_party/dc_ems/test_t05_reliability_live.py::test_t05_d_gateway_disconnect_isolated_and_restored FAILED [100%]
+
+=================================== FAILURES ===================================
+____________ test_t05_d_single_delivery_stale_station_and_recovery _____________
+
+    def test_t05_d_single_delivery_stale_station_and_recovery() -> None:
+        """A stale input cannot be passed off as a fresh plant total."""
+        assert _sample(2, "sim_active_power").freshness == "CURRENT"
+        delivery = "dcems_wtg02"
+        try:
+            _cli("sink", "stop", delivery, "--yes")
+>           _wait_delivery(delivery, "STOPPED")
+
+tests/third_party/dc_ems/test_t05_reliability_live.py:148: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+delivery_id = 'dcems_wtg02', state = 'STOPPED', timeout_s = 45
+
+    def _wait_delivery(delivery_id: str, state: str, timeout_s: float = 45) -> None:
+        deadline = time.monotonic() + timeout_s
+        while time.monotonic() < deadline:
+            if _delivery_state(delivery_id) == state:
+                return
+            time.sleep(0.5)
+>       raise AssertionError(f"{delivery_id} never became {state}")
+E       AssertionError: dcems_wtg02 never became STOPPED
+
+tests/third_party/dc_ems/test_t05_reliability_live.py:78: AssertionError
+
+During handling of the above exception, another exception occurred:
+
+    def test_t05_d_single_delivery_stale_station_and_recovery() -> None:
+        """A stale input cannot be passed off as a fresh plant total."""
+        assert _sample(2, "sim_active_power").freshness == "CURRENT"
+        delivery = "dcems_wtg02"
+        try:
+            _cli("sink", "stop", delivery, "--yes")
+            _wait_delivery(delivery, "STOPPED")
+            stale = _wait_sample(2, "sim_active_power", "STALE", timeout_s=45)
+            assert stale.quality == "BAD" and stale.error_code == "STALE_VALUE"
+            _check_other_nine()
+            # One stale turbine blocks aggregation. Its last published value may
+            # persist in Modbus, so verify lack of new station publication.
+            time.sleep(2.0)
+            frozen = _station_state()
+            started = time.monotonic()
+            reference = frozen["at"]
+            time.sleep(3.0)
+            assert (
+                _station_state()["at"] == reference
+            ), "station publisher continued despite stale WTG02"
+            station_stale = _wait_sample(1, "sim_plant_active_power", "STALE", 20)
+            assert station_stale.quality == "BAD", station_stale
+            _record(
+                "single-delivery-stale.json",
+                {
+                    "device": STOPPED_DEVICE,
+                    "gateway_freshness": stale.freshness,
+                    "gateway_quality": stale.quality,
+                    "other_nine_current": True,
+                    "station_publication_stopped": True,
+                    "station_gateway_freshness": station_stale.freshness,
+                    "observed_for_s": time.monotonic() - started,
+                    "dcems_modbus_quality_supported": False,
+                },
+            )
+        finally:
+            _cli("sink", "start", delivery, "--yes")
+>           _wait_delivery(delivery, "RUNNING")
+
+tests/third_party/dc_ems/test_t05_reliability_live.py:179: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+delivery_id = 'dcems_wtg02', state = 'RUNNING', timeout_s = 45
+
+    def _wait_delivery(delivery_id: str, state: str, timeout_s: float = 45) -> None:
+        deadline = time.monotonic() + timeout_s
+        while time.monotonic() < deadline:
+            if _delivery_state(delivery_id) == state:
+                return
+            time.sleep(0.5)
+>       raise AssertionError(f"{delivery_id} never became {state}")
+E       AssertionError: dcems_wtg02 never became RUNNING
+
+tests/third_party/dc_ems/test_t05_reliability_live.py:78: AssertionError
+_____________ test_t05_d_gateway_disconnect_isolated_and_restored ______________
+
+    def test_t05_d_gateway_disconnect_isolated_and_restored() -> None:
+        """WTG02 Modbus listener fails while other nine gateways remain live."""
+        _wait_dcems_com(2, "t")
+        token = os.environ[OPERATOR]
+        channel = grpc.insecure_channel(TARGET_GRPC)
+        stub = gateway_rpc.IndustrialGatewayServiceStub(channel)
+        md = (("authorization", f"Bearer {token}"),)
+        stopped = False
+        try:
+            before = stub.GetGateway(common.ObjectId(id=STOPPED_GATEWAY), metadata=md, timeout=10)
+            stop = stub.StopGateway(
+                common.OperationRequest(id=STOPPED_GATEWAY, expected_revision=before.gateway.revision),
+                metadata=md,
+                timeout=10,
+            )
+            assert stop.accepted, stop
+            stopped = True
+            time.sleep(2.0)
+            with pytest.raises(OSError):
+                socket.create_connection(("127.0.0.1", 15122), timeout=1).close()
+>           _check_other_nine()
+
+tests/third_party/dc_ems/test_t05_reliability_live.py:212: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+point = 'sim_active_power'
+
+    def _check_other_nine(point: str = "sim_active_power") -> None:
+        for index in range(1, 11):
+            if index == 2:
+                continue
+            sample = _sample(index, point)
+>           assert sample.quality == "GOOD" and sample.freshness == "CURRENT", (
+                index,
+                sample,
+            )
+E           AssertionError: (1, point_id: "sim_active_power"
+E             value {
+E               double_value: 85884.15625
+E             }
+E             quality: "BAD"
+E             sample_timestamp {
+E               seconds: 1795965397
+E               nanos: 401644000
+E             }
+E             queried_at {
+E               seconds: 1795965492
+E               nanos: 85798000
+E             }
+E             freshness: "STALE"
+E             error_code: "STALE_VALUE"
+E             )
+E           assert ('BAD' == 'GOOD'
+E             
+E             - GOOD
+E             + BAD)
+
+tests/third_party/dc_ems/test_t05_reliability_live.py:136: AssertionError
+=============================== warnings summary ===============================
+../miniconda3/envs/wind-hub/lib/python3.14/site-packages/pytest_asyncio/plugin.py:179: 79 warnings
+  /home/luo/miniconda3/envs/wind-hub/lib/python3.14/site-packages/pytest_asyncio/plugin.py:179: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+    return asyncio.iscoroutinefunction(obj) or inspect.isasyncgenfunction(obj)
+
+../miniconda3/envs/wind-hub/lib/python3.14/site-packages/pytest_asyncio/plugin.py:450
+../miniconda3/envs/wind-hub/lib/python3.14/site-packages/pytest_asyncio/plugin.py:450
+  /home/luo/miniconda3/envs/wind-hub/lib/python3.14/site-packages/pytest_asyncio/plugin.py:450: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+    return asyncio.iscoroutinefunction(func)
+
+tests/third_party/dc_ems/test_t05_reliability_live.py::test_t05_d_single_delivery_stale_station_and_recovery
+  /home/luo/miniconda3/envs/wind-hub/lib/python3.14/site-packages/pytest_asyncio/plugin.py:1056: DeprecationWarning: 'asyncio.get_event_loop_policy' is deprecated and slated for removal in Python 3.16
+    return asyncio.get_event_loop_policy()
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/third_party/dc_ems/test_t05_reliability_live.py::test_t05_d_single_delivery_stale_station_and_recovery
+FAILED tests/third_party/dc_ems/test_t05_reliability_live.py::test_t05_d_gateway_disconnect_isolated_and_restored
+================== 2 failed, 82 warnings in 95.26s (0:01:35) ===================
