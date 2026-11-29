@@ -312,7 +312,9 @@ class DataGeneratorService(dg_rpc.DataGeneratorServiceServicer):
                     data_type=spec.data_type,
                     unit=spec.unit,
                     role="INPUT",
-                    writable=state.actual_state == "RUNNING",
+                    writable=(
+                        state.actual_state == "RUNNING" and name != "turbulence_intensity"
+                    ),
                     source="WEATHER_INPUT",
                     description=spec.description,
                 )
