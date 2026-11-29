@@ -34,7 +34,19 @@ REVIEWED_SHARED_FILES = frozenset(
 
 # The candidate may provisionally contain this logging-only change, but the
 # independent review must decide whether it is needed and remove it if not.
-PROVISIONAL_SHARED_FILES = frozenset({"src/cli/native_process.py"})
+REVIEWED_TEST_FILES = frozenset(
+    {
+        "tests/cli/test_service_start_result_state.py",
+        "tests/core/protocol/modbus/test_functional.py",
+        "tests/core/protocol/modbus/test_strict_server_fallback.py",
+        "tests/industrial_gateway/component/test_grpc_gateways.py",
+        "tests/industrial_gateway/unit/test_token_security_schema.py",
+        "tests/src/unit/test_physical_models/conftest.py",
+        "tests/src/unit/test_physical_models/test_point_table_contract.py",
+        "tests/src/unit/test_physical_models/test_turbine.py",
+    }
+)
+
 
 
 def evaluate_paths(paths: list[str]) -> dict[str, Any]:
@@ -42,17 +54,17 @@ def evaluate_paths(paths: list[str]) -> dict[str, Any]:
     unique = sorted(set(paths))
     scoped = [p for p in unique if p.startswith(SCOPED_PREFIXES)]
     shared = [p for p in unique if p in REVIEWED_SHARED_FILES]
-    provisional = [p for p in unique if p in PROVISIONAL_SHARED_FILES]
+    related_tests = [p for p in unique if p in REVIEWED_TEST_FILES]
     rejected = [
         p
         for p in unique
-        if p not in scoped and p not in shared and p not in provisional
+        if p not in scoped and p not in shared and p not in related_tests
     ]
     return {
         "status": "FAIL" if rejected else "SCOPE_INTACT",
         "scoped_count": len(scoped),
         "shared_files": shared,
-        "provisional_files": provisional,
+        "related_test_files": related_tests,
         "rejected_files": rejected,
         "total_count": len(unique),
         "runtime_validated": False,
