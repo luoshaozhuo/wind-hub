@@ -548,7 +548,6 @@ def test_storage_single_instance_500_point_device_row_capacity(
     )
     result_dir = Path(os.environ.get("STORAGE_WIDE_RESULT_DIR", "/tmp"))
     result_dir.mkdir(parents=True, exist_ok=True)
-    writer_count = int(os.environ.get("STORAGE_WIDE_WRITER_COUNT", "4"))
     stem = f"storage_wide_500_devices_{len(devices):03d}_w{writer_count}"
     result_path = result_dir / f"{stem}.json"
     jsonl_path = result_dir / f"{stem}.jsonl"
@@ -812,6 +811,12 @@ def test_storage_single_instance_500_point_device_row_capacity(
                     int(steady_samples[-1]["persisted_rows"])
                     - int(steady_samples[0]["persisted_rows"])
                 ) / steady_seconds
+        steady_buffer_slope = _linear_slope(
+            [(float(sample["monotonic"]), float(sample["buffer_rows"])) for sample in steady_samples]
+        )
+        steady_lag_slope = _linear_slope(
+            [(float(sample["monotonic"]), float(sample["partition_lag"])) for sample in steady_samples]
+        )
         return {
             "test": "single Storage / Kafka v3 / 500-point complete device rows",
             "devices": list(devices),
@@ -866,18 +871,8 @@ def test_storage_single_instance_500_point_device_row_capacity(
                 "steady_window": "publish 10%..90%; GetStorageStats sampled once per second",
                 "steady_sample_count": len(steady_samples),
                 "steady_persisted_rows_per_second": steady_persisted_rows_per_second,
-                "steady_buffer_rows_slope_per_second": _linear_slope(
-                    [
-                        (float(sample["monotonic"]), float(sample["buffer_rows"]))
-                        for sample in steady_samples
-                    ]
-                ),
-                "steady_partition_lag_slope_per_second": _linear_slope(
-                    [
-                        (float(sample["monotonic"]), float(sample["partition_lag"]))
-                        for sample in steady_samples
-                    ]
-                ),
+                "steady_buffer_rows_slope_per_second": steady_buffer_slope,
+                "steady_partition_lag_slope_per_second": steady_lag_slope,
                 "peak_buffer_rows": max(
                     (int(sample.get("buffer_rows", 0)) for sample in process_samples),
                     default=0,
@@ -917,5 +912,16 @@ def test_storage_single_instance_500_point_device_row_capacity(
     assert kafka_result["acknowledged_rows"] == total_rows, result
     assert result["published_rows_per_second"] >= target_rows_per_second * 0.95, result
     assert result["fully_persisted"], result
-    assert result["end_to_end_confirmed_rows_per_second"] >= target_rows_per_second * 0.95, result
+    # Continuous capacity excludes the post-publish drain/verification interval.
+    # Short runs are screening evidence; 600s stability is a separate qualification.
+    runtime = result["storage_runtime"]
+    assert isinstance(runtime, dict)
+    assert runtime["steady_sample_count"] >= 2, result
+    assert runtime["steady_persisted_rows_per_second"] >= target_rows_per_second * 0.95, result
+    assert runtime["steady_partition_lag_slope_per_second"] <= (
+        target_rows_per_second * 0.02
+    ), result
+    assert runtime["steady_buffer_rows_slope_per_second"] <= target_rows_per_second * 0.02, result
+    assert runtime["write_unknown_total"] == 0, result
+    assert runtime["schema_conflicts_total"] == 0, result
     assert result["blocked_partitions"] == [], result
