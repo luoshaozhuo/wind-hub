@@ -29,11 +29,13 @@ REVIEWED_SHARED_FILES = frozenset(
         "src/industrial_gateway/infrastructure/adapters/inbound/grpc/data_server.py",
         "src/industrial_gateway/infrastructure/config/resolution.py",
         "src/industrial_gateway/infrastructure/config/schema.py",
+        "src/sink_service/application/config.py",
+        "src/sink_service/infrastructure/realtime_runtime.py",
+        "src/sink_service/infrastructure/adapters/outbound/gateway.py",
     }
 )
 
-# The candidate may provisionally contain this logging-only change, but the
-# independent review must decide whether it is needed and remove it if not.
+# The Sink additions are limited to conversion handling, not a general Sink release.
 REVIEWED_TEST_FILES = frozenset(
     {
         "tests/cli/test_service_start_result_state.py",
@@ -44,6 +46,7 @@ REVIEWED_TEST_FILES = frozenset(
         "tests/src/unit/test_physical_models/conftest.py",
         "tests/src/unit/test_physical_models/test_point_table_contract.py",
         "tests/src/unit/test_physical_models/test_turbine.py",
+        "tests/sink_service/unit/test_gateway_value_conversion.py",
     }
 )
 
