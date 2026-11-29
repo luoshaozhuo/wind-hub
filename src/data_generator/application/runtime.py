@@ -266,7 +266,11 @@ class Runtime:
                     }:
                         raise GeneratorError("PPC owns this device setpoint")
                     verified[point_id] = validate_input(value, specs[point_id])
-                elif point_id in WEATHER_INPUTS and weather_id is not None:
+                elif (
+                    point_id in WEATHER_INPUTS
+                    and point_id != "turbulence_intensity"
+                    and weather_id is not None
+                ):
                     verified[point_id] = validate_weather_input(value, WEATHER_INPUTS[point_id])
                 else:
                     raise GeneratorError(f"unknown or non-writable model input: {point_id}")
