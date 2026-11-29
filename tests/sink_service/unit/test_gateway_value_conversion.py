@@ -117,7 +117,7 @@ async def test_partial_batch_never_marks_invalid_sample_delivered() -> None:
 
 
 def _gateway_snapshot_docs(conversion: str | None) -> dict:
-    from tests.sink_service._stage1_fixtures import snapshot_docs
+    from tests.sink_service._stage1_fixtures import SERVICE_FILE, snapshot_docs
 
     docs = snapshot_docs(
         include_templates=(
@@ -125,9 +125,35 @@ def _gateway_snapshot_docs(conversion: str | None) -> dict:
             "kafka_history",
             "realtime_power",
             "reliable_history",
-            "gateway_realtime",
         )
     )
+    # Self-contained current-contract snapshot: the shared stage-1 fixture
+    # still targets the retired schema contract (Service 2 / Kafka template 1
+    # / dedup_key sample_id) that config_io rejects — a pre-existing main
+    # baseline break kept out of this candidate's scope. This test therefore
+    # pins the production contract it exercises: Service schema_version 6 and
+    # dedup_key batch_id like configs/services/service_sink-*_v2.0.0.yaml,
+    # Kafka template schema_version 2 like sink_kafka_history_v2.0.0.yaml,
+    # plus the gateway_realtime Sink template mirrored from
+    # configs/templates/sinks/sink_gateway_realtime_v1.1.0.yaml.
+    docs[SERVICE_FILE]["schema_version"] = 6
+    docs[SERVICE_FILE]["reliable"]["dedup_key"] = "batch_id"
+    docs["configs/templates/sinks/sink_kafka_history_v1.0.0.yaml"]["schema_version"] = 2
+    docs["configs/templates/sinks/sink_gateway_realtime_v1.0.0.yaml"] = {
+        "schema_version": 1,
+        "file_version": "1.0.0",
+        "template_id": "gateway_realtime",
+        "kind": "gateway",
+        "capabilities": {
+            "realtime": True,
+            "reliable": False,
+            "idempotent": False,
+            "supports_concurrent_write": False,
+            "max_safe_inflight": 1,
+        },
+        "connection": {},
+        "output": {"write_timeout_ms": 2000, "lease_ms": 15000, "max_batch_size": 500},
+    }
     sinks = dict(docs["configs/instances/sinks_prod-a_v1.0.0.yaml"]["sinks"])
     sinks["ems_gateway"] = {
         "template_id": "gateway_realtime",
