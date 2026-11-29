@@ -499,6 +499,8 @@ class CommonService(common_rpc.CommonServiceServicer):
         context: Any,
     ) -> common.GetConfigSnapshotResponse:
         scope = common.SnapshotScope.Name(request.scope).removeprefix("SNAPSHOT_SCOPE_")
+        if self.snapshots.settings is not self.runtime.settings:
+            self.snapshots.refresh_runtime(self.runtime.settings)
         try:
             snapshot = await self._configuration.get(scope, request.candidate_id)
         except (GeneratorError, OSError, ValueError) as exc:
@@ -622,6 +624,8 @@ class CommonService(common_rpc.CommonServiceServicer):
         except TimeoutError:
             await context.abort(grpc.StatusCode.RESOURCE_EXHAUSTED, "diagnostics capacity reached")
             raise RuntimeError("gRPC abort returned") from None
+        if self.diagnostics.settings is not self.runtime.settings:
+            self.diagnostics = Diagnostics(self.runtime.settings)
         self.runtime.counters["diagnostic_total"] = (
             self.runtime.counters.get("diagnostic_total", 0) + 1
         )
