@@ -277,6 +277,35 @@ class GatewayApplicationRuntime:
                 except Exception as exc:
                     self._failed_reconfigurations.add(server_id)
                     logger.exception("Gateway new listener failed to apply: %s", server_id)
+                    # Keep the old configuration authoritative until a replacement
+                    # has its listener and command forwarder fully established.
+                    try:
+                        installed = self.instances.get(server_id)
+                        if installed is not None and installed is not previous:
+                            await self.stop_server(server_id)
+                        active_forwarder = self.forwarders.pop(server_id, None)
+                        if active_forwarder is not None:
+                            await active_forwarder.stop()
+                        if previous is not None:
+                            if previous.config.settings.control.enabled:
+                                old_forwarder = self._build_forwarder(
+                                    server_id, self.config, self._record_forward
+                                )
+                                try:
+                                    await old_forwarder.start()
+                                except BaseException:
+                                    await old_forwarder.stop()
+                                    raise
+                                self.forwarders[server_id] = old_forwarder
+                            self.instances[server_id] = previous
+                            if previous.config.settings.desired_state == "START":
+                                await self.start_server(server_id)
+                        else:
+                            self.instances.pop(server_id, None)
+                    except Exception:
+                        # Rollback failure is a hard operational fault; do not
+                        # claim an activated target revision or a healthy listener.
+                        logger.exception("Gateway listener rollback failed: %s", server_id)
                     results.append(
                         ApplicationResult(
                             object_id=server_id,
