@@ -218,11 +218,16 @@ class QueuedExecutor:
                 self._prepare_write(spec)
                 counts[spec.device_id] += 1
             for device_id in counts:
-                pending = {item.command.request_id for item in self._queues[device_id]}
+                pending = {
+                    (item.command.caller_id, item.command.request_id)
+                    for item in self._queues[device_id]
+                }
                 if len(pending) >= self._device_batch_limit:
                     raise OverflowError("per-device pending batch capacity exceeded")
             pending_global = {
-                item.command.request_id for queue in self._queues.values() for item in queue
+                (item.command.caller_id, item.command.request_id)
+                for queue in self._queues.values()
+                for item in queue
             }
             if len(pending_global) >= self._global_batch_limit:
                 raise OverflowError("global pending batch capacity exceeded")
@@ -878,6 +883,7 @@ class QueuedExecutor:
                 member.terminal_in_queue
                 or member.finished.done()
                 or member.deadline <= time.monotonic()
+                or member.command.caller_id != head.command.caller_id
                 or member.command.request_id != head.command.request_id
                 or member.deadline != head.deadline
                 or spec.expires_at != head.command.spec.expires_at
