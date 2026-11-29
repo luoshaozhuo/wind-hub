@@ -486,30 +486,36 @@ class GatewayGrpcService(rpc.IndustrialGatewayServiceServicer):
         replay = await self._simulation.replay(command)
         if replay is not None:
             return self._simulation_response(replay)
-        if not control.enabled or control.simulation is None:
-            await context.abort(grpc.StatusCode.FAILED_PRECONDITION, "simulation not configured")
-            raise RuntimeError("abort unexpectedly returned") from None
-        if request.expected_revision != self._runtime.config.revision:
-            await context.abort(grpc.StatusCode.ABORTED, "Gateway revision changed")
-            raise RuntimeError("abort unexpectedly returned") from None
-        if instance.lifecycle.status.actual.value != "RUNNING":
-            await context.abort(grpc.StatusCode.FAILED_PRECONDITION, "Gateway not running")
-            raise RuntimeError("abort unexpectedly returned") from None
-        if request.point_id not in {mapping.target_point_id for mapping in control.mappings}:
-            await context.abort(grpc.StatusCode.PERMISSION_DENIED, "control point not mapped")
-            raise RuntimeError("abort unexpectedly returned") from None
-        if expires_at <= datetime.now(UTC):
-            return self._simulation_response(
-                SimulationOutcome(
-                    request_id=request.request_id,
-                    accepted=False,
-                    execution_id="",
-                    state="REJECTED",
-                    error_code="EXPIRED",
+        async with self._runtime.configuration_lock:
+            # Reconfiguration may have replaced the previously resolved instance
+            # while replay evidence was queried. Never admit into an old epoch.
+            if self._runtime.instances.get(request.gateway_id) is not instance:
+                await context.abort(grpc.StatusCode.ABORTED, "Gateway instance changed")
+                raise RuntimeError("abort unexpectedly returned") from None
+            if not control.enabled or control.simulation is None:
+                await context.abort(grpc.StatusCode.FAILED_PRECONDITION, "simulation not configured")
+                raise RuntimeError("abort unexpectedly returned") from None
+            if request.expected_revision != self._runtime.config.revision:
+                await context.abort(grpc.StatusCode.ABORTED, "Gateway revision changed")
+                raise RuntimeError("abort unexpectedly returned") from None
+            if instance.lifecycle.status.actual.value != "RUNNING":
+                await context.abort(grpc.StatusCode.FAILED_PRECONDITION, "Gateway not running")
+                raise RuntimeError("abort unexpectedly returned") from None
+            if request.point_id not in {mapping.target_point_id for mapping in control.mappings}:
+                await context.abort(grpc.StatusCode.PERMISSION_DENIED, "control point not mapped")
+                raise RuntimeError("abort unexpectedly returned") from None
+            if expires_at <= datetime.now(UTC):
+                return self._simulation_response(
+                    SimulationOutcome(
+                        request_id=request.request_id,
+                        accepted=False,
+                        execution_id="",
+                        state="REJECTED",
+                        error_code="EXPIRED",
+                    )
                 )
-            )
-        outcome = await self._simulation.execute(command)
-        return self._simulation_response(outcome)
+            outcome = await self._simulation.execute(command)
+            return self._simulation_response(outcome)
 
     async def GetSimulationExecutionResult(
         self,
