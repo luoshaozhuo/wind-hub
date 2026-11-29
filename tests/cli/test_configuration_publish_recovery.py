@@ -1,0 +1,64 @@
+"""CLI publish recovery after a lost commit response."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import grpc
+import pytest
+
+from contracts import configuration_repository_pb2 as pb
+
+pytestmark = pytest.mark.contract
+
+
+def test_publish_same_request_id_recovers_after_commit_response_loss(
+    cli_env: Any, tmp_path: Any
+) -> None:
+    root = tmp_path / "root"
+    services = root / "services"
+    services.mkdir(parents=True)
+    (services / "service_storage-main_v1.1.0.yaml").write_text(
+        "schema_version: 2\nfile_version: 1.1.0\nservice_id: storage-main\n",
+        encoding="utf-8",
+    )
+    state = {"revision": 0, "base_revision": 0}
+    service = "ConfigurationRepositoryService"
+
+    async def current(_request: Any, _context: Any) -> pb.GetCurrentRevisionResponse:
+        return pb.GetCurrentRevisionResponse(revision_id=state["revision"])
+
+    async def create(
+        request: pb.CreateCandidateRequest, context: Any
+    ) -> pb.CreateCandidateResponse:
+        if request.request_id == "publish-recovery-stage":
+            if state["base_revision"] != request.expected_revision_id:
+                await context.abort(
+                    grpc.StatusCode.ALREADY_EXISTS,
+                    "same stage request has a different expected revision",
+                )
+            state["base_revision"] = request.expected_revision_id
+        return pb.CreateCandidateResponse(valid=True, candidate_id="candidate-1")
+
+    async def commit(
+        _request: pb.PublishCandidateRequest, _context: Any
+    ) -> pb.PublishCandidateResponse:
+        # The first commit succeeds, but the caller loses this response.
+        state["revision"] = 1
+        return pb.PublishCandidateResponse(revision_id=1, already_applied=False)
+
+    for method, behavior in (
+        ("GetCurrentRevision", current),
+        ("CreateCandidate", create),
+        ("PublishCandidate", commit),
+    ):
+        cli_env.server.respond(cli_env.server.method_path(service, method), behavior)
+
+    arguments = ("config", "publish", "--root", str(root), "--request-id", "publish-recovery")
+    first = cli_env.invoke(*arguments)
+    assert first.exit_code == 0, first.stdout
+
+    # Retry must replay the original stage/commit identities and recover revision 1.
+    retry = cli_env.invoke(*arguments)
+    assert retry.exit_code == 0, retry.stdout
+    assert retry.json()["data"]["revision_id"] == 1

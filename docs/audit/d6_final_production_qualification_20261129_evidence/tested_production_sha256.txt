@@ -1,0 +1,2 @@
+f856f7a67aee97091ce6bc3d6f6309b5d2cfd1ffa7a677de795385ea4995d026  src/cli/configuration_commands.py
+1598eda62ee50a78670b3aa57bea1f19d43bccb784a501695da1f1e53b8ba053  src/configuration_service/infrastructure/adapters/outbound/sqlite/repository.py

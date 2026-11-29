@@ -1,0 +1,25 @@
+........................................................................ [ 17%]
+........................................................................ [ 35%]
+........................................................................ [ 53%]
+........................................................................ [ 70%]
+.......................................sssssssssssssssssssssssssssssssss [ 88%]
+sssssssssssssssssssssssssssssssssssssssssssssss                          [100%]
+- generated xml file: /home/luosh/wind-hub/docs/audit/d6_final_production_qualification_20261129_evidence/module_regressions/storage_service.xml -
+=========================== short test summary info ============================
+SKIPPED [1] tests/storage_service/integration/test_tdengine_wide_probe.py:165: enable isolated D2 probe explicitly
+SKIPPED [1] tests/storage_service/integration/test_tdengine_wide_probe.py:181: enable isolated D2 probe explicitly
+SKIPPED [3] tests/storage_service/integration/test_tdengine_wide_probe.py:220: enable isolated D2 probe explicitly
+SKIPPED [1] tests/storage_service/integration/test_tdengine_wide_probe.py:275: enable isolated D2 probe explicitly
+SKIPPED [1] tests/storage_service/integration/test_tdengine_wide_probe.py:415: enable isolated D2 probe explicitly
+SKIPPED [40] tests/storage_service/integration/test_tdengine_wide_probe.py:459: enable isolated D2 probe explicitly
+SKIPPED [1] tests/storage_service/integration/test_tdengine_wide_probe.py:527: enable isolated D2 probe explicitly
+SKIPPED [1] tests/storage_service/integration/test_tdengine_wide_probe.py:563: enable isolated D2 probe explicitly
+SKIPPED [1] tests/storage_service/integration/test_tdengine_wide_probe.py:599: enable isolated D2 probe explicitly
+SKIPPED [13] tests/storage_service/integration/test_tdengine_wide_probe.py:647: enable isolated D2 probe explicitly
+SKIPPED [4] tests/storage_service/integration/test_tdengine_wide_probe.py:694: enable isolated D2 probe explicitly
+SKIPPED [1] tests/storage_service/integration/test_tdengine_wide_probe.py:709: enable isolated D2 probe explicitly
+SKIPPED [9] tests/storage_service/integration/test_tdengine_wide_probe.py:873: enable isolated D2 probe explicitly
+SKIPPED [1] tests/storage_service/integration/test_tdengine_wide_probe.py:948: enable isolated D2 probe explicitly
+SKIPPED [1] tests/storage_service/integration/test_tdengine_wide_probe.py:1008: enable isolated D2 probe explicitly
+SKIPPED [1] tests/storage_service/integration/test_tdengine_wide_probe.py:1102: enable isolated D2 probe explicitly
+327 passed, 80 skipped in 165.87s (0:02:45)

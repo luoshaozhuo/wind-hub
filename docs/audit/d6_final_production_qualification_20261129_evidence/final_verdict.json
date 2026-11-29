@@ -1,0 +1,16 @@
+{
+  "tested_source_sha": "429cf59aaa6b117c7d414d337cdeb6aec9883d41",
+  "branch": "feat/storage-wide-table-completion-20261125",
+  "static_gates": "PASS",
+  "module_regressions_initial": {"passed": 3038, "skipped": 106, "xfailed": 0},
+  "configuration_skips_subsequently_passed_with_real_nats": 2,
+  "cli_publish_recovery_reproducer": "FAIL",
+  "eight_service_distinct_cases_final": {"passed": 8, "initial_bind_errors": 2},
+  "full_chain": {"passed": 58, "failed": 0},
+  "D6_TEST_COMPLETED": "PASS",
+  "D6": "FAIL",
+  "PRODUCTION_READINESS": "FAIL",
+  "READY_TO_MERGE": "NOT_RUN",
+  "dcems_dual_gateway_closed_loop": "NOT_RUN",
+  "full_chain_capacity": "NOT_RUN"
+}

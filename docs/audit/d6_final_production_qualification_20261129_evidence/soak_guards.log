@@ -1,0 +1,5 @@
+bash_n_exit=0
+dirty worktree: refusing unverifiable long-run qualification
+current_dirty_guard_exit=1
+wrong branch: refusing long-run qualification
+detached_branch_guard_exit=1
