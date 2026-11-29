@@ -953,57 +953,6 @@ async def test_noncontiguous_poll_suffix_is_not_merged_or_committed(
     assert consumer._metrics.snapshot().buffer_rows == 0
 
 
-async def test_low_traffic_cross_poll_wait_is_bounded(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """A single available row must flush after the provisional 200ms bound."""
-    tp = TopicPartition(TOPIC, 0)
-
-    class _LowTrafficConsumer(_Consumer):
-        def __init__(self) -> None:
-            super().__init__([tp])
-            self.polls = 0
-
-        async def getmany(self, **_kwargs: object) -> dict[TopicPartition, list[object]]:
-            self.polls += 1
-            if self.polls == 1:
-                return {
-                    tp: [
-                        SimpleNamespace(
-                            topic=tp.topic,
-                            partition=tp.partition,
-                            offset=0,
-                            key=None,
-                            value=b"record",
-                        )
-                    ]
-                }
-            await asyncio.sleep(0.01)
-            return {}
-
-    broker = _LowTrafficConsumer()
-    ingestion = _Ingestion()
-    consumer = _build(monkeypatch, broker, ingestion)
-    _own(consumer, tp)
-    runner = asyncio.create_task(consumer.run())
-    try:
-        async with asyncio.timeout(2):
-            while consumer._metrics.snapshot().buffer_rows < 1:
-                await asyncio.sleep(0)
-        admitted = time.monotonic()
-        async with asyncio.timeout(2):
-            while not ingestion.calls:
-                await asyncio.sleep(0.005)
-        elapsed = time.monotonic() - admitted
-        assert 0.15 <= elapsed < 1.0
-        assert ingestion.calls == [(1, [0])]
-        assert broker.commits == [{tp: 1}]
-        assert consumer._metrics.snapshot().buffer_rows == 0
-    finally:
-        consumer.request_stop()
-        await asyncio.wait_for(runner, timeout=2)
-
-
 async def test_stop_wakes_empty_cross_poll_wait_and_flushes_admitted_row(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

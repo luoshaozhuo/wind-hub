@@ -1,0 +1,55 @@
+{
+  "duration_s": 60.0,
+  "degree": 30,
+  "reference_batches_per_s_per_channel": 300,
+  "actual_target_batches_per_s_per_channel": 200.0,
+  "points_per_batch": {
+    "realtime": 100,
+    "reliable": 500
+  },
+  "scheduled_batches_per_channel": 12000,
+  "published": {
+    "realtime": 12000,
+    "reliable": 12000
+  },
+  "publisher_batches_per_s_steady": {
+    "realtime": 200.00516482408244,
+    "reliable": 199.98401592222942
+  },
+  "reliable_confirmed_batches": 12000,
+  "reliable_confirmed_batches_per_s_steady": 198.92657082957803,
+  "reliable_confirmed_values_per_s_steady": 99463.28541478902,
+  "realtime_delivered_values": 1750400.0,
+  "realtime_delivered_values_per_s_steady": 29819.951612768982,
+  "realtime_dropped_values": 131100.0,
+  "realtime_failed_values": 0.0,
+  "reliable_failed_values": 0.0,
+  "reliable_backlog_slope_batches_per_s": 1.0364358530131956,
+  "reliable_final_pending": 0,
+  "duplicate_audit": {
+    "audit_baseline_offsets": {
+      "0": 0,
+      "1": 0,
+      "2": 0,
+      "3": 0
+    },
+    "audit_scanned_records": 12000,
+    "audit_payload_bytes": 110964395,
+    "audit_total_records": 12000,
+    "audit_distinct_identities": 12000,
+    "audit_duplicate_identities": 0,
+    "audit_duplicate_record_excess": 0,
+    "audit_max_occurrence": 1,
+    "audit_stop_error": "",
+    "audit_consumer_closed": true
+  },
+  "dlq_count": 0,
+  "latest_realtime_keys_verified": 30,
+  "cpu_percent_of_one_core": 197.14162760750193,
+  "rss_max_mib": 256.23828125,
+  "realtime_event_loop_lag_p99_max_ms": 19.21490702079609,
+  "reliable_event_loop_lag_p99_max_ms": 79.09384899539873,
+  "grpc_failures": 0,
+  "worker_respawned": false,
+  "samples_path": "docs/audit/d5_final_capacity_20261129_evidence/sink_dual_60/dual_channel_samples.jsonl"
+}

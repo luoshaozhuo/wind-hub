@@ -122,18 +122,30 @@ class _FakePool:
 
 
 class _StreamConfig:
-    def __init__(self, subjects: list[str]) -> None:
+    def __init__(
+        self,
+        subjects: list[str],
+        *,
+        max_bytes: int = 1024**3,
+        max_age: int = 86400,
+    ) -> None:
         self.subjects = subjects
         self.storage = "file"
         self.discard = "new"
         self.retention = "limits"
-        self.max_bytes = 1024**3
-        self.max_age = 86400
+        self.max_bytes = max_bytes
+        self.max_age = max_age
 
 
 class _FakeStream:
-    def __init__(self, subjects: list[str]) -> None:
-        self.config = _StreamConfig(subjects)
+    def __init__(
+        self,
+        subjects: list[str],
+        *,
+        max_bytes: int = 1024**3,
+        max_age: int = 86400,
+    ) -> None:
+        self.config = _StreamConfig(subjects, max_bytes=max_bytes, max_age=max_age)
 
 
 class _FakeConsumerConfig:
@@ -163,8 +175,16 @@ class _FakeSubscription:
 
 
 class _FakeJS:
-    def __init__(self, existing_filter: str | None) -> None:
+    def __init__(
+        self,
+        existing_filter: str | None,
+        *,
+        dlq_max_bytes: int = 1024**3,
+        dlq_max_age: int = 86400,
+    ) -> None:
         self.existing_filter = existing_filter
+        self.dlq_max_bytes = dlq_max_bytes
+        self.dlq_max_age = dlq_max_age
         self.requested_subject: str | None = None
         self.consumer_config: Any = None
         self._bound = False
@@ -172,7 +192,11 @@ class _FakeJS:
     async def stream_info(self, name: str) -> _FakeStream:
         if name == "WH_HISTORY":
             return _FakeStream(["wh.hist.batch.>"])
-        return _FakeStream(["wh.dlq"])
+        return _FakeStream(
+            ["wh.dlq"],
+            max_bytes=self.dlq_max_bytes,
+            max_age=self.dlq_max_age,
+        )
 
     async def pull_subscribe(
         self, subject: str, *, durable: str, stream: str, config: Any
@@ -257,6 +281,36 @@ async def test_legacy_template_keeps_broad_subscription(
         assert js.consumer_config.filter_subject.endswith(".>")
     finally:
         await port.stop()
+
+
+@pytest.mark.parametrize(
+    ("dlq_max_bytes", "dlq_max_age"),
+    [
+        (1024**3 + 1, 86400),
+        (1024**3 - 1, 86400),
+        (1024**3, 86401),
+        (1024**3, 86399),
+    ],
+)
+async def test_dlq_capacity_or_retention_mismatch_rejects_start(
+    monkeypatch: pytest.MonkeyPatch,
+    dlq_max_bytes: int,
+    dlq_max_age: int,
+) -> None:
+    """Both larger and smaller broker retention settings require explicit migration."""
+    snapshot = _snapshot(concurrent=True, devices=["WT001"])
+    js = _FakeJS(
+        existing_filter=None,
+        dlq_max_bytes=dlq_max_bytes,
+        dlq_max_age=dlq_max_age,
+    )
+    client = _patch_nats(monkeypatch, js)
+    pool = _FakePool()
+    port = _port(snapshot, pool)
+    with pytest.raises(ConfigurationError, match="DLQ Stream retention/capacity is unsafe"):
+        await port.start()
+    assert not js._bound  # noqa: SLF001
+    assert client.closed and pool.releases == 1
 
 
 async def test_durable_filter_mismatch_fails_closed_and_releases_resources(

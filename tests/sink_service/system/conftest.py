@@ -393,9 +393,8 @@ class SinkSystemHarness:
                 )
             if self.dlq_stream not in existing:
                 await js.add_stream(
-                    # 生产运行时强制 DLQ 容量 >= service.dlq_max_bytes(1GiB)、
-                    # max_age >= 86400s（reliable_runtime 启动校验）；配额用例
-                    # 另通过 max_msgs 收紧消息数。
+                    # 生产运行时强制 DLQ 容量/保留期与 service 配置精确一致；
+                    # 配额用例另通过 max_msgs 收紧消息数。
                     StreamConfig(
                         name=self.dlq_stream,
                         subjects=[self.dlq_subject],

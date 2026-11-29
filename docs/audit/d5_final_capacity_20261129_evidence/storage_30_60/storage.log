@@ -1,0 +1,69 @@
+INFO:aiokafka.consumer.subscription_state:Updating subscribed topics to: frozenset({'windhub.e2e.history'})
+INFO:aiokafka.consumer.consumer:Subscribed to topic(s): {'windhub.e2e.history'}
+ERROR:aiokafka.consumer.group_coordinator:Group Coordinator Request failed: [Error 15] GroupCoordinatorNotAvailableError
+INFO:aiokafka.consumer.group_coordinator:Discovered coordinator 1 for group storage-e2e
+INFO:aiokafka.consumer.group_coordinator:Revoking previously assigned partitions set() for group storage-e2e
+INFO:aiokafka.consumer.group_coordinator:(Re-)joining group storage-e2e
+WARNING:aiokafka.consumer.group_coordinator:Marking the coordinator dead (node 1)for group storage-e2e.
+INFO:aiokafka.consumer.group_coordinator:Discovered coordinator 1 for group storage-e2e
+INFO:aiokafka.consumer.group_coordinator:(Re-)joining group storage-e2e
+WARNING:aiokafka.consumer.group_coordinator:Marking the coordinator dead (node 1)for group storage-e2e.
+INFO:aiokafka.consumer.group_coordinator:Discovered coordinator 1 for group storage-e2e
+INFO:aiokafka.consumer.group_coordinator:(Re-)joining group storage-e2e
+INFO:aiokafka.consumer.group_coordinator:Joined group 'storage-e2e' (generation 1) with member_id aiokafka-0.14.0-df6e7352-f285-42bb-8db7-9071bd31ba9c
+INFO:aiokafka.consumer.group_coordinator:Elected group leader -- performing partition assignments using roundrobin
+INFO:aiokafka.consumer.group_coordinator:Successfully synced group storage-e2e with generation 1
+INFO:aiokafka.consumer.group_coordinator:Setting newly assigned partitions {TopicPartition(topic='windhub.e2e.history', partition=1), TopicPartition(topic='windhub.e2e.history', partition=2), TopicPartition(topic='windhub.e2e.history', partition=0)} for group storage-e2e
+INFO:storage_service.infrastructure.adapters.outbound.tdengine_backend:Storage STMT2 256-write window: rows=1276 devices=422 prepare_mean_ms=0.014 columns_mean_ms=0.647 bind_mean_ms=0.523 execute_mean_ms=1.768
+INFO:storage_service.infrastructure.adapters.outbound.tdengine_backend:Storage STMT2 256-write window: rows=321 devices=321 prepare_mean_ms=0.000 columns_mean_ms=0.350 bind_mean_ms=0.412 execute_mean_ms=1.601
+INFO:storage_service.infrastructure.adapters.outbound.tdengine_backend:Storage STMT2 256-write window: rows=320 devices=320 prepare_mean_ms=0.000 columns_mean_ms=0.355 bind_mean_ms=0.422 execute_mean_ms=1.652
+INFO:storage_service.infrastructure.adapters.outbound.tdengine_backend:Storage STMT2 256-write window: rows=321 devices=321 prepare_mean_ms=0.000 columns_mean_ms=0.361 bind_mean_ms=0.430 execute_mean_ms=1.606
+INFO:storage_service.infrastructure.adapters.outbound.tdengine_backend:Storage STMT2 256-write window: rows=321 devices=321 prepare_mean_ms=0.000 columns_mean_ms=0.356 bind_mean_ms=0.398 execute_mean_ms=1.561
+INFO:storage_service.infrastructure.adapters.outbound.tdengine_backend:Storage STMT2 256-write window: rows=325 devices=325 prepare_mean_ms=0.000 columns_mean_ms=0.373 bind_mean_ms=0.447 execute_mean_ms=1.645
+INFO:storage_service.infrastructure.adapters.outbound.tdengine_backend:Storage STMT2 256-write window: rows=320 devices=320 prepare_mean_ms=0.000 columns_mean_ms=0.351 bind_mean_ms=0.399 execute_mean_ms=1.578
+INFO:storage_service.infrastructure.adapters.outbound.tdengine_backend:Storage STMT2 256-write window: rows=319 devices=319 prepare_mean_ms=0.000 columns_mean_ms=0.355 bind_mean_ms=0.414 execute_mean_ms=1.600
+INFO:storage_service.infrastructure.adapters.outbound.tdengine_backend:Storage STMT2 256-write window: rows=321 devices=321 prepare_mean_ms=0.000 columns_mean_ms=0.355 bind_mean_ms=0.411 execute_mean_ms=1.626
+INFO:storage_service.infrastructure.adapters.outbound.tdengine_backend:Storage STMT2 256-write window: rows=321 devices=321 prepare_mean_ms=0.000 columns_mean_ms=0.360 bind_mean_ms=0.410 execute_mean_ms=1.615
+INFO:storage_service.infrastructure.adapters.outbound.tdengine_backend:Storage STMT2 256-write window: rows=322 devices=322 prepare_mean_ms=0.000 columns_mean_ms=0.359 bind_mean_ms=0.428 execute_mean_ms=1.609
+INFO:storage_service.infrastructure.adapters.outbound.tdengine_backend:Storage STMT2 256-write window: rows=323 devices=323 prepare_mean_ms=0.000 columns_mean_ms=0.361 bind_mean_ms=0.422 execute_mean_ms=1.581
+INFO:storage_service.infrastructure.adapters.outbound.tdengine_backend:Storage STMT2 256-write window: rows=319 devices=319 prepare_mean_ms=0.000 columns_mean_ms=0.353 bind_mean_ms=0.391 execute_mean_ms=1.513
+INFO:storage_service.infrastructure.adapters.outbound.tdengine_backend:Storage STMT2 256-write window: rows=321 devices=321 prepare_mean_ms=0.000 columns_mean_ms=0.354 bind_mean_ms=0.400 execute_mean_ms=1.575
+INFO:storage_service.infrastructure.adapters.outbound.tdengine_backend:Storage STMT2 256-write window: rows=320 devices=320 prepare_mean_ms=0.000 columns_mean_ms=0.362 bind_mean_ms=0.411 execute_mean_ms=1.609
+INFO:storage_service.infrastructure.adapters.outbound.tdengine_backend:Storage STMT2 256-write window: rows=321 devices=321 prepare_mean_ms=0.000 columns_mean_ms=0.362 bind_mean_ms=0.417 execute_mean_ms=1.585
+INFO:storage_service.infrastructure.adapters.outbound.tdengine_backend:Storage STMT2 256-write window: rows=321 devices=321 prepare_mean_ms=0.000 columns_mean_ms=0.372 bind_mean_ms=0.431 execute_mean_ms=1.668
+INFO:storage_service.infrastructure.adapters.outbound.tdengine_backend:Storage STMT2 256-write window: rows=319 devices=319 prepare_mean_ms=0.000 columns_mean_ms=0.369 bind_mean_ms=0.411 execute_mean_ms=1.602
+INFO:storage_service.infrastructure.adapters.outbound.tdengine_backend:Storage STMT2 256-write window: rows=320 devices=320 prepare_mean_ms=0.000 columns_mean_ms=0.369 bind_mean_ms=0.432 execute_mean_ms=1.643
+INFO:storage_service.infrastructure.adapters.outbound.tdengine_backend:Storage STMT2 256-write window: rows=322 devices=322 prepare_mean_ms=0.000 columns_mean_ms=0.374 bind_mean_ms=0.433 execute_mean_ms=1.628
+INFO:storage_service.infrastructure.adapters.outbound.tdengine_backend:Storage STMT2 256-write window: rows=319 devices=319 prepare_mean_ms=0.000 columns_mean_ms=0.367 bind_mean_ms=0.410 execute_mean_ms=1.623
+INFO:storage_service.infrastructure.adapters.outbound.tdengine_backend:Storage STMT2 256-write window: rows=332 devices=332 prepare_mean_ms=0.000 columns_mean_ms=0.393 bind_mean_ms=0.483 execute_mean_ms=1.797
+INFO:storage_service.infrastructure.adapters.outbound.tdengine_backend:Storage STMT2 256-write window: rows=358 devices=358 prepare_mean_ms=0.000 columns_mean_ms=0.469 bind_mean_ms=0.568 execute_mean_ms=2.116
+INFO:storage_service.infrastructure.adapters.outbound.tdengine_backend:Storage STMT2 256-write window: rows=330 devices=330 prepare_mean_ms=0.000 columns_mean_ms=0.395 bind_mean_ms=0.483 execute_mean_ms=1.823
+INFO:storage_service.infrastructure.adapters.outbound.tdengine_backend:Storage STMT2 256-write window: rows=324 devices=324 prepare_mean_ms=0.000 columns_mean_ms=0.383 bind_mean_ms=0.435 execute_mean_ms=1.716
+INFO:storage_service.infrastructure.adapters.outbound.tdengine_backend:Storage STMT2 256-write window: rows=351 devices=351 prepare_mean_ms=0.000 columns_mean_ms=0.452 bind_mean_ms=0.536 execute_mean_ms=2.133
+INFO:storage_service.infrastructure.adapters.outbound.tdengine_backend:Storage STMT2 256-write window: rows=326 devices=326 prepare_mean_ms=0.000 columns_mean_ms=0.387 bind_mean_ms=0.437 execute_mean_ms=1.736
+INFO:storage_service.infrastructure.adapters.outbound.tdengine_backend:Storage STMT2 256-write window: rows=319 devices=319 prepare_mean_ms=0.000 columns_mean_ms=0.373 bind_mean_ms=0.416 execute_mean_ms=1.679
+INFO:storage_service.infrastructure.adapters.outbound.tdengine_backend:Storage STMT2 256-write window: rows=324 devices=324 prepare_mean_ms=0.000 columns_mean_ms=0.385 bind_mean_ms=0.469 execute_mean_ms=1.845
+INFO:storage_service.infrastructure.adapters.outbound.tdengine_backend:Storage STMT2 256-write window: rows=320 devices=320 prepare_mean_ms=0.000 columns_mean_ms=0.372 bind_mean_ms=0.407 execute_mean_ms=1.699
+INFO:storage_service.infrastructure.adapters.outbound.tdengine_backend:Storage STMT2 256-write window: rows=329 devices=329 prepare_mean_ms=0.000 columns_mean_ms=0.388 bind_mean_ms=0.456 execute_mean_ms=1.845
+INFO:storage_service.infrastructure.adapters.outbound.tdengine_backend:Storage STMT2 256-write window: rows=325 devices=325 prepare_mean_ms=0.000 columns_mean_ms=0.373 bind_mean_ms=0.409 execute_mean_ms=1.783
+INFO:storage_service.infrastructure.adapters.outbound.tdengine_backend:Storage STMT2 256-write window: rows=330 devices=330 prepare_mean_ms=0.000 columns_mean_ms=0.378 bind_mean_ms=0.441 execute_mean_ms=1.863
+INFO:storage_service.infrastructure.adapters.outbound.tdengine_backend:Storage STMT2 256-write window: rows=327 devices=327 prepare_mean_ms=0.000 columns_mean_ms=0.371 bind_mean_ms=0.414 execute_mean_ms=1.666
+INFO:storage_service.infrastructure.adapters.outbound.tdengine_backend:Storage STMT2 256-write window: rows=320 devices=320 prepare_mean_ms=0.000 columns_mean_ms=0.353 bind_mean_ms=0.389 execute_mean_ms=1.626
+INFO:storage_service.infrastructure.adapters.outbound.tdengine_backend:Storage STMT2 256-write window: rows=320 devices=320 prepare_mean_ms=0.000 columns_mean_ms=0.356 bind_mean_ms=0.400 execute_mean_ms=1.612
+INFO:storage_service.infrastructure.adapters.outbound.tdengine_backend:Storage STMT2 256-write window: rows=320 devices=320 prepare_mean_ms=0.000 columns_mean_ms=0.356 bind_mean_ms=0.404 execute_mean_ms=1.631
+INFO:storage_service.infrastructure.adapters.outbound.tdengine_backend:Storage STMT2 256-write window: rows=320 devices=320 prepare_mean_ms=0.000 columns_mean_ms=0.354 bind_mean_ms=0.392 execute_mean_ms=1.570
+INFO:storage_service.infrastructure.adapters.outbound.tdengine_backend:Storage STMT2 256-write window: rows=325 devices=325 prepare_mean_ms=0.000 columns_mean_ms=0.377 bind_mean_ms=0.465 execute_mean_ms=1.698
+INFO:storage_service.infrastructure.adapters.outbound.tdengine_backend:Storage STMT2 256-write window: rows=322 devices=322 prepare_mean_ms=0.000 columns_mean_ms=0.361 bind_mean_ms=0.404 execute_mean_ms=1.580
+INFO:storage_service.infrastructure.adapters.outbound.tdengine_backend:Storage STMT2 256-write window: rows=319 devices=319 prepare_mean_ms=0.000 columns_mean_ms=0.358 bind_mean_ms=0.413 execute_mean_ms=1.611
+INFO:storage_service.infrastructure.adapters.outbound.tdengine_backend:Storage STMT2 256-write window: rows=329 devices=329 prepare_mean_ms=0.000 columns_mean_ms=0.401 bind_mean_ms=0.423 execute_mean_ms=1.654
+INFO:storage_service.infrastructure.adapters.outbound.tdengine_backend:Storage STMT2 256-write window: rows=322 devices=322 prepare_mean_ms=0.000 columns_mean_ms=0.362 bind_mean_ms=0.418 execute_mean_ms=1.611
+INFO:storage_service.infrastructure.adapters.outbound.tdengine_backend:Storage STMT2 256-write window: rows=320 devices=320 prepare_mean_ms=0.000 columns_mean_ms=0.359 bind_mean_ms=0.411 execute_mean_ms=1.557
+INFO:storage_service.infrastructure.adapters.outbound.tdengine_backend:Storage STMT2 256-write window: rows=319 devices=319 prepare_mean_ms=0.000 columns_mean_ms=0.359 bind_mean_ms=0.406 execute_mean_ms=1.549
+INFO:storage_service.infrastructure.adapters.outbound.tdengine_backend:Storage STMT2 256-write window: rows=321 devices=321 prepare_mean_ms=0.000 columns_mean_ms=0.360 bind_mean_ms=0.390 execute_mean_ms=1.533
+INFO:storage_service.infrastructure.adapters.outbound.tdengine_backend:Storage STMT2 256-write window: rows=320 devices=320 prepare_mean_ms=0.000 columns_mean_ms=0.356 bind_mean_ms=0.418 execute_mean_ms=1.635
+INFO:storage_service.infrastructure.adapters.outbound.tdengine_backend:Storage STMT2 256-write window: rows=321 devices=321 prepare_mean_ms=0.000 columns_mean_ms=0.364 bind_mean_ms=0.421 execute_mean_ms=1.593
+INFO:storage_service.infrastructure.adapters.outbound.tdengine_backend:Storage STMT2 256-write window: rows=320 devices=320 prepare_mean_ms=0.000 columns_mean_ms=0.360 bind_mean_ms=0.417 execute_mean_ms=1.550
+INFO:storage_service.infrastructure.adapters.outbound.tdengine_backend:Storage STMT2 256-write window: rows=322 devices=322 prepare_mean_ms=0.000 columns_mean_ms=0.365 bind_mean_ms=0.427 execute_mean_ms=1.674
+INFO:storage_service.infrastructure.adapters.outbound.tdengine_backend:Storage STMT2 256-write window: rows=320 devices=320 prepare_mean_ms=0.000 columns_mean_ms=0.360 bind_mean_ms=0.392 execute_mean_ms=1.515
+INFO:storage_service.infrastructure.adapters.outbound.tdengine_backend:Storage STMT2 256-write window: rows=328 devices=328 prepare_mean_ms=0.000 columns_mean_ms=0.383 bind_mean_ms=0.442 execute_mean_ms=1.631
+INFO:aiokafka.consumer.group_coordinator:LeaveGroup request succeeded

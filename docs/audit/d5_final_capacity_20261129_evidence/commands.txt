@@ -1,0 +1,37 @@
+# D5 final capacity and code-closure commands
+
+python3 scripts/dev.py env
+git fetch origin feat/storage-wide-table-completion-20261125
+git status --short --branch
+git rev-parse HEAD
+git rev-parse origin/feat/storage-wide-table-completion-20261125
+python3 -m ruff check src tests
+python3 -m ruff format --check src tests
+python3 -m mypy src
+
+# Storage formal target: one instance, 30 devices, 500 points, 10Hz.
+STORAGE_WIDE_DEVICES=30 STORAGE_WIDE_CYCLES=600 STORAGE_WIDE_RATE_PER_DEVICE=10 STORAGE_WIDE_WRITER_COUNT=2 STORAGE_WIDE_PRODUCER_MAX_INFLIGHT=128 STORAGE_WIDE_RESULT_DIR=docs/audit/d5_final_capacity_20261129_evidence/storage_30_60 python3 -m pytest tests/system/e2e/eight_service/test_e2e_storage_capacity.py::test_storage_single_instance_500_point_device_row_capacity -q
+STORAGE_WIDE_DEVICES=30 STORAGE_WIDE_CYCLES=6000 STORAGE_WIDE_RATE_PER_DEVICE=10 STORAGE_WIDE_WRITER_COUNT=2 STORAGE_WIDE_PRODUCER_MAX_INFLIGHT=128 STORAGE_WIDE_RESULT_DIR=docs/audit/d5_final_capacity_20261129_evidence/storage_30_600 python3 -m pytest tests/system/e2e/eight_service/test_e2e_storage_capacity.py::test_storage_single_instance_500_point_device_row_capacity -q
+
+# Expansion-only, never substituted for the 30-device design target.
+STORAGE_WIDE_DEVICES=100 STORAGE_WIDE_CYCLES=600 STORAGE_WIDE_RATE_PER_DEVICE=10 STORAGE_WIDE_WRITER_COUNT=2 STORAGE_WIDE_PRODUCER_MAX_INFLIGHT=128 STORAGE_WIDE_RESULT_DIR=docs/audit/d5_final_capacity_20261129_evidence/storage_100_60 python3 -m pytest tests/system/e2e/eight_service/test_e2e_storage_capacity.py::test_storage_single_instance_500_point_device_row_capacity -q
+STORAGE_WIDE_DEVICES=300 STORAGE_WIDE_CYCLES=600 STORAGE_WIDE_RATE_PER_DEVICE=10 STORAGE_WIDE_WRITER_COUNT=2 STORAGE_WIDE_PRODUCER_MAX_INFLIGHT=128 STORAGE_WIDE_RESULT_DIR=docs/audit/d5_final_capacity_20261129_evidence/storage_300_60 python3 -m pytest tests/system/e2e/eight_service/test_e2e_storage_capacity.py::test_storage_single_instance_500_point_device_row_capacity -q
+
+# Sink true dual-channel: 30 devices, 100 RT + 500 Reliable points,
+# 200 batches/s/channel selected below the previously measured overload boundary.
+D5_DUAL_DURATION_S=60 D5_DUAL_BATCH_RATE=200 D5_DUAL_RESULT_DIR=docs/audit/d5_final_capacity_20261129_evidence/sink_dual_60 python3 -m pytest tests/sink_service/system/test_dual_channel_capacity.py -q
+D5_DUAL_DURATION_S=600 D5_DUAL_BATCH_RATE=200 D5_DUAL_RESULT_DIR=docs/audit/d5_final_capacity_20261129_evidence/sink_dual_600 python3 -m pytest tests/sink_service/system/test_dual_channel_capacity.py -q
+
+python3 -m pytest tests/sink_service/unit/test_reliable_subject_seam.py -q
+
+# The first Storage 600s attempt is retained under
+# storage_30_600_float_fixture_failure: cycle 5999 exposed a fixture expectation
+# above FLOAT exact range. The corrected expectation uses struct float32 packing,
+# with the same point-by-point equality assertion, and the full case was rerun.
+# sink_dual_60_overwrite_assertion records the initial incorrect dropped==0 test;
+# dropped_total contractually includes latest-value overwrites and is now reported.
+# sink_dual_600_missing_drain preserves the initial immediate-STOP fixture; the
+# final test adds a separate bounded 120s drain and the full 600s case was rerun.
+# sink_dual_600_redis_after_audit preserves the TTL-observation-order failure;
+# Redis latest values are now read before the slower full Kafka identity audit.
+# All load cases are serial; no performance parameter grid or production change.

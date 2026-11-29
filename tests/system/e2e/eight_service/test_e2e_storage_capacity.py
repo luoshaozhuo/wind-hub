@@ -8,6 +8,7 @@ import copy
 import json
 import math
 import os
+import struct
 import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -349,6 +350,12 @@ def _wide_value(point_index: int, cycle: int) -> float:
     return float(cycle * 1000 + point_index) + 0.25
 
 
+def _wide_stored_value(point_index: int, cycle: int) -> float:
+    """Return the exact value representable by the declared TDengine FLOAT."""
+    value = _wide_value(point_index, cycle)
+    return struct.unpack("!f", struct.pack("!f", value))[0]
+
+
 def _nearest_rank_ms(values: list[float], percentile: float) -> float:
     if not values:
         return 0.0
@@ -494,7 +501,7 @@ async def _verify_wide_edge(
     assert tuple(int(quality) for quality in qualities) == (1,) * _WIDE_POINT_COUNT
     for index, value in enumerate(row.values):
         assert value.WhichOneof("value") == "value_f64", (index, value)
-        assert value.value_f64 == _wide_value(index, cycle), (index, value.value_f64)
+        assert value.value_f64 == _wide_stored_value(index, cycle), (index, value.value_f64)
     return {
         "device_id": device,
         "sample_time_us": moment_us,

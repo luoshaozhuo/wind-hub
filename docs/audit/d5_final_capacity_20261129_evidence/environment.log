@@ -1,0 +1,13 @@
+2026-11-29T11:05:01+08:00
+9fab585cfffe56fc484bb3a1498b32374b583894
+?? docs/audit/d5_final_capacity_20261129_evidence/
+Python 3.11.16
+taos-ws-py 0.7.1
+aiokafka 0.14.0
+nats-py 2.16.0
+20
+               total        used        free      shared  buff/cache   available
+Mem:           64221        7114       56109         291        1913       57106
+Swap:          16384           0       16384
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/sde       1007G   39G  918G   5% /
