@@ -35,8 +35,8 @@ _INPUTS: dict[str, dict[str, InputSpec]] = {
         "reactive_power_setpoint": InputSpec("float32", "var"),
     },
     "grid": {
-        "grid_frequency_input": InputSpec("float32", "hertz", 0),
-        "grid_voltage_source": InputSpec("float32", "volt", 0),
+        "grid_frequency_input": InputSpec("float32", "hertz", 1e-12),
+        "grid_voltage_source": InputSpec("float32", "volt", 1e-12),
         "grid_connected": InputSpec("uint16", "none", 0, 1),
     },
     "ppc": {
