@@ -300,9 +300,9 @@ class ReliableDeliveryRuntime(ReliableDeliveryEngine):
                 or _js_name(dead.config.discard) != "new"
                 or dead.config.max_bytes is None
                 or dead.config.max_bytes <= 0
-                or dead.config.max_bytes < nats_config["dlq_max_bytes"]
+                or dead.config.max_bytes != nats_config["dlq_max_bytes"]
                 or dead.config.max_age is None
-                or dead.config.max_age < nats_config["dlq_max_age_seconds"]
+                or dead.config.max_age != nats_config["dlq_max_age_seconds"]
             ):
                 raise ConfigurationError("DLQ Stream retention/capacity is unsafe")
             source = self._snapshot.deliveries[self._definition.delivery_id]["source"]
