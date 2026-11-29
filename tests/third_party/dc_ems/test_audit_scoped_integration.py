@@ -18,17 +18,21 @@ def test_scoped_candidate_can_contain_exact_shared_runtime_files() -> None:
             "src/industrial_gateway/application/runtime.py",
             "tests/core/protocol/modbus/test_strict_server_fallback.py",
             "src/sink_service/application/config.py",
+            "src/sink_service/application/output_pool.py",
+            "src/sink_service/application/realtime_delivery.py",
             "src/sink_service/infrastructure/realtime_runtime.py",
             "src/sink_service/infrastructure/adapters/outbound/gateway.py",
             "tests/sink_service/unit/test_gateway_value_conversion.py",
+            "tests/sink_service/unit/test_output_pool_cancel_races.py",
         ]
     )
     assert result["status"] == "SCOPE_INTACT"
     assert result["scoped_count"] == 2
-    assert len(result["shared_files"]) == 5
+    assert len(result["shared_files"]) == 7
     assert result["related_test_files"] == [
         "tests/core/protocol/modbus/test_strict_server_fallback.py",
         "tests/sink_service/unit/test_gateway_value_conversion.py",
+        "tests/sink_service/unit/test_output_pool_cancel_races.py",
     ]
     assert result["runtime_validated"] is False
 
@@ -36,8 +40,8 @@ def test_scoped_candidate_can_contain_exact_shared_runtime_files() -> None:
 @pytest.mark.parametrize(
     "out_of_scope",
     [
-        "src/sink_service/application/output_pool.py",
-        "src/sink_service/application/realtime_delivery.py",
+        "src/sink_service/infrastructure/reliable_runtime.py",
+        "src/sink_service/infrastructure/config_io.py",
         "src/storage_service/infrastructure/adapters/outbound/kafka_consumer.py",
         "configs/templates/sinks/sink_kafka_history_v1.1.0.yaml",
         "src/configuration_service/application/schema_catalog.py",
