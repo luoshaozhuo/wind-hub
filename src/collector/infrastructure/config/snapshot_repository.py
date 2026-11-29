@@ -362,10 +362,10 @@ class CollectorSnapshotRepository:
                 current = dict(canonical)
                 for name, content in previous.items():
                     if name.startswith(_PUBLISHED_TEMPLATE_PREFIXES):
-                        if current.get(name) != content:
-                            raise SnapshotError(
-                                "published template version cannot change or disappear"
-                            )
+                        # Immutable versions may be retired from a complete selected
+                        # closure; a version retained under the same path cannot mutate.
+                        if name in current and current[name] != content:
+                            raise SnapshotError("published template version cannot change")
                     elif (
                         name.startswith(_VERSIONED_CATALOG_PREFIXES)
                         and name in current
