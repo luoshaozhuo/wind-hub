@@ -794,6 +794,14 @@ class TestR14SustainedCapacity:
                     "published_values": published_values,
                     "confirmed_values": confirmed_values,
                     "physical_builder_count": last["kafka_successful_subbatches_total"],
+                    "last_sample_confirmed_records": last["kafka_offset"] - baseline,
+                    "last_sample_records_per_physical_builder": round(
+                        (last["kafka_offset"] - baseline)
+                        / last["kafka_successful_subbatches_total"],
+                        3,
+                    )
+                    if last["kafka_successful_subbatches_total"]
+                    else None,
                     "confirmed_points_per_physical_builder": round(
                         confirmed_values / last["kafka_successful_subbatches_total"], 3
                     )

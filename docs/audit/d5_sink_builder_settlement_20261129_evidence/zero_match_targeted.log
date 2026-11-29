@@ -1,0 +1,92 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_____________ test_legitimate_zero_match_safely_skips_without_dlq ______________
+
+broker = 'nats://127.0.0.1:56863'
+
+    async def test_legitimate_zero_match_safely_skips_without_dlq(broker) -> None:
+        nats_url = broker
+        adapter = FakeKafkaAdapter()
+        pool = FakePool({"sink_z": adapter})
+        # 通配 subject 收消息，非 Kafka 测试目标按权威点表得到合法零匹配。
+        deliveries = {
+            "dz": _delivery_instance(sink="sink_z", devices=[], points=["other_point"]),
+        }
+>       snapshot = _snapshot(
+            nats_url,
+            deployment_id=f"dep-case7-{uuid.uuid4().hex[:8]}",
+            deliveries=deliveries,
+            sinks={"sink_z": _redis_sink()},
+        )
+
+tests/sink_service/integration/test_reliable_durable_ack_real_nats.py:702: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/sink_service/integration/test_reliable_durable_ack_real_nats.py:249: in _snapshot
+    return validate_snapshot(snapshot_files(docs))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/sink_service/infrastructure/config_io.py:90: in validate_snapshot
+    return validate_semantics(files, docs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/sink_service/application/config.py:532: in validate_snapshot
+    sinks = {
+src/sink_service/application/config.py:533: in <dictcomp>
+    sink_id: _validate_sink(sink_id, definition, docs, template_root)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+sink_id = 'sink_z'
+sink = {'connection': {'port': 6379}, 'overrides': {}, 'template_id': 'redis_realtime', 'template_version': '1.0.0'}
+docs = {'configs/instances/deliveries_prod-a_v1.0.0.yaml': {'deliveries': {'dz': {'desired_state': 'START', 'overrides': {}, ...liable': {'dead_letter_subject': 'wh.dlq', 'max_deliver': -1, 'retry_base_ms': 1000, 'retry_max_ms': 60000}, ...}, ...}
+template_root = 'configs/templates'
+
+    def _validate_sink(
+        sink_id: str, sink: dict[str, Any], docs: dict[str, dict[str, Any]], template_root: str
+    ) -> tuple[str, dict[str, Any]]:
+        name = expect_nonempty_str(sink.get("template_id"), f"sinks.{sink_id}.template_id")
+        version = expect_nonempty_str(sink.get("template_version"), f"sinks.{sink_id}.template_version")
+        template = _template(docs, template_root, "sinks", name, version)
+        require_keys(
+            sink,
+            f"sinks.{sink_id}",
+            frozenset({"template_id", "template_version", "connection", "overrides"}),
+        )
+        kind = template.get("kind")
+        if kind not in ("redis", "kafka", "modbus_tcp", "gateway"):
+            raise ConfigurationError(f"sinks.{sink_id}: unsupported Adapter {kind!r}")
+        caps = expect_mapping(template.get("capabilities"), f"sinks.{sink_id}.capabilities")
+        require_keys(
+            caps,
+            f"sinks.{sink_id}.capabilities",
+            frozenset(
+                {
+                    "realtime",
+                    "reliable",
+                    "idempotent",
+                    "supports_concurrent_write",
+                    "max_safe_inflight",
+                }
+            ),
+        )
+        if any(
+            type(caps.get(k)) is not bool
+            for k in ("realtime", "reliable", "idempotent", "supports_concurrent_write")
+        ):
+            raise ConfigurationError(f"sinks.{sink_id}: invalid capability declaration")
+        maximum = expect_positive_int(
+            caps.get("max_safe_inflight"), f"sinks.{sink_id}.max_safe_inflight"
+        )
+        if not caps["supports_concurrent_write"] and maximum != 1:
+            raise ConfigurationError(f"sinks.{sink_id}: unsafe parallel write declaration")
+        if kind == "kafka":
+            if caps["realtime"] or not caps["reliable"]:
+                raise ConfigurationError(f"sinks.{sink_id}: Kafka must be Reliable-only")
+        elif not caps["realtime"] or caps["reliable"]:
+>           raise ConfigurationError(f"sinks.{sink_id}: {kind} must be Realtime-only")
+E           sink_service.domain.config.ConfigurationError: sinks.sink_z: redis must be Realtime-only
+
+src/sink_service/application/config.py:125: ConfigurationError
+=========================== short test summary info ============================
+FAILED tests/sink_service/integration/test_reliable_durable_ack_real_nats.py::test_legitimate_zero_match_safely_skips_without_dlq
+1 failed in 0.27s
+
+EXIT_CODE=1

@@ -316,6 +316,8 @@ def make_batch(*, device: str = DEVICE, point: str = "active_power") -> SampleBa
         device_type="wind_turbine",
         device_id=device,
         point_table_id="point_table_modbus_wtg_v1.0.0",
+        device_config_id="device_farm-a_v1.0.0",
+        sample_time=now,
         publish_time=now,
         samples=(
             SampleItem(
@@ -671,11 +673,11 @@ async def test_subject_identity_mismatch_goes_to_dlq_not_zero_match_ack(broker) 
         await port_a.stop()
 
 
-async def test_legitimate_zero_match_safely_skips_without_dlq(broker) -> None:
+async def test_kafka_point_subset_requires_dlq_before_ack(broker) -> None:
+    """Kafka complete rows reject point subsets; only durable DLQ permits source ACK."""
     nats_url = broker
     adapter = FakeKafkaAdapter()
     pool = FakePool({"sink_z": adapter})
-    # 通配 filter 收消息，但权威点表不含批次中的点 → 合法零匹配。
     deliveries = {
         "dz": _delivery_instance(sink="sink_z", devices=[], points=["other_point"]),
     }
@@ -692,12 +694,14 @@ async def test_legitimate_zero_match_safely_skips_without_dlq(broker) -> None:
         await _publish_batch(nats_url, make_batch())
         await _wait_for(
             lambda: _settled(nats_url, SOURCE_STREAM, durable_z),
-            label="zero-match batch safely skipped and ACKed",
+            label="Kafka point subset DLQ-acked after persistent PubAck",
         )
         assert adapter.calls == 0
-        assert port.dlq_total == 0 and port.dlq_invalid_batches_total == 0
+        assert port.dlq_total == 1 and port.dlq_invalid_batches_total == 1
         assert port.acknowledged_batches_total == 1
-        assert await _stream_messages(nats_url, DLQ_STREAM) == 0
+        records = await _dlq_records(nats_url)
+        assert len(records) == 1
+        assert "complete device samples" in records[0]["reason"]
     finally:
         await port.stop()
 
@@ -827,7 +831,7 @@ async def test_dlq_only_settlement_publishes_no_target_evidence(broker) -> None:
 
 async def _settled(nats_url: str, stream: str, durable: str) -> bool:
     info = await _consumer_info(nats_url, stream, durable)
-    return info.num_pending == 0 and info.num_ack_pending == 0
+    return info.delivered.stream_seq > 0 and info.num_pending == 0 and info.num_ack_pending == 0
 
 
 async def _redelivered_at_least(
