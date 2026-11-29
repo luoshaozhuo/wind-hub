@@ -1,0 +1,20 @@
+== ruff check src tests (candidate scope vs main pre-existing)
+
+Found 5 errors.
+[*] 1 fixable with the `--fix` option.
+
+== ruff format --check src tests
+Would reformat: src/configuration_service/application/schema_catalog.py
+Would reformat: src/sink_service/infrastructure/config_io.py
+Would reformat: src/storage_service/infrastructure/adapters/outbound/kafka_consumer.py
+Would reformat: src/storage_service/infrastructure/adapters/outbound/tdengine_backend.py
+Would reformat: src/storage_service/infrastructure/adapters/outbound/tdengine_schema.py
+Would reformat: tests/storage_service/integration/test_tdengine_wide_probe.py
+
+== mypy src
+Success: no issues found in 483 source files
+
+== lint-imports
+sink service 三层依赖方向 KEPT
+
+Contracts: 22 kept, 0 broken.
