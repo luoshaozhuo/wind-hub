@@ -1,0 +1,93 @@
+................................                                         [100%]
+=============================== warnings summary ===============================
+../miniconda3/envs/wind-hub/lib/python3.14/site-packages/pytest_asyncio/plugin.py:179: 599 warnings
+  /home/luo/miniconda3/envs/wind-hub/lib/python3.14/site-packages/pytest_asyncio/plugin.py:179: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+    return asyncio.iscoroutinefunction(obj) or inspect.isasyncgenfunction(obj)
+
+../miniconda3/envs/wind-hub/lib/python3.14/site-packages/pytest_asyncio/plugin.py:450: 32 warnings
+  /home/luo/miniconda3/envs/wind-hub/lib/python3.14/site-packages/pytest_asyncio/plugin.py:450: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+    return asyncio.iscoroutinefunction(func)
+
+tests/sink_service/unit/test_output_pool_cancel_races.py::test_quarantine_rechecks_waiters_before_starting_native_io
+  /home/luo/miniconda3/envs/wind-hub/lib/python3.14/site-packages/pytest_asyncio/plugin.py:1056: DeprecationWarning: 'asyncio.get_event_loop_policy' is deprecated and slated for removal in Python 3.16
+    return asyncio.get_event_loop_policy()
+
+tests/sink_service/unit/test_output_pool_cancel_races.py::test_quarantine_rechecks_waiters_before_starting_native_io
+tests/sink_service/unit/test_output_pool_cancel_races.py::test_release_cannot_recycle_quarantine_during_close
+tests/sink_service/unit/test_output_pool_cancel_races.py::test_release_observes_native_state_when_done_callback_runs_after_close[False]
+tests/sink_service/unit/test_output_pool_cancel_races.py::test_release_observes_native_state_when_done_callback_runs_after_close[True]
+tests/sink_service/unit/test_output_pool_cancel_races.py::test_release_of_one_owner_does_not_fence_sibling_inflight_writes
+tests/sink_service/unit/test_gateway_value_conversion.py::test_gateway_update_encodes_only_converted_boolean
+tests/sink_service/unit/test_gateway_value_conversion.py::test_invalid_fault_value_never_reaches_gateway
+tests/sink_service/unit/test_gateway_value_conversion.py::test_partial_batch_never_marks_invalid_sample_delivered
+  /home/luo/miniconda3/envs/wind-hub/lib/python3.14/site-packages/pytest_asyncio/plugin.py:773: DeprecationWarning: 'asyncio.get_event_loop_policy' is deprecated and slated for removal in Python 3.16
+    _restore_event_loop_policy(asyncio.get_event_loop_policy()),
+
+tests/sink_service/unit/test_output_pool_cancel_races.py::test_quarantine_rechecks_waiters_before_starting_native_io
+tests/sink_service/unit/test_output_pool_cancel_races.py::test_release_cannot_recycle_quarantine_during_close
+tests/sink_service/unit/test_output_pool_cancel_races.py::test_release_observes_native_state_when_done_callback_runs_after_close[False]
+tests/sink_service/unit/test_output_pool_cancel_races.py::test_release_observes_native_state_when_done_callback_runs_after_close[True]
+tests/sink_service/unit/test_output_pool_cancel_races.py::test_release_of_one_owner_does_not_fence_sibling_inflight_writes
+tests/sink_service/unit/test_gateway_value_conversion.py::test_gateway_update_encodes_only_converted_boolean
+tests/sink_service/unit/test_gateway_value_conversion.py::test_invalid_fault_value_never_reaches_gateway
+tests/sink_service/unit/test_gateway_value_conversion.py::test_partial_batch_never_marks_invalid_sample_delivered
+  /home/luo/miniconda3/envs/wind-hub/lib/python3.14/site-packages/pytest_asyncio/plugin.py:1028: DeprecationWarning: 'asyncio.set_event_loop_policy' is deprecated and slated for removal in Python 3.16
+    asyncio.set_event_loop_policy(new_loop_policy)
+
+tests/sink_service/unit/test_output_pool_cancel_races.py::test_quarantine_rechecks_waiters_before_starting_native_io
+tests/sink_service/unit/test_output_pool_cancel_races.py::test_release_cannot_recycle_quarantine_during_close
+tests/sink_service/unit/test_output_pool_cancel_races.py::test_release_observes_native_state_when_done_callback_runs_after_close[False]
+tests/sink_service/unit/test_output_pool_cancel_races.py::test_release_observes_native_state_when_done_callback_runs_after_close[True]
+tests/sink_service/unit/test_output_pool_cancel_races.py::test_release_of_one_owner_does_not_fence_sibling_inflight_writes
+tests/sink_service/unit/test_gateway_value_conversion.py::test_gateway_update_encodes_only_converted_boolean
+tests/sink_service/unit/test_gateway_value_conversion.py::test_invalid_fault_value_never_reaches_gateway
+tests/sink_service/unit/test_gateway_value_conversion.py::test_partial_batch_never_marks_invalid_sample_delivered
+  /home/luo/miniconda3/envs/wind-hub/lib/python3.14/site-packages/pytest_asyncio/plugin.py:1029: DeprecationWarning: 'asyncio.get_event_loop_policy' is deprecated and slated for removal in Python 3.16
+    loop = asyncio.get_event_loop_policy().new_event_loop()
+
+tests/sink_service/unit/test_output_pool_cancel_races.py::test_quarantine_rechecks_waiters_before_starting_native_io
+tests/sink_service/unit/test_output_pool_cancel_races.py::test_release_cannot_recycle_quarantine_during_close
+tests/sink_service/unit/test_output_pool_cancel_races.py::test_release_observes_native_state_when_done_callback_runs_after_close[False]
+tests/sink_service/unit/test_output_pool_cancel_races.py::test_release_observes_native_state_when_done_callback_runs_after_close[True]
+tests/sink_service/unit/test_output_pool_cancel_races.py::test_release_of_one_owner_does_not_fence_sibling_inflight_writes
+tests/sink_service/unit/test_gateway_value_conversion.py::test_gateway_update_encodes_only_converted_boolean
+tests/sink_service/unit/test_gateway_value_conversion.py::test_invalid_fault_value_never_reaches_gateway
+tests/sink_service/unit/test_gateway_value_conversion.py::test_partial_batch_never_marks_invalid_sample_delivered
+  /home/luo/miniconda3/envs/wind-hub/lib/python3.14/site-packages/pytest_asyncio/plugin.py:788: DeprecationWarning: 'asyncio.get_event_loop_policy' is deprecated and slated for removal in Python 3.16
+    policy = asyncio.get_event_loop_policy()
+
+tests/sink_service/unit/test_output_pool_cancel_races.py::test_quarantine_rechecks_waiters_before_starting_native_io
+tests/sink_service/unit/test_output_pool_cancel_races.py::test_release_cannot_recycle_quarantine_during_close
+tests/sink_service/unit/test_output_pool_cancel_races.py::test_release_observes_native_state_when_done_callback_runs_after_close[False]
+tests/sink_service/unit/test_output_pool_cancel_races.py::test_release_observes_native_state_when_done_callback_runs_after_close[True]
+tests/sink_service/unit/test_output_pool_cancel_races.py::test_release_of_one_owner_does_not_fence_sibling_inflight_writes
+tests/sink_service/unit/test_gateway_value_conversion.py::test_gateway_update_encodes_only_converted_boolean
+tests/sink_service/unit/test_gateway_value_conversion.py::test_invalid_fault_value_never_reaches_gateway
+tests/sink_service/unit/test_gateway_value_conversion.py::test_partial_batch_never_marks_invalid_sample_delivered
+  /home/luo/miniconda3/envs/wind-hub/lib/python3.14/site-packages/pytest_asyncio/plugin.py:833: DeprecationWarning: 'asyncio.get_event_loop_policy' is deprecated and slated for removal in Python 3.16
+    policy = asyncio.get_event_loop_policy()
+
+tests/sink_service/unit/test_output_pool_cancel_races.py::test_quarantine_rechecks_waiters_before_starting_native_io
+tests/sink_service/unit/test_output_pool_cancel_races.py::test_release_cannot_recycle_quarantine_during_close
+tests/sink_service/unit/test_output_pool_cancel_races.py::test_release_observes_native_state_when_done_callback_runs_after_close[False]
+tests/sink_service/unit/test_output_pool_cancel_races.py::test_release_observes_native_state_when_done_callback_runs_after_close[True]
+tests/sink_service/unit/test_output_pool_cancel_races.py::test_release_of_one_owner_does_not_fence_sibling_inflight_writes
+tests/sink_service/unit/test_gateway_value_conversion.py::test_gateway_update_encodes_only_converted_boolean
+tests/sink_service/unit/test_gateway_value_conversion.py::test_invalid_fault_value_never_reaches_gateway
+tests/sink_service/unit/test_gateway_value_conversion.py::test_partial_batch_never_marks_invalid_sample_delivered
+  /home/luo/miniconda3/envs/wind-hub/lib/python3.14/site-packages/pytest_asyncio/plugin.py:857: DeprecationWarning: 'asyncio.set_event_loop_policy' is deprecated and slated for removal in Python 3.16
+    asyncio.set_event_loop_policy(previous_policy)
+
+tests/sink_service/unit/test_output_pool_cancel_races.py::test_quarantine_rechecks_waiters_before_starting_native_io
+tests/sink_service/unit/test_output_pool_cancel_races.py::test_release_cannot_recycle_quarantine_during_close
+tests/sink_service/unit/test_output_pool_cancel_races.py::test_release_observes_native_state_when_done_callback_runs_after_close[False]
+tests/sink_service/unit/test_output_pool_cancel_races.py::test_release_observes_native_state_when_done_callback_runs_after_close[True]
+tests/sink_service/unit/test_output_pool_cancel_races.py::test_release_of_one_owner_does_not_fence_sibling_inflight_writes
+tests/sink_service/unit/test_gateway_value_conversion.py::test_gateway_update_encodes_only_converted_boolean
+tests/sink_service/unit/test_gateway_value_conversion.py::test_invalid_fault_value_never_reaches_gateway
+tests/sink_service/unit/test_gateway_value_conversion.py::test_partial_batch_never_marks_invalid_sample_delivered
+  /home/luo/miniconda3/envs/wind-hub/lib/python3.14/site-packages/pytest_asyncio/plugin.py:869: DeprecationWarning: 'asyncio.get_event_loop_policy' is deprecated and slated for removal in Python 3.16
+    policy = asyncio.get_event_loop_policy()
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+32 passed, 688 warnings in 0.21s

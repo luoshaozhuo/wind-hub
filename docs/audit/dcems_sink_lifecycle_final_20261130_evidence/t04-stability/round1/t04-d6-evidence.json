@@ -1,0 +1,9 @@
+{
+  "request_id": "cbbc4115ac614419845b3679bf61b2e0",
+  "command_id": "99a1fe19-9768-4a11-a60e-84dbd3e3e2f7",
+  "outcome": "CONFIRMED_SUCCESS",
+  "dg_effective_step": 1971,
+  "gateway2_readback": 450000.0,
+  "token_env": "WIND_HUB_DCE_TARGET_OPERATOR_TOKEN",
+  "dcems_web_ack_is_not_execution_proof": true
+}
