@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 import uuid
 from collections.abc import Sequence
@@ -162,11 +163,13 @@ class ConfigurationApplication:
                 pattern = rule.get("pattern")
                 if pattern is not None and re.fullmatch(pattern, value) is None:
                     raise ValueError(f"invalid string pattern: {path}")
-            if type(value) is int:
+            if type(value) in (int, float):
+                if isinstance(value, float) and not math.isfinite(value):
+                    raise ValueError(f"non-finite number at {path}")
                 lower = rule.get("minimum")
                 upper = rule.get("maximum")
                 if (lower is not None and value < lower) or (upper is not None and value > upper):
-                    raise ValueError(f"integer outside allowed range: {path}")
+                    raise ValueError(f"number outside allowed range: {path}")
             if isinstance(value, list):
                 items = rule.get("items")
                 if not isinstance(items, dict):
