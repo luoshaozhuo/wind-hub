@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import re
+import stat
 import tempfile
 import uuid
 from pathlib import Path
@@ -57,6 +58,70 @@ def _request(method: str, request: Any, service: str) -> Any:
 
 def _identity(config_type: str, config_id: str) -> pb.ConfigId:
     return pb.ConfigId(config_type=config_type, config_id=config_id)
+
+
+def _publication_base_revision(
+    *,
+    request_id: str,
+    endpoint: str,
+    documents: list[pb.ConfigDocumentInput],
+    validate_only: bool,
+    current_revision: int,
+) -> int:
+    """持久保存显式发布请求的原始基线，重试时保持 Repository 幂等身份。"""
+    if not request_id or validate_only:
+        return current_revision
+    # 不保存凭据或原始配置内容；请求指纹包含所有发布文档。
+    digest = hashlib.sha256()
+    for document in documents:
+        encoded = document.SerializeToString(deterministic=True)
+        digest.update(len(encoded).to_bytes(8, "big"))
+        digest.update(encoded)
+    fingerprint = digest.hexdigest()
+    identity = json.dumps([endpoint, request_id], separators=(",", ":"))
+    key = hashlib.sha256(identity.encode("utf-8")).hexdigest()
+    base = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state")
+    directory = base / "wind-hub" / "config-publish"
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    details = directory.lstat()
+    if not stat.S_ISDIR(details.st_mode) or details.st_mode & 0o077:
+        raise PermissionError("configuration publish journal directory must be private")
+    path = directory / (key + ".json")
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        fd = os.open(path, flags)
+    except FileNotFoundError:
+        payload = json.dumps(
+            {"fingerprint": fingerprint, "base_revision": current_revision},
+            sort_keys=True,
+        ).encode("utf-8")
+        try:
+            fd = os.open(
+                path,
+                os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0),
+                0o600,
+            )
+        except FileExistsError:
+            fd = os.open(path, flags)
+        else:
+            with os.fdopen(fd, "wb") as stream:
+                stream.write(payload)
+                stream.flush()
+                os.fsync(stream.fileno())
+            dirfd = os.open(directory, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+            try:
+                os.fsync(dirfd)
+            finally:
+                os.close(dirfd)
+            return current_revision
+    with os.fdopen(fd, "rb") as stream:
+        saved = json.load(stream)
+    if not isinstance(saved, dict) or saved.get("fingerprint") != fingerprint:
+        raise ValueError("request-id already belongs to different publication content")
+    revision = saved.get("base_revision")
+    if type(revision) is not int or revision < 0:
+        raise ValueError("invalid saved publication base revision")
+    return revision
 
 
 @configuration.command("publish")
@@ -126,10 +191,17 @@ def publish(
             pb.GetCurrentRevisionRequest(), timeout=timeout, metadata=metadata
         )
         operation_id = request_id or uuid.uuid4().hex
+        base_revision = _publication_base_revision(
+            request_id=request_id,
+            endpoint=session.target(service).grpc_endpoint or "",
+            documents=documents,
+            validate_only=validate_only,
+            current_revision=current.revision_id,
+        )
         staged = await client.CreateCandidate(
             pb.CreateCandidateRequest(
                 request_id=f"{operation_id}-stage",
-                expected_revision_id=current.revision_id,
+                expected_revision_id=base_revision,
                 documents=documents,
                 validate_only=validate_only,
             ),
@@ -144,7 +216,7 @@ def publish(
         if validate_only:
             return {
                 "valid": True,
-                "base_revision_id": current.revision_id,
+                "base_revision_id": base_revision,
                 "manifest_sha256": staged.manifest_sha256,
                 "file_count": len(documents),
                 "published": False,
@@ -152,7 +224,7 @@ def publish(
         committed = await client.PublishCandidate(
             pb.PublishCandidateRequest(
                 candidate_id=staged.candidate_id,
-                expected_revision_id=current.revision_id,
+                expected_revision_id=base_revision,
                 request_id=f"{operation_id}-commit",
             ),
             timeout=timeout,
