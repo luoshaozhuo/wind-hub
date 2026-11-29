@@ -30,6 +30,8 @@ REVIEWED_SHARED_FILES = frozenset(
         "src/industrial_gateway/infrastructure/config/resolution.py",
         "src/industrial_gateway/infrastructure/config/schema.py",
         "src/sink_service/application/config.py",
+        "src/sink_service/application/output_pool.py",
+        "src/sink_service/application/realtime_delivery.py",
         "src/sink_service/infrastructure/realtime_runtime.py",
         "src/sink_service/infrastructure/adapters/outbound/gateway.py",
     }
@@ -47,6 +49,7 @@ REVIEWED_TEST_FILES = frozenset(
         "tests/src/unit/test_physical_models/test_point_table_contract.py",
         "tests/src/unit/test_physical_models/test_turbine.py",
         "tests/sink_service/unit/test_gateway_value_conversion.py",
+        "tests/sink_service/unit/test_output_pool_cancel_races.py",
     }
 )
 
