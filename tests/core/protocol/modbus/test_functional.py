@@ -159,7 +159,7 @@ async def test_modbus_read_plan_cache_reuse_eviction_and_reload() -> None:
             return [address + i for i in range(count)]
 
     session = ReadSession()
-    driver._session = session
+    driver._session = session  # type: ignore[assignment]
     assert [v.value for v in await driver.read_many(["p1", "p2"])] == [1, 2]
     key = ("p1", "p2")
     cached = driver._read_plan_cache[key]
@@ -190,3 +190,167 @@ async def test_modbus_read_plan_cache_reuse_eviction_and_reload() -> None:
     assert driver._read_plan_cache.get(key) == cached
     assert ("p39",) not in driver._read_plan_cache
     assert all("p40" not in plan_key for plan_key in driver._read_plan_cache)
+
+
+@pytest.mark.asyncio
+async def test_gap_rejection_falls_back_and_caches_safe_read_plan() -> None:
+    """严格 Modbus Server 拒绝跨空洞读取后，连续地址计划可被复用。"""
+    from core.domain import ConnectionEndpoint, PointTable, Protocol
+    from core.domain.identities import PointTableId
+    from core.infrastructure.protocol.modbus.driver import ModbusDriver
+    from core.infrastructure.protocol.modbus.session import _ModbusIllegalDataAddressError
+
+    points = {
+        "first": _point("first", address=0),
+        "second": _point("second", address=6),
+    }
+    table = PointTable(PointTableId("sparse"), Protocol("modbus"), points)
+    driver = ModbusDriver(ConnectionEndpoint("127.0.0.1", 502), table, {})
+
+    class StrictSession:
+        def __init__(self) -> None:
+            self.calls: list[tuple[int, int]] = []
+
+        def is_open(self) -> bool:
+            return True
+
+        async def read(
+            self, register_type: str, address: int, count: int, slave_id: int
+        ) -> list[int]:
+            assert register_type == "holding" and slave_id == 1
+            self.calls.append((address, count))
+            if count > 1:
+                raise _ModbusIllegalDataAddressError(
+                    "Modbus exception response: IllegalDataAddress"
+                )
+            return [address + 100]
+
+    session = StrictSession()
+    driver._session = session  # type: ignore[assignment]
+    first = await driver.read_many(["first", "second"])
+    assert [sample.value for sample in first] == [100, 106]
+    assert session.calls == [(0, 7), (0, 1), (6, 1)]
+    assert [
+        [p.point_id for p in group] for group in driver._read_plan_cache[("first", "second")]
+    ] == [["first"], ["second"]]
+    second = await driver.read_many(["first", "second"])
+    assert [sample.value for sample in second] == [100, 106]
+    assert session.calls[-2:] == [(0, 1), (6, 1)]
+    assert session.calls.count((0, 7)) == 1
+
+
+@pytest.mark.asyncio
+async def test_gap_read_does_not_retry_connection_failure() -> None:
+    """链路级错误不应被误识别为服务器拒绝地址并产生额外读请求。"""
+    from core.application.errors import ProtocolConnectionError
+    from core.domain import ConnectionEndpoint, PointTable, Protocol
+    from core.domain.identities import PointTableId
+    from core.infrastructure.protocol.modbus.driver import ModbusDriver
+
+    table = PointTable(
+        PointTableId("sparse-failure"),
+        Protocol("modbus"),
+        {
+            "first": _point("first", address=0),
+            "second": _point("second", address=6),
+        },
+    )
+    driver = ModbusDriver(ConnectionEndpoint("127.0.0.1", 502), table, {})
+
+    class BrokenSession:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        def is_open(self) -> bool:
+            return True
+
+        async def read(
+            self, register_type: str, address: int, count: int, slave_id: int
+        ) -> list[int]:
+            self.calls += 1
+            raise ProtocolConnectionError("connection lost")
+
+    session = BrokenSession()
+    driver._session = session  # type: ignore[assignment]
+    with pytest.raises(ProtocolConnectionError, match="connection lost"):
+        await driver.read_many(["first", "second"])
+    assert session.calls == 1
+
+
+@pytest.mark.asyncio
+async def test_sparse_point_table_online_verification_uses_safe_fallback() -> None:
+    """在线升级点表的预检也必须兼容严格的 Modbus 地址范围。"""
+    from core.application.protocol_contract import PointTableUpdateStatus
+    from core.domain import ConnectionEndpoint, PointTable, Protocol
+    from core.domain.identities import PointTableId
+    from core.infrastructure.protocol.modbus.driver import ModbusDriver
+    from core.infrastructure.protocol.modbus.session import _ModbusIllegalDataAddressError
+
+    original = PointTable(
+        PointTableId("before"),
+        Protocol("modbus"),
+        {"a": _point("a", address=0), "b": _point("b", address=1)},
+    )
+    updated = PointTable(
+        PointTableId("after"),
+        Protocol("modbus"),
+        {"a": _point("a", address=3), "b": _point("b", address=9)},
+    )
+    driver = ModbusDriver(ConnectionEndpoint("127.0.0.1", 502), original, {})
+
+    class StrictSession:
+        def __init__(self) -> None:
+            self.calls: list[tuple[int, int]] = []
+
+        def is_open(self) -> bool:
+            return True
+
+        async def read(
+            self, register_type: str, address: int, count: int, slave_id: int
+        ) -> list[int]:
+            self.calls.append((address, count))
+            if count > 1:
+                raise _ModbusIllegalDataAddressError("address hole")
+            return [123]
+
+    session = StrictSession()
+    driver._session = session  # type: ignore[assignment]
+    result = await driver.update_point_table(updated, timeout=5.0)
+    assert result.status is PointTableUpdateStatus.SUCCESS
+    assert result.applied is True
+    assert session.calls == [(3, 7), (3, 1), (9, 1)]
+
+
+@pytest.mark.asyncio
+async def test_unrelated_modbus_protocol_error_does_not_retry_gap() -> None:
+    """仅 IllegalDataAddress 可触发拆分，其他异常必须保持可见。"""
+    from core.application.errors import ProtocolError
+    from core.domain import ConnectionEndpoint, PointTable, Protocol
+    from core.domain.identities import PointTableId
+    from core.infrastructure.protocol.modbus.driver import ModbusDriver
+
+    table = PointTable(
+        PointTableId("unsupported-function"),
+        Protocol("modbus"),
+        {"a": _point("a", address=0), "b": _point("b", address=6)},
+    )
+    driver = ModbusDriver(ConnectionEndpoint("127.0.0.1", 502), table, {})
+
+    class UnsupportedSession:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        def is_open(self) -> bool:
+            return True
+
+        async def read(
+            self, register_type: str, address: int, count: int, slave_id: int
+        ) -> list[int]:
+            self.calls += 1
+            raise ProtocolError("illegal function")
+
+    session = UnsupportedSession()
+    driver._session = session  # type: ignore[assignment]
+    with pytest.raises(ProtocolError, match="illegal function"):
+        await driver.read_many(["a", "b"])
+    assert session.calls == 1
