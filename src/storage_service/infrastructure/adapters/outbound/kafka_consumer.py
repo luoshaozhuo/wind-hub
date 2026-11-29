@@ -406,26 +406,13 @@ class KafkaStorageConsumer:
                 grouped = {tp: (owner, list(records)) for tp, owner, records in workload}
                 admitted = 1
                 stop_after_group = False
-                # Give the producer one short, bounded opportunity to fill a
-                # physical batch across polls. This keeps partition ownership,
-                # offset continuity and the original row/byte budgets intact.
-                # Cap cross-poll accumulation at 200 ms. The capacity
-                # benchmark must validate this provisional bound against
-                # end-to-end latency and per-partition throughput.
-                coalesce_deadline = asyncio.get_running_loop().time() + min(
-                    limits.batch_wait_ms / 1000, 0.2
-                )
+                # Coalesce already-buffered consecutive polls, never across a
+                # generation boundary, an offset discontinuity or batch budget.
                 while rows < limits.batch_max_rows and byte_count < limits.batch_max_bytes:
                     try:
                         candidate = queue.get_nowait()
                     except asyncio.QueueEmpty:
-                        remaining = coalesce_deadline - asyncio.get_running_loop().time()
-                        if remaining <= 0:
-                            break
-                        try:
-                            candidate = await asyncio.wait_for(queue.get(), timeout=remaining)
-                        except TimeoutError:
-                            break
+                        break
                     if candidate is None:
                         queue.task_done()
                         stop_after_group = True
