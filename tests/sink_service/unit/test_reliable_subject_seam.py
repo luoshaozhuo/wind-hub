@@ -127,8 +127,8 @@ class _StreamConfig:
         self.storage = "file"
         self.discard = "new"
         self.retention = "limits"
-        self.max_bytes = 2 * 1024**3
-        self.max_age = 24 * 3600
+        self.max_bytes = 1024**3
+        self.max_age = 86400
 
 
 class _FakeStream:

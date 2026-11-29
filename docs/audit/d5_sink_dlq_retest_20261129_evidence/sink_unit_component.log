@@ -1,0 +1,731 @@
+........................................................................ [ 16%]
+........................................................................ [ 33%]
+..............F......................................................... [ 50%]
+........................................................................ [ 66%]
+......................................FFFF.............................. [ 83%]
+....F................................................................... [100%]
+=================================== FAILURES ===================================
+_______ test_early_request_settles_without_waiting_for_unrelated_builder _______
+
+fut = <Task cancelled name='Task-136' coro=<KafkaOutput.write_encoded_batch() done, defined at /home/luosh/wind-hub/src/sink_service/infrastructure/adapters/outbound/realtime_adapters.py:383>>
+timeout = 0.1
+
+    async def wait_for(fut, timeout):
+        """Wait for the single Future or coroutine to complete, with timeout.
+    
+        Coroutine will be wrapped in Task.
+    
+        Returns result of the Future or coroutine.  When a timeout occurs,
+        it cancels the task and raises TimeoutError.  To avoid the task
+        cancellation, wrap it in shield().
+    
+        If the wait is cancelled, the task is also cancelled.
+    
+        This function is a coroutine.
+        """
+        loop = events.get_running_loop()
+    
+        if timeout is None:
+            return await fut
+    
+        if timeout <= 0:
+            fut = ensure_future(fut, loop=loop)
+    
+            if fut.done():
+                return fut.result()
+    
+            await _cancel_and_wait(fut, loop=loop)
+            try:
+                return fut.result()
+            except exceptions.CancelledError as exc:
+                raise exceptions.TimeoutError() from exc
+    
+        waiter = loop.create_future()
+        timeout_handle = loop.call_later(timeout, _release_waiter, waiter)
+        cb = functools.partial(_release_waiter, waiter)
+    
+        fut = ensure_future(fut, loop=loop)
+        fut.add_done_callback(cb)
+    
+        try:
+            # wait until the future completes or the timeout
+            try:
+                await waiter
+            except exceptions.CancelledError:
+                if fut.done():
+                    return fut.result()
+                else:
+                    fut.remove_done_callback(cb)
+                    # We must ensure that the task is not running
+                    # after wait_for() returns.
+                    # See https://bugs.python.org/issue32751
+                    await _cancel_and_wait(fut, loop=loop)
+                    raise
+    
+            if fut.done():
+                return fut.result()
+            else:
+                fut.remove_done_callback(cb)
+                # We must ensure that the task is not running
+                # after wait_for() returns.
+                # See https://bugs.python.org/issue32751
+                await _cancel_and_wait(fut, loop=loop)
+                # In case task cancellation failed with some
+                # exception, we should re-raise it
+                # See https://bugs.python.org/issue40607
+                try:
+>                   return fut.result()
+                           ^^^^^^^^^^^^
+
+../miniconda3/envs/wind-hub/lib/python3.11/asyncio/tasks.py:500: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <sink_service.infrastructure.adapters.outbound.realtime_adapters.KafkaOutput object at 0x7e64628bc510>
+payloads = (b'{"index":0}', b'{"index":1}')
+
+    async def write_encoded_batch(
+        self, payloads: tuple[bytes, ...], *, key: bytes, stripe: int
+    ) -> BatchOutcome:
+        """Queue one Reliable write while retaining its device order and result.
+    
+        Args:
+            payloads: Pre-encoded Kafka records, in source order.
+            key: Immutable device routing key.
+            stripe: Device lock index.
+    
+        Returns:
+            Confirmation and failure indexes local to this write.
+        """
+        lock_started = time.perf_counter()
+        lock = self._device_locks[stripe]
+        await lock.acquire()
+        release_lock = True
+        try:
+            lock_seconds = time.perf_counter() - lock_started
+            metadata_seconds = 0.0
+            producer = self._producer
+            if producer is None or self._closing:
+                return BatchOutcome((), (), "Kafka output is not connected")
+            if not payloads:
+                return BatchOutcome((), ())
+    
+            try:
+                partition = self._partition_cache.get(key)
+                if partition is None:
+                    metadata_started = time.perf_counter()
+                    try:
+                        await asyncio.wait_for(
+                            producer.client._wait_on_metadata(self._topic),
+                            timeout=self._timeout_ms / 1000,
+                        )
+                    finally:
+                        metadata_seconds += time.perf_counter() - metadata_started
+                    partition = producer._partition(self._topic, None, key, None, key, None)
+                    self._partition_cache[key] = partition
+                    if len(self._partition_cache) > 10000:
+                        self._partition_cache.popitem(last=False)
+                elif key in self._partition_cache:
+                    self._partition_cache.move_to_end(key)
+            except Exception as exc:
+                self._partition_cache.pop(key, None)
+                return BatchOutcome((), (), f"Kafka partition unavailable: {exc}")
+    
+            if self._closing or producer is not self._producer:
+                self._partition_cache.pop(key, None)
+                return BatchOutcome((), (), "Kafka output is not connected")
+            result: asyncio.Future[BatchOutcome] = asyncio.get_running_loop().create_future()
+            request = _KafkaWrite(key, payloads, result, time.perf_counter())
+            queue = self._partition_queues.setdefault(partition, [])
+            queue.append(request)
+            if partition not in self._partition_workers:
+                task = asyncio.create_task(self._drain_partition(partition, producer))
+                self._partition_workers[partition] = task
+                task.add_done_callback(self._observe_worker)
+    
+            try:
+>               outcome = await asyncio.shield(result)
+                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E               asyncio.exceptions.CancelledError
+
+src/sink_service/infrastructure/adapters/outbound/realtime_adapters.py:443: CancelledError
+
+The above exception was the direct cause of the following exception:
+
+producer_env = {'capacity': {'value': 2}, 'flags': {'confirm_fails': False, 'partition_fails': False, 'send_batch_fails': False}, 'ga...x7e64628e00e0>}, 'producer': <tests.sink_service.unit.kafka_producer_fake._FakeProducer object at 0x7e64628be750>, ...}
+
+    async def test_early_request_settles_without_waiting_for_unrelated_builder(
+        producer_env: dict[str, Any],
+    ) -> None:
+        """A complete early request must release while an unrelated Builder waits."""
+        producer_env["capacity"]["value"] = 2
+        early_gate = asyncio.Event()
+        unrelated_gate = asyncio.Event()
+        early_gate.set()
+        producer_env["gates"]["confirm_gate"] = early_gate
+        output = _output()
+        await output.open()
+        producer: _FakeProducer = producer_env["producer"]
+    
+        def assign_confirmation_gates() -> None:
+            producer_env["gates"]["confirm_gate"] = (
+                early_gate if not producer.futures else unrelated_gate
+            )
+    
+        producer_env["gates"]["on_send_batch"] = assign_confirmation_gates
+        tasks = [
+            asyncio.create_task(output.write_encoded_batch(_payloads(2), key=KEY, stripe=STRIPE)),
+            asyncio.create_task(
+                output.write_encoded_batch(_payloads(1), key=b"WT002", stripe=STRIPE + 1)
+            ),
+            asyncio.create_task(
+                output.write_encoded_batch(_payloads(1), key=b"WT003", stripe=STRIPE + 2)
+            ),
+        ]
+        try:
+            async with asyncio.timeout(2):
+                while len(producer.futures) < 2 or not producer.futures[1].awaited:
+                    await asyncio.sleep(0)
+>           early_outcome = await asyncio.wait_for(tasks[0], timeout=0.1)
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/sink_service/unit/test_kafka_encoded_batch.py:388: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+fut = <Task cancelled name='Task-136' coro=<KafkaOutput.write_encoded_batch() done, defined at /home/luosh/wind-hub/src/sink_service/infrastructure/adapters/outbound/realtime_adapters.py:383>>
+timeout = 0.1
+
+    async def wait_for(fut, timeout):
+        """Wait for the single Future or coroutine to complete, with timeout.
+    
+        Coroutine will be wrapped in Task.
+    
+        Returns result of the Future or coroutine.  When a timeout occurs,
+        it cancels the task and raises TimeoutError.  To avoid the task
+        cancellation, wrap it in shield().
+    
+        If the wait is cancelled, the task is also cancelled.
+    
+        This function is a coroutine.
+        """
+        loop = events.get_running_loop()
+    
+        if timeout is None:
+            return await fut
+    
+        if timeout <= 0:
+            fut = ensure_future(fut, loop=loop)
+    
+            if fut.done():
+                return fut.result()
+    
+            await _cancel_and_wait(fut, loop=loop)
+            try:
+                return fut.result()
+            except exceptions.CancelledError as exc:
+                raise exceptions.TimeoutError() from exc
+    
+        waiter = loop.create_future()
+        timeout_handle = loop.call_later(timeout, _release_waiter, waiter)
+        cb = functools.partial(_release_waiter, waiter)
+    
+        fut = ensure_future(fut, loop=loop)
+        fut.add_done_callback(cb)
+    
+        try:
+            # wait until the future completes or the timeout
+            try:
+                await waiter
+            except exceptions.CancelledError:
+                if fut.done():
+                    return fut.result()
+                else:
+                    fut.remove_done_callback(cb)
+                    # We must ensure that the task is not running
+                    # after wait_for() returns.
+                    # See https://bugs.python.org/issue32751
+                    await _cancel_and_wait(fut, loop=loop)
+                    raise
+    
+            if fut.done():
+                return fut.result()
+            else:
+                fut.remove_done_callback(cb)
+                # We must ensure that the task is not running
+                # after wait_for() returns.
+                # See https://bugs.python.org/issue32751
+                await _cancel_and_wait(fut, loop=loop)
+                # In case task cancellation failed with some
+                # exception, we should re-raise it
+                # See https://bugs.python.org/issue40607
+                try:
+                    return fut.result()
+                except exceptions.CancelledError as exc:
+>                   raise exceptions.TimeoutError() from exc
+E                   TimeoutError
+
+../miniconda3/envs/wind-hub/lib/python3.11/asyncio/tasks.py:502: TimeoutError
+______________ test_concurrent_template_uses_exact_device_subject ______________
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7e64628bfed0>
+
+    async def test_concurrent_template_uses_exact_device_subject(
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        snapshot = _snapshot(concurrent=True, devices=["WT001"])
+        js = _FakeJS(existing_filter=None)
+        client = _patch_nats(monkeypatch, js)
+        pool = _FakePool()
+        port = _port(snapshot, pool)
+>       await port.start()
+
+tests/sink_service/unit/test_reliable_subject_seam.py:235: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <sink_service.infrastructure.reliable_runtime.ReliableDeliveryRuntime object at 0x7e6462cd9550>
+
+    async def start(self) -> None:
+        if self._task is not None:
+            if self._task.done():
+                raise ConfigurationError("prior Reliable consumer needs safe STOP before START")
+            return
+        self._validate_target()
+        adapter = await self._pool.acquire(self._definition.sink_id, self._snapshot)
+        self._adapter = adapter
+        config = self._snapshot.service
+        nats_config = config["nats"]
+        try:
+            client = await nats.connect(
+                servers=nats_config["servers"],
+                allow_reconnect=True,
+                max_reconnect_attempts=-1,
+                connect_timeout=nats_config["connect_timeout_ms"] / 1000,
+                reconnect_time_wait=nats_config["max_reconnect_interval_ms"] / 1000,
+            )
+            self._client = client
+            js = client.jetstream()
+            stream = await js.stream_info(nats_config["reliable_stream"])
+            if not any(
+                subject == nats_config["reliable_subject"] + ".>"
+                for subject in (stream.config.subjects or [])
+            ):
+                raise ConfigurationError("history Stream does not cover sample subjects")
+            if _js_name(stream.config.storage) != "file":
+                raise ConfigurationError("history Stream must use file storage")
+            if _js_name(stream.config.discard) != "new":
+                raise ConfigurationError("history Stream must reject overflow")
+            if (
+                _js_name(stream.config.retention) != "limits"
+                or stream.config.max_bytes is None
+                or stream.config.max_bytes <= 0
+                or stream.config.max_age is None
+                or stream.config.max_age <= 0
+            ):
+                raise ConfigurationError("history Stream requires finite Limits retention")
+            dead = await js.stream_info(nats_config["dead_letter_stream"])
+            if nats_config["dead_letter_subject"] not in (dead.config.subjects or []):
+                raise ConfigurationError("DLQ Stream subject is not configured")
+            if (
+                _js_name(dead.config.storage) != "file"
+                or _js_name(dead.config.retention) != "limits"
+                or _js_name(dead.config.discard) != "new"
+                or dead.config.max_bytes is None
+                or dead.config.max_bytes <= 0
+                or dead.config.max_bytes != nats_config["dlq_max_bytes"]
+                or dead.config.max_age is None
+                or dead.config.max_age != nats_config["dlq_max_age_seconds"]
+            ):
+>               raise ConfigurationError("DLQ Stream retention/capacity is unsafe")
+E               sink_service.domain.config.ConfigurationError: DLQ Stream retention/capacity is unsafe
+
+src/sink_service/infrastructure/reliable_runtime.py:307: ConfigurationError
+________________ test_legacy_template_keeps_broad_subscription _________________
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7e646240ff90>
+
+    async def test_legacy_template_keeps_broad_subscription(
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        snapshot = _snapshot(concurrent=False, devices=["WT001", "WT002"])
+        js = _FakeJS(existing_filter=None)
+        _patch_nats(monkeypatch, js)
+        pool = _FakePool()
+        port = _port(snapshot, pool)
+>       await port.start()
+
+tests/sink_service/unit/test_reliable_subject_seam.py:254: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <sink_service.infrastructure.reliable_runtime.ReliableDeliveryRuntime object at 0x7e646240d6d0>
+
+    async def start(self) -> None:
+        if self._task is not None:
+            if self._task.done():
+                raise ConfigurationError("prior Reliable consumer needs safe STOP before START")
+            return
+        self._validate_target()
+        adapter = await self._pool.acquire(self._definition.sink_id, self._snapshot)
+        self._adapter = adapter
+        config = self._snapshot.service
+        nats_config = config["nats"]
+        try:
+            client = await nats.connect(
+                servers=nats_config["servers"],
+                allow_reconnect=True,
+                max_reconnect_attempts=-1,
+                connect_timeout=nats_config["connect_timeout_ms"] / 1000,
+                reconnect_time_wait=nats_config["max_reconnect_interval_ms"] / 1000,
+            )
+            self._client = client
+            js = client.jetstream()
+            stream = await js.stream_info(nats_config["reliable_stream"])
+            if not any(
+                subject == nats_config["reliable_subject"] + ".>"
+                for subject in (stream.config.subjects or [])
+            ):
+                raise ConfigurationError("history Stream does not cover sample subjects")
+            if _js_name(stream.config.storage) != "file":
+                raise ConfigurationError("history Stream must use file storage")
+            if _js_name(stream.config.discard) != "new":
+                raise ConfigurationError("history Stream must reject overflow")
+            if (
+                _js_name(stream.config.retention) != "limits"
+                or stream.config.max_bytes is None
+                or stream.config.max_bytes <= 0
+                or stream.config.max_age is None
+                or stream.config.max_age <= 0
+            ):
+                raise ConfigurationError("history Stream requires finite Limits retention")
+            dead = await js.stream_info(nats_config["dead_letter_stream"])
+            if nats_config["dead_letter_subject"] not in (dead.config.subjects or []):
+                raise ConfigurationError("DLQ Stream subject is not configured")
+            if (
+                _js_name(dead.config.storage) != "file"
+                or _js_name(dead.config.retention) != "limits"
+                or _js_name(dead.config.discard) != "new"
+                or dead.config.max_bytes is None
+                or dead.config.max_bytes <= 0
+                or dead.config.max_bytes != nats_config["dlq_max_bytes"]
+                or dead.config.max_age is None
+                or dead.config.max_age != nats_config["dlq_max_age_seconds"]
+            ):
+>               raise ConfigurationError("DLQ Stream retention/capacity is unsafe")
+E               sink_service.domain.config.ConfigurationError: DLQ Stream retention/capacity is unsafe
+
+src/sink_service/infrastructure/reliable_runtime.py:307: ConfigurationError
+_______ test_durable_filter_mismatch_fails_closed_and_releases_resources _______
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7e6462404690>
+
+    async def test_durable_filter_mismatch_fails_closed_and_releases_resources(
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        snapshot = _snapshot(concurrent=True, devices=["WT001"])
+        # 旧 Durable 仍绑定宽订阅：新精确 Subject 必须在任何变更调用前拒绝复用。
+        js = _FakeJS(existing_filter="wh.hist.batch.farm-a.collector-1.>")
+        client = _patch_nats(monkeypatch, js)
+        pool = _FakePool()
+        port = _port(snapshot, pool)
+        with pytest.raises(ConfigurationError, match="must be migrated before rebinding"):
+>           await port.start()
+
+tests/sink_service/unit/test_reliable_subject_seam.py:272: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <sink_service.infrastructure.reliable_runtime.ReliableDeliveryRuntime object at 0x7e6462193c90>
+
+    async def start(self) -> None:
+        if self._task is not None:
+            if self._task.done():
+                raise ConfigurationError("prior Reliable consumer needs safe STOP before START")
+            return
+        self._validate_target()
+        adapter = await self._pool.acquire(self._definition.sink_id, self._snapshot)
+        self._adapter = adapter
+        config = self._snapshot.service
+        nats_config = config["nats"]
+        try:
+            client = await nats.connect(
+                servers=nats_config["servers"],
+                allow_reconnect=True,
+                max_reconnect_attempts=-1,
+                connect_timeout=nats_config["connect_timeout_ms"] / 1000,
+                reconnect_time_wait=nats_config["max_reconnect_interval_ms"] / 1000,
+            )
+            self._client = client
+            js = client.jetstream()
+            stream = await js.stream_info(nats_config["reliable_stream"])
+            if not any(
+                subject == nats_config["reliable_subject"] + ".>"
+                for subject in (stream.config.subjects or [])
+            ):
+                raise ConfigurationError("history Stream does not cover sample subjects")
+            if _js_name(stream.config.storage) != "file":
+                raise ConfigurationError("history Stream must use file storage")
+            if _js_name(stream.config.discard) != "new":
+                raise ConfigurationError("history Stream must reject overflow")
+            if (
+                _js_name(stream.config.retention) != "limits"
+                or stream.config.max_bytes is None
+                or stream.config.max_bytes <= 0
+                or stream.config.max_age is None
+                or stream.config.max_age <= 0
+            ):
+                raise ConfigurationError("history Stream requires finite Limits retention")
+            dead = await js.stream_info(nats_config["dead_letter_stream"])
+            if nats_config["dead_letter_subject"] not in (dead.config.subjects or []):
+                raise ConfigurationError("DLQ Stream subject is not configured")
+            if (
+                _js_name(dead.config.storage) != "file"
+                or _js_name(dead.config.retention) != "limits"
+                or _js_name(dead.config.discard) != "new"
+                or dead.config.max_bytes is None
+                or dead.config.max_bytes <= 0
+                or dead.config.max_bytes != nats_config["dlq_max_bytes"]
+                or dead.config.max_age is None
+                or dead.config.max_age != nats_config["dlq_max_age_seconds"]
+            ):
+>               raise ConfigurationError("DLQ Stream retention/capacity is unsafe")
+E               sink_service.domain.config.ConfigurationError: DLQ Stream retention/capacity is unsafe
+
+src/sink_service/infrastructure/reliable_runtime.py:307: ConfigurationError
+
+During handling of the above exception, another exception occurred:
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7e6462404690>
+
+    async def test_durable_filter_mismatch_fails_closed_and_releases_resources(
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        snapshot = _snapshot(concurrent=True, devices=["WT001"])
+        # 旧 Durable 仍绑定宽订阅：新精确 Subject 必须在任何变更调用前拒绝复用。
+        js = _FakeJS(existing_filter="wh.hist.batch.farm-a.collector-1.>")
+        client = _patch_nats(monkeypatch, js)
+        pool = _FakePool()
+        port = _port(snapshot, pool)
+>       with pytest.raises(ConfigurationError, match="must be migrated before rebinding"):
+E       AssertionError: Regex pattern did not match.
+E        Regex: 'must be migrated before rebinding'
+E        Input: 'DLQ Stream retention/capacity is unsafe'
+
+tests/sink_service/unit/test_reliable_subject_seam.py:271: AssertionError
+_____________ test_durable_ackwait_mismatch_rejects_before_binding _____________
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7e64625aebd0>
+
+    async def test_durable_ackwait_mismatch_rejects_before_binding(
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        snapshot = _snapshot(concurrent=True, devices=["WT001"])
+        expected_subject = "wh.hist.batch.farm-a.collector-1.WT001"
+        js = _MismatchedAckWaitJS(existing_filter=expected_subject)
+        client = _patch_nats(monkeypatch, js)
+        pool = _FakePool()
+        port = _port(snapshot, pool)
+        with pytest.raises(ConfigurationError, match="must be migrated before rebinding"):
+>           await port.start()
+
+tests/sink_service/unit/test_reliable_subject_seam.py:301: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <sink_service.infrastructure.reliable_runtime.ReliableDeliveryRuntime object at 0x7e6462607410>
+
+    async def start(self) -> None:
+        if self._task is not None:
+            if self._task.done():
+                raise ConfigurationError("prior Reliable consumer needs safe STOP before START")
+            return
+        self._validate_target()
+        adapter = await self._pool.acquire(self._definition.sink_id, self._snapshot)
+        self._adapter = adapter
+        config = self._snapshot.service
+        nats_config = config["nats"]
+        try:
+            client = await nats.connect(
+                servers=nats_config["servers"],
+                allow_reconnect=True,
+                max_reconnect_attempts=-1,
+                connect_timeout=nats_config["connect_timeout_ms"] / 1000,
+                reconnect_time_wait=nats_config["max_reconnect_interval_ms"] / 1000,
+            )
+            self._client = client
+            js = client.jetstream()
+            stream = await js.stream_info(nats_config["reliable_stream"])
+            if not any(
+                subject == nats_config["reliable_subject"] + ".>"
+                for subject in (stream.config.subjects or [])
+            ):
+                raise ConfigurationError("history Stream does not cover sample subjects")
+            if _js_name(stream.config.storage) != "file":
+                raise ConfigurationError("history Stream must use file storage")
+            if _js_name(stream.config.discard) != "new":
+                raise ConfigurationError("history Stream must reject overflow")
+            if (
+                _js_name(stream.config.retention) != "limits"
+                or stream.config.max_bytes is None
+                or stream.config.max_bytes <= 0
+                or stream.config.max_age is None
+                or stream.config.max_age <= 0
+            ):
+                raise ConfigurationError("history Stream requires finite Limits retention")
+            dead = await js.stream_info(nats_config["dead_letter_stream"])
+            if nats_config["dead_letter_subject"] not in (dead.config.subjects or []):
+                raise ConfigurationError("DLQ Stream subject is not configured")
+            if (
+                _js_name(dead.config.storage) != "file"
+                or _js_name(dead.config.retention) != "limits"
+                or _js_name(dead.config.discard) != "new"
+                or dead.config.max_bytes is None
+                or dead.config.max_bytes <= 0
+                or dead.config.max_bytes != nats_config["dlq_max_bytes"]
+                or dead.config.max_age is None
+                or dead.config.max_age != nats_config["dlq_max_age_seconds"]
+            ):
+>               raise ConfigurationError("DLQ Stream retention/capacity is unsafe")
+E               sink_service.domain.config.ConfigurationError: DLQ Stream retention/capacity is unsafe
+
+src/sink_service/infrastructure/reliable_runtime.py:307: ConfigurationError
+
+During handling of the above exception, another exception occurred:
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7e64625aebd0>
+
+    async def test_durable_ackwait_mismatch_rejects_before_binding(
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        snapshot = _snapshot(concurrent=True, devices=["WT001"])
+        expected_subject = "wh.hist.batch.farm-a.collector-1.WT001"
+        js = _MismatchedAckWaitJS(existing_filter=expected_subject)
+        client = _patch_nats(monkeypatch, js)
+        pool = _FakePool()
+        port = _port(snapshot, pool)
+>       with pytest.raises(ConfigurationError, match="must be migrated before rebinding"):
+E       AssertionError: Regex pattern did not match.
+E        Regex: 'must be migrated before rebinding'
+E        Input: 'DLQ Stream retention/capacity is unsafe'
+
+tests/sink_service/unit/test_reliable_subject_seam.py:300: AssertionError
+_________ test_kafka_target_refuses_point_subset_without_partial_write _________
+
+self = <sink_service.infrastructure.reliable_runtime.ReliableDeliveryRuntime object at 0x7e6462104850>
+message = <tests.sink_service.component.test_b1_encoded_kafka_delivery._FakeJetStreamMessage object at 0x7e6462105210>
+batch = SampleBatch(schema_version=4, batch_id='b-r9', mode='reliable', wind_farm_id='farm-a', collector_id='collector-1', tas...129, tzinfo=datetime.timezone.utc), source_time=None, receive_time=None, max_staleness_ms=None, raw_payload_hex=None)))
+
+    async def _deliver_batch(self, message: ReliableMessagePort, batch: SampleBatch) -> bool:
+        """Return true only after all matched points reach a durable terminal state."""
+        selector = self._snapshot.deliveries[self._definition.delivery_id]["source"]
+        try:
+>           selection = select_reliable(batch, selector, kafka=self._kafka_target)
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+src/sink_service/application/reliable_engine.py:200: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+batch = SampleBatch(schema_version=4, batch_id='b-r9', mode='reliable', wind_farm_id='farm-a', collector_id='collector-1', tas...129, tzinfo=datetime.timezone.utc), source_time=None, receive_time=None, max_staleness_ms=None, raw_payload_hex=None)))
+source = {'collector_id': 'collector-1', 'devices': ['WT001'], 'points': ['p001', 'p002'], 'wind_farm_id': 'farm-a'}
+
+    def select_reliable(
+        batch: SampleBatch, source: Mapping[str, Any], *, kafka: bool
+    ) -> ReliableSelection:
+        """Apply the authoritative source selector, never untrusted NATS headers."""
+        if batch.wind_farm_id != source["wind_farm_id"]:
+            return ReliableSelection((), (), b"", 0, "wind_farm_mismatch")
+        if batch.collector_id != source["collector_id"]:
+            return ReliableSelection((), (), b"", 0, "collector_mismatch")
+        if source["devices"] and batch.device_id not in source["devices"]:
+            return ReliableSelection((), (), b"", 0, "device_mismatch")
+        point_ids = frozenset(source["points"]) if source["points"] else None
+        if kafka:
+            if point_ids is not None and point_ids != frozenset(
+                item.point_id for item in batch.samples
+            ):
+>               raise ValueError("Kafka wide delivery must select complete device samples")
+E               ValueError: Kafka wide delivery must select complete device samples
+
+src/sink_service/application/reliable_policy.py:50: ValueError
+
+During handling of the above exception, another exception occurred:
+
+    def test_kafka_target_refuses_point_subset_without_partial_write() -> None:
+        snapshot = validate_snapshot(snapshot_files(_docs(points=["p001", "p002"])))
+        adapter = _RecordingAdapter()
+        port = ReliableDeliveryRuntime(DEFINITION, snapshot, pool=object())
+        port._adapter = adapter
+        port._kafka_target = True
+    
+        with pytest.raises(ValueError, match="complete device samples"):
+>           asyncio.run(port._deliver_batch(_FakeJetStreamMessage(), _batch(10)))
+
+tests/sink_service/component/test_b1_encoded_kafka_delivery.py:237: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+../miniconda3/envs/wind-hub/lib/python3.11/asyncio/runners.py:190: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+../miniconda3/envs/wind-hub/lib/python3.11/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../miniconda3/envs/wind-hub/lib/python3.11/asyncio/base_events.py:654: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+src/sink_service/application/reliable_engine.py:205: in _deliver_batch
+    await self._dlq_with_heartbeat(message, str(exc))
+src/sink_service/application/reliable_engine.py:108: in _dlq_with_heartbeat
+    await asyncio.wait_for(asyncio.shield(transfer), timeout=interval)
+../miniconda3/envs/wind-hub/lib/python3.11/asyncio/tasks.py:489: in wait_for
+    return fut.result()
+           ^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <sink_service.infrastructure.reliable_runtime.ReliableDeliveryRuntime object at 0x7e6462104850>
+message = <tests.sink_service.component.test_b1_encoded_kafka_delivery._FakeJetStreamMessage object at 0x7e6462105210>
+reason = 'Kafka wide delivery must select complete device samples'
+
+    async def _dead_letter(
+        self,
+        message: Any,
+        reason: str,
+        *,
+        sample: DeliveryPoint | None = None,
+    ) -> None:
+        client = self._client
+        if client is None:
+>           raise RuntimeError("JetStream disconnected")
+E           RuntimeError: JetStream disconnected
+
+src/sink_service/infrastructure/reliable_runtime.py:473: RuntimeError
+=============================== warnings summary ===============================
+tests/sink_service/system/test_concurrent_delivery_e2e.py:52
+  /home/luosh/wind-hub/tests/sink_service/system/test_concurrent_delivery_e2e.py:52: PytestUnknownMarkWarning: Unknown pytest.mark.nats - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    pytest.mark.nats,
+
+tests/sink_service/system/test_concurrent_delivery_e2e.py:53
+  /home/luosh/wind-hub/tests/sink_service/system/test_concurrent_delivery_e2e.py:53: PytestUnknownMarkWarning: Unknown pytest.mark.jetstream - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    pytest.mark.jetstream,
+
+tests/sink_service/system/test_concurrent_throughput_s4.py:50
+  /home/luosh/wind-hub/tests/sink_service/system/test_concurrent_throughput_s4.py:50: PytestUnknownMarkWarning: Unknown pytest.mark.nats - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    pytest.mark.nats,
+
+tests/sink_service/system/test_concurrent_throughput_s4.py:51
+  /home/luosh/wind-hub/tests/sink_service/system/test_concurrent_throughput_s4.py:51: PytestUnknownMarkWarning: Unknown pytest.mark.jetstream - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    pytest.mark.jetstream,
+
+tests/sink_service/system/test_capacity_r14_sustained.py:69
+  /home/luosh/wind-hub/tests/sink_service/system/test_capacity_r14_sustained.py:69: PytestUnknownMarkWarning: Unknown pytest.mark.nats - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    pytest.mark.nats,
+
+tests/sink_service/system/test_capacity_r14_sustained.py:70
+  /home/luosh/wind-hub/tests/sink_service/system/test_capacity_r14_sustained.py:70: PytestUnknownMarkWarning: Unknown pytest.mark.jetstream - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    pytest.mark.jetstream,
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /home/luosh/wind-hub/docs/audit/d5_sink_dlq_retest_20261129_evidence/sink_unit_component.xml -
+=========================== short test summary info ============================
+FAILED tests/sink_service/unit/test_kafka_encoded_batch.py::test_early_request_settles_without_waiting_for_unrelated_builder
+FAILED tests/sink_service/unit/test_reliable_subject_seam.py::test_concurrent_template_uses_exact_device_subject
+FAILED tests/sink_service/unit/test_reliable_subject_seam.py::test_legacy_template_keeps_broad_subscription
+FAILED tests/sink_service/unit/test_reliable_subject_seam.py::test_durable_filter_mismatch_fails_closed_and_releases_resources
+FAILED tests/sink_service/unit/test_reliable_subject_seam.py::test_durable_ackwait_mismatch_rejects_before_binding
+FAILED tests/sink_service/component/test_b1_encoded_kafka_delivery.py::test_kafka_target_refuses_point_subset_without_partial_write
+6 failed, 426 passed, 6 warnings in 6.22s
+
+EXIT_CODE=1

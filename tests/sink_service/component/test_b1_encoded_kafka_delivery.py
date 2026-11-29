@@ -16,6 +16,7 @@ from __future__ import annotations
 import asyncio
 from datetime import UTC, datetime
 from typing import Any
+from unittest.mock import AsyncMock
 from zlib import crc32
 
 import pytest
@@ -226,18 +227,22 @@ def test_non_kafka_target_uses_point_adapter_without_wide_encoding() -> None:
     assert port.delivered_total == 500
 
 
-def test_kafka_target_refuses_point_subset_without_partial_write() -> None:
+def test_kafka_target_dead_letters_point_subset_without_partial_write() -> None:
     snapshot = validate_snapshot(snapshot_files(_docs(points=["p001", "p002"])))
     adapter = _RecordingAdapter()
     port = ReliableDeliveryRuntime(DEFINITION, snapshot, pool=object())
     port._adapter = adapter
     port._kafka_target = True
+    dead_letter = AsyncMock()
+    port._dlq_with_heartbeat = dead_letter
 
-    with pytest.raises(ValueError, match="complete device samples"):
-        asyncio.run(port._deliver_batch(_FakeJetStreamMessage(), _batch(10)))
+    assert asyncio.run(port._deliver_batch(_FakeJetStreamMessage(), _batch(10))) is True
+    dead_letter.assert_awaited_once()
+    assert "complete device samples" in dead_letter.await_args.args[1]
     assert adapter.encoded_calls == []
     assert adapter.legacy_calls == []
     assert port.delivered_total == 0
+    assert port.rejected_batches_total == 1
 
 
 def test_kafka_failure_does_not_report_device_cycle_success() -> None:
