@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
+import logging
 
 from sink_service.application.config import template_document as _template
 from sink_service.application.delivery_definition import DeliveryDefinition
@@ -11,6 +13,8 @@ from sink_service.application.output_pool import _QuotaWriter
 from sink_service.application.ports.realtime import RealtimeIngressPort, SinkOutputPoolPort
 from sink_service.application.realtime import RealtimeEngine
 from sink_service.domain.config import ConfigurationError, ValidatedSnapshot
+
+logger = logging.getLogger(__name__)
 
 
 class RealtimeDeliveryPort:
@@ -31,6 +35,7 @@ class RealtimeDeliveryPort:
         self._engine: RealtimeEngine | None = None
         self._writer: _QuotaWriter | None = None
         self._stopping = False
+        self._settle_timeout = snapshot.service["runtime"]["io_wait_timeout_ms"] / 1000
         self._retained: dict[str, float] = {}
         self._retained_latency = LatencyWindow(
             window_ms=snapshot.service["metrics"]["metrics_window_ms"]
@@ -87,7 +92,8 @@ class RealtimeDeliveryPort:
 
     async def start(self) -> None:
         if self._stopping:
-            raise ConfigurationError("previous Delivery stop has not safely settled")
+            # Retry cleanup only after the prior native operation has settled.
+            await self.stop()
         if self._engine is not None:
             return
         sink = await self._pool.acquire(self._sink_id, self._snapshot)
@@ -137,17 +143,32 @@ class RealtimeDeliveryPort:
             raise
         self._engine = engine
         self._writer = sink
+        logger.info("Realtime Delivery started delivery=%s sink=%s", self._id, self._sink_id)
 
     async def stop(self) -> None:
         engine = self._engine
         if engine is None:
+            if self._writer is None:
+                self._stopping = False
             return
         self._stopping = True
         # Keep ownership until all work and the physical connection are settled.
         await self._ingress.remove(self._id)
         await engine.stop()
         if self._writer is not None:
-            await self._writer.settle()
+            try:
+                await asyncio.wait_for(self._writer.settle(), timeout=self._settle_timeout)
+            except TimeoutError as exc:
+                # Do not release a physical output while native I/O remains
+                # uncertain. The next reconciliation may retry this cleanup.
+                logger.warning(
+                    "Realtime Delivery settlement timed out delivery=%s sink=%s",
+                    self._id,
+                    self._sink_id,
+                )
+                raise ConfigurationError(
+                    "Delivery output settlement timed out; ownership retained"
+                ) from exc
         await self._pool.release(self._sink_id)
         for name, value in (
             ("received_total", engine.received_total),
@@ -161,3 +182,4 @@ class RealtimeDeliveryPort:
         self._engine = None
         self._writer = None
         self._stopping = False
+        logger.info("Realtime Delivery stopped delivery=%s sink=%s", self._id, self._sink_id)
