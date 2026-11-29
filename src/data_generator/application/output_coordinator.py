@@ -53,6 +53,7 @@ class GatewayOutputCoordinator:
         self.native_started: dict[str, int] = defaultdict(int)
         self._claims: dict[str, tuple[str, str, tuple[str, ...], str]] = {}
         self._renewers: dict[str, asyncio.Task[None]] = {}
+        self._rollback_tasks: dict[str, asyncio.Task[None]] = {}
         self._lease_ms = min(60000, max(10000, math.ceil(timeout * 6000)))
 
     @property
@@ -185,9 +186,33 @@ class GatewayOutputCoordinator:
                 # must not let an earlier reservation expire.
                 self._renewers[gateway_id] = asyncio.create_task(self._renew(gateway_id))
         except BaseException:
+            # RELEASE may be ambiguous after an ACQUIRE acknowledgement. Retain
+            # ownership and independently retry fencing rather than orphaning it.
             for gateway_id in acquired:
-                await self._release_one(gateway_id)
+                try:
+                    released = await asyncio.shield(self._release_one(gateway_id))
+                except Exception:
+                    released = False
+                    self._unsafe.add(gateway_id)
+                if not released and gateway_id not in self._rollback_tasks:
+                    task = asyncio.create_task(self._retry_failed_release(gateway_id))
+                    self._rollback_tasks[gateway_id] = task
+                    task.add_done_callback(
+                        lambda finished, name=gateway_id: self._rollback_tasks.pop(name, None)
+                    )
             raise
+
+    async def _retry_failed_release(self, gateway_id: str) -> None:
+        """Fence a failed startup acquisition until release or shutdown."""
+        while gateway_id in self._claims:
+            await asyncio.sleep(self._timeout)
+            if gateway_id in self.unsettled_gateways:
+                continue
+            try:
+                if await self._release_one(gateway_id):
+                    return
+            except (GatewayCallError, TimeoutError, OSError, RuntimeError):
+                self._unsafe.add(gateway_id)
 
     async def _renew(self, gateway_id: str) -> None:
         try:
@@ -472,5 +497,12 @@ class GatewayOutputCoordinator:
         if self._renewers:
             await asyncio.gather(*self._renewers.values(), return_exceptions=True)
         self._renewers.clear()
+        for task in self._rollback_tasks.values():
+            task.cancel()
+        if self._rollback_tasks:
+            await asyncio.gather(*tuple(self._rollback_tasks.values()), return_exceptions=True)
+        self._rollback_tasks.clear()
+        if self._claims:
+            settled = False
         await self._rpc.close()
         return settled and not self._unsafe
