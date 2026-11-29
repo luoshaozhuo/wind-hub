@@ -16,13 +16,15 @@ def test_scoped_candidate_can_contain_exact_shared_runtime_files() -> None:
             "docs/audit/dcems_final_regression_20261129.md",
             "src/core/infrastructure/protocol/modbus/driver.py",
             "src/industrial_gateway/application/runtime.py",
-            "src/cli/native_process.py",
+            "tests/core/protocol/modbus/test_strict_server_fallback.py",
         ]
     )
     assert result["status"] == "SCOPE_INTACT"
     assert result["scoped_count"] == 2
     assert len(result["shared_files"]) == 2
-    assert result["provisional_files"] == ["src/cli/native_process.py"]
+    assert result["related_test_files"] == [
+        "tests/core/protocol/modbus/test_strict_server_fallback.py"
+    ]
     assert result["runtime_validated"] is False
 
 
@@ -35,6 +37,7 @@ def test_scoped_candidate_can_contain_exact_shared_runtime_files() -> None:
         "src/configuration_service/application/schema_catalog.py",
         "third_party/dc-ems/gen-license.sh",
         "src/cli/unknown_new_production_module.py",
+        "src/cli/native_process.py",
     ],
 )
 def test_mixed_scope_always_fails(out_of_scope: str) -> None:
