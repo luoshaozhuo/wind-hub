@@ -609,7 +609,7 @@ class GatewayCommonService(common_rpc.CommonServiceServicer):
     ) -> common.GetServiceInfoResponse:
         await _authorize(context, self._runtime, "read")
         response = common.GetServiceInfoResponse(
-            service_id="industrial_gateway",
+            service_id=self._runtime.config.service.service_id,
             process_role="gateway",
             software_version="0.1.0",
             contract_version="v1",
