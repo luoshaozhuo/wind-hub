@@ -28,11 +28,28 @@ class CollectorTaskControl:
         self._intents = intents
         self._read_config = read_config
         self._lock = asyncio.Lock()
+        self._operations: set[asyncio.Task[ConfigurationStatus]] = set()
 
     async def set_desired(
         self, task_id: str, desired_state: str, *, expected_revision: str
     ) -> ConfigurationStatus:
-        """Apply a configured Task-group intent under a revision guard."""
+        """Keep the full durable mutation and revision guard owned across RPC cancellation."""
+        operation = asyncio.create_task(
+            self._set_desired_owned(task_id, desired_state, expected_revision=expected_revision)
+        )
+        self._operations.add(operation)
+        operation.add_done_callback(self._operation_done)
+        return await asyncio.shield(operation)
+
+    def _operation_done(self, operation: asyncio.Task[ConfigurationStatus]) -> None:
+        self._operations.discard(operation)
+        if not operation.cancelled():
+            # Retrieve exceptions even when the RPC was cancelled after acceptance.
+            operation.exception()
+
+    async def _set_desired_owned(
+        self, task_id: str, desired_state: str, *, expected_revision: str
+    ) -> ConfigurationStatus:
         if desired_state not in {"START", "STOP"} or not task_id:
             raise SnapshotError("invalid Collector Task intent")
         async with self._lock:
