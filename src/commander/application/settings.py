@@ -48,3 +48,4 @@ class ServiceSettings:
     max_request_id_bytes: int = 128
     accept_commit_timeout: float = 10.0
     simulation_targets: dict[str, SimulationGatewayTarget] = field(default_factory=dict)
+    service_id: str = "commander"
