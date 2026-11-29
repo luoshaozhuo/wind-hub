@@ -435,7 +435,7 @@ class CommonService(common_rpc.CommonServiceServicer):
         context: Any,
     ) -> common.GetServiceInfoResponse:
         return common.GetServiceInfoResponse(
-            service_id="data_generator",
+            service_id=str(self.runtime.settings.service["service_id"]),
             process_role="generator",
             software_version="0.1.0",
             contract_version="v1",
