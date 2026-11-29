@@ -1,0 +1,7 @@
+{
+  "device": "WTG02",
+  "modbus_listener_refused_connection": true,
+  "other_nine_good_current": true,
+  "dcems_com_during_outage": "f",
+  "dcems_control_during_outage": "NOT_VERIFIED"
+}

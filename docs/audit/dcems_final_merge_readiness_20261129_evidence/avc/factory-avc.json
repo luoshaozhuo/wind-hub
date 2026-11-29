@@ -1,0 +1,136 @@
+{
+  "at": "2026-11-29T05:57:25.035939+00:00",
+  "mode": "avc",
+  "factory_target_kw_or_kvar": 200.0,
+  "commands": {
+    "WTG06": {
+      "command_id": "14d282b9-a7a7-423c-9788-98be57e2b150",
+      "request_id": "d24775f09892433d97592dd1e5fbcb2a",
+      "outcome": "CONFIRMED_SUCCESS",
+      "dg_applied": true
+    },
+    "WTG01": {
+      "command_id": "459c0b07-54fd-4fa2-ab5d-55d3a3a35b72",
+      "request_id": "51854ffc8b6f41b18c842e9cefdd83ef",
+      "outcome": "CONFIRMED_SUCCESS",
+      "dg_applied": true
+    },
+    "WTG04": {
+      "command_id": "8b0732ac-0b3d-452d-934c-1fd8a5dcb505",
+      "request_id": "0734b51fcb2d427ab02acf71995daa3a",
+      "outcome": "CONFIRMED_SUCCESS",
+      "dg_applied": true
+    },
+    "WTG08": {
+      "command_id": "e223b675-e803-4661-ba41-183dea0e53a0",
+      "request_id": "b65fbec4dc1a44a287d59826c897a23b",
+      "outcome": "CONFIRMED_SUCCESS",
+      "dg_applied": true
+    },
+    "WTG09": {
+      "command_id": "90ce66f5-0659-4e1d-87db-ab9687cc513a",
+      "request_id": "78bdae29c1e04040a99aa6d05372e228",
+      "outcome": "CONFIRMED_SUCCESS",
+      "dg_applied": true
+    },
+    "WTG07": {
+      "command_id": "78cdfcf3-4252-496d-9032-d55f654b8bdb",
+      "request_id": "2c2905b889e4468f85e489004703913c",
+      "outcome": "CONFIRMED_SUCCESS",
+      "dg_applied": true
+    },
+    "WTG03": {
+      "command_id": "dfc0f46a-8355-450b-9433-c7a2118f7035",
+      "request_id": "35989c38e2ea4eed85cd577cb6ac6df5",
+      "outcome": "CONFIRMED_SUCCESS",
+      "dg_applied": true
+    },
+    "WTG10": {
+      "command_id": "3b96571f-4e3d-41f8-b78e-b591a0b9e9f9",
+      "request_id": "277f8dd3194149deb79ccf5ea3aa4e16",
+      "outcome": "CONFIRMED_SUCCESS",
+      "dg_applied": true
+    },
+    "WTG05": {
+      "command_id": "7fb7226a-570f-42c4-bd95-118c6ae2c0ab",
+      "request_id": "5d1848437fa84a35a00e461f7794d37b",
+      "outcome": "CONFIRMED_SUCCESS",
+      "dg_applied": true
+    },
+    "WTG02": {
+      "command_id": "1880d08e-b882-45f5-a617-70c3d542a64e",
+      "request_id": "1ec17fab6b1b477f8485e37e9bc9a2e6",
+      "outcome": "CONFIRMED_SUCCESS",
+      "dg_applied": true
+    }
+  },
+  "fc16_devices": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+  ],
+  "fc16_address": 41555,
+  "feedback": {
+    "WTG01": {
+      "dcems_kw_or_kvar": 20.0,
+      "gateway_kw_or_kvar": 20.0,
+      "absolute_difference": 0.0
+    },
+    "WTG02": {
+      "dcems_kw_or_kvar": 20.0,
+      "gateway_kw_or_kvar": 20.0,
+      "absolute_difference": 0.0
+    },
+    "WTG03": {
+      "dcems_kw_or_kvar": 20.0,
+      "gateway_kw_or_kvar": 20.0,
+      "absolute_difference": 0.0
+    },
+    "WTG04": {
+      "dcems_kw_or_kvar": 20.0,
+      "gateway_kw_or_kvar": 20.0,
+      "absolute_difference": 0.0
+    },
+    "WTG05": {
+      "dcems_kw_or_kvar": 20.0,
+      "gateway_kw_or_kvar": 20.0,
+      "absolute_difference": 0.0
+    },
+    "WTG06": {
+      "dcems_kw_or_kvar": 20.0,
+      "gateway_kw_or_kvar": 20.0,
+      "absolute_difference": 0.0
+    },
+    "WTG07": {
+      "dcems_kw_or_kvar": 20.0,
+      "gateway_kw_or_kvar": 20.0,
+      "absolute_difference": 0.0
+    },
+    "WTG08": {
+      "dcems_kw_or_kvar": 20.0,
+      "gateway_kw_or_kvar": 20.0,
+      "absolute_difference": 0.0
+    },
+    "WTG09": {
+      "dcems_kw_or_kvar": 20.0,
+      "gateway_kw_or_kvar": 20.0,
+      "absolute_difference": 0.0
+    },
+    "WTG10": {
+      "dcems_kw_or_kvar": 20.0,
+      "gateway_kw_or_kvar": 20.0,
+      "absolute_difference": 0.0
+    }
+  },
+  "plant_total_kw_or_kvar": 200.0,
+  "automatic_control_verified": true,
+  "avc_feedback_p5": "NOT_VERIFIED_VENDOR_OPEN",
+  "note": "No manual DCEMS setParam calls are used to trigger commands."
+}

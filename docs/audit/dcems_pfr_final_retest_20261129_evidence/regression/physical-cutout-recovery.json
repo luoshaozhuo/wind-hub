@@ -1,0 +1,15 @@
+{
+  "at": "2026-11-29T09:29:50.350582+00:00",
+  "injected_device": "WTG03",
+  "wind_speed_mean_m_s": 26,
+  "original_generation": "ec57da64-01e6-423b-9fc0-3e4d99b33394",
+  "recovery_generation": "07827741-61fa-4b6e-8fb7-bc75280458fb",
+  "other_nine_isolated": true,
+  "dcems_fault_transition": [
+    "f",
+    "t",
+    "f"
+  ],
+  "post_recovery_automatic_dispatch": "NOT_VERIFIED_IN_THIS_TEST",
+  "no_vendor_modification": true
+}

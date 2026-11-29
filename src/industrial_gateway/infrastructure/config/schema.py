@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, field_validator, model_validator
 
 _VERSION = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+$")
 
@@ -87,6 +87,9 @@ class GrpcConfig(StrictModel):
 class TargetMapping(StrictModel):
     variable_id: str = Field(min_length=1)
     target_point_id: str = Field(min_length=1)
+    # Convert protocol engineering units into Commander target units on forwarding.
+    # The local Modbus register retains the original wire value.
+    value_scale: FiniteFloat = Field(default=1.0, gt=0)
 
     @model_validator(mode="after")
     def validate_identifiers(self) -> TargetMapping:
@@ -170,7 +173,15 @@ class ServerConfig(StrictModel):
     listen_host: str = Field(min_length=1)
     listen_port: int = Field(ge=1, le=65535)
     desired_state: Literal["START", "STOP"] = "STOP"
+    read_stale_after_ms: int | None = Field(default=None, ge=1)
     control: ServerControl
+
+    @field_validator("read_stale_after_ms", mode="before")
+    @classmethod
+    def validate_read_stale_after_ms(cls, value: object) -> object:
+        if value is not None and (type(value) is not int or value < 1):
+            raise ValueError("read_stale_after_ms must be a positive integer")
+        return value
 
     @model_validator(mode="after")
     def validate_server(self) -> ServerConfig:

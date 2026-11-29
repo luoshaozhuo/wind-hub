@@ -1,0 +1,42 @@
+{
+  "AGC": {
+    "algorithm": "ActPowerFun (533 lines): dispatch sources FACTORY/GRID/JK/FREE; 1min/10min rate windows; slope smoothing; per-turbine priority thick/thin dispatch; sample-machine logic; limit calculation",
+    "enable_flag": "emsActPowerEnable (FactoryConfig, loaded from DB ems_config; release default true, isolated seed forced false)",
+    "threads": "EmsDispatcher.startActPowerThread (dedicated actPowerThread)",
+    "inputs": ["emsGridDispatchAct (GRID target, internal FactoryPoint, NO proven device-protocol producer)", "fCtrlActPower (FACTORY)", "emsActLimit/emsMinOneMin/emsMinTenMin/... (FactoryPoints)", "ComOkList turbines"],
+    "outputs": ["emsActPowerSetMiddle/emsActPowerSet per turbine -> t.power(setP) -> protocol write (shares addr 1.4.41557 with ctrlActPow)", "emsAgcFeedback"],
+    "interlocks": ["bFreCtrlEnableFlag&&emsIsFreMod (PFR takes over)", "actInertiaModeEnable&&actInertiaMode"],
+    "state": {"function_exists": true, "config_can_enable": true, "running": "thread resident but doFun returns false while disabled (idle)", "closed_loop_verified": false}
+  },
+  "AVC": {
+    "algorithm": "ReactPowerFun: dispatch FACTORY/GRID/JK with up/down limits (emsReactSetLimit, fCtrlReaPowerUp/Down); freReactMod interlock; inherits ReactFun per-turbine Q allocation",
+    "enable_flag": "emsReactPowerEnable",
+    "threads": "EmsDispatcher.startReactPowerThread",
+    "inputs": ["emsGridDispatchReact (NO proven device-protocol producer)", "fCtrlReaPower (FACTORY)"],
+    "outputs": ["emsReactSend -> per-turbine reactive setpoints (shares addr 1.4.41555)", "emsAvcFeedback"],
+    "known_defect": "P-5 (basic_integration 20261126): EmsDispatcher.java:286 writes emsGridDispatchAct into emsAvcFeedback (copy-paste); open",
+    "state": {"function_exists": true, "config_can_enable": true, "running": "thread resident idle", "closed_loop_verified": false}
+  },
+  "PFR": {
+    "algorithm": "FreActPowerFun: target emsFreDst + deltaP(emsDeltapValue external or computed) + deltaAgc; 1min/10min rise limits; thick/thin loop; writeCtrl",
+    "enable_flag": "bFreCtrlEnableFlag && fp.emsIsFreMod (double condition; emsIsFreMod from isFreMode point)",
+    "threads": "EmsDispatcher.startFreActPowerThread + event-driven emsFreDst dataChanged trigger",
+    "inputs": ["emsFreDst (NO proven device-protocol producer)", "emsDeltapValue (NO proven producer)", "emsGridDispatchAct", "actPowerIntoFre"],
+    "outputs": ["same active-power channel 1.4.41557"],
+    "state": {"function_exists": true, "config_can_enable": true, "running": "thread resident idle; event listeners armed", "closed_loop_verified": false, "prior_result": "PFR_MODE_PROPAGATION BLOCKED (basic_integration 20261126)"}
+  },
+  "extra_capabilities": ["FreReactPowerFun (primary voltage response)", "ActInertiaFun (inertia response)"],
+  "ten_turbine_allocation": "YES - dispatch/thickDispatch/thinDispatch allocate across ComOkList with priority sorting and open-count limits",
+  "execution_feedback": "emsAgcFeedback/emsAvcFeedback + per-turbine emsActPowerSet readback points exist in FactoryPoints",
+  "license_limit": "license gates entire Server (GenLicense/machine-code); no per-function license",
+  "communication_limit": "control writes only to ComOk turbines; factory inputs require FC03 comOk",
+  "sources": [
+    "/home/luo/dc-ems/server/emslib/.../functions/ActPowerFun.java",
+    "/home/luo/dc-ems/server/emslib/.../functions/ReactPowerFun.java",
+    "/home/luo/dc-ems/server/emslib/.../functions/FreActPowerFun.java",
+    "/home/luo/dc-ems/server/emslib/.../EmsDispatcher.java",
+    "/home/luo/dc-ems/server/dc-ems/.../ConfigLoader.java (loadFactoryConfig from DB ems_config)",
+    "docs/audit/dcems_basic_integration_retest_20261126.md (flag table, P-5)",
+    "docs/audit/dcems_gateway_smoke_independent_20261126.md (unproven factory inputs)"
+  ]
+}

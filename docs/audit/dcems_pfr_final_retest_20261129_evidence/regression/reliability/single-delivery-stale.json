@@ -1,0 +1,10 @@
+{
+  "device": "WTG02",
+  "gateway_freshness": "STALE",
+  "gateway_quality": "BAD",
+  "other_nine_current": true,
+  "station_publication_stopped": true,
+  "station_gateway_freshness": "STALE",
+  "observed_for_s": 3.0060993329971097,
+  "dcems_modbus_quality_supported": false
+}

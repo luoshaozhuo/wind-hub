@@ -1,0 +1,10 @@
+# RESOURCE_CLEANUP 2026-11-29T17:35:24+08:00
+## docker ps -a (dcems-t05)
+none
+## volumes
+none
+## ports
+ports_clear
+## probes
+no_probe
+## status: PASS

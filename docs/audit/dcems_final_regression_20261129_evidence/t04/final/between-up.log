@@ -1,0 +1,73 @@
+INFO:__main__:Gateway v1 config valid: 10 servers
+INFO:__main__:Gateway v1 config valid: 10 servers
+INFO:__main__:Collector configuration validated
+.......                                                                  [100%]
+=============================== warnings summary ===============================
+../miniconda3/envs/wind-hub/lib/python3.14/site-packages/pytest_asyncio/plugin.py:179: 269 warnings
+  /home/luo/miniconda3/envs/wind-hub/lib/python3.14/site-packages/pytest_asyncio/plugin.py:179: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+    return asyncio.iscoroutinefunction(obj) or inspect.isasyncgenfunction(obj)
+
+../miniconda3/envs/wind-hub/lib/python3.14/site-packages/pytest_asyncio/plugin.py:450
+../miniconda3/envs/wind-hub/lib/python3.14/site-packages/pytest_asyncio/plugin.py:450
+../miniconda3/envs/wind-hub/lib/python3.14/site-packages/pytest_asyncio/plugin.py:450
+../miniconda3/envs/wind-hub/lib/python3.14/site-packages/pytest_asyncio/plugin.py:450
+../miniconda3/envs/wind-hub/lib/python3.14/site-packages/pytest_asyncio/plugin.py:450
+../miniconda3/envs/wind-hub/lib/python3.14/site-packages/pytest_asyncio/plugin.py:450
+../miniconda3/envs/wind-hub/lib/python3.14/site-packages/pytest_asyncio/plugin.py:450
+  /home/luo/miniconda3/envs/wind-hub/lib/python3.14/site-packages/pytest_asyncio/plugin.py:450: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+    return asyncio.iscoroutinefunction(func)
+
+tests/third_party/dc_ems/test_t04_unified_config.py::test_deployment_closes_six_services_and_ten_devices
+  /home/luo/miniconda3/envs/wind-hub/lib/python3.14/site-packages/pytest_asyncio/plugin.py:1056: DeprecationWarning: 'asyncio.get_event_loop_policy' is deprecated and slated for removal in Python 3.16
+    return asyncio.get_event_loop_policy()
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+7 passed, 277 warnings in 1.59s
+COMMAND_AUDIT messages: 51
+{"schema_version": 1, "command": "service start", "status": "SUCCESS", "target": null, "data": {"service": "gateway", "operation": "start", "process": {"manager": "process", "target": "gateway", "pid": 357295, "start_tick": "3658583", "running": true, "state": "RUNNING", "status": "ACTIVE", "confirmed": true, "stages": [{"operation": "start", "confirmed": true}]}, "business": {"health": "DEGRADED", "dependencies": [{"name": "dcems-source-01", "health": "HEALTHY", "detail": "RUNNING; restart_count=0; last_failure_at=None"}, {"name": "dcems-source-02", "health": "HEALTHY", "detail": "RUNNING; restart_count=0; last_failure_at=None"}, {"name": "dcems-source-03", "health": "HEALTHY", "detail": "RUNNING; restart_count=0; last_failure_at=None"}, {"name": "dcems-source-04", "health": "HEALTHY", "detail": "RUNNING; restart_count=0; last_failure_at=None"}, {"name": "dcems-source-05", "health": "HEALTHY", "detail": "RUNNING; restart_count=0; last_failure_at=None"}, {"name": "dcems-source-06", "health": "HEALTHY", "detail": "RUNNING; restart_count=0; last_failure_at=None"}, {"name": "dcems-source-07", "health": "HEALTHY", "detail": "RUNNING; restart_count=0; last_failure_at=None"}, {"name": "dcems-source-08", "health": "HEALTHY", "detail": "RUNNING; restart_count=0; last_failure_at=None"}, {"name": "dcems-source-09", "health": "HEALTHY", "detail": "RUNNING; restart_count=0; last_failure_at=None"}, {"name": "dcems-source-10", "health": "UNHEALTHY", "detail": "STARTING; restart_count=0; last_failure_at=None"}, {"name": "metrics", "health": "NOT_READY", "detail": "first sample pending"}], "observed_at": "2026-11-29T10:58:54.433499Z", "target_revision": "", "active_revision": ""}}, "error_code": null}
+{"schema_version": 1, "command": "service start", "status": "SUCCESS", "target": null, "data": {"service": "gateway-target", "operation": "start", "process": {"manager": "process", "target": "gateway-target", "pid": 357347, "start_tick": "3658722", "running": true, "state": "RUNNING", "status": "ACTIVE", "confirmed": true, "stages": [{"operation": "start", "confirmed": true}]}, "business": {"health": "HEALTHY", "dependencies": [{"name": "dcems-target-01", "health": "HEALTHY", "detail": "RUNNING; restart_count=0; last_failure_at=None"}, {"name": "dcems-target-02", "health": "HEALTHY", "detail": "RUNNING; restart_count=0; last_failure_at=None"}, {"name": "dcems-target-03", "health": "HEALTHY", "detail": "RUNNING; restart_count=0; last_failure_at=None"}, {"name": "dcems-target-04", "health": "HEALTHY", "detail": "RUNNING; restart_count=0; last_failure_at=None"}, {"name": "dcems-target-05", "health": "HEALTHY", "detail": "RUNNING; restart_count=0; last_failure_at=None"}, {"name": "dcems-target-06", "health": "HEALTHY", "detail": "RUNNING; restart_count=0; last_failure_at=None"}, {"name": "dcems-target-07", "health": "HEALTHY", "detail": "RUNNING; restart_count=0; last_failure_at=None"}, {"name": "dcems-target-08", "health": "HEALTHY", "detail": "RUNNING; restart_count=0; last_failure_at=None"}, {"name": "dcems-target-09", "health": "HEALTHY", "detail": "RUNNING; restart_count=0; last_failure_at=None"}, {"name": "dcems-target-10", "health": "HEALTHY", "detail": "RUNNING; restart_count=0; last_failure_at=None"}, {"name": "metrics", "health": "NOT_READY", "detail": "first sample pending"}], "observed_at": "2026-11-29T10:58:55.987345Z", "target_revision": "", "active_revision": ""}}, "error_code": null}
+{"schema_version": 1, "command": "service start", "status": "SUCCESS", "target": null, "data": {"service": "sink", "operation": "start", "process": {"manager": "process", "target": "sink", "pid": 357396, "start_tick": "3658878", "running": true, "state": "RUNNING", "status": "ACTIVE", "confirmed": true, "stages": [{"operation": "start", "confirmed": true}]}, "business": {"health": "DEGRADED", "dependencies": [{"name": "configuration", "health": "RUNNING", "detail": ""}, {"name": "worker.realtime", "health": "UNKNOWN", "detail": ""}, {"name": "worker.reliable", "health": "UNKNOWN", "detail": ""}, {"name": "dcems_wtg01", "health": "UNKNOWN", "detail": "worker evidence pending"}, {"name": "dcems_wtg02", "health": "UNKNOWN", "detail": "worker evidence pending"}, {"name": "dcems_wtg03", "health": "UNKNOWN", "detail": "worker evidence pending"}, {"name": "dcems_wtg04", "health": "UNKNOWN", "detail": "worker evidence pending"}, {"name": "dcems_wtg05", "health": "UNKNOWN", "detail": "worker evidence pending"}, {"name": "dcems_wtg06", "health": "UNKNOWN", "detail": "worker evidence pending"}, {"name": "dcems_wtg07", "health": "UNKNOWN", "detail": "worker evidence pending"}, {"name": "dcems_wtg08", "health": "UNKNOWN", "detail": "worker evidence pending"}, {"name": "dcems_wtg09", "health": "UNKNOWN", "detail": "worker evidence pending"}, {"name": "dcems_wtg10", "health": "UNKNOWN", "detail": "worker evidence pending"}], "observed_at": "2026-11-29T10:58:56.877599Z", "target_revision": "", "active_revision": ""}}, "error_code": null}
+{"schema_version": 1, "command": "service start", "status": "SUCCESS", "target": null, "data": {"service": "collector", "operation": "start", "process": {"manager": "process", "target": "collector", "pid": 357467, "start_tick": "3658973", "running": true, "state": "RUNNING", "status": "ACTIVE", "confirmed": true, "stages": [{"operation": "start", "confirmed": true}]}, "business": {"health": "DEGRADED", "dependencies": [{"name": "acquisition", "health": "DEGRADED", "detail": "WTG01,WTG02,WTG03,WTG04,WTG05,WTG06,WTG07,WTG08,WTG09,WTG10"}, {"name": "nats", "health": "DEGRADED", "detail": ""}], "observed_at": "2026-11-29T10:58:58.846376Z", "target_revision": "", "active_revision": ""}}, "error_code": null}
+{"schema_version": 1, "command": "service start", "status": "SUCCESS", "target": null, "data": {"service": "commander", "operation": "start", "process": {"manager": "process", "target": "commander", "pid": 357518, "start_tick": "3659161", "running": true, "state": "RUNNING", "status": "ACTIVE", "confirmed": true, "stages": [{"operation": "start", "confirmed": true}]}, "business": {"health": "HEALTHY", "dependencies": [{"name": "persistence", "health": "HEALTHY", "detail": ""}, {"name": "journal", "health": "HEALTHY", "detail": ""}, {"name": "audit", "health": "HEALTHY", "detail": ""}, {"name": "dispatcher", "health": "HEALTHY", "detail": ""}], "observed_at": "2026-11-29T10:59:00.174729Z", "target_revision": "", "active_revision": ""}}, "error_code": null}
+{"schema_version": 1, "command": "service start", "status": "SUCCESS", "target": null, "data": {"service": "data-generator", "operation": "start", "process": {"manager": "process", "target": "data-generator", "pid": 357564, "start_tick": "3659298", "running": true, "state": "RUNNING", "status": "ACTIVE", "confirmed": true, "stages": [{"operation": "start", "confirmed": true}]}, "business": {"health": "HEALTHY", "dependencies": [{"name": "gateway:dcems-source-01", "health": "UNKNOWN", "detail": "no active health probe"}, {"name": "gateway:dcems-source-02", "health": "UNKNOWN", "detail": "no active health probe"}, {"name": "gateway:dcems-source-03", "health": "UNKNOWN", "detail": "no active health probe"}, {"name": "gateway:dcems-source-04", "health": "UNKNOWN", "detail": "no active health probe"}, {"name": "gateway:dcems-source-05", "health": "UNKNOWN", "detail": "no active health probe"}, {"name": "gateway:dcems-source-06", "health": "UNKNOWN", "detail": "no active health probe"}, {"name": "gateway:dcems-source-07", "health": "UNKNOWN", "detail": "no active health probe"}, {"name": "gateway:dcems-source-08", "health": "UNKNOWN", "detail": "no active health probe"}, {"name": "gateway:dcems-source-09", "health": "UNKNOWN", "detail": "no active health probe"}, {"name": "gateway:dcems-source-10", "health": "UNKNOWN", "detail": "no active health probe"}], "observed_at": "2026-11-29T10:59:01.534545Z", "target_revision": "", "active_revision": ""}}, "error_code": null}
+{"schema_version": 1, "command": "data-generator variables update", "status": "SUCCESS", "target": null, "data": {"accepted": true, "effective_step": "10", "request_id": "t04-wtg01-safe-setpoint", "error_code": "", "message": ""}, "error_code": null}
+{"schema_version": 1, "command": "data-generator variables update", "status": "SUCCESS", "target": null, "data": {"accepted": true, "effective_step": "20", "request_id": "t04-wtg01-mode-one", "error_code": "", "message": ""}, "error_code": null}
+READY: image:dc-ems-server:1.1.4-583d5da
+READY: image:dc-ems-timescaledb:2.7.0-pg14
+READY: seed
+READY: runtime:env
+READY: runtime:db
+READY: runtime:jks
+READY: runtime:logging
+READY: license:configured
+UNVERIFIED: database:business_schema
+UNVERIFIED: server:actual_modbus_fc16
+READY_FOR_START_ATTEMPT=True
+READY: image:dc-ems-server:1.1.4-583d5da
+READY: image:dc-ems-timescaledb:2.7.0-pg14
+READY: seed
+READY: runtime:env
+READY: runtime:db
+READY: runtime:jks
+READY: runtime:logging
+READY: license:configured
+UNVERIFIED: database:business_schema
+UNVERIFIED: server:actual_modbus_fc16
+READY_FOR_START_ATTEMPT=True
+ Network dcems-t04_default Creating 
+ Network dcems-t04_default Creating 
+ Network dcems-t04_default Created 
+ Network dcems-t04_default Created 
+ Container dcems-t04-dc-ems-db-1 Creating 
+ Container dcems-t04-dc-ems-db-1 Created 
+ Container dcems-t04-dc-ems-server-1 Creating 
+ Container dcems-t04-dc-ems-server-1 Created 
+ Container dcems-t04-dc-ems-db-1 Starting 
+ Container dcems-t04-dc-ems-db-1 Started 
+ Container dcems-t04-dc-ems-db-1 Waiting 
+ Container dcems-t04-dc-ems-db-1 Healthy 
+ Container dcems-t04-dc-ems-server-1 Starting 
+ Container dcems-t04-dc-ems-server-1 Started 
+WTG Control Web: https://127.0.0.1:18453/dc-ems/ (self-signed)
+Server readiness and Docker-to-Gateway TCP must be verified independently.
+T04 services launched; verify deliveries RUNNING and DCEMS comOk before live tests.

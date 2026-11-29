@@ -1,0 +1,136 @@
+{
+  "at": "2026-11-29T03:48:45.847566+00:00",
+  "mode": "agc",
+  "factory_target_kw_or_kvar": 900.0,
+  "commands": {
+    "WTG07": {
+      "command_id": "2aff0f49-257a-4a15-9f00-a9132a525fd4",
+      "request_id": "5a89b8bba64a4a6c983e3d93182bd582",
+      "outcome": "CONFIRMED_SUCCESS",
+      "dg_applied": true
+    },
+    "WTG10": {
+      "command_id": "4a8d2932-17d3-4212-9138-202ecc573057",
+      "request_id": "637ea6c41c9941a0bd3506ef1ebf8e52",
+      "outcome": "CONFIRMED_SUCCESS",
+      "dg_applied": true
+    },
+    "WTG06": {
+      "command_id": "230030ed-4fb3-4aa5-863e-f6b9d02af430",
+      "request_id": "45576d83940f4a20a1ef80b0940da75c",
+      "outcome": "CONFIRMED_SUCCESS",
+      "dg_applied": true
+    },
+    "WTG09": {
+      "command_id": "81332d26-6420-4415-8dcc-c6ffc074ddaf",
+      "request_id": "e59618808e714828ac079401e1ad3ece",
+      "outcome": "CONFIRMED_SUCCESS",
+      "dg_applied": true
+    },
+    "WTG04": {
+      "command_id": "5b1b916f-d86c-4cd2-8578-42f0f1637652",
+      "request_id": "8e364fabc8c74ffa913840631067712c",
+      "outcome": "CONFIRMED_SUCCESS",
+      "dg_applied": true
+    },
+    "WTG03": {
+      "command_id": "130d3f49-2c9d-4d6f-8b8d-08e26c7fe65f",
+      "request_id": "2f7106934b2440039a193ea680180567",
+      "outcome": "CONFIRMED_SUCCESS",
+      "dg_applied": true
+    },
+    "WTG05": {
+      "command_id": "7b7e0b92-a7d7-4d09-990a-5dffe8708c6c",
+      "request_id": "3b7a6e48d4364729a5ea78362d1e18b9",
+      "outcome": "CONFIRMED_SUCCESS",
+      "dg_applied": true
+    },
+    "WTG01": {
+      "command_id": "e96f7524-f04b-4590-bb9e-384c14381516",
+      "request_id": "de0dc5fe96954e7687efe6469b1219d8",
+      "outcome": "CONFIRMED_SUCCESS",
+      "dg_applied": true
+    },
+    "WTG08": {
+      "command_id": "0c51d3f2-d999-4caa-a294-46db22908bc1",
+      "request_id": "37264fb5d50d4f438edd5419cc664132",
+      "outcome": "CONFIRMED_SUCCESS",
+      "dg_applied": true
+    },
+    "WTG02": {
+      "command_id": "49a5dceb-4d32-4bc4-a8fd-dfd89f802a69",
+      "request_id": "30d9a56e3a6040f790fc0db9b300ffe6",
+      "outcome": "CONFIRMED_SUCCESS",
+      "dg_applied": true
+    }
+  },
+  "fc16_devices": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+  ],
+  "fc16_address": 41557,
+  "feedback": {
+    "WTG01": {
+      "dcems_kw_or_kvar": 118.2597,
+      "gateway_kw_or_kvar": 92.73315625000001,
+      "absolute_difference": 25.526543749999988
+    },
+    "WTG02": {
+      "dcems_kw_or_kvar": 50.60071,
+      "gateway_kw_or_kvar": 54.594257812500004,
+      "absolute_difference": 3.9935478125000046
+    },
+    "WTG03": {
+      "dcems_kw_or_kvar": 107.69766,
+      "gateway_kw_or_kvar": 127.930265625,
+      "absolute_difference": 20.232605625000005
+    },
+    "WTG04": {
+      "dcems_kw_or_kvar": 40.28013,
+      "gateway_kw_or_kvar": 40.33662890625,
+      "absolute_difference": 0.05649890624999898
+    },
+    "WTG05": {
+      "dcems_kw_or_kvar": 51.612705,
+      "gateway_kw_or_kvar": 52.651214843750004,
+      "absolute_difference": 1.0385098437500062
+    },
+    "WTG06": {
+      "dcems_kw_or_kvar": 120.05985,
+      "gateway_kw_or_kvar": 113.6778046875,
+      "absolute_difference": 6.382045312499997
+    },
+    "WTG07": {
+      "dcems_kw_or_kvar": 119.24752,
+      "gateway_kw_or_kvar": 93.2456015625,
+      "absolute_difference": 26.001918437499995
+    },
+    "WTG08": {
+      "dcems_kw_or_kvar": 135.87611,
+      "gateway_kw_or_kvar": 145.880625,
+      "absolute_difference": 10.004514999999998
+    },
+    "WTG09": {
+      "dcems_kw_or_kvar": 77.19528,
+      "gateway_kw_or_kvar": 76.0932265625,
+      "absolute_difference": 1.1020534374999897
+    },
+    "WTG10": {
+      "dcems_kw_or_kvar": 70.239845,
+      "gateway_kw_or_kvar": 78.4279296875,
+      "absolute_difference": 8.188084687499995
+    }
+  },
+  "plant_total_kw_or_kvar": 891.06951,
+  "automatic_control_verified": true,
+  "avc_feedback_p5": "NOT_APPLICABLE",
+  "note": "No manual DCEMS setParam calls are used to trigger commands."
+}

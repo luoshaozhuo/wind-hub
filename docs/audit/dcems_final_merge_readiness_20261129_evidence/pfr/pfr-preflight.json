@@ -1,0 +1,20 @@
+{
+  "status": "BLOCKED",
+  "mode_config_binding": "BOUND",
+  "mode_runtime_verified": false,
+  "target_industrial_path": "UNPROVEN_FACTORY_INPUT",
+  "emsFreDst_declared_internal": true,
+  "missing_required": [
+    "pfr_target_power"
+  ],
+  "issues": [
+    "emsFreDst lacks a verified real industrial-protocol producer"
+  ],
+  "optional_gaps": [
+    "emsDeltapValue optional external source not verified"
+  ],
+  "pfr_enabled_in_seed": false,
+  "closed_loop_verified": false,
+  "control_writes_performed": false,
+  "note": "A PFR mode bit or a cached internal FactoryPoint is not an industrial producer for emsFreDst. Actual ten-WTG FC16, Commander, DG APPLIED, physical power and recovery evidence remain mandatory."
+}

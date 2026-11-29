@@ -1,0 +1,17 @@
+## ems_config control flags (isolated seed)
+bFreCtrlEnableFlag|false
+emsActPowerEnable|false
+emsReactPowerEnable|false
+## device types in isolated DB
+0|10
+## devices
+WTG01
+WTG02
+WTG03
+WTG04
+WTG05
+WTG06
+WTG07
+WTG08
+WTG09
+WTG10

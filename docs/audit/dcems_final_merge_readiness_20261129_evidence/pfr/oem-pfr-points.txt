@@ -1,0 +1,16 @@
+=== emsConfig bFreCtrlEnableFlag ===
+{'id': None, 'varPath': 'bFreCtrlEnableFlag', 'configName': '一次调频使能', 'configDescr': '一次调频使能', 'dataType': 'B', 'initVal': 'FALSE', 'maxVal': None, 'minVal': None, 'val': 'true', 'unit': None, 'type': '调频'}
+=== emsPoint internal PFR ===
+{'id': None, 'pointName': '调频信号', 'varPath': 'emsIsFreMod', 'dataType': 'B', 'unit': None, 'freSave': True, 'inertiaSave': None}
+{'id': None, 'pointName': '调频目标值', 'varPath': 'emsFreDst', 'dataType': 'F', 'unit': 'kW', 'freSave': True, 'inertiaSave': None}
+{'id': None, 'pointName': '调频偏移', 'varPath': 'emsDeltapValue', 'dataType': 'F', 'unit': 'kW', 'freSave': True, 'inertiaSave': None}
+=== edgeaddrset isFreMode/emsFreDst ===
+count 0
+=== devices type2 ===
+[]
+=== conclusion ===
+emsFreDst: internal FactoryPoint only, NO edgeaddrset device producer
+emsDeltapValue: internal FactoryPoint only, NO edgeaddrset device producer
+emsIsFreMod: derived from device isFreMode (mode bit), not a target power producer
+bFreCtrlEnableFlag: ems_config internal enable
+original seed has ZERO deviceType2 and ZERO edgeaddrset isFreMode

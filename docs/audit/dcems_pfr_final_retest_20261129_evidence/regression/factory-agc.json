@@ -1,0 +1,136 @@
+{
+  "at": "2026-11-29T09:28:14.579034+00:00",
+  "mode": "agc",
+  "factory_target_kw_or_kvar": 900.0,
+  "commands": {
+    "WTG07": {
+      "command_id": "02f49aa1-fb2c-494e-ac55-cff2495ddbf8",
+      "request_id": "ff94329b57bf4447a6cc8a6b40431971",
+      "outcome": "CONFIRMED_SUCCESS",
+      "dg_applied": true
+    },
+    "WTG04": {
+      "command_id": "a39e43ba-b13b-44b1-94ad-dccb92aa04bd",
+      "request_id": "31b12fbd3a55422d9b24f65daa3d2067",
+      "outcome": "CONFIRMED_SUCCESS",
+      "dg_applied": true
+    },
+    "WTG10": {
+      "command_id": "5a800235-6092-423e-bb47-0ab6294ceaa7",
+      "request_id": "ccf7431a87044d51a0cc2e711b9478c3",
+      "outcome": "CONFIRMED_SUCCESS",
+      "dg_applied": true
+    },
+    "WTG08": {
+      "command_id": "5ce8cce3-6aa4-4214-896e-a0731b485c63",
+      "request_id": "d80a16efb07642438449143aee207dba",
+      "outcome": "CONFIRMED_SUCCESS",
+      "dg_applied": true
+    },
+    "WTG03": {
+      "command_id": "c6484c0a-67e2-404a-84fd-beeaa148b81e",
+      "request_id": "f55b156752484c11860ce2f7b59956a2",
+      "outcome": "CONFIRMED_SUCCESS",
+      "dg_applied": true
+    },
+    "WTG01": {
+      "command_id": "19a770a0-ec3a-49c3-b53d-ad26de7e8607",
+      "request_id": "3ccd4fc4068649f7baada6738a55ef7b",
+      "outcome": "CONFIRMED_SUCCESS",
+      "dg_applied": true
+    },
+    "WTG05": {
+      "command_id": "5626118e-579e-45a5-baaf-45a5ba5a4c31",
+      "request_id": "896e8cacfdf64fa0b802ad68f8eb5243",
+      "outcome": "CONFIRMED_SUCCESS",
+      "dg_applied": true
+    },
+    "WTG06": {
+      "command_id": "be8c3a6f-5961-4a2c-b357-97c948982a45",
+      "request_id": "78b171a3b75f4292bb353d63ef2ca76d",
+      "outcome": "CONFIRMED_SUCCESS",
+      "dg_applied": true
+    },
+    "WTG02": {
+      "command_id": "f518a5a0-b0ad-4a94-a393-6431606f8bfc",
+      "request_id": "8817858e64964efdbbb3cd684750b10f",
+      "outcome": "CONFIRMED_SUCCESS",
+      "dg_applied": true
+    },
+    "WTG09": {
+      "command_id": "b148405b-ee57-46df-92f3-2e4a84cf5d81",
+      "request_id": "725a3e5a12784deca84e74ca00b64faa",
+      "outcome": "CONFIRMED_SUCCESS",
+      "dg_applied": true
+    }
+  },
+  "fc16_devices": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+  ],
+  "fc16_address": 41557,
+  "feedback": {
+    "WTG01": {
+      "dcems_kw_or_kvar": 112.837364,
+      "gateway_kw_or_kvar": 102.2513203125,
+      "absolute_difference": 10.586043687499995
+    },
+    "WTG02": {
+      "dcems_kw_or_kvar": 83.90413,
+      "gateway_kw_or_kvar": 65.1874375,
+      "absolute_difference": 18.716692499999994
+    },
+    "WTG03": {
+      "dcems_kw_or_kvar": 96.45157,
+      "gateway_kw_or_kvar": 103.226609375,
+      "absolute_difference": 6.7750393749999915
+    },
+    "WTG04": {
+      "dcems_kw_or_kvar": 72.61398,
+      "gateway_kw_or_kvar": 59.29486328125,
+      "absolute_difference": 13.319116718749996
+    },
+    "WTG05": {
+      "dcems_kw_or_kvar": 73.34994,
+      "gateway_kw_or_kvar": 79.5588046875,
+      "absolute_difference": 6.208864687499997
+    },
+    "WTG06": {
+      "dcems_kw_or_kvar": 89.840454,
+      "gateway_kw_or_kvar": 95.6522734375,
+      "absolute_difference": 5.811819437500006
+    },
+    "WTG07": {
+      "dcems_kw_or_kvar": 83.54852,
+      "gateway_kw_or_kvar": 82.0050390625,
+      "absolute_difference": 1.543480937499993
+    },
+    "WTG08": {
+      "dcems_kw_or_kvar": 94.73733,
+      "gateway_kw_or_kvar": 98.0359921875,
+      "absolute_difference": 3.2986621874999997
+    },
+    "WTG09": {
+      "dcems_kw_or_kvar": 69.96004,
+      "gateway_kw_or_kvar": 70.26975,
+      "absolute_difference": 0.3097099999999955
+    },
+    "WTG10": {
+      "dcems_kw_or_kvar": 168.59811,
+      "gateway_kw_or_kvar": 134.01171875,
+      "absolute_difference": 34.58639124999999
+    }
+  },
+  "plant_total_kw_or_kvar": 945.8414379999999,
+  "automatic_control_verified": true,
+  "avc_feedback_p5": "NOT_APPLICABLE",
+  "note": "No manual DCEMS setParam calls are used to trigger commands."
+}
