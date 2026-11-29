@@ -15,7 +15,7 @@ from contracts import common_pb2 as common
 from contracts import industrial_gateway_pb2 as gateway
 from contracts import industrial_gateway_pb2_grpc as gateway_rpc
 from contracts.scalar_codec import encode_scalar
-from data_generator.application.models import generate_values
+from data_generator.application.simulation import SimulationCoordinator
 from data_generator.domain.scenario import Scenario, Settings, resolve_history
 from data_generator.infrastructure.gateway_auth import (
     create_gateway_channel,
@@ -155,10 +155,12 @@ class Diagnostics:
                         )
                         limitations.append("full CSV contents are checked during replay startup")
                     else:
-                        generated = generate_values(
-                            int(scenario.source.get("seed", 0)),
-                            1,
-                            scenario.points,
+                        generated, _ = SimulationCoordinator(scenario).advance(
+                            step=1,
+                            skipped=0,
+                            interval=float(scenario.source["interval_seconds"]),
+                            seed=int(scenario.source.get("seed", 0)),
+                            install_inputs=lambda _step: None,
                         )
                         evidence.append(
                             common.Evidence(
@@ -174,10 +176,12 @@ class Diagnostics:
                     if len(targets) != len(set(targets)):
                         raise ValueError("duplicate output target")
                     if scenario.source["kind"] == "simulation":
-                        values = generate_values(
-                            int(scenario.source.get("seed", 0)),
-                            1,
-                            scenario.points,
+                        values, _ = SimulationCoordinator(scenario).advance(
+                            step=1,
+                            skipped=0,
+                            interval=float(scenario.source["interval_seconds"]),
+                            seed=int(scenario.source.get("seed", 0)),
+                            install_inputs=lambda _step: None,
                         )
                         for value in values.values():
                             if encode_scalar(value).WhichOneof("kind") is None:
