@@ -812,10 +812,16 @@ def test_storage_single_instance_500_point_device_row_capacity(
                     - int(steady_samples[0]["persisted_rows"])
                 ) / steady_seconds
         steady_buffer_slope = _linear_slope(
-            [(float(sample["monotonic"]), float(sample["buffer_rows"])) for sample in steady_samples]
+            [
+                (float(sample["monotonic"]), float(sample["buffer_rows"]))
+                for sample in steady_samples
+            ]
         )
         steady_lag_slope = _linear_slope(
-            [(float(sample["monotonic"]), float(sample["partition_lag"])) for sample in steady_samples]
+            [
+                (float(sample["monotonic"]), float(sample["partition_lag"]))
+                for sample in steady_samples
+            ]
         )
         return {
             "test": "single Storage / Kafka v3 / 500-point complete device rows",
