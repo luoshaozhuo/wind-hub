@@ -50,6 +50,7 @@ class AuditDelivery:
         self._task: asyncio.Task[None] | None = None
         self._published = 0
         self._failures = 0
+        self._consecutive_failures = 0
 
     @property
     def published(self) -> int:
@@ -62,6 +63,11 @@ class AuditDelivery:
     @property
     def operational(self) -> bool:
         return self._task is not None and not self._task.done()
+
+    @property
+    def healthy(self) -> bool:
+        """An alive retry loop with consecutive delivery failures is degraded."""
+        return self.operational and self._consecutive_failures == 0
 
     def start(self) -> None:
         if self._task is not None:
@@ -126,6 +132,7 @@ class AuditDelivery:
                 except Exception:
                     self._failures += 1
                     consecutive_failures += 1
+                    self._consecutive_failures = consecutive_failures
                     await loop.run_in_executor(
                         self._writer,
                         partial(self._journal.record_publish_failure, event["event_id"]),
@@ -143,6 +150,7 @@ class AuditDelivery:
                 else:
                     self._published += 1
                     consecutive_failures = 0
+                    self._consecutive_failures = 0
 
     async def _sleep_or_stop(self, seconds: float) -> None:
         deadline = self._stop_deadline
