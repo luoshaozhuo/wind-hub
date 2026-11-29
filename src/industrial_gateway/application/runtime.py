@@ -100,6 +100,11 @@ class GatewayApplicationRuntime:
         self._watchdog: asyncio.Task[None] | None = None
         self._closing = False
 
+    @property
+    def configuration_lock(self) -> asyncio.Lock:
+        """Serialize externally accepted control with runtime replacement."""
+        return self._configuration_lock
+
     def _record_forward(self, record: ForwardRecord) -> None:
         """Count each terminal forward transition and retain a bounded event."""
         self.observability.pending(
