@@ -24,6 +24,7 @@ def test_scoped_candidate_can_contain_exact_shared_runtime_files() -> None:
             "src/sink_service/infrastructure/adapters/outbound/gateway.py",
             "tests/sink_service/unit/test_gateway_value_conversion.py",
             "tests/sink_service/unit/test_output_pool_cancel_races.py",
+            "tests/sink_service/unit/test_realtime_delivery_stop_start.py",
         ]
     )
     assert result["status"] == "SCOPE_INTACT"
@@ -33,6 +34,7 @@ def test_scoped_candidate_can_contain_exact_shared_runtime_files() -> None:
         "tests/core/protocol/modbus/test_strict_server_fallback.py",
         "tests/sink_service/unit/test_gateway_value_conversion.py",
         "tests/sink_service/unit/test_output_pool_cancel_races.py",
+        "tests/sink_service/unit/test_realtime_delivery_stop_start.py",
     ]
     assert result["runtime_validated"] is False
 

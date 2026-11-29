@@ -50,6 +50,7 @@ REVIEWED_TEST_FILES = frozenset(
         "tests/src/unit/test_physical_models/test_turbine.py",
         "tests/sink_service/unit/test_gateway_value_conversion.py",
         "tests/sink_service/unit/test_output_pool_cancel_races.py",
+        "tests/sink_service/unit/test_realtime_delivery_stop_start.py",
     }
 )
 
