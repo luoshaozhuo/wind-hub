@@ -386,7 +386,7 @@ class CommanderService:
                 return previous[0], digest
             if manager.device_revision(device_id) != revision:
                 raise RuntimeError("device revision changed during recovery")
-            if self._audit is None or not self._audit.operational:
+            if self._audit is None or not self._audit.healthy:
                 raise RuntimeError("recovery audit worker stopped")
             decision_id = await loop.run_in_executor(
                 writer,
@@ -458,7 +458,7 @@ class CommanderService:
             )
         )
         operational = self._executor is not None and self._executor.operational
-        audit_operational = self._audit is not None and self._audit.operational
+        audit_operational = self._audit is not None and self._audit.healthy
         journal_operational = self._journal is not None and self._journal.operational
         stats = self._journal_stats if journal_operational else None
         return RuntimeHealth(
@@ -547,7 +547,7 @@ class CommanderService:
                 logger.error("Commander SQLite journal unavailable")
             if self._audit is None or not self._audit.operational:
                 self._state = ServiceState.DEGRADED
-                logger.error("Commander audit delivery stopped unexpectedly")
+                logger.error("Commander audit delivery unhealthy or retrying")
             elif (
                 blocked
                 or not self._executor.accepting_commands
