@@ -784,10 +784,12 @@ class SQLiteRepository:
                 payload_hash,
                 {"revision_id": revision_id, "version_ids": version_ids},
             )
+            # A fresh no-op publication is unchanged, not an idempotent replay.
+            # Only the _load_replay() branch above sets replayed=True.
             return CommitResult(
                 revision_id=revision_id,
                 version_ids=version_ids,
-                replayed=unchanged,
+                replayed=False,
             )
 
     def get_revision_timestamp(self, revision_id: int) -> str:
