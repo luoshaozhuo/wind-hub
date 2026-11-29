@@ -41,9 +41,7 @@ def test_scoped_candidate_can_contain_exact_shared_runtime_files() -> None:
     ],
 )
 def test_mixed_scope_always_fails(out_of_scope: str) -> None:
-    result = evaluate_paths(
-        ["tests/third_party/dc_ems/test_t05_unified_config.py", out_of_scope]
-    )
+    result = evaluate_paths(["tests/third_party/dc_ems/test_t05_unified_config.py", out_of_scope])
     assert result["status"] == "FAIL"
     assert result["rejected_files"] == [out_of_scope]
     assert result["main_merge_executed"] is False

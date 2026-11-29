@@ -48,18 +48,13 @@ REVIEWED_TEST_FILES = frozenset(
 )
 
 
-
 def evaluate_paths(paths: list[str]) -> dict[str, Any]:
     """Report each path; allowlists do not certify runtime compatibility."""
     unique = sorted(set(paths))
     scoped = [p for p in unique if p.startswith(SCOPED_PREFIXES)]
     shared = [p for p in unique if p in REVIEWED_SHARED_FILES]
     related_tests = [p for p in unique if p in REVIEWED_TEST_FILES]
-    rejected = [
-        p
-        for p in unique
-        if p not in scoped and p not in shared and p not in related_tests
-    ]
+    rejected = [p for p in unique if p not in scoped and p not in shared and p not in related_tests]
     return {
         "status": "FAIL" if rejected else "SCOPE_INTACT",
         "scoped_count": len(scoped),
