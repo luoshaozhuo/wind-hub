@@ -1,0 +1,93 @@
+"""Read-only, fail-closed checks for the DCEMS-only main integration candidate.
+
+The exact shared-file allowlist is deliberately narrower than src/**. Any
+unapproved source/config/vendor change blocks scoped merge eligibility.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import subprocess
+from pathlib import Path
+from typing import Any
+
+SCOPED_PREFIXES = (
+    "tests/third_party/dc_ems/",
+    "tests/third_party/dc-ems/",
+    "docs/audit/dcems_",
+    "docs/design/DCEMS_",
+)
+
+REVIEWED_SHARED_FILES = frozenset(
+    {
+        "src/cli/runtime.py",
+        "src/core/infrastructure/protocol/modbus/driver.py",
+        "src/core/infrastructure/protocol/modbus/session.py",
+        "src/data_generator/application/model/turbine.py",
+        "src/industrial_gateway/application/runtime.py",
+        "src/industrial_gateway/infrastructure/adapters/inbound/grpc/data_server.py",
+        "src/industrial_gateway/infrastructure/config/resolution.py",
+        "src/industrial_gateway/infrastructure/config/schema.py",
+    }
+)
+
+# The candidate may provisionally contain this logging-only change, but the
+# independent review must decide whether it is needed and remove it if not.
+PROVISIONAL_SHARED_FILES = frozenset({"src/cli/native_process.py"})
+
+
+def evaluate_paths(paths: list[str]) -> dict[str, Any]:
+    """Report each path; allowlists do not certify runtime compatibility."""
+    unique = sorted(set(paths))
+    scoped = [p for p in unique if p.startswith(SCOPED_PREFIXES)]
+    shared = [p for p in unique if p in REVIEWED_SHARED_FILES]
+    provisional = [p for p in unique if p in PROVISIONAL_SHARED_FILES]
+    rejected = [
+        p
+        for p in unique
+        if p not in scoped and p not in shared and p not in provisional
+    ]
+    return {
+        "status": "FAIL" if rejected else "SCOPE_INTACT",
+        "scoped_count": len(scoped),
+        "shared_files": shared,
+        "provisional_files": provisional,
+        "rejected_files": rejected,
+        "total_count": len(unique),
+        "runtime_validated": False,
+        "main_merge_executed": False,
+    }
+
+
+def git_changed_paths(base: str, candidate: str) -> list[str]:
+    result = subprocess.run(
+        ["git", "diff", "--name-only", "-z", base, candidate],
+        check=True,
+        capture_output=True,
+        timeout=30,
+    )
+    return [value.decode("utf-8") for value in result.stdout.split(b"\0") if value]
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Verify isolated DCEMS merge scope")
+    parser.add_argument("--main", default="origin/main")
+    parser.add_argument("--candidate", default="HEAD")
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    if args.output.exists():
+        raise FileExistsError(args.output)
+    assessment = evaluate_paths(git_changed_paths(args.main, args.candidate))
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.write_text(
+        json.dumps(assessment, indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+    print(assessment["status"], assessment["total_count"])
+    if assessment["status"] != "SCOPE_INTACT":
+        raise SystemExit(2)
+
+
+if __name__ == "__main__":
+    main()
