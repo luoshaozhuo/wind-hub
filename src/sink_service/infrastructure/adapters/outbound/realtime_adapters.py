@@ -568,11 +568,38 @@ class KafkaOutput:
         pending: list[_KafkaConfirmation],
         queue_error: str,
     ) -> None:
-        """Fan physical confirmations out to the original zero-based indexes.
+        """Settle each source write as soon as all of its Builders finish."""
+        # A source write can span multiple physical Builders. Its result must
+        # not be released until every owned Builder has completed.
+        outstanding = {request.result: 0 for request in requests}
+        for members, _confirmation, _submitted_at in pending:
+            for result in {request.result for request, _begin, _end in members}:
+                outstanding[result] += 1
 
-        Count each physical attempt once, on its first source slice. Latency
-        weights and delivery indexes always belong to the actual source write.
-        """
+        def finish(request: _KafkaWrite) -> None:
+            if request.result.done():
+                return
+            if queue_error and len(request.delivered) < len(request.payloads):
+                request.failures.append(queue_error)
+            indexes = tuple(request.delivered)
+            now = time.perf_counter()
+            request.result.set_result(
+                BatchOutcome(
+                    delivered=indexes,
+                    settled=indexes,
+                    error="; ".join(request.failures),
+                    successful_attempts=request.successful_attempts,
+                    failed_attempts=request.failed_attempts,
+                    successful_latency_weights=tuple(request.latency_weights),
+                    kafka_stage_seconds=(
+                        0.0,
+                        0.0,
+                        request.submit_seconds,
+                        max(0.0, now - request.enqueued_at - request.submit_seconds),
+                    ),
+                )
+            )
+
         try:
             for members, confirmation, submitted_at in pending:
                 try:
@@ -589,31 +616,18 @@ class KafkaOutput:
                     for request, begin, end in members:
                         request.delivered.extend(range(begin, end))
                         request.latency_weights.append((latency_ms, end - begin))
+                for request, _begin, _end in members:
+                    if outstanding[request.result] > 0:
+                        outstanding[request.result] -= 1
+                        if outstanding[request.result] == 0:
+                            finish(request)
 
-            now = time.perf_counter()
+            # A submission failure can leave an unsubmitted suffix. It has no
+            # Broker Future, so settle it only after the submitted prefix.
             for request in requests:
-                if queue_error and len(request.delivered) < len(request.payloads):
-                    request.failures.append(queue_error)
-                indexes = tuple(request.delivered)
-                request.result.set_result(
-                    BatchOutcome(
-                        delivered=indexes,
-                        settled=indexes,
-                        error="; ".join(request.failures),
-                        successful_attempts=request.successful_attempts,
-                        failed_attempts=request.failed_attempts,
-                        successful_latency_weights=tuple(request.latency_weights),
-                        kafka_stage_seconds=(
-                            0.0,
-                            0.0,
-                            request.submit_seconds,
-                            max(0.0, now - request.enqueued_at - request.submit_seconds),
-                        ),
-                    )
-                )
+                finish(request)
         finally:
-            # Never turn an unexpectedly aborted settlement into a negative ACK.
-            # Cancellation propagates to the native quota's quarantine path.
+            # An unexpected settlement abort never confirms outstanding writes.
             for request in requests:
                 if not request.result.done():
                     request.result.cancel()
