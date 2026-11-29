@@ -2782,6 +2782,8 @@ flowchart TB
 
 DLQ 持久记录 `dead_letter_id`、来源 Stream/Consumer/sequence、`batch_id/sample_id`、Delivery、配置代、可复原 payload、错误分类和时间。按 `max_bytes`、保留期及 `DiscardNew` 管理；容量不足或 PubAck 不确定**不能 ACK 原消息**，源 Stream 亦满时须告警。只允许授权外部工具去重后重放，不允许 Sink 自动循环重放永久错误。
 
+**容量与保留期契约：** `nats.dlq_max_bytes`（byte）和 `nats.dlq_max_age_seconds`（s）分别是 DLQ Stream 的**实际容量上限和最长保留时间**，不是允许 Broker 设置更大值的最低要求。正式 prod-a 配置为 1073741824 byte（1 GiB）及 2592000 s（30 天）；运行时绑定前读取 JetStream StreamInfo，要求文件存储、`Limits` 保留策略、`DiscardNew`，并且实际 `MaxBytes`、`MaxAge` **与活动配置严格一致**，否则拒绝启动，不自动修改或重建 Stream。修改这两项配置必须先由授权运维更新 Broker Stream 配置，再激活匹配的 Sink 配置并核对实际值。DLQ 超过 90% `MaxBytes` 时告警，容量耗尽后拒绝新死信，保留源消息未确认责任；源 History Stream 也须有独立的有限容量和保留期限。`MaxAge` 到期会删除死信，长期审计需在到期前外部归档。JetStream Stream 限额不能代替主机/容器磁盘剩余空间告警。
+
 ### 10.9.3 Durable 过滤及配置代切换
 
 按 Source Subject、来源身份和配置代双重校验。绑定前核对现存 Durable 的过滤 Subject、ACK 策略、ACK 等待时限、最大投递次数和在途额度，不一致即拒绝绑定。改变精确设备 Durable 前停止旧消费、核查积压及在途 I/O、再创建独立新 Durable；不得直接覆盖旧过滤器或删除积压。STOP/Reload、IPC 失联不使未终局 I/O 自动变为安全失败；配置提交/运行代见第 11 章，子进程崩溃与进程回收见 §6.4。
