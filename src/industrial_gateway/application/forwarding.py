@@ -336,20 +336,40 @@ class CommandForwarder:
             if self._definitive_rejection(exc):
                 self._revision_cache.pop(event.device_id, None)
                 self._finish(original, ForwardState.REJECTED, str(exc))
-            else:
+                return
+            # A lost SubmitCommand reply is ambiguous. Replay ONLY the original
+            # immutable request identity; Commander owns durable deduplication.
+            remaining = (event.expires_at - datetime.now(UTC)).total_seconds()
+            if remaining <= 0:
                 self._finish(original, ForwardState.UNKNOWN, str(exc))
-        else:
-            if response.accepted and not response.command_id:
-                self._finish(
-                    original,
-                    ForwardState.UNKNOWN,
-                    "accepted without authoritative command_id",
+                return
+            try:
+                response = await self._client.submit(
+                    device_id=event.device_id,
+                    point_id=event.point_id,
+                    value=event.value,
+                    expires_at=event.expires_at,
+                    expected_revision=device_revision,
+                    request_id=event.event_id,
+                    timeout=remaining,
                 )
-            else:
-                state = ForwardState.ACCEPTED if response.accepted else ForwardState.REJECTED
-                if not response.accepted:
-                    self._revision_cache.pop(event.device_id, None)
-                self._finish(original, state, response.message, response.command_id)
+            except asyncio.CancelledError:
+                self._finish(original, ForwardState.UNKNOWN, "recovery cancelled")
+                raise
+            except Exception as retry_error:
+                self._finish(original, ForwardState.UNKNOWN, str(retry_error))
+                return
+        if response.accepted and not response.command_id:
+            self._finish(
+                original,
+                ForwardState.UNKNOWN,
+                "accepted without authoritative command_id",
+            )
+        else:
+            state = ForwardState.ACCEPTED if response.accepted else ForwardState.REJECTED
+            if not response.accepted:
+                self._revision_cache.pop(event.device_id, None)
+            self._finish(original, state, response.message, response.command_id)
 
     def _finish(
         self,
