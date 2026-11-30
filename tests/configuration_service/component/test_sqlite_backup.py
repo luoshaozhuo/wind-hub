@@ -46,14 +46,14 @@ def test_initial_schema_has_24_tables_constraints_and_consistent_metadata(
         assert (
             connection.execute("SELECT schema_version FROM db_meta").fetchone()[0] == SCHEMA_VERSION
         )
-        # Fresh repositories are created at v1 then atomically upgraded to v2,
-        # so the migration ledger records both stages of the history.
+        # Fresh repositories traverse verified v1 -> v2 -> v3 migrations.
+        # The final step enables compatible Service security.recovery.
         assert [
             tuple(row)
             for row in connection.execute(
                 "SELECT from_version, to_version FROM schema_migrations ORDER BY to_version"
             )
-        ] == [(0, 1), (1, SCHEMA_VERSION)]
+        ] == [(0, 1), (1, 2), (2, SCHEMA_VERSION)]
         assert connection.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
         assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
         triggers = connection.execute(
