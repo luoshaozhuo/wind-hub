@@ -1,22 +1,4 @@
-"""Integration：Web 生产出站适配器 CommanderGrpcClient ↔ 真实 mTLS Commander。
-
-N-03 后 Commander 只开 mTLS 安全端口（service.yaml ``security`` 节驱动，
-``require_client_auth=True``），旧的明文子进程 harness 已无法连通。本文件
-复用 ``tests/commander/grpc_harness.py`` 的真实 PKI（EC P-256 CA +
-viewer/ops/deployer/stranger/rogue 证书）、``build_commander`` 组合根、
-仅安全端口 gRPC 服务器与真实 Modbus TCP 从站，通过 **Web 生产适配器**
-（三环境变量装载证书、无明文回退）走完正式 v1 合同：
-
-- mTLS 边界：缺证拒构造、陌生身份 PERMISSION_DENIED、非信任 CA 握手失败；
-- 查询聚合：GetServiceStatus + runtime 快照 + ListDevices 分页；
-- 诊断：GetDevice + Diagnose 真实设备/TCP/协议三阶段；
-- 控制：GetDevice 取 revision → SubmitCommand → 轮询 GetCommandResult，
-  以真实 Modbus 从站寄存器回读为物理证据；
-- 快照事务：Get/Push/ApplyConfigSnapshot + disk 回查确认 + 乐观 revision
-  fencing + scope 鉴权。
-
-全程真实 gRPC/TLS 链路与真实 Commander 服务，不使用 Mock。
-"""
+"""Web Commander RPC system test against current loopback Bearer transport."""
 
 from __future__ import annotations
 
@@ -37,10 +19,7 @@ pytestmark = [pytest.mark.modbus, pytest.mark.real_service]
 
 _DEVICE_ID = "WT01"
 _SETPOINT_ADDRESS = 200
-_CA_ENV = "WIND_HUB_COMMANDER_CA_CERT"
-_CERT_ENV = "WIND_HUB_COMMANDER_CLIENT_CERT"
-_KEY_ENV = "WIND_HUB_COMMANDER_CLIENT_KEY"
-
+_TOKEN_ENV = "WIND_HUB_COMMANDER_TOKEN"
 
 # ---------------------------------------------------------------------------
 # 真实 mTLS 栈 fixture（与 tests/commander/integration 同一 harness）
@@ -77,12 +56,10 @@ def _client(
     identity: str,
     ca: str | None = None,
 ) -> CommanderGrpcClient:
-    """以三环境变量装载真实证书构造 Web 生产适配器（无明文回退路径）。"""
-    monkeypatch.setenv(_CA_ENV, str(pki.tmp / (ca or "ca.crt")))
-    monkeypatch.setenv(_CERT_ENV, str(pki.tmp / f"{identity}.crt"))
-    monkeypatch.setenv(_KEY_ENV, str(pki.tmp / f"{identity}.key"))
+    """Bind the real outbound adapter to the selected actor's bearer identity."""
+    del pki, ca
+    monkeypatch.setenv(_TOKEN_ENV, stack.tokens.get(identity, "unknown-" + "a" * 40))
     return CommanderGrpcClient(stack.target)
-
 
 def _decode_float32(words: list[int]) -> float:
     return struct.unpack(">f", struct.pack(">HH", words[0], words[1]))[0]
@@ -93,39 +70,36 @@ def _decode_float32(words: list[int]) -> float:
 # ---------------------------------------------------------------------------
 
 
-class TestMtlsClientBoundary:
-    async def test_missing_cert_env_refuses_construction(
+class TestBearerClientBoundary:
+    async def test_missing_token_refuses_construction(
         self, monkeypatch: pytest.MonkeyPatch, pki: Pki, grpc_stack: GrpcStack
     ) -> None:
-        for name in (_CA_ENV, _CERT_ENV, _KEY_ENV):
-            monkeypatch.delenv(name, raising=False)
-
-        with pytest.raises(RuntimeError, match="mTLS requires"):
+        del pki
+        monkeypatch.delenv(_TOKEN_ENV, raising=False)
+        with pytest.raises(RuntimeError, match="Bearer"):
             CommanderGrpcClient(grpc_stack.target)
 
-    async def test_stranger_identity_is_permission_denied(
+    async def test_stranger_identity_is_unauthenticated(
         self, monkeypatch: pytest.MonkeyPatch, pki: Pki, grpc_stack: GrpcStack
     ) -> None:
         client = _client(monkeypatch, pki, grpc_stack, identity="stranger")
         try:
             with pytest.raises(grpc.aio.AioRpcError) as exc_info:
                 await client.status()
-            assert exc_info.value.code() is grpc.StatusCode.PERMISSION_DENIED
+            assert exc_info.value.code() is grpc.StatusCode.UNAUTHENTICATED
         finally:
             await client.close()
 
-    async def test_untrusted_ca_fails_at_tls_handshake(
+    async def test_invalid_bearer_is_unauthenticated(
         self, monkeypatch: pytest.MonkeyPatch, pki: Pki, grpc_stack: GrpcStack
     ) -> None:
-        # rogue 证书由外部 CA 签发：服务器只信任 WindHub Test CA。
-        client = _client(monkeypatch, pki, grpc_stack, identity="rogue", ca="rogue-ca.crt")
+        client = _client(monkeypatch, pki, grpc_stack, identity="invalid")
         try:
             with pytest.raises(grpc.aio.AioRpcError) as exc_info:
                 await client.status()
-            assert exc_info.value.code() is grpc.StatusCode.UNAVAILABLE
+            assert exc_info.value.code() is grpc.StatusCode.UNAUTHENTICATED
         finally:
             await client.close()
-
 
 # ---------------------------------------------------------------------------
 # 查询与诊断 round trip（ops：control + query）
@@ -243,30 +217,20 @@ class TestCommandRoundTrip:
 
 
 class TestConfigSnapshotRoundTrip:
-    async def test_push_apply_and_disk_confirmation(
+    async def test_legacy_push_apply_are_rejected_by_repository_contract(
         self, monkeypatch: pytest.MonkeyPatch, pki: Pki, grpc_stack: GrpcStack
     ) -> None:
         client = _client(monkeypatch, pki, grpc_stack, identity="deployer")
         try:
             disk = await client.get_config_snapshot("disk")
             assert disk.revision
-            devices_name = next(name for name in disk.files if name.endswith("devices.yaml"))
-            # 仅追加 YAML 注释：语义不变、字节变化，产生真实新提交。
-            mutated = disk.files[devices_name] + b"\n# system-rpc snapshot round trip\n"
-
-            pushed = await client.push_config({devices_name: mutated}, disk.revision)
-            assert pushed.valid is True
-            assert pushed.candidate_id
-            assert pushed.base_revision == disk.revision
-
-            applied = await client.apply_config(pushed.candidate_id, disk.revision)
-            assert applied.effective_revision
-            assert applied.errors == []
-            assert isinstance(applied.restart_required, bool)
-
-            confirmed = await client.get_config_snapshot("disk")
-            assert applied.file_commit == confirmed.revision
-            assert confirmed.files[devices_name] == mutated
+            name = next(iter(disk.files))
+            with pytest.raises(grpc.aio.AioRpcError) as exc_info:
+                await client.push_config({name: disk.files[name]}, disk.revision)
+            assert exc_info.value.code() is grpc.StatusCode.FAILED_PRECONDITION
+            with pytest.raises(grpc.aio.AioRpcError) as apply_error:
+                await client.apply_config("obsolete-candidate", disk.revision)
+            assert apply_error.value.code() is grpc.StatusCode.FAILED_PRECONDITION
         finally:
             await client.close()
 
@@ -282,7 +246,7 @@ class TestConfigSnapshotRoundTrip:
                     {devices_name: disk.files[devices_name]},
                     "stale-revision-not-on-disk",
                 )
-            assert exc_info.value.code() is grpc.StatusCode.ABORTED
+            assert exc_info.value.code() is grpc.StatusCode.FAILED_PRECONDITION
         finally:
             await client.close()
 
