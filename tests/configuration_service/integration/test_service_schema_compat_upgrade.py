@@ -46,7 +46,7 @@ def _legacy_service_schemas(path: Path, *, invalid: bool = False) -> dict[int, s
                 fields["properties"]["security"]["additionalProperties"] = True
             definition = _canonical(fields)
             header_json = _canonical(header)
-            digest = hashlib.sha256((definition + "\\x00" + header_json).encode()).hexdigest()
+            digest = hashlib.sha256((definition + "\x00" + header_json).encode()).hexdigest()
             reference = (
                 f"service:{spec.schema_version}:"
                 f"{semantic_hash({'config_type': 'service', 'version': spec.schema_version, 'fields': fields})[:16]}"
