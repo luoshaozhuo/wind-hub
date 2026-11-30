@@ -35,7 +35,8 @@ def test_collector_configuration_triggers_system_acquisition() -> None:
 
 
 def test_commander_config_triggers_system_command() -> None:
-    assert "system-command" in _pr_targets("src/commander/application/config_apply.py")
+    # config_apply.py 已随旧配置写实现删除；分类契约按目录前缀保持不变。
+    assert "system-command" in _pr_targets("src/commander/application/service_lifecycle.py")
 
 
 def test_collector_publisher_triggers_sink_gate() -> None:

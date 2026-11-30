@@ -217,6 +217,10 @@ def build_collector_tree_from_site(
 ) -> Path:
     """Translate a legacy *input fixture* into the current published closure."""
     root = _empty_tree(base)
+    # Collector owns exactly one pinned BusinessPoint catalog per tree; the
+    # shipped archive may carry historical catalogs alongside the active one.
+    for stale in (root / "templates").glob("business_points_standard_v*.yaml"):
+        stale.unlink()
     points_doc = _load(flat_site / "points.yaml")
     models_doc = _load(flat_site / "device_models.yaml")
     devices_doc = _load(flat_site / "devices.yaml")

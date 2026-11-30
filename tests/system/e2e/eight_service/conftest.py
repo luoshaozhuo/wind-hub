@@ -30,7 +30,10 @@ from aiokafka.errors import TopicAlreadyExistsError
 
 from contracts import configuration_repository_pb2 as configuration_pb
 from contracts import configuration_repository_pb2_grpc as configuration_rpc
+from tests.commander.grpc_harness import build_pki
 from tests.fixtures.services import r5_stack
+from tests.support.commander_mtls import start_commander_fencing
+from tests.support.fencing_authority import FencingAuthorityProcess
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 SRC = REPO_ROOT / "src"
@@ -209,6 +212,7 @@ class EightServiceHarness:
     env: dict[str, str]
     logs: Path
     _started: list[str] = field(default_factory=list)
+    fencing: FencingAuthorityProcess | None = None
 
     def cli(
         self,
@@ -352,6 +356,16 @@ def harness(tmp_path: Path, stack: r5_stack.R5Stack) -> Iterator[EightServiceHar
     for folder in ("deployments", "instances", "services", "templates"):
         shutil.copytree(E2E_ROOT / folder, configs / folder)
     _rewrite_endpoints(configs, stack)
+    # 原生控制设备：Commander 启动边界要求外部 fencing 证明。配置根保持
+    # 不动，fencing Authority 与 recovery 段只注入运行现场副本。
+    fencing_pki = build_pki(root / "commander-fencing-pki")
+    fencing, recovery = start_commander_fencing(root, fencing_pki, instance_id="commander-e2e")
+    commander_service_path = configs / "services" / "service_commander-e2e_v1.1.0.yaml"
+    commander_document = yaml.safe_load(commander_service_path.read_text(encoding="utf-8"))
+    commander_document["security"]["recovery"] = recovery
+    commander_service_path.write_text(
+        yaml.safe_dump(commander_document, sort_keys=False), encoding="utf-8"
+    )
     data_level = os.environ.get("EIGHT_SERVICE_SINK_DATA_LEVEL", "protocol")
     if data_level not in {"protocol", "raw", "business"}:
         raise ValueError("EIGHT_SERVICE_SINK_DATA_LEVEL must be protocol, raw or business")
@@ -391,11 +405,13 @@ def harness(tmp_path: Path, stack: r5_stack.R5Stack) -> Iterator[EightServiceHar
     logs.mkdir(parents=True, exist_ok=True)
     _free_fixed_ports()
     result = EightServiceHarness(root, stack, cli_config, env, logs)
+    result.fencing = fencing
     try:
         yield result
     finally:
         for name in reversed(result._started):
             result.cli("service", "stop", name, "--yes", check=False, timeout=60)
+        fencing.close()
         _free_fixed_ports()
 
 

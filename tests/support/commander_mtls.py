@@ -8,6 +8,7 @@ from uuid import uuid4
 import yaml
 
 from tests.commander.grpc_harness import IDENTITIES, Pki
+from tests.support.fencing_authority import FencingAuthorityProcess
 
 _SHIPPED = (
     Path(__file__).resolve().parents[2] / "configs" / "services" / "service_commander_v1.4.0.yaml"
@@ -20,8 +21,13 @@ def write_commander_service(
     pki: Pki,
     *,
     grpc_port: int,
+    recovery: dict[str, object] | None = None,
 ) -> Path:
-    """Generate a Service configuration using the production Bearer caller model."""
+    """Generate a Service configuration using the production Bearer caller model.
+
+    ``recovery`` 是外部 fencing Authority 的连接设置；原生控制设备在启动边界
+    必须持有外部隔离证明，因此含原生写的系统夹具必须提供该段。
+    """
     root = root.resolve()
     tree = config_tree.resolve(strict=True)
     if not tree.is_relative_to(root):
@@ -52,6 +58,8 @@ def write_commander_service(
             }
         ],
     }
+    if recovery is not None:
+        document["security"]["recovery"] = recovery
     state_dir = root / "state"
     state_dir.mkdir(parents=True, exist_ok=True)
     document["repository"]["sqlite_path"] = str(state_dir / "commander.sqlite3")
@@ -80,6 +88,34 @@ def write_commander_service(
         encoding="utf-8",
     )
     return service_file
+
+
+def start_commander_fencing(
+    root: Path,
+    pki: Pki,
+    *,
+    instance_id: str = "commander-system",
+) -> tuple[FencingAuthorityProcess, dict[str, object]]:
+    """为含原生控制设备的系统夹具启动外部 fencing Authority。
+
+    启动边界要求原生写设备持有外部隔离证明；系统夹具用独立进程 HTTPS/mTLS
+    模拟 Authority 提供该证明（隔离语义明确，不冒充真实物理隔离）。
+    """
+    authority = FencingAuthorityProcess(
+        root / "fencing-authority",
+        ca_cert=pki.tmp / "ca.crt",
+        server_cert=pki.tmp / "authority.crt",
+        server_key=pki.tmp / "authority.key",
+    )
+    recovery = {
+        "url": authority.url,
+        "instance_id": instance_id,
+        "ca_cert": str(pki.tmp / "ca.crt"),
+        "client_cert": str(pki.tmp / "ops.crt"),
+        "client_key": str(pki.tmp / "ops.key"),
+        "timeout_seconds": 5.0,
+    }
+    return authority, recovery
 
 
 def commander_client_env(pki: Pki) -> dict[str, str]:

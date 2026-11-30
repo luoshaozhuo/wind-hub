@@ -49,11 +49,14 @@ from tests.cli.test_r1f3_strict_cli_e2e import (
     _provision_commander_audit,
     _write_cli,
 )
+from tests.commander.grpc_harness import build_pki
 from tests.fixtures.services import r5_stack
 from tests.sink_service._stage1_fixtures import DELIVERIES_INSTANCE, SINKS_INSTANCE
 from tests.sink_service._stage1_fixtures import SERVICE_FILE as SINK_SERVICE_FILE
 from tests.sink_service.system.conftest import SinkSystemHarness
 from tests.support.collector_config_tree import _dump
+from tests.support.commander_mtls import start_commander_fencing
+from tests.support.fencing_authority import FencingAuthorityProcess
 from tests.support.gateway import reserve_port, write_mtls_pki
 
 SRC = Path(__file__).resolve().parents[4] / "src"
@@ -562,6 +565,7 @@ def _write_commander_service(
     nats_url: str,
     audit_stream: str,
     audit_subject: str,
+    recovery: dict[str, object] | None = None,
 ) -> Path:
     document = _load(REPO_CONFIGS / "services" / "service_commander-e2e_v1.1.0.yaml")
     service_id = "commander-full-chain"
@@ -588,6 +592,8 @@ def _write_commander_service(
             },
         ]
     }
+    if recovery is not None:
+        document["security"]["recovery"] = recovery
     document["simulation_targets"] = {
         "PPC_SIM01": {
             "gateway_id": "gw-ppc_sim01",
@@ -659,6 +665,7 @@ class FullChainHarness:
         self.cli_rel: Path = root / "cli-reliable.yaml"
         self.sink: SinkSystemHarness | None = None
         self.pki: dict[str, Any] = {}
+        self.fencing: FencingAuthorityProcess | None = None
         self.tokens: dict[str, str] = {}
         self.plant: Path = root / "plant-configs"
         # Data Generator resolves recording.directory against its service root,
@@ -921,6 +928,11 @@ def _build_and_start(
     audit_stream = f"CMD_FULLCHAIN_{harness.token.upper()}"
     audit_subject = f"commander.fullchain.{harness.token}"
     asyncio.run(_provision_commander_audit(stack.nats, audit_stream, audit_subject))
+    # 原生控制设备：Commander 启动边界要求外部 fencing 证明。
+    fencing_pki = build_pki(root / "commander-fencing-pki")
+    harness.fencing, commander_recovery = start_commander_fencing(
+        root, fencing_pki, instance_id="commander-full-chain"
+    )
     commander_service = _write_commander_service(
         plant,
         grpc_port=ports["commander"],
@@ -928,6 +940,7 @@ def _build_and_start(
         nats_url=stack.nats,
         audit_stream=audit_stream,
         audit_subject=audit_subject,
+        recovery=commander_recovery,
     )
     _write_deployment(plant)
 
@@ -1277,6 +1290,11 @@ async def _teardown_async(harness: FullChainHarness) -> None:
         harness.generation_id = None
     if harness.cli_rt.exists():
         await cli.stop_all(harness.cli_rt)
+    # fencing Authority 必须活得比 Commander 久：续期是控制面准入前提，
+    # 先关 Authority 会让优雅停机窗口内的 READY 判定被人为打破。
+    if harness.fencing is not None:
+        harness.fencing.close()
+        harness.fencing = None
     if harness.sink is not None:
         await harness.sink.delete_streams()
     await asyncio.to_thread(r5_stack.down_stack, harness.stack)

@@ -97,4 +97,3 @@ class ConfigSnapshots:
             apply_results=tuple(self.last_results),
             last_error=self.last_error,
         )
-

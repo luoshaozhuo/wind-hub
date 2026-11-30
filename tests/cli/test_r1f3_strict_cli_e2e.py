@@ -27,7 +27,8 @@ from tests.sink_service._stage1_fixtures import DELIVERIES_INSTANCE, SINKS_INSTA
 from tests.sink_service._stage1_fixtures import SERVICE_FILE as SINK_SERVICE_FILE
 from tests.sink_service.system.conftest import SinkSystemHarness
 from tests.support.collector_config_tree import SERVICE_NAME, write_collector_modbus_tree
-from tests.support.commander_mtls import write_commander_service
+from tests.support.commander_mtls import start_commander_fencing, write_commander_service
+from tests.support.fencing_authority import FencingAuthorityProcess
 from tests.support.gateway import ServerSpec, reserve_port, write_config_tree, write_mtls_pki
 
 pytestmark = [
@@ -327,6 +328,7 @@ async def test_strict_cli_five_service_data_command_restart_e2e(tmp_path: Path) 
     harness = StrictCliE2E(tmp_path)
     sink: SinkSystemHarness | None = None
     generation_id: str | None = None
+    commander_fencing: FencingAuthorityProcess | None = None
 
     try:
         stack = await asyncio.to_thread(r5_stack.up_stack)
@@ -460,6 +462,8 @@ async def test_strict_cli_five_service_data_command_restart_e2e(tmp_path: Path) 
 
         (tmp_path / "commander-pki").mkdir(parents=True)
         commander_pki = build_pki(tmp_path / "commander-pki")
+        # 原生 Modbus 控制设备：Commander 启动边界要求外部 fencing 证明。
+        commander_fencing, recovery = start_commander_fencing(tmp_path / "commander", commander_pki)
         commander_tree = write_collector_modbus_tree(
             tmp_path / "commander" / "config-tree",
             modbus.port,
@@ -481,6 +485,7 @@ async def test_strict_cli_five_service_data_command_restart_e2e(tmp_path: Path) 
             commander_tree,
             commander_pki,
             grpc_port=ports["commander"],
+            recovery=recovery,
         )
         commander_doc = yaml.safe_load(commander_service.read_text(encoding="utf-8"))
         audit_stream = f"CMD_STRICT_{token.upper()}"
@@ -894,6 +899,8 @@ async def test_strict_cli_five_service_data_command_restart_e2e(tmp_path: Path) 
             content = log_file.read_text(encoding="utf-8", errors="replace")
             assert ADMIN_TOKEN not in content, f"admin token leaked into service log {log_file}"
     finally:
+        if commander_fencing is not None:
+            commander_fencing.close()
         if generation_id is not None and harness.cli_realtime.exists():
             await harness.cli(
                 harness.cli_realtime,

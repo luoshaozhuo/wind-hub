@@ -7,8 +7,8 @@ import hmac
 import os
 from collections.abc import Awaitable, Callable
 from pathlib import Path
-from uuid import uuid4
 from typing import Any
+from uuid import uuid4
 
 import grpc
 
@@ -136,7 +136,9 @@ async def start_grpc(service: CommanderService, service_config: Path) -> grpc.ai
                     except Exception:
                         service.revoke_startup_fence(device_id)
 
-                await asyncio.gather(*(renew(device_id, revision) for device_id, revision in current_native))
+                await asyncio.gather(
+                    *(renew(device_id, revision) for device_id, revision in current_native)
+                )
 
         service.own_fencing_renewal(
             asyncio.create_task(renew_fences(), name="commander:startup-fencing")

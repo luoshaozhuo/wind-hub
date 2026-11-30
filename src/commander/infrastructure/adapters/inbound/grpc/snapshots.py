@@ -60,6 +60,12 @@ class ConfigSnapshots:
             raise ValueError(f"configuration path outside snapshot root: {path}")
         return target.relative_to(self._root).as_posix()
 
+    def _target(self, name: str) -> Path:
+        target = (self._root / name).resolve(strict=True)
+        if not target.is_relative_to(self._root):
+            raise ValueError(f"snapshot name outside root: {name}")
+        return target
+
     def _collect(self) -> dict[str, bytes]:
         """Read service and referenced files in one cooperative shared-lock scope."""
         fd = os.open(self._root, os.O_RDONLY | os.O_DIRECTORY)
@@ -280,4 +286,3 @@ class ConfigSnapshots:
                         )
                     )
             return response
-

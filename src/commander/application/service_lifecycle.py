@@ -25,8 +25,8 @@ from commander.application.persistence import BufferedJournal, PersistenceWorker
 from commander.application.ports.journal import JournalMetrics, JournalPort
 from commander.application.ports.recovery import RecoveryAuthority, RecoveryProof
 from commander.application.queued_executor import QueuedExecutor, WriteSession
-from commander.domain.command import CommandSpec
 from commander.application.settings import ServiceSettings, SimulationGatewayTarget
+from commander.domain.command import CommandSpec
 from core.application.protocol_registry import ProtocolRegistry
 from core.domain import ConnectionEndpoint, PointTable, ProtocolOptions
 
@@ -187,8 +187,7 @@ class CommanderService:
         self._startup_native = frozenset(
             str(device_id)
             for device_id, device in manager.snapshot.site.devices.items()
-            if device.enabled
-            and str(device_id) not in manager.active_settings.simulation_targets
+            if device.enabled and str(device_id) not in manager.active_settings.simulation_targets
         )
         return tuple(
             (device_id, manager.device_revision(device_id) or "")

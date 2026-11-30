@@ -171,6 +171,10 @@ _NESTED_FIELDS: dict[str, dict[str, str]] = {
         "callers": "array",
         "tls": "object",
         "permissions": "object",
+        # 外部 fencing Authority 连接设置；嵌套字段契约由 Commander
+        # 一方校验器（validate_transport_settings / IsolationAuthorityClient）
+        # 持有，与 tls/permissions 同为模块专属动态映射。
+        "recovery": "object",
     },
     "repository": {
         "sqlite_path": "string",

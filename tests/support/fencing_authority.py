@@ -202,6 +202,7 @@ class FencingAuthorityProcess:
             args=(args,),
             name=f"fencing-authority-{self.port}",
         )
+        self._closed = False
         self.process.start()
         deadline = time.monotonic() + 10
         while time.monotonic() < deadline:
@@ -220,6 +221,10 @@ class FencingAuthorityProcess:
         _write_json(self.scenario_path, scenario)
 
     def close(self) -> None:
+        """Close the authority process; safe to call more than once."""
+        if self._closed:
+            return
+        self._closed = True
         if self.process.is_alive():
             self.process.terminate()
             self.process.join(timeout=5)

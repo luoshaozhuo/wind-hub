@@ -248,9 +248,7 @@ class SQLiteRepository:
         if expected != SQLiteRepository._current_revision(connection):
             raise RevisionConflictError("repository revision changed")
 
-    def get_publish_operation(
-        self, *, actor_id: str, request_id: str
-    ) -> dict[str, Any] | None:
+    def get_publish_operation(self, *, actor_id: str, request_id: str) -> dict[str, Any] | None:
         """Recover the caller's immutable Stage/Commit identity without mutation."""
         if not actor_id or not request_id or len(request_id.encode("utf-8")) > 128:
             raise ValueError("bounded publication request identity required")
@@ -1481,9 +1479,11 @@ class SQLiteRepository:
     def references_watermark(self) -> int:
         """Capture the last immutable reference row visible to the first page."""
         with self.read() as connection:
-            return int(connection.execute(
-                "SELECT COALESCE(MAX(rowid), 0) FROM config_references"
-            ).fetchone()[0])
+            return int(
+                connection.execute(
+                    "SELECT COALESCE(MAX(rowid), 0) FROM config_references"
+                ).fetchone()[0]
+            )
 
     def list_references(
         self,
@@ -1495,7 +1495,11 @@ class SQLiteRepository:
         watermark: int | None = None,
     ) -> tuple[dict[str, Any], ...]:
         """Return fixed version-reference edges with deterministic ordering."""
-        if not version_id or not 1 <= page_size <= 1001 or (watermark is not None and watermark < 0):
+        if (
+            not version_id
+            or not 1 <= page_size <= 1001
+            or (watermark is not None and watermark < 0)
+        ):
             raise ValueError("version_id and bounded page_size are required")
         with self.read() as connection:
             if (
@@ -1511,7 +1515,12 @@ class SQLiteRepository:
                 f"FROM config_references WHERE {side} = ? AND rowid <= ? "
                 "AND (source_version_id, target_version_id, relation) > (?, ?, ?) "
                 "ORDER BY source_version_id, target_version_id, relation LIMIT ?",
-                (version_id, watermark if watermark is not None else 9223372036854775807, *(after or ("", "", "")), page_size),
+                (
+                    version_id,
+                    watermark if watermark is not None else 9223372036854775807,
+                    *(after or ("", "", "")),
+                    page_size,
+                ),
             )
             return tuple(dict(row) for row in rows)
 

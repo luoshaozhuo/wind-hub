@@ -31,6 +31,7 @@ class ConfigurationRepositoryServiceStub:
     def __new__(cls, channel: _grpc.Channel) -> _Self: ...
     @_typing.overload
     def __new__(cls, channel: _aio.Channel) -> ConfigurationRepositoryServiceAsyncStub: ...
+    GetPublishOperation: _grpc.UnaryUnaryMultiCallable[_configuration_repository_pb2.GetPublishOperationRequest, _configuration_repository_pb2.GetPublishOperationResponse]
     CreateCandidate: _grpc.UnaryUnaryMultiCallable[_configuration_repository_pb2.CreateCandidateRequest, _configuration_repository_pb2.CreateCandidateResponse]
     PublishCandidate: _grpc.UnaryUnaryMultiCallable[_configuration_repository_pb2.PublishCandidateRequest, _configuration_repository_pb2.PublishCandidateResponse]
     ListConfigs: _grpc.UnaryUnaryMultiCallable[_configuration_repository_pb2.ListConfigsRequest, _configuration_repository_pb2.ListConfigsResponse]
@@ -50,6 +51,7 @@ class ConfigurationRepositoryServiceStub:
 @_typing.type_check_only
 class ConfigurationRepositoryServiceAsyncStub(ConfigurationRepositoryServiceStub):
     def __init__(self, channel: _aio.Channel) -> None: ...
+    GetPublishOperation: _aio.UnaryUnaryMultiCallable[_configuration_repository_pb2.GetPublishOperationRequest, _configuration_repository_pb2.GetPublishOperationResponse]  # type: ignore[assignment]
     CreateCandidate: _aio.UnaryUnaryMultiCallable[_configuration_repository_pb2.CreateCandidateRequest, _configuration_repository_pb2.CreateCandidateResponse]  # type: ignore[assignment]
     PublishCandidate: _aio.UnaryUnaryMultiCallable[_configuration_repository_pb2.PublishCandidateRequest, _configuration_repository_pb2.PublishCandidateResponse]  # type: ignore[assignment]
     ListConfigs: _aio.UnaryUnaryMultiCallable[_configuration_repository_pb2.ListConfigsRequest, _configuration_repository_pb2.ListConfigsResponse]  # type: ignore[assignment]
@@ -67,6 +69,13 @@ class ConfigurationRepositoryServiceAsyncStub(ConfigurationRepositoryServiceStub
     GetBackupTask: _aio.UnaryUnaryMultiCallable[_configuration_repository_pb2.GetBackupTaskRequest, _configuration_repository_pb2.GetBackupTaskResponse]  # type: ignore[assignment]
 
 class ConfigurationRepositoryServiceServicer(metaclass=_abc_1.ABCMeta):
+    @_abc_1.abstractmethod
+    def GetPublishOperation(
+        self,
+        request: _configuration_repository_pb2.GetPublishOperationRequest,
+        context: _ServicerContext,
+    ) -> _typing.Union[_configuration_repository_pb2.GetPublishOperationResponse, _abc.Awaitable[_configuration_repository_pb2.GetPublishOperationResponse]]: ...
+
     @_abc_1.abstractmethod
     def CreateCandidate(
         self,

@@ -1,21 +1,25 @@
 """CFG-01 CLI publish recovery over the real SQLite Repository via gRPC.
 
 Unlike the FakeRpcServer test, these cases drive the live CLI subprocess against
-the real Configuration process each time, exercising the persistent journal and
-Repository idempotent replay across real process boundaries. XDG_STATE_HOME is
-isolated per test so no real HOME is touched.
+the real Configuration process each time, exercising Repository actor-scoped
+idempotent replay across real process boundaries. The host-local publication
+journal was retired: recovery is served by GetPublishOperation from the
+Repository, so retries survive CLI host changes and hostile local state.
+XDG_STATE_HOME is isolated per test so no real HOME is touched.
 """
 
 from __future__ import annotations
 
-import stat
+import asyncio
+import json
+import sqlite3
 from pathlib import Path
 from typing import Any
 
+import grpc
 import pytest
 import yaml
 
-from cli.configuration_commands import _publication_base_revision
 from contracts import configuration_repository_pb2 as pb
 from tests.support.configuration_live import LiveConfiguration
 
@@ -108,7 +112,7 @@ def test_same_request_id_different_documents_is_rejected(
         "config", "publish", "--root", str(root_b), "--request-id", "reject-rec", check=False
     )
     assert retry["exit_code"] != 0
-    assert retry.get("message") == "request-id already belongs to different publication content"
+    assert retry.get("message") == "request_id already used for different input"
 
 
 def test_different_request_id_does_not_bypass_revision_cas(
@@ -138,81 +142,245 @@ def test_publish_without_request_id_still_commits(
     assert int(result["data"]["revision_id"]) > before
 
 
-def test_journal_directory_is_private_and_matches_fingerprint(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+def test_no_local_journal_state_is_created(
+    live: LiveConfiguration, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """The retired host-local journal must leave no state behind after publish."""
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
-    doc = _collector_tasks_document("journal")
-    endpoint = "127.0.0.1:1"
-    # First call stores base revision 7.
-    revised = _publication_base_revision(
-        request_id="journal-rec",
-        endpoint=endpoint,
-        documents=[doc],
-        validate_only=False,
-        current_revision=7,
-    )
-    assert revised == 7
+    root = _publish_root(live, "no-journal")
+    result = live.cli("config", "publish", "--root", str(root), "--request-id", "no-journal-rec")
+    assert result["exit_code"] == 0, result
+    assert not (tmp_path / "state" / "wind-hub" / "config-publish").exists()
+
+
+def test_cross_host_retry_without_local_state_recovers(
+    live: LiveConfiguration, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A CLI on another host (fresh state dir) replays the original identity."""
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "host-a"))
+    root = _publish_root(live, "cross-host")
+    first = live.cli("config", "publish", "--root", str(root), "--request-id", "cross-host-rec")
+    assert first["exit_code"] == 0, first
+    revision = int(first["data"]["revision_id"])
+
+    # Simulate a different CLI host: a brand-new, empty state directory.
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "host-b"))
+    retry = live.cli("config", "publish", "--root", str(root), "--request-id", "cross-host-rec")
+    assert retry["exit_code"] == 0, retry
+    assert int(retry["data"]["revision_id"]) == revision
+    assert _revision(live) == revision
+
+
+def test_hostile_local_state_cannot_influence_recovery(
+    live: LiveConfiguration, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Forged legacy journal artifacts must be ignored; the Repository is authoritative."""
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    root = _publish_root(live, "hostile")
+    first = live.cli("config", "publish", "--root", str(root), "--request-id", "hostile-rec")
+    assert first["exit_code"] == 0, first
+    revision = int(first["data"]["revision_id"])
+
+    # Plant a forged world-writable journal from the retired local-journal era.
     journal = tmp_path / "state" / "wind-hub" / "config-publish"
-    assert journal.is_dir()
-    assert stat.S_IMODE(journal.stat().st_mode) == 0o700
-    saved = list(journal.glob("*.json"))
-    assert len(saved) == 1
-    assert stat.S_IMODE(saved[0].stat().st_mode) == 0o600
+    journal.mkdir(parents=True)
+    journal.chmod(0o777)
+    forged = journal / "hostile-rec.json"
+    forged.write_text(json.dumps({"base_revision": 99}), encoding="utf-8")
+    forged.chmod(0o666)
 
-    # A later call with a different current revision still recovers 7.
-    recovered = _publication_base_revision(
-        request_id="journal-rec",
-        endpoint=endpoint,
-        documents=[doc],
-        validate_only=False,
-        current_revision=99,
-    )
-    assert recovered == 7
-
-    # The same request-id with different content is rejected.
-    other = _collector_tasks_document("journal-other")
-    with pytest.raises(ValueError, match="already belongs to different publication content"):
-        _publication_base_revision(
-            request_id="journal-rec",
-            endpoint=endpoint,
-            documents=[other],
-            validate_only=False,
-            current_revision=1,
-        )
+    retry = live.cli("config", "publish", "--root", str(root), "--request-id", "hostile-rec")
+    assert retry["exit_code"] == 0, retry
+    assert int(retry["data"]["revision_id"]) == revision
+    assert _revision(live) == revision
 
 
-def test_journal_rejects_world_writable_or_symlinked_directory(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+def test_publish_operation_is_actor_scoped_and_read_only(
+    live: LiveConfiguration, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
-    doc = _collector_tasks_document("journal-unsafe")
-    endpoint = "127.0.0.1:1"
+    root = _publish_root(live, "actor-scope")
+    first = live.cli("config", "publish", "--root", str(root), "--request-id", "actor-rec")
+    assert first["exit_code"] == 0, first
+    revision = int(first["data"]["revision_id"])
 
-    # A pre-existing world-writable journal directory must fail closed.
-    (tmp_path / "state" / "wind-hub").mkdir(parents=True)
-    world_writable = tmp_path / "state" / "wind-hub" / "config-publish"
-    world_writable.mkdir()
-    world_writable.chmod(0o777)
-    with pytest.raises(PermissionError, match="must be private"):
-        _publication_base_revision(
-            request_id="unsafe-rec",
-            endpoint=endpoint,
-            documents=[doc],
-            validate_only=False,
-            current_revision=1,
-        )
+    async def run() -> None:
+        deployer, _common_deployer, deployer_channel = live.stubs("deployer")
+        ops, _common_ops, ops_channel = live.stubs("ops")
+        try:
+            # Another actor's request identity is invisible here.
+            other = await ops.GetPublishOperation(
+                pb.GetPublishOperationRequest(request_id="actor-rec")
+            )
+            assert other.found is False
 
-    # A symlinked journal directory must not be followed or trusted.
-    symlink_target = tmp_path / "real-journal"
-    symlink_target.mkdir()
-    world_writable.rmdir()
-    (tmp_path / "state" / "wind-hub" / "config-publish").symlink_to(symlink_target)
-    with pytest.raises(PermissionError):
-        _publication_base_revision(
-            request_id="symlink-rec",
-            endpoint=endpoint,
-            documents=[doc],
-            validate_only=False,
-            current_revision=1,
+            # The owner recovers its own immutable Stage/Commit identity.
+            mine = await deployer.GetPublishOperation(
+                pb.GetPublishOperationRequest(request_id="actor-rec")
+            )
+            assert mine.found is True
+            assert mine.committed is True
+            assert int(mine.committed_revision_id) == revision
+            assert int(mine.expected_revision_id) < revision
+            assert mine.candidate_id
+            assert mine.manifest_sha256
+
+            # Query RPCs never mutate the repository.
+            for _ in range(3):
+                await deployer.GetPublishOperation(
+                    pb.GetPublishOperationRequest(request_id="actor-rec")
+                )
+                repeated = await deployer.GetCurrentRevision(pb.GetCurrentRevisionRequest())
+                assert int(repeated.revision_id) == revision
+        finally:
+            await deployer_channel.close()
+            await ops_channel.close()
+
+    asyncio.run(run())
+
+
+def test_same_request_id_across_actors_stays_isolated(
+    live: LiveConfiguration, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Two actors may use one request-id as two independent publication identities."""
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    root = _publish_root(live, "actor-shared")
+    first = live.cli("config", "publish", "--root", str(root), "--request-id", "shared-rec")
+    assert first["exit_code"] == 0, first
+    revision = int(first["data"]["revision_id"])
+
+    async def run() -> None:
+        ops, _common_ops, ops_channel = live.stubs("ops")
+        try:
+            staged = await ops.CreateCandidate(
+                pb.CreateCandidateRequest(
+                    request_id="shared-rec-stage",
+                    expected_revision_id=revision,
+                    documents=[_collector_tasks_document("actor-shared")],
+                )
+            )
+            assert staged.valid, staged
+            committed = await ops.PublishCandidate(
+                pb.PublishCandidateRequest(
+                    candidate_id=staged.candidate_id,
+                    expected_revision_id=revision,
+                    request_id="shared-rec-commit",
+                )
+            )
+            assert int(committed.revision_id) == revision
+            mine = await ops.GetPublishOperation(
+                pb.GetPublishOperationRequest(request_id="shared-rec")
+            )
+            assert mine.found is True
+            assert mine.candidate_id == staged.candidate_id
+        finally:
+            await ops_channel.close()
+
+    asyncio.run(run())
+    # The deployer's identity for the same request-id is untouched.
+    assert _revision(live) == revision
+
+
+def test_publication_replay_record_is_immutable_and_corruption_fails_closed(
+    live: LiveConfiguration, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    root = _publish_root(live, "corrupt-record")
+    result = live.cli("config", "publish", "--root", str(root), "--request-id", "corrupt-rec")
+    assert result["exit_code"] == 0, result
+
+    # Stored Stage/Commit replays are immutable: UPDATE and DELETE are rejected
+    # by schema triggers, so a corrupted identity cannot replace a good one.
+    with sqlite3.connect(live.database_path) as connection:
+        with pytest.raises(sqlite3.IntegrityError, match="immutable configuration record"):
+            connection.execute(
+                "UPDATE idempotency_requests SET response_json = '{}' "
+                "WHERE operation = 'CreateCandidate' AND request_id = 'corrupt-rec-stage'"
+            )
+        with pytest.raises(sqlite3.IntegrityError, match="immutable configuration record"):
+            connection.execute(
+                "DELETE FROM idempotency_requests "
+                "WHERE operation = 'CreateCandidate' AND request_id = 'corrupt-rec-stage'"
+            )
+
+    # A corrupted record that reached the table must fail closed on recovery.
+    with sqlite3.connect(live.database_path) as connection:
+        connection.execute(
+            "INSERT INTO idempotency_requests VALUES (?, ?, ?, ?, ?, ?)",
+            (
+                "client-deployer",
+                "CreateCandidate",
+                "injected-corrupt-stage",
+                "deadbeef" * 8,
+                "{}",
+                "2026-01-01T00:00:00+00:00",
+            ),
         )
+        connection.commit()
+
+    async def run() -> None:
+        deployer, _common, channel = live.stubs("deployer")
+        try:
+            with pytest.raises(grpc.aio.AioRpcError) as caught:
+                await deployer.GetPublishOperation(
+                    pb.GetPublishOperationRequest(request_id="injected-corrupt")
+                )
+            assert caught.value.code() == grpc.StatusCode.INTERNAL
+        finally:
+            await channel.close()
+
+    asyncio.run(run())
+
+
+def test_expired_candidate_retry_fails_closed(
+    live: LiveConfiguration, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    root = _publish_root(live, "expired-candidate")
+    instances = root / "instances"
+
+    async def run() -> None:
+        deployer, _common, channel = live.stubs("deployer")
+        try:
+            current = await deployer.GetCurrentRevision(pb.GetCurrentRevisionRequest())
+            base = int(current.revision_id)
+            document = pb.ConfigDocumentInput(
+                config_id=pb.ConfigId(config_type="collector_tasks", config_id="expired-candidate"),
+                file_name="collector_tasks_expired-candidate_v1.0.0.yaml",
+                yaml_bytes=(
+                    instances / "collector_tasks_expired-candidate_v1.0.0.yaml"
+                ).read_bytes(),
+                relative_path="instances/collector_tasks_expired-candidate_v1.0.0.yaml",
+            )
+            staged = await deployer.CreateCandidate(
+                pb.CreateCandidateRequest(
+                    request_id="expired-rec-stage",
+                    expected_revision_id=base,
+                    documents=[document],
+                )
+            )
+            assert staged.valid, staged
+
+            # Force the staged candidate past its TTL.
+            with sqlite3.connect(live.database_path) as connection:
+                connection.execute(
+                    "UPDATE candidates SET expires_at = '2000-01-01T00:00:00+00:00' "
+                    "WHERE candidate_id = ?",
+                    (staged.candidate_id,),
+                )
+                connection.commit()
+
+            with pytest.raises(grpc.aio.AioRpcError) as caught:
+                await deployer.PublishCandidate(
+                    pb.PublishCandidateRequest(
+                        candidate_id=staged.candidate_id,
+                        expected_revision_id=base,
+                        request_id="expired-rec-commit",
+                    )
+                )
+            assert caught.value.code() == grpc.StatusCode.FAILED_PRECONDITION
+            assert "expired" in (caught.value.details() or "")
+        finally:
+            await channel.close()
+
+    asyncio.run(run())

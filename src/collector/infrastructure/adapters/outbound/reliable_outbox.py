@@ -34,9 +34,7 @@ class ReliableOutbox:
     def recover(self) -> tuple[SampleBatch, ...]:
         """Decode all pending batches before delivery; fail closed on corrupt rows."""
         with self._lock:
-            rows = self._db.execute(
-                "SELECT batch_id,body FROM pending ORDER BY seq"
-            ).fetchall()
+            rows = self._db.execute("SELECT batch_id,body FROM pending ORDER BY seq").fetchall()
             if len(rows) > self._capacity:
                 raise RuntimeError("Reliable outbox exceeds configured capacity")
             batches = []
@@ -51,16 +49,16 @@ class ReliableOutbox:
         """Atomically admit a whole acquisition event, or none."""
         if not batches:
             return
-        values = tuple((batch.batch_id, batch.model_dump_json().encode("utf-8")) for batch in batches)
+        values = tuple(
+            (batch.batch_id, batch.model_dump_json().encode("utf-8")) for batch in batches
+        )
         with self._lock:
             self._db.execute("BEGIN IMMEDIATE")
             try:
                 count = int(self._db.execute("SELECT COUNT(*) FROM pending").fetchone()[0])
                 if count + len(values) > self._capacity:
                     raise RuntimeError("Reliable outbox capacity exhausted")
-                self._db.executemany(
-                    "INSERT INTO pending(batch_id,body) VALUES(?,?)", values
-                )
+                self._db.executemany("INSERT INTO pending(batch_id,body) VALUES(?,?)", values)
                 self._db.execute("COMMIT")
             except BaseException:
                 self._db.execute("ROLLBACK")
@@ -71,9 +69,7 @@ class ReliableOutbox:
         with self._lock:
             self._db.execute("BEGIN IMMEDIATE")
             try:
-                cursor = self._db.execute(
-                    "DELETE FROM pending WHERE batch_id=?", (batch_id,)
-                )
+                cursor = self._db.execute("DELETE FROM pending WHERE batch_id=?", (batch_id,))
                 if cursor.rowcount != 1:
                     raise RuntimeError("Reliable outbox confirmation identity missing")
                 self._db.execute("COMMIT")

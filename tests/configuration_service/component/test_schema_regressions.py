@@ -261,6 +261,26 @@ def test_service_v3_is_new_and_does_not_mutate_v2() -> None:
     assert "token_env" in v3["security"]["properties"]["callers"]["items"]["required"]
 
 
+def test_service_security_admits_runtime_recovery_block() -> None:
+    """发布 Schema 必须容纳运行时契约已定义的 security.recovery。
+
+    Commander 运行时（validate_transport_settings / IsolationAuthorityClient）
+    与出厂 YAML 都定义了 recovery 外部 fencing Authority 段；存储层 Schema
+    拒收该段会让 D6-R3 的原生控制 fencing 契约无法经正式发布路径落地。
+    """
+    schemas = {
+        item.schema_version: item for item in iter_schemas() if item.config_type == "service"
+    }
+    for version in (1, 2, 3, 6):
+        security = schemas[version].fields["properties"]["security"]["properties"]
+        assert "recovery" in security, f"service v{version} must admit security.recovery"
+        assert security["recovery"]["type"] == "object"
+    # 嵌套字段契约由模块一方校验器持有（与 tls/permissions 同构）。
+    assert schemas[3].fields["properties"]["security"]["properties"]["recovery"][
+        "additionalProperties"
+    ]
+
+
 def test_service_v6_preserves_legacy_schemas_and_restricts_tokens() -> None:
     schemas = {
         item.schema_version: item for item in iter_schemas() if item.config_type == "service"

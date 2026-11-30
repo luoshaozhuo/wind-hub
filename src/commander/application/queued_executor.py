@@ -977,9 +977,7 @@ class QueuedExecutor:
 
         task.add_done_callback(settled)
 
-    def register_recovered_unknown(
-        self, device_id: str, command_ids: tuple[str, ...]
-    ) -> None:
+    def register_recovered_unknown(self, device_id: str, command_ids: tuple[str, ...]) -> None:
         """Stage historical UNKNOWN settlement, never change business outcomes."""
         if device_id not in self._recovered_blocked or device_id not in self._blocked:
             raise RuntimeError("external fencing required before UNKNOWN reconciliation")

@@ -24,8 +24,22 @@ def test_publish_same_request_id_recovers_after_commit_response_loss(
         "schema_version: 2\nfile_version: 1.1.0\nservice_id: storage-main\n",
         encoding="utf-8",
     )
-    state = {"revision": 0, "base_revision": 0}
+    state = {"revision": 0, "base_revision": 0, "staged": False, "committed": False}
     service = "ConfigurationRepositoryService"
+
+    async def recover(
+        request: pb.GetPublishOperationRequest, _context: Any
+    ) -> pb.GetPublishOperationResponse:
+        # Actor-scoped replay: the staged identity survives any local CLI state.
+        if not state["staged"]:
+            return pb.GetPublishOperationResponse(found=False)
+        return pb.GetPublishOperationResponse(
+            found=True,
+            expected_revision_id=state["base_revision"],
+            candidate_id="candidate-1",
+            committed=state["committed"],
+            committed_revision_id=state["revision"] if state["committed"] else 0,
+        )
 
     async def current(_request: Any, _context: Any) -> pb.GetCurrentRevisionResponse:
         return pb.GetCurrentRevisionResponse(revision_id=state["revision"])
@@ -40,6 +54,7 @@ def test_publish_same_request_id_recovers_after_commit_response_loss(
                     "same stage request has a different expected revision",
                 )
             state["base_revision"] = request.expected_revision_id
+            state["staged"] = True
         return pb.CreateCandidateResponse(valid=True, candidate_id="candidate-1")
 
     async def commit(
@@ -47,9 +62,11 @@ def test_publish_same_request_id_recovers_after_commit_response_loss(
     ) -> pb.PublishCandidateResponse:
         # The first commit succeeds, but the caller loses this response.
         state["revision"] = 1
+        state["committed"] = True
         return pb.PublishCandidateResponse(revision_id=1, already_applied=False)
 
     for method, behavior in (
+        ("GetPublishOperation", recover),
         ("GetCurrentRevision", current),
         ("CreateCandidate", create),
         ("PublishCandidate", commit),
@@ -76,8 +93,21 @@ def test_publish_recovers_after_stage_response_loss(
         "schema_version: 2\nfile_version: 1.1.0\nservice_id: storage-main\n",
         encoding="utf-8",
     )
-    state = {"revision": 0, "stage_failed": True}
+    state = {"revision": 0, "stage_failed": True, "staged": False, "committed": False}
     service = "ConfigurationRepositoryService"
+
+    async def recover(
+        request: pb.GetPublishOperationRequest, _context: Any
+    ) -> pb.GetPublishOperationResponse:
+        if not state["staged"]:
+            return pb.GetPublishOperationResponse(found=False)
+        return pb.GetPublishOperationResponse(
+            found=True,
+            expected_revision_id=0,
+            candidate_id="candidate-stage",
+            committed=state["committed"],
+            committed_revision_id=state["revision"] if state["committed"] else 0,
+        )
 
     async def current(_request: Any, _context: Any) -> pb.GetCurrentRevisionResponse:
         return pb.GetCurrentRevisionResponse(revision_id=state["revision"])
@@ -88,6 +118,7 @@ def test_publish_recovers_after_stage_response_loss(
         # The first stage RPC is lost after the server commits the candidate.
         if state["stage_failed"]:
             state["stage_failed"] = False
+            state["staged"] = True
             await context.abort(grpc.StatusCode.UNAVAILABLE, "stage response lost")
         return pb.CreateCandidateResponse(valid=True, candidate_id="candidate-stage")
 
@@ -95,9 +126,11 @@ def test_publish_recovers_after_stage_response_loss(
         _request: pb.PublishCandidateRequest, _context: Any
     ) -> pb.PublishCandidateResponse:
         state["revision"] = 1
+        state["committed"] = True
         return pb.PublishCandidateResponse(revision_id=1, already_applied=False)
 
     for method, behavior in (
+        ("GetPublishOperation", recover),
         ("GetCurrentRevision", current),
         ("CreateCandidate", create),
         ("PublishCandidate", commit),

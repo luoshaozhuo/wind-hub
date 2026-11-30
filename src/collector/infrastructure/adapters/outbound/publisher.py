@@ -424,7 +424,9 @@ class CollectorPublisher:
                 if self._delivery == "reliable" and self._outbox is None:
                     # Do not cancel and silently discard accepted data without
                     # a durable recovery source; keep the transport owned.
-                    raise RuntimeError("Reliable publisher has unresolved unpersisted batches") from exc
+                    raise RuntimeError(
+                        "Reliable publisher has unresolved unpersisted batches"
+                    ) from exc
                 while True:
                     try:
                         self._queue.get_nowait()

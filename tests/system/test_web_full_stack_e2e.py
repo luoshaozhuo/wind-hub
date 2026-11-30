@@ -22,7 +22,12 @@ from scripts.generate_virtual_site import generate_site
 from scripts.protocol_servers import run_fleet
 from tests.commander.grpc_harness import build_pki
 from tests.support.collector_config_tree import SYSTEM_ADMIN_TOKEN, build_collector_tree_from_site
-from tests.support.commander_mtls import commander_client_env, write_commander_service
+from tests.support.commander_mtls import (
+    commander_client_env,
+    start_commander_fencing,
+    write_commander_service,
+)
+from tests.support.fencing_authority import FencingAuthorityProcess
 from tests.support.process import (
     CollectorProcess,
     free_port,
@@ -68,6 +73,7 @@ async def full_stack(tmp_path: Path) -> AsyncIterator[LiveStack]:
     )
     v2_tree = build_collector_tree_from_site(tmp_path / "collector", config)
     processes: list[CollectorProcess] = []
+    fencing: FencingAuthorityProcess | None = None
     async with run_fleet(config, interval=0.25, seed=123):
         try:
             collector = start_collector(v2_tree, collector_id="collector", log_dir=tmp_path)
@@ -76,7 +82,11 @@ async def full_stack(tmp_path: Path) -> AsyncIterator[LiveStack]:
             pki_dir.mkdir()
             pki = build_pki(pki_dir)
             commander_port = free_port()
-            service_file = write_commander_service(tmp_path, v2_tree, pki, grpc_port=commander_port)
+            # 原生 Modbus/IEC104 控制设备：启动边界要求外部 fencing 证明。
+            fencing, recovery = start_commander_fencing(tmp_path, pki)
+            service_file = write_commander_service(
+                tmp_path, v2_tree, pki, grpc_port=commander_port, recovery=recovery
+            )
             commander = start_commander(service_file, grpc_port=commander_port, log_dir=tmp_path)
             processes.append(commander)
             await asyncio.gather(
@@ -120,6 +130,8 @@ async def full_stack(tmp_path: Path) -> AsyncIterator[LiveStack]:
             # 应用先停，再停模拟从站，避免客户端连接遗留。
             for process in reversed(processes):
                 await asyncio.to_thread(_shutdown, process)
+            if fencing is not None:
+                fencing.close()
 
 
 async def test_full_stack_lists_all_devices_and_workers(full_stack: LiveStack) -> None:

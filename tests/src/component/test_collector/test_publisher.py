@@ -92,6 +92,30 @@ def _publisher(delivery: str = "realtime", **kwargs: Any) -> CollectorPublisher:
     return CollectorPublisher(**options)
 
 
+async def _publish(
+    publisher: CollectorPublisher,
+    device_id: str,
+    samples: tuple[ProtocolSample, ...],
+    *,
+    device_type: str = DEVICE_TYPE,
+    point_table_id: str = POINT_TABLE,
+    task_id: str = "task-component",
+    sample_time: datetime | None = None,
+) -> None:
+    """Drive the current acquisition entry with exact-version contract inputs."""
+    await publisher.publish(
+        device_id,
+        samples,
+        device_type=device_type,
+        point_table_id=point_table_id,
+        task_id=task_id,
+        device_config_id=f"device_{device_id}_v1.0.0",
+        sample_time=sample_time or datetime.now(UTC),
+        expected_point_ids=tuple(dict.fromkeys(sample.point_id for sample in samples))
+        or ("empty",),
+    )
+
+
 def test_constructor_validates_delivery_servers_limits_and_staleness() -> None:
     with pytest.raises(ValueError, match="delivery"):
         _publisher("kafka")
@@ -109,7 +133,8 @@ def test_constructor_validates_delivery_servers_limits_and_staleness() -> None:
 async def test_realtime_source_batch_becomes_one_nats_publish(fake_nats: FakeNatsClient) -> None:
     publisher = _publisher()
     await publisher.start()
-    await publisher.publish(
+    await _publish(
+        publisher,
         "wtg-01",
         (_sample("p1"), _sample("p2")),
         device_type=DEVICE_TYPE,
@@ -132,7 +157,8 @@ async def test_reliable_uses_jetstream_with_stable_nats_msg_id(
 ) -> None:
     publisher = _publisher("reliable")
     await publisher.start()
-    await publisher.publish(
+    await _publish(
+        publisher,
         "wtg-01",
         (_sample("p1"),),
         device_type=DEVICE_TYPE,
@@ -153,7 +179,8 @@ async def test_reliable_retry_keeps_original_batch_identity(fake_nats: FakeNatsC
     publisher = _publisher("reliable")
     fake_nats.fail_next = 2  # 前两次 PubAck 失败，第三次成功
     await publisher.start()
-    await publisher.publish(
+    await _publish(
+        publisher,
         "wtg-01",
         (_sample("p1"),),
         device_type=DEVICE_TYPE,
@@ -177,14 +204,16 @@ async def test_reliable_retry_keeps_original_batch_identity(fake_nats: FakeNatsC
 async def test_realtime_backpressure_drops_without_raising(fake_nats: FakeNatsClient) -> None:
     publisher = _publisher(capacity=1)
     # 不启动消费循环：队列只能容纳 1 批，第二批走背压丢弃路径。
-    await publisher.publish(
+    await _publish(
+        publisher,
         "wtg-01",
         (_sample("p1"),),
         device_type=DEVICE_TYPE,
         point_table_id=POINT_TABLE,
         task_id="task-component",
     )
-    await publisher.publish(
+    await _publish(
+        publisher,
         "wtg-01",
         (_sample("p2"),),
         device_type=DEVICE_TYPE,
@@ -204,7 +233,8 @@ async def test_reliable_enqueue_timeout_is_failure_not_silent_drop(
     fake_nats: FakeNatsClient,
 ) -> None:
     publisher = _publisher("reliable", capacity=1, enqueue_timeout_s=0.05)
-    await publisher.publish(
+    await _publish(
+        publisher,
         "wtg-01",
         (_sample("p1"),),
         device_type=DEVICE_TYPE,
@@ -212,7 +242,8 @@ async def test_reliable_enqueue_timeout_is_failure_not_silent_drop(
         task_id="task-component",
     )
     with pytest.raises(RuntimeError, match="not accepted"):
-        await publisher.publish(
+        await _publish(
+            publisher,
             "wtg-01",
             (_sample("p2"),),
             device_type=DEVICE_TYPE,
@@ -227,15 +258,17 @@ async def test_reliable_enqueue_timeout_is_failure_not_silent_drop(
 async def test_reliable_split_rejection_never_publishes_accepted_prefix(
     fake_nats: FakeNatsClient,
 ) -> None:
-    """A rejected acquisition event must not leave a publishable queued prefix."""
-    publisher = _publisher("reliable", capacity=1, max_samples_per_batch=1, enqueue_timeout_s=0.01)
-    with pytest.raises(RuntimeError, match="exceeds bounded queue capacity"):
-        await publisher.publish(
+    """A rejected acquisition event must not leave a publishable queued prefix.
+
+    v4 reliable batches are complete device cycles without splitting, so an
+    event that would need a split is rejected whole before queue admission.
+    """
+    publisher = _publisher("reliable", capacity=2, max_samples_per_batch=1, enqueue_timeout_s=0.01)
+    with pytest.raises(ValueError, match="acquisition batch rejected"):
+        await _publish(
+            publisher,
             "wtg-01",
             (_sample("p0"), _sample("p1")),
-            device_type=DEVICE_TYPE,
-            point_table_id=POINT_TABLE,
-            task_id="task-component",
         )
 
     await publisher.start()
@@ -248,27 +281,23 @@ async def test_reliable_oversized_rejection_preserves_other_queued_events(
     fake_nats: FakeNatsClient,
 ) -> None:
     publisher = _publisher("reliable", capacity=2, max_samples_per_batch=1)
-    await publisher.publish(
+    await _publish(
+        publisher,
         "wtg-existing",
         (_sample("existing"),),
-        device_type=DEVICE_TYPE,
-        point_table_id=POINT_TABLE,
-        task_id="task-component",
     )
-    with pytest.raises(RuntimeError, match="exceeds bounded queue capacity"):
-        await publisher.publish(
+    with pytest.raises(ValueError, match="acquisition batch rejected"):
+        await _publish(
+            publisher,
             "wtg-rejected",
             tuple(_sample(f"p{i}") for i in range(3)),
-            device_type=DEVICE_TYPE,
-            point_table_id=POINT_TABLE,
-            task_id="task-component",
         )
 
     await publisher.start()
     await publisher.stop()
     assert len(fake_nats.jetstream_calls) == 1
     assert fake_nats.jetstream_calls[0]["subject"].endswith(".wtg-existing")
-    assert publisher.not_attempted == 3
+    assert publisher.not_attempted == 1
     assert publisher.failed == 1
 
 
@@ -276,34 +305,28 @@ async def test_reliable_oversized_rejection_preserves_other_queued_events(
 async def test_reliable_split_waits_for_space_for_the_complete_event(
     fake_nats: FakeNatsClient,
 ) -> None:
-    publisher = _publisher("reliable", capacity=3, max_samples_per_batch=1, enqueue_timeout_s=1.0)
-    await publisher.publish(
+    publisher = _publisher("reliable", capacity=1, max_samples_per_batch=2, enqueue_timeout_s=1.0)
+    await _publish(
+        publisher,
         "wtg-existing",
         (_sample("e0"), _sample("e1")),
-        device_type=DEVICE_TYPE,
-        point_table_id=POINT_TABLE,
-        task_id="task-component",
     )
     accepted = asyncio.create_task(
-        publisher.publish(
+        _publish(
+            publisher,
             "wtg-split",
             (_sample("p0"), _sample("p1")),
-            device_type=DEVICE_TYPE,
-            point_table_id=POINT_TABLE,
-            task_id="task-component",
         )
     )
     await asyncio.sleep(0)
-    assert not accepted.done(), "two fragments were admitted into one free queue slot"
+    assert not accepted.done(), "an event was admitted into a full queue"
 
     await publisher.start()
     await asyncio.wait_for(accepted, timeout=1)
     await publisher.stop()
-    assert len(fake_nats.jetstream_calls) == 4
+    assert len(fake_nats.jetstream_calls) == 2
     assert [call["subject"].rsplit(".", 1)[-1] for call in fake_nats.jetstream_calls] == [
         "wtg-existing",
-        "wtg-existing",
-        "wtg-split",
         "wtg-split",
     ]
 
@@ -312,15 +335,13 @@ async def test_reliable_split_waits_for_space_for_the_complete_event(
 async def test_reliable_concurrent_publishers_and_stop_drain_complete_events(
     fake_nats: FakeNatsClient,
 ) -> None:
-    publisher = _publisher("reliable", capacity=2, max_samples_per_batch=1, enqueue_timeout_s=1.0)
+    publisher = _publisher("reliable", capacity=2, max_samples_per_batch=2, enqueue_timeout_s=1.0)
     publications = [
         asyncio.create_task(
-            publisher.publish(
+            _publish(
+                publisher,
                 f"wtg-{index}",
                 (_sample(f"p{index}-0"), _sample(f"p{index}-1")),
-                device_type=DEVICE_TYPE,
-                point_table_id=POINT_TABLE,
-                task_id="task-component",
             )
         )
         for index in range(4)
@@ -330,7 +351,7 @@ async def test_reliable_concurrent_publishers_and_stop_drain_complete_events(
     await asyncio.wait_for(asyncio.gather(*publications), timeout=1)
     await publisher.stop()
 
-    assert len(fake_nats.jetstream_calls) == 8
+    assert len(fake_nats.jetstream_calls) == 4
     assert publisher.pubacked_samples == 8
     assert publisher._queue.empty()
     assert publisher._queue._unfinished_tasks == 0
@@ -342,12 +363,11 @@ async def test_realtime_expired_batch_is_dropped_and_counted(
 ) -> None:
     publisher = _publisher(max_staleness_ms=100)
     await publisher.start()
-    await publisher.publish(
+    await _publish(
+        publisher,
         "wtg-01",
-        (_sample("p1", age_ms=1000),),
-        device_type=DEVICE_TYPE,
-        point_table_id=POINT_TABLE,
-        task_id="task-component",
+        (_sample("p1"),),
+        sample_time=datetime.now(UTC) - timedelta(milliseconds=1000),
     )
     await publisher.stop()
     assert publisher.expired == 1
@@ -361,7 +381,8 @@ async def test_duplicate_point_id_rejected_before_queueing(
 ) -> None:
     publisher = _publisher()
     with pytest.raises(ValueError, match="rejected"):
-        await publisher.publish(
+        await _publish(
+            publisher,
             "wtg-01",
             (_sample("p1"), _sample("p1")),
             device_type=DEVICE_TYPE,
@@ -381,7 +402,8 @@ async def test_oversized_source_event_is_split_into_multiple_batches(
 ) -> None:
     publisher = _publisher(max_samples_per_batch=2)
     await publisher.start()
-    await publisher.publish(
+    await _publish(
+        publisher,
         "wtg-01",
         tuple(_sample(f"p{i}") for i in range(5)),
         device_type=DEVICE_TYPE,
@@ -398,7 +420,8 @@ async def test_oversized_source_event_is_split_into_multiple_batches(
 async def test_stop_releases_connection(fake_nats: FakeNatsClient) -> None:
     publisher = _publisher()
     await publisher.start()
-    await publisher.publish(
+    await _publish(
+        publisher,
         "wtg-01",
         (_sample("p1"),),
         device_type=DEVICE_TYPE,

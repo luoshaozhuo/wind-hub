@@ -116,6 +116,10 @@ class RepositoryPort(Protocol):
 
     def get_current_manifest(self) -> tuple[int, str, str | None]: ...
 
+    def get_publish_operation(self, *, actor_id: str, request_id: str) -> dict[str, Any] | None: ...
+
+    def references_watermark(self) -> int: ...
+
     def get_version_source(
         self, version_id: str, *, revision_id: int = 0
     ) -> tuple[str, bytes, str] | None: ...
@@ -153,6 +157,7 @@ class RepositoryPort(Protocol):
         inbound: bool,
         page_size: int,
         after: tuple[str, str, str] | None = None,
+        watermark: int | None = None,
     ) -> tuple[dict[str, Any], ...]: ...
 
     def set_recommended_version(

@@ -67,7 +67,17 @@ class CollectorSnapshotRepository:
         max_receipts: int = 4096,
         receipt_retention_seconds: float = 7 * 24 * 3600,
     ) -> None:
-        if min(candidate_capacity, candidate_ttl, max_files, max_bytes, max_receipts, receipt_retention_seconds) <= 0:
+        if (
+            min(
+                candidate_capacity,
+                candidate_ttl,
+                max_files,
+                max_bytes,
+                max_receipts,
+                receipt_retention_seconds,
+            )
+            <= 0
+        ):
             raise ValueError("snapshot limits must be positive")
         self._root = root.resolve()
         self._generations = self._root / "generations"
