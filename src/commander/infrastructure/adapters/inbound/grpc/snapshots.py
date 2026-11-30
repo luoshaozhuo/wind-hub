@@ -26,9 +26,9 @@ def snapshot_revision(files: dict[str, bytes]) -> str:
     digest = hashlib.sha256()
     for key, content in sorted(files.items()):
         digest.update(key.encode("utf-8"))
-        digest.update(b"\\0")
+        digest.update(bytes((0,)))
         digest.update(str(len(content)).encode("ascii"))
-        digest.update(b"\\0")
+        digest.update(bytes((0,)))
         digest.update(content)
     return digest.hexdigest()
 
