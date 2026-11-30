@@ -18,7 +18,6 @@ from contracts import common_pb2
 from core.application.errors import ConfigError
 from core.configuration.immutable import plain_document
 from core.configuration.shared_documents import SharedConfigPaths, SharedDocumentLoader
-from core.configuration.shared_snapshot import build_shared_snapshot
 
 
 def snapshot_revision(files: dict[str, bytes]) -> str:
@@ -42,7 +41,7 @@ def _sole_catalog(templates_root: Path, prefix: str) -> Path:
 
 
 class ConfigSnapshots:
-    """Disk/candidate config snapshots; never expose service secrets through Get."""
+    """Read-only disk/runtime snapshots without exposing service secrets."""
 
     def __init__(self, service: CommanderService, service_config: Path) -> None:
         self._service = service
