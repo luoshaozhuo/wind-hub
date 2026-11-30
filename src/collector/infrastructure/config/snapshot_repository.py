@@ -64,8 +64,10 @@ class CollectorSnapshotRepository:
         candidate_ttl: float = 3600.0,
         max_files: int = 256,
         max_bytes: int = 16 * 1024 * 1024,
+        max_receipts: int = 4096,
+        receipt_retention_seconds: float = 7 * 24 * 3600,
     ) -> None:
-        if min(candidate_capacity, candidate_ttl, max_files, max_bytes) <= 0:
+        if min(candidate_capacity, candidate_ttl, max_files, max_bytes, max_receipts, receipt_retention_seconds) <= 0:
             raise ValueError("snapshot limits must be positive")
         self._root = root.resolve()
         self._generations = self._root / "generations"
@@ -74,6 +76,8 @@ class CollectorSnapshotRepository:
         self._ttl = candidate_ttl
         self._max_files = max_files
         self._max_bytes = max_bytes
+        self._max_receipts = max_receipts
+        self._receipt_retention_seconds = receipt_retention_seconds
         self._pending: dict[str, Candidate] = {}
         self._lock = asyncio.Lock()
         self._storage_lock = threading.RLock()
@@ -265,6 +269,30 @@ class CollectorSnapshotRepository:
                 expired = True
             if expired:
                 shutil.rmtree(path, ignore_errors=True)
+        # Completed publication receipts are bounded by both age and count.
+        # PREPARED receipts are never removed: they protect crash recovery
+        # across the pointer/receipt durability window.
+        receipts = self._root / "receipts"
+        if receipts.is_dir() and not receipts.is_symlink():
+            committed: list[tuple[float, Path]] = []
+            for path in receipts.glob("*.json"):
+                if path.is_symlink() or not path.is_file():
+                    continue
+                try:
+                    record = json.loads(path.read_text(encoding="utf-8"))
+                    if record.get("state") == "COMMITTED":
+                        committed.append((path.stat().st_mtime, path))
+                except (OSError, ValueError, TypeError):
+                    continue
+            committed.sort(key=lambda item: item[0], reverse=True)
+            threshold = time.time() - self._receipt_retention_seconds
+            for index, (created, path) in enumerate(committed):
+                if created < threshold or index >= self._max_receipts:
+                    path.unlink(missing_ok=True)
+            self._sync_directory(receipts)
+        # Once old committed receipts expire, their inactive immutable
+        # generations can be reclaimed; CURRENT and PREPARED remain pinned.
+        self.collect_orphan_generations()
 
     def collect_orphan_generations(self) -> int:
         """Remove unreferenced generations without deleting the active revision."""
