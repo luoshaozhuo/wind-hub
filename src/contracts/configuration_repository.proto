@@ -295,7 +295,22 @@ message GetServiceConfigBundleResponse {
   uint64 total_bytes = 5;
 }
 
+// Actor-scoped read-only recovery of the original CLI publication identity.
+// This response never authorizes a new revision or bypasses Compare-And-Swap.
+message GetPublishOperationRequest {
+  string request_id = 1; // CLI operation ID, before -stage/-commit suffixes
+}
+message GetPublishOperationResponse {
+  bool found = 1;
+  uint64 expected_revision_id = 2;
+  string candidate_id = 3;
+  string manifest_sha256 = 4;
+  bool committed = 5;
+  uint64 committed_revision_id = 6;
+}
+
 service ConfigurationRepositoryService {
+  rpc GetPublishOperation(GetPublishOperationRequest) returns (GetPublishOperationResponse);
   rpc CreateCandidate(CreateCandidateRequest) returns (CreateCandidateResponse);
   rpc PublishCandidate(PublishCandidateRequest) returns (PublishCandidateResponse);
   rpc ListConfigs(ListConfigsRequest) returns (ListConfigsResponse);
