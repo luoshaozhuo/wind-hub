@@ -93,6 +93,7 @@ async def start_grpc(service: CommanderService, service_config: Path) -> grpc.ai
     native = service.startup_native_devices()
     if native and authority is None:
         raise RuntimeError("native Commander control requires external fencing authority")
+    requests = {device_id: f"startup-{uuid4().hex}" for device_id, _ in native}
     for device_id, revision in native:
         if not revision:
             raise RuntimeError("native device has no configuration revision")
@@ -101,11 +102,38 @@ async def start_grpc(service: CommanderService, service_config: Path) -> grpc.ai
             device_id=device_id,
             revision=revision,
             caller_id="commander-startup",
-            request_id=f"startup-{uuid4().hex}",
+            request_id=requests[device_id],
             attestation=b"wind-hub-startup-control-fence-v1",
         )
         service.record_startup_fence(proof)
     service.require_all_startup_fences()
+    if native:
+        assert authority is not None
+
+        async def renew_fences() -> None:
+            """Refresh all native fencing claims; failure closes that writer."""
+            while True:
+                await asyncio.sleep(2.0)
+                async def renew(device_id: str, revision: str) -> None:
+                    try:
+                        proof = await authority.verify_and_fence(
+                            device_id=device_id,
+                            revision=revision,
+                            caller_id="commander-startup",
+                            request_id=requests[device_id],
+                            attestation=b"wind-hub-startup-control-fence-v1",
+                        )
+                        service.record_startup_fence(proof)
+                    except asyncio.CancelledError:
+                        raise
+                    except Exception:
+                        service.revoke_startup_fence(device_id)
+
+                await asyncio.gather(*(renew(device_id, revision) for device_id, revision in native))
+
+        service.own_fencing_renewal(
+            asyncio.create_task(renew_fences(), name="commander:startup-fencing")
+        )
     register_services(server, service, permissions, snapshots, authority)
     bound = server.add_insecure_port(f"{host}:{port}")
     if not bound:
