@@ -346,7 +346,7 @@ def _migrate_v2(connection: sqlite3.Connection) -> None:
                 legacy_header, ensure_ascii=False, sort_keys=True, separators=(",", ":")
             )
             old_digest = hashlib.sha256(
-                (old_fields_json + "\\x00" + old_header_json).encode("utf-8")
+                (old_fields_json + "\x00" + old_header_json).encode("utf-8")
             ).hexdigest()
             expected_ref = (
                 f"service:{version}:"
@@ -366,7 +366,7 @@ def _migrate_v2(connection: sqlite3.Connection) -> None:
                 target.header, ensure_ascii=False, sort_keys=True, separators=(",", ":")
             )
             new_hash = hashlib.sha256(
-                (new_json + "\\x00" + new_header).encode("utf-8")
+                (new_json + "\x00" + new_header).encode("utf-8")
             ).hexdigest()
             # The existing schema_ref is a historical identity referenced by
             # immutable config_versions. A recorded one-time compatibility
