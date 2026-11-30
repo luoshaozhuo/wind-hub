@@ -193,9 +193,14 @@ class GatewayOutputCoordinator:
                 if gateway_id not in self._rollback_tasks:
                     task = asyncio.create_task(self._retry_failed_release(gateway_id))
                     self._rollback_tasks[gateway_id] = task
-                    task.add_done_callback(
-                        lambda _finished, name=gateway_id: self._rollback_tasks.pop(name, None)
-                    )
+
+                    def _forget_rollback(
+                        finished: asyncio.Task[None], name: str = gateway_id
+                    ) -> None:
+                        if self._rollback_tasks.get(name) is finished:
+                            self._rollback_tasks.pop(name)
+
+                    task.add_done_callback(_forget_rollback)
             raise
 
     async def _retry_failed_release(self, gateway_id: str) -> None:

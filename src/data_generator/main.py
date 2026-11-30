@@ -52,7 +52,11 @@ async def run(config_path: Path) -> None:
         cache_root = Path(
             os.environ.get(
                 "WIND_HUB_CONFIGURATION_CACHE",
-                str(config_path.absolute().parent.parent.parent / "state" / "data-generator-configuration-cache"),
+                str(
+                    config_path.absolute().parent.parent.parent
+                    / "state"
+                    / "data-generator-configuration-cache"
+                ),
             )
         )
         try:

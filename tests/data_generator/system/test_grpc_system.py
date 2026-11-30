@@ -51,7 +51,7 @@ async def test_contract_operations(
     channel, dg_stub, common_stub = await dg_stubs(bind)
     try:
         info = await common_stub.GetServiceInfo(common.Empty())
-        assert info.service_id == "data_generator"
+        assert info.service_id == "data-generator"
         status = await common_stub.GetServiceStatus(common.Empty())
         assert status.health in ("HEALTHY", "DEGRADED")
         capabilities = await common_stub.GetCapabilities(common.Empty())

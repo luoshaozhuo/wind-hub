@@ -47,7 +47,7 @@ async def test_all_fifteen_rpcs_callable(
 ) -> None:
     _gateway, harness = await _start_full_stack(start_real_gateway, configs_root, dg_server)
     info = await harness.common.GetServiceInfo(common.Empty())
-    assert info.service_id == "data_generator"
+    assert info.service_id == "data-generator"
     assert len(info.contract_version) >= 1
     status = await harness.common.GetServiceStatus(common.Empty())
     assert status.health in ("HEALTHY", "DEGRADED")
@@ -173,4 +173,4 @@ async def test_cancelled_retired_push_does_not_block_other_rpcs(
         assert denied.value.code() == grpc.StatusCode.FAILED_PRECONDITION
     # A cancelled retired write cannot seize the configuration lock.
     info = await harness.common.GetServiceInfo(common.Empty())
-    assert info.service_id == "data_generator"
+    assert info.service_id == "data-generator"

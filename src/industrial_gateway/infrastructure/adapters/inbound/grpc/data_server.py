@@ -493,7 +493,9 @@ class GatewayGrpcService(rpc.IndustrialGatewayServiceServicer):
                 await context.abort(grpc.StatusCode.ABORTED, "Gateway instance changed")
                 raise RuntimeError("abort unexpectedly returned") from None
             if not control.enabled or control.simulation is None:
-                await context.abort(grpc.StatusCode.FAILED_PRECONDITION, "simulation not configured")
+                await context.abort(
+                    grpc.StatusCode.FAILED_PRECONDITION, "simulation not configured"
+                )
                 raise RuntimeError("abort unexpectedly returned") from None
             if request.expected_revision != self._runtime.config.revision:
                 await context.abort(grpc.StatusCode.ABORTED, "Gateway revision changed")

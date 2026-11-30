@@ -388,7 +388,7 @@ class CommonRpc(common_pb2_grpc.CommonServiceServicer):
     async def GetServiceInfo(self, request: Any, context: Any) -> Any:
         await self._boundary.require(context, "query")
         response = common_pb2.GetServiceInfoResponse(
-            service_id=self._boundary.service.config_manager.active_settings().service_id,
+            service_id=self._boundary.service.config_manager.active_settings.service_id,
             process_role="control",
             software_version=_software_version(),
             contract_version="v1",

@@ -168,7 +168,7 @@ async def test_read_variables_quality_states(harness) -> None:
 async def test_service_info_capabilities_and_status(harness) -> None:
     common_stub = harness.common_stub()
     info = await common_stub.GetServiceInfo(common.Empty())
-    assert info.service_id == "industrial_gateway"
+    assert info.service_id == "gateway"
     caps = await common_stub.GetCapabilities(common.Empty())
     # Common 9 个 RPC + IndustrialGateway 10 个 RPC（含两个仿真执行 RPC）。
     assert len(caps.rpc_names) == 19

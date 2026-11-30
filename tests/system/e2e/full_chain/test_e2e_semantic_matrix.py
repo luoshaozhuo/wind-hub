@@ -138,7 +138,9 @@ def _assert_cli_payload(row: SemanticEntry, envelope: dict[str, Any]) -> None:
     elif row.key == "service status":
         assert len(data) >= 6 and all(item["process"] for item in data)
     elif row.key == "service info":
-        assert data["service_id"] == "industrial_gateway"
+        # ChatGPT's identity fix: GetServiceInfo returns the selected Service's
+        # configured service_id, not a hardcoded module name.
+        assert data["service_id"] == "gateway-full-chain"
     elif row.key == "service capabilities":
         assert len(data["rpc_names"]) == 19
     elif row.key == "net tcp":
@@ -649,12 +651,12 @@ async def test_common_service_semantics_on_all_six_deployments(
         monkeypatch.setenv(token_env, token)
     runtime = Runtime(full_chain.cli_rt, "json")
     expected_identity = {
-        "gateway": ("industrial_gateway", "gateway"),
+        "gateway": ("gateway-full-chain", "gateway"),
         "collector_realtime": (full_chain.rt_collector, "collector"),
         "collector_reliable": (full_chain.reliable_collector, "collector"),
-        "commander": ("commander", "control"),
+        "commander": ("commander-full-chain", "control"),
         "sink": ("sink-west", "main"),
-        "data-generator": ("data_generator", "generator"),
+        "data-generator": ("data-generator-full-chain", "generator"),
     }
     service_descriptors = {
         "gateway": "IndustrialGatewayService",

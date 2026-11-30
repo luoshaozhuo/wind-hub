@@ -389,9 +389,16 @@ async def test_p1_10_second_group_failure_rolls_back_first(
         rejected = await _start(dg_stub, common_stub)
         assert not rejected.accepted
         assert rejected.error_code == "GATEWAY_UNAVAILABLE", rejected.error_code
+        # Rollback is an independent background RELEASE retry that survives RPC
+        # cancellation; wait for it to converge before probing third-party reuse.
+        deadline = asyncio.get_running_loop().time() + 5.0
+        while asyncio.get_running_loop().time() < deadline:
+            if "RELEASE" in [call["action"] for call in fault_a.service.claim_calls["gw-a"]]:
+                break
+            await asyncio.sleep(0.05)
         actions_a = [call["action"] for call in fault_a.service.claim_calls["gw-a"]]
         assert actions_a == ["ACQUIRE", "RELEASE"], actions_a
-        # 回滚是真实的服务端 RELEASE：第三方立即可取得 gw-a，无需等 TTL。
+        # 回滚是真实的服务端 RELEASE：收敛后第三方可取得 gw-a，无需等 TTL。
         probe = await _claim(raw, "gw-a", "probe", [VAR_A])
         assert probe.accepted, probe.error_code
     finally:

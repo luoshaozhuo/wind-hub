@@ -1,0 +1,229 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="2" skipped="0" tests="58" time="931.670" timestamp="2026-11-30T10:47:10.786315+08:00" hostname="boss"><testcase classname="tests.system.e2e.full_chain.test_e2e_avc_feedback" name="test_e2e_04_avc_voltage_and_reactive_feedback" time="47.224" /><testcase classname="tests.system.e2e.full_chain.test_e2e_bess_boundaries" name="test_e2e_03_bess_reaches_physical_soc_boundary[bess_boundary_chain0]" time="33.246" /><testcase classname="tests.system.e2e.full_chain.test_e2e_bess_boundaries" name="test_e2e_03_bess_reaches_physical_soc_boundary[bess_boundary_chain1]" time="34.580" /><testcase classname="tests.system.e2e.full_chain.test_e2e_bess_control" name="test_e2e_03_ppc_charge_discharge" time="17.871" /><testcase classname="tests.system.e2e.full_chain.test_e2e_control" name="test_e2e_04_ppc_control_applied[agc_enable-1]" time="16.483" /><testcase classname="tests.system.e2e.full_chain.test_e2e_control" name="test_e2e_04_ppc_control_applied[agc_power_setpoint-1500.0]" time="16.302" /><testcase classname="tests.system.e2e.full_chain.test_e2e_control" name="test_e2e_04_ppc_control_applied[avc_enable-1]" time="16.381" /><testcase classname="tests.system.e2e.full_chain.test_e2e_control" name="test_e2e_04_ppc_control_applied[avc_voltage_setpoint-1.02]" time="16.629" /><testcase classname="tests.system.e2e.full_chain.test_e2e_control" name="test_e2e_04_ppc_control_applied[avc_reactive_setpoint-250.0]" time="16.552" /><testcase classname="tests.system.e2e.full_chain.test_e2e_control" name="test_e2e_04_ppc_control_applied[ffr_enable-1]" time="16.575" /><testcase classname="tests.system.e2e.full_chain.test_e2e_control_security" name="test_e2e_04_request_replay_and_unauthorized_control" time="3.303" /><testcase classname="tests.system.e2e.full_chain.test_e2e_grid_ffr" name="test_e2e_04_frequency_disturbance_ffr" time="6.357" /><testcase classname="tests.system.e2e.full_chain.test_e2e_lifecycle" name="test_e2e_09_cli_lifecycle_and_worker_cleanup" time="75.945" /><testcase classname="tests.system.e2e.full_chain.test_e2e_multirate" name="test_e2e_06_reliable_multirate[wind-plant-physical-0.05]" time="62.984" /><testcase classname="tests.system.e2e.full_chain.test_e2e_multirate" name="test_e2e_06_reliable_multirate[e2e-wind-100ms-0.1]" time="63.727" /><testcase classname="tests.system.e2e.full_chain.test_e2e_physical_devices" name="test_physical_device_reaches_gateway_and_redis[E2E-01-WTG_SIM01-wind_speed]" time="17.370" /><testcase classname="tests.system.e2e.full_chain.test_e2e_physical_devices" name="test_physical_device_reaches_gateway_and_redis[E2E-02-PV_SIM01-active_power]" time="16.998" /><testcase classname="tests.system.e2e.full_chain.test_e2e_physical_devices" name="test_physical_device_reaches_gateway_and_redis[E2E-03-BESS_SIM01-soc]" time="17.112" /><testcase classname="tests.system.e2e.full_chain.test_e2e_pv_bess_golden" name="test_pv_bess_four_output_golden" time="34.226" /><testcase classname="tests.system.e2e.full_chain.test_e2e_pv_irradiance" name="test_e2e_02_pv_irradiance_and_capacity" time="16.037" /><testcase classname="tests.system.e2e.full_chain.test_e2e_recovery" name="test_e2e_10_redis_recovers_latest_value" time="7.702" /><testcase classname="tests.system.e2e.full_chain.test_e2e_recovery" name="test_e2e_10_kafka_outage_holds_and_recovers" time="24.776" /><testcase classname="tests.system.e2e.full_chain.test_e2e_recovery" name="test_e2e_10_nats_recovers_both_channels" time="11.659" /><testcase classname="tests.system.e2e.full_chain.test_e2e_recovery" name="test_e2e_10_invalid_reliable_batch_is_dlq_acked" time="0.012" /><testcase classname="tests.system.e2e.full_chain.test_e2e_recovery" name="test_e2e_10_gateway_restart_recovers_data" time="13.840" /><testcase classname="tests.system.e2e.full_chain.test_e2e_replay" name="test_e2e_05_csv_replay_recording[1]" time="7.012" /><testcase classname="tests.system.e2e.full_chain.test_e2e_replay" name="test_e2e_05_csv_replay_recording[2]" time="6.839" /><testcase classname="tests.system.e2e.full_chain.test_e2e_resources" name="test_r4e_resources_and_formal_stop_all_release_complete_trees" time="50.173" /><testcase classname="tests.system.e2e.full_chain.test_e2e_security_recovery" name="test_r4e_bearer_rejects_bad_credentials_without_write[missing]" time="0.908" /><testcase classname="tests.system.e2e.full_chain.test_e2e_security_recovery" name="test_r4e_bearer_rejects_bad_credentials_without_write[malformed]" time="0.011" /><testcase classname="tests.system.e2e.full_chain.test_e2e_security_recovery" name="test_r4e_bearer_rejects_bad_credentials_without_write[unregistered]" time="0.010" /><testcase classname="tests.system.e2e.full_chain.test_e2e_security_recovery" name="test_r4e_commander_identity_cannot_write_gateway_or_generator" time="1.545" /><testcase classname="tests.system.e2e.full_chain.test_e2e_security_recovery" name="test_r4e_stopped_g1_write_rejected_and_g2_has_no_replay" time="3.725" /><testcase classname="tests.system.e2e.full_chain.test_e2e_security_recovery" name="test_r4e_gateway_lease_expiry_renew_lost_and_update_precondition" time="1.213" /><testcase classname="tests.system.e2e.full_chain.test_e2e_security_recovery" name="test_r4e_commander_stop_unknown_restart_no_replay_and_new_request_independent" time="4.945" /><testcase classname="tests.system.e2e.full_chain.test_e2e_security_recovery" name="test_r4e_modbus_illegal_address_and_unset_scalar_reject_without_write" time="0.800" /><testcase classname="tests.system.e2e.full_chain.test_e2e_security_recovery" name="test_r4e_corrupt_g1_recording_fails_closed_and_g2_parses_independently" time="7.447" /><testcase classname="tests.system.e2e.full_chain.test_e2e_seeded" name="test_e2e_05_seeded_physical_input_is_reproducible" time="34.169" /><testcase classname="tests.system.e2e.full_chain.test_e2e_semantic_matrix" name="test_semantic_matrix_matches_live_cli_and_rpc_descriptors" time="0.013" /><testcase classname="tests.system.e2e.full_chain.test_e2e_semantic_matrix" name="test_cli_semantic_delta_has_exact_exit_and_error_contracts" time="6.427"><failure message="AssertionError: assert 'gateway-full-chain' == 'industrial_gateway'&#10;  &#10;  - industrial_gateway&#10;  + gateway-full-chain">full_chain = &lt;tests.system.e2e.full_chain.conftest.FullChainHarness object at 0x72d4136f01d0&gt;
+
+    @pytest.mark.timeout(600)
+    async def test_cli_semantic_delta_has_exact_exit_and_error_contracts(
+        full_chain: FullChainHarness,
+    ) -&gt; None:
+        """只重跑缺语义的叶子；进程/控制/Sink/Gateway 副作用行复用专项证据。"""
+        root = full_chain.root / "semantic-cli"
+        left = root / "left"
+        right = root / "right"
+        empty = root / "empty"
+        for directory in (left, right, empty):
+            directory.mkdir(parents=True, exist_ok=True)
+        # The snapshot CLI rejects empty trees locally before any RPC; a valid YAML
+        # lets the push reach the service so the fixture's PERMISSION_DENIED outcome
+        # (no config_write grant) is actually exercised over the wire.
+        (empty / "snapshot_probe.yaml").write_text("probe: true\n", encoding="utf-8")
+        attestation = root / "untrusted-attestation.bin"
+        attestation.write_bytes(b"not-a-trusted-isolation-proof")
+        batch = root / "batch.json"
+        batch.write_text(
+            json.dumps(
+                [
+                    {
+                        "device_id": "PPC_SIM01",
+                        "point_id": "agc_enable",
+                        "value": 1,
+                        "expected_revision": "filled-by-reuse-scenario",
+                        "expires_at": (datetime.now(UTC) + timedelta(minutes=2)).isoformat(),
+                    }
+                ]
+            ),
+            encoding="utf-8",
+        )
+        context = {
+            "left": str(left),
+            "right": str(right),
+            "empty": str(empty),
+            "attestation": str(attestation),
+            "batch": str(batch),
+            "gateway_port": str(full_chain.ports["gateway"]),
+            "zero_revision": "0" * 64,
+            "request_id": f"semantic-cli-{uuid4()}",
+            "task_id": "",
+            "generation_id": "",
+        }
+        activity_start = datetime.now(UTC)
+        generation_id = await _start_generation(full_chain)
+        context["generation_id"] = generation_id
+        await full_chain.cli_call(full_chain.cli_rt, "collector", "start", "WTG_SIM01", "--yes")
+        assert full_chain.sink is not None
+        await full_chain.sink.wait_redis_value(
+            full_chain.redis_key("WTG_SIM01", "wind_speed"),
+            timeout=90,
+            match=lambda item: datetime.fromisoformat(item["sample_time"].replace("Z", "+00:00"))
+            &gt;= activity_start,
+        )
+        before_config = _tree_digest(full_chain)
+        calls: list[dict[str, Any]] = []
+        sink_diagnose_envelope: dict[str, Any] | None = None
+        gateway_diagnose_envelope: dict[str, Any] | None = None
+        dg_diagnose_envelope: dict[str, Any] | None = None
+        try:
+            for row in CLI_ROWS:
+                if row.action != "delta" or row.key == "data-generator variables update":
+                    continue
+                if row.key == "collector task" and not context["task_id"]:
+                    tasks = await full_chain.cli_call(full_chain.cli_rt, "collector", "tasks")
+                    context["task_id"] = next(
+                        str(item["task_id"])
+                        for item in tasks["data"]["tasks"]
+                        if item["device_id"] == "WTG_SIM01"
+                    )
+&gt;               observed = await _cli_exact(full_chain, row, _arguments(row, context))
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/system/e2e/full_chain/test_e2e_semantic_matrix.py:369: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/system/e2e/full_chain/test_e2e_semantic_matrix.py:235: in _cli_exact
+    _assert_cli_payload(row, envelope)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+row = SemanticEntry(key='service info', request='service info gateway', scenario='normal', normal='exit 0 with service_id=in... expected_exit=0, expected_status=None, expected_error=None, expected_detail='documented JSON envelope', deployment='')
+envelope = {'command': 'service info', 'data': {'contract_version': 'v1', 'process_role': 'gateway', 'service_id': 'gateway-full-chain', 'software_version': '0.1.0', ...}, 'error_code': None, 'schema_version': 1, ...}
+
+    def _assert_cli_payload(row: SemanticEntry, envelope: dict[str, Any]) -&gt; None:
+        """成功行必须返回与所选真实对象一致的数据，而不只是退出码 0。"""
+        if row.expected_exit != 0 or row.key in {"help", "exit", "data-generator variables update"}:
+            return
+        data = envelope.get("data")
+        assert data is not None, (row.key, envelope)
+        if row.key == "config diff":
+            assert data["complete"] is True
+        elif row.key == "service list":
+            assert {"gateway", "collector", "commander", "sink", "data-generator"} &lt;= {
+                item["service"] for item in data
+            }
+        elif row.key == "service status":
+            assert len(data) &gt;= 6 and all(item["process"] for item in data)
+        elif row.key == "service info":
+&gt;           assert data["service_id"] == "industrial_gateway"
+E           AssertionError: assert 'gateway-full-chain' == 'industrial_gateway'
+E             
+E             - industrial_gateway
+E             + gateway-full-chain
+
+tests/system/e2e/full_chain/test_e2e_semantic_matrix.py:141: AssertionError</failure></testcase><testcase classname="tests.system.e2e.full_chain.test_e2e_semantic_matrix" name="test_diagnose_pipeline_correlates_real_collector_and_sink_samples" time="5.797" /><testcase classname="tests.system.e2e.full_chain.test_e2e_semantic_matrix" name="test_pipeline_diagnosis_is_strictly_device_scoped_on_real_chain" time="8.963" /><testcase classname="tests.system.e2e.full_chain.test_e2e_semantic_matrix" name="test_collector_cli_wrong_and_missing_token_cannot_start_task" time="1.514" /><testcase classname="tests.system.e2e.full_chain.test_e2e_semantic_matrix" name="test_common_service_semantics_on_all_six_deployments" time="0.011"><failure message="AssertionError: assert ('gateway-ful...n', 'gateway') == ('industrial_...y', 'gateway')&#10;  &#10;  At index 0 diff: 'gateway-full-chain' != 'industrial_gateway'&#10;  Use -v to get more diff">full_chain = &lt;tests.system.e2e.full_chain.conftest.FullChainHarness object at 0x72d4136f01d0&gt;
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x72d4115fb4d0&gt;
+
+    @pytest.mark.timeout(300)
+    async def test_common_service_semantics_on_all_six_deployments(
+        full_chain: FullChainHarness,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -&gt; None:
+        """执行 6×9 部署矩阵，配置拒绝逐服务比较 DISK 与文件不变。"""
+        monkeypatch.setenv("WIND_HUB_COLLECTOR_ADMIN_TOKEN", ADMIN_TOKEN)
+        # In-process Runtime calls need the internal Bearer tokens that the
+        # subprocess CLI harness injects via its environment.
+        assert full_chain.sink is not None
+        monkeypatch.setenv("WIND_HUB_SINK_CLI_TOKEN", full_chain.sink.auth_tokens["admin"])
+        for token_env, token in full_chain.tokens.items():
+            monkeypatch.setenv(token_env, token)
+        runtime = Runtime(full_chain.cli_rt, "json")
+        expected_identity = {
+            "gateway": ("industrial_gateway", "gateway"),
+            "collector_realtime": (full_chain.rt_collector, "collector"),
+            "collector_reliable": (full_chain.reliable_collector, "collector"),
+            "commander": ("commander", "control"),
+            "sink": ("sink-west", "main"),
+            "data-generator": ("data_generator", "generator"),
+        }
+        service_descriptors = {
+            "gateway": "IndustrialGatewayService",
+            "collector_realtime": "CollectorService",
+            "collector_reliable": "CollectorService",
+            "commander": "CommanderService",
+            "sink": "SinkService",
+            "data-generator": "DataGeneratorService",
+        }
+        common_count = len(common.DESCRIPTOR.services_by_name["CommonService"].methods)
+        expected_rpc_count = {
+            deployment: common_count
+            + len(
+                importlib.import_module(f"contracts.{_RPC_MODULES[service_name]}_pb2")
+                .DESCRIPTOR.services_by_name[service_name]
+                .methods
+            )
+            for deployment, service_name in service_descriptors.items()
+        }
+        targets = {
+            "gateway": "gw-wtg_sim01",
+            "collector_realtime": "WTG_SIM01",
+            "collector_reliable": "WTG_SIM01",
+            "commander": "PPC_SIM01",
+            "sink": "ems_power",
+            "data-generator": "",
+        }
+        records: list[dict[str, Any]] = []
+        try:
+            for deployment in COMMON_DEPLOYMENTS:
+                stub = common_rpc.CommonServiceStub(runtime.channel(deployment))
+                before: common.GetConfigSnapshotResponse | None = None
+                before_tree = _tree_digest(full_chain)
+                rows = [row for row in COMMON_DEPLOYMENT_ROWS if row.deployment == deployment]
+                for row in rows:
+                    method = row.key.rsplit(".", 1)[1]
+                    malformed = common.SnapshotFile(
+                        relative_path="services/semantic-invalid.yaml",
+                        content=b"schema_version: 1\n",
+                        size_bytes=999,
+                        sha256="0" * 64,
+                    )
+                    revision = before.revision if before is not None else "0" * 64
+                    requests = {
+                        "GetServiceInfo": common.Empty(),
+                        "GetServiceStatus": common.Empty(),
+                        "GetCapabilities": common.Empty(),
+                        "GetConfigSnapshot": common.GetConfigSnapshotRequest(
+                            scope=common.SNAPSHOT_SCOPE_DISK
+                        ),
+                        "PushConfigSnapshot": common.PushConfigSnapshotRequest(
+                            files=[malformed], expected_revision=revision
+                        ),
+                        "ApplyConfigSnapshot": common.ApplyConfigSnapshotRequest(
+                            candidate_id=f"missing-semantic-{deployment}",
+                            expected_revision=revision,
+                        ),
+                        "GetMetrics": common.GetMetricsRequest(window_ms=60000),
+                        "GetEvents": common.GetEventsRequest(page_size=1),
+                        "Diagnose": common.DiagnoseRequest(
+                            target_id=targets[deployment],
+                            timeout_ms=1000,
+                            correlation_id=f"semantic-{deployment}",
+                        ),
+                    }
+                    record: dict[str, Any] = {
+                        "deployment": deployment,
+                        "method": method,
+                        "expected_status": row.expected_status,
+                        "expected_detail": row.expected_detail,
+                    }
+                    try:
+                        response = await getattr(stub, method)(
+                            requests[method],
+                            timeout=runtime.target(deployment).timeout,
+                            metadata=_rpc_metadata(runtime, deployment, method),
+                        )
+                        observed = "OK"
+                        record["response"] = MessageToDict(
+                            response,
+                            preserving_proto_field_name=True,
+                            always_print_fields_with_no_presence=True,
+                        )
+                    except grpc.aio.AioRpcError as exc:
+                        observed = exc.code().name
+                        response = None
+                        record["details"] = exc.details()
+                    record["observed_status"] = observed
+                    assert observed == row.expected_status, record
+    
+                    if method == "GetServiceInfo" and response is not None:
+&gt;                       assert (response.service_id, response.process_role) == expected_identity[
+                            deployment
+E                           AssertionError: assert ('gateway-ful...n', 'gateway') == ('industrial_...y', 'gateway')
+E                             
+E                             At index 0 diff: 'gateway-full-chain' != 'industrial_gateway'
+E                             Use -v to get more diff
+
+tests/system/e2e/full_chain/test_e2e_semantic_matrix.py:749: AssertionError</failure></testcase><testcase classname="tests.system.e2e.full_chain.test_e2e_semantic_matrix" name="test_generator_update_is_applied_and_idempotent" time="2.662" /><testcase classname="tests.system.e2e.full_chain.test_e2e_semantic_matrix" name="test_commander_token_simulation_applied" time="2.143" /><testcase classname="tests.system.e2e.full_chain.test_e2e_sink_outputs" name="test_e2e_07_four_sink_outputs" time="35.745" /><testcase classname="tests.system.e2e.full_chain.test_e2e_smoke" name="test_full_chain_physical_first_value" time="31.817" /><testcase classname="tests.system.e2e.full_chain.test_e2e_surface_matrix" name="test_e2e_08_executes_all_51_formal_rpcs" time="0.051" /><testcase classname="tests.system.e2e.full_chain.test_e2e_surface_matrix" name="test_e2e_08_executes_all_73_cli_leaves" time="31.419" /><testcase classname="tests.system.e2e.full_chain.test_e2e_wind_step" name="test_e2e_01_wind_step" time="28.306" /><testcase classname="tests.system.e2e.full_chain.test_i08_config_governance" name="test_i08_collector_local_publication_is_disabled" time="2.074" /><testcase classname="tests.system.e2e.full_chain.test_integration_segments" name="test_i01_recording_gateway_identity_window_and_dg_lease_release" time="2.312" /><testcase classname="tests.system.e2e.full_chain.test_integration_segments" name="test_i02_stopped_read_rejected_without_publish_and_running_cadence" time="6.903" /><testcase classname="tests.system.e2e.full_chain.test_integration_segments" name="test_i03_dual_observers_metrics_sequences_and_sink_outputs" time="10.276" /><testcase classname="tests.system.e2e.full_chain.test_integration_segments" name="test_i04_fixed_v2_batches_reach_four_real_outputs" time="3.652" /><testcase classname="tests.system.e2e.full_chain.test_integration_segments" name="test_i05_real_modbus_control_audit_replay_auth_and_unknown" time="5.906" /><testcase classname="tests.system.e2e.full_chain.test_integration_segments" name="test_i07_target_sink_mapping_release_and_lease_fencing" time="22.765" /></testsuite></testsuites>

@@ -311,7 +311,9 @@ class Runtime:
             if len(self.generations) < maximum:
                 break
             if generation_id == self._active or generation.actual_state not in {
-                "COMPLETED", "FAILED", "STOPPED",
+                "COMPLETED",
+                "FAILED",
+                "STOPPED",
             }:
                 continue
             if self._blocked(generation):
