@@ -11,7 +11,6 @@ from pathlib import Path
 import pytest
 
 from configuration_service.application.schema_catalog import iter_schemas
-from configuration_service.application.service import ConfigurationApplication
 from configuration_service.domain.models import RepositoryConflictError
 from configuration_service.infrastructure.adapters.outbound.sqlite.repository import SQLiteRepository
 from configuration_service.infrastructure.adapters.outbound.sqlite.schema import (
@@ -19,9 +18,6 @@ from configuration_service.infrastructure.adapters.outbound.sqlite.schema import
     _migrate_v1,
 )
 from configuration_service.infrastructure.adapters.outbound.yaml.codec import semantic_hash
-from configuration_service.infrastructure.adapters.outbound.yaml.document_codec import (
-    YamlDocumentCodec,
-)
 
 
 def _canonical(value: object) -> str:
@@ -156,20 +152,27 @@ def test_immutable_service_schema_registration_still_rejects_unapproved_changes(
             spec for spec in iter_schemas()
             if spec.config_type == "service" and spec.schema_version == 3
         )
-        app = ConfigurationApplication.__new__(ConfigurationApplication)
-        app.repository = repo
-        app.codec = YamlDocumentCodec()
-        original = app.register_schema(
-            config_type="service", document_schema_version=3,
-            fields=schema.fields, header=schema.header,
+        reference = (
+            f"service:3:"
+            f"{semantic_hash({'config_type': 'service', 'version': 3, 'fields': schema.fields})[:16]}"
         )
-        assert original.startswith("service:3:")
+        original = repo.register_schema(
+            schema_ref=reference,
+            config_type="service",
+            document_schema_version=3,
+            schema_definition=schema.fields,
+            header_definition=schema.header,
+        )
+        assert original == reference
         changed = deepcopy(schema.fields)
         changed["properties"]["security"]["additionalProperties"] = True
         with pytest.raises(RepositoryConflictError):
-            app.register_schema(
-                config_type="service", document_schema_version=3,
-                fields=changed, header=schema.header,
+            repo.register_schema(
+                schema_ref=reference,
+                config_type="service",
+                document_schema_version=3,
+                schema_definition=changed,
+                header_definition=schema.header,
             )
     finally:
         repo.close()
