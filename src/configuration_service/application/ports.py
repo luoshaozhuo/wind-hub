@@ -26,7 +26,7 @@ class RepositoryPort(Protocol):
         document_schema_version: int,
         schema_definition: Mapping[str, Any],
         header_definition: Mapping[str, Any],
-    ) -> None: ...
+    ) -> str: ...
 
     def get_schema_by_type(
         self, config_type: str, document_schema_version: int
