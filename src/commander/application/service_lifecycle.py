@@ -124,6 +124,7 @@ class CommanderService:
         self._startup_fencing_enforced = False
         self._startup_native: frozenset[str] = frozenset()
         self._startup_fences: dict[str, datetime] = {}
+        self._fence_renewal: asyncio.Task[None] | None = None
         self._metrics = CommandMetrics()
         self._events: deque[RuntimeEvent] = deque(maxlen=1000)
 
@@ -201,6 +202,15 @@ class CommanderService:
         ):
             raise RuntimeError("startup fencing proof does not match current device")
         self._startup_fences[proof.device_id] = proof.expires_at
+
+    def revoke_startup_fence(self, device_id: str) -> None:
+        """Immediately close native control when the authority loses continuity."""
+        self._startup_fences.pop(device_id, None)
+
+    def own_fencing_renewal(self, task: asyncio.Task[None]) -> None:
+        if self._fence_renewal is not None:
+            raise RuntimeError("startup fencing renewal is already owned")
+        self._fence_renewal = task
 
     def _native_fence_permits(self, device_id: str) -> bool:
         if not self._startup_fencing_enforced or device_id not in self._startup_native:
@@ -631,6 +641,10 @@ class CommanderService:
         if self._state is ServiceState.STOPPED:
             return frozenset()
         self._state = ServiceState.STOPPING
+        if self._fence_renewal is not None:
+            self._fence_renewal.cancel()
+            await asyncio.gather(self._fence_renewal, return_exceptions=True)
+            self._fence_renewal = None
         if self._watchdog is not None:
             self._watchdog.cancel()
             await asyncio.gather(self._watchdog, return_exceptions=True)
