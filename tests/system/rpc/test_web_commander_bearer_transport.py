@@ -2,16 +2,12 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
-
 import grpc
 import pytest
 
 from web_server.adapter.outbound.grpc.commander import CommanderGrpcClient
 
-pytestmark = pytest.mark.asyncio
-
-
+@pytest.mark.asyncio
 async def test_commander_client_injects_bearer_into_real_loopback_rpc(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
