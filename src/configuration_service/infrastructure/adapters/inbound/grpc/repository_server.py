@@ -614,12 +614,25 @@ class RepositoryServicer(rpc.ConfigurationRepositoryServiceServicer):
             token = self._decode_cursor(request.page_token)
             if token.get("version") != request.version_id or token.get("inbound") != inbound:
                 raise ValueError("reference cursor changed")
-            after = tuple(token["after"])
+            watermark = token.get("watermark")
+            if type(watermark) is not int or watermark < 0:
+                raise ValueError("reference cursor watermark is invalid")
+            position = token.get("after")
+            if (
+                not isinstance(position, list)
+                or len(position) != 3
+                or any(not isinstance(value, str) for value in position)
+            ):
+                raise ValueError("reference cursor position is invalid")
+            after = tuple(position)
+        else:
+            watermark = self.app.repository.references_watermark()
         rows = self.app.repository.list_references(
             version_id=request.version_id,
             inbound=inbound,
             page_size=min(request.page_size or 100, self.app.limits.page_size) + 1,
             after=after,
+            watermark=watermark,
         )
         page_limit = min(request.page_size or 100, self.app.limits.page_size)
         has_next = len(rows) > page_limit
@@ -644,6 +657,7 @@ class RepositoryServicer(rpc.ConfigurationRepositoryServiceServicer):
                 {
                     "version": request.version_id,
                     "inbound": inbound,
+                    "watermark": watermark,
                     "after": [
                         last["source_version_id"],
                         last["target_version_id"],
