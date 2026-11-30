@@ -977,6 +977,14 @@ class QueuedExecutor:
 
         task.add_done_callback(settled)
 
+    def register_recovered_unknown(
+        self, device_id: str, command_ids: tuple[str, ...]
+    ) -> None:
+        """Stage historical UNKNOWN settlement, never change business outcomes."""
+        if device_id not in self._recovered_blocked or device_id not in self._blocked:
+            raise RuntimeError("external fencing required before UNKNOWN reconciliation")
+        self._pending_unknown[device_id].update(command_ids)
+
     def release_recovered_device(self, device_id: str) -> None:
         """Only call after external fencing and durable recovery audit commit."""
         if (
@@ -991,6 +999,9 @@ class QueuedExecutor:
             raise RuntimeError("recovered device is not safe to release")
         self._recovered_blocked.remove(device_id)
         self._blocked.remove(device_id)
+        # The external fence and durable recovery decision, not a business ACK,
+        # prove historical unknown native I/O cannot still be executing.
+        self._confirm_unknown_settled(device_id)
 
     async def isolate_device(self, device_id: str) -> bool:
         """Clear blocking only after native work settles and physical close succeeds."""
