@@ -1,4 +1,4 @@
-"""Candidate configuration snapshots with optimistic revision and safe file commits."""
+"""Read-only selected Commander configuration snapshots."""
 
 from __future__ import annotations
 
@@ -7,27 +7,30 @@ import fcntl
 import hashlib
 import os
 import re
-import ssl
-import tempfile
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from uuid import uuid4
 
 import yaml
 
-from commander.application.config_apply import (
-    CommanderConfigApply,
-    SnapshotInput,
-    snapshot_revision,
-)
-from commander.application.config_manager import _validate_unique_connections
 from commander.application.service_lifecycle import CommanderService
-from commander.infrastructure.config.config_commit import commit_config_files, recover_config_commit
 from commander.infrastructure.config.service_settings import load_service_settings
 from contracts import common_pb2
 from core.application.errors import ConfigError
 from core.configuration.immutable import plain_document
 from core.configuration.shared_documents import SharedConfigPaths, SharedDocumentLoader
 from core.configuration.shared_snapshot import build_shared_snapshot
+
+
+def snapshot_revision(files: dict[str, bytes]) -> str:
+    """Stable digest for a read-only disk snapshot."""
+    digest = hashlib.sha256()
+    for key, content in sorted(files.items()):
+        digest.update(key.encode("utf-8"))
+        digest.update(b"\\0")
+        digest.update(str(len(content)).encode("ascii"))
+        digest.update(b"\\0")
+        digest.update(content)
+    return digest.hexdigest()
 
 
 def _sole_catalog(templates_root: Path, prefix: str) -> Path:
@@ -50,43 +53,13 @@ class ConfigSnapshots:
             )
         self._startup_service_content = self._service_config.read_bytes()
         self._root = self._service_config.parent.parent
-        recover_config_commit(self._root)
         self._lock = asyncio.Lock()
-        self._apply_use_case = CommanderConfigApply(service, self, self._lock)
 
     def _relative(self, path: Path) -> str:
         target = path.resolve()
         if not target.is_relative_to(self._root):
             raise ValueError(f"configuration path outside snapshot root: {path}")
         return target.relative_to(self._root).as_posix()
-
-    def _target(self, name: str) -> Path:
-        relative = PurePosixPath(name)
-        if (
-            not name
-            or relative.is_absolute()
-            or not relative.parts
-            or relative.as_posix() != name
-            or any(part in (".", "..") for part in relative.parts)
-            or relative.parts[0].startswith(".")
-        ):
-            raise ValueError(f"unsafe snapshot relative_path: {name!r}")
-        target = self._root.joinpath(*relative.parts)
-        if any(
-            parent.is_symlink()
-            for parent in (target, *target.parents)
-            if parent != self._root and parent.is_relative_to(self._root)
-        ):
-            raise ValueError(f"snapshot path contains a symlink: {name}")
-        if not target.resolve().is_relative_to(self._root):
-            raise ValueError(f"snapshot path escapes configuration root: {name}")
-        return target
-
-    def _allowed(self, name: str, devices: str, service_file: str, templates_root: Path) -> bool:
-        if name in (devices, service_file):
-            return True
-        target = self._target(name)
-        return target.suffix == ".yaml" and target.is_relative_to(templates_root)
 
     def _collect(self) -> dict[str, bytes]:
         """Read service and referenced files in one cooperative shared-lock scope."""
@@ -267,17 +240,7 @@ class ConfigSnapshots:
     ) -> common_pb2.GetConfigSnapshotResponse:
         async with self._lock:
             if request.scope == common_pb2.SNAPSHOT_SCOPE_CANDIDATE:
-                candidate = self._apply_use_case.get_candidate(request.candidate_id)
-                if candidate is None:
-                    raise KeyError(request.candidate_id)
-                return common_pb2.GetConfigSnapshotResponse(
-                    snapshot_id=request.candidate_id,
-                    revision=candidate.revision,
-                    files=[
-                        self._file(name, content)
-                        for name, content in sorted(candidate.files.items())
-                    ],
-                )
+                raise ValueError("Configuration Repository owns candidate snapshots")
             if request.scope not in (
                 common_pb2.SNAPSHOT_SCOPE_DISK,
                 common_pb2.SNAPSHOT_SCOPE_RUNTIME,
@@ -319,219 +282,3 @@ class ConfigSnapshots:
                     )
             return response
 
-    def _validate_transport_files(self, document: dict[str, object]) -> None:
-        """Check deploy-time certificate files without copying private keys to snapshots."""
-        raw = document.get("security")
-        if raw is None:
-            return
-        if not isinstance(raw, dict):
-            raise ValueError("security must be a mapping")
-        paths: dict[str, Path] = {}
-        for key in ("ca_cert", "server_cert", "server_key"):
-            pathname = raw.get(key)
-            if not isinstance(pathname, str) or not pathname.strip():
-                raise ValueError(f"security.{key} pathname is required")
-            path = Path(pathname)
-            if not path.is_absolute():
-                path = self._service_config.parent / path
-            paths[key] = path.resolve(strict=True)
-            if not paths[key].is_file():
-                raise ValueError(f"security.{key} is not a file")
-        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-        context.load_verify_locations(cafile=str(paths["ca_cert"]))
-        context.load_cert_chain(
-            certfile=str(paths["server_cert"]),
-            keyfile=str(paths["server_key"]),
-        )
-
-    def _validate(self, files: dict[str, bytes]) -> None:
-        # Validate the entire candidate against an isolated copy of shared
-        # inputs, not against partly changed production files.
-        with tempfile.TemporaryDirectory(prefix="commander-config-") as directory:
-            root = Path(directory)
-            service_relative = self._relative(self._service_config)
-            for name, content in files.items():
-                path = root.joinpath(*PurePosixPath(name).parts)
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_bytes(content)
-            service_path = root.joinpath(*PurePosixPath(service_relative).parts)
-            document = yaml.safe_load(service_path.read_text(encoding="utf-8"))
-            if not isinstance(document, dict):
-                raise ValueError("candidate Commander service document must be a mapping")
-            self._validate_transport_files(document)
-            sources = document.get("config_sources")
-            if not isinstance(sources, dict):
-                raise ValueError("candidate config_sources must be a mapping")
-            # Absolute paths are valid in the deployed YAML. Resolve them against
-            # the real service directory, then map to the isolated candidate tree.
-            for section, key in (("instances", "devices"), ("templates", "root")):
-                mapping = sources.get(section)
-                if not isinstance(mapping, dict):
-                    raise ValueError(f"candidate config_sources.{section} must be a mapping")
-                pathname = mapping.get(key)
-                if not isinstance(pathname, str) or not pathname.strip():
-                    raise ValueError(f"candidate {section}.{key} pathname is required")
-                original = Path(pathname)
-                if not original.is_absolute():
-                    original = self._service_config.parent / original
-                relative = self._relative(original)
-                staged = root.joinpath(*PurePosixPath(relative).parts)
-                mapping[key] = str(staged)
-            service_path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
-            settings = load_service_settings(service_path)
-            docs = SharedDocumentLoader(
-                SharedConfigPaths(
-                    instances=settings.devices_path.parent,
-                    templates=settings.templates_root,
-                    devices_file=settings.devices_path,
-                    load_site=False,
-                    coordination_root=root,
-                )
-            ).load()
-            snapshot = build_shared_snapshot(docs)
-            _validate_unique_connections(snapshot)
-
-    async def push(
-        self, request: common_pb2.PushConfigSnapshotRequest
-    ) -> common_pb2.PushConfigSnapshotResponse:
-        files = tuple(
-            SnapshotInput(item.relative_path, bytes(item.content), item.size_bytes, item.sha256)
-            for item in request.files
-        )
-        result = await self._apply_use_case.push(files, request.expected_revision)
-        return common_pb2.PushConfigSnapshotResponse(
-            candidate_id=result.candidate_id,
-            valid=result.valid,
-            base_revision=result.base_revision,
-            validation=(
-                [
-                    common_pb2.ValidationIssue(
-                        path="candidate", code="INVALID_CONFIG", message=result.validation_message
-                    )
-                ]
-                if result.validation_message
-                else []
-            ),
-        )
-
-    def prepare_candidate(
-        self, current: dict[str, bytes], files: tuple[SnapshotInput, ...]
-    ) -> dict[str, bytes]:
-        # Verify integrity before inspecting any untrusted candidate YAML.
-        seen_paths: set[str] = set()
-        for item in files:
-            name = item.relative_path
-            self._target(name)
-            if name in seen_paths:
-                raise ValueError("duplicate SnapshotFile relative_path")
-            seen_paths.add(name)
-            content = bytes(item.content)
-            if item.size_bytes != len(content):
-                raise ValueError(f"SnapshotFile size_bytes mismatch: {name}")
-            if item.sha256 != hashlib.sha256(content).hexdigest():
-                raise ValueError(f"SnapshotFile sha256 mismatch: {name}")
-        service_name = self._relative(self._service_config)
-        settings = load_service_settings(self._service_config)
-        devices_name = self._relative(settings.devices_path)
-        additional_devices: set[str] = set()
-        additional_template_roots: list[Path] = []
-        service_update = next(
-            (item for item in files if item.relative_path == service_name),
-            None,
-        )
-        if service_update is not None:
-            try:
-                preview = yaml.safe_load(bytes(service_update.content))
-            except yaml.YAMLError as exc:
-                raise ValueError("invalid candidate service YAML") from exc
-            if not isinstance(preview, dict):
-                raise ValueError("invalid candidate service document")
-            config_sources = preview.get("config_sources")
-            if not isinstance(config_sources, dict):
-                raise ValueError("candidate config_sources is required")
-            instances = config_sources.get("instances")
-            templates = config_sources.get("templates")
-            if not isinstance(instances, dict) or not isinstance(templates, dict):
-                raise ValueError("invalid candidate config source sections")
-            device_pathname = instances.get("devices")
-            templates_pathname = templates.get("root")
-            if not isinstance(device_pathname, str) or not device_pathname.strip():
-                raise ValueError("candidate devices pathname is required")
-            if not isinstance(templates_pathname, str) or not templates_pathname.strip():
-                raise ValueError("candidate templates pathname is required")
-            next_devices = Path(device_pathname)
-            next_templates = Path(templates_pathname)
-            if not next_devices.is_absolute():
-                next_devices = self._service_config.parent / next_devices
-            if not next_templates.is_absolute():
-                next_templates = self._service_config.parent / next_templates
-            additional_devices.add(self._relative(next_devices))
-            additional_template_roots.append(next_templates.resolve())
-        candidate = dict(current)
-        for item in files:
-            name = item.relative_path
-            target = self._target(name)
-            candidate_source = name in additional_devices or any(
-                target.suffix == ".yaml" and target.is_relative_to(root)
-                for root in additional_template_roots
-            )
-            if (
-                not self._allowed(name, devices_name, service_name, settings.templates_root)
-                and not candidate_source
-            ):
-                raise ValueError(f"file is not part of Commander config sources: {name}")
-            content = bytes(item.content)
-            is_versioned_template = target.is_relative_to(settings.templates_root) or any(
-                target.is_relative_to(root) for root in additional_template_roots
-            )
-            if is_versioned_template and target.is_file() and target.read_bytes() != content:
-                raise ValueError(f"versioned template is immutable: {name}")
-            candidate[name] = content
-        return candidate
-
-    async def get_candidate_validation_error(self, files: dict[str, bytes]) -> str | None:
-        try:
-            await asyncio.to_thread(self._validate, files)
-        except (
-            ConfigError,
-            OSError,
-            RuntimeError,
-            ValueError,
-            yaml.YAMLError,
-            ssl.SSLError,
-        ) as exc:
-            return str(exc)
-        return None
-
-    def collect_files(self) -> dict[str, bytes]:
-        return self._collect()
-
-    async def validate_files(self, files: dict[str, bytes]) -> None:
-        await asyncio.to_thread(self._validate, files)
-
-    async def commit_files(
-        self, changed: dict[str, bytes], *, expected_files: dict[str, bytes]
-    ) -> None:
-        await asyncio.to_thread(
-            commit_config_files, self._root, changed, expected_files=expected_files
-        )
-
-    async def apply(
-        self, request: common_pb2.ApplyConfigSnapshotRequest
-    ) -> common_pb2.ApplyConfigSnapshotResponse:
-        outcome = await self._apply_use_case.apply(request.candidate_id, request.expected_revision)
-        return common_pb2.ApplyConfigSnapshotResponse(
-            file_commit=outcome.file_commit,
-            effective_revision=outcome.effective_revision,
-            restart_required=outcome.restart_required,
-            application_id=outcome.application_id,
-            apply_results=[
-                common_pb2.ApplicationResult(
-                    object_id=item.object_id,
-                    status=item.status,
-                    error_code=item.error_code,
-                    message=item.message,
-                )
-                for item in outcome.apply_results
-            ],
-        )
