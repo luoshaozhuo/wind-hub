@@ -93,10 +93,37 @@ def run_cli(
 
 
 def last_json(stdout: str) -> dict[str, Any]:
-    lines = [line for line in stdout.splitlines() if line.startswith("{")]
-    assert lines, f"no JSON envelope in output: {stdout!r}"
-    result: dict[str, Any] = json.loads(lines[-1])
-    return result
+    """Read the final *complete* JSON object, including multiline envelopes.
+
+    CLI prompts and logging may surround a pretty-printed object. Choose the
+    widest object ending furthest to the right so nested dictionaries are not
+    mistaken for the outer response.
+    """
+    decoder = json.JSONDecoder()
+    found: dict[str, Any] | None = None
+    best_end = -1
+    best_start = len(stdout)
+    for index, char in enumerate(stdout):
+        if char != "{":
+            continue
+        try:
+            value, length = decoder.raw_decode(stdout[index:])
+        except json.JSONDecodeError:
+            continue
+        end = index + length
+        if isinstance(value, dict) and (
+            end > best_end or (end == best_end and index < best_start)
+        ):
+            found = value
+            best_end = end
+            best_start = index
+    assert found is not None, f"no complete JSON envelope in output: {stdout!r}"
+    # A trailing partial envelope is not a valid successful CLI response.
+    # In particular, never silently return an earlier completed message.
+    remainder = stdout[best_end:]
+    if any(line.lstrip().startswith("{") for line in remainder.splitlines()):
+        raise AssertionError(f"truncated final JSON envelope: {remainder!r}")
+    return found
 
 
 def method_path(package: str, service: str, method: str) -> str:
