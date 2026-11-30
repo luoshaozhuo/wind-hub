@@ -182,8 +182,14 @@ class CommanderService:
         self._startup_fencing_enforced = True
 
     def startup_native_devices(self) -> tuple[tuple[str, str], ...]:
-        """Return the native device identities and immutable revision to fence."""
+        """Refresh native identities from the currently applied configuration."""
         manager = self.config_manager
+        self._startup_native = frozenset(
+            str(device_id)
+            for device_id, device in manager.snapshot.site.devices.items()
+            if device.enabled
+            and str(device_id) not in manager.active_settings.simulation_targets
+        )
         return tuple(
             (device_id, manager.device_revision(device_id) or "")
             for device_id in sorted(self._startup_native)
@@ -213,7 +219,9 @@ class CommanderService:
         self._fence_renewal = task
 
     def _native_fence_permits(self, device_id: str) -> bool:
-        if not self._startup_fencing_enforced or device_id not in self._startup_native:
+        if not self._startup_fencing_enforced:
+            return True
+        if device_id in self.config_manager.active_settings.simulation_targets:
             return True
         expires = self._startup_fences.get(device_id)
         return expires is not None and expires > datetime.now(UTC)
@@ -505,6 +513,7 @@ class CommanderService:
         if self._config is None or self._state not in (ServiceState.READY, ServiceState.DEGRADED):
             raise RuntimeError("service not ready")
         report = await self._config.reload()
+        self.startup_native_devices()
         self._restart_required = report.restart_required
         self._event("INFO", f"Config applied: {report.revision}")
         self._state = (
