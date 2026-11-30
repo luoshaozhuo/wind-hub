@@ -356,8 +356,8 @@ class SQLiteRepository:
         document_schema_version: int,
         schema_definition: Mapping[str, Any],
         header_definition: Mapping[str, Any],
-    ) -> None:
-        """Register a software-controlled immutable document schema."""
+    ) -> str:
+        """Register a schema, reusing an audited legacy identity after migration."""
         if not schema_ref or not config_type or document_schema_version < 1:
             raise ValueError("schema identity and version are required")
         schema_json = _canonical_json(schema_definition)
@@ -372,16 +372,25 @@ class SQLiteRepository:
             if row is not None:
                 if tuple(row) != (config_type, document_schema_version, definition_hash):
                     raise RepositoryConflictError("schema_ref is already registered differently")
-                return
+                return schema_ref
             prior = connection.execute(
                 "SELECT schema_ref, definition_sha256 FROM config_schemas "
                 "WHERE config_type = ? AND document_schema_version = ?",
                 (config_type, document_schema_version),
             ).fetchone()
             if prior is not None:
-                raise RepositoryConflictError(
-                    "document schema version already registered with a different definition"
-                )
+                if str(prior["definition_sha256"]) != definition_hash:
+                    raise RepositoryConflictError(
+                        "document schema version already registered with a different definition"
+                    )
+                # A verified v2->v3 compatibility migration preserves the old
+                # schema_ref because historic config_versions reference it.
+                # The stored definition hash is now the current approved one.
+                if config_type != "service":
+                    raise RepositoryConflictError(
+                        "different schema identity for an existing document version"
+                    )
+                return str(prior["schema_ref"])
             connection.execute(
                 "INSERT INTO config_schemas VALUES (?, ?, ?, ?, ?, ?, ?)",
                 (
@@ -394,6 +403,7 @@ class SQLiteRepository:
                     _now(),
                 ),
             )
+            return schema_ref
 
     def create_candidate(
         self,
