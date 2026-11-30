@@ -8,6 +8,7 @@ from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from time import monotonic
 from typing import Literal
+from urllib.parse import urlsplit
 
 import grpc
 
@@ -66,8 +67,6 @@ class CommanderGrpcClient(GrpcClientBase):
 
     def __init__(self, target: str, *, default_timeout: float = 5.0) -> None:
         # Commander listens only on loopback and authenticates callers by token.
-        from urllib.parse import urlsplit
-
         address = urlsplit(f"//{target}")
         if address.hostname not in {"127.0.0.1", "::1", "localhost"}:
             raise ValueError("Commander cleartext transport is permitted only on loopback")
