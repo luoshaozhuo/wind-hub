@@ -264,6 +264,11 @@ async def assemble_collector(
         # The bounded sample queue is independent of metrics.pending_capacity,
         # which design §11.4 defines as the pending Metrics-message capacity.
         telemetry=telemetry,
+        reliable_spool=(
+            Path(state_directory) / "reliable-outbox.sqlite3"
+            if messaging.get("delivery", "realtime") == "reliable"
+            else None
+        ),
     )
     registry = ProtocolRegistry()
     registry.register("ads", ADSDriver)
