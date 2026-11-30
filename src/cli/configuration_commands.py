@@ -188,17 +188,29 @@ def publish(
         client = rpc.ConfigurationRepositoryServiceStub(session.channel(service))
         metadata = session.get_rpc_metadata(service, "GetCurrentRevision")
         timeout = session.target(service).timeout
-        current = await client.GetCurrentRevision(
-            pb.GetCurrentRevisionRequest(), timeout=timeout, metadata=metadata
-        )
         operation_id = request_id or uuid.uuid4().hex
-        base_revision = _publication_base_revision(
-            request_id=request_id,
-            endpoint=session.target(service).grpc_endpoint or "",
-            documents=documents,
-            validate_only=validate_only,
-            current_revision=current.revision_id,
-        )
+        recovered = None
+        if request_id and not validate_only:
+            # Authoritative actor-scoped replay survives CLI host changes and
+            # deletion of local journal files. It never creates a new revision.
+            recovered = await client.GetPublishOperation(
+                pb.GetPublishOperationRequest(request_id=operation_id),
+                timeout=timeout,
+                metadata=session.get_rpc_metadata(service, "GetPublishOperation"),
+            )
+        if recovered is not None and recovered.found:
+            base_revision = recovered.expected_revision_id
+        else:
+            current = await client.GetCurrentRevision(
+                pb.GetCurrentRevisionRequest(), timeout=timeout, metadata=metadata
+            )
+            base_revision = _publication_base_revision(
+                request_id=request_id,
+                endpoint=session.target(service).grpc_endpoint or "",
+                documents=documents,
+                validate_only=validate_only,
+                current_revision=current.revision_id,
+            )
         staged = await client.CreateCandidate(
             pb.CreateCandidateRequest(
                 request_id=f"{operation_id}-stage",
