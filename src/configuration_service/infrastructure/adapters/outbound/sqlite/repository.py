@@ -248,6 +248,50 @@ class SQLiteRepository:
         if expected != SQLiteRepository._current_revision(connection):
             raise RevisionConflictError("repository revision changed")
 
+    def get_publish_operation(
+        self, *, actor_id: str, request_id: str
+    ) -> dict[str, Any] | None:
+        """Recover the caller's immutable Stage/Commit identity without mutation."""
+        if not actor_id or not request_id or len(request_id.encode("utf-8")) > 128:
+            raise ValueError("bounded publication request identity required")
+        with self.read() as connection:
+            row = connection.execute(
+                "SELECT response_json FROM idempotency_requests "
+                "WHERE actor_id=? AND operation='CreateCandidate' AND request_id=?",
+                (actor_id, f"{request_id}-stage"),
+            ).fetchone()
+            if row is None:
+                return None
+            staged = json.loads(row["response_json"])
+            candidate_id = staged.get("candidate_id")
+            if not isinstance(candidate_id, str) or not candidate_id:
+                raise RuntimeError("corrupt publication stage replay")
+            candidate = connection.execute(
+                "SELECT base_revision_id,manifest_sha256 FROM candidates "
+                "WHERE candidate_id=? AND owner_id=?",
+                (candidate_id, actor_id),
+            ).fetchone()
+            if candidate is None:
+                raise RuntimeError("publication stage has no immutable candidate")
+            committed = connection.execute(
+                "SELECT response_json FROM idempotency_requests "
+                "WHERE actor_id=? AND operation='PublishCandidate' AND request_id=?",
+                (actor_id, f"{request_id}-commit"),
+            ).fetchone()
+            revision_id = 0
+            if committed is not None:
+                published = json.loads(committed["response_json"])
+                revision_id = int(published["revision_id"])
+                if revision_id < 1:
+                    raise RuntimeError("corrupt publication commit replay")
+            return {
+                "candidate_id": candidate_id,
+                "expected_revision_id": int(candidate["base_revision_id"] or 0),
+                "manifest_sha256": str(candidate["manifest_sha256"]),
+                "committed": committed is not None,
+                "committed_revision_id": revision_id,
+            }
+
     @staticmethod
     def _load_replay(
         connection: sqlite3.Connection,
