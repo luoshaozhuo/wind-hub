@@ -94,6 +94,7 @@ async def start_grpc(service: CommanderService, service_config: Path) -> grpc.ai
     if native and authority is None:
         raise RuntimeError("native Commander control requires external fencing authority")
     requests = {device_id: f"startup-{uuid4().hex}" for device_id, _ in native}
+    request_revisions = dict(native)
     for device_id, revision in native:
         if not revision:
             raise RuntimeError("native device has no configuration revision")
@@ -114,6 +115,12 @@ async def start_grpc(service: CommanderService, service_config: Path) -> grpc.ai
             """Refresh all native fencing claims; failure closes that writer."""
             while True:
                 await asyncio.sleep(2.0)
+                current_native = service.startup_native_devices()
+                for device_id, revision in current_native:
+                    if request_revisions.get(device_id) != revision:
+                        requests[device_id] = f"startup-{uuid4().hex}"
+                        request_revisions[device_id] = revision
+
                 async def renew(device_id: str, revision: str) -> None:
                     try:
                         proof = await authority.verify_and_fence(
@@ -129,7 +136,7 @@ async def start_grpc(service: CommanderService, service_config: Path) -> grpc.ai
                     except Exception:
                         service.revoke_startup_fence(device_id)
 
-                await asyncio.gather(*(renew(device_id, revision) for device_id, revision in native))
+                await asyncio.gather(*(renew(device_id, revision) for device_id, revision in current_native))
 
         service.own_fencing_renewal(
             asyncio.create_task(renew_fences(), name="commander:startup-fencing")
