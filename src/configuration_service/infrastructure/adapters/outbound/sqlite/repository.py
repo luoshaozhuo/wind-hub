@@ -110,6 +110,33 @@ class SQLiteRepository:
         self._owner_fd = None
         self._database_identity = None
 
+    def _backup_before_schema_upgrade(self, source: sqlite3.Connection) -> None:
+        """Persist a consistent, verified v2 snapshot before changing definitions."""
+        destination = self._path.with_name(
+            f"{self._path.name}.before-service-schema-v3.{uuid.uuid4().hex}.sqlite3"
+        )
+        if destination.exists() or destination.is_symlink():
+            raise RuntimeError("schema migration backup destination already exists")
+        try:
+            with sqlite3.connect(destination) as snapshot:
+                source.backup(snapshot)
+                if snapshot.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+                    raise RuntimeError("schema migration backup integrity check failed")
+                if snapshot.execute("PRAGMA foreign_key_check").fetchone() is not None:
+                    raise RuntimeError("schema migration backup foreign key check failed")
+            destination.chmod(0o600)
+            with destination.open("rb") as backup_file:
+                os.fsync(backup_file.fileno())
+            directory_fd = os.open(self._path.parent, os.O_RDONLY)
+            try:
+                os.fsync(directory_fd)
+            finally:
+                os.close(directory_fd)
+            _LOG.info("Configuration pre-migration backup: %s", destination)
+        except BaseException:
+            destination.unlink(missing_ok=True)
+            raise
+
     def initialize(self) -> None:
         """Initialize or verify the database before serving requests."""
         self._acquire_owner()
@@ -119,6 +146,8 @@ class SQLiteRepository:
             previous_umask = os.umask(0o077)
             try:
                 with self._connection() as connection:
+                    if int(connection.execute("PRAGMA user_version").fetchone()[0]) == 2:
+                        self._backup_before_schema_upgrade(connection)
                     initialize_database(connection, self._application_version)
             finally:
                 os.umask(previous_umask)
