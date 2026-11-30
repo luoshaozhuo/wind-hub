@@ -123,7 +123,7 @@ class CommanderService:
         self._lifecycle_lock = asyncio.Lock()
         self._startup_fencing_enforced = False
         self._startup_native: frozenset[str] = frozenset()
-        self._startup_fences: dict[str, datetime] = {}
+        self._startup_fences: dict[str, tuple[str, datetime]] = {}
         self._fence_renewal: asyncio.Task[None] | None = None
         self._metrics = CommandMetrics()
         self._events: deque[RuntimeEvent] = deque(maxlen=1000)
@@ -207,7 +207,7 @@ class CommanderService:
             or proof.expires_at <= datetime.now(UTC)
         ):
             raise RuntimeError("startup fencing proof does not match current device")
-        self._startup_fences[proof.device_id] = proof.expires_at
+        self._startup_fences[proof.device_id] = (proof.revision, proof.expires_at)
 
     def revoke_startup_fence(self, device_id: str) -> None:
         """Immediately close native control when the authority loses continuity."""
@@ -223,8 +223,12 @@ class CommanderService:
             return True
         if device_id in self.config_manager.active_settings.simulation_targets:
             return True
-        expires = self._startup_fences.get(device_id)
-        return expires is not None and expires > datetime.now(UTC)
+        proof = self._startup_fences.get(device_id)
+        return (
+            proof is not None
+            and proof[0] == self.config_manager.device_revision(device_id)
+            and proof[1] > datetime.now(UTC)
+        )
 
     def require_all_startup_fences(self) -> None:
         if any(not self._native_fence_permits(name) for name in self._startup_native):
