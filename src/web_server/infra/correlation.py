@@ -79,7 +79,10 @@ def _request_id_send(send: Send, request_id: str) -> Send:
 
 
 class RequestIdInterceptor(grpc.aio.UnaryUnaryClientInterceptor):
-    """把当前 Request-ID 作为 metadata 附加到所有 unary 出站 RPC。"""
+    """Attach correlation identity and an optional fixed service Bearer token."""
+
+    def __init__(self, *, bearer_token: str | None = None) -> None:
+        self._bearer_token = bearer_token
 
     async def intercept_unary_unary(
         self,
@@ -88,9 +91,14 @@ class RequestIdInterceptor(grpc.aio.UnaryUnaryClientInterceptor):
         request: Any,
     ) -> Any:
         request_id = get_request_id()
-        if request_id:
+        if request_id or self._bearer_token is not None:
             metadata = list(client_call_details.metadata or [])
-            metadata.append((REQUEST_ID_HEADER, request_id))
+            if request_id:
+                metadata.append((REQUEST_ID_HEADER, request_id))
+            if self._bearer_token is not None:
+                if any(key.lower() == "authorization" for key, _ in metadata):
+                    raise ValueError("duplicate outbound Commander authorization metadata")
+                metadata.append(("authorization", f"Bearer {self._bearer_token}"))
             details: Any = _CallDetails(
                 client_call_details.method,
                 client_call_details.timeout,
