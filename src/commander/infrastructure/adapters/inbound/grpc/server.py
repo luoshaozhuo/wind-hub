@@ -408,7 +408,13 @@ class CommonRpc(common_pb2_grpc.CommonServiceServicer):
                     self._boundary.service.target_revision != self._boundary.service.active_revision
                     and self._boundary.service.target_revision
                 )
-                else ("HEALTHY" if health.ready else health.state.value)
+                else (
+                    "HEALTHY"
+                    if health.ready
+                    else "DEGRADED"
+                    if health.state.value == "READY"
+                    else health.state.value
+                )
             ),
             dependencies=[
                 common_pb2.DependencyHealth(name=name, health="HEALTHY" if healthy else "DEGRADED")
