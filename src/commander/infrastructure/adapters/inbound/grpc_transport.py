@@ -7,6 +7,7 @@ import hmac
 import os
 from collections.abc import Awaitable, Callable
 from pathlib import Path
+from uuid import uuid4
 from typing import Any
 
 import grpc
@@ -85,6 +86,26 @@ async def start_grpc(service: CommanderService, service_config: Path) -> grpc.ai
             instance_id=_text(item.get("instance_id"), "security.recovery.instance_id"),
             timeout=float(timeout_value),
         )
+    # The gRPC listener must not be bound until every native writer has an
+    # external authority-issued fencing proof. Process-local SQLite ownership
+    # is not evidence of field isolation across hosts.
+    service.enable_startup_fencing()
+    native = service.startup_native_devices()
+    if native and authority is None:
+        raise RuntimeError("native Commander control requires external fencing authority")
+    for device_id, revision in native:
+        if not revision:
+            raise RuntimeError("native device has no configuration revision")
+        assert authority is not None
+        proof = await authority.verify_and_fence(
+            device_id=device_id,
+            revision=revision,
+            caller_id="commander-startup",
+            request_id=f"startup-{uuid4().hex}",
+            attestation=b"wind-hub-startup-control-fence-v1",
+        )
+        service.record_startup_fence(proof)
+    service.require_all_startup_fences()
     register_services(server, service, permissions, snapshots, authority)
     bound = server.add_insecure_port(f"{host}:{port}")
     if not bound:
