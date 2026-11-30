@@ -121,14 +121,13 @@ class ConfigurationApplication:
             {"config_type": config_type, "version": document_schema_version, "fields": fields}
         )
         schema_ref = f"{config_type}:{document_schema_version}:{digest[:16]}"
-        self.repository.register_schema(
+        return self.repository.register_schema(
             schema_ref=schema_ref,
             config_type=config_type,
             document_schema_version=document_schema_version,
             schema_definition=fields,
             header_definition=header,
         )
-        return schema_ref
 
     def _schema_for(self, config_type: str, schema_version: int) -> dict[str, Any]:
         return self.repository.get_schema_by_type(config_type, schema_version)
