@@ -429,6 +429,10 @@ class CommanderService:
                 raise RuntimeError("recovery fencing or audit changed before release")
             # A persisted decision followed by a failed verification remains
             # blocked; repeat recovery requires fresh external fencing proof.
+            recovered_unknown = await loop.run_in_executor(
+                writer, journal.unknown_commands_for_device, device_id
+            )
+            executor.register_recovered_unknown(device_id, recovered_unknown)
             executor.release_recovered_device(device_id)
             self._event("INFO", "Commander device recovery committed", "RECOVERY_UNBLOCKED")
             return decision_id, digest
