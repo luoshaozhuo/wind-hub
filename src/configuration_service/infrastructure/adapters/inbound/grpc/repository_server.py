@@ -226,6 +226,26 @@ class RepositoryServicer(rpc.ConfigurationRepositoryServiceServicer):
             raise ValueError("invalid pagination cursor") from exc
 
     @guarded
+    def GetPublishOperation(
+        self, request: pb.GetPublishOperationRequest, context: grpc.ServicerContext
+    ) -> pb.GetPublishOperationResponse:
+        """Return only this actor's original publication identity and outcome."""
+        actor = self._actor(context, "publish")
+        row = self.app.repository.get_publish_operation(
+            actor_id=actor, request_id=request.request_id
+        )
+        if row is None:
+            return pb.GetPublishOperationResponse(found=False)
+        return pb.GetPublishOperationResponse(
+            found=True,
+            expected_revision_id=row["expected_revision_id"],
+            candidate_id=row["candidate_id"],
+            manifest_sha256=row["manifest_sha256"],
+            committed=row["committed"],
+            committed_revision_id=row["committed_revision_id"],
+        )
+
+    @guarded
     def CreateCandidate(
         self, request: pb.CreateCandidateRequest, context: grpc.ServicerContext
     ) -> pb.CreateCandidateResponse:
