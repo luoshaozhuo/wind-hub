@@ -27,7 +27,7 @@ def test_fresh_repository_initializes_atomic_directory_schema(tmp_path: Path) ->
     repository.initialize()
     try:
         with repository.read() as connection:
-            assert connection.execute("PRAGMA user_version").fetchone()[0] == 2
+            assert connection.execute("PRAGMA user_version").fetchone()[0] == 3
             tables = {
                 row[0]
                 for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
@@ -41,7 +41,7 @@ def test_fresh_repository_initializes_atomic_directory_schema(tmp_path: Path) ->
         repository.close()
 
 
-def test_empty_history_v1_database_migrates_atomically_to_v2(tmp_path: Path) -> None:
+def test_empty_history_v1_database_migrates_atomically_to_v3(tmp_path: Path) -> None:
     path = tmp_path / "empty-v1.sqlite3"
     with sqlite3.connect(path) as connection:
         connection.execute("PRAGMA foreign_keys = ON")
@@ -71,7 +71,7 @@ def test_empty_history_v1_database_migrates_atomically_to_v2(tmp_path: Path) -> 
     repository.initialize()
     try:
         with repository.read() as connection:
-            assert connection.execute("PRAGMA user_version").fetchone()[0] == 2
+            assert connection.execute("PRAGMA user_version").fetchone()[0] == 3
             tables = {
                 row[0]
                 for row in connection.execute(
@@ -79,7 +79,8 @@ def test_empty_history_v1_database_migrates_atomically_to_v2(tmp_path: Path) -> 
                     "AND name NOT LIKE 'sqlite_%'"
                 )
             }
-            # v2 directory publication tables replace the v1 candidate layout.
+            # v2 directory publication tables replace the v1 candidate layout;
+            # v3 then migrates Service schema definitions.
             assert {"revision_files", "revision_manifests", "candidate_documents"} <= tables
             assert "semantic_points" not in tables
             migrations = [
@@ -88,7 +89,7 @@ def test_empty_history_v1_database_migrates_atomically_to_v2(tmp_path: Path) -> 
                     "SELECT from_version, to_version FROM schema_migrations " "ORDER BY to_version"
                 )
             ]
-            assert migrations == [(0, 1), (1, 2)]
+            assert migrations == [(0, 1), (1, 2), (2, 3)]
             assert connection.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
             assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
         # A second initialize() is a no-op under the single-owner lock.
@@ -96,7 +97,7 @@ def test_empty_history_v1_database_migrates_atomically_to_v2(tmp_path: Path) -> 
         again = SQLiteRepository(path, application_version="test")
         again.initialize()
         with again.read() as connection:
-            assert connection.execute("PRAGMA user_version").fetchone()[0] == 2
+            assert connection.execute("PRAGMA user_version").fetchone()[0] == 3
         again.close()
     finally:
         repository.close()
