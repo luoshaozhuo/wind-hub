@@ -1,8 +1,8 @@
 <h1 class="title">wind-hub Collector 软件设计</h1>
 
-<p class="subtitle">v1_47 · 20261125 · 20261127 实现契约与验收状态校核</p>
+<p class="subtitle">v1_48 · 20261201 · Configuration/Task 统一配置设计</p>
 
-> **集中配置契约**：本模块运行时配置由独立 Configuration Service 发布并作为全局权威来源；Configuration Service 在配置发布后通过 NATS Core 广播全局修订，本模块主动通过 Configuration Repository gRPC 拉取完整闭包。模块原有本地 Get/Push/ApplyConfigSnapshot 接口不承担配置库的发布与通知职责。不引入逐模块通知 RPC；由 Configuration 广播 revision 提示，Collector 独立对账。
+> **当前目标架构（设计变更）**：Configuration Service 是 Collector 运行配置与任务期望状态唯一持久化权威；Collector 不保留本地配置快照、任务意图数据库或 `state_directory`。启动时通过 gRPC 获取 `serv_collector`、`task_collector` 及实例/点表；运行期间 Configuration 断联则按已加载的内存配置继续采集。配置更新由 CLI 显式触发 Reload，停止/启动任务须先由 Configuration 原子提交 `task_collector.enabled`，再在 Collector 安全执行。以下描述是目标设计，非已落地代码。
 
 
 <style>
@@ -751,11 +751,7 @@ System Test 必须遵守以下规定：
 
 # 3. 软件需求
 
-**实现基线与验收状态（2026-11-27）**：当前开发分支已经实现 Collector→Sink NATS SampleBatch v4、Sink→Kafka→Storage JSON v3 和 TDengine 设备宽表；现行代码权威分别为 `src/contracts/sample_batch.py`、`src/sink_service/infrastructure/adapters/outbound/kafka_wire.py`、`src/storage_service/domain/wide_record.py` 及正式 Proto。本文其他日期的“迁移目标”“尚未执行”仅为对应设计/审查阶段的历史记录，不能代替最新测试证据。`docs/audit/storage_sink_capacity_retest_20261127.md` 的跨模块功能为 11/11 PASS，Storage 30 台容量 PASS，Storage 100/300 台、Sink 600 秒容量及整体生产资格 BLOCKED；完整 DCEMS 控制闭环、三等级同时容量及 1000 台探索 NOT_RUN。不得将单项 PASS 推定为全模块生产资格。
-
-**符合性约束（2026-11-23）**：以冻结总体设计 v1_27 的职责、Service→Instances→Templates 和 Deployment 发布机制为准；正式 RPC 以 `src/contracts/*.proto` 为准。RAW/PROTOCOL 源数据边界在冻结总体设计内部存在歧义，必须保留真实来源证据；未得到明确解释前不宣称 RAW 数据能力验收通过。历史分支状态及旧接口叙述不具有规范性。
-
-**迁移基线（历史）**：NATS SampleBatch v3 已由当前 v4 实现取代，固定 Device Instance 身份、`device_type` 和 `point_table_id` 均由生产 v4 批次显式携带并在消费端校验。
+**设计目标基线（2026-12-01）**：Collector 通过 Configuration 的 SQLite 业务数据模型管理服务和任务配置，不再由本地 Deployment/YAML 多代快照或本地任务意图数据库管理。现有代码尚未完成适配，生产运行结论必须由后续测试确认。Collector 采集职责、SampleBatch 和正式 Proto 仍以已验证的协议数据契约为准。
 
 Collector
 的业务是连接现场设备，采集配置允许的动态测点，对采样值进行标准化处理并向
@@ -778,7 +774,7 @@ Collector v0_9 的业务范围，配置管理接口与 Proto 权威来源按本�
   ----------------------- ----------------------- --------------------------------------------------------
   UR-01                   设备连接与健康管理      为每个设备维护独立协议会话，监测连接并在故障后安全恢复
 
-  UR-02                   采集任务管理            每设备唯一采集实例，持久化 START/STOP 运行意图并执行启停
+  UR-02                   采集任务管理            每设备唯一采集实例，由 Configuration 持久化 START/STOP 并执行启停
 
   UR-03                   动态测点采集与标准化    以 POLL/SUBSCRIBE/LISTEN
                                                   取得动态点值并处理质量、时间、工程单位
@@ -789,8 +785,8 @@ Collector v0_9 的业务范围，配置管理接口与 Proto 权威来源按本�
   UR-05                   gRPC 服务接口实现       按 `contracts/` 已发布 Proto 实现 Collector 所需 Server
                                                   方法
 
-  UR-06                   配置快照管理            Repository 目标闭包查询、只读快照及独立激活
-                                                  区分目标、已生效和待重启；旧 Push/Apply 拒绝写入
+  UR-06                   配置获取与安全 Reload       Configuration 配置读取、内存活动态与 CLI 显式生效
+                                                  校验引用与安全边界；旧本地业务配置写入 RPC 拒绝
 
   UR-07                   数据通路诊断            分段诊断设备网络、协议采集、标准化、NATS
                                                   发布及可验证边界
@@ -915,118 +911,46 @@ flowchart TD
 
 ### 3.3.1 基本信息与触发方式
 
-```{=html}
-<p class="table-caption">
-```
-表 3-7 UR-02 基本信息
-```{=html}
-</p>
-```
-  ------------------------------------------------------------------------------------------------------------
-  字段                                内容
-  ----------------------------------- ------------------------------------------------------------------------
-  请求方（Requester）                 CLI、授权 gRPC 客户端、进程生命周期
-
-  触发方式（Trigger）                 API
-                                      触发（StartTask/StopTask）、生命周期触发（重启）、状态触发（允许恢复）
-
-  输入（Input）                       设备 ID、期望状态、有效配置版本
-
-  反馈（Response）                    任务状态、持久化结果、实际启停与未收敛原因
-
-  目标方（Destination）               设备采集运行时
-
-  业务输出（Output）                  开启或停止目标设备采集句柄
-  ------------------------------------------------------------------------------------------------------------
+| 要素 | 内容 |
+|---|---|
+| 请求方 | CLI、服务生命周期 |
+| 触发 | 用户 Start/Stop、CLI Reload、Collector 重启或设备断线恢复 |
+| 输入 | `task_collector.id`、`enabled`、期望配置修订、设备组与测点组 |
+| 反馈 | 配置提交状态、任务真实运行状态、错误或未收敛原因 |
+| 目标方 | 对应设备运行时 |
+| 业务输出 | 按已提交任务配置执行或停止采集 |
 
 ### 3.3.2 业务流程
 
-``` mermaid
+```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart TD
- A["收到目标设备 START/STOP"] --> B{"设备与版本合法?"}
- B -->|否| X["拒绝并反馈"]
- B -->|是| C["持久化设备期望状态"]
- C --> D{"持久化成功?"}
- D -->|否| X
- D -->|是| E{"期望状态"}
- E -->|STOP| F["安全停止现有采集"]
- E -->|START| G{"设备已连接?"}
- G -->|是| H["启动唯一采集句柄"]
- G -->|否| I["记录待恢复"]
- F --> J["返回持久化及实际状态"]
- H --> J
- I --> J
+    A(["CLI 发送任务启停命令"]) --> B["Configuration 校验 Task 和期望修订"]
+    B --> C{"事务提交成功?"}
+    C -->|否| X(["拒绝，不更改实际运行"])
+    C -->|是| D["调用 Collector 执行已提交的任务配置"]
+    D --> E{"设备 I/O 已安全收敛?"}
+    E -->|是| F(["返回实际状态"])
+    E -->|否| G(["返回已提交但未收敛状态"])
 ```
 
-```{=html}
-<p class="figure-caption">
-```
-图 3-2 采集任务管理业务流程
-```{=html}
-</p>
-```
+<p class="figure-caption">图 3-2 任务配置提交与安全生效</p>
+
 ### 3.3.3 业务规则
 
-```{=html}
-<p class="table-caption">
-```
-表 3-8 UR-02 业务规则与功能要求
-```{=html}
-</p>
-```
-  ------------------------------------------------------------------------------------------------------------------
-  编号                                要求
-  ----------------------------------- ------------------------------------------------------------------------------
-  R-01                                每台启用 Device 唯一对应一个采集 Task
-                                      Instance，任务使用该设备完整配置动态点表；多设备可引用同一 CollectorTaskDefinition。
-
-  R-02                                desired_state 只允许 START/STOP，运行实际状态与期望状态分开报告。
-
-  R-03                                任务手动启停应先持久化对应设备实例配置，再执行；持久化失败不得改变实际意图。
-
-  R-04                                START 且设备断线时允许实际 STOPPED，待 Watchdog 成功恢复；STOP
-                                      无论重启、热更新或重连均不得复活。
-
-  R-05                                同设备 Start/Stop/Reload/Watchdog 必须串行裁决；每个运行实例最多一个采集句柄。
-
-  R-06                                禁止 Task Definition
-                                      自动拆成多个设备内采集任务；不修改共享模板以完成单台启停。
-  ------------------------------------------------------------------------------------------------------------------
+- `task_collector.enabled` 是唯一持久化任务期望状态：`1` 对应 START，`0` 对应 STOP；Collector 的实际状态只保存在运行内存。
+- Configuration 独占 SQLite 写入，执行原子提交和修订冲突检查；Collector 不直接改数据库，不维护本地 `task_intents.sqlite3`。
+- 一个 Collector 可以执行多条 Task；同一设备不得存在重叠且同时启用的采集句柄。设备会话可由多个采集计划共享，但协议 I/O 必须串行或可信隔离。
+- STOP 在配置持久化成功后禁止 Watchdog 自动恢复；START 设备断连时允许暂未运行，成功重连后依最新内存期望状态恢复。
+- 配置提交成功但设备操作失败时明确报告 **已提交 / 未收敛**；不能把请求接受当作实际启停成功。进程崩溃后重新从 Configuration 读取当前期望状态。
 
 ### 3.3.4 关键约束
 
-```{=html}
-<p class="table-caption">
-```
-表 3-9 UR-02 非功能约束
-```{=html}
-</p>
-```
-  ------------------------------------------------------------------------------------------------------------------------------
-  类别                                约束要求
-  ----------------------------------- ------------------------------------------------------------------------------------------
-  性能与资源                          任务控制须支持幂等、版本冲突保护、任务取消及资源安全释放；不为停止命令保留隐式自动重启。
-
-  可靠性与安全                        操作超时不等于底层 I/O 已结束；涉及协议资源的恢复遵守
-                                      §6.8。服务配置及诊断证据不得泄露认证秘密。
-  ------------------------------------------------------------------------------------------------------------------------------
-
-```{=html}
-<p class="table-caption">
-```
-表 3-10 UR-02 故障及处理
-```{=html}
-</p>
-```
-  ----------------------------------------------------------------------------------------------------------------------------------
-  故障                                处理要求
-  ----------------------------------- ----------------------------------------------------------------------------------------------
-  不合法输入或依赖故障                持久化成功而运行失败时保留新意图并返回未收敛状态；底层句柄无法安全关闭时禁止创建重叠新句柄。
-
-  超时、取消或状态未知                仅在涉及在途协议 I/O 或配置事务时保留原操作的安全所有权；结果不确定时必须报告
-                                      UNKNOWN，且不得宣称成功。
-  ----------------------------------------------------------------------------------------------------------------------------------
+| 类别 | 可验证要求 |
+|---|---|
+| 一致性 | 事务失败、修订冲突时不得执行；成功后按已提交修订执行 |
+| 资源安全 | 未结束的协议 I/O 不得因取消 Task 而释放冲突资源或创建重叠句柄 |
+| 故障恢复 | Configuration 离线时拒绝新任务写入，既有内存采集保持；进程重启依赖 Configuration 在线 |
 
 ## 3.4 UR-03 动态测点采集与标准化
 
@@ -1369,119 +1293,45 @@ flowchart TD
                                       UNKNOWN，且不得宣称成功。
   ------------------------------------------------------------------------------------------------------------------------
 
-## 3.7 UR-06 配置快照管理
+## 3.7 UR-06 配置获取与安全 Reload
 
 ### 3.7.1 基本信息与触发方式
 
-```{=html}
-<p class="table-caption">
-```
-表 3-27 UR-06 基本信息
-```{=html}
-</p>
-```
-  ------------------------------------------------------------------------------------------
-  字段                                内容
-  ----------------------------------- ------------------------------------------------------
-  请求方（Requester）                 CLI、授权配置管理客户端
-
-  触发方式（Trigger）                 API
-                                      触发（Repository 广播、周期对账、只读 Get）、生命周期触发（启动配置恢复）
-
-  输入（Input）                       Repository 已发布精确闭包、只读 Get 请求及目标/活动版本信息
-
-  反馈（Response）                    目标闭包验证结果、设备级生效与待重启状态
-
-  目标方（Destination）               Collector 配置与设备运行时
-
-  业务输出（Output）                  安全加载已发布闭包，增量更新受影响设备
-  ------------------------------------------------------------------------------------------
+| 要素 | 内容 |
+|---|---|
+| 请求方 | CLI、Collector 进程启动 |
+| 触发 | 启动时获取配置；CLI 显式 Reload；不订阅 NATS 配置广播 |
+| 输入 | Configuration Endpoint、`service_id`、配置修订及完整引用对象 |
+| 反馈 | 配置校验、活动修订、重启要求和受影响设备实际结果 |
+| 输出 | 生效的内存配置与采集计划 |
 
 ### 3.7.2 业务流程
 
 ```mermaid
+%%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart TD
-  A["Configuration Repository 发布修订"] --> B["Collector 读取所选 Service 闭包"]
-  B --> C{"版本、哈希与权限有效?"}
-  C -->|否| X["保留旧活动配置并报错"]
-  C -->|是| D{"可安全热更新?"}
-  D -->|否| E["报告 RESTART_REQUIRED"]
-  D -->|是| F["在设备安全边界切换采集计划"]
-  F --> G["报告目标、活动版本与设备状态"]
+    A(["启动或显式 Reload"]) --> B["从 Configuration gRPC 读取配置闭包"]
+    B --> C{"完整校验通过?"}
+    C -->|否| X["启动失败或保留现有内存配置"]
+    C -->|是| D{"是否涉及不可热更字段?"}
+    D -->|是| R["返回 RESTART_REQUIRED，保留旧运行参数"]
+    D -->|否| E["受影响设备安全边界切换"]
+    E --> F["返回已生效修订与设备状态"]
 ```
 
-```{=html}
-<p class="figure-caption">
-```
-图 3-6 配置快照管理业务流程
-```{=html}
-</p>
-```
+<p class="figure-caption">图 3-6 Collector 配置获取与显式生效</p>
+
 ### 3.7.3 业务规则
 
-```{=html}
-<p class="table-caption">
-```
-表 3-28 UR-06 业务规则与功能要求
-```{=html}
-</p>
-```
-  ------------------------------------------------------------------------------------------------------------------------------
-  编号                                要求
-  ----------------------------------- ------------------------------------------------------------------------------------------
-  R-01                                配置由 Configuration 完整发布，Collector 仅查询目标闭包、校验并独立生效；不本地提交业务文件。
-
-  R-02                                Get 返回可辨认的正式/实际生效快照与版本；CLI 本地执行 diff，无需 Collector 单列差异 RPC。
-
-  R-03                                取得 Repository 已选版本与完整闭包，校验模板精确引用后仅按安全边界切换采集计划。
-
-  R-04                                Service `collector.yaml` 的变化仅保存并报告 RESTART_REQUIRED，当前进程继续运行旧值。
-
-  R-05                                Instance 配置或切换被引用模板版本后，仅更新实际受影响设备；已发布模板版本不可就地改写。
-
-  R-06                                Repository 目标闭包生效与 Start/Stop/Watchdog 共享设备级同步，保证 STOP 不复活、无旧句柄重新注册。
-
-  R-07                                Repository 目标闭包、内存实际版本及各设备应用状态应独立报告，不能把部分成功说成全部成功。
-
-  R-08                                Service 通过实例逻辑身份声明 site/devices/tasks；Deployment 为每个实例确定版本，Device.model 保留固定 ID/版本；不得读取默认路径或直接引用 Template 根目录。
-
-  R-09                                启动、Repository 精确闭包查询、广播对账、崩溃恢复均按同一引用图解析；Service 静态参数变化需重启，旧 Push/Apply 不得写入业务配置。
-  ------------------------------------------------------------------------------------------------------------------------------
+- `serv_collector`、`task_collector`、`inst_device`、`inst_dev_ext_*`、`dev_model`、`pt_*`、`inst_broker` 构成运行配置闭包，全部通过 Configuration Service 获取。
+- Collector 仅持有当前活动配置的**内存副本**，不持久化配置快照、不生成候选池和配置活动指针。
+- 启动时 Configuration 不可用、引用缺失或校验失败则启动失败；运行期断联继续使用已生效内存配置。
+- Reload 完整校验失败保留旧内存配置；受影响设备安全切换，不能在一个采样事件内混用新旧点表。
+- 静态参数变更返回 `RESTART_REQUIRED`；不依赖配置变化广播或周期自动对账。业务任务启停按 UR-02 由 Configuration 先提交。
 
 ### 3.7.4 关键约束
 
-```{=html}
-<p class="table-caption">
-```
-表 3-29 UR-06 非功能约束
-```{=html}
-</p>
-```
-  ------------------------------------------------------------------------------------
-  类别                                约束要求
-  ----------------------------------- ------------------------------------------------
-  性能与资源                          Repository 保证发布 CAS 与候选资源限额；Collector 仅串行调和已发布闭包；敏感配置脱敏；引导路径及引用必须受控，禁止路径穿越与符号链接逃逸。
-
-  可靠性与安全                        操作超时不等于底层 I/O
-                                      已结束；涉及协议资源的恢复遵守
-                                      §6.8。服务配置及诊断证据不得泄露认证秘密。
-  ------------------------------------------------------------------------------------
-
-```{=html}
-<p class="table-caption">
-```
-表 3-30 UR-06 故障及处理
-```{=html}
-</p>
-```
-  --------------------------------------------------------------------------------------------------------------------------------
-  故障                                处理要求
-  ----------------------------------- --------------------------------------------------------------------------------------------
-  不合法输入或依赖故障                候选过期或冲突拒绝；写盘失败不动现有有效配置；局部应用失败保留目标版本与逐设备待收敛证据。
-
-  超时、取消或状态未知                仅在涉及在途协议 I/O 或配置事务时保留原操作的安全所有权；结果不确定时必须报告
-                                      UNKNOWN，且不得宣称成功。
-  --------------------------------------------------------------------------------------------------------------------------------
+配置提交者是 Configuration，Collector 不执行持久化业务配置发布。Reload 与 Start/Stop、Watchdog 在同一设备安全边界串行协调；多设备局部失败须逐设备报告，不可伪报全局完成。
 
 ## 3.8 UR-07 数据通路诊断
 
@@ -1765,8 +1615,7 @@ flowchart TD
 
   Metrics 待发容量                            120 条 满后淘汰最旧待发统计消息，不允许无界增长
 
-  Repository 发布候选          配额、TTL 与 CAS 均由 Configuration 管理；Collector 不创建本地业务候选或执行 Push/Apply
-                                          3600 s TTL 
+  Configuration 事务                        所有 Task 持久化、修订冲突检查由 Configuration 执行；Collector 只读取和执行
 
   设备运行实例                           每设备 1 个 任一时刻最多一个采集句柄；旧 I/O
                                                      未安全结束或隔离前禁止创建冲突句柄
@@ -1847,7 +1696,7 @@ flowchart LR
   UC-01   连接现场设备并保持会话可用         UR-01、UR-02
   UC-02   启动、停止设备采集并维持运行意图   UR-02、UR-03
   UC-03   从现场完整采样并发布 NATS          UR-03、UR-04
-  UC-04   获取、推送并应用配置快照           UR-01、UR-02、UR-06
+  UC-04   获取并应用统一配置           UR-01、UR-02、UR-06
   UC-05   诊断设备到 NATS 的实际链路         UR-03、UR-04、UR-07
   UC-06   查看采集与发布指标                 UR-08
   UC-07   通过正式 gRPC 管理和查询服务       UR-05、UR-06、UR-07、UR-08
@@ -1864,7 +1713,7 @@ flowchart LR
   UR-03   UC-02、UC-03、UC-05、UC-08   采集、主动读取、诊断与恢复
   UR-04   UC-03、UC-05、UC-08          发布、链路诊断与重启恢复
   UR-05   UC-07                        正式 RPC 主流程、边界、异常
-  UR-06   UC-04、UC-07                 快照生命周期与接口行为
+  UR-06   UC-04、UC-07                 配置获取与 Reload 及接口行为
   UR-07   UC-05、UC-07                 数据通路诊断与接口行为
   UR-08   UC-06、UC-07                 指标查询与接口行为
 
@@ -1919,7 +1768,7 @@ flowchart TD
 A["选择设备并请求 START/STOP"] --> B["校验设备与版本"]
 B --> C{"可以保存意图?"}
 C -->|否| X["拒绝并保持原状态"]
-C -->|是| D["持久化期望状态"]
+C -->|是| D["由 Configuration 持久化期望状态"]
 D --> E{"START 还是 STOP?"}
 E -->|START| F["连接可用则启动唯一采集句柄"]
 E -->|STOP| G["安全关闭句柄并禁止恢复"]
@@ -2022,54 +1871,32 @@ H --> I["区分明确确认、失败与未知"]
   UC-03-S03 异常与恢复                设备故障、重连、NATS 断开及恢复、发布未确认
   ----------------------------------------------------------------------------------
 
-## 4.6 UC-04 获取并应用 Repository 已选配置
+## 4.6 UC-04 获取配置并安全 Reload
 
 ```mermaid
+%%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart TD
-  A["启动、广播或周期对账"] --> B["GetServiceConfigBundle 查询固定闭包"]
-  B --> C{"内容和语义验证通过?"}
-  C -->|否| X["保留当前活动闭包并报告失败"]
-  C -->|是| D{"允许热更新?"}
-  D -->|否| E["等待重启"]
-  D -->|是| F["逐设备安全切换并维护在途语义"]
-  F --> G["报告目标/活动修订及对象结果"]
+    A(["启动或 CLI 发起 Reload"]) --> B["从 Configuration 读取当前配置"]
+    B --> C{"数据与引用完整?"}
+    C -->|否| X["启动失败或保持旧内存配置"]
+    C -->|是| D{"需要服务重启?"}
+    D -->|是| R["报告 RESTART_REQUIRED"]
+    D -->|否| E["设备级安全切换与报告"]
 ```
 
-```{=html}
-<p class="figure-caption">
-```
-图 4-5 UC-04 业务活动图
-```{=html}
-</p>
-```
-```{=html}
-<p class="table-caption">
-```
-表 4-5 UC-04 用例说明与规定场景
-```{=html}
-</p>
-```
-  --------------------------------------------------------------------------------------
-  要素                                内容
-  ----------------------------------- --------------------------------------------------
-  参与者                              CLI、授权运维客户端
+<p class="figure-caption">图 4-5 UC-04 读取、校验和安全生效配置</p>
 
-  业务目标                            确保 Repository 已发布目标与 Collector 当前活动闭包独立且可观测
-
-  前置条件                            服务 gRPC 端口可达且有配置权限
-
-  主要异常                            Schema 错误、依赖缺失、版本冲突、局部生效失败
-
-  后置条件                            服务级待重启，设备级最小影响热更，文件状态可查询
-
-  关联需求                            UR-01、UR-02、UR-06
-
-  UC-04-S01 主流程                    Repository 完整闭包校验与独立增量生效
-
-  UC-04-S02 关键边界                  版本冲突、依赖缺失、模板精确版本、Service 待重启
-
-  UC-04-S03 异常与恢复                精确引用丢失、下载失败、部分设备生效失败、断连后状态查询
-  --------------------------------------------------------------------------------------
+| 要素 | 说明 |
+|---|---|
+| 参与者 | CLI、Configuration Service |
+| 业务目标 | 启动加载完整配置、显式 Reload 并维持采集安全 |
+| 前置条件 | Configuration 可达，服务身份明确，数据库引用完整 |
+| 异常 | 断联、引用缺失、配置校验失败、需重启、设备局部切换失败 |
+| 后置条件 | 记录内存实际修订，失败不得覆盖已生效配置 |
+| 关联需求 | UR-01、UR-02、UR-06 |
+| UC-04-S01 | 启动获取并校验业务闭包 |
+| UC-04-S02 | 更新后手动 Reload 或返回 RESTART_REQUIRED |
+| UC-04-S03 | Configuration 断联、设备切换异常与旧值保持 |
 
 ## 4.7 UC-05 诊断设备到 NATS 的实际链路
 
@@ -2217,10 +2044,10 @@ A["进程管理器启动 Collector"] --> B["校验配置和依赖引用"]
 B --> C{"有效?"}
 C -->|否| X["报告启动失败"]
 C -->|是| D["初始化设备、发布器和 gRPC"]
-D --> E["按持久化意图恢复 START 实例"]
+D --> E["按 Configuration 已提交 Task 状态恢复 START 实例"]
 E --> F{"关闭或异常发生?"}
 F -->|正常关闭| G["拒绝新业务并逆序安全退出"]
-F -->|异常重启| H["重新读取持久化配置"]
+F -->|异常重启| H["向 Configuration 重新获取配置"]
 H --> E
 ```
 
@@ -2301,74 +2128,37 @@ flowchart TB
 是实例、运行意图及采集句柄的所有者；`AcquisitionEngine`
 统一处理数据；`CollectorRuntime` 只做总体协调。
 
-**组件责任划分。** `CollectorTaskControl` 在 Application 中串行协调期望状态变更、磁盘版本 CAS 和配置生效；YAML 设备覆盖字段修改由 Infrastructure Config Adapter 实现。配置源目录身份的 YAML 比较亦由 Infrastructure 实现，并通过回调注入 Application 配置管理器。采集身份及组批由 `BatchBuilder` 负责，NATS Adapter 负责发布与 PubAck。只读诊断由 Application `CollectorDiagnostics` 组织 NETWORK、PROTOCOL、ACQUISITION、NATS、BOUNDARY 五个阶段；TCP 可达性探针、Publisher 只读传输证据分别通过 Outbound Port 提供，gRPC Adapter 仅完成认证和 Proto 结果映射。
+**组件责任划分。** `CollectorTaskControl` 在 Application 中串行协调期望状态变更、Configuration 提交后配置生效；设备配置不在 Collector 本地修改，由 Configuration 持久化。配置数据闭包的校验由 Infrastructure 实现，并通过回调注入 Application 配置管理器。采集身份及组批由 `BatchBuilder` 负责，NATS Adapter 负责发布与 PubAck。只读诊断由 Application `CollectorDiagnostics` 组织 NETWORK、PROTOCOL、ACQUISITION、NATS、BOUNDARY 五个阶段；TCP 可达性探针、Publisher 只读传输证据分别通过 Outbound Port 提供，gRPC Adapter 仅完成认证和 Proto 结果映射。
 
 ## 5.2 对象关系与采集机制
 
-```{=html}
-<p class="figure-caption">
-```
-图 5-2 设备与采集对象关系（单设备单任务目标）
-```{=html}
-</p>
-```
-``` mermaid
-%%{init: {"class": {"useMaxWidth": true}}}%%
-classDiagram
-  class Device {
-    +device_id
-    +endpoint
-  }
-  class CollectorDeviceSession {
-    +connect()
-    +read()
-    +start_acquisition()
-    +close()
-  }
-  class TaskDefinition {
-    +task_id
-    +point_group
-  }
-  class TaskInstance {
-    +instance_id
-    +device_id
-    +state
-  }
-  class AcquisitionHandle {
-    <<interface>>
-    +close()
-  }
-  Device "1" --> "1" CollectorDeviceSession : 会话
-  CollectorTaskDefinition "1" --> "0..*" TaskInstance : 复用
-  Device "1" --> "1" TaskInstance : 唯一实例
-  TaskInstance "1" --> "0..1" AcquisitionHandle : RUNNING 时持有
+```mermaid
+%%{init: {"er": {"useMaxWidth": true}}}%%
+erDiagram
+    serv_configuration ||--o{ serv_collector : provides
+    inst_broker ||--o{ serv_collector : used_by
+    serv_collector ||--o{ task_collector : executes
+    dev_farm ||--o{ task_collector : scopes
+    dev_group ||--o{ task_collector : selects
+    pt_group ||--o{ task_collector : selects
+    dev_model ||--o{ inst_device : models
+    pt_table ||--o{ dev_model : point_table
 ```
 
-每个启用 Device 仅对应一个采集 Task Instance，多个设备可共享版本化
-CollectorTaskDefinition；对应实例的 desired_state
-由实例配置持久化。完整配置规定见第 11 章。
+<p class="figure-caption">图 5-2 Collector 业务配置实体关系</p>
 
-```{=html}
-<p class="figure-caption">
-```
-图 5-3 三种采集机制与统一数据入口
-```{=html}
-</p>
-```
-``` mermaid
+每条 `task_collector` 选择一个设备组与测点组，实际设备通过 `inst_device`、`dev_model` 和 `pt_*` 解析。配置模型是任务定义；一个采集任务可覆盖多台设备，每台设备的会话和实际运行状态由 Collector 在内存管理。
+
+```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart LR
-  POLL["POLL<br/>Modbus / ADS 轮询"] --> V["采样值、质量与时间"]
-  SUB["SUBSCRIBE<br/>ADS Notification"] --> V
-  LISTEN["LISTEN<br/>IEC104 自发上送"] --> V
-  V --> E["AcquisitionEngine"]
-  E --> P["SamplePublisher"]
+    POLL["POLL：定时读取"] --> E["采样值、质量和时间"]
+    SUB["SUBSCRIBE：原生通知"] --> E
+    LISTEN["LISTEN：自发上送"] --> E
+    E --> P["BatchBuilder / NATS 发布"]
 ```
 
-静态信息不进入采集链路。Delivery
-的筛选、重采样与输出策略属于独立服务职责。
-
-------------------------------------------------------------------------
+<p class="figure-caption">图 5-3 三种采集机制的统一消息出口</p>
 
 ## 5.3 状态模型与责任
 
@@ -2378,7 +2168,7 @@ flowchart LR
 
 ## 5.4 核心逻辑协作
 
-配置提交后按设备执行增量收敛；每台设备独立记录 `effective_revision`
+配置由 CLI 显式 Reload 后按设备执行增量收敛；每台设备独立记录 `effective_revision`
 和失败原因，整体状态不可掩盖部分失败。
 
 # 6. 进程视图
@@ -2451,10 +2241,10 @@ flowchart TB
   轮询慢于采样周期             `PollingAcquisitionHandle` 同实例串行                      不重入、不形成补采风暴
                                fixed-rate；超期跳过多余时隙                               
 
-  热重载与连接/订阅恢复交叉    Repository 修订应用串行化；受影响设备加独立更新门闩，并与             无旧句柄残留；不触碰未受影响设备；STOP
+  显式 Reload 与连接/订阅恢复交叉    配置应用串行化；受影响设备加独立更新门闩，并与             无旧句柄残留；不触碰未受影响设备；STOP
                                Watchdog、Task 启停协调                                    不复活
 
-  并发配置 Apply 与 Task 启停  写入携带                                                   无覆盖更新、丢失状态或重复启停
+  并发 Reload 与 Task 启停  Configuration 提交携带                                                   无覆盖更新、丢失状态或重复启停
                                expected_version；全量校验并原子持久化；同设备序列化应用   
 
   多设备增量应用时单设备失败   每设备独立执行并记录 applied_version、错误与待收敛状态     不影响其他设备；可识别局部成功
@@ -2490,8 +2280,8 @@ sequenceDiagram
   participant P as SamplePublisher
   participant T as TaskRuntime
   participant G as gRPC Server
-  M->>M: 最小引导提供 deployment_id/service_id，查询完整目标闭包
-  M->>M: 查询 Deployment → 解析 Service / Instance / Template 固定版本闭包
+  M->>M: 引导提供 Configuration Endpoint + service_id
+  M->>M: gRPC 查询 serv_collector、task_collector 与关联对象
   M->>M: 校验引用图、装配／日志／线程池／信号
   M->>A: start()
   opt ADS 已配置
@@ -2503,7 +2293,7 @@ sequenceDiagram
   R->>P: open()
   Note over P: 后台连接 NATS；不等待可用
   R->>T: sync_instances()
-  Note over T: 按持久化 desired_state 初始化
+  Note over T: 按 task_collector.enabled 初始化
   opt 期望状态为 START
     T->>T: 启动全部期望 START 且连接可用的采集实例
   end
@@ -2577,57 +2367,40 @@ sequenceDiagram
   end
 ```
 
-## 6.5 Task 期望状态及持久化
+## 6.5 Task 期望状态与统一持久化
 
-Task 的静态定义位于 Collector 专属 `collector_tasks` Instance，`desired_state: START | STOP` 是该不可变配置版本的默认意图。外部 CLI/gRPC 手动启停不得修改设备实例 YAML 或已发布 Task Instance；运行控制记录由 Collector 本地受控存储持久化（键包括 Task ID 与当前 Task Instance 版本）。手动意图优先于当前版本的默认值，重启后继续有效。Deployment 改为新的 Task Instance 版本后，原版本手动覆盖失效，以新版本所声明期望状态重新收敛。
+任务期望状态的唯一持久化权威是 Configuration 数据库的 `task_collector.enabled`。Collector 不保留 `task_intents.sqlite3`、配置多代快照或本地运行意图覆盖文件。实际设备连接、调度、订阅和最近错误属于**进程内状态**，重启后重新构建。
 
-| 场景 | 处理 |
+| 场景 | 执行规则 |
 |---|---|
-| 首次启动/重启 | 解析当前 Deployment 选定 Task Instance，叠加同版本已持久化控制意图 |
-| 手动 Start/Stop | 权限及预期修订检查 → 原子持久化运行意图 → 安全执行；持久化失败不得执行 |
-| 设备断线和 Watchdog | 保留有效意图；只恢复 START 的设备任务，STOP 不复活 |
-| Device group 迁移 | 安全停止并释放旧任务所属资源，再启动新组调度，禁止双采集 |
-| 切换 Task Instance 版本 | 废弃旧版本覆盖意图，以新版本 desired_state 为准，保留审计记录 |
-| 执行失败 | 返回未收敛与明确错误，不将已接纳意图误报为实际运行 |
+| 首次启动/重启 | 必须成功读取 Configuration 当前 `serv_collector`、`task_collector` 与依赖对象，否则启动失败 |
+| 用户 Start/Stop | CLI 请求 Configuration 事务提交 `enabled`，成功后触发 Collector 应用；失败不更改运行 |
+| 设备断线 | 不修改 `enabled`；Watchdog 仅恢复内存期望为 START 的设备 |
+| 运行期 Configuration 断联 | 继续执行已有采集，不自动变更任何持久化状态 |
+| 显式 Reload | 全量校验闭包，按安全边界切换，失败保留旧内存配置 |
+| 进程崩溃 | 不依赖本地缓存恢复，Docker 重启后重新连接 Configuration |
 
-**Reliable 来源事件原子接纳。** Reliable 模式同一来源采集事件经组批得到的全部子批必须在有界队列中一次性接纳；当剩余容量不足时，在配置的等待上限内等待空位，仍不足则整体拒绝，不得发布前缀后向调用方返回拒绝。整个事件的全部子批超过队列容量上限时应整体拒绝。成功接纳后，JetStream PubAck 重试仍复用原始身份，不重新生成 batch_id 或 sample_id。
-
-采样身份与组批策略由 Application 的 `BatchBuilder` 管理：对同一个采集批次检查点 ID 唯一性，生成不可变 `sample_id`/`batch_id`，按样本数量和传输字节上限切分；切分后的身份在 NATS 发送重试期间不得重新生成。NATS 出站 Adapter 仅管理有界队列、传输连接、PubAck、重试和传输指标。
-
-`StartTask`、`StopTask` 响应在已持久化但实际应用失败时，`accepted=true` 仅表示期望状态已经接纳；`error_code=APPLY_FAILED` 并附应用失败原因。不得将已知应用失败误报为 `CONVERGENCE_PENDING`，亦不得将期望状态接纳等同实际设备启停成功。
-
-**持久化先于执行；持久化成功不等于操作收敛**，目的是防止 Stop
-已生效但进程突然退出后重启又按旧 START
-自动启动。若写入失败，不执行目标操作；若写入成功、实际操作失败，保留新期望状态并报告未收敛。并发手动操作须以
-`OperationRequest.expected_revision` 防止丢失更新；`OperationRequest.id`
-为 Task ID；操作控制保存在本地运行意图存储，不得改写发布版本。
-
-```{=html}
-<p class="figure-caption">
+```mermaid
+%%{init: {"sequence": {"useMaxWidth": true}}}%%
+sequenceDiagram
+    participant CLI
+    participant CFG as Configuration
+    participant COL as Collector
+    CLI->>CFG: 设置 task_collector.enabled（带期望修订）
+    alt 写入失败
+        CFG-->>CLI: 事务失败/冲突
+    else 提交成功
+        CFG-->>CLI: 新配置修订
+        CLI->>COL: 显式应用已提交任务/Reload
+        COL->>CFG: 获取新任务配置
+        COL->>COL: 设备 I/O 安全边界执行
+        COL-->>CLI: 实际状态或未收敛原因
+    end
 ```
-图 6-6 Task 期望状态持久化及恢复
-```{=html}
-</p>
-```
-``` mermaid
-%%{init: {"flowchart": {"useMaxWidth": true}}}%%
-flowchart TD
-  A["加载设备的有效 desired_state"] --> B{"START?"}
-  B -->|否| C["STOP：不创建采集句柄"]
-  B -->|是| D{"设备连接可用?"}
-  D -->|是| E["创建句柄，实际 RUNNING"]
-  D -->|否| F["实际 STOPPED，等待 Watchdog"]
-  F --> G["Watchdog 重连成功"]
-  G --> A
-  E --> H["手动 Stop 请求"]
-  H --> I["持久化 Task 运行意图 STOP"]
-  I --> Q{"旧 I/O 已安全结束?"}
-  Q -->|否| X["STOPPING / ISOLATED：保留底层所有权"]
-  Q -->|是| C
-  C --> J["手动 Start 请求"]
-  J --> K["持久化 Task 运行意图 START"]
-  K --> A
-```
+
+<p class="figure-caption">图 6-6 Task 期望状态提交与运行状态收敛</p>
+
+**提交成功不等于实际执行成功。** 若无法安全关闭旧协议 I/O，保持资源所有权并报告未收敛；不能返回虚假的 RUNNING/STOPPED。
 
 ## 6.6 Watchdog：自动恢复机制
 
@@ -2747,7 +2520,7 @@ flowchart LR
 安全收敛或可信隔离 → 关闭旧句柄 → 建立会话 → 原子读取最新持久化
 desired_state → 仅对 START 重建采集句柄。无法证明底层安全时维持
 ISOLATED，必要时人工处理；禁止无界创建重连连接。服务启动失败做逆序清理；退出超时必须暴露未释放资源，不能声明全部资源已释放。文件更新、Start/Stop、Watchdog
-在设备级互斥，并统一以最终已提交配置 revision 决定状态，防止旧候选恢复
+在设备级互斥，并统一以 Configuration 最终已提交 Task 状态决定恢复
 STOP 的任务。
 
 # 7. 开发视图
@@ -2826,7 +2599,7 @@ Collector gRPC 入站与 Publisher 出站统一通过 `infrastructure/adapters/i
 
 **DFD 与 Adapter 对应关系**：设备/协议 Server → Core `ProtocolPort` 的 ADS、Modbus TCP、IEC104 Driver → Collector Application 采集和批次组织 → PublisherPort → Infrastructure NATS Core/JetStream Publisher → Sink。采集业务调度属于 Collector，协议 Driver 不承担采集周期、发布确认或 Sink 交付责任。Realtime Publish 表示发往 NATS Core，Reliable Publish 表示 JetStream PubAck，均不等于 Sink 下游交付确认。
 
-Collector 的配置快照仅接受 `templates/{protocols,device_models,point_tables,tasks}/<文件名>.yaml` 扁平模板路径；旧嵌套模板目录不再属于有效配置闭包。`assembly.py` 负责驱动装配，不得把协议 SDK 实现复制进 Collector Application，也不改变已可复用的 Core Driver。
+Collector 不从本地模板目录读取配置；由 Configuration 返回有效关联数据。`assembly.py` 负责驱动装配，不得把协议 SDK 实现复制进 Collector Application，也不改变已可复用的 Core Driver。
 
 ## 7.3 静态依赖与公共能力复用
 
@@ -2836,60 +2609,22 @@ Collector；`ScalarValue` 统一使用 Core 权威编解码，不在 Collector
 
 # 8. 物理视图（部署视图）
 
-Collector 为独立服务进程，可由 CLI process 后端
-或 containerd/iSulad 容器进程管理器启动；不将容器作为协议会话或采集任务的逻辑所有者。部署参数必须区分现场设备网络、控制/管理
-gRPC 网络与 NATS
-消息网络，跨网段可达性由实际现场网络提供，不假定全部设备与服务位于一张网卡或同一主机。
+Collector 为独立 Docker 容器进程，gRPC 服务通过 `serv_collector.hostname:port` 被其他业务模块发现；配置查询通过 Configuration Service 完成。工业设备目标地址来自 `inst_device.ip:port`，不使用设备 hostname。NATS 的服务器地址来自 `inst_broker.hostname:port`，Collector 通过 `serv_collector.broker_id` 引用。服务监听地址由 `bind_host` 指定。
 
-``` mermaid
+```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart LR
- subgraph F["现场工业网络"]
-   PLC["PLC / 协议 Server"]
- end
- subgraph H["Collector 部署节点"]
-   C["Collector 独立进程"]
-   CFG["Deployment 选版本，Service → Instance → Template 固定依赖"]
-   CFG --> C
- end
- CLI["管理客户端 / CLI"] <-->|"内部 gRPC"| C
- PLC <-->|"ADS / Modbus TCP / IEC104"| C
- C -->|"NATS / JetStream"| N["NATS 服务节点"]
- N --> S["Sink Service"]
+    CLI["CLI 容器"] -->|"启动/管理"| COL["Collector 容器"]
+    COL -->|"gRPC 读取业务配置"| CFG["Configuration 容器"]
+    CFG <-->|"SQLite 事务"| DB[("统一配置数据库")]
+    COL <-->|"工业协议 IP/端口"| DEV["现场设备"]
+    COL -->|"NATS/JetStream"| B["inst_broker 指定的 Broker"]
+    B --> SINK["Sink 容器"]
 ```
 
-```{=html}
-<p class="figure-caption">
-```
-图 8-1 Collector 逻辑部署与外部依赖图
-```{=html}
-</p>
-```
-```{=html}
-<p class="table-caption">
-```
-表 8-1 部署依赖与故障域
-```{=html}
-</p>
-```
-  -----------------------------------------------------------------------------------------------------------
-  节点/依赖               职责                               故障及隔离
-  ----------------------- ---------------------------------- ------------------------------------------------
-  Collector 进程          设备连接、采集、状态、gRPC、发布   异常退出由外部进程管理器重启；按持久化意图恢复
+<p class="figure-caption">图 8-1 Collector 目标部署与配置来源</p>
 
-  现场协议 Server         数据来源和连接目标                 单设备故障独立隔离；不影响其他设备
-
-  NATS / JetStream        原始样本、指标消息的中间件         中断不应停止设备采集；Collector 不承诺本地补发
-
-  Sink Service            下游 Delivery 和历史入库           不由 Collector 管理生命周期、配置和最终消费
-
-  配置文件                三类配置及不可变模板版本           缺失引用拒绝生效；写入需原子提交
-
-  CLI / 管理端            通过正式 Proto 请求管理与诊断      不得直连 Collector 内部内存对象
-  -----------------------------------------------------------------------------------------------------------
-
-部署必须校验实际网络地址、端口、权限、时钟同步、文件挂载及密钥保护。不得以
-mock NATS 或模拟协议端口的测试结果替代要求真实外部依赖的 System 验收。
+Collector 不挂载业务配置快照的持久化 Volume，不设置 `--state-directory`；日志由容器运行时收集。配置服务离线时新进程不可启动，但已运行实例不因短暂断联停止采集。容器崩溃恢复取决于 Configuration 可用性和部署的重启策略。
 
 # 9. 对外接口与通信契约
 
@@ -2927,7 +2662,7 @@ RPC**，均需按接口实现，不把诊断或配置拆为私有服务。Proto
   `GetCapabilities(Empty) → GetCapabilitiesResponse`                                返回实际已实现 RPC、协议和能力；不得公布未实现能力                                             UR-05 / UC-07     §9；Descriptor +
                                                                                                                                                                                                      System
 
-  `GetConfigSnapshot(GetConfigSnapshotRequest) → GetConfigSnapshotResponse`         提供受权只读快照及运行状态；历史 DISK/CANDIDATE 不得作为本地业务配置提交权威         UR-06 / UC-04     §11；System
+  `GetConfigSnapshot(GetConfigSnapshotRequest) → GetConfigSnapshotResponse`         提供受权只读快照及运行状态；只读取内存活动配置，不提供本地持久化快照         UR-06 / UC-04     §11；System
 
   `PushConfigSnapshot(PushConfigSnapshotRequest) → PushConfigSnapshotResponse`      历史 Common RPC；业务配置修改必须拒绝，旧说明：校验 `files[]` 和 `expected_revision`，返回                                                    UR-06 / UC-04     §11；System
                                                                                     `candidate_id`、`valid`、问题、基线版本；不改变正式文件/运行时                                                   
@@ -3024,11 +2759,11 @@ START/STOP，必须与同设备连接生命周期及后台采集协调。`Interr
                           不提供时采用已生效设备地址；主动总召与采集监听及同会话操作按协议安全规则串行或隔离   表示明确收到的结果，`missing_point_ids`
                                                                                                                不得伪造数值；超时可部分成功，`error_code` 必须能区分超时与协议失败
 
-  `GetConfigSnapshot`     只读返回经授权且真实存在的运行配置快照；其业务目标版本以 Repository 为准。              `revision` 表示可证明的选定 scope；未生效的目标不得冒充活动状态。
+  `GetConfigSnapshot`     只读返回经授权且真实存在的运行配置快照；当前权威配置以 Configuration 为准。              `revision` 表示可证明的选定 scope；未生效的目标不得冒充活动状态。
 
-  `PushConfigSnapshot`    历史 Common RPC；Repository 托管业务配置必须明确拒绝写入。                              不修改正式文件、运行配置或生成有效业务 candidate_id。
+  `PushConfigSnapshot`    历史 Common RPC；Configuration 托管业务配置必须明确拒绝写入。                              不修改正式文件、运行配置或生成有效业务 candidate_id。
 
-  `ApplyConfigSnapshot`   历史 Common RPC；不允许在 Collector 本地提交或激活 Repository 托管配置。              返回明确拒绝；Proto 保留的 file_commit/application_id 不构成写入授权。
+  `ApplyConfigSnapshot`   历史 Common RPC；不允许在 Collector 本地提交或激活 Configuration 托管配置。              返回明确拒绝；Proto 保留的 file_commit/application_id 不构成写入授权。
 
     `GetMetrics`            `scope` 仅允许约定的服务/设备/任务等范围，`window_ms` 必须为支持的窗口；不允许通过   无可信数据的指标**不列入 metrics**，不得返回伪 0；服务端不额外返回未在
                           query 驱动采样                                                                       Proto 声明的 `valid` 字段
@@ -3091,10 +2826,7 @@ Collector 的 Server 实现责任。实现中如发现 `common.proto`
 
 ## 10.2 设备恢复与任务意图
 
-`desired_state` 是选定 Collector Task Instance 的版本化默认意图；手动 START/STOP 只更新按 task_id 和当前 Task Instance 版本隔离的本地持久运行覆盖，不修改设备实例配置或历史 YAML。Watchdog
-负责断线发现与连接恢复，按最新配置仅恢复 START，STOP 不复活；当同步阻塞
-I/O
-发生超时，继续跟踪安全结束，不在旧句柄未安全释放时重建冲突资源。连接恢复不等于采集恢复，成功恢复以第一条有效样本及采集状态为准。
+`task_collector.enabled` 定义唯一由 Configuration 持久化期望状态。Collector 将其加载为内存 Task 期望并管理实际 `RUNNING/STOPPED/FAULTED/ISOLATED` 等状态。手动 START/STOP 先经过 Configuration 原子更新、再安全应用；Watchdog 只根据当前已加载的内存任务意图恢复设备，不能独立写 SQLite。发生同步阻塞 I/O 超时必须继续跟踪到底层安全结束或可信隔离后才能释放和重建连接。
 
 ## 10.3 采样数据完整性
 
@@ -3106,11 +2838,11 @@ Collector 由 Core 协议驱动得到原生解码标量、质量和时间，不�
 
 Collector Task Instance 用 `group` 选择 Device Instance 中属于该组的设备集合；再逐台依据固定 DeviceModel/PointTable 解析 `device_type` 与 `point_table_id`；采集任务启动/热更时生成不可变采集计划并固定这些身份，禁止配置切换时将不同 PointTable 的数据混入同一批。若 PointTable、BusinessPoint 或 Units 的解释语义改变，应先发布新且不可变的 PointTable ID，再在采集安全边界切换计划。全局 Configuration `revision_id` 只用于运行配置生效和审计，**不进入采样数据包**；也不生成 `data_version`。
 
-当前 `src/contracts/sample_batch.py` 与 Collector BatchBuilder 发送严格 v4，并包含 `device_type` / `point_table_id`；重试及分批仍须维持样本身份和不可变历史解释规则。重发不改 `batch_id`、`sample_id` 与点表身份；任何无法解析的点表引用不得以最新版本猜测。
+截至当前代码基线，`src/contracts/sample_batch.py` 与 Collector BatchBuilder 发送严格 v4，并包含 `device_type` / `point_table_id`；重试及分批仍须维持样本身份和不可变历史解释规则。重发不改 `batch_id`、`sample_id` 与点表身份；任何无法解析的点表引用不得以最新版本猜测。
 
 ## 10.4 NATS 投递及可靠性边界
 
-当前正式来源载荷为同步 SampleBatch v4，v3 仅是迁移前历史基线。历史 Schema v2 仅是迁移审计，不可据此重新构造当前消息；`config_revision_id` 不进入 SampleBatch。采集计划依据 Deployment→Service→Instance→Template 精确闭包，所有历史 PointTable 身份不可从“当前最新”推断。
+当前正式来源载荷为同步 SampleBatch v4，v3 仅是迁移前历史基线。历史 Schema v2 仅是迁移审计，不可据此重新构造当前消息；`config_revision_id` 不进入 SampleBatch。采集计划依据 Configuration 中 `serv_collector`、`task_collector`、`inst_device` 与 `pt_*` 的有效关联数据，所有历史 PointTable 身份不可从“当前最新”推断。
 
 Realtime NATS Publish 返回仅表示本机提交；Reliable 以 JetStream PubAck 表示 Broker 确认。旧 v3 为迁移前历史基线；当前 v4 按 Contracts §11.6 携带固定 device_config_id、point_table_id、device_type 和统一 sample_time，每个同步设备采样事件独立成批，历史完整行超限不得拆分。当前未提供本地持久化队列，崩溃后内存未确认批次可能丢失；未知与确定失败分别计数。Sink 负责目标确认，Collector 不将 PubAck 解释为目标入库成功。
 
@@ -3145,224 +2877,56 @@ Metrics 及事件表达。任何缓存均有上限及过期规则，NATS
 
 # 11. 配置与动态生效
 
-### 配置身份、发布及活动版本（最终契约）
-- **不可变配置身份**：`config_type + config_id + file_version`；`schema_version` 为结构版本，`file_version` 为内容版本；同身份同版本的字节及依赖不可改写。Deployment 文件本身也应有唯一不可变身份、`file_version`、`schema_version`。
-- **Service 的实例引用**：`config_sources.instances.<role>: <config_id>`；角色只用于服务业务解析，不形成 Template 直接引用。Deployment 的 `instances` 选择应按 `config_type/config_id` 作为复合键，不因文件路径和目录扫描选择版本。多个 Service 可以依赖同一实例；相同逻辑身份在一个部署修订内仅对应一个版本。
-- **Deployment**：包含 `deployment_id`、`services` 的 Service ID/版本映射和 `instances` 的类型/ID/版本映射；由 CLI 一次完整目录发布，Repository 校验后在同一原子提交中将该部署的活动选择指针改为所发布清单。不存在单独二次激活操作和逐模块通知调用；只发布未被清单引用的 Template/Instance 文件不会使运行实例变更。多个部署域互不干扰。
-- **有效闭包**：以 `deployment_id + service_id` 查询 Deployment 选定的 Service、其直接 Instance、Instance 的固定 Template 依赖以及任何被固定引用的单位/业务点。统一按确定性路径顺序计算闭包摘要；全局仓库修订只作为查询/事件游标，不得与服务有效闭包的状态字段混淆。
-- **target_revision / active_revision**：两者类型与算法相同，均为服务有效闭包的确定性摘要（推荐 SHA-256 十六进制），而不是 repository 的 `revision_id` 或单独 YAML 的 `file_version`。成功热更新或重启并完整应用目标后两者相等；部分应用保持旧的 active_revision，同时报告可用的逐资源诊断信息。服务停机不宣称处于活动状态。
-- **更新策略**：配置快照先完整获取、校验、持久缓存；Service 判断热更与静态字段。一个不允许混用的依赖单元应原子替换或整体延期，不能把新的 PointTable 与旧控制映射拼接。广播丢失由启动/重连/周期查询补偿；重复、乱序通知不得回退到旧目标。
-- **启动与回退**：重启按 Deployment 最新目标解析，失败时不报告 READY；可回滚 Deployment 至旧不可变版本（仍经过正常全量发布/CAS）。禁止默认用最新推荐版本代替引用丢失。
+## 11.1 配置身份、数据源与启动入口
 
-### Collector Task / Device Group 最终配置 Schema（目标）
-人工启停通过已有 Collector 管理 RPC 更新本地持久化运行意图，键为 `task_id + collector_tasks.file_version`，优先于该版本的 `desired_state`；重启恢复同版本的覆盖状态。当 Deployment 选定新的 Collector Task Instance 版本时，该任务的旧版本覆盖状态失效，以新版本 `desired_state` 重新协调。控制记录写入失败不改变实际意图；不写入已发布的 Instance YAML。
-```yaml
-# configs/instances/device_farm-a_v1.4.0.yaml（关键字段摘录）
-schema_version: 1
-file_version: "1.4.0"
-devices:
-  GW01:
-    group: turbine
-    model: {id: wtg_gw2mw, version: "1.4.0"}
-    endpoint: {host: 127.0.0.1, port: 801}
-  TZ01:
-    group: turbine
-    model: {id: wtg_tz2mw, version: "1.3.0"}
-    endpoint: {host: 127.0.0.1, port: 1502}
+Collector 只接受以下最小引导：`configuration_endpoint`（配置服务 DNS 主机名与端口）、`service_id`（`serv_collector.id`）。启动配置可由 CLI/Docker 环境或显式参数传入，不包含设备列表、Task YAML 根目录、NATS Broker URI 或持久化缓存目录。
+
+```text
+python -m collector --configuration-endpoint configuration:51060 --service-id collector-realtime
 ```
-```yaml
-# configs/instances/collector_tasks_farm-a_v1.0.0.yaml
-schema_version: 1
-file_version: "1.0.0"
-tasks:
-  turbine_all:
-    group: turbine
-    point_group: all
-    interval_ms: 1000
-    desired_state: STOP
-```
-```yaml
-# Collector Service 的 Instance 逻辑身份
-config_sources:
-  instances:
-    site: example_site
-    devices: farm-a
-    tasks: farm-a
-```
-`group` 是 Device **Instance** 的采集归组属性，不属于 Device Model；一个设备至多一个 `group`；Collector Task 的 `group` 必须在本服务所选设备集内非空且唯一归属，禁止多个 Task 同时采集同一设备。任务期望状态随 Collector Task Instance 版本持久化，运行时实际状态不写入不可变配置。现有 CLI 手动启停接口需明确其控制意图持久化与 Deployment 的关系；不得直接改写已发布 YAML。迁移设备组必须按设备停止旧任务、确认后才启动新任务；失败可恢复到旧的有效采集计划。
 
+以上为**目标启动接口**，目前代码入口仍使用 `--config`、`--state-directory`、`--collector-id` 等旧参数，需要后续生产代码整改，不能将示例视为已实现。
 
+## 11.2 Configuration 数据模型对应关系
 
-### 2026-11-21 Deployment 与模块配置应用约束（规范性修订）
-统一采用 Service → Instances → Templates；Service 只引用 Instance 的逻辑身份，不能再使用 config_sources.templates.root 或在 Service 里指定 Instance 的具体版本。Deployment 按部署域选择各 Service/Instance 版本；Instance 显式固定 Template 版本。旧版 Service 直接引用 Template 的写法已退役，不构成现行配置契约。
-CLI 全量发布后 Configuration 保存版本和目标 Deployment 并广播修订；服务启动、收到广播、周期对账时自行获取验证目标有效闭包。能热更新则安全切换，不能则保持旧运行值等待重启；配置应用失败不得丢失已生效配置。报告 target_revision 与 active_revision 两个完整有效闭包标识；仅全部收敛时二者一致。
-
-Task 不再定义在 Device Model，也不独立作为 templates/tasks；采集任务定义属于 Collector 专属 Instance（逻辑身份如 collector-tasks-a），由 Collector Service 通过 config_sources.instances.tasks 引用。共享 Device Instance 增加 group 字段，Collector 的 Task 按 group 选择设备。设备模型只描述设备属性能力；group 是实例分组属性，不与模型绑定。一个 Collector 采集范围内每设备同一时刻至多由一个 Task 负责；任务重分组先停止旧采集再启动新采集，保持采样批次内映射一致。Task 与 Device 的版本均由 Deployment 选择；同版本 Service 在 Task 或 Device 变更时可以热更新。旧 task_template_id、task_version 引用链需在配置、实现、Fixture 和测试中集中迁移。
-
-
-
-**配置与数据契约：**当前按 Contracts SampleBatch v4 和固定 Configuration 闭包运行；v3 仅为迁移前历史基线。Reliable Publish 以 JetStream PubAck 记账，不代替目标确认。batch_id/sample_id 进入队列前确定，重投保持不变；合法零 Delivery 匹配不改变采样语义。
-
-## 11.1 三类配置与所有权
-
-Collector Service 定义运行参数及 site、devices、tasks 三类 Instance 的**逻辑身份**；Deployment 为每一 Instance 选择具体版本；Device Instance 固定引用设备模型等不可变 Template。Collector 不读取 Service 直接指定的 Template 根目录，也不按文件名扫描“最新版本”。
-
-| 类别 | 位置 | 选择规则 |
+| 对象 | 权威表 | Collector 使用方式 |
 |---|---|---|
-| Service | `configs/services/` | Deployment 固定版本，配置中只含 Instance 逻辑 ID |
-| Site / Device | `configs/instances/` | Deployment 固定版本；Device 含 `group` |
-| Collector Tasks | `configs/instances/` | Deployment 固定版本，Task 通过 `group` 匹配 Device |
-| Template | `configs/templates/` | 仅由 Instance / 固定模板依赖引用，不允许 Service 直接引用 |
+| 服务实例和性能参数 | `serv_collector` | 按 `id` 获取运行参数、Broker 引用和 gRPC 监听参数 |
+| 采集任务及启停状态 | `task_collector` | 按 `collector_id` 获取全部任务及 `enabled` |
+| 设备地址及分组 | `inst_device` | 读取 `ip`、`port`、`farm_id`、`model_id`、`group` |
+| 协议设备扩展 | `inst_dev_ext_ads`、`inst_dev_ext_modbus`、`inst_dev_ext_iec104` | 按协议与设备 ID 读取连接参数 |
+| 设备型号与点表 | `dev_model`、`pt_table`、`pt_member`、`pt_point`、`pt_point_ext_*`、`pt_point_group` | 解析采集点身份和协议地址 |
+| NATS 消息 Broker | `inst_broker` | `serv_collector.broker_id` 的目标地址；每 Collector 一个 Broker |
+| 配置服务地址 | CLI/启动环境 | 仅供首次连接 Configuration，数据库内无需自举发现 |
 
-```mermaid
-flowchart TD
- D["Deployment"] --> S["Collector Service"]
- D --> I["Device / Site / Task Instances"]
- S -->|"逻辑身份"| I
- I -->|"固定版本"| T["Device Model / Protocol / PointTable Templates"]
- I --> R["Collector Runtime"]
- T --> R
-```
+一个 Collector 可执行多条 `task_collector`；Task 只描述选择范围和采集周期，不承载服务配置。`task_collector_view` 用于查询，不作为任务写入对象。
 
-Service 的 Instance 角色缺失、Deployment 缺少逻辑身份版本、Template 引用无效、闭包哈希错误时均拒绝启用目标；不能用本地默认路径和推荐版本回退。
+## 11.3 启停与 Reload 契约
 
-## 11.2 版本、引用及覆盖
+- 启动必须从 Configuration 获取所有必需配置并校验引用和冲突，任一关键缺失拒绝 READY；不回退到磁盘历史配置。
+- 当前活动配置仅在内存保存。运行中 Configuration 断联，保留已生效配置继续采集，不接收新的任务配置变更。
+- CLI 的任务启停先由 Configuration 事务更新 `task_collector.enabled`，带期望修订保护；成功后再显式通知 Collector 通过 gRPC 获取已提交配置并执行。
+- Reload 先验证整份目标配置闭包；如网络读取或校验失败，保留旧内存状态。需重启的静态运行参数标记 `RESTART_REQUIRED`，不强制热更新。
+- 设备级停采、重连、Reload 与旧在途协议 I/O 使用相同的互斥和安全所有权规则。每个采样事件固定其创建时的配置解释身份，禁止混合不同 PointTable。
+- 不进行 NATS 修订广播、自动订阅、周期修订对账；NATS 仅用于采样数据及现有 Metrics 发布。
 
-- `schema_version` 表示结构契约，`file_version` 表示不可变内容版本；同逻辑身份同版本内容不许改写。
-- Device Instance 通过精确的 Device Model ID/版本引用其协议与点表链；Device Model 中禁止 Task 定义、Collector Task Instance 引用及采集组属性。
-- 设备 `group` 是单值字符串；Collector Task Instance 包含 `tasks.<task_id>.group`、`interval_ms`、`desired_state`。同一 Collector 内两个活动任务不能对同一 Device 并发采集。
-- Task 的默认期望状态由 Task Instance 决定；同版本的 CLI 持久化运行意图优先，版本切换时旧覆盖失效；实际状态由 Collector Runtime 管理，不修改已发布 YAML。新部署目标覆盖既有控制意图时须按受控规则协调并记录。
-- Device 组变更通过新版本 Device Instance 发布，Collector 在设备级安全点先停止旧计划再启动新计划；失败不得重复采集或混用点表版本。
-- Unit、BusinessPoint、PointTable 的历史语义继续按固定版本依赖处理，禁止静默使用推荐最新版本。
+## 11.4 禁止保留的旧机制
 
-### 规范示例
-```yaml
-schema_version: 1
-file_version: "1.2.0"
-devices:
-  WT01:
-    group: fast
-    model: {id: turbine_a, version: "1.2.0"}
-    endpoint: {host: 192.168.1.101}
-```
+不再创建或访问 `state_directory`、`.owner.lock`、`CURRENT`、`generations/`、`candidates/`、`receipts/`、`task_intents.sqlite3` 及旧 Deployment 版本文件来决定运行配置；不提供本地 Push/Apply 业务配置提交，不按本地模板目录或文件版本扫描选择设备配置。旧 Common Proto 仍包含配置快照相关方法时，调用方必须拒绝不允许的写操作；统一接口清理属于后续 Contracts/生产代码适配范围。
 
-## 11.3 Core 配置校验链路
+## 11.5 启动、配置、任务操作和故障验收
 
-```mermaid
-flowchart TD
- A["读取部署目标 Service 身份"] --> B["Deployment 解析 Service + Instance 版本"]
- B --> C["按 Instance 固定版本引用加载 Templates"]
- C --> D{"闭包 SHA / Schema / 引用图是否有效?"}
- D -->|否| X["拒绝目标，保留有效运行计划"]
- D -->|是| E["计算目标闭包摘要"]
- E --> F{"可热更新?"}
- F -->|是| G["设备级安全点更新"]
- F -->|否| H["等待重启"]
- G --> I["完全收敛后报告 active_revision"]
-```
-
-校验必须无副作用；启动、通知对账、重试、回滚复用相同解析规则。以 `config_type/config_id/file_version` 验证引用，拒绝循环、重复身份、缺失版本和内容冲突。
-
-## 11.4 Service 配置与 Metrics
-
-本节为 Collector Service 的目标 Schema 示例，真实运行 Service 版本由 Deployment 选择，且 Service 只含 Instance 逻辑身份；不再从进程 `--config` 文件路径推断业务配置根目录。
-
-```yaml
-schema_version: 1
-file_version: 1.0.0
-config_sources:
-  instances:
-    site: farm-a
-    devices: farm-a
-    tasks: farm-a
-service_id: collector-realtime
-runtime:
-  shutdown_timeout: 30
-  connect_timeout: 10
-  read_timeout: 5
-  thread_pool:
-    max_workers: 32
-watchdog:
-  interval: 5
-  health_timeout: 1
-messaging:
-  servers:
-    - nats://127.0.0.1:4222
-  delivery: realtime
-  max_staleness_ms: 500
-metrics:
-  enabled: true
-  windows: [60, 300, 3600]
-  publish_interval: 60
-  max_staleness: 300
-  event_capacity: 1000
-  pending_capacity: 120
-```
-
-Metrics
-只保留当前状态、进程累计值、滚动窗口和有限待发布内存；不落本地数据库。`max_staleness`
-从**固定统计窗口结束时间**起算，过期丢弃并计数；队列满优先淘汰最旧的待发布统计消息；进程重启缓存丢失，Sink
-不得把缺失窗口当成零异常。`metrics` 发布使用独立
-Subject；固定窗口快照须携带 `collector_id`、`boot_id`、窗口
-ID、起止时间及 schema 版本，供下游幂等归档。
-
-## 11.5 Repository 配置读取与生效一致性
-
-唯一业务配置发布入口为 CLI→Configuration Repository 的 CreateCandidate/PublishCandidate 完整目录事务。Collector 的 GetConfigSnapshot 仅作受控只读诊断；Common PushConfigSnapshot/ApplyConfigSnapshot 必须拒绝 Repository 管理的业务配置写入，不允许修改 Device、Task、Service 或 Template 的已发布字节。
-
-Collector 启动、重启、收到修订广播或周期对账时调用 GetServiceConfigBundle(deployment_id,service_id,revision_id=0) 获取已选择的 Service/Instance/Template 完整闭包，验证哈希与 PointTable 身份后在安全采集边界应用；设备采集计划和在途消息固定原 PointTable，不能混用新旧解释。不能安全热更的字段只报告待重启，失败保留原活动配置。target_revision/active_revision 分别来自所选完整闭包与真实活动闭包，不使用本地 Push/Apply candidate_id 代替。
-
-```mermaid
-flowchart TD
-  A["Configuration 发布并广播修订"] --> B["Collector 查询精确 Service 闭包"]
-  B --> C{"版本与哈希全部通过?"}
-  C -->|否| D["保留旧活动闭包并报告失败"]
-  C -->|是| E{"允许安全热更新?"}
-  E -->|否| F["标记 RESTART_REQUIRED"]
-  E -->|是| G["按设备安全切换采集计划"]
-  G --> H["报告目标/活动版本及对象结果"]
-```
-
-<p class="figure-caption">图 11-3 Collector 目标配置独立生效流程</p>
-
-## 11.6 配置示例与版本契约
-
-Instance 必须以不可变模板 ID+版本精确引用；Service 只声明其所需 Instance 的逻辑身份；所选版本由 Deployment 确定，任何模板已发布版本不能原地重写。`configs/instances/device_farm-a_v1.4.0.yaml`
-的设备运行意图仅由本设备实例覆盖，手动 STOP
-不修改共享模板。设备实例示例见第 11.2 节，服务配置示例见第 11.4
-节。上述示例字段为设计约束，具体字段名须与项目当前配置 Schema
-一致，不能无验证直接作为已运行配置宣称。
-
-## 11.7 全量发布与 Collector 运行应用的一致性
-
-Task 的 group 在选定 Device Instance 内形成确定设备集；人工 Start/Stop 的运行意图键绑定 Task ID 与当前 Task Instance file_version，不得修改不可变 YAML，切换新的 Task Instance 版本时旧覆盖失效。
-
-完整配置目录的唯一原子发布权威是 Configuration Repository 的 CreateCandidate/PublishCandidate。Collector 不写入业务共享配置文件，不管理第二套候选 manifest，也不执行本地 Push/Apply 业务配置提交。收到 wh.config.changed 广播或到达周期对账时，调用 GetServiceConfigBundle(deployment_id,service_id,revision_id=0) 取得所选 Service、Instance、Template 和历史单位/业务目录精确闭包。
-
-服务在持有完整文件哈希、目标闭包摘要和有效采集计划后判断能否安全热更；涉及静态监听或不可安全切换的参数须报告 RESTART_REQUIRED。在途数据仍绑定原 PointTable ID；设备计划按安全切换边界原子调整，禁止将旧新点表样本混成同一批。失败保留先前活动闭包，并分别报告 target_revision、active_revision、错误和待重启状态。
-
-Common PushConfigSnapshot/ApplyConfigSnapshot 如仍存在于旧 Proto 或实现，仅作为历史兼容性问题供代码专题删除/拒绝，不能再授予业务配置写入权限。全局发布失败时其他模块当前活动配置不受影响；某一个模块加载失败不能回滚已发布 Revision。
-
-## 11.8 Repository 修订与运行版本收敛
-
-Configuration Repository 是业务配置唯一的持久化写入方，候选暂存、原子发布、全局 CAS、历史追溯及文件不可变性均由其负责。Collector 不保留可独立发布业务配置的 Push/Apply 本地候选池或业务配置提交事务；旧 Common PushConfigSnapshot/ApplyConfigSnapshot 不能写入业务配置。但 `src/collector/infrastructure/config/snapshot_repository.py` 为离线可信恢复保存 candidate、generations 和 CURRENT 等本地运行快照元数据，此缓存不具有 Repository 发布权威。
-
-Collector 以最小引导的 deployment_id/service_id 查询 `GetServiceConfigBundle(deployment_id,service_id,revision_id=0)`，验证已发布闭包的身份、固定版本、内容摘要、设备/任务关联与权限。收到广播、周期对账和进程重启时采用同一查询路径；不按本地模板根或最大版本号搜索。完整目标闭包合法后按设备采集安全边界增量应用；不能安全热更的 Service 字段保持旧活动值并报告 `RESTART_REQUIRED`。
-
-`target_revision` 表示 Repository 当前选择的完整目标闭包，`active_revision` 表示 Collector 实际使用并经确认的完整活动闭包；部分设备失败分别报告逐对象结果，不能将未完全生效的目标错误标记为全局活动版本。旧采集任务、在途样本和尚未关闭的工业句柄保持原版本身份直到安全结束。手动 Start/Stop 是独立运行意图，不改写不可变 Device/Task YAML；Watchdog 与配置更新按设备串行协调，不能使 STOP 意外复活。
-
-## 11.9 GW2MW BusinessPoint 单射迁移与采集层不变量（v1_42）
-
-Collector 不解释标准 BusinessPoint；源设备 ADS `point_id`、协议解码值、质量、源时间戳及固定 `point_table_id` 原样进入 SampleBatch。将 `point_table_ads_wtg_gw2mw_v1.1.0` 升级为候选 `point_table_ads_wtg_gw2mw_v1.2.0` 不得导致 Collector 将源 ID 替换为业务 ID，也不得把新 BusinessPoint 类型/单位转换提前到采集侧。
-
-| 选择对象 | 原版本 | 候选版本 | 约束 |
-|---|---|---|---|
-| DeviceModel | `wtg_gw2mw@1.4.0` | `wtg_gw2mw@1.5.0` | 固定引用新 PointTable |
-| PointTable | `ads_wtg_gw2mw@1.1.0` | `ads_wtg_gw2mw@1.2.0` | 源 111 个 Point ID 与 ADS Symbol 不变 |
-| Device Instance | `farm-a@1.4.0` | `farm-a@1.5.0` | GW01～GW05 引用新型号，其他设备不受影响 |
-| Deployment | `prod-a@1.3.0` | `prod-a@1.4.0` | 候选，不自动激活 |
-
-运行时每个采集 Task 只能使用已经验证、完整且不可变的设备/PointTable 闭包；生产变更必须按统一 Configuration Deployment 切换规则原子应用，不能让同一批次混合不同 `point_table_id`。历史批次继续引用 1.1.0 的完整历史解释闭包，不允许因新候选版本出现而重写或猜测。111/111 BusinessPoint 唯一仅属于候选结构性质，OEM 真实物理语义及类型/比例/读写权限仍需现场确认，未确认不可用于生产 BUSINESS 派发。
+| 场景 | 预期结果 |
+|---|---|
+| Configuration 在线、引用完整 | 启动成功，按 Task `enabled` 建立采集计划 |
+| Configuration 启动前不可达 | 启动失败，不读取本地快照 |
+| Configuration 运行期间断联 | 保持已有采集，无自动配置切换 |
+| CLI 提交任务失败 | Collector 不执行变更 |
+| CLI 提交成功、设备执行失败 | 配置已提交，返回未收敛，运行状态真实 |
+| Reload 配置校验失败 | 保留旧内存有效配置 |
+| 服务静态参数变更 | 返回 `RESTART_REQUIRED`，由 CLI 决定重启 |
+| 设备断线 | Watchdog 仅恢复仍启用的 Task，旧 I/O 安全收敛后才重连 |
+| Collector 重启 | 重新连接 Configuration，忽略任何本地历史状态 |
 
 # 12. 外部适配与集成契约
 
@@ -3607,7 +3171,7 @@ tests/src/collector/
   test_task_runtime.py                   component      reliability      concurrency,   单设备唯一句柄、启停与 Watchdog 竞争
                                                                          recovery       
 
-  test_config_candidate.py               component      reliability,     boundary,      Repository 候选发布与本模块生效分离、旧 Push/Apply 拒绝、版本/权限
+  test_config_candidate.py               component      reliability,     boundary,      Configuration Task 事务提交与 Collector 生效分离、旧 Push/Apply 拒绝、版本/权限
                                                         security         concurrency    
 
   test_publisher.py                      component      reliability      timeout,       realtime/reliable 确认、丢弃与背压
@@ -3632,7 +3196,7 @@ tests/src/collector/
   test_collector_acquisition_system.py   system         reliability,     boundary, load UC-03 三采集模式、真实 NATS 发布
                                                         performance                     
 
-  test_collector_config_system.py        system         reliability,     concurrency,   UC-04 完整快照事务、增量更新、待重启
+  test_collector_config_system.py        system         reliability,     concurrency,   UC-04 Configuration 完整配置读取、增量应用、待重启
                                                         security         recovery       
 
   test_collector_diagnose_system.py      system         security         boundary,      UC-05 真实分段诊断、空计划与权限
@@ -3688,7 +3252,7 @@ P95/P99、CPU/RSS/线程、NATS
   `test_collector_protocol_io_system.py`         system         reliability     timeout/recovery    三协议实际读取/订阅/监听，取消后未收敛 I/O
                                                                                                     所有权及安全释放
 
-  `test_collector_snapshot_atomic_system.py`     system         reliability     failure/recovery    全快照 staged files/manifest
+  `test_collector_snapshot_atomic_system.py`     system         reliability     failure/recovery    Configuration 获取失败、内存配置保持
                                                                                                     提交失败不出现半新半旧；提交成功但设备应用失败分别反馈
 
   `test_collector_metrics_semantics_system.py`   system         observability   boundary/recovery   无样本不报零、窗口数据不错误聚合、NATS 断开及重启缺口
@@ -3798,94 +3362,37 @@ UC。以下状态均为 `NOT_RUN`，不表示实现失败或通过。
                                                                                                                       `recovery`                 I/O；结果需由真实入口证实                                          依赖；NOT_RUN
   ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
-### 14.5.2.1 配置引用图专项 System Test（UC-04、UC-08）
+### 14.5.2.1 统一 Configuration 及无状态恢复专项 System Test
 
-下列测试在四级测试目录 `tests/src/collector/system/` 执行，均应使用正式 CLI 与实际文件快照；它们是对 UC-04、UC-08 既有场景的**细化覆盖**，不另造 UC：
+| 场景 | 对应 UC | 验收条件 |
+|---|---|---|
+| CFG-01 | UC-08-S01 | Configuration 在线且数据完整，启动并执行 `task_collector.enabled=1` |
+| CFG-02 | UC-08-S02 | Configuration 不可达时启动拒绝，绝不读取本地快照 |
+| CFG-03 | UC-04-S03 | 已运行 Collector 遇 Configuration 断联，继续按内存活动配置采集 |
+| CFG-04 | UC-02-S03 | Start/Stop 提交失败，Collector 不应用目标态 |
+| CFG-05 | UC-02-S03 | Task 提交成功但协议 I/O 未收敛，报告提交和实际状态差异 |
+| CFG-06 | UC-04-S02 | CLI 显式 Reload 安全切换；静态参数变更标记 RESTART_REQUIRED |
+| CFG-07 | UC-08-S03 | 容器崩溃后重新从 Configuration 获取，不创建本地持久化状态 |
+| CFG-08 | UC-04-S02 | 不经 NATS 配置广播也能执行显式 Reload |
 
-| 编号 | 对应场景 | 输入与操作 | 必须观察到的结果 |
-|---|---|---|---|
-| CFG-PATH-01 | UC-08-S01 | 指定 Deployment 的 Service 和 Instance 逻辑身份 | 从选定版本启动，不访问默认目录 |
-| CFG-PATH-02 | UC-08-S02 | Service 缺少必需 Instance 逻辑引用或 Deployment 缺少对应版本选择 | 启动校验失败，无自动回退 |
-| CFG-PATH-03 | UC-08-S02 | 实例身份非法、Deployment 选择缺失、版本哈希不匹配、引用逃逸 | 启动和发布均拒绝，不允许默认路径回退 |
-| CFG-PATH-04 | UC-04-S01 | CLI 全目录发布与按服务查询固定版本闭包 | 不依赖旧的模块本地 Push/Apply 更新公共配置 |
-| CFG-PATH-05 | UC-04-S02 | 变更 Deployment 对 Device/Task Instance 的选定版本 | 可安全应用的完整任务闭包热更新，否则等待重启 |
-| CFG-PATH-06 | UC-04-S03 | 进程在 CURRENT 切换前后崩溃、重启；来源目录另有同名文件 | 恢复只按已提交 manifest 引用图加载，绝不回退或混读外部目录 |
-| CFG-PATH-07 | UC-04-S02 | 在不同目录准备两个 Template 仓库，分别由两份 Service 配置显式绑定；Instance 保持相同型号 ID/版本 | 只解析 Service 明确指定的仓库；精确 ID/版本校验，不读取其他仓库同名模板 |
-| CFG-PATH-08 | UC-08-S02 | Service 中写入 Template 根目录、文件路径或缺失必需 Instance 身份 | 严格 Schema 拒绝旧字段和缺失依赖，不允许回退 |
-
-上述测试未执行时统一标记 `NOT_RUN`，不计作 PASS。所有配置引用字段必须在 Unit、Component、System 三层分别验证解析函数、快照事务和真实进程行为；测试目录重构时同步检查原夹具的 `--instances` / `--templates` 调用并删除旧入口参数。
+上述目标测试需由 Claude Code 独立编制和执行；本轮仅修改设计，不宣称代码已符合。
 
 ### 14.5.3 跨章节一致性约束与验证标准
 
-以下为本版规范性裁决，实施不得以原 v0_9/v0_11 或早期旧代码覆盖：
+| 主题 | 唯一权威与不变量 | 验证方式 |
+|---|---|---|
+| 对外 RPC | §9 与正式 `common.proto`、`collector.proto`，不另造私有协议 | Descriptor、真实 RPC、接口迁移审查 |
+| 状态所有权 | §6.5：`task_collector.enabled` 为持久化期望状态，Collector 内存态反映实际执行 | 重启、并发启停、Watchdog 交叉测试 |
+| 活动 I/O | §6.8：取消/超时不等于协议 I/O 安全结束 | 底层阻塞、取消、重连隔离试验 |
+| 主动读与总召 | §9.3～9.4：不改变任务意图、不把缓存伪造成主动读取 | ADS/Modbus 读取、IEC104 总召测试 |
+| 配置数据模型 | §11：`serv_collector`、`task_collector`、`inst_device`、`pt_*`、`inst_broker` | Configuration 真实数据库联调与引用校验 |
+| 启动与 Reload | Configuration 唯一业务配置权威；无旧本地状态，启动需 Configuration 在线 | CFG-01～08 完整系统测试 |
+| 发布语义 | §6.7、§10：本机 NATS Publish、JetStream PubAck、Sink 入库边界独立 | NATS/JetStream 实测 |
+| Metrics | §13：空样本不可伪造零，跨进程重启不保证连续 | 空窗口、故障、重启测试 |
+| System 覆盖 | §2.4、§14：需求、用例、场景、测试及结果可追溯 | 测试矩阵和独立审查 |
 
-  ----------------------------------------------------------------------------------------------------------------------------------------
-  主题                    唯一权威与必须满足的不变量                                              验收证据
-  ----------------------- ----------------------------------------------------------------------- ----------------------------------------
-  对外 RPC                §9 与最新 `common.proto/collector.proto`；2 Service、20                 Descriptor 20/20 和真实调用 20/20
-                          Unary；不得使用退役 v2 服务                                             
+**以上为设计目标，不代表当前生产代码已通过测试。**
 
-  状态所有权              §6.5、§6.8；设备实例配置为 START/STOP 权威，运行状态只反馈事实；STOP    停机、重启、并发 Stop/Apply/Watchdog
-                          永不因 Watchdog/Reload 复活                                             交叉
+# 附录 A：目标配置接口与改造边界
 
-  活动 I/O                §6.8；RPC 超时/Task                                                     超时取消、连接故障、重建阻断
-                          取消不释放在途协议资源所有权，安全结束或可信隔离前不得复用冲突会话      
-
-  主动读与总召            §9.3、§9.4；不改任务期望状态、不将缓存作新读值、不伪造缺失点            ADS/Modbus ReadPoints 与 IEC104
-                                                                                                  InterrogateDevice 真实链路
-
-  配置引用图              §11.1～11.8；仅 `--config` 入口，Service→Instance / Service→Template    CFG-PATH-01～08；不允许默认目录回退
-                          Service 显式指定三条路径，Instance 不重复声明根目录
-
-  配置快照                §11.7；完整配置一个 manifest                                            故障注入、进程崩溃、版本冲突及重启加载
-                          版本，文件提交与设备收敛分离；失败不得出现半新半旧的正式快照            
-
-  发布语义                §6.7、§10；本机提交、PubAck、Sink                                       真实 NATS/JetStream、中断及迟到 Ack
-                          入库分属不同边界；超时未确认不判确定丢失                                
-
-  Metrics                 §12.3、§13；无样本不返回伪造数值；分子/分母可合并，跨重启不虚报连续   空窗口、重启、TTL、NATS 故障
-
-  System 覆盖             §2.4、§13、§14；每一条                                                  对应真实入口测试、实际运行记录
-                          UR→UC→场景→真实测试，场景内的并列协议与失败分支必须独立验证             
-  ----------------------------------------------------------------------------------------------------------------------------------------
-
-**本节规定设计目标和验证标准，不构成对现有实现的验收结论。** 配置文件布局、Schema 和接口须保持唯一事实源；尚不能确定的现场性能阈值应通过负载模型与实测确定。缺少真实环境的验证项标为 `NOT_RUN`。
-
-
-
-# 附录 A：全量目录配置与广播订阅的目标契约
-
-## A.1 模块配置权威和初始引导
-
-Configuration Service 是唯一业务配置权威；CLI 将受控 `configs/` 根目录中的**所有合法 YAML** 作为完整快照一次发布，不能由本模块独立推送或覆盖公共配置。模块本地引导仅提供 `service_id`、Configuration Endpoint、NATS Endpoint、令牌来源和持久化缓存位置；自身 Service 配置和关联 Instance/Template/Units/BusinessPoint 均通过 Configuration 按当前全局修订查询自身所需的**完整依赖闭包**。模块引导不依赖尚未读取到的自身远程 Service YAML；Configuration 自身引导配置除外。
-
-## A.2 广播、拉取、对账和独立生效
-
-```mermaid
-sequenceDiagram
-    participant C as Configuration
-    participant N as NATS Core
-    participant M as 本模块
-    M->>N: 独立订阅 wh.config.changed
-    M->>C: GetCurrentRevision
-    C-->>M: 最新 revision_id
-    M->>C: GetServiceConfigBundle(deployment_id,service_id,revision_id=0)
-    C-->>M: 完整 YAML 闭包/manifest_sha256
-    M->>M: 校验、持久化、安全生效
-    C->>N: 广播 wh.config.changed
-    N-->>M: {revision_id}
-    M->>C: 确认最新修订并拉取完整闭包
-    M->>M: 序列化应用，失败保留旧状态
-```
-
-<p class="figure-caption">图 A-1 模块独立配置收敛</p>
-
-订阅建立后、NATS 重连后及可配置的周期性对账时读取 Configuration 当前修订，避免消息丢失；重复/乱序广播只合并为最新目标，不允许运行态回退。模块记录 `seen_revision`、`downloaded_revision`、`effective_revision`、`restart_required` 和最近错误；**完整拉取不表示全量重启**，可在资源安全边界以差异热更新。网络、配置校验或其他模块离线都不能导致本模块把无效候选标记生效；无有效快照时不能报告 READY，已有合法持久快照可按故障隔离规则运行。其他模块的失败不阻断本模块。
-
-## A.3 必须同步移除的旧路径
-
-取消原目标 `CommonService.NotifyConfigRevision`，不再由 CLI 逐模块通知。业务模块原先的本地 `GetConfigSnapshot/PushConfigSnapshot/ApplyConfigSnapshot` 不能再作为全局配置的发布或旁路更新入口；迁移时按正式 Contracts 一次性更新所有客户端、服务端、配置、代码注释、测试及启动脚本，不保留两套可写权威。本附录遵循已集成 main 的根目录全量发布与 NATS 广播机制；历史 Get/Push/Apply 不再承担全局发布。
-
-## 附录 B：内部 gRPC 适配范围
-
-本模块遵从《wind-hub 总体逻辑架构设计》§5.3.2 的统一内部通信规则：业务模块间不配置 TLS/客户端证书；仅使用受控内网 Endpoint，并对变更、控制及敏感查询执行服务端令牌权限验证。内部业务通信的证书迁移已完成；本节按当前非 mTLS 内部链路与服务端令牌鉴权契约描述，外部管理入口的安全边界需单独验证。本模块不得削弱自身业务安全状态机和故障恢复规则。
+本附录只说明新设计与当前实现的差异：当前 Collector 仍存在 `CollectorSnapshotRepository`、`SqliteTaskIntentStore`、`collector_state_owner` 与 `--state-directory` 等代码。后续生产代码改造必须同步移除其依赖、调用方、CLI 管理参数和测试 Fixtures；不能以删除数据库字段替代代码清理。任务 Start/Stop 要通过 Configuration 事务提交；现有正式 Proto 若不足以携带目标修订或接收 Reload，须在 Contracts 层统一调整接口，不创建 Collector 私有旁路接口。后续交由 Claude 独立测试和复核。
