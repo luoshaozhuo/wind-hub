@@ -1,0 +1,406 @@
+COMMAND: timeout --kill-after=5s 100s python3 -m pytest tests/system/recovery/test_endpoint_change.py -vv --timeout=30 --timeout-method=thread
+============================= test session starts ==============================
+platform linux -- Python 3.11.16, pytest-8.4.2, pluggy-1.6.0 -- /home/luosh/miniconda3/envs/wind-hub/bin/python3
+cachedir: .pytest_cache
+rootdir: /home/luosh/wind-hub
+configfile: pyproject.toml
+plugins: anyio-4.16.0, timeout-2.4.0, platformdirs-4.14.5, asyncio-0.24.0
+timeout: 30.0s
+timeout method: thread
+timeout func_only: False
+asyncio: mode=Mode.AUTO, default_loop_scope=None
+collecting ... collected 5 items
+
+tests/system/recovery/test_endpoint_change.py::TestEndpointMigration::test_endpoint_port_change_switches_data_source FAILED [ 20%]
+tests/system/recovery/test_endpoint_change.py::TestEndpointMigration::test_endpoint_host_change_switches_data_source FAILED [ 40%]
+tests/system/recovery/test_endpoint_change.py::TestEndpointMigration::test_endpoint_change_while_offline FAILED [ 60%]
+tests/system/recovery/test_endpoint_change.py::TestEndpointMigration::test_bad_endpoint_then_recover FAILED [ 80%]
+tests/system/recovery/test_endpoint_change.py::TestReloadDuringReconnect::test_reload_endpoint_during_backoff_connects_promptly FAILED [100%]
+
+=================================== FAILURES ===================================
+_____ TestEndpointMigration.test_endpoint_port_change_switches_data_source _____
+
+self = <tests.system.recovery.test_endpoint_change.TestEndpointMigration object at 0x75a3671e5c90>
+modbus_server = <tests.fixtures.servers.modbus_server.ModbusMockServer object at 0x75a363e501d0>
+collector_factory = <function collector_factory.<locals>._start at 0x75a3640274c0>
+sink_service_factory = <function sink_service_factory.<locals>._start at 0x75a363e44fe0>
+redis_service = '127.0.0.1:39909', nats_service = 'nats://127.0.0.1:4222'
+tmp_path = PosixPath('/tmp/pytest-of-luosh/pytest-167/test_endpoint_port_change_swit0')
+
+    async def test_endpoint_port_change_switches_data_source(
+        self,
+        modbus_server: ModbusMockServer,
+        collector_factory,
+        sink_service_factory,
+        redis_service: str,
+        nats_service: str,
+        tmp_path: Path,
+    ) -> None:
+        """DEV-03a：在线迁移 port——Sink 出现 B 值后不再读到 A，连接数保持 1。"""
+        flat_dir, v2_tree = _trees(tmp_path, modbus_server.port, redis_service, nats_service)
+        await sink_service_factory()
+        proc: CollectorProcess = await collector_factory(v2_tree)
+        await start_task_instance(proc.grpc_target, instance_id=INSTANCE_ID)
+        await _wait_value(redis_service, VALUE_A)
+    
+        server_b = await _start_server_b()
+        try:
+>           activated = await _switch_endpoint(proc, v2_tree, host="127.0.0.1", port=server_b.port)
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/system/recovery/test_endpoint_change.py:126: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+proc = CollectorProcess(proc=<Popen: returncode: None args: ['wind-hub-collector', '--config', '/tmp/pyte...>, grpc_target='1....0.1:44833', log_path=PosixPath('/tmp/pytest-of-luosh/pytest-167/test_endpoint_port_change_swit0/collector-44833.log'))
+v2_tree = PosixPath('/tmp/pytest-of-luosh/pytest-167/test_endpoint_port_change_swit0/v2/v2')
+
+    async def _switch_endpoint(
+        proc: CollectorProcess,
+        v2_tree: Path,
+        *,
+        host: str,
+        port: int,
+    ) -> ConfigMutationResult:
+        """改写 devices 文档中唯一设备的 endpoint 并经 v1 快照事务收敛。
+    
+        候选必须从当前已提交代际派生：启动源 YAML 早于 StartTask 写入的
+        持久 START 意图，直接替换会把期望态静默重置为 STOP（RES-02）。
+        源树同步写回改后的已提交文档（保持一致，供同树重启场景使用）；
+        实际下发走 Push+Apply 整盘快照，不复活任何单文档替换 RPC。
+        """
+        devices_doc = await get_disk_yaml(proc.grpc_target, "instances/devices.yaml")
+>       assert devices_doc["devices"][DEVICE_ID]["overrides"]["task"]["desired_state"] == "START"
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       KeyError: 'task'
+
+tests/system/recovery/test_endpoint_change.py:68: KeyError
+------------------------------ Captured log setup ------------------------------
+WARNING  pymodbus.logging:context.py:65 ModbusDeviceContext, ModbusSequentialDataBlock, ModbusSparseDataBlock are deprecated and will be removed in v4.
+Please convert to SimData/SimDevice.
+Please read https://pymodbus.readthedocs.io/en/dev/source/upgrade_40.html#convert-to-simdata-simdevice
+WARNING  pymodbus.logging:context.py:65 Repeating....
+WARNING  pymodbus.logging:context.py:120 ModbusServerContext is deprecated and will be removed in v4.
+Please convert to SimData/SimDevice.
+Please read https://pymodbus.readthedocs.io/en/dev/source/upgrade_40.html#convert-to-simdata-simdevice
+------------------------------ Captured log call -------------------------------
+WARNING  pymodbus.logging:context.py:65 ModbusDeviceContext, ModbusSequentialDataBlock, ModbusSparseDataBlock are deprecated and will be removed in v4.
+Please convert to SimData/SimDevice.
+Please read https://pymodbus.readthedocs.io/en/dev/source/upgrade_40.html#convert-to-simdata-simdevice
+WARNING  pymodbus.logging:context.py:65 Repeating....
+WARNING  pymodbus.logging:context.py:120 ModbusServerContext is deprecated and will be removed in v4.
+Please convert to SimData/SimDevice.
+Please read https://pymodbus.readthedocs.io/en/dev/source/upgrade_40.html#convert-to-simdata-simdevice
+---------------------------- Captured log teardown -----------------------------
+ERROR    pymodbus.logging:transport.py:354 Cancel send, because not connected!
+>>>>> recv: 0x0 0x1 0x0 0x0 0x0 0x6 0x1 0x3 0x0 0x64 0x0 0x5 extra data: 
+>>>>> send: 0x0 0x1 0x0 0x0 0x0 0xd 0x1 0x3 0xa 0x44 0x96 0x10 0x0 0x44 0x48 0x0 0x0 0x0 0x19
+>>>>> recv: 0x0 0x2 0x0 0x0 0x0 0x6 0x1 0x3 0x0 0xc8 0x0 0x2 extra data: 
+>>>>> send: 0x0 0x2 0x0 0x0 0x0 0x7 0x1 0x3 0x4 0x0 0x0 0x0 0x0
+>>>>> recv: 0x0 0x3 0x0 0x0 0x0 0x6 0x1 0x3 0x0 0x64 0x0 0x5 extra data: 
+>>>>> send: 0x0 0x3 0x0 0x0 0x0 0xd 0x1 0x3 0xa 0x44 0x96 0x10 0x0 0x44 0x48 0x0 0x0 0x0 0x19
+>>>>> recv: 0x0 0x4 0x0 0x0 0x0 0x6 0x1 0x3 0x0 0xc8 0x0 0x2 extra data:
+_____ TestEndpointMigration.test_endpoint_host_change_switches_data_source _____
+
+self = <tests.system.recovery.test_endpoint_change.TestEndpointMigration object at 0x75a363e32c50>
+modbus_server = <tests.fixtures.servers.modbus_server.ModbusMockServer object at 0x75a363e596d0>
+collector_factory = <function collector_factory.<locals>._start at 0x75a363e45300>
+sink_service_factory = <function sink_service_factory.<locals>._start at 0x75a363ea1580>
+redis_service = '127.0.0.1:39909', nats_service = 'nats://127.0.0.1:4222'
+tmp_path = PosixPath('/tmp/pytest-of-luosh/pytest-167/test_endpoint_host_change_swit0')
+
+    async def test_endpoint_host_change_switches_data_source(
+        self,
+        modbus_server: ModbusMockServer,
+        collector_factory,
+        sink_service_factory,
+        redis_service: str,
+        nats_service: str,
+        tmp_path: Path,
+    ) -> None:
+        """DEV-03b：在线迁移 host（127.0.0.1 → 127.0.0.2）——真实修改 host 字段。"""
+        flat_dir, v2_tree = _trees(tmp_path, modbus_server.port, redis_service, nats_service)
+        await sink_service_factory()
+        proc: CollectorProcess = await collector_factory(v2_tree)
+        await start_task_instance(proc.grpc_target, instance_id=INSTANCE_ID)
+        await _wait_value(redis_service, VALUE_A)
+    
+        server_b = await _start_server_b(host="127.0.0.2")
+        try:
+>           activated = await _switch_endpoint(proc, v2_tree, host="127.0.0.2", port=server_b.port)
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/system/recovery/test_endpoint_change.py:156: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+proc = CollectorProcess(proc=<Popen: returncode: None args: ['wind-hub-collector', '--config', '/tmp/pyte...>, grpc_target='1....0.1:52899', log_path=PosixPath('/tmp/pytest-of-luosh/pytest-167/test_endpoint_host_change_swit0/collector-52899.log'))
+v2_tree = PosixPath('/tmp/pytest-of-luosh/pytest-167/test_endpoint_host_change_swit0/v2/v2')
+
+    async def _switch_endpoint(
+        proc: CollectorProcess,
+        v2_tree: Path,
+        *,
+        host: str,
+        port: int,
+    ) -> ConfigMutationResult:
+        """改写 devices 文档中唯一设备的 endpoint 并经 v1 快照事务收敛。
+    
+        候选必须从当前已提交代际派生：启动源 YAML 早于 StartTask 写入的
+        持久 START 意图，直接替换会把期望态静默重置为 STOP（RES-02）。
+        源树同步写回改后的已提交文档（保持一致，供同树重启场景使用）；
+        实际下发走 Push+Apply 整盘快照，不复活任何单文档替换 RPC。
+        """
+        devices_doc = await get_disk_yaml(proc.grpc_target, "instances/devices.yaml")
+>       assert devices_doc["devices"][DEVICE_ID]["overrides"]["task"]["desired_state"] == "START"
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       KeyError: 'task'
+
+tests/system/recovery/test_endpoint_change.py:68: KeyError
+------------------------------ Captured log setup ------------------------------
+WARNING  pymodbus.logging:context.py:65 ModbusDeviceContext, ModbusSequentialDataBlock, ModbusSparseDataBlock are deprecated and will be removed in v4.
+Please convert to SimData/SimDevice.
+Please read https://pymodbus.readthedocs.io/en/dev/source/upgrade_40.html#convert-to-simdata-simdevice
+WARNING  pymodbus.logging:context.py:65 Repeating....
+WARNING  pymodbus.logging:context.py:120 ModbusServerContext is deprecated and will be removed in v4.
+Please convert to SimData/SimDevice.
+Please read https://pymodbus.readthedocs.io/en/dev/source/upgrade_40.html#convert-to-simdata-simdevice
+------------------------------ Captured log call -------------------------------
+WARNING  pymodbus.logging:context.py:65 ModbusDeviceContext, ModbusSequentialDataBlock, ModbusSparseDataBlock are deprecated and will be removed in v4.
+Please convert to SimData/SimDevice.
+Please read https://pymodbus.readthedocs.io/en/dev/source/upgrade_40.html#convert-to-simdata-simdevice
+WARNING  pymodbus.logging:context.py:65 Repeating....
+WARNING  pymodbus.logging:context.py:120 ModbusServerContext is deprecated and will be removed in v4.
+Please convert to SimData/SimDevice.
+Please read https://pymodbus.readthedocs.io/en/dev/source/upgrade_40.html#convert-to-simdata-simdevice
+---------------------------- Captured log teardown -----------------------------
+ERROR    pymodbus.logging:transport.py:354 Cancel send, because not connected!
+>>>>> recv: 0x0 0x1 0x0 0x0 0x0 0x6 0x1 0x3 0x0 0x64 0x0 0x5 extra data: 
+>>>>> send: 0x0 0x1 0x0 0x0 0x0 0xd 0x1 0x3 0xa 0x44 0x96 0x10 0x0 0x44 0x48 0x0 0x0 0x0 0x19
+>>>>> recv: 0x0 0x2 0x0 0x0 0x0 0x6 0x1 0x3 0x0 0xc8 0x0 0x2 extra data:
+___________ TestEndpointMigration.test_endpoint_change_while_offline ___________
+
+self = <tests.system.recovery.test_endpoint_change.TestEndpointMigration object at 0x75a363e33710>
+modbus_server = <tests.fixtures.servers.modbus_server.ModbusMockServer object at 0x75a363e524d0>
+collector_factory = <function collector_factory.<locals>._start at 0x75a363ea1b20>
+sink_service_factory = <function sink_service_factory.<locals>._start at 0x75a363ea2660>
+redis_service = '127.0.0.1:39909', nats_service = 'nats://127.0.0.1:4222'
+tmp_path = PosixPath('/tmp/pytest-of-luosh/pytest-167/test_endpoint_change_while_off0')
+
+    async def test_endpoint_change_while_offline(
+        self,
+        modbus_server: ModbusMockServer,
+        collector_factory,
+        sink_service_factory,
+        redis_service: str,
+        nats_service: str,
+        tmp_path: Path,
+    ) -> None:
+        """DEV-04：掉线期间迁移 endpoint——A 不恢复，替换后直连 B 并出数。"""
+        flat_dir, v2_tree = _trees(tmp_path, modbus_server.port, redis_service, nats_service)
+        await sink_service_factory()
+        proc: CollectorProcess = await collector_factory(v2_tree)
+        await start_task_instance(proc.grpc_target, instance_id=INSTANCE_ID)
+        await wait_telemetry_value(redis_service)
+    
+        await modbus_server.stop()
+        await wait_status(proc, lambda p: p["device_connected"] == 0, description="A disconnected")
+    
+        server_b = await _start_server_b()
+        try:
+>           activated = await _switch_endpoint(proc, v2_tree, host="127.0.0.1", port=server_b.port)
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/system/recovery/test_endpoint_change.py:185: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+proc = CollectorProcess(proc=<Popen: returncode: None args: ['wind-hub-collector', '--config', '/tmp/pyte...>, grpc_target='1....0.1:54431', log_path=PosixPath('/tmp/pytest-of-luosh/pytest-167/test_endpoint_change_while_off0/collector-54431.log'))
+v2_tree = PosixPath('/tmp/pytest-of-luosh/pytest-167/test_endpoint_change_while_off0/v2/v2')
+
+    async def _switch_endpoint(
+        proc: CollectorProcess,
+        v2_tree: Path,
+        *,
+        host: str,
+        port: int,
+    ) -> ConfigMutationResult:
+        """改写 devices 文档中唯一设备的 endpoint 并经 v1 快照事务收敛。
+    
+        候选必须从当前已提交代际派生：启动源 YAML 早于 StartTask 写入的
+        持久 START 意图，直接替换会把期望态静默重置为 STOP（RES-02）。
+        源树同步写回改后的已提交文档（保持一致，供同树重启场景使用）；
+        实际下发走 Push+Apply 整盘快照，不复活任何单文档替换 RPC。
+        """
+        devices_doc = await get_disk_yaml(proc.grpc_target, "instances/devices.yaml")
+>       assert devices_doc["devices"][DEVICE_ID]["overrides"]["task"]["desired_state"] == "START"
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       KeyError: 'task'
+
+tests/system/recovery/test_endpoint_change.py:68: KeyError
+------------------------------ Captured log setup ------------------------------
+WARNING  pymodbus.logging:context.py:65 ModbusDeviceContext, ModbusSequentialDataBlock, ModbusSparseDataBlock are deprecated and will be removed in v4.
+Please convert to SimData/SimDevice.
+Please read https://pymodbus.readthedocs.io/en/dev/source/upgrade_40.html#convert-to-simdata-simdevice
+WARNING  pymodbus.logging:context.py:65 Repeating....
+WARNING  pymodbus.logging:context.py:120 ModbusServerContext is deprecated and will be removed in v4.
+Please convert to SimData/SimDevice.
+Please read https://pymodbus.readthedocs.io/en/dev/source/upgrade_40.html#convert-to-simdata-simdevice
+------------------------------ Captured log call -------------------------------
+WARNING  pymodbus.logging:context.py:65 ModbusDeviceContext, ModbusSequentialDataBlock, ModbusSparseDataBlock are deprecated and will be removed in v4.
+Please convert to SimData/SimDevice.
+Please read https://pymodbus.readthedocs.io/en/dev/source/upgrade_40.html#convert-to-simdata-simdevice
+WARNING  pymodbus.logging:context.py:65 Repeating....
+WARNING  pymodbus.logging:context.py:120 ModbusServerContext is deprecated and will be removed in v4.
+Please convert to SimData/SimDevice.
+Please read https://pymodbus.readthedocs.io/en/dev/source/upgrade_40.html#convert-to-simdata-simdevice
+_____________ TestEndpointMigration.test_bad_endpoint_then_recover _____________
+
+self = <tests.system.recovery.test_endpoint_change.TestEndpointMigration object at 0x75a363e381d0>
+modbus_server = <tests.fixtures.servers.modbus_server.ModbusMockServer object at 0x75a363ff5a10>
+collector_factory = <function collector_factory.<locals>._start at 0x75a363ea1c60>
+sink_service_factory = <function sink_service_factory.<locals>._start at 0x75a363ea2200>
+redis_service = '127.0.0.1:39909', nats_service = 'nats://127.0.0.1:4222'
+tmp_path = PosixPath('/tmp/pytest-of-luosh/pytest-167/test_bad_endpoint_then_recover0')
+
+    async def test_bad_endpoint_then_recover(
+        self,
+        modbus_server: ModbusMockServer,
+        collector_factory,
+        sink_service_factory,
+        redis_service: str,
+        nats_service: str,
+        tmp_path: Path,
+    ) -> None:
+        """DEV-05：迁移到不可达 endpoint——不得残留假 healthy，修正后恢复。"""
+        flat_dir, v2_tree = _trees(tmp_path, modbus_server.port, redis_service, nats_service)
+        await sink_service_factory()
+        proc: CollectorProcess = await collector_factory(v2_tree)
+        await start_task_instance(proc.grpc_target, instance_id=INSTANCE_ID)
+        await wait_telemetry_value(redis_service)
+    
+        # ---- 切到无监听者的地址（connect 立即被拒绝） ----
+>       activated = await _switch_endpoint(proc, v2_tree, host=DEAD_HOST, port=free_port())
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/system/recovery/test_endpoint_change.py:214: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+proc = CollectorProcess(proc=<Popen: returncode: None args: ['wind-hub-collector', '--config', '/tmp/pyte...>, grpc_target='1....0.1:53385', log_path=PosixPath('/tmp/pytest-of-luosh/pytest-167/test_bad_endpoint_then_recover0/collector-53385.log'))
+v2_tree = PosixPath('/tmp/pytest-of-luosh/pytest-167/test_bad_endpoint_then_recover0/v2/v2')
+
+    async def _switch_endpoint(
+        proc: CollectorProcess,
+        v2_tree: Path,
+        *,
+        host: str,
+        port: int,
+    ) -> ConfigMutationResult:
+        """改写 devices 文档中唯一设备的 endpoint 并经 v1 快照事务收敛。
+    
+        候选必须从当前已提交代际派生：启动源 YAML 早于 StartTask 写入的
+        持久 START 意图，直接替换会把期望态静默重置为 STOP（RES-02）。
+        源树同步写回改后的已提交文档（保持一致，供同树重启场景使用）；
+        实际下发走 Push+Apply 整盘快照，不复活任何单文档替换 RPC。
+        """
+        devices_doc = await get_disk_yaml(proc.grpc_target, "instances/devices.yaml")
+>       assert devices_doc["devices"][DEVICE_ID]["overrides"]["task"]["desired_state"] == "START"
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       KeyError: 'task'
+
+tests/system/recovery/test_endpoint_change.py:68: KeyError
+------------------------------ Captured log setup ------------------------------
+WARNING  pymodbus.logging:context.py:65 ModbusDeviceContext, ModbusSequentialDataBlock, ModbusSparseDataBlock are deprecated and will be removed in v4.
+Please convert to SimData/SimDevice.
+Please read https://pymodbus.readthedocs.io/en/dev/source/upgrade_40.html#convert-to-simdata-simdevice
+WARNING  pymodbus.logging:context.py:65 Repeating....
+WARNING  pymodbus.logging:context.py:120 ModbusServerContext is deprecated and will be removed in v4.
+Please convert to SimData/SimDevice.
+Please read https://pymodbus.readthedocs.io/en/dev/source/upgrade_40.html#convert-to-simdata-simdevice
+_ TestReloadDuringReconnect.test_reload_endpoint_during_backoff_connects_promptly _
+
+self = <tests.system.recovery.test_endpoint_change.TestReloadDuringReconnect object at 0x75a363e38ed0>
+modbus_server = <tests.fixtures.servers.modbus_server.ModbusMockServer object at 0x75a363e32dd0>
+collector_factory = <function collector_factory.<locals>._start at 0x75a363e479c0>
+sink_service_factory = <function sink_service_factory.<locals>._start at 0x75a363ea1ee0>
+redis_service = '127.0.0.1:39909', nats_service = 'nats://127.0.0.1:4222'
+tmp_path = PosixPath('/tmp/pytest-of-luosh/pytest-167/test_reload_endpoint_during_ba0')
+
+    async def test_reload_endpoint_during_backoff_connects_promptly(
+        self,
+        modbus_server: ModbusMockServer,
+        collector_factory,
+        sink_service_factory,
+        redis_service: str,
+        nats_service: str,
+        tmp_path: Path,
+    ) -> None:
+        """CFG-01：Watchdog 恢复期间迁移 endpoint——旧会话不得阻塞新设备连接。
+    
+        A 掉线约 12s 后替换到 B：新会话应立即尝试连接（<5s），
+        不受旧 Watchdog 及旧状态影响。最后重启 A，验证旧
+        协议实例不会复活（不再出现 A 值）。
+        """
+        flat_dir, v2_tree = _trees(tmp_path, modbus_server.port, redis_service, nats_service)
+        await sink_service_factory()
+        proc: CollectorProcess = await collector_factory(v2_tree)
+        await start_task_instance(proc.grpc_target, instance_id=INSTANCE_ID)
+        await wait_telemetry_value(redis_service)
+    
+        await modbus_server.stop()
+        await wait_status(proc, lambda p: p["device_connected"] == 0, description="A disconnected")
+        # 等退避爬升：尝试时刻约为 0/1/3/7s，12s 后下一档 ≥8s。
+        await asyncio.sleep(12.0)
+    
+        server_b = await _start_server_b()
+        try:
+            switched_at = time.monotonic()
+>           activated = await _switch_endpoint(proc, v2_tree, host="127.0.0.1", port=server_b.port)
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/system/recovery/test_endpoint_change.py:268: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+proc = CollectorProcess(proc=<Popen: returncode: None args: ['wind-hub-collector', '--config', '/tmp/pyte...>, grpc_target='1....0.1:41963', log_path=PosixPath('/tmp/pytest-of-luosh/pytest-167/test_reload_endpoint_during_ba0/collector-41963.log'))
+v2_tree = PosixPath('/tmp/pytest-of-luosh/pytest-167/test_reload_endpoint_during_ba0/v2/v2')
+
+    async def _switch_endpoint(
+        proc: CollectorProcess,
+        v2_tree: Path,
+        *,
+        host: str,
+        port: int,
+    ) -> ConfigMutationResult:
+        """改写 devices 文档中唯一设备的 endpoint 并经 v1 快照事务收敛。
+    
+        候选必须从当前已提交代际派生：启动源 YAML 早于 StartTask 写入的
+        持久 START 意图，直接替换会把期望态静默重置为 STOP（RES-02）。
+        源树同步写回改后的已提交文档（保持一致，供同树重启场景使用）；
+        实际下发走 Push+Apply 整盘快照，不复活任何单文档替换 RPC。
+        """
+        devices_doc = await get_disk_yaml(proc.grpc_target, "instances/devices.yaml")
+>       assert devices_doc["devices"][DEVICE_ID]["overrides"]["task"]["desired_state"] == "START"
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       KeyError: 'task'
+
+tests/system/recovery/test_endpoint_change.py:68: KeyError
+------------------------------ Captured log setup ------------------------------
+WARNING  pymodbus.logging:context.py:65 ModbusDeviceContext, ModbusSequentialDataBlock, ModbusSparseDataBlock are deprecated and will be removed in v4.
+Please convert to SimData/SimDevice.
+Please read https://pymodbus.readthedocs.io/en/dev/source/upgrade_40.html#convert-to-simdata-simdevice
+WARNING  pymodbus.logging:context.py:65 Repeating....
+WARNING  pymodbus.logging:context.py:120 ModbusServerContext is deprecated and will be removed in v4.
+Please convert to SimData/SimDevice.
+Please read https://pymodbus.readthedocs.io/en/dev/source/upgrade_40.html#convert-to-simdata-simdevice
+------------------------------ Captured log call -------------------------------
+WARNING  pymodbus.logging:context.py:65 ModbusDeviceContext, ModbusSequentialDataBlock, ModbusSparseDataBlock are deprecated and will be removed in v4.
+Please convert to SimData/SimDevice.
+Please read https://pymodbus.readthedocs.io/en/dev/source/upgrade_40.html#convert-to-simdata-simdevice
+WARNING  pymodbus.logging:context.py:65 Repeating....
+WARNING  pymodbus.logging:context.py:120 ModbusServerContext is deprecated and will be removed in v4.
+Please convert to SimData/SimDevice.
+Please read https://pymodbus.readthedocs.io/en/dev/source/upgrade_40.html#convert-to-simdata-simdevice
+=========================== short test summary info ============================
+FAILED tests/system/recovery/test_endpoint_change.py::TestEndpointMigration::test_endpoint_port_change_switches_data_source - KeyError: 'task'
+FAILED tests/system/recovery/test_endpoint_change.py::TestEndpointMigration::test_endpoint_host_change_switches_data_source - KeyError: 'task'
+FAILED tests/system/recovery/test_endpoint_change.py::TestEndpointMigration::test_endpoint_change_while_offline - KeyError: 'task'
+FAILED tests/system/recovery/test_endpoint_change.py::TestEndpointMigration::test_bad_endpoint_then_recover - KeyError: 'task'
+FAILED tests/system/recovery/test_endpoint_change.py::TestReloadDuringReconnect::test_reload_endpoint_during_backoff_connects_promptly - KeyError: 'task'
+============================== 5 failed in 45.00s ==============================

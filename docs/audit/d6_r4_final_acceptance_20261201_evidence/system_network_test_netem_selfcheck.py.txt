@@ -1,0 +1,18 @@
+COMMAND: timeout --kill-after=5s 100s python3 -m pytest tests/system/network/test_netem_selfcheck.py -vv --timeout=30 --timeout-method=thread
+============================= test session starts ==============================
+platform linux -- Python 3.11.16, pytest-8.4.2, pluggy-1.6.0 -- /home/luosh/miniconda3/envs/wind-hub/bin/python3
+cachedir: .pytest_cache
+rootdir: /home/luosh/wind-hub
+configfile: pyproject.toml
+plugins: anyio-4.16.0, timeout-2.4.0, platformdirs-4.14.5, asyncio-0.24.0
+timeout: 30.0s
+timeout method: thread
+timeout func_only: False
+asyncio: mode=Mode.AUTO, default_loop_scope=None
+collecting ... sssssss...                                                               [100%]
+3 passed, 7 skipped in 3.45s
+collected 3 items / 3 deselected / 0 selected
+
+===== netem 矩阵：当前非 root，转入 unshare -rmn 隔离命名空间子进程真实执行（tc/veth 注入全部生效）=====
+
+============================ 3 deselected in 4.21s =============================

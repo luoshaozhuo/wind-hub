@@ -1,0 +1,269 @@
+COMMAND: timeout --kill-after=5s 100s python3 -m pytest tests/system/recovery/test_reload_failure.py -vv --timeout=30 --timeout-method=thread
+============================= test session starts ==============================
+platform linux -- Python 3.11.16, pytest-8.4.2, pluggy-1.6.0 -- /home/luosh/miniconda3/envs/wind-hub/bin/python3
+cachedir: .pytest_cache
+rootdir: /home/luosh/wind-hub
+configfile: pyproject.toml
+plugins: anyio-4.16.0, timeout-2.4.0, platformdirs-4.14.5, asyncio-0.24.0
+timeout: 30.0s
+timeout method: thread
+timeout func_only: False
+asyncio: mode=Mode.AUTO, default_loop_scope=None
+collecting ... collected 1 item
+
+tests/system/recovery/test_reload_failure.py::TestReloadFailureResilience::test_invalid_candidate_rejected_then_valid_change_converges FAILED [100%]
+
+=================================== FAILURES ===================================
+_ TestReloadFailureResilience.test_invalid_candidate_rejected_then_valid_change_converges _
+
+config_file = PosixPath('/tmp/pytest-of-luosh/pytest-178/test_invalid_candidate_rejecte0/v2/v2/services/service_collector-realtime_v1.1.0.yaml')
+
+    def resolve_source_paths(config_file: Path) -> SnapshotPaths:
+        """Resolve exactly the Instances selected by the active Deployment."""
+        from core.configuration.local_selection import select_local_service
+    
+        try:
+>           selected = select_local_service(config_file)
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+src/collector/infrastructure/config/validation.py:37: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+service_path = PosixPath('/tmp/pytest-of-luosh/pytest-178/test_invalid_candidate_rejecte0/v2/v2/services/service_collector-realtime_v1.1.0.yaml')
+
+    def select_local_service(
+        service_path: Path,
+        *,
+        deployment_id: str | None = None,
+    ) -> LocalSelection:
+        """Select one exact Service/Instance version using the Deployment manifest.
+    
+        Args:
+            service_path: Versioned Service YAML inside configs/services.
+            deployment_id: Explicit deployment identity, or the environment override.
+    
+        Returns:
+            Validated immutable selected configuration paths.
+    
+        Raises:
+            ValueError: Selection is missing, ambiguous, unsafe, or inconsistent.
+        """
+        service_path = service_path.absolute()
+        if service_path.parent.name != "services":
+            raise ValueError("Service must reside in configs/services")
+        root = service_path.parent.parent
+        if root.is_symlink() or not root.is_dir():
+            raise ValueError("configuration root must be an ordinary directory")
+        service_path = _safe_file(root, Path("services") / service_path.name)
+        raw = read_yaml(service_path)
+        if not isinstance(raw, dict):
+            raise ValueError("Service configuration must be a mapping")
+        service_id = raw.get("service_id")
+        file_version = raw.get("file_version")
+        if not isinstance(service_id, str) or not isinstance(file_version, str):
+            raise ValueError("Service identity and version are required")
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", service_id):
+            raise ValueError("invalid Service identity")
+        if not re.fullmatch(
+            r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)",
+            file_version,
+        ):
+            raise ValueError("invalid Service file version")
+        if service_path.name != f"service_{service_id}_v{file_version}.yaml":
+            raise ValueError("Service file name differs from its identity and version")
+        selected_id = (
+            deployment_id if deployment_id is not None else os.environ.get("WIND_HUB_DEPLOYMENT_ID")
+        )
+        if selected_id is not None and (
+            not isinstance(selected_id, str)
+            or not selected_id
+            or any(
+                char not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-"
+                for char in selected_id
+            )
+        ):
+            raise ValueError("invalid deployment identity")
+        selected_version = os.environ.get("WIND_HUB_DEPLOYMENT_VERSION")
+        if selected_version is not None and not re.fullmatch(
+            r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)",
+            selected_version,
+        ):
+            raise ValueError("invalid selected Deployment version")
+        deployments = root / "deployments"
+        if deployments.is_symlink() or not deployments.is_dir():
+            raise ValueError("Deployment directory is absent or unsafe")
+        matches: list[tuple[Path, Any]] = []
+        for path in sorted(deployments.glob("deployment_*_v*.yaml")):
+            checked = _safe_file(root, path.relative_to(root))
+            payload = read_yaml(checked)
+            if not isinstance(payload, dict):
+                raise ValueError("Deployment must be a mapping")
+            selected = parse_deployment(payload)
+            manifest_version = payload["file_version"]
+            if checked.name != f"deployment_{selected.deployment_id}_v{manifest_version}.yaml":
+                raise ValueError("Deployment filename differs from selected identity/version")
+            if selected.deployment_id != selected_id and selected_id is not None:
+                continue
+            if selected_version is not None and manifest_version != selected_version:
+                continue
+            service = selected.services.get(service_id)
+            if service is not None:
+                if service.file_version != file_version:
+                    if selected_id is not None:
+>                       raise ValueError("Service file differs from selected Deployment version")
+E                       ValueError: Service file differs from selected Deployment version
+
+src/core/configuration/local_selection.py:138: ValueError
+
+The above exception was the direct cause of the following exception:
+
+self = <tests.system.recovery.test_reload_failure.TestReloadFailureResilience object at 0x7976cc32f250>
+modbus_server = <tests.fixtures.servers.modbus_server.ModbusMockServer object at 0x7976cc33e650>
+collector_factory = <function collector_factory.<locals>._start at 0x7976cc3413a0>
+sink_service_factory = <function sink_service_factory.<locals>._start at 0x7976cc340f40>
+redis_service = '127.0.0.1:45681', nats_service = 'nats://127.0.0.1:4222'
+tmp_path = PosixPath('/tmp/pytest-of-luosh/pytest-178/test_invalid_candidate_rejecte0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7976cc33dd10>
+record_property = <function record_property.<locals>.append_property at 0x7976cc3416c0>
+
+    async def test_invalid_candidate_rejected_then_valid_change_converges(
+        self,
+        modbus_server: ModbusMockServer,
+        collector_factory,
+        sink_service_factory,
+        redis_service: str,
+        nats_service: str,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        record_property: Callable[[str, object], None],
+    ) -> None:
+        flat_dir = write_modbus_redis_config(
+            tmp_path / "cfg", modbus_server.port, redis_service, nats_url=nats_service
+        )
+        await sink_service_factory()
+        root = recovery_collector_tree(flat_dir, tmp_path / "v2", nats_url=nats_service)
+        service = root / "services" / SERVICE_NAME
+        proc: CollectorProcess = await collector_factory(root)
+        await start_task_instance(proc.grpc_target, instance_id=DEVICE_ID)
+        first = await wait_telemetry_value(redis_service)
+        original = await disk_snapshot_files(proc.grpc_target)
+    
+        # An unpublished candidate references a missing model. Validate its
+        # complete selected closure without changing a running process.
+        source_device = root / "instances" / DEVICE_NAME
+        bad_device = root / "instances/device_system_v1.0.1.yaml"
+        invalid = copy.deepcopy(_load(source_device))
+        invalid["file_version"] = "1.0.1"
+        invalid["devices"][DEVICE_ID]["model"] = {
+            "id": "ghost-model",
+            "version": "9.9.9",
+        }
+        _dump(bad_device, invalid)
+        selected = _load(root / "deployments/deployment_collector-system_v1.0.0.yaml")
+        selected["deployment_id"] = "collector-invalid"
+        selected["instances"]["device"]["system"]["file_version"] = "1.0.1"
+        bad_manifest = root / "deployments/deployment_collector-invalid_v1.0.0.yaml"
+        _dump(bad_manifest, selected)
+        with monkeypatch.context() as scope:
+            scope.setenv("WIND_HUB_DEPLOYMENT_ID", "collector-invalid")
+            scope.setenv("WIND_HUB_DEPLOYMENT_VERSION", "1.0.0")
+            with pytest.raises(ConfigError, match=r"ghost-model.*REFERENCE_NOT_FOUND"):
+>               validate_collector_snapshot(resolve_source_paths(service))
+                                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/system/recovery/test_reload_failure.py:95: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+config_file = PosixPath('/tmp/pytest-of-luosh/pytest-178/test_invalid_candidate_rejecte0/v2/v2/services/service_collector-realtime_v1.1.0.yaml')
+
+    def resolve_source_paths(config_file: Path) -> SnapshotPaths:
+        """Resolve exactly the Instances selected by the active Deployment."""
+        from core.configuration.local_selection import select_local_service
+    
+        try:
+            selected = select_local_service(config_file)
+            site_path = selected.instances["site"]
+            devices_path = selected.instances["devices"]
+            tasks_path = selected.instances["tasks"]
+        except (KeyError, ValueError, OSError) as exc:
+>           raise ConfigError(f"Collector Deployment selection failed: {exc}") from exc
+E           core.application.errors.ConfigError: Collector Deployment selection failed: Service file differs from selected Deployment version
+
+src/collector/infrastructure/config/validation.py:42: ConfigError
+
+During handling of the above exception, another exception occurred:
+
+self = <tests.system.recovery.test_reload_failure.TestReloadFailureResilience object at 0x7976cc32f250>
+modbus_server = <tests.fixtures.servers.modbus_server.ModbusMockServer object at 0x7976cc33e650>
+collector_factory = <function collector_factory.<locals>._start at 0x7976cc3413a0>
+sink_service_factory = <function sink_service_factory.<locals>._start at 0x7976cc340f40>
+redis_service = '127.0.0.1:45681', nats_service = 'nats://127.0.0.1:4222'
+tmp_path = PosixPath('/tmp/pytest-of-luosh/pytest-178/test_invalid_candidate_rejecte0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7976cc33dd10>
+record_property = <function record_property.<locals>.append_property at 0x7976cc3416c0>
+
+    async def test_invalid_candidate_rejected_then_valid_change_converges(
+        self,
+        modbus_server: ModbusMockServer,
+        collector_factory,
+        sink_service_factory,
+        redis_service: str,
+        nats_service: str,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        record_property: Callable[[str, object], None],
+    ) -> None:
+        flat_dir = write_modbus_redis_config(
+            tmp_path / "cfg", modbus_server.port, redis_service, nats_url=nats_service
+        )
+        await sink_service_factory()
+        root = recovery_collector_tree(flat_dir, tmp_path / "v2", nats_url=nats_service)
+        service = root / "services" / SERVICE_NAME
+        proc: CollectorProcess = await collector_factory(root)
+        await start_task_instance(proc.grpc_target, instance_id=DEVICE_ID)
+        first = await wait_telemetry_value(redis_service)
+        original = await disk_snapshot_files(proc.grpc_target)
+    
+        # An unpublished candidate references a missing model. Validate its
+        # complete selected closure without changing a running process.
+        source_device = root / "instances" / DEVICE_NAME
+        bad_device = root / "instances/device_system_v1.0.1.yaml"
+        invalid = copy.deepcopy(_load(source_device))
+        invalid["file_version"] = "1.0.1"
+        invalid["devices"][DEVICE_ID]["model"] = {
+            "id": "ghost-model",
+            "version": "9.9.9",
+        }
+        _dump(bad_device, invalid)
+        selected = _load(root / "deployments/deployment_collector-system_v1.0.0.yaml")
+        selected["deployment_id"] = "collector-invalid"
+        selected["instances"]["device"]["system"]["file_version"] = "1.0.1"
+        bad_manifest = root / "deployments/deployment_collector-invalid_v1.0.0.yaml"
+        _dump(bad_manifest, selected)
+        with monkeypatch.context() as scope:
+            scope.setenv("WIND_HUB_DEPLOYMENT_ID", "collector-invalid")
+            scope.setenv("WIND_HUB_DEPLOYMENT_VERSION", "1.0.0")
+>           with pytest.raises(ConfigError, match=r"ghost-model.*REFERENCE_NOT_FOUND"):
+E           AssertionError: Regex pattern did not match.
+E            Regex: 'ghost-model.*REFERENCE_NOT_FOUND'
+E            Input: 'Collector Deployment selection failed: Service file differs from selected Deployment version'
+
+tests/system/recovery/test_reload_failure.py:94: AssertionError
+------------------------------ Captured log setup ------------------------------
+WARNING  pymodbus.logging:context.py:65 ModbusDeviceContext, ModbusSequentialDataBlock, ModbusSparseDataBlock are deprecated and will be removed in v4.
+Please convert to SimData/SimDevice.
+Please read https://pymodbus.readthedocs.io/en/dev/source/upgrade_40.html#convert-to-simdata-simdevice
+WARNING  pymodbus.logging:context.py:65 Repeating....
+WARNING  pymodbus.logging:context.py:120 ModbusServerContext is deprecated and will be removed in v4.
+Please convert to SimData/SimDevice.
+Please read https://pymodbus.readthedocs.io/en/dev/source/upgrade_40.html#convert-to-simdata-simdevice
+---------------------------- Captured log teardown -----------------------------
+ERROR    pymodbus.logging:transport.py:354 Cancel send, because not connected!
+>>>>> recv: 0x0 0x1 0x0 0x0 0x0 0x6 0x1 0x3 0x0 0x64 0x0 0x5 extra data: 
+>>>>> send: 0x0 0x1 0x0 0x0 0x0 0xd 0x1 0x3 0xa 0x44 0x96 0x10 0x0 0x44 0x48 0x0 0x0 0x0 0x19
+>>>>> recv: 0x0 0x2 0x0 0x0 0x0 0x6 0x1 0x3 0x0 0xc8 0x0 0x2 extra data:
+=========================== short test summary info ============================
+FAILED tests/system/recovery/test_reload_failure.py::TestReloadFailureResilience::test_invalid_candidate_rejected_then_valid_change_converges - AssertionError: Regex pattern did not match.
+ Regex: 'ghost-model.*REFERENCE_NOT_FOUND'
+ Input: 'Collector Deployment selection failed: Service file differs from selected Deployment version'
+============================== 1 failed in 13.04s ==============================

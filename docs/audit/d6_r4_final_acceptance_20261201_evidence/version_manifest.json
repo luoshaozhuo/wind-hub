@@ -1,0 +1,11 @@
+{
+  "baseline_sha": "451988b8a1f169ec700b89e457dbf8a4b1d90599",
+  "tested_code_sha": "34be31b3dc5bc0fb0913f123bd8f2a49d98d0627",
+  "tested_tree": "3357a9ba82e04ba056ee7f5548b01b1682670052",
+  "branch": "feat/storage-wide-table-completion-20261125",
+  "main_sha": "72face1226c8713f477efa57ad58d2954a09fd71",
+  "merge_base": "6246e96b6590f540e352912a8498a84950445aee",
+  "earlier_regression_sha": "f5f6af3bcb234290550d59229510dda60dca11e1",
+  "scope": "D6-R4 only; no merge/rebase/force-push/PR/D6-R5/production capacity run",
+  "final_head_resolution": "git log -1 --format=%H -- docs/audit/d6_r4_final_acceptance_20261201.md"
+}
