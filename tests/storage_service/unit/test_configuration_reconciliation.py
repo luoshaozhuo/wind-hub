@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
-from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
 from typing import Any, cast
@@ -19,15 +18,8 @@ from storage_service.application.config import (
     StorageConfig,
     load_storage_config,
 )
-from storage_service.application.ingestion import (
-    ConfigHistoryUnavailableError,
-    IngestionBlockedError,
-    IngestionService,
-    KafkaRecord,
-)
-from storage_service.application.metrics import StorageRuntimeMetrics
-from storage_service.application.offsets import PartitionOffsets
-from storage_service.domain.sample import StorageSample
+from storage_service.application.ingestion_contract import ConfigHistoryUnavailableError
+from storage_service.domain.wide_record import WideDataLevel
 from storage_service.infrastructure.adapters.outbound.configuration_archive import (
     ConfigurationPointTableResolver,
     ImmutableConfigArchive,
@@ -47,7 +39,7 @@ pytestmark = pytest.mark.unit
 
 def _config() -> StorageConfig:
     return load_storage_config(
-        (ROOT / "configs/services/service_storage-main_v1.1.0.yaml").read_bytes()
+        (ROOT / "configs/services/service_storage-main_v2.0.0.yaml").read_bytes()
     )
 
 
@@ -121,29 +113,14 @@ def _document(table_id: str, version_id: str) -> RepositoryDocument:
     )
 
 
-def _sample(table_id: str) -> StorageSample:
-    return StorageSample.from_kafka_json(
-        json.dumps(
-            {
-                "schema_version": 2,
-                "wind_farm_id": "farm-1",
-                "collector_id": "collector-1",
-                "task_id": "task-1",
-                "batch_id": "batch-1",
-                "device_type": "turbine",
-                "device_id": "device-1",
-                "point_table_id": table_id,
-                "point_id": "rotor_speed",
-                "business_point_id": "",
-                "sample_id": f"sample-{table_id}",
-                "data_level": "protocol",
-                "quality": "good",
-                "unit": "m/s",
-                "value": 1.5,
-                "sample_time": "2026-01-01T00:00:00Z",
-                "publish_time": "2026-01-01T00:00:00Z",
-            }
-        ).encode()
+async def _unit(
+    resolver: ConfigurationPointTableResolver,
+    table_id: str,
+) -> str:
+    return await resolver.get_wide_unit(
+        point_table_id=table_id,
+        point_id="rotor_speed",
+        data_level=WideDataLevel.PROTOCOL,
     )
 
 
@@ -197,8 +174,11 @@ class _Snapshot:
     def __init__(self) -> None:
         self.stored: list[StorageBundle] = []
         self.pending: list[StorageBundle] = []
+        self.store_error: Exception | None = None
 
     def store(self, bundle: StorageBundle) -> None:
+        if self.store_error is not None:
+            raise self.store_error
         self.stored.append(bundle)
 
     def store_target(self, bundle: StorageBundle) -> None:
@@ -283,12 +263,14 @@ async def test_unknown_point_table_reconciles_then_retries_original_identity(
         )
 
     resolver.set_refresh_hook(refresh)
-    sample = _sample(NEW)
-    await resolver.require_exact_versions([sample])
+    with pytest.raises(ConfigHistoryUnavailableError, match="immutable PointTable"):
+        await _unit(resolver, NEW)
+    assert refreshes == 0
 
+    await refresh()
+    assert await _unit(resolver, NEW) == "m/s"
     assert refreshes == 1
     assert fetcher.calls == [("point_table", "turbine", "v2")]
-    assert sample.point_table_id == NEW
 
 
 async def test_configuration_failure_and_missing_target_fail_closed(tmp_path: Path) -> None:
@@ -303,15 +285,15 @@ async def test_configuration_failure_and_missing_target_fail_closed(tmp_path: Pa
         raise TimeoutError("Configuration unavailable")
 
     resolver.set_refresh_hook(unavailable)
-    with pytest.raises(ConfigHistoryUnavailableError, match="refresh failed"):
-        await resolver.require_exact_versions([_sample(NEW)])
+    with pytest.raises(ConfigHistoryUnavailableError, match="immutable PointTable"):
+        await _unit(resolver, NEW)
 
     async def no_target() -> None:
         return None
 
     resolver.set_refresh_hook(no_target)
-    with pytest.raises(ConfigHistoryUnavailableError, match="no pinned immutable version"):
-        await resolver.require_exact_versions([_sample(NEW)])
+    with pytest.raises(ConfigHistoryUnavailableError, match="immutable PointTable"):
+        await _unit(resolver, NEW)
 
 
 async def test_concurrent_partitions_and_periodic_hint_share_one_pull(tmp_path: Path) -> None:
@@ -330,11 +312,11 @@ async def test_concurrent_partitions_and_periodic_hint_share_one_pull(tmp_path: 
     )
 
     tasks = [
-        asyncio.create_task(resolver.require_exact_versions([_sample(NEW)])),
-        asyncio.create_task(resolver.require_exact_versions([_sample(OTHER)])),
+        asyncio.create_task(watcher.refresh_now()),
+        asyncio.create_task(watcher.refresh_now()),
         asyncio.create_task(watcher.refresh_now()),
     ]
-    await asyncio.wait_for(client.entered.wait(), timeout=1)
+    await asyncio.wait_for(client.entered.wait(), timeout=2)
     await asyncio.sleep(0)
     client.release.set()
     await asyncio.wait_for(asyncio.gather(*tasks), timeout=1)
@@ -360,7 +342,8 @@ async def test_same_name_versions_and_archive_fallback_remain_exact(tmp_path: Pa
         device_bindings=_bindings(pins),
     )
 
-    await resolver.require_exact_versions([_sample(OLD), _sample(NEW)])
+    assert await _unit(resolver, OLD) == "m/s"
+    assert await _unit(resolver, NEW) == "m/s"
     assert fetcher.calls == [("point_table", "turbine", "v1"), ("point_table", "turbine", "v2")]
 
 
@@ -383,7 +366,7 @@ async def test_yaml_identity_and_same_revision_mutation_are_rejected(tmp_path: P
         device_bindings=_bindings({OLD: ("turbine", "v1")}),
     )
     with pytest.raises(ConfigHistoryUnavailableError, match="identity is inconsistent"):
-        await resolver.require_exact_versions([_sample(OLD)])
+        await _unit(resolver, OLD)
 
     changed_config = _config().model_copy(
         update={"query": _config().query.model_copy(update={"max_page_size": 999})}
@@ -431,9 +414,9 @@ async def test_restart_required_keeps_verified_old_closure(tmp_path: Path) -> No
     assert [bundle.revision_id for bundle in snapshot.pending] == [2]
     assert metadata.pins == {}
     assert snapshot.stored == []
-    await resolver.require_exact_versions([_sample(OLD)])
-    with pytest.raises(ConfigHistoryUnavailableError, match="no pinned immutable version"):
-        await resolver.require_exact_versions([_sample(NEW)])
+    assert await _unit(resolver, OLD) == "m/s"
+    with pytest.raises(ConfigHistoryUnavailableError, match="immutable PointTable"):
+        await _unit(resolver, NEW)
 
 
 async def test_demand_failure_updates_health_without_poisoning_next_refresh(
@@ -457,162 +440,6 @@ async def test_demand_failure_updates_health_without_poisoning_next_refresh(
     client.failure = None
     await watcher.refresh_now()
     assert watcher.status == "READY"
-
-
-class _Backend:
-    def __init__(self) -> None:
-        self.rows: dict[str, frozenset[str]] = {}
-        self.inserted: list[str] = []
-        self.insert_started = asyncio.Event()
-        self.insert_release: asyncio.Event | None = None
-
-    async def ensure_tables(self, samples: Sequence[StorageSample]) -> None:
-        return None
-
-    async def fetch_content_hashes(
-        self, samples: Sequence[StorageSample]
-    ) -> dict[str, frozenset[str]]:
-        return {
-            sample.logical_key: self.rows[sample.logical_key]
-            for sample in samples
-            if sample.logical_key in self.rows
-        }
-
-    async def insert_batch(self, samples: Sequence[StorageSample]) -> None:
-        self.insert_started.set()
-        if self.insert_release is not None:
-            await self.insert_release.wait()
-        for sample in samples:
-            self.rows[sample.logical_key] = frozenset((sample.content_sha256,))
-            self.inserted.append(sample.point_table_id)
-
-
-class _Evidence:
-    def __init__(self) -> None:
-        self.blocked: list[tuple[int, str, bytes]] = []
-
-    def block_partition(
-        self, topic: str, partition: int, offset: int, reason: str, payload: bytes
-    ) -> None:
-        self.blocked.append((offset, reason, payload))
-
-
-def _record(sample: StorageSample, offset: int) -> KafkaRecord:
-    payload = json.dumps(
-        {
-            "schema_version": 2,
-            "wind_farm_id": sample.wind_farm_id,
-            "collector_id": sample.collector_id,
-            "task_id": sample.task_id,
-            "batch_id": sample.batch_id,
-            "device_type": sample.device_type,
-            "device_id": sample.device_id,
-            "point_table_id": sample.point_table_id,
-            "point_id": sample.point_id,
-            "business_point_id": "",
-            "sample_id": sample.sample_id,
-            "data_level": "protocol",
-            "quality": "good",
-            "unit": "m/s",
-            "value": 1.5,
-            "sample_time": "2026-01-01T00:00:00Z",
-            "publish_time": "2026-01-01T00:00:00Z",
-        }
-    ).encode()
-    return KafkaRecord(
-        topic="samples",
-        partition=0,
-        offset=offset,
-        key=b"farm-1:collector-1:device-1",
-        value=payload,
-    )
-
-
-def _ingestion(
-    resolver: ConfigurationPointTableResolver,
-) -> tuple[IngestionService, _Backend, _Evidence]:
-    backend = _Backend()
-    evidence = _Evidence()
-    return (
-        IngestionService(
-            storage=backend,
-            point_tables=resolver,
-            evidence=evidence,
-            metrics=StorageRuntimeMetrics(),
-            allowed_wind_farms=frozenset(("farm-1",)),
-        ),
-        backend,
-        evidence,
-    )
-
-
-async def test_missing_target_blocks_and_retries_the_same_original_offset(tmp_path: Path) -> None:
-    resolver = ConfigurationPointTableResolver(
-        fetcher=_Fetcher({"v1": _document(OLD, "v1"), "v2": _document(NEW, "v2")}),
-        archive=ImmutableConfigArchive(tmp_path),
-        point_table_versions={OLD: ("turbine", "v1")},
-        device_bindings=_bindings({OLD: ("turbine", "v1")}),
-    )
-
-    async def no_target() -> None:
-        return None
-
-    resolver.set_refresh_hook(no_target)
-    ingestion, backend, evidence = _ingestion(resolver)
-    offsets = PartitionOffsets(partition=0, generation=1, next_commit_offset=7)
-    sample = _sample(NEW)
-    record = _record(sample, 7)
-    with pytest.raises(IngestionBlockedError):
-        await ingestion.process(generation=1, offsets=offsets, records=[record])
-    assert offsets.next_commit_offset == 7
-    assert backend.inserted == []
-    assert evidence.blocked[0][0] == 7
-    assert evidence.blocked[0][2] == record.value
-
-    async def found() -> None:
-        resolver.add_immutable_pins(
-            point_table_versions={NEW: ("turbine", "v2")},
-            business_points_pin=None,
-            device_bindings=_bindings({NEW: ("turbine", "v2")}),
-        )
-
-    resolver.set_refresh_hook(found)
-    # KafkaStorageConsumer recreates the offset tracker when retrying a block.
-    offsets = PartitionOffsets(partition=0, generation=1, next_commit_offset=7)
-    result = await ingestion.process(generation=1, offsets=offsets, records=[record])
-    assert result.next_commit_offset == 8
-    assert backend.inserted == [NEW]
-
-
-async def test_reference_only_update_can_overlap_an_inflight_write(tmp_path: Path) -> None:
-    pins = {OLD: ("turbine", "v1"), NEW: ("turbine", "v2")}
-    fetcher = _Fetcher({pin[1]: _document(table_id, pin[1]) for table_id, pin in pins.items()})
-    resolver = ConfigurationPointTableResolver(
-        fetcher=fetcher,
-        archive=ImmutableConfigArchive(tmp_path),
-        point_table_versions={OLD: pins[OLD]},
-        device_bindings=_bindings({OLD: pins[OLD]}),
-    )
-    updated_config = _config().model_copy(update={"file_version": "1.0.2"})
-    client = _Client(_bundle(2, pins, config=updated_config))
-    watcher, _, snapshot = _watcher(
-        client=client, resolver=resolver, active=_bundle(1, {OLD: pins[OLD]})
-    )
-    ingestion, backend, _ = _ingestion(resolver)
-    backend.insert_release = asyncio.Event()
-    offsets = PartitionOffsets(partition=0, generation=1, next_commit_offset=0)
-    writing = asyncio.create_task(
-        ingestion.process(generation=1, offsets=offsets, records=[_record(_sample(OLD), 0)])
-    )
-    await asyncio.wait_for(backend.insert_started.wait(), timeout=1)
-
-    await watcher.refresh_now()
-    backend.insert_release.set()
-    await asyncio.wait_for(writing, timeout=1)
-    await ingestion.process(generation=1, offsets=offsets, records=[_record(_sample(NEW), 1)])
-
-    assert backend.inserted == [OLD, NEW]
-    assert [item.revision_id for item in snapshot.stored] == [2]
 
 
 async def test_unrelated_repository_revision_does_not_rewrite_storage_snapshot(
@@ -650,7 +477,9 @@ async def test_rejected_device_model_rebinding_is_not_persisted(
         model=replace(original.model, device_type_id="different"),
     )
     updated = StorageBundle(
-        configuration=active.configuration,
+        configuration=active.configuration.model_copy(
+            update={"query": active.configuration.query.model_copy(update={"max_page_size": 999})}
+        ),
         revision_id=2,
         deployment_id="prod-a",
         target_revision="b" * 64,
@@ -674,3 +503,214 @@ async def test_rejected_device_model_rebinding_is_not_persisted(
     assert watcher.status == "CONFIG_HISTORY_UNAVAILABLE"
     assert metadata.pins == {}
     assert snapshot.stored == []
+    assert snapshot.pending == []
+
+
+async def test_activation_failure_keeps_old_active_until_retry(tmp_path: Path) -> None:
+    old_pins = {OLD: ("turbine", "v1")}
+    new_pins = {**old_pins, NEW: ("turbine", "v2")}
+    resolver = ConfigurationPointTableResolver(
+        fetcher=_Fetcher({"v1": _document(OLD, "v1"), "v2": _document(NEW, "v2")}),
+        archive=ImmutableConfigArchive(tmp_path),
+        point_table_versions=old_pins,
+        device_bindings=_bindings(old_pins),
+    )
+    active = _bundle(1, old_pins)
+    watcher, _, snapshot = _watcher(
+        client=_Client(_bundle(2, new_pins)), resolver=resolver, active=active
+    )
+    snapshot.store_error = OSError("snapshot disk unavailable")
+
+    with pytest.raises(OSError, match="snapshot disk unavailable"):
+        await watcher.refresh_now()
+
+    assert watcher.active_revision == active.target_revision
+    assert watcher._active == active
+    assert watcher.status == "CONFIG_RECONCILE_DEGRADED"
+    assert snapshot.stored == []
+    assert snapshot.pending == []
+
+    snapshot.store_error = None
+    await watcher.refresh_now()
+    assert watcher.active_revision != active.target_revision
+    assert watcher.status == "READY"
+    assert [item.revision_id for item in snapshot.stored] == [2]
+
+
+async def test_refresh_cancellation_is_not_swallowed(tmp_path: Path) -> None:
+    pins = {OLD: ("turbine", "v1")}
+    resolver = ConfigurationPointTableResolver(
+        fetcher=_Fetcher({"v1": _document(OLD, "v1")}),
+        archive=ImmutableConfigArchive(tmp_path),
+        point_table_versions=pins,
+        device_bindings=_bindings(pins),
+    )
+    client = _Client(_bundle(1, pins))
+    client.release = asyncio.Event()
+    watcher, _, _ = _watcher(client=client, resolver=resolver, active=_bundle(1, pins))
+    task = asyncio.create_task(watcher.refresh_now())
+    await asyncio.wait_for(client.entered.wait(), timeout=2)
+
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+
+class _NatsConnection:
+    def __init__(self) -> None:
+        self.subscribed = asyncio.Event()
+        self.close_calls = 0
+
+    async def subscribe(self, subject: str, cb: Any) -> None:
+        assert subject == "wh.config.changed"
+        assert callable(cb)
+        self.subscribed.set()
+
+    async def close(self) -> None:
+        self.close_calls += 1
+
+
+def _fast_reconcile_config() -> StorageConfig:
+    config = _config()
+    return config.model_copy(
+        update={
+            "configuration": config.configuration.model_copy(update={"reconcile_interval_s": 1})
+        }
+    )
+
+
+async def test_nats_normal_stop_closes_connection_without_reconcile(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pins = {OLD: ("turbine", "v1")}
+    resolver = ConfigurationPointTableResolver(
+        fetcher=_Fetcher({"v1": _document(OLD, "v1")}),
+        archive=ImmutableConfigArchive(tmp_path),
+        point_table_versions=pins,
+        device_bindings=_bindings(pins),
+    )
+    client = _Client(_bundle(1, pins))
+    watcher, _, _ = _watcher(client=client, resolver=resolver, active=_bundle(1, pins))
+    connection = _NatsConnection()
+
+    async def connect(**kwargs: Any) -> _NatsConnection:
+        assert kwargs["servers"] == ["nats://127.0.0.1:4222"]
+        return connection
+
+    monkeypatch.setattr(
+        "storage_service.infrastructure.adapters.outbound.configuration_watch.nats.connect",
+        connect,
+    )
+    stop = asyncio.Event()
+    task = asyncio.create_task(watcher.run(stop))
+    await asyncio.wait_for(connection.subscribed.wait(), timeout=1)
+    stop.set()
+    watcher._changed.set()
+    await asyncio.wait_for(task, timeout=1)
+
+    assert connection.close_calls == 1
+    assert client.calls == 0
+
+
+async def test_nats_task_cancellation_closes_connection_and_propagates(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pins = {OLD: ("turbine", "v1")}
+    resolver = ConfigurationPointTableResolver(
+        fetcher=_Fetcher({"v1": _document(OLD, "v1")}),
+        archive=ImmutableConfigArchive(tmp_path),
+        point_table_versions=pins,
+        device_bindings=_bindings(pins),
+    )
+    watcher, _, _ = _watcher(
+        client=_Client(_bundle(1, pins)), resolver=resolver, active=_bundle(1, pins)
+    )
+    connection = _NatsConnection()
+
+    async def connect(**kwargs: Any) -> _NatsConnection:
+        return connection
+
+    monkeypatch.setattr(
+        "storage_service.infrastructure.adapters.outbound.configuration_watch.nats.connect",
+        connect,
+    )
+    task = asyncio.create_task(watcher.run(asyncio.Event()))
+    await asyncio.wait_for(connection.subscribed.wait(), timeout=1)
+
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert connection.close_calls == 1
+
+
+async def test_nats_connection_failure_keeps_periodic_reconciliation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = _fast_reconcile_config()
+    pins = {OLD: ("turbine", "v1")}
+    resolver = ConfigurationPointTableResolver(
+        fetcher=_Fetcher({"v1": _document(OLD, "v1")}),
+        archive=ImmutableConfigArchive(tmp_path),
+        point_table_versions=pins,
+        device_bindings=_bindings(pins),
+    )
+    client = _Client(_bundle(1, pins, config=config))
+    watcher, _, _ = _watcher(
+        client=client, resolver=resolver, active=_bundle(1, pins, config=config)
+    )
+    attempts = 0
+
+    async def connect(**kwargs: Any) -> _NatsConnection:
+        nonlocal attempts
+        attempts += 1
+        raise ConnectionError("NATS unavailable")
+
+    monkeypatch.setattr(
+        "storage_service.infrastructure.adapters.outbound.configuration_watch.nats.connect",
+        connect,
+    )
+    stop = asyncio.Event()
+    task = asyncio.create_task(watcher.run(stop))
+    await asyncio.wait_for(client.entered.wait(), timeout=2)
+    stop.set()
+    watcher._changed.set()
+    await asyncio.wait_for(task, timeout=1)
+
+    assert attempts >= 1
+    assert client.calls >= 1
+    assert watcher.status == "READY"
+
+
+async def test_connected_nats_without_hint_still_reconciles_periodically(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = _fast_reconcile_config()
+    pins = {OLD: ("turbine", "v1")}
+    resolver = ConfigurationPointTableResolver(
+        fetcher=_Fetcher({"v1": _document(OLD, "v1")}),
+        archive=ImmutableConfigArchive(tmp_path),
+        point_table_versions=pins,
+        device_bindings=_bindings(pins),
+    )
+    client = _Client(_bundle(1, pins, config=config))
+    watcher, _, _ = _watcher(
+        client=client, resolver=resolver, active=_bundle(1, pins, config=config)
+    )
+    connection = _NatsConnection()
+
+    async def connect(**kwargs: Any) -> _NatsConnection:
+        return connection
+
+    monkeypatch.setattr(
+        "storage_service.infrastructure.adapters.outbound.configuration_watch.nats.connect",
+        connect,
+    )
+    stop = asyncio.Event()
+    task = asyncio.create_task(watcher.run(stop))
+    await asyncio.wait_for(client.entered.wait(), timeout=2)
+    stop.set()
+    watcher._changed.set()
+    await asyncio.wait_for(task, timeout=1)
+
+    assert client.calls >= 1
+    assert connection.close_calls == 1

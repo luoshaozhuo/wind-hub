@@ -6,6 +6,7 @@ import asyncio
 import logging
 from collections import deque
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Literal
 
 import nats
@@ -13,6 +14,7 @@ from nats.aio.client import Client
 
 from collector.application.batch_builder import BatchBuilder
 from collector.application.telemetry import CollectorTelemetry
+from collector.infrastructure.adapters.outbound.reliable_outbox import ReliableOutbox
 from contracts.sample_batch import (
     DEFAULT_MAX_BATCH_BYTES,
     DEFAULT_MAX_SAMPLES_PER_BATCH,
@@ -47,6 +49,7 @@ class CollectorPublisher:
         max_batch_bytes: int = DEFAULT_MAX_BATCH_BYTES,
         enqueue_timeout_s: float = 2.0,
         telemetry: CollectorTelemetry | None = None,
+        reliable_spool: Path | None = None,
     ) -> None:
         if delivery not in {"realtime", "reliable"}:
             raise ValueError("unsupported delivery mode")
@@ -63,6 +66,12 @@ class CollectorPublisher:
             "realtime" if delivery == "realtime" else "reliable"
         )
         self._telemetry = telemetry
+        self._outbox = (
+            ReliableOutbox(reliable_spool, capacity=capacity)
+            if self._delivery == "reliable" and reliable_spool is not None
+            else None
+        )
+        self._closing = False
         self._builder = BatchBuilder(
             site_id=site_id,
             collector_id=collector_id,
@@ -126,6 +135,12 @@ class CollectorPublisher:
     async def start(self) -> None:
         """Launch exactly one ordered publisher loop."""
         if self._task is None:
+            if self._outbox is not None:
+                if not self._queue.empty():
+                    raise RuntimeError("Reliable queue must be empty before outbox recovery")
+                for batch in self._outbox.recover():
+                    self._queue.put_nowait(batch)
+            self._closing = False
             self._task = asyncio.create_task(self._run())
 
     def validate_encoding(
@@ -136,6 +151,9 @@ class CollectorPublisher:
         device_type: str,
         point_table_id: str,
         task_id: str,
+        device_config_id: str,
+        sample_time: datetime,
+        expected_point_ids: tuple[str, ...],
     ) -> None:
         """Validate the actual v3 transport schema without sending it."""
         self._builder.pack(
@@ -144,6 +162,9 @@ class CollectorPublisher:
             device_type=device_type,
             point_table_id=point_table_id,
             task_id=task_id,
+            device_config_id=device_config_id,
+            sample_time=sample_time,
+            expected_point_ids=expected_point_ids,
         )
 
     async def publish(
@@ -154,9 +175,14 @@ class CollectorPublisher:
         device_type: str,
         point_table_id: str,
         task_id: str,
+        device_config_id: str,
+        sample_time: datetime,
+        expected_point_ids: tuple[str, ...],
     ) -> None:
         """Queue each complete source batch; reject invalid or duplicate points."""
-        if not samples:
+        # Reliable empty cycles must be packed as full NOT_COLLECTED rows.
+        # Realtime empty cycles carry no latest-value update.
+        if not samples and self._delivery == "realtime":
             return
         try:
             batches = self._builder.pack(
@@ -165,6 +191,9 @@ class CollectorPublisher:
                 device_type=device_type,
                 point_table_id=point_table_id,
                 task_id=task_id,
+                device_config_id=device_config_id,
+                sample_time=sample_time,
+                expected_point_ids=expected_point_ids,
             )
         except (ValueError, TypeError) as exc:
             self.last_error = str(exc)
@@ -179,6 +208,8 @@ class CollectorPublisher:
             # Never publish an accepted prefix of an event later reported as
             # rejected. Queue admission is all-or-nothing for its fragments.
             async with self._admission_lock:
+                if self._closing:
+                    raise RuntimeError("Reliable publisher is stopping")
                 if len(batches) > self._queue.maxsize:
                     self.not_attempted += len(batches)
                     self.failed += 1
@@ -206,6 +237,12 @@ class CollectorPublisher:
                         raise RuntimeError(
                             "reliable event enqueue timed out; publication not accepted"
                         ) from exc
+                if self._outbox is not None:
+                    batches = [
+                        batch.model_copy(update={"publish_time": datetime.now(UTC)})
+                        for batch in batches
+                    ]
+                    self._outbox.append(tuple(batches))
                 for batch in batches:
                     self._queue.put_nowait(batch)
             return
@@ -262,6 +299,8 @@ class CollectorPublisher:
                 timeout=2,
                 headers={"Nats-Msg-Id": batch.batch_id},
             )
+            if self._outbox is not None:
+                self._outbox.acknowledge(batch.batch_id)
             self.pubacked += 1
             self.pubacked_samples += len(batch.samples)
             if self._telemetry is not None:
@@ -314,7 +353,8 @@ class CollectorPublisher:
             # One source acquisition event remains one transport batch (or
             # capacity-limited fragments). Stamp once at first send attempt;
             # JetStream retries preserve exactly this identity and timestamp.
-            batch = batch.model_copy(update={"publish_time": datetime.now(UTC)})
+            if self._outbox is None:
+                batch = batch.model_copy(update={"publish_time": datetime.now(UTC)})
             try:
                 delay = 0.2
                 while True:
@@ -375,18 +415,29 @@ class CollectorPublisher:
 
     async def stop(self) -> None:
         """Drain queued batches and close the transport with finite deadlines."""
+        async with self._admission_lock:
+            self._closing = True
         if self._task is not None:
             try:
                 await asyncio.wait_for(self._queue.join(), timeout=2)
-            except TimeoutError:
+            except TimeoutError as exc:
+                if self._delivery == "reliable" and self._outbox is None:
+                    # Do not cancel and silently discard accepted data without
+                    # a durable recovery source; keep the transport owned.
+                    raise RuntimeError(
+                        "Reliable publisher has unresolved unpersisted batches"
+                    ) from exc
                 while True:
                     try:
                         self._queue.get_nowait()
                     except asyncio.QueueEmpty:
                         break
                     self._queue.task_done()
-                    self.dropped += 1
-                    self.not_attempted += 1
+                    if self._delivery == "realtime":
+                        self.dropped += 1
+                        self.not_attempted += 1
+                if self._delivery == "reliable":
+                    logger.warning("Reliable batches retained in durable outbox for restart")
             self._task.cancel()
             await asyncio.gather(self._task, return_exceptions=True)
             self._task = None

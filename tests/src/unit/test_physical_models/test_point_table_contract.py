@@ -21,7 +21,7 @@ SERVICE_PATH = (
     / "config_roots"
     / "sim-a"
     / "services"
-    / "service_data-generator-sim_v1.3.1.yaml"
+    / "service_data-generator-sim_v1.3.2.yaml"
 )
 EXPECTED_COUNTS = {
     "WTG_SIM01": 32,

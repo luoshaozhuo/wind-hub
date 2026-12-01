@@ -9,6 +9,7 @@ import logging
 import time
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from typing import Any, TypeVar
 
 from core.application import (
@@ -41,6 +42,7 @@ class DevicePlan:
     device_type: str
     point_table_id: str
     task_id: str
+    device_config_id: str
     data_types: Mapping[str, str] = field(default_factory=dict)
 
 
@@ -91,7 +93,7 @@ class DeviceWorker:
         if self._inflight is not None and not self._inflight.done():
             if inspect.iscoroutine(work):
                 work.close()
-            raise RuntimeError("device I/O is still unsettled")
+            raise TimeoutError("device I/O is still unsettled")
         task = asyncio.ensure_future(work)
         self._inflight = task
         try:
@@ -159,6 +161,24 @@ class DeviceWorker:
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
+                # A failed read is BAD, distinct from a point never acquired.
+                # Emit one complete failed logical device cycle before recovery.
+                cycle_time = datetime.now(UTC)
+                point_ids = tuple(
+                    point.point_id
+                    for point in self.plan.point_table.points.values()
+                    if point.access in (PointAccess.READ, PointAccess.READ_WRITE)
+                )
+                failed = tuple(
+                    ProtocolSample(
+                        point_id=point_id, value=None, timestamp=cycle_time, quality=Quality.BAD
+                    )
+                    for point_id in point_ids
+                )
+                try:
+                    await self._on_samples(failed, sample_time=cycle_time)
+                except Exception:
+                    logger.warning("cannot publish failed device cycle", exc_info=True)
                 self.actual_state = "FAULTED"
                 self.last_error = str(exc)
                 if self.telemetry is not None:
@@ -273,7 +293,22 @@ class DeviceWorker:
             raise ValueError(f"unsupported acquisition mode: {mode}")
         self.last_error = ""
 
-    async def _on_samples(self, samples: tuple[ProtocolSample, ...]) -> None:
+    def _mark_running(self) -> None:
+        if self._recovery_started is not None:
+            if self.telemetry is not None:
+                self.telemetry.observe_milliseconds(
+                    f"collector.device.{self.plan.device.device_id}.recovery_ms",
+                    (time.monotonic() - self._recovery_started) * 1000,
+                )
+                self.telemetry.increment(
+                    f"collector.device.{self.plan.device.device_id}.reconnections"
+                )
+            self._recovery_started = None
+        self.actual_state = "RUNNING"
+
+    async def _on_samples(
+        self, samples: tuple[ProtocolSample, ...], *, sample_time: datetime | None = None
+    ) -> None:
         # ISOLATED is also set transiently while a healthy device has an
         # in-flight read, so it must not suppress the owned poll's own
         # samples; stale callbacks are excluded by _needs_reconnect and the
@@ -291,18 +326,8 @@ class DeviceWorker:
             sample for sample in samples if sample.point_id in self.plan.point_table.points
         ]
         if any(sample.quality is Quality.GOOD for sample in converted):
-            if self._recovery_started is not None:
-                if self.telemetry is not None:
-                    self.telemetry.observe_milliseconds(
-                        "collector.device." f"{self.plan.device.device_id}.recovery_ms",
-                        (time.monotonic() - self._recovery_started) * 1000,
-                    )
-                    self.telemetry.increment(
-                        f"collector.device.{self.plan.device.device_id}.reconnections"
-                    )
-                self._recovery_started = None
-            self.actual_state = "RUNNING"
-        if converted:
+            self._mark_running()
+        if converted or self.plan.mode == "poll":
             if self.telemetry is not None:
                 self.telemetry.increment("collector.points.collected", len(converted))
                 bad = sum(item.quality is Quality.BAD for item in converted)
@@ -317,6 +342,9 @@ class DeviceWorker:
                 device_type=self.plan.device_type,
                 point_table_id=self.plan.point_table_id,
                 task_id=self.plan.task_id,
+                device_config_id=self.plan.device_config_id,
+                sample_time=sample_time or datetime.now(UTC),
+                expected_point_ids=tuple(self.plan.point_table.points),
             )
 
     async def _poll_loop(self, point_ids: tuple[str, ...]) -> None:
@@ -324,6 +352,7 @@ class DeviceWorker:
         while self.desired_state == "START" and not self._closed:
             next_slot += self.plan.interval
             started = time.monotonic()
+            cycle_time = datetime.now(UTC)
             if self.telemetry is not None:
                 self.telemetry.increment("collector.poll.executions")
                 self.telemetry.observe_milliseconds(
@@ -332,10 +361,23 @@ class DeviceWorker:
                 )
             try:
                 async with self._lock:
+                    # A poll slot is a scheduling target, not the protocol I/O
+                    # deadline. A slow but healthy response skips subsequent
+                    # slots without forcing a reconnect or overlapping reads.
                     received = await self._bounded(self.driver.read_many(point_ids), self.timeout)
                     samples = tuple(received)
                     validate_read_many_results(point_ids, samples)
-                await self._on_samples(samples)
+                # Never fill a closed cycle with data received after its deadline.
+                if time.monotonic() >= next_slot:
+                    if self.telemetry is not None:
+                        self.telemetry.increment("collector.poll.late_discarded")
+                    # The data missed its sampling window, but a completed
+                    # healthy read still establishes a working session.
+                    if any(sample.quality is Quality.GOOD for sample in samples):
+                        self._mark_running()
+                    await self._on_samples((), sample_time=cycle_time)
+                else:
+                    await self._on_samples(samples, sample_time=cycle_time)
                 if self.telemetry is not None:
                     self.telemetry.increment("collector.poll.success")
                     if any(item.quality is Quality.BAD for item in samples):

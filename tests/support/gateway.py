@@ -239,6 +239,9 @@ class FakeCommanderService(crpc.CommanderServiceServicer):
         # 真实入站 SubmitCommand 次数（abort 在记录 calls 之前发生，
         # 该计数用于证明 abort 场景恰好送达一次且无重试）。
         self.submit_attempts: dict[tuple[str, str], int] = {}
+        # Every inbound SubmitCommand request_id, even when the RPC aborts before
+        # recording a command. Proves retries reuse the original identity.
+        self.submit_request_ids: dict[tuple[str, str], list[str]] = {}
         # accepted=True 但故意不返回 command_id 的目标（权威空 ID → UNKNOWN）。
         self.accepted_without_id: set[tuple[str, str]] = set()
         self._gate = _Gate()
@@ -281,6 +284,7 @@ class FakeCommanderService(crpc.CommanderServiceServicer):
         key = (request.device_id, request.point_id)
         gate_key = f"{request.device_id}.{request.point_id}"
         self.submit_attempts[key] = self.submit_attempts.get(key, 0) + 1
+        self.submit_request_ids.setdefault(key, []).append(request.request_id)
         current = self._gate.inflight.get(gate_key, 0) + 1
         self._gate.inflight[gate_key] = current
         self._gate.max_inflight[gate_key] = max(current, self._gate.max_inflight.get(gate_key, 0))

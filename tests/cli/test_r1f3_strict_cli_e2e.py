@@ -27,7 +27,8 @@ from tests.sink_service._stage1_fixtures import DELIVERIES_INSTANCE, SINKS_INSTA
 from tests.sink_service._stage1_fixtures import SERVICE_FILE as SINK_SERVICE_FILE
 from tests.sink_service.system.conftest import SinkSystemHarness
 from tests.support.collector_config_tree import SERVICE_NAME, write_collector_modbus_tree
-from tests.support.commander_mtls import write_commander_service
+from tests.support.commander_mtls import start_commander_fencing, write_commander_service
+from tests.support.fencing_authority import FencingAuthorityProcess
 from tests.support.gateway import ServerSpec, reserve_port, write_config_tree, write_mtls_pki
 
 pytestmark = [
@@ -65,6 +66,7 @@ def _write_cli(
     endpoints: dict[str, str],
     processes: dict[str, dict[str, Any]],
     collector_pki: dict[str, object],
+    generator_manager_token_env: str = "",
 ) -> Path:
     clients = cast(dict[str, tuple[Path, Path]], collector_pki["clients"])
     collector_cert, collector_key = clients["cli"]
@@ -93,6 +95,11 @@ def _write_cli(
             row["tls_profile"] = "collector"
         else:
             row["token_env"] = token_envs[name]
+        if name == "data-generator" and generator_manager_token_env:
+            row["method_token_envs"] = {
+                "StartGeneration": generator_manager_token_env,
+                "StopGeneration": generator_manager_token_env,
+            }
         services[name] = row
     services["collector"] = {
         "grpc_endpoint": endpoints[collector],
@@ -321,6 +328,7 @@ async def test_strict_cli_five_service_data_command_restart_e2e(tmp_path: Path) 
     harness = StrictCliE2E(tmp_path)
     sink: SinkSystemHarness | None = None
     generation_id: str | None = None
+    commander_fencing: FencingAuthorityProcess | None = None
 
     try:
         stack = await asyncio.to_thread(r5_stack.up_stack)
@@ -447,11 +455,15 @@ async def test_strict_cli_five_service_data_command_restart_e2e(tmp_path: Path) 
             service_path = root / "services" / SERVICE_NAME
             document = yaml.safe_load(service_path.read_text(encoding="utf-8"))
             document["messaging"]["delivery"] = delivery
+            if delivery == "reliable":
+                document["messaging"].pop("max_staleness_ms", None)
             _dump(service_path, document)
             collector_roots[name] = root
 
         (tmp_path / "commander-pki").mkdir(parents=True)
         commander_pki = build_pki(tmp_path / "commander-pki")
+        # 原生 Modbus 控制设备：Commander 启动边界要求外部 fencing 证明。
+        commander_fencing, recovery = start_commander_fencing(tmp_path / "commander", commander_pki)
         commander_tree = write_collector_modbus_tree(
             tmp_path / "commander" / "config-tree",
             modbus.port,
@@ -473,6 +485,7 @@ async def test_strict_cli_five_service_data_command_restart_e2e(tmp_path: Path) 
             commander_tree,
             commander_pki,
             grpc_port=ports["commander"],
+            recovery=recovery,
         )
         commander_doc = yaml.safe_load(commander_service.read_text(encoding="utf-8"))
         audit_stream = f"CMD_STRICT_{token.upper()}"
@@ -584,10 +597,12 @@ async def test_strict_cli_five_service_data_command_restart_e2e(tmp_path: Path) 
         generator_gateway_token = os.urandom(32).hex()
         gateway_sink_management_token = os.urandom(32).hex()
         dg_cli_token = os.urandom(32).hex()
+        dg_manager_token = os.urandom(32).hex()
         commander_ops_token = os.urandom(32).hex()
         harness.auth_tokens = {
             "WIND_HUB_TEST_GATEWAY_CLI_TOKEN": gateway_cli_token,
             "WIND_HUB_TEST_DG_CLI_TOKEN": dg_cli_token,
+            "WIND_HUB_TEST_DG_MANAGER_TOKEN": dg_manager_token,
             "WIND_HUB_TEST_COMMANDER_OPS_TOKEN": commander_ops_token,
         }
         harness.register_process(
@@ -617,6 +632,7 @@ async def test_strict_cli_five_service_data_command_restart_e2e(tmp_path: Path) 
             env={
                 "WIND_HUB_TEST_DG_GATEWAY_TOKEN": generator_gateway_token,
                 "WIND_HUB_TEST_DG_CLI_TOKEN": dg_cli_token,
+                "WIND_HUB_TEST_DG_MANAGER_TOKEN": dg_manager_token,
                 "WIND_HUB_TEST_DG_CALLER_TOKEN": os.urandom(32).hex(),
             },
         )
@@ -675,6 +691,7 @@ async def test_strict_cli_five_service_data_command_restart_e2e(tmp_path: Path) 
             endpoints=endpoints,
             processes=harness.processes,
             collector_pki=pki,
+            generator_manager_token_env="WIND_HUB_TEST_DG_MANAGER_TOKEN",
         )
         _write_cli(
             harness.cli_reliable,
@@ -682,6 +699,7 @@ async def test_strict_cli_five_service_data_command_restart_e2e(tmp_path: Path) 
             endpoints=endpoints,
             processes=harness.processes,
             collector_pki=pki,
+            generator_manager_token_env="WIND_HUB_TEST_DG_MANAGER_TOKEN",
         )
 
         for name in SERVICES:
@@ -780,13 +798,25 @@ async def test_strict_cli_five_service_data_command_restart_e2e(tmp_path: Path) 
 
         records = await sink.wait_kafka_messages(min_messages=4, timeout=75)
         payloads = [json.loads(record.value.decode("utf-8")) for record in records]
-        matching = [item for item in payloads if item.get("point_id") == point]
+        matching = [
+            item
+            for item in payloads
+            if isinstance(item.get("points"), dict) and point in item["points"]
+        ]
         assert len(matching) >= 1, payloads
-        assert {item["collector_id"] for item in matching} == {reliable_collector}
+        # power_history 是此 Reliable Collector 的唯一 Kafka 输出；v3 行契约
+        # 不再携带逐点 sample_id 或冗余 collector_id。
+        assert all(item["schema_version"] == 3 for item in matching)
         assert {item["wind_farm_id"] for item in matching} == {farm}
         assert {item["device_id"] for item in matching} == {device}
-        assert any(item["value"] == pytest.approx(value) for item in matching)
-        assert len({item["sample_id"] for item in matching}) == len(matching)
+        assert {item["device_config_id"] for item in matching} == {"device_system_v1.0.0"}
+        assert any(
+            item["points"][point][0] == pytest.approx(value) and item["points"][point][1] == 1
+            for item in matching
+        )
+        assert len({(item["device_config_id"], item["sample_time"]) for item in matching}) == len(
+            matching
+        )
         assert (await sink.stream_pending())["consumer_pending"] == 0
 
         await harness.poll_cli(
@@ -844,7 +874,21 @@ async def test_strict_cli_five_service_data_command_restart_e2e(tmp_path: Path) 
         for config in (harness.cli_realtime, harness.cli_reliable):
             await harness.cli(config, "collector", "stop", "turbine_all", "--yes")
         for delivery in ("ems_power", "gateway_output", "modbus_output", "power_history"):
-            await harness.cli(harness.cli_realtime, "sink", "stop", delivery, "--yes")
+            current = await harness.cli(harness.cli_realtime, "sink", "deliveries")
+            revision = next(
+                item["revision"]
+                for item in current["data"]["deliveries"]
+                if item["delivery_id"] == delivery
+            )
+            await harness.cli(
+                harness.cli_realtime,
+                "sink",
+                "stop",
+                delivery,
+                "--expected-revision",
+                revision,
+                "--yes",
+            )
         for name in reversed(SERVICES):
             await harness.service(harness.cli_realtime, "stop", name)
 
@@ -855,6 +899,8 @@ async def test_strict_cli_five_service_data_command_restart_e2e(tmp_path: Path) 
             content = log_file.read_text(encoding="utf-8", errors="replace")
             assert ADMIN_TOKEN not in content, f"admin token leaked into service log {log_file}"
     finally:
+        if commander_fencing is not None:
+            commander_fencing.close()
         if generation_id is not None and harness.cli_realtime.exists():
             await harness.cli(
                 harness.cli_realtime,

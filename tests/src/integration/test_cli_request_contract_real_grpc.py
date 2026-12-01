@@ -59,11 +59,14 @@ class CliStack:
     pki: Pki
     config_path: Path
     modbus: ModbusMockServer
+    tokens: dict[str, str]
 
     async def run(self, *arguments: str) -> CliResult:
         # 子进程必须放到工作线程：阻塞式 subprocess.run 会卡住 pytest 事件循环，
         # 而同进程内的真实 gRPC 服务器依赖该循环处理 RPC（tests/cli 的假服务器
         # 跑在独立线程，不存在此约束）。
+        import os
+
         completed = await asyncio.to_thread(
             subprocess.run,
             [
@@ -81,15 +84,18 @@ class CliStack:
             text=True,
             timeout=60,
             check=False,
+            env={**os.environ, **self.tokens},
         )
         return CliResult(completed.returncode, completed.stdout, completed.stderr)
 
 
 def _write_cli_yaml(path: Path, pki: Pki, target: str) -> Path:
+    # 现行内网 gRPC 契约：loopback 明文 + Bearer token（sink/storage/configuration
+    # 为内部 token 服务，一律不得使用 TLS profile）。
     services = "\n".join(
         f"""  {name}:
     grpc_endpoint: "{target}"
-    tls_profile: mtls"""
+    token_env: WIND_HUB_TEST_CLI_TOKEN"""
         for name in (
             "collector",
             "commander",
@@ -107,11 +113,7 @@ cli:
 services:
 {services}
 
-tls_profiles:
-  mtls:
-    ca_cert: {pki.tmp / "ca.crt"}
-    client_cert: {pki.tmp / "ops.crt"}
-    client_key: {pki.tmp / "ops.key"}
+tls_profiles: {{}}
 """,
         encoding="utf-8",
     )
@@ -132,7 +134,13 @@ async def cli_stack(
     )
     config_path = _write_cli_yaml(tmp_path / "cli.yaml", pki, stack.target)
     try:
-        yield CliStack(stack, pki, config_path, modbus_server)
+        yield CliStack(
+            stack,
+            pki,
+            config_path,
+            modbus_server,
+            {"WIND_HUB_TEST_CLI_TOKEN": stack.tokens["ops"]},
+        )
     finally:
         await server.stop(grace=5)
         await service.stop()

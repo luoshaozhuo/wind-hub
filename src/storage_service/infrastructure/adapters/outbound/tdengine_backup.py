@@ -7,18 +7,62 @@ enabling this path in production. It never substitutes a CSV file for a backup.
 from __future__ import annotations
 
 import asyncio
+import fcntl
 import hashlib
 import json
 import os
+import pty
 import re
 import shutil
+import termios
 from contextlib import suppress
+from dataclasses import asdict
 from pathlib import Path
 
 from storage_service.application.config import StorageConfig
+from storage_service.domain.wide_schema import WideSchema
+from storage_service.infrastructure.adapters.outbound.configuration_archive import (
+    ImmutableConfigArchive,
+)
 from storage_service.infrastructure.adapters.outbound.metadata_store import MetadataStore
 
 _SAFE_IDENTIFIER = re.compile(r"[0-9a-f]{32}\Z")
+
+
+def _claim_controlling_tty() -> None:
+    """Child-only ioctl after start_new_session; no Python locks or I/O."""
+    fcntl.ioctl(0, termios.TIOCSCTTY, 0)
+
+
+async def _pump_pty_input(master: int, password: str, process: asyncio.subprocess.Process) -> None:
+    """Drain terminal output and send the secret only after the password prompt."""
+    os.set_blocking(master, False)
+    prompted = False
+    tail = b""
+    while True:
+        try:
+            chunk = os.read(master, 4096)
+        except BlockingIOError:
+            if process.returncode is not None:
+                if not prompted:
+                    raise NativeBackupError("taosdump exited before its password prompt") from None
+                return
+            await asyncio.sleep(0.01)
+            continue
+        except OSError:
+            if not prompted:
+                raise NativeBackupError("taosdump password prompt is unavailable") from None
+            return
+        if not chunk:
+            if not prompted:
+                raise NativeBackupError("taosdump password prompt closed unexpectedly")
+            return
+        if prompted:
+            continue
+        tail = (tail + chunk)[-4096:]
+        if b"Enter password:" in tail:
+            os.write(master, (password + "\n").encode("utf-8"))
+            prompted = True
 
 
 class NativeBackupError(RuntimeError):
@@ -28,18 +72,21 @@ class NativeBackupError(RuntimeError):
 class NativeTDengineBackup:
     """Invoke taosdump using an exact argv and controlled output directory."""
 
-    def __init__(self, *, config: StorageConfig, metadata: MetadataStore) -> None:
+    def __init__(
+        self,
+        *,
+        config: StorageConfig,
+        metadata: MetadataStore,
+        archive: ImmutableConfigArchive,
+    ) -> None:
         self._config = config
         self._metadata = metadata
+        self._archive = archive
 
     @staticmethod
     def _database_for_farm(wind_farm_id: str) -> str:
-        if not wind_farm_id:
-            raise ValueError("backup requires a nonempty wind farm ID")
-        digest = hashlib.sha256(
-            json.dumps([wind_farm_id], ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-        ).hexdigest()
-        return f"wh_{digest[:24]}"
+        """Use the one authoritative wide database naming algorithm."""
+        return WideSchema.database_name(wind_farm_id)
 
     async def backup(
         self,
@@ -52,14 +99,19 @@ class NativeTDengineBackup:
         if not _SAFE_IDENTIFIER.fullmatch(task_id):
             raise ValueError("backup task ID is not a generated UUID hex")
         database = self._database_for_farm(wind_farm_id)
-        if not await asyncio.to_thread(self._metadata.list_tables, database=database):
-            raise NativeBackupError("Storage has no registered tables for this farm")
+        registrations = await asyncio.to_thread(
+            self._metadata.list_ready_wide_tables, database=database
+        )
+        if not registrations:
+            raise NativeBackupError("Storage has no verified device-wide tables for this farm")
         host, port = self._split_endpoint(self._config.tdengine.endpoint)
         password_name = self._config.tdengine.credential_ref.removeprefix("env:")
         password = os.getenv(password_name)
         username = os.getenv("WIND_HUB_TDENGINE_USER")
-        if not password or not username:
-            raise NativeBackupError("TDengine backup credentials are unavailable")
+        if not password or not username or "\n" in password or "\r" in password:
+            raise NativeBackupError("TDengine backup credentials are unavailable or invalid")
+        if len(password.encode("utf-8")) > 4096:
+            raise NativeBackupError("TDengine backup credential exceeds PTY input budget")
         binary = shutil.which("taosdump")
         if binary is None:
             raise NativeBackupError("TDengine taosdump utility is not installed")
@@ -73,8 +125,7 @@ class NativeTDengineBackup:
         # -Z 1 selects TDengine WebSocket on port 6041.
         # -p requests interactive authentication: never trust an undocumented
         # TDENGINE_PASSWORD fallback or expose secrets in argv/process lists.
-        # Whether the target 3.3.6.13 taosdump accepts piped input is a
-        # mandatory backup acceptance check; if not, fail closed.
+        # Native 3.3.6.13 backup verification requires a real PTY for -p.
         command = [
             binary,
             "-Z",
@@ -91,31 +142,49 @@ class NativeTDengineBackup:
             "-o",
             str(path),
         ]
-        process = await asyncio.create_subprocess_exec(
-            *command,
-            stdin=asyncio.subprocess.PIPE,
-            stdout=asyncio.subprocess.DEVNULL,
-            stderr=asyncio.subprocess.DEVNULL,
-        )
-        watcher = asyncio.create_task(self._watch_output(process, path))
+        # Provide a terminal to the CLI without a user session; disable echo
+        # so the credential is not reflected into subprocess output.
+        master, slave = pty.openpty()
         try:
-            await asyncio.wait_for(
-                process.communicate((password + "\n").encode("utf-8")),
-                timeout=self._config.backup.timeout_s,
-            )
-            # Propagate a quota violation even if taosdump has already exited.
-            if watcher.done() and not watcher.cancelled():
-                watcher.result()
-            result = process.returncode
+            try:
+                attributes = termios.tcgetattr(slave)
+                attributes[3] &= ~termios.ECHO
+                termios.tcsetattr(slave, termios.TCSANOW, attributes)
+                process = await asyncio.create_subprocess_exec(
+                    *command,
+                    stdin=slave,
+                    stdout=slave,
+                    stderr=slave,
+                    start_new_session=True,
+                    preexec_fn=_claim_controlling_tty,
+                )
+            finally:
+                os.close(slave)
         except BaseException:
-            if process.returncode is None:
-                process.kill()
-            await asyncio.shield(process.wait())
+            os.close(master)
             raise
+        try:
+            watcher = asyncio.create_task(self._watch_output(process, path))
+            try:
+                await asyncio.wait_for(
+                    _pump_pty_input(master, password, process),
+                    timeout=self._config.backup.timeout_s,
+                )
+                await process.wait()
+                if watcher.done() and not watcher.cancelled():
+                    watcher.result()
+                result = process.returncode
+            except BaseException:
+                if process.returncode is None:
+                    process.kill()
+                await asyncio.shield(process.wait())
+                raise
+            finally:
+                watcher.cancel()
+                with suppress(asyncio.CancelledError):
+                    await watcher
         finally:
-            watcher.cancel()
-            with suppress(asyncio.CancelledError):
-                await watcher
+            os.close(master)
         if result is None:
             raise NativeBackupError("native backup exit state is unknown")
         if result != 0:
@@ -123,6 +192,61 @@ class NativeTDengineBackup:
         if await asyncio.to_thread(self._output_size, path, self._config.backup.max_bytes):
             raise NativeBackupError("native backup exceeded configured byte budget")
 
+        # Native backup is not restorable without the immutable physical
+        # schema dependency closure. Snapshot the content-addressed YAML first.
+        archive_identities = await asyncio.to_thread(
+            self._archive.snapshot_for_backup,
+            destination=path / "configuration-archive",
+            max_bytes=self._config.backup.max_bytes,
+        )
+        bindings = tuple(
+            binding
+            for binding in self._metadata.list_device_bindings()
+            if binding.wind_farm_id == wind_farm_id
+        )
+        semantic = self._metadata.list_semantic_pins()
+        required: set[tuple[str, str, str]] = set()
+        if not bindings:
+            raise NativeBackupError("historical device binding closure is unavailable")
+        for binding in bindings:
+            pin = semantic.get(binding.point_table_id)
+            if pin is None:
+                raise NativeBackupError("historical PointTable semantic pin is unavailable")
+            required.update(
+                (
+                    ("device", binding.device_config_id, binding.device_version_id),
+                    ("device_model", binding.model.config_id, binding.model.version_id),
+                    ("point_table", pin[0][0], pin[0][1]),
+                )
+            )
+            if pin[1] is not None:
+                required.add(("business_points", pin[1][0], pin[1][1]))
+        if not required.issubset(
+            {
+                (kind, config_id, version_id)
+                for kind, config_id, version_id, _sha in archive_identities
+            }
+        ):
+            # Archived files are addressed by Repository version_id, not
+            # the human-readable file_version. Never replace with latest.
+            raise NativeBackupError(
+                "historical device/model/point-table closure is missing from backup"
+            )
+        if registrations != await asyncio.to_thread(
+            self._metadata.list_ready_wide_tables, database=database
+        ):
+            raise NativeBackupError(
+                "wide physical table ownership changed while backup was running"
+            )
+        current_bindings = tuple(
+            binding
+            for binding in self._metadata.list_device_bindings()
+            if binding.wind_farm_id == wind_farm_id
+        )
+        if current_bindings != bindings or self._metadata.list_semantic_pins() != semantic:
+            raise NativeBackupError(
+                "historical configuration identity changed during native backup"
+            )
         manifest, bytes_written, digest = await asyncio.to_thread(
             self._verify_backup,
             path,
@@ -130,6 +254,46 @@ class NativeTDengineBackup:
         )
         if bytes_written > self._config.backup.max_bytes:
             raise NativeBackupError("native backup exceeded configured byte budget")
+        manifest["historical_configuration"] = {
+            "documents": [
+                {
+                    "config_type": kind,
+                    "config_id": config_id,
+                    "version_id": version,
+                    "yaml_sha256": digest,
+                }
+                for kind, config_id, version, digest in archive_identities
+            ],
+            "device_bindings": [asdict(binding) for binding in bindings],
+            "semantic_pins": {
+                binding.point_table_id: {
+                    "point_table": semantic[binding.point_table_id][0],
+                    "business_points": semantic[binding.point_table_id][1],
+                }
+                for binding in bindings
+            },
+        }
+        manifest["wide_schema_ownership"] = [
+            {
+                "name": item.name,
+                "full_sha256": item.full_sha256,
+                "schema_fingerprint": item.schema_fingerprint,
+                "identity_json": item.identity_json,
+            }
+            for item in registrations
+        ]
+        # The manifest digest covers all physical files and ownership metadata,
+        # excluding only its own digest field.
+        manifest.pop("sha256", None)
+        digest = hashlib.sha256(
+            json.dumps(
+                manifest,
+                ensure_ascii=False,
+                sort_keys=True,
+                separators=(",", ":"),
+            ).encode("utf-8")
+        ).hexdigest()
+        manifest["sha256"] = digest
         manifest_file = path / "storage_manifest.json"
         with manifest_file.open("x", encoding="utf-8") as stream:
             os.fchmod(stream.fileno(), 0o600)
@@ -146,7 +310,144 @@ class NativeTDengineBackup:
             os.fsync(directory)
         finally:
             os.close(directory)
-        return task_id, total_bytes, digest
+        verified_size, verified_digest = await asyncio.to_thread(
+            self.verify_manifest, path, database=database
+        )
+        if verified_size != total_bytes or verified_digest != digest:
+            raise NativeBackupError("post-write backup manifest verification failed")
+        return task_id, verified_size, verified_digest
+
+    @staticmethod
+    def verify_manifest(path: Path, *, database: str) -> tuple[int, str]:
+        """Verify file bytes and historical YAML closure before permitting restore."""
+        if path.is_symlink() or not path.is_dir():
+            raise NativeBackupError("backup directory is not trusted")
+        manifest_file = path / "storage_manifest.json"
+        if manifest_file.is_symlink() or not manifest_file.is_file():
+            raise NativeBackupError("native backup manifest is missing or unsafe")
+        try:
+            manifest = json.loads(manifest_file.read_bytes())
+        except (OSError, ValueError, TypeError) as exc:
+            raise NativeBackupError("native backup manifest is malformed") from exc
+        if (
+            not isinstance(manifest, dict)
+            or manifest.get("database") != database
+            or manifest.get("manifest_schema_version") != 1
+        ):
+            raise NativeBackupError("native backup manifest identity mismatch")
+        claimed = manifest.get("sha256")
+        if not isinstance(claimed, str) or re.fullmatch(r"[0-9a-f]{64}", claimed) is None:
+            raise NativeBackupError("native backup digest is invalid")
+        unsigned = {key: value for key, value in manifest.items() if key != "sha256"}
+        actual = hashlib.sha256(
+            json.dumps(
+                unsigned,
+                ensure_ascii=False,
+                sort_keys=True,
+                separators=(",", ":"),
+            ).encode("utf-8")
+        ).hexdigest()
+        if actual != claimed:
+            raise NativeBackupError("native backup manifest digest mismatch")
+        entries = manifest.get("files")
+        if not isinstance(entries, list) or not entries:
+            raise NativeBackupError("native backup file index missing")
+        listed: set[str] = set()
+        total = 0
+        for item in entries:
+            if (
+                not isinstance(item, list)
+                or len(item) != 3
+                or not isinstance(item[0], str)
+                or type(item[1]) is not int
+                or item[1] < 0
+                or not isinstance(item[2], str)
+                or re.fullmatch(r"[0-9a-f]{64}", item[2]) is None
+            ):
+                raise NativeBackupError("native backup file entry malformed")
+            name, size, digest = item
+            pure = Path(name)
+            if (
+                pure.is_absolute()
+                or ".." in pure.parts
+                or name == "storage_manifest.json"
+                or not pure.parts
+                or name in listed
+            ):
+                raise NativeBackupError("native backup file path invalid")
+            listed.add(name)
+            file = path / name
+            if file.is_symlink() or not file.is_file():
+                raise NativeBackupError("native backup file missing or unsafe")
+            with file.open("rb") as stream:
+                actual_digest = hashlib.file_digest(stream, "sha256").hexdigest()
+            if file.stat().st_size != size or actual_digest != digest:
+                raise NativeBackupError("native backup file hash or size mismatch")
+            total += size
+        if total != manifest.get("total_bytes"):
+            raise NativeBackupError("native backup total byte count mismatch")
+        actual_files: set[str] = set()
+        for file in path.rglob("*"):
+            if file.is_symlink() or not (file.is_dir() or file.is_file()):
+                raise NativeBackupError("native backup contains unsafe file")
+            if file.is_file():
+                actual_files.add(file.relative_to(path).as_posix())
+        if actual_files != listed | {"storage_manifest.json"}:
+            raise NativeBackupError("native backup file index is incomplete")
+        history = manifest.get("historical_configuration")
+        if not isinstance(history, dict) or not isinstance(history.get("documents"), list):
+            raise NativeBackupError("historical configuration backup index missing")
+        if not isinstance(history.get("device_bindings"), list) or not isinstance(
+            history.get("semantic_pins"), dict
+        ):
+            raise NativeBackupError("historical configuration bindings missing")
+        for ref in history["documents"]:
+            if not isinstance(ref, dict) or set(ref) != {
+                "config_type",
+                "config_id",
+                "version_id",
+                "yaml_sha256",
+            }:
+                raise NativeBackupError("historical configuration entry malformed")
+            values = tuple(ref.values())
+            if any(not isinstance(value, str) or not value for value in values):
+                raise NativeBackupError("historical configuration identity invalid")
+            identity = json.dumps(
+                [
+                    ref["config_type"],
+                    ref["config_id"],
+                    ref["version_id"],
+                    ref["yaml_sha256"],
+                ],
+                ensure_ascii=False,
+                separators=(",", ":"),
+            ).encode("utf-8")
+            folder = hashlib.sha256(identity).hexdigest()
+            yaml_path = f"configuration-archive/{folder}/document.yaml"
+            metadata_path = f"configuration-archive/{folder}/manifest.json"
+            if yaml_path not in listed or metadata_path not in listed:
+                raise NativeBackupError("historical configuration files unavailable")
+            if hashlib.sha256((path / yaml_path).read_bytes()).hexdigest() != ref["yaml_sha256"]:
+                raise NativeBackupError("historical YAML content digest mismatch")
+        ownership = manifest.get("wide_schema_ownership")
+        if not isinstance(ownership, list) or not ownership:
+            raise NativeBackupError("wide physical ownership index missing")
+        for obj in ownership:
+            if not isinstance(obj, dict) or set(obj) != {
+                "name",
+                "full_sha256",
+                "schema_fingerprint",
+                "identity_json",
+            }:
+                raise NativeBackupError("wide physical ownership entry malformed")
+            if (
+                not isinstance(obj["name"], str)
+                or not obj["name"].startswith(database + ".")
+                or hashlib.sha256(obj["identity_json"].encode("utf-8")).hexdigest()
+                != obj["full_sha256"]
+            ):
+                raise NativeBackupError("wide physical ownership digest mismatch")
+        return total + manifest_file.stat().st_size, actual
 
     @staticmethod
     def _output_size(path: Path, limit: int) -> bool:

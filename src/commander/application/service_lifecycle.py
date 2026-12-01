@@ -23,9 +23,10 @@ from commander.application.control import CommandControl
 from commander.application.metrics import CommandMetrics
 from commander.application.persistence import BufferedJournal, PersistenceWorker
 from commander.application.ports.journal import JournalMetrics, JournalPort
-from commander.application.ports.recovery import RecoveryAuthority
+from commander.application.ports.recovery import RecoveryAuthority, RecoveryProof
 from commander.application.queued_executor import QueuedExecutor, WriteSession
 from commander.application.settings import ServiceSettings, SimulationGatewayTarget
+from commander.domain.command import CommandSpec
 from core.application.protocol_registry import ProtocolRegistry
 from core.domain import ConnectionEndpoint, PointTable, ProtocolOptions
 
@@ -120,6 +121,10 @@ class CommanderService:
         self._storage_admission_limit = 0.0
         self._shutdown_grace = 10.0
         self._lifecycle_lock = asyncio.Lock()
+        self._startup_fencing_enforced = False
+        self._startup_native: frozenset[str] = frozenset()
+        self._startup_fences: dict[str, tuple[str, datetime]] = {}
+        self._fence_renewal: asyncio.Task[None] | None = None
         self._metrics = CommandMetrics()
         self._events: deque[RuntimeEvent] = deque(maxlen=1000)
 
@@ -171,6 +176,62 @@ class CommanderService:
         if self._executor is None:
             raise RuntimeError("executor is not initialized")
         return self._executor
+
+    def enable_startup_fencing(self) -> None:
+        """Production transport must fence native writers before opening gRPC."""
+        self._startup_fencing_enforced = True
+
+    def startup_native_devices(self) -> tuple[tuple[str, str], ...]:
+        """Refresh native identities from the currently applied configuration."""
+        manager = self.config_manager
+        self._startup_native = frozenset(
+            str(device_id)
+            for device_id, device in manager.snapshot.site.devices.items()
+            if device.enabled and str(device_id) not in manager.active_settings.simulation_targets
+        )
+        return tuple(
+            (device_id, manager.device_revision(device_id) or "")
+            for device_id in sorted(self._startup_native)
+        )
+
+    def record_startup_fence(self, proof: RecoveryProof) -> None:
+        """Accept only an unexpired authority proof for this exact device epoch."""
+        revision = self.config_manager.device_revision(proof.device_id)
+        if (
+            proof.device_id not in self._startup_native
+            or not revision
+            or proof.revision != revision
+            or proof.fencing_epoch <= 0
+            or not proof.token_id
+            or proof.expires_at <= datetime.now(UTC)
+        ):
+            raise RuntimeError("startup fencing proof does not match current device")
+        self._startup_fences[proof.device_id] = (proof.revision, proof.expires_at)
+
+    def revoke_startup_fence(self, device_id: str) -> None:
+        """Immediately close native control when the authority loses continuity."""
+        self._startup_fences.pop(device_id, None)
+
+    def own_fencing_renewal(self, task: asyncio.Task[None]) -> None:
+        if self._fence_renewal is not None:
+            raise RuntimeError("startup fencing renewal is already owned")
+        self._fence_renewal = task
+
+    def _native_fence_permits(self, device_id: str) -> bool:
+        if not self._startup_fencing_enforced:
+            return True
+        if device_id in self.config_manager.active_settings.simulation_targets:
+            return True
+        proof = self._startup_fences.get(device_id)
+        return (
+            proof is not None
+            and proof[0] == self.config_manager.device_revision(device_id)
+            and proof[1] > datetime.now(UTC)
+        )
+
+    def require_all_startup_fences(self) -> None:
+        if any(not self._native_fence_permits(name) for name in self._startup_native):
+            raise RuntimeError("external startup control fencing is missing or expired")
 
     async def start(self) -> None:
         async with self._lifecycle_lock:
@@ -234,10 +295,20 @@ class CommanderService:
                     raise RuntimeError("simulation execution Adapter is not registered")
                 return self._simulation_factory(device_id, target)
 
+            self._startup_native = frozenset(
+                str(device_id)
+                for device_id, device in manager.snapshot.site.devices.items()
+                if device.enabled and str(device_id) not in settings.simulation_targets
+            )
+            self._startup_fences.clear()
+
+            def authorize_fenced(spec: CommandSpec) -> bool:
+                return manager.authorized(spec) and self._native_fence_permits(spec.device_id)
+
             executor = QueuedExecutor(
                 control,
                 create_session,
-                manager.authorized,
+                authorize_fenced,
                 manager.prepare_write,
                 global_capacity=settings.global_capacity,
                 queue_timeout=settings.queue_timeout,
@@ -386,7 +457,7 @@ class CommanderService:
                 return previous[0], digest
             if manager.device_revision(device_id) != revision:
                 raise RuntimeError("device revision changed during recovery")
-            if self._audit is None or not self._audit.operational:
+            if self._audit is None or not self._audit.healthy:
                 raise RuntimeError("recovery audit worker stopped")
             decision_id = await loop.run_in_executor(
                 writer,
@@ -429,6 +500,10 @@ class CommanderService:
                 raise RuntimeError("recovery fencing or audit changed before release")
             # A persisted decision followed by a failed verification remains
             # blocked; repeat recovery requires fresh external fencing proof.
+            recovered_unknown = await loop.run_in_executor(
+                writer, journal.unknown_commands_for_device, device_id
+            )
+            executor.register_recovered_unknown(device_id, recovered_unknown)
             executor.release_recovered_device(device_id)
             self._event("INFO", "Commander device recovery committed", "RECOVERY_UNBLOCKED")
             return decision_id, digest
@@ -441,6 +516,7 @@ class CommanderService:
         if self._config is None or self._state not in (ServiceState.READY, ServiceState.DEGRADED):
             raise RuntimeError("service not ready")
         report = await self._config.reload()
+        self.startup_native_devices()
         self._restart_required = report.restart_required
         self._event("INFO", f"Config applied: {report.revision}")
         self._state = (
@@ -458,7 +534,7 @@ class CommanderService:
             )
         )
         operational = self._executor is not None and self._executor.operational
-        audit_operational = self._audit is not None and self._audit.operational
+        audit_operational = self._audit is not None and self._audit.healthy
         journal_operational = self._journal is not None and self._journal.operational
         stats = self._journal_stats if journal_operational else None
         return RuntimeHealth(
@@ -466,6 +542,7 @@ class CommanderService:
             ready=(
                 self._state is ServiceState.READY
                 and not blocked
+                and all(self._native_fence_permits(name) for name in self._startup_native)
                 and operational
                 and self._executor is not None
                 and self._executor.accepting_commands
@@ -538,6 +615,11 @@ class CommanderService:
             blocked = self._executor.blocked_devices()
             if self._config is not None:
                 blocked |= self._config.blocked_devices()
+            if self._startup_fencing_enforced and any(
+                not self._native_fence_permits(name) for name in self._startup_native
+            ):
+                self._state = ServiceState.DEGRADED
+                logger.error("Commander external startup fencing expired or unavailable")
             if not self._executor.operational:
                 self._state = ServiceState.FAILED
                 logger.error("Commander dispatcher unavailable")
@@ -547,9 +629,10 @@ class CommanderService:
                 logger.error("Commander SQLite journal unavailable")
             if self._audit is None or not self._audit.operational:
                 self._state = ServiceState.DEGRADED
-                logger.error("Commander audit delivery stopped unexpectedly")
+                logger.error("Commander audit delivery unhealthy or retrying")
             elif (
                 blocked
+                or any(not self._native_fence_permits(name) for name in self._startup_native)
                 or not self._executor.accepting_commands
                 or (
                     self._persistence is not None
@@ -570,6 +653,10 @@ class CommanderService:
         if self._state is ServiceState.STOPPED:
             return frozenset()
         self._state = ServiceState.STOPPING
+        if self._fence_renewal is not None:
+            self._fence_renewal.cancel()
+            await asyncio.gather(self._fence_renewal, return_exceptions=True)
+            self._fence_renewal = None
         if self._watchdog is not None:
             self._watchdog.cancel()
             await asyncio.gather(self._watchdog, return_exceptions=True)

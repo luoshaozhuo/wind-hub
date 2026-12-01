@@ -29,6 +29,8 @@ def test_command_tree_covers_design_leaf_commands() -> None:
         "config list",
         "config versions",
         "config bundle",
+        "config bundle-exact",
+        "config service-bundle",
         "config revision",
         "config point-table-bundle",
         "config references",
@@ -71,6 +73,8 @@ def test_command_tree_covers_design_leaf_commands() -> None:
         "gateway status",
         "gateway variables",
         "gateway read",
+        "gateway watch",
+        "gateway renew",
         "gateway start",
         "gateway stop",
         "gateway metrics",
@@ -83,6 +87,11 @@ def test_command_tree_covers_design_leaf_commands() -> None:
         "data-generator status",
         "data-generator metrics",
         "data-generator events",
+        "monitor collector",
+        "monitor gateway",
+        "monitor commander",
+        "monitor sink",
+        "monitor data-generator",
         "diagnose collector device",
         "diagnose collector pipeline",
         "diagnose collector gi",
@@ -105,6 +114,7 @@ def test_command_tree_covers_design_leaf_commands() -> None:
     }
     missing = expected - words
     assert not missing, f"设计命令缺失: {sorted(missing)}"
+    assert not {"storage wide-rows", "storage wide-aggregates", "storage wide-export"} & words
 
 
 def test_help_lists_all_leaf_commands() -> None:

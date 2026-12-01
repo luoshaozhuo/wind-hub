@@ -241,7 +241,14 @@ async def test_settlement_uncertain_rpc_failure_stays_unknown(
         record = await _terminal(forwarder, "evt-uncertain")
         assert record.state is ForwardState.UNKNOWN
         assert not record.command_id
-        assert commander.submit_attempts[("D01", "cmd_uint")] == 1  # 无重试
+        # A lost SubmitCommand reply is retried exactly once with the SAME
+        # immutable request identity; Commander owns durable deduplication and
+        # no second command is minted.
+        assert commander.submit_attempts[("D01", "cmd_uint")] == 2
+        assert commander.submit_request_ids[("D01", "cmd_uint")] == [
+            "evt-uncertain",
+            "evt-uncertain",
+        ]
         assert commander.calls == []  # abort 在记录前发生；是否已执行天然不确定
 
         # 缓存保留：恢复后 1s TTL 内的新事件不重新查询 GetDevice。

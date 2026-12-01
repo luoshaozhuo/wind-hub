@@ -1,4 +1,4 @@
-"""Web Server Commander v1 客户端：正式 Common/Commander RPC、mTLS、单次提交。"""
+"""Web Commander client for authenticated loopback Common/Commander RPC."""
 
 from __future__ import annotations
 
@@ -6,9 +6,9 @@ import asyncio
 import os
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
-from pathlib import Path
 from time import monotonic
 from typing import Literal
+from urllib.parse import urlsplit
 
 import grpc
 
@@ -52,32 +52,26 @@ def _encode_scalar(value: bool | int | float | str) -> common.ScalarValue:
     return scalar
 
 
-def _credentials() -> grpc.ChannelCredentials:
-    """Commander 强制 mTLS；证书缺失时拒绝建立不安全的明文连接。"""
-    names = (
-        "WIND_HUB_COMMANDER_CA_CERT",
-        "WIND_HUB_COMMANDER_CLIENT_CERT",
-        "WIND_HUB_COMMANDER_CLIENT_KEY",
-    )
-    paths = [os.environ.get(name) for name in names]
-    if not all(paths):
-        raise RuntimeError("Commander mTLS requires CA, client certificate and client key")
-    ca, cert, key = (Path(value).read_bytes() for value in paths if value is not None)
-    return grpc.ssl_channel_credentials(
-        root_certificates=ca,
-        private_key=key,
-        certificate_chain=cert,
-    )
+def _caller_token() -> str:
+    """Require the configured internal Commander Bearer identity."""
+    token = os.environ.get("WIND_HUB_COMMANDER_TOKEN", "")
+    if len(token) < 32 or not token.isascii() or any(not 33 <= ord(char) <= 126 for char in token):
+        raise RuntimeError("Commander Bearer token is missing or invalid")
+    return token
 
 
 class CommanderGrpcClient(GrpcClientBase):
     """Commander v1 只实现真实能力；无法确认的指令结果保持 UNKNOWN。"""
 
     def __init__(self, target: str, *, default_timeout: float = 5.0) -> None:
+        # Commander listens only on loopback and authenticates callers by token.
+        address = urlsplit(f"//{target}")
+        if address.hostname not in {"127.0.0.1", "::1", "localhost"}:
+            raise ValueError("Commander cleartext transport is permitted only on loopback")
         super().__init__(
             target,
             default_timeout=default_timeout,
-            credentials=_credentials(),
+            bearer_token=_caller_token(),
         )
         self._commander = cmd_rpc.CommanderServiceStub(self._channel)
         self._common = common_rpc.CommonServiceStub(self._channel)

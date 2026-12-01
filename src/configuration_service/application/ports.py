@@ -26,7 +26,7 @@ class RepositoryPort(Protocol):
         document_schema_version: int,
         schema_definition: Mapping[str, Any],
         header_definition: Mapping[str, Any],
-    ) -> None: ...
+    ) -> str: ...
 
     def get_schema_by_type(
         self, config_type: str, document_schema_version: int
@@ -89,6 +89,13 @@ class RepositoryPort(Protocol):
         max_versions: int,
     ) -> tuple[dict[str, Any], ...]: ...
 
+    def get_version_closure_snapshot(
+        self,
+        version_ids: Sequence[str],
+        *,
+        max_versions: int,
+    ) -> tuple[int, tuple[dict[str, Any], ...]]: ...
+
     def get_point_table_versions(
         self,
         point_table_id: str,
@@ -108,6 +115,10 @@ class RepositoryPort(Protocol):
     def current_revision(self) -> int: ...
 
     def get_current_manifest(self) -> tuple[int, str, str | None]: ...
+
+    def get_publish_operation(self, *, actor_id: str, request_id: str) -> dict[str, Any] | None: ...
+
+    def references_watermark(self) -> int: ...
 
     def get_version_source(
         self, version_id: str, *, revision_id: int = 0
@@ -146,6 +157,7 @@ class RepositoryPort(Protocol):
         inbound: bool,
         page_size: int,
         after: tuple[str, str, str] | None = None,
+        watermark: int | None = None,
     ) -> tuple[dict[str, Any], ...]: ...
 
     def set_recommended_version(

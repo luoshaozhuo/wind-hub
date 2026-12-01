@@ -1,0 +1,436 @@
+FF..FFFFF.                                                               [100%]
+=================================== FAILURES ===================================
+______ test_independent_ack_when_one_delivery_succeeds_and_other_unknowns ______
+
+broker = 'nats://127.0.0.1:41469'
+
+    async def test_independent_ack_when_one_delivery_succeeds_and_other_unknowns(broker) -> None:
+        nats_url = broker
+        adapters = {"sink_a": FakeKafkaAdapter(), "sink_b": FakeKafkaAdapter(mode="fail")}
+        pool = FakePool(adapters)
+        deliveries = {
+            "da": _delivery_instance(sink="sink_a", devices=[DEVICE], points=["active_power"]),
+            "db": _delivery_instance(sink="sink_b", devices=[DEVICE], points=["active_power"]),
+        }
+        snapshot = _snapshot(
+            nats_url,
+            deployment_id=f"dep-case1-{uuid.uuid4().hex[:8]}",
+            deliveries=deliveries,
+            sinks={"sink_a": _kafka_sink(19092), "sink_b": _kafka_sink(19093)},
+        )
+        port_a = _port(snapshot, pool, "da", "sink_a")
+        port_b = _port(snapshot, pool, "db", "sink_b")
+        durable_a, durable_b = _durable(snapshot, "da"), _durable(snapshot, "db")
+        await port_a.start()
+        await port_b.start()
+        try:
+>           await _publish_batch(nats_url, make_batch())
+                                           ^^^^^^^^^^^^
+
+tests/sink_service/integration/test_reliable_durable_ack_real_nats.py:420: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def make_batch(*, device: str = DEVICE, point: str = "active_power") -> SampleBatch:
+        now = datetime.now(UTC)
+>       return SampleBatch(
+            batch_id=f"b-{uuid.uuid4()}",
+            mode="reliable",
+            wind_farm_id=FARM,
+            collector_id=COLLECTOR,
+            task_id="task-qa",
+            device_type="wind_turbine",
+            device_id=device,
+            point_table_id="point_table_modbus_wtg_v1.0.0",
+            publish_time=now,
+            samples=(
+                SampleItem(
+                    point_id=point,
+                    sample_id=f"s-{uuid.uuid4()}",
+                    value=1.5,
+                    quality="good",
+                    sample_time=now,
+                ),
+            ),
+        )
+E       pydantic_core._pydantic_core.ValidationError: 2 validation errors for SampleBatch
+E       device_config_id
+E         Field required [type=missing, input_value={'batch_id': 'b-b5359c39-...raw_payload_hex=None),)}, input_type=dict]
+E           For further information visit https://errors.pydantic.dev/2.13/v/missing
+E       sample_time
+E         Field required [type=missing, input_value={'batch_id': 'b-b5359c39-...raw_payload_hex=None),)}, input_type=dict]
+E           For further information visit https://errors.pydantic.dev/2.13/v/missing
+
+tests/sink_service/integration/test_reliable_durable_ack_real_nats.py:310: ValidationError
+_____________ test_both_success_ack_independently_with_shared_pool _____________
+
+broker = 'nats://127.0.0.1:41433'
+
+    async def test_both_success_ack_independently_with_shared_pool(broker) -> None:
+        nats_url = broker
+        adapters = {"sink_a": FakeKafkaAdapter(), "sink_b": FakeKafkaAdapter()}
+        pool = FakePool(adapters)
+        deliveries = {
+            "da": _delivery_instance(sink="sink_a", devices=[DEVICE], points=["active_power"]),
+            "db": _delivery_instance(sink="sink_b", devices=[DEVICE], points=["active_power"]),
+        }
+        snapshot = _snapshot(
+            nats_url,
+            deployment_id=f"dep-case2-{uuid.uuid4().hex[:8]}",
+            deliveries=deliveries,
+            sinks={"sink_a": _kafka_sink(19092), "sink_b": _kafka_sink(19093)},
+        )
+        port_a = _port(snapshot, pool, "da", "sink_a")
+        port_b = _port(snapshot, pool, "db", "sink_b")
+        durable_a, durable_b = _durable(snapshot, "da"), _durable(snapshot, "db")
+        await port_a.start()
+        await port_b.start()
+        try:
+>           await _publish_batch(nats_url, make_batch())
+                                           ^^^^^^^^^^^^
+
+tests/sink_service/integration/test_reliable_durable_ack_real_nats.py:482: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def make_batch(*, device: str = DEVICE, point: str = "active_power") -> SampleBatch:
+        now = datetime.now(UTC)
+>       return SampleBatch(
+            batch_id=f"b-{uuid.uuid4()}",
+            mode="reliable",
+            wind_farm_id=FARM,
+            collector_id=COLLECTOR,
+            task_id="task-qa",
+            device_type="wind_turbine",
+            device_id=device,
+            point_table_id="point_table_modbus_wtg_v1.0.0",
+            publish_time=now,
+            samples=(
+                SampleItem(
+                    point_id=point,
+                    sample_id=f"s-{uuid.uuid4()}",
+                    value=1.5,
+                    quality="good",
+                    sample_time=now,
+                ),
+            ),
+        )
+E       pydantic_core._pydantic_core.ValidationError: 2 validation errors for SampleBatch
+E       device_config_id
+E         Field required [type=missing, input_value={'batch_id': 'b-efcee09c-...raw_payload_hex=None),)}, input_type=dict]
+E           For further information visit https://errors.pydantic.dev/2.13/v/missing
+E       sample_time
+E         Field required [type=missing, input_value={'batch_id': 'b-efcee09c-...raw_payload_hex=None),)}, input_type=dict]
+E           For further information visit https://errors.pydantic.dev/2.13/v/missing
+
+tests/sink_service/integration/test_reliable_durable_ack_real_nats.py:310: ValidationError
+_________ test_stop_and_restart_keeps_unacked_responsibility_distinct __________
+
+broker = 'nats://127.0.0.1:54149'
+
+    async def test_stop_and_restart_keeps_unacked_responsibility_distinct(broker) -> None:
+        nats_url = broker
+        fail_adapter = FakeKafkaAdapter(mode="fail")
+        ok_adapter = FakeKafkaAdapter()
+        deliveries = {
+            "db": _delivery_instance(sink="sink_b", devices=[DEVICE], points=["active_power"]),
+        }
+        snapshot = _snapshot(
+            nats_url,
+            deployment_id=f"dep-case5-{uuid.uuid4().hex[:8]}",
+            deliveries=deliveries,
+            sinks={"sink_b": _kafka_sink()},
+        )
+        durable_b = _durable(snapshot, "db")
+        first_pool = FakePool({"sink_b": fail_adapter})
+        port = _port(snapshot, first_pool, "db", "sink_b")
+        await port.start()
+        try:
+>           await _publish_batch(nats_url, make_batch())
+                                           ^^^^^^^^^^^^
+
+tests/sink_service/integration/test_reliable_durable_ack_real_nats.py:609: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def make_batch(*, device: str = DEVICE, point: str = "active_power") -> SampleBatch:
+        now = datetime.now(UTC)
+>       return SampleBatch(
+            batch_id=f"b-{uuid.uuid4()}",
+            mode="reliable",
+            wind_farm_id=FARM,
+            collector_id=COLLECTOR,
+            task_id="task-qa",
+            device_type="wind_turbine",
+            device_id=device,
+            point_table_id="point_table_modbus_wtg_v1.0.0",
+            publish_time=now,
+            samples=(
+                SampleItem(
+                    point_id=point,
+                    sample_id=f"s-{uuid.uuid4()}",
+                    value=1.5,
+                    quality="good",
+                    sample_time=now,
+                ),
+            ),
+        )
+E       pydantic_core._pydantic_core.ValidationError: 2 validation errors for SampleBatch
+E       device_config_id
+E         Field required [type=missing, input_value={'batch_id': 'b-a42f52f9-...raw_payload_hex=None),)}, input_type=dict]
+E           For further information visit https://errors.pydantic.dev/2.13/v/missing
+E       sample_time
+E         Field required [type=missing, input_value={'batch_id': 'b-a42f52f9-...raw_payload_hex=None),)}, input_type=dict]
+E           For further information visit https://errors.pydantic.dev/2.13/v/missing
+
+tests/sink_service/integration/test_reliable_durable_ack_real_nats.py:310: ValidationError
+________ test_subject_identity_mismatch_goes_to_dlq_not_zero_match_ack _________
+
+broker = 'nats://127.0.0.1:49049'
+
+    async def test_subject_identity_mismatch_goes_to_dlq_not_zero_match_ack(broker) -> None:
+        nats_url = broker
+        adapters = {"sink_a": FakeKafkaAdapter(), "sink_b": FakeKafkaAdapter()}
+        pool = FakePool(adapters)
+        deliveries = {
+            "da": _delivery_instance(sink="sink_a", devices=[DEVICE], points=["active_power"]),
+            "db": _delivery_instance(sink="sink_b", devices=[DEVICE], points=["active_power"]),
+        }
+        snapshot = _snapshot(
+            nats_url,
+            deployment_id=f"dep-case6-{uuid.uuid4().hex[:8]}",
+            deliveries=deliveries,
+            sinks={"sink_a": _kafka_sink(19092), "sink_b": _kafka_sink(19093)},
+        )
+        port_a = _port(snapshot, pool, "da", "sink_a")
+        port_b = _port(snapshot, pool, "db", "sink_b")
+        durable_a, durable_b = _durable(snapshot, "da"), _durable(snapshot, "db")
+        await port_a.start()
+        await port_b.start()
+        try:
+            # 消息体自称 WT002，却发布到 WT001 subject：decode 身份校验失败。
+>           mismatched = make_batch(device="WT002")
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/sink_service/integration/test_reliable_durable_ack_real_nats.py:656: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def make_batch(*, device: str = DEVICE, point: str = "active_power") -> SampleBatch:
+        now = datetime.now(UTC)
+>       return SampleBatch(
+            batch_id=f"b-{uuid.uuid4()}",
+            mode="reliable",
+            wind_farm_id=FARM,
+            collector_id=COLLECTOR,
+            task_id="task-qa",
+            device_type="wind_turbine",
+            device_id=device,
+            point_table_id="point_table_modbus_wtg_v1.0.0",
+            publish_time=now,
+            samples=(
+                SampleItem(
+                    point_id=point,
+                    sample_id=f"s-{uuid.uuid4()}",
+                    value=1.5,
+                    quality="good",
+                    sample_time=now,
+                ),
+            ),
+        )
+E       pydantic_core._pydantic_core.ValidationError: 2 validation errors for SampleBatch
+E       device_config_id
+E         Field required [type=missing, input_value={'batch_id': 'b-3e715e66-...raw_payload_hex=None),)}, input_type=dict]
+E           For further information visit https://errors.pydantic.dev/2.13/v/missing
+E       sample_time
+E         Field required [type=missing, input_value={'batch_id': 'b-3e715e66-...raw_payload_hex=None),)}, input_type=dict]
+E           For further information visit https://errors.pydantic.dev/2.13/v/missing
+
+tests/sink_service/integration/test_reliable_durable_ack_real_nats.py:310: ValidationError
+_____________ test_legitimate_zero_match_safely_skips_without_dlq ______________
+
+broker = 'nats://127.0.0.1:42859'
+
+    async def test_legitimate_zero_match_safely_skips_without_dlq(broker) -> None:
+        nats_url = broker
+        adapter = FakeKafkaAdapter()
+        pool = FakePool({"sink_z": adapter})
+        # 通配 filter 收消息，但权威点表不含批次中的点 → 合法零匹配。
+        deliveries = {
+            "dz": _delivery_instance(sink="sink_z", devices=[], points=["other_point"]),
+        }
+        snapshot = _snapshot(
+            nats_url,
+            deployment_id=f"dep-case7-{uuid.uuid4().hex[:8]}",
+            deliveries=deliveries,
+            sinks={"sink_z": _kafka_sink()},
+        )
+        durable_z = _durable(snapshot, "dz")
+        port = _port(snapshot, pool, "dz", "sink_z")
+        await port.start()
+        try:
+>           await _publish_batch(nats_url, make_batch())
+                                           ^^^^^^^^^^^^
+
+tests/sink_service/integration/test_reliable_durable_ack_real_nats.py:692: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def make_batch(*, device: str = DEVICE, point: str = "active_power") -> SampleBatch:
+        now = datetime.now(UTC)
+>       return SampleBatch(
+            batch_id=f"b-{uuid.uuid4()}",
+            mode="reliable",
+            wind_farm_id=FARM,
+            collector_id=COLLECTOR,
+            task_id="task-qa",
+            device_type="wind_turbine",
+            device_id=device,
+            point_table_id="point_table_modbus_wtg_v1.0.0",
+            publish_time=now,
+            samples=(
+                SampleItem(
+                    point_id=point,
+                    sample_id=f"s-{uuid.uuid4()}",
+                    value=1.5,
+                    quality="good",
+                    sample_time=now,
+                ),
+            ),
+        )
+E       pydantic_core._pydantic_core.ValidationError: 2 validation errors for SampleBatch
+E       device_config_id
+E         Field required [type=missing, input_value={'batch_id': 'b-b7e72f59-...raw_payload_hex=None),)}, input_type=dict]
+E           For further information visit https://errors.pydantic.dev/2.13/v/missing
+E       sample_time
+E         Field required [type=missing, input_value={'batch_id': 'b-b7e72f59-...raw_payload_hex=None),)}, input_type=dict]
+E           For further information visit https://errors.pydantic.dev/2.13/v/missing
+
+tests/sink_service/integration/test_reliable_durable_ack_real_nats.py:310: ValidationError
+_______ test_confirmed_sample_evidence_is_per_delivery_and_broker_bound ________
+
+broker = 'nats://127.0.0.1:59675'
+
+    async def test_confirmed_sample_evidence_is_per_delivery_and_broker_bound(broker) -> None:
+        """G-03：真实 JetStream ACK 后才发布证据；多 Delivery 证据互不串用。"""
+        import json
+    
+        nats_url = broker
+        adapters = {"sink_a": FakeKafkaAdapter(), "sink_b": FakeKafkaAdapter()}
+        pool = FakePool(adapters)
+        deliveries = {
+            "da": _delivery_instance(sink="sink_a", devices=[DEVICE], points=["active_power"]),
+            "db": _delivery_instance(sink="sink_b", devices=[DEVICE], points=["active_power"]),
+        }
+        snapshot = _snapshot(
+            nats_url,
+            deployment_id=f"dep-g03-ok-{uuid.uuid4().hex[:8]}",
+            deliveries=deliveries,
+            sinks={"sink_a": _kafka_sink(19092), "sink_b": _kafka_sink(19093)},
+        )
+        port_a = _port(snapshot, pool, "da", "sink_a")
+        port_b = _port(snapshot, pool, "db", "sink_b")
+        durable_a, durable_b = _durable(snapshot, "da"), _durable(snapshot, "db")
+>       batch = make_batch()
+                ^^^^^^^^^^^^
+
+tests/sink_service/integration/test_reliable_durable_ack_real_nats.py:725: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def make_batch(*, device: str = DEVICE, point: str = "active_power") -> SampleBatch:
+        now = datetime.now(UTC)
+>       return SampleBatch(
+            batch_id=f"b-{uuid.uuid4()}",
+            mode="reliable",
+            wind_farm_id=FARM,
+            collector_id=COLLECTOR,
+            task_id="task-qa",
+            device_type="wind_turbine",
+            device_id=device,
+            point_table_id="point_table_modbus_wtg_v1.0.0",
+            publish_time=now,
+            samples=(
+                SampleItem(
+                    point_id=point,
+                    sample_id=f"s-{uuid.uuid4()}",
+                    value=1.5,
+                    quality="good",
+                    sample_time=now,
+                ),
+            ),
+        )
+E       pydantic_core._pydantic_core.ValidationError: 2 validation errors for SampleBatch
+E       device_config_id
+E         Field required [type=missing, input_value={'batch_id': 'b-5277e8a1-...raw_payload_hex=None),)}, input_type=dict]
+E           For further information visit https://errors.pydantic.dev/2.13/v/missing
+E       sample_time
+E         Field required [type=missing, input_value={'batch_id': 'b-5277e8a1-...raw_payload_hex=None),)}, input_type=dict]
+E           For further information visit https://errors.pydantic.dev/2.13/v/missing
+
+tests/sink_service/integration/test_reliable_durable_ack_real_nats.py:310: ValidationError
+______ test_failed_redelivery_keeps_evidence_empty_until_target_confirms _______
+
+broker = 'nats://127.0.0.1:59299'
+
+    async def test_failed_redelivery_keeps_evidence_empty_until_target_confirms(broker) -> None:
+        """G-03：目标写失败/不确定期间不得产生成功证据；恢复且 ACK 后才出现。"""
+        import json
+    
+        nats_url = broker
+        adapter = FakeKafkaAdapter(mode="fail")
+        pool = FakePool({"sink_z": adapter})
+        deliveries = {
+            "dz": _delivery_instance(sink="sink_z", devices=[DEVICE], points=["active_power"]),
+        }
+        snapshot = _snapshot(
+            nats_url,
+            deployment_id=f"dep-g03-fail-{uuid.uuid4().hex[:8]}",
+            deliveries=deliveries,
+            sinks={"sink_z": _kafka_sink()},
+        )
+        durable_z = _durable(snapshot, "dz")
+        port = _port(snapshot, pool, "dz", "sink_z")
+>       batch = make_batch()
+                ^^^^^^^^^^^^
+
+tests/sink_service/integration/test_reliable_durable_ack_real_nats.py:767: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def make_batch(*, device: str = DEVICE, point: str = "active_power") -> SampleBatch:
+        now = datetime.now(UTC)
+>       return SampleBatch(
+            batch_id=f"b-{uuid.uuid4()}",
+            mode="reliable",
+            wind_farm_id=FARM,
+            collector_id=COLLECTOR,
+            task_id="task-qa",
+            device_type="wind_turbine",
+            device_id=device,
+            point_table_id="point_table_modbus_wtg_v1.0.0",
+            publish_time=now,
+            samples=(
+                SampleItem(
+                    point_id=point,
+                    sample_id=f"s-{uuid.uuid4()}",
+                    value=1.5,
+                    quality="good",
+                    sample_time=now,
+                ),
+            ),
+        )
+E       pydantic_core._pydantic_core.ValidationError: 2 validation errors for SampleBatch
+E       device_config_id
+E         Field required [type=missing, input_value={'batch_id': 'b-dc4bed62-...raw_payload_hex=None),)}, input_type=dict]
+E           For further information visit https://errors.pydantic.dev/2.13/v/missing
+E       sample_time
+E         Field required [type=missing, input_value={'batch_id': 'b-dc4bed62-...raw_payload_hex=None),)}, input_type=dict]
+E           For further information visit https://errors.pydantic.dev/2.13/v/missing
+
+tests/sink_service/integration/test_reliable_durable_ack_real_nats.py:310: ValidationError
+- generated xml file: /home/luosh/wind-hub/docs/audit/d5_sink_builder_settlement_20261129_evidence/reliable_real_nats.xml -
+=========================== short test summary info ============================
+FAILED tests/sink_service/integration/test_reliable_durable_ack_real_nats.py::test_independent_ack_when_one_delivery_succeeds_and_other_unknowns
+FAILED tests/sink_service/integration/test_reliable_durable_ack_real_nats.py::test_both_success_ack_independently_with_shared_pool
+FAILED tests/sink_service/integration/test_reliable_durable_ack_real_nats.py::test_stop_and_restart_keeps_unacked_responsibility_distinct
+FAILED tests/sink_service/integration/test_reliable_durable_ack_real_nats.py::test_subject_identity_mismatch_goes_to_dlq_not_zero_match_ack
+FAILED tests/sink_service/integration/test_reliable_durable_ack_real_nats.py::test_legitimate_zero_match_safely_skips_without_dlq
+FAILED tests/sink_service/integration/test_reliable_durable_ack_real_nats.py::test_confirmed_sample_evidence_is_per_delivery_and_broker_bound
+FAILED tests/sink_service/integration/test_reliable_durable_ack_real_nats.py::test_failed_redelivery_keeps_evidence_empty_until_target_confirms
+7 failed, 3 passed in 40.80s
+
+EXIT_CODE=1

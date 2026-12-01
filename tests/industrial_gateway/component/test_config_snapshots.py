@@ -125,7 +125,9 @@ async def test_candidate_scope_roundtrip_and_unknown_candidate(harness) -> None:
                 scope=common.SNAPSHOT_SCOPE_CANDIDATE, candidate_id="not-published"
             )
         )
-    assert exc.value.code() is grpc.StatusCode.NOT_FOUND
+    # Candidate snapshots are owned by the Configuration Repository; the scope
+    # itself is rejected before any existence lookup.
+    assert exc.value.code() is grpc.StatusCode.INVALID_ARGUMENT
 
 
 async def test_apply_hot_reconfigures_desired_state(harness) -> None:

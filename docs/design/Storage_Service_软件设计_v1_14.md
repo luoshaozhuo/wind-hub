@@ -1,6 +1,6 @@
 <h1 class="title">Storage Service 软件设计</h1>
 
-<p class="subtitle">v1_14 · 20261125 · 设备级宽表重构设计（待技术验证）</p>
+<p class="subtitle">v1_14 · 20261125 · 设备级宽表设计 · 20261127 实现状态与验收边界勘误</p>
 
 <style>
 body {
@@ -751,7 +751,7 @@ System Test 必须遵守以下规定：
 
 ## 3.1 范围和原始需求
 
-本版是目标设计，替代此前逐点写入模型；现行代码尚未迁移，不得以本文宣称生产就绪。服务消费 Sink 可靠 Kafka 设备级采样记录，持久化至 TDengine 3.3.6.13，并提供历史查询、聚合、导出、备份和运行管理。Storage 不解码工业协议、不转换工程值、不补值，不管理 TDengine 服务端进程，不提供实时控制。单 Storage 实例为验收范围。Web Server/Web Admin 不在范围内。
+本版定义的设备级宽表已在当前开发分支实现，替代此前逐点写入模型，但不得以完成实现宣称生产就绪。服务消费 Sink 可靠 Kafka JSON v3 设备级采样记录，持久化至 TDengine 3.3.6.13，并提供历史查询、聚合、导出、备份和运行管理。Storage 不解码工业协议、不转换工程值、不补值，不管理 TDengine 服务端进程，不提供实时控制。单 Storage 实例为验收范围。Web Server/Web Admin 不在范围内。**2026-11-27 验收边界**：STMT2 可靠性 PASS、30 台 299.929 行/s PASS；100 台 925.434 行/s、300 台 1132.980 行/s 均低于既定门禁，BLOCKED。三等级同时容量及 1000 台探索 NOT_RUN；详见 `docs/audit/storage_sink_capacity_retest_20261127.md`。
 
 <p class="table-caption">表 3-1 原始需求与验收追溯</p>
 
@@ -909,9 +909,9 @@ Decoder 严格验证线格式；Resolver 解析可信固定闭包；Provisioner 
 
 ## 9.1 输入及配置接口
 
-Kafka 目标 JSON v3、完整设备记录以 Contracts 最新设计为唯一规范。字段：schema_version、wind_farm_id、device_config_id（完整固定文件身份）、device_id、data_level、sample_time、points（源 point_id 对应 [value,quality]）。不传 device_type、point_table_id、business_point_id、unit、data_type 等可派生字段。场站身份仍独立传输并授权。样本时间 UTC 微秒，拒绝精度截断造成的键碰撞。不得把多个采样时刻合并成一个 Record，也不得拆同一完整设备时刻为多个可能覆盖的 Record。RAW 值使用严格小写偶数长度十六进制线格式，存入原始 bytes；无真实原始载荷不得伪造，未采集/失败与明确 RAW 缺失契约违反由 Contracts 统一裁决。
+Kafka 目标 JSON v3、完整设备记录以 Contracts 最新设计为唯一规范。字段：schema_version、wind_farm_id、device_config_id（完整固定文件身份）、device_id、data_level、sample_time、points（RAW/PROTOCOL 用源 point_id，BUSINESS 用 business_point_id；每项对应 [value,quality]）。不传 device_type、point_table_id、business_point_id、unit、data_type 等可派生字段。场站身份仍独立传输并授权。样本时间 UTC 微秒，拒绝精度截断造成的键碰撞。不得把多个采样时刻合并成一个 Record，也不得拆同一完整设备时刻为多个可能覆盖的 Record。RAW 值使用严格小写偶数长度十六进制线格式，存入原始 bytes；无真实原始载荷不得伪造，未采集/失败与明确 RAW 缺失契约违反由 Contracts 统一裁决。
 
-Configuration 当前 GetServiceConfigBundle 用于活动闭包；扩展 GetConfigBundle 支持精确根配置版本（含 config_type/config_id/file_version 或不可变 version_id），返回固定依赖闭包及摘要。禁止按推荐版替代历史；GetPointTableBundle 不是新设备身份的唯一解析入口。目标字段编号已由 Contracts §10 指定；实际 Proto、生成物及调用方迁移属于后续实施。
+Configuration 当前已提供 `GetServiceConfigBundle` 和按不可变版本解析的 `GetConfigBundle`、`GetPointTableBundle`；Storage 还通过精确 Device Instance 历史闭包确定设备身份。禁止按推荐版本替代历史；字段号以现行 Contracts Proto 为准，生成物及调用方须保持同步。
 
 ## 9.2 查询接口
 
@@ -1019,7 +1019,7 @@ Service 仅依赖 Instance，Instance 固定依赖模板；不新增 Storage 专
 
 ## 11.2 配置示例与参数
 
-以下为目标增量配置，不是已经部署的 YAML；保留现有 bootstrap、Service/Deployment、授权场站、Kafka、gRPC、auth、query、export、backup、reconciliation 等必要配置。实现阶段应形成完整唯一 YAML 契约，并逐字段同步 Schema、加载器、Fixture；删除 kafka.max_buffer_records/max_buffer_bytes 与 tdengine 旧平铺 batch_max_records、batch_max_bytes、batch_wait_ms、write_timeout_ms；统一 ingestion 预算，保留 Kafka poll/partition/commit 与 TDengine connection/SQL/DDL 限额；query.max_page_size 改为宽表行。cachesize 不作为新基线，原生默认及可配置性由 D2 核验。
+下列配置片段是设计参数说明，不是独立可发布的完整 YAML；现行完整 Storage Service v2.0.0 配置已存在于 `deploy/config_roots/prod-a/services/service_storage-main_v2.0.1.yaml` 和隔离 E2E 根目录；保留现有 bootstrap、Service/Deployment、授权场站、Kafka、gRPC、auth、query、export、backup、reconciliation 等必要配置。实现阶段应形成完整唯一 YAML 契约，并逐字段同步 Schema、加载器、Fixture；删除 kafka.max_buffer_records/max_buffer_bytes 与 tdengine 旧平铺 batch_max_records、batch_max_bytes、batch_wait_ms、write_timeout_ms；统一 ingestion 预算，保留 Kafka poll/partition/commit 与 TDengine connection/SQL/DDL 限额；query.max_page_size 改为宽表行。cachesize 不作为新基线，原生默认及可配置性由 D2 核验。
 
 ```yaml
 tdengine:
@@ -1160,6 +1160,8 @@ TDengine 官方参考（公开文档可能含较新版本能力，均须在 3.3.
 
 逐阶段测裸库、Kafka→Storage、Sink→Kafka、完整 Collector→Sink→Storage；每工况至少 60s，最高满足工况持续至少 600s。真实设备配置、不同测点、真实变化值，不以重复同一测点冒充 500 点。独立预期集合按场站/设备/Schema/ts/等级和最终 offset 内容核对实际 SQL、RPC 结果，逐值及质量核验，RAW 对照真实载荷。稳定计量窗口实际发布速率至少目标 100%，确认/最终落库不得缺行或错值，稳定期 lag 不持续增长；报告吞吐、p50/p95/p99、资源、批次大小与实际压缩。三等级同时运行单列报各级实际负载，不混淆点数、逻辑行、Kafka Record 与物理 builder。P3 为目标，不能未经授权降额认定生产 READY。仅单实例，不开展多实例容量测试。
 
+**持续容量与收尾时延分离：**单实例正式设计目标为 P3（30 台 × 500 点 × 10 Hz，300 行/s）；100/300 台作为扩展压力及容量边界评估，不自动作为 P3 合格性的阻断条件。持续容量按发布阶段稳定窗口（目前测试取发布时长的 10%～90%）内持久化行数增量除以窗口时长计算；同时检查发布速率、Kafka partition lag 与 Storage buffer 是否持续增长、UNKNOWN/Schema 冲突、最终数据完整性。60 s 用例为初筛，稳态持久化速率门槛为目标的 95%，lag 与缓冲增长斜率各不得高于目标速率的 2%；这些阈值为当前测试判定容差，不代表允许长期持续积压。最终生产资格仍需至少 600 s 的相同工况及无持续积压证据，且不允许以尾部排空掩盖稳态不足。发布结束后至完整持久化/回读结束的排空时间单独记录并用于停止、恢复及维护评估，**不得纳入连续运行吞吐率分母**。
+
 # 15. 设计决策追溯及编码准入
 
 以下按本轮已明确的设计事项重新建立 38 项本地追溯索引；编号为本版重新编排，未取得原会话 A01–A38 逐字清单，不能声称原编号一一等价。
@@ -1207,5 +1209,5 @@ TDengine 官方参考（公开文档可能含较新版本能力，均须在 3.3.
 | A37 | 物理映射代际历史重放 | 11.1 | F21 |
 | A38 | 配置和旧设计清理、历史数据另授权 | 11.3 | F22 |
 
-当前状态 DESIGN_REVISED / TECHNICAL_GATES_DEFERRED（用户要求集中线下执行）；文档基线已归并但不是生产或编码冻结批准。D2 准备技术试验与证据要求，D3 完善完整 YAML 契约与清理；按用户要求允许在真实技术门禁未执行时推进候选实现，但最终生产冻结必须取得 TD01–TD12 的适用证据。失败则回改设计和代码，不得提前批准生产。未执行测试或真实渲染时如实标记 NOT_RUN。当前代码仍为旧契约，禁止混合部署；不保留废弃兼容实现。
+**当前进度勘误（2026-11-27）**：设备级宽表与 Kafka v3 已实现，STMT2 多设备写入、UNKNOWN、Offset 防护和 30 台容量已取得独立实测证据；100/300 台 Storage 容量和 Sink 600 秒仍 BLOCKED，三等级同时与 1000 台 NOT_RUN。原 D2/D3 计划属于历史实施阶段，不能将其未执行状态覆盖最新证据；但仍不得据此宣称整体设计冻结或生产 READY。最新结果以 `docs/audit/storage_sink_capacity_retest_20261127.md` 为准。
 

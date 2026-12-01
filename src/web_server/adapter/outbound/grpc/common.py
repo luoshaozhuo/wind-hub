@@ -20,20 +20,20 @@ class GrpcClientBase:
         *,
         default_timeout: float = 5.0,
         credentials: grpc.ChannelCredentials | None = None,
+        bearer_token: str | None = None,
     ) -> None:
         if default_timeout <= 0:
             raise ValueError("default_timeout must be > 0")
         self.target = target
         self.default_timeout = default_timeout
+        interceptors = (RequestIdInterceptor(bearer_token=bearer_token),)
         if credentials is None:
-            self._channel = grpc.aio.insecure_channel(
-                target, interceptors=(RequestIdInterceptor(),)
-            )
+            self._channel = grpc.aio.insecure_channel(target, interceptors=interceptors)
         else:
             self._channel = grpc.aio.secure_channel(
                 target,
                 credentials,
-                interceptors=(RequestIdInterceptor(),),
+                interceptors=interceptors,
             )
 
     async def close(self) -> None:

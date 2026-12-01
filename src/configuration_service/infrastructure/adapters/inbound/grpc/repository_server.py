@@ -226,6 +226,26 @@ class RepositoryServicer(rpc.ConfigurationRepositoryServiceServicer):
             raise ValueError("invalid pagination cursor") from exc
 
     @guarded
+    def GetPublishOperation(
+        self, request: pb.GetPublishOperationRequest, context: grpc.ServicerContext
+    ) -> pb.GetPublishOperationResponse:
+        """Return only this actor's original publication identity and outcome."""
+        actor = self._actor(context, "publish")
+        row = self.app.repository.get_publish_operation(
+            actor_id=actor, request_id=request.request_id
+        )
+        if row is None:
+            return pb.GetPublishOperationResponse(found=False)
+        return pb.GetPublishOperationResponse(
+            found=True,
+            expected_revision_id=row["expected_revision_id"],
+            candidate_id=row["candidate_id"],
+            manifest_sha256=row["manifest_sha256"],
+            committed=row["committed"],
+            committed_revision_id=row["committed_revision_id"],
+        )
+
+    @guarded
     def CreateCandidate(
         self, request: pb.CreateCandidateRequest, context: grpc.ServicerContext
     ) -> pb.CreateCandidateResponse:
@@ -410,15 +430,47 @@ class RepositoryServicer(rpc.ConfigurationRepositoryServiceServicer):
         self, request: pb.GetConfigBundleRequest, context: grpc.ServicerContext
     ) -> pb.GetConfigBundleResponse:
         self._actor(context, "query")
-        if not request.HasField("revision_id"):
-            raise ValueError("revision_id required")
-        result = self.app.get_bundle(
-            tuple(_identity(root) for root in request.roots),
-            request.revision_id,
-            include_dependencies=(
-                request.include_dependencies if request.HasField("include_dependencies") else True
-            ),
+        exact = tuple(request.exact_roots)
+        dependencies = (
+            request.include_dependencies if request.HasField("include_dependencies") else True
         )
+        if exact:
+            if request.roots or request.HasField("revision_id"):
+                raise ValueError("exact_roots cannot be combined with roots/revision_id")
+            if not request.HasField("include_dependencies") or not dependencies:
+                raise ValueError("exact_roots require complete dependencies")
+            resolved_roots: list[tuple[ConfigIdentity, str]] = []
+            for root in exact:
+                identity = _identity(root.config_id)
+                if not root.version_id and not root.file_version:
+                    raise ValueError("exact_roots require version_id or file_version")
+                version_id = root.version_id
+                if root.file_version:
+                    pinned = self.app.repository.resolve_version(identity, root.file_version)
+                    if version_id and version_id != pinned:
+                        raise RepositoryConflictError("exact root selectors disagree")
+                    version_id = pinned
+                resolved_roots.append((identity, version_id))
+            revision_id, result = self.app.get_exact_bundle_snapshot(
+                tuple(resolved_roots), include_dependencies=True
+            )
+            for root, (identity, version_id) in zip(exact, resolved_roots, strict=True):
+                if root.content_sha256 and not any(
+                    item.identity == identity
+                    and item.version_id == version_id
+                    and item.content_sha256 == root.content_sha256
+                    for item in result
+                ):
+                    raise RepositoryConflictError("exact root content digest mismatch")
+        else:
+            if not request.roots or not request.HasField("revision_id"):
+                raise ValueError("roots and revision_id are required together")
+            result = self.app.get_bundle(
+                tuple(_identity(root) for root in request.roots),
+                request.revision_id,
+                include_dependencies=dependencies,
+            )
+            revision_id = request.revision_id
         digest = hashlib.sha256()
         for item in result:
             # The manifest authenticates the exact path, immutable version
@@ -428,7 +480,7 @@ class RepositoryServicer(rpc.ConfigurationRepositoryServiceServicer):
                 digest.update(len(encoded).to_bytes(4, "big"))
                 digest.update(encoded)
         return pb.GetConfigBundleResponse(
-            revision_id=request.revision_id,
+            revision_id=revision_id,
             files=[_yaml_output(item) for item in result],
             manifest_sha256=digest.hexdigest(),
             total_bytes=sum(len(item.yaml_bytes) for item in result),
@@ -582,12 +634,25 @@ class RepositoryServicer(rpc.ConfigurationRepositoryServiceServicer):
             token = self._decode_cursor(request.page_token)
             if token.get("version") != request.version_id or token.get("inbound") != inbound:
                 raise ValueError("reference cursor changed")
-            after = tuple(token["after"])
+            watermark = token.get("watermark")
+            if type(watermark) is not int or watermark < 0:
+                raise ValueError("reference cursor watermark is invalid")
+            position = token.get("after")
+            if (
+                not isinstance(position, list)
+                or len(position) != 3
+                or any(not isinstance(value, str) for value in position)
+            ):
+                raise ValueError("reference cursor position is invalid")
+            after = tuple(position)
+        else:
+            watermark = self.app.repository.references_watermark()
         rows = self.app.repository.list_references(
             version_id=request.version_id,
             inbound=inbound,
             page_size=min(request.page_size or 100, self.app.limits.page_size) + 1,
             after=after,
+            watermark=watermark,
         )
         page_limit = min(request.page_size or 100, self.app.limits.page_size)
         has_next = len(rows) > page_limit
@@ -612,6 +677,7 @@ class RepositoryServicer(rpc.ConfigurationRepositoryServiceServicer):
                 {
                     "version": request.version_id,
                     "inbound": inbound,
+                    "watermark": watermark,
                     "after": [
                         last["source_version_id"],
                         last["target_version_id"],

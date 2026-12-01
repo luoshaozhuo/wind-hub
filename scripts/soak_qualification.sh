@@ -22,7 +22,7 @@ if [[ ! "$rate" =~ ^[1-9][0-9]*$ ]]; then
 fi
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$repo"
-if [[ "$(git branch --show-current)" != "feat/production-readiness-final-20261123" ]]; then
+if [[ "$(git branch --show-current)" != "feat/storage-wide-table-completion-20261125" ]]; then
   echo "wrong branch: refusing long-run qualification" >&2
   exit 1
 fi

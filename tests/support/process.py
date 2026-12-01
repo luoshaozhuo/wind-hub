@@ -166,7 +166,7 @@ def start_collector(
     """以 subprocess 启动真实 ``wind-hub-collector``（v1 快照契约 CLI）。
 
     Args:
-        config_tree: 配置树根，须含 ``services/service_collector-realtime_v1.1.0.yaml``、
+        config_tree: 配置树根，须含 ``services/<SERVICE_NAME>``、
             ``instances/``、``templates/``（见 tests.support.collector_config_tree）；
             v1 CLI 只接收服务文件，其余根目录按相对布局推导。
         grpc_port: gRPC 端口；None 时自动分配空闲端口。
@@ -181,7 +181,12 @@ def start_collector(
     Returns:
         CollectorProcess（调用方负责后续 wait_grpc_ready 与 terminate）。
     """
-    service_file = config_tree / "services" / "service_collector-realtime_v1.1.0.yaml"
+    from tests.support.collector_config_tree import SERVICE_NAME
+
+    # 服务文件名随树构建器的正式 Service 版本演进；启动面必须与其
+    # Deployment 选择的版本一致，否则运行时选择零匹配（历史 v1.1.0
+    # 硬编码在 v2.0.0 迁移后成为陈旧夹具）。
+    service_file = config_tree / "services" / SERVICE_NAME
     if not service_file.is_file():
         raise FileNotFoundError(
             f"{config_tree} is not a valid config tree: "

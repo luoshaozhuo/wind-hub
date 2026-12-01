@@ -83,6 +83,26 @@ def _sample(point: str) -> ProtocolSample:
     return ProtocolSample(point_id=point, value=1, timestamp=datetime.now(UTC))
 
 
+async def _publish(
+    publisher: CollectorPublisher,
+    device_id: str,
+    samples: tuple[ProtocolSample, ...],
+    *,
+    task_id: str = "task-wtg",
+) -> None:
+    """新 publish 契约要求设备配置版本、逻辑采样时刻与期望点集。"""
+    await publisher.publish(
+        device_id,
+        samples,
+        device_type="wtg",
+        point_table_id="point_table_modbus_wtg_sim_v1.0.0",
+        task_id=task_id,
+        device_config_id=f"device_{device_id}_v1.0.0",
+        sample_time=datetime.now(UTC),
+        expected_point_ids=tuple(sample.point_id for sample in samples),
+    )
+
+
 async def _drain_event(events: list[SampleBatch], target: int, timeout: float = 10.0) -> None:
     deadline = asyncio.get_event_loop().time() + timeout
     while len(events) < target and asyncio.get_event_loop().time() < deadline:
@@ -109,13 +129,7 @@ async def test_realtime_each_source_batch_is_one_independent_nats_message(
     await publisher.start()
     # 模拟 10 Hz：三个周期间隔 100ms，必须产生三条独立消息而非合并大批。
     for cycle in range(3):
-        await publisher.publish(
-            "wtg-01",
-            (_sample(f"p{cycle}"),),
-            device_type="wtg",
-            point_table_id="point_table_modbus_wtg_sim_v1.0.0",
-            task_id="task-wtg",
-        )
+        await _publish(publisher, "wtg-01", (_sample(f"p{cycle}"),))
         await asyncio.sleep(0.1)
     await publisher.stop()
 
@@ -158,13 +172,7 @@ async def test_reliable_puback_durable_delivery_and_dlq_routing(nats_url: str) -
             capacity=16,
         )
         await publisher.start()
-        await publisher.publish(
-            "wtg-02",
-            (_sample("p1"),),
-            device_type="wtg",
-            point_table_id="point_table_modbus_wtg_sim_v1.0.0",
-            task_id="task-wtg",
-        )
+        await _publish(publisher, "wtg-02", (_sample("p1"),))
         deadline = asyncio.get_running_loop().time() + 10
         while adapter.calls < 1 and asyncio.get_running_loop().time() < deadline:
             await asyncio.sleep(0.02)
@@ -213,24 +221,23 @@ async def test_duplicate_nats_msg_id_does_not_duplicate_delivery(nats_url: str) 
             capacity=16,
         )
         await publisher.start()
-        await publisher.publish(
-            "wtg-03",
-            (_sample("p1"),),
-            device_type="wtg",
-            point_table_id="point_table_modbus_wtg_sim_v1.0.0",
-            task_id="task-wtg",
-        )
+        await _publish(publisher, "wtg-03", (_sample("p1"),))
         await publisher.stop()
         client = await nats.connect(servers=[nats_url])
+        now = datetime.now(UTC)
         batch = SampleBatch(
             batch_id="fixed-id",
             mode="reliable",
             wind_farm_id="farm-a",
             collector_id="collector-1",
             task_id="wtg-03",
+            device_type="wtg",
             device_id="wtg-03",
-            publish_time=datetime.now(UTC),
-            samples=(_build_reliable_item("p1"),),
+            point_table_id="point_table_modbus_wtg_sim_v1.0.0",
+            device_config_id="device_wtg-03_v1.0.0",
+            sample_time=now,
+            publish_time=now,
+            samples=(_build_reliable_item("p1", now),),
         )
         js = client.jetstream()
         payload = batch.encode()
@@ -250,10 +257,10 @@ async def test_duplicate_nats_msg_id_does_not_duplicate_delivery(nats_url: str) 
         await stream_client.drain()
 
 
-def _build_reliable_item(point: str):
+def _build_reliable_item(point: str, sample_time: datetime | None = None):
     from contracts.sample_batch import SampleItem
 
-    now = datetime.now(UTC)
+    now = sample_time or datetime.now(UTC)
     return SampleItem(
         point_id=point,
         sample_id=uuid.uuid4().hex,

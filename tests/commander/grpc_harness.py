@@ -207,6 +207,7 @@ class Pki:
 
 def build_pki(tmp_path: Path) -> Pki:
     """签发 CA、服务器证书、viewer/ops/deployer/双身份/陌生人证书及外部 CA 证书。"""
+    tmp_path.mkdir(parents=True, exist_ok=True)
     base = datetime(2026, 1, 1, tzinfo=UTC)
     not_before = base - timedelta(days=1)
     not_after = base + timedelta(days=365)

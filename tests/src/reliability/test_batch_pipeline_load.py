@@ -76,6 +76,9 @@ async def _drive(publisher: CollectorPublisher, devices: int, cycles: int, point
                     device_type="wtg",
                     point_table_id="point_table_modbus_wtg_sim_v1.0.0",
                     task_id="task-load",
+                    device_config_id="device_wtg_sim_v1.0.0",
+                    sample_time=samples[0].timestamp,
+                    expected_point_ids=tuple(sample.point_id for sample in samples),
                 )
                 for device in range(devices)
             )
@@ -100,7 +103,7 @@ async def test_realtime_30_devices_10hz_load_counts_close_and_tasks_released(
         capacity=8192,
         max_samples_per_batch=100,
         # 放大 TTL 隔离容量/对账语义；默认 500ms TTL 的过期丢弃由
-        # tests/src/component/test_collector/test_publisher_v2.py 专门验证。
+        # tests/src/component/test_collector/test_publisher.py 专门验证。
         max_staleness_ms=30_000,
     )
     tasks_before = len(asyncio.all_tasks())

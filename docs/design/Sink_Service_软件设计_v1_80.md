@@ -1,6 +1,6 @@
 <h1 class="title">Sink Service 软件设计</h1>
 
-<p class="subtitle">v1_80 · 20261125 · 宽表重构协同设计（待技术验证）</p>
+<p class="subtitle">v1_80 · 20261125 · 宽表重构设计 · 20261127 实现状态与验收边界勘误</p>
 
 > **集中配置契约**：本模块运行时配置由独立 Configuration Service 发布并作为全局权威来源；Configuration Service 在配置发布后通过 NATS Core 广播全局修订，本模块主动通过 Configuration Repository gRPC 拉取完整闭包。模块原有本地 Get/Push/ApplyConfigSnapshot 接口不承担配置库的发布与通知职责。不新增逐模块目标通知 RPC；NATS 广播只作为唤醒信号，Repository 查询和周期对账是权威来源。
 
@@ -753,11 +753,11 @@ System Test 必须遵守以下规定：
 
 # 3. 软件需求
 
-**本版目标与现行实现边界**：20261125 宽表重构为目标设计，代码和运行配置仍是旧实现；历史执行记录与现行代码示例仅用于迁移差距分析。目标线格式以 Contracts §11.6、§11.9 为唯一规范，物理模型以 Storage v1_14 为准。禁止新旧格式混用。未完成技术验证、完整配置和接口冻结前，不得认定可编码或生产就绪。
+**现行实现与验收边界（2026-11-27）**：当前开发分支已采用 NATS SampleBatch v4 和设备级 Kafka JSON v3，Storage 宽表写入已实现并完成部分验证；原迁移前 v3/v2 仅为历史基线。可靠交付的 ACK、重试、DLQ、UNKNOWN 防护及 Offset 安全契约不得因容量限制削弱。最新 Sink 六组参数矩阵和 600 秒容量均 BLOCKED，正式长测 Kafka 确认吞吐 205.75 行/s、积压斜率 +94.214 行/s；已确认关闭测试 PASS，未排空不能声称零丢失或生产 READY。证据见 `docs/audit/storage_sink_capacity_retest_20261127.md`。
 
 **符合性边界（2026-11-23）**：以冻结的总体设计 v1_27、当前 Proto 和主分支实现为依据；服务配置只通过 Deployment 版本选择、Repository 发布与模块独立生效。RAW/PROTOCOL 的精确定义在冻结总体设计 §5.3.4 尚有内部矛盾，本设计不得以缺失源载荷伪造 RAW，也不得将 PROTOCOL 改写为旧 ENGINEERING。未裁决的 RAW 语义不计为已验证实现。
 
-**迁移基线（非目标契约）**：现行 main NATS v3/Kafka v2；目标为 Contracts NATS v4/Kafka v3、固定 Device Instance 闭包及完整设备记录。历史 R0/R1/旧 Schema 仅为迁移和性能证据，不作为目标验收。三级显式选择，可靠 ACK 保持。
+**迁移基线（历史契约）**：NATS v3/Kafka v2 为迁移前基线；当前开发分支已实现 Contracts NATS v4/Kafka v3、固定 Device Instance 闭包及完整设备记录。历史 R0/R1/旧 Schema 仅为迁移和性能证据，不作为目标验收。三级显式选择，可靠 ACK 保持。
 
 本章按第 2.2 节规定，以“基本信息与触发方式 → 业务流程 → 业务规则 → 关键约束”描述八项原始需求。业务规则仅展开流程中的复杂算法、精确数据契约及边界，不复述图形；关键约束仅放非功能要求。第 4 章按用例组织场景，第 5～13 章落实实现契约。
 
@@ -2782,6 +2782,8 @@ flowchart TB
 
 DLQ 持久记录 `dead_letter_id`、来源 Stream/Consumer/sequence、`batch_id/sample_id`、Delivery、配置代、可复原 payload、错误分类和时间。按 `max_bytes`、保留期及 `DiscardNew` 管理；容量不足或 PubAck 不确定**不能 ACK 原消息**，源 Stream 亦满时须告警。只允许授权外部工具去重后重放，不允许 Sink 自动循环重放永久错误。
 
+**容量与保留期契约：** `nats.dlq_max_bytes`（byte）和 `nats.dlq_max_age_seconds`（s）分别是 DLQ Stream 的**实际容量上限和最长保留时间**，不是允许 Broker 设置更大值的最低要求。正式 prod-a 配置为 1073741824 byte（1 GiB）及 2592000 s（30 天）；运行时绑定前读取 JetStream StreamInfo，要求文件存储、`Limits` 保留策略、`DiscardNew`，并且实际 `MaxBytes`、`MaxAge` **与活动配置严格一致**，否则拒绝启动，不自动修改或重建 Stream。修改这两项配置必须先由授权运维更新 Broker Stream 配置，再激活匹配的 Sink 配置并核对实际值。DLQ 超过 90% `MaxBytes` 时告警，容量耗尽后拒绝新死信，保留源消息未确认责任；源 History Stream 也须有独立的有限容量和保留期限。`MaxAge` 到期会删除死信，长期审计需在到期前外部归档。JetStream Stream 限额不能代替主机/容器磁盘剩余空间告警。
+
 ### 10.9.3 Durable 过滤及配置代切换
 
 按 Source Subject、来源身份和配置代双重校验。绑定前核对现存 Durable 的过滤 Subject、ACK 策略、ACK 等待时限、最大投递次数和在途额度，不一致即拒绝绑定。改变精确设备 Durable 前停止旧消费、核查积压及在途 I/O、再创建独立新 Durable；不得直接覆盖旧过滤器或删除积压。STOP/Reload、IPC 失联不使未终局 I/O 自动变为安全失败；配置提交/运行代见第 11 章，子进程崩溃与进程回收见 §6.4。
@@ -2809,7 +2811,7 @@ Sink Service 仅通过 Instance 逻辑身份引用 sinks、deliveries；由 Depl
 
 
 
-本章给出**有效配置文件、字段归属、校验条件和生效状态**。Gateway 类型是本轮新增的目标 Schema，须随代码实施后方可称为运行时有效。所有 YAML 为本章所规定的结构示例；实际部署必须使用已发布的精确模板版本与有效实例引用。
+本章给出**有效配置文件、字段归属、校验条件和生效状态**。Gateway 类型及对应 Service Schema 已在当前仓库注册；正式运行仍须由选定 Deployment 的精确闭包及实际服务激活状态证明有效。所有 YAML 为本章所规定的结构示例；实际部署必须使用已发布的精确模板版本与有效实例引用。
 
 ## 11.1 如何组织独立配置域
 
@@ -3451,7 +3453,7 @@ Adapter 的并发声明必须同时覆盖 Producer 对象复用、设备 Key 到
 | PROTOCOL | Driver 完成协议字节序、数据类型等解码后的标量；尚未应用 PointTable scale/offset、工程或标准单位换算 | 目标同步 SampleBatch 来源身份与标量验证 | 源 `point_id`，`business_point_id=null`，`unit=null` |
 | BUSINESS | PROTOCOL 经历史 PointTable scale/offset、BusinessPoint 映射及 Units 标准换算的结果 | 必须有 `point_table_id` 对应的不可变完整依赖闭包；无法验证时不交付 | 同时保留来源 `point_id` 与标准 `business_point_id`、`unit` |
 
-**迁移基线与目标**：当前代码使用 NATS v3/Kafka v2；目标为 Contracts §11.6/§11.9 同步设备批。BUSINESS 仍需按可信历史配置闭包及受控 approved_point_table_manifests 验证现场语义批准，缺失、网络失败或摘要冲突不得降级或回退推荐版；复用 Core 类型及单位换算，64 位整数无损。RAW 仅使用真实原始载荷；实际 ADS/IEC104/Modbus 各功能码的可用性由独立实测裁定，未验收不得宣称支持。
+**迁移基线与当前实现（2026-11-27）**：旧 NATS v3/Kafka v2 是迁移前基线；当前实现采用 Contracts §11.6/§11.9 规定的 NATS v4/Kafka v3 同步设备批。BUSINESS 仍需按可信历史配置闭包及受控 approved_point_table_manifests 验证现场语义批准，缺失、网络失败或摘要冲突不得降级或回退推荐版；复用 Core 类型及单位换算，64 位整数无损。RAW 仅使用真实原始载荷；实际 ADS/IEC104/Modbus 各功能码的可用性由独立实测裁定，未验收不得宣称支持。
 
 每条 Kafka Record 必须携带 `data_level`；Storage 按 `raw=1`、`protocol=2`、`business=3` 存储且不进行二次解码。原始身份、质量、时间、`sample_id`、`point_table_id` 在转换中不得覆盖。Reliable 源 ACK 只在目标持久确认后进行；未知结果保持 JetStream 重投语义。历史重放必须使用随消息固定的 `point_table_id`，不得切换至 Configuration 当前推荐版本。
 

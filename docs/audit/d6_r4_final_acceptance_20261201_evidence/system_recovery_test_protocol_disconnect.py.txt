@@ -1,0 +1,67 @@
+COMMAND: timeout --kill-after=5s 100s python3 -m pytest tests/system/recovery/test_protocol_disconnect.py -vv --timeout=30 --timeout-method=thread
+============================= test session starts ==============================
+platform linux -- Python 3.11.16, pytest-8.4.2, pluggy-1.6.0 -- /home/luosh/miniconda3/envs/wind-hub/bin/python3
+cachedir: .pytest_cache
+rootdir: /home/luosh/wind-hub
+configfile: pyproject.toml
+plugins: anyio-4.16.0, timeout-2.4.0, platformdirs-4.14.5, asyncio-0.24.0
+timeout: 30.0s
+timeout method: thread
+timeout func_only: False
+asyncio: mode=Mode.AUTO, default_loop_scope=None
+collecting ... collected 1 item
+
+tests/system/recovery/test_protocol_disconnect.py::TestProtocolDisconnectRecovery::test_full_disconnect_recovery_cycle FAILED [100%]
+
+=================================== FAILURES ===================================
+______ TestProtocolDisconnectRecovery.test_full_disconnect_recovery_cycle ______
+
+self = <tests.system.recovery.test_protocol_disconnect.TestProtocolDisconnectRecovery object at 0x7ef8fdd736d0>
+modbus_server = <tests.fixtures.servers.modbus_server.ModbusMockServer object at 0x7ef8fa3605d0>
+collector_factory = <function collector_factory.<locals>._start at 0x7ef8fa364360>
+sink_service_factory = <function sink_service_factory.<locals>._start at 0x7ef8fa347ec0>
+redis_service = '127.0.0.1:59263', nats_service = 'nats://127.0.0.1:4222'
+tmp_path = PosixPath('/tmp/pytest-of-luosh/pytest-175/test_full_disconnect_recovery_0')
+
+    async def test_full_disconnect_recovery_cycle(
+        self,
+        modbus_server: ModbusMockServer,
+        collector_factory,
+        sink_service_factory,
+        redis_service: str,
+        nats_service: str,
+        tmp_path: Path,
+    ) -> None:
+        flat_dir = write_modbus_redis_config(
+            tmp_path / "cfg", modbus_server.port, redis_service, nats_url=nats_service
+        )
+        await sink_service_factory()
+        v2_tree = recovery_collector_tree(flat_dir, tmp_path / "v2", nats_url=nats_service)
+        proc: CollectorProcess = await collector_factory(v2_tree)
+        await start_task_instance(proc.grpc_target, instance_id=INSTANCE_ID)
+    
+        first = await wait_telemetry_value(redis_service)
+>       assert first["quality"] == "good"
+E       AssertionError: assert 'bad' == 'good'
+E         
+E         - good
+E         + bad
+
+tests/system/recovery/test_protocol_disconnect.py:48: AssertionError
+------------------------------ Captured log setup ------------------------------
+WARNING  pymodbus.logging:context.py:65 ModbusDeviceContext, ModbusSequentialDataBlock, ModbusSparseDataBlock are deprecated and will be removed in v4.
+Please convert to SimData/SimDevice.
+Please read https://pymodbus.readthedocs.io/en/dev/source/upgrade_40.html#convert-to-simdata-simdevice
+WARNING  pymodbus.logging:context.py:65 Repeating....
+WARNING  pymodbus.logging:context.py:120 ModbusServerContext is deprecated and will be removed in v4.
+Please convert to SimData/SimDevice.
+Please read https://pymodbus.readthedocs.io/en/dev/source/upgrade_40.html#convert-to-simdata-simdevice
+---------------------------- Captured log teardown -----------------------------
+ERROR    pymodbus.logging:transport.py:354 Cancel send, because not connected!
+>>>>> recv: 0x0 0x1 0x0 0x0 0x0 0x6 0x1 0x3 0x0 0x64 0x0 0x5 extra data:
+=========================== short test summary info ============================
+FAILED tests/system/recovery/test_protocol_disconnect.py::TestProtocolDisconnectRecovery::test_full_disconnect_recovery_cycle - AssertionError: assert 'bad' == 'good'
+  
+  - good
+  + bad
+============================== 1 failed in 12.89s ==============================

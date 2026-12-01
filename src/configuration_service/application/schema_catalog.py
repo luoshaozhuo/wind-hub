@@ -171,6 +171,10 @@ _NESTED_FIELDS: dict[str, dict[str, str]] = {
         "callers": "array",
         "tls": "object",
         "permissions": "object",
+        # 外部 fencing Authority 连接设置；嵌套字段契约由 Commander
+        # 一方校验器（validate_transport_settings / IsolationAuthorityClient）
+        # 持有，与 tls/permissions 同为模块专属动态映射。
+        "recovery": "object",
     },
     "repository": {
         "sqlite_path": "string",
@@ -368,7 +372,6 @@ def iter_schemas() -> Iterator[SchemaSpec]:
                 header=successor_header,
             )
 
-
             # Keep published V1–V3 definitions immutable for historical retrieval.
             # New service envelopes share the repository category, not a runtime model.
             wide = deepcopy(successor)
@@ -419,8 +422,13 @@ def iter_schemas() -> Iterator[SchemaSpec]:
                     "write_timeout_ms": {"type": "integer", "minimum": 1, "maximum": 30000},
                 },
                 "required": [
-                    "topic", "key_field", "business_duplicate_policy", "dedup_identity_fields",
-                    "enable_idempotence", "acks", "write_timeout_ms",
+                    "topic",
+                    "key_field",
+                    "business_duplicate_policy",
+                    "dedup_identity_fields",
+                    "enable_idempotence",
+                    "acks",
+                    "write_timeout_ms",
                 ],
                 "additionalProperties": False,
             }
@@ -433,8 +441,13 @@ def iter_schemas() -> Iterator[SchemaSpec]:
                 fields={
                     "properties": wide,
                     "required": [
-                        "schema_version", "file_version", "template_id", "kind",
-                        "capabilities", "connection", "output",
+                        "schema_version",
+                        "file_version",
+                        "template_id",
+                        "kind",
+                        "capabilities",
+                        "connection",
+                        "output",
                     ],
                     "additionalProperties": False,
                 },

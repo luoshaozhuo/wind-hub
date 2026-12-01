@@ -121,7 +121,7 @@ async def test_config_snapshot_scopes(sys_pki, grpc_stack) -> None:
             common_pb2.GetConfigSnapshotRequest(scope=CANDIDATE, candidate_id="unpublished"),
             timeout=5,
         ),
-        grpc.StatusCode.NOT_FOUND,
+        grpc.StatusCode.INVALID_ARGUMENT,
     )
     assert (await _disk(common)).revision == disk.revision
 

@@ -17,6 +17,7 @@ from types import TracebackType
 from typing import BinaryIO, Literal, Self
 
 from storage_service.application.config import DeviceBinding, DeviceModel
+from storage_service.domain.errors import WideTableNotCreatedError
 from storage_service.domain.tasks import TaskRecord
 
 
@@ -251,6 +252,27 @@ class MetadataStore:
                 raise
             return ObjectRegistration(name, full_sha256, identity_json, schema_fingerprint, state)
 
+    def require_ready_wide_table(
+        self, *, name: str, fingerprint: str, identity_sha256: str
+    ) -> None:
+        """Require durable exact physical ownership before any historical read."""
+        with self._mutex:
+            row = (
+                self._db()
+                .execute(
+                    """SELECT full_sha256, schema_fingerprint, state
+                   FROM storage_objects WHERE name = ?""",
+                    (name,),
+                )
+                .fetchone()
+            )
+        if row is None:
+            raise WideTableNotCreatedError("historical wide table was never registered")
+        if row != (identity_sha256, fingerprint, "READY"):
+            raise MetadataConflictError(
+                "wide historical table is not READY under the requested immutable identity"
+            )
+
     def mark_ready(self, registration: ObjectRegistration, *, verified: bool) -> None:
         """Only call after live TDengine schema and ownership have been checked."""
         with self._mutex:
@@ -278,7 +300,7 @@ class MetadataStore:
         with self._mutex:
             import hashlib
 
-            if not topic or partition < 0 or offset < 0 or len(payload) > 4 * 1024 * 1024:
+            if not topic or partition < 0 or offset < 0 or len(payload) > 16 * 1024 * 1024:
                 raise ValueError("invalid blocked partition evidence")
             digest = hashlib.sha256(payload).hexdigest()
             db = self._db()
@@ -315,15 +337,6 @@ class MetadataStore:
                 .fetchone()
             )
             return (int(row[0]), str(row[1])) if row is not None else None
-
-    def clear_blocked_partition(self, topic: str, partition: int, *, expected_offset: int) -> bool:
-        with self._mutex:
-            cursor = self._db().execute(
-                """DELETE FROM blocked_partitions
-                   WHERE topic = ? AND partition_id = ? AND offset_id = ?""",
-                (topic, partition, expected_offset),
-            )
-            return cursor.rowcount == 1
 
     def register_task(
         self,
@@ -440,59 +453,50 @@ class MetadataStore:
             )
             return [(str(a), int(b), int(c), str(d)) for a, b, c, d in rows]
 
-    def list_tables(
-        self,
-        *,
-        database: str | None = None,
-    ) -> list[ObjectRegistration]:
-        """Return only integrity-checked registered and READY physical objects."""
+    def list_ready_wide_tables(self, *, database: str) -> tuple[ObjectRegistration, ...]:
+        """Return only exact-hash-verified wide subtable ownership for one farm."""
+        if (
+            not isinstance(database, str)
+            or re.fullmatch(r"wh_[a-z0-9_]+_[0-9a-f]{16}", database) is None
+        ):
+            raise ValueError("invalid wide database identity")
         with self._mutex:
             rows = (
                 self._db()
                 .execute(
-                    """SELECT name, full_sha256, identity_json,
-                          schema_fingerprint, state
+                    """SELECT name, full_sha256, identity_json, schema_fingerprint, state,
+                          physical_database, table_name
                    FROM storage_objects
-                   WHERE name LIKE 'tb_%' AND state='READY' ORDER BY name"""
+                   WHERE physical_database = ? AND table_name <> ''
+                         AND state = 'READY' ORDER BY name""",
+                    (database,),
                 )
                 .fetchall()
             )
-        records: list[ObjectRegistration] = []
-        for name, digest, canonical, fingerprint, state in rows:
+        result: list[ObjectRegistration] = []
+        for name, digest, identity_json, schema, state, db_name, table_name in rows:
             if (
                 not isinstance(name, str)
-                or re.fullmatch(r"tb_[0-9a-f]{24}", name) is None
-                or not isinstance(canonical, str)
-                or hashlib.sha256(canonical.encode("utf-8")).hexdigest() != digest
+                or not isinstance(digest, str)
+                or not isinstance(identity_json, str)
+                or hashlib.sha256(identity_json.encode("utf-8")).hexdigest() != digest
+                or not name == f"{database}.{table_name}"
+                or db_name != database
+                or re.fullmatch(r"tb_[a-z0-9_]+_[0-9a-f]{16}", table_name) is None
             ):
-                raise MetadataConflictError("stored physical identity is not trustworthy")
+                raise MetadataConflictError("wide subtable registry ownership is corrupt")
             try:
-                identity = json.loads(canonical)
-            except (ValueError, TypeError) as exc:
-                raise MetadataConflictError("stored physical identity is malformed") from exc
+                parts = json.loads(identity_json)
+            except (TypeError, ValueError) as exc:
+                raise MetadataConflictError("wide subtable identity is malformed") from exc
             if (
-                not isinstance(identity, list)
-                or len(identity) != 6
-                or any(not isinstance(item, str) or not item for item in identity)
+                not isinstance(parts, list)
+                or len(parts) != 6
+                or any(not isinstance(item, str) or not item for item in parts)
             ):
-                raise MetadataConflictError("stored table identity has invalid components")
-            if name != f"tb_{digest[:24]}":
-                raise MetadataConflictError("physical table name differs from identity hash")
-            farm_hash = hashlib.sha256(
-                json.dumps([identity[0]], ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-            ).hexdigest()
-            if database is not None and database != f"wh_{farm_hash[:24]}":
-                continue
-            records.append(
-                ObjectRegistration(
-                    name,
-                    digest,
-                    canonical,
-                    fingerprint,
-                    state,
-                )
-            )
-        return records
+                raise MetadataConflictError("wide subtable full identity is incomplete")
+            result.append(ObjectRegistration(name, digest, identity_json, schema, state))
+        return tuple(result)
 
     def register_semantic_pins(
         self,

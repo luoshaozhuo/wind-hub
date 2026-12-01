@@ -1,7 +1,7 @@
 """Build complete, schema-valid Collector configuration trees for real processes.
 
-Every YAML document carries ``file_version``, including the shipped
-``configs/services/service_collector-realtime_v1.0.0.yaml``. This fixture uses isolated versions.
+Every YAML document carries ``file_version`` and the Service uses messaging
+schema 6. This fixture uses isolated versions.
 The §11 Template/Service/Instance tree is consumed by a real
 ``collector.main`` process, never by in-process fakes.
 """
@@ -52,6 +52,7 @@ def write_config_tree(
     service_id = f"collector-{delivery}"
     service = {
         **_HEADER,
+        "schema_version": 6,
         "service_id": service_id,
         "config_sources": {
             "instances": {"site": site_ref, "devices": devices_ref, "tasks": "farm-a"},
@@ -66,7 +67,7 @@ def write_config_tree(
         "messaging": {
             "servers": nats_servers,
             "delivery": delivery,
-            "max_staleness_ms": max_staleness_ms,
+            **({"max_staleness_ms": max_staleness_ms} if delivery == "realtime" else {}),
         },
         "metrics": {
             "enabled": True,
@@ -246,18 +247,30 @@ def write_config_tree(
             {
                 **_HEADER,
                 "tasks": {
-                    "modbus_task": {
-                        "group": "modbus-group",
-                        "point_group": "all",
-                        "interval_ms": max(1, round(task_interval * 1000)),
-                        "desired_state": desired_state,
-                    },
-                    "iec104_task": {
-                        "group": "iec104-group",
-                        "point_group": "all",
-                        "interval_ms": max(1, round(task_interval * 1000)),
-                        "desired_state": desired_state,
-                    },
+                    **(
+                        {
+                            "modbus_task": {
+                                "group": "modbus-group",
+                                "point_group": "all",
+                                "interval_ms": max(1, round(task_interval * 1000)),
+                                "desired_state": desired_state,
+                            }
+                        }
+                        if "modbus-1" in devices
+                        else {}
+                    ),
+                    **(
+                        {
+                            "iec104_task": {
+                                "group": "iec104-group",
+                                "point_group": "all",
+                                "interval_ms": max(1, round(task_interval * 1000)),
+                                "desired_state": desired_state,
+                            }
+                        }
+                        if "iec104-1" in devices
+                        else {}
+                    ),
                     **(
                         {
                             "hold_task": {

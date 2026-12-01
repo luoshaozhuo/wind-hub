@@ -1,0 +1,92 @@
+{
+  "cli": {
+    "tests": 307,
+    "failed": 0,
+    "errors": 0,
+    "skipped": 13,
+    "skip_reasons": {
+      "NOT_RUN: \u672c\u673a\u65e0\u53ef\u7528 containerd\uff08socket=/tmp/wh-run/containerd.sock\uff09\uff0cUC-02 \u4e5d\u5bab\u683c\u672a\u6267\u884c\uff1b\u51c6\u5907\u547d\u4ee4\uff1adocker run -d --name wh-ctr --privileged -v /tmp/wh-run:/tmp/wh-run docker:27-dind \u5e76\u5728\u5176\u4e2d\u4ee5 state=/tmp/wh-run \u542f\u52a8 containerd + ctr image pull busybox:1.36": 11,
+      "NOT_RUN: \u672c\u673a\u65e0 containerd socket/CLI\uff0cUC-02 containerd 9 \u5bab\u683c\u672a\u6267\u884c": 1,
+      "NOT_RUN: \u672c\u673a\u65e0 iSulad\uff0cUC-02 isulad 9 \u5bab\u683c\u672a\u6267\u884c": 1
+    },
+    "xml": "docs/audit/d6_final_production_qualification_20261129_evidence/module_regressions/cli.xml"
+  },
+  "collector": {
+    "tests": 120,
+    "failed": 0,
+    "errors": 0,
+    "skipped": 0,
+    "skip_reasons": {},
+    "xml": "docs/audit/d6_final_production_qualification_20261129_evidence/module_regressions/collector.xml"
+  },
+  "commander": {
+    "tests": 349,
+    "failed": 0,
+    "errors": 0,
+    "skipped": 0,
+    "skip_reasons": {},
+    "xml": "docs/audit/d6_final_production_qualification_20261129_evidence/module_regressions/commander.xml"
+  },
+  "configuration_service": {
+    "tests": 498,
+    "failed": 0,
+    "errors": 0,
+    "skipped": 2,
+    "skip_reasons": {
+      "real NATS not reachable for revision broadcast: nats: no servers available for connection": 2
+    },
+    "xml": "docs/audit/d6_final_production_qualification_20261129_evidence/module_regressions/configuration_service.xml"
+  },
+  "contracts": {
+    "tests": 114,
+    "failed": 0,
+    "errors": 0,
+    "skipped": 0,
+    "skip_reasons": {},
+    "xml": "docs/audit/d6_final_production_qualification_20261129_evidence/module_regressions/contracts.xml"
+  },
+  "core": {
+    "tests": 553,
+    "failed": 0,
+    "errors": 0,
+    "skipped": 0,
+    "xml": "docs/audit/d6_final_production_qualification_20261129_evidence/module_regressions/core_final.xml",
+    "note": "final after two version-fixture corrections"
+  },
+  "data_generator": {
+    "tests": 141,
+    "failed": 0,
+    "errors": 0,
+    "skipped": 0,
+    "skip_reasons": {},
+    "xml": "docs/audit/d6_final_production_qualification_20261129_evidence/module_regressions/data_generator.xml"
+  },
+  "industrial_gateway": {
+    "tests": 185,
+    "failed": 0,
+    "errors": 0,
+    "skipped": 0,
+    "skip_reasons": {},
+    "xml": "docs/audit/d6_final_production_qualification_20261129_evidence/module_regressions/industrial_gateway.xml"
+  },
+  "sink_service": {
+    "tests": 470,
+    "failed": 0,
+    "errors": 0,
+    "skipped": 11,
+    "skip_reasons": {
+      "WINDHUB_NATS_SERVER_BIN not set; real JetStream verification NOT_RUN": 11
+    },
+    "xml": "docs/audit/d6_final_production_qualification_20261129_evidence/module_regressions/sink_service.xml"
+  },
+  "storage_service": {
+    "tests": 407,
+    "failed": 0,
+    "errors": 0,
+    "skipped": 80,
+    "skip_reasons": {
+      "enable isolated D2 probe explicitly": 80
+    },
+    "xml": "docs/audit/d6_final_production_qualification_20261129_evidence/module_regressions/storage_service.xml"
+  }
+}

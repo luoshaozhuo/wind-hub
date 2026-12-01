@@ -4,25 +4,25 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import uuid
 from contextlib import suppress
 from dataclasses import dataclass
+from typing import Any
 
 from aiokafka import AIOKafkaConsumer, ConsumerRebalanceListener, TopicPartition
 from aiokafka.errors import KafkaError
 
 from storage_service.application.config import StorageConfig
-from storage_service.application.ingestion import (
+from storage_service.application.ingestion_contract import (
     IngestionBlockedError,
-    IngestionService,
     KafkaRecord,
     WriteUnconfirmedError,
 )
 from storage_service.application.metrics import StorageRuntimeMetrics
 from storage_service.application.offsets import PartitionOffsets
+from storage_service.application.wide_ingestion import WideIngestionService
+from storage_service.domain.errors import TDengineSchemaConflictError
 from storage_service.infrastructure.adapters.outbound.metadata_store import MetadataStore
-from storage_service.infrastructure.adapters.outbound.tdengine_backend import (
-    TDengineSchemaConflictError,
-)
 
 _LOG = logging.getLogger(__name__)
 
@@ -54,7 +54,7 @@ class KafkaStorageConsumer:
         *,
         configuration: StorageConfig,
         bootstrap_servers: str,
-        ingestion: IngestionService,
+        ingestion: WideIngestionService,
         metadata: MetadataStore,
         metrics: StorageRuntimeMetrics,
     ) -> None:
@@ -70,15 +70,37 @@ class KafkaStorageConsumer:
             enable_auto_commit=False,
             auto_offset_reset="earliest",
             max_poll_records=configuration.kafka.max_poll_records,
-            fetch_max_bytes=configuration.tdengine.ingestion.buffer_max_bytes,
-            max_partition_fetch_bytes=min(1048576, configuration.tdengine.ingestion.buffer_max_bytes),
+            fetch_max_bytes=min(
+                configuration.tdengine.ingestion.batch_max_bytes,
+                configuration.tdengine.ingestion.buffer_max_bytes // 2,
+            ),
+            max_partition_fetch_bytes=min(
+                1048576,
+                configuration.tdengine.ingestion.batch_max_bytes,
+                configuration.tdengine.ingestion.buffer_max_bytes // 2,
+            ),
         )
         self._assignments: dict[TopicPartition, _AssignedPartition] = {}
         self._retry_failures: dict[TopicPartition, int] = {}
         self._generation = 0
+        self._epoch_id = uuid.uuid4().hex
         self._stop = asyncio.Event()
+        self._close_lock = asyncio.Lock()
+        self._consumer_closed = False
+        self._run_active = False
+        self._run_done = asyncio.Event()
+        self._assignment_ready = False
+        # Snapshot each assigned partition's broker end before serving queries.
+        self._replay_targets: dict[TopicPartition, int] = {}
+
+    @property
+    def recovering(self) -> bool:
+        """Suspend user-facing reads until every assigned replay prefix is committed."""
+        return not self._assignment_ready or bool(self._replay_targets)
 
     async def start(self) -> None:
+        if self._consumer_closed:
+            raise RuntimeError("closed Kafka consumer cannot be restarted")
         self._consumer.subscribe(
             topics=[self._config.kafka.topic], listener=_PartitionListener(self)
         )
@@ -89,9 +111,12 @@ class KafkaStorageConsumer:
         self._generation += 1
         for tp in revoked:
             self._retry_failures.pop(tp, None)
+            self._replay_targets.pop(tp, None)
             previous = self._assignments.pop(tp, None)
             if previous is not None:
                 previous.offsets.revoke(generation=previous.generation)
+        if not self._assignments:
+            self._assignment_ready = False
 
     async def assign(self, assigned: set[TopicPartition]) -> None:
         for tp in assigned:
@@ -132,6 +157,10 @@ class KafkaStorageConsumer:
                 current.blocked = True
                 self._consumer.pause(tp)
             self._assignments[tp] = current
+            if committed < end[tp]:
+                self._replay_targets[tp] = end[tp]
+        # Empty assignment must never advertise settled Kafka history.
+        self._assignment_ready = bool(self._assignments)
 
     async def _retry_unconfirmed(
         self,
@@ -187,11 +216,35 @@ class KafkaStorageConsumer:
         tp: TopicPartition,
         messages: list[KafkaRecord],
         semaphore: asyncio.Semaphore,
+        *,
+        expected_owner: _AssignedPartition | None = None,
     ) -> None:
-        """Never have more than one in-flight batch per assigned partition."""
+        """Process only under the ownership captured when the batch was fetched."""
+        await self._process_partition_inner(tp, messages, semaphore, expected_owner=expected_owner)
+
+    async def _process_partition_inner(
+        self,
+        tp: TopicPartition,
+        messages: list[KafkaRecord],
+        semaphore: asyncio.Semaphore,
+        *,
+        expected_owner: _AssignedPartition | None,
+    ) -> None:
+        """Fence a prefetched batch after its partition-worker permit is acquired."""
         async with semaphore:
             state = self._assignments.get(tp)
-            if self._stop.is_set() or state is None or state.blocked or not messages:
+            if (
+                state is None
+                or state.blocked
+                or not messages
+                or (
+                    expected_owner is not None
+                    and (
+                        state is not expected_owner
+                        or messages[0].offset != state.offsets.next_commit_offset
+                    )
+                )
+            ):
                 return
             generation = state.generation
             retry_cursor = state.offsets.next_commit_offset
@@ -260,8 +313,7 @@ class KafkaStorageConsumer:
                     return
                 raise
             if (
-                self._stop.is_set()
-                or self._assignments.get(tp) is not state
+                self._assignments.get(tp) is not state
                 or generation != state.generation
                 or tp not in self._consumer.assignment()
             ):
@@ -284,13 +336,16 @@ class KafkaStorageConsumer:
             # The commit itself awaits broker I/O. Ownership may have changed
             # while it was in flight, so fence every subsequent local mutation.
             if (
-                self._stop.is_set()
-                or self._assignments.get(tp) is not state
+                self._assignments.get(tp) is not state
                 or generation != state.generation
                 or tp not in self._consumer.assignment()
             ):
                 return
             self._retry_failures.pop(tp, None)
+            self._metrics.record_confirmed_records(state.offsets.next_commit_offset - retry_cursor)
+            target = self._replay_targets.get(tp)
+            if target is not None and state.offsets.next_commit_offset >= target:
+                self._replay_targets.pop(tp, None)
             if not state.blocked:
                 # getmany has already advanced the fetch position. Seeking a
                 # fully confirmed batch discards useful prefetched records.
@@ -304,21 +359,200 @@ class KafkaStorageConsumer:
                     )
 
     async def run(self) -> None:
-        """Parallelize partitions, while each partition remains strictly FIFO."""
+        """Poll ahead into a bounded FIFO while preserving per-partition offset order.
+
+        One queue consumer processes whole poll groups in fetch order. Each group
+        retains the existing partition-level parallelism and generation fences.
+        """
+        if self._run_active:
+            raise RuntimeError("Storage Kafka consumer is already running")
+        self._run_active = True
+        self._run_done.clear()
+        limits = self._config.tdengine.ingestion
+        max_rows = limits.buffer_max_rows
+        max_bytes = limits.buffer_max_bytes
+        poll_rows = self._config.kafka.max_poll_records
+        poll_bytes = min(limits.batch_max_bytes, max_bytes // 2)
         semaphore = asyncio.Semaphore(self._config.kafka.max_partition_workers)
+        queue: asyncio.Queue[
+            tuple[list[tuple[TopicPartition, _AssignedPartition, list[KafkaRecord]]], int, int]
+            | None
+        ] = asyncio.Queue(maxsize=max_rows)
+        stop_waiter = asyncio.create_task(self._stop.wait(), name="storage-stop-waiter")
+        space_available = asyncio.Event()
+        buffered_rows = 0
+        buffered_bytes = 0
+
+        deferred: (
+            tuple[
+                list[tuple[TopicPartition, _AssignedPartition, list[KafkaRecord]]],
+                int,
+                int,
+            ]
+            | None
+        ) = None
+
+        async def process_queue() -> None:
+            nonlocal buffered_rows, buffered_bytes, deferred
+            while True:
+                if deferred is None:
+                    item = await queue.get()
+                else:
+                    item, deferred = deferred, None
+                if item is None:
+                    queue.task_done()
+                    return
+                workload, rows, byte_count = item
+                grouped = {tp: (owner, list(records)) for tp, owner, records in workload}
+                admitted = 1
+                stop_after_group = False
+                # Coalesce already-buffered consecutive polls, never across a
+                # generation boundary, an offset discontinuity or batch budget.
+                while rows < limits.batch_max_rows and byte_count < limits.batch_max_bytes:
+                    try:
+                        candidate = queue.get_nowait()
+                    except asyncio.QueueEmpty:
+                        break
+                    if candidate is None:
+                        queue.task_done()
+                        stop_after_group = True
+                        break
+                    additions, more_rows, more_bytes = candidate
+                    contiguous = all(
+                        tp not in grouped
+                        or (
+                            grouped[tp][0] is owner
+                            and records[0].offset == grouped[tp][1][-1].offset + 1
+                        )
+                        for tp, owner, records in additions
+                    )
+                    if (
+                        not contiguous
+                        or rows + more_rows > limits.batch_max_rows
+                        or byte_count + more_bytes > limits.batch_max_bytes
+                    ):
+                        deferred = candidate
+                        break
+                    for tp, owner, records in additions:
+                        if tp in grouped:
+                            grouped[tp][1].extend(records)
+                        else:
+                            grouped[tp] = (owner, list(records))
+                    admitted += 1
+                    rows += more_rows
+                    byte_count += more_bytes
+                try:
+                    async with asyncio.TaskGroup() as group:
+                        for tp, (owner, records) in grouped.items():
+                            current = self._assignments.get(tp)
+                            if (
+                                current is not owner
+                                or current.blocked
+                                or records[0].offset != current.offsets.next_commit_offset
+                            ):
+                                # An old generation or an unconfirmed rewind must
+                                # not process the already-fetched suffix.
+                                continue
+                            group.create_task(
+                                self._process_partition(
+                                    tp, records, semaphore, expected_owner=owner
+                                ),
+                                name=f"storage-partition-{tp.partition}",
+                            )
+                finally:
+                    buffered_rows -= rows
+                    buffered_bytes -= byte_count
+                    self._metrics.change_buffer(rows=-rows, byte_count=-byte_count)
+                    space_available.set()
+                    for _ in range(admitted):
+                        queue.task_done()
+                if stop_after_group:
+                    return
+
+        async def discard_queued() -> None:
+            """Drop unconfirmed prefetched data after a dispatcher failure.
+
+            Kafka offsets remain uncommitted, so a new owner must replay them.
+            """
+            nonlocal buffered_rows, buffered_bytes, deferred
+            if deferred is not None:
+                _workload, rows, byte_count = deferred
+                buffered_rows -= rows
+                buffered_bytes -= byte_count
+                self._metrics.change_buffer(rows=-rows, byte_count=-byte_count)
+                queue.task_done()
+                deferred = None
+            while True:
+                try:
+                    item = queue.get_nowait()
+                except asyncio.QueueEmpty:
+                    break
+                queue.task_done()
+                if item is None:
+                    continue
+                _workload, rows, byte_count = item
+                buffered_rows -= rows
+                buffered_bytes -= byte_count
+                self._metrics.change_buffer(rows=-rows, byte_count=-byte_count)
+            space_available.set()
+
+        worker = asyncio.create_task(process_queue(), name="storage-kafka-dispatch")
+        poll: asyncio.Task[Any] | None = None
         try:
             while not self._stop.is_set():
-                batches = await self._consumer.getmany(
-                    timeout_ms=self._config.tdengine.ingestion.batch_wait_ms,
-                    max_records=self._config.kafka.max_poll_records,
+                while (
+                    buffered_rows + poll_rows > max_rows or buffered_bytes + poll_bytes > max_bytes
+                ):
+                    space_available.clear()
+                    wake = asyncio.create_task(space_available.wait())
+                    try:
+                        done, _ = await asyncio.wait(
+                            (wake, worker, stop_waiter),
+                            return_when=asyncio.FIRST_COMPLETED,
+                        )
+                        if worker in done:
+                            await worker
+                            raise RuntimeError("Storage Kafka dispatch exited unexpectedly")
+                        if stop_waiter in done:
+                            break
+                    finally:
+                        wake.cancel()
+                        with suppress(asyncio.CancelledError):
+                            await wake
+                if self._stop.is_set():
+                    break
+                poll = asyncio.create_task(
+                    self._consumer.getmany(
+                        timeout_ms=limits.batch_wait_ms,
+                        max_records=poll_rows,
+                    ),
+                    name="storage-kafka-poll",
                 )
-                if not batches:
-                    await asyncio.sleep(0)
-                    continue
+                try:
+                    completed, _ = await asyncio.wait(
+                        (poll, worker, stop_waiter),
+                        return_when=asyncio.FIRST_COMPLETED,
+                    )
+                    if worker in completed:
+                        await worker
+                        raise RuntimeError("Storage Kafka dispatch exited unexpectedly")
+                    if stop_waiter in completed:
+                        if poll.done() and not poll.cancelled():
+                            poll.exception()
+                        break
+                    batches = await poll
+                finally:
+                    if not poll.done():
+                        poll.cancel()
+                        with suppress(asyncio.CancelledError):
+                            await poll
+                    poll = None
+                workload: list[tuple[TopicPartition, _AssignedPartition, list[KafkaRecord]]] = []
+                rows_received = 0
                 bytes_received = 0
-                workload: list[tuple[TopicPartition, list[KafkaRecord]]] = []
                 for tp, batch in batches.items():
-                    if not batch:
+                    owner = self._assignments.get(tp)
+                    if not batch or owner is None or owner.blocked:
                         continue
                     records = [
                         KafkaRecord(
@@ -330,21 +564,73 @@ class KafkaStorageConsumer:
                         )
                         for message in batch
                     ]
+                    rows_received += len(records)
                     bytes_received += sum(len(record.value) for record in records)
-                    workload.append((tp, records))
-                if bytes_received > self._config.tdengine.ingestion.buffer_max_bytes:
-                    # Fatal fail-closed: do not commit any Kafka offsets.
+                    workload.append((tp, owner, records))
+                if not workload:
+                    # Some client/fake implementations return empty fetches
+                    # immediately; never turn them into an event-loop hot spin.
+                    await asyncio.sleep(0)
+                    continue
+                if rows_received > max_rows or bytes_received > max_bytes:
                     raise RuntimeError("Kafka fetched records exceed bounded Storage buffer")
-                # One task per partition and one poll per iteration means
-                # no duplicate in-flight writes to the same partition.
-                async with asyncio.TaskGroup() as group:
-                    for tp, records in workload:
-                        group.create_task(
-                            self._process_partition(tp, records, semaphore),
-                            name=f"storage-partition-{tp.partition}",
+                # Kafka can exceed fetch_max_bytes for the first large message.
+                # Before admitting such a poll, wait for older groups to drain.
+                while (
+                    buffered_rows + rows_received > max_rows
+                    or buffered_bytes + bytes_received > max_bytes
+                ):
+                    space_available.clear()
+                    wake = asyncio.create_task(space_available.wait())
+                    try:
+                        done, _ = await asyncio.wait(
+                            (wake, worker, stop_waiter),
+                            return_when=asyncio.FIRST_COMPLETED,
                         )
+                        if worker in done:
+                            await worker
+                            raise RuntimeError("Storage Kafka dispatch exited unexpectedly")
+                        if stop_waiter in done:
+                            break
+                    finally:
+                        wake.cancel()
+                        with suppress(asyncio.CancelledError):
+                            await wake
+                if self._stop.is_set():
+                    break
+                queue.put_nowait((workload, rows_received, bytes_received))
+                buffered_rows += rows_received
+                buffered_bytes += bytes_received
+                self._metrics.change_buffer(rows=rows_received, byte_count=bytes_received)
         finally:
-            await self._consumer.stop()
+            stop_waiter.cancel()
+            with suppress(asyncio.CancelledError):
+                await stop_waiter
+            if poll is not None and not poll.done():
+                poll.cancel()
+                with suppress(asyncio.CancelledError):
+                    await poll
+            try:
+                if not worker.done():
+                    await queue.put(None)
+                    await worker
+                elif not worker.cancelled():
+                    # Retrieve an already-finished dispatcher's exception.
+                    worker.exception()
+            finally:
+                try:
+                    await discard_queued()
+                    await self._close_consumer()
+                finally:
+                    self._run_active = False
+                    self._run_done.set()
+
+    async def _close_consumer(self) -> None:
+        """Serialize shutdown; the run loop and external STOP share one owner."""
+        async with self._close_lock:
+            if not self._consumer_closed:
+                await self._consumer.stop()
+                self._consumer_closed = True
 
     async def retry_blocked_partition(
         self, *, request_id: str, topic: str, partition: int, expected_offset: int
@@ -378,13 +664,15 @@ class KafkaStorageConsumer:
             self._consumer.resume(tp)
         return True
 
-    async def snapshot_progress(self) -> list[tuple[str, int, int, int, int, str]]:
+    async def snapshot_progress(
+        self,
+    ) -> list[tuple[str, int, int, int, int, str, int | None, str]]:
         """Read broker end offsets for observed lag; never silently report zero lag."""
         assignments = list(self._assignments)
         if not assignments:
             return []
         last = await self._consumer.end_offsets(assignments)
-        result: list[tuple[str, int, int, int, int, str]] = []
+        result: list[tuple[str, int, int, int, int, str, int | None, str]] = []
         for tp in assignments:
             entry = self._assignments.get(tp)
             if entry is None:
@@ -400,14 +688,19 @@ class KafkaStorageConsumer:
                     next_offset - 1,
                     max(0, end_offset - next_offset),
                     blocked[1] if blocked else "",
+                    blocked[0] if blocked else None,
+                    f"{self._epoch_id}:{entry.generation}",
                 )
             )
         return sorted(result)
 
     def request_stop(self) -> None:
+        """Stop fetching; allow accepted writes to drain before closing Kafka."""
         self._stop.set()
-        self.revoke(set(self._assignments))
 
     async def stop(self) -> None:
         self.request_stop()
-        await self._consumer.stop()
+        if self._run_active:
+            await self._run_done.wait()
+        else:
+            await self._close_consumer()

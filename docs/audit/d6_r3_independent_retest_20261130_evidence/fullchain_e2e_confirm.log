@@ -1,0 +1,79 @@
+..................F.......................................               [100%]
+=================================== FAILURES ===================================
+_______________________ test_pv_bess_four_output_golden ________________________
+
+full_chain = <tests.system.e2e.full_chain.conftest.FullChainHarness object at 0x7fdf9b11b350>
+
+    async def test_pv_bess_four_output_golden(full_chain: Any) -> None:
+        """只启动 PV/BESS 任务，不重跑 WTG；四出口均绑定本次 Generation。"""
+        harness = full_chain
+        assert harness.sink is not None
+        generation_id: str | None = None
+        started: list[tuple[Any, str]] = []
+        try:
+            for config in (harness.cli_rt, harness.cli_rel):
+                for device_id in GOLDEN_DEVICES:
+                    await harness.cli_call(config, "collector", "start", device_id, "--yes")
+                    started.append((config, device_id))
+            started_generation = await harness.cli_call(
+                harness.cli_rt,
+                "data-generator",
+                "start",
+                "e2e-pv-1000",
+                "--scenario-version",
+                "1.0.0",
+                "--yes",
+            )
+            assert started_generation["data"]["accepted"] is True
+            generation_id = str(started_generation["data"]["generation_id"])
+            harness.generation_id = generation_id
+            for _ in range(100):
+                path = harness.recording_path(generation_id)
+                if path.is_file() and path.stat().st_size:
+                    break
+                await asyncio.sleep(0.1)
+            first_row = harness.read_recording(generation_id)[0]
+            generation_start = _time(first_row["produced_at"])
+            golden_start = generation_start + timedelta(seconds=20)
+            for _ in range(150):
+>               rows = harness.read_recording(generation_id)
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/system/e2e/full_chain/test_e2e_pv_bess_golden.py:164: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/system/e2e/full_chain/conftest.py:756: in read_recording
+    rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/system/e2e/full_chain/conftest.py:756: in <listcomp>
+    rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
+            ^^^^^^^^^^^^^^^^
+../miniconda3/envs/wind-hub/lib/python3.11/json/__init__.py:346: in loads
+    return _default_decoder.decode(s)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^
+../miniconda3/envs/wind-hub/lib/python3.11/json/decoder.py:337: in decode
+    obj, end = self.raw_decode(s, idx=_w(s, 0).end())
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <json.decoder.JSONDecoder object at 0x7fdfa3081910>
+s = '{"generation_id": "99225cf2-61c2-4e50-8939-329508d0e922", "sequence": 35, "produced_at": "2026-11-30T14:07:20.686378+...686375+00:00", "value": 174.42408895868476}, {"device_id": "WTG_SIM01", "point_id": "shaft_torque", "source_time": "20'
+idx = 0
+
+    def raw_decode(self, s, idx=0):
+        """Decode a JSON document from ``s`` (a ``str`` beginning with
+        a JSON document) and return a 2-tuple of the Python
+        representation and the index in ``s`` where the document ended.
+    
+        This can be used to decode a JSON document from a string that may
+        have extraneous data at the end.
+    
+        """
+        try:
+>           obj, end = self.scan_once(s, idx)
+                       ^^^^^^^^^^^^^^^^^^^^^^
+E           json.decoder.JSONDecodeError: Unterminated string starting at: line 1 column 2072 (char 2071)
+
+../miniconda3/envs/wind-hub/lib/python3.11/json/decoder.py:353: JSONDecodeError
+=========================== short test summary info ============================
+FAILED tests/system/e2e/full_chain/test_e2e_pv_bess_golden.py::test_pv_bess_four_output_golden
+1 failed, 57 passed in 839.93s (0:13:59)

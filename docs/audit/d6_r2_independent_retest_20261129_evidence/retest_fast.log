@@ -1,0 +1,5 @@
+...........................................I1130 08:33:06.468848   34735 chttp2_transport.cc:1400] ipv4:127.0.0.1:38675: Got goaway [2] err=UNAVAILABLE:GOAWAY received; Error code: 2; Debug Text: Cancelling all calls {http2_error:2}
+..................            [100%]
+61 passed in 6.27s
+
+EXIT_CODE=0

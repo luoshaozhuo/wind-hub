@@ -3,16 +3,19 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import sqlite3
+from copy import deepcopy
 from datetime import UTC, datetime
 
-from configuration_service.infrastructure.adapters.outbound.sqlite.migration_v1 import (
+from configuration_service.infrastructure.adapters.outbound.sqlite.initial_schema import (
     DDL_V1,
     IMMUTABLE_TABLES_V1,
 )
 
-SCHEMA_VERSION = 2
-MIGRATION_ID = "full_directory_snapshot_v2"
+SCHEMA_VERSION = 3
+MIGRATION_ID = "service_recovery_schema_v3"
+_PREVIOUS_MIGRATION_ID = "full_directory_snapshot_v2"
 INITIAL_MIGRATION_ID = "initial_configuration_repository"
 
 
@@ -164,9 +167,13 @@ def _check_integrity(connection: sqlite3.Connection) -> None:
         raise RuntimeError("SQLite foreign key check failed")
 
 
-def _verify_schema(connection: sqlite3.Connection, *, legacy: bool = False) -> None:
-    version = 1 if legacy else SCHEMA_VERSION
-    migration_id = INITIAL_MIGRATION_ID if legacy else MIGRATION_ID
+def _verify_schema(
+    connection: sqlite3.Connection, *, legacy: bool = False, previous: bool = False
+) -> None:
+    version = 1 if legacy else 2 if previous else SCHEMA_VERSION
+    migration_id = (
+        INITIAL_MIGRATION_ID if legacy else _PREVIOUS_MIGRATION_ID if previous else MIGRATION_ID
+    )
     ddl = DDL_V1 if legacy else DDL
     immutable = IMMUTABLE_TABLES_V1 if legacy else IMMUTABLE_TABLES
     meta = connection.execute(
@@ -289,10 +296,93 @@ def _migrate_v1(connection: sqlite3.Connection) -> None:
         connection.execute(
             "UPDATE db_meta SET schema_version = ?, migration_id = ?, migrated_at = ? "
             "WHERE id = 1",
-            (SCHEMA_VERSION, MIGRATION_ID, now),
+            (2, _PREVIOUS_MIGRATION_ID, now),
         )
         connection.execute(
             "INSERT INTO schema_migrations VALUES (?, 1, ?, ?, ?)",
+            (_PREVIOUS_MIGRATION_ID, 2, now, _schema_signature()),
+        )
+        connection.execute("PRAGMA user_version = 2")
+        _verify_schema(connection, previous=True)
+        connection.commit()
+    except BaseException:
+        connection.rollback()
+        raise
+
+
+def _migrate_v2(connection: sqlite3.Connection) -> None:
+    """Upgrade only the four known Service schemas, preserving historical refs."""
+    from configuration_service.application.schema_catalog import iter_schemas
+    from configuration_service.infrastructure.adapters.outbound.yaml.codec import (
+        semantic_hash,
+    )
+
+    specs = {spec.schema_version: spec for spec in iter_schemas() if spec.config_type == "service"}
+    connection.execute("BEGIN IMMEDIATE")
+    try:
+        rows = connection.execute(
+            "SELECT schema_ref, document_schema_version, schema_json, "
+            "header_definition_json, definition_sha256 "
+            "FROM config_schemas WHERE config_type = 'service'"
+        ).fetchall()
+        updates: list[tuple[str, str, str, str]] = []
+        for row in rows:
+            schema_ref, version, old_json, old_header, saved_hash = row
+            if version not in specs:
+                raise RuntimeError("unknown registered Service schema; refusing migration")
+            target = specs[version]
+            legacy_fields = deepcopy(target.fields)
+            legacy_header = deepcopy(target.header)
+            legacy_fields["properties"]["security"]["properties"].pop("recovery")
+            legacy_header["security"]["properties"].pop("recovery")
+            old_fields_json = json.dumps(
+                legacy_fields, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+            )
+            old_header_json = json.dumps(
+                legacy_header, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+            )
+            old_digest = hashlib.sha256(
+                (old_fields_json + "\x00" + old_header_json).encode("utf-8")
+            ).hexdigest()
+            legacy_identity = {
+                "config_type": "service",
+                "version": version,
+                "fields": legacy_fields,
+            }
+            expected_ref = f"service:{version}:{semantic_hash(legacy_identity)[:16]}"
+            if (
+                schema_ref != expected_ref
+                or old_json != old_fields_json
+                or old_header != old_header_json
+                or saved_hash != old_digest
+            ):
+                raise RuntimeError("Service schema definition does not match approved legacy")
+            new_json = json.dumps(
+                target.fields, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+            )
+            new_header = json.dumps(
+                target.header, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+            )
+            new_hash = hashlib.sha256((new_json + "\x00" + new_header).encode("utf-8")).hexdigest()
+            # The existing schema_ref is a historical identity referenced by
+            # immutable config_versions. A recorded one-time compatibility
+            # migration changes its definition, never its foreign-key identity.
+            updates.append((new_json, new_header, new_hash, schema_ref))
+        if updates:
+            connection.execute("DROP TRIGGER immutable_config_schemas_update")
+            connection.executemany(
+                "UPDATE config_schemas SET schema_json=?, "
+                "header_definition_json=?, definition_sha256=? WHERE schema_ref=?",
+                updates,
+            )
+            connection.execute(_immutable_trigger_sql("config_schemas", "UPDATE"))
+        now = _utc_now()
+        connection.execute(
+            "UPDATE db_meta SET schema_version=?, migration_id=?, migrated_at=? WHERE id=1",
+            (SCHEMA_VERSION, MIGRATION_ID, now),
+        )
+        connection.execute(
+            "INSERT INTO schema_migrations VALUES (?, 2, ?, ?, ?)",
             (MIGRATION_ID, SCHEMA_VERSION, now, _schema_signature()),
         )
         connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
@@ -316,12 +406,17 @@ def initialize_database(connection: sqlite3.Connection, application_version: str
         if version == SCHEMA_VERSION:
             _verify_schema(connection)
             return
-        if version != 1:
+        if version == 2:
+            _verify_schema(connection, previous=True)
+        elif version == 1:
+            _verify_schema(connection, legacy=True)
+            _migrate_v1(connection)
+        else:
             raise RuntimeError(f"unsupported SQLite database schema version: {version}")
-        _verify_schema(connection, legacy=True)
     else:
         if version != 0:
             raise RuntimeError("nonempty schema version without database tables")
         _create_v1(connection, application_version)
         _verify_schema(connection, legacy=True)
-    _migrate_v1(connection)
+        _migrate_v1(connection)
+    _migrate_v2(connection)

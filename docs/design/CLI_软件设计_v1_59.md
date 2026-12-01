@@ -1,6 +1,6 @@
 <h1 class="title">CLI 软件设计</h1>
 
-<p class="subtitle">v1_59 · 20261125 · 宽表重构协同设计（待技术验证）</p>
+<p class="subtitle">v1_59 · 20261125 · 20261127 实现契约与验收状态校核</p>
 
 <style>
 body {
@@ -635,7 +635,7 @@ System Test 必须遵守以下规定：
 
 # 3. 软件需求
 
-**本版目标与现行实现边界**：20261125 宽表重构为目标设计，代码和运行配置仍是旧实现；历史执行记录与现行代码示例仅用于迁移差距分析。目标线格式以 Contracts §11.6、§11.9 为唯一规范，物理模型以 Storage v1_14 为准。禁止新旧格式混用。未完成技术验证、完整配置和接口冻结前，不得认定可编码或生产就绪。
+**实现基线与验收状态（2026-11-27）**：当前开发分支已经实现 Collector→Sink NATS SampleBatch v4、Sink→Kafka→Storage JSON v3 和 TDengine 设备宽表；现行代码权威分别为 `src/contracts/sample_batch.py`、`src/sink_service/infrastructure/adapters/outbound/kafka_wire.py`、`src/storage_service/domain/wide_record.py` 及正式 Proto。本文其他日期的“迁移目标”“尚未执行”仅为对应设计/审查阶段的历史记录，不能代替最新测试证据。`docs/audit/storage_sink_capacity_retest_20261127.md` 的跨模块功能为 11/11 PASS，Storage 30 台容量 PASS，Storage 100/300 台、Sink 600 秒容量及整体生产资格 BLOCKED；完整 DCEMS 控制闭环、三等级同时容量及 1000 台探索 NOT_RUN。不得将单项 PASS 推定为全模块生产资格。
 
 **符合性边界（2026-11-23）**：以冻结的总体设计 v1_27、当前 Proto 和主分支实现为依据；服务配置只通过 Deployment 版本选择、Repository 发布与模块独立生效。RAW/PROTOCOL 的精确定义在冻结总体设计 §5.3.4 尚有内部矛盾，本设计不得以缺失源载荷伪造 RAW，也不得将 PROTOCOL 改写为旧 ENGINEERING。未裁决的 RAW 语义不计为已验证实现。
 
@@ -1652,7 +1652,7 @@ src/cli/
 ├── *_commands.py                # 管理、配置、诊断与业务命令入口
 ├── service_rpc.py               # 统一 内部 gRPC Client
 ├── runtime.py                   # CLI 进程编排与运行参数
-├── snapshot_io.py               # 配置快照读写和传输转换
+├── snapshot_commands.py          # 正式 CommonService 快照读取、校验与原子导出
 ├── process_manager.py           # 本机进程管理
 ├── network_probe.py             # 本地网络诊断编排
 └── ...                          # 其他已有单一职责模块
@@ -1886,7 +1886,7 @@ stateDiagram-v2
 ```text
 wind-hub [--config CLI_YAML] [--format table|json] [COMMAND ...]
   service    list | info | status | capabilities | start | stop | restart
-  config     publish | get | diff
+  config     publish | get | diff | list | versions | bundle | bundle-exact | service-bundle | revision | point-table-bundle | references | recommend | deprecate | stats | backup | backup-status
   collector  devices | device | points | point | tasks | task | start | stop | latest | watch | metrics | events | publishing
   commander  devices | device | points | write | batch | result | request-result | recover-device | metrics | events
   sink       deliveries | delivery | start | stop | metrics | events
@@ -2009,7 +2009,7 @@ Message      : Process restarted; service readiness not confirmed
 - **更新策略**：配置快照先完整获取、校验、持久缓存；Service 判断热更与静态字段。一个不允许混用的依赖单元应原子替换或整体延期，不能把新的 PointTable 与旧控制映射拼接。广播丢失由启动/重连/周期查询补偿；重复、乱序通知不得回退到旧目标。
 - **启动与回退**：重启按 Deployment 最新目标解析，失败时不报告 READY；可回滚 Deployment 至旧不可变版本（仍经过正常全量发布/CAS）。禁止默认用最新推荐版本代替引用丢失。
 
-CLI 不新增 `config activate`；操作员通过编辑 Deployment YAML 并执行 `config publish --root` 一次发布。CLI 查询显示每个 Service 的目标/活动闭包摘要、已选 Service/Instance 版本、是否需要重启及已有的错误诊断信息。
+CLI 不新增 `config activate`；操作员通过编辑 Deployment YAML 并执行 `config publish --root` 一次发布。`config service-bundle DEPLOYMENT_ID SERVICE_ID` 通过 Repository 查询选定的精确闭包及 target_revision，`service status SERVICE` 查询实际 active_revision 与业务状态；操作员需比较二者，不能将发布成功解释为自动激活。
 
 
 ### 2026-11-21 Deployment 与模块配置应用约束（规范性修订）
@@ -2021,7 +2021,7 @@ CLI 全量发布后 Configuration 保存版本和目标 Deployment 并广播修�
 
 
 ```text
-wind-hub> config get service collector-realtime --output ./collector_snapshot
+wind-hub> config get collector-realtime --scope disk --output ./collector_snapshot
 Service : collector
 Snapshot: disk
 Files   : 14
@@ -2394,7 +2394,7 @@ CLI 对输入值的解析须使用 `ListVariables` 的逻辑类型：bool 仅接
 
 ## 11.1 配置文件范围
 
-CLI 自身只有一套可独立加载的配置，例如 `cli.yaml`。其内容是 Service gRPC 地址、受控授权令牌引用、输出及运行管理目标映射；CLI **不依赖 Collector/Commander/Sink 等 `configs/` 业务配置树启动**。CLI 当前仍提供 `config push` / `config apply`，两者调用 CommonService 的本地快照 RPC；**不能据此修改 Configuration Repository 已发布的业务 Service/Instance/Template**。业务配置的唯一正式发布入口为 `config publish --root`，Repository 查询使用 `config get`，`config diff` 只作诊断。现有命令是否可绕过 Repository 需做真实代码安全审查。
+CLI 自身只有一套可独立加载的配置，例如 `cli.yaml`。其内容是 Service gRPC 地址、受控授权令牌引用、输出及运行管理目标映射；CLI **不依赖 Collector/Commander/Sink 等 `configs/` 业务配置树启动**。CLI 不提供 `config push` / `config apply` 业务写入口；CommonService 的旧 Push/Apply RPC 不具备修改 Configuration Repository 已发布业务配置的权威。业务配置的唯一正式发布入口为 `config publish --root`，Repository 查询使用 `config get`，`config diff` 只作诊断。现有命令是否可绕过 Repository 需做真实代码安全审查。
 
 ## 11.2 CLI 配置示例（目标字段）
 

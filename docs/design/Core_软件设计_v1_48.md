@@ -1,6 +1,6 @@
 <h1 class="title">Core 软件设计</h1>
 
-<p class="subtitle">v1_48 · 20261125 · 宽表重构协同设计（待技术验证）</p>
+<p class="subtitle">v1_48 · 20261125 · 20261127 实现契约与验收状态校核</p>
 
 <style>
 body {
@@ -747,7 +747,7 @@ System Test 必须遵守以下规定：
 
 # 3. 软件需求
 
-**本版目标与现行实现边界**：20261125 宽表重构为目标设计，代码和运行配置仍是旧实现；历史执行记录与现行代码示例仅用于迁移差距分析。目标线格式以 Contracts §11.6、§11.9 为唯一规范，物理模型以 Storage v1_14 为准。禁止新旧格式混用。未完成技术验证、完整配置和接口冻结前，不得认定可编码或生产就绪。
+**实现基线与验收状态（2026-11-27）**：当前开发分支已经实现 Collector→Sink NATS SampleBatch v4、Sink→Kafka→Storage JSON v3 和 TDengine 设备宽表；现行代码权威分别为 `src/contracts/sample_batch.py`、`src/sink_service/infrastructure/adapters/outbound/kafka_wire.py`、`src/storage_service/domain/wide_record.py` 及正式 Proto。本文其他日期的“迁移目标”“尚未执行”仅为对应设计/审查阶段的历史记录，不能代替最新测试证据。`docs/audit/storage_sink_capacity_retest_20261127.md` 的跨模块功能为 11/11 PASS，Storage 30 台容量 PASS，Storage 100/300 台、Sink 600 秒容量及整体生产资格 BLOCKED；完整 DCEMS 控制闭环、三等级同时容量及 1000 台探索 NOT_RUN。不得将单项 PASS 推定为全模块生产资格。
 
 **符合性约束（2026-11-23）**：以冻结总体设计 v1_27 的职责、Service→Instances→Templates 和 Deployment 发布机制为准；正式 RPC 以 `src/contracts/*.proto` 为准。RAW/PROTOCOL 源数据边界在冻结总体设计内部存在歧义，必须保留真实来源证据；未得到明确解释前不宣称 RAW 数据能力验收通过。历史分支状态及旧接口叙述不具有规范性。
 
@@ -1512,7 +1512,7 @@ flowchart TB
 - **启动与回退**：重启按 Deployment 最新目标解析，失败时不报告 READY；可回滚 Deployment 至旧不可变版本（仍经过正常全量发布/CAS）。禁止默认用最新推荐版本代替引用丢失。
 
 ### 稳定闭包摘要
-以 `config_type/config_id/file_version/content_sha256` 作为有序元组，按 UTF-8 字节序排序并使用长度前缀串联后 SHA-256；此摘要用于单 Service 的目标/活动一致性，不包含无关 Service 的文件、不包含全局修订游标。所有引用按明确版本解析、循环与冲突必须拒绝。
+以 `config_type/config_id/file_version/content_sha256` 作为有序元组，按 UTF-8 字节序排序并使用长度前缀串联；`deployment_id`、`service_id` 作为身份绑定数据一并参与 SHA-256 摘要（见 `src/core/configuration/deployment.py`），不能省略。此摘要用于单 Service 的目标/活动一致性，不包含无关 Service 的文件、不包含全局修订游标。所有引用按明确版本解析、循环与冲突必须拒绝。
 
 
 ### 2026-11-21 统一配置契约（规范性修订）
@@ -3040,7 +3040,7 @@ Core 仅收录可被多个业务模块复用、字段含义及不变量稳定的
 | 设备与站点 | `Site`、`Device`、`DeviceGroup`、`DeviceType`、`DeviceModel`（`domain/site.py`、`device.py`） | 描述现场设备、类别、型号、设备组及其稳定关系 | 不持有 Session、Watchdog、采集任务或运行状态 |
 | 测点与点表 | `PointTable`、`Point`、`BusinessPoint`（`domain/point.py`） | 定义设备协议测点与跨设备标准业务量的映射 | 协议专有字段留在 `Point.ext`，由协议 Adapter 校验 |
 | 单位及基础类型 | `Quantity`、`Unit`、`UnitCatalog`、`DataType`、`PointAccess`、`Protocol`、`ConnectionEndpoint` | 工程量类别、单位换算、数据类型及端点身份 | 不决定采集或控制策略 |
-| 点值与质量 | `PointValue`、`Quality`、`PointScalar` | 表达跨模块可共享的工程点值、质量及时间 | 不承载采集任务执行状态和派发策略 |
+| 类型与质量边界 | `DataType`、`PointAccess`（Core）；采样质量与时间（Contracts 消息） | Core 提供标量类型与测点访问能力；采样质量、时间由线协议承载 | 不引入 Core `PointValue` 或采集运行状态 |
 | 标识 | `DeviceId`、`DeviceModelId`、`DeviceTypeId`、`DeviceGroupId`、`PointTableId`、`BusinessPointId` | 限定标识的语义类型 | `NewType` 属于静态类型标识，不是运行时实体 |
 
 ## 10.2 设备、型号与测点模型
@@ -3137,9 +3137,9 @@ classDiagram
 
 `DeviceModel.point_table_id` 指向**一张**点表，多个型号可以引用同一张点表。`PointTable` 的一个 `Point` 对应一个 `BusinessPointId`，多个设备点可以引用同一标准业务点。`Point.ext` 不定义 ADS、Modbus TCP、IEC104 的专有字段解释，相关规则由第 7 章协议 Adapter 执行。
 
-## 10.3 工程单位、点值与质量模型
+## 10.3 工程单位与测点类型模型
 
-<p class="figure-caption">图 10-2 工程单位、业务点与点值类图</p>
+<p class="figure-caption">图 10-2 工程单位、业务点与数据类型类图</p>
 
 ```mermaid
 %%{init: {"class": {"useMaxWidth": true}}}%%
@@ -3174,22 +3174,6 @@ classDiagram
         +float scale
         +float offset
     }
-    class PointValue {
-        +str device_id
-        +str point_id
-        +PointScalar value
-        +Quality quality
-        +datetime timestamp
-        +datetime receive_time
-        +datetime device_time
-        +str timestamp_source
-    }
-    class Quality {
-        <<enumeration>>
-        GOOD
-        BAD
-        UNCERTAIN
-    }
     class DataType {
         <<enumeration>>
         BOOL
@@ -3205,13 +3189,11 @@ classDiagram
     BusinessPoint --> Unit : standard_unit
     Point --> Unit : source_unit
     BusinessPoint --> DataType : data_type
-    PointValue --> Quality : quality
-    PointValue ..> Point : point_id
 ```
 
-**图例：**`PointValue` 以 `device_id` 和 `point_id` 关联设备实例及测点，不直接持有 `Point`。`DataType` 在图中仅列举代表性枚举值，完整类型集合以公共类型契约为准；`Quality` 为完整的三态质量枚举。
+**图例：**`Point`、`BusinessPoint` 和 `DataType` 为 Core 定义；图中仅列举代表性数据类型。采样值、质量及时间由当前 Contracts SampleBatch v4 承载，Core 不再定义 `PointValue`。
 
-<p class="table-caption">表 10-3 单位、类型及点值对象的关键契约</p>
+<p class="table-caption">表 10-3 单位与类型对象的关键契约</p>
 
 | 对象 | 关键属性或方法 | 约束与语义 |
 |---|---|---|
@@ -3220,8 +3202,7 @@ classDiagram
 | `UnitCatalog` | `units`、`base_units`、`convert()` | 每个 Quantity 声明唯一基准单位；基准单位系数为 1、偏置为 0；禁止跨 Quantity 换算 |
 | `DataType` | `BOOL`、整数、浮点、字符串等 | `coerce()` 约束类型、整数范围、有限浮点及 FLOAT32 可表示范围 |
 | `PointAccess` | `READ`、`WRITE`、`READ_WRITE` | 表示设备点的基础访问能力，不等同控制授权 |
-| `Quality` | `GOOD`、`BAD`、`UNCERTAIN` | 通用点值质量，协议专有质量位由 Adapter 转换 |
-| `PointValue` | `device_id`、`point_id`、`value`、`quality`、时间字段 | 标识非空；时间带时区并统一为 UTC；时间来源为 `device` 或 `local` |
+| 采样质量与时间（Contracts） | `quality`、`sample_time`、可选源时间/接收时间 | 由当前 SampleBatch v4 消息与相关适配器负责，不作为 Core 领域实体 |
 
 单位转换由 `UnitCatalog.convert()` 与 `convert_value()` 负责。`Point` 的 `scale`、`offset` 仅表示点级线性工程换算；两个换算机制不能在调用链中重复应用。时间信息区分设备采样时间和本地接收时间，不能将本地读取时刻伪装成设备采样时刻。
 
@@ -3763,4 +3744,4 @@ lint-imports
 静态检查仍以项目 Ruff Lint、Ruff Format、Mypy/Pyright、import-linter 为门槛；测试目录整改必须额外验证 `tests/src/core/` 与现有 `tests/core/` 的实际收集数、Node ID 及 ST/Marker 覆盖，不得以仅变更文档路径代替测试迁移；接口、配置和缓存契约变更必须检查调用方、示例、模板及测试。未执行的项目明确标 `NOT_RUN`，不以设计文档自行判 PASS。另增三模块协调验收：① Core 基础层不导入 `contracts`、`core.configuration` 或任何业务模块；② `core.configuration → Core 基础 API` 的单向依赖及共享加载版本/路径边界；③ Contracts 标量编解码迁移前后具有等价的 wire 行为；④ 全仓库生产调用方不残留旧 `core.infrastructure.rpc.scalar_codec` 导入；⑤ 其他业务设计对 Core 的引用必须与真实公开 API 一致。上述为后续编码验收项，本次文档修订不宣称已通过。
 ## 附录 B：内部 gRPC 适配范围
 
-本模块遵从《wind-hub 总体逻辑架构设计》§5.3.2 的统一内部通信规则：业务模块间不配置 TLS/客户端证书；仅使用受控内网 Endpoint，并对变更、控制及敏感查询执行服务端令牌权限验证。现有代码与测试的证书要求属于待移除实现，正式配置字段、客户端、权限测试须与总体设计同步迁移。本模块不得削弱自身业务安全状态机和故障恢复规则。
+本模块遵从《wind-hub 总体逻辑架构设计》§5.3.2 的统一内部通信规则：业务模块间不配置 TLS/客户端证书；仅使用受控内网 Endpoint，并对变更、控制及敏感查询执行服务端令牌权限验证。此前内部 mTLS 迁移已完成；该约束描述现行模块边界，不再将已移除的内部证书路径列为待实现项。外部管理入口仍须按其实际安全契约独立验收。本模块不得削弱自身业务安全状态机和故障恢复规则。

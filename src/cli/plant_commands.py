@@ -150,6 +150,39 @@ def gateway_read(gateway_id: str, variable_ids: list[str] = typer.Argument(...))
     )
 
 
+@gateway.command("watch")
+def gateway_watch(
+    gateway_id: str,
+    variable_ids: list[str] = typer.Argument(...),
+    interval: float = typer.Option(1.0, "--interval", min=0.1, max=60),
+    count: int = typer.Option(0, "--count", min=0, max=100000),
+) -> None:
+    """Poll Gateway-owned variable values without commanding a PLC read."""
+    import asyncio
+
+    from .main import _run, runtime
+
+    if len(variable_ids) != len(set(variable_ids)):
+        raise typer.BadParameter("variable IDs must be unique")
+
+    async def watch() -> dict[str, Any]:
+        observed = 0
+        while count == 0 or observed < count:
+            result = await invoke(
+                runtime(),
+                "gateway",
+                "ReadVariables",
+                {"gateway_id": gateway_id, "variable_ids": variable_ids},
+            )
+            runtime().present("gateway watch", result)
+            observed += 1
+            if count == 0 or observed < count:
+                await asyncio.sleep(interval)
+        return {"gateway_id": gateway_id, "observations": observed, "complete": True}
+
+    _run("gateway watch", watch())
+
+
 @gateway.command("update")
 def gateway_update(
     gateway_id: str,
@@ -286,6 +319,57 @@ async def _gateway_action(
     )
 
 
+@gateway.command("renew")
+def gateway_renew(
+    gateway_id: str,
+    variable_ids: list[str] = typer.Argument(...),
+    owner_id: str = typer.Option(..., "--owner-id"),
+    token_env: str = typer.Option(..., "--lease-token-env"),
+    lease_ms: int = typer.Option(30000, "--lease-ms", min=1000, max=60000),
+    yes: bool = typer.Option(False, "--yes"),
+) -> None:
+    """Extend an existing authorized variable lease without exposing its token in argv."""
+    import os
+    import re
+
+    from .main import _run, runtime
+    from .safety import confirm_mutation
+
+    if (
+        not owner_id.strip()
+        or not variable_ids
+        or len(variable_ids) != len(set(variable_ids))
+        or re.fullmatch(r"[A-Z_][A-Z0-9_]*", token_env) is None
+    ):
+        raise typer.BadParameter("renew requires owner, unique variables and token environment")
+    confirm_mutation(f"Renew Gateway lease for {gateway_id}?", yes, command="gateway renew")
+
+    async def renew() -> dict[str, Any]:
+        secret = os.environ.get(token_env, "")
+        if not secret:
+            raise ValueError("Gateway lease token environment is unset")
+        outcome = await invoke(
+            runtime(),
+            "gateway",
+            "ClaimTargets",
+            {
+                "gateway_id": gateway_id,
+                "owner_id": owner_id,
+                "variable_ids": variable_ids,
+                "action": "RENEW",
+                "lease_token": secret,
+                "lease_ms": lease_ms,
+            },
+        )
+        if outcome.get("accepted") is not True:
+            raise PermissionError(
+                f"Gateway lease renewal rejected: {outcome.get('error_code', 'DENIED')}"
+            )
+        return {"gateway_id": gateway_id, "renewed": True, "variable_count": len(variable_ids)}
+
+    _run("gateway renew", renew())
+
+
 @gateway.command("start")
 def gateway_start(
     gateway_id: str,
@@ -406,15 +490,23 @@ def sink_metrics(
 
 @sink.command("events")
 def sink_events(
-    page_size: int = 100,
+    page_size: int = typer.Option(100, "--page-size", min=1, max=500),
     page_token: str = "",
+    from_time: str = typer.Option("", "--from-time"),
+    to_time: str = typer.Option("", "--to-time"),
+    query: str = typer.Option("", "--filter"),
 ) -> None:
+    from .common_commands import event_filter
+
     _run_sink_common(
         "GetEvents",
-        {
-            "page_size": page_size,
-            "page_token": page_token,
-        },
+        event_filter(
+            page_size=page_size,
+            page_token=page_token,
+            from_time=from_time,
+            to_time=to_time,
+            query=query,
+        ),
     )
 
 
@@ -426,16 +518,25 @@ def gateway_metrics(scope: str = "", window_ms: int = 60000) -> None:
 
 
 @gateway.command("events")
-def gateway_events(page_size: int = 100, page_token: str = "") -> None:
-    from .common_commands import _run_common
+def gateway_events(
+    page_size: int = typer.Option(100, "--page-size", min=1, max=500),
+    page_token: str = "",
+    from_time: str = typer.Option("", "--from-time"),
+    to_time: str = typer.Option("", "--to-time"),
+    query: str = typer.Option("", "--filter"),
+) -> None:
+    from .common_commands import _run_common, event_filter
 
     _run_common(
         "gateway",
         "GetEvents",
-        {
-            "page_size": page_size,
-            "page_token": page_token,
-        },
+        event_filter(
+            page_size=page_size,
+            page_token=page_token,
+            from_time=from_time,
+            to_time=to_time,
+            query=query,
+        ),
     )
 
 
@@ -454,14 +555,23 @@ def generator_metrics(scope: str = "", window_ms: int = 60000) -> None:
 
 
 @data_generator.command("events")
-def generator_events(page_size: int = 100, page_token: str = "") -> None:
-    from .common_commands import _run_common
+def generator_events(
+    page_size: int = typer.Option(100, "--page-size", min=1, max=500),
+    page_token: str = "",
+    from_time: str = typer.Option("", "--from-time"),
+    to_time: str = typer.Option("", "--to-time"),
+    query: str = typer.Option("", "--filter"),
+) -> None:
+    from .common_commands import _run_common, event_filter
 
     _run_common(
         "data-generator",
         "GetEvents",
-        {
-            "page_size": page_size,
-            "page_token": page_token,
-        },
+        event_filter(
+            page_size=page_size,
+            page_token=page_token,
+            from_time=from_time,
+            to_time=to_time,
+            query=query,
+        ),
     )

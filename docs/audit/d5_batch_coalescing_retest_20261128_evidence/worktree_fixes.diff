@@ -1,0 +1,313 @@
+diff --git a/src/storage_service/infrastructure/adapters/outbound/kafka_consumer.py b/src/storage_service/infrastructure/adapters/outbound/kafka_consumer.py
+index c6ad8d5e9..7a1310c23 100644
+--- a/src/storage_service/infrastructure/adapters/outbound/kafka_consumer.py
++++ b/src/storage_service/infrastructure/adapters/outbound/kafka_consumer.py
+@@ -423,9 +423,7 @@ class KafkaStorageConsumer:
+                         if remaining <= 0:
+                             break
+                         try:
+-                            candidate = await asyncio.wait_for(
+-                                queue.get(), timeout=remaining
+-                            )
++                            candidate = await asyncio.wait_for(queue.get(), timeout=remaining)
+                         except TimeoutError:
+                             break
+                     if candidate is None:
+diff --git a/tests/storage_service/integration/test_kafka_real.py b/tests/storage_service/integration/test_kafka_real.py
+index 55137bbd8..86a7b3f6e 100644
+--- a/tests/storage_service/integration/test_kafka_real.py
++++ b/tests/storage_service/integration/test_kafka_real.py
+@@ -141,6 +141,9 @@ async def test_commit_timeout_replay_restart_and_rebalance_recovery(tmp_path: Pa
+         assert ingestion.calls == [0]
+         await asyncio.to_thread(stack.unpause, "kafka")
+         await _wait_offset(admin, group, tp, 1)
++        async with asyncio.timeout(5):
++            while len(ingestion.calls) < 2:
++                await asyncio.sleep(0.01)
+         assert ingestion.calls[:2] == [0, 0]
+ 
+         # A real broker restart forces coordinator discovery and a new group
+diff --git a/tests/storage_service/unit/test_kafka_retry.py b/tests/storage_service/unit/test_kafka_retry.py
+index 1a9fe4a02..7437e2613 100644
+--- a/tests/storage_service/unit/test_kafka_retry.py
++++ b/tests/storage_service/unit/test_kafka_retry.py
+@@ -3,6 +3,7 @@
+ from __future__ import annotations
+ 
+ import asyncio
++import time
+ from collections.abc import Coroutine, Sequence
+ from pathlib import Path
+ from types import SimpleNamespace
+@@ -567,14 +568,15 @@ async def test_retry_rejected_by_durable_evidence_does_not_resume(
+     assert broker.resumed == []
+ 
+ 
+-async def test_partition_fifo_with_cross_partition_parallelism(
++async def test_three_partition_fifo_with_cross_partition_parallelism(
+     monkeypatch: pytest.MonkeyPatch,
+ ) -> None:
+     first = TopicPartition(TOPIC, 0)
+     second = TopicPartition(TOPIC, 1)
++    third = TopicPartition(TOPIC, 2)
+     entered: set[int] = set()
+     release = asyncio.Event()
+-    orders: dict[int, list[int]] = {0: [], 1: []}
++    orders: dict[int, list[int]] = {0: [], 1: [], 2: []}
+     active = 0
+     maximum_active = 0
+ 
+@@ -590,7 +592,7 @@ async def test_partition_fifo_with_cross_partition_parallelism(
+             active += 1
+             maximum_active = max(maximum_active, active)
+             entered.add(offsets.partition)
+-            if len(entered) == 2:
++            if len(entered) == 3:
+                 release.set()
+             await release.wait()
+             for record in records:
+@@ -599,24 +601,27 @@ async def test_partition_fifo_with_cross_partition_parallelism(
+                 orders[offsets.partition].append(record.offset)
+             active -= 1
+ 
+-    broker = _Consumer([first, second])
++    broker = _Consumer([first, second, third])
+     consumer = _build(monkeypatch, broker, _ParallelIngestion())
+     _own(consumer, first)
+     _own(consumer, second)
+-    semaphore = asyncio.Semaphore(2)
++    _own(consumer, third)
++    semaphore = asyncio.Semaphore(3)
+ 
+     await asyncio.gather(
+         consumer._process_partition(
+             first, [_record(first, 0), _record(first, 1), _record(first, 2)], semaphore
+         ),
+         consumer._process_partition(second, [_record(second, 0), _record(second, 1)], semaphore),
++        consumer._process_partition(third, [_record(third, 0)], semaphore),
+     )
+ 
+-    assert maximum_active == 2
+-    assert orders == {0: [0, 1, 2], 1: [0, 1]}
++    assert maximum_active == 3
++    assert orders == {0: [0, 1, 2], 1: [0, 1], 2: [0]}
+     assert {item for commit in broker.commits for item in commit.items()} == {
+         (first, 3),
+         (second, 2),
++        (third, 1),
+     }
+ 
+ 
+@@ -878,6 +883,178 @@ async def test_run_coalesces_contiguous_buffered_poll_suffix(
+         await asyncio.wait_for(task, timeout=2)
+ 
+ 
++async def test_noncontiguous_poll_suffix_is_not_merged_or_committed(
++    monkeypatch: pytest.MonkeyPatch,
++) -> None:
++    """An offset gap must fence, rather than join, the later poll."""
++    tp = TopicPartition(TOPIC, 0)
++    first_started = asyncio.Event()
++    release_first = asyncio.Event()
++    second_polled = asyncio.Event()
++
++    class _GapConsumer(_Consumer):
++        def __init__(self) -> None:
++            super().__init__([tp])
++            self.polls = 0
++
++        async def getmany(self, **_kwargs: object) -> dict[TopicPartition, list[object]]:
++            self.polls += 1
++            if self.polls <= 2:
++                if self.polls == 2:
++                    await first_started.wait()
++                    second_polled.set()
++                return {
++                    tp: [
++                        SimpleNamespace(
++                            topic=tp.topic,
++                            partition=tp.partition,
++                            offset=0 if self.polls == 1 else 2,
++                            key=None,
++                            value=b"record",
++                        )
++                    ]
++                }
++            await asyncio.sleep(0.01)
++            return {}
++
++    class _Gated(_Ingestion):
++        async def process(
++            self,
++            *,
++            generation: int,
++            offsets: PartitionOffsets,
++            records: Sequence[KafkaRecord],
++        ) -> None:
++            if records[0].offset == 0:
++                first_started.set()
++                await release_first.wait()
++            await super().process(generation=generation, offsets=offsets, records=records)
++
++    broker = _GapConsumer()
++    ingestion = _Gated()
++    consumer = _build(monkeypatch, broker, ingestion)
++    _own(consumer, tp)
++    runner = asyncio.create_task(consumer.run())
++    try:
++        await asyncio.wait_for(second_polled.wait(), timeout=2)
++        async with asyncio.timeout(2):
++            while consumer._metrics.snapshot().buffer_rows < 2:
++                await asyncio.sleep(0)
++        release_first.set()
++        async with asyncio.timeout(2):
++            while broker.commits != [{tp: 1}]:
++                await asyncio.sleep(0.01)
++        assert ingestion.calls == [(1, [0])]
++        assert consumer._assignments[tp].offsets.next_commit_offset == 1
++    finally:
++        release_first.set()
++        consumer.request_stop()
++        await asyncio.wait_for(runner, timeout=2)
++    assert consumer._metrics.snapshot().buffer_rows == 0
++
++
++async def test_low_traffic_cross_poll_wait_is_bounded(
++    monkeypatch: pytest.MonkeyPatch,
++) -> None:
++    """A single available row must flush after the provisional 200ms bound."""
++    tp = TopicPartition(TOPIC, 0)
++
++    class _LowTrafficConsumer(_Consumer):
++        def __init__(self) -> None:
++            super().__init__([tp])
++            self.polls = 0
++
++        async def getmany(self, **_kwargs: object) -> dict[TopicPartition, list[object]]:
++            self.polls += 1
++            if self.polls == 1:
++                return {
++                    tp: [
++                        SimpleNamespace(
++                            topic=tp.topic,
++                            partition=tp.partition,
++                            offset=0,
++                            key=None,
++                            value=b"record",
++                        )
++                    ]
++                }
++            await asyncio.sleep(0.01)
++            return {}
++
++    broker = _LowTrafficConsumer()
++    ingestion = _Ingestion()
++    consumer = _build(monkeypatch, broker, ingestion)
++    _own(consumer, tp)
++    runner = asyncio.create_task(consumer.run())
++    try:
++        async with asyncio.timeout(2):
++            while consumer._metrics.snapshot().buffer_rows < 1:
++                await asyncio.sleep(0)
++        admitted = time.monotonic()
++        async with asyncio.timeout(2):
++            while not ingestion.calls:
++                await asyncio.sleep(0.005)
++        elapsed = time.monotonic() - admitted
++        assert 0.15 <= elapsed < 1.0
++        assert ingestion.calls == [(1, [0])]
++        assert broker.commits == [{tp: 1}]
++        assert consumer._metrics.snapshot().buffer_rows == 0
++    finally:
++        consumer.request_stop()
++        await asyncio.wait_for(runner, timeout=2)
++
++
++async def test_stop_wakes_empty_cross_poll_wait_and_flushes_admitted_row(
++    monkeypatch: pytest.MonkeyPatch,
++) -> None:
++    """STOP must not wait for another record or discard the admitted row."""
++    tp = TopicPartition(TOPIC, 0)
++
++    class _LowTrafficConsumer(_Consumer):
++        def __init__(self) -> None:
++            super().__init__([tp])
++            self.polls = 0
++
++        async def getmany(self, **_kwargs: object) -> dict[TopicPartition, list[object]]:
++            self.polls += 1
++            if self.polls == 1:
++                return {
++                    tp: [
++                        SimpleNamespace(
++                            topic=tp.topic,
++                            partition=tp.partition,
++                            offset=0,
++                            key=None,
++                            value=b"record",
++                        )
++                    ]
++                }
++            await asyncio.sleep(0.01)
++            return {}
++
++    broker = _LowTrafficConsumer()
++    ingestion = _Ingestion()
++    consumer = _build(monkeypatch, broker, ingestion)
++    _own(consumer, tp)
++    runner = asyncio.create_task(consumer.run())
++    try:
++        async with asyncio.timeout(2):
++            while consumer._metrics.snapshot().buffer_rows < 1:
++                await asyncio.sleep(0)
++        started = time.monotonic()
++        await asyncio.wait_for(consumer.stop(), timeout=2)
++        assert time.monotonic() - started < 1.0
++        await asyncio.wait_for(runner, timeout=2)
++        assert ingestion.calls == [(1, [0])]
++        assert broker.commits == [{tp: 1}]
++        assert broker.stopped
++        assert consumer._metrics.snapshot().buffer_rows == 0
++    finally:
++        consumer.request_stop()
++        if not runner.done():
++            await asyncio.wait_for(asyncio.gather(runner, return_exceptions=True), timeout=2)
++
++
+ async def test_dispatcher_failure_releases_queued_buffer_and_closes_consumer(
+     monkeypatch: pytest.MonkeyPatch,
+ ) -> None:
+diff --git a/tests/system/e2e/eight_service/conftest.py b/tests/system/e2e/eight_service/conftest.py
+index 38891f5bb..2d65435d6 100644
+--- a/tests/system/e2e/eight_service/conftest.py
++++ b/tests/system/e2e/eight_service/conftest.py
+@@ -228,7 +228,11 @@ class EightServiceHarness:
+                 *arguments,
+             ],
+             cwd=SRC,
+-            env={**os.environ, **self.env, "PYTHONPATH": f"{SRC}:{REPO_ROOT}"},
++            env={
++                **os.environ,
++                **self.env,
++                "PYTHONPATH": self.env.get("PYTHONPATH", f"{SRC}:{REPO_ROOT}"),
++            },
+             capture_output=True,
+             text=True,
+             timeout=timeout,
+diff --git a/tests/system/e2e/eight_service/test_e2e_storage_capacity.py b/tests/system/e2e/eight_service/test_e2e_storage_capacity.py
+index 2c1516671..88d798f50 100644
+--- a/tests/system/e2e/eight_service/test_e2e_storage_capacity.py
++++ b/tests/system/e2e/eight_service/test_e2e_storage_capacity.py
+@@ -334,6 +334,12 @@ def storage_wide_started(
+     assert publish["status"] == "SUCCESS", publish
+     harness.env["WIND_HUB_CONFIGURATION_REVISION"] = str(int(publish["data"]["revision_id"]))
+     asyncio.run(_ensure_topic(harness.stack.kafka, "windhub.e2e.history"))
++    probe_path = os.environ.get("STORAGE_WIDE_PROBE_PATH")
++    if probe_path:
++        repository = Path(__file__).resolve().parents[4]
++        probe_pythonpath = str(repository / "tests" / "support" / "storage_capacity_probe")
++        harness.env["PYTHONPATH"] = f"{probe_pythonpath}:{repository / 'src'}:{repository}"
++        harness.env["STORAGE_WIDE_PROBE_PATH"] = str(Path(probe_path).resolve())
+     harness.start("storage")
+     harness.wait_targets("storage")
+     return harness

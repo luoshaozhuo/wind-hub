@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 import uuid
 from collections.abc import Sequence
@@ -120,14 +121,13 @@ class ConfigurationApplication:
             {"config_type": config_type, "version": document_schema_version, "fields": fields}
         )
         schema_ref = f"{config_type}:{document_schema_version}:{digest[:16]}"
-        self.repository.register_schema(
+        return self.repository.register_schema(
             schema_ref=schema_ref,
             config_type=config_type,
             document_schema_version=document_schema_version,
             schema_definition=fields,
             header_definition=header,
         )
-        return schema_ref
 
     def _schema_for(self, config_type: str, schema_version: int) -> dict[str, Any]:
         return self.repository.get_schema_by_type(config_type, schema_version)
@@ -162,11 +162,13 @@ class ConfigurationApplication:
                 pattern = rule.get("pattern")
                 if pattern is not None and re.fullmatch(pattern, value) is None:
                     raise ValueError(f"invalid string pattern: {path}")
-            if type(value) is int:
+            if type(value) in (int, float):
+                if isinstance(value, float) and not math.isfinite(value):
+                    raise ValueError(f"non-finite number at {path}")
                 lower = rule.get("minimum")
                 upper = rule.get("maximum")
                 if (lower is not None and value < lower) or (upper is not None and value > upper):
-                    raise ValueError(f"integer outside allowed range: {path}")
+                    raise ValueError(f"number outside allowed range: {path}")
             if isinstance(value, list):
                 items = rule.get("items")
                 if not isinstance(items, dict):
@@ -896,6 +898,57 @@ class ConfigurationApplication:
         if sum(len(item.yaml_bytes) for item in output) > self.limits.max_bundle_bytes:
             raise RepositoryCapacityExceededError("configuration bundle exceeds response limit")
         return output
+
+    def get_exact_bundle(
+        self,
+        roots: tuple[tuple[ConfigIdentity, str], ...],
+        *,
+        include_dependencies: bool = True,
+    ) -> tuple[DocumentOutput, ...]:
+        """Restore exact immutable roots with all pinned dependencies."""
+        _, documents = self.get_exact_bundle_snapshot(
+            roots, include_dependencies=include_dependencies
+        )
+        return documents
+
+    def get_exact_bundle_snapshot(
+        self,
+        roots: tuple[tuple[ConfigIdentity, str], ...],
+        *,
+        include_dependencies: bool = True,
+    ) -> tuple[int, tuple[DocumentOutput, ...]]:
+        """Restore exact roots and the revision captured by their SQLite snapshot."""
+        if not roots or len(roots) > self.limits.max_dependencies:
+            raise ValueError("exact version roots must be nonempty and bounded")
+        version_ids: list[str] = []
+        seen_versions: set[str] = set()
+        for identity, version_id in roots:
+            if not version_id:
+                raise ValueError("exact version_id is required")
+            if version_id in seen_versions:
+                raise ValueError("exact roots must have distinct version IDs")
+            seen_versions.add(version_id)
+            if self.repository.get_version_identity(version_id) != identity:
+                raise RepositoryConflictError("exact root version and identity disagree")
+            version_ids.append(version_id)
+        if not include_dependencies:
+            raise ValueError("exact version closure must include dependencies")
+        revision_id, records = self.repository.get_version_closure_snapshot(
+            version_ids, max_versions=self.limits.max_dependencies
+        )
+        returned_versions = [str(record["version_id"]) for record in records]
+        if (
+            len(returned_versions) > self.limits.max_dependencies
+            or len(set(returned_versions)) != len(returned_versions)
+            or not seen_versions.issubset(returned_versions)
+        ):
+            raise RepositoryConflictError("incomplete or duplicate exact version closure")
+        result = self._unique_export_paths(
+            tuple(self._restore(row, revision_id=0) for row in records)
+        )
+        if sum(len(item.yaml_bytes) for item in result) > self.limits.max_bundle_bytes:
+            raise RepositoryCapacityExceededError("configuration bundle exceeds response limit")
+        return revision_id, result
 
     def get_service_config_bundle(
         self,

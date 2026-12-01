@@ -1,0 +1,80 @@
+......F...                                                               [100%]
+=================================== FAILURES ===================================
+_____________ test_legitimate_zero_match_safely_skips_without_dlq ______________
+
+broker = 'nats://127.0.0.1:40297'
+
+    async def test_legitimate_zero_match_safely_skips_without_dlq(broker) -> None:
+        nats_url = broker
+        adapter = FakeKafkaAdapter()
+        pool = FakePool({"sink_z": adapter})
+        # 通配 filter 收消息，但权威点表不含批次中的点 → 合法零匹配。
+        deliveries = {
+            "dz": _delivery_instance(sink="sink_z", devices=[], points=["other_point"]),
+        }
+        snapshot = _snapshot(
+            nats_url,
+            deployment_id=f"dep-case7-{uuid.uuid4().hex[:8]}",
+            deliveries=deliveries,
+            sinks={"sink_z": _kafka_sink()},
+        )
+        durable_z = _durable(snapshot, "dz")
+        port = _port(snapshot, pool, "dz", "sink_z")
+        await port.start()
+        try:
+            await _publish_batch(nats_url, make_batch())
+>           await _wait_for(
+                lambda: _settled(nats_url, SOURCE_STREAM, durable_z),
+                label="zero-match batch safely skipped and ACKed",
+            )
+
+tests/sink_service/integration/test_reliable_durable_ack_real_nats.py:695: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+condition = <function test_legitimate_zero_match_safely_skips_without_dlq.<locals>.<lambda> at 0x75e417e871a0>
+
+    async def _wait_for(
+        condition, *, timeout: float = 20.0, interval: float = 0.2, label: str = "condition"
+    ) -> None:
+        deadline = asyncio.get_running_loop().time() + timeout
+        last: Exception | None = None
+        while asyncio.get_running_loop().time() < deadline:
+            try:
+                if await condition():
+                    return
+            except Exception as exc:  # noqa: BLE001 - 探测期 Broker 瞬态可读
+                last = exc
+            await asyncio.sleep(interval)
+>       raise AssertionError(f"timed out waiting for {label}: {last}")
+E       AssertionError: timed out waiting for zero-match batch safely skipped and ACKed: None
+
+tests/sink_service/integration/test_reliable_durable_ack_real_nats.py:370: AssertionError
+------------------------------ Captured log call -------------------------------
+WARNING  sink_service.application.reliable_engine:reliable_engine.py:429 Reliable Delivery dz failed; source batch remains unacknowledged: ValueError
+WARNING  sink_service.application.reliable_engine:reliable_engine.py:429 Reliable Delivery dz failed; source batch remains unacknowledged: ValueError
+WARNING  sink_service.application.reliable_engine:reliable_engine.py:429 Reliable Delivery dz failed; source batch remains unacknowledged: ValueError
+WARNING  sink_service.application.reliable_engine:reliable_engine.py:429 Reliable Delivery dz failed; source batch remains unacknowledged: ValueError
+WARNING  sink_service.application.reliable_engine:reliable_engine.py:429 Reliable Delivery dz failed; source batch remains unacknowledged: ValueError
+WARNING  sink_service.application.reliable_engine:reliable_engine.py:429 Reliable Delivery dz failed; source batch remains unacknowledged: ValueError
+WARNING  sink_service.application.reliable_engine:reliable_engine.py:429 Reliable Delivery dz failed; source batch remains unacknowledged: ValueError
+WARNING  sink_service.application.reliable_engine:reliable_engine.py:429 Reliable Delivery dz failed; source batch remains unacknowledged: ValueError
+WARNING  sink_service.application.reliable_engine:reliable_engine.py:429 Reliable Delivery dz failed; source batch remains unacknowledged: ValueError
+WARNING  sink_service.application.reliable_engine:reliable_engine.py:429 Reliable Delivery dz failed; source batch remains unacknowledged: ValueError
+WARNING  sink_service.application.reliable_engine:reliable_engine.py:429 Reliable Delivery dz failed; source batch remains unacknowledged: ValueError
+WARNING  sink_service.application.reliable_engine:reliable_engine.py:429 Reliable Delivery dz failed; source batch remains unacknowledged: ValueError
+WARNING  sink_service.application.reliable_engine:reliable_engine.py:429 Reliable Delivery dz failed; source batch remains unacknowledged: ValueError
+WARNING  sink_service.application.reliable_engine:reliable_engine.py:429 Reliable Delivery dz failed; source batch remains unacknowledged: ValueError
+WARNING  sink_service.application.reliable_engine:reliable_engine.py:429 Reliable Delivery dz failed; source batch remains unacknowledged: ValueError
+WARNING  sink_service.application.reliable_engine:reliable_engine.py:429 Reliable Delivery dz failed; source batch remains unacknowledged: ValueError
+WARNING  sink_service.application.reliable_engine:reliable_engine.py:429 Reliable Delivery dz failed; source batch remains unacknowledged: ValueError
+WARNING  sink_service.application.reliable_engine:reliable_engine.py:429 Reliable Delivery dz failed; source batch remains unacknowledged: ValueError
+WARNING  sink_service.application.reliable_engine:reliable_engine.py:429 Reliable Delivery dz failed; source batch remains unacknowledged: ValueError
+WARNING  sink_service.application.reliable_engine:reliable_engine.py:429 Reliable Delivery dz failed; source batch remains unacknowledged: ValueError
+WARNING  sink_service.application.reliable_engine:reliable_engine.py:429 Reliable Delivery dz failed; source batch remains unacknowledged: ValueError
+WARNING  sink_service.application.reliable_engine:reliable_engine.py:429 Reliable Delivery dz failed; source batch remains unacknowledged: ValueError
+- generated xml file: /home/luosh/wind-hub/docs/audit/d5_sink_builder_settlement_20261129_evidence/reliable_real_nats.xml -
+=========================== short test summary info ============================
+FAILED tests/sink_service/integration/test_reliable_durable_ack_real_nats.py::test_legitimate_zero_match_safely_skips_without_dlq
+1 failed, 9 passed in 131.32s (0:02:11)
+
+EXIT_CODE=1

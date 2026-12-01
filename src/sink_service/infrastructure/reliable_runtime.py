@@ -30,7 +30,7 @@ from sink_service.infrastructure.adapters.inbound.reliable_message import JetStr
 from sink_service.infrastructure.adapters.outbound.historical_point_table import (
     HistoricalPointTableClient,
 )
-from sink_service.infrastructure.adapters.outbound.kafka_wire import DataLevel, encode_kafka_points
+from sink_service.infrastructure.adapters.outbound.kafka_wire import DataLevel, encode_kafka_wide
 from sink_service.infrastructure.realtime_runtime import SinkOutputPool
 
 logger = logging.getLogger(__name__)
@@ -300,9 +300,9 @@ class ReliableDeliveryRuntime(ReliableDeliveryEngine):
                 or _js_name(dead.config.discard) != "new"
                 or dead.config.max_bytes is None
                 or dead.config.max_bytes <= 0
-                or dead.config.max_bytes < nats_config["dlq_max_bytes"]
+                or dead.config.max_bytes != nats_config["dlq_max_bytes"]
                 or dead.config.max_age is None
-                or dead.config.max_age < nats_config["dlq_max_age_seconds"]
+                or dead.config.max_age != nats_config["dlq_max_age_seconds"]
             ):
                 raise ConfigurationError("DLQ Stream retention/capacity is unsafe")
             source = self._snapshot.deliveries[self._definition.delivery_id]["source"]
@@ -420,18 +420,46 @@ class ReliableDeliveryRuntime(ReliableDeliveryEngine):
         except (NatsTimeoutError, TimeoutError) as exc:
             raise TimeoutError from exc
 
-    async def _encode_kafka_points(
+    async def _encode_kafka_wide(
         self, batch: SampleBatch, items: tuple[SampleItem, ...]
     ) -> tuple[bytes, ...]:
+        """Publish exactly one complete wide record per reliable device cycle."""
+        if len(items) != len(batch.samples) or items != batch.samples:
+            raise ConfigurationError("reliable Kafka delivery cannot filter or split device rows")
         if self._data_level == "business":
             if self._history is None:
                 raise ConfigurationError("BUSINESS requires historical repository configuration")
             table = await self._history.get(batch.point_table_id, batch.device_type)
             values = {item.sample_id: table.project(item.point_id, item.value) for item in items}
-            return encode_kafka_points(
-                batch, items, data_level=self._data_level, business_values=values
+            point_ids = tuple(
+                sorted(
+                    (value.business_point_id for value in values.values()),
+                    key=lambda token: token.encode("utf-8"),
+                )
             )
-        return encode_kafka_points(batch, items, data_level=self._data_level)
+            payload = encode_kafka_wide(
+                batch,
+                items,
+                device_config_id=batch.device_config_id,
+                physical_points=point_ids,
+                data_level=self._data_level,
+                business_values=values,
+            )
+        else:
+            point_ids = tuple(
+                sorted(
+                    (item.point_id for item in items),
+                    key=lambda token: token.encode("utf-8"),
+                )
+            )
+            payload = encode_kafka_wide(
+                batch,
+                items,
+                device_config_id=batch.device_config_id,
+                physical_points=point_ids,
+                data_level=self._data_level,
+            )
+        return (payload,)
 
     async def _dead_letter(
         self,
@@ -470,28 +498,6 @@ class ReliableDeliveryRuntime(ReliableDeliveryEngine):
         if sample is not None:
             sample_id = sample.sample_id
         payload = native.data
-        if sample is not None:
-            payload = SampleBatch(
-                batch_id=(batch_id if isinstance(batch_id, str) and batch_id else sample.sample_id),
-                mode="reliable",
-                wind_farm_id=sample.wind_farm_id,
-                collector_id=sample.collector_id,
-                task_id=sample.task_id,
-                device_type=sample.device_type,
-                device_id=sample.device_id,
-                point_table_id=sample.point_table_id,
-                publish_time=sample.publish_time,
-                samples=(
-                    SampleItem(
-                        point_id=sample.point_id,
-                        sample_id=sample.sample_id,
-                        value=sample.value,
-                        quality=sample.quality,
-                        sample_time=sample.sample_time,
-                        receive_time=sample.receive_time,
-                    ),
-                ),
-            ).encode()
         observed_at = datetime.now(UTC).isoformat()
         # Invalid source batches can approach NATS MaxPayload. Split into
         # independently acknowledged DLQ records; source ACK follows ALL parts.

@@ -45,8 +45,10 @@ pytestmark = [
 ]
 
 _REPO_CONFIGS = Path(__file__).resolve().parents[3] / "configs"
-_DEVICES_REL = "instances/devices.yaml"
-_UNITS_REL = "templates/units_standard.yaml"
+# 配置迁移后的正式文件名（旧 devices.yaml/units_standard.yaml/site.yaml 已改名）。
+_DEVICES_REL = "instances/device_farm-a_v1.6.0.yaml"
+_UNITS_REL = "templates/units_standard_v1.2.0.yaml"
+_SITE_REL = "instances/site_example_site_v1.1.0.yaml"
 
 
 def _copy_tree(base: Path) -> Path:
@@ -62,8 +64,8 @@ def _loader(root: Path) -> SharedDocumentLoader:
         SharedConfigPaths(
             instances=root / "instances",
             templates=root / "templates",
-            site_file=root / "instances" / "site.yaml",
-            devices_file=root / "instances" / "devices.yaml",
+            site_file=root / _SITE_REL,
+            devices_file=root / _DEVICES_REL,
             coordination_root=root,
         )
     )

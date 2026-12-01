@@ -1,0 +1,35 @@
+# D6-R3 独立复测执行命令（wind-hub conda 环境 wind-hub）
+# 机器：本机 WSL2；Docker 可用（真实 NATS JetStream / Kafka / Redis / TDengine R5 栈）
+
+# 静态门禁
+ruff check src tests
+ruff format --check src tests
+mypy src
+lint-imports
+python3 scripts/generate_rpc.py --check
+python3 -m pytest --collect-only -q
+
+# 模块回归
+python3 -m pytest tests/contracts tests/configuration_service -q   # 638 passed
+python3 -m pytest tests/core -q                                    # 553 passed
+python3 -m pytest tests/collector tests/industrial_gateway -q       # 428 passed, 2 skipped
+python3 -m pytest tests/commander -q                               # 421 passed, 1 skipped
+python3 -m pytest tests/cli --ignore=tests/cli/test_r1f3_strict_cli_e2e.py -q  # 299 passed, 13 skipped
+python3 -m pytest tests/cli/test_r1f3_strict_cli_e2e.py -q          # 1 passed
+python3 -m pytest tests/src -q                                     # 354 passed
+python3 -m pytest tests/support tests/tooling -q                    # 143 passed
+
+# 新增 D6-R3 专项测试
+python3 -m pytest tests/commander/integration/test_startup_fencing.py -q        # 29 passed
+python3 -m pytest tests/commander/component/test_unknown_settlement.py -q       # 5 passed
+python3 -m pytest tests/collector/component/test_reliable_outbox.py -q          # 23 passed
+python3 -m pytest tests/collector/component/test_receipt_retention.py -q        # 10 passed
+python3 -m pytest tests/configuration_service/integration/test_publish_recovery_real.py -q  # 12 passed
+python3 -m pytest tests/configuration_service/integration/test_reference_pagination.py -q  # 8 passed
+
+# Outbox 容量对照测量（30 台 × 10 Hz × 500 点 = 300 批/s 目标）
+python3 docs/audit/d6_r3_independent_retest_20261130_evidence/outbox_capacity_benchmark.py
+
+# 全链与八服务
+python3 -m pytest tests/system/e2e/full_chain -q
+python3 -m pytest tests/system/e2e/eight_service -q

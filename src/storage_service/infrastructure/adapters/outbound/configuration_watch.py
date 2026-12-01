@@ -11,7 +11,7 @@ import nats
 from nats.aio.client import Client as NatsClient
 from nats.aio.msg import Msg
 
-from storage_service.application.ingestion import ConfigHistoryUnavailableError
+from storage_service.application.ingestion_contract import ConfigHistoryUnavailableError
 from storage_service.infrastructure.adapters.outbound.configuration_archive import (
     ConfigurationPointTableResolver,
 )
@@ -121,8 +121,14 @@ class StorageConfigurationWatcher:
         old = self._active.configuration.model_dump(exclude={"config_sources", "file_version"})
         new = updated.configuration.model_dump(exclude={"config_sources", "file_version"})
         if old != new:
-            # The process must keep running on the old active closure, while
-            # the verified target survives a restart or Configuration outage.
+            # The target is not activated here, but its immutable identities
+            # must already be compatible with the active historical archive.
+            self._resolver.validate_immutable_pins(
+                point_table_versions=updated.point_table_versions,
+                business_points_pin=updated.business_points_pin,
+                device_bindings=updated.device_bindings,
+            )
+            # Keep the old active closure until a controlled restart.
             await asyncio.to_thread(self._snapshot.store_target, updated)
             self.status = "RESTART_REQUIRED"
             _LOG.warning("Storage target requires controlled restart")
@@ -152,44 +158,47 @@ class StorageConfigurationWatcher:
         _LOG.info("Storage accepted effective closure %s", self.active_revision)
 
     async def run(self, stop: asyncio.Event) -> None:
+        """订阅配置变更提示，取消或异常退出时始终关闭 NATS 连接。"""
         connection: NatsClient | None = None
         timeout = self._active.configuration.configuration.reconcile_interval_s
-        while not stop.is_set():
-            if connection is None:
+        try:
+            while not stop.is_set():
+                if connection is None:
+                    try:
+                        connection = await nats.connect(
+                            servers=self._servers,
+                            connect_timeout=3,
+                            max_reconnect_attempts=-1,
+                        )
+
+                        async def notify(message: Msg) -> None:
+                            # NATS hints are not authoritative revisions; a bounded
+                            # message only triggers a full gRPC revision check.
+                            if len(message.data) <= 4096:
+                                self._changed.set()
+
+                        await connection.subscribe(
+                            _CONFIG_CHANGED_SUBJECT,
+                            cb=notify,
+                        )
+                    except Exception:
+                        _LOG.warning(
+                            "Storage NATS broadcast unavailable; periodic polling remains active"
+                        )
+                        if connection is not None:
+                            await connection.close()
+                        connection = None
+                with suppress(TimeoutError):
+                    await asyncio.wait_for(self._changed.wait(), timeout=timeout)
+                self._changed.clear()
+                if stop.is_set():
+                    break
                 try:
-                    connection = await nats.connect(
-                        servers=self._servers,
-                        connect_timeout=3,
-                        max_reconnect_attempts=-1,
-                    )
-
-                    async def notify(message: Msg) -> None:
-                        # NATS hints are not authoritative revisions; a bounded
-                        # message only triggers a full gRPC revision check.
-                        if len(message.data) <= 4096:
-                            self._changed.set()
-
-                    await connection.subscribe(
-                        _CONFIG_CHANGED_SUBJECT,
-                        cb=notify,
-                    )
+                    await self.refresh_now()
+                except ConfigHistoryUnavailableError:
+                    _LOG.warning("Storage rejected an incomplete immutable configuration revision")
                 except Exception:
-                    _LOG.warning(
-                        "Storage NATS broadcast unavailable; periodic polling remains active"
-                    )
-                    if connection is not None:
-                        await connection.close()
-                    connection = None
-            with suppress(TimeoutError):
-                await asyncio.wait_for(self._changed.wait(), timeout=timeout)
-            self._changed.clear()
-            if stop.is_set():
-                break
-            try:
-                await self.refresh_now()
-            except ConfigHistoryUnavailableError:
-                _LOG.warning("Storage rejected an incomplete immutable configuration revision")
-            except Exception:
-                _LOG.warning("Storage Configuration reconciliation unavailable")
-        if connection is not None:
-            await connection.close()
+                    _LOG.warning("Storage Configuration reconciliation unavailable")
+        finally:
+            if connection is not None:
+                await connection.close()

@@ -11,10 +11,12 @@ from pathlib import Path
 
 import grpc
 
-from storage_service.application.ingestion import IngestionService
 from storage_service.application.metrics import StorageRuntimeMetrics
-from storage_service.application.query import CursorCodec, HistoryQueryService
 from storage_service.application.tasks import AsyncStorageTasks
+from storage_service.application.wide_aggregate import WideAggregationService
+from storage_service.application.wide_group_query import WideGroupedHistoryService
+from storage_service.application.wide_ingestion import WideIngestionService
+from storage_service.application.wide_query import WideCursorCodec, WideHistoryQueryService
 from storage_service.infrastructure.adapters.inbound.grpc_server import (
     build_storage_grpc_server,
 )
@@ -125,6 +127,13 @@ async def run_service(bootstrap: StorageBootstrap) -> None:
                     *metadata.list_device_bindings(),
                     *bundle.device_bindings,
                 ),
+                persist_historical=lambda pins, business, binding: (
+                    metadata.register_semantic_pins(
+                        point_table_versions=pins,
+                        business_points_pin=business,
+                        device_bindings=(binding,),
+                    )
+                ),
             )
             metadata.register_semantic_pins(
                 point_table_versions=bundle.point_table_versions,
@@ -139,14 +148,16 @@ async def run_service(bootstrap: StorageBootstrap) -> None:
             storage = TDengineBackend(config=bundle.configuration, metadata=metadata)
             await storage.open()
             try:
-                ingestion = IngestionService(
+                ingestion = WideIngestionService(
                     storage=storage,
-                    point_tables=point_tables,
+                    resolver=point_tables,
                     evidence=metadata,
                     metrics=metrics,
                     allowed_wind_farms=frozenset(bundle.configuration.allowed_wind_farms),
-                    max_batch_records=bundle.configuration.tdengine.ingestion.batch_max_rows,
+                    type_mapping=bundle.configuration.tdengine.type_mapping,
+                    max_batch_rows=bundle.configuration.tdengine.ingestion.batch_max_rows,
                     max_batch_bytes=bundle.configuration.tdengine.ingestion.batch_max_bytes,
+                    writer_count=bundle.configuration.tdengine.ingestion.writer_count,
                 )
                 consumer = KafkaStorageConsumer(
                     configuration=bundle.configuration,
@@ -158,22 +169,36 @@ async def run_service(bootstrap: StorageBootstrap) -> None:
                 cursor_secret = os.getenv("WIND_HUB_STORAGE_CURSOR_SECRET", "").encode()
                 if len(cursor_secret) < 32:
                     raise RuntimeError("WIND_HUB_STORAGE_CURSOR_SECRET must contain 32+ bytes")
-                history = HistoryQueryService(
+                wide_history = WideHistoryQueryService(
                     backend=storage,
-                    codec=CursorCodec(cursor_secret),
+                    codec=WideCursorCodec(cursor_secret),
                     max_page_size=bundle.configuration.query.max_page_size,
                     max_range_days=bundle.configuration.query.max_range_days,
                     max_concurrent=bundle.configuration.query.max_concurrent,
                     timeout_ms=bundle.configuration.query.timeout_ms,
+                    read_available=lambda: not consumer.recovering,
+                )
+                wide_aggregation = WideAggregationService(
+                    history=wide_history,
+                    secret=cursor_secret,
+                    max_page_size=bundle.configuration.query.max_page_size,
+                )
+                grouped_history = WideGroupedHistoryService(
+                    history=wide_history,
+                    aggregation=wide_aggregation,
+                    resolver=point_tables,
+                    type_mapping=bundle.configuration.tdengine.type_mapping,
+                    cursor_secret=cursor_secret,
+                    max_page_size=bundle.configuration.query.max_page_size,
                 )
                 jobs = AsyncStorageTasks(
                     config=bundle.configuration,
                     metadata=metadata,
-                    history=history,
-                    units=point_tables,
+                    grouped_history=grouped_history,
                     backup=NativeTDengineBackup(
                         config=bundle.configuration,
                         metadata=metadata,
+                        archive=archive,
                     ),
                 )
                 watcher = StorageConfigurationWatcher(
@@ -192,13 +217,16 @@ async def run_service(bootstrap: StorageBootstrap) -> None:
                 server = build_storage_grpc_server(
                     config=bundle.configuration,
                     metadata=metadata,
-                    query=history,
+                    wide_query=wide_history,
+                    wide_aggregation=wide_aggregation,
+                    grouped_query=grouped_history,
                     jobs=jobs,
                     point_tables=point_tables,
                     consumer=consumer,
                     cursor_secret=cursor_secret,
                     config_status=lambda: watcher.status,
                     config_revisions=lambda: (watcher.target_revision, watcher.active_revision),
+                    config_snapshot=snapshot,
                     metrics=metrics,
                 )
                 await consumer.start()
@@ -229,7 +257,10 @@ async def run_service(bootstrap: StorageBootstrap) -> None:
                     stopping.cancel()
                     await asyncio.gather(stopping, return_exceptions=True)
                     try:
-                        await asyncio.wait_for(consume, timeout=10)
+                        await asyncio.wait_for(
+                            consume,
+                            timeout=bundle.configuration.kafka.shutdown_drain_timeout_ms / 1000,
+                        )
                     except TimeoutError:
                         consume.cancel()
                         await asyncio.gather(consume, return_exceptions=True)

@@ -35,47 +35,47 @@ class StorageServiceStub:
             channel: A grpc.Channel.
         """
         self.QuerySamples = channel.unary_unary(
-                '/windhub.storage.v1.StorageService/QuerySamples',
+                '/windhub.storage.v2.StorageService/QuerySamples',
                 request_serializer=contracts_dot_storage__service__pb2.QuerySamplesRequest.SerializeToString,
                 response_deserializer=contracts_dot_storage__service__pb2.QuerySamplesResponse.FromString,
                 _registered_method=True)
         self.QueryAggregates = channel.unary_unary(
-                '/windhub.storage.v1.StorageService/QueryAggregates',
+                '/windhub.storage.v2.StorageService/QueryAggregates',
                 request_serializer=contracts_dot_storage__service__pb2.QueryAggregatesRequest.SerializeToString,
                 response_deserializer=contracts_dot_storage__service__pb2.QueryAggregatesResponse.FromString,
                 _registered_method=True)
         self.CreateExport = channel.unary_unary(
-                '/windhub.storage.v1.StorageService/CreateExport',
+                '/windhub.storage.v2.StorageService/CreateExport',
                 request_serializer=contracts_dot_storage__service__pb2.CreateExportRequest.SerializeToString,
                 response_deserializer=contracts_dot_storage__service__pb2.StorageTask.FromString,
                 _registered_method=True)
         self.GetExportTask = channel.unary_unary(
-                '/windhub.storage.v1.StorageService/GetExportTask',
+                '/windhub.storage.v2.StorageService/GetExportTask',
                 request_serializer=contracts_dot_storage__service__pb2.GetStorageTaskRequest.SerializeToString,
                 response_deserializer=contracts_dot_storage__service__pb2.StorageTask.FromString,
                 _registered_method=True)
         self.CreateBackup = channel.unary_unary(
-                '/windhub.storage.v1.StorageService/CreateBackup',
+                '/windhub.storage.v2.StorageService/CreateBackup',
                 request_serializer=contracts_dot_storage__service__pb2.CreateBackupRequest.SerializeToString,
                 response_deserializer=contracts_dot_storage__service__pb2.StorageTask.FromString,
                 _registered_method=True)
         self.GetBackupTask = channel.unary_unary(
-                '/windhub.storage.v1.StorageService/GetBackupTask',
+                '/windhub.storage.v2.StorageService/GetBackupTask',
                 request_serializer=contracts_dot_storage__service__pb2.GetStorageTaskRequest.SerializeToString,
                 response_deserializer=contracts_dot_storage__service__pb2.StorageTask.FromString,
                 _registered_method=True)
         self.GetStorageStats = channel.unary_unary(
-                '/windhub.storage.v1.StorageService/GetStorageStats',
+                '/windhub.storage.v2.StorageService/GetStorageStats',
                 request_serializer=contracts_dot_storage__service__pb2.GetStorageStatsRequest.SerializeToString,
                 response_deserializer=contracts_dot_storage__service__pb2.GetStorageStatsResponse.FromString,
                 _registered_method=True)
         self.ListBlockedPartitions = channel.unary_unary(
-                '/windhub.storage.v1.StorageService/ListBlockedPartitions',
+                '/windhub.storage.v2.StorageService/ListBlockedPartitions',
                 request_serializer=contracts_dot_storage__service__pb2.ListBlockedPartitionsRequest.SerializeToString,
                 response_deserializer=contracts_dot_storage__service__pb2.ListBlockedPartitionsResponse.FromString,
                 _registered_method=True)
         self.RetryBlockedPartition = channel.unary_unary(
-                '/windhub.storage.v1.StorageService/RetryBlockedPartition',
+                '/windhub.storage.v2.StorageService/RetryBlockedPartition',
                 request_serializer=contracts_dot_storage__service__pb2.RetryBlockedPartitionRequest.SerializeToString,
                 response_deserializer=contracts_dot_storage__service__pb2.RetryBlockedPartitionResponse.FromString,
                 _registered_method=True)
@@ -188,9 +188,9 @@ def add_StorageServiceServicer_to_server(servicer, server):
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
-            'windhub.storage.v1.StorageService', rpc_method_handlers)
+            'windhub.storage.v2.StorageService', rpc_method_handlers)
     server.add_generic_rpc_handlers((generic_handler,))
-    server.add_registered_method_handlers('windhub.storage.v1.StorageService', rpc_method_handlers)
+    server.add_registered_method_handlers('windhub.storage.v2.StorageService', rpc_method_handlers)
 
 
  # This class is part of an EXPERIMENTAL API.
@@ -211,7 +211,7 @@ class StorageService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.storage.v1.StorageService/QuerySamples',
+            '/windhub.storage.v2.StorageService/QuerySamples',
             contracts_dot_storage__service__pb2.QuerySamplesRequest.SerializeToString,
             contracts_dot_storage__service__pb2.QuerySamplesResponse.FromString,
             options,
@@ -238,7 +238,7 @@ class StorageService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.storage.v1.StorageService/QueryAggregates',
+            '/windhub.storage.v2.StorageService/QueryAggregates',
             contracts_dot_storage__service__pb2.QueryAggregatesRequest.SerializeToString,
             contracts_dot_storage__service__pb2.QueryAggregatesResponse.FromString,
             options,
@@ -265,7 +265,7 @@ class StorageService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.storage.v1.StorageService/CreateExport',
+            '/windhub.storage.v2.StorageService/CreateExport',
             contracts_dot_storage__service__pb2.CreateExportRequest.SerializeToString,
             contracts_dot_storage__service__pb2.StorageTask.FromString,
             options,
@@ -292,7 +292,7 @@ class StorageService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.storage.v1.StorageService/GetExportTask',
+            '/windhub.storage.v2.StorageService/GetExportTask',
             contracts_dot_storage__service__pb2.GetStorageTaskRequest.SerializeToString,
             contracts_dot_storage__service__pb2.StorageTask.FromString,
             options,
@@ -319,7 +319,7 @@ class StorageService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.storage.v1.StorageService/CreateBackup',
+            '/windhub.storage.v2.StorageService/CreateBackup',
             contracts_dot_storage__service__pb2.CreateBackupRequest.SerializeToString,
             contracts_dot_storage__service__pb2.StorageTask.FromString,
             options,
@@ -346,7 +346,7 @@ class StorageService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.storage.v1.StorageService/GetBackupTask',
+            '/windhub.storage.v2.StorageService/GetBackupTask',
             contracts_dot_storage__service__pb2.GetStorageTaskRequest.SerializeToString,
             contracts_dot_storage__service__pb2.StorageTask.FromString,
             options,
@@ -373,7 +373,7 @@ class StorageService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.storage.v1.StorageService/GetStorageStats',
+            '/windhub.storage.v2.StorageService/GetStorageStats',
             contracts_dot_storage__service__pb2.GetStorageStatsRequest.SerializeToString,
             contracts_dot_storage__service__pb2.GetStorageStatsResponse.FromString,
             options,
@@ -400,7 +400,7 @@ class StorageService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.storage.v1.StorageService/ListBlockedPartitions',
+            '/windhub.storage.v2.StorageService/ListBlockedPartitions',
             contracts_dot_storage__service__pb2.ListBlockedPartitionsRequest.SerializeToString,
             contracts_dot_storage__service__pb2.ListBlockedPartitionsResponse.FromString,
             options,
@@ -427,7 +427,7 @@ class StorageService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.storage.v1.StorageService/RetryBlockedPartition',
+            '/windhub.storage.v2.StorageService/RetryBlockedPartition',
             contracts_dot_storage__service__pb2.RetryBlockedPartitionRequest.SerializeToString,
             contracts_dot_storage__service__pb2.RetryBlockedPartitionResponse.FromString,
             options,

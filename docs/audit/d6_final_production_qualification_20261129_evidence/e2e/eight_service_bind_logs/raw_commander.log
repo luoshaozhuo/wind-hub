@@ -1,0 +1,29 @@
+E1129 13:51:53.541186 3941907 add_port.cc:83] Failed to add port to server: No address added out of total 1 resolved for '127.0.0.1:52052' (Error in bind for address '[::ffff:127.0.0.1]:52052': Address already in use)
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/luosh/wind-hub/src/commander/__main__.py", line 149, in <module>
+    main()
+  File "/home/luosh/wind-hub/src/commander/__main__.py", line 137, in main
+    asyncio.run(
+  File "/home/luosh/miniconda3/envs/wind-hub/lib/python3.11/asyncio/runners.py", line 190, in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+  File "/home/luosh/miniconda3/envs/wind-hub/lib/python3.11/asyncio/runners.py", line 118, in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/luosh/miniconda3/envs/wind-hub/lib/python3.11/asyncio/base_events.py", line 654, in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+  File "/home/luosh/wind-hub/src/commander/infrastructure/adapters/inbound/grpc_transport.py", line 110, in run_grpc
+    server = await start_grpc(service, service_config)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/luosh/wind-hub/src/commander/infrastructure/adapters/inbound/grpc_transport.py", line 89, in start_grpc
+    bound = server.add_insecure_port(f"{host}:{port}")
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/luosh/miniconda3/envs/wind-hub/lib/python3.11/site-packages/grpc/aio/_server.py", line 128, in add_insecure_port
+    return _common.validate_port_binding_result(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/luosh/miniconda3/envs/wind-hub/lib/python3.11/site-packages/grpc/_common.py", line 179, in validate_port_binding_result
+    raise RuntimeError(_ERROR_MESSAGE_PORT_BINDING_FAILED % address)
+RuntimeError: Failed to bind to address 127.0.0.1:52052; set GRPC_VERBOSITY=debug environment variable to see detailed error message.

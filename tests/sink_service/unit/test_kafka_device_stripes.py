@@ -16,14 +16,15 @@ import asyncio
 from collections import OrderedDict
 from datetime import UTC, datetime
 from typing import Any
+from zlib import crc32
 
 import aiokafka
 import pytest
 
-import sink_service.infrastructure.adapters.outbound.realtime_adapters as adapters
 from contracts.sample_batch import SampleBatch, SampleItem
 from sink_service.infrastructure.adapters.outbound.kafka_wire import (
-    encode_kafka_points,
+    encode_kafka_wide,
+    encode_kafka_wide_key,
 )
 from sink_service.infrastructure.adapters.outbound.realtime_adapters import (
     KafkaOutput,
@@ -153,36 +154,46 @@ def _output() -> KafkaOutput:
 
 
 def _encoded(device: str, count: int = 1) -> tuple[bytes, ...]:
+    """Build independent complete device cycles for Kafka adapter fault tests."""
     now = datetime.now(UTC)
-    batch = SampleBatch(
-        batch_id="b-stripe",
-        mode="reliable",
-        wind_farm_id=FARM,
-        collector_id=COLLECTOR,
-        task_id="task-1",
-        device_type="wind_turbine",
-        device_id=device,
-        point_table_id="point_table_wtg_sim_v1.0.0",
-        publish_time=now,
-        samples=tuple(
-            SampleItem(
-                point_id=f"p{i:03d}",
-                sample_id=f"s-{device}-{i}",
-                value=1.0,
-                quality="good",
-                sample_time=now,
-                max_staleness_ms=None,
+    records: list[bytes] = []
+    for index in range(count):
+        item = SampleItem(
+            point_id="power",
+            sample_id=f"s-{device}-{index}",
+            value=float(index + 1),
+            quality="good",
+            sample_time=now,
+        )
+        batch = SampleBatch(
+            batch_id=f"b-stripe-{index}",
+            mode="reliable",
+            wind_farm_id=FARM,
+            collector_id=COLLECTOR,
+            task_id="task-1",
+            device_type="wind_turbine",
+            device_id=device,
+            point_table_id="point_table_wtg_sim_v1.0.0",
+            device_config_id="device_farm-a_v1.0.0",
+            sample_time=now,
+            publish_time=now,
+            samples=(item,),
+        )
+        records.append(
+            encode_kafka_wide(
+                batch,
+                batch.samples,
+                device_config_id="device_farm-a_v1.0.0",
+                physical_points=("power",),
+                data_level="protocol",
             )
-            for i in range(count)
-        ),
-    )
-    return encode_kafka_points(batch, batch.samples, data_level="protocol")
+        )
+    return tuple(records)
 
 
 def _route(device: str) -> tuple[bytes, int]:
-    key = f"{FARM}:{COLLECTOR}:{device}".encode()
-    # Route through the production module symbol so stripe monkeypatching applies.
-    return key, adapters.crc32(key) % STRIPES
+    key = encode_kafka_wide_key(FARM, device)
+    return key, crc32(key) % STRIPES
 
 
 def test_device_locks_are_bounded_stripes() -> None:
@@ -228,7 +239,7 @@ async def test_distinct_partitions_overlap_and_each_fully_settles(
 async def test_stripe_hash_collision_serializes_without_corruption(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(adapters, "crc32", lambda _key: 0, raising=False)
+    monkeypatch.setattr("tests.sink_service.unit.test_kafka_device_stripes.crc32", lambda _key: 0)
     gate = asyncio.Event()
     producer = _BatchProducer(gate=gate)
     _patch_producer(monkeypatch, producer)

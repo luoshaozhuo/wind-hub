@@ -64,10 +64,10 @@ class DeviceBinding:
                 self.device_config_id,
                 self.device_version_id,
                 self.device_file_version,
-                self.site_config_id,
-                self.site_file_version,
             )
         )
+        if bool(self.site_config_id) != bool(self.site_file_version):
+            raise ValueError("historical Site Instance identity must be complete or absent")
 
     @property
     def point_table_id(self) -> str:
@@ -107,6 +107,7 @@ class KafkaConfig(_StrictModel):
     max_partition_workers: int = Field(default=4, ge=1, le=64)
     commit_interval_ms: int = Field(default=1000, ge=100, le=10000)
     commit_timeout_ms: int = Field(default=10000, ge=100, le=120000)
+    shutdown_drain_timeout_ms: int = Field(default=120000, strict=True, ge=1000, le=600000)
 
 
 class DatabaseConfig(_StrictModel):
@@ -134,7 +135,7 @@ class DatabaseConfig(_StrictModel):
 
 
 class IngestionConfig(_StrictModel):
-    batch_max_rows: int = Field(default=1000, strict=True, ge=1, le=10000)
+    batch_max_rows: int = Field(default=1000, strict=True, ge=1, le=1000)
     batch_max_bytes: int = Field(default=8388608, strict=True, ge=4096, le=8388608)
     batch_wait_ms: int = Field(default=60000, strict=True, ge=0, le=60000)
     buffer_max_rows: int = Field(default=10000, strict=True, ge=100, le=100000)

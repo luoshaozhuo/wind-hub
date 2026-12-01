@@ -1,0 +1,10 @@
+2026-11-29T08:25:28+08:00
+e9b7b19a000b474fc7d0e280af712ff1c83d915c
+?? docs/audit/d5_sink_builder_settlement_20261129_evidence/
+Python 3.11.16
+aiokafka 0.14.0
+nats-py 2.16.0
+20
+               total        used        free      shared  buff/cache   available
+Mem:           64221        6819       56394         148        1779       57401
+Swap:          16384           0       16384

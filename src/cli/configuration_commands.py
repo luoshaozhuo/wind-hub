@@ -16,6 +16,7 @@ from google.protobuf.json_format import MessageToDict
 
 from contracts import configuration_repository_pb2 as pb
 from contracts import configuration_repository_pb2_grpc as rpc
+from core.configuration.deployment import closure_sha256
 from core.configuration.publication_identity import (
     resolve_publication_identity,
     validate_relative_path,
@@ -122,14 +123,27 @@ def publish(
         client = rpc.ConfigurationRepositoryServiceStub(session.channel(service))
         metadata = session.get_rpc_metadata(service, "GetCurrentRevision")
         timeout = session.target(service).timeout
-        current = await client.GetCurrentRevision(
-            pb.GetCurrentRevisionRequest(), timeout=timeout, metadata=metadata
-        )
         operation_id = request_id or uuid.uuid4().hex
+        recovered = None
+        if request_id and not validate_only:
+            # Authoritative actor-scoped replay survives CLI host changes and
+            # deletion of local journal files. It never creates a new revision.
+            recovered = await client.GetPublishOperation(
+                pb.GetPublishOperationRequest(request_id=operation_id),
+                timeout=timeout,
+                metadata=session.get_rpc_metadata(service, "GetPublishOperation"),
+            )
+        if recovered is not None and recovered.found:
+            base_revision = recovered.expected_revision_id
+        else:
+            current = await client.GetCurrentRevision(
+                pb.GetCurrentRevisionRequest(), timeout=timeout, metadata=metadata
+            )
+            base_revision = current.revision_id
         staged = await client.CreateCandidate(
             pb.CreateCandidateRequest(
                 request_id=f"{operation_id}-stage",
-                expected_revision_id=current.revision_id,
+                expected_revision_id=base_revision,
                 documents=documents,
                 validate_only=validate_only,
             ),
@@ -144,7 +158,7 @@ def publish(
         if validate_only:
             return {
                 "valid": True,
-                "base_revision_id": current.revision_id,
+                "base_revision_id": base_revision,
                 "manifest_sha256": staged.manifest_sha256,
                 "file_count": len(documents),
                 "published": False,
@@ -152,7 +166,7 @@ def publish(
         committed = await client.PublishCandidate(
             pb.PublishCandidateRequest(
                 candidate_id=staged.candidate_id,
-                expected_revision_id=current.revision_id,
+                expected_revision_id=base_revision,
                 request_id=f"{operation_id}-commit",
             ),
             timeout=timeout,
@@ -176,7 +190,8 @@ def list_configs(
     config_type: str = "",
     prefix: str = "",
     module_type: str = "",
-    page_size: int = 100,
+    revision_id: int | None = typer.Option(None, "--revision-id", min=0),
+    page_size: int = typer.Option(100, "--page-size", min=1, max=1000),
     page_token: str = "",
 ) -> None:
     _request(
@@ -187,6 +202,7 @@ def list_configs(
             module_type=module_type,
             page_size=page_size,
             page_token=page_token,
+            **({"revision_id": revision_id} if revision_id is not None else {}),
         ),
         service,
     )
@@ -198,6 +214,7 @@ def versions(
     config_id: str,
     service: str = "configuration",
     include_deprecated: bool = False,
+    page_size: int = typer.Option(100, "--page-size", min=1, max=1000),
     page_token: str = "",
 ) -> None:
     _request(
@@ -205,6 +222,7 @@ def versions(
         pb.ListConfigVersionsRequest(
             config_id=_identity(config_type, config_id),
             include_deprecated=include_deprecated,
+            page_size=page_size,
             page_token=page_token,
         ),
         service,
@@ -264,6 +282,51 @@ def get(
     _run("configuration get", invoke())
 
 
+def _export_config_bundle(response: pb.GetConfigBundleResponse, output: Path) -> dict[str, Any]:
+    """Verify immutable bundle bytes and atomically write a private directory."""
+    manifest = hashlib.sha256()
+    names: set[str] = set()
+    files: list[tuple[str, bytes]] = []
+    for item in response.files:
+        name = item.relative_path
+        validate_relative_path(name)
+        if name in names:
+            raise ValueError("duplicate configuration path")
+        data = item.yaml_bytes
+        if hashlib.sha256(data).hexdigest() != item.yaml_sha256:
+            raise RuntimeError("bundle contains incorrect YAML checksum")
+        for value in (item.relative_path, item.version_id, item.yaml_sha256):
+            encoded = value.encode("utf-8")
+            manifest.update(len(encoded).to_bytes(4, "big"))
+            manifest.update(encoded)
+        names.add(name)
+        files.append((name, data))
+    if (
+        manifest.hexdigest() != response.manifest_sha256
+        or sum(len(data) for _name, data in files) != response.total_bytes
+    ):
+        raise RuntimeError("bundle manifest hash or total size mismatch")
+    if output.exists() or output.is_symlink():
+        raise FileExistsError("bundle output directory must not already exist")
+    parent = output.absolute().parent
+    with tempfile.TemporaryDirectory(prefix=".configuration-bundle-", dir=parent) as directory:
+        staging = Path(directory)
+        for name, data in files:
+            path = staging / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(fd, "wb") as stream:
+                stream.write(data)
+        os.rename(staging, output)
+    return {
+        "directory": str(output),
+        "revision_id": response.revision_id,
+        "files": len(files),
+        "total_bytes": response.total_bytes,
+        "manifest_sha256": response.manifest_sha256,
+    }
+
+
 @configuration.command("bundle")
 def bundle(
     config_type: str,
@@ -288,51 +351,138 @@ def bundle(
             timeout=runtime().target(service).timeout,
             metadata=runtime().get_rpc_metadata(service, "GetConfigBundle"),
         )
-        manifest = hashlib.sha256()
-        names: set[str] = set()
-        files: list[tuple[str, bytes]] = []
-        for item in response.files:
-            name = item.relative_path
-            validate_relative_path(name)
-            if name in names:
-                raise ValueError("duplicate configuration path")
-            data = item.yaml_bytes
-            if hashlib.sha256(data).hexdigest() != item.yaml_sha256:
-                raise RuntimeError("bundle contains incorrect YAML checksum")
-            for value in (item.relative_path, item.version_id, item.yaml_sha256):
-                encoded = value.encode("utf-8")
-                manifest.update(len(encoded).to_bytes(4, "big"))
-                manifest.update(encoded)
-            names.add(name)
-            files.append((name, data))
-        if (
-            manifest.hexdigest() != response.manifest_sha256
-            or sum(len(data) for _name, data in files) != response.total_bytes
-        ):
-            raise RuntimeError("bundle manifest hash or total size mismatch")
-        if output.exists() or output.is_symlink():
-            raise FileExistsError("bundle output directory must not already exist")
-        parent = output.absolute().parent
-        with tempfile.TemporaryDirectory(prefix=".configuration-bundle-", dir=parent) as directory:
-            staging = Path(directory)
-            for name, data in files:
-                path = staging / name
-                path.parent.mkdir(parents=True, exist_ok=True)
-                fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-                with os.fdopen(fd, "wb") as stream:
-                    stream.write(data)
-            os.rename(staging, output)
-        return {
-            "directory": str(output),
-            "revision_id": response.revision_id,
-            "files": len(files),
-            "total_bytes": response.total_bytes,
-            "manifest_sha256": response.manifest_sha256,
-        }
+        return _export_config_bundle(response, output)
 
     from cli.main import _run
 
     _run("configuration bundle", invoke())
+
+
+@configuration.command("bundle-exact")
+def bundle_exact(
+    output: Path,
+    exact_roots: list[str] = typer.Option(
+        ..., "--exact-root", help="Repeat TYPE:CONFIG_ID:VERSION_ID for each immutable root."
+    ),
+    service: str = "configuration",
+) -> None:
+    """Export one verified, shared closure of explicitly versioned roots."""
+    roots: list[pb.ConfigVersionRef] = []
+    identities: set[tuple[str, str, str]] = set()
+    for selector in exact_roots:
+        fields = selector.split(":", 2)
+        if len(fields) != 3 or any(not field.strip() for field in fields):
+            raise typer.BadParameter("--exact-root must be TYPE:CONFIG_ID:VERSION_ID")
+        config_type, config_id, version_id = fields
+        identity = (config_type, config_id, version_id)
+        if identity in identities:
+            raise typer.BadParameter("duplicate --exact-root identity")
+        identities.add(identity)
+        roots.append(
+            pb.ConfigVersionRef(
+                config_id=_identity(config_type, config_id),
+                version_id=version_id,
+            )
+        )
+
+    async def invoke() -> dict[str, Any]:
+        from cli.main import runtime
+
+        client = rpc.ConfigurationRepositoryServiceStub(runtime().channel(service))
+        result = await client.GetConfigBundle(
+            pb.GetConfigBundleRequest(
+                exact_roots=roots,
+                include_dependencies=True,
+            ),
+            timeout=runtime().target(service).timeout,
+            metadata=runtime().get_rpc_metadata(service, "GetConfigBundle"),
+        )
+        return _export_config_bundle(result, output)
+
+    from cli.main import _run
+
+    _run("configuration bundle-exact", invoke())
+
+
+@configuration.command("service-bundle")
+def service_bundle(
+    deployment_id: str,
+    service_id: str,
+    revision_id: int = typer.Option(0, min=0, help="0 selects current published revision."),
+    service: str = "configuration",
+) -> None:
+    """Inspect an exact Deployment-selected closure without exposing its YAML contents."""
+    if not deployment_id.strip() or not service_id.strip():
+        raise typer.BadParameter("deployment_id and service_id are required")
+
+    async def invoke() -> dict[str, Any]:
+        from cli.main import runtime
+
+        client = rpc.ConfigurationRepositoryServiceStub(runtime().channel(service))
+        response = await client.GetServiceConfigBundle(
+            pb.GetServiceConfigBundleRequest(
+                deployment_id=deployment_id,
+                service_id=service_id,
+                revision_id=revision_id,
+            ),
+            timeout=runtime().target(service).timeout,
+            metadata=runtime().get_rpc_metadata(service, "GetServiceConfigBundle"),
+        )
+        files: list[dict[str, str]] = []
+        manifest = hashlib.sha256()
+        identities: list[tuple[str, str, str, str]] = []
+        seen_paths: set[str] = set()
+        total_bytes = 0
+        for document in response.files:
+            name = document.relative_path
+            validate_relative_path(name)
+            if name in seen_paths:
+                raise RuntimeError("duplicate Service closure YAML path")
+            seen_paths.add(name)
+            if hashlib.sha256(document.yaml_bytes).hexdigest() != document.yaml_sha256:
+                raise RuntimeError("Service closure YAML digest mismatch")
+            for value in (name, document.version_id, document.yaml_sha256):
+                encoded = value.encode("utf-8")
+                manifest.update(len(encoded).to_bytes(4, "big"))
+                manifest.update(encoded)
+            total_bytes += len(document.yaml_bytes)
+            identities.append(
+                (
+                    document.config_id.config_type,
+                    document.config_id.config_id,
+                    document.file_version,
+                    document.content_sha256,
+                )
+            )
+            files.append(
+                {
+                    "config_type": document.config_id.config_type,
+                    "config_id": document.config_id.config_id,
+                    "file_version": document.file_version,
+                    "version_id": document.version_id,
+                    "relative_path": name,
+                    "yaml_sha256": document.yaml_sha256,
+                }
+            )
+        if (
+            not files
+            or manifest.hexdigest() != response.manifest_sha256
+            or total_bytes != response.total_bytes
+            or closure_sha256(deployment_id, service_id, identities) != response.target_revision
+        ):
+            raise RuntimeError("Service closure manifest, size or target revision mismatch")
+        return {
+            "deployment_id": deployment_id,
+            "service_id": service_id,
+            "repository_revision_id": response.repository_revision_id,
+            "target_revision": response.target_revision,
+            "manifest_sha256": response.manifest_sha256,
+            "files": files,
+        }
+
+    from cli.main import _run
+
+    _run("configuration service-bundle", invoke())
 
 
 @configuration.command("revision")

@@ -173,6 +173,19 @@ class SnapshotManager:
             FileContent(_relative(settings.root, item), item.read_bytes()) for item in sorted(paths)
         )
 
+    def refresh_runtime(self, settings: Settings) -> None:
+        """Switch read-only runtime evidence to an activated Repository closure."""
+        if self.settings is settings:
+            return
+        self.settings = settings
+        self._runtime_files = self._read_disk()
+        self._disk_private = {
+            item.path: item.data for item in self._runtime_files if item.path in self._owned()
+        }
+        # Any prior local candidate belongs to the previous configuration epoch.
+        self._candidate = None
+        self._restart_pending = False
+
     def get(self, scope: str, candidate_id: str = "") -> tuple[FileContent, ...]:
         if scope == "CANDIDATE":
             if self._candidate is None or self._candidate[0] != candidate_id:

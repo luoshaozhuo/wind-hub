@@ -1,0 +1,23 @@
+{
+  "target": {
+    "devices": 30,
+    "rate_hz": 10,
+    "points_per_batch": 500,
+    "required_batches_per_s": 300
+  },
+  "duration_s": 30.0,
+  "appended": 12450,
+  "acknowledged": 12450,
+  "elapsed_s": 30.052,
+  "sustained_batches_per_s": 414.3,
+  "sustained_values_per_s": 207140.7,
+  "cycles_per_s": 13.81,
+  "append_plus_ack_latency_ms": {
+    "mean": 12.459,
+    "p50": 12.38,
+    "p99": 14.634,
+    "max": 18.229
+  },
+  "verdict_vs_target": "PASS",
+  "headroom_ratio": 1.38
+}

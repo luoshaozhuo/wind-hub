@@ -232,9 +232,18 @@ class Runtime:
         """Validate the entire batch and reserve exactly one future step."""
         async with self._lock:
             state = self.generations.get(generation_id)
+            if state is None:
+                raise GeneratorError("generation not found")
+            history_key = (caller, request_id)
+            # A previously accepted identity must remain queryable after STOP
+            # or configuration revision changes; replay never adds model input.
+            if history_key in state.request_history:
+                previous, step = state.request_history[history_key]
+                if previous != fingerprint:
+                    raise GeneratorError("request_id already used with different input")
+                return step
             if (
-                state is None
-                or self._active != generation_id
+                self._active != generation_id
                 or state.desired_state != "RUNNING"
                 or state.actual_state != "RUNNING"
                 or state.physical_engine is None
@@ -243,12 +252,6 @@ class Runtime:
             engine = state.physical_engine
             if device_id not in state.scenario.devices or device_id not in engine.models:
                 raise GeneratorError("physical device not found in Generation")
-            history_key = (caller, request_id)
-            if history_key in state.request_history:
-                previous, step = state.request_history[history_key]
-                if previous != fingerprint:
-                    raise GeneratorError("request_id already used with different input")
-                return step
             if len(state.request_history) >= 10000:
                 raise GeneratorError("generation request-id capacity exceeded")
             kind = engine.kinds[device_id]
@@ -263,7 +266,11 @@ class Runtime:
                     }:
                         raise GeneratorError("PPC owns this device setpoint")
                     verified[point_id] = validate_input(value, specs[point_id])
-                elif point_id in WEATHER_INPUTS and weather_id is not None:
+                elif (
+                    point_id in WEATHER_INPUTS
+                    and point_id != "turbulence_intensity"
+                    and weather_id is not None
+                ):
                     verified[point_id] = validate_weather_input(value, WEATHER_INPUTS[point_id])
                 else:
                     raise GeneratorError(f"unknown or non-writable model input: {point_id}")
@@ -295,6 +302,24 @@ class Runtime:
                 engine.set_inputs(device, model)
         generation.current_step = step
 
+    def _prune_terminal_generations(self) -> None:
+        """Bound retained read-only generation evidence without retiring ownership."""
+        maximum = 1024
+        if len(self.generations) < maximum:
+            return
+        for generation_id, generation in tuple(self.generations.items()):
+            if len(self.generations) < maximum:
+                break
+            if generation_id == self._active or generation.actual_state not in {
+                "COMPLETED",
+                "FAILED",
+                "STOPPED",
+            }:
+                continue
+            if self._blocked(generation):
+                continue
+            self.generations.pop(generation_id, None)
+
     async def start(
         self,
         scenario_id: str,
@@ -305,6 +330,7 @@ class Runtime:
             if revision and revision != self.settings.revision:
                 raise GeneratorError("expected_revision mismatch")
             self._reconcile_locked()
+            self._prune_terminal_generations()
             if self._active is not None:
                 active = self.generations[self._active]
                 raise GeneratorError(

@@ -21,7 +21,11 @@ import pytest
 from tests.commander.grpc_harness import build_pki
 from tests.fixtures.servers.modbus_server import ModbusMockServer
 from tests.support.collector_config_tree import SYSTEM_ADMIN_TOKEN, write_collector_modbus_tree
-from tests.support.commander_mtls import commander_client_env, write_commander_service
+from tests.support.commander_mtls import (
+    commander_client_env,
+    start_commander_fencing,
+    write_commander_service,
+)
 from tests.support.functional_config import write_functional_config
 from tests.support.process import (
     CollectorProcess,
@@ -165,7 +169,11 @@ async def full_stack(
     pki_dir.mkdir()
     pki = build_pki(pki_dir)
     commander_port = free_port()
-    service_file = write_commander_service(tmp_path, v2_tree, pki, grpc_port=commander_port)
+    # 原生 Modbus 控制设备：启动边界要求外部 fencing 证明。
+    fencing, recovery = start_commander_fencing(tmp_path, pki)
+    service_file = write_commander_service(
+        tmp_path, v2_tree, pki, grpc_port=commander_port, recovery=recovery
+    )
     commander = await commander_factory(service_file, grpc_port=commander_port, pki=pki)
 
     http_port = free_port()
@@ -216,3 +224,4 @@ async def full_stack(
             server.kill_tree()
         finally:
             server.close_log()
+        fencing.close()

@@ -1,6 +1,6 @@
 <h1 class="title">Configuration Service 软件设计</h1>
 
-<p class="subtitle">v1_26 · 20261125 · 宽表重构协同设计（待技术验证）</p>
+<p class="subtitle">v1_26 · 20261125 · 20261127 实现契约与验收状态校核</p>
 
 <style>
 body {
@@ -748,7 +748,7 @@ System Test 必须遵守以下规定：
 
 # 3. 软件需求
 
-**本版目标与现行实现边界**：20261125 宽表重构为目标设计，代码和运行配置仍是旧实现；历史执行记录与现行代码示例仅用于迁移差距分析。目标线格式以 Contracts §11.6、§11.9 为唯一规范，物理模型以 Storage v1_14 为准。禁止新旧格式混用。未完成技术验证、完整配置和接口冻结前，不得认定可编码或生产就绪。
+**实现基线与验收状态（2026-11-27）**：当前开发分支已经实现 Collector→Sink NATS SampleBatch v4、Sink→Kafka→Storage JSON v3 和 TDengine 设备宽表；现行代码权威分别为 `src/contracts/sample_batch.py`、`src/sink_service/infrastructure/adapters/outbound/kafka_wire.py`、`src/storage_service/domain/wide_record.py` 及正式 Proto。本文其他日期的“迁移目标”“尚未执行”仅为对应设计/审查阶段的历史记录，不能代替最新测试证据。`docs/audit/storage_sink_capacity_retest_20261127.md` 的跨模块功能为 11/11 PASS，Storage 30 台容量 PASS，Storage 100/300 台、Sink 600 秒容量及整体生产资格 BLOCKED；完整 DCEMS 控制闭环、三等级同时容量及 1000 台探索 NOT_RUN。不得将单项 PASS 推定为全模块生产资格。
 
 **符合性边界（2026-11-23）**：以冻结的总体设计 v1_27、当前 Proto 和主分支实现为依据；服务配置只通过 Deployment 版本选择、Repository 发布与模块独立生效。RAW/PROTOCOL 的精确定义在冻结总体设计 §5.3.4 尚有内部矛盾，本设计不得以缺失源载荷伪造 RAW，也不得将 PROTOCOL 改写为旧 ENGINEERING。未裁决的 RAW 语义不计为已验证实现。
 
@@ -1385,7 +1385,7 @@ Configuration 的 `(config_type, document_schema_version)` 是不可变注册身
 
 ## 9.2 服务端输入校验与输出组装
 
-接口错误区分为两层：**候选文档内容校验失败**（YAML/Schema 结构、可定位字段错误）使用 `CreateCandidateResponse.valid=false` 和 `issues`，不创建持久候选；**RPC 请求契约错误**（空 `request_id`、缺少必填 presence、不支持的枚举值）返回 `INVALID_ARGUMENT`；配额超限返回 `RESOURCE_EXHAUSTED`；不可变 `file_version` 冲突返回 `ALREADY_EXISTS`；全局修订 CAS 冲突返回 `ABORTED`。所有业务拒绝不得通过未分类异常错误映射为 `INTERNAL`。
+接口错误区分为两层：**候选文档内容校验失败**（YAML/Schema 结构、可定位字段错误）使用 `CreateCandidateResponse.valid=false` 和 `issues`，不创建持久候选；**RPC 请求契约错误**（空 `request_id`、缺少必填 presence、不支持的枚举值）返回 `INVALID_ARGUMENT`；配额超限返回 `RESOURCE_EXHAUSTED`；不可变 `file_version` 冲突返回 `FAILED_PRECONDITION`（与当前 Repository gRPC 错误映射一致）；全局修订 CAS 冲突返回 `ABORTED`。所有业务拒绝不得通过未分类异常错误映射为 `INTERNAL`。
 
 
 

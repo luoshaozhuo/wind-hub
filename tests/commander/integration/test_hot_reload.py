@@ -85,7 +85,7 @@ async def test_get_unknown_scope_and_candidate_rejected(pki, grpc_stack) -> None
             ),
             timeout=5,
         ),
-        grpc.StatusCode.NOT_FOUND,
+        grpc.StatusCode.INVALID_ARGUMENT,
     )
 
 

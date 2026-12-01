@@ -171,7 +171,7 @@ def test_candidate_size_is_bounded(tmp_path: Path) -> None:
 
 
 @pytest.mark.asyncio
-async def test_published_template_version_cannot_change(tmp_path: Path) -> None:
+async def test_published_template_version_cannot_mutate_but_may_retire(tmp_path: Path) -> None:
     repository = CollectorSnapshotRepository(tmp_path / "config")
     original = _files()
     # 当前扁平模板布局：templates/<category>/<prefix>_<id>_v<version>.yaml。
@@ -185,9 +185,11 @@ async def test_published_template_version_cannot_change(tmp_path: Path) -> None:
     modified[template] = b"interval: 2\n"
     with pytest.raises(SnapshotError, match="published template"):
         repository.stage(modified, expected_revision=committed.revision, validate=_validate)
-    modified.pop(template)
-    with pytest.raises(SnapshotError, match="published template"):
-        repository.stage(modified, expected_revision=committed.revision, validate=_validate)
+    # 旧模板从新的完整选择闭包退出（如设备从 v1 切到 v2）是合法切换，不再阻断。
+    retired = dict(original)
+    retired.pop(template)
+    candidate = repository.stage(retired, expected_revision=committed.revision, validate=_validate)
+    assert candidate.candidate_id
 
 
 @pytest.mark.asyncio

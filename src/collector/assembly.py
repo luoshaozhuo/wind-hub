@@ -220,6 +220,15 @@ async def assemble_collector(
         repository.active_revision() or "",
     )
     messaging = service["messaging"]
+    if shared.acquisition is None:
+        raise ValueError("Collector acquisition plan is unavailable")
+    if messaging.get("delivery", "realtime") == "reliable" and any(
+        plan.mode != "poll" for plan in shared.acquisition.devices
+    ):
+        raise ValueError(
+            "reliable Collector requires synchronized polling; "
+            "asynchronous subscribe/listen must use realtime"
+        )
     telemetry = CollectorTelemetry(
         event_limit=service.get("metrics", {}).get("event_capacity", 1000),
         windows_seconds=tuple(service.get("metrics", {}).get("windows", [60, 300, 3600])),
@@ -255,6 +264,11 @@ async def assemble_collector(
         # The bounded sample queue is independent of metrics.pending_capacity,
         # which design §11.4 defines as the pending Metrics-message capacity.
         telemetry=telemetry,
+        reliable_spool=(
+            Path(state_directory) / "reliable-outbox.sqlite3"
+            if messaging.get("delivery", "realtime") == "reliable"
+            else None
+        ),
     )
     registry = ProtocolRegistry()
     registry.register("ads", ADSDriver)

@@ -1,6 +1,6 @@
 <h1 class="title">wind-hub 跨模块测试设计</h1>
 
-<p class="subtitle">v0_49 · 20261125 · 宽表重构协同设计（待技术验证）</p>
+<p class="subtitle">v0_49 · 20261125 · 宽表重构设计 · 20261127 实现状态与验收边界勘误</p>
 
 <style>
 body { font-family: "Microsoft YaHei"; font-size: 16px; line-height: 1.75; color: #24292f; }
@@ -165,11 +165,11 @@ $$
 
 # 3. 测试目标、范围与总体要求
 
-**本版目标与现行实现边界**：20261125 宽表重构为目标设计，代码和运行配置仍是旧实现；历史执行记录与现行代码示例仅用于迁移差距分析。目标线格式以 Contracts §11.6、§11.9 为唯一规范，物理模型以 Storage v1_14 为准。禁止新旧格式混用。未完成技术验证、完整配置和接口冻结前，不得认定可编码或生产就绪。
+**现行实现与验收边界（2026-11-27）**：当前开发分支已采用 NATS SampleBatch v4、Kafka 设备宽表 JSON v3 和 TDengine 宽表实现。本设计后续引用的早期 NOT_RUN、未发布候选及“尚未迁移”属于对应历史审查轮次记录，不得当作 2026-11-27 的最新全量测试结论。最新独立报告 `docs/audit/storage_sink_capacity_retest_20261127.md`：STATIC_GATES、STORAGE_STMT2_RELIABILITY、STORAGE_PUBLISHER_300、STORAGE_CAPACITY_30、SINK_SHUTDOWN PASS；跨模块功能用例 11/11 PASS；STORAGE_CAPACITY_100/300、SINK_PARAMETER_MATRIX、SINK_CAPACITY_600S、CROSS_MODULE_E2E（容量门禁）、PRODUCTION_READINESS BLOCKED。三数据等级同时容量、1000 台探索和完整 DCEMS 控制闭环 NOT_RUN。只允许按同一工况、同一 SHA 和可追溯证据升级验收状态。
 
 **符合性边界（2026-11-23）**：以冻结的总体设计 v1_27、当前 Proto 和主分支实现为依据；服务配置只通过 Deployment 版本选择、Repository 发布与模块独立生效。RAW/PROTOCOL 的精确定义在冻结总体设计 §5.3.4 尚有内部矛盾，本设计不得以缺失源载荷伪造 RAW，也不得将 PROTOCOL 改写为旧 ENGINEERING。未裁决的 RAW 语义不计为已验证实现。
 
-**迁移基线（非目标验收）**：现行 main NATS v3/Kafka v2；目标验收采用 NATS v4/Kafka v3、Storage v2。中间件与数据库由测试启动，服务经 CLI 启停及操作，覆盖全部目标 RPC/CLI 叶子。
+**迁移基线（历史验收）**：NATS v3/Kafka v2 为迁移前基线；当前开发分支采用 NATS v4/Kafka v3 与 Storage 宽表。中间件与数据库由测试启动，服务经 CLI 启停及操作，覆盖全部目标 RPC/CLI 叶子。
 
 ## 3.1 测试目标
 
@@ -389,22 +389,22 @@ sequenceDiagram
 
 ## 5.6 联测专用配置闭包与文件名规范（v0_39）
 
-**当前设计候选基线**：`deploy/config_roots/e2e-final/deployments/deployment_e2e-final_v1.0.2.yaml`，其源配置位于 `configs/deployments/`；该候选依赖尚未注册的 Service Schema v3，必须在第二阶段代码准入后才能实际发布和运行。所有受测 Service 与 Instance 使用 `e2e` 或 `e2e-final` 独立逻辑身份；统一文件名 `<type>_<info>_v<MAJOR.MINOR.PATCH>.yaml`。Service 必须遵守正式 `service_<service-id>_v...` 前缀，不得擅自简化为缺少 `service_` 的文件名。E2E 文件不覆盖 `prod-a` 和 `sim-a` 的已发布版本；相同业务 Template 可以按原 SHA/版本引用，不复制第二份人工维护的型号或点表。
+**历史候选基线（非当前执行选择）**：原 e2e-final v1.0.2 与当时尚未注册的 Service Schema v3 属于前期方案。当前隔离执行候选已更新为 `deploy/config_roots/e2e-final/deployments/deployment_e2e-final_v2.0.2.yaml`，Service Schema v3 已在 `src/configuration_service/application/schema_catalog.py` 注册；是否实际发布、激活及通过仍以当前 SHA 的运行证据判断。所有受测 Service 与 Instance 使用 `e2e` 或 `e2e-final` 独立逻辑身份；统一文件名 `<type>_<info>_v<MAJOR.MINOR.PATCH>.yaml`。Service 必须遵守正式 `service_<service-id>_v...` 前缀，不得擅自简化为缺少 `service_` 的文件名。E2E 文件不覆盖 `prod-a` 和 `sim-a` 的已发布版本；相同业务 Template 可以按原 SHA/版本引用，不复制第二份人工维护的型号或点表。
 
 | 类别 | E2E 唯一配置及用途 |
 |---|---|
-| Deployment | `deployment_e2e-final_v1.0.2.yaml`；选定 9 个 Service 和 6 类 Instance |
-| Collector | `service_collector-e2e-realtime_v1.0.0.yaml`、`service_collector-e2e-reliable_v1.0.0.yaml`；独立身份和 100 ms Task |
-| Gateway | `service_gateway-e2e-source_v1.1.0.yaml`、`service_gateway-e2e-target_v1.1.0.yaml`；令牌鉴权、5 个源协议 Server 和独立 WTG_SINK01 输出目标 |
-| 模型/控制 | `service_data-generator-e2e_v1.1.0.yaml`、`service_commander-e2e_v1.1.0.yaml`；令牌鉴权、可配置 TI=0/固定种子、开启真值记录和 PPC 控制映射 |
-| 派发/入库 | `service_sink-e2e_v1.0.0.yaml`、`service_storage-e2e_v1.1.0.yaml`；隔离 Kafka Topic/Consumer Group、TDengine 数据库、授权身份和可靠通道 |
-| CLI | `service_cli-e2e_v1.1.0.yaml`；删除 mTLS Profile，所有业务服务通过 process manager 启动，不依赖生产 CLI 容器状态 |
-| Instance | `site_e2e-final_v1.0.0.yaml`、`device_e2e-final_v1.0.0.yaml`、`collector_tasks_e2e-final_v1.0.0.yaml`、`scenarios_e2e-final_v1.0.0.yaml`、`sinks_e2e-final_v1.0.1.yaml`、`deliveries_e2e-final_v1.0.1.yaml` |
+| Deployment | `deploy/config_roots/e2e-final/deployments/deployment_e2e-final_v2.0.2.yaml`；精确选择 9 个 Service 和 6 类 Instance |
+| Collector | `service_collector-e2e-realtime_v2.0.0.yaml`、`service_collector-e2e-reliable_v2.0.0.yaml`；独立身份和所选 Collector Task Instance |
+| Gateway | `service_gateway-e2e-source_v1.1.3.yaml`、`service_gateway-e2e-target_v1.1.1.yaml`；令牌鉴权、源协议 Server 和隔离输出目标 |
+| 模型/控制 | `service_data-generator-e2e_v1.1.2.yaml`、`service_commander-e2e_v1.1.0.yaml`；令牌鉴权、隔离仿真场景和 PPC 控制映射 |
+| 派发/入库 | `service_sink-e2e_v2.0.0.yaml`、`service_storage-e2e_v2.0.1.yaml`；隔离 Kafka Topic/Consumer Group、TDengine 数据库、授权身份和可靠通道 |
+| CLI | `service_cli-e2e_v1.1.9.yaml`；隔离管理配置按当前部署选择使用，不依赖生产 CLI 容器状态 |
+| Instance | `site_e2e-final_v1.0.0.yaml`、`device_e2e-final_v1.0.1.yaml`、`collector_tasks_e2e-final_v1.0.1.yaml`、`scenarios_e2e-final_v1.0.0.yaml`、`sinks_e2e-final_v1.0.3.yaml`、`deliveries_e2e-final_v1.0.2.yaml` |
 | 本地引导 | `deploy/e2e/configuration_bootstrap_e2e_v1.0.0.yaml`、`deploy/e2e/storage_bootstrap_e2e_v1.0.0.yaml`；不参与 Configuration Repository 业务文件发布 |
 
 **激活和隔离要求：** 测试执行器在临时工作目录中从正式 `configs/` 选取 E2E Deployment 所需的精确 Service/Instance/Template/BusinessPoint/Units/Protocol 原始 YAML，按相同路径装配**一次性发布根目录**；文件内容及 SHA-256 必须与源文件一致，不建立人工维护的复制模板。使用真实 `config publish --root` 发布该目录。任何运行时地址、令牌环境来源、Python 可执行文件或测试数据库目录调整均须生成新版本的临时 E2E Service/Instance，并更新临时 Deployment 精确选择；绝不能在已发布 `file_version` 上覆盖字节。令牌和独立测试库由 Fixture 准备，禁止引用或删除现场生产密钥/数据。源 Modbus 端口为 15221～15225，Sink Gateway 目标 15121；管理端口为 520xx 系列，Storage 为 52110；应在启动前检查占用并隔离。
 
-**三级数据的配置前置：** 正常基线 `deliveries_e2e-final_v1.0.1.yaml` 仅启用四类 Sink 对应的 PROTOCOL 测试 Delivery，初态 STOP，由 CLI 显式启动。BUSINESS 不能在未取得 Configuration `GetPointTableBundle` 的真实历史 manifest SHA-256 前配置虚构批准值；Fixture 必须先发布并查询真实闭包，生成新的候选 Delivery Instance/Service 文件版本、填充 `config_sync.approved_point_table_manifests` 与查询 Token，校验后再发布、执行 BUSINESS Golden Data 对账。独立 `delivery_e2e_business_history_v1.0.0.yaml` 是保留的受控实验 Template，非默认生效 Delivery。RAW 缺少未解码载荷的真实来源，当前 Sink 拒绝，因此只能做明确的拒绝测试或取得新增生产实现后再做正常数据链，不得用假 RAW Record 宣称 E2E PASS。
+**三级数据的配置前置：** 正常基线 当前 Deployment 选定的 `deliveries_e2e-final_v1.0.2.yaml` 仅启用四类 Sink 对应的 PROTOCOL 测试 Delivery，初态 STOP，由 CLI 显式启动。BUSINESS 不能在未取得 Configuration `GetPointTableBundle` 的真实历史 manifest SHA-256 前配置虚构批准值；Fixture 必须先发布并查询真实闭包，生成新的候选 Delivery Instance/Service 文件版本、填充 `config_sync.approved_point_table_manifests` 与查询 Token，校验后再发布、执行 BUSINESS Golden Data 对账。独立 `delivery_e2e_business_history_v1.0.0.yaml` 是保留的受控实验 Template，非默认生效 Delivery。RAW 必须验证 Driver 真实解码前载荷的来源；当前 Collector BatchBuilder 和 Sink Kafka v3 已具有 `raw_payload_hex` 传递与编码能力，无法提供原始载荷的设备仍必须拒绝，不得凭字段存在即宣布真实 RAW 链路通过，不得用假 RAW Record 宣称 E2E PASS。
 
 **每次联测前门禁：** 对 staged `configs/` 做严格 YAML 解析/重复键拒绝、`schema_version` 和文件名/ID/`file_version` 校验、Deployment→Service→Instance→Template→PointTable→BusinessPoint/Units 的固定版本引用检查、点表展开后的 BusinessPoint 唯一性以及入口 Schema 验证。使用正式 Configuration Candidate 的 Validate 和 Publish 记录最终修订、SHA 和全量成员；校验失败须保持旧修订且本次 E2E 不启动。不能把 schema-only 校验等同语义一致性。
 
@@ -492,7 +492,7 @@ I-04 的标准批次 Publisher 是**分段激励**；只有 E2E-07 通过完整 
 | E2E-09 生命周期 | CLI service manager 对六进程的合法 unit；Sink Main 管理双 Worker | start→status/READY→restart→status→stop；重复启停和服务单侧失败 | 每个 PID、READY、退出码、Worker 清退、无残留连接/僵尸进程；进程状态不代替业务就绪 |
 | E2E-10 故障恢复 | 隔离中间件、TDengine 与 Gateway/DG/Collector/Sink/Storage | 正常基线后逐项断 NATS/Redis/Kafka/Gateway/TDengine 并重启 | Reliable 重投、Realtime 覆盖、Storage Offset/UNKNOWN、配置与控制幂等；最终逐键落库对账 |
 | E2E-11 三级最终落地 | Storage、TDengine、三等级 Delivery 与固定点表闭包 | CLI 启完整链，三级分别派发、入库与查询 | PROTOCOL/BUSINESS 真实值准确；RAW 必须有来源证据，各等级单独裁决 |
-| E2E-12 存储持久性 | Kafka/Storage/TDengine、历史点表 v1/v2 | 同内容重放、同键异值、写确认丢失及 Storage 重启 | 不重复、不覆盖、连续 Offset、SQL 与 QuerySamples 一致，历史值不漂移 |
+| E2E-12 存储持久性 | Kafka/Storage/TDengine、历史点表 v1/v2 | 同内容重放、同键异值、写确认丢失及 Storage 重启 | 同内容重放不增行；同设备/Schema/时间戳的较大 Kafka Offset 完整覆盖（包括 NULL）；连续 Offset、SQL 与 QuerySamples 一致，历史版本解释不漂移 |
 
 **比较规则：** 每条数据必须带有设备 ID、点 ID、时间戳、质量与采集/生成身份。对不断变化的物理量，按已保存真值的时间窗匹配而不是将最新采集值与录制文件最后一步直接相减；对 TI=0 固定风速可以进行确定性绝对误差判定。误差阈值由点表的 scale、数据类型与协议编码精度确定并在用例中显式记录；不允许为使测试通过而临时调大阈值。
 
@@ -523,7 +523,7 @@ Storage 是完整链路的持久化终点，不是 Sink 的第五个适配器。
 
 CLI 先读取当前 `wind-hub --help` 与全部子级帮助，枚举**所有叶子命令**并逐条真实执行，所有业务操作必须通过 CLI；每项至少一项合法或规范拒绝场景。所有未执行 RPC/CLI 均保留在分母。无法由 CLI 覆盖但正式公开的 RPC 可用真实认证客户端调用，注明原因。
 
-当前严格 CLI 全链用例 `tests/cli/test_r1f3_strict_cli_e2e.py` 仅能作为 E2E-07/E2E-09 等场景的部分共享证据：它不等于 E2E-01～10、I-01～09 全覆盖。当前严格 CLI 测试已向 Collector 进程及 CLI 子进程配置一致的真实管理令牌，并验证正确、错误和缺失令牌；仍须在最终 HEAD 上复测，不关闭认证或记录令牌。`tests/system/e2e/full_chain/` 仅有包初始化文件，完整场景证据仍应按本设计逐项补齐。
+当前严格 CLI 全链用例 `tests/cli/test_r1f3_strict_cli_e2e.py` 仅能作为 E2E-07/E2E-09 等场景的部分共享证据：它不等于 E2E-01～10、I-01～09 全覆盖。当前严格 CLI 测试已向 Collector 进程及 CLI 子进程配置一致的真实管理令牌，并验证正确、错误和缺失令牌；仍须在最终 HEAD 上复测，不关闭认证或记录令牌。`tests/system/e2e/full_chain/` 已包含多份用例与 Fixture，但最新 D1 独立复测在装配阶段发现旧路径/安全字段失败；现有测试文件不等于完整场景执行通过。
 
 ~~~text
 cli_command_id,syntax,service,rpc_methods,case_id,config,expected_exit,observed_exit,status
@@ -584,7 +584,7 @@ recording:
 
 ## 9.4 全量目录快照、广播与模块独立生效专项
 
-**运行前提**：中间件和数据库由测试代码独立启动；所有业务模块和 CLI 命令均通过正式 CLI 作为进程管理/操作接口启动或执行，不使用测试直接调用 Application 层冒充 E2E。测试所用 `configs/` 是单一共享测试目录，包含真实和仿真设备实例、Service、PointTable、BusinessPoint/Units 与所有被引用的历史版本。
+**运行前提**：中间件和数据库由测试代码独立启动；所有业务模块和 CLI 命令均通过正式 CLI 作为进程管理/操作接口启动或执行，不使用测试直接调用 Application 层冒充 E2E。必须按隔离的 `deploy/config_roots/<root>/` 发布活动闭包（prod-a、sim-a、e2e-final 分开）；`configs/` 保存多版本历史及共享源码，不得作为单一活动发布根直接提交。
 
 | ID | 配置与进程 | 执行步骤（全部经 CLI） | 独立可验收证据 |
 |---|---|---|---|
@@ -609,7 +609,7 @@ Configuration 发布成功与每个业务模块的实际 `effective_revision` **
 | 验收项 | 激励及配置 | 独立观察与断言 |
 |---|---|---|
 | Collector Realtime | 固定设备实例及点表，CLI 启动多测点采集 | NATS Subject 与模式、场站、device_config_id、device_id 一致，公共采样时间，原始协议标量未做 scale/offset，严格契约 |
-| Collector Reliable | 同上，JetStream Durable 消费 | JSON 字段集、`schema_version=3`、样本质量/时间不变；无 `max_staleness_ms`；重放 `sample_id` 保持稳定 |
+| Collector Reliable | 同上，JetStream Durable 消费 | NATS SampleBatch v4 字段集、`schema_version=4`、Quality 字符串和采样时间不变；无 `max_staleness_ms`；重放 `sample_id` 保持稳定 |
 | RAW/PROTOCOL/BUSINESS | 三个 Delivery 分别显式设置 `output.data_level`，使用相同来源样本及固定历史闭包 | PROTOCOL 保留协议解码来源值，BUSINESS 严格按历史 PointTable/BusinessPoint/Units 标准化；RAW 必须提供可验证的真实来源载荷，来源不具备时显式标记 NOT_SUPPORTED/NOT_RUN；遗漏等级必须拒绝，不存在默认 BUSINESS |
 | Kafka/Redis | 启动真实目标，独立 Client 读取 | Kafka JSON v3 设备批、固定设备配置身份、等级、统一时间、源测点 value/quality、Key/Topic 与 ACK；Redis 独立按自身契约检查 |
 | Modbus/Gateway | 单独启用 Realtime Delivery，读取实际镜像/变量 | 输出地址编码和点位映射正确；不要求目标寄存器传输 JSON 元数据；保留 Gateway 租约和目标隔离 |
@@ -728,8 +728,8 @@ reason: "template only; not executed"
 ## 12.3 配置冻结阻断项
 
 1. **P1：GW2MW BusinessPoint 语义审定**。已新增 `business_points_standard_v1.5.0.yaml`（293+107=400 个候选定义）和 `point_table_ads_wtg_gw2mw_v1.2.0.yaml`（111 源 Point 对 111 不同 BusinessPoint），并升级 DeviceModel/Device Instance/Deployment 的**候选**版本；历史 `v1.1.0` 仍保留以便追溯。原 22 组重复身份的结构问题已在候选内消解，但全部相关 OEM Symbol、物理位置和命令/状态语义仍需现场批准，不能仅凭业务 ID 唯一就判 P1 CLOSED。完整逐点证据为 `docs/audit/gw2mw_businesspoint_semantic_mapping_candidate_20261123.csv`。
-2. **P1：现行生产 Deployment** `deployment_prod-a_v1.3.0.yaml` 尚未选择 Storage Service（仅 E2E 专用 Deployment 已选择）；若要冻结生产完整采集到存储的配置闭包，须按版本治理制定生产 Deployment 升级并独立验证，不能因为 E2E 通过就认定 prod-a 已具备完整链路。
-3. **P1：RAW** 当前 Sink 编码器缺少真实未解码载荷，三级全链验收不得宣称通过；BUSINESS 必须有真实批准历史 manifest，不能以全零或任意摘要充当信任证据。
+2. **历史 P1 已在候选配置结构上整改**：`deployment_prod-a_v1.3.0.yaml` 曾未选择 Storage；当前 `deploy/config_roots/prod-a/deployments/deployment_prod-a_v2.0.0.yaml` 已显式选择 Storage Service，但发布、活动配置和生产资格仍须以实际验收为准。
+3. **RAW/BUSINESS 审批边界**：当前 Collector/Sink 已有原始字节传输与 RAW 编码能力，但每个真实协议源仍须提供解码前载荷证据；BUSINESS 必须有真实批准历史 manifest，不能以全零或任意摘要充当信任证据。
 4. **P2：多版本目录/固定路径迁移**。旧生产文件头 `device_farm-a_v1.4.0.yaml` 仍引用 v1.3.0，新候选 `device_farm-a_v1.5.0.yaml` 已更正。配置根同时保留历史标准业务目录 v1.4.0 和候选 v1.5.0，仍存在固定文件名加载方及未固定旧依赖的 PointTable，正式完整目录发布前必须完成调用方同步与独立发布根的版本消歧；不可原地改写已经发布的历史内容。
 5. **验证状态：NOT_RUN**。本次为远程文件静态审查及 E2E 配置草案，尚未执行全目录 Publisher/Candidate、全部 Python Schema Loader、真实 CLI、Docker Broker/TDengine 和性能/故障联测；未经实测不得裁定 READY_TO_FREEZE。
 
@@ -877,13 +877,13 @@ C-07：查 `docs/audit/config_version_release_ledger_20261123.csv`，所有前�
 
 **令牌双端对应测试**：Gateway→Commander、Commander→Gateway、Gateway→Generator、Generator→Gateway、Sink→Gateway，每个路径分别验证发起方 Token 环境变量名与目标 Service 授权调用者配置完全匹配；Generator 出站凭据明确取 `output.gateway_token_env`，不是 `security.callers[]` 入站令牌。错误或缺失令牌拒绝，未授权调用无副作用。Gateway Sink Listener 仅 loopback、与管理口不同且 Sink Token 不允许管理 RPC；不存在真实鉴权实现时必须保持 STOP。
 
-新 e2e 的 Commander/Gateway 选择 `schema_version: 3`，该定义尚未在运行时代码中注册，因此本阶段仅允许进行静态设计/引用验证，实际 Repository Schema 门禁必然暂不满足，列入第二阶段代码与测试整改。不得通过回退旧 v1 证书配置、取消严格 Schema 或把未验证候选当生产已发布来绕过门禁。
+**历史缺口已整改（2026-11-27）**：Commander/Gateway 的 Service `schema_version: 3` 已在 Configuration `schema_catalog.py` 注册，不能再认为运行时代码必然不识别 v3；实际 Repository 发布与服务激活仍须绑定具体测试证据，不能凭静态注册即宣称通过。不得通过回退旧 v1 证书配置、取消严格 Schema 或把未验证候选当生产已发布来绕过门禁。
 
 **Schema v3 的后继安全整改**：Gateway-source/target@1.1.1 删除 `grpc.permissions` 重复权限源，权限仅由 `security.callers[]` 管理；CLI@1.1.2、e2e-final@1.0.4 精确引用。原 1.1.0/1.0.2 文件保留为未发布历史候选且不进入独立活动根。设计基线统计以 135 项台账为准；静态配置根 Blob 需按新选版复核。
 
 **后继候选再修复**：Gateway-source@1.1.1 的 `servers[].control.simulation` 中发现重复 `token_env` 键（严格 YAML 解析必须拒绝），不得发布或回退宽松解析。现行源 Gateway-source@1.1.2、CLI@1.1.2、Deployment@1.0.4 作为不可变后继选版，Gateway-target 仍为 1.1.1；旧源版本保留作为未发布历史审计，不在 E2E 活动根中选择。台账现为 135 项。
 
-### 15.7 第二阶段当前候选与代码测试门禁（2026-11-23）
+### 15.7 第二阶段历史候选与代码测试门禁（2026-11-23）
 
 以本节为最新候选选版，不改写 §15.2～§15.6 历史状态：
 
@@ -898,3 +898,24 @@ C-07：查 `docs/audit/config_version_release_ledger_20261123.csv`，所有前�
 **本轮新增必测**：Configuration v3 动态对象及旧 v1/v2 不变性；Commander/Gateway/Generator 任意 RPC 匿名/错误令牌/重复令牌拒绝；Gateway Sink 注入口权限隔离（Sink Token 不得访问管理 RPC）；Gateway→Commander→Gateway→Generator 与 Generator→Gateway 双向令牌和身份绑定；Generator 出站诊断、授权租约、模型输入及执行证明；旧 mTLS Fixture 删除后全仓测试调用方必须迁移；清理后的 Common 旧 Push/Apply 必须拒绝业务写入。RAW/PROTOCOL/BUSINESS 最终以 Storage 独立读回为准。
 
 **状态**：本阶段正在集中生产编码与测试代码迁移，以上软件门禁全部保留为 `NOT_RUN`，不得将 GitHub 代码提交视为 E2E 或 Production Ready。
+
+
+## 15.8 D3 当前有效版本及验收证据边界（2026-11-28）
+
+§15.2～§15.7 为 2026-11-23 的历史候选、审查过程和当时的 NOT_RUN 状态；其中写作“当前”的版本、风险和测试状态均仅相对于该历史阶段成立，不再作为现在的活动 Deployment 或当前测试结果。不可变历史配置仍须保留，禁止为了修正文档而覆盖其原始 Blob。
+
+| 活动配置根 | 当前唯一 Deployment | YAML 文件数 | 当前 CLI Service 版本 | 证据 |
+|---|---|---:|---|---|
+| prod-a | `prod-a@2.0.2` | 29 | `cli@1.4.1` | D2 配置闭包、字节一致性 |
+| sim-a | `sim-a@2.0.1` | 23 | `cli-sim@1.10.1` | D2 配置闭包、字节一致性 |
+| e2e-final | `e2e-final@2.0.2` | 35 | `cli-e2e@1.1.9` | D2 配置闭包、字节一致性 |
+
+**不可变 YAML 注释说明**：`e2e-final@2.0.2` 文件头仍包含历史的“等待 D4 runtime migration”候选说明。为保证该版本文件内容 SHA 与 D2 验收基线严格一致，不改写该配置文件的注释；当前 D1/D2 已完成的实际验收状态以本节及对应审计报告为准。
+
+**版本与验收依据**：Deployment 的选版以 `deploy/config_roots/<root>/deployments/` 内当前唯一文件、其 Service/Instance/Template 精确闭包及 Configuration Repository 校验结果为准，不以 §15.2～§15.7 的旧候选选版替代；`configs/` 为不可变历史归档。D2 最终生产源码/测试 SHA 为 `13955c2e06cd387589535aa52142a2604818905e`，最终报告提交 SHA 为 `f5500634cf333533b0f9924a201945ae0ecef618`。
+
+**实际已执行**：D2 三套配置闭包及相关测试 118 PASS、87 份活动 YAML 逐字节一致；CLI 294 PASS/13 个环境 skip；非 Web 模块联合 1036 PASS；D1 Full-chain 选定 32/32 PASS；静态检查全绿。上述证据分别见 `docs/audit/d2_final_independent_retest_20261128.md` 及证据目录。已执行的子集不得扩展为其他 Full-chain、容量、现场硬件、netem、长稳、Web 或整体 Production Ready。
+
+**当前线协议**：Collector→Sink NATS `SampleBatch schema_version=4`；Sink→Kafka 设备级 JSON `schema_version=3`；Storage 宽表以最终可信设备版本及历史闭包解释 RAW/PROTOCOL/BUSINESS。消息字段以 `src/contracts/sample_batch.py`、对应生产端及 Contracts 设计 §11.6/§11.9 为准。旧 NATS v3/Kafka v2 只用于追溯迁移前状态。
+
+**仍需独立验收**：容量及性能、硬件资格、长期稳定性、未执行的 Full-chain 场景、OEM 尚未确认的 BUSINESS 点语义以及所有未取得现场授权或可信历史 Manifest 的生产激活条件。不能把 D1/D2 功能与静态门禁结果直接宣称为生产资格。

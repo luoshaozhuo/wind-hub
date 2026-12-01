@@ -457,11 +457,11 @@ async def test_fc16_span_two_command_register_points_forwards_each(harness) -> N
     assert calls[COMMAND_FLOAT] == pytest.approx(1.0)
 
 
-async def test_control_disabled_rejects_every_write_and_never_forwards(
+async def test_control_disabled_allows_plain_write_without_forwarding(
     tmp_path: Path,
 ) -> None:
-    # c387e0b81：control 禁用（target kind=none）时 allowed_writes 为空集，
-    # 任何 Modbus 写都在协议 ACK 前拒绝，存储无副作用且零转发。
+    # control 禁用（target kind=none）时没有控制映射：普通 Modbus 写交给协议库
+    # 正常落账（allowed_writes=None 不做协议写限制），但不得产生任何转发。
     specs = two_server_specs(control_enabled=False)
     gateway = await start_gateway(tmp_path / "root", specs)
     try:
@@ -469,7 +469,7 @@ async def test_control_disabled_rejects_every_write_and_never_forwards(
         await client.connect()
         try:
             result = await client.write_register(ADDR[COMMAND_UINT], 9, device_id=1)
-            assert _exc(result) == 0x02
+            assert _exc(result) is None  # 普通写成功
         finally:
             client.close()
         read_client = gateway.modbus_client("gw1")
@@ -478,7 +478,7 @@ async def test_control_disabled_rejects_every_write_and_never_forwards(
             read = await read_client.read_holding_registers(
                 ADDR[COMMAND_UINT], count=1, device_id=1
             )
-            assert read.registers == [0]  # 拒绝后存储保持初值
+            assert read.registers == [9]  # 写入生效
         finally:
             read_client.close()
         await asyncio.sleep(0.3)  # 若有错误转发会在此窗口内落账

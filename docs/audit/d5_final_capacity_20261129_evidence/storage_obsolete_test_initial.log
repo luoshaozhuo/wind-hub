@@ -1,0 +1,9 @@
+Storage unit/component before obsolete-test cleanup:
+
+FAILED tests/storage_service/unit/test_kafka_retry.py::test_low_traffic_cross_poll_wait_is_bounded
+E assert 0.15 <= 0.005120610003359616
+1 failed, 299 passed in 5.26s
+
+The assertion required the removed provisional 200ms coalescing delay. Only that
+obsolete test was removed; STOP, noncontiguous-offset, generation and retry tests
+remain. Final rerun: 299 passed.

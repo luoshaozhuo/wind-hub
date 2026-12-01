@@ -245,7 +245,11 @@ def load_service_settings(path: str | Path) -> ServiceSettings:
     if retry_max < retry_base:
         raise ValueError("audit retry_max_ms must be >= retry_base_ms")
     validate_transport_settings(raw)
+    service_id = raw.get("service_id")
+    if not isinstance(service_id, str) or not service_id.strip():
+        raise ValueError("commander service_id is required")
     return ServiceSettings(
+        service_id=service_id,
         file_version=file_version,
         simulation_targets=simulation_targets,
         devices_path=devices_path,

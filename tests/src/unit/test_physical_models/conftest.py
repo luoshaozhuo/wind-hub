@@ -20,7 +20,7 @@ from data_generator.application.model.weather import Weather
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 CONFIG_ROOT = REPO_ROOT / "deploy" / "config_roots" / "sim-a"
-SERVICE_PATH = CONFIG_ROOT / "services" / "service_data-generator-sim_v1.3.1.yaml"
+SERVICE_PATH = CONFIG_ROOT / "services" / "service_data-generator-sim_v1.3.2.yaml"
 SCENARIO_PATH = CONFIG_ROOT / "instances" / "scenarios_sim_v1.0.4.yaml"
 DEVICE_MODEL_DIR = CONFIG_ROOT / "templates" / "device_models"
 POINT_TABLE_DIR = CONFIG_ROOT / "templates" / "point_tables"

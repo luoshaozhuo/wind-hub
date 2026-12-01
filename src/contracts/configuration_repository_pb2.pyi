@@ -714,20 +714,28 @@ class GetConfigBundleRequest(_message.Message):
     ROOTS_FIELD_NUMBER: _builtins.int
     REVISION_ID_FIELD_NUMBER: _builtins.int
     INCLUDE_DEPENDENCIES_FIELD_NUMBER: _builtins.int
+    EXACT_ROOTS_FIELD_NUMBER: _builtins.int
     revision_id: _builtins.int
     include_dependencies: _builtins.bool
     @_builtins.property
-    def roots(self) -> _containers.RepeatedCompositeFieldContainer[Global___ConfigId]: ...
+    def roots(self) -> _containers.RepeatedCompositeFieldContainer[Global___ConfigId]:
+        """Recommended roots at one published revision; mutually exclusive with exact_roots."""
+
+    @_builtins.property
+    def exact_roots(self) -> _containers.RepeatedCompositeFieldContainer[Global___ConfigVersionRef]:
+        """Immutable historical repository version IDs, independent of recommendations."""
+
     def __init__(
         self,
         *,
         roots: _abc.Iterable[Global___ConfigId] | None = ...,
         revision_id: _builtins.int | None = ...,
         include_dependencies: _builtins.bool | None = ...,
+        exact_roots: _abc.Iterable[Global___ConfigVersionRef] | None = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _typing.Literal["_include_dependencies", b"_include_dependencies", "_revision_id", b"_revision_id", "include_dependencies", b"include_dependencies", "revision_id", b"revision_id"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["_include_dependencies", b"_include_dependencies", "_revision_id", b"_revision_id", "include_dependencies", b"include_dependencies", "revision_id", b"revision_id", "roots", b"roots"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["_include_dependencies", b"_include_dependencies", "_revision_id", b"_revision_id", "exact_roots", b"exact_roots", "include_dependencies", b"include_dependencies", "revision_id", b"revision_id", "roots", b"roots"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     _WhichOneofReturnType__include_dependencies: _TypeAlias = _typing.Literal["include_dependencies"]  # noqa: Y015
     _WhichOneofArgType__include_dependencies: _TypeAlias = _typing.Literal["_include_dependencies", b"_include_dependencies"]  # noqa: Y015
@@ -1270,3 +1278,61 @@ class GetServiceConfigBundleResponse(_message.Message):
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
 Global___GetServiceConfigBundleResponse: _TypeAlias = GetServiceConfigBundleResponse  # noqa: Y015
+
+@_typing.final
+class GetPublishOperationRequest(_message.Message):
+    """Actor-scoped read-only recovery of the original CLI publication identity.
+    This response never authorizes a new revision or bypasses Compare-And-Swap.
+    """
+
+    DESCRIPTOR: _descriptor.Descriptor
+
+    REQUEST_ID_FIELD_NUMBER: _builtins.int
+    request_id: _builtins.str
+    """CLI operation ID, before -stage/-commit suffixes"""
+    def __init__(
+        self,
+        *,
+        request_id: _builtins.str = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["request_id", b"request_id"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___GetPublishOperationRequest: _TypeAlias = GetPublishOperationRequest  # noqa: Y015
+
+@_typing.final
+class GetPublishOperationResponse(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    FOUND_FIELD_NUMBER: _builtins.int
+    EXPECTED_REVISION_ID_FIELD_NUMBER: _builtins.int
+    CANDIDATE_ID_FIELD_NUMBER: _builtins.int
+    MANIFEST_SHA256_FIELD_NUMBER: _builtins.int
+    COMMITTED_FIELD_NUMBER: _builtins.int
+    COMMITTED_REVISION_ID_FIELD_NUMBER: _builtins.int
+    found: _builtins.bool
+    expected_revision_id: _builtins.int
+    candidate_id: _builtins.str
+    manifest_sha256: _builtins.str
+    committed: _builtins.bool
+    committed_revision_id: _builtins.int
+    def __init__(
+        self,
+        *,
+        found: _builtins.bool = ...,
+        expected_revision_id: _builtins.int = ...,
+        candidate_id: _builtins.str = ...,
+        manifest_sha256: _builtins.str = ...,
+        committed: _builtins.bool = ...,
+        committed_revision_id: _builtins.int = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["candidate_id", b"candidate_id", "committed", b"committed", "committed_revision_id", b"committed_revision_id", "expected_revision_id", b"expected_revision_id", "found", b"found", "manifest_sha256", b"manifest_sha256"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___GetPublishOperationResponse: _TypeAlias = GetPublishOperationResponse  # noqa: Y015

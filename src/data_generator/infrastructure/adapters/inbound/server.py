@@ -312,7 +312,7 @@ class DataGeneratorService(dg_rpc.DataGeneratorServiceServicer):
                     data_type=spec.data_type,
                     unit=spec.unit,
                     role="INPUT",
-                    writable=state.actual_state == "RUNNING",
+                    writable=(state.actual_state == "RUNNING" and name != "turbulence_intensity"),
                     source="WEATHER_INPUT",
                     description=spec.description,
                 )
@@ -435,7 +435,7 @@ class CommonService(common_rpc.CommonServiceServicer):
         context: Any,
     ) -> common.GetServiceInfoResponse:
         return common.GetServiceInfoResponse(
-            service_id="data_generator",
+            service_id=str(self.runtime.settings.service["service_id"]),
             process_role="generator",
             software_version="0.1.0",
             contract_version="v1",
@@ -499,6 +499,8 @@ class CommonService(common_rpc.CommonServiceServicer):
         context: Any,
     ) -> common.GetConfigSnapshotResponse:
         scope = common.SnapshotScope.Name(request.scope).removeprefix("SNAPSHOT_SCOPE_")
+        if self.snapshots.settings is not self.runtime.settings:
+            self.snapshots.refresh_runtime(self.runtime.settings)
         try:
             snapshot = await self._configuration.get(scope, request.candidate_id)
         except (GeneratorError, OSError, ValueError) as exc:
@@ -622,6 +624,8 @@ class CommonService(common_rpc.CommonServiceServicer):
         except TimeoutError:
             await context.abort(grpc.StatusCode.RESOURCE_EXHAUSTED, "diagnostics capacity reached")
             raise RuntimeError("gRPC abort returned") from None
+        if self.diagnostics.settings is not self.runtime.settings:
+            self.diagnostics = Diagnostics(self.runtime.settings)
         self.runtime.counters["diagnostic_total"] = (
             self.runtime.counters.get("diagnostic_total", 0) + 1
         )
@@ -678,7 +682,7 @@ def make_server(
     references: set[str] = set()
     resolved: list[str] = []
     identities: dict[str, tuple[str, frozenset[str]]] = {}
-    allowed = {"variables_read", "variables_update"}
+    allowed = {"variables_read", "variables_update", "generation_manage"}
     for caller in callers:
         if not isinstance(caller, dict) or set(caller) != {"caller_id", "token_env", "permissions"}:
             raise GeneratorError("invalid model security caller")

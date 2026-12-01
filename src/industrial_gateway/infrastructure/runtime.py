@@ -33,7 +33,7 @@ def _make_listener(
             allowed_writes=(
                 frozenset(item.variable_id for item in resolved.settings.control.mappings)
                 if resolved.settings.control.enabled
-                else frozenset()
+                else None
             ),
         )
     if resolved.settings.desired_state == "START":

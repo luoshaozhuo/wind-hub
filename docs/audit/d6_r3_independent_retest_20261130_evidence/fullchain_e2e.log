@@ -1,0 +1,170 @@
+...............................F.....................F....               [100%]
+=================================== FAILURES ===================================
+________ test_r4e_commander_identity_cannot_write_gateway_or_generator _________
+
+full_chain = <tests.system.e2e.full_chain.conftest.FullChainHarness object at 0x76363ca28510>
+
+    async def test_r4e_commander_identity_cannot_write_gateway_or_generator(
+        full_chain: FullChainHarness,
+    ) -> None:
+        generation_id: str | None = None
+        request_id = f"r4e-unauthorized-{uuid4()}"
+        try:
+            generation_id = await _start_generation(full_chain)
+            gateway_before = await _wait_gateway_measurement(full_chain, "gw-wtg_sim01", "wind_speed")
+            token = full_chain.tokens[COMMANDER_GATEWAY_TOKEN_ENV]
+            async with bearer_channel(full_chain.endpoints["gateway"], token) as gateway_channel:
+                with pytest.raises(grpc.aio.AioRpcError) as gateway_error:
+                    await gw_rpc.IndustrialGatewayServiceStub(gateway_channel).UpdateVariables(
+                        gw.UpdateVariablesRequest(
+                            gateway_id="gw-wtg_sim01",
+                            lease_token="authorization-precedes-lease-validation",
+                            values=[
+                                gw.VariableUpdate(
+                                    variable_id="wind_speed",
+                                    value=common.ScalarValue(double_value=77.0),
+                                )
+                            ],
+                        ),
+                        timeout=10,
+                    )
+            assert gateway_error.value.code() is grpc.StatusCode.PERMISSION_DENIED
+    
+            async with bearer_channel(
+                full_chain.endpoints["data-generator"], token
+            ) as generator_channel:
+                with pytest.raises(grpc.aio.AioRpcError) as generator_error:
+                    await dg_rpc.DataGeneratorServiceStub(generator_channel).UpdateVariables(
+                        dg.UpdateVariablesRequest(
+                            generation_id=generation_id,
+                            device_id="WTG_SIM01",
+                            request_id=request_id,
+                            values=[
+                                dg.VariableUpdate(
+                                    point_id="wind_speed_mean",
+                                    value=common.ScalarValue(double_value=77.0),
+                                )
+                            ],
+                        ),
+                        timeout=10,
+                    )
+            assert generator_error.value.code() is grpc.StatusCode.UNAUTHENTICATED
+    
+            gateway_after = await _wait_gateway_measurement(full_chain, "gw-wtg_sim01", "wind_speed")
+            # 活跃 Generation 会合法刷新 sample_time；拒绝写的不变量是值与质量。
+>           assert gateway_after["value"] == gateway_before["value"]
+E           AssertionError: assert {'double_value': 10.0} == {'double_value': 12.0}
+E             
+E             Differing items:
+E             {'double_value': 10.0} != {'double_value': 12.0}
+E             Use -v to get more diff
+
+tests/system/e2e/full_chain/test_e2e_security_recovery.py:279: AssertionError
+______ test_i02_stopped_read_rejected_without_publish_and_running_cadence ______
+
+full_chain = <tests.system.e2e.full_chain.conftest.FullChainHarness object at 0x76363ca28510>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x76363cbf08d0>
+
+    @pytest.mark.timeout(180)
+    async def test_i02_stopped_read_rejected_without_publish_and_running_cadence(
+        full_chain: FullChainHarness, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        harness = full_chain
+        monkeypatch.setenv("WIND_HUB_COLLECTOR_ADMIN_TOKEN", ADMIN_TOKEN)
+        runtime = Runtime(harness.cli_rt, "json")
+        observer = DualBatchObserver(harness, "WTG_SIM01")
+        try:
+            generation_id = await _start_generation(harness)
+            await harness.cli_call(
+                harness.cli_rt, "collector", "stop", "WTG_SIM01", "--yes", check=False
+            )
+            await observer.start()
+            before_stop = await _published_count(runtime)
+            with pytest.raises(grpc.aio.AioRpcError) as stopped_error:
+                await collector_rpc.CollectorServiceStub(runtime.channel("collector")).ReadPoints(
+                    collector.ReadPointsRequest(
+                        device_id="WTG_SIM01", point_ids=["wind_speed"], timeout_ms=3000
+                    ),
+                    metadata=runtime.get_rpc_metadata("collector", "ReadPoints"),
+                    timeout=10,
+                )
+            assert stopped_error.value.code() is grpc.StatusCode.FAILED_PRECONDITION
+            assert "device is not connected" in stopped_error.value.details()
+            await asyncio.sleep(0.5)
+            after_stop = await _published_count(runtime)
+            assert after_stop == before_stop
+    
+            await harness.cli_call(harness.cli_rt, "collector", "start", "WTG_SIM01", "--yes")
+            before_active = await _published_count(runtime)
+            active_reply = await collector_rpc.CollectorServiceStub(
+                runtime.channel("collector")
+            ).ReadPoints(
+                collector.ReadPointsRequest(
+                    device_id="WTG_SIM01", point_ids=["wind_speed"], timeout_ms=3000
+                ),
+                metadata=runtime.get_rpc_metadata("collector", "ReadPoints"),
+                timeout=10,
+            )
+            active = active_reply.samples[0]
+            after_active = await _published_count(runtime)
+            # 运行中后台任务可并发发布；STOP 拒绝路径已证明失败主动读不产生发布。
+            assert after_active >= before_active
+            active_value = float(decode_scalar(active.value))
+            assert active.quality == "good"
+            point_table = load_yaml(
+                harness.plant
+                / "templates"
+                / "point_tables"
+                / "point_table_modbus_wtg_sim_e2e_v1.0.0.yaml"
+            )["points"]["wind_speed"]
+            scale = float(point_table["scale"])
+            offset = float(point_table["offset"])
+            raw_value = await read_modbus_float(harness.modbus_ports["WTG_SIM01"], 0, holding=False)
+            assert abs(active_value - (raw_value * scale + offset)) <= 0.6
+            assert active.sample_timestamp.ToDatetime(tzinfo=UTC).tzinfo is not None
+    
+            observed = await observer.wait("realtime", 4, timeout=60)
+            times: list[datetime] = []
+            rows = harness.read_recording(generation_id)
+            for item in observed:
+                matches = [sample for sample in item.batch.samples if sample.point_id == "wind_speed"]
+                assert len(matches) == 1
+                sample = matches[0]
+                assert sample.quality == "good"
+                assert item.batch.device_id == "WTG_SIM01"
+                assert item.batch.collector_id == harness.rt_collector
+>               correlate_source(
+                    rows, "WTG_SIM01", "wind_speed", sample.sample_time, number(sample.value)
+                )
+
+tests/system/e2e/full_chain/test_integration_segments.py:286: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+rows = [{'generation_id': '1e3171fb-10b9-46f5-b048-6815101463ae', 'points': [{'device_id': 'WTG_SIM01', 'point_id': 'wind_spe...29+00:00', 'value': 0.35799263071461984}, ...], 'produced_at': '2026-11-30T12:59:25.255433+00:00', 'sequence': 6}, ...]
+device_id = 'WTG_SIM01', point_id = 'wind_speed'
+sample_time = datetime.datetime(2026, 11, 30, 12, 59, 31, 504047, tzinfo=datetime.timezone.utc)
+value = 10.0
+
+    def correlate_source(
+        rows: list[dict[str, Any]], device_id: str, point_id: str, sample_time: datetime, value: float
+    ) -> dict[str, Any]:
+        candidates = [
+            (row, point)
+            for row in rows
+            for point in row.get("points", [])
+            if point.get("device_id") == device_id
+            and point.get("point_id") == point_id
+            and utc_time(point["source_time"]) <= sample_time
+        ]
+        assert candidates, (device_id, point_id, sample_time)
+        row, point = max(candidates, key=lambda item: utc_time(item[1]["source_time"]))
+        delta = (sample_time - utc_time(point["source_time"])).total_seconds()
+>       assert 0 <= delta <= 1.0, delta
+               ^^^^^^^^^^^^^^^^^
+E       AssertionError: 2.103026
+
+tests/system/e2e/full_chain/integration_segments.py:230: AssertionError
+=========================== short test summary info ============================
+FAILED tests/system/e2e/full_chain/test_e2e_security_recovery.py::test_r4e_commander_identity_cannot_write_gateway_or_generator
+FAILED tests/system/e2e/full_chain/test_integration_segments.py::test_i02_stopped_read_rejected_without_publish_and_running_cadence
+2 failed, 56 passed in 908.31s (0:15:08)

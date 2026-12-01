@@ -2,17 +2,20 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import hmac
 import json
 import logging
+import math
 import os
+import re
 import time
-import uuid
 from collections.abc import Callable, Coroutine
 from datetime import UTC, datetime, timedelta
 from functools import wraps
+from pathlib import Path
 from typing import Any, NoReturn, TypeVar, cast
 
 import grpc
@@ -23,18 +26,29 @@ from contracts import common_pb2_grpc as common_rpc
 from contracts import storage_service_pb2 as pb
 from contracts import storage_service_pb2_grpc as rpc
 from storage_service.application.config import StorageConfig
-from storage_service.application.ingestion import ConfigHistoryUnavailableError
+from storage_service.application.ingestion_contract import ConfigHistoryUnavailableError
 from storage_service.application.metrics import StorageRuntimeMetrics
-from storage_service.application.query import (
-    HistoryFilter,
-    HistoryQueryService,
-    QueryRejectedError,
-)
 from storage_service.application.tasks import AsyncStorageTasks, ExportQuotaExceededError
-from storage_service.domain.sample import DataLevel
+from storage_service.application.wide_aggregate import WideAggregationService
+from storage_service.application.wide_group_query import (
+    GroupedWideSelector,
+    WideGroupedHistoryService,
+)
+from storage_service.application.wide_query import WideHistoryQueryService
+from storage_service.domain.errors import (
+    HistoryReplayUnavailableError,
+    QueryRejectedError,
+    TDengineSchemaConflictError,
+)
+from storage_service.domain.quality_bitmap import pack_quality_bitmap
 from storage_service.domain.tasks import TaskRecord
+from storage_service.domain.wide_record import WideDataLevel
+from storage_service.domain.wide_schema import WideSchema
 from storage_service.infrastructure.adapters.outbound.configuration_archive import (
     ConfigurationPointTableResolver,
+)
+from storage_service.infrastructure.adapters.outbound.configuration_snapshot import (
+    StorageBundleSnapshot,
 )
 from storage_service.infrastructure.adapters.outbound.kafka_consumer import (
     KafkaStorageConsumer,
@@ -43,15 +57,10 @@ from storage_service.infrastructure.adapters.outbound.metadata_store import (
     MetadataConflictError,
     MetadataStore,
 )
-from storage_service.infrastructure.adapters.outbound.tdengine_backend import (
-    TDengineSchemaConflictError,
-)
+from storage_service.infrastructure.adapters.outbound.tdengine_backup import NativeTDengineBackup
 
 T = TypeVar("T")
 _LOG = logging.getLogger(__name__)
-
-_AGGREGATE_SNAPSHOT_MAX_BYTES = 16 * 1024 * 1024
-_AGGREGATE_SNAPSHOT_MAX_ENTRIES = 16
 
 
 def _date(us: int) -> Timestamp:
@@ -72,30 +81,6 @@ def _us(timestamp: Timestamp) -> int:
     if timestamp.nanos % 1000 != 0:
         raise QueryRejectedError("timestamp exceeds TDengine microsecond precision")
     return timestamp.seconds * 1_000_000 + timestamp.nanos // 1000
-
-
-def _filter(source: pb.StorageFilter) -> HistoryFilter:
-    levels = {
-        pb.STORAGE_DATA_LEVEL_RAW: DataLevel.RAW,
-        pb.STORAGE_DATA_LEVEL_PROTOCOL: DataLevel.PROTOCOL,
-        pb.STORAGE_DATA_LEVEL_BUSINESS: DataLevel.BUSINESS,
-    }
-    if source.data_level not in levels:
-        raise QueryRejectedError("query must select exactly one explicit data_level")
-    if not source.HasField("start_time") or not source.HasField("end_time"):
-        raise QueryRejectedError("both query timestamps are mandatory")
-    return HistoryFilter(
-        wind_farm_id=source.wind_farm_id,
-        data_level=levels[source.data_level],
-        start_us=_us(source.start_time),
-        end_us=_us(source.end_time),
-        device_type=source.device_type,
-        device_id=source.device_id,
-        point_table_id=source.point_table_id,
-        point_id=source.point_id,
-        business_point_id=source.business_point_id,
-        qualities=tuple(source.qualities),
-    )
 
 
 class AuthenticationError(PermissionError):
@@ -189,6 +174,11 @@ def guarded(
         except MetadataConflictError:
             await context.abort(grpc.StatusCode.ALREADY_EXISTS, "Storage idempotency conflict")
             raise AssertionError("abort must terminate RPC") from None
+        except HistoryReplayUnavailableError:
+            await context.abort(
+                grpc.StatusCode.UNAVAILABLE, "Storage history is replaying Kafka offsets"
+            )
+            raise AssertionError("abort must terminate RPC") from None
         except TDengineSchemaConflictError as exc:
             self._metrics.record_schema_conflict()
             _LOG.warning("Storage physical/history schema rejected: %s", exc)
@@ -216,12 +206,91 @@ def guarded(
     return call
 
 
-def _task(record: TaskRecord) -> pb.StorageTask:
+def _wide_selector(source: pb.StorageFilter) -> GroupedWideSelector:
+    """Convert the frozen v2 filter without accepting legacy narrow fields."""
+    levels = {
+        pb.STORAGE_DATA_LEVEL_RAW: WideDataLevel.RAW,
+        pb.STORAGE_DATA_LEVEL_PROTOCOL: WideDataLevel.PROTOCOL,
+        pb.STORAGE_DATA_LEVEL_BUSINESS: WideDataLevel.BUSINESS,
+    }
+    level = levels.get(source.data_level)
+    if level is None or not source.HasField("start_time") or not source.HasField("end_time"):
+        raise QueryRejectedError("Storage query requires level and UTC time range")
+    return GroupedWideSelector(
+        wind_farm_id=source.wind_farm_id,
+        device_ids=tuple(source.device_ids),
+        device_type=source.device_type,
+        point_table_id=source.point_table_id,
+        data_level=level,
+        point_ids=tuple(source.point_ids),
+        qualities=tuple(int(quality) for quality in source.qualities),
+        start_time_us=_us(source.start_time),
+        end_time_us=_us(source.end_time),
+        schema_fingerprint=(
+            source.schema_fingerprint if source.HasField("schema_fingerprint") else ""
+        ),
+    )
+
+
+def _set_wide_value(target: pb.StorageValue, value: object, sql_type: str) -> None:
+    """Bind one physical value without changing signedness or NULL presence."""
+    if value is None:
+        return
+    if sql_type == "BOOL":
+        if type(value) is not bool:
+            raise TDengineSchemaConflictError("wide BOOL value is invalid")
+        target.value_bool = value
+    elif sql_type in {"TINYINT", "SMALLINT", "INT", "BIGINT"}:
+        bits = {"TINYINT": 8, "SMALLINT": 16, "INT": 32, "BIGINT": 64}[sql_type]
+        if type(value) is not int or not -(1 << (bits - 1)) <= value < (1 << (bits - 1)):
+            raise TDengineSchemaConflictError("wide signed integer is outside its type")
+        target.value_i64 = value
+    elif sql_type.endswith(" UNSIGNED"):
+        unsigned_bits = {
+            "TINYINT UNSIGNED": 8,
+            "SMALLINT UNSIGNED": 16,
+            "INT UNSIGNED": 32,
+            "BIGINT UNSIGNED": 64,
+        }.get(sql_type)
+        if unsigned_bits is None or type(value) is not int or not 0 <= value < (1 << unsigned_bits):
+            raise TDengineSchemaConflictError("wide unsigned integer is outside its type")
+        target.value_u64 = value
+    elif sql_type in {"FLOAT", "DOUBLE"}:
+        if type(value) not in (int, float) or (type(value) is int and abs(value) > 2**53):
+            raise TDengineSchemaConflictError("wide floating-point value is invalid")
+        try:
+            numeric = float(cast(int | float, value))
+        except OverflowError as exc:
+            raise TDengineSchemaConflictError("wide floating-point value overflow") from exc
+        if not math.isfinite(numeric) or (
+            sql_type == "FLOAT" and abs(numeric) > 3.4028234663852886e38
+        ):
+            raise TDengineSchemaConflictError("wide floating-point value out of range")
+        target.value_f64 = numeric
+    elif sql_type.startswith("VARCHAR("):
+        width = int(sql_type.removeprefix("VARCHAR(").removesuffix(")"))
+        if type(value) is not str or len(value.encode("utf-8")) > width:
+            raise TDengineSchemaConflictError("wide text is outside its declared width")
+        target.value_text = value
+    elif sql_type.startswith("VARBINARY("):
+        width = int(sql_type.removeprefix("VARBINARY(").removesuffix(")"))
+        if not isinstance(value, bytes | bytearray | memoryview) or len(value) > width:
+            raise TDengineSchemaConflictError("wide binary value is invalid")
+        target.payload_bytes = bytes(value)
+    else:
+        raise TDengineSchemaConflictError("unsupported physical wide column type")
+
+
+def _task(
+    record: TaskRecord, *, artifact_path: str = "", integrity_verified: bool = False
+) -> pb.StorageTask:
     code = pb.StorageTaskState.Value(f"STORAGE_TASK_STATE_{record.state}")
     result = pb.StorageTask(
         task_id=record.task_id,
         state=code,
         artifact_id=record.artifact_id,
+        artifact_path=artifact_path,
+        integrity_verified=integrity_verified,
         size_bytes=record.size_bytes,
         sha256=record.sha256,
         error_code=record.error_code,
@@ -236,6 +305,37 @@ def _task(record: TaskRecord) -> pb.StorageTask:
     return result
 
 
+def _verify_export_file(root: Path, record: TaskRecord) -> str:
+    """Recheck a completed export before disclosing a trusted artifact path."""
+    if (
+        root.is_symlink()
+        or re.fullmatch(r"[0-9a-f]{32}\.(csv|json|zip)", record.artifact_id) is None
+    ):
+        raise RuntimeError("Storage export artifact identity is invalid")
+    artifact = root / record.artifact_id
+    if artifact.is_symlink() or not artifact.is_file():
+        raise RuntimeError("Storage completed export is unavailable")
+    with artifact.open("rb") as stream:
+        size = os.fstat(stream.fileno()).st_size
+        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+    if size != record.size_bytes or not hmac.compare_digest(digest, record.sha256):
+        raise RuntimeError("Storage export integrity verification failed")
+    return str(artifact)
+
+
+def _verify_backup_directory(root: Path, record: TaskRecord) -> str:
+    """Verify the native manifest and historical interpretation closure."""
+    if root.is_symlink() or re.fullmatch(r"[0-9a-f]{32}", record.artifact_id) is None:
+        raise RuntimeError("Storage backup artifact identity is invalid")
+    artifact = root / record.artifact_id
+    size, digest = NativeTDengineBackup.verify_manifest(
+        artifact, database=WideSchema.database_name(record.wind_farm_id)
+    )
+    if size != record.size_bytes or not hmac.compare_digest(digest, record.sha256):
+        raise RuntimeError("Storage backup integrity verification failed")
+    return str(artifact)
+
+
 class StorageServicer(rpc.StorageServiceServicer, common_rpc.CommonServiceServicer):
     """Storage transport delegates all persistence and semantic policy to services."""
 
@@ -244,7 +344,9 @@ class StorageServicer(rpc.StorageServiceServicer, common_rpc.CommonServiceServic
         *,
         config: StorageConfig,
         metadata: MetadataStore,
-        query: HistoryQueryService,
+        wide_query: WideHistoryQueryService,
+        wide_aggregation: WideAggregationService,
+        grouped_query: WideGroupedHistoryService,
         jobs: AsyncStorageTasks,
         point_tables: ConfigurationPointTableResolver,
         consumer: KafkaStorageConsumer,
@@ -252,11 +354,14 @@ class StorageServicer(rpc.StorageServiceServicer, common_rpc.CommonServiceServic
         config_status: Callable[[], str],
         metrics: StorageRuntimeMetrics,
         config_revisions: Callable[[], tuple[str, str]] | None = None,
+        config_snapshot: StorageBundleSnapshot | None = None,
     ) -> None:
         self._auth = AuthorizationPolicy(config)
         self._config = config
         self._metadata = metadata
-        self._query = query
+        self._wide_query = wide_query
+        self._grouped_query = grouped_query
+        self._wide_aggregation = wide_aggregation
         self._jobs = jobs
         self._point_tables = point_tables
         self._consumer = consumer
@@ -265,9 +370,21 @@ class StorageServicer(rpc.StorageServiceServicer, common_rpc.CommonServiceServic
         self._secret = cursor_secret
         self._config_status = config_status
         self._config_revisions = config_revisions
+        self._config_snapshot = config_snapshot
         self._metrics = metrics
         self._started_at = datetime.now(UTC)
-        self._aggregate_snapshots: dict[str, tuple[float, str, tuple[bytes, ...]]] = {}
+
+    async def _export_task_response(self, record: TaskRecord) -> pb.StorageTask:
+        if record.state != "SUCCEEDED":
+            return _task(record)
+        path = await asyncio.to_thread(_verify_export_file, self._config.export.root, record)
+        return _task(record, artifact_path=path, integrity_verified=True)
+
+    async def _backup_task_response(self, record: TaskRecord) -> pb.StorageTask:
+        if record.state != "SUCCEEDED":
+            return _task(record)
+        path = await asyncio.to_thread(_verify_backup_directory, self._config.backup.root, record)
+        return _task(record, artifact_path=path, integrity_verified=True)
 
     @guarded
     async def GetServiceInfo(
@@ -282,7 +399,7 @@ class StorageServicer(rpc.StorageServiceServicer, common_rpc.CommonServiceServic
             service_id=self._config.service_id,
             process_role="storage",
             software_version="0.1.0",
-            contract_version="windhub.storage.v1",
+            contract_version="windhub.storage.v2",
         )
         response.started_at.FromDatetime(self._started_at)
         return response
@@ -328,6 +445,10 @@ class StorageServicer(rpc.StorageServiceServicer, common_rpc.CommonServiceServic
                 "GetServiceInfo",
                 "GetServiceStatus",
                 "GetCapabilities",
+                "GetConfigSnapshot",
+                "GetMetrics",
+                "GetEvents",
+                "Diagnose",
                 "QuerySamples",
                 "QueryAggregates",
                 "CreateExport",
@@ -339,7 +460,16 @@ class StorageServicer(rpc.StorageServiceServicer, common_rpc.CommonServiceServic
                 "RetryBlockedPartition",
             ],
             protocols=[],
-            features=["history-query", "csv-export", "native-backup", "kafka-ingestion"],
+            features=[
+                "history-query",
+                "csv-export",
+                "native-backup",
+                "kafka-ingestion",
+                "process-metrics",
+                "process-warning-events",
+                "verified-config-snapshot",
+                "limited-diagnostics",
+            ],
         )
 
     async def _unsupported_common(
@@ -358,7 +488,45 @@ class StorageServicer(rpc.StorageServiceServicer, common_rpc.CommonServiceServic
         request: common.GetConfigSnapshotRequest,
         context: grpc.aio.ServicerContext[Any, Any],
     ) -> common.GetConfigSnapshotResponse:
-        return await self._unsupported_common(context, "storage.inspect")
+        """Read only a verified immutable manifest; never accept local publication."""
+        self._auth.require(context, permission="storage.inspect", farm=None)
+        snapshot = self._config_snapshot
+        if snapshot is None:
+            raise RuntimeError("Storage snapshot is not attached")
+        if request.scope in (common.SNAPSHOT_SCOPE_DISK, common.SNAPSHOT_SCOPE_RUNTIME):
+            if request.candidate_id:
+                raise QueryRejectedError("candidate_id requires candidate scope")
+            bundle, content = await asyncio.to_thread(snapshot.export_accepted)
+            path = "storage/accepted_bundle.json"
+            if self._config_revisions is not None:
+                _target, active = self._config_revisions()
+                if active != bundle.target_revision:
+                    raise RuntimeError("Storage accepted snapshot differs from active revision")
+        elif request.scope == common.SNAPSHOT_SCOPE_CANDIDATE:
+            bundle, content = await asyncio.to_thread(snapshot.export_target)
+            path = "storage/target_bundle.json"
+            if request.candidate_id and request.candidate_id != bundle.target_revision:
+                raise QueryRejectedError("unknown Storage restart target")
+            if self._config_revisions is not None:
+                target, active = self._config_revisions()
+                if bundle.target_revision != target or target == active:
+                    raise QueryRejectedError("Storage snapshot is not a current restart target")
+        else:
+            raise QueryRejectedError("invalid Storage snapshot scope")
+        checksum = hashlib.sha256(content).hexdigest()
+        return common.GetConfigSnapshotResponse(
+            snapshot_id=bundle.target_revision,
+            revision=bundle.target_revision,
+            files=[
+                common.SnapshotFile(
+                    relative_path=path,
+                    content=content,
+                    size_bytes=len(content),
+                    sha256=checksum,
+                )
+            ],
+            last_error="" if self._config_status() == "READY" else self._config_status(),
+        )
 
     @guarded
     async def PushConfigSnapshot(
@@ -382,7 +550,27 @@ class StorageServicer(rpc.StorageServiceServicer, common_rpc.CommonServiceServic
         request: common.GetMetricsRequest,
         context: grpc.aio.ServicerContext[Any, Any],
     ) -> common.GetMetricsResponse:
-        return await self._unsupported_common(context, "storage.inspect")
+        """Report process-lifetime counters and current buffer gauges only."""
+        self._auth.require(context, permission="storage.inspect", farm=None)
+        if request.scope not in {"", "process"} or request.window_ms != 0:
+            raise QueryRejectedError("Storage metrics expose only process scope, not windows")
+        snapshot = self._metrics.snapshot()
+        sampled_at = Timestamp()
+        sampled_at.FromDatetime(datetime.now(UTC))
+        values = (
+            ("storage.persisted_rows", snapshot.persisted_rows, "rows"),
+            ("storage.persisted_points", snapshot.persisted_points, "points"),
+            ("storage.confirmed_records", snapshot.confirmed_records, "records"),
+            ("storage.write_unknown", snapshot.write_unknown, "operations"),
+            ("storage.schema_conflicts", snapshot.schema_conflicts, "operations"),
+            ("storage.buffer_rows", snapshot.buffer_rows, "rows"),
+            ("storage.buffer_bytes", snapshot.buffer_bytes, "bytes"),
+        )
+        result = common.GetMetricsResponse()
+        for name, value, unit in values:
+            metric = result.metrics.add(name=name, value=float(value), unit=unit, window_ms=0)
+            metric.sampled_at.CopyFrom(sampled_at)
+        return result
 
     @guarded
     async def GetEvents(
@@ -390,7 +578,49 @@ class StorageServicer(rpc.StorageServiceServicer, common_rpc.CommonServiceServic
         request: common.GetEventsRequest,
         context: grpc.aio.ServicerContext[Any, Any],
     ) -> common.GetEventsResponse:
-        return await self._unsupported_common(context, "storage.inspect")
+        """Page bounded process-local warnings, not an invented durable audit log."""
+        self._auth.require(context, permission="storage.inspect", farm=None)
+        limit = request.page_size or 100
+        if not 1 <= limit <= 500:
+            raise QueryRejectedError("Storage event page size must be 1..500")
+        if request.page_token and (
+            not request.page_token.isascii() or not request.page_token.isdecimal()
+        ):
+            raise QueryRejectedError("invalid Storage event cursor")
+        cursor = int(request.page_token) if request.page_token else 0
+        start = request.from_time.ToDatetime(tzinfo=UTC) if request.HasField("from_time") else None
+        end = request.to_time.ToDatetime(tzinfo=UTC) if request.HasField("to_time") else None
+        if start is not None and end is not None and start > end:
+            raise QueryRejectedError("invalid Storage event time range")
+        retained = self._metrics.events()
+        if retained and cursor and cursor < retained[0].event_id - 1:
+            raise RuntimeError("Storage process event cursor is no longer retained")
+        selected = [
+            entry
+            for entry in retained
+            if entry.event_id > cursor
+            and (start is None or entry.timestamp >= start)
+            and (end is None or entry.timestamp <= end)
+            and (
+                not request.filter
+                or request.filter.lower() in entry.error_code.lower()
+                or request.filter.lower() in entry.severity.lower()
+                or request.filter.lower() in "storage"
+            )
+        ]
+        result = common.GetEventsResponse()
+        for entry in selected[:limit]:
+            event = result.events.add(
+                event_id=str(entry.event_id),
+                severity=entry.severity,
+                source="storage",
+                error_code=entry.error_code,
+                message=entry.message,
+            )
+            event.timestamp.FromDatetime(entry.timestamp)
+        if len(selected) > limit:
+            result.next_page_token = str(selected[limit - 1].event_id)
+        return result
 
     @guarded
     async def Diagnose(
@@ -398,7 +628,68 @@ class StorageServicer(rpc.StorageServiceServicer, common_rpc.CommonServiceServic
         request: common.DiagnoseRequest,
         context: grpc.aio.ServicerContext[Any, Any],
     ) -> common.DiagnoseResponse:
-        return await self._unsupported_common(context, "storage.inspect")
+        """Expose bounded, evidence-backed checks without performing unsafe writes."""
+        self._auth.require(context, permission="storage.inspect", farm=None)
+        allowed = {"configuration", "kafka", "ingestion", "tdengine"}
+        stages = list(request.stages) or sorted(allowed)
+        if (
+            request.target_id not in {"", self._config.service_id}
+            or len(stages) > len(allowed)
+            or len(stages) != len(set(stages))
+            or any(name not in allowed for name in stages)
+            or (request.timeout_ms and not 1 <= request.timeout_ms <= 5000)
+        ):
+            raise QueryRejectedError("unknown target, stage, or diagnostic budget")
+        config_state = self._config_status()
+        counters = self._metrics.snapshot()
+        response = common.DiagnoseResponse()
+        for name in stages:
+            if name == "configuration":
+                status = "PASS" if config_state == "READY" else "FAIL"
+                detail = config_state
+                evidence = [common.Evidence(name="configuration_status", value=config_state)]
+            elif name == "ingestion":
+                recovering = self._consumer.recovering
+                status = "UNKNOWN"
+                detail = (
+                    "Kafka replay recovery has not settled"
+                    if recovering
+                    else "Ingestion counters observable; delivery not actively probed"
+                )
+                evidence = [
+                    common.Evidence(name="buffer_rows", value=str(counters.buffer_rows)),
+                    common.Evidence(
+                        name="confirmed_records", value=str(counters.confirmed_records)
+                    ),
+                ]
+            else:
+                status = "UNKNOWN"
+                detail = (
+                    "Kafka broker connectivity not actively probed"
+                    if name == "kafka"
+                    else "TDengine read/write health not actively probed"
+                )
+                evidence = []
+            stage = response.stages.add(
+                stage=name,
+                status=status,
+                duration_ms=0,
+                message=detail,
+                source="storage-process",
+                evidence=evidence,
+            )
+            stage.observed_at.FromDatetime(datetime.now(UTC))
+        response.overall_status = (
+            "DEGRADED"
+            if any(stage.status == "FAIL" for stage in response.stages)
+            else "UNKNOWN"
+            if any(stage.status == "UNKNOWN" for stage in response.stages)
+            else "HEALTHY"
+        )
+        response.limitations.append(
+            "Process-local diagnostics do not confirm broker or database availability"
+        )
+        return response
 
     @guarded
     async def QuerySamples(
@@ -406,60 +697,85 @@ class StorageServicer(rpc.StorageServiceServicer, common_rpc.CommonServiceServic
         request: pb.QuerySamplesRequest,
         context: grpc.aio.ServicerContext[Any, Any],
     ) -> pb.QuerySamplesResponse:
-        self._auth.require(context, permission="storage.read", farm=request.filter.wind_farm_id)
-        filter_ = _filter(request.filter)
-        page = await self._query.query(
-            filter_,
+        """Return pinned device-wide schema groups without legacy narrow samples."""
+        source = request.filter
+        self._auth.require(
+            context,
+            permission="storage.read",
+            farm=source.wind_farm_id if request.HasField("filter") else None,
+        )
+        if not request.HasField("filter"):
+            raise QueryRejectedError("Storage query filter is required")
+        if self._consumer.recovering:
+            raise HistoryReplayUnavailableError("Storage Kafka replay is not settled")
+        selector = _wide_selector(source)
+        level = selector.data_level
+        page = await self._grouped_query.query(
+            selector=selector,
             page_size=request.page_size or 200,
             page_token=request.page_token,
         )
-        reply = pb.QuerySamplesResponse(
+        if self._consumer.recovering:
+            raise HistoryReplayUnavailableError("Storage Kafka replay began during query")
+        response = pb.QuerySamplesResponse(
             next_page_token=page.next_page_token, complete=page.complete
         )
-        for row in page.rows:
-            farm, device_type, device_id, table_id, level, _ = row.identity
-            if farm != filter_.wind_farm_id or level != filter_.data_level.value:
-                raise TDengineSchemaConflictError("history identity disagrees with query")
-            unit = await self._point_tables.get_unit(
-                point_table_id=table_id,
-                point_id=row.point_id,
-                business_point_id=row.business_point_id,
-                data_level=filter_.data_level,
+        for family in page.groups:
+            if (
+                selector.schema_fingerprint
+                and family.schema.fingerprint != selector.schema_fingerprint
+            ):
+                raise TDengineSchemaConflictError("grouped query schema fingerprint mismatch")
+            group = response.groups.add(
+                wind_farm_id=family.identity.wind_farm_id,
+                device_id=family.identity.device_id,
+                device_type=family.device_type,
+                point_table_id=family.schema.point_table_id,
+                data_level=source.data_level,
+                schema_fingerprint=family.schema.fingerprint,
             )
-            sample = reply.items.add(
-                wind_farm_id=farm,
-                device_type=device_type,
-                device_id=device_id,
-                point_table_id=table_id,
-                point_id=row.point_id,
-                business_point_id=row.business_point_id,
-                sample_id=row.sample_id,
-                data_level=request.filter.data_level,
-                value_kind=row.value_kind,
-                quality=row.quality,
-                unit=unit,
-                logical_key=row.logical_key,
-                content_sha256=row.content_sha256,
+            columns = {column.point_id: column for column in family.schema.columns}
+            for point_id in family.point_ids:
+                column = columns[point_id]
+                (
+                    source_id,
+                    business_id,
+                    native_type,
+                    unit,
+                ) = await self._point_tables.get_wide_column_metadata(
+                    point_table_id=family.schema.point_table_id,
+                    physical_point_id=point_id,
+                    data_level=level,
+                )
+                group.columns.add(
+                    point_id=source_id,
+                    business_point_id=business_id,
+                    unit=unit,
+                    data_type=native_type,
+                    physical_name=column.column_name,
+                )
+            for row in family.rows:
+                if len(row.points) != len(family.point_ids):
+                    raise TDengineSchemaConflictError("incomplete physical row")
+                result = group.rows.add()
+                result.sample_time.CopyFrom(_date(row.sample_time_us))
+                qualities: list[int] = []
+                for expected, (point_id, value, quality) in zip(
+                    family.point_ids, row.points, strict=True
+                ):
+                    if point_id != expected:
+                        raise TDengineSchemaConflictError("wide point ordering mismatch")
+                    qualities.append(int(quality))
+                    typed = result.values.add()
+                    _set_wide_value(typed, value, columns[point_id].sql_type)
+                result.quality = pack_quality_bitmap(qualities)
+        if response.ByteSize() > 4 * 1024 * 1024:
+            await context.abort(
+                grpc.StatusCode.RESOURCE_EXHAUSTED,
+                "Storage grouped query response exceeds 4 MiB",
             )
-            sample.sample_time.CopyFrom(_date(row.ts_us))
-            sample.publish_time.CopyFrom(_date(row.publish_time_us))
-            if row.receive_time_us is not None:
-                sample.receive_time.CopyFrom(_date(row.receive_time_us))
-            if row.value_kind == pb.STORAGE_VALUE_KIND_INT64:
-                sample.value_i64 = int(cast(int, row.value))
-            elif row.value_kind == pb.STORAGE_VALUE_KIND_UINT64:
-                sample.value_u64 = int(cast(int, row.value))
-            elif row.value_kind == pb.STORAGE_VALUE_KIND_DOUBLE:
-                sample.value_f64 = float(cast(int | float, row.value))
-            elif row.value_kind == pb.STORAGE_VALUE_KIND_BOOL:
-                sample.value_bool = bool(row.value)
-            elif row.value_kind == pb.STORAGE_VALUE_KIND_TEXT:
-                sample.value_text = str(row.value)
-            elif row.value_kind == pb.STORAGE_VALUE_KIND_BYTES:
-                sample.payload_bytes = bytes(cast(bytes, row.value))
-            elif row.value_kind != pb.STORAGE_VALUE_KIND_MISSING:
-                raise TDengineSchemaConflictError("unknown stored value kind")
-        return reply
+            raise AssertionError("abort must terminate RPC") from None
+        return response
 
     @guarded
     async def QueryAggregates(
@@ -467,221 +783,87 @@ class StorageServicer(rpc.StorageServiceServicer, common_rpc.CommonServiceServic
         request: pb.QueryAggregatesRequest,
         context: grpc.aio.ServicerContext[Any, Any],
     ) -> pb.QueryAggregatesResponse:
-        self._auth.require(context, permission="storage.read", farm=request.filter.wind_farm_id)
-        filter_ = _filter(request.filter)
-        if request.aggregation not in (
-            pb.STORAGE_AGGREGATION_COUNT,
-            pb.STORAGE_AGGREGATION_MIN,
-            pb.STORAGE_AGGREGATION_MAX,
-            pb.STORAGE_AGGREGATION_AVG,
-        ):
-            raise QueryRejectedError("aggregation must select count/min/max/avg")
-        if not filter_.device_type:
-            raise QueryRejectedError("aggregation requires an explicit device_type")
-        if not filter_.device_id or not filter_.point_table_id:
-            raise QueryRejectedError("aggregation requires one device and one PointTable")
-        if request.window_ms == 0 or request.window_ms > 31 * 86400000:
-            raise QueryRejectedError("aggregation window must be 1ms..31 days")
-        page_size = request.page_size or 200
-        if not 1 <= page_size <= self._config.query.max_page_size:
-            raise QueryRejectedError("aggregate page_size exceeds configured bound")
-        snapshot_id, start_index = self._decode_aggregate_cursor(request, filter_)
-        if snapshot_id:
-            cached = self._aggregate_snapshots.get(snapshot_id)
-            if (
-                cached is None
-                or cached[0] < time.time()
-                or (cached[1] != self._aggregate_fingerprint(request, filter_))
-            ):
-                raise QueryRejectedError("aggregate snapshot expired or unavailable")
-            return self._aggregate_page(
-                request, filter_, snapshot_id, cached[2], start_index, page_size
-            )
-        # This bounded implementation never returns a partial aggregate as complete.
-        # If the record budget is exceeded, callers must narrow the time window.
-        result: dict[tuple[int, str, str, str, str], list[float]] = {}
-        counts: dict[tuple[int, str, str, str, str], tuple[int, int]] = {}
-        offset = ""
-        scanned = 0
-        while True:
-            page = await self._query.query(filter_, page_size=1000, page_token=offset)
-            for row in page.rows:
-                scanned += 1
-                if scanned > 10000:
-                    await context.abort(
-                        grpc.StatusCode.RESOURCE_EXHAUSTED,
-                        "narrow the aggregate query window",
-                    )
-                key = (
-                    (row.ts_us // (request.window_ms * 1000)) * (request.window_ms * 1000),
-                    row.point_id,
-                    row.business_point_id,
-                    row.identity[3],
-                    row.identity[2],
-                )
-                valid, missing = counts.get(key, (0, 0))
-                if row.value_kind == pb.STORAGE_VALUE_KIND_MISSING:
-                    missing += 1
-                elif row.quality == "good":
-                    if row.value_kind not in (
-                        pb.STORAGE_VALUE_KIND_INT64,
-                        pb.STORAGE_VALUE_KIND_UINT64,
-                        pb.STORAGE_VALUE_KIND_DOUBLE,
-                    ):
-                        raise QueryRejectedError("aggregate includes a nonnumeric sample")
-                    numeric = float(cast(int | float, row.value))
-                    if (
-                        row.value_kind != pb.STORAGE_VALUE_KIND_DOUBLE
-                        and abs(int(cast(int, row.value))) > 2**53
-                    ):
-                        raise QueryRejectedError("aggregate would lose integer precision")
-                    result.setdefault(key, []).append(numeric)
-                    valid += 1
-                counts[key] = (valid, missing)
-            if page.complete:
-                break
-            offset = page.next_page_token
-        ordered = sorted(counts)
-        if start_index > len(ordered):
-            raise QueryRejectedError("aggregate cursor is beyond available results")
-        response = pb.QueryAggregatesResponse()
-        for key in ordered:
-            begin, point_id, business_id, table_id, _device_id = key
-            good_count, missing_count = counts[key]
-            item = response.items.add(
-                point_id=point_id,
-                business_point_id=business_id,
-                point_table_id=table_id,
-                data_level=request.filter.data_level,
-                good_count=good_count,
-                missing_count=missing_count,
-            )
-            item.window_start.CopyFrom(_date(begin))
-            item.window_end.CopyFrom(_date(begin + request.window_ms * 1000))
-            item.unit = await self._point_tables.get_unit(
-                point_table_id=table_id,
-                point_id=point_id,
-                business_point_id=business_id,
-                data_level=filter_.data_level,
-            )
-            values = result.get(key, [])
-            if request.aggregation == pb.STORAGE_AGGREGATION_COUNT:
-                item.result = float(good_count)
-            elif values:
-                import math
-
-                if request.aggregation == pb.STORAGE_AGGREGATION_MIN:
-                    item.result = min(values)
-                elif request.aggregation == pb.STORAGE_AGGREGATION_MAX:
-                    item.result = max(values)
-                else:
-                    item.result = math.fsum(values) / len(values)
-        if len(response.items) <= page_size:
-            return response
-        # Materialize one bounded immutable result, preventing later Kafka
-        # backfill from changing page membership or previously computed sums.
-        rows = tuple(item.SerializeToString() for item in response.items)
-        snapshot_bytes = sum(map(len, rows))
-        if snapshot_bytes > _AGGREGATE_SNAPSHOT_MAX_BYTES:
-            raise QueryRejectedError("aggregate snapshot exceeds memory budget")
-        now = time.time()
-        self._aggregate_snapshots = {
-            key: value for key, value in self._aggregate_snapshots.items() if value[0] > now
-        }
-        cached_bytes = sum(sum(map(len, value[2])) for value in self._aggregate_snapshots.values())
-        while self._aggregate_snapshots and (
-            len(self._aggregate_snapshots) >= _AGGREGATE_SNAPSHOT_MAX_ENTRIES
-            or cached_bytes + snapshot_bytes > _AGGREGATE_SNAPSHOT_MAX_BYTES
-        ):
-            oldest = min(
-                self._aggregate_snapshots, key=lambda key: self._aggregate_snapshots[key][0]
-            )
-            cached_bytes -= sum(map(len, self._aggregate_snapshots[oldest][2]))
-            del self._aggregate_snapshots[oldest]
-        snapshot_id = uuid.uuid4().hex
-        self._aggregate_snapshots[snapshot_id] = (
-            now + 900,
-            self._aggregate_fingerprint(request, filter_),
-            rows,
+        """Aggregate each pinned version independently with explicit Quality counts."""
+        source = request.filter
+        self._auth.require(
+            context,
+            permission="storage.read",
+            farm=source.wind_farm_id if request.HasField("filter") else None,
         )
-        return self._aggregate_page(request, filter_, snapshot_id, rows, 0, page_size)
-
-    def _aggregate_page(
-        self,
-        request: pb.QueryAggregatesRequest,
-        filter_: HistoryFilter,
-        snapshot_id: str,
-        rows: tuple[bytes, ...],
-        index: int,
-        page_size: int,
-    ) -> pb.QueryAggregatesResponse:
-        if index >= len(rows):
-            raise QueryRejectedError("aggregate cursor is beyond the snapshot")
-        response = pb.QueryAggregatesResponse()
-        for row in rows[index : index + page_size]:
-            response.items.add().ParseFromString(row)
-        if index + page_size < len(rows):
-            response.next_page_token = self._encode_aggregate_cursor(
-                request, filter_, snapshot_id, index + page_size
+        if not request.HasField("filter"):
+            raise QueryRejectedError("Storage aggregation filter is required")
+        if self._consumer.recovering:
+            raise HistoryReplayUnavailableError("Storage Kafka replay is not settled")
+        selector = _wide_selector(source)
+        operations = {
+            pb.STORAGE_AGGREGATION_COUNT: "count",
+            pb.STORAGE_AGGREGATION_MIN: "min",
+            pb.STORAGE_AGGREGATION_MAX: "max",
+            pb.STORAGE_AGGREGATION_AVG: "avg",
+        }
+        operation = operations.get(request.aggregation)
+        if operation is None:
+            raise QueryRejectedError("Storage aggregate requires count/min/max/avg")
+        page = await self._grouped_query.aggregate(
+            selector=selector,
+            operation=operation,
+            window_ms=request.window_ms,
+            page_size=request.page_size or 200,
+            page_token=request.page_token,
+        )
+        if self._consumer.recovering:
+            raise HistoryReplayUnavailableError("Storage replay began during aggregation")
+        response = pb.QueryAggregatesResponse(
+            next_page_token=page.next_page_token, complete=page.complete
+        )
+        for family in page.groups:
+            physical = {column.point_id: column for column in family.schema.columns}
+            for row in family.rows:
+                column = physical[row.point_id]
+                (
+                    source_id,
+                    business_id,
+                    native_type,
+                    unit,
+                ) = await self._point_tables.get_wide_column_metadata(
+                    point_table_id=family.schema.point_table_id,
+                    physical_point_id=row.point_id,
+                    data_level=selector.data_level,
+                )
+                item = response.items.add(
+                    wind_farm_id=family.identity.wind_farm_id,
+                    device_id=family.identity.device_id,
+                    point_table_id=family.schema.point_table_id,
+                    data_level=source.data_level,
+                    schema_fingerprint=family.schema.fingerprint,
+                    good_count=row.good_count,
+                    missing_count=row.missing_count,
+                    valid_count=row.valid_count,
+                )
+                item.window_start.CopyFrom(_date(row.start_us))
+                item.window_end.CopyFrom(_date(row.end_us))
+                item.column.CopyFrom(
+                    pb.StorageColumn(
+                        point_id=source_id,
+                        business_point_id=business_id,
+                        unit=unit,
+                        data_type=native_type,
+                        physical_name=column.column_name,
+                    )
+                )
+                if row.result_kind == 1:
+                    item.result.value_i64 = int(cast(int, row.result))
+                elif row.result_kind == 2:
+                    item.result.value_u64 = int(cast(int, row.result))
+                elif row.result_kind == 3:
+                    item.result.value_f64 = float(cast(float, row.result))
+        if response.ByteSize() > 4 * 1024 * 1024:
+            await context.abort(
+                grpc.StatusCode.RESOURCE_EXHAUSTED,
+                "Storage grouped aggregates exceed 4 MiB",
             )
+            raise AssertionError("abort must terminate RPC") from None
         return response
-
-    def _aggregate_fingerprint(
-        self, request: pb.QueryAggregatesRequest, filter_: HistoryFilter
-    ) -> str:
-        payload = json.dumps(
-            [filter_.fingerprint(), request.aggregation, request.window_ms],
-            separators=(",", ":"),
-        ).encode()
-        return hashlib.sha256(payload).hexdigest()
-
-    def _encode_aggregate_cursor(
-        self,
-        request: pb.QueryAggregatesRequest,
-        filter_: HistoryFilter,
-        snapshot_id: str,
-        index: int,
-    ) -> str:
-        data = json.dumps(
-            [
-                self._aggregate_fingerprint(request, filter_),
-                snapshot_id,
-                index,
-                int(time.time()) + 900,
-            ],
-            separators=(",", ":"),
-        ).encode()
-        signature = hmac.digest(self._secret, data, "sha256")
-        return base64.urlsafe_b64encode(signature + data).decode("ascii")
-
-    def _decode_aggregate_cursor(
-        self, request: pb.QueryAggregatesRequest, filter_: HistoryFilter
-    ) -> tuple[str, int]:
-        if not request.page_token:
-            return "", 0
-        if len(request.page_token) > 4096:
-            raise QueryRejectedError("aggregate cursor exceeds 4 KiB")
-        try:
-            packed = base64.b64decode(request.page_token.encode(), altchars=b"-_", validate=True)
-            signature, raw = packed[:32], packed[32:]
-            if len(signature) != 32 or not hmac.compare_digest(
-                signature, hmac.digest(self._secret, raw, "sha256")
-            ):
-                raise QueryRejectedError("aggregate cursor signature invalid")
-            identity, snapshot_id, index, expires = json.loads(raw)
-            if (
-                identity != self._aggregate_fingerprint(request, filter_)
-                or not isinstance(snapshot_id, str)
-                or len(snapshot_id) != 32
-                or type(index) is not int
-                or index < 0
-                or type(expires) is not int
-                or expires < time.time()
-            ):
-                raise QueryRejectedError("aggregate cursor expired or bound to another request")
-            return snapshot_id, index
-        except (ValueError, KeyError, TypeError, UnicodeDecodeError) as exc:
-            raise QueryRejectedError("aggregate cursor malformed") from exc
 
     @guarded
     async def CreateExport(
@@ -689,17 +871,25 @@ class StorageServicer(rpc.StorageServiceServicer, common_rpc.CommonServiceServic
         request: pb.CreateExportRequest,
         context: grpc.aio.ServicerContext[Any, Any],
     ) -> pb.StorageTask:
+        """Create one idempotent export spanning pinned physical schema families."""
+        source = request.filter
         owner = self._auth.require(
-            context, permission="storage.export", farm=request.filter.wind_farm_id
+            context,
+            permission="storage.export",
+            farm=source.wind_farm_id if request.HasField("filter") else None,
         )
-        filter_ = _filter(request.filter)
-        record = await self._jobs.create_export(
+        if not request.HasField("filter"):
+            raise QueryRejectedError("Storage export filter is required")
+        selector = _wide_selector(source)
+        if self._consumer.recovering:
+            raise HistoryReplayUnavailableError("Storage history is unavailable during replay")
+        record = await self._jobs.create_grouped_export(
             request_id=request.request_id,
-            filter_=filter_,
+            selector=selector,
             export_format=request.export_format,
             owner_id=owner,
         )
-        return _task(record)
+        return await self._export_task_response(record)
 
     @guarded
     async def GetExportTask(
@@ -712,7 +902,7 @@ class StorageServicer(rpc.StorageServiceServicer, common_rpc.CommonServiceServic
         if record is None:
             await context.abort(grpc.StatusCode.NOT_FOUND, "export task not visible")
         self._auth.require(context, permission="storage.export", farm=record.wind_farm_id)
-        return _task(record)
+        return await self._export_task_response(record)
 
     @guarded
     async def CreateBackup(
@@ -721,6 +911,11 @@ class StorageServicer(rpc.StorageServiceServicer, common_rpc.CommonServiceServic
         context: grpc.aio.ServicerContext[Any, Any],
     ) -> pb.StorageTask:
         self._auth.require(context, permission="storage.backup", farm=request.wind_farm_id)
+        if self._consumer.recovering:
+            await context.abort(
+                grpc.StatusCode.UNAVAILABLE,
+                "Storage history is unavailable during Kafka replay reconciliation",
+            )
         if not self._config.backup.enabled:
             await context.abort(
                 grpc.StatusCode.FAILED_PRECONDITION,
@@ -734,7 +929,7 @@ class StorageServicer(rpc.StorageServiceServicer, common_rpc.CommonServiceServic
                 context, permission="storage.backup", farm=request.wind_farm_id
             ),
         )
-        return _task(record)
+        return await self._backup_task_response(record)
 
     @guarded
     async def GetBackupTask(
@@ -747,7 +942,7 @@ class StorageServicer(rpc.StorageServiceServicer, common_rpc.CommonServiceServic
         if record is None:
             await context.abort(grpc.StatusCode.NOT_FOUND, "backup task not visible")
         self._auth.require(context, permission="storage.backup", farm=record.wind_farm_id)
-        return _task(record)
+        return await self._backup_task_response(record)
 
     @guarded
     async def GetStorageStats(
@@ -762,24 +957,33 @@ class StorageServicer(rpc.StorageServiceServicer, common_rpc.CommonServiceServic
             global_scope=True,
         )
         counters = self._metrics.snapshot()
+        state = "REPLAYING" if self._consumer.recovering else self._config_status()
         response = pb.GetStorageStatsResponse(
-            service_state=self._config_status(),
+            service_state=state,
             persisted_points_total=counters.persisted_points,
+            persisted_rows_total=counters.persisted_rows,
+            confirmed_records_total=counters.confirmed_records,
+            buffer_rows=counters.buffer_rows,
+            buffer_bytes=counters.buffer_bytes,
+            replay_in_progress=self._consumer.recovering,
             write_unknown_total=counters.write_unknown,
             schema_conflicts_total=counters.schema_conflicts,
-            active_queries=self._query.active_queries,
+            active_queries=self._wide_query.active_queries,
             active_exports=self._jobs.active_exports,
             active_backups=self._jobs.active_backups,
         )
         for item in await self._consumer.snapshot_progress():
-            response.partitions.add(
+            progress = response.partitions.add(
                 topic=item[0],
                 partition=item[1],
                 committed_next_offset=item[2],
                 last_confirmed_offset=item[3],
                 lag=item[4],
                 block_reason=item[5],
+                assignment_epoch=item[7],
             )
+            if item[6] is not None:
+                progress.blocked_offset = item[6]
         if response.service_state == "READY" and (
             any(item.block_reason for item in response.partitions)
             or self._metadata.list_blocked(page_size=1)
@@ -800,13 +1004,14 @@ class StorageServicer(rpc.StorageServiceServicer, common_rpc.CommonServiceServic
             raise QueryRejectedError("blocked partition page_size must be 1..1000")
         after = self._decode_blocked_cursor(request.page_token)
         rows = self._metadata.list_blocked(page_size=size + 1, after=after)
-        result = pb.ListBlockedPartitionsResponse()
+        result = pb.ListBlockedPartitionsResponse(complete=len(rows) <= size)
         for topic, partition, offset, reason in rows[:size]:
             result.items.add(
                 topic=topic,
                 partition=partition,
                 committed_next_offset=offset,
                 last_confirmed_offset=offset - 1,
+                blocked_offset=offset,
                 block_reason=reason,
             )
         if len(rows) > size:
@@ -872,7 +1077,9 @@ def build_storage_grpc_server(
     *,
     config: StorageConfig,
     metadata: MetadataStore,
-    query: HistoryQueryService,
+    wide_query: WideHistoryQueryService,
+    wide_aggregation: WideAggregationService,
+    grouped_query: WideGroupedHistoryService,
     jobs: AsyncStorageTasks,
     point_tables: ConfigurationPointTableResolver,
     consumer: KafkaStorageConsumer,
@@ -880,6 +1087,7 @@ def build_storage_grpc_server(
     config_status: Callable[[], str],
     metrics: StorageRuntimeMetrics,
     config_revisions: Callable[[], tuple[str, str]] | None = None,
+    config_snapshot: StorageBundleSnapshot | None = None,
 ) -> grpc.aio.Server:
     """Build but do not start the service; outer runtime manages lifecycle."""
     server = grpc.aio.server(
@@ -893,7 +1101,9 @@ def build_storage_grpc_server(
     servicer = StorageServicer(
         config=config,
         metadata=metadata,
-        query=query,
+        wide_query=wide_query,
+        wide_aggregation=wide_aggregation,
+        grouped_query=grouped_query,
         jobs=jobs,
         point_tables=point_tables,
         consumer=consumer,
@@ -901,6 +1111,7 @@ def build_storage_grpc_server(
         config_status=config_status,
         metrics=metrics,
         config_revisions=config_revisions,
+        config_snapshot=config_snapshot,
     )
     rpc.add_StorageServiceServicer_to_server(servicer, server)
     common_rpc.add_CommonServiceServicer_to_server(servicer, server)

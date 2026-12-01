@@ -21,7 +21,7 @@ from storage_service.application.config import (
     DeviceModel,
     StorageConfig,
 )
-from storage_service.application.ingestion import ConfigHistoryUnavailableError
+from storage_service.application.ingestion_contract import ConfigHistoryUnavailableError
 from storage_service.infrastructure.adapters.outbound.configuration_grpc import StorageBundle
 
 
@@ -76,6 +76,19 @@ class StorageBundleSnapshot:
 
     def load_target(self) -> StorageBundle:
         return self._load_at(self._pending_path)
+
+    def export_accepted(self) -> tuple[StorageBundle, bytes]:
+        """Return the digest-verified accepted manifest, never an unchecked file."""
+        bundle = self.load()
+        return bundle, self._encode(bundle)
+
+    def export_target(self) -> tuple[StorageBundle, bytes]:
+        """Return only a pending target newer than the verified active closure."""
+        accepted = self.load()
+        bundle = self.load_target()
+        if bundle.revision_id <= accepted.revision_id:
+            raise ConfigHistoryUnavailableError("no unactivated Storage target is available")
+        return bundle, self._encode(bundle)
 
     def _store_at(self, path: Path, bundle: StorageBundle) -> None:
         if bundle.revision_id <= 0 or not bundle.point_table_versions or not bundle.device_bindings:

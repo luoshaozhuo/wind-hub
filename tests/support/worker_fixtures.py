@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 
 from tests.commander.grpc_harness import Pki
+from tests.support.commander_mtls import commander_client_env
 from tests.support.process import CollectorProcess, start_collector, start_commander
 from tests.support.wait import wait_commander_ready, wait_grpc_ready
 
@@ -64,14 +65,15 @@ def commander_factory(
         grpc_port: int,
         pki: Pki,
     ) -> CollectorProcess:
-        proc = start_commander(service_config, grpc_port=grpc_port, log_dir=tmp_path)
+        credentials = commander_client_env(pki)
+        proc = start_commander(
+            service_config, grpc_port=grpc_port, log_dir=tmp_path, env_extra=credentials
+        )
         started.append(proc)
         try:
             await wait_commander_ready(
                 proc.grpc_target,
-                ca_cert=pki.ca_cert,
-                client_cert=pki.cert("ops"),
-                client_key=pki.key("ops"),
+                bearer_token=credentials["WIND_HUB_COMMANDER_TOKEN"],
             )
         except BaseException:
             proc.kill_tree()

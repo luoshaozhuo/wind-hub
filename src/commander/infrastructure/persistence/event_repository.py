@@ -276,6 +276,22 @@ class EventRepository:
             rows = self._db.execute("SELECT device_id FROM recovery_blocks").fetchall()
             return frozenset(str(row[0]) for row in rows)
 
+    def unknown_commands_for_device(self, device_id: str) -> tuple[str, ...]:
+        """Return historical UNKNOWN command identities requiring isolation proof."""
+        with self._lock:
+            if not self.operational:
+                raise RepositoryError("command journal is unavailable")
+            rows = self._db.execute(
+                "SELECT DISTINCT accepted.command_id FROM command_events AS accepted "
+                "JOIN command_events AS terminal ON "
+                "terminal.command_id = accepted.command_id "
+                "WHERE accepted.event_type='ACCEPTED' AND accepted.device_id=? "
+                "AND terminal.event_type='COMPLETED' AND terminal.state='UNKNOWN' "
+                "ORDER BY accepted.command_id",
+                (device_id,),
+            ).fetchall()
+            return tuple(str(row[0]) for row in rows)
+
     def latest_receive_seq(self) -> int:
         with self._lock:
             row = self._db.execute(

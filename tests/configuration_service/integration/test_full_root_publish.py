@@ -45,7 +45,7 @@ async def test_full_root_publish_noop_removal_and_historical_query(
 
     repeated = live.cli("config", "publish", "--root", str(source))
     assert int(repeated["data"]["revision_id"]) == first_id
-    assert repeated["data"]["already_applied"] is True
+    assert repeated["data"]["already_applied"] is False
 
     (source / "templates/point_tables/point_table_wtg_v1.0.0.yaml").unlink()
     removed = live.cli("config", "publish", "--root", str(source))

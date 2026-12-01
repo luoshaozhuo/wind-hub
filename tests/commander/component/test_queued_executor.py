@@ -461,3 +461,46 @@ async def test_quiesce_drains_device_then_rejects_with_reloading_error(control) 
     results = await _drain(executor, again)
     assert results[0].state is CommandState.SUCCEEDED
     await executor.close()
+
+
+async def test_same_request_id_across_callers_are_independent(control) -> None:
+    session = FakeSession()
+    executor = build_executor(control, {"WT01": session})
+    try:
+        first = await executor.accept(
+            [make_spec("p1")], request_id="shared-req", caller_id="caller-a"
+        )
+        second = await executor.accept(
+            [make_spec("p2")], request_id="shared-req", caller_id="caller-b"
+        )
+        results = await _drain(executor, first + second)
+    finally:
+        await executor.close()
+    # Distinct callers reusing the same request_id are independent requests,
+    # never merged, deduplicated or rejected as a duplicate.
+    assert [r.state for r in results] == [CommandState.SUCCEEDED, CommandState.SUCCEEDED]
+    assert sorted(session.one_calls) == ["p1", "p2"]
+
+
+async def test_global_pending_distinguishes_callers_with_same_request_id(control) -> None:
+    sessions = {
+        "WT01": FakeSession(write_delay=0.3),
+        "WT02": FakeSession(write_delay=0.3),
+        "WT03": FakeSession(write_delay=0.3),
+    }
+    executor = build_executor(control, sessions, max_queued_batches_global=2)
+    try:
+        await executor.accept(
+            [make_spec("p1", device="WT01")], request_id="shared-req", caller_id="caller-a"
+        )
+        await executor.accept(
+            [make_spec("p2", device="WT02")], request_id="shared-req", caller_id="caller-b"
+        )
+        # A third distinct (caller, request) must exhaust the global budget even
+        # though it reuses the same request_id string.
+        with pytest.raises(OverflowError):
+            await executor.accept(
+                [make_spec("p3", device="WT03")], request_id="shared-req", caller_id="caller-c"
+            )
+    finally:
+        await executor.close()

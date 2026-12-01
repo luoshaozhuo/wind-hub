@@ -388,7 +388,7 @@ class CommonRpc(common_pb2_grpc.CommonServiceServicer):
     async def GetServiceInfo(self, request: Any, context: Any) -> Any:
         await self._boundary.require(context, "query")
         response = common_pb2.GetServiceInfoResponse(
-            service_id="commander",
+            service_id=self._boundary.service.config_manager.active_settings.service_id,
             process_role="control",
             software_version=_software_version(),
             contract_version="v1",
@@ -408,7 +408,13 @@ class CommonRpc(common_pb2_grpc.CommonServiceServicer):
                     self._boundary.service.target_revision != self._boundary.service.active_revision
                     and self._boundary.service.target_revision
                 )
-                else ("HEALTHY" if health.ready else health.state.value)
+                else (
+                    "HEALTHY"
+                    if health.ready
+                    else "DEGRADED"
+                    if health.state.value == "READY"
+                    else health.state.value
+                )
             ),
             dependencies=[
                 common_pb2.DependencyHealth(name=name, health="HEALTHY" if healthy else "DEGRADED")

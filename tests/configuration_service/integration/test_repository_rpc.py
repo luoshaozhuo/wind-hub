@@ -224,7 +224,8 @@ async def test_repository_rpc_success_matrix(live: LiveConfiguration) -> None:
         )
         assert stats.version_count == 3
         assert stats.revision_count == 6
-        assert stats.db_schema_version == 2
+        # v2→v3 Service schema 兼容迁移后台账版本为 3（与 schema.SCHEMA_VERSION 同源）。
+        assert stats.db_schema_version == 3
         assert stats.HasField("db_file_bytes")
         backup = await repository.CreateBackup(
             pb.CreateBackupRequest(request_id="rpc-backup", label="integration"),

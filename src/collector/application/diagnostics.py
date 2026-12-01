@@ -27,6 +27,9 @@ class PublisherEvidence(Protocol):
         device_type: str,
         point_table_id: str,
         task_id: str,
+        device_config_id: str,
+        sample_time: datetime,
+        expected_point_ids: tuple[str, ...],
     ) -> None: ...
 
 
@@ -84,7 +87,9 @@ class CollectorDiagnostics:
             detail = "not evaluated"
             code = ""
             evidence: list[tuple[str, str]] = []
-            if name not in self.SUPPORTED:
+            if time.monotonic() >= deadline:
+                detail = "diagnostic deadline expired"
+            elif name not in self.SUPPORTED:
                 detail = "unknown diagnostic stage"
             elif name == "BOUNDARY":
                 status, detail = "PASS", "Collector evidence is not Sink persistence"
@@ -191,6 +196,9 @@ class CollectorDiagnostics:
                                     device_type=worker.plan.device_type,
                                     point_table_id=worker.plan.point_table_id,
                                     task_id=worker.plan.task_id,
+                                    device_config_id=worker.plan.device_config_id,
+                                    sample_time=datetime.now(UTC),
+                                    expected_point_ids=tuple(worker.plan.point_table.points),
                                 )
                             except (ValueError, TypeError) as exc:
                                 encoding_failed = True
@@ -214,6 +222,11 @@ class CollectorDiagnostics:
                                 ("encoded_points", str(encoded)),
                             )
                         )
+            # A probe settling after the caller's budget is not evidence of
+            # failure or success within that budget.
+            if time.monotonic() >= deadline and status != "NOT_RUN":
+                status, detail, code = "NOT_RUN", "diagnostic deadline expired", ""
+                evidence.clear()
             if status in {"FAIL", "UNKNOWN", "NOT_RUN"} and not code:
                 code = status
             results.append(

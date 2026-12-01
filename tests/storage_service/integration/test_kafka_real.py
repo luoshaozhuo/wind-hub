@@ -14,7 +14,7 @@ from aiokafka import AIOKafkaProducer, TopicPartition
 from aiokafka.admin import AIOKafkaAdminClient, NewTopic
 
 from storage_service.application.config import load_storage_config
-from storage_service.application.ingestion import KafkaRecord
+from storage_service.application.ingestion_contract import KafkaRecord
 from storage_service.application.metrics import StorageRuntimeMetrics
 from storage_service.application.offsets import PartitionOffsets
 from storage_service.infrastructure.adapters.outbound.kafka_consumer import KafkaStorageConsumer
@@ -103,7 +103,7 @@ async def test_commit_timeout_replay_restart_and_rebalance_recovery(tmp_path: Pa
         await producer.start()
         await producer.send_and_wait(topic, b'{"record":0}', key=b"farm:collector:device")
         base = load_storage_config(
-            (ROOT / "configs/services/service_storage-main_v1.1.0.yaml").read_bytes()
+            (ROOT / "configs/services/service_storage-main_v2.0.0.yaml").read_bytes()
         )
         config = base.model_copy(
             update={
@@ -141,6 +141,9 @@ async def test_commit_timeout_replay_restart_and_rebalance_recovery(tmp_path: Pa
         assert ingestion.calls == [0]
         await asyncio.to_thread(stack.unpause, "kafka")
         await _wait_offset(admin, group, tp, 1)
+        async with asyncio.timeout(5):
+            while len(ingestion.calls) < 2:
+                await asyncio.sleep(0.01)
         assert ingestion.calls[:2] == [0, 0]
 
         # A real broker restart forces coordinator discovery and a new group

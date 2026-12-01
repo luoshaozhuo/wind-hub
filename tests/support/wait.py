@@ -93,27 +93,22 @@ async def wait_grpc_ready(target: str, *, timeout: float = 30.0) -> str:
 async def wait_commander_ready(
     target: str,
     *,
-    ca_cert: bytes,
-    client_cert: bytes,
-    client_key: bytes,
+    bearer_token: str,
     timeout: float = 30.0,
 ) -> str:
-    """以真实双向 TLS 身份调用 GetServiceStatus，拒绝明文探针伪就绪。"""
+    """以真实 Bearer 身份调用 loopback Commander GetServiceStatus。"""
 
     async def _probe() -> str | None:
         import grpc
 
         from contracts import common_pb2, common_pb2_grpc
 
-        credentials = grpc.ssl_channel_credentials(
-            root_certificates=ca_cert,
-            private_key=client_key,
-            certificate_chain=client_cert,
-        )
-        channel = grpc.aio.secure_channel(target, credentials)
+        channel = grpc.aio.insecure_channel(target)
         try:
             status = await common_pb2_grpc.CommonServiceStub(channel).GetServiceStatus(
-                common_pb2.Empty(), timeout=2.0
+                common_pb2.Empty(),
+                timeout=2.0,
+                metadata=(("authorization", f"Bearer {bearer_token}"),),
             )
             return status.health or None
         except grpc.aio.AioRpcError as exc:

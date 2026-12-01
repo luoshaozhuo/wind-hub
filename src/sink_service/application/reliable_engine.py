@@ -87,7 +87,7 @@ class ReliableDeliveryEngine:
         """Implemented by the JetStream metadata adapter."""
         raise NotImplementedError
 
-    async def _encode_kafka_points(
+    async def _encode_kafka_wide(
         self, batch: SampleBatch, items: tuple[SampleItem, ...]
     ) -> tuple[bytes, ...]:
         """Implemented by the Kafka output serialization adapter."""
@@ -120,7 +120,11 @@ class ReliableDeliveryEngine:
         items: tuple[SampleItem, ...],
     ) -> tuple[bytes, ...]:
         """Keep source ownership while a historical mapping is fetched and verified."""
-        task = asyncio.create_task(self._encode_kafka_points(batch, items))
+        if self._data_level != "business":
+            # RAW/PROTOCOL encoding contains no awaits or remote history reads.
+            # Avoid a separate scheduled task on the high-rate hot path.
+            return await self._encode_kafka_wide(batch, items)
+        task = asyncio.create_task(self._encode_kafka_wide(batch, items))
         interval = max(0.5, self._snapshot.service["reliable"]["ack_wait_seconds"] / 3)
         try:
             while not task.done():
@@ -192,7 +196,17 @@ class ReliableDeliveryEngine:
     async def _deliver_batch(self, message: ReliableMessagePort, batch: SampleBatch) -> bool:
         """Return true only after all matched points reach a durable terminal state."""
         selector = self._snapshot.deliveries[self._definition.delivery_id]["source"]
-        selection = select_reliable(batch, selector, kafka=self._kafka_target)
+        try:
+            selection = select_reliable(batch, selector, kafka=self._kafka_target)
+        except ValueError as exc:
+            # A source selector that cannot produce a complete Kafka device
+            # row is permanently invalid. Only a durable DLQ PubAck makes it
+            # terminal; if DLQ fails, leave the source unacknowledged for retry.
+            await self._dlq_with_heartbeat(message, str(exc))
+            self.rejected_batches_total += 1
+            self._pending_confirmed_samples.clear()
+            self._pending_filter_reason = ""
+            return True
         selected = selection.items
         samples = selection.points
         key = selection.key
@@ -207,6 +221,10 @@ class ReliableDeliveryEngine:
         # point cannot create an accepted prefix or an infinite redelivery loop.
         if self._kafka_target and self._data_level == "raw":
             for item in selected:
+                if item.quality == "not_collected" or (
+                    item.quality == "bad" and item.value is None and item.raw_payload_hex is None
+                ):
+                    continue
                 raw = item.raw_payload_hex
                 if (
                     not isinstance(raw, str)
@@ -223,7 +241,8 @@ class ReliableDeliveryEngine:
         self.received_total += count
         assert self._adapter is not None
         unresolved = False
-        for start in range(0, count, 500):
+        batch_step = count if self._kafka_target else 500
+        for start in range(0, count, batch_step):
             if start:
                 try:
                     await message.extend()
@@ -234,14 +253,14 @@ class ReliableDeliveryEngine:
             payloads: tuple[bytes, ...] = ()
             chunk: tuple[DeliveryPoint, ...] = ()
             if self._kafka_target:
-                chunk_items = selected[start : start + 500]
+                chunk_items = selected[start : start + batch_step]
                 encode_started = time.monotonic()
                 try:
                     payloads = await self._encode_with_heartbeat(message, batch, chunk_items)
                 finally:
                     self.reliable_encode_seconds_total += time.monotonic() - encode_started
                     self.reliable_encode_operations_total += 1
-                chunk_length = len(chunk_items)
+                chunk_length = len(payloads)
             else:
                 chunk = samples[start : start + 500]
                 chunk_length = len(chunk)
@@ -275,7 +294,7 @@ class ReliableDeliveryEngine:
             # Preserve only target-confirmed identities. Publish to diagnostics
             # after the corresponding source ACK, never on an uncertain write.
             for index in outcome.delivered:
-                item = chunk_items[index] if self._kafka_target else cast(SampleItem, chunk[index])
+                item = selected[0] if self._kafka_target else cast(SampleItem, chunk[index])
                 self._pending_confirmed_samples.append(
                     {
                         "device_id": batch.device_id,

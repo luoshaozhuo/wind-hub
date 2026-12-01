@@ -1,0 +1,266 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+__________________ test_single_instance_dual_channel_capacity __________________
+
+sink_harness = SinkSystemHarness(root=PosixPath('/tmp/pytest-of-luosh/pytest-547/test_single_instance_dual_chan0/sink-root-6ae8ab3d39...1b', 'outsider': '87e4633c1e249c7bfc0b29977423e344be55603cc66fa1725659eed26ca45624'}, staleness_ms=60000, process=None)
+
+    @pytest.mark.asyncio
+    async def test_single_instance_dual_channel_capacity(
+        sink_harness: SinkSystemHarness,
+    ) -> None:
+        if DURATION_S < 60 or DURATION_S > 3600 or not 1 <= RATE <= 300:
+            raise ValueError("dual capacity requires 60..3600s and 1..300 batches/s/channel")
+        RESULT_DIR.mkdir(parents=True, exist_ok=True)
+        devices = _devices()
+        delivery_ids = _write_dual_root(sink_harness, devices)
+        await sink_harness.provision_streams()
+        await _enlarge_history(sink_harness)
+        admin = AIOKafkaAdminClient(bootstrap_servers=sink_harness.stack.kafka)
+        await admin.start()
+        try:
+            await admin.create_topics(
+                [NewTopic(sink_harness.kafka_topic, num_partitions=4, replication_factor=1)]
+            )
+        finally:
+            await admin.close()
+        await sink_harness.start()
+        publisher = await nats.connect(servers=sink_harness.stack.nats, connect_timeout=10)
+        consumer = AIOKafkaConsumer(
+            bootstrap_servers=sink_harness.stack.kafka,
+            client_id=f"qa-dual-{sink_harness.token}",
+        )
+        pool = ProcessPoolExecutor(max_workers=4, mp_context=get_context("spawn"))
+        loop = asyncio.get_running_loop()
+        published = {"realtime": 0, "reliable": 0}
+        scheduled = int(DURATION_S * RATE)
+        names = {_durable_name(f"qa-{sink_harness.token}", delivery_id) for delivery_id in delivery_ids}
+        samples: list[dict[str, Any]] = []
+        samples_path = RESULT_DIR / "dual_channel_samples.jsonl"
+        samples_path.write_text("", encoding="utf-8")
+        result_path = RESULT_DIR / "dual_channel_result.json"
+        tasks: list[asyncio.Task[None]] = []
+        try:
+            await consumer.start()
+            baseline = await _kafka_total_offset(consumer, sink_harness.kafka_topic)
+            # The consumer has no subscription, so use explicit topic partitions for audit.
+            from aiokafka import TopicPartition
+    
+            baseline_partitions = {
+                tp.partition: offset
+                for tp, offset in (
+                    await consumer.end_offsets(
+                        [TopicPartition(sink_harness.kafka_topic, p) for p in range(4)]
+                    )
+                ).items()
+            }
+            started = time.monotonic()
+    
+            async def publish_channel(mode: str) -> None:
+                js = publisher.jetstream()
+                pending: deque[asyncio.Task[None]] = deque()
+                previous: dict[str, asyncio.Task[None]] = {}
+    
+                async def ordered(
+                    prior: asyncio.Task[None] | None, seq: int, device: str, now: datetime
+                ) -> None:
+                    subject, payload = await loop.run_in_executor(
+                        pool, _encode, sink_harness.token, mode, seq, device, POINTS[mode], now
+                    )
+                    if prior is not None:
+                        await prior
+                    if mode == "reliable":
+                        ack = await js.publish(subject, payload, timeout=10)
+                        assert ack.stream == sink_harness.history_stream
+                    else:
+                        await publisher.publish(subject, payload)
+                        await publisher.flush(timeout=10)
+                    published[mode] += 1
+    
+                try:
+                    for seq in range(scheduled):
+                        due = started + seq / RATE
+                        await asyncio.sleep(max(0.0, due - time.monotonic()))
+                        device = devices[seq % DEGREE]
+                        task = asyncio.create_task(
+                            ordered(previous.get(device), seq, device, datetime.now(UTC))
+                        )
+                        previous[device] = task
+                        pending.append(task)
+                        if len(pending) >= 240:
+                            await pending.popleft()
+                    while pending:
+                        await pending.popleft()
+                finally:
+                    for task in pending:
+                        task.cancel()
+                    if pending:
+                        await asyncio.gather(*pending, return_exceptions=True)
+    
+            tasks = [asyncio.create_task(publish_channel(mode)) for mode in POINTS]
+            main_pid = sink_harness.process.proc.pid  # type: ignore[union-attr]
+            while not all(task.done() for task in tasks):
+                pids = worker_pid_set(main_pid) | {main_pid}
+                ticks, rss_kb = _proc_cpu_rss(pids)
+                infos = await _consumer_infos(sink_harness)
+                ok, grpc_ms = await _grpc_probe(sink_harness)
+                service_metrics = await _fetch_metrics(sink_harness)
+                delivery_metrics = await _delivery_metrics(sink_harness)
+                frame = {
+                    "t": time.monotonic(),
+                    "published_realtime": published["realtime"],
+                    "published_reliable": published["reliable"],
+                    "kafka_offset": await _kafka_total_offset(consumer, sink_harness.kafka_topic),
+                    "reliable_pending": sum(
+                        info.num_pending + info.num_ack_pending
+                        for name, info in infos.items()
+                        if name in names
+                    ),
+                    "cpu_ticks": ticks,
+                    "rss_kb": rss_kb,
+                    "worker_pids": sorted(worker_pid_set(main_pid)),
+                    "grpc_ok": ok,
+                    "grpc_ms": grpc_ms,
+                    "realtime_lag_p99_ms": service_metrics.get("realtime_event_loop_lag_ms_p99"),
+                    "reliable_lag_p99_ms": service_metrics.get("reliable_event_loop_lag_ms_p99"),
+                    "realtime_delivered": delivery_metrics.get(
+                        f"delivery.{REALTIME_DELIVERY}.delivered_total", 0.0
+                    ),
+                    "realtime_dropped": delivery_metrics.get(
+                        f"delivery.{REALTIME_DELIVERY}.dropped_total", 0.0
+                    ),
+                    "realtime_received": delivery_metrics.get(
+                        f"delivery.{REALTIME_DELIVERY}.received_total", 0.0
+                    ),
+                    "realtime_failed": delivery_metrics.get(
+                        f"delivery.{REALTIME_DELIVERY}.failed_total", 0.0
+                    ),
+                    "reliable_delivered": sum(
+                        delivery_metrics.get(f"delivery.{did}.delivered_total", 0.0)
+                        for did in delivery_ids
+                    ),
+                    "reliable_failed": sum(
+                        delivery_metrics.get(f"delivery.{did}.failed_total", 0.0)
+                        for did in delivery_ids
+                    ),
+                }
+                samples.append(frame)
+                with samples_path.open("a", encoding="utf-8") as stream:
+                    stream.write(json.dumps(frame, separators=(",", ":")) + "\n")
+                await asyncio.sleep(1.0)
+            await asyncio.gather(*tasks)
+            drain_started = time.monotonic()
+            drain_deadline = drain_started + 120.0
+            while time.monotonic() < drain_deadline:
+                infos = await _consumer_infos(sink_harness)
+                pending = sum(
+                    info.num_pending + info.num_ack_pending
+                    for name, info in infos.items()
+                    if name in names
+                )
+                if pending == 0:
+                    break
+                await asyncio.sleep(0.5)
+            drain_seconds = time.monotonic() - drain_started
+            await sink_harness.stop()
+            final_offset = await _kafka_total_offset(consumer, sink_harness.kafka_topic)
+            final_pending = sum(
+                info.num_pending + info.num_ack_pending
+                for name, info in (await _consumer_infos(sink_harness)).items()
+                if name in names
+            )
+            duplicate_audit = await _audit_duplicates(
+                sink_harness, published["reliable"] * POINTS["reliable"], baseline_partitions
+            )
+            dlq = await sink_harness.dlq_count()
+            latest_realtime = {}
+            for device in devices:
+>               value = await sink_harness.wait_redis_value(
+                    sink_harness.redis_key("p000", device_id=device), timeout=10
+                )
+
+tests/sink_service/system/test_dual_channel_capacity.py:347: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = SinkSystemHarness(root=PosixPath('/tmp/pytest-of-luosh/pytest-547/test_single_instance_dual_chan0/sink-root-6ae8ab3d39...1b', 'outsider': '87e4633c1e249c7bfc0b29977423e344be55603cc66fa1725659eed26ca45624'}, staleness_ms=60000, process=None)
+key = 'windhub-qa-6ae8ab3d399e:farm-a:collector-1:WT001:p000'
+
+    async def wait_redis_value(
+        self,
+        key: str,
+        *,
+        timeout: float = 20.0,
+        match: Callable[[dict[str, Any]], bool] | None = None,
+    ) -> dict[str, Any]:
+        import json
+    
+        deadline = time.monotonic() + timeout
+        last: Exception | None = None
+        while time.monotonic() < deadline:
+            try:
+                reader, writer = await asyncio.wait_for(
+                    asyncio.open_connection("127.0.0.1", int(self.stack.redis.rpartition(":")[2])),
+                    timeout=2,
+                )
+                writer.write(f"GET {key}\r\n".encode())
+                await writer.drain()
+                # RESP bulk string: $<len>\r\n<payload>\r\n
+                header = await reader.readuntil(b"\r\n")
+                length = int(header[1:].strip())
+                if length < 0:
+                    writer.close()
+                    await writer.wait_closed()
+                    await asyncio.sleep(0.2)
+                    continue
+                payload = await reader.readexactly(length + 2)
+                writer.close()
+                await writer.wait_closed()
+                value = json.loads(payload[:-2].decode())
+                if match is None or match(value):
+                    return value
+            except Exception as exc:  # noqa: BLE001
+                last = exc
+            await asyncio.sleep(0.2)
+>       raise TimeoutError(f"redis key {key} not observed: {last!r}")
+E       TimeoutError: redis key windhub-qa-6ae8ab3d399e:farm-a:collector-1:WT001:p000 not observed: None
+
+tests/sink_service/system/conftest.py:599: TimeoutError
+------------------------------ Captured log call -------------------------------
+ERROR    aiokafka.consumer.group_coordinator:group_coordinator.py:566 Group Coordinator Request failed: [Error 15] GroupCoordinatorNotAvailableError
+WARNING  aiokafka.consumer.group_coordinator:group_coordinator.py:522 Marking the coordinator dead (node 1)for group qa-r14-audit-fe7819cfda.
+WARNING  aiokafka.consumer.group_coordinator:group_coordinator.py:522 Marking the coordinator dead (node 1)for group qa-r14-audit-fe7819cfda.
+WARNING  aiokafka.consumer.group_coordinator:group_coordinator.py:522 Marking the coordinator dead (node 1)for group qa-r14-audit-fe7819cfda.
+WARNING  aiokafka.consumer.group_coordinator:group_coordinator.py:522 Marking the coordinator dead (node 1)for group qa-r14-audit-fe7819cfda.
+WARNING  aiokafka.consumer.group_coordinator:group_coordinator.py:522 Marking the coordinator dead (node 1)for group qa-r14-audit-fe7819cfda.
+WARNING  aiokafka.consumer.group_coordinator:group_coordinator.py:522 Marking the coordinator dead (node 1)for group qa-r14-audit-fe7819cfda.
+=============================== warnings summary ===============================
+tests/sink_service/system/test_concurrent_delivery_e2e.py:52
+  /home/luosh/wind-hub/tests/sink_service/system/test_concurrent_delivery_e2e.py:52: PytestUnknownMarkWarning: Unknown pytest.mark.nats - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    pytest.mark.nats,
+
+tests/sink_service/system/test_concurrent_delivery_e2e.py:53
+  /home/luosh/wind-hub/tests/sink_service/system/test_concurrent_delivery_e2e.py:53: PytestUnknownMarkWarning: Unknown pytest.mark.jetstream - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    pytest.mark.jetstream,
+
+tests/sink_service/system/test_concurrent_throughput_s4.py:50
+  /home/luosh/wind-hub/tests/sink_service/system/test_concurrent_throughput_s4.py:50: PytestUnknownMarkWarning: Unknown pytest.mark.nats - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    pytest.mark.nats,
+
+tests/sink_service/system/test_concurrent_throughput_s4.py:51
+  /home/luosh/wind-hub/tests/sink_service/system/test_concurrent_throughput_s4.py:51: PytestUnknownMarkWarning: Unknown pytest.mark.jetstream - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    pytest.mark.jetstream,
+
+tests/sink_service/system/test_capacity_r14_sustained.py:69
+  /home/luosh/wind-hub/tests/sink_service/system/test_capacity_r14_sustained.py:69: PytestUnknownMarkWarning: Unknown pytest.mark.nats - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    pytest.mark.nats,
+
+tests/sink_service/system/test_capacity_r14_sustained.py:70
+  /home/luosh/wind-hub/tests/sink_service/system/test_capacity_r14_sustained.py:70: PytestUnknownMarkWarning: Unknown pytest.mark.jetstream - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    pytest.mark.jetstream,
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /home/luosh/wind-hub/docs/audit/d5_final_capacity_20261129_evidence/sink_dual_600/result.xml -
+=========================== short test summary info ============================
+FAILED tests/sink_service/system/test_dual_channel_capacity.py::test_single_instance_dual_channel_capacity
+1 failed, 6 warnings in 690.26s (0:11:30)
+
+EXIT_CODE=1

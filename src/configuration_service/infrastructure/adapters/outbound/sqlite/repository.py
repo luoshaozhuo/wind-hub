@@ -65,17 +65,6 @@ def _document_id(identity: ConfigIdentity) -> str:
     return _digest(identity.config_type + "\x00" + identity.config_id)
 
 
-def _document_payload(document: PreparedDocument) -> dict[str, Any]:
-    return {
-        "config_type": document.identity.config_type,
-        "config_id": document.identity.config_id,
-        "schema_ref": document.schema_ref,
-        "file_version": document.file_version,
-        "content_sha256": document.content_sha256,
-        "payload": document.canonical_payload,
-    }
-
-
 class SQLiteRepository:
     """SQLite is the sole authority for repository versions and projections.
 
@@ -121,6 +110,33 @@ class SQLiteRepository:
         self._owner_fd = None
         self._database_identity = None
 
+    def _backup_before_schema_upgrade(self, source: sqlite3.Connection) -> None:
+        """Persist a consistent, verified v2 snapshot before changing definitions."""
+        destination = self._path.with_name(
+            f"{self._path.name}.before-service-schema-v3.{uuid.uuid4().hex}.sqlite3"
+        )
+        if destination.exists() or destination.is_symlink():
+            raise RuntimeError("schema migration backup destination already exists")
+        try:
+            with sqlite3.connect(destination) as snapshot:
+                source.backup(snapshot)
+                if snapshot.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+                    raise RuntimeError("schema migration backup integrity check failed")
+                if snapshot.execute("PRAGMA foreign_key_check").fetchone() is not None:
+                    raise RuntimeError("schema migration backup foreign key check failed")
+            destination.chmod(0o600)
+            with destination.open("rb") as backup_file:
+                os.fsync(backup_file.fileno())
+            directory_fd = os.open(self._path.parent, os.O_RDONLY)
+            try:
+                os.fsync(directory_fd)
+            finally:
+                os.close(directory_fd)
+            _LOG.info("Configuration pre-migration backup: %s", destination)
+        except BaseException:
+            destination.unlink(missing_ok=True)
+            raise
+
     def initialize(self) -> None:
         """Initialize or verify the database before serving requests."""
         self._acquire_owner()
@@ -130,6 +146,8 @@ class SQLiteRepository:
             previous_umask = os.umask(0o077)
             try:
                 with self._connection() as connection:
+                    if int(connection.execute("PRAGMA user_version").fetchone()[0]) == 2:
+                        self._backup_before_schema_upgrade(connection)
                     initialize_database(connection, self._application_version)
             finally:
                 os.umask(previous_umask)
@@ -259,6 +277,48 @@ class SQLiteRepository:
         if expected != SQLiteRepository._current_revision(connection):
             raise RevisionConflictError("repository revision changed")
 
+    def get_publish_operation(self, *, actor_id: str, request_id: str) -> dict[str, Any] | None:
+        """Recover the caller's immutable Stage/Commit identity without mutation."""
+        if not actor_id or not request_id or len(request_id.encode("utf-8")) > 128:
+            raise ValueError("bounded publication request identity required")
+        with self.read() as connection:
+            row = connection.execute(
+                "SELECT response_json FROM idempotency_requests "
+                "WHERE actor_id=? AND operation='CreateCandidate' AND request_id=?",
+                (actor_id, f"{request_id}-stage"),
+            ).fetchone()
+            if row is None:
+                return None
+            staged = json.loads(row["response_json"])
+            candidate_id = staged.get("candidate_id")
+            if not isinstance(candidate_id, str) or not candidate_id:
+                raise RuntimeError("corrupt publication stage replay")
+            candidate = connection.execute(
+                "SELECT base_revision_id,manifest_sha256 FROM candidates "
+                "WHERE candidate_id=? AND owner_id=?",
+                (candidate_id, actor_id),
+            ).fetchone()
+            if candidate is None:
+                raise RuntimeError("publication stage has no immutable candidate")
+            committed = connection.execute(
+                "SELECT response_json FROM idempotency_requests "
+                "WHERE actor_id=? AND operation='PublishCandidate' AND request_id=?",
+                (actor_id, f"{request_id}-commit"),
+            ).fetchone()
+            revision_id = 0
+            if committed is not None:
+                published = json.loads(committed["response_json"])
+                revision_id = int(published["revision_id"])
+                if revision_id < 1:
+                    raise RuntimeError("corrupt publication commit replay")
+            return {
+                "candidate_id": candidate_id,
+                "expected_revision_id": int(candidate["base_revision_id"] or 0),
+                "manifest_sha256": str(candidate["manifest_sha256"]),
+                "committed": committed is not None,
+                "committed_revision_id": revision_id,
+            }
+
     @staticmethod
     def _load_replay(
         connection: sqlite3.Connection,
@@ -325,8 +385,8 @@ class SQLiteRepository:
         document_schema_version: int,
         schema_definition: Mapping[str, Any],
         header_definition: Mapping[str, Any],
-    ) -> None:
-        """Register a software-controlled immutable document schema."""
+    ) -> str:
+        """Register a schema, reusing an audited legacy identity after migration."""
         if not schema_ref or not config_type or document_schema_version < 1:
             raise ValueError("schema identity and version are required")
         schema_json = _canonical_json(schema_definition)
@@ -341,16 +401,25 @@ class SQLiteRepository:
             if row is not None:
                 if tuple(row) != (config_type, document_schema_version, definition_hash):
                     raise RepositoryConflictError("schema_ref is already registered differently")
-                return
+                return schema_ref
             prior = connection.execute(
                 "SELECT schema_ref, definition_sha256 FROM config_schemas "
                 "WHERE config_type = ? AND document_schema_version = ?",
                 (config_type, document_schema_version),
             ).fetchone()
             if prior is not None:
-                raise RepositoryConflictError(
-                    "document schema version already registered with a different definition"
-                )
+                if str(prior["definition_sha256"]) != definition_hash:
+                    raise RepositoryConflictError(
+                        "document schema version already registered with a different definition"
+                    )
+                # A verified v2->v3 compatibility migration preserves the old
+                # schema_ref because historic config_versions reference it.
+                # The stored definition hash is now the current approved one.
+                if config_type != "service":
+                    raise RepositoryConflictError(
+                        "different schema identity for an existing document version"
+                    )
+                return str(prior["schema_ref"])
             connection.execute(
                 "INSERT INTO config_schemas VALUES (?, ?, ?, ?, ?, ?, ?)",
                 (
@@ -363,6 +432,7 @@ class SQLiteRepository:
                     _now(),
                 ),
             )
+            return schema_ref
 
     def create_candidate(
         self,
@@ -745,7 +815,6 @@ class SQLiteRepository:
                 and old_selection == selected_ids
             ):
                 revision_id = expected_revision
-                unchanged = True
             else:
                 connection.execute(
                     "INSERT INTO revisions (parent_revision_id, publisher, request_id, created_at) "
@@ -774,7 +843,6 @@ class SQLiteRepository:
                         "INSERT INTO revision_members VALUES (?, ?, ?)",
                         (revision_id, document_id, version.version_id),
                     )
-                unchanged = False
             connection.execute(
                 "UPDATE candidates SET status = 'PUBLISHED' WHERE candidate_id = ?",
                 (candidate_id,),
@@ -795,10 +863,12 @@ class SQLiteRepository:
                 payload_hash,
                 {"revision_id": revision_id, "version_ids": version_ids},
             )
+            # A fresh no-op publication is unchanged, not an idempotent replay.
+            # Only the _load_replay() branch above sets replayed=True.
             return CommitResult(
                 revision_id=revision_id,
                 version_ids=version_ids,
-                replayed=unchanged,
+                replayed=False,
             )
 
     def get_revision_timestamp(self, revision_id: int) -> str:
@@ -909,16 +979,6 @@ class SQLiteRepository:
             )
             return tuple(dict(row) for row in rows)
 
-    def get_reference_closure(
-        self,
-        identity: ConfigIdentity,
-        revision_id: int,
-        *,
-        max_versions: int = 1000,
-    ) -> tuple[dict[str, Any], ...]:
-        """Resolve a single root and its pinned historical dependencies."""
-        return self.get_bundle_versions((identity,), revision_id, max_versions=max_versions)
-
     @staticmethod
     def _load_version_closure(
         connection: sqlite3.Connection,
@@ -991,6 +1051,22 @@ class SQLiteRepository:
             return self._load_version_closure(
                 connection, sorted(set(version_ids)), max_versions=max_versions
             )
+
+    def get_version_closure_snapshot(
+        self,
+        version_ids: Sequence[str],
+        *,
+        max_versions: int,
+    ) -> tuple[int, tuple[dict[str, Any], ...]]:
+        """Read exact immutable roots and Repository revision in one transaction."""
+        if not version_ids or max_versions < 1:
+            raise ValueError("version roots and max_versions are required")
+        with self.read() as connection:
+            revision_id = self._current_revision(connection)
+            records = self._load_version_closure(
+                connection, sorted(set(version_ids)), max_versions=max_versions
+            )
+            return revision_id, records
 
     def get_point_table_versions(
         self,
@@ -1094,16 +1170,6 @@ class SQLiteRepository:
                 **dict(row),
                 "documents": tuple(dict(item) for item in documents),
             }
-
-    def expire_candidates(self) -> int:
-        """Mark elapsed, uncommitted candidates without changing frozen contents."""
-        with self.write() as connection:
-            cursor = connection.execute(
-                "UPDATE candidates SET status = 'EXPIRED' "
-                "WHERE status = 'VALID' AND expires_at <= ?",
-                (_now(),),
-            )
-            return cursor.rowcount
 
     @staticmethod
     def _new_revision(
@@ -1449,6 +1515,15 @@ class SQLiteRepository:
             )
             return tuple(dict(row) for row in rows)
 
+    def references_watermark(self) -> int:
+        """Capture the last immutable reference row visible to the first page."""
+        with self.read() as connection:
+            return int(
+                connection.execute(
+                    "SELECT COALESCE(MAX(rowid), 0) FROM config_references"
+                ).fetchone()[0]
+            )
+
     def list_references(
         self,
         *,
@@ -1456,9 +1531,14 @@ class SQLiteRepository:
         inbound: bool,
         page_size: int,
         after: tuple[str, str, str] | None = None,
+        watermark: int | None = None,
     ) -> tuple[dict[str, Any], ...]:
         """Return fixed version-reference edges with deterministic ordering."""
-        if not version_id or not 1 <= page_size <= 1001:
+        if (
+            not version_id
+            or not 1 <= page_size <= 1001
+            or (watermark is not None and watermark < 0)
+        ):
             raise ValueError("version_id and bounded page_size are required")
         with self.read() as connection:
             if (
@@ -1471,10 +1551,15 @@ class SQLiteRepository:
             side = "target_version_id" if inbound else "source_version_id"
             rows = connection.execute(
                 "SELECT source_version_id, target_version_id, relation "
-                f"FROM config_references WHERE {side} = ? "
+                f"FROM config_references WHERE {side} = ? AND rowid <= ? "
                 "AND (source_version_id, target_version_id, relation) > (?, ?, ?) "
                 "ORDER BY source_version_id, target_version_id, relation LIMIT ?",
-                (version_id, *(after or ("", "", "")), page_size),
+                (
+                    version_id,
+                    watermark if watermark is not None else 9223372036854775807,
+                    *(after or ("", "", "")),
+                    page_size,
+                ),
             )
             return tuple(dict(row) for row in rows)
 

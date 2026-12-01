@@ -479,6 +479,8 @@ async def test_missing_entities_map_to_not_found(pki, grpc_stack) -> None:
         ),
         grpc.StatusCode.NOT_FOUND,
     )
+    # Candidate snapshots are owned by the Configuration Repository; the
+    # Commander rejects the scope itself before any existence lookup.
     await _aborts(
         common.GetConfigSnapshot(
             common_pb2.GetConfigSnapshotRequest(
@@ -486,7 +488,7 @@ async def test_missing_entities_map_to_not_found(pki, grpc_stack) -> None:
             ),
             timeout=5,
         ),
-        grpc.StatusCode.NOT_FOUND,
+        grpc.StatusCode.INVALID_ARGUMENT,
     )
 
 

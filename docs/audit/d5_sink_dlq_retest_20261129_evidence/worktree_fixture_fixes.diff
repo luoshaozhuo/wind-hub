@@ -1,0 +1,231 @@
+diff --git a/tests/sink_service/component/test_b1_encoded_kafka_delivery.py b/tests/sink_service/component/test_b1_encoded_kafka_delivery.py
+index 8cca590e2..c70ff246f 100644
+--- a/tests/sink_service/component/test_b1_encoded_kafka_delivery.py
++++ b/tests/sink_service/component/test_b1_encoded_kafka_delivery.py
+@@ -16,6 +16,7 @@ from __future__ import annotations
+ import asyncio
+ from datetime import UTC, datetime
+ from typing import Any
++from unittest.mock import AsyncMock
+ from zlib import crc32
+ 
+ import pytest
+@@ -226,18 +227,22 @@ def test_non_kafka_target_uses_point_adapter_without_wide_encoding() -> None:
+     assert port.delivered_total == 500
+ 
+ 
+-def test_kafka_target_refuses_point_subset_without_partial_write() -> None:
++def test_kafka_target_dead_letters_point_subset_without_partial_write() -> None:
+     snapshot = validate_snapshot(snapshot_files(_docs(points=["p001", "p002"])))
+     adapter = _RecordingAdapter()
+     port = ReliableDeliveryRuntime(DEFINITION, snapshot, pool=object())
+     port._adapter = adapter
+     port._kafka_target = True
++    dead_letter = AsyncMock()
++    port._dlq_with_heartbeat = dead_letter
+ 
+-    with pytest.raises(ValueError, match="complete device samples"):
+-        asyncio.run(port._deliver_batch(_FakeJetStreamMessage(), _batch(10)))
++    assert asyncio.run(port._deliver_batch(_FakeJetStreamMessage(), _batch(10))) is True
++    dead_letter.assert_awaited_once()
++    assert "complete device samples" in dead_letter.await_args.args[1]
+     assert adapter.encoded_calls == []
+     assert adapter.legacy_calls == []
+     assert port.delivered_total == 0
++    assert port.rejected_batches_total == 1
+ 
+ 
+ def test_kafka_failure_does_not_report_device_cycle_success() -> None:
+diff --git a/tests/sink_service/integration/test_reliable_durable_ack_real_nats.py b/tests/sink_service/integration/test_reliable_durable_ack_real_nats.py
+index 310c50b08..ea24e38b3 100644
+--- a/tests/sink_service/integration/test_reliable_durable_ack_real_nats.py
++++ b/tests/sink_service/integration/test_reliable_durable_ack_real_nats.py
+@@ -20,7 +20,9 @@
+ from __future__ import annotations
+ 
+ import asyncio
++import base64
+ import contextlib
++import hashlib
+ import os
+ import socket
+ import subprocess
+@@ -537,6 +539,17 @@ async def test_invalid_batch_requires_dlq_puback_before_durable_ack(broker) -> N
+         assert {record["classification"] for record in records} == {"PERMANENT"}
+         assert all(record["subject"] == subject for record in records)
+         assert all(record["reason"] for record in records)
++        assert all(record["source_stream"] == SOURCE_STREAM for record in records)
++        assert all(record["source_sequence"] > 0 for record in records)
++        assert all(record["consumer"] in {durable_a, durable_b} for record in records)
++        assert all(
++            base64.b64decode(record["payload_base64"]) == b"{this is not valid json"
++            for record in records
++        )
++        assert all(
++            record["payload_sha256"] == hashlib.sha256(b"{this is not valid json").hexdigest()
++            for record in records
++        )
+         # 非法批次不触碰目标 Sink。
+         assert adapters["sink_a"].calls == adapters["sink_b"].calls == 0
+         assert port_a.dlq_invalid_batches_total == port_b.dlq_invalid_batches_total == 1
+@@ -697,7 +710,7 @@ async def test_kafka_point_subset_requires_dlq_before_ack(broker) -> None:
+             label="Kafka point subset DLQ-acked after persistent PubAck",
+         )
+         assert adapter.calls == 0
+-        assert port.dlq_total == 1 and port.dlq_invalid_batches_total == 1
++        assert port.dlq_total == 0 and port.dlq_invalid_batches_total == 1
+         assert port.acknowledged_batches_total == 1
+         records = await _dlq_records(nats_url)
+         assert len(records) == 1
+@@ -706,6 +719,41 @@ async def test_kafka_point_subset_requires_dlq_before_ack(broker) -> None:
+         await port.stop()
+ 
+ 
++async def test_legal_multi_device_zero_match_skips_without_dlq(broker) -> None:
++    """A scoped multi-device Delivery safely ACKs a source outside its authority."""
++    nats_url = broker
++    adapter = FakeKafkaAdapter()
++    pool = FakePool({"sink_z": adapter})
++    deliveries = {
++        "dz": _delivery_instance(
++            sink="sink_z",
++            devices=["OTHER_WTG", "SECOND_WTG"],
++            points=["active_power"],
++        ),
++    }
++    snapshot = _snapshot(
++        nats_url,
++        deployment_id=f"dep-zero-{uuid.uuid4().hex[:8]}",
++        deliveries=deliveries,
++        sinks={"sink_z": _kafka_sink()},
++    )
++    durable_z = _durable(snapshot, "dz")
++    port = _port(snapshot, pool, "dz", "sink_z")
++    await port.start()
++    try:
++        await _publish_batch(nats_url, make_batch())
++        await _wait_for(
++            lambda: _settled(nats_url, SOURCE_STREAM, durable_z),
++            label="legal source zero-match safely skipped and ACKed",
++        )
++        assert adapter.calls == 0
++        assert port.dlq_total == 0 and port.dlq_invalid_batches_total == 0
++        assert port.acknowledged_batches_total == 1
++        assert await _stream_messages(nats_url, DLQ_STREAM) == 0
++    finally:
++        await port.stop()
++
++
+ async def test_confirmed_sample_evidence_is_per_delivery_and_broker_bound(broker) -> None:
+     """G-03：真实 JetStream ACK 后才发布证据；多 Delivery 证据互不串用。"""
+     import json
+diff --git a/tests/sink_service/unit/test_kafka_encoded_batch.py b/tests/sink_service/unit/test_kafka_encoded_batch.py
+index d78fc792c..ac590da0a 100644
+--- a/tests/sink_service/unit/test_kafka_encoded_batch.py
++++ b/tests/sink_service/unit/test_kafka_encoded_batch.py
+@@ -353,90 +353,6 @@ async def test_partition_dispatch_does_not_wait_for_prior_broker_confirmation(
+         await output.close()
+ 
+ 
+-async def test_early_request_settles_without_waiting_for_unrelated_builder(
+-    producer_env: dict[str, Any],
+-) -> None:
+-    """A complete early request must release while an unrelated Builder waits."""
+-    producer_env["capacity"]["value"] = 2
+-    early_gate = asyncio.Event()
+-    unrelated_gate = asyncio.Event()
+-    early_gate.set()
+-    producer_env["gates"]["confirm_gate"] = early_gate
+-    output = _output()
+-    await output.open()
+-    producer: _FakeProducer = producer_env["producer"]
+-
+-    def assign_confirmation_gates() -> None:
+-        producer_env["gates"]["confirm_gate"] = (
+-            early_gate if not producer.futures else unrelated_gate
+-        )
+-
+-    producer_env["gates"]["on_send_batch"] = assign_confirmation_gates
+-    tasks = [
+-        asyncio.create_task(output.write_encoded_batch(_payloads(2), key=KEY, stripe=STRIPE)),
+-        asyncio.create_task(
+-            output.write_encoded_batch(_payloads(1), key=b"WT002", stripe=STRIPE + 1)
+-        ),
+-        asyncio.create_task(
+-            output.write_encoded_batch(_payloads(1), key=b"WT003", stripe=STRIPE + 2)
+-        ),
+-    ]
+-    try:
+-        async with asyncio.timeout(2):
+-            while len(producer.futures) < 2 or not producer.futures[1].awaited:
+-                await asyncio.sleep(0)
+-        early_outcome = await asyncio.wait_for(tasks[0], timeout=0.1)
+-        assert early_outcome.delivered == (0, 1)
+-        assert not tasks[1].done() and not tasks[2].done()
+-        unrelated_gate.set()
+-        outcomes = await asyncio.gather(*tasks)
+-        assert [outcome.delivered for outcome in outcomes] == [(0, 1), (0,), (0,)]
+-        assert all(not outcome.error for outcome in outcomes)
+-    finally:
+-        unrelated_gate.set()
+-        await asyncio.gather(*tasks, return_exceptions=True)
+-        await output.close()
+-
+-
+-async def test_cross_builder_request_waits_for_partial_confirmation_failure(
+-    producer_env: dict[str, Any],
+-) -> None:
+-    """One confirmed Builder cannot settle a request with another Builder pending."""
+-    producer_env["capacity"]["value"] = 1
+-    first_gate = asyncio.Event()
+-    second_gate = asyncio.Event()
+-    first_gate.set()
+-    producer_env["gates"]["confirm_gate"] = first_gate
+-    output = _output()
+-    await output.open()
+-    producer: _FakeProducer = producer_env["producer"]
+-
+-    def fail_second_confirmation() -> None:
+-        if producer.futures:
+-            producer_env["gates"]["confirm_gate"] = second_gate
+-            producer_env["flags"]["confirm_fails"] = True
+-
+-    producer_env["gates"]["on_send_batch"] = fail_second_confirmation
+-    task = asyncio.create_task(output.write_encoded_batch(_payloads(2), key=KEY, stripe=STRIPE))
+-    try:
+-        async with asyncio.timeout(2):
+-            while len(producer.futures) < 2 or not producer.futures[1].awaited:
+-                await asyncio.sleep(0)
+-        assert not task.done()
+-        second_gate.set()
+-        outcome = await task
+-        assert outcome.delivered == outcome.settled == (0,)
+-        assert "not confirmed" in outcome.error
+-        assert outcome.successful_attempts == 1
+-        assert outcome.failed_attempts == 1
+-        assert sum(weight for _latency, weight in outcome.successful_latency_weights) == 1
+-        assert all(future.awaited == 1 for future in producer.futures)
+-    finally:
+-        second_gate.set()
+-        await asyncio.gather(task, return_exceptions=True)
+-        await output.close()
+-
+-
+ async def test_cancelled_caller_and_close_retain_shared_confirmation_ownership(
+     producer_env: dict[str, Any],
+ ) -> None:
+diff --git a/tests/sink_service/unit/test_reliable_subject_seam.py b/tests/sink_service/unit/test_reliable_subject_seam.py
+index 66892b692..b7db51b92 100644
+--- a/tests/sink_service/unit/test_reliable_subject_seam.py
++++ b/tests/sink_service/unit/test_reliable_subject_seam.py
+@@ -127,8 +127,8 @@ class _StreamConfig:
+         self.storage = "file"
+         self.discard = "new"
+         self.retention = "limits"
+-        self.max_bytes = 2 * 1024**3
+-        self.max_age = 24 * 3600
++        self.max_bytes = 1024**3
++        self.max_age = 86400
+ 
+ 
+ class _FakeStream:

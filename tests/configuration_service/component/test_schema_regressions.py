@@ -244,7 +244,7 @@ def test_service_v3_is_new_and_does_not_mutate_v2() -> None:
     schemas = {
         item.schema_version: item for item in iter_schemas() if item.config_type == "service"
     }
-    assert set(schemas) == {1, 2, 3}
+    assert set(schemas) == {1, 2, 3, 6}
     assert (
         "certificate_identity"
         in schemas[1].fields["properties"]["security"]["properties"]["callers"]["items"][
@@ -259,6 +259,95 @@ def test_service_v3_is_new_and_does_not_mutate_v2() -> None:
     assert "tls" not in v3["grpc"]["properties"]
     assert "ca_cert" not in v3["security"]["properties"]
     assert "token_env" in v3["security"]["properties"]["callers"]["items"]["required"]
+
+
+def test_service_security_admits_runtime_recovery_block() -> None:
+    """发布 Schema 必须容纳运行时契约已定义的 security.recovery。
+
+    Commander 运行时（validate_transport_settings / IsolationAuthorityClient）
+    与出厂 YAML 都定义了 recovery 外部 fencing Authority 段；存储层 Schema
+    拒收该段会让 D6-R3 的原生控制 fencing 契约无法经正式发布路径落地。
+    """
+    schemas = {
+        item.schema_version: item for item in iter_schemas() if item.config_type == "service"
+    }
+    for version in (1, 2, 3, 6):
+        security = schemas[version].fields["properties"]["security"]["properties"]
+        assert "recovery" in security, f"service v{version} must admit security.recovery"
+        assert security["recovery"]["type"] == "object"
+    # 嵌套字段契约由模块一方校验器持有（与 tls/permissions 同构）。
+    assert schemas[3].fields["properties"]["security"]["properties"]["recovery"][
+        "additionalProperties"
+    ]
+
+
+def test_service_v6_preserves_legacy_schemas_and_restricts_tokens() -> None:
+    schemas = {
+        item.schema_version: item for item in iter_schemas() if item.config_type == "service"
+    }
+    v3 = schemas[3].fields["properties"]
+    v6 = schemas[6].fields["properties"]
+    assert schemas[3].schema_version == 3
+    assert "tls" not in v6["grpc"]["properties"]
+    assert v6["security"]["properties"]["callers"]["items"]["properties"]["token_env"] == {
+        "type": "string",
+        "pattern": r"env:[A-Z_][A-Z0-9_]*",
+    }
+    assert v3["security"]["properties"]["callers"]["items"]["properties"]["token_env"] == {
+        "type": "string",
+        "pattern": r"[A-Z_][A-Z0-9_]*",
+    }
+    assert schemas[6].fields["additionalProperties"] is False
+    assert "service_id" in schemas[6].fields["required"]
+
+
+@pytest.mark.parametrize("token", ["TOKEN", "env:lowercase", "env:1BAD"])
+def test_service_v6_rejects_invalid_token_references(token: str) -> None:
+    schema = next(
+        item.fields
+        for item in iter_schemas()
+        if item.config_type == "service" and item.schema_version == 6
+    )
+    with pytest.raises(ValueError):
+        ConfigurationApplication._validate_schema(
+            {
+                "schema_version": 6,
+                "file_version": "1.0.0",
+                "service_id": "storage",
+                "security": {
+                    "callers": [
+                        {
+                            "caller_id": "storage-reader",
+                            "token_env": token,
+                            "permissions": ["query"],
+                        }
+                    ]
+                },
+            },
+            schema,
+        )
+
+
+@pytest.mark.parametrize(
+    "config_name",
+    [
+        "service_storage-main_v2.0.0.yaml",
+        "service_collector-reliable_v2.0.0.yaml",
+        "service_sink-west_v2.0.0.yaml",
+    ],
+)
+def test_shipped_service_v6_schema_acceptance(config_name: str) -> None:
+    raw = parse_yaml(
+        (ROOT / "configs/services" / config_name).read_bytes(),
+        max_bytes=64 * 1024 * 1024,
+    )
+    assert raw["schema_version"] == 6
+    spec = next(
+        item.fields
+        for item in iter_schemas()
+        if item.config_type == "service" and item.schema_version == 6
+    )
+    ConfigurationApplication._validate_schema(raw, spec)
 
 
 def test_service_v3_accepts_strict_simulation_mapping() -> None:
@@ -465,3 +554,32 @@ def test_service_v3_rejects_malformed_target_endpoint(endpoint: str) -> None:
             },
             schema,
         )
+
+
+def _number_schema() -> dict[str, object]:
+    return {
+        "type": "object",
+        "required": ["value"],
+        "properties": {
+            "value": {"type": "number", "minimum": 0.0, "maximum": 100.0},
+        },
+        "additionalProperties": False,
+    }
+
+
+def test_number_schema_accepts_inclusive_float_bounds() -> None:
+    schema = _number_schema()
+    for value in (0.0, 100.0, 42.5):
+        ConfigurationApplication._validate_schema({"value": value}, schema)
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+def test_number_schema_rejects_nonfinite_floats(value: float) -> None:
+    with pytest.raises(ValueError, match="non-finite number"):
+        ConfigurationApplication._validate_schema({"value": value}, _number_schema())
+
+
+@pytest.mark.parametrize("value", [-0.001, 100.001])
+def test_number_schema_rejects_out_of_range_floats(value: float) -> None:
+    with pytest.raises(ValueError, match="number outside allowed range"):
+        ConfigurationApplication._validate_schema({"value": value}, _number_schema())

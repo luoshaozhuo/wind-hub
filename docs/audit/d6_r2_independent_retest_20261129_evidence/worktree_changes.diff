@@ -1,0 +1,287 @@
+diff --git a/src/commander/infrastructure/adapters/inbound/grpc/server.py b/src/commander/infrastructure/adapters/inbound/grpc/server.py
+index 2762fb46f..15032e75d 100644
+--- a/src/commander/infrastructure/adapters/inbound/grpc/server.py
++++ b/src/commander/infrastructure/adapters/inbound/grpc/server.py
+@@ -388,7 +388,7 @@ class CommonRpc(common_pb2_grpc.CommonServiceServicer):
+     async def GetServiceInfo(self, request: Any, context: Any) -> Any:
+         await self._boundary.require(context, "query")
+         response = common_pb2.GetServiceInfoResponse(
+-            service_id=self._boundary.service.config_manager.active_settings().service_id,
++            service_id=self._boundary.service.config_manager.active_settings.service_id,
+             process_role="control",
+             software_version=_software_version(),
+             contract_version="v1",
+diff --git a/src/data_generator/application/output_coordinator.py b/src/data_generator/application/output_coordinator.py
+index d84c5d66f..7d53b008c 100644
+--- a/src/data_generator/application/output_coordinator.py
++++ b/src/data_generator/application/output_coordinator.py
+@@ -193,9 +193,14 @@ class GatewayOutputCoordinator:
+                 if gateway_id not in self._rollback_tasks:
+                     task = asyncio.create_task(self._retry_failed_release(gateway_id))
+                     self._rollback_tasks[gateway_id] = task
+-                    task.add_done_callback(
+-                        lambda _finished, name=gateway_id: self._rollback_tasks.pop(name, None)
+-                    )
++
++                    def _forget_rollback(
++                        finished: asyncio.Task[None], name: str = gateway_id
++                    ) -> None:
++                        if self._rollback_tasks.get(name) is finished:
++                            self._rollback_tasks.pop(name)
++
++                    task.add_done_callback(_forget_rollback)
+             raise
+ 
+     async def _retry_failed_release(self, gateway_id: str) -> None:
+diff --git a/src/data_generator/application/runtime.py b/src/data_generator/application/runtime.py
+index b5e5b404a..36357d29e 100644
+--- a/src/data_generator/application/runtime.py
++++ b/src/data_generator/application/runtime.py
+@@ -311,7 +311,9 @@ class Runtime:
+             if len(self.generations) < maximum:
+                 break
+             if generation_id == self._active or generation.actual_state not in {
+-                "COMPLETED", "FAILED", "STOPPED",
++                "COMPLETED",
++                "FAILED",
++                "STOPPED",
+             }:
+                 continue
+             if self._blocked(generation):
+diff --git a/src/data_generator/main.py b/src/data_generator/main.py
+index a8313de23..6d2c49880 100644
+--- a/src/data_generator/main.py
++++ b/src/data_generator/main.py
+@@ -52,7 +52,11 @@ async def run(config_path: Path) -> None:
+         cache_root = Path(
+             os.environ.get(
+                 "WIND_HUB_CONFIGURATION_CACHE",
+-                str(config_path.absolute().parent.parent.parent / "state" / "data-generator-configuration-cache"),
++                str(
++                    config_path.absolute().parent.parent.parent
++                    / "state"
++                    / "data-generator-configuration-cache"
++                ),
+             )
+         )
+         try:
+diff --git a/src/industrial_gateway/infrastructure/adapters/inbound/grpc/data_server.py b/src/industrial_gateway/infrastructure/adapters/inbound/grpc/data_server.py
+index 9405066b5..a7aeaf38b 100644
+--- a/src/industrial_gateway/infrastructure/adapters/inbound/grpc/data_server.py
++++ b/src/industrial_gateway/infrastructure/adapters/inbound/grpc/data_server.py
+@@ -493,7 +493,9 @@ class GatewayGrpcService(rpc.IndustrialGatewayServiceServicer):
+                 await context.abort(grpc.StatusCode.ABORTED, "Gateway instance changed")
+                 raise RuntimeError("abort unexpectedly returned") from None
+             if not control.enabled or control.simulation is None:
+-                await context.abort(grpc.StatusCode.FAILED_PRECONDITION, "simulation not configured")
++                await context.abort(
++                    grpc.StatusCode.FAILED_PRECONDITION, "simulation not configured"
++                )
+                 raise RuntimeError("abort unexpectedly returned") from None
+             if request.expected_revision != self._runtime.config.revision:
+                 await context.abort(grpc.StatusCode.ABORTED, "Gateway revision changed")
+diff --git a/tests/collector/component/test_snapshot_repository.py b/tests/collector/component/test_snapshot_repository.py
+index 36b8d5158..88f5f5d99 100644
+--- a/tests/collector/component/test_snapshot_repository.py
++++ b/tests/collector/component/test_snapshot_repository.py
+@@ -171,7 +171,7 @@ def test_candidate_size_is_bounded(tmp_path: Path) -> None:
+ 
+ 
+ @pytest.mark.asyncio
+-async def test_published_template_version_cannot_change(tmp_path: Path) -> None:
++async def test_published_template_version_cannot_mutate_but_may_retire(tmp_path: Path) -> None:
+     repository = CollectorSnapshotRepository(tmp_path / "config")
+     original = _files()
+     # 当前扁平模板布局：templates/<category>/<prefix>_<id>_v<version>.yaml。
+@@ -185,9 +185,11 @@ async def test_published_template_version_cannot_change(tmp_path: Path) -> None:
+     modified[template] = b"interval: 2\n"
+     with pytest.raises(SnapshotError, match="published template"):
+         repository.stage(modified, expected_revision=committed.revision, validate=_validate)
+-    modified.pop(template)
+-    with pytest.raises(SnapshotError, match="published template"):
+-        repository.stage(modified, expected_revision=committed.revision, validate=_validate)
++    # 旧模板从新的完整选择闭包退出（如设备从 v1 切到 v2）是合法切换，不再阻断。
++    retired = dict(original)
++    retired.pop(template)
++    candidate = repository.stage(retired, expected_revision=committed.revision, validate=_validate)
++    assert candidate.candidate_id
+ 
+ 
+ @pytest.mark.asyncio
+diff --git a/tests/data_generator/integration/test_grpc_server.py b/tests/data_generator/integration/test_grpc_server.py
+index cb82235f2..c8a08e0eb 100644
+--- a/tests/data_generator/integration/test_grpc_server.py
++++ b/tests/data_generator/integration/test_grpc_server.py
+@@ -47,7 +47,7 @@ async def test_all_fifteen_rpcs_callable(
+ ) -> None:
+     _gateway, harness = await _start_full_stack(start_real_gateway, configs_root, dg_server)
+     info = await harness.common.GetServiceInfo(common.Empty())
+-    assert info.service_id == "data_generator"
++    assert info.service_id == "data-generator"
+     assert len(info.contract_version) >= 1
+     status = await harness.common.GetServiceStatus(common.Empty())
+     assert status.health in ("HEALTHY", "DEGRADED")
+@@ -173,4 +173,4 @@ async def test_cancelled_retired_push_does_not_block_other_rpcs(
+         assert denied.value.code() == grpc.StatusCode.FAILED_PRECONDITION
+     # A cancelled retired write cannot seize the configuration lock.
+     info = await harness.common.GetServiceInfo(common.Empty())
+-    assert info.service_id == "data_generator"
++    assert info.service_id == "data-generator"
+diff --git a/tests/data_generator/system/test_grpc_system.py b/tests/data_generator/system/test_grpc_system.py
+index b9d2f4e49..07f8eb667 100644
+--- a/tests/data_generator/system/test_grpc_system.py
++++ b/tests/data_generator/system/test_grpc_system.py
+@@ -51,7 +51,7 @@ async def test_contract_operations(
+     channel, dg_stub, common_stub = await dg_stubs(bind)
+     try:
+         info = await common_stub.GetServiceInfo(common.Empty())
+-        assert info.service_id == "data_generator"
++        assert info.service_id == "data-generator"
+         status = await common_stub.GetServiceStatus(common.Empty())
+         assert status.health in ("HEALTHY", "DEGRADED")
+         capabilities = await common_stub.GetCapabilities(common.Empty())
+diff --git a/tests/data_generator/system/test_lease_system.py b/tests/data_generator/system/test_lease_system.py
+index cdaa89456..82f361654 100644
+--- a/tests/data_generator/system/test_lease_system.py
++++ b/tests/data_generator/system/test_lease_system.py
+@@ -389,9 +389,16 @@ async def test_p1_10_second_group_failure_rolls_back_first(
+         rejected = await _start(dg_stub, common_stub)
+         assert not rejected.accepted
+         assert rejected.error_code == "GATEWAY_UNAVAILABLE", rejected.error_code
++        # Rollback is an independent background RELEASE retry that survives RPC
++        # cancellation; wait for it to converge before probing third-party reuse.
++        deadline = asyncio.get_running_loop().time() + 5.0
++        while asyncio.get_running_loop().time() < deadline:
++            if "RELEASE" in [call["action"] for call in fault_a.service.claim_calls["gw-a"]]:
++                break
++            await asyncio.sleep(0.05)
+         actions_a = [call["action"] for call in fault_a.service.claim_calls["gw-a"]]
+         assert actions_a == ["ACQUIRE", "RELEASE"], actions_a
+-        # 回滚是真实的服务端 RELEASE：第三方立即可取得 gw-a，无需等 TTL。
++        # 回滚是真实的服务端 RELEASE：收敛后第三方可取得 gw-a，无需等 TTL。
+         probe = await _claim(raw, "gw-a", "probe", [VAR_A])
+         assert probe.accepted, probe.error_code
+     finally:
+diff --git a/tests/industrial_gateway/component/test_forwarder.py b/tests/industrial_gateway/component/test_forwarder.py
+index b25505bd6..873a2c012 100644
+--- a/tests/industrial_gateway/component/test_forwarder.py
++++ b/tests/industrial_gateway/component/test_forwarder.py
+@@ -241,7 +241,14 @@ async def test_settlement_uncertain_rpc_failure_stays_unknown(
+         record = await _terminal(forwarder, "evt-uncertain")
+         assert record.state is ForwardState.UNKNOWN
+         assert not record.command_id
+-        assert commander.submit_attempts[("D01", "cmd_uint")] == 1  # 无重试
++        # A lost SubmitCommand reply is retried exactly once with the SAME
++        # immutable request identity; Commander owns durable deduplication and
++        # no second command is minted.
++        assert commander.submit_attempts[("D01", "cmd_uint")] == 2
++        assert commander.submit_request_ids[("D01", "cmd_uint")] == [
++            "evt-uncertain",
++            "evt-uncertain",
++        ]
+         assert commander.calls == []  # abort 在记录前发生；是否已执行天然不确定
+ 
+         # 缓存保留：恢复后 1s TTL 内的新事件不重新查询 GetDevice。
+diff --git a/tests/industrial_gateway/component/test_grpc_gateways.py b/tests/industrial_gateway/component/test_grpc_gateways.py
+index 05f39b986..5ab118ac0 100644
+--- a/tests/industrial_gateway/component/test_grpc_gateways.py
++++ b/tests/industrial_gateway/component/test_grpc_gateways.py
+@@ -168,7 +168,7 @@ async def test_read_variables_quality_states(harness) -> None:
+ async def test_service_info_capabilities_and_status(harness) -> None:
+     common_stub = harness.common_stub()
+     info = await common_stub.GetServiceInfo(common.Empty())
+-    assert info.service_id == "industrial_gateway"
++    assert info.service_id == "gateway"
+     caps = await common_stub.GetCapabilities(common.Empty())
+     # Common 9 个 RPC + IndustrialGateway 10 个 RPC（含两个仿真执行 RPC）。
+     assert len(caps.rpc_names) == 19
+diff --git a/tests/industrial_gateway/integration/test_modbus_matrix.py b/tests/industrial_gateway/integration/test_modbus_matrix.py
+index 5cf83a327..b2f3ea76b 100644
+--- a/tests/industrial_gateway/integration/test_modbus_matrix.py
++++ b/tests/industrial_gateway/integration/test_modbus_matrix.py
+@@ -457,11 +457,11 @@ async def test_fc16_span_two_command_register_points_forwards_each(harness) -> N
+     assert calls[COMMAND_FLOAT] == pytest.approx(1.0)
+ 
+ 
+-async def test_control_disabled_rejects_every_write_and_never_forwards(
++async def test_control_disabled_allows_plain_write_without_forwarding(
+     tmp_path: Path,
+ ) -> None:
+-    # c387e0b81：control 禁用（target kind=none）时 allowed_writes 为空集，
+-    # 任何 Modbus 写都在协议 ACK 前拒绝，存储无副作用且零转发。
++    # control 禁用（target kind=none）时没有控制映射：普通 Modbus 写交给协议库
++    # 正常落账（allowed_writes=None 不做协议写限制），但不得产生任何转发。
+     specs = two_server_specs(control_enabled=False)
+     gateway = await start_gateway(tmp_path / "root", specs)
+     try:
+@@ -469,7 +469,7 @@ async def test_control_disabled_rejects_every_write_and_never_forwards(
+         await client.connect()
+         try:
+             result = await client.write_register(ADDR[COMMAND_UINT], 9, device_id=1)
+-            assert _exc(result) == 0x02
++            assert _exc(result) is None  # 普通写成功
+         finally:
+             client.close()
+         read_client = gateway.modbus_client("gw1")
+@@ -478,7 +478,7 @@ async def test_control_disabled_rejects_every_write_and_never_forwards(
+             read = await read_client.read_holding_registers(
+                 ADDR[COMMAND_UINT], count=1, device_id=1
+             )
+-            assert read.registers == [0]  # 拒绝后存储保持初值
++            assert read.registers == [9]  # 写入生效
+         finally:
+             read_client.close()
+         await asyncio.sleep(0.3)  # 若有错误转发会在此窗口内落账
+diff --git a/tests/support/gateway.py b/tests/support/gateway.py
+index b1eb779e0..c635b3cb7 100644
+--- a/tests/support/gateway.py
++++ b/tests/support/gateway.py
+@@ -239,6 +239,9 @@ class FakeCommanderService(crpc.CommanderServiceServicer):
+         # 真实入站 SubmitCommand 次数（abort 在记录 calls 之前发生，
+         # 该计数用于证明 abort 场景恰好送达一次且无重试）。
+         self.submit_attempts: dict[tuple[str, str], int] = {}
++        # Every inbound SubmitCommand request_id, even when the RPC aborts before
++        # recording a command. Proves retries reuse the original identity.
++        self.submit_request_ids: dict[tuple[str, str], list[str]] = {}
+         # accepted=True 但故意不返回 command_id 的目标（权威空 ID → UNKNOWN）。
+         self.accepted_without_id: set[tuple[str, str]] = set()
+         self._gate = _Gate()
+@@ -281,6 +284,7 @@ class FakeCommanderService(crpc.CommanderServiceServicer):
+         key = (request.device_id, request.point_id)
+         gate_key = f"{request.device_id}.{request.point_id}"
+         self.submit_attempts[key] = self.submit_attempts.get(key, 0) + 1
++        self.submit_request_ids.setdefault(key, []).append(request.request_id)
+         current = self._gate.inflight.get(gate_key, 0) + 1
+         self._gate.inflight[gate_key] = current
+         self._gate.max_inflight[gate_key] = max(current, self._gate.max_inflight.get(gate_key, 0))
+diff --git a/tests/system/e2e/full_chain/test_e2e_semantic_matrix.py b/tests/system/e2e/full_chain/test_e2e_semantic_matrix.py
+index 7bfc94295..d687049a6 100644
+--- a/tests/system/e2e/full_chain/test_e2e_semantic_matrix.py
++++ b/tests/system/e2e/full_chain/test_e2e_semantic_matrix.py
+@@ -138,7 +138,9 @@ def _assert_cli_payload(row: SemanticEntry, envelope: dict[str, Any]) -> None:
+     elif row.key == "service status":
+         assert len(data) >= 6 and all(item["process"] for item in data)
+     elif row.key == "service info":
+-        assert data["service_id"] == "industrial_gateway"
++        # ChatGPT's identity fix: GetServiceInfo returns the selected Service's
++        # configured service_id, not a hardcoded module name.
++        assert data["service_id"] == "gateway-full-chain"
+     elif row.key == "service capabilities":
+         assert len(data["rpc_names"]) == 19
+     elif row.key == "net tcp":
+@@ -649,12 +651,12 @@ async def test_common_service_semantics_on_all_six_deployments(
+         monkeypatch.setenv(token_env, token)
+     runtime = Runtime(full_chain.cli_rt, "json")
+     expected_identity = {
+-        "gateway": ("industrial_gateway", "gateway"),
++        "gateway": ("gateway-full-chain", "gateway"),
+         "collector_realtime": (full_chain.rt_collector, "collector"),
+         "collector_reliable": (full_chain.reliable_collector, "collector"),
+-        "commander": ("commander", "control"),
++        "commander": ("commander-full-chain", "control"),
+         "sink": ("sink-west", "main"),
+-        "data-generator": ("data_generator", "generator"),
++        "data-generator": ("data-generator-full-chain", "generator"),
+     }
+     service_descriptors = {
+         "gateway": "IndustrialGatewayService",

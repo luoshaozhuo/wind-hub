@@ -38,9 +38,11 @@ import nats
 import pytest
 from aiokafka import AIOKafkaConsumer, TopicPartition
 from aiokafka.admin import AIOKafkaAdminClient, NewTopic
+from aiokafka.errors import KafkaError
 
 from contracts import common_pb2, common_pb2_grpc
 from contracts.sample_batch import SampleBatch
+from storage_service.domain.wide_record import WideRecord
 from tests.sink_service.system.conftest import (
     SinkSystemHarness,
     make_system_batch,
@@ -75,6 +77,7 @@ TARGET_BATCH_RATE = float(os.environ.get("R14_TARGET_BATCH_RATE", "120"))
 POINTS_PER_BATCH = int(os.environ.get("R14_POINTS", "500"))
 KAFKA_MAX_SAFE_INFLIGHT = int(os.environ.get("R14_KAFKA_MAX_SAFE_INFLIGHT", "4"))
 KAFKA_MAX_BATCH_SIZE = int(os.environ.get("R14_KAFKA_MAX_BATCH_SIZE", "131072"))
+KAFKA_LINGER_MS = int(os.environ.get("R14_KAFKA_LINGER_MS", "0"))
 KAFKA_PARTITIONS = int(os.environ.get("R14_KAFKA_PARTITIONS", "1"))
 PUBLISH_ENCODERS = int(os.environ.get("R14_PUBLISH_ENCODERS", "4"))
 MIN_SUSTAINED_FRACTION = float(os.environ.get("R14_MIN_SUSTAINED_FRACTION", "0.95"))
@@ -92,13 +95,14 @@ QUOTA_STAGES = ("global", "physical", "native")
 # 系统夹具默认 history stream 仅 256MiB、max_age=7200s（供有界 S4 工况）。
 # JetStream Limits 保留策略下 ACK 只推进消费者位置、不删除流消息，600s 持续
 # 压测累积约 7 万批会按 max_bytes 撑爆（与消费快慢无关）。长稳专用：
-# - 放大 max_bytes 到 R14_STREAM_MAX_BYTES（默认 4GiB）；
-# - 加滚动 max_age=R14_STREAM_MAX_AGE_S（默认 180s），让已消费的老消息到期
+# - 放大 max_bytes 到 R14_STREAM_MAX_BYTES（默认 32GiB）；
+# - 加滚动 max_age=R14_STREAM_MAX_AGE_S（默认 900s），覆盖 600s 发布、120s
+#   排空及审计余量，让已消费的老消息到期
 #   回收，使流占用与运行时长解耦。消费者跟得上时（积压斜率≈0）到期消息早已
 #   安全交付；name/subject/存储/retention/discard 均不变，仍满足生产启动守卫
 #   （reliable_runtime 仅要求 limits + 有限 max_bytes/max_age，不限定值）。
-STREAM_MAX_BYTES = int(os.environ.get("R14_STREAM_MAX_BYTES", str(4 * 1024**3)))
-STREAM_MAX_AGE_S = int(os.environ.get("R14_STREAM_MAX_AGE_S", "180"))
+STREAM_MAX_BYTES = int(os.environ.get("R14_STREAM_MAX_BYTES", str(32 * 1024**3)))
+STREAM_MAX_AGE_S = int(os.environ.get("R14_STREAM_MAX_AGE_S", "900"))
 
 
 def _encode_r14_batch(
@@ -119,8 +123,16 @@ async def _kafka_partition_offsets(consumer: AIOKafkaConsumer, topic: str) -> di
     if not partitions:
         return {}
     tps = [TopicPartition(topic, partition) for partition in sorted(partitions)]
-    ends = await consumer.end_offsets(tps)
-    return {tp.partition: ends[tp] for tp in tps}
+    for attempt in range(5):
+        try:
+            ends = await consumer.end_offsets(tps)
+            return {tp.partition: ends[tp] for tp in tps}
+        except KafkaError:
+            if attempt == 4:
+                raise
+            await consumer._client.force_metadata_update()  # noqa: SLF001
+            await asyncio.sleep(1)
+    raise AssertionError("unreachable Kafka offset retry state")
 
 
 def _devices(degree: int) -> list[str]:
@@ -166,8 +178,47 @@ def _proc_cpu_rss(pids: set[int]) -> tuple[int, int]:
     return ticks, rss_kb
 
 
-async def _audit_duplicates(harness: SinkSystemHarness, total_values: int) -> dict[str, Any]:
-    """全量读 topic，按 (device, sample_id) 审计重复身份（S4 同口径）。"""
+def _decode_capacity_row(payload: bytes) -> WideRecord:
+    """Reject partial/legacy records before using offsets as wide-row evidence."""
+    return WideRecord.from_kafka_json(
+        payload, physical_points=tuple(f"p{i:03d}" for i in range(POINTS_PER_BATCH))
+    )
+
+
+async def _stop_audit_consumer(consumer: AIOKafkaConsumer) -> tuple[str, bool]:
+    """Recover aiokafka's cancelled fetch cleanup, then prove sockets are closed."""
+    error = ""
+    try:
+        await asyncio.wait_for(consumer.stop(), timeout=30)
+    except (KafkaError, TimeoutError) as exc:
+        error = type(exc).__name__
+    except asyncio.CancelledError:
+        if asyncio.current_task().cancelling():
+            raise
+        error = "aiokafka_internal_fetch_cancelled"
+    finally:
+        fetcher = consumer._fetcher  # noqa: SLF001
+        if fetcher is not None:
+            pending = tuple(fetcher._pending_tasks)  # noqa: SLF001
+            for task in pending:
+                task.cancel()
+            if pending:
+                await asyncio.gather(*pending, return_exceptions=True)
+        client = consumer._client  # noqa: SLF001
+        await asyncio.wait_for(client.close(), timeout=30)
+        fully_closed = client._sync_task is None and all(  # noqa: SLF001
+            connection._reader is None  # noqa: SLF001
+            and connection._writer is None  # noqa: SLF001
+            and connection._closed_fut.done()  # noqa: SLF001
+            for connection in client._conns.values()  # noqa: SLF001
+        )
+    return error, fully_closed
+
+
+async def _audit_duplicates(
+    harness: SinkSystemHarness, total_values: int, baseline_offsets: dict[int, int]
+) -> dict[str, Any]:
+    """全量读 topic，按设备、等级、采样时间审计完整设备行重复身份。"""
     audit = AIOKafkaConsumer(
         harness.kafka_topic,
         bootstrap_servers=harness.stack.kafka,
@@ -176,30 +227,48 @@ async def _audit_duplicates(harness: SinkSystemHarness, total_values: int) -> di
         enable_auto_commit=False,
     )
     await audit.start()
+    stop_error = ""
     try:
         records: list[Any] = []
-        deadline = time.monotonic() + 90
-        while time.monotonic() < deadline and len(records) < total_values + 10000:
+        deadline = time.monotonic() + 300
+        while (
+            time.monotonic() < deadline and len(records) < total_values // POINTS_PER_BATCH + 10000
+        ):
             batch = await audit.getmany(timeout_ms=2000, max_records=1000)
             for messages in batch.values():
                 records.extend(messages)
             if not batch:
                 break
-        identities: dict[tuple[str, str], int] = {}
+        identities: dict[tuple[str, str, str, int], int] = {}
+        payload_bytes = 0
+        scanned_records = 0
         for record in records:
-            payload = json.loads(record.value.decode("utf-8"))
-            key = (payload["device_id"], payload["sample_id"])
+            scanned_records += 1
+            if record.offset < baseline_offsets.get(record.partition, 0):
+                continue
+            payload_bytes += len(record.value)
+            row = _decode_capacity_row(record.value)
+            key = (row.wind_farm_id, row.device_id, row.data_level.value, row.sample_time_us)
             identities[key] = identities.get(key, 0) + 1
         dupes = {key: count for key, count in identities.items() if count > 1}
-        return {
-            "audit_total_records": len(records),
+        result = {
+            "audit_baseline_offsets": baseline_offsets,
+            "audit_scanned_records": scanned_records,
+            "audit_payload_bytes": payload_bytes,
+            "audit_total_records": len(identities)
+            + sum(count - 1 for count in identities.values()),
             "audit_distinct_identities": len(identities),
             "audit_duplicate_identities": len(dupes),
             "audit_duplicate_record_excess": sum(c - 1 for c in dupes.values()),
             "audit_max_occurrence": max(dupes.values(), default=1),
+            "audit_stop_error": stop_error,
+            "audit_consumer_closed": False,
         }
     finally:
-        await audit.stop()
+        stop_error, closed = await _stop_audit_consumer(audit)
+        result["audit_stop_error"] = stop_error
+        result["audit_consumer_closed"] = closed
+    return result
 
 
 async def _audit_device_order_sample(harness: SinkSystemHarness) -> dict[str, Any]:
@@ -223,11 +292,11 @@ async def _audit_device_order_sample(harness: SinkSystemHarness) -> dict[str, An
             for messages in batch.values():
                 for record in messages:
                     scanned += 1
-                    payload = json.loads(record.value.decode("utf-8"))
-                    if payload.get("point_id") != "p000":
-                        continue
-                    seq = int(payload["sample_id"].split("-")[2])
-                    observed.setdefault(payload["device_id"], []).append((seq, record.partition))
+                    row = _decode_capacity_row(record.value)
+                    seq = int(row.values[0])
+                    assert row.values == tuple(float(seq + i) for i in range(POINTS_PER_BATCH))
+                    assert row.quality_bitmap == bytes([0x55] * ((POINTS_PER_BATCH + 3) // 4))
+                    observed.setdefault(row.device_id, []).append((seq, record.partition))
             if len(observed) == DEGREE and all(len(items) >= 3 for items in observed.values()):
                 break
         violations = {
@@ -236,7 +305,7 @@ async def _audit_device_order_sample(harness: SinkSystemHarness) -> dict[str, An
             if len({partition for _seq, partition in items}) != 1
             or any(a[0] >= b[0] for a, b in zip(items, items[1:], strict=False))
         }
-        return {
+        result = {
             "scanned_records": scanned,
             "devices_observed": len(observed),
             "minimum_sequences_per_device": min(
@@ -247,9 +316,14 @@ async def _audit_device_order_sample(harness: SinkSystemHarness) -> dict[str, An
                 for device, items in observed.items()
             },
             "order_or_partition_violations": violations,
+            "order_stop_error": "",
+            "order_consumer_closed": False,
         }
     finally:
-        await audit.stop()
+        stop_error, closed = await _stop_audit_consumer(audit)
+        result["order_stop_error"] = stop_error
+        result["order_consumer_closed"] = closed
+    return result
 
 
 class TestR14SustainedCapacity:
@@ -262,12 +336,13 @@ class TestR14SustainedCapacity:
         if not 0 <= MAX_BACKLOG_SLOPE_FRACTION < 1:
             raise ValueError("R14_MAX_BACKLOG_SLOPE_FRACTION must be in [0, 1)")
         if (
-            not 1 <= DEGREE <= 100
+            not 1 <= DEGREE <= 1000
             or POINTS_PER_BATCH < 1
             or TARGET_BATCH_RATE <= 0
             or not 30 <= DURATION_S <= 86400
             or not 1 <= KAFKA_MAX_SAFE_INFLIGHT <= 128
             or not 1 <= KAFKA_MAX_BATCH_SIZE <= 1048576
+            or not 0 <= KAFKA_LINGER_MS <= 10
             or not 1 <= KAFKA_PARTITIONS <= 32
             or not 1 <= PUBLISH_ENCODERS <= 16
         ):
@@ -280,6 +355,7 @@ class TestR14SustainedCapacity:
             delivery_ids=delivery_ids,
             kafka_max_safe_inflight=KAFKA_MAX_SAFE_INFLIGHT,
             kafka_max_batch_size=KAFKA_MAX_BATCH_SIZE,
+            kafka_linger_ms=KAFKA_LINGER_MS,
         )
         await sink_harness.provision_streams()
         # Explicitly create even the single-partition baseline so metadata
@@ -307,7 +383,7 @@ class TestR14SustainedCapacity:
         stem = (
             f"r14_capacity_d{DEGREE}_r{int(TARGET_BATCH_RATE)}_"
             f"c{KAFKA_MAX_SAFE_INFLIGHT}_b{KAFKA_MAX_BATCH_SIZE}_"
-            f"p{KAFKA_PARTITIONS}_{sink_harness.token}"
+            f"l{KAFKA_LINGER_MS}_p{KAFKA_PARTITIONS}_{sink_harness.token}"
         )
         result_path = evidence_root / f"{stem}.json"
         samples_path = evidence_root / f"{stem}_samples.jsonl"
@@ -524,6 +600,9 @@ class TestR14SustainedCapacity:
                     if pending == 0:
                         break
                     await asyncio.sleep(0.5)
+                # 终局前受控停止生产写入，防止顺序审计期间的新确认让
+                # final_offset、final_pending 与全量身份审计互相错位。
+                await sink_harness.stop()
                 await consumer._client.force_metadata_update()  # noqa: SLF001
                 final_infos = await _consumer_infos(sink_harness)
                 final_pending = {
@@ -541,12 +620,12 @@ class TestR14SustainedCapacity:
                 t_end = time.monotonic()
 
                 published_values = published_batches * POINTS_PER_BATCH
-                confirmed_values = final_offset - baseline
+                confirmed_values = (final_offset - baseline) * POINTS_PER_BATCH
                 wall_pub = max(t_pub_end - t0, 1e-6)
 
                 # 稳态窗口：持续期 10%→90%，排除预热与排空。
                 offsets = [
-                    (s["t"], s["kafka_offset"] - baseline)
+                    (s["t"], (s["kafka_offset"] - baseline) * POINTS_PER_BATCH)
                     for s in samples
                     if t0 + 0.1 * DURATION_S <= s["t"] <= t0 + 0.9 * DURATION_S
                 ]
@@ -675,6 +754,9 @@ class TestR14SustainedCapacity:
                 grpc_failures = sum(1 for s in samples if not s["grpc_ok"])
                 metrics_failures = sum(1 for s in samples if not s["metrics_ok"])
                 grpc_max_ms = max(s["grpc_ms"] for s in samples)
+                grpc_ordered = sorted(s["grpc_ms"] for s in samples)
+                grpc_p95_ms = grpc_ordered[int((len(grpc_ordered) - 1) * 0.95)]
+                grpc_p99_ms = grpc_ordered[int((len(grpc_ordered) - 1) * 0.99)]
                 lag_p99_max = max(
                     (s["lag_p99_ms"] for s in samples if s["lag_p99_ms"] is not None),
                     default=None,
@@ -712,6 +794,14 @@ class TestR14SustainedCapacity:
                     "published_values": published_values,
                     "confirmed_values": confirmed_values,
                     "physical_builder_count": last["kafka_successful_subbatches_total"],
+                    "last_sample_confirmed_records": last["kafka_offset"] - baseline,
+                    "last_sample_records_per_physical_builder": round(
+                        (last["kafka_offset"] - baseline)
+                        / last["kafka_successful_subbatches_total"],
+                        3,
+                    )
+                    if last["kafka_successful_subbatches_total"]
+                    else None,
                     "confirmed_points_per_physical_builder": round(
                         confirmed_values / last["kafka_successful_subbatches_total"], 3
                     )
@@ -749,6 +839,8 @@ class TestR14SustainedCapacity:
                     "metrics_failures": metrics_failures,
                     "grpc_probes": len(samples),
                     "grpc_max_latency_ms": round(grpc_max_ms, 1),
+                    "grpc_probe_p95_ms": round(grpc_p95_ms, 3),
+                    "grpc_probe_p99_ms": round(grpc_p99_ms, 3),
                     "event_loop_lag_p99_max_ms": lag_p99_max,
                     "write_latency_p99_max_ms": write_p99_max,
                     "reliable_stage_diagnostics": stage_diagnostics,
@@ -758,6 +850,7 @@ class TestR14SustainedCapacity:
                     "kafka_capacity_profile": {
                         "max_safe_inflight": KAFKA_MAX_SAFE_INFLIGHT,
                         "max_batch_size": KAFKA_MAX_BATCH_SIZE,
+                        "linger_ms": KAFKA_LINGER_MS,
                         "partitions": KAFKA_PARTITIONS,
                     },
                     "cpu_percent_of_one_core": round(100 * cpu_seconds / (t_end - t0), 1),
@@ -768,11 +861,26 @@ class TestR14SustainedCapacity:
                     "maximum_backlog_slope_fraction": MAX_BACKLOG_SLOPE_FRACTION,
                 }
 
-                # 仅当出现超额（重投重复）时做全量审计，零丢失常态下省一轮读盘。
-                if confirmed_values > published_values:
-                    result["duplicate_audit"] = await _audit_duplicates(
-                        sink_harness, published_values
-                    )
+                # Offset 总数无法暴露“缺失 + 重复”的抵消；每个工况都按
+                # farm/device/level/sample_time 身份做全量计数闭合。
+                result["duplicate_audit"] = await _audit_duplicates(
+                    sink_harness, confirmed_values, baseline_partitions
+                )
+                result["zero_loss"] = (
+                    result["duplicate_audit"]["audit_distinct_identities"] == published_batches
+                )
+                result["identity_closed"] = (
+                    result["duplicate_audit"]["audit_total_records"]
+                    == confirmed_values // POINTS_PER_BATCH
+                    and result["zero_loss"]
+                    and result["duplicate_audit"]["audit_consumer_closed"]
+                )
+                result["confirmed_payload_mb_total"] = round(
+                    result["duplicate_audit"]["audit_payload_bytes"] / 1e6, 3
+                )
+                result["confirmed_payload_mb_per_s_end_to_end"] = round(
+                    result["duplicate_audit"]["audit_payload_bytes"] / 1e6 / (t_end - t0), 3
+                )
 
                 samples_bytes = samples_path.read_bytes()
                 result["samples_path"] = str(samples_path)
@@ -798,12 +906,13 @@ class TestR14SustainedCapacity:
                 assert order_audit["devices_observed"] == DEGREE, result
                 assert order_audit["minimum_sequences_per_device"] >= 2, result
                 assert not order_audit["order_or_partition_violations"], result
+                assert order_audit["order_consumer_closed"], result
                 assert result["drained"], result
                 assert confirmed_values >= published_values, result
-                if confirmed_values > published_values:
-                    audit = result["duplicate_audit"]
-                    # 允许 at-least-once 重投，但不得有第三次投递（无未知重复）。
-                    assert audit["audit_max_occurrence"] == 2, result
+                audit = result["duplicate_audit"]
+                assert result["identity_closed"], result
+                # 允许 at-least-once 重投，但不得有第三次投递或身份缺失。
+                assert audit["audit_max_occurrence"] <= 2, result
             finally:
                 if pub_task is not None and not pub_task.done():
                     pub_task.cancel()
