@@ -199,12 +199,18 @@ def test_backup_is_complete_and_restorable(tmp_path: Path) -> None:
     """升级前备份完整、可恢复：恢复副本可再次初始化并保持历史。"""
     path = tmp_path / "configuration.sqlite3"
     _seed_published_history(path)
+    with sqlite3.connect(path) as connection:
+        before = {table: _dump_tables(connection, table) for table in _DATA_TABLES}
     repository = SQLiteRepository(path, application_version="0.1.0")
     repository.initialize()
     repository.close()
+    with sqlite3.connect(path) as connection:
+        migrated = {table: _dump_tables(connection, table) for table in _DATA_TABLES}
     backups = list(tmp_path.glob("configuration.sqlite3.before-service-schema-v3.*.sqlite3"))
     assert len(backups) == 1
     with sqlite3.connect(backups[0]) as snapshot:
+        assert {table: _dump_tables(snapshot, table) for table in _DATA_TABLES} == before
+        assert snapshot.execute("PRAGMA foreign_key_check").fetchone() is None
         assert snapshot.execute("PRAGMA user_version").fetchone()[0] == 2
         assert snapshot.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
         assert tuple(snapshot.execute("SELECT * FROM revisions").fetchall()) == (
@@ -218,6 +224,10 @@ def test_backup_is_complete_and_restorable(tmp_path: Path) -> None:
     revived.initialize()
     revived.close()
     with sqlite3.connect(restored) as connection:
+        # 恢复副本重新迁移会记录新的迁移时间，业务历史与定义体必须完全一致。
+        for table in _DATA_TABLES:
+            if table not in {"db_meta", "schema_migrations"}:
+                assert _dump_tables(connection, table) == migrated[table], table
         state = _meta_state(connection)
         assert state["user_version"] == SCHEMA_VERSION
         assert [row[2] for row in state["migrations"]] == [1, 2, 3]
