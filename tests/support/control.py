@@ -20,6 +20,7 @@ system 测试需要驱动 Task 生命周期时，直接以 gRPC 调用 Collector
 from __future__ import annotations
 
 import os
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -118,6 +119,31 @@ async def _disk_snapshot(
     )
 
 
+#: 语义旧扁平名 → 现行版本化文件名前缀。配置树重设计后 Collector 快照键为
+#: 版本化文件名（如 ``instances/device_system_v1.0.0.yaml``）；测试以旧扁平名
+#: 请求时解析为唯一匹配的版本化文件，零个或多个匹配都拒绝，不猜测。
+_LEGACY_NAME_PREFIXES = (
+    ("instances/devices.yaml", "instances/device_"),
+    ("instances/site.yaml", "instances/site_"),
+    ("instances/tasks.yaml", "instances/collector_tasks_"),
+    ("instances/collector_tasks.yaml", "instances/collector_tasks_"),
+    ("services/collector.yaml", "services/service_collector-"),
+)
+
+
+def _resolve_snapshot_path(relative_path: str, available: Iterable[str]) -> str:
+    names = sorted(available)
+    if relative_path in names:
+        return relative_path
+    for legacy, prefix in _LEGACY_NAME_PREFIXES:
+        if relative_path == legacy:
+            matches = [name for name in names if name.startswith(prefix)]
+            if len(matches) == 1:
+                return matches[0]
+            raise KeyError(f"{relative_path} is ambiguous or missing in DISK snapshot: {matches}")
+    raise KeyError(f"{relative_path} is missing from DISK snapshot")
+
+
 async def get_disk_yaml(
     target: str,
     relative_path: str,
@@ -127,13 +153,12 @@ async def get_disk_yaml(
     """Read a document from the current committed DISK snapshot, not startup files."""
     async with _channel(target) as channel:
         snapshot = await _disk_snapshot(channel, token)
-    for entry in snapshot.files:
-        if entry.relative_path == relative_path:
-            document = yaml.safe_load(bytes(entry.content))
-            if not isinstance(document, dict):
-                raise ValueError(f"{relative_path} must be a mapping")
-            return document
-    raise KeyError(f"{relative_path} is missing from DISK snapshot")
+    entries = {entry.relative_path: entry for entry in snapshot.files}
+    resolved = _resolve_snapshot_path(relative_path, entries)
+    document = yaml.safe_load(bytes(entries[resolved].content))
+    if not isinstance(document, dict):
+        raise ValueError(f"{resolved} must be a mapping")
+    return document
 
 
 async def _swap_one_file(
@@ -156,6 +181,14 @@ async def _swap_one_file(
         files: dict[str, bytes] = {
             item.relative_path: bytes(item.content) for item in current.files
         }
+        if allow_new:
+            resolved = relative_path
+        else:
+            try:
+                resolved = _resolve_snapshot_path(relative_path, files)
+            except KeyError as exc:
+                raise FileNotFoundError(str(exc)) from None
+        relative_path = resolved
         if relative_path not in files and not allow_new:
             raise FileNotFoundError(f"{relative_path} not present in DISK snapshot")
         files[relative_path] = yaml_content.encode("utf-8")

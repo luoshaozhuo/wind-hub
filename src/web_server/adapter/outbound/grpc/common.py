@@ -28,9 +28,7 @@ class GrpcClientBase:
         self.default_timeout = default_timeout
         interceptors = (RequestIdInterceptor(bearer_token=bearer_token),)
         if credentials is None:
-            self._channel = grpc.aio.insecure_channel(
-                target, interceptors=interceptors
-            )
+            self._channel = grpc.aio.insecure_channel(target, interceptors=interceptors)
         else:
             self._channel = grpc.aio.secure_channel(
                 target,

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import struct
 from pathlib import Path
+from typing import Any
 from uuid import uuid4
 
 import grpc
@@ -61,8 +62,20 @@ def _client(
     monkeypatch.setenv(_TOKEN_ENV, stack.tokens.get(identity, "unknown-" + "a" * 40))
     return CommanderGrpcClient(stack.target)
 
+
 def _decode_float32(words: list[int]) -> float:
     return struct.unpack(">f", struct.pack(">HH", words[0], words[1]))[0]
+
+
+def _devices_snapshot_name(files: dict[str, Any]) -> str:
+    """快照键为版本化文件名（instances/device_<id>_v<version>.yaml）。
+
+    历史扁平名 instances/devices.yaml 已退役；按前缀唯一解析，避免把
+    期望钉在具体版本号上。
+    """
+    matches = [name for name in files if name.startswith("instances/device_")]
+    assert len(matches) == 1, matches
+    return matches[0]
 
 
 # ---------------------------------------------------------------------------
@@ -100,6 +113,7 @@ class TestBearerClientBoundary:
             assert exc_info.value.code() is grpc.StatusCode.UNAUTHENTICATED
         finally:
             await client.close()
+
 
 # ---------------------------------------------------------------------------
 # 查询与诊断 round trip（ops：control + query）
@@ -240,7 +254,7 @@ class TestConfigSnapshotRoundTrip:
         client = _client(monkeypatch, pki, grpc_stack, identity="deployer")
         try:
             disk = await client.get_config_snapshot("disk")
-            devices_name = next(name for name in disk.files if name.endswith("devices.yaml"))
+            devices_name = _devices_snapshot_name(disk.files)
             with pytest.raises(grpc.aio.AioRpcError) as exc_info:
                 await client.push_config(
                     {devices_name: disk.files[devices_name]},
@@ -256,7 +270,7 @@ class TestConfigSnapshotRoundTrip:
         client = _client(monkeypatch, pki, grpc_stack, identity="viewer")
         try:
             disk = await client.get_config_snapshot("disk")
-            devices_name = next(name for name in disk.files if name.endswith("devices.yaml"))
+            devices_name = _devices_snapshot_name(disk.files)
             with pytest.raises(grpc.aio.AioRpcError) as exc_info:
                 await client.push_config({devices_name: disk.files[devices_name]}, disk.revision)
             assert exc_info.value.code() is grpc.StatusCode.PERMISSION_DENIED

@@ -317,11 +317,7 @@ def _migrate_v2(connection: sqlite3.Connection) -> None:
         semantic_hash,
     )
 
-    specs = {
-        spec.schema_version: spec
-        for spec in iter_schemas()
-        if spec.config_type == "service"
-    }
+    specs = {spec.schema_version: spec for spec in iter_schemas() if spec.config_type == "service"}
     connection.execute("BEGIN IMMEDIATE")
     try:
         rows = connection.execute(
@@ -348,10 +344,12 @@ def _migrate_v2(connection: sqlite3.Connection) -> None:
             old_digest = hashlib.sha256(
                 (old_fields_json + "\x00" + old_header_json).encode("utf-8")
             ).hexdigest()
-            expected_ref = (
-                f"service:{version}:"
-                f"{semantic_hash({'config_type': 'service', 'version': version, 'fields': legacy_fields})[:16]}"
-            )
+            legacy_identity = {
+                "config_type": "service",
+                "version": version,
+                "fields": legacy_fields,
+            }
+            expected_ref = f"service:{version}:{semantic_hash(legacy_identity)[:16]}"
             if (
                 schema_ref != expected_ref
                 or old_json != old_fields_json
@@ -365,9 +363,7 @@ def _migrate_v2(connection: sqlite3.Connection) -> None:
             new_header = json.dumps(
                 target.header, ensure_ascii=False, sort_keys=True, separators=(",", ":")
             )
-            new_hash = hashlib.sha256(
-                (new_json + "\x00" + new_header).encode("utf-8")
-            ).hexdigest()
+            new_hash = hashlib.sha256((new_json + "\x00" + new_header).encode("utf-8")).hexdigest()
             # The existing schema_ref is a historical identity referenced by
             # immutable config_versions. A recorded one-time compatibility
             # migration changes its definition, never its foreign-key identity.

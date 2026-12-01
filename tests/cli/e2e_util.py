@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import json
+import re
 import socket
 import subprocess
 import sys
@@ -98,11 +99,17 @@ def last_json(stdout: str) -> dict[str, Any]:
     CLI prompts and logging may surround a pretty-printed object. Choose the
     widest object ending furthest to the right so nested dictionaries are not
     mistaken for the outer response.
+
+    A truncated final response must never be judged as success of an earlier
+    response: the chosen object has to stand on its own (no JSON continuation
+    token follows it) and no later or enclosing object-shaped fragment may be
+    left unterminated anywhere in the output.
     """
     decoder = json.JSONDecoder()
     found: dict[str, Any] | None = None
     best_end = -1
     best_start = len(stdout)
+    spans: list[tuple[int, int]] = []
     for index, char in enumerate(stdout):
         if char != "{":
             continue
@@ -111,18 +118,33 @@ def last_json(stdout: str) -> dict[str, Any]:
         except json.JSONDecodeError:
             continue
         end = index + length
-        if isinstance(value, dict) and (
-            end > best_end or (end == best_end and index < best_start)
-        ):
+        spans.append((index, end))
+        if isinstance(value, dict) and (end > best_end or (end == best_end and index < best_start)):
             found = value
             best_end = end
             best_start = index
     assert found is not None, f"no complete JSON envelope in output: {stdout!r}"
-    # A trailing partial envelope is not a valid successful CLI response.
-    # In particular, never silently return an earlier completed message.
     remainder = stdout[best_end:]
-    if any(line.lstrip().startswith("{") for line in remainder.splitlines()):
+    # A continuation token right after the chosen object means the object is
+    # only a fragment of a larger, still-open envelope (e.g. a truncated outer
+    # object hiding one complete nested dictionary).
+    if remainder.lstrip()[:1] in {",", ":"}:
         raise AssertionError(f"truncated final JSON envelope: {remainder!r}")
+    # Any object-shaped fragment outside every complete JSON span that cannot
+    # be decoded is an unterminated tail — e.g. a truncated envelope right of
+    # a PTY prompt on the same line. Never fall back to an earlier response.
+    for index, char in enumerate(stdout):
+        if char != "{":
+            continue
+        if any(start <= index < end for start, end in spans):
+            continue
+        fragment = stdout[index:]
+        if re.match(r'\{\s*("|\}|$)', fragment) is None:
+            continue  # brace noise in logs, not an envelope start
+        try:
+            decoder.raw_decode(fragment)
+        except json.JSONDecodeError:
+            raise AssertionError(f"truncated final JSON envelope: {fragment!r}") from None
     return found
 
 

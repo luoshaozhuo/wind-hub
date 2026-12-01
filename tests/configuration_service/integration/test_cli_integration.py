@@ -157,7 +157,8 @@ def test_configuration_cli_success_matrix(live: LiveConfiguration) -> None:
 
     stats = live.cli("config", "stats")
     assert int(stats["data"]["version_count"]) == 2
-    assert int(stats["data"]["db_schema_version"]) == 2
+    # v2→v3 Service schema 兼容迁移后台账版本为 3（与 schema.SCHEMA_VERSION 同源）。
+    assert int(stats["data"]["db_schema_version"]) == 3
 
     backup = live.cli("config", "backup", "--label", "cli", "--request-id", "cli-backup")
     task_id = backup["data"]["task_id"]

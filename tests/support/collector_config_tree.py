@@ -291,7 +291,8 @@ def build_collector_tree_from_site(
 
     # Task policy is specified by the collector_tasks Instance, never by models.
     group_specs: dict[str, dict[str, Any]] = {}
-    for task in tasks_doc.get("tasks", {}).values():
+    task_names: dict[str, str] = {}
+    for task_id, task in tasks_doc.get("tasks", {}).items():
         group = str(task["device_group_id"])
         interval = float(task.get("interval", 1.0))
         group_specs[group] = {
@@ -300,6 +301,7 @@ def build_collector_tree_from_site(
             "interval_ms": max(1, round(interval * 1000)),
             "desired_state": str(task.get("desired_state", "STOP")),
         }
+        task_names[group] = str(task_id)
     devices: dict[str, Any] = {}
     for device_id, source in devices_doc["devices"].items():
         groups = [str(group) for group in source.get("device_group_ids", [])]
@@ -320,11 +322,14 @@ def build_collector_tree_from_site(
 
     site = system_doc.get("site", {})
     site_id = str(site.get("site_id", "virtual_windfarm"))
+    # 派生树保留扁平 tasks.yaml 的任务名作为任务身份（v2 契约：recovery 拓扑下
+    # task_id == device_id，Sink outputs 按 NATS 消息 task_id 过滤，两侧必须
+    # 一致）；无扁平任务的设备组以组名（即设备身份）为任务名。不得匿名改名。
     _identity(
         root,
         site_id,
         devices,
-        {f"task_{idx:02d}": spec for idx, spec in enumerate(group_specs.values())},
+        {task_names.get(group, group): spec for group, spec in group_specs.items()},
     )
     messaging = system_doc.get("messaging", {})
     runtime = system_doc.get("runtime", {})

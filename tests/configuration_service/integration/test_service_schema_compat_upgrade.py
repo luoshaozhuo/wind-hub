@@ -12,7 +12,9 @@ import pytest
 
 from configuration_service.application.schema_catalog import iter_schemas
 from configuration_service.domain.models import RepositoryConflictError
-from configuration_service.infrastructure.adapters.outbound.sqlite.repository import SQLiteRepository
+from configuration_service.infrastructure.adapters.outbound.sqlite.repository import (
+    SQLiteRepository,
+)
 from configuration_service.infrastructure.adapters.outbound.sqlite.schema import (
     _create_v1,
     _migrate_v1,
@@ -43,15 +45,22 @@ def _legacy_service_schemas(path: Path, *, invalid: bool = False) -> dict[int, s
             definition = _canonical(fields)
             header_json = _canonical(header)
             digest = hashlib.sha256((definition + "\x00" + header_json).encode()).hexdigest()
-            reference = (
-                f"service:{spec.schema_version}:"
-                f"{semantic_hash({'config_type': 'service', 'version': spec.schema_version, 'fields': fields})[:16]}"
-            )
+            identity = {
+                "config_type": "service",
+                "version": spec.schema_version,
+                "fields": fields,
+            }
+            reference = f"service:{spec.schema_version}:{semantic_hash(identity)[:16]}"
             connection.execute(
                 "INSERT INTO config_schemas VALUES(?, ?, ?, ?, ?, ?, ?)",
                 (
-                    reference, "service", spec.schema_version,
-                    definition, header_json, digest, "2026-01-01T00:00:00+00:00",
+                    reference,
+                    "service",
+                    spec.schema_version,
+                    definition,
+                    header_json,
+                    digest,
+                    "2026-01-01T00:00:00+00:00",
                 ),
             )
             refs[spec.schema_version] = reference
@@ -61,8 +70,12 @@ def _legacy_service_schemas(path: Path, *, invalid: bool = False) -> dict[int, s
         connection.execute(
             "INSERT INTO config_versions VALUES (?, ?, ?, ?, ?, ?)",
             (
-                "historic-version", "historic-service", refs[3], "1.0.0",
-                "f" * 64, "2026-01-01T00:00:00+00:00",
+                "historic-version",
+                "historic-service",
+                refs[3],
+                "1.0.0",
+                "f" * 64,
+                "2026-01-01T00:00:00+00:00",
             ),
         )
         connection.commit()
@@ -79,12 +92,18 @@ def test_service_schema_v2_upgrade_preserves_versions_and_is_idempotent(
     try:
         with sqlite3.connect(path) as connection:
             assert connection.execute("PRAGMA user_version").fetchone()[0] == 3
-            assert connection.execute(
-                "SELECT schema_ref FROM config_versions WHERE version_id='historic-version'"
-            ).fetchone()[0] == original[3]
-            assert connection.execute(
-                "SELECT COUNT(*) FROM schema_migrations WHERE to_version=3"
-            ).fetchone()[0] == 1
+            assert (
+                connection.execute(
+                    "SELECT schema_ref FROM config_versions WHERE version_id='historic-version'"
+                ).fetchone()[0]
+                == original[3]
+            )
+            assert (
+                connection.execute(
+                    "SELECT COUNT(*) FROM schema_migrations WHERE to_version=3"
+                ).fetchone()[0]
+                == 1
+            )
             with pytest.raises(sqlite3.IntegrityError, match="immutable"):
                 connection.execute(
                     "UPDATE config_schemas SET definition_sha256=? WHERE schema_ref=?",
@@ -94,11 +113,13 @@ def test_service_schema_v2_upgrade_preserves_versions_and_is_idempotent(
         for spec in iter_schemas():
             if spec.config_type != "service":
                 continue
+            spec_identity = {
+                "config_type": "service",
+                "version": spec.schema_version,
+                "fields": spec.fields,
+            }
             registered = repository.register_schema(
-                schema_ref=(
-                    f"service:{spec.schema_version}:"
-                    f"{semantic_hash({'config_type': 'service', 'version': spec.schema_version, 'fields': spec.fields})[:16]}"
-                ),
+                schema_ref=f"service:{spec.schema_version}:{semantic_hash(spec_identity)[:16]}",
                 config_type="service",
                 document_schema_version=spec.schema_version,
                 schema_definition=spec.fields,
@@ -132,13 +153,19 @@ def test_schema_upgrade_rejects_unknown_legacy_without_partial_mutation(tmp_path
         repository.initialize()
     with sqlite3.connect(path) as connection:
         assert connection.execute("PRAGMA user_version").fetchone()[0] == 2
-        assert connection.execute(
-            "SELECT schema_ref FROM config_versions WHERE version_id='historic-version'"
-        ).fetchone()[0] == previous[3]
+        assert (
+            connection.execute(
+                "SELECT schema_ref FROM config_versions WHERE version_id='historic-version'"
+            ).fetchone()[0]
+            == previous[3]
+        )
         assert connection.execute("PRAGMA foreign_key_check").fetchone() is None
-        assert connection.execute(
-            "SELECT COUNT(*) FROM schema_migrations WHERE to_version=3"
-        ).fetchone()[0] == 0
+        assert (
+            connection.execute(
+                "SELECT COUNT(*) FROM schema_migrations WHERE to_version=3"
+            ).fetchone()[0]
+            == 0
+        )
 
 
 def test_immutable_service_schema_registration_still_rejects_unapproved_changes(
@@ -149,13 +176,16 @@ def test_immutable_service_schema_registration_still_rejects_unapproved_changes(
     repo.initialize()
     try:
         schema = next(
-            spec for spec in iter_schemas()
+            spec
+            for spec in iter_schemas()
             if spec.config_type == "service" and spec.schema_version == 3
         )
-        reference = (
-            f"service:3:"
-            f"{semantic_hash({'config_type': 'service', 'version': 3, 'fields': schema.fields})[:16]}"
-        )
+        v3_identity = {
+            "config_type": "service",
+            "version": 3,
+            "fields": schema.fields,
+        }
+        reference = f"service:3:{semantic_hash(v3_identity)[:16]}"
         original = repo.register_schema(
             schema_ref=reference,
             config_type="service",

@@ -55,9 +55,7 @@ def _encode_scalar(value: bool | int | float | str) -> common.ScalarValue:
 def _caller_token() -> str:
     """Require the configured internal Commander Bearer identity."""
     token = os.environ.get("WIND_HUB_COMMANDER_TOKEN", "")
-    if len(token) < 32 or not token.isascii() or any(
-        not 33 <= ord(char) <= 126 for char in token
-    ):
+    if len(token) < 32 or not token.isascii() or any(not 33 <= ord(char) <= 126 for char in token):
         raise RuntimeError("Commander Bearer token is missing or invalid")
     return token
 
