@@ -11,8 +11,6 @@ from collections.abc import Sequence
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-DEV_TOOL = REPO_ROOT / "scripts" / "dev.py"
-FRONTEND_DIR = REPO_ROOT / "src" / "web_admin"
 
 PR_TARGETS: dict[str, tuple[str, ...]] = {
     "integration-protocol": (
@@ -38,23 +36,12 @@ BACKEND_PREFIXES = (
     "src/collector/",
     "src/commander/",
     "src/cli/",
-    "src/web_server/",
     "src/industrial_gateway/",
     "src/data_generator/",
     "src/sink_service/",
     "src/storage_service/",
 )
 BACKEND_GLOBAL_FILES = {"pyproject.toml", "poetry.lock"}
-FRONTEND_E2E_FILES = {
-    "src/web_admin/src/App.vue",
-    "src/web_admin/src/api/runtime.ts",
-    "src/web_admin/src/main.ts",
-    "src/web_admin/playwright.config.ts",
-    "src/web_admin/playwright.mock.config.ts",
-    "src/web_admin/package.json",
-    "src/web_admin/package-lock.json",
-}
-
 
 def _run(label: str, command: Sequence[str], *, cwd: Path = REPO_ROOT) -> bool:
     """执行一个门禁命令并保留原始输出。"""
@@ -93,11 +80,6 @@ def _tool(name: str, *args: str) -> list[str]:
     if found:
         return [found, *args]
     return [name, *args]
-
-
-def _npm(*args: str) -> list[str]:
-    """通过统一开发环境入口执行 npm。"""
-    return [sys.executable, str(DEV_TOOL), "npm", "--", *args]
 
 
 def _run_many(commands: Sequence[tuple[str, Sequence[str]]]) -> bool:
@@ -139,16 +121,6 @@ def fast_gate(part: str, targets: str) -> bool:
         ]
         return _run_many(checks)
 
-    if part == "frontend":
-        return _run_many(
-            [
-                ("frontend-lint", _npm("--prefix", str(FRONTEND_DIR), "run", "lint")),
-                ("frontend-format", _npm("--prefix", str(FRONTEND_DIR), "run", "format:check")),
-                ("frontend-vitest", _npm("--prefix", str(FRONTEND_DIR), "test")),
-                ("frontend-build", _npm("--prefix", str(FRONTEND_DIR), "run", "build")),
-            ]
-        )
-
     raise ValueError(f"unsupported Fast part: {part}")
 
 
@@ -175,14 +147,6 @@ def pr_gate(targets: str) -> bool:
     )
 
 
-def frontend_e2e_gate() -> bool:
-    """执行当前 Playwright 应用外壳 E2E。"""
-    return _run(
-        "frontend-e2e",
-        _npm("--prefix", str(FRONTEND_DIR), "run", "test:e2e"),
-    )
-
-
 def release_gate(part: str) -> bool:
     """执行 Release Gate。"""
     commands: dict[str, list[tuple[str, Sequence[str]]]] = {
@@ -200,11 +164,6 @@ def release_gate(part: str) -> bool:
                     "not hardware and not performance and not soak",
                 ),
             ),
-        ],
-        "frontend": [
-            ("frontend-build", _npm("--prefix", str(FRONTEND_DIR), "run", "build")),
-            ("frontend-vitest", _npm("--prefix", str(FRONTEND_DIR), "test")),
-            ("frontend-e2e", _npm("--prefix", str(FRONTEND_DIR), "run", "test:e2e")),
         ],
     }
     selected = commands if part == "all" else {part: commands[part]}
@@ -249,20 +208,6 @@ def soak_gate(args: argparse.Namespace) -> bool:
     return _run("soak", command)
 
 
-def _frontend_fast_required(path: str) -> bool:
-    """与 ci_scope 的前端快速层判定保持一致。"""
-    if path.startswith("tests/web_admin/unit/"):
-        return True
-    if not path.startswith("src/web_admin/"):
-        return False
-    return not path.startswith(
-        (
-            "src/web_admin/playwright.config.ts",
-            "src/web_admin/playwright.mock.config.ts",
-        )
-    )
-
-
 def _resolve_test_paths(patterns: list[str]) -> tuple[list[str], list[str]]:
     """把候选路径或 glob 解析为真实存在的测试路径。
 
@@ -303,10 +248,6 @@ def merge_gate(paths: list[str]) -> bool:
         commands.append(("ruff", _python_module("ruff", "check", *python_files)))
 
     backend = any(p.startswith(BACKEND_PREFIXES) or p in BACKEND_GLOBAL_FILES for p in changed)
-    frontend_fast = any(_frontend_fast_required(p) for p in changed)
-    frontend_e2e = any(
-        p in FRONTEND_E2E_FILES or p.startswith("tests/web_admin/e2e/") for p in changed
-    )
     tooling = any(p.startswith(("scripts/", "ai_shared/agent_config/")) for p in changed)
 
     if backend:
@@ -316,15 +257,6 @@ def merge_gate(paths: list[str]) -> bool:
                 ("import-linter", _tool("lint-imports")),
             ]
         )
-    if frontend_fast:
-        commands.extend(
-            [
-                ("frontend-build", _npm("--prefix", str(FRONTEND_DIR), "run", "build")),
-                ("frontend-unit", _npm("--prefix", str(FRONTEND_DIR), "test")),
-            ]
-        )
-    if frontend_e2e:
-        commands.append(("frontend-e2e", _npm("--prefix", str(FRONTEND_DIR), "run", "test:e2e")))
     if tooling:
         commands.append(
             (
@@ -348,7 +280,6 @@ def merge_gate(paths: list[str]) -> bool:
         "tests/industrial_gateway",
         "tests/data_generator",
         "tests/sink_service",
-        "tests/web_server",
         "tests/cli",
         "tests/tooling",
         "tests/system",
@@ -371,14 +302,12 @@ def merge_gate(paths: list[str]) -> bool:
         elif p.startswith("src/core/infrastructure/rpc/") or "/grpc/" in p:
             # 契约单测归属业务包 rpc/ 子目录；真实跨进程 RPC 在 system/rpc。
             candidates.extend(["tests/system/rpc"])
-            # /grpc/ 也存在于 collector/commander/web_server/gateway 子树，
+            # /grpc/ 也存在于 collector/commander/gateway 子树，
             # 不能让 RPC 规则遮蔽各子系统自己的测试。
             if p.startswith("src/collector/"):
                 candidates.append("tests/collector")
             elif p.startswith("src/commander/"):
                 candidates.append("tests/commander")
-            elif p.startswith("src/web_server/"):
-                candidates.append("tests/web_server")
             elif p.startswith("src/industrial_gateway/"):
                 candidates.append("tests/industrial_gateway")
             elif p.startswith("src/data_generator/"):
@@ -398,8 +327,6 @@ def merge_gate(paths: list[str]) -> bool:
             "src/core/domain/config/"
         ):
             candidates.append("tests/core/config")
-        elif p.startswith("src/web_server/"):
-            candidates.append("tests/web_server")
         elif p.startswith("src/cli/"):
             candidates.append("tests/cli")
         elif p.startswith("src/core/"):
@@ -424,10 +351,9 @@ def merge_gate(paths: list[str]) -> bool:
                     ancestor = ancestor.parent
                 candidates.append(ancestor.as_posix())
         elif p in BACKEND_GLOBAL_FILES or (
-            p.startswith("tests/") and not p.startswith("tests/web_admin/")
+            p.startswith("tests/")
         ):
             # 依赖文件影响全局；后端 tests 下的非 py 资源（fixture 等）保守回退；
-            # tests/web_admin 由前端 build/unit/e2e 标志覆盖。
             candidates.extend(broad_tests)
 
     if backend and not candidates:
@@ -478,7 +404,7 @@ def build_parser() -> argparse.ArgumentParser:
     fast = subparsers.add_parser("fast")
     fast.add_argument(
         "--part",
-        choices=("backend-static", "backend-tests", "frontend"),
+        choices=("backend-static", "backend-tests"),
         required=True,
     )
     fast.add_argument("--targets", default="")
@@ -489,10 +415,9 @@ def build_parser() -> argparse.ArgumentParser:
     merge = subparsers.add_parser("merge")
     merge.add_argument("--file-list", type=Path, required=True)
 
-    subparsers.add_parser("frontend-e2e")
 
     release = subparsers.add_parser("release")
-    release.add_argument("--part", choices=("all", "backend", "frontend"), default="all")
+    release.add_argument("--part", choices=("all", "backend"), default="all")
 
     subparsers.add_parser("hardware")
 
@@ -530,8 +455,6 @@ def main() -> int:
         passed = fast_gate(args.part, args.targets)
     elif args.gate == "pr":
         passed = pr_gate(args.targets)
-    elif args.gate == "frontend-e2e":
-        passed = frontend_e2e_gate()
     elif args.gate == "release":
         passed = release_gate(args.part)
     elif args.gate == "hardware":

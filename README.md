@@ -78,7 +78,6 @@ import 对端进程包。
 
 - Python 3.11+（推荐用 conda 建环境）
 - Poetry（推荐）或 pip
-- Node.js ≥ 20.19（建议 22 LTS；仅前端开发需要，Vite 7 的最低要求）
 - Docker（可选，用于 integration 测试的真实 Kafka / PostgreSQL）
 
 ### 后端安装
@@ -88,34 +87,15 @@ conda create -n wind-hub python=3.11
 conda activate wind-hub
 
 # Poetry（推荐）：依赖锁定在 poetry.lock
-poetry install --with dev --extras "modbus ads"
+poetry install --with dev --all-extras
 
 # 或 pip
-pip install -e ".[modbus,ads]"
+pip install -e .
 ```
 
-可用 extras：`modbus`、`ads`、`iec104`（无依赖占位）、`kafka`、`db`、`all`。
+可用 extras：`kafka`、`storage`、`db`、`tracing`、`all`。
 
 到此开发环境就就绪了，直接使用 `pytest`、`ruff`、`mypy` 等命令即可。
-
-### 前端安装
-
-Node 不在 Poetry 管理范围内，需单独安装。两种方式：
-
-```bash
-# 方式 1（推荐）：装进同一个 conda 环境，一次 activate 获得 python + node
-conda install -n wind-hub nodejs
-
-# 方式 2：系统级安装（nvm / fnm / 官网安装包），Node ≥ 20.19
-```
-
-```bash
-npm --prefix src/wind-hub-admin install
-npm --prefix src/wind-hub-admin run dev
-```
-
-Coding Agent 启动命令时自动激活 conda 环境，装在同一环境内的 Node / npm
-随 PATH 一起生效（见下节）。
 
 ### Coding Agent 环境（仅 Claude Code / Codex 插件需要）
 
@@ -123,7 +103,7 @@ Coding Agent 启动命令时自动激活 conda 环境，装在同一环境内的
 
 Codex、Claude Code 的插件或桌面入口不能依赖交互式终端的激活状态。
 共享脚本 `ai_shared/agent_config/activate-env.sh` 通过 `~/miniconda3/etc/profile.d/conda.sh`
-执行 `conda activate wind-hub`，同时加载该环境的激活脚本和 Python / Node 工具链。
+执行 `conda activate wind-hub`，同时加载该环境的激活脚本和 Python 工具链。
 
 - Claude Code：`.claude/settings.json` 的 SessionStart hook 把共享脚本登记到
   `CLAUDE_ENV_FILE`，后续 Bash 命令自动加载。
@@ -139,12 +119,10 @@ Codex、Claude Code 的插件或桌面入口不能依赖交互式终端的激活
 未激活或解释器不匹配时直接报错，不再偷偷切换解释器：
 
 ```bash
-python3 scripts/dev.py env            # 检查后端环境
-python3 scripts/dev.py env --frontend # 连带检查 Node / npm
+python3 scripts/dev.py env
 
 # Agent 执行工具的入口
 python3 scripts/dev.py python -m pytest
-python3 scripts/dev.py npm --prefix src/wind-hub-admin test
 ```
 
 ### 运行时环境变量
@@ -244,31 +222,17 @@ python3 scripts/ci_gate.py soak
 pytest tests/src/reliability -q -m "soak and not performance"
 ```
 
-### 前端测试
-
-```bash
-# Vitest 单元/组件测试
-npm --prefix src/wind-hub-admin test
-
-# Playwright E2E
-npm --prefix src/wind-hub-admin run test:e2e
-```
-
 ### 质量门禁
 
 本地与 GitHub CI 共用 `scripts/ci_gate.py`：
 
 ```bash
-# Fast Gate：静态检查 / 后端快测 / 前端
+# Fast Gate：静态检查与后端快测
 python3 scripts/ci_gate.py fast --part backend-static
 python3 scripts/ci_gate.py fast --part backend-tests --targets unit,component,contract
-python3 scripts/ci_gate.py fast --part frontend
 
 # PR Gate：按变更风险选择的 integration / system 目标
-python3 scripts/ci_gate.py pr --targets integration-rpc,system-startup
-
-# 前端 Playwright E2E
-python3 scripts/ci_gate.py frontend-e2e
+python3 scripts/ci_gate.py pr --targets integration-rpc,system-acquisition
 
 # Release / hardware / performance / soak
 python3 scripts/ci_gate.py release --part all

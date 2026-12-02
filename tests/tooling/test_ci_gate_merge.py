@@ -98,13 +98,6 @@ def test_sink_uses_real_locations(
     )
 
 
-def test_web_server_selects_own_package(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    selected, _, _ = _selected_paths(monkeypatch, capsys, "src/web_server/application/app.py")
-    assert selected == ["tests/web_server"]
-
-
 def test_grpc_does_not_shadow_subsystem_tests(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -119,11 +112,6 @@ def test_grpc_does_not_shadow_subsystem_tests(
     )
     assert {"tests/system/rpc", "tests/commander"}.issubset(set(commander))
 
-    web_server, _, _ = _selected_paths(
-        monkeypatch, capsys, "src/web_server/adapter/outbound/grpc/collector.py"
-    )
-    assert "tests/system/rpc" in web_server
-    assert "tests/web_server" in web_server
 
 
 def test_collector_startup_selects_system_acquisition(
@@ -159,37 +147,6 @@ def test_dependency_change_runs_broad_backend_tests(
     assert "tests/core" in selected
     assert "tests/system" in selected
     assert "mypy" in labels
-
-
-def test_frontend_shell_triggers_fast_and_e2e(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    _, labels, _ = _selected_paths(monkeypatch, capsys, "src/web_admin/src/App.vue")
-    assert {"frontend-build", "frontend-unit", "frontend-e2e"}.issubset(set(labels))
-
-
-def test_playwright_config_is_e2e_only(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    _, labels, _ = _selected_paths(monkeypatch, capsys, "src/web_admin/playwright.config.ts")
-    assert "frontend-e2e" in labels
-    assert "frontend-build" not in labels
-    assert "frontend-unit" not in labels
-
-
-def test_frontend_package_change_triggers_e2e(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    _, labels, _ = _selected_paths(monkeypatch, capsys, "src/web_admin/package.json")
-    assert {"frontend-build", "frontend-unit", "frontend-e2e"}.issubset(set(labels))
-
-
-def test_frontend_e2e_spec_does_not_trigger_backend(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    selected, labels, _ = _selected_paths(monkeypatch, capsys, "tests/web_admin/e2e/shell.spec.ts")
-    assert selected == []
-    assert labels == ["frontend-e2e"]
 
 
 def test_tooling_change_runs_compileall(

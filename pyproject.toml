@@ -14,7 +14,6 @@ packages = [
     { include = "sink_service", from = "src" },
     { include = "commander", from = "src" },
     { include = "cli", from = "src" },
-    { include = "web_server", from = "src" },
     { include = "industrial_gateway", from = "src" },
     { include = "data_generator", from = "src" },
 ]
@@ -82,7 +81,6 @@ wind-hub-sink-service = "sink_service.main:main"
 wind-hub-collector = "collector.main:main"
 wind-hub-commander = "commander.__main__:main"
 wind-hub = "cli.main:main"
-wind-hub-server = "web_server.main:main"
 wind-hub-gateway = "industrial_gateway.main:main"
 wind-hub-data-generator = "data_generator.main:main"
 wind-hub-configuration-service = "configuration_service.main:main"
@@ -215,7 +213,6 @@ markers = [
     "overload: 容量、背压与超限",
     "conflict: 版本/所有权冲突",
     "no_targets: 无诊断目标/无映射",
-    "contract: Proto/Descriptor 契约",
     "timeout: 超时语义",
     "network_failure: 断线/拒绝/网络故障",
     "invalid_records: 历史数据异常记录",
@@ -260,7 +257,6 @@ root_packages = [
     "collector",
     "commander",
     "cli",
-    "web_server",
     "industrial_gateway",
     "data_generator",
     "contracts",
@@ -285,7 +281,7 @@ type = "forbidden"
 source_modules = ["storage_service"]
 forbidden_modules = [
     "collector", "commander", "cli", "sink_service", "data_generator",
-    "industrial_gateway", "web_server", "configuration_service",
+    "industrial_gateway", "configuration_service",
 ]
 
 [[tool.importlinter.contracts]]
@@ -298,8 +294,6 @@ source_modules = [
 forbidden_modules = [
     "contracts.storage_service_pb2",
     "contracts.storage_service_pb2_grpc",
-    "contracts.configuration_repository_pb2",
-    "contracts.configuration_repository_pb2_grpc",
 ]
 
 [[tool.importlinter.contracts]]
@@ -313,7 +307,6 @@ forbidden_modules = [
     "sink_service",
     "industrial_gateway",
     "data_generator",
-    "web_server",
 ]
 
 
@@ -327,7 +320,6 @@ forbidden_modules = [
     "collector",
     "commander",
     "cli",
-    "web_server",
     "data_generator",
     "industrial_gateway",
     "sink_service",
@@ -405,7 +397,7 @@ layers = [
 name = "industrial gateway 不得依赖其他进程包"
 type = "forbidden"
 source_modules = ["industrial_gateway"]
-forbidden_modules = ["collector", "commander", "cli", "web_server"]
+forbidden_modules = ["collector", "commander", "cli"]
 
 # ---- generated protobuf 边界 ----
 # pb2/grpc stub 只允许出现在 grpc inbound/outbound adapter、core rpc codec
@@ -427,12 +419,6 @@ forbidden_modules = [
     "contracts.commander_pb2_grpc",
 ]
 
-[[tool.importlinter.contracts]]
-name = "web_server 只通过 core RPC 访问服务"
-type = "forbidden"
-source_modules = ["web_server"]
-forbidden_modules = ["collector", "commander", "cli"]
-
 # ---- Data Generator v1 boundary ----
 
 [[tool.importlinter.contracts]]
@@ -448,7 +434,7 @@ layers = [
 name = "data generator 不得依赖其他进程包"
 type = "forbidden"
 source_modules = ["data_generator"]
-forbidden_modules = ["collector", "commander", "cli", "industrial_gateway", "web_server"]
+forbidden_modules = ["collector", "commander", "cli", "industrial_gateway"]
 
 [[tool.importlinter.contracts]]
 name = "data generator 业务层不得依赖 wire Proto"
@@ -468,7 +454,6 @@ forbidden_modules = [
     "collector",
     "commander",
     "cli",
-    "web_server",
     "industrial_gateway",
     "data_generator",
     "sink_service",

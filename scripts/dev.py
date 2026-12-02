@@ -8,7 +8,6 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import os
-import shutil
 import subprocess
 import sys
 from collections.abc import Sequence
@@ -18,40 +17,15 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
 def resolve_executable(kind: str) -> str:
-    """使用当前 Python 解释器或 PATH 中的前端工具。"""
+    """返回当前 Python 解释器。"""
     if kind == "python":
         return sys.executable
-
-    if kind in {"node", "npm"}:
-        return shutil.which(kind) or kind
 
     raise ValueError(f"unsupported executable kind: {kind}")
 
 
-def _check(label: str, command: Sequence[str]) -> bool:
-    """执行单项环境检查并输出结果。"""
-    try:
-        result = subprocess.run(
-            list(command),
-            cwd=REPO_ROOT,
-            text=True,
-            capture_output=True,
-            check=False,
-            timeout=30,
-        )
-    except (OSError, subprocess.SubprocessError) as exc:
-        print(f"[FAIL] {label}: {exc}")
-        return False
-
-    output = (result.stdout or result.stderr).strip().splitlines()
-    detail = output[0] if output else f"exit={result.returncode}"
-    status = "PASS" if result.returncode == 0 else "FAIL"
-    print(f"[{status}] {label}: {detail}")
-    return result.returncode == 0
-
-
-def check_environment(*, frontend: bool) -> int:
-    """检查后端开发环境，并按需检查前端工具链。"""
+def check_environment() -> int:
+    """检查 wind-hub 后端开发环境。"""
     python = resolve_executable("python")
     print(f"Repository: {REPO_ROOT}")
     print(f"Python executable: {python}")
@@ -78,14 +52,6 @@ def check_environment(*, frontend: bool) -> int:
         available = importlib.util.find_spec(module) is not None
         print(f"[{'PASS' if available else 'FAIL'}] {module}")
         passed = available and passed
-
-    if frontend:
-        node = resolve_executable("node")
-        npm = resolve_executable("npm")
-        print(f"Node executable: {node}")
-        print(f"npm executable: {npm}")
-        passed = _check("node", [node, "--version"]) and passed
-        passed = _check("npm", [npm, "--version"]) and passed
 
     print(f"RESULT: {'PASS' if passed else 'FAIL'}")
     return 0 if passed else 2
@@ -115,13 +81,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     subparsers = parser.add_subparsers(dest="command", required=True)
 
-    env_parser = subparsers.add_parser("env", help="检查本地开发环境")
-    env_parser.add_argument("--frontend", action="store_true")
+    subparsers.add_parser("env", help="检查本地开发环境")
 
     resolve_parser = subparsers.add_parser("resolve", help="输出实际可执行文件路径")
-    resolve_parser.add_argument("kind", choices=("python", "node", "npm"))
+    resolve_parser.add_argument("kind", choices=("python",))
 
-    for kind in ("python", "node", "npm"):
+    for kind in ("python",):
         run_parser = subparsers.add_parser(kind, help=f"使用当前环境的 {kind} 执行命令")
         run_parser.add_argument("arguments", nargs=argparse.REMAINDER)
 
@@ -133,11 +98,11 @@ def main() -> int:
     args = build_parser().parse_args()
 
     if args.command == "env":
-        return check_environment(frontend=args.frontend)
+        return check_environment()
     if args.command == "resolve":
         print(resolve_executable(args.kind))
         return 0
-    if args.command in {"python", "node", "npm"}:
+    if args.command == "python":
         return run_configured(args.command, args.arguments)
 
     raise AssertionError(f"unhandled command: {args.command}")

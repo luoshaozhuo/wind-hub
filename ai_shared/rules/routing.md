@@ -11,23 +11,15 @@
 | 等级 | 典型变更 | 验证 |
 |---|---|---|
 | 非产品 | rules/Agent/CI tooling | 只验证修改对象自身 |
-| L1 | 普通内部实现、普通前端页面/样式 | 按需相关测试 |
+| L1 | 普通内部实现 | 按需相关测试 |
 | L2 | protocol/RPC/sink 等边界 | 按需 Contract/Integration |
 | L3 | acquisition/command/diagnostics/reload/startup/task-control/跨系统 E2E | 按需 Integration/System |
-| Frontend E2E | 当前 Playwright 实际覆盖的 App shell / E2E 配置与测试 | 按需 Frontend/E2E |
 
 原则：测试按任务需要运行；合并不执行自动门禁或强制测试。
 
 ## 3. 编码任务
 
 后端读取 `coding.md`；测试设计读取 `testing.md`；注释读取 `comments.md`。
-
-前端读取：
-
-```text
-coding.md
-frontend.md
-```
 
 开发、Commit、Push、合并均不强制运行产品 Gate；按需执行直接相关测试。`//merge-branch` 只负责直接 Squash Merge 与安全清理。
 
@@ -36,9 +28,7 @@ frontend.md
 `scripts/ci_scope.py` 只负责分类，不执行测试：
 
 - `backend_fast`
-- `frontend_fast`
 - `backend_pr_targets`
-- `frontend_e2e`
 - `tooling`
 - `governance`
 

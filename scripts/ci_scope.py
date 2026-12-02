@@ -5,14 +5,12 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-FRONTEND_PREFIX = "src/web_admin/"
 BACKEND_PREFIXES = (
     "src/contracts/",
     "src/core/",
     "src/collector/",
     "src/commander/",
     "src/cli/",
-    "src/web_server/",
     "src/industrial_gateway/",
     "src/data_generator/",
     "src/storage_service/",
@@ -136,19 +134,6 @@ def _backend_pr_targets(path: str) -> set[str]:
     return targets
 
 
-def _frontend_e2e_required(path: str) -> bool:
-    """仅对当前 Playwright 实际覆盖的应用外壳风险触发 E2E。"""
-    return path in {
-        "src/web_admin/src/App.vue",
-        "src/web_admin/src/api/runtime.ts",
-        "src/web_admin/src/main.ts",
-        "src/web_admin/playwright.config.ts",
-        "src/web_admin/playwright.mock.config.ts",
-        "src/web_admin/package.json",
-        "src/web_admin/package-lock.json",
-    } or path.startswith("tests/web_admin/e2e/")
-
-
 def _backend_fast_tests(paths: list[str]) -> tuple[bool, set[str]]:
     """决定是否运行后端静态检查以及 Fast 测试层级。"""
     static_required = False
@@ -165,7 +150,7 @@ def _backend_fast_tests(paths: list[str]) -> tuple[bool, set[str]]:
             targets.add("unit")
             continue
 
-        if path.startswith("src/") and not path.startswith(FRONTEND_PREFIX):
+        if path.startswith("src/") :
             # 未知后端产品子树不得静默判为非产品；保守回退到 unit/component。
             static_required = True
             targets.update({"unit", "component"})
@@ -177,25 +162,11 @@ def _backend_fast_tests(paths: list[str]) -> tuple[bool, set[str]]:
             # 测试本身仍需 Ruff（static_required）。
             static_required = True
             if path.endswith(".py") and not path.startswith(
-                ("tests/system/", "tests/web_admin/", "tests/fixtures/", "tests/support/")
+                ("tests/system/", "tests/fixtures/", "tests/support/")
             ):
                 targets.update({"unit", "component", "contract"})
 
     return static_required, targets
-
-
-def _frontend_fast_required(path: str) -> bool:
-    """判断是否需要 Vitest + type-check/build。"""
-    # Vitest 用例位于 tests/web_admin/unit（由 src/web_admin/vitest.config.ts
-    # 收集），其变更同样需要 frontend fast gate。
-    if path.startswith("tests/web_admin/unit/"):
-        return True
-    if not path.startswith(FRONTEND_PREFIX):
-        return False
-
-    return not path.startswith(
-        ("src/web_admin/playwright.config.ts", "src/web_admin/playwright.mock.config.ts")
-    )
 
 
 def classify(paths: list[str]) -> dict[str, str]:
@@ -203,13 +174,11 @@ def classify(paths: list[str]) -> dict[str, str]:
     normalized = [path.strip().replace("\\", "/") for path in paths if path.strip()]
 
     backend_static, fast_targets = _backend_fast_tests(normalized)
-    frontend_fast = any(_frontend_fast_required(path) for path in normalized)
 
     pr_targets: set[str] = set()
     for path in normalized:
         pr_targets.update(_backend_pr_targets(path))
 
-    frontend_e2e = any(_frontend_e2e_required(path) for path in normalized)
     tooling = any(path.startswith(TOOLING_PREFIXES) for path in normalized)
     governance = any(
         path in GOVERNANCE_FILES or path.startswith(GOVERNANCE_PREFIXES) for path in normalized
@@ -218,19 +187,15 @@ def classify(paths: list[str]) -> dict[str, str]:
     ordered_fast = [target for target in FAST_TEST_ORDER if target in fast_targets]
     ordered_pr = [target for target in PR_TARGET_ORDER if target in pr_targets]
 
-    product = (
-        backend_static or bool(ordered_fast) or frontend_fast or bool(ordered_pr) or frontend_e2e
-    )
+    product = backend_static or bool(ordered_fast) or bool(ordered_pr)
 
     return {
         "product": _bool(product),
         "backend_static": _bool(backend_static),
         "backend_fast_targets": ",".join(ordered_fast),
         "backend_fast_required": _bool(bool(ordered_fast)),
-        "frontend_fast": _bool(frontend_fast),
         "backend_pr_targets": ",".join(ordered_pr),
         "backend_pr_required": _bool(bool(ordered_pr)),
-        "frontend_e2e": _bool(frontend_e2e),
         "tooling": _bool(tooling),
         "governance": _bool(governance),
     }

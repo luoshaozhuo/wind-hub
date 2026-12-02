@@ -12,11 +12,11 @@ import re
 import stat
 import subprocess
 import sys
-from unittest.mock import patch
 import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 import grpc
 import pytest
@@ -191,8 +191,8 @@ def test_manual_and_cli_each_deploy_full_stack_and_prove_three_exits(
                 while time.monotonic() < deadline:
                     truth = _truth(source, reply.generation_id, issued_at)
                     if truth:
-                        outlets = _outlets(
-                            settings, issued_at - timedelta(seconds=2),
+                        outlets = _isolated_outlets(
+                            env, settings, issued_at - timedelta(seconds=2),
                             issued_at + timedelta(minutes=5),
                         )
                         found = _one_source_at_every_exit(

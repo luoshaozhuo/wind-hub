@@ -10,12 +10,6 @@
 python3 scripts/dev.py env
 ```
 
-前端产品任务再检查 frontend 工具链：
-
-```bash
-python3 scripts/dev.py env --frontend
-```
-
 `ai_shared/agent_config/activate-env.sh` 统一激活本机 `~/miniconda3` 下的 `wind-hub` 环境。
 Claude Code 通过 SessionStart / `CLAUDE_ENV_FILE` 加载；Codex 通过 `.codex/config.toml` 的 `BASH_ENV` 加载。
 不假设 VS Code 插件继承终端环境；`scripts/dev.py env` 检查当前解释器，不切换到其他 Python。

@@ -20,14 +20,13 @@ SRC_ROOT = REPO_ROOT / "src"
 
 # generated protobuf 允许出现的前缀（相对 src/）：
 # grpc inbound/outbound adapter、core rpc codec 与生成物自身、
-# cli / web_server 两个出站 RPC client 边界、sink_service 的 gRPC
+# cli 出站 RPC client 边界、sink_service 的 gRPC
 # inbound server 与 gRPC 下行 sink adapter。
 _ALLOWED_PB2_PREFIXES = (
     "contracts/",
     "core/infrastructure/rpc/",
     "data_generator/infrastructure/",
     "cli/",
-    "web_server/",
     "collector/infrastructure/adapters/inbound/grpc/",
     "commander/infrastructure/adapters/inbound/grpc/",
     "commander/infrastructure/adapters/outbound/gateway.py",
@@ -36,13 +35,8 @@ _ALLOWED_PB2_PREFIXES = (
     "sink_service/infrastructure/adapters/inbound/grpc_server.py",
     "sink_service/infrastructure/adapters/outbound/gateway.py",
     # Outbound Configuration Repository gRPC clients and their bundle codec.
-    "sink_service/infrastructure/config_subscription.py",
-    "sink_service/infrastructure/adapters/outbound/historical_point_table.py",
-    "sink_service/infrastructure/adapters/outbound/historical_bundle_codec.py",
     # Shared outbound Repository gRPC/NATS client used by every business service.
-    "core/infrastructure/configuration_repository.py",
     "configuration_service/main.py",
-    "configuration_service/infrastructure/adapters/inbound/grpc/",
     # Storage Service gRPC server and its Configuration Repository client.
     "storage_service/infrastructure/adapters/inbound/grpc_server.py",
     "storage_service/infrastructure/adapters/outbound/configuration_grpc.py",

@@ -35,7 +35,10 @@ def test_service_compose_rejects_nonbusiness_and_unsafe_actions(
     """A rejected command must fail before loading configs or invoking Docker."""
     result = RUNNER.invoke(app, ["service", "compose", action, service])
     assert result.exit_code != 0
-    assert (\n        "are allowed" in result.output\n        or "CLI-managed" in result.output\n    ), result.output
+    assert (
+        "are allowed" in result.output
+        or "CLI-managed" in result.output
+    ), result.output
 
 
 def test_service_commands_expose_only_current_lifecycle() -> None:

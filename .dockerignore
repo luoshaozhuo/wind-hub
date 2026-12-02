@@ -11,6 +11,3 @@
 **/*.pem
 **/.env
 **/.env.*
-src/web_admin/node_modules/
-src/web_admin/test-results/
-src/web_admin/playwright-report/
