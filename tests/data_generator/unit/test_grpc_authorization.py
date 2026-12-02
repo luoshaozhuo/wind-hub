@@ -31,6 +31,7 @@ async def _echo(request: bytes, context: Any) -> bytes:
         ("StartGeneration", _TOKEN, {"generation_manage"}, grpc.StatusCode.OK),
         ("StopGeneration", _TOKEN, {"generation_manage"}, grpc.StatusCode.OK),
         ("UpdateVariables", _TOKEN, {"generation_manage"}, grpc.StatusCode.PERMISSION_DENIED),
+        # 退役方法名作为未知方法探针：策略表外方法必须 fail closed。
         ("PushConfigSnapshot", _TOKEN, {"variables_read"}, grpc.StatusCode.PERMISSION_DENIED),
         ("GetInputExecution", _TOKEN, {"variables_read"}, grpc.StatusCode.PERMISSION_DENIED),
         ("GetInputExecution", _TOKEN, {"variables_update"}, grpc.StatusCode.OK),

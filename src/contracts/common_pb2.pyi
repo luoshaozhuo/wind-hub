@@ -66,25 +66,6 @@ RELOAD_FAILED: ReloadResult.ValueType  # 3
 RELOAD_RESTART_REQUIRED: ReloadResult.ValueType  # 4
 Global___ReloadResult: _TypeAlias = ReloadResult  # noqa: Y015
 
-class _SnapshotScope:
-    ValueType = _typing.NewType("ValueType", _builtins.int)
-    V: _TypeAlias = ValueType  # noqa: Y015
-
-class _SnapshotScopeEnumTypeWrapper(_enum_type_wrapper._EnumTypeWrapper[_SnapshotScope.ValueType], _builtins.type):
-    DESCRIPTOR: _descriptor.EnumDescriptor
-    SNAPSHOT_SCOPE_UNSPECIFIED: _SnapshotScope.ValueType  # 0
-    SNAPSHOT_SCOPE_DISK: _SnapshotScope.ValueType  # 1
-    SNAPSHOT_SCOPE_RUNTIME: _SnapshotScope.ValueType  # 2
-    SNAPSHOT_SCOPE_CANDIDATE: _SnapshotScope.ValueType  # 3
-
-class SnapshotScope(_SnapshotScope, metaclass=_SnapshotScopeEnumTypeWrapper): ...
-
-SNAPSHOT_SCOPE_UNSPECIFIED: SnapshotScope.ValueType  # 0
-SNAPSHOT_SCOPE_DISK: SnapshotScope.ValueType  # 1
-SNAPSHOT_SCOPE_RUNTIME: SnapshotScope.ValueType  # 2
-SNAPSHOT_SCOPE_CANDIDATE: SnapshotScope.ValueType  # 3
-Global___SnapshotScope: _TypeAlias = SnapshotScope  # noqa: Y015
-
 @_typing.final
 class ScalarValue(_message.Message):
     DESCRIPTOR: _descriptor.Descriptor
@@ -493,8 +474,6 @@ class GetServiceStatusResponse(_message.Message):
     HEALTH_FIELD_NUMBER: _builtins.int
     DEPENDENCIES_FIELD_NUMBER: _builtins.int
     OBSERVED_AT_FIELD_NUMBER: _builtins.int
-    TARGET_REVISION_FIELD_NUMBER: _builtins.int
-    ACTIVE_REVISION_FIELD_NUMBER: _builtins.int
     RUNTIME_STATE_FIELD_NUMBER: _builtins.int
     CONFIG_REVISION_FIELD_NUMBER: _builtins.int
     CONFIG_HASH_FIELD_NUMBER: _builtins.int
@@ -502,8 +481,6 @@ class GetServiceStatusResponse(_message.Message):
     LAST_RELOAD_RESULT_FIELD_NUMBER: _builtins.int
     LAST_RELOAD_MESSAGE_FIELD_NUMBER: _builtins.int
     health: _builtins.str
-    target_revision: _builtins.str
-    active_revision: _builtins.str
     runtime_state: Global___RuntimeState.ValueType
     config_revision: _builtins.int
     config_hash: _builtins.str
@@ -521,8 +498,6 @@ class GetServiceStatusResponse(_message.Message):
         health: _builtins.str = ...,
         dependencies: _abc.Iterable[Global___DependencyHealth] | None = ...,
         observed_at: _timestamp_pb2.Timestamp | None = ...,
-        target_revision: _builtins.str = ...,
-        active_revision: _builtins.str = ...,
         runtime_state: Global___RuntimeState.ValueType = ...,
         config_revision: _builtins.int = ...,
         config_hash: _builtins.str = ...,
@@ -532,7 +507,7 @@ class GetServiceStatusResponse(_message.Message):
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _typing.Literal["config_loaded_at", b"config_loaded_at", "observed_at", b"observed_at"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["active_revision", b"active_revision", "config_hash", b"config_hash", "config_loaded_at", b"config_loaded_at", "config_revision", b"config_revision", "dependencies", b"dependencies", "health", b"health", "last_reload_message", b"last_reload_message", "last_reload_result", b"last_reload_result", "observed_at", b"observed_at", "runtime_state", b"runtime_state", "target_revision", b"target_revision"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["config_hash", b"config_hash", "config_loaded_at", b"config_loaded_at", "config_revision", b"config_revision", "dependencies", b"dependencies", "health", b"health", "last_reload_message", b"last_reload_message", "last_reload_result", b"last_reload_result", "observed_at", b"observed_at", "runtime_state", b"runtime_state"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
@@ -565,255 +540,6 @@ class GetCapabilitiesResponse(_message.Message):
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
 Global___GetCapabilitiesResponse: _TypeAlias = GetCapabilitiesResponse  # noqa: Y015
-
-@_typing.final
-class SnapshotFile(_message.Message):
-    DESCRIPTOR: _descriptor.Descriptor
-
-    RELATIVE_PATH_FIELD_NUMBER: _builtins.int
-    CONTENT_FIELD_NUMBER: _builtins.int
-    SIZE_BYTES_FIELD_NUMBER: _builtins.int
-    SHA256_FIELD_NUMBER: _builtins.int
-    relative_path: _builtins.str
-    content: _builtins.bytes
-    size_bytes: _builtins.int
-    sha256: _builtins.str
-    def __init__(
-        self,
-        *,
-        relative_path: _builtins.str = ...,
-        content: _builtins.bytes = ...,
-        size_bytes: _builtins.int = ...,
-        sha256: _builtins.str = ...,
-    ) -> None: ...
-    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
-    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["content", b"content", "relative_path", b"relative_path", "sha256", b"sha256", "size_bytes", b"size_bytes"]  # noqa: Y015
-    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
-    def WhichOneof(self, oneof_group: _Never) -> None: ...
-
-Global___SnapshotFile: _TypeAlias = SnapshotFile  # noqa: Y015
-
-@_typing.final
-class ValidationIssue(_message.Message):
-    DESCRIPTOR: _descriptor.Descriptor
-
-    PATH_FIELD_NUMBER: _builtins.int
-    CODE_FIELD_NUMBER: _builtins.int
-    MESSAGE_FIELD_NUMBER: _builtins.int
-    path: _builtins.str
-    code: _builtins.str
-    message: _builtins.str
-    def __init__(
-        self,
-        *,
-        path: _builtins.str = ...,
-        code: _builtins.str = ...,
-        message: _builtins.str = ...,
-    ) -> None: ...
-    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
-    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["code", b"code", "message", b"message", "path", b"path"]  # noqa: Y015
-    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
-    def WhichOneof(self, oneof_group: _Never) -> None: ...
-
-Global___ValidationIssue: _TypeAlias = ValidationIssue  # noqa: Y015
-
-@_typing.final
-class ApplicationResult(_message.Message):
-    DESCRIPTOR: _descriptor.Descriptor
-
-    OBJECT_ID_FIELD_NUMBER: _builtins.int
-    STATUS_FIELD_NUMBER: _builtins.int
-    ERROR_CODE_FIELD_NUMBER: _builtins.int
-    MESSAGE_FIELD_NUMBER: _builtins.int
-    object_id: _builtins.str
-    status: _builtins.str
-    error_code: _builtins.str
-    message: _builtins.str
-    def __init__(
-        self,
-        *,
-        object_id: _builtins.str = ...,
-        status: _builtins.str = ...,
-        error_code: _builtins.str = ...,
-        message: _builtins.str = ...,
-    ) -> None: ...
-    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
-    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["error_code", b"error_code", "message", b"message", "object_id", b"object_id", "status", b"status"]  # noqa: Y015
-    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
-    def WhichOneof(self, oneof_group: _Never) -> None: ...
-
-Global___ApplicationResult: _TypeAlias = ApplicationResult  # noqa: Y015
-
-@_typing.final
-class GetConfigSnapshotRequest(_message.Message):
-    DESCRIPTOR: _descriptor.Descriptor
-
-    SCOPE_FIELD_NUMBER: _builtins.int
-    CANDIDATE_ID_FIELD_NUMBER: _builtins.int
-    scope: Global___SnapshotScope.ValueType
-    candidate_id: _builtins.str
-    def __init__(
-        self,
-        *,
-        scope: Global___SnapshotScope.ValueType = ...,
-        candidate_id: _builtins.str = ...,
-    ) -> None: ...
-    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
-    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["candidate_id", b"candidate_id", "scope", b"scope"]  # noqa: Y015
-    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
-    def WhichOneof(self, oneof_group: _Never) -> None: ...
-
-Global___GetConfigSnapshotRequest: _TypeAlias = GetConfigSnapshotRequest  # noqa: Y015
-
-@_typing.final
-class GetConfigSnapshotResponse(_message.Message):
-    DESCRIPTOR: _descriptor.Descriptor
-
-    SNAPSHOT_ID_FIELD_NUMBER: _builtins.int
-    REVISION_FIELD_NUMBER: _builtins.int
-    FILES_FIELD_NUMBER: _builtins.int
-    VALIDATION_FIELD_NUMBER: _builtins.int
-    APPLICATION_ID_FIELD_NUMBER: _builtins.int
-    APPLY_RESULTS_FIELD_NUMBER: _builtins.int
-    LAST_ERROR_FIELD_NUMBER: _builtins.int
-    snapshot_id: _builtins.str
-    revision: _builtins.str
-    application_id: _builtins.str
-    last_error: _builtins.str
-    @_builtins.property
-    def files(self) -> _containers.RepeatedCompositeFieldContainer[Global___SnapshotFile]: ...
-    @_builtins.property
-    def validation(self) -> _containers.RepeatedCompositeFieldContainer[Global___ValidationIssue]: ...
-    @_builtins.property
-    def apply_results(self) -> _containers.RepeatedCompositeFieldContainer[Global___ApplicationResult]: ...
-    def __init__(
-        self,
-        *,
-        snapshot_id: _builtins.str = ...,
-        revision: _builtins.str = ...,
-        files: _abc.Iterable[Global___SnapshotFile] | None = ...,
-        validation: _abc.Iterable[Global___ValidationIssue] | None = ...,
-        application_id: _builtins.str = ...,
-        apply_results: _abc.Iterable[Global___ApplicationResult] | None = ...,
-        last_error: _builtins.str = ...,
-    ) -> None: ...
-    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
-    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["application_id", b"application_id", "apply_results", b"apply_results", "files", b"files", "last_error", b"last_error", "revision", b"revision", "snapshot_id", b"snapshot_id", "validation", b"validation"]  # noqa: Y015
-    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
-    def WhichOneof(self, oneof_group: _Never) -> None: ...
-
-Global___GetConfigSnapshotResponse: _TypeAlias = GetConfigSnapshotResponse  # noqa: Y015
-
-@_typing.final
-class PushConfigSnapshotRequest(_message.Message):
-    DESCRIPTOR: _descriptor.Descriptor
-
-    FILES_FIELD_NUMBER: _builtins.int
-    EXPECTED_REVISION_FIELD_NUMBER: _builtins.int
-    expected_revision: _builtins.str
-    @_builtins.property
-    def files(self) -> _containers.RepeatedCompositeFieldContainer[Global___SnapshotFile]: ...
-    def __init__(
-        self,
-        *,
-        files: _abc.Iterable[Global___SnapshotFile] | None = ...,
-        expected_revision: _builtins.str = ...,
-    ) -> None: ...
-    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
-    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["expected_revision", b"expected_revision", "files", b"files"]  # noqa: Y015
-    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
-    def WhichOneof(self, oneof_group: _Never) -> None: ...
-
-Global___PushConfigSnapshotRequest: _TypeAlias = PushConfigSnapshotRequest  # noqa: Y015
-
-@_typing.final
-class PushConfigSnapshotResponse(_message.Message):
-    DESCRIPTOR: _descriptor.Descriptor
-
-    CANDIDATE_ID_FIELD_NUMBER: _builtins.int
-    VALID_FIELD_NUMBER: _builtins.int
-    VALIDATION_FIELD_NUMBER: _builtins.int
-    BASE_REVISION_FIELD_NUMBER: _builtins.int
-    candidate_id: _builtins.str
-    valid: _builtins.bool
-    base_revision: _builtins.str
-    @_builtins.property
-    def validation(self) -> _containers.RepeatedCompositeFieldContainer[Global___ValidationIssue]: ...
-    def __init__(
-        self,
-        *,
-        candidate_id: _builtins.str = ...,
-        valid: _builtins.bool = ...,
-        validation: _abc.Iterable[Global___ValidationIssue] | None = ...,
-        base_revision: _builtins.str = ...,
-    ) -> None: ...
-    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
-    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["base_revision", b"base_revision", "candidate_id", b"candidate_id", "valid", b"valid", "validation", b"validation"]  # noqa: Y015
-    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
-    def WhichOneof(self, oneof_group: _Never) -> None: ...
-
-Global___PushConfigSnapshotResponse: _TypeAlias = PushConfigSnapshotResponse  # noqa: Y015
-
-@_typing.final
-class ApplyConfigSnapshotRequest(_message.Message):
-    DESCRIPTOR: _descriptor.Descriptor
-
-    CANDIDATE_ID_FIELD_NUMBER: _builtins.int
-    EXPECTED_REVISION_FIELD_NUMBER: _builtins.int
-    candidate_id: _builtins.str
-    expected_revision: _builtins.str
-    def __init__(
-        self,
-        *,
-        candidate_id: _builtins.str = ...,
-        expected_revision: _builtins.str = ...,
-    ) -> None: ...
-    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
-    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["candidate_id", b"candidate_id", "expected_revision", b"expected_revision"]  # noqa: Y015
-    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
-    def WhichOneof(self, oneof_group: _Never) -> None: ...
-
-Global___ApplyConfigSnapshotRequest: _TypeAlias = ApplyConfigSnapshotRequest  # noqa: Y015
-
-@_typing.final
-class ApplyConfigSnapshotResponse(_message.Message):
-    DESCRIPTOR: _descriptor.Descriptor
-
-    FILE_COMMIT_FIELD_NUMBER: _builtins.int
-    APPLY_RESULTS_FIELD_NUMBER: _builtins.int
-    EFFECTIVE_REVISION_FIELD_NUMBER: _builtins.int
-    RESTART_REQUIRED_FIELD_NUMBER: _builtins.int
-    APPLICATION_ID_FIELD_NUMBER: _builtins.int
-    file_commit: _builtins.str
-    effective_revision: _builtins.str
-    restart_required: _builtins.bool
-    application_id: _builtins.str
-    @_builtins.property
-    def apply_results(self) -> _containers.RepeatedCompositeFieldContainer[Global___ApplicationResult]: ...
-    def __init__(
-        self,
-        *,
-        file_commit: _builtins.str = ...,
-        apply_results: _abc.Iterable[Global___ApplicationResult] | None = ...,
-        effective_revision: _builtins.str = ...,
-        restart_required: _builtins.bool = ...,
-        application_id: _builtins.str = ...,
-    ) -> None: ...
-    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
-    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["application_id", b"application_id", "apply_results", b"apply_results", "effective_revision", b"effective_revision", "file_commit", b"file_commit", "restart_required", b"restart_required"]  # noqa: Y015
-    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
-    def WhichOneof(self, oneof_group: _Never) -> None: ...
-
-Global___ApplyConfigSnapshotResponse: _TypeAlias = ApplyConfigSnapshotResponse  # noqa: Y015
 
 @_typing.final
 class GetMetricsRequest(_message.Message):

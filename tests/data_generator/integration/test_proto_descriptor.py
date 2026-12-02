@@ -1,8 +1,8 @@
-"""设计 §13.2 / §9：28 个 Server RPC 逐方法 Descriptor 断言。
+"""设计 §13.2 / §9：25 个 Server RPC 逐方法 Descriptor 断言。
 
-DataGeneratorService 9 + CommonService 9 + IndustrialGatewayService 10，
+DataGeneratorService 9 + CommonService 6 + IndustrialGatewayService 10，
 全部 Unary；校验真实入参/出参消息类型、optional 字段、oneof 与枚举存在性。
-仅 Descriptor，不调用服务。
+仅 Descriptor，不调用服务。Common 收敛后不含配置 Snapshot 接口。
 """
 
 from __future__ import annotations
@@ -32,9 +32,6 @@ COMMON_METHODS: dict[str, tuple[Any, Any]] = {
     "GetServiceInfo": (common.Empty, common.GetServiceInfoResponse),
     "GetServiceStatus": (common.Empty, common.GetServiceStatusResponse),
     "GetCapabilities": (common.Empty, common.GetCapabilitiesResponse),
-    "GetConfigSnapshot": (common.GetConfigSnapshotRequest, common.GetConfigSnapshotResponse),
-    "PushConfigSnapshot": (common.PushConfigSnapshotRequest, common.PushConfigSnapshotResponse),
-    "ApplyConfigSnapshot": (common.ApplyConfigSnapshotRequest, common.ApplyConfigSnapshotResponse),
     "GetMetrics": (common.GetMetricsRequest, common.GetMetricsResponse),
     "GetEvents": (common.GetEventsRequest, common.GetEventsResponse),
     "Diagnose": (common.DiagnoseRequest, common.DiagnoseResponse),
@@ -100,10 +97,10 @@ def test_model_variable_rpc_fields_and_optional_bounds() -> None:
     }
 
 
-def test_common_service_has_nine_unary_methods() -> None:
+def test_common_service_has_six_unary_methods() -> None:
     service = common.DESCRIPTOR.services_by_name["CommonService"]
     assert {method.name for method in service.methods} == set(COMMON_METHODS)
-    assert len(service.methods) == 9
+    assert len(service.methods) == 6
     for method in service.methods:
         request_type, response_type = COMMON_METHODS[method.name]
         assert not method.client_streaming and not method.server_streaming
@@ -141,13 +138,23 @@ def test_scalar_value_is_oneof_named_kind() -> None:
     } <= kind_names
 
 
-def test_snapshot_scope_has_four_values() -> None:
-    names = {value.name for value in common.SnapshotScope.DESCRIPTOR.values}
-    assert names == {
-        "SNAPSHOT_SCOPE_UNSPECIFIED",
-        "SNAPSHOT_SCOPE_DISK",
-        "SNAPSHOT_SCOPE_RUNTIME",
-        "SNAPSHOT_SCOPE_CANDIDATE",
+def test_common_status_enums_have_frozen_shape() -> None:
+    # D10 收敛后 SnapshotScope 退役；Common 状态枚举形状在此冻结。
+    assert {value.name for value in common.RuntimeState.DESCRIPTOR.values} == {
+        "RUNTIME_STATE_UNSPECIFIED",
+        "RUNTIME_STARTING",
+        "RUNTIME_READY",
+        "RUNTIME_DEGRADED",
+        "RUNTIME_DISABLED",
+        "RUNTIME_FAILED",
+        "RUNTIME_STOPPING",
+    }
+    assert {value.name for value in common.ReloadResult.DESCRIPTOR.values} == {
+        "RELOAD_RESULT_UNSPECIFIED",
+        "RELOAD_APPLIED",
+        "RELOAD_UNCHANGED",
+        "RELOAD_FAILED",
+        "RELOAD_RESTART_REQUIRED",
     }
 
 

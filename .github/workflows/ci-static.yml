@@ -2,7 +2,7 @@ name: wind-hub Static and Contract Gate
 
 on:
   push:
-    branches: [main, refactor/design-code-convergence-d10-r2-20261202]
+    branches: ["**"]
   workflow_dispatch:
 
 permissions:

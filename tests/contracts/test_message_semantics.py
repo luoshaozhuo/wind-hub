@@ -16,6 +16,7 @@ from contracts import (
     collector_pb2,
     commander_pb2,
     common_pb2,
+    configuration_pb2,
     data_generator_pb2,
     industrial_gateway_pb2,
     sink_service_pb2,
@@ -146,13 +147,6 @@ def test_list_requests_and_responses_carry_pagination_contract() -> None:
 
 def test_revision_fields_present_on_all_mutating_requests() -> None:
     assert common_pb2.OperationRequest(id="t1", expected_revision="r1").expected_revision == "r1"
-    assert common_pb2.PushConfigSnapshotRequest(expected_revision="r0").expected_revision == "r0"
-    assert (
-        common_pb2.ApplyConfigSnapshotRequest(
-            candidate_id="c1", expected_revision="r0"
-        ).expected_revision
-        == "r0"
-    )
     assert commander_pb2.SubmitCommandRequest(expected_revision="r2").expected_revision == "r2"
     assert (
         data_generator_pb2.StartGenerationRequest(
@@ -168,64 +162,52 @@ def test_revision_fields_present_on_all_mutating_requests() -> None:
     )
 
 
-def test_snapshot_messages_express_design_outputs() -> None:
-    response = common_pb2.GetConfigSnapshotResponse(
-        snapshot_id="snap-1",
-        revision="r9",
-        files=[
-            common_pb2.SnapshotFile(
-                relative_path="collector/collector.yaml",
-                content=b"a: 1\n",
-                size_bytes=5,
-                sha256="a" * 64,
-            )
-        ],
-        application_id="app-1",
-        apply_results=[
-            common_pb2.ApplicationResult(
-                object_id="task-1",
-                status="FAILED",
-                error_code="RELOAD_DENIED",
-                message="x",
-            )
-        ],
-        last_error="task-1 rejected",
+def test_database_backup_restore_messages_express_design_outputs() -> None:
+    # D10 收敛：备份/恢复走 Configuration ExportDatabase/RestoreDatabase 流式分块，
+    # Common 不再承载配置 Snapshot（Contracts 设计 v1_53）。
+    header = configuration_pb2.DatabaseFileHeader(
+        total_size_bytes=12,
+        sha256_hex="a" * 64,
+        schema_version="1.3",
     )
-    decoded = common_pb2.GetConfigSnapshotResponse()
-    decoded.ParseFromString(response.SerializeToString())
-    assert decoded.files[0].relative_path == "collector/collector.yaml"
-    assert decoded.files[0].sha256 == "a" * 64
-    assert decoded.application_id == "app-1"
-    assert decoded.apply_results[0].status == "FAILED"
-    assert decoded.last_error == "task-1 rejected"
+    chunk = configuration_pb2.DatabaseChunk(header=header)
+    decoded = configuration_pb2.DatabaseChunk()
+    decoded.ParseFromString(chunk.SerializeToString())
+    assert decoded.header.total_size_bytes == 12
+    assert decoded.header.schema_version == "1.3"
 
-    pushed = common_pb2.PushConfigSnapshotResponse(
-        candidate_id="cand-1",
-        valid=False,
-        validation=[
-            common_pb2.ValidationIssue(path="collector/a.yaml", code="BAD_PATH", message="..")
-        ],
-        base_revision="r9",
+    data_chunk = configuration_pb2.DatabaseChunk(data=b"SQLite format 3\x00")
+    assert data_chunk.WhichOneof("content") == "data"
+
+    check = configuration_pb2.DatabaseCheckResult(
+        integrity_ok=True,
+        foreign_keys_ok=True,
+        schema_complete=True,
+        schema_version="1.3",
+        errors=[],
     )
-    assert pushed.valid is False
-    assert pushed.validation[0].code == "BAD_PATH"
+    assert check.integrity_ok is True
 
-    applied = common_pb2.ApplyConfigSnapshotResponse(
-        file_commit="COMMITTED",
-        apply_results=[common_pb2.ApplicationResult(object_id="o1", status="APPLIED")],
-        effective_revision="r10",
-        restart_required=True,
-        application_id="app-2",
+    restored = configuration_pb2.DatabaseRestoreResult(
+        restored=True, schema_version="1.3", message="ok"
     )
-    assert applied.restart_required is True
-    assert applied.file_commit == "COMMITTED"
+    assert restored.restored is True
 
 
-def test_snapshot_scope_enum_values_frozen() -> None:
-    assert common_pb2.SNAPSHOT_SCOPE_UNSPECIFIED == 0
-    assert common_pb2.SNAPSHOT_SCOPE_DISK == 1
-    assert common_pb2.SNAPSHOT_SCOPE_RUNTIME == 2
-    assert common_pb2.SNAPSHOT_SCOPE_CANDIDATE == 3
+def test_common_status_enums_frozen() -> None:
+    # 正式 Proto 冻结后枚举数值不得复用；显式钉死收敛后的 Common 状态枚举。
+    assert common_pb2.RUNTIME_STATE_UNSPECIFIED == 0
+    assert common_pb2.RUNTIME_STARTING == 1
+    assert common_pb2.RUNTIME_READY == 2
+    assert common_pb2.RUNTIME_DEGRADED == 3
+    assert common_pb2.RUNTIME_DISABLED == 4
+    assert common_pb2.RUNTIME_FAILED == 5
+    assert common_pb2.RUNTIME_STOPPING == 6
+    assert common_pb2.RELOAD_RESULT_UNSPECIFIED == 0
+    assert common_pb2.RELOAD_APPLIED == 1
+    assert common_pb2.RELOAD_UNCHANGED == 2
+    assert common_pb2.RELOAD_FAILED == 3
+    assert common_pb2.RELOAD_RESTART_REQUIRED == 4
 
 
 def test_diagnose_response_expresses_stage_evidence_time_source_limits() -> None:

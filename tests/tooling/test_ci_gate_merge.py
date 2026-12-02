@@ -102,13 +102,13 @@ def test_grpc_does_not_shadow_subsystem_tests(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     collector, _, _ = _selected_paths(
-        monkeypatch, capsys, "src/collector/infrastructure/adapters/inbound/grpc/current_service.py"
+        monkeypatch, capsys, "src/collector/infrastructure/adapters/inbound/grpc/service.py"
     )
     assert "tests/current_configuration" in collector
     assert "tests/collector" in collector
 
     commander, _, _ = _selected_paths(
-        monkeypatch, capsys, "src/commander/infrastructure/adapters/inbound/grpc/current_service.py"
+        monkeypatch, capsys, "src/commander/infrastructure/adapters/inbound/grpc/service.py"
     )
     assert {"tests/current_configuration", "tests/commander"}.issubset(set(commander))
 
@@ -118,7 +118,7 @@ def test_collector_startup_selects_system_acquisition(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     assembly, _, _ = _selected_paths(
-        monkeypatch, capsys, "src/collector/current_main.py", "src/collector/main.py"
+        monkeypatch, capsys, "src/collector/main.py", "src/collector/main.py"
     )
     assert "tests/collector" in assembly
     assert "tests/current_e2e/test_d10_matrix_contract.py" in assembly

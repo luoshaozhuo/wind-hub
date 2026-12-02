@@ -25,7 +25,7 @@ def test_business_uses_current_configuration_and_registers_all_services(
     module: str, identity: tuple[str, str, str]
 ) -> None:
     role, service_rpc, config_type = identity
-    path = ROOT / "src" / module / "current_main.py"
+    path = ROOT / "src" / module / "main.py"
     assert path.is_file()
     body = path.read_text(encoding="utf-8")
     ast.parse(body, filename=str(path))
@@ -40,11 +40,11 @@ def test_business_uses_current_configuration_and_registers_all_services(
 
 
 def test_configuration_is_independent_owner_without_business_reload() -> None:
-    path = ROOT / "src" / "configuration_service" / "current_main.py"
+    path = ROOT / "src" / "configuration_service" / "main.py"
     body = path.read_text(encoding="utf-8")
     ast.parse(body, filename=str(path))
     assert "_initialize_database(" in body
-    assert "CurrentConfigurationService(" in body
+    assert "ConfigurationRpcService(" in body
     assert "ConfigurationCommonService(" in body
     assert "add_ConfigurationServiceServicer_to_server(" in body
     assert "add_CommonServiceServicer_to_server(" in body

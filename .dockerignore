@@ -5,6 +5,8 @@
 !README.md
 !src/
 !src/**
+!scripts/
+!scripts/generate_rpc.py
 **/__pycache__/
 **/*.py[cod]
 **/*.key

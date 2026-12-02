@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime
 from typing import Literal
 from uuid import uuid4
@@ -96,7 +97,8 @@ class BatchBuilder:
             raise ValueError("duplicate point_id in acquisition batch")
         device_type = validate_subject_token(device_type)
         task_id = validate_subject_token(task_id)
-        if not point_table_id.startswith("point_table_") or "_v" not in point_table_id:
+        # 与 SampleBatch 契约一致：内容寻址的不可变点表身份（pt_<64hex>）。
+        if re.fullmatch(r"pt_[0-9a-f]{64}", point_table_id) is None:
             raise ValueError("immutable point_table_id required")
         if not expected_point_ids or len(set(expected_point_ids)) != len(expected_point_ids):
             raise ValueError("complete physical PointTable point set required")

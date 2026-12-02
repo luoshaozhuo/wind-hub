@@ -14,7 +14,7 @@ import typer
 import yaml
 from google.protobuf.json_format import MessageToDict
 
-from cli.current_configuration_commands import configuration
+from cli.configuration_commands import configuration
 from contracts import common_pb2 as common_pb
 from contracts import common_pb2_grpc as common_rpc
 from contracts import configuration_pb2 as configuration_pb
@@ -160,7 +160,11 @@ def _configuration_ready(config: Path | None, selected: list[str]) -> None:
             "gateway-g2": configuration_pb.SERVICE_GATEWAY,
             "data-generator": configuration_pb.SERVICE_DATA_GENERATOR,
         }
-        identities: list[tuple[str, int]] = []
+        gateway_networks = {
+            "gateway-g1": "plant_control",
+            "gateway-g2": "device_field",
+        }
+        identities: list[tuple[str, int, str]] = []
         for name in selected:
             environment = services_config[name]["environment"]
             service_id = environment["SERVICE_ID"]
@@ -168,14 +172,14 @@ def _configuration_ready(config: Path | None, selected: list[str]) -> None:
                 raise ValueError(f"business Service ID is missing for {name}")
             if environment["CONFIGURATION_ENDPOINT"] != bootstrap["configuration"]["endpoint"]:
                 raise ValueError(f"Configuration endpoint mismatch for {name}")
-            identities.append((service_id, roles[name]))
+            identities.append((service_id, roles[name], name))
         if len({item[0] for item in identities}) != len(identities):
             raise ValueError("multiple business services use the same Service ID")
         with grpc.insecure_channel(bootstrap["configuration"]["endpoint"]) as channel:
             stub = configuration_rpc.ConfigurationServiceStub(channel)
             if not stub.GetDatabaseInfo(common_pb.Empty(), timeout=10).ready:
                 raise ValueError("Configuration is not READY")
-            for service_id, role in identities:
+            for service_id, role, service_name in identities:
                 response = stub.GetServiceRuntimeConfig(
                     configuration_pb.GetServiceRuntimeConfigRequest(
                         service_id=service_id, service_type=role,
@@ -201,13 +205,20 @@ def _configuration_ready(config: Path | None, selected: list[str]) -> None:
                         "the Docker management bridge; provision Configuration first"
                     )
                 if role == configuration_pb.SERVICE_GATEWAY:
+                    network_name = gateway_networks[service_name]
+                    network = services_config[service_name].get("networks", {}).get(
+                        network_name, {}
+                    )
+                    industrial_ip = network.get("ipv4_address")
+                    if not isinstance(industrial_ip, str) or not industrial_ip:
+                        raise ValueError(
+                            f"{service_id}: missing {network_name} industrial address"
+                        )
                     for task in response.gateway.tasks:
-                        if task.effective_enabled and task.listen_host in {
-                            "127.0.0.1", "::1", "localhost", ""
-                        }:
+                        if task.effective_enabled and task.listen_host != industrial_ip:
                             raise ValueError(
-                                f"{service_id} Task {task.id} must bind the real "
-                                "industrial interface, not the container loopback"
+                                f"{service_id} Task {task.id} must bind {industrial_ip} "
+                                f"on {network_name}; configured {task.listen_host!r}"
                             )
     except (grpc.RpcError, OSError, ValueError, KeyError, TypeError,
             subprocess.SubprocessError, json.JSONDecodeError) as exc:
@@ -338,7 +349,7 @@ def reload_service(
     token_env: str = typer.Option(..., "--token-env"),
 ) -> None:
     """Use the same explicitly authorized RPC as config reload."""
-    from cli.current_configuration_commands import service_reload
+    from cli.configuration_commands import service_reload
 
     service_reload(service_id, endpoint=endpoint, token_env=token_env)
 

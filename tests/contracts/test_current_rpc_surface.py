@@ -5,9 +5,9 @@ from __future__ import annotations
 import pytest
 from google.protobuf.descriptor import FileDescriptor
 
-from configuration_service.current_server import (
+from configuration_service.server import (
     ConfigurationCommonService,
-    CurrentConfigurationService,
+    ConfigurationRpcService,
 )
 from contracts import common_pb2, configuration_pb2, service_config_control_pb2
 from contracts import storage_service_pb2
@@ -46,14 +46,14 @@ def _method_names(descriptor: FileDescriptor) -> frozenset[str]:
     ],
 )
 def test_generated_rpc_contract_has_exact_current_surface(
-    descriptor: FileDescriptor, expected: frozenset[str]
+    module: FileDescriptor, expected: frozenset[str]
 ) -> None:
-    assert _method_names(descriptor) == expected
+    assert _method_names(module) == expected
 
 
 def test_configuration_servicers_implement_every_declared_method() -> None:
     for name in CONFIGURATION_METHODS:
-        assert name in vars(CurrentConfigurationService), name
+        assert name in vars(ConfigurationRpcService), name
     for name in COMMON_METHODS:
         assert name in vars(ConfigurationCommonService), name
 

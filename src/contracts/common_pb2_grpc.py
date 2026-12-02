@@ -49,21 +49,6 @@ class CommonServiceStub:
                 request_serializer=contracts_dot_common__pb2.Empty.SerializeToString,
                 response_deserializer=contracts_dot_common__pb2.GetCapabilitiesResponse.FromString,
                 _registered_method=True)
-        self.GetConfigSnapshot = channel.unary_unary(
-                '/windhub.common.v1.CommonService/GetConfigSnapshot',
-                request_serializer=contracts_dot_common__pb2.GetConfigSnapshotRequest.SerializeToString,
-                response_deserializer=contracts_dot_common__pb2.GetConfigSnapshotResponse.FromString,
-                _registered_method=True)
-        self.PushConfigSnapshot = channel.unary_unary(
-                '/windhub.common.v1.CommonService/PushConfigSnapshot',
-                request_serializer=contracts_dot_common__pb2.PushConfigSnapshotRequest.SerializeToString,
-                response_deserializer=contracts_dot_common__pb2.PushConfigSnapshotResponse.FromString,
-                _registered_method=True)
-        self.ApplyConfigSnapshot = channel.unary_unary(
-                '/windhub.common.v1.CommonService/ApplyConfigSnapshot',
-                request_serializer=contracts_dot_common__pb2.ApplyConfigSnapshotRequest.SerializeToString,
-                response_deserializer=contracts_dot_common__pb2.ApplyConfigSnapshotResponse.FromString,
-                _registered_method=True)
         self.GetMetrics = channel.unary_unary(
                 '/windhub.common.v1.CommonService/GetMetrics',
                 request_serializer=contracts_dot_common__pb2.GetMetricsRequest.SerializeToString,
@@ -97,24 +82,6 @@ class CommonServiceServicer:
         raise NotImplementedError('Method not implemented!')
 
     def GetCapabilities(self, request, context):
-        """Missing associated documentation comment in .proto file."""
-        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
-        context.set_details('Method not implemented!')
-        raise NotImplementedError('Method not implemented!')
-
-    def GetConfigSnapshot(self, request, context):
-        """Missing associated documentation comment in .proto file."""
-        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
-        context.set_details('Method not implemented!')
-        raise NotImplementedError('Method not implemented!')
-
-    def PushConfigSnapshot(self, request, context):
-        """Missing associated documentation comment in .proto file."""
-        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
-        context.set_details('Method not implemented!')
-        raise NotImplementedError('Method not implemented!')
-
-    def ApplyConfigSnapshot(self, request, context):
         """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -155,21 +122,6 @@ def add_CommonServiceServicer_to_server(servicer, server):
                     servicer.GetCapabilities,
                     request_deserializer=contracts_dot_common__pb2.Empty.FromString,
                     response_serializer=contracts_dot_common__pb2.GetCapabilitiesResponse.SerializeToString,
-            ),
-            'GetConfigSnapshot': grpc.unary_unary_rpc_method_handler(
-                    servicer.GetConfigSnapshot,
-                    request_deserializer=contracts_dot_common__pb2.GetConfigSnapshotRequest.FromString,
-                    response_serializer=contracts_dot_common__pb2.GetConfigSnapshotResponse.SerializeToString,
-            ),
-            'PushConfigSnapshot': grpc.unary_unary_rpc_method_handler(
-                    servicer.PushConfigSnapshot,
-                    request_deserializer=contracts_dot_common__pb2.PushConfigSnapshotRequest.FromString,
-                    response_serializer=contracts_dot_common__pb2.PushConfigSnapshotResponse.SerializeToString,
-            ),
-            'ApplyConfigSnapshot': grpc.unary_unary_rpc_method_handler(
-                    servicer.ApplyConfigSnapshot,
-                    request_deserializer=contracts_dot_common__pb2.ApplyConfigSnapshotRequest.FromString,
-                    response_serializer=contracts_dot_common__pb2.ApplyConfigSnapshotResponse.SerializeToString,
             ),
             'GetMetrics': grpc.unary_unary_rpc_method_handler(
                     servicer.GetMetrics,
@@ -268,87 +220,6 @@ class CommonService:
             '/windhub.common.v1.CommonService/GetCapabilities',
             contracts_dot_common__pb2.Empty.SerializeToString,
             contracts_dot_common__pb2.GetCapabilitiesResponse.FromString,
-            options,
-            channel_credentials,
-            insecure,
-            call_credentials,
-            compression,
-            wait_for_ready,
-            timeout,
-            metadata,
-            _registered_method=True)
-
-    @staticmethod
-    def GetConfigSnapshot(request,
-            target,
-            options=(),
-            channel_credentials=None,
-            call_credentials=None,
-            insecure=False,
-            compression=None,
-            wait_for_ready=None,
-            timeout=None,
-            metadata=None):
-        return grpc.experimental.unary_unary(
-            request,
-            target,
-            '/windhub.common.v1.CommonService/GetConfigSnapshot',
-            contracts_dot_common__pb2.GetConfigSnapshotRequest.SerializeToString,
-            contracts_dot_common__pb2.GetConfigSnapshotResponse.FromString,
-            options,
-            channel_credentials,
-            insecure,
-            call_credentials,
-            compression,
-            wait_for_ready,
-            timeout,
-            metadata,
-            _registered_method=True)
-
-    @staticmethod
-    def PushConfigSnapshot(request,
-            target,
-            options=(),
-            channel_credentials=None,
-            call_credentials=None,
-            insecure=False,
-            compression=None,
-            wait_for_ready=None,
-            timeout=None,
-            metadata=None):
-        return grpc.experimental.unary_unary(
-            request,
-            target,
-            '/windhub.common.v1.CommonService/PushConfigSnapshot',
-            contracts_dot_common__pb2.PushConfigSnapshotRequest.SerializeToString,
-            contracts_dot_common__pb2.PushConfigSnapshotResponse.FromString,
-            options,
-            channel_credentials,
-            insecure,
-            call_credentials,
-            compression,
-            wait_for_ready,
-            timeout,
-            metadata,
-            _registered_method=True)
-
-    @staticmethod
-    def ApplyConfigSnapshot(request,
-            target,
-            options=(),
-            channel_credentials=None,
-            call_credentials=None,
-            insecure=False,
-            compression=None,
-            wait_for_ready=None,
-            timeout=None,
-            metadata=None):
-        return grpc.experimental.unary_unary(
-            request,
-            target,
-            '/windhub.common.v1.CommonService/ApplyConfigSnapshot',
-            contracts_dot_common__pb2.ApplyConfigSnapshotRequest.SerializeToString,
-            contracts_dot_common__pb2.ApplyConfigSnapshotResponse.FromString,
             options,
             channel_credentials,
             insecure,

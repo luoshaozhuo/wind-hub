@@ -334,7 +334,6 @@ def merge_gate(paths: list[str]) -> bool:
         elif p.startswith("src/collector/"):
             candidates.append("tests/collector")
             if p.startswith("src/collector/application/") or p in {
-                "src/collector/current_main.py",
                 "src/collector/main.py",
             }:
                 candidates.append("tests/current_e2e/test_d10_matrix_contract.py")

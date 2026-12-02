@@ -31,12 +31,18 @@ def test_candidate_uses_one_image_and_explicit_configuration_owner() -> None:
             "data-generator", "cli"} <= set(services)
     assert services["configuration"]["profiles"] == ["configuration"]
     assert "management" in services["cli"]["profiles"]
-    images = {service["image"] for service in services.values()}
+    first_party = {
+        "configuration", "collector-realtime", "collector-reliable", "sink",
+        "storage", "commander", "gateway-g1", "gateway-g2",
+        "data-generator", "cli",
+    }
+    images = {services[name]["image"] for name in first_party}
     assert len(images) == 1, "all first-party services must use the same pinned image"
-    assert all(service["command"] for service in services.values())
-    for name, service in services.items():
+    assert all(services[name]["command"] for name in first_party)
+    for name in first_party:
         if name in {"configuration", "cli"}:
             continue
+        service = services[name]
         assert service["environment"]["CONFIGURATION_ENDPOINT"] == "configuration:50051"
         assert "configuration" not in service.get("depends_on", {})
 

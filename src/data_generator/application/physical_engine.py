@@ -226,9 +226,10 @@ class PhysicalEngine:
             if device not in self.models:
                 continue
             output = results.get(device, {})
-            if point not in output:
+            output_key = str(metadata.get("variable_id") or point)
+            if output_key not in output:
                 raise GeneratorError(f"physical model does not provide output: {device}.{point}")
             kind = str(metadata["data_type"])
-            value = output[point]
+            value = output[str(metadata.get("variable_id") or point)]
             final[(device, point)] = validate_scalar(value, kind)
         return final

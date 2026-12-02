@@ -1,0 +1,1013 @@
+FFFFFFFF...FFFFF.....                                                    [100%]
+=================================== FAILURES ===================================
+___ test_manual_and_cli_each_deploy_full_stack_and_prove_three_exits[manual] ___
+
+live_e2e = {'business_project': 'windhub-d12-business-test', 'capacity': {'100': {'device_count': 100, 'drain_timeout_s': 180, 'd...g-test-configuration-1', 'endpoint': '127.0.0.1:50051', 'expected_revision': '3', 'schema_version': '1.0.0', ...}, ...}
+evidence_dir = PosixPath('/tmp/windhub-d12-evidence-run1/d10-run-fullchain-20261202a/test_deployment_modes')
+mode = 'manual'
+
+    @pytest.mark.parametrize("mode", ["manual", "cli"])
+    def test_manual_and_cli_each_deploy_full_stack_and_prove_three_exits(
+        live_e2e: dict[str, Any], evidence_dir: Path, mode: str,
+    ) -> None:
+        deployment = live_e2e["deployment_modes"]
+        assert set(deployment) == {"manual", "cli"}
+        entry = deployment[mode]
+        assert entry["mode"] == mode
+>       env = _engine_context(entry)
+              ^^^^^^^^^^^^^^^^^^^^^^
+
+tests/current_e2e/test_deployment_modes.py:150: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+entry = {'business_project': 'windhub-d12-manual-sample', 'business_services': {'collector-realtime': {'endpoint': '127.0.0.1:...HUB_D12_BUSINESS_TOKEN'}, ...}, 'cli_bootstrap': None, 'compose_file': '/home/luosh/wind-hub/deploy/compose.yaml', ...}
+
+    def _engine_context(entry: dict[str, Any]) -> dict[str, str]:
+        host = os.environ[entry["docker_host_env"]]
+>       assert host.startswith("unix:///tmp/windhub-d12-"), (
+            "test Docker daemon must use a dedicated unix socket under /tmp/windhub-d12-*"
+        )
+E       AssertionError: test Docker daemon must use a dedicated unix socket under /tmp/windhub-d12-*
+E       assert False
+E        +  where False = <built-in method startswith of str object at 0x7850c67a00d0>('unix:///tmp/windhub-d12-')
+E        +    where <built-in method startswith of str object at 0x7850c67a00d0> = 'unix:///var/run/docker.sock'.startswith
+
+tests/current_e2e/test_deployment_modes.py:47: AssertionError
+____ test_manual_and_cli_each_deploy_full_stack_and_prove_three_exits[cli] _____
+
+live_e2e = {'business_project': 'windhub-d12-business-test', 'capacity': {'100': {'device_count': 100, 'drain_timeout_s': 180, 'd...g-test-configuration-1', 'endpoint': '127.0.0.1:50051', 'expected_revision': '3', 'schema_version': '1.0.0', ...}, ...}
+evidence_dir = PosixPath('/tmp/windhub-d12-evidence-run1/d10-run-fullchain-20261202a/test_deployment_modes')
+mode = 'cli'
+
+    @pytest.mark.parametrize("mode", ["manual", "cli"])
+    def test_manual_and_cli_each_deploy_full_stack_and_prove_three_exits(
+        live_e2e: dict[str, Any], evidence_dir: Path, mode: str,
+    ) -> None:
+        deployment = live_e2e["deployment_modes"]
+        assert set(deployment) == {"manual", "cli"}
+        entry = deployment[mode]
+        assert entry["mode"] == mode
+>       env = _engine_context(entry)
+              ^^^^^^^^^^^^^^^^^^^^^^
+
+tests/current_e2e/test_deployment_modes.py:150: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/current_e2e/test_deployment_modes.py:46: in _engine_context
+    host = os.environ[entry["docker_host_env"]]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = environ({'SHELL': '/bin/bash', 'COREPACK_ENABLE_AUTO_PIN': '0', 'CLAUDE_CODE_CHILD_SESSION': '1', 'WSL2_GUI_APPS_ENABL...s/current_e2e/test_deployment_modes.py::test_manual_and_cli_each_deploy_full_stack_and_prove_three_exits[cli] (call)'})
+key = 'WIND_HUB_D12_CLI_DOCKER_HOST'
+
+>   ???
+E   KeyError: 'WIND_HUB_D12_CLI_DOCKER_HOST'
+
+<frozen os>:679: KeyError
+__ test_source_identity_conversion_and_independent_tdengine_persistence[RAW] ___
+
+live_e2e = {'business_project': 'windhub-d12-business-test', 'capacity': {'100': {'device_count': 100, 'drain_timeout_s': 180, 'd...g-test-configuration-1', 'endpoint': '127.0.0.1:50051', 'expected_revision': '3', 'schema_version': '1.0.0', ...}, ...}
+physical_history = ('42e550be-2ba2-4086-b473-0a218de8df84', datetime.datetime(2026, 12, 2, 13, 43, 34, 447369, tzinfo=datetime.timezone.utc))
+evidence_dir = PosixPath('/tmp/windhub-d12-evidence-run1/d10-run-fullchain-20261202a/test_storage_levels')
+level = 'RAW'
+
+    @pytest.mark.parametrize("level", tuple(LEVELS))
+    def test_source_identity_conversion_and_independent_tdengine_persistence(
+        live_e2e: dict[str, Any],
+        physical_history: tuple[str, Any],
+        evidence_dir: Path,
+        level: str,
+    ) -> None:
+        scenario = live_e2e["storage_levels"][level]
+        assert scenario["level"] == level
+        assert scenario["source_device_id"] == scenario["storage_device_id"]
+        assert scenario["source_point_id"] and scenario["storage_point_id"]
+        scale = float(scenario["scale"])
+        offset = float(scenario["offset"])
+        assert math.isfinite(scale) and math.isfinite(offset) and scale != 0
+    
+        generation_id, beginning = physical_history
+        source = {
+            **live_e2e["generator"],
+            "device_id": scenario["source_device_id"],
+            "point_id": scenario["source_point_id"],
+        }
+        config = {
+            **live_e2e["storage"],
+            "device_id": scenario["storage_device_id"],
+            "point_id": scenario["storage_point_id"],
+            "data_level": LEVELS[level],
+        }
+        tdengine = {**live_e2e["tdengine"], "sql": scenario["tdengine_sql"]}
+        timeout = time.monotonic() + 90
+        result: dict[str, Any] | None = None
+        while time.monotonic() < timeout:
+            original = _truth(source, generation_id, beginning)
+            start = beginning - timedelta(seconds=2)
+            end = beginning + timedelta(minutes=3)
+            samples = _storage(config, start, end)
+            sql_rows = _tdengine(tdengine)
+            if not original:
+                time.sleep(2)
+                continue
+            canonical = [
+                {
+                    **item,
+                    "point_id": scenario["storage_point_id"],
+                    "value": item["value"] * scale + offset,
+                }
+                for item in original
+            ]
+            options = {
+                "max_time_error_seconds": float(
+                    live_e2e["tolerance"]["storage_seconds"]
+                ),
+                "relative_value_error": float(live_e2e["tolerance"]["value_relative"]),
+            }
+            formal = reconcile_persisted(canonical, samples, **options)
+            independent = reconcile_persisted(canonical, sql_rows, **options)
+            if (
+                formal["coverage_fraction"] >= float(scenario["min_coverage"])
+                and independent["coverage_fraction"] >= float(scenario["min_coverage"])
+            ):
+                result = {
+                    "level": level,
+                    "generation_id": generation_id,
+                    "source_device": scenario["source_device_id"],
+                    "source_point": scenario["source_point_id"],
+                    "storage_point": scenario["storage_point_id"],
+                    "scale": scale,
+                    "offset": offset,
+                    "formal_rpc": formal,
+                    "independent_tdengine": independent,
+                }
+                break
+            time.sleep(2)
+>       assert result is not None, (
+            f"{level} level not independently persisted with correct physical "
+            "identity/value/quality/timestamp mapping"
+        )
+E       AssertionError: RAW level not independently persisted with correct physical identity/value/quality/timestamp mapping
+E       assert None is not None
+
+tests/current_e2e/test_storage_levels.py:103: AssertionError
+_ test_source_identity_conversion_and_independent_tdengine_persistence[PROTOCOL] _
+
+live_e2e = {'business_project': 'windhub-d12-business-test', 'capacity': {'100': {'device_count': 100, 'drain_timeout_s': 180, 'd...g-test-configuration-1', 'endpoint': '127.0.0.1:50051', 'expected_revision': '3', 'schema_version': '1.0.0', ...}, ...}
+physical_history = ('34d69ade-6ecc-49a2-86a3-182b71ce4310', datetime.datetime(2026, 12, 2, 13, 45, 16, 960145, tzinfo=datetime.timezone.utc))
+evidence_dir = PosixPath('/tmp/windhub-d12-evidence-run1/d10-run-fullchain-20261202a/test_storage_levels')
+level = 'PROTOCOL'
+
+    @pytest.mark.parametrize("level", tuple(LEVELS))
+    def test_source_identity_conversion_and_independent_tdengine_persistence(
+        live_e2e: dict[str, Any],
+        physical_history: tuple[str, Any],
+        evidence_dir: Path,
+        level: str,
+    ) -> None:
+        scenario = live_e2e["storage_levels"][level]
+        assert scenario["level"] == level
+        assert scenario["source_device_id"] == scenario["storage_device_id"]
+        assert scenario["source_point_id"] and scenario["storage_point_id"]
+        scale = float(scenario["scale"])
+        offset = float(scenario["offset"])
+        assert math.isfinite(scale) and math.isfinite(offset) and scale != 0
+    
+        generation_id, beginning = physical_history
+        source = {
+            **live_e2e["generator"],
+            "device_id": scenario["source_device_id"],
+            "point_id": scenario["source_point_id"],
+        }
+        config = {
+            **live_e2e["storage"],
+            "device_id": scenario["storage_device_id"],
+            "point_id": scenario["storage_point_id"],
+            "data_level": LEVELS[level],
+        }
+        tdengine = {**live_e2e["tdengine"], "sql": scenario["tdengine_sql"]}
+        timeout = time.monotonic() + 90
+        result: dict[str, Any] | None = None
+        while time.monotonic() < timeout:
+            original = _truth(source, generation_id, beginning)
+            start = beginning - timedelta(seconds=2)
+            end = beginning + timedelta(minutes=3)
+            samples = _storage(config, start, end)
+            sql_rows = _tdengine(tdengine)
+            if not original:
+                time.sleep(2)
+                continue
+            canonical = [
+                {
+                    **item,
+                    "point_id": scenario["storage_point_id"],
+                    "value": item["value"] * scale + offset,
+                }
+                for item in original
+            ]
+            options = {
+                "max_time_error_seconds": float(
+                    live_e2e["tolerance"]["storage_seconds"]
+                ),
+                "relative_value_error": float(live_e2e["tolerance"]["value_relative"]),
+            }
+            formal = reconcile_persisted(canonical, samples, **options)
+            independent = reconcile_persisted(canonical, sql_rows, **options)
+            if (
+                formal["coverage_fraction"] >= float(scenario["min_coverage"])
+                and independent["coverage_fraction"] >= float(scenario["min_coverage"])
+            ):
+                result = {
+                    "level": level,
+                    "generation_id": generation_id,
+                    "source_device": scenario["source_device_id"],
+                    "source_point": scenario["source_point_id"],
+                    "storage_point": scenario["storage_point_id"],
+                    "scale": scale,
+                    "offset": offset,
+                    "formal_rpc": formal,
+                    "independent_tdengine": independent,
+                }
+                break
+            time.sleep(2)
+>       assert result is not None, (
+            f"{level} level not independently persisted with correct physical "
+            "identity/value/quality/timestamp mapping"
+        )
+E       AssertionError: PROTOCOL level not independently persisted with correct physical identity/value/quality/timestamp mapping
+E       assert None is not None
+
+tests/current_e2e/test_storage_levels.py:103: AssertionError
+_ test_source_identity_conversion_and_independent_tdengine_persistence[BUSINESS] _
+
+live_e2e = {'business_project': 'windhub-d12-business-test', 'capacity': {'100': {'device_count': 100, 'drain_timeout_s': 180, 'd...g-test-configuration-1', 'endpoint': '127.0.0.1:50051', 'expected_revision': '3', 'schema_version': '1.0.0', ...}, ...}
+physical_history = ('7ee3e3fd-6682-4e40-9802-0097ec799fab', datetime.datetime(2026, 12, 2, 13, 47, 4, 325851, tzinfo=datetime.timezone.utc))
+evidence_dir = PosixPath('/tmp/windhub-d12-evidence-run1/d10-run-fullchain-20261202a/test_storage_levels')
+level = 'BUSINESS'
+
+    @pytest.mark.parametrize("level", tuple(LEVELS))
+    def test_source_identity_conversion_and_independent_tdengine_persistence(
+        live_e2e: dict[str, Any],
+        physical_history: tuple[str, Any],
+        evidence_dir: Path,
+        level: str,
+    ) -> None:
+        scenario = live_e2e["storage_levels"][level]
+        assert scenario["level"] == level
+        assert scenario["source_device_id"] == scenario["storage_device_id"]
+        assert scenario["source_point_id"] and scenario["storage_point_id"]
+        scale = float(scenario["scale"])
+        offset = float(scenario["offset"])
+        assert math.isfinite(scale) and math.isfinite(offset) and scale != 0
+    
+        generation_id, beginning = physical_history
+        source = {
+            **live_e2e["generator"],
+            "device_id": scenario["source_device_id"],
+            "point_id": scenario["source_point_id"],
+        }
+        config = {
+            **live_e2e["storage"],
+            "device_id": scenario["storage_device_id"],
+            "point_id": scenario["storage_point_id"],
+            "data_level": LEVELS[level],
+        }
+        tdengine = {**live_e2e["tdengine"], "sql": scenario["tdengine_sql"]}
+        timeout = time.monotonic() + 90
+        result: dict[str, Any] | None = None
+        while time.monotonic() < timeout:
+            original = _truth(source, generation_id, beginning)
+            start = beginning - timedelta(seconds=2)
+            end = beginning + timedelta(minutes=3)
+>           samples = _storage(config, start, end)
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/current_e2e/test_storage_levels.py:65: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/current_e2e/test_three_exit.py:208: in _storage
+    reply = client.QuerySamples(
+../miniconda3/envs/wind-hub/lib/python3.11/site-packages/grpc/_channel.py:1168: in __call__
+    return _end_unary_response_blocking(state, call, False, None)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+state = <grpc._channel._RPCState object at 0x7850c64dbc50>
+call = <grpc._cython.cygrpc.SegregatedCall object at 0x7850c64d9380>
+with_call = False, deadline = None
+
+    def _end_unary_response_blocking(
+        state: _RPCState,
+        call: cygrpc.SegregatedCall,
+        with_call: bool,
+        deadline: Optional[float],
+    ) -> Union[ResponseType, Tuple[ResponseType, grpc.Call]]:
+        if state.code is grpc.StatusCode.OK:
+            if with_call:
+                rendezvous = _MultiThreadedRendezvous(state, call, None, deadline)
+                return state.response, rendezvous
+            return state.response
+>       raise _InactiveRpcError(state)  # pytype: disable=not-instantiable
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       grpc._channel._InactiveRpcError: <_InactiveRpcError of RPC that terminated with:
+E       	status = StatusCode.INVALID_ARGUMENT
+E       	details = "invalid Storage request"
+E       	debug_error_string = "INVALID_ARGUMENT:invalid Storage request"
+E       >
+
+../miniconda3/envs/wind-hub/lib/python3.11/site-packages/grpc/_channel.py:999: _InactiveRpcError
+______ test_real_protocol_failure_produces_correct_persisted_quality[BAD] ______
+
+live_e2e = {'business_project': 'windhub-d12-business-test', 'capacity': {'100': {'device_count': 100, 'drain_timeout_s': 180, 'd...g-test-configuration-1', 'endpoint': '127.0.0.1:50051', 'expected_revision': '3', 'schema_version': '1.0.0', ...}, ...}
+evidence_dir = PosixPath('/tmp/windhub-d12-evidence-run1/d10-run-fullchain-20261202a/test_storage_quality')
+running_generation = '23e7bcde-78b5-470c-8a00-5eb44a23a61c', quality = 'BAD'
+
+    @pytest.mark.parametrize("quality", tuple(QUALITY))
+    def test_real_protocol_failure_produces_correct_persisted_quality(
+        live_e2e: dict[str, Any], evidence_dir: Path,
+        running_generation: str, quality: str
+    ) -> None:
+        manifest = live_e2e
+        case = manifest["storage_quality_cases"][quality]
+        assert case["expected_quality"] == quality
+>       assert case["fault_role"] in {"gateway_g1", "collector-realtime"}
+E       AssertionError: assert 'protocol_blackhole' in {'collector-realtime', 'gateway_g1'}
+
+tests/current_e2e/test_storage_quality.py:105: AssertionError
+___ test_real_protocol_failure_produces_correct_persisted_quality[UNCERTAIN] ___
+
+live_e2e = {'business_project': 'windhub-d12-business-test', 'capacity': {'100': {'device_count': 100, 'drain_timeout_s': 180, 'd...g-test-configuration-1', 'endpoint': '127.0.0.1:50051', 'expected_revision': '3', 'schema_version': '1.0.0', ...}, ...}
+evidence_dir = PosixPath('/tmp/windhub-d12-evidence-run1/d10-run-fullchain-20261202a/test_storage_quality')
+running_generation = 'b6878f11-e382-4740-8013-9ed5c624f8fa'
+quality = 'UNCERTAIN'
+
+    @pytest.mark.parametrize("quality", tuple(QUALITY))
+    def test_real_protocol_failure_produces_correct_persisted_quality(
+        live_e2e: dict[str, Any], evidence_dir: Path,
+        running_generation: str, quality: str
+    ) -> None:
+        manifest = live_e2e
+        case = manifest["storage_quality_cases"][quality]
+        assert case["expected_quality"] == quality
+>       assert case["fault_role"] in {"gateway_g1", "collector-realtime"}
+E       AssertionError: assert 'protocol_blackhole' in {'collector-realtime', 'gateway_g1'}
+
+tests/current_e2e/test_storage_quality.py:105: AssertionError
+_ test_real_protocol_failure_produces_correct_persisted_quality[NOT_COLLECTED] _
+
+live_e2e = {'business_project': 'windhub-d12-business-test', 'capacity': {'100': {'device_count': 100, 'drain_timeout_s': 180, 'd...g-test-configuration-1', 'endpoint': '127.0.0.1:50051', 'expected_revision': '3', 'schema_version': '1.0.0', ...}, ...}
+evidence_dir = PosixPath('/tmp/windhub-d12-evidence-run1/d10-run-fullchain-20261202a/test_storage_quality')
+running_generation = '57ff1f96-cdd4-4b91-8284-cd9a8dad818a'
+quality = 'NOT_COLLECTED'
+
+    @pytest.mark.parametrize("quality", tuple(QUALITY))
+    def test_real_protocol_failure_produces_correct_persisted_quality(
+        live_e2e: dict[str, Any], evidence_dir: Path,
+        running_generation: str, quality: str
+    ) -> None:
+        manifest = live_e2e
+        case = manifest["storage_quality_cases"][quality]
+        assert case["expected_quality"] == quality
+>       assert case["fault_role"] in {"gateway_g1", "collector-realtime"}
+E       AssertionError: assert 'protocol_blackhole' in {'collector-realtime', 'gateway_g1'}
+
+tests/current_e2e/test_storage_quality.py:105: AssertionError
+_ test_real_business_outage_does_not_make_stale_three_exit_data_new[collector-realtime] _
+
+live_e2e = {'business_project': 'windhub-d12-business-test', 'capacity': {'100': {'device_count': 100, 'drain_timeout_s': 180, 'd...g-test-configuration-1', 'endpoint': '127.0.0.1:50051', 'expected_revision': '3', 'schema_version': '1.0.0', ...}, ...}
+evidence_dir = PosixPath('/tmp/windhub-d12-evidence-run1/d10-run-fullchain-20261202a/test_business_fault')
+role = 'collector-realtime'
+
+    @pytest.mark.parametrize("role", FAULT_ROLES)
+    def test_real_business_outage_does_not_make_stale_three_exit_data_new(
+        live_e2e: dict[str, Any], evidence_dir: Path, role: str,
+    ) -> None:
+        manifest = live_e2e
+        source = manifest["generator"]
+        docker_inspect(source["container"], manifest["business_project"])
+        container, project = _owned_service(manifest, role)
+        docker_inspect(container, project)
+        begun = datetime.now(UTC)
+        before_stats = _storage_stats(manifest["storage"])
+        metadata = ((
+            "authorization", f"Bearer {require_token(source['token_env'])}"
+        ),)
+        with grpc.insecure_channel(source["endpoint"]) as channel:
+            rpc = dg_rpc.DataGeneratorServiceStub(channel)
+            started = rpc.StartGeneration(
+                dg.StartGenerationRequest(scenario_id=source["scenario_id"]),
+                metadata=metadata, timeout=20,
+            )
+            assert started.accepted and started.generation_id
+            try:
+                ready_deadline = time.monotonic() + 100
+                while time.monotonic() < ready_deadline:
+                    truth = _truth(source, started.generation_id, begun)
+                    if truth and _one_source_at_every_exit(
+                        truth,
+>                       _outlets(manifest, begun, begun + timedelta(minutes=5)),
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                        manifest["tolerance"],
+                    ):
+
+tests/current_e2e/test_business_fault.py:78: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/current_e2e/test_full_chain_fault.py:56: in _outlets
+    "dcems": _dcems(config["dcems"]),
+             ^^^^^^^^^^^^^^^^^^^^^^^
+tests/current_e2e/test_three_exit.py:119: in _dcems
+    result = subprocess.run(
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+input = None, capture_output = True, timeout = 30, check = True
+popenargs = (['docker', 'exec', '-e', 'PGPASSWORD', 'windhub-d12-dcems-live-dc-ems-db-1', 'psql', ...],)
+kwargs = {'env': {'AI_AGENT': 'claude-code_2-1-334_agent', 'ANTHROPIC_AUTH_TOKEN': 'tp-cw0ag4wpc8m35gh8lsoebp596kh866git1bah44k...imo.com/anthropic', 'ANTHROPIC_DEFAULT_HAIKU_MODEL': 'mimo-v2.6-flash', ...}, 'stderr': -1, 'stdout': -1, 'text': True}
+process = <Popen: returncode: 1 args: ['docker', 'exec', '-e', 'PGPASSWORD', 'windhub-...>
+stdout = ''
+stderr = 'ERROR:  relation "ems_measurement" does not exist\nLINE 1: ...point_id, sample_time, actual_value, quality FROM ems_measur...\n                                                             ^\n'
+retcode = 1
+
+    def run(*popenargs,
+            input=None, capture_output=False, timeout=None, check=False, **kwargs):
+        """Run command with arguments and return a CompletedProcess instance.
+    
+        The returned instance will have attributes args, returncode, stdout and
+        stderr. By default, stdout and stderr are not captured, and those attributes
+        will be None. Pass stdout=PIPE and/or stderr=PIPE in order to capture them,
+        or pass capture_output=True to capture both.
+    
+        If check is True and the exit code was non-zero, it raises a
+        CalledProcessError. The CalledProcessError object will have the return code
+        in the returncode attribute, and output & stderr attributes if those streams
+        were captured.
+    
+        If timeout is given, and the process takes too long, a TimeoutExpired
+        exception will be raised.
+    
+        There is an optional argument "input", allowing you to
+        pass bytes or a string to the subprocess's stdin.  If you use this argument
+        you may not also use the Popen constructor's "stdin" argument, as
+        it will be used internally.
+    
+        By default, all communication is in bytes, and therefore any "input" should
+        be bytes, and the stdout and stderr will be bytes. If in text mode, any
+        "input" should be a string, and stdout and stderr will be strings decoded
+        according to locale encoding, or by "encoding" if set. Text mode is
+        triggered by setting any of text, encoding, errors or universal_newlines.
+    
+        The other arguments are the same as for the Popen constructor.
+        """
+        if input is not None:
+            if kwargs.get('stdin') is not None:
+                raise ValueError('stdin and input arguments may not both be used.')
+            kwargs['stdin'] = PIPE
+    
+        if capture_output:
+            if kwargs.get('stdout') is not None or kwargs.get('stderr') is not None:
+                raise ValueError('stdout and stderr arguments may not be used '
+                                 'with capture_output.')
+            kwargs['stdout'] = PIPE
+            kwargs['stderr'] = PIPE
+    
+        with Popen(*popenargs, **kwargs) as process:
+            try:
+                stdout, stderr = process.communicate(input, timeout=timeout)
+            except TimeoutExpired as exc:
+                process.kill()
+                if _mswindows:
+                    # Windows accumulates the output in a single blocking
+                    # read() call run on child threads, with the timeout
+                    # being done in a join() on those threads.  communicate()
+                    # _after_ kill() is required to collect that and add it
+                    # to the exception.
+                    exc.stdout, exc.stderr = process.communicate()
+                else:
+                    # POSIX _communicate already populated the output so
+                    # far into the TimeoutExpired exception.
+                    process.wait()
+                raise
+            except:  # Including KeyboardInterrupt, communicate handled that.
+                process.kill()
+                # We don't call process.wait() as .__exit__ does that for us.
+                raise
+            retcode = process.poll()
+            if check and retcode:
+>               raise CalledProcessError(retcode, process.args,
+                                         output=stdout, stderr=stderr)
+E               subprocess.CalledProcessError: Command '['docker', 'exec', '-e', 'PGPASSWORD', 'windhub-d12-dcems-live-dc-ems-db-1', 'psql', '-X', '-A', '-t', '-F', '\t', '-U', 'postgres', '-d', 'ems', '-c', "SELECT device_id, point_id, sample_time, actual_value, quality FROM ems_measurement WHERE device_id = 'WTG_SIM01' AND point_id = 'sim_active_power__wtg_sim'"]' returned non-zero exit status 1.
+
+../miniconda3/envs/wind-hub/lib/python3.11/subprocess.py:571: CalledProcessError
+___ test_real_business_outage_does_not_make_stale_three_exit_data_new[sink] ____
+
+live_e2e = {'business_project': 'windhub-d12-business-test', 'capacity': {'100': {'device_count': 100, 'drain_timeout_s': 180, 'd...g-test-configuration-1', 'endpoint': '127.0.0.1:50051', 'expected_revision': '3', 'schema_version': '1.0.0', ...}, ...}
+evidence_dir = PosixPath('/tmp/windhub-d12-evidence-run1/d10-run-fullchain-20261202a/test_business_fault')
+role = 'sink'
+
+    @pytest.mark.parametrize("role", FAULT_ROLES)
+    def test_real_business_outage_does_not_make_stale_three_exit_data_new(
+        live_e2e: dict[str, Any], evidence_dir: Path, role: str,
+    ) -> None:
+        manifest = live_e2e
+        source = manifest["generator"]
+        docker_inspect(source["container"], manifest["business_project"])
+        container, project = _owned_service(manifest, role)
+        docker_inspect(container, project)
+        begun = datetime.now(UTC)
+        before_stats = _storage_stats(manifest["storage"])
+        metadata = ((
+            "authorization", f"Bearer {require_token(source['token_env'])}"
+        ),)
+        with grpc.insecure_channel(source["endpoint"]) as channel:
+            rpc = dg_rpc.DataGeneratorServiceStub(channel)
+            started = rpc.StartGeneration(
+                dg.StartGenerationRequest(scenario_id=source["scenario_id"]),
+                metadata=metadata, timeout=20,
+            )
+            assert started.accepted and started.generation_id
+            try:
+                ready_deadline = time.monotonic() + 100
+                while time.monotonic() < ready_deadline:
+                    truth = _truth(source, started.generation_id, begun)
+                    if truth and _one_source_at_every_exit(
+                        truth,
+>                       _outlets(manifest, begun, begun + timedelta(minutes=5)),
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                        manifest["tolerance"],
+                    ):
+
+tests/current_e2e/test_business_fault.py:78: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/current_e2e/test_full_chain_fault.py:56: in _outlets
+    "dcems": _dcems(config["dcems"]),
+             ^^^^^^^^^^^^^^^^^^^^^^^
+tests/current_e2e/test_three_exit.py:119: in _dcems
+    result = subprocess.run(
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+input = None, capture_output = True, timeout = 30, check = True
+popenargs = (['docker', 'exec', '-e', 'PGPASSWORD', 'windhub-d12-dcems-live-dc-ems-db-1', 'psql', ...],)
+kwargs = {'env': {'AI_AGENT': 'claude-code_2-1-334_agent', 'ANTHROPIC_AUTH_TOKEN': 'tp-cw0ag4wpc8m35gh8lsoebp596kh866git1bah44k...imo.com/anthropic', 'ANTHROPIC_DEFAULT_HAIKU_MODEL': 'mimo-v2.6-flash', ...}, 'stderr': -1, 'stdout': -1, 'text': True}
+process = <Popen: returncode: 1 args: ['docker', 'exec', '-e', 'PGPASSWORD', 'windhub-...>
+stdout = ''
+stderr = 'ERROR:  relation "ems_measurement" does not exist\nLINE 1: ...point_id, sample_time, actual_value, quality FROM ems_measur...\n                                                             ^\n'
+retcode = 1
+
+    def run(*popenargs,
+            input=None, capture_output=False, timeout=None, check=False, **kwargs):
+        """Run command with arguments and return a CompletedProcess instance.
+    
+        The returned instance will have attributes args, returncode, stdout and
+        stderr. By default, stdout and stderr are not captured, and those attributes
+        will be None. Pass stdout=PIPE and/or stderr=PIPE in order to capture them,
+        or pass capture_output=True to capture both.
+    
+        If check is True and the exit code was non-zero, it raises a
+        CalledProcessError. The CalledProcessError object will have the return code
+        in the returncode attribute, and output & stderr attributes if those streams
+        were captured.
+    
+        If timeout is given, and the process takes too long, a TimeoutExpired
+        exception will be raised.
+    
+        There is an optional argument "input", allowing you to
+        pass bytes or a string to the subprocess's stdin.  If you use this argument
+        you may not also use the Popen constructor's "stdin" argument, as
+        it will be used internally.
+    
+        By default, all communication is in bytes, and therefore any "input" should
+        be bytes, and the stdout and stderr will be bytes. If in text mode, any
+        "input" should be a string, and stdout and stderr will be strings decoded
+        according to locale encoding, or by "encoding" if set. Text mode is
+        triggered by setting any of text, encoding, errors or universal_newlines.
+    
+        The other arguments are the same as for the Popen constructor.
+        """
+        if input is not None:
+            if kwargs.get('stdin') is not None:
+                raise ValueError('stdin and input arguments may not both be used.')
+            kwargs['stdin'] = PIPE
+    
+        if capture_output:
+            if kwargs.get('stdout') is not None or kwargs.get('stderr') is not None:
+                raise ValueError('stdout and stderr arguments may not be used '
+                                 'with capture_output.')
+            kwargs['stdout'] = PIPE
+            kwargs['stderr'] = PIPE
+    
+        with Popen(*popenargs, **kwargs) as process:
+            try:
+                stdout, stderr = process.communicate(input, timeout=timeout)
+            except TimeoutExpired as exc:
+                process.kill()
+                if _mswindows:
+                    # Windows accumulates the output in a single blocking
+                    # read() call run on child threads, with the timeout
+                    # being done in a join() on those threads.  communicate()
+                    # _after_ kill() is required to collect that and add it
+                    # to the exception.
+                    exc.stdout, exc.stderr = process.communicate()
+                else:
+                    # POSIX _communicate already populated the output so
+                    # far into the TimeoutExpired exception.
+                    process.wait()
+                raise
+            except:  # Including KeyboardInterrupt, communicate handled that.
+                process.kill()
+                # We don't call process.wait() as .__exit__ does that for us.
+                raise
+            retcode = process.poll()
+            if check and retcode:
+>               raise CalledProcessError(retcode, process.args,
+                                         output=stdout, stderr=stderr)
+E               subprocess.CalledProcessError: Command '['docker', 'exec', '-e', 'PGPASSWORD', 'windhub-d12-dcems-live-dc-ems-db-1', 'psql', '-X', '-A', '-t', '-F', '\t', '-U', 'postgres', '-d', 'ems', '-c', "SELECT device_id, point_id, sample_time, actual_value, quality FROM ems_measurement WHERE device_id = 'WTG_SIM01' AND point_id = 'sim_active_power__wtg_sim'"]' returned non-zero exit status 1.
+
+../miniconda3/envs/wind-hub/lib/python3.11/subprocess.py:571: CalledProcessError
+__ test_real_business_outage_does_not_make_stale_three_exit_data_new[storage] __
+
+live_e2e = {'business_project': 'windhub-d12-business-test', 'capacity': {'100': {'device_count': 100, 'drain_timeout_s': 180, 'd...g-test-configuration-1', 'endpoint': '127.0.0.1:50051', 'expected_revision': '3', 'schema_version': '1.0.0', ...}, ...}
+evidence_dir = PosixPath('/tmp/windhub-d12-evidence-run1/d10-run-fullchain-20261202a/test_business_fault')
+role = 'storage'
+
+    @pytest.mark.parametrize("role", FAULT_ROLES)
+    def test_real_business_outage_does_not_make_stale_three_exit_data_new(
+        live_e2e: dict[str, Any], evidence_dir: Path, role: str,
+    ) -> None:
+        manifest = live_e2e
+        source = manifest["generator"]
+        docker_inspect(source["container"], manifest["business_project"])
+        container, project = _owned_service(manifest, role)
+        docker_inspect(container, project)
+        begun = datetime.now(UTC)
+        before_stats = _storage_stats(manifest["storage"])
+        metadata = ((
+            "authorization", f"Bearer {require_token(source['token_env'])}"
+        ),)
+        with grpc.insecure_channel(source["endpoint"]) as channel:
+            rpc = dg_rpc.DataGeneratorServiceStub(channel)
+            started = rpc.StartGeneration(
+                dg.StartGenerationRequest(scenario_id=source["scenario_id"]),
+                metadata=metadata, timeout=20,
+            )
+            assert started.accepted and started.generation_id
+            try:
+                ready_deadline = time.monotonic() + 100
+                while time.monotonic() < ready_deadline:
+                    truth = _truth(source, started.generation_id, begun)
+                    if truth and _one_source_at_every_exit(
+                        truth,
+>                       _outlets(manifest, begun, begun + timedelta(minutes=5)),
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                        manifest["tolerance"],
+                    ):
+
+tests/current_e2e/test_business_fault.py:78: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/current_e2e/test_full_chain_fault.py:56: in _outlets
+    "dcems": _dcems(config["dcems"]),
+             ^^^^^^^^^^^^^^^^^^^^^^^
+tests/current_e2e/test_three_exit.py:119: in _dcems
+    result = subprocess.run(
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+input = None, capture_output = True, timeout = 30, check = True
+popenargs = (['docker', 'exec', '-e', 'PGPASSWORD', 'windhub-d12-dcems-live-dc-ems-db-1', 'psql', ...],)
+kwargs = {'env': {'AI_AGENT': 'claude-code_2-1-334_agent', 'ANTHROPIC_AUTH_TOKEN': 'tp-cw0ag4wpc8m35gh8lsoebp596kh866git1bah44k...imo.com/anthropic', 'ANTHROPIC_DEFAULT_HAIKU_MODEL': 'mimo-v2.6-flash', ...}, 'stderr': -1, 'stdout': -1, 'text': True}
+process = <Popen: returncode: 1 args: ['docker', 'exec', '-e', 'PGPASSWORD', 'windhub-...>
+stdout = ''
+stderr = 'ERROR:  relation "ems_measurement" does not exist\nLINE 1: ...point_id, sample_time, actual_value, quality FROM ems_measur...\n                                                             ^\n'
+retcode = 1
+
+    def run(*popenargs,
+            input=None, capture_output=False, timeout=None, check=False, **kwargs):
+        """Run command with arguments and return a CompletedProcess instance.
+    
+        The returned instance will have attributes args, returncode, stdout and
+        stderr. By default, stdout and stderr are not captured, and those attributes
+        will be None. Pass stdout=PIPE and/or stderr=PIPE in order to capture them,
+        or pass capture_output=True to capture both.
+    
+        If check is True and the exit code was non-zero, it raises a
+        CalledProcessError. The CalledProcessError object will have the return code
+        in the returncode attribute, and output & stderr attributes if those streams
+        were captured.
+    
+        If timeout is given, and the process takes too long, a TimeoutExpired
+        exception will be raised.
+    
+        There is an optional argument "input", allowing you to
+        pass bytes or a string to the subprocess's stdin.  If you use this argument
+        you may not also use the Popen constructor's "stdin" argument, as
+        it will be used internally.
+    
+        By default, all communication is in bytes, and therefore any "input" should
+        be bytes, and the stdout and stderr will be bytes. If in text mode, any
+        "input" should be a string, and stdout and stderr will be strings decoded
+        according to locale encoding, or by "encoding" if set. Text mode is
+        triggered by setting any of text, encoding, errors or universal_newlines.
+    
+        The other arguments are the same as for the Popen constructor.
+        """
+        if input is not None:
+            if kwargs.get('stdin') is not None:
+                raise ValueError('stdin and input arguments may not both be used.')
+            kwargs['stdin'] = PIPE
+    
+        if capture_output:
+            if kwargs.get('stdout') is not None or kwargs.get('stderr') is not None:
+                raise ValueError('stdout and stderr arguments may not be used '
+                                 'with capture_output.')
+            kwargs['stdout'] = PIPE
+            kwargs['stderr'] = PIPE
+    
+        with Popen(*popenargs, **kwargs) as process:
+            try:
+                stdout, stderr = process.communicate(input, timeout=timeout)
+            except TimeoutExpired as exc:
+                process.kill()
+                if _mswindows:
+                    # Windows accumulates the output in a single blocking
+                    # read() call run on child threads, with the timeout
+                    # being done in a join() on those threads.  communicate()
+                    # _after_ kill() is required to collect that and add it
+                    # to the exception.
+                    exc.stdout, exc.stderr = process.communicate()
+                else:
+                    # POSIX _communicate already populated the output so
+                    # far into the TimeoutExpired exception.
+                    process.wait()
+                raise
+            except:  # Including KeyboardInterrupt, communicate handled that.
+                process.kill()
+                # We don't call process.wait() as .__exit__ does that for us.
+                raise
+            retcode = process.poll()
+            if check and retcode:
+>               raise CalledProcessError(retcode, process.args,
+                                         output=stdout, stderr=stderr)
+E               subprocess.CalledProcessError: Command '['docker', 'exec', '-e', 'PGPASSWORD', 'windhub-d12-dcems-live-dc-ems-db-1', 'psql', '-X', '-A', '-t', '-F', '\t', '-U', 'postgres', '-d', 'ems', '-c', "SELECT device_id, point_id, sample_time, actual_value, quality FROM ems_measurement WHERE device_id = 'WTG_SIM01' AND point_id = 'sim_active_power__wtg_sim'"]' returned non-zero exit status 1.
+
+../miniconda3/envs/wind-hub/lib/python3.11/subprocess.py:571: CalledProcessError
+_ test_real_business_outage_does_not_make_stale_three_exit_data_new[gateway_g2] _
+
+live_e2e = {'business_project': 'windhub-d12-business-test', 'capacity': {'100': {'device_count': 100, 'drain_timeout_s': 180, 'd...g-test-configuration-1', 'endpoint': '127.0.0.1:50051', 'expected_revision': '3', 'schema_version': '1.0.0', ...}, ...}
+evidence_dir = PosixPath('/tmp/windhub-d12-evidence-run1/d10-run-fullchain-20261202a/test_business_fault')
+role = 'gateway_g2'
+
+    @pytest.mark.parametrize("role", FAULT_ROLES)
+    def test_real_business_outage_does_not_make_stale_three_exit_data_new(
+        live_e2e: dict[str, Any], evidence_dir: Path, role: str,
+    ) -> None:
+        manifest = live_e2e
+        source = manifest["generator"]
+        docker_inspect(source["container"], manifest["business_project"])
+        container, project = _owned_service(manifest, role)
+        docker_inspect(container, project)
+        begun = datetime.now(UTC)
+        before_stats = _storage_stats(manifest["storage"])
+        metadata = ((
+            "authorization", f"Bearer {require_token(source['token_env'])}"
+        ),)
+        with grpc.insecure_channel(source["endpoint"]) as channel:
+            rpc = dg_rpc.DataGeneratorServiceStub(channel)
+            started = rpc.StartGeneration(
+                dg.StartGenerationRequest(scenario_id=source["scenario_id"]),
+                metadata=metadata, timeout=20,
+            )
+            assert started.accepted and started.generation_id
+            try:
+                ready_deadline = time.monotonic() + 100
+                while time.monotonic() < ready_deadline:
+                    truth = _truth(source, started.generation_id, begun)
+                    if truth and _one_source_at_every_exit(
+                        truth,
+>                       _outlets(manifest, begun, begun + timedelta(minutes=5)),
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                        manifest["tolerance"],
+                    ):
+
+tests/current_e2e/test_business_fault.py:78: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/current_e2e/test_full_chain_fault.py:56: in _outlets
+    "dcems": _dcems(config["dcems"]),
+             ^^^^^^^^^^^^^^^^^^^^^^^
+tests/current_e2e/test_three_exit.py:119: in _dcems
+    result = subprocess.run(
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+input = None, capture_output = True, timeout = 30, check = True
+popenargs = (['docker', 'exec', '-e', 'PGPASSWORD', 'windhub-d12-dcems-live-dc-ems-db-1', 'psql', ...],)
+kwargs = {'env': {'AI_AGENT': 'claude-code_2-1-334_agent', 'ANTHROPIC_AUTH_TOKEN': 'tp-cw0ag4wpc8m35gh8lsoebp596kh866git1bah44k...imo.com/anthropic', 'ANTHROPIC_DEFAULT_HAIKU_MODEL': 'mimo-v2.6-flash', ...}, 'stderr': -1, 'stdout': -1, 'text': True}
+process = <Popen: returncode: 1 args: ['docker', 'exec', '-e', 'PGPASSWORD', 'windhub-...>
+stdout = ''
+stderr = 'ERROR:  relation "ems_measurement" does not exist\nLINE 1: ...point_id, sample_time, actual_value, quality FROM ems_measur...\n                                                             ^\n'
+retcode = 1
+
+    def run(*popenargs,
+            input=None, capture_output=False, timeout=None, check=False, **kwargs):
+        """Run command with arguments and return a CompletedProcess instance.
+    
+        The returned instance will have attributes args, returncode, stdout and
+        stderr. By default, stdout and stderr are not captured, and those attributes
+        will be None. Pass stdout=PIPE and/or stderr=PIPE in order to capture them,
+        or pass capture_output=True to capture both.
+    
+        If check is True and the exit code was non-zero, it raises a
+        CalledProcessError. The CalledProcessError object will have the return code
+        in the returncode attribute, and output & stderr attributes if those streams
+        were captured.
+    
+        If timeout is given, and the process takes too long, a TimeoutExpired
+        exception will be raised.
+    
+        There is an optional argument "input", allowing you to
+        pass bytes or a string to the subprocess's stdin.  If you use this argument
+        you may not also use the Popen constructor's "stdin" argument, as
+        it will be used internally.
+    
+        By default, all communication is in bytes, and therefore any "input" should
+        be bytes, and the stdout and stderr will be bytes. If in text mode, any
+        "input" should be a string, and stdout and stderr will be strings decoded
+        according to locale encoding, or by "encoding" if set. Text mode is
+        triggered by setting any of text, encoding, errors or universal_newlines.
+    
+        The other arguments are the same as for the Popen constructor.
+        """
+        if input is not None:
+            if kwargs.get('stdin') is not None:
+                raise ValueError('stdin and input arguments may not both be used.')
+            kwargs['stdin'] = PIPE
+    
+        if capture_output:
+            if kwargs.get('stdout') is not None or kwargs.get('stderr') is not None:
+                raise ValueError('stdout and stderr arguments may not be used '
+                                 'with capture_output.')
+            kwargs['stdout'] = PIPE
+            kwargs['stderr'] = PIPE
+    
+        with Popen(*popenargs, **kwargs) as process:
+            try:
+                stdout, stderr = process.communicate(input, timeout=timeout)
+            except TimeoutExpired as exc:
+                process.kill()
+                if _mswindows:
+                    # Windows accumulates the output in a single blocking
+                    # read() call run on child threads, with the timeout
+                    # being done in a join() on those threads.  communicate()
+                    # _after_ kill() is required to collect that and add it
+                    # to the exception.
+                    exc.stdout, exc.stderr = process.communicate()
+                else:
+                    # POSIX _communicate already populated the output so
+                    # far into the TimeoutExpired exception.
+                    process.wait()
+                raise
+            except:  # Including KeyboardInterrupt, communicate handled that.
+                process.kill()
+                # We don't call process.wait() as .__exit__ does that for us.
+                raise
+            retcode = process.poll()
+            if check and retcode:
+>               raise CalledProcessError(retcode, process.args,
+                                         output=stdout, stderr=stderr)
+E               subprocess.CalledProcessError: Command '['docker', 'exec', '-e', 'PGPASSWORD', 'windhub-d12-dcems-live-dc-ems-db-1', 'psql', '-X', '-A', '-t', '-F', '\t', '-U', 'postgres', '-d', 'ems', '-c', "SELECT device_id, point_id, sample_time, actual_value, quality FROM ems_measurement WHERE device_id = 'WTG_SIM01' AND point_id = 'sim_active_power__wtg_sim'"]' returned non-zero exit status 1.
+
+../miniconda3/envs/wind-hub/lib/python3.11/subprocess.py:571: CalledProcessError
+_ test_real_business_outage_does_not_make_stale_three_exit_data_new[dcems_server] _
+
+live_e2e = {'business_project': 'windhub-d12-business-test', 'capacity': {'100': {'device_count': 100, 'drain_timeout_s': 180, 'd...g-test-configuration-1', 'endpoint': '127.0.0.1:50051', 'expected_revision': '3', 'schema_version': '1.0.0', ...}, ...}
+evidence_dir = PosixPath('/tmp/windhub-d12-evidence-run1/d10-run-fullchain-20261202a/test_business_fault')
+role = 'dcems_server'
+
+    @pytest.mark.parametrize("role", FAULT_ROLES)
+    def test_real_business_outage_does_not_make_stale_three_exit_data_new(
+        live_e2e: dict[str, Any], evidence_dir: Path, role: str,
+    ) -> None:
+        manifest = live_e2e
+        source = manifest["generator"]
+        docker_inspect(source["container"], manifest["business_project"])
+        container, project = _owned_service(manifest, role)
+        docker_inspect(container, project)
+        begun = datetime.now(UTC)
+        before_stats = _storage_stats(manifest["storage"])
+        metadata = ((
+            "authorization", f"Bearer {require_token(source['token_env'])}"
+        ),)
+        with grpc.insecure_channel(source["endpoint"]) as channel:
+            rpc = dg_rpc.DataGeneratorServiceStub(channel)
+            started = rpc.StartGeneration(
+                dg.StartGenerationRequest(scenario_id=source["scenario_id"]),
+                metadata=metadata, timeout=20,
+            )
+            assert started.accepted and started.generation_id
+            try:
+                ready_deadline = time.monotonic() + 100
+                while time.monotonic() < ready_deadline:
+                    truth = _truth(source, started.generation_id, begun)
+                    if truth and _one_source_at_every_exit(
+                        truth,
+>                       _outlets(manifest, begun, begun + timedelta(minutes=5)),
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                        manifest["tolerance"],
+                    ):
+
+tests/current_e2e/test_business_fault.py:78: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/current_e2e/test_full_chain_fault.py:56: in _outlets
+    "dcems": _dcems(config["dcems"]),
+             ^^^^^^^^^^^^^^^^^^^^^^^
+tests/current_e2e/test_three_exit.py:119: in _dcems
+    result = subprocess.run(
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+input = None, capture_output = True, timeout = 30, check = True
+popenargs = (['docker', 'exec', '-e', 'PGPASSWORD', 'windhub-d12-dcems-live-dc-ems-db-1', 'psql', ...],)
+kwargs = {'env': {'AI_AGENT': 'claude-code_2-1-334_agent', 'ANTHROPIC_AUTH_TOKEN': 'tp-cw0ag4wpc8m35gh8lsoebp596kh866git1bah44k...imo.com/anthropic', 'ANTHROPIC_DEFAULT_HAIKU_MODEL': 'mimo-v2.6-flash', ...}, 'stderr': -1, 'stdout': -1, 'text': True}
+process = <Popen: returncode: 1 args: ['docker', 'exec', '-e', 'PGPASSWORD', 'windhub-...>
+stdout = ''
+stderr = 'ERROR:  relation "ems_measurement" does not exist\nLINE 1: ...point_id, sample_time, actual_value, quality FROM ems_measur...\n                                                             ^\n'
+retcode = 1
+
+    def run(*popenargs,
+            input=None, capture_output=False, timeout=None, check=False, **kwargs):
+        """Run command with arguments and return a CompletedProcess instance.
+    
+        The returned instance will have attributes args, returncode, stdout and
+        stderr. By default, stdout and stderr are not captured, and those attributes
+        will be None. Pass stdout=PIPE and/or stderr=PIPE in order to capture them,
+        or pass capture_output=True to capture both.
+    
+        If check is True and the exit code was non-zero, it raises a
+        CalledProcessError. The CalledProcessError object will have the return code
+        in the returncode attribute, and output & stderr attributes if those streams
+        were captured.
+    
+        If timeout is given, and the process takes too long, a TimeoutExpired
+        exception will be raised.
+    
+        There is an optional argument "input", allowing you to
+        pass bytes or a string to the subprocess's stdin.  If you use this argument
+        you may not also use the Popen constructor's "stdin" argument, as
+        it will be used internally.
+    
+        By default, all communication is in bytes, and therefore any "input" should
+        be bytes, and the stdout and stderr will be bytes. If in text mode, any
+        "input" should be a string, and stdout and stderr will be strings decoded
+        according to locale encoding, or by "encoding" if set. Text mode is
+        triggered by setting any of text, encoding, errors or universal_newlines.
+    
+        The other arguments are the same as for the Popen constructor.
+        """
+        if input is not None:
+            if kwargs.get('stdin') is not None:
+                raise ValueError('stdin and input arguments may not both be used.')
+            kwargs['stdin'] = PIPE
+    
+        if capture_output:
+            if kwargs.get('stdout') is not None or kwargs.get('stderr') is not None:
+                raise ValueError('stdout and stderr arguments may not be used '
+                                 'with capture_output.')
+            kwargs['stdout'] = PIPE
+            kwargs['stderr'] = PIPE
+    
+        with Popen(*popenargs, **kwargs) as process:
+            try:
+                stdout, stderr = process.communicate(input, timeout=timeout)
+            except TimeoutExpired as exc:
+                process.kill()
+                if _mswindows:
+                    # Windows accumulates the output in a single blocking
+                    # read() call run on child threads, with the timeout
+                    # being done in a join() on those threads.  communicate()
+                    # _after_ kill() is required to collect that and add it
+                    # to the exception.
+                    exc.stdout, exc.stderr = process.communicate()
+                else:
+                    # POSIX _communicate already populated the output so
+                    # far into the TimeoutExpired exception.
+                    process.wait()
+                raise
+            except:  # Including KeyboardInterrupt, communicate handled that.
+                process.kill()
+                # We don't call process.wait() as .__exit__ does that for us.
+                raise
+            retcode = process.poll()
+            if check and retcode:
+>               raise CalledProcessError(retcode, process.args,
+                                         output=stdout, stderr=stderr)
+E               subprocess.CalledProcessError: Command '['docker', 'exec', '-e', 'PGPASSWORD', 'windhub-d12-dcems-live-dc-ems-db-1', 'psql', '-X', '-A', '-t', '-F', '\t', '-U', 'postgres', '-d', 'ems', '-c', "SELECT device_id, point_id, sample_time, actual_value, quality FROM ems_measurement WHERE device_id = 'WTG_SIM01' AND point_id = 'sim_active_power__wtg_sim'"]' returned non-zero exit status 1.
+
+../miniconda3/envs/wind-hub/lib/python3.11/subprocess.py:571: CalledProcessError
+=========================== short test summary info ============================
+FAILED tests/current_e2e/test_deployment_modes.py::test_manual_and_cli_each_deploy_full_stack_and_prove_three_exits[manual]
+FAILED tests/current_e2e/test_deployment_modes.py::test_manual_and_cli_each_deploy_full_stack_and_prove_three_exits[cli]
+FAILED tests/current_e2e/test_storage_levels.py::test_source_identity_conversion_and_independent_tdengine_persistence[RAW]
+FAILED tests/current_e2e/test_storage_levels.py::test_source_identity_conversion_and_independent_tdengine_persistence[PROTOCOL]
+FAILED tests/current_e2e/test_storage_levels.py::test_source_identity_conversion_and_independent_tdengine_persistence[BUSINESS]
+FAILED tests/current_e2e/test_storage_quality.py::test_real_protocol_failure_produces_correct_persisted_quality[BAD]
+FAILED tests/current_e2e/test_storage_quality.py::test_real_protocol_failure_produces_correct_persisted_quality[UNCERTAIN]
+FAILED tests/current_e2e/test_storage_quality.py::test_real_protocol_failure_produces_correct_persisted_quality[NOT_COLLECTED]
+FAILED tests/current_e2e/test_business_fault.py::test_real_business_outage_does_not_make_stale_three_exit_data_new[collector-realtime]
+FAILED tests/current_e2e/test_business_fault.py::test_real_business_outage_does_not_make_stale_three_exit_data_new[sink]
+FAILED tests/current_e2e/test_business_fault.py::test_real_business_outage_does_not_make_stale_three_exit_data_new[storage]
+FAILED tests/current_e2e/test_business_fault.py::test_real_business_outage_does_not_make_stale_three_exit_data_new[gateway_g2]
+FAILED tests/current_e2e/test_business_fault.py::test_real_business_outage_does_not_make_stale_three_exit_data_new[dcems_server]
+13 failed, 8 passed in 237.52s (0:03:57)

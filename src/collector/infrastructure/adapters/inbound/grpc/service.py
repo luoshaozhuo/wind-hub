@@ -1,0 +1,495 @@
+"""Collector RPC adapters for a single typed current runtime configuration."""
+
+from __future__ import annotations
+
+import asyncio
+from collections import defaultdict
+from datetime import UTC, datetime
+from typing import Any
+
+import grpc
+
+from collector.application.acquisition import CollectorAcquisition, DeviceWorker
+from collector.application.telemetry import CollectorTelemetry
+from collector.infrastructure.adapters.outbound.publisher import CollectorPublisher
+from contracts import collector_pb2 as collector_pb
+from contracts import collector_pb2_grpc as collector_rpc
+from contracts import common_pb2 as common
+from contracts import common_pb2_grpc as common_rpc
+from contracts.scalar_codec import encode_scalar
+from core.application import InterrogationRequest, ProtocolSample
+from core.application.errors import ProtocolError
+from core.application.runtime_reload import RuntimeReloadManager
+from core.domain import PointAccess
+from core.infrastructure.common_runtime import ProcessIdentity, effective_status
+
+
+def _time(value: datetime) -> object:
+    from google.protobuf.timestamp_pb2 import Timestamp
+
+    result = Timestamp()
+    result.FromDatetime(value)
+    return result
+
+
+def _sample(item: ProtocolSample) -> common.Sample:
+    result = common.Sample(
+        point_id=item.point_id,
+        quality=item.quality.value,
+        freshness="LIVE",
+    )
+    result.sample_timestamp.CopyFrom(_time(item.timestamp))
+    result.queried_at.CopyFrom(_time(datetime.now(UTC)))
+    if item.value is not None:
+        result.value.CopyFrom(encode_scalar(item.value))
+    return result
+
+
+def _page(items: list[object], size: int, token: str) -> tuple[list[object], str]:
+    if token and not token.isdecimal():
+        raise ValueError("invalid pagination token")
+    offset = int(token) if token else 0
+    if offset < 0 or offset > len(items):
+        raise ValueError("pagination token outside collection")
+    end = min(offset + min(size or 100, 500), len(items))
+    return items[offset:end], str(end) if end < len(items) else ""
+
+
+class CollectorCommonService(common_rpc.CommonServiceServicer):
+    """Report the actually effective Collector service and dependency state."""
+
+    def __init__(
+        self, service_id: str, manager: RuntimeReloadManager[Any],
+        acquisition: CollectorAcquisition, publisher: CollectorPublisher,
+        telemetry: CollectorTelemetry,
+    ) -> None:
+        self._service_id = service_id
+        self._manager = manager
+        self._acquisition = acquisition
+        self._publisher = publisher
+        self._telemetry = telemetry
+        self._identity = ProcessIdentity(
+            service_id=service_id,
+            process_role="collector",
+            software_version="0.1.0",
+            contract_version="1",
+        )
+
+    async def GetServiceInfo(self, request: common.Empty, context: grpc.aio.ServicerContext) -> common.GetServiceInfoResponse:  # noqa: N802
+        return self._identity.as_response()
+
+    async def GetServiceStatus(self, request: common.Empty, context: grpc.aio.ServicerContext) -> common.GetServiceStatusResponse:  # noqa: N802
+        effective = self._manager.current
+        source = effective.source.config.collector
+        workers = self._acquisition.workers.values()
+        enabled = source.service.enabled and source.farm.enabled
+        if not enabled:
+            state = common.RUNTIME_DISABLED
+        elif self._acquisition.errors or any(
+            worker.desired_state == "START" and worker.actual_state != "RUNNING"
+            for worker in workers
+        ) or (
+            any(task.effective_enabled for task in source.tasks)
+            and not self._publisher.connected
+        ):
+            state = common.RUNTIME_DEGRADED
+        else:
+            state = common.RUNTIME_READY
+        result = effective_status(self._manager, state)
+        if any(task.effective_enabled for task in source.tasks):
+            dependency = result.dependencies.add()
+            dependency.name = source.broker.hostname
+            dependency.dependency_type = "nats"
+            dependency.health = "READY" if self._publisher.connected else "DEGRADED"
+            dependency.observed_at.CopyFrom(_time(datetime.now(UTC)))
+        return result
+
+    async def GetCapabilities(self, request: common.Empty, context: grpc.aio.ServicerContext) -> common.GetCapabilitiesResponse:  # noqa: N802
+        return common.GetCapabilitiesResponse(
+            rpc_names=[
+                "GetServiceInfo", "GetServiceStatus", "GetCapabilities",
+                "GetMetrics", "GetEvents", "Diagnose", "ReloadConfig",
+                "ListDevices", "GetDevice", "ListPoints", "GetPoint",
+                "ReadPoints", "ListTasks", "GetTask", "GetPublishingStatus",
+                "InterrogateDevice",
+            ],
+            protocols=["ads", "iec104", "modbus"],
+            features=["current-configuration", "explicit-reload"],
+        )
+
+    async def GetMetrics(
+        self, request: common.GetMetricsRequest, context: grpc.aio.ServicerContext
+    ) -> common.GetMetricsResponse:  # noqa: N802
+        try:
+            if request.window_ms:
+                if request.window_ms % 1000 != 0:
+                    raise ValueError("metrics window must be whole seconds")
+                values = self._telemetry.window_metrics(request.window_ms // 1000)
+            else:
+                values = self._telemetry.metrics()
+        except ValueError as exc:
+            await context.abort(grpc.StatusCode.INVALID_ARGUMENT, str(exc))
+            raise AssertionError("unreachable") from exc
+        sampled_at = _time(datetime.now(UTC))
+        return common.GetMetricsResponse(
+            metrics=[
+                common.Metric(
+                    name=name,
+                    value=value,
+                    window_ms=request.window_ms,
+                    sampled_at=sampled_at,
+                )
+                for name, value in sorted(values.items())
+            ]
+        )
+
+    async def GetEvents(
+        self, request: common.GetEventsRequest, context: grpc.aio.ServicerContext
+    ) -> common.GetEventsResponse:  # noqa: N802
+        try:
+            if request.page_size > 500:
+                raise ValueError("event page_size exceeds 500")
+            from_time = request.from_time.ToDatetime(tzinfo=UTC) if request.HasField("from_time") else None
+            to_time = request.to_time.ToDatetime(tzinfo=UTC) if request.HasField("to_time") else None
+            if from_time is not None and to_time is not None and from_time > to_time:
+                raise ValueError("invalid event time window")
+            events = list(self._telemetry.events(
+                since=from_time,
+                until=to_time,
+                filter_text=request.filter,
+            ))
+            selected, token = _page(events, request.page_size, request.page_token)
+            response = common.GetEventsResponse(next_page_token=token)
+            for entry in selected:
+                result = response.events.add(
+                    event_id=entry.event_id,
+                    severity=entry.severity,
+                    source=entry.source,
+                    error_code=entry.error_code,
+                    message=entry.message,
+                )
+                result.timestamp.CopyFrom(_time(entry.timestamp))
+            return response
+        except ValueError as exc:
+            await context.abort(grpc.StatusCode.INVALID_ARGUMENT, str(exc))
+            raise AssertionError("unreachable") from exc
+
+    async def Diagnose(self, request: common.DiagnoseRequest, context: grpc.aio.ServicerContext) -> common.DiagnoseResponse:  # noqa: N802
+        response = common.DiagnoseResponse(overall_status="READY")
+        stage = response.stages.add(stage="NATS_CONNECTIVITY")
+        stage.observed_at.CopyFrom(_time(datetime.now(UTC)))
+        stage.status = "PASS" if self._publisher.connected else "FAIL"
+        if not self._publisher.connected:
+            response.overall_status = "DEGRADED"
+            stage.error_code = "NATS_DISCONNECTED"
+        if request.target_id:
+            worker = next((item for (device_id, _), item in self._acquisition.workers.items() if device_id == request.target_id), None)
+            item = response.stages.add(stage="DEVICE_RUNTIME")
+            item.observed_at.CopyFrom(_time(datetime.now(UTC)))
+            item.status = "PASS" if worker and worker.actual_state == "RUNNING" else "FAIL"
+            if item.status != "PASS":
+                response.overall_status = "DEGRADED"
+        return response
+
+
+class CollectorRpcService(collector_rpc.CollectorServiceServicer):
+    """Read-only device RPCs; Task enable is owned by Configuration SQLite."""
+
+    def __init__(
+        self, manager: RuntimeReloadManager[Any],
+        acquisition: CollectorAcquisition, publisher: CollectorPublisher,
+    ) -> None:
+        self._manager = manager
+        self._acquisition = acquisition
+        self._publisher = publisher
+
+    def _device_workers(self, device_id: str) -> tuple[DeviceWorker, ...]:
+        workers = tuple(
+            worker
+            for (candidate, _), worker in sorted(self._acquisition.workers.items())
+            if candidate == device_id
+        )
+        if not workers:
+            raise LookupError(f"unknown Collector device {device_id}")
+        return workers
+
+    def _worker(self, device_id: str, point_id: str | None = None) -> DeviceWorker:
+        workers = self._device_workers(device_id)
+        if point_id is not None:
+            workers = tuple(
+                worker for worker in workers
+                if point_id in worker.plan.point_table.points
+            )
+            if not workers:
+                raise LookupError(f"unknown point {point_id} for device {device_id}")
+        if len(workers) != 1:
+            raise ValueError(
+                "device has multiple Collector Tasks; select an unambiguous point"
+            )
+        return workers[0]
+
+    @staticmethod
+    async def _abort(context: grpc.aio.ServicerContext, exc: Exception) -> None:
+        if isinstance(exc, LookupError):
+            code = grpc.StatusCode.NOT_FOUND
+        elif isinstance(exc, ProtocolError):
+            code = grpc.StatusCode.FAILED_PRECONDITION
+        elif isinstance(exc, TimeoutError):
+            code = grpc.StatusCode.DEADLINE_EXCEEDED
+        else:
+            code = grpc.StatusCode.INVALID_ARGUMENT
+        await context.abort(code, str(exc))
+
+    @staticmethod
+    def _device(worker: DeviceWorker) -> collector_pb.Device:
+        entry = worker.plan.device
+        return collector_pb.Device(
+            device_id=str(entry.device_id),
+            protocol=worker.plan.point_table.protocol.name,
+            endpoint=f"{entry.endpoint.host}:{entry.endpoint.port or 0}",
+            task_id=worker.plan.task_id,
+            actual_state=worker.actual_state,
+            revision=worker.applied_revision,
+        )
+
+    @staticmethod
+    def _point(worker: DeviceWorker, point_id: str) -> common.PointMetadata:
+        point = worker.plan.point_table.points[point_id]
+        entry = common.PointMetadata(
+            point_id=point_id,
+            data_type=worker.plan.data_types.get(point_id, ""),
+            unit=point.source_unit.symbol,
+            readable=point.access in {PointAccess.READ, PointAccess.READ_WRITE},
+            writable=point.access in {PointAccess.WRITE, PointAccess.READ_WRITE},
+            revision=worker.applied_revision,
+        )
+        for key, value in sorted(point.ext.items()):
+            if value is not None:
+                field = entry.address.add(key=key)
+                field.value.CopyFrom(encode_scalar(value))
+        return entry
+
+    async def ListDevices(self, request: collector_pb.ListDevicesRequest, context: grpc.aio.ServicerContext) -> collector_pb.ListDevicesResponse:  # noqa: N802
+        selected_devices: dict[str, list[DeviceWorker]] = defaultdict(list)
+        for (device_id, _), worker in sorted(self._acquisition.workers.items()):
+            selected_devices[device_id].append(worker)
+        items = []
+        for device_id, workers in sorted(selected_devices.items()):
+            if request.filter and request.filter not in device_id:
+                continue
+            device = self._device(workers[0])
+            if len(workers) != 1:
+                device.task_id = ""
+                device.actual_state = (
+                    next(iter({worker.actual_state for worker in workers}))
+                    if len({worker.actual_state for worker in workers}) == 1
+                    else "PARTIAL"
+                )
+            items.append(device)
+        selected, token = _page(items, request.page_size, request.page_token)
+        return collector_pb.ListDevicesResponse(devices=selected, next_page_token=token)
+
+    async def GetDevice(self, request: collector_pb.DeviceQuery, context: grpc.aio.ServicerContext) -> collector_pb.GetDeviceResponse:  # noqa: N802
+        try:
+            workers = self._device_workers(request.device_id)
+            item = self._device(workers[0])
+            if len(workers) != 1:
+                item.task_id = ""
+            return collector_pb.GetDeviceResponse(device=item)
+        except (LookupError, ValueError) as exc:
+            await self._abort(context, exc)
+            raise AssertionError("unreachable") from exc
+
+    async def ListPoints(self, request: collector_pb.ListPointsRequest, context: grpc.aio.ServicerContext) -> collector_pb.ListPointsResponse:  # noqa: N802
+        try:
+            points: dict[str, common.PointMetadata] = {}
+            for worker in self._device_workers(request.device_id):
+                for point_id in sorted(worker.plan.point_table.points):
+                    if request.filter and request.filter not in point_id:
+                        continue
+                    if point_id in points:
+                        raise ValueError("same device point belongs to multiple Collector Tasks")
+                    points[point_id] = self._point(worker, point_id)
+            selected, token = _page(
+                [points[name] for name in sorted(points)],
+                request.page_size, request.page_token,
+            )
+            return collector_pb.ListPointsResponse(points=selected, next_page_token=token)
+        except (ValueError, LookupError) as exc:
+            await self._abort(context, exc)
+            raise AssertionError("unreachable") from exc
+
+    async def GetPoint(self, request: collector_pb.PointQuery, context: grpc.aio.ServicerContext) -> collector_pb.GetPointResponse:  # noqa: N802
+        try:
+            worker = self._worker(request.device_id, request.point_id)
+            return collector_pb.GetPointResponse(point=self._point(worker, request.point_id))
+        except (LookupError, ValueError) as exc:
+            await self._abort(context, exc)
+            raise AssertionError("unreachable") from exc
+
+    async def ReadPoints(self, request: collector_pb.ReadPointsRequest, context: grpc.aio.ServicerContext) -> collector_pb.ReadPointsResponse:  # noqa: N802
+        try:
+            workers = self._device_workers(request.device_id)
+            owners: dict[str, DeviceWorker] = {}
+            for worker in workers:
+                for point_id in worker.plan.point_table.points:
+                    if point_id in owners:
+                        raise ValueError("ambiguous point belongs to multiple Collector Tasks")
+                    owners[point_id] = worker
+            names = tuple(request.point_ids) or tuple(sorted(owners))
+            if not names or len(names) > 500 or len(names) != len(set(names)):
+                raise ValueError("ReadPoints requires 1..500 distinct points")
+            by_task: dict[str, list[str]] = defaultdict(list)
+            for point_id in names:
+                if point_id not in owners:
+                    raise LookupError(f"unknown point: {point_id}")
+                by_task[owners[point_id].plan.task_id].append(point_id)
+            received: dict[str, ProtocolSample] = {}
+            timeouts: set[str] = set()
+            for task_id, points in sorted(by_task.items()):
+                worker = next(worker for worker in workers if worker.plan.task_id == task_id)
+                timeout = min(request.timeout_ms / 1000, worker.timeout) if request.timeout_ms else worker.timeout
+                try:
+                    samples = await asyncio.wait_for(
+                        asyncio.shield(worker.submit_read(tuple(points))), timeout
+                    )
+                    received.update({sample.point_id: sample for sample in samples})
+                except TimeoutError:
+                    timeouts.update(points)
+            reply = collector_pb.ReadPointsResponse(device_id=request.device_id)
+            reply.queried_at.CopyFrom(_time(datetime.now(UTC)))
+            for name in names:
+                if name in received:
+                    reply.samples.append(_sample(received[name]))
+                else:
+                    failure = reply.samples.add(
+                        point_id=name, quality="bad", freshness="LIVE",
+                        error_code=(
+                            "TIMEOUT_UNCONFIRMED" if name in timeouts
+                            else "POINT_NOT_RETURNED"
+                        ),
+                    )
+                    failure.queried_at.CopyFrom(reply.queried_at)
+            return reply
+        except (LookupError, ValueError, RuntimeError, ProtocolError) as exc:
+            await self._abort(context, exc)
+            raise AssertionError("unreachable") from exc
+
+    async def ListTasks(self, request: collector_pb.ListTasksRequest, context: grpc.aio.ServicerContext) -> collector_pb.ListTasksResponse:  # noqa: N802
+        mapping: dict[str, list[DeviceWorker]] = defaultdict(list)
+        for worker in self._acquisition.workers.values():
+            mapping[worker.plan.task_id].append(worker)
+        items = []
+        for task in self._manager.current.source.config.collector.tasks:
+            if request.filter and request.filter not in task.id:
+                continue
+            workers = mapping.get(task.id, [])
+            states = {worker.actual_state for worker in workers}
+            items.append(
+                collector_pb.Task(
+                    task_id=task.id,
+                    desired_state="START" if task.effective_enabled else "STOP",
+                    actual_state=next(iter(states)) if len(states) == 1 else ("PARTIAL" if states else "STOPPED"),
+                    revision=self._manager.current.source.config_hash,
+                )
+            )
+        selected, token = _page(items, request.page_size, request.page_token)
+        return collector_pb.ListTasksResponse(tasks=selected, next_page_token=token)
+
+    async def GetTask(self, request: common.ObjectId, context: grpc.aio.ServicerContext) -> collector_pb.GetTaskResponse:  # noqa: N802
+        source = self._manager.current.source.config.collector
+        task = next((item for item in source.tasks if item.id == request.id), None)
+        if task is None:
+            await context.abort(grpc.StatusCode.NOT_FOUND, "unknown Collector task")
+            raise AssertionError("unreachable")
+        workers = [
+            worker for worker in self._acquisition.workers.values()
+            if worker.plan.task_id == task.id
+        ]
+        states = {worker.actual_state for worker in workers}
+        actual = next(iter(states)) if len(states) == 1 else (
+            "PARTIAL" if states else "STOPPED"
+        )
+        return collector_pb.GetTaskResponse(
+            task=collector_pb.Task(
+                task_id=task.id,
+                desired_state="START" if task.effective_enabled else "STOP",
+                actual_state=actual,
+                revision=self._manager.current.source.config_hash,
+            )
+        )
+
+    async def StartTask(self, request: common.OperationRequest, context: grpc.aio.ServicerContext) -> common.OperationResult:  # noqa: N802
+        return common.OperationResult(
+            operation_id=request.id, accepted=False, error_code="CONFIG_UPDATE_REQUIRED",
+            message="Update task_collector.enabled in Configuration then explicitly ReloadConfig",
+        )
+
+    async def StopTask(self, request: common.OperationRequest, context: grpc.aio.ServicerContext) -> common.OperationResult:  # noqa: N802
+        return common.OperationResult(
+            operation_id=request.id, accepted=False, error_code="CONFIG_UPDATE_REQUIRED",
+            message="Update task_collector.enabled in Configuration then explicitly ReloadConfig",
+        )
+
+    async def GetPublishingStatus(self, request: collector_pb.GetPublishingStatusRequest, context: grpc.aio.ServicerContext) -> collector_pb.GetPublishingStatusResponse:  # noqa: N802
+        item = collector_pb.PublishingStatus(
+            channel=self._publisher.delivery_mode,
+            nats_connected=self._publisher.connected,
+            published=self._publisher.published,
+            failed=self._publisher.failed,
+            backpressure=self._publisher.backpressure,
+            last_error=self._publisher.last_error,
+        )
+        if request.channel and request.channel != item.channel:
+            return collector_pb.GetPublishingStatusResponse()
+        return collector_pb.GetPublishingStatusResponse(channels=[item])
+
+    async def InterrogateDevice(
+        self, request: collector_pb.InterrogateDeviceRequest, context: grpc.aio.ServicerContext
+    ) -> collector_pb.InterrogateDeviceResponse:  # noqa: N802
+        try:
+            workers = self._device_workers(request.device_id)
+            if any(worker.plan.point_table.protocol.name != "iec104" for worker in workers):
+                raise ValueError("interrogation is IEC104 only")
+            address = request.common_address if request.HasField("common_address") else None
+            readings: dict[str, ProtocolSample] = {}
+            expected: set[str] = set()
+            timed_out: set[str] = set()
+            for worker in workers:
+                names = set(worker.plan.point_table.points)
+                if not expected.isdisjoint(names):
+                    raise ValueError("overlapping IEC104 PointGroups cannot be interrogated twice")
+                expected.update(names)
+                timeout = min(request.timeout_ms / 1000, worker.timeout) if request.timeout_ms else worker.timeout
+                try:
+                    samples = await asyncio.wait_for(
+                        asyncio.shield(
+                            worker.submit_interrogation(
+                                InterrogationRequest(common_address=address)
+                            )
+                        ),
+                        timeout,
+                    )
+                    for sample in samples:
+                        if sample.point_id in readings:
+                            raise ValueError("duplicate IEC104 interrogation response")
+                        readings[sample.point_id] = sample
+                except TimeoutError:
+                    timed_out.update(names)
+            if timed_out:
+                return collector_pb.InterrogateDeviceResponse(
+                    status="UNKNOWN",
+                    samples=[_sample(readings[key]) for key in sorted(readings)],
+                    missing_point_ids=sorted(expected - readings.keys()),
+                    error_code="TIMEOUT_UNCONFIRMED",
+                    error_message="IEC104 interrogation has unsettled I/O",
+                )
+            missing = sorted(expected - readings.keys())
+            return collector_pb.InterrogateDeviceResponse(
+                status="PARTIAL" if missing else "SUCCESS",
+                samples=[_sample(readings[key]) for key in sorted(readings)],
+                missing_point_ids=missing,
+            )
+        except (LookupError, ValueError, RuntimeError, ProtocolError) as exc:
+            await self._abort(context, exc)
+            raise AssertionError("unreachable") from exc

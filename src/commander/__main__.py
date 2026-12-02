@@ -1,6 +1,6 @@
 """Commander service production entrypoint driven by current Configuration."""
 
-from commander.current_main import main
+from commander.main import main
 
 
 if __name__ == "__main__":

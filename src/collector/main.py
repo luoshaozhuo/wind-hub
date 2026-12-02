@@ -1,6 +1,195 @@
-"""Process entrypoint for the current SQLite runtime configuration contract."""
+"""Collector process entrypoint using Configuration SQLite runtime RPC."""
 
-from collector.current_main import main
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import signal
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Any
+from pathlib import Path
+
+import grpc
+
+from collector.application.acquisition import AcquisitionPlan, CollectorAcquisition
+from collector.application.runtime_config import collector_plan
+from collector.application.telemetry import CollectorTelemetry
+from collector.infrastructure.adapters.inbound.grpc.service import (
+    CollectorCommonService,
+    CollectorRpcService,
+)
+from collector.infrastructure.adapters.outbound.publisher import CollectorPublisher
+from contracts import collector_pb2_grpc, common_pb2_grpc
+from contracts import configuration_pb2 as config_pb
+from contracts import service_config_control_pb2_grpc
+from core.application import ProtocolPort, ProtocolRegistry
+from core.application.runtime_reload import (
+    EffectiveConfiguration,
+    RestartRequired,
+    RuntimeReloadManager,
+)
+from core.domain import Device, PointTable
+from core.infrastructure.executor import configure_default_thread_pool
+from core.infrastructure.protocol import ADSDriver, IEC104Driver, ModbusDriver
+from core.infrastructure.runtime_config import (
+    CurrentRuntimeConfig,
+    RuntimeBootstrap,
+    get_runtime_config,
+)
+from core.infrastructure.runtime_control import ServiceRuntimeControl
+
+
+_LOG = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True, slots=True)
+class CollectorCandidate:
+    source: CurrentRuntimeConfig
+    plan: AcquisitionPlan
+
+
+def _parameters(source: CurrentRuntimeConfig) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for field in source.config.collector.service_parameters.fields:
+        kind = field.value.WhichOneof("kind")
+        if kind is None:
+            raise ValueError(f"invalid Collector parameter {field.column}")
+        result[field.column] = getattr(field.value, kind)
+    return result
+
+
+def _static_signature(source: CurrentRuntimeConfig) -> tuple[object, ...]:
+    dto = source.config.collector
+    base = dto.service
+    params = _parameters(source)
+    params.pop("enabled", None)
+    return (
+        base.service_id, base.hostname, base.bind_host, base.port,
+        base.farm_id, dto.broker.SerializeToString(deterministic=True),
+        tuple(sorted(params.items())),
+    )
+
+
+async def serve() -> None:
+    bootstrap = RuntimeBootstrap.from_environment()
+    initial = await get_runtime_config(bootstrap, config_pb.SERVICE_COLLECTOR)
+    plan = collector_plan(initial.config)
+    config = initial.config.collector
+    settings = _parameters(initial)
+    configure_default_thread_pool(int(settings["max_workers"]))
+    windows = json.loads(settings["metrics_windows_s"])
+    telemetry = CollectorTelemetry(
+        event_limit=int(settings["metrics_event_capacity"]),
+        windows_seconds=tuple(windows),
+    )
+    publisher = CollectorPublisher(
+        servers=[f"nats://{config.broker.hostname}:{config.broker.port}"],
+        site_id=config.farm.farm_id,
+        collector_id=bootstrap.service_id,
+        delivery=str(settings["delivery_mode"]),
+        max_staleness_ms=int(settings.get("max_staleness_ms", 500)),
+        capacity=int(settings["queue_capacity"]),
+        max_samples_per_batch=int(settings["max_samples_per_batch"]),
+        max_batch_bytes=int(settings["max_batch_bytes"]),
+        enqueue_timeout_s=float(settings["enqueue_timeout_s"]),
+        telemetry=telemetry,
+        reliable_spool=(
+            Path('/app/data/collector/reliable-outbox.sqlite3')
+            if settings['delivery_mode'] == 'reliable' else None
+        ),
+    )
+    registry = ProtocolRegistry()
+    registry.register("ads", ADSDriver)
+    registry.register("modbus", ModbusDriver)
+    registry.register("iec104", IEC104Driver)
+
+    def driver(device: Device, table: PointTable) -> ProtocolPort:
+        return registry.create(device.endpoint, table, device.protocol_options)
+
+    acquisition = CollectorAcquisition(driver, publisher, telemetry=telemetry)
+    effective = EffectiveConfiguration(
+        source=initial,
+        resource=CollectorCandidate(initial, plan),
+        loaded_at=datetime.now(UTC),
+    )
+    static_signature = _static_signature(initial)
+
+    async def fetch() -> CurrentRuntimeConfig:
+        return await get_runtime_config(bootstrap, config_pb.SERVICE_COLLECTOR)
+
+    async def prepare(source: CurrentRuntimeConfig) -> CollectorCandidate:
+        candidate = CollectorCandidate(source=source, plan=collector_plan(source.config))
+        if _static_signature(source) != static_signature:
+            raise RestartRequired("Collector connection, listener or runtime parameters changed")
+        return candidate
+
+    async def activate(candidate: CollectorCandidate) -> None:
+        await acquisition.switch_task_state(
+            candidate.plan, revision=candidate.source.config_hash
+        )
+
+    async def discard(_candidate: CollectorCandidate) -> None:
+        return None
+
+    async def close_old(_previous: CollectorCandidate) -> None:
+        return None
+
+    manager: RuntimeReloadManager[CollectorCandidate] = RuntimeReloadManager(
+        effective,
+        fetch=fetch,
+        prepare=prepare,
+        activate=activate,
+        discard=discard,
+        close_old=close_old,
+    )
+    server = grpc.aio.server()
+    common_pb2_grpc.add_CommonServiceServicer_to_server(
+        CollectorCommonService(bootstrap.service_id, manager, acquisition, publisher, telemetry),
+        server,
+    )
+    collector_pb2_grpc.add_CollectorServiceServicer_to_server(
+        CollectorRpcService(manager, acquisition, publisher),
+        server,
+    )
+    service_config_control_pb2_grpc.add_ServiceConfigControlServicer_to_server(
+        ServiceRuntimeControl(manager), server
+    )
+    host = config.service.bind_host
+    endpoint = f"[{host}]:{config.service.port}" if ":" in host else f"{host}:{config.service.port}"
+    if not server.add_insecure_port(endpoint):
+        raise RuntimeError("Collector cannot bind gRPC endpoint")
+    stopped = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    for signum in (signal.SIGINT, signal.SIGTERM):
+        loop.add_signal_handler(signum, stopped.set)
+    started_acquisition = False
+    started_server = False
+    try:
+        await acquisition.start(plan, revision=initial.config_hash)
+        started_acquisition = True
+        if acquisition.errors:
+            raise RuntimeError(f"Collector startup could not apply plan: {acquisition.errors}")
+        await server.start()
+        started_server = True
+        _LOG.info("Collector %s listening at %s", bootstrap.service_id, endpoint)
+        await stopped.wait()
+    finally:
+        if started_server:
+            await server.stop(grace=5)
+        if started_acquisition:
+            await acquisition.stop()
+
+
+def main() -> int:
+    logging.basicConfig(level=logging.INFO)
+    try:
+        asyncio.run(serve())
+    except (ValueError, RuntimeError, OSError, grpc.RpcError) as exc:
+        _LOG.error("Collector process stopped: %s", exc)
+        return 1
+    return 0
 
 
 if __name__ == "__main__":

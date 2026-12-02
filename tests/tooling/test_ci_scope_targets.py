@@ -46,7 +46,7 @@ def test_collector_publisher_triggers_sink_gate() -> None:
 
 def test_collector_grpc_service_triggers_rpc_gate() -> None:
     assert "integration-rpc" in _pr_targets(
-        "src/collector/infrastructure/adapters/inbound/grpc/current_service.py"
+        "src/collector/infrastructure/adapters/inbound/grpc/service.py"
     )
 
 

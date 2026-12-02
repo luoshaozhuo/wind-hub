@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Protocol
 
-from data_generator.application.current_settings import CurrentGeneratorSettings
+from data_generator.application.settings import CurrentGeneratorSettings
 
 
 class RecordingPort(Protocol):

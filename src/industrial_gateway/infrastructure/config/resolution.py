@@ -24,6 +24,8 @@ class ResolvedServer:
     variables: Mapping[str, ResolvedVariable]
     registers: tuple[RegisterMapping, ...]
     unit_id: int | None
+    ams_net_id: str | None = None
+    ams_port: int | None = None
 
 
 @dataclass(frozen=True, slots=True)

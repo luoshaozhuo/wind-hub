@@ -5,9 +5,10 @@ from __future__ import annotations
 import hashlib
 import json
 import shutil
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import Any, NamedTuple
 
 import grpc
 import pytest
@@ -15,9 +16,9 @@ from typer.testing import CliRunner
 
 from cli.main import app
 
-from configuration_service.current_server import (
+from configuration_service.server import (
     ConfigurationCommonService,
-    CurrentConfigurationService,
+    ConfigurationRpcService,
 )
 from contracts import common_pb2 as common
 from contracts import common_pb2_grpc as common_rpc
@@ -25,6 +26,7 @@ from contracts import configuration_pb2 as config
 from contracts import configuration_pb2_grpc as config_rpc
 
 SEED = Path(__file__).resolve().parents[2] / "deploy" / "windhub_configuration.sqlite3"
+ADMIN_TOKEN = "current-configuration-admin-token"
 pytestmark = pytest.mark.integration
 LiveConfiguration = tuple[
     config_rpc.ConfigurationServiceStub,
@@ -33,14 +35,79 @@ LiveConfiguration = tuple[
 ]
 
 
+class _CallDetails(NamedTuple):
+    method: str
+    timeout: float | None
+    metadata: Sequence[tuple[str, str | bytes]] | None
+    credentials: Any
+    wait_for_ready: bool | None
+    compression: Any
+
+
+class _AttachBearer(
+    grpc.UnaryUnaryClientInterceptor,
+    grpc.UnaryStreamClientInterceptor,
+    grpc.StreamUnaryClientInterceptor,
+    grpc.StreamStreamClientInterceptor,
+):
+    """Attach the administrator Bearer token to every call on the channel."""
+
+    def __init__(self, token: str) -> None:
+        self._extra = (("authorization", f"Bearer {token}"),)
+
+    def _details(self, details: grpc.ClientCallDetails) -> _CallDetails:
+        return _CallDetails(
+            method=details.method,
+            timeout=details.timeout,
+            metadata=tuple(details.metadata or ()) + self._extra,
+            credentials=details.credentials,
+            wait_for_ready=details.wait_for_ready,
+            compression=details.compression,
+        )
+
+    def intercept_unary_unary(
+        self,
+        continuation: Callable[..., Any],
+        client_call_details: grpc.ClientCallDetails,
+        request: Any,
+    ) -> Any:
+        return continuation(self._details(client_call_details), request)
+
+    def intercept_unary_stream(
+        self,
+        continuation: Callable[..., Any],
+        client_call_details: grpc.ClientCallDetails,
+        request: Any,
+    ) -> Any:
+        return continuation(self._details(client_call_details), request)
+
+    def intercept_stream_unary(
+        self,
+        continuation: Callable[..., Any],
+        client_call_details: grpc.ClientCallDetails,
+        request_iterator: Any,
+    ) -> Any:
+        return continuation(self._details(client_call_details), request_iterator)
+
+    def intercept_stream_stream(
+        self,
+        continuation: Callable[..., Any],
+        client_call_details: grpc.ClientCallDetails,
+        request_iterator: Any,
+    ) -> Any:
+        return continuation(self._details(client_call_details), request_iterator)
+
+
 @pytest.fixture
-def live_configuration(tmp_path: Path) -> Iterator[LiveConfiguration]:
+def live_configuration(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[LiveConfiguration]:
     """Serve a private copy of the shipped SQLite seed through actual gRPC."""
     database = tmp_path / "configuration.sqlite3"
     shutil.copyfile(SEED, database)
     executor = ThreadPoolExecutor(max_workers=4)
     server = grpc.server(executor)
-    owner = CurrentConfigurationService(database)
+    owner = ConfigurationRpcService(database, ADMIN_TOKEN)
     config_rpc.add_ConfigurationServiceServicer_to_server(owner, server)
     common_rpc.add_CommonServiceServicer_to_server(
         ConfigurationCommonService("configuration", database, owner._lock), server
@@ -49,10 +116,13 @@ def live_configuration(tmp_path: Path) -> Iterator[LiveConfiguration]:
     assert port > 0
     server.start()
     channel = grpc.insecure_channel(f"127.0.0.1:{port}")
+    monkeypatch.setenv("WIND_HUB_CONFIGURATION_ADMIN_TOKEN", ADMIN_TOKEN)
     try:
         grpc.channel_ready_future(channel).result(timeout=10)
         yield (
-            config_rpc.ConfigurationServiceStub(channel),
+            config_rpc.ConfigurationServiceStub(
+                grpc.intercept_channel(channel, _AttachBearer(ADMIN_TOKEN))
+            ),
             common_rpc.CommonServiceStub(channel),
             f"127.0.0.1:{port}",
         )
@@ -333,3 +403,47 @@ def test_readonly_view_resource_and_invalid_cursor_via_grpc(
             timeout=10,
         )
     assert invalid.value.code() == grpc.StatusCode.INVALID_ARGUMENT
+
+
+def test_admin_bearer_is_required_for_management_rpcs(
+    live_configuration: LiveConfiguration,
+) -> None:
+    """收敛契约（Contracts 设计 v1_53）：管理 RPC 仅收管理员 Bearer，业务读免令牌。"""
+    configuration, _, endpoint = live_configuration
+    raw = grpc.insecure_channel(endpoint)
+    try:
+        grpc.channel_ready_future(raw).result(timeout=10)
+        anonymous = config_rpc.ConfigurationServiceStub(raw)
+        with pytest.raises(grpc.RpcError) as denied:
+            anonymous.ListResources(
+                config.ListResourcesRequest(view=config.VIEW_DEV_FARM, page_size=1),
+                timeout=10,
+            )
+        assert denied.value.code() == grpc.StatusCode.UNAUTHENTICATED
+
+        wrong = config_rpc.ConfigurationServiceStub(raw)
+        with pytest.raises(grpc.RpcError) as refused:
+            wrong.ListResources(
+                config.ListResourcesRequest(view=config.VIEW_DEV_FARM, page_size=1),
+                timeout=10,
+                metadata=(("authorization", "Bearer wrong-token"),),
+            )
+        assert refused.value.code() == grpc.StatusCode.UNAUTHENTICATED
+
+        with pytest.raises(grpc.RpcError) as export_denied:
+            list(anonymous.ExportDatabase(common.Empty(), timeout=10))
+        assert export_denied.value.code() == grpc.StatusCode.UNAUTHENTICATED
+
+        # 业务冷启动读取与健康查询不需要管理员令牌：未知身份按 NOT_FOUND
+        # 而非 UNAUTHENTICATED 拒绝，证明鉴权未拦截业务读。
+        with pytest.raises(grpc.RpcError) as unknown:
+            anonymous.GetServiceRuntimeConfig(
+                config.GetServiceRuntimeConfigRequest(
+                    service_id="__nonexistent_e2e_identity__",
+                    service_type=config.SERVICE_COLLECTOR,
+                ),
+                timeout=10,
+            )
+        assert unknown.value.code() == grpc.StatusCode.NOT_FOUND
+    finally:
+        raw.close()

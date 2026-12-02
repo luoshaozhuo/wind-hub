@@ -6,6 +6,7 @@ from collections.abc import Iterator
 
 import pytest
 from google.protobuf.descriptor import Descriptor, EnumDescriptor, FileDescriptor
+from google.protobuf.descriptor_pb2 import FileDescriptorProto
 
 from contracts import (
     collector_pb2,
@@ -62,15 +63,57 @@ def test_enum_numbers_unique_and_unspecified_zero() -> None:
                 assert enum.values[0].number == 0
 
 
-def test_snapshotscope_enum_frozen_values() -> None:
-    # 设计书 9.1：正式 Proto 冻结后枚举数值不得复用；显式钉死数值。
-    enum = common_pb2.DESCRIPTOR.enum_types_by_name["SnapshotScope"]
-    assert [(v.name, v.number) for v in enum.values] == [
-        ("SNAPSHOT_SCOPE_UNSPECIFIED", 0),
-        ("SNAPSHOT_SCOPE_DISK", 1),
-        ("SNAPSHOT_SCOPE_RUNTIME", 2),
-        ("SNAPSHOT_SCOPE_CANDIDATE", 3),
+def test_common_status_enum_frozen_values() -> None:
+    # 正式 Proto 冻结后枚举数值不得复用；显式钉死收敛后的 Common 状态枚举。
+    runtime_state = common_pb2.DESCRIPTOR.enum_types_by_name["RuntimeState"]
+    assert [(v.name, v.number) for v in runtime_state.values] == [
+        ("RUNTIME_STATE_UNSPECIFIED", 0),
+        ("RUNTIME_STARTING", 1),
+        ("RUNTIME_READY", 2),
+        ("RUNTIME_DEGRADED", 3),
+        ("RUNTIME_DISABLED", 4),
+        ("RUNTIME_FAILED", 5),
+        ("RUNTIME_STOPPING", 6),
     ]
+    reload_result = common_pb2.DESCRIPTOR.enum_types_by_name["ReloadResult"]
+    assert [(v.name, v.number) for v in reload_result.values] == [
+        ("RELOAD_RESULT_UNSPECIFIED", 0),
+        ("RELOAD_APPLIED", 1),
+        ("RELOAD_UNCHANGED", 2),
+        ("RELOAD_FAILED", 3),
+        ("RELOAD_RESTART_REQUIRED", 4),
+    ]
+
+
+def test_snapshot_contract_retired_from_common() -> None:
+    # D10 收敛（Contracts 设计 v1_53）：Common 不含配置修改/Snapshot 接口。
+    # SnapshotScope 枚举与 GetServiceStatusResponse 4/5 字段（target/active_revision）
+    # 均已退役，禁止复用其编号与名称。
+    names = set(common_pb2.DESCRIPTOR.enum_types_by_name)
+    assert "SnapshotScope" not in names
+    messages = set(common_pb2.DESCRIPTOR.message_types_by_name)
+    assert "SnapshotFile" not in messages
+    assert "GetConfigSnapshotRequest" not in messages
+    status = common_pb2.DESCRIPTOR.message_types_by_name["GetServiceStatusResponse"]
+    assert not ({"target_revision", "active_revision"} & set(status.fields_by_name))
+    file_proto = FileDescriptorProto()
+    file_proto.ParseFromString(common_pb2.DESCRIPTOR.serialized_pb)
+    status_proto = next(m for m in file_proto.message_type if m.name == "GetServiceStatusResponse")
+    reserved_numbers = {
+        number
+        for r in status_proto.reserved_range
+        for number in range(r.start, r.end)
+    }
+    assert {4, 5} <= reserved_numbers, "退役字段编号 4/5 必须保持 reserved"
+    methods = set(common_pb2.DESCRIPTOR.services_by_name["CommonService"].methods_by_name)
+    assert methods == {
+        "GetServiceInfo",
+        "GetServiceStatus",
+        "GetCapabilities",
+        "GetMetrics",
+        "GetEvents",
+        "Diagnose",
+    }
 
 
 def test_all_packages_versioned_v1() -> None:

@@ -7,13 +7,13 @@ from collections.abc import Callable
 
 
 _ROLES: dict[str, str] = {
-    "configuration": "configuration_service.current_main",
-    "collector": "collector.current_main",
-    "sink": "sink_service.current_main",
-    "storage": "storage_service.current_main",
-    "commander": "commander.current_main",
-    "gateway": "industrial_gateway.current_main",
-    "data-generator": "data_generator.current_main",
+    "configuration": "configuration_service.main",
+    "collector": "collector.main",
+    "sink": "sink_service.main",
+    "storage": "storage_service.main",
+    "commander": "commander.main",
+    "gateway": "industrial_gateway.main",
+    "data-generator": "data_generator.main",
 }
 
 
@@ -34,23 +34,23 @@ def main() -> int:
     if role == "configuration":
         if arguments[2:4] != ["--config", "/opt/wind-hub/deploy/configuration.yaml"] or len(arguments) != 4:
             raise SystemExit("Configuration role requires explicit --config /opt/wind-hub/deploy/configuration.yaml")
-        from configuration_service.current_main import main as run_configuration
+        from configuration_service.main import main as run_configuration
 
         return run_configuration(arguments[2:])
     if len(arguments) != 2:
         raise SystemExit("business role accepts only SERVICE_ID and CONFIGURATION_ENDPOINT environment")
     if role == "collector":
-        from collector.current_main import main as run
+        from collector.main import main as run
     elif role == "commander":
-        from commander.current_main import main as run
+        from commander.main import main as run
     elif role == "gateway":
-        from industrial_gateway.current_main import main as run
+        from industrial_gateway.main import main as run
     elif role == "data-generator":
-        from data_generator.current_main import main as run
+        from data_generator.main import main as run
     elif role == "sink":
-        from sink_service.current_main import main as run
+        from sink_service.main import main as run
     else:
-        from storage_service.current_main import main as run
+        from storage_service.main import main as run
     return run()
 
 

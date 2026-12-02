@@ -9,7 +9,7 @@ from core.application.settings import ADSLocalConfig
 from core.domain import ConnectionEndpoint, PointAccess
 from core.domain.value_objects import DataType
 from core.infrastructure.protocol.ads import ADSDriver
-from scripts.protocol_servers import EndpointPlan, _ADSVirtualServer
+from tests.fixtures.servers.ads_virtual import EndpointPlan, _ADSVirtualServer
 from tests.core.protocol.conftest import make_point, make_table
 
 

@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from configuration_service.current_main import _initialize_database
+from configuration_service.main import _initialize_database
 
 SEED = Path(__file__).resolve().parents[2] / "deploy" / "windhub_configuration.sqlite3"
 pytestmark = pytest.mark.unit

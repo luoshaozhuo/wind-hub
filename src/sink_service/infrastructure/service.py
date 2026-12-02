@@ -1,0 +1,242 @@
+"""Current Sink Common and Delivery gRPC with immutable effective config state."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import UTC, datetime
+from typing import Any
+
+import grpc
+
+from contracts import common_pb2 as common
+from contracts import common_pb2_grpc as common_rpc
+from contracts import sink_service_pb2 as sink
+from contracts import sink_service_pb2_grpc as sink_rpc
+from core.application.runtime_reload import RuntimeReloadManager
+from core.infrastructure.common_runtime import ProcessIdentity, effective_status, timestamp
+from sink_service.infrastructure.runtime import SinkRuntime
+
+
+def _page(items: list[Any], size: int, token: str) -> tuple[list[Any], str]:
+    if size > 500 or token and not token.isdecimal():
+        raise ValueError("invalid page_size or page_token")
+    offset = int(token) if token else 0
+    if offset > len(items):
+        raise ValueError("page_token exceeds current object count")
+    selected = items[offset : offset + (size or 100)]
+    end = offset + len(selected)
+    return selected, str(end) if end < len(items) else ""
+
+
+class SinkRpcService(sink_rpc.SinkServiceServicer):
+    """Control one Delivery, not an obsolete Snapshot generation."""
+
+    def __init__(self, runtime: SinkRuntime) -> None:
+        self._runtime = runtime
+
+    def _item(self, item: Any) -> sink.Delivery:
+        actual = self._runtime.actual_state(item.delivery_id)
+        return sink.Delivery(
+            delivery_id=item.delivery_id,
+            channel=item.mode,
+            sink_id=item.sink_id,
+            process_role="sink",
+            desired_state="START" if item.enabled else "STOP",
+            actual_state=actual,
+            revision=self._runtime.plan.config_hash,
+            last_error=self._runtime.last_error(item.delivery_id),
+        )
+
+    async def ListDeliveries(  # noqa: N802
+        self, request: sink.ListDeliveriesRequest, context: grpc.aio.ServicerContext
+    ) -> sink.ListDeliveriesResponse:
+        if request.channel not in ("", "realtime", "reliable"):
+            await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "invalid Delivery channel")
+        ordered = [
+            item for item in sorted(
+                self._runtime.plan.deliveries, key=lambda value: value.delivery_id
+            )
+            if not request.channel or request.channel == item.mode
+        ]
+        try:
+            selected, token = _page(ordered, request.page_size, request.page_token)
+        except ValueError as exc:
+            await context.abort(grpc.StatusCode.INVALID_ARGUMENT, str(exc))
+            raise AssertionError("unreachable") from exc
+        return sink.ListDeliveriesResponse(
+            deliveries=[self._item(item) for item in selected],
+            next_page_token=token,
+        )
+
+    async def GetDelivery(  # noqa: N802
+        self, request: common.ObjectId, context: grpc.aio.ServicerContext
+    ) -> sink.GetDeliveryResponse:
+        item = next(
+            (item for item in self._runtime.plan.deliveries if item.delivery_id == request.id),
+            None,
+        )
+        if item is None:
+            await context.abort(grpc.StatusCode.NOT_FOUND, "unknown Delivery ID")
+            raise AssertionError("unreachable")
+        return sink.GetDeliveryResponse(delivery=self._item(item))
+
+    async def _operate(
+        self, request: common.OperationRequest,
+        context: grpc.aio.ServicerContext, *,
+        start: bool,
+    ) -> common.OperationResult:
+        if (
+            request.expected_revision
+            and request.expected_revision != self._runtime.plan.config_hash
+        ):
+            await context.abort(grpc.StatusCode.ABORTED, "effective Revision mismatch")
+            raise AssertionError("unreachable")
+        try:
+            state = await self._runtime.set_delivery(request.id, start=start)
+        except LookupError as exc:
+            await context.abort(grpc.StatusCode.NOT_FOUND, str(exc))
+            raise AssertionError("unreachable") from exc
+        except ValueError as exc:
+            await context.abort(grpc.StatusCode.FAILED_PRECONDITION, str(exc))
+            raise AssertionError("unreachable") from exc
+        except (RuntimeError, OSError) as exc:
+            await context.abort(grpc.StatusCode.UNAVAILABLE, str(exc))
+            raise AssertionError("unreachable") from exc
+        return common.OperationResult(
+            operation_id=uuid.uuid4().hex,
+            accepted=True,
+            desired_state="START" if start else "STOP",
+            actual_state=state,
+            revision=self._runtime.plan.config_hash,
+        )
+
+    async def StartDelivery(  # noqa: N802
+        self, request: common.OperationRequest, context: grpc.aio.ServicerContext
+    ) -> common.OperationResult:
+        return await self._operate(request, context, start=True)
+
+    async def StopDelivery(  # noqa: N802
+        self, request: common.OperationRequest, context: grpc.aio.ServicerContext
+    ) -> common.OperationResult:
+        return await self._operate(request, context, start=False)
+
+
+class SinkCommonService(common_rpc.CommonServiceServicer):
+    """Expose actual NATS, Kafka and target-worker health, not disk config state."""
+
+    def __init__(
+        self, runtime: SinkRuntime,
+        manager: RuntimeReloadManager[Any],
+        service_id: str,
+    ) -> None:
+        self._runtime = runtime
+        self._manager = manager
+        self._identity = ProcessIdentity(
+            service_id=service_id,
+            process_role="sink",
+            software_version="0.1.0",
+            contract_version="1",
+        )
+
+    async def GetServiceInfo(  # noqa: N802
+        self, request: common.Empty, context: grpc.aio.ServicerContext
+    ) -> common.GetServiceInfoResponse:
+        return self._identity.as_response()
+
+    async def GetServiceStatus(  # noqa: N802
+        self, request: common.Empty, context: grpc.aio.ServicerContext
+    ) -> common.GetServiceStatusResponse:
+        dto = self._manager.current.source.config.sink
+        if not dto.service.enabled or not dto.farm.enabled:
+            state = common.RUNTIME_DISABLED
+        else:
+            state = common.RUNTIME_READY
+            for task in self._runtime.plan.deliveries:
+                actual = self._runtime.actual_state(task.delivery_id)
+                if task.enabled and actual != "RUNNING":
+                    state = common.RUNTIME_DEGRADED
+                    break
+        result = effective_status(self._manager, state)
+        for task in self._runtime.plan.deliveries:
+            actual = self._runtime.actual_state(task.delivery_id)
+            item = result.dependencies.add(
+                name=task.delivery_id,
+                dependency_type=f"delivery_{task.mode}",
+                health=actual,
+                detail=self._runtime.last_error(task.delivery_id),
+            )
+            item.observed_at.CopyFrom(timestamp(datetime.now(UTC)))
+        return result
+
+    async def GetCapabilities(  # noqa: N802
+        self, request: common.Empty, context: grpc.aio.ServicerContext
+    ) -> common.GetCapabilitiesResponse:
+        return common.GetCapabilitiesResponse(
+            rpc_names=[
+                "GetServiceInfo", "GetServiceStatus", "GetCapabilities",
+                "GetMetrics", "GetEvents", "Diagnose", "ReloadConfig",
+                "ListDeliveries", "GetDelivery", "StartDelivery", "StopDelivery",
+            ],
+            protocols=["nats_core", "nats_jetstream", "redis", "kafka", "gateway"],
+            features=[
+                "current-configuration", "typed-delivery", "durable-dlq",
+                "kafka-broker-ack", "exact-semantic-pin", "explicit-reload",
+            ],
+        )
+
+    async def GetMetrics(  # noqa: N802
+        self, request: common.GetMetricsRequest, context: grpc.aio.ServicerContext
+    ) -> common.GetMetricsResponse:
+        if request.window_ms:
+            await context.abort(
+                grpc.StatusCode.INVALID_ARGUMENT,
+                "Sink process counters do not support retained window metrics",
+            )
+        values = self._runtime.realtime._ingress.counters()
+        for task_id, engine in self._runtime.reliable.items():
+            for name in (
+                "received_batches_total", "acknowledged_batches_total", "retry_total",
+                "dlq_total", "delivered_total", "failed_total",
+            ):
+                values[f"delivery.{task_id}.{name}"] = float(getattr(engine, name))
+        now = timestamp(datetime.now(UTC))
+        return common.GetMetricsResponse(
+            metrics=[
+                common.Metric(name=name, value=value, sampled_at=now)
+                for name, value in sorted(values.items())
+            ]
+        )
+
+    async def GetEvents(  # noqa: N802
+        self, request: common.GetEventsRequest, context: grpc.aio.ServicerContext
+    ) -> common.GetEventsResponse:
+        if request.page_token or request.page_size > 500:
+            await context.abort(
+                grpc.StatusCode.INVALID_ARGUMENT,
+                "unsupported event cursor or page size",
+            )
+        return common.GetEventsResponse()
+
+    async def Diagnose(  # noqa: N802
+        self, request: common.DiagnoseRequest, context: grpc.aio.ServicerContext
+    ) -> common.DiagnoseResponse:
+        chosen = [
+            task for task in self._runtime.plan.deliveries
+            if not request.target_id or request.target_id == task.delivery_id
+        ]
+        if request.target_id and not chosen:
+            await context.abort(grpc.StatusCode.NOT_FOUND, "unknown Sink Delivery")
+        reply = common.DiagnoseResponse(overall_status="READY")
+        for task in chosen:
+            state = self._runtime.actual_state(task.delivery_id)
+            healthy = not task.enabled or state == "RUNNING"
+            entry = reply.stages.add(
+                stage=f"delivery.{task.delivery_id}",
+                status="PASS" if healthy else "FAIL",
+                error_code="" if healthy else "DELIVERY_NOT_RUNNING",
+                message=self._runtime.last_error(task.delivery_id),
+            )
+            entry.observed_at.CopyFrom(timestamp(datetime.now(UTC)))
+            if not healthy:
+                reply.overall_status = "DEGRADED"
+        return reply

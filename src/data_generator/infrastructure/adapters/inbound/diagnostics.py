@@ -15,8 +15,9 @@ from contracts import common_pb2 as common
 from contracts import industrial_gateway_pb2 as gateway
 from contracts import industrial_gateway_pb2_grpc as gateway_rpc
 from contracts.scalar_codec import encode_scalar
+from data_generator.application.settings import CurrentGeneratorSettings
 from data_generator.application.simulation import SimulationCoordinator
-from data_generator.domain.scenario import Scenario, Settings, resolve_history
+from data_generator.domain.scenario import Scenario, resolve_history
 from data_generator.infrastructure.gateway_auth import (
     create_gateway_channel,
     gateway_metadata,
@@ -48,7 +49,7 @@ def _csv_header_size(path: Path) -> int:
 class Diagnostics:
     """Diagnose does not mutate the active PRNG, Gateway variables or source cursors."""
 
-    def __init__(self, settings: Settings) -> None:
+    def __init__(self, settings: CurrentGeneratorSettings) -> None:
         self.settings = settings
         options = settings.service.get("diagnose", {})
         self._max_seconds = float(options.get("timeout_seconds", 10.0))

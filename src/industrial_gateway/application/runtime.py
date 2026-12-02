@@ -177,7 +177,7 @@ class GatewayApplicationRuntime:
                     severity="ERROR",
                     error_code="FORWARDER_UNAVAILABLE",
                 )
-                return
+                raise RuntimeError("Gateway control forwarder is unavailable")
             for mapping in resolved.settings.control.mappings:
                 if mapping.variable_id == variable_id:
                     forwarded_value = value
@@ -190,20 +190,20 @@ class GatewayApplicationRuntime:
                                 severity="ERROR",
                                 error_code="CONTROL_SCALE_INVALID",
                             )
-                            return
+                            raise ValueError("scaled control value is not finite")
                         target = resolved.variables[mapping.target_point_id]
                         if target.data_type == "float32":
                             try:
                                 struct.pack(">f", forwarded_value)
-                            except (OverflowError, struct.error):
+                            except (OverflowError, struct.error) as exc:
                                 self.observability.event(
                                     server_id,
                                     "scaled control exceeds target float32 range",
                                     severity="ERROR",
                                     error_code="CONTROL_SCALE_OUT_OF_RANGE",
                                 )
-                                return
-                    forwarder.capture(
+                                raise ValueError("scaled control exceeds float32 range") from exc
+                    accepted = forwarder.capture(
                         event_id=event_id,
                         gateway_id=server_id,
                         device_id=resolved.settings.device_id,
@@ -211,6 +211,8 @@ class GatewayApplicationRuntime:
                         value=forwarded_value,
                         revision=revision,
                     )
+                    if not accepted:
+                        raise RuntimeError("Gateway control forwarding queue rejected event")
                     break
 
         protocol_server = self._build_listener(server_id, resolved, store, record_write)

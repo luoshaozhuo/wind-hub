@@ -38,7 +38,8 @@ COPY src ./src
 COPY --from=contract-bindings /opt/wind-hub/src/contracts ./src/contracts
 # Go-based Docker CLI and Compose plugin for the isolated CLI role.
 COPY --from=docker-client /usr/local/bin/docker /usr/local/bin/docker
-COPY --from=docker-client /usr/local/lib/docker/cli-plugins/docker-compose /usr/local/lib/docker/cli-plugins/docker-compose
+# docker:cli 将 compose 插件置于 libexec（旧 lib/cli-plugins 路径已被上游移除）。
+COPY --from=docker-client /usr/local/libexec/docker/cli-plugins/docker-compose /usr/local/lib/docker/cli-plugins/docker-compose
 COPY --from=locked-requirements /tmp/requirements.txt /tmp/requirements.txt
 RUN --mount=type=cache,target=/root/.cache/pip \
     python -m pip install --require-hashes -r /tmp/requirements.txt \

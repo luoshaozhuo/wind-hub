@@ -1,0 +1,88 @@
+[1m=============[0m
+[1mImport Linter[0m
+[1m=============[0m
+[22m[0m
+[1m---------[0m
+[1mContracts[0m
+[1m---------[0m
+[22m[0m
+[1mAnalyzed 370 files, 1952 dependencies.[0m
+[1m--------------------------------------[0m
+[22m[0m
+[22mstorage-service 三层依赖方向 [0m[32m[22mKEPT[0m[33m[22m[0m[22m[0m
+[22mstorage-service 不得依赖其他业务进程包 [0m[32m[22mKEPT[0m[33m[22m[0m[22m[0m
+[22mStorage application/domain 不得依赖生成 Protobuf [0m[32m[22mKEPT[0m[33m[22m[0m[22m[0m
+[22mconfiguration-service 不得依赖其他业务进程包 [0m[32m[22mKEPT[0m[33m[22m[0m[22m[0m
+[22mnew core 不得依赖进程包 [0m[32m[22mKEPT[0m[33m[22m[0m[22m[0m
+[22mnew core 三层依赖方向 [0m[31m[22mBROKEN[0m[33m[22m[0m[22m[0m
+[22mnew commander 不得依赖 collector 或 cli [0m[32m[22mKEPT[0m[33m[22m[0m[22m[0m
+[22mnew collector 不得依赖 commander 或 cli [0m[32m[22mKEPT[0m[33m[22m[0m[22m[0m
+[22mnew commander 三层依赖方向 [0m[32m[22mKEPT[0m[33m[22m[0m[22m[0m
+[22mnew collector 三层依赖方向 [0m[32m[22mKEPT[0m[33m[22m[0m[22m[0m
+[22mcli 只依赖 shared core，不依赖进程包 [0m[31m[22mBROKEN[0m[33m[22m[0m[22m[0m
+[22mindustrial gateway 三层依赖方向 [0m[31m[22mBROKEN[0m[33m[22m[0m[22m[0m
+[22mindustrial gateway 不得依赖其他进程包 [0m[32m[22mKEPT[0m[33m[22m[0m[22m[0m
+[22mnew collector/commander application 与 domain 不得依赖生成的 protobuf [0m[32m[22mKEPT[0m[33m[22m[0m[22m[0m
+[22mdata generator 三层依赖方向 [0m[32m[22mKEPT[0m[33m[22m[0m[22m[0m
+[22mdata generator 不得依赖其他进程包 [0m[32m[22mKEPT[0m[33m[22m[0m[22m[0m
+[22mdata generator 业务层不得依赖 wire Proto [0m[31m[22mBROKEN[0m[33m[22m[0m[22m[0m
+[22mcore.configuration 只依赖公共基础库，不依赖业务进程包 [0m[32m[22mKEPT[0m[33m[22m[0m[22m[0m
+[22msink service 三层依赖方向 [0m[32m[22mKEPT[0m[33m[22m[0m[22m[0m
+[22m[0m
+[22mContracts: 15 kept, 4 broken.[0m
+[22m[0m
+[22m[0m
+[31m[1m----------------[0m
+[31m[1mBroken contracts[0m
+[31m[1m----------------[0m
+[22m[0m
+[31m[1mnew core 三层依赖方向[0m
+[31m[1m---------------[0m
+[22m[0m
+[22mcore.application is not allowed to import core.infrastructure:[0m
+[22m[0m
+[31m[22m- core.application.runtime_reload -> core.infrastructure.runtime_config (l.11)[0m
+[22m[0m
+[22m[0m
+[31m[1mcli 只依赖 shared core，不依赖进程包[0m
+[31m[1m--------------------------[0m
+[22m[0m
+[31m[1mcli is not allowed to import collector:[0m
+[22m[0m
+[31m[22m-   cli.entrypoint -> collector.main (l.43)[0m
+[22m[0m
+[22m[0m
+[31m[1mcli is not allowed to import commander:[0m
+[22m[0m
+[31m[22m-   cli.entrypoint -> commander.main (l.45)[0m
+[22m[0m
+[22m[0m
+[31m[1mindustrial gateway 三层依赖方向[0m
+[31m[1m-------------------------[0m
+[22m[0m
+[22mindustrial_gateway.application is not allowed to import industrial_gateway.infrastructure:[0m
+[22m[0m
+[31m[22m- industrial_gateway.application.runtime_config -> industrial_gateway.infrastructure.config.schema (l.26)[0m
+[22m[0m
+[31m[22m- industrial_gateway.application.runtime_config -> industrial_gateway.infrastructure.adapters.inbound.modbus.codec (l.17)[0m
+[22m[0m
+[31m[22m- industrial_gateway.application.runtime_config -> industrial_gateway.infrastructure.config.resolution (l.21)[0m
+[22m[0m
+[22m[0m
+[31m[1mdata generator 业务层不得依赖 wire Proto[0m
+[31m[1m---------------------------------[0m
+[22m[0m
+[31m[1mdata_generator.application is not allowed to import contracts.common_pb2:[0m
+[22m[0m
+[31m[22m-   data_generator.application.runtime_config -> contracts.configuration_pb2 (l.9)[0m
+[22m    [0m[31m[22mcontracts.configuration_pb2 -> contracts.common_pb2 (l.25)[0m
+[22m[0m
+[31m[22m-   data_generator.application.runtime_config -> contracts.scalar_codec (l.10)[0m
+[22m    [0m[31m[22mcontracts.scalar_codec -> contracts.common_pb2 (l.12)[0m
+[22m[0m
+[31m[22m-   data_generator.application.settings -> core.infrastructure.runtime_config (l.11)[0m
+[22m    [0m[31m[22mcore.infrastructure.runtime_config -> contracts.configuration_pb2_grpc (l.16)[0m
+[22m    [0m[31m[22mcontracts.configuration_pb2_grpc -> contracts.common_pb2 (l.6)[0m
+[22m[0m
+[22m[0m
+EXIT_LINT_IMPORTS=1

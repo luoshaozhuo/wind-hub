@@ -110,7 +110,7 @@ def test_retired_tdengine_methods_are_not_exposed() -> None:
 
 
 def test_config_resolver_does_not_offer_point_sample_compatibility() -> None:
-    from storage_service.infrastructure.current_schema_resolver import CurrentStorageResolver
+    from storage_service.infrastructure.schema_resolver import CurrentStorageResolver
 
     assert not hasattr(CurrentStorageResolver, "require_exact_versions")
     assert not hasattr(CurrentStorageResolver, "get_unit")

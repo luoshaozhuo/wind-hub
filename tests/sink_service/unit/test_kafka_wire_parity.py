@@ -173,7 +173,7 @@ def test_invalid_sample_batch_is_rejected_upstream(bad_payload: bytes) -> None:
 def test_sink_exposes_only_device_wide_history_encoder() -> None:
     from sink_service.application.reliable_engine import ReliableDeliveryEngine
     from sink_service.infrastructure.adapters.outbound import kafka_wire
-    from sink_service.infrastructure.current_reliable import CurrentReliableDeliveryRuntime
+    from sink_service.infrastructure.reliable_runtime import CurrentReliableDeliveryRuntime
 
     assert callable(kafka_wire.encode_kafka_wide)
     assert not hasattr(kafka_wire, "encode_kafka_points")

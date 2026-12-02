@@ -48,13 +48,16 @@ def test_full_chain_business_uses_one_image_and_configuration_endpoint() -> None
 
 
 def test_full_chain_gateway_network_roles_are_distinct() -> None:
+    # 收敛契约（industrial_gateway 设计 v1_60 / 容器化部署 v1_3）：
+    # Gateway1 承担 DCEMS 场站控制（plant_control），Gateway2 承担设备侧源协议
+    # （device_field）；两者均接 windhub 管理 Bridge。
     services = _compose()["services"]
-    source = services["gateway-g1"]["networks"]
-    target = services["gateway-g2"]["networks"]
-    assert set(source) == {"windhub", "device_field"}
-    assert set(target) == {"windhub", "plant_control"}
-    assert source["device_field"]["ipv4_address"]
-    assert target["plant_control"]["ipv4_address"]
+    g1 = services["gateway-g1"]["networks"]
+    g2 = services["gateway-g2"]["networks"]
+    assert set(g1) == {"windhub", "plant_control"}
+    assert set(g2) == {"windhub", "device_field"}
+    assert g1["plant_control"]["ipv4_address"]
+    assert g2["device_field"]["ipv4_address"]
 
 
 def test_configuration_is_separately_managed_and_not_a_business_service() -> None:

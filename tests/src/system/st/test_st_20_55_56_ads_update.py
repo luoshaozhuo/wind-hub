@@ -1,6 +1,6 @@
 """ST-20 / ST-55 / ST-56 ADS 点表热更新与 Notification 句柄收敛。
 
-对端为 pyads AdsTestServer 经 scripts.protocol_servers._ADSVirtualServer 封装的
+对端为 pyads AdsTestServer 经 tests.fixtures.servers.ads_virtual._ADSVirtualServer 封装的
 真实 AMS/TCP 回环栈（非 TwinCAT 硬件；硬件验收另记 NOT_RUN）。
 
 ST-20：Symbol/Notification 热更新不重建 Session，增量核对符号，
@@ -24,7 +24,7 @@ from core.application.settings import ADSLocalConfig
 from core.domain import ConnectionEndpoint, PointAccess
 from core.domain.value_objects import DataType
 from core.infrastructure.protocol.ads import ADSDriver
-from scripts.protocol_servers import EndpointPlan, _ADSVirtualServer
+from tests.fixtures.servers.ads_virtual import EndpointPlan, _ADSVirtualServer
 from tests.core.protocol.conftest import make_point, make_table
 
 pytestmark = [

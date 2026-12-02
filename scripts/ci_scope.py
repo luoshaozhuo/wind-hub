@@ -80,7 +80,7 @@ def _backend_pr_targets(path: str) -> set[str]:
             "src/core/infrastructure/runtime_config.py",
             "src/collector/infrastructure/adapters/inbound/grpc/",
             "src/commander/infrastructure/adapters/inbound/grpc/",
-            "src/sink_service/infrastructure/current_service.py",
+            "src/sink_service/infrastructure/service.py",
                 "tests/collector/component/",
                 )
         or "/grpc/" in path
@@ -115,13 +115,13 @@ def _backend_pr_targets(path: str) -> set[str]:
     if _starts(
         path,
         "src/collector/application/",
-    ) or path in {"src/collector/current_main.py", "src/collector/main.py"}:
+    ) or path in {"src/collector/main.py"}:
         targets.add("system-acquisition")
 
     if _starts(
         path,
         "src/commander/application/",
-    ) or path in {"src/commander/current_assembly.py", "src/commander/current_main.py"}:
+    ) or path in {"src/commander/assembly.py", "src/commander/main.py"}:
         targets.add("system-command")
 
     if _starts(path, "tests/current_e2e/", "src/configuration_service/", "deploy/", "src/contracts/", "src/cli/"):

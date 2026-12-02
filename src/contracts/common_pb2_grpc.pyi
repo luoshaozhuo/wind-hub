@@ -34,9 +34,6 @@ class CommonServiceStub:
     GetServiceInfo: _grpc.UnaryUnaryMultiCallable[_common_pb2.Empty, _common_pb2.GetServiceInfoResponse]
     GetServiceStatus: _grpc.UnaryUnaryMultiCallable[_common_pb2.Empty, _common_pb2.GetServiceStatusResponse]
     GetCapabilities: _grpc.UnaryUnaryMultiCallable[_common_pb2.Empty, _common_pb2.GetCapabilitiesResponse]
-    GetConfigSnapshot: _grpc.UnaryUnaryMultiCallable[_common_pb2.GetConfigSnapshotRequest, _common_pb2.GetConfigSnapshotResponse]
-    PushConfigSnapshot: _grpc.UnaryUnaryMultiCallable[_common_pb2.PushConfigSnapshotRequest, _common_pb2.PushConfigSnapshotResponse]
-    ApplyConfigSnapshot: _grpc.UnaryUnaryMultiCallable[_common_pb2.ApplyConfigSnapshotRequest, _common_pb2.ApplyConfigSnapshotResponse]
     GetMetrics: _grpc.UnaryUnaryMultiCallable[_common_pb2.GetMetricsRequest, _common_pb2.GetMetricsResponse]
     GetEvents: _grpc.UnaryUnaryMultiCallable[_common_pb2.GetEventsRequest, _common_pb2.GetEventsResponse]
     Diagnose: _grpc.UnaryUnaryMultiCallable[_common_pb2.DiagnoseRequest, _common_pb2.DiagnoseResponse]
@@ -47,9 +44,6 @@ class CommonServiceAsyncStub(CommonServiceStub):
     GetServiceInfo: _aio.UnaryUnaryMultiCallable[_common_pb2.Empty, _common_pb2.GetServiceInfoResponse]  # type: ignore[assignment]
     GetServiceStatus: _aio.UnaryUnaryMultiCallable[_common_pb2.Empty, _common_pb2.GetServiceStatusResponse]  # type: ignore[assignment]
     GetCapabilities: _aio.UnaryUnaryMultiCallable[_common_pb2.Empty, _common_pb2.GetCapabilitiesResponse]  # type: ignore[assignment]
-    GetConfigSnapshot: _aio.UnaryUnaryMultiCallable[_common_pb2.GetConfigSnapshotRequest, _common_pb2.GetConfigSnapshotResponse]  # type: ignore[assignment]
-    PushConfigSnapshot: _aio.UnaryUnaryMultiCallable[_common_pb2.PushConfigSnapshotRequest, _common_pb2.PushConfigSnapshotResponse]  # type: ignore[assignment]
-    ApplyConfigSnapshot: _aio.UnaryUnaryMultiCallable[_common_pb2.ApplyConfigSnapshotRequest, _common_pb2.ApplyConfigSnapshotResponse]  # type: ignore[assignment]
     GetMetrics: _aio.UnaryUnaryMultiCallable[_common_pb2.GetMetricsRequest, _common_pb2.GetMetricsResponse]  # type: ignore[assignment]
     GetEvents: _aio.UnaryUnaryMultiCallable[_common_pb2.GetEventsRequest, _common_pb2.GetEventsResponse]  # type: ignore[assignment]
     Diagnose: _aio.UnaryUnaryMultiCallable[_common_pb2.DiagnoseRequest, _common_pb2.DiagnoseResponse]  # type: ignore[assignment]
@@ -75,27 +69,6 @@ class CommonServiceServicer(metaclass=_abc_1.ABCMeta):
         request: _common_pb2.Empty,
         context: _ServicerContext,
     ) -> _typing.Union[_common_pb2.GetCapabilitiesResponse, _abc.Awaitable[_common_pb2.GetCapabilitiesResponse]]: ...
-
-    @_abc_1.abstractmethod
-    def GetConfigSnapshot(
-        self,
-        request: _common_pb2.GetConfigSnapshotRequest,
-        context: _ServicerContext,
-    ) -> _typing.Union[_common_pb2.GetConfigSnapshotResponse, _abc.Awaitable[_common_pb2.GetConfigSnapshotResponse]]: ...
-
-    @_abc_1.abstractmethod
-    def PushConfigSnapshot(
-        self,
-        request: _common_pb2.PushConfigSnapshotRequest,
-        context: _ServicerContext,
-    ) -> _typing.Union[_common_pb2.PushConfigSnapshotResponse, _abc.Awaitable[_common_pb2.PushConfigSnapshotResponse]]: ...
-
-    @_abc_1.abstractmethod
-    def ApplyConfigSnapshot(
-        self,
-        request: _common_pb2.ApplyConfigSnapshotRequest,
-        context: _ServicerContext,
-    ) -> _typing.Union[_common_pb2.ApplyConfigSnapshotResponse, _abc.Awaitable[_common_pb2.ApplyConfigSnapshotResponse]]: ...
 
     @_abc_1.abstractmethod
     def GetMetrics(

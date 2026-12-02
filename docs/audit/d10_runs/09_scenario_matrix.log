@@ -1,0 +1,622 @@
+FFFFFF                                                                   [100%]
+=================================== FAILURES ===================================
+_______ test_physical_scenario_reaches_all_three_actual_outlets[E2E-01] ________
+
+live_e2e = {'business_project': 'windhub-d12-business-test', 'capacity': {'100': {'device_count': 100, 'drain_timeout_s': 180, 'd...g-test-configuration-1', 'endpoint': '127.0.0.1:50051', 'expected_revision': '1', 'schema_version': '1.0.0', ...}, ...}
+evidence_dir = PosixPath('/tmp/windhub-d12-evidence-run1/d10-run-fullchain-20261202a/test_scenario_matrix')
+case_id = 'E2E-01'
+
+    @pytest.mark.parametrize("case_id", SCENARIOS)
+    def test_physical_scenario_reaches_all_three_actual_outlets(
+        live_e2e: dict[str, Any], evidence_dir: Path, case_id: str
+    ) -> None:
+        cases = live_e2e["scenarios"]
+        assert isinstance(cases, dict) and case_id in cases, (
+            f"BLOCKED: missing E2E scenario {case_id} from approved isolated deployment"
+        )
+        case = cases[case_id]
+        assert isinstance(case["scenario_id"], str) and case["scenario_id"]
+        assert isinstance(case["input_updates"], list), case_id
+        if case_id in {"E2E-01", "E2E-02", "E2E-03", "E2E-04"}:
+            assert case["input_updates"], f"{case_id} requires actual physical input excitation"
+        config = {**live_e2e, **case["endpoints"]}
+        source = {**live_e2e["generator"], **case["source"]}
+        config["generator"] = source
+        assert source["device_id"] == config["storage"]["device_id"]
+        assert source["point_id"] == config["storage"]["point_id"]
+        docker_inspect(source["container"], live_e2e["business_project"])
+        docker_inspect(config["storage"]["container"], live_e2e["business_project"])
+        for service in ("nats", "kafka", "redis", "tdengine"):
+            docker_inspect(config[service]["container"], live_e2e["infrastructure_project"])
+        docker_inspect(config["dcems"]["db_container"], config["dcems"]["compose_project"])
+        metadata = ((
+            "authorization", f"Bearer {require_token(source['token_env'])}"
+        ),)
+        begun = datetime.now(UTC)
+        with grpc.insecure_channel(source["endpoint"]) as channel:
+            stub = dg_rpc.DataGeneratorServiceStub(channel)
+            started = stub.StartGeneration(
+                dg.StartGenerationRequest(scenario_id=case["scenario_id"]),
+                metadata=metadata, timeout=20,
+            )
+            assert started.accepted and started.generation_id
+            try:
+>               commands = _actuate_input(
+                    stub, generation_id=started.generation_id,
+                    case=case, metadata=metadata,
+                )
+
+tests/current_e2e/test_scenario_matrix.py:114: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/current_e2e/test_scenario_matrix.py:46: in _actuate_input
+    reply = stub.UpdateVariables(
+../miniconda3/envs/wind-hub/lib/python3.11/site-packages/grpc/_channel.py:1168: in __call__
+    return _end_unary_response_blocking(state, call, False, None)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+state = <grpc._channel._RPCState object at 0x79c771f1d990>
+call = <grpc._cython.cygrpc.SegregatedCall object at 0x79c771f1e0c0>
+with_call = False, deadline = None
+
+    def _end_unary_response_blocking(
+        state: _RPCState,
+        call: cygrpc.SegregatedCall,
+        with_call: bool,
+        deadline: Optional[float],
+    ) -> Union[ResponseType, Tuple[ResponseType, grpc.Call]]:
+        if state.code is grpc.StatusCode.OK:
+            if with_call:
+                rendezvous = _MultiThreadedRendezvous(state, call, None, deadline)
+                return state.response, rendezvous
+            return state.response
+>       raise _InactiveRpcError(state)  # pytype: disable=not-instantiable
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       grpc._channel._InactiveRpcError: <_InactiveRpcError of RPC that terminated with:
+E       	status = StatusCode.PERMISSION_DENIED
+E       	details = "caller lacks permission"
+E       	debug_error_string = "PERMISSION_DENIED:caller lacks permission"
+E       >
+
+../miniconda3/envs/wind-hub/lib/python3.11/site-packages/grpc/_channel.py:999: _InactiveRpcError
+_______ test_physical_scenario_reaches_all_three_actual_outlets[E2E-02] ________
+
+live_e2e = {'business_project': 'windhub-d12-business-test', 'capacity': {'100': {'device_count': 100, 'drain_timeout_s': 180, 'd...g-test-configuration-1', 'endpoint': '127.0.0.1:50051', 'expected_revision': '1', 'schema_version': '1.0.0', ...}, ...}
+evidence_dir = PosixPath('/tmp/windhub-d12-evidence-run1/d10-run-fullchain-20261202a/test_scenario_matrix')
+case_id = 'E2E-02'
+
+    @pytest.mark.parametrize("case_id", SCENARIOS)
+    def test_physical_scenario_reaches_all_three_actual_outlets(
+        live_e2e: dict[str, Any], evidence_dir: Path, case_id: str
+    ) -> None:
+        cases = live_e2e["scenarios"]
+        assert isinstance(cases, dict) and case_id in cases, (
+            f"BLOCKED: missing E2E scenario {case_id} from approved isolated deployment"
+        )
+        case = cases[case_id]
+        assert isinstance(case["scenario_id"], str) and case["scenario_id"]
+        assert isinstance(case["input_updates"], list), case_id
+        if case_id in {"E2E-01", "E2E-02", "E2E-03", "E2E-04"}:
+            assert case["input_updates"], f"{case_id} requires actual physical input excitation"
+        config = {**live_e2e, **case["endpoints"]}
+        source = {**live_e2e["generator"], **case["source"]}
+        config["generator"] = source
+        assert source["device_id"] == config["storage"]["device_id"]
+        assert source["point_id"] == config["storage"]["point_id"]
+        docker_inspect(source["container"], live_e2e["business_project"])
+        docker_inspect(config["storage"]["container"], live_e2e["business_project"])
+        for service in ("nats", "kafka", "redis", "tdengine"):
+            docker_inspect(config[service]["container"], live_e2e["infrastructure_project"])
+        docker_inspect(config["dcems"]["db_container"], config["dcems"]["compose_project"])
+        metadata = ((
+            "authorization", f"Bearer {require_token(source['token_env'])}"
+        ),)
+        begun = datetime.now(UTC)
+        with grpc.insecure_channel(source["endpoint"]) as channel:
+            stub = dg_rpc.DataGeneratorServiceStub(channel)
+            started = stub.StartGeneration(
+                dg.StartGenerationRequest(scenario_id=case["scenario_id"]),
+                metadata=metadata, timeout=20,
+            )
+            assert started.accepted and started.generation_id
+            try:
+>               commands = _actuate_input(
+                    stub, generation_id=started.generation_id,
+                    case=case, metadata=metadata,
+                )
+
+tests/current_e2e/test_scenario_matrix.py:114: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/current_e2e/test_scenario_matrix.py:46: in _actuate_input
+    reply = stub.UpdateVariables(
+../miniconda3/envs/wind-hub/lib/python3.11/site-packages/grpc/_channel.py:1168: in __call__
+    return _end_unary_response_blocking(state, call, False, None)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+state = <grpc._channel._RPCState object at 0x79c771e3d3d0>
+call = <grpc._cython.cygrpc.SegregatedCall object at 0x79c771e3ca80>
+with_call = False, deadline = None
+
+    def _end_unary_response_blocking(
+        state: _RPCState,
+        call: cygrpc.SegregatedCall,
+        with_call: bool,
+        deadline: Optional[float],
+    ) -> Union[ResponseType, Tuple[ResponseType, grpc.Call]]:
+        if state.code is grpc.StatusCode.OK:
+            if with_call:
+                rendezvous = _MultiThreadedRendezvous(state, call, None, deadline)
+                return state.response, rendezvous
+            return state.response
+>       raise _InactiveRpcError(state)  # pytype: disable=not-instantiable
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       grpc._channel._InactiveRpcError: <_InactiveRpcError of RPC that terminated with:
+E       	status = StatusCode.PERMISSION_DENIED
+E       	details = "caller lacks permission"
+E       	debug_error_string = "PERMISSION_DENIED:caller lacks permission"
+E       >
+
+../miniconda3/envs/wind-hub/lib/python3.11/site-packages/grpc/_channel.py:999: _InactiveRpcError
+_______ test_physical_scenario_reaches_all_three_actual_outlets[E2E-03] ________
+
+live_e2e = {'business_project': 'windhub-d12-business-test', 'capacity': {'100': {'device_count': 100, 'drain_timeout_s': 180, 'd...g-test-configuration-1', 'endpoint': '127.0.0.1:50051', 'expected_revision': '1', 'schema_version': '1.0.0', ...}, ...}
+evidence_dir = PosixPath('/tmp/windhub-d12-evidence-run1/d10-run-fullchain-20261202a/test_scenario_matrix')
+case_id = 'E2E-03'
+
+    @pytest.mark.parametrize("case_id", SCENARIOS)
+    def test_physical_scenario_reaches_all_three_actual_outlets(
+        live_e2e: dict[str, Any], evidence_dir: Path, case_id: str
+    ) -> None:
+        cases = live_e2e["scenarios"]
+        assert isinstance(cases, dict) and case_id in cases, (
+            f"BLOCKED: missing E2E scenario {case_id} from approved isolated deployment"
+        )
+        case = cases[case_id]
+        assert isinstance(case["scenario_id"], str) and case["scenario_id"]
+        assert isinstance(case["input_updates"], list), case_id
+        if case_id in {"E2E-01", "E2E-02", "E2E-03", "E2E-04"}:
+            assert case["input_updates"], f"{case_id} requires actual physical input excitation"
+        config = {**live_e2e, **case["endpoints"]}
+        source = {**live_e2e["generator"], **case["source"]}
+        config["generator"] = source
+        assert source["device_id"] == config["storage"]["device_id"]
+        assert source["point_id"] == config["storage"]["point_id"]
+        docker_inspect(source["container"], live_e2e["business_project"])
+        docker_inspect(config["storage"]["container"], live_e2e["business_project"])
+        for service in ("nats", "kafka", "redis", "tdengine"):
+            docker_inspect(config[service]["container"], live_e2e["infrastructure_project"])
+        docker_inspect(config["dcems"]["db_container"], config["dcems"]["compose_project"])
+        metadata = ((
+            "authorization", f"Bearer {require_token(source['token_env'])}"
+        ),)
+        begun = datetime.now(UTC)
+        with grpc.insecure_channel(source["endpoint"]) as channel:
+            stub = dg_rpc.DataGeneratorServiceStub(channel)
+            started = stub.StartGeneration(
+                dg.StartGenerationRequest(scenario_id=case["scenario_id"]),
+                metadata=metadata, timeout=20,
+            )
+            assert started.accepted and started.generation_id
+            try:
+>               commands = _actuate_input(
+                    stub, generation_id=started.generation_id,
+                    case=case, metadata=metadata,
+                )
+
+tests/current_e2e/test_scenario_matrix.py:114: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/current_e2e/test_scenario_matrix.py:46: in _actuate_input
+    reply = stub.UpdateVariables(
+../miniconda3/envs/wind-hub/lib/python3.11/site-packages/grpc/_channel.py:1168: in __call__
+    return _end_unary_response_blocking(state, call, False, None)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+state = <grpc._channel._RPCState object at 0x79c771e7d3d0>
+call = <grpc._cython.cygrpc.SegregatedCall object at 0x79c772033680>
+with_call = False, deadline = None
+
+    def _end_unary_response_blocking(
+        state: _RPCState,
+        call: cygrpc.SegregatedCall,
+        with_call: bool,
+        deadline: Optional[float],
+    ) -> Union[ResponseType, Tuple[ResponseType, grpc.Call]]:
+        if state.code is grpc.StatusCode.OK:
+            if with_call:
+                rendezvous = _MultiThreadedRendezvous(state, call, None, deadline)
+                return state.response, rendezvous
+            return state.response
+>       raise _InactiveRpcError(state)  # pytype: disable=not-instantiable
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       grpc._channel._InactiveRpcError: <_InactiveRpcError of RPC that terminated with:
+E       	status = StatusCode.PERMISSION_DENIED
+E       	details = "caller lacks permission"
+E       	debug_error_string = "PERMISSION_DENIED:caller lacks permission"
+E       >
+
+../miniconda3/envs/wind-hub/lib/python3.11/site-packages/grpc/_channel.py:999: _InactiveRpcError
+_______ test_physical_scenario_reaches_all_three_actual_outlets[E2E-04] ________
+
+live_e2e = {'business_project': 'windhub-d12-business-test', 'capacity': {'100': {'device_count': 100, 'drain_timeout_s': 180, 'd...g-test-configuration-1', 'endpoint': '127.0.0.1:50051', 'expected_revision': '1', 'schema_version': '1.0.0', ...}, ...}
+evidence_dir = PosixPath('/tmp/windhub-d12-evidence-run1/d10-run-fullchain-20261202a/test_scenario_matrix')
+case_id = 'E2E-04'
+
+    @pytest.mark.parametrize("case_id", SCENARIOS)
+    def test_physical_scenario_reaches_all_three_actual_outlets(
+        live_e2e: dict[str, Any], evidence_dir: Path, case_id: str
+    ) -> None:
+        cases = live_e2e["scenarios"]
+        assert isinstance(cases, dict) and case_id in cases, (
+            f"BLOCKED: missing E2E scenario {case_id} from approved isolated deployment"
+        )
+        case = cases[case_id]
+        assert isinstance(case["scenario_id"], str) and case["scenario_id"]
+        assert isinstance(case["input_updates"], list), case_id
+        if case_id in {"E2E-01", "E2E-02", "E2E-03", "E2E-04"}:
+            assert case["input_updates"], f"{case_id} requires actual physical input excitation"
+        config = {**live_e2e, **case["endpoints"]}
+        source = {**live_e2e["generator"], **case["source"]}
+        config["generator"] = source
+        assert source["device_id"] == config["storage"]["device_id"]
+        assert source["point_id"] == config["storage"]["point_id"]
+        docker_inspect(source["container"], live_e2e["business_project"])
+        docker_inspect(config["storage"]["container"], live_e2e["business_project"])
+        for service in ("nats", "kafka", "redis", "tdengine"):
+            docker_inspect(config[service]["container"], live_e2e["infrastructure_project"])
+        docker_inspect(config["dcems"]["db_container"], config["dcems"]["compose_project"])
+        metadata = ((
+            "authorization", f"Bearer {require_token(source['token_env'])}"
+        ),)
+        begun = datetime.now(UTC)
+        with grpc.insecure_channel(source["endpoint"]) as channel:
+            stub = dg_rpc.DataGeneratorServiceStub(channel)
+            started = stub.StartGeneration(
+                dg.StartGenerationRequest(scenario_id=case["scenario_id"]),
+                metadata=metadata, timeout=20,
+            )
+            assert started.accepted and started.generation_id
+            try:
+>               commands = _actuate_input(
+                    stub, generation_id=started.generation_id,
+                    case=case, metadata=metadata,
+                )
+
+tests/current_e2e/test_scenario_matrix.py:114: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/current_e2e/test_scenario_matrix.py:46: in _actuate_input
+    reply = stub.UpdateVariables(
+../miniconda3/envs/wind-hub/lib/python3.11/site-packages/grpc/_channel.py:1168: in __call__
+    return _end_unary_response_blocking(state, call, False, None)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+state = <grpc._channel._RPCState object at 0x79c7720450d0>
+call = <grpc._cython.cygrpc.SegregatedCall object at 0x79c771fa6a40>
+with_call = False, deadline = None
+
+    def _end_unary_response_blocking(
+        state: _RPCState,
+        call: cygrpc.SegregatedCall,
+        with_call: bool,
+        deadline: Optional[float],
+    ) -> Union[ResponseType, Tuple[ResponseType, grpc.Call]]:
+        if state.code is grpc.StatusCode.OK:
+            if with_call:
+                rendezvous = _MultiThreadedRendezvous(state, call, None, deadline)
+                return state.response, rendezvous
+            return state.response
+>       raise _InactiveRpcError(state)  # pytype: disable=not-instantiable
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       grpc._channel._InactiveRpcError: <_InactiveRpcError of RPC that terminated with:
+E       	status = StatusCode.PERMISSION_DENIED
+E       	details = "caller lacks permission"
+E       	debug_error_string = "PERMISSION_DENIED:caller lacks permission"
+E       >
+
+../miniconda3/envs/wind-hub/lib/python3.11/site-packages/grpc/_channel.py:999: _InactiveRpcError
+_______ test_physical_scenario_reaches_all_three_actual_outlets[E2E-05] ________
+
+live_e2e = {'business_project': 'windhub-d12-business-test', 'capacity': {'100': {'device_count': 100, 'drain_timeout_s': 180, 'd...g-test-configuration-1', 'endpoint': '127.0.0.1:50051', 'expected_revision': '1', 'schema_version': '1.0.0', ...}, ...}
+evidence_dir = PosixPath('/tmp/windhub-d12-evidence-run1/d10-run-fullchain-20261202a/test_scenario_matrix')
+case_id = 'E2E-05'
+
+    @pytest.mark.parametrize("case_id", SCENARIOS)
+    def test_physical_scenario_reaches_all_three_actual_outlets(
+        live_e2e: dict[str, Any], evidence_dir: Path, case_id: str
+    ) -> None:
+        cases = live_e2e["scenarios"]
+        assert isinstance(cases, dict) and case_id in cases, (
+            f"BLOCKED: missing E2E scenario {case_id} from approved isolated deployment"
+        )
+        case = cases[case_id]
+        assert isinstance(case["scenario_id"], str) and case["scenario_id"]
+        assert isinstance(case["input_updates"], list), case_id
+        if case_id in {"E2E-01", "E2E-02", "E2E-03", "E2E-04"}:
+            assert case["input_updates"], f"{case_id} requires actual physical input excitation"
+        config = {**live_e2e, **case["endpoints"]}
+        source = {**live_e2e["generator"], **case["source"]}
+        config["generator"] = source
+        assert source["device_id"] == config["storage"]["device_id"]
+        assert source["point_id"] == config["storage"]["point_id"]
+        docker_inspect(source["container"], live_e2e["business_project"])
+        docker_inspect(config["storage"]["container"], live_e2e["business_project"])
+        for service in ("nats", "kafka", "redis", "tdengine"):
+            docker_inspect(config[service]["container"], live_e2e["infrastructure_project"])
+        docker_inspect(config["dcems"]["db_container"], config["dcems"]["compose_project"])
+        metadata = ((
+            "authorization", f"Bearer {require_token(source['token_env'])}"
+        ),)
+        begun = datetime.now(UTC)
+        with grpc.insecure_channel(source["endpoint"]) as channel:
+            stub = dg_rpc.DataGeneratorServiceStub(channel)
+            started = stub.StartGeneration(
+                dg.StartGenerationRequest(scenario_id=case["scenario_id"]),
+                metadata=metadata, timeout=20,
+            )
+            assert started.accepted and started.generation_id
+            try:
+                commands = _actuate_input(
+                    stub, generation_id=started.generation_id,
+                    case=case, metadata=metadata,
+                )
+                # A pre-stimulus sample cannot prove the effect of this scenario.
+                stimulus_completed_at = datetime.now(UTC)
+                deadline = time.monotonic() + 120
+                matched: dict[str, Any] | None = None
+                outlets: dict[str, list[dict[str, Any]]] = {}
+                while time.monotonic() < deadline:
+                    truth = [
+                        sample for sample in _truth(source, started.generation_id, begun)
+                        if sample["time"] >= stimulus_completed_at
+                    ]
+                    if truth:
+>                       outlets = _outlets(
+                            config, begun - timedelta(seconds=2),
+                            begun + timedelta(minutes=5),
+                        )
+
+tests/current_e2e/test_scenario_matrix.py:129: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/current_e2e/test_full_chain_fault.py:56: in _outlets
+    "dcems": _dcems(config["dcems"]),
+             ^^^^^^^^^^^^^^^^^^^^^^^
+tests/current_e2e/test_three_exit.py:119: in _dcems
+    result = subprocess.run(
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+input = None, capture_output = True, timeout = 30, check = True
+popenargs = (['docker', 'exec', '-e', 'PGPASSWORD', 'windhub-d12-dcems-live-dc-ems-db-1', 'psql', ...],)
+kwargs = {'env': {'AI_AGENT': 'claude-code_2-1-334_agent', 'ANTHROPIC_AUTH_TOKEN': 'tp-cw0ag4wpc8m35gh8lsoebp596kh866git1bah44k...imo.com/anthropic', 'ANTHROPIC_DEFAULT_HAIKU_MODEL': 'mimo-v2.6-flash', ...}, 'stderr': -1, 'stdout': -1, 'text': True}
+process = <Popen: returncode: 1 args: ['docker', 'exec', '-e', 'PGPASSWORD', 'windhub-...>
+stdout = ''
+stderr = 'ERROR:  relation "ems_measurement" does not exist\nLINE 1: ...point_id, sample_time, actual_value, quality FROM ems_measur...\n                                                             ^\n'
+retcode = 1
+
+    def run(*popenargs,
+            input=None, capture_output=False, timeout=None, check=False, **kwargs):
+        """Run command with arguments and return a CompletedProcess instance.
+    
+        The returned instance will have attributes args, returncode, stdout and
+        stderr. By default, stdout and stderr are not captured, and those attributes
+        will be None. Pass stdout=PIPE and/or stderr=PIPE in order to capture them,
+        or pass capture_output=True to capture both.
+    
+        If check is True and the exit code was non-zero, it raises a
+        CalledProcessError. The CalledProcessError object will have the return code
+        in the returncode attribute, and output & stderr attributes if those streams
+        were captured.
+    
+        If timeout is given, and the process takes too long, a TimeoutExpired
+        exception will be raised.
+    
+        There is an optional argument "input", allowing you to
+        pass bytes or a string to the subprocess's stdin.  If you use this argument
+        you may not also use the Popen constructor's "stdin" argument, as
+        it will be used internally.
+    
+        By default, all communication is in bytes, and therefore any "input" should
+        be bytes, and the stdout and stderr will be bytes. If in text mode, any
+        "input" should be a string, and stdout and stderr will be strings decoded
+        according to locale encoding, or by "encoding" if set. Text mode is
+        triggered by setting any of text, encoding, errors or universal_newlines.
+    
+        The other arguments are the same as for the Popen constructor.
+        """
+        if input is not None:
+            if kwargs.get('stdin') is not None:
+                raise ValueError('stdin and input arguments may not both be used.')
+            kwargs['stdin'] = PIPE
+    
+        if capture_output:
+            if kwargs.get('stdout') is not None or kwargs.get('stderr') is not None:
+                raise ValueError('stdout and stderr arguments may not be used '
+                                 'with capture_output.')
+            kwargs['stdout'] = PIPE
+            kwargs['stderr'] = PIPE
+    
+        with Popen(*popenargs, **kwargs) as process:
+            try:
+                stdout, stderr = process.communicate(input, timeout=timeout)
+            except TimeoutExpired as exc:
+                process.kill()
+                if _mswindows:
+                    # Windows accumulates the output in a single blocking
+                    # read() call run on child threads, with the timeout
+                    # being done in a join() on those threads.  communicate()
+                    # _after_ kill() is required to collect that and add it
+                    # to the exception.
+                    exc.stdout, exc.stderr = process.communicate()
+                else:
+                    # POSIX _communicate already populated the output so
+                    # far into the TimeoutExpired exception.
+                    process.wait()
+                raise
+            except:  # Including KeyboardInterrupt, communicate handled that.
+                process.kill()
+                # We don't call process.wait() as .__exit__ does that for us.
+                raise
+            retcode = process.poll()
+            if check and retcode:
+>               raise CalledProcessError(retcode, process.args,
+                                         output=stdout, stderr=stderr)
+E               subprocess.CalledProcessError: Command '['docker', 'exec', '-e', 'PGPASSWORD', 'windhub-d12-dcems-live-dc-ems-db-1', 'psql', '-X', '-A', '-t', '-F', '\t', '-U', 'postgres', '-d', 'ems', '-c', "SELECT device_id, point_id, sample_time, actual_value, quality FROM ems_measurement WHERE device_id = 'WTG_SIM01' AND point_id = 'sim_active_power__wtg_sim'"]' returned non-zero exit status 1.
+
+../miniconda3/envs/wind-hub/lib/python3.11/subprocess.py:571: CalledProcessError
+_______ test_physical_scenario_reaches_all_three_actual_outlets[E2E-06] ________
+
+live_e2e = {'business_project': 'windhub-d12-business-test', 'capacity': {'100': {'device_count': 100, 'drain_timeout_s': 180, 'd...g-test-configuration-1', 'endpoint': '127.0.0.1:50051', 'expected_revision': '1', 'schema_version': '1.0.0', ...}, ...}
+evidence_dir = PosixPath('/tmp/windhub-d12-evidence-run1/d10-run-fullchain-20261202a/test_scenario_matrix')
+case_id = 'E2E-06'
+
+    @pytest.mark.parametrize("case_id", SCENARIOS)
+    def test_physical_scenario_reaches_all_three_actual_outlets(
+        live_e2e: dict[str, Any], evidence_dir: Path, case_id: str
+    ) -> None:
+        cases = live_e2e["scenarios"]
+        assert isinstance(cases, dict) and case_id in cases, (
+            f"BLOCKED: missing E2E scenario {case_id} from approved isolated deployment"
+        )
+        case = cases[case_id]
+        assert isinstance(case["scenario_id"], str) and case["scenario_id"]
+        assert isinstance(case["input_updates"], list), case_id
+        if case_id in {"E2E-01", "E2E-02", "E2E-03", "E2E-04"}:
+            assert case["input_updates"], f"{case_id} requires actual physical input excitation"
+        config = {**live_e2e, **case["endpoints"]}
+        source = {**live_e2e["generator"], **case["source"]}
+        config["generator"] = source
+        assert source["device_id"] == config["storage"]["device_id"]
+        assert source["point_id"] == config["storage"]["point_id"]
+        docker_inspect(source["container"], live_e2e["business_project"])
+        docker_inspect(config["storage"]["container"], live_e2e["business_project"])
+        for service in ("nats", "kafka", "redis", "tdengine"):
+            docker_inspect(config[service]["container"], live_e2e["infrastructure_project"])
+        docker_inspect(config["dcems"]["db_container"], config["dcems"]["compose_project"])
+        metadata = ((
+            "authorization", f"Bearer {require_token(source['token_env'])}"
+        ),)
+        begun = datetime.now(UTC)
+        with grpc.insecure_channel(source["endpoint"]) as channel:
+            stub = dg_rpc.DataGeneratorServiceStub(channel)
+            started = stub.StartGeneration(
+                dg.StartGenerationRequest(scenario_id=case["scenario_id"]),
+                metadata=metadata, timeout=20,
+            )
+            assert started.accepted and started.generation_id
+            try:
+                commands = _actuate_input(
+                    stub, generation_id=started.generation_id,
+                    case=case, metadata=metadata,
+                )
+                # A pre-stimulus sample cannot prove the effect of this scenario.
+                stimulus_completed_at = datetime.now(UTC)
+                deadline = time.monotonic() + 120
+                matched: dict[str, Any] | None = None
+                outlets: dict[str, list[dict[str, Any]]] = {}
+                while time.monotonic() < deadline:
+                    truth = [
+                        sample for sample in _truth(source, started.generation_id, begun)
+                        if sample["time"] >= stimulus_completed_at
+                    ]
+                    if truth:
+>                       outlets = _outlets(
+                            config, begun - timedelta(seconds=2),
+                            begun + timedelta(minutes=5),
+                        )
+
+tests/current_e2e/test_scenario_matrix.py:129: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/current_e2e/test_full_chain_fault.py:56: in _outlets
+    "dcems": _dcems(config["dcems"]),
+             ^^^^^^^^^^^^^^^^^^^^^^^
+tests/current_e2e/test_three_exit.py:119: in _dcems
+    result = subprocess.run(
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+input = None, capture_output = True, timeout = 30, check = True
+popenargs = (['docker', 'exec', '-e', 'PGPASSWORD', 'windhub-d12-dcems-live-dc-ems-db-1', 'psql', ...],)
+kwargs = {'env': {'AI_AGENT': 'claude-code_2-1-334_agent', 'ANTHROPIC_AUTH_TOKEN': 'tp-cw0ag4wpc8m35gh8lsoebp596kh866git1bah44k...imo.com/anthropic', 'ANTHROPIC_DEFAULT_HAIKU_MODEL': 'mimo-v2.6-flash', ...}, 'stderr': -1, 'stdout': -1, 'text': True}
+process = <Popen: returncode: 1 args: ['docker', 'exec', '-e', 'PGPASSWORD', 'windhub-...>
+stdout = ''
+stderr = 'ERROR:  relation "ems_measurement" does not exist\nLINE 1: ...point_id, sample_time, actual_value, quality FROM ems_measur...\n                                                             ^\n'
+retcode = 1
+
+    def run(*popenargs,
+            input=None, capture_output=False, timeout=None, check=False, **kwargs):
+        """Run command with arguments and return a CompletedProcess instance.
+    
+        The returned instance will have attributes args, returncode, stdout and
+        stderr. By default, stdout and stderr are not captured, and those attributes
+        will be None. Pass stdout=PIPE and/or stderr=PIPE in order to capture them,
+        or pass capture_output=True to capture both.
+    
+        If check is True and the exit code was non-zero, it raises a
+        CalledProcessError. The CalledProcessError object will have the return code
+        in the returncode attribute, and output & stderr attributes if those streams
+        were captured.
+    
+        If timeout is given, and the process takes too long, a TimeoutExpired
+        exception will be raised.
+    
+        There is an optional argument "input", allowing you to
+        pass bytes or a string to the subprocess's stdin.  If you use this argument
+        you may not also use the Popen constructor's "stdin" argument, as
+        it will be used internally.
+    
+        By default, all communication is in bytes, and therefore any "input" should
+        be bytes, and the stdout and stderr will be bytes. If in text mode, any
+        "input" should be a string, and stdout and stderr will be strings decoded
+        according to locale encoding, or by "encoding" if set. Text mode is
+        triggered by setting any of text, encoding, errors or universal_newlines.
+    
+        The other arguments are the same as for the Popen constructor.
+        """
+        if input is not None:
+            if kwargs.get('stdin') is not None:
+                raise ValueError('stdin and input arguments may not both be used.')
+            kwargs['stdin'] = PIPE
+    
+        if capture_output:
+            if kwargs.get('stdout') is not None or kwargs.get('stderr') is not None:
+                raise ValueError('stdout and stderr arguments may not be used '
+                                 'with capture_output.')
+            kwargs['stdout'] = PIPE
+            kwargs['stderr'] = PIPE
+    
+        with Popen(*popenargs, **kwargs) as process:
+            try:
+                stdout, stderr = process.communicate(input, timeout=timeout)
+            except TimeoutExpired as exc:
+                process.kill()
+                if _mswindows:
+                    # Windows accumulates the output in a single blocking
+                    # read() call run on child threads, with the timeout
+                    # being done in a join() on those threads.  communicate()
+                    # _after_ kill() is required to collect that and add it
+                    # to the exception.
+                    exc.stdout, exc.stderr = process.communicate()
+                else:
+                    # POSIX _communicate already populated the output so
+                    # far into the TimeoutExpired exception.
+                    process.wait()
+                raise
+            except:  # Including KeyboardInterrupt, communicate handled that.
+                process.kill()
+                # We don't call process.wait() as .__exit__ does that for us.
+                raise
+            retcode = process.poll()
+            if check and retcode:
+>               raise CalledProcessError(retcode, process.args,
+                                         output=stdout, stderr=stderr)
+E               subprocess.CalledProcessError: Command '['docker', 'exec', '-e', 'PGPASSWORD', 'windhub-d12-dcems-live-dc-ems-db-1', 'psql', '-X', '-A', '-t', '-F', '\t', '-U', 'postgres', '-d', 'ems', '-c', "SELECT device_id, point_id, sample_time, actual_value, quality FROM ems_measurement WHERE device_id = 'WTG_SIM01' AND point_id = 'sim_active_power__wtg_sim'"]' returned non-zero exit status 1.
+
+../miniconda3/envs/wind-hub/lib/python3.11/subprocess.py:571: CalledProcessError
+=========================== short test summary info ============================
+FAILED tests/current_e2e/test_scenario_matrix.py::test_physical_scenario_reaches_all_three_actual_outlets[E2E-01]
+FAILED tests/current_e2e/test_scenario_matrix.py::test_physical_scenario_reaches_all_three_actual_outlets[E2E-02]
+FAILED tests/current_e2e/test_scenario_matrix.py::test_physical_scenario_reaches_all_three_actual_outlets[E2E-03]
+FAILED tests/current_e2e/test_scenario_matrix.py::test_physical_scenario_reaches_all_three_actual_outlets[E2E-04]
+FAILED tests/current_e2e/test_scenario_matrix.py::test_physical_scenario_reaches_all_three_actual_outlets[E2E-05]
+FAILED tests/current_e2e/test_scenario_matrix.py::test_physical_scenario_reaches_all_three_actual_outlets[E2E-06]
+6 failed in 35.70s

@@ -1,0 +1,158 @@
+"""Commander process using typed Configuration and the existing durable command core."""
+
+from __future__ import annotations
+
+import asyncio
+import hmac
+import logging
+import os
+import signal
+from datetime import UTC, datetime
+
+import grpc
+
+from commander.application.runtime_config import commander_plan
+from commander.assembly import build_current_commander
+from commander.infrastructure.adapters.inbound.grpc.service import (
+    CommanderCommonService,
+    CommanderConfigControl,
+)
+from commander.infrastructure.adapters.inbound.grpc.server import (
+    CommanderRpc,
+    _Authorized,
+)
+from contracts import commander_pb2_grpc, common_pb2_grpc
+from contracts import configuration_pb2 as config_pb
+from contracts import service_config_control_pb2_grpc
+from core.application.runtime_reload import (
+    EffectiveConfiguration,
+    RestartRequired,
+    RuntimeReloadManager,
+)
+from core.infrastructure.runtime_config import (
+    CurrentRuntimeConfig,
+    RuntimeBootstrap,
+    get_runtime_config,
+)
+
+
+_LOG = logging.getLogger(__name__)
+
+
+def _permissions() -> dict[str, tuple[str, frozenset[str]]]:
+    """Bind a distinct token to each fixed Commander caller role."""
+    roles = (
+        ("cli", "WIND_HUB_COMMANDER_CLI_TOKEN", ("query", "reload")),
+        ("gateway", "WIND_HUB_COMMANDER_GATEWAY_TOKEN", ("query", "control")),
+    )
+    result: dict[str, tuple[str, frozenset[str]]] = {}
+    for caller, reference, grants in roles:
+        token = os.environ.get(reference, "")
+        if (
+            len(token) < 32 or not token.isascii()
+            or any(not 33 <= ord(character) <= 126 for character in token)
+        ):
+            raise ValueError(f"Commander role Bearer token is missing: {reference}")
+        if any(hmac.compare_digest(token, previous) for previous in result):
+            raise ValueError("Commander Bearer role tokens must be unique")
+        result[token] = caller, frozenset(grants)
+    return result
+
+
+async def serve() -> None:
+    bootstrap = RuntimeBootstrap.from_environment()
+    initial = await get_runtime_config(bootstrap, config_pb.SERVICE_COMMANDER)
+    plan = commander_plan(initial)
+    service, _typed_manager = build_current_commander(initial)
+    permissions = _permissions()
+
+    async def fetch() -> CurrentRuntimeConfig:
+        return await get_runtime_config(bootstrap, config_pb.SERVICE_COMMANDER)
+
+    async def prepare(source: CurrentRuntimeConfig) -> object:
+        commander_plan(source)
+        # Existing authorized commands and journal are pinned to an exact
+        # generation; no unproven partial control route updates are allowed.
+        raise RestartRequired(
+            "Commander Task, protocol and command-route changes require restart"
+        )
+
+    async def activate(_candidate: object) -> None:
+        raise AssertionError("in-place Commander control-route switch is not enabled")
+
+    async def discard(_candidate: object) -> None:
+        return None
+
+    async def close_old(_previous: object) -> None:
+        return None
+
+    manager: RuntimeReloadManager[object] = RuntimeReloadManager(
+        EffectiveConfiguration(
+            source=initial, resource=plan, loaded_at=datetime.now(UTC),
+        ),
+        fetch=fetch,
+        prepare=prepare,
+        activate=activate,
+        discard=discard,
+        close_old=close_old,
+    )
+
+    boundary = _Authorized(service, permissions)
+    max_rpcs = int(dict(plan.settings)["max_active_rpcs"])
+    server = grpc.aio.server(maximum_concurrent_rpcs=max_rpcs)
+    commander_pb2_grpc.add_CommanderServiceServicer_to_server(
+        CommanderRpc(boundary), server
+    )
+    common_pb2_grpc.add_CommonServiceServicer_to_server(
+        CommanderCommonService(boundary, manager, bootstrap.service_id), server
+    )
+    service_config_control_pb2_grpc.add_ServiceConfigControlServicer_to_server(
+        CommanderConfigControl(boundary, manager), server
+    )
+    host = initial.config.commander.service.bind_host
+    port = initial.config.commander.service.port
+    address = f"[{host}]:{port}" if ":" in host else f"{host}:{port}"
+    if server.add_insecure_port(address) == 0:
+        raise RuntimeError("Commander cannot bind the management endpoint")
+
+    stop = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    for signum in (signal.SIGTERM, signal.SIGINT):
+        loop.add_signal_handler(signum, stop.set)
+    service_started = False
+    grpc_started = False
+    try:
+        await service.start()
+        service_started = True
+        service.enable_startup_fencing()
+        # This generation routes all enabled devices through the authorized
+        # Gateway session. Native direct device control requires an independent
+        # isolation proof and remains unavailable here.
+        if service.startup_native_devices():
+            raise RuntimeError("unfenced native control is forbidden")
+        service.require_all_startup_fences()
+        await server.start()
+        grpc_started = True
+        _LOG.info("Commander started with durable journal: %s", bootstrap.service_id)
+        await stop.wait()
+    finally:
+        if grpc_started:
+            await server.stop(grace=5)
+        if service_started:
+            unresolved = await service.stop()
+            if unresolved:
+                _LOG.error("Commander has unresolved in-flight device I/O: %s", unresolved)
+
+
+def main() -> int:
+    logging.basicConfig(level=logging.INFO)
+    try:
+        asyncio.run(serve())
+    except (ValueError, OSError, RuntimeError, grpc.RpcError) as exc:
+        _LOG.error("Commander startup/operation failed: %s", exc)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

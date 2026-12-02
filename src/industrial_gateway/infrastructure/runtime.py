@@ -8,6 +8,8 @@ from industrial_gateway.application.forwarding import ForwardRecord
 from industrial_gateway.application.ports.runtime import ResolvedGatewayPort, ResolvedServerPort
 from industrial_gateway.application.runtime import GatewayApplicationRuntime
 from industrial_gateway.application.variable_store import Scalar, VariableStore
+from industrial_gateway.infrastructure.adapters.inbound.ads.server import DeviceAdsServer
+from industrial_gateway.infrastructure.adapters.inbound.iec104.server import DeviceIEC104Server
 from industrial_gateway.infrastructure.adapters.inbound.modbus.server import DeviceModbusServer
 from industrial_gateway.infrastructure.adapters.outbound.forwarder import CommandForwarder
 from industrial_gateway.infrastructure.config.resolution import ResolvedGateway
@@ -19,7 +21,7 @@ def _make_listener(
     resolved: ResolvedServerPort,
     store: VariableStore,
     on_write: Callable[[str, Scalar], Awaitable[None]],
-) -> DeviceModbusServer | None:
+) -> DeviceModbusServer | DeviceIEC104Server | DeviceAdsServer | None:
     if resolved.protocol == "modbus":
         if resolved.unit_id is None:
             raise ValueError("Modbus Server has no effective Unit ID")
@@ -33,8 +35,34 @@ def _make_listener(
             allowed_writes=(
                 frozenset(item.variable_id for item in resolved.settings.control.mappings)
                 if resolved.settings.control.enabled
-                else None
+                else frozenset()
             ),
+        )
+    if resolved.protocol == "ads":
+        if resolved.ams_net_id is None or resolved.ams_port is None:
+            raise ValueError("ADS Gateway listener requires AMS identity")
+        return DeviceAdsServer(
+            host=resolved.settings.listen_host,
+            port=resolved.settings.listen_port,
+            target_net_id=resolved.ams_net_id,
+            ams_port=resolved.ams_port,
+            variables=resolved.variables,
+            store=store,
+            on_write=on_write,
+            allowed_writes=frozenset(
+                mapping.variable_id for mapping in resolved.settings.control.mappings
+            ) if resolved.settings.control.enabled else frozenset(),
+        )
+    if resolved.protocol == "iec104":
+        return DeviceIEC104Server(
+            host=resolved.settings.listen_host,
+            port=resolved.settings.listen_port,
+            variables=resolved.variables,
+            store=store,
+            on_write=on_write,
+            allowed_writes=frozenset(
+                mapping.variable_id for mapping in resolved.settings.control.mappings
+            ) if resolved.settings.control.enabled else frozenset(),
         )
     if resolved.settings.desired_state == "START":
         raise ValueError(f"{server_id}: adapter {resolved.protocol} is not implemented")

@@ -30,6 +30,8 @@ Configuration Bootstrap、SQLite seed、wind-hub 自有镜像 tar、校验清单
 编辑 .env 并设置只读权限：
   sudo chmod 0600 /srv/wind-hub/deploy/.env
 严禁提交 .env；所有角色令牌不得重复，最低 32 字符。
+WIND_HUB_CONFIGURATION_ADMIN_TOKEN 仅提供给 Configuration 和 CLI；
+业务服务通过 RuntimeConfig 只读 RPC 获取当前配置，不持有管理员令牌。
 必须确认 WINDHUB_IMAGE 指向现场可用的精确 image digest。
 注意，系统配置初始化数据库独立存放在持久卷中，不能因镜像升级而覆盖。
 
@@ -45,8 +47,8 @@ Configuration Bootstrap、SQLite seed、wind-hub 自有镜像 tar、校验清单
       --subnet=192.168.50.0/24 --gateway=192.168.50.1 \
       -o parent=enp3s0 plant_control
   sudo docker network inspect windhub device_field plant_control
-确认两个 macvlan 对应不同物理网络，G1 挂 device_field，
-G2 挂 plant_control；所有业务模块同时使用 windhub 管理 Bridge。
+确认两个 macvlan 对应不同物理网络，G2 挂 device_field，
+G1 挂 plant_control；所有业务模块同时使用 windhub 管理 Bridge。
 不要在同一个 IP 上混用管理口与工业协议口。
 
 四、独立启动 Configuration
@@ -72,7 +74,8 @@ Configuration 启动先从 seed 创建 SQLite（仅在第一次、持久 DB 不�
 0.0.0.0 或当前容器的有效管理接口地址，管理端口不得映射到公网。
 务必先核查 service enabled / farm enabled / task enabled 及设备点表。
 部署 CLI 在创建业务容器前会验证 Configuration READY、Service ID、
-Service Type、运行 DTO 和 Bridge 可访问的监听地址；失败即阻断启动。
+Service Type、运行 DTO、Bridge 管理监听地址及 Gateway Task 的工业 IP
+与 Compose macvlan 静态地址一致；失败即阻断启动。
 
 
 独立启动/配置 NATS+JetStream、Kafka、Redis、TDengine 与现场 DCEMS。

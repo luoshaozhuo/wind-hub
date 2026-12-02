@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import socket
 import subprocess
 import time
 from datetime import UTC, datetime, timedelta
@@ -17,7 +18,6 @@ from urllib.request import Request, urlopen
 
 import grpc
 import pytest
-import redis
 from google.protobuf.timestamp_pb2 import Timestamp
 
 from contracts import data_generator_pb2 as dg
@@ -101,10 +101,14 @@ def _tdengine(config: dict[str, Any]) -> list[dict[str, Any]]:
     assert all(len(row) == 5 for row in rows), (
         "TDengine SQL must return device/point/time/value/quality"
     )
-    return [
-        _sample(row[3], row[2], row[4], device_id=row[0], point_id=row[1])
-        for row in rows
-    ]
+    index = int(config["quality_point_index"])
+    names = {0: "not_collected", 1: "good", 2: "bad", 3: "uncertain"}
+    out = []
+    for row in rows:
+        bitmap = bytes.fromhex(row[4]) if isinstance(row[4], str) else bytes(row[4])
+        quality = names[(bitmap[index // 4] >> (2 * (index % 4))) & 0b11]
+        out.append(_sample(row[3], row[2], quality, device_id=row[0], point_id=row[1]))
+    return out
 
 
 def _dcems(config: dict[str, Any]) -> list[dict[str, Any]]:
@@ -139,16 +143,42 @@ def _dcems(config: dict[str, Any]) -> list[dict[str, Any]]:
     ]
 
 
+def _sync_redis_get(host: str, port: int, key: str) -> bytes | None:
+    """最小同步 RESP2 GET（测试边界独立实现，不引入第三方依赖）。"""
+    request = f"*2\r\n$3\r\nGET\r\n${len(key)}\r\n{key}\r\n".encode("utf-8")
+    with socket.create_connection((host, port), timeout=5) as sock:
+        sock.sendall(request)
+        buffer = b""
+        while b"\r\n" not in buffer:
+            chunk = sock.recv(4096)
+            if not chunk:
+                raise ConnectionError("Redis closed connection")
+            buffer += chunk
+        prefix, rest = buffer[:1], buffer[1:]
+        line, _, remainder = rest.partition(b"\r\n")
+        if prefix == b"-":
+            raise RuntimeError(f"Redis command failed: {line.decode(errors='replace')}")
+        if prefix != b"$":
+            raise RuntimeError(f"unexpected RESP reply prefix: {prefix!r}")
+        length = int(line)
+        if length < 0:
+            return None
+        while len(remainder) < length + 2:
+            chunk = sock.recv(4096)
+            if not chunk:
+                raise ConnectionError("Redis closed connection")
+            remainder += chunk
+        return remainder[:length]
+
+
 def _redis(config: dict[str, Any]) -> list[dict[str, Any]]:
     address = os.environ[config["url_env"]]
     assert address.startswith("redis://127.0.0.1:") or address.startswith(
         "redis://localhost:"
     ), "live Redis endpoint must be isolated on loopback"
-    client = redis.Redis.from_url(address, socket_timeout=5)
-    try:
-        raw = client.get(config["key"])
-    finally:
-        client.close()
+    host_port = address.removeprefix("redis://").rstrip("/")
+    host, _, port_text = host_port.rpartition(":")
+    raw = _sync_redis_get(host, int(port_text), config["key"])
     if not raw:
         return []
     value = json.loads(raw)

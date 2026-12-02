@@ -1,0 +1,2892 @@
+Warning: [tool.poetry.name] is deprecated. Use [project.name] instead.
+Warning: [tool.poetry.version] is set but 'version' is not in [project.dynamic]. If it is static use [project.version]. If it is dynamic, add 'version' to [project.dynamic].
+If you want to set the version dynamically via `poetry build --local-version` or you are using a plugin, which sets the version dynamically, you should define the version in [tool.poetry] and add 'version' to [project.dynamic].
+Warning: [tool.poetry.description] is deprecated. Use [project.description] instead.
+Warning: [tool.poetry.readme] is set but 'readme' is not in [project.dynamic]. If it is static use [project.readme]. If it is dynamic, add 'readme' to [project.dynamic].
+If you want to define multiple readmes, you should define them in [tool.poetry] and add 'readme' to [project.dynamic].
+Warning: [tool.poetry.license] is deprecated. Use [project.license] instead.
+Warning: [tool.poetry.authors] is deprecated. Use [project.authors] instead.
+Warning: [tool.poetry.extras] is deprecated. Use [project.optional-dependencies] instead.
+Warning: Defining console scripts in [tool.poetry.scripts] is deprecated. Use [project.scripts] instead. ([tool.poetry.scripts] should only be used for scripts of type 'file').
+EXIT_POETRY_CHECK=0
+Writing mypy to contracts/common_pb2.pyi
+Writing mypy to contracts/configuration_pb2.pyi
+Writing mypy to contracts/service_config_control_pb2.pyi
+Writing mypy to contracts/collector_pb2.pyi
+Writing mypy to contracts/commander_pb2.pyi
+Writing mypy to contracts/sink_service_pb2.pyi
+Writing mypy to contracts/industrial_gateway_pb2.pyi
+Writing mypy to contracts/data_generator_pb2.pyi
+Writing mypy to contracts/storage_service_pb2.pyi
+Writing mypy to contracts/common_pb2_grpc.pyi
+Writing mypy to contracts/configuration_pb2_grpc.pyi
+Writing mypy to contracts/service_config_control_pb2_grpc.pyi
+Writing mypy to contracts/collector_pb2_grpc.pyi
+Writing mypy to contracts/commander_pb2_grpc.pyi
+Writing mypy to contracts/sink_service_pb2_grpc.pyi
+Writing mypy to contracts/industrial_gateway_pb2_grpc.pyi
+Writing mypy to contracts/data_generator_pb2_grpc.pyi
+Writing mypy to contracts/storage_service_pb2_grpc.pyi
+contracts/common_pb2.py: stale generated binding
+contracts/common_pb2.pyi: stale generated binding
+contracts/common_pb2_grpc.py: stale generated binding
+contracts/common_pb2_grpc.pyi: stale generated binding
+EXIT_PROTO_CHECK=1
+EXIT_COMPILEALL=0
+scripts/ci_gate.py:21:101: E501 Line too long (124 > 100)
+   |
+19 |     ),
+20 |     "integration-generator": ("tests/data_generator/integration", "tests/src/integration"),
+21 |     "integration-gateway": ("tests/industrial_gateway/component", "tests/industrial_gateway/unit", "tests/src/integration"),
+   |                                                                                                     ^^^^^^^^^^^^^^^^^^^^^^^^ E501
+22 |     "integration-rpc": ("tests/contracts", "tests/current_configuration"),
+23 |     "integration-sinks": ("tests/sink_service",),
+   |
+
+scripts/ci_gate.py:31:101: E501 Line too long (119 > 100)
+   |
+29 |     "system-acquisition": ("tests/collector", "tests/current_e2e/test_d10_matrix_contract.py"),
+30 |     "system-command": ("tests/commander", "tests/current_e2e/test_d10_matrix_contract.py"),
+31 |     "system-e2e": ("tests/current_e2e/test_d10_matrix_contract.py", "tests/current_e2e/test_dcems_vendor_contract.py"),
+   |                                                                                                     ^^^^^^^^^^^^^^^^^^^ E501
+32 | }
+   |
+
+scripts/ci_gate.py:102:101: E501 Line too long (104 > 100)
+    |
+100 |             [
+101 |                 ("ruff", _python_module("ruff", "check", "src", "tests", "scripts")),
+102 |                 ("ruff-format", _python_module("ruff", "format", "--check", "src", "tests", "scripts")),
+    |                                                                                                     ^^^^ E501
+103 |                 ("mypy", _python_module("mypy", "src")),
+104 |                 ("import-linter", _tool("lint-imports")),
+    |
+
+scripts/ci_gate.py:159:101: E501 Line too long (104 > 100)
+    |
+157 |         "backend": [
+158 |             ("ruff", _python_module("ruff", "check", "src", "tests", "scripts")),
+159 |                 ("ruff-format", _python_module("ruff", "format", "--check", "src", "tests", "scripts")),
+    |                                                                                                     ^^^^ E501
+160 |             ("mypy", _python_module("mypy", "src")),
+161 |             ("import-linter", _tool("lint-imports")),
+    |
+
+scripts/ci_gate.py:338:17: B033 [*] Sets should not contain duplicate item `"src/collector/main.py"`
+    |
+336 |             if p.startswith("src/collector/application/") or p in {
+337 |                 "src/collector/main.py",
+338 |                 "src/collector/main.py",
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^ B033
+339 |             }:
+340 |                 candidates.append("tests/current_e2e/test_d10_matrix_contract.py")
+    |
+    = help: Remove duplicate item
+
+scripts/ci_gate.py:358:101: E501 Line too long (168 > 100)
+    |
+356 |             candidates.append("tests/data_generator")
+357 |         elif p.startswith("src/contracts/"):
+358 |             candidates.extend(["tests/contracts", "tests/current_configuration", "tests/collector", "tests/commander", "tests/current_e2e/test_d10_matrix_contract.py"])
+    |                                                                                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ E501
+359 |         elif p.startswith("src/storage_service/"):
+360 |             candidates.extend(["tests/storage_service", "tests/current_e2e/test_d10_matrix_contract.py"])
+    |
+
+scripts/ci_gate.py:360:101: E501 Line too long (105 > 100)
+    |
+358 |             candidates.extend(["tests/contracts", "tests/current_configuration", "tests/collector", "tests/commander", "tests/current_e2e/test_d10_matrix_contract.py"])
+359 |         elif p.startswith("src/storage_service/"):
+360 |             candidates.extend(["tests/storage_service", "tests/current_e2e/test_d10_matrix_contract.py"])
+    |                                                                                                     ^^^^^ E501
+361 |         elif p.startswith(("src/configuration_service/", "deploy/")):
+362 |             candidates.extend(["tests/current_configuration", "tests/deploy", "tests/current_e2e/test_d10_matrix_contract.py"])
+    |
+
+scripts/ci_gate.py:362:101: E501 Line too long (127 > 100)
+    |
+360 |             candidates.extend(["tests/storage_service", "tests/current_e2e/test_d10_matrix_contract.py"])
+361 |         elif p.startswith(("src/configuration_service/", "deploy/")):
+362 |             candidates.extend(["tests/current_configuration", "tests/deploy", "tests/current_e2e/test_d10_matrix_contract.py"])
+    |                                                                                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^ E501
+363 |         elif p.startswith("src/"):
+364 |             candidates.extend(broad_tests)
+    |
+
+scripts/ci_scope.py:118:44: B033 [*] Sets should not contain duplicate item `"src/collector/main.py"`
+    |
+116 |         path,
+117 |         "src/collector/application/",
+118 |     ) or path in {"src/collector/main.py", "src/collector/main.py"}:
+    |                                            ^^^^^^^^^^^^^^^^^^^^^^^ B033
+119 |         targets.add("system-acquisition")
+    |
+    = help: Remove duplicate item
+
+scripts/ci_scope.py:127:101: E501 Line too long (114 > 100)
+    |
+125 |         targets.add("system-command")
+126 | 
+127 |     if _starts(path, "tests/current_e2e/", "src/configuration_service/", "deploy/", "src/contracts/", "src/cli/"):
+    |                                                                                                     ^^^^^^^^^^^^^^ E501
+128 |         targets.add("system-e2e")
+    |
+
+scripts/ci_scope.py:130:101: E501 Line too long (113 > 100)
+    |
+128 |         targets.add("system-e2e")
+129 | 
+130 |     if _starts(path, "tests/current_configuration/", "src/configuration_service/", "src/contracts/", "src/cli/"):
+    |                                                                                                     ^^^^^^^^^^^^^ E501
+131 |         targets.add("integration-rpc")
+132 |         targets.add("system-e2e")
+    |
+
+scripts/ci_scope.py:143:101: E501 Line too long (109 > 100)
+    |
+142 |     for path in paths:
+143 |         if path == "src/core/infrastructure/runtime_config.py" or path.startswith("src/core/configuration/"):
+    |                                                                                                     ^^^^^^^^^ E501
+144 |             static_required = True
+145 |             targets.update({"unit", "contract"})
+    |
+
+src/cli/configuration_commands.py:7:1: I001 [*] Import block is un-sorted or un-formatted
+   |
+ 5 |   """
+ 6 |   
+ 7 | / from __future__ import annotations
+ 8 | | 
+ 9 | | import asyncio
+10 | | import json
+11 | | import os
+12 | | import uuid
+13 | | from collections.abc import AsyncIterator
+14 | | from pathlib import Path
+15 | | from typing import Any
+16 | | 
+17 | | import grpc
+18 | | import typer
+19 | | from google.protobuf.json_format import MessageToDict, ParseDict
+20 | | 
+21 | | from contracts import common_pb2 as common_pb
+22 | | from contracts import common_pb2_grpc as common_rpc
+23 | | from contracts import configuration_pb2 as config_pb
+24 | | from contracts import configuration_pb2_grpc as config_rpc
+25 | | from contracts import service_config_control_pb2 as reload_pb
+26 | | from contracts import service_config_control_pb2_grpc as reload_rpc
+27 | | from core.infrastructure.service_endpoint import validate_service_endpoint
+28 | | 
+29 | | 
+30 | | _ADMIN_METHODS = frozenset({
+   | |_^ I001
+31 |       "GetSourceResource", "ListSourceResources", "GetResource", "ListResources",
+32 |       "UpdateResources", "ExportDatabase", "RestoreDatabase",
+   |
+   = help: Organize imports
+
+src/cli/entrypoint.py:3:1: I001 [*] Import block is un-sorted or un-formatted
+   |
+ 1 |   """Unified image entrypoint. Select one role; never infer a business role from YAML."""
+ 2 |   
+ 3 | / from __future__ import annotations
+ 4 | | 
+ 5 | | import sys
+ 6 | | from collections.abc import Callable
+ 7 | | 
+ 8 | | 
+ 9 | | _ROLES: dict[str, str] = {
+   | |_^ I001
+10 |       "configuration": "configuration_service.main",
+11 |       "collector": "collector.main",
+   |
+   = help: Organize imports
+
+src/cli/entrypoint.py:6:29: F401 [*] `collections.abc.Callable` imported but unused
+  |
+5 | import sys
+6 | from collections.abc import Callable
+  |                             ^^^^^^^^ F401
+  |
+  = help: Remove unused import: `collections.abc.Callable`
+
+src/cli/entrypoint.py:35:101: E501 Line too long (108 > 100)
+   |
+33 |         raise SystemExit(f"unknown role: {role}")
+34 |     if role == "configuration":
+35 |         if arguments[2:4] != ["--config", "/opt/wind-hub/deploy/configuration.yaml"] or len(arguments) != 4:
+   |                                                                                                     ^^^^^^^^ E501
+36 |             raise SystemExit("Configuration role requires explicit --config /opt/wind-hub/deploy/configuration.yaml")
+37 |         from configuration_service.main import main as run_configuration
+   |
+
+src/cli/entrypoint.py:36:101: E501 Line too long (117 > 100)
+   |
+34 |     if role == "configuration":
+35 |         if arguments[2:4] != ["--config", "/opt/wind-hub/deploy/configuration.yaml"] or len(arguments) != 4:
+36 |             raise SystemExit("Configuration role requires explicit --config /opt/wind-hub/deploy/configuration.yaml")
+   |                                                                                                     ^^^^^^^^^^^^^^^^^ E501
+37 |         from configuration_service.main import main as run_configuration
+   |
+
+src/cli/entrypoint.py:41:101: E501 Line too long (104 > 100)
+   |
+39 |         return run_configuration(arguments[2:])
+40 |     if len(arguments) != 2:
+41 |         raise SystemExit("business role accepts only SERVICE_ID and CONFIGURATION_ENDPOINT environment")
+   |                                                                                                     ^^^^ E501
+42 |     if role == "collector":
+43 |         from collector.main import main as run
+   |
+
+src/cli/main.py:3:1: I001 [*] Import block is un-sorted or un-formatted
+   |
+ 1 |   """Single current wind-hub CLI without legacy Repository/YAML publication commands."""
+ 2 |   
+ 3 | / from __future__ import annotations
+ 4 | | 
+ 5 | | import asyncio
+ 6 | | import json
+ 7 | | import os
+ 8 | | import subprocess
+ 9 | | from pathlib import Path
+10 | | from typing import Any
+11 | | 
+12 | | import grpc
+13 | | import typer
+14 | | import yaml
+15 | | from google.protobuf.json_format import MessageToDict
+16 | | 
+17 | | from cli.configuration_commands import configuration
+18 | | from contracts import common_pb2 as common_pb
+19 | | from contracts import common_pb2_grpc as common_rpc
+20 | | from contracts import configuration_pb2 as configuration_pb
+21 | | from contracts import configuration_pb2_grpc as configuration_rpc
+22 | | from core.infrastructure.service_endpoint import validate_service_endpoint
+23 | | 
+24 | | 
+25 | | app = typer.Typer(no_args_is_help=True, add_completion=False)
+   | |_^ I001
+26 |   services = typer.Typer(help="Inspect and manage business OCI services.")
+27 |   deployment = typer.Typer(help="Deploy or inspect the isolated business Compose project.")
+   |
+   = help: Organize imports
+
+src/collector/application/acquisition.py:3:1: I001 [*] Import block is un-sorted or un-formatted
+   |
+ 1 |   """Device-scoped acquisition runtime; protocol drivers are injected at assembly."""
+ 2 |   
+ 3 | / from __future__ import annotations
+ 4 | | 
+ 5 | | import asyncio
+ 6 | | import contextlib
+ 7 | | import inspect
+ 8 | | import logging
+ 9 | | import time
+10 | | from collections.abc import Awaitable, Callable, Mapping
+11 | | from dataclasses import dataclass, field, replace
+12 | | from datetime import UTC, datetime
+13 | | from typing import Any, TypeVar
+14 | | 
+15 | | from core.application import (
+16 | |     InterrogationRequest,
+17 | |     ListenHandle,
+18 | |     ProtocolCapability,
+19 | |     ProtocolPort,
+20 | |     ProtocolSample,
+21 | |     Quality,
+22 | |     SubscriptionHandle,
+23 | |     validate_read_many_results,
+24 | | )
+25 | | from core.domain import Device, PointAccess, PointTable
+26 | | from core.application.runtime_reload import RestartRequired
+27 | | 
+28 | | from .ports.acquisition import MetricsSubjectPort, SampleSink
+29 | | from .telemetry import CollectorTelemetry
+30 | | 
+31 | | T = TypeVar("T")
+   | |_^ I001
+32 |   
+33 |   logger = logging.getLogger(__name__)
+   |
+   = help: Organize imports
+
+src/collector/application/runtime_config.py:3:1: I001 [*] Import block is un-sorted or un-formatted
+   |
+ 1 |   """Translate the typed Collector runtime DTO into protocol acquisition plans."""
+ 2 |   
+ 3 | / from __future__ import annotations
+ 4 | | 
+ 5 | | from collections import defaultdict
+ 6 | | 
+ 7 | | from contracts import configuration_pb2 as pb
+ 8 | | from core.configuration.semantic_identity import (
+ 9 | |     device_config_identity,
+10 | |     point_table_identity,
+11 | | )
+12 | | from core.domain import (
+13 | |     ConnectionEndpoint,
+14 | |     DataType,
+15 | |     Device,
+16 | |     DeviceGroupId,
+17 | |     DeviceId,
+18 | |     DeviceModelId,
+19 | |     Point,
+20 | |     PointAccess,
+21 | |     PointTable,
+22 | |     PointTableId,
+23 | |     Protocol,
+24 | |     Quantity,
+25 | |     Unit,
+26 | | )
+27 | | 
+28 | | from collector.application.acquisition import AcquisitionPlan, DevicePlan
+29 | | 
+30 | | 
+31 | | def _scalar(field: pb.ScalarField) -> str | int | float | bool:
+   | |_^ I001
+32 |       name = field.value.WhichOneof("kind")
+33 |       if name is None or name == "bytes_value":
+   |
+   = help: Organize imports
+
+src/collector/infrastructure/adapters/inbound/grpc/service.py:78:101: E501 Line too long (126 > 100)
+   |
+76 |         )
+77 | 
+78 |     async def GetServiceInfo(self, request: common.Empty, context: grpc.aio.ServicerContext) -> common.GetServiceInfoResponse:  # noqa: N802
+   |                                                                                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^ E501
+79 |         return self._identity.as_response()
+   |
+
+src/collector/infrastructure/adapters/inbound/grpc/service.py:81:101: E501 Line too long (130 > 100)
+   |
+79 |         return self._identity.as_response()
+80 | 
+81 |     async def GetServiceStatus(self, request: common.Empty, context: grpc.aio.ServicerContext) -> common.GetServiceStatusResponse:  # noqa: N802
+   |                                                                                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ E501
+82 |         effective = self._manager.current
+83 |         source = effective.source.config.collector
+   |
+
+src/collector/infrastructure/adapters/inbound/grpc/service.py:107:101: E501 Line too long (128 > 100)
+    |
+105 |         return result
+106 | 
+107 |     async def GetCapabilities(self, request: common.Empty, context: grpc.aio.ServicerContext) -> common.GetCapabilitiesResponse:  # noqa: N802
+    |                                                                                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ E501
+108 |         return common.GetCapabilitiesResponse(
+109 |             rpc_names=[
+    |
+
+src/collector/infrastructure/adapters/inbound/grpc/service.py:120:15: N802 Function name `GetMetrics` should be lowercase
+    |
+118 |         )
+119 | 
+120 |     async def GetMetrics(
+    |               ^^^^^^^^^^ N802
+121 |         self, request: common.GetMetricsRequest, context: grpc.aio.ServicerContext
+122 |     ) -> common.GetMetricsResponse:  # noqa: N802
+    |
+
+src/collector/infrastructure/adapters/inbound/grpc/service.py:146:15: N802 Function name `GetEvents` should be lowercase
+    |
+144 |         )
+145 | 
+146 |     async def GetEvents(
+    |               ^^^^^^^^^ N802
+147 |         self, request: common.GetEventsRequest, context: grpc.aio.ServicerContext
+148 |     ) -> common.GetEventsResponse:  # noqa: N802
+    |
+
+src/collector/infrastructure/adapters/inbound/grpc/service.py:152:101: E501 Line too long (107 > 100)
+    |
+150 |             if request.page_size > 500:
+151 |                 raise ValueError("event page_size exceeds 500")
+152 |             from_time = request.from_time.ToDatetime(tzinfo=UTC) if request.HasField("from_time") else None
+    |                                                                                                     ^^^^^^^ E501
+153 |             to_time = request.to_time.ToDatetime(tzinfo=UTC) if request.HasField("to_time") else None
+154 |             if from_time is not None and to_time is not None and from_time > to_time:
+    |
+
+src/collector/infrastructure/adapters/inbound/grpc/service.py:153:101: E501 Line too long (101 > 100)
+    |
+151 |                 raise ValueError("event page_size exceeds 500")
+152 |             from_time = request.from_time.ToDatetime(tzinfo=UTC) if request.HasField("from_time") else None
+153 |             to_time = request.to_time.ToDatetime(tzinfo=UTC) if request.HasField("to_time") else None
+    |                                                                                                     ^ E501
+154 |             if from_time is not None and to_time is not None and from_time > to_time:
+155 |                 raise ValueError("invalid event time window")
+    |
+
+src/collector/infrastructure/adapters/inbound/grpc/service.py:177:101: E501 Line too long (124 > 100)
+    |
+175 |             raise AssertionError("unreachable") from exc
+176 | 
+177 |     async def Diagnose(self, request: common.DiagnoseRequest, context: grpc.aio.ServicerContext) -> common.DiagnoseResponse:  # noqa: N802
+    |                                                                                                     ^^^^^^^^^^^^^^^^^^^^^^^^ E501
+178 |         response = common.DiagnoseResponse(overall_status="READY")
+179 |         stage = response.stages.add(stage="NATS_CONNECTIVITY")
+    |
+
+src/collector/infrastructure/adapters/inbound/grpc/service.py:186:101: E501 Line too long (135 > 100)
+    |
+184 |             stage.error_code = "NATS_DISCONNECTED"
+185 |         if request.target_id:
+186 |             worker = next((item for (device_id, _), item in self._acquisition.workers.items() if device_id == request.target_id), None)
+    |                                                                                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ E501
+187 |             item = response.stages.add(stage="DEVICE_RUNTIME")
+188 |             item.observed_at.CopyFrom(_time(datetime.now(UTC)))
+    |
+
+src/collector/infrastructure/adapters/inbound/grpc/service.py:272:101: E501 Line too long (145 > 100)
+    |
+270 |         return entry
+271 | 
+272 |     async def ListDevices(self, request: collector_pb.ListDevicesRequest, context: grpc.aio.ServicerContext) -> collector_pb.ListDevicesResponse:  # noqa: N802
+    |                                                                                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ E501
+273 |         selected_devices: dict[str, list[DeviceWorker]] = defaultdict(list)
+274 |         for (device_id, _), worker in sorted(self._acquisition.workers.items()):
+    |
+
+src/collector/infrastructure/adapters/inbound/grpc/service.py:292:101: E501 Line too long (134 > 100)
+    |
+290 |         return collector_pb.ListDevicesResponse(devices=selected, next_page_token=token)
+291 | 
+292 |     async def GetDevice(self, request: collector_pb.DeviceQuery, context: grpc.aio.ServicerContext) -> collector_pb.GetDeviceResponse:  # noqa: N802
+    |                                                                                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ E501
+293 |         try:
+294 |             workers = self._device_workers(request.device_id)
+    |
+
+src/collector/infrastructure/adapters/inbound/grpc/service.py:303:101: E501 Line too long (142 > 100)
+    |
+301 |             raise AssertionError("unreachable") from exc
+302 | 
+303 |     async def ListPoints(self, request: collector_pb.ListPointsRequest, context: grpc.aio.ServicerContext) -> collector_pb.ListPointsResponse:  # noqa: N802
+    |                                                                                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ E501
+304 |         try:
+305 |             points: dict[str, common.PointMetadata] = {}
+    |
+
+src/collector/infrastructure/adapters/inbound/grpc/service.py:322:101: E501 Line too long (131 > 100)
+    |
+320 |             raise AssertionError("unreachable") from exc
+321 | 
+322 |     async def GetPoint(self, request: collector_pb.PointQuery, context: grpc.aio.ServicerContext) -> collector_pb.GetPointResponse:  # noqa: N802
+    |                                                                                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ E501
+323 |         try:
+324 |             worker = self._worker(request.device_id, request.point_id)
+    |
+
+src/collector/infrastructure/adapters/inbound/grpc/service.py:330:101: E501 Line too long (142 > 100)
+    |
+328 |             raise AssertionError("unreachable") from exc
+329 | 
+330 |     async def ReadPoints(self, request: collector_pb.ReadPointsRequest, context: grpc.aio.ServicerContext) -> collector_pb.ReadPointsResponse:  # noqa: N802
+    |                                                                                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ E501
+331 |         try:
+332 |             workers = self._device_workers(request.device_id)
+    |
+
+src/collector/infrastructure/adapters/inbound/grpc/service.py:351:101: E501 Line too long (114 > 100)
+    |
+349 |             for task_id, points in sorted(by_task.items()):
+350 |                 worker = next(worker for worker in workers if worker.plan.task_id == task_id)
+351 |                 timeout = min(request.timeout_ms / 1000, worker.timeout) if request.timeout_ms else worker.timeout
+    |                                                                                                     ^^^^^^^^^^^^^^ E501
+352 |                 try:
+353 |                     samples = await asyncio.wait_for(
+    |
+
+src/collector/infrastructure/adapters/inbound/grpc/service.py:378:101: E501 Line too long (139 > 100)
+    |
+376 |             raise AssertionError("unreachable") from exc
+377 | 
+378 |     async def ListTasks(self, request: collector_pb.ListTasksRequest, context: grpc.aio.ServicerContext) -> collector_pb.ListTasksResponse:  # noqa: N802
+    |                                                                                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ E501
+379 |         mapping: dict[str, list[DeviceWorker]] = defaultdict(list)
+380 |         for worker in self._acquisition.workers.values():
+    |
+
+src/collector/infrastructure/adapters/inbound/grpc/service.py:392:101: E501 Line too long (114 > 100)
+    |
+390 |                     task_id=task.id,
+391 |                     desired_state="START" if task.effective_enabled else "STOP",
+392 |                     actual_state=next(iter(states)) if len(states) == 1 else ("PARTIAL" if states else "STOPPED"),
+    |                                                                                                     ^^^^^^^^^^^^^^ E501
+393 |                     revision=self._manager.current.source.config_hash,
+394 |                 )
+    |
+
+src/collector/infrastructure/adapters/inbound/grpc/service.py:399:101: E501 Line too long (121 > 100)
+    |
+397 |         return collector_pb.ListTasksResponse(tasks=selected, next_page_token=token)
+398 | 
+399 |     async def GetTask(self, request: common.ObjectId, context: grpc.aio.ServicerContext) -> collector_pb.GetTaskResponse:  # noqa: N802
+    |                                                                                                     ^^^^^^^^^^^^^^^^^^^^^ E501
+400 |         source = self._manager.current.source.config.collector
+401 |         task = next((item for item in source.tasks if item.id == request.id), None)
+    |
+
+src/collector/infrastructure/adapters/inbound/grpc/service.py:422:101: E501 Line too long (125 > 100)
+    |
+420 |         )
+421 | 
+422 |     async def StartTask(self, request: common.OperationRequest, context: grpc.aio.ServicerContext) -> common.OperationResult:  # noqa: N802
+    |                                                                                                     ^^^^^^^^^^^^^^^^^^^^^^^^^ E501
+423 |         return common.OperationResult(
+424 |             operation_id=request.id, accepted=False, error_code="CONFIG_UPDATE_REQUIRED",
+    |
+
+src/collector/infrastructure/adapters/inbound/grpc/service.py:428:101: E501 Line too long (124 > 100)
+    |
+426 |         )
+427 | 
+428 |     async def StopTask(self, request: common.OperationRequest, context: grpc.aio.ServicerContext) -> common.OperationResult:  # noqa: N802
+    |                                                                                                     ^^^^^^^^^^^^^^^^^^^^^^^^ E501
+429 |         return common.OperationResult(
+430 |             operation_id=request.id, accepted=False, error_code="CONFIG_UPDATE_REQUIRED",
+    |
+
+src/collector/infrastructure/adapters/inbound/grpc/service.py:434:101: E501 Line too long (169 > 100)
+    |
+432 |         )
+433 | 
+434 |     async def GetPublishingStatus(self, request: collector_pb.GetPublishingStatusRequest, context: grpc.aio.ServicerContext) -> collector_pb.GetPublishingStatusResponse:  # noqa: N802
+    |                                                                                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ E501
+435 |         item = collector_pb.PublishingStatus(
+436 |             channel=self._publisher.delivery_mode,
+    |
+
+src/collector/infrastructure/adapters/inbound/grpc/service.py:447:15: N802 Function name `InterrogateDevice` should be lowercase
+    |
+445 |         return collector_pb.GetPublishingStatusResponse(channels=[item])
+446 | 
+447 |     async def InterrogateDevice(
+    |               ^^^^^^^^^^^^^^^^^ N802
+448 |         self, request: collector_pb.InterrogateDeviceRequest, context: grpc.aio.ServicerContext
+449 |     ) -> collector_pb.InterrogateDeviceResponse:  # noqa: N802
+    |
+
+src/collector/infrastructure/adapters/inbound/grpc/service.py:463:101: E501 Line too long (114 > 100)
+    |
+461 |                     raise ValueError("overlapping IEC104 PointGroups cannot be interrogated twice")
+462 |                 expected.update(names)
+463 |                 timeout = min(request.timeout_ms / 1000, worker.timeout) if request.timeout_ms else worker.timeout
+    |                                                                                                     ^^^^^^^^^^^^^^ E501
+464 |                 try:
+465 |                     samples = await asyncio.wait_for(
+    |
+
+src/collector/main.py:3:1: I001 [*] Import block is un-sorted or un-formatted
+   |
+ 1 |   """Collector process entrypoint using Configuration SQLite runtime RPC."""
+ 2 |   
+ 3 | / from __future__ import annotations
+ 4 | | 
+ 5 | | import asyncio
+ 6 | | import json
+ 7 | | import logging
+ 8 | | import signal
+ 9 | | from dataclasses import dataclass
+10 | | from datetime import UTC, datetime
+11 | | from typing import Any
+12 | | from pathlib import Path
+13 | | 
+14 | | import grpc
+15 | | 
+16 | | from collector.application.acquisition import AcquisitionPlan, CollectorAcquisition
+17 | | from collector.application.runtime_config import collector_plan
+18 | | from collector.application.telemetry import CollectorTelemetry
+19 | | from collector.infrastructure.adapters.inbound.grpc.service import (
+20 | |     CollectorCommonService,
+21 | |     CollectorRpcService,
+22 | | )
+23 | | from collector.infrastructure.adapters.outbound.publisher import CollectorPublisher
+24 | | from contracts import collector_pb2_grpc, common_pb2_grpc
+25 | | from contracts import configuration_pb2 as config_pb
+26 | | from contracts import service_config_control_pb2_grpc
+27 | | from core.application import ProtocolPort, ProtocolRegistry
+28 | | from core.application.runtime_reload import (
+29 | |     EffectiveConfiguration,
+30 | |     RestartRequired,
+31 | |     RuntimeReloadManager,
+32 | | )
+33 | | from core.domain import Device, PointTable
+34 | | from core.infrastructure.executor import configure_default_thread_pool
+35 | | from core.infrastructure.protocol import ADSDriver, IEC104Driver, ModbusDriver
+36 | | from core.infrastructure.runtime_config import (
+37 | |     CurrentRuntimeConfig,
+38 | |     RuntimeBootstrap,
+39 | |     get_runtime_config,
+40 | | )
+41 | | from core.infrastructure.runtime_control import ServiceRuntimeControl
+42 | | 
+43 | | 
+44 | | _LOG = logging.getLogger(__name__)
+   | |_^ I001
+   |
+   = help: Organize imports
+
+src/commander/__main__.py:3:1: I001 [*] Import block is un-sorted or un-formatted
+  |
+1 |   """Commander service production entrypoint driven by current Configuration."""
+2 |   
+3 | / from commander.main import main
+4 | | 
+5 | | 
+6 | | if __name__ == "__main__":
+  | |_^ I001
+7 |       raise SystemExit(main())
+  |
+  = help: Organize imports
+
+src/commander/application/runtime_config.py:13:44: F401 [*] `contracts.configuration_pb2` imported but unused
+   |
+11 | from typing import Any
+12 | 
+13 | from contracts import configuration_pb2 as config_pb
+   |                                            ^^^^^^^^^ F401
+14 | from contracts.scalar_codec import decode_scalar
+15 | from core.infrastructure.runtime_config import CurrentRuntimeConfig
+   |
+   = help: Remove unused import: `contracts.configuration_pb2`
+
+src/commander/infrastructure/adapters/inbound/grpc/server.py:14:47: F401 [*] `commander.application.diagnostics.CommanderDiagnostics` imported but unused
+   |
+12 | from google.protobuf.timestamp_pb2 import Timestamp
+13 | 
+14 | from commander.application.diagnostics import CommanderDiagnostics
+   |                                               ^^^^^^^^^^^^^^^^^^^^ F401
+15 | from commander.application.service_lifecycle import CommanderService
+16 | from commander.application.submission import CommanderSubmission, request_state
+   |
+   = help: Remove unused import: `commander.application.diagnostics.CommanderDiagnostics`
+
+src/commander/infrastructure/adapters/inbound/grpc/server.py:22:66: F401 [*] `commander.infrastructure.adapters.outbound.tcp_probe.TcpProbe` imported but unused
+   |
+20 | )
+21 | from commander.infrastructure.adapters.outbound.recovery_authority import IsolationAuthorityClient
+22 | from commander.infrastructure.adapters.outbound.tcp_probe import TcpProbe
+   |                                                                  ^^^^^^^^ F401
+23 | from contracts import commander_pb2, commander_pb2_grpc, common_pb2
+24 | from core.application.errors import ConfigError
+   |
+   = help: Remove unused import: `commander.infrastructure.adapters.outbound.tcp_probe.TcpProbe`
+
+src/commander/infrastructure/adapters/inbound/grpc/service.py:10:53: F401 [*] `commander.application.service_lifecycle.CommanderService` imported but unused
+   |
+ 8 | import grpc
+ 9 | 
+10 | from commander.application.service_lifecycle import CommanderService, ServiceState
+   |                                                     ^^^^^^^^^^^^^^^^ F401
+11 | from commander.infrastructure.adapters.inbound.grpc.server import _Authorized
+12 | from contracts import common_pb2 as common
+   |
+   = help: Remove unused import: `commander.application.service_lifecycle.CommanderService`
+
+src/commander/infrastructure/adapters/outbound/gateway.py:3:1: I001 [*] Import block is un-sorted or un-formatted
+   |
+ 1 |   """Commander outbound simulation adapter using the official Gateway execution RPCs."""
+ 2 |   
+ 3 | / from __future__ import annotations
+ 4 | | 
+ 5 | | import asyncio
+ 6 | | import os
+ 7 | | from collections.abc import Sequence
+ 8 | | from datetime import UTC, datetime, timedelta
+ 9 | | 
+10 | | import grpc
+11 | | from google.protobuf.timestamp_pb2 import Timestamp
+12 | | 
+13 | | from commander.application.settings import SimulationGatewayTarget
+14 | | from commander.domain.command import AcceptedCommand
+15 | | from core.infrastructure.service_endpoint import validate_service_endpoint
+16 | | from contracts import common_pb2
+17 | | from contracts import industrial_gateway_pb2 as gateway
+18 | | from contracts import industrial_gateway_pb2_grpc as gateway_rpc
+19 | | from contracts.scalar_codec import encode_scalar
+20 | | from core.application.protocol_contract import (
+21 | |     ProtocolCapability,
+22 | |     ProtocolWrite,
+23 | |     ProtocolWriteResult,
+24 | |     WriteOutcome,
+25 | | )
+26 | | 
+27 | | _CONFIRMED_GATEWAY_REJECTIONS = frozenset(
+   | |_^ I001
+28 |       {
+29 |           grpc.StatusCode.INVALID_ARGUMENT,
+   |
+   = help: Organize imports
+
+src/commander/main.py:3:1: I001 [*] Import block is un-sorted or un-formatted
+   |
+ 1 |   """Commander process using typed Configuration and the existing durable command core."""
+ 2 |   
+ 3 | / from __future__ import annotations
+ 4 | | 
+ 5 | | import asyncio
+ 6 | | import hmac
+ 7 | | import logging
+ 8 | | import os
+ 9 | | import signal
+10 | | from datetime import UTC, datetime
+11 | | 
+12 | | import grpc
+13 | | 
+14 | | from commander.application.runtime_config import commander_plan
+15 | | from commander.assembly import build_current_commander
+16 | | from commander.infrastructure.adapters.inbound.grpc.service import (
+17 | |     CommanderCommonService,
+18 | |     CommanderConfigControl,
+19 | | )
+20 | | from commander.infrastructure.adapters.inbound.grpc.server import (
+21 | |     CommanderRpc,
+22 | |     _Authorized,
+23 | | )
+24 | | from contracts import commander_pb2_grpc, common_pb2_grpc
+25 | | from contracts import configuration_pb2 as config_pb
+26 | | from contracts import service_config_control_pb2_grpc
+27 | | from core.application.runtime_reload import (
+28 | |     EffectiveConfiguration,
+29 | |     RestartRequired,
+30 | |     RuntimeReloadManager,
+31 | | )
+32 | | from core.infrastructure.runtime_config import (
+33 | |     CurrentRuntimeConfig,
+34 | |     RuntimeBootstrap,
+35 | |     get_runtime_config,
+36 | | )
+37 | | 
+38 | | 
+39 | | _LOG = logging.getLogger(__name__)
+   | |_^ I001
+   |
+   = help: Organize imports
+
+src/configuration_service/backup.py:3:1: I001 [*] Import block is un-sorted or un-formatted
+   |
+ 1 |   """Consistent SQLite database export and validated atomic restore."""
+ 2 |   
+ 3 | / from __future__ import annotations
+ 4 | | 
+ 5 | | import hashlib
+ 6 | | import os
+ 7 | | import sqlite3
+ 8 | | import tempfile
+ 9 | | from collections.abc import Iterable, Iterator
+10 | | from contextlib import AbstractContextManager, closing
+11 | | from pathlib import Path
+12 | | 
+13 | | from contracts import configuration_pb2 as pb
+14 | | 
+15 | | 
+16 | | _BLOCK_SIZE = 1024 * 1024
+   | |_^ I001
+17 |   _MAX_RESTORE_BYTES = 512 * 1024 * 1024
+18 |   def _required_tables() -> set[str]:
+   |
+   = help: Organize imports
+
+src/configuration_service/backup.py:71:13: SIM117 Use a single `with` statement with multiple contexts instead of nested `with` statements
+   |
+69 |           with tempfile.TemporaryDirectory(prefix="configuration-export-") as directory:
+70 |               target = Path(directory) / "configuration.sqlite3"
+71 |               with self._lock:
+   |  _____________^
+72 | |                 with closing(sqlite3.connect(self._database)) as source:
+   | |________________________________________________________________________^ SIM117
+73 |                       with closing(sqlite3.connect(target)) as destination:
+74 |                           source.backup(destination)
+   |
+   = help: Combine `with` statements
+
+src/configuration_service/main.py:3:1: I001 [*] Import block is un-sorted or un-formatted
+   |
+ 1 |   """Standalone Configuration process using the single current SQLite database."""
+ 2 |   
+ 3 | / from __future__ import annotations
+ 4 | | 
+ 5 | | import argparse
+ 6 | | import logging
+ 7 | | import os
+ 8 | | import shutil
+ 9 | | import signal
+10 | | import sqlite3
+11 | | import tempfile
+12 | | import threading
+13 | | from concurrent.futures import ThreadPoolExecutor
+14 | | from contextlib import closing
+15 | | from pathlib import Path
+16 | | from typing import Any
+17 | | 
+18 | | import grpc
+19 | | import yaml
+20 | | 
+21 | | from configuration_service.backup import _check_db
+22 | | from configuration_service.server import (
+23 | |     ConfigurationCommonService,
+24 | |     ConfigurationRpcService,
+25 | | )
+26 | | from contracts import common_pb2_grpc, configuration_pb2_grpc
+27 | | 
+28 | | 
+29 | | _LOG = logging.getLogger(__name__)
+   | |_^ I001
+   |
+   = help: Organize imports
+
+src/configuration_service/main.py:108:23: B905 [*] `zip()` without an explicit `strict=` parameter
+    |
+106 |             row[1] for row in db.execute("PRAGMA table_info(serv_configuration)")
+107 |         ]
+108 |         actual = dict(zip(names, current))
+    |                       ^^^^^^^^^^^^^^^^^^^ B905
+109 |         changed = {
+110 |             name: value for name, value in columns.items()
+    |
+    = help: Add explicit value for parameter `strict=`
+
+src/configuration_service/mutations.py:3:1: I001 [*] Import block is un-sorted or un-formatted
+   |
+ 1 |   """Atomic constrained SQLite resource mutations with revision compare-and-swap."""
+ 2 |   
+ 3 | / from __future__ import annotations
+ 4 | | 
+ 5 | | import hashlib
+ 6 | | import sqlite3
+ 7 | | from collections import OrderedDict
+ 8 | | from collections.abc import Iterable
+ 9 | | from contextlib import closing
+10 | | from pathlib import Path
+11 | | 
+12 | | from contracts import configuration_pb2 as pb
+13 | | from contracts import common_pb2
+14 | | from configuration_service.resources import _quote, _source_table
+15 | | 
+16 | | 
+17 | | _PROTECTED = frozenset({
+   | |_^ I001
+18 |       "meta_config_revision", "meta_db_version", "serv_configuration",
+19 |   })
+   |
+   = help: Organize imports
+
+src/configuration_service/mutations.py:24:7: N818 Exception name `RevisionConflict` should be named with an Error suffix
+   |
+24 | class RevisionConflict(Exception):
+   |       ^^^^^^^^^^^^^^^^ N818
+25 |     """The caller's expected revision is no longer current."""
+   |
+
+src/configuration_service/mutations.py:316:101: E501 Line too long (101 > 100)
+    |
+314 |                     if existing is not None:
+315 |                         raise ValueError("resource already exists")
+316 |                     if any(name in values and values[name] != value for name, value in keys.items()):
+    |                                                                                                     ^ E501
+317 |                         raise ValueError("CREATE resource key conflicts with record fields")
+318 |                     values = {**values, **keys}
+    |
+
+src/configuration_service/resources.py:7:1: I001 [*] Import block is un-sorted or un-formatted
+   |
+ 5 |   """
+ 6 |   
+ 7 | / from __future__ import annotations
+ 8 | | 
+ 9 | | import base64
+10 | | import hashlib
+11 | | import hmac
+12 | | import json
+13 | | import secrets
+14 | | import sqlite3
+15 | | from pathlib import Path
+16 | | from contextlib import closing
+17 | | 
+18 | | from contracts import configuration_pb2 as pb
+19 | | 
+20 | | 
+21 | | def _source_table(value: int) -> str:
+   | |_^ I001
+22 |       name = pb.ResourceType.Name(value)
+23 |       if not name.startswith("RESOURCE_") or name == "RESOURCE_TYPE_UNSPECIFIED":
+   |
+   = help: Organize imports
+
+src/configuration_service/resources.py:98:25: B905 [*] `zip()` without an explicit `strict=` parameter
+    |
+ 96 |     predicates: list[str] = []
+ 97 |     arguments: list[object] = []
+ 98 |     for field, value in zip(fields, values):
+    |                         ^^^^^^^^^^^^^^^^^^^ B905
+ 99 |         if value is None:
+100 |             predicates.append(f"{_quote(field.column)} IS NULL")
+    |
+    = help: Add explicit value for parameter `strict=`
+
+src/configuration_service/resources.py:163:101: E501 Line too long (102 > 100)
+    |
+161 |             db.execute("BEGIN")
+162 |             columns = _columns(db, table)
+163 |             where, params = _predicates(columns, list(key.key_fields), required_keys=_keys(db, table))
+    |                                                                                                     ^^ E501
+164 |             row = db.execute(f"SELECT * FROM {_quote(table)}{where}", params).fetchone()
+165 |             if row is None:
+    |
+
+src/configuration_service/server.py:3:1: I001 [*] Import block is un-sorted or un-formatted
+   |
+ 1 |   """gRPC server for the current SQLite Configuration contract."""
+ 2 |   
+ 3 | / from __future__ import annotations
+ 4 | | 
+ 5 | | import hmac
+ 6 | | import sqlite3
+ 7 | | from threading import RLock
+ 8 | | from datetime import datetime, timezone
+ 9 | | from functools import wraps
+10 | | from contextlib import closing
+11 | | from collections.abc import Callable, Iterator
+12 | | from typing import Any, TypeVar
+13 | | from pathlib import Path
+14 | | 
+15 | | import grpc
+16 | | from google.protobuf.timestamp_pb2 import Timestamp
+17 | | 
+18 | | from configuration_service.sqlite_repository import ConfigurationReader
+19 | | from configuration_service.resources import ResourceReader
+20 | | from configuration_service.mutations import ConfigurationWriter, RevisionConflict
+21 | | from configuration_service.backup import DatabaseTransfer, _required_tables, _required_views, _check_db
+22 | | from contracts import common_pb2 as common
+23 | | from contracts import common_pb2_grpc as common_rpc
+24 | | from contracts import configuration_pb2 as config
+25 | | from contracts import configuration_pb2_grpc as config_rpc
+26 | | 
+27 | | 
+28 | | def _now() -> Timestamp:
+   | |_^ I001
+29 |       value = Timestamp()
+30 |       value.FromDatetime(datetime.now(timezone.utc))
+   |
+   = help: Organize imports
+
+src/configuration_service/server.py:12:25: F401 [*] `typing.TypeVar` imported but unused
+   |
+10 | from contextlib import closing
+11 | from collections.abc import Callable, Iterator
+12 | from typing import Any, TypeVar
+   |                         ^^^^^^^ F401
+13 | from pathlib import Path
+   |
+   = help: Remove unused import: `typing.TypeVar`
+
+src/configuration_service/server.py:21:101: E501 Line too long (103 > 100)
+   |
+19 | from configuration_service.resources import ResourceReader
+20 | from configuration_service.mutations import ConfigurationWriter, RevisionConflict
+21 | from configuration_service.backup import DatabaseTransfer, _required_tables, _required_views, _check_db
+   |                                                                                                     ^^^ E501
+22 | from contracts import common_pb2 as common
+23 | from contracts import common_pb2_grpc as common_rpc
+   |
+
+src/configuration_service/server.py:30:37: UP017 [*] Use `datetime.UTC` alias
+   |
+28 | def _now() -> Timestamp:
+29 |     value = Timestamp()
+30 |     value.FromDatetime(datetime.now(timezone.utc))
+   |                                     ^^^^^^^^^^^^ UP017
+31 |     return value
+   |
+   = help: Convert to `datetime.UTC` alias
+
+src/configuration_service/server.py:70:9: N802 Function name `GetServiceRuntimeConfig` should be lowercase
+   |
+68 |             )
+69 | 
+70 |     def GetServiceRuntimeConfig(
+   |         ^^^^^^^^^^^^^^^^^^^^^^^ N802
+71 |         self, request: config.GetServiceRuntimeConfigRequest, context: grpc.ServicerContext
+72 |     ) -> config.ServiceRuntimeConfigResponse:
+   |
+
+src/configuration_service/server.py:108:9: N802 Function name `GetSourceResource` should be lowercase
+    |
+106 |         raise AssertionError("unreachable")
+107 | 
+108 |     def GetSourceResource(
+    |         ^^^^^^^^^^^^^^^^^ N802
+109 |         self, request: config.GetSourceResourceRequest, context: grpc.ServicerContext
+110 |     ) -> config.SourceResourceResponse:
+    |
+
+src/configuration_service/server.py:114:9: N802 Function name `ListSourceResources` should be lowercase
+    |
+112 |         return self._query(lambda: self._resources.get_source(request.key), context)
+113 | 
+114 |     def ListSourceResources(
+    |         ^^^^^^^^^^^^^^^^^^^ N802
+115 |         self, request: config.ListSourceResourcesRequest, context: grpc.ServicerContext
+116 |     ) -> config.ListSourceResourcesResponse:
+    |
+
+src/configuration_service/server.py:120:9: N802 Function name `GetResource` should be lowercase
+    |
+118 |         return self._query(lambda: self._resources.list_source(request), context)
+119 | 
+120 |     def GetResource(
+    |         ^^^^^^^^^^^ N802
+121 |         self, request: config.GetResourceRequest, context: grpc.ServicerContext
+122 |     ) -> config.ResourceResponse:
+    |
+
+src/configuration_service/server.py:126:9: N802 Function name `ListResources` should be lowercase
+    |
+124 |         return self._query(lambda: self._resources.get_view(request.key), context)
+125 | 
+126 |     def ListResources(
+    |         ^^^^^^^^^^^^^ N802
+127 |         self, request: config.ListResourcesRequest, context: grpc.ServicerContext
+128 |     ) -> config.ListResourcesResponse:
+    |
+
+src/configuration_service/server.py:132:9: N802 Function name `UpdateResources` should be lowercase
+    |
+130 |         return self._query(lambda: self._resources.list_view(request), context)
+131 | 
+132 |     def UpdateResources(
+    |         ^^^^^^^^^^^^^^^ N802
+133 |         self, request: config.UpdateResourcesRequest, context: grpc.ServicerContext
+134 |     ) -> config.UpdateResourcesResponse:
+    |
+
+src/configuration_service/server.py:153:9: N802 Function name `ExportDatabase` should be lowercase
+    |
+151 |         raise AssertionError("unreachable")
+152 | 
+153 |     def ExportDatabase(
+    |         ^^^^^^^^^^^^^^ N802
+154 |         self, request: common.Empty, context: grpc.ServicerContext
+155 |     ) -> object:
+    |
+
+src/configuration_service/server.py:162:9: N802 Function name `RestoreDatabase` should be lowercase
+    |
+160 |             context.abort(grpc.StatusCode.UNAVAILABLE, str(exc))
+161 | 
+162 |     def RestoreDatabase(
+    |         ^^^^^^^^^^^^^^^ N802
+163 |         self, request_iterator: Iterator[config.DatabaseChunk], context: grpc.ServicerContext
+164 |     ) -> config.DatabaseRestoreResult:
+    |
+
+src/configuration_service/server.py:179:9: N802 Function name `GetDatabaseInfo` should be lowercase
+    |
+178 |     @_serialized
+179 |     def GetDatabaseInfo(
+    |         ^^^^^^^^^^^^^^^ N802
+180 |         self, request: common.Empty, context: grpc.ServicerContext
+181 |     ) -> config.DatabaseInfo:
+    |
+
+src/configuration_service/server.py:203:9: N802 Function name `CheckDatabase` should be lowercase
+    |
+202 |     @_serialized
+203 |     def CheckDatabase(
+    |         ^^^^^^^^^^^^^ N802
+204 |         self, request: common.Empty, context: grpc.ServicerContext
+205 |     ) -> config.DatabaseCheckResult:
+    |
+
+src/configuration_service/server.py:224:13: B904 Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling
+    |
+222 |         except sqlite3.Error as exc:
+223 |             context.abort(grpc.StatusCode.UNAVAILABLE, str(exc))
+224 |             raise AssertionError("unreachable")
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ B904
+225 |         required = _required_tables()
+226 |         missing = required - existing_tables
+    |
+
+src/configuration_service/server.py:257:9: N802 Function name `GetServiceInfo` should be lowercase
+    |
+255 |         self._runtime_id = str(uuid.uuid4())
+256 | 
+257 |     def GetServiceInfo(
+    |         ^^^^^^^^^^^^^^ N802
+258 |         self, request: common.Empty, context: grpc.ServicerContext
+259 |     ) -> common.GetServiceInfoResponse:
+    |
+
+src/configuration_service/server.py:270:9: N802 Function name `GetServiceStatus` should be lowercase
+    |
+269 |     @_serialized
+270 |     def GetServiceStatus(
+    |         ^^^^^^^^^^^^^^^^ N802
+271 |         self, request: common.Empty, context: grpc.ServicerContext
+272 |     ) -> common.GetServiceStatusResponse:
+    |
+
+src/configuration_service/server.py:298:9: N802 Function name `GetMetrics` should be lowercase
+    |
+297 |     @_serialized
+298 |     def GetMetrics(
+    |         ^^^^^^^^^^ N802
+299 |         self, request: common.GetMetricsRequest, context: grpc.ServicerContext
+300 |     ) -> common.GetMetricsResponse:
+    |
+
+src/configuration_service/server.py:312:101: E501 Line too long (103 > 100)
+    |
+310 |                 raise ValueError("Configuration revision is missing")
+311 |             return common.GetMetricsResponse(metrics=[
+312 |                 common.Metric(name="configuration.revision", value=float(row[0]), sampled_at=observed),
+    |                                                                                                     ^^^ E501
+313 |                 common.Metric(
+314 |                     name="configuration.database_bytes",
+    |
+
+src/configuration_service/server.py:323:9: N802 Function name `GetEvents` should be lowercase
+    |
+321 |         raise AssertionError("unreachable")
+322 | 
+323 |     def GetEvents(
+    |         ^^^^^^^^^ N802
+324 |         self, request: common.GetEventsRequest, context: grpc.ServicerContext
+325 |     ) -> common.GetEventsResponse:
+    |
+
+src/configuration_service/server.py:331:9: N802 Function name `Diagnose` should be lowercase
+    |
+330 |     @_serialized
+331 |     def Diagnose(
+    |         ^^^^^^^^ N802
+332 |         self, request: common.DiagnoseRequest, context: grpc.ServicerContext
+333 |     ) -> common.DiagnoseResponse:
+    |
+
+src/configuration_service/server.py:351:9: N802 Function name `GetCapabilities` should be lowercase
+    |
+349 |         )
+350 | 
+351 |     def GetCapabilities(
+    |         ^^^^^^^^^^^^^^^ N802
+352 |         self, request: common.Empty, context: grpc.ServicerContext
+353 |     ) -> common.GetCapabilitiesResponse:
+    |
+
+src/configuration_service/sqlite_repository.py:7:1: I001 [*] Import block is un-sorted or un-formatted
+   |
+ 5 |   """
+ 6 |   
+ 7 | / from __future__ import annotations
+ 8 | | 
+ 9 | | import hashlib
+10 | | import sqlite3
+11 | | from contextlib import closing
+12 | | from pathlib import Path
+13 | | 
+14 | | from contracts import configuration_pb2 as pb
+15 | | 
+16 | | 
+17 | | _SERVICE_TABLES = {
+   | |_^ I001
+18 |       pb.SERVICE_COLLECTOR: ("serv_collector", "collector"),
+19 |       pb.SERVICE_SINK: ("serv_sink", "sink"),
+   |
+   = help: Organize imports
+
+src/configuration_service/sqlite_repository.py:88:8: SIM118 Use `key in dict` instead of `key in dict.keys()`
+   |
+86 |     target.port = row["port"]
+87 |     target.enabled = bool(row["enabled"])
+88 |     if "farm_id" in row.keys():
+   |        ^^^^^^^^^^^^^^^^^^^^^^^ SIM118
+89 |         target.farm_id = row["farm_id"]
+   |
+   = help: Remove `.keys()`
+
+src/configuration_service/sqlite_repository.py:257:101: E501 Line too long (109 > 100)
+    |
+257 | def _assemble(db: sqlite3.Connection, service_type: int, service_id: str) -> pb.ServiceRuntimeConfigResponse:
+    |                                                                                                     ^^^^^^^^^ E501
+258 |     table, branch = _SERVICE_TABLES[service_type]
+259 |     service = _one(db, f'SELECT * FROM "{table}" WHERE id=?', service_id)
+    |
+
+src/configuration_service/sqlite_repository.py:320:101: E501 Line too long (113 > 100)
+    |
+318 |             sink_ids = set()
+319 |             for row in tasks:
+320 |                 source = _one(db, "SELECT farm_id,broker_id FROM serv_collector WHERE id=?", row["collector_id"])
+    |                                                                                                     ^^^^^^^^^^^^^ E501
+321 |                 if source["farm_id"] != service["farm_id"] or source["broker_id"] != service["broker_id"]:
+322 |                     raise ValueError("Delivery must match Collector Farm and Broker")
+    |
+
+src/configuration_service/sqlite_repository.py:321:101: E501 Line too long (106 > 100)
+    |
+319 |             for row in tasks:
+320 |                 source = _one(db, "SELECT farm_id,broker_id FROM serv_collector WHERE id=?", row["collector_id"])
+321 |                 if source["farm_id"] != service["farm_id"] or source["broker_id"] != service["broker_id"]:
+    |                                                                                                     ^^^^^^ E501
+322 |                     raise ValueError("Delivery must match Collector Farm and Broker")
+323 |                 item = config.deliveries.add()
+    |
+
+src/configuration_service/sqlite_repository.py:348:101: E501 Line too long (105 > 100)
+    |
+346 |             device_ids = set()
+347 |             for row in tasks:
+348 |                 device = _one(db, "SELECT farm_id,enabled FROM inst_device WHERE id=?", row["device_id"])
+    |                                                                                                     ^^^^^ E501
+349 |                 if device["farm_id"] != service["farm_id"]:
+350 |                     raise ValueError("Gateway task device must belong to its Farm")
+    |
+
+src/configuration_service/sqlite_repository.py:360:101: E501 Line too long (110 > 100)
+    |
+358 |                 item.gateway_port = gateway["port"]
+359 |                 device_ids.add(row["device_id"])
+360 |             devices = [ _one(db, "SELECT * FROM inst_device WHERE id=?", name) for name in sorted(device_ids)]
+    |                                                                                                     ^^^^^^^^^^ E501
+361 |         elif service_type == pb.SERVICE_COMMANDER:
+362 |             device_ids = set()
+    |
+
+src/configuration_service/sqlite_repository.py:364:101: E501 Line too long (104 > 100)
+    |
+362 |             device_ids = set()
+363 |             for row in tasks:
+364 |                 gateway_task = _one(db, "SELECT * FROM task_gateway WHERE id=?", row["gateway_task_id"])
+    |                                                                                                     ^^^^ E501
+365 |                 gateway = _one(db, "SELECT farm_id,enabled FROM serv_gateway WHERE id=?", gateway_task["gateway_id"])
+366 |                 device = _one(db, "SELECT farm_id,enabled FROM inst_device WHERE id=?", row["device_id"])
+    |
+
+src/configuration_service/sqlite_repository.py:365:101: E501 Line too long (117 > 100)
+    |
+363 |             for row in tasks:
+364 |                 gateway_task = _one(db, "SELECT * FROM task_gateway WHERE id=?", row["gateway_task_id"])
+365 |                 gateway = _one(db, "SELECT farm_id,enabled FROM serv_gateway WHERE id=?", gateway_task["gateway_id"])
+    |                                                                                                     ^^^^^^^^^^^^^^^^^ E501
+366 |                 device = _one(db, "SELECT farm_id,enabled FROM inst_device WHERE id=?", row["device_id"])
+367 |                 if (
+    |
+
+src/configuration_service/sqlite_repository.py:366:101: E501 Line too long (105 > 100)
+    |
+364 |                 gateway_task = _one(db, "SELECT * FROM task_gateway WHERE id=?", row["gateway_task_id"])
+365 |                 gateway = _one(db, "SELECT farm_id,enabled FROM serv_gateway WHERE id=?", gateway_task["gateway_id"])
+366 |                 device = _one(db, "SELECT farm_id,enabled FROM inst_device WHERE id=?", row["device_id"])
+    |                                                                                                     ^^^^^ E501
+367 |                 if (
+368 |                     gateway_task["device_id"] != row["device_id"]
+    |
+
+src/configuration_service/sqlite_repository.py:396:101: E501 Line too long (109 > 100)
+    |
+394 |                 route.gateway_port = endpoint["port"]
+395 |                 device_ids.add(row["device_id"])
+396 |             devices = [_one(db, "SELECT * FROM inst_device WHERE id=?", name) for name in sorted(device_ids)]
+    |                                                                                                     ^^^^^^^^^ E501
+397 |         else:
+398 |             for row in tasks:
+    |
+
+src/core/application/runtime_reload.py:3:1: I001 [*] Import block is un-sorted or un-formatted
+   |
+ 1 |   """Atomic, explicit reload of an already-effective business configuration."""
+ 2 |   
+ 3 | / from __future__ import annotations
+ 4 | | 
+ 5 | | import asyncio
+ 6 | | from collections.abc import Awaitable, Callable
+ 7 | | from dataclasses import dataclass
+ 8 | | from datetime import datetime, timezone
+ 9 | | from typing import Generic, TypeVar
+10 | | 
+11 | | from core.infrastructure.runtime_config import CurrentRuntimeConfig
+12 | | 
+13 | | 
+14 | | ResourceT = TypeVar("ResourceT")
+   | |_^ I001
+   |
+   = help: Organize imports
+
+src/core/application/runtime_reload.py:32:7: N818 Exception name `RestartRequired` should be named with an Error suffix
+   |
+32 | class RestartRequired(Exception):
+   |       ^^^^^^^^^^^^^^^ N818
+33 |     """A configuration change cannot safely be applied to a live process."""
+   |
+
+src/core/application/runtime_reload.py:105:40: UP017 [*] Use `datetime.UTC` alias
+    |
+103 |                 source=source,
+104 |                 resource=candidate,
+105 |                 loaded_at=datetime.now(timezone.utc),
+    |                                        ^^^^^^^^^^^^ UP017
+106 |             )
+107 |             try:
+    |
+    = help: Convert to `datetime.UTC` alias
+
+src/core/configuration/semantic_archive.py:106:21: B904 Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling
+    |
+104 |             except FileExistsError:
+105 |                 if path.is_symlink() or path.read_bytes() != content:
+106 |                     raise ValueError("historical semantic archive collision")
+    |                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ B904
+107 |             directory_fd = os.open(self._directory, os.O_RDONLY | os.O_DIRECTORY)
+108 |             try:
+    |
+
+src/core/configuration/shared_snapshot.py:3:1: I001 [*] Import block is un-sorted or un-formatted
+   |
+ 1 |   """Immutable Core Domain graph constructed only from typed current Configuration."""
+ 2 |   
+ 3 | / from __future__ import annotations
+ 4 | | 
+ 5 | | from collections.abc import Mapping
+ 6 | | from dataclasses import dataclass
+ 7 | | from types import MappingProxyType
+ 8 | | 
+ 9 | | from core.domain import (
+10 | |     BusinessPoint, BusinessPointId, DeviceGroup, DeviceGroupId,
+11 | |     DeviceModel, DeviceModelId, DeviceType, DeviceTypeId,
+12 | |     PointTable, PointTableId, Site,
+13 | | )
+14 | | from core.domain.unit import UnitCatalog
+15 | | 
+16 | | 
+17 | | @dataclass(frozen=True, slots=True)
+   | |_^ I001
+18 |   class SharedDomainSnapshot:
+19 |       """Resolved Core entities with no tasks, sinks, or process settings."""
+   |
+   = help: Organize imports
+
+src/core/configuration/typed_domain.py:3:1: I001 [*] Import block is un-sorted or un-formatted
+   |
+ 1 |   """Resolve current Configuration resource objects into immutable Core Domain."""
+ 2 |   
+ 3 | / from __future__ import annotations
+ 4 | | 
+ 5 | | from collections.abc import Sequence
+ 6 | | from typing import Any
+ 7 | | 
+ 8 | | from contracts import configuration_pb2 as pb
+ 9 | | from contracts.scalar_codec import decode_scalar
+10 | | from core.configuration.shared_snapshot import SharedDomainSnapshot
+11 | | from core.domain import (
+12 | |     BusinessPoint, BusinessPointId, ConnectionEndpoint, DataType, Device,
+13 | |     DeviceGroup, DeviceGroupId, DeviceId, DeviceModel, DeviceModelId,
+14 | |     DeviceType, DeviceTypeId, Point, PointAccess, PointTable, PointTableId,
+15 | |     Protocol, Quantity, Site, Unit, UnitCatalog,
+16 | | )
+17 | | 
+18 | | 
+19 | | def _values(fields: Any) -> dict[str, Any]:
+   | |_^ I001
+20 |       return {field.column: decode_scalar(field.value) for field in fields}
+   |
+   = help: Organize imports
+
+src/core/infrastructure/common_runtime.py:3:1: I001 [*] Import block is un-sorted or un-formatted
+   |
+ 1 |   """Shared wire-format identity and effective-runtime status for business services."""
+ 2 |   
+ 3 | / from __future__ import annotations
+ 4 | | 
+ 5 | | import uuid
+ 6 | | from dataclasses import dataclass, field
+ 7 | | from datetime import UTC, datetime
+ 8 | | from typing import Any
+ 9 | | 
+10 | | from google.protobuf.timestamp_pb2 import Timestamp
+11 | | 
+12 | | from contracts import common_pb2 as common
+13 | | from core.application.runtime_reload import RuntimeReloadManager
+14 | | 
+15 | | 
+16 | | _RELOAD_VALUES = {
+   | |_^ I001
+17 |       "APPLIED": common.RELOAD_APPLIED,
+18 |       "UNCHANGED": common.RELOAD_UNCHANGED,
+   |
+   = help: Organize imports
+
+src/core/infrastructure/runtime_config.py:7:1: I001 [*] Import block is un-sorted or un-formatted
+   |
+ 5 |   """
+ 6 |   
+ 7 | / from __future__ import annotations
+ 8 | | 
+ 9 | | import os
+10 | | import re
+11 | | from dataclasses import dataclass
+12 | | 
+13 | | import grpc
+14 | | 
+15 | | from contracts import configuration_pb2 as config_pb
+16 | | from contracts import configuration_pb2_grpc as config_rpc
+17 | | 
+18 | | 
+19 | | _HASH_PATTERN = re.compile(r"[0-9a-f]{64}")
+   | |_^ I001
+   |
+   = help: Organize imports
+
+src/core/infrastructure/runtime_control.py:3:1: I001 [*] Import block is un-sorted or un-formatted
+   |
+ 1 |   """Explicit ServiceConfigControl gRPC adapter for business services."""
+ 2 |   
+ 3 | / from __future__ import annotations
+ 4 | | 
+ 5 | | import grpc
+ 6 | | from typing import Any
+ 7 | | 
+ 8 | | from contracts import common_pb2
+ 9 | | from contracts import service_config_control_pb2 as pb
+10 | | from contracts import service_config_control_pb2_grpc as rpc
+11 | | from core.application.runtime_reload import RuntimeReloadManager
+12 | | 
+13 | | 
+14 | | _RESULTS = {
+   | |_^ I001
+15 |       "APPLIED": common_pb2.RELOAD_APPLIED,
+16 |       "UNCHANGED": common_pb2.RELOAD_UNCHANGED,
+   |
+   = help: Organize imports
+
+src/core/infrastructure/service_endpoint.py:3:1: I001 [*] Import block is un-sorted or un-formatted
+  |
+1 |   """Validate private deployment service endpoints without inventing fixed IP addresses."""
+2 |   
+3 | / from __future__ import annotations
+4 | | 
+5 | | import ipaddress
+6 | | import re
+7 | | 
+8 | | 
+9 | | _DNS_LABEL = re.compile(r"[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?")
+  | |_^ I001
+  |
+  = help: Organize imports
+
+src/data_generator/application/runtime.py:3:1: I001 [*] Import block is un-sorted or un-formatted
+   |
+ 1 |   """Single active Generation with immutable source binding and safe I/O ownership."""
+ 2 |   
+ 3 | / from __future__ import annotations
+ 4 | | 
+ 5 | | import asyncio
+ 6 | | import base64
+ 7 | | import contextlib
+ 8 | | import logging
+ 9 | | import math
+10 | | import time
+11 | | import uuid
+12 | | from collections import defaultdict, deque
+13 | | from collections.abc import Callable
+14 | | from dataclasses import dataclass, field
+15 | | from datetime import UTC, datetime
+16 | | 
+17 | | from data_generator.application.model.inputs import (
+18 | |     WEATHER_INPUTS,
+19 | |     validate_input,
+20 | |     validate_weather_input,
+21 | |     writable_inputs,
+22 | | )
+23 | | from data_generator.application.physical_engine import PhysicalEngine
+24 | | from data_generator.application.ports.history import HistoryReaderPort
+25 | | from data_generator.application.ports.output import OutputPort
+26 | | from data_generator.application.ports.recording import RecordingPort
+27 | | from data_generator.application.replay import decode_value, replay_deadline
+28 | | from data_generator.application.simulation import SimulationCoordinator
+29 | | from data_generator.domain.model import (
+30 | |     DataBatch,
+31 | |     DataPoint,
+32 | |     DeliveryResult,
+33 | |     GeneratorError,
+34 | |     OutputTarget,
+35 | |     Scalar,
+36 | | )
+37 | | from data_generator.domain.scenario import Scenario, resolve_history
+38 | | from data_generator.application.settings import CurrentGeneratorSettings
+39 | | 
+40 | | logger = logging.getLogger(__name__)
+   | |_^ I001
+   |
+   = help: Organize imports
+
+src/data_generator/application/runtime.py:13:29: F401 [*] `collections.abc.Callable` imported but unused
+   |
+11 | import uuid
+12 | from collections import defaultdict, deque
+13 | from collections.abc import Callable
+   |                             ^^^^^^^^ F401
+14 | from dataclasses import dataclass, field
+15 | from datetime import UTC, datetime
+   |
+   = help: Remove unused import: `collections.abc.Callable`
+
+src/data_generator/application/runtime_config.py:9:44: F401 [*] `contracts.configuration_pb2` imported but unused
+   |
+ 7 | from typing import Any
+ 8 | 
+ 9 | from contracts import configuration_pb2 as config_pb
+   |                                            ^^^^^^^^^ F401
+10 | from contracts.scalar_codec import decode_scalar
+11 | from core.infrastructure.runtime_config import CurrentRuntimeConfig
+   |
+   = help: Remove unused import: `contracts.configuration_pb2`
+
+src/data_generator/domain/scenario.py:3:1: I001 [*] Import block is un-sorted or un-formatted
+   |
+ 1 |   """Immutable configuration-bound scenario and service settings domain objects."""
+ 2 |   
+ 3 | / from __future__ import annotations
+ 4 | | 
+ 5 | | from dataclasses import dataclass, field
+ 6 | | from pathlib import Path
+ 7 | | from typing import Any
+ 8 | | 
+ 9 | | from data_generator.domain.model import GeneratorError, OutputMapping
+10 | | 
+11 | | @dataclass(frozen=True, slots=True)
+   | |_^ I001
+12 |   class Scenario:
+13 |       scenario_id: str
+   |
+   = help: Organize imports
+
+src/data_generator/infrastructure/adapters/inbound/server.py:295:18: F821 Undefined name `hashlib`
+    |
+293 |                 entries.append(item)
+294 |         entries.sort(key=lambda item: item.point_id)
+295 |         digest = hashlib.sha256(
+    |                  ^^^^^^^ F821
+296 |             f"{request.generation_id}:{request.device_id}:{state.bound_settings.revision}".encode()
+297 |         ).hexdigest()[:20]
+    |
+
+src/data_generator/infrastructure/adapters/inbound/server.py:349:23: F821 Undefined name `hashlib`
+    |
+347 |                 raise RuntimeError("gRPC abort returned")
+348 |             values[item.point_id] = value
+349 |         fingerprint = hashlib.sha256(request.SerializeToString(deterministic=True)).digest()
+    |                       ^^^^^^^ F821
+350 |         try:
+351 |             step = await self.runtime.update_inputs(
+    |
+
+src/data_generator/infrastructure/adapters/inbound/service.py:18:49: F401 [*] `core.infrastructure.runtime_control.ServiceRuntimeControl` imported but unused
+   |
+16 |     timestamp,
+17 | )
+18 | from core.infrastructure.runtime_control import ServiceRuntimeControl
+   |                                                 ^^^^^^^^^^^^^^^^^^^^^ F401
+19 | from data_generator.application.runtime import Runtime
+   |
+   = help: Remove unused import: `core.infrastructure.runtime_control.ServiceRuntimeControl`
+
+src/data_generator/infrastructure/adapters/outbound/recording.py:3:1: I001 [*] Import block is un-sorted or un-formatted
+   |
+ 1 |   """Bounded JSONL truth recording with directory traversal protection."""
+ 2 |   
+ 3 | / from __future__ import annotations
+ 4 | | 
+ 5 | | import asyncio
+ 6 | | import json
+ 7 | | from pathlib import Path
+ 8 | | 
+ 9 | | from data_generator.domain.model import GeneratorError
+10 | | from data_generator.application.settings import CurrentGeneratorSettings
+11 | | 
+12 | | 
+13 | | class JsonlRecordWriter:
+   | |_^ I001
+14 |       @staticmethod
+15 |       def _append(path: Path, payload: dict[str, object]) -> None:
+   |
+   = help: Organize imports
+
+src/data_generator/main.py:3:1: I001 [*] Import block is un-sorted or un-formatted
+   |
+ 1 |   """Data Generator process using current Task/model configuration and physical engine."""
+ 2 |   
+ 3 | / from __future__ import annotations
+ 4 | | 
+ 5 | | import asyncio
+ 6 | | import hmac
+ 7 | | import logging
+ 8 | | import os
+ 9 | | import signal
+10 | | from datetime import UTC, datetime
+11 | | from typing import Any
+12 | | 
+13 | | import grpc
+14 | | 
+15 | | from contracts import common_pb2_grpc, data_generator_pb2_grpc
+16 | | from contracts import configuration_pb2 as config_pb
+17 | | from contracts import service_config_control_pb2_grpc
+18 | | from core.application.runtime_reload import (
+19 | |     EffectiveConfiguration,
+20 | |     RestartRequired,
+21 | |     RuntimeReloadManager,
+22 | | )
+23 | | from core.infrastructure.runtime_config import (
+24 | |     CurrentRuntimeConfig,
+25 | |     RuntimeBootstrap,
+26 | |     get_runtime_config,
+27 | | )
+28 | | from core.infrastructure.runtime_control import ServiceRuntimeControl
+29 | | from data_generator.application.settings import generator_settings
+30 | | from data_generator.application.runtime import Runtime
+31 | | from data_generator.application.runtime_config import generator_plan
+32 | | from data_generator.infrastructure.adapters.inbound.service import (
+33 | |     GeneratorCommonService,
+34 | | )
+35 | | from data_generator.infrastructure.adapters.inbound.grpc_auth import (
+36 | |     GeneratorAuthorization,
+37 | | )
+38 | | from data_generator.infrastructure.adapters.inbound.server import DataGeneratorService
+39 | | from data_generator.infrastructure.adapters.outbound.csv_history import CsvHistoryReader
+40 | | from data_generator.infrastructure.adapters.outbound.gateway import GatewayWriter
+41 | | from data_generator.infrastructure.adapters.outbound.recording import JsonlRecordWriter
+42 | | 
+43 | | 
+44 | | _LOG = logging.getLogger(__name__)
+   | |_^ I001
+   |
+   = help: Organize imports
+
+src/industrial_gateway/application/runtime.py:205:33: B904 Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling
+    |
+203 |                                     error_code="CONTROL_SCALE_OUT_OF_RANGE",
+204 |                                 )
+205 |                                 raise ValueError("scaled control exceeds float32 range")
+    |                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ B904
+206 |                     accepted = forwarder.capture(
+207 |                         event_id=event_id,
+    |
+
+src/industrial_gateway/application/runtime_config.py:8:1: I001 [*] Import block is un-sorted or un-formatted
+   |
+ 6 |   """
+ 7 |   
+ 8 | / from __future__ import annotations
+ 9 | | 
+10 | | import json
+11 | | from types import SimpleNamespace
+12 | | from typing import Any, cast
+13 | | 
+14 | | from contracts import configuration_pb2 as config_pb
+15 | | from contracts.scalar_codec import decode_scalar
+16 | | from core.infrastructure.runtime_config import CurrentRuntimeConfig
+17 | | from industrial_gateway.infrastructure.adapters.inbound.modbus.codec import (
+18 | |     RegisterMap,
+19 | |     RegisterMapping,
+20 | | )
+21 | | from industrial_gateway.infrastructure.config.resolution import (
+22 | |     ResolvedGateway,
+23 | |     ResolvedServer,
+24 | |     ResolvedVariable,
+25 | | )
+26 | | from industrial_gateway.infrastructure.config.schema import (
+27 | |     GrpcConfig,
+28 | |     MetricsConfig,
+29 | |     ServerConfig,
+30 | |     SecurityCaller,
+31 | |     SecurityConfig,
+32 | | )
+33 | | 
+34 | | 
+35 | | def _fields(fields: object) -> dict[str, object]:
+   | |_^ I001
+36 |       return {
+37 |           field.column: decode_scalar(field.value)
+   |
+   = help: Organize imports
+
+src/industrial_gateway/infrastructure/adapters/inbound/ads/server.py:485:16: UP041 [*] Replace aliased errors with `TimeoutError`
+    |
+483 |         except (asyncio.CancelledError, asyncio.IncompleteReadError):
+484 |             pass
+485 |         except (OSError, asyncio.TimeoutError, ValueError, struct.error):
+    |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ UP041
+486 |             _LOG.warning("ADS client disconnected on malformed or timed-out request")
+487 |         finally:
+    |
+    = help: Replace with builtin `TimeoutError`
+
+src/industrial_gateway/infrastructure/adapters/inbound/ads/server.py:494:13: SIM105 Use `contextlib.suppress(OSError)` instead of `try`-`except`-`pass`
+    |
+492 |               handles.clear()
+493 |               writer.close()
+494 |               try:
+    |  _____________^
+495 | |                 await writer.wait_closed()
+496 | |             except OSError:
+497 | |                 pass
+    | |____________________^ SIM105
+498 |               self._tasks.discard(task)
+    |
+    = help: Replace with `contextlib.suppress(OSError)`
+
+src/industrial_gateway/infrastructure/adapters/inbound/grpc/data_server.py:20:37: F401 [*] `core.application.errors.ConfigError` imported but unused
+   |
+18 | from contracts import industrial_gateway_pb2_grpc as rpc
+19 | from contracts.scalar_codec import decode_scalar, encode_scalar
+20 | from core.application.errors import ConfigError
+   |                                     ^^^^^^^^^^^ F401
+21 | from industrial_gateway.application.ports.simulation import SimulationInputPort
+22 | from industrial_gateway.application.runtime import GatewayInstance
+   |
+   = help: Remove unused import: `core.application.errors.ConfigError`
+
+src/industrial_gateway/infrastructure/adapters/inbound/iec104/server.py:8:1: I001 [*] Import block is un-sorted or un-formatted
+   |
+ 6 |   """
+ 7 |   
+ 8 | / from __future__ import annotations
+ 9 | | 
+10 | | import asyncio
+11 | | import logging
+12 | | from time import monotonic
+13 | | from collections.abc import Awaitable, Callable, Mapping
+14 | | from dataclasses import dataclass
+15 | | from datetime import UTC, datetime
+16 | | from typing import Any
+17 | | 
+18 | | from hat.drivers import iec104, net
+19 | | from hat.drivers.iec101 import common as iec101
+20 | | 
+21 | | from industrial_gateway.application.variable_store import Scalar, VariableStore, validate_value
+22 | | 
+23 | | _LOG = logging.getLogger(__name__)
+   | |_^ I001
+24 |   
+25 |   _MONITOR_TYPES = {
+   |
+   = help: Organize imports
+
+src/industrial_gateway/infrastructure/adapters/inbound/iec104/server.py:48:101: E501 Line too long (109 > 100)
+   |
+48 | def _measurement(binding: IEC104Binding, value: Scalar | None, cause: iec101.DataResCause) -> iec101.DataMsg:
+   |                                                                                                     ^^^^^^^^^ E501
+49 |     invalid = value is None
+50 |     raw: bool | int | float = 0 if invalid else value  # type: ignore[assignment]
+   |
+
+src/industrial_gateway/infrastructure/adapters/inbound/iec104/server.py:180:13: SIM105 Use `contextlib.suppress(asyncio.CancelledError)` instead of `try`-`except`-`pass`
+    |
+178 |           if reporter is not None:
+179 |               reporter.cancel()
+180 |               try:
+    |  _____________^
+181 | |                 await reporter
+182 | |             except asyncio.CancelledError:
+183 | |                 pass
+    | |____________________^ SIM105
+184 |           await server.async_close()
+185 |           for connection in tuple(self._connections):
+    |
+    = help: Replace with `contextlib.suppress(asyncio.CancelledError)`
+
+src/industrial_gateway/infrastructure/adapters/outbound/grpc/commander_client.py:3:1: I001 [*] Import block is un-sorted or un-formatted
+   |
+ 1 |   """Commander protobuf transport used only at the Gateway gRPC adapter boundary."""
+ 2 |   
+ 3 | / from __future__ import annotations
+ 4 | | 
+ 5 | | import os
+ 6 | | from datetime import datetime
+ 7 | | 
+ 8 | | import grpc
+ 9 | | 
+10 | | from core.infrastructure.service_endpoint import validate_service_endpoint
+11 | | from google.protobuf.timestamp_pb2 import Timestamp
+12 | | 
+13 | | from contracts import commander_pb2 as pb
+14 | | from contracts import commander_pb2_grpc as rpc
+15 | | from contracts import common_pb2 as common
+16 | | from contracts.scalar_codec import encode_scalar
+17 | | from industrial_gateway.application.forwarding import CommandQuery, SubmissionReceipt
+18 | | from industrial_gateway.application.variable_store import Scalar
+19 | | from industrial_gateway.infrastructure.config.schema import ControlTarget
+20 | | 
+21 | | 
+22 | | class CommanderRpcClient:
+   | |_^ I001
+23 |       """Hold Commander channel and translate protobufs into primitive results."""
+   |
+   = help: Organize imports
+
+src/industrial_gateway/infrastructure/adapters/outbound/grpc/generator_client.py:7:1: I001 [*] Import block is un-sorted or un-formatted
+   |
+ 5 |   """
+ 6 |   
+ 7 | / from __future__ import annotations
+ 8 | | 
+ 9 | | import asyncio
+10 | | import os
+11 | | 
+12 | | import grpc
+13 | | 
+14 | | from core.infrastructure.service_endpoint import validate_service_endpoint
+15 | | 
+16 | | from contracts import common_pb2 as common
+17 | | from contracts import data_generator_pb2 as dg
+18 | | from contracts import data_generator_pb2_grpc as dg_rpc
+19 | | from contracts.scalar_codec import encode_scalar
+20 | | from industrial_gateway.application.ports.simulation import SimulationInputReceipt
+21 | | from industrial_gateway.application.variable_store import Scalar
+22 | | 
+23 | | 
+24 | | class GeneratorRpcClient:
+   | |_^ I001
+25 |       """Bind an authorized simulation request to the active Generation."""
+   |
+   = help: Organize imports
+
+src/industrial_gateway/infrastructure/runtime.py:3:1: I001 [*] Import block is un-sorted or un-formatted
+   |
+ 1 |   """Industrial Gateway concrete runtime composition: protocol and forwarding adapters."""
+ 2 |   
+ 3 | / from __future__ import annotations
+ 4 | | 
+ 5 | | from collections.abc import Awaitable, Callable
+ 6 | | 
+ 7 | | from industrial_gateway.application.forwarding import ForwardRecord
+ 8 | | from industrial_gateway.application.ports.runtime import ResolvedGatewayPort, ResolvedServerPort
+ 9 | | from industrial_gateway.application.runtime import GatewayApplicationRuntime
+10 | | from industrial_gateway.application.variable_store import Scalar, VariableStore
+11 | | from industrial_gateway.infrastructure.adapters.inbound.modbus.server import DeviceModbusServer
+12 | | from industrial_gateway.infrastructure.adapters.inbound.iec104.server import DeviceIEC104Server
+13 | | from industrial_gateway.infrastructure.adapters.inbound.ads.server import DeviceAdsServer
+14 | | from industrial_gateway.infrastructure.adapters.outbound.forwarder import CommandForwarder
+15 | | from industrial_gateway.infrastructure.config.resolution import ResolvedGateway
+16 | | from industrial_gateway.infrastructure.observability import GatewayObservability
+17 | | 
+18 | | 
+19 | | def _make_listener(
+   | |_^ I001
+20 |       server_id: str,
+21 |       resolved: ResolvedServerPort,
+   |
+   = help: Organize imports
+
+src/industrial_gateway/main.py:3:1: I001 [*] Import block is un-sorted or un-formatted
+   |
+ 1 |   """Industrial Gateway process driven solely by current Configuration RuntimeConfig."""
+ 2 |   
+ 3 | / from __future__ import annotations
+ 4 | | 
+ 5 | | import asyncio
+ 6 | | import hmac
+ 7 | | import logging
+ 8 | | import os
+ 9 | | import signal
+10 | | from datetime import UTC, datetime
+11 | | from typing import Any
+12 | | 
+13 | | import grpc
+14 | | 
+15 | | from contracts import common_pb2_grpc, industrial_gateway_pb2_grpc
+16 | | from contracts import configuration_pb2 as config_pb
+17 | | from contracts import service_config_control_pb2_grpc
+18 | | from core.application.runtime_reload import (
+19 | |     EffectiveConfiguration,
+20 | |     RestartRequired,
+21 | |     RuntimeReloadManager,
+22 | | )
+23 | | from core.infrastructure.runtime_config import (
+24 | |     CurrentRuntimeConfig,
+25 | |     RuntimeBootstrap,
+26 | |     get_runtime_config,
+27 | | )
+28 | | from industrial_gateway.application.runtime_config import build_gateway_runtime
+29 | | from industrial_gateway.infrastructure.adapters.inbound.grpc.service import (
+30 | |     GatewayCommonService,
+31 | |     GatewayConfigControl,
+32 | | )
+33 | | from industrial_gateway.infrastructure.adapters.inbound.grpc.data_server import (
+34 | |     GatewayGrpcService,
+35 | | )
+36 | | from industrial_gateway.infrastructure.config.resolution import ResolvedGateway
+37 | | from industrial_gateway.infrastructure.runtime import GatewayRuntime
+38 | | 
+39 | | 
+40 | | _LOG = logging.getLogger(__name__)
+   | |_^ I001
+   |
+   = help: Organize imports
+
+src/industrial_gateway/main.py:11:20: F401 [*] `typing.Any` imported but unused
+   |
+ 9 | import signal
+10 | from datetime import UTC, datetime
+11 | from typing import Any
+   |                    ^^^ F401
+12 | 
+13 | import grpc
+   |
+   = help: Remove unused import: `typing.Any`
+
+src/sink_service/application/runtime_config.py:8:44: F401 [*] `contracts.configuration_pb2` imported but unused
+   |
+ 6 | from typing import Any
+ 7 | 
+ 8 | from contracts import configuration_pb2 as config_pb
+   |                                            ^^^^^^^^^ F401
+ 9 | from contracts.scalar_codec import decode_scalar
+10 | from core.infrastructure.runtime_config import CurrentRuntimeConfig
+   |
+   = help: Remove unused import: `contracts.configuration_pb2`
+
+src/sink_service/infrastructure/realtime_runtime.py:8:1: I001 [*] Import block is un-sorted or un-formatted
+   |
+ 6 |   """
+ 7 |   
+ 8 | / from __future__ import annotations
+ 9 | | 
+10 | | import asyncio
+11 | | import json
+12 | | from collections.abc import Mapping
+13 | | from dataclasses import dataclass
+14 | | from typing import Any
+15 | | 
+16 | | from contracts.scalar_codec import decode_scalar
+17 | | from core.infrastructure.runtime_config import CurrentRuntimeConfig
+18 | | from core.configuration.semantic_identity import device_config_identity, point_table_identity
+19 | | from sink_service.application.delivery_point import DeliveryPoint
+20 | | from sink_service.application.realtime import BatchOutcome, RealtimeEngine
+21 | | from sink_service.application.runtime_config import RuntimeSinkPlan, sink_plan
+22 | | from sink_service.infrastructure.adapters.inbound.nats_consumer import NatsRealtimeIngress
+23 | | from sink_service.infrastructure.adapters.outbound.gateway import GatewayOutput
+24 | | from sink_service.infrastructure.adapters.outbound.realtime_adapters import RedisOutput
+25 | | 
+26 | | 
+27 | | class _ScopedRealtimeEngine(RealtimeEngine):
+   | |_^ I001
+28 |       """Filter actual per-device point membership, never a Cartesian product."""
+   |
+   = help: Organize imports
+
+src/sink_service/infrastructure/reliable_runtime.py:8:1: I001 [*] Import block is un-sorted or un-formatted
+   |
+ 6 |   """
+ 7 |   
+ 8 | / from __future__ import annotations
+ 9 | | 
+10 | | import asyncio
+11 | | import base64
+12 | | import hashlib
+13 | | import json
+14 | | import logging
+15 | | import time
+16 | | from collections import deque
+17 | | from datetime import UTC, datetime
+18 | | from typing import Any
+19 | | 
+20 | | import nats
+21 | | from nats.aio.client import Client
+22 | | from nats.errors import TimeoutError as NatsTimeoutError
+23 | | from nats.js.api import AckPolicy, ConsumerConfig
+24 | | from nats.js.errors import NotFoundError
+25 | | 
+26 | | from contracts import configuration_pb2 as pb
+27 | | from contracts.sample_batch import SampleBatch, SampleItem
+28 | | from contracts.scalar_codec import decode_scalar
+29 | | from core.configuration.semantic_archive import SemanticBindingArchive
+30 | | from core.configuration.typed_domain import build_runtime_domain
+31 | | from core.domain import DeviceId
+32 | | from sink_service.application.business_projection import HistoricalPointTable
+33 | | from sink_service.application.delivery_definition import DeliveryDefinition
+34 | | from sink_service.application.latency_window import LatencyWindow
+35 | | from sink_service.application.ports.reliable import ReliableMessagePort
+36 | | from sink_service.application.reliable_engine import ReliableDeliveryEngine
+37 | | from sink_service.application.runtime_config import RuntimeDelivery, RuntimeSinkPlan
+38 | | from sink_service.infrastructure.adapters.inbound.reliable_message import JetStreamMessage
+39 | | from sink_service.infrastructure.adapters.outbound.kafka_wire import (
+40 | |     DataLevel,
+41 | |     encode_kafka_wide,
+42 | | )
+43 | | from sink_service.infrastructure.adapters.outbound.realtime_adapters import KafkaOutput
+44 | | 
+45 | | 
+46 | | _LOG = logging.getLogger(__name__)
+   | |_^ I001
+   |
+   = help: Organize imports
+
+src/sink_service/infrastructure/reliable_runtime.py:89:101: E501 Line too long (101 > 100)
+   |
+87 |         self._reliable = {
+88 |             "ack_wait_seconds": int(settings["ack_wait_seconds"]),
+89 |             "retry_base_ms": int(delivery.options.get("retry_base_ms") or settings["retry_base_ms"]),
+   |                                                                                                     ^ E501
+90 |             "retry_max_ms": int(delivery.options.get("retry_max_ms") or settings["retry_max_ms"]),
+91 |             "replay_max_rate_per_second": int(settings["replay_max_rate_per_second"]),
+   |
+
+src/sink_service/infrastructure/reliable_runtime.py:370:17: F821 Undefined name `DeliveryPoint`
+    |
+368 |         reason: str,
+369 |         *,
+370 |         sample: DeliveryPoint | None = None,
+    |                 ^^^^^^^^^^^^^ F821
+371 |     ) -> None:
+372 |         client = self._client
+    |
+
+src/sink_service/infrastructure/secrets.py:3:1: I001 [*] Import block is un-sorted or un-formatted
+   |
+ 1 |   """Resolve opaque Secret references only through supported deployment mechanisms."""
+ 2 |   
+ 3 | / from __future__ import annotations
+ 4 | | 
+ 5 | | import os
+ 6 | | import re
+ 7 | | 
+ 8 | | 
+ 9 | | 
+10 | | def resolve_secret(reference: str) -> str | None:
+   | |_^ I001
+11 |       """Read an env-backed secret without copying secret content into errors."""
+12 |       if not reference:
+   |
+   = help: Organize imports
+
+src/sink_service/main.py:3:1: I001 [*] Import block is un-sorted or un-formatted
+   |
+ 1 |   """Sink process: typed Configuration Service, one realtime and one reliable runtime."""
+ 2 |   
+ 3 | / from __future__ import annotations
+ 4 | | 
+ 5 | | import asyncio
+ 6 | | import logging
+ 7 | | import signal
+ 8 | | from collections.abc import Iterable
+ 9 | | from datetime import UTC, datetime
+10 | | from typing import Any
+11 | | 
+12 | | import grpc
+13 | | 
+14 | | from contracts import common_pb2_grpc, sink_service_pb2_grpc
+15 | | from contracts import configuration_pb2 as config_pb
+16 | | from contracts.scalar_codec import decode_scalar
+17 | | from contracts import service_config_control_pb2_grpc
+18 | | from core.application.runtime_reload import (
+19 | |     EffectiveConfiguration,
+20 | |     RestartRequired,
+21 | |     RuntimeReloadManager,
+22 | | )
+23 | | from core.infrastructure.runtime_config import (
+24 | |     CurrentRuntimeConfig,
+25 | |     RuntimeBootstrap,
+26 | |     get_runtime_config,
+27 | | )
+28 | | from core.infrastructure.runtime_control import ServiceRuntimeControl
+29 | | from sink_service.infrastructure.runtime import SinkRuntime
+30 | | from sink_service.infrastructure.service import (
+31 | |     SinkCommonService,
+32 | |     SinkRpcService,
+33 | | )
+34 | | 
+35 | | 
+36 | | _LOG = logging.getLogger(__name__)
+   | |_^ I001
+   |
+   = help: Organize imports
+
+src/storage_service/infrastructure/adapters/inbound/grpc_server.py:3:1: I001 [*] Import block is un-sorted or un-formatted
+   |
+ 1 |   """StorageService gRPC handlers: typed Contracts RPC and scoped token authority."""
+ 2 |   
+ 3 | / from __future__ import annotations
+ 4 | | 
+ 5 | | import asyncio
+ 6 | | import base64
+ 7 | | import hashlib
+ 8 | | import hmac
+ 9 | | import json
+10 | | import logging
+11 | | import math
+12 | | import os
+13 | | import re
+14 | | import time
+15 | | from collections.abc import Callable, Coroutine
+16 | | from datetime import UTC, datetime, timedelta
+17 | | from functools import wraps
+18 | | from pathlib import Path
+19 | | from typing import Any, NoReturn, TypeVar, cast
+20 | | 
+21 | | import grpc
+22 | | from google.protobuf.timestamp_pb2 import Timestamp
+23 | | 
+24 | | from contracts import common_pb2 as common
+25 | | from contracts import storage_service_pb2 as pb
+26 | | from contracts import storage_service_pb2_grpc as rpc
+27 | | from storage_service.application.config import StorageConfig
+28 | | from storage_service.application.ingestion_contract import ConfigHistoryUnavailableError
+29 | | from storage_service.application.metrics import StorageRuntimeMetrics
+30 | | from storage_service.application.tasks import AsyncStorageTasks, ExportQuotaExceededError
+31 | | from storage_service.application.wide_aggregate import WideAggregationService
+32 | | from storage_service.application.wide_group_query import (
+33 | |     GroupedWideSelector,
+34 | |     WideGroupedHistoryService,
+35 | | )
+36 | | from storage_service.application.wide_query import WideHistoryQueryService
+37 | | from storage_service.domain.errors import (
+38 | |     HistoryReplayUnavailableError,
+39 | |     QueryRejectedError,
+40 | |     TDengineSchemaConflictError,
+41 | | )
+42 | | from storage_service.domain.quality_bitmap import pack_quality_bitmap
+43 | | from storage_service.domain.tasks import TaskRecord
+44 | | from storage_service.domain.wide_record import WideDataLevel
+45 | | from storage_service.domain.wide_schema import WideSchema
+46 | | from storage_service.infrastructure.schema_resolver import CurrentStorageResolver
+47 | | from storage_service.infrastructure.adapters.outbound.kafka_consumer import (
+48 | |     KafkaStorageConsumer,
+49 | | )
+50 | | from storage_service.infrastructure.adapters.outbound.metadata_store import (
+51 | |     MetadataConflictError,
+52 | |     MetadataStore,
+53 | | )
+54 | | from storage_service.infrastructure.adapters.outbound.tdengine_backup import NativeTDengineBackup
+55 | | 
+56 | | T = TypeVar("T")
+   | |_^ I001
+57 |   _LOG = logging.getLogger(__name__)
+   |
+   = help: Organize imports
+
+src/storage_service/infrastructure/adapters/inbound/grpc_server.py:19:25: F401 [*] `typing.NoReturn` imported but unused
+   |
+17 | from functools import wraps
+18 | from pathlib import Path
+19 | from typing import Any, NoReturn, TypeVar, cast
+   |                         ^^^^^^^^ F401
+20 | 
+21 | import grpc
+   |
+   = help: Remove unused import: `typing.NoReturn`
+
+src/storage_service/infrastructure/adapters/inbound/grpc_server.py:24:37: F401 [*] `contracts.common_pb2` imported but unused
+   |
+22 | from google.protobuf.timestamp_pb2 import Timestamp
+23 | 
+24 | from contracts import common_pb2 as common
+   |                                     ^^^^^^ F401
+25 | from contracts import storage_service_pb2 as pb
+26 | from contracts import storage_service_pb2_grpc as rpc
+   |
+   = help: Remove unused import: `contracts.common_pb2`
+
+src/storage_service/infrastructure/adapters/outbound/tdengine_backup.py:7:1: I001 [*] Import block is un-sorted or un-formatted
+   |
+ 5 |   """
+ 6 |   
+ 7 | / from __future__ import annotations
+ 8 | | 
+ 9 | | import asyncio
+10 | | import fcntl
+11 | | import hashlib
+12 | | import json
+13 | | import os
+14 | | import pty
+15 | | import re
+16 | | import shutil
+17 | | import termios
+18 | | from contextlib import suppress
+19 | | from pathlib import Path
+20 | | 
+21 | | from storage_service.application.config import StorageConfig
+22 | | from storage_service.domain.wide_schema import WideSchema
+23 | | from core.configuration.semantic_archive import SemanticBindingArchive
+24 | | from storage_service.infrastructure.adapters.outbound.metadata_store import MetadataStore
+25 | | 
+26 | | _SAFE_IDENTIFIER = re.compile(r"[0-9a-f]{32}\Z")
+   | |_^ I001
+   |
+   = help: Organize imports
+
+src/storage_service/infrastructure/schema_resolver.py:7:1: I001 [*] Import block is un-sorted or un-formatted
+   |
+ 5 |   """
+ 6 |   
+ 7 | / from __future__ import annotations
+ 8 | | 
+ 9 | | from pathlib import Path
+10 | | from typing import Any
+11 | | 
+12 | | from core.configuration.semantic_archive import SemanticBinding, SemanticBindingArchive
+13 | | from core.configuration.semantic_identity import point_table_identity
+14 | | from core.domain import DataType
+15 | | from core.domain.protocol_types import normalize_protocol_scalar_type
+16 | | from contracts import configuration_pb2 as config_pb
+17 | | from contracts.scalar_codec import decode_scalar
+18 | | from storage_service.application.config import TypeMapping
+19 | | from storage_service.application.ingestion_contract import ConfigHistoryUnavailableError
+20 | | from storage_service.domain.wide_record import WideDataLevel, WideIdentity
+21 | | from storage_service.domain.wide_schema import PhysicalPoint, WideSchema
+22 | | from storage_service.infrastructure.adapters.outbound.metadata_store import MetadataStore
+23 | | 
+24 | | 
+25 | | class CurrentStorageResolver:
+   | |_^ I001
+26 |       """Historical schema builder with durable content-based binding ownership."""
+   |
+   = help: Organize imports
+
+src/storage_service/infrastructure/schema_resolver.py:13:50: F401 [*] `core.configuration.semantic_identity.point_table_identity` imported but unused
+   |
+12 | from core.configuration.semantic_archive import SemanticBinding, SemanticBindingArchive
+13 | from core.configuration.semantic_identity import point_table_identity
+   |                                                  ^^^^^^^^^^^^^^^^^^^^ F401
+14 | from core.domain import DataType
+15 | from core.domain.protocol_types import normalize_protocol_scalar_type
+   |
+   = help: Remove unused import: `core.configuration.semantic_identity.point_table_identity`
+
+src/storage_service/infrastructure/service.py:3:1: I001 [*] Import block is un-sorted or un-formatted
+   |
+ 1 |   """Current Storage Common interface: only effective runtime and actual IO health."""
+ 2 |   
+ 3 | / from __future__ import annotations
+ 4 | | 
+ 5 | | from datetime import UTC, datetime
+ 6 | | from dataclasses import asdict
+ 7 | | from typing import Any
+ 8 | | 
+ 9 | | import grpc
+10 | | 
+11 | | from contracts import common_pb2 as common
+12 | | from contracts import common_pb2_grpc as common_rpc
+13 | | from core.application.runtime_reload import RuntimeReloadManager
+14 | | from core.infrastructure.common_runtime import ProcessIdentity, effective_status, timestamp
+15 | | from storage_service.application.metrics import StorageRuntimeMetrics
+16 | | from storage_service.infrastructure.adapters.outbound.kafka_consumer import KafkaStorageConsumer
+17 | | 
+18 | | 
+19 | | class StorageCommonService(common_rpc.CommonServiceServicer):
+   | |_^ I001
+20 |       """Report Kafka recovery truth and never advertise uncommitted config."""
+   |
+   = help: Organize imports
+
+src/storage_service/main.py:3:1: I001 [*] Import block is un-sorted or un-formatted
+   |
+ 1 |   """Current Storage process: exact semantic Kafka ingestion and safe TDengine ACK."""
+ 2 |   
+ 3 | / from __future__ import annotations
+ 4 | | 
+ 5 | | import asyncio
+ 6 | | import logging
+ 7 | | import os
+ 8 | | import signal
+ 9 | | from datetime import UTC, datetime
+10 | | from pathlib import Path
+11 | | from typing import Any
+12 | | 
+13 | | import grpc
+14 | | 
+15 | | from contracts import common_pb2_grpc, configuration_pb2 as config_pb
+16 | | from contracts import service_config_control_pb2_grpc, storage_service_pb2_grpc
+17 | | from core.application.runtime_reload import (
+18 | |     EffectiveConfiguration,
+19 | |     RestartRequired,
+20 | |     RuntimeReloadManager,
+21 | | )
+22 | | from core.infrastructure.runtime_config import (
+23 | |     CurrentRuntimeConfig,
+24 | |     RuntimeBootstrap,
+25 | |     get_runtime_config,
+26 | | )
+27 | | from core.infrastructure.runtime_control import ServiceRuntimeControl
+28 | | from storage_service.application.config_adapter import current_storage_config
+29 | | from storage_service.application.metrics import StorageRuntimeMetrics
+30 | | from storage_service.application.tasks import AsyncStorageTasks
+31 | | from storage_service.application.wide_aggregate import WideAggregationService
+32 | | from storage_service.application.wide_group_query import WideGroupedHistoryService
+33 | | from storage_service.application.wide_ingestion import WideIngestionService
+34 | | from storage_service.application.wide_query import WideCursorCodec, WideHistoryQueryService
+35 | | from storage_service.infrastructure.adapters.inbound.grpc_server import StorageServicer
+36 | | from storage_service.infrastructure.adapters.outbound.kafka_consumer import KafkaStorageConsumer
+37 | | from storage_service.infrastructure.adapters.outbound.metadata_store import MetadataStore
+38 | | from storage_service.infrastructure.adapters.outbound.tdengine_backend import TDengineBackend
+39 | | from storage_service.infrastructure.adapters.outbound.tdengine_backup import NativeTDengineBackup
+40 | | from storage_service.infrastructure.schema_resolver import CurrentStorageResolver
+41 | | from storage_service.infrastructure.service import StorageCommonService
+42 | | 
+43 | | 
+44 | | _LOG = logging.getLogger(__name__)
+   | |_^ I001
+   |
+   = help: Organize imports
+
+src/storage_service/main.py:10:21: F401 [*] `pathlib.Path` imported but unused
+   |
+ 8 | import signal
+ 9 | from datetime import UTC, datetime
+10 | from pathlib import Path
+   |                     ^^^^ F401
+11 | from typing import Any
+   |
+   = help: Remove unused import: `pathlib.Path`
+
+src/storage_service/main.py:186:101: E501 Line too long (116 > 100)
+    |
+184 |             )
+185 |             host = config.grpc.listen_host
+186 |             endpoint = f"[{host}]:{config.grpc.listen_port}" if ":" in host else f"{host}:{config.grpc.listen_port}"
+    |                                                                                                     ^^^^^^^^^^^^^^^^ E501
+187 |             if server.add_insecure_port(endpoint) == 0:
+188 |                 raise RuntimeError("Storage management gRPC bind failed")
+    |
+
+src/storage_service/main.py:225:25: B904 Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling
+    |
+223 |                     except TimeoutError:
+224 |                         _LOG.error("Storage ingest drain exceeded deadline")
+225 |                         raise RuntimeError("Storage unconfirmed write could not drain")
+    |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ B904
+226 |                 else:
+227 |                     await consumer.stop()
+    |
+
+tests/contract/test_full_chain_deployment_contract.py:3:1: I001 [*] Import block is un-sorted or un-formatted
+   |
+ 1 |   """Static deployment contract checks; these do not replace real three-exit E2E."""
+ 2 |   
+ 3 | / from __future__ import annotations
+ 4 | | 
+ 5 | | from pathlib import Path
+ 6 | | 
+ 7 | | import yaml
+ 8 | | 
+ 9 | | 
+10 | | REPO_ROOT = Path(__file__).resolve().parents[2]
+   | |_^ I001
+11 |   BUSINESS = {
+12 |       "collector-realtime",
+   |
+   = help: Organize imports
+
+tests/contract/test_full_chain_deployment_contract.py:35:12: SIM300 [*] Yoda condition detected
+   |
+33 |     services = document["services"]
+34 |     assert isinstance(services, dict)
+35 |     assert BUSINESS <= services.keys()
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^ SIM300
+36 | 
+37 |     images: set[str] = set()
+   |
+   = help: Rewrite as `services.keys() >= BUSINESS`
+
+tests/contracts/test_current_rpc_surface.py:3:1: I001 [*] Import block is un-sorted or un-formatted
+   |
+ 1 |   """Current formal RPC surface; legacy repository and publish RPCs are forbidden."""
+ 2 |   
+ 3 | / from __future__ import annotations
+ 4 | | 
+ 5 | | import pytest
+ 6 | | from google.protobuf.descriptor import FileDescriptor
+ 7 | | 
+ 8 | | from configuration_service.server import (
+ 9 | |     ConfigurationCommonService,
+10 | |     ConfigurationRpcService,
+11 | | )
+12 | | from contracts import common_pb2, configuration_pb2, service_config_control_pb2
+13 | | from contracts import storage_service_pb2
+14 | | 
+15 | | pytestmark = pytest.mark.contract
+   | |_^ I001
+16 |   
+17 |   CONFIGURATION_METHODS = frozenset({
+   |
+   = help: Organize imports
+
+tests/current_configuration/test_current_seed_initialization.py:3:1: I001 [*] Import block is un-sorted or un-formatted
+   |
+ 1 |   """Atomic, fail-closed bootstrap of the standalone Configuration database."""
+ 2 |   
+ 3 | / from __future__ import annotations
+ 4 | | 
+ 5 | | import shutil
+ 6 | | from concurrent.futures import ThreadPoolExecutor
+ 7 | | import sqlite3
+ 8 | | from pathlib import Path
+ 9 | | 
+10 | | import pytest
+11 | | 
+12 | | from configuration_service.main import _initialize_database
+13 | | 
+14 | | SEED = Path(__file__).resolve().parents[2] / "deploy" / "windhub_configuration.sqlite3"
+   | |_^ I001
+15 |   pytestmark = pytest.mark.unit
+   |
+   = help: Organize imports
+
+tests/current_configuration/test_current_sqlite_grpc.py:3:1: I001 [*] Import block is un-sorted or un-formatted
+   |
+ 1 |   """Real gRPC smoke for the current SQLite-backed Configuration service."""
+ 2 |   
+ 3 | / from __future__ import annotations
+ 4 | | 
+ 5 | | import hashlib
+ 6 | | import json
+ 7 | | import shutil
+ 8 | | from collections.abc import Iterator
+ 9 | | from concurrent.futures import ThreadPoolExecutor
+10 | | from pathlib import Path
+11 | | 
+12 | | import grpc
+13 | | import pytest
+14 | | from typer.testing import CliRunner
+15 | | 
+16 | | from cli.main import app
+17 | | 
+18 | | from configuration_service.server import (
+19 | |     ConfigurationCommonService,
+20 | |     ConfigurationRpcService,
+21 | | )
+22 | | from contracts import common_pb2 as common
+23 | | from contracts import common_pb2_grpc as common_rpc
+24 | | from contracts import configuration_pb2 as config
+25 | | from contracts import configuration_pb2_grpc as config_rpc
+26 | | 
+27 | | SEED = Path(__file__).resolve().parents[2] / "deploy" / "windhub_configuration.sqlite3"
+   | |_^ I001
+28 |   pytestmark = pytest.mark.integration
+29 |   LiveConfiguration = tuple[
+   |
+   = help: Organize imports
+
+tests/current_e2e/test_capacity.py:7:1: I001 [*] Import block is un-sorted or un-formatted
+   |
+ 5 |   """
+ 6 |   
+ 7 | / from __future__ import annotations
+ 8 | | 
+ 9 | | import json
+10 | | import time
+11 | | from concurrent.futures import ThreadPoolExecutor
+12 | | from pathlib import Path
+13 | | from typing import Any
+14 | | 
+15 | | import grpc
+16 | | import pytest
+17 | | 
+18 | | from contracts import data_generator_pb2 as generator
+19 | | from contracts import data_generator_pb2_grpc as generator_rpc
+20 | | from contracts import storage_service_pb2 as storage
+21 | | from contracts import storage_service_pb2_grpc as storage_rpc
+22 | | from tests.current_e2e.conftest import docker_inspect, require_token
+23 | | from tests.current_e2e.test_three_exit import _dcems, _redis, _tdengine
+24 | | from tests.current_e2e.resources import docker_resources
+25 | | 
+26 | | pytestmark = [
+   | |_^ I001
+27 |       pytest.mark.system, pytest.mark.capacity, pytest.mark.real_service,
+28 |       pytest.mark.end_to_end, pytest.mark.docker, pytest.mark.slow,
+   |
+   = help: Organize imports
+
+tests/current_e2e/test_control_matrix.py:24:56: F401 [*] `tests.current_e2e.conftest.require_token` imported but unused
+   |
+22 | from contracts import data_generator_pb2 as dg
+23 | from contracts import data_generator_pb2_grpc as dg_rpc
+24 | from tests.current_e2e.conftest import docker_inspect, require_token
+   |                                                        ^^^^^^^^^^^^^ F401
+25 | from tests.current_e2e.test_dcems_control import (
+26 |     _api,
+   |
+   = help: Remove unused import: `tests.current_e2e.conftest.require_token`
+
+tests/current_e2e/test_control_matrix.py:33:5: F401 [*] `tests.current_e2e.test_dcems_control.running_generation` imported but unused
+   |
+31 |     _request_id,
+32 |     _settled,
+33 |     running_generation,
+   |     ^^^^^^^^^^^^^^^^^^ F401
+34 | )
+35 | from tests.current_e2e.test_three_exit import _dcems, _sql
+   |
+   = help: Remove unused import: `tests.current_e2e.test_dcems_control.running_generation`
+
+tests/current_e2e/test_control_matrix.py:161:5: F811 Redefinition of unused `running_generation` from line 33
+    |
+159 |     live_e2e: dict[str, Any],
+160 |     evidence_dir: Path,
+161 |     running_generation: str,
+    |     ^^^^^^^^^^^^^^^^^^ F811
+162 |     case_id: str,
+163 | ) -> None:
+    |
+    = help: Remove definition: `running_generation`
+
+tests/current_e2e/test_control_safety.py:3:1: I001 [*] Import block is un-sorted or un-formatted
+   |
+ 1 |   """D10 real DCEMS control safety: arbitration, stale ingress, ACK and licensing."""
+ 2 |   
+ 3 | / from __future__ import annotations
+ 4 | | 
+ 5 | | import json
+ 6 | | import os
+ 7 | | import subprocess
+ 8 | | import time
+ 9 | | from concurrent.futures import ThreadPoolExecutor
+10 | | from datetime import UTC, datetime
+11 | | from pathlib import Path
+12 | | from typing import Any
+13 | | 
+14 | | import grpc
+15 | | import pytest
+16 | | 
+17 | | from contracts import data_generator_pb2_grpc as dg_rpc
+18 | | from tests.current_e2e.conftest import docker_inspect
+19 | | from tests.current_e2e.test_dcems_control import (
+20 | |     _api, _await_applied, _events, _login, _metadata, _request_id, _settled,
+21 | |     running_generation,
+22 | | )
+23 | | from tests.current_e2e.test_recovery import _docker, _recover
+24 | | from tests.current_e2e.test_three_exit import _dcems, _sql
+25 | | 
+26 | | pytestmark = [
+   | |_^ I001
+27 |       pytest.mark.system, pytest.mark.reliability,
+28 |       pytest.mark.end_to_end, pytest.mark.real_service,
+   |
+   = help: Organize imports
+
+tests/current_e2e/test_control_safety.py:20:44: F401 [*] `tests.current_e2e.test_dcems_control._metadata` imported but unused
+   |
+18 | from tests.current_e2e.conftest import docker_inspect
+19 | from tests.current_e2e.test_dcems_control import (
+20 |     _api, _await_applied, _events, _login, _metadata, _request_id, _settled,
+   |                                            ^^^^^^^^^ F401
+21 |     running_generation,
+22 | )
+   |
+   = help: Remove unused import
+
+tests/current_e2e/test_control_safety.py:21:5: F401 [*] `tests.current_e2e.test_dcems_control.running_generation` imported but unused
+   |
+19 | from tests.current_e2e.test_dcems_control import (
+20 |     _api, _await_applied, _events, _login, _metadata, _request_id, _settled,
+21 |     running_generation,
+   |     ^^^^^^^^^^^^^^^^^^ F401
+22 | )
+23 | from tests.current_e2e.test_recovery import _docker, _recover
+   |
+   = help: Remove unused import
+
+tests/current_e2e/test_control_safety.py:77:51: F811 Redefinition of unused `running_generation` from line 21
+   |
+76 | def test_ctrl07_concurrent_dcems_issuance_obeys_fencing_and_identity(
+77 |     live_e2e: dict[str, Any], evidence_dir: Path, running_generation: str,
+   |                                                   ^^^^^^^^^^^^^^^^^^ F811
+78 | ) -> None:
+79 |     config = live_e2e
+   |
+   = help: Remove definition: `running_generation`
+
+tests/current_e2e/test_control_safety.py:148:31: F811 Redefinition of unused `running_generation` from line 21
+    |
+147 | def test_ctrl08_paused_gateway_cannot_apply_stale_oem_write(
+148 |     live_e2e: dict[str, Any], running_generation: str,
+    |                               ^^^^^^^^^^^^^^^^^^ F811
+149 | ) -> None:
+150 |     config = live_e2e
+    |
+    = help: Remove definition: `running_generation`
+
+tests/current_e2e/test_control_safety.py:174:31: F811 Redefinition of unused `running_generation` from line 21
+    |
+173 | def test_ctrl09_command_receipt_cannot_claim_unexecuted_physical_input(
+174 |     live_e2e: dict[str, Any], running_generation: str,
+    |                               ^^^^^^^^^^^^^^^^^^ F811
+175 | ) -> None:
+176 |     config = live_e2e
+    |
+    = help: Remove definition: `running_generation`
+
+tests/current_e2e/test_deployment_modes.py:7:1: I001 [*] Import block is un-sorted or un-formatted
+   |
+ 5 |   """
+ 6 |   
+ 7 | / from __future__ import annotations
+ 8 | | 
+ 9 | | import json
+10 | | import os
+11 | | import re
+12 | | import stat
+13 | | import subprocess
+14 | | import sys
+15 | | import time
+16 | | from datetime import UTC, datetime, timedelta
+17 | | from pathlib import Path
+18 | | from typing import Any
+19 | | from unittest.mock import patch
+20 | | 
+21 | | import grpc
+22 | | import pytest
+23 | | 
+24 | | from contracts import common_pb2 as common
+25 | | from contracts import common_pb2_grpc as common_rpc
+26 | | from contracts import data_generator_pb2 as dg
+27 | | from contracts import data_generator_pb2_grpc as dg_rpc
+28 | | from tests.current_e2e.conftest import require_token
+29 | | from tests.current_e2e.test_full_chain_fault import (
+30 | |     _one_source_at_every_exit, _outlets,
+31 | | )
+32 | | from tests.current_e2e.test_three_exit import _truth
+33 | | 
+34 | | pytestmark = [
+   | |_^ I001
+35 |       pytest.mark.system, pytest.mark.end_to_end,
+36 |       pytest.mark.real_service, pytest.mark.docker, pytest.mark.slow,
+   |
+   = help: Organize imports
+
+tests/current_e2e/test_soak.py:7:1: I001 [*] Import block is un-sorted or un-formatted
+   |
+ 5 |   """
+ 6 |   
+ 7 | / from __future__ import annotations
+ 8 | | 
+ 9 | | import json
+10 | | import time
+11 | | from datetime import UTC, datetime, timedelta
+12 | | from pathlib import Path
+13 | | from typing import Any
+14 | | 
+15 | | import grpc
+16 | | import pytest
+17 | | 
+18 | | from contracts import common_pb2 as common
+19 | | from contracts import common_pb2_grpc as common_rpc
+20 | | from contracts import data_generator_pb2 as dg
+21 | | from contracts import data_generator_pb2_grpc as dg_rpc
+22 | | from tests.current_e2e.conftest import docker_inspect, require_token
+23 | | from tests.current_e2e.test_capacity import (
+24 | |     _latency, _stats, _verify_actual_fleet,
+25 | | )
+26 | | from tests.current_e2e.test_full_chain_fault import (
+27 | |     _one_source_at_every_exit,
+28 | |     _outlets,
+29 | | )
+30 | | from tests.current_e2e.test_three_exit import _truth
+31 | | from tests.current_e2e.resources import docker_resources
+32 | | 
+33 | | pytestmark = [
+   | |_^ I001
+34 |       pytest.mark.system, pytest.mark.soak, pytest.mark.capacity,
+35 |       pytest.mark.real_service, pytest.mark.end_to_end,
+   |
+   = help: Organize imports
+
+tests/current_e2e/test_soak.py:71:9: SIM108 Use ternary operator `entry = manifest["gateway_g2"] if name == "gateway_g2" else manifest["services"][name]` instead of `if`-`else`-block
+   |
+69 |       containers: dict[str, tuple[str, str, dict[str, Any]]] = {}
+70 |       for name in monitored:
+71 |           if name == "gateway_g2":
+   |  _________^
+72 | |             entry = manifest["gateway_g2"]
+73 | |         else:
+74 | |             entry = manifest["services"][name]
+   | |______________________________________________^ SIM108
+75 |           container = entry["container"]
+76 |           project = manifest["business_project"]
+   |
+   = help: Replace `if`-`else`-block with `entry = manifest["gateway_g2"] if name == "gateway_g2" else manifest["services"][name]`
+
+tests/current_e2e/test_storage_levels.py:16:55: F401 [*] `tests.current_e2e.test_storage_operations.physical_history` imported but unused
+   |
+14 | from contracts import storage_service_pb2 as storage
+15 | from tests.current_e2e.reconcile import reconcile_persisted
+16 | from tests.current_e2e.test_storage_operations import physical_history
+   |                                                       ^^^^^^^^^^^^^^^^ F401
+17 | from tests.current_e2e.test_three_exit import _storage, _tdengine, _truth
+   |
+   = help: Remove unused import: `tests.current_e2e.test_storage_operations.physical_history`
+
+tests/current_e2e/test_storage_levels.py:34:5: F811 Redefinition of unused `physical_history` from line 16
+   |
+32 | def test_source_identity_conversion_and_independent_tdengine_persistence(
+33 |     live_e2e: dict[str, Any],
+34 |     physical_history: tuple[str, Any],
+   |     ^^^^^^^^^^^^^^^^ F811
+35 |     evidence_dir: Path,
+36 |     level: str,
+   |
+   = help: Remove definition: `physical_history`
+
+tests/current_e2e/test_storage_quality.py:23:50: F401 [*] `tests.current_e2e.test_dcems_control.running_generation` imported but unused
+   |
+21 | from storage_service.domain.quality_bitmap import PointQuality, unpack_quality_bitmap
+22 | from tests.current_e2e.conftest import docker_inspect, require_token
+23 | from tests.current_e2e.test_dcems_control import running_generation
+   |                                                  ^^^^^^^^^^^^^^^^^^ F401
+24 | from tests.current_e2e.test_recovery import _docker, _recover
+   |
+   = help: Remove unused import: `tests.current_e2e.test_dcems_control.running_generation`
+
+tests/current_e2e/test_storage_quality.py:100:5: F811 Redefinition of unused `running_generation` from line 23
+    |
+ 98 | def test_real_protocol_failure_produces_correct_persisted_quality(
+ 99 |     live_e2e: dict[str, Any], evidence_dir: Path,
+100 |     running_generation: str, quality: str
+    |     ^^^^^^^^^^^^^^^^^^ F811
+101 | ) -> None:
+102 |     manifest = live_e2e
+    |
+    = help: Remove definition: `running_generation`
+
+tests/deploy/test_current_cli_contract.py:133:101: E501 Line too long (103 > 100)
+    |
+131 |         encoding="utf-8",
+132 |     )
+133 |     (tmp_path / ".env").write_text("WINDHUB_IMAGE=example@sha256:" + "a" * 64 + "\n", encoding="utf-8")
+    |                                                                                                     ^^^ E501
+134 |     bootstrap = tmp_path / "cli.yaml"
+135 |     bootstrap.write_text(yaml.safe_dump({
+    |
+
+tests/deploy/test_current_cli_contract.py:181:1: I001 [*] Import block is un-sorted or un-formatted
+    |
+179 |       tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+180 |   ) -> None:
+181 | /     import json
+182 | |     from cli import main as cli_main
+183 | | 
+    | |_^ I001
+184 |       compose_file = tmp_path / "compose.yaml"
+185 |       compose_file.write_text(
+    |
+    = help: Organize imports
+
+tests/deploy/test_current_cli_contract.py:214:1: I001 [*] Import block is un-sorted or un-formatted
+    |
+212 |       tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+213 |   ) -> None:
+214 | /     import json
+215 | |     import subprocess
+216 | |     from cli import main as cli_main
+217 | | 
+    | |_^ I001
+218 |       compose_file = tmp_path / "compose.yaml"
+219 |       compose_file.write_text(
+    |
+    = help: Organize imports
+
+tests/deploy/test_current_cli_contract.py:285:13: N802 Function name `GetDatabaseInfo` should be lowercase
+    |
+283 |             pass
+284 | 
+285 |         def GetDatabaseInfo(self, _request: object, **_kwargs: object) -> object:
+    |             ^^^^^^^^^^^^^^^ N802
+286 |             return SimpleNamespace(ready=True)
+    |
+
+tests/deploy/test_current_cli_contract.py:288:13: N802 Function name `GetServiceRuntimeConfig` should be lowercase
+    |
+286 |             return SimpleNamespace(ready=True)
+287 | 
+288 |         def GetServiceRuntimeConfig(
+    |             ^^^^^^^^^^^^^^^^^^^^^^^ N802
+289 |             self, _request: object, **_kwargs: object,
+290 |         ) -> config_pb.ServiceRuntimeConfigResponse:
+    |
+
+tests/sink_service/unit/test_current_config_scalar.py:3:1: I001 [*] Import block is un-sorted or un-formatted
+   |
+ 1 |   """The current Sink gRPC boundary must read actual ScalarValue wire variants."""
+ 2 |   
+ 3 | / from __future__ import annotations
+ 4 | | 
+ 5 | | import pytest
+ 6 | | 
+ 7 | | from contracts import configuration_pb2 as config
+ 8 | | from contracts import common_pb2 as common
+ 9 | | from sink_service.main import _max_active_rpcs
+10 | | 
+11 | | pytestmark = pytest.mark.unit
+   | |_^ I001
+   |
+   = help: Organize imports
+
+tests/src/integration/test_batch_nats_real_link.py:9:8: F401 [*] `asyncio` imported but unused
+   |
+ 7 | from __future__ import annotations
+ 8 | 
+ 9 | import asyncio
+   |        ^^^^^^^ F401
+10 | import subprocess
+11 | import uuid
+   |
+   = help: Remove unused import: `asyncio`
+
+tests/support/gateway.py:3:1: I001 [*] Import block is un-sorted or un-formatted
+   |
+ 1 |   """真实 Commander gRPC 测试对端及共享 TCP 端口工具。"""
+ 2 |   
+ 3 | / from __future__ import annotations
+ 4 | | 
+ 5 | | import asyncio
+ 6 | | import socket
+ 7 | | from dataclasses import dataclass, field
+ 8 | | from typing import Any
+ 9 | | 
+10 | | import grpc
+11 | | 
+12 | | from contracts import commander_pb2 as cpb
+13 | | from contracts import commander_pb2_grpc as crpc
+14 | | from contracts import common_pb2 as common
+15 | | 
+16 | | 
+17 | | _RESERVED_PORTS: set[int] = set()
+   | |_^ I001
+   |
+   = help: Organize imports
+
+tests/tooling/test_ci_gate_merge.py:92:101: E501 Line too long (101 > 100)
+   |
+90 | ) -> None:
+91 |     selected, _, _ = _selected_paths(
+92 |         monkeypatch, capsys, "src/sink_service/infrastructure/adapters/outbound/realtime_adapters.py"
+   |                                                                                                     ^ E501
+93 |     )
+94 |     assert "tests/sink_service" in selected
+   |
+
+tests/tooling/test_ci_gate_merge.py:130:101: E501 Line too long (107 > 100)
+    |
+128 |     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+129 | ) -> None:
+130 |     selected, _, _ = _selected_paths(monkeypatch, capsys, "src/commander/application/service_lifecycle.py")
+    |                                                                                                     ^^^^^^^ E501
+131 |     assert {"tests/commander", "tests/current_e2e/test_d10_matrix_contract.py"}.issubset(set(selected))
+    |
+
+tests/tooling/test_ci_gate_merge.py:131:101: E501 Line too long (103 > 100)
+    |
+129 | ) -> None:
+130 |     selected, _, _ = _selected_paths(monkeypatch, capsys, "src/commander/application/service_lifecycle.py")
+131 |     assert {"tests/commander", "tests/current_e2e/test_d10_matrix_contract.py"}.issubset(set(selected))
+    |                                                                                                     ^^^ E501
+    |
+
+Found 178 errors.
+[*] 84 fixable with the `--fix` option (5 hidden fixes can be enabled with the `--unsafe-fixes` option).
+EXIT_RUFF_CHECK=1
+EXIT_RUFF_FORMAT=1

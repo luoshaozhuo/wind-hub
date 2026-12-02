@@ -15,7 +15,7 @@ from functools import partial
 from uuid import uuid4
 
 from commander.application.audit import AuditDelivery, AuditTransport
-from commander.application.current_config_manager import (
+from commander.application.config_manager import (
     CurrentCommanderConfigManager,
     ReloadReport,
 )

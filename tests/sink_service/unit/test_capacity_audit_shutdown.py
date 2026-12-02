@@ -7,7 +7,7 @@ from typing import Any, cast
 
 import pytest
 
-from sink_service.infrastructure.current_reliable import CurrentReliableDeliveryRuntime
+from sink_service.infrastructure.reliable_runtime import CurrentReliableDeliveryRuntime
 
 pytestmark = [pytest.mark.unit, pytest.mark.asyncio]
 

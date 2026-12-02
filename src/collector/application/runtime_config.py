@@ -62,7 +62,10 @@ def _points(table: pb.RuntimePointTable, selected_group: str) -> PointTable:
             scale=entry.scale,
             offset=entry.offset,
             point_groups=tuple(entry.point_groups),
-            ext={item.column: _scalar(item) for item in entry.protocol_address_fields},
+            ext={
+                **{item.column: _scalar(item) for item in entry.protocol_address_fields},
+                **({"data_type": entry.raw_dtype} if table.protocol in {"ads", "modbus"} else {}),
+            },
         )
     if not points:
         raise ValueError("Collector Task has no points in the selected PointGroup")

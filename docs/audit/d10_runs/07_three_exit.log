@@ -1,0 +1,30 @@
+            try:
+                stdout, stderr = process.communicate(input, timeout=timeout)
+            except TimeoutExpired as exc:
+                process.kill()
+                if _mswindows:
+                    # Windows accumulates the output in a single blocking
+                    # read() call run on child threads, with the timeout
+                    # being done in a join() on those threads.  communicate()
+                    # _after_ kill() is required to collect that and add it
+                    # to the exception.
+                    exc.stdout, exc.stderr = process.communicate()
+                else:
+                    # POSIX _communicate already populated the output so
+                    # far into the TimeoutExpired exception.
+                    process.wait()
+                raise
+            except:  # Including KeyboardInterrupt, communicate handled that.
+                process.kill()
+                # We don't call process.wait() as .__exit__ does that for us.
+                raise
+            retcode = process.poll()
+            if check and retcode:
+>               raise CalledProcessError(retcode, process.args,
+                                         output=stdout, stderr=stderr)
+E               subprocess.CalledProcessError: Command '['docker', 'exec', '-e', 'PGPASSWORD', 'windhub-d12-dcems-live-dc-ems-db-1', 'psql', '-X', '-A', '-t', '-F', '\t', '-U', 'postgres', '-d', 'ems', '-c', "SELECT device_id, point_id, sample_time, actual_value, quality FROM ems_measurement WHERE device_id = 'WTG_SIM01' AND point_id = 'sim_active_power__wtg_sim'"]' returned non-zero exit status 1.
+
+../miniconda3/envs/wind-hub/lib/python3.11/subprocess.py:571: CalledProcessError
+=========================== short test summary info ============================
+FAILED tests/current_e2e/test_three_exit.py::test_one_generation_reaches_dcems_redis_and_persisted_tdengine
+1 failed in 7.56s

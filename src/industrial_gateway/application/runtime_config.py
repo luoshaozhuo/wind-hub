@@ -1,8 +1,8 @@
 """Resolve typed Gateway RuntimeConfig without YAML, snapshots, or implicit defaults.
 
-The existing Industrial Gateway listener supports Modbus Server only.
-Unsupported enabled protocols fail closed, rather than pretending to expose
-an ADS/IEC104 Server or a Modbus Client.
+The Industrial Gateway supports Modbus TCP, IEC104 and ADS Server listeners.
+Unsupported protocol roles fail closed rather than pretending to expose
+an unimplemented Client adapter.
 """
 
 from __future__ import annotations
@@ -131,7 +131,7 @@ def build_gateway_runtime(
             task.effective_enabled and device.enabled
             and config.service.enabled and config.farm.enabled
         )
-        if active and device.protocol != "modbus":
+        if active and device.protocol not in {"modbus", "iec104", "ads"}:
             raise ValueError(
                 f"Gateway Task {task.id} enables unimplemented "
                 f"{device.protocol} Server"
@@ -195,6 +195,8 @@ def build_gateway_runtime(
             variables=variables,
             registers=tuple(registers),
             unit_id=slave_id if device.protocol == "modbus" else None,
+            ams_net_id=opts.get("target_net_id") if device.protocol == "ads" else None,
+            ams_port=device.port if device.protocol == "ads" else None,
         )
     return ResolvedGateway(
         service=service,

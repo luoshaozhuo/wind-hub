@@ -168,15 +168,16 @@ class DeviceModbusServer:
                 return ExcCodes.ILLEGAL_ADDRESS
             async with self._access_lock:
                 for variable_id, value in decoded:
-                    try:
-                        await self._store.update(variable_id, value)
-                    except (KeyError, ValueError, TypeError):
-                        return ExcCodes.ILLEGAL_VALUE
                     if self._on_write is not None:
                         try:
                             await self._on_write(variable_id, value)
                         except Exception:
-                            logger.exception("Modbus request-level write notification failed")
+                            logger.exception("Modbus control event capture failed")
+                            return ExcCodes.DEVICE_FAILURE
+                    try:
+                        await self._store.update(variable_id, value)
+                    except (KeyError, ValueError, TypeError):
+                        return ExcCodes.ILLEGAL_VALUE
             return None
 
         if not is_bit:

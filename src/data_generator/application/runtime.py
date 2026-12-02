@@ -35,7 +35,7 @@ from data_generator.domain.model import (
     Scalar,
 )
 from data_generator.domain.scenario import Scenario, resolve_history
-from data_generator.application.current_settings import CurrentGeneratorSettings
+from data_generator.application.settings import CurrentGeneratorSettings
 
 logger = logging.getLogger(__name__)
 

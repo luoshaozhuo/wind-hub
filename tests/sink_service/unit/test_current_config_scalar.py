@@ -6,7 +6,7 @@ import pytest
 
 from contracts import configuration_pb2 as config
 from contracts import common_pb2 as common
-from sink_service.current_main import _max_active_rpcs
+from sink_service.main import _max_active_rpcs
 
 pytestmark = pytest.mark.unit
 

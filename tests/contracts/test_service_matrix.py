@@ -1,4 +1,7 @@
-"""51 个 RPC 的 Service Descriptor 矩阵：6 个 Service 各含 9/11/8/4/10/9 个 Unary。"""
+"""48 个 RPC 的 Service Descriptor 矩阵：6 个 Service 各含 6/11/8/4/10/9 个 Unary。
+
+D10 收敛后 CommonService 不含配置 Snapshot 接口（Contracts 设计 v1_53）。
+"""
 
 from __future__ import annotations
 
@@ -29,21 +32,6 @@ EXPECTED: dict[ModuleType, tuple[str, str, list[tuple[str, str, str]]]] = {
             ("GetServiceInfo", f"{C}Empty", f"{C}GetServiceInfoResponse"),
             ("GetServiceStatus", f"{C}Empty", f"{C}GetServiceStatusResponse"),
             ("GetCapabilities", f"{C}Empty", f"{C}GetCapabilitiesResponse"),
-            (
-                "GetConfigSnapshot",
-                f"{C}GetConfigSnapshotRequest",
-                f"{C}GetConfigSnapshotResponse",
-            ),
-            (
-                "PushConfigSnapshot",
-                f"{C}PushConfigSnapshotRequest",
-                f"{C}PushConfigSnapshotResponse",
-            ),
-            (
-                "ApplyConfigSnapshot",
-                f"{C}ApplyConfigSnapshotRequest",
-                f"{C}ApplyConfigSnapshotResponse",
-            ),
             ("GetMetrics", f"{C}GetMetricsRequest", f"{C}GetMetricsResponse"),
             ("GetEvents", f"{C}GetEventsRequest", f"{C}GetEventsResponse"),
             ("Diagnose", f"{C}DiagnoseRequest", f"{C}DiagnoseResponse"),
@@ -275,9 +263,9 @@ def test_each_proto_declares_exactly_one_service_with_expected_package() -> None
         assert set(descriptor.services_by_name) == {service_name}
 
 
-def test_rpc_total_is_51() -> None:
-    assert sum(len(rpcs) for _, _, rpcs in EXPECTED.values()) == 51
-    assert len(_all_methods()) == 51
+def test_rpc_total_is_48() -> None:
+    assert sum(len(rpcs) for _, _, rpcs in EXPECTED.values()) == 48
+    assert len(_all_methods()) == 48
 
 
 def test_data_generator_rpc_count_is_nine() -> None:
@@ -351,7 +339,7 @@ def test_rpc_name_io_types_and_unary(method: MethodDescriptor) -> None:
     input_name, output_name = EXPECTED_RPCS[method.full_name]
     assert method.input_type.full_name == input_name
     assert method.output_type.full_name == output_name
-    # 51 个接口全部为 Unary，无 streaming。
+    # 48 个接口全部为 Unary，无 streaming。
     assert method.client_streaming is False
     assert method.server_streaming is False
 

@@ -10,7 +10,7 @@ from typing import Any, cast
 import grpc
 import pytest
 
-from collector.infrastructure.adapters.inbound.grpc.current_service import CollectorCurrentRpc
+from collector.infrastructure.adapters.inbound.grpc.service import CollectorRpcService
 from contracts import collector_pb2 as pb
 from core.application.errors import ProtocolError
 from core.domain import PointAccess
@@ -73,8 +73,8 @@ class _Acquisition:
         self.workers = {("iec104-1", "task-iec"): worker}
 
 
-def _rpc(worker: Any) -> CollectorCurrentRpc:
-    return CollectorCurrentRpc(
+def _rpc(worker: Any) -> CollectorRpcService:
+    return CollectorRpcService(
         cast(Any, None), cast(Any, _Acquisition(worker)), cast(Any, None)
     )
 

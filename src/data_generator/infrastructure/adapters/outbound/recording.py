@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 
 from data_generator.domain.model import GeneratorError
-from data_generator.application.current_settings import CurrentGeneratorSettings
+from data_generator.application.settings import CurrentGeneratorSettings
 
 
 class JsonlRecordWriter:

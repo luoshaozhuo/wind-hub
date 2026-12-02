@@ -27,7 +27,7 @@ def test_ads_protocol_selects_integration() -> None:
 
 
 def test_sink_service_layout_selects_integration() -> None:
-    result = _classify("src/sink_service/infrastructure/current_reliable.py")
+    result = _classify("src/sink_service/infrastructure/reliable_runtime.py")
     assert "integration-sinks" in result["backend_pr_targets"]
 
 
