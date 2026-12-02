@@ -71,3 +71,14 @@ def test_concurrent_initializers_never_expose_partial_database(tmp_path: Path) -
             task.result(timeout=30)
     assert path.read_bytes() == SEED.read_bytes()
     assert not list(path.parent.glob(".configuration-seed-*"))
+
+
+
+def test_seeded_storage_batch_matches_current_design() -> None:
+    """The authoritative SQLite seed must match runtime Pydantic batch limits."""
+    with sqlite3.connect(f"file:{SEED}?mode=ro", uri=True) as db:
+        rows = db.execute(
+            "SELECT batch_max_rows, batch_wait_ms FROM serv_storage"
+        ).fetchall()
+        assert rows
+        assert all(row == (2000, 5000) for row in rows)

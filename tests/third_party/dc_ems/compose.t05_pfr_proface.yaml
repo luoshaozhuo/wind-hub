@@ -1,6 +1,0 @@
-# Test-only OEM Proface Modbus endpoint for candidate PFR target verification.
-# Enable explicitly with DCEMS_T05_PFR_PROFACE_PILOT=1, never in ordinary T05.
-services:
-  dc-ems-server:
-    ports:
-      - "127.0.0.1:15491:15491"

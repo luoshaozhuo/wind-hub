@@ -68,7 +68,7 @@ def test_ads_driver_selects_protocol_and_recovery(
     )
     assert {
         "tests/core/protocol/ads",
-        "tests/system/recovery",
+        "tests/current_e2e/test_d10_matrix_contract.py",
     }.issubset(set(selected))
     assert "tests/system/network" not in selected
     assert {"ruff", "mypy", "import-linter", "affected-tests"}.issubset(set(labels))
@@ -82,14 +82,14 @@ def test_modbus_driver_has_no_recovery(
         monkeypatch, capsys, "src/core/infrastructure/protocol/modbus/driver.py"
     )
     assert "tests/core/protocol/modbus" in selected
-    assert "tests/system/recovery" not in selected
+    assert "tests/current_e2e/test_d10_matrix_contract.py" not in selected
 
 
 def test_sink_uses_real_locations(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     selected, _, _ = _selected_paths(
-        monkeypatch, capsys, "src/sink_service/infrastructure/adapters/redis.py"
+        monkeypatch, capsys, "src/sink_service/infrastructure/adapters/outbound/realtime_adapters.py"
     )
     assert "tests/sink_service" in selected
     # 旧层级目录不得出现在选择结果中。
@@ -102,15 +102,15 @@ def test_grpc_does_not_shadow_subsystem_tests(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     collector, _, _ = _selected_paths(
-        monkeypatch, capsys, "src/collector/infrastructure/grpc/server.py"
+        monkeypatch, capsys, "src/collector/infrastructure/adapters/inbound/grpc/current_service.py"
     )
-    assert "tests/system/rpc" in collector
+    assert "tests/current_configuration" in collector
     assert "tests/collector" in collector
 
     commander, _, _ = _selected_paths(
-        monkeypatch, capsys, "src/commander/infrastructure/grpc/server.py"
+        monkeypatch, capsys, "src/commander/infrastructure/adapters/inbound/grpc/current_service.py"
     )
-    assert {"tests/system/rpc", "tests/commander"}.issubset(set(commander))
+    assert {"tests/current_configuration", "tests/commander"}.issubset(set(commander))
 
 
 
@@ -118,26 +118,26 @@ def test_collector_startup_selects_system_acquisition(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     assembly, _, _ = _selected_paths(
-        monkeypatch, capsys, "src/collector/assembly.py", "src/collector/main.py"
+        monkeypatch, capsys, "src/collector/current_main.py", "src/collector/main.py"
     )
     assert "tests/collector" in assembly
-    assert "tests/system/acquisition" in assembly
+    assert "tests/current_e2e/test_d10_matrix_contract.py" in assembly
 
 
 def test_commander_application_selects_system_command(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    selected, _, _ = _selected_paths(monkeypatch, capsys, "src/commander/application/dispatcher.py")
-    assert {"tests/commander", "tests/system/command"}.issubset(set(selected))
+    selected, _, _ = _selected_paths(monkeypatch, capsys, "src/commander/application/service_lifecycle.py")
+    assert {"tests/commander", "tests/current_e2e/test_d10_matrix_contract.py"}.issubset(set(selected))
 
 
 def test_point_table_selects_config_layer(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     selected, _, _ = _selected_paths(
-        monkeypatch, capsys, "src/core/infrastructure/config/point_table_writer.py"
+        monkeypatch, capsys, "src/core/infrastructure/runtime_config.py"
     )
-    assert set(selected) == {"tests/core/config"}
+    assert set(selected) == {"tests/current_configuration"}
 
 
 def test_dependency_change_runs_broad_backend_tests(
@@ -145,7 +145,7 @@ def test_dependency_change_runs_broad_backend_tests(
 ) -> None:
     selected, labels, _ = _selected_paths(monkeypatch, capsys, "pyproject.toml")
     assert "tests/core" in selected
-    assert "tests/system" in selected
+    assert "tests/current_e2e/test_d10_matrix_contract.py" in selected
     assert "mypy" in labels
 
 
@@ -175,7 +175,7 @@ def test_deleted_test_file_falls_back_to_existing_parent(
     selected, labels, _ = _selected_paths(
         monkeypatch,
         capsys,
-        "src/sink_service/infrastructure/adapters/redis.py",
+        "src/sink_service/infrastructure/adapters/outbound/realtime_adapters.py",
         "tests/sink_service/test_removed_policy.py",
         "tests/sink_service/removed_pkg/test_removed_real.py",
     )

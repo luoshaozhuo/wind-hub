@@ -62,6 +62,19 @@ Configuration 启动先从 seed 创建 SQLite（仅在第一次、持久 DB 不�
 
 五、准备基础设施与业务配置
 -----------------------
+注意：发行版 SQLite seed 是禁用状态的安全初始化数据，不是可立即运行的
+完整生产厂站配置。必须通过 Configuration 的当前 Resource CRUD 对照
+实际厂站补齐并核实 serv_* / task_* / inst_* / pt_* 的引用关系。
+尤其要新建/配置实际 gateway-g1、gateway-g2、sink-main 等 Service ID，
+与 deploy/.env 内的 *_ID 对应；示例 seed 中的 service_id 不能直接
+假定等于 Compose 默认名称。跨容器访问的业务管理 gRPC bind_host
+不得为 127.0.0.1 / ::1 / localhost；可根据受控 Bridge 网络设定为
+0.0.0.0 或当前容器的有效管理接口地址，管理端口不得映射到公网。
+务必先核查 service enabled / farm enabled / task enabled 及设备点表。
+部署 CLI 在创建业务容器前会验证 Configuration READY、Service ID、
+Service Type、运行 DTO 和 Bridge 可访问的监听地址；失败即阻断启动。
+
+
 独立启动/配置 NATS+JetStream、Kafka、Redis、TDengine 与现场 DCEMS。
 这些服务不由 wind-hub 自有镜像替代；必须校验 Stream 存储、
 subject、Kafka topic、授权、保留期、实际工业点表和许可。
@@ -80,7 +93,7 @@ sudo docker compose --env-file .env -p windhub-business -f compose.yaml \
 七、CLI
 -----
 sudo docker compose --env-file .env -p windhub-cli -f compose.yaml \
-  run --rm --no-deps cli cli --help
+  run --rm --no-deps cli --help
 CLI 必须在受控管理员主机运行；挂载 Docker Socket 等价宿主机 root。
 CLI 只管理业务 windhub-business Compose project；Configuration 独立。
 

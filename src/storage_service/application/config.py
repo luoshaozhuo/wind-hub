@@ -53,9 +53,9 @@ class DatabaseConfig(_StrictModel):
 
 
 class IngestionConfig(_StrictModel):
-    batch_max_rows: int = Field(default=1000, strict=True, ge=1, le=1000)
+    batch_max_rows: int = Field(default=2000, strict=True, ge=1, le=2000)
     batch_max_bytes: int = Field(default=8388608, strict=True, ge=4096, le=8388608)
-    batch_wait_ms: int = Field(default=60000, strict=True, ge=0, le=60000)
+    batch_wait_ms: int = Field(default=5000, strict=True, ge=0, le=5000)
     buffer_max_rows: int = Field(default=10000, strict=True, ge=100, le=100000)
     buffer_max_bytes: int = Field(default=134217728, strict=True, ge=1048576, le=536870912)
     writer_count: int = Field(default=4, strict=True, ge=1, le=32)

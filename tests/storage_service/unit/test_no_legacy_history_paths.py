@@ -110,14 +110,12 @@ def test_retired_tdengine_methods_are_not_exposed() -> None:
 
 
 def test_config_resolver_does_not_offer_point_sample_compatibility() -> None:
-    from storage_service.infrastructure.adapters.outbound.configuration_archive import (
-        ConfigurationPointTableResolver,
-    )
+    from storage_service.infrastructure.current_schema_resolver import CurrentStorageResolver
 
-    assert not hasattr(ConfigurationPointTableResolver, "require_exact_versions")
-    assert not hasattr(ConfigurationPointTableResolver, "get_unit")
-    assert hasattr(ConfigurationPointTableResolver, "resolve_wide_schema")
-    assert hasattr(ConfigurationPointTableResolver, "get_wide_column_metadata")
+    assert not hasattr(CurrentStorageResolver, "require_exact_versions")
+    assert not hasattr(CurrentStorageResolver, "get_unit")
+    assert hasattr(CurrentStorageResolver, "resolve_wide_schema")
+    assert hasattr(CurrentStorageResolver, "get_wide_column_metadata")
 
 
 def test_production_storage_contains_no_point_history_implementation() -> None:

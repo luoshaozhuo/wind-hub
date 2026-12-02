@@ -18,19 +18,22 @@ PR_TARGETS: dict[str, tuple[str, ...]] = {
         "tests/industrial_gateway",
     ),
     "integration-generator": ("tests/data_generator/integration", "tests/src/integration"),
-    "integration-gateway": ("tests/industrial_gateway/integration", "tests/src/integration"),
-    "integration-rpc": ("tests/system/rpc",),
+    "integration-gateway": ("tests/industrial_gateway/component", "tests/industrial_gateway/unit", "tests/src/integration"),
+    "integration-rpc": ("tests/contracts", "tests/current_configuration"),
     "integration-sinks": ("tests/sink_service",),
     "integration-storage": (
         "tests/storage_service/integration",
-        "tests/configuration_service/integration/test_storage_deployment_flow.py",
+        "tests/current_configuration",
+        "tests/deploy",
     ),
-    "system-acquisition": ("tests/system/acquisition",),
-    "system-command": ("tests/system/command",),
-    "system-e2e": ("tests/system/e2e",),
+    "system-acquisition": ("tests/collector", "tests/current_e2e/test_d10_matrix_contract.py"),
+    "system-command": ("tests/commander", "tests/current_e2e/test_d10_matrix_contract.py"),
+    "system-e2e": ("tests/current_e2e/test_d10_matrix_contract.py", "tests/current_e2e/test_dcems_vendor_contract.py"),
 }
 
 BACKEND_PREFIXES = (
+    "src/configuration_service/",
+    "deploy/",
     "src/contracts/",
     "src/core/",
     "src/collector/",
@@ -96,6 +99,7 @@ def fast_gate(part: str, targets: str) -> bool:
         return _run_many(
             [
                 ("ruff", _python_module("ruff", "check", "src", "tests", "scripts")),
+                ("ruff-format", _python_module("ruff", "format", "--check", "src", "tests", "scripts")),
                 ("mypy", _python_module("mypy", "src")),
                 ("import-linter", _tool("lint-imports")),
             ]
@@ -152,6 +156,7 @@ def release_gate(part: str) -> bool:
     commands: dict[str, list[tuple[str, Sequence[str]]]] = {
         "backend": [
             ("ruff", _python_module("ruff", "check", "src", "tests", "scripts")),
+                ("ruff-format", _python_module("ruff", "format", "--check", "src", "tests", "scripts")),
             ("mypy", _python_module("mypy", "src")),
             ("import-linter", _tool("lint-imports")),
             (
@@ -159,9 +164,20 @@ def release_gate(part: str) -> bool:
                 _python_module(
                     "pytest",
                     "tests",
+                    "--ignore=tests/current_e2e",
                     "-q",
                     "-m",
                     "not hardware and not performance and not soak",
+                ),
+            ),
+            (
+                "e2e-matrix-contract",
+                _python_module(
+                    "pytest",
+                    "tests/current_e2e/test_d10_matrix_contract.py",
+                    "tests/current_e2e/test_dcems_vendor_contract.py",
+                    "tests/current_e2e/test_reconcile_unit.py",
+                    "-q",
                 ),
             ),
         ],
@@ -246,6 +262,7 @@ def merge_gate(paths: list[str]) -> bool:
     python_files = [p for p in changed if p.endswith(".py") and (REPO_ROOT / p).is_file()]
     if python_files:
         commands.append(("ruff", _python_module("ruff", "check", *python_files)))
+        commands.append(("ruff-format", _python_module("ruff", "format", "--check", *python_files)))
 
     backend = any(p.startswith(BACKEND_PREFIXES) or p in BACKEND_GLOBAL_FILES for p in changed)
     tooling = any(p.startswith(("scripts/", "ai_shared/agent_config/")) for p in changed)
@@ -280,9 +297,11 @@ def merge_gate(paths: list[str]) -> bool:
         "tests/industrial_gateway",
         "tests/data_generator",
         "tests/sink_service",
-        "tests/cli",
+        "tests/current_configuration",
+        "tests/deploy",
+        "tests/storage_service",
         "tests/tooling",
-        "tests/system",
+        "tests/current_e2e/test_d10_matrix_contract.py",
         "tests/src",
     ]
     candidates: list[str] = []
@@ -293,7 +312,7 @@ def merge_gate(paths: list[str]) -> bool:
             if protocol in {"ads", "modbus", "iec104"}:
                 candidates.append(f"tests/core/protocol/{protocol}")
                 if protocol == "ads":
-                    candidates.append("tests/system/recovery")
+                    candidates.append("tests/current_e2e/test_d10_matrix_contract.py")
             else:
                 candidates.append("tests/core/protocol")
         elif p.startswith("src/sink_service/"):
@@ -301,7 +320,7 @@ def merge_gate(paths: list[str]) -> bool:
             candidates.append("tests/sink_service")
         elif p.startswith("src/core/infrastructure/rpc/") or "/grpc/" in p:
             # 契约单测归属业务包 rpc/ 子目录；真实跨进程 RPC 在 system/rpc。
-            candidates.extend(["tests/system/rpc"])
+            candidates.extend(["tests/current_configuration"])
             # /grpc/ 也存在于 collector/commander/gateway 子树，
             # 不能让 RPC 规则遮蔽各子系统自己的测试。
             if p.startswith("src/collector/"):
@@ -315,20 +334,20 @@ def merge_gate(paths: list[str]) -> bool:
         elif p.startswith("src/collector/"):
             candidates.append("tests/collector")
             if p.startswith("src/collector/application/") or p in {
-                "src/collector/assembly.py",
+                "src/collector/current_main.py",
                 "src/collector/main.py",
             }:
-                candidates.append("tests/system/acquisition")
+                candidates.append("tests/current_e2e/test_d10_matrix_contract.py")
         elif p.startswith("src/commander/"):
             candidates.append("tests/commander")
             if p.startswith("src/commander/application/"):
-                candidates.append("tests/system/command")
-        elif p.startswith("src/core/infrastructure/config/") or p.startswith(
-            "src/core/domain/config/"
+                candidates.append("tests/current_e2e/test_d10_matrix_contract.py")
+        elif p == "src/core/infrastructure/runtime_config.py" or p.startswith(
+            "src/core/configuration/"
         ):
-            candidates.append("tests/core/config")
+            candidates.append("tests/current_configuration")
         elif p.startswith("src/cli/"):
-            candidates.append("tests/cli")
+            candidates.extend(["tests/deploy", "tests/current_configuration"])
         elif p.startswith("src/core/"):
             candidates.append("tests/core")
         elif p.startswith("src/industrial_gateway/"):
@@ -336,7 +355,11 @@ def merge_gate(paths: list[str]) -> bool:
         elif p.startswith("src/data_generator/"):
             candidates.append("tests/data_generator")
         elif p.startswith("src/contracts/"):
-            candidates.extend(["tests/core/rpc", "tests/collector", "tests/commander"])
+            candidates.extend(["tests/contracts", "tests/current_configuration", "tests/collector", "tests/commander", "tests/current_e2e/test_d10_matrix_contract.py"])
+        elif p.startswith("src/storage_service/"):
+            candidates.extend(["tests/storage_service", "tests/current_e2e/test_d10_matrix_contract.py"])
+        elif p.startswith(("src/configuration_service/", "deploy/")):
+            candidates.extend(["tests/current_configuration", "tests/deploy", "tests/current_e2e/test_d10_matrix_contract.py"])
         elif p.startswith("src/"):
             candidates.extend(broad_tests)
         elif p.startswith("tests/") and p.endswith(".py"):

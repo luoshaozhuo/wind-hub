@@ -27,7 +27,7 @@ def test_ads_protocol_selects_integration() -> None:
 
 
 def test_sink_service_layout_selects_integration() -> None:
-    result = _classify("src/sink_service/infrastructure/reliable_runtime.py")
+    result = _classify("src/sink_service/infrastructure/current_reliable.py")
     assert "integration-sinks" in result["backend_pr_targets"]
 
 
@@ -51,6 +51,6 @@ def test_unknown_src_subtree_fails_safe_to_product_tests() -> None:
 
 
 def test_config_code_selects_unit_and_contract() -> None:
-    result = _classify("src/core/infrastructure/config/point_table_writer.py")
+    result = _classify("src/core/infrastructure/runtime_config.py")
     assert result["backend_fast_targets"] == "unit,contract"
 

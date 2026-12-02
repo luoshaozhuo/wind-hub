@@ -298,7 +298,7 @@ Configuration 由运维独立启动和管理；CLI 或手动 Docker/Compose 管�
 | 编号 | 必须交付 | 验收 |
 |---|---|---|
 | DEP-01 | `deploy/` 唯一部署源 | 唯一 `compose.yaml`，Configuration/CLI YAML、DB seed、Dockerfile、安装与打包工具齐全 |
-| DEP-02 | `release/<release_id>/` 完整产品 | 包含自有镜像 tar、Docker/Compose 离线 deb 依赖闭包、Compose、两份引导 YAML、SQLite seed、脚本、校验文件和安装手册，不再依赖源码仓库 |
+| DEP-02 | `release/` 独立部署产品 | 自有镜像 tar、Compose、引导 YAML、SQLite seed、USAGE、manifest.json、checksums.sha256；完全离线交付额外包含 ubuntu-debs 完整闭包 |
 | DEP-03 | Ubuntu 零基础安装 | Docker/Compose、外部网络和持久卷、导入镜像、配置初始化、服务就绪、验收、备份、升级、删除流程明确 |
 | DEP-04 | 单份 Compose 含全部模块 | 全部角色及可选内部中间件定义完整，用户可以注释裁剪或显式选择服务名 |
 | DEP-05 | Configuration 生命周期独立 | 运维通过 Docker 启停，不包含在 CLI `deploy up --all`/`down` 中 |
@@ -368,255 +368,341 @@ Gateway2→DCEMS 使用工业协议目标链；必须由当前 Gateway Task、�
 ```text
 deploy/
 ├── Dockerfile
-├── compose.yaml                 # 唯一完整 Compose，所有角色和参数
-├── configuration.yaml           # 仅 Configuration 引导
-├── cli.yaml                     # 仅 CLI 引导
-├── env.example                  # 容器部署环境参数，不存业务点表
-├── windhub_configuration.sqlite3 # 初次建库 seed；结构版本 1.0.0
-└── scripts/
-    ├── install_ubuntu.sh
-    ├── prepare_host.sh
-    ├── verify_install.sh
-    ├── build_release.sh
-    ├── backup.sh
-    ├── restore.sh
-    └── upgrade.sh
+├── compose.yaml
+├── configuration.yaml
+├── cli.yaml
+├── env.example
+├── windhub_configuration.sqlite3
+├── build_release.py
+└── USAGE.txt
 ```
 
-`deploy/` 仅供软件开发/制作发行包。Configuration 当前 SQLite 必须从 seed **初始化一次**后位于宿主持久卷；更新镜像/发行包不能覆盖运行数据库。
+`deploy/compose.yaml` 是唯一的 OCI Compose 部署源。Configuration 的 SQLite seed 只用于首次初始化，线上数据库位于独立持久卷，禁止因构建或升级覆盖。
 
-## 5.2 release/：用户拿到的完整自有部署包
+## 5.2 release/：独立部署交付物
+
+执行 `deploy/build_release.py --image <repository@sha256:digest> --destination <release-path>`，交付目录结构如下：
 
 ```text
 release/
-└── <release_id>/
-    ├── windhub-image.tar        # 唯一 wind-hub 自有 OCI 镜像
-    ├── image-digest.txt         # 可解析的镜像引用和内容 digest
-    ├── compose.yaml             # 和 deploy/compose.yaml 字节一致
-    ├── configuration.yaml
-    ├── cli.yaml
-    ├── env.example
-    ├── windhub_configuration.sqlite3
-    ├── scripts/                 # 上述完整脚本
-    ├── packages/
-    │   └── docker-ubuntu-24.04-amd64/  # Docker Engine/Compose 与依赖 deb 全集
-    ├── manifest.yaml            # 版本、OS、架构、文件与镜像摘要、DB 版本
-    ├── checksums.sha256         # 所有发布文件 hash，排除本文件自身
-    └── INSTALL.md               # 第 7 章的可执行用户手册
+├── deploy/
+│   ├── compose.yaml
+│   ├── configuration.yaml
+│   ├── cli.yaml
+│   ├── env.example
+│   ├── windhub_configuration.sqlite3
+│   └── USAGE.txt
+├── images/
+│   └── wind-hub.tar
+├── ubuntu-debs/                 # 通过 --ubuntu-packages 指定时包含完整依赖闭包
+├── manifest.json
+└── checksums.sha256
 ```
 
-发行包**不得包含** NATS、Kafka、Redis、TDengine、DCEMS 的第三方镜像，以及第三方许可、令牌、现场密码、生产数据库。针对发布清单指定的 Ubuntu 24.04 amd64，必须随 release 交付**可完全离线安装的 Docker Engine/Compose 全部 .deb 依赖闭包**，并记录仓库来源、版本和 SHA-256；其他 OS/架构的安装包按其独立 release 目标重新准备和验证。现场只需另外提供第三方镜像 tar/可信私有仓库及必要许可，缺失时对应联测为 BLOCKED。
+`manifest.json` 记录镜像引用及镜像 ID、文件长度和 SHA-256；`checksums.sha256` 用于不依赖 Python 的离线文件核验。没有 `ubuntu-debs/` 的发行物仅支持目标 Ubuntu 能通过可信软件源联网安装 Docker；不得声明为离线自包含安装包。NATS、Kafka、Redis、TDengine、DCEMS 的第三方镜像与授权必须由现场另行提供。
 
-## 5.3 安装后的运行根
+## 5.3 安装后的运行目录
 
 ```text
 /srv/wind-hub/
-├── package/                     # release 解包（只读）
-├── runtime/
-│   ├── .env                      # 用户现场部署变量
+├── deploy/
+│   ├── compose.yaml
 │   ├── configuration.yaml
-│   └── cli.yaml
-├── data/
-│   ├── configuration/            # 当前 SQLite，Configuration 单写
-│   ├── commander/
-│   ├── sink/
-│   ├── storage/
-│   ├── data-generator/
-│   ├── nats/
-│   ├── kafka/
-│   ├── redis/
-│   └── tdengine/
-├── backup/
-└── logs/
+│   ├── cli.yaml
+│   ├── windhub_configuration.sqlite3
+│   └── .env
+├── images/
+│   └── wind-hub.tar
+├── manifest.json
+├── checksums.sha256
+└── ubuntu-debs/                 # 仅完全离线发行包
 ```
 
-只为实际需要的业务持久数据挂载卷。Collector、Gateway 不默认创建无意义的 State/Snapshot 配置目录；Sink DLQ、Commander 审计、Storage/TDengine 历史与 DG 录制仍须按自身可靠性契约保留。
+Configuration、Collector、Sink、Storage、Commander 和 Data Generator 的业务数据通过 Compose 各自命名卷保存；不得用旧配置 Snapshot、重复点表 YAML 代替 Configuration SQLite。
 
 # 6. 单一 Compose 文件及全部模块参数
 
 ## 6.1 设计原则
 
-只有 `deploy/compose.yaml` 一份正式 Compose，包含 Configuration、CLI、两个 Collector 示例实例、Sink、Storage、Commander、Gateway G1/G2、Data Generator 和四个可选内部基础设施角色；各角色的 `SERVICE_ID` 从 Configuration SQLite 中的实际记录填写。参数分两层：Compose 仅描述容器/网络/卷/引导环境；**业务参数在 SQLite**，不复制至 Compose。用户可以注释掉不需要的 service 段，或命令行显式选择服务名而不修改 Compose。镜像全体 wind-hub 服务均来自同一个 digest，第三方资源引用各自镜像。
+所有 wind-hub 服务共用一个经过内容寻址的 OCI 镜像；Configuration 使用独立 `windhub-config` Project，CLI 使用独立 `windhub-cli` Project，业务使用 `windhub-business` Project。NATS、Kafka、Redis、TDengine 是具备 `infrastructure` Profile 的可选第三方服务，使用独立 `windhub-infra` Project，external 模式下不得启动或删除它们。共享预建 `windhub` Bridge；Gateway G1/G2 分别加入不同的外部 macvlan。
 
-## 6.2 唯一 compose.yaml 模板
+## 6.2 唯一 compose.yaml
+
+以下内容以生产 `deploy/compose.yaml` 为准，不维护第二份运行配置：
 
 ```yaml
-x-windhub: &windhub
-  image: ${WINDHUB_IMAGE:?Set signed/verified image reference}
-  init: true
-  restart: unless-stopped
-  stop_grace_period: 45s
-  security_opt: [no-new-privileges:true]
-  networks: [windhub]
-
-x-business: &business
-  <<: *windhub
-  environment: &business-env
-    CONFIGURATION_ENDPOINT: configuration:${CONFIG_GRPC_PORT:-50051}
+# Single deployment manifest. Start Configuration in a separate Compose project.
+# Networks are external: create and validate bridge/macvlan before deployment.
+# All business modules run the SAME pinned image and use typed Configuration RPC.
+x-windhub-image: &windhub-image ${WINDHUB_IMAGE:?Pin the exact wind-hub OCI image digest}
+x-business-env: &business-env
+  CONFIGURATION_ENDPOINT: configuration:50051
 
 services:
-  # 只由运维用 project windhub-config 启动和停止
+  # Operator managed separately: -p windhub-config up -d configuration
   configuration:
-    <<: *windhub
+    image: *windhub-image
     hostname: configuration
-    command: ["serve", "configuration", "--config", "/app/bootstrap/configuration.yaml"]
+    command: ["serve", "configuration", "--config", "/opt/wind-hub/deploy/configuration.yaml"]
+    # Prevent a business-project `up` from starting a second Configuration instance.
+    # Explicit `up configuration` still starts it in the dedicated config project.
+    profiles: [configuration]
+    user: "65532:65532"
+    networks: [windhub]
     volumes:
-      - ${HOST_ROOT:?Set HOST_ROOT}/runtime/configuration.yaml:/app/bootstrap/configuration.yaml:ro
-      - ${HOST_ROOT}/data/configuration:/app/data/configuration:rw
+      - ./configuration.yaml:/opt/wind-hub/deploy/configuration.yaml:ro
+      - ./windhub_configuration.sqlite3:/app/bootstrap/windhub_configuration.sqlite3:ro
+      - configuration-data:/app/data/configuration
+    restart: unless-stopped
 
-  # CLI 不管理 configuration；Docker Socket 需要高权限审查
+  # CLI must be managed in its own invocation; never stop/start Configuration.
   cli:
-    <<: *windhub
-    hostname: windhub-cli
-    command: ["cli", "shell"]
+    image: *windhub-image
+    hostname: cli
+    command: ["cli"]
+    user: "0:0"  # Docker Socket grants host-equivalent control; isolated CLI only.
+    environment:
+      CONFIGURATION_ENDPOINT: configuration:50051
+      WIND_HUB_COMMANDER_CLI_TOKEN: ${WIND_HUB_COMMANDER_CLI_TOKEN-}
+      WIND_HUB_GATEWAY_CLI_TOKEN: ${WIND_HUB_GATEWAY_CLI_TOKEN-}
+      WIND_HUB_GENERATOR_CLI_TOKEN: ${WIND_HUB_GENERATOR_CLI_TOKEN-}
+      WIND_HUB_STORAGE_CLI_TOKEN: ${WIND_HUB_STORAGE_CLI_TOKEN-}
     stdin_open: true
     tty: true
+    networks: [windhub]
     volumes:
-      - ${HOST_ROOT}/runtime/cli.yaml:/app/bootstrap/cli.yaml:ro
-      - ${HOST_ROOT}/package:/app/package:ro
+      - ./cli.yaml:/opt/wind-hub/deploy/cli.yaml:ro
+      # Host-visible pathname must match the daemon's bind mount source.
+      - ${WIND_HUB_DEPLOY_ROOT:-/srv/wind-hub}:/srv/wind-hub:ro
       - /var/run/docker.sock:/var/run/docker.sock
+    profiles: [management]
 
   collector-realtime:
-    <<: *business
+    image: *windhub-image
     hostname: collector-realtime
     command: ["serve", "collector"]
     environment:
       <<: *business-env
       SERVICE_ID: ${COLLECTOR_RT_ID:-collector-realtime}
+    networks: [windhub]
+    volumes:
+      - collector-data:/app/data/collector
+    restart: unless-stopped
 
   collector-reliable:
-    <<: *business
+    image: *windhub-image
     hostname: collector-reliable
     command: ["serve", "collector"]
     environment:
       <<: *business-env
       SERVICE_ID: ${COLLECTOR_REL_ID:-collector-reliable}
+    networks: [windhub]
+    volumes:
+      - collector-reliable-data:/app/data/collector
+    restart: unless-stopped
 
   sink:
-    <<: *business
+    image: *windhub-image
     hostname: sink
     command: ["serve", "sink"]
     environment:
       <<: *business-env
       SERVICE_ID: ${SINK_ID:-sink-main}
+      WIND_HUB_GATEWAY_SINK_TOKEN: ${WIND_HUB_GATEWAY_SINK_TOKEN-}
+    networks: [windhub]
     volumes:
-      - ${HOST_ROOT}/data/sink:/app/data:rw
+      - sink-data:/app/data/sink
+    restart: unless-stopped
 
   storage:
-    <<: *business
+    image: *windhub-image
     hostname: storage
     command: ["serve", "storage"]
     environment:
       <<: *business-env
       SERVICE_ID: ${STORAGE_ID:-storage-main}
+      WIND_HUB_STORAGE_CLI_TOKEN: ${WIND_HUB_STORAGE_CLI_TOKEN-}
+      WIND_HUB_STORAGE_CURSOR_SECRET: ${WIND_HUB_STORAGE_CURSOR_SECRET-}
+      TDENGINE_PASSWORD: ${TDENGINE_PASSWORD-}
+      WIND_HUB_TDENGINE_USER: ${WIND_HUB_TDENGINE_USER:-root}
+    networks: [windhub]
     volumes:
-      - ${HOST_ROOT}/data/storage:/app/data:rw
+      - storage-data:/app/data/storage
+    restart: unless-stopped
 
   commander:
-    <<: *business
+    image: *windhub-image
     hostname: commander
     command: ["serve", "commander"]
     environment:
       <<: *business-env
       SERVICE_ID: ${COMMANDER_ID:-commander-main}
+      WIND_HUB_COMMANDER_CLI_TOKEN: ${WIND_HUB_COMMANDER_CLI_TOKEN-}
+      WIND_HUB_COMMANDER_GATEWAY_TOKEN: ${WIND_HUB_COMMANDER_GATEWAY_TOKEN-}
+      WIND_HUB_GATEWAY_COMMANDER_TOKEN: ${WIND_HUB_GATEWAY_COMMANDER_TOKEN-}
+    networks: [windhub]
     volumes:
-      - ${HOST_ROOT}/data/commander:/app/data:rw
+      - commander-data:/app/data/commander
+    restart: unless-stopped
 
   gateway-g1:
-    <<: *business
+    image: *windhub-image
     hostname: gateway-g1
     command: ["serve", "gateway"]
     environment:
       <<: *business-env
       SERVICE_ID: ${G1_SERVICE_ID:-gateway-g1}
+      WIND_HUB_GATEWAY_CLI_TOKEN: ${WIND_HUB_GATEWAY_CLI_TOKEN-}
+      WIND_HUB_GATEWAY_SINK_TOKEN: ${WIND_HUB_GATEWAY_SINK_TOKEN-}
+      WIND_HUB_GATEWAY_COMMANDER_TOKEN: ${WIND_HUB_GATEWAY_COMMANDER_TOKEN-}
+      WIND_HUB_GATEWAY_GENERATOR_TOKEN: ${WIND_HUB_GATEWAY_GENERATOR_TOKEN-}
+      WIND_HUB_COMMANDER_GATEWAY_TOKEN: ${WIND_HUB_COMMANDER_GATEWAY_TOKEN-}
+      WIND_HUB_GENERATOR_GATEWAY_TOKEN: ${WIND_HUB_GENERATOR_GATEWAY_TOKEN-}
     networks:
       windhub: {}
       device_field:
-        ipv4_address: ${G1_DEVICE_IP:?Set real device field IP}
+        ipv4_address: ${G1_DEVICE_IP:?}
+    restart: unless-stopped
 
   gateway-g2:
-    <<: *business
+    image: *windhub-image
     hostname: gateway-g2
     command: ["serve", "gateway"]
     environment:
       <<: *business-env
       SERVICE_ID: ${G2_SERVICE_ID:-gateway-g2}
+      WIND_HUB_GATEWAY_CLI_TOKEN: ${WIND_HUB_GATEWAY_CLI_TOKEN-}
+      WIND_HUB_GATEWAY_SINK_TOKEN: ${WIND_HUB_GATEWAY_SINK_TOKEN-}
+      WIND_HUB_GATEWAY_COMMANDER_TOKEN: ${WIND_HUB_GATEWAY_COMMANDER_TOKEN-}
+      WIND_HUB_GATEWAY_GENERATOR_TOKEN: ${WIND_HUB_GATEWAY_GENERATOR_TOKEN-}
+      WIND_HUB_COMMANDER_GATEWAY_TOKEN: ${WIND_HUB_COMMANDER_GATEWAY_TOKEN-}
+      WIND_HUB_GENERATOR_GATEWAY_TOKEN: ${WIND_HUB_GENERATOR_GATEWAY_TOKEN-}
     networks:
       windhub: {}
       plant_control:
-        ipv4_address: ${G2_PLANT_IP:?Set real DCEMS control net IP}
+        ipv4_address: ${G2_PLANT_IP:?}
+    restart: unless-stopped
 
   data-generator:
-    <<: *business
+    image: *windhub-image
     hostname: data-generator
     command: ["serve", "data-generator"]
     environment:
       <<: *business-env
       SERVICE_ID: ${DG_ID:-data-generator}
+      WIND_HUB_GENERATOR_CLI_TOKEN: ${WIND_HUB_GENERATOR_CLI_TOKEN-}
+      WIND_HUB_GENERATOR_GATEWAY_TOKEN: ${WIND_HUB_GENERATOR_GATEWAY_TOKEN-}
+      WIND_HUB_GATEWAY_GENERATOR_TOKEN: ${WIND_HUB_GATEWAY_GENERATOR_TOKEN-}
+      WIND_HUB_COMMANDER_GATEWAY_TOKEN: ${WIND_HUB_COMMANDER_GATEWAY_TOKEN-}
+      WIND_HUB_GENERATOR_GATEWAY_TOKEN: ${WIND_HUB_GENERATOR_GATEWAY_TOKEN-}
+    networks: [windhub]
     volumes:
-      - ${HOST_ROOT}/data/data-generator:/app/data:rw
+      - generator-data:/app/data/data-generator
+    restart: unless-stopped
 
-  # 内置基础设施仅在 internal 模式显式选择；镜像由用户提供
+
+  # Optional internal dependencies; third-party images are supplied separately.
+  # Profiles prevent accidental startup in the windhub-business Compose project.
   nats:
-    image: ${NATS_IMAGE:?Supply NATS image}
+    image: ${NATS_IMAGE:-nats:unconfigured}
     hostname: nats
-    restart: unless-stopped
-    command: ["-js", "-sd", "/data"]
-    volumes: ["${HOST_ROOT}/data/nats:/data:rw"]
+    profiles: [infrastructure]
+    command: ["--jetstream", "--store_dir", "/data"]
     networks: [windhub]
-  kafka:
-    image: ${KAFKA_IMAGE:?Supply Kafka image}
-    hostname: kafka
+    volumes:
+      - nats-data:/data
     restart: unless-stopped
-    # 必须根据实际 Kafka 镜像设置 KRaft、listeners、cluster ID
-    volumes: ["${HOST_ROOT}/data/kafka:/var/lib/kafka/data:rw"]
-    networks: [windhub]
-  redis:
-    image: ${REDIS_IMAGE:?Supply Redis image}
-    hostname: redis
-    restart: unless-stopped
-    command: ["redis-server", "--appendonly", "yes"]
-    volumes: ["${HOST_ROOT}/data/redis:/data:rw"]
-    networks: [windhub]
-  tdengine:
-    image: ${TDENGINE_IMAGE:?Supply TDengine image}
-    hostname: tdengine
-    restart: unless-stopped
-    volumes: ["${HOST_ROOT}/data/tdengine:/var/lib/taos:rw"]
-    networks: [windhub]
 
+  kafka:
+    image: ${KAFKA_IMAGE:-apache/kafka:unconfigured}
+    hostname: kafka
+    profiles: [infrastructure]
+    environment:
+      CLUSTER_ID: ${KAFKA_CLUSTER_ID:-REPLACE_KAFKA_CLUSTER_ID}
+      KAFKA_NODE_ID: "1"
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: "1"
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+    networks: [windhub]
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    restart: unless-stopped
+
+  redis:
+    image: ${REDIS_IMAGE:-redis:unconfigured}
+    hostname: redis
+    profiles: [infrastructure]
+    command: ["redis-server", "--appendonly", "yes"]
+    networks: [windhub]
+    volumes:
+      - redis-data:/data
+    restart: unless-stopped
+
+  tdengine:
+    image: ${TDENGINE_IMAGE:-tdengine/tdengine:unconfigured}
+    hostname: tdengine
+    profiles: [infrastructure]
+    networks: [windhub]
+    volumes:
+      - tdengine-data:/var/lib/taos
+    restart: unless-stopped
+
+# Precreated physical network membership must be verified on the Ubuntu host.
 networks:
   windhub:
     external: true
     name: windhub
-  plant_control:
-    external: true
-    name: plant_control
   device_field:
     external: true
     name: device_field
-```
+  plant_control:
+    external: true
+    name: plant_control
 
-**模板实现门禁**：这是目标 Compose，不是目前生产可运行的文件。当前镜像 ENTRYPOINT 仍为 `python -m`，CLI Docker API 能力、Kafka KRaft 参数、各容器实际 UID/卷权限及健康检查尚需生产适配。以上 `${VAR:?}` 是 Compose 全文件插值：即使命令只选择一个 service，未选中项目的必填环境变量也会触发校验；因此 `env.example` 必须完整填写第三方镜像引用和工业 IP，或者在解析前通过注释裁剪对应服务。外部模式不启动对应内置基础设施。正式发布需锁定镜像 digest、校验所有运行参数并通过 `docker compose config --quiet`。
+volumes:
+  nats-data:
+  kafka-data:
+  redis-data:
+  tdengine-data:
+  configuration-data:
+  sink-data:
+  collector-data:
+  collector-reliable-data:
+  commander-data:
+  storage-data:
+  generator-data:
+``
+
+配置数据库、服务参数、任务和协议点表均由 Configuration 提供；Compose 仅负责容器、命名、网络、卷、角色及必要引导环境。选取某个业务服务时禁止通过 `depends_on` 隐式启动 Configuration 或第三方基础设施。第三方镜像的 `unconfigured` 默认标签不可作为生产镜像，启用前必须提供实际验证的固定摘要。
 
 ## 6.3 配置清单字段
 
-| 参数 | 类型/来源 | 作用 |
+| 参数 | 来源 | 约束 |
 |---|---|---|
-| `WINDHUB_IMAGE` | image digest | 所有 wind-hub 角色共用同一构建 |
-| `HOST_ROOT` | 宿主绝对路径 | 持久业务数据、Configuration/CLI 引导 |
-| `CONFIG_GRPC_PORT` | Configuration 监听端口 | 必须与独立 YAML、网络 DNS 端口一致 |
-| `*_ID` | Configuration `serv_*` 主键 | 容器 SERVICE_ID，角色由 ENTRYPOINT 固定 |
-| `G1_DEVICE_IP/G2_PLANT_IP` | 工业静态 IP | 与 macvlan 和实际设备子网一致 |
-| `*_IMAGE` | 第三方 OCI 镜像引用 | 用户独立提供，不纳入 wind-hub release |
+| `WINDHUB_IMAGE` | `deploy/.env` | 同一个固定的自有镜像 digest |
+| `WIND_HUB_DEPLOY_ROOT` | 宿主机部署根 | CLI 容器与宿主机使用一致的绝对挂载路径 |
+| `*_ID` | `deploy/.env` | 必须对应 Configuration SQLite 中存在的服务记录 |
+| `G1_DEVICE_IP` / `G2_PLANT_IP` | 现场网络规划 | 两个不同 macvlan 的有效静态地址 |
+| `NATS_IMAGE`、`KAFKA_IMAGE`、`REDIS_IMAGE`、`TDENGINE_IMAGE` | 第三方镜像清单 | internal 模式启用前必须经过固定摘要核验 |
+| `KAFKA_CLUSTER_ID` | 新建 Kafka KRaft 集群 | 由运维初始化，不得覆盖已有数据卷的集群身份 |
+| `WIND_HUB_*_TOKEN` | 运维环境 | 不进入镜像、源代码、日志或提交记录 |
 
-业务点表、设备协议、采集任务、输出路由、Writer 参数、功率模型和 Farm enabled 都不进入 env 或 Compose。Internal/External 两种中间件模式必须提供完整示例配置，默认 internal，external 不得受 CLI 容器生命周期控制。
+业务点表、设备协议、采集任务、投递路由、物理模型及 Farm enabled 不复制到 Compose 或业务 YAML，统一采用当前 Configuration gRPC 契约。
+
 
 # 7. Ubuntu 裸系统到全系统安装
 
 ## 7.1 主机调查和准备
 
-推荐 Ubuntu Server 24.04 LTS amd64（其他 Ubuntu 发行版本及 CPU 架构以当时 Docker 官方支持及镜像一致性为准）；记录网络/NIC、Docker 现有安装、磁盘、内存、CPU、端口、网段和现场许可。不要未经审核更改生产宿主路由和物理网卡。
+目标 Ubuntu Server 24.04 LTS。先核对 CPU 架构、磁盘、物理网卡、交换机多 MAC 支持、工业协议网段及宿主路由，示例值不允许未经现场核验投入生产。
 
 ```bash
 cat /etc/os-release
@@ -629,141 +715,113 @@ df -h
 
 ## 7.2 从 Ubuntu 官方系统安装 Docker Engine 与 Compose（联网）
 
-按 Docker 官方 Ubuntu 安装流程建立签名 APT 源，不使用不透明 `curl | sh`。已有 Ubuntu `docker.io/containerd` 等冲突包必须先审查，不得自动卸载含现有镜像/卷数据的环境。
+使用 Docker 官方 APT 签名源安装。已有 Docker 环境和数据时，不得自动删除或覆盖。
 
 ```bash
 sudo apt-get update
-sudo apt-get install -y ca-certificates curl gnupg jq iproute2 iputils-ping
+sudo apt-get install -y ca-certificates curl gnupg
 sudo install -m 0755 -d /etc/apt/keyrings
-sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg \
-  -o /etc/apt/keyrings/docker.asc
+sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
 sudo chmod a+r /etc/apt/keyrings/docker.asc
 . /etc/os-release
-sudo tee /etc/apt/sources.list.d/docker.sources >/dev/null <<EOFDOCKER
-Types: deb
-URIs: https://download.docker.com/linux/ubuntu
-Suites: ${UBUNTU_CODENAME:-$VERSION_CODENAME}
-Components: stable
-Architectures: $(dpkg --print-architecture)
-Signed-By: /etc/apt/keyrings/docker.asc
-EOFDOCKER
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu ${VERSION_CODENAME} stable" | sudo tee /etc/apt/sources.list.d/docker.list
 sudo apt-get update
-sudo apt-get install -y docker-ce docker-ce-cli containerd.io \
-  docker-buildx-plugin docker-compose-plugin
+sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
 sudo systemctl enable --now docker
 sudo docker version
 sudo docker compose version
 ```
 
-不自动加入 `docker` 用户组：该组可取得宿主机高权限。Docker 和 Linux 主机防火墙行为需结合现场安全策略审查。
-
 ## 7.3 完全离线环境
 
-release 必须提供与目标 Ubuntu 24.04 amd64 匹配的 Docker Engine、CLI、containerd、Buildx、Compose 和全部依赖 .deb；其完整依赖闭包必须先在干净的同版本 Ubuntu 虚拟机上执行**全程断网安装**验证。第三方 OCI 镜像和 DCEMS 许可仍由用户另行提供。可从可信文件介质导入镜像，不能在离线模式偷偷拉取。
+只有带有 `ubuntu-debs/` 完整 Docker 及 Compose .deb 依赖闭包的 Release 才可用于完全离线安装。该闭包必须在相同 Ubuntu 版本和 CPU 架构的干净系统中断网验证。第三方镜像和许可仍须现场单独提供。
 
 ```bash
-# 校验 release/checksums.sha256 和 deb 包签名/来源，确保全依赖齐备
-cd /media/release/packages/docker-ubuntu-24.04-amd64
+sudo install -d -m 0750 /srv/wind-hub
+sudo cp -a /media/release/. /srv/wind-hub/
+cd /srv/wind-hub
+sha256sum -c checksums.sha256
+cd ubuntu-debs
 sudo apt install ./*.deb
 sudo systemctl enable --now docker
-sudo docker load -i /media/release/windhub-image.tar
-# 第三方镜像从现场批准的单独归档逐个 docker load
+sudo docker load -i /srv/wind-hub/images/wind-hub.tar
 ```
 
-若缺少第三方镜像或其许可，不得宣称全系统可用；对应服务和全链路裁决 BLOCKED。
+## 7.4 复制 Release 与校验
 
-## 7.4 复制 release 与校验
+联网部署也必须核验发布文件 SHA-256、manifest 中的镜像引用及加载后的 Docker 镜像 ID。已有活动 SQLite 和现场配置不得被 seed 覆盖。
 
 ```bash
-sudo install -d -m 0750 /srv/wind-hub/package /srv/wind-hub/runtime
-sudo install -d -m 0750 /srv/wind-hub/data /srv/wind-hub/backup
-sudo cp -a /media/release/. /srv/wind-hub/package/
-cd /srv/wind-hub/package
+sudo install -d -m 0750 /srv/wind-hub
+sudo cp -a /media/release/. /srv/wind-hub/
+cd /srv/wind-hub
 sha256sum -c checksums.sha256
-sudo docker load -i windhub-image.tar
-sudo cp -n configuration.yaml /srv/wind-hub/runtime/configuration.yaml
-sudo cp -n cli.yaml /srv/wind-hub/runtime/cli.yaml
-sudo cp -n env.example /srv/wind-hub/runtime/.env
+sudo docker load -i images/wind-hub.tar
+sudo cp -n deploy/env.example deploy/.env
+sudo chmod 0600 deploy/.env
 ```
 
-`image-digest.txt` 需保存可被 Docker 识别的镜像完整引用和校验值。安装工具不得覆盖既有活动 SQLite/现场 YAML/.env。首次安装可将 seed 复制到持久卷，版本与完整性检查合格后再启动 Configuration；卷 UID/GID 以生产镜像实际用户校验，不使用 `chmod 777`。
+在 `deploy/.env` 中配置固定镜像摘要、服务 ID、两个工业地址、各个不同的 Bearer Token、第三方凭据；不得把该文件提交到 Git。
 
 ## 7.5 初始化目录与网络
 
-```bash
-sudo install -d -m 0750 /srv/wind-hub/data/{configuration,commander,sink,storage,data-generator,nats,kafka,redis,tdengine}
-# 必须确认网段和网卡，下面 IP/网卡只是示例值
-sudo docker network create -d bridge --subnet 172.28.10.0/24 windhub
-sudo docker network create -d macvlan \
-  --subnet 192.168.20.0/24 --gateway 192.168.20.1 \
-  -o parent=enp2s0 plant_control
-sudo docker network create -d macvlan \
-  --subnet 192.168.30.0/24 --gateway 192.168.30.1 \
-  -o parent=enp3s0 device_field
-sudo docker network ls
-```
+以下 Bridge、macvlan 网段和物理网卡仅为示例，先调查存在的 Docker 网络并核验现场规划，不得重复创建或接管已有网络。
 
-实际安装脚本必须幂等：已有同名网络先比对 driver、subnet、parent、资源归属，不得静默接管；现场网段和物理网卡不能直接使用示例值。macvlan 主机直连容器需单独规划，不默认建立主机侧 macvlan shim。
+```bash
+sudo docker network create -d bridge --subnet 172.28.10.0/24 windhub
+sudo docker network create -d macvlan --subnet=192.168.40.0/24 --gateway=192.168.40.1 -o parent=enp2s0 device_field
+sudo docker network create -d macvlan --subnet=192.168.50.0/24 --gateway=192.168.50.1 -o parent=enp3s0 plant_control
+sudo docker network inspect windhub device_field plant_control
+```
 
 ## 7.6 独立启动 Configuration
 
 ```bash
-cd /srv/wind-hub/package
-sudo docker compose --env-file /srv/wind-hub/runtime/.env \
-  -p windhub-config -f compose.yaml up -d --no-deps configuration
-sudo docker compose --env-file /srv/wind-hub/runtime/.env \
-  -p windhub-config -f compose.yaml ps configuration
-sudo docker compose --env-file /srv/wind-hub/runtime/.env \
-  -p windhub-config -f compose.yaml logs --tail=100 configuration
+cd /srv/wind-hub/deploy
+sudo docker compose --env-file .env -p windhub-config -f compose.yaml up -d --no-deps configuration
+sudo docker compose --env-file .env -p windhub-config -f compose.yaml logs --tail=100 configuration
 ```
 
-必须检查 SQLite `meta_db_version` 唯一 `1.0.0`、integrity/FK 和 Common READY；不可只依据 Docker Up。Configuration 启动依赖仅自身 YAML、SQLite 和 Docker 网络，不依赖 Redis、Kafka、TDengine 或 CLI。
+SQLite 仅首次初始化；必须分别验证 `Common.GetServiceStatus`、数据库 Schema/integrity/FK、Revision 和实际配置可用性。Configuration 不由 CLI 创建、关闭或升级。
+
+随发行物的 SQLite 是默认禁用的示例/初始化配置，不保证其 `serv_*` Service ID、Task、设备及 PointTable 与现场 Compose 服务名一致。安装时必须先通过 Configuration Resource CRUD 以事务方式补齐实际 Service/Task/Device/Sink，并与 `deploy/.env` 中的各 `*_ID` 对齐；G1/G2 必须是相互独立的有效 Gateway Service，不能复用单一示例身份。各业务管理 `bind_host` 必须是受控 Docker Bridge 可访问的监听地址，不能使用示例 SQLite 中的 `127.0.0.1` 回环地址。CLI `deploy up` 对目标服务逐一执行 RuntimeConfig 预检；预检不通过不得启动。
 
 ## 7.7 启动 internal 中间件或校验 external
 
-用户准备好真实第三方镜像并核验 KRaft/advertised.listeners、JetStream、Redis AOF/TTL、TDengine 数据/网络配置后，再运行：
+internal 模式下，先将 `NATS_IMAGE`、`KAFKA_IMAGE`、`REDIS_IMAGE`、`TDENGINE_IMAGE` 配置为实际验证的固定摘要，并提供有效 Kafka KRaft Cluster ID。四个第三方服务必须在独立 `windhub-infra` Project 管理。
 
 ```bash
-sudo docker compose --env-file /srv/wind-hub/runtime/.env \
-  -p windhub-infra -f compose.yaml up -d --no-deps nats kafka redis tdengine
+sudo docker compose --env-file .env -p windhub-infra -f compose.yaml --profile infrastructure up -d --no-deps nats kafka redis tdengine
 ```
 
-此命令只适用于四类均选 internal、镜像和启动参数已完成实际验证。external 模式仅校验可达性，不得启动/停止外部容器。DCEMS 由第三方合法部署和授权管理，不纳入 wind-hub release。
+external 模式只验证连接和授权，不能启动、删除用户的外部中间件或 DCEMS。Kafka listeners、JetStream 存储及 TDengine 数据目录需要用实际镜像验证。
 
 ## 7.8 手动启动全部业务或选择模块
 
 ```bash
-sudo docker compose --env-file /srv/wind-hub/runtime/.env \
-  -p windhub-business -f compose.yaml config --quiet
-sudo docker compose --env-file /srv/wind-hub/runtime/.env \
-  -p windhub-business -f compose.yaml up -d --no-deps \
-  collector-realtime collector-reliable sink storage commander \
-  gateway-g1 gateway-g2 data-generator
-sudo docker compose --env-file /srv/wind-hub/runtime/.env \
-  -p windhub-business -f compose.yaml ps
+sudo docker compose --env-file .env -p windhub-business -f compose.yaml config --quiet
+sudo docker compose --env-file .env -p windhub-business -f compose.yaml up -d --no-deps collector-realtime collector-reliable sink storage commander gateway-g1 gateway-g2 data-generator
+sudo docker compose --env-file .env -p windhub-business -f compose.yaml ps
 ```
 
-不需要的服务从命令列表中删去，或在 Compose 中注释。手动 `docker run` 也允许，但须使用相同镜像、`SERVICE_ID`、`CONFIGURATION_ENDPOINT`、网络、卷及入口角色。业务启动从 Configuration gRPC 获取当前完整配置，检查真实 Task 依赖后报告 READY/DISABLED/DEGRADED。
+选择性部署仅从服务列表中删除不需要的业务服务或注释对应 Compose 段。各业务只使用 `SERVICE_ID`、`CONFIGURATION_ENDPOINT` 和必要的角色令牌/运行凭据，不读取历史业务 YAML。
 
-## 7.9 CLI 启动（含一键启动全部业务）
+## 7.9 CLI 启动与一键部署
+
+CLI 独立运行在 `windhub-cli` Project 中，挂载 Docker Socket 以及宿主同路径的 `/srv/wind-hub`。以下命令通过统一镜像 ENTRYPOINT，执行现行 CLI 的部署操作：
 
 ```bash
-# 目标模式：CLI 容器携带 Docker/Compose 适配功能、挂载受控 Docker API
-sudo docker compose --env-file /srv/wind-hub/runtime/.env \
-  -p windhub-cli -f compose.yaml run --rm --no-deps cli
-# CLI 内的目标命令（生产尚未实现）：
-wind-hub deploy validate
-wind-hub deploy plan
-wind-hub deploy up collector-realtime sink
-wind-hub deploy up --all
-wind-hub deploy status
+sudo docker compose --env-file .env -p windhub-cli -f compose.yaml run --rm --no-deps cli deploy validate
+sudo docker compose --env-file .env -p windhub-cli -f compose.yaml run --rm --no-deps cli deploy plan
+sudo docker compose --env-file .env -p windhub-cli -f compose.yaml run --rm --no-deps cli deploy up --all
+sudo docker compose --env-file .env -p windhub-cli -f compose.yaml run --rm --no-deps cli deploy status
 ```
 
-`--all` 仅选择当前单份 Compose 中实际存在且未被注释的业务 Service 项；排除 Configuration、CLI、internal/external 基础设施。可选仿真容器通过注释服务段排除，或者由运维使用显式服务列表启动。CLI 必须采用同一 Compose 文件和 `--no-deps` 显式选择，先检查依赖，不能在未确认的外部系统上隐式创建资源。临时 CLI 退出不影响任何已有业务容器。
+`deploy up --all` 只选择 Compose 中实际定义的业务 Service；启动前必须检查 Configuration READY 和 Compose 配置。`deploy down --yes` 仅对 `windhub-business` Project 生效，不包含 `-v`，不会清理 Configuration、基础设施和数据卷。
 
 ## 7.10 真实验收
 
-记录镜像 digest、Docker ps、Common Info/Status、Config DB 版本、每个启用 Task、管理 Bridge DNS、G1/G2 工业网络、JetStream、Kafka/TDengine、Redis 以及 Gateway2→DCEMS 的真实协议读写。以 `wind-hub_跨模块测试设计_v0_54.md` 定义三出口全链路与控制反馈的独立证据；无第三方镜像或许可时明确 NOT_RUN/BLOCKED。
+分别检查镜像 ID、Docker Project/网络归属、Configuration 当前配置、各服务 Common Info/Status、NATS/JetStream、Kafka、Redis、TDengine、G1/G2 工业协议连接及 DCEMS 的实际控制反馈。AGC/AVC/PFR、三出口联测、异常恢复及容量必须以现行跨模块测试设计的独立真实环境证据判定，不能以容器已启动代替 PASS。
 
 # 8. 运行配置、维护与安全
 
@@ -787,5 +845,5 @@ Configuration 和 CLI 的 YAML 原样作为各自引导，不由业务模块读�
 
 # 11. 发行完整性与部署验收约束
 
-`build_release.sh` 输出唯一 wind-hub OCI 镜像 tar、固定镜像 digest、单份完整 Compose、两份独立引导 YAML、SQLite 初始库、Ubuntu Docker Engine/Compose 离线包及依赖、安装/备份/恢复脚本、INSTALL.md 与文件 SHA-256；不包含任何 NATS/Kafka/Redis/TDengine/DCEMS 第三方镜像、密码和第三方许可。`release/` 可以独立于源码仓库部署，并要求同一 OCI 镜像支持全部角色。发行物的 Compose 在全量示例 `.env` 下应可解析，按注释裁剪或显式服务选择独立启动 Configuration、内部中间件与业务服务。版本固定、数据库文件不被镜像升级覆盖，Docker/业务健康与三出口真实状态分别检验。
+`deploy/build_release.py` 输出唯一 wind-hub OCI 镜像 tar、固定镜像 digest、生产 Compose、两份引导 YAML、SQLite 初始库、`USAGE.txt`、`manifest.json` 与 `checksums.sha256`；选用 `--ubuntu-packages` 时包含完整的 `ubuntu-debs/` 依赖目录。构建时校验镜像完整摘要并禁止覆盖既有 release。第三方 NATS/Kafka/Redis/TDengine/DCEMS 镜像、现场秘密与许可均不打包。发行物必须可脱离源码仓库部署；验收分别核对 `sha256sum -c checksums.sha256`、单镜像全部角色、真实 Compose 解析、Configuration 初始化和三出口业务状态，不能以 Docker Running 冒充业务验收。
 

@@ -31,7 +31,7 @@ def _pr_targets(*paths: str) -> set[str]:
 
 
 def test_collector_configuration_triggers_system_acquisition() -> None:
-    assert "system-acquisition" in _pr_targets("src/collector/application/configuration.py")
+    assert "system-acquisition" in _pr_targets("src/collector/application/runtime_config.py")
 
 
 def test_commander_config_triggers_system_command() -> None:
@@ -46,7 +46,7 @@ def test_collector_publisher_triggers_sink_gate() -> None:
 
 def test_collector_grpc_service_triggers_rpc_gate() -> None:
     assert "integration-rpc" in _pr_targets(
-        "src/collector/infrastructure/adapters/inbound/grpc/collector_service.py"
+        "src/collector/infrastructure/adapters/inbound/grpc/current_service.py"
     )
 
 
@@ -90,11 +90,11 @@ def test_sink_changes_trigger_sink_integration() -> None:
         "src/storage_service/main.py",
         "tests/storage_service/integration/test_kafka_real.py",
         "src/contracts/storage_service.proto",
-        "src/contracts/configuration_repository.proto",
-        "src/core/configuration/deployment.py",
-        "configs/services/service_storage-main_v1.1.0.yaml",
-        "configs/services/storage_bootstrap_v1.0.0.yaml",
-        "tests/configuration_service/integration/test_storage_deployment_flow.py",
+        "src/contracts/configuration.proto",
+        "src/core/infrastructure/runtime_config.py",
+        "deploy/windhub_configuration.sqlite3",
+        "deploy/compose.yaml",
+        "tests/current_configuration/test_current_sqlite_grpc.py",
     ],
 )
 def test_storage_changes_trigger_storage_integration(path: str) -> None:

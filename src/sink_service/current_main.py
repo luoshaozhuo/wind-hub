@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import signal
+from collections.abc import Iterable
 from datetime import UTC, datetime
 from typing import Any
 
@@ -12,6 +13,7 @@ import grpc
 
 from contracts import common_pb2_grpc, sink_service_pb2_grpc
 from contracts import configuration_pb2 as config_pb
+from contracts.scalar_codec import decode_scalar
 from contracts import service_config_control_pb2_grpc
 from core.application.runtime_reload import (
     EffectiveConfiguration,
@@ -32,6 +34,19 @@ from sink_service.infrastructure.current_service import (
 
 
 _LOG = logging.getLogger(__name__)
+
+
+
+def _max_active_rpcs(fields: Iterable[config_pb.ScalarField]) -> int:
+    """Require exactly one bounded typed Configuration gRPC concurrency setting."""
+    values = [
+        decode_scalar(item.value)
+        for item in fields
+        if item.column == "max_active_rpcs"
+    ]
+    if len(values) != 1 or type(values[0]) is not int or not 1 <= values[0] <= 512:
+        raise ValueError("Sink max_active_rpcs must be one integer in 1..512")
+    return values[0]
 
 
 async def serve() -> None:
@@ -73,12 +88,8 @@ async def serve() -> None:
     )
     sink_service = source.config.sink.service
     grpc_server = grpc.aio.server(
-        maximum_concurrent_rpcs=int(
-            next(
-                item.value.int_value
-                for item in source.config.sink.service_parameters.fields
-                if item.column == "max_active_rpcs"
-            )
+        maximum_concurrent_rpcs=_max_active_rpcs(
+            source.config.sink.service_parameters.fields
         ),
         options=[
             ("grpc.max_receive_message_length", 16 * 1024 * 1024),

@@ -75,7 +75,7 @@ def _static_signature(source: CurrentRuntimeConfig) -> tuple[object, ...]:
 async def serve() -> None:
     bootstrap = RuntimeBootstrap.from_environment()
     initial = await get_runtime_config(bootstrap, config_pb.SERVICE_COLLECTOR)
-    plan = collector_plan(initial)
+    plan = collector_plan(initial.config)
     config = initial.config.collector
     settings = _parameters(initial)
     configure_default_thread_pool(int(settings["max_workers"]))
@@ -120,7 +120,7 @@ async def serve() -> None:
         return await get_runtime_config(bootstrap, config_pb.SERVICE_COLLECTOR)
 
     async def prepare(source: CurrentRuntimeConfig) -> CollectorCandidate:
-        candidate = CollectorCandidate(source=source, plan=collector_plan(source))
+        candidate = CollectorCandidate(source=source, plan=collector_plan(source.config))
         if _static_signature(source) != static_signature:
             raise RestartRequired("Collector connection, listener or runtime parameters changed")
         return candidate

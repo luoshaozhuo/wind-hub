@@ -167,6 +167,61 @@ services:
       - generator-data:/app/data/data-generator
     restart: unless-stopped
 
+
+  # Optional internal dependencies; third-party images are supplied separately.
+  # Profiles prevent accidental startup in the windhub-business Compose project.
+  nats:
+    image: ${NATS_IMAGE:-nats:unconfigured}
+    hostname: nats
+    profiles: [infrastructure]
+    command: ["--jetstream", "--store_dir", "/data"]
+    networks: [windhub]
+    volumes:
+      - nats-data:/data
+    restart: unless-stopped
+
+  kafka:
+    image: ${KAFKA_IMAGE:-apache/kafka:unconfigured}
+    hostname: kafka
+    profiles: [infrastructure]
+    environment:
+      CLUSTER_ID: ${KAFKA_CLUSTER_ID:-REPLACE_KAFKA_CLUSTER_ID}
+      KAFKA_NODE_ID: "1"
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: "1"
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+    networks: [windhub]
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    restart: unless-stopped
+
+  redis:
+    image: ${REDIS_IMAGE:-redis:unconfigured}
+    hostname: redis
+    profiles: [infrastructure]
+    command: ["redis-server", "--appendonly", "yes"]
+    networks: [windhub]
+    volumes:
+      - redis-data:/data
+    restart: unless-stopped
+
+  tdengine:
+    image: ${TDENGINE_IMAGE:-tdengine/tdengine:unconfigured}
+    hostname: tdengine
+    profiles: [infrastructure]
+    networks: [windhub]
+    volumes:
+      - tdengine-data:/var/lib/taos
+    restart: unless-stopped
+
 # Precreated physical network membership must be verified on the Ubuntu host.
 networks:
   windhub:
@@ -180,6 +235,10 @@ networks:
     name: plant_control
 
 volumes:
+  nats-data:
+  kafka-data:
+  redis-data:
+  tdengine-data:
   configuration-data:
   sink-data:
   collector-data:

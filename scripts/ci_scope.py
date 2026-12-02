@@ -6,6 +6,8 @@ import argparse
 from pathlib import Path
 
 BACKEND_PREFIXES = (
+    "src/configuration_service/",
+    "deploy/",
     "src/contracts/",
     "src/core/",
     "src/collector/",
@@ -66,25 +68,21 @@ def _backend_pr_targets(path: str) -> set[str]:
         path,
         "src/data_generator/",
         "tests/data_generator/integration/",
-        "tests/data_generator/system/",
     ):
         targets.add("integration-generator")
 
-    if _starts(path, "src/industrial_gateway/", "tests/industrial_gateway/integration/"):
+    if _starts(path, "src/industrial_gateway/", "tests/industrial_gateway/component/"):
         targets.add("integration-gateway")
 
     if (
         _starts(
             path,
-            "src/core/infrastructure/rpc/",
+            "src/core/infrastructure/runtime_config.py",
             "src/collector/infrastructure/adapters/inbound/grpc/",
             "src/commander/infrastructure/adapters/inbound/grpc/",
-            "src/sink_service/infrastructure/adapters/inbound/grpc",
-            "tests/system/rpc/",
-            "tests/collector/component/",
-            "tests/collector/system/",
-            "tests/commander/rpc/",
-        )
+            "src/sink_service/infrastructure/current_service.py",
+                "tests/collector/component/",
+                )
         or "/grpc/" in path
     ):
         targets.add("integration-rpc")
@@ -95,40 +93,42 @@ def _backend_pr_targets(path: str) -> set[str]:
         "src/collector/infrastructure/adapters/outbound/publisher.py",
         "src/collector/application/batch_builder.py",
         "tests/sink_service/",
-        "tests/collector/integration/",
     ):
         targets.add("integration-sinks")
 
     if _starts(
         path,
+        "src/configuration_service/",
+        "tests/current_configuration/",
+        "deploy/",
+        "tests/deploy/",
         "src/storage_service/",
         "tests/storage_service/integration/",
         "src/contracts/storage_service",
     ) or path in {
         "src/contracts/configuration.proto",
         "src/core/infrastructure/runtime_config.py",
-        "tests/configuration_service/integration/test_storage_deployment_flow.py",
+        "tests/current_configuration/test_current_sqlite_grpc.py",
     }:
         targets.add("integration-storage")
 
     if _starts(
         path,
         "src/collector/application/",
-        "tests/system/acquisition/",
-        "tests/collector/system/",
-        "tests/collector/integration/",
-    ) or path in {"src/collector/assembly.py", "src/collector/main.py"}:
+    ) or path in {"src/collector/current_main.py", "src/collector/main.py"}:
         targets.add("system-acquisition")
 
     if _starts(
         path,
         "src/commander/application/",
-        "tests/system/command/",
-        "tests/commander/system/",
-    ) or path in {"src/commander/assembly.py", "src/commander/main.py"}:
+    ) or path in {"src/commander/current_assembly.py", "src/commander/current_main.py"}:
         targets.add("system-command")
 
-    if _starts(path, "tests/system/e2e/"):
+    if _starts(path, "tests/current_e2e/", "src/configuration_service/", "deploy/", "src/contracts/", "src/cli/"):
+        targets.add("system-e2e")
+
+    if _starts(path, "tests/current_configuration/", "src/configuration_service/", "src/contracts/", "src/cli/"):
+        targets.add("integration-rpc")
         targets.add("system-e2e")
 
     return targets
@@ -140,7 +140,7 @@ def _backend_fast_tests(paths: list[str]) -> tuple[bool, set[str]]:
     targets: set[str] = set()
 
     for path in paths:
-        if path.startswith(("src/core/infrastructure/config/", "src/core/domain/config/")):
+        if path == "src/core/infrastructure/runtime_config.py" or path.startswith("src/core/configuration/"):
             static_required = True
             targets.update({"unit", "contract"})
             continue
@@ -150,7 +150,7 @@ def _backend_fast_tests(paths: list[str]) -> tuple[bool, set[str]]:
             targets.add("unit")
             continue
 
-        if path.startswith("src/") :
+        if path.startswith("src/"):
             # 未知后端产品子树不得静默判为非产品；保守回退到 unit/component。
             static_required = True
             targets.update({"unit", "component"})
@@ -162,7 +162,7 @@ def _backend_fast_tests(paths: list[str]) -> tuple[bool, set[str]]:
             # 测试本身仍需 Ruff（static_required）。
             static_required = True
             if path.endswith(".py") and not path.startswith(
-                ("tests/system/", "tests/fixtures/", "tests/support/")
+                ("tests/current_e2e/", "tests/fixtures/", "tests/support/")
             ):
                 targets.update({"unit", "component", "contract"})
 

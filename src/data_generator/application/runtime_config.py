@@ -87,14 +87,19 @@ def generator_plan(source: CurrentRuntimeConfig) -> GeneratorPlan:
             if table is None or table.protocol != device.protocol:
                 raise ValueError("Generator Scenario PointTable reference is invalid")
             names = {point.point_name for point in table.points}
-            selected = entry.get("points", list(names))
-            if (
-                not isinstance(selected, list)
-                or not selected
-                or any(not isinstance(point_id, str) for point_id in selected)
-                or len(selected) != len(set(selected))
-                or not set(selected).issubset(names)
-            ):
+            selected = entry.get("points")
+            if selected is None:
+                if not names:
+                    raise ValueError("Generator Scenario PointTable has no points")
+                continue
+            if not isinstance(selected, list) or not selected:
+                raise ValueError("Generator Scenario requires nonempty selected points")
+            point_ids: list[str] = []
+            for item in selected:
+                if not isinstance(item, dict) or not isinstance(item.get("point_id"), str):
+                    raise ValueError("Generator Scenario point must define a point_id")
+                point_ids.append(item["point_id"])
+            if len(point_ids) != len(set(point_ids)) or not set(point_ids).issubset(names):
                 raise ValueError("Generator Scenario references invalid or repeated point IDs")
         for route in scenario.get("gateways", []):
             if not isinstance(route, dict):

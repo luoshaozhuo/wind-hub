@@ -58,8 +58,10 @@ def test_configuration_sqlite_seed_and_cli_endpoint_are_consistent() -> None:
     assert configuration["database"]["sqlite_path"] != configuration["database"]["seed_path"]
     endpoint = f"configuration:{configuration['grpc']['port']}"
     assert cli["configuration"]["endpoint"] == endpoint
+    third_party = {"nats", "kafka", "redis", "tdengine"}
+    assert third_party <= set(compose["services"])
     for name, service in compose["services"].items():
-        if name in {"configuration", "cli"}:
+        if name in {"configuration", "cli"} | third_party:
             continue
         assert service["environment"]["CONFIGURATION_ENDPOINT"] == endpoint
     assert compose["services"]["cli"]["environment"]["CONFIGURATION_ENDPOINT"] == endpoint

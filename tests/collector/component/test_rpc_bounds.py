@@ -1,4 +1,4 @@
-"""Focused adapter regressions: active-I/O deadlines and core error mapping."""
+"""Current Collector RPC deadlines and declared protocol-error mapping."""
 
 from __future__ import annotations
 
@@ -10,18 +10,18 @@ from typing import Any, cast
 import grpc
 import pytest
 
-from collector.infrastructure.adapters.inbound.grpc.collector_service import CollectorDeviceRpc
+from collector.infrastructure.adapters.inbound.grpc.current_service import CollectorCurrentRpc
 from contracts import collector_pb2 as pb
 from core.application.errors import ProtocolError
 from core.domain import PointAccess
 
-pytestmark = [pytest.mark.component]
+pytestmark = [pytest.mark.component, pytest.mark.asyncio]
 
 IEC_POINT_TABLE = SimpleNamespace(
     protocol=SimpleNamespace(name="iec104"),
     points={"meas_power": SimpleNamespace(access=PointAccess.READ, point_id="meas_power")},
 )
-IEC_PLAN = SimpleNamespace(point_table=IEC_POINT_TABLE)
+IEC_PLAN = SimpleNamespace(point_table=IEC_POINT_TABLE, task_id="task-iec")
 
 
 class _AbortError(Exception):
@@ -32,12 +32,6 @@ class _AbortError(Exception):
 
 
 class _FakeContext:
-    def __init__(self, token: str) -> None:
-        self._metadata = (("x-windhub-admin-token", token),)
-
-    def invocation_metadata(self) -> tuple[tuple[str, str], ...]:
-        return self._metadata
-
     async def abort(self, code: grpc.StatusCode, details: str) -> None:
         raise _AbortError(code, details)
 
@@ -46,11 +40,21 @@ class _SlowInterrogationWorker:
     timeout = 0.2
     plan = IEC_PLAN
 
-    def submit_interrogation(self, request: Any) -> asyncio.Task[Any]:
+    def __init__(self) -> None:
+        self.pending: list[asyncio.Task[None]] = []
+
+    def submit_interrogation(self, request: Any) -> asyncio.Task[None]:
         async def hang() -> None:
             await asyncio.sleep(30)
 
-        return asyncio.ensure_future(hang())
+        task = asyncio.create_task(hang())
+        self.pending.append(task)
+        return task
+
+    async def cleanup(self) -> None:
+        for task in self.pending:
+            task.cancel()
+        await asyncio.gather(*self.pending, return_exceptions=True)
 
 
 class _FailingReadWorker:
@@ -61,71 +65,54 @@ class _FailingReadWorker:
         async def fail() -> Any:
             raise ProtocolError("protocol returned an unrequested point")
 
-        return asyncio.ensure_future(fail())
+        return asyncio.create_task(fail())
 
 
 class _Acquisition:
-    def __init__(self, workers: dict[str, Any]) -> None:
-        self.workers = workers
+    def __init__(self, worker: Any) -> None:
+        self.workers = {("iec104-1", "task-iec"): worker}
 
 
-def _rpc(worker: Any) -> CollectorDeviceRpc:
-    return CollectorDeviceRpc(
-        cast(Any, _Acquisition({"iec104-1": worker})),
-        cast(Any, None),
-        cast(Any, None),
-        None,
+def _rpc(worker: Any) -> CollectorCurrentRpc:
+    return CollectorCurrentRpc(
+        cast(Any, None), cast(Any, _Acquisition(worker)), cast(Any, None)
     )
 
 
-async def test_interrogate_timeout_ms_zero_uses_server_bound(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setenv("WIND_HUB_COLLECTOR_ADMIN_TOKEN", "unit-token")
-    rpc = _rpc(_SlowInterrogationWorker())
-
-    started = time.monotonic()
-    response = await rpc.InterrogateDevice(
-        pb.InterrogateDeviceRequest(device_id="iec104-1"),
-        _FakeContext("unit-token"),
-    )
-    elapsed = time.monotonic() - started
-
-    # timeout_ms unset (0) must fall back to the server upper bound, never wait
-    # without a deadline and pin the device session lock.
-    assert elapsed < 2.0
-    assert response.status == "UNKNOWN"
-    assert response.error_code == "TIMEOUT_UNCONFIRMED"
+async def test_interrogation_timeout_defaults_to_worker_limit() -> None:
+    worker = _SlowInterrogationWorker()
+    try:
+        started = time.monotonic()
+        reply = await _rpc(worker).InterrogateDevice(
+            pb.InterrogateDeviceRequest(device_id="iec104-1"), cast(Any, _FakeContext())
+        )
+        assert time.monotonic() - started < 2.0
+        assert reply.status == "UNKNOWN"
+        assert reply.error_code == "TIMEOUT_UNCONFIRMED"
+        assert list(reply.missing_point_ids) == ["meas_power"]
+    finally:
+        await worker.cleanup()
 
 
-async def test_interrogate_explicit_timeout_is_capped_at_server_bound(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setenv("WIND_HUB_COLLECTOR_ADMIN_TOKEN", "unit-token")
-    rpc = _rpc(_SlowInterrogationWorker())
-
-    started = time.monotonic()
-    response = await rpc.InterrogateDevice(
-        pb.InterrogateDeviceRequest(device_id="iec104-1", timeout_ms=60_000),
-        _FakeContext("unit-token"),
-    )
-    elapsed = time.monotonic() - started
-
-    assert elapsed < 2.0
-    assert response.status == "UNKNOWN"
+async def test_explicit_interrogation_timeout_is_capped() -> None:
+    worker = _SlowInterrogationWorker()
+    try:
+        started = time.monotonic()
+        reply = await _rpc(worker).InterrogateDevice(
+            pb.InterrogateDeviceRequest(device_id="iec104-1", timeout_ms=60_000),
+            cast(Any, _FakeContext()),
+        )
+        assert time.monotonic() - started < 2.0
+        assert reply.status == "UNKNOWN"
+    finally:
+        await worker.cleanup()
 
 
-async def test_protocol_error_maps_to_declared_grpc_status(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setenv("WIND_HUB_COLLECTOR_ADMIN_TOKEN", "unit-token")
+async def test_protocol_error_maps_to_declared_grpc_status() -> None:
     rpc = _rpc(_FailingReadWorker())
-
-    # A stable core ProtocolError must not escape the servicer as framework
-    # UNKNOWN; it maps to a declared status via the shared error table.
-    with pytest.raises(_AbortError) as exc:
+    with pytest.raises(_AbortError) as error:
         await rpc.ReadPoints(
             pb.ReadPointsRequest(device_id="iec104-1", point_ids=["meas_power"]),
-            _FakeContext("unit-token"),
+            cast(Any, _FakeContext()),
         )
-    assert exc.value.code == grpc.StatusCode.FAILED_PRECONDITION
+    assert error.value.code == grpc.StatusCode.FAILED_PRECONDITION

@@ -116,3 +116,186 @@ def test_restore_rejects_symlink_backup_before_rpc(tmp_path: Path) -> None:
     )
     assert result.exit_code != 0
     assert "regular file" in result.output
+
+
+def test_deploy_all_selects_only_services_present_in_compose(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from cli import main as cli_main
+
+    compose = tmp_path / "compose.yaml"
+    compose.write_text(
+        yaml.safe_dump({"services": {
+            "configuration": {}, "cli": {}, "collector-realtime": {}, "sink": {},
+        }}),
+        encoding="utf-8",
+    )
+    (tmp_path / ".env").write_text("WINDHUB_IMAGE=example@sha256:" + "a" * 64 + "\n", encoding="utf-8")
+    bootstrap = tmp_path / "cli.yaml"
+    bootstrap.write_text(yaml.safe_dump({
+        "schema_version": "1.0.0",
+        "file_version": "1.0.0",
+        "configuration": {"endpoint": "configuration:50051"},
+        "docker": {"compose_file": str(compose), "project": "windhub-business"},
+    }), encoding="utf-8")
+    recorded: list[list[str]] = []
+
+    def capture(command: list[str]) -> None:
+        recorded.append(command)
+
+    monkeypatch.setattr(cli_main, "_execute_compose", capture)
+    monkeypatch.setattr(cli_main, "_configuration_ready", lambda *_: None)
+    result = RUNNER.invoke(app, ["deploy", "up", "--all", "--config", str(bootstrap)])
+    assert result.exit_code == 0, result.output
+    assert len(recorded) == 2
+    assert recorded[0][-2:] == ["config", "--quiet"]
+    assert recorded[1][-5:] == [
+        "up", "-d", "--no-deps", "collector-realtime", "sink",
+    ]
+    assert "configuration" not in recorded[1]
+    assert "cli" not in recorded[1]
+
+    recorded.clear()
+    rejected = RUNNER.invoke(
+        app, ["deploy", "up", "gateway-g1", "--config", str(bootstrap)],
+    )
+    assert rejected.exit_code != 0
+    assert not recorded
+
+    denied = RUNNER.invoke(
+        app, ["deploy", "down", "--config", str(bootstrap)],
+    )
+    assert denied.exit_code != 0
+    assert not recorded
+
+    approved = RUNNER.invoke(
+        app, ["deploy", "down", "--yes", "--config", str(bootstrap)],
+    )
+    assert approved.exit_code == 0, approved.output
+    assert recorded[0][-1:] == ["down"]
+
+
+def test_deploy_plan_reports_only_business_services(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import json
+    from cli import main as cli_main
+
+    compose_file = tmp_path / "compose.yaml"
+    compose_file.write_text(
+        yaml.safe_dump({"services": {
+            "configuration": {}, "cli": {}, "sink": {}, "nats": {},
+        }}),
+        encoding="utf-8",
+    )
+    (tmp_path / ".env").write_text("WINDHUB_IMAGE=example@sha256:" + "b" * 64 + "\n")
+    bootstrap = tmp_path / "cli.yaml"
+    bootstrap.write_text(yaml.safe_dump({
+        "schema_version": "1.0.0",
+        "file_version": "1.0.0",
+        "configuration": {"endpoint": "configuration:50051"},
+        "docker": {"compose_file": str(compose_file), "project": "windhub-business"},
+    }), encoding="utf-8")
+    result = RUNNER.invoke(app, ["deploy", "plan", "--config", str(bootstrap)])
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.output) == {
+        "project": "windhub-business", "services": ["sink"],
+    }
+    calls: list[list[str]] = []
+    monkeypatch.setattr(cli_main, "_execute_compose", calls.append)
+    validated = RUNNER.invoke(app, ["deploy", "validate", "--config", str(bootstrap)])
+    assert validated.exit_code == 0, validated.output
+    assert calls[0][-2:] == ["config", "--quiet"]
+
+
+def test_deploy_rejects_runtime_endpoint_drift_before_network(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import json
+    import subprocess
+    from cli import main as cli_main
+
+    compose_file = tmp_path / "compose.yaml"
+    compose_file.write_text(
+        yaml.safe_dump({"services": {"sink": {}}}), encoding="utf-8",
+    )
+    (tmp_path / ".env").write_text("WINDHUB_IMAGE=test-image\n", encoding="utf-8")
+    bootstrap = tmp_path / "cli.yaml"
+    bootstrap.write_text(yaml.safe_dump({
+        "schema_version": "1.0.0",
+        "file_version": "1.0.0",
+        "configuration": {"endpoint": "configuration:50051"},
+        "docker": {"compose_file": str(compose_file), "project": "windhub-business"},
+    }), encoding="utf-8")
+
+    def fake_compose(*_args: object, **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        payload = {"services": {"sink": {"environment": {
+            "SERVICE_ID": "sink-main",
+            "CONFIGURATION_ENDPOINT": "other-configuration:50051",
+        }}}}
+        return subprocess.CompletedProcess([], 0, stdout=json.dumps(payload))
+
+    monkeypatch.setattr(cli_main.subprocess, "run", fake_compose)
+    with pytest.raises(Exception, match="Configuration endpoint mismatch"):
+        cli_main._configuration_ready(bootstrap, ["sink"])
+
+
+def test_deploy_refuses_loopback_only_grpc_listener(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import json
+    import subprocess
+    from types import SimpleNamespace
+
+    import typer
+
+    from cli import main as cli_main
+    from contracts import configuration_pb2 as config_pb
+
+    compose_file = tmp_path / "compose.yaml"
+    compose_file.write_text(
+        yaml.safe_dump({"services": {"sink": {}}}), encoding="utf-8",
+    )
+    (tmp_path / ".env").write_text("WINDHUB_IMAGE=test-image\n", encoding="utf-8")
+    bootstrap = tmp_path / "cli.yaml"
+    bootstrap.write_text(yaml.safe_dump({
+        "schema_version": "1.0.0", "file_version": "1.0.0",
+        "configuration": {"endpoint": "configuration:50051"},
+        "docker": {"compose_file": str(compose_file), "project": "windhub-business"},
+    }), encoding="utf-8")
+
+    def fake_compose(*_args: object, **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        payload = {"services": {"sink": {"environment": {
+            "SERVICE_ID": "sink-main",
+            "CONFIGURATION_ENDPOINT": "configuration:50051",
+        }}}}
+        return subprocess.CompletedProcess([], 0, stdout=json.dumps(payload))
+
+    class Channel:
+        def __enter__(self) -> Channel:
+            return self
+
+        def __exit__(self, *_args: object) -> None:
+            return None
+
+    class Stub:
+        def __init__(self, _channel: object) -> None:
+            pass
+
+        def GetDatabaseInfo(self, _request: object, **_kwargs: object) -> object:
+            return SimpleNamespace(ready=True)
+
+        def GetServiceRuntimeConfig(
+            self, _request: object, **_kwargs: object,
+        ) -> config_pb.ServiceRuntimeConfigResponse:
+            response = config_pb.ServiceRuntimeConfigResponse(
+                service_type=config_pb.SERVICE_SINK, service_id="sink-main",
+            )
+            response.sink.service.bind_host = "127.0.0.1"
+            return response
+
+    monkeypatch.setattr(cli_main.subprocess, "run", fake_compose)
+    monkeypatch.setattr(cli_main.grpc, "insecure_channel", lambda _: Channel())
+    monkeypatch.setattr(cli_main.configuration_rpc, "ConfigurationServiceStub", Stub)
+    with pytest.raises(typer.BadParameter, match="loopback gRPC bind address"):
+        cli_main._configuration_ready(bootstrap, ["sink"])

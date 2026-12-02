@@ -130,6 +130,17 @@ def build_release(
             target.write(payload)
             target.flush()
             os.fsync(target.fileno())
+        # A portable checksum list allows verification before Docker is installed.
+        checksum_entries = [*entries, {
+            "path": "manifest.json",
+            "sha256": hashlib.sha256(payload).hexdigest(),
+        }]
+        checksums = stage / "checksums.sha256"
+        with checksums.open("x", encoding="utf-8", newline="\n") as target:
+            for entry in checksum_entries:
+                target.write(f"{entry['sha256']}  {entry['path']}\n")
+            target.flush()
+            os.fsync(target.fileno())
         os.chmod(stage, 0o755)
         os.replace(stage, absolute)
     return absolute

@@ -1,14 +1,15 @@
-name: Core and Configuration Static Gate
+name: wind-hub Static and Contract Gate
 
 on:
   push:
-    branches: [refactor/core-v1, design/architecture-dfd-alignment-20261113]
+    branches: [main, refactor/design-code-convergence-d10-r2-20261202]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: core-v1-static-${{ github.ref }}
+  group: windhub-static-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -40,3 +41,4 @@ jobs:
         run: python -m mypy src
       - name: Import boundaries
         run: lint-imports
+

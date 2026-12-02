@@ -17,13 +17,17 @@ from google.protobuf.json_format import MessageToDict
 from cli.current_configuration_commands import configuration
 from contracts import common_pb2 as common_pb
 from contracts import common_pb2_grpc as common_rpc
+from contracts import configuration_pb2 as configuration_pb
+from contracts import configuration_pb2_grpc as configuration_rpc
 from core.infrastructure.service_endpoint import validate_service_endpoint
 
 
 app = typer.Typer(no_args_is_help=True, add_completion=False)
 services = typer.Typer(help="Inspect and manage business OCI services.")
+deployment = typer.Typer(help="Deploy or inspect the isolated business Compose project.")
 app.add_typer(configuration, name="config")
 app.add_typer(services, name="service")
+app.add_typer(deployment, name="deploy")
 
 _BUSINESS = frozenset({
     "collector-realtime", "collector-reliable", "sink", "storage",
@@ -108,13 +112,12 @@ def compose(
         raise typer.BadParameter("only up/stop/start/ps/logs are allowed")
     if service not in _BUSINESS:
         raise typer.BadParameter("Configuration and infrastructure are not CLI-managed")
-    source = _cli_config(config)
-    docker = source["docker"]
-    command = [
-        "docker", "compose", "-p", docker["project"],
-        "-f", docker["compose_file"],
-    ]
+    command, available = _business_compose_command(config)
+    if service not in available:
+        raise typer.BadParameter("business service is not present in Compose")
     if action == "up":
+        _execute_compose([*command, "config", "--quiet"])
+        _configuration_ready(config, [service])
         command.extend(("up", "-d", "--no-deps", service))
     elif action == "logs":
         command.extend(("logs", "--tail", "100", "--", service))
@@ -131,6 +134,213 @@ def compose(
         raise typer.BadParameter(str(exc)) from exc
     if result.returncode:
         raise typer.Exit(code=result.returncode)
+
+
+
+
+def _configuration_ready(config: Path | None, selected: list[str]) -> None:
+    """Verify each selected service against live Configuration before Docker up."""
+    bootstrap = _cli_config(config)
+    command, _ = _business_compose_command(config)
+    try:
+        resolved = subprocess.run(
+            [*command, "config", "--format", "json"], check=True,
+            capture_output=True, text=True, timeout=30,
+        )
+        services_config = json.loads(resolved.stdout)["services"]
+        if not isinstance(services_config, dict):
+            raise ValueError("resolved Compose services are invalid")
+        roles = {
+            "collector-realtime": configuration_pb.SERVICE_COLLECTOR,
+            "collector-reliable": configuration_pb.SERVICE_COLLECTOR,
+            "sink": configuration_pb.SERVICE_SINK,
+            "storage": configuration_pb.SERVICE_STORAGE,
+            "commander": configuration_pb.SERVICE_COMMANDER,
+            "gateway-g1": configuration_pb.SERVICE_GATEWAY,
+            "gateway-g2": configuration_pb.SERVICE_GATEWAY,
+            "data-generator": configuration_pb.SERVICE_DATA_GENERATOR,
+        }
+        identities: list[tuple[str, int]] = []
+        for name in selected:
+            environment = services_config[name]["environment"]
+            service_id = environment["SERVICE_ID"]
+            if not isinstance(service_id, str) or not service_id.strip():
+                raise ValueError(f"business Service ID is missing for {name}")
+            if environment["CONFIGURATION_ENDPOINT"] != bootstrap["configuration"]["endpoint"]:
+                raise ValueError(f"Configuration endpoint mismatch for {name}")
+            identities.append((service_id, roles[name]))
+        if len({item[0] for item in identities}) != len(identities):
+            raise ValueError("multiple business services use the same Service ID")
+        with grpc.insecure_channel(bootstrap["configuration"]["endpoint"]) as channel:
+            stub = configuration_rpc.ConfigurationServiceStub(channel)
+            if not stub.GetDatabaseInfo(common_pb.Empty(), timeout=10).ready:
+                raise ValueError("Configuration is not READY")
+            for service_id, role in identities:
+                response = stub.GetServiceRuntimeConfig(
+                    configuration_pb.GetServiceRuntimeConfigRequest(
+                        service_id=service_id, service_type=role,
+                    ),
+                    timeout=15,
+                )
+                if response.service_id != service_id or response.service_type != role:
+                    raise ValueError(f"Configuration returned a mismatched service: {service_id}")
+                branch = {
+                    configuration_pb.SERVICE_COLLECTOR: "collector",
+                    configuration_pb.SERVICE_SINK: "sink",
+                    configuration_pb.SERVICE_STORAGE: "storage",
+                    configuration_pb.SERVICE_COMMANDER: "commander",
+                    configuration_pb.SERVICE_GATEWAY: "gateway",
+                    configuration_pb.SERVICE_DATA_GENERATOR: "data_generator",
+                }[role]
+                if response.WhichOneof("config") != branch:
+                    raise ValueError(f"Configuration has no {branch} DTO for {service_id}")
+                bind_host = getattr(response, branch).service.bind_host
+                if bind_host in {"127.0.0.1", "::1", "localhost"} or not bind_host:
+                    raise ValueError(
+                        f"{service_id}: loopback gRPC bind address is unreachable from "
+                        "the Docker management bridge; provision Configuration first"
+                    )
+                if role == configuration_pb.SERVICE_GATEWAY:
+                    for task in response.gateway.tasks:
+                        if task.effective_enabled and task.listen_host in {
+                            "127.0.0.1", "::1", "localhost", ""
+                        }:
+                            raise ValueError(
+                                f"{service_id} Task {task.id} must bind the real "
+                                "industrial interface, not the container loopback"
+                            )
+    except (grpc.RpcError, OSError, ValueError, KeyError, TypeError,
+            subprocess.SubprocessError, json.JSONDecodeError) as exc:
+        raise typer.BadParameter(f"business deployment preflight failed: {exc}") from exc
+
+
+def _business_compose_command(config: Path | None) -> tuple[list[str], set[str]]:
+    """Resolve the single authorized project and only currently defined business services."""
+    settings = _cli_config(config)
+    compose_file = Path(settings["docker"]["compose_file"])
+    document = yaml.safe_load(compose_file.read_text(encoding="utf-8"))
+    if not isinstance(document, dict) or not isinstance(document.get("services"), dict):
+        raise typer.BadParameter("Compose must define a services mapping")
+    env_file = compose_file.parent / ".env"
+    if not env_file.is_file() or env_file.is_symlink():
+        raise typer.BadParameter("business Compose requires a regular .env beside compose.yaml")
+    defined = set(document["services"])
+    available = defined & _BUSINESS
+    if not available:
+        raise typer.BadParameter("Compose has no managed business services")
+    return [
+        "docker", "compose", "-p", settings["docker"]["project"],
+        "-f", str(compose_file), "--env-file", str(env_file),
+    ], available
+
+
+def _execute_compose(command: list[str]) -> None:
+    """Run only an approved Compose operation and propagate its exit code."""
+    try:
+        result = subprocess.run(
+            command, check=False, timeout=120, stdin=subprocess.DEVNULL,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise typer.BadParameter(str(exc)) from exc
+    if result.returncode:
+        raise typer.Exit(code=result.returncode)
+
+
+
+@deployment.command("validate")
+def deploy_validate(
+    config: Path | None = typer.Option(None, "--config"),
+) -> None:
+    """Validate the exact authoritative Compose configuration before deployment."""
+    command, _ = _business_compose_command(config)
+    _execute_compose([*command, "config", "--quiet"])
+
+
+@deployment.command("plan")
+def deploy_plan(
+    config: Path | None = typer.Option(None, "--config"),
+) -> None:
+    """List only declared business services without contacting Configuration."""
+    _, available = _business_compose_command(config)
+    print(json.dumps({"project": "windhub-business", "services": sorted(available)}))
+
+
+@deployment.command("up")
+def deploy_up(
+    names: list[str] | None = typer.Argument(None, help="Explicit business service names"),
+    all_services: bool = typer.Option(False, "--all", help="All configured business services"),
+    config: Path | None = typer.Option(None, "--config"),
+) -> None:
+    """Start only requested business services from the authoritative Compose."""
+    command, available = _business_compose_command(config)
+    selected = list(names or [])
+    if all_services and selected:
+        raise typer.BadParameter("--all cannot be combined with named services")
+    if all_services:
+        selected = sorted(available)
+    if not selected:
+        raise typer.BadParameter("name at least one service or use --all")
+    if len(selected) != len(set(selected)) or set(selected) - available:
+        raise typer.BadParameter("unknown, duplicate or disabled Compose business service")
+    _execute_compose([*command, "config", "--quiet"])
+    _configuration_ready(config, selected)
+    _execute_compose([*command, "up", "-d", "--no-deps", *selected])
+
+
+@deployment.command("status")
+def deploy_status(
+    config: Path | None = typer.Option(None, "--config"),
+) -> None:
+    """Inspect only the business Compose project."""
+    command, _ = _business_compose_command(config)
+    _execute_compose([*command, "ps"])
+
+
+@deployment.command("down")
+def deploy_down(
+    confirm: bool = typer.Option(False, "--yes", help="Explicitly stop the business project"),
+    config: Path | None = typer.Option(None, "--config"),
+) -> None:
+    """Stop/remove business containers; never remove volumes or Configuration."""
+    if not confirm:
+        raise typer.BadParameter("deploy down requires explicit --yes")
+    command, _ = _business_compose_command(config)
+    _execute_compose([*command, "down"])
+
+
+
+@services.command("info")
+def service_info(
+    endpoint: str = typer.Option(..., "--endpoint"),
+    token_env: str | None = typer.Option(None, "--token-env"),
+) -> None:
+    """Read stable Common service identity without inferring Docker health."""
+    validate_service_endpoint(endpoint)
+    token = os.environ.get(token_env, "") if token_env else ""
+    if token_env and len(token) < 32:
+        raise typer.BadParameter("service caller Bearer token is missing")
+    metadata = (("authorization", f"Bearer {token}"),) if token else None
+    try:
+        with grpc.insecure_channel(endpoint) as channel:
+            reply = common_rpc.CommonServiceStub(channel).GetServiceInfo(
+                common_pb.Empty(), timeout=10, metadata=metadata,
+            )
+        print(json.dumps(MessageToDict(reply, preserving_proto_field_name=True),
+                         ensure_ascii=False))
+    except (grpc.RpcError, ValueError, OSError) as exc:
+        raise typer.BadParameter(str(exc)) from exc
+
+
+@services.command("reload")
+def reload_service(
+    service_id: str = typer.Argument(...),
+    endpoint: str = typer.Option(..., "--endpoint"),
+    token_env: str = typer.Option(..., "--token-env"),
+) -> None:
+    """Use the same explicitly authorized RPC as config reload."""
+    from cli.current_configuration_commands import service_reload
+
+    service_reload(service_id, endpoint=endpoint, token_env=token_env)
 
 
 def main() -> None:

@@ -19,8 +19,12 @@ def test_configuration_not_in_default_business_project() -> None:
 
     assert "configuration" in configuration["profiles"]
     assert "management" in services["cli"]["profiles"]
+    infrastructure = {"nats", "kafka", "redis", "tdengine"}
+    for name in infrastructure:
+        assert services[name]["profiles"] == ["infrastructure"]
+        assert services[name]["networks"] == ["windhub"]
     for name, service in services.items():
-        if name in {"configuration", "cli"}:
+        if name in {"configuration", "cli"} | infrastructure:
             continue
         assert "configuration" not in service.get("profiles", [])
         assert service["environment"]["CONFIGURATION_ENDPOINT"] == "configuration:50051"

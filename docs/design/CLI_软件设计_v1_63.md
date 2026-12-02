@@ -301,11 +301,11 @@ CLI 是独立运行的 wind-hub 容器角色，使用 `deploy/cli.yaml` 引导�
 
 | 操作域 | 命令族 | 对象 |
 |---|---|---|
-| 部署环境 | `deploy validate/plan` | 镜像摘要、Compose、网络、卷、引用与选择集 |
-| 容器运行 | `deploy up <services>`、`deploy up --all`、`deploy status/down` | 仅受管业务容器和明确选用的 internal 中间件 |
-| 当前配置 | `config view get/list`、`config resource get/list/create/update/delete`、`farm/task enable/disable` | Configuration 当前源表和 View |
-| 数据库文件 | `config db info/check/export/restore` | Configuration 数据库 RPC |
-| 业务运行 | `service info/status/reload` | Common 和 ServiceConfigControl |
+| 部署环境 | `deploy validate/plan` | 唯一 Compose 语法校验、当前定义的业务 Service 集合；实际启动前验证 Configuration RuntimeConfig |
+| 容器运行 | `deploy up <services>`、`deploy up --all`、`deploy status`、`deploy down --yes` | 仅受管业务容器；internal 中间件由独立运维 Project 管理 |
+| 当前配置 | `config view/views/get/list/update --request JSON` | Configuration 的只读业务 View、源表及原子 UpdateResources |
+| 数据库文件 | `config db-info/check/export/restore` | Configuration 数据库 RPC；Restore 需要 `--yes` |
+| 业务运行 | `service info/status/reload`、`service compose` | Common、ServiceConfigControl 与受限 Compose 操作 |
 | 业务操作 | 原有 Collector/Commander/Storage/Gateway/DG 操作 | 各自业务 RPC |
 
 # 4. 统一 Docker/Compose 拓扑
@@ -328,7 +328,7 @@ flowchart LR
 
 `deploy up --all` 表示**唯一 Compose 文件中实际定义且未被注释的所有业务 Service 实例**，排除 Configuration、CLI 自身和基础设施；可选仿真容器通过注释裁剪或由运维显式选择；不能根据 Farm/Service/Task enabled 任意创建或删除容器。有效 enabled 决定容器启动后业务 Task 是否运行，Docker Running、任务 READY、配置 enabled 三类状态分开显示。
 
-Service 选择必须以当前 Compose 中的 Service ID/角色和 Configuration 已存在资源匹配；拒绝未知身份或 Compose 名称冲突。CLI 先检查 Configuration READY、目标镜像/网络/卷、internal/external 中间件和现有容器归属，再仅对选择的服务运行 Docker/Compose 命令。CLI `deploy down` 只清理同一业务 Project 的受管容器，不删除独立 Configuration 容器或 SQLite 卷，也不删除 external 中间件。
+Service 选择必须以当前 Compose 中的 Service ID/角色和 Configuration 已存在资源匹配；拒绝未知身份或 Compose 名称冲突。CLI 对所选服务先运行 `docker compose config --quiet`，解析完整 Compose 环境参数，检查 Configuration READY，并核实每个 `SERVICE_ID` 对应现行类型化 `GetServiceRuntimeConfig`；网络、镜像和卷的实际创建或连接由 Docker/Compose 执行，并据真实运行结果报告失败。CLI `deploy down` 只清理同一业务 Project 的受管容器，不删除独立 Configuration 容器或 SQLite 卷，也不删除 external 中间件。
 
 # 6. 当前配置管理
 
@@ -344,11 +344,11 @@ Config Service 的 `ExportDatabase` 返回一致性 SQLite 文件，`RestoreData
 
 # 8. CLI 运行模式和引导
 
-CLI 可通过 `docker compose run --rm --no-deps cli` 临时运行或在独立管理容器 `docker exec -it` 运行；CLI 退出不会关闭业务 Service。自身 YAML 仅包含 Configuration gRPC 地址、Docker API/Compose 访问、运行超时、交互和日志参数；不包含 Farm/Task/PointTable 业务配置。CLI 若需控制宿主 Docker，必须具有受控 Docker Socket/API 权限，不能把高权限 Socket 默认提供给全部业务容器。
+CLI 可通过 `docker compose run --rm --no-deps cli` 临时运行或在独立管理容器 `docker exec -it` 运行；CLI 退出不会关闭业务 Service。自身 YAML 仅包含 Configuration gRPC 地址、单份 Compose 文件绝对路径和固定业务 Project；不包含 Farm/Task/PointTable 业务配置。CLI 若需控制宿主 Docker，必须具有受控 Docker Socket/API 权限，不能把高权限 Socket 默认提供给全部业务容器。
 
 # 9. 运行依赖与错误
 
-CLI 在没有 Configuration 时仍可启动并做 `deploy plan` 的静态检查及本地 Docker 检查，但涉及当前业务配置、冷启动或 Reload 时必须报告 Configuration UNAVAILABLE。启用的业务 Task 决定外部中间件与工业设备要求；内部中间件受当前部署选择控制，external 连接不由 CLI 创建/删除。Docker 命令超时或返回 UNKNOWN 时重新查询真实资源状态，不盲目重复创建。
+CLI 在没有 Configuration 时仍可执行 `deploy plan`（读取唯一 Compose 与邻接 `.env`）及 `deploy validate`（Docker Compose 语法校验），但涉及当前业务配置、冷启动或 Reload 时必须报告 Configuration UNAVAILABLE。启用的业务 Task 决定外部中间件与工业设备要求；内部中间件受当前部署选择控制，external 连接不由 CLI 创建/删除。Docker 命令超时或返回 UNKNOWN 时重新查询真实资源状态，不盲目重复创建。
 
 # 10. 命令语法与输出
 
@@ -358,15 +358,16 @@ wind-hub deploy plan
 wind-hub deploy up collector-realtime sink
 wind-hub deploy up --all
 wind-hub deploy status
-wind-hub deploy down
-wind-hub service info collector-realtime
-wind-hub service status collector-realtime
-wind-hub service reload collector-realtime
-wind-hub config view get --view serv_collector_view --id collector-realtime
-wind-hub config resource get --type serv_collector --id collector-realtime
-wind-hub config db info
-wind-hub config db export --output ./configuration.sqlite3
-wind-hub config db restore --input ./configuration.sqlite3
+wind-hub deploy down --yes
+wind-hub service info --endpoint collector-realtime:51060
+wind-hub service status --endpoint collector-realtime:51060
+wind-hub service reload commander-main --endpoint "$COMMANDER_ENDPOINT" --token-env WIND_HUB_COMMANDER_CLI_TOKEN
+wind-hub config view --request ./get-view.json
+wind-hub config get --request ./get-resource.json
+wind-hub config update --request ./update-resources.json
+wind-hub config db-info
+wind-hub config export --output ./configuration.sqlite3
+wind-hub config restore --source ./configuration.sqlite3 --yes
 ```
 
 CLI 正常输出必须包括 Docker 操作结果、Configuration 配置事务结果及必要的业务 Service 实际状态，三者不合并成一个 success。任何 Configuration 生命周期命令（如 `deploy up configuration`）必须拒绝。

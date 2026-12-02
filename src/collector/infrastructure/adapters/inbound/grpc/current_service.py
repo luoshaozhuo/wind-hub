@@ -18,6 +18,7 @@ from contracts import common_pb2 as common
 from contracts import common_pb2_grpc as common_rpc
 from contracts.scalar_codec import encode_scalar
 from core.application import InterrogationRequest, ProtocolSample
+from core.application.errors import ProtocolError
 from core.application.runtime_reload import RuntimeReloadManager
 from core.domain import PointAccess
 from core.infrastructure.common_runtime import ProcessIdentity, effective_status
@@ -231,6 +232,8 @@ class CollectorCurrentRpc(collector_rpc.CollectorServiceServicer):
     async def _abort(context: grpc.aio.ServicerContext, exc: Exception) -> None:
         if isinstance(exc, LookupError):
             code = grpc.StatusCode.NOT_FOUND
+        elif isinstance(exc, ProtocolError):
+            code = grpc.StatusCode.FAILED_PRECONDITION
         elif isinstance(exc, TimeoutError):
             code = grpc.StatusCode.DEADLINE_EXCEEDED
         else:
@@ -368,7 +371,7 @@ class CollectorCurrentRpc(collector_rpc.CollectorServiceServicer):
                     )
                     failure.queried_at.CopyFrom(reply.queried_at)
             return reply
-        except (LookupError, ValueError, RuntimeError) as exc:
+        except (LookupError, ValueError, RuntimeError, ProtocolError) as exc:
             await self._abort(context, exc)
             raise AssertionError("unreachable") from exc
 
@@ -487,6 +490,6 @@ class CollectorCurrentRpc(collector_rpc.CollectorServiceServicer):
                 samples=[_sample(readings[key]) for key in sorted(readings)],
                 missing_point_ids=missing,
             )
-        except (LookupError, ValueError, RuntimeError) as exc:
+        except (LookupError, ValueError, RuntimeError, ProtocolError) as exc:
             await self._abort(context, exc)
             raise AssertionError("unreachable") from exc

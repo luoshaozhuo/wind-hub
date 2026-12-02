@@ -522,25 +522,40 @@ flowchart TD
 
 `normal` 的越界行为必须明确选择 `reject_sample`（本步失败）或有界重采样（最大次数配置、达到上限失败）；不允许无声明直接裁剪并继续宣称数据仍服从原分布。随机值可逐步独立，也可通过显式 `hold_steps` 维持若干步；需要变量间相关性必须在配置中引用独立的关联规则，不能默认随机输出满足有功/电流/SOC 等物理关系。
 
-**场景示例（目标结构，当前生产 Schema 尚未支持）：**
+**当前结构示例（Configuration SQLite 中 `task_data_generator.scenario` 与 `model_parameters` 分别保存为 JSON）：**
 
-```yaml
-model:
-  kind: random
-  seed: 42
-  points:
-    active_power:
-      distribution: uniform
-      min: 100000.0
-      max: 900000.0
-    operating_status:
-      distribution: choice
-      values: [1, 2, 3]
-      weights: [0.8, 0.15, 0.05]
-    alarm_active:
-      distribution: bernoulli
-      probability: 0.02
+```json
+{
+  "scenario": {
+    "version": "1.0.0",
+    "source": {"kind": "simulation", "interval_seconds": 1.0},
+    "devices": [
+      {"device_id": "turbine-01", "model_ref": "random-01",
+       "points": [{"point_id": "active_power"}]}
+    ],
+    "gateways": [
+      {"gateway_id": "gateway-task-01", "device_id": "turbine-01"}
+    ]
+  },
+  "model_parameters": {
+    "models": {
+      "random-01": {
+        "kind": "random",
+        "seed": 42,
+        "rules": {
+          "active_power": {
+            "distribution": "uniform",
+            "min": 100000.0,
+            "max": 900000.0
+          }
+        }
+      }
+    }
+  }
+}
 ```
+
+示例中的设备、点和 Gateway Task ID 必须真实存在于当前 Configuration；其中 `scenario` 和 `model_parameters` 是两个独立字段，而不是外部业务 YAML。
 
 以上只绑定点 ID，不要求指定风机/光伏/储能预设方程；实际规则需与对应设备点表类型匹配。种子配置和采样算法必须版本化，禁止因迭代次序不确定而破坏重放。
 

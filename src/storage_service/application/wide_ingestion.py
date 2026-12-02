@@ -93,7 +93,7 @@ class WideIngestionService:
     ) -> None:
         if (
             not allowed_wind_farms
-            or not 1 <= max_batch_rows <= 1000
+            or not 1 <= max_batch_rows <= 2000
             or not 4096 <= max_batch_bytes <= 8388608
             or max_row_bytes < 1024
             or type(writer_count) is not int

@@ -1,63 +1,90 @@
-"""Capacity audit shutdown distinguishes internal fetch cancellation from caller cancellation."""
+"""Reliable Sink shutdown retains unsettled native work and closes owned resources."""
 
 from __future__ import annotations
 
 import asyncio
-from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
 
-from tests.sink_service.system.test_capacity_r14_sustained import _stop_audit_consumer
+from sink_service.infrastructure.current_reliable import CurrentReliableDeliveryRuntime
+
+pytestmark = [pytest.mark.unit, pytest.mark.asyncio]
 
 
-class _Connection:
+class _Adapter:
     def __init__(self) -> None:
-        self.is_closed = False
-        self._reader: object | None = object()
-        self._writer: object | None = object()
-        self._closed_fut = SimpleNamespace(done=lambda: self.is_closed)
+        self.closed = False
+
+    async def close(self) -> None:
+        self.closed = True
 
 
 class _Client:
     def __init__(self) -> None:
-        self._sync_task: object | None = object()
-        self._conns = {1: _Connection()}
+        self.closed = False
 
     async def close(self) -> None:
-        self._sync_task = None
-        for connection in self._conns.values():
-            connection.is_closed = True
-            connection._reader = None
-            connection._writer = None
+        self.closed = True
 
 
-class _Consumer:
-    def __init__(self, pending: set[asyncio.Task[None]]) -> None:
-        self._fetcher = SimpleNamespace(_pending_tasks=pending)
-        self._client = _Client()
-
-    async def stop(self) -> None:
-        raise asyncio.CancelledError
-
-
-async def test_internal_fetch_cancellation_recovers_and_closes_client() -> None:
-    async def pending_fetch() -> None:
-        await asyncio.Event().wait()
-
-    fetch = asyncio.create_task(pending_fetch())
-    consumer = _Consumer({fetch})
-    error, closed = await _stop_audit_consumer(cast(Any, consumer))
-    assert error == "aiokafka_internal_fetch_cancelled"
-    assert closed is True
-    assert fetch.done()
-    assert consumer._client._sync_task is None
-    assert all(connection._closed_fut.done() for connection in consumer._client._conns.values())
+def _runtime() -> tuple[CurrentReliableDeliveryRuntime, _Adapter, _Client]:
+    runtime = cast(CurrentReliableDeliveryRuntime, object.__new__(CurrentReliableDeliveryRuntime))
+    adapter = _Adapter()
+    client = _Client()
+    runtime._stop = asyncio.Event()
+    runtime._task = None
+    runtime._adapter = cast(Any, adapter)
+    runtime._client = cast(Any, client)
+    runtime._subscription = object()
+    return runtime, adapter, client
 
 
-async def test_caller_cancellation_is_not_rewritten_as_recovery() -> None:
-    consumer = _Consumer(set())
-    running = asyncio.create_task(_stop_audit_consumer(cast(Any, consumer)))
-    running.cancel()
+async def test_stop_waits_for_source_task_before_closing_broker_resources() -> None:
+    runtime, adapter, client = _runtime()
+    finished = asyncio.Event()
+
+    async def pending() -> None:
+        await finished.wait()
+
+    runtime._task = asyncio.create_task(pending())
+    shutdown = asyncio.create_task(runtime.stop())
+    try:
+        await asyncio.sleep(0)
+        assert not shutdown.done()
+        assert not adapter.closed
+        assert not client.closed
+        finished.set()
+        await shutdown
+        assert adapter.closed
+        assert client.closed
+        assert runtime._client is None
+        assert runtime._subscription is None
+    finally:
+        finished.set()
+        await asyncio.gather(shutdown, return_exceptions=True)
+
+
+async def test_caller_cancel_does_not_ack_or_close_unsettled_work() -> None:
+    runtime, adapter, client = _runtime()
+    finished = asyncio.Event()
+
+    async def pending() -> None:
+        await finished.wait()
+
+    worker = asyncio.create_task(pending())
+    runtime._task = worker
+    shutdown = asyncio.create_task(runtime.stop())
+    await asyncio.sleep(0)
+    shutdown.cancel()
     with pytest.raises(asyncio.CancelledError):
-        await running
+        await shutdown
+    assert not worker.done()
+    assert not adapter.closed
+    assert not client.closed
+
+    finished.set()
+    await worker
+    await runtime.stop()
+    assert adapter.closed
+    assert client.closed

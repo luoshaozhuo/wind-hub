@@ -161,7 +161,7 @@ async def test_deterministic_schema_conflict_is_not_unknown_io() -> None:
 
 @pytest.mark.parametrize(
     "rows, bytes_limit",
-    [(1001, 8388608), (1000, 8388609)],
+    [(2001, 8388608), (2000, 8388609)],
 )
 def test_ingestion_rejects_out_of_contract_stmt2_batch_limits(
     rows: int,
