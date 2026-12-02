@@ -18,8 +18,6 @@ from contracts import (
     common_pb2_grpc,
     configuration_pb2,
     configuration_pb2_grpc,
-    configuration_repository_pb2,
-    configuration_repository_pb2_grpc,
     data_generator_pb2,
     data_generator_pb2_grpc,
     industrial_gateway_pb2,
@@ -46,11 +44,10 @@ PROTO_STEMS = (
     "sink_service",
     "industrial_gateway",
     "data_generator",
-    "configuration_repository",
     "storage_service",
 )
 GENERATED_SUFFIXES = ("_pb2.py", "_pb2.pyi", "_pb2_grpc.py", "_pb2_grpc.pyi")
-RETIRED_STEMS = ("collector_v2", "sink", "gateway")
+RETIRED_STEMS = ("collector_v2", "sink", "gateway", "configuration_repository")
 
 
 def _generated_paths() -> set[Path]:
@@ -83,12 +80,10 @@ def test_all_generated_modules_importable() -> None:
         sink_service_pb2_grpc,
         industrial_gateway_pb2_grpc,
         data_generator_pb2_grpc,
-        configuration_repository_pb2,
-        configuration_repository_pb2_grpc,
         storage_service_pb2,
         storage_service_pb2_grpc,
     )
-    assert len(modules) == 20
+    assert len(modules) == 18
     for module in modules:
         assert module.__name__.startswith("contracts.")
 
@@ -121,11 +116,6 @@ def test_all_generated_modules_importable() -> None:
             "add_DataGeneratorServiceServicer_to_server",
         ),
         (
-            configuration_repository_pb2_grpc,
-            "ConfigurationRepositoryServiceServicer",
-            "add_ConfigurationRepositoryServiceServicer_to_server",
-        ),
-        (
             storage_service_pb2_grpc,
             "StorageServiceServicer",
             "add_StorageServiceServicer_to_server",
@@ -145,7 +135,7 @@ def test_generation_is_byte_reproducible() -> None:
 
     before = digests()
     result = subprocess.run(
-        [sys.executable, str(ROOT / "scripts" / "generate_rpc.py")],
+        [sys.executable, str(ROOT / "scripts" / "generate_rpc.py"), "--check"],
         cwd=ROOT,
         capture_output=True,
         text=True,

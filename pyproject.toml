@@ -164,6 +164,10 @@ ignore_missing_imports = true
 module = [
     "contracts.common_pb2",
     "contracts.common_pb2_grpc",
+    "contracts.configuration_pb2",
+    "contracts.configuration_pb2_grpc",
+    "contracts.service_config_control_pb2",
+    "contracts.service_config_control_pb2_grpc",
     "contracts.collector_pb2",
     "contracts.collector_pb2_grpc",
     "contracts.commander_pb2",
@@ -174,8 +178,6 @@ module = [
     "contracts.industrial_gateway_pb2_grpc",
     "contracts.data_generator_pb2",
     "contracts.data_generator_pb2_grpc",
-    "contracts.configuration_repository_pb2",
-    "contracts.configuration_repository_pb2_grpc",
     "contracts.storage_service_pb2",
     "contracts.storage_service_pb2_grpc",
 ]
@@ -202,6 +204,7 @@ markers = [
     "reliability: 故障检测、重试、恢复与资源释放",
     "safety: 安全约束（非法输入拒绝、所有权、不伪造结果）",
     "soak: 长时间稳定性（负载、资源、漂移）",
+    "capacity: 真实多设备容量和吞吐验收",
     "performance: 进程内性能基线 pytest 用例（tests/src/performance，无需 root/netem；默认门禁以 marker 排除，经 scripts/ci_gate.py performance 独立触发）",
     # Data Generator 设计 v1_9 §13 表 13-1 专题/场景 marker
     "deterministic: 确定性（seed/顺序独立性）",
@@ -300,15 +303,6 @@ forbidden_modules = [
 ]
 
 [[tool.importlinter.contracts]]
-name = "configuration-service 三层依赖方向"
-type = "layers"
-layers = [
-    "configuration_service.infrastructure",
-    "configuration_service.application",
-    "configuration_service.domain",
-]
-
-[[tool.importlinter.contracts]]
 name = "configuration-service 不得依赖其他业务进程包"
 type = "forbidden"
 source_modules = ["configuration_service"]
@@ -322,20 +316,6 @@ forbidden_modules = [
     "web_server",
 ]
 
-
-[[tool.importlinter.contracts]]
-name = "configuration application/domain 不得依赖生成 Protobuf"
-type = "forbidden"
-source_modules = [
-    "configuration_service.application",
-    "configuration_service.domain",
-]
-forbidden_modules = [
-    "contracts.configuration_repository_pb2",
-    "contracts.configuration_repository_pb2_grpc",
-    "contracts.common_pb2",
-    "contracts.common_pb2_grpc",
-]
 
 # ---- new Shared Core boundary ----
 

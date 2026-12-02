@@ -1,0 +1,235 @@
+"""D10 real DCEMS control safety: arbitration, stale ingress, ACK and licensing."""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import time
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import grpc
+import pytest
+
+from contracts import data_generator_pb2_grpc as dg_rpc
+from tests.current_e2e.conftest import docker_inspect
+from tests.current_e2e.test_dcems_control import (
+    _api, _await_applied, _events, _login, _metadata, _request_id, _settled,
+    running_generation,
+)
+from tests.current_e2e.test_recovery import _docker, _recover
+from tests.current_e2e.test_three_exit import _dcems, _sql
+
+pytestmark = [
+    pytest.mark.system, pytest.mark.reliability,
+    pytest.mark.end_to_end, pytest.mark.real_service,
+    pytest.mark.docker, pytest.mark.slow,
+]
+
+
+def _write(dcems: dict[str, Any], token: str, point: str, value: float) -> dict:
+    response = _api(
+        os.environ[dcems["url_env"]],
+        "/api/config/setParam",
+        token=token,
+        body={"param": {f"{dcems['device_id']}_{point}": value}},
+    )
+    assert isinstance(response, dict)
+    return response
+
+
+def _new_requests(
+    gateway: dict[str, Any], baseline: set[str], since: datetime,
+) -> list[str]:
+    found: set[str] = set()
+    for event in _events(gateway, "protocol write event"):
+        if (
+            event.event_id in baseline
+            or not event.HasField("timestamp")
+            or event.timestamp.ToDatetime(tzinfo=UTC) < since
+        ):
+            continue
+        marker = "protocol write event "
+        if marker in event.message:
+            request_id = event.message.split(marker, 1)[1].strip()
+            assert request_id
+            found.add(request_id)
+    return sorted(found)
+
+
+def _actual_feedback(dcems: dict[str, Any], spec: dict[str, Any],
+                     since: datetime) -> list[dict[str, Any]]:
+    rows = _dcems({
+        **dcems,
+        "sql": _sql(spec["sql"]),
+        "device_id": spec["dcems_device_id"],
+        "measurement_point_id": spec["dcems_point_id"],
+        "source_device_id": spec["source_device_id"],
+        "source_point_id": spec["source_point_id"],
+    })
+    return [row for row in rows if row["time"] >= since]
+
+
+def test_ctrl07_concurrent_dcems_issuance_obeys_fencing_and_identity(
+    live_e2e: dict[str, Any], evidence_dir: Path, running_generation: str,
+) -> None:
+    config = live_e2e
+    case = config["control_safety"]["CTRL-07"]
+    dcems = config["dcems"]
+    gateway = config["gateway_g2"]
+    for role in ("gateway_g2", "commander", "generator"):
+        docker_inspect(config[role]["container"], config["business_project"])
+    token = _login(dcems)
+    baseline = {e.event_id for e in _events(gateway, "protocol write event")}
+    assert len(case["commands"]) == 2 and case["commands"][0]["point"] == (
+        case["commands"][1]["point"]
+    )
+    assert case["commands"][0]["value"] != case["commands"][1]["value"]
+    issued_at = datetime.now(UTC)
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        attempts = [
+            executor.submit(
+                _write, dcems, token, item["point"], float(item["value"]),
+            )
+            for item in case["commands"]
+        ]
+        responses = [task.result(timeout=20) for task in attempts]
+
+    deadline = time.monotonic() + 40
+    requests: list[str] = []
+    while time.monotonic() < deadline:
+        requests = _new_requests(gateway, baseline, issued_at)
+        if requests:
+            break
+        time.sleep(0.5)
+    assert requests, "no real OEM command reached the industrial Gateway2"
+    outcomes = [_settled(config["commander"], request_id) for request_id in requests]
+    applied_commands = [
+        command
+        for outcome in outcomes for command in outcome.commands
+        if command.state == "SUCCEEDED" and command.outcome == "CONFIRMED_SUCCESS"
+    ]
+    assert len(applied_commands) <= int(case["max_applied"]), (
+        "concurrent same-device control escaped arbitration/fencing"
+    )
+    assert applied_commands, "both actual DCEMS commands failed without recovery"
+    assert all(command.io_settled for command in applied_commands)
+
+    with grpc.insecure_channel(config["generator"]["endpoint"]) as channel:
+        rpc = dg_rpc.DataGeneratorServiceStub(channel)
+        for command in applied_commands:
+            physical = _await_applied(
+                rpc, running_generation, command.command_id,
+                config["generator"]["token_env"],
+            )
+            assert physical.state == "APPLIED" and physical.effective_step > 0
+    feedback = _actual_feedback(dcems, case["feedback"], issued_at)
+    assert feedback, "no independent OEM physical feedback after arbitration"
+    assert any(
+        float(case["expected_lower"]) <= item["value"] <= float(case["expected_upper"])
+        for item in feedback
+    )
+    (evidence_dir / "ctrl07-fencing.json").write_text(
+        json.dumps({
+            "source": "real OEM concurrent Web commands",
+            "attempts": len(responses),
+            "gateway_request_ids": requests,
+            "command_ids": [x.command_id for x in applied_commands],
+            "feedback_count": len(feedback),
+            "first_feedback_at": feedback[0]["time"].isoformat(),
+        }, indent=2), encoding="utf-8",
+    )
+
+
+def test_ctrl08_paused_gateway_cannot_apply_stale_oem_write(
+    live_e2e: dict[str, Any], running_generation: str,
+) -> None:
+    config = live_e2e
+    case = config["control_safety"]["CTRL-08"]
+    dcems = config["dcems"]
+    gateway = config["gateway_g2"]
+    container = gateway["container"]
+    project = config["business_project"]
+    docker_inspect(container, project)
+    token = _login(dcems)
+    prior = {event.event_id for event in _events(gateway, "protocol write event")}
+    issued_at = datetime.now(UTC)
+    try:
+        _docker("pause", container)
+        assert docker_inspect(container, project)["State"]["Paused"]
+        _write(dcems, token, case["point"], float(case["value"]))
+        time.sleep(int(case["outage_hold_seconds"]))
+    finally:
+        _recover(container, project)
+    time.sleep(int(case["stale_expiration_seconds"]))
+    assert _new_requests(gateway, prior, issued_at) == [], (
+        "stale command replayed into the restored industrial control ingress"
+    )
+
+
+def test_ctrl09_command_receipt_cannot_claim_unexecuted_physical_input(
+    live_e2e: dict[str, Any], running_generation: str,
+) -> None:
+    config = live_e2e
+    case = config["control_safety"]["CTRL-09"]
+    dcems = config["dcems"]
+    gateway = config["gateway_g2"]
+    generator = config["generator"]
+    container = generator["container"]
+    project = config["business_project"]
+    docker_inspect(container, project)
+    token = _login(dcems)
+    prior = {event.event_id for event in _events(gateway, "protocol write event")}
+    issued_at = datetime.now(UTC)
+    request_id: str | None = None
+    try:
+        _docker("pause", container)
+        _write(dcems, token, case["point"], float(case["value"]))
+        request_id = _request_id(prior, gateway, issued_at=issued_at)
+        outcome = _settled(config["commander"], request_id)
+        assert not (
+            outcome.state == "SUCCEEDED"
+            and all(
+                item.outcome == "CONFIRMED_SUCCESS" for item in outcome.commands
+            )
+        ), "Commander confirmed an unexecuted physical command"
+    finally:
+        _recover(container, project)
+    assert request_id is not None
+
+
+def test_ctrl10_actual_vendor_license_database_and_server_are_live(
+    live_e2e: dict[str, Any], evidence_dir: Path,
+) -> None:
+    dcems = live_e2e["dcems"]
+    docker_inspect(dcems["db_container"], dcems["compose_project"])
+    docker_inspect(dcems["server_container"], dcems["compose_project"])
+    token = _login(dcems)
+    assert len(token) >= 8
+    # Read-only scalar query has to be supplied for the actual vendor schema.
+    license_sql = _sql(live_e2e["control_safety"]["CTRL-10"]["license_sql"])
+    password = os.environ["WIND_HUB_D12_DCEMS_DB_PASSWORD"]
+    result = subprocess.run(
+        [
+            "docker", "exec", "-e", "PGPASSWORD",
+            dcems["db_container"], "psql", "-X", "-A", "-t",
+            "-U", os.environ[dcems["user_env"]],
+            "-d", dcems["database"], "-c", license_sql,
+        ],
+        env={**os.environ, "PGPASSWORD": password},
+        check=True, capture_output=True, text=True, timeout=30,
+    )
+    assert result.stdout.strip() == (
+        live_e2e["control_safety"]["CTRL-10"]["expected_license_state"]
+    ), "actual DCEMS license is not valid for isolated E2E"
+    (evidence_dir / "ctrl10-vendor-state.json").write_text(
+        json.dumps({
+            "licensed": True,
+            "vendor_server_authenticated": True,
+            "vendor_db_container": dcems["db_container"],
+            "vendor_server_container": dcems["server_container"],
+        }, indent=2), encoding="utf-8",
+    )

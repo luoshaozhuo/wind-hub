@@ -11,6 +11,9 @@ services:
     image: *windhub-image
     hostname: configuration
     command: ["serve", "configuration", "--config", "/opt/wind-hub/deploy/configuration.yaml"]
+    # Prevent a business-project `up` from starting a second Configuration instance.
+    # Explicit `up configuration` still starts it in the dedicated config project.
+    profiles: [configuration]
     user: "65532:65532"
     networks: [windhub]
     volumes:

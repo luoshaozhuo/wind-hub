@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
 import shutil
 import signal
 import sqlite3
+import tempfile
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
@@ -16,6 +18,7 @@ from typing import Any
 import grpc
 import yaml
 
+from configuration_service.current_backup import _check_db
 from configuration_service.current_server import (
     ConfigurationCommonService,
     CurrentConfigurationService,
@@ -45,22 +48,35 @@ def _absolute_path(value: object, name: str) -> Path:
 
 
 def _initialize_database(path: Path, seed: Path) -> None:
+    """Publish a validated seed atomically; never expose a partial live database."""
     path.parent.mkdir(parents=True, exist_ok=True)
+    if path.is_symlink():
+        raise ValueError("Configuration database path must not be a symlink")
     if not path.exists():
-        # Exclusive create prevents a second container from overwriting
-        # an existing operational database.
-        with seed.open("rb") as source, path.open("xb") as destination:
-            shutil.copyfileobj(source, destination)
-            destination.flush()
-        _LOG.info("initialized Configuration database from immutable seed")
-    with closing(sqlite3.connect(f"file:{path.resolve()}?mode=ro", uri=True)) as db:
-        version = db.execute("SELECT version FROM meta_db_version").fetchall()
-        if version != [("1.0.0",)]:
-            raise ValueError("Configuration database schema_version must be exactly 1.0.0")
-        if db.execute("PRAGMA integrity_check").fetchone() != ("ok",):
-            raise ValueError("Configuration SQLite integrity check failed")
-        if db.execute("PRAGMA foreign_key_check").fetchone() is not None:
-            raise ValueError("Configuration SQLite foreign keys are inconsistent")
+        temporary_path: Path | None = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                mode="wb", prefix=".configuration-seed-",
+                suffix=".sqlite3", dir=path.parent, delete=False,
+            ) as target:
+                temporary_path = Path(target.name)
+                with seed.open("rb") as source:
+                    shutil.copyfileobj(source, target)
+                target.flush()
+                os.fsync(target.fileno())
+            _check_db(temporary_path)
+            try:
+                # Hard link provides an atomic, no-replace publication in this
+                # directory, even if another Configuration process races us.
+                os.link(temporary_path, path)
+            except FileExistsError:
+                pass
+            else:
+                _LOG.info("initialized Configuration database from immutable seed")
+        finally:
+            if temporary_path is not None:
+                temporary_path.unlink(missing_ok=True)
+    _check_db(path)
 
 
 def _sync_own_bootstrap(

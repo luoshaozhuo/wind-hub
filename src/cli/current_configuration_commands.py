@@ -10,6 +10,7 @@ import asyncio
 import json
 import os
 import uuid
+from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
 
@@ -277,6 +278,57 @@ def database_export(
             print(json.dumps({
                 "path": str(destination), "bytes": size, "sha256": digest.hexdigest(),
             }))
+
+    try:
+        asyncio.run(invoke())
+    except (OSError, ValueError, grpc.RpcError) as exc:
+        raise typer.BadParameter(str(exc)) from exc
+
+
+@configuration.command("restore")
+def database_restore(
+    source: Path = typer.Option(..., "--source", help="existing SQLite backup"),
+    yes: bool = typer.Option(False, "--yes", help="confirm destructive database replacement"),
+    endpoint: str | None = typer.Option(None, "--endpoint"),
+) -> None:
+    """Restore a validated SQLite backup; business services still require Reload."""
+    import hashlib
+
+    if not yes:
+        raise typer.BadParameter("RestoreDatabase requires explicit --yes")
+    if source.is_symlink() or not source.is_file():
+        raise typer.BadParameter("restore source must be an existing regular file")
+    size = source.stat().st_size
+    if not 0 < size <= 512 * 1024 * 1024:
+        raise typer.BadParameter("restore source exceeds 512 MiB or is empty")
+    with source.open("rb") as stream:
+        if stream.read(16) != b"SQLite format 3\x00":
+            raise typer.BadParameter("restore source is not a SQLite database")
+        stream.seek(0)
+        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+
+    async def chunks() -> AsyncIterator[config_pb.DatabaseChunk]:
+        yield config_pb.DatabaseChunk(
+            header=config_pb.DatabaseFileHeader(
+                total_size_bytes=size,
+                sha256_hex=digest,
+                schema_version="1.0.0",
+            )
+        )
+        with source.open("rb") as stream:
+            while part := await asyncio.to_thread(stream.read, 1024 * 1024):
+                yield config_pb.DatabaseChunk(data=part)
+
+    async def invoke() -> None:
+        async with grpc.aio.insecure_channel(
+            _server(endpoint),
+            options=[("grpc.max_send_message_length", 64 * 1024 * 1024)],
+        ) as channel:
+            stub = config_rpc.ConfigurationServiceStub(channel)
+            result = await stub.RestoreDatabase(chunks(), timeout=180)
+            if not result.restored or result.schema_version != "1.0.0":
+                raise ValueError("Configuration did not confirm successful restore")
+            _output(result)
 
     try:
         asyncio.run(invoke())

@@ -5,7 +5,7 @@ from unittest.mock import Mock
 from google.protobuf.descriptor import FieldDescriptor
 
 from contracts import (
-    configuration_repository_pb2 as config_pb,
+    configuration_pb2 as config_pb,
 )
 from contracts import (
     storage_service_pb2 as storage_pb,
@@ -260,21 +260,17 @@ def test_all_v2_rpc_and_message_descriptors_match_frozen_contract() -> None:
     }
 
 
-def test_config_exact_roots_are_immutable_version_references() -> None:
-    field = config_pb.GetConfigBundleRequest.DESCRIPTOR.fields_by_name["exact_roots"]
-    assert field.number == 4
-    assert field.is_repeated
-    assert field.message_type is config_pb.ConfigVersionRef.DESCRIPTOR
-
-    original = config_pb.GetConfigBundleRequest(
-        exact_roots=[
-            config_pb.ConfigVersionRef(
-                config_id=config_pb.ConfigId(config_type="device", config_id="farm-a"),
-                version_id="immutable-version-id",
-            )
-        ],
-        include_dependencies=True,
-    )
-    restored = config_pb.GetConfigBundleRequest.FromString(original.SerializeToString())
-    assert restored.exact_roots[0].version_id == "immutable-version-id"
-    assert not restored.HasField("revision_id")
+def test_configuration_uses_current_typed_resource_and_view_contract() -> None:
+    resource = config_pb.GetSourceResourceRequest.DESCRIPTOR.fields_by_name["key"]
+    assert resource.number == 1
+    assert resource.message_type is config_pb.ResourceKey.DESCRIPTOR
+    view = config_pb.GetResourceRequest.DESCRIPTOR.fields_by_name["key"]
+    assert view.number == 1
+    assert view.message_type is config_pb.ViewKey.DESCRIPTOR
+    runtime = config_pb.GetServiceRuntimeConfigRequest.DESCRIPTOR.fields_by_name
+    assert "service_id" in runtime and "service_type" in runtime
+    methods = config_pb.DESCRIPTOR.services_by_name["ConfigurationService"].methods_by_name
+    assert "GetServiceRuntimeConfig" in methods
+    assert "UpdateResources" in methods
+    assert "RestoreDatabase" in methods
+    assert "GetConfigBundle" not in methods

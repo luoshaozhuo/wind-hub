@@ -11,11 +11,12 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Iterator
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
-from tests.commander.grpc_harness import Pki
-from tests.support.commander_mtls import commander_client_env
+if TYPE_CHECKING:
+    from tests.commander.grpc_harness import Pki
 from tests.support.process import CollectorProcess, start_collector, start_commander
 from tests.support.wait import wait_commander_ready, wait_grpc_ready
 
@@ -65,6 +66,8 @@ def commander_factory(
         grpc_port: int,
         pki: Pki,
     ) -> CollectorProcess:
+        from tests.support.commander_mtls import commander_client_env
+
         credentials = commander_client_env(pki)
         proc = start_commander(
             service_config, grpc_port=grpc_port, log_dir=tmp_path, env_extra=credentials
