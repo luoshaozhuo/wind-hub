@@ -20,6 +20,52 @@ else:
 
 DESCRIPTOR: _descriptor.FileDescriptor
 
+class _RuntimeState:
+    ValueType = _typing.NewType("ValueType", _builtins.int)
+    V: _TypeAlias = ValueType  # noqa: Y015
+
+class _RuntimeStateEnumTypeWrapper(_enum_type_wrapper._EnumTypeWrapper[_RuntimeState.ValueType], _builtins.type):
+    DESCRIPTOR: _descriptor.EnumDescriptor
+    RUNTIME_STATE_UNSPECIFIED: _RuntimeState.ValueType  # 0
+    RUNTIME_STARTING: _RuntimeState.ValueType  # 1
+    RUNTIME_READY: _RuntimeState.ValueType  # 2
+    RUNTIME_DEGRADED: _RuntimeState.ValueType  # 3
+    RUNTIME_DISABLED: _RuntimeState.ValueType  # 4
+    RUNTIME_FAILED: _RuntimeState.ValueType  # 5
+    RUNTIME_STOPPING: _RuntimeState.ValueType  # 6
+
+class RuntimeState(_RuntimeState, metaclass=_RuntimeStateEnumTypeWrapper): ...
+
+RUNTIME_STATE_UNSPECIFIED: RuntimeState.ValueType  # 0
+RUNTIME_STARTING: RuntimeState.ValueType  # 1
+RUNTIME_READY: RuntimeState.ValueType  # 2
+RUNTIME_DEGRADED: RuntimeState.ValueType  # 3
+RUNTIME_DISABLED: RuntimeState.ValueType  # 4
+RUNTIME_FAILED: RuntimeState.ValueType  # 5
+RUNTIME_STOPPING: RuntimeState.ValueType  # 6
+Global___RuntimeState: _TypeAlias = RuntimeState  # noqa: Y015
+
+class _ReloadResult:
+    ValueType = _typing.NewType("ValueType", _builtins.int)
+    V: _TypeAlias = ValueType  # noqa: Y015
+
+class _ReloadResultEnumTypeWrapper(_enum_type_wrapper._EnumTypeWrapper[_ReloadResult.ValueType], _builtins.type):
+    DESCRIPTOR: _descriptor.EnumDescriptor
+    RELOAD_RESULT_UNSPECIFIED: _ReloadResult.ValueType  # 0
+    RELOAD_APPLIED: _ReloadResult.ValueType  # 1
+    RELOAD_UNCHANGED: _ReloadResult.ValueType  # 2
+    RELOAD_FAILED: _ReloadResult.ValueType  # 3
+    RELOAD_RESTART_REQUIRED: _ReloadResult.ValueType  # 4
+
+class ReloadResult(_ReloadResult, metaclass=_ReloadResultEnumTypeWrapper): ...
+
+RELOAD_RESULT_UNSPECIFIED: ReloadResult.ValueType  # 0
+RELOAD_APPLIED: ReloadResult.ValueType  # 1
+RELOAD_UNCHANGED: ReloadResult.ValueType  # 2
+RELOAD_FAILED: ReloadResult.ValueType  # 3
+RELOAD_RESTART_REQUIRED: ReloadResult.ValueType  # 4
+Global___ReloadResult: _TypeAlias = ReloadResult  # noqa: Y015
+
 class _SnapshotScope:
     ValueType = _typing.NewType("ValueType", _builtins.int)
     V: _TypeAlias = ValueType  # noqa: Y015
@@ -382,10 +428,12 @@ class GetServiceInfoResponse(_message.Message):
     SOFTWARE_VERSION_FIELD_NUMBER: _builtins.int
     CONTRACT_VERSION_FIELD_NUMBER: _builtins.int
     STARTED_AT_FIELD_NUMBER: _builtins.int
+    RUNTIME_INSTANCE_ID_FIELD_NUMBER: _builtins.int
     service_id: _builtins.str
     process_role: _builtins.str
     software_version: _builtins.str
     contract_version: _builtins.str
+    runtime_instance_id: _builtins.str
     @_builtins.property
     def started_at(self) -> _timestamp_pb2.Timestamp: ...
     def __init__(
@@ -396,10 +444,11 @@ class GetServiceInfoResponse(_message.Message):
         software_version: _builtins.str = ...,
         contract_version: _builtins.str = ...,
         started_at: _timestamp_pb2.Timestamp | None = ...,
+        runtime_instance_id: _builtins.str = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _typing.Literal["started_at", b"started_at"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["contract_version", b"contract_version", "process_role", b"process_role", "service_id", b"service_id", "software_version", b"software_version", "started_at", b"started_at"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["contract_version", b"contract_version", "process_role", b"process_role", "runtime_instance_id", b"runtime_instance_id", "service_id", b"service_id", "software_version", b"software_version", "started_at", b"started_at"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
@@ -412,19 +461,26 @@ class DependencyHealth(_message.Message):
     NAME_FIELD_NUMBER: _builtins.int
     HEALTH_FIELD_NUMBER: _builtins.int
     DETAIL_FIELD_NUMBER: _builtins.int
+    OBSERVED_AT_FIELD_NUMBER: _builtins.int
+    DEPENDENCY_TYPE_FIELD_NUMBER: _builtins.int
     name: _builtins.str
     health: _builtins.str
     detail: _builtins.str
+    dependency_type: _builtins.str
+    @_builtins.property
+    def observed_at(self) -> _timestamp_pb2.Timestamp: ...
     def __init__(
         self,
         *,
         name: _builtins.str = ...,
         health: _builtins.str = ...,
         detail: _builtins.str = ...,
+        observed_at: _timestamp_pb2.Timestamp | None = ...,
+        dependency_type: _builtins.str = ...,
     ) -> None: ...
-    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    _HasFieldArgType: _TypeAlias = _typing.Literal["observed_at", b"observed_at"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["detail", b"detail", "health", b"health", "name", b"name"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["dependency_type", b"dependency_type", "detail", b"detail", "health", b"health", "name", b"name", "observed_at", b"observed_at"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
@@ -439,13 +495,26 @@ class GetServiceStatusResponse(_message.Message):
     OBSERVED_AT_FIELD_NUMBER: _builtins.int
     TARGET_REVISION_FIELD_NUMBER: _builtins.int
     ACTIVE_REVISION_FIELD_NUMBER: _builtins.int
+    RUNTIME_STATE_FIELD_NUMBER: _builtins.int
+    CONFIG_REVISION_FIELD_NUMBER: _builtins.int
+    CONFIG_HASH_FIELD_NUMBER: _builtins.int
+    CONFIG_LOADED_AT_FIELD_NUMBER: _builtins.int
+    LAST_RELOAD_RESULT_FIELD_NUMBER: _builtins.int
+    LAST_RELOAD_MESSAGE_FIELD_NUMBER: _builtins.int
     health: _builtins.str
     target_revision: _builtins.str
     active_revision: _builtins.str
+    runtime_state: Global___RuntimeState.ValueType
+    config_revision: _builtins.int
+    config_hash: _builtins.str
+    last_reload_result: Global___ReloadResult.ValueType
+    last_reload_message: _builtins.str
     @_builtins.property
     def dependencies(self) -> _containers.RepeatedCompositeFieldContainer[Global___DependencyHealth]: ...
     @_builtins.property
     def observed_at(self) -> _timestamp_pb2.Timestamp: ...
+    @_builtins.property
+    def config_loaded_at(self) -> _timestamp_pb2.Timestamp: ...
     def __init__(
         self,
         *,
@@ -454,10 +523,16 @@ class GetServiceStatusResponse(_message.Message):
         observed_at: _timestamp_pb2.Timestamp | None = ...,
         target_revision: _builtins.str = ...,
         active_revision: _builtins.str = ...,
+        runtime_state: Global___RuntimeState.ValueType = ...,
+        config_revision: _builtins.int = ...,
+        config_hash: _builtins.str = ...,
+        config_loaded_at: _timestamp_pb2.Timestamp | None = ...,
+        last_reload_result: Global___ReloadResult.ValueType = ...,
+        last_reload_message: _builtins.str = ...,
     ) -> None: ...
-    _HasFieldArgType: _TypeAlias = _typing.Literal["observed_at", b"observed_at"]  # noqa: Y015
+    _HasFieldArgType: _TypeAlias = _typing.Literal["config_loaded_at", b"config_loaded_at", "observed_at", b"observed_at"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["active_revision", b"active_revision", "dependencies", b"dependencies", "health", b"health", "observed_at", b"observed_at", "target_revision", b"target_revision"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["active_revision", b"active_revision", "config_hash", b"config_hash", "config_loaded_at", b"config_loaded_at", "config_revision", b"config_revision", "dependencies", b"dependencies", "health", b"health", "last_reload_message", b"last_reload_message", "last_reload_result", b"last_reload_result", "observed_at", b"observed_at", "runtime_state", b"runtime_state", "target_revision", b"target_revision"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 

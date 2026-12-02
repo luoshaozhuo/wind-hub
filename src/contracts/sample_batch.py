@@ -1,4 +1,4 @@
-"""Strict version-4 batched NATS telemetry contract.
+"""Strict canonical semantic identity batched NATS telemetry contract.
 
 The batch is the transport and JetStream acknowledgment unit; individual
 samples retain independent identities, timestamps, quality, and TTL.
@@ -158,21 +158,15 @@ class SampleBatch(BaseModel):
     @field_validator("point_table_id")
     @classmethod
     def _point_table_identity(cls, value: str) -> str:
-        if (
-            _is_unsafe_identifier(value)
-            or re.fullmatch(r"point_table_[A-Za-z0-9_.-]+_v[0-9]+\.[0-9]+\.[0-9]+", value) is None
-        ):
-            raise ValueError("invalid immutable point_table_id")
+        if not isinstance(value, str) or re.fullmatch(r"pt_[0-9a-f]{64}", value) is None:
+            raise ValueError("point_table_id must bind exact canonical PointTable semantics")
         return value
 
     @field_validator("device_config_id")
     @classmethod
-    def _device_version_identity(cls, value: str) -> str:
-        if (
-            not isinstance(value, str)
-            or re.fullmatch(r"device_[A-Za-z0-9_.-]+_v[0-9]+\.[0-9]+\.[0-9]+", value) is None
-        ):
-            raise ValueError("exact Device Instance identity required")
+    def _device_semantics(cls, value: str) -> str:
+        if not isinstance(value, str) or re.fullmatch(r"dev_[0-9a-f]{64}", value) is None:
+            raise ValueError("device_config_id must bind canonical Device and PointTable semantics")
         return value
 
     @field_validator("sample_time")

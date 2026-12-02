@@ -7,7 +7,6 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from commander.application.service_lifecycle import CommanderService
-from core.configuration.effective import resolve_effective_device
 from core.domain import DeviceId
 
 
@@ -101,11 +100,8 @@ class CommanderDiagnostics:
                         ",".join(capabilities) if healthy else state,
                     )
                 if name == "tcp" and healthy and device is not None:
-                    model = snapshot.device_models[device.device_model_id]
-                    table = snapshot.point_tables[model.point_table_id]
-                    effective, _ = resolve_effective_device(device, model, table.protocol.name)
-                    host = effective.endpoint.host
-                    port = effective.endpoint.port
+                    host = device.endpoint.host
+                    port = device.endpoint.port
                     if port is None:
                         healthy = False
                         evidence = ("error", "resolved endpoint has no TCP port")

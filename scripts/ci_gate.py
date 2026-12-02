@@ -412,8 +412,6 @@ def merge_gate(paths: list[str]) -> bool:
             candidates.extend(["tests/core/rpc", "tests/collector", "tests/commander"])
         elif p.startswith("src/"):
             candidates.extend(broad_tests)
-        elif p.startswith("configs/"):
-            candidates.append("tests/core/config")
         elif p.startswith("tests/") and p.endswith(".py"):
             if (REPO_ROOT / p).is_file():
                 candidates.append(p)

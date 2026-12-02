@@ -1,2 +1,0 @@
-t=+47631.8 state=STOPPED last_error=''
-REACHED STOPPED

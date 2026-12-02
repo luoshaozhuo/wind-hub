@@ -1,222 +1,94 @@
-wind-hub deployment and CLI lifecycle handoff
-==============================================
+wind-hub — Ubuntu 全套容器化部署使用说明
+=====================================
 
-Scope
+适用：Ubuntu Server 24.04 LTS（裸机或专用虚拟机）。现场 IP、工业网段、
+物理网口、第三方服务镜像和授权由运维提供。本说明禁止自动覆盖业务数据库。
+
+一、准备 Ubuntu 与 Docker Engine
+-----------------------------
+sudo apt-get update
+sudo apt-get install -y ca-certificates curl gnupg
+sudo install -m 0755 -d /etc/apt/keyrings
+sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+sudo chmod a+r /etc/apt/keyrings/docker.asc
+. /etc/os-release
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu ${VERSION_CODENAME} stable" | sudo tee /etc/apt/sources.list.d/docker.list
+sudo apt-get update
+sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+sudo systemctl enable --now docker
+sudo docker version
+sudo docker compose version
+
+二、部署包与镜像
+-------------
+release/ 由 deploy/build_release.py 生成，包含当前唯一的 Compose、CLI/
+Configuration Bootstrap、SQLite seed、wind-hub 自有镜像 tar、校验清单；
+第三方 NATS/Kafka/Redis/TDengine 和 Vendor 镜像不打包，需现场另行准备。
+解压 release 到 /srv/wind-hub，校验 manifest SHA-256 后：
+  sudo docker load -i /srv/wind-hub/images/wind-hub.tar
+  cp /srv/wind-hub/deploy/env.example /srv/wind-hub/deploy/.env
+编辑 .env 并设置只读权限：
+  sudo chmod 0600 /srv/wind-hub/deploy/.env
+严禁提交 .env；所有角色令牌不得重复，最低 32 字符。
+必须确认 WINDHUB_IMAGE 指向现场可用的精确 image digest。
+注意，系统配置初始化数据库独立存放在持久卷中，不能因镜像升级而覆盖。
+
+三、网络
+-------
+用管理员确认后的字段设备网段/控制网段及物理网卡创建三个网络。
+下面的网段仅为示例，绝不可不经核验用于真实电厂。
+  sudo docker network create --driver bridge --subnet 172.28.10.0/24 windhub
+  sudo docker network create -d macvlan \
+      --subnet=192.168.40.0/24 --gateway=192.168.40.1 \
+      -o parent=enp2s0 device_field
+  sudo docker network create -d macvlan \
+      --subnet=192.168.50.0/24 --gateway=192.168.50.1 \
+      -o parent=enp3s0 plant_control
+  sudo docker network inspect windhub device_field plant_control
+确认两个 macvlan 对应不同物理网络，G1 挂 device_field，
+G2 挂 plant_control；所有业务模块同时使用 windhub 管理 Bridge。
+不要在同一个 IP 上混用管理口与工业协议口。
+
+四、独立启动 Configuration
+-----------------------
+cd /srv/wind-hub/deploy
+sudo docker compose --env-file .env -p windhub-config -f compose.yaml \
+  up -d --no-deps configuration
+sudo docker compose --env-file .env -p windhub-config -f compose.yaml \
+  logs --tail=100 configuration
+Configuration 启动先从 seed 创建 SQLite（仅在第一次、持久 DB 不存在时）。
+业务模块从服务 DNS configuration:50051 获取当前完整 DTO。
+不要通过 CLI 重启、删除或升级 Configuration。
+
+五、准备基础设施与业务配置
+-----------------------
+独立启动/配置 NATS+JetStream、Kafka、Redis、TDengine 与现场 DCEMS。
+这些服务不由 wind-hub 自有镜像替代；必须校验 Stream 存储、
+subject、Kafka topic、授权、保留期、实际工业点表和许可。
+CLI 通过配置资源 CRUD 修改 Configuration 的 SQLite，要求 expected_revision。
+配置更改不会自动发布到业务容器；业务需要显式 ReloadConfig。
+
+六、按需部署业务模块
+------------------
+sudo docker compose --env-file .env -p windhub-business -f compose.yaml \
+  up -d --no-deps collector-realtime collector-reliable sink storage \
+      commander gateway-g1 gateway-g2 data-generator
+不需要的模块从命令行删去，或在 Compose 中注释相关服务及参数。
+业务进程只提供 SERVICE_ID、CONFIGURATION_ENDPOINT，角色由镜像
+命令 serve ROLE 决定；禁止 --config 业务 YAML 和本地 Snapshot。
+
+七、CLI
 -----
-This directory provides one Python 3.11 OCI image, an isolated-Linux
-Docker Compose convenience stack, a deployment manifest generator,
-versioned Collector Service configurations, and native container provisioning.
+sudo docker compose --env-file .env -p windhub-cli -f compose.yaml \
+  run --rm --no-deps cli cli --help
+CLI 必须在受控管理员主机运行；挂载 Docker Socket 等价宿主机 root。
+CLI 只管理业务 windhub-business Compose project；Configuration 独立。
 
-The real E2E qualification remains CLI-started native Linux business
-processes and independently provisioned NATS/JetStream, Redis, Kafka and
-databases. Compose is not a substitute for the CLI lifecycle Gate.
-
-Security / isolation
---------------------
-Use an isolated Linux host or VM. Compose uses host networking because
-existing shipped simulation endpoints are loopback addresses. Do not
-deploy this Compose file on a shared or untrusted host. Do not expose
-plaintext control listeners on an external interface.
-
-Never commit the populated deploy/.env, TLS keys, or Collector tokens.
-Deployment configuration is immutable; scripts refuse to overwrite generated CLI YAML.
-Collector may use its dedicated mTLS client identity. Gateway, Commander and
-Data Generator management gRPC use loopback-only Bearer tokens provisioned
-in the process environment. Every process needs least privilege and owned state.
-
-Step 1: Prepare the private deployment root
--------------------------------------------
-Create /srv/wind-hub/configs by copying the tracked configs directory
-and install credentials in /srv/wind-hub/certs. The root must be readable
-and writable by the selected unprivileged UID/GID.
-
-The repository ships example configurations, NOT production credentials.
-Publish the complete versioned root with its Deployment and use the same
-selected versions for all business services; these scripts alone do not
-make legacy runtime config loaders compatible with the new schema.
-Adjust gateway, Commander and Data Generator control endpoints, dynamic
-device ports, Sink Delivery sources, and broker addresses for the host.
-Verify certificate CN/SAN and module permission mappings independently.
-
-Step 2: Validate the Deployment selected versions
--------------------------------------------------
-Explicitly select a reviewed immutable Deployment, for example
-configs/deployments/deployment_prod-a_v1.8.0.yaml (UNPUBLISHED CANDIDATE,
-not approved for activation). Verify all referenced Service/Instance versions. Realtime and Reliable Collector
-Services are separate immutable configurations; do not generate unversioned
-Collector files or infer the latest version.
-
-
-Do not use the unapproved prod-a candidate on a live plant. Token environment
-variables referenced in service_cli_v1.4.0.yaml must be provisioned separately
-and must not be written as literal values into CLI YAML or process.env.
-
-Step 3A: Native Linux CLI deployment
-------------------------------------
-Set the Sink service's config_root to /srv/wind-hub for host execution. Install wind-hub
-into the host's Python environment. Create a private 0600 collector.env
-containing exactly these four assignments, with absolute host paths:
-  WIND_HUB_COLLECTOR_TLS_CERT=/srv/wind-hub/certs/collector.pem
-  WIND_HUB_COLLECTOR_TLS_KEY=/srv/wind-hub/certs/collector.key
-  WIND_HUB_COLLECTOR_TLS_CA=/srv/wind-hub/certs/ca.pem
-  WIND_HUB_COLLECTOR_ADMIN_TOKEN=<secret>
-Then:
-
-  python deploy/render_cli.py \
-    --root /srv/wind-hub --mode process \
-    --deployment configs/deployments/deployment_prod-a_v1.8.0.yaml \
-    --output /srv/wind-hub/cli-runtime.yaml \
-    --python /ABSOLUTE/PATH/TO/python \
-    --ca /srv/wind-hub/certs/ca.pem \
-    --client-cert /srv/wind-hub/certs/cli.pem \
-    --client-key /srv/wind-hub/certs/cli.key \
-    --collector-env-file /ABSOLUTE/PATH/collector.env
-
-  wind-hub --config /srv/wind-hub/cli-runtime.yaml \
-    service start gateway --yes
-
-  # Optional: manage Configuration and Storage as two additional CLI processes.
-  # These bootstraps MUST match the exact selected Deployment and Service IDs:
-  #   --configuration-bootstrap /ABSOLUTE/configuration_bootstrap.yaml
-  #   --configuration-endpoint 127.0.0.1:51060
-  #   --storage-bootstrap /ABSOLUTE/storage_bootstrap.yaml
-  #   --storage-endpoint 127.0.0.1:51110
-  # Supply all four flags with --mode process after setting up the service
-  # configuration, token environment, broker and TDengine.
-  # The prod-a renderer expects its selected six role identities and ports.
-  # Do not pass e2e-final/sim-a deployments to it: those have different
-  # service identities and ports and require their own prepared CLI maps.
-
-The generated YAML contains TLS paths but never the admin token. Export the
-four variables from the protected env file into the CLI execution environment
-before invoking management commands; child processes inherit them without
-serializing the token into configuration.
-
-Use the same CLI for all six module processes, then check readiness:
-
-  python deploy/check_ready.py \
-    --config /srv/wind-hub/cli-runtime.yaml --timeout 90
-
-Step 3B: Docker Compose convenience stack
------------------------------------------
-Set Sink config_root to /etc/wind-hub and mount /srv/wind-hub as
-/etc/wind-hub. The service YAMLs must have the standard gRPC ports and
-host-network-reachable service addresses.
-
-  cp deploy/env.example deploy/.env
-  # Edit private values and set WIND_HUB_UID/GID from id -u / id -g.
-  docker compose --env-file deploy/.env -f deploy/compose.yaml config --quiet
-  docker compose --env-file deploy/.env -f deploy/compose.yaml build
-  docker compose --env-file deploy/.env -f deploy/compose.yaml up -d
-  docker compose --env-file deploy/.env -f deploy/compose.yaml ps
-
-For a container-resident RPC-only CLI config, generate with:
-  python deploy/render_cli.py \
-    --root /srv/wind-hub --mode rpc --runtime-prefix /etc/wind-hub \
-    --deployment configs/deployments/deployment_prod-a_v1.8.0.yaml \
-    --output /srv/wind-hub/cli-container-runtime.yaml \
-    --ca /srv/wind-hub/certs/ca.pem \
-    --client-cert /srv/wind-hub/certs/cli.pem \
-    --client-key /srv/wind-hub/certs/cli.key
-
-  docker compose --env-file deploy/.env -f deploy/compose.yaml \
-    run --rm --no-deps cli --config \
-    /etc/wind-hub/cli-container-runtime.yaml service status
-
-The in-container CLI config is RPC-only. It MUST NOT use process mode,
-which would otherwise spawn unrelated processes inside the transient
-CLI container. Check gRPC/mTLS READY separately from Compose running.
-
-Safe cleanup (does not remove named data volumes):
-  docker compose --env-file deploy/.env -f deploy/compose.yaml down
-
-Step 3C: Pre-create OCI containers for CLI managers
----------------------------------------------------
-For containerd or iSulad, export/import the built image into the exact
-runtime and namespace before provisioning.
-
-For example, Docker -> containerd:
-  docker save wind-hub:local -o /tmp/wind-hub-local.tar
-  ctr --namespace wind-hub images import /tmp/wind-hub-local.tar
-  ctr --namespace wind-hub images list
-
-The imported image tag may differ from 'wind-hub:local': pass its
-EXACT image reference to --image. For iSulad use:
-  isula load -i /tmp/wind-hub-local.tar
-
-Create a private 0600 env file for Collector containing exactly the four
-assignments documented in Step 3A. OCI paths should normally be under
-/etc/wind-hub/certs. The env file must not be stored in the repository.
-All four values are mandatory: Collector does not fall back to plaintext.
-Check file permissions before provisioning.
-
-Preview and then apply on an isolated host:
-  python deploy/provision.py --runtime containerd --root /srv/wind-hub \
-    --deployment configs/deployments/deployment_prod-a_v1.8.0.yaml \
-    --image IMAGE_REF --uid 1000 --gid 1000 \
-    --namespace wind-hub \
-    --collector-env-file /ABSOLUTE/PATH/collector.env
-
-  python deploy/provision.py --runtime containerd --root /srv/wind-hub \
-    --deployment configs/deployments/deployment_prod-a_v1.8.0.yaml \
-    --image IMAGE_REF --uid 1000 --gid 1000 \
-    --namespace wind-hub \
-    --collector-env-file /ABSOLUTE/PATH/collector.env --apply
-
-  python deploy/provision.py --runtime isulad --root /srv/wind-hub \
-    --deployment configs/deployments/deployment_prod-a_v1.8.0.yaml \
-    --image wind-hub:local --uid 1000 --gid 1000 \
-    --collector-env-file /ABSOLUTE/PATH/collector.env --apply
-
-The tool never deletes or overwrites existing containers.
-It is NOT an orchestration daemon. If applying a multi-service setup
-fails halfway, inspect and remove ONLY those newly created target IDs.
-
-containerd: initial provision runs a task with --null-io, creating a
-managed OCI container+task. CLI start on an already-running task is
-idempotent. After CLI stop, CLI start re-creates the stopped task using
-strict snapshot/stdio preflight; an unsafe or missing snapshot causes
-an explicit failure, never a silent success. This bootstrap operation
-is not evidence of CLI start coverage.
-
-iSulad: provisioning creates the container but does not start it.
-Use CLI service start to start each pre-created target.
-
-Create the HOST CLI manager map:
-  python deploy/render_cli.py --root /srv/wind-hub \
-    --deployment configs/deployments/deployment_prod-a_v1.8.0.yaml \
-    --mode containerd \
-    --output /srv/wind-hub/cli-containerd-runtime.yaml \
-    --ca /srv/wind-hub/certs/ca.pem \
-    --client-cert /srv/wind-hub/certs/cli.pem \
-    --client-key /srv/wind-hub/certs/cli.key
-
-For iSulad replace --mode containerd with --mode isulad.
-The generated target names must match provisioned container IDs.
-CLI containerd socket permissions are an operating system prerequisite.
-Neither runtime requires systemd.
-
-Step 4: Pre-retest checks
-------------------------
-A deployment is eligible for independent retest only when:
-  (a) Compose config parses and the OCI image can be built;
-  (b) the service config and credential paths are valid;
-  (c) six business services are observable as READY via their real RPCs;
-  (d) start/stop/restart/status semantics are demonstrated per runtime;
-  (e) failure/cleanup paths leave no unowned processes or test containers;
-  (f) the latest full-chain and formal acceptance matrices are reviewed.
-
-Deployment scripts do not claim to prove (a)-(f). Claude independently
-executes the static gates, target-specific checks and final software
-regression. No re-running already-passed unrelated suites just because
-a deployment document changed.
-
-Known boundaries
-----------------
-- No new Kubernetes, Helm, systemd or management daemon.
-- No automatic TLS generation or default credentials. Loopback token auth
-  and Collector mTLS remain separately enforced by service configuration.
-- Production multi-host networking and volume isolation require a
-  separately reviewed deployment design; host-network Compose is
-  intentionally restricted to isolated software-test hosts.
-- Field hardware tests are outside the software-only qualification.
+八、升级、备份、删除
+------------------
+升级前执行 SQLite 数据库导出、Storage 原生数据备份、镜像摘要核对。
+按业务模块有序停止/替换并验证 Common.Status 和真实三出口数据。
+禁止自动回滚已产生外部控制后果的 Commander 请求。
+删除业务：docker compose -p windhub-business down；不得默认 down -v。
+Configuration、基础设施、第三方镜像、工业网络和持久卷需独立授权处理。
+任何实际就绪证明以真实 NATS/Kafka/TDengine/DCEMS 联测证据为准。

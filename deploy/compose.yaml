@@ -1,104 +1,186 @@
-# Linux-only convenience deployment. Host networking preserves the existing
-# loopback service endpoints; it is unsuitable for shared/untrusted hosts.
-# Real Full-chain E2E continues to launch business processes via the CLI.
-x-service: &service
-  image: wind-hub:local
-  build:
-    context: ..
-    dockerfile: deploy/Dockerfile
-  init: true
-  network_mode: host
-  restart: "no"
-  user: "${WIND_HUB_UID:?Set numeric UID}:${WIND_HUB_GID:?Set numeric GID}"
-  volumes:
-    - "${WIND_HUB_DEPLOY_ROOT:?Set absolute writable deployment root}:/etc/wind-hub:rw"
-  working_dir: /etc/wind-hub
-  stop_grace_period: 40s
-  security_opt:
-    - no-new-privileges:true
-  environment:
-    WIND_HUB_DEPLOYMENT_ID: "${WIND_HUB_DEPLOYMENT_ID:?Set Deployment ID}"
-    WIND_HUB_DEPLOYMENT_VERSION: "${WIND_HUB_DEPLOYMENT_VERSION:?Set Deployment version}"
+# Single deployment manifest. Start Configuration in a separate Compose project.
+# Networks are external: create and validate bridge/macvlan before deployment.
+# All business modules run the SAME pinned image and use typed Configuration RPC.
+x-windhub-image: &windhub-image ${WINDHUB_IMAGE:?Pin the exact wind-hub OCI image digest}
+x-business-env: &business-env
+  CONFIGURATION_ENDPOINT: configuration:50051
 
 services:
-  gateway:
-    <<: *service
-    command:
-      - industrial_gateway.main
-      - --config
-      - /etc/wind-hub/${WIND_HUB_GATEWAY_CONFIG:-configs/services/service_gateway_v1.2.0.yaml}
-      - --project-root
-      - /etc/wind-hub
+  # Operator managed separately: -p windhub-config up -d configuration
+  configuration:
+    image: *windhub-image
+    hostname: configuration
+    command: ["serve", "configuration", "--config", "/opt/wind-hub/deploy/configuration.yaml"]
+    user: "65532:65532"
+    networks: [windhub]
+    volumes:
+      - ./configuration.yaml:/opt/wind-hub/deploy/configuration.yaml:ro
+      - ./windhub_configuration.sqlite3:/app/bootstrap/windhub_configuration.sqlite3:ro
+      - configuration-data:/app/data/configuration
+    restart: unless-stopped
 
-  data-generator:
-    <<: *service
-    command:
-      - data_generator.main
-      - --config
-      - /etc/wind-hub/${WIND_HUB_DATA_GENERATOR_CONFIG:-configs/services/service_data-generator_v1.1.0.yaml}
+  # CLI must be managed in its own invocation; never stop/start Configuration.
+  cli:
+    image: *windhub-image
+    hostname: cli
+    command: ["cli"]
+    user: "0:0"  # Docker Socket grants host-equivalent control; isolated CLI only.
+    environment:
+      CONFIGURATION_ENDPOINT: configuration:50051
+      WIND_HUB_COMMANDER_CLI_TOKEN: ${WIND_HUB_COMMANDER_CLI_TOKEN-}
+      WIND_HUB_GATEWAY_CLI_TOKEN: ${WIND_HUB_GATEWAY_CLI_TOKEN-}
+      WIND_HUB_GENERATOR_CLI_TOKEN: ${WIND_HUB_GENERATOR_CLI_TOKEN-}
+      WIND_HUB_STORAGE_CLI_TOKEN: ${WIND_HUB_STORAGE_CLI_TOKEN-}
+    stdin_open: true
+    tty: true
+    networks: [windhub]
+    volumes:
+      - ./cli.yaml:/opt/wind-hub/deploy/cli.yaml:ro
+      # Host-visible pathname must match the daemon's bind mount source.
+      - ${WIND_HUB_DEPLOY_ROOT:-/srv/wind-hub}:/srv/wind-hub:ro
+      - /var/run/docker.sock:/var/run/docker.sock
+    profiles: [management]
 
   collector-realtime:
-    <<: *service
+    image: *windhub-image
+    hostname: collector-realtime
+    command: ["serve", "collector"]
     environment:
-      WIND_HUB_DEPLOYMENT_ID: "${WIND_HUB_DEPLOYMENT_ID:?Set Deployment ID}"
-      WIND_HUB_DEPLOYMENT_VERSION: "${WIND_HUB_DEPLOYMENT_VERSION:?Set Deployment version}"
-      WIND_HUB_COLLECTOR_ADMIN_TOKEN: "${WIND_HUB_COLLECTOR_ADMIN_TOKEN:?Set management token}"
-      WIND_HUB_COLLECTOR_TLS_CERT: "${WIND_HUB_COLLECTOR_TLS_CERT:-/etc/wind-hub/certs/collector.pem}"
-      WIND_HUB_COLLECTOR_TLS_KEY: "${WIND_HUB_COLLECTOR_TLS_KEY:-/etc/wind-hub/certs/collector.key}"
-      WIND_HUB_COLLECTOR_TLS_CA: "${WIND_HUB_COLLECTOR_TLS_CA:-/etc/wind-hub/certs/ca.pem}"
-    command:
-      - collector.main
-      - --config
-      - /etc/wind-hub/${WIND_HUB_COLLECTOR_REALTIME_CONFIG:?Set realtime Collector YAML}
-      - --state-directory
-      - /etc/wind-hub/state/collector_realtime
-      - --collector-id
-      - collector_realtime
-      - --grpc-host
-      - 127.0.0.1
-      - --grpc-port
-      - "${WIND_HUB_COLLECTOR_REALTIME_PORT:-50051}"
+      <<: *business-env
+      SERVICE_ID: ${COLLECTOR_RT_ID:-collector-realtime}
+    networks: [windhub]
+    volumes:
+      - collector-data:/app/data/collector
+    restart: unless-stopped
 
   collector-reliable:
-    <<: *service
+    image: *windhub-image
+    hostname: collector-reliable
+    command: ["serve", "collector"]
     environment:
-      WIND_HUB_DEPLOYMENT_ID: "${WIND_HUB_DEPLOYMENT_ID:?Set Deployment ID}"
-      WIND_HUB_DEPLOYMENT_VERSION: "${WIND_HUB_DEPLOYMENT_VERSION:?Set Deployment version}"
-      WIND_HUB_COLLECTOR_ADMIN_TOKEN: "${WIND_HUB_COLLECTOR_ADMIN_TOKEN:?Set management token}"
-      WIND_HUB_COLLECTOR_TLS_CERT: "${WIND_HUB_COLLECTOR_TLS_CERT:-/etc/wind-hub/certs/collector.pem}"
-      WIND_HUB_COLLECTOR_TLS_KEY: "${WIND_HUB_COLLECTOR_TLS_KEY:-/etc/wind-hub/certs/collector.key}"
-      WIND_HUB_COLLECTOR_TLS_CA: "${WIND_HUB_COLLECTOR_TLS_CA:-/etc/wind-hub/certs/ca.pem}"
-    command:
-      - collector.main
-      - --config
-      - /etc/wind-hub/${WIND_HUB_COLLECTOR_RELIABLE_CONFIG:?Set reliable Collector YAML}
-      - --state-directory
-      - /etc/wind-hub/state/collector_reliable
-      - --collector-id
-      - collector_reliable
-      - --grpc-host
-      - 127.0.0.1
-      - --grpc-port
-      - "${WIND_HUB_COLLECTOR_RELIABLE_PORT:-50054}"
+      <<: *business-env
+      SERVICE_ID: ${COLLECTOR_REL_ID:-collector-reliable}
+    networks: [windhub]
+    volumes:
+      - collector-reliable-data:/app/data/collector
+    restart: unless-stopped
 
   sink:
-    <<: *service
-    command:
-      - sink_service.main
-      - --config-root
-      - /etc/wind-hub
-      - --service-file
-      - ${WIND_HUB_SINK_CONFIG:?Set Deployment-selected Sink Service}
+    image: *windhub-image
+    hostname: sink
+    command: ["serve", "sink"]
+    environment:
+      <<: *business-env
+      SERVICE_ID: ${SINK_ID:-sink-main}
+      WIND_HUB_GATEWAY_SINK_TOKEN: ${WIND_HUB_GATEWAY_SINK_TOKEN-}
+    networks: [windhub]
+    volumes:
+      - sink-data:/app/data/sink
+    restart: unless-stopped
+
+  storage:
+    image: *windhub-image
+    hostname: storage
+    command: ["serve", "storage"]
+    environment:
+      <<: *business-env
+      SERVICE_ID: ${STORAGE_ID:-storage-main}
+      WIND_HUB_STORAGE_CLI_TOKEN: ${WIND_HUB_STORAGE_CLI_TOKEN-}
+      WIND_HUB_STORAGE_CURSOR_SECRET: ${WIND_HUB_STORAGE_CURSOR_SECRET-}
+      TDENGINE_PASSWORD: ${TDENGINE_PASSWORD-}
+      WIND_HUB_TDENGINE_USER: ${WIND_HUB_TDENGINE_USER:-root}
+    networks: [windhub]
+    volumes:
+      - storage-data:/app/data/storage
+    restart: unless-stopped
 
   commander:
-    <<: *service
-    command:
-      - commander
-      - --config
-      - /etc/wind-hub/${WIND_HUB_COMMANDER_CONFIG:-configs/services/service_commander_v1.4.0.yaml}
+    image: *windhub-image
+    hostname: commander
+    command: ["serve", "commander"]
+    environment:
+      <<: *business-env
+      SERVICE_ID: ${COMMANDER_ID:-commander-main}
+      WIND_HUB_COMMANDER_CLI_TOKEN: ${WIND_HUB_COMMANDER_CLI_TOKEN-}
+      WIND_HUB_COMMANDER_GATEWAY_TOKEN: ${WIND_HUB_COMMANDER_GATEWAY_TOKEN-}
+      WIND_HUB_GATEWAY_COMMANDER_TOKEN: ${WIND_HUB_GATEWAY_COMMANDER_TOKEN-}
+    networks: [windhub]
+    volumes:
+      - commander-data:/app/data/commander
+    restart: unless-stopped
 
-  cli:
-    <<: *service
-    profiles: ["tools"]
-    entrypoint: ["python", "-m", "cli.main"]
-    command: ["--help"]
+  gateway-g1:
+    image: *windhub-image
+    hostname: gateway-g1
+    command: ["serve", "gateway"]
+    environment:
+      <<: *business-env
+      SERVICE_ID: ${G1_SERVICE_ID:-gateway-g1}
+      WIND_HUB_GATEWAY_CLI_TOKEN: ${WIND_HUB_GATEWAY_CLI_TOKEN-}
+      WIND_HUB_GATEWAY_SINK_TOKEN: ${WIND_HUB_GATEWAY_SINK_TOKEN-}
+      WIND_HUB_GATEWAY_COMMANDER_TOKEN: ${WIND_HUB_GATEWAY_COMMANDER_TOKEN-}
+      WIND_HUB_GATEWAY_GENERATOR_TOKEN: ${WIND_HUB_GATEWAY_GENERATOR_TOKEN-}
+      WIND_HUB_COMMANDER_GATEWAY_TOKEN: ${WIND_HUB_COMMANDER_GATEWAY_TOKEN-}
+      WIND_HUB_GENERATOR_GATEWAY_TOKEN: ${WIND_HUB_GENERATOR_GATEWAY_TOKEN-}
+    networks:
+      windhub: {}
+      device_field:
+        ipv4_address: ${G1_DEVICE_IP:?}
+    restart: unless-stopped
+
+  gateway-g2:
+    image: *windhub-image
+    hostname: gateway-g2
+    command: ["serve", "gateway"]
+    environment:
+      <<: *business-env
+      SERVICE_ID: ${G2_SERVICE_ID:-gateway-g2}
+      WIND_HUB_GATEWAY_CLI_TOKEN: ${WIND_HUB_GATEWAY_CLI_TOKEN-}
+      WIND_HUB_GATEWAY_SINK_TOKEN: ${WIND_HUB_GATEWAY_SINK_TOKEN-}
+      WIND_HUB_GATEWAY_COMMANDER_TOKEN: ${WIND_HUB_GATEWAY_COMMANDER_TOKEN-}
+      WIND_HUB_GATEWAY_GENERATOR_TOKEN: ${WIND_HUB_GATEWAY_GENERATOR_TOKEN-}
+      WIND_HUB_COMMANDER_GATEWAY_TOKEN: ${WIND_HUB_COMMANDER_GATEWAY_TOKEN-}
+      WIND_HUB_GENERATOR_GATEWAY_TOKEN: ${WIND_HUB_GENERATOR_GATEWAY_TOKEN-}
+    networks:
+      windhub: {}
+      plant_control:
+        ipv4_address: ${G2_PLANT_IP:?}
+    restart: unless-stopped
+
+  data-generator:
+    image: *windhub-image
+    hostname: data-generator
+    command: ["serve", "data-generator"]
+    environment:
+      <<: *business-env
+      SERVICE_ID: ${DG_ID:-data-generator}
+      WIND_HUB_GENERATOR_CLI_TOKEN: ${WIND_HUB_GENERATOR_CLI_TOKEN-}
+      WIND_HUB_GENERATOR_GATEWAY_TOKEN: ${WIND_HUB_GENERATOR_GATEWAY_TOKEN-}
+      WIND_HUB_GATEWAY_GENERATOR_TOKEN: ${WIND_HUB_GATEWAY_GENERATOR_TOKEN-}
+      WIND_HUB_COMMANDER_GATEWAY_TOKEN: ${WIND_HUB_COMMANDER_GATEWAY_TOKEN-}
+      WIND_HUB_GENERATOR_GATEWAY_TOKEN: ${WIND_HUB_GENERATOR_GATEWAY_TOKEN-}
+    networks: [windhub]
+    volumes:
+      - generator-data:/app/data/data-generator
+    restart: unless-stopped
+
+# Precreated physical network membership must be verified on the Ubuntu host.
+networks:
+  windhub:
+    external: true
+    name: windhub
+  device_field:
+    external: true
+    name: device_field
+  plant_control:
+    external: true
+    name: plant_control
+
+volumes:
+  configuration-data:
+  sink-data:
+  collector-data:
+  collector-reliable-data:
+  commander-data:
+  storage-data:
+  generator-data:

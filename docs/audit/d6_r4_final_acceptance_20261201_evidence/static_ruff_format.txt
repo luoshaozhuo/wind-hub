@@ -1,5 +1,0 @@
-TEST_SHA: f5f6af3bcb234290550d59229510dda60dca11e1
-COMMAND: ruff format --check src tests
-1142 files already formatted
-
-EXIT_CODE: 0

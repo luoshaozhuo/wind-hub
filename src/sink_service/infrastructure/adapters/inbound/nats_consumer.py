@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections import OrderedDict
+from collections.abc import Mapping
 from datetime import UTC, datetime
 
 import nats
@@ -15,7 +16,6 @@ from nats.aio.subscription import Subscription
 from contracts.sample_batch import SampleBatch
 from sink_service.application.delivery_point import DeliveryPoint
 from sink_service.application.realtime import RealtimeEngine
-from sink_service.domain.config import ConfigurationError
 
 logger = logging.getLogger(__name__)
 
@@ -30,11 +30,13 @@ class NatsRealtimeIngress:
         subject_prefix: str,
         max_samples: int,
         max_bytes: int,
+        identities: Mapping[str, tuple[str, str]],
     ) -> None:
         self._servers = servers
         self._subject_prefix = subject_prefix.rstrip(".")
         self._max_samples = max_samples
         self._max_bytes = max_bytes
+        self._identities = dict(identities)
         self._client: Client | None = None
         self._subscriptions: dict[tuple[str, str], Subscription] = {}
         self._engines: dict[str, RealtimeEngine] = {}
@@ -65,7 +67,7 @@ class NatsRealtimeIngress:
     async def add(self, delivery_id: str, engine: RealtimeEngine) -> None:
         async with self._lock:
             if delivery_id in self._engines:
-                raise ConfigurationError(f"duplicate NATS subscriber: {delivery_id}")
+                raise ValueError(f"duplicate NATS subscriber: {delivery_id}")
             if self._client is None:
                 client = await nats.connect(
                     servers=self._servers,
@@ -134,6 +136,13 @@ class NatsRealtimeIngress:
             logger.warning("Sink realtime batch rejected: %s", exc)
             return
 
+        expected = self._identities.get(batch.device_id)
+        if expected is None or (
+            batch.device_config_id, batch.point_table_id
+        ) != expected:
+            self.rejected_batches_total += 1
+            self.last_error = "unrecognized or stale Device/PointTable semantic identity"
+            return
         self.received_batches_total += 1
         self.received_values_total += len(batch.samples)
         source = (batch.wind_farm_id, batch.collector_id)

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Mapping
 from datetime import datetime
-from pathlib import Path
 from typing import Any, Protocol
 
 from industrial_gateway.application.forwarding import CommandQuery, ForwardRecord
@@ -31,8 +30,6 @@ class ResolvedGatewayPort(Protocol):
     def servers(self) -> Mapping[str, ResolvedServerPort]: ...
     @property
     def revision(self) -> str: ...
-    @property
-    def project_root(self) -> Path: ...
 
 
 class ProtocolListenerPort(Protocol):

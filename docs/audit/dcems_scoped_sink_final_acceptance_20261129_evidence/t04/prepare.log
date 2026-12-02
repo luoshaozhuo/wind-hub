@@ -1,8 +1,0 @@
-COMMAND_AUDIT created on nats://127.0.0.1:14222
-/home/luo/wind-hub/run/dcems-t04/configs
-
-Warning:
-The JKS keystore uses a proprietary format. It is recommended to migrate to PKCS12 which is an industry standard format using "keytool -importkeystore -srckeystore /ssl/dc-ems.jks -destkeystore /ssl/dc-ems.jks -deststoretype pkcs12".
-license written to dcems.env
-/home/luo/wind-hub/run/dcems-t04/server/data.json
-T04 prepare complete: /home/luo/wind-hub/run/dcems-t04

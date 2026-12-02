@@ -15,8 +15,8 @@ from functools import partial
 from uuid import uuid4
 
 from commander.application.audit import AuditDelivery, AuditTransport
-from commander.application.config_manager import (
-    CommanderConfigManager,
+from commander.application.current_config_manager import (
+    CurrentCommanderConfigManager,
     ReloadReport,
 )
 from commander.application.control import CommandControl
@@ -87,17 +87,17 @@ class CommanderService:
         *,
         protocol_registry: ProtocolRegistry,
         audit_transport: AuditTransport,
-        settings_loader: Callable[[], ServiceSettings],
         journal_factory: Callable[[ServiceSettings], JournalPort],
         simulation_factory: Callable[[str, SimulationGatewayTarget], WriteSession] | None = None,
         native_session_factory: Callable[
             [ConnectionEndpoint, PointTable, ProtocolOptions], WriteSession
         ]
         | None = None,
+        configuration_manager: CurrentCommanderConfigManager,
     ) -> None:
         self._registry = protocol_registry
         self._audit_transport = audit_transport
-        self._settings_loader = settings_loader
+        self._injected_configuration_manager = configuration_manager
         self._journal_factory = journal_factory
         self._simulation_factory = simulation_factory
         self._native_session_factory = native_session_factory
@@ -111,7 +111,7 @@ class CommanderService:
         self._journal_stats: JournalMetrics | None = None
         self._control: CommandControl | None = None
         self._executor: QueuedExecutor | None = None
-        self._config: CommanderConfigManager | None = None
+        self._config: CurrentCommanderConfigManager | None = None
         self._watchdog: asyncio.Task[None] | None = None
         self._recovered = 0
         self._restart_required = False
@@ -156,7 +156,7 @@ class CommanderService:
         return self._registry.registered_names()
 
     @property
-    def config_manager(self) -> CommanderConfigManager:
+    def config_manager(self) -> CurrentCommanderConfigManager:
         if self._config is None:
             raise RuntimeError("config manager unavailable")
         return self._config
@@ -247,10 +247,7 @@ class CommanderService:
         loop = asyncio.get_running_loop()
         try:
             # Parse and validate the entire candidate before enabling any write.
-            manager = CommanderConfigManager(
-                quiesce=self._quiesce,
-                settings_loader=self._settings_loader,
-            )
+            manager = self._injected_configuration_manager
             settings: ServiceSettings = manager.start()
             journal = await loop.run_in_executor(writer, partial(self._journal_factory, settings))
             recovered = await loop.run_in_executor(writer, journal.recover)

@@ -1,31 +1,15 @@
-"""Shared wind-hub configuration assembly built on Core primitives."""
+"""Authoritative typed Configuration domain and immutable semantic identities."""
 
-from .deployment import (
-    DeploymentSelection,
-    VersionSelection,
-    closure_sha256,
-    parse_deployment,
-    service_instance_refs,
-)
-from .digest import config_dir_digest
-from .effective import resolve_effective_device
-from .shared_documents import SharedConfigPaths, SharedDocumentLoader, SharedDocuments
-from .shared_snapshot import SharedDomainSnapshot, build_shared_snapshot
-from .versioned_templates import TemplateRef, VersionedTemplateRepository
+from .semantic_archive import SemanticBinding, SemanticBindingArchive
+from .semantic_identity import device_config_identity, point_table_identity
+from .shared_snapshot import SharedDomainSnapshot
+from .typed_domain import build_runtime_domain
 
 __all__ = [
-    "DeploymentSelection",
-    "SharedConfigPaths",
-    "SharedDocumentLoader",
-    "SharedDocuments",
+    "SemanticBinding",
+    "SemanticBindingArchive",
     "SharedDomainSnapshot",
-    "TemplateRef",
-    "VersionSelection",
-    "VersionedTemplateRepository",
-    "build_shared_snapshot",
-    "closure_sha256",
-    "config_dir_digest",
-    "parse_deployment",
-    "resolve_effective_device",
-    "service_instance_refs",
+    "build_runtime_domain",
+    "device_config_identity",
+    "point_table_identity",
 ]

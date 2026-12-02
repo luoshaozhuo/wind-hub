@@ -16,14 +16,11 @@ import re
 import shutil
 import termios
 from contextlib import suppress
-from dataclasses import asdict
 from pathlib import Path
 
 from storage_service.application.config import StorageConfig
 from storage_service.domain.wide_schema import WideSchema
-from storage_service.infrastructure.adapters.outbound.configuration_archive import (
-    ImmutableConfigArchive,
-)
+from core.configuration.semantic_archive import SemanticBindingArchive
 from storage_service.infrastructure.adapters.outbound.metadata_store import MetadataStore
 
 _SAFE_IDENTIFIER = re.compile(r"[0-9a-f]{32}\Z")
@@ -77,7 +74,7 @@ class NativeTDengineBackup:
         *,
         config: StorageConfig,
         metadata: MetadataStore,
-        archive: ImmutableConfigArchive,
+        archive: SemanticBindingArchive,
     ) -> None:
         self._config = config
         self._metadata = metadata
@@ -192,46 +189,46 @@ class NativeTDengineBackup:
         if await asyncio.to_thread(self._output_size, path, self._config.backup.max_bytes):
             raise NativeBackupError("native backup exceeded configured byte budget")
 
-        # Native backup is not restorable without the immutable physical
-        # schema dependency closure. Snapshot the content-addressed YAML first.
-        archive_identities = await asyncio.to_thread(
-            self._archive.snapshot_for_backup,
-            destination=path / "configuration-archive",
-            max_bytes=self._config.backup.max_bytes,
-        )
+        # A TDengine backup must contain every exact semantic Device/PointTable
+        # mapping required to interpret the restored physical tables.
         bindings = tuple(
-            binding
-            for binding in self._metadata.list_device_bindings()
-            if binding.wind_farm_id == wind_farm_id
+            binding for binding in self._metadata.list_device_bindings()
+            if binding[0] == wind_farm_id
         )
-        semantic = self._metadata.list_semantic_pins()
-        required: set[tuple[str, str, str]] = set()
         if not bindings:
-            raise NativeBackupError("historical device binding closure is unavailable")
-        for binding in bindings:
-            pin = semantic.get(binding.point_table_id)
-            if pin is None:
-                raise NativeBackupError("historical PointTable semantic pin is unavailable")
-            required.update(
-                (
-                    ("device", binding.device_config_id, binding.device_version_id),
-                    ("device_model", binding.model.config_id, binding.model.version_id),
-                    ("point_table", pin[0][0], pin[0][1]),
+            raise NativeBackupError("historical Device semantic bindings are missing")
+        semantic = self._metadata.list_semantic_pins()
+        archive_dir = path / "semantic-bindings"
+        archive_dir.mkdir(mode=0o700)
+        archived: dict[str, str] = {}
+        for farm, device, config_id, table_id in bindings:
+            try:
+                binding = await asyncio.to_thread(
+                    self._archive.load, config_id, table_id
                 )
-            )
-            if pin[1] is not None:
-                required.add(("business_points", pin[1][0], pin[1][1]))
-        if not required.issubset(
-            {
-                (kind, config_id, version_id)
-                for kind, config_id, version_id, _sha in archive_identities
-            }
-        ):
-            # Archived files are addressed by Repository version_id, not
-            # the human-readable file_version. Never replace with latest.
-            raise NativeBackupError(
-                "historical device/model/point-table closure is missing from backup"
-            )
+            except (OSError, ValueError) as exc:
+                raise NativeBackupError("historical immutable semantic pin is missing") from exc
+            if binding.device.farm_id != farm or binding.device.device_id != device:
+                raise NativeBackupError("historical Device ownership mismatch")
+            if semantic.get(table_id) != table_id[3:]:
+                raise NativeBackupError("historical PointTable digest is not registered")
+            source_file = self._archive.binding_path(config_id)
+            copied = archive_dir / source_file.name
+            if copied.exists():
+                continue
+            content = source_file.read_bytes()
+            digest = hashlib.sha256(content).hexdigest()
+            with copied.open("xb") as out:
+                os.fchmod(out.fileno(), 0o600)
+                out.write(content)
+                out.flush()
+                os.fsync(out.fileno())
+            archived[config_id] = digest
+        semantic_fd = os.open(archive_dir, os.O_DIRECTORY | os.O_RDONLY)
+        try:
+            os.fsync(semantic_fd)
+        finally:
+            os.close(semantic_fd)
         if registrations != await asyncio.to_thread(
             self._metadata.list_ready_wide_tables, database=database
         ):
@@ -255,23 +252,9 @@ class NativeTDengineBackup:
         if bytes_written > self._config.backup.max_bytes:
             raise NativeBackupError("native backup exceeded configured byte budget")
         manifest["historical_configuration"] = {
-            "documents": [
-                {
-                    "config_type": kind,
-                    "config_id": config_id,
-                    "version_id": version,
-                    "yaml_sha256": digest,
-                }
-                for kind, config_id, version, digest in archive_identities
-            ],
-            "device_bindings": [asdict(binding) for binding in bindings],
-            "semantic_pins": {
-                binding.point_table_id: {
-                    "point_table": semantic[binding.point_table_id][0],
-                    "business_points": semantic[binding.point_table_id][1],
-                }
-                for binding in bindings
-            },
+            "device_bindings": [list(binding) for binding in bindings],
+            "semantic_pins": semantic,
+            "archive_sha256": archived,
         }
         manifest["wide_schema_ownership"] = [
             {
@@ -319,7 +302,7 @@ class NativeTDengineBackup:
 
     @staticmethod
     def verify_manifest(path: Path, *, database: str) -> tuple[int, str]:
-        """Verify file bytes and historical YAML closure before permitting restore."""
+        """Verify native payload, exact semantic pins and manifest hashes."""
         if path.is_symlink() or not path.is_dir():
             raise NativeBackupError("backup directory is not trusted")
         manifest_file = path / "storage_manifest.json"
@@ -395,40 +378,34 @@ class NativeTDengineBackup:
         if actual_files != listed | {"storage_manifest.json"}:
             raise NativeBackupError("native backup file index is incomplete")
         history = manifest.get("historical_configuration")
-        if not isinstance(history, dict) or not isinstance(history.get("documents"), list):
-            raise NativeBackupError("historical configuration backup index missing")
-        if not isinstance(history.get("device_bindings"), list) or not isinstance(
-            history.get("semantic_pins"), dict
-        ):
-            raise NativeBackupError("historical configuration bindings missing")
-        for ref in history["documents"]:
-            if not isinstance(ref, dict) or set(ref) != {
-                "config_type",
-                "config_id",
-                "version_id",
-                "yaml_sha256",
-            }:
-                raise NativeBackupError("historical configuration entry malformed")
-            values = tuple(ref.values())
-            if any(not isinstance(value, str) or not value for value in values):
-                raise NativeBackupError("historical configuration identity invalid")
-            identity = json.dumps(
-                [
-                    ref["config_type"],
-                    ref["config_id"],
-                    ref["version_id"],
-                    ref["yaml_sha256"],
-                ],
-                ensure_ascii=False,
-                separators=(",", ":"),
-            ).encode("utf-8")
-            folder = hashlib.sha256(identity).hexdigest()
-            yaml_path = f"configuration-archive/{folder}/document.yaml"
-            metadata_path = f"configuration-archive/{folder}/manifest.json"
-            if yaml_path not in listed or metadata_path not in listed:
-                raise NativeBackupError("historical configuration files unavailable")
-            if hashlib.sha256((path / yaml_path).read_bytes()).hexdigest() != ref["yaml_sha256"]:
-                raise NativeBackupError("historical YAML content digest mismatch")
+        if not isinstance(history, dict) or set(history) != {
+            "device_bindings", "semantic_pins", "archive_sha256"
+        }:
+            raise NativeBackupError("historical Device closure manifest is missing")
+        archives = history["archive_sha256"]
+        if not isinstance(archives, dict) or not archives:
+            raise NativeBackupError("historical semantic archive is empty")
+        for device_id, digest in archives.items():
+            if (
+                not isinstance(device_id, str) or
+                not re.fullmatch(r"dev_[0-9a-f]{64}", device_id) or
+                not isinstance(digest, str) or
+                not re.fullmatch(r"[0-9a-f]{64}", digest)
+            ):
+                raise NativeBackupError("invalid historical archive reference")
+            reference = f"semantic-bindings/{device_id}.binding"
+            if reference not in listed:
+                raise NativeBackupError("semantic archive file missing from native backup")
+            if hashlib.sha256((path / reference).read_bytes()).hexdigest() != digest:
+                raise NativeBackupError("semantic archive file checksum mismatch")
+        for record in history["device_bindings"]:
+            if (
+                not isinstance(record, list) or len(record) != 4
+                or record[2] not in archives
+            ):
+                raise NativeBackupError("historical Device binding record is incomplete")
+        if not isinstance(history["semantic_pins"], dict):
+            raise NativeBackupError("historical PointTable semantic manifest is invalid")
         ownership = manifest.get("wide_schema_ownership")
         if not isinstance(ownership, list) or not ownership:
             raise NativeBackupError("wide physical ownership index missing")

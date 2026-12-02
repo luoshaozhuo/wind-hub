@@ -1,6 +1,0 @@
-All checks passed!
-Would reformat: src/storage_service/infrastructure/adapters/outbound/kafka_consumer.py
-1 file would be reformatted, 84 files already formatted
-Success: no issues found in 38 source files
-
-EXIT_CODE=0

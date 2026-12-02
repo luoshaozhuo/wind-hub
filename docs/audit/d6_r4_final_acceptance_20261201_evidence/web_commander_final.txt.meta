@@ -1,2 +1,0 @@
-TEST_SOURCE: f5f6af3bcb234290550d59229510dda60dca11e1
-COMMAND: python3 -m pytest tests/system/rpc tests/web_server tests/commander -q -p no:timeout

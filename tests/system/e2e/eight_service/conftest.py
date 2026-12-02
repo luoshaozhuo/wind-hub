@@ -92,15 +92,21 @@ _FIXED_PORTS = (
 )
 
 
-def _free_fixed_ports() -> None:
-    """Kill stray listeners left by an interrupted previous E2E run."""
-    for port in _FIXED_PORTS:
-        subprocess.run(
-            ["fuser", "-k", "-n", "tcp", str(port)],
-            capture_output=True,
-            check=False,
-        )
+def _assert_fixed_ports_available() -> None:
+    """Fail safely when E2E fixed ports belong to another process."""
+    import socket
 
+    occupied: list[int] = []
+    for port in _FIXED_PORTS:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+            probe.settimeout(0.5)
+            if probe.connect_ex(("127.0.0.1", port)) == 0:
+                occupied.append(port)
+    if occupied:
+        raise RuntimeError(
+            "E2E ports already occupied; stop the owning processes explicitly "
+            f"before running this isolated suite: {occupied}"
+        )
 
 pytestmark = [
     pytest.mark.system,
@@ -403,7 +409,7 @@ def harness(tmp_path: Path, stack: r5_stack.R5Stack) -> Iterator[EightServiceHar
 
     logs = root / "logs"
     logs.mkdir(parents=True, exist_ok=True)
-    _free_fixed_ports()
+    _assert_fixed_ports_available()
     result = EightServiceHarness(root, stack, cli_config, env, logs)
     result.fencing = fencing
     try:
@@ -412,7 +418,6 @@ def harness(tmp_path: Path, stack: r5_stack.R5Stack) -> Iterator[EightServiceHar
         for name in reversed(result._started):
             result.cli("service", "stop", name, "--yes", check=False, timeout=60)
         fencing.close()
-        _free_fixed_ports()
 
 
 def _authenticate_business_manifest(harness: EightServiceHarness) -> None:

@@ -1,102 +1,20 @@
-"""Strict Storage service configuration with bounded resource budgets."""
+"""Validated runtime parameters of the current Storage Service.
+
+All fields represent actual Kafka, TDengine, query, export and control policy.
+No YAML, file version, Configuration Candidate or Repository-specific types.
+"""
 
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-import yaml
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 class _StrictModel(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, validate_default=True)
-
-
-def _require_identity_text(values: tuple[str, ...]) -> None:
-    if any(not isinstance(value, str) or not value for value in values):
-        raise ValueError("device closure identities must be non-empty strings")
-
-
-@dataclass(frozen=True, slots=True)
-class DeviceModel:
-    """设备型号的精确版本及其权威设备类型、完整 PointTable 身份。"""
-
-    config_id: str
-    version_id: str
-    file_version: str
-    device_type_id: str
-    point_table_id: str
-
-    def __post_init__(self) -> None:
-        _require_identity_text(
-            (
-                self.config_id,
-                self.version_id,
-                self.file_version,
-                self.device_type_id,
-                self.point_table_id,
-            )
-        )
-
-
-@dataclass(frozen=True, slots=True)
-class DeviceBinding:
-    """设备实例文档版本到精确 DeviceModel 的不可变绑定。"""
-
-    wind_farm_id: str
-    device_id: str
-    device_config_id: str
-    device_version_id: str
-    device_file_version: str
-    site_config_id: str
-    site_file_version: str
-    model: DeviceModel
-
-    def __post_init__(self) -> None:
-        _require_identity_text(
-            (
-                self.wind_farm_id,
-                self.device_id,
-                self.device_config_id,
-                self.device_version_id,
-                self.device_file_version,
-            )
-        )
-        if bool(self.site_config_id) != bool(self.site_file_version):
-            raise ValueError("historical Site Instance identity must be complete or absent")
-
-    @property
-    def point_table_id(self) -> str:
-        return self.model.point_table_id
-
-    @property
-    def device_type_id(self) -> str:
-        return self.model.device_type_id
-
-
-class DeviceClosurePins(dict[str, tuple[str, str]]):
-    """沿现有 PointTable pin 调用链传递完整设备闭包。"""
-
-    def __init__(
-        self,
-        point_table_versions: Mapping[str, tuple[str, str]],
-        device_bindings: tuple[DeviceBinding, ...] = (),
-    ) -> None:
-        super().__init__(point_table_versions)
-        self.device_bindings = device_bindings
-
-
-class InstanceSources(_StrictModel):
-    site: str = Field(min_length=1, max_length=256)
-    devices: str = Field(min_length=1, max_length=256)
-
-
-class ConfigSources(_StrictModel):
-    instances: InstanceSources
 
 
 class KafkaConfig(_StrictModel):
@@ -194,11 +112,6 @@ class TDengineConfig(_StrictModel):
         return self
 
 
-class ConfigurationConfig(_StrictModel):
-    reconcile_interval_s: int = Field(default=60, ge=5, le=3600)
-    cache_max_bytes: int = Field(default=268435456, ge=16777216, le=2147483648)
-
-
 class QueryConfig(_StrictModel):
     max_page_size: int = Field(default=1000, ge=1, le=1000)
     max_range_days: int = Field(default=31, ge=1, le=365)
@@ -253,7 +166,7 @@ class ReconciliationConfig(_StrictModel):
 
 
 class GrpcConfig(_StrictModel):
-    listen_host: Literal["127.0.0.1", "::1"] = "127.0.0.1"
+    listen_host: str = Field(min_length=1)
     listen_port: int = Field(default=51110, ge=1, le=65535)
     max_active_rpcs: int = Field(default=64, ge=1, le=512)
     allow_unauthenticated_status: bool = False
@@ -286,28 +199,17 @@ class AuthConfig(_StrictModel):
 
 
 class StorageConfig(_StrictModel):
-    schema_version: Literal[6]
-    file_version: str
     service_id: str = Field(min_length=1, max_length=256)
     allowed_wind_farms: list[str] = Field(min_length=1)
-    config_sources: ConfigSources
     kafka: KafkaConfig
     grpc: GrpcConfig
     auth: AuthConfig
     tdengine: TDengineConfig
-    configuration: ConfigurationConfig
     query: QueryConfig
     export: ExportConfig
     backup: BackupConfig
     retry: RetryConfig
     reconciliation: ReconciliationConfig
-
-    @field_validator("file_version")
-    @classmethod
-    def check_file_version(cls, value: str) -> str:
-        if not re.fullmatch(r"\d+\.\d+\.\d+", value):
-            raise ValueError("file_version must be MAJOR.MINOR.PATCH")
-        return value
 
     @model_validator(mode="after")
     def check_identity(self) -> StorageConfig:
@@ -326,37 +228,3 @@ class StorageConfig(_StrictModel):
             raise ValueError("export and backup roots must not be identical")
         return self
 
-
-def load_storage_config(source: bytes) -> StorageConfig:
-    """Parse trusted Configuration bytes; reject duplicate YAML members."""
-
-    class _UniqueLoader(yaml.SafeLoader):
-        pass
-
-    def _unique_mapping(
-        loader: yaml.SafeLoader, node: yaml.nodes.MappingNode
-    ) -> dict[object, object]:
-        entries: dict[object, object] = {}
-        for key_node, value_node in node.value:
-            key = loader.construct_object(key_node, deep=True)
-            if key in entries:
-                raise ValueError(f"duplicate configuration key: {key}")
-            entries[key] = loader.construct_object(value_node, deep=True)
-        return entries
-
-    _UniqueLoader.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _unique_mapping)
-    data = yaml.load(source.decode("utf-8"), Loader=_UniqueLoader)
-    if not isinstance(data, dict):
-        raise ValueError("Storage configuration must be a YAML mapping")
-    header = {"schema_version", "file_version", "service_id", "config_sources", "service"}
-    if set(data) != header or not isinstance(data["service"], dict):
-        raise ValueError("Storage Service v6 must use the canonical service envelope")
-    parameters = data["service"]
-    if set(parameters) & header:
-        raise ValueError("Storage Service parameters cannot redefine envelope identity")
-    return StorageConfig.model_validate(
-        {
-            **{key: value for key, value in data.items() if key != "service"},
-            **parameters,
-        }
-    )

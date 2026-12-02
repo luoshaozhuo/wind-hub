@@ -1,2 +1,0 @@
-TEST_SOURCE: f5f6af3bc + Bearer fixture worktree patch (committed in 782abba00)
-COMMAND: python3 -m pytest tests/system/command/test_write_idempotency.py -q --timeout=60

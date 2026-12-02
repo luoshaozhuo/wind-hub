@@ -2,11 +2,8 @@
 
 from __future__ import annotations
 
-import asyncio
-import hashlib
 import hmac
 import os
-import re
 from datetime import UTC, datetime
 from typing import Any, cast
 
@@ -14,30 +11,17 @@ import grpc
 from google.protobuf.timestamp_pb2 import Timestamp
 
 from contracts import common_pb2 as common
-from contracts import common_pb2_grpc as common_rpc
 from contracts import data_generator_pb2 as dg
 from contracts import data_generator_pb2_grpc as dg_rpc
 from contracts.scalar_codec import decode_scalar
 from core.domain import DeviceId
-from core.infrastructure.configuration_repository import DeploymentObserver
-from data_generator.application.configuration import ConfigurationCoordinator
 from data_generator.application.model.inputs import WEATHER_INPUTS, writable_inputs
 from data_generator.application.runtime import GenerationState, Runtime
 from data_generator.domain.model import GeneratorError, Scalar
-from data_generator.infrastructure.adapters.inbound.diagnostics import Diagnostics
-from data_generator.infrastructure.adapters.inbound.grpc_auth import GeneratorAuthorization
-from data_generator.infrastructure.metrics import snapshot as metric_snapshot
-from data_generator.infrastructure.persistence.snapshots import (
-    SnapshotManager,
-    file_sha256,
-)
 
 
 async def _authorize_variables(context: Any, runtime: Runtime, permission: str) -> str:
     """Validate one Bearer identity and the exact model permission."""
-    if not context.peer().startswith(("ipv4:127.0.0.1:", "ipv6:[::1]:")):
-        await context.abort(grpc.StatusCode.PERMISSION_DENIED, "loopback-only Generator")
-        raise RuntimeError("gRPC abort returned")
     metadata = context.invocation_metadata()
     supplied = (
         [value for key, value in metadata if key.lower() == "authorization"] if metadata else []
@@ -88,20 +72,6 @@ def runtime_error_code(error: GeneratorError) -> str:
     ):
         return "GATEWAY_UNAVAILABLE"
     return "INVALID_STATE"
-
-
-def config_error_code(error: Exception) -> str:
-    """Preserve actionable configuration failure categories in RPC responses."""
-    detail = str(error).lower()
-    if "revision" in detail or "candidate changed" in detail:
-        return "REVISION_CONFLICT"
-    if "only update owned" in detail or "outside data generator" in detail or "read-only" in detail:
-        return "OWNERSHIP_DENIED"
-    if "path" in detail or "escapes" in detail:
-        return "INVALID_PATH"
-    if "transaction" in detail or "recovery" in detail:
-        return "FILE_COMMIT_FAILED"
-    return "CONFIG_VALIDATION_FAILED"
 
 
 def stamp(moment: datetime | None = None) -> Timestamp:
@@ -416,311 +386,3 @@ class DataGeneratorService(dg_rpc.DataGeneratorServiceServicer):
             request_id=request.request_id, state=state, effective_step=step
         )
 
-
-class CommonService(common_rpc.CommonServiceServicer):
-    def __init__(self, runtime: Runtime, observer: DeploymentObserver | None = None) -> None:
-        self.runtime = runtime
-        self.observer = observer
-        self.snapshots = SnapshotManager(runtime.settings)
-        self._configuration = ConfigurationCoordinator(runtime, self.snapshots)
-        self.diagnostics = Diagnostics(runtime.settings)
-        options = runtime.settings.service.get("diagnose", {})
-        self._diagnostics_permits = asyncio.Semaphore(int(options.get("max_concurrent", 2)))
-        self._diagnostics_wait = float(options.get("permit_wait_seconds", 0.5))
-        self.started = datetime.now(UTC)
-
-    async def GetServiceInfo(
-        self,
-        request: common.Empty,
-        context: Any,
-    ) -> common.GetServiceInfoResponse:
-        return common.GetServiceInfoResponse(
-            service_id=str(self.runtime.settings.service["service_id"]),
-            process_role="generator",
-            software_version="0.1.0",
-            contract_version="v1",
-            started_at=stamp(self.started),
-        )
-
-    async def GetServiceStatus(
-        self,
-        request: common.Empty,
-        context: Any,
-    ) -> common.GetServiceStatusResponse:
-        failed = any(state.actual_state == "FAILED" for state in self.runtime.generations.values())
-        unsafe = self.runtime.writer.unsafe_gateways
-        gateways = {
-            gateway_id
-            for scenario in self.runtime.settings.scenarios.values()
-            for gateway_id in scenario.gateways
-        }
-        return common.GetServiceStatusResponse(
-            health=(
-                "DEGRADED"
-                if failed
-                or unsafe
-                or (
-                    self.observer is not None
-                    and self.observer.target_revision != self.observer.active_revision
-                )
-                else "HEALTHY"
-            ),
-            target_revision=self.observer.target_revision if self.observer else "",
-            active_revision=self.observer.active_revision if self.observer else "",
-            dependencies=[
-                common.DependencyHealth(
-                    name=f"gateway:{gateway_id}",
-                    health="DEGRADED" if gateway_id in unsafe else "UNKNOWN",
-                    detail="unsettled output" if gateway_id in unsafe else "no active health probe",
-                )
-                for gateway_id in sorted(gateways)
-            ],
-            observed_at=stamp(),
-        )
-
-    async def GetCapabilities(
-        self,
-        request: common.Empty,
-        context: Any,
-    ) -> common.GetCapabilitiesResponse:
-        return common.GetCapabilitiesResponse(
-            rpc_names=[
-                method.name
-                for method in dg.DESCRIPTOR.services_by_name["DataGeneratorService"].methods
-            ]
-            + [m.name for m in common.DESCRIPTOR.services_by_name["CommonService"].methods],
-            protocols=["grpc"],
-            features=["simulation", "replay_csv", "gateway_update"],
-        )
-
-    async def GetConfigSnapshot(
-        self,
-        request: common.GetConfigSnapshotRequest,
-        context: Any,
-    ) -> common.GetConfigSnapshotResponse:
-        scope = common.SnapshotScope.Name(request.scope).removeprefix("SNAPSHOT_SCOPE_")
-        if self.snapshots.settings is not self.runtime.settings:
-            self.snapshots.refresh_runtime(self.runtime.settings)
-        try:
-            snapshot = await self._configuration.get(scope, request.candidate_id)
-        except (GeneratorError, OSError, ValueError) as exc:
-            await context.abort(grpc.StatusCode.INVALID_ARGUMENT, str(exc))
-            raise RuntimeError("gRPC abort returned") from exc
-        return common.GetConfigSnapshotResponse(
-            snapshot_id=snapshot.snapshot_id,
-            revision=snapshot.revision,
-            files=[
-                common.SnapshotFile(
-                    relative_path=item.path,
-                    content=item.data,
-                    size_bytes=len(item.data),
-                    sha256=file_sha256(item.data),
-                )
-                for item in snapshot.files
-            ],
-            apply_results=[
-                common.ApplicationResult(
-                    object_id=generation_id,
-                    status="BOUND_OLD_VERSION",
-                    message=(f"{scenario_id}@{version} retained by active Generation"),
-                )
-                for generation_id, scenario_id, version in snapshot.old_bindings
-            ],
-        )
-
-    async def PushConfigSnapshot(
-        self,
-        request: common.PushConfigSnapshotRequest,
-        context: Any,
-    ) -> common.PushConfigSnapshotResponse:
-        await context.abort(
-            grpc.StatusCode.FAILED_PRECONDITION,
-            "Configuration Repository is the sole configuration publisher; use Deployment",
-        )
-        raise RuntimeError("gRPC abort returned")
-
-    async def ApplyConfigSnapshot(
-        self,
-        request: common.ApplyConfigSnapshotRequest,
-        context: Any,
-    ) -> common.ApplyConfigSnapshotResponse:
-        await context.abort(
-            grpc.StatusCode.FAILED_PRECONDITION,
-            "Configuration Repository is the sole configuration publisher; use Deployment",
-        )
-        raise RuntimeError("gRPC abort returned")
-
-    async def GetMetrics(
-        self,
-        request: common.GetMetricsRequest,
-        context: Any,
-    ) -> common.GetMetricsResponse:
-        try:
-            return metric_snapshot(self.runtime, request.scope, request.window_ms)
-        except ValueError as exc:
-            await context.abort(grpc.StatusCode.INVALID_ARGUMENT, str(exc))
-            raise RuntimeError("gRPC abort returned") from exc
-
-    async def GetEvents(
-        self, request: common.GetEventsRequest, context: Any
-    ) -> common.GetEventsResponse:
-        try:
-            offset = int(request.page_token or "0")
-            if offset < 0:
-                raise ValueError("negative offset")
-            if (
-                request.HasField("from_time")
-                and request.HasField("to_time")
-                and request.from_time.ToDatetime(tzinfo=UTC)
-                > request.to_time.ToDatetime(tzinfo=UTC)
-            ):
-                raise ValueError("invalid event time range")
-        except ValueError:
-            await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "invalid page token")
-            raise RuntimeError("unreachable") from None
-        events = list(self.runtime.events)
-        if request.HasField("from_time"):
-            start = request.from_time.ToDatetime(tzinfo=UTC)
-            events = [event for event in events if event.timestamp >= start]
-        if request.HasField("to_time"):
-            end = request.to_time.ToDatetime(tzinfo=UTC)
-            events = [event for event in events if event.timestamp < end]
-        if request.filter:
-            events = [
-                event
-                for event in events
-                if request.filter in event.source or request.filter in event.error_code
-            ]
-        if offset > len(events):
-            await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "event page out of range")
-            raise RuntimeError("unreachable")
-        limit = min(request.page_size or 100, 1000)
-        selection = events[offset : offset + limit]
-        return common.GetEventsResponse(
-            events=[
-                common.Event(
-                    event_id=e.event_id,
-                    timestamp=stamp(e.timestamp),
-                    severity=e.severity,
-                    source=e.source,
-                    error_code=e.error_code,
-                    message=e.message,
-                )
-                for e in selection
-            ],
-            next_page_token=str(offset + limit) if offset + limit < len(events) else "",
-        )
-
-    async def Diagnose(
-        self,
-        request: common.DiagnoseRequest,
-        context: Any,
-    ) -> common.DiagnoseResponse:
-        try:
-            await asyncio.wait_for(
-                self._diagnostics_permits.acquire(),
-                timeout=self._diagnostics_wait,
-            )
-        except TimeoutError:
-            await context.abort(grpc.StatusCode.RESOURCE_EXHAUSTED, "diagnostics capacity reached")
-            raise RuntimeError("gRPC abort returned") from None
-        if self.diagnostics.settings is not self.runtime.settings:
-            self.diagnostics = Diagnostics(self.runtime.settings)
-        self.runtime.counters["diagnostic_total"] = (
-            self.runtime.counters.get("diagnostic_total", 0) + 1
-        )
-        try:
-            response = await self.diagnostics.run(request)
-            if response.overall_status == "FAIL":
-                self.runtime.counters["diagnostic_failed"] = (
-                    self.runtime.counters.get("diagnostic_failed", 0) + 1
-                )
-            if "NO_DIAGNOSTIC_TARGETS" in response.limitations:
-                self.runtime.counters["diagnostic_no_targets"] = (
-                    self.runtime.counters.get("diagnostic_no_targets", 0) + 1
-                )
-            self.runtime.record(
-                "WARNING" if response.overall_status != "PASS" else "INFO",
-                request.target_id or "diagnostics",
-                f"DIAGNOSTIC_{response.overall_status}",
-                request.correlation_id,
-            )
-            return response
-        finally:
-            self._diagnostics_permits.release()
-
-
-def validate_rpc_contracts() -> None:
-    """Fail startup on missing public unary implementations or descriptor drift."""
-    services = (
-        (dg.DESCRIPTOR.services_by_name["DataGeneratorService"], DataGeneratorService, 9),
-        (common.DESCRIPTOR.services_by_name["CommonService"], CommonService, 9),
-    )
-    for descriptor, implementation, expected_count in services:
-        if len(descriptor.methods) != expected_count:
-            raise GeneratorError(f"{descriptor.full_name}: unexpected RPC count")
-        for method in descriptor.methods:
-            if method.client_streaming or method.server_streaming:
-                raise GeneratorError(f"{descriptor.full_name}.{method.name}: not unary")
-            if method.name not in implementation.__dict__:
-                raise GeneratorError(
-                    f"{descriptor.full_name}.{method.name}: implementation missing"
-                )
-
-
-def make_server(
-    runtime: Runtime, bind: str, observer: DeploymentObserver | None = None
-) -> grpc.aio.Server:
-    validate_rpc_contracts()
-    security = runtime.settings.service.get("security")
-    if not isinstance(security, dict) or set(security) != {"callers"}:
-        raise GeneratorError("security must declare only authorized callers")
-    callers = security.get("callers")
-    if not isinstance(callers, list) or not callers:
-        raise GeneratorError("security.callers must be nonempty")
-    ids: set[str] = set()
-    references: set[str] = set()
-    resolved: list[str] = []
-    identities: dict[str, tuple[str, frozenset[str]]] = {}
-    allowed = {"variables_read", "variables_update", "generation_manage"}
-    for caller in callers:
-        if not isinstance(caller, dict) or set(caller) != {"caller_id", "token_env", "permissions"}:
-            raise GeneratorError("invalid model security caller")
-        caller_id, reference, permissions = (
-            caller["caller_id"],
-            caller["token_env"],
-            caller["permissions"],
-        )
-        if not isinstance(caller_id, str) or not caller_id.strip() or caller_id in ids:
-            raise GeneratorError("invalid or duplicate model caller_id")
-        if (
-            not isinstance(reference, str)
-            or re.fullmatch(r"[A-Z_][A-Z0-9_]*", reference) is None
-            or reference in references
-        ):
-            raise GeneratorError("invalid or duplicate model token_env")
-        if (
-            not isinstance(permissions, list)
-            or not permissions
-            or any(not isinstance(role, str) or role not in allowed for role in permissions)
-            or len(permissions) != len(set(permissions))
-        ):
-            raise GeneratorError("invalid model caller permissions")
-        token = os.environ.get(reference, "")
-        if len(token) < 32 or not token.isascii() or any(not 33 <= ord(ch) <= 126 for ch in token):
-            raise GeneratorError("Generator caller secret is missing or invalid")
-        if any(hmac.compare_digest(token, old) for old in resolved):
-            raise GeneratorError("duplicate Generator caller secret")
-        ids.add(caller_id)
-        references.add(reference)
-        resolved.append(token)
-        identities[token] = (caller_id, frozenset(permissions))
-    if not bind.startswith(("127.0.0.1:", "[::1]:")):
-        raise GeneratorError("Generator listener must bind loopback")
-    server = grpc.aio.server(interceptors=[GeneratorAuthorization(identities)])
-    dg_rpc.add_DataGeneratorServiceServicer_to_server(DataGeneratorService(runtime), server)
-    common_rpc.add_CommonServiceServicer_to_server(CommonService(runtime, observer), server)
-    bound = server.add_insecure_port(bind)
-    if bound == 0:
-        raise GeneratorError("unable to bind gRPC listener")
-    return server

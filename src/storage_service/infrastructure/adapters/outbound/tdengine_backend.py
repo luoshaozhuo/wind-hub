@@ -462,7 +462,6 @@ class TDengineBackend:
             stable_json, stable_hash = identity(
                 wind_farm_id,
                 schema.point_table_id,
-                schema.point_table_version,
                 schema.data_level.value,
                 schema.fingerprint,
             )
@@ -470,7 +469,6 @@ class TDengineBackend:
                 wind_farm_id,
                 device_id,
                 schema.point_table_id,
-                schema.point_table_version,
                 schema.data_level.value,
                 schema.fingerprint,
             )
@@ -790,7 +788,6 @@ class TDengineBackend:
                 wind_farm_id,
                 device_id,
                 schema.point_table_id,
-                schema.point_table_version,
                 schema.data_level.value,
                 schema.fingerprint,
             )

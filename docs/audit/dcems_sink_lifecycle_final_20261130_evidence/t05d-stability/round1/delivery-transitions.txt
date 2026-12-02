@@ -1,3 +1,0 @@
-07:35:11 state=RUNNING desired=START last_error=''
-07:35:12 state=STOPPED desired=STOP last_error=''
-07:35:23 state=RUNNING desired=START last_error=''

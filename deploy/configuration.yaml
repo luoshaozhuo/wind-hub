@@ -1,0 +1,13 @@
+schema_version: 1
+file_version: 1.0.0
+service_id: configuration
+grpc:
+  host: 0.0.0.0
+  port: 50051
+database:
+  sqlite_path: /app/data/configuration/configuration.sqlite3
+  seed_path: /app/bootstrap/windhub_configuration.sqlite3
+  backup_root: /app/data/configuration/backups
+runtime:
+  max_workers: 16
+  max_concurrent_queries: 64

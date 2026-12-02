@@ -1,6 +1,0 @@
-stopped: run_t04_unified.sh --down (six services + probe + dcems-t04 compose)
-removed: docker container dcems-t04-nats (14222 released)
-ports released: 14222 15121-15130 15221-15230 15321-15330 15433 18453 52051 52053 52061 52073 52074 52152
-preserved volumes: dcems-t04_{database,files,logs,cache,models}（重建于本轮、保留供复核）
-deleted: run/dcems-t04（令牌/授权/机器码/JKS/.env/种子）、run/t05-tokens.env、run/t05-up.log
-untouched: 其他 run/* 根、容器与卷；未执行 down -v / 全局 prune

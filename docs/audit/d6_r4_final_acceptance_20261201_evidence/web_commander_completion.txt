@@ -1,6 +1,0 @@
-Initial run completed 579 node results: 578 passed, 1 skipped; included first simulated SQLite performance case.
-Stopped during next performance case; remaining 3 performance cases not completed, no production qualification claimed.
-Continuing 91 remaining functional nodeids only; selected nodeids in web_commander_remaining_nodes.txt.
-Continuation result: 91 passed, 4 warnings, EXIT_CODE=0.
-Combined observed: 669 passed (including one simulated performance case), 1 field skip, 3 performance incomplete/NOT_RUN.
-Functional-only: 668 passed, 1 field skip. No full production qualification claimed.

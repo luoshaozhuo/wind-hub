@@ -6,6 +6,8 @@ import os
 from datetime import datetime
 
 import grpc
+
+from core.infrastructure.service_endpoint import validate_service_endpoint
 from google.protobuf.timestamp_pb2 import Timestamp
 
 from contracts import commander_pb2 as pb
@@ -30,14 +32,10 @@ class CommanderRpcClient:
         self._stub: rpc.CommanderServiceAsyncStub | None = None
 
     def start(self) -> None:
-        """Use an authenticated loopback channel; never fall back to anonymous RPC."""
+        """Use an authenticated Docker-DNS channel; never fall back to anonymous RPC."""
         if self._stub is not None:
             raise RuntimeError("Commander channel already started")
-        host, sep, port = self._endpoint.rpartition(":")
-        if not sep or host not in {"127.0.0.1", "::1", "localhost"} or not port.isdecimal():
-            raise ValueError("Commander endpoint must be loopback host:port")
-        if not 1 <= int(port) <= 65535:
-            raise ValueError("Commander endpoint port out of range")
+        validate_service_endpoint(self._endpoint)
         reference = self._config.token_env
         token = os.environ.get(reference or "", "")
         if len(token) < 32 or not token.isascii() or any(not 33 <= ord(ch) <= 126 for ch in token):

@@ -11,6 +11,8 @@ import os
 
 import grpc
 
+from core.infrastructure.service_endpoint import validate_service_endpoint
+
 from contracts import common_pb2 as common
 from contracts import data_generator_pb2 as dg
 from contracts import data_generator_pb2_grpc as dg_rpc
@@ -39,14 +41,10 @@ class GeneratorRpcClient:
         self._stub: dg_rpc.DataGeneratorServiceAsyncStub | None = None
 
     def start(self) -> None:
-        """Create an authorized, loopback-only Generator channel."""
+        """Create an authorized, Docker-DNS Generator channel."""
         if self._stub is not None:
             raise RuntimeError("Generator client already started")
-        host, sep, port = self._endpoint.rpartition(":")
-        if not sep or host not in {"127.0.0.1", "::1", "localhost"} or not port.isdecimal():
-            raise ValueError("Generator endpoint must be loopback host:port")
-        if not 1 <= int(port) <= 65535:
-            raise ValueError("Generator endpoint port out of range")
+        validate_service_endpoint(self._endpoint)
         token = os.environ.get(self._token_env, "")
         if len(token) < 32 or not token.isascii() or any(not 33 <= ord(ch) <= 126 for ch in token):
             raise ValueError("Generator outbound token is missing or invalid")

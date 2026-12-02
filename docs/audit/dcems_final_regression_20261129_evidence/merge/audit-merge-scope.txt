@@ -1,1 +1,0 @@
-BLOCKED_SCOPE_APPROVAL: 87 out-of-scope files need explicit disposition

@@ -17,9 +17,6 @@ class SimulationGatewayTarget:
 
 @dataclass(frozen=True, slots=True)
 class ServiceSettings:
-    file_version: str
-    devices_path: Path
-    templates_root: Path
     queue_timeout: float
     connect_timeout: float
     write_timeout: float
@@ -44,7 +41,6 @@ class ServiceSettings:
     persistence_interval_seconds: float = 0.05
     persistence_batch_size: int = 500
     persistence_max_events: int = 100_000
-    coordination_root: Path | None = None
     max_request_id_bytes: int = 128
     accept_commit_timeout: float = 10.0
     simulation_targets: dict[str, SimulationGatewayTarget] = field(default_factory=dict)

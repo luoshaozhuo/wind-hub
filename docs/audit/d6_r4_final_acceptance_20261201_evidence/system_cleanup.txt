@@ -1,2 +1,0 @@
-Pytest printed final summary but did not exit; terminated only resumed system-run process tree.
-PIDs: [712161, 744283, 744284, 748886, 752401, 762553, 765194, 767869, 770669, 773418]

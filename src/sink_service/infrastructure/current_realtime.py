@@ -1,0 +1,310 @@
+"""Current Sink realtime Data Plane using typed Task and PointTable bindings.
+
+One shared target writer per Sink, NATS Core event intake, and an independent
+RealtimeEngine per Delivery. No YAML, Snapshot, Candidate or GenerationStore.
+Reliable tasks are not activated until JetStream ACK/DLQ semantics are migrated.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from collections.abc import Mapping
+from dataclasses import dataclass
+from typing import Any
+
+from contracts.scalar_codec import decode_scalar
+from core.infrastructure.runtime_config import CurrentRuntimeConfig
+from core.configuration.semantic_identity import device_config_identity, point_table_identity
+from sink_service.application.delivery_point import DeliveryPoint
+from sink_service.application.realtime import BatchOutcome, RealtimeEngine
+from sink_service.application.runtime_config import RuntimeSinkPlan, sink_plan
+from sink_service.infrastructure.adapters.inbound.nats_consumer import NatsRealtimeIngress
+from sink_service.infrastructure.adapters.outbound.gateway import GatewayOutput
+from sink_service.infrastructure.adapters.outbound.realtime_adapters import RedisOutput
+
+
+class _ScopedRealtimeEngine(RealtimeEngine):
+    """Filter actual per-device point membership, never a Cartesian product."""
+
+    def __init__(
+        self, *, allowed: Mapping[str, frozenset[str]], **kwargs: Any
+    ) -> None:
+        self._allowed = dict(allowed)
+        super().__init__(**kwargs)
+
+    def accepts(self, device_id: str, point_id: str) -> bool:
+        return (
+            point_id in self._allowed.get(device_id, frozenset())
+            and super().accepts(device_id, point_id)
+        )
+
+
+class _SerializedTarget:
+    """A single writer/session/lease per physical Sink across Deliveries."""
+
+    def __init__(self, writer: RedisOutput | GatewayOutput) -> None:
+        self._writer = writer
+        self._lock = asyncio.Lock()
+
+    async def open(self) -> None:
+        await self._writer.open()
+
+    async def close(self) -> None:
+        async with self._lock:
+            await self._writer.close()
+
+    async def write_batch(self, samples: tuple[DeliveryPoint, ...]) -> BatchOutcome:
+        async with self._lock:
+            return await self._writer.write_batch(samples)
+
+
+@dataclass(frozen=True, slots=True)
+class RealtimeStatus:
+    delivery_ids: tuple[str, ...]
+    source_connected: bool
+    active_writers: tuple[str, ...]
+
+
+class CurrentSinkRealtime:
+    """Only real-time resources; ownership and orderly shutdown are explicit."""
+
+    def __init__(self, source: CurrentRuntimeConfig) -> None:
+        self._source = source
+        self._plan: RuntimeSinkPlan = sink_plan(source)
+        dto = source.config.sink
+        self._targets = {target.id: target for target in dto.targets}
+        self._tasks = {task.id: task for task in dto.deliveries}
+        self._tables = {table.table_name: table for table in dto.point_tables}
+        self._devices = {device.device_id: device for device in dto.devices}
+        if (
+            len(self._targets) != len(dto.targets)
+            or len(self._tasks) != len(dto.deliveries)
+            or len(self._tables) != len(dto.point_tables)
+            or len(self._devices) != len(dto.devices)
+        ):
+            raise ValueError("Sink runtime contains duplicate resource identities")
+        identities: dict[str, tuple[str, str]] = {}
+        for device in dto.devices:
+            table = self._tables.get(device.point_table_name)
+            if table is None:
+                raise ValueError("Sink Device has no PointTable")
+            identities[device.device_id] = (
+                device_config_identity(device, table), point_table_identity(table)
+            )
+        enabled = tuple(item for item in self._plan.deliveries if item.enabled)
+        settings = self._plan.service_settings
+        self._ingress = NatsRealtimeIngress(
+            servers=[f"nats://{self._plan.broker_address}"],
+            subject_prefix=str(settings["realtime_subject"]),
+            max_samples=int(settings["max_samples_per_batch"]),
+            max_bytes=int(settings["max_batch_bytes"]),
+            identities=identities,
+        )
+        self._engines: dict[str, RealtimeEngine] = {}
+        self._writers: dict[str, _SerializedTarget] = {}
+        self._started = False
+        self._stopped = False
+        self._active_deliveries: set[str] = set()
+        self._build(enabled)
+
+    def _allowed(self, device_group: str, point_group: str) -> dict[str, frozenset[str]]:
+        allowed: dict[str, frozenset[str]] = {}
+        for device in self._devices.values():
+            if device.group != device_group or not device.enabled:
+                continue
+            table = self._tables.get(device.point_table_name)
+            if table is None or table.protocol != device.protocol:
+                raise ValueError("Sink Device lacks its authoritative PointTable")
+            names = frozenset(
+                point.point_name for point in table.points
+                if point_group in point.point_groups
+            )
+            if not names:
+                raise ValueError("Sink Delivery selected an empty Device PointGroup")
+            allowed[device.device_id] = names
+        if not allowed:
+            raise ValueError("enabled Sink Delivery has no enabled source Devices")
+        return allowed
+
+    @staticmethod
+    def _extension(target: Any) -> dict[str, Any]:
+        return {
+            item.column: decode_scalar(item.value)
+            for item in target.target_parameters
+        }
+
+    def _target_writer(self, target_id: str) -> _SerializedTarget:
+        previous = self._writers.get(target_id)
+        if previous is not None:
+            return previous
+        target = self._targets[target_id]
+        data = self._extension(target)
+        host = target.hostname or target.ip
+        if not host or not 1 <= target.port <= 65535:
+            raise ValueError("Sink output endpoint is invalid")
+        if target.target_type == "redis":
+            writer = RedisOutput(
+                host=host,
+                port=target.port,
+                namespace=str(data["key_prefix"]),
+                timeout_ms=int(data["write_timeout_ms"]),
+            )
+        elif target.target_type == "gateway":
+            mappings: dict[tuple[str, str], list[str]] = {}
+            conversions: dict[str, str] = {}
+            for delivery in self._plan.deliveries:
+                if delivery.sink_id != target_id or not delivery.enabled:
+                    continue
+                raw = delivery.options.get("target_mappings")
+                try:
+                    parsed = json.loads(raw) if isinstance(raw, str) else raw
+                except json.JSONDecodeError as exc:
+                    raise ValueError("invalid Gateway mapping JSON") from exc
+                if not isinstance(parsed, list) or not parsed:
+                    raise ValueError("Gateway requires explicit target_mappings")
+                for item in parsed:
+                    if not isinstance(item, dict):
+                        raise ValueError("invalid Gateway target mapping")
+                    source_key = (
+                        str(item["source_device_id"]),
+                        str(item["source_point_id"]),
+                    )
+                    variable_id = str(item["variable_id"])
+                    if not variable_id:
+                        raise ValueError("Gateway target variable name is empty")
+                    mappings.setdefault(source_key, []).append(variable_id)
+                    if "conversion" in item:
+                        conversions[variable_id] = str(item["conversion"])
+            all_targets = [
+                variable for selected in mappings.values() for variable in selected
+            ]
+            if len(all_targets) != len(set(all_targets)):
+                raise ValueError("Gateway target variable has multiple writers")
+            writer = GatewayOutput(
+                endpoint=f"{host}:{target.port}",
+                gateway_id=str(data["gateway_id"]),
+                owner_id=self._plan.service_id,
+                mappings={key: tuple(value) for key, value in mappings.items()},
+                conversions=conversions,
+                timeout_ms=int(data["write_timeout_ms"]),
+                lease_ms=int(data["lease_ms"]),
+                max_batch_size=int(data["max_batch_size"]),
+            )
+        else:
+            raise ValueError(f"unsupported realtime target {target.target_type}")
+        managed = _SerializedTarget(writer)
+        self._writers[target_id] = managed
+        return managed
+
+    def _build(self, deliveries: tuple[Any, ...]) -> None:
+        settings = self._plan.service_settings
+        for delivery in deliveries:
+            if delivery.mode != "realtime":
+                continue
+            allowed = self._allowed(delivery.device_group, delivery.point_group)
+            writer = self._target_writer(delivery.sink_id)
+            engine = _ScopedRealtimeEngine(
+                allowed=allowed,
+                writer=writer,
+                wind_farm_id=self._plan.farm_id,
+                collector_id=delivery.collector_id,
+                devices=frozenset(allowed),
+                points=frozenset().union(*allowed.values()),
+                policy=str(delivery.options["policy"]),
+                period_ms=int(delivery.options["period_ms"]),
+                max_points=int(settings["max_pending_points"]),
+                max_age_ms=delivery.options.get("max_age_ms"),
+                absolute_threshold=float(
+                    delivery.options.get("absolute_threshold") or 0.0
+                ),
+                relative_threshold=float(
+                    delivery.options.get("relative_threshold") or 0.0
+                ),
+                metrics_window_ms=int(settings["metrics_window_ms"]),
+            )
+            self._engines[delivery.delivery_id] = engine
+
+    async def start(self) -> None:
+        if self._stopped or self._started:
+            raise RuntimeError("Sink realtime runtime cannot start twice")
+        opened: list[_SerializedTarget] = []
+        activated: list[str] = []
+        try:
+            for writer in self._writers.values():
+                await writer.open()
+                opened.append(writer)
+            for name, engine in self._engines.items():
+                await engine.start()
+                await self._ingress.add(name, engine)
+                activated.append(name)
+                self._active_deliveries.add(name)
+            self._started = True
+        except BaseException:
+            for name in reversed(activated):
+                await self._ingress.remove(name)
+                self._active_deliveries.discard(name)
+            for engine in reversed(tuple(self._engines.values())):
+                await engine.stop()
+            for writer in reversed(opened):
+                await writer.close()
+            raise
+
+    async def stop(self) -> None:
+        if self._stopped:
+            return
+        self._stopped = True
+        errors: list[Exception] = []
+        for name in tuple(self._active_deliveries):
+            try:
+                await self._ingress.remove(name)
+                self._active_deliveries.discard(name)
+            except Exception as exc:
+                errors.append(exc)
+        for engine in reversed(tuple(self._engines.values())):
+            try:
+                await engine.stop()
+            except Exception as exc:
+                errors.append(exc)
+        for writer in reversed(tuple(self._writers.values())):
+            try:
+                await writer.close()
+            except Exception as exc:
+                errors.append(exc)
+        if errors:
+            raise ExceptionGroup("Sink teardown could not confirm all IO", errors)
+
+    async def start_delivery(self, delivery_id: str) -> None:
+        """Activate a configured Realtime Task without duplicating Sink writers."""
+        if not self._started or self._stopped:
+            raise RuntimeError("Realtime Sink is not running")
+        engine = self._engines.get(delivery_id)
+        if engine is None:
+            raise LookupError("unknown or disabled realtime Delivery")
+        if delivery_id in self._active_deliveries:
+            return
+        await engine.start()
+        try:
+            await self._ingress.add(delivery_id, engine)
+        except BaseException:
+            await asyncio.shield(engine.stop())
+            raise
+        self._active_deliveries.add(delivery_id)
+
+    async def stop_delivery(self, delivery_id: str) -> None:
+        """Unsubscribe before draining the serial output owner."""
+        if delivery_id not in self._engines:
+            raise LookupError("unknown or disabled realtime Delivery")
+        if delivery_id not in self._active_deliveries:
+            return
+        await self._ingress.remove(delivery_id)
+        self._active_deliveries.remove(delivery_id)
+        await asyncio.shield(self._engines[delivery_id].stop())
+
+    @property
+    def status(self) -> RealtimeStatus:
+        return RealtimeStatus(
+            delivery_ids=tuple(sorted(self._active_deliveries)),
+            source_connected=self._ingress.connected,
+            active_writers=tuple(sorted(self._writers)),
+        )

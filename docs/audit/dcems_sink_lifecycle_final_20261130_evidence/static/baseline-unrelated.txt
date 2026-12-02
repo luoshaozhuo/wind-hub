@@ -1,4 +1,0 @@
-# BASELINE_UNRELATED @ ff8dbcc0 vs origin/main 141ac2b7
-sink unit: candidate 83 failed/446 passed; main 83 failed/424 passed; 新增失败=0
-sink component: candidate 46 failed/24 passed; main 46/24; 新增失败=0
-ruff check 5 errors / format 6 files: origin/main 同命令复现（见 dcems_scoped_sink_final_acceptance_20261129_evidence/static/ruff-baseline-unrelated.txt）

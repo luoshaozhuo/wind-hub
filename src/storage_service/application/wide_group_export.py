@@ -129,7 +129,6 @@ async def export_grouped_wide_history(
                                     "device_id": identity.device_id,
                                     "device_config_id": identity.device_config_id,
                                     "point_table_id": schema.point_table_id,
-                                    "point_table_version": schema.point_table_version,
                                     "data_level": identity.data_level.value,
                                     "schema_fingerprint": schema.fingerprint,
                                     "columns": [
@@ -153,7 +152,6 @@ async def export_grouped_wide_history(
                                         "device_id",
                                         "device_config_id",
                                         "point_table_id",
-                                        "point_table_version",
                                         "data_level",
                                         "schema_fingerprint",
                                         "sample_time_us",
@@ -235,7 +233,6 @@ async def export_grouped_wide_history(
                                         identity.device_id,
                                         identity.device_config_id,
                                         schema.point_table_id,
-                                        schema.point_table_version,
                                         identity.data_level.value,
                                         schema.fingerprint,
                                         row.sample_time_us,

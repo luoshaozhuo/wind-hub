@@ -40,9 +40,12 @@ def select_reliable(
         return ReliableSelection((), (), b"", 0, "wind_farm_mismatch")
     if batch.collector_id != source["collector_id"]:
         return ReliableSelection((), (), b"", 0, "collector_mismatch")
-    if source["devices"] and batch.device_id not in source["devices"]:
+    device_points = source["points_by_device"]
+    if batch.device_id not in device_points:
         return ReliableSelection((), (), b"", 0, "device_mismatch")
-    point_ids = frozenset(source["points"]) if source["points"] else None
+    point_ids = frozenset(device_points[batch.device_id])
+    if not point_ids:
+        raise ValueError("configured Device PointGroup is empty")
     if kafka:
         if point_ids is not None and point_ids != frozenset(
             item.point_id for item in batch.samples

@@ -34,7 +34,8 @@ from data_generator.domain.model import (
     OutputTarget,
     Scalar,
 )
-from data_generator.domain.scenario import Scenario, Settings, resolve_history
+from data_generator.domain.scenario import Scenario, resolve_history
+from data_generator.application.current_settings import CurrentGeneratorSettings
 
 logger = logging.getLogger(__name__)
 
@@ -43,7 +44,7 @@ logger = logging.getLogger(__name__)
 class GenerationState:
     generation_id: str
     scenario: Scenario
-    bound_settings: Settings
+    bound_settings: CurrentGeneratorSettings
     actual_state: str = "STARTING"
     desired_state: str = "RUNNING"
     last_error: str = ""
@@ -71,7 +72,7 @@ class Runtime:
 
     def __init__(
         self,
-        settings: Settings,
+        settings: CurrentGeneratorSettings,
         writer: OutputPort,
         recorder: RecordingPort | None = None,
         *,
@@ -161,18 +162,6 @@ class Runtime:
             generation.actual_state = generation.terminal_state
         self._active = None
         self._task = None
-
-    async def commit_configuration(
-        self,
-        commit: Callable[[], tuple[Settings, bool]],
-    ) -> tuple[Settings, bool]:
-        """Hold the same boundary as Start/Stop while switching active config."""
-        async with self._lock:
-            changed, restart_required = await asyncio.to_thread(commit)
-            if not restart_required:
-                self.settings = changed
-            self._reconcile_locked()
-            return changed, restart_required
 
     async def get_generation(self, generation_id: str) -> GenerationState | None:
         """Reconcile or safely re-probe completed ownership before reporting state."""

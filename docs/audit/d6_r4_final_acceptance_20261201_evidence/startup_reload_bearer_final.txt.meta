@@ -1,3 +1,0 @@
-TEST_SHA: 34be31b3dc5bc0fb0913f123bd8f2a49d98d0627
-COMMAND: timeout --kill-after=10s 240s python3 -m pytest tests/system/startup tests/system/reload -q -p no:timeout
-EXIT_CODE: 1

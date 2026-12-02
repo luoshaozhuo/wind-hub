@@ -22,7 +22,6 @@ import grpc
 from google.protobuf.timestamp_pb2 import Timestamp
 
 from contracts import common_pb2 as common
-from contracts import common_pb2_grpc as common_rpc
 from contracts import storage_service_pb2 as pb
 from contracts import storage_service_pb2_grpc as rpc
 from storage_service.application.config import StorageConfig
@@ -44,12 +43,7 @@ from storage_service.domain.quality_bitmap import pack_quality_bitmap
 from storage_service.domain.tasks import TaskRecord
 from storage_service.domain.wide_record import WideDataLevel
 from storage_service.domain.wide_schema import WideSchema
-from storage_service.infrastructure.adapters.outbound.configuration_archive import (
-    ConfigurationPointTableResolver,
-)
-from storage_service.infrastructure.adapters.outbound.configuration_snapshot import (
-    StorageBundleSnapshot,
-)
+from storage_service.infrastructure.current_schema_resolver import CurrentStorageResolver
 from storage_service.infrastructure.adapters.outbound.kafka_consumer import (
     KafkaStorageConsumer,
 )
@@ -336,7 +330,7 @@ def _verify_backup_directory(root: Path, record: TaskRecord) -> str:
     return str(artifact)
 
 
-class StorageServicer(rpc.StorageServiceServicer, common_rpc.CommonServiceServicer):
+class StorageServicer(rpc.StorageServiceServicer):
     """Storage transport delegates all persistence and semantic policy to services."""
 
     def __init__(
@@ -348,13 +342,11 @@ class StorageServicer(rpc.StorageServiceServicer, common_rpc.CommonServiceServic
         wide_aggregation: WideAggregationService,
         grouped_query: WideGroupedHistoryService,
         jobs: AsyncStorageTasks,
-        point_tables: ConfigurationPointTableResolver,
+        point_tables: CurrentStorageResolver,
         consumer: KafkaStorageConsumer,
         cursor_secret: bytes,
         config_status: Callable[[], str],
         metrics: StorageRuntimeMetrics,
-        config_revisions: Callable[[], tuple[str, str]] | None = None,
-        config_snapshot: StorageBundleSnapshot | None = None,
     ) -> None:
         self._auth = AuthorizationPolicy(config)
         self._config = config
@@ -369,8 +361,6 @@ class StorageServicer(rpc.StorageServiceServicer, common_rpc.CommonServiceServic
             raise ValueError("Storage cursor secret needs 256 bits")
         self._secret = cursor_secret
         self._config_status = config_status
-        self._config_revisions = config_revisions
-        self._config_snapshot = config_snapshot
         self._metrics = metrics
         self._started_at = datetime.now(UTC)
 
@@ -385,311 +375,6 @@ class StorageServicer(rpc.StorageServiceServicer, common_rpc.CommonServiceServic
             return _task(record)
         path = await asyncio.to_thread(_verify_backup_directory, self._config.backup.root, record)
         return _task(record, artifact_path=path, integrity_verified=True)
-
-    @guarded
-    async def GetServiceInfo(
-        self,
-        request: common.Empty,
-        context: grpc.aio.ServicerContext[Any, Any],
-    ) -> common.GetServiceInfoResponse:
-        is_public = self._auth.allow_public_status(context)
-        if not is_public:
-            self._auth.require(context, permission="storage.inspect", farm=None)
-        response = common.GetServiceInfoResponse(
-            service_id=self._config.service_id,
-            process_role="storage",
-            software_version="0.1.0",
-            contract_version="windhub.storage.v2",
-        )
-        response.started_at.FromDatetime(self._started_at)
-        return response
-
-    @guarded
-    async def GetServiceStatus(
-        self,
-        request: common.Empty,
-        context: grpc.aio.ServicerContext[Any, Any],
-    ) -> common.GetServiceStatusResponse:
-        is_public = self._auth.allow_public_status(context)
-        if not is_public:
-            self._auth.require(context, permission="storage.inspect", farm=None)
-        status = self._config_status()
-        response = common.GetServiceStatusResponse(
-            health="HEALTHY" if status == "READY" else "DEGRADED",
-            dependencies=[
-                common.DependencyHealth(
-                    name="configuration",
-                    health="HEALTHY" if status == "READY" else "UNHEALTHY",
-                    detail="" if is_public else status,
-                )
-            ],
-        )
-        if not is_public and self._config_revisions is not None:
-            target_revision, active_revision = self._config_revisions()
-            response.target_revision = target_revision
-            response.active_revision = active_revision
-        response.observed_at.FromDatetime(datetime.now(UTC))
-        return response
-
-    @guarded
-    async def GetCapabilities(
-        self,
-        request: common.Empty,
-        context: grpc.aio.ServicerContext[Any, Any],
-    ) -> common.GetCapabilitiesResponse:
-        is_public = self._auth.allow_public_status(context)
-        if not is_public:
-            self._auth.require(context, permission="storage.inspect", farm=None)
-        return common.GetCapabilitiesResponse(
-            rpc_names=[
-                "GetServiceInfo",
-                "GetServiceStatus",
-                "GetCapabilities",
-                "GetConfigSnapshot",
-                "GetMetrics",
-                "GetEvents",
-                "Diagnose",
-                "QuerySamples",
-                "QueryAggregates",
-                "CreateExport",
-                "GetExportTask",
-                "CreateBackup",
-                "GetBackupTask",
-                "GetStorageStats",
-                "ListBlockedPartitions",
-                "RetryBlockedPartition",
-            ],
-            protocols=[],
-            features=[
-                "history-query",
-                "csv-export",
-                "native-backup",
-                "kafka-ingestion",
-                "process-metrics",
-                "process-warning-events",
-                "verified-config-snapshot",
-                "limited-diagnostics",
-            ],
-        )
-
-    async def _unsupported_common(
-        self, context: grpc.aio.ServicerContext[Any, Any], permission: str
-    ) -> NoReturn:
-        self._auth.require(context, permission=permission, farm=None)
-        await context.abort(
-            grpc.StatusCode.UNIMPLEMENTED,
-            "Storage does not implement this CommonService operation",
-        )
-        raise AssertionError("abort must terminate RPC")
-
-    @guarded
-    async def GetConfigSnapshot(
-        self,
-        request: common.GetConfigSnapshotRequest,
-        context: grpc.aio.ServicerContext[Any, Any],
-    ) -> common.GetConfigSnapshotResponse:
-        """Read only a verified immutable manifest; never accept local publication."""
-        self._auth.require(context, permission="storage.inspect", farm=None)
-        snapshot = self._config_snapshot
-        if snapshot is None:
-            raise RuntimeError("Storage snapshot is not attached")
-        if request.scope in (common.SNAPSHOT_SCOPE_DISK, common.SNAPSHOT_SCOPE_RUNTIME):
-            if request.candidate_id:
-                raise QueryRejectedError("candidate_id requires candidate scope")
-            bundle, content = await asyncio.to_thread(snapshot.export_accepted)
-            path = "storage/accepted_bundle.json"
-            if self._config_revisions is not None:
-                _target, active = self._config_revisions()
-                if active != bundle.target_revision:
-                    raise RuntimeError("Storage accepted snapshot differs from active revision")
-        elif request.scope == common.SNAPSHOT_SCOPE_CANDIDATE:
-            bundle, content = await asyncio.to_thread(snapshot.export_target)
-            path = "storage/target_bundle.json"
-            if request.candidate_id and request.candidate_id != bundle.target_revision:
-                raise QueryRejectedError("unknown Storage restart target")
-            if self._config_revisions is not None:
-                target, active = self._config_revisions()
-                if bundle.target_revision != target or target == active:
-                    raise QueryRejectedError("Storage snapshot is not a current restart target")
-        else:
-            raise QueryRejectedError("invalid Storage snapshot scope")
-        checksum = hashlib.sha256(content).hexdigest()
-        return common.GetConfigSnapshotResponse(
-            snapshot_id=bundle.target_revision,
-            revision=bundle.target_revision,
-            files=[
-                common.SnapshotFile(
-                    relative_path=path,
-                    content=content,
-                    size_bytes=len(content),
-                    sha256=checksum,
-                )
-            ],
-            last_error="" if self._config_status() == "READY" else self._config_status(),
-        )
-
-    @guarded
-    async def PushConfigSnapshot(
-        self,
-        request: common.PushConfigSnapshotRequest,
-        context: grpc.aio.ServicerContext[Any, Any],
-    ) -> common.PushConfigSnapshotResponse:
-        return await self._unsupported_common(context, "storage.operate")
-
-    @guarded
-    async def ApplyConfigSnapshot(
-        self,
-        request: common.ApplyConfigSnapshotRequest,
-        context: grpc.aio.ServicerContext[Any, Any],
-    ) -> common.ApplyConfigSnapshotResponse:
-        return await self._unsupported_common(context, "storage.operate")
-
-    @guarded
-    async def GetMetrics(
-        self,
-        request: common.GetMetricsRequest,
-        context: grpc.aio.ServicerContext[Any, Any],
-    ) -> common.GetMetricsResponse:
-        """Report process-lifetime counters and current buffer gauges only."""
-        self._auth.require(context, permission="storage.inspect", farm=None)
-        if request.scope not in {"", "process"} or request.window_ms != 0:
-            raise QueryRejectedError("Storage metrics expose only process scope, not windows")
-        snapshot = self._metrics.snapshot()
-        sampled_at = Timestamp()
-        sampled_at.FromDatetime(datetime.now(UTC))
-        values = (
-            ("storage.persisted_rows", snapshot.persisted_rows, "rows"),
-            ("storage.persisted_points", snapshot.persisted_points, "points"),
-            ("storage.confirmed_records", snapshot.confirmed_records, "records"),
-            ("storage.write_unknown", snapshot.write_unknown, "operations"),
-            ("storage.schema_conflicts", snapshot.schema_conflicts, "operations"),
-            ("storage.buffer_rows", snapshot.buffer_rows, "rows"),
-            ("storage.buffer_bytes", snapshot.buffer_bytes, "bytes"),
-        )
-        result = common.GetMetricsResponse()
-        for name, value, unit in values:
-            metric = result.metrics.add(name=name, value=float(value), unit=unit, window_ms=0)
-            metric.sampled_at.CopyFrom(sampled_at)
-        return result
-
-    @guarded
-    async def GetEvents(
-        self,
-        request: common.GetEventsRequest,
-        context: grpc.aio.ServicerContext[Any, Any],
-    ) -> common.GetEventsResponse:
-        """Page bounded process-local warnings, not an invented durable audit log."""
-        self._auth.require(context, permission="storage.inspect", farm=None)
-        limit = request.page_size or 100
-        if not 1 <= limit <= 500:
-            raise QueryRejectedError("Storage event page size must be 1..500")
-        if request.page_token and (
-            not request.page_token.isascii() or not request.page_token.isdecimal()
-        ):
-            raise QueryRejectedError("invalid Storage event cursor")
-        cursor = int(request.page_token) if request.page_token else 0
-        start = request.from_time.ToDatetime(tzinfo=UTC) if request.HasField("from_time") else None
-        end = request.to_time.ToDatetime(tzinfo=UTC) if request.HasField("to_time") else None
-        if start is not None and end is not None and start > end:
-            raise QueryRejectedError("invalid Storage event time range")
-        retained = self._metrics.events()
-        if retained and cursor and cursor < retained[0].event_id - 1:
-            raise RuntimeError("Storage process event cursor is no longer retained")
-        selected = [
-            entry
-            for entry in retained
-            if entry.event_id > cursor
-            and (start is None or entry.timestamp >= start)
-            and (end is None or entry.timestamp <= end)
-            and (
-                not request.filter
-                or request.filter.lower() in entry.error_code.lower()
-                or request.filter.lower() in entry.severity.lower()
-                or request.filter.lower() in "storage"
-            )
-        ]
-        result = common.GetEventsResponse()
-        for entry in selected[:limit]:
-            event = result.events.add(
-                event_id=str(entry.event_id),
-                severity=entry.severity,
-                source="storage",
-                error_code=entry.error_code,
-                message=entry.message,
-            )
-            event.timestamp.FromDatetime(entry.timestamp)
-        if len(selected) > limit:
-            result.next_page_token = str(selected[limit - 1].event_id)
-        return result
-
-    @guarded
-    async def Diagnose(
-        self,
-        request: common.DiagnoseRequest,
-        context: grpc.aio.ServicerContext[Any, Any],
-    ) -> common.DiagnoseResponse:
-        """Expose bounded, evidence-backed checks without performing unsafe writes."""
-        self._auth.require(context, permission="storage.inspect", farm=None)
-        allowed = {"configuration", "kafka", "ingestion", "tdengine"}
-        stages = list(request.stages) or sorted(allowed)
-        if (
-            request.target_id not in {"", self._config.service_id}
-            or len(stages) > len(allowed)
-            or len(stages) != len(set(stages))
-            or any(name not in allowed for name in stages)
-            or (request.timeout_ms and not 1 <= request.timeout_ms <= 5000)
-        ):
-            raise QueryRejectedError("unknown target, stage, or diagnostic budget")
-        config_state = self._config_status()
-        counters = self._metrics.snapshot()
-        response = common.DiagnoseResponse()
-        for name in stages:
-            if name == "configuration":
-                status = "PASS" if config_state == "READY" else "FAIL"
-                detail = config_state
-                evidence = [common.Evidence(name="configuration_status", value=config_state)]
-            elif name == "ingestion":
-                recovering = self._consumer.recovering
-                status = "UNKNOWN"
-                detail = (
-                    "Kafka replay recovery has not settled"
-                    if recovering
-                    else "Ingestion counters observable; delivery not actively probed"
-                )
-                evidence = [
-                    common.Evidence(name="buffer_rows", value=str(counters.buffer_rows)),
-                    common.Evidence(
-                        name="confirmed_records", value=str(counters.confirmed_records)
-                    ),
-                ]
-            else:
-                status = "UNKNOWN"
-                detail = (
-                    "Kafka broker connectivity not actively probed"
-                    if name == "kafka"
-                    else "TDengine read/write health not actively probed"
-                )
-                evidence = []
-            stage = response.stages.add(
-                stage=name,
-                status=status,
-                duration_ms=0,
-                message=detail,
-                source="storage-process",
-                evidence=evidence,
-            )
-            stage.observed_at.FromDatetime(datetime.now(UTC))
-        response.overall_status = (
-            "DEGRADED"
-            if any(stage.status == "FAIL" for stage in response.stages)
-            else "UNKNOWN"
-            if any(stage.status == "UNKNOWN" for stage in response.stages)
-            else "HEALTHY"
-        )
-        response.limitations.append(
-            "Process-local diagnostics do not confirm broker or database availability"
-        )
-        return response
 
     @guarded
     async def QuerySamples(
@@ -1073,49 +758,3 @@ class StorageServicer(rpc.StorageServiceServicer, common_rpc.CommonServiceServic
             raise QueryRejectedError("invalid blocked partition cursor") from exc
 
 
-def build_storage_grpc_server(
-    *,
-    config: StorageConfig,
-    metadata: MetadataStore,
-    wide_query: WideHistoryQueryService,
-    wide_aggregation: WideAggregationService,
-    grouped_query: WideGroupedHistoryService,
-    jobs: AsyncStorageTasks,
-    point_tables: ConfigurationPointTableResolver,
-    consumer: KafkaStorageConsumer,
-    cursor_secret: bytes,
-    config_status: Callable[[], str],
-    metrics: StorageRuntimeMetrics,
-    config_revisions: Callable[[], tuple[str, str]] | None = None,
-    config_snapshot: StorageBundleSnapshot | None = None,
-) -> grpc.aio.Server:
-    """Build but do not start the service; outer runtime manages lifecycle."""
-    server = grpc.aio.server(
-        options=[
-            ("grpc.max_receive_message_length", 4 * 1024 * 1024),
-            ("grpc.max_send_message_length", 4 * 1024 * 1024),
-            ("grpc.max_concurrent_streams", config.grpc.max_active_rpcs),
-        ],
-        maximum_concurrent_rpcs=config.grpc.max_active_rpcs,
-    )
-    servicer = StorageServicer(
-        config=config,
-        metadata=metadata,
-        wide_query=wide_query,
-        wide_aggregation=wide_aggregation,
-        grouped_query=grouped_query,
-        jobs=jobs,
-        point_tables=point_tables,
-        consumer=consumer,
-        cursor_secret=cursor_secret,
-        config_status=config_status,
-        metrics=metrics,
-        config_revisions=config_revisions,
-        config_snapshot=config_snapshot,
-    )
-    rpc.add_StorageServiceServicer_to_server(servicer, server)
-    common_rpc.add_CommonServiceServicer_to_server(servicer, server)
-    endpoint = f"{config.grpc.listen_host}:{config.grpc.listen_port}"
-    if server.add_insecure_port(endpoint) != config.grpc.listen_port:
-        raise RuntimeError("Storage RPC cannot bind its configured loopback endpoint")
-    return server

@@ -16,12 +16,16 @@ from contracts import (
     commander_pb2_grpc,
     common_pb2,
     common_pb2_grpc,
+    configuration_pb2,
+    configuration_pb2_grpc,
     configuration_repository_pb2,
     configuration_repository_pb2_grpc,
     data_generator_pb2,
     data_generator_pb2_grpc,
     industrial_gateway_pb2,
     industrial_gateway_pb2_grpc,
+    service_config_control_pb2,
+    service_config_control_pb2_grpc,
     sink_service_pb2,
     sink_service_pb2_grpc,
     storage_service_pb2,
@@ -35,6 +39,8 @@ CONTRACTS_ROOT = ROOT / "src" / "contracts"
 
 PROTO_STEMS = (
     "common",
+    "configuration",
+    "service_config_control",
     "collector",
     "commander",
     "sink_service",
@@ -62,12 +68,16 @@ def test_all_generated_modules_importable() -> None:
     # 导入成功即完成 pb2 与 grpc stub 的可导入校验；模块对象在本模块顶部绑定。
     modules = (
         common_pb2,
+        configuration_pb2,
+        service_config_control_pb2,
         collector_pb2,
         commander_pb2,
         sink_service_pb2,
         industrial_gateway_pb2,
         data_generator_pb2,
         common_pb2_grpc,
+        configuration_pb2_grpc,
+        service_config_control_pb2_grpc,
         collector_pb2_grpc,
         commander_pb2_grpc,
         sink_service_pb2_grpc,
@@ -78,7 +88,7 @@ def test_all_generated_modules_importable() -> None:
         storage_service_pb2,
         storage_service_pb2_grpc,
     )
-    assert len(modules) == 16
+    assert len(modules) == 20
     for module in modules:
         assert module.__name__.startswith("contracts.")
 
@@ -87,6 +97,16 @@ def test_all_generated_modules_importable() -> None:
     ("grpc_module", "servicer", "registration"),
     [
         (common_pb2_grpc, "CommonServiceServicer", "add_CommonServiceServicer_to_server"),
+        (
+            configuration_pb2_grpc,
+            "ConfigurationServiceServicer",
+            "add_ConfigurationServiceServicer_to_server",
+        ),
+        (
+            service_config_control_pb2_grpc,
+            "ServiceConfigControlServicer",
+            "add_ServiceConfigControlServicer_to_server",
+        ),
         (collector_pb2_grpc, "CollectorServiceServicer", "add_CollectorServiceServicer_to_server"),
         (commander_pb2_grpc, "CommanderServiceServicer", "add_CommanderServiceServicer_to_server"),
         (sink_service_pb2_grpc, "SinkServiceServicer", "add_SinkServiceServicer_to_server"),

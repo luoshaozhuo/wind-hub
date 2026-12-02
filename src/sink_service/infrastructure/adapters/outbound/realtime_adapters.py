@@ -19,7 +19,6 @@ from pymodbus.datastore import ModbusServerContext
 
 from sink_service.application.delivery_point import DeliveryPoint
 from sink_service.application.realtime import BatchOutcome
-from sink_service.domain.config import ConfigurationError
 from sink_service.infrastructure.secrets import resolve_secret
 
 
@@ -72,7 +71,7 @@ class RedisOutput:
         credential_ref: str = "",
     ) -> None:
         if not namespace or any(char.isspace() for char in namespace):
-            raise ConfigurationError("invalid Redis namespace")
+            raise ValueError("invalid Redis namespace")
         self._host, self._port = host, port
         self._namespace = namespace
         self._credential_ref = credential_ref
@@ -93,7 +92,7 @@ class RedisOutput:
                     try:
                         identity = json.loads(credential)
                     except json.JSONDecodeError as exc:
-                        raise ConfigurationError("invalid Redis ACL Secret JSON") from exc
+                        raise ValueError("invalid Redis ACL Secret JSON") from exc
                 else:
                     identity = credential
                 arguments: tuple[str, ...]
@@ -106,7 +105,7 @@ class RedisOutput:
                 ):
                     arguments = ("AUTH", identity["username"], identity["password"])
                 else:
-                    raise ConfigurationError("Redis Secret must be password or ACL JSON")
+                    raise ValueError("Redis Secret must be password or ACL JSON")
                 writer = self._writer
                 reader = self._reader
                 if writer is None or reader is None:
@@ -165,7 +164,7 @@ class RedisOutput:
         if not samples:
             return BatchOutcome((), ())
         if len(samples) > 500:
-            raise ConfigurationError("Redis output batch exceeds 500 points")
+            raise ValueError("Redis output batch exceeds 500 points")
         async with self._lock:
             if self._writer is None:
                 await self._connect()
@@ -292,11 +291,11 @@ class KafkaOutput:
         max_batch_size: int = 131072,
     ) -> None:
         if not servers or not topic:
-            raise ConfigurationError("Kafka brokers and topic must be configured")
+            raise ValueError("Kafka brokers and topic must be configured")
         if type(linger_ms) is not int or not 0 <= linger_ms <= 10:
-            raise ConfigurationError("Kafka linger_ms must be 0..10")
+            raise ValueError("Kafka linger_ms must be 0..10")
         if type(max_batch_size) is not int or max_batch_size <= 0:
-            raise ConfigurationError("Kafka max_batch_size must be positive")
+            raise ValueError("Kafka max_batch_size must be positive")
         self._servers, self._topic = servers, topic
         self._timeout_ms = timeout_ms
         self._credential_ref = credential_ref
@@ -331,7 +330,7 @@ class KafkaOutput:
             try:
                 secret = json.loads(credential)
             except json.JSONDecodeError as exc:
-                raise ConfigurationError("Kafka Secret must contain a JSON object") from exc
+                raise ValueError("Kafka Secret must contain a JSON object") from exc
             if (
                 not isinstance(secret, dict)
                 or not isinstance(secret.get("username"), str)
@@ -339,7 +338,7 @@ class KafkaOutput:
                 or not secret["username"]
                 or not secret["password"]
             ):
-                raise ConfigurationError("Kafka Secret requires username and password")
+                raise ValueError("Kafka Secret requires username and password")
             options.update(
                 security_protocol="SASL_SSL",
                 sasl_mechanism="PLAIN",
@@ -631,7 +630,7 @@ class _RegisterImage:
     ) -> None:
         self._positions = {key: idx for idx, key in enumerate(points)}
         if len(self._positions) != len(points):
-            raise ConfigurationError("duplicate Modbus source point")
+            raise ValueError("duplicate Modbus source point")
         self._values: dict[int, int] = {}
         self._valid: set[int] = set()
         self._last: dict[int, tuple[datetime, str]] = {}

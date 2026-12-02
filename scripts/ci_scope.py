@@ -106,11 +106,9 @@ def _backend_pr_targets(path: str) -> set[str]:
         "src/storage_service/",
         "tests/storage_service/integration/",
         "src/contracts/storage_service",
-        "configs/services/service_storage-",
-        "configs/services/storage_bootstrap_",
     ) or path in {
-        "src/contracts/configuration_repository.proto",
-        "src/core/configuration/deployment.py",
+        "src/contracts/configuration.proto",
+        "src/core/infrastructure/runtime_config.py",
         "tests/configuration_service/integration/test_storage_deployment_flow.py",
     }:
         targets.add("integration-storage")
@@ -165,10 +163,6 @@ def _backend_fast_tests(paths: list[str]) -> tuple[bool, set[str]]:
         if path in BACKEND_GLOBAL_FILES or path.startswith(BACKEND_PREFIXES):
             static_required = True
             targets.add("unit")
-            continue
-
-        if path.startswith("configs/"):
-            targets.add("contract")
             continue
 
         if path.startswith("src/") and not path.startswith(FRONTEND_PREFIX):

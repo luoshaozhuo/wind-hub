@@ -20,19 +20,16 @@ _READ_METHODS = frozenset(
         "GetServiceInfo",
         "GetServiceStatus",
         "GetCapabilities",
-        "GetConfigSnapshot",
         "GetMetrics",
         "GetEvents",
         "Diagnose",
     }
 )
-_LIFECYCLE_METHODS = frozenset({"StartGeneration", "StopGeneration"})
+_LIFECYCLE_METHODS = frozenset({"StartGeneration", "StopGeneration", "ReloadConfig"})
 _UPDATE_METHODS = frozenset(
     {
         "UpdateVariables",
         "GetInputExecution",
-        "PushConfigSnapshot",
-        "ApplyConfigSnapshot",
     }
 )
 
@@ -75,9 +72,6 @@ class GeneratorAuthorization(grpc.aio.ServerInterceptor):
         ) -> Any:
             if not required:
                 await context.abort(grpc.StatusCode.PERMISSION_DENIED, "unknown method")
-                raise RuntimeError("gRPC abort unexpectedly returned")
-            if not context.peer().startswith(("ipv4:127.0.0.1:", "ipv6:[::1]:")):
-                await context.abort(grpc.StatusCode.PERMISSION_DENIED, "loopback only")
                 raise RuntimeError("gRPC abort unexpectedly returned")
             metadata = context.invocation_metadata()
             supplied = (

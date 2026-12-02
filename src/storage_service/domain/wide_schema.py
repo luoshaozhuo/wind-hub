@@ -1,4 +1,4 @@
-"""Deterministic device-wide TDengine schema planning from exact point versions.
+"""Deterministic device-wide TDengine schemas from immutable PointTable content hashes.
 
 This module constructs immutable physical manifests, not DDL side effects.
 It does not infer points from received Kafka values.
@@ -17,7 +17,7 @@ _SQL_TYPE = re.compile(
     r"(?:BOOL|FLOAT|DOUBLE|(?:TINYINT|SMALLINT|INT|BIGINT)(?: UNSIGNED)?)"
     r"|(?:VARCHAR|VARBINARY)\([1-9][0-9]*\)"
 )
-_VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
+_SEMANTIC_ID = re.compile(r"pt_[0-9a-f]{64}")
 _SAFE = re.compile(r"[^a-z0-9_]+")
 
 _FIXED_WIDTHS = {
@@ -75,7 +75,6 @@ class PhysicalColumn:
 @dataclass(frozen=True, slots=True)
 class WideSchema:
     point_table_id: str
-    point_table_version: str
     data_level: WideDataLevel
     columns: tuple[PhysicalColumn, ...]
     quality_bytes: int
@@ -91,14 +90,13 @@ class WideSchema:
         cls,
         *,
         point_table_id: str,
-        point_table_version: str,
         data_level: WideDataLevel,
         points: tuple[PhysicalPoint, ...],
         max_row_bytes: int,
     ) -> WideSchema:
         """Make a complete schema independently of initial observed values."""
-        if not point_table_id or not _VERSION.fullmatch(point_table_version):
-            raise ValueError("exact PointTable identity and semantic version required")
+        if _SEMANTIC_ID.fullmatch(point_table_id) is None:
+            raise ValueError("exact PointTable content hash identity required")
         if not points or len({point.point_id for point in points}) != len(points):
             raise ValueError("physical PointTable must have unique nonempty point IDs")
         if any(not point.point_id for point in points):
@@ -109,10 +107,7 @@ class WideSchema:
         columns = tuple(
             PhysicalColumn(
                 point_id=point.point_id,
-                column_name=(
-                    f"{_name('p', point.point_id, point_table_id, data_level.value)}"
-                    f"_v{point_table_version.replace('.', '_')}"
-                ),
+                column_name=_name("p", point.point_id, point_table_id, data_level.value),
                 sql_type=point.sql_type,
             )
             for point in ordered
@@ -130,14 +125,12 @@ class WideSchema:
             "point_table_id:VARCHAR(192),data_level:TINYINT,"
             "schema_fingerprint:VARCHAR(64)",
             point_table_id,
-            point_table_version,
             data_level.value,
             *(f"{c.column_name}:{c.sql_type}" for c in columns),
             f"quality:VARBINARY({quality_bytes}):2bit-lowfirst",
         )
         return cls(
             point_table_id=point_table_id,
-            point_table_version=point_table_version,
             data_level=data_level,
             columns=columns,
             quality_bytes=quality_bytes,
@@ -149,7 +142,6 @@ class WideSchema:
         return _name(
             "st",
             self.point_table_id,
-            self.point_table_version,
             self.data_level.value,
             self.fingerprint,
         )

@@ -1,0 +1,161 @@
+"""Build one offline-oriented release bundle from a pinned self-owned image.
+
+The bundle contains no third-party images or credentials. The caller supplies
+the Ubuntu .deb dependency closure if a completely offline host is targeted.
+Image export and the final directory rename are fail-closed operations.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
+
+
+_ROOT = Path(__file__).resolve().parents[1]
+_DEPLOY = _ROOT / "deploy"
+_FILES = (
+    "compose.yaml",
+    "configuration.yaml",
+    "cli.yaml",
+    "env.example",
+    "windhub_configuration.sqlite3",
+    "USAGE.txt",
+)
+_DIGEST = re.compile(r"^[a-zA-Z0-9_.:/-]+@sha256:[0-9a-f]{64}$")
+
+
+def _file_digest(path: Path) -> str:
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def _copy_regular(source: Path, destination: Path) -> None:
+    if source.is_symlink() or not source.is_file():
+        raise ValueError(f"required release source is not a regular file: {source}")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(source, destination)
+    destination.chmod(0o644)
+
+
+def _docker_image_ref(image: str) -> str:
+    if _DIGEST.fullmatch(image) is None:
+        raise ValueError("release image must be pinned as repository@sha256:<64hex>")
+    result = subprocess.run(
+        ["docker", "image", "inspect", "--format", "{{.Id}}", image],
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    resolved = result.stdout.strip()
+    if re.fullmatch(r"sha256:[0-9a-f]{64}", resolved) is None:
+        raise ValueError("Docker image inspection did not return a canonical digest")
+    return resolved
+
+
+def build_release(
+    image: str, destination: Path, *, ubuntu_packages: Path | None,
+) -> Path:
+    """Export one complete release tree without overwriting prior releases."""
+    resolved = _docker_image_ref(image)
+    absolute = destination.absolute()
+    if absolute.exists() or absolute.is_symlink():
+        raise FileExistsError("refusing to overwrite existing release directory")
+    if absolute.parent.is_symlink():
+        raise ValueError("release parent must not be a symlink")
+    absolute.parent.mkdir(parents=True, exist_ok=True)
+    if ubuntu_packages is not None:
+        if not ubuntu_packages.is_dir() or ubuntu_packages.is_symlink():
+            raise ValueError("Ubuntu package dependency closure directory is invalid")
+        packages = sorted(ubuntu_packages.glob("*.deb"))
+        if not packages or any(not path.is_file() or path.is_symlink() for path in packages):
+            raise ValueError("Ubuntu offline installation requires regular .deb packages")
+    else:
+        packages = []
+    with tempfile.TemporaryDirectory(
+        prefix=".windhub-release-", dir=absolute.parent
+    ) as temporary:
+        stage = Path(temporary)
+        deploy = stage / "deploy"
+        for name in _FILES:
+            _copy_regular(_DEPLOY / name, deploy / name)
+        if not shutil.which("docker"):
+            raise RuntimeError("Docker CLI must be installed on the release builder")
+        archive = stage / "images" / "wind-hub.tar"
+        archive.parent.mkdir(parents=True)
+        with archive.open("xb") as image_file:
+            subprocess.run(
+                ["docker", "save", image],
+                check=True,
+                stdout=image_file,
+                timeout=1800,
+            )
+            image_file.flush()
+            os.fsync(image_file.fileno())
+        if archive.stat().st_size < 1024:
+            raise RuntimeError("Docker save did not export a complete image")
+        for package in packages:
+            _copy_regular(package, stage / "ubuntu-debs" / package.name)
+        files = sorted(
+            file for file in stage.rglob("*") if file.is_file()
+        )
+        entries = [
+            {
+                "path": file.relative_to(stage).as_posix(),
+                "size": file.stat().st_size,
+                "sha256": _file_digest(file),
+            }
+            for file in files
+        ]
+        manifest = {
+            "schema_version": "1.0.0",
+            "self_image": image,
+            "image_id": resolved,
+            "ubuntu_packages_included": bool(packages),
+            "third_party_images_included": False,
+            "files": entries,
+        }
+        payload = json.dumps(
+            manifest, ensure_ascii=False, sort_keys=True, indent=2
+        ).encode("utf-8")
+        manifest_path = stage / "manifest.json"
+        with manifest_path.open("xb") as target:
+            target.write(payload)
+            target.flush()
+            os.fsync(target.fileno())
+        os.chmod(stage, 0o755)
+        os.replace(stage, absolute)
+    return absolute
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--image", required=True)
+    parser.add_argument(
+        "--destination", type=Path, default=_ROOT / "release",
+    )
+    parser.add_argument(
+        "--ubuntu-packages", type=Path,
+        help="complete pre-fetched Ubuntu Docker .deb dependency closure",
+    )
+    args = parser.parse_args()
+    try:
+        output = build_release(
+            args.image, args.destination, ubuntu_packages=args.ubuntu_packages
+        )
+    except (ValueError, FileExistsError, RuntimeError, OSError, subprocess.SubprocessError) as exc:
+        parser.error(str(exc))
+        return 2
+    print(f"Release: {output}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

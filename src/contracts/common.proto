@@ -43,58 +43,43 @@ message DiagnosticStage {
 message GetServiceInfoResponse {
   string service_id = 1; string process_role = 2; string software_version = 3;
   string contract_version = 4; google.protobuf.Timestamp started_at = 5;
+  string runtime_instance_id = 6;
+}
+enum RuntimeState {
+  RUNTIME_STATE_UNSPECIFIED = 0;
+  RUNTIME_STARTING = 1;
+  RUNTIME_READY = 2;
+  RUNTIME_DEGRADED = 3;
+  RUNTIME_DISABLED = 4;
+  RUNTIME_FAILED = 5;
+  RUNTIME_STOPPING = 6;
+}
+enum ReloadResult {
+  RELOAD_RESULT_UNSPECIFIED = 0;
+  RELOAD_APPLIED = 1;
+  RELOAD_UNCHANGED = 2;
+  RELOAD_FAILED = 3;
+  RELOAD_RESTART_REQUIRED = 4;
 }
 message DependencyHealth {
   string name = 1; string health = 2; string detail = 3;
+  google.protobuf.Timestamp observed_at = 4;
+  string dependency_type = 5;
 }
 message GetServiceStatusResponse {
   string health = 1; repeated DependencyHealth dependencies = 2;
   google.protobuf.Timestamp observed_at = 3;
-  string target_revision = 4; string active_revision = 5;
+  reserved 4, 5;
+  RuntimeState runtime_state = 6;
+  uint64 config_revision = 7;
+  string config_hash = 8;
+  google.protobuf.Timestamp config_loaded_at = 9;
+  ReloadResult last_reload_result = 10;
+  string last_reload_message = 11;
 }
 message GetCapabilitiesResponse {
   repeated string rpc_names = 1; repeated string protocols = 2;
   repeated string features = 3;
-}
-enum SnapshotScope {
-  SNAPSHOT_SCOPE_UNSPECIFIED = 0;
-  SNAPSHOT_SCOPE_DISK = 1;
-  SNAPSHOT_SCOPE_RUNTIME = 2;
-  SNAPSHOT_SCOPE_CANDIDATE = 3;
-}
-message SnapshotFile {
-  string relative_path = 1; bytes content = 2; uint64 size_bytes = 3;
-  string sha256 = 4;
-}
-message ValidationIssue {
-  string path = 1; string code = 2; string message = 3;
-}
-message ApplicationResult {
-  string object_id = 1; string status = 2; string error_code = 3;
-  string message = 4;
-}
-message GetConfigSnapshotRequest {
-  SnapshotScope scope = 1; string candidate_id = 2;
-}
-message GetConfigSnapshotResponse {
-  string snapshot_id = 1; string revision = 2; repeated SnapshotFile files = 3;
-  repeated ValidationIssue validation = 4; string application_id = 5;
-  repeated ApplicationResult apply_results = 6; string last_error = 7;
-}
-message PushConfigSnapshotRequest {
-  repeated SnapshotFile files = 1; string expected_revision = 2;
-}
-message PushConfigSnapshotResponse {
-  string candidate_id = 1; bool valid = 2;
-  repeated ValidationIssue validation = 3; string base_revision = 4;
-}
-message ApplyConfigSnapshotRequest {
-  string candidate_id = 1; string expected_revision = 2;
-}
-message ApplyConfigSnapshotResponse {
-  string file_commit = 1; repeated ApplicationResult apply_results = 2;
-  string effective_revision = 3; bool restart_required = 4;
-  string application_id = 5;
 }
 message GetMetricsRequest { string scope = 1; uint64 window_ms = 2; }
 message Metric {
@@ -127,9 +112,6 @@ service CommonService {
   rpc GetServiceInfo(Empty) returns (GetServiceInfoResponse);
   rpc GetServiceStatus(Empty) returns (GetServiceStatusResponse);
   rpc GetCapabilities(Empty) returns (GetCapabilitiesResponse);
-  rpc GetConfigSnapshot(GetConfigSnapshotRequest) returns (GetConfigSnapshotResponse);
-  rpc PushConfigSnapshot(PushConfigSnapshotRequest) returns (PushConfigSnapshotResponse);
-  rpc ApplyConfigSnapshot(ApplyConfigSnapshotRequest) returns (ApplyConfigSnapshotResponse);
   rpc GetMetrics(GetMetricsRequest) returns (GetMetricsResponse);
   rpc GetEvents(GetEventsRequest) returns (GetEventsResponse);
   rpc Diagnose(DiagnoseRequest) returns (DiagnoseResponse);

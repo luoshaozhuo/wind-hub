@@ -1,0 +1,7 @@
+schema_version: "1.0.0"
+file_version: "1.0.0"
+configuration:
+  endpoint: "configuration:50051"
+docker:
+  compose_file: "/srv/wind-hub/deploy/compose.yaml"
+  project: "windhub-business"

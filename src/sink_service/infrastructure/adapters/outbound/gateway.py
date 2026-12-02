@@ -14,7 +14,6 @@ from contracts import industrial_gateway_pb2_grpc as gateway_rpc
 from contracts.scalar_codec import encode_scalar
 from sink_service.application.delivery_point import DeliveryPoint
 from sink_service.application.realtime import BatchOutcome
-from sink_service.domain.config import ConfigurationError
 
 logger = logging.getLogger(__name__)
 
@@ -50,7 +49,7 @@ class GatewayOutput:
         self._max_batch = max_batch_size
         token = os.environ.get("WIND_HUB_GATEWAY_SINK_TOKEN", "")
         if token and (len(token) < 32 or token.strip() != token):
-            raise ConfigurationError("Gateway Sink token is invalid")
+            raise ValueError("Gateway Sink token is invalid")
         self._metadata = (("authorization", f"Bearer {token}"),) if token else ()
         self._channel: grpc.aio.Channel | None = None
         self._client: gateway_rpc.IndustrialGatewayServiceAsyncStub | None = None
@@ -62,7 +61,7 @@ class GatewayOutput:
         if self._client is not None:
             return
         if not self._variable_ids:
-            raise ConfigurationError("Gateway requires at least one mapped variable")
+            raise ValueError("Gateway requires at least one mapped variable")
         channel = grpc.aio.insecure_channel(self._endpoint)
         self._channel = channel
         self._client = gateway_rpc.IndustrialGatewayServiceStub(channel)
@@ -70,7 +69,7 @@ class GatewayOutput:
             response = await self._claim("ACQUIRE", "", self._lease_ms)
             if not response.accepted or not response.lease_token:
                 detail = response.error_code or "missing lease token"
-                raise ConfigurationError(f"Gateway denied the initial target lease: {detail}")
+                raise ValueError(f"Gateway denied the initial target lease: {detail}")
             self._lease_token = response.lease_token
             self._unhealthy = False
             self._renew_task = asyncio.create_task(self._renew(), name="sink:gateway-lease")

@@ -17,7 +17,6 @@ from sink_service.application.latency_window import LatencyWindow
 from sink_service.application.ports.reliable import ReliableMessagePort
 from sink_service.application.realtime import BatchOutcome
 from sink_service.application.reliable_policy import classify_settlement, select_reliable
-from sink_service.domain.config import ValidatedSnapshot
 
 logger = logging.getLogger(__name__)
 
@@ -26,7 +25,10 @@ class ReliableDeliveryEngine:
     """One Delivery owns source acknowledgement, retries, DLQ and target settlement."""
 
     _definition: DeliveryDefinition
-    _snapshot: ValidatedSnapshot
+    _selector: dict[str, Any]
+    _reliable: dict[str, Any]
+    _nats: dict[str, Any]
+    _config_hash: str
     _stop: asyncio.Event
     _adapter: Any
     _kafka_target: bool
@@ -102,7 +104,7 @@ class ReliableDeliveryEngine:
     ) -> None:
         """Keep the source consumer lease alive during slow durable DLQ transfer."""
         transfer = asyncio.create_task(self._dead_letter(message, reason, sample=sample))
-        interval = max(0.5, self._snapshot.service["reliable"]["ack_wait_seconds"] / 3)
+        interval = max(0.5, self._reliable["ack_wait_seconds"] / 3)
         while not transfer.done():
             try:
                 await asyncio.wait_for(asyncio.shield(transfer), timeout=interval)
@@ -125,7 +127,7 @@ class ReliableDeliveryEngine:
             # Avoid a separate scheduled task on the high-rate hot path.
             return await self._encode_kafka_wide(batch, items)
         task = asyncio.create_task(self._encode_kafka_wide(batch, items))
-        interval = max(0.5, self._snapshot.service["reliable"]["ack_wait_seconds"] / 3)
+        interval = max(0.5, self._reliable["ack_wait_seconds"] / 3)
         try:
             while not task.done():
                 try:
@@ -159,13 +161,10 @@ class ReliableDeliveryEngine:
                 result: BatchOutcome = await self._adapter.write_batch(samples)
             else:
                 result = await self._adapter.write_encoded_batch(samples, key=key, stripe=stripe)
-            if result.error == "Sink I/O result uncertain; waiting for settlement":
-                settled = await self._adapter.settle()
-                return settled if settled is not None else result
             return result
 
         task = asyncio.create_task(native_write())
-        interval = max(0.5, self._snapshot.service["reliable"]["ack_wait_seconds"] / 3)
+        interval = max(0.5, self._reliable["ack_wait_seconds"] / 3)
         progress_error: Exception | None = None
         while not task.done():
             try:
@@ -195,7 +194,7 @@ class ReliableDeliveryEngine:
 
     async def _deliver_batch(self, message: ReliableMessagePort, batch: SampleBatch) -> bool:
         """Return true only after all matched points reach a durable terminal state."""
-        selector = self._snapshot.deliveries[self._definition.delivery_id]["source"]
+        selector = self._selector
         try:
             selection = select_reliable(batch, selector, kafka=self._kafka_target)
         except ValueError as exc:
@@ -257,6 +256,12 @@ class ReliableDeliveryEngine:
                 encode_started = time.monotonic()
                 try:
                     payloads = await self._encode_with_heartbeat(message, batch, chunk_items)
+                except ValueError as exc:
+                    # An invalid immutable mapping or scalar is a permanent
+                    # source error. Only a confirmed DLQ publication permits ACK.
+                    await self._dlq_with_heartbeat(message, str(exc))
+                    self.rejected_batches_total += 1
+                    return True
                 finally:
                     self.reliable_encode_seconds_total += time.monotonic() - encode_started
                     self.reliable_encode_operations_total += 1
@@ -327,7 +332,7 @@ class ReliableDeliveryEngine:
 
     async def _run(self) -> None:
         """Process one durable source batch at a time; never ACK partial results."""
-        config = self._snapshot.service["reliable"]
+        config = self._reliable
         base_backoff = config["retry_base_ms"] / 1000
         max_backoff = config["retry_max_ms"] / 1000
         backoff = base_backoff
@@ -362,8 +367,8 @@ class ReliableDeliveryEngine:
                         message.data,
                         mode="reliable",
                         subject=message.subject,
-                        max_samples=self._snapshot.service["nats"]["max_samples_per_batch"],
-                        max_bytes=self._snapshot.service["nats"]["max_batch_bytes"],
+                        max_samples=self._nats["max_samples_per_batch"],
+                        max_bytes=self._nats["max_batch_bytes"],
                     )
                 except (ValueError, UnicodeError) as exc:
                     self.rejected_batches_total += 1
@@ -420,7 +425,7 @@ class ReliableDeliveryEngine:
                             "Reliable zero-match ACK delivery=%s revision=%s reason=%s "
                             "batch_values=%d",
                             self._definition.delivery_id,
-                            self._snapshot.revision,
+                            self._config_hash,
                             self._pending_filter_reason,
                             len(batch.samples),
                         )

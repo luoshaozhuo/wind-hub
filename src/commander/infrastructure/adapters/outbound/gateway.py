@@ -12,6 +12,7 @@ from google.protobuf.timestamp_pb2 import Timestamp
 
 from commander.application.settings import SimulationGatewayTarget
 from commander.domain.command import AcceptedCommand
+from core.infrastructure.service_endpoint import validate_service_endpoint
 from contracts import common_pb2
 from contracts import industrial_gateway_pb2 as gateway
 from contracts import industrial_gateway_pb2_grpc as gateway_rpc
@@ -58,14 +59,7 @@ class GatewaySimulationSession:
     async def connect(self) -> None:
         if self._client is not None:
             return
-        host, separator, port = self._target.endpoint.rpartition(":")
-        if (
-            not separator
-            or host not in {"127.0.0.1", "localhost", "::1"}
-            or not port.isdecimal()
-            or not 1 <= int(port) <= 65535
-        ):
-            raise ValueError("simulation Gateway must use a loopback endpoint")
+        validate_service_endpoint(self._target.endpoint)
         token = os.environ.get(self._target.token_env, "")
         if len(token) < 32 or not token.isascii() or any(not 33 <= ord(ch) <= 126 for ch in token):
             raise ValueError("simulation Gateway token is missing or invalid")

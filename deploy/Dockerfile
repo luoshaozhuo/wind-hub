@@ -1,5 +1,7 @@
 # Shared OCI image for wind-hub business services and CLI.
 # No service configuration, credentials or mutable runtime state is baked in.
+FROM docker:cli AS docker-client
+
 FROM python:3.11-slim AS locked-requirements
 
 ENV PIP_NO_CACHE_DIR=0 \
@@ -13,6 +15,15 @@ RUN --mount=type=cache,target=/root/.cache/pip \
 RUN poetry export --only main --extras all --format requirements.txt \
     --output /tmp/requirements.txt
 
+FROM python:3.11-slim AS contract-bindings
+
+WORKDIR /opt/wind-hub
+COPY scripts/generate_rpc.py ./scripts/generate_rpc.py
+COPY src/contracts ./src/contracts
+RUN --mount=type=cache,target=/root/.cache/pip \
+    python -m pip install grpcio-tools==1.81.1 mypy-protobuf==5.1.0 \
+    && python scripts/generate_rpc.py
+
 FROM python:3.11-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -24,12 +35,18 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /opt/wind-hub
 COPY src ./src
+COPY --from=contract-bindings /opt/wind-hub/src/contracts ./src/contracts
+# Go-based Docker CLI and Compose plugin for the isolated CLI role.
+COPY --from=docker-client /usr/local/bin/docker /usr/local/bin/docker
+COPY --from=docker-client /usr/local/lib/docker/cli-plugins/docker-compose /usr/local/lib/docker/cli-plugins/docker-compose
 COPY --from=locked-requirements /tmp/requirements.txt /tmp/requirements.txt
 RUN --mount=type=cache,target=/root/.cache/pip \
     python -m pip install --require-hashes -r /tmp/requirements.txt \
     && rm /tmp/requirements.txt \
-    && mkdir -p /var/lib/wind-hub \
-    && chown 65532:65532 /var/lib/wind-hub
+    && mkdir -p /app/bootstrap /app/data/configuration /app/data/collector \
+        /app/data/sink /app/data/storage /app/data/commander \
+        /app/data/data-generator /opt/wind-hub/deploy \
+    && chown -R 65532:65532 /app/data
 
 USER 65532:65532
-ENTRYPOINT ["python", "-m"]
+ENTRYPOINT ["python", "-m", "cli.entrypoint"]

@@ -1,4 +1,0 @@
-......                                                                   [100%]Task was destroyed but it is pending!
-task: <Task pending name='commander:audit' coro=<AuditDelivery._run() running at /home/luosh/wind-hub/src/commander/application/audit.py:128> wait_for=<Future pending cb=[Task.task_wakeup()]>>
-
-6 passed in 55.76s

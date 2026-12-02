@@ -1,3 +1,0 @@
-/api/config/listFcPoints ERROR JSONDecodeError Expecting value: line 1 column 1 (char 0)
-/api/config/listFpPoints ERROR JSONDecodeError Expecting value: line 1 column 1 (char 0)
-/api/config/getRunMode ERROR JSONDecodeError Expecting value: line 1 column 1 (char 0)

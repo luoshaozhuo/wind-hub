@@ -15,16 +15,17 @@ CONTRACTS_ROOT = SRC_ROOT / "contracts"
 
 PROTO_FILES = (
     "contracts/common.proto",
+    "contracts/configuration.proto",
+    "contracts/service_config_control.proto",
     "contracts/collector.proto",
     "contracts/commander.proto",
     "contracts/sink_service.proto",
     "contracts/industrial_gateway.proto",
     "contracts/data_generator.proto",
-    "contracts/configuration_repository.proto",
     "contracts/storage_service.proto",
 )
 
-RETIRED_PROTO_NAMES = ("collector_v2", "sink", "gateway")
+RETIRED_PROTO_NAMES = ("collector_v2", "sink", "gateway", "configuration_repository")
 GENERATED_SUFFIXES = (
     "_pb2.py",
     "_pb2.pyi",

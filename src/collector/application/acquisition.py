@@ -8,7 +8,7 @@ import inspect
 import logging
 import time
 from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any, TypeVar
 
@@ -23,6 +23,7 @@ from core.application import (
     validate_read_many_results,
 )
 from core.domain import Device, PointAccess, PointTable
+from core.application.runtime_reload import RestartRequired
 
 from .ports.acquisition import MetricsSubjectPort, SampleSink
 from .telemetry import CollectorTelemetry
@@ -513,18 +514,18 @@ class CollectorAcquisition:
         self._metrics_subject = metrics_subject
         self._factory = factory
         self._sink = sink
-        self._workers: dict[str, DeviceWorker] = {}
-        self._errors: dict[str, str] = {}
-        self._stopping: dict[str, asyncio.Task[None]] = {}
+        self._workers: dict[tuple[str, str], DeviceWorker] = {}
+        self._errors: dict[tuple[str, str], str] = {}
+        self._stopping: dict[tuple[str, str], asyncio.Task[None]] = {}
         self._shutdown_timeout = 10.0
         self._lock = asyncio.Lock()
 
     @property
-    def workers(self) -> dict[str, DeviceWorker]:
+    def workers(self) -> dict[tuple[str, str], DeviceWorker]:
         return dict(self._workers)
 
     @property
-    def errors(self) -> dict[str, str]:
+    def errors(self) -> dict[tuple[str, str], str]:
         return dict(self._errors)
 
     async def start(self, plan: AcquisitionPlan, revision: str = "") -> None:
@@ -533,17 +534,21 @@ class CollectorAcquisition:
             errors = await self.reconfigure(plan, revision=revision)
             if errors and self._telemetry is not None:
                 for key, message in errors.items():
-                    self._telemetry.event("ERROR", key, "DEVICE_STARTUP_FAILED", message)
+                    self._telemetry.event(
+                        "ERROR", f"{key[0]}/{key[1]}", "DEVICE_STARTUP_FAILED", message
+                    )
         except BaseException:
             await self.stop()
             raise
 
-    async def reconfigure(self, plan: AcquisitionPlan, *, revision: str = "") -> dict[str, str]:
+    async def reconfigure(
+        self, plan: AcquisitionPlan, *, revision: str = ""
+    ) -> dict[tuple[str, str], str]:
         """Apply independent device changes and retain failed objects for retry."""
         async with self._lock:
             self._shutdown_timeout = plan.shutdown_timeout
-            desired = {str(item.device.device_id): item for item in plan.devices}
-            errors: dict[str, str] = {}
+            desired = {(str(item.device.device_id), item.task_id): item for item in plan.devices}
+            errors: dict[tuple[str, str], str] = {}
             for key, worker in tuple(self._workers.items()):
                 if desired.get(key) != worker.plan:
                     task = self._stopping.get(key)
@@ -564,7 +569,7 @@ class CollectorAcquisition:
                         if self._telemetry is not None:
                             self._telemetry.event(
                                 "ERROR",
-                                key,
+                                f"{key[0]}/{key[1]}",
                                 "UNSETTLED_IO",
                                 "device stop exceeded configured deadline",
                             )
@@ -611,6 +616,49 @@ class CollectorAcquisition:
             self._errors = errors
             return dict(errors)
 
+    async def switch_task_state(self, plan: AcquisitionPlan, *, revision: str) -> None:
+        """Atomically apply Task enable changes and safe polling intervals.
+
+        Changes affecting device membership, point mapping, interval, connection
+        or active publisher resources require a process restart. No live worker
+        is modified until the complete plan has been validated.
+        """
+        async with self._lock:
+            candidate = {(str(item.device.device_id), item.task_id): item for item in plan.devices}
+            if len(candidate) != len(plan.devices) or set(candidate) != set(self._workers):
+                raise RestartRequired("Collector device membership changed")
+            if (
+                plan.read_timeout <= 0 or plan.connect_timeout <= 0
+                or plan.watchdog_interval <= 0 or plan.shutdown_timeout <= 0
+            ):
+                raise ValueError("invalid Collector runtime timeout")
+            updates = []
+            for identity, worker in sorted(self._workers.items()):
+                desired = candidate[identity]
+                # A polling interval can be updated between scheduling slots
+                # without creating a second protocol session or read operation.
+                if worker.plan.mode == "poll" and desired.mode == "poll":
+                    unchanged = replace(
+                        worker.plan,
+                        desired_state=desired.desired_state,
+                        interval=desired.interval,
+                    )
+                else:
+                    unchanged = replace(
+                        worker.plan, desired_state=desired.desired_state
+                    )
+                if unchanged != desired:
+                    raise RestartRequired(
+                        f"Collector Task/Device {identity} requires resource restart"
+                    )
+                updates.append((worker, desired))
+            # Atomic in the event loop: no await between individual updates.
+            for worker, desired in updates:
+                worker.plan = desired
+                worker.desired_state = desired.desired_state
+                worker.applied_revision = revision
+                worker._wake.set()
+
     async def stop(self) -> None:
         """Attempt every device stop concurrently, without abandoning blocked I/O."""
         async with self._lock:
@@ -620,7 +668,7 @@ class CollectorAcquisition:
             tasks = set(self._stopping.values())
             pending: set[asyncio.Task[None]] = set()
             failures: list[str] = []
-            failed_keys: set[str] = set()
+            failed_keys: set[tuple[str, str]] = set()
             if tasks:
                 done, pending = await asyncio.wait(tasks, timeout=self._shutdown_timeout)
                 for task in done:

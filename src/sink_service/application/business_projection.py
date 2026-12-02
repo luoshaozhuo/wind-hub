@@ -8,7 +8,6 @@ from math import isfinite
 from core.domain import BusinessPoint, BusinessPointId, PointTable
 from core.domain.point import engineering_value
 from core.domain.unit import convert_value
-from sink_service.domain.config import ConfigurationError
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,10 +32,10 @@ class HistoricalPointTable:
     def project(self, point_id: str, value: float | int | bool | str | None) -> BusinessValue:
         point = self.table.points.get(point_id)
         if point is None:
-            raise ConfigurationError(f"unknown point in historical PointTable: {point_id}")
+            raise ValueError(f"unknown point in historical PointTable: {point_id}")
         business = self.business_points.get(point.business_point_id)
         if business is None:
-            raise ConfigurationError("missing pinned BusinessPoint")
+            raise ValueError("missing pinned BusinessPoint")
         if value is None:
             return BusinessValue(
                 str(business.business_point_id), business.standard_unit.unit_id, None
@@ -65,7 +64,7 @@ class HistoricalPointTable:
                     converted = engineering
             result = business.coerce(converted)
         except (ValueError, TypeError, OverflowError) as exc:
-            raise ConfigurationError(f"business conversion failed for {point_id}: {exc}") from exc
+            raise ValueError(f"business conversion failed for {point_id}: {exc}") from exc
         return BusinessValue(
             str(business.business_point_id), business.standard_unit.unit_id, result
         )

@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 
 from data_generator.domain.model import GeneratorError
-from data_generator.domain.scenario import Settings
+from data_generator.application.current_settings import CurrentGeneratorSettings
 
 
 class JsonlRecordWriter:
@@ -18,7 +18,7 @@ class JsonlRecordWriter:
             stream.write(json.dumps(payload, ensure_ascii=False, allow_nan=False) + "\n")
 
     async def append(
-        self, settings: Settings, generation_id: str, payload: dict[str, object]
+        self, settings: CurrentGeneratorSettings, generation_id: str, payload: dict[str, object]
     ) -> None:
         options = settings.service.get("recording", {})
         base = settings.root.parent.resolve()

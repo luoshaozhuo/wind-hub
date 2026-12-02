@@ -9,14 +9,13 @@ import os
 import re
 import sqlite3
 import threading
-from collections.abc import Iterable
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from types import TracebackType
 from typing import BinaryIO, Literal, Self
 
-from storage_service.application.config import DeviceBinding, DeviceModel
+from core.configuration.semantic_archive import SemanticBinding
 from storage_service.domain.errors import WideTableNotCreatedError
 from storage_service.domain.tasks import TaskRecord
 
@@ -91,7 +90,7 @@ class MetadataStore:
     @staticmethod
     def _create_schema(connection: sqlite3.Connection) -> None:
         version = connection.execute("PRAGMA user_version").fetchone()
-        if version is None or version[0] not in (0, 1, 2):
+        if version is None or version[0] not in (0, 3):
             raise MetadataConflictError("unsupported SQLite metadata schema")
         connection.executescript(
             """
@@ -135,20 +134,14 @@ class MetadataStore:
             );
             CREATE TABLE IF NOT EXISTS semantic_pins (
                 point_table_id TEXT PRIMARY KEY,
-                config_id TEXT NOT NULL,
-                version_id TEXT NOT NULL,
-                business_config_id TEXT NOT NULL DEFAULT '',
-                business_version_id TEXT NOT NULL DEFAULT ''
+                semantic_sha256 TEXT NOT NULL
             );
             CREATE TABLE IF NOT EXISTS device_binding_pins (
                 wind_farm_id TEXT NOT NULL,
                 device_id TEXT NOT NULL,
+                device_config_id TEXT NOT NULL,
                 point_table_id TEXT NOT NULL,
-                device_version_id TEXT NOT NULL,
-                binding_json TEXT NOT NULL,
-                PRIMARY KEY (
-                    wind_farm_id, device_id, point_table_id, device_version_id
-                )
+                PRIMARY KEY (wind_farm_id, device_id, device_config_id)
             );
             CREATE TABLE IF NOT EXISTS retry_requests (
                 request_id TEXT PRIMARY KEY,
@@ -156,7 +149,7 @@ class MetadataStore:
                 partition_id INTEGER NOT NULL,
                 offset_id INTEGER NOT NULL
             );
-            PRAGMA user_version=2;
+            PRAGMA user_version=3;
             """
         )
         expected = {
@@ -180,6 +173,24 @@ class MetadataStore:
             raise MetadataConflictError(
                 "existing Storage metadata schema requires an explicit migration"
             )
+        for table, columns in (
+            ("semantic_pins", {"point_table_id", "semantic_sha256"}),
+            (
+                "device_binding_pins",
+                {"wind_farm_id", "device_id", "device_config_id", "point_table_id"},
+            ),
+        ):
+            present = {
+                str(row[1]) for row in connection.execute(
+                    f"PRAGMA table_info({table})"
+                )
+            }
+            if present != columns:
+                raise MetadataConflictError(
+                    f"Storage {table} uses the retired YAML semantic schema; "
+                    "explicit offline metadata migration is required"
+                )
+
 
     def _db(self) -> sqlite3.Connection:
         if self._connection is None:
@@ -498,135 +509,71 @@ class MetadataStore:
             result.append(ObjectRegistration(name, digest, identity_json, schema, state))
         return tuple(result)
 
-    def register_semantic_pins(
-        self,
-        *,
-        point_table_versions: dict[str, tuple[str, str]],
-        business_points_pin: tuple[str, str] | None,
-        device_bindings: Iterable[DeviceBinding] = (),
-    ) -> None:
-        """Never rebind a historical sample identity to another YAML closure."""
+    def register_semantic_binding(self, binding: SemanticBinding) -> None:
+        """Persist exact immutable source identity before any Kafka acceptance."""
+        semantic_id = binding.point_table_id
+        device_id = binding.device_config_id
+        if not semantic_id.startswith("pt_") or not device_id.startswith("dev_"):
+            raise MetadataConflictError("semantic binding must be content-addressed")
+        row_key = (
+            binding.device.farm_id,
+            binding.device.device_id,
+            binding.device_config_id,
+        )
         with self._mutex:
             db = self._db()
             db.execute("BEGIN IMMEDIATE")
             try:
-                for full_id, (config_id, version_id) in point_table_versions.items():
-                    business_id, business_version = business_points_pin or ("", "")
-                    identity = (
-                        config_id,
-                        version_id,
-                        business_id,
-                        business_version,
+                old = db.execute(
+                    "SELECT semantic_sha256 FROM semantic_pins WHERE point_table_id=?",
+                    (semantic_id,),
+                ).fetchone()
+                if old is not None and old[0] != semantic_id[3:]:
+                    raise MetadataConflictError("immutable PointTable binding changed")
+                if old is None:
+                    db.execute(
+                        "INSERT INTO semantic_pins(point_table_id,semantic_sha256) VALUES(?,?)",
+                        (semantic_id, semantic_id[3:]),
                     )
-                    prior = db.execute(
-                        """SELECT config_id, version_id,
-                                  business_config_id, business_version_id
-                           FROM semantic_pins WHERE point_table_id=?""",
-                        (full_id,),
-                    ).fetchone()
-                    if prior is not None and tuple(prior) != identity:
-                        raise MetadataConflictError(
-                            "immutable PointTable semantic closure cannot be rebound"
-                        )
-                    if prior is None:
-                        db.execute(
-                            """INSERT INTO semantic_pins
-                               (point_table_id, config_id, version_id,
-                                business_config_id, business_version_id)
-                               VALUES (?, ?, ?, ?, ?)""",
-                            (full_id, *identity),
-                        )
-                for binding in device_bindings:
-                    table_pin = point_table_versions.get(binding.point_table_id)
-                    if table_pin is None:
-                        existing_pin = db.execute(
-                            """SELECT config_id, version_id FROM semantic_pins
-                               WHERE point_table_id=?""",
-                            (binding.point_table_id,),
-                        ).fetchone()
-                        if existing_pin is None:
-                            raise MetadataConflictError(
-                                "device binding has no durable PointTable identity"
-                            )
-                    identity = (
-                        binding.wind_farm_id,
-                        binding.device_id,
-                        binding.point_table_id,
-                        binding.device_version_id,
+                prior = db.execute(
+                    """SELECT point_table_id FROM device_binding_pins
+                       WHERE wind_farm_id=? AND device_id=? AND device_config_id=?""",
+                    row_key,
+                ).fetchone()
+                if prior is not None and prior[0] != semantic_id:
+                    raise MetadataConflictError("immutable Device binding changed")
+                if prior is None:
+                    db.execute(
+                        """INSERT INTO device_binding_pins(
+                           wind_farm_id,device_id,device_config_id,point_table_id
+                           ) VALUES(?,?,?,?)""",
+                        (*row_key, semantic_id),
                     )
-                    raw = json.dumps(
-                        asdict(binding),
-                        sort_keys=True,
-                        ensure_ascii=False,
-                        separators=(",", ":"),
-                    )
-                    previous = db.execute(
-                        """SELECT binding_json FROM device_binding_pins
-                           WHERE wind_farm_id=? AND device_id=?
-                             AND point_table_id=? AND device_version_id=?""",
-                        identity,
-                    ).fetchone()
-                    if previous is not None and previous[0] != raw:
-                        raise MetadataConflictError("immutable device binding cannot be rebound")
-                    if previous is None:
-                        db.execute(
-                            """INSERT INTO device_binding_pins (
-                               wind_farm_id, device_id, point_table_id,
-                               device_version_id, binding_json
-                               ) VALUES (?, ?, ?, ?, ?)""",
-                            (*identity, raw),
-                        )
                 db.execute("COMMIT")
             except BaseException:
                 db.execute("ROLLBACK")
                 raise
 
-    def list_device_bindings(self) -> tuple[DeviceBinding, ...]:
-        """Recover all pinned historical devices without selecting latest models."""
+    def list_device_bindings(self) -> tuple[tuple[str, str, str, str], ...]:
+        """List immutable Farm/Device/semantic ID tuples for grouped history."""
         with self._mutex:
-            rows = (
-                self._db()
-                .execute(
-                    """SELECT binding_json FROM device_binding_pins
-                   ORDER BY wind_farm_id, device_id, point_table_id,
-                            device_version_id"""
+            return tuple(
+                tuple(row) for row in self._db().execute(
+                    """SELECT wind_farm_id,device_id,device_config_id,point_table_id
+                       FROM device_binding_pins
+                       ORDER BY wind_farm_id,device_id,device_config_id"""
                 )
-                .fetchall()
             )
-        result: list[DeviceBinding] = []
-        for (serialized,) in rows:
-            try:
-                payload = json.loads(serialized)
-                model = DeviceModel(**payload.pop("model"))
-                result.append(DeviceBinding(**payload, model=model))
-            except (TypeError, ValueError, KeyError, AttributeError) as exc:
-                raise MetadataConflictError(
-                    "corrupted immutable historical device binding"
-                ) from exc
-        return tuple(result)
 
-    def list_semantic_pins(
-        self,
-    ) -> dict[str, tuple[tuple[str, str], tuple[str, str] | None]]:
+    def list_semantic_pins(self) -> dict[str, str]:
+        """Only an exact content hash is accepted as a historical identity."""
         with self._mutex:
-            rows = (
-                self._db()
-                .execute(
-                    """SELECT point_table_id, config_id, version_id,
-                          business_config_id, business_version_id
-                   FROM semantic_pins ORDER BY point_table_id"""
+            return {
+                str(key): str(digest)
+                for key, digest in self._db().execute(
+                    "SELECT point_table_id,semantic_sha256 FROM semantic_pins"
                 )
-                .fetchall()
-            )
-        return {
-            str(full_id): (
-                (str(config_id), str(version_id)),
-                (str(business_id), str(business_version))
-                if business_id and business_version
-                else None,
-            )
-            for full_id, config_id, version_id, business_id, business_version in rows
-        }
+            }
 
     def get_task(self, task_id: str, *, kind: str, owner_id: str) -> TaskRecord | None:
         if not task_id or kind not in {"EXPORT", "BACKUP"}:
