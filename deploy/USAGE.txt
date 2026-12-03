@@ -108,3 +108,187 @@ CLI 只管理业务 windhub-business Compose project；Configuration 独立。
 删除业务：docker compose -p windhub-business down；不得默认 down -v。
 Configuration、基础设施、第三方镜像、工业网络和持久卷需独立授权处理。
 任何实际就绪证明以真实 NATS/Kafka/TDengine/DCEMS 联测证据为准。
+
+九、真实 DCEMS 的独立部署与配置（手工验收）
+-----------------------------------------
+DCEMS 属于 third_party/dc-ems 独立 Vendor，不由 windhub-business Compose
+自动启动，禁止修改其源码、数据库结构或许可证验证。先准备 vendor 正式
+发行包（含 MANIFEST.sha256 和配置模板），校验文件摘要及运行环境。
+在 Vendor 发行包的根目录（不是 wind-hub 根目录）依次操作：
+  cp config/env.template .env
+  # 按 Vendor README 填写 DB 密码、证书、镜像/端口等，严禁提交 .env。
+  ./deploy.sh --mode containerized
+  ./status.sh
+Vendor 的 deploy.sh 负责载入包中镜像并配置 dc-ems-server/web/db；其
+部署模式、升级及 DB 初始化详见 third_party/dc-ems/README.md。
+若改为宿主机模式，使用 Vendor 文档的 host-based 方式，不能在同一个
+实例上直接切换两种模式。许可证及机器码必须经合法渠道配置，并确认
+server 实际可用；容器 Running、数据库 SELECT 1 不等于业务已就绪。
+首次部署必须验证 Vendor DB 的真实业务 Schema、账号、SCADA/Heart
+Redis、工业设备/点表以及 G1 的控制通信路径；无初始化资产则记 BLOCKED。
+用独立浏览器登录 Vendor Web，检查登录、查询、写控制和遥测回读。
+不得以伪造 DCEMS、mock 服务或直写 Vendor 数据库替代验收。
+
+十、完整业务配置核对顺序
+-----------------------
+配置的唯一权威是 Configuration Service 的 SQLite，业务模块的启停由
+其 DTO 中 enabled / effective_enabled / Task 引用决定。手工核对顺序：
+  1. meta_*：协议、单位、quantity、datatype、IEC104 类型与原因码；
+  2. pt_*：点表、协议点、业务点、点集合、地址与数据类型映射；
+  3. dev_*：Farm、Group、Device Model 与其点表；
+  4. inst_*：现场设备、IP、协议端口、Sink 目标与扩展、Broker；
+  5. serv_*：Configuration 外的各运行 Service ID、Farm、监听端口与参数；
+  6. task_*：Collector、Delivery、Gateway、Commander、DG 等有效任务；
+  7. views：逐个检查聚合视图的关联、目标设备和地址。
+务必核对：Sink→Redis / Gateway(G1) / Kafka 三路分别存在有效 Delivery；
+Gateway Sink 目标标识使用 Gateway Task ID，而不是 Gateway Service ID；
+Storage 订阅的是有效 Kafka Topic；控制命令实际经 G1→Commander→G2→DG。
+Gateway G1/G2 必须使用不同 Service ID、不同工业网口/网段，
+其 Task 的 listen_host 与 Compose 的工业 IP 一致。
+Config Service 启动引导身份与 SQLite 中 serv_configuration 一致。
+所有配置操作按预期 revision 做 CAS，失败不应造成部分发布。
+
+CLI 的配置管理入口（CLI 容器内或有同版本安装的命令行）：
+  wind-hub config db-info
+  wind-hub config check
+  wind-hub config runtime <service_id> <collector|sink|storage|commander|gateway|data-generator>
+  wind-hub config get --request /path/to/get.json
+  wind-hub config list --request /path/to/list.json
+  wind-hub config view --request /path/to/view.json
+  wind-hub config views --request /path/to/views.json
+  wind-hub config update --request /path/to/update.json
+  wind-hub config export --output /path/to/new-backup.sqlite3
+每个 --request JSON 必须符合当前 protobuf Request Schema；不要直接修改
+运行中的 SQLite，不要覆盖备份文件。配置修改后单独验证
+GetServiceRuntimeConfig、revision/hash，然后对目标服务显式调用：
+  wind-hub config reload <service_id> --endpoint <business-host:port> --token-env <TOKEN_ENV>
+或：
+  wind-hub service reload <service_id> --endpoint <business-host:port> --token-env <TOKEN_ENV>
+确认 APPLIED/UNCHANGED/RESTART_REQUIRED/FAILED 语义。需要重启时，
+必须先排空或隔离可靠队列与未完成控制，不能对真实电厂直接做故障注入。
+
+十一、手工部署完整启动/关闭顺序
+---------------------------
+以下命令都在部署主机的 /srv/wind-hub/deploy 下运行；示例项目名称
+windhub-config / windhub-infra / windhub-business 对应不同管理边界。
+启动前先创建、核验 windhub/device_field/plant_control 三个外部网络，
+确保 .env / Compose 的具体网段和 Service ID 已现场审定。
+  cd /srv/wind-hub/deploy
+  sudo docker compose --env-file .env -p windhub-config -f compose.yaml config --quiet
+  sudo docker compose --env-file .env -p windhub-config -f compose.yaml up -d --no-deps configuration
+  sudo docker compose --env-file .env -p windhub-config -f compose.yaml ps
+以单独基础设施 Project 启动已备好的第三方镜像（不要使用未配置 tag）：
+  sudo docker compose --env-file .env -p windhub-infra -f compose.yaml \
+      --profile infrastructure up -d --no-deps nats kafka redis tdengine
+  sudo docker compose --env-file .env -p windhub-infra -f compose.yaml ps
+检查 NATS JetStream、Kafka KRaft、Topic/ACL、Redis、TDengine 实际
+协议读写/健康，确认 Configuration 的配置与容器 DNS 及网络一致。
+按第九节独立启动 DCEMS Vendor 并确认其许可证和数据库业务可用。
+然后通过 Configuration CRUD 补齐第十节配置，验证 CLI 预检。
+  sudo docker compose --env-file .env -p windhub-business -f compose.yaml config --quiet
+  sudo docker compose --env-file .env -p windhub-business -f compose.yaml \
+      up -d --no-deps data-generator gateway-g2 gateway-g1 \
+          collector-realtime collector-reliable sink storage commander
+  sudo docker compose --env-file .env -p windhub-business -f compose.yaml ps
+逐进程检查日志、GetServiceInfo、GetServiceStatus；不能仅凭 ps 断言 READY。
+业务 CLI 可使用临时容器（完整参数参照第七节）：
+  sudo docker compose --env-file .env -p windhub-cli -f compose.yaml \
+      run --rm --no-deps cli deploy plan
+  sudo docker compose --env-file .env -p windhub-cli -f compose.yaml \
+      run --rm --no-deps cli deploy validate
+注意：手动 Compose up 不会执行 CLI 的 Configuration 运行 DTO 预检，
+因此手动路径必须先完成同等配置/网络/身份检查。
+关闭业务只执行业务 Project down（不加 -v）；
+停止 Vendor、基础设施与 Configuration 须单独授权，保留持久卷及备份。
+
+十二、pytest 分类、marker 与执行入口
+----------------------------------
+目标设计采用 2 维分类：一个范围 + 一个目标，且每个实际测试项唯一。
+  范围：module（单模块）、cross_module（跨模块）、e2e（完整端到端）。
+  目标：functional（功能/契约）、performance（容量/吞吐/时延）、
+        reliability（故障/恢复/长稳/安全）。
+辅助 marker：ads、modbus、iec104、real_service、docker、hardware、
+network、root、security、fault_injection、reload 等；辅助项不能取代范围
+与目标，也不代表测试实际有真实设备。
+
+测试代码目录仍在按设计从旧结构迁移，现阶段同时存在旧 marker：
+unit/component/contract/integration/system/soak/capacity 等。
+这些属于迁移兼容期间的实际选择条件，不能以已经注册新 marker
+就宣称所有测试完成归类。最终手工验收时，必须在合并版本再次执行
+pytest --markers、--collect-only 和 marker 覆盖核验。
+timeout 是 pytest-timeout 的保留 marker，不能直接以裸
+@pytest.mark.timeout 表示“超时语义”。
+
+开发主机准备：
+  conda activate wind-hub
+  python3 scripts/dev.py env
+  export PYTHONPATH="$(pwd)/src"
+  python -m pytest --markers
+  python -m pytest tests --collect-only -q
+  python -m ruff check src tests scripts
+  python -m ruff format --check src tests scripts
+  python -m mypy src
+  python -m lint_imports
+
+目标设计下的 pytest 选取方式（迁移未完成前不能保证无遗漏）：
+  python -m pytest tests -q -m "module and functional"
+  python -m pytest tests -q -m "module and performance"
+  python -m pytest tests -q -m "module and reliability"
+  python -m pytest tests -q -m "cross_module and functional"
+  python -m pytest tests -q -m "cross_module and reliability"
+  python -m pytest tests -q -m "e2e and functional"
+  python -m pytest tests -q -m "e2e and performance"
+  python -m pytest tests -q -m "e2e and reliability"
+按业务路径选取示例：
+  python -m pytest tests/storage_service -q
+  python -m pytest tests/collector -q
+  python -m pytest tests/commander -q
+  python -m pytest tests/current_e2e -q -m "real_service"
+当前 CI 真实入口以 scripts/ci_gate.py --help 的参数输出为准；
+脚本现仍包含旧目录与 marker 引用，必须随正式目录迁移同步修改。
+
+十三、完整真 E2E 手工验收
+-----------------------
+旧位置 tests/current_e2e/ 下有 manifest.example.json；内容有占位符，
+不是可直接运行的验收清单。复制到独立测试目录后，填入现场隔离项目
+的真实镜像摘要、各服务容器、工况、地址、Token 环境变量名、SQL
+以及预期的配置 revision，绝不把实际密钥写入清单。
+严格执行测试侧校验，示例：
+  export WIND_HUB_D12_MANIFEST=/tmp/windhub-d12-manifest.json
+  export WIND_HUB_D12_EVIDENCE_DIR=/tmp/windhub-d12-evidence-local
+  # 单独设置各 WIND_HUB_D12_* 凭据环境变量，禁止 echo 到日志。
+  python -m pytest tests/current_e2e/test_three_exit.py -vv
+  python -m pytest tests/current_e2e/test_scenario_matrix.py -vv
+  python -m pytest tests/current_e2e/test_control_matrix.py -vv
+  python -m pytest tests/current_e2e/test_control_safety.py -vv
+  python -m pytest tests/current_e2e -vv
+完整 E2E 必须从真实 Data Generator/物理输入产生同源运行真值，独立
+比对 Redis、DCEMS、TDengine 三个实际出口；可靠链路需核实真实 Kafka
+offset/ACK 与 TDengine 行存储的一致性。控制闭环必须是 Vendor/DCEMS
+→ G1 → Commander → G2 → DG → 新反馈数据，不能以 Mock/Fake
+或者直接写 Kafka、Redis、TDengine、Vendor 数据库代替。
+保留 E2E-01..10 / CTRL-01..10 全部必测场景。缺 Vendor 许可、
+测试镜像 pin、真实配置、隔离网络或数据时必须明确 BLOCKED，
+不得标记 PASS。记录运行 SHA、镜像 digest、配置 hash、原始数据
+与资源曲线。只在隔离环境中注入网络、容器及系统故障；
+实际电厂环境不得运行破坏性可靠性/故障注入测试。
+
+十四、手工验收清单与完成定义
+-------------------------
+逐项记录 PASS/FAIL/BLOCKED/NOT_RUN 和实证：
+  [ ] 发行包 manifest 摘要、镜像 digest、版本一致，依赖镜像已固定；
+  [ ] Docker Bridge/macvlan 网络与 G1/G2 工业接口符合现场；
+  [ ] Configuration 初始化、DB 备份、CRUD/CAS、Views、Runtime DTO；
+  [ ] NATS/JetStream、Kafka、Redis、TDengine 真服务及持久卷状态；
+  [ ] Vendor DCEMS license、业务 DB、Web、采集及控制功能；
+  [ ] 所有 serv/task/inst/dev/pt/meta 配置和分组引用一致；
+  [ ] 8 个业务容器与双 Collector 的运行状态、Common gRPC；
+  [ ] DG→G2→Collector→Sink→Redis/Modbus(G1→DCEMS)/Kafka→Storage→TDengine；
+  [ ] DCEMS→G1→Commander→G2→DG 真实控制反馈；
+  [ ] 单模块、跨模块和完整 E2E 功能测试；
+  [ ] 分别执行性能测量、可靠性及合法隔离故障演练；
+  [ ] 完整 E2E/CTRL 必测场景未缩减，独立证据可追踪；
+  [ ] 测试归属目录、二维 marker 唯一性、nodeid 与 CI 入口均核对；
+  [ ] 所有提交已通过独立测试并合并 main，复查最终 main SHA。
+以上步骤是操作指引，不是本次部署通过声明。实际投产前应另行
+执行授权审批、控制安全复核及现场风险评估。
