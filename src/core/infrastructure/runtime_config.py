@@ -14,6 +14,7 @@ import grpc
 
 from contracts import configuration_pb2 as config_pb
 from contracts import configuration_pb2_grpc as config_rpc
+from core.application.runtime_config_model import ConfigSource
 
 
 _HASH_PATTERN = re.compile(r"[0-9a-f]{64}")
@@ -37,11 +38,7 @@ class RuntimeBootstrap:
         return cls(service_id=service_id, configuration_endpoint=endpoint)
 
 
-@dataclass(frozen=True, slots=True)
-class CurrentRuntimeConfig:
-    revision: int
-    config_hash: str
-    config: config_pb.ServiceRuntimeConfigResponse
+CurrentRuntimeConfig = ConfigSource[config_pb.ServiceRuntimeConfigResponse]
 
 
 async def get_runtime_config(

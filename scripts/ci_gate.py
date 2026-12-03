@@ -17,18 +17,18 @@ PR_TARGETS: dict[str, tuple[str, ...]] = {
         "tests/core/protocol",
         "tests/industrial_gateway",
     ),
-    "integration-generator": ("tests/data_generator/integration", "tests/src/integration"),
-    "integration-gateway": ("tests/industrial_gateway/component", "tests/industrial_gateway/unit", "tests/src/integration"),
-    "integration-rpc": ("tests/contracts", "tests/current_configuration"),
+    "integration-generator": ("tests/data_generator", "tests/cross_module/acquisition_delivery"),
+    "integration-gateway": ("tests/industrial_gateway", "tests/cross_module/acquisition_delivery"),
+    "integration-rpc": ("tests/contracts", "tests/configuration_service"),
     "integration-sinks": ("tests/sink_service",),
     "integration-storage": (
-        "tests/storage_service/integration",
-        "tests/current_configuration",
-        "tests/deploy",
+        "tests/storage_service",
+        "tests/configuration_service",
+        "tests/scripts/deployment",
     ),
-    "system-acquisition": ("tests/collector", "tests/current_e2e/test_d10_matrix_contract.py"),
-    "system-command": ("tests/commander", "tests/current_e2e/test_d10_matrix_contract.py"),
-    "system-e2e": ("tests/current_e2e/test_d10_matrix_contract.py", "tests/current_e2e/test_dcems_vendor_contract.py"),
+    "system-acquisition": ("tests/collector", "tests/contracts/test_d10_matrix_contract.py"),
+    "system-command": ("tests/commander", "tests/contracts/test_d10_matrix_contract.py"),
+    "system-e2e": ("tests/contracts/test_d10_matrix_contract.py", "tests/contracts/test_dcems_vendor_contract.py"),
 }
 
 BACKEND_PREFIXES = (
@@ -39,6 +39,7 @@ BACKEND_PREFIXES = (
     "src/collector/",
     "src/commander/",
     "src/cli/",
+    "src/windhub_entrypoint.py",
     "src/industrial_gateway/",
     "src/data_generator/",
     "src/sink_service/",
@@ -98,8 +99,11 @@ def fast_gate(part: str, targets: str) -> bool:
     if part == "backend-static":
         return _run_many(
             [
+                ("test-structure", _python("scripts/check_test_structure.py")),
                 ("ruff", _python_module("ruff", "check", "src", "tests", "scripts")),
-                ("ruff-format", _python_module("ruff", "format", "--check", "src", "tests", "scripts")),
+                ("ruff-format", _python_module(
+                    "ruff", "format", "--check", "src", "tests", "scripts",
+                )),
                 ("mypy", _python_module("mypy", "src")),
                 ("import-linter", _tool("lint-imports")),
             ]
@@ -107,7 +111,7 @@ def fast_gate(part: str, targets: str) -> bool:
 
     if part == "backend-tests":
         selected = [target.strip() for target in targets.split(",") if target.strip()]
-        valid = {"unit", "component", "contract"}
+        valid = {"functional", "performance", "reliability"}
         unknown = [target for target in selected if target not in valid]
         if unknown:
             print(f"unknown Fast targets: {', '.join(unknown)}", file=sys.stderr)
@@ -119,7 +123,8 @@ def fast_gate(part: str, targets: str) -> bool:
         checks = [
             (
                 target,
-                _python_module("pytest", "tests", "-q", "-m", target),
+                _python_module("pytest", "tests", "-q", "-m",
+                               f"{target} and not e2e and not hardware"),
             )
             for target in selected
         ]
@@ -155,8 +160,12 @@ def release_gate(part: str) -> bool:
     """执行 Release Gate。"""
     commands: dict[str, list[tuple[str, Sequence[str]]]] = {
         "backend": [
+            ("test-structure", _python("scripts/check_test_structure.py")),
+            ("test-collection", _python_module("pytest", "tests", "--collect-only", "-q")),
             ("ruff", _python_module("ruff", "check", "src", "tests", "scripts")),
-                ("ruff-format", _python_module("ruff", "format", "--check", "src", "tests", "scripts")),
+            ("ruff-format", _python_module(
+                "ruff", "format", "--check", "src", "tests", "scripts",
+            )),
             ("mypy", _python_module("mypy", "src")),
             ("import-linter", _tool("lint-imports")),
             (
@@ -164,19 +173,19 @@ def release_gate(part: str) -> bool:
                 _python_module(
                     "pytest",
                     "tests",
-                    "--ignore=tests/current_e2e",
+                    "--ignore=tests/e2e",
                     "-q",
                     "-m",
-                    "not hardware and not performance and not soak",
+                    "functional and not hardware",
                 ),
             ),
             (
                 "e2e-matrix-contract",
                 _python_module(
                     "pytest",
-                    "tests/current_e2e/test_d10_matrix_contract.py",
-                    "tests/current_e2e/test_dcems_vendor_contract.py",
-                    "tests/current_e2e/test_reconcile_unit.py",
+                    "tests/contracts/test_d10_matrix_contract.py",
+                    "tests/contracts/test_dcems_vendor_contract.py",
+                    "tests/storage_service/queries/test_reconcile_unit.py",
                     "-q",
                 ),
             ),
@@ -203,7 +212,7 @@ def hardware_gate() -> bool:
 def performance_gate(args: argparse.Namespace) -> bool:
     """执行 SampleBatch v2 批次管线性能基线（pytest 用例，非旧版 netem Benchmark）。"""
     command = _python_module(
-        "pytest", "tests/src/performance", "-q", "-m", "performance and not soak"
+        "pytest", "tests", "-q", "-m", "performance and not hardware and not e2e"
     )
     if args.output:
         command.extend(["--junitxml", args.output])
@@ -214,10 +223,10 @@ def soak_gate(args: argparse.Namespace) -> bool:
     """执行 v2 批次管线有界负载与资源释放可靠性测试。"""
     command = _python_module(
         "pytest",
-        "tests/src/reliability",
+        "tests",
         "-q",
         "-m",
-        "soak and not performance",
+        "reliability and not hardware and not e2e",
     )
     if args.output:
         command.extend(["--junitxml", args.output])
@@ -259,6 +268,8 @@ def merge_gate(paths: list[str]) -> bool:
     """合并前验证受影响范围；未知生产路径保守回退。"""
     changed = sorted({p.strip() for p in paths if p.strip()})
     commands: list[tuple[str, list[str]]] = []
+    if any(path.startswith(("tests/", "src/", "deploy/")) for path in changed):
+        commands.append(("test-structure", _python("scripts/check_test_structure.py")))
     python_files = [p for p in changed if p.endswith(".py") and (REPO_ROOT / p).is_file()]
     if python_files:
         commands.append(("ruff", _python_module("ruff", "check", *python_files)))
@@ -297,12 +308,13 @@ def merge_gate(paths: list[str]) -> bool:
         "tests/industrial_gateway",
         "tests/data_generator",
         "tests/sink_service",
-        "tests/current_configuration",
-        "tests/deploy",
+        "tests/configuration_service",
+        "tests/scripts/deployment",
+        "tests/cli",
         "tests/storage_service",
-        "tests/tooling",
-        "tests/current_e2e/test_d10_matrix_contract.py",
-        "tests/src",
+        "tests/scripts/ci",
+        "tests/contracts/test_d10_matrix_contract.py",
+        "tests/cross_module",
     ]
     candidates: list[str] = []
     for p in changed:
@@ -312,7 +324,7 @@ def merge_gate(paths: list[str]) -> bool:
             if protocol in {"ads", "modbus", "iec104"}:
                 candidates.append(f"tests/core/protocol/{protocol}")
                 if protocol == "ads":
-                    candidates.append("tests/current_e2e/test_d10_matrix_contract.py")
+                    candidates.append("tests/contracts/test_d10_matrix_contract.py")
             else:
                 candidates.append("tests/core/protocol")
         elif p.startswith("src/sink_service/"):
@@ -320,7 +332,7 @@ def merge_gate(paths: list[str]) -> bool:
             candidates.append("tests/sink_service")
         elif p.startswith("src/core/infrastructure/rpc/") or "/grpc/" in p:
             # 契约单测归属业务包 rpc/ 子目录；真实跨进程 RPC 在 system/rpc。
-            candidates.extend(["tests/current_configuration"])
+            candidates.extend(["tests/configuration_service"])
             # /grpc/ 也存在于 collector/commander/gateway 子树，
             # 不能让 RPC 规则遮蔽各子系统自己的测试。
             if p.startswith("src/collector/"):
@@ -336,17 +348,17 @@ def merge_gate(paths: list[str]) -> bool:
             if p.startswith("src/collector/application/") or p in {
                 "src/collector/main.py",
             }:
-                candidates.append("tests/current_e2e/test_d10_matrix_contract.py")
+                candidates.append("tests/contracts/test_d10_matrix_contract.py")
         elif p.startswith("src/commander/"):
             candidates.append("tests/commander")
             if p.startswith("src/commander/application/"):
-                candidates.append("tests/current_e2e/test_d10_matrix_contract.py")
+                candidates.append("tests/contracts/test_d10_matrix_contract.py")
         elif p == "src/core/infrastructure/runtime_config.py" or p.startswith(
             "src/core/configuration/"
         ):
-            candidates.append("tests/current_configuration")
+            candidates.append("tests/configuration_service")
         elif p.startswith("src/cli/"):
-            candidates.extend(["tests/deploy", "tests/current_configuration"])
+            candidates.extend(["tests/cli", "tests/scripts/deployment", "tests/configuration_service"])
         elif p.startswith("src/core/"):
             candidates.append("tests/core")
         elif p.startswith("src/industrial_gateway/"):
@@ -354,11 +366,11 @@ def merge_gate(paths: list[str]) -> bool:
         elif p.startswith("src/data_generator/"):
             candidates.append("tests/data_generator")
         elif p.startswith("src/contracts/"):
-            candidates.extend(["tests/contracts", "tests/current_configuration", "tests/collector", "tests/commander", "tests/current_e2e/test_d10_matrix_contract.py"])
+            candidates.extend(["tests/contracts", "tests/configuration_service", "tests/collector", "tests/commander", "tests/contracts/test_d10_matrix_contract.py"])
         elif p.startswith("src/storage_service/"):
-            candidates.extend(["tests/storage_service", "tests/current_e2e/test_d10_matrix_contract.py"])
+            candidates.extend(["tests/storage_service", "tests/contracts/test_d10_matrix_contract.py"])
         elif p.startswith(("src/configuration_service/", "deploy/")):
-            candidates.extend(["tests/current_configuration", "tests/deploy", "tests/current_e2e/test_d10_matrix_contract.py"])
+            candidates.extend(["tests/configuration_service", "tests/scripts/deployment", "tests/contracts/test_d10_matrix_contract.py"])
         elif p.startswith("src/"):
             candidates.extend(broad_tests)
         elif p.startswith("tests/") and p.endswith(".py"):
@@ -401,7 +413,7 @@ def merge_gate(paths: list[str]) -> bool:
                     "--import-mode=importlib",
                     "-q",
                     "-m",
-                    "not hardware and not performance and not soak",
+                    "functional and not e2e and not hardware",
                 ),
             )
         )
@@ -445,7 +457,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     performance = subparsers.add_parser(
         "performance",
-        help="运行 tests/src/performance 下的 v2 批次管线性能基线 pytest 用例",
+        help="运行 tests/collector/performance 下的 v2 批次管线性能基线 pytest 用例",
     )
     performance.add_argument(
         "--output",
@@ -457,7 +469,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     soak = subparsers.add_parser(
         "soak",
-        help="运行 tests/src/reliability 下的有界负载与资源释放可靠性 pytest 用例",
+        help="运行所有适用模块的有界负载与资源释放可靠性 pytest 用例",
     )
     soak.add_argument(
         "--output",

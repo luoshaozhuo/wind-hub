@@ -35,7 +35,7 @@ from sink_service.application.delivery_point import DeliveryPoint
 from sink_service.application.latency_window import LatencyWindow
 from sink_service.application.ports.reliable import ReliableMessagePort
 from sink_service.application.reliable_engine import ReliableDeliveryEngine
-from sink_service.application.runtime_config import RuntimeDelivery, RuntimeSinkPlan
+from sink_service.infrastructure.runtime_config import RuntimeDelivery, RuntimeSinkPlan
 from sink_service.infrastructure.adapters.inbound.reliable_message import JetStreamMessage
 from sink_service.infrastructure.adapters.outbound.kafka_wire import (
     DataLevel,

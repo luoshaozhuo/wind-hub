@@ -171,80 +171,84 @@ Collector 控制面（见 `tests/support/control.py`）。
 目录自动打标。原则：未配置真实服务的测试以 SKIPPED 报告，**不会自动退化为
 mock**。
 
-### 测试分层与执行
+### 测试范围、目标与执行
 
-| 层级 | 目录 | 内容 | 执行 |
-|------|------|------|------|
-| unit | `tests/unit` | 单函数/单类逻辑，无网络、无真实外部依赖 | `pytest tests/unit -q` |
-| component | `tests/component` | 单进程内多组件协作（允许 fake/mock 外部依赖） | `pytest tests/component -q` |
-| contract | `tests/contract` | 模块间稳定契约（RPC / config / API schema） | `pytest tests/contract -q` |
-| integration | `tests/integration/{protocols,rpc,sinks}` | 两个以上真实组件协作（真实协议服务 / 文件 / Docker 服务） | `pytest tests/integration -q` |
-| system | `tests/system/{acquisition,command,diagnostics,reload,startup,task_control,e2e}` | 完整或接近完整系统的外部可观察行为 | `pytest tests/system -q`（或按子目录单跑） |
-| reliability | `tests/src/reliability` | v2 批次管线有界负载、故障检测与资源释放 | `pytest tests/src/reliability -q -m "reliability and not soak"` |
-| soak | `tests/src/reliability`（marker `soak`） | 有界负载稳定性（负载、资源、漂移）；旧 8h/24h 长稳框架已退役 | 见下文「Soak / 可靠性」 |
-| performance | `tests/src/performance` | 进程内吞吐/延迟基线 pytest 用例，无需 root/netem，默认门禁以 marker 排除 | 见下文「性能基线」 |
-| hardware | `tests/integration/protocols/ads` | 真实 TwinCAT PLC | `pytest tests/integration/protocols/ads -q -m hardware` |
-
-常用组合：
+所有测试按业务能力归属到 `tests/<模块>/<功能域>/`，跨模块协作集中于
+`tests/cross_module/`，真实完整闭环集中于 `tests/e2e/`。
+测试使用两维分类：范围 `module / cross_module / e2e`，
+目标 `functional / performance / reliability`。每个 pytest 节点必须且
+只能属于一个范围和一个目标；协议、硬件、Docker 等是辅助标记。
+`tests/e2e/` 必须使用真实 Generator→Gateway G2→Collector→NATS→Sink，
+验证 Redis、G1/Modbus→DCEMS 以及 Kafka→Storage→TDengine 三出口，
+并验证 DCEMS→G1→Commander→G2→Generator 控制闭环。缺实栈环境时
+明确 BLOCKED，不使用 Mock 替代。
 
 ```bash
-# 日常开发 Fast 集合
-pytest tests/unit tests/component tests/contract -q
+# 目录及 marker 检查，执行前先收集全部节点
+python scripts/check_test_structure.py
+python -m pytest tests --collect-only -q
 
-# Release 后端全量（排除 hardware / performance / soak）
-pytest tests -q -m "not hardware and not performance and not soak"
+# 功能 / 性能 / 可靠性（不同范围可分别选择）
+python -m pytest tests -q -m "module and functional and not hardware"
+python -m pytest tests -q -m "cross_module and functional and not hardware"
+python -m pytest tests -q -m "module and performance and not hardware"
+python -m pytest tests -q -m "module and reliability and not hardware"
+
+# 完整 E2E 要求独立实栈 manifest，缺少真实 Vendor/网络时应 BLOCKED
+python -m pytest tests/e2e -q -m "e2e and functional"
+
+# 统一 CI 入口
+python scripts/ci_gate.py fast --part backend-static
+python scripts/ci_gate.py fast --part backend-tests --targets functional
+python scripts/ci_gate.py release --part backend
+python scripts/ci_gate.py performance
+python scripts/ci_gate.py soak
 ```
+
+脚本测试归属 `tests/scripts/`；CLI 测试归属 `tests/cli/`。
+不要使用已退役的 `tests/src/`、`tests/current_*/`、
+`tests/unit/` 或 `unit/component/system` 测试层级目录。
+测试所需业务配置统一从 `deploy/windhub_configuration.sqlite3`
+初始化独立运行副本，不逐用例复制 Service/Task/PointTable。
 
 ### 真实外部服务
 
-integration / system 测试的真实服务地址经环境变量或 `tests/test.env`
-（不入库）配置：
+全链路及业务集成配置以 `deploy/windhub_configuration.sqlite3` 为标准，
+通过独立 Configuration 运行库与 gRPC RuntimeConfig 获取；按需修改隔离
+运行副本，不为单个测试复制一套业务 Service/Task/PointTable 配置。
+
+`tests/test.env` 仅用于无法自动发现的**真实 ADS 硬件**参数，不是第二套
+业务配置。进程环境变量优先，Fixture 创建的本地协议服务自行分配连接地址。
 
 ```bash
 cp tests/test.env.example tests/test.env
-# 按本机环境修改 tests/test.env
+# 仅在实际连接 PLC 时填写 WIND_HUB_TEST_ADS_* 参数
 ```
 
-- Modbus / IEC104：默认使用 `tests/fixtures/servers/` 的本地协议 fixture。
-- Kafka / PostgreSQL：未配置地址时由 `tests/fixtures/services/docker-compose.yml`
-  在本机 Docker 拉起；配置后直接使用该实例。
-- ADS（hardware）：无默认值，未配置 `WIND_HUB_TEST_ADS_*` 时全部 SKIPPED。
+- Modbus / IEC104：本地协议 Fixture 由测试启动。
+- Redis：使用显式进程环境变量 `WIND_HUB_TEST_REDIS`，否则由测试
+  Docker Fixture 创建隔离服务；完整 E2E 的出口配置来自标准 SQLite。
+- NATS/Kafka/TDengine：完整服务配置由 Configuration RuntimeConfig 提供，
+  外部测试进程的连接前置参数必须明确记录，不得伪装成业务配置。
+- ADS：没有真实 PLC 时相应硬件用例明确跳过，不使用 Mock 冒充真实硬件。
+- 完整 E2E：使用单独隔离 manifest 记录运行 ID、镜像摘要与证据路径，
+  不再重复定义业务数据库、Service 或 Task。
 
-### Soak / 可靠性
-
-v2 的 soak 用例是 `tests/src/reliability/` 下的有界负载与资源释放 pytest
-用例（marker：`soak`/`reliability`/`load`），不再有外部 profile 或时长环境
-变量；旧 8h/24h 长稳框架已退役。
+### 质量门禁及专项测量
 
 ```bash
-python3 scripts/ci_gate.py soak
-# 等价直跑：
-pytest tests/src/reliability -q -m "soak and not performance"
+python scripts/ci_gate.py fast --part backend-static
+python scripts/ci_gate.py fast --part backend-tests --targets functional
+python scripts/ci_gate.py pr --targets integration-rpc,system-acquisition
+python scripts/ci_gate.py release --part all
+python scripts/ci_gate.py hardware
+python scripts/ci_gate.py performance --output artifacts/perf-results.xml
+python scripts/ci_gate.py soak --output artifacts/reliability-results.xml
 ```
 
-### 质量门禁
-
-本地与 GitHub CI 共用 `scripts/ci_gate.py`：
-
-```bash
-# Fast Gate：静态检查与后端快测
-python3 scripts/ci_gate.py fast --part backend-static
-python3 scripts/ci_gate.py fast --part backend-tests --targets unit,component,contract
-
-# PR Gate：按变更风险选择的 integration / system 目标
-python3 scripts/ci_gate.py pr --targets integration-rpc,system-acquisition
-
-# Release / hardware / performance / soak
-python3 scripts/ci_gate.py release --part all
-python3 scripts/ci_gate.py hardware
-python3 scripts/ci_gate.py performance
-python3 scripts/ci_gate.py soak
-# performance/soak 可选 --output 输出 JUnit XML 结果文件（非 Markdown/JSON 报告）
-python3 scripts/ci_gate.py performance --output artifacts/perf-results.xml
-```
-
-PR target 由 `scripts/ci_scope.py` 按变更路径识别；没有 target 的普通变更不
-执行额外 integration / system / E2E。
+性能与可靠性属于目标分类，是否需要真实 Docker、网络或硬件由
+相应 Fixture 与环境辅助标记决定。专项测试产生原始量测与 JUnit
+结果；未定义正式性能指标时只允许裁决 MEASURED，不冒充容量达标。
 
 ## 静态检查
 
@@ -254,25 +258,6 @@ poetry run ruff format --check .
 poetry run mypy src/
 poetry run lint-imports
 ```
-
-## 性能基线
-
-v2 性能基线位于 `tests/src/performance/`（marker：`performance`/`load`），
-是进程内的 SampleBatch v2 编解码与批次管线吞吐 pytest 用例，实测
-p50/p95/p99 延迟与吞吐，无需 root、tc netem 或外部服务；不进入默认门禁
-选择（release/merge 门禁以 `-m "not performance"` 排除），由独立
-performance 门禁触发。
-
-```bash
-# 通过门禁执行（可选 JUnit XML 结果文件）
-python3 scripts/ci_gate.py performance --output artifacts/perf-results.xml
-
-# 等价直跑
-pytest tests/src/performance -q -m "performance and not soak"
-```
-
-旧版 `scripts/run_benchmark.py`（tc netem 注入、Markdown/JSON 报告）已随
-v1 线协议退役删除，不存在兼容入口。
 
 ## 安全提示
 

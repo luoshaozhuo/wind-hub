@@ -1,0 +1,183 @@
+"""Translate the typed Collector runtime DTO into protocol acquisition plans."""
+
+from __future__ import annotations
+
+from collections import defaultdict
+
+from collector.application.acquisition import AcquisitionPlan, DevicePlan
+from contracts import configuration_pb2 as pb
+from core.configuration.semantic_identity import (
+    device_config_identity,
+    point_table_identity,
+)
+from core.domain import (
+    ConnectionEndpoint,
+    DataType,
+    Device,
+    DeviceGroupId,
+    DeviceId,
+    DeviceModelId,
+    Point,
+    PointAccess,
+    PointTable,
+    PointTableId,
+    Protocol,
+    Quantity,
+    Unit,
+)
+
+
+def _scalar(field: pb.ScalarField) -> str | int | float | bool:
+    name = field.value.WhichOneof("kind")
+    if name is None or name == "bytes_value":
+        raise ValueError("unsupported or missing protocol scalar field")
+    return getattr(field.value, name)
+
+
+def _points(table: pb.RuntimePointTable, selected_group: str) -> PointTable:
+    points: dict[str, Point] = {}
+    business_names: set[str] = set()
+    for entry in table.points:
+        if selected_group not in ("all", "") and selected_group not in entry.point_groups:
+            continue
+        if entry.point_name in points:
+            raise ValueError("duplicate protocol point identity in selected table")
+        if entry.business_point_name in business_names:
+            raise ValueError("duplicate business point mapping in selected table")
+        business_names.add(entry.business_point_name)
+        if not entry.raw_unit or not entry.raw_quantity:
+            raise ValueError("point is missing source unit or quantity")
+        points[entry.point_name] = Point(
+            point_id=entry.point_name,
+            business_point_id=entry.business_point_name,
+            source_unit=Unit(
+                unit_id=entry.raw_unit,
+                symbol=entry.raw_unit_symbol,
+                quantity=Quantity(entry.raw_quantity),
+                scale_to_base=entry.raw_scale_to_base,
+                offset_to_base=entry.raw_offset_to_base,
+            ),
+            access=PointAccess.READ,
+            scale=entry.scale,
+            offset=entry.offset,
+            point_groups=tuple(entry.point_groups),
+            ext={
+                **{item.column: _scalar(item) for item in entry.protocol_address_fields},
+                **({"data_type": entry.raw_dtype} if table.protocol in {"ads", "modbus"} else {}),
+            },
+        )
+    if not points:
+        raise ValueError("Collector Task has no points in the selected PointGroup")
+    return PointTable(
+        point_table_id=PointTableId(table.table_name),
+        protocol=Protocol(table.protocol),
+        points=points,
+    )
+
+
+def collector_plan(response: pb.ServiceRuntimeConfigResponse) -> AcquisitionPlan:
+    """Return a complete plan without touching any running device or NATS connection."""
+    if response.WhichOneof("config") != "collector":
+        raise ValueError("expected CollectorRuntimeConfig")
+    config = response.collector
+    if not config.HasField("service") or not config.HasField("farm"):
+        raise ValueError("Collector service or Farm is missing")
+    if config.service.farm_id != config.farm.farm_id:
+        raise ValueError("Collector Service and Farm identity mismatch")
+    if not config.broker.enabled and any(task.effective_enabled for task in config.tasks):
+        raise ValueError("enabled Collector requires an enabled NATS Broker")
+    tables = {table.table_name: table for table in config.point_tables}
+    tasks = defaultdict(list)
+    for task in config.tasks:
+        if task.collector_id != config.service.service_id:
+            raise ValueError("Collector Task references a different Service")
+        if task.interval_ms <= 0:
+            raise ValueError("Collector Task requires a positive interval")
+        tasks[task.device_group].append(task)
+    parameters = {
+        field.column: _scalar(field)
+        for field in config.service_parameters.fields
+    }
+    devices: list[DevicePlan] = []
+    for item in config.devices:
+        if item.farm_id != config.farm.farm_id:
+            raise ValueError("Collector Device references another Farm")
+        matches = tasks.get(item.group, [])
+        if not matches:
+            continue
+        for task in matches:
+            point_table = tables.get(item.point_table_name)
+            if point_table is None:
+                raise ValueError("Device model refers to an unknown PointTable")
+            if item.protocol != point_table.protocol:
+                raise ValueError("Device and PointTable protocol mismatch")
+            options = {
+                field.column: _scalar(field)
+                for field in item.protocol_parameters
+            }
+            device = Device(
+                device_id=DeviceId(item.device_id),
+                device_model_id=DeviceModelId(item.model_id),
+                endpoint=ConnectionEndpoint(item.ip, item.port),
+                protocol_options=options,
+                name=None,
+                device_group_ids=(DeviceGroupId(item.group),),
+                enabled=bool(item.enabled),
+            )
+            if (
+                parameters["delivery_mode"] == "reliable"
+                and task.effective_enabled
+                and len(_points(point_table, task.point_group).points) != len(point_table.points)
+            ):
+                raise ValueError(
+                    "Reliable wide rows require the complete physical PointTable"
+                )
+            devices.append(
+                DevicePlan(
+                    device=device,
+                    point_table=_points(point_table, task.point_group),
+                    interval=task.interval_ms / 1000.0,
+                    desired_state=(
+                        "START" if task.effective_enabled and item.enabled else "STOP"
+                    ),
+                    mode=(
+                        "listen" if item.protocol == "iec104"
+                        else "subscribe" if (
+                            item.protocol == "ads"
+                            and options.get("notification_trigger") in {"cyclic", "on_change"}
+                        ) else "poll"
+                    ),
+                    device_type=item.device_type,
+                    point_table_id=point_table_identity(point_table),
+                    task_id=task.id,
+                    device_config_id=device_config_identity(item, point_table),
+                    data_types={
+                        point.point_name: DataType(point.dtype).value
+                        for point in point_table.points
+                        if task.point_group in ("all", "") or task.point_group in point.point_groups
+                    },
+                )
+            )
+    reliable_active = [
+        plan for plan in devices if plan.desired_state == "START"
+    ]
+    if parameters["delivery_mode"] == "reliable":
+        keys = [str(plan.device.device_id) for plan in reliable_active]
+        if len(keys) != len(set(keys)):
+            raise ValueError("Reliable Collector cannot split one Device across Tasks")
+    if parameters["delivery_mode"] == "reliable" and any(
+        plan.mode != "poll" and plan.desired_state == "START"
+        for plan in devices
+    ):
+        raise ValueError(
+            "Reliable Collector requires synchronized polling; "
+            "subscribe/listen tasks must use realtime"
+        )
+    return AcquisitionPlan(
+        site_id=config.farm.farm_id,
+        devices=tuple(devices),
+        read_timeout=float(parameters["read_timeout_s"]),
+        connect_timeout=float(parameters["connect_timeout_s"]),
+        watchdog_interval=float(parameters["watchdog_interval_s"]),
+        shutdown_timeout=float(parameters["shutdown_timeout_s"]),
+    )

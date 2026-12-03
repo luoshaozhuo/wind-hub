@@ -5,10 +5,14 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import shlex
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
+from typer import _click as click
+from typer.core import TyperGroup
 import grpc
 import typer
 import yaml
@@ -150,7 +154,7 @@ def _configuration_ready(config: Path | None, selected: list[str]) -> None:
         services_config = json.loads(resolved.stdout)["services"]
         if not isinstance(services_config, dict):
             raise ValueError("resolved Compose services are invalid")
-        roles = {
+        roles: dict[str, configuration_pb.ServiceType.ValueType] = {
             "collector-realtime": configuration_pb.SERVICE_COLLECTOR,
             "collector-reliable": configuration_pb.SERVICE_COLLECTOR,
             "sink": configuration_pb.SERVICE_SINK,
@@ -173,7 +177,7 @@ def _configuration_ready(config: Path | None, selected: list[str]) -> None:
                 raise ValueError("Gateway Service ID is missing")
             if len(set(gateway_ids)) != len(gateway_ids):
                 raise ValueError("G1 and G2 must use distinct Service IDs")
-        identities: list[tuple[str, int, str]] = []
+        identities: list[tuple[str, configuration_pb.ServiceType.ValueType, str]] = []
         for name in selected:
             environment = services_config[name]["environment"]
             service_id = environment["SERVICE_ID"]
@@ -372,8 +376,75 @@ def reload_service(
     service_reload(service_id, endpoint=endpoint, token_env=token_env)
 
 
+def _command_tree(command: click.Command) -> dict[str, Any]:
+    """Use the registered Typer command tree as the sole completion source."""
+    if not isinstance(command, TyperGroup):
+        return {}
+    context = click.Context(command)
+    commands: dict[str, Any] = {}
+    for name in command.list_commands(context):
+        child = command.get_command(context, name)
+        if child is not None:
+            commands[name] = _command_tree(child)
+    return commands
+
+
+def _run_shell_command(line: str) -> bool:
+    """Execute a shell input without subprocesses, shell expansion or a second parser."""
+    try:
+        args = shlex.split(line)
+    except ValueError as exc:
+        click.echo(f"Invalid input: {exc}", err=True)
+        return True
+    if not args:
+        return True
+    if args[0] in {"exit", "quit"}:
+        if len(args) == 1:
+            return False
+        click.echo("Usage: exit", err=True)
+        return True
+    if args[0] == "help":
+        args = [*args[1:], "--help"]
+    try:
+        app(args=args, standalone_mode=False)
+    except click.ClickException as exc:
+        exc.show()
+    except click.exceptions.Exit as exc:
+        if exc.exit_code:
+            click.echo(f"Command exited with status {exc.exit_code}", err=True)
+    except click.Abort:
+        click.echo("Aborted.", err=True)
+    return True
+
+
+def _interactive() -> None:
+    """Run an in-memory-history REPL backed by the same Typer commands as batch CLI."""
+    from prompt_toolkit import PromptSession
+    from prompt_toolkit.completion import NestedCompleter
+
+    command = typer.main.get_command(app)
+    names = _command_tree(command)
+    names.update({"help": names.copy(), "exit": None, "quit": None})
+    session: PromptSession[str] = PromptSession(
+        completer=NestedCompleter.from_nested_dict(names),
+    )
+    click.echo("wind-hub interactive CLI. Type help for commands; exit to quit.")
+    while True:
+        try:
+            line = session.prompt("wind-hub> ")
+        except KeyboardInterrupt:
+            continue
+        except EOFError:
+            break
+        if not _run_shell_command(line):
+            break
+
+
 def main() -> None:
-    app()
+    if len(sys.argv) == 1 and sys.stdin.isatty() and sys.stdout.isatty():
+        _interactive()
+    else:
+        app()
 
 
 if __name__ == "__main__":

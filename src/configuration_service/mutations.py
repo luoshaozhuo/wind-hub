@@ -145,8 +145,9 @@ def _validate_cross_resource_contracts(db: sqlite3.Connection) -> None:
             JOIN serv_sink s ON s.id=t.sink_service_id
             JOIN inst_sink i ON i.id=t.sink_id
             JOIN inst_sink_ext_gateway e ON e.sink_id=i.id
-            LEFT JOIN serv_gateway g ON g.id=e.gateway_id
-            WHERE g.id IS NULL OR s.farm_id<>g.farm_id LIMIT 1
+            LEFT JOIN task_gateway gt ON gt.id=e.gateway_id
+            LEFT JOIN serv_gateway g ON g.id=gt.gateway_id
+            WHERE gt.id IS NULL OR g.id IS NULL OR s.farm_id<>g.farm_id LIMIT 1
             """,
         ),
         (

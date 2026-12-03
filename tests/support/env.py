@@ -1,9 +1,10 @@
 """真实测试服务的环境配置边界。
 
-测试环境变量统一从两处读取（后者优先）：
+只有现场 ADS 硬件参数可由本地文件补充，其余测试运行配置来自
+Configuration SQLite/Fixture 或显式进程环境变量。读取优先级：
 
 1. 进程环境变量；
-2. ``tests/test.env``（本地文件，不入库——模板见 ``tests/test.env.example``）。
+2. ``tests/test.env``（仅限 WIND_HUB_TEST_ADS_*；本地文件不入库）。
 
 本模块只负责读取与解析，不启动任何服务；Docker Compose 生命周期由
 ``tests/fixtures/services/compose.py`` 管理。任何「真实服务未配置」的判定
@@ -23,7 +24,7 @@ _loaded = False
 
 
 def load_test_env() -> None:
-    """把 ``tests/test.env`` 中的键值并入进程环境（不覆盖已存在的变量）。
+    """只加载显式 ADS 硬件参数，不得从文件覆盖业务配置。
 
     幂等；文件不存在时为空操作。只解析 ``KEY=VALUE`` 行，忽略注释与空行，
     不执行任何 shell 展开。
@@ -39,7 +40,9 @@ def load_test_env() -> None:
         if not line or line.startswith("#") or "=" not in line:
             continue
         key, _, value = line.partition("=")
-        os.environ.setdefault(key.strip(), value.strip())
+        key = key.strip()
+        if key.startswith("WIND_HUB_TEST_ADS_"):
+            os.environ.setdefault(key, value.strip())
 
 
 def env_or_none(name: str) -> str | None:
@@ -50,8 +53,8 @@ def env_or_none(name: str) -> str | None:
 
 
 def redis_address_from_env() -> str | None:
-    """外部已就绪的 Redis 地址（``host:port``）；未配置返回 ``None``。"""
-    return env_or_none("WIND_HUB_TEST_REDIS")
+    """Explicit Redis endpoint from the current process, not test.env."""
+    return os.environ.get("WIND_HUB_TEST_REDIS", "").strip() or None
 
 
 def ads_config_from_env() -> dict[str, str | int | None] | None:

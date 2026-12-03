@@ -6,9 +6,9 @@ import asyncio
 import logging
 import os
 import signal
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
 
 import grpc
 
@@ -25,8 +25,10 @@ from core.infrastructure.runtime_config import (
     get_runtime_config,
 )
 from core.infrastructure.runtime_control import ServiceRuntimeControl
+from storage_service.application.config import StorageConfig
 from storage_service.application.config_adapter import current_storage_config
 from storage_service.application.metrics import StorageRuntimeMetrics
+from storage_service.application.runtime_config import CurrentStoragePlan
 from storage_service.application.tasks import AsyncStorageTasks
 from storage_service.application.wide_aggregate import WideAggregationService
 from storage_service.application.wide_group_query import WideGroupedHistoryService
@@ -42,6 +44,26 @@ from storage_service.infrastructure.service import StorageCommonService
 
 
 _LOG = logging.getLogger(__name__)
+
+
+def _reload_requires_restart(
+    candidate: CurrentRuntimeConfig,
+    config: StorageConfig,
+    plan: CurrentStoragePlan,
+    data_root: Path,
+) -> bool:
+    """Compare operational settings, ignoring revision/hash-only changes."""
+    candidate_config, candidate_plan, candidate_root = current_storage_config(candidate)
+    normalized = replace(
+        candidate_plan,
+        revision=plan.revision,
+        config_hash=plan.config_hash,
+    )
+    return (
+        candidate_config != config
+        or normalized != plan
+        or candidate_root != data_root
+    )
 
 
 async def serve() -> None:
@@ -120,28 +142,38 @@ async def serve() -> None:
             async def fetch() -> CurrentRuntimeConfig:
                 return await get_runtime_config(bootstrap, config_pb.SERVICE_STORAGE)
 
-            async def prepare(candidate: CurrentRuntimeConfig) -> Any:
-                current_storage_config(candidate)
-                # Kafka partition ownership, TDengine STMT2 statements and
-                # historic semantic pins must not be reconfigured while ACKs
-                # are pending. Explicit restart preserves old effective state.
-                raise RestartRequired(
-                    "Storage consumer/TDengine or Farm changes require drain and restart"
+            async def prepare(candidate: CurrentRuntimeConfig) -> CurrentRuntimeConfig:
+                if _reload_requires_restart(candidate, config, plan, data_root):
+                    raise RestartRequired(
+                        "Storage consumer, TDengine, Farm, or service settings changed"
+                    )
+                resolver.validate_current(
+                    candidate.config.storage.devices,
+                    candidate.config.storage.point_tables,
+                    frozenset(plan.farms),
+                )
+                return candidate
+
+            async def activate(candidate: CurrentRuntimeConfig) -> None:
+                # Only additive immutable semantic pins are safe to apply live.
+                # Existing Kafka partitions and TDengine statements remain owned
+                # by this process; old identity bindings are never replaced.
+                resolver.pin_current(
+                    candidate.config.storage.devices,
+                    candidate.config.storage.point_tables,
+                    frozenset(plan.farms),
                 )
 
-            async def activate(_candidate: Any) -> None:
-                raise AssertionError("Storage live consumer replacement is disabled")
-
-            async def discard(_candidate: Any) -> None:
+            async def discard(_candidate: CurrentRuntimeConfig) -> None:
                 return None
 
-            async def close_old(_previous: Any) -> None:
+            async def close_old(_previous: CurrentRuntimeConfig) -> None:
                 return None
 
-            manager: RuntimeReloadManager[Any] = RuntimeReloadManager(
+            manager: RuntimeReloadManager[CurrentRuntimeConfig] = RuntimeReloadManager(
                 EffectiveConfiguration(
                     source=initial,
-                    resource=plan,
+                    resource=initial,
                     loaded_at=datetime.now(UTC),
                 ),
                 fetch=fetch,

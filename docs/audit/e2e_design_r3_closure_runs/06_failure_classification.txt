@@ -1,0 +1,14 @@
+== 修复前模块回归（HEAD 9ca0c288f，main 基线同批对照）==
+main 基线: 189 failed, 781 passed, 83 errors（collector/sink/core/datagen/src 五目录）
+HEAD 修复前: 145 failed（全部模块目录）
+
+--- 失败分类 ---
+Class1 语义身份陈旧夹具（SampleBatch/BatchBuilder 强制 pt_/dev_64hex）: 142 节点 / 16 文件
+  collector: test_reliable_outbox(20) test_batch_builder(3) test_batch_builder_wide(3) test_publisher_empty_cycle(1) test_publisher_sample_evidence(3)
+  sink: test_realtime_cache(4) test_kafka_device_stripes(5) test_kafka_wide(13) test_kafka_wire_b3_bytes(7) test_kafka_wire_parity(59)
+  storage: test_sink_storage_wide_contract(1)
+  datagen: test_output_backpressure(4, gateway_token_env 未设)
+  legacy src: test_publisher(11) test_batch_nats_real_link(2) test_batch_throughput(4) test_batch_pipeline_load(2)
+Class2 生产 API 演进未跟: test_realtime_cache(4, NatsRealtimeIngress 缺 identities 参数)
+Class3 架构断言既有债务: tests/core/architecture 3（generic_yaml.py 缺失断言 / pb2 边界 26 项），main 基线同红
+全部145失败均存在于 main 基线（UNRELATED 既有），其中 Class1/A2 同类属本轮授权整改范围。

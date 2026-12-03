@@ -30,7 +30,7 @@ from contracts import (
     storage_service_pb2_grpc,
 )
 
-pytestmark = pytest.mark.contract
+pytestmark = pytest.mark.module
 
 ROOT = Path(__file__).resolve().parents[2]
 CONTRACTS_ROOT = ROOT / "src" / "contracts"

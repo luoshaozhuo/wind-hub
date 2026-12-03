@@ -12,9 +12,9 @@ from pathlib import Path
 
 from core.configuration.semantic_archive import SemanticBindingArchive
 from core.infrastructure.runtime_config import CurrentRuntimeConfig
-from sink_service.application.runtime_config import RuntimeSinkPlan, sink_plan
 from sink_service.infrastructure.realtime_runtime import CurrentSinkRealtime
 from sink_service.infrastructure.reliable_runtime import CurrentReliableDeliveryRuntime
+from sink_service.infrastructure.runtime_config import RuntimeSinkPlan, sink_plan
 
 
 class SinkRuntime:

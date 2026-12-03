@@ -14,7 +14,7 @@ from pathlib import Path
 import grpc
 
 from collector.application.acquisition import AcquisitionPlan, CollectorAcquisition
-from collector.application.runtime_config import collector_plan
+from collector.infrastructure.runtime_config import collector_plan
 from collector.application.telemetry import CollectorTelemetry
 from collector.infrastructure.adapters.inbound.grpc.service import (
     CollectorCommonService,

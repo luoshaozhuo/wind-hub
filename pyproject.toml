@@ -193,16 +193,14 @@ disable_error_code = ["no-untyped-def", "no-untyped-call"]
 asyncio_mode = "auto"
 testpaths = ["tests"]
 markers = [
-    # 层级 marker（由 tests/conftest.py 按第一层目录自动打标）
-    "unit: 单函数/单类逻辑，无网络、无真实外部依赖",
-    "component: 单进程/单模块内多组件协作（允许 fake/mock 外部依赖）",
-    "contract: 模块间稳定契约（RPC/config/API schema 与语义）",
-    "integration: 两个以上真实组件协作（真实协议服务/文件/Docker 服务）",
-    "system: 完整或接近完整系统的外部可观察行为",
+    # Frozen scope × objective dimensions; auxiliary markers never redefine them.
+    "module: 单模块全用例、性能与可靠性",
+    "cross_module: 跨模块真实协作，不宣称全链路",
+    "e2e: 真实源到三个业务出口及控制闭环",
+    "functional: 功能与契约验收目标",
+    # Auxiliary scenario/transport/authority markers only.
     "reliability: 故障检测、重试、恢复与资源释放",
     "safety: 安全约束（非法输入拒绝、所有权、不伪造结果）",
-    "soak: 长时间稳定性（负载、资源、漂移）",
-    "capacity: 真实多设备容量和吞吐验收",
     "performance: 进程内性能基线 pytest 用例（tests/src/performance，无需 root/netem；默认门禁以 marker 排除，经 scripts/ci_gate.py performance 独立触发）",
     # Data Generator 设计 v1_9 §13 表 13-1 专题/场景 marker
     "deterministic: 确定性（seed/顺序独立性）",
@@ -213,10 +211,10 @@ markers = [
     "overload: 容量、背压与超限",
     "conflict: 版本/所有权冲突",
     "no_targets: 无诊断目标/无映射",
-    "timeout: 超时语义",
+    "timeout: pytest-timeout 插件真实超时参数（不是场景分类）",
+    "timeout_semantics: 超时语义专题",
     "network_failure: 断线/拒绝/网络故障",
     "invalid_records: 历史数据异常记录",
-    "end_to_end: 真实端到端链路",
     "reload: 配置热生效/重载",
     "fault_injection: 故障注入",
     "no_samples: 无样本/空窗口",

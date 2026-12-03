@@ -18,7 +18,7 @@ from core.infrastructure.runtime_config import CurrentRuntimeConfig
 from core.configuration.semantic_identity import device_config_identity, point_table_identity
 from sink_service.application.delivery_point import DeliveryPoint
 from sink_service.application.realtime import BatchOutcome, RealtimeEngine
-from sink_service.application.runtime_config import RuntimeSinkPlan, sink_plan
+from sink_service.infrastructure.runtime_config import RuntimeSinkPlan, sink_plan
 from sink_service.infrastructure.adapters.inbound.nats_consumer import NatsRealtimeIngress
 from sink_service.infrastructure.adapters.outbound.gateway import GatewayOutput
 from sink_service.infrastructure.adapters.outbound.realtime_adapters import RedisOutput

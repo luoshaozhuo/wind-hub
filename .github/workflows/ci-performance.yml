@@ -33,7 +33,7 @@ jobs:
             echo "- Run: `$GITHUB_RUN_ID`"
             echo "- Runner: `$RUNNER_NAME`"
           } >> "$GITHUB_STEP_SUMMARY"
-          # v2 性能基线是 tests/src/performance 下的进程内 pytest 用例，
+          # v2 性能基线是 tests/*/performance 下的进程内 pytest 用例，
           # 不再使用 root/tc netem 旧 Benchmark；--output 仅产出 JUnit XML。
           python scripts/ci_gate.py performance \
             --output "artifacts/performance/perf-results-${{ github.sha }}.xml"

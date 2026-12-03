@@ -16,6 +16,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - name: Validate test layout
+        run: python scripts/check_test_structure.py
       - name: Validate agent tooling syntax
         run: |
           python -m compileall -q scripts/ci_scope.py scripts/ci_gate.py scripts/dev.py ai_shared/agent_config/hooks ai_shared/agent_config/skills/merge-branch/scripts

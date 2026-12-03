@@ -28,7 +28,10 @@ from core.infrastructure.runtime_config import (
 from core.infrastructure.runtime_control import ServiceRuntimeControl
 from data_generator.application.settings import generator_settings
 from data_generator.application.runtime import Runtime
-from data_generator.application.runtime_config import generator_plan
+from data_generator.infrastructure.runtime_config import (
+    generator_plan,
+    generator_shared_domain,
+)
 from data_generator.infrastructure.adapters.inbound.service import (
     GeneratorCommonService,
 )
@@ -78,7 +81,7 @@ async def serve() -> None:
         bootstrap, config_pb.SERVICE_DATA_GENERATOR
     )
     plan = generator_plan(initial)
-    settings = generator_settings(initial)
+    settings = generator_settings(plan, generator_shared_domain(initial, plan))
     credentials = _roles()
     output = settings.service["output"]
     buffer = settings.service["buffer"]
@@ -101,8 +104,10 @@ async def serve() -> None:
         )
 
     async def prepare(candidate: CurrentRuntimeConfig) -> Any:
-        generator_plan(candidate)
-        generator_settings(candidate)
+        candidate_plan = generator_plan(candidate)
+        generator_settings(
+            candidate_plan, generator_shared_domain(candidate, candidate_plan)
+        )
         # A model owns long-lived integration state, deterministic PRNG state
         # and pending authorized input. Never replace a running generation.
         raise RestartRequired(

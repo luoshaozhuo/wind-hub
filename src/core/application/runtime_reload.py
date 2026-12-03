@@ -6,9 +6,9 @@ import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Generic, TypeVar
+from typing import Any, Generic, TypeVar
 
-from core.infrastructure.runtime_config import CurrentRuntimeConfig
+from core.application.runtime_config_model import ConfigSource
 
 
 ResourceT = TypeVar("ResourceT")
@@ -16,7 +16,7 @@ ResourceT = TypeVar("ResourceT")
 
 @dataclass(frozen=True, slots=True)
 class EffectiveConfiguration(Generic[ResourceT]):
-    source: CurrentRuntimeConfig
+    source: ConfigSource[Any]
     resource: ResourceT
     loaded_at: datetime
 
@@ -45,8 +45,8 @@ class RuntimeReloadManager(Generic[ResourceT]):
         self,
         current: EffectiveConfiguration[ResourceT],
         *,
-        fetch: Callable[[], Awaitable[CurrentRuntimeConfig]],
-        prepare: Callable[[CurrentRuntimeConfig], Awaitable[ResourceT]],
+        fetch: Callable[[], Awaitable[ConfigSource[Any]]],
+        prepare: Callable[[ConfigSource[Any]], Awaitable[ResourceT]],
         activate: Callable[[ResourceT], Awaitable[None]],
         discard: Callable[[ResourceT], Awaitable[None]],
         close_old: Callable[[ResourceT], Awaitable[None]],

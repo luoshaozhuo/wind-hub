@@ -1,0 +1,406 @@
+"""One physical generation reconciled against three actual, independent consumers.
+
+The test never treats Kafka acknowledgement as proof of TDengine persistence.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import os
+import socket
+import subprocess
+import time
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+from urllib.request import Request, urlopen
+
+import grpc
+import pytest
+from google.protobuf.timestamp_pb2 import Timestamp
+
+from contracts import data_generator_pb2 as dg
+from contracts import data_generator_pb2_grpc as dg_rpc
+from contracts import storage_service_pb2 as storage
+from contracts import storage_service_pb2_grpc as storage_rpc
+from storage_service.domain.quality_bitmap import unpack_quality_bitmap
+from tests.e2e.conftest import docker_inspect, require_token
+
+pytestmark = [
+    pytest.mark.e2e,
+    pytest.mark.real_service,
+    pytest.mark.docker,
+    pytest.mark.slow,
+]
+
+
+def _timestamp(value: object) -> datetime:
+    if isinstance(value, datetime):
+        assert value.tzinfo is not None
+        return value.astimezone(UTC)
+    if isinstance(value, int | float):
+        scalar = float(value)
+        if scalar > 1e14:
+            scalar /= 1_000_000
+        elif scalar > 1e11:
+            scalar /= 1_000
+        return datetime.fromtimestamp(scalar, UTC)
+    assert isinstance(value, str) and value
+    result = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    assert result.tzinfo is not None
+    return result.astimezone(UTC)
+
+
+def _sample(
+    value: object, timestamp: object, quality: object,
+    *, device_id: str, point_id: str
+) -> dict[str, Any]:
+    assert type(value) in (int, float), value
+    assert math.isfinite(float(value))
+    assert quality in ("GOOD", "good", 1, "1"), quality
+    assert isinstance(device_id, str) and device_id
+    assert isinstance(point_id, str) and point_id
+    return {
+        "device_id": device_id, "point_id": point_id,
+        "value": float(value), "time": _timestamp(timestamp), "quality": "GOOD",
+    }
+
+
+def _metadata(name: str) -> tuple[tuple[str, str], ...]:
+    return (("authorization", f"Bearer {require_token(name)}"),)
+
+
+def _sql(query: str) -> str:
+    stripped = query.strip()
+    assert stripped.upper().startswith("SELECT "), "only read-only SELECT is permitted"
+    assert ";" not in stripped and "--" not in stripped and "/*" not in stripped
+    assert "..." not in stripped, "replace the manifest's placeholder SQL"
+    return stripped
+
+
+def _tdengine(config: dict[str, Any]) -> list[dict[str, Any]]:
+    endpoint = os.environ[config["url_env"]]
+    secret = os.environ[config["auth_env"]]
+    assert endpoint.startswith(("http://127.0.0.1:", "http://localhost:"))
+    request = Request(
+        endpoint,
+        data=_sql(config["sql"]).encode("utf-8"),
+        method="POST",
+        headers={
+            "Authorization": f"Basic {secret}",
+            "Content-Type": "text/plain",
+        },
+    )
+    with urlopen(request, timeout=20) as response:
+        payload = json.loads(response.read(1024 * 1024))
+    assert payload.get("status") == "succ" or payload.get("code") == 0, payload
+    rows = payload["data"]
+    assert isinstance(rows, list)
+    assert all(len(row) == 5 for row in rows), (
+        "TDengine SQL must return device/point/time/value/quality"
+    )
+    index = int(config["quality_point_index"])
+    names = {0: "not_collected", 1: "good", 2: "bad", 3: "uncertain"}
+    out = []
+    for row in rows:
+        bitmap = bytes.fromhex(row[4]) if isinstance(row[4], str) else bytes(row[4])
+        quality = names[(bitmap[index // 4] >> (2 * (index % 4))) & 0b11]
+        out.append(_sample(row[3], row[2], quality, device_id=row[0], point_id=row[1]))
+    return out
+
+
+def _dcems(config: dict[str, Any]) -> list[dict[str, Any]]:
+    docker_inspect(config["db_container"], config["compose_project"])
+    password = os.environ.get("WIND_HUB_D12_DCEMS_DB_PASSWORD", "")
+    assert password, "BLOCKED: missing isolated DCEMS database credential"
+    environment = {**os.environ, "PGPASSWORD": password}
+    result = subprocess.run(
+        [
+            "docker", "exec", "-e", "PGPASSWORD",
+            config["db_container"], "psql", "-X", "-A", "-t",
+            "-F", "\t", "-U", os.environ[config["user_env"]],
+            "-d", config["database"], "-c", _sql(config["sql"]),
+        ],
+        capture_output=True, text=True, check=True, timeout=30, env=environment,
+    )
+    rows = [line.split("\t") for line in result.stdout.splitlines() if line]
+    assert all(len(row) == 5 for row in rows), (
+        "DCEMS SQL must return device/point/time/value/quality"
+    )
+    assert all(
+        row[0] == config["device_id"] and row[1] == config["measurement_point_id"]
+        for row in rows
+    ), "DCEMS industrial device/point identity mismatch"
+    return [
+        _sample(
+            float(row[3]), row[2], row[4],
+            device_id=config["source_device_id"],
+            point_id=config["source_point_id"],
+        )
+        for row in rows
+    ]
+
+
+def _sync_redis_get(host: str, port: int, key: str) -> bytes | None:
+    """最小同步 RESP2 GET（测试边界独立实现，不引入第三方依赖）。"""
+    request = f"*2\r\n$3\r\nGET\r\n${len(key)}\r\n{key}\r\n".encode("utf-8")
+    with socket.create_connection((host, port), timeout=5) as sock:
+        sock.sendall(request)
+        buffer = b""
+        while b"\r\n" not in buffer:
+            chunk = sock.recv(4096)
+            if not chunk:
+                raise ConnectionError("Redis closed connection")
+            buffer += chunk
+        prefix, rest = buffer[:1], buffer[1:]
+        line, _, remainder = rest.partition(b"\r\n")
+        if prefix == b"-":
+            raise RuntimeError(f"Redis command failed: {line.decode(errors='replace')}")
+        if prefix != b"$":
+            raise RuntimeError(f"unexpected RESP reply prefix: {prefix!r}")
+        length = int(line)
+        if length < 0:
+            return None
+        while len(remainder) < length + 2:
+            chunk = sock.recv(4096)
+            if not chunk:
+                raise ConnectionError("Redis closed connection")
+            remainder += chunk
+        return remainder[:length]
+
+
+def _redis(config: dict[str, Any]) -> list[dict[str, Any]]:
+    address = os.environ[config["url_env"]]
+    assert address.startswith("redis://127.0.0.1:") or address.startswith(
+        "redis://localhost:"
+    ), "live Redis endpoint must be isolated on loopback"
+    host_port = address.removeprefix("redis://").rstrip("/")
+    host, _, port_text = host_port.rpartition(":")
+    raw = _sync_redis_get(host, int(port_text), config["key"])
+    if not raw:
+        return []
+    value = json.loads(raw)
+    assert isinstance(value, dict)
+    assert value["device_id"] == config["device_id"]
+    assert value["point_id"] == config["point_id"]
+    return [_sample(
+        value["value"], value["sample_time"], value["quality"],
+        device_id=value["device_id"], point_id=value["point_id"],
+    )]
+
+
+def _storage(
+    config: dict[str, Any], since: datetime, until: datetime
+) -> list[dict[str, Any]]:
+    def stamp(instant: datetime) -> Timestamp:
+        result = Timestamp()
+        result.FromDatetime(instant)
+        return result
+
+    evidence: list[dict[str, Any]] = []
+    page_token = ""
+    seen: set[str] = set()
+    with grpc.insecure_channel(config["endpoint"]) as channel:
+        client = storage_rpc.StorageServiceStub(channel)
+        for _ in range(1000):
+            reply = client.QuerySamples(
+                storage.QuerySamplesRequest(
+                    filter=storage.StorageFilter(
+                        wind_farm_id=config["wind_farm_id"],
+                        device_ids=[config["device_id"]],
+                        point_ids=[config["point_id"]],
+                        data_level=config.get(
+                            "data_level", storage.STORAGE_DATA_LEVEL_PROTOCOL,
+                        ),
+                        start_time=stamp(since),
+                        end_time=stamp(until),
+                    ),
+                    page_size=200,
+                    page_token=page_token,
+                ),
+                metadata=_metadata(config["token_env"]), timeout=30,
+            )
+            for group in reply.groups:
+                assert group.device_id == config["device_id"]
+                indexes = [
+                    i for i, column in enumerate(group.columns)
+                    if column.point_id == config["point_id"]
+                ]
+                assert len(indexes) == 1
+                index = indexes[0]
+                for row in group.rows:
+                    qualities = unpack_quality_bitmap(row.quality, len(group.columns))
+                    value = row.values[index]
+                    assert value.WhichOneof("value") in {
+                        "value_i64", "value_u64", "value_f64"
+                    }
+                    evidence.append(_sample(
+                        getattr(value, value.WhichOneof("value")),
+                        row.sample_time.ToDatetime(tzinfo=UTC),
+                        int(qualities[index]),
+                        device_id=group.device_id,
+                        point_id=config["point_id"],
+                    ))
+            if not reply.next_page_token:
+                assert reply.complete
+                return evidence
+            assert not reply.complete and reply.next_page_token not in seen
+            seen.add(reply.next_page_token)
+            page_token = reply.next_page_token
+    raise AssertionError("Storage pagination exceeded 1000 pages")
+
+
+def _truth(config: dict[str, Any], generation_id: str, since: datetime) -> list[dict[str, Any]]:
+    root = Path(config["recording_dir"])
+    assert root.is_dir() and not root.is_symlink(), root
+    samples: list[dict[str, Any]] = []
+    for file in sorted(root.glob("*.jsonl")):
+        # Only current-run recordings may enter the comparison.
+        filename_matches = generation_id in file.name
+        if not filename_matches and file.stat().st_mtime < since.timestamp():
+            continue
+        for line in file.read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            record = json.loads(line)
+            if not filename_matches and record.get("generation_id") != generation_id:
+                continue
+            if filename_matches and record.get("generation_id", generation_id) != generation_id:
+                continue
+            for point in record.get("points", []):
+                if (
+                    point.get("device_id") == config["device_id"]
+                    and point.get("point_id") == config["point_id"]
+                ):
+                    sample = _sample(
+                        point["value"],
+                        point.get("source_time", record.get("produced_at")),
+                        point.get("quality", "GOOD"),
+                        device_id=point["device_id"],
+                        point_id=point["point_id"],
+                    )
+                    if sample["time"] >= since - timedelta(seconds=2):
+                        samples.append(sample)
+    return samples
+
+
+def _matching(
+    truth: list[dict[str, Any]],
+    actual: list[dict[str, Any]],
+    *, seconds: float, relative: float
+) -> bool:
+    return any(
+        a["device_id"] == t["device_id"]
+        and a["point_id"] == t["point_id"]
+        and a["quality"] == t["quality"]
+        and abs((a["time"] - t["time"]).total_seconds()) <= seconds
+        and math.isclose(a["value"], t["value"], abs_tol=0.001, rel_tol=relative)
+        for t in truth for a in actual
+    )
+
+
+def test_one_generation_reaches_dcems_redis_and_persisted_tdengine(
+    live_e2e: dict[str, Any], evidence_dir: Path
+) -> None:
+    settings = live_e2e
+    generator = settings["generator"]
+    docker_inspect(generator["container"], settings["business_project"])
+    docker_inspect(settings["storage"]["container"], settings["business_project"])
+    tolerance = settings["tolerance"]
+    since = datetime.now(UTC)
+    with grpc.insecure_channel(generator["endpoint"]) as channel:
+        client = dg_rpc.DataGeneratorServiceStub(channel)
+        response = client.StartGeneration(
+            dg.StartGenerationRequest(scenario_id=generator["scenario_id"]),
+            metadata=_metadata(generator["token_env"]), timeout=20,
+        )
+        assert response.accepted and response.generation_id, response
+        generation_id = response.generation_id
+        try:
+            deadline = time.monotonic() + 120
+            while time.monotonic() < deadline:
+                truth = _truth(generator, generation_id, since)
+                if truth:
+                    break
+                time.sleep(1)
+            else:
+                pytest.fail("FAIL: actual Data Generator recording not observed")
+
+            since_query = since - timedelta(seconds=5)
+            until_query = since + timedelta(minutes=5)
+            final: dict[str, list[dict[str, Any]]] = {}
+            deadline = time.monotonic() + 120
+            while time.monotonic() < deadline:
+                final = {
+                    "redis": _redis(settings["redis"]),
+                    "tdengine": _tdengine(settings["tdengine"]),
+                    "storage_rpc": _storage(settings["storage"], since_query, until_query),
+                    "dcems": _dcems(settings["dcems"]),
+                }
+                # Every outlet must match one and the SAME immutable DG
+                # source sample. Matching four unrelated source rows is not
+                # evidence of a coherent three-exit generation.
+                common_truth = next(
+                    (
+                        sample for sample in truth
+                        if all(
+                            _matching(
+                                [sample], observed,
+                                seconds=float(tolerance["seconds"]),
+                                relative=float(tolerance["value_relative"]),
+                            )
+                            for observed in final.values()
+                        )
+                    ),
+                    None,
+                )
+                if common_truth is not None:
+                    break
+                time.sleep(2)
+            else:
+                pytest.fail(
+                    "FAIL: same source generation was not observed in all three "
+                    "independently queried endpoints and formal Storage RPC"
+                )
+
+            evidence = {
+                "generation_id": generation_id,
+                "device_id": generator["device_id"],
+                "point_id": generator["point_id"],
+                "source_count": len(truth),
+                "source_first_time": truth[0]["time"].isoformat(),
+                "matched_source": {
+                    "time": common_truth["time"].isoformat(),
+                    "value": common_truth["value"],
+                    "quality": common_truth["quality"],
+                    "device_id": common_truth["device_id"],
+                    "point_id": common_truth["point_id"],
+                },
+                "consumers": {
+                    name: {
+                        "count": len(items),
+                        "matched_samples": [
+                            {"time": item["time"].isoformat(), "value": item["value"],
+                             "quality": item["quality"],
+                             "device_id": item["device_id"], "point_id": item["point_id"]}
+                            for item in items if _matching(
+                                [common_truth], [item],
+                                seconds=float(tolerance["seconds"]),
+                                relative=float(tolerance["value_relative"]),
+                            )
+                        ],
+                    }
+                    for name, items in final.items()
+                },
+                "kafka_ack_count_as_persistence": False,
+            }
+            (evidence_dir / "three-exit.json").write_text(
+                json.dumps(evidence, indent=2), encoding="utf-8"
+            )
+        finally:
+            stopped = client.StopGeneration(
+                dg.StopGenerationRequest(generation_id=generation_id),
+                metadata=_metadata(generator["token_env"]), timeout=20,
+            )
+            assert stopped.accepted, stopped

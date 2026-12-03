@@ -182,10 +182,7 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
             if marker in _existing:
                 return
             if marker == "timeout":
-                # 专题 marker "timeout"（超时语义）与 pytest-timeout 的同名
-                # marker 冲突：裸标记会被 pytest-timeout 拒绝并 INTERNALERROR。
-                # 显式传 None 保持 -m timeout 可选且不施加执行时限。
-                _item.add_marker(pytest.mark.timeout(None))
+                _item.add_marker(pytest.mark.timeout_semantics)
                 return
             _item.add_marker(getattr(pytest.mark, marker))
 

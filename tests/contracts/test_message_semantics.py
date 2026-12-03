@@ -22,7 +22,7 @@ from contracts import (
     sink_service_pb2,
 )
 
-pytestmark = pytest.mark.contract
+pytestmark = pytest.mark.module
 
 
 def test_scalar_value_all_six_kinds_roundtrip() -> None:

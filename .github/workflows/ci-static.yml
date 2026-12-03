@@ -33,6 +33,10 @@ jobs:
           python scripts/generate_rpc.py --check
       - name: Python syntax compilation
         run: python -m compileall -q src tests scripts
+      - name: Test structure and pytest nodeid collection
+        run: |
+          python scripts/check_test_structure.py
+          python -m pytest --collect-only -q tests
       - name: Ruff lint
         run: python -m ruff check src tests scripts
       - name: Ruff format

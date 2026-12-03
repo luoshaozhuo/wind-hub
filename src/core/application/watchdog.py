@@ -78,7 +78,10 @@ class WatchdogUseCase:
         connect_timeout: float,
     ) -> None:
         """更新后续周期使用的时序参数。"""
-        if any(not math.isfinite(value) or value <= 0 for value in (interval, health_timeout, connect_timeout)):
+        if any(
+            not math.isfinite(value) or value <= 0
+            for value in (interval, health_timeout, connect_timeout)
+        ):
             raise ValueError("watchdog timing values must be > 0")
         self._interval = float(interval)
         self._health_timeout = float(health_timeout)

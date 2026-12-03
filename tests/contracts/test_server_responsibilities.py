@@ -12,7 +12,7 @@ import pytest
 
 from contracts import collector_pb2, common_pb2, configuration_pb2
 
-pytestmark = pytest.mark.contract
+pytestmark = pytest.mark.module
 
 # （输入消息类型，字段）——wire 层允许空值/非法值，Server 必须拒绝：
 # 1. ReadPoints.point_ids 非空（Collector 查询语义）；

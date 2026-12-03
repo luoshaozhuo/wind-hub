@@ -60,7 +60,7 @@ async def serve() -> None:
     async def prepare(candidate: CurrentRuntimeConfig) -> Any:
         # Validate and resolve configuration without building or replacing
         # any live Kafka/NATS/industrial target lease or ACK owner.
-        from sink_service.application.runtime_config import sink_plan
+        from sink_service.infrastructure.runtime_config import sink_plan
 
         sink_plan(candidate)
         raise RestartRequired(

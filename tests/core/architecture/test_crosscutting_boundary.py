@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-pytestmark = [pytest.mark.unit, pytest.mark.safety]
+pytestmark = [pytest.mark.module, pytest.mark.safety]
 
 _ROOT = Path(__file__).resolve().parents[3]
 _INFRA = _ROOT / "src" / "core" / "infrastructure"

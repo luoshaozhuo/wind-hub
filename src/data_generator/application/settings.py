@@ -6,12 +6,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from core.configuration.typed_domain import build_runtime_domain
 from core.domain import DeviceId
-from core.infrastructure.runtime_config import CurrentRuntimeConfig
 from data_generator.application.model.random import validate_rule
 from data_generator.application.physical_engine import PhysicalEngine
-from data_generator.application.runtime_config import generator_plan
+from data_generator.application.runtime_config import GeneratorPlan
 from data_generator.domain.model import GeneratorError, OutputMapping, OutputTarget
 from data_generator.domain.scenario import Scenario
 
@@ -173,23 +171,12 @@ def _scenario(
     return scenario
 
 
-def generator_settings(source: CurrentRuntimeConfig) -> CurrentGeneratorSettings:
-    """Build physical-simulation objects without manufacturing YAML references."""
-    plan = generator_plan(source)
-    dto = source.config.data_generator
-    used_ids: set[str] = set()
-    for item in plan.scenarios:
-        for entry in item.scenario.get("devices", []):
-            if isinstance(entry, dict) and isinstance(entry.get("device_id"), str):
-                used_ids.add(entry["device_id"])
-    shared = build_runtime_domain(
-        farm_id=plan.farm_id,
-        revision=plan.config_hash,
-        devices_source=dto.devices,
-        point_tables_source=dto.point_tables,
-        enabled_ids=frozenset(used_ids),
-    )
-    routes = {route.id: route for route in dto.gateway_tasks}
+def generator_settings(
+    plan: GeneratorPlan,
+    shared: Any,
+) -> CurrentGeneratorSettings:
+    """Build physical scenarios from a validated plan and immutable domain."""
+    routes = {route.id: route for route in plan.gateway_routes}
     settings = {
         "service_id": plan.service_id,
         "output": {

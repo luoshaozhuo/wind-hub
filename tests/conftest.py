@@ -1,19 +1,11 @@
-"""跨组件共享测试基础 fixture 与 pytest marker 自动补标。
+"""Shared pytest fixtures and frozen test scope × objective classification.
 
-测试按业务归属组织（tests/core、tests/collector、tests/system 等）；
-层级（unit/component/contract/integration/system/reliability/performance）
-由文件内显式 ``pytestmark`` 或业务包 conftest 声明。本 conftest 只补充
-路径可推断的横切 marker：
-
-- tests/system 下未显式声明层级的文件补 ``system``；
-- 协议与外部服务：路径或文件名 token 命中 ``modbus`` / ``ads`` /
-  ``iec104`` / ``redis`` / ``influxdb`` / ``file``；
-- 服务真实性：路径/文件名 token 含 ``mock`` 且层级属于
-  integration/system/reliability 时补 ``mock_service``（monkeypatch /
-  内存 fake，不计入 real-service 验收）；``real_service`` 从不自动赋值。
-
-更细的环境属性（hardware / docker / root / network / slow / soak）
-必须在测试文件或 conftest 中显式标注。
+Each collected test belongs to one owner (module, cross_module or real e2e)
+and one goal (functional, performance or reliability).  The owning test
+directory determines scope; existing explicit objective markers take priority,
+otherwise the objective directory or functional default determines the goal.
+Protocol and actual external-dependency markers remain orthogonal.
+Full-chain E2E cannot contain mocked participants and must provide real evidence.
 """
 
 from __future__ import annotations
@@ -31,15 +23,8 @@ from tests.fixtures.servers.modbus_server import ModbusMockServer
 
 _TESTS_ROOT = Path(__file__).resolve().parent
 
-_LEVEL_MARKERS = (
-    "unit",
-    "component",
-    "contract",
-    "integration",
-    "system",
-    "reliability",
-    "performance",
-)
+_SCOPE_MARKERS = frozenset({"module", "cross_module", "e2e"})
+_OBJECTIVE_MARKERS = frozenset({"functional", "performance", "reliability"})
 _PROTOCOL_MARKERS = ("modbus", "ads", "iec104", "redis", "influxdb", "file")
 
 
@@ -57,23 +42,58 @@ def pytest_sessionstart(session: pytest.Session) -> None:
         )
 
 
+@pytest.hookimpl(trylast=True)
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
-    """为测试补充 system 层级、协议与 mock 真实性 marker。"""
+    """Apply the frozen scope × objective matrix without inferring real E2E.
+
+    Level labels (unit/component/integration/system) never determine scope:
+    only the executable owner of a test does.  Real full-chain evidence is
+    restricted to tests/e2e; offline proofs belong to module/contracts.
+    """
     for item in items:
         try:
             parts = item.path.relative_to(_TESTS_ROOT).parts
         except ValueError:
             continue
-        part_set = set(parts)
+        if not parts:
+            continue
+        scope = "e2e" if parts[0] == "e2e" else (
+            "cross_module" if parts[0] == "cross_module" else "module"
+        )
         existing = {marker.name for marker in item.iter_markers()}
-        if parts[0] == "system" and not (set(_LEVEL_MARKERS) & existing):
-            item.add_marker(pytest.mark.system)
-        tokens = set(item.path.stem.split("_")) | part_set
+        declared_scope = existing & _SCOPE_MARKERS
+        if declared_scope and declared_scope != {scope}:
+            raise pytest.UsageError(
+                f"{item.nodeid}: invalid scope markers {sorted(declared_scope)}, "
+                f"expected {scope}"
+            )
+        if not declared_scope:
+            item.add_marker(getattr(pytest.mark, scope))
+
+        goal = existing & _OBJECTIVE_MARKERS
+        if not goal:
+            inferred = (
+                "performance" if "performance" in parts
+                else "reliability" if "reliability" in parts
+                else "functional"
+            )
+            item.add_marker(getattr(pytest.mark, inferred))
+        elif len(goal) != 1:
+            raise pytest.UsageError(
+                f"{item.nodeid}: multiple objective markers {sorted(goal)}"
+            )
+        tokens = set(item.path.stem.split("_")) | set(parts)
         for protocol in _PROTOCOL_MARKERS:
-            if protocol in tokens:
+            if protocol in tokens and protocol not in existing:
                 item.add_marker(getattr(pytest.mark, protocol))
-        if {"integration", "system", "reliability"} & existing and "mock" in tokens:
+        if "mock" in tokens and "mock_service" not in existing:
             item.add_marker(pytest.mark.mock_service)
+        if scope == "e2e" and "mock_service" in {
+            marker.name for marker in item.iter_markers()
+        }:
+            raise pytest.UsageError(
+                f"{item.nodeid}: full-chain E2E cannot use mocked dependencies"
+            )
 
 
 @pytest.fixture

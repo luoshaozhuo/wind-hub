@@ -37,7 +37,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p artifacts/soak
-          # v2 soak 是 tests/src/reliability 下的有界负载/资源释放 pytest 用例；
+          # v2 soak 是 tests/*/reliability 下的有界负载/资源释放 pytest 用例；
           # 旧 WIND_HUB_SOAK_PROFILE / 8h/24h 长稳框架已退役，无外部 profile 输入。
           python scripts/ci_gate.py soak \
             --output "artifacts/soak/soak-results-${{ github.sha }}.xml"

@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-pytestmark = pytest.mark.contract
+pytestmark = pytest.mark.module
 
 SERVICE_MODULES = {
     "collector": ("collector", "CollectorService", "SERVICE_COLLECTOR"),

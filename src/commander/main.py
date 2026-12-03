@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 
 import grpc
 
-from commander.application.runtime_config import commander_plan
+from commander.infrastructure.runtime_config import commander_plan
 from commander.assembly import build_current_commander
 from commander.infrastructure.adapters.inbound.grpc.service import (
     CommanderCommonService,

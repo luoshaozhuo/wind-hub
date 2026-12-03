@@ -10,7 +10,10 @@ from pathlib import Path
 from typing import Any
 
 from core.configuration.semantic_archive import SemanticBinding, SemanticBindingArchive
-from core.configuration.semantic_identity import point_table_identity
+from core.configuration.semantic_identity import (
+    device_config_identity,
+    point_table_identity,
+)
 from core.domain import DataType
 from core.domain.protocol_types import normalize_protocol_scalar_type
 from contracts import configuration_pb2 as config_pb
@@ -35,19 +38,34 @@ class CurrentStorageResolver:
         """Expose exact semantic archive for native TDengine backup only."""
         return self._archive
 
-    def pin_current(
-        self, devices: Any, tables: Any, allowed_farms: frozenset[str]
-    ) -> None:
-        """Durably pin a complete authoritative DTO before consuming any data."""
+    @staticmethod
+    def validate_current(
+        devices: Any,
+        tables: Any,
+        allowed_farms: frozenset[str],
+    ) -> tuple[tuple[config_pb.RuntimeDevice, config_pb.RuntimePointTable], ...]:
+        """Validate the complete candidate before any immutable pin is written."""
         catalog = {table.table_name: table for table in tables}
         if len(catalog) != len(tables):
             raise ValueError("duplicate Storage PointTable identity")
+        result: list[tuple[config_pb.RuntimeDevice, config_pb.RuntimePointTable]] = []
         for device in devices:
             if device.farm_id not in allowed_farms:
                 raise ValueError("Storage Device is not bound to an enabled Farm")
             table = catalog.get(device.point_table_name)
             if table is None or table.protocol != device.protocol:
                 raise ValueError("Storage Device lacks its authoritative PointTable")
+            point_table_identity(table)
+            device_config_identity(device, table)
+            result.append((device, table))
+        return tuple(result)
+
+    def pin_current(
+        self, devices: Any, tables: Any, allowed_farms: frozenset[str]
+    ) -> None:
+        """Add only validated immutable bindings; never replace historical IDs."""
+        bindings = self.validate_current(devices, tables, allowed_farms)
+        for device, table in bindings:
             binding = self._archive.pin(device, table)
             self._metadata.register_semantic_binding(binding)
 

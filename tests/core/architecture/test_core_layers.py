@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-pytestmark = pytest.mark.unit
+pytestmark = pytest.mark.module
 
 _CORE = Path(__file__).parents[3] / "src" / "core"
 _FORBIDDEN_PACKAGES = {
@@ -145,7 +145,7 @@ def test_domain_config_is_compact() -> None:
 
 def test_core_has_no_process_config_adapters_or_use_cases() -> None:
     """配置加载、保存与事务编排由 configuration 包与各进程各自拥有。"""
-    assert (_CORE / "infrastructure" / "config" / "generic_yaml.py").is_file()
+    assert not (_CORE / "infrastructure" / "config" / "generic_yaml.py").exists()
     assert not (_CORE / "application" / "config").exists()
     assert not (_CORE / "application" / "config_usecase.py").exists()
     assert not (_CORE / "application" / "port" / "config.py").exists()

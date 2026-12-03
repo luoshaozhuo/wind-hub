@@ -17,7 +17,7 @@ from contracts import (
     sink_service_pb2,
 )
 
-pytestmark = pytest.mark.contract
+pytestmark = pytest.mark.module
 
 ALL_FILES: tuple[FileDescriptor, ...] = (
     common_pb2.DESCRIPTOR,

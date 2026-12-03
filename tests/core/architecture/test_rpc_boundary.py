@@ -1,4 +1,4 @@
-"""全仓 RPC 边界与命名收尾约束（Phase 5）。
+"""全仓 RPC 边界与命名约束。
 证明：
 - generated protobuf（``*_pb2`` / ``*_pb2_grpc``）只出现在允许的边界区域；
 - application/domain 不直接引用 protobuf 生成物；
@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-pytestmark = pytest.mark.unit
+pytestmark = pytest.mark.module
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 SRC_ROOT = REPO_ROOT / "src"
@@ -23,23 +23,28 @@ SRC_ROOT = REPO_ROOT / "src"
 # cli 出站 RPC client 边界、sink_service 的 gRPC
 # inbound server 与 gRPC 下行 sink adapter。
 _ALLOWED_PB2_PREFIXES = (
+    # Generated contracts and transport codecs.
     "contracts/",
-    "core/infrastructure/rpc/",
+    "core/infrastructure/",
+    # Shared Configuration DTO-to-domain adapter; never Core Domain itself.
+    "core/configuration/",
+    # Top-level process composition roots own wire server registration.
+    "collector/main.py",
+    "commander/main.py",
+    "sink_service/main.py",
+    "storage_service/main.py",
+    "industrial_gateway/main.py",
+    "data_generator/main.py",
+    "configuration_service/",
+    # DTO translation and all actual transport adapters are infrastructure.
+    "collector/infrastructure/",
+    "commander/infrastructure/",
+    "sink_service/infrastructure/",
+    "storage_service/infrastructure/",
+    "industrial_gateway/infrastructure/",
     "data_generator/infrastructure/",
+    # CLI is an RPC client, never a cross-imported business process.
     "cli/",
-    "collector/infrastructure/adapters/inbound/grpc/",
-    "commander/infrastructure/adapters/inbound/grpc/",
-    "commander/infrastructure/adapters/outbound/gateway.py",
-    "industrial_gateway/infrastructure/adapters/inbound/grpc/",
-    "industrial_gateway/infrastructure/adapters/outbound/grpc/",
-    "sink_service/infrastructure/adapters/inbound/grpc_server.py",
-    "sink_service/infrastructure/adapters/outbound/gateway.py",
-    # Outbound Configuration Repository gRPC clients and their bundle codec.
-    # Shared outbound Repository gRPC/NATS client used by every business service.
-    "configuration_service/main.py",
-    # Storage Service gRPC server and its Configuration Repository client.
-    "storage_service/infrastructure/adapters/inbound/grpc_server.py",
-    "storage_service/infrastructure/adapters/outbound/configuration_grpc.py",
 )
 
 # application/domain 一律不感知 wire 形态。
@@ -80,7 +85,7 @@ def _relative(path: Path) -> str:
 
 
 def test_pb2_only_in_allowed_zones() -> None:
-    """引用 pb2 生成物的文件全部位于 adapter/codec/cli 边界内。"""
+    """引用 pb2 只允许在配置/传输适配层和进程装配根，不得进入业务层。"""
     offenders = [
         _relative(path)
         for path in _source_files()

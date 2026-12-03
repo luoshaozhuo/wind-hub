@@ -1,0 +1,1953 @@
+{
+  "isolated": true,
+  "business_project": "windhub-d12-business-unique",
+  "configuration_project": "windhub-d12-config-unique",
+  "generator": {
+    "endpoint": "127.0.0.1:PORT",
+    "scenario_id": "REAL_SCENARIO",
+    "device_id": "REAL_DEVICE",
+    "point_id": "REAL_POINT",
+    "token_env": "WIND_HUB_D12_GENERATOR_TOKEN",
+    "recording_dir": "/path/to/test-owned/generator/recordings",
+    "container": "test-owned-generator"
+  },
+  "redis": {
+    "url_env": "WIND_HUB_D12_REDIS_URL",
+    "key": "actual:device:point:key",
+    "container": "test-owned-redis",
+    "device_id": "REAL_DEVICE",
+    "point_id": "REAL_POINT"
+  },
+  "storage": {
+    "endpoint": "127.0.0.1:PORT",
+    "wind_farm_id": "REAL_FARM",
+    "device_id": "REAL_DEVICE",
+    "point_id": "REAL_POINT",
+    "token_env": "WIND_HUB_D12_STORAGE_TOKEN",
+    "container": "test-owned-storage",
+    "backup_enabled": false,
+    "export_token_env": "WIND_HUB_D12_STORAGE_EXPORT_TOKEN",
+    "backup_token_env": "WIND_HUB_D12_STORAGE_BACKUP_TOKEN"
+  },
+  "tdengine": {
+    "url_env": "WIND_HUB_D12_TDENGINE_URL",
+    "auth_env": "WIND_HUB_D12_TDENGINE_BASIC",
+    "sql": "SELECT device_id, point_id, ts, active_power, quality FROM fully_qualified_test_table WHERE ...",
+    "container": "test-owned-tdengine"
+  },
+  "dcems": {
+    "db_container": "test-owned-dcems-db",
+    "compose_project": "windhub-d12-dcems-unique",
+    "database": "REAL_DCEMS_DB",
+    "user_env": "WIND_HUB_D12_DCEMS_DB_USER",
+    "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+    "url_env": "WIND_HUB_D12_DCEMS_URL",
+    "username_env": "WIND_HUB_D12_DCEMS_WEB_USER",
+    "password_env": "WIND_HUB_D12_DCEMS_WEB_PASSWORD",
+    "device_id": "WTG01",
+    "control_point": "ctrlActPow",
+    "command_value_kw": 450,
+    "expected_feedback_w": 450000,
+    "feedback_point": "REAL_DCEMS_FEEDBACK",
+    "feedback_sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+    "source_device_id": "REAL_DEVICE",
+    "source_point_id": "REAL_POINT",
+    "measurement_point_id": "REAL_DCEMS_POINT",
+    "server_container": "test-owned-dcems-server"
+  },
+  "tolerance": {
+    "seconds": 3,
+    "value_relative": 0.005,
+    "storage_seconds": 0.02
+  },
+  "commander": {
+    "endpoint": "127.0.0.1:PORT",
+    "container": "test-owned-commander",
+    "token_env": "WIND_HUB_D12_COMMANDER_TOKEN"
+  },
+  "gateway_g1": {
+    "endpoint": "127.0.0.1:PORT",
+    "container": "test-owned-gateway-g1",
+    "token_env": "WIND_HUB_D12_GATEWAY_TOKEN",
+    "gateway_id": "REAL_GATEWAY_ID"
+  },
+  "gateway_g2": {
+    "endpoint": "127.0.0.1:PORT",
+    "container": "test-owned-gateway-g2",
+    "token_env": "WIND_HUB_D12_GATEWAY2_TOKEN",
+    "gateway_id": "REAL_GATEWAY_ID"
+  },
+  "configuration": {
+    "endpoint": "127.0.0.1:PORT",
+    "container": "test-owned-configuration",
+    "schema_version": "1.0.0",
+    "token_env": "WIND_HUB_D12_CONFIGURATION_TOKEN",
+    "expected_revision": "REPLACE_SQLITE_CONFIG_REVISION"
+  },
+  "infrastructure_project": "windhub-d12-infra-unique",
+  "nats": {
+    "container": "test-owned-nats"
+  },
+  "kafka": {
+    "container": "test-owned-kafka"
+  },
+  "recovery": {
+    "settle_seconds": 30,
+    "max_dataloss": 0,
+    "fault_hold_seconds": 7,
+    "min_source_persisted_fraction": {
+      "nats": "REPLACE_APPROVED_FRACTION",
+      "kafka": "REPLACE_APPROVED_FRACTION",
+      "redis": "REPLACE_APPROVED_FRACTION",
+      "tdengine": "REPLACE_APPROVED_FRACTION"
+    }
+  },
+  "services": {
+    "collector-realtime": {
+      "endpoint": "127.0.0.1:PORT",
+      "container": "test-owned-collector-realtime",
+      "token_env": "WIND_HUB_D12_COLLECTOR_TOKEN"
+    },
+    "collector-reliable": {
+      "endpoint": "127.0.0.1:PORT",
+      "container": "test-owned-collector-reliable",
+      "token_env": "WIND_HUB_D12_COLLECTOR_RELIABLE_TOKEN"
+    },
+    "storage": {
+      "endpoint": "127.0.0.1:PORT",
+      "container": "test-owned-storage",
+      "token_env": "WIND_HUB_D12_STORAGE_TOKEN"
+    },
+    "sink": {
+      "endpoint": "127.0.0.1:PORT",
+      "container": "test-owned-sink",
+      "token_env": "WIND_HUB_D12_SINK_TOKEN"
+    }
+  },
+  "capacity": {
+    "30": {
+      "device_count": 30,
+      "point_count_per_device": 500,
+      "sample_hz": 10,
+      "scenario_id": "D12_GENERATOR_30_REAL",
+      "duration_s": 60,
+      "drain_timeout_s": 120,
+      "min_persisted_fraction": 0.99,
+      "resource_bounds": {
+        "generator": {
+          "max_cpu_percent": "REPLACE_APPROVED_CPU_PERCENT",
+          "max_rss_mib": "REPLACE_APPROVED_RSS_MIB"
+        },
+        "storage": {
+          "max_cpu_percent": "REPLACE_APPROVED_CPU_PERCENT",
+          "max_rss_mib": "REPLACE_APPROVED_RSS_MIB"
+        },
+        "gateway_g1": {
+          "max_cpu_percent": "REPLACE_APPROVED_CPU_PERCENT",
+          "max_rss_mib": "REPLACE_APPROVED_RSS_MIB"
+        },
+        "gateway_g2": {
+          "max_cpu_percent": "REPLACE_APPROVED_CPU_PERCENT",
+          "max_rss_mib": "REPLACE_APPROVED_RSS_MIB"
+        },
+        "collector-realtime": {
+          "max_cpu_percent": "REPLACE_APPROVED_CPU_PERCENT",
+          "max_rss_mib": "REPLACE_APPROVED_RSS_MIB"
+        },
+        "sink": {
+          "max_cpu_percent": "REPLACE_APPROVED_CPU_PERCENT",
+          "max_rss_mib": "REPLACE_APPROVED_RSS_MIB"
+        },
+        "nats": {
+          "max_cpu_percent": "REPLACE_APPROVED_CPU_PERCENT",
+          "max_rss_mib": "REPLACE_APPROVED_RSS_MIB"
+        },
+        "kafka": {
+          "max_cpu_percent": "REPLACE_APPROVED_CPU_PERCENT",
+          "max_rss_mib": "REPLACE_APPROVED_RSS_MIB"
+        },
+        "redis": {
+          "max_cpu_percent": "REPLACE_APPROVED_CPU_PERCENT",
+          "max_rss_mib": "REPLACE_APPROVED_RSS_MIB"
+        },
+        "tdengine": {
+          "max_cpu_percent": "REPLACE_APPROVED_CPU_PERCENT",
+          "max_rss_mib": "REPLACE_APPROVED_RSS_MIB"
+        },
+        "dcems-server": {
+          "max_cpu_percent": "REPLACE_APPROVED_CPU_PERCENT",
+          "max_rss_mib": "REPLACE_APPROVED_RSS_MIB"
+        }
+      }
+    },
+    "100": {
+      "device_count": 100,
+      "point_count_per_device": 500,
+      "sample_hz": 10,
+      "scenario_id": "D12_GENERATOR_100_REAL",
+      "duration_s": 60,
+      "drain_timeout_s": 180,
+      "min_persisted_fraction": 0.99,
+      "resource_bounds": {
+        "generator": {
+          "max_cpu_percent": "REPLACE_APPROVED_CPU_PERCENT",
+          "max_rss_mib": "REPLACE_APPROVED_RSS_MIB"
+        },
+        "storage": {
+          "max_cpu_percent": "REPLACE_APPROVED_CPU_PERCENT",
+          "max_rss_mib": "REPLACE_APPROVED_RSS_MIB"
+        },
+        "gateway_g1": {
+          "max_cpu_percent": "REPLACE_APPROVED_CPU_PERCENT",
+          "max_rss_mib": "REPLACE_APPROVED_RSS_MIB"
+        },
+        "gateway_g2": {
+          "max_cpu_percent": "REPLACE_APPROVED_CPU_PERCENT",
+          "max_rss_mib": "REPLACE_APPROVED_RSS_MIB"
+        },
+        "collector-realtime": {
+          "max_cpu_percent": "REPLACE_APPROVED_CPU_PERCENT",
+          "max_rss_mib": "REPLACE_APPROVED_RSS_MIB"
+        },
+        "sink": {
+          "max_cpu_percent": "REPLACE_APPROVED_CPU_PERCENT",
+          "max_rss_mib": "REPLACE_APPROVED_RSS_MIB"
+        },
+        "nats": {
+          "max_cpu_percent": "REPLACE_APPROVED_CPU_PERCENT",
+          "max_rss_mib": "REPLACE_APPROVED_RSS_MIB"
+        },
+        "kafka": {
+          "max_cpu_percent": "REPLACE_APPROVED_CPU_PERCENT",
+          "max_rss_mib": "REPLACE_APPROVED_RSS_MIB"
+        },
+        "redis": {
+          "max_cpu_percent": "REPLACE_APPROVED_CPU_PERCENT",
+          "max_rss_mib": "REPLACE_APPROVED_RSS_MIB"
+        },
+        "tdengine": {
+          "max_cpu_percent": "REPLACE_APPROVED_CPU_PERCENT",
+          "max_rss_mib": "REPLACE_APPROVED_RSS_MIB"
+        },
+        "dcems-server": {
+          "max_cpu_percent": "REPLACE_APPROVED_CPU_PERCENT",
+          "max_rss_mib": "REPLACE_APPROVED_RSS_MIB"
+        }
+      }
+    },
+    "300": {
+      "device_count": 300,
+      "point_count_per_device": 500,
+      "sample_hz": 10,
+      "scenario_id": "D12_GENERATOR_300_REAL",
+      "duration_s": 60,
+      "drain_timeout_s": 180,
+      "min_persisted_fraction": 0,
+      "resource_bounds": {
+        "generator": {
+          "max_cpu_percent": "REPLACE_APPROVED_CPU_PERCENT",
+          "max_rss_mib": "REPLACE_APPROVED_RSS_MIB"
+        },
+        "storage": {
+          "max_cpu_percent": "REPLACE_APPROVED_CPU_PERCENT",
+          "max_rss_mib": "REPLACE_APPROVED_RSS_MIB"
+        },
+        "gateway_g1": {
+          "max_cpu_percent": "REPLACE_APPROVED_CPU_PERCENT",
+          "max_rss_mib": "REPLACE_APPROVED_RSS_MIB"
+        },
+        "gateway_g2": {
+          "max_cpu_percent": "REPLACE_APPROVED_CPU_PERCENT",
+          "max_rss_mib": "REPLACE_APPROVED_RSS_MIB"
+        },
+        "collector-realtime": {
+          "max_cpu_percent": "REPLACE_APPROVED_CPU_PERCENT",
+          "max_rss_mib": "REPLACE_APPROVED_RSS_MIB"
+        },
+        "sink": {
+          "max_cpu_percent": "REPLACE_APPROVED_CPU_PERCENT",
+          "max_rss_mib": "REPLACE_APPROVED_RSS_MIB"
+        },
+        "nats": {
+          "max_cpu_percent": "REPLACE_APPROVED_CPU_PERCENT",
+          "max_rss_mib": "REPLACE_APPROVED_RSS_MIB"
+        },
+        "kafka": {
+          "max_cpu_percent": "REPLACE_APPROVED_CPU_PERCENT",
+          "max_rss_mib": "REPLACE_APPROVED_RSS_MIB"
+        },
+        "redis": {
+          "max_cpu_percent": "REPLACE_APPROVED_CPU_PERCENT",
+          "max_rss_mib": "REPLACE_APPROVED_RSS_MIB"
+        },
+        "tdengine": {
+          "max_cpu_percent": "REPLACE_APPROVED_CPU_PERCENT",
+          "max_rss_mib": "REPLACE_APPROVED_RSS_MIB"
+        },
+        "dcems-server": {
+          "max_cpu_percent": "REPLACE_APPROVED_CPU_PERCENT",
+          "max_rss_mib": "REPLACE_APPROVED_RSS_MIB"
+        }
+      }
+    }
+  },
+  "scenarios": {
+    "E2E-01": {
+      "scenario_id": "REPLACE_WITH_REAL_ISOLATED_E2E-01_SCENARIO",
+      "source": {
+        "device_id": "REAL_DEVICE",
+        "point_id": "REAL_POINT"
+      },
+      "input_updates": [
+        {
+          "device_id": "REAL_DEVICE",
+          "point_id": "REAL_WRITABLE_PHYSICAL_INPUT",
+          "value": 12
+        }
+      ],
+      "endpoints": {}
+    },
+    "E2E-02": {
+      "scenario_id": "REPLACE_WITH_REAL_ISOLATED_E2E-02_SCENARIO",
+      "source": {
+        "device_id": "REAL_DEVICE",
+        "point_id": "REAL_POINT"
+      },
+      "input_updates": [
+        {
+          "device_id": "REAL_DEVICE",
+          "point_id": "REAL_WRITABLE_PHYSICAL_INPUT",
+          "value": 12
+        }
+      ],
+      "endpoints": {}
+    },
+    "E2E-03": {
+      "scenario_id": "REPLACE_WITH_REAL_ISOLATED_E2E-03_SCENARIO",
+      "source": {
+        "device_id": "REAL_DEVICE",
+        "point_id": "REAL_POINT"
+      },
+      "input_updates": [
+        {
+          "device_id": "REAL_DEVICE",
+          "point_id": "REAL_WRITABLE_PHYSICAL_INPUT",
+          "value": 12
+        }
+      ],
+      "endpoints": {}
+    },
+    "E2E-04": {
+      "scenario_id": "REPLACE_WITH_REAL_ISOLATED_E2E-04_SCENARIO",
+      "source": {
+        "device_id": "REAL_DEVICE",
+        "point_id": "REAL_POINT"
+      },
+      "input_updates": [
+        {
+          "device_id": "REAL_DEVICE",
+          "point_id": "REAL_WRITABLE_PHYSICAL_INPUT",
+          "value": 12
+        }
+      ],
+      "endpoints": {}
+    },
+    "E2E-05": {
+      "scenario_id": "REPLACE_WITH_REAL_ISOLATED_E2E-05_SCENARIO",
+      "source": {
+        "device_id": "REAL_DEVICE",
+        "point_id": "REAL_POINT"
+      },
+      "input_updates": [],
+      "endpoints": {}
+    },
+    "E2E-06": {
+      "scenario_id": "REPLACE_WITH_REAL_ISOLATED_E2E-06_SCENARIO",
+      "source": {
+        "device_id": "REAL_DEVICE",
+        "point_id": "REAL_POINT"
+      },
+      "input_updates": [],
+      "endpoints": {}
+    }
+  },
+  "control_cases": {
+    "CTRL-01": {
+      "id": "CTRL-01",
+      "description": "device P/Q positive-negative-zero limits",
+      "phases": [
+        {
+          "source": "dcems_web",
+          "dcems_device_id": "REPLACE_WITH_ACTUAL_DEVICE",
+          "control_point": "REPLACE_WITH_VENDOR_POINT",
+          "control_value": 100,
+          "input_updates": [],
+          "feedback_timeout_s": 60,
+          "measurements": [
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_WITH_ACTUAL_DEVICE",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_WITH_MODEL_DEVICE",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            }
+          ],
+          "phase_kind": "p_positive",
+          "expected_direction": "BASELINE"
+        },
+        {
+          "source": "dcems_web",
+          "dcems_device_id": "REPLACE_WITH_ACTUAL_DEVICE",
+          "control_point": "REPLACE_WITH_VENDOR_POINT",
+          "control_value": 0,
+          "input_updates": [],
+          "feedback_timeout_s": 60,
+          "measurements": [
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_WITH_ACTUAL_DEVICE",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_WITH_MODEL_DEVICE",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            }
+          ],
+          "phase_kind": "p_zero",
+          "expected_direction": "REPLACE_UP_OR_DOWN",
+          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA",
+          "maximum_recovery_error": "REPLACE_APPROVED_RECOVERY_ERROR",
+          "maximum_delta": "REPLACE_APPROVED_LIMIT"
+        },
+        {
+          "source": "dcems_web",
+          "dcems_device_id": "REPLACE_WITH_ACTUAL_DEVICE",
+          "control_point": "REPLACE_WITH_VENDOR_POINT",
+          "control_value": 0,
+          "input_updates": [],
+          "feedback_timeout_s": 60,
+          "measurements": [
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_WITH_ACTUAL_DEVICE",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_WITH_MODEL_DEVICE",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            }
+          ],
+          "phase_kind": "q_negative",
+          "expected_direction": "REPLACE_UP_OR_DOWN",
+          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA",
+          "maximum_recovery_error": "REPLACE_APPROVED_RECOVERY_ERROR",
+          "maximum_delta": "REPLACE_APPROVED_LIMIT"
+        },
+        {
+          "source": "dcems_web",
+          "dcems_device_id": "REPLACE_WITH_ACTUAL_DEVICE",
+          "control_point": "REPLACE_WITH_VENDOR_POINT",
+          "control_value": 0,
+          "input_updates": [],
+          "feedback_timeout_s": 60,
+          "measurements": [
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_WITH_ACTUAL_DEVICE",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_WITH_MODEL_DEVICE",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            }
+          ],
+          "phase_kind": "limit",
+          "expected_direction": "LIMITED",
+          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA",
+          "maximum_recovery_error": "REPLACE_APPROVED_RECOVERY_ERROR",
+          "maximum_delta": "REPLACE_APPROVED_LIMIT"
+        }
+      ]
+    },
+    "CTRL-02": {
+      "id": "CTRL-02",
+      "description": "start stop mode ramp inertia configuration",
+      "phases": [
+        {
+          "source": "dcems_web",
+          "dcems_device_id": "REPLACE_WITH_ACTUAL_DEVICE",
+          "control_point": "REPLACE_WITH_VENDOR_POINT",
+          "control_value": 100,
+          "input_updates": [],
+          "feedback_timeout_s": 60,
+          "measurements": [
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_WITH_ACTUAL_DEVICE",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_WITH_MODEL_DEVICE",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            }
+          ],
+          "phase_kind": "start_stop",
+          "expected_direction": "BASELINE"
+        },
+        {
+          "source": "dcems_web",
+          "dcems_device_id": "REPLACE_WITH_ACTUAL_DEVICE",
+          "control_point": "REPLACE_WITH_VENDOR_POINT",
+          "control_value": 0,
+          "input_updates": [],
+          "feedback_timeout_s": 60,
+          "measurements": [
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_WITH_ACTUAL_DEVICE",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_WITH_MODEL_DEVICE",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            }
+          ],
+          "phase_kind": "mode_change",
+          "expected_direction": "REPLACE_UP_OR_DOWN",
+          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA",
+          "maximum_recovery_error": "REPLACE_APPROVED_RECOVERY_ERROR",
+          "maximum_delta": "REPLACE_APPROVED_LIMIT"
+        },
+        {
+          "source": "dcems_web",
+          "dcems_device_id": "REPLACE_WITH_ACTUAL_DEVICE",
+          "control_point": "REPLACE_WITH_VENDOR_POINT",
+          "control_value": 0,
+          "input_updates": [],
+          "feedback_timeout_s": 60,
+          "measurements": [
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_WITH_ACTUAL_DEVICE",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_WITH_MODEL_DEVICE",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            }
+          ],
+          "phase_kind": "rate_limit",
+          "expected_direction": "REPLACE_UP_OR_DOWN",
+          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA",
+          "maximum_recovery_error": "REPLACE_APPROVED_RECOVERY_ERROR",
+          "maximum_delta": "REPLACE_APPROVED_LIMIT"
+        },
+        {
+          "source": "dcems_web",
+          "dcems_device_id": "REPLACE_WITH_ACTUAL_DEVICE",
+          "control_point": "REPLACE_WITH_VENDOR_POINT",
+          "control_value": 0,
+          "input_updates": [],
+          "feedback_timeout_s": 60,
+          "measurements": [
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_WITH_ACTUAL_DEVICE",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_WITH_MODEL_DEVICE",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            }
+          ],
+          "phase_kind": "inertia_setting",
+          "expected_direction": "REPLACE_UP_OR_DOWN",
+          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA",
+          "maximum_recovery_error": "REPLACE_APPROVED_RECOVERY_ERROR",
+          "maximum_delta": "REPLACE_APPROVED_LIMIT"
+        }
+      ]
+    },
+    "CTRL-03": {
+      "id": "CTRL-03",
+      "description": "AGC whole-farm power allocation and constraints",
+      "phases": [
+        {
+          "source": "dcems_web",
+          "dcems_device_id": "REPLACE_WITH_ACTUAL_DEVICE",
+          "control_point": "REPLACE_WITH_VENDOR_POINT",
+          "control_value": 100,
+          "input_updates": [],
+          "feedback_timeout_s": 60,
+          "measurements": [
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_DEVICE_01",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_MODEL_DEVICE_01",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            },
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_DEVICE_02",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_MODEL_DEVICE_02",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            },
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_DEVICE_03",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_MODEL_DEVICE_03",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            },
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_DEVICE_04",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_MODEL_DEVICE_04",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            },
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_DEVICE_05",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_MODEL_DEVICE_05",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            },
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_DEVICE_06",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_MODEL_DEVICE_06",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            },
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_DEVICE_07",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_MODEL_DEVICE_07",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            },
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_DEVICE_08",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_MODEL_DEVICE_08",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            },
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_DEVICE_09",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_MODEL_DEVICE_09",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            },
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_DEVICE_10",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_MODEL_DEVICE_10",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            }
+          ],
+          "total_bounds": [
+            "REPLACE_APPROVED_FARM_MIN",
+            "REPLACE_APPROVED_FARM_MAX"
+          ],
+          "phase_kind": "nominal_agc",
+          "expected_direction": "BASELINE"
+        },
+        {
+          "source": "dcems_web",
+          "dcems_device_id": "REPLACE_WITH_ACTUAL_DEVICE",
+          "control_point": "REPLACE_WITH_VENDOR_POINT",
+          "control_value": 0,
+          "input_updates": [],
+          "feedback_timeout_s": 60,
+          "measurements": [
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_DEVICE_01",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_MODEL_DEVICE_01",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            },
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_DEVICE_02",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_MODEL_DEVICE_02",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            },
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_DEVICE_03",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_MODEL_DEVICE_03",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            },
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_DEVICE_04",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_MODEL_DEVICE_04",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            },
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_DEVICE_05",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_MODEL_DEVICE_05",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            },
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_DEVICE_06",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_MODEL_DEVICE_06",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            },
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_DEVICE_07",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_MODEL_DEVICE_07",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            },
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_DEVICE_08",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_MODEL_DEVICE_08",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            },
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_DEVICE_09",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_MODEL_DEVICE_09",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            },
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_DEVICE_10",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_MODEL_DEVICE_10",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            }
+          ],
+          "total_bounds": [
+            "REPLACE_APPROVED_FARM_MIN",
+            "REPLACE_APPROVED_FARM_MAX"
+          ],
+          "phase_kind": "unreachable_target",
+          "expected_direction": "REPLACE_UP_OR_DOWN",
+          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA",
+          "maximum_recovery_error": "REPLACE_APPROVED_RECOVERY_ERROR",
+          "maximum_delta": "REPLACE_APPROVED_LIMIT"
+        },
+        {
+          "source": "dcems_web",
+          "dcems_device_id": "REPLACE_WITH_ACTUAL_DEVICE",
+          "control_point": "REPLACE_WITH_VENDOR_POINT",
+          "control_value": 0,
+          "input_updates": [],
+          "feedback_timeout_s": 60,
+          "measurements": [
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_DEVICE_01",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_MODEL_DEVICE_01",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            },
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_DEVICE_02",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_MODEL_DEVICE_02",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            },
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_DEVICE_03",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_MODEL_DEVICE_03",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            },
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_DEVICE_04",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_MODEL_DEVICE_04",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            },
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_DEVICE_05",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_MODEL_DEVICE_05",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            },
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_DEVICE_06",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_MODEL_DEVICE_06",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            },
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_DEVICE_07",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_MODEL_DEVICE_07",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            },
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_DEVICE_08",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_MODEL_DEVICE_08",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            },
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_DEVICE_09",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_MODEL_DEVICE_09",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            },
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_DEVICE_10",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_MODEL_DEVICE_10",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            }
+          ],
+          "total_bounds": [
+            "REPLACE_APPROVED_FARM_MIN",
+            "REPLACE_APPROVED_FARM_MAX"
+          ],
+          "phase_kind": "disabled_unit",
+          "expected_direction": "REPLACE_UP_OR_DOWN",
+          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA",
+          "maximum_recovery_error": "REPLACE_APPROVED_RECOVERY_ERROR",
+          "maximum_delta": "REPLACE_APPROVED_LIMIT"
+        }
+      ]
+    },
+    "CTRL-04": {
+      "id": "CTRL-04",
+      "description": "AVC Q and voltage mode response",
+      "phases": [
+        {
+          "source": "dcems_web",
+          "dcems_device_id": "REPLACE_WITH_ACTUAL_DEVICE",
+          "control_point": "REPLACE_WITH_VENDOR_POINT",
+          "control_value": 100,
+          "input_updates": [],
+          "feedback_timeout_s": 60,
+          "measurements": [
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_DEVICE_01",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_MODEL_DEVICE_01",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            },
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_DEVICE_02",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_MODEL_DEVICE_02",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            },
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_DEVICE_03",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_MODEL_DEVICE_03",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            },
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_DEVICE_04",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_MODEL_DEVICE_04",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            },
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_DEVICE_05",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_MODEL_DEVICE_05",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            },
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_DEVICE_06",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_MODEL_DEVICE_06",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            },
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_DEVICE_07",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_MODEL_DEVICE_07",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            },
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_DEVICE_08",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_MODEL_DEVICE_08",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            },
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_DEVICE_09",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_MODEL_DEVICE_09",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            },
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_DEVICE_10",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_MODEL_DEVICE_10",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            }
+          ],
+          "total_bounds": [
+            "REPLACE_APPROVED_FARM_MIN",
+            "REPLACE_APPROVED_FARM_MAX"
+          ],
+          "phase_kind": "q_positive",
+          "expected_direction": "BASELINE"
+        },
+        {
+          "source": "dcems_web",
+          "dcems_device_id": "REPLACE_WITH_ACTUAL_DEVICE",
+          "control_point": "REPLACE_WITH_VENDOR_POINT",
+          "control_value": 0,
+          "input_updates": [],
+          "feedback_timeout_s": 60,
+          "measurements": [
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_DEVICE_01",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_MODEL_DEVICE_01",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            },
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_DEVICE_02",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_MODEL_DEVICE_02",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            },
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_DEVICE_03",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_MODEL_DEVICE_03",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            },
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_DEVICE_04",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_MODEL_DEVICE_04",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            },
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_DEVICE_05",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_MODEL_DEVICE_05",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            },
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_DEVICE_06",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_MODEL_DEVICE_06",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            },
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_DEVICE_07",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_MODEL_DEVICE_07",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            },
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_DEVICE_08",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_MODEL_DEVICE_08",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            },
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_DEVICE_09",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_MODEL_DEVICE_09",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            },
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_DEVICE_10",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_MODEL_DEVICE_10",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            }
+          ],
+          "total_bounds": [
+            "REPLACE_APPROVED_FARM_MIN",
+            "REPLACE_APPROVED_FARM_MAX"
+          ],
+          "phase_kind": "q_negative",
+          "expected_direction": "REPLACE_UP_OR_DOWN",
+          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA",
+          "maximum_recovery_error": "REPLACE_APPROVED_RECOVERY_ERROR",
+          "maximum_delta": "REPLACE_APPROVED_LIMIT"
+        },
+        {
+          "source": "dcems_web",
+          "dcems_device_id": "REPLACE_WITH_ACTUAL_DEVICE",
+          "control_point": "REPLACE_WITH_VENDOR_POINT",
+          "control_value": 0,
+          "input_updates": [],
+          "feedback_timeout_s": 60,
+          "measurements": [
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_DEVICE_01",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_MODEL_DEVICE_01",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            },
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_DEVICE_02",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_MODEL_DEVICE_02",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            },
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_DEVICE_03",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_MODEL_DEVICE_03",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            },
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_DEVICE_04",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_MODEL_DEVICE_04",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            },
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_DEVICE_05",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_MODEL_DEVICE_05",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            },
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_DEVICE_06",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_MODEL_DEVICE_06",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            },
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_DEVICE_07",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_MODEL_DEVICE_07",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            },
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_DEVICE_08",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_MODEL_DEVICE_08",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            },
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_DEVICE_09",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_MODEL_DEVICE_09",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            },
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_DEVICE_10",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_MODEL_DEVICE_10",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            }
+          ],
+          "total_bounds": [
+            "REPLACE_APPROVED_FARM_MIN",
+            "REPLACE_APPROVED_FARM_MAX"
+          ],
+          "phase_kind": "voltage_mode",
+          "expected_direction": "REPLACE_UP_OR_DOWN",
+          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA",
+          "maximum_recovery_error": "REPLACE_APPROVED_RECOVERY_ERROR",
+          "maximum_delta": "REPLACE_APPROVED_LIMIT"
+        }
+      ]
+    },
+    "CTRL-05": {
+      "id": "CTRL-05",
+      "description": "PFR frequency deadband high low and recovery",
+      "phases": [
+        {
+          "source": "dg_disturbance",
+          "dcems_device_id": "REPLACE_WITH_ACTUAL_DEVICE",
+          "control_point": "REPLACE_WITH_VENDOR_POINT",
+          "control_value": 100,
+          "input_updates": [
+            {
+              "device_id": "REPLACE_WITH_MODEL_DEVICE",
+              "point_id": "REPLACE_WITH_GRID_FREQUENCY_OR_ROCOF",
+              "value": 49.5
+            }
+          ],
+          "feedback_timeout_s": 60,
+          "measurements": [
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_WITH_ACTUAL_DEVICE",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_WITH_MODEL_DEVICE",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            }
+          ],
+          "phase_kind": "deadband",
+          "expected_direction": "BASELINE"
+        },
+        {
+          "source": "dg_disturbance",
+          "dcems_device_id": "REPLACE_WITH_ACTUAL_DEVICE",
+          "control_point": "REPLACE_WITH_VENDOR_POINT",
+          "control_value": 0,
+          "input_updates": [
+            {
+              "device_id": "REPLACE_WITH_MODEL_DEVICE",
+              "point_id": "REPLACE_WITH_GRID_FREQUENCY_OR_ROCOF",
+              "value": 50
+            }
+          ],
+          "feedback_timeout_s": 60,
+          "measurements": [
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_WITH_ACTUAL_DEVICE",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_WITH_MODEL_DEVICE",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            }
+          ],
+          "phase_kind": "low_frequency",
+          "expected_direction": "REPLACE_UP_OR_DOWN",
+          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA",
+          "maximum_recovery_error": "REPLACE_APPROVED_RECOVERY_ERROR",
+          "maximum_delta": "REPLACE_APPROVED_LIMIT"
+        },
+        {
+          "source": "dg_disturbance",
+          "dcems_device_id": "REPLACE_WITH_ACTUAL_DEVICE",
+          "control_point": "REPLACE_WITH_VENDOR_POINT",
+          "control_value": 0,
+          "input_updates": [
+            {
+              "device_id": "REPLACE_WITH_MODEL_DEVICE",
+              "point_id": "REPLACE_WITH_GRID_FREQUENCY_OR_ROCOF",
+              "value": 50
+            }
+          ],
+          "feedback_timeout_s": 60,
+          "measurements": [
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_WITH_ACTUAL_DEVICE",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_WITH_MODEL_DEVICE",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            }
+          ],
+          "phase_kind": "high_frequency",
+          "expected_direction": "REPLACE_UP_OR_DOWN",
+          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA",
+          "maximum_recovery_error": "REPLACE_APPROVED_RECOVERY_ERROR",
+          "maximum_delta": "REPLACE_APPROVED_LIMIT"
+        },
+        {
+          "source": "dg_disturbance",
+          "dcems_device_id": "REPLACE_WITH_ACTUAL_DEVICE",
+          "control_point": "REPLACE_WITH_VENDOR_POINT",
+          "control_value": 0,
+          "input_updates": [
+            {
+              "device_id": "REPLACE_WITH_MODEL_DEVICE",
+              "point_id": "REPLACE_WITH_GRID_FREQUENCY_OR_ROCOF",
+              "value": 50
+            }
+          ],
+          "feedback_timeout_s": 60,
+          "measurements": [
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_WITH_ACTUAL_DEVICE",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_WITH_MODEL_DEVICE",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            }
+          ],
+          "phase_kind": "boundary",
+          "expected_direction": "REPLACE_UP_OR_DOWN",
+          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA",
+          "maximum_recovery_error": "REPLACE_APPROVED_RECOVERY_ERROR",
+          "maximum_delta": "REPLACE_APPROVED_LIMIT"
+        },
+        {
+          "source": "dg_disturbance",
+          "dcems_device_id": "REPLACE_WITH_ACTUAL_DEVICE",
+          "control_point": "REPLACE_WITH_VENDOR_POINT",
+          "control_value": 0,
+          "input_updates": [
+            {
+              "device_id": "REPLACE_WITH_MODEL_DEVICE",
+              "point_id": "REPLACE_WITH_GRID_FREQUENCY_OR_ROCOF",
+              "value": 50
+            }
+          ],
+          "feedback_timeout_s": 60,
+          "measurements": [
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_WITH_ACTUAL_DEVICE",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_WITH_MODEL_DEVICE",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            }
+          ],
+          "phase_kind": "recovery",
+          "expected_direction": "RECOVER",
+          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA",
+          "maximum_recovery_error": "REPLACE_APPROVED_RECOVERY_ERROR",
+          "maximum_delta": "REPLACE_APPROVED_LIMIT"
+        }
+      ]
+    },
+    "CTRL-06": {
+      "id": "CTRL-06",
+      "description": "inertia ROCOF positive negative threshold recovery",
+      "phases": [
+        {
+          "source": "dg_disturbance",
+          "dcems_device_id": "REPLACE_WITH_ACTUAL_DEVICE",
+          "control_point": "REPLACE_WITH_VENDOR_POINT",
+          "control_value": 100,
+          "input_updates": [
+            {
+              "device_id": "REPLACE_WITH_MODEL_DEVICE",
+              "point_id": "REPLACE_WITH_GRID_FREQUENCY_OR_ROCOF",
+              "value": 49.5
+            }
+          ],
+          "feedback_timeout_s": 60,
+          "measurements": [
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_WITH_ACTUAL_DEVICE",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_WITH_MODEL_DEVICE",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            }
+          ],
+          "phase_kind": "rising_rocof",
+          "expected_direction": "BASELINE"
+        },
+        {
+          "source": "dg_disturbance",
+          "dcems_device_id": "REPLACE_WITH_ACTUAL_DEVICE",
+          "control_point": "REPLACE_WITH_VENDOR_POINT",
+          "control_value": 0,
+          "input_updates": [
+            {
+              "device_id": "REPLACE_WITH_MODEL_DEVICE",
+              "point_id": "REPLACE_WITH_GRID_FREQUENCY_OR_ROCOF",
+              "value": 50
+            }
+          ],
+          "feedback_timeout_s": 60,
+          "measurements": [
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_WITH_ACTUAL_DEVICE",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_WITH_MODEL_DEVICE",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            }
+          ],
+          "phase_kind": "falling_rocof",
+          "expected_direction": "REPLACE_UP_OR_DOWN",
+          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA",
+          "maximum_recovery_error": "REPLACE_APPROVED_RECOVERY_ERROR",
+          "maximum_delta": "REPLACE_APPROVED_LIMIT"
+        },
+        {
+          "source": "dg_disturbance",
+          "dcems_device_id": "REPLACE_WITH_ACTUAL_DEVICE",
+          "control_point": "REPLACE_WITH_VENDOR_POINT",
+          "control_value": 0,
+          "input_updates": [
+            {
+              "device_id": "REPLACE_WITH_MODEL_DEVICE",
+              "point_id": "REPLACE_WITH_GRID_FREQUENCY_OR_ROCOF",
+              "value": 50
+            }
+          ],
+          "feedback_timeout_s": 60,
+          "measurements": [
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_WITH_ACTUAL_DEVICE",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_WITH_MODEL_DEVICE",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            }
+          ],
+          "phase_kind": "threshold",
+          "expected_direction": "REPLACE_UP_OR_DOWN",
+          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA",
+          "maximum_recovery_error": "REPLACE_APPROVED_RECOVERY_ERROR",
+          "maximum_delta": "REPLACE_APPROVED_LIMIT"
+        },
+        {
+          "source": "dg_disturbance",
+          "dcems_device_id": "REPLACE_WITH_ACTUAL_DEVICE",
+          "control_point": "REPLACE_WITH_VENDOR_POINT",
+          "control_value": 0,
+          "input_updates": [
+            {
+              "device_id": "REPLACE_WITH_MODEL_DEVICE",
+              "point_id": "REPLACE_WITH_GRID_FREQUENCY_OR_ROCOF",
+              "value": 50
+            }
+          ],
+          "feedback_timeout_s": 60,
+          "measurements": [
+            {
+              "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+              "dcems_device_id": "REPLACE_WITH_ACTUAL_DEVICE",
+              "dcems_point_id": "REPLACE_WITH_ACTUAL_FEEDBACK",
+              "source_device_id": "REPLACE_WITH_MODEL_DEVICE",
+              "source_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+              "lower": 0,
+              "upper": 1000000,
+              "min_samples": 5
+            }
+          ],
+          "phase_kind": "recovery",
+          "expected_direction": "RECOVER",
+          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA",
+          "maximum_recovery_error": "REPLACE_APPROVED_RECOVERY_ERROR",
+          "maximum_delta": "REPLACE_APPROVED_LIMIT"
+        }
+      ]
+    }
+  },
+  "reload_case": {
+    "business_service": "collector-realtime",
+    "resource_type": "RESOURCE_TASK_COLLECTOR",
+    "key_fields": {
+      "id": "REPLACE_WITH_ISOLATED_COLLECTOR_TASK_ID"
+    },
+    "original_enabled": true
+  },
+  "soak": {
+    "device_count": 30,
+    "point_count_per_device": 500,
+    "sample_hz": 10,
+    "scenario_id": "REPLACE_REAL_30_DEVICE_SCENARIO",
+    "duration_s": 600,
+    "observe_interval_s": 30,
+    "min_persisted_fraction": "REPLACE_APPROVED_PERSISTENCE_FRACTION",
+    "max_partition_lag": "REPLACE_APPROVED_MAX_PARTITION_LAG",
+    "monitored_services": [
+      "collector-realtime",
+      "sink",
+      "storage",
+      "gateway_g2"
+    ],
+    "resource_bounds": {
+      "collector-realtime": {
+        "max_cpu_percent": "REPLACE_APPROVED_MAX_CPU",
+        "max_rss_mib": "REPLACE_APPROVED_RSS_MIB"
+      },
+      "sink": {
+        "max_cpu_percent": "REPLACE_APPROVED_MAX_CPU",
+        "max_rss_mib": "REPLACE_APPROVED_RSS_MIB"
+      },
+      "storage": {
+        "max_cpu_percent": "REPLACE_APPROVED_MAX_CPU",
+        "max_rss_mib": "REPLACE_APPROVED_RSS_MIB"
+      },
+      "gateway_g2": {
+        "max_cpu_percent": "REPLACE_APPROVED_MAX_CPU",
+        "max_rss_mib": "REPLACE_APPROVED_RSS_MIB"
+      }
+    }
+  },
+  "control_safety": {
+    "CTRL-07": {
+      "commands": [
+        {
+          "point": "REPLACE_SAME_TARGET_POINT",
+          "value": 100
+        },
+        {
+          "point": "REPLACE_SAME_TARGET_POINT",
+          "value": 250
+        }
+      ],
+      "max_applied": 1,
+      "feedback": {
+        "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+        "dcems_device_id": "REPLACE_ACTUAL_DEVICE",
+        "dcems_point_id": "REPLACE_ACTUAL_POINT",
+        "source_device_id": "REPLACE_MODEL_DEVICE",
+        "source_point_id": "REPLACE_MODEL_POINT"
+      },
+      "expected_lower": "REPLACE_LOWER",
+      "expected_upper": "REPLACE_UPPER"
+    },
+    "CTRL-08": {
+      "point": "REPLACE_CONTROL_POINT",
+      "value": 450,
+      "outage_hold_seconds": 7,
+      "stale_expiration_seconds": 30
+    },
+    "CTRL-09": {
+      "point": "REPLACE_CONTROL_POINT",
+      "value": 450
+    },
+    "CTRL-10": {
+      "license_sql": "SELECT license_state FROM vendor_license_table WHERE ...",
+      "expected_license_state": "VALID"
+    }
+  },
+  "run_id": "REPLACE_D10_RUN_ID",
+  "source_sha": "REPLACE_COMMIT_SHA",
+  "first_party_image_id": "REPLACE_SHA256_PIN",
+  "vendor_image_id": "REPLACE_VENDOR_SHA256_PIN",
+  "deployment_modes": {
+    "manual": {
+      "mode": "manual",
+      "docker_host_env": "WIND_HUB_D12_MANUAL_DOCKER_HOST",
+      "engine_name": "windhub-d12-manual-engine",
+      "business_project": "windhub-d12-manual-sample",
+      "configuration_project": "windhub-d12-manual-config",
+      "configuration_container": "test-manual-configuration",
+      "compose_file": "REPLACE_ABSOLUTE_COMPOSE_PATH",
+      "cli_bootstrap": null,
+      "containers": {
+        "storage": "test-manual-storage",
+        "commander": "test-manual-commander",
+        "gateway-g1": "test-manual-gateway-g1",
+        "gateway-g2": "test-manual-gateway-g2",
+        "data-generator": "test-manual-data-generator",
+        "collector-realtime": "test-manual-collector-realtime",
+        "collector-reliable": "test-manual-collector-reliable",
+        "sink": "test-manual-sink"
+      },
+      "business_services": {
+        "storage": {
+          "endpoint": "127.0.0.1:PORT",
+          "token_env": "WIND_HUB_D12_BUSINESS_TOKEN"
+        },
+        "commander": {
+          "endpoint": "127.0.0.1:PORT",
+          "token_env": "WIND_HUB_D12_BUSINESS_TOKEN"
+        },
+        "gateway-g1": {
+          "endpoint": "127.0.0.1:PORT",
+          "token_env": "WIND_HUB_D12_BUSINESS_TOKEN"
+        },
+        "gateway-g2": {
+          "endpoint": "127.0.0.1:PORT",
+          "token_env": "WIND_HUB_D12_BUSINESS_TOKEN"
+        },
+        "data-generator": {
+          "endpoint": "127.0.0.1:PORT",
+          "token_env": "WIND_HUB_D12_BUSINESS_TOKEN"
+        },
+        "collector-realtime": {
+          "endpoint": "127.0.0.1:PORT",
+          "token_env": "WIND_HUB_D12_BUSINESS_TOKEN"
+        },
+        "collector-reliable": {
+          "endpoint": "127.0.0.1:PORT",
+          "token_env": "WIND_HUB_D12_BUSINESS_TOKEN"
+        },
+        "sink": {
+          "endpoint": "127.0.0.1:PORT",
+          "token_env": "WIND_HUB_D12_BUSINESS_TOKEN"
+        }
+      },
+      "generator": {
+        "endpoint": "127.0.0.1:PORT",
+        "scenario_id": "REAL_SCENARIO",
+        "device_id": "REAL_DEVICE",
+        "point_id": "REAL_POINT",
+        "token_env": "WIND_HUB_D12_GENERATOR_TOKEN",
+        "recording_dir": "REPLACE_TEST_OWNED_RECORDING_DIR",
+        "container": "test-manual-data-generator"
+      },
+      "endpoints": {
+        "redis": {
+          "url_env": "WIND_HUB_D12_REDIS_URL",
+          "key": "actual:device:point:key",
+          "container": "test-manual-redis",
+          "device_id": "REAL_DEVICE",
+          "point_id": "REAL_POINT"
+        },
+        "tdengine": {
+          "url_env": "WIND_HUB_D12_TDENGINE_URL",
+          "auth_env": "WIND_HUB_D12_TDENGINE_BASIC",
+          "sql": "SELECT device_id, point_id, ts, active_power, quality FROM fully_qualified_test_table WHERE ...",
+          "container": "test-manual-tdengine"
+        },
+        "dcems": {
+          "db_container": "test-manual-dcems-db",
+          "compose_project": "windhub-d12-manual-vendor",
+          "database": "REAL_DCEMS_DB",
+          "user_env": "WIND_HUB_D12_DCEMS_DB_USER",
+          "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+          "url_env": "WIND_HUB_D12_DCEMS_URL",
+          "username_env": "WIND_HUB_D12_DCEMS_WEB_USER",
+          "password_env": "WIND_HUB_D12_DCEMS_WEB_PASSWORD",
+          "device_id": "WTG01",
+          "control_point": "ctrlActPow",
+          "command_value_kw": 450,
+          "expected_feedback_w": 450000,
+          "feedback_point": "REAL_DCEMS_FEEDBACK",
+          "feedback_sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+          "source_device_id": "REAL_DEVICE",
+          "source_point_id": "REAL_POINT",
+          "measurement_point_id": "REAL_DCEMS_POINT",
+          "server_container": "test-manual-dcems-server"
+        },
+        "storage": {
+          "endpoint": "127.0.0.1:PORT",
+          "wind_farm_id": "REAL_FARM",
+          "device_id": "REAL_DEVICE",
+          "point_id": "REAL_POINT",
+          "token_env": "WIND_HUB_D12_STORAGE_TOKEN",
+          "container": "test-manual-storage",
+          "backup_enabled": false,
+          "export_token_env": "WIND_HUB_D12_STORAGE_EXPORT_TOKEN",
+          "backup_token_env": "WIND_HUB_D12_STORAGE_BACKUP_TOKEN"
+        },
+        "tolerance": {
+          "seconds": 3,
+          "value_relative": 0.005,
+          "storage_seconds": 0.02
+        }
+      }
+    },
+    "cli": {
+      "mode": "cli",
+      "docker_host_env": "WIND_HUB_D12_CLI_DOCKER_HOST",
+      "engine_name": "windhub-d12-cli-engine",
+      "business_project": "windhub-business",
+      "configuration_project": "windhub-d12-cli-config",
+      "configuration_container": "test-cli-configuration",
+      "compose_file": "REPLACE_ABSOLUTE_COMPOSE_PATH",
+      "cli_bootstrap": "REPLACE_ABSOLUTE_CLI_YAML",
+      "containers": {
+        "storage": "test-cli-storage",
+        "commander": "test-cli-commander",
+        "gateway-g1": "test-cli-gateway-g1",
+        "gateway-g2": "test-cli-gateway-g2",
+        "data-generator": "test-cli-data-generator",
+        "collector-realtime": "test-cli-collector-realtime",
+        "collector-reliable": "test-cli-collector-reliable",
+        "sink": "test-cli-sink"
+      },
+      "business_services": {
+        "storage": {
+          "endpoint": "127.0.0.1:PORT",
+          "token_env": "WIND_HUB_D12_BUSINESS_TOKEN"
+        },
+        "commander": {
+          "endpoint": "127.0.0.1:PORT",
+          "token_env": "WIND_HUB_D12_BUSINESS_TOKEN"
+        },
+        "gateway-g1": {
+          "endpoint": "127.0.0.1:PORT",
+          "token_env": "WIND_HUB_D12_BUSINESS_TOKEN"
+        },
+        "gateway-g2": {
+          "endpoint": "127.0.0.1:PORT",
+          "token_env": "WIND_HUB_D12_BUSINESS_TOKEN"
+        },
+        "data-generator": {
+          "endpoint": "127.0.0.1:PORT",
+          "token_env": "WIND_HUB_D12_BUSINESS_TOKEN"
+        },
+        "collector-realtime": {
+          "endpoint": "127.0.0.1:PORT",
+          "token_env": "WIND_HUB_D12_BUSINESS_TOKEN"
+        },
+        "collector-reliable": {
+          "endpoint": "127.0.0.1:PORT",
+          "token_env": "WIND_HUB_D12_BUSINESS_TOKEN"
+        },
+        "sink": {
+          "endpoint": "127.0.0.1:PORT",
+          "token_env": "WIND_HUB_D12_BUSINESS_TOKEN"
+        }
+      },
+      "generator": {
+        "endpoint": "127.0.0.1:PORT",
+        "scenario_id": "REAL_SCENARIO",
+        "device_id": "REAL_DEVICE",
+        "point_id": "REAL_POINT",
+        "token_env": "WIND_HUB_D12_GENERATOR_TOKEN",
+        "recording_dir": "REPLACE_TEST_OWNED_RECORDING_DIR",
+        "container": "test-cli-data-generator"
+      },
+      "endpoints": {
+        "redis": {
+          "url_env": "WIND_HUB_D12_REDIS_URL",
+          "key": "actual:device:point:key",
+          "container": "test-cli-redis",
+          "device_id": "REAL_DEVICE",
+          "point_id": "REAL_POINT"
+        },
+        "tdengine": {
+          "url_env": "WIND_HUB_D12_TDENGINE_URL",
+          "auth_env": "WIND_HUB_D12_TDENGINE_BASIC",
+          "sql": "SELECT device_id, point_id, ts, active_power, quality FROM fully_qualified_test_table WHERE ...",
+          "container": "test-cli-tdengine"
+        },
+        "dcems": {
+          "db_container": "test-cli-dcems-db",
+          "compose_project": "windhub-d12-cli-vendor",
+          "database": "REAL_DCEMS_DB",
+          "user_env": "WIND_HUB_D12_DCEMS_DB_USER",
+          "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+          "url_env": "WIND_HUB_D12_DCEMS_URL",
+          "username_env": "WIND_HUB_D12_DCEMS_WEB_USER",
+          "password_env": "WIND_HUB_D12_DCEMS_WEB_PASSWORD",
+          "device_id": "WTG01",
+          "control_point": "ctrlActPow",
+          "command_value_kw": 450,
+          "expected_feedback_w": 450000,
+          "feedback_point": "REAL_DCEMS_FEEDBACK",
+          "feedback_sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
+          "source_device_id": "REAL_DEVICE",
+          "source_point_id": "REAL_POINT",
+          "measurement_point_id": "REAL_DCEMS_POINT",
+          "server_container": "test-cli-dcems-server"
+        },
+        "storage": {
+          "endpoint": "127.0.0.1:PORT",
+          "wind_farm_id": "REAL_FARM",
+          "device_id": "REAL_DEVICE",
+          "point_id": "REAL_POINT",
+          "token_env": "WIND_HUB_D12_STORAGE_TOKEN",
+          "container": "test-cli-storage",
+          "backup_enabled": false,
+          "export_token_env": "WIND_HUB_D12_STORAGE_EXPORT_TOKEN",
+          "backup_token_env": "WIND_HUB_D12_STORAGE_BACKUP_TOKEN"
+        },
+        "tolerance": {
+          "seconds": 3,
+          "value_relative": 0.005,
+          "storage_seconds": 0.02
+        }
+      }
+    }
+  },
+  "storage_levels": {
+    "RAW": {
+      "level": "RAW",
+      "source_device_id": "REPLACE_MODEL_DEVICE",
+      "storage_device_id": "REPLACE_MODEL_DEVICE",
+      "source_point_id": "REPLACE_DG_POINT",
+      "storage_point_id": "REPLACE_STORAGE_PHYSICAL_POINT",
+      "scale": "REPLACE_APPROVED_UNIT_SCALE",
+      "offset": "REPLACE_APPROVED_OFFSET",
+      "tdengine_sql": "SELECT device_id, point_id, ts, value, quality FROM test_storage_table WHERE ...",
+      "min_coverage": "REPLACE_APPROVED_LEVEL_COVERAGE"
+    },
+    "PROTOCOL": {
+      "level": "PROTOCOL",
+      "source_device_id": "REPLACE_MODEL_DEVICE",
+      "storage_device_id": "REPLACE_MODEL_DEVICE",
+      "source_point_id": "REPLACE_DG_POINT",
+      "storage_point_id": "REPLACE_STORAGE_PHYSICAL_POINT",
+      "scale": "REPLACE_APPROVED_UNIT_SCALE",
+      "offset": "REPLACE_APPROVED_OFFSET",
+      "tdengine_sql": "SELECT device_id, point_id, ts, value, quality FROM test_storage_table WHERE ...",
+      "min_coverage": "REPLACE_APPROVED_LEVEL_COVERAGE"
+    },
+    "BUSINESS": {
+      "level": "BUSINESS",
+      "source_device_id": "REPLACE_MODEL_DEVICE",
+      "storage_device_id": "REPLACE_MODEL_DEVICE",
+      "source_point_id": "REPLACE_DG_POINT",
+      "storage_point_id": "REPLACE_STORAGE_PHYSICAL_POINT",
+      "scale": "REPLACE_APPROVED_UNIT_SCALE",
+      "offset": "REPLACE_APPROVED_OFFSET",
+      "tdengine_sql": "SELECT device_id, point_id, ts, value, quality FROM test_storage_table WHERE ...",
+      "min_coverage": "REPLACE_APPROVED_LEVEL_COVERAGE"
+    }
+  },
+  "storage_quality_cases": {
+    "BAD": {
+      "expected_quality": "BAD",
+      "fault_role": "REPLACE_WITH_APPROVED_REAL_FAULT_ROLE",
+      "hold_seconds": 10
+    },
+    "UNCERTAIN": {
+      "expected_quality": "UNCERTAIN",
+      "fault_role": "REPLACE_WITH_APPROVED_REAL_FAULT_ROLE",
+      "hold_seconds": 10
+    },
+    "NOT_COLLECTED": {
+      "expected_quality": "NOT_COLLECTED",
+      "fault_role": "REPLACE_WITH_APPROVED_REAL_FAULT_ROLE",
+      "hold_seconds": 10
+    }
+  }
+}

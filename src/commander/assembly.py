@@ -7,12 +7,12 @@ from pathlib import Path
 from typing import Any
 
 from commander.application.config_manager import CurrentCommanderConfigManager
-from commander.application.runtime_config import commander_plan
 from commander.application.service_lifecycle import CommanderService
 from commander.application.settings import ServiceSettings, SimulationGatewayTarget
 from commander.infrastructure.adapters.outbound.gateway import GatewaySimulationSession
 from commander.infrastructure.adapters.outbound.nats_audit import NatsAuditTransport
 from commander.infrastructure.persistence.event_repository import EventRepository
+from commander.infrastructure.runtime_config import commander_plan
 from contracts.scalar_codec import decode_scalar
 from core.application.protocol_registry import ProtocolRegistry
 from core.infrastructure.runtime_config import CurrentRuntimeConfig

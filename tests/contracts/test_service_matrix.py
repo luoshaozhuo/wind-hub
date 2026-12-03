@@ -19,7 +19,7 @@ from contracts import (
     sink_service_pb2,
 )
 
-pytestmark = pytest.mark.contract
+pytestmark = pytest.mark.module
 
 C = "windhub.common.v1."
 

@@ -12,7 +12,7 @@ from configuration_service.server import (
 from contracts import common_pb2, configuration_pb2, service_config_control_pb2
 from contracts import storage_service_pb2
 
-pytestmark = pytest.mark.contract
+pytestmark = pytest.mark.module
 
 CONFIGURATION_METHODS = frozenset({
     "GetServiceRuntimeConfig", "GetResource", "ListResources",

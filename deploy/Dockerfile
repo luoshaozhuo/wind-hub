@@ -50,4 +50,4 @@ RUN --mount=type=cache,target=/root/.cache/pip \
     && chown -R 65532:65532 /app/data
 
 USER 65532:65532
-ENTRYPOINT ["python", "-m", "cli.entrypoint"]
+ENTRYPOINT ["python", "-m", "windhub_entrypoint"]

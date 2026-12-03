@@ -103,12 +103,12 @@ async def iec104_server() -> AsyncIterator[IEC104ControlServer]:
 
 
 _TEST_MARKERS: dict[str, tuple[str, ...]] = {
-    "functional": ("unit", "fast"),
-    "contract": ("contract", "fast"),
-    "integration": ("integration", "real_service"),
-    "fault_injection": ("reliability",),
-    "concurrency": ("reliability",),
-    "stability": ("reliability", "soak", "slow"),
+    "functional": ("module", "functional", "fast"),
+    "contract": ("module", "functional", "fast"),
+    "integration": ("module", "functional", "real_service"),
+    "fault_injection": ("module", "reliability"),
+    "concurrency": ("module", "reliability"),
+    "stability": ("module", "reliability", "slow"),
 }
 
 
@@ -121,7 +121,7 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
         if not item.path.is_relative_to(suite):
             continue
         suffix = item.path.stem.removeprefix("test_")
-        labels = ("unit", "fast") if suffix == "config_contract" else _TEST_MARKERS.get(suffix, ())
+        labels = ("module", "functional", "fast") if suffix == "config_contract" else _TEST_MARKERS.get(suffix, ())
         for label in labels:
             item.add_marker(getattr(pytest.mark, label))
         if suffix == "stability" and (

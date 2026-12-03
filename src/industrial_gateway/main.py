@@ -25,7 +25,7 @@ from core.infrastructure.runtime_config import (
     RuntimeBootstrap,
     get_runtime_config,
 )
-from industrial_gateway.application.runtime_config import build_gateway_runtime
+from industrial_gateway.infrastructure.runtime_config import build_gateway_runtime
 from industrial_gateway.infrastructure.adapters.inbound.grpc.service import (
     GatewayCommonService,
     GatewayConfigControl,

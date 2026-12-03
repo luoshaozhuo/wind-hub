@@ -4,7 +4,7 @@
 
 ## 1. 测试归属与范围
 
-正式测试体系的**唯一规范源**为 `docs/design/wind-hub_总体逻辑架构设计_v1_40.md` 第 9 章；本文件是 AI 开发代理使用的精简执行规则，不另立目录/分类权威。
+正式测试体系的**唯一规范源**为 `docs/design/wind-hub_总体逻辑架构设计_v1_41.md` 第 9 章；本文件是 AI 开发代理使用的精简执行规则，不另立目录/分类权威。
 
 `tests/` 一级归属按模块和场景划分，包含 `core/`、`contracts/`、`configuration_service/`、`collector/`、`commander/`、`sink_service/`、`storage_service/`、`industrial_gateway/`、`data_generator/`、`cli/`、`scripts/`、`cross_module/`、`e2e/`、`web/`、`fixtures/`、`support/`，允许根 `conftest.py`。`web/` 仅在第一方 wind-hub Web 系统实际存在时启用。测试按被测业务用例定位，禁止 `current_*`、`tests/src/`、重复 `contract/`、按测试层级组织的一级目录或 `scripts/*/tests/`。现存旧目录仅作为**尚未迁移的实际状态**，不可据此恢复旧设计。
 
@@ -31,12 +31,13 @@ mock/fake/stub
 2. 环境缺失时不得静默退化到 mock 后仍声称真实集成通过。
 3. 真实 PLC、现场设备测试必须标记 `hardware`。
 4. health check、脚本存在、端口开放均不是业务测试 PASS。
+5. 完整 E2E 适用 `NO_MOCK_FULL_CHAIN`：真实 DG、G2、Collector、NATS/JetStream、Sink、Redis、G1/Modbus、Kafka、Storage、TDengine、DCEMS Vendor 与 Commander 参与完整三出口及控制反馈，不得用 Mock/Fake/Stub 或中途注入代替。
 
 ## 4. 结果状态
 
 设计验收清单对每个必测项使用 `PASS`、`FAIL`、`BLOCKED`、`NOT_RUN`；执行调度可额外报告 `RUNNING`、`QUEUED`，不可将其视为通过。被环境或第三方许可阻断的测试为 `BLOCKED`，不能从正式分母剔除。对非适用项只能事先批准 `NOT_APPLICABLE`，保留原始分母。pytest skip/xfail 不计正式 PASS。
 
-未制定量化 SLA 时，能力测量可报告 `MEASURED` 并归档实测曲线，但不能冒充正式生产能力达标；业务安全、可靠消息 ACK 边界和历史 D10 冻结验收不变量不受影响。不要无实测依据预置统一吞吐、时延、CPU 或 RSS 阈值。
+专项分析状态采用 `MEASURED`（测量有效、尚无冻结目标）、`TARGET_PASS`（达到冻结目标）、`TARGET_FAIL`（未达到冻结目标）、`INVALID_MEASUREMENT`（采样或统计证据无效）；四者均不得替代正式验收总账状态。未制定量化 SLA 时，能力测量可报告 `MEASURED` 并归档实测曲线，但不能冒充正式生产能力达标；业务安全、可靠消息 ACK 边界和历史 D10 冻结验收不变量不受影响。不要无实测依据预置统一吞吐、时延、CPU 或 RSS 阈值。
 
 ## 5. Skip / XFail
 
