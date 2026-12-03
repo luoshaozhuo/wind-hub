@@ -1,10 +1,8 @@
-<h1 class="title">Industrial Gateway 软件设计</h1>
+<h1 class="title">wind-hub Collector 软件设计</h1>
 
-<p class="subtitle">v1_60 · 20261201 · 设计冻结语义与配置闭包整改</p>
+<p class="subtitle">v1_57 · 20261203 · Configuration/Task 统一配置设计</p>
 
-> **Configuration 数据库契约（2026-12-01）**：Configuration Service 为 SQLite 配置唯一权威；本模块启动查询，CLI 显式 Reload，运行中失联维持已生效内存配置。废弃 NATS 配置广播及 Deployment/Bundle/Candidate 配置激活链路；本段取代旧配置发布/自动对账描述。
-
-> **Gateway 激活互斥**：Repository 选中配置后的调和，与人工 Start/Stop、控制转发及运行资源切换使用同一受控协调机制。旧 Snapshot Apply 不具备业务配置写入或激活权限。监听器、控制映射和运行快照形成可验证的版本绑定；Service 静态参数变化或部分失败保持旧活动配置并报告待重启或错误，不得提前更新 active_revision。
+> **当前目标架构（设计变更）**：Configuration Service 是 Collector 运行配置与任务期望状态唯一持久化权威；Collector 不保留本地配置快照、任务意图数据库或 `state_directory`。启动时通过 gRPC 获取 `serv_collector`、`task_collector` 及实例/点表；运行期间 Configuration 断联则按已加载的内存配置继续采集。配置更新由 CLI 显式触发 Reload，停止/启动任务须先由 Configuration 原子提交 `task_collector.enabled`，再在 Collector 安全执行。以下描述是目标设计，非已落地代码。
 
 
 <style>
@@ -170,10 +168,9 @@ pre code {
 11. [运行配置与热更新](#11-运行配置与热更新)
 12. [故障和运行状态](#12-故障和运行状态)
 13. [指标与诊断](#13-指标与诊断)
-14. [核心技术与数据契约](#14-核心技术与数据契约)
+14. [工业采样与发布的详细约束](#14-工业采样与发布的详细约束)
 
 ---
-
 
 # 1. 文档约定
 
@@ -303,17 +300,17 @@ $$
 
 # 2. 设计定位与职责边界
 
-Industrial Gateway 是受控的工业协议边界，依据 task_gateway 的设备、监听地址、控制映射和启用状态提供 ADS、IEC104、Modbus TCP Server。主动协议 Client 属于 Core 通信驱动与 Collector/其他正式调用方，不将 Client 连接参数混入只有 listen_host/listen_port 的 task_gateway。Gateway2 承担设备侧源协议任务，加入 device_field 工业网；Gateway1 承担 DCEMS 工业测量输出与控制接入，加入 plant_control 场站控制网；两个 Service 都接 windhub 管理 Bridge。
+Collector 是设备数据采集服务，按当前 Farm/Service/Task 配置从真实工业设备或仿真 Gateway Task 读取数据，产生带设备/测点身份、时间和质量的正式 SampleBatch，分别向 NATS Core 实时流和 JetStream 可靠流交付。Collector 不计算场站控制、不维护历史宽表，也不承担下游 Sink Delivery 选择。
 
-Gateway 测量注入和真实工业写事件必须分离；协议 ACK、变量镜像更新、Commander 受理和模型最终执行是不同层次。受控控制路由经 Commander/Fencing 及目标 Gateway Task 转发，不能用直接模型调用绕过工业控制安全。Device Instance IP/port 和 Gateway 监听 IP/port 各有权威，不以 Docker 容器名称推导协议地址。
+运行配置只由 Configuration 当前 gRPC 响应提供；Service、Task、设备实例、点表和 Broker 的关联由 Configuration 组装。每个业务容器只保留当前生效配置，运行状态与配置期望状态分离。Core 提供协议和数据类型公共能力，Contracts 定义所有外部消息；具体设备采样、发布、超时、质量与背压由本服务负责。
 
-业务配置只从 Configuration gRPC 获取一份当前结构化值，Common/Reload 和错误语义以 Contracts 为准；协议输入/输出的原生细节和资源安全由本模块承担。
+本模块经统一 OCI 镜像运行，业务生命周期遵循 Common Info/Status 与独立 ServiceConfigControl Reload；设备协议和最终历史持久化分别由 Gateway/Storage 等边界负责。
 
 ---
 
 # 3. 软件需求
 
-作为工业协议边界，通过 task_gateway 分别提供源侧设备协议读取、DCEMS 目标工业协议服务和受控写命令接入，隔离测量与控制。
+按照 task_collector 对同 Farm 的设备进行真实协议采样，形成具有身份、时标、数据质量的 SampleBatch，分别投递至 NATS Core Realtime 和 JetStream Reliable。
 
 ## 3.1 全容器化与配置生命周期
 
@@ -327,33 +324,58 @@ Common.GetServiceInfo 只返回 service_id、process_role、software_version、c
 
 ## 3.3 模块业务功能
 
-ADS、IEC104、Modbus TCP 协议 Server Task 的监听、点值映射、工业变量空间、质量及时序、连接健康、受控命令进入 Commander、执行回复和模拟变量注入。
+按设备/点表完整解析、采样周期和超时、按 Task 去重调度、协议读取、缺测/数据质量、NATS Core 最新值和 JetStream 发布确认；不负责业务下游目标选择或 Storage 写入。
 
 # 4. 用例视图
 
 | 用例 | 输入与约束 | 可观察输出 |
 |---|---|---|
 | 冷启动 | SERVICE_ID、CONFIGURATION_ENDPOINT；Configuration 当前配置有效 | Common READY/DISABLED/DEGRADED 与真实依赖状态 |
-| 业务运行 | 有效 Farm、Service、Task、完整资源关联 | 作为工业协议边界，通过 task_gateway 分别提供源侧设备协议读取、DCEMS 目标工业协议服务和受控写命令接入，隔离测量与控制。 |
+| 业务运行 | 有效 Farm、Service、Task、完整资源关联 | 按照 task_collector 对同 Farm 的设备进行真实协议采样，形成具有身份、时标、数据质量的 SampleBatch，分别投递至 NATS Core Realtime 和 JetStream Reliable。 |
 | 配置更新 | CLI 显式 Reload，类型化 RuntimeConfig | APPLIED/UNCHANGED/FAILED/RESTART_REQUIRED 与已生效摘要 |
 | 故障恢复 | 当前实际业务依赖异常、Configuration 断联 | 不伪造成功，不丢既有可靠业务责任 |
 | 容器退出 | SIGTERM、受控 Docker/Compose | 安全释放业务资源、完成或记录在途责任 |
 
+## 4.1 细化设计用例与验收契约
+
+本节业务用例是正式测试分母来源，不以当前已有测试文件决定覆盖范围。每个用例必须建立至少一条可执行且可观察的测试用例映射；正常、异常、边界及必要重启分支按总体设计第 9 章的二维范围/目标分类。性能/可靠性首先确定可复现实测工况与安全不变量；能力测量有效可报告 MEASURED，只有已有正式目标时才评价 TARGET_PASS/FAIL。
+
+<p class="table-caption">表 4-1 业务用例及测试用例追溯与验收条件</p>
+
+| UC | TC | 行为与约束 | 前置及输入 | 执行事件 | 拒绝/异常分支 | 观测与验收 | 环境前置 | 范围/目标 | pytest nodeid |
+|---|---|---|---|---|---|---|---|---|---|
+| COL-UC-001 | COL-TC-001-01 | 采样调度 | 周期、多设备、多采样率 | 用多设备不同周期定时采样并核对源时间窗口 | 相邻周期越界或时标倒退不得伪装正常新样本 | 每设备点集合、时间戳和周期窗口与真值对齐 | 隔离环境、固定 DTO；真实外部依赖按测试需要声明 | `module`/`functional` | 待真实收集与断言核验 |
+| COL-UC-002 | COL-TC-002-01 | 原生协议读取与质量 | 有效值、失败、空周期 | 针对合法、协议超时、全空周期读取生成业务样本 | 无读到的点不能制造 GOOD 值或沿用旧值伪新 | GOOD/BAD/UNCERTAIN/NOT_COLLECTED 区分且时间可信 | 隔离环境、固定 DTO；真实外部依赖按测试需要声明 | `module`/`functional` | 待真实收集与断言核验 |
+| COL-UC-003 | COL-TC-003-01 | Reliable 批次构建 | 设备完整采样事件 | 构造满点、空周期、单点坏质量及最大批次 | 超限批次必须拒绝或有界拆批，不丢身份 | 批次的设备、点、质量和序列与真实采样一致 | 隔离环境、固定 DTO；真实外部依赖按测试需要声明 | `module`/`functional` | 待真实收集与断言核验 |
+| COL-UC-004 | COL-TC-004-01 | NATS 双通道发布 | Realtime 与 JetStream | 分别发布 Realtime、JetStream 并注入 PubAck 延迟 | JetStream 未确认不能提前完成可靠消息责任 | 发布数量、重试和最终 ACK 可独立对账 | 隔离环境、固定 DTO；真实外部依赖按测试需要声明 | `module`/`functional` | 待真实收集与断言核验 |
+| COL-UC-005 | COL-TC-005-01 | 任务启停与显式 Reload | 任务状态变更/无关 revision | 切换 task enabled、更新无关 revision、执行 Reload | 失败切换不得中断原有采集和确认链 | 任务实际数量、配置 hash 和生效时间一致 | 隔离环境、固定 DTO；真实外部依赖按测试需要声明 | `module`/`functional` | 待真实收集与断言核验 |
+| COL-UC-006 | COL-TC-006-01 | 可靠性与容量 | 断链、进程重启、30 台负载；故障注入持续时间和恢复观察时长按用例配置并留存实测值（不预设任意 SLA） | 在 30×500×10 Hz 工况记录速率、积压、CPU/RSS 并注入断链重启；记录故障注入起止时刻、检测时间、恢复时间与故障前中后数据 | 不能静默丢弃可靠消息，超载必须可观测 | 形成有效能力曲线，并证明已受理批次最终确认/持久责任闭合；按用例适用的完整性、控制安全或资源释放不变量验收，恢复耗时形成基线 | 隔离环境、固定 DTO；真实外部依赖按测试需要声明 | `module`/`reliability` | 待真实收集与断言核验 |
+| COL-UC-007 | COL-TC-007-01 | 冷启动配置缺失 | 配置服务不可达或运行 DTO 无效 | 启动采集进程并查询状态 | 不能 READY 或启动采样发布 | 明确失败状态，未发布业务样本；复核执行事件对应的实际状态和数据 | 隔离环境、固定 DTO；真实外部依赖按测试需要声明 | `module`/`functional` | 待真实收集与断言核验 |
+| COL-UC-008 | COL-TC-008-01 | SIGTERM 可靠收尾 | 在途 JetStream 批次和可取消采样；故障注入持续时间和恢复观察时长按用例配置并留存实测值（不预设任意 SLA） | 发送 SIGTERM 后观察终局；记录故障注入起止时刻、检测时间、恢复时间与故障前中后数据 | 不得提前确认丢失或遗留任务 | 任务释放与可靠 ACK 责任一致；复核执行事件对应的实际状态和数据；按用例适用的完整性、控制安全或资源释放不变量验收，恢复耗时形成基线 | 隔离环境、固定 DTO；真实外部依赖按测试需要声明 | `module`/`reliability` | 待真实收集与断言核验 |
+| COL-UC-009 | COL-TC-009-01 | ReadPoints 与总召超时 | 协议服务器超时或拒绝；故障注入持续时间和恢复观察时长按用例配置并留存实测值（不预设任意 SLA） | 触发读取与总召；记录故障注入起止时刻、检测时间、恢复时间与故障前中后数据 | 不得把超时当完整样本成功 | 超时、BAD/NOT_COLLECTED 与可用数据有区分；复核执行事件对应的实际状态和数据；按用例适用的完整性、控制安全或资源释放不变量验收，恢复耗时形成基线 | 隔离环境、固定 DTO；真实外部依赖按测试需要声明 | `module`/`reliability` | 待真实收集与断言核验 |
+| COL-UC-010 | COL-TC-010-01 | 监测指标与诊断 | 成功/异常采样和背压 | 读取指标、Info 和诊断信息 | 错误不可被正常采样掩盖 | 累计计数与状态可由独立采样记录复核；复核执行事件对应的实际状态和数据 | 隔离环境、固定 DTO；真实外部依赖按测试需要声明 | `module`/`functional` | 待真实收集与断言核验 |
+| COL-UC-011 | COL-TC-011-01 | 采集吞吐和资源能力测量 | 30/100 台、500 点、10 Hz，多协议并发；记录测量总时长、稳态采样窗口和并发数 | 在固定时窗运行真实 Collector 采样并记录出口；在预热后采样，分别计算吞吐均值、P50/P95/P99 及 CPU/RSS 峰值与分布 | 超载必须可观测背压、不能把缺点或迟到数据作为成功 | 源采样速率、P50/P95/P99、CPU/RSS、队列积压及质量分布可复现；统计时间基准和样本总数入证据，标明有效测量 MEASURED 与达标裁决的区别 | 真实 G2 协议服务、NATS、独立源真值 | `module`/`performance` | 待新测试实现或正式收集验证 |
+
+测试项在收集与审查完整断言前计为**尚未映射**，不能以文件名相似证明覆盖。针对性能项记录实际负载、时窗、吞吐、P95/P99、积压、资源与恢复曲线，能力测量有效与目标达标分别裁决。
+
+
+业务用例既允许由多个单元断言证明内部算法，也必须有模块级实际行为证据。涉及两模块或完整源至终点的验证应分别由跨模块和全链路测试矩阵独立承担，不得用内部 Mock 取代工业真实读回。
+
 # 5. 逻辑视图
 
 ```mermaid
+%%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart LR
-  DG["DG 模型输出"] --> SRC["源侧 Gateway Task"]
-  SRC --> COL["Collector 协议读取"]
-  SK["Sink Gateway Delivery"] --> OUT["Gateway1 输出 Task"]
-  OUT --> DC["DCEMS 工业采集"]
-  DC -->|"工业协议写"| OUT
-  OUT --> CMD["Commander 控制准入"]
+  DEV["真实设备或 DG→Gateway2 工业源 Task"] --> POLL["Collector 设备读取"]
+  POLL --> CHECK["协议类型/质量/时间校验"]
+  CHECK --> BATCH["SampleBatch"]
+  BATCH -->|"实时"| CORE["NATS Core"]
+  BATCH -->|"可靠"| JS["NATS JetStream"]
 ```
 
-<p class="figure-caption">图 5-1 Industrial Gateway 的业务链路和责任边界</p>
+<p class="figure-caption">图 5-1 Collector 的业务链路和责任边界</p>
 
-ADS、IEC104、Modbus TCP 协议 Server Task 的监听、点值映射、工业变量空间、质量及时序、连接健康、受控命令进入 Commander、执行回复和模拟变量注入。
+按设备/点表完整解析、采样周期和超时、按 Task 去重调度、协议读取、缺测/数据质量、NATS Core 最新值和 JetStream 发布确认；不负责业务下游目标选择或 Storage 写入。
 
 # 6. 进程视图
 
@@ -369,7 +391,7 @@ ADS、IEC104、Modbus TCP 协议 Server Task 的监听、点值映射、工业�
 
 # 9. 对外接口与 Contracts
 
-Gateway 提供 ReadVariables/UpdateVariables、ClaimTargets 等受控变量接口和工业执行/查询接口，按实际正式 Proto 保持角色分离；管理 Info/Status 与业务操作 gRPC 通过可信 bridge，不对外暴露通用配置 CRUD。
+Collector 的主动 ReadPoints、任务控制与指标诊断沿正式业务 Proto；数据输出仅经 NATS Core/JetStream 的正式 SampleBatch 线格式。业务 RPC 不含配置历史、发布、快照或任务意图持久化接口。
 
 通用 RPC 严格遵循 Contracts：Common.GetServiceInfo、GetServiceStatus、GetCapabilities、GetMetrics、GetEvents、Diagnose，以及单独的 ServiceConfigControl.ReloadConfig；这两个 gRPC Service 与 Configuration 的查询/CRUD 入口相互独立，避免把资源配置维护放入业务协议。
 
@@ -377,21 +399,21 @@ Gateway 提供 ReadVariables/UpdateVariables、ClaimTargets 等受控变量接�
 
 ## 10.1 数据来源及引用
 
-serv_gateway、task_gateway、inst_device、PointTable/pt_point 协议扩展、Farm/Device Group 和配置连接地址；G2/G1 是实际 Service/Task 身份。
+serv_collector、task_collector、inst_device、dev_model、pt_table/pt_member/pt_point、inst_broker 及相关设备协议扩展 View；NATS Broker 为共享 inst_broker 记录，不在每个任务内保存一套连接配置。
 
 ## 10.2 Task 和数据/控制处理
 
-每个 task_gateway.id 唯一标识一项工业协议 Server 监听任务，和 serv_gateway、inst_device 关联。Service/Task/Device 必须同 Farm。管理 gRPC 经 bridge，工业监听绑定其所属 macvlan 的真实 IP/port；不得将网桥上的 gRPC 接口误当工业设备协议服务。
+任务根据所属 serv_collector.farm_id 继承 Farm；每个设备必须同 Farm，点表/协议类型与原生值一致。有效许可为 Farm∧Service∧Task。禁用 Task 停止产生新采样；已进入 JetStream 的可靠消息不受禁用动作删除。
 
-测量 UpdateVariables 必须在合法目标空间中进行，不能因为写入测量空间就触发控制。控制写需要正确协议功能码/对象地址/质量/单位并经 Commander 授权；源变量空间、Sink 输出变量空间和控制映射明确隔离，防止工业输出被源 Collector 回读为新源。Modbus Server 是被动读写端，主动输出需由匹配 Client 执行；对两个 Server 互连不得模拟成主动写入。Gateway1→DCEMS 的外部角色以真实工业配置为准，不能仅凭“G1”名字推定协议方向。
+采样周期来自 task_collector；按配置测点周期批读，协议客户端允许安全合并连续读但不得跨越非法地址/功能码。设备返回的时间标记与采集时刻分开；只有协议确有源时标才能写 source_time，不能用接收时间伪造设备源时间。RAW/PROTOCOL/BUSINESS 应是可区分的数据等级；协议点与业务点采用当前点表映射，保留质量 GOOD/BAD/UNCERTAIN/NOT_COLLECTED 与缺失项。重复采样/同值不凭值相等而去重。
 
 ## 10.3 可靠性与业务安全
 
-DCEMS 控制写入 ACK 不代表 Data Generator 物理执行完成，必须通过 Commander 与正式执行任务获取 APPLIED/UNKNOWN 证据。Gateway2 的源协议 Task 绑定 device_field 工业 IP，Gateway1 的 DCEMS 输出/控制 Task 绑定 plant_control 工业 IP；两者均另有管理 Bridge IP。每个 Task 只能绑定与其角色对应的工业接口，不能把管理 Bridge 的监听地址当作外部设备端点。
+可靠发布 ACK 必须来自 JetStream 明确接收结果；Realtime 非可靠最新值不等同历史全量。NATS 不可用时记录业务 DEGRADED/FAILED 及重试边界，不在内存中无限积压。
 
 # 11. 运行配置与热更新
 
-运行配置来源于当前 Configuration.GetServiceRuntimeConfig，响应包含 Service 类型、身份、完整依赖对象、当前全局 revision 和当前 Service 规范化 config_hash。切换监听 IP/port、设备点表或协议状态之前核实目标接口存在且绑定无冲突；无法同端口安全双占用或控制路由短暂混淆时返回 RESTART_REQUIRED。对现有在途控制按请求级执行和 Fencing 继续给出真实结果。
+运行配置来源于当前 Configuration.GetServiceRuntimeConfig，响应包含 Service 类型、身份、完整依赖对象、当前全局 revision 和当前 Service 规范化 config_hash。变更采样周期、设备/测点分组时先构造新调度计划，确保旧任务停用与新任务启用不会双重采集同一身份/时间窗；设备连接变更需保证协议会话排空与资源回收。若当前协议不允许无损切换，使用 RESTART_REQUIRED。
 
 在任何 Reload 返回结果中，config_revision/config_hash 都指最后成功生效的一份内存配置；CLI 不因 Configuration 数据更新自动向模块推送配置，也不触发 Docker 重启。Configuration 恢复 SQLite 文件后本模块继续用旧生效配置，直到显式 Reload 或独立重新启动。
 
@@ -401,24 +423,34 @@ Config 冷启动不可用则进程不 READY；运行中断联时保留已生效�
 
 # 13. 指标与诊断
 
-协议连接/断链、单设备最新样本年龄、非法地址、字序/类型异常、控制写拒绝、目标更新结果、工业请求与执行延迟、租约数量。
+实际采样点数/秒、采样周期 P50/P95/P99、批读取次数、质量分类、失败/超时、NATS Publish/PubAck、队列积压和任务异常均按设备、Task 和 Farm 标记。
 
 Common Info 仅含稳定进程身份字段，Status 只反映已经生效的配置摘要和正在执行的真实 Task；最近 Reload 的结果不改变 Info 的静态身份或已存在的可靠业务记录。失败事件包含可定位对象、业务阶段、请求/样本 ID、时间和原因，不输出第三方授权/秘密或隐藏的配置数据库内部 SQL。
 
-# 14. 核心技术与数据契约
+# 14. 工业采样与发布的详细约束
 
-## 14.1 单一字段权威
+## 14.1 调度模式
 
-Gateway 管理的当前字段存储是协议适配器的统一数据来源；gRPC 更新不要求 Server 运行，Protocol Server 启动时装载最新内存值；Server 库自有数据区若无法共享，则必须在每个已成功字段更新后同步到库的数据存储接口。**同一个变量的完整解码值不可撕裂；不同变量没有批量事务保证。** 租约授权在逐项写入前按整批预检，预检失败不允许任何字段更新；租约本身不提供跨变量原子提交。
+| 模式 | 触发 | 批次边界 | 使用边界 |
+|---|---|---|---|
+| POLL | Task 指定固定周期，主动批量读取 | 每个采集时隙形成一个来源事件 | fixed-rate、不重入、超期跳过 |
+| SUBSCRIBE | ADS 原生 PLC 通知回调 | 原生通知事件/块 | cyclic/on_change；on_change 不虚构固定周期 |
+| LISTEN | IEC104 主动上送 | 每个原生回调事件 | 仅按实际事件，不伪造未出现的样本 |
 
-## 14.2 写入事件及映射语义
+以 100 ms 周期为例，每个实际完成的时隙都及时提交源批，而不是等待整秒凑满再发送。固定周期描述采集和发布提交节拍，不承诺 Broker/Sink 同周期确认。I/O 超时需要计数跳过时隙并确保旧调用安全结束后才能释放和重建连接。
 
-实际工业协议客户端的每次合法写请求都作为独立事件；同值重复写不合并。gRPC 注入不是工业协议写事件。映射仅限当前 Server 对应设备，捕获时固定映射修订版本。无映射写入完全交给协议库处理。Modbus FC15/FC16 的一次合法请求如跨越多个映射控制点，**按各点独立更新及转发**：每个被映射点捕获一个事件并尝试一次 Commander 提交，不提供这些控制点之间的原子性，也不保证 Commander 全部受理。不得将 FC15/FC16 的协议响应解释为现场多命令原子成功。IEC 104 Select 不得作为实际 Execute 控制重复下发；协议细节见第 12 章。
+## 14.2 Reliable 的设备完整采样事件
 
-## 14.3 转发与失效边界
+每设备一个可靠历史采样计划，保证点组覆盖、所有权、周期、协议能力和消息大小限制互相一致。一个设备采样时隙先固定采样时间与采集时生效的设备/点映射结构身份，再完成允许的各协议块读取；多次读取不能称为物理同时测量。完成值和未读/读取失败必须区别，无法读取点按明确的 NULL/Quality 规则提供，不从后来的采样周期补凑一条旧完整行。同一设备同一采样时隙不得由多个 Task 生成部分重叠历史记录。
 
-Gateway 使用有界进程内队列向 Commander 尽力交付，不设置持久化事件日志或恢复调度器。队列拥塞、ACK 后进程崩溃、Commander 失联都可能导致已经协议 ACK 的写入没有变成真实控制。已经发出但未收到权威结果的提交为 UNKNOWN，禁止盲目重试；由 Commander 明确在执行前拒绝（`INVALID_ARGUMENT`、`PERMISSION_DENIED`、`UNAUTHENTICATED`、`FAILED_PRECONDITION`、`NOT_FOUND`、`OUT_OF_RANGE`、`UNIMPLEMENTED`）为 REJECTED。`UNAVAILABLE`、`DEADLINE_EXCEEDED`、`CANCELLED`、`INTERNAL`、`ABORTED`、`RESOURCE_EXHAUSTED` 不足以证明未执行，仍为 UNKNOWN。明确拒绝使该设备修订号缓存失效；UNKNOWN 不失效缓存，不自动重试。事件转发记录仅供本进程诊断和指标，Commander 仍是现场命令结果与审计权威。**严禁将尽力交付描述为可靠一次或恰好一次控制。**
+超限不得拆分一个历史同步采样事件后仍冒充完整设备宽表行；应报告配置不可满足或明确拒绝该计划。迟到回调不能追加到已封闭时隙。Realtime 原生订阅事件可按稳定规则发送子批，但不跨不相关源事件合并，也不要求每个模型步均被采到。
 
-## 14.4 数据模型与生效约束
+## 14.3 原生读取与数据质量
 
-一个 `server_id` 只能绑定一个实际 `device_id`，同一服务域一个设备不能绑定两个 Server；公共设备实例的连接 endpoint 与 Gateway Server 的 listen 分离。对协议适配器不能实现请求级事件、读写来源隔离或合法地址映射的实例，禁止声明对应的控制映射已受支持。未提供确定性行为的能力必须在 GetCapabilities 中标为不支持。
+采集层从 RuntimePoint 的 `raw_dtype` 向 ADS/Modbus Core 协议 Point 传递原生 `data_type`，协议地址扩展由 `protocol_address_fields` 提供；禁止从业务 dtype 猜测源协议类型。采集层保留协议原始标量和采集来源时间，不在 Collector 预先应用 PointTable 工程 scale/offset 及 BusinessPoint 单位转换。业务转换属于后续拥有映射语义的模块，保证 RAW/PROTOCOL/BUSINESS 阶段清晰。采样返回的 sample_timestamp 与本次 queried_at 区分，单点失败不能错配其余点；不存在或不可读取点不能填成成功值。
+
+ReadPoints 是一次性主动现场读取，不创建后台 Task、不发布附加 NATS 消息；InterrogateDevice 的 IEC104 总召结果必须分别表述命令受理、实际收到的点和未返回点，不能把超时冒充总召完成。
+
+## 14.4 发布确认和有界资源
+
+NATS Core publish 本地成功只代表客户端已受理发送，JetStream PubAck 代表 Broker 确认，不代表 Sink 已接收或 TDengine 已持久化。发布超时可能是已发送但未确认，单列 unconfirmed，不能同时算作确定失败和确定丢失。采集队列、最新值缓存、指标窗口和异常事件均有界；NATS 失效时通过业务状态和背压准确报告，不无限缓冲或伪造历史。

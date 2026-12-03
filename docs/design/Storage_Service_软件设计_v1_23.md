@@ -1,9 +1,6 @@
-<h1 class="title">Commander 软件设计</h1>
+<h1 class="title">Storage Service 软件设计</h1>
 
-<p class="subtitle">v1_65 · 20261201 · 设计冻结语义与配置闭包整改</p>
-
-> **Configuration 数据库契约（2026-12-01）**：Configuration Service 为 SQLite 配置唯一权威；本模块启动查询，CLI 显式 Reload，运行中失联维持已生效内存配置。废弃 NATS 配置广播及 Deployment/Bundle/Candidate 配置激活链路；本段取代旧配置发布/自动对账描述。
-
+<p class="subtitle">v1_23 · 20261203 · 设备级宽表设计 · 20261127 实现状态与验收边界勘误</p>
 
 <style>
 body {
@@ -168,7 +165,7 @@ pre code {
 11. [运行配置与热更新](#11-运行配置与热更新)
 12. [故障和运行状态](#12-故障和运行状态)
 13. [指标与诊断](#13-指标与诊断)
-14. [核心技术与数据契约](#14-核心技术与数据契约)
+14. [Quality、写入 ACK 与重放恢复](#14-quality写入-ack-与重放恢复)
 
 ---
 
@@ -300,17 +297,17 @@ $$
 
 # 2. 设计定位与职责边界
 
-Commander 对正式工业控制请求执行准入、设备路由、Fencing/租约、幂等、持久命令日志和请求级最终结果追踪。命令发起者（如 DCEMS）和执行端 Gateway/模型是独立职责，协议写入受理不表示物理控制已经执行。Commander 不重复实现 DCEMS 的 AGC/AVC/PFR/惯量决策算法。
+Storage 是单进程、可服务多个 Farm 的 Kafka→TDengine 历史数据服务，负责消费、规范化验证、宽表物理落地、可靠 ACK、分页查询、聚合、导出与历史一致性。Storage 不复用 Sink 的 Kafka ACK 作为入库成功证据，也不引入多个 Storage 实例或额外 task_storage。
 
-当前配置由 Configuration 的 serv_commander/task_commander 和关联的 task_gateway、设备/点表结构在同一读事务中组装；Commander 运行中使用一份有效内存配置，业务审计与命令日志为独立持久业务数据，不属于配置快照。跨 Farm 路由由 Configuration 资源校验和 Commander 实际控制准入共同保证。
+当前配置由 Configuration 的 serv_storage、serv_storage_farm、历史 Kafka Sink 目标和 TDengine 参数组成。Storage 数据库、宽表、消费者位点与备份是独立业务状态；业务配置仅保留当前有效内存版本，不能通过本地 YAML 或历史配置查询重建运行配置。
 
-Common 与配置 Reload 遵循 Contracts；Docker 容器/网络由部署系统负责；工业协议写入与设备执行结果由 Gateway、Data Generator 分别报告。
+Contracts 约束存储数据等级、质量、身份、查询和错误语义；Configuration 数据模型负责 Farm 授权关系，CLI 负责独立部署与显式 Reload，Storage 自己负责 Kafka 可靠消费及 TDengine 物理安全。
 
 ---
 
 # 3. 软件需求
 
-对 DCEMS 或其他正式工业控制来源进行设备命令准入、路由、Fencing、幂等、审计与请求级执行结果追踪。
+单进程消费 Kafka 历史数据、进行类型化解析和幂等写入 TDengine 宽表，向业务模块提供查询、聚合、导出及历史数据访问。
 
 ## 3.1 全容器化与配置生命周期
 
@@ -324,32 +321,59 @@ Common.GetServiceInfo 只返回 service_id、process_role、software_version、c
 
 ## 3.3 模块业务功能
 
-验证设备身份、命令类型、目标与取值范围，按设备串行化并执行租约/Fencing 约束，通过目标 Gateway Task 提交，持续查询直到 APPLIED/REJECTED/FAILED/UNKNOWN；不得将受理或 Gateway 协议 ACK 当作完成。
+Kafka 消费→有界队列→解析校验→TDengine 写入/安全 ACK 的单进程任务协作，独立 gRPC 查询任务；一设备一 subtable、配置版本变化分表、同表多点宽表列、记录等级/质量/时序保留。
 
 # 4. 用例视图
 
 | 用例 | 输入与约束 | 可观察输出 |
 |---|---|---|
 | 冷启动 | SERVICE_ID、CONFIGURATION_ENDPOINT；Configuration 当前配置有效 | Common READY/DISABLED/DEGRADED 与真实依赖状态 |
-| 业务运行 | 有效 Farm、Service、Task、完整资源关联 | 对 DCEMS 或其他正式工业控制来源进行设备命令准入、路由、Fencing、幂等、审计与请求级执行结果追踪。 |
+| 业务运行 | 有效 Farm、Service、Task、完整资源关联 | 单进程消费 Kafka 历史数据、进行类型化解析和幂等写入 TDengine 宽表，向业务模块提供查询、聚合、导出及历史数据访问。 |
 | 配置更新 | CLI 显式 Reload，类型化 RuntimeConfig | APPLIED/UNCHANGED/FAILED/RESTART_REQUIRED 与已生效摘要 |
 | 故障恢复 | 当前实际业务依赖异常、Configuration 断联 | 不伪造成功，不丢既有可靠业务责任 |
 | 容器退出 | SIGTERM、受控 Docker/Compose | 安全释放业务资源、完成或记录在途责任 |
 
+## 4.1 细化设计用例与验收契约
+
+本节业务用例是正式测试分母来源，不以当前已有测试文件决定覆盖范围。每个用例必须建立至少一条可执行且可观察的测试用例映射；正常、异常、边界及必要重启分支按总体设计第 9 章的二维范围/目标分类。性能测试先建立有效实测基线；只有存在正式生产目标时才评价目标达标，可靠性硬约束始终单独验收。
+
+<p class="table-caption">表 4-1 业务用例及测试用例追溯与验收条件</p>
+
+| UC | TC | 行为与约束 | 前置及输入 | 执行事件 | 拒绝/异常分支 | 观测与验收 | 环境前置 | 范围/目标 | pytest nodeid |
+|---|---|---|---|---|---|---|---|---|---|
+| STO-UC-001 | STO-TC-001-01 | Kafka 消费及验证 | 有效/无效批次与设备映射 | 从 Kafka 接收不同设备和质量组合的合法/非法宽表行 | 无注册 pin、坏 dtype/point_id 时不得写入或错误 ACK | 非法数据拒绝原因、offset 与库中物理行一致 | 隔离 DTO、固定输入；真实中间件按场景声明 | `module`/`functional` | 待真实收集和断言核验 |
+| STO-UC-002 | STO-TC-002-01 | 宽表 Schema 创建和演进 | 新增设备、点表变化 | 冷启动/新增设备/切换点表并重 pin，再读取历史和新版本 | 不能把旧版本重解释成新 schema 或丢失历史 pin | supertable/subtable、device_config_id 和历史读回精确对应 | 隔离 DTO、固定输入；真实中间件按场景声明 | `module`/`functional` | 待真实收集和断言核验 |
+| STO-UC-003 | STO-TC-003-01 | TDengine 混合批写 | 多设备批次及故障 | 对多个设备交错生成批次，模拟 TDengine stmt2 部分失败 | 未持久成功的批次不得 Kafka ACK，失败恢复无坏重复 | 物理写入行/点数、Kafka offset 与重放边界一致 | 隔离 DTO、固定输入；真实中间件按场景声明 | `module`/`functional` | 待真实收集和断言核验 |
+| STO-UC-004 | STO-TC-004-01 | 历史查询、分页和导出 | 时间/设备/质量过滤 | 执行分页历史查询、导出，并跨多个设备/质量条件读回 | 非法页 token、超大窗口、坏质量过滤必须拒绝 | 独立 SQL 与 gRPC 全部分页/导出结果一一对应 | 隔离 DTO、固定输入；真实中间件按场景声明 | `module`/`functional` | 待真实收集和断言核验 |
+| STO-UC-005 | STO-TC-005-01 | 聚合与质量 | 四质量状态、NULL、64 位边界 | 对四质量状态、NULL、64 位极值运行聚合 | 非法 AVG 精度、非数值聚合不能默默截断 | COUNT/MIN/MAX/AVG 与独立高精度参考一致 | 隔离 DTO、固定输入；真实中间件按场景声明 | `module`/`functional` | 待真实收集和断言核验 |
+| STO-UC-006 | STO-TC-006-01 | 重放与读取可见性 | 乱序、重复、快照重建；故障注入持续时间、检测与恢复观察窗口在执行配置中明确并记录实际时间 | 制造 Kafka 乱序重放、重复批次和备份恢复；记录注入、检测、恢复起止时间及故障前中后数据 | 不能读取过时 snapshot 或重复覆盖另一配置版本历史 | 任一记录在同 device/config/time 维度结果稳定；验证数据完整性、控制安全或资源释放硬约束，恢复用时独立形成实测基线 | 隔离 DTO、固定输入；真实中间件按场景声明 | `module`/`reliability` | 待真实收集和断言核验 |
+| STO-UC-007 | STO-TC-007-01 | 容量与恢复 | 30 台×500 点×10Hz，断链/重启；记录总测量时间、稳态采样窗口和并发数 | 30×500×10 Hz 及扩展工况测写入与 Kafka/TDengine 故障恢复；预热后计算吞吐均值、P50/P95/P99、CPU/RSS 分布及资源峰值 | 不能提前 ACK、丢已接受消息或让 backlog 无限无告警增长 | 测得吞吐、时延、资源、积压曲线且无可靠消息完整性违例；记录窗口样本量、实际完成量和统计方法，能力测量与目标验收分开裁决 | 隔离 DTO、固定输入；真实中间件按场景声明 | `module`/`performance` | 待真实收集和断言核验 |
+| STO-UC-008 | STO-TC-008-01 | 单实例多 Farm | 同实例多个已启用场站、交叉身份 | 读取多个 Farm 的存储 DTO 并写入 | 不得跨场站绑定数据或错误复用表 | 分区/表/读回 farm_id 精确隔离；用独立观测校验业务终局 | 隔离 DTO、固定输入；真实中间件按场景声明 | `module`/`functional` | 待真实收集和断言核验 |
+| STO-UC-009 | STO-TC-009-01 | Reload 与重启要求 | 在线可改/结构不可热改配置 | 发起 ReloadConfig | 不可热改配置明确 RESTART_REQUIRED | 已生效 revision/hash 与实际运行资源一致；用独立观测校验业务终局 | 隔离 DTO、固定输入；真实中间件按场景声明 | `module`/`functional` | 待真实收集和断言核验 |
+| STO-UC-010 | STO-TC-010-01 | 分区撤销与 Fencing | 再平衡、旧 owner ACK 和重放；故障注入持续时间、检测与恢复观察窗口在执行配置中明确并记录实际时间 | 撤销 Kafka partition 并切换 owner；记录注入、检测、恢复起止时间及故障前中后数据 | 旧 owner 禁止继续确认或写入 | offset 与物理行数据连续且无错误重复；用独立观测校验业务终局；验证数据完整性、控制安全或资源释放硬约束，恢复用时独立形成实测基线 | 隔离 DTO、固定输入；真实中间件按场景声明 | `module`/`reliability` | 待真实收集和断言核验 |
+| STO-UC-011 | STO-TC-011-01 | 历史查询性能测量 | 多个 Farm 与大查询窗口；记录总测量时间、稳态采样窗口和并发数 | 运行分页、导出、聚合的实测曲线；预热后计算吞吐均值、P50/P95/P99、CPU/RSS 分布及资源峰值 | 超时与取消不得无限占用连接 | 记录响应分布、资源和结果完整性；用独立观测校验业务终局；记录窗口样本量、实际完成量和统计方法，能力测量与目标验收分开裁决 | 隔离 DTO、固定输入；真实中间件按场景声明 | `module`/`performance` | 待真实收集和断言核验 |
+
+TC 定义与 pytest nodeid 不等价；只有收集、环境声明和断言实证完备后才可建立正式映射。性能先实测、后由业务需求批准能力目标，不制造数值门槛。
+
+
+业务用例既允许由多个单元断言证明内部算法，也必须有模块级实际行为证据。涉及两模块或完整源至终点的验证应分别由跨模块和全链路测试矩阵独立承担，不得用内部 Mock 取代工业真实读回。
+
 # 5. 逻辑视图
 
 ```mermaid
+%%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart LR
-  DC["DCEMS 工业控制写"] --> GW["Gateway2 控制接入"]
-  GW --> CMD["Commander 校验与 Fencing"]
-  CMD --> EX["目标 Gateway Task"]
-  EX --> DG["Data Generator INPUT/物理执行"]
-  DG --> FEED["反馈经采集链返回 DCEMS"]
+  K["Kafka Reliable"] --> C["Consumer Task"]
+  C --> Q["有界缓冲队列"]
+  Q --> P["解析校验 Task"]
+  P --> W["TDengine 批量写入 + ACK Task"]
+  W --> TD[("TDengine")]
+  QRY["gRPC Query Task"] --> TD
 ```
 
-<p class="figure-caption">图 5-1 Commander 的业务链路和责任边界</p>
+<p class="figure-caption">图 5-1 Storage 的业务链路和责任边界</p>
 
-验证设备身份、命令类型、目标与取值范围，按设备串行化并执行租约/Fencing 约束，通过目标 Gateway Task 提交，持续查询直到 APPLIED/REJECTED/FAILED/UNKNOWN；不得将受理或 Gateway 协议 ACK 当作完成。
+Kafka 消费→有界队列→解析校验→TDengine 写入/安全 ACK 的单进程任务协作，独立 gRPC 查询任务；一设备一 subtable、配置版本变化分表、同表多点宽表列、记录等级/质量/时序保留。
 
 # 6. 进程视图
 
@@ -365,7 +389,7 @@ flowchart LR
 
 # 9. 对外接口与 Contracts
 
-提供控制提交、按 request_id/command_id 获取命令与执行结果、队列/诊断/审计查询；Gateway 正式执行接口返回 PENDING/APPLIED/UNKNOWN 等实际证据。所有结果沿正式 Contracts，禁止另设配置双版本管理 RPC。
+正式 Storage gRPC 保留分页、质量/时间/记录等级过滤、范围查询、聚合 COUNT/MIN/MAX/AVG、导出/查询；请求需限制数据范围和容量。重放时不得读取失效的旧聚合快照。
 
 通用 RPC 严格遵循 Contracts：Common.GetServiceInfo、GetServiceStatus、GetCapabilities、GetMetrics、GetEvents、Diagnose，以及单独的 ServiceConfigControl.ReloadConfig；这两个 gRPC Service 与 Configuration 的查询/CRUD 入口相互独立，避免把资源配置维护放入业务协议。
 
@@ -373,21 +397,21 @@ flowchart LR
 
 ## 10.1 数据来源及引用
 
-serv_commander、task_commander、task_gateway、inst_device、PointTable/协议写点与安全约束；task_commander.gateway_task_id 必须外键指向 task_gateway.id，Commander、目标 Gateway、设备属于同 Farm。
+serv_storage、serv_storage_farm、inst_sink_ext_kafka 对应历史流、TDengine 连接和宽表参数；Storage 可以服务多个 Farm，不使用 farm_ids JSON 或 task_storage。
 
 ## 10.2 Task 和数据/控制处理
 
-任务继承 serv_commander.farm_id。Farm 或 Task 禁用只禁止新增控制；已受理在途命令依命令审计与安全协议进行终态处理或明确 UNKNOWN，不销毁审计状态。必须防止同设备多个控制任务跨 Farm 错路由。
+Storage 自身不是单 Farm 任务 Service：serv_storage_farm(storage_id,farm_id) 是关联表；Farm 禁用不会禁止历史查询，也不应丢弃已接收的 Kafka 消息或跳过必须确认的数据。
 
-所有外部命令归一化为确定的 request_id/command_id、目标设备、点、业务方向、单位和截止时间；同 ID 同内容幂等返回已有结果，同 ID 异内容拒绝。控制权限由受控 Gateway/Fencing 和实际工业业务逻辑保证；排队或租约过期不可放行旧命令。控制效果要求目标设备模型 INPUT 的请求级完成记录与可核对物理反馈。AGC/AVC/PFR/惯量场站策略若由 DCEMS 计算，Commander 不重新实现算法，只保证结果被安全执行。
+按设备 ID、采集时配置结构摘要与设备/点映射身份确定写入表模型，super table 命名遵循 `ads_{device_type}_{protocol_version}`，协议版本来自正式源数据和 Storage 协议契约，不从不存在的 `pt_table.version` 字段读取，一设备每种持久化映射结构对应一个 subtable；按年月分区、默认保留 3 年。原始/协议/业务等级在写入时可识别，quality 保留 GOOD/BAD/UNCERTAIN/NOT_COLLECTED 与 NULL。物理数据库、Table、SuperTable/SubTable 映射明确，设备版本变化不覆盖旧列。默认多设备混合批量写入目标 2000 行或 5 秒上限，实际吞吐和参数依据性能测试冻结。
 
 ## 10.3 可靠性与业务安全
 
-任何情况下不得仅凭协议 ACK 直接宣称模型执行 APPLIED；物理反馈超时但执行结果未知，应记 UNKNOWN 并查询最终状态，不能盲目使用新的 request_id 重放非幂等控制。Vendor DCEMS 源码和镜像保持不可变。
+数据真实持久化成功后才 ACK，失败重试和幂等去重不能覆盖同设备同时间不同版本的有效历史。64 位整数 MIN/MAX 保留精度；AVG 在可能丢失精度的情况下拒绝或明确按业务契约处理。30 台×500 点×10 Hz 作为能力测量工况之一；单实例实际可持续容量由真实 TDengine/Kafka 联合测量确定，不引入多实例 Storage。
 
 # 11. 运行配置与热更新
 
-运行配置来源于当前 Configuration.GetServiceRuntimeConfig，响应包含 Service 类型、身份、完整依赖对象、当前全局 revision 和当前 Service 规范化 config_hash。控制路由/设备/目标变更时先冻结受影响新命令入口，检查在途命令与租约，只有能够保持请求因果关系和 Fencing 安全才热切换；否则 RESTART_REQUIRED，绝不强行覆盖未完成命令状态。
+运行配置来源于当前 Configuration.GetServiceRuntimeConfig，响应包含 Service 类型、身份、完整依赖对象、当前全局 revision 和当前 Service 规范化 config_hash。Kafka Consumer 身份、TDengine 连接、宽表 Schema/持久化批次策略的无损重配置必须先保证已有队列写入和 ACK 安全；若无法安全热换则返回 RESTART_REQUIRED，保持旧有效消费者与写入状态。
 
 在任何 Reload 返回结果中，config_revision/config_hash 都指最后成功生效的一份内存配置；CLI 不因 Configuration 数据更新自动向模块推送配置，也不触发 Docker 重启。Configuration 恢复 SQLite 文件后本模块继续用旧生效配置，直到显式 Reload 或独立重新启动。
 
@@ -397,39 +421,43 @@ Config 冷启动不可用则进程不 READY；运行中断联时保留已生效�
 
 # 13. 指标与诊断
 
-按控制类型、设备、Farm 统计受理/拒绝/过期、Fencing 拦截、执行完成/UNKNOWN、端到端时间、队列水位、租约失败、重复请求。
+Kafka Lag、Consumer ACK、TDengine 成功/失败行数、点/s、宽表行/s、批大小/延迟、队列水位、重试/拒绝、查询 P95/P99 和物理磁盘容量。
 
 Common Info 仅含稳定进程身份字段，Status 只反映已经生效的配置摘要和正在执行的真实 Task；最近 Reload 的结果不改变 Info 的静态身份或已存在的可靠业务记录。失败事件包含可定位对象、业务阶段、请求/样本 ID、时间和原因，不输出第三方授权/秘密或隐藏的配置数据库内部 SQL。
 
-# 14. 核心技术与数据契约
+# 14. Quality、写入 ACK 与重放恢复
 
-## 14.1 数据模型、身份与来源权威
+## 14.1 Quality 与 NULL
 
-运行时由 BufferedJournal 保存最新执行状态、已登记的客户端 request_id、服务端 command_id、接收顺序及待落盘增量事件；SQLite 提供已受理身份/指纹/子命令 ID 的可恢复权威登记。T1 ACCEPTED 必须先在异步 SQL 事务 COMMIT 后可对外确认；T2 EXECUTING、T3 终态可先更新内存再批量落盘，但恢复必须对缺失执行证据保守判定 UNKNOWN，不得重发现场写入。
+<p class="table-caption">表 14-1 质量编码</p>
 
-内存队列有固定上限。整批入队前必须预留其后 CONNECTING、EXECUTING、COMPLETED 等必要事件容量，确保已接收命令有空间记录终态。达到容量上限拒绝新命令；已终结、已落盘的缓存可回收。内存中的事件尚未落盘时，进程异常退出允许丢失。
+| 编码 | 含义 |
+|---|---|
+| 00 | 未采集；值必须 NULL |
+| 01 | GOOD |
+| 10 | BAD |
+| 11 | UNCERTAIN |
 
-## 14.2 核心业务算法与确定性规则
+测点值可 NULL；Quality 原样按上游，不从值推断；未采集与采集失败区分。Schema 规范排序后，每字节低位至高位依次四点，未用位补零。500 点为 125 字节。四点 GOOD/BAD/UNCERTAIN/未采集为 0x39。查询/导出按同一映射解码。所有等级采用同一规则，物理列仅一个 quality VARBINARY，禁止用逐点额外质量列代替。
 
-单个 PersistenceWorker 在主 Event Loop 中定期/定量提取事件快照；对同一 request_id 的全部 T1 ACCEPTED 事件不得在批量大小边界处拆开，须交由 SQLite 唯一 Writer 线程在同一事务内追加；事务成功后才从待落盘队列确认移除；失败保留原 event_id 及事件序列并重试。批次按生成顺序落盘，依靠 event_id 唯一约束和 INSERT OR IGNORE 等幂等策略避免重复追加。
+## 14.2 写入与确认
 
-SQLite 需持久保存 request_id、可信 caller_id、规范化指纹、command_id 有序集合及 ACCEPTED 的原子关系，以 command_events 的可信 caller_id、request_id、顺序下标和 SHA-256 指纹实现唯一性约束；保留 repository_meta、WAL/FULL、终态约束及待发布索引，不为展示目的复制命令模型。SQLite 不再承担运行时命令状态的唯一权威；已落盘历史查询和审计 Outbox 继续使用该表。receive_seq 由运行时内存分配，后台写入持久化水位，重启从最新落盘水位继续。
+完整设备行按 ts 覆盖，相同键相同内容重放无额外物理行；同键不同内容后到（同 Partition 较大 offset）优先。不得部分列更新；多采集 Task 或 Producer 不得同时产生同一设备时刻的分片记录。NULL 必须覆盖原非空值，目标版本未通过该验证前不得上线。不得按时间重排同一主键的写入；同批相同目标键按 offset 保留最后值，确认范围覆盖真实已安全完成的记录。跨表部分成功若无法精确归属，整组重试，且不得让后续同设备数据越过 UNKNOWN。
 
-| 阶段 | 内存行为 | SQLite 行为 |
-|---|---|---|
-| T1 接受 | 整批校验并容量预留；生成稳定 command_ids；COMMIT 后返回 accepted | SQLite 同一事务持久请求指纹、全部 command_id 与 ACCEPTED |
-| T2 执行 | 在现场写入前记录 EXECUTING | 后台批量落盘，不阻塞 PLC |
-| T3 终态 | 按物理执行证据生成 SUCCEEDED/FAILED/UNKNOWN 等终态并支持即时查询 | 后台批量落盘 |
-| JetStream 审计 | 不读取尚未落盘的事件 | 仅读取已落盘 PENDING，PubAck 后标记 PUBLISHED |
+正常路径不执行逐点哈希、写前 SELECT 或写后全量回读。STMT2 列式绑定完整列，优先同物理 Schema 多子表一次调用；连接内有界 Statement 缓存，按实际驱动能力复用，失效后关闭并重建。不同 Schema 独立 statement，连接及 SQL 并发限额。若不支持多表复用，先验证可行性并报告性能影响，不宣称已实现。数据库写入明确成功且可靠性验证通过后才确认 Kafka offset；只提交当前有效 assignment 代际的连续前缀。写超时不代表 I/O 终结，保留执行 lease、连接、记录及冲突保护直到安全结束；重试不得与旧操作竞争。
 
-## 14.3 数据处理、通信与可靠性
+## 14.3 故障和覆盖顺序
 
-默认持久化周期 50 ms、每次目标 500 事件（完整 T1 请求不得拆分）、待持久化队列容量默认 100000；`dispatcher.max_request_id_bytes` 默认 128 字节，`repository.accept_commit_timeout_ms` 默认 10000 ms。上述均是 commander.yaml 的可配置参数，修改需重启。完整命令组在全部终结、审计事件确认发布、保留期届满后按既有规则清理。SQLite 不可用期间允许已受理命令继续执行并更新内存；后台重试和运行状态报警，达到内存容量上限后拒绝新准入。
+<p class="table-caption">表 14-2 异常裁决</p>
 
-正常停止先停止准入并安全处置在途命令，再在有界期限内排空 PersistenceWorker，随后排空审计并关闭连接、数据库。排空失败时返回明确失败及剩余事件数量，不得报告成功停止。强制退出或突然断电不能保证内存事件保存。
+| 异常 | 行为 |
+|---|---|
+| 非法 Record、未知测点、身份冲突、Schema 超限 | 阻断受影响 Partition，告警，不提交 |
+| Configuration 暂不可用 | 可信缓存可继续；未知版本暂停并退避获取 |
+| DDL/数据库暂不可用 | 有界退避，缓冲背压 |
+| 明确写失败 | 安全结束后重试未确认批 |
+| UNKNOWN 或部分成功 | 不确认未证明的 Offset；等待 I/O 安全结束，再重放 |
+| commit 失败/进程崩溃 | 由 broker 已提交位置恢复，原生覆盖；禁止越过未确认缺口 |
+| 撤销分区 | fence 旧代际；旧写入安全结束或可信隔离后恢复 |
 
-## 14.4 一致性与故障边界
-
-重启只根据已经成功写入 SQLite 的受理身份及执行证据恢复。已落盘 EXECUTING 且未终结命令恢复为 UNKNOWN；仅有 ACCEPTED/CONNECTING 的记录不能单凭缺失 EXECUTING 就断言未发送，除非存在能够证明底层 I/O 未启动的持久收敛证据，否则也保守标为 UNKNOWN；**这些恢复结果不是对实际物理执行情况的绝对证明**：若崩溃前内存 T2 与 PLC 写入已发生但未落盘，SQLite 无法获知事实。无论恢复为何状态，禁止自动重新下发旧命令。
-
-已落盘但尚未发布的审计事件继续由 JetStream Outbox 补发；尚未落盘的事件明确不保证恢复。物理设备会话、I/O 资源所有权和旧进程隔离服从本模块进程资源所有权规则。
+恢复时先记录 broker 已提交位置和开始时末端 offset，旧 I/O 必须安全结束或可信隔离。按 offset 有序重放至恢复边界并提交连续前缀；期间可能暂时覆盖较新未提交值，受影响场站历史查询、聚合、导出、备份返回 UNAVAILABLE，直至恢复边界确认提交。例：提交 next=10，10/11 同 ts，11 已写未提交，重放10、11最终为11，期间查询关闭。正常查询不承诺未确认数据最终状态。禁止手工回退正常消费组，历史重建另行授权并隔离目标。不宣称跨系统 exactly-once；跨进程旧 I/O 无法隔离是生产阻断，任何不能隔离跨进程旧 I/O 的情形不得报告已安全完成恢复。

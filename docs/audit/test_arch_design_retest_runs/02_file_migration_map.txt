@@ -1,0 +1,270 @@
+# 文件级迁移映射草案（由 pytest --collect-only -q @ 3aca8a28c 生成）
+# 收集 nodeid 总数 1948（另有 9 文件收集错误，约 93 个 def/parametrize 实例无法收集）
+# 带收集数文件 195 个；格式: nodeid数  原始文件 -> 规划归属 [规则/条件]
+
+  23  tests/collector/component/test_reliable_outbox.py  ->  tests/collector/<业务能力子目录>  [RULE-删层级保留断言]
+   3  tests/collector/component/test_rpc_bounds.py  ->  tests/collector/<业务能力子目录>  [RULE-删层级保留断言]
+   8  tests/collector/unit/test_batch_builder.py  ->  tests/collector/<业务能力子目录>  [RULE-删层级保留断言]
+   3  tests/collector/unit/test_batch_builder_wide.py  ->  tests/collector/<业务能力子目录>  [RULE-删层级保留断言]
+   1  tests/collector/unit/test_current_runtime_config.py  ->  tests/collector/<业务能力子目录>  [RULE-删层级保留断言]
+   3  tests/collector/unit/test_metrics_emitter.py  ->  tests/collector/<业务能力子目录>  [RULE-删层级保留断言]
+   2  tests/collector/unit/test_publisher_empty_cycle.py  ->  tests/collector/<业务能力子目录>  [RULE-删层级保留断言]
+   3  tests/collector/unit/test_publisher_sample_evidence.py  ->  tests/collector/<业务能力子目录>  [RULE-删层级保留断言]
+   4  tests/collector/unit/test_telemetry.py  ->  tests/collector/<业务能力子目录>  [RULE-删层级保留断言]
+   7  tests/commander/component/test_audit_delivery.py  ->  tests/commander/<业务能力子目录>  [RULE-删层级保留断言]
+  32  tests/commander/component/test_auth.py  ->  tests/commander/<业务能力子目录>  [RULE-删层级保留断言]
+  16  tests/commander/component/test_event_repository.py  ->  tests/commander/<业务能力子目录>  [RULE-删层级保留断言]
+  21  tests/commander/component/test_gateway_simulation_session.py  ->  tests/commander/<业务能力子目录>  [RULE-删层级保留断言]
+   2  tests/commander/component/test_persistence_service_health.py  ->  tests/commander/<业务能力子目录>  [RULE-删层级保留断言]
+  19  tests/commander/component/test_queued_executor.py  ->  tests/commander/<业务能力子目录>  [RULE-删层级保留断言]
+  12  tests/commander/component/test_r1f1_control_safety.py  ->  tests/commander/<业务能力子目录>  [RULE-删层级保留断言]
+   8  tests/commander/component/test_recovery_repository.py  ->  tests/commander/<业务能力子目录>  [RULE-删层级保留断言]
+  26  tests/commander/component/test_sqlite_writer_concurrency.py  ->  tests/commander/<业务能力子目录>  [RULE-删层级保留断言]
+   5  tests/commander/component/test_unknown_settlement.py  ->  tests/commander/<业务能力子目录>  [RULE-删层级保留断言]
+   1  tests/commander/unit/test_audit_health.py  ->  tests/commander/<业务能力子目录>  [RULE-删层级保留断言]
+  46  tests/commander/unit/test_command_state.py  ->  tests/commander/<业务能力子目录>  [RULE-删层级保留断言]
+   3  tests/contract/test_full_chain_deployment_contract.py  ->  tests/contracts/ 或 e2e/deployment/  [COND]
+   5  tests/contracts/test_current_rpc_surface.py  ->  tests/contracts/<业务能力子目录>  [RULE-删层级保留断言]
+   8  tests/contracts/test_current_runtime_registration.py  ->  tests/contracts/<业务能力子目录>  [RULE-删层级保留断言]
+   9  tests/contracts/test_field_numbers_and_legacy.py  ->  tests/contracts/<业务能力子目录>  [RULE-删层级保留断言]
+  14  tests/contracts/test_generation.py  ->  tests/contracts/<业务能力子目录>  [RULE-删层级保留断言]
+  22  tests/contracts/test_message_semantics.py  ->  tests/contracts/<业务能力子目录>  [RULE-删层级保留断言]
+   5  tests/contracts/test_server_responsibilities.py  ->  tests/contracts/<业务能力子目录>  [RULE-删层级保留断言]
+  57  tests/contracts/test_service_matrix.py  ->  tests/contracts/<业务能力子目录>  [RULE-删层级保留断言]
+   5  tests/contracts/test_wide_rpc_v2_binding_consistency.py  ->  tests/contracts/<业务能力子目录>  [RULE-删层级保留断言]
+   4  tests/core/application/test_diagnostic_result.py  ->  tests/core/<业务能力子目录>  [RULE-删层级保留断言]
+  19  tests/core/application/test_watchdog.py  ->  tests/core/<业务能力子目录>  [RULE-删层级保留断言]
+   9  tests/core/architecture/test_core_layers.py  ->  tests/core/<业务能力子目录>  [RULE-删层级保留断言]
+   2  tests/core/architecture/test_crosscutting_boundary.py  ->  tests/core/<业务能力子目录>  [RULE-删层级保留断言]
+   5  tests/core/architecture/test_new_packages_isolation.py  ->  tests/core/<业务能力子目录>  [RULE-删层级保留断言]
+   4  tests/core/architecture/test_rpc_boundary.py  ->  tests/core/<业务能力子目录>  [RULE-删层级保留断言]
+   2  tests/core/component/crosscutting/test_async_log_shutdown.py  ->  tests/core/<业务能力子目录>  [RULE-删层级保留断言]
+   6  tests/core/component/crosscutting/test_grpc_correlation.py  ->  tests/core/<业务能力子目录>  [RULE-删层级保留断言]
+   7  tests/core/component/crosscutting/test_log_setup.py  ->  tests/core/<业务能力子目录>  [RULE-删层级保留断言]
+   3  tests/core/component/crosscutting/test_observability_registry.py  ->  tests/core/<业务能力子目录>  [RULE-删层级保留断言]
+  16  tests/core/diagnostic/test_benchmark.py  ->  tests/core/<业务能力子目录>  [RULE-删层级保留断言]
+  16  tests/core/diagnostic/test_firewall.py  ->  tests/core/<业务能力子目录>  [RULE-删层级保留断言]
+  45  tests/core/diagnostic/test_network.py  ->  tests/core/<业务能力子目录>  [RULE-删层级保留断言]
+  15  tests/core/diagnostic/test_protocol_diag.py  ->  tests/core/<业务能力子目录>  [RULE-删层级保留断言]
+  22  tests/core/domain/test_device.py  ->  tests/core/<业务能力子目录>  [RULE-删层级保留断言]
+  20  tests/core/domain/test_point.py  ->  tests/core/<业务能力子目录>  [RULE-删层级保留断言]
+  15  tests/core/domain/test_protocol_types.py  ->  tests/core/<业务能力子目录>  [RULE-删层级保留断言]
+   2  tests/core/domain/test_site.py  ->  tests/core/<业务能力子目录>  [RULE-删层级保留断言]
+   2  tests/core/domain/test_unit_conversion.py  ->  tests/core/<业务能力子目录>  [RULE-删层级保留断言]
+   3  tests/core/infrastructure/test_executor.py  ->  tests/core/<业务能力子目录>  [RULE-删层级保留断言]
+  27  tests/core/protocol/ads/test_codec.py  ->  tests/core/<业务能力子目录>  [RULE-删层级保留断言]
+   2  tests/core/protocol/ads/test_concurrency.py  ->  tests/core/<业务能力子目录>  [RULE-删层级保留断言]
+   1  tests/core/protocol/ads/test_contract.py  ->  tests/core/<业务能力子目录>  [RULE-删层级保留断言]
+   4  tests/core/protocol/ads/test_fault_injection.py  ->  tests/core/<业务能力子目录>  [RULE-删层级保留断言]
+  12  tests/core/protocol/ads/test_functional.py  ->  tests/core/<业务能力子目录>  [RULE-删层级保留断言]
+   2  tests/core/protocol/ads/test_integration.py  ->  tests/core/<业务能力子目录>  [RULE-删层级保留断言]
+   3  tests/core/protocol/ads/test_stability.py  ->  tests/core/<业务能力子目录>  [RULE-删层级保留断言]
+  19  tests/core/protocol/iec104/test_codec.py  ->  tests/core/<业务能力子目录>  [RULE-删层级保留断言]
+   2  tests/core/protocol/iec104/test_concurrency.py  ->  tests/core/<业务能力子目录>  [RULE-删层级保留断言]
+   3  tests/core/protocol/iec104/test_contract.py  ->  tests/core/<业务能力子目录>  [RULE-删层级保留断言]
+   3  tests/core/protocol/iec104/test_fault_injection.py  ->  tests/core/<业务能力子目录>  [RULE-删层级保留断言]
+  29  tests/core/protocol/iec104/test_functional.py  ->  tests/core/<业务能力子目录>  [RULE-删层级保留断言]
+  13  tests/core/protocol/iec104/test_integration.py  ->  tests/core/<业务能力子目录>  [RULE-删层级保留断言]
+   2  tests/core/protocol/iec104/test_stability.py  ->  tests/core/<业务能力子目录>  [RULE-删层级保留断言]
+   2  tests/core/protocol/modbus/test_concurrency.py  ->  tests/core/<业务能力子目录>  [RULE-删层级保留断言]
+   2  tests/core/protocol/modbus/test_contract.py  ->  tests/core/<业务能力子目录>  [RULE-删层级保留断言]
+   6  tests/core/protocol/modbus/test_fault_injection.py  ->  tests/core/<业务能力子目录>  [RULE-删层级保留断言]
+  26  tests/core/protocol/modbus/test_functional.py  ->  tests/core/<业务能力子目录>  [RULE-删层级保留断言]
+   7  tests/core/protocol/modbus/test_integration.py  ->  tests/core/<业务能力子目录>  [RULE-删层级保留断言]
+   2  tests/core/protocol/modbus/test_stability.py  ->  tests/core/<业务能力子目录>  [RULE-删层级保留断言]
+  17  tests/core/protocol/modbus/test_strict_server_fallback.py  ->  tests/core/<业务能力子目录>  [RULE-删层级保留断言]
+  16  tests/core/protocol/test_config_contract.py  ->  tests/core/<业务能力子目录>  [RULE-删层级保留断言]
+  11  tests/core/protocol/test_contract.py  ->  tests/core/<业务能力子目录>  [RULE-删层级保留断言]
+   9  tests/core/protocol/test_protocol_registry.py  ->  tests/core/<业务能力子目录>  [RULE-删层级保留断言]
+   7  tests/core/protocol/test_protocol_sample_contract.py  ->  tests/core/<业务能力子目录>  [RULE-删层级保留断言]
+   3  tests/core/protocol/test_protocol_sample_dual_time.py  ->  tests/core/<业务能力子目录>  [RULE-删层级保留断言]
+   5  tests/core/unit/crosscutting/test_correlation.py  ->  tests/core/<业务能力子目录>  [RULE-删层级保留断言]
+   7  tests/current_configuration/test_current_seed_initialization.py  ->  tests/configuration_service/  [RULE]
+   9  tests/current_configuration/test_current_sqlite_grpc.py  ->  tests/configuration_service/  [RULE]
+   5  tests/current_e2e/test_business_fault.py  ->  tests/e2e/ 少量 cross_module/  [COND-逐条确认]
+   3  tests/current_e2e/test_capacity.py  ->  tests/e2e/ 少量 cross_module/  [COND-逐条确认]
+   6  tests/current_e2e/test_control_matrix.py  ->  tests/e2e/ 少量 cross_module/  [COND-逐条确认]
+   4  tests/current_e2e/test_control_safety.py  ->  tests/e2e/ 少量 cross_module/  [COND-逐条确认]
+   4  tests/current_e2e/test_d10_matrix_contract.py  ->  tests/e2e/ 少量 cross_module/  [COND-逐条确认]
+   1  tests/current_e2e/test_dcems_control.py  ->  tests/e2e/ 少量 cross_module/  [COND-逐条确认]
+   3  tests/current_e2e/test_dcems_vendor_contract.py  ->  tests/e2e/ 少量 cross_module/  [COND-逐条确认]
+   2  tests/current_e2e/test_deployment_modes.py  ->  tests/e2e/ 少量 cross_module/  [COND-逐条确认]
+   4  tests/current_e2e/test_full_chain_fault.py  ->  tests/e2e/ 少量 cross_module/  [COND-逐条确认]
+   9  tests/current_e2e/test_reconcile_unit.py  ->  tests/e2e/ 少量 cross_module/  [COND-逐条确认]
+   5  tests/current_e2e/test_recovery.py  ->  tests/e2e/ 少量 cross_module/  [COND-逐条确认]
+   1  tests/current_e2e/test_runtime_reload.py  ->  tests/e2e/ 少量 cross_module/  [COND-逐条确认]
+   6  tests/current_e2e/test_scenario_matrix.py  ->  tests/e2e/ 少量 cross_module/  [COND-逐条确认]
+   1  tests/current_e2e/test_soak.py  ->  tests/e2e/ 少量 cross_module/  [COND-逐条确认]
+   3  tests/current_e2e/test_storage_levels.py  ->  tests/e2e/ 少量 cross_module/  [COND-逐条确认]
+   3  tests/current_e2e/test_storage_operations.py  ->  tests/e2e/ 少量 cross_module/  [COND-逐条确认]
+   3  tests/current_e2e/test_storage_quality.py  ->  tests/e2e/ 少量 cross_module/  [COND-逐条确认]
+   1  tests/current_e2e/test_three_exit.py  ->  tests/e2e/ 少量 cross_module/  [COND-逐条确认]
+   7  tests/data_generator/component/test_metrics.py  ->  tests/data_generator/<业务能力子目录>  [RULE-删层级保留断言]
+   4  tests/data_generator/component/test_output_backpressure.py  ->  tests/data_generator/<业务能力子目录>  [RULE-删层级保留断言]
+   3  tests/data_generator/integration/test_gateway_writer_token.py  ->  tests/data_generator/<业务能力子目录>  [RULE-删层级保留断言]
+  10  tests/data_generator/integration/test_proto_descriptor.py  ->  tests/data_generator/<业务能力子目录>  [RULE-删层级保留断言]
+  16  tests/data_generator/unit/test_batch_contract.py  ->  tests/data_generator/<业务能力子目录>  [RULE-删层级保留断言]
+  11  tests/data_generator/unit/test_grpc_authorization.py  ->  tests/data_generator/<业务能力子目录>  [RULE-删层级保留断言]
+   4  tests/data_generator/unit/test_input_bounds.py  ->  tests/data_generator/<业务能力子目录>  [RULE-删层级保留断言]
+  11  tests/data_generator/unit/test_random_model.py  ->  tests/data_generator/<业务能力子目录>  [RULE-删层级保留断言]
+   8  tests/data_generator/unit/test_replay_schedule.py  ->  tests/data_generator/<业务能力子目录>  [RULE-删层级保留断言]
+  11  tests/data_generator/unit/test_static_model.py  ->  tests/data_generator/<业务能力子目录>  [RULE-删层级保留断言]
+   1  tests/deploy/test_compose_project_isolation.py  ->  tests/scripts/deployment/ 或 e2e/deployment/  [COND-静态/实部署拆分]
+  20  tests/deploy/test_current_cli_contract.py  ->  tests/scripts/deployment/ 或 e2e/deployment/  [COND-静态/实部署拆分]
+   4  tests/deploy/test_deployment_scripts.py  ->  tests/scripts/deployment/ 或 e2e/deployment/  [COND-静态/实部署拆分]
+   4  tests/deploy/test_long_run_candidate_preflight.py  ->  tests/scripts/deployment/ 或 e2e/deployment/  [COND-静态/实部署拆分]
+  29  tests/industrial_gateway/component/test_forwarder.py  ->  tests/industrial_gateway/<业务能力子目录>  [RULE-删层级保留断言]
+   4  tests/industrial_gateway/component/test_generator_rpc_client.py  ->  tests/industrial_gateway/<业务能力子目录>  [RULE-删层级保留断言]
+   6  tests/industrial_gateway/integration/test_ads_server_interop.py  ->  tests/industrial_gateway/<业务能力子目录>  [RULE-删层级保留断言]
+   8  tests/industrial_gateway/integration/test_iec104_server_interop.py  ->  tests/industrial_gateway/<业务能力子目录>  [RULE-删层级保留断言]
+   8  tests/industrial_gateway/integration/test_modbus_server_interop.py  ->  tests/industrial_gateway/<业务能力子目录>  [RULE-删层级保留断言]
+   8  tests/industrial_gateway/test_modbus_codec.py  ->  tests/industrial_gateway/<业务能力子目录>  [RULE-删层级保留断言]
+  10  tests/industrial_gateway/test_variable_leases.py  ->  tests/industrial_gateway/<业务能力子目录>  [RULE-删层级保留断言]
+   7  tests/industrial_gateway/unit/test_observability.py  ->  tests/industrial_gateway/<业务能力子目录>  [RULE-删层级保留断言]
+   9  tests/industrial_gateway/unit/test_server_lifecycle.py  ->  tests/industrial_gateway/<业务能力子目录>  [RULE-删层级保留断言]
+   9  tests/industrial_gateway/unit/test_simulation_controller.py  ->  tests/industrial_gateway/<业务能力子目录>  [RULE-删层级保留断言]
+  20  tests/industrial_gateway/unit/test_token_security_schema.py  ->  tests/industrial_gateway/<业务能力子目录>  [RULE-删层级保留断言]
+  21  tests/industrial_gateway/unit/test_variable_store.py  ->  tests/industrial_gateway/<业务能力子目录>  [RULE-删层级保留断言]
+   8  tests/sink_service/component/test_realtime_cache.py  ->  tests/sink_service/<业务能力子目录>  [RULE-删层级保留断言]
+   2  tests/sink_service/unit/test_capacity_audit_shutdown.py  ->  tests/sink_service/<业务能力子目录>  [RULE-删层级保留断言]
+   7  tests/sink_service/unit/test_current_config_scalar.py  ->  tests/sink_service/<业务能力子目录>  [RULE-删层级保留断言]
+   5  tests/sink_service/unit/test_kafka_attempt_counters.py  ->  tests/sink_service/<业务能力子目录>  [RULE-删层级保留断言]
+   7  tests/sink_service/unit/test_kafka_device_stripes.py  ->  tests/sink_service/<业务能力子目录>  [RULE-删层级保留断言]
+  14  tests/sink_service/unit/test_kafka_encoded_batch.py  ->  tests/sink_service/<业务能力子目录>  [RULE-删层级保留断言]
+  14  tests/sink_service/unit/test_kafka_wide.py  ->  tests/sink_service/<业务能力子目录>  [RULE-删层级保留断言]
+  10  tests/sink_service/unit/test_kafka_wire_b3_bytes.py  ->  tests/sink_service/<业务能力子目录>  [RULE-删层级保留断言]
+  62  tests/sink_service/unit/test_kafka_wire_parity.py  ->  tests/sink_service/<业务能力子目录>  [RULE-删层级保留断言]
+  14  tests/sink_service/unit/test_output_policy.py  ->  tests/sink_service/<业务能力子目录>  [RULE-删层级保留断言]
+   8  tests/src/component/test_ads/test_subscription.py  ->  tests/collector|core|commander 等模块  [COND-按被测主体]
+  14  tests/src/component/test_collector/test_publisher.py  ->  tests/collector|core|commander 等模块  [COND-按被测主体]
+  13  tests/src/component/test_request_idempotency_real_sqlite.py  ->  tests/collector|core|commander 等模块  [COND-按被测主体]
+   3  tests/src/integration/test_batch_nats_real_link.py  ->  tests/cross_module/ 或单模块协议功能  [COND]
+   4  tests/src/performance/test_batch_throughput.py  ->  模块/e2e 性能域  [COND]
+   2  tests/src/reliability/test_batch_pipeline_load.py  ->  模块/e2e 可靠性域  [COND]
+   1  tests/src/reliability/test_request_recovery_real_sqlite.py  ->  模块/e2e 可靠性域  [COND]
+   4  tests/src/system/st/test_st_20_55_56_ads_update.py  ->  cross_module|e2e|模块  [COND-保留场景ID]
+   8  tests/src/system/st/test_st_26_53_54_point_table_update.py  ->  cross_module|e2e|模块  [COND-保留场景ID]
+   6  tests/src/system/st/test_st_30_observability_assembly.py  ->  cross_module|e2e|模块  [COND-保留场景ID]
+   5  tests/src/system/st/test_st_40_modbus_param_change.py  ->  cross_module|e2e|模块  [COND-保留场景ID]
+   3  tests/src/system/st/test_st_45_iec104_listener.py  ->  cross_module|e2e|模块  [COND-保留场景ID]
+  10  tests/src/system/st/test_st_47_iec104_interrogation.py  ->  cross_module|e2e|模块  [COND-保留场景ID]
+  66  tests/src/unit/test_contracts/test_sample_batch.py  ->  tests/contracts/  [RULE]
+   6  tests/src/unit/test_contracts/test_scalar_codec.py  ->  tests/contracts/  [RULE]
+  14  tests/src/unit/test_physical_models/test_bess.py  ->  tests/data_generator/models/  [RULE]
+  10  tests/src/unit/test_physical_models/test_grid.py  ->  tests/data_generator/models/  [RULE]
+  13  tests/src/unit/test_physical_models/test_ppc.py  ->  tests/data_generator/models/  [RULE]
+  12  tests/src/unit/test_physical_models/test_pv.py  ->  tests/data_generator/models/  [RULE]
+  23  tests/src/unit/test_physical_models/test_random_distributions.py  ->  tests/data_generator/models/  [RULE]
+  10  tests/src/unit/test_physical_models/test_timestep_sensitivity.py  ->  tests/data_generator/models/  [RULE]
+  15  tests/src/unit/test_physical_models/test_turbine.py  ->  tests/data_generator/models/  [RULE]
+  12  tests/src/unit/test_physical_models/test_weather_and_inputs.py  ->  tests/data_generator/models/  [RULE]
+   1  tests/storage_service/integration/test_storage_capacity_publisher.py  ->  tests/storage_service/<业务能力子目录>  [RULE-删层级保留断言]
+  80  tests/storage_service/integration/test_tdengine_wide_probe.py  ->  tests/storage_service/<业务能力子目录>  [RULE-删层级保留断言]
+   4  tests/storage_service/unit/test_d5_explicit_quality_aggregate.py  ->  tests/storage_service/<业务能力子目录>  [RULE-删层级保留断言]
+   1  tests/storage_service/unit/test_kafka_replay_gate.py  ->  tests/storage_service/<业务能力子目录>  [RULE-删层级保留断言]
+  13  tests/storage_service/unit/test_no_legacy_history_paths.py  ->  tests/storage_service/<业务能力子目录>  [RULE-删层级保留断言]
+   4  tests/storage_service/unit/test_partition_offsets.py  ->  tests/storage_service/<业务能力子目录>  [RULE-删层级保留断言]
+   8  tests/storage_service/unit/test_quality_bitmap.py  ->  tests/storage_service/<业务能力子目录>  [RULE-删层级保留断言]
+   3  tests/storage_service/unit/test_replay_visibility.py  ->  tests/storage_service/<业务能力子目录>  [RULE-删层级保留断言]
+   1  tests/storage_service/unit/test_sink_storage_wide_contract.py  ->  tests/storage_service/<业务能力子目录>  [RULE-删层级保留断言]
+   6  tests/storage_service/unit/test_sink_wire_contract.py  ->  tests/storage_service/<业务能力子目录>  [RULE-删层级保留断言]
+   5  tests/storage_service/unit/test_tdengine_decode.py  ->  tests/storage_service/<业务能力子目录>  [RULE-删层级保留断言]
+   2  tests/storage_service/unit/test_wide_active_query_metrics.py  ->  tests/storage_service/<业务能力子目录>  [RULE-删层级保留断言]
+  15  tests/storage_service/unit/test_wide_aggregate.py  ->  tests/storage_service/<业务能力子目录>  [RULE-删层级保留断言]
+   6  tests/storage_service/unit/test_wide_ddl.py  ->  tests/storage_service/<业务能力子目录>  [RULE-删层级保留断言]
+   8  tests/storage_service/unit/test_wide_export.py  ->  tests/storage_service/<业务能力子目录>  [RULE-删层级保留断言]
+  17  tests/storage_service/unit/test_wide_ingestion.py  ->  tests/storage_service/<业务能力子目录>  [RULE-删层级保留断言]
+   5  tests/storage_service/unit/test_wide_missing_table.py  ->  tests/storage_service/<业务能力子目录>  [RULE-删层级保留断言]
+   8  tests/storage_service/unit/test_wide_quality_filter.py  ->  tests/storage_service/<业务能力子目录>  [RULE-删层级保留断言]
+   3  tests/storage_service/unit/test_wide_query.py  ->  tests/storage_service/<业务能力子目录>  [RULE-删层级保留断言]
+   9  tests/storage_service/unit/test_wide_query_service.py  ->  tests/storage_service/<业务能力子目录>  [RULE-删层级保留断言]
+  17  tests/storage_service/unit/test_wide_record.py  ->  tests/storage_service/<业务能力子目录>  [RULE-删层级保留断言]
+   9  tests/storage_service/unit/test_wide_row.py  ->  tests/storage_service/<业务能力子目录>  [RULE-删层级保留断言]
+   2  tests/storage_service/unit/test_wide_rpc_contract.py  ->  tests/storage_service/<业务能力子目录>  [RULE-删层级保留断言]
+   1  tests/storage_service/unit/test_wide_rpc_handler.py  ->  tests/storage_service/<业务能力子目录>  [RULE-删层级保留断言]
+  26  tests/storage_service/unit/test_wide_rpc_physical_bounds.py  ->  tests/storage_service/<业务能力子目录>  [RULE-删层级保留断言]
+   8  tests/storage_service/unit/test_wide_schema.py  ->  tests/storage_service/<业务能力子目录>  [RULE-删层级保留断言]
+   6  tests/storage_service/unit/test_wide_stmt2.py  ->  tests/storage_service/<业务能力子目录>  [RULE-删层级保留断言]
+  17  tests/tooling/test_ci_gate_merge.py  ->  tests/scripts/ci/ 等  [COND-测试/工具拆分]
+   6  tests/tooling/test_ci_scope.py  ->  tests/scripts/ci/ 等  [COND-测试/工具拆分]
+  17  tests/tooling/test_ci_scope_targets.py  ->  tests/scripts/ci/ 等  [COND-测试/工具拆分]
+   7  tests/tooling/test_env.py  ->  tests/scripts/ci/ 等  [COND-测试/工具拆分]
+  18  tests/tooling/test_git_safety_hook.py  ->  tests/scripts/ci/ 等  [COND-测试/工具拆分]
+   3  tests/tooling/test_merge_skill.py  ->  tests/scripts/ci/ 等  [COND-测试/工具拆分]
+   8  tests/tooling/test_perf_collector.py  ->  tests/scripts/ci/ 等  [COND-测试/工具拆分]
+  14  tests/tooling/test_perf_netem.py  ->  tests/scripts/ci/ 等  [COND-测试/工具拆分]
+  12  tests/tooling/test_perf_reporter.py  ->  tests/scripts/ci/ 等  [COND-测试/工具拆分]
+  10  tests/tooling/test_perf_veth.py  ->  tests/scripts/ci/ 等  [COND-测试/工具拆分]
+   2  tests/tooling/test_redis_compose_dynamic_port.py  ->  tests/scripts/ci/ 等  [COND-测试/工具拆分]
+   3  tests/tooling/test_versionless_python_filenames.py  ->  tests/scripts/ci/ 等  [COND-测试/工具拆分]
+
+# 有 tracked .py 但无收集 nodeid 的非 fixtures/support 文件（helper/收集错误）:
+  tests/__init__.py
+  tests/benchmarks/__init__.py
+  tests/benchmarks/read_pipeline_benchmark.py
+  tests/benchmarks/read_plan_benchmark.py
+  tests/collector/__init__.py
+  tests/collector/component/__init__.py
+  tests/collector/component/test_acquisition_runtime.py
+  tests/collector/conftest.py
+  tests/collector/unit/__init__.py
+  tests/commander/__init__.py
+  tests/commander/component/__init__.py
+  tests/commander/component/conftest.py
+  tests/commander/conftest.py
+  tests/commander/seed_events.py
+  tests/commander/unit/__init__.py
+  tests/conftest.py
+  tests/contracts/__init__.py
+  tests/contracts/conftest.py
+  tests/core/__init__.py
+  tests/core/application/__init__.py
+  tests/core/application/test_watchdog_settings.py
+  tests/core/architecture/__init__.py
+  tests/core/conftest.py
+  tests/core/diagnostic/__init__.py
+  tests/core/domain/__init__.py
+  tests/core/infrastructure/__init__.py
+  tests/core/protocol/__init__.py
+  tests/core/protocol/ads/__init__.py
+  tests/core/protocol/conftest.py
+  tests/core/protocol/iec104/__init__.py
+  tests/core/protocol/modbus/__init__.py
+  tests/current_e2e/conftest.py
+  tests/current_e2e/reconcile.py
+  tests/current_e2e/resources.py
+  tests/data_generator/__init__.py
+  tests/data_generator/component/__init__.py
+  tests/data_generator/integration/__init__.py
+  tests/data_generator/integration/test_history_reader.py
+  tests/data_generator/unit/__init__.py
+  tests/industrial_gateway/__init__.py
+  tests/industrial_gateway/component/__init__.py
+  tests/industrial_gateway/integration/__init__.py
+  tests/industrial_gateway/integration/conftest.py
+  tests/industrial_gateway/system/__init__.py
+  tests/industrial_gateway/system/conftest.py
+  tests/industrial_gateway/unit/__init__.py
+  tests/sink_service/__init__.py
+  tests/sink_service/component/__init__.py
+  tests/sink_service/unit/__init__.py
+  tests/sink_service/unit/kafka_producer_fake.py
+  tests/src/__init__.py
+  tests/src/component/__init__.py
+  tests/src/component/test_ads/__init__.py
+  tests/src/component/test_collector/__init__.py
+  tests/src/integration/__init__.py
+  tests/src/performance/__init__.py
+  tests/src/reliability/__init__.py
+  tests/src/system/__init__.py
+  tests/src/system/st/__init__.py
+  tests/src/unit/test_contracts/__init__.py
+  tests/src/unit/test_physical_models/__init__.py
+  tests/src/unit/test_physical_models/conftest.py
+  tests/storage_service/integration/test_backend_multitable_real.py
+  tests/storage_service/integration/test_kafka_real.py
+  tests/storage_service/integration/test_missing_wide_table_real.py
+  tests/storage_service/unit/test_kafka_retry.py
+  tests/storage_service/unit/test_tdengine_timeouts.py
+  tests/storage_service/unit/test_wide_backend_multitable.py
+  tests/tooling/__init__.py

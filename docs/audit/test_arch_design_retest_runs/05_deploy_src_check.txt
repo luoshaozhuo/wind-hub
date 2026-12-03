@@ -1,0 +1,9 @@
+# deploy/src 专项核查 2026-12-03
+文件系统: ls: cannot access 'deploy/src': No such file or directory
+git ls-files deploy/src: 0 条
+git log --all -- deploy/src: 0 条历史
+全仓引用: 仅 docs/design/wind-hub_总体逻辑架构设计_v1_38.md:370 与 wind-hub_容器化部署系统设计_v1_5.md:867（均为禁止性条款）
+Dockerfile: 22:COPY src/contracts ./src/contracts;37:COPY src ./src;
+compose.yaml build 段: 0 处
+scripts/deploy 构建命令: 无 docker build 入口（build_release.py 仅导出已固定镜像）
+git status deploy/: 干净

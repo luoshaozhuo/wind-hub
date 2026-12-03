@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 from collections.abc import Awaitable, Callable
 
 from .protocol_contract import ConnectionHealth
@@ -38,11 +39,11 @@ class WatchdogUseCase:
         lifecycle_lock: asyncio.Lock | None = None,
         name: str = "",
     ) -> None:
-        if interval <= 0:
+        if not math.isfinite(interval) or interval <= 0:
             raise ValueError("watchdog interval must be > 0")
-        if health_timeout <= 0:
+        if not math.isfinite(health_timeout) or health_timeout <= 0:
             raise ValueError("watchdog health_timeout must be > 0")
-        if connect_timeout <= 0:
+        if not math.isfinite(connect_timeout) or connect_timeout <= 0:
             raise ValueError("watchdog connect_timeout must be > 0")
 
         self._health = health
@@ -77,7 +78,7 @@ class WatchdogUseCase:
         connect_timeout: float,
     ) -> None:
         """更新后续周期使用的时序参数。"""
-        if interval <= 0 or health_timeout <= 0 or connect_timeout <= 0:
+        if any(not math.isfinite(value) or value <= 0 for value in (interval, health_timeout, connect_timeout)):
             raise ValueError("watchdog timing values must be > 0")
         self._interval = float(interval)
         self._health_timeout = float(health_timeout)

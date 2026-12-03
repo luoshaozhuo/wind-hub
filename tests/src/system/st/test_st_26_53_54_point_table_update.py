@@ -22,7 +22,14 @@ from core.domain.identities import BusinessPointId, PointTableId
 from core.infrastructure.protocol.modbus.driver import ModbusDriver
 from tests.support.units import NONE_UNIT
 
-pytestmark = [pytest.mark.system, pytest.mark.reliability, pytest.mark.timeout, pytest.mark.modbus]
+# timeout 专题标记须显式传 None：裸标记与 pytest-timeout 同名 marker 冲突会
+# 导致测试无法执行（INTERNALERROR）；None 不施加执行时限且保留 -m timeout 选择。
+pytestmark = [
+    pytest.mark.system,
+    pytest.mark.reliability,
+    pytest.mark.timeout(None),
+    pytest.mark.modbus,
+]
 
 
 def _point(

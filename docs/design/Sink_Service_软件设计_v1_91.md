@@ -1,6 +1,6 @@
 <h1 class="title">Sink Service 软件设计</h1>
 
-<p class="subtitle">v1_87 · 20261201 · 宽表重构设计 · 20261127 实现状态与验收边界勘误</p>
+<p class="subtitle">v1_91 · 20261203 · 宽表重构设计 · 20261127 实现状态与验收边界勘误</p>
 
 > **Configuration 数据库契约（2026-12-01）**：Configuration Service 为 SQLite 配置唯一权威；本模块启动查询，CLI 显式 Reload，运行中失联维持已生效内存配置。废弃 NATS 配置广播及 Deployment/Bundle/Candidate 配置激活链路；本段取代旧配置发布/自动对账描述。
 
@@ -338,9 +338,33 @@ Common.GetServiceInfo 只返回 service_id、process_role、software_version、c
 | 故障恢复 | 当前实际业务依赖异常、Configuration 断联 | 不伪造成功，不丢既有可靠业务责任 |
 | 容器退出 | SIGTERM、受控 Docker/Compose | 安全释放业务资源、完成或记录在途责任 |
 
+## 4.1 细化设计用例与验收契约
+
+本节业务用例是正式测试分母来源，不以当前已有测试文件决定覆盖范围。每个用例必须建立至少一条可执行且可观察的测试用例映射；正常、异常、边界及必要重启分支按总体设计第 9 章的二维范围/目标分类。性能测试先建立有效实测基线；只有存在正式生产目标时才评价目标达标，可靠性硬约束始终单独验收。
+
+<p class="table-caption">表 4-1 业务用例及测试用例追溯与验收条件</p>
+
+| UC | TC | 行为与约束 | 前置及输入 | 执行事件 | 拒绝/异常分支 | 观测与验收 | 环境前置 | 范围/目标 | pytest nodeid |
+|---|---|---|---|---|---|---|---|---|---|
+| SNK-UC-001 | SNK-TC-001-01 | NATS 消费与交付配置 | Realtime/Reliable 订阅及 Delivery 规则 | 从两个 NATS 通道接收事件并根据 Delivery 配置派发 | 无 Delivery 或跨 Farm 引用不能错误投递 | 只有配置批准的出口接收到对应 device/point 数据 | 隔离 DTO、固定输入；真实中间件按场景声明 | `module`/`functional` | 待真实收集和断言核验 |
+| SNK-UC-002 | SNK-TC-002-01 | Gateway1 工业输出 | 地址/点表映射、断链 | 将工业变量通过 G1 接口更新，并以独立协议客户端读取 | 网络失败、错误变量/地址不能伪装可读新值 | G1 工业客户端可观察点名、时标、质量和映射 | 隔离 DTO、固定输入；真实中间件按场景声明 | `module`/`functional` | 待真实收集和断言核验 |
+| SNK-UC-003 | SNK-TC-003-01 | Redis 最新值 | 设备、点、质量及时间 | 投递旧、新、坏质量点到 Redis 并读取 TTL 和时间 | 过期值不得覆盖更新值，坏质量不能被改为 GOOD | Redis 键、值、质量、新鲜度与输入逐点对应 | 隔离 DTO、固定输入；真实中间件按场景声明 | `module`/`functional` | 待真实收集和断言核验 |
+| SNK-UC-004 | SNK-TC-004-01 | Kafka 历史写入 | 批次、重试、背压 | 发布混合设备可靠 Kafka 批次、延迟/拒绝 broker ACK | broker 未 ACK 时不可提前确认源 JetStream | 按 record_id 核验编码、分区、实际 broker ACK 和源责任 | 隔离 DTO、固定输入；真实中间件按场景声明 | `module`/`functional` | 待真实收集和断言核验 |
+| SNK-UC-005 | SNK-TC-005-01 | 投递故障与 DLQ | 部分失败、重启；故障注入持续时间、检测与恢复观察窗口在执行配置中明确并记录实际时间 | 目标失败、重启、不可重试记录转 DLQ 并重试；记录注入、检测、恢复起止时间及故障前中后数据 | DLQ 失败不能吞掉源消息，部分成功不能全确认 | 每项请求的 ACK、重试、DLQ 与最终业务责任清晰；验证数据完整性、控制安全或资源释放硬约束，恢复用时独立形成实测基线 | 隔离 DTO、固定输入；真实中间件按场景声明 | `module`/`reliability` | 待真实收集和断言核验 |
+| SNK-UC-006 | SNK-TC-006-01 | 吞吐与资源约束 | 多通道并发负载；记录总测量时间、稳态采样窗口和并发数 | 使用不同设备并发/批大小实测真实 Kafka 与 G1/Redis 出口；预热后计算吞吐均值、P50/P95/P99、CPU/RSS 分布及资源峰值 | 超载必须表现为有界背压或清晰失败，不得静默丢可靠批次 | 记录真实速率、积压、CPU/RSS 与 ACK 完整率的能力曲线；记录窗口样本量、实际完成量和统计方法，能力测量与目标验收分开裁决 | 隔离 DTO、固定输入；真实中间件按场景声明 | `module`/`performance` | 待真实收集和断言核验 |
+| SNK-UC-007 | SNK-TC-007-01 | Reload 热切换责任 | 新旧 Delivery 配置和在途批次；故障注入持续时间、检测与恢复观察窗口在执行配置中明确并记录实际时间 | 显式 Reload 并跟踪旧/新交付；记录注入、检测、恢复起止时间及故障前中后数据 | 不得旧批次丢失或新批次双投 | 每条消息责任与已生效配置可追溯；用独立观测校验业务终局；验证数据完整性、控制安全或资源释放硬约束，恢复用时独立形成实测基线 | 隔离 DTO、固定输入；真实中间件按场景声明 | `module`/`reliability` | 待真实收集和断言核验 |
+| SNK-UC-008 | SNK-TC-008-01 | SIGTERM 在途 ACK | 可靠投递进行时结束服务；故障注入持续时间、检测与恢复观察窗口在执行配置中明确并记录实际时间 | 发出 SIGTERM、检查 broker ACK；记录注入、检测、恢复起止时间及故障前中后数据 | 不得未确认即 ACK JetStream | 持久可靠责任在关闭/恢复过程中不丢失；用独立观测校验业务终局；验证数据完整性、控制安全或资源释放硬约束，恢复用时独立形成实测基线 | 隔离 DTO、固定输入；真实中间件按场景声明 | `module`/`reliability` | 待真实收集和断言核验 |
+| SNK-UC-009 | SNK-TC-009-01 | 输出策略与多 Durable 结算 | 多出口、多 Durable 与目标失败；故障注入持续时间、检测与恢复观察窗口在执行配置中明确并记录实际时间 | 独立触发部分出口失败和正常交付；记录注入、检测、恢复起止时间及故障前中后数据 | 一个 Durable 成功不得确认其他失败责任 | 逐出口 ACK、DLQ 与重试状态准确；用独立观测校验业务终局；验证数据完整性、控制安全或资源释放硬约束，恢复用时独立形成实测基线 | 隔离 DTO、固定输入；真实中间件按场景声明 | `module`/`reliability` | 待真实收集和断言核验 |
+
+TC 定义与 pytest nodeid 不等价；只有收集、环境声明和断言实证完备后才可建立正式映射。性能先实测、后由业务需求批准能力目标，不制造数值门槛。
+
+
+业务用例既允许由多个单元断言证明内部算法，也必须有模块级实际行为证据。涉及两模块或完整源至终点的验证应分别由跨模块和全链路测试矩阵独立承担，不得用内部 Mock 取代工业真实读回。
+
 # 5. 逻辑视图
 
 ```mermaid
+%%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart LR
   NC["NATS Core"] --> RT["Sink Realtime"]
   JS["JetStream"] --> REL["Sink Reliable"]
@@ -427,7 +451,7 @@ flowchart TD
     E -->|是| F["进入 Delivery 路由"]
 ```
 
-<p class="figure-caption">图 14-2 批量输入可信边界</p>
+<p class="figure-caption">图 14-1 批量输入可信边界</p>
 
 Collector 的一次采样周期、原生回调或主动上送分别形成一次源事件，不跨事件合并。Sink 在来源批次通过 Contracts 严格解码后，将 `SampleItem` 投影为私有 `DeliveryPoint` 供 Redis、Modbus 和 Gateway 实时输出；该对象不提供 NATS 解码或发布入口。Reliable Kafka 热路径直接使用 `SampleBatch + SampleItem`，避免逐点重复创建校验模型。
 
@@ -443,7 +467,7 @@ flowchart LR
     D2 --> S2["Sink B"]
 ```
 
-<p class="figure-caption">图 14-3 来源到多 Delivery 的有界派发</p>
+<p class="figure-caption">图 14-2 来源到多 Delivery 的有界派发</p>
 
 | 处理 | 约束 |
 |---|---|
@@ -457,7 +481,7 @@ flowchart LR
 
 每 Delivery 每个 `(device_id,point_id)` 只缓存一份最新有效值，保留采样时间、质量、TTL 与上次**可信写入成功**的基准。相同点新值覆盖未派发旧值；新键超 `max_pending_points` 时拒绝并计数，禁止无界历史队列。时序相等以 `sample_id` 去重，过期或超时钟偏差值不派发。
 
-<p class="table-caption">表 14-2 Realtime 策略</p>
+<p class="table-caption">表 14-1 Realtime 策略</p>
 
 | 策略 | 输出触发 | 写入失败/UNKNOWN |
 |---|---|---|
@@ -479,7 +503,7 @@ flowchart TD
     G -->|失败/UNKNOWN| I["基准不变，未终局 I/O 保留所有权"]
 ```
 
-<p class="figure-caption">图 14-4 最新值派发状态机</p>
+<p class="figure-caption">图 14-3 最新值派发状态机</p>
 
 ## 14.4 Reliable 消息确认与重复处理
 
@@ -500,7 +524,7 @@ flowchart TD
 
 **一个 Delivery Durable 中的一条 JetStream 消息是一份独立 ACK 责任**，目标拆批不改变该边界。所有匹配点明确目标成功，或取得逐点持久 DLQ 责任转移证据，才允许 `ack_sync`；`InProgress` 仅续约。
 
-<p class="table-caption">表 14-3 Reliable 源消息确认规则</p>
+<p class="table-caption">表 14-2 Reliable 源消息确认规则</p>
 
 | 状态 | 处理 | ACK |
 |---|---|---|
@@ -539,7 +563,7 @@ sequenceDiagram
     end
 ```
 
-<p class="figure-caption">图 14-5 目标确认到源批 ACK</p>
+<p class="figure-caption">图 14-4 目标确认到源批 ACK</p>
 
 ### 14.4.3 下游重复处理契约
 
@@ -560,7 +584,7 @@ sequenceDiagram
 
 ### 14.5.2 Kafka Builder 与 Future 索引
 
-同 Producer、Topic、Partition 有界合并完整 Record，保留 Key/bytes；非空 Builder 容纳不了下一 Record 时提交后重试该 Record，空 Builder 仍装不下则拒绝。原始请求及局部索引、Future 与源 JetStream ACK 独立结算；真实 broker ACK 才确认。设备 stripe 持有到真实终局；取消/超时/STOP/Reload 不提前释放未结束 I/O。acks=all、enable_idempotence=true；不承诺跨系统 exactly-once。Key 为场站:设备，同 Topic 分区算法/数稳定，不同设备并行。记录 points、device records、builder、broker confirms，单实例 30×500×10 为目标。
+同 Producer、Topic、Partition 有界合并完整 Record，保留 Key/bytes；非空 Builder 容纳不了下一 Record 时提交后重试该 Record，空 Builder 仍装不下则拒绝。原始请求及局部索引、Future 与源 JetStream ACK 独立结算；真实 broker ACK 才确认。设备 stripe 持有到真实终局；取消/超时/STOP/Reload 不提前释放未结束 I/O。acks=all、enable_idempotence=true；不承诺跨系统 exactly-once。Key 为场站:设备，同 Topic 分区算法/数稳定，不同设备并行。记录 points、device records、builder、broker confirms，以 30 台×500 点×10 Hz 作为业务负载探索工况，记录实际吞吐、积压和资源瓶颈；单实例是否达到该工况须由实测裁决，不预先宣称目标已达成。
 
 ## 14.6 设备顺序与有界写入并发
 
@@ -578,7 +602,7 @@ flowchart TB
     P2 --> K
 ```
 
-<p class="figure-caption">图 14-7 单设备有序与跨设备并发</p>
+<p class="figure-caption">图 14-5 单设备有序与跨设备并发</p>
 
 | 技术边界 | 规则 |
 |---|---|

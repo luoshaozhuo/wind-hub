@@ -1,6 +1,6 @@
 <h1 class="title">wind-hub 跨模块测试设计</h1>
 
-<p class="subtitle">v0_55 · 20261201 · 全链路联测统一设计</p>
+<p class="subtitle">v0_59 · 20261203 · 全链路联测统一设计</p>
 
 <style>
 body { font-family: "Microsoft YaHei"; font-size: 16px; line-height: 1.75; color: #24292f; }
@@ -174,7 +174,7 @@ $$
 | FL-REDIS | Data Generator → 源 Gateway Task → Collector → NATS → Sink → **Redis** | Redis 独立客户端读回正确设备/点、值、时间与覆盖规则 |
 | FL-TD | Data Generator → 源 Gateway Task → Collector → NATS/JetStream → Sink → Kafka → Storage → **TDengine** | TDengine 独立 SQL + Storage 正式查询读回物理持久化数据，含等级、质量、时间、身份和可靠确认 |
 
-这三项不是三个只测尾端的局部 Integration 测试，**都必须包含同一个真实源以及完整公共上游**。三条均按当前当前 Compose 的业务服务选择集纳入统一 E2E 验收，不能用 DCEMS 实测结果代替 Redis/TDengine，也不能用 Kafka ACK 代替最终 TDengine 持久化。
+这三项不是三个只测尾端的局部 Integration 测试，**都必须包含同一个真实源以及完整公共上游**。三条均按当前 Compose 的业务服务选择集纳入统一 E2E 验收，不能用 DCEMS 实测结果代替 Redis/TDengine，也不能用 Kafka ACK 代替最终 TDengine 持久化。
 
 ## 3.2 全链路统一测试约束
 
@@ -317,6 +317,30 @@ DCEMS 的真实控制发送者必须来自 Vendor Server 的实际算法/操作�
 
 必须在 DG→Collector→NATS→Sink→Redis 的真实路径下验证：正确的业务点身份、时间、质量、最新值覆盖、TTL/过期、设备隔离、多采样率、重启恢复和输出目标停用；不能直接向 Redis 写测试数据并将其作为全链路 PASS。可选其他 Sink 出口仅做单独诊断，不增加本轮第四个终点。
 
+## 7.5 跨模块与全链路测试用例追溯
+
+范围及目标采用总体设计第 9 章，当前场景矩阵中的 E2E-01..10、CTRL-01..10 是不可随代码目录迁移消失的稳定验收分母。
+
+<p class="table-caption">表 7-1 跨模块及全链路业务用例和测试用例矩阵</p>
+
+| UC | TC | 场景与需求 | 前置及输入 | 执行事件 | 拒绝与异常分支 | 独立可观察验收谓词 | 环境前置 | 范围/目标 | 现有实现 |
+|---|---|---|---|---|---|---|---|---|---|
+| XMOD-UC-001 | XMOD-TC-001-01 | G2→Collector→NATS→Sink | 固定 G2 场景/已启用双通道 | DG 发采样事件，经 G2/Collector 到 Sink | 失联、不合法质量不得编造 GOOD/丢失可靠 ACK | 设备/质量/时间/批次身份一致 | 真实 G2、Collector、NATS、Sink | cross_module/functional | 待真实 collect 核验 |
+| XMOD-UC-002 | XMOD-TC-002-01 | Configuration→业务服务显式 Reload | 合法、过期 revision 与改变/不改变 DTO | 更新 SQLite 后调用业务 ReloadConfig | 失败不能半生效；Configuration 不执行业务 Reload | 实际 hash/revision、状态与数据库提交一致 | Configuration + 业务服务 | cross_module/functional | 待真实 collect 核验 |
+| XMOD-UC-003 | XMOD-TC-003-01 | Sink→Kafka→Storage→TDengine | 可靠消息、混合设备、数据库故障 | 交付可靠消息并注入消费和持久化故障 | 持久化前不可 ACK，失效 pin 不得错误重放 | Kafka ACK/offset 与物理行完整性关联 | 真实 Kafka、TDengine、Sink、Storage | cross_module/reliability | 待真实 collect 核验 |
+| XMOD-UC-004 | XMOD-TC-004-01 | G1→Commander→G2→DG | 有效控制、旧 Fencing、错误设备身份 | 写入 G1 控制，经 Commander 追踪 G2 到 DG | 旧授权/错设备不能执行；仅 ACK 不可成功 | 请求状态与物理模型反馈一致 | 真实 G1、Commander、G2、DG | cross_module/functional | 待真实 collect 核验 |
+| E2E-UC-001 | E2E-TC-001-01 | DG 同源 DCEMS/Redis/TDengine 三出口 | 真实单源 run_id 与全部启用出口 | 同源刺激并独立从三个末端读回 | 任何末端不新鲜/断链/旁路不计 PASS | 数据身份、值、质量、因果可独立对账 | 全链 Compose、真实 Vendor 许可 | e2e/functional | test_scenario_matrix.py；nodeid 待收集 |
+| E2E-UC-002 | E2E-TC-002-01 | DCEMS AGC/AVC/PFR 控制与反馈 | 真实 Vendor 算法与可控制物理源 | Vendor 产生控制→G1→Commander→G2→DG | 未授权/无物理反馈不能伪造控制闭环 | 执行状态、目标量与后续物理真值一致 | 合法 Vendor、G1/G2、Commander、DG | e2e/functional | test_control_matrix.py；nodeid 待收集 |
+| E2E-UC-003 | E2E-TC-003-01 | 真实容器安装与 CLI/Compose 等价 | 独立 Configuration、镜像 digest、真实网络 | 先后执行手动 Compose 和 CLI 部署 | 不能误启停 Vendor/Configuration 或删除外部资源 | 同样容器集、hash 与最终出口读回 | 真实 Docker/隔离 Project、工业网络 | e2e/functional | test_deployment_modes.py；nodeid 待收集 |
+| E2E-UC-004 | E2E-TC-004-01 | 全链共同负载能力测量 | 30/100/300 台、500 点、10 Hz | 固定实测工况持续采样并观察全部出口 | 超载不能伪造能力达标或丢失已受理可靠消息 | 吞吐/时延/CPU/RSS/积压能力曲线和数据对账 | 全链真实三出口与容量监测 | e2e/performance | test_capacity.py；nodeid 待收集 |
+| E2E-UC-005 | E2E-TC-005-01 | 全链故障与长稳 | 网络、进程和中间件故障与持续采样 | 逐项注入故障并进行连续长稳观测 | 错控制、旧值伪新、可靠消息静默丢失必须 FAIL | 故障/恢复时序、三出口新鲜度、完整性和资源轨迹 | 真实隔离 Stack、故障注入许可 | e2e/reliability | test_soak.py、test_full_chain_fault.py；nodeid 待收集 |
+
+设计用例与 pytest nodeid 的完整映射须随迁移后的测试清单保持版本化；此处为设计映射，不声明任何新的测试已实现或执行。性能测量必须记录真实负载、观测窗口、P95/P99、积压及 CPU/RSS；基于多工况实测建立目标，禁止预置无依据的统一资源阈值。可靠性测量记录故障类型、持续时间、恢复轨迹和数据一致性，业务安全及可靠消息完整性仍为硬约束。能力测量有效不等于生产性能目标通过，历史 D10 已冻结阈值保持不变。
+
+## 7.6 D10 独立验收边界
+
+D10 独立验收基于 `docs/audit/d10_independent_acceptance_20261202.md` 与原始 `docs/audit/d10_runs/`。三方真值/Redis/TDengine 实测、协议互操作、Configuration 与部署专项、显式 Reload、故障收敛已有分项通过证据；DCEMS license 缺失阻塞其真实出口及控制闭环，不能宣称 FULL_CHAIN_PASS。并有 Storage 映射重 pin（S-2）、Gateway Sink 引用键冲突（S-3）、部署等价环境与质量故障 fixture 的失败、E2E-07/E2E-10/soak 未执行。本轮设计不改变原验收分母和任何历史结论。
+
 # 8. Golden Data、观测和因果关联
 
 ## 8.1 独立真值
@@ -346,6 +370,66 @@ DCEMS 的真实控制发送者必须来自 Vendor Server 的实际算法/操作�
 全链路持续运行时分别注入 Configuration 中断、NATS/JetStream 断连、Sink/Collector 重启、Gateway1/DCEMS 工业连接断开、Redis 中断、Kafka/Storage/TDengine 故障、Commander 命令 UNKNOWN、多 Farm 禁用等，记录每一个最终出口在故障发生前、中、后的实际读回。允许 Realtime 最新值覆盖，不允许将已由可靠队列受理的数据无条件丢弃或提前确认；Kafka ACK 不等于 TDengine 成功。Configuration DB 文件 Restore 不自动 Reload，当前有效业务配置仍继续，显式 Reload 后才采用新配置。
 
 性能至少记录三出口贯通场景的源生成速率、采集窗口、消息/s、批/s、TDengine 行/s、CPU/RSS、积压及 P50/P95/P99，DCEMS 测量新鲜度及控制执行/物理反馈时延单独量化。控制链中任何不安全的双写、错设备执行、失效值当新值、Fencing 失效必须 FAIL。
+
+## 9.1 基于实测的容量与可靠性基线
+
+三出口容量、恢复和长稳的正式设计不强制所有环境使用同一套预设数值阈值。首先根据真实业务规模开展能力测量，收集源采样有效率、可靠消息完整率、端到端 P50/P95/P99、Kafka/JetStream 积压、TDengine 物理行数、CPU/RSS、故障检测与恢复轨迹，再用测得的能力曲线与实际运行需求共同形成可复测的目标。性能验收与能力测量分开报告。
+
+| 测试 ID | 测量工况 | 必须记录的观测项及判断 |
+|---|---|---|
+| E2E-TC-004-01 | 30 台×500 点×10 Hz；现有 60 s 基线窗口 | 理论源速率 150000 点/s；真实三出口持续运行、源/末端关联、吞吐与积压曲线；历史 D10 已有 99% 源覆盖和 120 s 排空条件仅对原验收保持有效 |
+| E2E-TC-004-02 | 100 台×500 点×10 Hz；现有 60 s 测量窗口 | 理论源速率 500000 点/s；记录扩展时吞吐、延迟、资源和瓶颈；原 D10 99% 与 180 s 条件不得在原复测中擅自变更 |
+| E2E-TC-004-03 | 300 台×500 点×10 Hz 的超载探索 | 理论源速率 1500000 点/s；记录背压、积压、资源、丢弃/拒绝、恢复及性能拐点，不要求宣称生产承载能力 |
+| E2E-TC-005-01 | 30 台×500 点×10 Hz；现有 600 s 长稳窗口 | 每 30 s 观察三出口新鲜度、消费/写入、资源变化、积压与错误；识别持续增长、停滞与回收行为，按实际测量建立长稳基线 |
+| E2E-TC-005-02 | NATS/Kafka/Redis/TDengine 等逐一注入故障 | 记录实际故障时长、检测、退避、重连、排空与数据一致性；D10 既有 7 s 注入、30 s 观察作为原验收的固定可比条件 |
+
+源采样覆盖率与已接受可靠消息的完整率是两个独立指标。实时最新值允许按设计覆盖；可靠消息不得提前 ACK、静默丢弃或因故障重放产生错误业务行为。既有 manifest 的 `REPLACE_APPROVED_*` 只是未配置参数，不可作为数值证据；能力测量允许在安全边界内不设置任意 CPU/RSS 上限，但应保留完整曲线。若用于特定版本的已冻结验收，则仍必须提供该版本原批准阈值，不能用新的“测量有效”取代旧版的 PASS。
+
+## 9.2 原验收场景与测试 ID
+
+| 原场景 | 设计用例 | 测试 ID | 目标 | 现有实现候选（迁移前） |
+|---|---|---|---|---|
+| E2E-01..05 | E2E-UC-001 | E2E-TC-001-01..05 | functional | test_scenario_matrix.py |
+| E2E-06 | E2E-UC-001 | E2E-TC-001-06 | functional | test_scenario_matrix.py |
+| 三出口独立对账 | E2E-UC-001 | E2E-TC-001-07 | functional | test_three_exit.py |
+| E2E-07 | E2E-UC-005 | E2E-TC-005-02 | reliability | test_full_chain_fault.py |
+| E2E-08 | E2E-UC-001 | E2E-TC-001-08 | functional | test_runtime_reload.py |
+| E2E-09 | E2E-UC-003 | E2E-TC-003-01..02 | functional | test_deployment_modes.py |
+| E2E-10 | E2E-UC-004 | E2E-TC-004-01..03 | performance | test_capacity.py |
+| 长稳 | E2E-UC-005 | E2E-TC-005-01 | reliability | test_soak.py |
+| CTRL-01..06 | E2E-UC-002 | E2E-TC-002-01..06 | functional | test_control_matrix.py |
+| CTRL-07..09 | E2E-UC-002 | E2E-TC-002-07..09 | reliability | test_control_safety.py |
+| CTRL-10 | E2E-UC-002 | E2E-TC-002-10 | functional | test_dcems_vendor_contract.py；实际 Vendor 运行证据另行核验 |
+
+现有实现候选仅表示源码文件归属，不代表测试断言已经完整覆盖或实际通过。逐参数化 nodeid 和测试 ID 必须在 pytest 收集时核验；原二十项场景不得以合并 TC 的方式减少必测分母。Storage 等级/质量/运维专项及 Redis 独立专项仍按第 7 章完整保留。
+
+
+## 9.3 既有 E2E 专项测试补充追溯
+
+以下静态节点引用已逐个从源文件确认测试函数存在；**参数化后实际 pytest nodeid 及执行结果仍须由 collect-only 核验**。对账算法的单元检查不得冒充完整 E2E。
+
+| 设计 UC | TC | 现有静态测试函数候选 | 范围/目标 | 关键验收 |
+|---|---|---|---|---|
+| E2E-UC-001 | E2E-TC-001-09 | `tests/current_e2e/test_storage_levels.py::test_source_identity_conversion_and_independent_tdengine_persistence` | `e2e/functional` | raw/protocol/business 三层身份与实际物理持久化一致 |
+| E2E-UC-001 | E2E-TC-001-10 | `tests/current_e2e/test_storage_operations.py::test_all_four_storage_aggregates_match_real_persisted_samples` | `e2e/functional` | 四种聚合对真实样本可核验 |
+| E2E-UC-001 | E2E-TC-001-12 | `tests/current_e2e/test_storage_operations.py::test_storage_export_has_real_completed_artifact` | `e2e/functional` | 实际导出工件完整 |
+| E2E-UC-001 | E2E-TC-001-13 | `tests/current_e2e/test_storage_operations.py::test_storage_backup_enforces_actual_enabled_contract` | `e2e/functional` | 备份能力与当前启用配置一致 |
+| E2E-UC-005 | E2E-TC-005-03 | `tests/current_e2e/test_storage_quality.py::test_real_protocol_failure_produces_correct_persisted_quality` | `e2e/reliability` | 真实协议故障质量传递至 TDengine |
+| E2E-UC-005 | E2E-TC-005-04 | `tests/current_e2e/test_business_fault.py::test_real_business_outage_does_not_make_stale_three_exit_data_new` | `e2e/reliability` | 故障期间不得将过期三出口数据伪装新值 |
+| E2E-UC-002 | E2E-TC-002-11 | `tests/current_e2e/test_dcems_control.py::test_real_dcems_command_produces_generator_execution_and_return_feedback` | `e2e/functional` | Vendor 命令到物理 DG 反馈全链 |
+| E2E-UC-005 | E2E-TC-005-05 | `tests/current_e2e/test_recovery.py::test_configuration_disconnect_and_recovery_is_independent` | `e2e/reliability` | Configuration 断联不伪装业务 READY |
+| E2E-UC-005 | E2E-TC-005-06 | `tests/current_e2e/test_recovery.py::test_infrastructure_fault_is_confined_and_recoverable` | `e2e/reliability` | NATS/Kafka/Redis/TDengine 各独立故障分支 |
+| E2E-UC-001 | E2E-TC-001-11 | `tests/current_e2e/test_reconcile_unit.py::test_identical_truth_and_rows_have_full_coverage` 等 | `unit/functional` | 只验证独立对账算法，不能替代实系统运行 |
+| E2E-UC-003 | E2E-TC-003-03 | `tests/current_e2e/test_d10_matrix_contract.py::test_all_e2e_and_control_cases_have_real_test_entrypoints` 等 | `unit/functional` | 仅校验矩阵完整性和禁止假 PASS |
+
+参数化变体（如质量类型、故障服务、数据层级）每个实例均是独立的实际 pytest nodeid；上述基础函数名不代表参数化实例已经收集。其他控制安全及矩阵检查函数应通过收集记录关联同一 TC 的多个 nodeid，不能减少必测分母。
+
+
+## 9.4 测试设计与实现映射证据
+
+模块与全链路的设计 UC、TC、参数化 pytest nodeid 采用独立复测证据进行双向核验：`docs/audit/test_arch_design_retest_runs/15_module_tc_nodeid_map.md`、`13_e2e_xmod_tc_nodeid_map.md`、`11_nodeids_r2.txt`。R2 的历史验收结果为 2059 个收集项、无收集错误；20 个 TC 无实现、68 个 TC 部分覆盖、62 个 TC 有实现。**这是 R2 的历史快照，不是新分支本轮执行结果或最新测试覆盖证明**；后来新增 CFG-TC-009-01 等设计 TC 仍需重新收集与独立核验。
+
+按总体设计完整性规则，缺实现的测试必须在最终追溯矩阵标为 `MISSING`，部分覆盖标为 `PARTIAL` 且写明缺少的断言、依赖或业务边界；只在实际已收集、断言充分时标为 `IMPLEMENTED`。静态测试函数候选不能代替精确参数化 nodeid，跨模块测试不能用不同范围的类似测试抵销缺失。
 
 # 10. 测试执行、覆盖与证据
 
@@ -381,7 +465,7 @@ DCEMS 的真实控制发送者必须来自 Vendor Server 的实际算法/操作�
 | FL-TD | **公共链+Sink→Kafka→Storage→TDengine**，独立 SQL/Storage 查询、物理数据和可靠确认 PASS |
 | CONFIG_LIFECYCLE | 独立 Config、两引导参数、Info/Status、Reload、Restore 不联动均 PASS |
 | RESILIENCE | 三出口实际全链故障隔离与可靠数据不丢失 PASS |
-| CAPACITY | 全链共同负载下满足各已批准门限 |
+| CAPACITY | 完成真实共同负载下的能力测量；当存在正式冻结的生产能力目标时，再独立裁决是否达标 |
 
 **FULL_CHAIN_PASS=YES** 必须以上所有必测项目实际执行且 PASS。**任何单独 INT 或单出口 PASS，均不能作为 FULL_CHAIN_PASS**。若 Gateway1 工业输出与 DCEMS 的真实协议接口尚未实现、第三方镜像/许可缺失，FL-DCEMS BLOCKED 且 FULL_CHAIN_PASS=NO；不能通过修改 Vendor、模拟 DCEMS 或切到 Gateway2 绕过阻断。
 

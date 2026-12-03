@@ -9,21 +9,22 @@ from unittest.mock import Mock
 
 import pytest
 
-from storage_service.application.config import load_storage_config
 from storage_service.domain.errors import TDengineSchemaConflictError
 from storage_service.domain.wide_record import WideDataLevel, WideRecord
 from storage_service.domain.wide_schema import PhysicalPoint, WideSchema
 from storage_service.infrastructure.adapters.outbound.metadata_store import MetadataStore
 from storage_service.infrastructure.adapters.outbound.tdengine_backend import TDengineBackend
+from tests.storage_service.config_factory import build_storage_config
 
-ROOT = Path(__file__).resolve().parents[3]
 pytestmark = pytest.mark.unit
+
+
+_SCHEMA_POINT_TABLE_ID = "pt_" + "3d" * 32
 
 
 def _schema() -> WideSchema:
     return WideSchema.build(
-        point_table_id="point_table_wtg",
-        point_table_version="1.0.0",
+        point_table_id=_SCHEMA_POINT_TABLE_ID,
         data_level=WideDataLevel.PROTOCOL,
         points=(PhysicalPoint("power", "INT"), PhysicalPoint("speed", "FLOAT")),
         max_row_bytes=65536,
@@ -50,9 +51,7 @@ async def _setup(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> tuple[TDengineBackend, MetadataStore, Mock, Mock]:
-    config = load_storage_config(
-        (ROOT / "configs/services/service_storage-main_v2.0.0.yaml").read_bytes()
-    )
+    config = build_storage_config()
     engine = config.tdengine.model_copy(update={"max_connections": 1, "max_inflight_sql": 1})
     config = config.model_copy(update={"tdengine": engine})
     metadata = MetadataStore(tmp_path / "metadata.sqlite3")

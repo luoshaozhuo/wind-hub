@@ -299,3 +299,160 @@ def test_deploy_refuses_loopback_only_grpc_listener(
     monkeypatch.setattr(cli_main.configuration_rpc, "ConfigurationServiceStub", Stub)
     with pytest.raises(typer.BadParameter, match="loopback gRPC bind address"):
         cli_main._configuration_ready(bootstrap, ["sink"])
+
+
+def _gateway_compose_scaffold(tmp_path: Path) -> Path:
+    compose_file = tmp_path / "compose.yaml"
+    compose_file.write_text(
+        yaml.safe_dump({"services": {"gateway-g1": {}, "gateway-g2": {}}}),
+        encoding="utf-8",
+    )
+    (tmp_path / ".env").write_text("WINDHUB_IMAGE=test-image\n", encoding="utf-8")
+    bootstrap = tmp_path / "cli.yaml"
+    bootstrap.write_text(yaml.safe_dump({
+        "schema_version": "1.0.0", "file_version": "1.0.0",
+        "configuration": {"endpoint": "configuration:50051"},
+        "docker": {"compose_file": str(compose_file), "project": "windhub-business"},
+    }), encoding="utf-8")
+    return bootstrap
+
+
+def _gateway_identity(name: str, service_id: str, networks: dict[str, object]) -> dict[str, object]:
+    return {
+        "environment": {
+            "SERVICE_ID": service_id,
+            "CONFIGURATION_ENDPOINT": "configuration:50051",
+        },
+        "networks": networks,
+    }
+
+
+def _wire_gateway_fakes(
+    monkeypatch: pytest.MonkeyPatch,
+    services_payload: dict[str, object],
+    bind_by_service: dict[str, str],
+) -> None:
+    import json
+    import subprocess
+    from types import SimpleNamespace
+
+    import typer  # noqa: F401  (re-exported for callers asserting BadParameter)
+
+    from cli import main as cli_main
+    from contracts import configuration_pb2 as config_pb
+
+    def fake_compose(*_args: object, **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(
+            [], 0, stdout=json.dumps({"services": services_payload}),
+        )
+
+    class Channel:
+        def __enter__(self) -> Channel:
+            return self
+
+        def __exit__(self, *_args: object) -> None:
+            return None
+
+    class Stub:
+        def __init__(self, _channel: object) -> None:
+            pass
+
+        def GetDatabaseInfo(self, _request: object, **_kwargs: object) -> object:
+            return SimpleNamespace(ready=True)
+
+        def GetServiceRuntimeConfig(
+            self, request: object, **_kwargs: object,
+        ) -> config_pb.ServiceRuntimeConfigResponse:
+            service_id = request.service_id
+            response = config_pb.ServiceRuntimeConfigResponse(
+                service_type=config_pb.SERVICE_GATEWAY, service_id=service_id,
+            )
+            bind = bind_by_service[service_id]
+            response.gateway.service.bind_host = bind
+            task = response.gateway.tasks.add()
+            task.id = f"task-{service_id}"
+            task.listen_host = bind
+            task.effective_enabled = True
+            return response
+
+    monkeypatch.setattr(cli_main.subprocess, "run", fake_compose)
+    monkeypatch.setattr(cli_main.grpc, "insecure_channel", lambda _: Channel())
+    monkeypatch.setattr(cli_main.configuration_rpc, "ConfigurationServiceStub", Stub)
+
+
+def test_deploy_rejects_duplicate_gateway_service_ids(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import typer
+
+    from cli import main as cli_main
+
+    bootstrap = _gateway_compose_scaffold(tmp_path)
+    payload = {
+        "gateway-g1": _gateway_identity("gateway-g1", "gw-shared", {"plant_control": {}}),
+        "gateway-g2": _gateway_identity("gateway-g2", "gw-shared", {"device_field": {}}),
+    }
+    _wire_gateway_fakes(monkeypatch, payload, {"gw-shared": "10.64.0.10"})
+    with pytest.raises(typer.BadParameter, match="G1 and G2 must use distinct Service IDs"):
+        cli_main._configuration_ready(bootstrap, ["gateway-g1"])
+
+
+def test_deploy_rejects_gateway_role_crossed_industrial_networks(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import typer
+
+    from cli import main as cli_main
+
+    bootstrap = _gateway_compose_scaffold(tmp_path)
+    payload = {
+        "gateway-g1": _gateway_identity(
+            "gateway-g1", "gw-g1-main",
+            {"plant_control": {"ipv4_address": "10.64.0.10"}, "device_field": {}},
+        ),
+        "gateway-g2": _gateway_identity(
+            "gateway-g2", "gw-g2-main", {"device_field": {"ipv4_address": "10.64.0.20"}},
+        ),
+    }
+    _wire_gateway_fakes(monkeypatch, payload, {"gw-g1-main": "10.64.0.10"})
+    with pytest.raises(typer.BadParameter, match="cannot attach to device_field"):
+        cli_main._configuration_ready(bootstrap, ["gateway-g1"])
+
+
+def test_deploy_rejects_gateway_missing_role_industrial_network(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import typer
+
+    from cli import main as cli_main
+
+    bootstrap = _gateway_compose_scaffold(tmp_path)
+    payload = {
+        "gateway-g1": _gateway_identity(
+            "gateway-g1", "gw-g1-main", {"plant_control": {"ipv4_address": "10.64.0.10"}},
+        ),
+        "gateway-g2": _gateway_identity("gateway-g2", "gw-g2-main", {"device_field": {}}),
+    }
+    _wire_gateway_fakes(monkeypatch, payload, {"gw-g2-main": "10.64.0.20"})
+    with pytest.raises(typer.BadParameter, match="missing device_field industrial address"):
+        cli_main._configuration_ready(bootstrap, ["gateway-g2"])
+
+
+def test_deploy_accepts_distinct_gateway_roles_with_role_industrial_bindings(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from cli import main as cli_main
+
+    bootstrap = _gateway_compose_scaffold(tmp_path)
+    payload = {
+        "gateway-g1": _gateway_identity(
+            "gateway-g1", "gw-g1-main", {"plant_control": {"ipv4_address": "10.64.0.10"}},
+        ),
+        "gateway-g2": _gateway_identity(
+            "gateway-g2", "gw-g2-main", {"device_field": {"ipv4_address": "10.64.0.20"}},
+        ),
+    }
+    _wire_gateway_fakes(
+        monkeypatch, payload, {"gw-g1-main": "10.64.0.10", "gw-g2-main": "10.64.0.20"},
+    )
+    cli_main._configuration_ready(bootstrap, ["gateway-g1", "gateway-g2"])

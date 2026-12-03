@@ -1,6 +1,6 @@
 <h1 class="title">wind-hub 容器化部署系统设计</h1>
 
-<p class="subtitle">v1_3 · 20261201</p>
+<p class="subtitle">v1_7 · 20261203</p>
 
 <style>
 body {
@@ -161,6 +161,7 @@ pre code {
 9. [数据备份、恢复、升级与移除](#9-数据备份恢复升级与移除)
 10. [目录与配置源规范](#10-目录与配置源规范)
 11. [发行完整性与部署验收约束](#11-发行完整性与部署验收约束)
+12. [部署测试用例及可观察验收](#12-部署测试用例及可观察验收)
 
 ---
 
@@ -261,9 +262,9 @@ $$
 2. 单个标识符、字段名、命令和短代码使用行内代码，例如 `PRIMARY KEY`、`Connection`。
 3. 伪代码必须明确标记为 `text` 或在正文中说明“以下为伪代码”；不得使读者误认为它可以直接运行。
 4. 代码块统一使用深色背景，颜色为 `#0D1117`；普通代码文字颜色为 `#C9D1D9`。
-5. 语法高亮统一采用表 1-2 的配色。Markdown 渲染器应使用 Highlight.js 或 Prism 可识别的语言标识；渲染器不支持高亮时，至少保留代码背景色和普通代码文字颜色。
+5. 语法高亮统一采用表 1-3 的配色。Markdown 渲染器应使用 Highlight.js 或 Prism 可识别的语言标识；渲染器不支持高亮时，至少保留代码背景色和普通代码文字颜色。
 
-<p class="table-caption">表 1-2 代码语法高亮配色</p>
+<p class="table-caption">表 1-3 代码语法高亮配色</p>
 
 | 语法元素 | 颜色 | 十六进制 |
 |---|---|---|
@@ -339,14 +340,16 @@ flowchart TB
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart LR
-  DG["Data Generator"] --> SRC["源 Gateway Task"]
+  DG["Data Generator"] --> SRC["Gateway2 现场设备 Task"]
   SRC --> COL["Collector"]
   COL --> NATS["NATS/JetStream"]
   NATS --> SINK["Sink"]
   SINK --> G1["Gateway1 工业协议出口"]
   G1 --> DCEMS["DCEMS"]
-  DCEMS -->|"控制"| CMD["Gateway/Commander"]
-  CMD --> DG
+  DCEMS -->|"控制写入"| G1
+  G1 --> CMD["Commander"]
+  CMD --> G2["目标 Gateway2 Task"]
+  G2 -->|"物理输入"| DG
   SINK --> REDIS["Redis"]
   SINK --> KAFKA["Kafka"]
   KAFKA --> STORAGE["Storage"]
@@ -679,7 +682,7 @@ volumes:
   commander-data:
   storage-data:
   generator-data:
-``
+```
 
 配置数据库、服务参数、任务和协议点表均由 Configuration 提供；Compose 仅负责容器、命名、网络、卷、角色及必要引导环境。选取某个业务服务时禁止通过 `depends_on` 隐式启动 Configuration 或第三方基础设施。第三方镜像的 `unconfigured` 默认标签不可作为生产镜像，启用前必须提供实际验证的固定摘要。
 
@@ -847,3 +850,28 @@ Configuration 和 CLI 的 YAML 原样作为各自引导，不由业务模块读�
 
 `deploy/build_release.py` 输出唯一 wind-hub OCI 镜像 tar、固定镜像 digest、生产 Compose、两份引导 YAML、SQLite 初始库、`USAGE.txt`、`manifest.json` 与 `checksums.sha256`；选用 `--ubuntu-packages` 时包含完整的 `ubuntu-debs/` 依赖目录。构建时校验镜像完整摘要并禁止覆盖既有 release。第三方 NATS/Kafka/Redis/TDengine/DCEMS 镜像、现场秘密与许可均不打包。发行物必须可脱离源码仓库部署；验收分别核对 `sha256sum -c checksums.sha256`、单镜像全部角色、真实 Compose 解析、Configuration 初始化和三出口业务状态，不能以 Docker Running 冒充业务验收。
 
+# 12. 部署测试用例及可观察验收
+
+本章遵循总体逻辑架构设计第 9 章的唯一测试制度。脚本参数、打包/文件校验在 `tests/scripts/deployment/` 与 `tests/scripts/release/`；真实系统安装、Compose、配置服务和业务运行验收在 `tests/e2e/deployment/`。不得以脚本 dry-run 或 Mock 容器代替 Ubuntu 裸机安装及真实工业网络验收。
+
+<p class="table-caption">表 12-1 部署业务与测试用例追溯</p>
+
+| UC | TC | 需求及输入 | 执行事件 | 拒绝/异常分支 | 独立可观察验收 | 环境前置 | 范围/目标 | pytest nodeid |
+|---|---|---|---|---|---|---|---|---|
+| DEP-UC-001 | DEP-TC-001-01 | Ubuntu 裸机准备、Docker/Compose 安装、完整发行包校验 | 对照发行清单执行实际安装并核对所有文件摘要 | 错误镜像摘要、文件损坏必须阻止部署 | 安装可重现，镜像摘要与文件校验一致 | 真实 Ubuntu、Docker/Compose、发行包与网络权限 | `e2e/functional` | 待运行收集核实 |
+| DEP-UC-002 | DEP-TC-002-01 | 创建 bridge、G1 plant_control 与 G2 device_field macvlan | 启动真实 G1/G2 网络和工业端口并尝试越权互通 | 错误物理网口与跨角色访问必须拒绝 | G1_SERVICE_ID/G2_SERVICE_ID 不同且绑定分别是 plant_control/device_field；错误网段、角色交换和 Task 指向错误 Service 必须在预检失败；真实物理网卡工业互通与隔离可验证 | 真实 Ubuntu 双工业网卡、macvlan 和隔离设备 | `e2e/functional` | 待运行收集核实 |
+| DEP-UC-003 | DEP-TC-003-01 | Configuration 独立启动、SQLite seed 初始化及健康验证 | 启动 Configuration、查询 Common，再调用 CLI --all | 无效 Seed/外键拒绝；CLI 不启动 Configuration | ID/外键闭包一致，Common READY，不被 CLI --all 误启停 | 隔离配置数据库、真实容器引擎 | `e2e/functional` | 待运行收集核实 |
+| DEP-UC-004 | DEP-TC-004-01 | 手动 Compose 与 CLI 选择性启动相同业务集 | 依次以 Compose 与 CLI 启动完全一致的服务集并对比 | 不允许隐式依赖启动或错误的配置引用 | 实际业务容器与参数等价，真实末端可读回 | 固定 config_hash 和真实业务容器 | `e2e/functional` | 待运行收集核实 |
+| DEP-UC-005 | DEP-TC-005-01 | 升级、备份、恢复和选择性删除；故障/恢复的注入持续时间、观察窗口在用例配置中记录 | 实施升级、恢复、选择性停止并复核外部资源；记录故障注入起止、恢复时刻、数据校验结果 | 损坏备份/外部资源不可被静默删除 | 不破坏外部服务、Vendor、持久数据和独立 Configuration；对升级/备份或 Vendor 授权所涉及的数据完整性、权限与资源安全不变量独立验收 | 独立测试发行包与可恢复持久数据 | `e2e/reliability` | 待运行收集核实 |
+| DEP-UC-006 | DEP-TC-006-01 | 发行包生成、镜像构建、Compose 静态解析 | 从仓库根构建并独立验算最终镜像与静态 Compose | 负向执行 `docker build -f deploy/Dockerfile deploy` 必须因根目录输入缺失而失败；正确命令须明确 `.` 为上下文。检查正式镜像只含根源码，部署输出不能包含 deploy/src 镜像副本 | 文件、依赖与参数契约合法，失败明确退出 | 仓库根 src、Docker builder、发行脚本 | `module/functional` | 待运行收集核实 |
+| DEP-UC-007 | DEP-TC-007-01 | DCEMS 外部系统边界及许可缺失；外部 Vendor 镜像、有效/无效许可与部署命令；故障/恢复的注入持续时间、观察窗口在用例配置中记录 | 启动部署并验证真实 Vendor 联测资格；记录故障注入起止、恢复时刻、数据校验结果 | 不得私自修改或启停 Vendor；缺许可 BLOCKED | 清楚区分外部授权阻塞与 wind-hub 服务通过；对升级/备份或 Vendor 授权所涉及的数据完整性、权限与资源安全不变量独立验收 | 实际隔离部署环境，明确 Vendor/网络前置 | `e2e/reliability` | 待新增或收集核实 |
+| DEP-UC-008 | DEP-TC-008-01 | 部署前置校验及失败回滚；非法镜像、网段冲突、缺失依赖 | 执行预检和部署失败恢复 | 不能残留未授权端口、半完成资源 | 回滚后持久数据完整、退出码正确 | 实际隔离部署环境，明确 Vendor/网络前置 | `module/functional` | 待新增或收集核实 |
+
+上表定义正式 TC；仅由真实 pytest 收集和独立验收证据闭合其 nodeid。
+
+
+WSL2 bridge 替代 macvlan 的测试只能验证虚拟隔离栈，不等价于 DEP-UC-002 的现场验收。缺少独立 Docker socket、真实网卡、合法 DCEMS 许可时应记录具体 BLOCKED/NOT_RUN，不能跳过必测项。正式测试必须固定发行版本、镜像 digest、配置 hash、网段、端口、Docker/Compose 版本和实际设备拓扑。
+
+## 12.1 部署源码与构建上下文检查
+
+生产源码唯一目录为仓库根目录 `src/`。`deploy/src/` 不属于版本管理中的正式文件、发布包或运行目录；部署脚本仅使用 `deploy/` 下的固定发布输入文件，Dockerfile 从根构建上下文复制根目录 `src/`。出现本地 `deploy/src/` 时应先检查是否包含未提交工作或用户数据；在确认为冗余副本后清理，不能用忽略规则掩盖重复源码。只有真实 root `src/` 才参与编译、静态检查、发布与部署。已有 Dockerfile 通过根目录 `pyproject.toml`、`poetry.lock`、`src/`、`scripts/generate_rpc.py` 的 COPY 契约对错误构建上下文作失败闭环；不另增重复的发布构建包装器。严禁以 `deploy/` 作为 Docker 构建上下文；真实构建验证应从仓库根目录执行 Docker build，并核验最终镜像内为单套源码。

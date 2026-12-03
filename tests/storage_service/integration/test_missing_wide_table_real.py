@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import sqlite3
 import time
 import uuid
@@ -11,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from storage_service.application.config import StorageConfig, load_storage_config
+from storage_service.application.config import StorageConfig
 from storage_service.application.wide_aggregate import WideAggregationService
 from storage_service.application.wide_group_query import (
     GroupedWideRows,
@@ -35,8 +36,8 @@ from tests.fixtures.services.r5_stack import (
     down_stack,
     up_stack,
 )
+from tests.storage_service.config_factory import build_storage_config
 
-ROOT = Path(__file__).resolve().parents[3]
 DEVICE_TYPE = "wind_turbine"
 POINT_ID = "active_power"
 pytestmark = [pytest.mark.integration, pytest.mark.real_service, pytest.mark.docker]
@@ -81,17 +82,14 @@ async def real_wide(
 ) -> AsyncIterator[RealWideEnvironment, None]:
     suffix = uuid.uuid4().hex
     farm = f"d5-missing-{suffix}"
-    table_id = f"point_table_d5_{suffix}_v1.0.0"
+    table_id = "pt_" + hashlib.sha256(f"point_table_d5_{suffix}".encode()).hexdigest()
     schema = WideSchema.build(
         point_table_id=table_id,
-        point_table_version="1.0.0",
         data_level=WideDataLevel.PROTOCOL,
         points=(PhysicalPoint(POINT_ID, "DOUBLE"),),
         max_row_bytes=65536,
     )
-    base = load_storage_config(
-        (ROOT / "configs/services/service_storage-main_v2.0.0.yaml").read_bytes()
-    )
+    base = build_storage_config()
     tdengine = base.tdengine.model_copy(
         update={
             "endpoint": stack.tdengine_rest,

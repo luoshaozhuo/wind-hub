@@ -1,8 +1,8 @@
-<h1 class="title">wind-hub Collector 软件设计</h1>
+<h1 class="title">Commander 软件设计</h1>
 
-<p class="subtitle">v1_53 · 20261201 · Configuration/Task 统一配置设计</p>
+<p class="subtitle">v1_68 · 20261203 · 设计冻结语义与配置闭包整改</p>
 
-> **当前目标架构（设计变更）**：Configuration Service 是 Collector 运行配置与任务期望状态唯一持久化权威；Collector 不保留本地配置快照、任务意图数据库或 `state_directory`。启动时通过 gRPC 获取 `serv_collector`、`task_collector` 及实例/点表；运行期间 Configuration 断联则按已加载的内存配置继续采集。配置更新由 CLI 显式触发 Reload，停止/启动任务须先由 Configuration 原子提交 `task_collector.enabled`，再在 Collector 安全执行。以下描述是目标设计，非已落地代码。
+> **Configuration 数据库契约（2026-12-01）**：Configuration Service 为 SQLite 配置唯一权威；本模块启动查询，CLI 显式 Reload，运行中失联维持已生效内存配置。废弃 NATS 配置广播及 Deployment/Bundle/Candidate 配置激活链路；本段取代旧配置发布/自动对账描述。
 
 
 <style>
@@ -168,7 +168,7 @@ pre code {
 11. [运行配置与热更新](#11-运行配置与热更新)
 12. [故障和运行状态](#12-故障和运行状态)
 13. [指标与诊断](#13-指标与诊断)
-14. [工业采样与发布的详细约束](#14-工业采样与发布的详细约束)
+14. [核心技术与数据契约](#14-核心技术与数据契约)
 
 ---
 
@@ -300,17 +300,17 @@ $$
 
 # 2. 设计定位与职责边界
 
-Collector 是设备数据采集服务，按当前 Farm/Service/Task 配置从真实工业设备或仿真 Gateway Task 读取数据，产生带设备/测点身份、时间和质量的正式 SampleBatch，分别向 NATS Core 实时流和 JetStream 可靠流交付。Collector 不计算场站控制、不维护历史宽表，也不承担下游 Sink Delivery 选择。
+Commander 对正式工业控制请求执行准入、设备路由、Fencing/租约、幂等、持久命令日志和请求级最终结果追踪。命令发起者（如 DCEMS）和执行端 Gateway/模型是独立职责，协议写入受理不表示物理控制已经执行。Commander 不重复实现 DCEMS 的 AGC/AVC/PFR/惯量决策算法。
 
-运行配置只由 Configuration 当前 gRPC 响应提供；Service、Task、设备实例、点表和 Broker 的关联由 Configuration 组装。每个业务容器只保留当前生效配置，运行状态与配置期望状态分离。Core 提供协议和数据类型公共能力，Contracts 定义所有外部消息；具体设备采样、发布、超时、质量与背压由本服务负责。
+当前配置由 Configuration 的 serv_commander/task_commander 和关联的 task_gateway、设备/点表结构在同一读事务中组装；Commander 运行中使用一份有效内存配置，业务审计与命令日志为独立持久业务数据，不属于配置快照。跨 Farm 路由由 Configuration 资源校验和 Commander 实际控制准入共同保证。
 
-本模块经统一 OCI 镜像运行，业务生命周期遵循 Common Info/Status 与独立 ServiceConfigControl Reload；设备协议和最终历史持久化分别由 Gateway/Storage 等边界负责。
+Common 与配置 Reload 遵循 Contracts；Docker 容器/网络由部署系统负责；工业协议写入与设备执行结果由 Gateway、Data Generator 分别报告。
 
 ---
 
 # 3. 软件需求
 
-按照 task_collector 对同 Farm 的设备进行真实协议采样，形成具有身份、时标、数据质量的 SampleBatch，分别投递至 NATS Core Realtime 和 JetStream Reliable。
+对 DCEMS 或其他正式工业控制来源进行设备命令准入、路由、Fencing、幂等、审计与请求级执行结果追踪。
 
 ## 3.1 全容器化与配置生命周期
 
@@ -324,32 +324,56 @@ Common.GetServiceInfo 只返回 service_id、process_role、software_version、c
 
 ## 3.3 模块业务功能
 
-按设备/点表完整解析、采样周期和超时、按 Task 去重调度、协议读取、缺测/数据质量、NATS Core 最新值和 JetStream 发布确认；不负责业务下游目标选择或 Storage 写入。
+验证设备身份、命令类型、目标与取值范围，按设备串行化并执行租约/Fencing 约束，通过目标 Gateway Task 提交，持续查询直到 APPLIED/REJECTED/FAILED/UNKNOWN；不得将受理或 Gateway 协议 ACK 当作完成。
 
 # 4. 用例视图
 
 | 用例 | 输入与约束 | 可观察输出 |
 |---|---|---|
 | 冷启动 | SERVICE_ID、CONFIGURATION_ENDPOINT；Configuration 当前配置有效 | Common READY/DISABLED/DEGRADED 与真实依赖状态 |
-| 业务运行 | 有效 Farm、Service、Task、完整资源关联 | 按照 task_collector 对同 Farm 的设备进行真实协议采样，形成具有身份、时标、数据质量的 SampleBatch，分别投递至 NATS Core Realtime 和 JetStream Reliable。 |
+| 业务运行 | 有效 Farm、Service、Task、完整资源关联 | 对 DCEMS 或其他正式工业控制来源进行设备命令准入、路由、Fencing、幂等、审计与请求级执行结果追踪。 |
 | 配置更新 | CLI 显式 Reload，类型化 RuntimeConfig | APPLIED/UNCHANGED/FAILED/RESTART_REQUIRED 与已生效摘要 |
 | 故障恢复 | 当前实际业务依赖异常、Configuration 断联 | 不伪造成功，不丢既有可靠业务责任 |
 | 容器退出 | SIGTERM、受控 Docker/Compose | 安全释放业务资源、完成或记录在途责任 |
 
+## 4.1 细化设计用例与验收契约
+
+本节业务用例是正式测试分母来源，不以当前已有测试文件决定覆盖范围。每个用例必须建立至少一条可执行且可观察的测试用例映射；正常、异常、边界及必要重启分支按总体设计第 9 章的二维范围/目标分类。性能/可靠性首先确定可复现实测工况与安全不变量；能力测量有效可报告 MEASURED，只有已有正式目标时才评价 TARGET_PASS/FAIL。
+
+<p class="table-caption">表 4-1 业务用例及测试用例追溯与验收条件</p>
+
+| UC | TC | 行为与约束 | 前置及输入 | 执行事件 | 拒绝/异常分支 | 观测与验收 | 环境前置 | 范围/目标 | pytest nodeid |
+|---|---|---|---|---|---|---|---|---|---|
+| CMD-UC-001 | CMD-TC-001-01 | 控制入口与身份鉴别 | 来自 Gateway1 的设备控制 | 由 G1 控制入口注入合法、非法 token、未知设备和越界命令 | 未授权或身份不匹配必须拒绝，不能调用 G2 | 请求拒绝事件与实际 G2 动作均可核验 | 隔离环境、固定 DTO；真实外部依赖按测试需要声明 | `module`/`functional` | 待真实收集与断言核验 |
+| CMD-UC-002 | CMD-TC-002-01 | 命令映射和执行路由 | 控制目标/目标 Gateway2 Task | 向两台 G2 Task 提交仅目标设备可执行的控制 | 错误映射不能写入非目标设备 | 按设备对账路由、变量和物理回读 | 隔离环境、固定 DTO；真实外部依赖按测试需要声明 | `module`/`functional` | 待真实收集与断言核验 |
+| CMD-UC-003 | CMD-TC-003-01 | Fencing 与幂等 | 重复请求、旧租约、竞争控制；故障注入持续时间和恢复观察时长按用例配置并留存实测值（不预设任意 SLA） | 分别测试同 caller_id+request_id 重放、新 request_id 独立提交、旧 Fencing token 与并发控制者；记录故障注入起止时刻、检测时间、恢复时间与故障前中后数据 | 旧租约和双写必须拒绝，仅相同 caller_id+request_id 重试不得重复物理执行；新 request_id 必须作为独立请求处理 | 每命令最多一条合法执行责任及明确终局；按用例适用的完整性、控制安全或资源释放不变量验收，恢复耗时形成基线 | 隔离环境、固定 DTO；真实外部依赖按测试需要声明 | `module`/`reliability` | 待真实收集与断言核验 |
+| CMD-UC-004 | CMD-TC-004-01 | 请求级状态机 | ACK、APPLIED、FAILED、UNKNOWN | 分别制造 ACK、APPLIED、FAILED 和响应丢失 UNKNOWN | 不能将通信 ACK 或超时作物理成功 | 请求级状态和独立物理反馈形成闭合证据 | 隔离环境、固定 DTO；真实外部依赖按测试需要声明 | `module`/`functional` | 待真实收集与断言核验 |
+| CMD-UC-005 | CMD-TC-005-01 | 审计与持久化 | 并发事件、进程重启；重启或审计写入中断的注入持续时间和恢复观察窗口按测试配置记录 | 并发提交命令、审计持久化后强制进程重启；记录故障注入与恢复时刻、请求和日志完整性 | 不能丢已接受的请求记录或将 UNKNOWN 当成功 | SQLite 审计、请求状态和重放终局一致；按原始请求及 command_id 独立验证完整性 | 隔离环境、固定 DTO；真实外部依赖按测试需要声明 | `module`/`reliability` | 待真实收集与断言核验 |
+| CMD-UC-006 | CMD-TC-006-01 | 断链与恢复 | Gateway/Config/执行端故障；故障注入持续时间和恢复观察时长按用例配置并留存实测值（不预设任意 SLA） | 在控制执行期间断开 Gateway、Configuration 或执行端再恢复；记录故障注入起止时刻、检测时间、恢复时间与故障前中后数据 | 不得重放已撤销命令或越权执行 | 控制安全、Fencing 及恢复结果可独立核验；按用例适用的完整性、控制安全或资源释放不变量验收，恢复耗时形成基线 | 隔离环境、固定 DTO；真实外部依赖按测试需要声明 | `module`/`reliability` | 待真实收集与断言核验 |
+| CMD-UC-007 | CMD-TC-007-01 | 显式 Reload 串行化 | 合法/无变化/不支持在线生效配置；故障注入持续时间和恢复观察时长按用例配置并留存实测值（不预设任意 SLA） | 发起 Reload 与并发命令；记录故障注入起止时刻、检测时间、恢复时间与故障前中后数据 | 旧版本、冲突、需重启不伪成功 | 运行中的路由版本与返回值一致；复核执行事件对应的实际状态和数据；按用例适用的完整性、控制安全或资源释放不变量验收，恢复耗时形成基线 | 隔离环境、固定 DTO；真实外部依赖按测试需要声明 | `module`/`reliability` | 待真实收集与断言核验 |
+| CMD-UC-008 | CMD-TC-008-01 | 容量与越界拒绝 | 请求队列饱和和命令上限 | 连续送入超限命令 | 不得静默排队/虚假 ACK | 拒绝码、队列深度与真实终局一致；复核执行事件对应的实际状态和数据 | 隔离环境、固定 DTO；真实外部依赖按测试需要声明 | `module`/`functional` | 待真实收集与断言核验 |
+| CMD-UC-009 | CMD-TC-009-01 | 审计 Outbox 补发 | 审计发布后端断线重启；故障注入持续时间和恢复观察时长按用例配置并留存实测值（不预设任意 SLA） | 触发恢复与重新交付；记录故障注入起止时刻、检测时间、恢复时间与故障前中后数据 | 不得丢审计、不得重复业务执行 | 持久队列与外部审计可对账；复核执行事件对应的实际状态和数据；按用例适用的完整性、控制安全或资源释放不变量验收，恢复耗时形成基线 | 隔离环境、固定 DTO；真实外部依赖按测试需要声明 | `module`/`reliability` | 待真实收集与断言核验 |
+
+测试项在收集与审查完整断言前计为**尚未映射**，不能以文件名相似证明覆盖。针对性能项记录实际负载、时窗、吞吐、P95/P99、积压、资源与恢复曲线，能力测量有效与目标达标分别裁决。
+
+
+业务用例既允许由多个单元断言证明内部算法，也必须有模块级实际行为证据。涉及两模块或完整源至终点的验证应分别由跨模块和全链路测试矩阵独立承担，不得用内部 Mock 取代工业真实读回。
+
 # 5. 逻辑视图
 
 ```mermaid
+%%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart LR
-  DEV["真实设备或 DG 工业源 Task"] --> POLL["Collector 设备读取"]
-  POLL --> CHECK["协议类型/质量/时间校验"]
-  CHECK --> BATCH["SampleBatch"]
-  BATCH -->|"实时"| CORE["NATS Core"]
-  BATCH -->|"可靠"| JS["NATS JetStream"]
+  DC["DCEMS 工业控制写"] --> GW["Gateway1 控制接入"]
+  GW --> CMD["Commander 校验与 Fencing"]
+  CMD --> EX["目标 Gateway Task"]
+  EX --> DG["Data Generator INPUT/物理执行"]
+  DG --> FEED["反馈经采集链返回 DCEMS"]
 ```
 
-<p class="figure-caption">图 5-1 Collector 的业务链路和责任边界</p>
+<p class="figure-caption">图 5-1 Commander 的业务链路和责任边界</p>
 
-按设备/点表完整解析、采样周期和超时、按 Task 去重调度、协议读取、缺测/数据质量、NATS Core 最新值和 JetStream 发布确认；不负责业务下游目标选择或 Storage 写入。
+验证设备身份、命令类型、目标与取值范围，按设备串行化并执行租约/Fencing 约束，通过目标 Gateway Task 提交，持续查询直到 APPLIED/REJECTED/FAILED/UNKNOWN；不得将受理或 Gateway 协议 ACK 当作完成。
 
 # 6. 进程视图
 
@@ -365,7 +389,7 @@ flowchart LR
 
 # 9. 对外接口与 Contracts
 
-Collector 的主动 ReadPoints、任务控制与指标诊断沿正式业务 Proto；数据输出仅经 NATS Core/JetStream 的正式 SampleBatch 线格式。业务 RPC 不含配置历史、发布、快照或任务意图持久化接口。
+提供控制提交、按 request_id/command_id 获取命令与执行结果、队列/诊断/审计查询；Gateway 正式执行接口返回 PENDING/APPLIED/UNKNOWN 等实际证据。所有结果沿正式 Contracts，禁止另设配置双版本管理 RPC。
 
 通用 RPC 严格遵循 Contracts：Common.GetServiceInfo、GetServiceStatus、GetCapabilities、GetMetrics、GetEvents、Diagnose，以及单独的 ServiceConfigControl.ReloadConfig；这两个 gRPC Service 与 Configuration 的查询/CRUD 入口相互独立，避免把资源配置维护放入业务协议。
 
@@ -373,21 +397,21 @@ Collector 的主动 ReadPoints、任务控制与指标诊断沿正式业务 Prot
 
 ## 10.1 数据来源及引用
 
-serv_collector、task_collector、inst_device、dev_model、pt_table/pt_member/pt_point、inst_broker 及相关设备协议扩展 View；NATS Broker 为共享 inst_broker 记录，不在每个任务内保存一套连接配置。
+serv_commander、task_commander、task_gateway、inst_device、PointTable/协议写点与安全约束；task_commander.gateway_task_id 必须外键指向 task_gateway.id，Commander、目标 Gateway、设备属于同 Farm。
 
 ## 10.2 Task 和数据/控制处理
 
-任务根据所属 serv_collector.farm_id 继承 Farm；每个设备必须同 Farm，点表/协议类型与原生值一致。有效许可为 Farm∧Service∧Task。禁用 Task 停止产生新采样；已进入 JetStream 的可靠消息不受禁用动作删除。
+任务继承 serv_commander.farm_id。Farm 或 Task 禁用只禁止新增控制；已受理在途命令依命令审计与安全协议进行终态处理或明确 UNKNOWN，不销毁审计状态。必须防止同设备多个控制任务跨 Farm 错路由。
 
-采样周期来自 task_collector；按配置测点周期批读，协议客户端允许安全合并连续读但不得跨越非法地址/功能码。设备返回的时间标记与采集时刻分开；只有协议确有源时标才能写 source_time，不能用接收时间伪造设备源时间。RAW/PROTOCOL/BUSINESS 应是可区分的数据等级；协议点与业务点采用当前点表映射，保留质量 GOOD/BAD/UNCERTAIN/NOT_COLLECTED 与缺失项。重复采样/同值不凭值相等而去重。
+所有外部命令归一化为确定的 request_id/command_id、目标设备、点、业务方向、单位和截止时间；在同一可信 caller_id 域内，使用**相同 request_id 且相同规范化命令内容**重试时幂等返回已受理 command_id 集合，不再次调度现场写入；相同 caller_id/request_id 但内容不同必须冲突拒绝。**每次显式提交新的 request_id**属于独立控制请求，即使载荷相同也必须重新准入、审计并按安全校验后执行。不同 caller_id 使用相同文本 request_id 时相互隔离。网关到 Data Generator 的相同请求 ID 执行链亦须幂等，避免同一请求被重复物理执行。控制权限由受控 Gateway/Fencing 和实际工业业务逻辑保证；排队或租约过期不可放行旧命令。控制效果要求目标设备模型 INPUT 的请求级完成记录与可核对物理反馈。AGC/AVC/PFR/惯量场站策略若由 DCEMS 计算，Commander 不重新实现算法，只保证结果被安全执行。
 
 ## 10.3 可靠性与业务安全
 
-可靠发布 ACK 必须来自 JetStream 明确接收结果；Realtime 非可靠最新值不等同历史全量。NATS 不可用时记录业务 DEGRADED/FAILED 及重试边界，不在内存中无限积压。
+任何情况下不得仅凭协议 ACK 直接宣称模型执行 APPLIED；物理反馈超时但执行结果未知，应记 UNKNOWN 并查询最终状态，不能盲目使用新的 request_id 重放非幂等控制。Vendor DCEMS 源码和镜像保持不可变。
 
 # 11. 运行配置与热更新
 
-运行配置来源于当前 Configuration.GetServiceRuntimeConfig，响应包含 Service 类型、身份、完整依赖对象、当前全局 revision 和当前 Service 规范化 config_hash。变更采样周期、设备/测点分组时先构造新调度计划，确保旧任务停用与新任务启用不会双重采集同一身份/时间窗；设备连接变更需保证协议会话排空与资源回收。若当前协议不允许无损切换，使用 RESTART_REQUIRED。
+运行配置来源于当前 Configuration.GetServiceRuntimeConfig，响应包含 Service 类型、身份、完整依赖对象、当前全局 revision 和当前 Service 规范化 config_hash。控制路由/设备/目标变更时先冻结受影响新命令入口，检查在途命令与租约，只有能够保持请求因果关系和 Fencing 安全才热切换；否则 RESTART_REQUIRED，绝不强行覆盖未完成命令状态。
 
 在任何 Reload 返回结果中，config_revision/config_hash 都指最后成功生效的一份内存配置；CLI 不因 Configuration 数据更新自动向模块推送配置，也不触发 Docker 重启。Configuration 恢复 SQLite 文件后本模块继续用旧生效配置，直到显式 Reload 或独立重新启动。
 
@@ -397,34 +421,39 @@ Config 冷启动不可用则进程不 READY；运行中断联时保留已生效�
 
 # 13. 指标与诊断
 
-实际采样点数/秒、采样周期 P50/P95/P99、批读取次数、质量分类、失败/超时、NATS Publish/PubAck、队列积压和任务异常均按设备、Task 和 Farm 标记。
+按控制类型、设备、Farm 统计受理/拒绝/过期、Fencing 拦截、执行完成/UNKNOWN、端到端时间、队列水位、租约失败、重复请求。
 
 Common Info 仅含稳定进程身份字段，Status 只反映已经生效的配置摘要和正在执行的真实 Task；最近 Reload 的结果不改变 Info 的静态身份或已存在的可靠业务记录。失败事件包含可定位对象、业务阶段、请求/样本 ID、时间和原因，不输出第三方授权/秘密或隐藏的配置数据库内部 SQL。
 
-# 14. 工业采样与发布的详细约束
+# 14. 核心技术与数据契约
 
-## 14.1 调度模式
+## 14.1 数据模型、身份与来源权威
 
-| 模式 | 触发 | 批次边界 | 使用边界 |
-|---|---|---|---|
-| POLL | Task 指定固定周期，主动批量读取 | 每个采集时隙形成一个来源事件 | fixed-rate、不重入、超期跳过 |
-| SUBSCRIBE | ADS 原生 PLC 通知回调 | 原生通知事件/块 | cyclic/on_change；on_change 不虚构固定周期 |
-| LISTEN | IEC104 主动上送 | 每个原生回调事件 | 仅按实际事件，不伪造未出现的样本 |
+运行时由 BufferedJournal 保存最新执行状态、已登记的客户端 request_id、服务端 command_id、接收顺序及待落盘增量事件；SQLite 提供已受理身份/指纹/子命令 ID 的可恢复权威登记。T1 ACCEPTED 必须先在异步 SQL 事务 COMMIT 后可对外确认；T2 EXECUTING、T3 终态可先更新内存再批量落盘，但恢复必须对缺失执行证据保守判定 UNKNOWN，不得重发现场写入。
 
-以 100 ms 周期为例，每个实际完成的时隙都及时提交源批，而不是等待整秒凑满再发送。固定周期描述采集和发布提交节拍，不承诺 Broker/Sink 同周期确认。I/O 超时需要计数跳过时隙并确保旧调用安全结束后才能释放和重建连接。
+内存队列有固定上限。整批入队前必须预留其后 CONNECTING、EXECUTING、COMPLETED 等必要事件容量，确保已接收命令有空间记录终态。达到容量上限拒绝新命令；已终结、已落盘的缓存可回收。内存中的事件尚未落盘时，进程异常退出允许丢失。
 
-## 14.2 Reliable 的设备完整采样事件
+## 14.2 核心业务算法与确定性规则
 
-每设备一个可靠历史采样计划，保证点组覆盖、所有权、周期、协议能力和消息大小限制互相一致。一个设备采样时隙先固定采样时间与采集时生效的设备/点映射结构身份，再完成允许的各协议块读取；多次读取不能称为物理同时测量。完成值和未读/读取失败必须区别，无法读取点按明确的 NULL/Quality 规则提供，不从后来的采样周期补凑一条旧完整行。同一设备同一采样时隙不得由多个 Task 生成部分重叠历史记录。
+单个 PersistenceWorker 在主 Event Loop 中定期/定量提取事件快照；对同一 request_id 的全部 T1 ACCEPTED 事件不得在批量大小边界处拆开，须交由 SQLite 唯一 Writer 线程在同一事务内追加；事务成功后才从待落盘队列确认移除；失败保留原 event_id 及事件序列并重试。批次按生成顺序落盘，依靠 event_id 唯一约束和 INSERT OR IGNORE 等幂等策略避免重复追加。
 
-超限不得拆分一个历史同步采样事件后仍冒充完整设备宽表行；应报告配置不可满足或明确拒绝该计划。迟到回调不能追加到已封闭时隙。Realtime 原生订阅事件可按稳定规则发送子批，但不跨不相关源事件合并，也不要求每个模型步均被采到。
+SQLite 需持久保存 request_id、可信 caller_id、规范化指纹、command_id 有序集合及 ACCEPTED 的原子关系，以 command_events 的可信 caller_id、request_id、顺序下标和 SHA-256 指纹实现唯一性约束；保留 repository_meta、WAL/FULL、终态约束及待发布索引，不为展示目的复制命令模型。SQLite 不再承担运行时命令状态的唯一权威；已落盘历史查询和审计 Outbox 继续使用该表。receive_seq 由运行时内存分配，后台写入持久化水位，重启从最新落盘水位继续。
 
-## 14.3 原生读取与数据质量
+| 阶段 | 内存行为 | SQLite 行为 |
+|---|---|---|
+| T1 接受 | 整批校验并容量预留；生成稳定 command_ids；COMMIT 后返回 accepted | SQLite 同一事务持久请求指纹、全部 command_id 与 ACCEPTED |
+| T2 执行 | 在现场写入前记录 EXECUTING | 后台批量落盘，不阻塞 PLC |
+| T3 终态 | 按物理执行证据生成 SUCCEEDED/FAILED/UNKNOWN 等终态并支持即时查询 | 后台批量落盘 |
+| JetStream 审计 | 不读取尚未落盘的事件 | 仅读取已落盘 PENDING，PubAck 后标记 PUBLISHED |
 
-采集层从 RuntimePoint 的 `raw_dtype` 向 ADS/Modbus Core 协议 Point 传递原生 `data_type`，协议地址扩展由 `protocol_address_fields` 提供；禁止从业务 dtype 猜测源协议类型。采集层保留协议原始标量和采集来源时间，不在 Collector 预先应用 PointTable 工程 scale/offset 及 BusinessPoint 单位转换。业务转换属于后续拥有映射语义的模块，保证 RAW/PROTOCOL/BUSINESS 阶段清晰。采样返回的 sample_timestamp 与本次 queried_at 区分，单点失败不能错配其余点；不存在或不可读取点不能填成成功值。
+## 14.3 数据处理、通信与可靠性
 
-ReadPoints 是一次性主动现场读取，不创建后台 Task、不发布附加 NATS 消息；InterrogateDevice 的 IEC104 总召结果必须分别表述命令受理、实际收到的点和未返回点，不能把超时冒充总召完成。
+默认持久化周期 50 ms、每次目标 500 事件（完整 T1 请求不得拆分）、待持久化队列容量默认 100000；`dispatcher.max_request_id_bytes` 默认 128 字节，`repository.accept_commit_timeout_ms` 默认 10000 ms。上述均是 commander.yaml 的可配置参数，修改需重启。完整命令组在全部终结、审计事件确认发布、保留期届满后按既有规则清理。SQLite 不可用期间允许已受理命令继续执行并更新内存；后台重试和运行状态报警，达到内存容量上限后拒绝新准入。
 
-## 14.4 发布确认和有界资源
+正常停止先停止准入并安全处置在途命令，再在有界期限内排空 PersistenceWorker，随后排空审计并关闭连接、数据库。排空失败时返回明确失败及剩余事件数量，不得报告成功停止。强制退出或突然断电不能保证内存事件保存。
 
-NATS Core publish 本地成功只代表客户端已受理发送，JetStream PubAck 代表 Broker 确认，不代表 Sink 已接收或 TDengine 已持久化。发布超时可能是已发送但未确认，单列 unconfirmed，不能同时算作确定失败和确定丢失。采集队列、最新值缓存、指标窗口和异常事件均有界；NATS 失效时通过业务状态和背压准确报告，不无限缓冲或伪造历史。
+## 14.4 一致性与故障边界
+
+重启只根据已经成功写入 SQLite 的受理身份及执行证据恢复。已落盘 EXECUTING 且未终结命令恢复为 UNKNOWN；仅有 ACCEPTED/CONNECTING 的记录不能单凭缺失 EXECUTING 就断言未发送，除非存在能够证明底层 I/O 未启动的持久收敛证据，否则也保守标为 UNKNOWN；**这些恢复结果不是对实际物理执行情况的绝对证明**：若崩溃前内存 T2 与 PLC 写入已发生但未落盘，SQLite 无法获知事实。无论恢复为何状态，禁止自动重新下发旧命令。
+
+已落盘但尚未发布的审计事件继续由 JetStream Outbox 补发；尚未落盘的事件明确不保证恢复。物理设备会话、I/O 资源所有权和旧进程隔离服从本模块进程资源所有权规则。

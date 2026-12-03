@@ -1,6 +1,11 @@
-<h1 class="title">Storage Service 软件设计</h1>
+<h1 class="title">Industrial Gateway 软件设计</h1>
 
-<p class="subtitle">v1_19 · 20261201 · 设备级宽表设计 · 20261127 实现状态与验收边界勘误</p>
+<p class="subtitle">v1_63 · 20261203 · 设计冻结语义与配置闭包整改</p>
+
+> **Configuration 数据库契约（2026-12-01）**：Configuration Service 为 SQLite 配置唯一权威；本模块启动查询，CLI 显式 Reload，运行中失联维持已生效内存配置。废弃 NATS 配置广播及 Deployment/Bundle/Candidate 配置激活链路；本段取代旧配置发布/自动对账描述。
+
+> **Gateway 激活互斥**：Repository 选中配置后的调和，与人工 Start/Stop、控制转发及运行资源切换使用同一受控协调机制。旧 Snapshot Apply 不具备业务配置写入或激活权限。监听器、控制映射和运行快照形成可验证的版本绑定；Service 静态参数变化或部分失败保持旧活动配置并报告待重启或错误，不得提前更新 active_revision。
+
 
 <style>
 body {
@@ -165,9 +170,10 @@ pre code {
 11. [运行配置与热更新](#11-运行配置与热更新)
 12. [故障和运行状态](#12-故障和运行状态)
 13. [指标与诊断](#13-指标与诊断)
-14. [Quality、写入 ACK 与重放恢复](#14-quality写入-ack-与重放恢复)
+14. [核心技术与数据契约](#14-核心技术与数据契约)
 
 ---
+
 
 # 1. 文档约定
 
@@ -297,17 +303,17 @@ $$
 
 # 2. 设计定位与职责边界
 
-Storage 是单进程、可服务多个 Farm 的 Kafka→TDengine 历史数据服务，负责消费、规范化验证、宽表物理落地、可靠 ACK、分页查询、聚合、导出与历史一致性。Storage 不复用 Sink 的 Kafka ACK 作为入库成功证据，也不引入多个 Storage 实例或额外 task_storage。
+Industrial Gateway 是受控的工业协议边界，依据 task_gateway 的设备、监听地址、控制映射和启用状态提供 ADS、IEC104、Modbus TCP Server。主动协议 Client 属于 Core 通信驱动与 Collector/其他正式调用方，不将 Client 连接参数混入只有 listen_host/listen_port 的 task_gateway。Gateway2 承担设备侧源协议任务，加入 device_field 工业网；Gateway1 承担 DCEMS 工业测量输出与控制接入，加入 plant_control 场站控制网；两个 Service 都接 windhub 管理 Bridge。
 
-当前配置由 Configuration 的 serv_storage、serv_storage_farm、历史 Kafka Sink 目标和 TDengine 参数组成。Storage 数据库、宽表、消费者位点与备份是独立业务状态；业务配置仅保留当前有效内存版本，不能通过本地 YAML 或历史配置查询重建运行配置。
+Gateway 测量注入和真实工业写事件必须分离；协议 ACK、变量镜像更新、Commander 受理和模型最终执行是不同层次。受控控制路由经 Commander/Fencing 及目标 Gateway Task 转发，不能用直接模型调用绕过工业控制安全。Device Instance IP/port 和 Gateway 监听 IP/port 各有权威，不以 Docker 容器名称推导协议地址。
 
-Contracts 约束存储数据等级、质量、身份、查询和错误语义；Configuration 数据模型负责 Farm 授权关系，CLI 负责独立部署与显式 Reload，Storage 自己负责 Kafka 可靠消费及 TDengine 物理安全。
+业务配置只从 Configuration gRPC 获取一份当前结构化值，Common/Reload 和错误语义以 Contracts 为准；协议输入/输出的原生细节和资源安全由本模块承担。
 
 ---
 
 # 3. 软件需求
 
-单进程消费 Kafka 历史数据、进行类型化解析和幂等写入 TDengine 宽表，向业务模块提供查询、聚合、导出及历史数据访问。
+作为工业协议边界，通过 task_gateway 分别提供源侧设备协议读取、DCEMS 目标工业协议服务和受控写命令接入，隔离测量与控制。
 
 ## 3.1 全容器化与配置生命周期
 
@@ -321,33 +327,58 @@ Common.GetServiceInfo 只返回 service_id、process_role、software_version、c
 
 ## 3.3 模块业务功能
 
-Kafka 消费→有界队列→解析校验→TDengine 写入/安全 ACK 的单进程任务协作，独立 gRPC 查询任务；一设备一 subtable、配置版本变化分表、同表多点宽表列、记录等级/质量/时序保留。
+ADS、IEC104、Modbus TCP 协议 Server Task 的监听、点值映射、工业变量空间、质量及时序、连接健康、受控命令进入 Commander、执行回复和模拟变量注入。
 
 # 4. 用例视图
 
 | 用例 | 输入与约束 | 可观察输出 |
 |---|---|---|
 | 冷启动 | SERVICE_ID、CONFIGURATION_ENDPOINT；Configuration 当前配置有效 | Common READY/DISABLED/DEGRADED 与真实依赖状态 |
-| 业务运行 | 有效 Farm、Service、Task、完整资源关联 | 单进程消费 Kafka 历史数据、进行类型化解析和幂等写入 TDengine 宽表，向业务模块提供查询、聚合、导出及历史数据访问。 |
+| 业务运行 | 有效 Farm、Service、Task、完整资源关联 | 作为工业协议边界，通过 task_gateway 分别提供源侧设备协议读取、DCEMS 目标工业协议服务和受控写命令接入，隔离测量与控制。 |
 | 配置更新 | CLI 显式 Reload，类型化 RuntimeConfig | APPLIED/UNCHANGED/FAILED/RESTART_REQUIRED 与已生效摘要 |
 | 故障恢复 | 当前实际业务依赖异常、Configuration 断联 | 不伪造成功，不丢既有可靠业务责任 |
 | 容器退出 | SIGTERM、受控 Docker/Compose | 安全释放业务资源、完成或记录在途责任 |
 
+## 4.1 细化设计用例与验收契约
+
+本表定义可验证业务行为而不是按现有代码倒推测试。每项必须映射有效测试与验收条件；先确定测试负载、故障模型与可复现测量方式；性能目标按实际测量、业务需求和安全余量确定，不强制在首轮测量前指定 CPU/RSS/时延阈值，遵守总体设计第 9 章。
+
+<p class="table-caption">表 4-1 业务用例及测试用例追溯与验收条件</p>
+
+| UC | TC | 行为与约束 | 前置及输入 | 执行事件 | 拒绝/异常分支 | 观测与验收 | 环境前置 | 范围/目标 | pytest nodeid |
+|---|---|---|---|---|---|---|---|---|---|
+| GW-UC-001 | GW-TC-001-01 | G1/G2 隔离 | 网络和变量映射 | 分别在 G1 plant_control 与 G2 device_field 访问工业接口 | 跨角色访问或相同变量重用不能绕过隔离 | 容器/端口/变量空间与冻结 G1/G2 角色一致 | 隔离 DTO、固定输入；真实中间件按场景声明 | `module`/`functional` | 待真实收集和断言核验 |
+| GW-UC-002 | GW-TC-002-01 | ADS Server | 句柄通知并发 | 使用真实 ADS 客户端执行 read、write、notification 与断连 | 错误 handle、越界长度和不允许控制写入必须拒绝 | 真实客户端逐点比对 ADS 值、时间与通知次数 | 隔离 DTO、固定输入；真实中间件按场景声明 | `module`/`functional` | 待真实收集和断言核验 |
+| GW-UC-003 | GW-TC-003-01 | IEC104 Server | GI、读和命令 | 使用 IEC104 真客户端总召、读、Select/Execute 和重连 | 错误 COT、非法 ASDU、Select 阶段不能重复真实控制 | GI 数据、质量、确认与真实执行结果一致 | 隔离 DTO、固定输入；真实中间件按场景声明 | `module`/`functional` | 待真实收集和断言核验 |
+| GW-UC-004 | GW-TC-004-01 | MODBUS Server | 批量读写 | 使用严格 Modbus 客户端对 FC03/04/06/16 与边界地址读写 | 非法功能码/地址必须返回正确 exception | 按寄存器和线圈逐点核验值和端序 | 隔离 DTO、固定输入；真实中间件按场景声明 | `module`/`functional` | 待真实收集和断言核验 |
+| GW-UC-005 | GW-TC-005-01 | 控制捕获转发 | 授权与故障 | 将 G1 控制请求经 Commander 转发到目标 G2 并读取 DG | 未授权命令、错设备和仅有 ACK 不得报告物理成功 | 命令状态、转发日志和 DG 物理反馈关联一致 | 隔离 DTO、固定输入；真实中间件按场景声明 | `module`/`functional` | 待真实收集和断言核验 |
+| GW-UC-006 | GW-TC-006-01 | 故障恢复 | 断链多客户端；故障注入持续时间、检测与恢复观察窗口在执行配置中明确并记录实际时间 | 并发真实协议客户端断连、强制重启和重连；记录注入、检测、恢复起止时间及故障前中后数据 | 不得串线、残留变量占用或旧 lease 生效 | 连接、任务、资源释放与恢复后真实读回一致；验证数据完整性、控制安全或资源释放硬约束，恢复用时独立形成实测基线 | 隔离 DTO、固定输入；真实中间件按场景声明 | `module`/`reliability` | 待真实收集和断言核验 |
+| GW-UC-007 | GW-TC-007-01 | 模拟变量注入接口 | 合法设备/变量和值与非法身份 | 调用 gRPC 模拟变量更新 | 无效变量或未授权禁止写入 | 按设备变量读取值、质量与时间；用独立观测校验业务终局 | 隔离 DTO、固定输入；真实中间件按场景声明 | `module`/`functional` | 待真实收集和断言核验 |
+| GW-UC-008 | GW-TC-008-01 | FC15/FC16 独立转发 | 连续多线圈/多寄存器写入 | 发送 Modbus FC15/FC16 多点命令 | 单点越界不应变成错误设备写入 | 按每个目标变量核对请求与执行终局；用独立观测校验业务终局 | 隔离 DTO、固定输入；真实中间件按场景声明 | `module`/`functional` | 待真实收集和断言核验 |
+| GW-UC-009 | GW-TC-009-01 | IEC104 Select 不重复执行 | Select-before-operate、重复 Select | 发送选择/执行与重试 | Select 阶段不得真实下发两次 | 实际下发次数与命令阶段一致；用独立观测校验业务终局 | 隔离 DTO、固定输入；真实中间件按场景声明 | `module`/`functional` | 待真实收集和断言核验 |
+| GW-UC-010 | GW-TC-010-01 | UNKNOWN/REJECTED 结算 | 超时、拒绝与无法证实的执行；故障注入持续时间、检测与恢复观察窗口在执行配置中明确并记录实际时间 | 注入响应丢失与拒绝；记录注入、检测、恢复起止时间及故障前中后数据 | 不能将 ACK 或超时认作执行成功 | Command 状态和独立回读对应；用独立观测校验业务终局；验证数据完整性、控制安全或资源释放硬约束，恢复用时独立形成实测基线 | 隔离 DTO、固定输入；真实中间件按场景声明 | `module`/`reliability` | 待真实收集和断言核验 |
+| GW-UC-011 | GW-TC-011-01 | 厂站/现场空间隔离 | G1、G2、设备身份与网络 | 访问跨角色变量与控制接口 | 不能由 G2 伪装厂站控制入口 | 角色、设备、Farm 分隔无越权；用独立观测校验业务终局 | 隔离 DTO、固定输入；真实中间件按场景声明 | `module`/`functional` | 待真实收集和断言核验 |
+| GW-UC-012 | GW-TC-012-01 | gRPC 变量批接口 | 合法/非法变量和批范围 | 调用现有 gRPC 批量读写及变量状态接口，并对并发请求进行独立核验；协议订阅只由 ADS 等工业协议接口验收 | 无效变量/越界批必须拒绝 | 逐变量状态、质量和顺序可复核；用独立观测校验业务终局 | 隔离 DTO、固定输入；真实中间件按场景声明 | `module`/`functional` | 待真实收集和断言核验 |
+
+TC 定义与 pytest nodeid 不等价；只有收集、环境声明和断言实证完备后才可建立正式映射。性能先实测、后由业务需求批准能力目标，不制造数值门槛。
+
+
 # 5. 逻辑视图
 
 ```mermaid
+%%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart LR
-  K["Kafka Reliable"] --> C["Consumer Task"]
-  C --> Q["有界缓冲队列"]
-  Q --> P["解析校验 Task"]
-  P --> W["TDengine 批量写入 + ACK Task"]
-  W --> TD[("TDengine")]
-  QRY["gRPC Query Task"] --> TD
+  DG["DG 模型输出"] --> SRC["源侧 Gateway Task"]
+  SRC --> COL["Collector 协议读取"]
+  SK["Sink Gateway Delivery"] --> OUT["Gateway1 输出 Task"]
+  OUT --> DC["DCEMS 工业采集"]
+  DC -->|"工业协议写"| OUT
+  OUT --> CMD["Commander 控制准入"]
 ```
 
-<p class="figure-caption">图 5-1 Storage 的业务链路和责任边界</p>
+<p class="figure-caption">图 5-1 Industrial Gateway 的业务链路和责任边界</p>
 
-Kafka 消费→有界队列→解析校验→TDengine 写入/安全 ACK 的单进程任务协作，独立 gRPC 查询任务；一设备一 subtable、配置版本变化分表、同表多点宽表列、记录等级/质量/时序保留。
+ADS、IEC104、Modbus TCP 协议 Server Task 的监听、点值映射、工业变量空间、质量及时序、连接健康、受控命令进入 Commander、执行回复和模拟变量注入。
 
 # 6. 进程视图
 
@@ -363,7 +394,7 @@ Kafka 消费→有界队列→解析校验→TDengine 写入/安全 ACK 的单�
 
 # 9. 对外接口与 Contracts
 
-正式 Storage gRPC 保留分页、质量/时间/记录等级过滤、范围查询、聚合 COUNT/MIN/MAX/AVG、导出/查询；请求需限制数据范围和容量。重放时不得读取失效的旧聚合快照。
+Gateway 提供 ReadVariables/UpdateVariables、ClaimTargets 等受控变量接口和工业执行/查询接口，按实际正式 Proto 保持角色分离；管理 Info/Status 与业务操作 gRPC 通过可信 bridge，不对外暴露通用配置 CRUD。
 
 通用 RPC 严格遵循 Contracts：Common.GetServiceInfo、GetServiceStatus、GetCapabilities、GetMetrics、GetEvents、Diagnose，以及单独的 ServiceConfigControl.ReloadConfig；这两个 gRPC Service 与 Configuration 的查询/CRUD 入口相互独立，避免把资源配置维护放入业务协议。
 
@@ -371,21 +402,21 @@ Kafka 消费→有界队列→解析校验→TDengine 写入/安全 ACK 的单�
 
 ## 10.1 数据来源及引用
 
-serv_storage、serv_storage_farm、inst_sink_ext_kafka 对应历史流、TDengine 连接和宽表参数；Storage 可以服务多个 Farm，不使用 farm_ids JSON 或 task_storage。
+serv_gateway、task_gateway、inst_device、PointTable/pt_point 协议扩展、Farm/Device Group 和配置连接地址；G2/G1 是实际 Service/Task 身份，其厂站控制侧/现场设备侧的逻辑角色是冻结约束；不得依配置名称任意交换。正式角色使用 `G1_SERVICE_ID`/`G2_SERVICE_ID`、Compose 工业网络及 Task→Service 映射联合判定；要求部署/CLI 在启动前拒绝角色交换、错误监听网段或共享 Service ID。Configuration schema 仅提供可核验外键与网络配置，不单独冗余保存角色，也不得声称仅 SQLite 就能核验现场网络。
 
 ## 10.2 Task 和数据/控制处理
 
-Storage 自身不是单 Farm 任务 Service：serv_storage_farm(storage_id,farm_id) 是关联表；Farm 禁用不会禁止历史查询，也不应丢弃已接收的 Kafka 消息或跳过必须确认的数据。
+每个 task_gateway.id 唯一标识一项工业协议 Server 监听任务，和 serv_gateway、inst_device 关联。Service/Task/Device 必须同 Farm。管理 gRPC 经 bridge，工业监听绑定其所属 macvlan 的真实 IP/port；不得将网桥上的 gRPC 接口误当工业设备协议服务。
 
-按设备 ID、采集时配置结构摘要与设备/点映射身份确定写入表模型，super table 命名遵循 `ads_{device_type}_{protocol_version}`，协议版本来自正式源数据和 Storage 协议契约，不从不存在的 `pt_table.version` 字段读取，一设备每种持久化映射结构对应一个 subtable；按年月分区、默认保留 3 年。原始/协议/业务等级在写入时可识别，quality 保留 GOOD/BAD/UNCERTAIN/NOT_COLLECTED 与 NULL。物理数据库、Table、SuperTable/SubTable 映射明确，设备版本变化不覆盖旧列。默认多设备混合批量写入目标 2000 行或 5 秒上限，实际吞吐和参数依据性能测试冻结。
+测量 UpdateVariables 必须在合法目标空间中进行，不能因为写入测量空间就触发控制。控制写需要正确协议功能码/对象地址/质量/单位并经 Commander 授权；源变量空间、Sink 输出变量空间和控制映射明确隔离，防止工业输出被源 Collector 回读为新源。Modbus Server 是被动读写端，主动输出需由匹配 Client 执行；对两个 Server 互连不得模拟成主动写入。Gateway1→DCEMS 的外部角色以真实工业配置为准，且 G1 厂站控制与 G2 现场设备的角色边界不可互换，不能仅凭“G1”名字推定协议方向。
 
 ## 10.3 可靠性与业务安全
 
-数据真实持久化成功后才 ACK，失败重试和幂等去重不能覆盖同设备同时间不同版本的有效历史。64 位整数 MIN/MAX 保留精度；AVG 在可能丢失精度的情况下拒绝或明确按业务契约处理。单实例容量基准 30 台×500 点×10 Hz，不引入多实例 Storage。
+DCEMS 控制写入 ACK 不代表 Data Generator 物理执行完成，必须通过 Commander 与正式执行任务获取 APPLIED/UNKNOWN 证据。Gateway2 的源协议 Task 绑定 device_field 工业 IP，Gateway1 的 DCEMS 输出/控制 Task 绑定 plant_control 工业 IP；两者均另有管理 Bridge IP。每个 Task 只能绑定与其角色对应的工业接口，不能把管理 Bridge 的监听地址当作外部设备端点。
 
 # 11. 运行配置与热更新
 
-运行配置来源于当前 Configuration.GetServiceRuntimeConfig，响应包含 Service 类型、身份、完整依赖对象、当前全局 revision 和当前 Service 规范化 config_hash。Kafka Consumer 身份、TDengine 连接、宽表 Schema/持久化批次策略的无损重配置必须先保证已有队列写入和 ACK 安全；若无法安全热换则返回 RESTART_REQUIRED，保持旧有效消费者与写入状态。
+运行配置来源于当前 Configuration.GetServiceRuntimeConfig，响应包含 Service 类型、身份、完整依赖对象、当前全局 revision 和当前 Service 规范化 config_hash。切换监听 IP/port、设备点表或协议状态之前核实目标接口存在且绑定无冲突；无法同端口安全双占用或控制路由短暂混淆时返回 RESTART_REQUIRED。对现有在途控制按请求级执行和 Fencing 继续给出真实结果。
 
 在任何 Reload 返回结果中，config_revision/config_hash 都指最后成功生效的一份内存配置；CLI 不因 Configuration 数据更新自动向模块推送配置，也不触发 Docker 重启。Configuration 恢复 SQLite 文件后本模块继续用旧生效配置，直到显式 Reload 或独立重新启动。
 
@@ -395,43 +426,24 @@ Config 冷启动不可用则进程不 READY；运行中断联时保留已生效�
 
 # 13. 指标与诊断
 
-Kafka Lag、Consumer ACK、TDengine 成功/失败行数、点/s、宽表行/s、批大小/延迟、队列水位、重试/拒绝、查询 P95/P99 和物理磁盘容量。
+协议连接/断链、单设备最新样本年龄、非法地址、字序/类型异常、控制写拒绝、目标更新结果、工业请求与执行延迟、租约数量。
 
 Common Info 仅含稳定进程身份字段，Status 只反映已经生效的配置摘要和正在执行的真实 Task；最近 Reload 的结果不改变 Info 的静态身份或已存在的可靠业务记录。失败事件包含可定位对象、业务阶段、请求/样本 ID、时间和原因，不输出第三方授权/秘密或隐藏的配置数据库内部 SQL。
 
-# 14. Quality、写入 ACK 与重放恢复
+# 14. 核心技术与数据契约
 
-## 14.1 Quality 与 NULL
+## 14.1 单一字段权威
 
-<p class="table-caption">表 10-2 质量编码</p>
+Gateway 管理的当前字段存储是协议适配器的统一数据来源；gRPC 更新不要求 Server 运行，Protocol Server 启动时装载最新内存值；Server 库自有数据区若无法共享，则必须在每个已成功字段更新后同步到库的数据存储接口。**同一个变量的完整解码值不可撕裂；不同变量没有批量事务保证。** 租约授权在逐项写入前按整批预检，预检失败不允许任何字段更新；租约本身不提供跨变量原子提交。
 
-| 编码 | 含义 |
-|---|---|
-| 00 | 未采集；值必须 NULL |
-| 01 | GOOD |
-| 10 | BAD |
-| 11 | UNCERTAIN |
+## 14.2 写入事件及映射语义
 
-测点值可 NULL；Quality 原样按上游，不从值推断；未采集与采集失败区分。Schema 规范排序后，每字节低位至高位依次四点，未用位补零。500 点为 125 字节。四点 GOOD/BAD/UNCERTAIN/未采集为 0x39。查询/导出按同一映射解码。所有等级采用同一规则，物理列仅一个 quality VARBINARY，禁止用逐点额外质量列代替。
+实际工业协议客户端的每次合法写请求都作为独立事件；同值重复写不合并。gRPC 注入不是工业协议写事件。映射仅限当前 Server 对应设备，捕获时固定映射修订版本。无映射写入完全交给协议库处理。Modbus FC15/FC16 的一次合法请求如跨越多个映射控制点，**按各点独立更新及转发**：每个被映射点捕获一个事件并尝试一次 Commander 提交，不提供这些控制点之间的原子性，也不保证 Commander 全部受理。不得将 FC15/FC16 的协议响应解释为现场多命令原子成功。IEC 104 Select 不得作为实际 Execute 控制重复下发；协议细节按第 10.2 节 Task 处理、第 14 章控制捕获及 Core 各协议接口契约共同约束；不得把 Select 当作 Execute。
 
-## 14.2 写入与确认
+## 14.3 转发与失效边界
 
-完整设备行按 ts 覆盖，相同键相同内容重放无额外物理行；同键不同内容后到（同 Partition 较大 offset）优先。不得部分列更新；多采集 Task 或 Producer 不得同时产生同一设备时刻的分片记录。NULL 必须覆盖原非空值，目标版本未通过该验证前不得上线。不得按时间重排同一主键的写入；同批相同目标键按 offset 保留最后值，确认范围覆盖真实已安全完成的记录。跨表部分成功若无法精确归属，整组重试，且不得让后续同设备数据越过 UNKNOWN。
+Gateway 使用有界进程内队列向 Commander 尽力交付，不设置持久化事件日志或恢复调度器。队列拥塞、ACK 后进程崩溃、Commander 失联都可能导致已经协议 ACK 的写入没有变成真实控制。已经发出但未收到权威结果的提交为 UNKNOWN，禁止盲目重试；由 Commander 明确在执行前拒绝（`INVALID_ARGUMENT`、`PERMISSION_DENIED`、`UNAUTHENTICATED`、`FAILED_PRECONDITION`、`NOT_FOUND`、`OUT_OF_RANGE`、`UNIMPLEMENTED`）为 REJECTED。`UNAVAILABLE`、`DEADLINE_EXCEEDED`、`CANCELLED`、`INTERNAL`、`ABORTED`、`RESOURCE_EXHAUSTED` 不足以证明未执行，仍为 UNKNOWN。明确拒绝使该设备修订号缓存失效；UNKNOWN 不失效缓存，不自动重试。事件转发记录仅供本进程诊断和指标，Commander 仍是现场命令结果与审计权威。**严禁将尽力交付描述为可靠一次或恰好一次控制。**
 
-正常路径不执行逐点哈希、写前 SELECT 或写后全量回读。STMT2 列式绑定完整列，优先同物理 Schema 多子表一次调用；连接内有界 Statement 缓存，按实际驱动能力复用，失效后关闭并重建。不同 Schema 独立 statement，连接及 SQL 并发限额。若不支持多表复用，先验证可行性并报告性能影响，不宣称已实现。数据库写入明确成功且可靠性验证通过后才确认 Kafka offset；只提交当前有效 assignment 代际的连续前缀。写超时不代表 I/O 终结，保留执行 lease、连接、记录及冲突保护直到安全结束；重试不得与旧操作竞争。
+## 14.4 数据模型与生效约束
 
-## 14.3 故障和覆盖顺序
-
-<p class="table-caption">表 10-3 异常裁决</p>
-
-| 异常 | 行为 |
-|---|---|
-| 非法 Record、未知测点、身份冲突、Schema 超限 | 阻断受影响 Partition，告警，不提交 |
-| Configuration 暂不可用 | 可信缓存可继续；未知版本暂停并退避获取 |
-| DDL/数据库暂不可用 | 有界退避，缓冲背压 |
-| 明确写失败 | 安全结束后重试未确认批 |
-| UNKNOWN 或部分成功 | 不确认未证明的 Offset；等待 I/O 安全结束，再重放 |
-| commit 失败/进程崩溃 | 由 broker 已提交位置恢复，原生覆盖；禁止越过未确认缺口 |
-| 撤销分区 | fence 旧代际；旧写入安全结束或可信隔离后恢复 |
-
-恢复时先记录 broker 已提交位置和开始时末端 offset，旧 I/O 必须安全结束或可信隔离。按 offset 有序重放至恢复边界并提交连续前缀；期间可能暂时覆盖较新未提交值，受影响场站历史查询、聚合、导出、备份返回 UNAVAILABLE，直至恢复边界确认提交。例：提交 next=10，10/11 同 ts，11 已写未提交，重放10、11最终为11，期间查询关闭。正常查询不承诺未确认数据最终状态。禁止手工回退正常消费组，历史重建另行授权并隔离目标。不宣称跨系统 exactly-once；跨进程旧 I/O 无法隔离是生产阻断，任何不能隔离跨进程旧 I/O 的情形不得报告已安全完成恢复。
+一个 `server_id` 只能绑定一个实际 `device_id`，同一服务域一个设备不能绑定两个 Server；公共设备实例的连接 endpoint 与 Gateway Server 的 listen 分离。对协议适配器不能实现请求级事件、读写来源隔离或合法地址映射的实例，禁止声明对应的控制映射已受支持。未提供确定性行为的能力必须在 GetCapabilities 中标为不支持。

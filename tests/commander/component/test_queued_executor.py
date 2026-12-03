@@ -359,7 +359,11 @@ async def test_admission_cancel_after_t1_settles_interrupted_without_field_write
 
 
 async def test_repeated_submission_executes_twice_per_rr02(control) -> None:
-    """RR-02：相同请求重复提交是两个独立请求，现场执行两次，不去重。"""
+    """RR-02（v1_68 裁定语义）：不同 request_id 的重复提交是独立请求，现场执行两次。
+
+    同 caller_id+request_id 且内容相同的重试按幂等身份返回已受理结果、不二次执行；
+    内容不同必须冲突拒绝——见下方同身份用例。
+    """
     session = FakeSession()
     executor = build_executor(control, {"WT01": session})
     specs = [make_spec()]
@@ -372,6 +376,41 @@ async def test_repeated_submission_executes_twice_per_rr02(control) -> None:
     assert first[0].request_id != replay[0].request_id
     assert tuple(c.command_id for c in replay) != tuple(c.command_id for c in first)
     assert session.one_calls == ["setpoint", "setpoint"]
+
+
+async def test_same_caller_request_id_retry_returns_accepted_without_second_execution(
+    control,
+) -> None:
+    """同 caller_id+request_id 且内容相同的重试幂等返回已受理命令，不二次现场执行。"""
+    session = FakeSession()
+    executor = build_executor(control, {"WT01": session})
+    request_id = f"req-qe-{uuid4().hex}"
+    specs = [make_spec()]
+    first = await executor.accept(specs, request_id=request_id, caller_id="op")
+    replay = await executor.accept(specs, request_id=request_id, caller_id="op")
+    try:
+        await _drain(executor, first)
+    finally:
+        await executor.close()
+    assert tuple(c.command_id for c in replay) == tuple(c.command_id for c in first)
+    assert replay[0].request_id == first[0].request_id
+    assert session.one_calls == ["setpoint"]
+
+
+async def test_same_request_id_with_different_content_is_conflict(control) -> None:
+    """同 caller_id+request_id 但规范化内容不同必须冲突拒绝。"""
+    session = FakeSession()
+    executor = build_executor(control, {"WT01": session})
+    request_id = f"req-qe-{uuid4().hex}"
+    await executor.accept([make_spec("p1")], request_id=request_id, caller_id="op")
+    try:
+        with pytest.raises(
+            FileExistsError, match="request_id already belongs to different commands",
+        ):
+            await executor.accept([make_spec("p2")], request_id=request_id, caller_id="op")
+    finally:
+        await executor.close()
+    assert session.one_calls == []
 
 
 async def test_close_keeps_hanging_native_workers_blocked(control) -> None:

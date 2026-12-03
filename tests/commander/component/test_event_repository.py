@@ -179,7 +179,11 @@ def test_recovery_survives_process_restart_with_real_reopen(tmp_path: Path) -> N
 
 
 def test_each_submission_creates_fresh_request_per_rr02(repo: EventRepository) -> None:
-    """RR-02：重复提交是新请求；服务端不接受、不依赖调用方幂等编号。"""
+    """RR-02（v1_68 裁定语义）：显式提交新 request_id 即独立控制请求，重新准入、审计并执行。
+
+    服务端幂等身份是 (caller_id, request_id, 规范化内容指纹)；同身份重试的幂等
+    返回与异内容冲突见 test_queued_executor 同身份用例，仓储层以指纹冲突拒绝兜底。
+    """
     specs = [_spec()]
     first = seed_accept(repo, specs, caller_id="op")
     second = seed_accept(repo, specs, caller_id="op")

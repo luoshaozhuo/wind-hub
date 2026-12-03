@@ -1,6 +1,6 @@
 <h1 class="title">Configuration Service 软件设计</h1>
 
-<p class="subtitle">v1_33 · 20261201 · 20261127 实现契约与验收状态校核</p>
+<p class="subtitle">v1_36 · 20261203 · 20261127 实现契约与验收状态校核</p>
 
 <style>
 body {
@@ -343,6 +343,29 @@ Configuration Service 是结构化 SQLite 配置数据的唯一持久权威，**
 | 数据库恢复 | CLI/运维 | UR-04 | 原子替换并重新开放新数据库访问 | 旧 DB 仍可用或明确不可用 |
 | 查询运行健康 | CLI/监控 | UR-01 | 返回真实 gRPC/SQLite 健康和指标 | 诊断失败来源 |
 
+## 4.1 细化设计用例与验收契约
+
+本节业务用例是正式测试分母来源，不以当前已有测试文件决定覆盖范围。每个用例必须建立至少一条可执行且可观察的测试用例映射；正常、异常、边界及必要重启分支按总体设计第 9 章的二维范围/目标分类。性能/可靠性首先确定可复现实测工况与安全不变量；能力测量有效可报告 MEASURED，只有已有正式目标时才评价 TARGET_PASS/FAIL。
+
+<p class="table-caption">表 4-1 业务用例及测试用例追溯与验收条件</p>
+
+| UC | TC | 行为与约束 | 前置及输入 | 执行事件 | 拒绝/异常分支 | 观测与验收 | 环境前置 | 范围/目标 | pytest nodeid |
+|---|---|---|---|---|---|---|---|---|---|
+| CFG-UC-001 | CFG-TC-001-01 | SQLite Seed 与 Schema | 发行 seed、FK 与 View | 从发行 Seed 创建数据库，检查 schema/version/FK/View | 缺失种子、错误版本或悬空引用不得 READY | 所有表和 View 可查询、FK check 与 checksum 正确 | 隔离环境、固定 DTO；真实外部依赖按测试需要声明 | `module`/`functional` | 待真实收集与断言核验 |
+| CFG-UC-002 | CFG-TC-002-01 | 资源 CRUD 与修订冲突 | 合法修改、过期 revision | 调用 CRUD/CAS，模拟过期 revision、坏资源和并发写 | 非法批次必须整事务回滚，CAS 冲突明确报告 | 数据库 revision 单调推进且结果可复查 | 隔离环境、固定 DTO；真实外部依赖按测试需要声明 | `module`/`functional` | 待真实收集与断言核验 |
+| CFG-UC-003 | CFG-TC-003-01 | 服务运行配置组装 | Farm/Service/Task | 并发改写 Farm/Task、读取结构化 Runtime DTO | 不能返回跨不同事务混合的 Task/PointTable | 配置引用闭合，重复读取相同 revision 具有相同 hash | 隔离环境、固定 DTO；真实外部依赖按测试需要声明 | `module`/`functional` | 待真实收集与断言核验 |
+| CFG-UC-004 | CFG-TC-004-01 | 管理员鉴权 | 无令牌、错令牌、合法令牌 | 以无 token、错误 token、管理员 token 调用写 RPC | 业务只读 token 不允许更新或恢复数据库 | 返回码和 SQLite 前后内容证明无越权写 | 隔离环境、固定 DTO；真实外部依赖按测试需要声明 | `module`/`functional` | 待真实收集与断言核验 |
+| CFG-UC-005 | CFG-TC-005-01 | 备份恢复 | 文件校验、schema 不兼容；故障注入持续时间和恢复观察时长按用例配置并留存实测值（不预设任意 SLA） | 导出 SQLite、损坏备份后尝试恢复，再恢复合法文件；记录故障注入起止时刻、检测时间、恢复时间与故障前中后数据 | 坏 SHA/版本/中断不得替换活动数据库 | 读回完整性、事务、原 DB 保留和不自动 Reload；按用例适用的完整性、控制安全或资源释放不变量验收，恢复耗时形成基线 | 隔离环境、固定 DTO；真实外部依赖按测试需要声明 | `module`/`reliability` | 待真实收集与断言核验 |
+| CFG-UC-006 | CFG-TC-006-01 | 冷启动与配置断连 | 不可达/损坏配置 | 在配置服务不可达、Seed 缺失场景分别冷启动 | Configuration 不可 READY 时不得声称配置有效 | Common 状态与独立 SQLite 检查一致 | 隔离环境、固定 DTO；真实外部依赖按测试需要声明 | `module`/`functional` | 待真实收集与断言核验 |
+| CFG-UC-007 | CFG-TC-007-01 | 仅 Common 服务边界 | Service Discovery/Reload 业务方法请求 | 枚举已注册 RPC 并请求非法业务方法 | 不得注册或执行业务 Reload | 只暴露设计允许的 Common/Config 接口；复核执行事件对应的实际状态和数据 | 隔离环境、固定 DTO；真实外部依赖按测试需要声明 | `module`/`functional` | 待真实收集与断言核验 |
+| CFG-UC-008 | CFG-TC-008-01 | 恢复不主动通知业务 | 有效备份与事件接收端 | Restore 后检查 Configuration 自身通知、配置修订和 RPC 响应 | 不得自动派发 Reload 或发布业务生效通知 | 恢复后数据库可查询；本进程没有业务 Reload 调度/推送事件；与业务服务的实际生效隔离另由 XMOD-UC-002 测试 | 独立 Configuration、SQLite 与可观测事件端点 | `module`/`functional` | 待真实收集与断言核验 |
+| CFG-UC-009 | CFG-TC-009-01 | 管理读取及数据库导出鉴权 | 管理令牌缺失/错误/有效、业务只读令牌 | 分别调用 GetDatabaseInfo、CheckDatabase、ExportDatabase 和受保护的管理资源读取 API | 无管理员授权时应拒绝管理数据访问和导出，不泄露数据库内容；业务 RuntimeConfig 只读按独立身份契约允许 | gRPC 错误码、导出流零数据、审计记录与实际 SQLite 不变；验证管理权限与业务只读权限隔离 | Configuration 独立环境、Bearer 身份配置和隔离数据库 | `module`/`functional` | MISSING；需收集并核验具体实现 |
+
+测试项在收集与审查完整断言前计为**尚未映射**，不能以文件名相似证明覆盖。针对性能项记录实际负载、时窗、吞吐、P95/P99、积压、资源与恢复曲线，能力测量有效与目标达标分别裁决。
+
+
+业务用例既允许由多个单元断言证明内部算法，也必须有模块级实际行为证据。涉及两模块或完整源至终点的验证应分别由跨模块和全链路测试矩阵独立承担，不得用内部 Mock 取代工业真实读回。
+
 # 5. 逻辑视图
 
 ```mermaid
@@ -381,9 +404,9 @@ Configuration 是独立 Docker/Compose Project 的服务，**不由 CLI 启动�
 
 ## 9.1 Common（UR-01）
 
-Configuration 作为公共 gRPC 服务，按 Contracts v1_52 实现 `CommonService.GetServiceInfo`、`GetServiceStatus`、`GetCapabilities`、`GetMetrics`、`GetEvents`、`Diagnose`。GetServiceInfo 的静态身份与构建字段是 service_id、process_role=configuration、software_version、contract_version、started_at、runtime_instance_id；GetServiceStatus 报告 SQLite 数据库可用性、真实 RuntimeState、依赖状态和观测时间。
+Configuration 作为公共 gRPC 服务，按 Contracts 设计 v1_56 实现 `CommonService.GetServiceInfo`、`GetServiceStatus`、`GetCapabilities`、`GetMetrics`、`GetEvents`、`Diagnose`。GetServiceInfo 的静态身份与构建字段是 service_id、process_role=configuration、software_version、contract_version、started_at、runtime_instance_id；GetServiceStatus 报告 SQLite 数据库可用性、真实 RuntimeState、依赖状态和观测时间。
 
-Configuration **不注册** `ServiceConfigControl.ReloadConfig`，。自身没有多份运行配置快照或应用层 View 查询缓存。其 Common status 中业务 Reload 相关字段保持 NONE/空值，不承诺配置同步或自动应用结果。
+Configuration **不注册** `ServiceConfigControl.ReloadConfig`，自身没有多份运行配置快照或应用层 View 查询缓存。其 Common status 中业务 Reload 相关字段保持 NONE/空值，不承诺配置同步或自动应用结果。
 
 ## 9.2 业务运行配置查询（UR-02）
 
@@ -592,7 +615,7 @@ erDiagram
 
 ## 15.9 Views：业务查询投影
 
-17 个 View 只读，Service 主视图保证一 Service 一行，Task、存储关联、设备和点表由明细 View 查询后由 Configuration 在**同一 SQLite 读事务**装配完整运行配置；任何外部 CRUD 都只能操作源表，不能直接更新 View。具体清单和 SQL 定义见本章的 View 小节。
+17 个 View 只读，Service 主视图保证一 Service 一行，Task、存储关联、设备和点表由明细 View 查询后由 Configuration 在**同一 SQLite 读事务**装配完整运行配置；任何外部 CRUD 都只能操作源表，不能直接更新 View。17 个 View 的完整清单和 SQL 定义由第 15.17 节统一规定。
 
 ## 15.10 约束与索引
 
@@ -1741,3 +1764,6 @@ CREATE TRIGGER task_gateway_scope_update
 
 ```
 
+
+
+**Gateway 角色归属约束**：`serv_gateway` 与 `task_gateway` 记录 Service/Task/Device 及其监听地址，不另外引入内容重复、可能漂移的 `G1/G2` 角色列。G1/G2 角色由正式 `deploy/compose.yaml` 的服务实例标识（`G1_SERVICE_ID`、`G2_SERVICE_ID`）及各自独占的 `plant_control`、`device_field` 外部工业网络绑定确定：两标识不得相同，每个 Task 的 `gateway_id` 必须关联对应 Service，监听 IP 必须归属于该角色工业网络，交叉角色配置必须在启动前被拒绝。Configuration 的数据库 FK/一致性校验负责服务、Task、Farm、设备引用闭合；只有部署/CLI 可见工业网络和服务身份，应由其负责最终 G1/G2 角色校验，不能要求仅有 SQLite 的 Configuration 自行判断现场网络。正式 DEP-UC-002、DEP-UC-004 必须负向验证角色交换、错网段、同标识和非法 Task 绑定。设计不增加冗余角色字段，也不宣称现行 Schema 已含角色。

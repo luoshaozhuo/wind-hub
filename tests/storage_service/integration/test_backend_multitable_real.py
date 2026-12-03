@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import threading
 import uuid
@@ -17,7 +18,7 @@ from typing import Any
 
 import pytest
 
-from storage_service.application.config import StorageConfig, load_storage_config
+from storage_service.application.config import StorageConfig
 from storage_service.application.ingestion_contract import IngestionBlockedError, KafkaRecord
 from storage_service.application.metrics import StorageRuntimeMetrics
 from storage_service.application.offsets import PartitionOffsets
@@ -30,8 +31,8 @@ from storage_service.domain.wide_schema import PhysicalPoint, WideSchema
 from storage_service.infrastructure.adapters.outbound.metadata_store import MetadataStore
 from storage_service.infrastructure.adapters.outbound.tdengine_backend import TDengineBackend
 from tests.fixtures.services.r5_stack import R5Stack, docker_available, down_stack, up_stack
+from tests.storage_service.config_factory import build_storage_config
 
-ROOT = Path(__file__).resolve().parents[3]
 POINT_COUNT = 500
 DEVICE_TYPE = "wind_turbine"
 CACHE_LIMIT = 32
@@ -191,8 +192,7 @@ def _schema(
     level: WideDataLevel = WideDataLevel.PROTOCOL,
 ) -> WideSchema:
     return WideSchema.build(
-        point_table_id=f"pt_{name}_{suffix}",
-        point_table_version="1.0.0",
+        point_table_id="pt_" + hashlib.sha256(f"{name}_{suffix}".encode()).hexdigest(),
         data_level=level,
         points=tuple(PhysicalPoint(f"p{index:03d}", "DOUBLE") for index in range(POINT_COUNT)),
         max_row_bytes=65536,
@@ -259,9 +259,7 @@ async def _environment(
     connections: int = 1,
     write_timeout_ms: int = 10_000,
 ) -> AsyncIterator[_Environment, None]:
-    base = load_storage_config(
-        (ROOT / "configs/services/service_storage-main_v2.0.0.yaml").read_bytes()
-    )
+    base = build_storage_config()
     ingestion = base.tdengine.ingestion.model_copy(
         update={"writer_count": connections, "write_timeout_ms": write_timeout_ms}
     )

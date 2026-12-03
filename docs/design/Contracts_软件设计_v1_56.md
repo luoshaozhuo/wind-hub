@@ -1,6 +1,6 @@
 <h1 class="title">Contracts 软件设计</h1>
 
-<p class="subtitle">v1_53 · 20261201 · 宽表重构设计 · 20261127 实现状态与验收边界勘误</p>
+<p class="subtitle">v1_56 · 20261203 · 宽表重构设计 · 20261127 实现状态与验收边界勘误</p>
 
 <style>
 body {
@@ -165,6 +165,7 @@ pre code {
 11. [配置、运行和工业控制状态的独立边界](#11-配置运行和工业控制状态的独立边界)
 12. [兼容性、接口判据与安全](#12-兼容性接口判据与安全)
 
+13. [细化业务设计用例与验收](#13-细化业务设计用例与验收)
 ---
 
 # 1. 文档约定
@@ -846,6 +847,7 @@ Storage 由 `serv_storage_farm` 关联多个 Farm，不增加 `task_storage`。�
 配置在 Configuration 提交成功，只表示期望数据持久化；业务 Reload 成功才是生效；Docker 容器 Running 只表示进程存在；Common READY 表示业务依赖实际就绪；Command APPLIED 表示真实执行完成。各字段必须在 UI/CLI、RPC 与日志中分别表达，不允许用统一“success”折叠这五个不同事实。
 
 ```mermaid
+%%{init: {"sequence": {"useMaxWidth": true}}}%%
 sequenceDiagram
   participant CLI
   participant C as Configuration
@@ -869,3 +871,25 @@ sequenceDiagram
 更新 Protobuf 应确保正式字段号、枚举值和对外 RPC 唯一，禁止复用已删除的字段号 4、5；所有现存业务调用按同一结构识别错误，不能保留同名不同语义的配置接口。服务间不使用 mTLS 的旧配置版本机制，网络安全依赖于容器网络隔离和业务控制的安全校验；如果现场要求额外身份认证，须有明确独立安全设计，不能在本契约中假设既有口令/证书仍然有效。
 
 契约验证覆盖：一次查询的一致性、同 hash UNCHANGED、失败保留原有效配置、不可热换 RESTART_REQUIRED、Info 身份稳定、Status 实际就绪、跨 Farm 拒绝、数据等级和质量对齐、Sink 可靠 ACK、Storage 真实持久化、Commander 控制请求级最终结果、数据库恢复不 Reload。
+
+# 13. 细化业务设计用例与验收
+
+本表是正式测试覆盖分母的设计来源。每项至少有一个有效、可观察的测试映射；测试分类和环境约束依照总体设计第 9 章。不得由既有测试反向定义业务需求；性能与可靠性先实测建立负载、持续时间和能力基线；不强制预置未经实测验证的资源/时延阈值，安全不变量仍强制执行。
+
+<p class="table-caption">表 13-1 业务用例及测试用例追溯与验收条件</p>
+
+| 设计 UC | 关联 TC | 需求行为 | 前置/输入 | 执行事件 | 拒绝/异常分支 | 可观察验收谓词 | 环境前置 | 范围/目标 | 现有 pytest nodeid |
+|---|---|---|---|---|---|---|---|---|---|
+| CTR-UC-001 | CTR-TC-001-01 | Proto/生成物一致性 | 冻结源与生成文件 | 重生成 Protobuf Python 文件，与冻结 Proto 按字段号/服务名逐项比对 | 任何字段号复用、生成物漂移或接口缺失都必须 FAIL | 生成源码与正式 Proto 的字段号、枚举、RPC 完全一致 | 隔离服务及固定配置；外部依赖按实际测试类型标记 | `module`/`functional` | 待 pytest 收集核实；未验证不得计覆盖 |
+| CTR-UC-002 | CTR-TC-002-01 | DTO 序列化 | 边界/非法输入 | 编码再解码边界标量、时间戳、质量枚举和无效 oneof | 未知类型、溢出、缺失必填身份拒绝，不隐式更改精度 | 原始值与解码值在契约允许范围内完全等价 | 隔离服务及固定配置；外部依赖按实际测试类型标记 | `module`/`functional` | 待 pytest 收集核实；未验证不得计覆盖 |
+| CTR-UC-003 | CTR-TC-003-01 | Common 查询 | 运行态/故障态 | 在 READY、DEGRADED、STOPPED 运行状态查询 Common | 服务依赖失联不能仍报告 READY | RPC 返回状态与依赖真实观测一致 | 隔离服务及固定配置；外部依赖按实际测试类型标记 | `module`/`functional` | 待 pytest 收集核实；未验证不得计覆盖 |
+| CTR-UC-004 | CTR-TC-004-01 | 配置获取 | 引用及类型 | 在同一配置 revision 下发 GetServiceRuntimeConfig 并并发改写源表 | 不得返回跨事务混合的 Service/Task/PointTable | 关联引用闭合且 config_hash 可稳定重算 | 隔离服务及固定配置；外部依赖按实际测试类型标记 | `module`/`functional` | 待 pytest 收集核实；未验证不得计覆盖 |
+| CTR-UC-005 | CTR-TC-005-01 | 命令结果 | ACK/执行结果 | 提交控制并分别获取 ACK、执行终局和独立物理回读 | 仅有 ACK 不得显示物理成功，超时不能被当成功 | 请求、命令、执行、物理反馈状态区分明确 | 隔离服务及固定配置；外部依赖按实际测试类型标记 | `module`/`functional` | 待 pytest 收集核实；未验证不得计覆盖 |
+| CTR-UC-006 | CTR-TC-006-01 | Reload 契约 | 服务配置修订与四类结果 | 发起 ReloadConfig 并检查 revision/hash 与状态 | 拒绝不存在服务与非法 revision，不产生部分生效 | 响应结果、持久配置和运行态一致 | 隔离运行配置；必要真实依赖在执行前声明 | `module`/`functional` | 待 pytest 收集核实；未验证不得计覆盖 |
+| CTR-UC-007 | CTR-TC-007-01 | UpdateResources CAS 与幂等 | 同资源版本、重复 request_id、过期 expected_revision | 提交更新和重复提交 | 过期修改必须冲突拒绝，重复同请求无重复写 | revision 只按有效写入推进 | 隔离运行配置；必要真实依赖在执行前声明 | `module`/`functional` | 待 pytest 收集核实；未验证不得计覆盖 |
+| CTR-UC-008 | CTR-TC-008-01 | 数据库备份/恢复流契约 | header、SHA-256、分块数据和破损文件；故障注入持续时间和恢复观察时长按用例配置并留存实测值（不预设任意 SLA） | 上传/下载完整或截断流；记录故障注入起止时刻、检测时间、恢复时间与故障前中后数据 | 摘要错误或中断不得标 restored=true | 完整文件可验证，坏文件不替换活动数据库；按用例适用的完整性、控制安全或资源释放不变量验收，恢复耗时形成基线 | 隔离运行配置；必要真实依赖在执行前声明 | `module`/`reliability` | 待 pytest 收集核实；未验证不得计覆盖 |
+| CTR-UC-009 | CTR-TC-009-01 | 管理员 Bearer 权限契约 | 合法/缺失/错误 token | 调用管理员 CRUD/备份 API | 拒绝未授权，业务只读身份不能升级权限 | gRPC 状态及持久数据无未授权变更 | 隔离运行配置；必要真实依赖在执行前声明 | `module`/`functional` | 待 pytest 收集核实；未验证不得计覆盖 |
+| CTR-UC-010 | CTR-TC-010-01 | 分页 token 校验 | 合法分页、伪造/过期 token | 跨页查询与篡改 token | 非法 token 必须明确拒绝 | 无遗漏、无重复与权限穿透 | 隔离运行配置；必要真实依赖在执行前声明 | `module`/`functional` | 待 pytest 收集核实；未验证不得计覆盖 |
+
+说明：这里定义正式设计用例与唯一 TC 身份；nodeid 一栏列为**未验证缺口**，不能把 ID 存在视为测试实现通过。每条 TC 需补独立正向/拒绝分支断言，收集成功后再绑定准确参数化 nodeid。
+

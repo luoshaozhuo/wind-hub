@@ -35,7 +35,8 @@ pytestmark = [
     pytest.mark.system,
     pytest.mark.real_service,
     pytest.mark.iec104,
-    pytest.mark.timeout,
+    # 专题"超时语义"标记：显式 None 避开 pytest-timeout 同名 marker 冲突。
+    pytest.mark.timeout(None),
 ]
 
 

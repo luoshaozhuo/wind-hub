@@ -164,6 +164,15 @@ def _configuration_ready(config: Path | None, selected: list[str]) -> None:
             "gateway-g1": "plant_control",
             "gateway-g2": "device_field",
         }
+        if all(name in services_config for name in gateway_networks):
+            gateway_ids = [
+                services_config[name]["environment"]["SERVICE_ID"]
+                for name in gateway_networks
+            ]
+            if not all(isinstance(value, str) and value.strip() for value in gateway_ids):
+                raise ValueError("Gateway Service ID is missing")
+            if len(set(gateway_ids)) != len(gateway_ids):
+                raise ValueError("G1 and G2 must use distinct Service IDs")
         identities: list[tuple[str, int, str]] = []
         for name in selected:
             environment = services_config[name]["environment"]
@@ -210,6 +219,15 @@ def _configuration_ready(config: Path | None, selected: list[str]) -> None:
                         network_name, {}
                     )
                     industrial_ip = network.get("ipv4_address")
+                    opposite_network = next(
+                        value for name, value in gateway_networks.items()
+                        if name != service_name
+                    )
+                    if opposite_network in services_config[service_name].get("networks", {}):
+                        raise ValueError(
+                            f"{service_id}: Gateway role cannot attach to "
+                            f"{opposite_network}"
+                        )
                     if not isinstance(industrial_ip, str) or not industrial_ip:
                         raise ValueError(
                             f"{service_id}: missing {network_name} industrial address"

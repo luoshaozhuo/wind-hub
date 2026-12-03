@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import time
 from collections.abc import Coroutine, Sequence
-from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
 
@@ -13,7 +12,6 @@ import pytest
 from aiokafka import TopicPartition
 from aiokafka.errors import KafkaConnectionError
 
-from storage_service.application.config import load_storage_config
 from storage_service.application.ingestion_contract import (
     IngestionBlockedError,
     KafkaRecord,
@@ -28,8 +26,8 @@ from storage_service.infrastructure.adapters.outbound.kafka_consumer import (
 from storage_service.infrastructure.adapters.outbound.tdengine_backend import (
     TDengineSchemaConflictError,
 )
+from tests.storage_service.config_factory import build_storage_config
 
-ROOT = Path(__file__).resolve().parents[3]
 TOPIC = "windhub-history"
 pytestmark = pytest.mark.unit
 
@@ -154,9 +152,7 @@ def _build(
     retry: dict[str, int] | None = None,
     commit_timeout_ms: int | None = None,
 ) -> KafkaStorageConsumer:
-    config = load_storage_config(
-        (ROOT / "configs/services/service_storage-main_v2.0.0.yaml").read_bytes()
-    )
+    config = build_storage_config()
     if retry is not None:
         config = config.model_copy(update={"retry": config.retry.model_copy(update=retry)})
     if commit_timeout_ms is not None:
@@ -1275,9 +1271,7 @@ async def test_run_applies_row_backpressure_while_writer_is_blocked(
 
 def test_storage_shutdown_drain_deadline_is_bounded() -> None:
     """Graceful stop timeout is a validated service contract, not a magic 10s."""
-    config = load_storage_config(
-        (ROOT / "configs/services/service_storage-main_v2.0.0.yaml").read_bytes()
-    )
+    config = build_storage_config()
     assert config.kafka.shutdown_drain_timeout_ms == 120000
     values = config.kafka.model_dump()
     values["shutdown_drain_timeout_ms"] = 0

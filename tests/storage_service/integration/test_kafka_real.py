@@ -13,15 +13,14 @@ import pytest
 from aiokafka import AIOKafkaProducer, TopicPartition
 from aiokafka.admin import AIOKafkaAdminClient, NewTopic
 
-from storage_service.application.config import load_storage_config
 from storage_service.application.ingestion_contract import KafkaRecord
 from storage_service.application.metrics import StorageRuntimeMetrics
 from storage_service.application.offsets import PartitionOffsets
 from storage_service.infrastructure.adapters.outbound.kafka_consumer import KafkaStorageConsumer
 from storage_service.infrastructure.adapters.outbound.metadata_store import MetadataStore
 from tests.fixtures.services import r5_stack
+from tests.storage_service.config_factory import build_storage_config
 
-ROOT = Path(__file__).resolve().parents[3]
 pytestmark = [
     pytest.mark.integration,
     pytest.mark.real_service,
@@ -102,9 +101,7 @@ async def test_commit_timeout_replay_restart_and_rebalance_recovery(tmp_path: Pa
         await admin.create_topics([NewTopic(name=topic, num_partitions=1, replication_factor=1)])
         await producer.start()
         await producer.send_and_wait(topic, b'{"record":0}', key=b"farm:collector:device")
-        base = load_storage_config(
-            (ROOT / "configs/services/service_storage-main_v2.0.0.yaml").read_bytes()
-        )
+        base = build_storage_config()
         config = base.model_copy(
             update={
                 "kafka": base.kafka.model_copy(

@@ -1,7 +1,8 @@
 """UC-02 集成：真实 CSV→SQLite Reader（iter_records）与异常记录处理。
 
-文件均落真实临时目录，SQLite 索引/排序/取消为生产代码路径；另以仓库真实
-configs/history/demo.csv 与 resolve_history 做基线核对。
+文件均落真实临时目录，SQLite 索引/排序/取消为生产代码路径；另以退役发行
+样例 configs/history/demo.csv 的逐值内嵌副本经 resolve_history 做基线核对
+（configs/ YAML 发行树已随统一 Configuration 设计退役，内容保持不变）。
 """
 
 from __future__ import annotations
@@ -16,8 +17,6 @@ import pytest
 from data_generator.domain.model import GeneratorError
 from data_generator.domain.scenario import resolve_history
 from data_generator.infrastructure.adapters.outbound.csv_history import iter_records
-
-from ..conftest import REPO_CONFIGS
 
 pytestmark = [pytest.mark.integration, pytest.mark.reliability, pytest.mark.invalid_records]
 
@@ -49,8 +48,27 @@ async def _collect(source: Path, start=T0, end=None, **kwargs: Any) -> list[Any]
     return records
 
 
-async def test_shipped_demo_csv_reads_three_records_in_order() -> None:
-    source = resolve_history(REPO_CONFIGS, "history/demo.csv")
+def _demo_csv(tmp_path: Path) -> Path:
+    demo = tmp_path / "history" / "demo.csv"
+    demo.parent.mkdir(parents=True, exist_ok=True)
+    demo.write_text(
+        "\n".join(
+            [
+                "device_id,point_id,source_timestamp,value,quality,record_id",
+                "GW02,a02_dm_pitchangle1,2026-01-01T00:00:00Z,5.5,GOOD,0001",
+                "GW02,a02_dm_pitchangle1,2026-01-01T00:00:01Z,6.0,GOOD,0002",
+                "GW02,a02_dm_pitchangle1,2026-01-01T00:00:02Z,7.5,GOOD,0003",
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    return demo
+
+
+async def test_shipped_demo_csv_reads_three_records_in_order(tmp_path: Path) -> None:
+    _demo_csv(tmp_path)
+    source = resolve_history(tmp_path, "history/demo.csv")
     types = {("GW02", "a02_dm_pitchangle1"): "float32"}
     records = await _collect(
         source,

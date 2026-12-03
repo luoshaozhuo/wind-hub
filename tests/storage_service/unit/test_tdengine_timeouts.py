@@ -9,11 +9,11 @@ from typing import Any, cast
 
 import pytest
 
-from storage_service.application.config import StorageConfig, load_storage_config
+from storage_service.application.config import StorageConfig
 from storage_service.infrastructure.adapters.outbound.metadata_store import MetadataStore
 from storage_service.infrastructure.adapters.outbound.tdengine_backend import TDengineBackend
+from tests.storage_service.config_factory import build_storage_config
 
-ROOT = Path(__file__).resolve().parents[3]
 pytestmark = pytest.mark.unit
 
 
@@ -95,9 +95,7 @@ class _Driver:
 
 
 def _configuration(connections: int) -> StorageConfig:
-    config = load_storage_config(
-        (ROOT / "configs/services/service_storage-main_v2.0.0.yaml").read_bytes()
-    )
+    config = build_storage_config()
     ingestion = config.tdengine.ingestion.model_copy(update={"write_timeout_ms": 100})
     tdengine = config.tdengine.model_copy(
         update={

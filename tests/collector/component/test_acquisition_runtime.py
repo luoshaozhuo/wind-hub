@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 from dataclasses import replace
 from datetime import UTC, datetime
-from pathlib import Path
 from typing import cast
 
 import pytest
@@ -23,31 +22,34 @@ from core.application import (
     ProtocolPort,
     ProtocolSample,
 )
-from core.configuration import (
-    SharedConfigPaths,
-    SharedDocumentLoader,
-    build_shared_snapshot,
-)
 from core.domain import Device, DeviceId, PointTable
+from core.domain.point import Point
+from core.domain.value_objects import ConnectionEndpoint, PointAccess, Protocol
+from tests.support.units import RPM_UNIT
 
 pytestmark = [pytest.mark.component, pytest.mark.mock_service]
-CONFIG = Path(__file__).resolve().parents[3] / "configs"
-
-
 def _device() -> tuple[Device, PointTable, str, str]:
-    shared = SharedDocumentLoader(
-        SharedConfigPaths(
-            CONFIG / "instances",
-            CONFIG / "templates",
-            site_file=CONFIG / "instances" / "site_example_site_v1.1.0.yaml",
-            devices_file=CONFIG / "instances" / "device_farm-a_v1.6.0.yaml",
-        )
-    ).load()
-    snapshot = build_shared_snapshot(shared)
-    device = next(iter(snapshot.site.devices.values()))
-    model = snapshot.device_models[device.device_model_id]
-    table = snapshot.point_tables[model.point_table_id]
-    return device, table, str(model.device_type_id), table.point_table_id
+    # 旧 SharedConfigPaths/SharedDocumentLoader YAML 配置闭包已随统一
+    # Configuration 设计退役；此处按现行 core.domain 契约直接构造等值夹具。
+    table = PointTable(
+        point_table_id="pt_component_v1.0.0",
+        protocol=Protocol(name="modbus"),
+        points={
+            "p1": Point(
+                point_id="p1",
+                business_point_id="bp_p1",
+                source_unit=RPM_UNIT,
+                access=PointAccess.READ,
+            ),
+        },
+    )
+    device = Device(
+        device_id="device_farm-a_1",
+        device_model_id="model_component_v1",
+        endpoint=ConnectionEndpoint(host="127.0.0.1", port=1502),
+        device_group_ids=("group_farm-a",),
+    )
+    return device, table, "device_type_component", table.point_table_id
 
 
 class FakeDriver:
@@ -325,7 +327,7 @@ async def test_device_reconfigure_replaces_only_changed_worker() -> None:
     )
     await runtime.start(plan)
     try:
-        key = str(device.device_id)
+        key = (str(device.device_id), "task-component")
         before = runtime.workers[key]
         await runtime.reconfigure(plan)
         assert runtime.workers[key] is before
@@ -638,8 +640,8 @@ async def test_one_device_factory_failure_does_not_disrupt_other_devices() -> No
     )
     await runtime.start(plan)
     try:
-        assert str(device.device_id) in runtime.workers
-        assert runtime.errors == {"broken": "driver options invalid"}
+        assert (str(device.device_id), "task-component") in runtime.workers
+        assert runtime.errors == {("broken", "task-component"): "driver options invalid"}
     finally:
         await runtime.stop()
 
@@ -725,7 +727,7 @@ async def test_blocked_device_does_not_block_other_incremental_updates() -> None
             0.04,
         )
         failures = await runtime.reconfigure(changed)
-        assert str(device.device_id) in failures
+        assert (str(device.device_id), "task-component") in failures
         assert len(created["second"]) == 2
         gate.set()
         await asyncio.sleep(0.04)
@@ -826,7 +828,7 @@ async def test_failed_device_close_preserves_old_worker_for_retry() -> None:
         0.2,
     )
     await acquisition.start(initial, revision="revision-1")
-    key = str(device.device_id)
+    key = (str(device.device_id), "task-component")
     original = acquisition.workers[key]
     changed = AcquisitionPlan(
         "site",
