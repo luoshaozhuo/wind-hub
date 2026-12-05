@@ -792,7 +792,7 @@ flowchart TD
 
 ### 3.2.3 业务规则
 
-健康只按真实 DB 及 gRPC 能力判定；不得因进程存在而宣称 READY。无配置变更广播或本服务 Reload。
+健康只按真实 DB 及 gRPC 能力判定；不得因进程存在而宣称 READY。UR-01 的 gRPC 服务需求统一包含 `CommonService` 八项接口及 ConfigurationService 专属 RPC，其中 `GetConfig` 返回最后成功加载的本服务引导配置（类型化载荷及版本摘要），不得将 SQLite 业务源表或候选修改冒充为本服务生效配置。`ReloadConfig` 对本服务不执行热加载：必须以 Common 规定的明确不支持语义拒绝，并在 `GetCapabilities` 中如实反映。Configuration 不广播业务配置变化，也不负责 Reload 下游模块。
 
 ### 3.2.4 关键约束
 
@@ -1205,7 +1205,7 @@ Configuration 是独立 Docker/Compose Project 的服务，**不由 CLI 启动�
 | `GetMetrics` | 返回实际采集的指标、单位和统计窗口 |
 | `GetEvents` | 返回实际事件及规范空结果 |
 | `Diagnose` | 有界诊断数据库与通信，不执行管理写入 |
-| `GetConfig` | 仅在能够按公共类型化契约表示实际生效引导配置时提供；否则遵循 Common 不适用语义，不将候选或 SQLite 源表冒充生效配置 |
+| `GetConfig` | 查询本服务最后成功加载的类型化引导配置、`config_revision`、`config_hash`、`config_loaded_at`；不得泄露管理令牌、数据库敏感内容或把当前 SQLite 业务数据伪装为已生效引导配置；无合法生效配置时按 Common 返回 `FAILED_PRECONDITION` |
 | `ReloadConfig` | 本服务不承担业务模块的配置热加载；明确不支持，不注册旧 `ServiceConfigControl` |
 
 Configuration **不注册** `ServiceConfigControl.ReloadConfig`，自身没有多份运行配置快照或应用层 View 查询缓存。其 Common status 中业务 Reload 相关字段保持 NONE/空值，不承诺配置同步或自动应用结果。
