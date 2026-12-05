@@ -1,6 +1,6 @@
 <h1 class="title">wind-hub 容器化部署系统设计</h1>
 
-<p class="subtitle">v1_8 · 20261203</p>
+<p class="subtitle">v2_0 · 20261205</p>
 
 <style>
 body {
@@ -150,20 +150,44 @@ pre code {
 
 ## 目录
 
-1. [文档约定](#1-文档约定)
-2. [设计定位与交付范围](#2-设计定位与交付范围)
-3. [系统需求与交付契约](#3-系统需求与交付契约)
-4. [容器拓扑、生命周期与网络](#4-容器拓扑生命周期与网络)
-5. [目录结构与完整发行物](#5-目录结构与完整发行物)
-6. [单一 Compose 文件及全部模块参数](#6-单一-compose-文件及全部模块参数)
-7. [Ubuntu 裸系统到全系统安装](#7-ubuntu-裸系统到全系统安装)
-8. [运行配置、维护与安全](#8-运行配置维护与安全)
-9. [数据备份、恢复、升级与移除](#9-数据备份恢复升级与移除)
-10. [目录与配置源规范](#10-目录与配置源规范)
-11. [发行完整性与部署验收约束](#11-发行完整性与部署验收约束)
-12. [部署测试用例及可观察验收](#12-部署测试用例及可观察验收)
-
----
+- 1. 文档约定
+  - 1.1. 字体约定
+  - 1.2. 绘图约定
+  - 1.3. 公式约定
+  - 1.4. 代码约定
+- 2. 设计定位与交付范围
+- 3. 系统需求与交付契约
+  - 3.1. 目标和功能
+  - 3.2. 约束
+- 4. 容器拓扑、生命周期与网络
+  - 4.1. 进程与管理边界
+  - 4.2. 全链路拓扑
+  - 4.3. 网络
+- 5. 目录结构与完整发行物
+  - 5.1. deploy/：唯一发布源
+  - 5.2. release/：独立部署交付物
+  - 5.3. 安装后的运行目录
+- 6. 单一 Compose 文件及全部模块参数
+  - 6.1. 设计原则
+  - 6.2. 唯一 compose.yaml
+  - 6.3. 配置清单字段
+- 7. Ubuntu 裸系统到全系统安装
+  - 7.1. 主机调查和准备
+  - 7.2. 从 Ubuntu 官方系统安装 Docker Engine 与 Compose（联网）
+  - 7.3. 完全离线环境
+  - 7.4. 复制 Release 与校验
+  - 7.5. 初始化目录与网络
+  - 7.6. 独立启动 Configuration
+  - 7.7. 启动 internal 中间件或校验 external
+  - 7.8. 手动启动全部业务或选择模块
+  - 7.9. CLI 启动与一键部署
+  - 7.10. 真实验收
+- 8. 运行配置、维护与安全
+- 9. 数据备份、恢复、升级与移除
+- 10. 目录与配置源规范
+- 11. 发行完整性与部署验收约束
+- 12. 测试与验收：部署测试用例及可观察验收
+  - 12.1. 部署源码与构建上下文检查
 
 # 1. 文档约定
 
@@ -295,6 +319,8 @@ Configuration 由运维独立启动和管理；CLI 或手动 Docker/Compose 管�
 ## 3.1 目标和功能
 
 本系统在 Ubuntu Server 裸机上，仅通过 Docker Engine 和 Compose 运行 wind-hub 全部模块；宿主机不安装 Python/Conda。wind-hub 使用**一个统一 OCI 镜像**，根据入口角色分别启动 Configuration、CLI、Collector、Sink、Storage、Commander、Gateway G2/G1、Data Generator 容器。NATS、Kafka、Redis、TDengine 和 DCEMS 属于第三方资源，镜像不包含在 wind-hub 发行包中。
+
+<p class="table-caption">表 3-1 目标和功能</p>
 
 | 编号 | 必须交付 | 验收 |
 |---|---|---|
@@ -688,6 +714,8 @@ volumes:
 
 ## 6.3 配置清单字段
 
+<p class="table-caption">表 6-1 配置清单字段</p>
+
 | 参数 | 来源 | 约束 |
 |---|---|---|
 | `WINDHUB_IMAGE` | `deploy/.env` | 同一个固定的自有镜像 digest |
@@ -850,7 +878,22 @@ Configuration 和 CLI 的 YAML 原样作为各自引导，不由业务模块读�
 
 `deploy/build_release.py` 输出唯一 wind-hub OCI 镜像 tar、固定镜像 digest、生产 Compose、两份引导 YAML、SQLite 初始库、`USAGE.txt`、`manifest.json` 与 `checksums.sha256`；选用 `--ubuntu-packages` 时包含完整的 `ubuntu-debs/` 依赖目录。构建时校验镜像完整摘要并禁止覆盖既有 release。第三方 NATS/Kafka/Redis/TDengine/DCEMS 镜像、现场秘密与许可均不打包。发行物必须可脱离源码仓库部署；验收分别核对 `sha256sum -c checksums.sha256`、单镜像全部角色、真实 Compose 解析、Configuration 初始化和三出口业务状态，不能以 Docker Running 冒充业务验收。
 
-# 12. 部署测试用例及可观察验收
+## 11.1 G1/G2 与 DCEMS 完整交付边界
+
+<p class="table-caption">表 11-1 生产部署及 DCEMS 接入交付核对</p>
+
+| 交付对象 | 必备内容与验证方法 | 不纳入 wind-hub Release 的对象 |
+|---|---|---|
+| wind-hub | 唯一 OCI 镜像、全部可选择业务角色、Configuration/CLI 引导及统一 Compose | 现场 PLC 固件 |
+| 当前配置 | Configuration SQLite 种子、版本及结构完整性校验、Service/Task/PointTable/地址映射 | 历史 YAML 配置仓库 |
+| 工业网络 | G2 的 device_field、G1 的 plant_control，均通过可信 bridge 管理 gRPC | 实际第三方工业设备 |
+| 三出口 | Sink→Redis、Sink→G1 Modbus、Sink→Kafka→Storage→TDengine 真实连通 | 第三方消息中间件镜像 |
+| DCEMS | 固定工业协议输入和控制映射、设备/寄存器身份、采样与控制双向验证 | DCEMS Vendor 镜像、授权密钥和私有数据库 |
+| 全链路证据 | 同源 run_id、三出口读回、DCEMS 真正控制、Commander 请求级结果、DG 物理反馈 | 以 Mock 替代任何正式链路 |
+
+DCEMS 的私有安装与版本管理不由 wind-hub CLI 管理；其输入测点和控制映射的现场可用性需在部署验收中由工业协议真实读写验证。许可证缺失或现场网络不可达时相应用例标记 BLOCKED，不能据此把 wind-hub 的其他独立模块错误裁为失败，也不能将完整闭环判 PASS。
+
+# 12. 测试与验收：部署测试用例及可观察验收
 
 本章遵循总体逻辑架构设计第 9 章的唯一测试制度。脚本参数、打包/文件校验在 `tests/scripts/deployment/` 与 `tests/scripts/release/`；真实系统安装、Compose、配置服务和业务运行验收在 `tests/e2e/deployment/`。不得以脚本 dry-run 或 Mock 容器代替 Ubuntu 裸机安装及真实工业网络验收。
 
