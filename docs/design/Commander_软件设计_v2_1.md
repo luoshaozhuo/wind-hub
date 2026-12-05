@@ -182,110 +182,20 @@ pre code {
 - 3. 软件需求
   - 3.1 原始需求
     - 3.1.1 UR-01 启动服务
-      - 3.1.1.1 基本信息与触发方式
-      - 3.1.1.2 业务流程
-      - 3.1.1.3 业务规则
-      - 3.1.1.4 关键约束
-      - 3.1.1.5 可配置参数
-      - 3.1.1.6 异常及处理
     - 3.1.2 UR-02 正常关闭服务
-      - 3.1.2.1 基本信息与触发方式
-      - 3.1.2.2 业务流程
-      - 3.1.2.3 业务规则
-      - 3.1.2.4 关键约束
-      - 3.1.2.5 可配置参数
-      - 3.1.2.6 异常及处理
     - 3.1.3 UR-03 重启服务
-      - 3.1.3.1 基本信息与触发方式
-      - 3.1.3.2 业务流程
-      - 3.1.3.3 业务规则
-      - 3.1.3.4 关键约束
-      - 3.1.3.5 可配置参数
-      - 3.1.3.6 异常及处理
     - 3.1.4 UR-04 单点控制
-      - 3.1.4.1 基本信息与触发方式
-      - 3.1.4.2 业务流程
-      - 3.1.4.3 业务规则
-      - 3.1.4.4 关键约束
-      - 3.1.4.5 可配置参数
-      - 3.1.4.6 异常及处理
     - 3.1.5 UR-05 批量控制
-      - 3.1.5.1 基本信息与触发方式
-      - 3.1.5.2 业务流程
-      - 3.1.5.3 业务规则
-      - 3.1.5.4 关键约束
-      - 3.1.5.5 可配置参数
-      - 3.1.5.6 异常及处理
     - 3.1.6 UR-06 查询命令结果
-      - 3.1.6.1 基本信息与触发方式
-      - 3.1.6.2 业务流程
-      - 3.1.6.3 业务规则
-      - 3.1.6.4 关键约束
-      - 3.1.6.5 可配置参数
-      - 3.1.6.6 异常及处理
     - 3.1.7 UR-07 查询服务基本信息
-      - 3.1.7.1 基本信息与触发方式
-      - 3.1.7.2 业务流程
-      - 3.1.7.3 业务规则
-      - 3.1.7.4 关键约束
-      - 3.1.7.5 可配置参数
-      - 3.1.7.6 异常及处理
     - 3.1.8 UR-08 查询服务运行状态
-      - 3.1.8.1 基本信息与触发方式
-      - 3.1.8.2 业务流程
-      - 3.1.8.3 业务规则
-      - 3.1.8.4 关键约束
-      - 3.1.8.5 可配置参数
-      - 3.1.8.6 异常及处理
     - 3.1.9 UR-09 查询设备列表
-      - 3.1.9.1 基本信息与触发方式
-      - 3.1.9.2 业务流程
-      - 3.1.9.3 业务规则
-      - 3.1.9.4 关键约束
-      - 3.1.9.5 可配置参数
-      - 3.1.9.6 异常及处理
     - 3.1.10 UR-10 查询设备详情
-      - 3.1.10.1 基本信息与触发方式
-      - 3.1.10.2 业务流程
-      - 3.1.10.3 业务规则
-      - 3.1.10.4 关键约束
-      - 3.1.10.5 可配置参数
-      - 3.1.10.6 异常及处理
     - 3.1.11 UR-11 设备配置安全 Reload
-      - 3.1.11.1 基本信息与触发方式
-      - 3.1.11.2 业务流程
-      - 3.1.11.3 业务规则
-      - 3.1.11.4 关键约束
-      - 3.1.11.5 可配置参数
-      - 3.1.11.6 异常及处理
     - 3.1.12 UR-12 查询配置实际生效状态
-      - 3.1.12.1 基本信息与触发方式
-      - 3.1.12.2 业务流程
-      - 3.1.12.3 业务规则
-      - 3.1.12.4 关键约束
-      - 3.1.12.5 可配置参数
-      - 3.1.12.6 异常及处理
     - 3.1.13 UR-13 本地命令与审计记录管理
-      - 3.1.13.1 基本信息与触发方式
-      - 3.1.13.2 业务流程
-      - 3.1.13.3 业务规则
-      - 3.1.13.4 关键约束
-      - 3.1.13.5 可配置参数
-      - 3.1.13.6 异常及处理
     - 3.1.14 UR-14 发布命令审计事件
-      - 3.1.14.1 基本信息与触发方式
-      - 3.1.14.2 业务流程
-      - 3.1.14.3 业务规则
-      - 3.1.14.4 关键约束
-      - 3.1.14.5 可配置参数
-      - 3.1.14.6 异常及处理
     - 3.1.15 UR-15 异常退出后恢复服务
-      - 3.1.15.1 基本信息与触发方式
-      - 3.1.15.2 业务流程
-      - 3.1.15.3 业务规则
-      - 3.1.15.4 关键约束
-      - 3.1.15.5 可配置参数
-      - 3.1.15.6 异常及处理
   - 3.2 功能需求
   - 3.3 性能需求
   - 3.4 可靠性需求
@@ -351,6 +261,7 @@ pre code {
     - 9.5.4 访问控制与传播
   - 9.6 正式契约、控制安全和验收
   - 9.7 现行约束：对外接口与 Contracts
+  - 9.8 专用 RPC 消息字段与枚举完整基线
 - 10. 核心技术与数据契约
   - 10.1 数据模型、身份与来源权威
   - 10.2 核心业务算法与确定性规则
@@ -2850,6 +2761,45 @@ sequenceDiagram
 提供控制提交、按 request_id/command_id 获取命令与执行结果、队列/诊断/审计查询；Gateway 正式执行接口返回 PENDING/APPLIED/UNKNOWN 等实际证据。所有结果沿正式 Contracts，禁止另设配置双版本管理 RPC。
 
 通用 RPC 严格遵循 Contracts：Common.GetServiceInfo、GetServiceStatus、GetCapabilities、GetMetrics、GetEvents、Diagnose，以及单独的 Common.ReloadConfig；这两个 gRPC Service 与 Configuration 的查询/CRUD 入口相互独立，避免把资源配置维护放入业务协议。
+
+## 9.8 专用 RPC 消息字段与枚举完整基线
+
+本节以**现行 Proto 线协议基线**记录所有专用 RPC 及消息字段，字段表示为“编号:类型 字段名”，保留重复、可选及 oneof 语义。当前源码与 Common 八项目标 RPC 的差异另见第三章。下表属于本模块接口规范的字段对照，不再依赖旧 Contracts 设计书；任何目标变更必须另外对照冻结需求裁决。
+
+| RPC | 请求 | 返回 |
+|---|---|---|
+| `RecoverDeviceControl` | `RecoverDeviceControlRequest` | `RecoverDeviceControlResponse` |
+| `ListDevices` | `ListDevicesRequest` | `ListDevicesResponse` |
+| `GetDevice` | `windhub.common.v1.ObjectId` | `GetDeviceResponse` |
+| `ListPoints` | `ListPointsRequest` | `ListPointsResponse` |
+| `SubmitCommand` | `SubmitCommandRequest` | `SubmitCommandResponse` |
+| `SubmitCommands` | `SubmitCommandsRequest` | `SubmitCommandsResponse` |
+| `GetCommandResult` | `GetCommandResultRequest` | `GetCommandResultResponse` |
+| `GetRequestResult` | `GetRequestResultRequest` | `GetRequestResultResponse` |
+
+| 消息 | 字段号、类型及名称 |
+|---|---|
+| `ListDevicesRequest` |  |
+| `Device` | `1: string device_id`；`4: string revision` |
+| `ListDevicesResponse` |  |
+| `GetDeviceResponse` |  |
+| `ListPointsRequest` |  |
+| `ListPointsResponse` | `1: repeated windhub.common.v1.PointMetadata points`；`2: string next_page_token` |
+| `SubmitCommandRequest` | `1: string device_id`；`3: windhub.common.v1.ScalarValue value`；`4: google.protobuf.Timestamp expires_at`；`6: string request_id` |
+| `SubmitCommandResponse` | `1: string command_id`；`4: string outcome`；`7: string request_id` |
+| `GetCommandResultRequest` |  |
+| `GetCommandResultResponse` | `1: string command_id`；`4: string error_code`；`7: string point_id`；`9: bool io_settled` |
+| `CommandItem` | `1: string device_id`；`2: string point_id`；`3: windhub.common.v1.ScalarValue value`；`4: google.protobuf.Timestamp expires_at`；`5: string expected_revision` |
+| `SubmitCommandsRequest` | `1: string request_id`；`2: repeated CommandItem commands` |
+| `SubmitCommandsResponse` | `1: string request_id`；`2: bool accepted`；`3: repeated string command_ids`；`4: string state`；`5: string error_code`；`6: string message` |
+| `GetRequestResultRequest` |  |
+| `GetRequestResultResponse` | `1: string request_id`；`2: string state`；`3: repeated GetCommandResultResponse commands`；`4: google.protobuf.Timestamp updated_at`；`5: bool io_settled` |
+| `RecoverDeviceControlRequest` | `1: string device_id`；`2: string expected_revision`；`3: string request_id`；`4: bytes isolation_attestation` |
+| `RecoverDeviceControlResponse` | `1: string device_id`；`2: string state`；`3: string decision_id`；`4: string evidence_digest` |
+
+| 枚举 | 数值映射 |
+|---|---|
+
 
 # 10. 核心技术与数据契约
 
