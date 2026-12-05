@@ -2182,7 +2182,7 @@ flowchart LR
 **目标契约／现行源码差异（设计状态）：** Common v1_0 的统一目标是 **八项** RPC，其中 `GetConfig` 返回当前**实际生效**的类型化配置及修订、哈希、加载时间，`ReloadConfig` 负责显式、安全应用配置。当前 `src/contracts/common.proto` 实际仅声明六项；`GetConfig` 尚未进入现行 Proto，`ReloadConfig` 仍在 `src/contracts/service_config_control.proto` 的独立服务内。以下公共接口目标和现行服务端注册表须分别核查；不得将文档目标视为已经实现，未落地的接口按 `NOT_IMPLEMENTED` 处理。
 
 
-公共管理与配置接口以冻结的《Common_接口设计_v1_0.md》八项 RPC 为规范性来源：`GetServiceInfo`、`GetServiceStatus`、`GetCapabilities`、`GetMetrics`、`GetEvents`、`Diagnose`、`GetConfig`、`ReloadConfig`。本模块完整定义 DataGeneratorService 专用方法与数据结构；旧 Contracts 设计文档仅作历史核对，不再作为设计权威。
+公共管理与配置接口以冻结的《Common_接口设计_v1_0.md》八项 RPC 为规范性来源：`GetServiceInfo`、`GetServiceStatus`、`GetCapabilities`、`GetMetrics`、`GetEvents`、`Diagnose`、`GetConfig`、`ReloadConfig`。本模块完整定义 DataGeneratorService 专用方法与数据结构；旧 模块接口设计文档仅作历史核对，不再作为设计权威。
 
 与 EnergyManager 关联的虚拟设备反馈必须区分“命令已受理”“模型状态已改变”和“设备测量达到目标”，不得通过伪造反馈跳过 Commander/Gateway 控制通路。
 
@@ -2283,7 +2283,7 @@ Gateway 测量注入的 gRPC 目标由 Configuration 中的 Gateway Task/Service
 
 ## 9.7 专用 RPC 消息字段与枚举完整基线
 
-本节以**现行 Proto 线协议基线**记录所有专用 RPC 及消息字段，字段表示为“编号:类型 字段名”，保留重复、可选及 oneof 语义。当前源码与 Common 八项目标 RPC 的差异另见第三章。下表属于本模块接口规范的字段对照，不再依赖旧 Contracts 设计书；任何目标变更必须另外对照冻结需求裁决。
+本节以**现行 Proto 线协议基线**记录所有专用 RPC 及消息字段，字段表示为“编号:类型 字段名”，保留重复、可选及 oneof 语义。当前源码与 Common 八项目标 RPC 的差异另见第三章。下表属于本模块接口规范的字段对照，不再依赖旧 历史独立设计书；任何目标变更必须另外对照冻结需求裁决。
 
 <p class="table-caption">表 9-4 专用 RPC 消息字段与枚举完整基线（RPC、请求）</p>
 
