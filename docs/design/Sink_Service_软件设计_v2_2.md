@@ -1,6 +1,6 @@
 <h1 class="title">Sink Service 软件设计</h1>
 
-<p class="subtitle">v2_1 · 20261205 · Sink Service 软件设计</p>
+<p class="subtitle">v2_2 · 20261205 · Sink Service 软件设计</p>
 
 > **当前配置边界**：Configuration SQLite 是当前业务配置的唯一持久化权威。Sink 冷启动通过 gRPC 读取当前 Service/Task/Sink/点表，CLI 显式 Reload；运行期保留已生效内存配置。业务可靠消息、DLQ 和 Kafka 交付状态不是配置快照。
 
@@ -247,23 +247,25 @@ pre code {
     - 3.10.3 模块业务功能
 - 4. 用例视图
   - 4.1 系统上下文
-  - 4.2 UC-01 首次部署启动并就绪
-  - 4.3 UC-02 启动 Delivery 并建立输出
-  - 4.4 UC-03 停止 Delivery 并释放共享资源
-  - 4.5 UC-04 实时样本按策略派发
-  - 4.6 UC-05 历史样本可靠交付
-  - 4.7 UC-06 查询服务、Sink、Delivery 和指标
-  - 4.8 UC-07 配置提交、Reload 与 Delivery 安全切换
-  - 4.9 UC-08 正常停止服务
-  - 4.10 UC-09 重启加载新配置
-  - 4.11 UC-10 异常退出后恢复和重新交付
-  - 4.12 UC-11 故障隔离与目标恢复
-  - 4.13 UC-12 查询死信状态并交接外部运维
-  - 4.14 UC-13 诊断数据派发链路
-  - 4.15 UC-14 初始化并周期生成派发指标
-  - 4.16 用例与 System Test 追溯基线
-  - 4.17 现行约束：用例视图
-    - 4.17.1 细化设计用例与验收契约
+  - 4.2 最少业务用例及需求与场景的多对多追溯
+  - 4.3 现有业务活动与完整细化场景
+    - 4.3.1 SINK-SC-001 首次部署启动并就绪
+    - 4.3.2 SINK-SC-002 启动 Delivery 并建立输出
+    - 4.3.3 SINK-SC-003 停止 Delivery 并释放共享资源
+    - 4.3.4 SINK-SC-004 实时样本按策略派发
+    - 4.3.5 SINK-SC-005 历史样本可靠交付
+    - 4.3.6 SINK-SC-006 查询服务、Sink、Delivery 和指标
+    - 4.3.7 SINK-SC-007 配置提交、Reload 与 Delivery 安全切换
+    - 4.3.8 SINK-SC-008 正常停止服务
+    - 4.3.9 SINK-SC-009 重启加载新配置
+    - 4.3.10 SINK-SC-010 异常退出后恢复和重新交付
+    - 4.3.11 SINK-SC-011 故障隔离与目标恢复
+    - 4.3.12 SINK-SC-012 查询死信状态并交接外部运维
+    - 4.3.13 SINK-SC-013 诊断数据派发链路
+    - 4.3.14 SINK-SC-014 初始化并周期生成派发指标
+  - 4.4 SC 与 System Test 追溯基线
+  - 4.5 现有场景验收约束
+    - 4.5.1 具体 SC 的测试与验收
 - 5. 逻辑视图
   - 5.1 组件结构与职责
     - 5.1.1 静态多实例逻辑边界
@@ -287,13 +289,14 @@ pre code {
 - 8. 物理视图（部署视图）
   - 8.1 部署拓扑
   - 8.2 部署身份与重建约束
-- 9. gRPC Server 实现
+- 9. 对外接口与通信契约
   - 9.1 服务与接口总表
   - 9.2 数据字段与授权
   - 9.3 服务端协作
   - 9.4 验收边界
   - 9.5 专用 RPC 消息字段与枚举完整基线
-- 10. 数据交付链路与关键技术设计
+  - 9.6 接口字段语义、通信完成和业务结果
+- 10. 专题技术设计
   - 10.1 数据交付全链路
   - 10.2 关键问题与性能瓶颈
   - 10.3 批量消息接收与校验
@@ -311,22 +314,6 @@ pre code {
     - 10.9.1 失败恢复与积压调度
     - 10.9.2 DLQ 容量与外部重放
     - 10.9.3 Durable 过滤及配置代切换
-  - 10.10 现行约束：核心业务逻辑与数据契约
-    - 10.10.1 数据来源及引用
-    - 10.10.2 Task 和数据/控制处理
-    - 10.10.3 可靠性与业务安全
-  - 10.11 现行约束：交付可靠性与并发细节
-    - 10.11.1 批量消息接收与校验
-    - 10.11.2 来源筛选、测点路由与 Delivery 派发
-    - 10.11.3 Realtime 最新值缓存与输出调度
-    - 10.11.4 Reliable 消息确认与重复处理
-    - 10.11.5 源批确认与故障分类
-    - 10.11.6 确认顺序与续约
-    - 10.11.7 下游重复处理契约
-    - 10.11.8 Kafka 高吞吐批量交付
-    - 10.11.9 设备批编码
-    - 10.11.10 Kafka Builder 与 Future 索引
-    - 10.11.11 设备顺序与有界写入并发
 - 11. 配置与动态生效
   - 11.1 配置持久权威与类型化装配
   - 11.2 冷启动与配置获取
@@ -986,8 +973,8 @@ $$
 
 | 异常 ID | 类型 | 触发条件 | 处置与业务影响 | 恢复条件 | 用例关联 |
 |---|---|---|---|---|---|
-| SINK-UR01-E01 | 输入与依赖 | 目标不可达 | 相应 Delivery 失败但不虚报成功 | 目标恢复 | 第4章对应 UC |
-| SINK-UR01-E02 | 可靠性与并发 | 共享目标拥塞 | 隔离背压，不拖垮其他通道 | 资源恢复 | 第4章异常与恢复场景 |
+| SINK-UR01-E01 | 输入与依赖 | 目标不可达 | 相应 Delivery 失败但不虚报成功 | 目标恢复 | `SINK-SC-004-E01` |
+| SINK-UR01-E02 | 可靠性与并发 | 共享目标拥塞 | 隔离背压，不拖垮其他通道 | 资源恢复 | `SINK-SC-004-E02` |
 
 ## 3.3 UR-02 历史数据派发
 
@@ -1061,8 +1048,8 @@ flowchart TD
 
 | 异常 ID | 类型 | 触发条件 | 处置与业务影响 | 恢复条件 | 用例关联 |
 |---|---|---|---|---|---|
-| SINK-UR02-E01 | 输入与依赖 | ACK 未确认 | 保留待确认消息而不伪报持久 | 确认恢复 | 第4章对应 UC |
-| SINK-UR02-E02 | 可靠性与并发 | 消息重放重复或乱序 | 按身份与顺序规则恢复 | 核实消费结果 | 第4章异常与恢复场景 |
+| SINK-UR02-E01 | 输入与依赖 | ACK 未确认 | 保留待确认消息而不伪报持久 | 确认恢复 | `SINK-SC-005-E01` |
+| SINK-UR02-E02 | 可靠性与并发 | 消息重放重复或乱序 | 按身份与顺序规则恢复 | 核实消费结果 | `SINK-SC-005-E02` |
 
 ## 3.4 UR-03 Delivery 管理
 
@@ -1134,8 +1121,8 @@ Delivery ID、设备组、点组、使能与输出端点由 Configuration 管理
 
 | 异常 ID | 类型 | 触发条件 | 处置与业务影响 | 恢复条件 | 用例关联 |
 |---|---|---|---|---|---|
-| SINK-UR03-E01 | 输入与依赖 | 非法或禁用 Delivery | 拒绝启动而不影响其他 Delivery | 合法配置重新应用 | 第4章对应 UC |
-| SINK-UR03-E02 | 可靠性与并发 | 启停竞争 | 串行化转换并安全释放资源 | 旧操作完成 | 第4章异常与恢复场景 |
+| SINK-UR03-E01 | 输入与依赖 | 非法或禁用 Delivery | 拒绝启动而不影响其他 Delivery | 合法配置重新应用 | `SINK-SC-002-E01` |
+| SINK-UR03-E02 | 可靠性与并发 | 启停竞争 | 串行化转换并安全释放资源 | 旧操作完成 | `SINK-SC-002-E02` |
 
 ## 3.5 UR-04 派发运行指标周期统计
 
@@ -1297,8 +1284,8 @@ Reliable 零匹配 ACK 的可选审计计数为 `filtered_ack_batches_total`（�
 
 | 异常 ID | 类型 | 触发条件 | 处置与业务影响 | 恢复条件 | 用例关联 |
 |---|---|---|---|---|---|
-| SINK-UR04-E01 | 输入与依赖 | 计数器不可用 | 指标不可得，不能当零 | 统计源恢复 | 第4章对应 UC |
-| SINK-UR04-E02 | 可靠性与并发 | 多通道重复计数 | 按稳定事件标识去重 | 重新对账 | 第4章异常与恢复场景 |
+| SINK-UR04-E01 | 输入与依赖 | 计数器不可用 | 指标不可得，不能当零 | 统计源恢复 | `SINK-SC-014-E01` |
+| SINK-UR04-E02 | 可靠性与并发 | 多通道重复计数 | 按稳定事件标识去重 | 重新对账 | `SINK-SC-014-E02` |
 
 ## 3.6 UR-05 派发运行状态、指标与事件查询
 
@@ -1361,8 +1348,8 @@ Common 状态、指标、事件依冻结公共接口，专用查询以第9章为
 
 | 异常 ID | 类型 | 触发条件 | 处置与业务影响 | 恢复条件 | 用例关联 |
 |---|---|---|---|---|---|
-| SINK-UR05-E01 | 输入与依赖 | 非法筛选或未授权 | 拒绝查询，无数据泄露 | 合法请求 | 第4章对应 UC |
-| SINK-UR05-E02 | 可靠性与并发 | 服务健康但目标失败 | 单独报告目标故障 | 真实依赖恢复 | 第4章异常与恢复场景 |
+| SINK-UR05-E01 | 输入与依赖 | 非法筛选或未授权 | 拒绝查询，无数据泄露 | 合法请求 | `SINK-SC-006-E01` |
+| SINK-UR05-E02 | 可靠性与并发 | 服务健康但目标失败 | 单独报告目标故障 | 真实依赖恢复 | `SINK-SC-006-E02` |
 
 ## 3.7 UR-06 数据派发配置与安全 Reload
 
@@ -1424,8 +1411,8 @@ revision/hash、Delivery 及目标闭包来自 Configuration；具体类型、�
 
 | 异常 ID | 类型 | 触发条件 | 处置与业务影响 | 恢复条件 | 用例关联 |
 |---|---|---|---|---|---|
-| SINK-UR06-E01 | 输入与依赖 | 候选配置非法 | 保持旧版本，不半应用 | 完整候选可用 | 第4章对应 UC |
-| SINK-UR06-E02 | 可靠性与并发 | Reload 与在途派发竞争 | 隔离旧/新目标，不混发 | 安全边界切换 | 第4章异常与恢复场景 |
+| SINK-UR06-E01 | 输入与依赖 | 候选配置非法 | 保持旧版本，不半应用 | 完整候选可用 | `SINK-SC-007-E01` |
+| SINK-UR06-E02 | 可靠性与并发 | Reload 与在途派发竞争 | 隔离旧/新目标，不混发 | 安全边界切换 | `SINK-SC-007-E02` |
 
 ## 3.8 UR-07 链路诊断（Diagnose）
 
@@ -1489,8 +1476,8 @@ flowchart TD
 
 | 异常 ID | 类型 | 触发条件 | 处置与业务影响 | 恢复条件 | 用例关联 |
 |---|---|---|---|---|---|
-| SINK-UR07-E01 | 输入与依赖 | 协议目标断开 | 明确报告失败阶段 | 通道恢复 | 第4章对应 UC |
-| SINK-UR07-E02 | 可靠性与并发 | 仅有传输 ACK 缺少末端证明 | 不能声称最终持久 | 独立验证末端 | 第4章异常与恢复场景 |
+| SINK-UR07-E01 | 输入与依赖 | 协议目标断开 | 明确报告失败阶段 | 通道恢复 | `SINK-SC-013-E01` |
+| SINK-UR07-E02 | 可靠性与并发 | 仅有传输 ACK 缺少末端证明 | 不能声称最终持久 | 独立验证末端 | `SINK-SC-013-E02` |
 
 ## 3.9 UR-08 gRPC 服务端实现
 
@@ -1553,8 +1540,8 @@ flowchart TD
 
 | 异常 ID | 类型 | 触发条件 | 处置与业务影响 | 恢复条件 | 用例关联 |
 |---|---|---|---|---|---|
-| SINK-UR08-E01 | 输入与依赖 | 非法状态转换或无权 | 拒绝且零副作用 | 合法请求 | 第4章对应 UC |
-| SINK-UR08-E02 | 可靠性与并发 | 请求取消后业务已受理 | 区分取消与实际结果 | 查询实际执行 | 第4章异常与恢复场景 |
+| SINK-UR08-E01 | 输入与依赖 | 非法状态转换或无权 | 拒绝且零副作用 | 合法请求 | `SINK-SC-006-E01` |
+| SINK-UR08-E02 | 可靠性与并发 | 请求取消后业务已受理 | 区分取消与实际结果 | 查询实际执行 | `SINK-SC-006-E02` |
 
 ## 3.10 现行约束：软件需求
 
@@ -1614,7 +1601,39 @@ flowchart LR
 | UC-13 | 诊断数据派发链路 | UR-07、UR-08 |
 | UC-14 | 初始化并周期生成派发指标 | UR-04 |
 
-## 4.2 UC-01 首次部署启动并就绪
+## 4.2 最少业务用例及需求与场景的多对多追溯
+
+本模块以四个完整外部业务目标组织 UC，原 14 条业务操作及其图、表和异常作为稳定 SC 全部保留。用例数量不作为验收分母；所有适用异常分支均须独立判断。
+
+| 归并 UC | 完整业务目标 | 来源 UR | 详细 SC |
+|---|---|---|---|
+| `SINK-UC-01` | 将实时样本派发到 Redis/Modbus/Kafka | UR-01、UR-03、UR-08 | `SINK-SC-002`、`SINK-SC-003`、`SINK-SC-004`、`SINK-SC-011` |
+| `SINK-UC-02` | 可靠历史交付、确认及故障恢复 | UR-02、UR-03 | `SINK-SC-005`、`SINK-SC-010`、`SINK-SC-012` |
+| `SINK-UC-03` | 配置与 Delivery 生命周期安全管理 | UR-03、UR-06、UR-08 | `SINK-SC-001`、`SINK-SC-002`、`SINK-SC-003`、`SINK-SC-007`、`SINK-SC-008`、`SINK-SC-009` |
+| `SINK-UC-04` | 获取运行指标并诊断交付故障 | UR-04、UR-05、UR-07 | `SINK-SC-006`、`SINK-SC-013`、`SINK-SC-014` |
+
+| 来源异常 | 明确 SC 分支 | 验收判据 |
+|---|---|---|
+| `SINK-UR01-E01` | `SINK-SC-004-E01` | 实际目标状态、ACK/持久化边界、错误隔离与恢复证据 |
+| `SINK-UR01-E02` | `SINK-SC-004-E02` | 实际目标状态、ACK/持久化边界、错误隔离与恢复证据 |
+| `SINK-UR02-E01` | `SINK-SC-005-E01` | 实际目标状态、ACK/持久化边界、错误隔离与恢复证据 |
+| `SINK-UR02-E02` | `SINK-SC-005-E02` | 实际目标状态、ACK/持久化边界、错误隔离与恢复证据 |
+| `SINK-UR03-E01` | `SINK-SC-002-E01` | 实际目标状态、ACK/持久化边界、错误隔离与恢复证据 |
+| `SINK-UR03-E02` | `SINK-SC-002-E02` | 实际目标状态、ACK/持久化边界、错误隔离与恢复证据 |
+| `SINK-UR04-E01` | `SINK-SC-014-E01` | 实际目标状态、ACK/持久化边界、错误隔离与恢复证据 |
+| `SINK-UR04-E02` | `SINK-SC-014-E02` | 实际目标状态、ACK/持久化边界、错误隔离与恢复证据 |
+| `SINK-UR05-E01` | `SINK-SC-006-E01` | 实际目标状态、ACK/持久化边界、错误隔离与恢复证据 |
+| `SINK-UR05-E02` | `SINK-SC-006-E02` | 实际目标状态、ACK/持久化边界、错误隔离与恢复证据 |
+| `SINK-UR06-E01` | `SINK-SC-007-E01` | 实际目标状态、ACK/持久化边界、错误隔离与恢复证据 |
+| `SINK-UR06-E02` | `SINK-SC-007-E02` | 实际目标状态、ACK/持久化边界、错误隔离与恢复证据 |
+| `SINK-UR07-E01` | `SINK-SC-013-E01` | 实际目标状态、ACK/持久化边界、错误隔离与恢复证据 |
+| `SINK-UR07-E02` | `SINK-SC-013-E02` | 实际目标状态、ACK/持久化边界、错误隔离与恢复证据 |
+| `SINK-UR08-E01` | `SINK-SC-006-E01` | 实际目标状态、ACK/持久化边界、错误隔离与恢复证据 |
+| `SINK-UR08-E02` | `SINK-SC-006-E02` | 实际目标状态、ACK/持久化边界、错误隔离与恢复证据 |
+
+## 4.3 现有业务活动与完整细化场景
+
+### 4.3.1 SINK-SC-001 首次部署启动并就绪
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -1646,7 +1665,7 @@ flowchart TD
 | UC-01-S02 关键边界 | Service 配置变化与子进程未就绪 |
 | UC-01-S03 异常与恢复 | 非法配置、Configuration 当前业务关联校验失败和进程恢复 |
 
-## 4.3 UC-02 启动 Delivery 并建立输出
+### 4.3.2 SINK-SC-002 启动 Delivery 并建立输出
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -1678,7 +1697,7 @@ flowchart TD
 | UC-02-S02 关键边界 | 重复启动与共享 Sink 的引用 |
 | UC-02-S03 异常与恢复 | 版本冲突、目标不可达及待收敛 |
 
-## 4.4 UC-03 停止 Delivery 并释放共享资源
+### 4.3.3 SINK-SC-003 停止 Delivery 并释放共享资源
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -1713,7 +1732,7 @@ flowchart TD
 | UC-03-S02 关键边界 | 重复停止、其它 Delivery 共享 Sink |
 | UC-03-S03 异常与恢复 | 未收敛 I/O、关闭超时及资源保护 |
 
-## 4.5 UC-04 实时样本按策略派发
+### 4.3.4 SINK-SC-004 实时样本按策略派发
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -1750,7 +1769,7 @@ flowchart TD
 | UC-04-S02 关键边界 | 阈值、质量变化、过期、乱序与容量边界 |
 | UC-04-S03 异常与恢复 | NATS 中断、慢目标、背压和恢复 |
 
-## 4.6 UC-05 历史样本可靠交付
+### 4.3.5 SINK-SC-005 历史样本可靠交付
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -1787,7 +1806,7 @@ flowchart TD
 | UC-05-S02 关键边界 | 不匹配消息、重复投递、目标写入结果不确定 |
 | UC-05-S03 异常与恢复 | 永久错误转死信、DLQ 满、PubAck 失败及恢复 |
 
-## 4.7 UC-06 查询服务、Sink、Delivery 和指标
+### 4.3.6 SINK-SC-006 查询服务、Sink、Delivery 和指标
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -1818,7 +1837,7 @@ flowchart TD
 | UC-06-S02 关键边界 | 无数据、统计窗口、分页和不可用指标 |
 | UC-06-S03 异常与恢复 | 无权限、对象不存在、部分进程不可用 |
 
-## 4.8 UC-07 配置提交、Reload 与 Delivery 安全切换
+### 4.3.7 SINK-SC-007 配置提交、Reload 与 Delivery 安全切换
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -1846,7 +1865,7 @@ flowchart TD
 | UC-07-S03 | 失败保持旧活动路由，不将部分成功上报为全成功 |
 | 关联需求 | UR-06、UR-08 |
 
-## 4.9 UC-08 正常停止服务
+### 4.3.8 SINK-SC-008 正常停止服务
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -1877,7 +1896,7 @@ flowchart TD
 | UC-08-S02 关键边界 | 重复关闭、待处理消息及共享资源 |
 | UC-08-S03 异常与恢复 | 关闭超时、未收敛 I/O 与安全退出 |
 
-## 4.10 UC-09 重启加载新配置
+### 4.3.9 SINK-SC-009 重启加载新配置
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -1907,7 +1926,7 @@ flowchart TD
 | UC-09-S02 关键边界 | Service 参数变更和手动 STOP 保持 |
 | UC-09-S03 异常与恢复 | 配置非法、端口占用及旧资源未收敛 |
 
-## 4.11 UC-10 异常退出后恢复和重新交付
+### 4.3.10 SINK-SC-010 异常退出后恢复和重新交付
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -1938,7 +1957,7 @@ flowchart TD
 | UC-10-S02 关键边界 | 可靠消息重复投递、实时缓存清空 |
 | UC-10-S03 异常与恢复 | Main 与子进程版本不一致、旧资源冲突 |
 
-## 4.12 UC-11 故障隔离与目标恢复
+### 4.3.11 SINK-SC-011 故障隔离与目标恢复
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -1970,7 +1989,7 @@ flowchart TD
 | UC-11-S02 关键边界 | 多个 Delivery 引用同一 Sink、无关 Sink 保持运行 |
 | UC-11-S03 异常与恢复 | 重连失败、手动 STOP 与未收敛 I/O |
 
-## 4.13 UC-12 查询死信状态并交接外部运维
+### 4.3.12 SINK-SC-012 查询死信状态并交接外部运维
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -1999,7 +2018,7 @@ flowchart TD
 | UC-12-S02 关键边界 | 无死信、分页、死信证据缺失 |
 | UC-12-S03 异常与恢复 | Broker 不可达、查询失败与外部工具交接 |
 
-## 4.14 UC-13 诊断数据派发链路
+### 4.3.13 SINK-SC-013 诊断数据派发链路
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -2033,7 +2052,7 @@ flowchart TD
 | UC-13-S02 关键边界 | 阶段跳过、证据缺失与结果 UNKNOWN |
 | UC-13-S03 异常与恢复 | 超时、权限拒绝、依赖不可达及无副作用 |
 
-## 4.15 UC-14 初始化并周期生成派发指标
+### 4.3.14 SINK-SC-014 初始化并周期生成派发指标
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -2066,7 +2085,7 @@ flowchart TD
 | UC-14-S02 关键边界 | 空窗口、窗口未填满、无延迟样本、周期与窗口不一致、查询不同窗口 |
 | UC-14-S03 异常与恢复 | 非法配置、重启重置、热变更窗口重建、慢计算跳周期不重入 |
 
-## 4.16 用例与 System Test 追溯基线
+## 4.4 SC 与 System Test 追溯基线
 
 UC-04 的边界场景包含实时过期丢弃、恢复仅输出最新值；UC-05 的异常/恢复场景包含临时故障持续退避、不可恢复错误入 DLQ、DLQ 满时保持未 ACK 责任、源 Stream 满时的告警；UC-10/11 的恢复场景包含 Reliable 自动补发限流、与 Realtime 的目标资源隔离、重复投递去重及同一 Durable 的先后顺序。上述条件必须在第 14 章以参数化测试分别验证，不能仅用一个成功恢复测试代替。
 
@@ -2076,7 +2095,7 @@ UC-04 的边界场景包含实时过期丢弃、恢复仅输出最新值；UC-05
 UC-12 仅查询死信与积压证据，外部运维工具负责重放；UC-13 仅提供可证实范围内的链路诊断，不替代 CLI 的跨服务诊断，也不产生业务写入。启动、重启、关闭的运行机制在第 6 章定义，用例视图只描述其可观察业务结果。
 
 
-## 4.17 现行约束：用例视图
+## 4.5 现有场景验收约束
 
 <p class="table-caption">表 4-16 现行约束：用例视图</p>
 
@@ -2088,7 +2107,7 @@ UC-12 仅查询死信与积压证据，外部运维工具负责重放；UC-13 �
 | 故障恢复 | 当前实际业务依赖异常、Configuration 断联 | 不伪造成功，不丢既有可靠业务责任 |
 | 容器退出 | SIGTERM、受控 Docker/Compose | 安全释放业务资源、完成或记录在途责任 |
 
-### 4.17.1 细化设计用例与验收契约
+### 4.5.1 具体 SC 的测试与验收
 
 本节业务用例是正式测试分母来源，不以当前已有测试文件决定覆盖范围。每个用例必须建立至少一条可执行且可观察的测试用例映射；正常、异常、边界及必要重启分支按总体设计第 9 章的二维范围/目标分类。性能测试先建立有效实测基线；只有存在正式生产目标时才评价目标达标，可靠性硬约束始终单独验收。
 
@@ -2660,7 +2679,7 @@ CLI/Web UI 管理各容器独立完整快照，涉及冲突资源的跨容器静
 
 首次启动、容器重建和工作进程重启均由 Main 恢复本域最新已提交配置与持久期望状态。各容器仅有受控的本地已验证缓存与运行状态；相同容器内三个进程使用 Main 提供的配置代，不得写入 Repository 管理的业务配置。网络订阅按本实例实际来源尽量缩小范围，相同来源被多个实例消费时可能重复解码，必须在容量报告中如实计算。
 
-# 9. gRPC Server 实现
+# 9. 对外接口与通信契约
 
 公共管理接口统一遵守冻结《Common_接口设计_v1_0.md》的八项 RPC：GetServiceInfo、GetServiceStatus、GetCapabilities、GetMetrics、GetEvents、Diagnose、GetConfig、ReloadConfig。专用 SinkService RPC 和 Redis、Modbus、Kafka 三类派发数据契约由本模块定义；旧 Contracts 设计文档不再作为正式规范。
 
@@ -2738,7 +2757,22 @@ Descriptor、服务注册、授权、参数、超时、错误映射必须覆盖 
 |---|---|
 
 
-# 10. 数据交付链路与关键技术设计
+## 9.6 接口字段语义、通信完成和业务结果
+
+| 对外/对内契约 | 数据来源和类型 | 成功完成口径 | 错误、副作用和权限 |
+|---|---|---|---|
+| `ListDeliveries/GetDelivery` | Delivery ID、筛选、分页 | 实际期望/运行状态分别返回 | 查询未授权与对象缺失显式报告，不产生派发副作用 |
+| `StartDelivery/StopDelivery` | 当前已生效配置、任务标识 | 修改指定 Delivery 运行意图 | 受理不等于目标 Redis/Modbus/Kafka 已收到数据 |
+| NATS `SampleBatch` | 设备 ID、点表、样本时间、质量与 TTL | 传输/JetStream 确认属于源消息边界 | 不能将 ACK 解释成 Storage/TDEngine 的最终写入 |
+| Redis 输出 | 当前有效业务点与时间质量 | 独立 Redis 客户端可读回最新值 | 过期、缺测与坏质量不能伪装为 0 或有效 |
+| Modbus 输出 | 正式寄存器映射与原生写入结果 | 对应协议确认与读回条件 | Server/Client 角色依真实配置，不把 ACK 当设备控制完成 |
+| Kafka 输出 | 版本化设备宽表 JSON、消息身份 | Kafka 交付确认 | 重复、DLQ、消费失败继续由下游真实验证 |
+
+公共八项 RPC 均以冻结 Common v1_0 为唯一字段规范；第 9.5 节保留现行 SinkService 完整 Proto 字段基线，业务含义按本节及第三章裁决。
+
+# 10. 专题技术设计
+
+本章只展开消息校验、派发策略、可靠确认、背压和故障恢复等特有机制，不重复第九章公共/专用 Wire 字段。
 
 本章按**全链路、技术问题、处理机制、故障恢复**展开。进程和资源见第 6 章，配置见第 11 章，Adapter 接口见第 12 章，指标算法见第 13 章，验收见第 14 章。
 
@@ -2823,6 +2857,36 @@ flowchart TD
 
 Collector 的一次采样周期、原生回调或主动上送分别形成一次源事件，不跨事件合并。Sink 在来源批次通过 Contracts 严格解码后，将 `SampleItem` 投影为私有 `DeliveryPoint` 供 Redis、Modbus 和 Gateway 实时输出；该对象不提供 NATS 解码或发布入口。Reliable Kafka 热路径直接使用 `SampleBatch + SampleItem`，避免逐点重复创建校验模型。
 
+
+
+**补充处理不变量（已从原 §10.11.1 归入本专题）：**
+
+输入采用正式 Contracts 定义的 SampleBatch，严格按 Service 配置限制批大小、设备身份和质量字段。默认500点、1 MiB；接收上限由 Service 显式传入 decode，发布上限不得超过 Sink 与 NATS Server 上限。批身份包含固定 device_config_id、场站、Collector、Task、设备、mode、batch_id；统一 sample_time，TTL 位于 Realtime 批次，逐点身份与真实载荷保留。历史批缺应有可读点为契约违反，不进入 Kafka 正常编码。
+
+<p class="table-caption">表 10-11 现行约束：交付可靠性与并发细节：批量消息接收与校验</p>
+
+| 通道 | Subject | 校验不通过 |
+|---|---|---|
+| Realtime | `wh.rt.batch.<farm>.<collector>.<device>` | 拒绝并计数，不能进入缓存 |
+| Reliable | `wh.hist.batch.<farm>.<collector>.<device>` | 保留源消息责任；明确永久无效须持久 DLQ 证据后 ACK |
+
+```mermaid
+%%{init: {"flowchart": {"useMaxWidth": true}}}%%
+flowchart TD
+    A["接收源批字节"] --> B["SampleBatch.decode 严格校验"]
+    B --> C{"Schema/容量/身份有效？"}
+    C -->|否| X["按通道失败规则处理"]
+    C -->|是| D["检查 Subject 与来源身份"]
+    D --> E{"合法来源且匹配 Delivery？"}
+    E -->|身份非法| X
+    E -->|合法但未匹配| Y["按通道记录安全跳过"]
+    E -->|是| F["进入 Delivery 路由"]
+```
+
+<p class="figure-caption">图 10-7 批量输入可信边界</p>
+
+Collector 的一次采样周期、原生回调或主动上送分别形成一次源事件，不跨事件合并。Sink 在来源批次通过 Contracts 严格解码后，将 `SampleItem` 投影为私有 `DeliveryPoint` 供 Redis、Modbus 和 Gateway 实时输出；该对象不提供 NATS 解码或发布入口。Reliable Kafka 热路径直接使用 `SampleBatch + SampleItem`，避免逐点重复创建校验模型。
+
 ## 10.4 来源筛选、测点路由与 Delivery 派发
 
 ```mermaid
@@ -2838,6 +2902,44 @@ flowchart LR
 <p class="figure-caption">图 10-3 来源到多 Delivery 的有界派发</p>
 
 <p class="table-caption">表 10-4 来源筛选、测点路由与 Delivery 派发</p>
+
+| 处理 | 约束 |
+|---|---|
+| 来源选择 | 使用完整 `(wind_farm_id,collector_id,device_id)` 和正式 Subject，不以设备短名代替 |
+| 测点选择 | 遍历有效点并匹配 Delivery 规则；不匹配点不算失败 |
+| 扇出 | 多 Delivery 可分别以独立 Durable 消费同一 Stream 源批；各自拥有本 Consumer ACK、结果及资源额度，不需要跨 Durable 事务 |
+| 并发准入 | 同物理 Kafka 目标设备来源不重叠；同目标共享 SinkRuntime，禁止多 Sink ID 绕过限制 |
+| 目标子批 | 按 Adapter 预算拆批；Kafka Reliable 每目标子批最多 500 点，稳定 `sample_id` 不变 |
+
+
+
+**补充处理不变量（已从原 §10.10.1 归入本专题）：**
+
+serv_sink、task_delivery、其 collector_id/sink_id/target_id 引用、inst_sink 及 inst_sink_ext_gateway/redis/kafka/modbus、inst_broker、相关 PointTable。历史禁用 Delivery 保持 disabled；不创建 task_sink。
+
+**补充处理不变量（已从原 §10.10.2 归入本专题）：**
+
+task_delivery 指向 Collector、Sink 和 inst_sink。执行前校验执行 Sink 与源 Collector 同 Farm、输出 TargetType 与扩展表一致、Delivery enabled 及 Service/Farm enabled。禁用 Farm/Task 停止新派发任务，但已经受理的可靠消息仍必须安全 ACK/DLQ，不可直接丢弃。
+
+Realtime 按最新值覆盖语义处理，允许在明确窗口内丢弃过期实时值，但必须保留身份/源时间/质量。Redis 目标按配置 Key/TTL/更新规则写入；Gateway1 使用目标隔离变量空间和正确的协议 Server/Client，不允许两个 Modbus Server 当作主动传输双方。Reliable 使用 JetStream→Sink→Kafka 路径；只有 Kafka 成功受理或经正式 DLQ 决策才确认对应 JetStream 消费，不能用 Kafka ACK 声称最终 TDengine 持久化。
+
+同一 DeviceGroup 中允许多个 G1 输出目标各映射不同设备/点。目标 Writer 对未配置的源点执行**显式过滤**，不将其计为目标写入失败；已配置点的类型转换错误、部分失败、RPC 未确认及旧 Lease 未结算仍必须保留失败/UNKNOWN 语义。Gateway gRPC 目标重启或 DNS 地址变化后，在旧目标租约过期且原生写入安全结算的前提下，可以重新建通道并获取新的 Lease；不得盲目重发旧控制或将未知写入改报成功。
+
+**补充处理不变量（已从原 §10.11.2 归入本专题）：**
+
+```mermaid
+%%{init: {"flowchart": {"useMaxWidth": true}}}%%
+flowchart LR
+    B["已验证源批"] --> I["来源索引：风场 / Collector / Device"]
+    I --> D1["Delivery A / 测点过滤"]
+    I --> D2["Delivery B / 测点过滤"]
+    D1 --> S1["Sink A"]
+    D2 --> S2["Sink B"]
+```
+
+<p class="figure-caption">图 10-8 来源到多 Delivery 的有界派发</p>
+
+<p class="table-caption">表 10-12 现行约束：交付可靠性与并发细节：来源筛选、测点路由与 Delivery 派发</p>
 
 | 处理 | 约束 |
 |---|---|
@@ -2874,6 +2976,36 @@ flowchart TD
 ```
 
 <p class="figure-caption">图 10-4 最新值派发状态机</p>
+
+
+
+**补充处理不变量（已从原 §10.11.3 归入本专题）：**
+
+每 Delivery 每个 `(device_id,point_id)` 只缓存一份最新有效值，保留采样时间、质量、TTL 与上次**可信写入成功**的基准。相同点新值覆盖未派发旧值；新键超 `max_pending_points` 时拒绝并计数，禁止无界历史队列。时序相等以 `sample_id` 去重，过期或超时钟偏差值不派发。
+
+<p class="table-caption">表 10-13 Realtime 策略</p>
+
+| 策略 | 输出触发 | 写入失败/UNKNOWN |
+|---|---|---|
+| `periodic` | 周期边界输出有效最新值；允许重复值 | 成功基准不变 |
+| `on_change` | 首次有效值、变化阈值或质量变化 | 对最后成功输出值继续比较 |
+| `change_with_heartbeat` | 变化触发或保底时间到期且值有效 | 成功保底时间不更新 |
+
+绝对阈值按工程单位；相对阈值以非零 `last_confirmed_value` 绝对值为分母，零值禁用相对阈值；任一阈值满足即触发。质量 `good/bad/uncertain` 原样传递，质量变化本身触发输出。
+
+```mermaid
+%%{init: {"flowchart": {"useMaxWidth": true}}}%%
+flowchart TD
+    A["新有效样本"] --> B["覆盖最新值缓存"]
+    B --> C{"输出策略触发且 TTL 有效？"}
+    C -->|否| E["等待事件或周期"]
+    C -->|是| F["获取 I/O 所有权并写入"]
+    F --> G{"可信确认？"}
+    G -->|成功| H["更新确认输出基准"]
+    G -->|失败/UNKNOWN| I["基准不变，未终局 I/O 保留所有权"]
+```
+
+<p class="figure-caption">图 10-9 最新值派发状态机</p>
 
 ## 10.6 Reliable 消息确认与重复处理
 
@@ -2948,6 +3080,84 @@ sequenceDiagram
 
 目标还必须能明确确认交付。Kafka Producer 会话幂等不等于跨 Broker exactly-once；ACK 丢失或进程崩溃时允许重投。重放消息头不构成交付归属的可信证据；消息仅按已校验的配置来源筛选，不能因为消息头指定了其他 Delivery 就直接 ACK。
 
+
+
+**补充处理不变量（已从原 §10.10.3 归入本专题）：**
+
+必须保证受理可靠消息的终态可观察，不因 Config Restore/Reload/容器 SIGTERM 丢弃尚需 ACK/DLQ 的责任。Sink Gateway 输出任务和工业源 Task 变量空间隔离，避免输出回环到 Collector。
+
+**补充处理不变量（已从原 §10.11.4 归入本专题）：**
+
+**独立 Consumer 结算示例：**同一源批在 Durable A 已目标确认、在 Durable B 仍 UNKNOWN 时，A 可以 ACK 而 B 不得 ACK。A 的 ACK 不消除 B 的未决责任；B 的重投不应让 A 重新处理已确认消息。测试按 Durable 分别记录 `ack_sync`、NAK、DLQ、重复处理与 backlog，不以跨 Delivery 的单一 ACK 计数评判结果。
+
+**先校验、再路由、最后结算 ACK：**`SampleBatch.decode` 失败、Subject 与消息身份不符或来源身份伪造等属于非法源消息，不能作为普通“来源不匹配”直接跳过；Reliable 必须将原始消息及错误证据持久写入 DLQ 并取得 PubAck，之后才允许 ACK。已经通过完整身份及 Schema 校验、但与当前权威配置的 Delivery 选择条件均不匹配的合法消息，可以记录过滤原因后 ACK。多个 Delivery 各自拥有独立的 JetStream Durable Consumer 与 ACK 序列。同一源批可以被多个 Durable 分别读取，各自仅在本 Delivery 的全部匹配点成功确认或持久 DLQ 转移后 ACK；其他 Delivery 的失败或 UNKNOWN 不阻止已终局 Durable 的 ACK，也不允许失败 Durable 提前 ACK。不存在跨 Durable 的全局 ACK。未匹配的测点不是目标投递失败。
+
+<p class="table-caption">表 10-14 现行约束：交付可靠性与并发细节：Reliable 消息确认与重复处理</p>
+
+| 源消息及路由结果 | 源消息 ACK 条件 |
+|---|---|
+| Schema/Subject/身份非法 | 原始消息及错误证据取得 DLQ 持久确认 |
+| 合法来源、零个 Delivery 匹配 | 已记录权威当前有效任务配置与安全跳过原因 |
+| 一个 Delivery 匹配 | 该 Delivery 全部匹配点均确认成功或持久 DLQ 转移 |
+| 多个 Delivery 匹配 | 各 Delivery 所属 Durable 独立结算；当前 Durable 的全部匹配点终结即可 ACK，不等待其他 Durable |
+| 任一目标 UNKNOWN、未确认、处理中或 DLQ 无确认 | 不 ACK，保留源消息责任 |
+
+**补充处理不变量（已从原 §10.11.5 归入本专题）：**
+
+**一个 Delivery Durable 中的一条 JetStream 消息是一份独立 ACK 责任**，目标拆批不改变该边界。所有匹配点明确目标成功，或取得逐点持久 DLQ 责任转移证据，才允许 `ack_sync`；`InProgress` 仅续约。
+
+<p class="table-caption">表 10-15 Reliable 源消息确认规则</p>
+
+| 状态 | 处理 | ACK |
+|---|---|---|
+| 来源合法、可证明未被任何已接受的可靠 Delivery 受理 | 记录当前 Task 规则与跳过原因 | 可；否则必须保留或可靠转移责任 |
+| 全部匹配点目标确认 | 记录 `delivered/settled` | 可 |
+| 永久业务拒绝/格式无效 | 持久发布 DLQ | 仅 PubAck 后 |
+| 临时失败/限流/目标不可达 | Broker 退避重投，不按次数自动永久转移 | 否 |
+| 部分成功、UNKNOWN、取消、STOP | 保护未终局 I/O，续约或暂停消费 | 否 |
+
+**补充处理不变量（已从原 §10.11.6 归入本专题）：**
+
+```mermaid
+%%{init: {"sequence": {"useMaxWidth": true}}}%%
+sequenceDiagram
+    participant J as JetStream
+    participant D as Reliable Delivery
+    participant A as Adapter
+    participant Q as DLQ
+    J->>D: 源批
+    D->>A: 按子批写入
+    opt 持续 I/O
+        D->>J: InProgress 续约
+    end
+    alt 所有目标结果已确认
+        A-->>D: DELIVERED / SETTLED
+        D->>J: ack_sync
+    else 明确永久错误
+        A-->>D: PERMANENT
+        D->>Q: 发布稳定 dead_letter_id
+        Q-->>D: 持久 PubAck
+        D->>J: 整批满足条件后 ack_sync
+    else 临时失败或未知
+        A-->>D: TRANSIENT / UNKNOWN
+        D->>D: 保留所有权
+        D->>J: 终局后安全重投或继续续约
+    end
+```
+
+<p class="figure-caption">图 10-10 目标确认到源批 ACK</p>
+
+**补充处理不变量（已从原 §10.11.7 归入本专题）：**
+
+<p class="table-caption">表 10-16 现行约束：交付可靠性与并发细节：下游重复处理契约</p>
+
+| 策略 | 准入 |
+|---|---|
+| `require_dedup` | 需要可验证的跨重启持久身份和下游幂等契约；目标 Kafka Record 不携带 delivery_id，未建立可靠跨重启去重证明前该模式不能宣称支持 |
+| `allow_at_least_once` | 下游明确接受重复写入 |
+
+目标还必须能明确确认交付。Kafka Producer 会话幂等不等于跨 Broker exactly-once；ACK 丢失或进程崩溃时允许重投。重放消息头不构成交付归属的可信证据；消息仅按已校验的配置来源筛选，不能因为消息头指定了其他 Delivery 就直接 ACK。
+
 ## 10.7 Kafka 高吞吐批量交付
 
 目标 Kafka JSON v3 见 Contracts §11.9，一设备同步采样事件、一等级、一条完整 Record。解析 device_config_id + device_id 固定历史闭包，按 Delivery 做 RAW/PROTOCOL/BUSINESS 处理并保持源点及质量；合法非空源值缺真实 RAW 或批准业务闭包时不作正常目标确认；永久无效按持久 DLQ 证据规则结算，暂不可用则重试。删除逐点 Kafka 编码。
@@ -2959,6 +3169,20 @@ sequenceDiagram
 ### 10.7.2 Kafka Builder 与 Future 索引
 
 同 Producer、Topic、Partition 有界合并完整 Record，保留 Key/bytes；非空 Builder 容纳不了下一 Record 时提交后重试该 Record，空 Builder 仍装不下则拒绝。原始请求及局部索引、Future 与源 JetStream ACK 独立结算；真实 broker ACK 才确认。设备 stripe 持有到真实终局；取消/超时/STOP/Reload 不提前释放未结束 I/O。acks=all、enable_idempotence=true；不承诺跨系统 exactly-once。Key 为场站:设备，同 Topic 分区算法/数稳定，不同设备并行。记录 points、device records、builder、broker confirms，单实例 30×500×10 为目标。
+
+
+
+**补充处理不变量（已从原 §10.11.8 归入本专题）：**
+
+历史 Kafka 记录遵循正式 Sink/Storage 数据契约，一设备同步采样事件、一等级、一条完整 Record。解析 device_config_id + device_id 固定的采样时设备/点映射结构身份，按 Delivery 做 RAW/PROTOCOL/BUSINESS 处理并保持源点及质量；合法非空源值缺真实 RAW 或批准业务闭包时不作正常目标确认；永久无效按持久 DLQ 证据规则结算，暂不可用则重试。删除逐点 Kafka 编码。
+
+**补充处理不变量（已从原 §10.11.9 归入本专题）：**
+
+一次编码完整设备，统一采样时间；源点 value/quality 二元组，未采集 NULL/0，不拆部分行。检查 Record 大小及 producer/broker/topic/consumer 上限，超限拒绝。实时 TTL 与其他目标遵守各自契约。
+
+**补充处理不变量（已从原 §10.11.10 归入本专题）：**
+
+同 Producer、Topic、Partition 有界合并完整 Record，保留 Key/bytes；非空 Builder 容纳不了下一 Record 时提交后重试该 Record，空 Builder 仍装不下则拒绝。原始请求及局部索引、Future 与源 JetStream ACK 独立结算；真实 broker ACK 才确认。设备 stripe 持有到真实终局；取消/超时/STOP/Reload 不提前释放未结束 I/O。acks=all、enable_idempotence=true；不承诺跨系统 exactly-once。Key 为场站:设备，同 Topic 分区算法/数稳定，不同设备并行。记录 points、device records、builder、broker confirms，以 30 台×500 点×10 Hz 作为业务负载探索工况，记录实际吞吐、积压和资源瓶颈；单实例是否达到该工况须由实测裁决，不预先宣称目标已达成。
 
 ## 10.8 设备顺序与有界写入并发
 
@@ -2979,6 +3203,39 @@ flowchart TB
 <p class="figure-caption">图 10-6 单设备有序与跨设备并发</p>
 
 <p class="table-caption">表 10-9 设备顺序与有界写入并发</p>
+
+| 技术边界 | 规则 |
+|---|---|
+| 设备 Durable | 显式单设备来源使用精确 Subject；多设备或未限定设备的 Delivery 使用范围 Subject 再过滤；`max_ack_pending=1`、`fetch(batch=1)`；前批未终局不处理后批 |
+| 不同设备 | 并发受第 6 章资源预算、模板 `supports_concurrent_write/max_safe_inflight` 限制；同分区可合并就绪请求，不同分区可独立提交 |
+| 来源交叉 | 同物理目标同设备重叠拒绝，不能以新 Sink ID 绕过共享额度 |
+| 设备 Key | UTF-8 `wind_farm_id:device_id`；128 stripe 锁保证同设备写入及确认顺序 |
+| Topic 分区 | 缓存命中显式指定；失效时用 `_wait_on_metadata` 有界解析并使用 Producer 分区算法；不明则 fail-closed |
+| 未决 I/O | 取消、超时、STOP/Reload 不提前释放锁和 Future 所有权 |
+
+不承诺跨设备全局顺序，不创建多 Reliable 进程，也不自动把多设备 Delivery 拆成多个 Task。
+
+
+
+**补充处理不变量（已从原 §10.11.11 归入本专题）：**
+
+```mermaid
+%%{init: {"flowchart": {"useMaxWidth": true}}}%%
+flowchart TB
+    A["设备 A / 可靠订阅 A"] --> Q["共享物理目标与全局额度"]
+    B["设备 B / 可靠订阅 B"] --> Q
+    C["设备 C / 可靠订阅 C"] --> Q
+    Q --> L1["设备 A、B 各自有序锁"]
+    Q --> L2["设备 C 有序锁"]
+    L1 --> P1["目标分区 1 就绪批次合并"]
+    L2 --> P2["目标分区 2 就绪批次合并"]
+    P1 --> K["共享 Kafka Producer"]
+    P2 --> K
+```
+
+<p class="figure-caption">图 10-11 单设备有序与跨设备并发</p>
+
+<p class="table-caption">表 10-17 现行约束：交付可靠性与并发细节：设备顺序与有界写入并发</p>
 
 | 技术边界 | 规则 |
 |---|---|
@@ -3016,222 +3273,6 @@ DLQ 持久记录 `dead_letter_id`、来源 Stream/Consumer/sequence、`batch_id/
 按 Source Subject、来源身份和配置代双重校验。绑定前核对现存 Durable 的过滤 Subject、ACK 策略、ACK 等待时限、最大投递次数和在途额度，不一致即拒绝绑定。改变精确设备 Durable 前停止旧消费、核查积压及在途 I/O、再创建独立新 Durable；不得直接覆盖旧过滤器或删除积压。STOP/Reload、IPC 失联不使未终局 I/O 自动变为安全失败；配置提交/运行代见第 11 章，子进程崩溃与进程回收见 §6.4。
 
 **可靠性边界：** JetStream ACK、Kafka Broker ACK、DLQ PubAck、Modbus 寄存器镜像更新是不同确认层次；至少一次传递可能重复，不保证恢复 Broker 已过期/删除的数据。
-
-## 10.10 现行约束：核心业务逻辑与数据契约
-
-### 10.10.1 数据来源及引用
-
-serv_sink、task_delivery、其 collector_id/sink_id/target_id 引用、inst_sink 及 inst_sink_ext_gateway/redis/kafka/modbus、inst_broker、相关 PointTable。历史禁用 Delivery 保持 disabled；不创建 task_sink。
-
-### 10.10.2 Task 和数据/控制处理
-
-task_delivery 指向 Collector、Sink 和 inst_sink。执行前校验执行 Sink 与源 Collector 同 Farm、输出 TargetType 与扩展表一致、Delivery enabled 及 Service/Farm enabled。禁用 Farm/Task 停止新派发任务，但已经受理的可靠消息仍必须安全 ACK/DLQ，不可直接丢弃。
-
-Realtime 按最新值覆盖语义处理，允许在明确窗口内丢弃过期实时值，但必须保留身份/源时间/质量。Redis 目标按配置 Key/TTL/更新规则写入；Gateway1 使用目标隔离变量空间和正确的协议 Server/Client，不允许两个 Modbus Server 当作主动传输双方。Reliable 使用 JetStream→Sink→Kafka 路径；只有 Kafka 成功受理或经正式 DLQ 决策才确认对应 JetStream 消费，不能用 Kafka ACK 声称最终 TDengine 持久化。
-
-同一 DeviceGroup 中允许多个 G1 输出目标各映射不同设备/点。目标 Writer 对未配置的源点执行**显式过滤**，不将其计为目标写入失败；已配置点的类型转换错误、部分失败、RPC 未确认及旧 Lease 未结算仍必须保留失败/UNKNOWN 语义。Gateway gRPC 目标重启或 DNS 地址变化后，在旧目标租约过期且原生写入安全结算的前提下，可以重新建通道并获取新的 Lease；不得盲目重发旧控制或将未知写入改报成功。
-
-### 10.10.3 可靠性与业务安全
-
-必须保证受理可靠消息的终态可观察，不因 Config Restore/Reload/容器 SIGTERM 丢弃尚需 ACK/DLQ 的责任。Sink Gateway 输出任务和工业源 Task 变量空间隔离，避免输出回环到 Collector。
-
-## 10.11 现行约束：交付可靠性与并发细节
-
-### 10.11.1 批量消息接收与校验
-
-输入采用正式 Contracts 定义的 SampleBatch，严格按 Service 配置限制批大小、设备身份和质量字段。默认500点、1 MiB；接收上限由 Service 显式传入 decode，发布上限不得超过 Sink 与 NATS Server 上限。批身份包含固定 device_config_id、场站、Collector、Task、设备、mode、batch_id；统一 sample_time，TTL 位于 Realtime 批次，逐点身份与真实载荷保留。历史批缺应有可读点为契约违反，不进入 Kafka 正常编码。
-
-<p class="table-caption">表 10-11 现行约束：交付可靠性与并发细节：批量消息接收与校验</p>
-
-| 通道 | Subject | 校验不通过 |
-|---|---|---|
-| Realtime | `wh.rt.batch.<farm>.<collector>.<device>` | 拒绝并计数，不能进入缓存 |
-| Reliable | `wh.hist.batch.<farm>.<collector>.<device>` | 保留源消息责任；明确永久无效须持久 DLQ 证据后 ACK |
-
-```mermaid
-%%{init: {"flowchart": {"useMaxWidth": true}}}%%
-flowchart TD
-    A["接收源批字节"] --> B["SampleBatch.decode 严格校验"]
-    B --> C{"Schema/容量/身份有效？"}
-    C -->|否| X["按通道失败规则处理"]
-    C -->|是| D["检查 Subject 与来源身份"]
-    D --> E{"合法来源且匹配 Delivery？"}
-    E -->|身份非法| X
-    E -->|合法但未匹配| Y["按通道记录安全跳过"]
-    E -->|是| F["进入 Delivery 路由"]
-```
-
-<p class="figure-caption">图 10-7 批量输入可信边界</p>
-
-Collector 的一次采样周期、原生回调或主动上送分别形成一次源事件，不跨事件合并。Sink 在来源批次通过 Contracts 严格解码后，将 `SampleItem` 投影为私有 `DeliveryPoint` 供 Redis、Modbus 和 Gateway 实时输出；该对象不提供 NATS 解码或发布入口。Reliable Kafka 热路径直接使用 `SampleBatch + SampleItem`，避免逐点重复创建校验模型。
-
-### 10.11.2 来源筛选、测点路由与 Delivery 派发
-
-```mermaid
-%%{init: {"flowchart": {"useMaxWidth": true}}}%%
-flowchart LR
-    B["已验证源批"] --> I["来源索引：风场 / Collector / Device"]
-    I --> D1["Delivery A / 测点过滤"]
-    I --> D2["Delivery B / 测点过滤"]
-    D1 --> S1["Sink A"]
-    D2 --> S2["Sink B"]
-```
-
-<p class="figure-caption">图 10-8 来源到多 Delivery 的有界派发</p>
-
-<p class="table-caption">表 10-12 现行约束：交付可靠性与并发细节：来源筛选、测点路由与 Delivery 派发</p>
-
-| 处理 | 约束 |
-|---|---|
-| 来源选择 | 使用完整 `(wind_farm_id,collector_id,device_id)` 和正式 Subject，不以设备短名代替 |
-| 测点选择 | 遍历有效点并匹配 Delivery 规则；不匹配点不算失败 |
-| 扇出 | 多 Delivery 可分别以独立 Durable 消费同一 Stream 源批；各自拥有本 Consumer ACK、结果及资源额度，不需要跨 Durable 事务 |
-| 并发准入 | 同物理 Kafka 目标设备来源不重叠；同目标共享 SinkRuntime，禁止多 Sink ID 绕过限制 |
-| 目标子批 | 按 Adapter 预算拆批；Kafka Reliable 每目标子批最多 500 点，稳定 `sample_id` 不变 |
-
-### 10.11.3 Realtime 最新值缓存与输出调度
-
-每 Delivery 每个 `(device_id,point_id)` 只缓存一份最新有效值，保留采样时间、质量、TTL 与上次**可信写入成功**的基准。相同点新值覆盖未派发旧值；新键超 `max_pending_points` 时拒绝并计数，禁止无界历史队列。时序相等以 `sample_id` 去重，过期或超时钟偏差值不派发。
-
-<p class="table-caption">表 10-13 Realtime 策略</p>
-
-| 策略 | 输出触发 | 写入失败/UNKNOWN |
-|---|---|---|
-| `periodic` | 周期边界输出有效最新值；允许重复值 | 成功基准不变 |
-| `on_change` | 首次有效值、变化阈值或质量变化 | 对最后成功输出值继续比较 |
-| `change_with_heartbeat` | 变化触发或保底时间到期且值有效 | 成功保底时间不更新 |
-
-绝对阈值按工程单位；相对阈值以非零 `last_confirmed_value` 绝对值为分母，零值禁用相对阈值；任一阈值满足即触发。质量 `good/bad/uncertain` 原样传递，质量变化本身触发输出。
-
-```mermaid
-%%{init: {"flowchart": {"useMaxWidth": true}}}%%
-flowchart TD
-    A["新有效样本"] --> B["覆盖最新值缓存"]
-    B --> C{"输出策略触发且 TTL 有效？"}
-    C -->|否| E["等待事件或周期"]
-    C -->|是| F["获取 I/O 所有权并写入"]
-    F --> G{"可信确认？"}
-    G -->|成功| H["更新确认输出基准"]
-    G -->|失败/UNKNOWN| I["基准不变，未终局 I/O 保留所有权"]
-```
-
-<p class="figure-caption">图 10-9 最新值派发状态机</p>
-
-### 10.11.4 Reliable 消息确认与重复处理
-
-**独立 Consumer 结算示例：**同一源批在 Durable A 已目标确认、在 Durable B 仍 UNKNOWN 时，A 可以 ACK 而 B 不得 ACK。A 的 ACK 不消除 B 的未决责任；B 的重投不应让 A 重新处理已确认消息。测试按 Durable 分别记录 `ack_sync`、NAK、DLQ、重复处理与 backlog，不以跨 Delivery 的单一 ACK 计数评判结果。
-
-**先校验、再路由、最后结算 ACK：**`SampleBatch.decode` 失败、Subject 与消息身份不符或来源身份伪造等属于非法源消息，不能作为普通“来源不匹配”直接跳过；Reliable 必须将原始消息及错误证据持久写入 DLQ 并取得 PubAck，之后才允许 ACK。已经通过完整身份及 Schema 校验、但与当前权威配置的 Delivery 选择条件均不匹配的合法消息，可以记录过滤原因后 ACK。多个 Delivery 各自拥有独立的 JetStream Durable Consumer 与 ACK 序列。同一源批可以被多个 Durable 分别读取，各自仅在本 Delivery 的全部匹配点成功确认或持久 DLQ 转移后 ACK；其他 Delivery 的失败或 UNKNOWN 不阻止已终局 Durable 的 ACK，也不允许失败 Durable 提前 ACK。不存在跨 Durable 的全局 ACK。未匹配的测点不是目标投递失败。
-
-<p class="table-caption">表 10-14 现行约束：交付可靠性与并发细节：Reliable 消息确认与重复处理</p>
-
-| 源消息及路由结果 | 源消息 ACK 条件 |
-|---|---|
-| Schema/Subject/身份非法 | 原始消息及错误证据取得 DLQ 持久确认 |
-| 合法来源、零个 Delivery 匹配 | 已记录权威当前有效任务配置与安全跳过原因 |
-| 一个 Delivery 匹配 | 该 Delivery 全部匹配点均确认成功或持久 DLQ 转移 |
-| 多个 Delivery 匹配 | 各 Delivery 所属 Durable 独立结算；当前 Durable 的全部匹配点终结即可 ACK，不等待其他 Durable |
-| 任一目标 UNKNOWN、未确认、处理中或 DLQ 无确认 | 不 ACK，保留源消息责任 |
-
-
-### 10.11.5 源批确认与故障分类
-
-**一个 Delivery Durable 中的一条 JetStream 消息是一份独立 ACK 责任**，目标拆批不改变该边界。所有匹配点明确目标成功，或取得逐点持久 DLQ 责任转移证据，才允许 `ack_sync`；`InProgress` 仅续约。
-
-<p class="table-caption">表 10-15 Reliable 源消息确认规则</p>
-
-| 状态 | 处理 | ACK |
-|---|---|---|
-| 来源合法、可证明未被任何已接受的可靠 Delivery 受理 | 记录当前 Task 规则与跳过原因 | 可；否则必须保留或可靠转移责任 |
-| 全部匹配点目标确认 | 记录 `delivered/settled` | 可 |
-| 永久业务拒绝/格式无效 | 持久发布 DLQ | 仅 PubAck 后 |
-| 临时失败/限流/目标不可达 | Broker 退避重投，不按次数自动永久转移 | 否 |
-| 部分成功、UNKNOWN、取消、STOP | 保护未终局 I/O，续约或暂停消费 | 否 |
-
-### 10.11.6 确认顺序与续约
-
-```mermaid
-%%{init: {"sequence": {"useMaxWidth": true}}}%%
-sequenceDiagram
-    participant J as JetStream
-    participant D as Reliable Delivery
-    participant A as Adapter
-    participant Q as DLQ
-    J->>D: 源批
-    D->>A: 按子批写入
-    opt 持续 I/O
-        D->>J: InProgress 续约
-    end
-    alt 所有目标结果已确认
-        A-->>D: DELIVERED / SETTLED
-        D->>J: ack_sync
-    else 明确永久错误
-        A-->>D: PERMANENT
-        D->>Q: 发布稳定 dead_letter_id
-        Q-->>D: 持久 PubAck
-        D->>J: 整批满足条件后 ack_sync
-    else 临时失败或未知
-        A-->>D: TRANSIENT / UNKNOWN
-        D->>D: 保留所有权
-        D->>J: 终局后安全重投或继续续约
-    end
-```
-
-<p class="figure-caption">图 10-10 目标确认到源批 ACK</p>
-
-### 10.11.7 下游重复处理契约
-
-<p class="table-caption">表 10-16 现行约束：交付可靠性与并发细节：下游重复处理契约</p>
-
-| 策略 | 准入 |
-|---|---|
-| `require_dedup` | 需要可验证的跨重启持久身份和下游幂等契约；目标 Kafka Record 不携带 delivery_id，未建立可靠跨重启去重证明前该模式不能宣称支持 |
-| `allow_at_least_once` | 下游明确接受重复写入 |
-
-目标还必须能明确确认交付。Kafka Producer 会话幂等不等于跨 Broker exactly-once；ACK 丢失或进程崩溃时允许重投。重放消息头不构成交付归属的可信证据；消息仅按已校验的配置来源筛选，不能因为消息头指定了其他 Delivery 就直接 ACK。
-
-### 10.11.8 Kafka 高吞吐批量交付
-
-历史 Kafka 记录遵循正式 Sink/Storage 数据契约，一设备同步采样事件、一等级、一条完整 Record。解析 device_config_id + device_id 固定的采样时设备/点映射结构身份，按 Delivery 做 RAW/PROTOCOL/BUSINESS 处理并保持源点及质量；合法非空源值缺真实 RAW 或批准业务闭包时不作正常目标确认；永久无效按持久 DLQ 证据规则结算，暂不可用则重试。删除逐点 Kafka 编码。
-
-### 10.11.9 设备批编码
-
-一次编码完整设备，统一采样时间；源点 value/quality 二元组，未采集 NULL/0，不拆部分行。检查 Record 大小及 producer/broker/topic/consumer 上限，超限拒绝。实时 TTL 与其他目标遵守各自契约。
-
-### 10.11.10 Kafka Builder 与 Future 索引
-
-同 Producer、Topic、Partition 有界合并完整 Record，保留 Key/bytes；非空 Builder 容纳不了下一 Record 时提交后重试该 Record，空 Builder 仍装不下则拒绝。原始请求及局部索引、Future 与源 JetStream ACK 独立结算；真实 broker ACK 才确认。设备 stripe 持有到真实终局；取消/超时/STOP/Reload 不提前释放未结束 I/O。acks=all、enable_idempotence=true；不承诺跨系统 exactly-once。Key 为场站:设备，同 Topic 分区算法/数稳定，不同设备并行。记录 points、device records、builder、broker confirms，以 30 台×500 点×10 Hz 作为业务负载探索工况，记录实际吞吐、积压和资源瓶颈；单实例是否达到该工况须由实测裁决，不预先宣称目标已达成。
-
-### 10.11.11 设备顺序与有界写入并发
-
-```mermaid
-%%{init: {"flowchart": {"useMaxWidth": true}}}%%
-flowchart TB
-    A["设备 A / 可靠订阅 A"] --> Q["共享物理目标与全局额度"]
-    B["设备 B / 可靠订阅 B"] --> Q
-    C["设备 C / 可靠订阅 C"] --> Q
-    Q --> L1["设备 A、B 各自有序锁"]
-    Q --> L2["设备 C 有序锁"]
-    L1 --> P1["目标分区 1 就绪批次合并"]
-    L2 --> P2["目标分区 2 就绪批次合并"]
-    P1 --> K["共享 Kafka Producer"]
-    P2 --> K
-```
-
-<p class="figure-caption">图 10-11 单设备有序与跨设备并发</p>
-
-<p class="table-caption">表 10-17 现行约束：交付可靠性与并发细节：设备顺序与有界写入并发</p>
-
-| 技术边界 | 规则 |
-|---|---|
-| 设备 Durable | 显式单设备来源使用精确 Subject；多设备或未限定设备的 Delivery 使用范围 Subject 再过滤；`max_ack_pending=1`、`fetch(batch=1)`；前批未终局不处理后批 |
-| 不同设备 | 并发受第 6 章资源预算、模板 `supports_concurrent_write/max_safe_inflight` 限制；同分区可合并就绪请求，不同分区可独立提交 |
-| 来源交叉 | 同物理目标同设备重叠拒绝，不能以新 Sink ID 绕过共享额度 |
-| 设备 Key | UTF-8 `wind_farm_id:device_id`；128 stripe 锁保证同设备写入及确认顺序 |
-| Topic 分区 | 缓存命中显式指定；失效时用 `_wait_on_metadata` 有界解析并使用 Producer 分区算法；不明则 fail-closed |
-| 未决 I/O | 取消、超时、STOP/Reload 不提前释放锁和 Future 所有权 |
-
-不承诺跨设备全局顺序，不创建多 Reliable 进程，也不自动把多设备 Delivery 拆成多个 Task。
 
 # 11. 配置与动态生效
 
