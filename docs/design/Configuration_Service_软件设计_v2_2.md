@@ -1,6 +1,6 @@
 <h1 class="title">Configuration Service 软件设计</h1>
 
-<p class="subtitle">v2_1 · 20261205 · Configuration Service 软件设计</p>
+<p class="subtitle">v2_2 · 20261205 · Configuration Service 软件设计</p>
 
 <style>
 body {
@@ -209,7 +209,14 @@ pre code {
   - 3.6 全局约束与安全规则
   - 3.7 分类需求与双向追溯
 - 4. 用例视图
-  - 4.1 细化设计用例与验收契约
+  - 4.1 业务目标与最小用例集
+  - 4.2 完整业务用例及场景
+    - 4.2.1 CFG-UC-01 Configuration 启动、状态与健康管理
+    - 4.2.2 CFG-UC-02 查询当前完整业务配置
+    - 4.2.3 CFG-UC-03 原子维护配置资源
+    - 4.2.4 CFG-UC-04 检查、备份与安全恢复 SQLite
+  - 4.3 需求异常的双向追溯
+  - 4.4 既有测试设计与独立证据要求
 - 5. 逻辑视图
   - 5.1 逻辑组件与职责
   - 5.2 Configuration 当前配置数据流
@@ -218,12 +225,14 @@ pre code {
 - 7. 开发视图
 - 8. 物理视图（部署视图）
 - 9. 对外接口与通信契约
-  - 9.1 Common（UR-01）
-  - 9.2 业务运行配置查询（UR-02）
-  - 9.3 配置表维护（UR-03）
-  - 9.4 数据库管理（UR-04）
-  - 9.5 专用 Proto 完整字段基线与目标差异
-- 10. SQLite 管理与查询实现
+  - 9.1 公共接口的实际实现与归属
+  - 9.2 专用入站接口：类型化运行配置查询
+  - 9.3 专用入站接口：源表维护
+  - 9.4 专用入站接口：数据库检查、备份及恢复
+  - 9.5 核心字段的完整业务语义
+  - 9.6 现行专用 Proto 字段与目标差异（线协议基线）
+- 10. 专题技术设计
+  - 10.1 SQLite 当前配置与一致性查询
 - 11. 启动、恢复与生效边界
 - 12. 外部适配与集成
 - 13. 安全与可观测性
@@ -787,7 +796,7 @@ flowchart TD
 
 ### 3.2.4 关键约束
 
-未获数据库检查结果、权限不足、依赖中断时返回真实降级或错误；查询不得写业务配置。
+健康状态必须基于实际数据库完整性、权限及依赖信息；查询无写业务配置副作用。
 
 ### 3.2.5 可配置参数
 
@@ -797,9 +806,9 @@ flowchart TD
 
 | 异常 ID | 类型 | 触发条件 | 处置及业务影响 | 恢复条件 | 用例关联 |
 |---|---|---|---|---|---|
-| CFG-UR01-E01 | 启动与依赖 | 数据库不可用或完整性失败 | 不得 READY，报告实际原因 | 数据库修复后重启 | CFG-UC-001、006 |
-| CFG-UR01-E02 | 授权 | 管理员令牌非法 | UNAUTHENTICATED，零管理副作用 | 重新授权 | CFG-UC-004、009 |
-| CFG-UR01-E03 | 接口适用性 | Configuration 不支持业务热 Reload | 遵循 Common 不适用语义，绝不注册旧 ServiceConfigControl | 通过独立管理流程完成变更 | CFG-UC-007 |
+| CFG-UR01-E01 | 启动与依赖 | 数据库不可用或完整性失败 | 不得 READY，报告实际原因 | 数据库修复后重启 | `CFG-SC-01-E01` |
+| CFG-UR01-E02 | 授权 | 管理员令牌非法 | UNAUTHENTICATED，零管理副作用 | 重新授权 | `CFG-SC-01-E02` |
+| CFG-UR01-E03 | 接口适用性 | Configuration 不支持业务热 Reload | 遵循 Common 不适用语义，绝不注册旧 ServiceConfigControl | 通过独立管理流程完成变更 | `CFG-SC-01-E03` |
 
 ## 3.3 UR-02 当前业务配置查询
 
@@ -833,7 +842,7 @@ GetServiceRuntimeConfig 一次读取完整有效配置闭包；只读 View 不�
 
 ### 3.3.4 关键约束
 
-无权、无记录、跨 Farm 引用或部分结构不合法时拒绝整份闭包；不缓存过时配置。
+配置闭包必须在单事务中完整且一致；Configuration 不建立应用层配置查询缓存。
 
 ### 3.3.5 可配置参数
 
@@ -843,9 +852,9 @@ service_type、service_id、View 过滤及分页均为请求参数，不是持�
 
 | 异常 ID | 类型 | 触发条件 | 处置及业务影响 | 恢复条件 | 用例关联 |
 |---|---|---|---|---|---|
-| CFG-UR02-E01 | 身份与授权 | 目标不存在或无读取权限 | 拒绝整个请求，不返回伪造空配置 | 修正身份或授权 | CFG-UC-003、009 |
-| CFG-UR02-E02 | 关联一致性 | 跨 Farm 引用或关键关联缺失 | 整体失败，不允许部分配置成功 | 修正配置引用 | CFG-UC-001、003 |
-| CFG-UR02-E03 | 并发与资源 | 查询并发超限或读取异常 | 一致性快照或显式失败，不混用事务版本 | 资源恢复后重试 | CFG-UC-003 |
+| CFG-UR02-E01 | 身份与授权 | 目标不存在或无读取权限 | 拒绝整个请求，不返回伪造空配置 | 修正身份或授权 | `CFG-SC-02-E01` |
+| CFG-UR02-E02 | 关联一致性 | 跨 Farm 引用或关键关联缺失 | 整体失败，不允许部分配置成功 | 修正配置引用 | `CFG-SC-02-E02` |
+| CFG-UR02-E03 | 并发与资源 | 查询并发超限或读取异常 | 一致性快照或显式失败，不混用事务版本 | 资源恢复后重试 | `CFG-SC-02-E03` |
 
 ## 3.4 UR-03 配置源表原子维护
 
@@ -879,7 +888,7 @@ flowchart TD
 
 ### 3.4.4 关键约束
 
-并发修订冲突、违反约束或中途失败必须回滚全部变更；变更后不自动广播、Reload 或切换执行端。
+一个提交只有一个事务结果和修订号；提交成功也不自动广播、Reload 或切换执行端。
 
 ### 3.4.5 可配置参数
 
@@ -889,9 +898,9 @@ expected_revision、资源类型、Create/Update/Delete/SetEnabled 为请求数�
 
 | 异常 ID | 类型 | 触发条件 | 处置及业务影响 | 恢复条件 | 用例关联 |
 |---|---|---|---|---|---|
-| CFG-UR03-E01 | 并发冲突 | expected_revision 与当前修订不一致 | 拒绝整笔事务，数据库和修订号不变 | 读取新修订后重新提交 | CFG-UC-002 |
-| CFG-UR03-E02 | 约束 | 资源无效、FK/唯一约束或跨 Farm 关联冲突 | 整笔回滚 | 更正资源约束 | CFG-UC-001、002 |
-| CFG-UR03-E03 | 鉴权与 I/O | 无管理授权或写事务失败 | 拒绝并保证无部分提交 | 身份及存储恢复 | CFG-UC-002、004 |
+| CFG-UR03-E01 | 并发冲突 | expected_revision 与当前修订不一致 | 拒绝整笔事务，数据库和修订号不变 | 读取新修订后重新提交 | `CFG-SC-03-E01` |
+| CFG-UR03-E02 | 约束 | 资源无效、FK/唯一约束或跨 Farm 关联冲突 | 整笔回滚 | 更正资源约束 | `CFG-SC-03-E02` |
+| CFG-UR03-E03 | 鉴权与 I/O | 无管理授权或写事务失败 | 拒绝并保证无部分提交 | 身份及存储恢复 | `CFG-SC-03-E03` |
 
 ## 3.5 UR-04 SQLite 数据库管理
 
@@ -925,7 +934,7 @@ flowchart TD
 
 ### 3.5.4 关键约束
 
-无有效当前库不得 READY；恢复失败仍保留可用旧库；成功恢复不触发其他业务服务 Reload。
+服务 READY 与数据库真实完整性一致；数据库恢复不触发其他业务 Service 的 Reload。
 
 ### 3.5.5 可配置参数
 
@@ -935,10 +944,10 @@ flowchart TD
 
 | 异常 ID | 类型 | 触发条件 | 处置及业务影响 | 恢复条件 | 用例关联 |
 |---|---|---|---|---|---|
-| CFG-UR04-E01 | 数据库版本 | 版本缺失、多行或不兼容 | 不 READY，不自动迁移 | 使用合法当前 Schema | CFG-UC-001、006 |
-| CFG-UR04-E02 | 文件校验 | 导入截断、哈希或 FK/完整性失败 | 拒绝替换，保留旧库 | 重新提供合法备份 | CFG-UC-005 |
-| CFG-UR04-E03 | 恢复 I/O | 文件替换或重新打开失败 | 回退旧库或明确不可用；不得误报成功 | 旧库可用并复核完整性 | CFG-UC-005、008 |
-| CFG-UR04-E04 | 授权 | 非管理员导出或恢复 | 拒绝并且不泄露数据库文件 | 合法管理授权 | CFG-UC-004、009 |
+| CFG-UR04-E01 | 数据库版本 | 版本缺失、多行或不兼容 | 不 READY，不自动迁移 | 使用合法当前 Schema | `CFG-SC-04-E01` |
+| CFG-UR04-E02 | 文件校验 | 导入截断、哈希或 FK/完整性失败 | 拒绝替换，保留旧库 | 重新提供合法备份 | `CFG-SC-04-E02` |
+| CFG-UR04-E03 | 恢复 I/O | 文件替换或重新打开失败 | 回退旧库或明确不可用；不得误报成功 | 旧库可用并复核完整性 | `CFG-SC-04-E03` |
+| CFG-UR04-E04 | 授权 | 非管理员导出或恢复 | 拒绝并且不泄露数据库文件 | 合法管理授权 | `CFG-SC-04-E04` |
 
 ## 3.6 全局约束与安全规则
 
@@ -974,20 +983,99 @@ flowchart TD
 
 # 4. 用例视图
 
-<p class="table-caption">表 4-1 Configuration 业务用例与异常场景</p>
+## 4.1 业务目标与最小用例集
 
-| 用例 | 参与方 | 对应 UR | 成功结果 | 失败处理 |
+用例按**外部业务目标**归并，不按 RPC 或异常单独建立。每个细化 SC 属于一个 UC，多个 UR 可同时映射同一 UC。原九项 CFG-TC 编号及验收内容在 §4.4 保留为测试设计基线，不作为九个独立 UC。
+
+<p class="table-caption">表 4-1 用例与需求多对多映射</p>
+
+| UC | 外部业务目标 | 来源 UR | 参与者 | 细化场景 |
 |---|---|---|---|---|
-| 启动 Configuration | Docker/运维 | UR-01、UR-04 | 版本兼容且 DB 可用，Common READY | NOT_READY/启动失败 |
-| 查询自身完整配置 | 业务 Service | UR-02 | 当前 Service、Farm、Task、Instance、PointTable 一致 | NOT_FOUND/FAILED_PRECONDITION |
-| 维护 Farm/Service/Task | CLI | UR-03 | 单事务提交并返回新修订 | CONFLICT/INVALID_ARGUMENT，原库不变 |
-| 数据库备份 | CLI/运维 | UR-04 | 导出经一致性校验的 SQLite 文件 | I/O 错误，无不完整交付 |
-| 数据库恢复 | CLI/运维 | UR-04 | 原子替换并重新开放新数据库访问 | 旧 DB 仍可用或明确不可用 |
-| 查询运行健康 | CLI/监控 | UR-01 | 返回真实 gRPC/SQLite 健康和指标 | 诊断失败来源 |
+| `CFG-UC-01` | Configuration 启动、状态与健康管理 | UR-01、UR-04 | Docker 运维、监控客户端 | `CFG-SC-01-N`、`CFG-SC-01-E01`、`CFG-SC-01-E02`、`CFG-SC-01-E03` |
+| `CFG-UC-02` | 查询当前完整业务配置 | UR-02、UR-01 | 业务 Service、授权 CLI | `CFG-SC-02-N`、`CFG-SC-02-E01`、`CFG-SC-02-E02`、`CFG-SC-02-E03` |
+| `CFG-UC-03` | 原子维护配置资源 | UR-03、UR-02 | 具备管理授权的 CLI | `CFG-SC-03-N`、`CFG-SC-03-E01`、`CFG-SC-03-E02`、`CFG-SC-03-E03` |
+| `CFG-UC-04` | 检查、备份与安全恢复 SQLite | UR-04、UR-01 | 管理员、独立部署运维 | `CFG-SC-04-N`、`CFG-SC-04-E01`、`CFG-SC-04-E02`、`CFG-SC-04-E03`、`CFG-SC-04-E04` |
 
-## 4.1 细化设计用例与验收契约
+## 4.2 完整业务用例及场景
 
-本节业务用例是正式测试分母来源，不以当前已有测试文件决定覆盖范围。每个用例必须建立至少一条可执行且可观察的测试用例映射；正常、异常、边界及必要重启分支按总体设计 v2_3 第 7 章的测试范围和目标分类。性能/可靠性首先确定可复现实测工况与安全不变量；能力测量有效可报告 MEASURED，只有已有正式目标时才评价 TARGET_PASS/FAIL。
+### 4.2.1 CFG-UC-01 Configuration 启动、状态与健康管理
+
+**完整流程：** 启动独立 YAML → 核对 SQLite 版本及完整性 → 注册 Common → 查询实际状态。异常分支通过下表定义；每项均需保留独立可观察证据。
+
+<p class="table-caption">表 4-2 CFG-UC-01 的业务场景与验收</p>
+
+| SC | 输入及故障注入 | 结果与禁止行为（验收谓词） | 对应设计 TC |
+|---|---|---|---|
+| `CFG-SC-01-N` | 合法 Seed、版本单行、完整 Schema | 真实 READY；身份/诊断与数据库检查一致 | CFG-TC-001-01、CFG-TC-006-01 |
+| `CFG-SC-01-E01` | 不可用数据库、损坏、版本不兼容或缺失 | 不 READY；原库不自动迁移 | CFG-TC-001-01、CFG-TC-006-01 |
+| `CFG-SC-01-E02` | 无令牌或错误管理员令牌进行受保护查询 | UNAUTHENTICATED；零泄露和副作用 | CFG-TC-004-01、CFG-TC-009-01 |
+| `CFG-SC-01-E03` | 请求不受支持的 Configuration 业务 Reload | 按 Common 不适用语义拒绝；不创建独立 Reload 服务 | CFG-TC-007-01 |
+
+### 4.2.2 CFG-UC-02 查询当前完整业务配置
+
+**完整流程：** 核验服务身份与访问范围 → 开启同一读事务 → 装配 Service/Farm/Task/PointTable → 返回 revision/hash。异常分支通过下表定义；每项均需保留独立可观察证据。
+
+<p class="table-caption">表 4-3 CFG-UC-02 的业务场景与验收</p>
+
+| SC | 输入及故障注入 | 结果与禁止行为（验收谓词） | 对应设计 TC |
+|---|---|---|---|
+| `CFG-SC-02-N` | 有效 Service 和关联资源 | 同事务完整类型化配置；hash 可复算 | CFG-TC-003-01 |
+| `CFG-SC-02-E01` | 未知 Service 或无权读取 | 明确拒绝；不返回部分配置 | CFG-TC-003-01、CFG-TC-009-01 |
+| `CFG-SC-02-E02` | 跨 Farm、外键悬空或必要实体缺失 | 拒绝整个配置闭包，不隐式补齐 | CFG-TC-003-01 |
+| `CFG-SC-02-E03` | 查询资源限制、并发或数据库读异常 | 同一快照或显式错误，严禁不同 revision 拼接 | CFG-TC-003-01 |
+
+### 4.2.3 CFG-UC-03 原子维护配置资源
+
+**完整流程：** 管理员鉴权 → 资源/字段白名单与 revision CAS → 单一 SQLite 写事务 → 原子提交新修订。异常分支通过下表定义；每项均需保留独立可观察证据。
+
+<p class="table-caption">表 4-4 CFG-UC-03 的业务场景与验收</p>
+
+| SC | 输入及故障注入 | 结果与禁止行为（验收谓词） | 对应设计 TC |
+|---|---|---|---|
+| `CFG-SC-03-N` | 合法资源变更和匹配 expected_revision | 一次提交且 revision 递增，业务服务仍保留原生效快照 | CFG-TC-002-01 |
+| `CFG-SC-03-E01` | CAS revision 冲突 | 整事务拒绝，数据库不改变 | CFG-TC-002-01 |
+| `CFG-SC-03-E02` | 非法字段、FK/唯一约束或跨 Farm | 整笔回滚，返回确定性拒绝 | CFG-TC-002-01 |
+| `CFG-SC-03-E03` | 管理员无权或写事务 I/O 失败 | 拒绝且没有部分提交 | CFG-TC-002-01、CFG-TC-004-01 |
+
+### 4.2.4 CFG-UC-04 检查、备份与安全恢复 SQLite
+
+**完整流程：** 检查版本与一致性 → SQLite Backup API 导出或隔离导入 → 验证/受控切换 → 重开连接并反馈。异常分支通过下表定义；每项均需保留独立可观察证据。
+
+<p class="table-caption">表 4-5 CFG-UC-04 的业务场景与验收</p>
+
+| SC | 输入及故障注入 | 结果与禁止行为（验收谓词） | 对应设计 TC |
+|---|---|---|---|
+| `CFG-SC-04-N` | 合法在线数据库及合法备份文件 | 备份可校验，恢复后新库完整，不自动通知业务服务 | CFG-TC-005-01、CFG-TC-008-01 |
+| `CFG-SC-04-E01` | 版本缺失、多行或不兼容 | 保持不就绪，禁止无依据迁移 | CFG-TC-001-01、CFG-TC-006-01 |
+| `CFG-SC-04-E02` | 导入文件截断、哈希不符或 FK 检查失败 | 拒绝恢复并保护当前数据库 | CFG-TC-005-01 |
+| `CFG-SC-04-E03` | 文件替换/重开连接 I/O 失败 | 回退到旧库或明确 NOT_READY；不伪报成功 | CFG-TC-005-01、CFG-TC-008-01 |
+| `CFG-SC-04-E04` | 未授权导出或恢复 | 拒绝，零文件输出或持久副作用 | CFG-TC-004-01、CFG-TC-009-01 |
+
+## 4.3 需求异常的双向追溯
+
+第三章每项异常至少落入一条稳定的 SC 异常分支，且由本章指定的测试条件核验。不能以 UC 主路径通过代替所有异常通过。
+
+<p class="table-caption">表 4-6 全量需求异常—SC 追溯</p>
+
+| 来源异常 ID | 归并用例 | 具体场景分支 |
+|---|---|---|
+| `CFG-UR01-E01` | `CFG-SC-01` | `CFG-SC-01-E01` |
+| `CFG-UR01-E02` | `CFG-SC-01` | `CFG-SC-01-E02` |
+| `CFG-UR01-E03` | `CFG-SC-01` | `CFG-SC-01-E03` |
+| `CFG-UR02-E01` | `CFG-SC-02` | `CFG-SC-02-E01` |
+| `CFG-UR02-E02` | `CFG-SC-02` | `CFG-SC-02-E02` |
+| `CFG-UR02-E03` | `CFG-SC-02` | `CFG-SC-02-E03` |
+| `CFG-UR03-E01` | `CFG-SC-03` | `CFG-SC-03-E01` |
+| `CFG-UR03-E02` | `CFG-SC-03` | `CFG-SC-03-E02` |
+| `CFG-UR03-E03` | `CFG-SC-03` | `CFG-SC-03-E03` |
+| `CFG-UR04-E01` | `CFG-SC-04` | `CFG-SC-04-E01` |
+| `CFG-UR04-E02` | `CFG-SC-04` | `CFG-SC-04-E02` |
+| `CFG-UR04-E03` | `CFG-SC-04` | `CFG-SC-04-E03` |
+| `CFG-UR04-E04` | `CFG-SC-04` | `CFG-SC-04-E04` |
+
+## 4.4 既有测试设计与独立证据要求
+
+原有九项 TC 的测试目标、输入、故障注入和验收断言保留，不因本轮 UC 合并删去任一测试要求；具体 pytest nodeid 必须经真实收集核验，不以文件名相似判断通过。
 
 <p class="table-caption">表 4-2 业务用例及测试用例追溯与验收条件</p>
 
@@ -1003,10 +1091,6 @@ flowchart TD
 | CFG-UC-008 | CFG-TC-008-01 | 恢复不主动通知业务 | 有效备份与事件接收端 | Restore 后检查 Configuration 自身通知、配置修订和 RPC 响应 | 不得自动派发 Reload 或发布业务生效通知 | 恢复后数据库可查询；本进程没有业务 Reload 调度/推送事件；与业务服务的实际生效隔离另由 XMOD-UC-002 测试 | 独立 Configuration、SQLite 与可观测事件端点 | `module`/`functional` | 待真实收集与断言核验 |
 | CFG-UC-009 | CFG-TC-009-01 | 管理读取及数据库导出鉴权 | 管理令牌缺失/错误/有效、业务只读令牌 | 分别调用 GetDatabaseInfo、CheckDatabase（按管理鉴权契约判断）、ExportDatabase 和受保护的管理资源读取 API | 管理专属读取与 ExportDatabase 在无管理员授权时必须拒绝并且导出零数据；GetDatabaseInfo/CheckDatabase 若按现行接口定义属于业务可访问健康查询，则只验证其规定的 Bearer 身份边界，不得擅自提高为管理员权限；业务 RuntimeConfig 只读按独立身份契约允许 | gRPC 错误码、导出流零数据、审计记录与实际 SQLite 不变；验证管理权限与业务只读权限隔离 | Configuration 独立环境、Bearer 身份配置和隔离数据库 | `module`/`functional` | MISSING；需收集并核验具体实现 |
 
-测试项在收集与审查完整断言前计为**尚未映射**，不能以文件名相似证明覆盖。针对性能项记录实际负载、时窗、吞吐、P95/P99、积压、资源与恢复曲线，能力测量有效与目标达标分别裁决。
-
-
-业务用例既允许由多个单元断言证明内部算法，也必须有模块级实际行为证据。涉及两模块或完整源至终点的验证应分别由跨模块和全链路测试矩阵独立承担，不得用内部 Mock 取代工业真实读回。
 
 
 # 5. 逻辑视图
@@ -1091,7 +1175,7 @@ Configuration 是独立 Docker/Compose Project 的服务，**不由 CLI 启动�
 
 # 9. 对外接口与通信契约
 
-## 9.1 Common（UR-01）
+## 9.1 公共接口的实际实现与归属
 
 公共接口以冻结的《Common_接口设计_v1_0.md》为唯一规范，旧 Contracts 设计文档不再是规范性来源。本模块专用接口由本章定义，不在此重新复制公共消息字段或枚举。
 
@@ -1108,11 +1192,11 @@ Configuration 是独立 Docker/Compose Project 的服务，**不由 CLI 启动�
 
 Configuration **不注册** `ServiceConfigControl.ReloadConfig`，自身没有多份运行配置快照或应用层 View 查询缓存。其 Common status 中业务 Reload 相关字段保持 NONE/空值，不承诺配置同步或自动应用结果。
 
-## 9.2 业务运行配置查询（UR-02）
+## 9.2 专用入站接口：类型化运行配置查询
 
 `GetServiceRuntimeConfig(service_type,service_id)` 一次返回规范化结构化 Service、Farm、Task、Instance、PointTable 和必须的运行依赖对象，附当前全局 `revision`、通过确定性序列化计算的 `config_hash`。同一请求的所有 View/明细必须在同一 SQLite 读事务中读取，主 View 一 Service 一行；无查询缓存、无历史配置版本选择。GetResource/ListResources 只读取 ViewType 指定的当前业务 View；GetSourceResource/ListSourceResources 受 ResourceType 限定用于配置维护，不支持任意 SQL。
 
-## 9.3 配置表维护（UR-03）
+## 9.3 专用入站接口：源表维护
 
 `UpdateResources` 在单个 SQLite 写事务中执行受约束的 Create/Update/Delete/SetEnabled；支持 `expected_revision` CAS，失败全事务回滚，返回提交后 revision。Farm、Service、Task enabled 只代表期望业务状态，Configuration 既不主动 Reload 模块，也不订阅配置 NATS、定时对账或远程启动业务进程。Configuration 自身 YAML 与 `serv_configuration` 同步只能由自身独立启动流程维护，CLI 不得通过普通 CRUD 改写自身运行引导信息。
 
@@ -1129,14 +1213,34 @@ Configuration **不注册** `ServiceConfigControl.ReloadConfig`，自身没有�
 | `RestoreDatabase` | 管理鉴权、长度/哈希、Schema、FK、完整性 | 原子恢复或保留旧库；不触发业务 Reload |
 
 
-## 9.4 数据库管理（UR-04）
+## 9.4 专用入站接口：数据库检查、备份及恢复
 
 `GetDatabaseInfo` 返回数据库当前结构版本 `1.0.0` 与检查状态；`CheckDatabase` 检查结构、完整性与外键；`ExportDatabase` 通过 SQLite Backup API 获取一致性单文件导出；`RestoreDatabase` 接收经大小/哈希验证的 SQLite 文件，在隔离位置验证版本、完整性、外键、必需实体，再安全停止当前 DB 访问、替换并重开连接。失败必须保留或恢复原库。恢复**不**调用或隐式调度任何业务 Service Reload，不提供 Configuration Reload 或历史数据库版本列表。
 
 正式 Proto 的字段、错误码、Streaming 文件分片、并发和大小上限以 Contracts 目标设计为准；当前生产 Proto 未同步时不得声称接口已经实现。
 
 
-## 9.5 专用 Proto 完整字段基线与目标差异
+## 9.5 核心字段的完整业务语义
+
+以下字段代表当前 Configuration 业务接口的正式目标语义，消息的编号和 Wire 类型须与本章 §9.6 线协议基线核对；公共消息编号只引用 Common v1_0，不重复定义。
+
+<p class="table-caption">表 9-2 专用关键消息及其字段语义</p>
+
+| 消息 | 字段 | 类型 | 单位 | 合法域与业务含义 | 错误、副作用 |
+|---|---|---|---|---|---|
+| `GetServiceRuntimeConfigRequest` | `service_type` | `ServiceType` | — | 受支持模块类型，禁用 UNSPECIFIED；目标 EnergyManager 类型尚需落地 | 非法类型拒绝，无 DB 写入 |
+| 同上 | `service_id` | string | — | 对应当前 Farm 下实际 Service 主键，非空 | 不存在时 NOT_FOUND |
+| `ServiceRuntimeConfigResponse` | `revision` | uint64 | — | 当前配置一致读事务的修订号 | 不允许来自另一事务 |
+| 同上 | `config_hash` | string | — | 当前完整生效候选内容的确定性摘要 | 不可使用未校验缓存 |
+| 同上 | `config` | oneof（类型化 DTO） | — | 必须与 `service_type` 唯一匹配，不允许返回部分关联闭包 | 关联不闭合整包拒绝 |
+| `UpdateResourcesRequest` | `expected_revision` | uint64 | — | 乐观并发修订条件；精确适用语义依当前 Proto | 冲突整事务回滚 |
+| `DatabaseFileHeader` | `total_size_bytes` | uint64 | B | 实际文件字节数；由真实备份生成 | 不一致拒绝导入 |
+| 同上 | `sha256_hex` | string | — | 全文件 SHA-256 十六进制摘要 | 失败不替换原库 |
+| `DatabaseChunk` | `header/data` | oneof | B | 元数据与数据片段分离，按规定顺序流式传输 | 超限或中断不产生半恢复 |
+
+专用消息的其他现行 Wire 字段在 §9.6 列出；对正式业务逻辑具有独立约束的字段必须在后续接口变更时逐项核对第 3、15 章来源，不得用“现行字段清单”替代业务语义。
+
+## 9.6 现行专用 Proto 字段与目标差异（线协议基线）
 
 以下逐字段记录工作分支现行 `src/contracts/configuration.proto` 的线协议基线，采用“字段号:类型 字段名”的形式；`repeated`、`optional`、`oneof` 保持原线协议语义。**字段未在本轮修改 Proto，且现行线协议不自动覆盖冻结的目标设计。** 本表替代对旧 Contracts 独立设计书中这些消息结构的依赖。
 
@@ -1195,7 +1299,9 @@ Configuration **不注册** `ServiceConfigControl.ReloadConfig`，自身没有�
 
 **EnergyManager 目标契约差异：**冻结的 EnergyManager v1_15 要求 Configuration 提供 EnergyManager 的类型化完整运行配置，但现行 `ServiceType` 尚无 EnergyManager 枚举，`ServiceRuntimeConfigResponse.oneof config` 也没有 EnergyManager 分支。必须在后续独立契约/编码变更中明确 `EnergyManagerRuntimeConfig` 消息、ServiceType 和 oneof 的**正式字段号**及调用方，按冻结 EnergyManager §9、§11 需求设计；不得在本轮文档中臆造保留号或声称已实现。
 
-# 10. SQLite 管理与查询实现
+# 10. 专题技术设计
+
+## 10.1 SQLite 当前配置与一致性查询
 
 数据库直接保存当前配置；使用 `meta_db_version(version='1.0.0')` 标示当前 Schema 版本，`meta_config_revision` 保存当前写事务修订。第 15 章为唯一数据模型定义，本章不再复制 YAML Repository、版本目录、Deployment、Candidate 或 Bundle 表模型。配置导出结果是结构化数据而非 YAML 文件。查询由规范化源表和只读 View 组成；主 View 一 Service 一行；Task/设备/测点采用独立明细 View。
 
