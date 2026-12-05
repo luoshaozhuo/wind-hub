@@ -267,10 +267,10 @@ pre code {
   - 9.2 IndustrialGatewayService 入站全集
   - 9.3 Commander 出站契约与仿真执行接口前置条件
   - 9.4 错误与身份
-  - 9.6 RPC 生成对象的唯一持有边界（规范性）
-  - 9.5 同目标捕获顺序与并行执行边界（规范性）
-  - 9.5 冻结基础契约核对（规范性）
-  - 9.7 现行约束：对外接口与 Contracts
+  - 9.5 RPC 生成对象的唯一持有边界（规范性）
+  - 9.6 同目标捕获顺序与并行执行边界（规范性）
+  - 9.7 冻结基础契约核对（规范性）
+  - 9.8 现行代码与目标契约差异
 - 10. 核心技术与数据契约
   - 10.1 单一字段权威
   - 10.2 写入事件及映射语义
@@ -1889,7 +1889,7 @@ EnergyManager 的控制指令必须通过 Commander 和 Gateway 的已授权链�
 
 Commander 入站业务拒绝的 Forwarder 终态须按第 10.3 节分类：只有具有执行前拒绝证据的状态码才是 `REJECTED`；RPC 传输或执行结果不明时为 `UNKNOWN`。此拒绝码与 UNKNOWN 分类规则须由明确拒绝、发送后断联、迟到确认等正反场景分别验证，不得以历史阶段验收代替实际测试。
 
-## 9.6 RPC 生成对象的唯一持有边界（规范性）
+## 9.5 RPC 生成对象的唯一持有边界（规范性）
 
 所有 generated `*_pb2`、`*_pb2_grpc` 的运行时引用只允许出现在 `infrastructure/grpc/` 及既有 Contracts 生成目录；不得由 `assembly`、`runtime`、`config/snapshots`、`variable_leases`、`observability` 或 `commander/forwarder` 直接持有。内部边界使用不可变或受控的普通 Python 对象，gRPC adapter 对照冻结 Contracts v2_0 负责双向字段映射。
 
@@ -1902,11 +1902,11 @@ Commander 入站业务拒绝的 Forwarder 终态须按第 10.3 节分类：只�
 
 **验收要求**：执行 `tests/core/architecture/test_rpc_boundary.py`，七个历史越界点必须清零，不得增加白名单、忽略规则或保留旧模块别名；真实 Gateway gRPC 请求/响应必须做字节字段与业务语义回归，并复测全部原有工业协议 Server、诊断、Metrics、快照及并发转发用例。内部数据对象变动引起的测试 Fixture/直接调用变化应由测试侧据此调整，但不允许放宽正式 RPC 的断言。
 
-## 9.5 同目标捕获顺序与并行执行边界（规范性）
+## 9.6 同目标捕获顺序与并行执行边界（规范性）
 
 Gateway 在 `capture()` 将事件放入全局有界队列后，以该队列的**实际出队顺序**为基准；多个转发 worker 必须在任何异步等待前，为 `(device_id,point_id)` 记录前驱事件。后继同目标事件仅能在前驱完成提交判定后进入 Commander 提交，不能依靠互斥锁竞争顺序冒充 FIFO。不同目标仍允许并行。事件捕获顺序不等于多个并发 TCP 客户端在测试代码中的创建顺序；验收应按捕获记录关联 event_id 和 Commander's 实际受理记录，保留同目标在途≤1、无重复提交及不同 command_id 的断言。取消等待前驱的 worker 不得取消前驱自身的完成凭证。超时、断开与 UNKNOWN 不得盲重提。
 
-## 9.5 冻结基础契约核对（规范性）
+## 9.7 冻结基础契约核对（规范性）
 
 以 `src/contracts/industrial_gateway.proto` 为唯一正式线协议：10 个专属 RPC、6 个 Common RPC 和 1 个 ReloadConfig RPC。ClaimTargets 字段为 gateway_id、owner_id、variable_ids、action、lease_token、lease_ms；UpdateVariables 字段为 gateway_id、values、lease_token，结果逐变量表示 success/error_code/message。不得自行添加质量、时间戳或批序号字段。
 
@@ -1917,7 +1917,7 @@ Gateway 在 `capture()` 将事件放入全局有界队列后，以该队列的**
 **配置及测试**：Service 通过 Configuration 当前 RuntimeConfig 获取设备、Task、协议点表和网关变量空间，Reload 后受影响租约按实际授权重验。完整 E2E 测试覆盖真实协议客户端同值重复写、IEC104 Select/Execute、租约失效、错误身份拒绝、逐点部分失败、UpdateVariables 不转发 Commander，以及 UNKNOWN 与协议 ACK 的差异。
 
 
-## 9.7 现行约束：对外接口与 Contracts
+## 9.8 现行代码与目标契约差异
 
 Gateway 提供 ReadVariables/UpdateVariables、ClaimTargets 等受控变量接口和工业执行/查询接口，按实际正式 Proto 保持角色分离；管理 Info/Status 与业务操作 gRPC 通过可信 bridge，不对外暴露通用配置 CRUD。
 
