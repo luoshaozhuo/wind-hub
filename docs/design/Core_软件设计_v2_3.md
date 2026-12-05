@@ -3118,7 +3118,7 @@ Core 提供进程内 Python API 和工业协议抽象，不注册 CommonService�
 
 ## 9.2 工业协议 Port、出站适配与完成语义
 
-<p class="table-caption">表 9-NaN 工业协议 Port、出站适配与完成语义（操作、调用方责任）</p>
+<p class="table-caption">表 9-2 工业协议 Port、出站适配与完成语义（操作、调用方责任）</p>
 
 | 操作 | 调用方责任 | Core/Driver 责任 | 不确定性 |
 |---|---|---|---|
