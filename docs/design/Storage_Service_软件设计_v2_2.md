@@ -704,6 +704,9 @@ Mermaid 初始化配置与图题、LaTeX 定界符、CSS 样式均遵守第一�
 
 ## 3.1 范围和原始需求
 
+**统一 gRPC 服务接口需求归属：** 本章有关服务查询、运行状态、诊断、指标、事件、配置应用与历史查询、聚合、导出的需求，统一约束一个对外 gRPC 服务能力，覆盖 `CommonService` 八项 RPC（`GetServiceInfo`、`GetServiceStatus`、`GetCapabilities`、`GetMetrics`、`GetEvents`、`Diagnose`、`GetConfig`、`ReloadConfig`）及 `StorageService` 专属 RPC。原有各 UR 的具体业务约束仍保持有效，后续需求归并不得丢失。公共字段和错误语义按 Common v1_0；`GetConfig` 必须返回最后成功生效的类型化配置及 revision/hash/加载时间，`ReloadConfig` 失败不得污染生效快照。接口的异常与用例覆盖需要在第 4 章和测试章节逐项反向核对。
+
+
 本版定义的设备级宽表已在当前开发分支实现，替代此前逐点写入模型，但不得以完成实现宣称生产就绪。服务消费 Sink 可靠 Kafka JSON v3 设备级采样记录，持久化至 TDengine 3.3.6.13，并提供历史查询、聚合、导出、备份和运行管理。Storage 不解码工业协议、不转换工程值、不补值，不管理 TDengine 服务端进程，不提供实时控制。单 Storage 实例为验收范围。Web Server/Web Admin 不在范围内。**2026-11-27 验收边界**：STMT2 可靠性 PASS、30 台 299.929 行/s PASS；100 台 925.434 行/s、300 台 1132.980 行/s 均低于既定门禁，BLOCKED。三等级同时容量及 1000 台探索 NOT_RUN；详见 `docs/audit/storage_sink_capacity_retest_20261127.md`。
 
 <p class="table-caption">表 3-1 原始需求与验收追溯</p>
