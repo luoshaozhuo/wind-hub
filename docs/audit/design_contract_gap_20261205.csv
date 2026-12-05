@@ -1,0 +1,7 @@
+"area","design_v1_0","current_proto","implementation_status"
+"CommonService","8 RPC","6 RPC","NOT_IMPLEMENTED"
+"GetConfig","CommonService","Not declared","NOT_IMPLEMENTED"
+"ReloadConfig","CommonService","ServiceConfigControl.ReloadConfig","NOT_IMPLEMENTED"
+"GetConfigResponse","Any applied_config and applied revision/hash/time","Not declared","NOT_IMPLEMENTED"
+"ServiceConfigControl","Not target service","service_config_control.proto declares it","EXISTING_CODE"
+"CLI and other clients","Call 8 target RPC","Follow current generated stubs","NEEDS_FOLLOWUP"
