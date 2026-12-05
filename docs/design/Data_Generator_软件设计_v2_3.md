@@ -1102,7 +1102,7 @@ flowchart TD
 
 | 主题 | 规范性规则 |
 |---|---|
-| 对外服务 | 实现 DataGeneratorService 九项（设备与场景查询、生成启停、变量发现与更新、请求级执行证据查询）和 CommonService 九项，共 18 个 Unary RPC。 |
+| 对外服务 | 实现 DataGeneratorService 九项（设备与场景查询、生成启停、变量发现与更新、请求级执行证据查询）和 CommonService 八项（目标），共 17 个目标 Unary RPC。 |
 | 字段契约 | Proto 字段、oneof、optional、类型和返回消息以仓库 `src/contracts/` 为准，业务设计不得生成平行或不兼容的协议。 |
 | 实例控制 | StartGeneration 依据 `scenario_id` 与可选 `scenario_version` 绑定确定版本，受 `expected_revision` 冲突校验；StopGeneration 按 `generation_id` 操作；超时不等于完成停机。 |
 | 客户端边界 | Data Generator 另以 Client 身份调用 Gateway `UpdateVariables`，该 RPC 不属于 Data Generator 的 Server 接口。 |
@@ -1419,14 +1419,14 @@ flowchart TD
 | FR-02 | CSV 历史范围读取、顺序、倍率、结束及停止 | UR-02 |
 | FR-03 | 实现目标 9 个专属与 9 个公共 Server RPC，并报告真实状态 | UR-04 |
 | FR-04 | 当前 RuntimeConfig 读取、显式 Reload、场景查询及生成启停；无候选发布、自动对账或历史快照接口 | UR-04、UR-05 |
-| FR-05 | Diagnose 分阶段证据与局限、Metrics 及 Events 查询 | UR-04、UR-04 |
+| FR-05 | Diagnose 分阶段证据与局限、Metrics 及 Events 查询 | UR-04 |
 | PR-01 | 生成非重入、历史倍率时序和统计偏差，§6.3 | UR-01、UR-02 |
-| PR-02 | 队列、在途 RPC、诊断和指标有界；超限背压，§6.3 | UR-03、UR-04、UR-04 |
+| PR-02 | 队列、在途 RPC、诊断和指标有界；超限背压，§6.3 | UR-03、UR-04 |
 | RR-01 | 不确定送达不得当成功；底层 I/O 收敛前不可释放冲突资源 | UR-02、UR-03 |
 | RR-02 | Configuration 当前配置提交与模型运行状态独立；进程重启不得隐式恢复未确认 Generation | UR-04、UR-05 |
 | SR-01 | 受控 Gateway 注入、目标与权限校验；只读诊断默认无写入 | UR-03、UR-04 |
 | SR-02 | 配置目录和历史文件路径安全、快照授权和凭据保护 | UR-05 |
-| CR-01 | 运行状态/事件、采样纪元、窗口 P99、无样本不作零值 | UR-04、UR-04 |
+| CR-01 | 运行状态/事件、采样纪元、窗口 P99、无样本不作零值 | UR-04 |
 | CR-02 | 诊断证据、指标隔离、配置提交日志与可测试性 | UR-05～UR-04 |
 
 
@@ -1461,7 +1461,7 @@ Common.GetServiceInfo 只返回 service_id、process_role、software_version、c
 | `DG-UC-01` | 持续生成和发布仿真设备数据 | UR-01、UR-03、UR-04 | `DG-SC-001`、`DG-SC-003`、`DG-SC-007` |
 | `DG-UC-02` | 根据历史数据回放并输出设备记录 | UR-02、UR-03 | `DG-SC-002`、`DG-SC-003` |
 | `DG-UC-03` | 应用配置、维护生成任务及恢复生命周期 | UR-04、UR-05 | `DG-SC-004`、`DG-SC-007`、`DG-SC-008` |
-| `DG-UC-04` | 诊断并监视仿真运行状态 | UR-04、UR-04、UR-04 | `DG-SC-005`、`DG-SC-006`、`DG-SC-007` |
+| `DG-UC-04` | 诊断并监视仿真运行状态 | UR-04 | `DG-SC-005`、`DG-SC-006`、`DG-SC-007` |
 
 ## 4.2 原始需求异常与具体场景分支
 
@@ -1707,7 +1707,7 @@ E -->|不确定| H["返回未知或未完成状态"]
 | 前置条件 | 服务已启动，接口契约及认证材料有效 |
 | 主要异常 | 认证失败；无效参数；不支持的能力；截止时间或取消 |
 | 后置条件 | 成功返回正式响应；失败或不确定状态均可区分 |
-| 关联需求 | UR-04、UR-05、UR-04、UR-04 |
+| 关联需求 | UR-04、UR-05 |
 | UC-07-S01 主流程 | `DataGeneratorService` 九项及 `CommonService` 九项 RPC 正常调用；场景/设备查询、生成启停及公共服务操作 |
 | UC-07-S02 关键边界 | `scenario_version` 可选、`expected_revision` 冲突、ID 不存在、分页、身份权限和并发请求 |
 | UC-07-S03 异常与恢复 | 截止时间、取消、生成启停不确定结果、请求失败及服务关闭 |
