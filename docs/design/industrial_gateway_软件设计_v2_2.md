@@ -1125,6 +1125,9 @@ flowchart TD
  F --> G["返回实际活动修订和逐设备结果"]
 ```
 
+<p class="figure-caption">图 3-7 业务流程流程与关系</p>
+
+
 ### 3.6.3 业务规则
 
 <p class="table-caption">表 3-11 UR-05 网关配置获取与显式 Reload：业务规则</p>
