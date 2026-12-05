@@ -784,6 +784,9 @@ Mermaid 初始化配置与图题、LaTeX 定界符、CSS 样式均遵守第一�
 
 # 3. 软件需求
 
+**设计目标与现行代码边界：**Common v1_0 的八项公共 RPC 为冻结目标设计；现行 `src/contracts/common.proto` 仅有六项，`service_config_control.proto` 独立提供 ReloadConfig。本文后续历史“六项 Common”“ServiceConfigControl.ReloadConfig”描述属于代码现状记录，不能覆盖目标接口归属；业务专用接口由本模块设计定义。迁移必须由后续生产代码任务同步完成，不能据此宣称接口已实现。
+
+
 **符合性约束：**业务配置以 Configuration SQLite、正式 Contracts 和统一运行生命周期为准。RAW/PROTOCOL/BUSINESS 来源及质量边界必须通过可核验数据链证明，不因阶段性测试结果自动判定通过。
 
 **main 集成基线（2026-11-23）**：Gateway 当前的调用方鉴权、管理面和 Sink 注入端口必须依主分支实际安全实现描述；不能把早期的全局 mTLS 方案重新当作统一内网配置方案。 旧分支的开发状态及历史适配方案不得替代已集成代码与当前协议。
