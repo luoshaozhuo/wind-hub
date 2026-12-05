@@ -1574,7 +1574,7 @@ flowchart LR
 | UC-04 | 获取当前配置并安全 Reload | UR-01、UR-02、UR-06 |
 | UC-05 | 诊断设备到 NATS 的实际链路 | UR-03、UR-04、UR-05 |
 | UC-06 | 查看采集与发布指标 | UR-05 |
-| UC-07 | 通过正式 gRPC 管理和查询服务 | UR-05、UR-06、UR-05、UR-05 |
+| UC-07 | 通过正式 gRPC 管理和查询服务 | UR-05、UR-06 |
 | UC-08 | 启动、关闭、重启与故障恢复服务 | UR-01、UR-02、UR-03、UR-04 |
 
 
@@ -1605,7 +1605,7 @@ flowchart LR
 |---|---|---|---|
 | `COL-UC-01` | 真实设备连接、采集并发布数据 | UR-01～04 | `COL-SC-001`、`COL-SC-002`、`COL-SC-003` |
 | `COL-UC-02` | 采集任务与配置安全管理 | UR-02、UR-05、UR-06 | `COL-SC-002`、`COL-SC-004`、`COL-SC-007`、`COL-SC-008` |
-| `COL-UC-03` | 诊断数据通路及运行指标 | UR-05、UR-05、UR-05 | `COL-SC-005`、`COL-SC-006`、`COL-SC-007` |
+| `COL-UC-03` | 诊断数据通路及运行指标 | UR-05 | `COL-SC-005`、`COL-SC-006`、`COL-SC-007` |
 | `COL-UC-04` | 故障隔离与服务生命周期恢复 | UR-01、UR-02、UR-04 | `COL-SC-001`、`COL-SC-002`、`COL-SC-008` |
 
 <p class="table-caption">表 4-14 归并 UC、保留 SC 及异常覆盖（第三章异常、明确 SC 分支）</p>
@@ -1845,7 +1845,7 @@ E -->|未收敛| H["返回可证实进度及状态"]
 | 前置条件 | Server 启动、Proto 与安全凭据有效 |
 | 主要异常 | 认证失败、非法输入、不支持 RPC、超时取消 |
 | 后置条件 | 成功、明确失败与未收敛状态可区分 |
-| 关联需求 | UR-05、UR-06、UR-05、UR-05 |
+| 关联需求 | UR-05、UR-06 |
 | UC-07-S01 主流程 | CommonService 6 + CollectorService 11 + ReloadConfig 1 分别调用及真实结果返回 |
 | UC-07-S02 关键边界 | 认证授权、参数、分页、optional/oneof 与并发限制 |
 | UC-07-S03 异常与恢复 | 期限取消、业务未收敛、服务关闭 |
@@ -3060,9 +3060,9 @@ UC。以下状态均为 `NOT_RUN`，不表示实现失败或通过。
 | UR-05 | UC-06-S01 | §12.3 | `test_collector_metrics_system.py::test_uc06_s01` | `module` / `reliability` / `normal` | 当前状态、累计和移动窗口指标查询；结果需由真实入口证实 | 真实 CLI + 依赖；NOT_RUN |
 | UR-05 | UC-06-S02 | §12.3 | `test_collector_metrics_system.py::test_uc06_s02` | `module` / `reliability` / `boundary` | 空窗口、计数分子分母、维度容量；结果需由真实入口证实 | 真实 CLI + 依赖；NOT_RUN |
 | UR-05 | UC-06-S03 | §12.3 | `test_collector_metrics_system.py::test_uc06_s03` | `module` / `reliability` / `recovery` | 采集失败、NATS 故障、统计重置与资源限制；结果需由真实入口证实 | 真实 CLI + 依赖；NOT_RUN |
-| UR-05、UR-06、UR-05、UR-05 | UC-07-S01 | §9.1～9.3 | `test_collector_grpc_system.py::test_uc07_s01` | `module` / `reliability` / `normal` | CommonService 6 + CollectorService 11 + ReloadConfig 1 分别调用及真实结果返回；结果需由真实入口证实 | 真实 CLI + 依赖；NOT_RUN |
-| UR-05、UR-06、UR-05、UR-05 | UC-07-S02 | §9.1～9.3 | `test_collector_grpc_system.py::test_uc07_s02` | `module` / `reliability` / `boundary` | 认证授权、参数、分页、optional/oneof 与并发限制；结果需由真实入口证实 | 真实 CLI + 依赖；NOT_RUN |
-| UR-05、UR-06、UR-05、UR-05 | UC-07-S03 | §9.1～9.3 | `test_collector_grpc_system.py::test_uc07_s03` | `module` / `reliability` / `recovery` | 期限取消、业务未收敛、服务关闭；结果需由真实入口证实 | 真实 CLI + 依赖；NOT_RUN |
+| UR-05、UR-06 | UC-07-S01 | §9.1～9.3 | `test_collector_grpc_system.py::test_uc07_s01` | `module` / `reliability` / `normal` | CommonService 6 + CollectorService 11 + ReloadConfig 1 分别调用及真实结果返回；结果需由真实入口证实 | 真实 CLI + 依赖；NOT_RUN |
+| UR-05、UR-06 | UC-07-S02 | §9.1～9.3 | `test_collector_grpc_system.py::test_uc07_s02` | `module` / `reliability` / `boundary` | 认证授权、参数、分页、optional/oneof 与并发限制；结果需由真实入口证实 | 真实 CLI + 依赖；NOT_RUN |
+| UR-05、UR-06 | UC-07-S03 | §9.1～9.3 | `test_collector_grpc_system.py::test_uc07_s03` | `module` / `reliability` / `recovery` | 期限取消、业务未收敛、服务关闭；结果需由真实入口证实 | 真实 CLI + 依赖；NOT_RUN |
 | UR-01、UR-02、UR-03、UR-04 | UC-08-S01 | §6.3、6.4、12.1 | `test_collector_lifecycle_system.py::test_uc08_s01` | `module` / `reliability` / `normal` | 正常启动、按 START 初始化、关闭释放资源；结果需由真实入口证实 | 真实 CLI + 依赖；NOT_RUN |
 | UR-01、UR-02、UR-03、UR-04 | UC-08-S02 | §6.3、6.4、12.1 | `test_collector_lifecycle_system.py::test_uc08_s02` | `module` / `reliability` / `boundary` | 设备部分失败、启动/停止重叠、配置待重启；结果需由真实入口证实 | 真实 CLI + 依赖；NOT_RUN |
 | UR-01、UR-02、UR-03、UR-04 | UC-08-S03 | §6.3、6.4、12.1 | `test_collector_lifecycle_system.py::test_uc08_s03` | `module` / `reliability` / `recovery` | 进程异常退出重启、设备恢复、NATS 恢复、未结束 I/O；结果需由真实入口证实 | 真实 CLI + 依赖；NOT_RUN |
