@@ -222,6 +222,7 @@ pre code {
   - 9.2 业务运行配置查询（UR-02）
   - 9.3 配置表维护（UR-03）
   - 9.4 数据库管理（UR-04）
+  - 9.5 专用 Proto 完整字段基线与目标差异
 - 10. SQLite 管理与查询实现
 - 11. 启动、恢复与生效边界
 - 12. 外部适配与集成
@@ -1134,6 +1135,65 @@ Configuration **不注册** `ServiceConfigControl.ReloadConfig`，自身没有�
 
 正式 Proto 的字段、错误码、Streaming 文件分片、并发和大小上限以 Contracts 目标设计为准；当前生产 Proto 未同步时不得声称接口已经实现。
 
+
+## 9.5 专用 Proto 完整字段基线与目标差异
+
+以下逐字段记录工作分支现行 `src/contracts/configuration.proto` 的线协议基线，采用“字段号:类型 字段名”的形式；`repeated`、`optional`、`oneof` 保持原线协议语义。**字段未在本轮修改 Proto，且现行线协议不自动覆盖冻结的目标设计。** 本表替代对旧 Contracts 独立设计书中这些消息结构的依赖。
+
+| 消息名 | 现行字段号、类型及标识 |
+|---|---|
+| `GetServiceRuntimeConfigRequest` | `1: ServiceType service_type`；`2: string service_id` |
+| `ServiceRuntimeConfigResponse` | `1: uint64 revision`；`2: string config_hash`；`3: ServiceType service_type`；`4: string service_id`；`10: CollectorRuntimeConfig collector (oneof config)`；`11: SinkRuntimeConfig sink (oneof config)`；`12: StorageRuntimeConfig storage (oneof config)`；`13: CommanderRuntimeConfig commander (oneof config)`；`14: GatewayRuntimeConfig gateway (oneof config)`；`15: DataGeneratorRuntimeConfig data_generator (oneof config)` |
+| `ScalarField` | `1: string column`；`2: windhub.common.v1.ScalarValue value` |
+| `ResourceKey` | `1: ResourceType type`；`2: repeated ScalarField key_fields` |
+| `ResourceRecord` | `1: ResourceType type`；`2: repeated ScalarField fields` |
+| `GetSourceResourceRequest` |  |
+| `SourceResourceResponse` |  |
+| `ListSourceResourcesRequest` | `1: ResourceType type`；`2: repeated FieldPredicate filters`；`3: uint32 page_size`；`4: string page_token` |
+| `ListSourceResourcesResponse` | `1: repeated ResourceRecord resources`；`2: string next_page_token`；`3: uint64 revision` |
+| `ViewKey` | `1: ViewType view`；`2: repeated ScalarField key_fields` |
+| `ViewRecord` | `1: ViewType view`；`2: repeated ScalarField fields` |
+| `GetResourceRequest` |  |
+| `ResourceResponse` |  |
+| `FieldPredicate` |  |
+| `ListResourcesRequest` | `1: ViewType view`；`2: repeated FieldPredicate filters`；`3: uint32 page_size`；`4: string page_token` |
+| `ListResourcesResponse` | `1: repeated ViewRecord resources`；`2: string next_page_token`；`3: uint64 revision` |
+| `ResourceMutation` | `1: MutationAction action`；`2: ResourceKey key`；`3: ResourceRecord record` |
+| `UpdateResourcesRequest` | `1: string request_id`；`2: uint64 expected_revision`；`3: repeated ResourceMutation mutations` |
+| `MutationResult` |  |
+| `UpdateResourcesResponse` | `1: uint64 revision`；`2: repeated MutationResult results` |
+| `RuntimeFarm` |  |
+| `RuntimeServiceBase` | `1: string service_id`；`2: string hostname`；`3: string bind_host`；`4: uint32 port`；`5: bool enabled`；`6: string farm_id` |
+| `RuntimeDevice` | `1: string device_id`；`2: string farm_id`；`3: string group`；`4: string model_id`；`5: string protocol`；`6: string ip`；`7: uint32 port`；`8: bool enabled`；`9: string device_type`；`10: string point_table_name`；`11: repeated ScalarField protocol_parameters` |
+| `RuntimePoint` | `1: string point_name`；`2: string point_set_id`；`3: string business_point_name`；`4: string protocol`；`5: string raw_dtype`；`6: string dtype`；`7: string raw_unit`；`8: string business_unit`；`9: double scale`；`10: double offset`；`11: repeated string point_groups`；`12: repeated ScalarField protocol_address_fields`；`13: string raw_quantity`；`14: string business_quantity`；`15: string raw_unit_symbol`；`16: string business_unit_symbol`；`17: double raw_scale_to_base`；`18: double raw_offset_to_base`；`19: double business_scale_to_base`；`20: double business_offset_to_base` |
+| `RuntimePointTable` | `1: string table_name`；`2: string protocol`；`3: repeated RuntimePoint points` |
+| `RuntimeBroker` | `1: string id`；`2: string hostname`；`3: uint32 port`；`4: bool enabled` |
+| `RuntimeSinkTarget` | `1: string id`；`2: string target_type`；`3: string hostname`；`4: string ip`；`5: uint32 port`；`6: bool enabled`；`7: repeated ScalarField target_parameters` |
+| `RuntimeCollectorTask` | `1: string id`；`2: string collector_id`；`3: string device_group`；`4: string point_group`；`5: uint32 interval_ms`；`6: bool enabled`；`7: bool effective_enabled` |
+| `RuntimeDeliveryTask` | `1: string id`；`2: string sink_service_id`；`3: string collector_id`；`4: string sink_id`；`5: string device_group`；`6: string point_group`；`7: string data_level`；`8: string delivery_mode`；`9: bool enabled`；`10: bool effective_enabled`；`11: repeated ScalarField delivery_parameters` |
+| `RuntimeGatewayTask` | `1: string id`；`2: string gateway_id`；`3: string device_id`；`4: string listen_host`；`5: uint32 listen_port`；`6: bool enabled`；`7: bool effective_enabled`；`8: repeated ScalarField control_parameters`；`9: string gateway_hostname`；`10: uint32 gateway_port` |
+| `RuntimeCommanderTask` | `1: string id`；`2: string commander_id`；`3: string device_id`；`4: string gateway_task_id`；`5: bool enabled`；`6: bool effective_enabled` |
+| `RuntimeGeneratorTask` | `1: string id`；`2: string generator_id`；`3: string scenario_json`；`4: string model_parameters_json`；`5: bool enabled`；`6: bool effective_enabled` |
+| `CollectorRuntimeConfig` | `1: RuntimeServiceBase service`；`2: RuntimeFarm farm`；`3: ResourceRecord service_parameters`；`4: RuntimeBroker broker`；`5: repeated RuntimeCollectorTask tasks`；`6: repeated RuntimeDevice devices`；`7: repeated RuntimePointTable point_tables` |
+| `SinkRuntimeConfig` | `1: RuntimeServiceBase service`；`2: RuntimeFarm farm`；`3: ResourceRecord service_parameters`；`4: RuntimeBroker broker`；`5: repeated RuntimeDeliveryTask deliveries`；`6: repeated RuntimeSinkTarget targets`；`7: repeated RuntimePointTable point_tables`；`8: repeated RuntimeDevice devices` |
+| `StorageRuntimeConfig` | `1: RuntimeServiceBase service`；`2: repeated RuntimeFarm farms`；`3: ResourceRecord service_parameters`；`4: RuntimeSinkTarget kafka`；`5: repeated RuntimeDevice devices`；`6: repeated RuntimePointTable point_tables` |
+| `CommanderRuntimeConfig` | `1: RuntimeServiceBase service`；`2: RuntimeFarm farm`；`3: ResourceRecord service_parameters`；`4: repeated RuntimeCommanderTask tasks`；`5: repeated RuntimeGatewayTask gateway_tasks`；`6: repeated RuntimeDevice devices`；`7: repeated RuntimePointTable point_tables` |
+| `GatewayRuntimeConfig` | `1: RuntimeServiceBase service`；`2: RuntimeFarm farm`；`3: ResourceRecord service_parameters`；`4: repeated RuntimeGatewayTask tasks`；`5: repeated RuntimeDevice devices`；`6: repeated RuntimePointTable point_tables` |
+| `DataGeneratorRuntimeConfig` | `1: RuntimeServiceBase service`；`2: RuntimeFarm farm`；`3: ResourceRecord service_parameters`；`4: repeated RuntimeGeneratorTask tasks`；`5: repeated RuntimeDevice devices`；`6: repeated RuntimePointTable point_tables`；`7: repeated RuntimeGatewayTask gateway_tasks` |
+| `DatabaseInfo` | `1: string schema_version`；`2: uint64 config_revision`；`3: uint64 database_size_bytes`；`4: bool ready` |
+| `DatabaseCheckResult` | `1: bool integrity_ok`；`2: bool foreign_keys_ok`；`3: bool schema_complete`；`4: string schema_version`；`5: repeated string errors` |
+| `DatabaseFileHeader` | `1: uint64 total_size_bytes`；`2: string sha256_hex`；`3: string schema_version` |
+| `DatabaseChunk` | `1: DatabaseFileHeader header (oneof content)`；`2: bytes data (oneof content)` |
+| `DatabaseRestoreResult` | `1: bool restored`；`2: string schema_version`；`3: string message` |
+
+| 枚举名 | 现行数值映射 |
+|---|---|
+| `ServiceType` | `SERVICE_TYPE_UNSPECIFIED=0`；`SERVICE_COLLECTOR=1`；`SERVICE_SINK=2`；`SERVICE_STORAGE=3`；`SERVICE_COMMANDER=4`；`SERVICE_GATEWAY=5`；`SERVICE_DATA_GENERATOR=6` |
+| `ResourceType` | `RESOURCE_TYPE_UNSPECIFIED=0`；`RESOURCE_INST_BROKER=1`；`RESOURCE_INST_DEV_EXT_ADS=2`；`RESOURCE_INST_DEV_EXT_IEC104=3`；`RESOURCE_INST_DEV_EXT_MODBUS=4`；`RESOURCE_INST_DEVICE=5`；`RESOURCE_INST_SINK=6`；`RESOURCE_INST_SINK_EXT_GATEWAY=7`；`RESOURCE_INST_SINK_EXT_KAFKA=8`；`RESOURCE_INST_SINK_EXT_MODBUS=9`；`RESOURCE_INST_SINK_EXT_REDIS=10`；`RESOURCE_META_CONFIG_REVISION=11`；`RESOURCE_META_DATATYPE=12`；`RESOURCE_META_DB_VERSION=13`；`RESOURCE_META_IEC104_COT=14`；`RESOURCE_META_IEC104_TYPE=15`；`RESOURCE_META_PROTOCOL=16`；`RESOURCE_META_PROTOCOL_DATATYPE=17`；`RESOURCE_META_QUANTITY=18`；`RESOURCE_META_UNIT=19`；`RESOURCE_DEV_FARM=20`；`RESOURCE_DEV_GROUP=21`；`RESOURCE_DEV_MODEL=22`；`RESOURCE_PT_BUSINESS_POINT=23`；`RESOURCE_PT_GROUP=24`；`RESOURCE_PT_MEMBER=25`；`RESOURCE_PT_POINT=26`；`RESOURCE_PT_POINT_EXT_ADS=27`；`RESOURCE_PT_POINT_EXT_IEC104=28`；`RESOURCE_PT_POINT_EXT_MODBUS=29`；`RESOURCE_PT_POINT_GROUP=30`；`RESOURCE_PT_SET=31`；`RESOURCE_PT_TABLE=32`；`RESOURCE_SERV_COLLECTOR=33`；`RESOURCE_SERV_COMMANDER=34`；`RESOURCE_SERV_CONFIGURATION=35`；`RESOURCE_SERV_DATA_GENERATOR=36`；`RESOURCE_SERV_GATEWAY=37`；`RESOURCE_SERV_SINK=38`；`RESOURCE_SERV_STORAGE=39`；`RESOURCE_SERV_STORAGE_FARM=40`；`RESOURCE_TASK_COLLECTOR=41`；`RESOURCE_TASK_COMMANDER=42`；`RESOURCE_TASK_DATA_GENERATOR=43`；`RESOURCE_TASK_DELIVERY=44`；`RESOURCE_TASK_GATEWAY=45` |
+| `ViewType` | `VIEW_TYPE_UNSPECIFIED=0`；`VIEW_DEV_FARM=1`；`VIEW_INST_DEVICE=2`；`VIEW_INST_SINK=3`；`VIEW_PT_TABLE=4`；`VIEW_SERV_COLLECTOR=5`；`VIEW_SERV_COMMANDER=6`；`VIEW_SERV_CONFIGURATION=7`；`VIEW_SERV_DATA_GENERATOR=8`；`VIEW_SERV_GATEWAY=9`；`VIEW_SERV_SINK=10`；`VIEW_SERV_STORAGE_FARM=11`；`VIEW_SERV_STORAGE=12`；`VIEW_TASK_COLLECTOR=13`；`VIEW_TASK_COMMANDER=14`；`VIEW_TASK_DATA_GENERATOR=15`；`VIEW_TASK_DELIVERY=16`；`VIEW_TASK_GATEWAY=17` |
+| `MutationAction` | `MUTATION_ACTION_UNSPECIFIED=0`；`MUTATION_CREATE=1`；`MUTATION_UPDATE=2`；`MUTATION_DELETE=3`；`MUTATION_SET_ENABLED=4` |
+
+**EnergyManager 目标契约差异：**冻结的 EnergyManager v1_15 要求 Configuration 提供 EnergyManager 的类型化完整运行配置，但现行 `ServiceType` 尚无 EnergyManager 枚举，`ServiceRuntimeConfigResponse.oneof config` 也没有 EnergyManager 分支。必须在后续独立契约/编码变更中明确 `EnergyManagerRuntimeConfig` 消息、ServiceType 和 oneof 的**正式字段号**及调用方，按冻结 EnergyManager §9、§11 需求设计；不得在本轮文档中臆造保留号或声称已实现。
 
 # 10. SQLite 管理与查询实现
 
