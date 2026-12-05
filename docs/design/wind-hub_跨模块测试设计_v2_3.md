@@ -709,6 +709,8 @@ DCEMS 许可、网络或第三方实际消费者不可用时，**涉及该真实
 
 本场景验证 Common v1_0 的**八项目标 RPC**及模块专属 RPC 的统一行为。当前 `common.proto` 仅有六项，`GetConfig` 未声明、`ReloadConfig` 属于独立 `ServiceConfigControl`；故下表是**目标测试设计**，未落地部分明确 `NOT_IMPLEMENTED`，不得计入真实 E2E PASS。
 
+<p class="table-caption">表 7-11 跨模块公共接口及生命周期验收矩阵</p>
+
 | 用例 | 参与模块 | 输入/故障 | 预期业务结果 | 实施状态 |
 |---|---|---|---|---|
 | E2E-COMMON-01 | Collector、Sink、Storage、Commander、Gateway G1/G2、Data Generator、Configuration、EnergyManager（按适用性） | 八项 Common RPC 参数化探测 | 服务身份、真实依赖、能力、指标、事件、诊断、配置查询与安全 Reload 语义一致；能力不冒报 | 设计完成，待实际测试 |
