@@ -213,28 +213,28 @@ pre code {
     - 3.5.4 关键约束
     - 3.5.5 可配置参数
     - 3.5.6 异常及处理
-  - 3.6 UR-05 派发运行状态、指标与事件查询
+  - 3.6 UR-06 派发运行状态、指标与事件查询
     - 3.6.1 基本信息与触发方式
     - 3.6.2 业务流程
     - 3.6.3 业务规则
     - 3.6.4 关键约束
     - 3.6.5 可配置参数
     - 3.6.6 异常及处理
-  - 3.7 UR-06 数据派发配置与安全 Reload
+  - 3.7 UR-05 数据派发配置与安全 Reload
     - 3.7.1 基本信息与触发方式
     - 3.7.2 业务流程
     - 3.7.3 业务规则
     - 3.7.4 关键约束
     - 3.7.5 可配置参数
     - 3.7.6 异常及处理
-  - 3.8 UR-07 链路诊断（Diagnose）
+  - 3.8 UR-06 链路诊断（Diagnose）
     - 3.8.1 基本信息与触发方式
     - 3.8.2 业务流程
     - 3.8.3 业务规则
     - 3.8.4 关键约束
     - 3.8.5 可配置参数
     - 3.8.6 异常及处理
-  - 3.9 UR-08 gRPC 服务端实现
+  - 3.9 UR-06 gRPC 服务端实现
     - 3.9.1 基本信息与触发方式
     - 3.9.2 业务流程
     - 3.9.3 业务规则
@@ -854,10 +854,10 @@ Mermaid 初始化配置与图题、LaTeX 定界符、CSS 样式均遵守第一�
 | UR-02 | 历史数据派发 | 持久消费并至少一次交付历史采样，支持故障恢复 | 消息、状态 |
 | UR-03 | Delivery 管理 | 独立启停和管理 Delivery 的期望/实际状态 | API、生命周期、状态 |
 | UR-04 | 派发运行指标周期统计 | 初始化统计状态，记录基础数据并周期计算指标快照 | 生命周期、事件、周期 |
-| UR-05 | 派发运行状态、指标与事件查询 | 查询当前状态、已计算指标和事件 | API |
-| UR-06 | 数据派发配置管理 | 从 Configuration SQLite 获取完整 RuntimeConfig，在显式 Reload 后安全生效或返回 RESTART_REQUIRED | API、状态、生命周期 |
-| UR-07 | 链路诊断（Diagnose） | 按阶段提供可核验证据而不破坏生产链路 | API |
-| UR-08 | gRPC 服务端实现 | 实现已冻结的 9 公共 + 4 专属 Unary RPC | API、生命周期 |
+| UR-06 | 派发运行状态、指标与事件查询 | 查询当前状态、已计算指标和事件 | API |
+| UR-05 | 数据派发配置管理 | 从 Configuration SQLite 获取完整 RuntimeConfig，在显式 Reload 后安全生效或返回 RESTART_REQUIRED | API、状态、生命周期 |
+| UR-06 | 链路诊断（Diagnose） | 按阶段提供可核验证据而不破坏生产链路 | API |
+| UR-06 | gRPC 服务端实现 | 实现已冻结的 9 公共 + 4 专属 Unary RPC | API、生命周期 |
 
 首版 Sink 必须支持四种交付目标：Redis Client、Modbus TCP Server、Industrial Gateway gRPC Client（均只允许 Realtime）以及 Kafka Producer（只允许 Reliable）。不支持 TDengine、MQTT、IEC 104。目标采用 `SampleBatch(schema_version=4)` 双通道批量契约；Sink 须按目标契约与 Collector 联调，未验证的联调结果不得标记为 PASS。Realtime 经 NATS Core、Reliable 经 JetStream，质量标志不得被改变。
 
@@ -1295,77 +1295,11 @@ Reliable 零匹配 ACK 的可选审计计数为 `filtered_ack_batches_total`（�
 | SINK-UR04-E01 | 输入与依赖 | 计数器不可用 | 指标不可得，不能当零 | 统计源恢复 | `SINK-SC-014-E01` |
 | SINK-UR04-E02 | 可靠性与并发 | 多通道重复计数 | 按稳定事件标识去重 | 重新对账 | `SINK-SC-014-E02` |
 
-## 3.6 UR-05 派发运行状态、指标与事件查询
-
-### 3.6.1 基本信息与触发方式
-
-<p class="table-caption">表 3-14 UR-05 基本信息</p>
-
-| 字段 | 内容 |
-|---|---|
-| 请求方（Requester） | 授权运维管理及监控客户端 |
-| 触发方式（Trigger） | API：`GetServiceInfo`、`GetServiceStatus`、`GetCapabilities`、`GetMetrics`、`GetEvents`、`ListDeliveries`、`GetDelivery` |
-| 输入（Input） | 作用域、对象 ID、窗口、筛选和分页参数 |
-| 反馈（Response） | 服务身份与健康、Delivery 配置及状态、最新已计算指标、事件或明确错误 |
-| 目标方（Destination） | 不适用 |
-| 业务输出（Output） | 不适用（只读查询） |
-
-### 3.6.2 业务流程
-
-```mermaid
-%%{init: {"flowchart": {"useMaxWidth": true}}}%%
-flowchart TD
-    A[/"查询 API 请求"/] --> B{"认证、参数和权限合法?"}
-    B -->|否| X["返回 gRPC 错误"]
-    B -->|是| C{"查询类别?"}
-    C -->|状态| D["读取当前权威运行状态"]
-    C -->|指标| E["读取已有周期统计快照"]
-    C -->|事件| F["读取现有事件记录"]
-    D --> G[/"分页并返回查询结果"/]
-    E --> H{"快照已就绪且窗口可满足?"}
-    H -->|是| G
-    H -->|否| I["返回无数据或口径不支持，不触发即时计算"]
-    F --> G
-```
-
-<p class="figure-caption">图 3-5 UR-05 运行状态、指标与事件查询业务活动图</p>
-
-### 3.6.3 业务规则
-
-**R05-01 查询语义。** `GetMetrics` 仅返回已计算快照及已支持的 `window_ms`；未知窗口必须明确报告不支持，不临时重新计算；首次计算前的 NOT_READY 与值为 0 不同。
-
-**R05-02 分页与状态。** 状态、指标及事件分别按其权威来源读取；分页游标和对象作用域必须保持稳定语义，不把部分失败掩盖为全量成功。
-
-
-### 3.6.4 关键约束
-
-<p class="table-caption">表 3-15 UR-05 非功能约束</p>
-
-| 约束类别 | 可验证要求 |
-|---|---|
-| 性能与容量 | 设计验收目标：单次最多 500 条事件，查询返回体上限 2 MiB，局部服务查询 P99 不高于 200 ms（每秒 20 并发请求，单实例两通道按 §3.1.1 同时满载）；超限返回明确参数错误；验收目标尚未实测。 |
-| 安全 | 认证和对象级授权；查询不执行脱敏处理，返回字段依正式查询契约和权限决定。未经授权的查询不得返回业务内容。 |
-| 错误 | 缺少数据、不支持窗口、对象不存在、来源不可达须可区分；不可触发目标新连接。 |
-| 审计 | 记录运维查询中需留证的敏感操作。 |
-
-### 3.6.5 可配置参数
-
-Common 状态、指标、事件依冻结公共接口，专用查询以第9章为准；具体类型、单位、默认值和生效方式取第 10～12 章现有契约，本节不引入未经批准的新参数。
-
-### 3.6.6 异常及处理
-
-<p class="table-caption">表 3-27 异常及处理（异常 ID、类型）</p>
-
-| 异常 ID | 类型 | 触发条件 | 处置与业务影响 | 恢复条件 | 用例关联 |
-|---|---|---|---|---|---|
-| SINK-UR05-E01 | 输入与依赖 | 非法筛选或未授权 | 拒绝查询，无数据泄露 | 合法请求 | `SINK-SC-006-E01` |
-| SINK-UR05-E02 | 可靠性与并发 | 服务健康但目标失败 | 单独报告目标故障 | 真实依赖恢复 | `SINK-SC-006-E02` |
-
-## 3.7 UR-06 数据派发配置与安全 Reload
+## 3.7 UR-05 配置获取、安全生效与回滚
 
 ### 3.7.1 基本信息与触发方式
 
-<p class="table-caption">表 3-16 UR-06 数据派发配置与安全 Reload：基本信息与触发方式</p>
+<p class="table-caption">表 3-16 UR-05 数据派发配置与安全 Reload：基本信息与触发方式</p>
 
 | 字段 | 内容 |
 |---|---|
@@ -1395,7 +1329,7 @@ flowchart TD
 
 ### 3.7.3 业务规则
 
-<p class="table-caption">表 3-17 UR-06 数据派发配置与安全 Reload：业务规则</p>
+<p class="table-caption">表 3-17 UR-05 数据派发配置与安全 Reload：业务规则</p>
 
 | 编号 | 规则 |
 |---|---|
@@ -1408,7 +1342,7 @@ flowchart TD
 
 ### 3.7.4 关键约束
 
-<p class="table-caption">表 3-18 UR-06 数据派发配置与安全 Reload：关键约束</p>
+<p class="table-caption">表 3-18 UR-05 数据派发配置与安全 Reload：关键约束</p>
 
 | 类别 | 可验证要求 |
 |---|---|
@@ -1426,81 +1360,14 @@ revision/hash、Delivery 及目标闭包来自 Configuration；具体类型、�
 
 | 异常 ID | 类型 | 触发条件 | 处置与业务影响 | 恢复条件 | 用例关联 |
 |---|---|---|---|---|---|
-| SINK-UR06-E01 | 输入与依赖 | 候选配置非法 | 保持旧版本，不半应用 | 完整候选可用 | `SINK-SC-007-E01` |
-| SINK-UR06-E02 | 可靠性与并发 | Reload 与在途派发竞争 | 隔离旧/新目标，不混发 | 安全边界切换 | `SINK-SC-007-E02` |
+| SINK-UR05-E01 | 输入与依赖 | 候选配置非法 | 保持旧版本，不半应用 | 完整候选可用 | `SINK-SC-007-E01` |
+| SINK-UR05-E02 | 可靠性与并发 | Reload 与在途派发竞争 | 隔离旧/新目标，不混发 | 安全边界切换 | `SINK-SC-007-E02` |
 
-## 3.8 UR-07 链路诊断（Diagnose）
-
-### 3.8.1 基本信息与触发方式
-
-<p class="table-caption">表 3-19 UR-07 基本信息</p>
-
-| 字段 | 内容 |
-|---|---|
-| 请求方（Requester） | 授权 CLI、运维平台或诊断客户端 |
-| 触发方式（Trigger） | API：Diagnose |
-| 输入（Input） | target_id、stages、timeout_ms、correlation_id |
-| 反馈（Response） | overall_status、分阶段状态/耗时/证据/错误、limitations |
-| 目标方（Destination） | NATS/JetStream、目标 Sink 的安全只读探测端点 |
-| 业务输出（Output） | 默认无业务数据输出，诊断不得改写生产数据 |
-
-### 3.8.2 业务流程
-
-```mermaid
-%%{init: {"flowchart": {"useMaxWidth": true}}}%%
-flowchart TD
- A[/"Diagnose 请求"/] --> B{"对象/权限/诊断阶段合法?"}
- B -->|否| X["拒绝，不触发探测"]
- B -->|是| C["获取生效配置及现有运行证据"]
- C --> D["检查 NATS / JetStream、Consumer"]
- D --> E["检查 Delivery、SinkRuntime、Adapter"]
- E --> F{"目标支持安全只读探测?"}
- F -->|是| G["限时执行只读探测"]
- F -->|否| H["该阶段标记 NOT_SUPPORTED"]
- G --> I["汇总证据、缺失项与阶段耗时"]
- H --> I
- I --> J{"关键证据是否充分?"}
- J -->|是| K["返回证据支持的结论"]
- J -->|否| L["返回 PARTIAL/UNKNOWN 与 limitations"]
-```
-
-<p class="figure-caption">图 3-6 UR-07 链路诊断（Diagnose）业务活动图</p>
-
-### 3.8.3 业务规则
-
-**R07-01 证据等级。** `NOT_RUN` 表示未执行；`NOT_SUPPORTED` 表示该目标不提供安全探测；`UNKNOWN` 表示证据不足；三者均不得作为 PASS。TCP 可达、协议成功、目标确认是不同阶段证据。
-
-**R07-02 目标约束。** 无安全只读探测能力的目标不得实施有副作用的测试写入；诊断超时后未收敛 I/O 不得回收其资源所有权。
-
-
-### 3.8.4 关键约束
-
-<p class="table-caption">表 3-20 UR-07 非功能约束</p>
-
-| 约束类别 | 可验证要求 |
-|---|---|
-| 安全与性能 | 只读探针禁止执行写入；设计默认总期限 5000 ms、每阶段不超过剩余期限、每服务同时探测最多 4 个、响应体不超过 1 MiB；配置越界须拒绝，值须同步进配置章节。 |
-| I/O | 诊断不得抢占生产额度或破坏未收敛操作。 |
-| 可观测性 | 每阶段时间、来源、失败类别、UNKNOWN/NOT_RUN 的依据可追溯。 |
-
-### 3.8.5 可配置参数
-
-阶段、目标、期限为调用方显式诊断参数；具体类型、单位、默认值和生效方式取第 10～12 章现有契约，本节不引入未经批准的新参数。
-
-### 3.8.6 异常及处理
-
-<p class="table-caption">表 3-29 异常及处理（异常 ID、类型）</p>
-
-| 异常 ID | 类型 | 触发条件 | 处置与业务影响 | 恢复条件 | 用例关联 |
-|---|---|---|---|---|---|
-| SINK-UR07-E01 | 输入与依赖 | 协议目标断开 | 明确报告失败阶段 | 通道恢复 | `SINK-SC-013-E01` |
-| SINK-UR07-E02 | 可靠性与并发 | 仅有传输 ACK 缺少末端证明 | 不能声称最终持久 | 独立验证末端 | `SINK-SC-013-E02` |
-
-## 3.9 UR-08 gRPC 服务端实现
+## 3.9 UR-06 gRPC 公共与专属服务接口实现
 
 ### 3.9.1 基本信息与触发方式
 
-<p class="table-caption">表 3-21 UR-08 基本信息</p>
+<p class="table-caption">表 3-21 UR-06 基本信息</p>
 
 | 字段 | 内容 |
 |---|---|
@@ -1509,7 +1376,7 @@ flowchart TD
 | 输入（Input） | `src/contracts/common.proto`、`sink_service.proto` 中的请求消息、认证上下文 |
 | 反馈（Response） | 正式 Proto 响应或 gRPC 状态错误 |
 | 目标方（Destination） | 按具体 RPC 路由到业务组件 |
-| 业务输出（Output） | 业务操作输出归 UR-01～UR-07，本 UR 不新增独立派发 |
+| 业务输出（Output） | 业务操作输出归 UR-01～UR-06，本 UR 不新增独立派发 |
 
 ### 3.9.2 业务流程
 
@@ -1530,7 +1397,7 @@ flowchart TD
  I -->|是| J["停止接收新请求，安全处理已受理操作"]
 ```
 
-<p class="figure-caption">图 3-7 UR-08 gRPC 服务端实现业务活动图</p>
+<p class="figure-caption">图 3-7 UR-06 gRPC 服务端实现业务活动图</p>
 
 ### 3.9.3 业务规则
 
@@ -1539,11 +1406,11 @@ flowchart TD
 **R08-02 契约权威。** 请求/响应字段、gRPC status、错误及版本信息全部以正式 Proto 为准；不得因文档新增私有字段或自造 RPC。
 
 
-**统一 gRPC 接口需求（UR-08）：** 本需求同时覆盖 `CommonService` 八项公共 RPC（`GetServiceInfo`、`GetServiceStatus`、`GetCapabilities`、`GetMetrics`、`GetEvents`、`Diagnose`、`GetConfig`、`ReloadConfig`）和 `SinkService` 的模块专属 RPC。公共请求/响应字段仅引用《Common_接口设计_v1_0.md》第九章；专属接口按本设计第九章约束，不另立零散的接口需求。`GetConfig` 必须提供最后成功生效的类型化配置及修订、哈希、加载时间；`ReloadConfig` 必须区分应用、无变化、失败及需要重启，失败不得污染已生效配置。接口异常、权限、空结果、超时及诊断副作用按 Common 错误语义执行，并在本需求关联用例中覆盖。
+**统一 gRPC 接口需求（UR-06）：** 本需求同时覆盖 `CommonService` 八项公共 RPC（`GetServiceInfo`、`GetServiceStatus`、`GetCapabilities`、`GetMetrics`、`GetEvents`、`Diagnose`、`GetConfig`、`ReloadConfig`）和 `SinkService` 的模块专属 RPC。公共请求/响应字段仅引用《Common_接口设计_v1_0.md》第九章；专属接口按本设计第九章约束，不另立零散的接口需求。`GetConfig` 必须提供最后成功生效的类型化配置及修订、哈希、加载时间；`ReloadConfig` 必须区分应用、无变化、失败及需要重启，失败不得污染已生效配置。接口异常、权限、空结果、超时及诊断副作用按 Common 错误语义执行，并在本需求关联用例中覆盖。
 
 ### 3.9.4 关键约束
 
-<p class="table-caption">表 3-22 UR-08 非功能约束</p>
+<p class="table-caption">表 3-22 UR-06 非功能约束</p>
 
 | 约束类别 | 可验证要求 |
 |---|---|
@@ -1561,9 +1428,144 @@ flowchart TD
 
 | 异常 ID | 类型 | 触发条件 | 处置与业务影响 | 恢复条件 | 用例关联 |
 |---|---|---|---|---|---|
-| SINK-UR08-E01 | 输入与依赖 | 非法状态转换或无权 | 拒绝且零副作用 | 合法请求 | `SINK-SC-006-E01` |
-| SINK-UR08-E02 | 可靠性与并发 | 请求取消后业务已受理 | 区分取消与实际结果 | 查询实际执行 | `SINK-SC-006-E02` |
+| SINK-UR06-E01 | 输入与依赖 | 非法状态转换或无权 | 拒绝且零副作用 | 合法请求 | `SINK-SC-006-E01` |
+| SINK-UR06-E02 | 可靠性与并发 | 请求取消后业务已受理 | 区分取消与实际结果 | 查询实际执行 | `SINK-SC-006-E02` |
 
+
+
+### 3.9.5 状态、指标和事件查询（统一 gRPC 接口需求的业务子场景）
+
+#### 基本信息与触发方式
+
+<p class="table-caption">表 3-14 UR-06 基本信息</p>
+
+| 字段 | 内容 |
+|---|---|
+| 请求方（Requester） | 授权运维管理及监控客户端 |
+| 触发方式（Trigger） | API：`GetServiceInfo`、`GetServiceStatus`、`GetCapabilities`、`GetMetrics`、`GetEvents`、`ListDeliveries`、`GetDelivery` |
+| 输入（Input） | 作用域、对象 ID、窗口、筛选和分页参数 |
+| 反馈（Response） | 服务身份与健康、Delivery 配置及状态、最新已计算指标、事件或明确错误 |
+| 目标方（Destination） | 不适用 |
+| 业务输出（Output） | 不适用（只读查询） |
+
+#### 业务流程
+
+```mermaid
+%%{init: {"flowchart": {"useMaxWidth": true}}}%%
+flowchart TD
+    A[/"查询 API 请求"/] --> B{"认证、参数和权限合法?"}
+    B -->|否| X["返回 gRPC 错误"]
+    B -->|是| C{"查询类别?"}
+    C -->|状态| D["读取当前权威运行状态"]
+    C -->|指标| E["读取已有周期统计快照"]
+    C -->|事件| F["读取现有事件记录"]
+    D --> G[/"分页并返回查询结果"/]
+    E --> H{"快照已就绪且窗口可满足?"}
+    H -->|是| G
+    H -->|否| I["返回无数据或口径不支持，不触发即时计算"]
+    F --> G
+```
+
+<p class="figure-caption">图 3-5 UR-06 运行状态、指标与事件查询业务活动图</p>
+
+#### 业务规则
+
+**R05-01 查询语义。** `GetMetrics` 仅返回已计算快照及已支持的 `window_ms`；未知窗口必须明确报告不支持，不临时重新计算；首次计算前的 NOT_READY 与值为 0 不同。
+
+**R05-02 分页与状态。** 状态、指标及事件分别按其权威来源读取；分页游标和对象作用域必须保持稳定语义，不把部分失败掩盖为全量成功。
+
+
+#### 关键约束
+
+<p class="table-caption">表 3-15 UR-06 非功能约束</p>
+
+| 约束类别 | 可验证要求 |
+|---|---|
+| 性能与容量 | 设计验收目标：单次最多 500 条事件，查询返回体上限 2 MiB，局部服务查询 P99 不高于 200 ms（每秒 20 并发请求，单实例两通道按 §3.1.1 同时满载）；超限返回明确参数错误；验收目标尚未实测。 |
+| 安全 | 认证和对象级授权；查询不执行脱敏处理，返回字段依正式查询契约和权限决定。未经授权的查询不得返回业务内容。 |
+| 错误 | 缺少数据、不支持窗口、对象不存在、来源不可达须可区分；不可触发目标新连接。 |
+| 审计 | 记录运维查询中需留证的敏感操作。 |
+
+#### 可配置参数
+
+Common 状态、指标、事件依冻结公共接口，专用查询以第9章为准；具体类型、单位、默认值和生效方式取第 10～12 章现有契约，本节不引入未经批准的新参数。
+
+#### 异常及处理
+
+<p class="table-caption">表 3-27 异常及处理（异常 ID、类型）</p>
+
+| 异常 ID | 类型 | 触发条件 | 处置与业务影响 | 恢复条件 | 用例关联 |
+|---|---|---|---|---|---|
+| SINK-UR06-STATUS-E01 | 输入与依赖 | 非法筛选或未授权 | 拒绝查询，无数据泄露 | 合法请求 | `SINK-SC-006-E01` |
+| SINK-UR06-STATUS-E02 | 可靠性与并发 | 服务健康但目标失败 | 单独报告目标故障 | 真实依赖恢复 | `SINK-SC-006-E02` |
+
+
+### 3.9.7 链路诊断（统一 gRPC 接口需求的业务子场景）
+
+#### 基本信息与触发方式
+
+<p class="table-caption">表 3-19 UR-06 基本信息</p>
+
+| 字段 | 内容 |
+|---|---|
+| 请求方（Requester） | 授权 CLI、运维平台或诊断客户端 |
+| 触发方式（Trigger） | API：Diagnose |
+| 输入（Input） | target_id、stages、timeout_ms、correlation_id |
+| 反馈（Response） | overall_status、分阶段状态/耗时/证据/错误、limitations |
+| 目标方（Destination） | NATS/JetStream、目标 Sink 的安全只读探测端点 |
+| 业务输出（Output） | 默认无业务数据输出，诊断不得改写生产数据 |
+
+#### 业务流程
+
+```mermaid
+%%{init: {"flowchart": {"useMaxWidth": true}}}%%
+flowchart TD
+ A[/"Diagnose 请求"/] --> B{"对象/权限/诊断阶段合法?"}
+ B -->|否| X["拒绝，不触发探测"]
+ B -->|是| C["获取生效配置及现有运行证据"]
+ C --> D["检查 NATS / JetStream、Consumer"]
+ D --> E["检查 Delivery、SinkRuntime、Adapter"]
+ E --> F{"目标支持安全只读探测?"}
+ F -->|是| G["限时执行只读探测"]
+ F -->|否| H["该阶段标记 NOT_SUPPORTED"]
+ G --> I["汇总证据、缺失项与阶段耗时"]
+ H --> I
+ I --> J{"关键证据是否充分?"}
+ J -->|是| K["返回证据支持的结论"]
+ J -->|否| L["返回 PARTIAL/UNKNOWN 与 limitations"]
+```
+
+<p class="figure-caption">图 3-6 UR-06 链路诊断（Diagnose）业务活动图</p>
+
+#### 业务规则
+
+**R07-01 证据等级。** `NOT_RUN` 表示未执行；`NOT_SUPPORTED` 表示该目标不提供安全探测；`UNKNOWN` 表示证据不足；三者均不得作为 PASS。TCP 可达、协议成功、目标确认是不同阶段证据。
+
+**R07-02 目标约束。** 无安全只读探测能力的目标不得实施有副作用的测试写入；诊断超时后未收敛 I/O 不得回收其资源所有权。
+
+
+#### 关键约束
+
+<p class="table-caption">表 3-20 UR-06 非功能约束</p>
+
+| 约束类别 | 可验证要求 |
+|---|---|
+| 安全与性能 | 只读探针禁止执行写入；设计默认总期限 5000 ms、每阶段不超过剩余期限、每服务同时探测最多 4 个、响应体不超过 1 MiB；配置越界须拒绝，值须同步进配置章节。 |
+| I/O | 诊断不得抢占生产额度或破坏未收敛操作。 |
+| 可观测性 | 每阶段时间、来源、失败类别、UNKNOWN/NOT_RUN 的依据可追溯。 |
+
+#### 可配置参数
+
+阶段、目标、期限为调用方显式诊断参数；具体类型、单位、默认值和生效方式取第 10～12 章现有契约，本节不引入未经批准的新参数。
+
+#### 异常及处理
+
+<p class="table-caption">表 3-29 异常及处理（异常 ID、类型）</p>
+
+| 异常 ID | 类型 | 触发条件 | 处置与业务影响 | 恢复条件 | 用例关联 |
+|---|---|---|---|---|---|
+| SINK-UR06-DIAG-E01 | 输入与依赖 | 协议目标断开 | 明确报告失败阶段 | 通道恢复 | `SINK-SC-013-E01` |
+| SINK-UR06-DIAG-E02 | 可靠性与并发 | 仅有传输 ACK 缺少末端证明 | 不能声称最终持久 | 独立验证末端 | `SINK-SC-013-E02` |
 ## 3.10 现行约束：软件需求
 
 从 NATS Core/JetStream 消费 Collector 的实时/可靠 SampleBatch，按 task_delivery 派发到 Gateway1 工业目标、Redis 或 Kafka，并对每个目标执行对应的可靠性与质量规则。
@@ -1607,19 +1609,19 @@ flowchart LR
 
 | 用例 | 业务目标 | 关联需求 |
 |---|---|---|
-| UC-01 | 首次部署启动并就绪 | UR-03、UR-06、UR-08 |
-| UC-02 | 启动 Delivery 并建立输出 | UR-03、UR-06、UR-08 |
-| UC-03 | 停止 Delivery 并释放共享资源 | UR-03、UR-06、UR-08 |
+| UC-01 | 首次部署启动并就绪 | UR-03、UR-05、UR-06 |
+| UC-02 | 启动 Delivery 并建立输出 | UR-03、UR-05、UR-06 |
+| UC-03 | 停止 Delivery 并释放共享资源 | UR-03、UR-05、UR-06 |
 | UC-04 | 实时样本按策略派发 | UR-01 |
 | UC-05 | 历史样本可靠交付 | UR-02 |
-| UC-06 | 查询服务、Sink、Delivery 和指标 | UR-05、UR-08 |
-| UC-07 | 校验、修改配置并热生效 | UR-06、UR-08 |
-| UC-08 | 正常停止服务 | UR-03、UR-08 |
-| UC-09 | 重启加载新配置 | UR-03、UR-06、UR-08 |
-| UC-10 | 异常退出后恢复和重新交付 | UR-02、UR-03、UR-06 |
+| UC-06 | 查询服务、Sink、Delivery 和指标 | UR-06、UR-06 |
+| UC-07 | 校验、修改配置并热生效 | UR-05、UR-06 |
+| UC-08 | 正常停止服务 | UR-03、UR-06 |
+| UC-09 | 重启加载新配置 | UR-03、UR-05、UR-06 |
+| UC-10 | 异常退出后恢复和重新交付 | UR-02、UR-03、UR-05 |
 | UC-11 | 故障隔离与目标恢复 | UR-01、UR-02、UR-03 |
-| UC-12 | 查询死信状态并交接外部运维 | UR-02、UR-05 |
-| UC-13 | 诊断数据派发链路 | UR-07、UR-08 |
+| UC-12 | 查询死信状态并交接外部运维 | UR-02、UR-06 |
+| UC-13 | 诊断数据派发链路 | UR-06、UR-06 |
 | UC-14 | 初始化并周期生成派发指标 | UR-04 |
 
 ## 4.2 最少业务用例及需求与场景的多对多追溯
@@ -1630,10 +1632,10 @@ flowchart LR
 
 | 归并 UC | 完整业务目标 | 来源 UR | 详细 SC |
 |---|---|---|---|
-| `SINK-UC-01` | 将实时样本派发到 Redis/Modbus/Kafka | UR-01、UR-03、UR-08 | `SINK-SC-002`、`SINK-SC-003`、`SINK-SC-004`、`SINK-SC-011` |
+| `SINK-UC-01` | 将实时样本派发到 Redis/Modbus/Kafka | UR-01、UR-03、UR-06 | `SINK-SC-002`、`SINK-SC-003`、`SINK-SC-004`、`SINK-SC-011` |
 | `SINK-UC-02` | 可靠历史交付、确认及故障恢复 | UR-02、UR-03 | `SINK-SC-005`、`SINK-SC-010`、`SINK-SC-012` |
-| `SINK-UC-03` | 配置与 Delivery 生命周期安全管理 | UR-03、UR-06、UR-08 | `SINK-SC-001`、`SINK-SC-002`、`SINK-SC-003`、`SINK-SC-007`、`SINK-SC-008`、`SINK-SC-009` |
-| `SINK-UC-04` | 获取运行指标并诊断交付故障 | UR-04、UR-05、UR-07 | `SINK-SC-006`、`SINK-SC-013`、`SINK-SC-014` |
+| `SINK-UC-03` | 配置与 Delivery 生命周期安全管理 | UR-03、UR-05、UR-06 | `SINK-SC-001`、`SINK-SC-002`、`SINK-SC-003`、`SINK-SC-007`、`SINK-SC-008`、`SINK-SC-009` |
+| `SINK-UC-04` | 获取运行指标并诊断交付故障 | UR-04、UR-06、UR-06 | `SINK-SC-006`、`SINK-SC-013`、`SINK-SC-014` |
 
 <p class="table-caption">表 4-19 最少业务用例及需求与场景的多对多追溯（来源异常、明确 SC 分支）</p>
 
@@ -1647,14 +1649,14 @@ flowchart LR
 | `SINK-UR03-E02` | `SINK-SC-002-E02` | 实际目标状态、ACK/持久化边界、错误隔离与恢复证据 |
 | `SINK-UR04-E01` | `SINK-SC-014-E01` | 实际目标状态、ACK/持久化边界、错误隔离与恢复证据 |
 | `SINK-UR04-E02` | `SINK-SC-014-E02` | 实际目标状态、ACK/持久化边界、错误隔离与恢复证据 |
-| `SINK-UR05-E01` | `SINK-SC-006-E01` | 实际目标状态、ACK/持久化边界、错误隔离与恢复证据 |
-| `SINK-UR05-E02` | `SINK-SC-006-E02` | 实际目标状态、ACK/持久化边界、错误隔离与恢复证据 |
-| `SINK-UR06-E01` | `SINK-SC-007-E01` | 实际目标状态、ACK/持久化边界、错误隔离与恢复证据 |
-| `SINK-UR06-E02` | `SINK-SC-007-E02` | 实际目标状态、ACK/持久化边界、错误隔离与恢复证据 |
-| `SINK-UR07-E01` | `SINK-SC-013-E01` | 实际目标状态、ACK/持久化边界、错误隔离与恢复证据 |
-| `SINK-UR07-E02` | `SINK-SC-013-E02` | 实际目标状态、ACK/持久化边界、错误隔离与恢复证据 |
-| `SINK-UR08-E01` | `SINK-SC-006-E01` | 实际目标状态、ACK/持久化边界、错误隔离与恢复证据 |
-| `SINK-UR08-E02` | `SINK-SC-006-E02` | 实际目标状态、ACK/持久化边界、错误隔离与恢复证据 |
+| `SINK-UR06-STATUS-E01` | `SINK-SC-006-E01` | 实际目标状态、ACK/持久化边界、错误隔离与恢复证据 |
+| `SINK-UR06-STATUS-E02` | `SINK-SC-006-E02` | 实际目标状态、ACK/持久化边界、错误隔离与恢复证据 |
+| `SINK-UR05-E01` | `SINK-SC-007-E01` | 实际目标状态、ACK/持久化边界、错误隔离与恢复证据 |
+| `SINK-UR05-E02` | `SINK-SC-007-E02` | 实际目标状态、ACK/持久化边界、错误隔离与恢复证据 |
+| `SINK-UR06-DIAG-E01` | `SINK-SC-013-E01` | 实际目标状态、ACK/持久化边界、错误隔离与恢复证据 |
+| `SINK-UR06-DIAG-E02` | `SINK-SC-013-E02` | 实际目标状态、ACK/持久化边界、错误隔离与恢复证据 |
+| `SINK-UR06-E01` | `SINK-SC-006-E01` | 实际目标状态、ACK/持久化边界、错误隔离与恢复证据 |
+| `SINK-UR06-E02` | `SINK-SC-006-E02` | 实际目标状态、ACK/持久化边界、错误隔离与恢复证据 |
 
 ## 4.3 现有业务活动与完整细化场景
 
@@ -1685,7 +1687,7 @@ flowchart TD
 | 前置条件 | 系统具备合法配置路径和访问令牌 |
 | 主要异常 | 配置非法、Repository 目标闭包校验冲突、独占端口占用 |
 | 后置条件 | 进程及对象的就绪状态真实可查询 |
-| 关联需求 | UR-03、UR-06、UR-08 |
+| 关联需求 | UR-03、UR-05、UR-06 |
 | UC-01-S01 主流程 | 启动本域已启用的 Realtime/Reliable 进程并查询就绪 |
 | UC-01-S02 关键边界 | Service 配置变化与子进程未就绪 |
 | UC-01-S03 异常与恢复 | 非法配置、Configuration 当前业务关联校验失败和进程恢复 |
@@ -1717,7 +1719,7 @@ flowchart TD
 | 前置条件 | Delivery 已存在、配置已校验、调用方有 control 权限 |
 | 主要异常 | revision 冲突、Sink 不可达、订阅失败 |
 | 后置条件 | 持久 START 与实际状态、版本分别可查询 |
-| 关联需求 | UR-03、UR-06、UR-08 |
+| 关联需求 | UR-03、UR-05、UR-06 |
 | UC-02-S01 主流程 | 启动已配置 Delivery 并确认状态 |
 | UC-02-S02 关键边界 | 重复启动与共享 Sink 的引用 |
 | UC-02-S03 异常与恢复 | 版本冲突、目标不可达及待收敛 |
@@ -1752,7 +1754,7 @@ flowchart TD
 | 前置条件 | Delivery 已存在，调用方具备 control 权限 |
 | 主要异常 | 未收敛 I/O、重复 Stop、关联 Sink 被其它 Delivery 使用 |
 | 后置条件 | STOP 不被 Watchdog 覆盖；资源安全释放或明确阻塞 |
-| 关联需求 | UR-03、UR-06、UR-08 |
+| 关联需求 | UR-03、UR-05、UR-06 |
 | UC-03-S01 主流程 | 停止 Delivery 并确认实际停止 |
 | UC-03-S02 关键边界 | 重复停止、其它 Delivery 共享 Sink |
 | UC-03-S03 异常与恢复 | 未收敛 I/O、关闭超时及资源保护 |
@@ -1857,7 +1859,7 @@ flowchart TD
 | 前置条件 | gRPC 管理入口可用 |
 | 主要异常 | 未认证、无权限、无对应对象、Metrics 不可用 |
 | 后置条件 | 返回生效状态快照，查询不触发目标连接 |
-| 关联需求 | UR-05、UR-08 |
+| 关联需求 | UR-06、UR-06 |
 | UC-06-S01 主流程 | 查询服务、Delivery、Sink、Metrics 与事件 |
 | UC-06-S02 关键边界 | 无数据、统计窗口、分页和不可用指标 |
 | UC-06-S03 异常与恢复 | 无权限、对象不存在、部分进程不可用 |
@@ -1888,7 +1890,7 @@ flowchart TD
 | UC-07-S01 | 配置提交后显式 Reload，验证逐 Delivery 结果 |
 | UC-07-S02 | Delivery 迁移保持唯一所有权、无双重消费者与错误 ACK |
 | UC-07-S03 | 失败保持旧活动路由，不将部分成功上报为全成功 |
-| 关联需求 | UR-06、UR-08 |
+| 关联需求 | UR-05、UR-06 |
 
 ### 4.3.8 SINK-SC-008 正常停止服务
 
@@ -1916,7 +1918,7 @@ flowchart TD
 | 前置条件 | 进程正在运行 |
 | 主要异常 | 未结束 I/O、NATS 不可达、关闭超时 |
 | 后置条件 | 不提前 ACK、无不安全资源复用 |
-| 关联需求 | UR-03、UR-08 |
+| 关联需求 | UR-03、UR-06 |
 | UC-08-S01 主流程 | 正常停止进程并保全交付责任 |
 | UC-08-S02 关键边界 | 重复关闭、待处理消息及共享资源 |
 | UC-08-S03 异常与恢复 | 关闭超时、未收敛 I/O 与安全退出 |
@@ -1946,7 +1948,7 @@ flowchart TD
 | 前置条件 | 已运行过旧实例 |
 | 主要异常 | 重启配置不兼容、旧监听未隔离 |
 | 后置条件 | 按新配置或报告不可就绪，不复用旧缓存 |
-| 关联需求 | UR-03、UR-06、UR-08 |
+| 关联需求 | UR-03、UR-05、UR-06 |
 | UC-09-S01 主流程 | 重启服务并加载正式新配置 |
 | UC-09-S02 关键边界 | Service 参数变更和手动 STOP 保持 |
 | UC-09-S03 异常与恢复 | 配置非法、端口占用及旧资源未收敛 |
@@ -1977,7 +1979,7 @@ flowchart TD
 | 前置条件 | 存在已部署配置和持久意图 |
 | 主要异常 | 重投重复、Main 与子进程版本不一致、旧 I/O 不明 |
 | 后置条件 | 恢复进度正确，遗留问题显式暴露 |
-| 关联需求 | UR-02、UR-03、UR-06 |
+| 关联需求 | UR-02、UR-03、UR-05 |
 | UC-10-S01 主流程 | 异常退出后按持久意图恢复派发 |
 | UC-10-S02 关键边界 | 可靠消息重复投递、实时缓存清空 |
 | UC-10-S03 异常与恢复 | Main 与子进程版本不一致、旧资源冲突 |
@@ -2038,7 +2040,7 @@ flowchart TD
 | 前置条件 | 具备运维查询权限；允许当前无死信记录 |
 | 主要异常 | 死信内容不可查询、记录缺失、Broker 不可用 |
 | 后置条件 | 外部承担重放决定；Sink Service 只提供观察证据 |
-| 关联需求 | UR-02、UR-05 |
+| 关联需求 | UR-02、UR-06 |
 | UC-12-S01 主流程 | 查询死信记录、积压和可用证据 |
 | UC-12-S02 关键边界 | 无死信、分页、死信证据缺失 |
 | UC-12-S03 异常与恢复 | Broker 不可达、查询失败与外部工具交接 |
@@ -2072,7 +2074,7 @@ flowchart TD
 | 前置条件 | 有效身份、诊断范围及目标 Delivery；部分依赖不可用时仍返回已取得的证据 |
 | 主要异常 | NATS 不可达、Consumer 积压、目标连接失败、目标写入证据缺失、诊断超时 |
 | 后置条件 | 提供有时间戳的阶段状态与证据；不修改业务 ACK、配置或 Delivery 期望状态 |
-| 关联需求 | UR-07、UR-08 |
+| 关联需求 | UR-06、UR-06 |
 | UC-13-S01 主流程 | 分阶段诊断 NATS、Delivery、Sink 和目标 |
 | UC-13-S02 关键边界 | 阶段跳过、证据缺失与结果 UNKNOWN |
 | UC-13-S03 异常与恢复 | 超时、权限拒绝、依赖不可达及无副作用 |
@@ -2115,7 +2117,7 @@ flowchart TD
 UC-04 的边界场景包含实时过期丢弃、恢复仅输出最新值；UC-05 的异常/恢复场景包含临时故障持续退避、不可恢复错误入 DLQ、DLQ 满时保持未 ACK 责任、源 Stream 满时的告警；UC-10/11 的恢复场景包含 Reliable 自动补发限流、与 Realtime 的目标资源隔离、重复投递去重及同一 Durable 的先后顺序。上述条件必须在第 14 章以参数化测试分别验证，不能仅用一个成功恢复测试代替。
 
 
-第 4 章共 14 项 UC、42 个规定场景，覆盖 UR-01～UR-08。每个 `UC-xx-S01/S02/S03` 均是第 14 章 System Test 的最低场景基线；图中关键分支以及各场景表中的并列异常必须逐项验证，不能以单一正常路径代表场景通过。测试矩阵必须同时记录 UR、UC 场景、测试标识、预期结果和实际执行证据。
+第 4 章共 14 项 UC、42 个规定场景，覆盖 UR-01～UR-06。每个 `UC-xx-S01/S02/S03` 均是第 14 章 System Test 的最低场景基线；图中关键分支以及各场景表中的并列异常必须逐项验证，不能以单一正常路径代表场景通过。测试矩阵必须同时记录 UR、UC 场景、测试标识、预期结果和实际执行证据。
 
 UC-12 仅查询死信与积压证据，外部运维工具负责重放；UC-13 仅提供可证实范围内的链路诊断，不替代 CLI 的跨服务诊断，也不产生业务写入。启动、重启、关闭的运行机制在第 6 章定义，用例视图只描述其可观察业务结果。
 
@@ -3514,7 +3516,7 @@ Config 冷启动不可用则进程不 READY；运行中断联时保留已生效�
 | 监控内容 | 依据 |
 |---|---|
 | 12 项必选指标 | UR-04 表 3-10a，统一口径，无第二套计算定义 |
-| 错误事件与运维操作审计 | UR-05、UR-06 及 §13.2；不通过新增计数指标取代 |
+| 错误事件与运维操作审计 | UR-06、UR-05 及 §13.2；不通过新增计数指标取代 |
 | 可靠积压与 DLQ 容量告警 | 第 10 章；异常时必须报警，详细 Gauge 可选 |
 | 业务健康状态 | `GetServiceStatus`，与进程存活区分 |
 
@@ -3661,12 +3663,12 @@ src/sink_service/t/
 | UR-02 | UC-05-S01 | 6；10；12 | `test_dlq_recovery.py::test_uc_05_s01` | `module`、`functional`、`normal` | 匹配消息可靠写入并确认 ACK；ACK 规则及死信转移安全 | 真实环境待核验；NOT_RUN（设计阶段） |
 | UR-02 | UC-05-S02 | 6；10；12 | `test_dlq_recovery.py::test_uc_05_s02` | `module`、`reliability`、`boundary` | 不匹配消息、重复投递、目标写入结果不确定；ACK 规则及死信转移安全 | 真实环境待核验；NOT_RUN（设计阶段） |
 | UR-02 | UC-05-S03 | 6；10；12 | `test_dlq_recovery.py::test_uc_05_s03` | `module`、`reliability`、`failure` | 永久错误转死信、DLQ 满、PubAck 失败及恢复；ACK 规则及死信转移安全 | 真实环境待核验；NOT_RUN（设计阶段） |
-| UR-05、08 | UC-06-S01 | 9.1～9.3；13 | `test_metrics_query.py::test_uc_06_s01` | `module`、`functional`、`normal` | 查询服务、Delivery、Sink、Metrics 与事件；实时状态、指标口径一致 | 真实环境待核验；NOT_RUN（设计阶段） |
-| UR-05、08 | UC-06-S02 | 9.1～9.3；13 | `test_metrics_query.py::test_uc_06_s02` | `module`、`reliability`、`boundary` | 无数据、统计窗口、分页和不可用指标；实时状态、指标口径一致 | 真实环境待核验；NOT_RUN（设计阶段） |
-| UR-05、08 | UC-06-S03 | 9.1～9.3；13 | `test_metrics_query.py::test_uc_06_s03` | `module`、`reliability`、`failure` | 无权限、对象不存在、部分进程不可用；实时状态、指标口径一致 | 真实环境待核验；NOT_RUN（设计阶段） |
-| UR-06、08 | UC-07-S01 | 9.1～9.3；11 | 待实际 pytest nodeid 核验 | `module`、`functional`、`reload` | Configuration 当前资源提交后的显式 Reload、局部热生效与活动 revision/hash 对账 | 真实环境待核验；NOT_RUN（设计阶段） |
-| UR-06、08 | UC-07-S02 | 9.1～9.3；11 | `test_config_apply.py::test_uc_07_s02` | `module`、`reliability`、`boundary` | Repository 目标闭包校验、版本冲突、Service 重启要求；失败保留旧活动配置 | 真实环境待核验；NOT_RUN（设计阶段） |
-| UR-06、08 | UC-07-S03 | 9.1～9.3；11 | 待实际 pytest nodeid 核验 | `module`、`reliability`、`failure` | Configuration 当前事务提交后 Worker Reload 失败；保留旧活动路由并报告真实状态 | 真实环境待核验；NOT_RUN（设计阶段） |
+| UR-06、08 | UC-06-S01 | 9.1～9.3；13 | `test_metrics_query.py::test_uc_06_s01` | `module`、`functional`、`normal` | 查询服务、Delivery、Sink、Metrics 与事件；实时状态、指标口径一致 | 真实环境待核验；NOT_RUN（设计阶段） |
+| UR-06、08 | UC-06-S02 | 9.1～9.3；13 | `test_metrics_query.py::test_uc_06_s02` | `module`、`reliability`、`boundary` | 无数据、统计窗口、分页和不可用指标；实时状态、指标口径一致 | 真实环境待核验；NOT_RUN（设计阶段） |
+| UR-06、08 | UC-06-S03 | 9.1～9.3；13 | `test_metrics_query.py::test_uc_06_s03` | `module`、`reliability`、`failure` | 无权限、对象不存在、部分进程不可用；实时状态、指标口径一致 | 真实环境待核验；NOT_RUN（设计阶段） |
+| UR-05、08 | UC-07-S01 | 9.1～9.3；11 | 待实际 pytest nodeid 核验 | `module`、`functional`、`reload` | Configuration 当前资源提交后的显式 Reload、局部热生效与活动 revision/hash 对账 | 真实环境待核验；NOT_RUN（设计阶段） |
+| UR-05、08 | UC-07-S02 | 9.1～9.3；11 | `test_config_apply.py::test_uc_07_s02` | `module`、`reliability`、`boundary` | Repository 目标闭包校验、版本冲突、Service 重启要求；失败保留旧活动配置 | 真实环境待核验；NOT_RUN（设计阶段） |
+| UR-05、08 | UC-07-S03 | 9.1～9.3；11 | 待实际 pytest nodeid 核验 | `module`、`reliability`、`failure` | Configuration 当前事务提交后 Worker Reload 失败；保留旧活动路由并报告真实状态 | 真实环境待核验；NOT_RUN（设计阶段） |
 | UR-03、08 | UC-08-S01 | 6；10；12 | `test_lifecycle.py::test_uc_08_s01` | `module`、`functional`、`normal` | 正常停止进程并保全交付责任；禁止不安全释放/重启 | 真实环境待核验；NOT_RUN（设计阶段） |
 | UR-03、08 | UC-08-S02 | 6；10；12 | `test_lifecycle.py::test_uc_08_s02` | `module`、`reliability`、`boundary` | 重复关闭、待处理消息及共享资源；禁止不安全释放/重启 | 真实环境待核验；NOT_RUN（设计阶段） |
 | UR-03、08 | UC-08-S03 | 6；10；12 | `test_lifecycle.py::test_uc_08_s03` | `module`、`reliability`、`failure` | 关闭超时、未收敛 I/O 与安全退出；禁止不安全释放/重启 | 真实环境待核验；NOT_RUN（设计阶段） |
@@ -3682,9 +3684,9 @@ src/sink_service/t/
 | UR-02、05 | UC-12-S01 | 9.1～9.3；13 | `test_metrics_query.py::test_uc_12_s01` | `module`、`functional`、`normal` | 通过 GetMetrics/GetEvents/Diagnose 查询可用的死信统计和证据；不承诺逐条 DLQ 浏览或服务内重放 | 真实环境待核验；NOT_RUN（设计阶段） |
 | UR-02、05 | UC-12-S02 | 9.1～9.3；13 | `test_metrics_query.py::test_uc_12_s02` | `module`、`reliability`、`boundary` | 无死信、Events 分页、死信证据缺失；不假定已有逐条 DLQ 查询 RPC | 真实环境待核验；NOT_RUN（设计阶段） |
 | UR-02、05 | UC-12-S03 | 9.1～9.3；13 | `test_metrics_query.py::test_uc_12_s03` | `module`、`reliability`、`failure` | Broker 不可达、查询失败与外部工具交接；不暗含服务内死信重放 | 真实环境待核验；NOT_RUN（设计阶段） |
-| UR-07、08 | UC-13-S01 | 9.1～9.3；13 | `test_diagnose_pipeline.py::test_uc_13_s01` | `module`、`functional`、`normal` | 分阶段诊断 NATS、Delivery、Sink 和目标；不改正式消息/配置，UNKNOWN 不虚报成功 | 真实环境待核验；NOT_RUN（设计阶段） |
-| UR-07、08 | UC-13-S02 | 9.1～9.3；13 | `test_diagnose_pipeline.py::test_uc_13_s02` | `module`、`reliability`、`boundary` | 阶段跳过、证据缺失与结果 UNKNOWN；不改正式消息/配置，UNKNOWN 不虚报成功 | 真实环境待核验；NOT_RUN（设计阶段） |
-| UR-07、08 | UC-13-S03 | 9.1～9.3；13 | `test_diagnose_pipeline.py::test_uc_13_s03` | `module`、`reliability`、`failure` | 超时、权限拒绝、依赖不可达及无副作用；不改正式消息/配置，UNKNOWN 不虚报成功 | 真实环境待核验；NOT_RUN（设计阶段） |
+| UR-06、08 | UC-13-S01 | 9.1～9.3；13 | `test_diagnose_pipeline.py::test_uc_13_s01` | `module`、`functional`、`normal` | 分阶段诊断 NATS、Delivery、Sink 和目标；不改正式消息/配置，UNKNOWN 不虚报成功 | 真实环境待核验；NOT_RUN（设计阶段） |
+| UR-06、08 | UC-13-S02 | 9.1～9.3；13 | `test_diagnose_pipeline.py::test_uc_13_s02` | `module`、`reliability`、`boundary` | 阶段跳过、证据缺失与结果 UNKNOWN；不改正式消息/配置，UNKNOWN 不虚报成功 | 真实环境待核验；NOT_RUN（设计阶段） |
+| UR-06、08 | UC-13-S03 | 9.1～9.3；13 | `test_diagnose_pipeline.py::test_uc_13_s03` | `module`、`reliability`、`failure` | 超时、权限拒绝、依赖不可达及无副作用；不改正式消息/配置，UNKNOWN 不虚报成功 | 真实环境待核验；NOT_RUN（设计阶段） |
 | UR-04 | UC-14-S01 | 3.5；6.2；13 | `test_metrics_cycle_e2e.py::test_uc_14_s01` | `module`、`functional`、`normal` | 真实服务进程初始化 NOT_READY，按周期产生带真实覆盖时长的快照；调用 GetMetrics 只读取快照 | 真实环境待核验；NOT_RUN（设计阶段） |
 | UR-04 | UC-14-S02 | 3.5；9.2；13 | `test_metrics_cycle_e2e.py::test_uc_14_s02` | `module`、`reliability`、`boundary` | 空窗口吞吐为零但延迟无数据，首次窗口未填满不得伪造完整窗口，支持/不支持窗口分别验证 | 真实环境待核验；NOT_RUN（设计阶段） |
 | UR-04 | UC-14-S03 | 3.5；6.2；11 | `test_metrics_cycle_e2e.py::test_uc_14_s03` | `module`、`reliability`、`recovery` | 错误配置、进程重启清零、热更新重建窗口，慢计算时跳周期且不重入 | 真实环境待核验；NOT_RUN（设计阶段） |
