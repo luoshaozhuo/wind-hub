@@ -223,14 +223,14 @@ pre code {
     - 3.7.4 关键约束
     - 3.7.5 可配置参数
     - 3.7.6 异常及处理
-  - 3.8 UR-07 数据通路诊断
+  - 3.8 UR-05 数据通路诊断
     - 3.8.1 基本信息与触发方式
     - 3.8.2 业务流程
     - 3.8.3 业务规则
     - 3.8.4 关键约束
     - 3.8.5 可配置参数
     - 3.8.6 异常及处理
-  - 3.9 UR-08 运行指标监控
+  - 3.9 UR-05 运行指标监控
     - 3.9.1 基本信息与触发方式
     - 3.9.2 业务流程
     - 3.9.3 业务规则
@@ -820,8 +820,8 @@ Collector v0_9 的业务范围，配置管理接口与 Proto 权威来源按本�
 | UR-04 | 采样数据发布 | 将原始样本提交 NATS realtime 或 JetStream reliable 通道并报告确认边界 |
 | UR-05 | gRPC 服务接口实现 | 按 `contracts/` 已发布 Proto 实现 Collector 所需 Server 方法 |
 | UR-06 | 配置获取与安全 Reload | Configuration 配置读取、内存活动态与 CLI 显式生效 校验引用与安全边界；旧本地业务配置写入 RPC 拒绝 |
-| UR-07 | 数据通路诊断 | 分段诊断设备网络、协议采集、标准化、NATS 发布及可验证边界 |
-| UR-08 | 运行指标监控 | 提供设备、任务、采样、发布、资源指标与窗口统计 |
+| UR-05 | 数据通路诊断 | 分段诊断设备网络、协议采集、标准化、NATS 发布及可验证边界 |
+| UR-05 | 运行指标监控 | 提供设备、任务、采样、发布、资源指标与窗口统计 |
 
 
 ## 3.2 UR-01 设备连接与健康管理
@@ -1203,6 +1203,176 @@ CollectorService 专用 RPC 由第9章定义；公共八项由 Common v1_0 定�
 | COL-UR05-E01 | 依赖或输入 | 请求非法或任务不存在 | 明确报错，不触发隐式采集 | 修复请求 | `COL-SC-007-E01` |
 | COL-UR05-E02 | 并发或可靠性 | 远端取消或结果未知 | 取消语义与真实任务状态区分 | 查询真实任务状态 | `COL-SC-007-E02` |
 
+
+
+### 3.6.7 数据通路诊断（纳入 UR-05 gRPC 服务接口需求）
+
+#### 基本信息与触发方式
+
+<p class="table-caption">表 3-21 UR-05 基本信息</p>
+
+| 字段 | 内容 |
+| --- | --- |
+| 请求方（Requester） | CLI、授权诊断客户端 |
+| 触发方式（Trigger） | API 触发（Diagnose） |
+| 输入（Input） | 设备、测点、范围及检查期限 |
+| 反馈（Response） | 分阶段检查证据、耗时、故障点与未验证边界 |
+| 目标方（Destination） | 现场设备、NATS 与选定的受控测试目标 |
+| 业务输出（Output） | 必要的只读网络/协议探测与授权诊断发布 |
+
+#### 业务流程
+
+```mermaid
+%%{init: {"flowchart": {"useMaxWidth": true}}}%%
+flowchart TD
+ A["选择设备、测点和诊断范围"] --> B["验证目标及权限"]
+ B --> C{"可安全检查?"}
+ C -->|否| X["标记未执行"]
+ C -->|是| D["检查网络及协议连接"]
+ D --> E["检查读值/订阅及样本标准化"]
+ E --> F["检查 NATS 通信及编码"]
+ F --> G{"获授权测试发布?"}
+ G -->|是| H["向隔离通道发布并核对确认"]
+ G -->|否| I["标注发布验证范围"]
+ H --> J["汇总每阶段证据和边界"]
+ I --> J
+```
+
+<p class="figure-caption">图 3-7 数据通路诊断业务流程</p>
+#### 业务规则
+
+<p class="table-caption">表 3-22 UR-05 业务规则与功能要求</p>
+
+| 编号 | 要求 |
+| --- | --- |
+| R-01 | 从设备端点到 Collector 的网络、端口、协议会话、测点读/订阅/监听、标准化、消息编码及 NATS 发布分段检查。 |
+| R-02 | 检查网络连通不等于协议交互成功；协议成功不等于 NATS 发布成功；NATS 提交不等于 Sink 入库。 |
+| R-03 | 诊断默认只读且不改变 Task 期望状态；主动诊断消息只能发送到授权隔离 Subject/目标。 |
+| R-04 | 可明确区分 TCP/ADS/IEC104/Modbus 连接故障、协议读错误、点表问题、NATS 连接与发布确认失败。 |
+| R-05 | 结果逐阶段标记 PASS/FAIL/NOT_RUN/UNKNOWN 及耗时；汇总仅反映实际执行范围。 |
+| R-06 | 诊断具体 gRPC 入口依赖正式 `contracts/` Proto，不在 Collector 内新增自定义方法。 |
+
+
+#### 关键约束
+
+<p class="table-caption">表 3-23 UR-05 非功能约束</p>
+
+| 类别 | 约束要求 |
+| --- | --- |
+| 性能与资源 | 各阶段有期限、并发与资源限制；运行中诊断不得抢占核心采集或泄露凭据。 |
+| 可靠性与安全 | 操作超时不等于底层 I/O 已结束；涉及协议资源的恢复遵守 §6.8。服务配置及诊断证据不得泄露认证秘密。 |
+
+
+<p class="table-caption">表 3-24 UR-05 故障及处理</p>
+
+| 故障 | 处理要求 |
+| --- | --- |
+| 不合法输入或依赖故障 | 设备不可达、无法安全验证 NATS 到 Sink 或权限不足时明确未验证，不假称全链路 PASS。 |
+| 超时、取消或状态未知 | 仅在涉及在途协议 I/O 或配置事务时保留原操作的安全所有权；结果不确定时必须报告 UNKNOWN，且不得宣称成功。 |
+
+
+#### 可配置参数
+
+诊断对象、阶段、期限与目标由请求给定；协议探测结果与业务发布结果独立记录。
+
+#### 异常及处理
+
+<p class="table-caption">表 3-36 异常及处理（异常 ID、类型）</p>
+
+| 异常 ID | 类型 | 判定条件 | 处置与业务影响 | 恢复条件 | 用例关联 |
+|---|---|---|---|---|---|
+| COL-UR05-DIAG-E01 | 依赖或输入 | 工业设备不可达 | 明确诊断失败阶段 | 恢复通信并复查 | `COL-SC-005-E01` |
+| COL-UR05-DIAG-E02 | 并发或可靠性 | NATS 可达但样本未真实发布 | 不能仅用 TCP 检查宣称链路成功 | 独立证据确认业务消息 | `COL-SC-005-E02` |
+
+
+### 3.6.8 指标与事件观测（纳入 UR-05 gRPC 服务接口需求）
+
+#### 基本信息与触发方式
+
+<p class="table-caption">表 3-25 UR-05 基本信息</p>
+
+| 字段 | 内容 |
+| --- | --- |
+| 请求方（Requester） | CLI、外部监控客户端 |
+| 触发方式（Trigger） | 周期触发（窗口统计与指标发布）、API 触发（GetMetrics/GetEvents） |
+| 输入（Input） | 设备、任务、指标名和统计窗口 |
+| 反馈（Response） | 当前指标、窗口范围、单位、有效性及近期事件 |
+| 目标方（Destination） | 不适用 |
+| 业务输出（Output） | 不适用；通过正式 RPC 返回指标 |
+
+
+#### 业务流程
+
+```mermaid
+%%{init: {"flowchart": {"useMaxWidth": true}}}%%
+flowchart TD
+ A["采集、连接与发布事件"] --> B["更新当前值与累计计数"]
+ B --> C["聚合移动及固定窗口"]
+ C --> D["按 TTL 发布固定窗口到 NATS"]
+ C --> E["接收 Metrics 查询"]
+ E --> F{"指标有可信样本?"}
+ F -->|是| G["返回数值、单位、窗口与时间"]
+ F -->|否| H["返回不可用、无样本或过期"]
+```
+
+<p class="figure-caption">图 3-8 运行指标监控业务流程</p>
+#### 业务规则
+
+<p class="table-caption">表 3-26 UR-05 业务规则与功能要求</p>
+
+| 编号 | 要求 |
+| --- | --- |
+| R-01 | 统计设备连接、断开、重连、采集执行、点完整率、轮询漏采、质量、新鲜度、NATS 发布及资源使用。 |
+| R-02 | 在线状态与进程累计值保存在内存；提供配置长度的移动窗口；固定窗口快照按独立 NATS Subject 发布。 |
+| R-03 | 固定窗口以 UTC 边界定义，发布分子分母与增量，不能让 Sink 对窗口百分率直接取平均。 |
+| R-04 | POLL 有计划周期；SUBSCRIBE/LISTEN 不虚构固定采集计划数。 |
+| R-05 | 统计发布失败仅有限内存缓冲，按 TTL 清理；进程重启不得宣称窗口历史连续。 |
+| R-06 | Metrics 查询只读已存在快照，不主动读 PLC、启停任务或触发诊断。 |
+| R-07 | 每个指标明确单位、维度、分子、分母、时间和无效条件；无样本需显式无效。 |
+
+
+#### 关键约束
+
+<p class="table-caption">表 3-27 UR-05 非功能约束</p>
+
+| 类别 | 约束要求 |
+| --- | --- |
+| 性能与资源 | 窗口数、事件容量、标签维度、待发量与查询并发有界；指标处理不得阻塞采样主路径。 |
+| 可靠性与安全 | 操作超时不等于底层 I/O 已结束；涉及协议资源的恢复遵守 §6.8。服务配置及诊断证据不得泄露认证秘密。 |
+
+
+<p class="table-caption">表 3-28 UR-05 故障及处理</p>
+
+| 故障 | 处理要求 |
+| --- | --- |
+| 不合法输入或依赖故障 | 统计窗口空、资源无法采样、NATS 不可用、进程重启分别报告无效或缺口，不用零值冒充。 |
+| 超时、取消或状态未知 | 仅在涉及在途协议 I/O 或配置事务时保留原操作的安全所有权；结果不确定时必须报告 UNKNOWN，且不得宣称成功。 |
+
+
+#### 跨需求边界与具体场景补充
+
+第 3
+章全部请求均以外部进程、CLI、管理端或实际数据源为交互方；Watchdog、采集协程、NATS
+发布器是内部支撑行为，不虚构为独立请求方。外部现场设备作为数据来源（或响应方），NATS
+作为业务输出目标，用户业务反馈与 NATS 业务输出不可混用。`ReadPoints` 和
+`InterrogateDevice` 已明确属于 UR-03
+的主动采集能力；主动协议操作与后台运行意图分离。连接恢复受第 6 章 I/O
+安全准入约束，发布部分成功遵守第 10
+章逐点语义，配置文件提交与对象生效遵守第 11
+章分离裁决。所有这些分支必须进入第 4、14 章场景追溯。
+
+#### 可配置参数
+
+指标统计窗口、标签及容量基准按第13章和 Common；没有样本时标记不可得。
+
+#### 异常及处理
+
+<p class="table-caption">表 3-37 异常及处理（异常 ID、类型）</p>
+
+| 异常 ID | 类型 | 判定条件 | 处置与业务影响 | 恢复条件 | 用例关联 |
+|---|---|---|---|---|---|
+| COL-UR05-MET-E01 | 依赖或输入 | 指标源缺失或窗口非法 | 明确不可得/拒绝，禁止伪造零 | 恢复采集 | `COL-SC-006-E01` |
+| COL-UR05-MET-E02 | 并发或可靠性 | 指标队列拥塞或超出预算 | 限界丢弃并计数，不阻断采集 | 观测恢复后对账 | `COL-SC-006-E02` |
 ## 3.7 UR-06 配置获取与安全 Reload
 
 ### 3.7.1 基本信息与触发方式
@@ -1257,174 +1427,6 @@ Configuration 版本、hash、任务和设备闭包为唯一配置来源，Reloa
 |---|---|---|---|---|---|
 | COL-UR06-E01 | 依赖或输入 | 配置不可达、非法或 revision 不匹配 | 保留旧生效快照；不虚报应用 | 取得有效修订 | `COL-SC-004-E01` |
 | COL-UR06-E02 | 并发或可靠性 | Reload 时采集 I/O 仍在途 | 不得混发两个点表版本的样本 | 在安全边界完成切换 | `COL-SC-004-E02` |
-
-## 3.8 UR-07 数据通路诊断
-
-### 3.8.1 基本信息与触发方式
-
-<p class="table-caption">表 3-21 UR-07 基本信息</p>
-
-| 字段 | 内容 |
-| --- | --- |
-| 请求方（Requester） | CLI、授权诊断客户端 |
-| 触发方式（Trigger） | API 触发（Diagnose） |
-| 输入（Input） | 设备、测点、范围及检查期限 |
-| 反馈（Response） | 分阶段检查证据、耗时、故障点与未验证边界 |
-| 目标方（Destination） | 现场设备、NATS 与选定的受控测试目标 |
-| 业务输出（Output） | 必要的只读网络/协议探测与授权诊断发布 |
-
-### 3.8.2 业务流程
-
-```mermaid
-%%{init: {"flowchart": {"useMaxWidth": true}}}%%
-flowchart TD
- A["选择设备、测点和诊断范围"] --> B["验证目标及权限"]
- B --> C{"可安全检查?"}
- C -->|否| X["标记未执行"]
- C -->|是| D["检查网络及协议连接"]
- D --> E["检查读值/订阅及样本标准化"]
- E --> F["检查 NATS 通信及编码"]
- F --> G{"获授权测试发布?"}
- G -->|是| H["向隔离通道发布并核对确认"]
- G -->|否| I["标注发布验证范围"]
- H --> J["汇总每阶段证据和边界"]
- I --> J
-```
-
-<p class="figure-caption">图 3-7 数据通路诊断业务流程</p>
-### 3.8.3 业务规则
-
-<p class="table-caption">表 3-22 UR-07 业务规则与功能要求</p>
-
-| 编号 | 要求 |
-| --- | --- |
-| R-01 | 从设备端点到 Collector 的网络、端口、协议会话、测点读/订阅/监听、标准化、消息编码及 NATS 发布分段检查。 |
-| R-02 | 检查网络连通不等于协议交互成功；协议成功不等于 NATS 发布成功；NATS 提交不等于 Sink 入库。 |
-| R-03 | 诊断默认只读且不改变 Task 期望状态；主动诊断消息只能发送到授权隔离 Subject/目标。 |
-| R-04 | 可明确区分 TCP/ADS/IEC104/Modbus 连接故障、协议读错误、点表问题、NATS 连接与发布确认失败。 |
-| R-05 | 结果逐阶段标记 PASS/FAIL/NOT_RUN/UNKNOWN 及耗时；汇总仅反映实际执行范围。 |
-| R-06 | 诊断具体 gRPC 入口依赖正式 `contracts/` Proto，不在 Collector 内新增自定义方法。 |
-
-
-### 3.8.4 关键约束
-
-<p class="table-caption">表 3-23 UR-07 非功能约束</p>
-
-| 类别 | 约束要求 |
-| --- | --- |
-| 性能与资源 | 各阶段有期限、并发与资源限制；运行中诊断不得抢占核心采集或泄露凭据。 |
-| 可靠性与安全 | 操作超时不等于底层 I/O 已结束；涉及协议资源的恢复遵守 §6.8。服务配置及诊断证据不得泄露认证秘密。 |
-
-
-<p class="table-caption">表 3-24 UR-07 故障及处理</p>
-
-| 故障 | 处理要求 |
-| --- | --- |
-| 不合法输入或依赖故障 | 设备不可达、无法安全验证 NATS 到 Sink 或权限不足时明确未验证，不假称全链路 PASS。 |
-| 超时、取消或状态未知 | 仅在涉及在途协议 I/O 或配置事务时保留原操作的安全所有权；结果不确定时必须报告 UNKNOWN，且不得宣称成功。 |
-
-
-### 3.8.5 可配置参数
-
-诊断对象、阶段、期限与目标由请求给定；协议探测结果与业务发布结果独立记录。
-
-### 3.8.6 异常及处理
-
-<p class="table-caption">表 3-36 异常及处理（异常 ID、类型）</p>
-
-| 异常 ID | 类型 | 判定条件 | 处置与业务影响 | 恢复条件 | 用例关联 |
-|---|---|---|---|---|---|
-| COL-UR07-E01 | 依赖或输入 | 工业设备不可达 | 明确诊断失败阶段 | 恢复通信并复查 | `COL-SC-005-E01` |
-| COL-UR07-E02 | 并发或可靠性 | NATS 可达但样本未真实发布 | 不能仅用 TCP 检查宣称链路成功 | 独立证据确认业务消息 | `COL-SC-005-E02` |
-
-## 3.9 UR-08 运行指标监控
-
-### 3.9.1 基本信息与触发方式
-
-<p class="table-caption">表 3-25 UR-08 基本信息</p>
-
-| 字段 | 内容 |
-| --- | --- |
-| 请求方（Requester） | CLI、外部监控客户端 |
-| 触发方式（Trigger） | 周期触发（窗口统计与指标发布）、API 触发（GetMetrics/GetEvents） |
-| 输入（Input） | 设备、任务、指标名和统计窗口 |
-| 反馈（Response） | 当前指标、窗口范围、单位、有效性及近期事件 |
-| 目标方（Destination） | 不适用 |
-| 业务输出（Output） | 不适用；通过正式 RPC 返回指标 |
-
-
-### 3.9.2 业务流程
-
-```mermaid
-%%{init: {"flowchart": {"useMaxWidth": true}}}%%
-flowchart TD
- A["采集、连接与发布事件"] --> B["更新当前值与累计计数"]
- B --> C["聚合移动及固定窗口"]
- C --> D["按 TTL 发布固定窗口到 NATS"]
- C --> E["接收 Metrics 查询"]
- E --> F{"指标有可信样本?"}
- F -->|是| G["返回数值、单位、窗口与时间"]
- F -->|否| H["返回不可用、无样本或过期"]
-```
-
-<p class="figure-caption">图 3-8 运行指标监控业务流程</p>
-### 3.9.3 业务规则
-
-<p class="table-caption">表 3-26 UR-08 业务规则与功能要求</p>
-
-| 编号 | 要求 |
-| --- | --- |
-| R-01 | 统计设备连接、断开、重连、采集执行、点完整率、轮询漏采、质量、新鲜度、NATS 发布及资源使用。 |
-| R-02 | 在线状态与进程累计值保存在内存；提供配置长度的移动窗口；固定窗口快照按独立 NATS Subject 发布。 |
-| R-03 | 固定窗口以 UTC 边界定义，发布分子分母与增量，不能让 Sink 对窗口百分率直接取平均。 |
-| R-04 | POLL 有计划周期；SUBSCRIBE/LISTEN 不虚构固定采集计划数。 |
-| R-05 | 统计发布失败仅有限内存缓冲，按 TTL 清理；进程重启不得宣称窗口历史连续。 |
-| R-06 | Metrics 查询只读已存在快照，不主动读 PLC、启停任务或触发诊断。 |
-| R-07 | 每个指标明确单位、维度、分子、分母、时间和无效条件；无样本需显式无效。 |
-
-
-### 3.9.4 关键约束
-
-<p class="table-caption">表 3-27 UR-08 非功能约束</p>
-
-| 类别 | 约束要求 |
-| --- | --- |
-| 性能与资源 | 窗口数、事件容量、标签维度、待发量与查询并发有界；指标处理不得阻塞采样主路径。 |
-| 可靠性与安全 | 操作超时不等于底层 I/O 已结束；涉及协议资源的恢复遵守 §6.8。服务配置及诊断证据不得泄露认证秘密。 |
-
-
-<p class="table-caption">表 3-28 UR-08 故障及处理</p>
-
-| 故障 | 处理要求 |
-| --- | --- |
-| 不合法输入或依赖故障 | 统计窗口空、资源无法采样、NATS 不可用、进程重启分别报告无效或缺口，不用零值冒充。 |
-| 超时、取消或状态未知 | 仅在涉及在途协议 I/O 或配置事务时保留原操作的安全所有权；结果不确定时必须报告 UNKNOWN，且不得宣称成功。 |
-
-
-#### 跨需求边界与具体场景补充
-
-第 3
-章全部请求均以外部进程、CLI、管理端或实际数据源为交互方；Watchdog、采集协程、NATS
-发布器是内部支撑行为，不虚构为独立请求方。外部现场设备作为数据来源（或响应方），NATS
-作为业务输出目标，用户业务反馈与 NATS 业务输出不可混用。`ReadPoints` 和
-`InterrogateDevice` 已明确属于 UR-03
-的主动采集能力；主动协议操作与后台运行意图分离。连接恢复受第 6 章 I/O
-安全准入约束，发布部分成功遵守第 10
-章逐点语义，配置文件提交与对象生效遵守第 11
-章分离裁决。所有这些分支必须进入第 4、14 章场景追溯。
-
-### 3.9.5 可配置参数
-
-指标统计窗口、标签及容量基准按第13章和 Common；没有样本时标记不可得。
-
-### 3.9.6 异常及处理
-
-<p class="table-caption">表 3-37 异常及处理（异常 ID、类型）</p>
-
-| 异常 ID | 类型 | 判定条件 | 处置与业务影响 | 恢复条件 | 用例关联 |
-|---|---|---|---|---|---|
-| COL-UR08-E01 | 依赖或输入 | 指标源缺失或窗口非法 | 明确不可得/拒绝，禁止伪造零 | 恢复采集 | `COL-SC-006-E01` |
-| COL-UR08-E02 | 并发或可靠性 | 指标队列拥塞或超出预算 | 限界丢弃并计数，不阻断采集 | 观测恢复后对账 | `COL-SC-006-E02` |
 
 ## 3.10 全局定量约束与验收边界
 
@@ -1524,9 +1526,9 @@ flowchart LR
 | UC-02 | 启动、停止设备采集并维持运行意图 | UR-02、UR-03 |
 | UC-03 | 从现场完整采样并发布 NATS | UR-03、UR-04 |
 | UC-04 | 获取当前配置并安全 Reload | UR-01、UR-02、UR-06 |
-| UC-05 | 诊断设备到 NATS 的实际链路 | UR-03、UR-04、UR-07 |
-| UC-06 | 查看采集与发布指标 | UR-08 |
-| UC-07 | 通过正式 gRPC 管理和查询服务 | UR-05、UR-06、UR-07、UR-08 |
+| UC-05 | 诊断设备到 NATS 的实际链路 | UR-03、UR-04、UR-05 |
+| UC-06 | 查看采集与发布指标 | UR-05 |
+| UC-07 | 通过正式 gRPC 管理和查询服务 | UR-05、UR-06、UR-05、UR-05 |
 | UC-08 | 启动、关闭、重启与故障恢复服务 | UR-01、UR-02、UR-03、UR-04 |
 
 
@@ -1542,8 +1544,8 @@ flowchart LR
 | UR-04 | UC-03、UC-05、UC-08 | 发布、链路诊断与重启恢复 |
 | UR-05 | UC-07 | 正式 RPC 主流程、边界、异常 |
 | UR-06 | UC-04、UC-07 | 配置获取与 Reload 及接口行为 |
-| UR-07 | UC-05、UC-07 | 数据通路诊断与接口行为 |
-| UR-08 | UC-06、UC-07 | 指标查询与接口行为 |
+| UR-05 | UC-05、UC-07 | 数据通路诊断与接口行为 |
+| UR-05 | UC-06、UC-07 | 指标查询与接口行为 |
 
 
 
@@ -1557,7 +1559,7 @@ flowchart LR
 |---|---|---|---|
 | `COL-UC-01` | 真实设备连接、采集并发布数据 | UR-01～04 | `COL-SC-001`、`COL-SC-002`、`COL-SC-003` |
 | `COL-UC-02` | 采集任务与配置安全管理 | UR-02、UR-05、UR-06 | `COL-SC-002`、`COL-SC-004`、`COL-SC-007`、`COL-SC-008` |
-| `COL-UC-03` | 诊断数据通路及运行指标 | UR-07、UR-08、UR-05 | `COL-SC-005`、`COL-SC-006`、`COL-SC-007` |
+| `COL-UC-03` | 诊断数据通路及运行指标 | UR-05、UR-05、UR-05 | `COL-SC-005`、`COL-SC-006`、`COL-SC-007` |
 | `COL-UC-04` | 故障隔离与服务生命周期恢复 | UR-01、UR-02、UR-04 | `COL-SC-001`、`COL-SC-002`、`COL-SC-008` |
 
 <p class="table-caption">表 4-14 归并 UC、保留 SC 及异常覆盖（第三章异常、明确 SC 分支）</p>
@@ -1576,10 +1578,10 @@ flowchart LR
 | `COL-UR05-E02` | `COL-SC-007-E02` | 实际协议读/发布证据、拒绝、状态和安全恢复 |
 | `COL-UR06-E01` | `COL-SC-004-E01` | 实际协议读/发布证据、拒绝、状态和安全恢复 |
 | `COL-UR06-E02` | `COL-SC-004-E02` | 实际协议读/发布证据、拒绝、状态和安全恢复 |
-| `COL-UR07-E01` | `COL-SC-005-E01` | 实际协议读/发布证据、拒绝、状态和安全恢复 |
-| `COL-UR07-E02` | `COL-SC-005-E02` | 实际协议读/发布证据、拒绝、状态和安全恢复 |
-| `COL-UR08-E01` | `COL-SC-006-E01` | 实际协议读/发布证据、拒绝、状态和安全恢复 |
-| `COL-UR08-E02` | `COL-SC-006-E02` | 实际协议读/发布证据、拒绝、状态和安全恢复 |
+| `COL-UR05-DIAG-E01` | `COL-SC-005-E01` | 实际协议读/发布证据、拒绝、状态和安全恢复 |
+| `COL-UR05-DIAG-E02` | `COL-SC-005-E02` | 实际协议读/发布证据、拒绝、状态和安全恢复 |
+| `COL-UR05-MET-E01` | `COL-SC-006-E01` | 实际协议读/发布证据、拒绝、状态和安全恢复 |
+| `COL-UR05-MET-E02` | `COL-SC-006-E02` | 实际协议读/发布证据、拒绝、状态和安全恢复 |
 
 ## 4.3 完整业务活动场景
 
@@ -1736,7 +1738,7 @@ H --> I
 | 前置条件 | 诊断范围与目标已指定 |
 | 主要异常 | 设备不可达；无诊断点；未授权发布；NATS 超时 |
 | 后置条件 | 返回实际检查、未检查及最终可证实结论 |
-| 关联需求 | UR-03、UR-04、UR-07 |
+| 关联需求 | UR-03、UR-04、UR-05 |
 | UC-05-S01 主流程 | 逐段网络、协议、采样、NATS 检查 |
 | UC-05-S02 关键边界 | 安全只读、隔离 Subject、下游入库不在验证范围 |
 | UC-05-S03 异常与恢复 | 空诊断计划、超时取消、协议异常与发布错误 |
@@ -1766,7 +1768,7 @@ F --> G["查看异常、速率与资源"]
 | 前置条件 | 运行统计接口可用 |
 | 主要异常 | 空窗口、指标过期、标签超限、重启 |
 | 后置条件 | 返回可信数据与不可用标志，不触发 PLC 读 |
-| 关联需求 | UR-08 |
+| 关联需求 | UR-05 |
 | UC-06-S01 主流程 | 当前状态、累计和移动窗口指标查询 |
 | UC-06-S02 关键边界 | 空窗口、计数分子分母、维度容量 |
 | UC-06-S03 异常与恢复 | 采集失败、NATS 故障、统计重置与资源限制 |
@@ -1797,7 +1799,7 @@ E -->|未收敛| H["返回可证实进度及状态"]
 | 前置条件 | Server 启动、Proto 与安全凭据有效 |
 | 主要异常 | 认证失败、非法输入、不支持 RPC、超时取消 |
 | 后置条件 | 成功、明确失败与未收敛状态可区分 |
-| 关联需求 | UR-05、UR-06、UR-07、UR-08 |
+| 关联需求 | UR-05、UR-06、UR-05、UR-05 |
 | UC-07-S01 主流程 | CommonService 6 + CollectorService 11 + ReloadConfig 1 分别调用及真实结果返回 |
 | UC-07-S02 关键边界 | 认证授权、参数、分页、optional/oneof 与并发限制 |
 | UC-07-S03 异常与恢复 | 期限取消、业务未收敛、服务关闭 |
@@ -2349,9 +2351,9 @@ Collector 不挂载业务配置快照的持久化 Volume，不设置 `--state-di
 | `GetServiceInfo(Empty) → GetServiceInfoResponse` | 服务 ID、进程角色、软件与契约版本、启动时刻；不发起设备 I/O | UR-05 / UC-07 | §6、§12；gRPC System |
 | `GetServiceStatus(Empty) → GetServiceStatusResponse` | 服务健康及每个依赖的健康状态，返回观测时间；NATS/PLC 失联不伪报健康 | UR-01、05 / UC-01、07、08 | §6；System |
 | `GetCapabilities(Empty) → GetCapabilitiesResponse` | 返回实际已实现 RPC、协议和能力；不得公布未实现能力 | UR-05 / UC-07 | §9；Descriptor + System |
-| `GetMetrics(GetMetricsRequest) → GetMetricsResponse` | 按 `scope`、`window_ms` 返回有依据的 Metric 数据，窗口支持依照实现能力清单报告 | UR-08 / UC-06、07 | §12；System |
-| `GetEvents(GetEventsRequest) → GetEventsResponse` | 按时间范围、过滤条件和分页返回事件，不把无事件误报历史完整 | UR-08 / UC-06、07 | §12；System |
-| `Diagnose(DiagnoseRequest) → DiagnoseResponse` | 按目标、阶段和超时检查，返回 `overall_status`、`stages[]` 与 `limitations[]` | UR-07 / UC-05、07 | §12；System |
+| `GetMetrics(GetMetricsRequest) → GetMetricsResponse` | 按 `scope`、`window_ms` 返回有依据的 Metric 数据，窗口支持依照实现能力清单报告 | UR-05 / UC-06、07 | §12；System |
+| `GetEvents(GetEventsRequest) → GetEventsResponse` | 按时间范围、过滤条件和分页返回事件，不把无事件误报历史完整 | UR-05 / UC-06、07 | §12；System |
+| `Diagnose(DiagnoseRequest) → DiagnoseResponse` | 按目标、阶段和超时检查，返回 `overall_status`、`stages[]` 与 `limitations[]` | UR-05 / UC-05、07 | §12；System |
 | `ReloadConfig(ReloadConfigRequest) → ReloadConfigResponse`（独立 ServiceConfigControl） | 从 Configuration 获取并校验当前配置，按安全边界生效或保持旧配置 | UR-06 / UC-04 | §11；模块测试 |
 
 
@@ -3006,15 +3008,15 @@ UC。以下状态均为 `NOT_RUN`，不表示实现失败或通过。
 | UR-01、UR-02、UR-06 | UC-04-S01 | §11.1～11.6 | `test_collector_config_system.py::test_uc04_s01` | `module` / `reliability` / `normal` | Configuration UpdateResources 原子提交、Collector 显式 Reload 与安全生效；结果需由真实入口证实 | 真实 CLI + 依赖；NOT_RUN |
 | UR-01、UR-02、UR-06 | UC-04-S02 | §11.1～11.6 | `test_collector_config_system.py::test_uc04_s02` | `module` / `reliability` / `boundary` | CAS 修订冲突、无关修订、当前对象引用不合法、静态参数需重启；结果需由真实入口证实 | 真实 CLI + 依赖；NOT_RUN |
 | UR-01、UR-02、UR-06 | UC-04-S03 | §11.1～11.6 | `test_collector_config_system.py::test_uc04_s03` | `module` / `reliability` / `recovery` | Configuration 提交失败、部分设备 Reload 未收敛、断连后活动状态查询；结果需由真实入口证实 | 真实 CLI + 依赖；NOT_RUN |
-| UR-03、UR-04、UR-07 | UC-05-S01 | §12.2 | `test_collector_diagnose_system.py::test_uc05_s01` | `module` / `reliability` / `normal` | 逐段网络、协议、采样、NATS 检查；结果需由真实入口证实 | 真实 CLI + 依赖；NOT_RUN |
-| UR-03、UR-04、UR-07 | UC-05-S02 | §12.2 | `test_collector_diagnose_system.py::test_uc05_s02` | `module` / `reliability` / `boundary` | 安全只读、隔离 Subject、下游入库不在验证范围；结果需由真实入口证实 | 真实 CLI + 依赖；NOT_RUN |
-| UR-03、UR-04、UR-07 | UC-05-S03 | §12.2 | `test_collector_diagnose_system.py::test_uc05_s03` | `module` / `reliability` / `recovery` | 空诊断计划、超时取消、协议异常与发布错误；结果需由真实入口证实 | 真实 CLI + 依赖；NOT_RUN |
-| UR-08 | UC-06-S01 | §12.3 | `test_collector_metrics_system.py::test_uc06_s01` | `module` / `reliability` / `normal` | 当前状态、累计和移动窗口指标查询；结果需由真实入口证实 | 真实 CLI + 依赖；NOT_RUN |
-| UR-08 | UC-06-S02 | §12.3 | `test_collector_metrics_system.py::test_uc06_s02` | `module` / `reliability` / `boundary` | 空窗口、计数分子分母、维度容量；结果需由真实入口证实 | 真实 CLI + 依赖；NOT_RUN |
-| UR-08 | UC-06-S03 | §12.3 | `test_collector_metrics_system.py::test_uc06_s03` | `module` / `reliability` / `recovery` | 采集失败、NATS 故障、统计重置与资源限制；结果需由真实入口证实 | 真实 CLI + 依赖；NOT_RUN |
-| UR-05、UR-06、UR-07、UR-08 | UC-07-S01 | §9.1～9.3 | `test_collector_grpc_system.py::test_uc07_s01` | `module` / `reliability` / `normal` | CommonService 6 + CollectorService 11 + ReloadConfig 1 分别调用及真实结果返回；结果需由真实入口证实 | 真实 CLI + 依赖；NOT_RUN |
-| UR-05、UR-06、UR-07、UR-08 | UC-07-S02 | §9.1～9.3 | `test_collector_grpc_system.py::test_uc07_s02` | `module` / `reliability` / `boundary` | 认证授权、参数、分页、optional/oneof 与并发限制；结果需由真实入口证实 | 真实 CLI + 依赖；NOT_RUN |
-| UR-05、UR-06、UR-07、UR-08 | UC-07-S03 | §9.1～9.3 | `test_collector_grpc_system.py::test_uc07_s03` | `module` / `reliability` / `recovery` | 期限取消、业务未收敛、服务关闭；结果需由真实入口证实 | 真实 CLI + 依赖；NOT_RUN |
+| UR-03、UR-04、UR-05 | UC-05-S01 | §12.2 | `test_collector_diagnose_system.py::test_uc05_s01` | `module` / `reliability` / `normal` | 逐段网络、协议、采样、NATS 检查；结果需由真实入口证实 | 真实 CLI + 依赖；NOT_RUN |
+| UR-03、UR-04、UR-05 | UC-05-S02 | §12.2 | `test_collector_diagnose_system.py::test_uc05_s02` | `module` / `reliability` / `boundary` | 安全只读、隔离 Subject、下游入库不在验证范围；结果需由真实入口证实 | 真实 CLI + 依赖；NOT_RUN |
+| UR-03、UR-04、UR-05 | UC-05-S03 | §12.2 | `test_collector_diagnose_system.py::test_uc05_s03` | `module` / `reliability` / `recovery` | 空诊断计划、超时取消、协议异常与发布错误；结果需由真实入口证实 | 真实 CLI + 依赖；NOT_RUN |
+| UR-05 | UC-06-S01 | §12.3 | `test_collector_metrics_system.py::test_uc06_s01` | `module` / `reliability` / `normal` | 当前状态、累计和移动窗口指标查询；结果需由真实入口证实 | 真实 CLI + 依赖；NOT_RUN |
+| UR-05 | UC-06-S02 | §12.3 | `test_collector_metrics_system.py::test_uc06_s02` | `module` / `reliability` / `boundary` | 空窗口、计数分子分母、维度容量；结果需由真实入口证实 | 真实 CLI + 依赖；NOT_RUN |
+| UR-05 | UC-06-S03 | §12.3 | `test_collector_metrics_system.py::test_uc06_s03` | `module` / `reliability` / `recovery` | 采集失败、NATS 故障、统计重置与资源限制；结果需由真实入口证实 | 真实 CLI + 依赖；NOT_RUN |
+| UR-05、UR-06、UR-05、UR-05 | UC-07-S01 | §9.1～9.3 | `test_collector_grpc_system.py::test_uc07_s01` | `module` / `reliability` / `normal` | CommonService 6 + CollectorService 11 + ReloadConfig 1 分别调用及真实结果返回；结果需由真实入口证实 | 真实 CLI + 依赖；NOT_RUN |
+| UR-05、UR-06、UR-05、UR-05 | UC-07-S02 | §9.1～9.3 | `test_collector_grpc_system.py::test_uc07_s02` | `module` / `reliability` / `boundary` | 认证授权、参数、分页、optional/oneof 与并发限制；结果需由真实入口证实 | 真实 CLI + 依赖；NOT_RUN |
+| UR-05、UR-06、UR-05、UR-05 | UC-07-S03 | §9.1～9.3 | `test_collector_grpc_system.py::test_uc07_s03` | `module` / `reliability` / `recovery` | 期限取消、业务未收敛、服务关闭；结果需由真实入口证实 | 真实 CLI + 依赖；NOT_RUN |
 | UR-01、UR-02、UR-03、UR-04 | UC-08-S01 | §6.3、6.4、12.1 | `test_collector_lifecycle_system.py::test_uc08_s01` | `module` / `reliability` / `normal` | 正常启动、按 START 初始化、关闭释放资源；结果需由真实入口证实 | 真实 CLI + 依赖；NOT_RUN |
 | UR-01、UR-02、UR-03、UR-04 | UC-08-S02 | §6.3、6.4、12.1 | `test_collector_lifecycle_system.py::test_uc08_s02` | `module` / `reliability` / `boundary` | 设备部分失败、启动/停止重叠、配置待重启；结果需由真实入口证实 | 真实 CLI + 依赖；NOT_RUN |
 | UR-01、UR-02、UR-03、UR-04 | UC-08-S03 | §6.3、6.4、12.1 | `test_collector_lifecycle_system.py::test_uc08_s03` | `module` / `reliability` / `recovery` | 进程异常退出重启、设备恢复、NATS 恢复、未结束 I/O；结果需由真实入口证实 | 真实 CLI + 依赖；NOT_RUN |
