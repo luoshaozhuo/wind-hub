@@ -934,6 +934,12 @@ flowchart TD
 
 ### 3.2.3 业务规则
 
+**模块边界（由原现行约束归并，源码差异见第九章）：** 从 NATS Core/JetStream 消费 Collector 的实时/可靠 SampleBatch，按 task_delivery 派发到 Gateway1 工业目标、Redis 或 Kafka，并对每个目标执行对应的可靠性与质量规则。
+
+
+**业务功能（由原现行约束归并，源码差异见第九章）：** 实时 Writer、可靠 Writer、输出映射与数据类型/单位转换、JetStream 确认、Kafka Broker ACK、DLQ、重试/退避/背压、目标可用状态；Gateway 与 Redis 是实时出口，Kafka 是历史可靠出口。
+
+
 **R01-01 时效算法。** `sample_time` 为具有时区的事件时间；实时有效期为 `sample_time + max_staleness_ms`，在缓存入列与写前按当前 UTC 时刻判定：`now >= deadline` 为过期；时钟偏差与未来时间拒绝阈值以配置契约为准，不得将无效时间解释为最新。
 
 **R01-02 新旧比较。** 同 `delivery_id/device_id/point_id` 按 `sample_time`、稳定 `sample_id` 判定更新；较早样本不能覆盖较新样本；完全重复 `sample_id` 不产生新的业务版本。
@@ -1401,6 +1407,9 @@ flowchart TD
 
 ### 3.9.3 业务规则
 
+**公共接口（由原现行约束归并，源码差异见第九章）：** Common.GetServiceInfo 只返回 service_id、process_role、software_version、contract_version、started_at、runtime_instance_id。Common.GetServiceStatus 返回实际 runtime_state、health、已启用 Task 的 dependencies、observed_at、**当前已生效**的 config_revision/config_hash/config_loaded_at 和最近 Reload 结果。Docker Running、配置 enabled、业务 READY 和实际控制/投递成功是不同状态。
+
+
 **R08-01 接口全集。** CommonService 固定 6 项（Info、Status、Capabilities、Metrics、Events、Diagnose），SinkService 固定 4 项（ListDeliveries、GetDelivery、StartDelivery、StopDelivery）；另有 ServiceConfigControl.ReloadConfig 1 项。
 
 **R08-02 契约权威。** 请求/响应字段、gRPC status、错误及版本信息全部以正式 Proto 为准；不得因文档新增私有字段或自造 RPC。
@@ -1603,6 +1612,11 @@ flowchart TD
 
 ### 3.10.4 关键约束
 
+**运行生命周期（由原现行约束归并，源码差异见第九章）：** 本模块作为统一 wind-hub OCI 镜像中的独立前台进程运行，启动只接收 `SERVICE_ID`、`CONFIGURATION_ENDPOINT`，角色由 ENTRYPOINT 固定。先通过 Configuration.GetServiceRuntimeConfig 获取当前完整类型化配置，验证 Service ID、Farm、Task 和业务资源，随后初始化 Common gRPC 和启用的业务 Task。无有效配置时不得 READY，日志由 Docker 收集。已生效的配置仅保存在**一份内存对象**中；Configuration 运行中短暂不可用不使既有业务功能自动停机。
+
+配置更新由 CLI 修改 Configuration 当前 SQLite 后，显式调用本模块的 （当前代码）ServiceConfigControl.ReloadConfig。同 hash 返回 UNCHANGED；安全切换成功 APPLIED；失败保留旧配置返回 FAILED；监听/进程级资源无法安全切换返回 RESTART_REQUIRED。Configuration 不注册 Reload，数据库恢复也不通知业务模块。单个进程同时至多运行一个 Reload。
+
+
 启动、停止、重启必须幂等且互斥；进程存活、Delivery enabled、消息已受理、目标实际交付是四种不同状态。真实健康与生效版本必须可由 Common 接口观测，回滚不得丢失旧配置及可靠派发进度。
 
 ### 3.10.5 可配置参数
@@ -1617,24 +1631,6 @@ flowchart TD
 |---|---|---|---|---|---|
 | SINK-UR07-E01 | 启动及依赖 | 配置错误、消息代理/目标不可用 | 不报告 READY，实际失败依赖可见 | 配置修复且连接恢复 | SINK-SC-001、SINK-SC-009 |
 | SINK-UR07-E02 | 并发及恢复 | 停止时存在未知交付/未完成 ACK | 仅在确认可靠交付状态后结算，保留不确定证据 | 重连后按幂等/确认记录恢复 | SINK-SC-008、SINK-SC-009 |
-
-## 3.11 现行约束：软件需求
-
-从 NATS Core/JetStream 消费 Collector 的实时/可靠 SampleBatch，按 task_delivery 派发到 Gateway1 工业目标、Redis 或 Kafka，并对每个目标执行对应的可靠性与质量规则。
-
-### 3.11.1 全容器化与配置生命周期
-
-本模块作为统一 wind-hub OCI 镜像中的独立前台进程运行，启动只接收 `SERVICE_ID`、`CONFIGURATION_ENDPOINT`，角色由 ENTRYPOINT 固定。先通过 Configuration.GetServiceRuntimeConfig 获取当前完整类型化配置，验证 Service ID、Farm、Task 和业务资源，随后初始化 Common gRPC 和启用的业务 Task。无有效配置时不得 READY，日志由 Docker 收集。已生效的配置仅保存在**一份内存对象**中；Configuration 运行中短暂不可用不使既有业务功能自动停机。
-
-配置更新由 CLI 修改 Configuration 当前 SQLite 后，显式调用本模块的 ServiceConfigControl.ReloadConfig。同 hash 返回 UNCHANGED；安全切换成功 APPLIED；失败保留旧配置返回 FAILED；监听/进程级资源无法安全切换返回 RESTART_REQUIRED。Configuration 不注册 Reload，数据库恢复也不通知业务模块。单个进程同时至多运行一个 Reload。
-
-### 3.11.2 通用管理契约
-
-Common.GetServiceInfo 只返回 service_id、process_role、software_version、contract_version、started_at、runtime_instance_id。Common.GetServiceStatus 返回实际 runtime_state、health、已启用 Task 的 dependencies、observed_at、**当前已生效**的 config_revision/config_hash/config_loaded_at 和最近 Reload 结果。Docker Running、配置 enabled、业务 READY 和实际控制/投递成功是不同状态。
-
-### 3.11.3 模块业务功能
-
-实时 Writer、可靠 Writer、输出映射与数据类型/单位转换、JetStream 确认、Kafka Broker ACK、DLQ、重试/退避/背压、目标可用状态；Gateway 与 Redis 是实时出口，Kafka 是历史可靠出口。
 
 # 4. 用例视图
 
