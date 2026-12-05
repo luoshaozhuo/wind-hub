@@ -373,6 +373,8 @@ $$
 
 在三个原有**数据末端**之外，新增 `FL-EM-CTRL` 控制闭环：Data Generator → G2 → Collector → NATS → Sink → Redis → EnergyManager → Commander → Gateway G2 → Data Generator/设备反馈。该链路不取代原有 FL-DCEMS、FL-REDIS、FL-TD，也不能以仅验证 EnergyManager 算法输出代替真实执行结果。EnergyManager、DCEMS 可以分别发起控制需求，所有设备写入均受 Commander 权限、幂等、Fencing 和未知状态约束。
 
+<p class="table-caption">表 3-2 EnergyManager 控制闭环的独立强制验收（强制分支、前置数据与业务目标）</p>
+
 | 强制分支 | 前置数据与业务目标 | 验收权威 |
 |---|---|---|
 | FL-EM-CTRL | Redis 的实际设备状态、Config 有效闭包、AGC/AVC/PFR/INR/PVR 合法目标 | EnergyManager 逐轮数据、Commander 逐条请求结果、G2/DG 模型或设备的独立测量反馈 |
@@ -670,6 +672,8 @@ DCEMS 许可、网络或第三方实际消费者不可用时，**涉及该真实
 
 以下为正式目标测试场景；每条用例要求真实进程、真实通信及设备/模型最终反馈。只测试目标计算函数或直接调用 Commander 的测试只可作为模块/跨模块前置测试。
 
+<p class="table-caption">表 7-9 EnergyManager 真实控制全链路专项验收（用例 ID、测试输入与主要工况）</p>
+
 | 用例 ID | 测试输入与主要工况 | 核心断言 | 必备独立证据 |
 |---|---|---|---|
 | EM-E2E-01 | DG/G2 产生多设备正常、坏质量、过期和缺测输入 | Collector→NATS→Sink→Redis→EnergyManager 真实贯通；坏质量/过期不得参与有效控制 | 独立源样本、Redis 读回、EM 周期输入记录 |
@@ -688,6 +692,8 @@ DCEMS 许可、网络或第三方实际消费者不可用时，**涉及该真实
 ## 7.10 EnergyManager 与 DCEMS 控制场景追溯
 
 各真实测试场景由一个或多个 EnergyManager 需求支撑，但不得用模拟输入替代真实依赖。此表的编号是跨模块测试用例编号，不改变冻结 EnergyManager 本身的 UR/SC/TC 定义；跨系统验收必须进一步关联冻结文档的稳定 SC 分支。
+
+<p class="table-caption">表 7-10 EnergyManager 与 DCEMS 控制场景追溯（端到端目标、正常场景）</p>
 
 | 端到端目标 | 正常场景 | 异常/边界/恢复场景 | 独立观察点 | 通过条件 |
 |---|---|---|---|---|
@@ -875,6 +881,8 @@ DCEMS 许可、网络或第三方实际消费者不可用时，**涉及该真实
 故障类测试应同时记录注入时刻、持续时间、恢复窗口、控制请求身份、模型执行状态与三出口读回。AGC 的可行/不可行目标、单机限值、负载分配、禁控设备和调度失效必须分开裁决；AVC、PFR、惯量及 Admin 的功能结果不能彼此代替。性能目标按批准的正式运行工况执行，旧文档候选阈值不得自动升级为验收门限。执行前固定分母及独立预期 Oracle，BLOCKED/NOT_RUN 不从分母扣除。
 
 ## 9.7 EnergyManager 故障与性能量化
+
+<p class="table-caption">表 9-9 EnergyManager 故障与性能量化（分类、工况）</p>
 
 | 分类 | 工况 | 核验要求 | 裁决 |
 |---|---|---|---|
