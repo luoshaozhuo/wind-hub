@@ -2391,7 +2391,7 @@ Collector 不挂载业务配置快照的持久化 Volume，不设置 `--state-di
 
 
 
-公共接口以冻结的《Common_接口设计_v1_0.md》为权威：GetServiceInfo、GetServiceStatus、GetCapabilities、GetMetrics、GetEvents、Diagnose、GetConfig、ReloadConfig。专用 CollectorService 和 SampleBatch 数据契约在本模块设计明确，Contracts 旧设计仅作为历史对照。
+公共接口以冻结的《Common_接口设计_v1_0.md》为权威：GetServiceInfo、GetServiceStatus、GetCapabilities、GetMetrics、GetEvents、Diagnose、GetConfig、ReloadConfig。专用 CollectorService 和 SampleBatch 数据契约在本模块设计明确，历史接口版本仅作为历史对照。
 
 面向 EnergyManager 的设备输入应保留真实来源时标、业务点身份、质量与配置修订；Collector 只采集和发布，不计算设备功率分配，也不代替 Commander 判定控制指令是否执行成功。
 
@@ -2500,7 +2500,7 @@ Collector 的主动 ReadPoints、任务控制与指标诊断沿正式业务 Prot
 
 ## 9.8 专用 RPC 消息字段与枚举完整基线
 
-本节以**现行 Proto 线协议基线**记录所有专用 RPC 及消息字段，字段表示为“编号:类型 字段名”，保留重复、可选及 oneof 语义。当前源码与 Common 八项目标 RPC 的差异另见第三章。下表属于本模块接口规范的字段对照，不再依赖旧 Contracts 设计书；任何目标变更必须另外对照冻结需求裁决。
+本节以**现行 Proto 线协议基线**记录所有专用 RPC 及消息字段，字段表示为“编号:类型 字段名”，保留重复、可选及 oneof 语义。当前源码与 Common 八项目标 RPC 的差异另见第三章。下表属于本模块接口规范的字段对照，不再依赖旧 历史独立设计书；任何目标变更必须另外对照冻结需求裁决。
 
 <p class="table-caption">表 9-4 专用 RPC 消息字段与枚举完整基线（RPC、请求）</p>
 
