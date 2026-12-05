@@ -867,6 +867,9 @@ Mermaid 初始化配置与图题、LaTeX 定界符、CSS 样式均遵守第一�
 
 # 3. 软件需求
 
+**冻结目标与现行接口差异：**公共接口以 Common v1_0 八项 RPC 为目标，现行 `src/contracts/common.proto` 只有六项且 `service_config_control.proto` 仍单列 ReloadConfig。本文原有“现行 Proto”“独立 ServiceConfigControl”描述只能作为实现现状，不得覆盖冻结目标；本模块专用接口由本模块设计唯一规范。代码和测试的迁移须另行开发、核验。
+
+
 **符合性约束：**业务配置以 Configuration SQLite、正式 Contracts 和统一运行生命周期为准。RAW/PROTOCOL/BUSINESS 来源及质量边界必须通过可核验数据链证明，不因阶段性测试结果自动判定通过。
 
 **现行配置边界**：Commander 冷启动获取 Configuration 当前 Service/Task/设备闭包，CLI 显式 Reload；运行期使用单份内存生效配置。命令受理、控制安全、幂等及可信恢复不能因配置变化而退化。
@@ -2785,6 +2788,7 @@ EnergyManager 与 DCEMS/G1 的控制请求必须接受相同的授权、设备�
 ## 9.4 接口协作时序
 
 ```mermaid
+%%{init: {"sequence": {"useMaxWidth": true}}}%%
 sequenceDiagram
     participant CLI
     participant CFG as Configuration
@@ -2821,6 +2825,7 @@ sequenceDiagram
 SubmitCommand 和 SubmitCommands 需要 control 权限；GetCommandResult 和 GetRequestResult 需要 query 权限及相应调用方/目标范围授权。CLI、Web Server、Gateway 等跨模块控制调用方须使用正式 Contracts RPC 和客户端请求 ID，不自行实现第二个请求状态机。增加接口时同步所有调用者、测试和配置；本设计不修改 Core、总体架构，也不自行定义 Proto。
 
 ```mermaid
+%%{init: {"sequence": {"useMaxWidth": true}}}%%
 sequenceDiagram
     participant U as 控制客户端
     participant C as Commander
