@@ -2263,7 +2263,7 @@ CLI 是调用方而非业务 gRPC 服务；本章定义命令到 Common 和各�
 按 Storage 模块第九章及正式 Proto 中的查询、聚合与导出 RPC 生成客户端，不依赖已废止的 Bundle 查询；保留业务叶子，删除逐点身份、逻辑键、哈希参数/输出。查询/聚合/导出过滤：--wind-farm-id、--device-id（可重复）、--device-type、--point-table-id、--data-level（必填）、--point-id（可重复）、--start-time、--end-time、--quality（可重复）、--schema-fingerprint；查询/聚合增加 --page-size、--page-token，聚合增加 --aggregation、--window-ms。配置 bundle 增加可重复 --exact-root（完整类型、ID、固定版本），与 roots/revision 互斥、依赖必取。JSON 保留组、列、值、NULL、质量与分页，表格按组输出，不伪造跨 Schema 对齐。其余管理参数及权限遵循 Common 接口设计及各模块第九章，全部叶子覆盖。最终叶子名称按现行 CLI 生成映射核验，不保留兼容命令。
 
 
-本章只规定 CLI 如何消费远程接口；本地通用机制按第 7.3 节优先复用 Core。**所有 gRPC Service、RPC 参数、消息字段编号、枚举和 wire 兼容性以 `src/contracts/` 正式 Proto、Common 接口设计及各模块第九章为准；原《Contracts 软件设计 v2_0》及上述基线的 `src/contracts/*.proto` 统一定义**。CLI 不拥有 Proto，不实现业务 Server，不得私自新增字段或通过空字符串模拟缺失字段。契约版本更新须先修改 Contracts 文档与 Proto，并检查所有调用方。
+本章只规定 CLI 如何消费远程接口；本地通用机制按第 7.3 节优先复用 Core。**所有 gRPC Service、RPC 参数、消息字段编号、枚举与 wire 兼容性以 `src/contracts/*.proto` 为代码权威，并由 Common 接口设计和各模块第九章解释其业务语义。** CLI 不拥有 Proto，不实现业务 Server，不得私自新增字段或通过空字符串模拟缺失字段。契约版本更新须同步修改正式 Proto、公共接口设计、各模块设计与全部调用方，不再依赖独立 Contracts 设计书。
 
 ## 9.1 客户端通信与边界
 
