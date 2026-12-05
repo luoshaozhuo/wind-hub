@@ -1,6 +1,6 @@
 <h1 class="title">wind-hub 容器化部署系统设计</h1>
 
-<p class="subtitle">v2_0 · 20261205</p>
+<p class="subtitle">v2_1 · 20261205 · wind-hub 容器化部署系统设计</p>
 
 <style>
 body {
@@ -151,43 +151,47 @@ pre code {
 ## 目录
 
 - 1. 文档约定
-  - 1.1. 字体约定
-  - 1.2. 绘图约定
-  - 1.3. 公式约定
-  - 1.4. 代码约定
+  - 1.1 字体约定
+  - 1.2 绘图约定
+  - 1.3 公式约定
+  - 1.4 代码约定
 - 2. 设计定位与交付范围
 - 3. 系统需求与交付契约
-  - 3.1. 目标和功能
-  - 3.2. 约束
+  - 3.1 目标和功能
+  - 3.2 约束
 - 4. 容器拓扑、生命周期与网络
-  - 4.1. 进程与管理边界
-  - 4.2. 全链路拓扑
-  - 4.3. 网络
+  - 4.1 进程与管理边界
+  - 4.2 全链路拓扑
+  - 4.3 网络
+  - 4.4 EnergyManager 运行角色和控制边界
 - 5. 目录结构与完整发行物
-  - 5.1. deploy/：唯一发布源
-  - 5.2. release/：独立部署交付物
-  - 5.3. 安装后的运行目录
+  - 5.1 deploy/：唯一发布源
+  - 5.2 release/：独立部署交付物
+  - 5.3 安装后的运行目录
 - 6. 单一 Compose 文件及全部模块参数
-  - 6.1. 设计原则
-  - 6.2. 唯一 compose.yaml
-  - 6.3. 配置清单字段
+  - 6.1 设计原则
+  - 6.2 唯一 compose.yaml
+  - 6.3 配置清单字段
 - 7. Ubuntu 裸系统到全系统安装
-  - 7.1. 主机调查和准备
-  - 7.2. 从 Ubuntu 官方系统安装 Docker Engine 与 Compose（联网）
-  - 7.3. 完全离线环境
-  - 7.4. 复制 Release 与校验
-  - 7.5. 初始化目录与网络
-  - 7.6. 独立启动 Configuration
-  - 7.7. 启动 internal 中间件或校验 external
-  - 7.8. 手动启动全部业务或选择模块
-  - 7.9. CLI 启动与一键部署
-  - 7.10. 真实验收
+  - 7.1 主机调查和准备
+  - 7.2 从 Ubuntu 官方系统安装 Docker Engine 与 Compose（联网）
+  - 7.3 完全离线环境
+  - 7.4 复制 Release 与校验
+  - 7.5 初始化目录与网络
+  - 7.6 独立启动 Configuration
+  - 7.7 启动 internal 中间件或校验 external
+  - 7.8 手动启动全部业务或选择模块
+  - 7.9 CLI 启动与一键部署
+  - 7.10 真实验收
+  - 7.11 EnergyManager 完整启动与复核
 - 8. 运行配置、维护与安全
 - 9. 数据备份、恢复、升级与移除
 - 10. 目录与配置源规范
 - 11. 发行完整性与部署验收约束
+  - 11.1 G1/G2 与 DCEMS 完整交付边界
 - 12. 测试与验收：部署测试用例及可观察验收
-  - 12.1. 部署源码与构建上下文检查
+  - 12.1 部署源码与构建上下文检查
+  - 12.2 EnergyManager 部署与安全闭环验收
 
 # 1. 文档约定
 
@@ -318,7 +322,7 @@ Configuration 由运维独立启动和管理；CLI 或手动 Docker/Compose 管�
 
 ## 3.1 目标和功能
 
-本系统在 Ubuntu Server 裸机上，仅通过 Docker Engine 和 Compose 运行 wind-hub 全部模块；宿主机不安装 Python/Conda。wind-hub 使用**一个统一 OCI 镜像**，根据入口角色分别启动 Configuration、CLI、Collector、Sink、Storage、Commander、Gateway G2/G1、Data Generator 容器。NATS、Kafka、Redis、TDengine 和 DCEMS 属于第三方资源，镜像不包含在 wind-hub 发行包中。
+本系统在 Ubuntu Server 裸机上，仅通过 Docker Engine 和 Compose 运行 wind-hub 全部模块；宿主机不安装 Python/Conda。wind-hub 使用**一个统一 OCI 镜像**，根据入口角色分别启动 Configuration、CLI、Collector、Sink、Storage、Commander、Gateway G2/G1、Data Generator、EnergyManager 容器。NATS、Kafka、Redis、TDengine 和 DCEMS 属于第三方资源，镜像不包含在 wind-hub 发行包中。
 
 <p class="table-caption">表 3-1 目标和功能</p>
 
@@ -333,6 +337,8 @@ Configuration 由运维独立启动和管理；CLI 或手动 Docker/Compose 管�
 | DEP-07 | 去除旧配置目录 | `configs/` 数据迁入 Configuration SQLite 后删除，所有调用方和测试同步迁移 |
 | DEP-08 | 安全与数据可靠 | 无认证管理网络不暴露公网，业务持久化保留，备份和回退有独立证据 |
 
+
+| DEP-09 | EnergyManager 与控制链完整部署 | 提供独立 EnergyManager 运行角色、Service ID、Configuration/Redis/Commander 依赖和控制链路验收；不通过 Compose 绕过控制授权 |
 
 ## 3.2 约束
 
@@ -389,6 +395,20 @@ Gateway1→DCEMS 使用工业协议目标链；必须由当前 Gateway Task、�
 ## 4.3 网络
 
 `windhub` 为 Docker 用户定义 Bridge，提供容器 DNS、gRPC、基础设施管理；`plant_control` 和 `device_field` 为两个不同工业 macvlan，Gateway2 接入 device_field（源设备网），Gateway1 接入 plant_control（DCEMS 场站控制网）；均同时接入管理 Bridge，拥有两个 IP。工业静态 IP 在部署配置指定，业务服务连接 Configuration 不使用固定 IP。不得默认更改宿主机网卡 IP、路由、交换机配置或防火墙；现场必须核对交换机是否允许多个 MAC、主机和 macvlan 的直接互通限制、网段冲突、默认路由、控制/设备网的物理隔离。
+
+## 4.4 EnergyManager 运行角色和控制边界
+
+EnergyManager 是单独业务进程，使用统一 OCI 镜像和 `serve energy-manager` 目标入口；进程冷启动只接收 `SERVICE_ID`、`CONFIGURATION_ENDPOINT` 两项引导参数。Redis 设备状态输入、Commander 控制提交与结果查询、控制模式、设备能力、周期、资源及有效配置均由 Configuration 类型化运行配置提供，不在 Compose 引入第二套参数。
+
+| 依赖或通路 | 部署责任 | 必须核验的安全语义 |
+|---|---|---|
+| Configuration → EnergyManager | 启动前 Configuration 可用；Service/Task/设备配置完整 | GetConfig 是实际已生效快照，ReloadConfig 显式原子切换 |
+| Sink → Redis → EnergyManager | Redis 及上游采集链真实可达 | 状态质量和源时间必须可验证，断联不得延长旧值有效期 |
+| EnergyManager → Commander → G2 → Data Generator/设备 | Commander 真实控制服务、授权与设备协议链路可达 | 受理、I/O 结果、物理反馈分别验收，UNKNOWN 不重发 |
+| CLI → EnergyManager | Common 八项及三个 EnergyManager 专用 RPC 可访问 | 遥控使能、遥调目标、过程订阅均按正式契约授权 |
+| G1 → DCEMS → Commander | 原有 DCEMS 真实工业控制链保留 | EnergyManager 与 DCEMS 控制权冲突不得绕过 Commander 安全规则 |
+
+服务可因依赖暂不可达保持非就绪或降级，启动顺序不是安全恢复的充分证据。不得凭 Compose 容器 Running 推断控制 READY。
 
 # 5. 目录结构与完整发行物
 
@@ -630,6 +650,17 @@ services:
     restart: unless-stopped
 
 
+  # EnergyManager participates in the real-time power-control branch.
+  energy-manager:
+    image: *windhub-image
+    hostname: energy-manager
+    command: ["serve", "energy-manager"]
+    environment:
+      <<: *business-env
+      SERVICE_ID: ${EM_SERVICE_ID:-energy-manager-main}
+    networks: [windhub]
+    restart: unless-stopped
+
   # Optional internal dependencies; third-party images are supplied separately.
   # Profiles prevent accidental startup in the windhub-business Compose project.
   nats:
@@ -854,6 +885,10 @@ sudo docker compose --env-file .env -p windhub-cli -f compose.yaml run --rm --no
 
 分别检查镜像 ID、Docker Project/网络归属、Configuration 当前配置、各服务 Common Info/Status、NATS/JetStream、Kafka、Redis、TDengine、G2/G1 工业协议连接及 DCEMS 的实际控制反馈。AGC/AVC/PFR、三出口联测、异常恢复及容量必须以现行跨模块测试设计的独立真实环境证据判定，不能以容器已启动代替 PASS。
 
+## 7.11 EnergyManager 完整启动与复核
+
+在独立 Configuration 已就绪、有效 Service 配置已提交、Redis 和 Commander/Gateway 依赖可用后，使用与其余业务一致的 Compose/CLI 命令启动 `energy-manager`。启动不改变 Configuration 的独立生命周期，也不自动启用遥控。通过 Common `GetServiceStatus`、`GetConfig`、`GetCapabilities` 核验实际配置、依赖和接口；再经授权显式控制使能及目标设置，订阅逐设备控制数据，并核对 Commander request_id、G2 模型响应和测量反馈。无法满足前置条件须如实记录 BLOCKED/NOT_READY，不以模拟命令补齐链路。
+
 # 8. 运行配置、维护与安全
 
 Configuration 和 CLI 的 YAML 原样作为各自引导，不由业务模块读取；业务容器的服务信息、监听端口、Farm/Task enabled、设备与点表均由 SQLite 当前 View 经 gRPC 获取。`GetServiceInfo` 返回身份/软件元数据；`GetServiceStatus` 返回真实运行状态、依赖及当前已生效的 revision/hash；CLI 修改 SQLite 后显式调用业务 `ReloadConfig`。Configuration 不提供 Reload，恢复数据库文件不会触发业务 Reload。
@@ -918,3 +953,17 @@ WSL2 bridge 替代 macvlan 的测试只能验证虚拟隔离栈，不等价于 D
 ## 12.1 部署源码与构建上下文检查
 
 生产源码唯一目录为仓库根目录 `src/`。`deploy/src/` 不属于版本管理中的正式文件、发布包或运行目录；部署脚本仅使用 `deploy/` 下的固定发布输入文件，Dockerfile 从根构建上下文复制根目录 `src/`。出现本地 `deploy/src/` 时应先检查是否包含未提交工作或用户数据；在确认为冗余副本后清理，不能用忽略规则掩盖重复源码。只有真实 root `src/` 才参与编译、静态检查、发布与部署。已有 Dockerfile 通过根目录 `pyproject.toml`、`poetry.lock`、`README.md`、`src/`、`scripts/generate_rpc.py` 的 COPY 契约对错误构建上下文作失败闭环；不另增重复的发布构建包装器。严禁以 `deploy/` 作为 Docker 构建上下文；真实构建验证应从仓库根目录执行 Docker build，并核验最终镜像内为单套源码。
+
+
+## 12.2 EnergyManager 部署与安全闭环验收
+
+| 测试 ID | 场景 | 核心断言 | 证据 |
+|---|---|---|---|
+| DEP-EM-01 | Compose 全量声明及角色启动 | `energy-manager` 在唯一 Compose 中、使用同一镜像且引导参数一致；不被缺省注释遗漏 | 配置渲染、容器启动记录 |
+| DEP-EM-02 | Configuration 未就绪、Redis 或 Commander 故障 | 不会产生未经授权的新控制；实际健康与依赖状态准确 | GetServiceStatus、日志、Command 查询 |
+| DEP-EM-03 | CLI Common、遥控、遥调、订阅 | 八项公共接口与三项专用 RPC 由真实服务提供，权限和执行边界可验证 | RPC 结果、授权拒绝与订阅记录 |
+| DEP-EM-04 | 真正执行闭环 | Redis 状态 → EnergyManager → Commander → Gateway G2 → DG/设备反馈可关联，不能把受理当功率达标 | 源事件、周期 ID、request_id、测量反馈 |
+| DEP-EM-05 | 和 DCEMS 控制通路共存 | 两种控制需求经过统一 Commander 设备权限、Fencing 与状态裁决，无冲突并发绕行 | 并发请求及逐项执行结果 |
+
+测试属于部署设计的目标验收矩阵，不表示现有生产镜像已包含 EnergyManager 入口。若入口或配置 Schema 尚未实现，记录明确的设计—代码差异，不伪报通过。
+
