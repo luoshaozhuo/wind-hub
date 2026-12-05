@@ -2395,7 +2395,7 @@ stateDiagram-v2
 <p class="figure-caption">图 10-1 交互式会话与前台命令生命周期（示意）</p>
 
 
-**运行模式和引导补充约束（原 §10.13）：**
+**运行模式和引导补充约束：**
 
 CLI 只有一份 Typer 命令注册表及解析实现，同时支持交互式 Shell 和单命令执行。当 `wind-hub` 不带参数且 stdin/stdout 均为 TTY 时进入交互 Shell；带子命令时执行一次后退出；非 TTY 无参数时输出标准帮助而非阻塞在输入循环。Docker 的 CLI 角色通过独立镜像组合入口 `windhub_entrypoint` 分发，业务角色不得由 CLI 包直接引入业务进程模块。
 
@@ -2434,7 +2434,7 @@ $ wind-hub config update --help
 交互模式与单命令模式共用解析、参数验证和 RPC 调用；非交互命令需要有确定退出码，敏感凭据不得进入终端输出。
 
 
-**命令语法与输出补充约束（原 §10.14）：**
+**命令语法与输出补充约束：**
 
 ```text
 wind-hub deploy validate
