@@ -1,0 +1,13 @@
+gate,item,status,evidence_or_limitation
+"G1","first-two-chapters-frozen","PASS","9 module files compare exactly to original chapters 1-2; deployment and e2e chapter 1 preserved"
+"G2","document-versions","PASS","9 module files and deployment/e2e progressed v2_2 to v2_3; frozen template/Common/Architecture/EnergyManager unchanged"
+"G3","critical-content-preservation","PASS_STRUCTURAL","9 module file baseline vs v2_3: Mermaid and formula counts not reduced; table-line counts not reduced; semantic row-by-row verification not performed"
+"G4","requirements-and-UC","PASS_STRUCTURAL","Every current UR ID occurs in chapter 4; original exception branch content preserved where merged; full semantic scenario matrix review not performed"
+"G5","Common-service-interface","PASS_DESIGN","Eight target RPC named, GetConfig and ReloadConfig semantics in chapter 3/9; current Proto remains six RPC; runtime implementation pending"
+"G6","contracts-design-removal","PASS_DOCUMENT","Standalone Contracts software design deleted, section ownership migration CSV recorded; actual Proto retained"
+"G7","numbering-links-markdown","PASS_STATIC","No duplicate numbered headings in nine module files; TOC regenerated; no stale v2_2 module design links or Contracts design references in these files; fences balanced"
+"G8","cross-module-test-and-deploy","PASS_DESIGN","Deployment and cross-module test updated v2_3, include Common targets, CLI and real E2E test cases; no executable evidence supplied"
+"G9","mermaid-render-and-latex-math-correctness","NOT_VERIFIED","Mermaid graphical rendering and formula-by-formula mathematical correctness not validated in rendering environment"
+"G10","runtime-Proto-generated-stubs-CLI-tests","NOT_IMPLEMENTED_OR_NOT_RUN","Current common.proto missing GetConfig; ReloadConfig in independent ServiceConfigControl; production code not changed in documentation branch"
+"G11","project-external-normative-files","NOT_VERIFIED","符号体系.md 软件系统建模图形与表达规范.md Python代码规范.md 报告模板.md not found in checked GitHub paths, independently not verified"
+"G12","independent-Claude-acceptance","NOT_RUN","Independent acceptance was not invoked in this documentation editing session"
