@@ -100,4 +100,4 @@ Configuration 管理员权限与业务服务只读配置访问分离；各模块
 
 ## 设计文件
 
-模块、Common 公共接口、部署和测试设计统一位于 `docs/design/`；模块设计以 `v2_2` 为当前版本，四份冻结设计不改动。Contracts 独立设计书仅作历史迁移参考，Proto 源码仍集中管理；Python 源码与现行 RPC 契约是实现核验对象，不以历史代码或旧运行手册恢复过时接口。
+模块、Common 公共接口、部署和测试设计统一位于 `docs/design/`；业务模块设计已递进至 `v2_3`；Common v1_0、软件设计模板 v1_10、总体架构 v2_3 和 EnergyManager v1_15 保留冻结版本。已删除 Contracts 独立设计书；公共接口由 Common 设计、模块专属接口由各模块第九章负责，线协议源码仍由 `src/contracts/*.proto` 统一管理。Common 八项是目标契约，现行 Proto 仅有六项公共 RPC，差异和未实施项目见 `docs/audit/design_contract_gap_20261205.csv`，不得将设计完成视为代码已实现。
