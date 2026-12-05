@@ -1148,6 +1148,9 @@ flowchart LR
     CLI -->|"显式 ReloadConfig"| SRV
 ```
 
+<p class="figure-caption">图 5-2 Configuration 当前配置数据流流程与关系</p>
+
+
 配置持久化与业务生效是两个独立事务，数据库提交不隐式触发业务模块 Reload。
 
 
@@ -1169,6 +1172,9 @@ flowchart TD
     E -->|否| F["恢复原库并报告失败"]
     E -->|是| G["返回成功，不自动通知业务模块"]
 ```
+
+<p class="figure-caption">图 6-NaN 数据库恢复与业务生效边界流程与关系</p>
+
 
 
 # 7. 开发视图
