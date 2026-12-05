@@ -1953,7 +1953,7 @@ Gateway Server 监听端点必须来自专属 Service 配置，公共设备 Endp
 
 
 
-公共管理接口规范性来源是《Common_接口设计_v1_0.md》的八项 RPC（GetServiceInfo、GetServiceStatus、GetCapabilities、GetMetrics、GetEvents、Diagnose、GetConfig、ReloadConfig）；旧 Contracts 设计文档不再作为公共或专用接口定义权威。Gateway 专用 RPC 在本章负责完整定义。
+公共管理接口规范性来源是《Common_接口设计_v1_0.md》的八项 RPC（GetServiceInfo、GetServiceStatus、GetCapabilities、GetMetrics、GetEvents、Diagnose、GetConfig、ReloadConfig）；旧 模块接口设计文档不再作为公共或专用接口定义权威。Gateway 专用 RPC 在本章负责完整定义。
 
 EnergyManager 的控制指令必须通过 Commander 和 Gateway 的已授权链路，不得绕过 Commander 的 Fencing、幂等与执行状态裁决。G2 向 Data Generator 返回协议执行结果时，不得冒充物理功率目标已经达到。
 
@@ -2007,7 +2007,7 @@ Commander 入站业务拒绝的 Forwarder 终态须按第 10.3 节分类：只�
 
 ## 9.5 RPC 生成对象的唯一持有边界（规范性）
 
-所有 generated `*_pb2`、`*_pb2_grpc` 的运行时引用只允许出现在 `infrastructure/grpc/` 及既有 Contracts 生成目录；不得由 `assembly`、`runtime`、`config/snapshots`、`variable_leases`、`observability` 或 `commander/forwarder` 直接持有。内部边界使用不可变或受控的普通 Python 对象，gRPC adapter 对照冻结 Contracts v2_0 负责双向字段映射。
+所有 generated `*_pb2`、`*_pb2_grpc` 的运行时引用只允许出现在 `infrastructure/grpc/` 及既有 Contracts 生成目录；不得由 `assembly`、`runtime`、`config/snapshots`、`variable_leases`、`observability` 或 `commander/forwarder` 直接持有。内部边界使用不可变或受控的普通 Python 对象，gRPC adapter 对照冻结 正式 Proto 与相应模块第九章 负责双向字段映射。
 
 - `ClaimTargets`：Gateway Runtime 使用 `ClaimRequest/ClaimResult`，Grpc Service 将其转换为冻结的 Request/Response；每个字段含义及拒绝码保持不变。
 - `UpdateVariables`：仍先在 Gateway 租约层整批验证 token，再逐变量返回结果，不绕过授权和保护。
@@ -2363,7 +2363,7 @@ Gateway 需要通过真实独立进程、真实 gRPC 与工业协议端点验证
 | UR-01 / UC-01-S03 | UpdateVariables 混合合法与非法条目 | `test_gateway_partial_update_results` | 逐项响应，合法项生效、非法项不修改；不回滚全部 |
 | UR-05 / UC-05-S03 | Configuration 当前运行配置引用缺失或非法 | `test_gateway_config_missing_identity`（nodeid 待核验） | 显式 Reload 拒绝，原运行配置保持有效 |
 | UR-01 / UC-01-S03 | 多寄存器变量更新与同时读取 | `test_gateway_no_torn_variable_read` | 单变量读值无新旧寄存器撕裂；不同变量不要求原子快照 |
-| UR-01 / UC-01-S02 | 无 lease_token，且目标当前无人认领 | `test_gateway_requires_lease_for_unclaimed_target` | 按 Contracts v2_0 必须拒绝，变量及审计状态不改变；不得将“无竞争”作为绕过 ClaimTargets 的条件 |
+| UR-01 / UC-01-S02 | 无 lease_token，且目标当前无人认领 | `test_gateway_requires_lease_for_unclaimed_target` | 按 正式 Proto 与相应模块第九章 必须拒绝，变量及审计状态不改变；不得将“无竞争”作为绕过 ClaimTargets 的条件 |
 | UR-01 / UC-01-S02 | token 伪造、过期或未覆盖请求全部目标 | `test_gateway_requires_matching_lease_for_full_batch` | 全批拒绝，零变量改变；已合法占用的无关目标不受影响 |
 
 上述标识为设计追溯标识，实际执行测试函数与测试文件可按当前代码实现组织，必须由验收报告映射；不能把示例标识当作已存在文件，也不能以设计矩阵代替执行证据。
