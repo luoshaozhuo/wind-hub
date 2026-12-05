@@ -2769,6 +2769,9 @@ sequenceDiagram
     CMD-->>CLI: APPLIED / UNCHANGED / FAILED / RESTART_REQUIRED
 ```
 
+<p class="figure-caption">图 9-2 接口协作时序流程与关系</p>
+
+
 指令的接收、队列执行、设备拒绝码与实际反馈属于 Commander 业务控制契约，不与 Configuration 数据库提交形成同一事务。
 
 ## 9.5 请求级持久受理、批量执行与结果查询
