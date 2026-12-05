@@ -1029,7 +1029,7 @@ flowchart TD
 **R02-04 恢复调度。** 恢复积压只在目标空闲额度下限速运行，当前实时写入先占用可用额度；跨进程不能依靠进程内锁宣称实现同一目标的绝对优先权。
 
 
-**R02-05 受控设备级并发。** 在一个 Reliable 进程内，允许不同设备的独立 Reliable Delivery 并发执行；每个 Delivery 仍只有一个未收敛源消息和一个逻辑写入序列。仅当每个 Delivery 的 `source.devices` 恰有一个设备、同一物理目标的设备来源互斥、共享 Sink 能力与并发额度经验证时，才允许启用。多设备 Delivery 继续串行，不自动拆分。启用条件、Kafka 设备级顺序与 Durable 迁移按 §6.3.3、§10.8、§11.2.5.1 执行。未启用时维持 v1_24 的单 Delivery 串行语义。
+**R02-05 受控设备级并发。** 在一个 Reliable 进程内，允许不同设备的独立 Reliable Delivery 并发执行；每个 Delivery 仍只有一个未收敛源消息和一个逻辑写入序列。仅当每个 Delivery 的 `source.devices` 恰有一个设备、同一物理目标的设备来源互斥、共享 Sink 能力与并发额度经验证时，才允许启用。多设备 Delivery 继续串行，不自动拆分。启用条件、Kafka 设备级顺序与 Durable 迁移按 §6.3.3、§10.8 执行。未启用时维持 v1_24 的单 Delivery 串行语义。
 
 ### 3.3.4 关键约束
 
@@ -3486,7 +3486,7 @@ Adapter 的并发声明必须同时覆盖 Producer 对象复用、设备 Key 到
 
 ## 12.1.5 三级转换和对外数据包格式
 
-**唯一权威**：目标 Collector→Sink NATS v4、Sink→Kafka 设备级 JSON v3 以 Contracts §11.6/§11.9 为准，Storage v1_14 定义宽表。
+**唯一权威**：目标 Collector→Sink NATS v4、Sink→Kafka 设备级 JSON v3 以 Collector、Sink、Storage 的正式消息 Schema 及各模块第九章 为准，Storage v1_14 定义宽表。
 
 每个 Delivery 的 `output.data_level` **必须显式配置**，仅允许 `raw`、`protocol`、`business`，不得默认 `business` 或把旧 `engineering` 静默重命名为 `protocol`。
 
@@ -3498,7 +3498,7 @@ Adapter 的并发声明必须同时覆盖 Producer 对象复用、设备 Key 到
 | PROTOCOL | Driver 完成协议字节序、数据类型等解码后的标量；尚未应用 PointTable scale/offset、工程或标准单位换算 | 目标同步 SampleBatch 来源身份与标量验证 | 源 `point_id`，`business_point_id=null`，`unit=null` |
 | BUSINESS | PROTOCOL 经历史 PointTable scale/offset、BusinessPoint 映射及 Units 标准换算的结果 | 必须有 `point_table_id` 对应的不可变完整依赖闭包；无法验证时不交付 | 同时保留来源 `point_id` 与标准 `business_point_id`、`unit` |
 
-**迁移基线与当前实现（2026-11-27）**：旧 NATS v3/Kafka v2 是迁移前基线；当前实现采用 Contracts §11.6/§11.9 规定的 NATS v4/Kafka v3 同步设备批。BUSINESS 仍需按可信历史配置闭包及受控 approved_point_table_manifests 验证现场语义批准，缺失、网络失败或摘要冲突不得降级或回退推荐版；复用 Core 类型及单位换算，64 位整数无损。RAW 仅使用真实原始载荷；实际 ADS/IEC104/Modbus 各功能码的可用性由独立实测裁定，未验收不得宣称支持。
+**迁移基线与当前实现（2026-11-27）**：旧 NATS v3/Kafka v2 是迁移前基线；当前实现采用 Collector、Sink、Storage 的正式消息 Schema 及各模块第九章 规定的 NATS v4/Kafka v3 同步设备批。BUSINESS 仍需按可信历史配置闭包及受控 approved_point_table_manifests 验证现场语义批准，缺失、网络失败或摘要冲突不得降级或回退推荐版；复用 Core 类型及单位换算，64 位整数无损。RAW 仅使用真实原始载荷；实际 ADS/IEC104/Modbus 各功能码的可用性由独立实测裁定，未验收不得宣称支持。
 
 每条 Kafka Record 必须携带 `data_level`；Storage 按 `raw=1`、`protocol=2`、`business=3` 存储且不进行二次解码。原始身份、质量、时间、`sample_id`、`point_table_id` 在转换中不得覆盖。Reliable 源 ACK 只在目标持久确认后进行；未知结果保持 JetStream 重投语义。历史重放必须使用随消息固定的 `point_table_id`，不得切换至 Configuration 当前推荐版本。
 
@@ -4001,7 +4001,7 @@ lint-imports
 
 ## 附录 B：内部 gRPC 适配范围
 
-遵从《wind-hub 总体逻辑架构设计》§5.3.2 的统一内部通信规则：内部 gRPC 不启用 TLS/客户端证书；在受控隔离网络中通信，敏感查询及变更/控制操作使用经服务端验证的受控令牌。Sink Main 及 CLI 当前生产代码已切换至按调用方 Token 校验（无 mTLS），但测试、Fixture 和其他客户端的迁移仍需独立验证。模块特有的租约、可信恢复证明、幂等、鉴权及审计约束不得因传输层简化而取消。
+遵从《wind-hub 总体逻辑架构设计》§6.5 的统一内部通信规则：内部 gRPC 不启用 TLS/客户端证书；在受控隔离网络中通信，敏感查询及变更/控制操作使用经服务端验证的受控令牌。Sink Main 及 CLI 当前生产代码已切换至按调用方 Token 校验（无 mTLS），但测试、Fixture 和其他客户端的迁移仍需独立验证。模块特有的租约、可信恢复证明、幂等、鉴权及审计约束不得因传输层简化而取消。
 
 ### B.1 Industrial Gateway 注入端口与认证边界
 
