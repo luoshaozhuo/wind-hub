@@ -1592,8 +1592,8 @@ Commander 必须实现 `src/contracts/common.proto` 中 CommonService 全部六�
 |---|---|---|---|
 | FR-01 | 启动、停止与重启 | 启动时校验配置、依赖及恢复状态后才就绪；停止时拒绝新命令并处置在途操作；重启先停止再重新读取全部配置文件，不沿用旧配置快照 | UR-01 |
 | FR-02 | 单点控制 | 接收设备、可写点、目标值及可选时间约束；Commander 生成 command_id，返回接收或拒绝结果并调度一次写入 | UR-02 |
-| FR-03 | 批量控制（Contracts v2_0 已冻结接口） | 整批校验并原子接受，逐项分配 command_id；按照设备 FIFO 执行；具备条件时优先 write_many，不支持时按序 write_one；返回逐项状态，跨设备不承诺原子执行 | UR-03 |
-| FR-04 | 命令结果查询 | Contracts v2_0 支持按 command_id 和 request_id 分别查询单条命令与完整请求；返回初始请求和最新状态，未留存则 NOT_FOUND；不访问现场设备 | UR-02、UR-03、UR-04、UR-08 |
+| FR-03 | 批量控制（正式 Proto 与相应模块第九章 已冻结接口） | 整批校验并原子接受，逐项分配 command_id；按照设备 FIFO 执行；具备条件时优先 write_many，不支持时按序 write_one；返回逐项状态，跨设备不承诺原子执行 | UR-03 |
+| FR-04 | 命令结果查询 | 正式 Proto 与相应模块第九章 支持按 command_id 和 request_id 分别查询单条命令与完整请求；返回初始请求和最新状态，未留存则 NOT_FOUND；不访问现场设备 | UR-02、UR-03、UR-04、UR-08 |
 | FR-05 | 服务基本信息查询 | 返回服务标识、软件版本、启动信息及当前实际生效的依赖文件标识、schema_version 及适用的 file_version；不把未生效的磁盘文件标记为生效 | UR-05 |
 | FR-06 | 运行状态查询 | 返回进程与业务就绪、命令及执行资源、阻塞、存储容量、审计积压和故障状态；区分存活与可用 | UR-05 |
 | FR-07 | 设备列表查询 | 返回已配置设备、状态摘要、筛选与分页结果；不主动连接现场设备 | UR-06 |
@@ -2713,7 +2713,7 @@ flowchart LR
 **目标契约／现行源码差异（设计状态）：** Common v1_0 的统一目标是 **八项** RPC，其中 `GetConfig` 返回当前**实际生效**的类型化配置及修订、哈希、加载时间，`ReloadConfig` 负责显式、安全应用配置。当前 `src/contracts/common.proto` 实际仅声明六项；`GetConfig` 尚未进入现行 Proto，`ReloadConfig` 仍在 `src/contracts/service_config_control.proto` 的独立服务内。以下公共接口目标和现行服务端注册表须分别核查；不得将文档目标视为已经实现，未落地的接口按 `NOT_IMPLEMENTED` 处理。
 
 
-公共管理接口严格依冻结《Common_接口设计_v1_0.md》八项 RPC 定义（GetServiceInfo、GetServiceStatus、GetCapabilities、GetMetrics、GetEvents、Diagnose、GetConfig、ReloadConfig）。专用 Commander 控制、结果查询、设备管理与恢复 RPC 由本模块第9章统一规范；旧 Contracts 设计仅作字段迁移参考。
+公共管理接口严格依冻结《Common_接口设计_v1_0.md》八项 RPC 定义（GetServiceInfo、GetServiceStatus、GetCapabilities、GetMetrics、GetEvents、Diagnose、GetConfig、ReloadConfig）。专用 Commander 控制、结果查询、设备管理与恢复 RPC 由本模块第9章统一规范；旧 模块接口设计仅作字段迁移参考。
 
 EnergyManager 与 DCEMS/G1 的控制请求必须接受相同的授权、设备可写性、Fencing、逐项幂等与执行状态规则。请求 ACCEPTED、I/O APPLIED、设备测量达到设定值相互独立，不允许跨层伪造完成或重复执行 UNKNOWN 指令。
 
@@ -2762,11 +2762,11 @@ EnergyManager 与 DCEMS/G1 的控制请求必须接受相同的授权、设备�
 
 ### 9.2.3 恢复 RPC 与现有接口
 
-新增 `RecoverDeviceControl`，其请求/响应字段及编号由 Contracts v2_0 统一规定；本服务只实现有外部可信隔离证明时的恢复逻辑，不能将客户端声称的隔离、当前进程无 Session 或 内网访问授权 认证直接解释为旧 I/O 已安全结束。正式接口共 三项 Service 共 15 个 RPC。当前生产实现包括 Proto/CLI、独立证明方 HTTPS/内网访问授权 Client、SQLite 恢复裁决与审计 Outbox，以及受控 BLOCKED 解除流程。实际部署证明方的持续 fencing 和旧现场 I/O 隔离尚未完成真实生产验收，F1-GAP-02 不得据此判 PASS。
+新增 `RecoverDeviceControl`，其请求/响应字段及编号由 正式 Proto 与相应模块第九章 统一规定；本服务只实现有外部可信隔离证明时的恢复逻辑，不能将客户端声称的隔离、当前进程无 Session 或 内网访问授权 认证直接解释为旧 I/O 已安全结束。正式接口共 三项 Service 共 15 个 RPC。当前生产实现包括 Proto/CLI、独立证明方 HTTPS/内网访问授权 Client、SQLite 恢复裁决与审计 Outbox，以及受控 BLOCKED 解除流程。实际部署证明方的持续 fencing 和旧现场 I/O 隔离尚未完成真实生产验收，F1-GAP-02 不得据此判 PASS。
 
 ## 9.3 服务端映射、权限与契约差异
 
-<p class="table-caption">表 9-3 Commander 对 Contracts v2_0 的接口实现边界</p>
+<p class="table-caption">表 9-3 Commander 对 正式 Proto 与相应模块第九章 的接口实现边界</p>
 
 | 需求 | 目标正式接口 | 业务责任 |
 |---|---|---|
@@ -2778,7 +2778,7 @@ EnergyManager 与 DCEMS/G1 的控制请求必须接受相同的授权、设备�
 | 审计 | Commander Outbox + GetEvents | 不把审计发布确认等同实际控制成功 |
 | UR-01 恢复阻断 | `RecoverDeviceControl` | 仅凭外部独立可信隔离和持久审计才允许设备 UNBLOCKED |
 
-以上接口已由 Contracts v2_0 及当前 `src/contracts/commander.proto` 冻结发布。Commander 代码是否符合完整语义，应由独立系统测试逐项裁决。
+以上接口已由 正式 Proto 与相应模块第九章 及当前 `src/contracts/commander.proto` 冻结发布。Commander 代码是否符合完整语义，应由独立系统测试逐项裁决。
 
 ### 9.3.1 传输错误、认证与测试要求
 
@@ -2857,7 +2857,7 @@ sequenceDiagram
 
 ## 9.8 专用 RPC 消息字段与枚举完整基线
 
-本节以**现行 Proto 线协议基线**记录所有专用 RPC 及消息字段，字段表示为“编号:类型 字段名”，保留重复、可选及 oneof 语义。当前源码与 Common 八项目标 RPC 的差异另见第三章。下表属于本模块接口规范的字段对照，不再依赖旧 Contracts 设计书；任何目标变更必须另外对照冻结需求裁决。
+本节以**现行 Proto 线协议基线**记录所有专用 RPC 及消息字段，字段表示为“编号:类型 字段名”，保留重复、可选及 oneof 语义。当前源码与 Common 八项目标 RPC 的差异另见第三章。下表属于本模块接口规范的字段对照，不再依赖旧 历史独立设计书；任何目标变更必须另外对照冻结需求裁决。
 
 <p class="table-caption">表 9-4 专用 RPC 消息字段与枚举完整基线（RPC、请求）</p>
 
@@ -3075,7 +3075,7 @@ Config 冷启动不可用则进程不 READY；运行中断联时保留已生效�
 
 恢复期间由 SQLite 裁决为 UNKNOWN 的设备进入 `BLOCKED`；只要旧实例的现场 I/O 安全结束或可信隔离未得到**独立、可验证的正面证据**，该状态不得自动清除。进程内无 Session、TCP 断连、Task 取消、RPC 超时、单纯重新加载配置、操作员声明均不能单独作为解除证据。
 
-**对外接口**：新增 CommanderService.`RecoverDeviceControl`（定义见 Contracts 设计）。请求包含 `device_id`、`expected_revision`、`request_id`、`isolation_attestation`。调用方必须通过 内网访问授权 匹配已配置的专用 `recover` 权限（出厂仅 maintenance 身份具有）。客户端提供的证据仅作为待验证材料，不是可信事实。
+**对外接口**：新增 CommanderService.`RecoverDeviceControl`（定义见 模块接口设计）。请求包含 `device_id`、`expected_revision`、`request_id`、`isolation_attestation`。调用方必须通过 内网访问授权 匹配已配置的专用 `recover` 权限（出厂仅 maintenance 身份具有）。客户端提供的证据仅作为待验证材料，不是可信事实。
 
 **证据权威和验证责任**：部署层可信隔离证明方是独立于 Commander 进程的安全边界；其信任根、签名算法、允许的颁发者与撤销/轮换规则由部署安全配置提供，不得由普通客户端或 Commander 自行签发。必须验证签名、颁发者、目标设备和实例绑定、配置修订、独占控制权代次（单调 fencing epoch）、前任实例身份、后继实例身份、颁发与截止时间、唯一 token ID、撤销状态，以及证明所依据的现场 I/O 收敛/隔离事实。签名有效但不能证明旧现场 I/O 无后续冲突的材料仍必须拒绝。现场只读状态校验是辅助证据，不能代替隔离与 fencing 保证。
 
@@ -3279,7 +3279,7 @@ src/commander/t/
 | UR-02、UR-03、UR-05 | UC-02-S07 负载及资源边界 | §3.3、§6.3、§13.3 | `test_performance.py::test_nominal_load` | `module`、`performance`、`load` | 记录 100 设备、10 Hz、最多 10 点负载下的吞吐/P99/资源上限；批量 RPC 独立统计吞吐、受理时延和逐点执行 | 真实负载进程、SQLite/NATS；真实性能验收未执行则标 NOT_RUN |
 | UR-05 | UC-04-S03 指标、事件、诊断 | §9.2、§13.3 | `test_grpc_end_to_end.py::test_metrics_events_diagnose` | `module`、`normal`、`exception` | GetMetrics/GetEvents/Diagnose 完成真实调用且不触发控制写入 | 独立进程、真实 内部 gRPC；NOT_RUN |
 
-本矩阵覆盖 UC-01～UC-08 及 UR-01～UR-01 的目标场景；UC-02 的批量提交和按 request_id 查询已由 Contracts v2_0 设计定义，正式 Proto 已冻结；真实系统行为仍须独立验收。测试实施时须将上述目标标识与真实测试函数保持同步，记录每项的环境、执行命令、结果和未验证项。
+本矩阵覆盖 UC-01～UC-08 及 UR-01～UR-01 的目标场景；UC-02 的批量提交和按 request_id 查询已由 正式 Proto 与相应模块第九章 设计定义，正式 Proto 已冻结；真实系统行为仍须独立验收。测试实施时须将上述目标标识与真实测试函数保持同步，记录每项的环境、执行命令、结果和未验证项。
 
 
 
@@ -3309,12 +3309,12 @@ src/commander/t/
 |---|---|---|
 | UR-02 / UC-02 单点 | request_id 客户端必填、已持久受理才返回 accepted、单 command_id | SQLite COMMIT 失败时不执行/不受理；正常持久化、RPC 断联与重启后查询 |
 | UR-03 / UC-02 批量 | 整批拒绝不执行任何子项；整批受理后按索引全部 command_id | 非法项目混入、容量不足、配置版本冲突、真实 ADS WRITE_MANY / Modbus IEC104 顺序 write_one |
-| UR-04 / UC-02 请求查询 | 只读 GetRequestResult、状态使用 Contracts v2_0 第 12.2.1 节固定值域 | 未开始/执行中/全部成功/全部未发送/全失败/部分/UNKNOWN 的穷举矩阵；request_id 查询与 command_id 结果一致 |
+| UR-04 / UC-02 请求查询 | 只读 GetRequestResult、状态使用 本设计第九章及正式 Proto固定值域 | 未开始/执行中/全部成功/全部未发送/全失败/部分/UNKNOWN 的穷举矩阵；request_id 查询与 command_id 结果一致 |
 | UR-02～06 / UC-02 幂等 | caller + Commander 实例 + request_id 为唯一键；请求指纹包含完整顺序和值 | 同键相同指纹重复提交、同键不同指纹冲突、跨重启重复、越权查询拒绝 |
 | UR-08～14 / 审计 | 持久受理身份与后续事件/审计分离；崩溃不丢已确认受理事实 | 受理后执行前断电；写入可能发生而 EXECUTING 事件未落盘，恢复 UNKNOWN、绝不自动再次写 |
 | 配置与性能 / UC-07～08 | 来源与模板由 core.configuration 共享子包装配，Commander 只拥有本服务控制运行/权限与私有 Apply | config_root + configs/... 及候选隔离、持久受理的时延 P99、队列与全局并发额定负载 |
 
-**状态约束：**请求级聚合状态和 Commander 单项控制状态不是同一个枚举。前者严格使用 Contracts v2_0 第 12.2.1 节规定的 `ACCEPTED/EXECUTING/SUCCEEDED/FAILED/NOT_SENT/PARTIAL/UNKNOWN`；后者仍按第 5 章单命令状态机和 `outcome/io_settled` 描述。尚有未终结子项时不得返回已终结的请求级状态。底层 I/O 安全收敛与业务结果确认是两种证据；`UNKNOWN` 可伴随 `io_settled=true`，但不能以它作为指令成功或安全重新执行的证据。
+**状态约束：**请求级聚合状态和 Commander 单项控制状态不是同一个枚举。前者严格使用 本设计第九章及正式 Proto规定的 `ACCEPTED/EXECUTING/SUCCEEDED/FAILED/NOT_SENT/PARTIAL/UNKNOWN`；后者仍按第 5 章单命令状态机和 `outcome/io_settled` 描述。尚有未终结子项时不得返回已终结的请求级状态。底层 I/O 安全收敛与业务结果确认是两种证据；`UNKNOWN` 可伴随 `io_settled=true`，但不能以它作为指令成功或安全重新执行的证据。
 
 **验收可执行性：**测试文件的目标统一目录为 `src/commander/t/`（历史测试仍存在 `tests/commander/`），遵守各范围 Marker；每项正常/异常/恢复/边界场景至少有唯一可定位的测试 ID 和明确预期。两个 RPC 已存在于真实 Proto；只有对应真实服务或系统测试未执行时标 NOT_RUN；相应 Unit/Integration/System 均不得以 Mock 替代全部真实链路。编码实现可以重构内部模块，但必须保留此处外部不变量，禁止私下引入独立的 Core 批量 Command API。
 
