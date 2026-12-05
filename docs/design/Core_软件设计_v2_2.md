@@ -3101,7 +3101,7 @@ Core 提供进程内 Python API 和工业协议抽象，不注册 CommonService�
 
 ## 9.1 公开 API 分类及约束
 
-<p class="table-caption">表 9-NaN 公开 API 分类及约束（入口/API、必要输入）</p>
+<p class="table-caption">表 9-1 公开 API 分类及约束（入口/API、必要输入）</p>
 
 | 入口/API | 必要输入 | 返回与副作用 | 错误及边界 |
 |---|---|---|---|
