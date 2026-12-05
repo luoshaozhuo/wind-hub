@@ -800,6 +800,20 @@ CLI 是 wind-hub 的统一管理、控制、调试和诊断客户端。其业务
 
 ### 3.1.2 UR-01 命令交互与执行
 
+**模块边界（原约束归并）：** CLI 是独立运行的 wind-hub 容器角色，使用 `deploy/cli.yaml` 引导，允许在 Configuration 不可达时打开 CLI 交互和查看本地 Docker 状态。CLI 管理当前 SQLite 配置和**业务容器**、显式业务 Reload；Configuration 容器的创建、启动、重建、升级与停止仅由运维独立执行。
+
+<p class="table-caption">表 3-22 现行约束：CLI 角色和操作需求</p>
+
+| 操作域 | 命令族 | 对象 |
+|---|---|---|
+| 部署环境 | `deploy validate/plan` | 唯一 Compose 语法校验、当前定义的业务 Service 集合；实际启动前验证 Configuration RuntimeConfig |
+| 容器运行 | `deploy up <services>`、`deploy up --all`、`deploy status`、`deploy down --yes` | 仅受管业务容器；internal 中间件由独立运维 Project 管理 |
+| 当前配置 | `config view/views/get/list/update --request JSON` | Configuration 的只读业务 View、源表及原子 UpdateResources |
+| 数据库文件 | `config db-info/check/export/restore` | Configuration 数据库 RPC；Restore 需要 `--yes` |
+| 业务运行 | `service info/status/reload`、`service compose` | Common、ServiceConfigControl 与受限 Compose 操作 |
+| 业务操作 | 原有 Collector/Commander/Storage/Gateway/DG 操作 | 各自业务 RPC |
+
+
 #### 3.1.2.1 基本信息与触发方式
 
 <p class="table-caption">表 3-2 UR-01 命令交互与执行</p>
@@ -1397,21 +1411,6 @@ Service/Compose 目标与启停策略由本机部署设置及显式命令决定�
 
 Collector 读取契约统一为一次性 Unary `ReadPoints`；持续读取由 CLI 周期轮询实现。各公共 RPC 统一由当前 `src/contracts/*.proto` 与 模块接口设计定义。
 
-
-## 3.4 现行约束：CLI 角色和操作需求
-
-CLI 是独立运行的 wind-hub 容器角色，使用 `deploy/cli.yaml` 引导，允许在 Configuration 不可达时打开 CLI 交互和查看本地 Docker 状态。CLI 管理当前 SQLite 配置和**业务容器**、显式业务 Reload；Configuration 容器的创建、启动、重建、升级与停止仅由运维独立执行。
-
-<p class="table-caption">表 3-22 现行约束：CLI 角色和操作需求</p>
-
-| 操作域 | 命令族 | 对象 |
-|---|---|---|
-| 部署环境 | `deploy validate/plan` | 唯一 Compose 语法校验、当前定义的业务 Service 集合；实际启动前验证 Configuration RuntimeConfig |
-| 容器运行 | `deploy up <services>`、`deploy up --all`、`deploy status`、`deploy down --yes` | 仅受管业务容器；internal 中间件由独立运维 Project 管理 |
-| 当前配置 | `config view/views/get/list/update --request JSON` | Configuration 的只读业务 View、源表及原子 UpdateResources |
-| 数据库文件 | `config db-info/check/export/restore` | Configuration 数据库 RPC；Restore 需要 `--yes` |
-| 业务运行 | `service info/status/reload`、`service compose` | Common、ServiceConfigControl 与受限 Compose 操作 |
-| 业务操作 | 原有 Collector/Commander/Storage/Gateway/DG 操作 | 各自业务 RPC |
 
 # 4. 用例视图
 
