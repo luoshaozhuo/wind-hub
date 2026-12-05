@@ -2416,7 +2416,7 @@ Collector 不挂载业务配置快照的持久化 Volume，不设置 `--state-di
 | RPC（请求 → 响应） | Collector 业务实现与关键约束 | UR / UC | 专题与测试 |
 | --- | --- | --- | --- |
 | `GetServiceInfo(Empty) → GetServiceInfoResponse` | 服务 ID、进程角色、软件与契约版本、启动时刻；不发起设备 I/O | UR-05 / UC-07 | §6、§12；gRPC System |
-| `GetServiceStatus(Empty) → GetServiceStatusResponse` | 服务健康及每个依赖的健康状态，返回观测时间；NATS/PLC 失联不伪报健康 | UR-01、05 / UC-01、07、08 | §6；System |
+| `GetServiceStatus(Empty) → GetServiceStatusResponse` | 服务健康及每个依赖的健康状态，返回观测时间；NATS/PLC 失联不伪报健康 | UR-01、UR-05 / UC-01、07、08 | §6；System |
 | `GetCapabilities(Empty) → GetCapabilitiesResponse` | 返回实际已实现 RPC、协议和能力；不得公布未实现能力 | UR-05 / UC-07 | §9；Descriptor + System |
 | `GetMetrics(GetMetricsRequest) → GetMetricsResponse` | 按 `scope`、`window_ms` 返回有依据的 Metric 数据，窗口支持依照实现能力清单报告 | UR-05 / UC-06、07 | §12；System |
 | `GetEvents(GetEventsRequest) → GetEventsResponse` | 按时间范围、过滤条件和分页返回事件，不把无事件误报历史完整 | UR-05 / UC-06、07 | §12；System |
@@ -2440,17 +2440,17 @@ Request/Response 类型。
 
 | RPC（请求 → 响应） | 业务语义与关键约束 | UR / UC | 设计与测试 |
 | --- | --- | --- | --- |
-| `ListDevices(ListDevicesRequest) → ListDevicesResponse` | `filter/page_size/page_token` 分页设备；返回协议、endpoint、task_id、actual_state、revision | UR-01、05 / UC-01、07 | §5、6；System |
-| `GetDevice(DeviceQuery) → GetDeviceResponse` | `device_id` 唯一定位；不存在则 NOT_FOUND；只读运行快照 | UR-01、05 / UC-01、07 | §5；System |
-| `ListPoints(ListPointsRequest) → ListPointsResponse` | `device_id/filter/page_size/page_token` 分页测点元数据 | UR-03、05 / UC-03、07 | §10；System |
-| `GetPoint(PointQuery) → GetPointResponse` | 设备及点 ID 定位 `PointMetadata`；检查可读/可写及协议地址的真实语义 | UR-03、05 / UC-03、07 | §10；System |
-| `ReadPoints(ReadPointsRequest) → ReadPointsResponse` | **主动从协议设备读取**指定 `point_ids[]`，受 `timeout_ms` 限制；返回逐点 `Sample` 与 `queried_at`，不能描述成内存 LatestValues | UR-03、05 / UC-03、07 | §6、10；System |
-| `ListTasks(ListTasksRequest) → ListTasksResponse` | 任务分页列表，显示已生效配置和运行状态 | UR-02、05 / UC-02、07 | §6；System |
-| `GetTask(common.ObjectId) → GetTaskResponse` | 以 `id` 定位 Task，**非约定必须按 device_id**；Task 包括 task_id/device_id/desired_state/actual_state/revision/last_error | UR-02、05 / UC-02、07 | §6；System |
-| `StartTask(common.OperationRequest) → common.OperationResult` | `id` 为任务标识；按 `expected_revision` 乐观并发；`accepted` 不等于已运行 | UR-02、05 / UC-02、07 | §6、11；System |
-| `StopTask(common.OperationRequest) → common.OperationResult` | 持久化 STOP 后安全停采；报告 `operation_id/accepted/desired_state/actual_state/revision/error_code/message` | UR-02、05 / UC-02、07 | §6、11；System |
-| `GetPublishingStatus(GetPublishingStatusRequest) → GetPublishingStatusResponse` | 按 channel 返回 NATS 状态及 published/failed/backpressure/last_error，不代表 Sink 入库 | UR-04、05 / UC-03、07 | §10；System |
-| `InterrogateDevice(InterrogateDeviceRequest) → InterrogateDeviceResponse` | **IEC104 总召**；`device_id`、optional `common_address`、`timeout_ms`；返回 status/samples/missing_point_ids/error_code/error_message，其他协议不能冒称支持 | UR-03、05 / UC-03、07 | §10；System |
+| `ListDevices(ListDevicesRequest) → ListDevicesResponse` | `filter/page_size/page_token` 分页设备；返回协议、endpoint、task_id、actual_state、revision | UR-01、UR-05 / UC-01、07 | §5、6；System |
+| `GetDevice(DeviceQuery) → GetDeviceResponse` | `device_id` 唯一定位；不存在则 NOT_FOUND；只读运行快照 | UR-01、UR-05 / UC-01、07 | §5；System |
+| `ListPoints(ListPointsRequest) → ListPointsResponse` | `device_id/filter/page_size/page_token` 分页测点元数据 | UR-03、UR-05 / UC-03、07 | §10；System |
+| `GetPoint(PointQuery) → GetPointResponse` | 设备及点 ID 定位 `PointMetadata`；检查可读/可写及协议地址的真实语义 | UR-03、UR-05 / UC-03、07 | §10；System |
+| `ReadPoints(ReadPointsRequest) → ReadPointsResponse` | **主动从协议设备读取**指定 `point_ids[]`，受 `timeout_ms` 限制；返回逐点 `Sample` 与 `queried_at`，不能描述成内存 LatestValues | UR-03、UR-05 / UC-03、07 | §6、10；System |
+| `ListTasks(ListTasksRequest) → ListTasksResponse` | 任务分页列表，显示已生效配置和运行状态 | UR-02、UR-05 / UC-02、07 | §6；System |
+| `GetTask(common.ObjectId) → GetTaskResponse` | 以 `id` 定位 Task，**非约定必须按 device_id**；Task 包括 task_id/device_id/desired_state/actual_state/revision/last_error | UR-02、UR-05 / UC-02、07 | §6；System |
+| `StartTask(common.OperationRequest) → common.OperationResult` | `id` 为任务标识；按 `expected_revision` 乐观并发；`accepted` 不等于已运行 | UR-02、UR-05 / UC-02、07 | §6、11；System |
+| `StopTask(common.OperationRequest) → common.OperationResult` | 持久化 STOP 后安全停采；报告 `operation_id/accepted/desired_state/actual_state/revision/error_code/message` | UR-02、UR-05 / UC-02、07 | §6、11；System |
+| `GetPublishingStatus(GetPublishingStatusRequest) → GetPublishingStatusResponse` | 按 channel 返回 NATS 状态及 published/failed/backpressure/last_error，不代表 Sink 入库 | UR-04、UR-05 / UC-03、07 | §10；System |
+| `InterrogateDevice(InterrogateDeviceRequest) → InterrogateDeviceResponse` | **IEC104 总召**；`device_id`、optional `common_address`、`timeout_ms`；返回 status/samples/missing_point_ids/error_code/error_message，其他协议不能冒称支持 | UR-03、UR-05 / UC-03、07 | §10；System |
 
 
 `ReadPoints` 与周期采集实例分离：它是可控的一次性主动操作，不更改
