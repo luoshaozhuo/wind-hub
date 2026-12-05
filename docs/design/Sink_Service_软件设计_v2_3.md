@@ -1301,9 +1301,9 @@ Reliable 零匹配 ACK 的可选审计计数为 `filtered_ack_batches_total`（�
 | SINK-UR04-E01 | 输入与依赖 | 计数器不可用 | 指标不可得，不能当零 | 统计源恢复 | `SINK-SC-014-E01` |
 | SINK-UR04-E02 | 可靠性与并发 | 多通道重复计数 | 按稳定事件标识去重 | 重新对账 | `SINK-SC-014-E02` |
 
-## 3.7 UR-05 配置获取、安全生效与回滚
+## 3.6 UR-05 配置获取、安全生效与回滚
 
-### 3.7.1 基本信息与触发方式
+### 3.6.1 基本信息与触发方式
 
 <p class="table-caption">表 3-16 UR-05 数据派发配置与安全 Reload：基本信息与触发方式</p>
 
@@ -1315,7 +1315,7 @@ Reliable 零匹配 ACK 的可选审计计数为 `filtered_ack_batches_total`（�
 | 反馈 | 已提交配置与实际生效配置的状态差异、错误和重启要求 |
 | 业务输出 | 安全生效的 Delivery 路由、协议映射及执行资源 |
 
-### 3.7.2 业务流程
+### 3.6.2 业务流程
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -1333,7 +1333,7 @@ flowchart TD
 <p class="figure-caption">图 3-8 业务流程流程与关系</p>
 
 
-### 3.7.3 业务规则
+### 3.6.3 业务规则
 
 <p class="table-caption">表 3-17 UR-05 数据派发配置与安全 Reload：业务规则</p>
 
@@ -1346,7 +1346,7 @@ flowchart TD
 | R-05 | 配置与目标映射必须同时校验协议字序、数据等级、点组、Sink 能力、队列预算及背压上限 |
 | R-06 | 新配置校验失败或静态参数变更时保留旧活动配置或返回 RESTART_REQUIRED；不得将提交成功误称业务生效 |
 
-### 3.7.4 关键约束
+### 3.6.4 关键约束
 
 <p class="table-caption">表 3-18 UR-05 数据派发配置与安全 Reload：关键约束</p>
 
@@ -1356,11 +1356,11 @@ flowchart TD
 | 资源 | 每目标、每 Delivery 并发及缓冲上限有界 |
 | 故障 | 受影响 Delivery 逐项返回实际状态，不允许部分成功冒充全部成功 |
 
-### 3.7.5 可配置参数
+### 3.6.5 可配置参数
 
 revision/hash、Delivery 及目标闭包来自 Configuration；具体类型、单位、默认值和生效方式取第 10～12 章现有契约，本节不引入未经批准的新参数。
 
-### 3.7.6 异常及处理
+### 3.6.6 异常及处理
 
 <p class="table-caption">表 3-28 异常及处理（异常 ID、类型）</p>
 
@@ -1369,9 +1369,9 @@ revision/hash、Delivery 及目标闭包来自 Configuration；具体类型、�
 | SINK-UR05-E01 | 输入与依赖 | 候选配置非法 | 保持旧版本，不半应用 | 完整候选可用 | `SINK-SC-007-E01` |
 | SINK-UR05-E02 | 可靠性与并发 | Reload 与在途派发竞争 | 隔离旧/新目标，不混发 | 安全边界切换 | `SINK-SC-007-E02` |
 
-## 3.9 UR-06 gRPC 公共与专属服务接口实现
+## 3.7 UR-06 gRPC 公共与专属服务接口实现
 
-### 3.9.1 基本信息与触发方式
+### 3.7.1 基本信息与触发方式
 
 <p class="table-caption">表 3-21 UR-06 基本信息</p>
 
@@ -1384,7 +1384,7 @@ revision/hash、Delivery 及目标闭包来自 Configuration；具体类型、�
 | 目标方（Destination） | 按具体 RPC 路由到业务组件 |
 | 业务输出（Output） | 业务操作输出归 UR-01～UR-06，本 UR 不新增独立派发 |
 
-### 3.9.2 业务流程
+### 3.7.2 业务流程
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -1405,7 +1405,7 @@ flowchart TD
 
 <p class="figure-caption">图 3-7 UR-06 gRPC 服务端实现业务活动图</p>
 
-### 3.9.3 业务规则
+### 3.7.3 业务规则
 
 **公共接口（由原现行约束归并，源码差异见第九章）：** Common.GetServiceInfo 只返回 service_id、process_role、software_version、contract_version、started_at、runtime_instance_id。Common.GetServiceStatus 返回实际 runtime_state、health、已启用 Task 的 dependencies、observed_at、**当前已生效**的 config_revision/config_hash/config_loaded_at 和最近 Reload 结果。Docker Running、配置 enabled、业务 READY 和实际控制/投递成功是不同状态。
 
@@ -1417,7 +1417,7 @@ flowchart TD
 
 **统一 gRPC 接口需求（UR-06）：** 本需求同时覆盖 `CommonService` 八项公共 RPC（`GetServiceInfo`、`GetServiceStatus`、`GetCapabilities`、`GetMetrics`、`GetEvents`、`Diagnose`、`GetConfig`、`ReloadConfig`）和 `SinkService` 的模块专属 RPC。公共请求/响应字段仅引用《Common_接口设计_v1_0.md》第九章；专属接口按本设计第九章约束，不另立零散的接口需求。`GetConfig` 必须提供最后成功生效的类型化配置及修订、哈希、加载时间；`ReloadConfig` 必须区分应用、无变化、失败及需要重启，失败不得污染已生效配置。接口异常、权限、空结果、超时及诊断副作用按 Common 错误语义执行，并在本需求关联用例中覆盖。
 
-### 3.9.4 关键约束
+### 3.7.4 关键约束
 
 <p class="table-caption">表 3-22 UR-06 非功能约束</p>
 
@@ -1427,11 +1427,11 @@ flowchart TD
 
 
 
-### 3.9.5 可配置参数
+### 3.7.5 可配置参数
 
 专用 RPC 的字段和授权由第9章规定，公共八项由 Common v1_0 规定；具体类型、单位、默认值和生效方式取第 10～12 章现有契约，本节不引入未经批准的新参数。
 
-### 3.9.6 异常及处理
+### 3.7.6 异常及处理
 
 <p class="table-caption">表 3-30 异常及处理（异常 ID、类型）</p>
 
@@ -1442,7 +1442,7 @@ flowchart TD
 
 
 
-### 3.9.7 状态、指标和事件查询（统一 gRPC 接口需求的业务子场景）
+### 3.7.7 状态、指标和事件查询（统一 gRPC 接口需求的业务子场景）
 
 #### 基本信息与触发方式
 
@@ -1509,7 +1509,7 @@ Common 状态、指标、事件依冻结公共接口，专用查询以第9章为
 | SINK-UR06-STATUS-E02 | 可靠性与并发 | 服务健康但目标失败 | 单独报告目标故障 | 真实依赖恢复 | `SINK-SC-006-E02` |
 
 
-### 3.9.8 链路诊断（统一 gRPC 接口需求的业务子场景）
+### 3.7.8 链路诊断（统一 gRPC 接口需求的业务子场景）
 
 #### 基本信息与触发方式
 
@@ -1575,9 +1575,9 @@ flowchart TD
 |---|---|---|---|---|---|
 | SINK-UR06-DIAG-E01 | 输入与依赖 | 协议目标断开 | 明确报告失败阶段 | 通道恢复 | `SINK-SC-013-E01` |
 | SINK-UR06-DIAG-E02 | 可靠性与并发 | 仅有传输 ACK 缺少末端证明 | 不能声称最终持久 | 独立验证末端 | `SINK-SC-013-E02` |
-## 3.10 UR-07 服务进程生命周期与安全恢复
+## 3.8 UR-07 服务进程生命周期与安全恢复
 
-### 3.10.1 基本信息与触发方式
+### 3.8.1 基本信息与触发方式
 
 <p class="table-caption">表 3-31 UR-07 生命周期基本信息</p>
 
@@ -1589,7 +1589,7 @@ flowchart TD
 | 业务输出 | 真实运行状态、Delivery 所有权和在途确认状态、资源释放结果 |
 | 覆盖用例 | SINK-SC-001、SINK-SC-008、SINK-SC-009 |
 
-### 3.10.2 业务流程
+### 3.8.2 业务流程
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -1606,11 +1606,11 @@ flowchart TD
 
 <p class="figure-caption">图 3-9 UR-07 模块生命周期业务流程</p>
 
-### 3.10.3 业务规则
+### 3.8.3 业务规则
 
 进程生命周期与 Delivery Task 生命周期分离。服务启动先加载有效配置，随后按持久运行意图建立受控消费者；停止时先暂停接收新消息、处理已受理任务及 ACK 结果，再释放 NATS、Kafka、Redis、Modbus 连接。只允许持有相应租约及资源所有权的进程执行资源关闭。异常恢复根据持久 Offset、幂等身份及下游确认重建业务状态；对不能确认是否交付的消息采用保守重试/隔离，不得伪造成功 ACK。
 
-### 3.10.4 关键约束
+### 3.8.4 关键约束
 
 **运行生命周期（由原现行约束归并，源码差异见第九章）：** 本模块作为统一 wind-hub OCI 镜像中的独立前台进程运行，启动只接收 `SERVICE_ID`、`CONFIGURATION_ENDPOINT`，角色由 ENTRYPOINT 固定。先通过 Configuration.GetServiceRuntimeConfig 获取当前完整类型化配置，验证 Service ID、Farm、Task 和业务资源，随后初始化 Common gRPC 和启用的业务 Task。无有效配置时不得 READY，日志由 Docker 收集。已生效的配置仅保存在**一份内存对象**中；Configuration 运行中短暂不可用不使既有业务功能自动停机。
 
@@ -1619,11 +1619,11 @@ flowchart TD
 
 启动、停止、重启必须幂等且互斥；进程存活、Delivery enabled、消息已受理、目标实际交付是四种不同状态。真实健康与生效版本必须可由 Common 接口观测，回滚不得丢失旧配置及可靠派发进度。
 
-### 3.10.5 可配置参数
+### 3.8.5 可配置参数
 
 沿用第 11 章业务运行配置及已有停止超时、队列与重试预算；不引入第二个配置源。数值阈值须与性能及可靠性测试一致。
 
-### 3.10.6 异常及处理
+### 3.8.6 异常及处理
 
 <p class="table-caption">表 3-32 UR-07 生命周期异常及处理</p>
 
