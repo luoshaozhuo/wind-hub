@@ -1409,7 +1409,7 @@ flowchart TD
 
 ## 3.9 分类需求与 UR 追溯（遵照 §2.2）
 
-以下分类仅索引和收敛 §3.2～§3.8 中已经确定的要求，不构成额外功能或新 RPC。性能阈值采用 §6.3、§11.3 所列可配置限额和可验证的相对时序约束；未给定硬性容量数字的项目不得声称达标。
+以下分类仅索引和收敛 §3.2～§3.7 中已经确定的要求，不构成额外功能或新 RPC。性能阈值采用 §6.3、§11.3 所列可配置限额和可验证的相对时序约束；未给定硬性容量数字的项目不得声称达标。
 
 <p class="table-caption">表 3-23 分类需求追溯</p>
 
@@ -2209,7 +2209,7 @@ flowchart LR
 
 **业务对象语义见 §5.3**：`Device` 是虚拟设备，不是 Gateway；包含 `device_id, protocol, endpoint, generation_id, actual_state`；其 `generation_id` 只标识当前活动实例，没有活动归属时使用空字符串，`endpoint` 为虚拟设备显示/映射属性，不等于一对多 Gateway 的唯一地址；`Scenario` 是版本化方案，包含 `scenario_id, active_version, available_versions[], device_ids[], description`；`Generation` 是绑定单个场景版本并管理多个 Device 的一次运行，包含 `generation_id, scenario_id, scenario_version, desired_state, actual_state, started_at, last_error`。其中 `scenario_version` 是可选输入，未提供时选用该场景当前 `active_version`，一旦生成开始即绑定具体版本。版本冲突不得隐式忽略 `expected_revision`。`generation_id` 由服务端产生并用于查询与停止；不引入未经 Proto 定义的暂停、Seek、循环重放控制。
 
-**需求边界**：DataGeneratorService 现行九项 RPC（含场景只读查询、生成启停、变量发现与更新）均归 UR-04；不提供场景 CRUD、任务编辑或复杂仿真控制。§4.8 UC-07 必须核验有效调用、权限和失败路径。
+**需求边界**：DataGeneratorService 现行九项 RPC（含场景只读查询、生成启停、变量发现与更新）均归 UR-04；不提供场景 CRUD、任务编辑或复杂仿真控制。§4.3.7 UC-07 必须核验有效调用、权限和失败路径。
 
 对外消息字段与配置身份分别遵循现行 Proto 和 Configuration 当前 SQLite 结构化配置契约。
 
@@ -3709,4 +3709,4 @@ python -m pytest src/data_generator/t -m 'module and reliability' -ra
 
 ## 附录 B：内部 gRPC 适配范围
 
-遵从《wind-hub 总体逻辑架构设计》§5.3.2 的统一内部通信规则：内部 gRPC 不启用 TLS/客户端证书；在受控隔离网络中通信，敏感查询及变更/控制操作使用经服务端验证的受控令牌。现行生产代码仍存在证书相关配置及测试，需同步迁移。模块特有的租约、可信恢复证明、幂等、鉴权及审计约束不得因传输层简化而取消。
+遵从《wind-hub 总体逻辑架构设计》§6.5 的统一内部通信规则：内部 gRPC 不启用 TLS/客户端证书；在受控隔离网络中通信，敏感查询及变更/控制操作使用经服务端验证的受控令牌。现行生产代码仍存在证书相关配置及测试，需同步迁移。模块特有的租约、可信恢复证明、幂等、鉴权及审计约束不得因传输层简化而取消。
