@@ -1115,7 +1115,7 @@ QueryAggregates 支持 COUNT/MIN/MAX/AVG 与窗口；默认原生聚合仅在语
 
 正式 Storage gRPC 保留分页、质量/时间/记录等级过滤、范围查询、聚合 COUNT/MIN/MAX/AVG、导出/查询；请求需限制数据范围和容量。重放时不得读取失效的旧聚合快照。
 
-通用 RPC 严格遵循 Contracts：Common.GetServiceInfo、GetServiceStatus、GetCapabilities、GetMetrics、GetEvents、Diagnose，以及单独的 Common.ReloadConfig；这两个 gRPC Service 与 Configuration 的查询/CRUD 入口相互独立，避免把资源配置维护放入业务协议。
+通用 RPC 严格遵循《Common_接口设计_v1_0.md》的八项公共接口：`GetServiceInfo`、`GetServiceStatus`、`GetCapabilities`、`GetMetrics`、`GetEvents`、`Diagnose`、`GetConfig`、`ReloadConfig`。`GetConfig` 返回 Storage **最后成功生效**的类型化运行配置、修订号、哈希和加载时刻；`ReloadConfig` 仅从 Configuration 获取权威候选配置并进行受控原子切换，不承担 Configuration 的源表 CRUD。应用失败必须保留旧配置摘要，无法热切换时返回 `RELOAD_RESTART_REQUIRED`。公共接口与 Storage 九项专属查询/导出 RPC 由同一 gRPC 服务端按各自 Service 定义实现，历史 `ServiceConfigControl` 不再属于目标契约。
 
 ## 9.4 专用 Proto 完整字段基线与目标差异
 
