@@ -782,6 +782,9 @@ Mermaid 初始化配置与图题、LaTeX 定界符、CSS 样式均遵守第一�
 
 ## 3.1 原始需求
 
+**统一 gRPC 服务接口需求归属：** 本章有关服务查询、运行状态、诊断、指标、事件、配置应用与控制执行的需求，统一约束一个对外 gRPC 服务能力，覆盖 `CommonService` 八项 RPC（`GetServiceInfo`、`GetServiceStatus`、`GetCapabilities`、`GetMetrics`、`GetEvents`、`Diagnose`、`GetConfig`、`ReloadConfig`）及 `CommanderService` 专属 RPC。原有各 UR 的具体业务约束仍保持有效，后续需求归并不得丢失。公共字段和错误语义按 Common v1_0；`GetConfig` 必须返回最后成功生效的类型化配置及 revision/hash/加载时间，`ReloadConfig` 失败不得污染生效快照。接口的异常与用例覆盖需要在第 4 章和测试章节逐项反向核对。
+
+
 原始需求覆盖部署与运行生命周期、控制使用、状态与配置管理、审计及异常恢复。请求方可以是外部系统，也可以是系统内部事件触发者；业务输出与返回请求方的反馈分别描述。
 
 <p class="table-caption">表 3-1 原始需求索引</p>
