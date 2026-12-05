@@ -3037,7 +3037,7 @@ flowchart LR
     E["CLI restore --yes"] --> F["校验、隔离替换与重新打开连接"]
 ```
 
-<p class="figure-caption">图 12-NaN 当前 SQLite 数据库的检查、导出和恢复流程与关系</p>
+<p class="figure-caption">图 12-1 当前 SQLite 数据库的检查、导出和恢复流程与关系</p>
 
 
 ## 12.2 CLI 本地一次性网络探测
