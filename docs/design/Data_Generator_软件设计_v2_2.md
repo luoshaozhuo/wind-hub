@@ -1159,6 +1159,9 @@ flowchart TD
  E --> F["返回已生效 revision/hash 与逐场景状态"]
 ```
 
+<p class="figure-caption">图 3-7 业务流程流程与关系</p>
+
+
 ### 3.6.3 业务规则
 
 <p class="table-caption">表 3-15 UR-05 配置获取与显式 Reload：业务规则</p>
