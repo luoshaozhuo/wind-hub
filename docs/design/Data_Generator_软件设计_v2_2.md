@@ -1107,6 +1107,8 @@ flowchart TD
 | 实例控制 | StartGeneration 依据 `scenario_id` 与可选 `scenario_version` 绑定确定版本，受 `expected_revision` 冲突校验；StopGeneration 按 `generation_id` 操作；超时不等于完成停机。 |
 | 客户端边界 | Data Generator 另以 Client 身份调用 Gateway `UpdateVariables`，该 RPC 不属于 Data Generator 的 Server 接口。 |
 
+**统一 gRPC 接口需求（UR-04）：** 本需求同时覆盖 `CommonService` 八项公共 RPC（`GetServiceInfo`、`GetServiceStatus`、`GetCapabilities`、`GetMetrics`、`GetEvents`、`Diagnose`、`GetConfig`、`ReloadConfig`）和 `DataGeneratorService` 的模块专属 RPC。公共请求/响应字段仅引用《Common_接口设计_v1_0.md》第九章；专属接口按本设计第九章约束，不另立零散的接口需求。`GetConfig` 必须提供最后成功生效的类型化配置及修订、哈希、加载时间；`ReloadConfig` 必须区分应用、无变化、失败及需要重启，失败不得污染已生效配置。接口异常、权限、空结果、超时及诊断副作用按 Common 错误语义执行，并在本需求关联用例中覆盖。
+
 ### 3.5.4 关键约束
 
 <p class="table-caption">表 3-13 UR-04 关键约束</p>
