@@ -802,6 +802,9 @@ Mermaid 初始化配置与图题、LaTeX 定界符、CSS 样式均遵守第一�
 
 # 3. 软件需求
 
+**设计目标与现行代码边界：**Common v1_0 的八项公共 RPC 为冻结目标设计；现行 `src/contracts/common.proto` 仅有六项，`service_config_control.proto` 独立提供 ReloadConfig。本文后续历史“六项 Common”“ServiceConfigControl.ReloadConfig”描述属于代码现状记录，不能覆盖目标接口归属；业务专用接口由本模块设计定义。迁移必须由后续生产代码任务同步完成，不能据此宣称接口已实现。
+
+
 **设计目标基线（2026-12-01）**：Collector 通过 Configuration 的 SQLite 业务数据模型管理服务和任务配置，不再由本地 Deployment/YAML 多代快照或本地任务意图数据库管理。现有代码尚未完成适配，生产运行结论必须由后续测试确认。Collector 采集职责、SampleBatch 和正式 Proto 仍以已验证的协议数据契约为准。
 
 Collector
