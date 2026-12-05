@@ -416,6 +416,8 @@ Gateway1→DCEMS 使用工业协议目标链；必须由当前 Gateway Task、�
 
 EnergyManager 是单独业务进程，使用统一 OCI 镜像和 `serve energy-manager` 目标入口；进程冷启动只接收 `SERVICE_ID`、`CONFIGURATION_ENDPOINT` 两项引导参数。Redis 设备状态输入、Commander 控制提交与结果查询、控制模式、设备能力、周期、资源及有效配置均由 Configuration 类型化运行配置提供，不在 Compose 引入第二套参数。
 
+<p class="table-caption">表 4-NaN EnergyManager 运行角色和控制边界（依赖或通路、部署责任）</p>
+
 | 依赖或通路 | 部署责任 | 必须核验的安全语义 |
 |---|---|---|
 | Configuration → EnergyManager | 启动前 Configuration 可用；Service/Task/设备配置完整 | GetConfig 是实际已生效快照，ReloadConfig 显式原子切换 |
@@ -427,6 +429,8 @@ EnergyManager 是单独业务进程，使用统一 OCI 镜像和 `serve energy-m
 服务可因依赖暂不可达保持非就绪或降级，启动顺序不是安全恢复的充分证据。不得凭 Compose 容器 Running 推断控制 READY。
 
 ## 4.5 部署依赖与控制权核验矩阵
+
+<p class="table-caption">表 4-NaN 部署依赖与控制权核验矩阵（阶段、前置条件）</p>
 
 | 阶段 | 前置条件 | 操作及交互 | READY 与失败的独立判据 |
 |---|---|---|---|
@@ -985,6 +989,8 @@ WSL2 bridge 替代 macvlan 的测试只能验证虚拟隔离栈，不等价于 D
 ## 12.2 EnergyManager 部署与安全闭环验收
 
 以下场景的结果只能来自真实运行与外部独立读回。当前 `deploy/compose.yaml` 仍无 EnergyManager 角色，因此该条目在生产 Compose 同步前标记为待实现/阻断，不得以文档示例判定通过。每个测试应记录 `deployment_id`、Service ID、实际网络、配置修订、Commander request_id、设备反馈时间、故障注入和恢复证据。
+
+<p class="table-caption">表 12-2 EnergyManager 部署与安全闭环验收（测试 ID、场景）</p>
 
 | 测试 ID | 场景 | 核心断言 | 证据 |
 |---|---|---|---|
