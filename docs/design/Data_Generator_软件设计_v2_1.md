@@ -270,6 +270,7 @@ pre code {
   - 9.4 接口实现、期限与安全校验
   - 9.5 仿真注入与执行安全契约
   - 9.6 现行约束：对外接口与 Contracts
+  - 9.7 专用 RPC 消息字段与枚举完整基线
 - 10. 数据生成与历史重放专题
   - 10.1 随机数据模型
   - 10.2 简单物理模型（`physical`）
@@ -2185,6 +2186,50 @@ Gateway 变量拥有权以 `(gateway_id,variable_id)` 为键，Data Generator �
 Gateway 测量注入的 gRPC 目标由 Configuration 中的 Gateway Task/Service 绑定决定。仿真部署允许经过专用内网 Docker DNS `gateway-g2:port` 进行带 Bearer 鉴权的 RPC；同进程网络环境也可使用 `127.0.0.1`、`localhost` 或 `::1` 回环。禁止任意远程地址、通配主机与无鉴权明文接口。常规容器部署不允许通过 Commander/DG 共享 Gateway G2 网络命名空间来绕开地址约束；实际可达性由真实独立容器 E2E 校验。
 
 通用 RPC 严格遵循 Contracts：Common.GetServiceInfo、GetServiceStatus、GetCapabilities、GetMetrics、GetEvents、Diagnose，以及单独的 ServiceConfigControl.ReloadConfig；这两个 gRPC Service 与 Configuration 的查询/CRUD 入口相互独立，避免把资源配置维护放入业务协议。
+
+## 9.7 专用 RPC 消息字段与枚举完整基线
+
+本节以**现行 Proto 线协议基线**记录所有专用 RPC 及消息字段，字段表示为“编号:类型 字段名”，保留重复、可选及 oneof 语义。当前源码与 Common 八项目标 RPC 的差异另见第三章。下表属于本模块接口规范的字段对照，不再依赖旧 Contracts 设计书；任何目标变更必须另外对照冻结需求裁决。
+
+| RPC | 请求 | 返回 |
+|---|---|---|
+| `ListDevices` | `ListDevicesRequest` | `ListDevicesResponse` |
+| `GetDevice` | `windhub.common.v1.ObjectId` | `GetDeviceResponse` |
+| `ListScenarios` | `ListScenariosRequest` | `ListScenariosResponse` |
+| `GetGeneration` | `windhub.common.v1.ObjectId` | `GetGenerationResponse` |
+| `StartGeneration` | `StartGenerationRequest` | `StartGenerationResponse` |
+| `StopGeneration` | `StopGenerationRequest` | `StopGenerationResponse` |
+| `ListVariables` | `ListVariablesRequest` | `ListVariablesResponse` |
+| `UpdateVariables` | `UpdateVariablesRequest` | `UpdateVariablesResponse` |
+| `GetInputExecution` | `GetInputExecutionRequest` | `GetInputExecutionResponse` |
+
+| 消息 | 字段号、类型及名称 |
+|---|---|
+| `ListDevicesRequest` | `1: string filter` |
+| `Device` | `1: string device_id`；`4: string generation_id` |
+| `ListDevicesResponse` |  |
+| `GetDeviceResponse` |  |
+| `ListScenariosRequest` |  |
+| `Scenario` | `1: string scenario_id`；`3: repeated string available_versions`；`5: string description` |
+| `ListScenariosResponse` | `1: repeated Scenario scenarios` |
+| `Generation` | `1: string generation_id`；`4: string desired_state`；`6: google.protobuf.Timestamp started_at` |
+| `GetGenerationResponse` |  |
+| `StartGenerationRequest` | `1: string scenario_id`；`3: string expected_revision` |
+| `StartGenerationResponse` | `1: string generation_id`；`4: string error_code` |
+| `StopGenerationRequest` |  |
+| `StopGenerationResponse` | `1: bool accepted`；`4: string message` |
+| `ListVariablesRequest` | `1: string generation_id`；`2: string device_id`；`3: uint32 page_size`；`4: string page_token` |
+| `ModelVariable` | `1: string point_id`；`2: string business_point_id`；`3: string data_type`；`4: string unit`；`5: string role`；`6: bool writable`；`7: optional double minimum`；`8: optional double maximum`；`9: string description`；`10: string source` |
+| `ListVariablesResponse` | `1: repeated windhub.data_generator.v1.ModelVariable variables`；`2: string next_page_token`；`3: string point_table_version`；`4: string generation_state` |
+| `VariableUpdate` | `1: string point_id`；`2: windhub.common.v1.ScalarValue value` |
+| `UpdateVariablesRequest` | `1: string generation_id`；`2: string device_id`；`3: string request_id`；`4: repeated windhub.data_generator.v1.VariableUpdate values` |
+| `UpdateVariablesResponse` | `1: bool accepted`；`2: uint64 effective_step`；`3: string error_code`；`4: string message`；`5: string request_id` |
+| `GetInputExecutionRequest` | `1: string generation_id`；`2: string request_id` |
+| `GetInputExecutionResponse` | `1: string request_id`；`2: string state`；`3: uint64 effective_step` |
+
+| 枚举 | 数值映射 |
+|---|---|
+
 
 # 10. 数据生成与历史重放专题
 
