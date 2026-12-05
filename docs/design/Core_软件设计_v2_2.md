@@ -1,6 +1,6 @@
 <h1 class="title">Core 软件设计</h1>
 
-<p class="subtitle">v2_1 · 20261205 · Core 软件设计</p>
+<p class="subtitle">v2_2 · 20261205 · Core 软件设计</p>
 
 <style>
 body {
@@ -222,16 +222,18 @@ pre code {
     - 3.7.6 异常及处理
   - 3.8 分类需求与总—分追溯
   - 3.9 现行约束：公共组件定位与功能边界
-- 4. 公共能力使用场景（用例视图）
-  - 4.1 参与者与边界
-  - 4.2 UC-01 对指定配置文件读取、解析、保存
-  - 4.3 UC-02 比较两份任意配置数据
-  - 4.4 UC-03 通过统一协议接口与工业设备通信
-  - 4.5 UC-04 在进程边界装配非侵入式观测
-  - 4.6 UC-05 显式使用通用基础服务
-  - 4.7 UC-06 构造及传递共享领域对象
-  - 4.8 UC-07 诊断明确指定的通信端点
-  - 4.9 现行约束：公共用例和职责
+- 4. 用例视图
+  - 4.1 业务目标与最小用例集
+  - 4.2 异常与场景分支追溯
+  - 4.3 原完整使用场景与执行分支
+    - 4.3.1 CORE-SC-001 对指定配置文件读取、解析、保存
+    - 4.3.2 CORE-SC-002 比较两份任意配置数据
+    - 4.3.3 CORE-SC-003 通过统一协议接口与工业设备通信
+    - 4.3.4 CORE-SC-004 在进程边界装配非侵入式观测
+    - 4.3.5 CORE-SC-005 显式使用通用基础服务
+    - 4.3.6 CORE-SC-006 构造及传递共享领域对象
+    - 4.3.7 CORE-SC-007 诊断明确指定的通信端点
+  - 4.4 Core 与宿主的责任分界
 - 5. 总体架构设计
   - 5.1 架构定位与边界
   - 5.2 逻辑架构
@@ -308,18 +310,12 @@ pre code {
   - 8.7 运行期可观测性参数与装配职责
   - 8.8 验收要点与实际接入边界
   - 8.9 现行约束：Reload 及线程安全
-- 9. 通用基础服务能力设计
-  - 9.1 与横切能力的区分
-  - 9.2 线程池与资源生命周期
-  - 9.3 Watchdog 与重连
-    - 9.3.1 职责、输入与资源所有权
-    - 9.3.2 周期轮询、两次失败及重连
-    - 9.3.3 重连资源收敛与回调规则
-    - 9.3.4 协议差异与恢复边界
-  - 9.4 公共异常与技术转换
-  - 9.5 RPC 公共标量编解码的归属
-  - 9.6 现行约束：Common Info / Status
-- 10. 共享领域对象设计
+- 9. 对外接口与通信契约
+  - 9.1 公开 API 分类及约束
+  - 9.2 工业协议 Port、出站适配与完成语义
+  - 9.3 关键接口时序
+  - 9.4 异常分类及调用方责任
+- 10. 专题技术设计
   - 10.0 Storage 宽表协同边界
   - 10.1 收录范围与建模原则
   - 10.2 设备、型号与测点模型
@@ -328,6 +324,13 @@ pre code {
   - 10.5 业务专属对象的排除与字段归属
   - 10.6 公共类型使用与兼容性
   - 10.7 当前工程领域数据模型与引用约束
+  - 10.8 通用基础服务与安全重连
+    - 10.8.1 与横切能力的区分
+    - 10.8.2 线程池与资源生命周期
+    - 10.8.3 Watchdog 与重连
+    - 10.8.4 公共异常与技术转换
+    - 10.8.5 RPC 公共标量编解码的归属
+    - 10.8.6 现行约束：Common Info / Status
 - 11. 通信链路诊断设计
   - 11.1 功能与公共接口
   - 11.2 诊断执行与资源所有权
@@ -938,8 +941,8 @@ Core 不拥有持久业务配置。文件路径、可选根路径、序列化规
 
 | 异常 ID | 类型 | 触发条件 | 处置及业务影响 | 恢复条件 | 用例关联 |
 |---|---|---|---|---|---|
-| CORE-UR01-E01 | 输入与契约 | 非法 YAML 根节点、重复键、非有限数或不支持类型 | 拒绝解析/序列化，源数据不变 | 修正数据后重试 | UC-01 |
-| CORE-UR01-E02 | 资源与恢复 | 文件写入失败或替换后目录同步失败 | 区分替换前旧文件保持与替换后结果不确定，禁止盲重试 | 重新读取目标后核对 | UC-01 |
+| CORE-UR01-E01 | 输入与契约 | 非法 YAML 根节点、重复键、非有限数或不支持类型 | 拒绝解析/序列化，源数据不变 | 修正数据后重试 | `CORE-SC-001-E01` |
+| CORE-UR01-E02 | 资源与恢复 | 文件写入失败或替换后目录同步失败 | 区分替换前旧文件保持与替换后结果不确定，禁止盲重试 | 重新读取目标后核对 | `CORE-SC-001-E02` |
 
 ## 3.3 UR-02 通用工业协议通信
 
@@ -1001,8 +1004,8 @@ flowchart TD
 
 | 异常 ID | 类型 | 触发条件 | 处置及业务影响 | 恢复条件 | 用例关联 |
 |---|---|---|---|---|---|
-| CORE-UR02-E01 | 输入与契约 | 不支持所请求原生协议操作 | 返回不支持能力，禁止暗中改用轮询或逐点操作 | 选择受支持的驱动/能力 | UC-02 |
-| CORE-UR02-E02 | 资源与恢复 | 写入超时、底层 I/O 结束状态不明 | 返回 UNKNOWN，不误判成功或失败 | 由业务拥有者核实设备后裁决 | UC-02 |
+| CORE-UR02-E01 | 输入与契约 | 不支持所请求原生协议操作 | 返回不支持能力，禁止暗中改用轮询或逐点操作 | 选择受支持的驱动/能力 | `CORE-SC-003-E01` |
+| CORE-UR02-E02 | 资源与恢复 | 写入超时、底层 I/O 结束状态不明 | 返回 UNKNOWN，不误判成功或失败 | 由业务拥有者核实设备后裁决 | `CORE-SC-003-E02` |
 
 ## 3.4 UR-03 通用非侵入式横切能力
 
@@ -1063,8 +1066,8 @@ flowchart TD
 
 | 异常 ID | 类型 | 触发条件 | 处置及业务影响 | 恢复条件 | 用例关联 |
 |---|---|---|---|---|---|
-| CORE-UR03-E01 | 输入与契约 | 观测后端中断或达到有界队列上限 | 普通观测按宿主策略隔离、丢弃或限流，不阻断主业务 | 后端恢复与队列正常 | UC-03 |
-| CORE-UR03-E02 | 资源与恢复 | 上下文缺失、敏感内容或相关标识异常 | 隔离并脱敏，不改变原业务鉴权和异常结果 | 正确上下文恢复 | UC-03 |
+| CORE-UR03-E01 | 输入与契约 | 观测后端中断或达到有界队列上限 | 普通观测按宿主策略隔离、丢弃或限流，不阻断主业务 | 后端恢复与队列正常 | `CORE-SC-004-E01` |
+| CORE-UR03-E02 | 资源与恢复 | 上下文缺失、敏感内容或相关标识异常 | 隔离并脱敏，不改变原业务鉴权和异常结果 | 正确上下文恢复 | `CORE-SC-004-E02` |
 
 ## 3.5 UR-04 通用基础服务能力
 
@@ -1124,8 +1127,8 @@ max_workers 为正整数；interval、health_timeout、connect_timeout 为正有
 
 | 异常 ID | 类型 | 触发条件 | 处置及业务影响 | 恢复条件 | 用例关联 |
 |---|---|---|---|---|---|
-| CORE-UR04-E01 | 输入与契约 | 非法容量/超时或同一事件循环重复装配冲突 | 拒绝创建，不留下泄漏资源 | 使用合法且一致的配置 | UC-04 |
-| CORE-UR04-E02 | 资源与恢复 | 重连回调失败、取消或底层操作未结束 | 明确通用失败，不宣称业务恢复或执行结束 | 宿主复核后完成业务恢复 | UC-04 |
+| CORE-UR04-E01 | 输入与契约 | 非法容量/超时或同一事件循环重复装配冲突 | 拒绝创建，不留下泄漏资源 | 使用合法且一致的配置 | `CORE-SC-005-E01` |
+| CORE-UR04-E02 | 资源与恢复 | 重连回调失败、取消或底层操作未结束 | 明确通用失败，不宣称业务恢复或执行结束 | 宿主复核后完成业务恢复 | `CORE-SC-005-E02` |
 
 ## 3.6 UR-05 通用共享领域对象
 
@@ -1180,8 +1183,8 @@ flowchart TD
 
 | 异常 ID | 类型 | 触发条件 | 处置及业务影响 | 恢复条件 | 用例关联 |
 |---|---|---|---|---|---|
-| CORE-UR05-E01 | 输入与契约 | 字段类型、单位或对象不变量非法 | 构造失败，不产生半有效对象 | 修正数据并复核来源 | UC-05 |
-| CORE-UR05-E02 | 资源与恢复 | 模块边界出现相同名称不同语义的对象 | 拒绝未经审查的双重定义，归属按稳定业务中立语义裁决 | 完成调用方与契约对齐 | UC-05 |
+| CORE-UR05-E01 | 输入与契约 | 字段类型、单位或对象不变量非法 | 构造失败，不产生半有效对象 | 修正数据并复核来源 | `CORE-SC-006-E01` |
+| CORE-UR05-E02 | 资源与恢复 | 模块边界出现相同名称不同语义的对象 | 拒绝未经审查的双重定义，归属按稳定业务中立语义裁决 | 完成调用方与契约对齐 | `CORE-SC-006-E02` |
 
 ## 3.7 UR-06 通用通信链路诊断
 
@@ -1238,8 +1241,8 @@ flowchart TD
 
 | 异常 ID | 类型 | 触发条件 | 处置及业务影响 | 恢复条件 | 用例关联 |
 |---|---|---|---|---|---|
-| CORE-UR06-E01 | 输入与契约 | 主机/协议不可达、证据不足 | 区分 FAIL 与 UNKNOWN，不虚报 PASS | 再次以可验证证据诊断 | UC-06 |
-| CORE-UR06-E02 | 资源与恢复 | 探测超限、非法目标或需控制写操作 | 拒绝越界请求；释放已分配的诊断句柄 | 使用合法只读目标与限制 | UC-06 |
+| CORE-UR06-E01 | 输入与契约 | 主机/协议不可达、证据不足 | 区分 FAIL 与 UNKNOWN，不虚报 PASS | 再次以可验证证据诊断 | `CORE-SC-007-E01` |
+| CORE-UR06-E02 | 资源与恢复 | 探测超限、非法目标或需控制写操作 | 拒绝越界请求；释放已分配的诊断句柄 | 使用合法只读目标与限制 | `CORE-SC-007-E02` |
 
 ## 3.8 分类需求与总—分追溯
 
@@ -1281,39 +1284,39 @@ flowchart TD
 
 Core 是进程内公共库，不独立运行、部署或管理 Configuration 的 SQLite。提供引导参数读取、配置查询 gRPC Client、类型化 DTO 校验、通用单份有效配置生命周期辅助、Common 信息与状态组装、日志/指标、工业协议共享基础及数据质量处理。不得承担业务 Service 的资源初始化，也不建立长期配置缓存、持久配置版本仓库或任务状态数据库。
 
-# 4. 公共能力使用场景（用例视图）
+# 4. 用例视图
 
-## 4.1 参与者与边界
+## 4.1 业务目标与最小用例集
 
-Core 是由宿主进程加载的 Python 基础库，不独立监听业务 RPC，不持有进程级业务状态。参与者是 Collector、Commander、Sink Service、Industrial Gateway、Data Generator、CLI 等**调用模块**及其基础设施装配层。用例描述公共能力如何被调用，不描述模块内部的业务运行流程。用例按第 2 章规定提供主路径、异常路径和可观测结果；各用例的具体测试统一追溯至第 14 章。
+Core 由宿主模块使用，不是独立业务 gRPC 服务。七条已定义操作场景归并为四个完整业务目标；UR—UC 是多对多关系。原有各场景的活动图与输入、结果、异常保留在 §4.3。
 
-```mermaid
-%%{init: {"flowchart": {"useMaxWidth": true}}}%%
-flowchart LR
-  A["业务模块/装配层"] --> C["Core 公共能力库"]
-  C --> U1["UC-01 配置读写"]
-  C --> U2["UC-02 配置比较"]
-  C --> U3["UC-03 工业通信"]
-  C --> U4["UC-04 非侵入式观测"]
-  C --> U5["UC-05 基础服务"]
-  C --> U6["UC-06 共享对象"]
-  C --> U7["UC-07 链路诊断"]
-```
-<p class="figure-caption">图 4-1 Core 公共能力用例边界</p>
-
-<p class="table-caption">表 4-1 用例与需求对应</p>
-
-| 编号 | 用例 | 参与者 | 需求 |
+| UC | 完整业务目标 | 关联 UR | 场景 SC |
 |---|---|---|---|
-| UC-01 | 对指定配置文件读取、解析、保存 | 各业务模块 | UR-01 |
-| UC-02 | 比较两份任意配置数据 | 各业务模块、CLI | UR-01 |
-| UC-03 | 通过统一协议接口与工业设备通信 | Collector、Commander、Gateway 等 | UR-02 |
-| UC-04 | 在进程边界装配非侵入式观测 | 各进程入口 | UR-03 |
-| UC-05 | 显式使用线程池、健康检查及转换服务 | 各装配层 | UR-04 |
-| UC-06 | 构造及传递共享领域对象 | 各业务模块 | UR-05 |
-| UC-07 | 诊断明确指定的网络/协议端点 | CLI、运维及业务服务 | UR-06 |
+| `CORE-UC-01` | 构造、校验与交换共享配置及领域数据 | UR-01、UR-05 | `CORE-SC-001`、`CORE-SC-002`、`CORE-SC-006` |
+| `CORE-UC-02` | 完成授权的工业通信及其链路诊断 | UR-02、UR-06 | `CORE-SC-003`、`CORE-SC-007` |
+| `CORE-UC-03` | 在宿主进程装配可靠的观测设施 | UR-03、UR-04 | `CORE-SC-004`、`CORE-SC-005` |
+| `CORE-UC-04` | 使用并收敛通用并发与重连资源 | UR-04、UR-02 | `CORE-SC-005`、`CORE-SC-003` |
 
-## 4.2 UC-01 对指定配置文件读取、解析、保存
+## 4.2 异常与场景分支追溯
+
+| 需求异常 | 归属 SC | 验收对象 |
+|---|---|---|
+| `CORE-UR01-E01` | `CORE-SC-001-E01` | 指定输入、故障注入、结果和资源收敛分别观察 |
+| `CORE-UR01-E02` | `CORE-SC-001-E02` | 指定输入、故障注入、结果和资源收敛分别观察 |
+| `CORE-UR02-E01` | `CORE-SC-003-E01` | 指定输入、故障注入、结果和资源收敛分别观察 |
+| `CORE-UR02-E02` | `CORE-SC-003-E02` | 指定输入、故障注入、结果和资源收敛分别观察 |
+| `CORE-UR03-E01` | `CORE-SC-004-E01` | 指定输入、故障注入、结果和资源收敛分别观察 |
+| `CORE-UR03-E02` | `CORE-SC-004-E02` | 指定输入、故障注入、结果和资源收敛分别观察 |
+| `CORE-UR04-E01` | `CORE-SC-005-E01` | 指定输入、故障注入、结果和资源收敛分别观察 |
+| `CORE-UR04-E02` | `CORE-SC-005-E02` | 指定输入、故障注入、结果和资源收敛分别观察 |
+| `CORE-UR05-E01` | `CORE-SC-006-E01` | 指定输入、故障注入、结果和资源收敛分别观察 |
+| `CORE-UR05-E02` | `CORE-SC-006-E02` | 指定输入、故障注入、结果和资源收敛分别观察 |
+| `CORE-UR06-E01` | `CORE-SC-007-E01` | 指定输入、故障注入、结果和资源收敛分别观察 |
+| `CORE-UR06-E02` | `CORE-SC-007-E02` | 指定输入、故障注入、结果和资源收敛分别观察 |
+
+## 4.3 原完整使用场景与执行分支
+
+### 4.3.1 CORE-SC-001 对指定配置文件读取、解析、保存
 
 **前置条件：**调用方拥有目标路径的访问权限，明确目标路径及输入数据；业务内容已由调用方自行验证。**触发：**API。
 
@@ -1343,7 +1346,7 @@ flowchart TD
 | 异常 E2 | 权限/磁盘错误发生在替换之前 | 目标保持旧内容，清理临时文件 |
 | 异常 E3 | 替换后目录同步失败 | 返回“结果不确定”阶段错误；调用方重新读取确认 |
 
-## 4.3 UC-02 比较两份任意配置数据
+### 4.3.2 CORE-SC-002 比较两份任意配置数据
 
 **前置条件：**调用方提供两个合法 `dict`；无文件、目录或业务模型前置要求。**触发：**API。
 
@@ -1367,7 +1370,7 @@ flowchart TD
 | 边界 | 空字典、嵌套列表、值类型改变 | 无差异或精确路径差异，不猜测列表业务主键 |
 | 异常 | 非法数据、循环引用、非有限数字 | 明确拒绝，不修改两份输入 |
 
-## 4.4 UC-03 通过统一协议接口与工业设备通信
+### 4.3.3 CORE-SC-003 通过统一协议接口与工业设备通信
 
 **前置条件：**调用方明确协议、端点、选项和点地址；自行确定业务操作时机、权限及调度策略。**触发：**API、协议消息。
 
@@ -1395,7 +1398,7 @@ flowchart TD
 | 异常 E2 | 网络超时、取消、写入结果不明 | 保留协议事实或 `UNKNOWN`，不伪造业务结论 |
 | 退出 | 操作正常、异常或取消 | 宿主释放句柄/连接；Driver 不擅自下达业务重试 |
 
-## 4.5 UC-04 在进程边界装配非侵入式观测
+### 4.3.4 CORE-SC-004 在进程边界装配非侵入式观测
 
 **前置条件：**宿主决定启用哪些观测机制，提供导出和采样配置。**触发：**生命周期、请求边界、异常。
 
@@ -1420,7 +1423,7 @@ flowchart TD
 | 边界 | 禁用单个组件或全部组件 | 业务行为不受影响 |
 | 异常 | 普通观测出口不可用 | 有界降级，不能阻塞工业通信主路径 |
 
-## 4.6 UC-05 显式使用通用基础服务
+### 4.3.5 CORE-SC-005 显式使用通用基础服务
 
 **前置条件：**宿主提供资源容量、超时、回调和所有权。**触发：**API、生命周期或明确配置的周期。
 
@@ -1443,7 +1446,7 @@ flowchart TD
 | 边界 | 同循环同参数重复装配 | 按公开规则复用，不重复创建池 |
 | 异常 | 冲突配置、回调失败、取消 | 明确上报；资源最终由宿主释放 |
 
-## 4.7 UC-06 构造及传递共享领域对象
+### 4.3.6 CORE-SC-006 构造及传递共享领域对象
 
 **前置条件：**双方使用同一稳定通用类型契约。**触发：**API。
 
@@ -1463,7 +1466,7 @@ flowchart TD
 | 主路径 | 构建设备、点表、标识、采样值等 | 可跨模块传递的稳定类型和值语义 |
 | 异常 | 标识、单位、质量或类型不合规 | 通用验证失败；不触发业务动作 |
 
-## 4.8 UC-07 诊断明确指定的通信端点
+### 4.3.7 CORE-SC-007 诊断明确指定的通信端点
 
 **前置条件：**宿主明确诊断目标、范围、超时及允许的只读操作。**触发：**API、运维请求。
 
@@ -1487,7 +1490,8 @@ flowchart TD
 | 异常 | 超时、权限不足、协议不可达 | `FAIL`、`UNKNOWN` 或公开错误，按证据区分 |
 
 
-## 4.9 现行约束：公共用例和职责
+
+## 4.4 Core 与宿主的责任分界
 
 <p class="table-caption">表 4-9 现行约束：公共用例和职责：关键约束</p>
 
@@ -3072,109 +3076,55 @@ observability:
 
 `revision` 表示数据库全局 CRUD 提交序号，`config_hash` 只包含当前 Service 运行闭包，不包含无关 Service 的修订；因此 revision 增加而 hash 未变时不得重复重建任务。Configuration 不注册业务 Reload。
 
-# 9. 通用基础服务能力设计
+# 9. 对外接口与通信契约
 
-## 9.1 与横切能力的区分
+Core 提供进程内 Python API 和工业协议抽象，不注册 CommonService。公共 gRPC 八项由各业务模块遵守冻结 Common v1_0 实现；Core 的稳定接口由本章及第 12 章唯一规定。
 
-基础服务以**显式 API** 提供线程池、Watchdog、技术异常与公共数据转换。它们允许宿主主动调用，不必勉强包装为非侵入式拦截器。Core 不提供“统一业务调度器”，不管理具体采集任务或控制队列。
+## 9.1 公开 API 分类及约束
 
-## 9.2 线程池与资源生命周期
+| 入口/API | 必要输入 | 返回与副作用 | 错误及边界 |
+|---|---|---|---|
+| `read_yaml/parse_yaml` | 路径或 YAML 文本 | 独立 `dict[str,Any]` | 重复键/非法类型拒绝，不自动补业务字段 |
+| `save_yaml/dump_yaml` | 合法映射、可写路径 | 完整序列化与原子文件替换 | 替换后目录同步异常为结果不确定 |
+| `compare_config` | 两份合法映射 | added/removed/changed 路径差异 | 不推断列表业务主键 |
+| `configure_default_thread_pool` | 正整数 `max_workers` | 宿主事件循环共享 Executor | 同配置幂等、冲突拒绝，生命周期由宿主关闭 |
+| `WatchdogUseCase` | health、close、connect、时间预算 | 检查、受控重连和句柄状态 | 连续两次失败才重连，不重发 UNKNOWN 控制指令 |
+| `Diagnostic` 只读原语 | 端点、次数、正有限超时 | 诊断证据与状态 | 证据不足 UNKNOWN，不做非授权扫描 |
+| `Site/Device/PointTable/Unit` | 稳定标识、量纲和类型 | 无 I/O 资源的共享数据对象 | 构造校验领域不变量，不能代替业务权限校验 |
 
-`configure_default_thread_pool(max_workers)` 为事件循环安装共享默认 executor。约定：参数必须为正整数；同一事件循环重复使用相同配置为幂等；冲突配置报错；不为每台设备另建线程池；资源跟随事件循环正常关闭。应用入口负责决定容量，不允许运行时无约束热替换线程池。
+## 9.2 工业协议 Port、出站适配与完成语义
 
-## 9.3 Watchdog 与重连
+| 操作 | 调用方责任 | Core/Driver 责任 | 不确定性 |
+|---|---|---|---|
+| `connect/close/health` | 持有端点、启动时机及连接所有权 | 真实 Session 连接、检查和收敛 | 取消不代表原生 I/O 已终结 |
+| `read_one/read_many` | 提供点表、采样计划和质量口径 | 根据实际原生能力返回原始样本 | 不以单点轮询冒充原生批量能力 |
+| `write_one/write_many` | 由 Commander 验证权限、幂等、安全状态 | 返回协议确认和逐项结果 | 超时或 I/O 未终结必须保持 UNKNOWN |
+| `listen/subscribe` | 业务订阅、恢复及去重由宿主负责 | 注册原生回调、释放句柄 | 断线不保证源历史补发 |
 
-### 9.3.1 职责、输入与资源所有权
-
-`WatchdogUseCase` 是**显式调用的通用基础服务**，依赖宿主注入的异步 `health`、`close`、`connect`，以及可选的 `on_success`、`on_connected`、`on_unhealthy`、`on_healthy`。不持有协议 Connection，不保存测量值，不决策采集或控制任务，也不自动重发写入。`on_success` 用于宿主重建订阅、监听或其它连接关联资源；仅连接成功不代表这些资源已恢复。
-
-构造参数 `interval`、`health_timeout`、`connect_timeout` 均须为正值；`configure()` 可更新后续周期的这三个参数；`start()` 幂等启动周期 Task，`stop()` 取消周期 Task，`check_once()` 用于一次检测，`reconnect()` 用于显式单次受控重连。宿主可传 `lifecycle_lock` 与其他管理者共享连接生命周期互斥，避免 Watchdog 与手动断连/重连交错。
-
-### 9.3.2 周期轮询、两次失败及重连
-
-Watchdog 的主流程为**每隔 `interval` 调用 `health()`；连续两次失败才进行一次 `close()` → `connect()`；随后继续轮询**。健康一次立即清零失败计数；失败包括超时、返回不健康或检查异常。退避只限制自动重连的发起，不停止健康轮询。
+## 9.3 关键接口时序
 
 ```mermaid
-%%{init: {"flowchart": {"useMaxWidth": true}}}%%
-flowchart TD
-    A["start() 启动周期任务"] --> B["等待 interval"]
-    B --> C["health()，限制 health_timeout"]
-    C --> D{"健康？"}
-    D -->|是| E["连续失败数清零，复位退避"]
-    E --> B
-    D -->|否| F["连续失败数 +1"]
-    F --> G{"连续失败次数 ≥2？"}
-    G -->|否| B
-    G -->|是| H{"退避到期且仍启用？"}
-    H -->|否| B
-    H -->|是| I["获取重连/生命周期锁"]
-    I --> J["close()：收敛旧 Session"]
-    J --> K{"关闭完成？"}
-    K -->|否| L["记录故障并指数退避"]
-    K -->|是| M["connect()：创建新 Session"]
-    M --> N{"连接就绪？"}
-    N -->|否| L
-    N -->|是| O["清零失败数；通知宿主恢复推送"]
-    L --> B
-    O --> B
+%%{init: {"sequence": {"useMaxWidth": true}}}%%
+sequenceDiagram
+  participant U as 宿主业务模块
+  participant P as Core 协议 Port
+  participant D as 原生协议驱动
+  U->>P: read_many/write_many(点表,期限)
+  P->>D: 原生协议操作
+  D-->>P: 原始值/确认/UNKNOWN
+  P-->>U: 实际结果及错误类别
+  Note over U: 权限、重试和控制安全由宿主决定
 ```
-<p class="figure-caption">图 9-1 Watchdog 周期健康检查与两次失败后重连流程</p>
+<p class="figure-caption">图 9-1 Core 接口所有权与不确定结果</p>
 
-<p class="table-caption">表 9-1 Watchdog 轮询与重连规则</p>
+## 9.4 异常分类及调用方责任
 
-| 行为 | 规则 |
-|---|---|
-| 轮询 | `start()` 后周期执行 `health()`，一次检查使用整体 `health_timeout` |
-| 触发 | 两次**连续**不健康才自动重连；健康检查成功清零失败数 |
-| 重连 | 严格先 `close()` 再 `connect()`；同一端点不允许并发重连 |
-| 退避 | 失败后按 `2、4、8、16 × interval` 指数退避，最高 16 倍；期间继续健康检查 |
-| 重连后 | 不调用 `update_point_table()`、不主动清除 Driver 的静态缓存；Driver `connect()` 自行确认连接相关资源 |
-| 恢复 | `on_success()` 可恢复宿主订阅/监听；回调失败只重试恢复，不因此重建已健康的连接 |
-| 停止 | `stop()` 停止后续健康轮询和自动重连，不等于关闭 Driver |
+输入非法、能力不支持、通信失败、取消、结果未知、资源收敛失败须能区分；具体公开函数签名及数据类型参见第 12 章。Core 不生成业务级重新调度指令，不充当业务 gRPC Servicer。
 
-本图表达主机理而非对象内部枚举状态；与 `WatchdogUseCase` 的连续失败计数、重连锁、代际检查、退避和待恢复回调对应。
+# 10. 专题技术设计
 
-### 9.3.3 重连资源收敛与回调规则
+本章仅展开共享领域模型、资源生命周期和重连机制等技术问题；外部 API 语义已在第 9 章唯一确定。
 
-主路径已经由图 9-1 给出，此处仅补充影响实现正确性的机制，不重复绘制第二张复杂时序图。
-
-1. `health()` 仅检查连接状态，不执行隐式重连；自动重连只在连续两次失败、退避到期并且 Watchdog 仍启用时触发。
-2. `_reconnect_lock` 保证同一 Watchdog 重连串行；宿主提供的 `lifecycle_lock` 用于与外部连接管理者互斥；`generation` 阻止过期健康检查发起旧代际重连。
-3. 先 `close()` 旧 Session、等待原生在途操作收敛，再 `connect()` 创建新 Session；两步分别受 `connect_timeout` 约束。超时不等于底层 I/O 已停止；无法确认资源释放时不得建立竞争性新连接。
-4. Watchdog **不调用 `update_point_table()`、不清理 Driver 静态寻址索引或 Modbus 读取计划缓存**。新 Session 建立时由 ADS Driver 自行重新确认 Symbol；Modbus、IEC104 可复用静态索引。
-5. `on_connected` 只通知连接就绪；`on_success` 用于宿主恢复 ADS Notification 或 IEC104 Listener 等推送资源。恢复失败保留待恢复回调，下个健康周期尝试恢复，不强迫重建健康连接；`_restore_lock` 防止重复执行。
-6. `stop()` 停止后续轮询与自动重连，但不等于关闭 Driver。Watchdog 不自动重发任何控制命令，尤其是 `UNKNOWN` 结果。
-
-自动重连失败时采用 `2、4、8、16 × interval` 的有界指数退避；健康检查继续执行，任一次健康结果可清零连续失败数与退避等级。宿主负责最终关闭 Driver 和释放长期资源。
-
-### 9.3.4 协议差异与恢复边界
-
-<p class="table-caption">表 9-2 Watchdog 协议差异与恢复职责</p>
-
-| 协议 | `health()` | `close/connect` 需要收敛的资源 | `on_success` 可由宿主决定的恢复动作 |
-|---|---|---|---|
-| ADS | 读取 PLC `ADSSTATE_RUN` | 通知句柄、pyads 原生调用、Connection；进程级 AMS 资源另行管理 | 按新 Session 重建 Notification |
-| Modbus TCP | 读健康点；无可读点则不健康 | 活跃 Modbus Task、TCP Client | 恢复业务侧采集任务，不重放未知写入 |
-| IEC104 | 被动检查 STARTDT 连接及 Listener 状态 | 发送/接收任务、待读写 Future、Listener、Connection | 重新建立本地 Listener；必要时由业务显式召唤 |
-
-## 9.4 公共异常与技术转换
-
-公开异常必须能表达配置错误、协议能力不支持、通信失败等技术类别。Contracts RPC 标量编解码器只负责可逆类型转换及数据边界检查，不引入业务控制状态机。业务模块自行定义权限、重试与业务错误映射；不得将协议未知结果改写为业务确认失败。
-
-## 9.5 RPC 公共标量编解码的归属
-
-`encode_scalar()/decode_scalar()` 由 `src/contracts/scalar_codec.py` 唯一提供，Core 不包含 RPC 编解码或生成绑定，旧 Core RPC 包不得重新引入。标量编码拒绝非有限浮点，必须区分 `ScalarValue.kind` 的存在性并校验 64 位整数范围。任何改动须以 Contracts 独立语义测试和调用方测试为准。
-
-Core 自身负责 Python 通用领域数值与校验，Contracts 负责将这些值编码为正式线协议。各业务模块的 `infrastructure/grpc/` 负责业务适配、鉴权与 gRPC Status；Contracts 不提供业务 Servicer。相关验证必须覆盖 `false/0/""/bytes`、未设置的 `oneof`、NaN/Infinity、符号与 64 位整数上下界，并更新全部受影响测试，不保留旧路径的转发代理。
-
-
-## 9.6 现行约束：Common Info / Status
-
-`GetServiceInfo`：service_id、process_role、software_version、contract_version、started_at、runtime_instance_id；启动/Reload 前后保持进程身份一致。运行实例 UUID 是进程身份，不能误当成 `inst_device.id`。
-
-`GetServiceStatus`：health、runtime_state STARTING/READY/DEGRADED/DISABLED/FAILED/STOPPING、实际启用 Task 所依赖的 dependencies、observed_at、当前生效的 config_revision/config_hash/config_loaded_at、last_reload_result/message。服务 enabled=false 但 Common 可达时用 DISABLED，Config 不可达时如果已存在有效资源则继续真实业务状态；Docker Running 不等于 READY。Metric/Event/Diagnose 的通用查询字段与 Contracts 对齐。
-
-# 10. 共享领域对象设计
 
 ## 10.0 Storage 宽表协同边界
 
@@ -3381,6 +3331,109 @@ classDiagram
 Quantity、Unit、BusinessPoint、DeviceModel、PointTable 的当前持久化权威为 Configuration SQLite：`meta_quantity` / `meta_unit` 定义量纲与单位，`pt_business_point` / `pt_point` / `pt_member` / `pt_table` / 协议扩展表定义业务语义和协议地址，`dev_model` / `inst_device` 关联设备型号、Farm 及点表。Core 复用规范化领域类型和协议数据解码能力，不读取业务 YAML 版本目录，不创建独立候选配置仓库。
 
 **校验规则**：引用的 Quantity、Unit、BusinessPoint、DeviceModel、PointTable、协议和 Farm 身份必须存在；量纲与标准单位相容，scale 有限且非零，点表协议必须和设备协议一致。运行配置来自单次 Configuration 当前读取事务，历史语义身份由确定性内容寻址计算；任何后续修订不得以最新当前点表重解释旧记录。协议专有地址由第 7 章 Adapter 检查，不能因历史模板缺失而允许错误映射。
+
+## 10.8 通用基础服务与安全重连
+
+### 10.8.1 与横切能力的区分
+
+基础服务以**显式 API** 提供线程池、Watchdog、技术异常与公共数据转换。它们允许宿主主动调用，不必勉强包装为非侵入式拦截器。Core 不提供“统一业务调度器”，不管理具体采集任务或控制队列。
+
+### 10.8.2 线程池与资源生命周期
+
+`configure_default_thread_pool(max_workers)` 为事件循环安装共享默认 executor。约定：参数必须为正整数；同一事件循环重复使用相同配置为幂等；冲突配置报错；不为每台设备另建线程池；资源跟随事件循环正常关闭。应用入口负责决定容量，不允许运行时无约束热替换线程池。
+
+### 10.8.3 Watchdog 与重连
+
+#### 10.8.3.1 职责、输入与资源所有权
+
+`WatchdogUseCase` 是**显式调用的通用基础服务**，依赖宿主注入的异步 `health`、`close`、`connect`，以及可选的 `on_success`、`on_connected`、`on_unhealthy`、`on_healthy`。不持有协议 Connection，不保存测量值，不决策采集或控制任务，也不自动重发写入。`on_success` 用于宿主重建订阅、监听或其它连接关联资源；仅连接成功不代表这些资源已恢复。
+
+构造参数 `interval`、`health_timeout`、`connect_timeout` 均须为正值；`configure()` 可更新后续周期的这三个参数；`start()` 幂等启动周期 Task，`stop()` 取消周期 Task，`check_once()` 用于一次检测，`reconnect()` 用于显式单次受控重连。宿主可传 `lifecycle_lock` 与其他管理者共享连接生命周期互斥，避免 Watchdog 与手动断连/重连交错。
+
+#### 10.8.3.2 周期轮询、两次失败及重连
+
+Watchdog 的主流程为**每隔 `interval` 调用 `health()`；连续两次失败才进行一次 `close()` → `connect()`；随后继续轮询**。健康一次立即清零失败计数；失败包括超时、返回不健康或检查异常。退避只限制自动重连的发起，不停止健康轮询。
+
+```mermaid
+%%{init: {"flowchart": {"useMaxWidth": true}}}%%
+flowchart TD
+    A["start() 启动周期任务"] --> B["等待 interval"]
+    B --> C["health()，限制 health_timeout"]
+    C --> D{"健康？"}
+    D -->|是| E["连续失败数清零，复位退避"]
+    E --> B
+    D -->|否| F["连续失败数 +1"]
+    F --> G{"连续失败次数 ≥2？"}
+    G -->|否| B
+    G -->|是| H{"退避到期且仍启用？"}
+    H -->|否| B
+    H -->|是| I["获取重连/生命周期锁"]
+    I --> J["close()：收敛旧 Session"]
+    J --> K{"关闭完成？"}
+    K -->|否| L["记录故障并指数退避"]
+    K -->|是| M["connect()：创建新 Session"]
+    M --> N{"连接就绪？"}
+    N -->|否| L
+    N -->|是| O["清零失败数；通知宿主恢复推送"]
+    L --> B
+    O --> B
+```
+<p class="figure-caption">图 10-3 Watchdog 周期健康检查与两次失败后重连流程</p>
+
+<p class="table-caption">表 10-4 Watchdog 轮询与重连规则</p>
+
+| 行为 | 规则 |
+|---|---|
+| 轮询 | `start()` 后周期执行 `health()`，一次检查使用整体 `health_timeout` |
+| 触发 | 两次**连续**不健康才自动重连；健康检查成功清零失败数 |
+| 重连 | 严格先 `close()` 再 `connect()`；同一端点不允许并发重连 |
+| 退避 | 失败后按 `2、4、8、16 × interval` 指数退避，最高 16 倍；期间继续健康检查 |
+| 重连后 | 不调用 `update_point_table()`、不主动清除 Driver 的静态缓存；Driver `connect()` 自行确认连接相关资源 |
+| 恢复 | `on_success()` 可恢复宿主订阅/监听；回调失败只重试恢复，不因此重建已健康的连接 |
+| 停止 | `stop()` 停止后续健康轮询和自动重连，不等于关闭 Driver |
+
+本图表达主机理而非对象内部枚举状态；与 `WatchdogUseCase` 的连续失败计数、重连锁、代际检查、退避和待恢复回调对应。
+
+#### 10.8.3.3 重连资源收敛与回调规则
+
+主路径已经由图 10-3 给出，此处仅补充影响实现正确性的机制，不重复绘制第二张复杂时序图。
+
+1. `health()` 仅检查连接状态，不执行隐式重连；自动重连只在连续两次失败、退避到期并且 Watchdog 仍启用时触发。
+2. `_reconnect_lock` 保证同一 Watchdog 重连串行；宿主提供的 `lifecycle_lock` 用于与外部连接管理者互斥；`generation` 阻止过期健康检查发起旧代际重连。
+3. 先 `close()` 旧 Session、等待原生在途操作收敛，再 `connect()` 创建新 Session；两步分别受 `connect_timeout` 约束。超时不等于底层 I/O 已停止；无法确认资源释放时不得建立竞争性新连接。
+4. Watchdog **不调用 `update_point_table()`、不清理 Driver 静态寻址索引或 Modbus 读取计划缓存**。新 Session 建立时由 ADS Driver 自行重新确认 Symbol；Modbus、IEC104 可复用静态索引。
+5. `on_connected` 只通知连接就绪；`on_success` 用于宿主恢复 ADS Notification 或 IEC104 Listener 等推送资源。恢复失败保留待恢复回调，下个健康周期尝试恢复，不强迫重建健康连接；`_restore_lock` 防止重复执行。
+6. `stop()` 停止后续轮询与自动重连，但不等于关闭 Driver。Watchdog 不自动重发任何控制命令，尤其是 `UNKNOWN` 结果。
+
+自动重连失败时采用 `2、4、8、16 × interval` 的有界指数退避；健康检查继续执行，任一次健康结果可清零连续失败数与退避等级。宿主负责最终关闭 Driver 和释放长期资源。
+
+#### 10.8.3.4 协议差异与恢复边界
+
+<p class="table-caption">表 10-5 Watchdog 协议差异与恢复职责</p>
+
+| 协议 | `health()` | `close/connect` 需要收敛的资源 | `on_success` 可由宿主决定的恢复动作 |
+|---|---|---|---|
+| ADS | 读取 PLC `ADSSTATE_RUN` | 通知句柄、pyads 原生调用、Connection；进程级 AMS 资源另行管理 | 按新 Session 重建 Notification |
+| Modbus TCP | 读健康点；无可读点则不健康 | 活跃 Modbus Task、TCP Client | 恢复业务侧采集任务，不重放未知写入 |
+| IEC104 | 被动检查 STARTDT 连接及 Listener 状态 | 发送/接收任务、待读写 Future、Listener、Connection | 重新建立本地 Listener；必要时由业务显式召唤 |
+
+### 10.8.4 公共异常与技术转换
+
+公开异常必须能表达配置错误、协议能力不支持、通信失败等技术类别。Contracts RPC 标量编解码器只负责可逆类型转换及数据边界检查，不引入业务控制状态机。业务模块自行定义权限、重试与业务错误映射；不得将协议未知结果改写为业务确认失败。
+
+### 10.8.5 RPC 公共标量编解码的归属
+
+`encode_scalar()/decode_scalar()` 由 `src/contracts/scalar_codec.py` 唯一提供，Core 不包含 RPC 编解码或生成绑定，旧 Core RPC 包不得重新引入。标量编码拒绝非有限浮点，必须区分 `ScalarValue.kind` 的存在性并校验 64 位整数范围。任何改动须以 Contracts 独立语义测试和调用方测试为准。
+
+Core 自身负责 Python 通用领域数值与校验，Contracts 负责将这些值编码为正式线协议。各业务模块的 `infrastructure/grpc/` 负责业务适配、鉴权与 gRPC Status；Contracts 不提供业务 Servicer。相关验证必须覆盖 `false/0/""/bytes`、未设置的 `oneof`、NaN/Infinity、符号与 64 位整数上下界，并更新全部受影响测试，不保留旧路径的转发代理。
+
+
+### 10.8.6 现行约束：Common Info / Status
+
+`GetServiceInfo`：service_id、process_role、software_version、contract_version、started_at、runtime_instance_id；启动/Reload 前后保持进程身份一致。运行实例 UUID 是进程身份，不能误当成 `inst_device.id`。
+
+`GetServiceStatus`：health、runtime_state STARTING/READY/DEGRADED/DISABLED/FAILED/STOPPING、实际启用 Task 所依赖的 dependencies、observed_at、当前生效的 config_revision/config_hash/config_loaded_at、last_reload_result/message。服务 enabled=false 但 Common 可达时用 DISABLED，Config 不可达时如果已存在有效资源则继续真实业务状态；Docker Running 不等于 READY。Metric/Event/Diagnose 的通用查询字段与 Contracts 对齐。
+
 
 # 11. 通信链路诊断设计
 
