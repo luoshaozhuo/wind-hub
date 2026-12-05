@@ -1437,8 +1437,8 @@ UC-01 的上游更新及租约 gRPC 以现行 Proto 为权威；验收须通过�
 | UC-03 | 指令写入监听并转发实际控制 | UR-02、UR-03 |
 | UC-04 | 查询网关实例、变量与运行状态 | UR-04 |
 | UC-05 | 获取、推送并应用网关配置 | UR-04、UR-05 |
-| UC-06 | 诊断 Gateway 数据、协议和控制链路 | UR-04、UR-04 |
-| UC-07 | 查看网关运行指标 | UR-04、UR-04 |
+| UC-06 | 诊断 Gateway 数据、协议和控制链路 | UR-04 |
+| UC-07 | 查看网关运行指标 | UR-04 |
 | UC-08 | 管理网关实例生命周期及故障恢复 | UR-02、UR-03、UR-05 |
 
 ## 4.2 归并业务目标、细化场景及异常覆盖
@@ -1654,7 +1654,7 @@ flowchart TD
 | 前置条件 | 指定诊断目标、阶段和期限，拥有诊断权限 |
 | 主要异常 | 阶段超时、Server 不可达、映射错误、证据不足、Commander 失联、权限拒绝 |
 | 后置条件 | 返回逐阶段状态和证据，无法证实的阶段标为 UNKNOWN/PARTIAL；不向真实 PLC 下发诊断控制 |
-| 关联需求 | UR-04、UR-04 |
+| 关联需求 | UR-04 |
 | UC-06-S01 主流程 | 分阶段诊断数据注入、协议服务、控制映射可达性 |
 | UC-06-S02 关键边界 | 仅部分阶段可诊断、无有效历史证据、检查范围为空 |
 | UC-06-S03 异常与恢复 | 阶段超时、权限拒绝、Endpoint 中断、Commander 不可达 |
@@ -1686,7 +1686,7 @@ flowchart TD
 | 前置条件 | 指定有效作用域、统计窗口并具备查询权限 |
 | 主要异常 | 无样本、统计重置、非法时间窗口、权限拒绝、数据采集故障 |
 | 后置条件 | 返回数值、单位、窗口、观测时间与缺测说明；不虚构无样本 P99 |
-| 关联需求 | UR-04、UR-04 |
+| 关联需求 | UR-04 |
 | UC-07-S01 主流程 | 查询瞬时量、累计量、窗口指标及其采样时间 |
 | UC-07-S02 关键边界 | 空统计窗口、分页/容量上限、重启导致计数重置 |
 | UC-07-S03 异常与恢复 | 统计采集失败、窗口非法、无权限、连接断开 |
@@ -2315,12 +2315,12 @@ Gateway 需要通过真实独立进程、真实 gRPC 与工业协议端点验证
 | UR-04、UR-05 | UC-05-S01 | 11.2～11.3 | `test_grpc_gateways.py / test_config_snapshots.py` | `module` | `functional` | `normal` | Configuration 当前配置提交、CLI 显式 Reload；验证实际设备映射及运行结果；验证相应协议／gRPC 对外结果及副作用 |
 | UR-04、UR-05 | UC-05-S02 | 11.2～11.3 | `test_grpc_gateways.py / test_config_snapshots.py` | `module` | `functional` | `exception` | 非默认设备实例及点表引用、协议无写回调、Endpoint 静态参数变化及在途 I/O 隔离；验证相应协议／gRPC 对外结果及副作用 |
 | UR-04、UR-05 | UC-05-S03 | 11.2～11.3 | `test_grpc_gateways.py / test_config_snapshots.py` | `module` | `reliability` | `exception` | 配置关联对象缺失、不可用设备、无效协议映射、Configuration 断联或安全切换失败、在途事件持有旧映射快照；验证相应协议／gRPC 对外结果及副作用 |
-| UR-04、UR-04 | UC-06-S01 | 13.1 | `test_grpc_gateways.py / test_config_snapshots.py` | `module` | `reliability` | `normal` | 分阶段诊断数据注入、协议服务、控制映射可达性；验证相应协议／gRPC 对外结果及副作用 |
-| UR-04、UR-04 | UC-06-S02 | 13.1 | `test_grpc_gateways.py / test_config_snapshots.py` | `module` | `reliability` | `exception` | 仅部分阶段可诊断、无有效历史证据、检查范围为空；验证相应协议／gRPC 对外结果及副作用 |
-| UR-04、UR-04 | UC-06-S03 | 13.1 | `test_grpc_gateways.py / test_config_snapshots.py` | `module` | `reliability` | `exception` | 阶段超时、权限拒绝、Endpoint 中断、Commander 不可达；验证相应协议／gRPC 对外结果及副作用 |
-| UR-04、UR-04 | UC-07-S01 | 13.1 | `test_grpc_gateways.py / test_config_snapshots.py` | `module` | `observability` | `normal` | 查询瞬时量、累计量、窗口指标及其采样时间；验证相应协议／gRPC 对外结果及副作用 |
-| UR-04、UR-04 | UC-07-S02 | 13.1 | `test_grpc_gateways.py / test_config_snapshots.py` | `module` | `observability` | `exception` | 空统计窗口、分页/容量上限、重启导致计数重置；验证相应协议／gRPC 对外结果及副作用 |
-| UR-04、UR-04 | UC-07-S03 | 13.1 | `test_grpc_gateways.py / test_config_snapshots.py` | `module` | `observability` | `exception` | 统计采集失败、窗口非法、无权限、连接断开；验证相应协议／gRPC 对外结果及副作用 |
+| UR-04 | UC-06-S01 | 13.1 | `test_grpc_gateways.py / test_config_snapshots.py` | `module` | `reliability` | `normal` | 分阶段诊断数据注入、协议服务、控制映射可达性；验证相应协议／gRPC 对外结果及副作用 |
+| UR-04 | UC-06-S02 | 13.1 | `test_grpc_gateways.py / test_config_snapshots.py` | `module` | `reliability` | `exception` | 仅部分阶段可诊断、无有效历史证据、检查范围为空；验证相应协议／gRPC 对外结果及副作用 |
+| UR-04 | UC-06-S03 | 13.1 | `test_grpc_gateways.py / test_config_snapshots.py` | `module` | `reliability` | `exception` | 阶段超时、权限拒绝、Endpoint 中断、Commander 不可达；验证相应协议／gRPC 对外结果及副作用 |
+| UR-04 | UC-07-S01 | 13.1 | `test_grpc_gateways.py / test_config_snapshots.py` | `module` | `observability` | `normal` | 查询瞬时量、累计量、窗口指标及其采样时间；验证相应协议／gRPC 对外结果及副作用 |
+| UR-04 | UC-07-S02 | 13.1 | `test_grpc_gateways.py / test_config_snapshots.py` | `module` | `observability` | `exception` | 空统计窗口、分页/容量上限、重启导致计数重置；验证相应协议／gRPC 对外结果及副作用 |
+| UR-04 | UC-07-S03 | 13.1 | `test_grpc_gateways.py / test_config_snapshots.py` | `module` | `observability` | `exception` | 统计采集失败、窗口非法、无权限、连接断开；验证相应协议／gRPC 对外结果及副作用 |
 | UR-02、UR-03、UR-05 | UC-08-S01 | 6.2、10.2、12 | `test_process_lifecycle.py / test_watchdog_recovery.py` | `module` | `functional` | `normal` | 正常启动、就绪、停止及重启；验证相应协议／gRPC 对外结果及副作用 |
 | UR-02、UR-03、UR-05 | UC-08-S02 | 6.2、10.2、12 | `test_process_lifecycle.py / test_watchdog_recovery.py` | `module` | `functional` | `exception` | 多 Server 实例、部分 Endpoint 故障、在途事件持有旧映射；验证相应协议／gRPC 对外结果及副作用 |
 | UR-02、UR-03、UR-05 | UC-08-S03 | 6.2、10.2、12 | `test_process_lifecycle.py / test_watchdog_recovery.py` | `module` | `reliability` | `exception` | 监听失败、端口冲突、异常退出及转发丢失边界、UNKNOWN 防重发；验证相应协议／gRPC 对外结果及副作用 |
