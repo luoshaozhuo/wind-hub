@@ -181,47 +181,11 @@ pre code {
   - 3.2 分类需求
   - 3.3 原始需求详细定义
     - 3.3.1 UR-01 启动与场站建库
-      - 3.3.1.1 基本信息与触发方式
-      - 3.3.1.2 业务流程
-      - 3.3.1.3 业务规则
-      - 3.3.1.4 关键约束
-      - 3.3.1.5 可配置参数
-      - 3.3.1.6 异常及处理
     - 3.3.2 UR-02 设备行与历史版本
-      - 3.3.2.1 基本信息与触发方式
-      - 3.3.2.2 业务流程
-      - 3.3.2.3 业务规则
-      - 3.3.2.4 关键约束
-      - 3.3.2.5 可配置参数
-      - 3.3.2.6 异常及处理
     - 3.3.3 UR-03 可靠批写与恢复
-      - 3.3.3.1 基本信息与触发方式
-      - 3.3.3.2 业务流程
-      - 3.3.3.3 业务规则
-      - 3.3.3.4 关键约束
-      - 3.3.3.5 可配置参数
-      - 3.3.3.6 异常及处理
     - 3.3.4 UR-04 历史查询和导出
-      - 3.3.4.1 基本信息与触发方式
-      - 3.3.4.2 业务流程
-      - 3.3.4.3 业务规则
-      - 3.3.4.4 关键约束
-      - 3.3.4.5 可配置参数
-      - 3.3.4.6 异常及处理
     - 3.3.5 UR-05 配置生效与备份恢复
-      - 3.3.5.1 基本信息与触发方式
-      - 3.3.5.2 业务流程
-      - 3.3.5.3 业务规则
-      - 3.3.5.4 关键约束
-      - 3.3.5.5 可配置参数
-      - 3.3.5.6 异常及处理
     - 3.3.6 UR-06 观测与容量
-      - 3.3.6.1 基本信息与触发方式
-      - 3.3.6.2 业务流程
-      - 3.3.6.3 业务规则
-      - 3.3.6.4 关键约束
-      - 3.3.6.5 可配置参数
-      - 3.3.6.6 异常及处理
   - 3.4 现行约束：软件需求
     - 3.4.1 全容器化与配置生命周期
     - 3.4.2 通用管理契约
@@ -238,6 +202,7 @@ pre code {
   - 9.2 查询接口
   - 9.2.1 StorageService 现行九项 RPC
   - 9.3 现行接口与 Common v1_0
+  - 9.4 专用 Proto 完整字段基线与目标差异
 - 10. 核心技术与数据契约
   - 10.1 数据库及版本化宽表
   - 10.2 Schema 生成与类型
@@ -1112,6 +1077,41 @@ QueryAggregates 支持 COUNT/MIN/MAX/AVG 与窗口；默认原生聚合仅在语
 正式 Storage gRPC 保留分页、质量/时间/记录等级过滤、范围查询、聚合 COUNT/MIN/MAX/AVG、导出/查询；请求需限制数据范围和容量。重放时不得读取失效的旧聚合快照。
 
 通用 RPC 严格遵循 Contracts：Common.GetServiceInfo、GetServiceStatus、GetCapabilities、GetMetrics、GetEvents、Diagnose，以及单独的 Common.ReloadConfig；这两个 gRPC Service 与 Configuration 的查询/CRUD 入口相互独立，避免把资源配置维护放入业务协议。
+
+## 9.4 专用 Proto 完整字段基线与目标差异
+
+以下逐字段记录工作分支现行 `src/contracts/storage_service.proto` 的线协议基线，采用“字段号:类型 字段名”的形式；`repeated`、`optional`、`oneof` 保持原线协议语义。**字段未在本轮修改 Proto，且现行线协议不自动覆盖冻结的目标设计。** 本表替代对旧 Contracts 独立设计书中这些消息结构的依赖。
+
+| 消息名 | 现行字段号、类型及标识 |
+|---|---|
+| `StorageValue` | `1: sint64 value_i64 (oneof value)`；`2: uint64 value_u64 (oneof value)`；`3: double value_f64 (oneof value)`；`4: bool value_bool (oneof value)`；`5: string value_text (oneof value)`；`6: bytes payload_bytes (oneof value)` |
+| `StorageFilter` | `1: string wind_farm_id`；`2: string device_type`；`3: repeated string device_ids`；`4: string point_table_id`；`5: StorageDataLevel data_level`；`6: repeated string point_ids`；`7: google.protobuf.Timestamp start_time`；`8: google.protobuf.Timestamp end_time`；`9: repeated StorageQuality qualities`；`10: optional string schema_fingerprint` |
+| `StorageColumn` | `1: string point_id`；`2: string business_point_id`；`3: string unit`；`4: string data_type`；`5: string physical_name` |
+| `StorageWideRow` | `1: google.protobuf.Timestamp sample_time`；`2: repeated StorageValue values`；`3: bytes quality` |
+| `StorageGroup` | `1: string wind_farm_id`；`2: string device_id`；`3: string device_type`；`4: string point_table_id`；`5: StorageDataLevel data_level`；`6: string schema_fingerprint`；`7: repeated StorageColumn columns`；`8: repeated StorageWideRow rows` |
+| `QuerySamplesRequest` | `1: StorageFilter filter`；`2: uint32 page_size`；`3: string page_token` |
+| `QuerySamplesResponse` | `1: repeated StorageGroup groups`；`2: string next_page_token`；`3: bool complete` |
+| `QueryAggregatesRequest` | `1: StorageFilter filter`；`2: StorageAggregation aggregation`；`3: uint64 window_ms`；`4: uint32 page_size`；`5: string page_token` |
+| `StorageAggregate` | `1: google.protobuf.Timestamp window_start`；`2: google.protobuf.Timestamp window_end`；`3: string wind_farm_id`；`4: string device_id`；`5: string point_table_id`；`6: StorageDataLevel data_level`；`7: string schema_fingerprint`；`8: StorageColumn column`；`9: uint64 good_count`；`10: uint64 missing_count`；`11: uint64 valid_count`；`12: StorageValue result` |
+| `QueryAggregatesResponse` | `1: repeated StorageAggregate items`；`2: string next_page_token`；`3: bool complete` |
+| `CreateExportRequest` | `1: string request_id`；`2: StorageFilter filter`；`3: string export_format` |
+| `CreateBackupRequest` | `1: string request_id`；`2: string wind_farm_id` |
+| `StorageTask` | `1: string task_id`；`2: StorageTaskState state`；`3: google.protobuf.Timestamp created_at`；`4: google.protobuf.Timestamp finished_at`；`5: string artifact_id`；`6: uint64 size_bytes`；`7: string sha256`；`8: string error_code`；`9: string message`；`10: string artifact_path`；`11: bool integrity_verified` |
+| `GetStorageTaskRequest` | `1: string task_id` |
+| `GetStorageStatsRequest` | `1: string wind_farm_id` |
+| `PartitionProgress` | `1: string topic`；`2: int32 partition`；`3: int64 committed_next_offset`；`4: int64 last_confirmed_offset`；`5: uint64 lag`；`6: string block_reason`；`7: optional int64 blocked_offset`；`8: string assignment_epoch` |
+| `GetStorageStatsResponse` | `1: repeated PartitionProgress partitions`；`2: uint64 persisted_points_total`；`3: uint64 write_unknown_total`；`4: uint64 schema_conflicts_total`；`5: uint32 active_queries`；`6: uint32 active_exports`；`7: uint32 active_backups`；`8: string service_state`；`9: uint64 persisted_rows_total`；`10: uint64 confirmed_records_total`；`11: uint64 buffer_rows`；`12: uint64 buffer_bytes`；`13: bool replay_in_progress` |
+| `ListBlockedPartitionsRequest` | `1: uint32 page_size`；`2: string page_token` |
+| `ListBlockedPartitionsResponse` | `1: repeated PartitionProgress items`；`2: string next_page_token`；`3: bool complete` |
+| `RetryBlockedPartitionRequest` | `1: string request_id`；`2: string topic`；`3: int32 partition`；`4: int64 expected_blocked_offset` |
+| `RetryBlockedPartitionResponse` | `1: bool accepted`；`2: string result` |
+
+| 枚举名 | 现行数值映射 |
+|---|---|
+| `StorageDataLevel` | `STORAGE_DATA_LEVEL_UNSPECIFIED=0`；`STORAGE_DATA_LEVEL_RAW=1`；`STORAGE_DATA_LEVEL_PROTOCOL=2`；`STORAGE_DATA_LEVEL_BUSINESS=3` |
+| `StorageQuality` | `STORAGE_QUALITY_NOT_COLLECTED=0`；`STORAGE_QUALITY_GOOD=1`；`STORAGE_QUALITY_BAD=2`；`STORAGE_QUALITY_UNCERTAIN=3` |
+| `StorageAggregation` | `STORAGE_AGGREGATION_UNSPECIFIED=0`；`STORAGE_AGGREGATION_COUNT=1`；`STORAGE_AGGREGATION_MIN=2`；`STORAGE_AGGREGATION_MAX=3`；`STORAGE_AGGREGATION_AVG=4` |
+| `StorageTaskState` | `STORAGE_TASK_STATE_UNSPECIFIED=0`；`STORAGE_TASK_STATE_QUEUED=1`；`STORAGE_TASK_STATE_RUNNING=2`；`STORAGE_TASK_STATE_SUCCEEDED=3`；`STORAGE_TASK_STATE_FAILED=4`；`STORAGE_TASK_STATE_INTERRUPTED=5` |
 
 # 10. 核心技术与数据契约
 
