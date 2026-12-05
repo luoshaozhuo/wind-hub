@@ -1889,7 +1889,7 @@ Gateway Server 监听端点必须来自专属 Service 配置，公共设备 Endp
 
 EnergyManager 的控制指令必须通过 Commander 和 Gateway 的已授权链路，不得绕过 Commander 的 Fencing、幂等与执行状态裁决。G2 向 Data Generator 返回协议执行结果时，不得冒充物理功率目标已经达到。
 
-以现行 `src/contracts/common.proto`、`industrial_gateway.proto` 和 `service_config_control.proto` 为唯一网关入站协议基准：CommonService 6 项、IndustrialGatewayService 10 项、ReloadConfig 1 项，共 17 项 Unary RPC。执行类 RPC 的真实结果仍须通过独立联调证据判定。
+目标接口以 `src/contracts/common.proto` 的 **八项** CommonService RPC 和 `src/contracts/industrial_gateway.proto` 的专用 RPC 为准；`service_config_control.proto` 仅为历史实现核查对象，不再作为独立目标 Service。接口总数需在 Proto 与实际注册行为核验后确定，不延续旧版 6+10+1 的错误口径。执行类 RPC 的真实结果仍须通过独立联调证据判定。
 
 ## 9.1 CommonService 入站全集（以 Common v1_0 为准）
 
@@ -1903,6 +1903,8 @@ EnergyManager 的控制指令必须通过 Commander 和 Gateway 的已授权链�
 | GetMetrics | `GetMetricsRequest` → `GetMetricsResponse` | 已定义指标快照 |
 | GetEvents | `GetEventsRequest` → `GetEventsResponse` | 运行事件查询 |
 | Diagnose | `DiagnoseRequest` → `DiagnoseResponse` | 安全只读诊断 |
+| GetConfig | `Empty` → `GetConfigResponse` | 查询实际生效的 Gateway 实例、协议和点位映射配置及修订摘要；不返回候选配置 |
+| ReloadConfig | `ReloadConfigRequest` → `ReloadConfigResponse` | 校验新配置，安全切换监听及映射；失败保持旧配置，无法热切换时返回 `RELOAD_RESTART_REQUIRED` |
 
 ## 9.2 IndustrialGatewayService 入站全集
 
