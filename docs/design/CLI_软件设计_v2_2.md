@@ -1,6 +1,6 @@
 <h1 class="title">CLI 软件设计</h1>
 
-<p class="subtitle">v2_1 · 20261205 · CLI 软件设计</p>
+<p class="subtitle">v2_2 · 20261205 · CLI 软件设计</p>
 
 <style>
 body {
@@ -180,82 +180,16 @@ pre code {
   - 3.1 原始需求
     - 3.1.1 原始需求总表
     - 3.1.2 UR-01 命令交互与执行
-      - 3.1.2.1 基本信息与触发方式
-      - 3.1.2.2 业务流程
-      - 3.1.2.3 业务规则
-      - 3.1.2.4 关键约束
-      - 3.1.2.5 可配置参数
-      - 3.1.2.6 异常及处理
     - 3.1.3 UR-02 服务进程生命周期管理
-      - 3.1.3.1 基本信息与触发方式
-      - 3.1.3.2 业务流程
-      - 3.1.3.3 业务规则
-      - 3.1.3.4 关键约束
-      - 3.1.3.5 可配置参数
-      - 3.1.3.6 异常及处理
     - 3.1.4 UR-03 服务状态与能力查询
-      - 3.1.4.1 基本信息与触发方式
-      - 3.1.4.2 业务流程
-      - 3.1.4.3 业务规则
-      - 3.1.4.4 关键约束
-      - 3.1.4.5 可配置参数
-      - 3.1.4.6 异常及处理
     - 3.1.5 UR-04 维护当前 Configuration 配置资源
-      - 3.1.5.1 基本信息与触发方式
-      - 3.1.5.2 业务流程
-      - 3.1.5.3 业务规则
-      - 3.1.5.4 关键约束
-      - 3.1.5.5 可配置参数
-      - 3.1.5.6 异常及处理
     - 3.1.6 UR-05 数据库检查、导出和恢复
-      - 3.1.6.1 基本信息与触发方式
-      - 3.1.6.2 业务流程
-      - 3.1.6.3 业务规则
-      - 3.1.6.4 关键约束
-      - 3.1.6.5 可配置参数
-      - 3.1.6.6 异常及处理
     - 3.1.7 UR-06 业务对象查询与管理
-      - 3.1.7.1 基本信息与触发方式
-      - 3.1.7.2 业务流程
-      - 3.1.7.3 业务规则
-      - 3.1.7.4 关键约束
-      - 3.1.7.5 可配置参数
-      - 3.1.7.6 异常及处理
     - 3.1.8 UR-07 跨模块数据与运行状态监视
-      - 3.1.8.1 基本信息与触发方式
-      - 3.1.8.2 业务流程
-      - 3.1.8.3 业务规则
-      - 3.1.8.4 关键约束
-      - 3.1.8.5 可配置参数
-      - 3.1.8.6 异常及处理
     - 3.1.9 UR-08 调用远程 Service 诊断能力
-      - 3.1.9.1 基本信息与触发方式
-      - 3.1.9.2 业务流程
-      - 3.1.9.3 业务规则
-      - 3.1.9.4 关键约束
-      - 3.1.9.5 可配置参数
-      - 3.1.9.6 异常及处理
     - 3.1.10 UR-09 跨模块业务控制与授权写入
-      - 3.1.10.1 基本信息与触发方式
-      - 3.1.10.2 业务流程
-      - 3.1.10.3 业务规则
-      - 3.1.10.4 关键约束
-      - 3.1.10.5 可配置参数
-      - 3.1.10.6 异常及处理
     - 3.1.11 UR-10 CLI 本地网络探测
-      - 3.1.11.1 基本信息与触发方式
-      - 3.1.11.2 业务流程
-      - 3.1.11.3 业务规则
-      - 3.1.11.4 关键约束
-      - 3.1.11.5 可配置参数
-      - 3.1.11.6 异常及处理
     - 3.1.12 UR-11 运行指标与事件查询
-      - 3.1.12.1 基本信息与触发方式
-      - 3.1.12.2 业务流程
-      - 3.1.12.3 业务规则
-      - 3.1.12.4 关键约束
-      - 3.1.12.5 可配置参数
-      - 3.1.12.6 异常及处理
   - 3.2 分类需求
     - 3.2.1 功能需求
     - 3.2.2 性能需求
@@ -266,22 +200,24 @@ pre code {
   - 3.4 现行约束：CLI 角色和操作需求
 - 4. 用例视图
   - 4.1 系统上下文
-  - 4.2 UC-01 启动 Shell 并执行命令
-  - 4.3 UC-02 管理容器或 Linux 服务进程
-  - 4.4 UC-03 查询服务身份、健康与能力
-  - 4.5 UC-04 维护 Configuration 当前配置
-  - 4.6 UC-05 检查、导出和恢复 Configuration 数据库
-  - 4.7 UC-06 查询 Collector 设备、测点与采集任务
-  - 4.8 UC-07 控制 Collector 采集任务
-  - 4.9 UC-08 跨模块实时值与运行状态监视
-  - 4.10 UC-09 查询并控制 Sink Delivery
-  - 4.11 UC-10 查询和控制 Industrial Gateway
-  - 4.12 UC-11 查询与控制 Data Generator
-  - 4.13 UC-12 诊断单个 Service 的链路
-  - 4.14 UC-13 诊断跨服务数据链路
-  - 4.15 UC-14 经 Commander 现场写入与查询结果
-  - 4.16 UC-15 执行三种本地网络探测
-  - 4.17 UC-16 查看运行指标、事件与发布情况
+  - 4.3 具体业务操作场景（原16条活动流程均保留）
+    - 4.3.1 CLI-SC-001 启动 Shell 并执行命令
+    - 4.3.2 CLI-SC-002 管理容器或 Linux 服务进程
+    - 4.3.3 CLI-SC-003 查询服务身份、健康与能力
+    - 4.3.4 CLI-SC-004 维护 Configuration 当前配置
+    - 4.3.5 CLI-SC-005 检查、导出和恢复 Configuration 数据库
+    - 4.3.6 CLI-SC-006 查询 Collector 设备、测点与采集任务
+    - 4.3.7 CLI-SC-007 控制 Collector 采集任务
+    - 4.3.8 CLI-SC-008 跨模块实时值与运行状态监视
+    - 4.3.9 CLI-SC-009 查询并控制 Sink Delivery
+    - 4.3.10 CLI-SC-010 查询和控制 Industrial Gateway
+    - 4.3.11 CLI-SC-011 查询与控制 Data Generator
+    - 4.3.12 CLI-SC-012 诊断单个 Service 的链路
+    - 4.3.13 CLI-SC-013 诊断跨服务数据链路
+    - 4.3.14 CLI-SC-014 经 Commander 现场写入与查询结果
+    - 4.3.15 CLI-SC-015 执行三种本地网络探测
+    - 4.3.16 CLI-SC-016 查看运行指标、事件与发布情况
+    - 4.3.17 CLI-SC-017 通过冻结接口管理 EnergyManager
 - 5. 逻辑视图
   - 5.1 组件职责与依赖
   - 5.2 关键数据与状态模型
@@ -297,8 +233,7 @@ pre code {
 - 8. 物理视图（部署视图）
   - 8.1 现行约束：统一 Docker/Compose 拓扑
   - 8.2 现行约束：业务部署选择与一键启动
-- 9. CLI 客户端接口适配设计
-  - 9.0 Storage 宽表查询接口与参数
+- 9. 对外接口与通信契约
   - 9.1 客户端通信与边界
   - 9.2 RPC 调用映射
   - 9.2.1 五模块读写能力与限制
@@ -308,7 +243,8 @@ pre code {
   - 9.5.1 CLI 对 Commander / Contracts 的操作边界
   - 9.6 冻结接口与客户端行为（规范性）
   - 9.7 EnergyManager 管理与业务控制接口
-- 10. 交互式命令与终端呈现设计
+  - 9.8 核心命令到 RPC 的参数及完成语义
+- 10. 专题技术设计
   - 10.1 交互式 Shell 约定
   - 10.2 命令树及参数规范
   - 10.3 启动、服务状态与生命周期输出
@@ -325,8 +261,6 @@ pre code {
   - 10.12 仿真变量目录与运行时更新命令
     - 10.12.1 错误与验收
     - 10.12.2 CLI 专属配置
-  - 10.13 现行约束：CLI 运行模式和引导
-  - 10.14 现行约束：命令语法与输出
 - 11. CLI 自身配置与运行参数
   - 11.1 CLI 自身引导与当前配置来源
   - 11.2 CLI 配置示例（目标字段）
@@ -902,8 +836,8 @@ CLI 是 wind-hub 的统一管理、控制、调试和诊断客户端。其业务
 
 | 异常 ID | 类型 | 触发条件 | 处置及业务影响 | 恢复条件 | 对应 UC |
 |---|---|---|---|---|---|
-| CLI-UR01-E01 | 输入/权限 | 未知命令或必需参数缺失 | 打印明确用法与失败退出码 | 使用合法命令 | 第4章相关 UC |
-| CLI-UR01-E02 | 执行/通信 | RPC 超时、调用中断或外部管理动作状态不确定 | 报告 UNKNOWN/错误，按所属 Service 查询真实结果，不盲目重发产生副作用的请求 | 有可信结果且操作条件满足 | 第4章异常恢复 |
+| CLI-UR01-E01 | 输入/权限 | 未知命令或必需参数缺失 | 打印明确用法与失败退出码 | 使用合法命令 | `CLI-SC-001-E01` |
+| CLI-UR01-E02 | 执行/通信 | RPC 超时、调用中断或外部管理动作状态不确定 | 报告 UNKNOWN/错误，按所属 Service 查询真实结果，不盲目重发产生副作用的请求 | 有可信结果且操作条件满足 | `CLI-SC-001-E02` |
 
 ### 3.1.3 UR-02 服务进程生命周期管理
 
@@ -943,8 +877,8 @@ Service/Compose 目标与启停策略由本机部署设置及显式命令决定�
 
 | 异常 ID | 类型 | 触发条件 | 处置及业务影响 | 恢复条件 | 对应 UC |
 |---|---|---|---|---|---|
-| CLI-UR02-E01 | 输入/权限 | 进程管理器不可达或目标不存在 | 报告 OS 操作失败，不伪报业务 READY | 管理器/目标恢复 | 第4章相关 UC |
-| CLI-UR02-E02 | 执行/通信 | RPC 超时、调用中断或外部管理动作状态不确定 | 报告 UNKNOWN/错误，按所属 Service 查询真实结果，不盲目重发产生副作用的请求 | 有可信结果且操作条件满足 | 第4章异常恢复 |
+| CLI-UR02-E01 | 输入/权限 | 进程管理器不可达或目标不存在 | 报告 OS 操作失败，不伪报业务 READY | 管理器/目标恢复 | `CLI-SC-002-E01` |
+| CLI-UR02-E02 | 执行/通信 | RPC 超时、调用中断或外部管理动作状态不确定 | 报告 UNKNOWN/错误，按所属 Service 查询真实结果，不盲目重发产生副作用的请求 | 有可信结果且操作条件满足 | `CLI-SC-002-E02` |
 
 ### 3.1.4 UR-03 服务状态与能力查询
 
@@ -984,8 +918,8 @@ Service/Compose 目标与启停策略由本机部署设置及显式命令决定�
 
 | 异常 ID | 类型 | 触发条件 | 处置及业务影响 | 恢复条件 | 对应 UC |
 |---|---|---|---|---|---|
-| CLI-UR03-E01 | 输入/权限 | 服务不可达或未实现方法 | 报告 UNAVAILABLE/UNIMPLEMENTED，不伪造状态 | 服务与接口可用 | 第4章相关 UC |
-| CLI-UR03-E02 | 执行/通信 | RPC 超时、调用中断或外部管理动作状态不确定 | 报告 UNKNOWN/错误，按所属 Service 查询真实结果，不盲目重发产生副作用的请求 | 有可信结果且操作条件满足 | 第4章异常恢复 |
+| CLI-UR03-E01 | 输入/权限 | 服务不可达或未实现方法 | 报告 UNAVAILABLE/UNIMPLEMENTED，不伪造状态 | 服务与接口可用 | `CLI-SC-003-E01` |
+| CLI-UR03-E02 | 执行/通信 | RPC 超时、调用中断或外部管理动作状态不确定 | 报告 UNKNOWN/错误，按所属 Service 查询真实结果，不盲目重发产生副作用的请求 | 有可信结果且操作条件满足 | `CLI-SC-003-E02` |
 
 ### 3.1.5 UR-04 维护当前 Configuration 配置资源
 
@@ -1024,8 +958,8 @@ Service/Compose 目标与启停策略由本机部署设置及显式命令决定�
 
 | 异常 ID | 类型 | 触发条件 | 处置及业务影响 | 恢复条件 | 对应 UC |
 |---|---|---|---|---|---|
-| CLI-UR04-E01 | 输入/权限 | 未授权或修订冲突 | 拒绝变更，不能无条件重写当前配置 | 授权并重新读取修订 | 第4章相关 UC |
-| CLI-UR04-E02 | 执行/通信 | RPC 超时、调用中断或外部管理动作状态不确定 | 报告 UNKNOWN/错误，按所属 Service 查询真实结果，不盲目重发产生副作用的请求 | 有可信结果且操作条件满足 | 第4章异常恢复 |
+| CLI-UR04-E01 | 输入/权限 | 未授权或修订冲突 | 拒绝变更，不能无条件重写当前配置 | 授权并重新读取修订 | `CLI-SC-004-E01` |
+| CLI-UR04-E02 | 执行/通信 | RPC 超时、调用中断或外部管理动作状态不确定 | 报告 UNKNOWN/错误，按所属 Service 查询真实结果，不盲目重发产生副作用的请求 | 有可信结果且操作条件满足 | `CLI-SC-004-E02` |
 
 ### 3.1.6 UR-05 数据库检查、导出和恢复
 
@@ -1064,8 +998,8 @@ Service/Compose 目标与启停策略由本机部署设置及显式命令决定�
 
 | 异常 ID | 类型 | 触发条件 | 处置及业务影响 | 恢复条件 | 对应 UC |
 |---|---|---|---|---|---|
-| CLI-UR05-E01 | 输入/权限 | 恢复文件不合法或缺少确认 | 拒绝恢复、不触及在线数据库 | 合法文件与明确确认 | 第4章相关 UC |
-| CLI-UR05-E02 | 执行/通信 | RPC 超时、调用中断或外部管理动作状态不确定 | 报告 UNKNOWN/错误，按所属 Service 查询真实结果，不盲目重发产生副作用的请求 | 有可信结果且操作条件满足 | 第4章异常恢复 |
+| CLI-UR05-E01 | 输入/权限 | 恢复文件不合法或缺少确认 | 拒绝恢复、不触及在线数据库 | 合法文件与明确确认 | `CLI-SC-005-E01` |
+| CLI-UR05-E02 | 执行/通信 | RPC 超时、调用中断或外部管理动作状态不确定 | 报告 UNKNOWN/错误，按所属 Service 查询真实结果，不盲目重发产生副作用的请求 | 有可信结果且操作条件满足 | `CLI-SC-005-E02` |
 
 ### 3.1.7 UR-06 业务对象查询与管理
 
@@ -1105,8 +1039,8 @@ Service/Compose 目标与启停策略由本机部署设置及显式命令决定�
 
 | 异常 ID | 类型 | 触发条件 | 处置及业务影响 | 恢复条件 | 对应 UC |
 |---|---|---|---|---|---|
-| CLI-UR06-E01 | 输入/权限 | 目标对象不存在或字段非法 | 拒绝执行，保留权威业务状态 | 目标合法 | 第4章相关 UC |
-| CLI-UR06-E02 | 执行/通信 | RPC 超时、调用中断或外部管理动作状态不确定 | 报告 UNKNOWN/错误，按所属 Service 查询真实结果，不盲目重发产生副作用的请求 | 有可信结果且操作条件满足 | 第4章异常恢复 |
+| CLI-UR06-E01 | 输入/权限 | 目标对象不存在或字段非法 | 拒绝执行，保留权威业务状态 | 目标合法 | `CLI-SC-006-E01` |
+| CLI-UR06-E02 | 执行/通信 | RPC 超时、调用中断或外部管理动作状态不确定 | 报告 UNKNOWN/错误，按所属 Service 查询真实结果，不盲目重发产生副作用的请求 | 有可信结果且操作条件满足 | `CLI-SC-006-E02` |
 
 ### 3.1.8 UR-07 跨模块数据与运行状态监视
 
@@ -1157,8 +1091,8 @@ Service/Compose 目标与启停策略由本机部署设置及显式命令决定�
 
 | 异常 ID | 类型 | 触发条件 | 处置及业务影响 | 恢复条件 | 对应 UC |
 |---|---|---|---|---|---|
-| CLI-UR07-E01 | 输入/权限 | 远端值缺质量或时间戳 | 明确缺测，不能冒充有效实时值 | 有效样本恢复 | 第4章相关 UC |
-| CLI-UR07-E02 | 执行/通信 | RPC 超时、调用中断或外部管理动作状态不确定 | 报告 UNKNOWN/错误，按所属 Service 查询真实结果，不盲目重发产生副作用的请求 | 有可信结果且操作条件满足 | 第4章异常恢复 |
+| CLI-UR07-E01 | 输入/权限 | 远端值缺质量或时间戳 | 明确缺测，不能冒充有效实时值 | 有效样本恢复 | `CLI-SC-008-E01` |
+| CLI-UR07-E02 | 执行/通信 | RPC 超时、调用中断或外部管理动作状态不确定 | 报告 UNKNOWN/错误，按所属 Service 查询真实结果，不盲目重发产生副作用的请求 | 有可信结果且操作条件满足 | `CLI-SC-008-E02` |
 
 ### 3.1.9 UR-08 调用远程 Service 诊断能力
 
@@ -1198,8 +1132,8 @@ Service/Compose 目标与启停策略由本机部署设置及显式命令决定�
 
 | 异常 ID | 类型 | 触发条件 | 处置及业务影响 | 恢复条件 | 对应 UC |
 |---|---|---|---|---|---|
-| CLI-UR08-E01 | 输入/权限 | 远端只提供阶段性或被动证据 | 报告 UNKNOWN/SKIPPED，不推断全链路成功 | 取得完整证据 | 第4章相关 UC |
-| CLI-UR08-E02 | 执行/通信 | RPC 超时、调用中断或外部管理动作状态不确定 | 报告 UNKNOWN/错误，按所属 Service 查询真实结果，不盲目重发产生副作用的请求 | 有可信结果且操作条件满足 | 第4章异常恢复 |
+| CLI-UR08-E01 | 输入/权限 | 远端只提供阶段性或被动证据 | 报告 UNKNOWN/SKIPPED，不推断全链路成功 | 取得完整证据 | `CLI-SC-012-E01` |
+| CLI-UR08-E02 | 执行/通信 | RPC 超时、调用中断或外部管理动作状态不确定 | 报告 UNKNOWN/错误，按所属 Service 查询真实结果，不盲目重发产生副作用的请求 | 有可信结果且操作条件满足 | `CLI-SC-012-E02` |
 
 ### 3.1.10 UR-09 跨模块业务控制与授权写入
 
@@ -1251,8 +1185,8 @@ Service/Compose 目标与启停策略由本机部署设置及显式命令决定�
 
 | 异常 ID | 类型 | 触发条件 | 处置及业务影响 | 恢复条件 | 对应 UC |
 |---|---|---|---|---|---|
-| CLI-UR09-E01 | 输入/权限 | 现场控制无授权或租约失效 | 拒绝写入，不绕过 Commander | 重新授权及租约 | 第4章相关 UC |
-| CLI-UR09-E02 | 执行/通信 | RPC 超时、调用中断或外部管理动作状态不确定 | 报告 UNKNOWN/错误，按所属 Service 查询真实结果，不盲目重发产生副作用的请求 | 有可信结果且操作条件满足 | 第4章异常恢复 |
+| CLI-UR09-E01 | 输入/权限 | 现场控制无授权或租约失效 | 拒绝写入，不绕过 Commander | 重新授权及租约 | `CLI-SC-014-E01` |
+| CLI-UR09-E02 | 执行/通信 | RPC 超时、调用中断或外部管理动作状态不确定 | 报告 UNKNOWN/错误，按所属 Service 查询真实结果，不盲目重发产生副作用的请求 | 有可信结果且操作条件满足 | `CLI-SC-014-E02` |
 
 ### 3.1.11 UR-10 CLI 本地网络探测
 
@@ -1292,8 +1226,8 @@ Service/Compose 目标与启停策略由本机部署设置及显式命令决定�
 
 | 异常 ID | 类型 | 触发条件 | 处置及业务影响 | 恢复条件 | 对应 UC |
 |---|---|---|---|---|---|
-| CLI-UR10-E01 | 输入/权限 | 扫描超出授权范围 | 拒绝，禁止扩展到未授权网段 | 目标与授权合法 | 第4章相关 UC |
-| CLI-UR10-E02 | 执行/通信 | RPC 超时、调用中断或外部管理动作状态不确定 | 报告 UNKNOWN/错误，按所属 Service 查询真实结果，不盲目重发产生副作用的请求 | 有可信结果且操作条件满足 | 第4章异常恢复 |
+| CLI-UR10-E01 | 输入/权限 | 扫描超出授权范围 | 拒绝，禁止扩展到未授权网段 | 目标与授权合法 | `CLI-SC-015-E01` |
+| CLI-UR10-E02 | 执行/通信 | RPC 超时、调用中断或外部管理动作状态不确定 | 报告 UNKNOWN/错误，按所属 Service 查询真实结果，不盲目重发产生副作用的请求 | 有可信结果且操作条件满足 | `CLI-SC-015-E02` |
 
 ### 3.1.12 UR-11 运行指标与事件查询
 
@@ -1333,8 +1267,8 @@ Service/Compose 目标与启停策略由本机部署设置及显式命令决定�
 
 | 异常 ID | 类型 | 触发条件 | 处置及业务影响 | 恢复条件 | 对应 UC |
 |---|---|---|---|---|---|
-| CLI-UR11-E01 | 输入/权限 | 指标来源缺失或时间窗口非法 | 明确不可得/无效，不用零值伪装 | 数据与条件有效 | 第4章相关 UC |
-| CLI-UR11-E02 | 执行/通信 | RPC 超时、调用中断或外部管理动作状态不确定 | 报告 UNKNOWN/错误，按所属 Service 查询真实结果，不盲目重发产生副作用的请求 | 有可信结果且操作条件满足 | 第4章异常恢复 |
+| CLI-UR11-E01 | 输入/权限 | 指标来源缺失或时间窗口非法 | 明确不可得/无效，不用零值伪装 | 数据与条件有效 | `CLI-SC-016-E01` |
+| CLI-UR11-E02 | 执行/通信 | RPC 超时、调用中断或外部管理动作状态不确定 | 报告 UNKNOWN/错误，按所属 Service 查询真实结果，不盲目重发产生副作用的请求 | 有可信结果且操作条件满足 | `CLI-SC-016-E02` |
 
 ## 3.2 分类需求
 
@@ -1476,30 +1410,46 @@ flowchart LR
 
 <p class="figure-caption">图 4-1 CLI 系统上下文图</p>
 
-用例覆盖第 3 章全部 11 项 UR。各 UC 的场景以 `UC-xx-S01`（主流程）、`S02`（关键边界）、`S03`（异常/恢复）编号，每个场景中的并列条件都须由参数化或独立测试逐项验证；每个场景须有可追溯的 System Test。业务图展示主要流程，具体边界以用例表为准。
+用例覆盖第 3 章全部 11 项 UR。正式按五项 UC 汇总业务目标，具体业务分支以 `CLI-SC-xxx-N/Eyy` 编号，每个场景中的并列条件都须由参数化或独立测试逐项验证；每个场景须有可追溯的 System Test。业务图展示主要流程，具体边界以用例表为准。
 
-<p class="table-caption">表 4-1 用例—需求总表</p>
+<p class="table-caption">表 4-1 最小 UC 与原始需求多对多关系</p>
 
-| 用例 | 目标 | 关联需求 |
+| UC | 完整外部目标 | 对应 UR | 已保留 SC |
+|---|---|---|---|
+| `CLI-UC-01` | 以统一命令模型管理服务和终端 | UR-01～03 | `CLI-SC-001`、`CLI-SC-002`、`CLI-SC-003`、`CLI-SC-015` |
+| `CLI-UC-02` | 维护 Configuration 当前数据库与生效配置 | UR-04、UR-05 | `CLI-SC-004`、`CLI-SC-005` |
+| `CLI-UC-03` | 跨模块查询与业务任务操作 | UR-06、UR-07、UR-09、UR-11 | `CLI-SC-006`、`CLI-SC-007`、`CLI-SC-008`、`CLI-SC-009`、`CLI-SC-010`、`CLI-SC-011`、`CLI-SC-016` |
+| `CLI-UC-04` | 安全下发控制并查询真实结果 | UR-09、UR-06 | `CLI-SC-007`、`CLI-SC-009`、`CLI-SC-010`、`CLI-SC-011`、`CLI-SC-014`、`CLI-SC-017` |
+| `CLI-UC-05` | 服务/网络诊断与运行观测 | UR-08、UR-10、UR-11 | `CLI-SC-012`、`CLI-SC-013`、`CLI-SC-015`、`CLI-SC-016` |
+
+| 原始异常 | 具体 SC 分支 | 预期可观察结果 |
 |---|---|---|
-| UC-01 | 启动 Shell 并执行命令 | UR-01 |
-| UC-02 | 管理容器或 Linux 服务进程 | UR-02 |
-| UC-03 | 查询服务身份、健康与能力 | UR-01、UR-03 |
-| UC-04 | 获取、推送和应用完整配置快照 | UR-04 |
-| UC-05 | 比较两套本地完整配置目录 | UR-05 |
-| UC-06 | 查询 Collector 设备、测点与采集任务 | UR-06 |
-| UC-07 | 控制 Collector 采集任务 | UR-06、UR-09 |
-| UC-08 | 监视 Collector 缓存值与 Gateway 内部变量，并轮询业务状态 | UR-07 |
-| UC-09 | 查询并控制 Sink Delivery | UR-06、UR-07、UR-09 |
-| UC-10 | 查询和控制 Industrial Gateway | UR-06、UR-07、UR-09 |
-| UC-11 | 查询与控制 Data Generator | UR-06、UR-07、UR-09 |
-| UC-12 | 诊断单个 Service 的链路 | UR-08 |
-| UC-13 | 诊断跨服务数据链路 | UR-08 |
-| UC-14 | 经 Commander 现场写入与查询结果 | UR-07、UR-09 |
-| UC-15 | 执行三种本地网络探测 | UR-10 |
-| UC-16 | 查看运行指标、事件与发布情况 | UR-07、UR-11 |
+| `CLI-UR01-E01` | `CLI-SC-001-E01` | 输入合法性、外部结果、退出码、权限拒绝与恢复分别核验 |
+| `CLI-UR01-E02` | `CLI-SC-001-E02` | 输入合法性、外部结果、退出码、权限拒绝与恢复分别核验 |
+| `CLI-UR02-E01` | `CLI-SC-002-E01` | 输入合法性、外部结果、退出码、权限拒绝与恢复分别核验 |
+| `CLI-UR02-E02` | `CLI-SC-002-E02` | 输入合法性、外部结果、退出码、权限拒绝与恢复分别核验 |
+| `CLI-UR03-E01` | `CLI-SC-003-E01` | 输入合法性、外部结果、退出码、权限拒绝与恢复分别核验 |
+| `CLI-UR03-E02` | `CLI-SC-003-E02` | 输入合法性、外部结果、退出码、权限拒绝与恢复分别核验 |
+| `CLI-UR04-E01` | `CLI-SC-004-E01` | 输入合法性、外部结果、退出码、权限拒绝与恢复分别核验 |
+| `CLI-UR04-E02` | `CLI-SC-004-E02` | 输入合法性、外部结果、退出码、权限拒绝与恢复分别核验 |
+| `CLI-UR05-E01` | `CLI-SC-005-E01` | 输入合法性、外部结果、退出码、权限拒绝与恢复分别核验 |
+| `CLI-UR05-E02` | `CLI-SC-005-E02` | 输入合法性、外部结果、退出码、权限拒绝与恢复分别核验 |
+| `CLI-UR06-E01` | `CLI-SC-006-E01` | 输入合法性、外部结果、退出码、权限拒绝与恢复分别核验 |
+| `CLI-UR06-E02` | `CLI-SC-006-E02` | 输入合法性、外部结果、退出码、权限拒绝与恢复分别核验 |
+| `CLI-UR07-E01` | `CLI-SC-008-E01` | 输入合法性、外部结果、退出码、权限拒绝与恢复分别核验 |
+| `CLI-UR07-E02` | `CLI-SC-008-E02` | 输入合法性、外部结果、退出码、权限拒绝与恢复分别核验 |
+| `CLI-UR08-E01` | `CLI-SC-012-E01` | 输入合法性、外部结果、退出码、权限拒绝与恢复分别核验 |
+| `CLI-UR08-E02` | `CLI-SC-012-E02` | 输入合法性、外部结果、退出码、权限拒绝与恢复分别核验 |
+| `CLI-UR09-E01` | `CLI-SC-014-E01` | 输入合法性、外部结果、退出码、权限拒绝与恢复分别核验 |
+| `CLI-UR09-E02` | `CLI-SC-014-E02` | 输入合法性、外部结果、退出码、权限拒绝与恢复分别核验 |
+| `CLI-UR10-E01` | `CLI-SC-015-E01` | 输入合法性、外部结果、退出码、权限拒绝与恢复分别核验 |
+| `CLI-UR10-E02` | `CLI-SC-015-E02` | 输入合法性、外部结果、退出码、权限拒绝与恢复分别核验 |
+| `CLI-UR11-E01` | `CLI-SC-016-E01` | 输入合法性、外部结果、退出码、权限拒绝与恢复分别核验 |
+| `CLI-UR11-E02` | `CLI-SC-016-E02` | 输入合法性、外部结果、退出码、权限拒绝与恢复分别核验 |
 
-## 4.2 UC-01 启动 Shell 并执行命令
+## 4.3 具体业务操作场景（原16条活动流程均保留）
+
+### 4.3.1 CLI-SC-001 启动 Shell 并执行命令
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -1534,7 +1484,7 @@ flowchart TD
 | UC-01-S02 关键边界 | 参数；历史；补全和 JSON |
 | UC-01-S03 异常与恢复 | 远端不可达及中断 |
 
-## 4.3 UC-02 管理容器或 Linux 服务进程
+### 4.3.2 CLI-SC-002 管理容器或 Linux 服务进程
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -1569,7 +1519,7 @@ flowchart TD
 | UC-02-S02 关键边界 | 重复操作；延迟就绪 |
 | UC-02-S03 异常与恢复 | 权限；不可达；超时及异常退出 |
 
-## 4.4 UC-03 查询服务身份、健康与能力
+### 4.3.3 CLI-SC-003 查询服务身份、健康与能力
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -1598,7 +1548,7 @@ flowchart TD
 | UC-03-S02 关键边界 | 五服务查询和 JSON |
 | UC-03-S03 异常与恢复 | 认证失败；不支持；依赖异常 |
 
-## 4.5 UC-04 维护 Configuration 当前配置
+### 4.3.4 CLI-SC-004 维护 Configuration 当前配置
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -1615,7 +1565,7 @@ flowchart TD
 
 CLI 只通过 Configuration 的白名单资源 RPC 维护当前 SQLite 配置；业务生效另由明确的 Service Reload 控制。禁止发布 YAML 根目录、Candidate、Deployment 或触发隐式广播。
 
-## 4.6 UC-05 检查、导出和恢复 Configuration 数据库
+### 4.3.5 CLI-SC-005 检查、导出和恢复 Configuration 数据库
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -1644,7 +1594,7 @@ flowchart TD
 | 关联需求 | UR-05 |
 
 
-## 4.7 UC-06 查询 Collector 设备、测点与采集任务
+### 4.3.6 CLI-SC-006 查询 Collector 设备、测点与采集任务
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -1674,7 +1624,7 @@ flowchart TD
 | UC-06-S02 关键边界 | 分页；空列表 |
 | UC-06-S03 异常与恢复 | 无权限；对象消失 |
 
-## 4.8 UC-07 控制 Collector 采集任务
+### 4.3.7 CLI-SC-007 控制 Collector 采集任务
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -1706,7 +1656,7 @@ flowchart TD
 | UC-07-S02 关键边界 | 幂等边界及状态变更 |
 | UC-07-S03 异常与恢复 | 版本冲突；未收敛及恢复 |
 
-## 4.9 UC-08 跨模块实时值与运行状态监视
+### 4.3.8 CLI-SC-008 跨模块实时值与运行状态监视
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -1743,7 +1693,7 @@ flowchart TD
 | UC-08-S02 关键边界 | 不同 Sample 质量/时间、新鲜度；状态查询无采样值、分页边界及慢响应不重入 |
 | UC-08-S03 异常与恢复 | 服务不可达、接口不支持、权限拒绝、样本缺测、部分失败与 Ctrl+C，后续只读轮询可恢复 |
 
-## 4.10 UC-09 查询并控制 Sink Delivery
+### 4.3.9 CLI-SC-009 查询并控制 Sink Delivery
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -1774,7 +1724,7 @@ flowchart TD
 | UC-09-S02 关键边界 | Main/Worker 生命周期；单 Worker 部分故障 |
 | UC-09-S03 异常与恢复 | 版本冲突；手动停止 |
 
-## 4.11 UC-10 查询和控制 Industrial Gateway
+### 4.3.10 CLI-SC-010 查询和控制 Industrial Gateway
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -1809,7 +1759,7 @@ flowchart TD
 | UC-10-S02 关键边界 | 多变量批量、只读工业协议变量允许内部更新但不触发现场写入、更新权限与协议写权限分离、读回值和更新值对照 |
 | UC-10-S03 异常与恢复 | 变量不存在、类型不符、重复 ID、禁止更新、部分成功、网关未就绪；RPC 超时标记结果未知，读回而不盲目重试 |
 
-## 4.12 UC-11 查询与控制 Data Generator
+### 4.3.11 CLI-SC-011 查询与控制 Data Generator
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -1842,7 +1792,7 @@ flowchart TD
 | UC-11-S02 关键边界 | 分页、非点表气象输入、同一气象场景多个绑定设备、只读/参数拒写、非法标量、批内重复及幂等冲突 |
 | UC-11-S03 异常与恢复 | Generation 不活跃、权限拒绝、RPC 超时/结果未知、request_id 原样重试、断连与停止安全边界 |
 
-## 4.13 UC-12 诊断单个 Service 的链路
+### 4.3.12 CLI-SC-012 诊断单个 Service 的链路
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -1872,7 +1822,7 @@ flowchart TD
 | UC-12-S02 关键边界 | 部分证据；报告 |
 | UC-12-S03 异常与恢复 | 阶段错误；权限拒绝 |
 
-## 4.14 UC-13 诊断跨服务数据链路
+### 4.3.13 CLI-SC-013 诊断跨服务数据链路
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -1905,7 +1855,7 @@ flowchart TD
 | UC-13-S02 关键边界 | 某阶段失败或缺证 |
 | UC-13-S03 异常与恢复 | 跨服务断连；报告输出 |
 
-## 4.15 UC-14 经 Commander 现场写入与查询结果
+### 4.3.14 CLI-SC-014 经 Commander 现场写入与查询结果
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -1936,7 +1886,7 @@ flowchart TD
 | UC-14-S02 关键边界 | 参数边界；终态 |
 | UC-14-S03 异常与恢复 | 未知受理；超时；不重试 |
 
-## 4.16 UC-15 执行三种本地网络探测
+### 4.3.15 CLI-SC-015 执行三种本地网络探测
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -1968,7 +1918,7 @@ flowchart TD
 | UC-15-S02 关键边界 | CIDR 上限；端口范围 |
 | UC-15-S03 异常与恢复 | 拒绝；超时及中断 |
 
-## 4.17 UC-16 查看运行指标、事件与发布情况
+### 4.3.16 CLI-SC-016 查看运行指标、事件与发布情况
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -2000,6 +1950,14 @@ flowchart TD
 | UC-16-S01 主流程 | 指标；事件及发布状态 |
 | UC-16-S02 关键边界 | 时间窗口；分页 |
 | UC-16-S03 异常与恢复 | 空结果；拒绝；断连 |
+
+### 4.3.17 CLI-SC-017 通过冻结接口管理 EnergyManager
+
+| SC 分支 | 输入与实际操作 | 验收谓词 |
+|---|---|---|
+| `CLI-SC-017-N` | 授权查询 Common 八项，并调用 EnergyManager `SetControlEnabled`、`SetControlTarget` 和 `SubscribeControlData` | 接口与实际权限一致；控制受理、Commander 执行、设备反馈三个阶段分别显示 |
+| `CLI-SC-017-E01` | 未授权控制、非法设备、超期目标 | 明确拒绝，不产生隐式设备写入 |
+| `CLI-SC-017-E02` | 订阅慢消费、断链或 Commander UNKNOWN | 显式 Gap/UNKNOWN；不推断物理功率已达目标，不盲目重发 |
 
 # 5. 逻辑视图
 
@@ -2262,11 +2220,13 @@ flowchart LR
 
 Service 选择必须以当前 Compose 中的 Service ID/角色和 Configuration 已存在资源匹配；拒绝未知身份或 Compose 名称冲突。CLI 对所选服务先运行 `docker compose config --quiet`，解析完整 Compose 环境参数，检查 Configuration READY，并核实每个 `SERVICE_ID` 对应现行类型化 `GetServiceRuntimeConfig`；网络、镜像和卷的实际创建或连接由 Docker/Compose 执行，并据真实运行结果报告失败。CLI `deploy down` 只清理同一业务 Project 的受管容器，不删除独立 Configuration 容器或 SQLite 卷，也不删除 external 中间件。
 
-# 9. CLI 客户端接口适配设计
+# 9. 对外接口与通信契约
+
+CLI 是调用方而非业务 gRPC 服务；本章定义命令到 Common 和各模块专用 RPC 的参数转换、权限、调用时序及真实结果。
 
 公共八项 RPC 以冻结《Common_接口设计_v1_0.md》为唯一规范性来源；各模块专用 RPC 以其模块设计为依据，旧 Contracts 设计书不再是接口定义权威。
 
-## 9.0 Storage 宽表查询接口与参数
+**Storage 宽表查询接口与参数。**
 
 按正式 Contracts 中的 Storage 查询、聚合与导出 RPC 生成客户端，不依赖已废止的 Bundle 查询；保留业务叶子，删除逐点身份、逻辑键、哈希参数/输出。查询/聚合/导出过滤：--wind-farm-id、--device-id（可重复）、--device-type、--point-table-id、--data-level（必填）、--point-id（可重复）、--start-time、--end-time、--quality（可重复）、--schema-fingerprint；查询/聚合增加 --page-size、--page-token，聚合增加 --aggregation、--window-ms。配置 bundle 增加可重复 --exact-root（完整类型、ID、固定版本），与 roots/revision 互斥、依赖必取。JSON 保留组、列、值、NULL、质量与分页，表格按组输出，不伪造跨 Schema 对齐。其余管理参数及权限遵循 Contracts，全部叶子覆盖。最终叶子名称按现行 CLI 生成映射核验，不保留兼容命令。
 
@@ -2388,7 +2348,22 @@ EnergyManager 作为正式 wind-hub 模块，CLI 必须在服务发现、状态�
 
 对未实现或未授权的业务能力按 Common 能力协商和正式错误语义拒绝，不建立假 RPC 或未经验证的回退通道。
 
-# 10. 交互式命令与终端呈现设计
+## 9.8 核心命令到 RPC 的参数及完成语义
+
+| CLI 业务操作 | 目标契约 | 参数及字段 | 权限、异常与完成语义 |
+|---|---|---|---|
+| `service info/status/capabilities` | Common v1_0 对应查询 | service_id、请求 deadline | 客户端不可把 gRPC 可达当作业务 READY |
+| `service config get/reload` | Common `GetConfig/ReloadConfig` | 目标身份、实际生效 revision/hash | 与旧 ServiceConfigControl 源码差异必须单独整改 |
+| `config resource update` | Configuration `UpdateResources` | expected_revision、受约束资源及管理员令牌 | CAS 冲突不隐式重试写入；提交不等于业务生效 |
+| `control submit/query` | Commander `SubmitCommands/GetRequestResult` | request_id、设备可写点、期限及目标值 | UNKNOWN 不产生新 request_id 盲重发 |
+| `gateway claim/update/read` | Gateway `ClaimTargets/UpdateVariables/ReadVariables` | 目标租约、变量标识和合法类型化数值 | 内部变量更新不等于现场设备控制成功 |
+| `energy-manager enable/target/subscribe` | 冻结 EM 三项专用 RPC | scope、模式、通道、目标或订阅范围 | 受理/执行/实际反馈分开；无真实服务时 BLOCKED，不虚构接口 |
+
+具体消息字段号由所属模块设计唯一规范；CLI 不复制新专用 Proto 定义。
+
+# 10. 专题技术设计
+
+本章集中说明交互命令树、异步轮询、结果呈现与网络探测，不复制第九章 RPC Wire 定义。
 
 ## 10.1 交互式 Shell 约定
 
@@ -2419,6 +2394,28 @@ stateDiagram-v2
 
 <p class="figure-caption">图 10-1 交互式会话与前台命令生命周期（示意）</p>
 
+
+**运行模式和引导补充约束（原 §10.13）：**
+
+CLI 只有一份 Typer 命令注册表及解析实现，同时支持交互式 Shell 和单命令执行。当 `wind-hub` 不带参数且 stdin/stdout 均为 TTY 时进入交互 Shell；带子命令时执行一次后退出；非 TTY 无参数时输出标准帮助而非阻塞在输入循环。Docker 的 CLI 角色通过独立镜像组合入口 `windhub_entrypoint` 分发，业务角色不得由 CLI 包直接引入业务进程模块。
+
+交互 Shell 显示 `wind-hub> `，支持 `help`、`help config`、`help config update` 与各命令固有 `--help`；所有帮助从 Typer 注册命令实时生成，参数、必填项和默认行为不维护第二份清单。支持 Tab 按层级补全已注册的命令/子命令、当前会话方向键历史、`exit`/`quit`/`Ctrl+D` 退出、`Ctrl+C` 中断当前输入。交互命令使用 `shlex` 安全拆词并调用同一 Typer 应用，不调用操作系统 Shell，不解释管道、重定向或扩展表达式，解析/执行失败不退出交互会话。历史仅保存当前进程内存，不持久写入令牌。
+
+示例：
+
+```text
+$ wind-hub
+wind-hub> help
+wind-hub> help config
+wind-hub> help config update
+wind-hub> config db-info
+wind-hub> deploy status
+wind-hub> exit
+
+$ wind-hub config db-info
+$ wind-hub config update --help
+```
+
 ## 10.2 命令树及参数规范
 
 <p class="table-caption">表 10-2 CLI 命令树、参数及目标接口</p>
@@ -2435,6 +2432,29 @@ stateDiagram-v2
 | 各业务命令 | Collector、Commander、Sink、Gateway、Data Generator、Storage | 具体接口由 Contracts 与对应模块设计规定 |
 
 交互模式与单命令模式共用解析、参数验证和 RPC 调用；非交互命令需要有确定退出码，敏感凭据不得进入终端输出。
+
+
+**命令语法与输出补充约束（原 §10.14）：**
+
+```text
+wind-hub deploy validate
+wind-hub deploy plan
+wind-hub deploy up collector-realtime sink
+wind-hub deploy up --all
+wind-hub deploy status
+wind-hub deploy down --yes
+wind-hub service info --endpoint collector-realtime:51060
+wind-hub service status --endpoint collector-realtime:51060
+wind-hub service reload commander-main --endpoint "$COMMANDER_ENDPOINT" --token-env WIND_HUB_COMMANDER_CLI_TOKEN
+wind-hub config view --request ./get-view.json
+wind-hub config get --request ./get-resource.json
+wind-hub config update --request ./update-resources.json
+wind-hub config db-info
+wind-hub config export --output ./configuration.sqlite3
+wind-hub config restore --source ./configuration.sqlite3 --yes
+```
+
+CLI 正常输出必须包括 Docker 操作结果、Configuration 配置事务结果及必要的业务 Service 实际状态，三者不合并成一个 success。任何 Configuration 生命周期命令（如 `deploy up configuration`）必须拒绝。
 
 ## 10.3 启动、服务状态与生命周期输出
 
@@ -2802,49 +2822,6 @@ CLI 对输入值的解析须使用 `ListVariables` 的逻辑类型：bool 仅接
 
 `deploy/cli.yaml` 已有 Gateway 与 Data Generator endpoint/授权令牌配置必须与实际 RPC 服务对应；新增两个命令**优先复用同一个 Data Generator 客户端连接和 应用令牌身份来源**，不增加第二套 endpoint。权限不足时拒绝更新，不自行回退到明文或不受限身份。CLI 不加载或改写 `devices_sim.yaml` 来推断模型权限，权限及模型变量以服务端 `ListVariables` 的结果为准。
 
-
-## 10.13 现行约束：CLI 运行模式和引导
-
-CLI 只有一份 Typer 命令注册表及解析实现，同时支持交互式 Shell 和单命令执行。当 `wind-hub` 不带参数且 stdin/stdout 均为 TTY 时进入交互 Shell；带子命令时执行一次后退出；非 TTY 无参数时输出标准帮助而非阻塞在输入循环。Docker 的 CLI 角色通过独立镜像组合入口 `windhub_entrypoint` 分发，业务角色不得由 CLI 包直接引入业务进程模块。
-
-交互 Shell 显示 `wind-hub> `，支持 `help`、`help config`、`help config update` 与各命令固有 `--help`；所有帮助从 Typer 注册命令实时生成，参数、必填项和默认行为不维护第二份清单。支持 Tab 按层级补全已注册的命令/子命令、当前会话方向键历史、`exit`/`quit`/`Ctrl+D` 退出、`Ctrl+C` 中断当前输入。交互命令使用 `shlex` 安全拆词并调用同一 Typer 应用，不调用操作系统 Shell，不解释管道、重定向或扩展表达式，解析/执行失败不退出交互会话。历史仅保存当前进程内存，不持久写入令牌。
-
-示例：
-
-```text
-$ wind-hub
-wind-hub> help
-wind-hub> help config
-wind-hub> help config update
-wind-hub> config db-info
-wind-hub> deploy status
-wind-hub> exit
-
-$ wind-hub config db-info
-$ wind-hub config update --help
-```
-
-## 10.14 现行约束：命令语法与输出
-
-```text
-wind-hub deploy validate
-wind-hub deploy plan
-wind-hub deploy up collector-realtime sink
-wind-hub deploy up --all
-wind-hub deploy status
-wind-hub deploy down --yes
-wind-hub service info --endpoint collector-realtime:51060
-wind-hub service status --endpoint collector-realtime:51060
-wind-hub service reload commander-main --endpoint "$COMMANDER_ENDPOINT" --token-env WIND_HUB_COMMANDER_CLI_TOKEN
-wind-hub config view --request ./get-view.json
-wind-hub config get --request ./get-resource.json
-wind-hub config update --request ./update-resources.json
-wind-hub config db-info
-wind-hub config export --output ./configuration.sqlite3
-wind-hub config restore --source ./configuration.sqlite3 --yes
-```
-
-CLI 正常输出必须包括 Docker 操作结果、Configuration 配置事务结果及必要的业务 Service 实际状态，三者不合并成一个 success。任何 Configuration 生命周期命令（如 `deploy up configuration`）必须拒绝。
 
 # 11. CLI 自身配置与运行参数
 
