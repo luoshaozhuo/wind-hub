@@ -228,6 +228,8 @@ $$
 
 ## 3.2.1 EnergyManager 控制闭环的独立强制验收
 
+**实施边界：**本节为目标 E2E 设计。当前 `deploy/compose.yaml` 尚未包含 EnergyManager 角色，现行 `common.proto` 也尚未实现 Common v1_0 的八项公共 RPC，因此在正式服务与契约落地之前，新增控制闭环只能标记 BLOCKED/NOT_RUN，不能宣称已经执行通过。
+
 在三个原有**数据末端**之外，新增 `FL-EM-CTRL` 控制闭环：Data Generator → G2 → Collector → NATS → Sink → Redis → EnergyManager → Commander → Gateway G2 → Data Generator/设备反馈。该链路不取代原有 FL-DCEMS、FL-REDIS、FL-TD，也不能以仅验证 EnergyManager 算法输出代替真实执行结果。EnergyManager、DCEMS 可以分别发起控制需求，所有设备写入均受 Commander 权限、幂等、Fencing 和未知状态约束。
 
 | 强制分支 | 前置数据与业务目标 | 验收权威 |
