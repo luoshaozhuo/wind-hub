@@ -1003,6 +1003,12 @@ flowchart TD
 <p class="figure-caption">图 3-3 动态测点采集与标准化业务流程</p>
 ### 3.4.3 业务规则
 
+**原业务边界（已归并，目标与现行源码差异见第九章）：** 按照 task_collector 对同 Farm 的设备进行真实协议采样，形成具有身份、时标、数据质量的 SampleBatch，分别投递至 NATS Core Realtime 和 JetStream Reliable。
+
+
+**模块业务约束（已归并，目标与现行源码差异见第九章）：** 按设备/点表完整解析、采样周期和超时、按 Task 去重调度、协议读取、缺测/数据质量、NATS Core 最新值和 JetStream 发布确认；不负责业务下游目标选择或 Storage 写入。
+
+
 <p class="table-caption">表 3-9 UR-03 业务规则与功能要求</p>
 
 | 编号 | 要求 |
@@ -1157,6 +1163,9 @@ flowchart TD
 
 <p class="figure-caption">图 3-5 gRPC 服务接口实现业务流程</p>
 ### 3.6.3 业务规则
+
+**公共管理接口（已归并，目标与现行源码差异见第九章）：** Common.GetServiceInfo 只返回 service_id、process_role、software_version、contract_version、started_at、runtime_instance_id。Common.GetServiceStatus 返回实际 runtime_state、health、已启用 Task 的 dependencies、observed_at、**当前已生效**的 config_revision/config_hash/config_loaded_at 和最近 Reload 结果。Docker Running、配置 enabled、业务 READY 和实际控制/投递成功是不同状态。
+
 
 <p class="table-caption">表 3-17 UR-05 业务规则与功能要求</p>
 
@@ -1466,6 +1475,11 @@ flowchart TD
 
 ### 3.8.4 关键约束
 
+**进程与配置生命周期（已归并，目标与现行源码差异见第九章）：** 本模块作为统一 wind-hub OCI 镜像中的独立前台进程运行，启动只接收 `SERVICE_ID`、`CONFIGURATION_ENDPOINT`，角色由 ENTRYPOINT 固定。先通过 Configuration.GetServiceRuntimeConfig 获取当前完整类型化配置，验证 Service ID、Farm、Task 和业务资源，随后初始化 Common gRPC 和启用的业务 Task。无有效配置时不得 READY，日志由 Docker 收集。已生效的配置仅保存在**一份内存对象**中；Configuration 运行中短暂不可用不使既有业务功能自动停机。
+
+配置更新由 CLI 修改 Configuration 当前 SQLite 后，显式调用本模块的 （当前代码）ServiceConfigControl.ReloadConfig。同 hash 返回 UNCHANGED；安全切换成功 APPLIED；失败保留旧配置返回 FAILED；监听/进程级资源无法安全切换返回 RESTART_REQUIRED。Configuration 不注册 Reload，数据库恢复也不通知业务模块。单个进程同时至多运行一个 Reload。
+
+
 启动、停止、重启互斥；并发重复请求幂等；只允许拥有资源所有权的进程关闭对应会话。重启不得丢失已接受且承诺持久化的工作；未明确完成的外部 I/O 不得无证明地重新执行。服务状态、依赖故障和配置版本与 Common 的 `GetServiceStatus`、`GetConfig` 保持一致。
 
 ### 3.8.5 可配置参数
@@ -1532,24 +1546,6 @@ SUBSCRIBE/LISTEN 没有计划周期，不计算 $N_{\\mathrm{plan}}$ 和
 $r_{\\mathrm{miss}}$，避免制造伪指标。上述默认值可通过后续受控配置版本调整；调整时必须同步修改需求约束、配置
 Schema、测试边界和验收基线。
 
-
-## 3.11 现行约束：软件需求
-
-按照 task_collector 对同 Farm 的设备进行真实协议采样，形成具有身份、时标、数据质量的 SampleBatch，分别投递至 NATS Core Realtime 和 JetStream Reliable。
-
-### 3.11.1 全容器化与配置生命周期
-
-本模块作为统一 wind-hub OCI 镜像中的独立前台进程运行，启动只接收 `SERVICE_ID`、`CONFIGURATION_ENDPOINT`，角色由 ENTRYPOINT 固定。先通过 Configuration.GetServiceRuntimeConfig 获取当前完整类型化配置，验证 Service ID、Farm、Task 和业务资源，随后初始化 Common gRPC 和启用的业务 Task。无有效配置时不得 READY，日志由 Docker 收集。已生效的配置仅保存在**一份内存对象**中；Configuration 运行中短暂不可用不使既有业务功能自动停机。
-
-配置更新由 CLI 修改 Configuration 当前 SQLite 后，显式调用本模块的 ServiceConfigControl.ReloadConfig。同 hash 返回 UNCHANGED；安全切换成功 APPLIED；失败保留旧配置返回 FAILED；监听/进程级资源无法安全切换返回 RESTART_REQUIRED。Configuration 不注册 Reload，数据库恢复也不通知业务模块。单个进程同时至多运行一个 Reload。
-
-### 3.11.2 通用管理契约
-
-Common.GetServiceInfo 只返回 service_id、process_role、software_version、contract_version、started_at、runtime_instance_id。Common.GetServiceStatus 返回实际 runtime_state、health、已启用 Task 的 dependencies、observed_at、**当前已生效**的 config_revision/config_hash/config_loaded_at 和最近 Reload 结果。Docker Running、配置 enabled、业务 READY 和实际控制/投递成功是不同状态。
-
-### 3.11.3 模块业务功能
-
-按设备/点表完整解析、采样周期和超时、按 Task 去重调度、协议读取、缺测/数据质量、NATS Core 最新值和 JetStream 发布确认；不负责业务下游目标选择或 Storage 写入。
 
 # 4. 用例视图
 
