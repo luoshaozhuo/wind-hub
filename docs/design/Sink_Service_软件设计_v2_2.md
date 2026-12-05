@@ -971,6 +971,8 @@ $$
 
 ### 3.2.6 异常及处理
 
+<p class="table-caption">表 3-23 异常及处理（异常 ID、类型）</p>
+
 | 异常 ID | 类型 | 触发条件 | 处置与业务影响 | 恢复条件 | 用例关联 |
 |---|---|---|---|---|---|
 | SINK-UR01-E01 | 输入与依赖 | 目标不可达 | 相应 Delivery 失败但不虚报成功 | 目标恢复 | `SINK-SC-004-E01` |
@@ -1046,6 +1048,8 @@ flowchart TD
 
 ### 3.3.6 异常及处理
 
+<p class="table-caption">表 3-24 异常及处理（异常 ID、类型）</p>
+
 | 异常 ID | 类型 | 触发条件 | 处置与业务影响 | 恢复条件 | 用例关联 |
 |---|---|---|---|---|---|
 | SINK-UR02-E01 | 输入与依赖 | ACK 未确认 | 保留待确认消息而不伪报持久 | 确认恢复 | `SINK-SC-005-E01` |
@@ -1118,6 +1122,8 @@ flowchart TD
 Delivery ID、设备组、点组、使能与输出端点由 Configuration 管理；具体类型、单位、默认值和生效方式取第 10～12 章现有契约，本节不引入未经批准的新参数。
 
 ### 3.4.6 异常及处理
+
+<p class="table-caption">表 3-25 异常及处理（异常 ID、类型）</p>
 
 | 异常 ID | 类型 | 触发条件 | 处置与业务影响 | 恢复条件 | 用例关联 |
 |---|---|---|---|---|---|
@@ -1282,6 +1288,8 @@ Reliable 零匹配 ACK 的可选审计计数为 `filtered_ack_batches_total`（�
 
 ### 3.5.6 异常及处理
 
+<p class="table-caption">表 3-26 异常及处理（异常 ID、类型）</p>
+
 | 异常 ID | 类型 | 触发条件 | 处置与业务影响 | 恢复条件 | 用例关联 |
 |---|---|---|---|---|---|
 | SINK-UR04-E01 | 输入与依赖 | 计数器不可用 | 指标不可得，不能当零 | 统计源恢复 | `SINK-SC-014-E01` |
@@ -1346,6 +1354,8 @@ Common 状态、指标、事件依冻结公共接口，专用查询以第9章为
 
 ### 3.6.6 异常及处理
 
+<p class="table-caption">表 3-27 异常及处理（异常 ID、类型）</p>
+
 | 异常 ID | 类型 | 触发条件 | 处置与业务影响 | 恢复条件 | 用例关联 |
 |---|---|---|---|---|---|
 | SINK-UR05-E01 | 输入与依赖 | 非法筛选或未授权 | 拒绝查询，无数据泄露 | 合法请求 | `SINK-SC-006-E01` |
@@ -1408,6 +1418,8 @@ flowchart TD
 revision/hash、Delivery 及目标闭包来自 Configuration；具体类型、单位、默认值和生效方式取第 10～12 章现有契约，本节不引入未经批准的新参数。
 
 ### 3.7.6 异常及处理
+
+<p class="table-caption">表 3-28 异常及处理（异常 ID、类型）</p>
 
 | 异常 ID | 类型 | 触发条件 | 处置与业务影响 | 恢复条件 | 用例关联 |
 |---|---|---|---|---|---|
@@ -1474,6 +1486,8 @@ flowchart TD
 
 ### 3.8.6 异常及处理
 
+<p class="table-caption">表 3-29 异常及处理（异常 ID、类型）</p>
+
 | 异常 ID | 类型 | 触发条件 | 处置与业务影响 | 恢复条件 | 用例关联 |
 |---|---|---|---|---|---|
 | SINK-UR07-E01 | 输入与依赖 | 协议目标断开 | 明确报告失败阶段 | 通道恢复 | `SINK-SC-013-E01` |
@@ -1537,6 +1551,8 @@ flowchart TD
 专用 RPC 的字段和授权由第9章规定，公共八项由 Common v1_0 规定；具体类型、单位、默认值和生效方式取第 10～12 章现有契约，本节不引入未经批准的新参数。
 
 ### 3.9.6 异常及处理
+
+<p class="table-caption">表 3-30 异常及处理（异常 ID、类型）</p>
 
 | 异常 ID | 类型 | 触发条件 | 处置与业务影响 | 恢复条件 | 用例关联 |
 |---|---|---|---|---|---|
@@ -1605,12 +1621,16 @@ flowchart LR
 
 本模块以四个完整外部业务目标组织 UC，原 14 条业务操作及其图、表和异常作为稳定 SC 全部保留。用例数量不作为验收分母；所有适用异常分支均须独立判断。
 
+<p class="table-caption">表 4-18 最少业务用例及需求与场景的多对多追溯（归并 UC、完整业务目标）</p>
+
 | 归并 UC | 完整业务目标 | 来源 UR | 详细 SC |
 |---|---|---|---|
 | `SINK-UC-01` | 将实时样本派发到 Redis/Modbus/Kafka | UR-01、UR-03、UR-08 | `SINK-SC-002`、`SINK-SC-003`、`SINK-SC-004`、`SINK-SC-011` |
 | `SINK-UC-02` | 可靠历史交付、确认及故障恢复 | UR-02、UR-03 | `SINK-SC-005`、`SINK-SC-010`、`SINK-SC-012` |
 | `SINK-UC-03` | 配置与 Delivery 生命周期安全管理 | UR-03、UR-06、UR-08 | `SINK-SC-001`、`SINK-SC-002`、`SINK-SC-003`、`SINK-SC-007`、`SINK-SC-008`、`SINK-SC-009` |
 | `SINK-UC-04` | 获取运行指标并诊断交付故障 | UR-04、UR-05、UR-07 | `SINK-SC-006`、`SINK-SC-013`、`SINK-SC-014` |
+
+<p class="table-caption">表 4-19 最少业务用例及需求与场景的多对多追溯（来源异常、明确 SC 分支）</p>
 
 | 来源异常 | 明确 SC 分支 | 验收判据 |
 |---|---|---|
@@ -2739,12 +2759,16 @@ Descriptor、服务注册、授权、参数、超时、错误映射必须覆盖 
 
 本节记录现行 `src/contracts/sink_service.proto` 全量字段号、类型及枚举取值，保留 repeated、optional、oneof 语义；以模块设计持有专用接口的规范性归属。**现行字段基线不表示 Common 八项目标已在源码中实现**，目标变更须另行完成调用方及测试校验。
 
+<p class="table-caption">表 9-2 专用 RPC 消息字段与枚举完整基线（RPC、请求）</p>
+
 | RPC | 请求 | 返回 |
 |---|---|---|
 | `ListDeliveries` | `ListDeliveriesRequest` | `ListDeliveriesResponse` |
 | `GetDelivery` | `windhub.common.v1.ObjectId` | `GetDeliveryResponse` |
 | `StartDelivery` | `windhub.common.v1.OperationRequest` | `windhub.common.v1.OperationResult` |
 | `StopDelivery` | `windhub.common.v1.OperationRequest` | `windhub.common.v1.OperationResult` |
+
+<p class="table-caption">表 9-3 专用 RPC 消息字段与枚举完整基线（消息、字段编号、类型与名称）</p>
 
 | 消息 | 字段编号、类型与名称 |
 |---|---|
@@ -2753,11 +2777,15 @@ Descriptor、服务注册、授权、参数、超时、错误映射必须覆盖 
 | `ListDeliveriesResponse` | `1: repeated Delivery deliveries` |
 | `GetDeliveryResponse` |  |
 
+<p class="table-caption">表 9-4 专用 RPC 消息字段与枚举完整基线（枚举、数值映射）</p>
+
 | 枚举 | 数值映射 |
 |---|---|
 
 
 ## 9.6 接口字段语义、通信完成和业务结果
+
+<p class="table-caption">表 9-5 接口字段语义、通信完成和业务结果（对外/对内契约、数据来源和类型）</p>
 
 | 对外/对内契约 | 数据来源和类型 | 成功完成口径 | 错误、副作用和权限 |
 |---|---|---|---|
