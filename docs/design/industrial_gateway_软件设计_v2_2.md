@@ -878,6 +878,8 @@ flowchart TD
 
 ### 3.2.6 异常及处理
 
+<p class="table-caption">表 3-18 异常及处理（异常 ID、类型）</p>
+
 | 异常 ID | 类型 | 判定条件 | 处置与输出 | 恢复条件 | 场景归属 |
 |---|---|---|---|---|---|
 | GW-UR01-E01 | 输入及权限 | 更新变量的实例或点表版本不匹配 | 拒绝不一致映射，不污染运行缓存 | 修复映射并重新校验 | `GW-SC-001-E01` |
@@ -945,6 +947,8 @@ flowchart TD
 协议类型、监听地址、端口、协议点表、连接及超时按本实例已生效配置；不得虚构其他协议原生能力。
 
 ### 3.3.6 异常及处理
+
+<p class="table-caption">表 3-19 异常及处理（异常 ID、类型）</p>
 
 | 异常 ID | 类型 | 判定条件 | 处置与输出 | 恢复条件 | 场景归属 |
 |---|---|---|---|---|---|
@@ -1016,6 +1020,8 @@ flowchart TD
 
 ### 3.4.6 异常及处理
 
+<p class="table-caption">表 3-20 异常及处理（异常 ID、类型）</p>
+
 | 异常 ID | 类型 | 判定条件 | 处置与输出 | 恢复条件 | 场景归属 |
 |---|---|---|---|---|---|
 | GW-UR03-E01 | 输入及权限 | 指令写入无权或点不可写 | 拒绝转发，绝不绕过 Commander 写设备 | 合法控制权与映射恢复 | `GW-SC-003-E01` |
@@ -1083,6 +1089,8 @@ Gateway 专用 RPC 使用本模块第9章的完整请求/响应；公共八项 R
 
 ### 3.5.6 异常及处理
 
+<p class="table-caption">表 3-21 异常及处理（异常 ID、类型）</p>
+
 | 异常 ID | 类型 | 判定条件 | 处置与输出 | 恢复条件 | 场景归属 |
 |---|---|---|---|---|---|
 | GW-UR04-E01 | 输入及权限 | 输入变量身份、类型或版本非法 | 明确拒绝，无隐式写入 | 修复请求 | `GW-SC-004-E01` |
@@ -1146,6 +1154,8 @@ flowchart TD
 
 ### 3.6.6 异常及处理
 
+<p class="table-caption">表 3-22 异常及处理（异常 ID、类型）</p>
+
 | 异常 ID | 类型 | 判定条件 | 处置与输出 | 恢复条件 | 场景归属 |
 |---|---|---|---|---|---|
 | GW-UR05-E01 | 输入及权限 | 配置服务不可达或返回闭包非法 | 保留旧有效配置或保持非就绪 | 依赖恢复后显式 Reload | `GW-SC-005-E01` |
@@ -1208,6 +1218,8 @@ H --> I
 诊断目标、阶段、超时及权限由请求给定；诊断不额外申请控制权。
 
 ### 3.7.6 异常及处理
+
+<p class="table-caption">表 3-23 异常及处理（异常 ID、类型）</p>
 
 | 异常 ID | 类型 | 判定条件 | 处置与输出 | 恢复条件 | 场景归属 |
 |---|---|---|---|---|---|
@@ -1300,6 +1312,8 @@ $$
 
 ### 3.8.6 异常及处理
 
+<p class="table-caption">表 3-24 异常及处理（异常 ID、类型）</p>
+
 | 异常 ID | 类型 | 判定条件 | 处置与输出 | 恢复条件 | 场景归属 |
 |---|---|---|---|---|---|
 | GW-UR07-E01 | 输入及权限 | 指标窗口或来源无效 | 明确无可用样本，不使用伪造零值 | 观测恢复 | `GW-SC-007-E01` |
@@ -1378,12 +1392,16 @@ UC-01 的上游更新及租约 gRPC 以现行 Proto 为权威；验收须通过�
 
 UC 以外部业务目标归并为四个，原 UC-01～08 的完整流程、Mermaid 和测试数据作为 SC 保留；既有历史编号仅用于迁移追溯，不再单独作为八个 UC 分母。
 
+<p class="table-caption">表 4-12 归并业务目标、细化场景及异常覆盖（归并 UC、完整业务目标）</p>
+
 | 归并 UC | 完整业务目标 | 需求（多对多） | 详细场景 |
 |---|---|---|---|
 | `GW-UC-01` | 协议服务与设备状态可见 | UR-01、02、04 | `GW-SC-001`、`GW-SC-002`、`GW-SC-004` |
 | `GW-UC-02` | 现场工业指令安全转发 | UR-03、04 | `GW-SC-003`、`GW-SC-004` |
 | `GW-UC-03` | 实例、生命周期与配置管理 | UR-02、05 | `GW-SC-002`、`GW-SC-005`、`GW-SC-008` |
 | `GW-UC-04` | 诊断、监视与指标 | UR-06、07 | `GW-SC-006`、`GW-SC-007` |
+
+<p class="table-caption">表 4-13 归并业务目标、细化场景及异常覆盖（原始需求异常、明确 SC 分支）</p>
 
 | 原始需求异常 | 明确 SC 分支 | 验收观察 |
 |---|---|---|
@@ -1952,6 +1970,8 @@ Gateway 提供 ReadVariables/UpdateVariables、ClaimTargets 等受控变量接�
 
 本节记录现行 `src/contracts/industrial_gateway.proto` 全量字段号、类型及枚举取值，保留 repeated、optional、oneof 语义；以模块设计持有专用接口的规范性归属。**现行字段基线不表示 Common 八项目标已在源码中实现**，目标变更须另行完成调用方及测试校验。
 
+<p class="table-caption">表 9-3 专用 RPC 消息字段与枚举完整基线（RPC、请求）</p>
+
 | RPC | 请求 | 返回 |
 |---|---|---|
 | `ListGateways` | `ListGatewaysRequest` | `ListGatewaysResponse` |
@@ -1964,6 +1984,8 @@ Gateway 提供 ReadVariables/UpdateVariables、ClaimTargets 等受控变量接�
 | `ClaimTargets` | `ClaimTargetsRequest` | `ClaimTargetsResponse` |
 | `ExecuteSimulationCommand` | `SimulationCommandRequest` | `SimulationCommandResponse` |
 | `GetSimulationExecutionResult` | `SimulationExecutionQuery` | `SimulationCommandResponse` |
+
+<p class="table-caption">表 9-4 专用 RPC 消息字段与枚举完整基线（消息、字段编号、类型与名称）</p>
 
 | 消息 | 字段编号、类型与名称 |
 |---|---|
@@ -1986,11 +2008,15 @@ Gateway 提供 ReadVariables/UpdateVariables、ClaimTargets 等受控变量接�
 | `SimulationCommandResponse` | `1: string request_id`；`2: bool accepted`；`3: string execution_id`；`4: string state`；`5: string error_code`；`6: string message`；`7: uint64 effective_step` |
 | `SimulationExecutionQuery` | `1: string gateway_id`；`2: string request_id` |
 
+<p class="table-caption">表 9-5 专用 RPC 消息字段与枚举完整基线（枚举、数值映射）</p>
+
 | 枚举 | 数值映射 |
 |---|---|
 
 
 ## 9.10 字段语义与控制执行边界
+
+<p class="table-caption">表 9-6 字段语义与控制执行边界（RPC / 核心字段、类型/单位）</p>
 
 | RPC / 核心字段 | 类型/单位 | 规则及目标来源 | 失败、副作用 |
 |---|---|---|---|
