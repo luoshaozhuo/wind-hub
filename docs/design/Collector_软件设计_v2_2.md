@@ -1170,6 +1170,8 @@ flowchart TD
 | R-06 | 不支持的 RPC 或 Proto 与需求冲突时记录契约 GAP，由契约所有方收敛，不提供私有替代协议。 |
 
 
+**统一 gRPC 接口需求（UR-05）：** 本需求同时覆盖 `CommonService` 八项公共 RPC（`GetServiceInfo`、`GetServiceStatus`、`GetCapabilities`、`GetMetrics`、`GetEvents`、`Diagnose`、`GetConfig`、`ReloadConfig`）和 `CollectorService` 的模块专属 RPC。公共请求/响应字段仅引用《Common_接口设计_v1_0.md》第九章；专属接口按本设计第九章约束，不另立零散的接口需求。`GetConfig` 必须提供最后成功生效的类型化配置及修订、哈希、加载时间；`ReloadConfig` 必须区分应用、无变化、失败及需要重启，失败不得污染已生效配置。接口异常、权限、空结果、超时及诊断副作用按 Common 错误语义执行，并在本需求关联用例中覆盖。
+
 ### 3.6.4 关键约束
 
 <p class="table-caption">表 3-18 UR-05 非功能约束</p>
