@@ -863,6 +863,12 @@ flowchart TD
 
 ### 3.2.3 业务规则
 
+**原业务边界（已归并，目标与现行源码差异见第九章）：** 通过 task_data_generator 表驱动风机、光伏、储能、电网与站控场景，产生可审计的物理模型数据并接收经 Commander/Gateway 授权的仿真 INPUT。
+
+
+**模块业务约束（已归并，目标与现行源码差异见第九章）：** 风资源/辐照/温度等环境源、确定性物理模型步进、固定随机种子与 CSV 回放、Gateway UpdateVariables 测量注入、请求级控制执行、Recording/回放。
+
+
 <p class="table-caption">表 3-3 UR-01 业务规则</p>
 
 | 主题 | 规范性规则 |
@@ -1097,6 +1103,9 @@ flowchart TD
 <p class="figure-caption">图 3-4 UR-04 gRPC 接口实现业务活动图</p>
 
 ### 3.5.3 业务规则
+
+**公共管理接口（已归并，目标与现行源码差异见第九章）：** Common.GetServiceInfo 只返回 service_id、process_role、software_version、contract_version、started_at、runtime_instance_id。Common.GetServiceStatus 返回实际 runtime_state、health、已启用 Task 的 dependencies、observed_at、**当前已生效**的 config_revision/config_hash/config_loaded_at 和最近 Reload 结果。Docker Running、配置 enabled、业务 READY 和实际控制/投递成功是不同状态。
+
 
 <p class="table-caption">表 3-12 UR-04 业务规则</p>
 
@@ -1399,6 +1408,11 @@ flowchart TD
 
 ### 3.7.4 关键约束
 
+**进程与配置生命周期（已归并，目标与现行源码差异见第九章）：** 本模块作为统一 wind-hub OCI 镜像中的独立前台进程运行，启动只接收 `SERVICE_ID`、`CONFIGURATION_ENDPOINT`，角色由 ENTRYPOINT 固定。先通过 Configuration.GetServiceRuntimeConfig 获取当前完整类型化配置，验证 Service ID、Farm、Task 和业务资源，随后初始化 Common gRPC 和启用的业务 Task。无有效配置时不得 READY，日志由 Docker 收集。已生效的配置仅保存在**一份内存对象**中；Configuration 运行中短暂不可用不使既有业务功能自动停机。
+
+配置更新由 CLI 修改 Configuration 当前 SQLite 后，显式调用本模块的 （当前代码）ServiceConfigControl.ReloadConfig。同 hash 返回 UNCHANGED；安全切换成功 APPLIED；失败保留旧配置返回 FAILED；监听/进程级资源无法安全切换返回 RESTART_REQUIRED。Configuration 不注册 Reload，数据库恢复也不通知业务模块。单个进程同时至多运行一个 Reload。
+
+
 启动、停止、重启互斥；并发重复请求幂等；只允许拥有资源所有权的进程关闭对应会话。重启不得丢失已接受且承诺持久化的工作；未明确完成的外部 I/O 不得无证明地重新执行。服务状态、依赖故障和配置版本与 Common 的 `GetServiceStatus`、`GetConfig` 保持一致。
 
 ### 3.7.5 可配置参数
@@ -1436,24 +1450,6 @@ flowchart TD
 | CR-01 | 运行状态/事件、采样纪元、窗口 P99、无样本不作零值 | UR-04 |
 | CR-02 | 诊断证据、指标隔离、配置提交日志与可测试性 | UR-05～UR-04 |
 
-
-## 3.10 现行约束：软件需求
-
-通过 task_data_generator 表驱动风机、光伏、储能、电网与站控场景，产生可审计的物理模型数据并接收经 Commander/Gateway 授权的仿真 INPUT。
-
-### 3.10.1 全容器化与配置生命周期
-
-本模块作为统一 wind-hub OCI 镜像中的独立前台进程运行，启动只接收 `SERVICE_ID`、`CONFIGURATION_ENDPOINT`，角色由 ENTRYPOINT 固定。先通过 Configuration.GetServiceRuntimeConfig 获取当前完整类型化配置，验证 Service ID、Farm、Task 和业务资源，随后初始化 Common gRPC 和启用的业务 Task。无有效配置时不得 READY，日志由 Docker 收集。已生效的配置仅保存在**一份内存对象**中；Configuration 运行中短暂不可用不使既有业务功能自动停机。
-
-配置更新由 CLI 修改 Configuration 当前 SQLite 后，显式调用本模块的 ServiceConfigControl.ReloadConfig。同 hash 返回 UNCHANGED；安全切换成功 APPLIED；失败保留旧配置返回 FAILED；监听/进程级资源无法安全切换返回 RESTART_REQUIRED。Configuration 不注册 Reload，数据库恢复也不通知业务模块。单个进程同时至多运行一个 Reload。
-
-### 3.10.2 通用管理契约
-
-Common.GetServiceInfo 只返回 service_id、process_role、software_version、contract_version、started_at、runtime_instance_id。Common.GetServiceStatus 返回实际 runtime_state、health、已启用 Task 的 dependencies、observed_at、**当前已生效**的 config_revision/config_hash/config_loaded_at 和最近 Reload 结果。Docker Running、配置 enabled、业务 READY 和实际控制/投递成功是不同状态。
-
-### 3.10.3 模块业务功能
-
-风资源/辐照/温度等环境源、确定性物理模型步进、固定随机种子与 CSV 回放、Gateway UpdateVariables 测量注入、请求级控制执行、Recording/回放。
 
 # 4. 用例视图
 
