@@ -443,6 +443,8 @@ EnergyManager 是单独业务进程，使用统一 OCI 镜像和 `serve energy-m
 
 ## 4.6 公共配置管理接口的目标与当前实现
 
+<p class="table-caption">表 4-1 Common 配置接口的目标与部署差异</p>
+
 | 核验对象 | 目标设计 | 当前实现与部署验收 |
 |---|---|---|
 | CommonService | 八项 RPC，包含 `GetConfig` 与 `ReloadConfig` | 现行 `src/contracts/common.proto` 只有六项公共 RPC |
