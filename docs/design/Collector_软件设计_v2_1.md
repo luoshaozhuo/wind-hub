@@ -282,6 +282,7 @@ pre code {
   - 9.5 错误、期限、并发及安全契约
   - 9.6 契约符合性及变更规则
   - 9.7 现行约束：对外接口与 Contracts
+  - 9.8 专用 RPC 消息字段与枚举完整基线
 - 10. 核心技术与数据契约
   - 10.0 宽表目标采样契约
   - 10.1 单设备唯一任务与采集机制
@@ -2386,6 +2387,51 @@ Collector 的 Server 实现责任。实现中如发现 `common.proto`
 Collector 的主动 ReadPoints、任务控制与指标诊断沿正式业务 Proto；数据输出仅经 NATS Core/JetStream 的正式 SampleBatch 线格式。业务 RPC 不含配置历史、发布、快照或任务意图持久化接口。
 
 通用 RPC 严格遵循 Contracts：Common.GetServiceInfo、GetServiceStatus、GetCapabilities、GetMetrics、GetEvents、Diagnose，以及单独的 ServiceConfigControl.ReloadConfig；这两个 gRPC Service 与 Configuration 的查询/CRUD 入口相互独立，避免把资源配置维护放入业务协议。
+
+## 9.8 专用 RPC 消息字段与枚举完整基线
+
+本节以**现行 Proto 线协议基线**记录所有专用 RPC 及消息字段，字段表示为“编号:类型 字段名”，保留重复、可选及 oneof 语义。当前源码与 Common 八项目标 RPC 的差异另见第三章。下表属于本模块接口规范的字段对照，不再依赖旧 Contracts 设计书；任何目标变更必须另外对照冻结需求裁决。
+
+| RPC | 请求 | 返回 |
+|---|---|---|
+| `ListDevices` | `ListDevicesRequest` | `ListDevicesResponse` |
+| `GetDevice` | `DeviceQuery` | `GetDeviceResponse` |
+| `ListPoints` | `ListPointsRequest` | `ListPointsResponse` |
+| `GetPoint` | `PointQuery` | `GetPointResponse` |
+| `ReadPoints` | `ReadPointsRequest` | `ReadPointsResponse` |
+| `ListTasks` | `ListTasksRequest` | `ListTasksResponse` |
+| `GetTask` | `windhub.common.v1.ObjectId` | `GetTaskResponse` |
+| `StartTask` | `windhub.common.v1.OperationRequest` | `windhub.common.v1.OperationResult` |
+| `StopTask` | `windhub.common.v1.OperationRequest` | `windhub.common.v1.OperationResult` |
+| `GetPublishingStatus` | `GetPublishingStatusRequest` | `GetPublishingStatusResponse` |
+| `InterrogateDevice` | `InterrogateDeviceRequest` | `InterrogateDeviceResponse` |
+
+| 消息 | 字段号、类型及名称 |
+|---|---|
+| `DeviceQuery` |  |
+| `PointQuery` |  |
+| `ListDevicesRequest` | `1: string filter` |
+| `Device` | `1: string device_id`；`4: string task_id` |
+| `ListDevicesResponse` |  |
+| `GetDeviceResponse` |  |
+| `ListPointsRequest` | `1: string device_id`；`4: string page_token` |
+| `ListPointsResponse` | `1: repeated windhub.common.v1.PointMetadata points` |
+| `GetPointResponse` |  |
+| `ReadPointsRequest` | `1: string device_id` |
+| `ReadPointsResponse` | `1: string device_id`；`3: google.protobuf.Timestamp queried_at` |
+| `Task` | `1: string task_id`；`4: string actual_state` |
+| `ListTasksRequest` |  |
+| `ListTasksResponse` |  |
+| `GetTaskResponse` |  |
+| `GetPublishingStatusRequest` |  |
+| `PublishingStatus` | `1: string channel`；`4: uint64 failed` |
+| `GetPublishingStatusResponse` |  |
+| `InterrogateDeviceRequest` | `1: string device_id`；`3: uint32 timeout_ms` |
+| `InterrogateDeviceResponse` | `1: string status`；`3: repeated string missing_point_ids`；`5: string error_message` |
+
+| 枚举 | 数值映射 |
+|---|---|
+
 
 # 10. 核心技术与数据契约
 
