@@ -1196,7 +1196,7 @@ Configuration 是独立 Docker/Compose Project 的服务，**不由 CLI 启动�
 
 ## 9.1 公共接口的实际实现与归属
 
-公共接口以冻结的《Common_接口设计_v1_0.md》为唯一规范，旧 Contracts 设计文档不再是规范性来源。本模块专用接口由本章定义，不在此重新复制公共消息字段或枚举。
+公共接口以冻结的《Common_接口设计_v1_0.md》为唯一规范，旧 模块接口设计文档不再是规范性来源。本模块专用接口由本章定义，不在此重新复制公共消息字段或枚举。
 
 <p class="table-caption">表 9-3 公共接口的实际实现与归属（Common RPC、Configuration 的职责与适用性）</p>
 
@@ -1238,7 +1238,7 @@ Configuration **不注册** `ServiceConfigControl.ReloadConfig`，自身没有�
 
 `GetDatabaseInfo` 返回数据库当前结构版本 `1.0.0` 与检查状态；`CheckDatabase` 检查结构、完整性与外键；`ExportDatabase` 通过 SQLite Backup API 获取一致性单文件导出；`RestoreDatabase` 接收经大小/哈希验证的 SQLite 文件，在隔离位置验证版本、完整性、外键、必需实体，再安全停止当前 DB 访问、替换并重开连接。失败必须保留或恢复原库。恢复**不**调用或隐式调度任何业务 Service Reload，不提供 Configuration Reload 或历史数据库版本列表。
 
-正式 Proto 的字段、错误码、Streaming 文件分片、并发和大小上限以 Contracts 目标设计为准；当前生产 Proto 未同步时不得声称接口已经实现。
+正式 Proto 的字段、错误码、Streaming 文件分片、并发和大小上限以 Common v1_0 与模块第九章目标设计为准；当前生产 Proto 未同步时不得声称接口已经实现。
 
 
 ## 9.5 核心字段的完整业务语义
