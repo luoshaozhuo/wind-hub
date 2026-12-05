@@ -831,6 +831,9 @@ Mermaid 初始化配置与图题、LaTeX 定界符、CSS 样式均遵守第一�
 
 # 3. 软件需求
 
+**冻结目标与现行接口差异：**公共接口以 Common v1_0 八项 RPC 为目标，现行 `src/contracts/common.proto` 只有六项且 `service_config_control.proto` 仍单列 ReloadConfig。本文原有“现行 Proto”“独立 ServiceConfigControl”描述只能作为实现现状，不得覆盖冻结目标；本模块专用接口由本模块设计唯一规范。代码和测试的迁移须另行开发、核验。
+
+
 **实现基线与验收状态（2026-11-27）**：当前开发分支已经实现 Collector→Sink NATS SampleBatch v4、Sink→Kafka→Storage JSON v3 和 TDengine 设备宽表；现行代码权威分别为 `src/contracts/sample_batch.py`、`src/sink_service/infrastructure/adapters/outbound/kafka_wire.py`、`src/storage_service/domain/wide_record.py` 及正式 Proto。本文其他日期的“迁移目标”“尚未执行”仅为对应设计/审查阶段的历史记录，不能代替最新测试证据。`docs/audit/storage_sink_capacity_retest_20261127.md` 的跨模块功能为 11/11 PASS，Storage 30 台容量 PASS，Storage 100/300 台、Sink 600 秒容量及整体生产资格 BLOCKED；完整 DCEMS 控制闭环、三等级同时容量及 1000 台探索 NOT_RUN。不得将单项 PASS 推定为全模块生产资格。
 
 **设计基线**：CLI 以当前 Configuration SQLite 数据模型及正式 Proto 为唯一配置和接口契约；RAW/PROTOCOL/BUSINESS 依据 Collector、Sink 和 Storage 现行三级数据语义，不使用历史 YAML 版本发布机制。
@@ -1598,6 +1601,7 @@ flowchart TD
 ## 4.5 UC-04 维护 Configuration 当前配置
 
 ```mermaid
+%%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart TD
     A["CLI 发起受约束资源操作"] --> B["读取当前 revision 和目标资源"]
     B --> C{"管理员授权及更新约束合法？"}
@@ -1614,6 +1618,7 @@ CLI 只通过 Configuration 的白名单资源 RPC 维护当前 SQLite 配置；
 ## 4.6 UC-05 检查、导出和恢复 Configuration 数据库
 
 ```mermaid
+%%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart TD
     A["CLI 选择 db-info/check/export/restore"] --> B{"是否恢复？"}
     B -->|否| C["经 Configuration RPC 检查或一致性导出"]
@@ -1807,6 +1812,7 @@ flowchart TD
 ## 4.12 UC-11 查询与控制 Data Generator
 
 ```mermaid
+%%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart TD
   A["选择 Data Generator 和 Generation"] --> B{"操作类别"}
   B -->|查询| C["设备 / 场景 / 状态"]
@@ -3008,6 +3014,7 @@ CLI 在没有 Configuration 时仍可执行 `deploy plan`（读取唯一 Compose
 CLI 通过 Configuration 专有 RPC 查询数据库状态、执行完整性检查和一致性导出。恢复操作需要显式确认与管理员 Bearer 授权；由服务端验证文件长度、SHA-256、数据库结构版本、完整性和外键后原子替换。失败时必须保留或恢复旧数据库，不得通过复制 WAL 运行文件实施在线恢复。
 
 ```mermaid
+%%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart LR
     A["CLI db-info/check"] --> B["Configuration 数据库检查"]
     C["CLI export"] --> D["SQLite Backup API 一致性文件"]
