@@ -3714,45 +3714,45 @@ src/sink_service/t/
 
 | UR | UC 与规定场景 | 技术契约 | 测试文件/标识 | Marker | 预期结果 | 真实环境及执行结果 |
 |---|---|---|---|---|---|---|
-| UR-03、06、08 | UC-01-S01 | 9.1～9.3；11 | `test_lifecycle.py::test_uc_01_s01` | `module`、`functional`、`normal` | 启动本域已启用的进程并查询就绪；进程/业务就绪分离，失败可观察 | 真实环境待核验；NOT_RUN（设计阶段） |
-| UR-03、06、08 | UC-01-S02 | 9.1～9.3；11 | `test_lifecycle.py::test_uc_01_s02` | `module`、`reliability`、`boundary` | Service 配置变化与子进程未就绪；进程/业务就绪分离，失败可观察 | 真实环境待核验；NOT_RUN（设计阶段） |
-| UR-03、06、08 | UC-01-S03 | 9.1～9.3；11 | `test_lifecycle.py::test_uc_01_s03` | `module`、`reliability`、`failure` | 非法配置、Configuration 当前业务关联校验失败和进程恢复；进程/业务就绪分离，失败可观察 | 真实环境待核验；NOT_RUN（设计阶段） |
-| UR-03、06、08 | UC-02-S01 | 9.1～9.3；11 | `test_delivery_flow.py::test_uc_02_s01` | `module`、`functional`、`normal` | 启动已配置 Delivery 并确认状态；desired 与 actual 可区分，无重复资源 | 真实环境待核验；NOT_RUN（设计阶段） |
-| UR-03、06、08 | UC-02-S02 | 9.1～9.3；11 | `test_delivery_flow.py::test_uc_02_s02` | `module`、`reliability`、`boundary` | 重复启动与共享 Sink 的引用；desired 与 actual 可区分，无重复资源 | 真实环境待核验；NOT_RUN（设计阶段） |
-| UR-03、06、08 | UC-02-S03 | 9.1～9.3；11 | `test_delivery_flow.py::test_uc_02_s03` | `module`、`reliability`、`failure` | 版本冲突、目标不可达及待收敛；desired 与 actual 可区分，无重复资源 | 真实环境待核验；NOT_RUN（设计阶段） |
-| UR-03、06、08 | UC-03-S01 | 9.1～9.3；11 | `test_resource_safety.py::test_uc_03_s01` | `module`、`functional`、`normal` | 停止 Delivery 并确认实际停止；手动 STOP 不恢复，引用安全释放 | 真实环境待核验；NOT_RUN（设计阶段） |
-| UR-03、06、08 | UC-03-S02 | 9.1～9.3；11 | `test_resource_safety.py::test_uc_03_s02` | `module`、`reliability`、`boundary` | 重复停止、其它 Delivery 共享 Sink；手动 STOP 不恢复，引用安全释放 | 真实环境待核验；NOT_RUN（设计阶段） |
-| UR-03、06、08 | UC-03-S03 | 9.1～9.3；11 | `test_resource_safety.py::test_uc_03_s03` | `module`、`reliability`、`failure` | 未收敛 I/O、关闭超时及资源保护；手动 STOP 不恢复，引用安全释放 | 真实环境待核验；NOT_RUN（设计阶段） |
+| UR-03、UR-05、UR-06 | UC-01-S01 | 9.1～9.3；11 | `test_lifecycle.py::test_uc_01_s01` | `module`、`functional`、`normal` | 启动本域已启用的进程并查询就绪；进程/业务就绪分离，失败可观察 | 真实环境待核验；NOT_RUN（设计阶段） |
+| UR-03、UR-05、UR-06 | UC-01-S02 | 9.1～9.3；11 | `test_lifecycle.py::test_uc_01_s02` | `module`、`reliability`、`boundary` | Service 配置变化与子进程未就绪；进程/业务就绪分离，失败可观察 | 真实环境待核验；NOT_RUN（设计阶段） |
+| UR-03、UR-05、UR-06 | UC-01-S03 | 9.1～9.3；11 | `test_lifecycle.py::test_uc_01_s03` | `module`、`reliability`、`failure` | 非法配置、Configuration 当前业务关联校验失败和进程恢复；进程/业务就绪分离，失败可观察 | 真实环境待核验；NOT_RUN（设计阶段） |
+| UR-03、UR-05、UR-06 | UC-02-S01 | 9.1～9.3；11 | `test_delivery_flow.py::test_uc_02_s01` | `module`、`functional`、`normal` | 启动已配置 Delivery 并确认状态；desired 与 actual 可区分，无重复资源 | 真实环境待核验；NOT_RUN（设计阶段） |
+| UR-03、UR-05、UR-06 | UC-02-S02 | 9.1～9.3；11 | `test_delivery_flow.py::test_uc_02_s02` | `module`、`reliability`、`boundary` | 重复启动与共享 Sink 的引用；desired 与 actual 可区分，无重复资源 | 真实环境待核验；NOT_RUN（设计阶段） |
+| UR-03、UR-05、UR-06 | UC-02-S03 | 9.1～9.3；11 | `test_delivery_flow.py::test_uc_02_s03` | `module`、`reliability`、`failure` | 版本冲突、目标不可达及待收敛；desired 与 actual 可区分，无重复资源 | 真实环境待核验；NOT_RUN（设计阶段） |
+| UR-03、UR-05、UR-06 | UC-03-S01 | 9.1～9.3；11 | `test_resource_safety.py::test_uc_03_s01` | `module`、`functional`、`normal` | 停止 Delivery 并确认实际停止；手动 STOP 不恢复，引用安全释放 | 真实环境待核验；NOT_RUN（设计阶段） |
+| UR-03、UR-05、UR-06 | UC-03-S02 | 9.1～9.3；11 | `test_resource_safety.py::test_uc_03_s02` | `module`、`reliability`、`boundary` | 重复停止、其它 Delivery 共享 Sink；手动 STOP 不恢复，引用安全释放 | 真实环境待核验；NOT_RUN（设计阶段） |
+| UR-03、UR-05、UR-06 | UC-03-S03 | 9.1～9.3；11 | `test_resource_safety.py::test_uc_03_s03` | `module`、`reliability`、`failure` | 未收敛 I/O、关闭超时及资源保护；手动 STOP 不恢复，引用安全释放 | 真实环境待核验；NOT_RUN（设计阶段） |
 | UR-01 | UC-04-S01 | 6；10；12 | `test_delivery_flow.py::test_uc_04_s01` | `module`、`functional`、`normal` | 接收样本并按三种策略派发；最新值、背压与有效性正确 | 真实环境待核验；NOT_RUN（设计阶段） |
 | UR-01 | UC-04-S02 | 6；10；12 | `test_delivery_flow.py::test_uc_04_s02` | `module`、`reliability`、`boundary` | 阈值、质量变化、过期、乱序与容量边界；最新值、背压与有效性正确 | 真实环境待核验；NOT_RUN（设计阶段） |
 | UR-01 | UC-04-S03 | 6；10；12 | `test_delivery_flow.py::test_uc_04_s03` | `module`、`reliability`、`failure` | NATS 中断、慢目标、背压和恢复；最新值、背压与有效性正确 | 真实环境待核验；NOT_RUN（设计阶段） |
 | UR-02 | UC-05-S01 | 6；10；12 | `test_dlq_recovery.py::test_uc_05_s01` | `module`、`functional`、`normal` | 匹配消息可靠写入并确认 ACK；ACK 规则及死信转移安全 | 真实环境待核验；NOT_RUN（设计阶段） |
 | UR-02 | UC-05-S02 | 6；10；12 | `test_dlq_recovery.py::test_uc_05_s02` | `module`、`reliability`、`boundary` | 不匹配消息、重复投递、目标写入结果不确定；ACK 规则及死信转移安全 | 真实环境待核验；NOT_RUN（设计阶段） |
 | UR-02 | UC-05-S03 | 6；10；12 | `test_dlq_recovery.py::test_uc_05_s03` | `module`、`reliability`、`failure` | 永久错误转死信、DLQ 满、PubAck 失败及恢复；ACK 规则及死信转移安全 | 真实环境待核验；NOT_RUN（设计阶段） |
-| UR-06、08 | UC-06-S01 | 9.1～9.3；13 | `test_metrics_query.py::test_uc_06_s01` | `module`、`functional`、`normal` | 查询服务、Delivery、Sink、Metrics 与事件；实时状态、指标口径一致 | 真实环境待核验；NOT_RUN（设计阶段） |
-| UR-06、08 | UC-06-S02 | 9.1～9.3；13 | `test_metrics_query.py::test_uc_06_s02` | `module`、`reliability`、`boundary` | 无数据、统计窗口、分页和不可用指标；实时状态、指标口径一致 | 真实环境待核验；NOT_RUN（设计阶段） |
-| UR-06、08 | UC-06-S03 | 9.1～9.3；13 | `test_metrics_query.py::test_uc_06_s03` | `module`、`reliability`、`failure` | 无权限、对象不存在、部分进程不可用；实时状态、指标口径一致 | 真实环境待核验；NOT_RUN（设计阶段） |
-| UR-05、08 | UC-07-S01 | 9.1～9.3；11 | 待实际 pytest nodeid 核验 | `module`、`functional`、`reload` | Configuration 当前资源提交后的显式 Reload、局部热生效与活动 revision/hash 对账 | 真实环境待核验；NOT_RUN（设计阶段） |
-| UR-05、08 | UC-07-S02 | 9.1～9.3；11 | `test_config_apply.py::test_uc_07_s02` | `module`、`reliability`、`boundary` | Repository 目标闭包校验、版本冲突、Service 重启要求；失败保留旧活动配置 | 真实环境待核验；NOT_RUN（设计阶段） |
-| UR-05、08 | UC-07-S03 | 9.1～9.3；11 | 待实际 pytest nodeid 核验 | `module`、`reliability`、`failure` | Configuration 当前事务提交后 Worker Reload 失败；保留旧活动路由并报告真实状态 | 真实环境待核验；NOT_RUN（设计阶段） |
-| UR-03、08 | UC-08-S01 | 6；10；12 | `test_lifecycle.py::test_uc_08_s01` | `module`、`functional`、`normal` | 正常停止进程并保全交付责任；禁止不安全释放/重启 | 真实环境待核验；NOT_RUN（设计阶段） |
-| UR-03、08 | UC-08-S02 | 6；10；12 | `test_lifecycle.py::test_uc_08_s02` | `module`、`reliability`、`boundary` | 重复关闭、待处理消息及共享资源；禁止不安全释放/重启 | 真实环境待核验；NOT_RUN（设计阶段） |
-| UR-03、08 | UC-08-S03 | 6；10；12 | `test_lifecycle.py::test_uc_08_s03` | `module`、`reliability`、`failure` | 关闭超时、未收敛 I/O 与安全退出；禁止不安全释放/重启 | 真实环境待核验；NOT_RUN（设计阶段） |
-| UR-03、06、08 | UC-09-S01 | 9.1～9.3；11 | `test_lifecycle.py::test_uc_09_s01` | `module`、`functional`、`normal` | 重启服务并加载正式新配置；服务级变更经重启生效 | 真实环境待核验；NOT_RUN（设计阶段） |
-| UR-03、06、08 | UC-09-S02 | 9.1～9.3；11 | `test_lifecycle.py::test_uc_09_s02` | `module`、`reliability`、`boundary` | Service 参数变更和手动 STOP 保持；服务级变更经重启生效 | 真实环境待核验；NOT_RUN（设计阶段） |
-| UR-03、06、08 | UC-09-S03 | 9.1～9.3；11 | `test_lifecycle.py::test_uc_09_s03` | `module`、`reliability`、`failure` | 配置非法、端口占用及旧资源未收敛；服务级变更经重启生效 | 真实环境待核验；NOT_RUN（设计阶段） |
-| UR-02、03、06 | UC-10-S01 | 6；10；12 | `test_dlq_recovery.py::test_uc_10_s01` | `module`、`functional`、`normal` | 异常退出后按持久意图恢复派发；不丢消费责任，不重启 STOP | 真实环境待核验；NOT_RUN（设计阶段） |
-| UR-02、03、06 | UC-10-S02 | 6；10；12 | `test_dlq_recovery.py::test_uc_10_s02` | `module`、`reliability`、`boundary` | 可靠消息重复投递、实时缓存清空；不丢消费责任，不重启 STOP | 真实环境待核验；NOT_RUN（设计阶段） |
-| UR-02、03、06 | UC-10-S03 | 6；10；12 | `test_dlq_recovery.py::test_uc_10_s03` | `module`、`reliability`、`failure` | Main 与子进程版本不一致、旧资源冲突；不丢消费责任，不重启 STOP | 真实环境待核验；NOT_RUN（设计阶段） |
-| UR-01、02、03 | UC-11-S01 | 6；10；12 | `test_delivery_flow.py::test_uc_11_s01` | `module`、`functional`、`normal` | 隔离故障 Sink 并恢复相关 Delivery；无关 Sink 不受影响 | 真实环境待核验；NOT_RUN（设计阶段） |
-| UR-01、02、03 | UC-11-S02 | 6；10；12 | `test_delivery_flow.py::test_uc_11_s02` | `module`、`reliability`、`boundary` | 多个 Delivery 引用同一 Sink、无关 Sink 保持运行；无关 Sink 不受影响 | 真实环境待核验；NOT_RUN（设计阶段） |
-| UR-01、02、03 | UC-11-S03 | 6；10；12 | `test_delivery_flow.py::test_uc_11_s03` | `module`、`reliability`、`failure` | 重连失败、手动 STOP 与未收敛 I/O；无关 Sink 不受影响 | 真实环境待核验；NOT_RUN（设计阶段） |
-| UR-02、05 | UC-12-S01 | 9.1～9.3；13 | `test_metrics_query.py::test_uc_12_s01` | `module`、`functional`、`normal` | 通过 GetMetrics/GetEvents/Diagnose 查询可用的死信统计和证据；不承诺逐条 DLQ 浏览或服务内重放 | 真实环境待核验；NOT_RUN（设计阶段） |
-| UR-02、05 | UC-12-S02 | 9.1～9.3；13 | `test_metrics_query.py::test_uc_12_s02` | `module`、`reliability`、`boundary` | 无死信、Events 分页、死信证据缺失；不假定已有逐条 DLQ 查询 RPC | 真实环境待核验；NOT_RUN（设计阶段） |
-| UR-02、05 | UC-12-S03 | 9.1～9.3；13 | `test_metrics_query.py::test_uc_12_s03` | `module`、`reliability`、`failure` | Broker 不可达、查询失败与外部工具交接；不暗含服务内死信重放 | 真实环境待核验；NOT_RUN（设计阶段） |
-| UR-06、08 | UC-13-S01 | 9.1～9.3；13 | `test_diagnose_pipeline.py::test_uc_13_s01` | `module`、`functional`、`normal` | 分阶段诊断 NATS、Delivery、Sink 和目标；不改正式消息/配置，UNKNOWN 不虚报成功 | 真实环境待核验；NOT_RUN（设计阶段） |
-| UR-06、08 | UC-13-S02 | 9.1～9.3；13 | `test_diagnose_pipeline.py::test_uc_13_s02` | `module`、`reliability`、`boundary` | 阶段跳过、证据缺失与结果 UNKNOWN；不改正式消息/配置，UNKNOWN 不虚报成功 | 真实环境待核验；NOT_RUN（设计阶段） |
-| UR-06、08 | UC-13-S03 | 9.1～9.3；13 | `test_diagnose_pipeline.py::test_uc_13_s03` | `module`、`reliability`、`failure` | 超时、权限拒绝、依赖不可达及无副作用；不改正式消息/配置，UNKNOWN 不虚报成功 | 真实环境待核验；NOT_RUN（设计阶段） |
+| UR-06 | UC-06-S01 | 9.1～9.3；13 | `test_metrics_query.py::test_uc_06_s01` | `module`、`functional`、`normal` | 查询服务、Delivery、Sink、Metrics 与事件；实时状态、指标口径一致 | 真实环境待核验；NOT_RUN（设计阶段） |
+| UR-06 | UC-06-S02 | 9.1～9.3；13 | `test_metrics_query.py::test_uc_06_s02` | `module`、`reliability`、`boundary` | 无数据、统计窗口、分页和不可用指标；实时状态、指标口径一致 | 真实环境待核验；NOT_RUN（设计阶段） |
+| UR-06 | UC-06-S03 | 9.1～9.3；13 | `test_metrics_query.py::test_uc_06_s03` | `module`、`reliability`、`failure` | 无权限、对象不存在、部分进程不可用；实时状态、指标口径一致 | 真实环境待核验；NOT_RUN（设计阶段） |
+| UR-05、UR-06 | UC-07-S01 | 9.1～9.3；11 | 待实际 pytest nodeid 核验 | `module`、`functional`、`reload` | Configuration 当前资源提交后的显式 Reload、局部热生效与活动 revision/hash 对账 | 真实环境待核验；NOT_RUN（设计阶段） |
+| UR-05、UR-06 | UC-07-S02 | 9.1～9.3；11 | `test_config_apply.py::test_uc_07_s02` | `module`、`reliability`、`boundary` | Repository 目标闭包校验、版本冲突、Service 重启要求；失败保留旧活动配置 | 真实环境待核验；NOT_RUN（设计阶段） |
+| UR-05、UR-06 | UC-07-S03 | 9.1～9.3；11 | 待实际 pytest nodeid 核验 | `module`、`reliability`、`failure` | Configuration 当前事务提交后 Worker Reload 失败；保留旧活动路由并报告真实状态 | 真实环境待核验；NOT_RUN（设计阶段） |
+| UR-03、UR-06 | UC-08-S01 | 6；10；12 | `test_lifecycle.py::test_uc_08_s01` | `module`、`functional`、`normal` | 正常停止进程并保全交付责任；禁止不安全释放/重启 | 真实环境待核验；NOT_RUN（设计阶段） |
+| UR-03、UR-06 | UC-08-S02 | 6；10；12 | `test_lifecycle.py::test_uc_08_s02` | `module`、`reliability`、`boundary` | 重复关闭、待处理消息及共享资源；禁止不安全释放/重启 | 真实环境待核验；NOT_RUN（设计阶段） |
+| UR-03、UR-06 | UC-08-S03 | 6；10；12 | `test_lifecycle.py::test_uc_08_s03` | `module`、`reliability`、`failure` | 关闭超时、未收敛 I/O 与安全退出；禁止不安全释放/重启 | 真实环境待核验；NOT_RUN（设计阶段） |
+| UR-03、UR-05、UR-06 | UC-09-S01 | 9.1～9.3；11 | `test_lifecycle.py::test_uc_09_s01` | `module`、`functional`、`normal` | 重启服务并加载正式新配置；服务级变更经重启生效 | 真实环境待核验；NOT_RUN（设计阶段） |
+| UR-03、UR-05、UR-06 | UC-09-S02 | 9.1～9.3；11 | `test_lifecycle.py::test_uc_09_s02` | `module`、`reliability`、`boundary` | Service 参数变更和手动 STOP 保持；服务级变更经重启生效 | 真实环境待核验；NOT_RUN（设计阶段） |
+| UR-03、UR-05、UR-06 | UC-09-S03 | 9.1～9.3；11 | `test_lifecycle.py::test_uc_09_s03` | `module`、`reliability`、`failure` | 配置非法、端口占用及旧资源未收敛；服务级变更经重启生效 | 真实环境待核验；NOT_RUN（设计阶段） |
+| UR-02、UR-03、UR-05 | UC-10-S01 | 6；10；12 | `test_dlq_recovery.py::test_uc_10_s01` | `module`、`functional`、`normal` | 异常退出后按持久意图恢复派发；不丢消费责任，不重启 STOP | 真实环境待核验；NOT_RUN（设计阶段） |
+| UR-02、UR-03、UR-05 | UC-10-S02 | 6；10；12 | `test_dlq_recovery.py::test_uc_10_s02` | `module`、`reliability`、`boundary` | 可靠消息重复投递、实时缓存清空；不丢消费责任，不重启 STOP | 真实环境待核验；NOT_RUN（设计阶段） |
+| UR-02、UR-03、UR-05 | UC-10-S03 | 6；10；12 | `test_dlq_recovery.py::test_uc_10_s03` | `module`、`reliability`、`failure` | Main 与子进程版本不一致、旧资源冲突；不丢消费责任，不重启 STOP | 真实环境待核验；NOT_RUN（设计阶段） |
+| UR-01、UR-02、UR-03 | UC-11-S01 | 6；10；12 | `test_delivery_flow.py::test_uc_11_s01` | `module`、`functional`、`normal` | 隔离故障 Sink 并恢复相关 Delivery；无关 Sink 不受影响 | 真实环境待核验；NOT_RUN（设计阶段） |
+| UR-01、UR-02、UR-03 | UC-11-S02 | 6；10；12 | `test_delivery_flow.py::test_uc_11_s02` | `module`、`reliability`、`boundary` | 多个 Delivery 引用同一 Sink、无关 Sink 保持运行；无关 Sink 不受影响 | 真实环境待核验；NOT_RUN（设计阶段） |
+| UR-01、UR-02、UR-03 | UC-11-S03 | 6；10；12 | `test_delivery_flow.py::test_uc_11_s03` | `module`、`reliability`、`failure` | 重连失败、手动 STOP 与未收敛 I/O；无关 Sink 不受影响 | 真实环境待核验；NOT_RUN（设计阶段） |
+| UR-02、UR-06 | UC-12-S01 | 9.1～9.3；13 | `test_metrics_query.py::test_uc_12_s01` | `module`、`functional`、`normal` | 通过 GetMetrics/GetEvents/Diagnose 查询可用的死信统计和证据；不承诺逐条 DLQ 浏览或服务内重放 | 真实环境待核验；NOT_RUN（设计阶段） |
+| UR-02、UR-06 | UC-12-S02 | 9.1～9.3；13 | `test_metrics_query.py::test_uc_12_s02` | `module`、`reliability`、`boundary` | 无死信、Events 分页、死信证据缺失；不假定已有逐条 DLQ 查询 RPC | 真实环境待核验；NOT_RUN（设计阶段） |
+| UR-02、UR-06 | UC-12-S03 | 9.1～9.3；13 | `test_metrics_query.py::test_uc_12_s03` | `module`、`reliability`、`failure` | Broker 不可达、查询失败与外部工具交接；不暗含服务内死信重放 | 真实环境待核验；NOT_RUN（设计阶段） |
+| UR-06 | UC-13-S01 | 9.1～9.3；13 | `test_diagnose_pipeline.py::test_uc_13_s01` | `module`、`functional`、`normal` | 分阶段诊断 NATS、Delivery、Sink 和目标；不改正式消息/配置，UNKNOWN 不虚报成功 | 真实环境待核验；NOT_RUN（设计阶段） |
+| UR-06 | UC-13-S02 | 9.1～9.3；13 | `test_diagnose_pipeline.py::test_uc_13_s02` | `module`、`reliability`、`boundary` | 阶段跳过、证据缺失与结果 UNKNOWN；不改正式消息/配置，UNKNOWN 不虚报成功 | 真实环境待核验；NOT_RUN（设计阶段） |
+| UR-06 | UC-13-S03 | 9.1～9.3；13 | `test_diagnose_pipeline.py::test_uc_13_s03` | `module`、`reliability`、`failure` | 超时、权限拒绝、依赖不可达及无副作用；不改正式消息/配置，UNKNOWN 不虚报成功 | 真实环境待核验；NOT_RUN（设计阶段） |
 | UR-04 | UC-14-S01 | 3.5；6.2；13 | `test_metrics_cycle_e2e.py::test_uc_14_s01` | `module`、`functional`、`normal` | 真实服务进程初始化 NOT_READY，按周期产生带真实覆盖时长的快照；调用 GetMetrics 只读取快照 | 真实环境待核验；NOT_RUN（设计阶段） |
 | UR-04 | UC-14-S02 | 3.5；9.2；13 | `test_metrics_cycle_e2e.py::test_uc_14_s02` | `module`、`reliability`、`boundary` | 空窗口吞吐为零但延迟无数据，首次窗口未填满不得伪造完整窗口，支持/不支持窗口分别验证 | 真实环境待核验；NOT_RUN（设计阶段） |
 | UR-04 | UC-14-S03 | 3.5；6.2；11 | `test_metrics_cycle_e2e.py::test_uc_14_s03` | `module`、`reliability`、`recovery` | 错误配置、进程重启清零、热更新重建窗口，慢计算时跳周期且不重入 | 真实环境待核验；NOT_RUN（设计阶段） |
