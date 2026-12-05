@@ -805,6 +805,9 @@ Mermaid 初始化配置与图题、LaTeX 定界符、CSS 样式均遵守第一�
 
 # 3. 软件需求
 
+**现行源码与冻结目标设计差异：**《Common_接口设计_v1_0.md》冻结八项公共 RPC，而当前 `src/contracts/common.proto` 实现六项、`service_config_control.proto` 另定义 ReloadConfig。以下历史“现行 Proto”“六项 Common + 独立 Reload”均为现行代码描述，**不是目标接口规范**；本模块专用接口以本文件第9章为权威。后续代码整改必须同步服务端、CLI 和测试，不能由本轮文档修订宣称接口已经迁移。
+
+
 **符合性约束：**业务配置以 Configuration SQLite、正式 Contracts 和统一运行生命周期为准。RAW/PROTOCOL/BUSINESS 来源及质量边界必须通过可核验数据链证明，不因阶段性测试结果自动判定通过。
 
 **main 集成基线（2026-11-23）**：保留已集成 C7 Deployment 精确版本选择；Service 仅依赖 Instance，Instance 固定 Template；诊断、仿真控制、真值记录与共享全限定变量身份以 main 实现为准。 历史章节如与此基线、当前 Proto 或已集成源码冲突，以可执行契约为准，不将开发阶段的待办状态视为当前事实。
@@ -2211,6 +2214,7 @@ Gateway 测量注入的 gRPC 目标由 Configuration 中的 Gateway Task/Service
 ## 10.4 统一数据源与扩展
 
 ```mermaid
+%%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart TB
   A["来源配置"] --> B{"来源"}
   B -->|simulation| C{"生成模型"}
@@ -2322,6 +2326,7 @@ $$
 每个 Generation 使用固定 $\Delta t$；所有控制输入在步边界原子生效，`effective_step` 标识首次生效步。反馈至少延迟一个仿真步，禁止在没有联合求解器的情况下构造零延迟代数环。
 
 ```mermaid
+%%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart TD
   A["加载场景、设备、点表与模型"] --> B["校验引用、初值、参数和随机规则"]
   B --> C["安装当前步输入快照"]
@@ -2382,6 +2387,7 @@ model:
 气象是物理设备的**外部输入层**，而非风机或光伏内部状态。可设置常值，也可按固定时间规律叠加可复现的随机扰动。每个气象变量在每个时步只计算一次，供所有显式绑定到同一气象场景的设备消费；不同气象场景可使用不同种子。外部 `UpdateVariables` 只允许改变第 10.6 节列明的直接气象操作输入（平均风速、风向）；湍流度、参考辐照度、气温基值及其变化规律均由场景配置管理，不直接覆盖物理输出。**不生成未绑定的数据点，也不自动把风机风速当作所有光伏设备的风速。**
 
 ```mermaid
+%%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart LR
   A["气象场景参数 / 运行时输入"] --> W["风速：平均值 + 相关扰动"]
   A --> G["日照：昼夜规律 + 遮云"]
@@ -2491,6 +2497,7 @@ $$
 **适用边界**：采用集总气动功率系数、刚性传动链、等效电磁反转矩与简化变流器；不模拟柔性塔架、叶片气动弹性、轴系扭振、真实厂商控制器。气象输入来自第 10.5.4 节；控制指令来自本地控制或 PPC，二者由 `controller_mode` 互斥选取。
 
 ```mermaid
+%%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart LR
   W["气象风速 / 风向 / 密度"] --> A["气动 C_p 与 P_a"]
   Y["偏航 / 三叶片桨距"] --> A
@@ -2620,6 +2627,7 @@ $$
 **适用边界**：组件最大可用直流功率、简化单峰 DC 功率曲线、MPPT 一阶动态及逆变器能量/容量限幅。不模拟真实单二极管曲线、局部遮挡多峰优化和电网谐波。
 
 ```mermaid
+%%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart LR
   G["辐照度 / 气温"] --> T["组件温度"]
   T --> M["阵列可用直流功率"]
@@ -2672,6 +2680,7 @@ $$
 **适用边界**：内部化学储能、目标 SOC 或有功需求两种互斥模式、简化 OCV—内阻直流电路、PCS 双向效率和一阶热模型。不模拟单体不一致、复杂电化学扩散和真实老化寿命预测。
 
 ```mermaid
+%%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart LR
   C["AGC / 本地功率 / FFR"] --> L["PCS、SOC 和电流可行域"]
   L --> P["实际充放电功率"]
@@ -2801,6 +2810,7 @@ $S_b>0$、$H>0$、$f_0>0$；$\Delta P$ 必须由外部发电—负荷失衡明�
 **适用边界**：有限容量与爬坡率下的 AGC 有功分配、AVC 无功/电压模式、按死区和下垂的快速频率响应。不模拟完整厂商 AGC/AVC 策略和复杂调度优化。PPC 是独立模拟设备，不能替代 Commander 审计和权限控制。
 
 ```mermaid
+%%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart LR
   A["AGC 总有功设定"] --> D["有界加权分配"]
   U["AVC 电压或无功设定"] --> Q["容量约束无功分配"]
