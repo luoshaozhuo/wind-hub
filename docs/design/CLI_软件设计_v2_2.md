@@ -1587,6 +1587,9 @@ flowchart TD
     G --> H["按需显式调用业务 Service ReloadConfig"]
 ```
 
+<p class="figure-caption">图 4-16 CLI-SC-004 维护 Configuration 当前配置流程与关系</p>
+
+
 CLI 只通过 Configuration 的白名单资源 RPC 维护当前 SQLite 配置；业务生效另由明确的 Service Reload 控制。禁止发布 YAML 根目录、Candidate、Deployment 或触发隐式广播。
 
 ### 4.3.5 CLI-SC-005 检查、导出和恢复 Configuration 数据库
@@ -1602,6 +1605,9 @@ flowchart TD
     E --> F["Configuration 校验并原子恢复"]
     F --> G["返回恢复结果，不自动 Reload 业务"]
 ```
+
+<p class="figure-caption">图 4-17 CLI-SC-005 检查、导出和恢复 Configuration 数据库流程与关系</p>
+
 
 禁止 CLI 对活动 SQLite 文件进行裸复制或直接替换。数据库恢复成功不能推定各业务进程已经加载新配置。
 
@@ -3027,6 +3033,9 @@ flowchart LR
     C["CLI export"] --> D["SQLite Backup API 一致性文件"]
     E["CLI restore --yes"] --> F["校验、隔离替换与重新打开连接"]
 ```
+
+<p class="figure-caption">图 12-NaN 当前 SQLite 数据库的检查、导出和恢复流程与关系</p>
+
 
 ## 12.2 CLI 本地一次性网络探测
 
