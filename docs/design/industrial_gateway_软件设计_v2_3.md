@@ -845,6 +845,12 @@ flowchart TD
 
 ### 3.2.3 业务规则
 
+**模块边界（由原现行约束归并，源码差异见第九章）：** 作为工业协议边界，通过 task_gateway 分别提供源侧设备协议读取、DCEMS 目标工业协议服务和受控写命令接入，隔离测量与控制。
+
+
+**业务功能（由原现行约束归并，源码差异见第九章）：** ADS、IEC104、Modbus TCP 协议 Server Task 的监听、点值映射、工业变量空间、质量及时序、连接健康、受控命令进入 Commander、执行回复和模拟变量注入。
+
+
 **R01-01 正式契约优先。** 依照 `src/contracts/industrial_gateway.proto`，一次请求可包含多个 `VariableUpdate`；每项独立成功/失败，某项失败**不回滚其他有效项**。本版本不引入整批原子性、`expected_revision`、`quality` 或 `sample_timestamp` 字段。空 `values` 返回空 `results`，不产生副作用；字段缺失、类型或范围不合法时只将该项标记失败。
 
 **R01-02 更新可见性。** 每个变量内部更新不得产生撕裂读；同一请求的不同变量允许在不同时间被工业客户端看到，不保证批次快照一致。Server 停止期间仍可更新当前值，启动后使用最新值。协议端只读字段与 command 字段均允许获授权 gRPC 更新；由内部调用来源标识阻止 Commander 转发。
@@ -1066,6 +1072,9 @@ I --> J
 <p class="figure-caption">图 3-4 UR-04 gRPC 接口实现业务活动图</p>
 
 ### 3.5.3 业务规则
+
+**公共接口（由原现行约束归并，源码差异见第九章）：** Common.GetServiceInfo 只返回 service_id、process_role、software_version、contract_version、started_at、runtime_instance_id。Common.GetServiceStatus 返回实际 runtime_state、health、已启用 Task 的 dependencies、observed_at、**当前已生效**的 config_revision/config_hash/config_loaded_at 和最近 Reload 结果。Docker Running、配置 enabled、业务 READY 和实际控制/投递成功是不同状态。
+
 
 **R04-01 现行接口全集。** CommonService 6 项：GetServiceInfo、GetServiceStatus、GetCapabilities、GetMetrics、GetEvents、Diagnose；IndustrialGatewayService 10 项；ServiceConfigControl.ReloadConfig 1 项。总计 17 个 Unary RPC。
 
@@ -1364,6 +1373,11 @@ flowchart TD
 
 ### 3.7.4 关键约束
 
+**运行生命周期（由原现行约束归并，源码差异见第九章）：** 本模块作为统一 wind-hub OCI 镜像中的独立前台进程运行，启动只接收 `SERVICE_ID`、`CONFIGURATION_ENDPOINT`，角色由 ENTRYPOINT 固定。先通过 Configuration.GetServiceRuntimeConfig 获取当前完整类型化配置，验证 Service ID、Farm、Task 和业务资源，随后初始化 Common gRPC 和启用的业务 Task。无有效配置时不得 READY，日志由 Docker 收集。已生效的配置仅保存在**一份内存对象**中；Configuration 运行中短暂不可用不使既有业务功能自动停机。
+
+配置更新由 CLI 修改 Configuration 当前 SQLite 后，显式调用本模块的 （当前代码）ServiceConfigControl.ReloadConfig。同 hash 返回 UNCHANGED；安全切换成功 APPLIED；失败保留旧配置返回 FAILED；监听/进程级资源无法安全切换返回 RESTART_REQUIRED。Configuration 不注册 Reload，数据库恢复也不通知业务模块。单个进程同时至多运行一个 Reload。
+
+
 启动、停止、重启互斥；并发重复请求幂等；只允许拥有资源所有权的进程关闭对应会话。重启不得丢失已接受且承诺持久化的工作；未明确完成的外部 I/O 不得无证明地重新执行。服务状态、依赖故障和配置版本与 Common 的 `GetServiceStatus`、`GetConfig` 保持一致。
 
 ### 3.7.5 可配置参数
@@ -1396,24 +1410,6 @@ flowchart TD
 本章分类说明不增加新的业务能力；性能、可靠性、安全和横切约束已逐项放入 UR 关键约束并由后续技术章节细化。第 14 章须保证每项 UC、每个 S01/S02/S03 及图中的关键分支均具有对应 System Test；测试映射不等于测试通过。
 
 
-
-## 3.10 现行约束：软件需求
-
-作为工业协议边界，通过 task_gateway 分别提供源侧设备协议读取、DCEMS 目标工业协议服务和受控写命令接入，隔离测量与控制。
-
-### 3.10.1 全容器化与配置生命周期
-
-本模块作为统一 wind-hub OCI 镜像中的独立前台进程运行，启动只接收 `SERVICE_ID`、`CONFIGURATION_ENDPOINT`，角色由 ENTRYPOINT 固定。先通过 Configuration.GetServiceRuntimeConfig 获取当前完整类型化配置，验证 Service ID、Farm、Task 和业务资源，随后初始化 Common gRPC 和启用的业务 Task。无有效配置时不得 READY，日志由 Docker 收集。已生效的配置仅保存在**一份内存对象**中；Configuration 运行中短暂不可用不使既有业务功能自动停机。
-
-配置更新由 CLI 修改 Configuration 当前 SQLite 后，显式调用本模块的 ServiceConfigControl.ReloadConfig。同 hash 返回 UNCHANGED；安全切换成功 APPLIED；失败保留旧配置返回 FAILED；监听/进程级资源无法安全切换返回 RESTART_REQUIRED。Configuration 不注册 Reload，数据库恢复也不通知业务模块。单个进程同时至多运行一个 Reload。
-
-### 3.10.2 通用管理契约
-
-Common.GetServiceInfo 只返回 service_id、process_role、software_version、contract_version、started_at、runtime_instance_id。Common.GetServiceStatus 返回实际 runtime_state、health、已启用 Task 的 dependencies、observed_at、**当前已生效**的 config_revision/config_hash/config_loaded_at 和最近 Reload 结果。Docker Running、配置 enabled、业务 READY 和实际控制/投递成功是不同状态。
-
-### 3.10.3 模块业务功能
-
-ADS、IEC104、Modbus TCP 协议 Server Task 的监听、点值映射、工业变量空间、质量及时序、连接健康、受控命令进入 Commander、执行回复和模拟变量注入。
 
 # 4. 用例视图
 
