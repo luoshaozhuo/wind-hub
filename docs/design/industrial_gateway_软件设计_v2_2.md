@@ -2030,6 +2030,18 @@ Gateway 管理的当前字段存储是协议适配器的统一数据来源；gRP
 
 
 
+
+**归并的技术约束（原 §10.5.2）：**
+
+每个 task_gateway.id 唯一标识一项工业协议 Server 监听任务，和 serv_gateway、inst_device 关联。Service/Task/Device 必须同 Farm。管理 gRPC 经 bridge，工业监听绑定其所属 macvlan 的真实 IP/port；不得将网桥上的 gRPC 接口误当工业设备协议服务。
+
+测量 UpdateVariables 必须在合法目标空间中进行，不能因为写入测量空间就触发控制。控制写需要正确协议功能码/对象地址/质量/单位并经 Commander 授权；源变量空间、Sink 输出变量空间和控制映射明确隔离，防止工业输出被源 Collector 回读为新源。Modbus Server 是被动读写端，主动输出需由匹配 Client 执行；对两个 Server 互连不得模拟成主动写入。Gateway1→DCEMS 的外部角色以真实工业配置为准，且 G1 厂站控制与 G2 现场设备的角色边界不可互换，不能仅凭“G1”名字推定协议方向。
+
+
+**归并的技术约束（原 §10.6.2）：**
+
+实际工业协议客户端的每次合法写请求都作为独立事件；同值重复写不合并。gRPC 注入不是工业协议写事件。映射仅限当前 Server 对应设备，捕获时固定映射修订版本。无映射写入完全交给协议库处理。Modbus FC15/FC16 的一次合法请求如跨越多个映射控制点，**按各点独立更新及转发**：每个被映射点捕获一个事件并尝试一次 Commander 提交，不提供这些控制点之间的原子性，也不保证 Commander 全部受理。不得将 FC15/FC16 的协议响应解释为现场多命令原子成功。IEC 104 Select 不得作为实际 Execute 控制重复下发；协议细节按第 10.2 节 Task 处理、第 14 章控制捕获及 Core 各协议接口契约共同约束；不得把 Select 当作 Execute。
+
 ## 10.3 转发与失效边界
 
 本版本使用有界进程内队列向 Commander 尽力交付，不设置持久化事件日志或恢复调度器。队列拥塞、ACK 后进程崩溃、Commander 失联都可能导致已经协议 ACK 的写入没有变成真实控制。已经发出但未收到权威结果的提交为 UNKNOWN，禁止盲目重试；由 Commander 明确在执行前拒绝（`INVALID_ARGUMENT`、`PERMISSION_DENIED`、`UNAUTHENTICATED`、`FAILED_PRECONDITION`、`NOT_FOUND`、`OUT_OF_RANGE`、`UNIMPLEMENTED`）为 REJECTED。`UNAVAILABLE`、`DEADLINE_EXCEEDED`、`CANCELLED`、`INTERNAL`、`ABORTED`、`RESOURCE_EXHAUSTED` 不足以证明未执行，仍为 UNKNOWN。明确拒绝使该设备修订号缓存失效；UNKNOWN 不失效缓存，不自动重试。事件转发记录仅供本进程诊断和指标，Commander 仍是现场命令结果与审计权威。**严禁将尽力交付描述为可靠一次或恰好一次控制。**
@@ -2043,6 +2055,16 @@ Gateway 管理的当前字段存储是协议适配器的统一数据来源；gRP
 **补充不变量（已从原 §10.6.3 归并）：**
 
 
+
+
+**归并的技术约束（原 §10.5.3）：**
+
+DCEMS 控制写入 ACK 不代表 Data Generator 物理执行完成，必须通过 Commander 与正式执行任务获取 APPLIED/UNKNOWN 证据。Gateway2 的源协议 Task 绑定 device_field 工业 IP，Gateway1 的 DCEMS 输出/控制 Task 绑定 plant_control 工业 IP；两者均另有管理 Bridge IP。每个 Task 只能绑定与其角色对应的工业接口，不能把管理 Bridge 的监听地址当作外部设备端点。
+
+
+**归并的技术约束（原 §10.6.3）：**
+
+Gateway 使用有界进程内队列向 Commander 尽力交付，不设置持久化事件日志或恢复调度器。队列拥塞、ACK 后进程崩溃、Commander 失联都可能导致已经协议 ACK 的写入没有变成真实控制。已经发出但未收到权威结果的提交为 UNKNOWN，禁止盲目重试；由 Commander 明确在执行前拒绝（`INVALID_ARGUMENT`、`PERMISSION_DENIED`、`UNAUTHENTICATED`、`FAILED_PRECONDITION`、`NOT_FOUND`、`OUT_OF_RANGE`、`UNIMPLEMENTED`）为 REJECTED。`UNAVAILABLE`、`DEADLINE_EXCEEDED`、`CANCELLED`、`INTERNAL`、`ABORTED`、`RESOURCE_EXHAUSTED` 不足以证明未执行，仍为 UNKNOWN。明确拒绝使该设备修订号缓存失效；UNKNOWN 不失效缓存，不自动重试。事件转发记录仅供本进程诊断和指标，Commander 仍是现场命令结果与审计权威。**严禁将尽力交付描述为可靠一次或恰好一次控制。**
 
 ## 10.4 数据模型与生效约束
 
@@ -2058,6 +2080,16 @@ Gateway 管理的当前字段存储是协议适配器的统一数据来源；gRP
 **补充不变量（已从原 §10.6.4 归并）：**
 
 
+
+
+**归并的技术约束（原 §10.5.1）：**
+
+serv_gateway、task_gateway、inst_device、PointTable/pt_point 协议扩展、Farm/Device Group 和配置连接地址；G2/G1 是实际 Service/Task 身份，其厂站控制侧/现场设备侧的逻辑角色是冻结约束；不得依配置名称任意交换。正式角色使用 `G1_SERVICE_ID`/`G2_SERVICE_ID`、Compose 工业网络及 Task→Service 映射联合判定；要求部署/CLI 在启动前拒绝角色交换、错误监听网段或共享 Service ID。Configuration schema 仅提供可核验外键与网络配置，不单独冗余保存角色，也不得声称仅 SQLite 就能核验现场网络。
+
+
+**归并的技术约束（原 §10.6.4）：**
+
+一个 `server_id` 只能绑定一个实际 `device_id`，同一服务域一个设备不能绑定两个 Server；公共设备实例的连接 endpoint 与 Gateway Server 的 listen 分离。对协议适配器不能实现请求级事件、读写来源隔离或合法地址映射的实例，禁止声明对应的控制映射已受支持。未提供确定性行为的能力必须在 GetCapabilities 中标为不支持。
 
 # 11. 配置设计
 
