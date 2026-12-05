@@ -342,7 +342,7 @@ Configuration 由运维独立启动和管理；CLI 或手动 Docker/Compose 管�
 
 ## 3.2 约束
 
-Configuration SQLite 当前结构版本固定 `1.0.0`；业务模块冷启动只需 `SERVICE_ID`、`CONFIGURATION_ENDPOINT`；Configuration 和 CLI 独立 YAML 为例外。配置只从 Configuration RPC 读取，不保留业务 YAML、Bundle、候选、发布/激活、历史快照。运行中 Configuration 断联时业务服务使用原生效内存配置。Config 数据库恢复不自动 Reload 其他业务服务。设备现场 IP/port 存入 inst_device；服务管理地址通过 Docker DNS 主机名解析。
+Configuration SQLite 当前结构版本固定 `1.0.0`；目标 Common v1_0 为八项公共 RPC，但当前 `common.proto` 仅六项、ReloadConfig 仍在 `service_config_control.proto`，属于后续代码迁移差异。业务模块冷启动只需 `SERVICE_ID`、`CONFIGURATION_ENDPOINT`；Configuration 和 CLI 独立 YAML 为例外。配置只从 Configuration RPC 读取，不保留业务 YAML、Bundle、候选、发布/激活、历史快照。运行中 Configuration 断联时业务服务使用原生效内存配置。Config 数据库恢复不自动 Reload 其他业务服务。设备现场 IP/port 存入 inst_device；服务管理地址通过 Docker DNS 主机名解析。
 
 # 4. 容器拓扑、生命周期与网络
 
@@ -477,7 +477,7 @@ Configuration、Collector、Sink、Storage、Commander 和 Data Generator 的业
 
 ## 6.2 唯一 compose.yaml
 
-以下内容以生产 `deploy/compose.yaml` 为准，不维护第二份运行配置：
+以下为**目标部署契约**；落地时必须更新唯一生产 `deploy/compose.yaml`，不得同时维护第二份运行配置。**当前源码中的 `deploy/compose.yaml` 尚未包含 EnergyManager 服务角色**，下列完整清单不应被误认作已经实现的发行物：
 
 ```yaml
 # Single deployment manifest. Start Configuration in a separate Compose project.
