@@ -3664,14 +3664,14 @@ python -m pytest src/data_generator/t -m 'module and reliability' -ra
 
 | UR | UC 与场景 | 技术契约 | 测试文件名／测试标识 | 层级／专题／场景 Marker | 验证内容与预期结果 | 执行环境 |
 |---|---|---|---|---|---|---|
-| UR-01、03 | UC-01-S04 风机三种功率模式 | 10.5.5、10.6.3 | `test_simulation_system.py::test_wind_three_modes` | system/reliability/end_to_end | 风速阶跃驱动转速与实际有功；恒功率和限功率收敛、额定保护与转矩/动能守恒 | 真实 Gateway |
-| UR-01、03 | UC-01-S05 储能 SOC/无功 | 10.5.7、10.6.5 | `test_simulation_system.py::test_bess_soc_and_var` | system/reliability/end_to_end | 实际 SOC 连续、目标充放电、内阻热耗散、四象限 PCS 有功无功容量约束 | 真实 Gateway |
-| UR-01、03 | UC-01-S06 仿真点表与气象 | 10.5.4、10.6 | `test_simulation_system.py::test_sim_point_tables_weather` | system/reliability/end_to_end | 五类点表合法、气象独立、不接受参数及计算状态直接控制 | 真实 Gateway |
-| UR-01、03 | UC-01-S01 正常随机生成  | 5、10 | `test_simulation_system.py::test_random_generation` | system/reliability/end_to_end | 独立进程持续生成并写入 Gateway | 真实 Gateway |
+| UR-01、UR-03 | UC-01-S04 风机三种功率模式 | 10.5.5、10.6.3 | `test_simulation_system.py::test_wind_three_modes` | system/reliability/end_to_end | 风速阶跃驱动转速与实际有功；恒功率和限功率收敛、额定保护与转矩/动能守恒 | 真实 Gateway |
+| UR-01、UR-03 | UC-01-S05 储能 SOC/无功 | 10.5.7、10.6.5 | `test_simulation_system.py::test_bess_soc_and_var` | system/reliability/end_to_end | 实际 SOC 连续、目标充放电、内阻热耗散、四象限 PCS 有功无功容量约束 | 真实 Gateway |
+| UR-01、UR-03 | UC-01-S06 仿真点表与气象 | 10.5.4、10.6 | `test_simulation_system.py::test_sim_point_tables_weather` | system/reliability/end_to_end | 五类点表合法、气象独立、不接受参数及计算状态直接控制 | 真实 Gateway |
+| UR-01、UR-03 | UC-01-S01 正常随机生成  | 5、10 | `test_simulation_system.py::test_random_generation` | system/reliability/end_to_end | 独立进程持续生成并写入 Gateway | 真实 Gateway |
 | UR-01 | UC-01-S02 简单物理模型、边界 | 10 | `test_simulation_system.py::test_physical_model` | system/reliability/end_to_end | 公式/插值结果与读回一致 | 真实 Gateway |
 | UR-01 | UC-01-S03 坏模型/计算失败  | 6、10 | `test_simulation_system.py::test_invalid_model_and_runtime_failure` | system/reliability/fault_injection | 启动拒绝或任务失败，不发送非法点 | 独立进程 |
 | UR-01 | UC-01-S02 周期超限/安全停止  | 6 | `test_simulation_system.py::test_overrun_and_stop` | system/performance/overload | 不重入；退出后无额外输出 | 独立进程 |
-| UR-02、03 | UC-02-S01 正常重放/倍率  | 6、10 | `test_replay_system.py::test_replay_1x_2x_order` | system/reliability/end_to_end | 源时间与墙钟倍率、顺序正确 | 真实历史源/Gateway |
+| UR-02、UR-03 | UC-02-S01 正常重放/倍率  | 6、10 | `test_replay_system.py::test_replay_1x_2x_order` | system/reliability/end_to_end | 源时间与墙钟倍率、顺序正确 | 真实历史源/Gateway |
 | UR-02 | UC-02-S02 同时间戳/空范围  | 10 | `test_replay_system.py::test_equal_timestamps_and_empty_range` | system/reliability/time_order | 稳定排序，空范围不伪造数据 | 真实历史源 |
 | UR-02 | UC-02-S03 中途读取失败  | 6、10 | `test_replay_system.py::test_source_failure` | system/reliability/fault_injection | 终止并保留已确认位置 | 真实历史源 |
 | UR-02 | UC-02-S03 停止及重启  | 6、10 | `test_replay_system.py::test_stop_restart_boundary` | system/reliability/restart | 不声称断点恢复或 exactly-once | 真实历史源/Gateway |
@@ -3683,8 +3683,8 @@ python -m pytest src/data_generator/t -m 'module and reliability' -ra
 | UR-03 | UC-03-S02 跨实例目标冲突 | 9、11 | `test_simulation_system.py::test_conflicting_target_ownership` | system/safety/conflict | 不同活动实例争用同一 gateway_id/variable_id 时拒绝第二实例或配置应用 | 真实双实例/Gateway |
 | UR-03 | UC-03-S02 未取得租约直接注入 | 9.3、9.5 | `test_gateway_integration.py::test_unclaimed_update_rejected` | system/safety/conflict | 无 lease_token 即使当前目标空闲也由真实 Gateway 拒绝，值无变化 | 真实 Gateway |
 | UR-03 | UC-03-S02 单场景重复输出目标 | 3.4、5.3、11.4 | 待实际 pytest nodeid 核验 | module/safety/conflict | 当前配置映射校验拒绝重复目标，旧运行代际与真实输出保持不变 | 真实 Configuration / Data Generator / Gateway |
-| UR-04、03 | UC-07-S02 并发启动目标原子占用 | 5.3、6.3、9.1 | `test_grpc_system.py::test_concurrent_start_atomic_target_reservation` | system/reliability/concurrency | 同一目标并发 StartGeneration 只能有一个成功；失败者不得留下部分 Device/目标占用 | 独立服务 |
-| UR-04、03 | UC-07-S03 停止时未收敛输出占用 | 5.3、6.3 | `test_grpc_system.py::test_stop_retains_target_until_io_settled` | system/safety/deadline | Stop 超时后另一 Generation 不能抢占，底层安全结束或可信隔离后方可取得目标 | 真实 Gateway 故障注入 |
+| UR-04、UR-03 | UC-07-S02 并发启动目标原子占用 | 5.3、6.3、9.1 | `test_grpc_system.py::test_concurrent_start_atomic_target_reservation` | system/reliability/concurrency | 同一目标并发 StartGeneration 只能有一个成功；失败者不得留下部分 Device/目标占用 | 独立服务 |
+| UR-04、UR-03 | UC-07-S03 停止时未收敛输出占用 | 5.3、6.3 | `test_grpc_system.py::test_stop_retains_target_until_io_settled` | system/safety/deadline | Stop 超时后另一 Generation 不能抢占，底层安全结束或可信隔离后方可取得目标 | 真实 Gateway 故障注入 |
 | UR-03 | UC-03-S03 单 Gateway 失败隔离及部分成功 | 6、9、12 | `test_lifecycle_system.py::test_gateway_fanout_partial_failure` | system/reliability/network_failure | A 超时/拒绝不回滚 B 已确认更新；逐点与逐目标指标准确 | 真实双 Gateway+故障注入 |
 | UR-03 | UC-03-S03 多目标背压独立性 | 6、9 | `test_lifecycle_system.py::test_fanout_bounded_backpressure` | system/performance/overload | 故障目标资源有界，健康目标继续输出；全局资源耗尽时暂停来源 | 真实双 Gateway |
 | UR-05 | UC-04-S01 只读快照与退役写入口 | 11 | `test_config_system.py::test_get_push_apply` | system/reliability/reload | 查询快照成功，旧 Push/Apply 均返回 FAILED_PRECONDITION，运行修订不变 | 独立服务 |
