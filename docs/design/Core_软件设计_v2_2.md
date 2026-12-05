@@ -1832,6 +1832,9 @@ flowchart LR
     STD --> BUSINESS["BusinessPoint 类型及业务标准"]
 ```
 
+<p class="figure-caption">图 6-2 Point → BusinessPoint 映射、类型及单位流程与关系</p>
+
+
 **职责**：Driver 只执行协议线编码/解码；Collector 只保存原始解码标量、质量、时间及 `point_table_id`；Sink 按完整不可变 PointTable 依赖闭包做工程/业务转换。Core 的 `engineering_value` 是按点表换算的内部纯函数能力，不代表对外另设 ENGINEERING 数据等级；**不能在 Collector 的发布路径内执行**。同一版本源数据不能被 Sink 以当前最新推荐业务标准覆盖历史语义。
 
 ### 6.8.2.1 当前 PointTable 和 Device 语义身份
