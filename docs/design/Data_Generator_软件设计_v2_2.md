@@ -891,6 +891,8 @@ flowchart TD
 
 ### 3.2.6 异常及处理
 
+<p class="table-caption">表 3-24 异常及处理（异常 ID、类型）</p>
+
 | 异常 ID | 类型 | 触发条件 | 处理及输出 | 恢复条件 | 关联用例 |
 |---|---|---|---|---|---|
 | DG-UR01-E01 | 输入及依赖 | 模型参数缺失或数值不合法 | 拒绝生成，报告模型配置错误 | 修复并安全应用配置 | `DG-SC-001-E01` |
@@ -973,6 +975,8 @@ $$
 
 ### 3.3.6 异常及处理
 
+<p class="table-caption">表 3-25 异常及处理（异常 ID、类型）</p>
+
 | 异常 ID | 类型 | 触发条件 | 处理及输出 | 恢复条件 | 关联用例 |
 |---|---|---|---|---|---|
 | DG-UR02-E01 | 输入及依赖 | 重放文件或设备映射缺失 | 拒绝开始，不能跳过未知样本伪报完成 | 恢复完整记录和映射 | `DG-SC-002-E01` |
@@ -1050,6 +1054,8 @@ flowchart TD
 
 ### 3.4.6 异常及处理
 
+<p class="table-caption">表 3-26 异常及处理（异常 ID、类型）</p>
+
 | 异常 ID | 类型 | 触发条件 | 处理及输出 | 恢复条件 | 关联用例 |
 |---|---|---|---|---|---|
 | DG-UR03-E01 | 输入及依赖 | G2 连接丢失或变量不可写 | 保留仿真真实状态，输出失败而非成功 | 重新建立 G2 连接与变量映射 | `DG-SC-003-E01` |
@@ -1118,6 +1124,8 @@ flowchart TD
 
 ### 3.5.6 异常及处理
 
+<p class="table-caption">表 3-27 异常及处理（异常 ID、类型）</p>
+
 | 异常 ID | 类型 | 触发条件 | 处理及输出 | 恢复条件 | 关联用例 |
 |---|---|---|---|---|---|
 | DG-UR04-E01 | 输入及依赖 | RPC 请求非法、设备不存在 | 返回规范错误，不能产生隐式模型或设备副作用 | 修复请求和设备配置 | `DG-SC-007-E01` |
@@ -1179,6 +1187,8 @@ flowchart TD
 Configuration 的 service_id、配置 revision/hash、端点与设备组关系为唯一运行配置；Reload 只应用经校验完整候选。
 
 ### 3.6.6 异常及处理
+
+<p class="table-caption">表 3-28 异常及处理（异常 ID、类型）</p>
 
 | 异常 ID | 类型 | 触发条件 | 处理及输出 | 恢复条件 | 关联用例 |
 |---|---|---|---|---|---|
@@ -1248,6 +1258,8 @@ flowchart TD
 诊断范围、探测目标和有界超时按请求；只读诊断不修改虚拟设备状态。
 
 ### 3.7.6 异常及处理
+
+<p class="table-caption">表 3-29 异常及处理（异常 ID、类型）</p>
 
 | 异常 ID | 类型 | 触发条件 | 处理及输出 | 恢复条件 | 关联用例 |
 |---|---|---|---|---|---|
@@ -1335,6 +1347,8 @@ $n=0$ 时 P99 不可用，不返回数值零；超时但底层执行未结束的
 
 ### 3.8.6 异常及处理
 
+<p class="table-caption">表 3-30 异常及处理（异常 ID、类型）</p>
+
 | 异常 ID | 类型 | 触发条件 | 处理及输出 | 恢复条件 | 关联用例 |
 |---|---|---|---|---|---|
 | DG-UR07-E01 | 输入及依赖 | 指标来源缺失或统计窗口无效 | 报告不可得或拒绝，不伪造零 | 恢复统计源 | `DG-SC-006-E01` |
@@ -1387,6 +1401,8 @@ Common.GetServiceInfo 只返回 service_id、process_role、software_version、c
 
 外部参与方为运维/管理客户端及下游 Gateway。UC 按完整业务目标归并为四项；原八条 UC 详细流程及图形转为稳定 SC，保留既有路径，不能把一条 RPC 或一个异常算作独立 UC。
 
+<p class="table-caption">表 4-12 系统边界与归并业务目标（UC、业务目标）</p>
+
 | UC | 业务目标 | 覆盖 UR | 保留的细化 SC |
 |---|---|---|---|
 | `DG-UC-01` | 持续生成和发布仿真设备数据 | UR-01、UR-03、UR-04 | `DG-SC-001`、`DG-SC-003`、`DG-SC-007` |
@@ -1395,6 +1411,8 @@ Common.GetServiceInfo 只返回 service_id、process_role、software_version、c
 | `DG-UC-04` | 诊断并监视仿真运行状态 | UR-06、UR-07、UR-04 | `DG-SC-005`、`DG-SC-006`、`DG-SC-007` |
 
 ## 4.2 原始需求异常与具体场景分支
+
+<p class="table-caption">表 4-13 原始需求异常与具体场景分支（异常 ID、归属细化场景）</p>
 
 | 异常 ID | 归属细化场景 | 独立验收 |
 |---|---|---|
@@ -2196,6 +2214,8 @@ Gateway 测量注入的 gRPC 目标由 Configuration 中的 Gateway Task/Service
 
 本节以**现行 Proto 线协议基线**记录所有专用 RPC 及消息字段，字段表示为“编号:类型 字段名”，保留重复、可选及 oneof 语义。当前源码与 Common 八项目标 RPC 的差异另见第三章。下表属于本模块接口规范的字段对照，不再依赖旧 Contracts 设计书；任何目标变更必须另外对照冻结需求裁决。
 
+<p class="table-caption">表 9-4 专用 RPC 消息字段与枚举完整基线（RPC、请求）</p>
+
 | RPC | 请求 | 返回 |
 |---|---|---|
 | `ListDevices` | `ListDevicesRequest` | `ListDevicesResponse` |
@@ -2207,6 +2227,8 @@ Gateway 测量注入的 gRPC 目标由 Configuration 中的 Gateway Task/Service
 | `ListVariables` | `ListVariablesRequest` | `ListVariablesResponse` |
 | `UpdateVariables` | `UpdateVariablesRequest` | `UpdateVariablesResponse` |
 | `GetInputExecution` | `GetInputExecutionRequest` | `GetInputExecutionResponse` |
+
+<p class="table-caption">表 9-5 专用 RPC 消息字段与枚举完整基线（消息、字段号、类型及名称）</p>
 
 | 消息 | 字段号、类型及名称 |
 |---|---|
@@ -2232,11 +2254,15 @@ Gateway 测量注入的 gRPC 目标由 Configuration 中的 Gateway Task/Service
 | `GetInputExecutionRequest` | `1: string generation_id`；`2: string request_id` |
 | `GetInputExecutionResponse` | `1: string request_id`；`2: string state`；`3: uint64 effective_step` |
 
+<p class="table-caption">表 9-6 专用 RPC 消息字段与枚举完整基线（枚举、数值映射）</p>
+
 | 枚举 | 数值映射 |
 |---|---|
 
 
 ## 9.8 请求、响应、数据映射与副作用规则
+
+<p class="table-caption">表 9-7 请求、响应、数据映射与副作用规则（入站/出站接口、输入与类型约束）</p>
 
 | 入站/出站接口 | 输入与类型约束 | 输出及单位/时间 | 结果和错误边界 |
 |---|---|---|---|
@@ -3026,6 +3052,8 @@ FFR 必须按当前设备正/负可用功率及储能 SOC 分配；风、光无�
 以下为旧重复章节中不与 §10.5.1～10.5.12 完全相同的有效约束；其涉及的模型方程统一引用 §10.5 对应公式，不重复定义第二套模型或公式编号。
 
 仿真与真实设备均通过 Configuration 当前 dev_model、inst_device 和 pt_table 解析；场景及模型参数由 task_data_generator.scenario、task_data_generator.model_parameters 提供，不重复写入点表或运行引导 YAML。业务值定位键为 device_id + point_id。
+
+<p class="table-caption">表 10-18 原补充规则中需保留的独立边界与配置样例（模型、设备示例）</p>
 
 | 模型 | 设备示例 | 设备型号 | 点表名称 |
 |---|---|---|---|
