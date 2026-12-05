@@ -1173,7 +1173,7 @@ flowchart TD
     E -->|是| G["返回成功，不自动通知业务模块"]
 ```
 
-<p class="figure-caption">图 6-NaN 数据库恢复与业务生效边界流程与关系</p>
+<p class="figure-caption">图 6-1 数据库恢复与业务生效边界流程与关系</p>
 
 
 
