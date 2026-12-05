@@ -1073,6 +1073,8 @@ I --> J
 
 **R04-03 契约前置。** `UpdateVariablesRequest` 的字段为 `gateway_id`、`values[]`、`lease_token`，逐项结果包含 `success`、`error_code`、`message`；`ClaimTargetsRequest` 包含 `gateway_id`、`owner_id`、`variable_ids[]`、`action`、`lease_token`、`lease_ms`。不得添加未定义的 `expected_revision`、质量和采样时间字段。`ClaimTargetsResponse.accepted` 只表示租约操作结果，不表示变量已写入或现场指令已执行。
 
+**统一 gRPC 接口需求（UR-04）：** 本需求同时覆盖 `CommonService` 八项公共 RPC（`GetServiceInfo`、`GetServiceStatus`、`GetCapabilities`、`GetMetrics`、`GetEvents`、`Diagnose`、`GetConfig`、`ReloadConfig`）和 `IndustrialGatewayService` 的模块专属 RPC。公共请求/响应字段仅引用《Common_接口设计_v1_0.md》第九章；专属接口按本设计第九章约束，不另立零散的接口需求。`GetConfig` 必须提供最后成功生效的类型化配置及修订、哈希、加载时间；`ReloadConfig` 必须区分应用、无变化、失败及需要重启，失败不得污染已生效配置。接口异常、权限、空结果、超时及诊断副作用按 Common 错误语义执行，并在本需求关联用例中覆盖。
+
 ### 3.5.4 关键约束
 
 <p class="table-caption">表 3-9 UR-04 非功能约束</p>
