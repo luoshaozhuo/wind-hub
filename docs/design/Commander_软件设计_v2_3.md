@@ -846,6 +846,11 @@ flowchart TD
 
 #### 3.1.1.4 关键约束
 
+**进程与配置生命周期（已归并，目标与现行源码差异见第九章）：** 本模块作为统一 wind-hub OCI 镜像中的独立前台进程运行，启动只接收 `SERVICE_ID`、`CONFIGURATION_ENDPOINT`，角色由 ENTRYPOINT 固定。先通过 Configuration.GetServiceRuntimeConfig 获取当前完整类型化配置，验证 Service ID、Farm、Task 和业务资源，随后初始化 Common gRPC 和启用的业务 Task。无有效配置时不得 READY，日志由 Docker 收集。已生效的配置仅保存在**一份内存对象**中；Configuration 运行中短暂不可用不使既有业务功能自动停机。
+
+配置更新由 CLI 修改 Configuration 当前 SQLite 后，显式调用本模块的 Common.ReloadConfig。同 hash 返回 UNCHANGED；安全切换成功 APPLIED；失败保留旧配置返回 FAILED；监听/进程级资源无法安全切换返回 RESTART_REQUIRED。Configuration 不注册 Reload，数据库恢复也不通知业务模块。单个进程同时至多运行一个 Reload。
+
+
 恢复期间不得重复现场写入；单实例控制权唯一；配置文件缺失、格式或版本不兼容、模板引用失效、数据库不可用时不得就绪或接受命令，并报告明确原因；启动本身不生成命令审计。
 
 #### 3.1.1.5 可配置参数
@@ -1049,6 +1054,12 @@ flowchart TD
 
 #### 3.1.2.3 业务规则
 
+**原业务边界（已归并，目标与现行源码差异见第九章）：** 对 DCEMS 或其他正式工业控制来源进行设备命令准入、路由、Fencing、幂等、审计与请求级执行结果追踪。
+
+
+**模块业务约束（已归并，目标与现行源码差异见第九章）：** 验证设备身份、命令类型、目标与取值范围，按设备串行化并执行租约/Fencing 约束，通过目标 Gateway Task 提交，持续查询直到 APPLIED/REJECTED/FAILED/UNKNOWN；不得将受理或 Gateway 协议 ACK 当作完成。
+
+
 校验已认证调用方权限、设备、点位及设定值；接受时先根据客户端 request_id 完成持久的请求指纹与幂等登记，Commander 生成 command_id 后按设备 FIFO 执行；在受理身份未可恢复时不得返回 accepted=true；排队超时或有效期届满后不再写入；可能已发出但结果无法确认的写入终结 UNKNOWN。
 
 #### 3.1.2.4 关键约束
@@ -1201,6 +1212,9 @@ flowchart TD
 <p class="figure-caption">图 3-7 UR-05 查询服务基本信息业务流程</p>
 
 #### 3.1.5.3 业务规则
+
+**公共管理接口（已归并，目标与现行源码差异见第九章）：** Common.GetServiceInfo 只返回 service_id、process_role、software_version、contract_version、started_at、runtime_instance_id。Common.GetServiceStatus 返回实际 runtime_state、health、已启用 Task 的 dependencies、observed_at、**当前已生效**的 config_revision/config_hash/config_loaded_at 和最近 Reload 结果。Docker Running、配置 enabled、业务 READY 和实际控制/投递成功是不同状态。
+
 
 GetServiceInfo 返回正式 Proto 中六个身份字段，不混入配置文件清单；实际活动配置的 revision/hash 通过 GetServiceStatus 查询
 
@@ -1723,24 +1737,6 @@ Commander 必须实现 `src/contracts/common.proto` 中 CommonService 全部六�
 
 检查结论：15/15 项 UR 已建立分类需求追溯；补齐服务端请求标识、查询保留期限、逐点未知结果、热重载字段边界、事件完整性与清理准入约束。数值性能、容量和留存期限已定义；历史版本完成过实验室负载验收，本版变更尚未重新验收，现场 PLC 和长稳运行仍需独立验证。
 
-
-## 3.8 现行约束：软件需求
-
-对 DCEMS 或其他正式工业控制来源进行设备命令准入、路由、Fencing、幂等、审计与请求级执行结果追踪。
-
-### 3.8.1 全容器化与配置生命周期
-
-本模块作为统一 wind-hub OCI 镜像中的独立前台进程运行，启动只接收 `SERVICE_ID`、`CONFIGURATION_ENDPOINT`，角色由 ENTRYPOINT 固定。先通过 Configuration.GetServiceRuntimeConfig 获取当前完整类型化配置，验证 Service ID、Farm、Task 和业务资源，随后初始化 Common gRPC 和启用的业务 Task。无有效配置时不得 READY，日志由 Docker 收集。已生效的配置仅保存在**一份内存对象**中；Configuration 运行中短暂不可用不使既有业务功能自动停机。
-
-配置更新由 CLI 修改 Configuration 当前 SQLite 后，显式调用本模块的 Common.ReloadConfig。同 hash 返回 UNCHANGED；安全切换成功 APPLIED；失败保留旧配置返回 FAILED；监听/进程级资源无法安全切换返回 RESTART_REQUIRED。Configuration 不注册 Reload，数据库恢复也不通知业务模块。单个进程同时至多运行一个 Reload。
-
-### 3.8.2 通用管理契约
-
-Common.GetServiceInfo 只返回 service_id、process_role、software_version、contract_version、started_at、runtime_instance_id。Common.GetServiceStatus 返回实际 runtime_state、health、已启用 Task 的 dependencies、observed_at、**当前已生效**的 config_revision/config_hash/config_loaded_at 和最近 Reload 结果。Docker Running、配置 enabled、业务 READY 和实际控制/投递成功是不同状态。
-
-### 3.8.3 模块业务功能
-
-验证设备身份、命令类型、目标与取值范围，按设备串行化并执行租约/Fencing 约束，通过目标 Gateway Task 提交，持续查询直到 APPLIED/REJECTED/FAILED/UNKNOWN；不得将受理或 Gateway 协议 ACK 当作完成。
 
 # 4. 用例视图
 
