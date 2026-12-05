@@ -1,35 +1,151 @@
 <h1 class="title">wind-hub 跨模块测试设计</h1>
 
-<p class="subtitle">v2_1 · 20261205 · wind-hub 跨模块测试设计</p>
+<p class="subtitle">v2_2 · 20261205 · wind-hub 跨模块测试设计</p>
 
 <style>
-body { font-family: "Microsoft YaHei"; font-size: 16px; line-height: 1.75; color: #24292f; }
-.title { font-family: "Microsoft YaHei"; font-size: 32px; line-height: 1.30; font-weight: 700; text-align: center; }
-.subtitle { font-family: "Microsoft YaHei"; font-size: 18px; line-height: 1.50; font-weight: 400; text-align: center; }
-h1 { font-family: "Microsoft YaHei"; font-size: 28px; line-height: 1.40; font-weight: 700; }
-h2 { font-family: "Microsoft YaHei"; font-size: 22px; line-height: 1.40; font-weight: 700; }
-h3 { font-family: "Microsoft YaHei"; font-size: 18px; line-height: 1.50; font-weight: 700; }
-h4 { font-family: "Microsoft YaHei"; font-size: 16px; line-height: 1.50; font-weight: 700; }
-p, li { font-family: "Microsoft YaHei"; font-size: 16px; line-height: 1.75; }
-.figure-caption, .formula-caption { font-family: "Microsoft YaHei"; font-size: 14px; line-height: 1.50; font-weight: 600; text-align: center; margin: 0.65em 0 0.35em; }
-.table-caption { font-family: "Microsoft YaHei"; font-size: 13px; line-height: 1.40; font-weight: 500; text-align: center; margin: 0.65em 0 0.35em; }
-.mermaid, .mermaid text, .mermaid .label { font-family: "Microsoft YaHei" !important; font-size: 14px !important; line-height: 1.20; }
-table { width: 100%; border-collapse: collapse; font-family: "Microsoft YaHei"; font-size: 13px; line-height: 1.45; }
-table th, table th p, table th li { font-family: "Microsoft YaHei"; font-size: 13px; line-height: 1.40; font-weight: 600; }
-table td, table td p, table td li { font-family: "Microsoft YaHei"; font-size: 13px; line-height: 1.45; font-weight: 400; }
-table th, table td { padding: 0.40em 0.60em; vertical-align: top; }
-code, pre { font-family: "Cascadia Code"; font-size: 14px; line-height: 1.50; }
-p code, li code, td code { color: #24292f; background: #f3f4f6; padding: 0.08em 0.28em; border-radius: 3px; }
-pre { color: #c9d1d9; background: #0d1117; padding: 1em; border-radius: 6px; overflow-x: auto; }
-pre code { color: inherit; background: transparent; padding: 0; }
-.hljs-comment, .hljs-quote, .token.comment, .token.prolog, .token.doctype, .token.cdata { color: #8b949e; font-style: italic; }
-.hljs-keyword, .hljs-selector-tag, .hljs-literal, .token.keyword, .token.boolean { color: #ff7b72; }
-.hljs-string, .hljs-doctag, .hljs-regexp, .token.string, .token.char, .token.regex { color: #a5d6ff; }
+body {
+  font-family: "Microsoft YaHei";
+  font-size: 16px;
+  line-height: 1.75;
+  color: #24292f;
+}
+.title {
+  font-family: "Microsoft YaHei";
+  font-size: 32px;
+  line-height: 1.30;
+  font-weight: 700;
+  text-align: center;
+}
+.subtitle {
+  font-family: "Microsoft YaHei";
+  font-size: 18px;
+  line-height: 1.50;
+  font-weight: 400;
+  text-align: center;
+}
+h1 {
+  font-family: "Microsoft YaHei";
+  font-size: 28px;
+  line-height: 1.40;
+  font-weight: 700;
+}
+h2 {
+  font-family: "Microsoft YaHei";
+  font-size: 22px;
+  line-height: 1.40;
+  font-weight: 700;
+}
+h3 {
+  font-family: "Microsoft YaHei";
+  font-size: 18px;
+  line-height: 1.50;
+  font-weight: 700;
+}
+h4 {
+  font-family: "Microsoft YaHei";
+  font-size: 16px;
+  line-height: 1.50;
+  font-weight: 700;
+}
+p, li {
+  font-family: "Microsoft YaHei";
+  font-size: 16px;
+  line-height: 1.75;
+}
+.figure-caption,
+.formula-caption {
+  font-family: "Microsoft YaHei";
+  font-size: 14px;
+  line-height: 1.50;
+  font-weight: 600;
+  text-align: center;
+  margin: 0.65em 0 0.35em 0;
+}
+.table-caption {
+  font-family: "Microsoft YaHei";
+  font-size: 13px;
+  line-height: 1.40;
+  font-weight: 500;
+  text-align: center;
+  margin: 0.65em 0 0.35em 0;
+}
+.mermaid,
+.mermaid text,
+.mermaid .label {
+  font-family: "Microsoft YaHei" !important;
+  font-size: 14px !important;
+  line-height: 1.20;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: "Microsoft YaHei";
+  font-size: 13px;
+  line-height: 1.45;
+}
+table th,
+table th p,
+table th li {
+  font-family: "Microsoft YaHei";
+  font-size: 13px;
+  line-height: 1.40;
+  font-weight: 600;
+}
+table td,
+table td p,
+table td li,
+table td strong,
+table td b {
+  font-family: "Microsoft YaHei";
+  font-size: 13px;
+  line-height: 1.45;
+  font-weight: 400;
+}
+table th,
+table td {
+  padding: 0.40em 0.60em;
+  vertical-align: top;
+}
+code, pre {
+  font-family: "Cascadia Code";
+  font-size: 14px;
+  line-height: 1.50;
+}
+p code, li code, td code {
+  color: #24292f;
+  background: #f3f4f6;
+  padding: 0.08em 0.28em;
+  border-radius: 3px;
+}
+pre {
+  color: #c9d1d9;
+  background: #0d1117;
+  padding: 1em;
+  border-radius: 6px;
+  overflow-x: auto;
+}
+pre code {
+  color: inherit;
+  background: transparent;
+  padding: 0;
+}
+.hljs-comment, .hljs-quote,
+.token.comment, .token.prolog, .token.doctype, .token.cdata {
+  color: #8b949e;
+  font-style: italic;
+}
+.hljs-keyword, .hljs-selector-tag, .hljs-literal,
+.token.keyword, .token.boolean { color: #ff7b72; }
+.hljs-string, .hljs-doctag, .hljs-regexp,
+.token.string, .token.char, .token.regex { color: #a5d6ff; }
 .hljs-number, .token.number { color: #79c0ff; }
 .hljs-title, .hljs-function, .token.function { color: #d2a8ff; }
-.hljs-title.class_, .hljs-type, .hljs-built_in, .token.class-name, .token.builtin { color: #ffa657; }
-.hljs-variable, .hljs-attr, .hljs-property, .token.variable, .token.property, .token.attr-name { color: #7ee787; }
-.hljs-operator, .hljs-punctuation, .token.operator, .token.punctuation { color: #c9d1d9; }
+.hljs-title.class_, .hljs-type, .hljs-built_in,
+.token.class-name, .token.builtin { color: #ffa657; }
+.hljs-variable, .hljs-attr, .hljs-property,
+.token.variable, .token.property, .token.attr-name { color: #7ee787; }
+.hljs-operator, .hljs-punctuation,
+.token.operator, .token.punctuation { color: #c9d1d9; }
 </style>
 
 ---
@@ -40,6 +156,7 @@ pre code { color: inherit; background: transparent; padding: 0; }
   - 1.1 字体约定
   - 1.2 绘图约定
   - 1.3 公式约定
+    - 1.3.1 中文文字与 LaTeX 公式混排和渲染
   - 1.4 代码约定
 - 2. 文档定位与使用方式
 - 3. 全链路测试目标与范围
@@ -68,6 +185,7 @@ pre code { color: inherit; background: transparent; padding: 0; }
   - 7.7 Storage 真实落地专项矩阵
   - 7.8 DCEMS 工业协议接口与模型能力验收
   - 7.9 EnergyManager 真实控制全链路专项验收
+  - 7.10 EnergyManager 与 DCEMS 控制场景追溯
 - 8. Golden Data、观测和因果关联
   - 8.1 独立真值
   - 8.2 三出口统一对账
@@ -92,7 +210,7 @@ pre code { color: inherit; background: transparent; padding: 0; }
 
 本章是全文的固定排版与表达规范。文档修订、补充和派生版本均应遵守本章，不再根据个人习惯调整字体、字号、行距、图题、表题、公式或代码样式。
 
-本文开头的 `<style>...</style>` 是 HTML `style` 元素，其中包含内部 CSS 样式表，本文简称为 **CSS 样式块**。第 1.1～1.4 节规定目标样式；CSS 样式块通过 `h1`、`h2`、`p`、`table`、`th`、`td`、`pre`、`code` 等选择器，将规范应用到 Markdown 渲染后生成的 HTML 元素。
+本文开头的 `<style>...</style>` 是 HTML `style` 元素，其中包含内部 CSS 样式表，本文简称为 CSS 样式块。第 1.1～1.4 节规定目标样式；CSS 样式块通过 `h1`、`h2`、`p`、`table`、`th`、`td`、`pre`、`code` 等选择器，将规范应用到 Markdown 渲染后生成的 HTML 元素。
 
 ## 1.1 字体约定
 
@@ -138,13 +256,24 @@ pre code { color: inherit; background: transparent; padding: 0; }
 | Class Diagram | `classDiagram` | `%%{init: {"class": {"useMaxWidth": true}}}%%` |
 | ER Diagram | `erDiagram` | `%%{init: {"er": {"useMaxWidth": true}}}%%` |
 
-若后续使用其他 Mermaid 图类型，也必须遵守同一规则：先确认实际图类型，再确定其配置域，最后在首行仅配置 `useMaxWidth: true`。不得额外加入 `wrap` 等非统一配置；特殊需要应单独论证。
+若后续使用其他 Mermaid 图类型，也必须遵守同一规则：
+
+```text
+实际图类型
+    ↓
+确定该图类型对应的 Mermaid 配置域
+    ↓
+第一行写入：
+%%{init: {"对应配置域": {"useMaxWidth": true}}}%%
+```
+
+不得额外加入 `wrap` 等非统一配置；如确有特殊需要，应在对应图的局部设计说明中单独论证。
 
 3. 每张图必须有图编号和图题，编号采用“章节号-本章图序号”，例如“图 7-2”。
 4. 图题必须使用普通图题样式，不得使用 Markdown 标题。统一写法为：
 
 ```html
-<p class="figure-caption">图 7-2 图题</p>
+<p class="figure-caption">图 1-1 图题</p>
 ```
 
 ## 1.3 公式约定
@@ -168,13 +297,22 @@ $$
 <p class="formula-caption">式（8-1）实体判断逻辑</p>
 ```
 
+### 1.3.1 中文文字与 LaTeX 公式混排和渲染
+
+1. 数学量、指标计算式、分段定义与不等式使用 LaTeX；符号的字体、上下标及几何量/阵列类型遵从规范性参考文献《符号体系.md》。业务字段名使用行内代码表示；数学变量与业务字段之间必须建立明确映射，不能把标量、向量、张量混用。
+2. 简短符号可使用行内 `$...$`，完整指标定义、分式、求和、分段函数及多行等式应使用独立的 `$$...$$`；独立公式定界符必须独占一行，公式块前后各留一个空行。不得把独立公式置于 Markdown 表格单元、列表行、HTML 标签内部或围栏代码块中。
+3. 中文解释写在公式外的自然段或独立列表项中。数学环境中仅为短标签使用 `\text{...}`；不把长段中文及中文标点塞入公式，不让 `$` 跨越换行或 Markdown 表格列界。
+4. 表格单元格仅放简短行内变量或公式；含 `|`、分段、多行、复杂上下标、分式的定义一律移到表格外。若一条规则包含先决条件、数学定义和异常处理，采用“文字定义 → 独立公式 → 文字边界说明”布局。
+5. 所有数学符号必须在第一次出现处定义，包括物理/业务含义、类型、单位、取值域、采样或统计时刻；公式运算中单位必须一致，必要时写出秒与毫秒之间的换算。
+6. 必须在最终 Markdown 渲染器中检查中文与行内公式、独立公式与列表边界、下标、上下标、百分位、分式、转义字符和 Mermaid/HTML 混排。静态代码围栏检查不能替代实际渲染验收。若渲染器不支持某类语法，应先调整表达方式，不得以不可渲染公式交付。
+
 ## 1.4 代码约定
 
 1. 多行代码必须使用带语言标识的围栏代码块，例如 `python`、`sql`、`json`、`yaml`、`mermaid` 或 `text`。
 2. 单个标识符、字段名、命令和短代码使用行内代码，例如 `PRIMARY KEY`、`Connection`。
-3. 伪代码必须明确标记为 `text` 或说明“以下为伪代码”；不得使读者误认为可以直接运行。
-4. 代码块统一使用深色背景 `#0D1117`；普通代码文字颜色 `#C9D1D9`。
-5. 语法高亮按照下表；不支持高亮的渲染器至少保留代码背景与普通文字颜色。
+3. 伪代码必须明确标记为 `text` 或在正文中说明“以下为伪代码”；不得使读者误认为它可以直接运行。
+4. 代码块统一使用深色背景，颜色为 `#0D1117`；普通代码文字颜色为 `#C9D1D9`。
+5. 语法高亮统一采用表 1-3 的配色。Markdown 渲染器应使用 Highlight.js 或 Prism 可识别的语言标识；渲染器不支持高亮时，至少保留代码背景色和普通代码文字颜色。
 
 <p class="table-caption">表 1-3 代码语法高亮配色</p>
 
@@ -189,6 +327,9 @@ $$
 | 函数名 | 紫色 | `#D2A8FF` |
 | 类型、类名和内置对象 | 橙色 | `#FFA657` |
 | 变量、属性和字段 | 绿色 | `#7EE787` |
+
+
+---
 
 ---
 
@@ -544,6 +685,20 @@ DCEMS 许可、网络或第三方实际消费者不可用时，**涉及该真实
 
 专用验收必须保留全部适用模式、异常和恢复场景；不因当前代码缺少实现或测试文件而从正式测试分母中删除。完整 E2E 不允许 Mock 替代任何必经业务模块、DCEMS 或底层工业协议路径。
 
+## 7.10 EnergyManager 与 DCEMS 控制场景追溯
+
+各真实测试场景由一个或多个 EnergyManager 需求支撑，但不得用模拟输入替代真实依赖。此表的编号是跨模块测试用例编号，不改变冻结 EnergyManager 本身的 UR/SC/TC 定义；跨系统验收必须进一步关联冻结文档的稳定 SC 分支。
+
+| 端到端目标 | 正常场景 | 异常/边界/恢复场景 | 独立观察点 | 通过条件 |
+|---|---|---|---|---|
+| 实时设备状态输入 | EM-E2E-01（有效设备状态） | 缺测、过期、坏质量、时间回退 | DG 源值、Collector 采样、Redis 独立读回、EnergyManager 控制周期快照 | 标识/单位/源时标/质量不变；无效输入不产生不安全指令 |
+| 有功/无功目标及设备分配 | EM-E2E-02、03、04 | P/Q 不可行域、设备能力变化、事件优先级变化 | EnergyManager 逐设备 P/Q 计算记录、Commander 请求、设备独立测量 | 约束保持，未满足目标显式报告，不凭空产生功率 |
+| 命令提交与真实执行 | EM-E2E-05、06 | Commander 超时、G2 未终结 I/O、UNKNOWN | Commander request_id、command_id、Fencing 代际、DG 实际响应 | ACCEPTED、APPLIED/FAILED/UNKNOWN、物理反馈严格区分 |
+| 配置及运行管理 | EM-E2E-07、08 | 旧/新配置切换、未授权、慢订阅、订阅 Gap | SQLite revision、GetConfig、ReloadConfig、订阅数据 | 原子生效且无旧新混用，拒绝无副作用，缺口显式 |
+| 性能可靠性与双路径控制 | EM-E2E-09、10 | 长时负载、DCEMS 与 EM 同设备并行请求 | 两侧真请求、Commander 审计账本、Gateway 和 DG 反馈 | 安全不变量必达标；无可信性能目标时按规定限时探索并报告最高已验证规模 |
+
+针对每一个第三章 UR 异常，正式执行矩阵应追溯到冻结 EnergyManager 的具体 SC-E 分支，再由本表的一项或多项 EM-E2E 场景承担跨模块证明。不能把一条全链路 TC 的主路径 PASS 等同于该 UC 所有异常 PASS；数据末端 FL-DCEMS、FL-REDIS、FL-TD 与控制 FL-EM-CTRL 分别保留分母。
+
 # 8. Golden Data、观测和因果关联
 
 ## 8.1 独立真值
@@ -775,6 +930,8 @@ DCEMS 许可、网络或第三方实际消费者不可用时，**涉及该真实
 
 
 ## 11.1 EnergyManager 验收裁决与完整性
+
+对新增十项场景分别报告 PASS、FAIL、BLOCKED、NOT_RUN 和 NOT_APPLICABLE；配置、硬件或许可未具备时不以模拟值补齐完整链路。所有控制路径要求独立观测设备/模型反馈，满足安全不变量优先于性能探索。验收记录需包含输入时间窗口、真实容器版本、配置 revision/hash、命令 request_id 与故障注入证据。
 
 全链路验收报告除原三数据出口外必须单列 `FL-EM-CTRL` 和 `FL-EM-COEXIST`：记录场景总数、PASS/FAIL/BLOCKED/NOT_APPLICABLE 各自分母、执行版本、环境及真实独立证据。任何必须场景因容器缺失、许可证、接口未实现或配置缺口导致无法执行，必须如实标记 BLOCKED；不能将“未执行”计为通过，也不以 DCEMS 现存已知服务缺陷自动否定 wind-hub 自身通过的已完成子项。
 
