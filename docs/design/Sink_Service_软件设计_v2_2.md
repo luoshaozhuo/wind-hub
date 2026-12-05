@@ -2709,7 +2709,7 @@ CLI/Web UI 管理各容器独立完整快照，涉及冲突资源的跨容器静
 提供给 EnergyManager 的 Redis 设备状态必须保留设备身份、质量、源时标及配置映射；过期和异常值不得伪装为零值。消息 ACK、工业协议确认与最终 TDengine 持久化具有不同完成语义。
 
 
-本章以现行 `src/contracts/common.proto`、`sink_service.proto`、`service_config_control.proto` 为唯一 RPC 定义：CommonService 6 项、SinkService 4 项、ServiceConfigControl 1 项，共 **11 项 Unary RPC**。Configuration 的资源 CRUD 不由 Sink 提供。
+公共契约以 `src/contracts/common.proto` 中的 CommonService **八项** RPC 为目标，专用 SinkService 接口以 `src/contracts/sink_service.proto` 为准。旧 `ServiceConfigControl` 为待清理的历史契约，不得据其生成目标接口总数；实际实现和代码生成差异必须单独标注。Configuration 的资源 CRUD 不由 Sink 提供。
 
 ## 9.1 服务与接口总表
 
@@ -2723,11 +2723,12 @@ CLI/Web UI 管理各容器独立完整快照，涉及冲突资源的跨容器静
 | Common | `GetMetrics` | `GetMetricsRequest` → `GetMetricsResponse` |
 | Common | `GetEvents` | `GetEventsRequest` → `GetEventsResponse` |
 | Common | `Diagnose` | `DiagnoseRequest` → `DiagnoseResponse` |
+| Common | `GetConfig` | `Empty` → `GetConfigResponse`；返回 Sink 最后成功生效的类型化运行配置与修订、哈希和加载时间，不暴露候选配置 |
+| Common | `ReloadConfig` | `ReloadConfigRequest` → `ReloadConfigResponse`；安全切换三类派发目标，失败保持旧配置与实际生效摘要 |
 | Sink | `ListDeliveries` | `ListDeliveriesRequest` → `ListDeliveriesResponse` |
 | Sink | `GetDelivery` | `common.ObjectId` → `GetDeliveryResponse` |
 | Sink | `StartDelivery` | `common.OperationRequest` → `common.OperationResult` |
 | Sink | `StopDelivery` | `common.OperationRequest` → `common.OperationResult` |
-| ServiceConfigControl | `ReloadConfig` | `ReloadConfigRequest` → `ReloadConfigResponse`，显式安全生效 |
 
 ## 9.2 数据字段与授权
 
