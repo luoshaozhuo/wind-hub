@@ -1,6 +1,6 @@
 <h1 class="title">Data Generator 软件设计</h1>
 
-<p class="subtitle">v2_1 · 20261205 · Data Generator 软件设计</p>
+<p class="subtitle">v2_2 · 20261205 · Data Generator 软件设计</p>
 
 > **当前运行配置契约**：Configuration SQLite 是唯一业务配置持久化权威；冷启动获取配置，CLI 显式 Reload，运行期断联保持已生效内存配置。Generation 目标租约及模型执行状态属于业务运行状态。
 
@@ -236,16 +236,18 @@ pre code {
     - 3.10.2 通用管理契约
     - 3.10.3 模块业务功能
 - 4. 用例视图
-  - 4.1 系统上下文
-  - 4.2 UC-01 模拟数据生成并输出
-  - 4.3 UC-02 按历史记录重放数据
-  - 4.4 UC-03 确认虚拟设备数据可在 Gateway 使用
-  - 4.5 UC-04 获取当前配置并安全 Reload
-  - 4.6 UC-05 诊断来源到 Gateway 的数据通路
-  - 4.7 UC-06 查看运行指标并识别异常
-  - 4.8 UC-07 通过服务接口查询和控制已配置业务
-  - 4.9 UC-08 启动、关闭及故障后恢复服务
-  - 4.10 现行约束：用例视图
+  - 4.1 系统边界与归并业务目标
+  - 4.2 原始需求异常与具体场景分支
+  - 4.3 保留的完整操作场景
+    - 4.3.1 DG-SC-001 模拟数据生成并输出
+    - 4.3.2 DG-SC-002 按历史记录重放数据
+    - 4.3.3 DG-SC-003 确认虚拟设备数据可在 Gateway 使用
+    - 4.3.4 DG-SC-004 获取当前配置并安全 Reload
+    - 4.3.5 DG-SC-005 诊断来源到 Gateway 的数据通路
+    - 4.3.6 DG-SC-006 查看运行指标并识别异常
+    - 4.3.7 DG-SC-007 通过服务接口查询和控制已配置业务
+    - 4.3.8 DG-SC-008 启动、关闭及故障后恢复服务
+  - 4.4 现有测试追溯与特殊约束
     - 4.10.1 细化设计用例与验收契约
 - 5. 逻辑视图
   - 5.1 第 0 层 DFD
@@ -261,7 +263,7 @@ pre code {
   - 7.1 目标代码结构
   - 7.2 可插拔来源与模型
 - 8. 物理视图（部署视图）
-- 9. 接口与通信契约（现行九项业务 RPC）
+- 9. 对外接口与通信契约
   - 9.1 DataGeneratorService：九项现行 gRPC Server RPC
   - 9.2 CommonService 与 ReloadConfig
   - 9.3 Gateway 客户端：正式 UpdateVariables 契约
@@ -269,9 +271,10 @@ pre code {
     - 9.3.2 跨实例目标所有权与租约契约
   - 9.4 接口实现、期限与安全校验
   - 9.5 仿真注入与执行安全契约
-  - 9.6 现行约束：对外接口与 Contracts
+  - 9.6 当前实现差异与接口归属
   - 9.7 专用 RPC 消息字段与枚举完整基线
-- 10. 数据生成与历史重放专题
+  - 9.8 请求、响应、数据映射与副作用规则
+- 10. 专题技术设计
   - 10.1 随机数据模型
   - 10.2 简单物理模型（`physical`）
   - 10.3 历史数据重放
@@ -289,6 +292,7 @@ pre code {
     - 10.5.10 模型输入和状态生效规则
     - 10.5.11 控制接口与配置的权威出处
     - 10.5.12 物理模型编码不变量
+    - 10.5.13 原补充规则中需保留的独立边界与配置样例
   - 10.6 气象、配置参数与 Modbus 点表的独立契约
     - 10.6.1 外部气象条件（独立于设备 PointTable）
     - 10.6.2 设备型号物理参数（不属于共享模板或 Modbus PointTable）
@@ -298,21 +302,10 @@ pre code {
     - 10.6.6 电网 Modbus 点表（15 项）
     - 10.6.7 PPC Modbus 点表（20 项）
     - 10.6.8 点表落盘与输入边界验收
-  - 10.7 现行约束：核心业务逻辑与数据契约
+  - 10.7 运行边界与技术不变量
     - 10.7.1 数据来源及引用
     - 10.7.2 Task 和数据/控制处理
     - 10.7.3 可靠性与业务安全
-  - 10.8 现行约束：随机与物理模型的详细计算规则
-    - 10.8.1 数据生成模型：随机生成与固定简单物理模型
-    - 10.8.2 模型边界、设备与数据契约
-    - 10.8.3 符号、单位与数值约定
-    - 10.8.4 运行框架与通用随机模型
-    - 10.8.5 外部气象条件
-    - 10.8.6 风机固定物理模型
-    - 10.8.7 光伏固定物理模型
-    - 10.8.8 储能固定物理模型
-    - 10.8.9 电网固定物理模型
-    - 10.8.10 电厂控制（PPC）固定物理模型
 - 11. 配置管理专题
   - 11.1 当前配置权威与设备模型
   - 11.2 独立物理模型及协议输出
@@ -900,8 +893,8 @@ flowchart TD
 
 | 异常 ID | 类型 | 触发条件 | 处理及输出 | 恢复条件 | 关联用例 |
 |---|---|---|---|---|---|
-| DG-UR01-E01 | 输入及依赖 | 模型参数缺失或数值不合法 | 拒绝生成，报告模型配置错误 | 修复并安全应用配置 | 第4章对应业务 UC |
-| DG-UR01-E02 | 运行及可靠性 | 模型状态或时间轴断裂 | 标记异常，禁止将伪造样本宣称有效 | 模型复位及源时标重新验证 | 第4章异常与恢复场景 |
+| DG-UR01-E01 | 输入及依赖 | 模型参数缺失或数值不合法 | 拒绝生成，报告模型配置错误 | 修复并安全应用配置 | `DG-SC-001-E01` |
+| DG-UR01-E02 | 运行及可靠性 | 模型状态或时间轴断裂 | 标记异常，禁止将伪造样本宣称有效 | 模型复位及源时标重新验证 | `DG-SC-001-E02` |
 
 ## 3.3 UR-02 历史数据重放
 
@@ -980,8 +973,8 @@ $$
 
 | 异常 ID | 类型 | 触发条件 | 处理及输出 | 恢复条件 | 关联用例 |
 |---|---|---|---|---|---|
-| DG-UR02-E01 | 输入及依赖 | 重放文件或设备映射缺失 | 拒绝开始，不能跳过未知样本伪报完成 | 恢复完整记录和映射 | 第4章对应业务 UC |
-| DG-UR02-E02 | 运行及可靠性 | 时间戳回退或速率超限 | 报告拒绝或显式调整后的结果，不污染当前输出 | 重新建立合法时间序列 | 第4章异常与恢复场景 |
+| DG-UR02-E01 | 输入及依赖 | 重放文件或设备映射缺失 | 拒绝开始，不能跳过未知样本伪报完成 | 恢复完整记录和映射 | `DG-SC-002-E01` |
+| DG-UR02-E02 | 运行及可靠性 | 时间戳回退或速率超限 | 报告拒绝或显式调整后的结果，不污染当前输出 | 重新建立合法时间序列 | `DG-SC-002-E02` |
 
 ## 3.4 UR-03 虚拟设备数据输出
 
@@ -1057,8 +1050,8 @@ flowchart TD
 
 | 异常 ID | 类型 | 触发条件 | 处理及输出 | 恢复条件 | 关联用例 |
 |---|---|---|---|---|---|
-| DG-UR03-E01 | 输入及依赖 | G2 连接丢失或变量不可写 | 保留仿真真实状态，输出失败而非成功 | 重新建立 G2 连接与变量映射 | 第4章对应业务 UC |
-| DG-UR03-E02 | 运行及可靠性 | 外部命令与模型状态冲突 | 按设备仿真规则显式处理，不伪造反馈已到目标 | 命令与状态一致后恢复 | 第4章异常与恢复场景 |
+| DG-UR03-E01 | 输入及依赖 | G2 连接丢失或变量不可写 | 保留仿真真实状态，输出失败而非成功 | 重新建立 G2 连接与变量映射 | `DG-SC-003-E01` |
+| DG-UR03-E02 | 运行及可靠性 | 外部命令与模型状态冲突 | 按设备仿真规则显式处理，不伪造反馈已到目标 | 命令与状态一致后恢复 | `DG-SC-003-E02` |
 
 ## 3.5 UR-04 gRPC 接口实现
 
@@ -1125,8 +1118,8 @@ flowchart TD
 
 | 异常 ID | 类型 | 触发条件 | 处理及输出 | 恢复条件 | 关联用例 |
 |---|---|---|---|---|---|
-| DG-UR04-E01 | 输入及依赖 | RPC 请求非法、设备不存在 | 返回规范错误，不能产生隐式模型或设备副作用 | 修复请求和设备配置 | 第4章对应业务 UC |
-| DG-UR04-E02 | 运行及可靠性 | 操作执行状态未知 | 区分请求受理与设备模型状态变化 | 通过可信状态核验 | 第4章异常与恢复场景 |
+| DG-UR04-E01 | 输入及依赖 | RPC 请求非法、设备不存在 | 返回规范错误，不能产生隐式模型或设备副作用 | 修复请求和设备配置 | `DG-SC-007-E01` |
+| DG-UR04-E02 | 运行及可靠性 | 操作执行状态未知 | 区分请求受理与设备模型状态变化 | 通过可信状态核验 | `DG-SC-007-E02` |
 
 ## 3.6 UR-05 配置获取与显式 Reload
 
@@ -1187,8 +1180,8 @@ Configuration 的 service_id、配置 revision/hash、端点与设备组关系�
 
 | 异常 ID | 类型 | 触发条件 | 处理及输出 | 恢复条件 | 关联用例 |
 |---|---|---|---|---|---|
-| DG-UR05-E01 | 输入及依赖 | 配置查询不可用或新配置非法 | 保留实际已生效配置；不得半应用 | 重新获取有效闭包 | 第4章对应业务 UC |
-| DG-UR05-E02 | 运行及可靠性 | 模型运行中热更导致状态或映射不兼容 | 拒绝不安全切换并明确需重启或失败 | 安全切换时点重新验证 | 第4章异常与恢复场景 |
+| DG-UR05-E01 | 输入及依赖 | 配置查询不可用或新配置非法 | 保留实际已生效配置；不得半应用 | 重新获取有效闭包 | `DG-SC-004-E01` |
+| DG-UR05-E02 | 运行及可靠性 | 模型运行中热更导致状态或映射不兼容 | 拒绝不安全切换并明确需重启或失败 | 安全切换时点重新验证 | `DG-SC-004-E02` |
 
 ## 3.7 UR-06 数据通路诊断（Diagnose）
 
@@ -1256,8 +1249,8 @@ flowchart TD
 
 | 异常 ID | 类型 | 触发条件 | 处理及输出 | 恢复条件 | 关联用例 |
 |---|---|---|---|---|---|
-| DG-UR06-E01 | 输入及依赖 | 诊断数据源不可达 | 返回可辨别失败阶段，不误报 PASS | 依赖恢复并复核 | 第4章对应业务 UC |
-| DG-UR06-E02 | 运行及可靠性 | 证据不足或只进行了被动检查 | 返回 UNKNOWN/SKIPPED，不宣称真实链路已验证 | 执行有证据的主动检查 | 第4章异常与恢复场景 |
+| DG-UR06-E01 | 输入及依赖 | 诊断数据源不可达 | 返回可辨别失败阶段，不误报 PASS | 依赖恢复并复核 | `DG-SC-005-E01` |
+| DG-UR06-E02 | 运行及可靠性 | 证据不足或只进行了被动检查 | 返回 UNKNOWN/SKIPPED，不宣称真实链路已验证 | 执行有证据的主动检查 | `DG-SC-005-E02` |
 
 ## 3.8 UR-07 运行指标监控（Metrics）
 
@@ -1338,8 +1331,8 @@ $n=0$ 时 P99 不可用，不返回数值零；超时但底层执行未结束的
 
 | 异常 ID | 类型 | 触发条件 | 处理及输出 | 恢复条件 | 关联用例 |
 |---|---|---|---|---|---|
-| DG-UR07-E01 | 输入及依赖 | 指标来源缺失或统计窗口无效 | 报告不可得或拒绝，不伪造零 | 恢复统计源 | 第4章对应业务 UC |
-| DG-UR07-E02 | 运行及可靠性 | 慢订阅或指标收集积压 | 限界隔离并记录丢失，不阻断虚拟设备主路径 | 缓冲恢复并核对丢失量 | 第4章异常与恢复场景 |
+| DG-UR07-E01 | 输入及依赖 | 指标来源缺失或统计窗口无效 | 报告不可得或拒绝，不伪造零 | 恢复统计源 | `DG-SC-006-E01` |
+| DG-UR07-E02 | 运行及可靠性 | 慢订阅或指标收集积压 | 限界隔离并记录丢失，不阻断虚拟设备主路径 | 缓冲恢复并核对丢失量 | `DG-SC-006-E02` |
 
 ## 3.9 分类需求与 UR 追溯（遵照 §2.2）
 
@@ -1384,38 +1377,39 @@ Common.GetServiceInfo 只返回 service_id、process_role、software_version、c
 
 # 4. 用例视图
 
-## 4.1 系统上下文
+## 4.1 系统边界与归并业务目标
 
-```mermaid
-%%{init: {"flowchart": {"useMaxWidth": true}}}%%
-flowchart LR
-    O["授权运维人员 / CLI / 管理客户端"] -->|"配置、业务操作、Diagnose、Metrics"| DG["Data Generator"]
-    PM["进程管理器"] -->|"启动、关闭和重启"| DG
-    HS["历史数据源"] -->|"历史记录与时间戳"| DG
-    DG -->|"虚拟设备数据 gRPC"| GW["Industrial Gateway"]
-    GW -->|"协议 Server 变量"| R["测试客户端 / 上位机"]
-    CT["contracts/ 统一 Proto"] -.-> DG
-    CT -.-> GW
-```
+外部参与方为运维/管理客户端及下游 Gateway。UC 按完整业务目标归并为四项；原八条 UC 详细流程及图形转为稳定 SC，保留既有路径，不能把一条 RPC 或一个异常算作独立 UC。
 
-<p class="figure-caption">图 4-1 Data Generator 系统上下文图</p>
+| UC | 业务目标 | 覆盖 UR | 保留的细化 SC |
+|---|---|---|---|
+| `DG-UC-01` | 持续生成和发布仿真设备数据 | UR-01、UR-03、UR-04 | `DG-SC-001`、`DG-SC-003`、`DG-SC-007` |
+| `DG-UC-02` | 根据历史数据回放并输出设备记录 | UR-02、UR-03 | `DG-SC-002`、`DG-SC-003` |
+| `DG-UC-03` | 应用配置、维护生成任务及恢复生命周期 | UR-04、UR-05 | `DG-SC-004`、`DG-SC-007`、`DG-SC-008` |
+| `DG-UC-04` | 诊断并监视仿真运行状态 | UR-06、UR-07、UR-04 | `DG-SC-005`、`DG-SC-006`、`DG-SC-007` |
 
-本章用例以外部参与者的完整业务目标组织，不按 RPC 或内部模块逐项命名。`UC-xx-S01` 为主流程、`S02` 为关键边界、`S03` 为异常或恢复；每一行中的并列条件须分别由参数化或独立 System Test 验证。实际生成或重放等后台工作属于用例的自动步骤，不额外虚构外部参与者。第 14 章按相同场景编号建立追溯与验收证据。
+## 4.2 原始需求异常与具体场景分支
 
-<p class="table-caption">表 4-1 用例—需求总表</p>
-
-| 用例 | 目标 | 关联需求 |
+| 异常 ID | 归属细化场景 | 独立验收 |
 |---|---|---|
-| UC-01 | 模拟数据生成并输出 | UR-01、UR-03、UR-05 |
-| UC-02 | 按历史记录重放数据 | UR-02、UR-03、UR-05 |
-| UC-03 | 确认虚拟设备数据可在 Gateway 使用 | UR-01、UR-02、UR-03 |
-| UC-04 | 接收并激活 Repository 配置修订 | UR-05 |
-| UC-05 | 诊断来源到 Gateway 的数据通路 | UR-03、UR-06 |
-| UC-06 | 查看运行指标并识别异常 | UR-07 |
-| UC-07 | 通过服务接口管理和查询业务 | UR-04、UR-05、UR-06、UR-07 |
-| UC-08 | 启动、关闭及故障后恢复服务 | UR-01～UR-07 |
+| `DG-UR01-E01` | `DG-SC-001-E01` | 触发输入、模型/Gateway 实际输出、状态和恢复均核验 |
+| `DG-UR01-E02` | `DG-SC-001-E02` | 触发输入、模型/Gateway 实际输出、状态和恢复均核验 |
+| `DG-UR02-E01` | `DG-SC-002-E01` | 触发输入、模型/Gateway 实际输出、状态和恢复均核验 |
+| `DG-UR02-E02` | `DG-SC-002-E02` | 触发输入、模型/Gateway 实际输出、状态和恢复均核验 |
+| `DG-UR03-E01` | `DG-SC-003-E01` | 触发输入、模型/Gateway 实际输出、状态和恢复均核验 |
+| `DG-UR03-E02` | `DG-SC-003-E02` | 触发输入、模型/Gateway 实际输出、状态和恢复均核验 |
+| `DG-UR04-E01` | `DG-SC-007-E01` | 触发输入、模型/Gateway 实际输出、状态和恢复均核验 |
+| `DG-UR04-E02` | `DG-SC-007-E02` | 触发输入、模型/Gateway 实际输出、状态和恢复均核验 |
+| `DG-UR05-E01` | `DG-SC-004-E01` | 触发输入、模型/Gateway 实际输出、状态和恢复均核验 |
+| `DG-UR05-E02` | `DG-SC-004-E02` | 触发输入、模型/Gateway 实际输出、状态和恢复均核验 |
+| `DG-UR06-E01` | `DG-SC-005-E01` | 触发输入、模型/Gateway 实际输出、状态和恢复均核验 |
+| `DG-UR06-E02` | `DG-SC-005-E02` | 触发输入、模型/Gateway 实际输出、状态和恢复均核验 |
+| `DG-UR07-E01` | `DG-SC-006-E01` | 触发输入、模型/Gateway 实际输出、状态和恢复均核验 |
+| `DG-UR07-E02` | `DG-SC-006-E02` | 触发输入、模型/Gateway 实际输出、状态和恢复均核验 |
 
-## 4.2 UC-01 模拟数据生成并输出
+## 4.3 保留的完整操作场景
+
+### 4.3.1 DG-SC-001 模拟数据生成并输出
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -1448,7 +1442,7 @@ G -->|否| H["停止输出并返回最终状态"]
 | UC-01-S02 关键边界 | 零周期、参数边界、模型计算超期、停止 |
 | UC-01-S03 异常与恢复 | 模型无效、非有限值、生成故障与恢复 |
 
-## 4.3 UC-02 按历史记录重放数据
+### 4.3.2 DG-SC-002 按历史记录重放数据
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -1482,7 +1476,7 @@ G -->|源故障| Y
 | UC-02-S02 关键边界 | 同时间戳、空范围、倍率边界 |
 | UC-02-S03 异常与恢复 | 读取失败、运行中停止和重启 |
 
-## 4.4 UC-03 确认虚拟设备数据可在 Gateway 使用
+### 4.3.3 DG-SC-003 确认虚拟设备数据可在 Gateway 使用
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -1513,7 +1507,7 @@ E -->|超时或未确认| H["报告结果 UNKNOWN，不盲重发"]
 | UC-03-S02 关键边界 | 错误映射、同目标重复、类型边界及跨活动实例目标所有权冲突 |
 | UC-03-S03 异常与恢复 | 单 Gateway 故障隔离、部分成功、未知结果、独立恢复与有界拥塞 |
 
-## 4.5 UC-04 获取当前配置并安全 Reload
+### 4.3.4 DG-SC-004 获取当前配置并安全 Reload
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -1543,7 +1537,7 @@ flowchart TD
 | UC-04-S03 | 配置校验失败保持旧内存配置；在途执行结果沿旧身份收敛 |
 | 关联需求 | UR-05 |
 
-## 4.6 UC-05 诊断来源到 Gateway 的数据通路
+### 4.3.5 DG-SC-005 诊断来源到 Gateway 的数据通路
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -1579,7 +1573,7 @@ J --> K
 | UC-05-S02 关键边界 | 只读检查与未授权主动写入 |
 | UC-05-S03 异常与恢复 | 连接、映射、编码、超时及无目标 |
 
-## 4.7 UC-06 查看运行指标并识别异常
+### 4.3.6 DG-SC-006 查看运行指标并识别异常
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -1610,7 +1604,7 @@ F --> H["查看错误、速率与资源状态"]
 | UC-06-S02 关键边界 | 空窗口、统计边界、资源与标签容量 |
 | UC-06-S03 异常与恢复 | 采集异常、查询限流及重启后的统计重置 |
 
-## 4.8 UC-07 通过服务接口查询和控制已配置业务
+### 4.3.7 DG-SC-007 通过服务接口查询和控制已配置业务
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -1641,7 +1635,7 @@ E -->|不确定| H["返回未知或未完成状态"]
 | UC-07-S02 关键边界 | `scenario_version` 可选、`expected_revision` 冲突、ID 不存在、分页、身份权限和并发请求 |
 | UC-07-S03 异常与恢复 | 截止时间、取消、生成启停不确定结果、请求失败及服务关闭 |
 
-## 4.9 UC-08 启动、关闭及故障后恢复服务
+### 4.3.8 DG-SC-008 启动、关闭及故障后恢复服务
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -1675,7 +1669,12 @@ H --> I
 | UC-08-S03 异常与恢复 | 在途 I/O、异常退出及恢复边界 |
 
 
-## 4.10 现行约束：用例视图
+
+## 4.4 现有测试追溯与特殊约束
+
+原有效用例的测试条目、特殊边界和验收断言在此保留，正式 UC 归并关系以上表为准。
+
+
 
 <p class="table-caption">表 4-10 现行约束：用例视图</p>
 
@@ -2086,7 +2085,7 @@ flowchart LR
 
 首版不直接连接任何真实 PLC。历史来源具体产品、现场集群部署、认证材料分发由部署项目确定，设计不假定某一种数据库已经存在。
 
-# 9. 接口与通信契约（现行九项业务 RPC）
+# 9. 对外接口与通信契约
 
 公共管理与配置接口以冻结的《Common_接口设计_v1_0.md》八项 RPC 为规范性来源：`GetServiceInfo`、`GetServiceStatus`、`GetCapabilities`、`GetMetrics`、`GetEvents`、`Diagnose`、`GetConfig`、`ReloadConfig`。本模块完整定义 DataGeneratorService 专用方法与数据结构；旧 Contracts 设计文档仅作历史核对，不再作为设计权威。
 
@@ -2179,7 +2178,7 @@ Gateway 变量拥有权以 `(gateway_id,variable_id)` 为键，Data Generator �
 
 共享运行配置仅由 Configuration.GetServiceRuntimeConfig 提供；业务服务通过独立 ReloadConfig 显式获取并校验当前配置，不加载历史 `configs/services/` 路径、Candidate、Deployment 或配置广播。测试必须覆盖场景启动、物理模型数值、同目标冲突、一源多目标、授权租约、控制请求完成证据、故障时原身份恢复及真实 Gateway 实际读回。
 
-## 9.6 现行约束：对外接口与 Contracts
+## 9.6 当前实现差异与接口归属
 
 提供场景启动/停止/状态、测量输出、受控 INPUT 更新及 GetInputExecution 等请求级执行证据接口；工业协议输出需通过 Gateway，不由测试或任意客户端直接访问 Data Generator 内部模型状态伪造闭环。
 
@@ -2231,7 +2230,21 @@ Gateway 测量注入的 gRPC 目标由 Configuration 中的 Gateway Task/Service
 |---|---|
 
 
-# 10. 数据生成与历史重放专题
+## 9.8 请求、响应、数据映射与副作用规则
+
+| 入站/出站接口 | 输入与类型约束 | 输出及单位/时间 | 结果和错误边界 |
+|---|---|---|---|
+| `StartGeneration/StopGeneration` | Generation 标识、授权与当前配置修订 | 状态/任务实例标识，非设备物理量 | 受理不等于模型已更新或 Gateway 已见数据 |
+| `ListDevices/GetDevice/ListVariables` | 设备与变量标识、可选过滤与分页 | 模型元数据及只读/可写能力 | 未配置实体明确拒绝，不构造虚拟测量 RPC |
+| `UpdateVariables` 模型入口 | 授权变量标识、类型化数值、期望步/事件来源 | `effective_step` 与逐变量结果 | 只可改变授权输入，不能直接改内部 state/output |
+| `ClaimTargets/UpdateVariables` Gateway 出站 | Gateway Task 与目标租约、点表版本、有效类型值 | 目标变量逐项结果 | 租约冲突、UNKNOWN 与协议写确认分开；禁止伪造物理反馈 |
+| `GetConfig/ReloadConfig` | Common v1_0 公共契约 | 实际生效配置与安全应用结果 | 与当前旧独立 ServiceConfigControl 实现有差异，另行编码收敛 |
+
+源点值、质量、时标、目标实例、契约修订及异常状态均使用所属专用消息的明确字段；第三章只定义业务期望，不复制字段号。目标线协议的编号与实际源码须同步校验。
+
+# 10. 专题技术设计
+
+本章只展开随机生成、物理模型、历史重放和输出映射的关键技术；不重复第九章外部接口的业务契约。
 
 ## 10.1 随机数据模型
 
@@ -2343,15 +2356,19 @@ $$
 \operatorname{clip}(x,a,b)=\min\{\max(x,a),b\},\qquad
 \underline x_{k+1}=\mathcal P_{\mathcal X}\!\left(\underline x_k+\Delta t\,\underline f(\underline x_k,\underline u_k)\right),\quad
 \underline y_{k+1}=\underline g(\underline x_{k+1},\underline u_k).
-\tag{10-1}
+
 $$
+
+<p class="formula-caption">式（10-1）数据生成模型计算关系</p>
 
 设目标在一步内保持不变，具有正时间常数的一阶响应按精确离散公式计算：
 
 $$
 x_{k+1}=x_*+(x_k-x_*)\exp(-\Delta t/\tau),\qquad \tau>0.
-\tag{10-2}
+
 $$
+
+<p class="formula-caption">式（10-2）数据生成模型计算关系</p>
 
 三相平衡电气输出统一从**最终实际** $P,Q,U_{LL}$ 计算：
 
@@ -2359,8 +2376,10 @@ $$
 S=\sqrt{P^2+Q^2},\qquad
 I=\frac{S}{\sqrt 3\,U_{LL}},\qquad
 PF=\begin{cases}P/S,&S>0,\\1,&S=0.\end{cases}
-\tag{10-3}
+
 $$
+
+<p class="formula-caption">式（10-3）数据生成模型计算关系</p>
 
 当 $U_{LL}\le0$，禁止计算式 (10-3) 中的电流，输出不可用状态并触发已配置保护。状态和输出禁止出现 NaN/Infinity；对保护失效、越界、无有效能量输入等情况，不得仅靠最后一层限幅掩盖模型错误。
 
@@ -2463,16 +2482,20 @@ v_{k+1}&=\begin{cases}
 0,&\bar v=0.
 \end{cases}
 \end{aligned}
-\tag{10-4}
+
 $$
+
+<p class="formula-caption">式（10-4）数据生成模型计算关系</p>
 
 当 $z_0\sim\mathcal N(0,1)$，且 $\bar v,I_v,\tau_v$ 恒定时：
 
 $$
 \mathbb E[v]=\bar v,\qquad \sigma_v=I_v\bar v,\qquad
 I_v=\frac{\sigma_v}{\bar v}\quad(\bar v>0).
-\tag{10-5}
+
 $$
+
+<p class="formula-caption">式（10-5）数据生成模型计算关系</p>
 
 约束：$\bar v\ge0$、$I_v\ge0$、$\tau_v>0$。`wind_speed_mean` 是外部可更新输入；`turbulence_intensity` 是场景配置参数；`wind_speed` 是只读派生输出。平均风速输入变更时保留 $z_k$，配置参数变更通过 Configuration 当前资源提交及显式 Reload 生效；$\bar v=0$ 时强制输出零。零平均风速时湍流度统计比值无定义，不进行式 (10-5) 的除法。切入/切出风速是**风机保护门限**，不得通过裁剪风速分布实现。种子、状态初始化和相关时间由场景配置，不默认为 IEC/Kaimal 谱。
 
@@ -2489,8 +2512,10 @@ h(t)=\begin{cases}
 \end{cases}
 \qquad
 G_k=G_{\rm clear}\,h(t_k)\,c_k.
-\tag{10-6}
+
 $$
+
+<p class="formula-caption">式（10-6）数据生成模型计算关系</p>
 
 遮云因子 $c_k$ 按模式选择：`constant` 使用配置常数；`correlated` 使用独立种子的有界相关过程。例如定义 $q_k\in[0,1]$、$\zeta_k\sim\mathcal N(0,1)$、$\tau_G>0$、$\sigma_G\ge0$、$a_G=\exp(-\Delta t/\tau_G)$：
 
@@ -2498,8 +2523,10 @@ $$
 q_{k+1}=\operatorname{clip}\left(
 a_Gq_k+(1-a_G)\bar q+\sigma_G\sqrt{1-a_G^2}\,\zeta_k,\ 0,\ 1
 \right),\qquad c_k=q_k.
-\tag{10-7}
+
 $$
+
+<p class="formula-caption">式（10-7）数据生成模型计算关系</p>
 
 其中 $\bar q$ 为场景遮云因子目标(0～1)，$q_0$ 为初始遮云状态；$a_G$ 是无量纲相关系数，$\sigma_G$ 为扰动幅度。截断后的 $q_k$ **不保证**均值严格为 $\bar q$，因此 $\bar q$ 仅为未截断过程的目标位置参数，不称作经证明的稳态均值。没有纬度、日期、太阳高度角或组件倾斜角输入时，不承诺真实天文辐照，默认也不模拟云影空间传播。
 
@@ -2517,8 +2544,10 @@ z^T_{k+1}&=a_Tz^T_k+\sqrt{1-a_T^2}\,\xi^T_k,\qquad
 \vartheta_{a,k+1}&=\bar\vartheta_a+
 A_T\sin(2\pi t_{k+1}/86400+\varphi_T)+\sigma_Tz^T_{k+1}.
 \end{aligned}
-\tag{10-8}
+
 $$
+
+<p class="formula-caption">式（10-8）数据生成模型计算关系</p>
 
 这里 $z^T_k,\xi^T_k$ 为无量纲温度随机状态和独立扰动，$a_T$ 为相关系数；86400 s 是固定模型中一天的长度。$\tau_T^{\rm met}>0$、$A_T\ge0$、$\sigma_T\ge0$。同样种子与步序生成同一温度过程；$A_T=\sigma_T=0$ 时温度恒定。必要时通过场景配置声明 `temperature_min_c` / `temperature_max_c`，越界采用明确的失败/饱和语义；饱和后不再声称保持原正态统计特性。
 
@@ -2566,8 +2595,10 @@ v_e&=v\max(0,\cos\theta_e),\qquad A=\pi R^2,\\
 P_a&=\frac12\rho A C_p(\lambda,\bar\beta)v_e^3,\\
 T_a&=\begin{cases}P_a/\omega_r,&\omega_r>\varepsilon_\omega,\\0,&\text{零速安全退化}.\end{cases}
 \end{aligned}
-\tag{10-9}
+
 $$
+
+<p class="formula-caption">式（10-9）数据生成模型计算关系</p>
 
 $C_p(\lambda,\bar\beta)$ 必须由配置明确给出解析函数系数或双线性查表规则，强制 $0\le C_p\le16/27$。若需要静止起动，必须额外配置可验证的低速起动转矩近似；否则零速不擅自自启动。风机保护在切入、切出、超速、停机时统一决定是否允许捕风和并网。
 
@@ -2580,8 +2611,10 @@ $$
 -r_{\beta,i},r_{\beta,i}\right),\\
 \beta_{i,k+1}&=\operatorname{clip}(\beta_{i,k}+\Delta t\,\dot\beta_i,\beta_{\min},\beta_{\max}).
 \end{aligned}
-\tag{10-10}
+
 $$
+
+<p class="formula-caption">式（10-10）数据生成模型计算关系</p>
 
 这里 $\theta_{\rm yaw}^*$ 为目标偏航角；$\beta_{\min},\beta_{\max}$ 为桨距边界(rad)，均由型号参数配置。三支叶片保存独立状态；故障/停机顺桨优先于普通桨距目标。
 
@@ -2594,8 +2627,10 @@ J_{\rm eq}\dot\omega_r&=T_a-NT_g-D_r\omega_r,\\
 E_r&=\tfrac12J_{\rm eq}\omega_r^2,\qquad
 \dot E_r=P_a-T_g\omega_g-D_r\omega_r^2.
 \end{aligned}
-\tag{10-11}
+
 $$
+
+<p class="formula-caption">式（10-11）数据生成模型计算关系</p>
 
 转矩执行状态由**唯一控制路径**更新：
 
@@ -2603,8 +2638,10 @@ $$
 T_{g,k+1}=\operatorname{clip}\!\left(
 T_{g,*}+(T_{g,k}-T_{g,*})e^{-\Delta t/\tau_g},0,T_{g,\max}\right),\quad
 P_e=\eta_g\eta_c T_g\omega_g.
-\tag{10-12}
+
 $$
+
+<p class="formula-caption">式（10-12）数据生成模型计算关系</p>
 
 $T_{g,\max}$ 是配置上限(N·m)。三种运行模式统一计算转矩目标（§10.5.5.4）；转矩是内部执行状态，不提供直接转矩写入接口。实际 $P_e$ 必须由**本步实际** $T_g,\omega_g$ 求出，不能另外积分一套彼此矛盾的实际功率。有功爬坡、额定容量及当步实际转速限制应提前约束电磁转矩；禁止在不调整实际转矩的情况下仅裁剪输出功率。若启动/保护状态不允许发电，输出置零并执行约定的制动或顺桨；不能默默截断动能余额。
 
@@ -2616,8 +2653,10 @@ $$
 Q_{k+1}&=Q_*+(Q_k-Q_*)e^{-\Delta t/\tau_Q},\\
 C_{\rm th}\dot\vartheta_g&=(1-\eta_g\eta_c)T_g\omega_g-h_g(\vartheta_g-\vartheta_a).
 \end{aligned}
-\tag{10-13}
+
 $$
+
+<p class="formula-caption">式（10-13）数据生成模型计算关系</p>
 
 本步无功响应之后须再次检查视在容量圆；电压目标必须经无功控制器换算，直接无功控制和电压控制互斥。$Q$、电流及 PF 从同一步的实际有功和电压计算。过温、过速、风速越界、电网掉电触发按配置定义的锁存故障；故障复位不自动忽略仍存在的保护条件。初始状态至少包括叶轮速度、三个桨距、偏航、实际电磁转矩、发电机温度和运行态。
 
@@ -2631,8 +2670,10 @@ $$
 \omega_{r,\rm opt}=\frac{\lambda_{\rm opt}v_e}{R},\qquad
 K_{\rm opt}=\frac{\rho A R^3 C_{p,\rm opt}}{2\lambda_{\rm opt}^3},\qquad
 T_{g,\rm opt}=\frac{K_{\rm opt}\omega_r^2}{N}.
-\tag{10-14}
+
 $$
+
+<p class="formula-caption">式（10-14）数据生成模型计算关系</p>
 
 在最优转速模式，转矩目标取 $T_{g,\rm opt}$ 并受到最大转矩和当步额定有功上限约束；实际执行转矩与当步速度计算的功率必须再通过容量检查，必要时限制实际转矩而不是功率显示值。该平方律是最优转速的简化转矩跟踪策略；实际角速度仍严格由式 (10-11) 的机械动力学积分，**不允许将风速直接赋给转速**。恒功率模式将可用范围内的有功需求转换为发电机目标反转矩，限功率模式将额定能力和限功率设定共同作为上界：
 
@@ -2647,8 +2688,10 @@ P_{\rm available},&\text{最优转速模式},\\
 T_{g,*}=\operatorname{clip}\!\left(
 \frac{P_*}{\eta_g\eta_c\max(\omega_g,\varepsilon_\omega)},0,T_{g,\max}
 \right).
-\tag{10-15}
+
 $$
+
+<p class="formula-caption">式（10-15）数据生成模型计算关系</p>
 
 $P_{\rm demand}$ 为外部有功需求(W)，$P_{\rm limit}$ 为外部有功限制(W)，$P_{\rm available}$ 为按本步气象、机组状态、机械与电气约束估算的可发有功上限(W)；切入/切出或保护态为零。式 (10-15) 仅用于恒功率和限功率模式的转矩目标，最优转速模式始终使用式 (10-14) 的平方律目标。三个模式均由式 (10-12) 更新**同一个**实际转矩并由传动链得到有功。离散推进明确采用旧状态求气动及目标→更新执行状态→积分转速→得到本步实际电功率；能量余额按统一的步进算法和误差公差检验，不得混合不同时间层的量声称精确守恒。恒功率是**尽力跟踪目标**，低风速或额定约束下必须如实报告未满足功率，不可凭空补足。限功率模式通过功率需求及转速双反馈调整桨距与转矩；单纯减小发电机电磁反转矩会导致转子加速，不是完整的限功率控制。
 
@@ -2658,8 +2701,10 @@ $$
 \beta_* = \operatorname{clip}\!\left(
 \beta_{\min}+K_\beta\max(0,\omega_r-\omega_{r,\rm rated})+K_{\beta P}\max(0,\eta_g\eta_c P_a-P_{\rm req}),\beta_{\min},\beta_{\rm feather}
 \right),\qquad 0\le\omega_r\le\omega_{r,\max}.
-\tag{10-16}
+
 $$
+
+<p class="formula-caption">式（10-16）数据生成模型计算关系</p>
 
 无超速且气动可转换功率不超过目标时，桨距趋于最小捕风角；出现功率超额或超速时，桨距目标增大，再由式 (10-10) 的伺服限速执行。保护态直接执行配置的安全顺桨逻辑。$\beta_*$ 是统一桨距目标，不是额外开放的外部控制点。编程顺序为：读取**同一时步**气象快照→计算气动→选模式及转矩/桨距目标→更新三桨距与电磁转矩→积分叶轮速度→计算实际有功、无功、电流、可用功率和保护；防止用未来状态形成隐式代数闭环。
 
@@ -2692,8 +2737,10 @@ $$
 P_{\rm mp}&=\max\left(0,P_{\rm STC}\frac{G}{G_{\rm STC}}
 [1+\gamma_T(\vartheta_c-\vartheta_{\rm STC})]\right).
 \end{aligned}
-\tag{10-17}
+
 $$
+
+<p class="formula-caption">式（10-17）数据生成模型计算关系</p>
 
 采用以下**明确的近似功率—电压曲线**（不是实际短路 I–V 特性），并约束 $U_{\rm oc}>U_{\rm mp}>0$：
 
@@ -2707,16 +2754,20 @@ U/U_{\rm mp},&0\le U<U_{\rm mp},\\
 P_{\rm dc}&=P_{\rm mp}\phi(U_{\rm dc}),\qquad
 I_{\rm dc}=\begin{cases}P_{\rm dc}/U_{\rm dc},&U_{\rm dc}>0,\\0,&U_{\rm dc}=0.\end{cases}
 \end{aligned}
-\tag{10-18}
+
 $$
+
+<p class="formula-caption">式（10-18）数据生成模型计算关系</p>
 
 MPPT 开启时目标直流电压取 $U_{\rm mp}$；关闭时取配置的 `dc_voltage_setpoint`。实际电压按式 (10-2) 以 $\tau_{\rm mppt}$ 更新。$U_{\rm mp},U_{\rm oc}$ 随气象条件的变化要么由显式参数曲线规定，要么采用声明的常值近似。
 
 $$
 0\le P_{\rm ac}\le\min(\eta_{\rm inv}P_{\rm dc},P_{\rm ac,rated},P_{\rm command}),\qquad
 |Q|\le\sqrt{\max(0,S_{\rm inv}^2-P_{\rm ac}^2)}.
-\tag{10-19}
+
 $$
+
+<p class="formula-caption">式（10-19）数据生成模型计算关系</p>
 
 此处 $P_{\rm ac,rated}$ 是逆变器交流额定有功(W)，$P_{\rm command}$ 是非负有功控制上限(W)，$S_{\rm inv}$ 是额定视在容量(VA)。实际输出可以一阶响应，但每一步仍以**当步**直流可用功率限额，夜间、停机和逆变器故障必须零注入。初值至少包含组件温度、直流电压、MPPT 状态、逆变器运行状态。PV 的组件冷却风速仅来自显式气象绑定，不自动复用任意风机数据。
 
@@ -2747,8 +2798,10 @@ P_{\rm ac}/\eta_{\rm dis},&P_{\rm ac}\ge0,\\
 \end{cases}\\
 E_{k+1}&=E_k-\Delta t\,U_{\rm oc}I_b,\qquad E_{\min}\le E_{k+1}\le E_{\max}.
 \end{aligned}
-\tag{10-20}
+
 $$
+
+<p class="formula-caption">式（10-20）数据生成模型计算关系</p>
 
 $E$ 是电池内部等效化学储能，不是端口电能累计。端口功率为 $P_{\rm dc}=U_bI_b$，内部化学功率为 $U_{\rm oc}I_b=P_{\rm dc}+I_b^2R_b$；内阻热耗散必须计入化学能下降（充电时也减少净储能增加量）。$\eta_{\rm ch},\eta_{\rm dis}$ **仅代表 PCS 交流/直流变换效率**，电池内阻损耗不再重复计算为效率。必须**先**按端口、电流、化学能余额限缩实际功率，**再**积分式 (10-20)；不得事后钳制 SOC。电池电路采用：
 
@@ -2761,8 +2814,10 @@ P_{\rm dc}/U_{\rm oc},&R_b=0,
 \end{cases}\\
 U_b&=U_{\rm oc}-R_bI_b.
 \end{aligned}
-\tag{10-21}
+
 $$
+
+<p class="formula-caption">式（10-21）数据生成模型计算关系</p>
 
 `ocv_curve` 定义 $U_{\rm oc}$ 随 SOC/温度的可插值关系，须满足 $U_{\rm oc}>0$。先检查判别式非负、$U_b>0$、$|I_b|\le I_{\max}$，并验证预测能量 $E_k-\Delta t U_{\rm oc}I_b\in[E_{\min},E_{\max}]$；不满足时按固定容差缩小实际 $P_{\rm ac}$，重算端口功率、电流和 SOC 变化，直到可行或判定本步无可用功率。不得输出无效根或在积分后裁剪掩盖能量差。
 
@@ -2771,16 +2826,20 @@ $$
 C_b\dot\vartheta_b&=I_b^2R_b-h_b(\vartheta_b-\vartheta_a)-P_{\rm cooling},\\
 SOH_{k+1}&=\max(SOH_{\min},SOH_k-c_{\rm age}|I_b|\Delta t)\quad(\text{启用老化时}).
 \end{aligned}
-\tag{10-22}
+
 $$
+
+<p class="formula-caption">式（10-22）数据生成模型计算关系</p>
 
 $SOH_{\min}$ 是配置健康状态下界；老化禁用时 SOH 保持。PCS 先施加充/放电功率、SOC、电压、电流与温度边界，再给出双向有功，最后在同一容量圆内计算无功：
 
 $$
 -P_{\rm charge,max}(SOC)\le P_{\rm ac}\le P_{\rm discharge,max}(SOC),\qquad
 |Q|\le\sqrt{\max(0,S_{\rm PCS}^2-P_{\rm ac}^2)}.
-\tag{10-23}
+
 $$
+
+<p class="formula-caption">式（10-23）数据生成模型计算关系</p>
 
 $P_{\rm charge,max},P_{\rm discharge,max}$ 是配置导出的当步可用功率(W)，$S_{\rm PCS}$ 是 PCS 额定视在容量(VA)。初始状态至少包含 SOC、SOH、温度、PCS/BMS 运行态；充放电互锁、故障锁存和复位由明确状态机定义，不能交给随机值生成器决定。
 
@@ -2794,8 +2853,10 @@ P_{\rm demand},&\text{有功需求模式},\\
 \operatorname{clip}\!\left(K_{\rm SOC}(SOC-SOC_*),
 -P_{\rm charge,max},P_{\rm discharge,max}\right),&\text{目标 SOC 模式}.
 \end{cases}
-\tag{10-24}
+
 $$
+
+<p class="formula-caption">式（10-24）数据生成模型计算关系</p>
 
 $P_{\rm demand}$ 是有功需求(W)。实际 $P_{\rm ac}$ 经 PCS 功率/电流、SOC 边界、爬坡及热保护约束后，进入式 (10-20) 的化学储能积分。外部设置目标 SOC **不修改当前 SOC**。如果实际 SOC 低于目标，指令为负（充电）；高于目标则为正（放电）。在目标附近配置 SOC 死区，避免来回切换。
 
@@ -2807,8 +2868,10 @@ Q=\begin{cases}
 \operatorname{clip}\left(Q_*, -\sqrt{S_{\rm PCS}^2-P_{\rm ac}^2},\sqrt{S_{\rm PCS}^2-P_{\rm ac}^2}\right),&\text{支持无功且 PCS 并网},\\
 0,&\text{不支持无功或未并网}.
 \end{cases}
-\tag{10-25}
+
 $$
+
+<p class="formula-caption">式（10-25）数据生成模型计算关系</p>
 
 $Q_*$ 为外部无功需求(var)，$S_{\rm PCS}$ 为 PCS 额定视在容量(VA)。不得以此方程假定所有 PCS 均具备无功补偿能力；直流侧能量不足限制有功，不意味着可绕开交流侧电流和运行状态限制。测试须包含零有功无功补偿、容量圆约束、禁用无功、SOC 目标充放电方向和实际 SOC 随时间连续变化。
 
@@ -2820,14 +2883,18 @@ $$
 P_\Sigma=\sum_{i=1}^{n}P_i,\qquad
 Q_\Sigma=\sum_{i=1}^{n}Q_i,\qquad
 S_\Sigma=\sqrt{P_\Sigma^2+Q_\Sigma^2}.
-\tag{10-26}
+
 $$
+
+<p class="formula-caption">式（10-26）数据生成模型计算关系</p>
 
 $$
 U_{LL}\approx U_s+\frac{R_gP_\Sigma+X_gQ_\Sigma}{U_0},\qquad
 I_\Sigma=\frac{S_\Sigma}{\sqrt3\,U_{LL}}\quad(U_{LL}>0).
-\tag{10-27}
+
 $$
+
+<p class="formula-caption">式（10-27）数据生成模型计算关系</p>
 
 $R_g,X_g$ 为每相等值电阻、电抗，$P_\Sigma,Q_\Sigma$ 为三相总功率；注入为正时采用上述电压方向约定。电压低于配置边界时进入脱网/保护，不套用小扰动近似。
 
@@ -2837,16 +2904,20 @@ $$
 f_k=f_{{\rm input},k},\qquad
 \Delta f_k=f_k-f_0,\qquad
 ROCOF_k=\frac{f_k-f_{k-1}}{\Delta t}.
-\tag{10-28}
+
 $$
+
+<p class="formula-caption">式（10-28）数据生成模型计算关系</p>
 
 动态频率模式：
 
 $$
 \frac{2HS_b}{f_0}\frac{\mathrm df}{\mathrm dt}
 =\Delta P-D_f(f-f_0).
-\tag{10-29}
+
 $$
+
+<p class="formula-caption">式（10-29）数据生成模型计算关系</p>
 
 $S_b>0$、$H>0$、$f_0>0$；$\Delta P$ 必须由外部发电—负荷失衡明确给定，不能无条件令其等于 $P_\Sigma$。电网在设备输出确定后聚合，PPC 下一步才读取电网输出；故障或断网时不得产生非有限电流值。
 
@@ -2877,15 +2948,19 @@ flowchart LR
 $$
 L_i=\max(P_{i,\min},P_{i,k}-r_i\Delta t),\qquad
 H_i=\min(P_{i,\max},P_{i,k}+r_i\Delta t).
-\tag{10-30}
+
 $$
+
+<p class="formula-caption">式（10-30）数据生成模型计算关系</p>
 
 $$
 P_{i,\rm AGC}=\operatorname{clip}(L_i+\alpha w_i,L_i,H_i),\qquad
 \sum_iP_{i,\rm AGC}=
 \operatorname{clip}\!\left(P_{\rm AGC,set},\sum_iL_i,\sum_iH_i\right).
-\tag{10-31}
+
 $$
+
+<p class="formula-caption">式（10-31）数据生成模型计算关系</p>
 
 对于 $w_i>0$ 的参与设备，$\alpha$ 由固定设备排序和容差的单调水位求解；$w_i=0$ 不参与增量分配，需确保其基准值也明确。无可行解或设定超过总上/下界时记录 `unserved_power_command`，不得伪称已完成调度。
 
@@ -2896,15 +2971,19 @@ Q_{\rm req}=\begin{cases}
 Q_{\rm AVC,set},&\text{无功模式},\\
 \operatorname{clip}\!\left(K_U(U_{\rm set}-U_{LL}),Q_{\min},Q_{\max}\right),&\text{电压模式}.
 \end{cases}
-\tag{10-32}
+
 $$
+
+<p class="formula-caption">式（10-32）数据生成模型计算关系</p>
 
 其中 $Q_{\min},Q_{\max}$ 为电厂可分配无功边界(var)，需从参与设备的真实可用容量聚合。设备容量限制为：
 
 $$
 |Q_i|\le\sqrt{\max(0,S_{i,\rm rated}^2-P_i^2)}.
-\tag{10-33}
+
 $$
+
+<p class="formula-caption">式（10-33）数据生成模型计算关系</p>
 
 频率偏差 $\Delta f=f-f_0$，FFR 原始增量为：
 
@@ -2915,8 +2994,10 @@ $$
 0,&|\Delta f|\le d_f,\\
 -K_f(\Delta f+d_f),&\Delta f<-d_f.
 \end{cases}
-\tag{10-34}
+
 $$
+
+<p class="formula-caption">式（10-34）数据生成模型计算关系</p>
 
 FFR 必须按当前设备正/负可用功率及储能 SOC 分配；风、光无上调裕量时不得凭空增加功率。AGC、AVC、FFR 的指令输出是**设定值**，电厂实际反馈必须由各设备实际执行值聚合得到。跟踪误差、未服务目标和恢复过程均应暴露为相应已登记的数据点。初始状态包括各控制模式、使能、上次分配值和反馈快照。
 
@@ -2933,6 +3014,75 @@ FFR 必须按当前设备正/负可用功率及储能 SOC 分配；风、光无�
 ### 10.5.12 物理模型编码不变量
 
 物理模型须保持：同一步时间戳与确定性随机流；风机的转矩—转速—功率一致性；光伏直流/交流能量界限；储能化学能、端口功率与内阻热损耗守恒；电网三相有功/无功聚合；PPC 设定与实际反馈分离；所有设备限幅及保护前置。具体单测、系统测试和追溯以 §13～§14 为准，不在本章维护第二份测试矩阵。
+
+### 10.5.13 原补充规则中需保留的独立边界与配置样例
+
+以下为旧重复章节中不与 §10.5.1～10.5.12 完全相同的有效约束；其涉及的模型方程统一引用 §10.5 对应公式，不重复定义第二套模型或公式编号。
+
+仿真与真实设备均通过 Configuration 当前 dev_model、inst_device 和 pt_table 解析；场景及模型参数由 task_data_generator.scenario、task_data_generator.model_parameters 提供，不重复写入点表或运行引导 YAML。业务值定位键为 device_id + point_id。
+
+| 模型 | 设备示例 | 设备型号 | 点表名称 |
+|---|---|---|---|
+| 风机 | `WTG_SIM01`～`WTG_SIM03` | `wtg_sim` | `modbus_wtg_sim` |
+| 光伏 | `PV_SIM01` | `pv_sim` | `modbus_pv_sim` |
+| 储能 | `BESS_SIM01` | `bess_sim` | `modbus_bess_sim` |
+| 电网 | `GRID_SIM01` | `grid_sim` | `modbus_grid_sim` |
+| 电厂控制 | `PPC_SIM01` | `plant_controller_sim` | `modbus_plant_controller_sim` |
+
+**变量角色**：`input` 为模型输入（包括外部操作、气象层及内部控制指令），只有当前设备点表/模型输入定义明确允许的控制点和气象绑定输入可经授权 `UpdateVariables` 修改；`parameter` 为由 Configuration 当前 Task/模型参数配置并经显式业务 Reload 生效的模型参数；`state` 为内部连续/离散状态；`output` 为计算派生量。随机模型按逐点生成规则确定可修改对象；物理模型中 `wind_speed_mean` 是外部可控 `input`，`turbulence_intensity` 是配置 `parameter`，`wind_speed` 是 `output`。模型角色不同于 Modbus 寄存器读写属性，不允许把对外测量输出的可写性作为模型输入权限。
+
+当 $U_{LL}\le0$，禁止计算式（10-3） 中的电流，输出不可用状态并触发已配置保护。状态和输出禁止出现 NaN/Infinity；对保护失效、越界、无有效能量输入等情况，不得仅靠最后一层限幅掩盖模型错误。
+
+**当前结构示例（Configuration SQLite 中 `task_data_generator.scenario` 与 `model_parameters` 分别保存为 JSON）：**
+
+```json
+{
+  "scenario": {
+    "version": "1.0.0",
+    "source": {"kind": "simulation", "interval_seconds": 1.0},
+    "devices": [
+      {"device_id": "turbine-01", "model_ref": "random-01",
+       "points": [{"point_id": "active_power"}]}
+    ],
+    "gateways": [
+      {"gateway_id": "gateway-task-01", "device_id": "turbine-01"}
+    ]
+  },
+  "model_parameters": {
+    "models": {
+      "random-01": {
+        "kind": "random",
+        "seed": 42,
+        "rules": {
+          "active_power": {
+            "distribution": "uniform",
+            "min": 100000.0,
+            "max": 900000.0
+          }
+        }
+      }
+    }
+  }
+}
+```
+
+示例中的设备、点和 Gateway Task ID 必须真实存在于当前 Configuration；其中 `scenario` 与 `model_parameters` 为 Configuration 当前 Task 中的结构化字段，不是外部业务 YAML。
+
+气象是物理设备的**外部输入层**，而非风机或光伏内部状态。可设置常值，也可按固定时间规律叠加可复现的随机扰动。每个气象变量在每个时步只计算一次，供所有显式绑定到同一气象场景的设备消费；不同气象场景可使用不同种子。外部 `UpdateVariables` 只允许改变第 10 章列明的直接气象操作输入（平均风速、风向）；湍流度、参考辐照度、气温基值及其变化规律均由场景配置管理，不直接覆盖物理输出。**不生成未绑定的数据点，也不自动把风机风速当作所有光伏设备的风速。**
+
+约束：$\bar v\ge0$、$I_v\ge0$、$\tau_v>0$。`wind_speed_mean` 是外部可更新输入；`turbulence_intensity` 是场景配置参数；`wind_speed` 是只读派生输出。平均风速输入变更时保留 $z_k$，配置参数变更通过 Configuration CRUD 提交并经显式业务 Reload 或独立容器重启生效；$\bar v=0$ 时强制输出零。零平均风速时湍流度统计比值无定义，不进行式（10-5） 的除法。切入/切出风速是**风机保护门限**，不得通过裁剪风速分布实现。种子、状态初始化和相关时间由场景配置，不默认为 IEC/Kaimal 谱。
+
+在最优转速模式，转矩目标取 $T_{g,\rm opt}$ 并受到最大转矩和当步额定有功上限约束；实际执行转矩与当步速度计算的功率必须再通过容量检查，必要时限制实际转矩而不是功率显示值。该平方律是最优转速的简化转矩跟踪策略；实际角速度仍严格由式（10-11） 的机械动力学积分，**不允许将风速直接赋给转速**。恒功率模式将可用范围内的有功需求转换为发电机目标反转矩，限功率模式将额定能力和限功率设定共同作为上界：
+
+$P_{\rm demand}$ 为外部有功需求(W)，$P_{\rm limit}$ 为外部有功限制(W)，$P_{\rm available}$ 为按本步气象、机组状态、机械与电气约束估算的可发有功上限(W)；切入/切出或保护态为零。式（10-15） 仅用于恒功率和限功率模式的转矩目标，最优转速模式始终使用式（10-14） 的平方律目标。三个模式均由式（10-12） 更新**同一个**实际转矩并由传动链得到有功。离散推进明确采用旧状态求气动及目标→更新执行状态→积分转速→得到本步实际电功率；能量余额按统一的步进算法和误差公差检验，不得混合不同时间层的量声称精确守恒。恒功率是**尽力跟踪目标**，低风速或额定约束下必须如实报告未满足功率，不可凭空补足。限功率模式通过功率需求及转速双反馈调整桨距与转矩；单纯减小发电机电磁反转矩会导致转子加速，不是完整的限功率控制。
+
+无超速且气动可转换功率不超过目标时，桨距趋于最小捕风角；出现功率超额或超速时，桨距目标增大，再由式（10-10） 的伺服限速执行。保护态直接执行配置的安全顺桨逻辑。$\beta_*$ 是统一桨距目标，不是额外开放的外部控制点。编程顺序为：读取**同一时步**气象快照→计算气动→选模式及转矩/桨距目标→更新三桨距与电磁转矩→积分叶轮速度→计算实际有功、无功、电流、可用功率和保护；防止用未来状态形成隐式代数闭环。
+
+MPPT 开启时目标直流电压取 $U_{\rm mp}$；关闭时取配置的 `dc_voltage_setpoint`。实际电压按式（10-2） 以 $\tau_{\rm mppt}$ 更新。$U_{\rm mp},U_{\rm oc}$ 随气象条件的变化要么由显式参数曲线规定，要么采用声明的常值近似。
+
+$E$ 是电池内部等效化学储能，不是端口电能累计。端口功率为 $P_{\rm dc}=U_bI_b$，内部化学功率为 $U_{\rm oc}I_b=P_{\rm dc}+I_b^2R_b$；内阻热耗散必须计入化学能下降（充电时也减少净储能增加量）。$\eta_{\rm ch},\eta_{\rm dis}$ **仅代表 PCS 交流/直流变换效率**，电池内阻损耗不再重复计算为效率。必须**先**按端口、电流、化学能余额限缩实际功率，**再**积分式（10-20）；不得事后钳制 SOC。电池电路采用：
+
+$P_{\rm demand}$ 是有功需求(W)。实际 $P_{\rm ac}$ 经 PCS 功率/电流、SOC 边界、爬坡及热保护约束后，进入式（10-20） 的化学储能积分。外部设置目标 SOC **不修改当前 SOC**。如果实际 SOC 低于目标，指令为负（充电）；高于目标则为正（放电）。在目标附近配置 SOC 死区，避免来回切换。
 
 ## 10.6 气象、配置参数与 Modbus 点表的独立契约
 
@@ -3213,7 +3363,7 @@ FFR 必须按当前设备正/负可用功率及储能 SOC 分配；风、光无�
 5. 仿真点表和真实设备点表分别注册；编码阶段实现并执行单元、契约、真实 Gateway 映射以及三相/能量守恒测试。未经实际端到端测试不得称为完成实现。
 
 
-## 10.7 现行约束：核心业务逻辑与数据契约
+## 10.7 运行边界与技术不变量
 
 ### 10.7.1 数据来源及引用
 
@@ -3230,666 +3380,6 @@ serv_data_generator、task_data_generator、设备/型号/点表、模型参数�
 ### 10.7.3 可靠性与业务安全
 
 随机/CSV 回放可作为确定性真实源，但必须通过完整 Gateway→Collector→Sink 链路才能构成 DCEMS/Redis/TDengine 全链测试。不能通过直接写末端数据库来冒充真实数据流。
-
-## 10.8 现行约束：随机与物理模型的详细计算规则
-
-### 10.8.1 数据生成模型：随机生成与固定简单物理模型
-
-本节规定随机数据与简化物理模型的计算规则。Data Generator 只提供两类生成模型，分别解决不同问题：
-
-1. **通用随机模型（`random`）**：不预设风机、光伏、储能等设备的物理方程。设备实例引用统一点表；每个待生成点均由场景配置给出分布、参数、更新周期和约束，按点表类型生成任意合法数据。增加设备型号或数据点无需修改随机模型代码；随机结果不要求物理量之间相互自洽。
-2. **固定简单物理模型（`physical`）**：为已定义的风机、光伏、储能、电网及电厂控制器提供**固定的、有限适用范围的简化方程和状态机**。模型反映部分真实物理关系，供系统级闭环联调，但不适用所有设备结构、控制算法及运行工况；不能把未配置的厂家特性或复杂电磁暂态当作已实现能力。气象扰动可以随机，但不因此新增模型类别。
-
-历史 CSV 重放属于独立数据源，不属于上述两种生成模型。随机模型的“任意”指**任意已登记的数据点及受配置约束的合法值**，不表示可以绕过数据类型、取值域或设备/点表契约。
-
-### 10.8.2 模型边界、设备与数据契约
-
-<p class="table-caption">表 10-18 现行约束：随机与物理模型的详细计算规则：模型边界、设备与数据契约</p>
-
-| 维度 | `random` | `physical` |
-|---|---|---|
-| 支持设备 | 任何合法设备实例及点表 | 本节明确规定的五类设备 |
-| 输出来源 | 各点独立的分布配置；可显式指定关联规则 | 外部气象 + 控制指令 + 固定设备方程 |
-| 点位增减 | 修改点表与生成规则，不修改算法代码 | 必须有方程、状态、输入/输出映射才能扩展 |
-| 输出真实性 | 保证数据合法，不保证电气/机械一致性 | 保证规定的简化模型内的方程与守恒约束 |
-| 状态管理 | PRNG 状态、规则配置及必要的采样状态 | 气象随机状态、设备连续状态及离散状态机 |
-| 运行时修改 | 已声明可修改的分布参数/控制规则 | 已声明的外部输入、指令；不能直接改写计算状态 |
-
-仿真与真实设备均通过 Configuration 当前 dev_model、inst_device 和 pt_table 解析；场景及模型参数由 task_data_generator.scenario、task_data_generator.model_parameters 提供，不重复写入点表或运行引导 YAML。业务值定位键为 device_id + point_id。
-
-<p class="table-caption">表 10-19 现行约束：随机与物理模型的详细计算规则：模型边界、设备与数据契约</p>
-
-| 模型 | 设备示例 | 设备型号 | 点表名称 |
-|---|---|---|---|
-| 风机 | `WTG_SIM01`～`WTG_SIM03` | `wtg_sim` | `modbus_wtg_sim` |
-| 光伏 | `PV_SIM01` | `pv_sim` | `modbus_pv_sim` |
-| 储能 | `BESS_SIM01` | `bess_sim` | `modbus_bess_sim` |
-| 电网 | `GRID_SIM01` | `grid_sim` | `modbus_grid_sim` |
-| 电厂控制 | `PPC_SIM01` | `plant_controller_sim` | `modbus_plant_controller_sim` |
-
-**变量角色**：`input` 为模型输入（包括外部操作、气象层及内部控制指令），只有当前设备点表/模型输入定义明确允许的控制点和气象绑定输入可经授权 `UpdateVariables` 修改；`parameter` 为由 Configuration 当前 Task/模型参数配置并经显式业务 Reload 生效的模型参数；`state` 为内部连续/离散状态；`output` 为计算派生量。随机模型按逐点生成规则确定可修改对象；物理模型中 `wind_speed_mean` 是外部可控 `input`，`turbulence_intensity` 是配置 `parameter`，`wind_speed` 是 `output`。模型角色不同于 Modbus 寄存器读写属性，不允许把对外测量输出的可写性作为模型输入权限。
-
-### 10.8.3 符号、单位与数值约定
-
-**先定义本节所用符号，再给出方程。**下表按物理域分组；每个模型只引用本表符号，不在公式之后追加“符号释义”。带下标 `k`、`k+1` 的量依次表示离散步初和步末；带 `*` 表示目标值；下标 `0` 表示基值或初值，具体见符号定义。标量列阵仍采用本项目统一的下划线表示法。
-
-<p class="table-caption">表 10-20 现行约束：随机与物理模型的详细计算规则：符号、单位与数值约定</p>
-
-| 域 | 符号、含义与单位 |
-|---|---|
-| 时间、数值 | $t$：时间(s)；$\Delta t>0$：固定仿真步长(s)；$k$：非负整数步号；$\underline u,\underline x,\underline y$：输入、状态和输出标量列阵；$\underline f,\underline g$：状态变化率和输出函数；$\mathcal P_{\mathcal X}$：合法状态域投影；$\operatorname{clip}(x,a,b)$：闭区间限幅；$\tau$：一阶响应时间常数(s)；$r$：变化速率上限，单位随变量而定 |
-| 三相电气 | $P,Q,S$：设备交流有功(W)、无功(var)、视在功率(VA)；$U_{LL}$：三相线电压有效值(V)；$I$：线电流有效值(A)；$PF$：功率因数；$P>0$ 表示设备向母线注入，储能充电为负；$\eta$：效率(0～1] |
-| 风场 | $\bar v$：平均风速(m/s)；$v$：瞬时风速(m/s)；$\sigma_v$：风速标准差(m/s)；$I_v$：湍流度(无量纲)；$\tau_v$：风速相关时间(s)；$z_k,\xi_k$：标准化随机状态和独立标准正态扰动；$a_v,s_v$：相关系数和对数正态形状参数(无量纲)；$\theta_{\rm wind}$：风向(rad) |
-| 日照、气温与空气 | $G$：面辐照度(W/m²)；$G_{\rm clear}$：场景给定的晴空参考辐照度(W/m²)；$c_k$：遮云因子(0～1)；$h(t)$：归一化昼夜函数(0～1)；$\vartheta_a$：环境温度(°C)；$\bar\vartheta_a$：日平均或基准温度(°C)；$A_T$：日温差振幅(K)；$\varphi_T$：温度日变化相位(rad)；$\tau_T^{\rm met}$：气温扰动相关时间(s)；$\sigma_T$：气温扰动标准差(K)；$\rho$：空气密度(kg/m³) |
-| 风机气动 | $R$：叶轮半径(m)；$A=\pi R^2$：扫风面积(m²)；$v_e$：有效迎风风速(m/s)；$\theta_{\rm yaw},\theta_e$：偏航角、偏航误差(rad)；$\beta_i,\beta_i^*,\bar\beta$：第 $i=1,2,3$ 支叶片桨距、目标桨距、平均桨距(rad)；$\lambda$：叶尖速比；$C_p$：风能利用系数；$P_a,T_a$：气动功率(W)、气动转矩(N·m) |
-| 风机传动与变流 | $\omega_r,\omega_g$：叶轮、发电机轴角速度(rad/s)；$N$：传动比；$J_r,J_g,J_{\rm eq}$：叶轮、发电机及叶轮侧等效惯量(kg·m²)；$D_r$：黏性阻尼(N·m·s/rad)；$T_g,T_{g,*}$：发电机实际/目标电磁反转矩(N·m)；$E_r$：转动动能(J)；$\eta_g,\eta_c$：发电机、变流器效率；$P_e$：交流输出有功(W)；$P_{\rm rated},S_{\rm rated}$：额定有功(W)、视在容量(VA)；$Q_*$：无功目标(var) |
-| 风机模式控制 | $\lambda_{\rm opt},C_{p,\rm opt}$：最优叶尖速比和对应风能利用系数；$K_{\rm opt}$：最优转矩系数(kg·m²)；$\omega_{r,\rm opt},\omega_{r,\rm rated},\omega_{r,\max}$：最优、额定及上限叶轮角速度(rad/s)；$T_{g,\max}$：最大电磁反转矩(N·m)；$P_*,P_{\rm demand},P_{\rm limit},P_{\rm available}$：目标、需求、限制及可用有功(W)；$\beta_*,\beta_{\min},\beta_{\rm feather}$：目标、最小及顺桨角(rad)；$K_\beta$：桨距转速比例增益(s)；$K_{\beta P}$：功率超额桨距增益(rad/W)；$P_{\rm req}$：有效目标有功(W) |
-| 伺服与热 | $\tau_y,\tau_{\beta,i},\tau_g,\tau_Q$：偏航、桨距、转矩、无功时间常数(s)；$r_y,r_{\beta,i},r_P$：对应偏航速率(rad/s)、桨距速率(rad/s)、有功爬坡上限(W/s)；$\vartheta_g$：发电机温度(°C)；$C_{\rm th}$：热容(J/K)；$h_g$：散热系数(W/K)；$\varepsilon_v,\varepsilon_\omega$：速度/角速度的正数值阈值(m/s、rad/s) |
-| 光伏 | $\vartheta_c,\vartheta_{\rm STC}$：电池片温度、标准测试温度(°C)；$NOCT$：额定工作电池温度(°C)；$G_{\rm STC}$：标准辐照度(W/m²)；$P_{\rm STC}$：阵列标准峰值功率(W)；$\gamma_T$：功率温度系数(1/K)；$P_{\rm mp}$：可用最大直流功率(W)；$U_{\rm dc},U_{\rm mp},U_{\rm oc}$：工作、最大功率点、开路直流电压(V)；$I_{\rm dc}$：直流电流(A)；$\phi$：简化功率利用函数；$\eta_{\rm inv}$：逆变器效率；$\tau_{\rm th},\tau_{\rm mppt}$：热、MPPT 时间常数(s) |
-| 储能 | $E,E_{\rm rated},E_{\min},E_{\max}$：电池可用能量、额定及边界能量(J)；$SOC,SOH$：荷电/健康状态(0～1)；$P_{\rm ac},P_{\rm dc}$：PCS 交流侧、直流侧功率(W，放电正)；$\eta_{\rm dis},\eta_{\rm ch}$：放电、充电效率；$U_b,U_{\rm oc}$：电池端电压、开路电压(V)；$I_b$：电池电流(A，放电正)；$R_b$：内阻(Ω)；$\vartheta_b$：电池温度(°C)；$C_b,h_b$：热容(J/K)、散热系数(W/K)；$P_{\rm cooling}$：冷却功率(W)；$c_{\rm age}$：老化系数(1/(A·s)) |
-| 储能目标控制 | $SOC_*$：目标荷电状态(0～1)；$K_{\rm SOC}$：SOC 比例控制系数(W)；$P_*$：目标充放电功率(W)；$P_{\rm demand}$：外部有功需求(W)；$Q_*$：PCS 无功需求(var) |
-| 电网 | $n$：参与聚合设备数；$P_i,Q_i$：设备 $i$ 有功、无功；$P_\Sigma,Q_\Sigma,S_\Sigma$：三相汇总量；$U_s,U_0$：等值电源线电压、标称线电压(V)；$R_g,X_g$：每相等值阻抗实、虚部(Ω)；$f,f_0,\Delta f$：电网频率、标称频率、频差(Hz)；$ROCOF$：频率变化率(Hz/s)；$H$：等效惯量常数(s)；$S_b$：频率模型基准功率(W)；$\Delta P$：发电负荷不平衡(W)；$D_f$：频率阻尼(W/Hz) |
-| 电厂控制 | $P_{i,\min},P_{i,\max}$：设备有功可行上下界(W)；$L_i,H_i$：含爬坡限制的上下界(W)；$w_i$：非负分配权重；$\alpha$：水位求解系数(W)；$P_{\rm AGC,set},P_{i,\rm AGC}$：电厂 AGC 目标、设备分配值(W)；$Q_{\rm AVC,set},Q_{\rm req}$：AVC 目标与请求无功(var)；$U_{\rm set}$：电压目标(V)；$K_U$：电压调节增益(var/V)；$d_f$：调频死区(Hz)；$K_f$：下垂增益(W/Hz)；$\Delta P_{\rm FFR},\Delta P_{i,\rm FFR}$：电厂、设备调频增量(W) |
-
-本节中其他直接出现的配置名（如 `rated_power_w`、`wind_seed`）均是实现字段，不替代数学符号。索引 $i$ 的含义在各设备小节确定；`rad` 为无量纲角度单位，角速度仍用 rad/s。所有内部数值统一采用 SI 单位；数据点按点表声明的单位和比例系数转换。温度相减以 K 为单位等效于 °C 温差；功率积分中的时间单位为 s。
-
-#### 通用数值算子
-
-$$
-\operatorname{clip}(x,a,b)=\min\{\max(x,a),b\},\qquad
-\underline x_{k+1}=\mathcal P_{\mathcal X}\!\left(\underline x_k+\Delta t\,\underline f(\underline x_k,\underline u_k)\right),\quad
-\underline y_{k+1}=\underline g(\underline x_{k+1},\underline u_k).
-\tag{14-1}
-$$
-
-设目标在一步内保持不变，具有正时间常数的一阶响应按精确离散公式计算：
-
-$$
-x_{k+1}=x_*+(x_k-x_*)\exp(-\Delta t/\tau),\qquad \tau>0.
-\tag{14-2}
-$$
-
-三相平衡电气输出统一从**最终实际** $P,Q,U_{LL}$ 计算：
-
-$$
-S=\sqrt{P^2+Q^2},\qquad
-I=\frac{S}{\sqrt 3\,U_{LL}},\qquad
-PF=\begin{cases}P/S,&S>0,\\1,&S=0.\end{cases}
-\tag{14-3}
-$$
-
-当 $U_{LL}\le0$，禁止计算式 (14-3) 中的电流，输出不可用状态并触发已配置保护。状态和输出禁止出现 NaN/Infinity；对保护失效、越界、无有效能量输入等情况，不得仅靠最后一层限幅掩盖模型错误。
-
-### 10.8.4 运行框架与通用随机模型
-
-#### 14.1.3.1 仿真时步与数据流
-
-每个 Generation 使用固定 $\Delta t$；所有控制输入在步边界原子生效，`effective_step` 标识首次生效步。反馈至少延迟一个仿真步，禁止在没有联合求解器的情况下构造零延迟代数环。
-
-```mermaid
-%%{init: {"flowchart": {"useMaxWidth": true}}}%%
-flowchart TD
-  A["加载场景、设备、点表与模型"] --> B["校验引用、初值、参数和随机规则"]
-  B --> C["安装当前步输入快照"]
-  C --> D["生成本步气象条件"]
-  D --> E["PPC 读取上一已确认反馈并分配指令"]
-  E --> F["风机、光伏、储能并行/确定序更新"]
-  F --> G["电网聚合本步实际 P / Q"]
-  G --> H["统一校验并生成同一时间戳输出批"]
-  H --> I["Gateway ClaimTargets / UpdateVariables"]
-  I --> J["保存状态、步号和复现信息"]
-  J --> C
-```
-
-<p class="figure-caption">图 10-8 固定物理模型的确定性执行顺序</p>
-
-仅涉及随机模型的 Generation 不必执行气象、PPC 和物理求解分支；直接按配置为目标点生成同一步样本批。不同设备之间的随机序列必须隔离，增删其他设备不应改变原设备的序列。相同场景版本、设备 ID、种子、步序和输入事件序列必须复现相同数据。
-
-#### 14.1.3.2 通用随机规则契约
-
-随机生成**以点表为驱动**：逐设备枚举目标点 → 读取点的数据类型、单位和范围 → 查找与该点绑定的生成规则 → 在受控 PRNG 上采样 → 验证值 → 输出。没有规则的点按配置选择 `reject` 或显式 `omit`，禁止隐式填零或猜测分布。
-
-<p class="table-caption">表 10-21 现行约束：随机与物理模型的详细计算规则：运行框架与通用随机模型</p>
-
-| 点表数据类型 | 允许规则及约束 |
-|---|---|
-| 浮点 | `constant`、`uniform`、`normal`；均匀分布上下界有序，正态标准差非负 |
-| 有符号/无符号整数 | `constant`、`uniform_int`、`choice`；离散端点为整数，不得先取浮点再任意取整 |
-| 布尔 | `constant`、`bernoulli`；成功概率在 [0,1] |
-| 枚举 | `choice`；候选值必须是点表登记的合法枚举 |
-| 字符串（点表允许时） | `constant`、`choice`；满足长度、编码和候选值约束 |
-
-`normal` 的越界行为必须明确选择 `reject_sample`（本步失败）或有界重采样（最大次数配置、达到上限失败）；不允许无声明直接裁剪并继续宣称数据仍服从原分布。随机值可逐步独立，也可通过显式 `hold_steps` 维持若干步；需要变量间相关性必须在配置中引用独立的关联规则，不能默认随机输出满足有功/电流/SOC 等物理关系。
-
-**当前结构示例（Configuration SQLite 中 `task_data_generator.scenario` 与 `model_parameters` 分别保存为 JSON）：**
-
-```json
-{
-  "scenario": {
-    "version": "1.0.0",
-    "source": {"kind": "simulation", "interval_seconds": 1.0},
-    "devices": [
-      {"device_id": "turbine-01", "model_ref": "random-01",
-       "points": [{"point_id": "active_power"}]}
-    ],
-    "gateways": [
-      {"gateway_id": "gateway-task-01", "device_id": "turbine-01"}
-    ]
-  },
-  "model_parameters": {
-    "models": {
-      "random-01": {
-        "kind": "random",
-        "seed": 42,
-        "rules": {
-          "active_power": {
-            "distribution": "uniform",
-            "min": 100000.0,
-            "max": 900000.0
-          }
-        }
-      }
-    }
-  }
-}
-```
-
-示例中的设备、点和 Gateway Task ID 必须真实存在于当前 Configuration；其中 `scenario` 与 `model_parameters` 为 Configuration 当前 Task 中的结构化字段，不是外部业务 YAML。
-
-以上只绑定点 ID，不要求指定风机/光伏/储能预设方程；实际规则需与对应设备点表类型匹配。种子配置和采样算法必须版本化，禁止因迭代次序不确定而破坏重放。
-
-### 10.8.5 外部气象条件
-
-气象是物理设备的**外部输入层**，而非风机或光伏内部状态。可设置常值，也可按固定时间规律叠加可复现的随机扰动。每个气象变量在每个时步只计算一次，供所有显式绑定到同一气象场景的设备消费；不同气象场景可使用不同种子。外部 `UpdateVariables` 只允许改变第 10 章列明的直接气象操作输入（平均风速、风向）；湍流度、参考辐照度、气温基值及其变化规律均由场景配置管理，不直接覆盖物理输出。**不生成未绑定的数据点，也不自动把风机风速当作所有光伏设备的风速。**
-
-```mermaid
-%%{init: {"flowchart": {"useMaxWidth": true}}}%%
-flowchart LR
-  A["气象场景参数 / 运行时输入"] --> W["风速：平均值 + 相关扰动"]
-  A --> G["日照：昼夜规律 + 遮云"]
-  A --> T["气温：日周期 + 相关扰动"]
-  A --> D["风向、空气密度"]
-  W --> WT["风机气动模型"]
-  W -.->|"显式绑定"| PV["光伏组件热模型"]
-  G --> PV
-  T --> WT
-  T --> PV
-  T --> B["储能热模型"]
-  D --> WT
-```
-
-<p class="figure-caption">图 10-9 气象条件独立生成并按设备绑定</p>
-
-#### 14.1.4.1 风速的时间变化
-
-风速采用相关高斯状态经对数正态变换，保证非负，且在输入恒定及状态平稳时满足规定平均值和湍流度。风向另用可配置常值或缓变输入，不对风向引入无定义的噪声。
-
-$$
-\begin{aligned}
-a_v&=\exp(-\Delta t/\tau_v),\\
-z_{k+1}&=a_vz_k+\sqrt{1-a_v^2}\,\xi_k,\qquad \xi_k\sim\mathcal N(0,1),\\
-s_v&=\sqrt{\ln(1+I_v^2)},\\
-v_{k+1}&=\begin{cases}
-\bar v\exp(s_vz_{k+1}-s_v^2/2),&\bar v>0,\\
-0,&\bar v=0.
-\end{cases}
-\end{aligned}
-\tag{14-4}
-$$
-
-当 $z_0\sim\mathcal N(0,1)$，且 $\bar v,I_v,\tau_v$ 恒定时：
-
-$$
-\mathbb E[v]=\bar v,\qquad \sigma_v=I_v\bar v,\qquad
-I_v=\frac{\sigma_v}{\bar v}\quad(\bar v>0).
-\tag{14-5}
-$$
-
-约束：$\bar v\ge0$、$I_v\ge0$、$\tau_v>0$。`wind_speed_mean` 是外部可更新输入；`turbulence_intensity` 是场景配置参数；`wind_speed` 是只读派生输出。平均风速输入变更时保留 $z_k$，配置参数变更通过 Configuration CRUD 提交并经显式业务 Reload 或独立容器重启生效；$\bar v=0$ 时强制输出零。零平均风速时湍流度统计比值无定义，不进行式 (14-5) 的除法。切入/切出风速是**风机保护门限**，不得通过裁剪风速分布实现。种子、状态初始化和相关时间由场景配置，不默认为 IEC/Kaimal 谱。
-
-**计算例**：配置平均风速初值 10 m/s、湍流度 0.20、相关时间 10 s、固定步长 0.05 s，则目标标准差为 2 m/s；外部将平均风速改到 12 m/s 后使用相同 $z_k$ 连续推进，而不是重新播种。湍流度不提供运行时直接控制。
-
-#### 14.1.4.2 光照的昼夜与遮云变化
-
-采用**固定的、非天文精密模型**：场景指定日出/日落、晴空参考辐照度和昼夜归一化曲线 $h(t)$。在日出前和日落后 $h(t)=0$；白天可采用下式简单正弦，$t_r,t_s$ 是当天日出/日落的场景时刻（s），且 $t_s>t_r$：
-
-$$
-h(t)=\begin{cases}
-\sin\!\left(\pi\frac{t-t_r}{t_s-t_r}\right),&t_r<t<t_s,\\
-0,&\text{其余}.
-\end{cases}
-\qquad
-G_k=G_{\rm clear}\,h(t_k)\,c_k.
-\tag{14-6}
-$$
-
-遮云因子 $c_k$ 按模式选择：`constant` 使用配置常数；`correlated` 使用独立种子的有界相关过程。例如定义 $q_k\in[0,1]$、$\zeta_k\sim\mathcal N(0,1)$、$\tau_G>0$、$\sigma_G\ge0$、$a_G=\exp(-\Delta t/\tau_G)$：
-
-$$
-q_{k+1}=\operatorname{clip}\left(
-a_Gq_k+(1-a_G)\bar q+\sigma_G\sqrt{1-a_G^2}\,\zeta_k,\ 0,\ 1
-\right),\qquad c_k=q_k.
-\tag{14-7}
-$$
-
-其中 $\bar q$ 为场景遮云因子目标(0～1)，$q_0$ 为初始遮云状态；$a_G$ 是无量纲相关系数，$\sigma_G$ 为扰动幅度。截断后的 $q_k$ **不保证**均值严格为 $\bar q$，因此 $\bar q$ 仅为未截断过程的目标位置参数，不称作经证明的稳态均值。没有纬度、日期、太阳高度角或组件倾斜角输入时，不承诺真实天文辐照，默认也不模拟云影空间传播。
-
-`irradiance_reference`、`cloud_factor_target` 是场景配置参数；`irradiance` 是导出的非负辐照度。夜间 $G=0$，遮云更新不能产生夜间辐照度。如需回放实测辐照度，应显式配置外部气象数据源（与日周期模式互斥），通过独立的气象输入绑定采样，不将 `irradiance` 开放为普通设备控制命令。
-
-#### 14.1.4.3 环境气温的日变化
-
-场景给定平均温度、日周期振幅与相位，并允许叠加独立的、零均值相关扰动：
-
-$$
-\begin{aligned}
-a_T&=\exp(-\Delta t/\tau_T^{\rm met}),\\
-z^T_{k+1}&=a_Tz^T_k+\sqrt{1-a_T^2}\,\xi^T_k,\qquad
-\xi^T_k\sim\mathcal N(0,1),\\
-\vartheta_{a,k+1}&=\bar\vartheta_a+
-A_T\sin(2\pi t_{k+1}/86400+\varphi_T)+\sigma_Tz^T_{k+1}.
-\end{aligned}
-\tag{14-8}
-$$
-
-这里 $z^T_k,\xi^T_k$ 为无量纲温度随机状态和独立扰动，$a_T$ 为相关系数；86400 s 是固定模型中一天的长度。$\tau_T^{\rm met}>0$、$A_T\ge0$、$\sigma_T\ge0$。同样种子与步序生成同一温度过程；$A_T=\sigma_T=0$ 时温度恒定。必要时通过场景配置声明 `temperature_min_c` / `temperature_max_c`，越界采用明确的失败/饱和语义；饱和后不再声称保持原正态统计特性。
-
-空气密度 $\rho$ 由场景配置常值或明确的大气近似计算，不暴露为日常直接控制；当前固定模型不隐含海拔、湿度或复杂天气预报。光伏、储能和风机可绑定同一 `ambient_temperature`，也可分别绑定不同场景，不得靠变量名称隐式跨设备关联。
-
-#### 14.1.4.4 气象参数、初值与边界
-
-<p class="table-caption">表 10-22 现行约束：随机与物理模型的详细计算规则：外部气象条件</p>
-
-| 气象子模型 | 必需参数 / 初始状态 | 可修改的控制输入 | 派生输出 |
-|---|---|---|---|
-| 风 | `wind_seed,wind_correlation_time_s,z_initial,turbulence_intensity` | `wind_speed_mean,wind_direction` | `wind_speed` |
-| 日照 | `sunrise_s,sunset_s,irradiance_clear_w_m2,cloud_mode,cloud_factor_target`；相关模式另含 `cloud_seed,cloud_tau_s,cloud_sigma,cloud_initial` | 无（使用场景配置或气象数据源） | `irradiance` |
-| 气温 | `temperature_seed,temperature_tau_s,temperature_initial`、平均温度、振幅和相位 | 无（使用场景配置或气象数据源） | `ambient_temperature` |
-| 风向/空气密度 | 空气密度、风向初值、合法范围、来源绑定 | `wind_direction` | 同名气象快照 |
-
-数值例：场景设日出 06:00、日落 18:00、晴空参考 1000 W/m²、遮云因子恒为 0.8，则中午输出 800 W/m²，夜间输出零。该示例是固定计算场景，非全球任意位置的太阳辐照预测。
-
-### 10.8.6 风机固定物理模型
-
-**适用边界**：采用集总气动功率系数、刚性传动链、等效电磁反转矩与简化变流器；不模拟柔性塔架、叶片气动弹性、轴系扭振、真实厂商控制器。气象输入来自第 10.5.4 节；控制指令来自本地控制或 PPC，二者由 `controller_mode` 互斥选取。
-
-```mermaid
-%%{init: {"flowchart": {"useMaxWidth": true}}}%%
-flowchart LR
-  W["气象风速 / 风向 / 密度"] --> A["气动 C_p 与 P_a"]
-  Y["偏航 / 三叶片桨距"] --> A
-  A --> R["刚性传动链 / 转速"]
-  C["转矩或功率目标"] --> T["唯一转矩执行状态"]
-  T --> R
-  R --> E["发电机 / 变流器 / 损耗"]
-  E --> O["P / Q / I / 热状态 / 保护"]
-```
-
-<p class="figure-caption">图 10-10 风机能量链与唯一转矩状态</p>
-
-#### 14.1.5.1 气动功率、偏航和变桨
-
-$$
-\begin{aligned}
-\theta_e&=\operatorname{wrap}_{[-\pi,\pi)}(\theta_{\rm wind}-\theta_{\rm yaw}),\\
-v_e&=v\max(0,\cos\theta_e),\qquad A=\pi R^2,\\
-\bar\beta&=(\beta_1+\beta_2+\beta_3)/3,\qquad
-\lambda=\frac{\omega_rR}{\max(v_e,\varepsilon_v)},\\
-P_a&=\frac12\rho A C_p(\lambda,\bar\beta)v_e^3,\\
-T_a&=\begin{cases}P_a/\omega_r,&\omega_r>\varepsilon_\omega,\\0,&\text{零速安全退化}.\end{cases}
-\end{aligned}
-\tag{14-9}
-$$
-
-$C_p(\lambda,\bar\beta)$ 必须由配置明确给出解析函数系数或双线性查表规则，强制 $0\le C_p\le16/27$。若需要静止起动，必须额外配置可验证的低速起动转矩近似；否则零速不擅自自启动。风机保护在切入、切出、超速、停机时统一决定是否允许捕风和并网。
-
-$$
-\begin{aligned}
-\dot\theta_{\rm yaw}&=\operatorname{clip}\!\left(
-\frac{\operatorname{wrap}(\theta_{\rm yaw}^*-\theta_{\rm yaw})}{\tau_y},-r_y,r_y\right),\\
-\theta_{{\rm yaw},k+1}&=\operatorname{wrap}(\theta_{{\rm yaw},k}+\Delta t\,\dot\theta_{{\rm yaw},k}),\\
-\dot\beta_i&=\operatorname{clip}\left((\beta_i^*-\beta_i)/\tau_{\beta,i},
--r_{\beta,i},r_{\beta,i}\right),\\
-\beta_{i,k+1}&=\operatorname{clip}(\beta_{i,k}+\Delta t\,\dot\beta_i,\beta_{\min},\beta_{\max}).
-\end{aligned}
-\tag{14-10}
-$$
-
-这里 $\theta_{\rm yaw}^*$ 为目标偏航角；$\beta_{\min},\beta_{\max}$ 为桨距边界(rad)，均由型号参数配置。三支叶片保存独立状态；故障/停机顺桨优先于普通桨距目标。
-
-#### 14.1.5.2 传动链、转矩与能量守恒
-
-$$
-\begin{aligned}
-J_{\rm eq}&=J_r+N^2J_g,\qquad \omega_g=N\omega_r,\\
-J_{\rm eq}\dot\omega_r&=T_a-NT_g-D_r\omega_r,\\
-E_r&=\tfrac12J_{\rm eq}\omega_r^2,\qquad
-\dot E_r=P_a-T_g\omega_g-D_r\omega_r^2.
-\end{aligned}
-\tag{14-11}
-$$
-
-转矩执行状态由**唯一控制路径**更新：
-
-$$
-T_{g,k+1}=\operatorname{clip}\!\left(
-T_{g,*}+(T_{g,k}-T_{g,*})e^{-\Delta t/\tau_g},0,T_{g,\max}\right),\quad
-P_e=\eta_g\eta_c T_g\omega_g.
-\tag{14-12}
-$$
-
-$T_{g,\max}$ 是配置上限(N·m)。三种运行模式统一计算转矩目标（§14.1.5.4）；转矩是内部执行状态，不提供直接转矩写入接口。实际 $P_e$ 必须由**本步实际** $T_g,\omega_g$ 求出，不能另外积分一套彼此矛盾的实际功率。有功爬坡、额定容量及当步实际转速限制应提前约束电磁转矩；禁止在不调整实际转矩的情况下仅裁剪输出功率。若启动/保护状态不允许发电，输出置零并执行约定的制动或顺桨；不能默默截断动能余额。
-
-#### 14.1.5.3 无功、温度和保护
-
-$$
-\begin{aligned}
-|Q_*|&\le\sqrt{\max(0,S_{\rm rated}^2-P_e^2)},\\
-Q_{k+1}&=Q_*+(Q_k-Q_*)e^{-\Delta t/\tau_Q},\\
-C_{\rm th}\dot\vartheta_g&=(1-\eta_g\eta_c)T_g\omega_g-h_g(\vartheta_g-\vartheta_a).
-\end{aligned}
-\tag{14-13}
-$$
-
-本步无功响应之后须再次检查视在容量圆；电压目标必须经无功控制器换算，直接无功控制和电压控制互斥。$Q$、电流及 PF 从同一步的实际有功和电压计算。过温、过速、风速越界、电网掉电触发按配置定义的锁存故障；故障复位不自动忽略仍存在的保护条件。初始状态至少包括叶轮速度、三个桨距、偏航、实际电磁转矩、发电机温度和运行态。
-
-#### 14.1.5.4 最优转速、恒功率及限功率控制
-
-风机配置额定转速、最优叶尖速比、最佳功率系数、最大转矩、功率/桨距/转矩速率上限以及切入/切出条件；**运行时只允许**控制模式、有功需求和功率上限等业务量，不直接写入转速、转矩和三叶片桨距状态。模式为 `optimal_speed`（0，最优转速）、`constant_power`（1，恒功率）和 `curtailed`（2，限功率）。三个模式互斥，模式变更保留转子角速度和执行器状态，不重置动力学。
-
-定义最优叶尖速比 $\lambda_{\rm opt}>0$、对应气动系数 $C_{p,\rm opt}$、叶轮侧转矩系数 $K_{\rm opt}$、最优叶轮角速度 $\omega_{r,\rm opt}$：
-
-$$
-\omega_{r,\rm opt}=\frac{\lambda_{\rm opt}v_e}{R},\qquad
-K_{\rm opt}=\frac{\rho A R^3 C_{p,\rm opt}}{2\lambda_{\rm opt}^3},\qquad
-T_{g,\rm opt}=\frac{K_{\rm opt}\omega_r^2}{N}.
-\tag{14-14}
-$$
-
-在最优转速模式，转矩目标取 $T_{g,\rm opt}$ 并受到最大转矩和当步额定有功上限约束；实际执行转矩与当步速度计算的功率必须再通过容量检查，必要时限制实际转矩而不是功率显示值。该平方律是最优转速的简化转矩跟踪策略；实际角速度仍严格由式 (14-11) 的机械动力学积分，**不允许将风速直接赋给转速**。恒功率模式将可用范围内的有功需求转换为发电机目标反转矩，限功率模式将额定能力和限功率设定共同作为上界：
-
-$$
-P_*=
-\begin{cases}
-P_{\rm available},&\text{最优转速模式},\\
-\min(P_{\rm demand},P_{\rm available}),&\text{恒功率模式},\\
-\min(P_{\rm limit},P_{\rm available}),&\text{限功率模式},
-\end{cases}
-\qquad
-T_{g,*}=\operatorname{clip}\!\left(
-\frac{P_*}{\eta_g\eta_c\max(\omega_g,\varepsilon_\omega)},0,T_{g,\max}
-\right).
-\tag{14-15}
-$$
-
-$P_{\rm demand}$ 为外部有功需求(W)，$P_{\rm limit}$ 为外部有功限制(W)，$P_{\rm available}$ 为按本步气象、机组状态、机械与电气约束估算的可发有功上限(W)；切入/切出或保护态为零。式 (14-15) 仅用于恒功率和限功率模式的转矩目标，最优转速模式始终使用式 (14-14) 的平方律目标。三个模式均由式 (14-12) 更新**同一个**实际转矩并由传动链得到有功。离散推进明确采用旧状态求气动及目标→更新执行状态→积分转速→得到本步实际电功率；能量余额按统一的步进算法和误差公差检验，不得混合不同时间层的量声称精确守恒。恒功率是**尽力跟踪目标**，低风速或额定约束下必须如实报告未满足功率，不可凭空补足。限功率模式通过功率需求及转速双反馈调整桨距与转矩；单纯减小发电机电磁反转矩会导致转子加速，不是完整的限功率控制。
-
-定义配置参数 $\omega_{r,\rm rated}$（额定转速，rad/s）、$K_\beta>0$（超速桨距增益，s）、$K_{\beta P}\ge0$（功率超额桨距增益，rad/W）、$\beta_{\rm feather}$（顺桨目标，rad）和 $\omega_{r,\max}$（转速上限，rad/s）。定义 $P_{\rm req}$ 为当前模式下的有效目标有功（W），简化桨距控制为：
-
-$$
-\beta_* = \operatorname{clip}\!\left(
-\beta_{\min}+K_\beta\max(0,\omega_r-\omega_{r,\rm rated})+K_{\beta P}\max(0,\eta_g\eta_c P_a-P_{\rm req}),\beta_{\min},\beta_{\rm feather}
-\right),\qquad 0\le\omega_r\le\omega_{r,\max}.
-\tag{14-16}
-$$
-
-无超速且气动可转换功率不超过目标时，桨距趋于最小捕风角；出现功率超额或超速时，桨距目标增大，再由式 (14-10) 的伺服限速执行。保护态直接执行配置的安全顺桨逻辑。$\beta_*$ 是统一桨距目标，不是额外开放的外部控制点。编程顺序为：读取**同一时步**气象快照→计算气动→选模式及转矩/桨距目标→更新三桨距与电磁转矩→积分叶轮速度→计算实际有功、无功、电流、可用功率和保护；防止用未来状态形成隐式代数闭环。
-
-测试至少覆盖风速阶跃引起 $P_a$、$T_a$、$\omega_r$、$T_g$、$P_e$ 连锁变化；恒功率有风能约束；限功率稳态不超限；转速超限触发变桨；三种模式切换不出现动能凭空跃迁。
-
-**能量一致性约束**：上限必须作用于物理执行量（电磁转矩、桨距），不是仅对最终输出执行 `clip`；全部功率、速度和动能使用同一步定义的状态与积分近似。
-
-### 10.8.7 光伏固定物理模型
-
-**适用边界**：组件最大可用直流功率、简化单峰 DC 功率曲线、MPPT 一阶动态及逆变器能量/容量限幅。不模拟真实单二极管曲线、局部遮挡多峰优化和电网谐波。
-
-```mermaid
-%%{init: {"flowchart": {"useMaxWidth": true}}}%%
-flowchart LR
-  G["辐照度 / 气温"] --> T["组件温度"]
-  T --> M["阵列可用直流功率"]
-  C["MPPT / 直流电压目标"] --> U["DC 电压状态"]
-  U --> D["实际 DC P / I"]
-  M --> D
-  D --> V["逆变器功率与容量约束"]
-  V --> O["交流 P / Q / I / 运行态"]
-```
-
-<p class="figure-caption">图 10-11 光伏直流到交流能量链</p>
-
-$$
-\begin{aligned}
-\vartheta_{c,*}&=\vartheta_a+(NOCT-20^\circ{\rm C})\frac{G}{800\ {\rm W/m^2}},\\
-\vartheta_{c,k+1}&=\vartheta_{c,*}+(\vartheta_{c,k}-\vartheta_{c,*})e^{-\Delta t/\tau_{\rm th}},\\
-P_{\rm mp}&=\max\left(0,P_{\rm STC}\frac{G}{G_{\rm STC}}
-[1+\gamma_T(\vartheta_c-\vartheta_{\rm STC})]\right).
-\end{aligned}
-\tag{14-17}
-$$
-
-采用以下**明确的近似功率—电压曲线**（不是实际短路 I–V 特性），并约束 $U_{\rm oc}>U_{\rm mp}>0$：
-
-$$
-\begin{aligned}
-\phi(U)&=\begin{cases}
-U/U_{\rm mp},&0\le U<U_{\rm mp},\\
-(U_{\rm oc}-U)/(U_{\rm oc}-U_{\rm mp}),&U_{\rm mp}\le U\le U_{\rm oc},\\
-0,&\text{其余},
-\end{cases}\\
-P_{\rm dc}&=P_{\rm mp}\phi(U_{\rm dc}),\qquad
-I_{\rm dc}=\begin{cases}P_{\rm dc}/U_{\rm dc},&U_{\rm dc}>0,\\0,&U_{\rm dc}=0.\end{cases}
-\end{aligned}
-\tag{14-18}
-$$
-
-MPPT 开启时目标直流电压取 $U_{\rm mp}$；关闭时取配置的 `dc_voltage_setpoint`。实际电压按式 (14-2) 以 $\tau_{\rm mppt}$ 更新。$U_{\rm mp},U_{\rm oc}$ 随气象条件的变化要么由显式参数曲线规定，要么采用声明的常值近似。
-
-$$
-0\le P_{\rm ac}\le\min(\eta_{\rm inv}P_{\rm dc},P_{\rm ac,rated},P_{\rm command}),\qquad
-|Q|\le\sqrt{\max(0,S_{\rm inv}^2-P_{\rm ac}^2)}.
-\tag{14-19}
-$$
-
-此处 $P_{\rm ac,rated}$ 是逆变器交流额定有功(W)，$P_{\rm command}$ 是非负有功控制上限(W)，$S_{\rm inv}$ 是额定视在容量(VA)。实际输出可以一阶响应，但每一步仍以**当步**直流可用功率限额，夜间、停机和逆变器故障必须零注入。初值至少包含组件温度、直流电压、MPPT 状态、逆变器运行状态。PV 的组件冷却风速仅来自显式气象绑定，不自动复用任意风机数据。
-
-### 10.8.8 储能固定物理模型
-
-**适用边界**：内部化学储能、目标 SOC 或有功需求两种互斥模式、简化 OCV—内阻直流电路、PCS 双向效率和一阶热模型。不模拟单体不一致、复杂电化学扩散和真实老化寿命预测。
-
-```mermaid
-%%{init: {"flowchart": {"useMaxWidth": true}}}%%
-flowchart LR
-  C["AGC / 本地功率 / FFR"] --> L["PCS、SOC 和电流可行域"]
-  L --> P["实际充放电功率"]
-  P --> E["电池能量与 SOC"]
-  E --> V["OCV / 内阻 / DC 电流"]
-  V --> T["热状态与可选 SOH"]
-  T -.->|"下一步保护"| L
-  P --> O["交流 P / Q / I / BMS 状态"]
-```
-
-<p class="figure-caption">图 10-12 储能功率、能量和保护反馈</p>
-
-$$
-\begin{aligned}
-SOC&=E/E_{\rm rated},\\
-P_{\rm dc}&=\begin{cases}
-P_{\rm ac}/\eta_{\rm dis},&P_{\rm ac}\ge0,\\
-\eta_{\rm ch}P_{\rm ac},&P_{\rm ac}<0,
-\end{cases}\\
-E_{k+1}&=E_k-\Delta t\,U_{\rm oc}I_b,\qquad E_{\min}\le E_{k+1}\le E_{\max}.
-\end{aligned}
-\tag{14-20}
-$$
-
-$E$ 是电池内部等效化学储能，不是端口电能累计。端口功率为 $P_{\rm dc}=U_bI_b$，内部化学功率为 $U_{\rm oc}I_b=P_{\rm dc}+I_b^2R_b$；内阻热耗散必须计入化学能下降（充电时也减少净储能增加量）。$\eta_{\rm ch},\eta_{\rm dis}$ **仅代表 PCS 交流/直流变换效率**，电池内阻损耗不再重复计算为效率。必须**先**按端口、电流、化学能余额限缩实际功率，**再**积分式 (14-20)；不得事后钳制 SOC。电池电路采用：
-
-$$
-\begin{aligned}
-U_b&=U_{\rm oc}(SOC,\vartheta_b)-R_bI_b,\qquad P_{\rm dc}=U_bI_b,\\
-I_b&=\begin{cases}
-\frac{2P_{\rm dc}}{U_{\rm oc}+\sqrt{U_{\rm oc}^2-4R_bP_{\rm dc}}},&R_b>0,\\
-P_{\rm dc}/U_{\rm oc},&R_b=0,
-\end{cases}\\
-U_b&=U_{\rm oc}-R_bI_b.
-\end{aligned}
-\tag{14-21}
-$$
-
-`ocv_curve` 定义 $U_{\rm oc}$ 随 SOC/温度的可插值关系，须满足 $U_{\rm oc}>0$。先检查判别式非负、$U_b>0$、$|I_b|\le I_{\max}$，并验证预测能量 $E_k-\Delta t U_{\rm oc}I_b\in[E_{\min},E_{\max}]$；不满足时按固定容差缩小实际 $P_{\rm ac}$，重算端口功率、电流和 SOC 变化，直到可行或判定本步无可用功率。不得输出无效根或在积分后裁剪掩盖能量差。
-
-$$
-\begin{aligned}
-C_b\dot\vartheta_b&=I_b^2R_b-h_b(\vartheta_b-\vartheta_a)-P_{\rm cooling},\\
-SOH_{k+1}&=\max(SOH_{\min},SOH_k-c_{\rm age}|I_b|\Delta t)\quad(\text{启用老化时}).
-\end{aligned}
-\tag{14-22}
-$$
-
-$SOH_{\min}$ 是配置健康状态下界；老化禁用时 SOH 保持。PCS 先施加充/放电功率、SOC、电压、电流与温度边界，再给出双向有功，最后在同一容量圆内计算无功：
-
-$$
--P_{\rm charge,max}(SOC)\le P_{\rm ac}\le P_{\rm discharge,max}(SOC),\qquad
-|Q|\le\sqrt{\max(0,S_{\rm PCS}^2-P_{\rm ac}^2)}.
-\tag{14-23}
-$$
-
-$P_{\rm charge,max},P_{\rm discharge,max}$ 是配置导出的当步可用功率(W)，$S_{\rm PCS}$ 是 PCS 额定视在容量(VA)。初始状态至少包含 SOC、SOH、温度、PCS/BMS 运行态；充放电互锁、故障锁存和复位由明确状态机定义，不能交给随机值生成器决定。
-
-#### 储能目标 SOC 控制与 PCS 无功能力
-
-储能运行策略在配置中选择 `power_demand`（有功需求）或 `soc_target`（目标 SOC）；两种设定可预先写入，但**只有配置中选定的策略具有执行权**，不因写入某个点而隐式切换策略。若加入 PPC 调度，须按场景配置唯一确定本地或 PPC 的有功来源，禁止双重叠加。$SOC_*$ 是目标荷电状态（0～1），$K_{\rm SOC}>0$ 是 SOC 比例调节系数（W），$P_{\rm charge,max}$、$P_{\rm discharge,max}$ 分别为实际可充/放功率上限（W）：
-
-$$
-P_*=\begin{cases}
-P_{\rm demand},&\text{有功需求模式},\\
-\operatorname{clip}\!\left(K_{\rm SOC}(SOC-SOC_*),
--P_{\rm charge,max},P_{\rm discharge,max}\right),&\text{目标 SOC 模式}.
-\end{cases}
-\tag{14-24}
-$$
-
-$P_{\rm demand}$ 是有功需求(W)。实际 $P_{\rm ac}$ 经 PCS 功率/电流、SOC 边界、爬坡及热保护约束后，进入式 (14-20) 的化学储能积分。外部设置目标 SOC **不修改当前 SOC**。如果实际 SOC 低于目标，指令为负（充电）；高于目标则为正（放电）。在目标附近配置 SOC 死区，避免来回切换。
-
-储能是否允许独立无功补偿由型号参数 `reactive_support_enabled` 决定；具备四象限 PCS 的设备允许 $P_{\rm ac}=0$ 而 $Q\ne0$，但始终满足：
-
-$$
-P_{\rm ac}^2+Q^2\le S_{\rm PCS}^2,\qquad
-Q=\begin{cases}
-\operatorname{clip}\left(Q_*, -\sqrt{S_{\rm PCS}^2-P_{\rm ac}^2},\sqrt{S_{\rm PCS}^2-P_{\rm ac}^2}\right),&\text{支持无功且 PCS 并网},\\
-0,&\text{不支持无功或未并网}.
-\end{cases}
-\tag{14-25}
-$$
-
-$Q_*$ 为外部无功需求(var)，$S_{\rm PCS}$ 为 PCS 额定视在容量(VA)。不得以此方程假定所有 PCS 均具备无功补偿能力；直流侧能量不足限制有功，不意味着可绕开交流侧电流和运行状态限制。测试须包含零有功无功补偿、容量圆约束、禁用无功、SOC 目标充放电方向和实际 SOC 随时间连续变化。
-
-### 10.8.9 电网固定物理模型
-
-**适用边界**：公共耦合点单母线、平衡三相、小电压偏差下的线性 R/X 近似；不求解任意多母线潮流、不计算电磁暂态。频率使用外部输入或显式启用的等效动态，两者互斥。
-
-$$
-P_\Sigma=\sum_{i=1}^{n}P_i,\qquad
-Q_\Sigma=\sum_{i=1}^{n}Q_i,\qquad
-S_\Sigma=\sqrt{P_\Sigma^2+Q_\Sigma^2}.
-\tag{14-26}
-$$
-
-$$
-U_{LL}\approx U_s+\frac{R_gP_\Sigma+X_gQ_\Sigma}{U_0},\qquad
-I_\Sigma=\frac{S_\Sigma}{\sqrt3\,U_{LL}}\quad(U_{LL}>0).
-\tag{14-27}
-$$
-
-$R_g,X_g$ 为每相等值电阻、电抗，$P_\Sigma,Q_\Sigma$ 为三相总功率；注入为正时采用上述电压方向约定。电压低于配置边界时进入脱网/保护，不套用小扰动近似。
-
-外生频率模式：
-
-$$
-f_k=f_{{\rm input},k},\qquad
-\Delta f_k=f_k-f_0,\qquad
-ROCOF_k=\frac{f_k-f_{k-1}}{\Delta t}.
-\tag{14-28}
-$$
-
-动态频率模式：
-
-$$
-\frac{2HS_b}{f_0}\frac{\mathrm df}{\mathrm dt}
-=\Delta P-D_f(f-f_0).
-\tag{14-29}
-$$
-
-$S_b>0$、$H>0$、$f_0>0$；$\Delta P$ 必须由外部发电—负荷失衡明确给定，不能无条件令其等于 $P_\Sigma$。电网在设备输出确定后聚合，PPC 下一步才读取电网输出；故障或断网时不得产生非有限电流值。
-
-### 10.8.10 电厂控制（PPC）固定物理模型
-
-**适用边界**：有限容量与爬坡率下的 AGC 有功分配、AVC 无功/电压模式、按死区和下垂的快速频率响应。不模拟完整厂商 AGC/AVC 策略和复杂调度优化。PPC 是独立模拟设备，不能替代 Commander 审计和权限控制。
-
-```mermaid
-%%{init: {"flowchart": {"useMaxWidth": true}}}%%
-flowchart LR
-  A["AGC 总有功设定"] --> D["有界加权分配"]
-  U["AVC 电压或无功设定"] --> Q["容量约束无功分配"]
-  F["上一时步频差"] --> R["FFR 死区与下垂"]
-  D --> L["设备可用能力 / 爬坡"]
-  Q --> L
-  R --> L
-  L --> W["风 / 光 / 储实际执行"]
-  W --> B["PCC 功率、电压与频率"]
-  B -.->|"下一步反馈"| D
-  B -.->|"下一步反馈"| Q
-  B -.->|"下一步反馈"| R
-```
-
-<p class="figure-caption">图 10-13 PPC 分配与单步延迟反馈</p>
-
-设第 $i$ 台设备的前一步实际有功为 $P_{i,k}$、爬坡率为 $r_i$ (W/s)，则：
-
-$$
-L_i=\max(P_{i,\min},P_{i,k}-r_i\Delta t),\qquad
-H_i=\min(P_{i,\max},P_{i,k}+r_i\Delta t).
-\tag{14-30}
-$$
-
-$$
-P_{i,\rm AGC}=\operatorname{clip}(L_i+\alpha w_i,L_i,H_i),\qquad
-\sum_iP_{i,\rm AGC}=
-\operatorname{clip}\!\left(P_{\rm AGC,set},\sum_iL_i,\sum_iH_i\right).
-\tag{14-31}
-$$
-
-对于 $w_i>0$ 的参与设备，$\alpha$ 由固定设备排序和容差的单调水位求解；$w_i=0$ 不参与增量分配，需确保其基准值也明确。无可行解或设定超过总上/下界时记录 `unserved_power_command`，不得伪称已完成调度。
-
-AVC 的无功目标模式和电压模式互斥：
-
-$$
-Q_{\rm req}=\begin{cases}
-Q_{\rm AVC,set},&\text{无功模式},\\
-\operatorname{clip}\!\left(K_U(U_{\rm set}-U_{LL}),Q_{\min},Q_{\max}\right),&\text{电压模式}.
-\end{cases}
-\tag{14-32}
-$$
-
-其中 $Q_{\min},Q_{\max}$ 为电厂可分配无功边界(var)，需从参与设备的真实可用容量聚合。设备容量限制为：
-
-$$
-|Q_i|\le\sqrt{\max(0,S_{i,\rm rated}^2-P_i^2)}.
-\tag{14-33}
-$$
-
-频率偏差 $\Delta f=f-f_0$，FFR 原始增量为：
-
-$$
-\Delta P_{\rm FFR}=
-\begin{cases}
--K_f(\Delta f-d_f),&\Delta f>d_f,\\
-0,&|\Delta f|\le d_f,\\
--K_f(\Delta f+d_f),&\Delta f<-d_f.
-\end{cases}
-\tag{14-34}
-$$
-
-FFR 必须按当前设备正/负可用功率及储能 SOC 分配；风、光无上调裕量时不得凭空增加功率。AGC、AVC、FFR 的指令输出是**设定值**，电厂实际反馈必须由各设备实际执行值聚合得到。跟踪误差、未服务目标和恢复过程均应暴露为相应已登记的数据点。初始状态包括各控制模式、使能、上次分配值和反馈快照。
 
 # 11. 配置管理专题
 
