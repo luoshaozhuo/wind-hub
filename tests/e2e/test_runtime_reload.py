@@ -24,8 +24,11 @@ from contracts import service_config_control_pb2_grpc as reload_rpc
 from tests.e2e.conftest import docker_inspect, require_token
 
 pytestmark = [
-    pytest.mark.e2e, pytest.mark.reload,
-    pytest.mark.real_service, pytest.mark.docker, pytest.mark.slow,
+    pytest.mark.e2e,
+    pytest.mark.reload,
+    pytest.mark.real_service,
+    pytest.mark.docker,
+    pytest.mark.slow,
 ]
 
 
@@ -44,22 +47,26 @@ def _key(case: dict[str, Any]) -> config.ResourceKey:
         type=config.ResourceType.Value(case["resource_type"]),
         key_fields=[
             config.ScalarField(
-                column=name, value=common.ScalarValue(string_value=value),
+                column=name,
+                value=common.ScalarValue(string_value=value),
             )
             for name, value in case["key_fields"].items()
         ],
     )
 
 
-def _enabled(configuration: config_rpc.ConfigurationServiceStub, key: config.ResourceKey,
-             metadata: tuple[tuple[str, str], ...]) -> bool:
+def _enabled(
+    configuration: config_rpc.ConfigurationServiceStub,
+    key: config.ResourceKey,
+    metadata: tuple[tuple[str, str], ...],
+) -> bool:
     record = configuration.GetSourceResource(
         config.GetSourceResourceRequest(key=key), metadata=metadata, timeout=10
     ).resource
     values = [field.value for field in record.fields if field.column == "enabled"]
-    assert len(values) == 1 and values[0].WhichOneof("kind") == "bool_value", (
-        "target task must expose a writable enabled field"
-    )
+    assert (
+        len(values) == 1 and values[0].WhichOneof("kind") == "bool_value"
+    ), "target task must expose a writable enabled field"
     return values[0].bool_value
 
 
@@ -74,19 +81,24 @@ def _toggle(
         config.UpdateResourcesRequest(
             request_id=str(uuid4()),
             expected_revision=expected_revision,
-            mutations=[config.ResourceMutation(
-                action=config.MUTATION_SET_ENABLED,
-                key=key,
-                record=config.ResourceRecord(
-                    type=key.type,
-                    fields=[config.ScalarField(
-                        column="enabled",
-                        value=common.ScalarValue(bool_value=desired),
-                    )],
-                ),
-            )],
+            mutations=[
+                config.ResourceMutation(
+                    action=config.MUTATION_SET_ENABLED,
+                    key=key,
+                    record=config.ResourceRecord(
+                        type=key.type,
+                        fields=[
+                            config.ScalarField(
+                                column="enabled",
+                                value=common.ScalarValue(bool_value=desired),
+                            )
+                        ],
+                    ),
+                )
+            ],
         ),
-        metadata=metadata, timeout=20,
+        metadata=metadata,
+        timeout=20,
     )
     assert result.revision == expected_revision + 1
     return result.revision
@@ -104,7 +116,8 @@ def _reload(
 ) -> reload_pb.ReloadConfigResponse:
     return stub.ReloadConfig(
         reload_pb.ReloadConfigRequest(request_id=str(uuid4())),
-        metadata=metadata, timeout=30,
+        metadata=metadata,
+        timeout=30,
     )
 
 
@@ -131,7 +144,10 @@ def test_task_mutation_only_activates_after_explicit_reload_and_can_restore(
     docker_inspect(config_owner["container"], live_e2e["configuration_project"])
     docker_inspect(business["container"], live_e2e["business_project"])
     assert case["business_service"] in {
-        "collector-realtime", "collector-reliable", "gateway-g1", "gateway-g2",
+        "collector-realtime",
+        "collector-reliable",
+        "gateway-g1",
+        "gateway-g2",
     }
     assert case["original_enabled"] is True
     configuration_meta = _auth(config_owner["token_env"])
@@ -156,7 +172,10 @@ def test_task_mutation_only_activates_after_explicit_reload_and_can_restore(
         changed_revision: int | None = None
         try:
             changed_revision = _toggle(
-                configuration, key, before.config_revision, False,
+                configuration,
+                key,
+                before.config_revision,
+                False,
                 configuration_meta,
             )
             assert not _enabled(configuration, key, configuration_meta)
@@ -168,19 +187,24 @@ def test_task_mutation_only_activates_after_explicit_reload_and_can_restore(
             applied = _reload(reload_service, business_meta)
             assert applied.result == common.RELOAD_APPLIED, applied
             status_after = _await_revision(
-                common_service, business_meta, changed_revision,
+                common_service,
+                business_meta,
+                changed_revision,
             )
             assert status_after.config_hash != status_before.config_hash
             (evidence_dir / "task-reload.json").write_text(
-                json.dumps({
-                    "resource_type": case["resource_type"],
-                    "business_service": case["business_service"],
-                    "old_revision": before.config_revision,
-                    "new_revision": changed_revision,
-                    "old_hash": status_before.config_hash,
-                    "new_hash": status_after.config_hash,
-                    "explicit_reload_result": applied.result,
-                }, indent=2),
+                json.dumps(
+                    {
+                        "resource_type": case["resource_type"],
+                        "business_service": case["business_service"],
+                        "old_revision": before.config_revision,
+                        "new_revision": changed_revision,
+                        "old_hash": status_before.config_hash,
+                        "new_hash": status_after.config_hash,
+                        "explicit_reload_result": applied.result,
+                    },
+                    indent=2,
+                ),
                 encoding="utf-8",
             )
         finally:
@@ -191,14 +215,15 @@ def test_task_mutation_only_activates_after_explicit_reload_and_can_restore(
                     common.Empty(), metadata=configuration_meta, timeout=10
                 )
                 _toggle(
-                    configuration, key, current.config_revision, True,
+                    configuration,
+                    key,
+                    current.config_revision,
+                    True,
                     configuration_meta,
                 )
                 assert _enabled(configuration, key, configuration_meta)
                 restored = _reload(reload_service, business_meta)
-                assert restored.result in {
-                    common.RELOAD_APPLIED, common.RELOAD_UNCHANGED
-                }, restored
+                assert restored.result in {common.RELOAD_APPLIED, common.RELOAD_UNCHANGED}, restored
                 final_revision = configuration.GetDatabaseInfo(
                     common.Empty(), metadata=configuration_meta, timeout=10
                 ).config_revision

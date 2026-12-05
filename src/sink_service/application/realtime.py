@@ -95,6 +95,11 @@ class RealtimeEngine:
         self.latency_window = LatencyWindow(window_ms=metrics_window_ms)
 
     @property
+    def running(self) -> bool:
+        """仅在实时调度 Task 存活且未进入 STOP 时报告运行状态。"""
+        return self._task is not None and not self._task.done() and not self._stop.is_set()
+
+    @property
     def confirmed_samples(self) -> tuple[dict[str, str], ...]:
         """每（设备、点位）暴露一条最新确认证据，键数硬上限以保证 Worker IPC 安全。"""
         recent = sorted(
@@ -366,11 +371,16 @@ class RealtimeEngine:
                 self.write_success_total += outcome.successful_attempts
                 self.failed_total += outcome.failed_attempts
                 timestamp = datetime.now(UTC)
-                for value in outcome.successful_latencies_ms:
-                    self.latency_window.add(timestamp, value)
-                for value, count in outcome.successful_latency_weights:
-                    self.latency_window.add(timestamp, value, count=count)
-                self.last_error = outcome.error
+                latency_error = ""
+                try:
+                    for value in outcome.successful_latencies_ms:
+                        self.latency_window.add(timestamp, value)
+                    for value, count in outcome.successful_latency_weights:
+                        self.latency_window.add(timestamp, value, count=count)
+                except (TypeError, ValueError) as exc:
+                    # 传输已经结算，坏的可观测性字段不得杀死实时调度器。
+                    latency_error = f"INVALID_TARGET_LATENCY: {type(exc).__name__}"
+                self.last_error = outcome.error or latency_error
                 if outcome.error:
                     self._retry_pending = True
                     break

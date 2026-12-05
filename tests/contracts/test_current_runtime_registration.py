@@ -71,6 +71,9 @@ def test_single_oci_entrypoint_matches_compose_business_roles() -> None:
             "configuration:50051"
         )
     assert compose["services"]["configuration"]["command"] == [
-        "serve", "configuration", "--config", "/opt/wind-hub/deploy/configuration.yaml"
+        "serve",
+        "configuration",
+        "--config",
+        "/opt/wind-hub/deploy/configuration.yaml",
     ]
     assert compose["services"]["cli"]["command"] == ["cli"]

@@ -11,12 +11,12 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from typer import _click as click
-from typer.core import TyperGroup
 import grpc
 import typer
 import yaml
 from google.protobuf.json_format import MessageToDict
+from typer import _click as click
+from typer.core import TyperGroup
 
 from cli.configuration_commands import configuration
 from contracts import common_pb2 as common_pb
@@ -25,7 +25,6 @@ from contracts import configuration_pb2 as configuration_pb
 from contracts import configuration_pb2_grpc as configuration_rpc
 from core.infrastructure.service_endpoint import validate_service_endpoint
 
-
 app = typer.Typer(no_args_is_help=True, add_completion=False)
 services = typer.Typer(help="Inspect and manage business OCI services.")
 deployment = typer.Typer(help="Deploy or inspect the isolated business Compose project.")
@@ -33,10 +32,18 @@ app.add_typer(configuration, name="config")
 app.add_typer(services, name="service")
 app.add_typer(deployment, name="deploy")
 
-_BUSINESS = frozenset({
-    "collector-realtime", "collector-reliable", "sink", "storage",
-    "commander", "gateway-g1", "gateway-g2", "data-generator",
-})
+_BUSINESS = frozenset(
+    {
+        "collector-realtime",
+        "collector-reliable",
+        "sink",
+        "storage",
+        "commander",
+        "gateway-g1",
+        "gateway-g2",
+        "data-generator",
+    }
+)
 _DEFAULT_CONFIG = Path("/opt/wind-hub/deploy/cli.yaml")
 
 
@@ -88,10 +95,14 @@ def status(
             stub = common_rpc.CommonServiceStub(channel)
             info, health = await asyncio.gather(
                 stub.GetServiceInfo(
-                    common_pb.Empty(), timeout=10, metadata=metadata,
+                    common_pb.Empty(),
+                    timeout=10,
+                    metadata=metadata,
                 ),
                 stub.GetServiceStatus(
-                    common_pb.Empty(), timeout=10, metadata=metadata,
+                    common_pb.Empty(),
+                    timeout=10,
+                    metadata=metadata,
                 ),
             )
             return {
@@ -140,16 +151,17 @@ def compose(
         raise typer.Exit(code=result.returncode)
 
 
-
-
 def _configuration_ready(config: Path | None, selected: list[str]) -> None:
     """Verify each selected service against live Configuration before Docker up."""
     bootstrap = _cli_config(config)
     command, _ = _business_compose_command(config)
     try:
         resolved = subprocess.run(
-            [*command, "config", "--format", "json"], check=True,
-            capture_output=True, text=True, timeout=30,
+            [*command, "config", "--format", "json"],
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=30,
         )
         services_config = json.loads(resolved.stdout)["services"]
         if not isinstance(services_config, dict):
@@ -170,8 +182,7 @@ def _configuration_ready(config: Path | None, selected: list[str]) -> None:
         }
         if all(name in services_config for name in gateway_networks):
             gateway_ids = [
-                services_config[name]["environment"]["SERVICE_ID"]
-                for name in gateway_networks
+                services_config[name]["environment"]["SERVICE_ID"] for name in gateway_networks
             ]
             if not all(isinstance(value, str) and value.strip() for value in gateway_ids):
                 raise ValueError("Gateway Service ID is missing")
@@ -195,7 +206,8 @@ def _configuration_ready(config: Path | None, selected: list[str]) -> None:
             for service_id, role, service_name in identities:
                 response = stub.GetServiceRuntimeConfig(
                     configuration_pb.GetServiceRuntimeConfigRequest(
-                        service_id=service_id, service_type=role,
+                        service_id=service_id,
+                        service_type=role,
                     ),
                     timeout=15,
                 )
@@ -219,31 +231,34 @@ def _configuration_ready(config: Path | None, selected: list[str]) -> None:
                     )
                 if role == configuration_pb.SERVICE_GATEWAY:
                     network_name = gateway_networks[service_name]
-                    network = services_config[service_name].get("networks", {}).get(
-                        network_name, {}
+                    network = (
+                        services_config[service_name].get("networks", {}).get(network_name, {})
                     )
                     industrial_ip = network.get("ipv4_address")
                     opposite_network = next(
-                        value for name, value in gateway_networks.items()
-                        if name != service_name
+                        value for name, value in gateway_networks.items() if name != service_name
                     )
                     if opposite_network in services_config[service_name].get("networks", {}):
                         raise ValueError(
-                            f"{service_id}: Gateway role cannot attach to "
-                            f"{opposite_network}"
+                            f"{service_id}: Gateway role cannot attach to " f"{opposite_network}"
                         )
                     if not isinstance(industrial_ip, str) or not industrial_ip:
-                        raise ValueError(
-                            f"{service_id}: missing {network_name} industrial address"
-                        )
+                        raise ValueError(f"{service_id}: missing {network_name} industrial address")
                     for task in response.gateway.tasks:
                         if task.effective_enabled and task.listen_host != industrial_ip:
                             raise ValueError(
                                 f"{service_id} Task {task.id} must bind {industrial_ip} "
                                 f"on {network_name}; configured {task.listen_host!r}"
                             )
-    except (grpc.RpcError, OSError, ValueError, KeyError, TypeError,
-            subprocess.SubprocessError, json.JSONDecodeError) as exc:
+    except (
+        grpc.RpcError,
+        OSError,
+        ValueError,
+        KeyError,
+        TypeError,
+        subprocess.SubprocessError,
+        json.JSONDecodeError,
+    ) as exc:
         raise typer.BadParameter(f"business deployment preflight failed: {exc}") from exc
 
 
@@ -262,8 +277,14 @@ def _business_compose_command(config: Path | None) -> tuple[list[str], set[str]]
     if not available:
         raise typer.BadParameter("Compose has no managed business services")
     return [
-        "docker", "compose", "-p", settings["docker"]["project"],
-        "-f", str(compose_file), "--env-file", str(env_file),
+        "docker",
+        "compose",
+        "-p",
+        settings["docker"]["project"],
+        "-f",
+        str(compose_file),
+        "--env-file",
+        str(env_file),
     ], available
 
 
@@ -271,13 +292,15 @@ def _execute_compose(command: list[str]) -> None:
     """Run only an approved Compose operation and propagate its exit code."""
     try:
         result = subprocess.run(
-            command, check=False, timeout=120, stdin=subprocess.DEVNULL,
+            command,
+            check=False,
+            timeout=120,
+            stdin=subprocess.DEVNULL,
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise typer.BadParameter(str(exc)) from exc
     if result.returncode:
         raise typer.Exit(code=result.returncode)
-
 
 
 @deployment.command("validate")
@@ -341,7 +364,6 @@ def deploy_down(
     _execute_compose([*command, "down"])
 
 
-
 @services.command("info")
 def service_info(
     endpoint: str = typer.Option(..., "--endpoint"),
@@ -356,10 +378,13 @@ def service_info(
     try:
         with grpc.insecure_channel(endpoint) as channel:
             reply = common_rpc.CommonServiceStub(channel).GetServiceInfo(
-                common_pb.Empty(), timeout=10, metadata=metadata,
+                common_pb.Empty(),
+                timeout=10,
+                metadata=metadata,
             )
-        print(json.dumps(MessageToDict(reply, preserving_proto_field_name=True),
-                         ensure_ascii=False))
+        print(
+            json.dumps(MessageToDict(reply, preserving_proto_field_name=True), ensure_ascii=False)
+        )
     except (grpc.RpcError, ValueError, OSError) as exc:
         raise typer.BadParameter(str(exc)) from exc
 
@@ -406,14 +431,15 @@ def _run_shell_command(line: str) -> bool:
     if args[0] == "help":
         args = [*args[1:], "--help"]
     try:
-        app(args=args, standalone_mode=False)
+        exit_code = app(args=args, standalone_mode=False)
     except click.ClickException as exc:
         exc.show()
-    except click.exceptions.Exit as exc:
-        if exc.exit_code:
-            click.echo(f"Command exited with status {exc.exit_code}", err=True)
-    except click.Abort:
+    except typer.Abort:
         click.echo("Aborted.", err=True)
+    else:
+        # standalone_mode=False 时 Exit 不外抛，只以退出码返回。
+        if isinstance(exit_code, int) and exit_code:
+            click.echo(f"Command exited with status {exit_code}", err=True)
     return True
 
 

@@ -16,7 +16,7 @@ from typing import Any
 import pytest
 
 from sink_service.infrastructure.adapters.outbound.realtime_adapters import KafkaOutput
-from tests.sink_service.unit.kafka_producer_fake import (
+from tests.sink_service.kafka.kafka_producer_fake import (
     KEY,
     STRIPE,
     _output,

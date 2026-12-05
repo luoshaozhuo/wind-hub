@@ -29,16 +29,9 @@ htmlcov/
 # Poetry
 # poetry.lock is committed for reproducible builds
 
-# Environment
-#.env
-# 本地运行时环境变量（不进仓库），直接使用 .env.local
-#.env.*
 
 # 本地工具权限配置（不进仓库）
-#.claude/settings.local.json
-
-# Private deployment environment (contains secrets)
-deploy/.env
+.claude/settings.local.json
 
 # OS
 .DS_Store
@@ -50,8 +43,7 @@ Thumbs.db
 **/.state/
 **/node_modules/
 **/.vite/
-# 本地测试环境变量（模板 tests/test.env.example 入库，实例不入库）
-tests/test.env
+
 # soak / benchmark 等资格测试产出（由对应 CI 通道归档）
 artifacts/
 soak_report_*.md
@@ -68,3 +60,12 @@ src/web_admin/playwright-report/
 run/
 .r4d-wheel-cache/
 *.tar
+
+# DCEMS local runtime configuration and generated key material
+third_party/dc-ems/.env
+third_party/dc-ems/config/db.property
+third_party/dc-ems/config/ssl/*.jks
+third_party/dc-ems/config/ssl/*.key
+third_party/dc-ems/config/ssl/*.crt
+third_party/dc-ems/config/ssl/*.pem
+deploy/.env

@@ -6,7 +6,6 @@ import os
 import re
 
 
-
 def resolve_secret(reference: str) -> str | None:
     """Read an env-backed secret without copying secret content into errors."""
     if not reference:

@@ -6,7 +6,6 @@ from pathlib import Path
 
 import yaml
 
-
 REPO_ROOT = Path(__file__).resolve().parents[2]
 BUSINESS = {
     "collector-realtime",
@@ -21,9 +20,7 @@ BUSINESS = {
 
 
 def _compose() -> dict[str, object]:
-    document = yaml.safe_load(
-        (REPO_ROOT / "deploy" / "compose.yaml").read_text(encoding="utf-8")
-    )
+    document = yaml.safe_load((REPO_ROOT / "deploy" / "compose.yaml").read_text(encoding="utf-8"))
     assert isinstance(document, dict)
     return document
 
@@ -32,7 +29,7 @@ def test_full_chain_business_uses_one_image_and_configuration_endpoint() -> None
     document = _compose()
     services = document["services"]
     assert isinstance(services, dict)
-    assert BUSINESS <= services.keys()
+    assert services.keys() >= BUSINESS
 
     images: set[str] = set()
     for name in BUSINESS:

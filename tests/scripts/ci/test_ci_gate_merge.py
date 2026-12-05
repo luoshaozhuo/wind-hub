@@ -89,7 +89,9 @@ def test_sink_uses_real_locations(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     selected, _, _ = _selected_paths(
-        monkeypatch, capsys, "src/sink_service/infrastructure/adapters/outbound/realtime_adapters.py"
+        monkeypatch,
+        capsys,
+        "src/sink_service/infrastructure/adapters/outbound/realtime_adapters.py",
     )
     assert "tests/sink_service" in selected
     # 旧层级目录不得出现在选择结果中。
@@ -113,7 +115,6 @@ def test_grpc_does_not_shadow_subsystem_tests(
     assert {"tests/configuration_service", "tests/commander"}.issubset(set(commander))
 
 
-
 def test_collector_startup_selects_system_acquisition(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -127,8 +128,12 @@ def test_collector_startup_selects_system_acquisition(
 def test_commander_application_selects_system_command(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    selected, _, _ = _selected_paths(monkeypatch, capsys, "src/commander/application/service_lifecycle.py")
-    assert {"tests/commander", "tests/contracts/test_d10_matrix_contract.py"}.issubset(set(selected))
+    selected, _, _ = _selected_paths(
+        monkeypatch, capsys, "src/commander/application/service_lifecycle.py"
+    )
+    assert {"tests/commander", "tests/contracts/test_d10_matrix_contract.py"}.issubset(
+        set(selected)
+    )
 
 
 def test_point_table_selects_config_layer(
@@ -145,7 +150,12 @@ def test_dependency_change_runs_broad_backend_tests(
 ) -> None:
     selected, labels, _ = _selected_paths(monkeypatch, capsys, "pyproject.toml")
     assert "tests/core" in selected
-    assert "tests/contracts/test_d10_matrix_contract.py" in selected
+    # broad 选择包含 tests/contracts 目录；显式 D10 锚点被其父目录折叠，
+    # 但 D10 分母守卫仍会被收集执行（目录覆盖该文件）。
+    assert any(
+        path in {"tests/contracts", "tests/contracts/test_d10_matrix_contract.py"}
+        for path in selected
+    )
     assert "mypy" in labels
 
 
@@ -214,7 +224,10 @@ def test_overlapping_paths_collect_siblings_and_duplicate_module_names(
         directory = tmp_path / "tests" / package
         directory.mkdir(parents=True)
         (directory / "__init__.py").touch()
-        (directory / "test_same.py").write_text("def test_ok(): pass\n")
+        # 受检命令带 functional 目标筛选，合成用例需自带目标 marker 才能入选。
+        (directory / "test_same.py").write_text(
+            "import pytest\n\n@pytest.mark.functional\ndef test_ok(): pass\n"
+        )
     assert module.merge_gate(["tests/first/test_same.py", "tests/second/test_same.py"])
     command = next(command for label, command in captured if label == "affected-tests")
     result = subprocess.run(

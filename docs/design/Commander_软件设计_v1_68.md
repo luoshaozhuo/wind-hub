@@ -409,6 +409,8 @@ serv_commander、task_commander、task_gateway、inst_device、PointTable/协议
 
 任何情况下不得仅凭协议 ACK 直接宣称模型执行 APPLIED；物理反馈超时但执行结果未知，应记 UNKNOWN 并查询最终状态，不能盲目使用新的 request_id 重放非幂等控制。Vendor DCEMS 源码和镜像保持不可变。
 
+确定性失败必须保留协议/设备层明确返回的有限、结构化拒绝码（如 INPUT_REJECTED、PERMISSION_DENIED、EXPIRED），不得统一覆盖为 DEVICE_REJECTED；底层仅给出任意异常文本或没有结构化代码时才使用 DEVICE_REJECTED 作为保守分类。上述错误均不等于模型物理执行成功，UNKNOWN 仍需保留请求身份与不确定性。
+
 # 11. 运行配置与热更新
 
 运行配置来源于当前 Configuration.GetServiceRuntimeConfig，响应包含 Service 类型、身份、完整依赖对象、当前全局 revision 和当前 Service 规范化 config_hash。控制路由/设备/目标变更时先冻结受影响新命令入口，检查在途命令与租约，只有能够保持请求因果关系和 Fencing 安全才热切换；否则 RESTART_REQUIRED，绝不强行覆盖未完成命令状态。

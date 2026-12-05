@@ -13,7 +13,6 @@ from contracts import commander_pb2 as cpb
 from contracts import commander_pb2_grpc as crpc
 from contracts import common_pb2 as common
 
-
 _RESERVED_PORTS: set[int] = set()
 
 

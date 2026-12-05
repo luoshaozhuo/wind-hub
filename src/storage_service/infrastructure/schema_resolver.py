@@ -9,6 +9,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from contracts import configuration_pb2 as config_pb
+from contracts.scalar_codec import decode_scalar
 from core.configuration.semantic_archive import SemanticBinding, SemanticBindingArchive
 from core.configuration.semantic_identity import (
     device_config_identity,
@@ -16,8 +18,6 @@ from core.configuration.semantic_identity import (
 )
 from core.domain import DataType
 from core.domain.protocol_types import normalize_protocol_scalar_type
-from contracts import configuration_pb2 as config_pb
-from contracts.scalar_codec import decode_scalar
 from storage_service.application.config import TypeMapping
 from storage_service.application.ingestion_contract import ConfigHistoryUnavailableError
 from storage_service.domain.wide_record import WideDataLevel, WideIdentity
@@ -60,9 +60,7 @@ class CurrentStorageResolver:
             result.append((device, table))
         return tuple(result)
 
-    def pin_current(
-        self, devices: Any, tables: Any, allowed_farms: frozenset[str]
-    ) -> None:
+    def pin_current(self, devices: Any, tables: Any, allowed_farms: frozenset[str]) -> None:
         """Add only validated immutable bindings; never replace historical IDs."""
         bindings = self.validate_current(devices, tables, allowed_farms)
         for device, table in bindings:
@@ -87,18 +85,17 @@ class CurrentStorageResolver:
             for farm, device, config_id, table_id in self._metadata.list_device_bindings()
         }
         if (
-            identity.wind_farm_id, identity.device_id,
-            identity.device_config_id, binding.point_table_id,
+            identity.wind_farm_id,
+            identity.device_id,
+            identity.device_config_id,
+            binding.point_table_id,
         ) not in registered:
             raise ConfigHistoryUnavailableError("historical semantic pin is not registered")
         return binding
 
     @staticmethod
     def _address(point: config_pb.RuntimePoint) -> dict[str, Any]:
-        return {
-            item.column: decode_scalar(item.value)
-            for item in point.protocol_address_fields
-        }
+        return {item.column: decode_scalar(item.value) for item in point.protocol_address_fields}
 
     @staticmethod
     def _width(point: config_pb.RuntimePoint, kind: WideDataLevel) -> int:
@@ -124,7 +121,9 @@ class CurrentStorageResolver:
     ) -> WideSchema:
         binding = self._binding(record)
         key = (
-            binding.device_config_id, record.data_level, max_row_bytes,
+            binding.device_config_id,
+            record.data_level,
+            max_row_bytes,
             type_mapping.model_dump_json(),
         )
         cached = self._schemas.get(key)
@@ -168,8 +167,13 @@ class CurrentStorageResolver:
         return self._binding(identity).device.device_type
 
     def list_wide_identities(
-        self, *, wind_farm_id: str, device_ids: tuple[str, ...],
-        point_table_id: str, device_type: str, data_level: WideDataLevel,
+        self,
+        *,
+        wind_farm_id: str,
+        device_ids: tuple[str, ...],
+        point_table_id: str,
+        device_type: str,
+        data_level: WideDataLevel,
     ) -> tuple[WideIdentity, ...]:
         if not wind_farm_id or len(set(device_ids)) != len(device_ids):
             raise ValueError("invalid grouped history device selector")
@@ -202,16 +206,18 @@ class CurrentStorageResolver:
         raise ConfigHistoryUnavailableError("historical PointTable is not retained")
 
     async def get_wide_column_metadata(
-        self, *, point_table_id: str, physical_point_id: str,
+        self,
+        *,
+        point_table_id: str,
+        physical_point_id: str,
         data_level: WideDataLevel,
     ) -> tuple[str, str, str, str]:
         table = self._historical_table(point_table_id)
         matches = [
-            p for p in table.points
-            if (
-                p.business_point_name if data_level is WideDataLevel.BUSINESS
-                else p.point_name
-            ) == physical_point_id
+            p
+            for p in table.points
+            if (p.business_point_name if data_level is WideDataLevel.BUSINESS else p.point_name)
+            == physical_point_id
         ]
         if len(matches) != 1:
             raise ConfigHistoryUnavailableError("ambiguous historical physical column")
@@ -225,12 +231,16 @@ class CurrentStorageResolver:
         return point.point_name, point.business_point_name, dtype, unit
 
     async def get_wide_unit(
-        self, *, point_table_id: str, point_id: str,
+        self,
+        *,
+        point_table_id: str,
+        point_id: str,
         data_level: WideDataLevel,
     ) -> str:
         return (
             await self.get_wide_column_metadata(
                 point_table_id=point_table_id,
-                physical_point_id=point_id, data_level=data_level,
+                physical_point_id=point_id,
+                data_level=data_level,
             )
         )[3]

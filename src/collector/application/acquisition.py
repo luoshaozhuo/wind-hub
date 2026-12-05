@@ -22,8 +22,8 @@ from core.application import (
     SubscriptionHandle,
     validate_read_many_results,
 )
+from core.application.runtime_reload import RestartRequiredError
 from core.domain import Device, PointAccess, PointTable
-from core.application.runtime_reload import RestartRequired
 
 from .ports.acquisition import MetricsSubjectPort, SampleSink
 from .telemetry import CollectorTelemetry
@@ -626,10 +626,12 @@ class CollectorAcquisition:
         async with self._lock:
             candidate = {(str(item.device.device_id), item.task_id): item for item in plan.devices}
             if len(candidate) != len(plan.devices) or set(candidate) != set(self._workers):
-                raise RestartRequired("Collector device membership changed")
+                raise RestartRequiredError("Collector device membership changed")
             if (
-                plan.read_timeout <= 0 or plan.connect_timeout <= 0
-                or plan.watchdog_interval <= 0 or plan.shutdown_timeout <= 0
+                plan.read_timeout <= 0
+                or plan.connect_timeout <= 0
+                or plan.watchdog_interval <= 0
+                or plan.shutdown_timeout <= 0
             ):
                 raise ValueError("invalid Collector runtime timeout")
             updates = []
@@ -644,11 +646,9 @@ class CollectorAcquisition:
                         interval=desired.interval,
                     )
                 else:
-                    unchanged = replace(
-                        worker.plan, desired_state=desired.desired_state
-                    )
+                    unchanged = replace(worker.plan, desired_state=desired.desired_state)
                 if unchanged != desired:
-                    raise RestartRequired(
+                    raise RestartRequiredError(
                         f"Collector Task/Device {identity} requires resource restart"
                     )
                 updates.append((worker, desired))

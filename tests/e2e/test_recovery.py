@@ -21,8 +21,11 @@ from contracts import configuration_pb2_grpc as configuration_rpc
 from tests.e2e.conftest import docker_inspect, require_token
 
 pytestmark = [
-    pytest.mark.e2e, pytest.mark.reliability,
-    pytest.mark.real_service, pytest.mark.docker, pytest.mark.slow,
+    pytest.mark.e2e,
+    pytest.mark.reliability,
+    pytest.mark.real_service,
+    pytest.mark.docker,
+    pytest.mark.slow,
 ]
 
 
@@ -95,12 +98,16 @@ def test_configuration_disconnect_and_recovery_is_independent(
         docker_inspect(business["container"], live_e2e["business_project"])
         _healthy(business, seconds=60)
     (evidence_dir / "configuration-recovery.json").write_text(
-        json.dumps({
-            "fault": "docker pause configuration",
-            "elapsed_s": time.monotonic() - beginning,
-            "configuration_recovered": True,
-            "business_status_recovered": True,
-        }, indent=2), encoding="utf-8",
+        json.dumps(
+            {
+                "fault": "docker pause configuration",
+                "elapsed_s": time.monotonic() - beginning,
+                "configuration_recovered": True,
+                "business_status_recovered": True,
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
     )
 
 
@@ -122,12 +129,16 @@ def test_infrastructure_fault_is_confined_and_recoverable(
     recovered = docker_inspect(container, project)
     assert recovered["State"]["Running"] and not recovered["State"]["Paused"]
     (evidence_dir / f"recovery-{service}.json").write_text(
-        json.dumps({
-            "fault": "docker pause",
-            "service": service,
-            "container": container,
-            "isolated_project": project,
-            "elapsed_s": time.monotonic() - beginning,
-            "running": True,
-        }, indent=2), encoding="utf-8",
+        json.dumps(
+            {
+                "fault": "docker pause",
+                "service": service,
+                "container": container,
+                "isolated_project": project,
+                "elapsed_s": time.monotonic() - beginning,
+                "running": True,
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
     )

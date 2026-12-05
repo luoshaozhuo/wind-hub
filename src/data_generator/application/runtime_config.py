@@ -33,5 +33,3 @@ class GeneratorPlan:
     settings: dict[str, Any]
     scenarios: tuple[GeneratorScenario, ...]
     gateway_routes: tuple[GeneratorRoute, ...]
-
-

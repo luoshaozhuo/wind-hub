@@ -49,25 +49,25 @@ def storage_plan(source: CurrentRuntimeConfig) -> CurrentStoragePlan:
     if dto.kafka.target_type != "kafka" or not dto.kafka.enabled:
         raise ValueError("Storage requires an enabled Kafka Sink")
     kafka_settings = {
-        item.column: decode_scalar(item.value)
-        for item in dto.kafka.target_parameters
+        item.column: decode_scalar(item.value) for item in dto.kafka.target_parameters
     }
     raw_servers = kafka_settings.get("bootstrap_servers")
+    if not isinstance(raw_servers, str | bytes | bytearray):
+        raise ValueError("Kafka bootstrap_servers must be a JSON array")
     try:
         servers = json.loads(raw_servers)
     except (ValueError, TypeError) as exc:
         raise ValueError("Kafka bootstrap_servers must be a JSON array") from exc
-    if not isinstance(servers, list) or not servers or any(
-        not isinstance(item, str) or not item.strip() for item in servers
+    if (
+        not isinstance(servers, list)
+        or not servers
+        or any(not isinstance(item, str) or not item.strip() for item in servers)
     ):
         raise ValueError("Kafka bootstrap_servers must be a nonempty address list")
     topic = kafka_settings.get("topic")
     if not isinstance(topic, str) or not topic:
         raise ValueError("Kafka topic is missing")
-    values = {
-        item.column: decode_scalar(item.value)
-        for item in dto.service_parameters.fields
-    }
+    values = {item.column: decode_scalar(item.value) for item in dto.service_parameters.fields}
     host = values.get("tdengine_hostname") or values.get("tdengine_ip")
     port = values.get("tdengine_port")
     if not isinstance(host, str) or not host or type(port) is not int:

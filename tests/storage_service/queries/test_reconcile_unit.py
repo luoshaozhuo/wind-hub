@@ -26,8 +26,10 @@ def sample(t: int, value: float, *, device: str = "WTG01") -> dict:
 def test_identical_truth_and_rows_have_full_coverage() -> None:
     original = [sample(100, 450.0), sample(200, 451.0), sample(300, 452.0)]
     result = reconcile_persisted(
-        original, list(reversed(original)),
-        max_time_error_seconds=0.025, relative_value_error=0.001,
+        original,
+        list(reversed(original)),
+        max_time_error_seconds=0.025,
+        relative_value_error=0.001,
     )
     assert result["matched"] == 3
     assert result["missing"] == 0
@@ -38,8 +40,10 @@ def test_identical_truth_and_rows_have_full_coverage() -> None:
 def test_one_persisted_sample_cannot_satisfy_three_source_records() -> None:
     truth = [sample(100, 450.0), sample(200, 450.0), sample(300, 450.0)]
     result = reconcile_persisted(
-        truth, [sample(200, 450.0)],
-        max_time_error_seconds=0.2, relative_value_error=0.01,
+        truth,
+        [sample(200, 450.0)],
+        max_time_error_seconds=0.2,
+        relative_value_error=0.01,
     )
     assert result["matched"] == 1
     assert result["missing"] == 2
@@ -48,8 +52,10 @@ def test_one_persisted_sample_cannot_satisfy_three_source_records() -> None:
 def test_storage_duplicates_cannot_inflate_coverage() -> None:
     row = sample(100, 450.0)
     result = reconcile_persisted(
-        [row], [row, row, row],
-        max_time_error_seconds=0.02, relative_value_error=0.01,
+        [row],
+        [row, row, row],
+        max_time_error_seconds=0.02,
+        relative_value_error=0.01,
     )
     assert result["matched"] == 1
     assert result["duplicate_persisted"] == 2
@@ -68,8 +74,10 @@ def test_storage_duplicates_cannot_inflate_coverage() -> None:
 )
 def test_identity_quality_time_and_value_are_all_required(incorrect: dict) -> None:
     result = reconcile_persisted(
-        [sample(100, 450)], [incorrect],
-        max_time_error_seconds=0.025, relative_value_error=0.01,
+        [sample(100, 450)],
+        [incorrect],
+        max_time_error_seconds=0.025,
+        relative_value_error=0.01,
     )
     assert result["matched"] == 0
     assert result["missing"] == 1
@@ -78,6 +86,8 @@ def test_identity_quality_time_and_value_are_all_required(incorrect: dict) -> No
 def test_tolerance_must_be_bounded() -> None:
     with pytest.raises(ValueError, match="time tolerance"):
         reconcile_persisted(
-            [sample(0, 1)], [sample(0, 1)],
-            max_time_error_seconds=5, relative_value_error=0.01,
+            [sample(0, 1)],
+            [sample(0, 1)],
+            max_time_error_seconds=5,
+            relative_value_error=0.01,
         )

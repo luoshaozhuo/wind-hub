@@ -1,4 +1,4 @@
-"""Authorized loopback-only Gateway transport for Data Generator clients."""
+"""仅允许 loopback 或固定 G2 服务名的受控 Gateway RPC 通道。"""
 
 from __future__ import annotations
 
@@ -21,13 +21,13 @@ def gateway_metadata(token_env: str) -> tuple[tuple[str, str], ...]:
 
 
 def create_gateway_channel(endpoint: str) -> grpc.aio.Channel:
-    """Disallow remote plaintext and ambiguous port notation."""
+    """限制明文 RPC 仅走回环或受控 Docker 服务 DNS，并保留 Bearer 鉴权。"""
     host, separator, port_text = endpoint.rpartition(":")
     if (
         not separator
-        or host not in {"127.0.0.1", "localhost", "::1"}
+        or host not in {"127.0.0.1", "localhost", "::1", "gateway-g2"}
         or not port_text.isdecimal()
         or not 1 <= int(port_text) <= 65535
     ):
-        raise GeneratorError("Gateway endpoint must be loopback host:port")
+        raise GeneratorError("Gateway endpoint must be loopback or gateway-g2 host:port")
     return grpc.aio.insecure_channel(endpoint)

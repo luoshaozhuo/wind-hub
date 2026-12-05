@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
 import struct
 import time
 from collections import OrderedDict
@@ -253,7 +254,12 @@ class RedisOutput:
                 self._reader = None
                 writer.close()
                 await writer.wait_closed()
-                return BatchOutcome((), (), error=str(exc))
+                return BatchOutcome(
+                    (),
+                    (),
+                    error=str(exc) or type(exc).__name__,
+                    failed_attempts=1,
+                )
 
 
 @dataclass(slots=True)
@@ -673,8 +679,15 @@ class _RegisterImage:
                 if sample.sample_time == old_time:
                     errors.append(f"Modbus conflicting identity for sample time: {key}")
                     continue
-            if isinstance(sample.value, bool) or not isinstance(sample.value, int | float):
-                errors.append(f"Modbus float32 requires numeric sample: {key}")
+            if sample.quality not in {"good", "bad", "uncertain"}:
+                errors.append(f"Modbus quality is not representable: {key}")
+                continue
+            if (
+                isinstance(sample.value, bool)
+                or not isinstance(sample.value, int | float)
+                or not math.isfinite(sample.value)
+            ):
+                errors.append(f"Modbus float32 requires finite numeric sample: {key}")
                 continue
             try:
                 binary = struct.pack(">f", sample.value)
@@ -736,6 +749,8 @@ class _ModbusContext(ModbusServerContext):
     """A pymodbus-compatible context that refuses every external write."""
 
     def __init__(self, image: _RegisterImage, unit_id: int) -> None:
+        # PyModbus 3.15 requires these attributes to route custom server contexts.
+        # They are current upstream API fields, not a wind-hub legacy adapter.
         self.simdevices: list[Any] = []
         self.old_simulator = True
         self._image = image

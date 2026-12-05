@@ -121,7 +121,11 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
         if not item.path.is_relative_to(suite):
             continue
         suffix = item.path.stem.removeprefix("test_")
-        labels = ("module", "functional", "fast") if suffix == "config_contract" else _TEST_MARKERS.get(suffix, ())
+        labels = (
+            ("module", "functional", "fast")
+            if suffix == "config_contract"
+            else _TEST_MARKERS.get(suffix, ())
+        )
         for label in labels:
             item.add_marker(getattr(pytest.mark, label))
         if suffix == "stability" and (

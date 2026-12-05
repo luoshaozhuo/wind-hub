@@ -1,0 +1,369 @@
+"""总设 v1_42 §9.4: formal TC IDs must stay traceable to collected pytest nodeids.
+
+This is the automated TC ↔ nodeid reconciliation ledger. It fails whenever a
+formal test case loses its test entrypoint, or when a formal evidence file
+grows a test that no TC claims. Execution status (PASS/BLOCKED) is tracked
+elsewhere — this gate guards existence and traceability only.
+"""
+
+from __future__ import annotations
+
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+pytestmark = [pytest.mark.module, pytest.mark.functional]
+
+ROOT = Path(__file__).resolve().parents[3]
+
+# TC ID -> every collected nodeid that must exist for that TC.
+LEDGER: dict[str, tuple[str, ...]] = {
+    # --- XMOD domain (cross-module segments and chains) ---
+    "XMOD-TC-001-01": (
+        "tests/cross_module/acquisition_delivery/test_batch_nats_real_link.py"
+        "::test_realtime_preserves_one_message_per_source_cycle",
+        "tests/cross_module/acquisition_delivery/test_batch_nats_real_link.py"
+        "::test_reliable_source_puback_is_observed_in_real_jetstream",
+        "tests/cross_module/acquisition_delivery/test_batch_nats_real_link.py"
+        "::test_jetstream_message_identity_deduplicates_real_publication",
+    ),
+    "XMOD-TC-002-01": (
+        "tests/cross_module/configuration_runtime/test_xmod_tc_002_configuration_reload.py"
+        "::test_configuration_mutation_activates_only_after_explicit_reload",
+        "tests/cross_module/configuration_runtime/test_xmod_tc_002_configuration_reload.py"
+        "::test_restart_required_error_maps_to_restart_outcome",
+    ),
+    "XMOD-TC-003-01": (
+        "tests/storage_service/ingestion/test_kafka_real.py"
+        "::test_commit_timeout_replay_restart_and_rebalance_recovery",
+    ),
+    "XMOD-TC-004-01": (
+        "tests/commander/execution/test_gateway_simulation_session.py"
+        "::test_query_rpc_errors_are_unknown_after_acceptance[StatusCode.ABORTED]",
+    ),
+    # --- E2E scenarios and three exits ---
+    "E2E-TC-001-01": (
+        "tests/e2e/test_scenario_matrix.py"
+        "::test_physical_scenario_reaches_all_three_actual_outlets[E2E-01]",
+    ),
+    "E2E-TC-001-02": (
+        "tests/e2e/test_scenario_matrix.py"
+        "::test_physical_scenario_reaches_all_three_actual_outlets[E2E-02]",
+    ),
+    "E2E-TC-001-03": (
+        "tests/e2e/test_scenario_matrix.py"
+        "::test_physical_scenario_reaches_all_three_actual_outlets[E2E-03]",
+    ),
+    "E2E-TC-001-04": (
+        "tests/e2e/test_scenario_matrix.py"
+        "::test_physical_scenario_reaches_all_three_actual_outlets[E2E-04]",
+    ),
+    "E2E-TC-001-05": (
+        "tests/e2e/test_scenario_matrix.py"
+        "::test_physical_scenario_reaches_all_three_actual_outlets[E2E-05]",
+    ),
+    "E2E-TC-001-06": (
+        "tests/e2e/test_scenario_matrix.py"
+        "::test_physical_scenario_reaches_all_three_actual_outlets[E2E-06]",
+    ),
+    "E2E-TC-001-07": (
+        "tests/e2e/test_three_exit.py"
+        "::test_one_generation_reaches_dcems_redis_and_persisted_tdengine",
+    ),
+    "E2E-TC-001-08": (
+        "tests/e2e/test_runtime_reload.py"
+        "::test_task_mutation_only_activates_after_explicit_reload_and_can_restore",
+    ),
+    "E2E-TC-001-09": (
+        "tests/e2e/test_storage_levels.py"
+        "::test_source_identity_conversion_and_independent_tdengine_persistence[RAW]",
+        "tests/e2e/test_storage_levels.py"
+        "::test_source_identity_conversion_and_independent_tdengine_persistence[PROTOCOL]",
+        "tests/e2e/test_storage_levels.py"
+        "::test_source_identity_conversion_and_independent_tdengine_persistence[BUSINESS]",
+    ),
+    "E2E-TC-001-10": (
+        "tests/e2e/test_storage_operations.py"
+        "::test_all_four_storage_aggregates_match_real_persisted_samples",
+    ),
+    "E2E-TC-001-11": (
+        "tests/storage_service/queries/test_reconcile_unit.py"
+        "::test_identical_truth_and_rows_have_full_coverage",
+        "tests/storage_service/queries/test_reconcile_unit.py"
+        "::test_one_persisted_sample_cannot_satisfy_three_source_records",
+        "tests/storage_service/queries/test_reconcile_unit.py"
+        "::test_storage_duplicates_cannot_inflate_coverage",
+    ),
+    "E2E-TC-001-12": (
+        "tests/e2e/test_storage_operations.py" "::test_storage_export_has_real_completed_artifact",
+    ),
+    "E2E-TC-001-13": (
+        "tests/e2e/test_storage_operations.py"
+        "::test_storage_backup_enforces_actual_enabled_contract",
+    ),
+    # --- E2E control matrix ---
+    "E2E-TC-002-01": (
+        "tests/e2e/test_control_matrix.py"
+        "::test_oem_control_physical_response_and_recovery_matrix[CTRL-01]",
+    ),
+    "E2E-TC-002-02": (
+        "tests/e2e/test_control_matrix.py"
+        "::test_oem_control_physical_response_and_recovery_matrix[CTRL-02]",
+    ),
+    "E2E-TC-002-03": (
+        "tests/e2e/test_control_matrix.py"
+        "::test_oem_control_physical_response_and_recovery_matrix[CTRL-03]",
+    ),
+    "E2E-TC-002-04": (
+        "tests/e2e/test_control_matrix.py"
+        "::test_oem_control_physical_response_and_recovery_matrix[CTRL-04]",
+    ),
+    "E2E-TC-002-05": (
+        "tests/e2e/test_control_matrix.py"
+        "::test_oem_control_physical_response_and_recovery_matrix[CTRL-05]",
+    ),
+    "E2E-TC-002-06": (
+        "tests/e2e/test_control_matrix.py"
+        "::test_oem_control_physical_response_and_recovery_matrix[CTRL-06]",
+    ),
+    "E2E-TC-002-07": (
+        "tests/e2e/test_control_safety.py"
+        "::test_ctrl07_concurrent_dcems_issuance_obeys_fencing_and_identity",
+    ),
+    "E2E-TC-002-08": (
+        "tests/e2e/test_control_safety.py"
+        "::test_ctrl08_paused_gateway_cannot_apply_stale_oem_write",
+    ),
+    "E2E-TC-002-09": (
+        "tests/e2e/test_control_safety.py"
+        "::test_ctrl09_command_receipt_cannot_claim_unexecuted_physical_input",
+    ),
+    "E2E-TC-002-10": (
+        "tests/e2e/test_control_safety.py"
+        "::test_ctrl10_actual_vendor_license_database_and_server_are_live",
+        "tests/contracts/test_dcems_vendor_contract.py"
+        "::test_oem_device_control_addresses_have_not_drifted",
+    ),
+    "E2E-TC-002-11": (
+        "tests/e2e/test_dcems_control.py"
+        "::test_real_dcems_command_produces_generator_execution_and_return_feedback",
+    ),
+    # --- E2E deployment and matrix integrity ---
+    "E2E-TC-003-01": (
+        "tests/e2e/test_deployment_modes.py"
+        "::test_manual_and_cli_each_deploy_full_stack_and_prove_three_exits[manual]",
+    ),
+    "E2E-TC-003-02": (
+        "tests/e2e/test_deployment_modes.py"
+        "::test_manual_and_cli_each_deploy_full_stack_and_prove_three_exits[cli]",
+    ),
+    "E2E-TC-003-03": (
+        "tests/contracts/test_d10_matrix_contract.py"
+        "::test_all_e2e_and_control_cases_have_real_test_entrypoints",
+    ),
+    # --- E2E capacity and reliability ---
+    "E2E-TC-004-01": (
+        "tests/e2e/test_capacity.py"
+        "::test_capacity_scenario_against_independent_persisted_points[30]",
+    ),
+    "E2E-TC-004-02": (
+        "tests/e2e/test_capacity.py"
+        "::test_capacity_scenario_against_independent_persisted_points[100]",
+    ),
+    "E2E-TC-004-03": (
+        "tests/e2e/test_capacity.py"
+        "::test_capacity_scenario_against_independent_persisted_points[300]",
+    ),
+    "E2E-TC-005-01": (
+        "tests/e2e/test_soak.py"
+        "::test_real_30_device_ten_hz_soak_with_all_outlets_and_resource_bounds",
+    ),
+    "E2E-TC-005-02": (
+        "tests/e2e/test_full_chain_fault.py"
+        "::test_fault_recovers_every_final_exit_without_replacing_source[nats]",
+        "tests/e2e/test_full_chain_fault.py"
+        "::test_fault_recovers_every_final_exit_without_replacing_source[kafka]",
+        "tests/e2e/test_full_chain_fault.py"
+        "::test_fault_recovers_every_final_exit_without_replacing_source[redis]",
+        "tests/e2e/test_full_chain_fault.py"
+        "::test_fault_recovers_every_final_exit_without_replacing_source[tdengine]",
+    ),
+    "E2E-TC-005-03": (
+        "tests/e2e/test_storage_quality.py"
+        "::test_real_protocol_failure_produces_correct_persisted_quality[BAD]",
+        "tests/e2e/test_storage_quality.py"
+        "::test_real_protocol_failure_produces_correct_persisted_quality[UNCERTAIN]",
+        "tests/e2e/test_storage_quality.py"
+        "::test_real_protocol_failure_produces_correct_persisted_quality[NOT_COLLECTED]",
+    ),
+    "E2E-TC-005-04": (
+        "tests/e2e/test_business_fault.py"
+        "::test_real_business_outage_does_not_make_stale_three_exit_data_new[collector-realtime]",
+        "tests/e2e/test_business_fault.py"
+        "::test_real_business_outage_does_not_make_stale_three_exit_data_new[sink]",
+        "tests/e2e/test_business_fault.py"
+        "::test_real_business_outage_does_not_make_stale_three_exit_data_new[storage]",
+        "tests/e2e/test_business_fault.py"
+        "::test_real_business_outage_does_not_make_stale_three_exit_data_new[gateway_g2]",
+        "tests/e2e/test_business_fault.py"
+        "::test_real_business_outage_does_not_make_stale_three_exit_data_new[dcems_server]",
+    ),
+    "E2E-TC-005-05": (
+        "tests/e2e/test_recovery.py" "::test_configuration_disconnect_and_recovery_is_independent",
+    ),
+    "E2E-TC-005-06": (
+        "tests/e2e/test_recovery.py::test_infrastructure_fault_is_confined_and_recoverable[nats]",
+        "tests/e2e/test_recovery.py::test_infrastructure_fault_is_confined_and_recoverable[kafka]",
+        "tests/e2e/test_recovery.py::test_infrastructure_fault_is_confined_and_recoverable[redis]",
+        "tests/e2e/test_recovery.py"
+        "::test_infrastructure_fault_is_confined_and_recoverable[tdengine]",
+    ),
+    # --- Storage/Redis specialty items (测设 §7.3 / §7.4) ---
+    "S-1": (
+        "tests/e2e/test_storage_levels.py"
+        "::test_source_identity_conversion_and_independent_tdengine_persistence[RAW]",
+    ),
+    "S-2": (
+        "tests/cross_module/configuration_runtime/test_st_26_53_54_point_table_update.py"
+        "::test_st_53_success_result_exposes_full_contract_fields_and_generation",
+    ),
+    "S-3": (
+        "tests/e2e/test_storage_quality.py"
+        "::test_real_protocol_failure_produces_correct_persisted_quality[BAD]",
+    ),
+    "S-4": (
+        "tests/storage_service/quality/test_wide_quality_filter.py"
+        "::test_filtered_query_preserves_null_with_independent_good_quality",
+    ),
+    "S-5": (
+        "tests/storage_service/queries/test_wide_aggregate.py"
+        "::test_signed_bigint_min_preserves_negative_64_bit_boundary",
+        "tests/storage_service/queries/test_wide_aggregate.py"
+        "::test_exact_uint64_max_preserved_across_window",
+    ),
+    "S-6": (
+        "tests/storage_service/queries/test_wide_aggregate.py"
+        "::test_large_unsigned_avg_rejects_lossy_float_result",
+    ),
+    "S-7": (
+        "tests/storage_service/queries/test_wide_query_service.py"
+        "::test_wide_history_query_pages_without_duplicate_timestamps",
+    ),
+    "S-8": (
+        "tests/cross_module/acquisition_delivery/test_batch_nats_real_link.py"
+        "::test_jetstream_message_identity_deduplicates_real_publication",
+    ),
+    "S-9": (
+        "tests/storage_service/replay/test_kafka_retry.py"
+        "::test_retry_uses_backoff_and_honors_max_attempts",
+    ),
+    "S-10": (
+        "tests/e2e/test_three_exit.py"
+        "::test_one_generation_reaches_dcems_redis_and_persisted_tdengine",
+    ),
+    "R-1": (
+        "tests/e2e/test_three_exit.py"
+        "::test_one_generation_reaches_dcems_redis_and_persisted_tdengine",
+    ),
+    "R-2": (
+        "tests/e2e/test_three_exit.py"
+        "::test_one_generation_reaches_dcems_redis_and_persisted_tdengine",
+    ),
+    "R-3": (
+        "tests/e2e/test_storage_quality.py"
+        "::test_real_protocol_failure_produces_correct_persisted_quality[UNCERTAIN]",
+    ),
+    "R-4": (
+        "tests/e2e/test_scenario_matrix.py"
+        "::test_physical_scenario_reaches_all_three_actual_outlets[E2E-01]",
+    ),
+    "R-5": (
+        "tests/sink_service/redis/test_redis_ttl.py"
+        "::test_staleness_window_sets_absolute_expiry_and_the_key_expires",
+        "tests/sink_service/redis/test_redis_ttl.py"
+        "::test_sample_without_staleness_keeps_the_key_permanent",
+        "tests/sink_service/redis/test_redis_ttl.py"
+        "::test_stale_on_arrival_sample_never_creates_the_key",
+        "tests/sink_service/redis/test_redis_ttl.py::test_expired_key_accepts_a_fresh_sample",
+        "tests/sink_service/redis/test_redis_ttl.py::test_older_sample_cannot_roll_back_the_value",
+        "tests/sink_service/redis/test_redis_ttl.py"
+        "::test_duplicate_confirms_while_identity_conflict_is_settled",
+    ),
+    "R-6": (
+        "tests/sink_service/redis/test_realtime_cache.py"
+        "::test_ingress_filters_source_device_and_point_and_negative_caches",
+    ),
+    "R-7": (
+        "tests/e2e/test_scenario_matrix.py"
+        "::test_physical_scenario_reaches_all_three_actual_outlets[E2E-06]",
+    ),
+    "R-8": (
+        "tests/e2e/test_recovery.py"
+        "::test_infrastructure_fault_is_confined_and_recoverable[redis]",
+    ),
+    "R-9": (
+        "tests/e2e/test_runtime_reload.py"
+        "::test_task_mutation_only_activates_after_explicit_reload_and_can_restore",
+    ),
+    # --- §8.3 constructed counterexamples ---
+    "COUNTER-SWAP": (
+        "tests/cross_module/independent_observation/test_constructed_counterexamples.py"
+        "::test_swapped_device_identity_is_rejected_before_routing",
+    ),
+    "COUNTER-WORD-ORDER": (
+        "tests/cross_module/independent_observation/test_constructed_counterexamples.py"
+        "::test_wrong_word_order_and_swapped_address_payload_cannot_match_truth",
+    ),
+    "COUNTER-BYPASS": (
+        "tests/cross_module/independent_observation/test_constructed_counterexamples.py"
+        "::test_bypass_write_without_source_records_never_counts_as_output",
+    ),
+    "COUNTER-LOOPBACK": (
+        "tests/cross_module/independent_observation/test_constructed_counterexamples.py"
+        "::test_output_looped_back_as_source_cannot_replace_independent_truth",
+    ),
+}
+
+# Formal evidence files: every collected test inside these must be claimed.
+FORMAL_FILES = (
+    "tests/e2e/",
+    "tests/cross_module/independent_observation/",
+    "tests/cross_module/configuration_runtime/test_xmod_tc_002_configuration_reload.py",
+    "tests/sink_service/redis/test_redis_ttl.py",
+)
+
+
+def _collected() -> set[str]:
+    result = subprocess.run(
+        [sys.executable, "-m", "pytest", "tests", "--collect-only", "-q"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=120,
+    )
+    return {
+        line.strip()
+        for line in result.stdout.splitlines()
+        if line.startswith("tests/") and "::" in line
+    }
+
+
+def test_every_formal_tc_keeps_its_collected_entrypoints() -> None:
+    collected = _collected()
+    missing = {
+        tc: [node for node in nodes if node not in collected] for tc, nodes in LEDGER.items()
+    }
+    missing = {tc: nodes for tc, nodes in missing.items() if nodes}
+    assert not missing, f"TC entrypoints drifted from the pytest tree: {missing}"
+
+
+def test_every_formal_test_belongs_to_a_claimed_tc() -> None:
+    collected = _collected()
+    claimed = {node for nodes in LEDGER.values() for node in nodes}
+    orphans = sorted(
+        node for node in collected if node.startswith(FORMAL_FILES) and node not in claimed
+    )
+    assert not orphans, f"formal tests without a TC claim: {orphans}"

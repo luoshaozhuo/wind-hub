@@ -26,11 +26,17 @@ from contracts import service_config_control_pb2 as reload_pb
 from contracts import service_config_control_pb2_grpc as reload_rpc
 from core.infrastructure.service_endpoint import validate_service_endpoint
 
-
-_ADMIN_METHODS = frozenset({
-    "GetSourceResource", "ListSourceResources", "GetResource", "ListResources",
-    "UpdateResources", "ExportDatabase", "RestoreDatabase",
-})
+_ADMIN_METHODS = frozenset(
+    {
+        "GetSourceResource",
+        "ListSourceResources",
+        "GetResource",
+        "ListResources",
+        "UpdateResources",
+        "ExportDatabase",
+        "RestoreDatabase",
+    }
+)
 
 
 def _admin_metadata() -> tuple[tuple[str, str], ...]:
@@ -40,9 +46,7 @@ def _admin_metadata() -> tuple[tuple[str, str], ...]:
     return (("authorization", f"Bearer {token}"),)
 
 
-configuration = typer.Typer(
-    help="Current SQLite Configuration resource and View operations."
-)
+configuration = typer.Typer(help="Current SQLite Configuration resource and View operations.")
 
 
 def _server(endpoint: str | None) -> str:
@@ -63,13 +67,18 @@ def _read_json(value: Path) -> dict[str, Any]:
 
 
 def _output(message: Any) -> None:
-    print(json.dumps(
-        MessageToDict(
-            message, preserving_proto_field_name=True,
-            always_print_fields_with_no_presence=True,
-        ),
-        ensure_ascii=False, indent=2, sort_keys=True,
-    ))
+    print(
+        json.dumps(
+            MessageToDict(
+                message,
+                preserving_proto_field_name=True,
+                always_print_fields_with_no_presence=True,
+            ),
+            ensure_ascii=False,
+            indent=2,
+            sort_keys=True,
+        )
+    )
 
 
 def _typed(message: type[Any], source: dict[str, Any]) -> Any:
@@ -77,7 +86,9 @@ def _typed(message: type[Any], source: dict[str, Any]) -> Any:
 
 
 async def _configuration_call(
-    endpoint: str, method: str, request: Any,
+    endpoint: str,
+    method: str,
+    request: Any,
 ) -> Any:
     async with grpc.aio.insecure_channel(
         endpoint,
@@ -88,7 +99,8 @@ async def _configuration_call(
     ) as channel:
         stub = config_rpc.ConfigurationServiceStub(channel)
         return await getattr(stub, method)(
-            request, timeout=15,
+            request,
+            timeout=15,
             metadata=_admin_metadata() if method in _ADMIN_METHODS else None,
         )
 
@@ -204,9 +216,7 @@ def service_runtime(
         raise typer.BadParameter("unknown business service type")
     _execute(
         "GetServiceRuntimeConfig",
-        config_pb.GetServiceRuntimeConfigRequest(
-            service_id=service_id, service_type=enum_value
-        ),
+        config_pb.GetServiceRuntimeConfigRequest(service_id=service_id, service_type=enum_value),
         endpoint,
     )
 
@@ -228,14 +238,17 @@ def service_reload(
         async with grpc.aio.insecure_channel(endpoint) as channel:
             common = common_rpc.CommonServiceStub(channel)
             identity = await common.GetServiceInfo(
-                common_pb.Empty(), timeout=10, metadata=metadata,
+                common_pb.Empty(),
+                timeout=10,
+                metadata=metadata,
             )
             if identity.service_id != service_id:
                 raise ValueError("target gRPC listener has a different Service ID")
             stub = reload_rpc.ServiceConfigControlStub(channel)
             reply = await stub.ReloadConfig(
                 reload_pb.ReloadConfigRequest(request_id=str(uuid.uuid4())),
-                timeout=30, metadata=metadata,
+                timeout=30,
+                metadata=metadata,
             )
             _output(reply)
 
@@ -293,9 +306,15 @@ def database_export(
             except BaseException:
                 destination.unlink(missing_ok=True)
                 raise
-            print(json.dumps({
-                "path": str(destination), "bytes": size, "sha256": digest.hexdigest(),
-            }))
+            print(
+                json.dumps(
+                    {
+                        "path": str(destination),
+                        "bytes": size,
+                        "sha256": digest.hexdigest(),
+                    }
+                )
+            )
 
     try:
         asyncio.run(invoke())
@@ -343,9 +362,7 @@ def database_restore(
             options=[("grpc.max_send_message_length", 64 * 1024 * 1024)],
         ) as channel:
             stub = config_rpc.ConfigurationServiceStub(channel)
-            result = await stub.RestoreDatabase(
-                chunks(), timeout=180, metadata=_admin_metadata()
-            )
+            result = await stub.RestoreDatabase(chunks(), timeout=180, metadata=_admin_metadata())
             if not result.restored or result.schema_version != "1.0.0":
                 raise ValueError("Configuration did not confirm successful restore")
             _output(result)

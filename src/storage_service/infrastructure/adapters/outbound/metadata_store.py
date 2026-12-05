@@ -180,17 +180,12 @@ class MetadataStore:
                 {"wind_farm_id", "device_id", "device_config_id", "point_table_id"},
             ),
         ):
-            present = {
-                str(row[1]) for row in connection.execute(
-                    f"PRAGMA table_info({table})"
-                )
-            }
+            present = {str(row[1]) for row in connection.execute(f"PRAGMA table_info({table})")}
             if present != columns:
                 raise MetadataConflictError(
                     f"Storage {table} uses the retired YAML semantic schema; "
                     "explicit offline metadata migration is required"
                 )
-
 
     def _db(self) -> sqlite3.Connection:
         if self._connection is None:
@@ -558,7 +553,8 @@ class MetadataStore:
         """List immutable Farm/Device/semantic ID tuples for grouped history."""
         with self._mutex:
             return tuple(
-                tuple(row) for row in self._db().execute(
+                tuple(row)
+                for row in self._db().execute(
                     """SELECT wind_farm_id,device_id,device_config_id,point_table_id
                        FROM device_binding_pins
                        ORDER BY wind_farm_id,device_id,device_config_id"""

@@ -11,6 +11,7 @@ from core.configuration.semantic_identity import (
     point_table_identity,
 )
 from core.domain import (
+    BusinessPointId,
     ConnectionEndpoint,
     DataType,
     Device,
@@ -31,7 +32,8 @@ def _scalar(field: pb.ScalarField) -> str | int | float | bool:
     name = field.value.WhichOneof("kind")
     if name is None or name == "bytes_value":
         raise ValueError("unsupported or missing protocol scalar field")
-    return getattr(field.value, name)
+    value: str | int | float | bool = getattr(field.value, name)
+    return value
 
 
 def _points(table: pb.RuntimePointTable, selected_group: str) -> PointTable:
@@ -49,7 +51,7 @@ def _points(table: pb.RuntimePointTable, selected_group: str) -> PointTable:
             raise ValueError("point is missing source unit or quantity")
         points[entry.point_name] = Point(
             point_id=entry.point_name,
-            business_point_id=entry.business_point_name,
+            business_point_id=BusinessPointId(entry.business_point_name),
             source_unit=Unit(
                 unit_id=entry.raw_unit,
                 symbol=entry.raw_unit_symbol,
@@ -94,10 +96,7 @@ def collector_plan(response: pb.ServiceRuntimeConfigResponse) -> AcquisitionPlan
         if task.interval_ms <= 0:
             raise ValueError("Collector Task requires a positive interval")
         tasks[task.device_group].append(task)
-    parameters = {
-        field.column: _scalar(field)
-        for field in config.service_parameters.fields
-    }
+    parameters = {field.column: _scalar(field) for field in config.service_parameters.fields}
     devices: list[DevicePlan] = []
     for item in config.devices:
         if item.farm_id != config.farm.farm_id:
@@ -111,10 +110,7 @@ def collector_plan(response: pb.ServiceRuntimeConfigResponse) -> AcquisitionPlan
                 raise ValueError("Device model refers to an unknown PointTable")
             if item.protocol != point_table.protocol:
                 raise ValueError("Device and PointTable protocol mismatch")
-            options = {
-                field.column: _scalar(field)
-                for field in item.protocol_parameters
-            }
+            options = {field.column: _scalar(field) for field in item.protocol_parameters}
             device = Device(
                 device_id=DeviceId(item.device_id),
                 device_model_id=DeviceModelId(item.model_id),
@@ -129,23 +125,22 @@ def collector_plan(response: pb.ServiceRuntimeConfigResponse) -> AcquisitionPlan
                 and task.effective_enabled
                 and len(_points(point_table, task.point_group).points) != len(point_table.points)
             ):
-                raise ValueError(
-                    "Reliable wide rows require the complete physical PointTable"
-                )
+                raise ValueError("Reliable wide rows require the complete physical PointTable")
             devices.append(
                 DevicePlan(
                     device=device,
                     point_table=_points(point_table, task.point_group),
                     interval=task.interval_ms / 1000.0,
-                    desired_state=(
-                        "START" if task.effective_enabled and item.enabled else "STOP"
-                    ),
+                    desired_state=("START" if task.effective_enabled and item.enabled else "STOP"),
                     mode=(
-                        "listen" if item.protocol == "iec104"
-                        else "subscribe" if (
+                        "listen"
+                        if item.protocol == "iec104"
+                        else "subscribe"
+                        if (
                             item.protocol == "ads"
                             and options.get("notification_trigger") in {"cyclic", "on_change"}
-                        ) else "poll"
+                        )
+                        else "poll"
                     ),
                     device_type=item.device_type,
                     point_table_id=point_table_identity(point_table),
@@ -158,16 +153,13 @@ def collector_plan(response: pb.ServiceRuntimeConfigResponse) -> AcquisitionPlan
                     },
                 )
             )
-    reliable_active = [
-        plan for plan in devices if plan.desired_state == "START"
-    ]
+    reliable_active = [plan for plan in devices if plan.desired_state == "START"]
     if parameters["delivery_mode"] == "reliable":
         keys = [str(plan.device.device_id) for plan in reliable_active]
         if len(keys) != len(set(keys)):
             raise ValueError("Reliable Collector cannot split one Device across Tasks")
     if parameters["delivery_mode"] == "reliable" and any(
-        plan.mode != "poll" and plan.desired_state == "START"
-        for plan in devices
+        plan.mode != "poll" and plan.desired_state == "START" for plan in devices
     ):
         raise ValueError(
             "Reliable Collector requires synchronized polling; "

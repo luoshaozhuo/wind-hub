@@ -9,25 +9,47 @@ from configuration_service.server import (
     ConfigurationCommonService,
     ConfigurationRpcService,
 )
-from contracts import common_pb2, configuration_pb2, service_config_control_pb2
-from contracts import storage_service_pb2
+from contracts import common_pb2, configuration_pb2, service_config_control_pb2, storage_service_pb2
 
 pytestmark = pytest.mark.module
 
-CONFIGURATION_METHODS = frozenset({
-    "GetServiceRuntimeConfig", "GetResource", "ListResources",
-    "GetSourceResource", "ListSourceResources", "UpdateResources",
-    "GetDatabaseInfo", "CheckDatabase", "ExportDatabase", "RestoreDatabase",
-})
-COMMON_METHODS = frozenset({
-    "GetServiceInfo", "GetServiceStatus", "GetCapabilities",
-    "GetMetrics", "GetEvents", "Diagnose",
-})
-STORAGE_METHODS = frozenset({
-    "QuerySamples", "QueryAggregates", "CreateExport", "GetExportTask",
-    "CreateBackup", "GetBackupTask", "GetStorageStats",
-    "ListBlockedPartitions", "RetryBlockedPartition",
-})
+CONFIGURATION_METHODS = frozenset(
+    {
+        "GetServiceRuntimeConfig",
+        "GetResource",
+        "ListResources",
+        "GetSourceResource",
+        "ListSourceResources",
+        "UpdateResources",
+        "GetDatabaseInfo",
+        "CheckDatabase",
+        "ExportDatabase",
+        "RestoreDatabase",
+    }
+)
+COMMON_METHODS = frozenset(
+    {
+        "GetServiceInfo",
+        "GetServiceStatus",
+        "GetCapabilities",
+        "GetMetrics",
+        "GetEvents",
+        "Diagnose",
+    }
+)
+STORAGE_METHODS = frozenset(
+    {
+        "QuerySamples",
+        "QueryAggregates",
+        "CreateExport",
+        "GetExportTask",
+        "CreateBackup",
+        "GetBackupTask",
+        "GetStorageStats",
+        "ListBlockedPartitions",
+        "RetryBlockedPartition",
+    }
+)
 
 
 def _method_names(descriptor: FileDescriptor) -> frozenset[str]:
@@ -56,4 +78,3 @@ def test_configuration_servicers_implement_every_declared_method() -> None:
         assert name in vars(ConfigurationRpcService), name
     for name in COMMON_METHODS:
         assert name in vars(ConfigurationCommonService), name
-

@@ -32,7 +32,7 @@ from industrial_gateway.infrastructure.config.schema import (
 )
 
 
-def _fields(fields: object) -> dict[str, object]:
+def _fields(fields: object) -> dict[str, Any]:
     return {
         field.column: decode_scalar(field.value)
         for field in fields  # type: ignore[attr-defined]
@@ -128,27 +128,30 @@ def build_gateway_runtime(
         if table is None or table.protocol != device.protocol:
             raise ValueError("Gateway Device model PointTable mismatch")
         active = bool(
-            task.effective_enabled and device.enabled
-            and config.service.enabled and config.farm.enabled
+            task.effective_enabled
+            and device.enabled
+            and config.service.enabled
+            and config.farm.enabled
         )
         if active and device.protocol not in {"modbus", "iec104", "ads"}:
             raise ValueError(
-                f"Gateway Task {task.id} enables unimplemented "
-                f"{device.protocol} Server"
+                f"Gateway Task {task.id} enables unimplemented " f"{device.protocol} Server"
             )
         endpoint = (task.listen_host, task.listen_port)
         if active and endpoint in listeners:
             raise ValueError("duplicate active Gateway listen endpoint")
         listeners.add(endpoint)
         controls = _control(task)
-        server = ServerConfig.model_validate({
-            "server_id": task.id,
-            "device_id": task.device_id,
-            "listen_host": task.listen_host,
-            "listen_port": task.listen_port,
-            "desired_state": "START" if active else "STOP",
-            "control": controls,
-        })
+        server = ServerConfig.model_validate(
+            {
+                "server_id": task.id,
+                "device_id": task.device_id,
+                "listen_host": task.listen_host,
+                "listen_port": task.listen_port,
+                "desired_state": "START" if active else "STOP",
+                "control": controls,
+            }
+        )
         opts = _fields(device.protocol_parameters)
         word_order = opts.get("word_order") or "big_endian"
         slave_id = opts.get("slave_id")
@@ -181,12 +184,13 @@ def build_gateway_runtime(
             if type(slave_id) is not int or not 1 <= slave_id <= 247:
                 raise ValueError("Modbus Gateway Server requires valid Slave ID")
             RegisterMap(registers)
-        for mapping in server.control.mappings:
-            variable = variables.get(mapping.variable_id)
+        for control_mapping in server.control.mappings:
+            variable = variables.get(control_mapping.variable_id)
             if variable is None:
                 raise ValueError("Gateway control mapping refers to missing point")
             if device.protocol == "modbus" and variable.address.get("register_type") not in {
-                "coil", "holding"
+                "coil",
+                "holding",
             }:
                 raise ValueError("Gateway control target is not writable")
         servers[task.id] = ResolvedServer(

@@ -1,7 +1,10 @@
-"""Real DCEMS-issued Modbus control through Gateway2, Commander, its target Gateway Task and DG.
+"""Real DCEMS-issued Modbus control through Gateway1, Commander, its target Gateway Task and DG.
 
 No test client writes the industrial control register. The sole control source
-is the actual third-party DCEMS web/server application.
+is the actual third-party DCEMS web/server application. Per the frozen design
+the vendor control write enters on Gateway1 (plant control network); the
+request identity anchor is therefore the Gateway1 ingress event, never the
+Gateway2 execution-side event.
 """
 
 from __future__ import annotations
@@ -16,6 +19,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
+from uuid import uuid4
 
 import grpc
 import pytest
@@ -41,13 +45,20 @@ def _metadata(token_env: str) -> tuple[tuple[str, str], ...]:
     return (("authorization", f"Bearer {require_token(token_env)}"),)
 
 
-def _api(
-    url: str, path: str, *, token: str | None = None, body: object = None
-) -> dict:
-    assert url.startswith((
-        "http://127.0.0.1:", "http://localhost:",
-        "https://127.0.0.1:", "https://localhost:",
-    )), "DCEMS control API must be accessible only through isolated loopback"
+def _inject_env(generator_config: dict) -> str:
+    """Authorized model-input credential (variables_update), never the lifecycle one."""
+    return str(generator_config.get("inject_token_env") or generator_config["token_env"])
+
+
+def _api(url: str, path: str, *, token: str | None = None, body: object = None) -> dict:
+    assert url.startswith(
+        (
+            "http://127.0.0.1:",
+            "http://localhost:",
+            "https://127.0.0.1:",
+            "https://localhost:",
+        )
+    ), "DCEMS control API must be accessible only through isolated loopback"
     headers = {"Accept": "application/json"}
     if token:
         headers["token"] = token
@@ -87,14 +98,13 @@ def _events(config: dict, filter_text: str) -> list[common.Event]:
         rpc = common_rpc.CommonServiceStub(channel)
         result = rpc.GetEvents(
             common.GetEventsRequest(page_size=200, filter=filter_text),
-            metadata=_metadata(config["token_env"]), timeout=10,
+            metadata=_metadata(config["token_env"]),
+            timeout=10,
         )
     return list(result.events)
 
 
-def _request_id(
-    before: set[str], config: dict, *, issued_at: datetime
-) -> str:
+def _request_id(before: set[str], config: dict, *, issued_at: datetime) -> str:
     deadline = time.monotonic() + 35
     while time.monotonic() < deadline:
         for event in _events(config, "protocol write event"):
@@ -108,7 +118,7 @@ def _request_id(
                 assert request_id, "protocol write event lacks Commander request identity"
                 return request_id
         time.sleep(0.25)
-    raise AssertionError("real DCEMS Modbus command produced no Gateway2 industrial write event")
+    raise AssertionError("real DCEMS Modbus command produced no Gateway1 ingress write event")
 
 
 def _settled(config: dict, request_id: str) -> commander.GetRequestResultResponse:
@@ -118,7 +128,8 @@ def _settled(config: dict, request_id: str) -> commander.GetRequestResultRespons
         while time.monotonic() < deadline:
             result = rpc.GetRequestResult(
                 commander.GetRequestResultRequest(request_id=request_id),
-                metadata=_metadata(config["token_env"]), timeout=10,
+                metadata=_metadata(config["token_env"]),
+                timeout=10,
             )
             if result.state in {"SUCCEEDED", "FAILED", "UNKNOWN", "INTERRUPTED"}:
                 return result
@@ -137,9 +148,11 @@ def _await_applied(
     while time.monotonic() < deadline:
         last = stub.GetInputExecution(
             generator.GetInputExecutionRequest(
-                generation_id=generation_id, request_id=command_id,
+                generation_id=generation_id,
+                request_id=command_id,
             ),
-            metadata=_metadata(token_env), timeout=10,
+            metadata=_metadata(token_env),
+            timeout=10,
         )
         if last.state == "APPLIED":
             assert last.effective_step > 0
@@ -151,21 +164,62 @@ def _await_applied(
 
 @pytest.fixture
 def running_generation(live_e2e: dict) -> Iterator[str]:
-    """Start and stop only this test's actual physical generation."""
+    """Start and stop only this test's actual physical generation.
+
+    The operating mode is pre-set through the same authorized model-input
+    channel a commissioning engineer would use: the turbine model only
+    tracks an OEM power setpoint in constant-demand control mode, so the
+    fixture engages mode 1 before any DCEMS command is issued.
+    """
     config = live_e2e["generator"]
     with grpc.insecure_channel(config["endpoint"]) as channel:
         api = generator_rpc.DataGeneratorServiceStub(channel)
         started = api.StartGeneration(
             generator.StartGenerationRequest(scenario_id=config["scenario_id"]),
-            metadata=_metadata(config["token_env"]), timeout=20,
+            metadata=_metadata(config["token_env"]),
+            timeout=20,
         )
         assert started.accepted and started.generation_id, started
+        mode_request = str(uuid4())
+        accepted = api.UpdateVariables(
+            generator.UpdateVariablesRequest(
+                generation_id=started.generation_id,
+                device_id=config["device_id"],
+                request_id=mode_request,
+                values=[
+                    generator.VariableUpdate(
+                        point_id="control_mode",
+                        value=common.ScalarValue(sint64_value=1),
+                    )
+                ],
+            ),
+            metadata=_metadata(_inject_env(config)),
+            timeout=20,
+        )
+        assert accepted.accepted and accepted.request_id == mode_request, accepted
+        deadline = time.monotonic() + 25
+        while time.monotonic() < deadline:
+            execution = api.GetInputExecution(
+                generator.GetInputExecutionRequest(
+                    generation_id=started.generation_id,
+                    request_id=mode_request,
+                ),
+                metadata=_metadata(_inject_env(config)),
+                timeout=10,
+            )
+            if execution.state == "APPLIED":
+                assert execution.effective_step > 0
+                break
+            time.sleep(0.2)
+        else:
+            raise AssertionError("DG did not apply the turbine operating mode precondition")
         try:
             yield started.generation_id
         finally:
             stopped = api.StopGeneration(
                 generator.StopGenerationRequest(generation_id=started.generation_id),
-                metadata=_metadata(config["token_env"]), timeout=20,
+                metadata=_metadata(config["token_env"]),
+                timeout=20,
             )
             assert stopped.accepted, stopped
 
@@ -178,8 +232,8 @@ def test_real_dcems_command_produces_generator_execution_and_return_feedback(
     for key in ("gateway_g1", "gateway_g2", "commander", "generator"):
         docker_inspect(config[key]["container"], config["business_project"])
     docker_inspect(dcems["db_container"], dcems["compose_project"])
-    gateway2 = config["gateway_g2"]
-    before = {event.event_id for event in _events(gateway2, "protocol write event")}
+    ingress = config["gateway_g1"]
+    before = {event.event_id for event in _events(ingress, "protocol write event")}
     session = _login(dcems)
     command_value = float(dcems["command_value_kw"])
     issued_at = datetime.now(UTC)
@@ -190,12 +244,10 @@ def test_real_dcems_command_produces_generator_execution_and_return_feedback(
         os.environ[dcems["url_env"]],
         "/api/config/setParam",
         token=session,
-        body={"param": {
-            f"{dcems['device_id']}_{dcems['control_point']}": command_value
-        }},
+        body={"param": {f"{dcems['device_id']}_{dcems['control_point']}": command_value}},
     )
     assert result.get("code") == "200", "DCEMS rejected control input"
-    request_id = _request_id(before, gateway2, issued_at=issued_at)
+    request_id = _request_id(before, ingress, issued_at=issued_at)
     settled = _settled(config["commander"], request_id)
     assert settled.request_id == request_id
     assert settled.state == "SUCCEEDED" and settled.io_settled, settled
@@ -210,8 +262,10 @@ def test_real_dcems_command_produces_generator_execution_and_return_feedback(
         generator_api = generator_rpc.DataGeneratorServiceStub(channel)
         generation_id = running_generation
         execution = _await_applied(
-            generator_api, generation_id, command.command_id,
-            config["generator"]["token_env"],
+            generator_api,
+            generation_id,
+            command.command_id,
+            _inject_env(config["generator"]),
         )
     assert execution.state == "APPLIED" and execution.effective_step > 0, execution
 
@@ -220,16 +274,21 @@ def test_real_dcems_command_produces_generator_execution_and_return_feedback(
     deadline = time.monotonic() + 90
     feedback: list[dict] = []
     while time.monotonic() < deadline:
-        feedback = _dcems({
-            **dcems,
-            "sql": _sql(dcems["feedback_sql"]),
-        })
+        feedback = _dcems(
+            {
+                **dcems,
+                "sql": _sql(dcems["feedback_sql"]),
+            }
+        )
         candidates = [
-            item for item in feedback
+            item
+            for item in feedback
             if item["time"] >= issued_at
             and math.isclose(
-                item["value"], float(dcems["expected_feedback_w"]),
-                rel_tol=0.02, abs_tol=2000.0,
+                item["value"],
+                float(dcems["expected_feedback_w"]),
+                rel_tol=0.02,
+                abs_tol=2000.0,
             )
         ]
         if candidates:
@@ -239,23 +298,33 @@ def test_real_dcems_command_produces_generator_execution_and_return_feedback(
         pytest.fail("DCEMS did not independently reacquire physical-model feedback")
 
     (evidence_dir / "dcems-real-control.json").write_text(
-        json.dumps({
-            "source": "DCEMS actual /api/config/setParam",
-            "dcems_device_id": dcems["device_id"],
-            "control_point": dcems["control_point"],
-            "control_value_kw": command_value,
-            "gateway2_request_id": request_id,
-            "commander_command_id": command.command_id,
-            "commander_state": settled.state,
-            "commander_outcome": command.outcome,
-            "dg_generation_id": generation_id,
-            "dg_effective_step": execution.effective_step,
-            "feedback_count": len(feedback),
-            "feedback_after_issued": [
-                {"time": item["time"].isoformat(), "value": item["value"],
-                 "quality": item["quality"]}
-                for item in feedback if item["time"] >= issued_at
-            ],
-            "web_ack_as_execution_proof": False,
-        }, indent=2), encoding="utf-8",
+        json.dumps(
+            {
+                "source": "DCEMS actual /api/config/setParam",
+                "dcems_device_id": dcems["device_id"],
+                "control_point": dcems["control_point"],
+                "control_value_kw": command_value,
+                "control_entry_gateway": "gateway_g1",
+                "execution_gateway": "gateway_g2",
+                "gateway_request_id": request_id,
+                "commander_command_id": command.command_id,
+                "commander_state": settled.state,
+                "commander_outcome": command.outcome,
+                "dg_generation_id": generation_id,
+                "dg_effective_step": execution.effective_step,
+                "feedback_count": len(feedback),
+                "feedback_after_issued": [
+                    {
+                        "time": item["time"].isoformat(),
+                        "value": item["value"],
+                        "quality": item["quality"],
+                    }
+                    for item in feedback
+                    if item["time"] >= issued_at
+                ],
+                "web_ack_as_execution_proof": False,
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
     )

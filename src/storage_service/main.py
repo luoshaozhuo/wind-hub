@@ -12,11 +12,11 @@ from pathlib import Path
 
 import grpc
 
-from contracts import common_pb2_grpc, configuration_pb2 as config_pb
-from contracts import service_config_control_pb2_grpc, storage_service_pb2_grpc
+from contracts import common_pb2_grpc, service_config_control_pb2_grpc, storage_service_pb2_grpc
+from contracts import configuration_pb2 as config_pb
 from core.application.runtime_reload import (
     EffectiveConfiguration,
-    RestartRequired,
+    RestartRequiredError,
     RuntimeReloadManager,
 )
 from core.infrastructure.runtime_config import (
@@ -42,7 +42,6 @@ from storage_service.infrastructure.adapters.outbound.tdengine_backup import Nat
 from storage_service.infrastructure.schema_resolver import CurrentStorageResolver
 from storage_service.infrastructure.service import StorageCommonService
 
-
 _LOG = logging.getLogger(__name__)
 
 
@@ -59,11 +58,7 @@ def _reload_requires_restart(
         revision=plan.revision,
         config_hash=plan.config_hash,
     )
-    return (
-        candidate_config != config
-        or normalized != plan
-        or candidate_root != data_root
-    )
+    return candidate_config != config or normalized != plan or candidate_root != data_root
 
 
 async def serve() -> None:
@@ -88,6 +83,19 @@ async def serve() -> None:
         backend = TDengineBackend(config=config, metadata=metadata)
         await backend.open()
         try:
+
+            async def refresh_semantics() -> bool:
+                """缺当前语义绑定时仅执行正式原子 Reload，不绕过生效配置约束。"""
+                outcome = await manager.reload()
+                if outcome.result not in {"APPLIED", "UNCHANGED"}:
+                    _LOG.warning(
+                        "Storage semantic refresh rejected: result=%s details=%s",
+                        outcome.result,
+                        outcome.message,
+                    )
+                    return False
+                return True
+
             ingestion = WideIngestionService(
                 storage=backend,
                 resolver=resolver,
@@ -98,6 +106,7 @@ async def serve() -> None:
                 max_batch_rows=config.tdengine.ingestion.batch_max_rows,
                 max_batch_bytes=config.tdengine.ingestion.batch_max_bytes,
                 writer_count=config.tdengine.ingestion.writer_count,
+                refresh_semantics=refresh_semantics,
             )
             consumer = KafkaStorageConsumer(
                 configuration=config,
@@ -119,7 +128,8 @@ async def serve() -> None:
                 read_available=lambda: not consumer.recovering,
             )
             aggregate = WideAggregationService(
-                history=query, secret=secret,
+                history=query,
+                secret=secret,
                 max_page_size=config.query.max_page_size,
             )
             grouped = WideGroupedHistoryService(
@@ -135,7 +145,9 @@ async def serve() -> None:
                 metadata=metadata,
                 grouped_history=grouped,
                 backup=NativeTDengineBackup(
-                    config=config, metadata=metadata, archive=resolver.archive,
+                    config=config,
+                    metadata=metadata,
+                    archive=resolver.archive,
                 ),
             )
 
@@ -144,7 +156,7 @@ async def serve() -> None:
 
             async def prepare(candidate: CurrentRuntimeConfig) -> CurrentRuntimeConfig:
                 if _reload_requires_restart(candidate, config, plan, data_root):
-                    raise RestartRequired(
+                    raise RestartRequiredError(
                         "Storage consumer, TDengine, Farm, or service settings changed"
                     )
                 resolver.validate_current(
@@ -200,9 +212,7 @@ async def serve() -> None:
                     point_tables=resolver,
                     consumer=consumer,
                     cursor_secret=secret,
-                    config_status=lambda: (
-                        "RECOVERING" if consumer.recovering else "READY"
-                    ),
+                    config_status=lambda: ("RECOVERING" if consumer.recovering else "READY"),
                     metrics=metrics,
                 ),
                 server,
@@ -215,7 +225,11 @@ async def serve() -> None:
                 ServiceRuntimeControl(manager), server
             )
             host = config.grpc.listen_host
-            endpoint = f"[{host}]:{config.grpc.listen_port}" if ":" in host else f"{host}:{config.grpc.listen_port}"
+            endpoint = (
+                f"[{host}]:{config.grpc.listen_port}"
+                if ":" in host
+                else f"{host}:{config.grpc.listen_port}"
+            )
             if server.add_insecure_port(endpoint) == 0:
                 raise RuntimeError("Storage management gRPC bind failed")
             await consumer.start()
@@ -225,9 +239,7 @@ async def serve() -> None:
             try:
                 await server.start()
                 server_started = True
-                ingestion_task = asyncio.create_task(
-                    consumer.run(), name="storage-kafka-consumer"
-                )
+                ingestion_task = asyncio.create_task(consumer.run(), name="storage-kafka-consumer")
                 waiter = asyncio.create_task(stop.wait(), name="storage-stop")
                 completed, _ = await asyncio.wait(
                     {ingestion_task, waiter}, return_when=asyncio.FIRST_COMPLETED
@@ -252,9 +264,9 @@ async def serve() -> None:
                             asyncio.shield(ingestion_task),
                             timeout=config.kafka.shutdown_drain_timeout_ms / 1000,
                         )
-                    except TimeoutError:
+                    except TimeoutError as exc:
                         _LOG.error("Storage ingest drain exceeded deadline")
-                        raise RuntimeError("Storage unconfirmed write could not drain")
+                        raise RuntimeError("Storage unconfirmed write could not drain") from exc
                 else:
                     await consumer.stop()
                 await tasks.close()

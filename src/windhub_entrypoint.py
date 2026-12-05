@@ -30,13 +30,21 @@ def main() -> int:
     if target is None:
         raise SystemExit(f"unknown role: {role}")
     if role == "configuration":
-        if arguments[2:4] != ["--config", "/opt/wind-hub/deploy/configuration.yaml"] or len(arguments) != 4:
-            raise SystemExit("Configuration role requires explicit --config /opt/wind-hub/deploy/configuration.yaml")
+        if (
+            arguments[2:4] != ["--config", "/opt/wind-hub/deploy/configuration.yaml"]
+            or len(arguments) != 4
+        ):
+            raise SystemExit(
+                "Configuration role requires explicit --config "
+                "/opt/wind-hub/deploy/configuration.yaml"
+            )
         from configuration_service.main import main as run_configuration
 
         return run_configuration(arguments[2:])
     if len(arguments) != 2:
-        raise SystemExit("business role accepts only SERVICE_ID and CONFIGURATION_ENDPOINT environment")
+        raise SystemExit(
+            "business role accepts only SERVICE_ID and CONFIGURATION_ENDPOINT environment"
+        )
     if role == "collector":
         from collector.main import main as run
     elif role == "commander":

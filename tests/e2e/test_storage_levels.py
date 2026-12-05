@@ -16,9 +16,14 @@ from tests.e2e.reconcile import reconcile_persisted
 from tests.e2e.test_storage_operations import physical_history
 from tests.e2e.test_three_exit import _storage, _tdengine, _truth
 
+# physical_history 是跨模块 pytest fixture：导入即在本模块注册，供参数注入。
+__all__ = ["physical_history"]
+
 pytestmark = [
     pytest.mark.e2e,
-    pytest.mark.real_service, pytest.mark.docker, pytest.mark.slow,
+    pytest.mark.real_service,
+    pytest.mark.docker,
+    pytest.mark.slow,
 ]
 
 LEVELS = {
@@ -76,17 +81,14 @@ def test_source_identity_conversion_and_independent_tdengine_persistence(
             for item in original
         ]
         options = {
-            "max_time_error_seconds": float(
-                live_e2e["tolerance"]["storage_seconds"]
-            ),
+            "max_time_error_seconds": float(live_e2e["tolerance"]["storage_seconds"]),
             "relative_value_error": float(live_e2e["tolerance"]["value_relative"]),
         }
         formal = reconcile_persisted(canonical, samples, **options)
         independent = reconcile_persisted(canonical, sql_rows, **options)
-        if (
-            formal["coverage_fraction"] >= float(scenario["min_coverage"])
-            and independent["coverage_fraction"] >= float(scenario["min_coverage"])
-        ):
+        if formal["coverage_fraction"] >= float(scenario["min_coverage"]) and independent[
+            "coverage_fraction"
+        ] >= float(scenario["min_coverage"]):
             result = {
                 "level": level,
                 "generation_id": generation_id,
@@ -105,5 +107,6 @@ def test_source_identity_conversion_and_independent_tdengine_persistence(
         "identity/value/quality/timestamp mapping"
     )
     (evidence_dir / f"storage-{level.lower()}.json").write_text(
-        json.dumps(result, indent=2), encoding="utf-8",
+        json.dumps(result, indent=2),
+        encoding="utf-8",
     )

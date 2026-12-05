@@ -23,14 +23,8 @@ E2E_COVERAGE = {
     "E2E-10": "test_capacity.py",
 }
 CONTROL_COVERAGE = {
-    **{
-        f"CTRL-{i:02d}": "test_control_matrix.py"
-        for i in range(1, 7)
-    },
-    **{
-        f"CTRL-{i:02d}": "test_control_safety.py"
-        for i in range(7, 11)
-    },
+    **{f"CTRL-{i:02d}": "test_control_matrix.py" for i in range(1, 7)},
+    **{f"CTRL-{i:02d}": "test_control_safety.py" for i in range(7, 11)},
 }
 
 
@@ -49,9 +43,7 @@ def test_all_e2e_and_control_cases_have_real_test_entrypoints() -> None:
     for name, path in CONTROL_COVERAGE.items():
         assert (HERE / path).is_file(), name
         assert name in (
-            manifest["control_cases"]
-            if name <= "CTRL-06"
-            else manifest["control_safety"]
+            manifest["control_cases"] if name <= "CTRL-06" else manifest["control_safety"]
         )
 
 
@@ -71,16 +63,19 @@ def test_approved_faults_use_real_owner_isolation_and_current_contracts() -> Non
     manifest = _manifest()
     assert set(manifest["deployment_modes"]) == {"manual", "cli"}
     assert manifest["deployment_modes"]["cli"]["business_project"] == "windhub-business"
-    assert manifest["deployment_modes"]["manual"]["business_project"].startswith(
-        "windhub-d12-"
-    )
+    assert manifest["deployment_modes"]["manual"]["business_project"].startswith("windhub-d12-")
     assert set(manifest["capacity"]) == {"30", "100", "300"}
     assert set(manifest["storage_levels"]) == {"RAW", "PROTOCOL", "BUSINESS"}
     assert set(manifest["storage_quality_cases"]) == {
-        "BAD", "UNCERTAIN", "NOT_COLLECTED",
+        "BAD",
+        "UNCERTAIN",
+        "NOT_COLLECTED",
     }
     assert set(manifest["recovery"]["min_source_persisted_fraction"]) == {
-        "nats", "kafka", "redis", "tdengine",
+        "nats",
+        "kafka",
+        "redis",
+        "tdengine",
     }
     assert "run_id" in manifest and "source_sha" in manifest
     assert "first_party_image_id" in manifest and "vendor_image_id" in manifest
@@ -97,7 +92,11 @@ def test_control_matrix_requires_actual_agc_avc_and_frequency_phases() -> None:
         "CTRL-03": {"nominal_agc", "unreachable_target", "disabled_unit"},
         "CTRL-04": {"q_positive", "q_negative", "voltage_mode"},
         "CTRL-05": {
-            "deadband", "low_frequency", "high_frequency", "boundary", "recovery",
+            "deadband",
+            "low_frequency",
+            "high_frequency",
+            "boundary",
+            "recovery",
         },
         "CTRL-06": {"rising_rocof", "falling_rocof", "threshold", "recovery"},
     }

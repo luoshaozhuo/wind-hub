@@ -1,0 +1,5 @@
+blob sha256: 5e94c31e26a67cb65e1f5a4a3f0f0d73e394bc557318fbe751aef0695f642c99
+integrity: ('ok',)
+fk: []
+revision: [(1, 1)]
+Standard Seed verified: deploy/windhub_configuration.sqlite3

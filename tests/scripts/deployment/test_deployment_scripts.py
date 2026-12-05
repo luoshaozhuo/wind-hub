@@ -42,10 +42,18 @@ def test_release_inputs_match_shipped_compose_and_configuration() -> None:
         assert module._file_digest(path) == hashlib.sha256(path.read_bytes()).hexdigest()
 
     document = yaml.safe_load((DEPLOY / "compose.yaml").read_text(encoding="utf-8"))
-    assert {"configuration", "cli", "gateway-g1", "gateway-g2", "data-generator",
-            "commander", "storage", "sink", "collector-realtime", "collector-reliable"} <= set(
-        document["services"]
-    )
+    assert {
+        "configuration",
+        "cli",
+        "gateway-g1",
+        "gateway-g2",
+        "data-generator",
+        "commander",
+        "storage",
+        "sink",
+        "collector-realtime",
+        "collector-reliable",
+    } <= set(document["services"])
     assert "configuration" in document["services"]["configuration"]["profiles"]
     assert "management" in document["services"]["cli"]["profiles"]
 

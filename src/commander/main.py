@@ -11,22 +11,21 @@ from datetime import UTC, datetime
 
 import grpc
 
-from commander.infrastructure.runtime_config import commander_plan
-from commander.assembly import build_current_commander
-from commander.infrastructure.adapters.inbound.grpc.service import (
-    CommanderCommonService,
-    CommanderConfigControl,
-)
+from commander.assembly import build_commander
 from commander.infrastructure.adapters.inbound.grpc.server import (
     CommanderRpc,
     _Authorized,
 )
-from contracts import commander_pb2_grpc, common_pb2_grpc
+from commander.infrastructure.adapters.inbound.grpc.service import (
+    CommanderCommonService,
+    CommanderConfigControl,
+)
+from commander.infrastructure.runtime_config import commander_plan
+from contracts import commander_pb2_grpc, common_pb2_grpc, service_config_control_pb2_grpc
 from contracts import configuration_pb2 as config_pb
-from contracts import service_config_control_pb2_grpc
 from core.application.runtime_reload import (
     EffectiveConfiguration,
-    RestartRequired,
+    RestartRequiredError,
     RuntimeReloadManager,
 )
 from core.infrastructure.runtime_config import (
@@ -34,7 +33,6 @@ from core.infrastructure.runtime_config import (
     RuntimeBootstrap,
     get_runtime_config,
 )
-
 
 _LOG = logging.getLogger(__name__)
 
@@ -49,7 +47,8 @@ def _permissions() -> dict[str, tuple[str, frozenset[str]]]:
     for caller, reference, grants in roles:
         token = os.environ.get(reference, "")
         if (
-            len(token) < 32 or not token.isascii()
+            len(token) < 32
+            or not token.isascii()
             or any(not 33 <= ord(character) <= 126 for character in token)
         ):
             raise ValueError(f"Commander role Bearer token is missing: {reference}")
@@ -63,7 +62,7 @@ async def serve() -> None:
     bootstrap = RuntimeBootstrap.from_environment()
     initial = await get_runtime_config(bootstrap, config_pb.SERVICE_COMMANDER)
     plan = commander_plan(initial)
-    service, _typed_manager = build_current_commander(initial)
+    service, _typed_manager = build_commander(initial)
     permissions = _permissions()
 
     async def fetch() -> CurrentRuntimeConfig:
@@ -73,7 +72,7 @@ async def serve() -> None:
         commander_plan(source)
         # Existing authorized commands and journal are pinned to an exact
         # generation; no unproven partial control route updates are allowed.
-        raise RestartRequired(
+        raise RestartRequiredError(
             "Commander Task, protocol and command-route changes require restart"
         )
 
@@ -88,7 +87,9 @@ async def serve() -> None:
 
     manager: RuntimeReloadManager[object] = RuntimeReloadManager(
         EffectiveConfiguration(
-            source=initial, resource=plan, loaded_at=datetime.now(UTC),
+            source=initial,
+            resource=plan,
+            loaded_at=datetime.now(UTC),
         ),
         fetch=fetch,
         prepare=prepare,
@@ -100,9 +101,7 @@ async def serve() -> None:
     boundary = _Authorized(service, permissions)
     max_rpcs = int(dict(plan.settings)["max_active_rpcs"])
     server = grpc.aio.server(maximum_concurrent_rpcs=max_rpcs)
-    commander_pb2_grpc.add_CommanderServiceServicer_to_server(
-        CommanderRpc(boundary), server
-    )
+    commander_pb2_grpc.add_CommanderServiceServicer_to_server(CommanderRpc(boundary), server)
     common_pb2_grpc.add_CommonServiceServicer_to_server(
         CommanderCommonService(boundary, manager, bootstrap.service_id), server
     )

@@ -8,6 +8,7 @@ from typing import Any
 
 from data_generator.domain.model import GeneratorError, OutputMapping
 
+
 @dataclass(frozen=True, slots=True)
 class Scenario:
     scenario_id: str

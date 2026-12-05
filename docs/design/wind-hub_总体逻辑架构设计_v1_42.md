@@ -205,14 +205,17 @@ flowchart TB
   ST --> TD["TDengine"]
   DC -->|"控制写"| G1
   G1 --> CMD["Commander"]
-  CMD -->|"Fencing、批准执行"| EX["目标 Gateway Task"]
+  CMD -->|"仿真：Gateway G2"| EX["G2 → DG"]
   EX --> DG
-  DG -.->|"反馈经源采集及 Gateway1"| DC
+  CMD -->|"真实电厂：设备协议驱动"| PLC["真实 PLC"]
+  PLC -.->|"真实设备测量经源采集"| SRC
 ```
 
 <p class="figure-caption">图 4-1 统一采集、三出口和控制闭环</p>
 
-源 Gateway2 Task 与 Gateway1 输出 Task 是两套**逻辑隔离**的工业变量空间和协议任务。Gateway2 接设备现场网 `device_field`，Gateway1 接 DCEMS 所在 `plant_control`，二者均接管理 Bridge。Gateway1→DCEMS 是本系统外部工业交付目标；控制反向通过正式 Gateway/Commander/模型执行，禁止从 Commander 直接绕过受控 Gateway 路由。运行时由完整 Task、工业 IP/协议和现场 DCEMS 配置决定真实方向，不允许两个 Modbus Server 互相当作主动写客户端。
+源 Gateway2 Task 与 Gateway1 输出 Task 是两套**逻辑隔离**的工业变量空间和协议任务。Gateway2 接设备现场网 `device_field`，Gateway1 接 DCEMS 所在 `plant_control`，二者均接管理 Bridge。DCEMS 对外测量读取与 AGC/AVC/PFR 控制指令统一使用 Gateway G1 的固定 Modbus TCP 变量及寄存器契约，不再有独立的 DCEMS SCADA Redis 业务数据同步入口。G1 是唯一受控工业入口；控制由 Commander 授权、Fencing 并执行。本地仿真经 G2→Data Generator 执行，真实电厂由 Commander 的正式设备协议驱动直接写 PLC，不走 DG。不能以 G2 执行事件冒充 G1 入口证据，也不允许两个 Modbus Server 互相当作主动写客户端。
+
+DCEMS 首次从 `third_party/dc-ems/app/server/data.json` 初始化业务数据库，固定 `emsPoint`、`turbPoint` 与 `edgeaddrset` 变量契约，设备实例数和每台 G1 监听端口可调整；DCEMS 目标 hostname 固定为 `gateway-g1`。wind-hub 的 `deploy/windhub_configuration.sqlite3` 预置同一 Modbus PointSet/PointTable，风机数量变化只调整实例及其 Task 引用，不重新定义工业地址。修改模板不代表已有数据库自动被重写，已运行场站必须保护现有业务数据。
 
 Kafka 是 Storage 的可靠传输中间层，不是最终历史数据终点；TDengine 的真实物理落地和正式查询才完成历史出口。Redis 为独立最新值出口。三个末端共享一条真实 Generator/Collector/Sink 前置数据链，不得分段拼接模拟 E2E。
 
@@ -224,7 +227,7 @@ Configuration 使用 SQLite，唯一结构版本为 `meta_db_version.version = 1
 
 Farm、Service、Task 的 enabled 是**期望状态**；单 Farm Task 许可为三者合取，多 Farm Storage 使用 `serv_storage_farm`。启用状态不代表实际任务 READY；禁用 Farm 不能删除历史数据或丢失可靠消费确认责任。
 
-**运行配置与测试数据的复用**：`deploy/windhub_configuration.sqlite3` 是唯一可发行的标准配置种子。测试部署与生产部署使用各自独立的运行库副本和容器网络，不能共用活动数据库或相互更新；不再针对每个测试用例复制完整 `serv_*`、`task_*`、`meta_*`、`pt_*` 配置。通常复用一套 Service/Task 拓扑，允许按 Farm、Device Model、Device Instance ID 区分必要的测试设备及现场设备。测试工况选择由 pytest 参数/Fixture 管理，不成为第二套 Configuration 数据模型。设备、点表、Service、Task 等 ID 不以配置版本号作为身份的一部分；仅保留真正的数据库结构版本和业务语义版本字段。具体键、唯一性与命名约束见 Configuration Service 设计 v1_38。
+**运行配置与测试数据的复用**：`deploy/windhub_configuration.sqlite3` 是唯一可发行的标准配置种子。测试部署与生产部署使用各自独立的运行库副本和容器网络，不能共用活动数据库或相互更新；每轮容器化验收先确认专用测试 Docker Host 并清空其全部容器及测试持久化状态，再重新构建、初始化、部署与生成当前 SHA Manifest；不再针对每个测试用例复制完整 `serv_*`、`task_*`、`meta_*`、`pt_*` 配置。通常复用一套 Service/Task 拓扑，允许按 Farm、Device Model、Device Instance ID 区分必要的测试设备及现场设备。测试工况选择由 pytest 参数/Fixture 管理，不成为第二套 Configuration 数据模型。设备、点表、Service、Task 等 ID 不以配置版本号作为身份的一部分；仅保留真正的数据库结构版本和业务语义版本字段。具体键、唯一性与命名约束见 Configuration Service 设计 v1_38。
 
 **配置技术边界**：Configuration 及业务模块仅通过受约束 SQLite CRUD 与类型化 RuntimeConfig 协作；CLI 同时提供 Typer 单命令与交互模式，`help` 从相同命令树获取，不构建另一套命令执行器。统一 OCI 的服务进程装配入口属于独立组合根，而非 CLI 应用层，跨服务导入不进入核心业务包。具体运行模式见 CLI 设计 v1_68。
 
@@ -329,11 +332,11 @@ tests/
 
 每条证据至少记录设计与测试 ID、pytest nodeid、源 SHA、测试代码 SHA、镜像摘要、运行配置/种子哈希、环境依赖及版本、时间窗口、实际命令、预期/观测值、日志/抓包/数据库读回路径、状态与阻塞原因。真值与观测必须独立，三出口使用同一源 run_id 的可追踪激励。DCEMS 授权缺失时相关用例 BLOCKED，不能以协议模拟或 Redis/TDengine 成功替代。
 
-## 9.6 CI 选择、迁移及强制校验
+## 9.6 CI 选择与强制校验
 
 CI 首先完成测试收集和二维 marker 唯一性校验、nodeid 与设计矩阵互检、必测缺失检测；再按受影响模块选择 `unit/module` 和相关 `cross_module/e2e`，正式验收按批准的完整矩阵执行功能、性能、可靠性测试。辅助 marker 仅用于环境前置筛选，不改变必测分母。每轮输出机器可读测试清单、实际执行结果、未运行原因、设计覆盖与验收裁决。
 
-测试目录迁移必须在设计冻结后进行，旧路径 → 新路径建立逐文件映射，迁移前后对比 nodeid/参数化案例、用例 ID、断言、运行依赖和验收阈值；CI、GitHub Actions、pytest 注册、脚本引用、fixtures/support、文档引用同步更新。只有证明测试集合与业务断言不减少，才能删除旧目录与 marker。生产缺陷验收和测试架构迁移分别裁决，不允许用迁移调整既有 D10 判据。
+测试文件、公共接口或业务用例发生变更时，须核对前后 nodeid/参数化实例、用例 ID、断言、环境依赖和验收阈值，并同步更新 CI、GitHub Actions、pytest 注册、Fixture、support 与正式设计矩阵。任何目录调整不得减少测试覆盖，也不得更改既定完整 E2E 验收条件。
 
 
 ## 9.7 基于实测的性能与可靠性设计目标
@@ -346,45 +349,24 @@ CI 首先完成测试收集和二维 marker 唯一性校验、nodeid 与设计�
 
 对每条性能/可靠性测试分别输出 `MEASURED`（有效测量但尚无冻结性能目标）、`TARGET_PASS`、`TARGET_FAIL` 或 `INVALID_MEASUREMENT` 作为专项分析状态；原验收总账仍仅用 `PASS`、`FAIL`、`BLOCKED`、`NOT_RUN`、`NOT_APPLICABLE`，测量项目不能借由新增分析状态绕过原必测项目。D10 的原定 20 项分母和历史门禁保持不变。
 
-## 9.8 测试结构变更的实施准入
+## 9.8 测试结构与命名不变量
 
-在现有测试仍可执行时先冻结设计、记录全部历史文件与参数化 nodeid、旧 marker、Fixture、CI 引用和 GitHub Actions 引用，再逐模块迁移。自动校验任何文件丢失、参数化实例减少、必测项缺失、断言删减或 CI 路径失效都必须阻止合并。组织改造和生产缺陷修复分别提交、分别复测；仅设计完成并不代表测试代码迁移通过。
+测试必须按第 9.3 节的业务归属目录组织；跨模块与完整 E2E 仅分别存放在 `tests/cross_module/`、`tests/e2e/`。共享 Fixture 与工具分别存放在 `tests/fixtures/`、`tests/support/`；测试工具自身的测试存放在 `tests/scripts/`。各业务模块不得重建按阶段、日期、测试层级划分的历史目录，不得出现 `current_*`、`tests/src/`、`tests/deploy/`、`tests/tooling/` 或重复 `contract/`。
 
-## 9.9 当前测试树迁移归属和实施顺序
+每次新增、移动或删除测试，应同步调整所有相关 import、Fixture、pytest marker、用例矩阵、CI 选择器和 GitHub Actions 的引用。每个可收集测试实例必须且只能使用一个范围 marker 和一个目标 marker；真实依赖、Mock 与硬件约束使用独立辅助 marker，不能覆盖测试范围或目标。
 
-首次独立复测基线 `3aca8a28c` 的 Git 树包含 334 个 `tests/` 受管文件；R2 在不删除任何原文件的前提下新增 `tests/storage_service/config_factory.py`，现行至少 335 个。后续须每轮动态获取实际受管文件数，不得依靠历史常数判定迁移完整性。正式迁移先保留全部文件与参数化节点，再按下表逐文件归属；此处定义路径归属规则，不声称已完成迁移或逐节点测试覆盖验证。
+## 9.9 用例覆盖与自动门禁
 
-| 当前路径 | 目标目录/归属 | 必须同步检查 |
-|---|---|---|
-| `tests/current_configuration/` | `tests/configuration_service/` | SQLite Seed、gRPC、鉴权、Reload 的模块/跨模块归属 |
-| `tests/current_e2e/` | `tests/e2e/`、少量 `tests/cross_module/`、内部共享工具 `tests/support/` | 逐条确认真实源、三出口、控制、容量、恢复；保留全部 E2E/CTRL 场景 |
-| `tests/src/unit/test_contracts/` | `tests/contracts/` | 生成物与标量编解码，保留现有测试参数 |
-| `tests/src/unit/test_physical_models/` | `tests/data_generator/models/` | 风/光/储/电网模型及 Fixture |
-| `tests/src/component/` | 对应 `tests/collector/`、`tests/core/`、`tests/commander/` 等模块 | 按真实被测主体核对 |
-| `tests/src/integration/` | `tests/cross_module/` 或单模块协议功能目录 | 不依赖文件名推定测试范围 |
-| `tests/src/performance/`、`tests/src/reliability/` | 对应模块或 `tests/e2e/` 的性能、可靠性域 | 先核验真实执行路径与依赖规模，不将 Mock 标记 e2e |
-| `tests/src/system/st/` | `tests/cross_module/`、`tests/e2e/` 或对应模块 | 保留原场景 ID，核实各端口和真实终点 |
-| `tests/contract/` | `tests/contracts/` 或 `tests/e2e/deployment/` | 依据是否真实启动系统拆分 |
-| `tests/deploy/` | `tests/scripts/deployment/` 或 `tests/e2e/deployment/` | 静态 Compose 检查与实部署分离 |
-| `tests/tooling/`、`tests/benchmarks/` | `tests/scripts/ci/`、对应模块性能目录或 `tests/support/` | 可执行测试与非测试工具分别归属 |
-| `scripts/ads_symbol_export/tests/` | `tests/scripts/ads_symbol_export/` | 导入路径、测试 Fixture 与 CI 目标 |
-| 现有模块 `unit/`、`component/`、`integration/`、`system/` | 同一模块对应业务能力子目录 | 删除层级目录但保留范围 marker 与所有断言 |
-| `tests/fixtures/`、`tests/support/`、顶层 `tests/conftest.py` | 原有共享区，仅整理重复职责 | 不让辅助实现替代真实模块 |
+正式需求矩阵是必测用例分母的唯一依据。自动检查必须核验目录归属、旧目录及旧 import 零残留、pytest 全量收集、二维 marker 唯一性、设计 TC 与可执行 nodeid 的映射。发现用例失效、参数化实例减少、断言弱化或 CI 路径失效，应明确报告并阻止正式验收通过，不得删除用例或改为跳过以获得通过。
 
-迁移前通过 `pytest --collect-only` 冻结全部 nodeid 和参数化实例清单；无法收集的项目（包括缺失环境、测试导入错误及生产 API 契约漂移）均须逐文件单列报告并保留源文件。对导入失败先裁定测试过时还是生产契约缺陷：测试过时由独立测试侧按正式设计改写，生产缺陷由 ChatGPT 在生产分支修复；禁止恢复无使用者的旧 API 兼容层。完整迁移完成后复查 `pyproject.toml`、`scripts/ci_gate.py`、`scripts/ci_scope.py`、全部 GitHub Actions、测试相对导入、已有文档、专用测试执行器和独立复测入口，任何旧路径残留均须分类清零。禁止在测试设计未确认前对未标记测试一律自动赋予 e2e。
+完整 E2E 的所有实测证据必须对应同一候选源码、配置修订和独立部署环境。所有未执行或被环境阻断的必测项继续保留于原分母，以 `NOT_RUN`、`BLOCKED` 表示，不得用 Mock、离线契约检查或模拟输出替代真实链路验证。
 
 ## 9.10 部署源码目录边界
 
 仓库正式源码目录仅为根目录 `src/`；`deploy/` 保存 Dockerfile、Compose、Bootstrap、Seed、生成和发布辅助脚本，**不允许存在第二份 `deploy/src/` 生产源码树**。Docker 镜像必须从仓库根目录执行构建，使 Dockerfile 的 `COPY src ./src` 指向根目录源码；禁止从 `deploy/` 目录作为构建上下文导致源码复制、失联或打包混乱。检查发现 `deploy/src/` 时，应先确认其是否为未跟踪的本地副本、构建临时输出或其他用户文件；仅在确认冗余且已备份必要信息后从对应工作机删除，不得在 Git 无记录时声称已完成清理。
 
-## 9.11 设计独立复测准入与裁决
+## 9.11 设计和代码符合性准入
 
-完成正式文档修订后进入独立 **设计复测**：核验全仓库受管测试文件零丢失、13 份设计文档章节一致、全部模块设计用例 ID 不重复、原 D10 E2E/CTRL 二十项仍在必测分母、真实性和证据标准未降低、二维 marker 与冻结目录能够无歧义分配现有测试、已有 CI 脚本与 GitHub Actions 引用均有明确迁移策略。尚未实际迁移的路径只记录为计划，不误报已迁移。
+正式验收前检查总体设计、各模块设计、Contracts、SQLite Seed、Compose 配置及实际生产接口的一致性。生产设计或公共契约变化必须同步更新所有调用方、测试及文档引用；不恢复已退役接口，不保留未使用兼容层。审查结论和测试结论独立记录，未执行的静态检查、设计比对、测试收集或真实联测均不得宣称通过。
 
-独立复测报告分别裁决 `DESIGN_SPEC_VALID`（测试规范自洽）、`MIGRATION_READY`（每条源文件映射明确且执行门禁方案可行）、`D10_ACCEPTANCE`（原独立报告的实际测试结果）。第三项与前两项相互独立；设计复测通过不解除 DCEMS license、Storage 重 pin 或 Gateway 引用语义等 D10 阻塞。实际测试代码、CI 的变更应在设计复测通过后的专门实施轮执行。
-
-## 9.12 独立收集阻塞及迁移前置门禁
-
-2026-12-03 的独立设计复测在设计基线 `3aca8a28c` 上获得 1948 个可收集 pytest nodeid，同时有 9 个 ImportError 文件约 93 个静态测试实例未能收集（详见 `docs/audit/test_arch_design_retest_runs/01_collect_errors.txt`）。涉及 Collector 的 SharedConfigPaths、Core 的 RuntimeSettings、Storage 六个文件的 load_storage_config 旧 API 引用，以及 Data Generator 测试相对导入。**这些数量是历史观测，不是当前全量收集通过的证明**。
-
-迁移前必须由测试侧逐项按现行生产设计裁定并修复测试导入；对真正的生产 API 缺陷另行报告交由生产代码修复，禁止为了兼容旧测试恢复已退役 API。重新收集后归档所有 nodeid、参数化实例及原始文件 SHA，并建立 `UC → TC → pytest nodeid → 证据` 的精确关系。无可收集实现的设计 TC 必须明确记为 `MISSING`，不能以候选文件名代替实现；原 D10 分母不因缺口而缩减。
+完整全链路采用第 9.5 节的 `NO_MOCK_FULL_CHAIN` 判据，必须提供真实源、三出口、DCEMS 控制反馈、进程/镜像、配置及独立读回证据。缺失许可证或工业网络条件时记为 `BLOCKED`，既不能使用替身替代，也不能缩减正式验收分母。

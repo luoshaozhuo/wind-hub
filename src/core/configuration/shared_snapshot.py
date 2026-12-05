@@ -7,9 +7,17 @@ from dataclasses import dataclass
 from types import MappingProxyType
 
 from core.domain import (
-    BusinessPoint, BusinessPointId, DeviceGroup, DeviceGroupId,
-    DeviceModel, DeviceModelId, DeviceType, DeviceTypeId,
-    PointTable, PointTableId, Site,
+    BusinessPoint,
+    BusinessPointId,
+    DeviceGroup,
+    DeviceGroupId,
+    DeviceModel,
+    DeviceModelId,
+    DeviceType,
+    DeviceTypeId,
+    PointTable,
+    PointTableId,
+    Site,
 )
 from core.domain.unit import UnitCatalog
 
@@ -41,4 +49,3 @@ class SharedDomainSnapshot:
                 name,
                 MappingProxyType(dict(getattr(self, name))),
             )
-

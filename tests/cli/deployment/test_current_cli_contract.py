@@ -29,16 +29,11 @@ RUNNER = CliRunner()
         ("restart", "gateway-g2"),
     ],
 )
-def test_service_compose_rejects_nonbusiness_and_unsafe_actions(
-    action: str, service: str
-) -> None:
+def test_service_compose_rejects_nonbusiness_and_unsafe_actions(action: str, service: str) -> None:
     """A rejected command must fail before loading configs or invoking Docker."""
     result = RUNNER.invoke(app, ["service", "compose", action, service])
     assert result.exit_code != 0
-    assert (
-        "are allowed" in result.output
-        or "CLI-managed" in result.output
-    ), result.output
+    assert "are allowed" in result.output or "CLI-managed" in result.output, result.output
 
 
 def test_service_commands_expose_only_current_lifecycle() -> None:
@@ -85,6 +80,7 @@ def test_current_cli_bootstrap_rejects_symlink(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="symlink"):
         _bootstrap(link)
 
+
 @pytest.mark.parametrize(
     ("payload", "expected"),
     [(b"", "empty"), (b"not a SQLite file", "not a SQLite")],
@@ -97,8 +93,13 @@ def test_restore_rejects_invalid_backup_before_rpc(
     result = RUNNER.invoke(
         app,
         [
-            "config", "restore", "--source", str(source),
-            "--endpoint", "127.0.0.1:1", "--yes",
+            "config",
+            "restore",
+            "--source",
+            str(source),
+            "--endpoint",
+            "127.0.0.1:1",
+            "--yes",
         ],
     )
     assert result.exit_code != 0
@@ -119,25 +120,40 @@ def test_restore_rejects_symlink_backup_before_rpc(tmp_path: Path) -> None:
 
 
 def test_deploy_all_selects_only_services_present_in_compose(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from cli import main as cli_main
 
     compose = tmp_path / "compose.yaml"
     compose.write_text(
-        yaml.safe_dump({"services": {
-            "configuration": {}, "cli": {}, "collector-realtime": {}, "sink": {},
-        }}),
+        yaml.safe_dump(
+            {
+                "services": {
+                    "configuration": {},
+                    "cli": {},
+                    "collector-realtime": {},
+                    "sink": {},
+                }
+            }
+        ),
         encoding="utf-8",
     )
-    (tmp_path / ".env").write_text("WINDHUB_IMAGE=example@sha256:" + "a" * 64 + "\n", encoding="utf-8")
+    (tmp_path / ".env").write_text(
+        "WINDHUB_IMAGE=example@sha256:" + "a" * 64 + "\n", encoding="utf-8"
+    )
     bootstrap = tmp_path / "cli.yaml"
-    bootstrap.write_text(yaml.safe_dump({
-        "schema_version": "1.0.0",
-        "file_version": "1.0.0",
-        "configuration": {"endpoint": "configuration:50051"},
-        "docker": {"compose_file": str(compose), "project": "windhub-business"},
-    }), encoding="utf-8")
+    bootstrap.write_text(
+        yaml.safe_dump(
+            {
+                "schema_version": "1.0.0",
+                "file_version": "1.0.0",
+                "configuration": {"endpoint": "configuration:50051"},
+                "docker": {"compose_file": str(compose), "project": "windhub-business"},
+            }
+        ),
+        encoding="utf-8",
+    )
     recorded: list[list[str]] = []
 
     def capture(command: list[str]) -> None:
@@ -150,56 +166,78 @@ def test_deploy_all_selects_only_services_present_in_compose(
     assert len(recorded) == 2
     assert recorded[0][-2:] == ["config", "--quiet"]
     assert recorded[1][-5:] == [
-        "up", "-d", "--no-deps", "collector-realtime", "sink",
+        "up",
+        "-d",
+        "--no-deps",
+        "collector-realtime",
+        "sink",
     ]
     assert "configuration" not in recorded[1]
     assert "cli" not in recorded[1]
 
     recorded.clear()
     rejected = RUNNER.invoke(
-        app, ["deploy", "up", "gateway-g1", "--config", str(bootstrap)],
+        app,
+        ["deploy", "up", "gateway-g1", "--config", str(bootstrap)],
     )
     assert rejected.exit_code != 0
     assert not recorded
 
     denied = RUNNER.invoke(
-        app, ["deploy", "down", "--config", str(bootstrap)],
+        app,
+        ["deploy", "down", "--config", str(bootstrap)],
     )
     assert denied.exit_code != 0
     assert not recorded
 
     approved = RUNNER.invoke(
-        app, ["deploy", "down", "--yes", "--config", str(bootstrap)],
+        app,
+        ["deploy", "down", "--yes", "--config", str(bootstrap)],
     )
     assert approved.exit_code == 0, approved.output
     assert recorded[0][-1:] == ["down"]
 
 
 def test_deploy_plan_reports_only_business_services(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     import json
+
     from cli import main as cli_main
 
     compose_file = tmp_path / "compose.yaml"
     compose_file.write_text(
-        yaml.safe_dump({"services": {
-            "configuration": {}, "cli": {}, "sink": {}, "nats": {},
-        }}),
+        yaml.safe_dump(
+            {
+                "services": {
+                    "configuration": {},
+                    "cli": {},
+                    "sink": {},
+                    "nats": {},
+                }
+            }
+        ),
         encoding="utf-8",
     )
     (tmp_path / ".env").write_text("WINDHUB_IMAGE=example@sha256:" + "b" * 64 + "\n")
     bootstrap = tmp_path / "cli.yaml"
-    bootstrap.write_text(yaml.safe_dump({
-        "schema_version": "1.0.0",
-        "file_version": "1.0.0",
-        "configuration": {"endpoint": "configuration:50051"},
-        "docker": {"compose_file": str(compose_file), "project": "windhub-business"},
-    }), encoding="utf-8")
+    bootstrap.write_text(
+        yaml.safe_dump(
+            {
+                "schema_version": "1.0.0",
+                "file_version": "1.0.0",
+                "configuration": {"endpoint": "configuration:50051"},
+                "docker": {"compose_file": str(compose_file), "project": "windhub-business"},
+            }
+        ),
+        encoding="utf-8",
+    )
     result = RUNNER.invoke(app, ["deploy", "plan", "--config", str(bootstrap)])
     assert result.exit_code == 0, result.output
     assert json.loads(result.output) == {
-        "project": "windhub-business", "services": ["sink"],
+        "project": "windhub-business",
+        "services": ["sink"],
     }
     calls: list[list[str]] = []
     monkeypatch.setattr(cli_main, "_execute_compose", calls.append)
@@ -209,30 +247,44 @@ def test_deploy_plan_reports_only_business_services(
 
 
 def test_deploy_rejects_runtime_endpoint_drift_before_network(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     import json
     import subprocess
+
     from cli import main as cli_main
 
     compose_file = tmp_path / "compose.yaml"
     compose_file.write_text(
-        yaml.safe_dump({"services": {"sink": {}}}), encoding="utf-8",
+        yaml.safe_dump({"services": {"sink": {}}}),
+        encoding="utf-8",
     )
     (tmp_path / ".env").write_text("WINDHUB_IMAGE=test-image\n", encoding="utf-8")
     bootstrap = tmp_path / "cli.yaml"
-    bootstrap.write_text(yaml.safe_dump({
-        "schema_version": "1.0.0",
-        "file_version": "1.0.0",
-        "configuration": {"endpoint": "configuration:50051"},
-        "docker": {"compose_file": str(compose_file), "project": "windhub-business"},
-    }), encoding="utf-8")
+    bootstrap.write_text(
+        yaml.safe_dump(
+            {
+                "schema_version": "1.0.0",
+                "file_version": "1.0.0",
+                "configuration": {"endpoint": "configuration:50051"},
+                "docker": {"compose_file": str(compose_file), "project": "windhub-business"},
+            }
+        ),
+        encoding="utf-8",
+    )
 
     def fake_compose(*_args: object, **_kwargs: object) -> subprocess.CompletedProcess[str]:
-        payload = {"services": {"sink": {"environment": {
-            "SERVICE_ID": "sink-main",
-            "CONFIGURATION_ENDPOINT": "other-configuration:50051",
-        }}}}
+        payload = {
+            "services": {
+                "sink": {
+                    "environment": {
+                        "SERVICE_ID": "sink-main",
+                        "CONFIGURATION_ENDPOINT": "other-configuration:50051",
+                    }
+                }
+            }
+        }
         return subprocess.CompletedProcess([], 0, stdout=json.dumps(payload))
 
     monkeypatch.setattr(cli_main.subprocess, "run", fake_compose)
@@ -241,7 +293,8 @@ def test_deploy_rejects_runtime_endpoint_drift_before_network(
 
 
 def test_deploy_refuses_loopback_only_grpc_listener(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     import json
     import subprocess
@@ -254,21 +307,34 @@ def test_deploy_refuses_loopback_only_grpc_listener(
 
     compose_file = tmp_path / "compose.yaml"
     compose_file.write_text(
-        yaml.safe_dump({"services": {"sink": {}}}), encoding="utf-8",
+        yaml.safe_dump({"services": {"sink": {}}}),
+        encoding="utf-8",
     )
     (tmp_path / ".env").write_text("WINDHUB_IMAGE=test-image\n", encoding="utf-8")
     bootstrap = tmp_path / "cli.yaml"
-    bootstrap.write_text(yaml.safe_dump({
-        "schema_version": "1.0.0", "file_version": "1.0.0",
-        "configuration": {"endpoint": "configuration:50051"},
-        "docker": {"compose_file": str(compose_file), "project": "windhub-business"},
-    }), encoding="utf-8")
+    bootstrap.write_text(
+        yaml.safe_dump(
+            {
+                "schema_version": "1.0.0",
+                "file_version": "1.0.0",
+                "configuration": {"endpoint": "configuration:50051"},
+                "docker": {"compose_file": str(compose_file), "project": "windhub-business"},
+            }
+        ),
+        encoding="utf-8",
+    )
 
     def fake_compose(*_args: object, **_kwargs: object) -> subprocess.CompletedProcess[str]:
-        payload = {"services": {"sink": {"environment": {
-            "SERVICE_ID": "sink-main",
-            "CONFIGURATION_ENDPOINT": "configuration:50051",
-        }}}}
+        payload = {
+            "services": {
+                "sink": {
+                    "environment": {
+                        "SERVICE_ID": "sink-main",
+                        "CONFIGURATION_ENDPOINT": "configuration:50051",
+                    }
+                }
+            }
+        }
         return subprocess.CompletedProcess([], 0, stdout=json.dumps(payload))
 
     class Channel:
@@ -286,10 +352,13 @@ def test_deploy_refuses_loopback_only_grpc_listener(
             return SimpleNamespace(ready=True)
 
         def GetServiceRuntimeConfig(
-            self, _request: object, **_kwargs: object,
+            self,
+            _request: object,
+            **_kwargs: object,
         ) -> config_pb.ServiceRuntimeConfigResponse:
             response = config_pb.ServiceRuntimeConfigResponse(
-                service_type=config_pb.SERVICE_SINK, service_id="sink-main",
+                service_type=config_pb.SERVICE_SINK,
+                service_id="sink-main",
             )
             response.sink.service.bind_host = "127.0.0.1"
             return response
@@ -309,11 +378,17 @@ def _gateway_compose_scaffold(tmp_path: Path) -> Path:
     )
     (tmp_path / ".env").write_text("WINDHUB_IMAGE=test-image\n", encoding="utf-8")
     bootstrap = tmp_path / "cli.yaml"
-    bootstrap.write_text(yaml.safe_dump({
-        "schema_version": "1.0.0", "file_version": "1.0.0",
-        "configuration": {"endpoint": "configuration:50051"},
-        "docker": {"compose_file": str(compose_file), "project": "windhub-business"},
-    }), encoding="utf-8")
+    bootstrap.write_text(
+        yaml.safe_dump(
+            {
+                "schema_version": "1.0.0",
+                "file_version": "1.0.0",
+                "configuration": {"endpoint": "configuration:50051"},
+                "docker": {"compose_file": str(compose_file), "project": "windhub-business"},
+            }
+        ),
+        encoding="utf-8",
+    )
     return bootstrap
 
 
@@ -343,7 +418,9 @@ def _wire_gateway_fakes(
 
     def fake_compose(*_args: object, **_kwargs: object) -> subprocess.CompletedProcess[str]:
         return subprocess.CompletedProcess(
-            [], 0, stdout=json.dumps({"services": services_payload}),
+            [],
+            0,
+            stdout=json.dumps({"services": services_payload}),
         )
 
     class Channel:
@@ -361,11 +438,14 @@ def _wire_gateway_fakes(
             return SimpleNamespace(ready=True)
 
         def GetServiceRuntimeConfig(
-            self, request: object, **_kwargs: object,
+            self,
+            request: object,
+            **_kwargs: object,
         ) -> config_pb.ServiceRuntimeConfigResponse:
             service_id = request.service_id
             response = config_pb.ServiceRuntimeConfigResponse(
-                service_type=config_pb.SERVICE_GATEWAY, service_id=service_id,
+                service_type=config_pb.SERVICE_GATEWAY,
+                service_id=service_id,
             )
             bind = bind_by_service[service_id]
             response.gateway.service.bind_host = bind
@@ -381,7 +461,8 @@ def _wire_gateway_fakes(
 
 
 def test_deploy_rejects_duplicate_gateway_service_ids(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     import typer
 
@@ -398,7 +479,8 @@ def test_deploy_rejects_duplicate_gateway_service_ids(
 
 
 def test_deploy_rejects_gateway_role_crossed_industrial_networks(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     import typer
 
@@ -407,11 +489,14 @@ def test_deploy_rejects_gateway_role_crossed_industrial_networks(
     bootstrap = _gateway_compose_scaffold(tmp_path)
     payload = {
         "gateway-g1": _gateway_identity(
-            "gateway-g1", "gw-g1-main",
+            "gateway-g1",
+            "gw-g1-main",
             {"plant_control": {"ipv4_address": "10.64.0.10"}, "device_field": {}},
         ),
         "gateway-g2": _gateway_identity(
-            "gateway-g2", "gw-g2-main", {"device_field": {"ipv4_address": "10.64.0.20"}},
+            "gateway-g2",
+            "gw-g2-main",
+            {"device_field": {"ipv4_address": "10.64.0.20"}},
         ),
     }
     _wire_gateway_fakes(monkeypatch, payload, {"gw-g1-main": "10.64.0.10"})
@@ -420,7 +505,8 @@ def test_deploy_rejects_gateway_role_crossed_industrial_networks(
 
 
 def test_deploy_rejects_gateway_missing_role_industrial_network(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     import typer
 
@@ -429,7 +515,9 @@ def test_deploy_rejects_gateway_missing_role_industrial_network(
     bootstrap = _gateway_compose_scaffold(tmp_path)
     payload = {
         "gateway-g1": _gateway_identity(
-            "gateway-g1", "gw-g1-main", {"plant_control": {"ipv4_address": "10.64.0.10"}},
+            "gateway-g1",
+            "gw-g1-main",
+            {"plant_control": {"ipv4_address": "10.64.0.10"}},
         ),
         "gateway-g2": _gateway_identity("gateway-g2", "gw-g2-main", {"device_field": {}}),
     }
@@ -439,20 +527,27 @@ def test_deploy_rejects_gateway_missing_role_industrial_network(
 
 
 def test_deploy_accepts_distinct_gateway_roles_with_role_industrial_bindings(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from cli import main as cli_main
 
     bootstrap = _gateway_compose_scaffold(tmp_path)
     payload = {
         "gateway-g1": _gateway_identity(
-            "gateway-g1", "gw-g1-main", {"plant_control": {"ipv4_address": "10.64.0.10"}},
+            "gateway-g1",
+            "gw-g1-main",
+            {"plant_control": {"ipv4_address": "10.64.0.10"}},
         ),
         "gateway-g2": _gateway_identity(
-            "gateway-g2", "gw-g2-main", {"device_field": {"ipv4_address": "10.64.0.20"}},
+            "gateway-g2",
+            "gw-g2-main",
+            {"device_field": {"ipv4_address": "10.64.0.20"}},
         ),
     }
     _wire_gateway_fakes(
-        monkeypatch, payload, {"gw-g1-main": "10.64.0.10", "gw-g2-main": "10.64.0.20"},
+        monkeypatch,
+        payload,
+        {"gw-g1-main": "10.64.0.10", "gw-g2-main": "10.64.0.20"},
     )
     cli_main._configuration_ready(bootstrap, ["gateway-g1", "gateway-g2"])

@@ -227,4 +227,3 @@ class StorageConfig(_StrictModel):
         if self.export.root == self.backup.root:
             raise ValueError("export and backup roots must not be identical")
         return self
-

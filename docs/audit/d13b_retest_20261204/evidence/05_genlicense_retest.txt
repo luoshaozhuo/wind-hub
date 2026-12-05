@@ -1,0 +1,17 @@
+=== gen-license.sh retest (embedded fixed key) ===
+  [PASS] default 20y within 60s window
+  [PASS] protocol: source|expiry format
+  [PASS] explicit years=5
+  [PASS] explicit years=1
+  [PASS] explicit years=100
+  [PASS] usage example (stdin machine-code) works
+  [FAIL] no java invocation
+  [PASS] no external PEM env dependency
+  [PASS] reject invalid base64
+  [PASS] reject wrong product
+  [PASS] reject years=0
+  [PASS] reject years=101
+  [PASS] stdout is license only (no key material)
+  [PASS] stderr free of key material
+  [PASS] checkLisence-equivalent structure
+OVERALL: FAIL

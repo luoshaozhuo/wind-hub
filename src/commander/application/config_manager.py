@@ -37,9 +37,7 @@ def build_commander_snapshot(source: CurrentRuntimeConfig) -> SharedDomainSnapsh
         revision=source.config_hash,
         devices_source=dto.devices,
         point_tables_source=dto.point_tables,
-        enabled_ids=frozenset(
-            task.device_id for task in dto.tasks if task.effective_enabled
-        ),
+        enabled_ids=frozenset(task.device_id for task in dto.tasks if task.effective_enabled),
     )
 
 
@@ -101,7 +99,8 @@ class CurrentCommanderConfigManager:
         model = self.snapshot.device_models[device.device_model_id]
         point = self.snapshot.point_tables[model.point_table_id].points.get(spec.point_id)
         if point is None or point.access not in {
-            PointAccess.WRITE, PointAccess.READ_WRITE,
+            PointAccess.WRITE,
+            PointAccess.READ_WRITE,
         }:
             return False
         business = self.snapshot.business_points[point.business_point_id]
@@ -121,7 +120,8 @@ class CurrentCommanderConfigManager:
         typed = business.coerce(spec.value)
         value: Any = typed
         if (
-            isinstance(typed, int | float) and not isinstance(typed, bool)
+            isinstance(typed, int | float)
+            and not isinstance(typed, bool)
             and business.standard_unit != point.source_unit
         ):
             if isinstance(typed, int) and abs(typed) > 2**53:

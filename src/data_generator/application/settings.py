@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -38,6 +39,9 @@ def _scenario(
     definitions = model_parameters.get("models", raw.get("models", {}))
     if not isinstance(definitions, dict):
         raise GeneratorError("model_parameters.models must be an object")
+    point_models = model_parameters.get("point_models", {})
+    if not isinstance(point_models, dict):
+        raise GeneratorError("model_parameters.point_models must be a mapping")
     devices: list[str] = []
     points: dict[tuple[str, str], dict[str, Any]] = {}
     bindings: dict[str, dict[str, Any]] = {}
@@ -60,7 +64,8 @@ def _scenario(
                 raise GeneratorError("Scenario Device model_ref is invalid")
             definition = definitions[reference]
             if not isinstance(definition, dict) or definition.get("kind") not in {
-                "physical", "random"
+                "physical",
+                "random",
             }:
                 raise GeneratorError("Scenario model must declare physical or random kind")
             models[reference] = definition
@@ -68,7 +73,7 @@ def _scenario(
             raise GeneratorError("simulation Device must have an explicit model_ref")
         selected = item.get("points")
         if selected is None:
-            selected = [{"point_id":name} for name in table.points]
+            selected = [{"point_id": name} for name in table.points]
         if not isinstance(selected, list) or not selected:
             raise GeneratorError("Scenario Device selected points must be a nonempty list")
         for point_config in selected:
@@ -81,11 +86,34 @@ def _scenario(
             if key in points:
                 raise GeneratorError("duplicate Scenario Device/Point")
             point = table.points[point_id]
+            template = point_models.get(point_id, {})
+            if not isinstance(template, dict):
+                raise GeneratorError("invalid per-point physical model binding")
+            name = point_config.get("variable_id") or template.get("variable_id") or point_id
+            if not isinstance(name, str) or not name:
+                raise GeneratorError("physical output variable_id must be nonempty")
             metadata: dict[str, Any] = {
                 "data_type": shared.business_points[point.business_point_id].data_type.value,
-                # 点名与物理模型输出键的桥接：未显式绑定时点名即模型输出键。
-                "variable_id": str(point_config.get("variable_id") or point_id),
+                "variable_id": name,
             }
+            derived = template.get("derived")
+            if derived is not None:
+                if definition is None or definition["kind"] != "physical":
+                    raise GeneratorError("derived telemetry requires a physical model")
+                if not isinstance(derived, dict) or set(derived) != {
+                    "gain", "offset", "amplitude", "period_seconds", "phase"
+                }:
+                    raise GeneratorError("invalid derived physical sensor declaration")
+                if any(
+                    type(value) not in (int, float) or not math.isfinite(float(value))
+                    for value in derived.values()
+                ):
+                    raise GeneratorError("derived physical sensor coefficients must be finite")
+                if derived["period_seconds"] <= 0 or derived["amplitude"] < 0:
+                    raise GeneratorError("invalid derived sensor modulation")
+                if metadata["data_type"] not in {"float32", "float64"}:
+                    raise GeneratorError("derived physical sensor must have float output")
+                metadata["derived"] = dict(derived)
             if definition is not None and definition["kind"] == "random":
                 rule = definition.get("rules", {}).get(point_id)
                 if not isinstance(rule, dict):
@@ -101,6 +129,10 @@ def _scenario(
         devices.append(device_id)
     if not points:
         raise GeneratorError("Scenario has no configured Device points")
+    # Per-point templates must bind a real PointTable member of this scenario.
+    selected_point_ids = {point_id for _device_id, point_id in points}
+    if set(point_models) - selected_point_ids:
+        raise GeneratorError("point_models defines points absent from the active scenario")
 
     gateways: dict[str, str] = {}
     mappings: list[OutputMapping] = []
@@ -110,6 +142,8 @@ def _scenario(
             raise GeneratorError("invalid Scenario Gateway route")
         gateway_id = route.get("gateway_id")
         source_device = route.get("device_id")
+        if not isinstance(gateway_id, str) or not isinstance(source_device, str):
+            raise GeneratorError("invalid Scenario Gateway route identity")
         gateway = routes.get(gateway_id)
         if gateway is None or not gateway.effective_enabled:
             raise GeneratorError("Gateway route is unknown or disabled")
@@ -121,19 +155,24 @@ def _scenario(
         if route.get("endpoint") not in (None, endpoint):
             raise GeneratorError("Gateway endpoint conflicts with Configuration")
         gateways[gateway_id] = endpoint
+        mapping_policy = route.get("variable_mapping_policy", "device_point")
+        if mapping_policy not in {"device_point", "point_name"}:
+            raise GeneratorError("unknown Gateway variable naming policy")
         variable_map = route.get("variable_mapping", {})
         if not isinstance(variable_map, dict):
             raise GeneratorError("Gateway variable_mapping must be an object")
-        selected = {
-            point for device, point in points if device == source_device
-        }
+        selected = {point for device, point in points if device == source_device}
         if set(variable_map) - selected:
             raise GeneratorError("Gateway maps a point not present in Scenario")
         for point_id in sorted(selected):
-            explicit = variable_map.get(point_id, f"{source_device}.{point_id}")
+            default_name = (
+                point_id if mapping_policy == "point_name" else f"{source_device}.{point_id}"
+            )
+            explicit = variable_map.get(point_id, default_name)
             names = [explicit] if isinstance(explicit, str) else explicit
             if (
-                not isinstance(names, list) or not names
+                not isinstance(names, list)
+                or not names
                 or any(not isinstance(name, str) or not name.strip() for name in names)
             ):
                 raise GeneratorError("Gateway variable mapping is invalid")
@@ -214,7 +253,8 @@ def generator_settings(
             shared=shared,
             routes=routes,
         )
-        for entry in plan.scenarios if entry.enabled
+        for entry in plan.scenarios
+        if entry.enabled
     }
     recording_directory = Path(plan.settings["recording_directory"])
     if not recording_directory.is_absolute():

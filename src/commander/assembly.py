@@ -25,24 +25,22 @@ def _required(values: dict[str, Any], name: str, expected: type) -> Any:
     return value
 
 
-def build_current_commander(
+def build_commander(
     source: CurrentRuntimeConfig,
 ) -> tuple[CommanderService, CurrentCommanderConfigManager]:
-    """Preserve CommandControl, queued execution, SQLite and audit outbox."""
+    """Assemble Commander execution, persistence and audit from typed configuration."""
     plan = commander_plan(source)
     dto = source.config.commander
-    params = {
-        item.column: decode_scalar(item.value)
-        for item in dto.service_parameters.fields
-    }
+    params = {item.column: decode_scalar(item.value) for item in dto.service_parameters.fields}
     raw_servers = _required(params, "audit_nats_servers", str)
     try:
         nats_servers = json.loads(raw_servers)
     except json.JSONDecodeError as exc:
         raise ValueError("invalid Commander NATS server list") from exc
-    if not isinstance(nats_servers, list) or not nats_servers or any(
-        not isinstance(item, str) or not item.startswith("nats://")
-        for item in nats_servers
+    if (
+        not isinstance(nats_servers, list)
+        or not nats_servers
+        or any(not isinstance(item, str) or not item.startswith("nats://") for item in nats_servers)
     ):
         raise ValueError("Commander audit NATS endpoints must be explicit")
     sqlite_path = Path(_required(params, "sqlite_path", str))
@@ -54,7 +52,8 @@ def build_current_commander(
             endpoint=route.gateway_endpoint,
             token_env="WIND_HUB_GATEWAY_COMMANDER_TOKEN",
         )
-        for route in plan.routes if route.enabled
+        for route in plan.routes
+        if route.enabled
     }
     settings = ServiceSettings(
         queue_timeout=_required(params, "queue_default_ms", int) / 1000,

@@ -23,8 +23,10 @@ from tests.e2e.conftest import docker_inspect, require_token
 from tests.e2e.test_three_exit import _matching, _storage, _truth
 
 pytestmark = [
-    pytest.mark.e2e, pytest.mark.real_service,
-    pytest.mark.docker, pytest.mark.slow,
+    pytest.mark.e2e,
+    pytest.mark.real_service,
+    pytest.mark.docker,
+    pytest.mark.slow,
 ]
 
 
@@ -48,7 +50,8 @@ def physical_history(live_e2e: dict[str, Any]) -> Iterator[tuple[str, datetime]]
         started_at = datetime.now(UTC)
         started = generator.StartGeneration(
             dg.StartGenerationRequest(scenario_id=config["scenario_id"]),
-            metadata=_metadata(config["token_env"]), timeout=15,
+            metadata=_metadata(config["token_env"]),
+            timeout=15,
         )
         assert started.accepted and started.generation_id
         try:
@@ -60,10 +63,15 @@ def physical_history(live_e2e: dict[str, Any]) -> Iterator[tuple[str, datetime]]
                     started_at - timedelta(seconds=3),
                     started_at + timedelta(minutes=3),
                 )
-                if source and observed and _matching(
-                    source, observed,
-                    seconds=float(live_e2e["tolerance"]["seconds"]),
-                    relative=float(live_e2e["tolerance"]["value_relative"]),
+                if (
+                    source
+                    and observed
+                    and _matching(
+                        source,
+                        observed,
+                        seconds=float(live_e2e["tolerance"]["seconds"]),
+                        relative=float(live_e2e["tolerance"]["value_relative"]),
+                    )
                 ):
                     break
                 time.sleep(1)
@@ -73,7 +81,8 @@ def physical_history(live_e2e: dict[str, Any]) -> Iterator[tuple[str, datetime]]
         finally:
             stopped = generator.StopGeneration(
                 dg.StopGenerationRequest(generation_id=started.generation_id),
-                metadata=_metadata(config["token_env"]), timeout=15,
+                metadata=_metadata(config["token_env"]),
+                timeout=15,
             )
             assert stopped.accepted
 
@@ -94,7 +103,9 @@ def test_all_four_storage_aggregates_match_real_persisted_samples(
         end_time=_timestamp(since + timedelta(minutes=3)),
     )
     persisted = _storage(
-        config, since - timedelta(seconds=2), since + timedelta(minutes=3),
+        config,
+        since - timedelta(seconds=2),
+        since + timedelta(minutes=3),
     )
     assert persisted
     operations = {
@@ -114,11 +125,13 @@ def test_all_four_storage_aggregates_match_real_persisted_samples(
                     window_ms=60000,
                     page_size=200,
                 ),
-                metadata=_metadata(config["token_env"]), timeout=30,
+                metadata=_metadata(config["token_env"]),
+                timeout=30,
             )
             assert reply.complete and not reply.next_page_token
             matched = [
-                item for item in reply.items
+                item
+                for item in reply.items
                 if item.device_id == config["device_id"]
                 and item.column.point_id == config["point_id"]
             ]
@@ -130,8 +143,7 @@ def test_all_four_storage_aggregates_match_real_persisted_samples(
                 window_end = item.window_end.ToDatetime(tzinfo=UTC)
                 assert window_end > window_start
                 expected = [
-                    row["value"] for row in persisted
-                    if window_start <= row["time"] < window_end
+                    row["value"] for row in persisted if window_start <= row["time"] < window_end
                 ]
                 assert expected, f"{name}: aggregate has no independently read samples"
                 kind = item.result.WhichOneof("value")
@@ -142,48 +154,51 @@ def test_all_four_storage_aggregates_match_real_persisted_samples(
                 if name == "COUNT":
                     assert int(actual) == len(expected)
                 elif name == "MIN":
-                    assert math.isclose(
-                        float(actual), min(expected), rel_tol=1e-6, abs_tol=1e-6
-                    )
+                    assert math.isclose(float(actual), min(expected), rel_tol=1e-6, abs_tol=1e-6)
                 elif name == "MAX":
-                    assert math.isclose(
-                        float(actual), max(expected), rel_tol=1e-6, abs_tol=1e-6
-                    )
+                    assert math.isclose(float(actual), max(expected), rel_tol=1e-6, abs_tol=1e-6)
                 else:
                     reference = sum(expected) / len(expected)
-                    assert math.isclose(
-                        float(actual), reference, rel_tol=1e-6, abs_tol=1e-6
-                    )
-                rows.append({
-                    "window_start": window_start.isoformat(),
-                    "window_end": window_end.isoformat(),
-                    "count": len(expected),
-                    "good_count": item.good_count,
-                    "result_kind": kind,
-                    "actual": str(actual),
-                })
+                    assert math.isclose(float(actual), reference, rel_tol=1e-6, abs_tol=1e-6)
+                rows.append(
+                    {
+                        "window_start": window_start.isoformat(),
+                        "window_end": window_end.isoformat(),
+                        "count": len(expected),
+                        "good_count": item.good_count,
+                        "result_kind": kind,
+                        "actual": str(actual),
+                    }
+                )
             evidence[name] = rows
     (evidence_dir / "storage-aggregates.json").write_text(
-        json.dumps({
-            "generation_id": generation_id,
-            "persisted_sample_count": len(persisted),
-            "aggregations": evidence,
-        }, indent=2), encoding="utf-8",
+        json.dumps(
+            {
+                "generation_id": generation_id,
+                "persisted_sample_count": len(persisted),
+                "aggregations": evidence,
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
     )
 
 
 def _terminal_export(
     rpc: storage_rpc.StorageServiceStub,
-    task_id: str, metadata: tuple[tuple[str, str], ...],
+    task_id: str,
+    metadata: tuple[tuple[str, str], ...],
 ) -> storage.StorageTask:
     deadline = time.monotonic() + 120
     while time.monotonic() < deadline:
         task = rpc.GetExportTask(
             storage.GetStorageTaskRequest(task_id=task_id),
-            metadata=metadata, timeout=15,
+            metadata=metadata,
+            timeout=15,
         )
         if task.state in {
-            storage.STORAGE_TASK_STATE_SUCCEEDED, storage.STORAGE_TASK_STATE_FAILED,
+            storage.STORAGE_TASK_STATE_SUCCEEDED,
+            storage.STORAGE_TASK_STATE_FAILED,
             storage.STORAGE_TASK_STATE_INTERRUPTED,
         }:
             return task
@@ -214,7 +229,8 @@ def test_storage_export_has_real_completed_artifact(
                 ),
                 export_format="csv",
             ),
-            metadata=metadata, timeout=15,
+            metadata=metadata,
+            timeout=15,
         )
         assert created.task_id
         task = _terminal_export(rpc, created.task_id, metadata)
@@ -222,19 +238,24 @@ def test_storage_export_has_real_completed_artifact(
     assert task.size_bytes > 0 and task.sha256 and task.artifact_path
     assert task.integrity_verified, task
     (evidence_dir / "storage-export.json").write_text(
-        json.dumps({
-            "generation_id": generation_id,
-            "task_id": task.task_id,
-            "size_bytes": task.size_bytes,
-            "sha256": task.sha256,
-            "artifact_path": task.artifact_path,
-            "integrity_verified": task.integrity_verified,
-        }, indent=2), encoding="utf-8",
+        json.dumps(
+            {
+                "generation_id": generation_id,
+                "task_id": task.task_id,
+                "size_bytes": task.size_bytes,
+                "sha256": task.sha256,
+                "artifact_path": task.artifact_path,
+                "integrity_verified": task.integrity_verified,
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
     )
 
 
 def test_storage_backup_enforces_actual_enabled_contract(
-    live_e2e: dict[str, Any], evidence_dir: Path,
+    live_e2e: dict[str, Any],
+    evidence_dir: Path,
 ) -> None:
     config = live_e2e["storage"]
     metadata = _metadata(config.get("backup_token_env", config["token_env"]))
@@ -259,7 +280,8 @@ def test_storage_backup_enforces_actual_enabled_contract(
         while time.monotonic() < deadline:
             task = rpc.GetBackupTask(
                 storage.GetStorageTaskRequest(task_id=created.task_id),
-                metadata=metadata, timeout=20,
+                metadata=metadata,
+                timeout=20,
             )
             if task.state in {
                 storage.STORAGE_TASK_STATE_SUCCEEDED,
@@ -272,13 +294,16 @@ def test_storage_backup_enforces_actual_enabled_contract(
         assert task.integrity_verified and task.artifact_path
         assert task.size_bytes > 0 and len(task.sha256) == 64
         (evidence_dir / "storage-backup.json").write_text(
-            json.dumps({
-                "task_id": task.task_id,
-                "state": "SUCCEEDED",
-                "artifact": task.artifact_path,
-                "size_bytes": task.size_bytes,
-                "sha256": task.sha256,
-                "integrity_verified": True,
-            }, indent=2),
+            json.dumps(
+                {
+                    "task_id": task.task_id,
+                    "state": "SUCCEEDED",
+                    "artifact": task.artifact_path,
+                    "size_bytes": task.size_bytes,
+                    "sha256": task.sha256,
+                    "integrity_verified": True,
+                },
+                indent=2,
+            ),
             encoding="utf-8",
         )

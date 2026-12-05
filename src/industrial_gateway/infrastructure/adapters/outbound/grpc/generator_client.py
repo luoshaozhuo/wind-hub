@@ -11,12 +11,11 @@ import os
 
 import grpc
 
-from core.infrastructure.service_endpoint import validate_service_endpoint
-
 from contracts import common_pb2 as common
 from contracts import data_generator_pb2 as dg
 from contracts import data_generator_pb2_grpc as dg_rpc
 from contracts.scalar_codec import encode_scalar
+from core.infrastructure.service_endpoint import validate_service_endpoint
 from industrial_gateway.application.ports.simulation import SimulationInputReceipt
 from industrial_gateway.application.variable_store import Scalar
 

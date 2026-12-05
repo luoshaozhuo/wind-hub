@@ -100,9 +100,7 @@ def test_snapshot_contract_retired_from_common() -> None:
     file_proto.ParseFromString(common_pb2.DESCRIPTOR.serialized_pb)
     status_proto = next(m for m in file_proto.message_type if m.name == "GetServiceStatusResponse")
     reserved_numbers = {
-        number
-        for r in status_proto.reserved_range
-        for number in range(r.start, r.end)
+        number for r in status_proto.reserved_range for number in range(r.start, r.end)
     }
     assert {4, 5} <= reserved_numbers, "退役字段编号 4/5 必须保持 reserved"
     methods = set(common_pb2.DESCRIPTOR.services_by_name["CommonService"].methods_by_name)

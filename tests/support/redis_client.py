@@ -100,3 +100,14 @@ class RedisTestClient:
         reply = await self._request("GET", key)
         assert reply is None or isinstance(reply, str)
         return reply
+
+    async def pttl(self, key: str) -> int:
+        """剩余生存时间毫秒；-2 代表不存在，-1 代表无过期。"""
+        reply = await self._request("PTTL", key)
+        assert isinstance(reply, int)
+        return reply
+
+    async def delete(self, key: str) -> int:
+        reply = await self._request("DEL", key)
+        assert isinstance(reply, int)
+        return reply

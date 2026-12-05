@@ -12,12 +12,11 @@ from typing import Any
 
 import grpc
 
-from contracts import common_pb2_grpc, data_generator_pb2_grpc
+from contracts import common_pb2_grpc, data_generator_pb2_grpc, service_config_control_pb2_grpc
 from contracts import configuration_pb2 as config_pb
-from contracts import service_config_control_pb2_grpc
 from core.application.runtime_reload import (
     EffectiveConfiguration,
-    RestartRequired,
+    RestartRequiredError,
     RuntimeReloadManager,
 )
 from core.infrastructure.runtime_config import (
@@ -26,23 +25,22 @@ from core.infrastructure.runtime_config import (
     get_runtime_config,
 )
 from core.infrastructure.runtime_control import ServiceRuntimeControl
-from data_generator.application.settings import generator_settings
 from data_generator.application.runtime import Runtime
-from data_generator.infrastructure.runtime_config import (
-    generator_plan,
-    generator_shared_domain,
-)
-from data_generator.infrastructure.adapters.inbound.service import (
-    GeneratorCommonService,
-)
+from data_generator.application.settings import generator_settings
 from data_generator.infrastructure.adapters.inbound.grpc_auth import (
     GeneratorAuthorization,
 )
 from data_generator.infrastructure.adapters.inbound.server import DataGeneratorService
+from data_generator.infrastructure.adapters.inbound.service import (
+    GeneratorCommonService,
+)
 from data_generator.infrastructure.adapters.outbound.csv_history import CsvHistoryReader
 from data_generator.infrastructure.adapters.outbound.gateway import GatewayWriter
 from data_generator.infrastructure.adapters.outbound.recording import JsonlRecordWriter
-
+from data_generator.infrastructure.runtime_config import (
+    generator_plan,
+    generator_shared_domain,
+)
 
 _LOG = logging.getLogger(__name__)
 
@@ -65,7 +63,8 @@ def _roles() -> dict[str, tuple[str, frozenset[str]]]:
     for name, env, grants in roles:
         value = os.environ.get(env, "")
         if (
-            len(value) < 32 or not value.isascii()
+            len(value) < 32
+            or not value.isascii()
             or any(not 33 <= ord(character) <= 126 for character in value)
         ):
             raise ValueError(f"Data Generator caller role {name} requires a Bearer token")
@@ -77,9 +76,7 @@ def _roles() -> dict[str, tuple[str, frozenset[str]]]:
 
 async def serve() -> None:
     bootstrap = RuntimeBootstrap.from_environment()
-    initial = await get_runtime_config(
-        bootstrap, config_pb.SERVICE_DATA_GENERATOR
-    )
+    initial = await get_runtime_config(bootstrap, config_pb.SERVICE_DATA_GENERATOR)
     plan = generator_plan(initial)
     settings = generator_settings(plan, generator_shared_domain(initial, plan))
     credentials = _roles()
@@ -99,20 +96,14 @@ async def serve() -> None:
     )
 
     async def fetch() -> CurrentRuntimeConfig:
-        return await get_runtime_config(
-            bootstrap, config_pb.SERVICE_DATA_GENERATOR
-        )
+        return await get_runtime_config(bootstrap, config_pb.SERVICE_DATA_GENERATOR)
 
     async def prepare(candidate: CurrentRuntimeConfig) -> Any:
         candidate_plan = generator_plan(candidate)
-        generator_settings(
-            candidate_plan, generator_shared_domain(candidate, candidate_plan)
-        )
+        generator_settings(candidate_plan, generator_shared_domain(candidate, candidate_plan))
         # A model owns long-lived integration state, deterministic PRNG state
         # and pending authorized input. Never replace a running generation.
-        raise RestartRequired(
-            "Generator scenario/model changes require safe process restart"
-        )
+        raise RestartRequiredError("Generator scenario/model changes require safe process restart")
 
     async def activate(_candidate: Any) -> None:
         raise AssertionError("live physical-engine replacement is disabled")

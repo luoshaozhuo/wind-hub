@@ -4,21 +4,26 @@ from __future__ import annotations
 
 import hmac
 import sqlite3
-from threading import RLock
-from datetime import datetime, timezone
-from functools import wraps
-from contextlib import closing
 from collections.abc import Callable, Iterator
-from typing import Any, TypeVar
+from contextlib import closing
+from datetime import UTC, datetime
+from functools import wraps
 from pathlib import Path
+from threading import RLock
+from typing import Any, TypeVar
 
 import grpc
 from google.protobuf.timestamp_pb2 import Timestamp
 
-from configuration_service.sqlite_repository import ConfigurationReader
+from configuration_service.backup import (
+    DatabaseTransfer,
+    _check_db,
+    _required_tables,
+    _required_views,
+)
+from configuration_service.mutations import ConfigurationWriter, RevisionConflictError
 from configuration_service.resources import ResourceReader
-from configuration_service.mutations import ConfigurationWriter, RevisionConflict
-from configuration_service.backup import DatabaseTransfer, _required_tables, _required_views, _check_db
+from configuration_service.sqlite_repository import ConfigurationReader
 from contracts import common_pb2 as common
 from contracts import common_pb2_grpc as common_rpc
 from contracts import configuration_pb2 as config
@@ -27,11 +32,14 @@ from contracts import configuration_pb2_grpc as config_rpc
 
 def _now() -> Timestamp:
     value = Timestamp()
-    value.FromDatetime(datetime.now(timezone.utc))
+    value.FromDatetime(datetime.now(UTC))
     return value
 
 
-def _serialized(method: Callable) -> Callable:
+_T = TypeVar("_T")
+
+
+def _serialized(method: Callable[..., Any]) -> Callable[..., Any]:
     @wraps(method)
     def invoke(self: Any, *args: object, **kwargs: object) -> object:
         with self._lock:
@@ -55,12 +63,13 @@ class ConfigurationRpcService(config_rpc.ConfigurationServiceServicer):
     def _require_admin(self, context: grpc.ServicerContext) -> None:
         """Authorize Configuration management RPCs; runtime DTO reads stay available."""
         values = [
-            item.value for item in context.invocation_metadata()
-            if item.key.lower() == "authorization"
+            value for key, value in context.invocation_metadata() if key.lower() == "authorization"
         ]
         expected = f"Bearer {self._admin_token}"
-        if len(values) != 1 or not isinstance(values[0], str) or not hmac.compare_digest(
-            values[0], expected
+        if (
+            len(values) != 1
+            or not isinstance(values[0], str)
+            or not hmac.compare_digest(values[0], expected)
         ):
             context.abort(
                 grpc.StatusCode.UNAUTHENTICATED,
@@ -71,7 +80,8 @@ class ConfigurationRpcService(config_rpc.ConfigurationServiceServicer):
         self, request: config.GetServiceRuntimeConfigRequest, context: grpc.ServicerContext
     ) -> config.ServiceRuntimeConfigResponse:
         if (
-            request.service_type not in {
+            request.service_type
+            not in {
                 config.SERVICE_COLLECTOR,
                 config.SERVICE_SINK,
                 config.SERVICE_STORAGE,
@@ -93,7 +103,7 @@ class ConfigurationRpcService(config_rpc.ConfigurationServiceServicer):
             context.abort(grpc.StatusCode.UNAVAILABLE, f"Configuration database unavailable: {exc}")
         raise AssertionError("unreachable")
 
-    def _query(self, operation: Callable[[], Any], context: grpc.ServicerContext) -> Any:
+    def _query(self, operation: Callable[[], _T], context: grpc.ServicerContext) -> _T:
         try:
             with self._lock:
                 return operation()
@@ -136,7 +146,7 @@ class ConfigurationRpcService(config_rpc.ConfigurationServiceServicer):
         try:
             with self._lock:
                 return self._writer.update(request)
-        except RevisionConflict as exc:
+        except RevisionConflictError as exc:
             context.abort(grpc.StatusCode.ABORTED, str(exc))
         except PermissionError as exc:
             context.abort(grpc.StatusCode.PERMISSION_DENIED, str(exc))
@@ -152,7 +162,7 @@ class ConfigurationRpcService(config_rpc.ConfigurationServiceServicer):
 
     def ExportDatabase(
         self, request: common.Empty, context: grpc.ServicerContext
-    ) -> object:
+    ) -> Iterator[config.DatabaseChunk]:
         self._require_admin(context)
         try:
             yield from self._transfer.export()
@@ -180,9 +190,9 @@ class ConfigurationRpcService(config_rpc.ConfigurationServiceServicer):
         self, request: common.Empty, context: grpc.ServicerContext
     ) -> config.DatabaseInfo:
         try:
-            with closing(sqlite3.connect(
-                f"file:{self._database.resolve()}?mode=ro", uri=True
-            )) as db:
+            with closing(
+                sqlite3.connect(f"file:{self._database.resolve()}?mode=ro", uri=True)
+            ) as db:
                 version = db.execute("SELECT version FROM meta_db_version").fetchone()
                 revision = db.execute(
                     "SELECT revision FROM meta_config_revision WHERE singleton=1"
@@ -204,9 +214,9 @@ class ConfigurationRpcService(config_rpc.ConfigurationServiceServicer):
         self, request: common.Empty, context: grpc.ServicerContext
     ) -> config.DatabaseCheckResult:
         try:
-            with closing(sqlite3.connect(
-                f"file:{self._database.resolve()}?mode=ro", uri=True
-            )) as db:
+            with closing(
+                sqlite3.connect(f"file:{self._database.resolve()}?mode=ro", uri=True)
+            ) as db:
                 db.execute("PRAGMA foreign_keys=ON")
                 integrity = [row[0] for row in db.execute("PRAGMA integrity_check")]
                 foreign_keys = list(db.execute("PRAGMA foreign_key_check"))
@@ -216,12 +226,11 @@ class ConfigurationRpcService(config_rpc.ConfigurationServiceServicer):
                     for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")
                 }
                 existing_views = {
-                    row[0]
-                    for row in db.execute("SELECT name FROM sqlite_master WHERE type='view'")
+                    row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='view'")
                 }
         except sqlite3.Error as exc:
             context.abort(grpc.StatusCode.UNAVAILABLE, str(exc))
-            raise AssertionError("unreachable")
+            raise AssertionError("unreachable") from exc
         required = _required_tables()
         missing = required - existing_tables
         missing_views = _required_views() - existing_views
@@ -272,9 +281,9 @@ class ConfigurationCommonService(common_rpc.CommonServiceServicer):
     ) -> common.GetServiceStatusResponse:
         try:
             _check_db(self._database)
-            with closing(sqlite3.connect(
-                f"file:{self._database.resolve()}?mode=ro", uri=True
-            )) as db:
+            with closing(
+                sqlite3.connect(f"file:{self._database.resolve()}?mode=ro", uri=True)
+            ) as db:
                 result = db.execute(
                     "SELECT revision FROM meta_config_revision WHERE singleton=1"
                 ).fetchone()
@@ -300,22 +309,27 @@ class ConfigurationCommonService(common_rpc.CommonServiceServicer):
     ) -> common.GetMetricsResponse:
         observed = _now()
         try:
-            with closing(sqlite3.connect(
-                f"file:{self._database.resolve()}?mode=ro", uri=True
-            )) as db:
+            with closing(
+                sqlite3.connect(f"file:{self._database.resolve()}?mode=ro", uri=True)
+            ) as db:
                 row = db.execute(
                     "SELECT revision FROM meta_config_revision WHERE singleton=1"
                 ).fetchone()
             if row is None:
                 raise ValueError("Configuration revision is missing")
-            return common.GetMetricsResponse(metrics=[
-                common.Metric(name="configuration.revision", value=float(row[0]), sampled_at=observed),
-                common.Metric(
-                    name="configuration.database_bytes",
-                    value=float(self._database.stat().st_size),
-                    unit="bytes", sampled_at=observed,
-                ),
-            ])
+            return common.GetMetricsResponse(
+                metrics=[
+                    common.Metric(
+                        name="configuration.revision", value=float(row[0]), sampled_at=observed
+                    ),
+                    common.Metric(
+                        name="configuration.database_bytes",
+                        value=float(self._database.stat().st_size),
+                        unit="bytes",
+                        sampled_at=observed,
+                    ),
+                ]
+            )
         except (OSError, sqlite3.Error, ValueError) as exc:
             context.abort(grpc.StatusCode.UNAVAILABLE, str(exc))
         raise AssertionError("unreachable")
@@ -336,16 +350,25 @@ class ConfigurationCommonService(common_rpc.CommonServiceServicer):
         except (ValueError, OSError, sqlite3.Error) as exc:
             return common.DiagnoseResponse(
                 overall_status="FAILED",
-                stages=[common.DiagnosticStage(
-                    stage="SQLITE_CONFIGURATION", status="FAIL",
-                    error_code="SQLITE_INVALID", message=str(exc), observed_at=_now(),
-                )],
+                stages=[
+                    common.DiagnosticStage(
+                        stage="SQLITE_CONFIGURATION",
+                        status="FAIL",
+                        error_code="SQLITE_INVALID",
+                        message=str(exc),
+                        observed_at=_now(),
+                    )
+                ],
             )
         return common.DiagnoseResponse(
             overall_status="READY",
-            stages=[common.DiagnosticStage(
-                stage="SQLITE_CONFIGURATION", status="PASS", observed_at=_now(),
-            )],
+            stages=[
+                common.DiagnosticStage(
+                    stage="SQLITE_CONFIGURATION",
+                    status="PASS",
+                    observed_at=_now(),
+                )
+            ],
         )
 
     def GetCapabilities(
@@ -353,10 +376,21 @@ class ConfigurationCommonService(common_rpc.CommonServiceServicer):
     ) -> common.GetCapabilitiesResponse:
         return common.GetCapabilitiesResponse(
             rpc_names=[
-                "GetServiceRuntimeConfig", "GetDatabaseInfo", "CheckDatabase",
-                "GetResource", "ListResources", "GetSourceResource", "ListSourceResources",
-                "UpdateResources", "ExportDatabase", "RestoreDatabase",
-                "GetServiceInfo", "GetServiceStatus", "GetCapabilities",
-                "GetMetrics", "GetEvents", "Diagnose",
+                "GetServiceRuntimeConfig",
+                "GetDatabaseInfo",
+                "CheckDatabase",
+                "GetResource",
+                "ListResources",
+                "GetSourceResource",
+                "ListSourceResources",
+                "UpdateResources",
+                "ExportDatabase",
+                "RestoreDatabase",
+                "GetServiceInfo",
+                "GetServiceStatus",
+                "GetCapabilities",
+                "GetMetrics",
+                "GetEvents",
+                "Diagnose",
             ]
         )

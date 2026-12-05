@@ -413,17 +413,17 @@ D10 独立验收基于 `docs/audit/d10_independent_acceptance_20261202.md` 与�
 
 | 设计 UC | TC | 现有静态测试函数候选 | 范围/目标 | 关键验收 |
 |---|---|---|---|---|
-| E2E-UC-001 | E2E-TC-001-09 | `tests/current_e2e/test_storage_levels.py::test_source_identity_conversion_and_independent_tdengine_persistence` | `e2e/functional` | raw/protocol/business 三层身份与实际物理持久化一致 |
-| E2E-UC-001 | E2E-TC-001-10 | `tests/current_e2e/test_storage_operations.py::test_all_four_storage_aggregates_match_real_persisted_samples` | `e2e/functional` | 四种聚合对真实样本可核验 |
-| E2E-UC-001 | E2E-TC-001-12 | `tests/current_e2e/test_storage_operations.py::test_storage_export_has_real_completed_artifact` | `e2e/functional` | 实际导出工件完整 |
-| E2E-UC-001 | E2E-TC-001-13 | `tests/current_e2e/test_storage_operations.py::test_storage_backup_enforces_actual_enabled_contract` | `e2e/functional` | 备份能力与当前启用配置一致 |
-| E2E-UC-005 | E2E-TC-005-03 | `tests/current_e2e/test_storage_quality.py::test_real_protocol_failure_produces_correct_persisted_quality` | `e2e/reliability` | 真实协议故障质量传递至 TDengine |
-| E2E-UC-005 | E2E-TC-005-04 | `tests/current_e2e/test_business_fault.py::test_real_business_outage_does_not_make_stale_three_exit_data_new` | `e2e/reliability` | 故障期间不得将过期三出口数据伪装新值 |
-| E2E-UC-002 | E2E-TC-002-11 | `tests/current_e2e/test_dcems_control.py::test_real_dcems_command_produces_generator_execution_and_return_feedback` | `e2e/functional` | Vendor 命令到物理 DG 反馈全链 |
-| E2E-UC-005 | E2E-TC-005-05 | `tests/current_e2e/test_recovery.py::test_configuration_disconnect_and_recovery_is_independent` | `e2e/reliability` | Configuration 断联不伪装业务 READY |
-| E2E-UC-005 | E2E-TC-005-06 | `tests/current_e2e/test_recovery.py::test_infrastructure_fault_is_confined_and_recoverable` | `e2e/reliability` | NATS/Kafka/Redis/TDengine 各独立故障分支 |
-| E2E-UC-001 | E2E-TC-001-11 | `tests/current_e2e/test_reconcile_unit.py::test_identical_truth_and_rows_have_full_coverage` 等 | `unit/functional` | 只验证独立对账算法，不能替代实系统运行 |
-| E2E-UC-003 | E2E-TC-003-03 | `tests/current_e2e/test_d10_matrix_contract.py::test_all_e2e_and_control_cases_have_real_test_entrypoints` 等 | `unit/functional` | 仅校验矩阵完整性和禁止假 PASS |
+| E2E-UC-001 | E2E-TC-001-09 | `tests/e2e/test_storage_levels.py::test_source_identity_conversion_and_independent_tdengine_persistence` | `e2e/functional` | raw/protocol/business 三层身份与实际物理持久化一致 |
+| E2E-UC-001 | E2E-TC-001-10 | `tests/e2e/test_storage_operations.py::test_all_four_storage_aggregates_match_real_persisted_samples` | `e2e/functional` | 四种聚合对真实样本可核验 |
+| E2E-UC-001 | E2E-TC-001-12 | `tests/e2e/test_storage_operations.py::test_storage_export_has_real_completed_artifact` | `e2e/functional` | 实际导出工件完整 |
+| E2E-UC-001 | E2E-TC-001-13 | `tests/e2e/test_storage_operations.py::test_storage_backup_enforces_actual_enabled_contract` | `e2e/functional` | 备份能力与当前启用配置一致 |
+| E2E-UC-005 | E2E-TC-005-03 | `tests/e2e/test_storage_quality.py::test_real_protocol_failure_produces_correct_persisted_quality` | `e2e/reliability` | 真实协议故障质量传递至 TDengine |
+| E2E-UC-005 | E2E-TC-005-04 | `tests/e2e/test_business_fault.py::test_real_business_outage_does_not_make_stale_three_exit_data_new` | `e2e/reliability` | 故障期间不得将过期三出口数据伪装新值 |
+| E2E-UC-002 | E2E-TC-002-11 | `tests/e2e/test_dcems_control.py::test_real_dcems_command_produces_generator_execution_and_return_feedback` | `e2e/functional` | Vendor 命令到物理 DG 反馈全链 |
+| E2E-UC-005 | E2E-TC-005-05 | `tests/e2e/test_recovery.py::test_configuration_disconnect_and_recovery_is_independent` | `e2e/reliability` | Configuration 断联不伪装业务 READY |
+| E2E-UC-005 | E2E-TC-005-06 | `tests/e2e/test_recovery.py::test_infrastructure_fault_is_confined_and_recoverable` | `e2e/reliability` | NATS/Kafka/Redis/TDengine 各独立故障分支 |
+| E2E-UC-001 | E2E-TC-001-11 | `tests/storage_service/queries/test_reconcile_unit.py::test_identical_truth_and_rows_have_full_coverage` 等 | `unit/functional` | 只验证独立对账算法，不能替代实系统运行 |
+| E2E-UC-003 | E2E-TC-003-03 | `tests/contracts/test_d10_matrix_contract.py::test_all_e2e_and_control_cases_have_real_test_entrypoints` 等 | `unit/functional` | 仅校验矩阵完整性和禁止假 PASS |
 
 参数化变体（如质量类型、故障服务、数据层级）每个实例均是独立的实际 pytest nodeid；上述基础函数名不代表参数化实例已经收集。其他控制安全及矩阵检查函数应通过收集记录关联同一 TC 的多个 nodeid，不能减少必测分母。
 

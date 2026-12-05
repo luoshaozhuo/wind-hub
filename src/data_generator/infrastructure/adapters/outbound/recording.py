@@ -6,8 +6,8 @@ import asyncio
 import json
 from pathlib import Path
 
-from data_generator.domain.model import GeneratorError
 from data_generator.application.settings import CurrentGeneratorSettings
+from data_generator.domain.model import GeneratorError
 
 
 class JsonlRecordWriter:

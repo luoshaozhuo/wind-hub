@@ -11,13 +11,12 @@ from typing import Any
 
 import grpc
 
-from contracts import common_pb2_grpc, sink_service_pb2_grpc
+from contracts import common_pb2_grpc, service_config_control_pb2_grpc, sink_service_pb2_grpc
 from contracts import configuration_pb2 as config_pb
 from contracts.scalar_codec import decode_scalar
-from contracts import service_config_control_pb2_grpc
 from core.application.runtime_reload import (
     EffectiveConfiguration,
-    RestartRequired,
+    RestartRequiredError,
     RuntimeReloadManager,
 )
 from core.infrastructure.runtime_config import (
@@ -32,18 +31,12 @@ from sink_service.infrastructure.service import (
     SinkRpcService,
 )
 
-
 _LOG = logging.getLogger(__name__)
-
 
 
 def _max_active_rpcs(fields: Iterable[config_pb.ScalarField]) -> int:
     """Require exactly one bounded typed Configuration gRPC concurrency setting."""
-    values = [
-        decode_scalar(item.value)
-        for item in fields
-        if item.column == "max_active_rpcs"
-    ]
+    values = [decode_scalar(item.value) for item in fields if item.column == "max_active_rpcs"]
     if len(values) != 1 or type(values[0]) is not int or not 1 <= values[0] <= 512:
         raise ValueError("Sink max_active_rpcs must be one integer in 1..512")
     return values[0]
@@ -63,7 +56,7 @@ async def serve() -> None:
         from sink_service.infrastructure.runtime_config import sink_plan
 
         sink_plan(candidate)
-        raise RestartRequired(
+        raise RestartRequiredError(
             "Sink source, target and Delivery changes require safe drain and restart"
         )
 
@@ -78,7 +71,9 @@ async def serve() -> None:
 
     manager: RuntimeReloadManager[Any] = RuntimeReloadManager(
         EffectiveConfiguration(
-            source=source, resource=runtime, loaded_at=datetime.now(UTC),
+            source=source,
+            resource=runtime,
+            loaded_at=datetime.now(UTC),
         ),
         fetch=fetch,
         prepare=prepare,
@@ -88,16 +83,12 @@ async def serve() -> None:
     )
     sink_service = source.config.sink.service
     grpc_server = grpc.aio.server(
-        maximum_concurrent_rpcs=_max_active_rpcs(
-            source.config.sink.service_parameters.fields
-        ),
+        maximum_concurrent_rpcs=_max_active_rpcs(source.config.sink.service_parameters.fields),
         options=[
             ("grpc.max_receive_message_length", 16 * 1024 * 1024),
         ],
     )
-    sink_service_pb2_grpc.add_SinkServiceServicer_to_server(
-        SinkRpcService(runtime), grpc_server
-    )
+    sink_service_pb2_grpc.add_SinkServiceServicer_to_server(SinkRpcService(runtime), grpc_server)
     common_pb2_grpc.add_CommonServiceServicer_to_server(
         SinkCommonService(runtime, manager, bootstrap.service_id), grpc_server
     )

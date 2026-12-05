@@ -5,7 +5,6 @@ from __future__ import annotations
 import ipaddress
 import re
 
-
 _DNS_LABEL = re.compile(r"[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?")
 
 

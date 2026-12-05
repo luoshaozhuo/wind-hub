@@ -1,11 +1,10 @@
-"""Modbus 请求来源上下文：仅在单个请求的协程中传播客户端 IP。"""
+"""Modbus 请求上下文：逐请求传播 bit 区间并串行处理 PDU。"""
 
 from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable
 from contextvars import ContextVar
-from ipaddress import ip_address
 from typing import Any, cast
 
 from pymodbus.constants import ExcCodes
@@ -14,15 +13,9 @@ from pymodbus.pdu import ExceptionResponse, ModbusPDU
 from pymodbus.server import ModbusTcpServer
 from pymodbus.server.requesthandler import ServerRequestHandler
 
-_request_ip: ContextVar[str | None] = ContextVar("gateway_request_ip", default=None)
 _request_bit_span: ContextVar[tuple[int, int] | None] = ContextVar(
     "gateway_request_bit_span", default=None
 )
-
-
-def request_ip() -> str | None:
-    """只允许协议请求执行期间访问，不把来源身份保存在全局对象上。"""
-    return _request_ip.get()
 
 
 def request_bit_span() -> tuple[int, int] | None:
@@ -94,10 +87,6 @@ class _GatewayRequestHandler(ServerRequestHandler):
 
     async def _handle_one(self, pdu: ModbusPDU, addr: tuple[Any, ...] | None) -> None:
         # 来源身份绑定本次请求，PDU 与事务 ID 都是局部变量。
-        transport = self.transport
-        peer = transport.get_extra_info("peername") if transport else None
-        remote = str(ip_address(peer[0])) if isinstance(peer, tuple) and peer else None
-        token = _request_ip.set(remote)
         bit_span: tuple[int, int] | None = None
         bit_count: int | None = None
         if pdu.function_code in {1, 2, 5, 15}:
@@ -127,7 +116,6 @@ class _GatewayRequestHandler(ServerRequestHandler):
             send_response(response, addr)
         finally:
             _request_bit_span.reset(bit_token)
-            _request_ip.reset(token)
 
     def callback_disconnected(self, exc: Exception | None) -> None:
         # 断开连接时取消尚未处理的请求；已经捕获的工业控制写事件

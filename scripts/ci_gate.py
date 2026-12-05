@@ -28,7 +28,10 @@ PR_TARGETS: dict[str, tuple[str, ...]] = {
     ),
     "system-acquisition": ("tests/collector", "tests/contracts/test_d10_matrix_contract.py"),
     "system-command": ("tests/commander", "tests/contracts/test_d10_matrix_contract.py"),
-    "system-e2e": ("tests/contracts/test_d10_matrix_contract.py", "tests/contracts/test_dcems_vendor_contract.py"),
+    "system-e2e": (
+        "tests/contracts/test_d10_matrix_contract.py",
+        "tests/contracts/test_dcems_vendor_contract.py",
+    ),
 }
 
 BACKEND_PREFIXES = (
@@ -46,6 +49,7 @@ BACKEND_PREFIXES = (
     "src/storage_service/",
 )
 BACKEND_GLOBAL_FILES = {"pyproject.toml", "poetry.lock"}
+
 
 def _run(label: str, command: Sequence[str], *, cwd: Path = REPO_ROOT) -> bool:
     """执行一个门禁命令并保留原始输出。"""
@@ -100,10 +104,36 @@ def fast_gate(part: str, targets: str) -> bool:
         return _run_many(
             [
                 ("test-structure", _python("scripts/check_test_structure.py")),
+                (
+                    "standard-seed",
+                    _python(
+                        "deploy/align_standard_seed.py",
+                        "--source",
+                        "deploy/windhub_configuration.sqlite3",
+                        "--verify",
+                    ),
+                ),
+                (
+                    "dcems-seed",
+                    _python(
+                        "deploy/align_dcems_seed.py",
+                        "--source",
+                        "deploy/windhub_configuration.sqlite3",
+                        "--verify",
+                    ),
+                ),
                 ("ruff", _python_module("ruff", "check", "src", "tests", "scripts")),
-                ("ruff-format", _python_module(
-                    "ruff", "format", "--check", "src", "tests", "scripts",
-                )),
+                (
+                    "ruff-format",
+                    _python_module(
+                        "ruff",
+                        "format",
+                        "--check",
+                        "src",
+                        "tests",
+                        "scripts",
+                    ),
+                ),
                 ("mypy", _python_module("mypy", "src")),
                 ("import-linter", _tool("lint-imports")),
             ]
@@ -123,8 +153,9 @@ def fast_gate(part: str, targets: str) -> bool:
         checks = [
             (
                 target,
-                _python_module("pytest", "tests", "-q", "-m",
-                               f"{target} and not e2e and not hardware"),
+                _python_module(
+                    "pytest", "tests", "-q", "-m", f"{target} and not e2e and not hardware"
+                ),
             )
             for target in selected
         ]
@@ -163,9 +194,17 @@ def release_gate(part: str) -> bool:
             ("test-structure", _python("scripts/check_test_structure.py")),
             ("test-collection", _python_module("pytest", "tests", "--collect-only", "-q")),
             ("ruff", _python_module("ruff", "check", "src", "tests", "scripts")),
-            ("ruff-format", _python_module(
-                "ruff", "format", "--check", "src", "tests", "scripts",
-            )),
+            (
+                "ruff-format",
+                _python_module(
+                    "ruff",
+                    "format",
+                    "--check",
+                    "src",
+                    "tests",
+                    "scripts",
+                ),
+            ),
             ("mypy", _python_module("mypy", "src")),
             ("import-linter", _tool("lint-imports")),
             (
@@ -358,7 +397,9 @@ def merge_gate(paths: list[str]) -> bool:
         ):
             candidates.append("tests/configuration_service")
         elif p.startswith("src/cli/"):
-            candidates.extend(["tests/cli", "tests/scripts/deployment", "tests/configuration_service"])
+            candidates.extend(
+                ["tests/cli", "tests/scripts/deployment", "tests/configuration_service"]
+            )
         elif p.startswith("src/core/"):
             candidates.append("tests/core")
         elif p.startswith("src/industrial_gateway/"):
@@ -366,11 +407,27 @@ def merge_gate(paths: list[str]) -> bool:
         elif p.startswith("src/data_generator/"):
             candidates.append("tests/data_generator")
         elif p.startswith("src/contracts/"):
-            candidates.extend(["tests/contracts", "tests/configuration_service", "tests/collector", "tests/commander", "tests/contracts/test_d10_matrix_contract.py"])
+            candidates.extend(
+                [
+                    "tests/contracts",
+                    "tests/configuration_service",
+                    "tests/collector",
+                    "tests/commander",
+                    "tests/contracts/test_d10_matrix_contract.py",
+                ]
+            )
         elif p.startswith("src/storage_service/"):
-            candidates.extend(["tests/storage_service", "tests/contracts/test_d10_matrix_contract.py"])
+            candidates.extend(
+                ["tests/storage_service", "tests/contracts/test_d10_matrix_contract.py"]
+            )
         elif p.startswith(("src/configuration_service/", "deploy/")):
-            candidates.extend(["tests/configuration_service", "tests/scripts/deployment", "tests/contracts/test_d10_matrix_contract.py"])
+            candidates.extend(
+                [
+                    "tests/configuration_service",
+                    "tests/scripts/deployment",
+                    "tests/contracts/test_d10_matrix_contract.py",
+                ]
+            )
         elif p.startswith("src/"):
             candidates.extend(broad_tests)
         elif p.startswith("tests/") and p.endswith(".py"):
@@ -384,9 +441,7 @@ def merge_gate(paths: list[str]) -> bool:
                 while ancestor.name and not (REPO_ROOT / ancestor).is_dir():
                     ancestor = ancestor.parent
                 candidates.append(ancestor.as_posix())
-        elif p in BACKEND_GLOBAL_FILES or (
-            p.startswith("tests/")
-        ):
+        elif p in BACKEND_GLOBAL_FILES or (p.startswith("tests/")):
             # 依赖文件影响全局；后端 tests 下的非 py 资源（fixture 等）保守回退；
             candidates.extend(broad_tests)
 
@@ -448,7 +503,6 @@ def build_parser() -> argparse.ArgumentParser:
 
     merge = subparsers.add_parser("merge")
     merge.add_argument("--file-list", type=Path, required=True)
-
 
     release = subparsers.add_parser("release")
     release.add_argument("--part", choices=("all", "backend"), default="all")

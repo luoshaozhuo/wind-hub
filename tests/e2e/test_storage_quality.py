@@ -23,10 +23,15 @@ from tests.e2e.conftest import docker_inspect, require_token
 from tests.e2e.test_dcems_control import running_generation
 from tests.e2e.test_recovery import _docker, _recover
 
+# running_generation 是跨模块 pytest fixture：导入即在本模块注册，供参数注入。
+__all__ = ["running_generation"]
+
 pytestmark = [
     pytest.mark.e2e,
-    pytest.mark.reliability, pytest.mark.real_service,
-    pytest.mark.docker, pytest.mark.slow,
+    pytest.mark.reliability,
+    pytest.mark.real_service,
+    pytest.mark.docker,
+    pytest.mark.slow,
 ]
 
 QUALITY = {
@@ -43,7 +48,9 @@ def _timestamp(t: datetime) -> Timestamp:
 
 
 def _quality_rows(
-    manifest: dict[str, Any], start: datetime, end: datetime,
+    manifest: dict[str, Any],
+    start: datetime,
+    end: datetime,
 ) -> list[dict[str, Any]]:
     config = manifest["storage"]
     token = require_token(config["token_env"])
@@ -63,7 +70,8 @@ def _quality_rows(
                         start_time=_timestamp(start),
                         end_time=_timestamp(end),
                     ),
-                    page_size=200, page_token=cursor,
+                    page_size=200,
+                    page_token=cursor,
                 ),
                 metadata=(("authorization", f"Bearer {token}"),),
                 timeout=25,
@@ -71,20 +79,22 @@ def _quality_rows(
             for group in page.groups:
                 assert group.device_id == config["device_id"]
                 index = [
-                    i for i, col in enumerate(group.columns)
-                    if col.point_id == config["point_id"]
+                    i for i, col in enumerate(group.columns) if col.point_id == config["point_id"]
                 ]
                 assert len(index) == 1
                 for row in group.rows:
                     quality = unpack_quality_bitmap(
-                        row.quality, len(group.columns),
+                        row.quality,
+                        len(group.columns),
                     )[index[0]]
                     value = row.values[index[0]]
-                    results.append({
-                        "time": row.sample_time.ToDatetime(tzinfo=UTC),
-                        "quality": int(quality),
-                        "value_present": value.WhichOneof("value") is not None,
-                    })
+                    results.append(
+                        {
+                            "time": row.sample_time.ToDatetime(tzinfo=UTC),
+                            "quality": int(quality),
+                            "value_present": value.WhichOneof("value") is not None,
+                        }
+                    )
             if not page.next_page_token:
                 assert page.complete
                 return results
@@ -96,8 +106,7 @@ def _quality_rows(
 
 @pytest.mark.parametrize("quality", tuple(QUALITY))
 def test_real_protocol_failure_produces_correct_persisted_quality(
-    live_e2e: dict[str, Any], evidence_dir: Path,
-    running_generation: str, quality: str
+    live_e2e: dict[str, Any], evidence_dir: Path, running_generation: str, quality: str
 ) -> None:
     manifest = live_e2e
     case = manifest["storage_quality_cases"][quality]
@@ -127,34 +136,37 @@ def test_real_protocol_failure_produces_correct_persisted_quality(
             ended_at + timedelta(seconds=30),
         )
         evidence = [
-            item for item in rows
+            item
+            for item in rows
             if started_at <= item["time"] <= ended_at + timedelta(seconds=10)
             and item["quality"] == int(QUALITY[quality])
         ]
         if evidence:
             break
         time.sleep(2)
-    assert evidence, (
-        f"real protocol/collector fault did not produce {quality} in Storage"
-    )
+    assert evidence, f"real protocol/collector fault did not produce {quality} in Storage"
     if quality == "NOT_COLLECTED":
-        assert all(not item["value_present"] for item in evidence), (
-            "NOT_COLLECTED must not invent a collected numeric measurement"
-        )
+        assert all(
+            not item["value_present"] for item in evidence
+        ), "NOT_COLLECTED must not invent a collected numeric measurement"
     (evidence_dir / f"storage-quality-{quality.lower()}.json").write_text(
-        json.dumps({
-            "quality": quality,
-            "generation_id": running_generation,
-            "fault_role": case["fault_role"],
-            "fault_start": started_at.isoformat(),
-            "fault_end": ended_at.isoformat(),
-            "matches": [
-                {
-                    "time": row["time"].isoformat(),
-                    "quality_code": row["quality"],
-                    "value_present": row["value_present"],
-                }
-                for row in evidence
-            ],
-        }, indent=2), encoding="utf-8",
+        json.dumps(
+            {
+                "quality": quality,
+                "generation_id": running_generation,
+                "fault_role": case["fault_role"],
+                "fault_start": started_at.isoformat(),
+                "fault_end": ended_at.isoformat(),
+                "matches": [
+                    {
+                        "time": row["time"].isoformat(),
+                        "quality_code": row["quality"],
+                        "value_present": row["value_present"],
+                    }
+                    for row in evidence
+                ],
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
     )

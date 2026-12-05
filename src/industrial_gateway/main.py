@@ -8,16 +8,14 @@ import logging
 import os
 import signal
 from datetime import UTC, datetime
-from typing import Any
 
 import grpc
 
-from contracts import common_pb2_grpc, industrial_gateway_pb2_grpc
+from contracts import common_pb2_grpc, industrial_gateway_pb2_grpc, service_config_control_pb2_grpc
 from contracts import configuration_pb2 as config_pb
-from contracts import service_config_control_pb2_grpc
 from core.application.runtime_reload import (
     EffectiveConfiguration,
-    RestartRequired,
+    RestartRequiredError,
     RuntimeReloadManager,
 )
 from core.infrastructure.runtime_config import (
@@ -25,17 +23,16 @@ from core.infrastructure.runtime_config import (
     RuntimeBootstrap,
     get_runtime_config,
 )
-from industrial_gateway.infrastructure.runtime_config import build_gateway_runtime
+from industrial_gateway.infrastructure.adapters.inbound.grpc.data_server import (
+    GatewayGrpcService,
+)
 from industrial_gateway.infrastructure.adapters.inbound.grpc.service import (
     GatewayCommonService,
     GatewayConfigControl,
 )
-from industrial_gateway.infrastructure.adapters.inbound.grpc.data_server import (
-    GatewayGrpcService,
-)
 from industrial_gateway.infrastructure.config.resolution import ResolvedGateway
 from industrial_gateway.infrastructure.runtime import GatewayRuntime
-
+from industrial_gateway.infrastructure.runtime_config import build_gateway_runtime
 
 _LOG = logging.getLogger(__name__)
 
@@ -71,7 +68,7 @@ async def serve() -> None:
         # cannot be proven atomic while Commander holds in-flight commands.
         # A new container generation is required; old resources keep serving.
         build_gateway_runtime(source)
-        raise RestartRequired(
+        raise RestartRequiredError(
             "Gateway changes require controlled listener/control-route restart"
         )
 

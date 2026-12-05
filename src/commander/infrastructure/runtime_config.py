@@ -60,10 +60,7 @@ def commander_plan(source: CurrentRuntimeConfig) -> CommanderPlan:
     if response.WhichOneof("config") != "commander":
         raise ValueError("Commander runtime DTO expected")
     dto = response.commander
-    if (
-        dto.service.service_id != response.service_id
-        or dto.service.farm_id != dto.farm.farm_id
-    ):
+    if dto.service.service_id != response.service_id or dto.service.farm_id != dto.farm.farm_id:
         raise ValueError("Commander identity or Farm mismatch")
     devices = {device.device_id: device for device in dto.devices}
     gateway_tasks = {task.id: task for task in dto.gateway_tasks}
@@ -84,16 +81,11 @@ def commander_plan(source: CurrentRuntimeConfig) -> CommanderPlan:
         gateway = gateway_tasks.get(task.gateway_task_id)
         if device is None or gateway is None:
             raise ValueError("Commander route refers to unresolved device or Gateway Task")
-        if (
-            device.farm_id != dto.farm.farm_id
-            or gateway.device_id != device.device_id
-        ):
+        if device.farm_id != dto.farm.farm_id or gateway.device_id != device.device_id:
             raise ValueError("Commander/Gateway device or Farm mismatch")
         if not gateway.gateway_hostname or not 1 <= gateway.gateway_port <= 65535:
             raise ValueError("Commander Gateway management endpoint is missing")
-        if task.effective_enabled and not (
-            device.enabled and gateway.effective_enabled
-        ):
+        if task.effective_enabled and not (device.enabled and gateway.effective_enabled):
             raise ValueError("enabled Commander route references disabled resources")
         table = tables.get(device.point_table_name)
         if table is None or table.protocol != device.protocol:
@@ -139,8 +131,7 @@ def commander_plan(source: CurrentRuntimeConfig) -> CommanderPlan:
         )
     settings = tuple(
         sorted(
-            (field.column, decode_scalar(field.value))
-            for field in dto.service_parameters.fields
+            (field.column, decode_scalar(field.value)) for field in dto.service_parameters.fields
         )
     )
     return CommanderPlan(

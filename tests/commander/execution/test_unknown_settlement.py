@@ -10,7 +10,6 @@ from __future__ import annotations
 import pytest
 
 from commander.domain.command import CommandState
-
 from tests.commander.component_helpers import FakeSession, build_executor, make_spec
 
 pytestmark = pytest.mark.module

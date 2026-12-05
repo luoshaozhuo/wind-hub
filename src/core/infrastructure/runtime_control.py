@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-import grpc
 from typing import Any
+
+import grpc
 
 from contracts import common_pb2
 from contracts import service_config_control_pb2 as pb
 from contracts import service_config_control_pb2_grpc as rpc
 from core.application.runtime_reload import RuntimeReloadManager
-
 
 _RESULTS = {
     "APPLIED": common_pb2.RELOAD_APPLIED,
@@ -28,7 +28,7 @@ class ServiceRuntimeControl(rpc.ServiceConfigControlServicer):
     async def ReloadConfig(  # noqa: N802
         self,
         request: pb.ReloadConfigRequest,
-        context: grpc.aio.ServicerContext,
+        context: grpc.aio.ServicerContext[Any, Any],
     ) -> pb.ReloadConfigResponse:
         if not request.request_id or len(request.request_id.encode("utf-8")) > 256:
             await context.abort(

@@ -31,9 +31,9 @@ from core.application.protocol_contract import (
     ProtocolWriteResult,
     WriteOutcome,
 )
+from tests.commander.component_helpers import FakeSession, build_executor, make_spec
 
 from ..conftest import flush_buffer
-from tests.commander.component_helpers import FakeSession, build_executor, make_spec
 
 pytestmark = pytest.mark.module
 

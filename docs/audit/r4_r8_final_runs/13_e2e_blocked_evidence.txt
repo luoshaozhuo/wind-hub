@@ -1,0 +1,9 @@
+$ pytest tests/e2e/test_three_exit.py::test_one_generation_reaches_dcems_redis_and_persisted_tdengine (E2E BLOCKED 语义实证)
+BLOCKED: set WIND_HUB_D12_MANIFEST to an isolated, verified live stack manifest
+ERROR tests/e2e/test_three_exit.py::test_one_generation_reaches_dcems_redis_and_persisted_tdengine
+
+$ pytest tests/e2e --collect-only -q
+48 tests collected
+
+manifest-summary.json (2026-12-02 旧栈): source_sha=5177cc0fa6b17cd1cb3fa31e29749a2c8f38ea53
+first_party_image_id=sha256:601752e7... (wind-hub:d10-test), vendor dc-ems-server:1.1.4-583d5da

@@ -11,7 +11,6 @@ from typing import Any
 import grpc
 from google.protobuf.timestamp_pb2 import Timestamp
 
-from commander.application.diagnostics import CommanderDiagnostics
 from commander.application.service_lifecycle import CommanderService
 from commander.application.submission import CommanderSubmission, request_state
 from commander.domain.command import (
@@ -19,7 +18,6 @@ from commander.domain.command import (
     CommandSpec,
 )
 from commander.infrastructure.adapters.outbound.recovery_authority import IsolationAuthorityClient
-from commander.infrastructure.adapters.outbound.tcp_probe import TcpProbe
 from contracts import commander_pb2, commander_pb2_grpc, common_pb2
 from core.application.errors import ConfigError
 from core.domain import DeviceId, PointAccess
@@ -375,4 +373,3 @@ class CommanderRpc(commander_pb2_grpc.CommanderServiceServicer):
             await self._boundary.invalid(context, exc)
         finally:
             self._boundary.service.metrics.query_latency((perf_counter() - started) * 1000)
-

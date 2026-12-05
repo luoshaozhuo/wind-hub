@@ -8,26 +8,25 @@ import logging
 import signal
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any
 from pathlib import Path
+from typing import Any
 
 import grpc
 
 from collector.application.acquisition import AcquisitionPlan, CollectorAcquisition
-from collector.infrastructure.runtime_config import collector_plan
 from collector.application.telemetry import CollectorTelemetry
 from collector.infrastructure.adapters.inbound.grpc.service import (
     CollectorCommonService,
     CollectorRpcService,
 )
 from collector.infrastructure.adapters.outbound.publisher import CollectorPublisher
-from contracts import collector_pb2_grpc, common_pb2_grpc
+from collector.infrastructure.runtime_config import collector_plan
+from contracts import collector_pb2_grpc, common_pb2_grpc, service_config_control_pb2_grpc
 from contracts import configuration_pb2 as config_pb
-from contracts import service_config_control_pb2_grpc
 from core.application import ProtocolPort, ProtocolRegistry
 from core.application.runtime_reload import (
     EffectiveConfiguration,
-    RestartRequired,
+    RestartRequiredError,
     RuntimeReloadManager,
 )
 from core.domain import Device, PointTable
@@ -39,7 +38,6 @@ from core.infrastructure.runtime_config import (
     get_runtime_config,
 )
 from core.infrastructure.runtime_control import ServiceRuntimeControl
-
 
 _LOG = logging.getLogger(__name__)
 
@@ -66,8 +64,12 @@ def _static_signature(source: CurrentRuntimeConfig) -> tuple[object, ...]:
     params = _parameters(source)
     params.pop("enabled", None)
     return (
-        base.service_id, base.hostname, base.bind_host, base.port,
-        base.farm_id, dto.broker.SerializeToString(deterministic=True),
+        base.service_id,
+        base.hostname,
+        base.bind_host,
+        base.port,
+        base.farm_id,
+        dto.broker.SerializeToString(deterministic=True),
         tuple(sorted(params.items())),
     )
 
@@ -96,8 +98,9 @@ async def serve() -> None:
         enqueue_timeout_s=float(settings["enqueue_timeout_s"]),
         telemetry=telemetry,
         reliable_spool=(
-            Path('/app/data/collector/reliable-outbox.sqlite3')
-            if settings['delivery_mode'] == 'reliable' else None
+            Path("/app/data/collector/reliable-outbox.sqlite3")
+            if settings["delivery_mode"] == "reliable"
+            else None
         ),
     )
     registry = ProtocolRegistry()
@@ -122,13 +125,13 @@ async def serve() -> None:
     async def prepare(source: CurrentRuntimeConfig) -> CollectorCandidate:
         candidate = CollectorCandidate(source=source, plan=collector_plan(source.config))
         if _static_signature(source) != static_signature:
-            raise RestartRequired("Collector connection, listener or runtime parameters changed")
+            raise RestartRequiredError(
+                "Collector connection, listener or runtime parameters changed"
+            )
         return candidate
 
     async def activate(candidate: CollectorCandidate) -> None:
-        await acquisition.switch_task_state(
-            candidate.plan, revision=candidate.source.config_hash
-        )
+        await acquisition.switch_task_state(candidate.plan, revision=candidate.source.config_hash)
 
     async def discard(_candidate: CollectorCandidate) -> None:
         return None

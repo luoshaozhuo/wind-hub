@@ -26,15 +26,31 @@ def test_candidate_uses_one_image_and_explicit_configuration_owner() -> None:
     compose = _yaml("compose.yaml")
     services = compose["services"]
     assert len(services) == len(set(services))
-    assert {"configuration", "collector-realtime", "collector-reliable", "sink",
-            "storage", "commander", "gateway-g1", "gateway-g2",
-            "data-generator", "cli"} <= set(services)
+    assert {
+        "configuration",
+        "collector-realtime",
+        "collector-reliable",
+        "sink",
+        "storage",
+        "commander",
+        "gateway-g1",
+        "gateway-g2",
+        "data-generator",
+        "cli",
+    } <= set(services)
     assert services["configuration"]["profiles"] == ["configuration"]
     assert "management" in services["cli"]["profiles"]
     first_party = {
-        "configuration", "collector-realtime", "collector-reliable", "sink",
-        "storage", "commander", "gateway-g1", "gateway-g2",
-        "data-generator", "cli",
+        "configuration",
+        "collector-realtime",
+        "collector-reliable",
+        "sink",
+        "storage",
+        "commander",
+        "gateway-g1",
+        "gateway-g2",
+        "data-generator",
+        "cli",
     }
     images = {services[name]["image"] for name in first_party}
     assert len(images) == 1, "all first-party services must use the same pinned image"
@@ -55,8 +71,7 @@ def test_independent_configuration_database_is_read_only_seed() -> None:
     assert database["sqlite_path"] != database["seed_path"]
     mounts = compose["services"]["configuration"]["volumes"]
     assert (
-        "./windhub_configuration.sqlite3:/app/bootstrap/windhub_configuration.sqlite3:ro"
-        in mounts
+        "./windhub_configuration.sqlite3:/app/bootstrap/windhub_configuration.sqlite3:ro" in mounts
     )
     assert "configuration-data:/app/data/configuration" in mounts
     assert "configuration-data" in compose["volumes"]
@@ -90,4 +105,3 @@ def test_cli_is_compose_managed_and_does_not_own_configuration() -> None:
     assert cli["docker"]["compose_file"] == "/srv/wind-hub/deploy/compose.yaml"
     assert "/var/run/docker.sock:/var/run/docker.sock" in compose["services"]["cli"]["volumes"]
     assert "configuration" not in cli.get("services", {})
-

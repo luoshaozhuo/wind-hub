@@ -8,7 +8,7 @@ No per-point reads, merges, or time-alignment take place here.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from typing import NoReturn, Protocol
 
@@ -90,6 +90,7 @@ class WideIngestionService:
         max_batch_bytes: int,
         max_row_bytes: int = 65536,
         writer_count: int = 1,
+        refresh_semantics: Callable[[], Awaitable[bool]] | None = None,
     ) -> None:
         if (
             not allowed_wind_farms
@@ -110,6 +111,7 @@ class WideIngestionService:
         self._max_bytes = max_batch_bytes
         self._max_row_bytes = max_row_bytes
         self._write_permits = asyncio.Semaphore(writer_count)
+        self._refresh_semantics = refresh_semantics
 
     def _block(self, record: KafkaRecord, reason: str) -> NoReturn:
         self._evidence.block_partition(
@@ -128,9 +130,18 @@ class WideIngestionService:
         key = f"{identity.wind_farm_id}:{identity.device_id}".encode()
         if source.key != key:
             raise ValueError("Kafka device key differs from immutable routing identity")
-        schema = await self._resolver.resolve_wide_schema(
-            identity, type_mapping=self._mapping, max_row_bytes=self._max_row_bytes
-        )
+        try:
+            schema = await self._resolver.resolve_wide_schema(
+                identity, type_mapping=self._mapping, max_row_bytes=self._max_row_bytes
+            )
+        except ConfigHistoryUnavailableError:
+            # Only current Configuration can supply a new immutable binding.
+            # No guessed schema or latest-version fallback is permitted.
+            if self._refresh_semantics is None or not await self._refresh_semantics():
+                raise
+            schema = await self._resolver.resolve_wide_schema(
+                identity, type_mapping=self._mapping, max_row_bytes=self._max_row_bytes
+            )
         row = WideRecord.from_parsed(
             parsed,
             physical_points=schema.point_ids,

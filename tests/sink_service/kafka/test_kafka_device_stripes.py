@@ -242,7 +242,7 @@ async def test_distinct_partitions_overlap_and_each_fully_settles(
 async def test_stripe_hash_collision_serializes_without_corruption(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr("tests.sink_service.unit.test_kafka_device_stripes.crc32", lambda _key: 0)
+    monkeypatch.setattr("tests.sink_service.kafka.test_kafka_device_stripes.crc32", lambda _key: 0)
     gate = asyncio.Event()
     producer = _BatchProducer(gate=gate)
     _patch_producer(monkeypatch, producer)

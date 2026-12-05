@@ -14,9 +14,7 @@ from contracts import configuration_pb2 as pb
 
 
 def _digest(resource: Message) -> str:
-    return hashlib.sha256(
-        resource.SerializeToString(deterministic=True)
-    ).hexdigest()
+    return hashlib.sha256(resource.SerializeToString(deterministic=True)).hexdigest()
 
 
 def point_table_identity(table: pb.RuntimePointTable) -> str:
@@ -26,9 +24,7 @@ def point_table_identity(table: pb.RuntimePointTable) -> str:
     return "pt_" + _digest(table)
 
 
-def device_config_identity(
-    device: pb.RuntimeDevice, table: pb.RuntimePointTable
-) -> str:
+def device_config_identity(device: pb.RuntimeDevice, table: pb.RuntimePointTable) -> str:
     """Invalidate the Device schema ID if device or PointTable content changes."""
     if device.point_table_name != table.table_name or device.protocol != table.protocol:
         raise ValueError("Device and PointTable identity do not match")

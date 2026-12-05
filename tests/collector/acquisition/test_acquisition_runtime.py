@@ -28,6 +28,8 @@ from core.domain.value_objects import ConnectionEndpoint, PointAccess, Protocol
 from tests.support.units import RPM_UNIT
 
 pytestmark = [pytest.mark.module, pytest.mark.mock_service]
+
+
 def _device() -> tuple[Device, PointTable, str, str]:
     # 旧 SharedConfigPaths/SharedDocumentLoader YAML 配置闭包已随统一
     # Configuration 设计退役；此处按现行 core.domain 契约直接构造等值夹具。

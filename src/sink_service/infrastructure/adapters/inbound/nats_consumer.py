@@ -137,9 +137,7 @@ class NatsRealtimeIngress:
             return
 
         expected = self._identities.get(batch.device_id)
-        if expected is None or (
-            batch.device_config_id, batch.point_table_id
-        ) != expected:
+        if expected is None or (batch.device_config_id, batch.point_table_id) != expected:
             self.rejected_batches_total += 1
             self.last_error = "unrecognized or stale Device/PointTable semantic identity"
             return

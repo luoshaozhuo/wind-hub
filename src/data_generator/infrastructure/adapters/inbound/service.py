@@ -15,7 +15,6 @@ from core.infrastructure.common_runtime import (
     effective_status,
     timestamp,
 )
-from core.infrastructure.runtime_control import ServiceRuntimeControl
 from data_generator.application.runtime import Runtime
 
 
@@ -38,12 +37,12 @@ class GeneratorCommonService(common_rpc.CommonServiceServicer):
         )
 
     async def GetServiceInfo(  # noqa: N802
-        self, request: common.Empty, context: grpc.aio.ServicerContext
+        self, request: common.Empty, context: grpc.aio.ServicerContext[Any, Any]
     ) -> common.GetServiceInfoResponse:
         return self._identity.as_response()
 
     async def GetServiceStatus(  # noqa: N802
-        self, request: common.Empty, context: grpc.aio.ServicerContext
+        self, request: common.Empty, context: grpc.aio.ServicerContext[Any, Any]
     ) -> common.GetServiceStatusResponse:
         dto = self._manager.current.source.config.data_generator
         if not dto.service.enabled or not dto.farm.enabled:
@@ -60,9 +59,9 @@ class GeneratorCommonService(common_rpc.CommonServiceServicer):
                 name=name,
                 dependency_type="simulation_generation",
                 health=(
-                    "DEGRADED" if generation.actual_state in {
-                        "FAILED", "UNKNOWN", "STOPPING"
-                    } else "READY"
+                    "DEGRADED"
+                    if generation.actual_state in {"FAILED", "UNKNOWN", "STOPPING"}
+                    else "READY"
                 ),
                 detail=generation.actual_state,
             )
@@ -70,24 +69,39 @@ class GeneratorCommonService(common_rpc.CommonServiceServicer):
         return reply
 
     async def GetCapabilities(  # noqa: N802
-        self, request: common.Empty, context: grpc.aio.ServicerContext
+        self, request: common.Empty, context: grpc.aio.ServicerContext[Any, Any]
     ) -> common.GetCapabilitiesResponse:
         return common.GetCapabilitiesResponse(
             rpc_names=[
-                "GetServiceInfo", "GetServiceStatus", "GetCapabilities",
-                "GetMetrics", "GetEvents", "Diagnose", "ReloadConfig",
-                "ListDevices", "GetDevice", "ListScenarios", "GetGeneration",
-                "StartGeneration", "StopGeneration", "ListVariables",
-                "UpdateVariables", "GetInputExecution",
+                "GetServiceInfo",
+                "GetServiceStatus",
+                "GetCapabilities",
+                "GetMetrics",
+                "GetEvents",
+                "Diagnose",
+                "ReloadConfig",
+                "ListDevices",
+                "GetDevice",
+                "ListScenarios",
+                "GetGeneration",
+                "StartGeneration",
+                "StopGeneration",
+                "ListVariables",
+                "UpdateVariables",
+                "GetInputExecution",
             ],
             features=[
-                "physical-engine", "random-simulation", "replay",
-                "recording", "gateway-output", "current-configuration",
+                "physical-engine",
+                "random-simulation",
+                "replay",
+                "recording",
+                "gateway-output",
+                "current-configuration",
             ],
         )
 
     async def GetMetrics(  # noqa: N802
-        self, request: common.GetMetricsRequest, context: grpc.aio.ServicerContext
+        self, request: common.GetMetricsRequest, context: grpc.aio.ServicerContext[Any, Any]
     ) -> common.GetMetricsResponse:
         if request.window_ms:
             await context.abort(
@@ -103,26 +117,22 @@ class GeneratorCommonService(common_rpc.CommonServiceServicer):
         )
 
     async def GetEvents(  # noqa: N802
-        self, request: common.GetEventsRequest, context: grpc.aio.ServicerContext
+        self, request: common.GetEventsRequest, context: grpc.aio.ServicerContext[Any, Any]
     ) -> common.GetEventsResponse:
         if request.page_size > 500:
             await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "page size exceeds 500")
-        start = (
-            request.from_time.ToDatetime(tzinfo=UTC)
-            if request.HasField("from_time") else None
-        )
-        end = (
-            request.to_time.ToDatetime(tzinfo=UTC)
-            if request.HasField("to_time") else None
-        )
+        start = request.from_time.ToDatetime(tzinfo=UTC) if request.HasField("from_time") else None
+        end = request.to_time.ToDatetime(tzinfo=UTC) if request.HasField("to_time") else None
         if start is not None and end is not None and start > end:
             await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "invalid event window")
         events = [
-            item for item in self._runtime.events
+            item
+            for item in self._runtime.events
             if (start is None or item.timestamp >= start)
             and (end is None or item.timestamp <= end)
             and (
-                not request.filter or request.filter in item.source
+                not request.filter
+                or request.filter in item.source
                 or request.filter in item.error_code
                 or request.filter in item.message
             )
@@ -132,7 +142,7 @@ class GeneratorCommonService(common_rpc.CommonServiceServicer):
         offset = int(request.page_token) if request.page_token else 0
         if offset > len(events):
             await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "event page token out of range")
-        chosen = events[offset:offset + (request.page_size or 100)]
+        chosen = events[offset : offset + (request.page_size or 100)]
         next_index = offset + len(chosen)
         response = common.GetEventsResponse(
             next_page_token=str(next_index) if next_index < len(events) else "",
@@ -149,7 +159,7 @@ class GeneratorCommonService(common_rpc.CommonServiceServicer):
         return response
 
     async def Diagnose(  # noqa: N802
-        self, request: common.DiagnoseRequest, context: grpc.aio.ServicerContext
+        self, request: common.DiagnoseRequest, context: grpc.aio.ServicerContext[Any, Any]
     ) -> common.DiagnoseResponse:
         if request.target_id and request.target_id not in self._runtime.generations:
             await context.abort(grpc.StatusCode.NOT_FOUND, "unknown Generator generation")

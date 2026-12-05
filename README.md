@@ -1,270 +1,103 @@
 # wind-hub
 
-风电场主控通信模块：协议无关、输出无关的工业通信内核。
+风光储场站的工业数据采集、实时/可靠分发、历史存储及设备控制系统。生产运行配置统一由 Configuration Service 的 SQLite 数据库管理，业务进程通过 gRPC 获取配置。
 
-## 核心特性
+## 系统组成
 
-- **协议无关**：通过 ProtocolPort 抽象，支持 ADS / Modbus / IEC 60870-5-104
-- **输出无关**：通过 SinkPort 抽象，支持消息中间件 / 文件 / 数据库
-- **配置驱动**：YAML 配置 + 采集 Task 声明周期采集与输出去向，零代码切换数据流向
-- **多入口**：CLI + Web API（FastAPI）+ gRPC 控制面
-- **六边形架构**：Domain 核心零外部依赖，所有 I/O 通过 Port/Adapter 接入
+| 模块 | 入口 | 职责 |
+|---|---|---|
+| Core | `src/core/` | 共享领域模型、协议与通用基础设施，不包含业务进程 |
+| Contracts | `src/contracts/` | Protobuf 与跨进程 RPC/消息契约 |
+| Configuration Service | `wind-hub-configuration-service` | SQLite 配置、运行 DTO、CRUD、数据库维护与 gRPC |
+| Collector | `wind-hub-collector` | 工业数据采集与实时/可靠消息发布 |
+| Sink Service | `wind-hub-sink-service` | 将采集数据分发至 Redis、G1/Modbus 和 Kafka |
+| Storage Service | `wind-hub-storage-service` | Kafka 消费、TDengine 宽表持久化与查询 |
+| Industrial Gateway | `wind-hub-gateway` | G1 工业输出/控制输入、G2 设备侧协议接入 |
+| Commander | `wind-hub-commander` | 控制任务受理、Fencing、执行及反馈 |
+| Data Generator | `wind-hub-data-generator` | 风机、光伏、储能及电网仿真数据与控制响应 |
+| CLI | `wind-hub` | 操作业务 Compose 部署、配置及运维命令 |
 
-## 模块与分工
+所有第一方模块源码位于 `src/`；禁止将 `deploy/` 当作第二份业务源码树。模块进程间使用正式 Contracts，不能直接 import 对方业务进程包。第三方 DCEMS 保持不可变。
 
-| 模块 | 形态 | 职责 |
-|------|------|------|
-| `src/wind_hub_core` | 共享库 | 跨进程稳定核心：领域模型、静态配置语义、DeviceSession、协议 Driver 与 gRPC 契约（`core.rpc`）、主动验证模型、网络探测。不含运行时、Sink、Web API，禁止依赖任何可执行组件 |
-| `src/wind_hub_collector` | 进程 `wind-hub-collector` | 采集运行时：协议接入、采集 Task 调度、Sink 分发，对外提供 gRPC 控制面 |
-| `src/wind_hub_commander` | 进程 `wind-hub-commander` | 即时设备命令与诊断进程 |
-| `src/wind_hub_server` | 进程 `wind-hub-server` | 管理 API（FastAPI）进程宿主：装配与生命周期；业务 Use Case 复用 collector，不形成第二套后端 |
-| `src/cli` | CLI `wind-hub` | 直连 Collector / Commander 的本地运维 CLI；不依赖 Server/Admin |
-| `src/wind-hub-admin` | 前端（Vue 3 + TS + Vite） | 管理界面 |
-| `scripts/` | 工具 | `dev.py`（本机环境入口）、`ci_gate.py`（质量门禁）、`ci_scope.py`（变更范围识别）、`generate_rpc.py`（proto 代码生成） |
-| `ai_shared/` | 治理 | Coding Agent 规则、Skill、Hook 与本机工具配置模板，`.claude/`、`.codex/`、`.agents/` 仅为适配层 |
-| `tests/` | 测试 | 分层测试体系，见下文「测试」 |
+## 端到端数据与控制
 
-依赖方向由 import-linter 固化：`collector / commander / cli → core`，
-core 无出向依赖；进程间协作一律经 `core.rpc` 生成的 gRPC 契约，禁止直接
-import 对端进程包。
-
-## 架构
-
-```
-┌─────────────────────────────────────┐
-│         Adapter (inbound)           │
-│      CLI / WebAPI / gRPC            │
-├─────────────────────────────────────┤
-│         Application                 │
-│      Command / Task / Config /      │
-│      Status Services                │
-├─────────────────────────────────────┤
-│         Domain (core)               │
-│   ┌──────┐  ┌──────┐  ┌────────┐   │
-│   │Model │  │ Port │  │ Engine │   │
-│   └──────┘  └──────┘  └────────┘   │
-├─────────────────────────────────────┤
-│         Adapter (outbound)          │
-│   Protocol / Sink                   │
-└─────────────────────────────────────┘
+```mermaid
+flowchart LR
+    DG["Data Generator"] --> G2["G2"]
+    G2 --> COL["Collector"]
+    COL --> NATS["NATS / JetStream"]
+    NATS --> SINK["Sink"]
+    SINK --> REDIS["Redis"]
+    SINK --> G1["G1 / Modbus"]
+    SINK --> KAFKA["Kafka"]
+    KAFKA --> STORAGE["Storage"]
+    STORAGE --> TD["TDengine"]
+    G1 --> DCEMS["DCEMS"]
+    DCEMS --> G1
+    G1 --> CMD["Commander"]
+    CMD --> G2
 ```
 
-## 支持的协议
+完整 E2E 以真实 Data Generator 为源，并分别验证 Redis、DCEMS/G1-Modbus、Kafka/Storage/TDengine 三出口及 DCEMS 控制后的 Generator 反馈。缺失真实 Vendor、协议网络或许可证时必须明确标记 `BLOCKED`；不得使用 Mock/Fake/Stub 冒充完整链路。
 
-| 协议 | 状态 |
-|------|------|
-| ADS (Beckhoff) | 已规划 |
-| Modbus | 已规划 |
-| IEC 60870-5-104 | 已规划 |
+## 开发环境
 
-## 支持的输出
-
-| 输出类型 | 后端 |
-|----------|------|
-| 消息中间件 | Kafka |
-| 文件 | 本地 / 远程 |
-| 数据库 | PostgreSQL / InfluxDB |
-
-### 协议默认值说明
-
-- **ADS 默认 TwinCAT 2**：`ADSConfig.twincat_version` 默认 `"2"`，对应 AMS 端口
-  **801**；使用 TwinCAT 3 时需在设备 `endpoint.extensions` 中显式设置
-  `twincat_version: "3"`（端口 851）。`target_port` / `ams_port` 显式指定时始终
-  优先于版本推导的默认端口。
-
-## 开发环境搭建
-
-### 前置要求
-
-- Python 3.11+（推荐用 conda 建环境）
-- Poetry（推荐）或 pip
-- Docker（可选，用于 integration 测试的真实 Kafka / PostgreSQL）
-
-### 后端安装
+推荐 Ubuntu/WSL、Python 3.11 和 Poetry。仓库依赖由 `pyproject.toml`、`poetry.lock` 确定。
 
 ```bash
 conda create -n wind-hub python=3.11
 conda activate wind-hub
-
-# Poetry（推荐）：依赖锁定在 poetry.lock
 poetry install --with dev --all-extras
-
-# 或 pip
-pip install -e .
-```
-
-可用 extras：`kafka`、`storage`、`db`、`tracing`、`all`。
-
-到此开发环境就就绪了，直接使用 `pytest`、`ruff`、`mypy` 等命令即可。
-
-### Coding Agent 环境（仅 Claude Code / Codex 插件需要）
-
-> 人工开发跳过本节。
-
-Codex、Claude Code 的插件或桌面入口不能依赖交互式终端的激活状态。
-共享脚本 `ai_shared/agent_config/activate-env.sh` 通过 `~/miniconda3/etc/profile.d/conda.sh`
-执行 `conda activate wind-hub`，同时加载该环境的激活脚本和 Python 工具链。
-
-- Claude Code：`.claude/settings.json` 的 SessionStart hook 把共享脚本登记到
-  `CLAUDE_ENV_FILE`，后续 Bash 命令自动加载。
-- Codex：`.codex/config.toml` 的 `shell_environment_policy.set.BASH_ENV`
-  指向共享脚本，非交互 Bash（包括 login shell）自动加载；本项目关闭
-  `shell_snapshot`，避免快照恢复旧 PATH 后覆盖已激活的环境。
-
-更换本机 Conda 安装位置时修改共享脚本；移动仓库或使用独立 worktree 时，
-同步修改 Codex 配置里的脚本绝对路径。需要信任该项目并重新启动插件/桌面会话，
-以便加载新配置。此适配面向本机 Bash 命令，不替远端执行环境配置 Conda。
-
-`scripts/dev.py env` 验证当前解释器确实属于已激活的 `wind-hub` 环境，
-未激活或解释器不匹配时直接报错，不再偷偷切换解释器：
-
-```bash
 python3 scripts/dev.py env
-
-# Agent 执行工具的入口
-python3 scripts/dev.py python -m pytest
 ```
 
-### 运行时环境变量
+本地私有运行参数可保存为根目录 `.env.local`，该文件必须保持未跟踪；它不负责解释器激活，也不得保存为正式业务配置。正式部署环境模板为 `deploy/env.example`，真实令牌和密码不得提交。
 
-运行时、真实服务或测试参数统一放在仓库根目录的 `.env.local`（已在
-`.gitignore` 中排除，不进仓库）。它不负责 Python 解释器、conda/venv 激活
-或 Coding Agent 启动，仓库也不要求 Coding Agent `source .env.local`。
+## 容器部署
 
-需要这些变量时，由实际运行入口（例如 VS Code launch、容器、服务管理器或
-人工 shell）显式注入。
+唯一标准业务配置 Seed 为 `deploy/windhub_configuration.sqlite3`；Configuration 启动时仅在持久运行数据库不存在时从 Seed 初始化。业务模块只能从 Configuration gRPC 获取运行 DTO。部署入口统一使用 `deploy/compose.yaml`；`release/` 为部署产物，不是第二份源码或配置权威。
 
-## 快速开始
+在真实部署前，必须验证场站网段、两个 macvlan 工业网络、第三方基础设施与 DCEMS 许可。Configuration 在独立 Compose Project 中先启动，随后启动业务进程；CLI 只管理业务 Project，不负责 Configuration 和 Vendor 生命周期。
 
 ```bash
-# 管理 API + 通信 Runtime（默认 127.0.0.1:8080）
-wind-hub-server --config configs
-
-# 采集进程（gRPC 控制面默认 127.0.0.1:50051）
-wind-hub-collector --config configs
-
-# 即时命令与诊断进程（gRPC 默认 127.0.0.1:50052）
-wind-hub-commander --config configs
-
-# 本地诊断 CLI（交互式 shell；不需要启动 Server/Admin）
-wind-hub
-wind-hub devices
-wind-hub config validate configs
-wind-hub sinks
-wind-hub diagnose protocol read turbine01 active_power
+cd deploy
+cp env.example .env
+# 先编辑 .env；创建并核验 windhub、device_field、plant_control 网络
+docker compose --env-file .env -p windhub-config -f compose.yaml up -d --no-deps configuration
+docker compose --env-file .env -p windhub-business -f compose.yaml up -d --no-deps \
+  collector-realtime collector-reliable sink storage commander gateway-g1 gateway-g2 data-generator
+docker compose --env-file .env -p windhub-cli -f compose.yaml run --rm --no-deps cli --help
 ```
 
-### Collector / Commander 控制面
+上列命令是部署顺序示例，不代表默认 Seed 已启用全部 Service/Task 或现场网络已就绪。完整环境安装、网络、密钥、资源核验、备份与恢复参见 `deploy/USAGE.txt` 和 `docs/design/wind-hub_容器化部署系统设计_v1_8.md`。
 
-Collector 与 Commander 的生命周期控制（任务启停、配置热重载、状态查询）
-由 Server/Admin 经 gRPC 下发；`wind-hub` 是只读的配置与诊断入口，
-不提供 collector/commander 控制子命令。系统测试直接以 gRPC 调用
-Collector 控制面（见 `tests/support/control.py`）。
-
-当前控制面未提供身份认证，远程访问必须采取网络隔离和访问控制措施。
-
-更多参数见各入口 `--help`。
-
-## 测试
-
-测试按层级组织在 `tests/` 下，pytest marker 由 `tests/conftest.py` 按第一层
-目录自动打标。原则：未配置真实服务的测试以 SKIPPED 报告，**不会自动退化为
-mock**。
-
-### 测试范围、目标与执行
-
-所有测试按业务能力归属到 `tests/<模块>/<功能域>/`，跨模块协作集中于
-`tests/cross_module/`，真实完整闭环集中于 `tests/e2e/`。
-测试使用两维分类：范围 `module / cross_module / e2e`，
-目标 `functional / performance / reliability`。每个 pytest 节点必须且
-只能属于一个范围和一个目标；协议、硬件、Docker 等是辅助标记。
-`tests/e2e/` 必须使用真实 Generator→Gateway G2→Collector→NATS→Sink，
-验证 Redis、G1/Modbus→DCEMS 以及 Kafka→Storage→TDengine 三出口，
-并验证 DCEMS→G1→Commander→G2→Generator 控制闭环。缺实栈环境时
-明确 BLOCKED，不使用 Mock 替代。
+标准 Seed 的只读验证：
 
 ```bash
-# 目录及 marker 检查，执行前先收集全部节点
+python deploy/align_standard_seed.py --source deploy/windhub_configuration.sqlite3 --verify
+```
+
+Seed 修订只允许在隔离开发分支、经过事务性检查后执行；不得用默认样例覆盖已有运行数据库。
+
+## 测试体系
+
+正式测试规范以 `docs/design/wind-hub_总体逻辑架构设计_v1_42.md` 第 9 章为准，跨模块场景以 `docs/design/wind-hub_跨模块测试设计_v0_60.md` 为准。
+
+测试按模块业务能力、`tests/cross_module/`、`tests/e2e/`、`tests/scripts/`、共享 Fixture 与 support 归属。每个 pytest 实例恰有一个范围 marker（`unit`、`module`、`cross_module`、`e2e`）及一个目标 marker（`functional`、`performance`、`reliability`）；协议、真实服务、硬件与环境要求为辅助标记。禁止 `tests/current_*/`、`tests/src/` 和按旧测试层级划分的目录。
+
+```bash
 python scripts/check_test_structure.py
 python -m pytest tests --collect-only -q
-
-# 功能 / 性能 / 可靠性（不同范围可分别选择）
-python -m pytest tests -q -m "module and functional and not hardware"
-python -m pytest tests -q -m "cross_module and functional and not hardware"
-python -m pytest tests -q -m "module and performance and not hardware"
-python -m pytest tests -q -m "module and reliability and not hardware"
-
-# 完整 E2E 要求独立实栈 manifest，缺少真实 Vendor/网络时应 BLOCKED
-python -m pytest tests/e2e -q -m "e2e and functional"
-
-# 统一 CI 入口
 python scripts/ci_gate.py fast --part backend-static
 python scripts/ci_gate.py fast --part backend-tests --targets functional
-python scripts/ci_gate.py release --part backend
-python scripts/ci_gate.py performance
-python scripts/ci_gate.py soak
 ```
 
-脚本测试归属 `tests/scripts/`；CLI 测试归属 `tests/cli/`。
-不要使用已退役的 `tests/src/`、`tests/current_*/`、
-`tests/unit/` 或 `unit/component/system` 测试层级目录。
-测试所需业务配置统一从 `deploy/windhub_configuration.sqlite3`
-初始化独立运行副本，不逐用例复制 Service/Task/PointTable。
+性能、可靠性及完整真实 E2E 的资格测试依据对应环境及正式测试矩阵执行。未执行或环境缺失不得宣称 PASS；性能目标未经正式冻结时只报告有效测量值。
 
-### 真实外部服务
+## 安全要求
 
-全链路及业务集成配置以 `deploy/windhub_configuration.sqlite3` 为标准，
-通过独立 Configuration 运行库与 gRPC RuntimeConfig 获取；按需修改隔离
-运行副本，不为单个测试复制一套业务 Service/Task/PointTable 配置。
+Configuration 管理员权限与业务服务只读配置访问分离；各模块按设计要求使用 Bearer 鉴权。敏感凭据通过受控运行环境传入，不写入 Git、日志或测试证据。工业控制网络、Docker Socket 和第三方服务必须按部署设计隔离，不能直接暴露公网。
 
-`tests/test.env` 仅用于无法自动发现的**真实 ADS 硬件**参数，不是第二套
-业务配置。进程环境变量优先，Fixture 创建的本地协议服务自行分配连接地址。
+## 设计文件
 
-```bash
-cp tests/test.env.example tests/test.env
-# 仅在实际连接 PLC 时填写 WIND_HUB_TEST_ADS_* 参数
-```
-
-- Modbus / IEC104：本地协议 Fixture 由测试启动。
-- Redis：使用显式进程环境变量 `WIND_HUB_TEST_REDIS`，否则由测试
-  Docker Fixture 创建隔离服务；完整 E2E 的出口配置来自标准 SQLite。
-- NATS/Kafka/TDengine：完整服务配置由 Configuration RuntimeConfig 提供，
-  外部测试进程的连接前置参数必须明确记录，不得伪装成业务配置。
-- ADS：没有真实 PLC 时相应硬件用例明确跳过，不使用 Mock 冒充真实硬件。
-- 完整 E2E：使用单独隔离 manifest 记录运行 ID、镜像摘要与证据路径，
-  不再重复定义业务数据库、Service 或 Task。
-
-### 质量门禁及专项测量
-
-```bash
-python scripts/ci_gate.py fast --part backend-static
-python scripts/ci_gate.py fast --part backend-tests --targets functional
-python scripts/ci_gate.py pr --targets integration-rpc,system-acquisition
-python scripts/ci_gate.py release --part all
-python scripts/ci_gate.py hardware
-python scripts/ci_gate.py performance --output artifacts/perf-results.xml
-python scripts/ci_gate.py soak --output artifacts/reliability-results.xml
-```
-
-性能与可靠性属于目标分类，是否需要真实 Docker、网络或硬件由
-相应 Fixture 与环境辅助标记决定。专项测试产生原始量测与 JUnit
-结果；未定义正式性能指标时只允许裁决 MEASURED，不冒充容量达标。
-
-## 静态检查
-
-```bash
-poetry run ruff check .
-poetry run ruff format --check .
-poetry run mypy src/
-poetry run lint-imports
-```
-
-## 安全提示
-
-> **本模块当前未实现认证**，Web API 默认监听 `127.0.0.1`（仅本机可访问）。
-> 请勿将 API 端口直接暴露到公网；如需远程访问，应在反向代理/TLS 层
-> 增加认证与加密后方可暴露。
-
-## 许可证
-
-TBD
+模块、Contracts、部署和测试设计统一位于 `docs/design/`；Python 源码与现行 RPC 契约是实现核验对象，不以历史代码或旧运行手册恢复过时接口。

@@ -49,7 +49,8 @@ class SinkRuntime:
                 if table is None:
                     raise ValueError("Reliable Device lacks a PointTable")
                 selected = frozenset(
-                    point.point_name for point in table.points
+                    point.point_name
+                    for point in table.points
                     if item.point_group in point.point_groups
                 )
                 if not selected:
@@ -146,17 +147,10 @@ class SinkRuntime:
             if task is None or task.done():
                 return "FAILED"
             return "RUNNING" if not runtime.last_error else "DEGRADED"
-        if delivery_id in self.realtime.status.delivery_ids:
-            return (
-                "RUNNING" if self.realtime.status.source_connected
-                else "DEGRADED"
-            )
-        return "STOPPED"
+        return self.realtime.delivery_state(delivery_id)
 
     def last_error(self, delivery_id: str) -> str:
         runtime = self.reliable.get(delivery_id)
         if runtime is not None:
             return runtime.last_error
-        return self.realtime._ingress.last_error if (
-            delivery_id in self.realtime.status.delivery_ids
-        ) else ""
+        return self.realtime.delivery_error(delivery_id)

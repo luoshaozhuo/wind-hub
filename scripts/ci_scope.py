@@ -115,19 +115,34 @@ def _backend_pr_targets(path: str) -> set[str]:
     if _starts(
         path,
         "src/collector/application/",
-    ) or path in {"src/collector/main.py"}:
+    ) or path in {
+        "src/collector/main.py",
+        "src/collector/infrastructure/runtime_config.py",
+    }:
         targets.add("system-acquisition")
 
     if _starts(
         path,
         "src/commander/application/",
-    ) or path in {"src/commander/assembly.py", "src/commander/main.py"}:
+    ) or path in {
+        "src/commander/assembly.py",
+        "src/commander/main.py",
+        "src/commander/infrastructure/runtime_config.py",
+    }:
         targets.add("system-command")
 
-    if _starts(path, "tests/e2e/", "src/configuration_service/", "deploy/", "src/contracts/", "src/cli/"):
+    if _starts(
+        path, "tests/e2e/", "src/configuration_service/", "deploy/", "src/contracts/", "src/cli/"
+    ):
         targets.add("system-e2e")
 
-    if _starts(path, "tests/configuration_service/", "src/configuration_service/", "src/contracts/", "src/cli/"):
+    if _starts(
+        path,
+        "tests/configuration_service/",
+        "src/configuration_service/",
+        "src/contracts/",
+        "src/cli/",
+    ):
         targets.add("integration-rpc")
         targets.add("system-e2e")
 
@@ -139,10 +154,11 @@ def _backend_fast_tests(paths: list[str]) -> tuple[bool, set[str]]:
     static_required = False
     goals: set[str] = set()
     for path in paths:
-        if path in BACKEND_GLOBAL_FILES or path.startswith(BACKEND_PREFIXES):
-            static_required = True
-            goals.add("functional")
-        elif path.startswith("src/"):
+        if (
+            path in BACKEND_GLOBAL_FILES
+            or path.startswith(BACKEND_PREFIXES)
+            or path.startswith("src/")
+        ):
             static_required = True
             goals.add("functional")
         elif path.startswith("tests/") and path.endswith(".py"):

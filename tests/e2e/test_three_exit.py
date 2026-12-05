@@ -53,8 +53,7 @@ def _timestamp(value: object) -> datetime:
 
 
 def _sample(
-    value: object, timestamp: object, quality: object,
-    *, device_id: str, point_id: str
+    value: object, timestamp: object, quality: object, *, device_id: str, point_id: str
 ) -> dict[str, Any]:
     assert type(value) in (int, float), value
     assert math.isfinite(float(value))
@@ -62,8 +61,11 @@ def _sample(
     assert isinstance(device_id, str) and device_id
     assert isinstance(point_id, str) and point_id
     return {
-        "device_id": device_id, "point_id": point_id,
-        "value": float(value), "time": _timestamp(timestamp), "quality": "GOOD",
+        "device_id": device_id,
+        "point_id": point_id,
+        "value": float(value),
+        "time": _timestamp(timestamp),
+        "quality": "GOOD",
     }
 
 
@@ -93,13 +95,13 @@ def _tdengine(config: dict[str, Any]) -> list[dict[str, Any]]:
         },
     )
     with urlopen(request, timeout=20) as response:
-        payload = json.loads(response.read(1024 * 1024))
+        payload = json.loads(response.read())
     assert payload.get("status") == "succ" or payload.get("code") == 0, payload
     rows = payload["data"]
     assert isinstance(rows, list)
-    assert all(len(row) == 5 for row in rows), (
-        "TDengine SQL must return device/point/time/value/quality"
-    )
+    assert all(
+        len(row) == 5 for row in rows
+    ), "TDengine SQL must return device/point/time/value/quality"
     index = int(config["quality_point_index"])
     names = {0: "not_collected", 1: "good", 2: "bad", 3: "uncertain"}
     out = []
@@ -117,24 +119,42 @@ def _dcems(config: dict[str, Any]) -> list[dict[str, Any]]:
     environment = {**os.environ, "PGPASSWORD": password}
     result = subprocess.run(
         [
-            "docker", "exec", "-e", "PGPASSWORD",
-            config["db_container"], "psql", "-X", "-A", "-t",
-            "-F", "\t", "-U", os.environ[config["user_env"]],
-            "-d", config["database"], "-c", _sql(config["sql"]),
+            "docker",
+            "exec",
+            "-e",
+            "PGPASSWORD",
+            config["db_container"],
+            "psql",
+            "-X",
+            "-A",
+            "-t",
+            "-F",
+            "\t",
+            "-U",
+            os.environ[config["user_env"]],
+            "-d",
+            config["database"],
+            "-c",
+            _sql(config["sql"]),
         ],
-        capture_output=True, text=True, check=True, timeout=30, env=environment,
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=30,
+        env=environment,
     )
     rows = [line.split("\t") for line in result.stdout.splitlines() if line]
-    assert all(len(row) == 5 for row in rows), (
-        "DCEMS SQL must return device/point/time/value/quality"
-    )
     assert all(
-        row[0] == config["device_id"] and row[1] == config["measurement_point_id"]
-        for row in rows
+        len(row) == 5 for row in rows
+    ), "DCEMS SQL must return device/point/time/value/quality"
+    assert all(
+        row[0] == config["device_id"] and row[1] == config["measurement_point_id"] for row in rows
     ), "DCEMS industrial device/point identity mismatch"
     return [
         _sample(
-            float(row[3]), row[2], row[4],
+            float(row[3]),
+            row[2],
+            row[4],
             device_id=config["source_device_id"],
             point_id=config["source_point_id"],
         )
@@ -144,7 +164,7 @@ def _dcems(config: dict[str, Any]) -> list[dict[str, Any]]:
 
 def _sync_redis_get(host: str, port: int, key: str) -> bytes | None:
     """最小同步 RESP2 GET（测试边界独立实现，不引入第三方依赖）。"""
-    request = f"*2\r\n$3\r\nGET\r\n${len(key)}\r\n{key}\r\n".encode("utf-8")
+    request = f"*2\r\n$3\r\nGET\r\n${len(key)}\r\n{key}\r\n".encode()
     with socket.create_connection((host, port), timeout=5) as sock:
         sock.sendall(request)
         buffer = b""
@@ -184,15 +204,18 @@ def _redis(config: dict[str, Any]) -> list[dict[str, Any]]:
     assert isinstance(value, dict)
     assert value["device_id"] == config["device_id"]
     assert value["point_id"] == config["point_id"]
-    return [_sample(
-        value["value"], value["sample_time"], value["quality"],
-        device_id=value["device_id"], point_id=value["point_id"],
-    )]
+    return [
+        _sample(
+            value["value"],
+            value["sample_time"],
+            value["quality"],
+            device_id=value["device_id"],
+            point_id=value["point_id"],
+        )
+    ]
 
 
-def _storage(
-    config: dict[str, Any], since: datetime, until: datetime
-) -> list[dict[str, Any]]:
+def _storage(config: dict[str, Any], since: datetime, until: datetime) -> list[dict[str, Any]]:
     def stamp(instant: datetime) -> Timestamp:
         result = Timestamp()
         result.FromDatetime(instant)
@@ -211,7 +234,8 @@ def _storage(
                         device_ids=[config["device_id"]],
                         point_ids=[config["point_id"]],
                         data_level=config.get(
-                            "data_level", storage.STORAGE_DATA_LEVEL_PROTOCOL,
+                            "data_level",
+                            storage.STORAGE_DATA_LEVEL_PROTOCOL,
                         ),
                         start_time=stamp(since),
                         end_time=stamp(until),
@@ -219,12 +243,14 @@ def _storage(
                     page_size=200,
                     page_token=page_token,
                 ),
-                metadata=_metadata(config["token_env"]), timeout=30,
+                metadata=_metadata(config["token_env"]),
+                timeout=30,
             )
             for group in reply.groups:
                 assert group.device_id == config["device_id"]
                 indexes = [
-                    i for i, column in enumerate(group.columns)
+                    i
+                    for i, column in enumerate(group.columns)
                     if column.point_id == config["point_id"]
                 ]
                 assert len(indexes) == 1
@@ -232,16 +258,16 @@ def _storage(
                 for row in group.rows:
                     qualities = unpack_quality_bitmap(row.quality, len(group.columns))
                     value = row.values[index]
-                    assert value.WhichOneof("value") in {
-                        "value_i64", "value_u64", "value_f64"
-                    }
-                    evidence.append(_sample(
-                        getattr(value, value.WhichOneof("value")),
-                        row.sample_time.ToDatetime(tzinfo=UTC),
-                        int(qualities[index]),
-                        device_id=group.device_id,
-                        point_id=config["point_id"],
-                    ))
+                    assert value.WhichOneof("value") in {"value_i64", "value_u64", "value_f64"}
+                    evidence.append(
+                        _sample(
+                            getattr(value, value.WhichOneof("value")),
+                            row.sample_time.ToDatetime(tzinfo=UTC),
+                            int(qualities[index]),
+                            device_id=group.device_id,
+                            point_id=config["point_id"],
+                        )
+                    )
             if not reply.next_page_token:
                 assert reply.complete
                 return evidence
@@ -285,18 +311,22 @@ def _truth(config: dict[str, Any], generation_id: str, since: datetime) -> list[
     return samples
 
 
+def _quality_key(quality: object) -> str:
+    """Normalize quality labels; GOOD/good/1 are the same canonical state."""
+    return str(quality).strip().lower()
+
+
 def _matching(
-    truth: list[dict[str, Any]],
-    actual: list[dict[str, Any]],
-    *, seconds: float, relative: float
+    truth: list[dict[str, Any]], actual: list[dict[str, Any]], *, seconds: float, relative: float
 ) -> bool:
     return any(
         a["device_id"] == t["device_id"]
         and a["point_id"] == t["point_id"]
-        and a["quality"] == t["quality"]
+        and _quality_key(a["quality"]) == _quality_key(t["quality"])
         and abs((a["time"] - t["time"]).total_seconds()) <= seconds
         and math.isclose(a["value"], t["value"], abs_tol=0.001, rel_tol=relative)
-        for t in truth for a in actual
+        for t in truth
+        for a in actual
     )
 
 
@@ -313,7 +343,8 @@ def test_one_generation_reaches_dcems_redis_and_persisted_tdengine(
         client = dg_rpc.DataGeneratorServiceStub(channel)
         response = client.StartGeneration(
             dg.StartGenerationRequest(scenario_id=generator["scenario_id"]),
-            metadata=_metadata(generator["token_env"]), timeout=20,
+            metadata=_metadata(generator["token_env"]),
+            timeout=20,
         )
         assert response.accepted and response.generation_id, response
         generation_id = response.generation_id
@@ -343,10 +374,12 @@ def test_one_generation_reaches_dcems_redis_and_persisted_tdengine(
                 # evidence of a coherent three-exit generation.
                 common_truth = next(
                     (
-                        sample for sample in truth
+                        sample
+                        for sample in truth
                         if all(
                             _matching(
-                                [sample], observed,
+                                [sample],
+                                observed,
                                 seconds=float(tolerance["seconds"]),
                                 relative=float(tolerance["value_relative"]),
                             )
@@ -381,11 +414,17 @@ def test_one_generation_reaches_dcems_redis_and_persisted_tdengine(
                     name: {
                         "count": len(items),
                         "matched_samples": [
-                            {"time": item["time"].isoformat(), "value": item["value"],
-                             "quality": item["quality"],
-                             "device_id": item["device_id"], "point_id": item["point_id"]}
-                            for item in items if _matching(
-                                [common_truth], [item],
+                            {
+                                "time": item["time"].isoformat(),
+                                "value": item["value"],
+                                "quality": item["quality"],
+                                "device_id": item["device_id"],
+                                "point_id": item["point_id"],
+                            }
+                            for item in items
+                            if _matching(
+                                [common_truth],
+                                [item],
                                 seconds=float(tolerance["seconds"]),
                                 relative=float(tolerance["value_relative"]),
                             )
@@ -401,6 +440,7 @@ def test_one_generation_reaches_dcems_redis_and_persisted_tdengine(
         finally:
             stopped = client.StopGeneration(
                 dg.StopGenerationRequest(generation_id=generation_id),
-                metadata=_metadata(generator["token_env"]), timeout=20,
+                metadata=_metadata(generator["token_env"]),
+                timeout=20,
             )
             assert stopped.accepted, stopped

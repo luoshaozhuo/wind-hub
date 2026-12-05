@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import os
 from time import perf_counter
 
@@ -56,6 +57,26 @@ class GatewayOutput:
         self._lease_token = ""
         self._renew_task: asyncio.Task[None] | None = None
         self._unhealthy = False
+        self._recover_after = 0.0
+        self._opened_once = False
+
+    def _mark_uncertain(self) -> None:
+        """旧 Gateway RPC 可能已生效；到原 Lease 到期前禁止重获所有权。"""
+        self._unhealthy = True
+        self._recover_after = max(self._recover_after, perf_counter() + self._lease_ms / 1000)
+
+    async def _recover(self) -> bool:
+        """在旧所有权到期后，重建通道及受控 Lease，不盲重发历史写入。"""
+        if perf_counter() < self._recover_after:
+            return False
+        try:
+            await self.close()
+            await self.open()
+        except (OSError, ValueError, RuntimeError, grpc.RpcError, TimeoutError):
+            logger.warning("Gateway target reconnection failed", exc_info=True)
+            self._mark_uncertain()
+            return False
+        return True
 
     async def open(self) -> None:
         if self._client is not None:
@@ -72,6 +93,8 @@ class GatewayOutput:
                 raise ValueError(f"Gateway denied the initial target lease: {detail}")
             self._lease_token = response.lease_token
             self._unhealthy = False
+            self._recover_after = 0.0
+            self._opened_once = True
             self._renew_task = asyncio.create_task(self._renew(), name="sink:gateway-lease")
         except BaseException:
             await channel.close()
@@ -105,14 +128,14 @@ class GatewayOutput:
                     return
                 response = await self._claim("RENEW", token, self._lease_ms)
                 if not response.accepted or response.lease_token not in ("", token):
-                    self._unhealthy = True
+                    self._mark_uncertain()
                     self._lease_token = ""
                     return
         except asyncio.CancelledError:
             raise
         except Exception:
             logger.warning("Gateway lease renewal became uncertain", exc_info=True)
-            self._unhealthy = True
+            self._mark_uncertain()
             self._lease_token = ""
 
     async def close(self) -> None:
@@ -142,11 +165,24 @@ class GatewayOutput:
             if type(value) is not int or value not in (0, 1):
                 raise ValueError("int01_to_bool requires integer 0 or 1")
             return bool(value)
+        if conversion == "w_to_kw":
+            # bool is an int subclass; exclude it like a strict type() check.
+            if isinstance(value, bool) or not isinstance(value, int | float):
+                raise ValueError("w_to_kw requires a numeric power measurement")
+            converted = value / 1000.0
+            if not math.isfinite(converted):
+                raise ValueError("w_to_kw result must be finite")
+            return converted
         raise ValueError(f"unsupported Gateway target conversion: {conversion}")
 
     async def write_batch(self, samples: tuple[DeliveryPoint, ...]) -> BatchOutcome:
+        if not self._opened_once:
+            return BatchOutcome(delivered=(), settled=(), error="GATEWAY_LEASE_UNAVAILABLE")
+        if self._unhealthy or self._client is None or not self._lease_token:
+            if not await self._recover():
+                return BatchOutcome(delivered=(), settled=(), error="GATEWAY_LEASE_RECOVERING")
         client = self._client
-        if client is None or not self._lease_token or self._unhealthy:
+        if client is None:
             return BatchOutcome(delivered=(), settled=(), error="GATEWAY_LEASE_UNAVAILABLE")
         if not samples:
             return BatchOutcome(delivered=(), settled=())
@@ -185,10 +221,13 @@ class GatewayOutput:
         if len(updates) > self._max_batch:
             return BatchOutcome(delivered=(), settled=(), error="GATEWAY_BATCH_LIMIT")
         if not updates:
+            # A Delivery can receive a complete DeviceGroup while mapping only
+            # selected physical points into one G1 instance. These unmapped
+            # sources are intentionally filtered, not target-side failures.
             return BatchOutcome(
                 delivered=(),
                 settled=tuple(sorted(excluded | rejected)),
-                error="GATEWAY_CONVERSION_INVALID" if rejected else "GATEWAY_NO_VALID_TARGETS",
+                error="GATEWAY_CONVERSION_INVALID" if rejected else "",
                 permanent=tuple(sorted(rejected)),
             )
         started = perf_counter()
@@ -204,7 +243,7 @@ class GatewayOutput:
             )
         except Exception:
             # A transport error may hide partial variable updates. Do not retry blindly.
-            self._unhealthy = True
+            self._mark_uncertain()
             return BatchOutcome(
                 delivered=(),
                 settled=tuple(sorted(excluded)),
@@ -214,7 +253,7 @@ class GatewayOutput:
         failed: set[str] = set()
         for result in response.results:
             if result.variable_id not in expected or result.variable_id in succeeded | failed:
-                self._unhealthy = True
+                self._mark_uncertain()
                 return BatchOutcome(
                     delivered=(),
                     settled=tuple(sorted(excluded)),
@@ -238,7 +277,7 @@ class GatewayOutput:
                 "GATEWAY_CONVERSION_INVALID"
                 if rejected
                 else "GATEWAY_PARTIAL"
-                if len(delivered) != len(samples)
+                if len(delivered) != len(samples) - len(excluded)
                 else ""
             ),
             permanent=tuple(sorted(rejected)),

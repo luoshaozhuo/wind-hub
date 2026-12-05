@@ -42,9 +42,7 @@ def _storage_stats(config: dict[str, Any]) -> storage.GetStorageStatsResponse:
         stub = storage_rpc.StorageServiceStub(channel)
         return stub.GetStorageStats(
             storage.GetStorageStatsRequest(wind_farm_id=config["wind_farm_id"]),
-            metadata=((
-                "authorization", f"Bearer {require_token(config['token_env'])}"
-            ),),
+            metadata=(("authorization", f"Bearer {require_token(config['token_env'])}"),),
             timeout=20,
         )
 
@@ -69,7 +67,8 @@ def _one_source_at_every_exit(
     relative = float(tolerance["value_relative"])
     return next(
         (
-            source for source in truth
+            source
+            for source in truth
             if all(
                 _matching([source], observed, seconds=seconds, relative=relative)
                 for observed in outlets.values()
@@ -99,7 +98,8 @@ def test_fault_recovers_every_final_exit_without_replacing_source(
         api = dg_rpc.DataGeneratorServiceStub(channel)
         started = api.StartGeneration(
             dg.StartGenerationRequest(scenario_id=source["scenario_id"]),
-            metadata=metadata, timeout=20,
+            metadata=metadata,
+            timeout=20,
         )
         assert started.accepted and started.generation_id, started
         try:
@@ -107,7 +107,8 @@ def test_fault_recovers_every_final_exit_without_replacing_source(
             while time.monotonic() < baseline_deadline:
                 baseline = _truth(source, started.generation_id, beginning)
                 if baseline and _one_source_at_every_exit(
-                    baseline, _outlets(config, beginning, beginning + timedelta(minutes=5)),
+                    baseline,
+                    _outlets(config, beginning, beginning + timedelta(minutes=5)),
                     config["tolerance"],
                 ):
                     break
@@ -132,22 +133,22 @@ def test_fault_recovers_every_final_exit_without_replacing_source(
             matched: dict[str, Any] | None = None
             while time.monotonic() < deadline:
                 observed = _outlets(
-                    config, injected_at - timedelta(seconds=1),
+                    config,
+                    injected_at - timedelta(seconds=1),
                     recovered_at + timedelta(minutes=5),
                 )
                 truth = [
-                    item for item in _truth(source, started.generation_id, beginning)
+                    item
+                    for item in _truth(source, started.generation_id, beginning)
                     if item["time"] >= injected_at
                 ]
-                matched = _one_source_at_every_exit(
-                    truth, observed, config["tolerance"]
-                )
+                matched = _one_source_at_every_exit(truth, observed, config["tolerance"])
                 if matched:
                     break
                 time.sleep(2)
-            assert matched is not None, (
-                f"{fault}: no single post-fault source sample reached all independent outlets"
-            )
+            assert (
+                matched is not None
+            ), f"{fault}: no single post-fault source sample reached all independent outlets"
             deadline = time.monotonic() + 120
             after = _storage_stats(storage_cfg)
             while (after.buffer_rows or sum(p.lag for p in after.partitions)) and (
@@ -159,7 +160,8 @@ def test_fault_recovers_every_final_exit_without_replacing_source(
             assert not any(p.lag or p.block_reason for p in after.partitions)
             assert after.persisted_points_total >= before.persisted_points_total
             source_during_fault = [
-                item for item in _truth(source, started.generation_id, beginning)
+                item
+                for item in _truth(source, started.generation_id, beginning)
                 if injected_at <= item["time"] <= recovered_at
             ]
             assert source_during_fault, "physical Generator produced no fault-window truth"
@@ -171,43 +173,42 @@ def test_fault_recovers_every_final_exit_without_replacing_source(
             reconciliation = reconcile_persisted(
                 source_during_fault,
                 durable,
-                max_time_error_seconds=float(
-                    config["tolerance"]["storage_seconds"]
-                ),
+                max_time_error_seconds=float(config["tolerance"]["storage_seconds"]),
                 relative_value_error=float(config["tolerance"]["value_relative"]),
             )
-            threshold = float(
-                config["recovery"]["min_source_persisted_fraction"][fault]
-            )
+            threshold = float(config["recovery"]["min_source_persisted_fraction"][fault])
             assert 0 <= threshold <= 1
             assert reconciliation["coverage_fraction"] >= threshold, reconciliation
             (evidence_dir / f"full-chain-fault-{fault}.json").write_text(
-                json.dumps({
-                    "fault": fault,
-                    "generation_id": started.generation_id,
-                    "fault_start": injected_at.isoformat(),
-                    "fault_end": recovered_at.isoformat(),
-                    "matched_device": matched["device_id"],
-                    "matched_point": matched["point_id"],
-                    "matched_time": matched["time"].isoformat(),
-                    "matched_value": matched["value"],
-                    "matched_quality": matched["quality"],
-                    "final_outlets": {
-                        name: len(rows) for name, rows in observed.items()
+                json.dumps(
+                    {
+                        "fault": fault,
+                        "generation_id": started.generation_id,
+                        "fault_start": injected_at.isoformat(),
+                        "fault_end": recovered_at.isoformat(),
+                        "matched_device": matched["device_id"],
+                        "matched_point": matched["point_id"],
+                        "matched_time": matched["time"].isoformat(),
+                        "matched_value": matched["value"],
+                        "matched_quality": matched["quality"],
+                        "final_outlets": {name: len(rows) for name, rows in observed.items()},
+                        "persisted_delta_points": (
+                            after.persisted_points_total - before.persisted_points_total
+                        ),
+                        "buffer_rows": after.buffer_rows,
+                        "partition_lag": sum(p.lag for p in after.partitions),
+                        "source_durable_reconciliation": reconciliation,
+                        "approved_min_fraction": threshold,
+                        "kafka_ack_as_persistence_proof": False,
                     },
-                    "persisted_delta_points": (
-                        after.persisted_points_total - before.persisted_points_total
-                    ),
-                    "buffer_rows": after.buffer_rows,
-                    "partition_lag": sum(p.lag for p in after.partitions),
-                    "source_durable_reconciliation": reconciliation,
-                    "approved_min_fraction": threshold,
-                    "kafka_ack_as_persistence_proof": False,
-                }, indent=2), encoding="utf-8",
+                    indent=2,
+                ),
+                encoding="utf-8",
             )
         finally:
             stopped = api.StopGeneration(
                 dg.StopGenerationRequest(generation_id=started.generation_id),
-                metadata=metadata, timeout=20,
+                metadata=metadata,
+                timeout=20,
             )
             assert stopped.accepted, stopped

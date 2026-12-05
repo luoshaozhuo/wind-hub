@@ -46,13 +46,13 @@ class GatewayCommonService(common_rpc.CommonServiceServicer):
         self._diagnostics = GatewayDiagnostics(runtime)
 
     async def GetServiceInfo(  # noqa: N802
-        self, request: common.Empty, context: grpc.aio.ServicerContext
+        self, request: common.Empty, context: grpc.aio.ServicerContext[Any, Any]
     ) -> common.GetServiceInfoResponse:
         await _authorize(context, self._runtime, "read")
         return self._identity.as_response()
 
     async def GetServiceStatus(  # noqa: N802
-        self, request: common.Empty, context: grpc.aio.ServicerContext
+        self, request: common.Empty, context: grpc.aio.ServicerContext[Any, Any]
     ) -> common.GetServiceStatusResponse:
         await _authorize(context, self._runtime, "read")
         source = self._manager.current.source.config.gateway
@@ -60,7 +60,8 @@ class GatewayCommonService(common_rpc.CommonServiceServicer):
             state = common.RUNTIME_DISABLED
         else:
             unhealthy = any(
-                instance.lifecycle.status.actual is not (
+                instance.lifecycle.status.actual
+                is not (
                     ActualState.RUNNING
                     if instance.lifecycle.status.desired.value == "START"
                     else ActualState.STOPPED
@@ -86,16 +87,27 @@ class GatewayCommonService(common_rpc.CommonServiceServicer):
         return response
 
     async def GetCapabilities(  # noqa: N802
-        self, request: common.Empty, context: grpc.aio.ServicerContext
+        self, request: common.Empty, context: grpc.aio.ServicerContext[Any, Any]
     ) -> common.GetCapabilitiesResponse:
         await _authorize(context, self._runtime, "read")
         return common.GetCapabilitiesResponse(
             rpc_names=[
-                "GetServiceInfo", "GetServiceStatus", "GetCapabilities",
-                "GetMetrics", "GetEvents", "Diagnose", "ReloadConfig",
-                "ListGateways", "GetGateway", "StartGateway", "StopGateway",
-                "ListVariables", "ReadVariables", "ClaimTargets",
-                "UpdateVariables", "ExecuteSimulationCommand",
+                "GetServiceInfo",
+                "GetServiceStatus",
+                "GetCapabilities",
+                "GetMetrics",
+                "GetEvents",
+                "Diagnose",
+                "ReloadConfig",
+                "ListGateways",
+                "GetGateway",
+                "StartGateway",
+                "StopGateway",
+                "ListVariables",
+                "ReadVariables",
+                "ClaimTargets",
+                "UpdateVariables",
+                "ExecuteSimulationCommand",
                 "GetSimulationExecutionResult",
             ],
             protocols=["modbus_tcp"],
@@ -103,7 +115,7 @@ class GatewayCommonService(common_rpc.CommonServiceServicer):
         )
 
     async def GetMetrics(  # noqa: N802
-        self, request: common.GetMetricsRequest, context: grpc.aio.ServicerContext
+        self, request: common.GetMetricsRequest, context: grpc.aio.ServicerContext[Any, Any]
     ) -> common.GetMetricsResponse:
         await _authorize(context, self._runtime, "read")
         if request.scope and request.scope not in self._runtime.instances:
@@ -116,14 +128,16 @@ class GatewayCommonService(common_rpc.CommonServiceServicer):
         reply = common.GetMetricsResponse()
         for item in snapshot.metrics:
             metric = reply.metrics.add(
-                name=item.name, value=item.value,
-                unit=item.unit, window_ms=item.window_ms,
+                name=item.name,
+                value=item.value,
+                unit=item.unit,
+                window_ms=item.window_ms,
             )
             metric.sampled_at.CopyFrom(timestamp(item.sampled_at))
         return reply
 
     async def GetEvents(  # noqa: N802
-        self, request: common.GetEventsRequest, context: grpc.aio.ServicerContext
+        self, request: common.GetEventsRequest, context: grpc.aio.ServicerContext[Any, Any]
     ) -> common.GetEventsResponse:
         await _authorize(context, self._runtime, "read")
         try:
@@ -133,11 +147,11 @@ class GatewayCommonService(common_rpc.CommonServiceServicer):
                 page_token=request.page_token,
                 from_time=(
                     request.from_time.ToDatetime(tzinfo=UTC)
-                    if request.HasField("from_time") else None
+                    if request.HasField("from_time")
+                    else None
                 ),
                 to_time=(
-                    request.to_time.ToDatetime(tzinfo=UTC)
-                    if request.HasField("to_time") else None
+                    request.to_time.ToDatetime(tzinfo=UTC) if request.HasField("to_time") else None
                 ),
             )
         except ValueError as exc:
@@ -146,14 +160,17 @@ class GatewayCommonService(common_rpc.CommonServiceServicer):
         reply = common.GetEventsResponse(next_page_token=page.next_page_token)
         for item in page.events:
             event = reply.events.add(
-                event_id=item.event_id, severity=item.severity,
-                source=item.source, error_code=item.error_code, message=item.message,
+                event_id=item.event_id,
+                severity=item.severity,
+                source=item.source,
+                error_code=item.error_code,
+                message=item.message,
             )
             event.timestamp.CopyFrom(timestamp(item.timestamp))
         return reply
 
     async def Diagnose(  # noqa: N802
-        self, request: common.DiagnoseRequest, context: grpc.aio.ServicerContext
+        self, request: common.DiagnoseRequest, context: grpc.aio.ServicerContext[Any, Any]
     ) -> common.DiagnoseResponse:
         await _authorize(context, self._runtime, "diagnose")
         try:
@@ -168,12 +185,10 @@ class GatewayCommonService(common_rpc.CommonServiceServicer):
 class GatewayConfigControl(ServiceRuntimeControl):
     """Require the existing role-scoped token before requesting Reload."""
 
-    def __init__(
-        self, runtime: GatewayRuntime, manager: RuntimeReloadManager[Any]
-    ) -> None:
+    def __init__(self, runtime: GatewayRuntime, manager: RuntimeReloadManager[Any]) -> None:
         super().__init__(manager)
         self._runtime = runtime
 
-    async def ReloadConfig(self, request: Any, context: grpc.aio.ServicerContext) -> Any:  # noqa: N802
+    async def ReloadConfig(self, request: Any, context: grpc.aio.ServicerContext[Any, Any]) -> Any:  # noqa: N802
         await _authorize(context, self._runtime, "lifecycle")
         return await super().ReloadConfig(request, context)

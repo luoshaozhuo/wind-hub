@@ -12,7 +12,6 @@ from google.protobuf.timestamp_pb2 import Timestamp
 from contracts import common_pb2 as common
 from core.application.runtime_reload import RuntimeReloadManager
 
-
 _RELOAD_VALUES = {
     "APPLIED": common.RELOAD_APPLIED,
     "UNCHANGED": common.RELOAD_UNCHANGED,
@@ -53,7 +52,7 @@ class ProcessIdentity:
 
 def effective_status(
     manager: RuntimeReloadManager[Any],
-    runtime_state: int,
+    runtime_state: common.RuntimeState.ValueType,
     dependencies: tuple[common.DependencyHealth, ...] = (),
 ) -> common.GetServiceStatusResponse:
     """Never expose a proposed but not yet applied Configuration revision."""
@@ -68,7 +67,8 @@ def effective_status(
         config_hash=applied.source.config_hash,
         config_loaded_at=timestamp(applied.loaded_at),
         last_reload_result=(
-            _RELOAD_VALUES[outcome.result] if outcome is not None
+            _RELOAD_VALUES[outcome.result]
+            if outcome is not None
             else common.RELOAD_RESULT_UNSPECIFIED
         ),
         last_reload_message=outcome.message if outcome is not None else "",

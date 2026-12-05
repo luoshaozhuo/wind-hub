@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from contracts import configuration_pb2 as config
 from contracts import common_pb2 as common
+from contracts import configuration_pb2 as config
 from sink_service.main import _max_active_rpcs
 
 pytestmark = pytest.mark.module

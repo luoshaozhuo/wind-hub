@@ -10,7 +10,6 @@ import math
 import time
 import uuid
 from collections import defaultdict, deque
-from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
@@ -25,6 +24,7 @@ from data_generator.application.ports.history import HistoryReaderPort
 from data_generator.application.ports.output import OutputPort
 from data_generator.application.ports.recording import RecordingPort
 from data_generator.application.replay import decode_value, replay_deadline
+from data_generator.application.settings import CurrentGeneratorSettings
 from data_generator.application.simulation import SimulationCoordinator
 from data_generator.domain.model import (
     DataBatch,
@@ -35,7 +35,6 @@ from data_generator.domain.model import (
     Scalar,
 )
 from data_generator.domain.scenario import Scenario, resolve_history
-from data_generator.application.settings import CurrentGeneratorSettings
 
 logger = logging.getLogger(__name__)
 
@@ -248,19 +247,28 @@ class Runtime:
             weather_id = engine.weather_refs.get(device_id)
             verified: dict[str, float | int] = {}
             for point_id, value in values.items():
-                if point_id in specs:
-                    if engine.controller_modes[device_id] == "ppc" and point_id in {
+                # 点名与物理模型输入键的桥接（与输出侧一致）：显式 variable_id
+                # 绑定优先，未绑定时点名即模型键。
+                variable_id = str(
+                    state.scenario.points.get((device_id, point_id), {}).get(
+                        "variable_id", point_id
+                    )
+                )
+                if variable_id in specs:
+                    if engine.controller_modes[device_id] == "ppc" and variable_id in {
                         "active_power_setpoint",
                         "reactive_power_setpoint",
                     }:
                         raise GeneratorError("PPC owns this device setpoint")
-                    verified[point_id] = validate_input(value, specs[point_id])
+                    verified[variable_id] = validate_input(value, specs[variable_id])
                 elif (
-                    point_id in WEATHER_INPUTS
-                    and point_id != "turbulence_intensity"
+                    variable_id in WEATHER_INPUTS
+                    and variable_id != "turbulence_intensity"
                     and weather_id is not None
                 ):
-                    verified[point_id] = validate_weather_input(value, WEATHER_INPUTS[point_id])
+                    verified[variable_id] = validate_weather_input(
+                        value, WEATHER_INPUTS[variable_id]
+                    )
                 else:
                     raise GeneratorError(f"unknown or non-writable model input: {point_id}")
             if not verified:

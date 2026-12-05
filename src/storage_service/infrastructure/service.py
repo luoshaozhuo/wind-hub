@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
 from dataclasses import asdict
+from datetime import UTC, datetime
 from typing import Any
 
 import grpc
@@ -37,12 +37,12 @@ class StorageCommonService(common_rpc.CommonServiceServicer):
         self._metrics = metrics
 
     async def GetServiceInfo(  # noqa: N802
-        self, request: common.Empty, context: grpc.aio.ServicerContext
+        self, request: common.Empty, context: grpc.aio.ServicerContext[Any, Any]
     ) -> common.GetServiceInfoResponse:
         return self._identity.as_response()
 
     async def GetServiceStatus(  # noqa: N802
-        self, request: common.Empty, context: grpc.aio.ServicerContext
+        self, request: common.Empty, context: grpc.aio.ServicerContext[Any, Any]
     ) -> common.GetServiceStatusResponse:
         dto = self._manager.current.source.config.storage
         enabled = any(farm.enabled for farm in dto.farms) and dto.service.enabled
@@ -62,26 +62,40 @@ class StorageCommonService(common_rpc.CommonServiceServicer):
         return reply
 
     async def GetCapabilities(  # noqa: N802
-        self, request: common.Empty, context: grpc.aio.ServicerContext
+        self, request: common.Empty, context: grpc.aio.ServicerContext[Any, Any]
     ) -> common.GetCapabilitiesResponse:
         return common.GetCapabilitiesResponse(
             rpc_names=[
-                "GetServiceInfo", "GetServiceStatus", "GetCapabilities",
-                "GetMetrics", "GetEvents", "Diagnose", "ReloadConfig",
-                "QuerySamples", "QueryAggregates", "CreateExport", "GetExportTask",
-                "CreateBackup", "GetBackupTask", "GetStorageStats",
-                "ListBlockedPartitions", "RetryBlockedPartition",
+                "GetServiceInfo",
+                "GetServiceStatus",
+                "GetCapabilities",
+                "GetMetrics",
+                "GetEvents",
+                "Diagnose",
+                "ReloadConfig",
+                "QuerySamples",
+                "QueryAggregates",
+                "CreateExport",
+                "GetExportTask",
+                "CreateBackup",
+                "GetBackupTask",
+                "GetStorageStats",
+                "ListBlockedPartitions",
+                "RetryBlockedPartition",
             ],
             protocols=["kafka", "tdengine"],
             features=[
-                "device-wide-ingestion", "broker-fenced-ack",
-                "immutable-semantic-history", "historical-query",
-                "native-backup", "current-configuration",
+                "device-wide-ingestion",
+                "broker-fenced-ack",
+                "immutable-semantic-history",
+                "historical-query",
+                "native-backup",
+                "current-configuration",
             ],
         )
 
     async def GetMetrics(  # noqa: N802
-        self, request: common.GetMetricsRequest, context: grpc.aio.ServicerContext
+        self, request: common.GetMetricsRequest, context: grpc.aio.ServicerContext[Any, Any]
     ) -> common.GetMetricsResponse:
         if request.window_ms:
             await context.abort(
@@ -96,21 +110,22 @@ class StorageCommonService(common_rpc.CommonServiceServicer):
         return result
 
     async def GetEvents(  # noqa: N802
-        self, request: common.GetEventsRequest, context: grpc.aio.ServicerContext
+        self, request: common.GetEventsRequest, context: grpc.aio.ServicerContext[Any, Any]
     ) -> common.GetEventsResponse:
         if request.page_token or request.page_size > 500:
             await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "unsupported event cursor")
         return common.GetEventsResponse()
 
     async def Diagnose(  # noqa: N802
-        self, request: common.DiagnoseRequest, context: grpc.aio.ServicerContext
+        self, request: common.DiagnoseRequest, context: grpc.aio.ServicerContext[Any, Any]
     ) -> common.DiagnoseResponse:
         status = "RECOVERING" if self._consumer.recovering else "READY"
         return common.DiagnoseResponse(
             overall_status="DEGRADED" if status != "READY" else "READY",
             stages=[
                 common.DiagnosticStage(
-                    stage="kafka_commit_and_replay", status=status,
+                    stage="kafka_commit_and_replay",
+                    status=status,
                     observed_at=timestamp(datetime.now(UTC)),
                 )
             ],

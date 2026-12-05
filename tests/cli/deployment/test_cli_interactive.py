@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-from typer import _click as click
-from typer.core import TyperGroup
 import pytest
 import typer
+from typer.core import TyperGroup
 from typer.testing import CliRunner
 
 from cli import main as cli_main

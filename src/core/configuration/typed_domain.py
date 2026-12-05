@@ -9,10 +9,27 @@ from contracts import configuration_pb2 as pb
 from contracts.scalar_codec import decode_scalar
 from core.configuration.shared_snapshot import SharedDomainSnapshot
 from core.domain import (
-    BusinessPoint, BusinessPointId, ConnectionEndpoint, DataType, Device,
-    DeviceGroup, DeviceGroupId, DeviceId, DeviceModel, DeviceModelId,
-    DeviceType, DeviceTypeId, Point, PointAccess, PointTable, PointTableId,
-    Protocol, Quantity, Site, Unit, UnitCatalog,
+    BusinessPoint,
+    BusinessPointId,
+    ConnectionEndpoint,
+    DataType,
+    Device,
+    DeviceGroup,
+    DeviceGroupId,
+    DeviceId,
+    DeviceModel,
+    DeviceModelId,
+    DeviceType,
+    DeviceTypeId,
+    Point,
+    PointAccess,
+    PointTable,
+    PointTableId,
+    Protocol,
+    Quantity,
+    Site,
+    Unit,
+    UnitCatalog,
 )
 
 
@@ -30,12 +47,18 @@ def _writable(protocol: str, address: dict[str, Any]) -> bool:
 
 
 def _unit(
-    unit_id: str, symbol: str, quantity: str,
-    scale_to_base: float, offset_to_base: float,
+    unit_id: str,
+    symbol: str,
+    quantity: str,
+    scale_to_base: float,
+    offset_to_base: float,
 ) -> Unit:
     return Unit(
-        unit_id=unit_id, symbol=symbol, quantity=Quantity(quantity),
-        scale_to_base=scale_to_base, offset_to_base=offset_to_base,
+        unit_id=unit_id,
+        symbol=symbol,
+        quantity=Quantity(quantity),
+        scale_to_base=scale_to_base,
+        offset_to_base=offset_to_base,
     )
 
 
@@ -60,13 +83,18 @@ def build_runtime_domain(
             if point.point_name in points:
                 raise ValueError("duplicate point identity in PointTable")
             raw_unit = _unit(
-                point.raw_unit, point.raw_unit_symbol, point.raw_quantity,
-                point.raw_scale_to_base, point.raw_offset_to_base,
+                point.raw_unit,
+                point.raw_unit_symbol,
+                point.raw_quantity,
+                point.raw_scale_to_base,
+                point.raw_offset_to_base,
             )
             business_unit = _unit(
-                point.business_unit, point.business_unit_symbol,
+                point.business_unit,
+                point.business_unit_symbol,
                 point.business_quantity,
-                point.business_scale_to_base, point.business_offset_to_base,
+                point.business_scale_to_base,
+                point.business_offset_to_base,
             )
             for unit in (raw_unit, business_unit):
                 prior = unit_index.setdefault(unit.unit_id, unit)
@@ -87,7 +115,8 @@ def build_runtime_domain(
                 business_point_id=business_id,
                 source_unit=raw_unit,
                 access=(
-                    PointAccess.READ_WRITE if _writable(point.protocol, address)
+                    PointAccess.READ_WRITE
+                    if _writable(point.protocol, address)
                     else PointAccess.READ
                 ),
                 scale=point.scale,
@@ -149,4 +178,3 @@ def build_runtime_domain(
         business_points=business,
         revision=revision,
     )
-

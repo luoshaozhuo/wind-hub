@@ -9,7 +9,7 @@ import pytest
 from core.application.runtime_config_model import ConfigSource
 from core.application.runtime_reload import (
     EffectiveConfiguration,
-    RestartRequired,
+    RestartRequiredError,
     RuntimeReloadManager,
 )
 
@@ -53,7 +53,7 @@ async def test_restart_required_preserves_old_resource() -> None:
         return _source(2, "new")
 
     async def prepare(_source: ConfigSource[object]) -> str:
-        raise RestartRequired("controlled restart")
+        raise RestartRequiredError("controlled restart")
 
     async def noop(_resource: str) -> None:
         return None

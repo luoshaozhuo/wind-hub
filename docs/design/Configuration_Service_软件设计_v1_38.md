@@ -642,7 +642,7 @@ erDiagram
 | 设备网络 | inst_device IP/port、no hostname；Service hostname/port | 区分工业设备与 Docker DNS，不把容器地址写入业务设备表 |
 | Task 字段 | `task_*` 无 name 冗余；Command gateway_task_id 为 FK | 禁止从非受控 JSON 字段重建关系 |
 | 查询一致性 | Service View 一行一服务；明细单事务；分页有界 | 不物化缓存、不执行任意 SQL |
-| 版本/数据无损 | 239 Point、444 PointTable Member、4 禁用 Delivery 等持久记录 | 不得因结构调整无故删除 Point、PointTable Member 或禁用 Delivery |
+| 版本/数据无损 | 239 Point、444 PointTable Member，以及标准 Seed 中 3 条已启用 Delivery 等持久记录 | 不得因结构调整无故删除 Point、PointTable Member 或现行 Delivery |
 | 性能 | 对实际 FK/查询与写入规模评估索引 | 显式索引 0 个，主键使用 SQLite 自动索引；高频查询索引遵循必要性原则 |
 
 

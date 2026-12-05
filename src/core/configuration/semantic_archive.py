@@ -76,9 +76,7 @@ class SemanticBindingArchive:
             raise ValueError("semantic binding is missing or unsafe")
         return path
 
-    def pin(
-        self, device: pb.RuntimeDevice, table: pb.RuntimePointTable
-    ) -> SemanticBinding:
+    def pin(self, device: pb.RuntimeDevice, table: pb.RuntimePointTable) -> SemanticBinding:
         """Durably pin only after the full source closure has been validated."""
         binding = _deserialize(_serialized(device, table))
         path = self._filename(binding.device_config_id)
@@ -101,9 +99,9 @@ class SemanticBindingArchive:
                 os.fsync(target.fileno())
             try:
                 os.link(temp_path, path)
-            except FileExistsError:
+            except FileExistsError as exc:
                 if path.is_symlink() or path.read_bytes() != content:
-                    raise ValueError("historical semantic archive collision")
+                    raise ValueError("historical semantic archive collision") from exc
             directory_fd = os.open(self._directory, os.O_RDONLY | os.O_DIRECTORY)
             try:
                 os.fsync(directory_fd)
@@ -130,9 +128,6 @@ class SemanticBindingArchive:
         if path.is_symlink():
             raise ValueError("semantic archive entry is a symlink")
         binding = _deserialize(path.read_bytes())
-        if (
-            binding.device_config_id != device_config_id
-            or binding.point_table_id != point_table_id
-        ):
+        if binding.device_config_id != device_config_id or binding.point_table_id != point_table_id:
             raise ValueError("historical Device/PointTable semantic IDs differ")
         return binding

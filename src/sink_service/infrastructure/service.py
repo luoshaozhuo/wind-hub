@@ -48,14 +48,13 @@ class SinkRpcService(sink_rpc.SinkServiceServicer):
         )
 
     async def ListDeliveries(  # noqa: N802
-        self, request: sink.ListDeliveriesRequest, context: grpc.aio.ServicerContext
+        self, request: sink.ListDeliveriesRequest, context: grpc.aio.ServicerContext[Any, Any]
     ) -> sink.ListDeliveriesResponse:
         if request.channel not in ("", "realtime", "reliable"):
             await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "invalid Delivery channel")
         ordered = [
-            item for item in sorted(
-                self._runtime.plan.deliveries, key=lambda value: value.delivery_id
-            )
+            item
+            for item in sorted(self._runtime.plan.deliveries, key=lambda value: value.delivery_id)
             if not request.channel or request.channel == item.mode
         ]
         try:
@@ -69,7 +68,7 @@ class SinkRpcService(sink_rpc.SinkServiceServicer):
         )
 
     async def GetDelivery(  # noqa: N802
-        self, request: common.ObjectId, context: grpc.aio.ServicerContext
+        self, request: common.ObjectId, context: grpc.aio.ServicerContext[Any, Any]
     ) -> sink.GetDeliveryResponse:
         item = next(
             (item for item in self._runtime.plan.deliveries if item.delivery_id == request.id),
@@ -81,8 +80,10 @@ class SinkRpcService(sink_rpc.SinkServiceServicer):
         return sink.GetDeliveryResponse(delivery=self._item(item))
 
     async def _operate(
-        self, request: common.OperationRequest,
-        context: grpc.aio.ServicerContext, *,
+        self,
+        request: common.OperationRequest,
+        context: grpc.aio.ServicerContext[Any, Any],
+        *,
         start: bool,
     ) -> common.OperationResult:
         if (
@@ -111,12 +112,12 @@ class SinkRpcService(sink_rpc.SinkServiceServicer):
         )
 
     async def StartDelivery(  # noqa: N802
-        self, request: common.OperationRequest, context: grpc.aio.ServicerContext
+        self, request: common.OperationRequest, context: grpc.aio.ServicerContext[Any, Any]
     ) -> common.OperationResult:
         return await self._operate(request, context, start=True)
 
     async def StopDelivery(  # noqa: N802
-        self, request: common.OperationRequest, context: grpc.aio.ServicerContext
+        self, request: common.OperationRequest, context: grpc.aio.ServicerContext[Any, Any]
     ) -> common.OperationResult:
         return await self._operate(request, context, start=False)
 
@@ -125,7 +126,8 @@ class SinkCommonService(common_rpc.CommonServiceServicer):
     """Expose actual NATS, Kafka and target-worker health, not disk config state."""
 
     def __init__(
-        self, runtime: SinkRuntime,
+        self,
+        runtime: SinkRuntime,
         manager: RuntimeReloadManager[Any],
         service_id: str,
     ) -> None:
@@ -139,12 +141,12 @@ class SinkCommonService(common_rpc.CommonServiceServicer):
         )
 
     async def GetServiceInfo(  # noqa: N802
-        self, request: common.Empty, context: grpc.aio.ServicerContext
+        self, request: common.Empty, context: grpc.aio.ServicerContext[Any, Any]
     ) -> common.GetServiceInfoResponse:
         return self._identity.as_response()
 
     async def GetServiceStatus(  # noqa: N802
-        self, request: common.Empty, context: grpc.aio.ServicerContext
+        self, request: common.Empty, context: grpc.aio.ServicerContext[Any, Any]
     ) -> common.GetServiceStatusResponse:
         dto = self._manager.current.source.config.sink
         if not dto.service.enabled or not dto.farm.enabled:
@@ -169,23 +171,35 @@ class SinkCommonService(common_rpc.CommonServiceServicer):
         return result
 
     async def GetCapabilities(  # noqa: N802
-        self, request: common.Empty, context: grpc.aio.ServicerContext
+        self, request: common.Empty, context: grpc.aio.ServicerContext[Any, Any]
     ) -> common.GetCapabilitiesResponse:
         return common.GetCapabilitiesResponse(
             rpc_names=[
-                "GetServiceInfo", "GetServiceStatus", "GetCapabilities",
-                "GetMetrics", "GetEvents", "Diagnose", "ReloadConfig",
-                "ListDeliveries", "GetDelivery", "StartDelivery", "StopDelivery",
+                "GetServiceInfo",
+                "GetServiceStatus",
+                "GetCapabilities",
+                "GetMetrics",
+                "GetEvents",
+                "Diagnose",
+                "ReloadConfig",
+                "ListDeliveries",
+                "GetDelivery",
+                "StartDelivery",
+                "StopDelivery",
             ],
             protocols=["nats_core", "nats_jetstream", "redis", "kafka", "gateway"],
             features=[
-                "current-configuration", "typed-delivery", "durable-dlq",
-                "kafka-broker-ack", "exact-semantic-pin", "explicit-reload",
+                "current-configuration",
+                "typed-delivery",
+                "durable-dlq",
+                "kafka-broker-ack",
+                "exact-semantic-pin",
+                "explicit-reload",
             ],
         )
 
     async def GetMetrics(  # noqa: N802
-        self, request: common.GetMetricsRequest, context: grpc.aio.ServicerContext
+        self, request: common.GetMetricsRequest, context: grpc.aio.ServicerContext[Any, Any]
     ) -> common.GetMetricsResponse:
         if request.window_ms:
             await context.abort(
@@ -195,8 +209,12 @@ class SinkCommonService(common_rpc.CommonServiceServicer):
         values = self._runtime.realtime._ingress.counters()
         for task_id, engine in self._runtime.reliable.items():
             for name in (
-                "received_batches_total", "acknowledged_batches_total", "retry_total",
-                "dlq_total", "delivered_total", "failed_total",
+                "received_batches_total",
+                "acknowledged_batches_total",
+                "retry_total",
+                "dlq_total",
+                "delivered_total",
+                "failed_total",
             ):
                 values[f"delivery.{task_id}.{name}"] = float(getattr(engine, name))
         now = timestamp(datetime.now(UTC))
@@ -208,7 +226,7 @@ class SinkCommonService(common_rpc.CommonServiceServicer):
         )
 
     async def GetEvents(  # noqa: N802
-        self, request: common.GetEventsRequest, context: grpc.aio.ServicerContext
+        self, request: common.GetEventsRequest, context: grpc.aio.ServicerContext[Any, Any]
     ) -> common.GetEventsResponse:
         if request.page_token or request.page_size > 500:
             await context.abort(
@@ -218,10 +236,11 @@ class SinkCommonService(common_rpc.CommonServiceServicer):
         return common.GetEventsResponse()
 
     async def Diagnose(  # noqa: N802
-        self, request: common.DiagnoseRequest, context: grpc.aio.ServicerContext
+        self, request: common.DiagnoseRequest, context: grpc.aio.ServicerContext[Any, Any]
     ) -> common.DiagnoseResponse:
         chosen = [
-            task for task in self._runtime.plan.deliveries
+            task
+            for task in self._runtime.plan.deliveries
             if not request.target_id or request.target_id == task.delivery_id
         ]
         if request.target_id and not chosen:

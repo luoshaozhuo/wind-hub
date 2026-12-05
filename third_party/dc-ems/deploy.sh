@@ -38,7 +38,7 @@ write_db_property() {
     local host port con expected path current
     path="${ROOT}/config/db.property"
     if [[ "${mode}" == "containerized" ]]; then
-        host='127.0.0.1'; port='5432'
+        host='dc-ems-db'; port='5432'
     else
         host="${DB_HOST}"; port="${DB_PORT}"
     fi
@@ -46,8 +46,21 @@ write_db_property() {
     expected="$(printf 'con=%s\nuser=%s\npasswd=%s\ndriver=org.postgresql.Driver\n' \
         "${con}" "${DB_USER}" "${DB_PASSWORD}")"
     if [[ -f "${path}" ]]; then
-        current="$(tr -d '\r' < "${path}")"
-        [[ "${current}" == "${expected}" ]] || fail '已有 config/db.property 与当前 .env/部署模式不一致，拒绝静默覆盖'
+        # DbService rewrites db.property with Java-Properties comment headers,
+        # escaped separators and reordered keys; compare semantic key=value
+        # pairs instead of raw bytes.
+        local key value actual line_ok=1
+        for key in con user passwd driver; do
+            case "${key}" in
+                con) value="${con}" ;;
+                user) value="${DB_USER}" ;;
+                passwd) value="${DB_PASSWORD}" ;;
+                driver) value='org.postgresql.Driver' ;;
+            esac
+            actual="$(tr -d '\r' < "${path}" | sed -n "s|^${key}=||p" | tail -1 | sed 's/\\\(.\)/\1/g')"
+            [[ "${actual}" == "${value}" ]] || line_ok=0
+        done
+        [[ "${line_ok}" == "1" ]] || fail '已有 config/db.property 与当前 .env/部署模式不一致，拒绝静默覆盖'
     else
         printf '%s' "${expected}" > "${path}"
         chmod 600 "${path}"
@@ -83,69 +96,65 @@ ensure_jks() {
     chmod 600 "${cert}"
 }
 
-ensure_nginx_ssl() {
-    local ssl_dir="${ROOT}/config/ssl"
-    local cert="${ssl_dir}/dc-ems.crt"
-    local key="${ssl_dir}/dc-ems.key"
-
-    if [[ -f "${cert}" && -f "${key}" ]]; then
-        # 已有 PEM 证书，验证是否可读
-        openssl x509 -in "${cert}" -noout >/dev/null 2>&1 || fail '已存在 dc-ems.crt 但无法解析'
-        openssl rsa -in "${key}" -check -noout >/dev/null 2>&1 || fail '已存在 dc-ems.key 但无法解析'
-        chmod 600 "${cert}" "${key}"
-        return 0
-    fi
-
-    require openssl
-    openssl req -x509 -newkey rsa:2048 -nodes \
-        -keyout "${key}" -out "${cert}" \
-        -days 365 -subj '/CN=DC-EMS' \
-        -addext "subjectAltName=${JKS_SAN}" >/dev/null 2>&1
-    chmod 600 "${cert}" "${key}"
-}
-
 get_machine_code() {
     # 在服务器容器内运行 dmidecode 获取主板 ID，然后通过 Java 生成机器码。
     # 输出：RSA 加密后的机器码字符串，供管理员生成授权码。
     "${DOCKER}" run --rm \
         --entrypoint /opt/java/openjdk/bin/java \
         "${SERVER_IMAGE}" \
-        -cp dc-ems.jar cn.hedpy.scada.license.LiscenceUtil machine-code DCEMS
+        -cp dc-ems.jar cn.hedpy.scada.license.LiscenceUtil machine-code DC-EMS
 }
 
 ensure_license() {
-    # 检查数据库中是否已有授权码；若没有且 .env 中提供了 LICENSE_CODE 则写入，
-    # 否则获取机器码并提示用户向管理员申请。
-    local license_in_db
-    license_in_db="$("${DOCKER}" exec -i dc-ems-db psql -U "${DB_USER}" -d "${DB_NAME}" -t -A -c \
-        "SELECT \"val\" FROM ems_config WHERE \"id\" = 'license';" 2>/dev/null || true)"
+    # DCEMS reads the license from ems_config.var_path='license'.
+    # Wait for its own first-start initialization rather than creating a
+    # shadow schema from the deployment script.
+    local license_in_db="" ready=0
+    local attempts
+    for ((attempts = 0; attempts < 60; attempts++)); do
+        if license_in_db="$("${DOCKER}" exec -i dc-ems-dc-ems-db-1 \
+            psql -v ON_ERROR_STOP=1 -U "${DB_USER}" -d "${DB_NAME}" -t -A -c \
+            "SELECT COALESCE(val, '') FROM ems_config WHERE var_path = 'license';" 2>/dev/null)"; then
+            ready=1
+            break
+        fi
+        sleep 2
+    done
+    [[ "${ready}" -eq 1 ]] || fail 'DCEMS 未完成 ems_config 初始化，不能安装授权'
     license_in_db="$(trim "${license_in_db}")"
 
     if [[ -n "${license_in_db}" ]]; then
-        printf '检测到已有授权码，跳过授权流程。\n'
+        printf '检测到已有授权码，跳过授权流程。\\n'
         return 0
     fi
 
     if [[ -n "${LICENSE_CODE:-}" ]]; then
-        # 将用户提供的授权码写入数据库
-        printf '正在写入授权码...\n'
-        "${DOCKER}" exec -i dc-ems-db psql -U "${DB_USER}" -d "${DB_NAME}" >/dev/null 2>&1 <<SQL
-INSERT INTO ems_config ("id", "val", "remark") VALUES ('license', '${LICENSE_CODE}', 'license code')
-ON CONFLICT ("id") DO UPDATE SET "val" = EXCLUDED."val";
+        # Base64-only prevents SQL quoting and command substitution hazards.
+        # Keep the actual license out of command-line arguments and logs.
+        [[ "${LICENSE_CODE}" =~ ^[A-Za-z0-9+/]+={0,2}$ ]] \
+            || fail 'LICENSE_CODE 格式无效'
+        local affected
+        "${DOCKER}" exec -i dc-ems-dc-ems-db-1 \
+            psql -v ON_ERROR_STOP=1 -U "${DB_USER}" -d "${DB_NAME}" -t -A 2>/dev/null <<SQL >/dev/null
+UPDATE ems_config SET val = '${LICENSE_CODE}' WHERE var_path = 'license';
 SQL
-        printf '授权码已写入。\n'
+        affected="$("${DOCKER}" exec -i dc-ems-dc-ems-db-1 \
+            psql -v ON_ERROR_STOP=1 -U "${DB_USER}" -d "${DB_NAME}" -t -A 2>/dev/null <<SQL
+SELECT COUNT(*) FROM ems_config WHERE var_path = 'license' AND val <> '';
+SQL
+)" || fail '授权写入失败'
+        [[ "$(printf '%s\\n' "${affected}" | tr -d '[:space:]')" == "1" ]] \
+            || fail '授权记录不存在或存在多条，拒绝报告安装成功'
+        "${DOCKER}" restart dc-ems-dc-ems-server-1 >/dev/null || fail "授权写入成功但 DCEMS 重启失败"
+        printf '授权码已写入并重启服务；必须继续验证业务 API 与授权状态。\\n'
         return 0
     fi
 
-    # 无授权码：获取机器码，提示用户
     local machine_code
-    machine_code="$(get_machine_code)" || fail '无法获取机器码，请确认服务器镜像已正确加载且 dmidecode 可用'
-
-    fail "未提供授权码。请将以下机器码发送给管理员获取授权码，\n\
-然后将授权码填入 .env 的 LICENSE_CODE 字段后重新执行 deploy.sh：\n\
-\n\
-------机器码------\n\
-${machine_code}\n\
+    machine_code="$(get_machine_code)" || fail '无法获取机器码，请确认运行时机器身份可用'
+    fail "未提供授权码。请将以下机器码发送给管理员，随后在 .env 中设置 LICENSE_CODE：
+------机器码------
+${machine_code}
 ------------------"
 }
 
@@ -171,7 +180,7 @@ load_images() {
 }
 
 write_sys_config() {
-    # 将主备、Redis 等运行参数写入 sys_config 表，server 重启后生效。
+    # 将正式运行参数写入 sys_config，server 重启后生效。
     local db_container="${1:-dc-ems-dc-ems-db-1}"
     local max_wait=60 start_time elapsed
 
@@ -225,21 +234,6 @@ WHERE NOT EXISTS (
 );
 SQL
     fi
-    if [[ -n "${REDIS_HOST:-}" ]]; then
-        local redis_con="${REDIS_HOST},${REDIS_PORT:-6379},${REDIS_PASSWORD:-},${REDIS_DB:-0}"
-        "${DOCKER}" exec -i "${db_container}" psql -U "${DB_USER}" -d "${DB_NAME}" 2>&1 <<SQL
-INSERT INTO sys_config (group_name, item_name, item_value, descr)
-SELECT 'sync', 'redisCon', '${redis_con}', 'SCADA 数据同步 Redis 连接'
-WHERE NOT EXISTS (
-    SELECT 1 FROM sys_config WHERE group_name = 'sync' AND item_name = 'redisCon'
-);
-INSERT INTO sys_config (group_name, item_name, item_value, descr)
-SELECT 'watch', 'heartRedisCon', '${redis_con}', '心跳 Redis 连接'
-WHERE NOT EXISTS (
-    SELECT 1 FROM sys_config WHERE group_name = 'watch' AND item_name = 'heartRedisCon'
-);
-SQL
-    fi
 
     # 重启 server 使其读取新的 sys_config（端口/主备/Redis 变更需重启生效）
     "${DOCKER}" restart dc-ems-dc-ems-server-1 >/dev/null 2>&1 || true
@@ -250,6 +244,7 @@ container_deploy() {
     require sha256sum
     ensure_env_file
     parse_env
+    [[ -n "${DB_PASSWORD:-}" ]] || fail "必须通过 .env 设置独立数据库密码"
     prepare_compose_env
 
     # 已部署：跳过镜像加载、证书生成、容器启动，仅处理授权码更新
@@ -319,6 +314,7 @@ host_deploy() {
     validate_release
     ensure_env_file
     parse_env
+    [[ -n "${DB_PASSWORD:-}" ]] || fail "必须通过 .env 设置独立数据库密码"
     write_db_property host-based
     ensure_jks host-based
     local java_bin unit_content

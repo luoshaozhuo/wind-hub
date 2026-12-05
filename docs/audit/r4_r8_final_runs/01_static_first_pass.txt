@@ -1,0 +1,15 @@
+$ python3 scripts/ci_gate.py fast --part backend-static (修复前首轮)
+==> test-structure
+[PASS] test-structure
+==> standard-seed
+[PASS] standard-seed
+==> ruff
+[FAIL] ruff: exit=1
+==> ruff-format
+[FAIL] ruff-format: exit=1
+==> mypy
+[FAIL] mypy: exit=1
+==> import-linter
+[PASS] import-linter
+
+首轮失败计数: ruff=162, ruff-format=97 files, mypy=120 errors

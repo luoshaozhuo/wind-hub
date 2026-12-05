@@ -15,7 +15,7 @@ import logging
 import time
 from collections import deque
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, cast
 
 import nats
 from nats.aio.client import Client
@@ -35,14 +35,13 @@ from sink_service.application.delivery_point import DeliveryPoint
 from sink_service.application.latency_window import LatencyWindow
 from sink_service.application.ports.reliable import ReliableMessagePort
 from sink_service.application.reliable_engine import ReliableDeliveryEngine
-from sink_service.infrastructure.runtime_config import RuntimeDelivery, RuntimeSinkPlan
 from sink_service.infrastructure.adapters.inbound.reliable_message import JetStreamMessage
 from sink_service.infrastructure.adapters.outbound.kafka_wire import (
     DataLevel,
     encode_kafka_wide,
 )
 from sink_service.infrastructure.adapters.outbound.realtime_adapters import KafkaOutput
-
+from sink_service.infrastructure.runtime_config import RuntimeDelivery, RuntimeSinkPlan
 
 _LOG = logging.getLogger(__name__)
 
@@ -81,13 +80,16 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             "collector_id": delivery.collector_id,
             "points_by_device": points_by_device,
         }
-        self._data_level: DataLevel = delivery.data_level
+        # kafka_wire._require_protocol 在编码边界校验三值合法性。
+        self._data_level: DataLevel = cast(DataLevel, delivery.data_level)
         self._archive = archive
         self._config_hash = source.config_hash
         settings = source.service_settings
         self._reliable = {
             "ack_wait_seconds": int(settings["ack_wait_seconds"]),
-            "retry_base_ms": int(delivery.options.get("retry_base_ms") or settings["retry_base_ms"]),
+            "retry_base_ms": int(
+                delivery.options.get("retry_base_ms") or settings["retry_base_ms"]
+            ),
             "retry_max_ms": int(delivery.options.get("retry_max_ms") or settings["retry_max_ms"]),
             "replay_max_rate_per_second": int(settings["replay_max_rate_per_second"]),
             "replay_starvation_alarm_seconds": int(settings["replay_starvation_alarm_seconds"]),
@@ -98,8 +100,7 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             "reliable_subject": str(settings["reliable_subject"]),
             "dead_letter_stream": str(settings["dead_letter_stream"]),
             "dead_letter_subject": str(
-                delivery.options.get("dead_letter_subject")
-                or settings["dead_letter_subject"]
+                delivery.options.get("dead_letter_subject") or settings["dead_letter_subject"]
             ),
             "dlq_max_bytes": int(settings["dlq_max_bytes"]),
             "dlq_max_age_seconds": int(settings["dlq_max_age_seconds"]),
@@ -112,16 +113,15 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             raise ValueError("Reliable Device PointGroup is empty")
         if self._reliable["retry_max_ms"] < self._reliable["retry_base_ms"]:
             raise ValueError("Reliable retry bounds are inverted")
-        ext = {
-            field.column: decode_scalar(field.value)
-            for field in target.target_parameters
-        }
+        ext = {field.column: decode_scalar(field.value) for field in target.target_parameters}
         try:
             bootstrap = json.loads(ext["bootstrap_servers"])
         except (TypeError, ValueError, KeyError) as exc:
             raise ValueError("Kafka bootstrap_servers must be a JSON list") from exc
-        if not isinstance(bootstrap, list) or not bootstrap or any(
-            not isinstance(item, str) or not item for item in bootstrap
+        if (
+            not isinstance(bootstrap, list)
+            or not bootstrap
+            or any(not isinstance(item, str) or not item for item in bootstrap)
         ):
             raise ValueError("Kafka bootstrap_servers must contain addresses")
         if ext.get("acks") not in ("all", None) or ext.get("enable_idempotence") is False:
@@ -172,9 +172,7 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
         self.quota_physical_seconds_total = 0.0
         self.quota_native_seconds_total = 0.0
         self.quota_timed_writes_total = 0
-        self.latency_window = LatencyWindow(
-            window_ms=settings["metrics_window_ms"]
-        )
+        self.latency_window = LatencyWindow(window_ms=settings["metrics_window_ms"])
         self.retry_total = 0
         self.dlq_total = 0
         self.dlq_invalid_batches_total = 0
@@ -228,12 +226,15 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
                 or dead.config.max_age != self._nats["dlq_max_age_seconds"]
             ):
                 raise ValueError("DLQ Stream is not durable and capacity-bounded")
-            subject = f"{prefix}.{self._selector['wind_farm_id']}." \
-                f"{self._selector['collector_id']}.>"
+            subject = (
+                f"{prefix}.{self._selector['wind_farm_id']}." f"{self._selector['collector_id']}.>"
+            )
             devices = tuple(self._selector["points_by_device"])
             if len(devices) == 1:
-                subject = f"{prefix}.{self._selector['wind_farm_id']}." \
+                subject = (
+                    f"{prefix}.{self._selector['wind_farm_id']}."
                     f"{self._selector['collector_id']}.{devices[0]}"
+                )
             durable = self._durable_id(self._definition.delivery_id)
             try:
                 current = await js.consumer_info(self._nats["reliable_stream"], durable)
@@ -300,7 +301,6 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
         except (NatsTimeoutError, TimeoutError) as exc:
             raise TimeoutError from exc
 
-
     async def _encode_kafka_wide(
         self, batch: SampleBatch, items: tuple[SampleItem, ...]
     ) -> tuple[bytes, ...]:
@@ -339,20 +339,23 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             )
             try:
                 business_values = {
-                    item.sample_id: history.project(item.point_id, item.value)
-                    for item in items
+                    item.sample_id: history.project(item.point_id, item.value) for item in items
                 }
             except Exception as exc:
                 raise ValueError(f"permanent BUSINESS projection failure: {exc}") from exc
-            names = tuple(sorted(
-                (value.business_point_id for value in business_values.values()),
-                key=lambda name: name.encode("utf-8"),
-            ))
+            names = tuple(
+                sorted(
+                    (value.business_point_id for value in business_values.values()),
+                    key=lambda name: name.encode("utf-8"),
+                )
+            )
         else:
-            names = tuple(sorted(
-                (item.point_id for item in items),
-                key=lambda name: name.encode("utf-8"),
-            ))
+            names = tuple(
+                sorted(
+                    (item.point_id for item in items),
+                    key=lambda name: name.encode("utf-8"),
+                )
+            )
         payload = encode_kafka_wide(
             batch,
             items,
@@ -450,7 +453,6 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             else:
                 self.dlq_total += 1
 
-
     async def _check_capacity(self) -> None:
         """Poll Broker-owned capacity every 10 s; never mutate Streams."""
         client = self._client
@@ -472,4 +474,3 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             self._capacity_alarm = "; ".join(alarms)
         except Exception as exc:
             self._capacity_alarm = f"SOURCE_CAPACITY_UNKNOWN: {exc}"
-

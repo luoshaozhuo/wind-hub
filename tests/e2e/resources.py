@@ -18,7 +18,10 @@ def docker_resources(name: str, project: str) -> tuple[float, float]:
     docker_inspect(name, project)
     completed = subprocess.run(
         ["docker", "stats", "--no-stream", "--format", "{{json .}}", name],
-        capture_output=True, check=True, text=True, timeout=20,
+        capture_output=True,
+        check=True,
+        text=True,
+        timeout=20,
     )
     item = json.loads(completed.stdout.strip())
     cpu = _CPU.fullmatch(item["CPUPerc"].strip())

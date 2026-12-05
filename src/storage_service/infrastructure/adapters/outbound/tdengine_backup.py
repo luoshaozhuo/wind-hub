@@ -18,9 +18,9 @@ import termios
 from contextlib import suppress
 from pathlib import Path
 
+from core.configuration.semantic_archive import SemanticBindingArchive
 from storage_service.application.config import StorageConfig
 from storage_service.domain.wide_schema import WideSchema
-from core.configuration.semantic_archive import SemanticBindingArchive
 from storage_service.infrastructure.adapters.outbound.metadata_store import MetadataStore
 
 _SAFE_IDENTIFIER = re.compile(r"[0-9a-f]{32}\Z")
@@ -192,7 +192,8 @@ class NativeTDengineBackup:
         # A TDengine backup must contain every exact semantic Device/PointTable
         # mapping required to interpret the restored physical tables.
         bindings = tuple(
-            binding for binding in self._metadata.list_device_bindings()
+            binding
+            for binding in self._metadata.list_device_bindings()
             if binding[0] == wind_farm_id
         )
         if not bindings:
@@ -203,9 +204,7 @@ class NativeTDengineBackup:
         archived: dict[str, str] = {}
         for farm, device, config_id, table_id in bindings:
             try:
-                binding = await asyncio.to_thread(
-                    self._archive.load, config_id, table_id
-                )
+                binding = await asyncio.to_thread(self._archive.load, config_id, table_id)
             except (OSError, ValueError) as exc:
                 raise NativeBackupError("historical immutable semantic pin is missing") from exc
             if binding.device.farm_id != farm or binding.device.device_id != device:
@@ -238,7 +237,7 @@ class NativeTDengineBackup:
         current_bindings = tuple(
             binding
             for binding in self._metadata.list_device_bindings()
-            if binding.wind_farm_id == wind_farm_id
+            if binding[0] == wind_farm_id
         )
         if current_bindings != bindings or self._metadata.list_semantic_pins() != semantic:
             raise NativeBackupError(
@@ -379,7 +378,9 @@ class NativeTDengineBackup:
             raise NativeBackupError("native backup file index is incomplete")
         history = manifest.get("historical_configuration")
         if not isinstance(history, dict) or set(history) != {
-            "device_bindings", "semantic_pins", "archive_sha256"
+            "device_bindings",
+            "semantic_pins",
+            "archive_sha256",
         }:
             raise NativeBackupError("historical Device closure manifest is missing")
         archives = history["archive_sha256"]
@@ -387,10 +388,10 @@ class NativeTDengineBackup:
             raise NativeBackupError("historical semantic archive is empty")
         for device_id, digest in archives.items():
             if (
-                not isinstance(device_id, str) or
-                not re.fullmatch(r"dev_[0-9a-f]{64}", device_id) or
-                not isinstance(digest, str) or
-                not re.fullmatch(r"[0-9a-f]{64}", digest)
+                not isinstance(device_id, str)
+                or not re.fullmatch(r"dev_[0-9a-f]{64}", device_id)
+                or not isinstance(digest, str)
+                or not re.fullmatch(r"[0-9a-f]{64}", digest)
             ):
                 raise NativeBackupError("invalid historical archive reference")
             reference = f"semantic-bindings/{device_id}.binding"
@@ -399,10 +400,7 @@ class NativeTDengineBackup:
             if hashlib.sha256((path / reference).read_bytes()).hexdigest() != digest:
                 raise NativeBackupError("semantic archive file checksum mismatch")
         for record in history["device_bindings"]:
-            if (
-                not isinstance(record, list) or len(record) != 4
-                or record[2] not in archives
-            ):
+            if not isinstance(record, list) or len(record) != 4 or record[2] not in archives:
                 raise NativeBackupError("historical Device binding record is incomplete")
         if not isinstance(history["semantic_pins"], dict):
             raise NativeBackupError("historical PointTable semantic manifest is invalid")

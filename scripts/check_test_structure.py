@@ -8,15 +8,46 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 TESTS = ROOT / "tests"
-OWNERS = frozenset({
-    "collector", "commander", "configuration_service", "contracts", "core",
-    "cross_module", "data_generator", "e2e", "fixtures", "industrial_gateway",
-    "sink_service", "storage_service", "cli", "scripts", "support",
-})
-LEGACY_DIRS = frozenset({
-    "src", "deploy", "tooling", "benchmarks", "contract", "current_e2e",
-    "current_configuration", "unit", "component", "integration", "system",
-})
+OWNERS = frozenset(
+    {
+        "collector",
+        "commander",
+        "configuration_service",
+        "contracts",
+        "core",
+        "cross_module",
+        "data_generator",
+        "e2e",
+        "fixtures",
+        "industrial_gateway",
+        "sink_service",
+        "storage_service",
+        "cli",
+        "scripts",
+        "support",
+    }
+)
+ROOT_ARTIFACTS = frozenset(
+    {
+        ".d10_e2e_manifest.json",
+        ".d10_e2e_tokens.json",
+    }
+)
+LEGACY_DIRS = frozenset(
+    {
+        "src",
+        "deploy",
+        "tooling",
+        "benchmarks",
+        "contract",
+        "current_e2e",
+        "current_configuration",
+        "unit",
+        "component",
+        "integration",
+        "system",
+    }
+)
 RETIRED_IMPORT_PREFIXES = (
     "tests.current_e2e",
     "tests.current_configuration",
@@ -26,10 +57,17 @@ RETIRED_IMPORT_PREFIXES = (
     "tests.tooling",
     "tests.deploy",
 )
-LEGACY_LEVEL_MARKERS = frozenset({
-    "unit", "component", "contract", "integration", "system", "soak",
-    "capacity", "end_to_end",
-})
+LEGACY_LEVEL_MARKERS = frozenset(
+    {
+        "component",
+        "contract",
+        "integration",
+        "system",
+        "soak",
+        "capacity",
+        "end_to_end",
+    }
+)
 
 
 def _legacy_marks(path: Path) -> set[str]:
@@ -53,17 +91,29 @@ def check_test_structure() -> list[str]:
     violations: list[str] = []
     if not TESTS.is_dir():
         return ["missing tests/ root"]
+    for name in sorted(ROOT_ARTIFACTS):
+        if (ROOT / name).exists():
+            violations.append(f"obsolete root artifact: {name}")
     for path in sorted(TESTS.rglob("*")):
-        if not path.is_file():
-            continue
         relative = path.relative_to(TESTS)
         parts = relative.parts
+        if "__pycache__" in parts or path.suffix in {".pyc", ".pyo"}:
+            continue
+        if any(part in LEGACY_DIRS or part.startswith("current_") for part in parts):
+            if path.is_dir():
+                violations.append(f"retired test directory: {relative}")
+                continue
+            if any(part in LEGACY_DIRS or part.startswith("current_") for part in parts[:-1]):
+                violations.append(f"file in retired test directory: {relative}")
+                continue
+        if not path.is_file():
+            continue
         if parts[0] not in OWNERS and parts[0] not in {
-            "__init__.py", "conftest.py", "test.env.example",
+            "__init__.py",
+            "conftest.py",
+            "test.env.example",
         }:
             violations.append(f"unexpected test owner: {relative}")
-        if any(part in LEGACY_DIRS or part.startswith("current_") for part in parts[:-1]):
-            violations.append(f"retired test directory: {relative}")
         if path.suffix == ".py":
             module = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
             for node in ast.walk(module):

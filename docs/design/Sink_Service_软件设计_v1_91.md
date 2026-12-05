@@ -407,6 +407,8 @@ task_delivery 指向 Collector、Sink 和 inst_sink。执行前校验执行 Sink
 
 Realtime 按最新值覆盖语义处理，允许在明确窗口内丢弃过期实时值，但必须保留身份/源时间/质量。Redis 目标按配置 Key/TTL/更新规则写入；Gateway1 使用目标隔离变量空间和正确的协议 Server/Client，不允许两个 Modbus Server 当作主动传输双方。Reliable 使用 JetStream→Sink→Kafka 路径；只有 Kafka 成功受理或经正式 DLQ 决策才确认对应 JetStream 消费，不能用 Kafka ACK 声称最终 TDengine 持久化。
 
+同一 DeviceGroup 中允许多个 G1 输出目标各映射不同设备/点。目标 Writer 对未配置的源点执行**显式过滤**，不将其计为目标写入失败；已配置点的类型转换错误、部分失败、RPC 未确认及旧 Lease 未结算仍必须保留失败/UNKNOWN 语义。Gateway gRPC 目标重启或 DNS 地址变化后，在旧目标租约过期且原生写入安全结算的前提下，可以重新建通道并获取新的 Lease；不得盲目重发旧控制或将未知写入改报成功。
+
 ## 10.3 可靠性与业务安全
 
 必须保证受理可靠消息的终态可观察，不因 Config Restore/Reload/容器 SIGTERM 丢弃尚需 ACK/DLQ 的责任。Sink Gateway 输出任务和工业源 Task 变量空间隔离，避免输出回环到 Collector。

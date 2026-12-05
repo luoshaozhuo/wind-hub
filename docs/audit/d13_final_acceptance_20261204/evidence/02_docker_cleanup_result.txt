@@ -1,0 +1,20 @@
+=== Docker cleanup evidence 2026-12-04 ===
+Before: containers=98 volumes=273 networks=26 images=27
+After:  containers=0 volumes=1 networks=3
+
+--- remaining volumes ---
+DRIVER    VOLUME NAME
+local     pg_whale_data
+
+--- remaining networks ---
+NETWORK ID     NAME      DRIVER    SCOPE
+a52a95c63be3   bridge    bridge    local
+99849c14f43b   host      host      local
+5e9a34a90df5   none      null      local
+
+--- retained rationale: pg_whale_data = PostgreSQL data dir created 2026-06-29, name/time outside wind-hub test cycle, ownership unconfirmed -> NOT deleted per task 3.3 constraint ---
+=== Task 3 cleanup complete 2026-12-04 ===
+containers: 98 -> 0 (all wind-hub test series, dedicated test daemon verified)
+volumes: 273 -> 1 (pg_whale_data retained: unconfirmed ownership)
+networks: 26 -> 3 (bridge/host/none default only)
+host /tmp test residue: 31 entries removed (incl. test license/machine-code/CA/JAR extracts)

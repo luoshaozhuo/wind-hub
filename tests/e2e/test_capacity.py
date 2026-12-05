@@ -20,12 +20,16 @@ from contracts import data_generator_pb2_grpc as generator_rpc
 from contracts import storage_service_pb2 as storage
 from contracts import storage_service_pb2_grpc as storage_rpc
 from tests.e2e.conftest import docker_inspect, require_token
-from tests.e2e.test_three_exit import _dcems, _redis, _tdengine
 from tests.e2e.resources import docker_resources
+from tests.e2e.test_three_exit import _dcems, _redis, _tdengine
 
 pytestmark = [
-    pytest.mark.e2e, pytest.mark.performance, pytest.mark.real_service,
-    pytest.mark.e2e, pytest.mark.docker, pytest.mark.slow,
+    pytest.mark.e2e,
+    pytest.mark.performance,
+    pytest.mark.real_service,
+    pytest.mark.e2e,
+    pytest.mark.docker,
+    pytest.mark.slow,
 ]
 
 
@@ -41,7 +45,8 @@ def _stats(config: dict[str, Any]) -> storage.GetStorageStatsResponse:
     with grpc.insecure_channel(config["endpoint"]) as channel:
         return storage_rpc.StorageServiceStub(channel).GetStorageStats(
             storage.GetStorageStatsRequest(wind_farm_id=config["wind_farm_id"]),
-            metadata=(("authorization", f"Bearer {token}"),), timeout=20,
+            metadata=(("authorization", f"Bearer {token}"),),
+            timeout=20,
         )
 
 
@@ -60,7 +65,8 @@ def _verify_actual_fleet(
     for _ in range(100):
         page = client.ListScenarios(
             generator.ListScenariosRequest(page_size=100, page_token=cursor),
-            metadata=metadata, timeout=20,
+            metadata=metadata,
+            timeout=20,
         )
         for scenario in page.scenarios:
             if scenario.scenario_id == scenario_id:
@@ -74,24 +80,26 @@ def _verify_actual_fleet(
     else:
         raise AssertionError("DG scenario pagination did not terminate")
     assert device_ids is not None, f"DG has no actual scenario {scenario_id}"
-    assert len(set(device_ids)) == len(device_ids) == expected_devices, (
-        "actual DG device count differs from capacity scenario"
-    )
+    assert (
+        len(set(device_ids)) == len(device_ids) == expected_devices
+    ), "actual DG device count differs from capacity scenario"
 
     def check_one(device_id: str) -> None:
         page = client.ListVariables(
             generator.ListVariablesRequest(
-                generation_id=generation_id, device_id=device_id,
+                generation_id=generation_id,
+                device_id=device_id,
                 page_size=1000,
             ),
-            metadata=metadata, timeout=20,
+            metadata=metadata,
+            timeout=20,
         )
         ids = {point.point_id for point in page.variables}
         assert len(ids) == len(page.variables)
         assert len(ids) == expected_points, (device_id, len(ids))
-        assert not page.next_page_token, (
-            "capacity points >1000 require explicit paginated validation"
-        )
+        assert (
+            not page.next_page_token
+        ), "capacity points >1000 require explicit paginated validation"
 
     with ThreadPoolExecutor(max_workers=12) as pool:
         list(pool.map(check_one, device_ids))
@@ -120,9 +128,7 @@ def test_capacity_scenario_against_independent_persisted_points(
     assert before.service_state in {"READY", "DEGRADED"} and not before.replay_in_progress
     start = time.monotonic()
     generator_config = config["generator"]
-    metadata = ((
-        "authorization", f"Bearer {require_token(generator_config['token_env'])}"
-    ),)
+    metadata = (("authorization", f"Bearer {require_token(generator_config['token_env'])}"),)
     progress: list[dict[str, Any]] = []
     latencies_ms: list[float] = []
     resources: list[dict[str, Any]] = []
@@ -132,7 +138,8 @@ def test_capacity_scenario_against_independent_persisted_points(
         "gateway_g1": (config["gateway_g1"]["container"], project),
         "gateway_g2": (config["gateway_g2"]["container"], project),
         "collector-realtime": (
-            config["services"]["collector-realtime"]["container"], project,
+            config["services"]["collector-realtime"]["container"],
+            project,
         ),
         "sink": (config["services"]["sink"]["container"], project),
         **{
@@ -140,7 +147,8 @@ def test_capacity_scenario_against_independent_persisted_points(
             for name in ("nats", "kafka", "redis", "tdengine")
         },
         "dcems-server": (
-            config["dcems"]["server_container"], config["dcems"]["compose_project"],
+            config["dcems"]["server_container"],
+            config["dcems"]["compose_project"],
         ),
     }
     assert set(monitored) == set(scenario["resource_bounds"])
@@ -148,13 +156,18 @@ def test_capacity_scenario_against_independent_persisted_points(
         client = generator_rpc.DataGeneratorServiceStub(channel)
         response = client.StartGeneration(
             generator.StartGenerationRequest(scenario_id=scenario["scenario_id"]),
-            metadata=metadata, timeout=25,
+            metadata=metadata,
+            timeout=25,
         )
         assert response.accepted and response.generation_id, response
         try:
             actual_devices = _verify_actual_fleet(
-                client, scenario["scenario_id"], device_count, 500,
-                metadata, response.generation_id,
+                client,
+                scenario["scenario_id"],
+                device_count,
+                500,
+                metadata,
+                response.generation_id,
             )
             start = time.monotonic()
             next_sample = start + 1
@@ -172,25 +185,29 @@ def test_capacity_scenario_against_independent_persisted_points(
                     for name, (container, owner) in monitored.items():
                         cpu, rss = docker_resources(container, owner)
                         snapshot["services"][name] = {
-                            "cpu_percent": cpu, "rss_mib": rss,
+                            "cpu_percent": cpu,
+                            "rss_mib": rss,
                         }
                         if device_count <= 100:
                             bounds = scenario["resource_bounds"][name]
                             assert cpu <= float(bounds["max_cpu_percent"])
                             assert rss <= float(bounds["max_rss_mib"])
                     resources.append(snapshot)
-                progress.append({
-                    "elapsed_s": time.monotonic() - start,
-                    "persisted_points": point.persisted_points_total,
-                    "persisted_rows": point.persisted_rows_total,
-                    "buffer_rows": point.buffer_rows,
-                    "lag": sum(item.lag for item in point.partitions),
-                    "blocked": [
-                        f"{item.topic}/{item.partition}:{item.block_reason}"
-                        for item in point.partitions if item.block_reason
-                    ],
-                    "replay": point.replay_in_progress,
-                })
+                progress.append(
+                    {
+                        "elapsed_s": time.monotonic() - start,
+                        "persisted_points": point.persisted_points_total,
+                        "persisted_rows": point.persisted_rows_total,
+                        "buffer_rows": point.buffer_rows,
+                        "lag": sum(item.lag for item in point.partitions),
+                        "blocked": [
+                            f"{item.topic}/{item.partition}:{item.block_reason}"
+                            for item in point.partitions
+                            if item.block_reason
+                        ],
+                        "replay": point.replay_in_progress,
+                    }
+                )
             # All three outputs still have to be live during the load.
             observed = {
                 "redis": _redis(config["redis"]),
@@ -201,7 +218,8 @@ def test_capacity_scenario_against_independent_persisted_points(
         finally:
             stopped = client.StopGeneration(
                 generator.StopGenerationRequest(generation_id=response.generation_id),
-                metadata=metadata, timeout=25,
+                metadata=metadata,
+                timeout=25,
             )
             assert stopped.accepted
 

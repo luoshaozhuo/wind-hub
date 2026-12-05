@@ -7,7 +7,7 @@ from typing import Any
 
 import grpc
 
-from commander.application.service_lifecycle import CommanderService, ServiceState
+from commander.application.service_lifecycle import ServiceState
 from commander.infrastructure.adapters.inbound.grpc.server import _Authorized
 from contracts import common_pb2 as common
 from contracts import common_pb2_grpc as common_rpc
@@ -35,13 +35,13 @@ class CommanderCommonService(common_rpc.CommonServiceServicer):
         )
 
     async def GetServiceInfo(  # noqa: N802
-        self, request: common.Empty, context: grpc.aio.ServicerContext
+        self, request: common.Empty, context: grpc.aio.ServicerContext[Any, Any]
     ) -> common.GetServiceInfoResponse:
         await self._authorization.require(context, "query")
         return self._identity.as_response()
 
     async def GetServiceStatus(  # noqa: N802
-        self, request: common.Empty, context: grpc.aio.ServicerContext
+        self, request: common.Empty, context: grpc.aio.ServicerContext[Any, Any]
     ) -> common.GetServiceStatusResponse:
         await self._authorization.require(context, "query")
         service = self._authorization.service
@@ -55,8 +55,8 @@ class CommanderCommonService(common_rpc.CommonServiceServicer):
             ServiceState.STOPPED: common.RUNTIME_DISABLED,
         }
         status = (
-            statuses[health.state] if health.ready
-            or health.state is not ServiceState.READY
+            statuses[health.state]
+            if health.ready or health.state is not ServiceState.READY
             else common.RUNTIME_DEGRADED
         )
         response = effective_status(self._manager, status)
@@ -76,25 +76,37 @@ class CommanderCommonService(common_rpc.CommonServiceServicer):
         return response
 
     async def GetCapabilities(  # noqa: N802
-        self, request: common.Empty, context: grpc.aio.ServicerContext
+        self, request: common.Empty, context: grpc.aio.ServicerContext[Any, Any]
     ) -> common.GetCapabilitiesResponse:
         await self._authorization.require(context, "query")
         return common.GetCapabilitiesResponse(
             rpc_names=[
-                "GetServiceInfo", "GetServiceStatus", "GetCapabilities",
-                "GetMetrics", "GetEvents", "Diagnose", "ReloadConfig",
-                "ListDevices", "GetDevice", "ListPoints",
-                "SubmitCommand", "SubmitCommands", "GetRequestResult",
-                "GetCommandResult", "RecoverDeviceControl",
+                "GetServiceInfo",
+                "GetServiceStatus",
+                "GetCapabilities",
+                "GetMetrics",
+                "GetEvents",
+                "Diagnose",
+                "ReloadConfig",
+                "ListDevices",
+                "GetDevice",
+                "ListPoints",
+                "SubmitCommand",
+                "SubmitCommands",
+                "GetRequestResult",
+                "GetCommandResult",
+                "RecoverDeviceControl",
             ],
             features=[
-                "durable-command-journal", "unknown-result-fencing",
-                "current-configuration", "gateway-only-command-routing",
+                "durable-command-journal",
+                "unknown-result-fencing",
+                "current-configuration",
+                "gateway-only-command-routing",
             ],
         )
 
     async def GetMetrics(  # noqa: N802
-        self, request: common.GetMetricsRequest, context: grpc.aio.ServicerContext
+        self, request: common.GetMetricsRequest, context: grpc.aio.ServicerContext[Any, Any]
     ) -> common.GetMetricsResponse:
         await self._authorization.require(context, "query")
         service = self._authorization.service
@@ -105,33 +117,32 @@ class CommanderCommonService(common_rpc.CommonServiceServicer):
             await context.abort(grpc.StatusCode.INVALID_ARGUMENT, str(exc))
             raise AssertionError("unreachable") from exc
         now = timestamp(datetime.now(UTC))
-        return common.GetMetricsResponse(metrics=[
-            common.Metric(
-                name=key, value=float(value),
-                window_ms=request.window_ms, sampled_at=now,
-            )
-            for key, value in sorted({**counters, **latencies}.items())
-        ])
+        return common.GetMetricsResponse(
+            metrics=[
+                common.Metric(
+                    name=key,
+                    value=float(value),
+                    window_ms=request.window_ms,
+                    sampled_at=now,
+                )
+                for key, value in sorted({**counters, **latencies}.items())
+            ]
+        )
 
     async def GetEvents(  # noqa: N802
-        self, request: common.GetEventsRequest, context: grpc.aio.ServicerContext
+        self, request: common.GetEventsRequest, context: grpc.aio.ServicerContext[Any, Any]
     ) -> common.GetEventsResponse:
         await self._authorization.require(context, "query")
         if request.page_size > 500:
             await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "page_size exceeds 500")
         service = self._authorization.service
-        start = (
-            request.from_time.ToDatetime(tzinfo=UTC)
-            if request.HasField("from_time") else None
-        )
-        end = (
-            request.to_time.ToDatetime(tzinfo=UTC)
-            if request.HasField("to_time") else None
-        )
+        start = request.from_time.ToDatetime(tzinfo=UTC) if request.HasField("from_time") else None
+        end = request.to_time.ToDatetime(tzinfo=UTC) if request.HasField("to_time") else None
         if start is not None and end is not None and start > end:
             await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "invalid event window")
         events = [
-            entry for entry in service.events()
+            entry
+            for entry in service.events()
             if (start is None or entry.timestamp >= start)
             and (end is None or entry.timestamp <= end)
             and (not request.filter or request.filter in entry.message)
@@ -142,7 +153,7 @@ class CommanderCommonService(common_rpc.CommonServiceServicer):
         if offset > len(events):
             await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "event token out of range")
         limit = request.page_size or 100
-        selected = events[offset:offset + limit]
+        selected = events[offset : offset + limit]
         next_offset = offset + len(selected)
         reply = common.GetEventsResponse(
             next_page_token=str(next_offset) if next_offset < len(events) else "",
@@ -159,7 +170,7 @@ class CommanderCommonService(common_rpc.CommonServiceServicer):
         return reply
 
     async def Diagnose(  # noqa: N802
-        self, request: common.DiagnoseRequest, context: grpc.aio.ServicerContext
+        self, request: common.DiagnoseRequest, context: grpc.aio.ServicerContext[Any, Any]
     ) -> common.DiagnoseResponse:
         await self._authorization.require(context, "query")
         health = self._authorization.service.health()
@@ -195,7 +206,7 @@ class CommanderConfigControl(ServiceRuntimeControl):
         self._authorization = authorization
 
     async def ReloadConfig(  # noqa: N802
-        self, request: Any, context: grpc.aio.ServicerContext
+        self, request: Any, context: grpc.aio.ServicerContext[Any, Any]
     ) -> Any:
         await self._authorization.require(context, "reload")
         return await super().ReloadConfig(request, context)

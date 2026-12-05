@@ -25,8 +25,12 @@ from core.application.protocol_contract import (
     ProtocolWriteResult,
     WriteOutcome,
 )
-
-from tests.commander.component_helpers import FakeSession, build_executor, make_spec, wait_for_result
+from tests.commander.component_helpers import (
+    FakeSession,
+    build_executor,
+    make_spec,
+    wait_for_result,
+)
 
 pytestmark = pytest.mark.module
 
@@ -405,7 +409,8 @@ async def test_same_request_id_with_different_content_is_conflict(control) -> No
     await executor.accept([make_spec("p1")], request_id=request_id, caller_id="op")
     try:
         with pytest.raises(
-            FileExistsError, match="request_id already belongs to different commands",
+            FileExistsError,
+            match="request_id already belongs to different commands",
         ):
             await executor.accept([make_spec("p2")], request_id=request_id, caller_id="op")
     finally:

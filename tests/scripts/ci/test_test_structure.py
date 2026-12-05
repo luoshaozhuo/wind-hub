@@ -27,18 +27,20 @@ def test_current_test_tree_has_no_legacy_folders_or_markers() -> None:
 
 
 def test_rejects_legacy_layer_markers_and_src_directory(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     checker = _checker()
     tests = tmp_path / "tests"
     (tests / "core").mkdir(parents=True)
     (tests / "core" / "test_legacy.py").write_text(
-        "import pytest\npytestmark = pytest.mark.unit\n",
+        "import pytest\npytestmark = pytest.mark.system\n",
         encoding="utf-8",
     )
     (tests / "src").mkdir()
     (tests / "src" / "test_hidden.py").write_text(
-        "def test_not_hidden(): pass\n", encoding="utf-8",
+        "def test_not_hidden(): pass\n",
+        encoding="utf-8",
     )
     monkeypatch.setattr(checker, "TESTS", tests)
     violations = checker.check_test_structure()
@@ -47,7 +49,8 @@ def test_rejects_legacy_layer_markers_and_src_directory(
 
 
 def test_accepts_functional_owner_and_scope_markers(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     checker = _checker()
     tests = tmp_path / "tests"

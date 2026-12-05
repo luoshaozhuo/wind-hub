@@ -12,7 +12,6 @@ from google.protobuf.timestamp_pb2 import Timestamp
 
 from commander.application.settings import SimulationGatewayTarget
 from commander.domain.command import AcceptedCommand
-from core.infrastructure.service_endpoint import validate_service_endpoint
 from contracts import common_pb2
 from contracts import industrial_gateway_pb2 as gateway
 from contracts import industrial_gateway_pb2_grpc as gateway_rpc
@@ -23,6 +22,7 @@ from core.application.protocol_contract import (
     ProtocolWriteResult,
     WriteOutcome,
 )
+from core.infrastructure.service_endpoint import validate_service_endpoint
 
 _CONFIRMED_GATEWAY_REJECTIONS = frozenset(
     {

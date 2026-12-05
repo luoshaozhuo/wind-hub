@@ -11,8 +11,9 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
-from contracts import configuration_pb2 as pb
+from google.protobuf.internal.containers import RepeatedCompositeFieldContainer
 
+from contracts import configuration_pb2 as pb
 
 _SERVICE_TABLES = {
     pb.SERVICE_COLLECTOR: ("serv_collector", "collector"),
@@ -43,7 +44,7 @@ _SINK_EXTENSION_TABLES = {
 
 
 def _one(db: sqlite3.Connection, sql: str, *args: object) -> sqlite3.Row:
-    value = db.execute(sql, args).fetchone()
+    value: sqlite3.Row | None = db.execute(sql, args).fetchone()
     if value is None:
         raise LookupError("missing required configuration resource")
     return value
@@ -85,7 +86,8 @@ def _base(target: pb.RuntimeServiceBase, row: sqlite3.Row) -> None:
     target.bind_host = row["bind_host"]
     target.port = row["port"]
     target.enabled = bool(row["enabled"])
-    if "farm_id" in row.keys():
+    columns = row.keys()
+    if "farm_id" in columns:
         target.farm_id = row["farm_id"]
 
 
@@ -95,9 +97,7 @@ def _farm(db: sqlite3.Connection, farm_id: str, target: pb.RuntimeFarm) -> None:
     target.enabled = bool(row["enabled"])
 
 
-def _device(
-    db: sqlite3.Connection, row: sqlite3.Row, target: pb.RuntimeDevice
-) -> None:
+def _device(db: sqlite3.Connection, row: sqlite3.Row, target: pb.RuntimeDevice) -> None:
     target.device_id = row["id"]
     target.farm_id = row["farm_id"]
     target.group = row["group"]
@@ -125,7 +125,7 @@ def _device(
 def _point_tables(
     db: sqlite3.Connection,
     devices: list[sqlite3.Row],
-    target: object,
+    target: RepeatedCompositeFieldContainer[pb.RuntimePointTable],
 ) -> None:
     models = {}
     for device in devices:
@@ -254,12 +254,12 @@ def _gateway_task(row: sqlite3.Row, item: pb.RuntimeGatewayTask, enabled: bool) 
     # Caller fills endpoint from the service record within the same transaction.
 
 
-def _assemble(db: sqlite3.Connection, service_type: int, service_id: str) -> pb.ServiceRuntimeConfigResponse:
+def _assemble(
+    db: sqlite3.Connection, service_type: pb.ServiceType.ValueType, service_id: str
+) -> pb.ServiceRuntimeConfigResponse:
     table, branch = _SERVICE_TABLES[service_type]
     service = _one(db, f'SELECT * FROM "{table}" WHERE id=?', service_id)
-    revision = _one(
-        db, "SELECT revision FROM meta_config_revision WHERE singleton=1"
-    )["revision"]
+    revision = _one(db, "SELECT revision FROM meta_config_revision WHERE singleton=1")["revision"]
     response = pb.ServiceRuntimeConfigResponse(
         revision=revision, service_type=service_type, service_id=service_id
     )
@@ -317,8 +317,15 @@ def _assemble(db: sqlite3.Connection, service_type: int, service_id: str) -> pb.
             _broker(db, service["broker_id"], config.broker)
             sink_ids = set()
             for row in tasks:
-                source = _one(db, "SELECT farm_id,broker_id FROM serv_collector WHERE id=?", row["collector_id"])
-                if source["farm_id"] != service["farm_id"] or source["broker_id"] != service["broker_id"]:
+                source = _one(
+                    db,
+                    "SELECT farm_id,broker_id FROM serv_collector WHERE id=?",
+                    row["collector_id"],
+                )
+                if (
+                    source["farm_id"] != service["farm_id"]
+                    or source["broker_id"] != service["broker_id"]
+                ):
                     raise ValueError("Delivery must match Collector Farm and Broker")
                 item = config.deliveries.add()
                 item.id = row["id"]
@@ -332,11 +339,22 @@ def _assemble(db: sqlite3.Connection, service_type: int, service_id: str) -> pb.
                 item.enabled = bool(row["enabled"])
                 item.effective_enabled = bool(row["enabled"]) and effective
                 for column in sorted(row.keys()):
-                    if column not in {
-                        "id", "sink_service_id", "collector_id", "sink_id",
-                        "device_group", "point_group", "data_level",
-                        "delivery_mode", "enabled", "description",
-                    } and row[column] is not None:
+                    if (
+                        column
+                        not in {
+                            "id",
+                            "sink_service_id",
+                            "collector_id",
+                            "sink_id",
+                            "device_group",
+                            "point_group",
+                            "data_level",
+                            "delivery_mode",
+                            "enabled",
+                            "description",
+                        }
+                        and row[column] is not None
+                    ):
                         _scalar(item.delivery_parameters.add(), column, row[column])
                 sink_ids.add(row["sink_id"])
             for sink_id in sorted(sink_ids):
@@ -353,7 +371,8 @@ def _assemble(db: sqlite3.Connection, service_type: int, service_id: str) -> pb.
                 item = config.tasks.add()
                 _gateway_task(row, item, effective and bool(device["enabled"]))
                 gateway = _one(
-                    db, "SELECT hostname,port FROM serv_gateway WHERE id=?",
+                    db,
+                    "SELECT hostname,port FROM serv_gateway WHERE id=?",
                     row["gateway_id"],
                 )
                 item.gateway_hostname = gateway["hostname"]
@@ -370,7 +389,8 @@ def _assemble(db: sqlite3.Connection, service_type: int, service_id: str) -> pb.
                     db, "SELECT * FROM task_gateway WHERE id=?", row["gateway_task_id"]
                 )
                 gateway = _one(
-                    db, "SELECT farm_id,enabled FROM serv_gateway WHERE id=?",
+                    db,
+                    "SELECT farm_id,enabled FROM serv_gateway WHERE id=?",
                     gateway_task["gateway_id"],
                 )
                 device = _one(
@@ -389,23 +409,30 @@ def _assemble(db: sqlite3.Connection, service_type: int, service_id: str) -> pb.
                 item.gateway_task_id = row["gateway_task_id"]
                 item.enabled = bool(row["enabled"])
                 item.effective_enabled = (
-                    bool(row["enabled"]) and effective
-                    and bool(gateway["enabled"]) and bool(gateway_task["enabled"])
+                    bool(row["enabled"])
+                    and effective
+                    and bool(gateway["enabled"])
+                    and bool(gateway_task["enabled"])
                     and bool(device["enabled"])
                 )
                 route = config.gateway_tasks.add()
                 _gateway_task(
-                    gateway_task, route,
+                    gateway_task,
+                    route,
                     effective and bool(gateway["enabled"]) and bool(device["enabled"]),
                 )
                 endpoint = _one(
-                    db, "SELECT hostname,port FROM serv_gateway WHERE id=?",
+                    db,
+                    "SELECT hostname,port FROM serv_gateway WHERE id=?",
                     gateway_task["gateway_id"],
                 )
                 route.gateway_hostname = endpoint["hostname"]
                 route.gateway_port = endpoint["port"]
                 device_ids.add(row["device_id"])
-            devices = [_one(db, "SELECT * FROM inst_device WHERE id=?", name) for name in sorted(device_ids)]
+            devices = [
+                _one(db, "SELECT * FROM inst_device WHERE id=?", name)
+                for name in sorted(device_ids)
+            ]
         else:
             for row in tasks:
                 item = config.tasks.add()
@@ -416,7 +443,8 @@ def _assemble(db: sqlite3.Connection, service_type: int, service_id: str) -> pb.
                 item.enabled = bool(row["enabled"])
                 item.effective_enabled = bool(row["enabled"]) and effective
             devices = _rows(
-                db, "SELECT * FROM inst_device WHERE farm_id=? ORDER BY id",
+                db,
+                "SELECT * FROM inst_device WHERE farm_id=? ORDER BY id",
                 service["farm_id"],
             )
             gateway_tasks = _rows(
@@ -435,8 +463,10 @@ def _assemble(db: sqlite3.Connection, service_type: int, service_id: str) -> pb.
                     raise ValueError("Generator Gateway route crosses Farm boundary")
                 route = config.gateway_tasks.add()
                 _gateway_task(
-                    route_row, route,
-                    effective and bool(route_row["service_enabled"])
+                    route_row,
+                    route,
+                    effective
+                    and bool(route_row["service_enabled"])
                     and bool(route_row["device_enabled"]),
                 )
                 route.gateway_hostname = route_row["gateway_hostname"]
@@ -445,9 +475,7 @@ def _assemble(db: sqlite3.Connection, service_type: int, service_id: str) -> pb.
             _device(db, device, config.devices.add())
         _point_tables(db, devices, config.point_tables)
     # The global revision is deliberately excluded from the Service hash.
-    snapshot = pb.ServiceRuntimeConfigResponse(
-        service_type=service_type, service_id=service_id
-    )
+    snapshot = pb.ServiceRuntimeConfigResponse(service_type=service_type, service_id=service_id)
     getattr(snapshot, branch).CopyFrom(config)
     response.config_hash = hashlib.sha256(
         snapshot.SerializeToString(deterministic=True)
@@ -462,13 +490,13 @@ class ConfigurationReader:
         self._database = database
 
     def get_runtime_config(
-        self, service_type: int, service_id: str
+        self, service_type: pb.ServiceType.ValueType, service_id: str
     ) -> pb.ServiceRuntimeConfigResponse:
         if service_type not in _SERVICE_TABLES or not service_id.strip():
             raise ValueError("invalid service type or identity")
-        with closing(sqlite3.connect(
-            f"file:{self._database.resolve()}?mode=ro", uri=True, timeout=5.0
-        )) as db:
+        with closing(
+            sqlite3.connect(f"file:{self._database.resolve()}?mode=ro", uri=True, timeout=5.0)
+        ) as db:
             db.row_factory = sqlite3.Row
             db.execute("PRAGMA foreign_keys=ON")
             db.execute("BEGIN")

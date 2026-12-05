@@ -15,7 +15,6 @@ import pytest
 from typer.testing import CliRunner
 
 from cli.main import app
-
 from configuration_service.server import (
     ConfigurationCommonService,
     ConfigurationRpcService,
@@ -222,6 +221,7 @@ def test_database_restore_rejects_invalid_stream_without_mutation(
     assert after.config_revision == before.config_revision
     assert configuration.CheckDatabase(common.Empty(), timeout=20).integrity_ok
 
+
 def test_cli_export_restore_and_recheck_via_real_grpc(
     live_configuration: LiveConfiguration, tmp_path: Path
 ) -> None:
@@ -250,8 +250,13 @@ def test_cli_export_restore_and_recheck_via_real_grpc(
     restored = runner.invoke(
         app,
         [
-            "config", "restore", "--source", str(backup),
-            "--endpoint", endpoint, "--yes",
+            "config",
+            "restore",
+            "--source",
+            str(backup),
+            "--endpoint",
+            endpoint,
+            "--yes",
         ],
     )
     assert restored.exit_code == 0, restored.output
@@ -268,48 +273,54 @@ def test_source_resource_crud_and_revision_cas_over_actual_grpc(
     configuration, _, _ = live_configuration
     key = config.ResourceKey(
         type=config.RESOURCE_PT_GROUP,
-        key_fields=[config.ScalarField(
-            column="group",
-            value=common.ScalarValue(string_value="d12-isolated-e2e-test-group"),
-        )],
+        key_fields=[
+            config.ScalarField(
+                column="group",
+                value=common.ScalarValue(string_value="d12-isolated-e2e-test-group"),
+            )
+        ],
     )
     start = configuration.GetDatabaseInfo(common.Empty(), timeout=10)
     create = configuration.UpdateResources(
         config.UpdateResourcesRequest(
             request_id="d12-pt-group-create",
             expected_revision=start.config_revision,
-            mutations=[config.ResourceMutation(
-                action=config.MUTATION_CREATE,
-                key=key,
-                record=config.ResourceRecord(
-                    type=config.RESOURCE_PT_GROUP,
-                    fields=[config.ScalarField(
-                        column="description",
-                        value=common.ScalarValue(string_value="initial"),
-                    )],
-                ),
-            )],
+            mutations=[
+                config.ResourceMutation(
+                    action=config.MUTATION_CREATE,
+                    key=key,
+                    record=config.ResourceRecord(
+                        type=config.RESOURCE_PT_GROUP,
+                        fields=[
+                            config.ScalarField(
+                                column="description",
+                                value=common.ScalarValue(string_value="initial"),
+                            )
+                        ],
+                    ),
+                )
+            ],
         ),
         timeout=10,
     )
     assert create.revision == start.config_revision + 1
-    read = configuration.GetSourceResource(
-        config.GetSourceResourceRequest(key=key), timeout=10
-    )
+    read = configuration.GetSourceResource(config.GetSourceResourceRequest(key=key), timeout=10)
     assert read.revision == create.revision
-    assert {
-        field.column: field.value.string_value for field in read.resource.fields
-    }["description"] == "initial"
+    assert {field.column: field.value.string_value for field in read.resource.fields}[
+        "description"
+    ] == "initial"
 
     with pytest.raises(grpc.RpcError) as stale:
         configuration.UpdateResources(
             config.UpdateResourcesRequest(
                 request_id="d12-pt-group-stale",
                 expected_revision=start.config_revision,
-                mutations=[config.ResourceMutation(
-                    action=config.MUTATION_DELETE,
-                    key=key,
-                )],
+                mutations=[
+                    config.ResourceMutation(
+                        action=config.MUTATION_DELETE,
+                        key=key,
+                    )
+                ],
             ),
             timeout=10,
         )
@@ -319,17 +330,21 @@ def test_source_resource_crud_and_revision_cas_over_actual_grpc(
         config.UpdateResourcesRequest(
             request_id="d12-pt-group-update",
             expected_revision=create.revision,
-            mutations=[config.ResourceMutation(
-                action=config.MUTATION_UPDATE,
-                key=key,
-                record=config.ResourceRecord(
-                    type=config.RESOURCE_PT_GROUP,
-                    fields=[config.ScalarField(
-                        column="description",
-                        value=common.ScalarValue(string_value="revised"),
-                    )],
-                ),
-            )],
+            mutations=[
+                config.ResourceMutation(
+                    action=config.MUTATION_UPDATE,
+                    key=key,
+                    record=config.ResourceRecord(
+                        type=config.RESOURCE_PT_GROUP,
+                        fields=[
+                            config.ScalarField(
+                                column="description",
+                                value=common.ScalarValue(string_value="revised"),
+                            )
+                        ],
+                    ),
+                )
+            ],
         ),
         timeout=10,
     )
@@ -337,10 +352,12 @@ def test_source_resource_crud_and_revision_cas_over_actual_grpc(
     listed = configuration.ListSourceResources(
         config.ListSourceResourcesRequest(
             type=config.RESOURCE_PT_GROUP,
-            filters=[config.FieldPredicate(
-                field_name="group",
-                equal_to=common.ScalarValue(string_value="d12-isolated-e2e-test-group"),
-            )],
+            filters=[
+                config.FieldPredicate(
+                    field_name="group",
+                    equal_to=common.ScalarValue(string_value="d12-isolated-e2e-test-group"),
+                )
+            ],
             page_size=10,
         ),
         timeout=10,
@@ -352,17 +369,18 @@ def test_source_resource_crud_and_revision_cas_over_actual_grpc(
         config.UpdateResourcesRequest(
             request_id="d12-pt-group-delete",
             expected_revision=updated.revision,
-            mutations=[config.ResourceMutation(
-                action=config.MUTATION_DELETE, key=key,
-            )],
+            mutations=[
+                config.ResourceMutation(
+                    action=config.MUTATION_DELETE,
+                    key=key,
+                )
+            ],
         ),
         timeout=10,
     )
     assert deleted.revision == updated.revision + 1
     with pytest.raises(grpc.RpcError) as absent:
-        configuration.GetSourceResource(
-            config.GetSourceResourceRequest(key=key), timeout=10
-        )
+        configuration.GetSourceResource(config.GetSourceResourceRequest(key=key), timeout=10)
     assert absent.value.code() == grpc.StatusCode.NOT_FOUND
     assert configuration.CheckDatabase(common.Empty(), timeout=20).integrity_ok
 
@@ -378,17 +396,21 @@ def test_readonly_view_resource_and_invalid_cursor_via_grpc(
     assert first.resources, "the shipped SQLite seed has no Farm"
     assert len(first.resources) == 1
     farm = next(
-        field.value.string_value
-        for field in first.resources[0].fields if field.column == "farm_id"
+        field.value.string_value for field in first.resources[0].fields if field.column == "farm_id"
     )
     assert farm
     selected = configuration.GetResource(
-        config.GetResourceRequest(key=config.ViewKey(
-            view=config.VIEW_DEV_FARM,
-            key_fields=[config.ScalarField(
-                column="farm_id", value=common.ScalarValue(string_value=farm),
-            )],
-        )),
+        config.GetResourceRequest(
+            key=config.ViewKey(
+                view=config.VIEW_DEV_FARM,
+                key_fields=[
+                    config.ScalarField(
+                        column="farm_id",
+                        value=common.ScalarValue(string_value=farm),
+                    )
+                ],
+            )
+        ),
         timeout=10,
     )
     assert selected.revision == first.revision

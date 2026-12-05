@@ -5,11 +5,10 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any, Generic, TypeVar
 
 from core.application.runtime_config_model import ConfigSource
-
 
 ResourceT = TypeVar("ResourceT")
 
@@ -29,7 +28,7 @@ class ReloadOutcome:
     message: str = ""
 
 
-class RestartRequired(Exception):
+class RestartRequiredError(Exception):
     """A configuration change cannot safely be applied to a live process."""
 
 
@@ -91,10 +90,12 @@ class RuntimeReloadManager(Generic[ResourceT]):
                         await self._discard(candidate)
                     except Exception as discard_exc:
                         cleanup_error = f"; cleanup failed: {discard_exc}"
-                result = "RESTART_REQUIRED" if isinstance(exc, RestartRequired) else "FAILED"
+                result = "RESTART_REQUIRED" if isinstance(exc, RestartRequiredError) else "FAILED"
                 return self._record(
                     ReloadOutcome(
-                        result, old.source.revision, old.source.config_hash,
+                        result,
+                        old.source.revision,
+                        old.source.config_hash,
                         str(exc) + cleanup_error,
                     )
                 )
@@ -102,17 +103,17 @@ class RuntimeReloadManager(Generic[ResourceT]):
             self._current = EffectiveConfiguration(
                 source=source,
                 resource=candidate,
-                loaded_at=datetime.now(timezone.utc),
+                loaded_at=datetime.now(UTC),
             )
             try:
                 await self._close_old(old.resource)
             except Exception as exc:
                 return self._record(
                     ReloadOutcome(
-                        "APPLIED", source.revision, source.config_hash,
+                        "APPLIED",
+                        source.revision,
+                        source.config_hash,
                         f"applied; cleanup of old resource failed: {exc}",
                     )
                 )
-            return self._record(
-                ReloadOutcome("APPLIED", source.revision, source.config_hash)
-            )
+            return self._record(ReloadOutcome("APPLIED", source.revision, source.config_hash))

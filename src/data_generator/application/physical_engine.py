@@ -230,6 +230,20 @@ class PhysicalEngine:
             if output_key not in output:
                 raise GeneratorError(f"physical model does not provide output: {device}.{point}")
             kind = str(metadata["data_type"])
-            value = output[str(metadata.get("variable_id") or point)]
+            value = output[output_key]
+            derived = metadata.get("derived")
+            if derived is not None:
+                # Each channel follows the actual turbine state; a deterministic
+                # sensor perturbation provides distinct, reproducible readings.
+                # This is not an independent turbine or a fabricated Kafka row.
+                value = (
+                    float(value) * float(derived["gain"])
+                    + float(derived["offset"])
+                    + float(derived["amplitude"])
+                    * math.sin(
+                        2 * math.pi * (step * dt) / float(derived["period_seconds"])
+                        + float(derived["phase"])
+                    )
+                )
             final[(device, point)] = validate_scalar(value, kind)
         return final

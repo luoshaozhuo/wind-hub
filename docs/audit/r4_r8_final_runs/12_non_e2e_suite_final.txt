@@ -1,0 +1,73 @@
+........................................................................ [  3%]
+........................................................................ [  6%]
+........................................................................ [ 10%]
+........................................................................ [ 13%]
+........................................................................ [ 17%]
+........................................................................ [ 20%]
+........................................................................ [ 24%]
+........................................................................ [ 27%]
+........................................................................ [ 31%]
+........................................................................ [ 34%]
+........................................................................ [ 38%]
+........................................................................ [ 41%]
+........................................................................ [ 45%]
+........................................................................ [ 48%]
+........................................................................ [ 52%]
+........................................................................ [ 55%]
+........................................................................ [ 58%]
+........................................................................ [ 62%]
+........................................................................ [ 65%]
+........................................................................ [ 69%]
+........................................................................ [ 72%]
+........................................................................ [ 76%]
+........................................................................ [ 79%]
+........................................................................ [ 83%]
+................................................ssssssssssssssssssssssss [ 86%]
+ssssssssssssssssssssssssssssssssssssssssssssssssssssssss................ [ 90%]
+........................................................................ [ 93%]
+........................................................................ [ 97%]
+............................................................             [100%]
+=============================== warnings summary ===============================
+tests/core/conftest.py:49
+  /home/luosh/wind-hub/tests/core/conftest.py:49: PytestUnknownMarkWarning: Unknown pytest.mark.contract - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    pytest.mark.contract if item.path.name in _CONTRACT_FILES else pytest.mark.unit
+
+tests/core/protocol/modbus/test_strict_server_fallback.py::test_repeated_illegal_address_after_split_does_not_return_partial_success
+  /home/luosh/miniconda3/envs/wind-hub/lib/python3.11/site-packages/_pytest/unraisableexception.py:67: PytestUnraisableExceptionWarning: Exception ignored in: <coroutine object _WireServer._handle at 0x73068909da60>
+  
+  Traceback (most recent call last):
+    File "/home/luosh/wind-hub/tests/core/protocol/modbus/test_strict_server_fallback.py", line 113, in _handle
+      await asyncio.sleep(2.0)
+  GeneratorExit
+  
+  During handling of the above exception, another exception occurred:
+  
+  Traceback (most recent call last):
+    File "/home/luosh/wind-hub/tests/core/protocol/modbus/test_strict_server_fallback.py", line 140, in _handle
+      writer.close()
+    File "/home/luosh/miniconda3/envs/wind-hub/lib/python3.11/asyncio/streams.py", line 358, in close
+      return self._transport.close()
+             ^^^^^^^^^^^^^^^^^^^^^^^
+    File "/home/luosh/miniconda3/envs/wind-hub/lib/python3.11/asyncio/selector_events.py", line 864, in close
+      self._loop.call_soon(self._call_connection_lost, None)
+    File "/home/luosh/miniconda3/envs/wind-hub/lib/python3.11/asyncio/base_events.py", line 762, in call_soon
+      self._check_closed()
+    File "/home/luosh/miniconda3/envs/wind-hub/lib/python3.11/asyncio/base_events.py", line 520, in _check_closed
+      raise RuntimeError('Event loop is closed')
+  RuntimeError: Event loop is closed
+  
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+    warnings.warn(pytest.PytestUnraisableExceptionWarning(msg))
+
+tests/data_generator/scenarios/test_proto_descriptor.py::test_claim_targets_contract_fields
+tests/data_generator/scenarios/test_proto_descriptor.py::test_claim_targets_contract_fields
+tests/data_generator/scenarios/test_proto_descriptor.py::test_claim_targets_contract_fields
+tests/data_generator/scenarios/test_proto_descriptor.py::test_claim_targets_contract_fields
+tests/data_generator/scenarios/test_proto_descriptor.py::test_claim_targets_contract_fields
+tests/data_generator/scenarios/test_proto_descriptor.py::test_claim_targets_contract_fields
+  /home/luosh/miniconda3/envs/wind-hub/lib/python3.11/site-packages/_pytest/python.py:157: DeprecationWarning: label() is deprecated. Use is_required() or is_repeated() instead.
+    result = testfunction(**testargs)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+1996 passed, 80 skipped, 8 warnings in 234.51s (0:03:54)

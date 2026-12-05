@@ -12,20 +12,20 @@ import hmac
 import json
 import secrets
 import sqlite3
-from pathlib import Path
 from contextlib import closing
+from pathlib import Path
 
 from contracts import configuration_pb2 as pb
 
 
-def _source_table(value: int) -> str:
+def _source_table(value: pb.ResourceType.ValueType) -> str:
     name = pb.ResourceType.Name(value)
     if not name.startswith("RESOURCE_") or name == "RESOURCE_TYPE_UNSPECIFIED":
         raise ValueError("unknown resource type")
     return name.removeprefix("RESOURCE_").lower()
 
 
-def _view_name(value: int) -> str:
+def _view_name(value: pb.ViewType.ValueType) -> str:
     name = pb.ViewType.Name(value)
     if not name.startswith("VIEW_") or name == "VIEW_TYPE_UNSPECIFIED":
         raise ValueError("unknown view type")
@@ -95,7 +95,7 @@ def _predicates(
     values = [_decode_scalar(field) for field in fields]
     predicates: list[str] = []
     arguments: list[object] = []
-    for field, value in zip(fields, values):
+    for field, value in zip(fields, values, strict=True):
         if value is None:
             predicates.append(f"{_quote(field.column)} IS NULL")
         else:
@@ -115,16 +115,15 @@ class ResourceReader:
         self._cursor_key = secrets.token_bytes(32)
 
     def _connect(self) -> sqlite3.Connection:
-        db = sqlite3.connect(
-            f"file:{self._database.resolve()}?mode=ro", uri=True, timeout=5.0
-        )
+        db = sqlite3.connect(f"file:{self._database.resolve()}?mode=ro", uri=True, timeout=5.0)
         db.row_factory = sqlite3.Row
         return db
 
     def _token(self, *, table: str, filters: str, revision: int, offset: int) -> str:
         payload = json.dumps(
             {"table": table, "filters": filters, "revision": revision, "offset": offset},
-            sort_keys=True, separators=(",", ":"),
+            sort_keys=True,
+            separators=(",", ":"),
         ).encode("utf-8")
         digest = hmac.new(self._cursor_key, payload, hashlib.sha256).digest()
         return base64.urlsafe_b64encode(payload + digest).decode("ascii")
@@ -160,7 +159,9 @@ class ResourceReader:
         with closing(self._connect()) as db:
             db.execute("BEGIN")
             columns = _columns(db, table)
-            where, params = _predicates(columns, list(key.key_fields), required_keys=_keys(db, table))
+            where, params = _predicates(
+                columns, list(key.key_fields), required_keys=_keys(db, table)
+            )
             row = db.execute(f"SELECT * FROM {_quote(table)}{where}", params).fetchone()
             if row is None:
                 raise LookupError("source resource does not exist")
@@ -194,8 +195,12 @@ class ResourceReader:
             return result
 
     def _list(
-        self, *, table: str, fields: list[pb.ScalarField],
-        page_size: int, page_token: str,
+        self,
+        *,
+        table: str,
+        fields: list[pb.ScalarField],
+        page_size: int,
+        page_token: str,
     ) -> tuple[list[sqlite3.Row], str, int]:
         if not 1 <= page_size <= 1000:
             raise ValueError("page_size must be in 1..1000")
@@ -207,7 +212,8 @@ class ResourceReader:
             filter_identity = hashlib.sha256(
                 json.dumps(
                     sorted((field.column, _decode_scalar(field)) for field in fields),
-                    separators=(",", ":"), default=str,
+                    separators=(",", ":"),
+                    default=str,
                 ).encode("utf-8")
             ).hexdigest()
             offset = self._offset(
@@ -229,21 +235,21 @@ class ResourceReader:
                 revision=revision,
                 offset=offset + page_size,
             )
-            if more else ""
+            if more
+            else ""
         )
         return rows[:page_size], next_token, revision
 
-    def list_source(
-        self, request: pb.ListSourceResourcesRequest
-    ) -> pb.ListSourceResourcesResponse:
+    def list_source(self, request: pb.ListSourceResourcesRequest) -> pb.ListSourceResourcesResponse:
         table = _source_table(request.type)
         fields = [
-            pb.ScalarField(column=item.field_name, value=item.equal_to)
-            for item in request.filters
+            pb.ScalarField(column=item.field_name, value=item.equal_to) for item in request.filters
         ]
         rows, token, revision = self._list(
-            table=table, fields=fields,
-            page_size=request.page_size or 100, page_token=request.page_token,
+            table=table,
+            fields=fields,
+            page_size=request.page_size or 100,
+            page_token=request.page_token,
         )
         reply = pb.ListSourceResourcesResponse(revision=revision, next_page_token=token)
         for row in rows:
@@ -256,12 +262,13 @@ class ResourceReader:
     def list_view(self, request: pb.ListResourcesRequest) -> pb.ListResourcesResponse:
         table = _view_name(request.view)
         fields = [
-            pb.ScalarField(column=item.field_name, value=item.equal_to)
-            for item in request.filters
+            pb.ScalarField(column=item.field_name, value=item.equal_to) for item in request.filters
         ]
         rows, token, revision = self._list(
-            table=table, fields=fields,
-            page_size=request.page_size or 100, page_token=request.page_token,
+            table=table,
+            fields=fields,
+            page_size=request.page_size or 100,
+            page_token=request.page_token,
         )
         reply = pb.ListResourcesResponse(revision=revision, next_page_token=token)
         for row in rows:

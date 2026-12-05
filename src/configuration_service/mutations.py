@@ -9,19 +9,22 @@ from collections.abc import Iterable
 from contextlib import closing
 from pathlib import Path
 
-from contracts import configuration_pb2 as pb
-from contracts import common_pb2
 from configuration_service.resources import _quote, _source_table
+from contracts import common_pb2
+from contracts import configuration_pb2 as pb
 
-
-_PROTECTED = frozenset({
-    "meta_config_revision", "meta_db_version", "serv_configuration",
-})
+_PROTECTED = frozenset(
+    {
+        "meta_config_revision",
+        "meta_db_version",
+        "serv_configuration",
+    }
+)
 _MAX_REQUEST_MUTATIONS = 128
 _MAX_REPLAY_CACHE = 1024
 
 
-class RevisionConflict(Exception):
+class RevisionConflictError(Exception):
     """The caller's expected revision is no longer current."""
 
 
@@ -48,19 +51,12 @@ def _table_columns(db: sqlite3.Connection, table: str) -> tuple[set[str], list[s
     info = list(db.execute(f"PRAGMA table_info({_quote(table)})"))
     if not info:
         raise ValueError("resource table is missing")
-    primary = [
-        item["name"] for item in sorted(info, key=lambda row: row["pk"])
-        if item["pk"] > 0
-    ]
+    primary = [item["name"] for item in sorted(info, key=lambda row: row["pk"]) if item["pk"] > 0]
     return {item["name"] for item in info}, primary
 
 
-def _validate_values(
-    db: sqlite3.Connection, table: str, values: dict[str, object]
-) -> None:
-    definitions = {
-        row["name"]: row for row in db.execute(f"PRAGMA table_info({_quote(table)})")
-    }
+def _validate_values(db: sqlite3.Connection, table: str, values: dict[str, object]) -> None:
+    definitions = {row["name"]: row for row in db.execute(f"PRAGMA table_info({_quote(table)})")}
     for column, value in values.items():
         definition = definitions[column]
         if value is None:
@@ -96,7 +92,6 @@ def _validate_point_identity(db: sqlite3.Connection) -> None:
     ).fetchone()
     if conflict is not None:
         raise ValueError("multiple protocol points map to one business point in a PointTable")
-
 
 
 def _validate_cross_resource_contracts(db: sqlite3.Connection) -> None:
@@ -223,10 +218,13 @@ def _validate_cross_resource_contracts(db: sqlite3.Connection) -> None:
         if required is None:
             raise ValueError("Device protocol is not supported")
         for table in device_extensions.values():
-            present = db.execute(
-                f'SELECT 1 FROM "{table}" WHERE device_id=?',
-                (device_id,),
-            ).fetchone() is not None
+            present = (
+                db.execute(
+                    f'SELECT 1 FROM "{table}" WHERE device_id=?',
+                    (device_id,),
+                ).fetchone()
+                is not None
+            )
             if present != (table == required):
                 raise ValueError("Device protocol extension does not match device protocol")
 
@@ -242,13 +240,15 @@ def _validate_cross_resource_contracts(db: sqlite3.Connection) -> None:
         if matching is None:
             raise ValueError("unknown Sink target type")
         for table in extensions.values():
-            present = db.execute(
-                f'SELECT 1 FROM "{table}" WHERE sink_id=?',
-                (target_id,),
-            ).fetchone() is not None
+            present = (
+                db.execute(
+                    f'SELECT 1 FROM "{table}" WHERE sink_id=?',
+                    (target_id,),
+                ).fetchone()
+                is not None
+            )
             if present != (table == matching):
                 raise ValueError("Sink target protocol extension does not match TargetType")
-
 
 
 class ConfigurationWriter:
@@ -271,9 +271,7 @@ class ConfigurationWriter:
             raise ValueError("request_id must contain 1..256 UTF-8 bytes")
         if not 1 <= len(request.mutations) <= _MAX_REQUEST_MUTATIONS:
             raise ValueError("UpdateResources requires 1..128 mutations")
-        digest = hashlib.sha256(
-            request.SerializeToString(deterministic=True)
-        ).hexdigest()
+        digest = hashlib.sha256(request.SerializeToString(deterministic=True)).hexdigest()
         previous = self._replays.get(request.request_id)
         if previous is not None:
             if previous[0] != digest:
@@ -291,7 +289,7 @@ class ConfigurationWriter:
             if row is None:
                 raise ValueError("configuration revision metadata not present")
             if row["revision"] != request.expected_revision:
-                raise RevisionConflict(
+                raise RevisionConflictError(
                     f"expected revision {request.expected_revision}, actual {row['revision']}"
                 )
             reply = pb.UpdateResourcesResponse(revision=row["revision"] + 1)
@@ -314,7 +312,9 @@ class ConfigurationWriter:
                 if mutation.action == pb.MUTATION_CREATE:
                     if existing is not None:
                         raise ValueError("resource already exists")
-                    if any(name in values and values[name] != value for name, value in keys.items()):
+                    if any(
+                        name in values and values[name] != value for name, value in keys.items()
+                    ):
                         raise ValueError("CREATE resource key conflicts with record fields")
                     values = {**values, **keys}
                     names = sorted(values)
@@ -360,9 +360,7 @@ class ConfigurationWriter:
                 (reply.revision,),
             )
             db.commit()
-        self._replays[request.request_id] = (
-            digest, reply.SerializeToString(deterministic=True)
-        )
+        self._replays[request.request_id] = (digest, reply.SerializeToString(deterministic=True))
         self._replays.move_to_end(request.request_id)
         if len(self._replays) > _MAX_REPLAY_CACHE:
             self._replays.popitem(last=False)

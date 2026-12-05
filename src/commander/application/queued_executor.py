@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import re
 import time
 from collections import defaultdict, deque
 from collections.abc import Callable, Sequence
@@ -57,6 +58,16 @@ class AuthorizedWriteSession(Protocol):
 SessionFactory = Callable[[str], WriteSession]
 
 logger = logging.getLogger(__name__)
+
+
+def _failure_code(result: ProtocolWriteResult) -> str:
+    """保留设备返回的结构化拒绝代码，避免全部压成 DEVICE_REJECTED。"""
+    message = result.message or ""
+    if len(message) <= 64 and re.fullmatch(r"[A-Z][A-Z0-9_]*", message):
+        return message
+    return "DEVICE_REJECTED"
+
+
 
 
 @dataclass(slots=True)
@@ -741,7 +752,7 @@ class QueuedExecutor:
                                 (
                                     None
                                     if actual.outcome is WriteOutcome.CONFIRMED_SUCCESS
-                                    else "DEVICE_REJECTED"
+                                    else _failure_code(actual)
                                     if actual.outcome is WriteOutcome.CONFIRMED_FAILURE
                                     else "WRITE_UNKNOWN"
                                 ),
@@ -797,7 +808,7 @@ class QueuedExecutor:
                     state, outcome, code = (
                         CommandState.FAILED,
                         CommandOutcome.CONFIRMED_FAILURE,
-                        "DEVICE_REJECTED",
+                        _failure_code(actual),
                     )
                 else:
                     state, outcome, code = (

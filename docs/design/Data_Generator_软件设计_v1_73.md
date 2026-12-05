@@ -390,6 +390,8 @@ flowchart LR
 
 提供场景启动/停止/状态、测量输出、受控 INPUT 更新及 GetInputExecution 等请求级执行证据接口；工业协议输出需通过 Gateway，不由测试或任意客户端直接访问 Data Generator 内部模型状态伪造闭环。
 
+Gateway 测量注入的 gRPC 目标由 Configuration 中的 Gateway Task/Service 绑定决定。仿真部署允许经过专用内网 Docker DNS `gateway-g2:port` 进行带 Bearer 鉴权的 RPC；同进程网络环境也可使用 `127.0.0.1`、`localhost` 或 `::1` 回环。禁止任意远程地址、通配主机与无鉴权明文接口。常规容器部署不允许通过 Commander/DG 共享 Gateway G2 网络命名空间来绕开地址约束；实际可达性由真实独立容器 E2E 校验。
+
 通用 RPC 严格遵循 Contracts：Common.GetServiceInfo、GetServiceStatus、GetCapabilities、GetMetrics、GetEvents、Diagnose，以及单独的 ServiceConfigControl.ReloadConfig；这两个 gRPC Service 与 Configuration 的查询/CRUD 入口相互独立，避免把资源配置维护放入业务协议。
 
 # 10. 核心业务逻辑与数据契约
@@ -403,6 +405,8 @@ serv_data_generator、task_data_generator、设备/型号/点表、模型参数�
 每个 Task 继承 Data Generator Service 的 Farm；设备和模型实例必须同 Farm，enabled=false 不运行新的物理步进任务，但保留必要运行管理入口和 Recording 原有完整性。
 
 每个场景记录模型类型、参数、确定性随机种子、运行时步长、设备标识和时间；源真值 Recording 保存生成顺序、produced_at、device_id、point_id、source_time、value 等已定义字段，不凭空增加新字段。控制 INPUT 只有在合法命令路由与模型边界允许时生效，accepted/effective_step 不是已执行证明，需按请求 ID 查询 PENDING/APPLIED/UNKNOWN 及实际物理输出。风机有功/无功、光伏、SOC、网频等物理量使用清楚的单位/符号，模型级约束错误时整个输入事务拒绝，不使模型处于半更新状态。
+
+物理模型测点的 PointTable 仍是唯一点定义。可在 `task_data_generator.model_parameters.point_models` 中按点名声明可选的 `variable_id` 和 `derived`（gain、offset、amplitude、period_seconds、phase）；前者将现有协议点映射到真实模型变量，后者从每台独立模型的已计算输出导出确定性浮点传感通道。不允许用该投影伪造另一台独立风机，也不能绕过 PointTable、数据类型、模型绑定或实际 G2 协议链路。G2 变量名默认按 `device_point` 路由；当各 Gateway Task 具备独立变量空间时，场景的 `variable_mapping_policy=point_name` 可按原点名映射，避免大规模实例重复维护冗长的逐点字典。此配置仅在隔离容量工况使用，正式配置不得被测试过程自动修改。
 
 ## 10.3 可靠性与业务安全
 

@@ -25,7 +25,6 @@ from configuration_service.server import (
 )
 from contracts import common_pb2_grpc, configuration_pb2_grpc
 
-
 _LOG = logging.getLogger(__name__)
 
 
@@ -56,8 +55,11 @@ def _initialize_database(path: Path, seed: Path) -> None:
         temporary_path: Path | None = None
         try:
             with tempfile.NamedTemporaryFile(
-                mode="wb", prefix=".configuration-seed-",
-                suffix=".sqlite3", dir=path.parent, delete=False,
+                mode="wb",
+                prefix=".configuration-seed-",
+                suffix=".sqlite3",
+                dir=path.parent,
+                delete=False,
             ) as target:
                 temporary_path = Path(target.name)
                 with seed.open("rb") as source:
@@ -80,9 +82,14 @@ def _initialize_database(path: Path, seed: Path) -> None:
 
 
 def _sync_own_bootstrap(
-    path: Path, *,
-    service_id: str, bind_host: str, port: int, workers: int,
-    concurrent: int, backup_root: Path,
+    path: Path,
+    *,
+    service_id: str,
+    bind_host: str,
+    port: int,
+    workers: int,
+    concurrent: int,
+    backup_root: Path,
 ) -> None:
     """Synchronize only the Configuration-owned columns from its bootstrap."""
     columns = {
@@ -102,14 +109,9 @@ def _sync_own_bootstrap(
         ).fetchone()
         if current is None:
             raise ValueError("Configuration bootstrap service identity is not seeded")
-        names = [
-            row[1] for row in db.execute("PRAGMA table_info(serv_configuration)")
-        ]
-        actual = dict(zip(names, current))
-        changed = {
-            name: value for name, value in columns.items()
-            if actual[name] != value
-        }
+        names = [row[1] for row in db.execute("PRAGMA table_info(serv_configuration)")]
+        actual = dict(zip(names, current, strict=True))
+        changed = {name: value for name, value in columns.items() if actual[name] != value}
         if changed:
             pairs = sorted(changed)
             assignments = ", ".join(f'"{name}"=?' for name in pairs)
@@ -117,9 +119,7 @@ def _sync_own_bootstrap(
                 f"UPDATE serv_configuration SET {assignments} WHERE id=?",
                 [*(changed[name] for name in pairs), service_id],
             )
-            db.execute(
-                "UPDATE meta_config_revision SET revision=revision+1 WHERE singleton=1"
-            )
+            db.execute("UPDATE meta_config_revision SET revision=revision+1 WHERE singleton=1")
             db.commit()
 
 
@@ -154,8 +154,12 @@ def serve(bootstrap: Path) -> None:
     _initialize_database(sqlite_path, seed)
     _sync_own_bootstrap(
         sqlite_path,
-        service_id=service_id, bind_host=host, port=port,
-        workers=workers, concurrent=concurrent, backup_root=backup_root,
+        service_id=service_id,
+        bind_host=host,
+        port=port,
+        workers=workers,
+        concurrent=concurrent,
+        backup_root=backup_root,
     )
     stop = threading.Event()
     worker_pool = ThreadPoolExecutor(max_workers=workers)
@@ -168,18 +172,16 @@ def serve(bootstrap: Path) -> None:
         ],
     )
     admin_token = os.environ.get("WIND_HUB_CONFIGURATION_ADMIN_TOKEN", "")
-    if len(admin_token) < 32 or not admin_token.isascii() or any(
-        not 33 <= ord(char) <= 126 for char in admin_token
+    if (
+        len(admin_token) < 32
+        or not admin_token.isascii()
+        or any(not 33 <= ord(char) <= 126 for char in admin_token)
     ):
         raise ValueError("Configuration administrator Bearer token is required")
     configuration_service = ConfigurationRpcService(sqlite_path, admin_token)
-    configuration_pb2_grpc.add_ConfigurationServiceServicer_to_server(
-        configuration_service, server
-    )
+    configuration_pb2_grpc.add_ConfigurationServiceServicer_to_server(configuration_service, server)
     common_pb2_grpc.add_CommonServiceServicer_to_server(
-        ConfigurationCommonService(
-            service_id, sqlite_path, configuration_service._lock
-        ),
+        ConfigurationCommonService(service_id, sqlite_path, configuration_service._lock),
         server,
     )
     bind = f"[{host}]:{port}" if ":" in host else f"{host}:{port}"

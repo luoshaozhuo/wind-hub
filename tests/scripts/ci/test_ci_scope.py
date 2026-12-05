@@ -52,4 +52,3 @@ def test_unknown_src_subtree_fails_safe_to_product_tests() -> None:
 def test_config_code_selects_functional() -> None:
     result = _classify("src/core/infrastructure/runtime_config.py")
     assert result["backend_fast_targets"] == "functional"
-

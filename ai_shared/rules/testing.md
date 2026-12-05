@@ -4,7 +4,7 @@
 
 ## 1. 测试归属与范围
 
-正式测试体系的**唯一规范源**为 `docs/design/wind-hub_总体逻辑架构设计_v1_41.md` 第 9 章；本文件是 AI 开发代理使用的精简执行规则，不另立目录/分类权威。
+正式测试体系的**唯一规范源**为 `docs/design/wind-hub_总体逻辑架构设计_v1_42.md` 第 9 章；本文件是 AI 开发代理使用的精简执行规则，不另立目录/分类权威。
 
 `tests/` 一级归属按模块和场景划分，包含 `core/`、`contracts/`、`configuration_service/`、`collector/`、`commander/`、`sink_service/`、`storage_service/`、`industrial_gateway/`、`data_generator/`、`cli/`、`scripts/`、`cross_module/`、`e2e/`、`web/`、`fixtures/`、`support/`，允许根 `conftest.py`。`web/` 仅在第一方 wind-hub Web 系统实际存在时启用。测试按被测业务用例定位，禁止 `current_*`、`tests/src/`、重复 `contract/`、按测试层级组织的一级目录或 `scripts/*/tests/`。现存旧目录仅作为**尚未迁移的实际状态**，不可据此恢复旧设计。
 

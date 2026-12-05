@@ -1,6 +1,6 @@
 """Shared pytest fixtures and frozen test scope × objective classification.
 
-Each collected test belongs to one owner (module, cross_module or real e2e)
+Each collected test belongs to one scope (unit, module, cross_module or real e2e)
 and one goal (functional, performance or reliability).  The owning test
 directory determines scope; existing explicit objective markers take priority,
 otherwise the objective directory or functional default determines the goal.
@@ -23,7 +23,7 @@ from tests.fixtures.servers.modbus_server import ModbusMockServer
 
 _TESTS_ROOT = Path(__file__).resolve().parent
 
-_SCOPE_MARKERS = frozenset({"module", "cross_module", "e2e"})
+_SCOPE_MARKERS = frozenset({"unit", "module", "cross_module", "e2e"})
 _OBJECTIVE_MARKERS = frozenset({"functional", "performance", "reliability"})
 _PROTOCOL_MARKERS = ("modbus", "ads", "iec104", "redis", "influxdb", "file")
 
@@ -57,15 +57,21 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
             continue
         if not parts:
             continue
-        scope = "e2e" if parts[0] == "e2e" else (
-            "cross_module" if parts[0] == "cross_module" else "module"
+        scope = (
+            "e2e"
+            if parts[0] == "e2e"
+            else ("cross_module" if parts[0] == "cross_module" else "module")
         )
         existing = {marker.name for marker in item.iter_markers()}
         declared_scope = existing & _SCOPE_MARKERS
-        if declared_scope and declared_scope != {scope}:
+        if declared_scope and (
+            len(declared_scope) != 1
+            or (scope in {"cross_module", "e2e"} and declared_scope != {scope})
+            or (scope == "module" and declared_scope not in ({"unit"}, {"module"}))
+        ):
             raise pytest.UsageError(
                 f"{item.nodeid}: invalid scope markers {sorted(declared_scope)}, "
-                f"expected {scope}"
+                f"owner scope {scope}"
             )
         if not declared_scope:
             item.add_marker(getattr(pytest.mark, scope))
@@ -73,27 +79,23 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
         goal = existing & _OBJECTIVE_MARKERS
         if not goal:
             inferred = (
-                "performance" if "performance" in parts
-                else "reliability" if "reliability" in parts
+                "performance"
+                if "performance" in parts
+                else "reliability"
+                if "reliability" in parts
                 else "functional"
             )
             item.add_marker(getattr(pytest.mark, inferred))
         elif len(goal) != 1:
-            raise pytest.UsageError(
-                f"{item.nodeid}: multiple objective markers {sorted(goal)}"
-            )
+            raise pytest.UsageError(f"{item.nodeid}: multiple objective markers {sorted(goal)}")
         tokens = set(item.path.stem.split("_")) | set(parts)
         for protocol in _PROTOCOL_MARKERS:
             if protocol in tokens and protocol not in existing:
                 item.add_marker(getattr(pytest.mark, protocol))
         if "mock" in tokens and "mock_service" not in existing:
             item.add_marker(pytest.mark.mock_service)
-        if scope == "e2e" and "mock_service" in {
-            marker.name for marker in item.iter_markers()
-        }:
-            raise pytest.UsageError(
-                f"{item.nodeid}: full-chain E2E cannot use mocked dependencies"
-            )
+        if scope == "e2e" and "mock_service" in {marker.name for marker in item.iter_markers()}:
+            raise pytest.UsageError(f"{item.nodeid}: full-chain E2E cannot use mocked dependencies")
 
 
 @pytest.fixture

@@ -403,7 +403,7 @@ serv_storage、serv_storage_farm、inst_sink_ext_kafka 对应历史流、TDengin
 
 Storage 自身不是单 Farm 任务 Service：serv_storage_farm(storage_id,farm_id) 是关联表；Farm 禁用不会禁止历史查询，也不应丢弃已接收的 Kafka 消息或跳过必须确认的数据。
 
-按设备 ID、采集时配置结构摘要与设备/点映射身份确定写入表模型，super table 命名遵循 `ads_{device_type}_{protocol_version}`，协议版本来自正式源数据和 Storage 协议契约，不从不存在的 `pt_table.version` 字段读取，一设备每种持久化映射结构对应一个 subtable；按年月分区、默认保留 3 年。原始/协议/业务等级在写入时可识别，quality 保留 GOOD/BAD/UNCERTAIN/NOT_COLLECTED 与 NULL。物理数据库、Table、SuperTable/SubTable 映射明确，设备版本变化不覆盖旧列。默认多设备混合批量写入目标 2000 行或 5 秒上限，实际吞吐和参数依据性能测试冻结。
+按设备 ID、采集时的 PointTable 和宽表字段结构摘要确定写入表模型。数据库、supertable 与 subtable 分别采用 `wh_{farm_id}`、`st_{point_table_id}_{data_level}_{fingerprint}`、`tb_{device_id}_{fingerprint}` 命名（标识符经统一规范化与长度约束）；配置结构变化按 fingerprint 生成新物理表，不依赖不存在的 `pt_table.version` 字段；按年月分区、默认保留 3 年。原始/协议/业务等级在写入时可识别，quality 保留 GOOD/BAD/UNCERTAIN/NOT_COLLECTED 与 NULL。物理数据库、Table、SuperTable/SubTable 映射明确，设备版本变化不覆盖旧列。默认多设备混合批量写入目标 2000 行或 5 秒上限，实际吞吐和参数依据性能测试冻结。
 
 ## 10.3 可靠性与业务安全
 
@@ -412,6 +412,8 @@ Storage 自身不是单 Farm 任务 Service：serv_storage_farm(storage_id,farm_
 # 11. 运行配置与热更新
 
 运行配置来源于当前 Configuration.GetServiceRuntimeConfig，响应包含 Service 类型、身份、完整依赖对象、当前全局 revision 和当前 Service 规范化 config_hash。Kafka Consumer 身份、TDengine 连接、宽表 Schema/持久化批次策略的无损重配置必须先保证已有队列写入和 ACK 安全；若无法安全热换则返回 RESTART_REQUIRED，保持旧有效消费者与写入状态。
+
+当 Kafka 记录引用的 `device_config_id` 在不可变语义归档中缺失时，Storage 可以触发一次正式的 Configuration Reload：先校验运行资源没有发生需要重启的变更，再按完整当前 Device/PointTable 闭包追加归档绑定，然后仅重试**原 Kafka offset 的同一记录**。不得猜测旧 Schema、覆盖历史绑定、跳过坏记录或绕过幂等确认；若历史版本仍不可得到，维持 Partition Blocked 并保留故障证据。已阻塞的历史分区仍通过带 expected offset 的 RetryBlockedPartition 明确恢复，不静默跳过记录。
 
 在任何 Reload 返回结果中，config_revision/config_hash 都指最后成功生效的一份内存配置；CLI 不因 Configuration 数据更新自动向模块推送配置，也不触发 Docker 重启。Configuration 恢复 SQLite 文件后本模块继续用旧生效配置，直到显式 Reload 或独立重新启动。
 

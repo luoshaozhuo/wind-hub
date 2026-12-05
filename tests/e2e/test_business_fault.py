@@ -50,7 +50,9 @@ def _owned_service(manifest: dict[str, Any], role: str) -> tuple[str, str]:
 
 @pytest.mark.parametrize("role", FAULT_ROLES)
 def test_real_business_outage_does_not_make_stale_three_exit_data_new(
-    live_e2e: dict[str, Any], evidence_dir: Path, role: str,
+    live_e2e: dict[str, Any],
+    evidence_dir: Path,
+    role: str,
 ) -> None:
     manifest = live_e2e
     source = manifest["generator"]
@@ -59,14 +61,13 @@ def test_real_business_outage_does_not_make_stale_three_exit_data_new(
     docker_inspect(container, project)
     begun = datetime.now(UTC)
     before_stats = _storage_stats(manifest["storage"])
-    metadata = ((
-        "authorization", f"Bearer {require_token(source['token_env'])}"
-    ),)
+    metadata = (("authorization", f"Bearer {require_token(source['token_env'])}"),)
     with grpc.insecure_channel(source["endpoint"]) as channel:
         rpc = dg_rpc.DataGeneratorServiceStub(channel)
         started = rpc.StartGeneration(
             dg.StartGenerationRequest(scenario_id=source["scenario_id"]),
-            metadata=metadata, timeout=20,
+            metadata=metadata,
+            timeout=20,
         )
         assert started.accepted and started.generation_id
         try:
@@ -99,7 +100,8 @@ def test_real_business_outage_does_not_make_stale_three_exit_data_new(
             deadline = time.monotonic() + 180
             while time.monotonic() < deadline:
                 truth_after = [
-                    item for item in _truth(source, started.generation_id, begun)
+                    item
+                    for item in _truth(source, started.generation_id, begun)
                     if item["time"] >= recovered_at
                 ]
                 independent = _outlets(
@@ -107,45 +109,47 @@ def test_real_business_outage_does_not_make_stale_three_exit_data_new(
                     injected_at - timedelta(seconds=2),
                     recovered_at + timedelta(minutes=5),
                 )
-                proof = _one_source_at_every_exit(
-                    truth_after, independent, manifest["tolerance"]
-                )
+                proof = _one_source_at_every_exit(truth_after, independent, manifest["tolerance"])
                 if proof is not None:
                     break
                 time.sleep(2)
-            assert proof is not None, (
-                f"{role}: no common NEW physical DG sample confirmed after recovery"
-            )
+            assert (
+                proof is not None
+            ), f"{role}: no common NEW physical DG sample confirmed after recovery"
             after_stats = _storage_stats(manifest["storage"])
             assert (
                 after_stats.persisted_points_total > before_stats.persisted_points_total
             ), "Kafka ack alone must not count as TDengine durability"
             assert not any(item.block_reason for item in after_stats.partitions)
             (evidence_dir / f"business-fault-{role}.json").write_text(
-                json.dumps({
-                    "role": role,
-                    "container": container,
-                    "project": project,
-                    "generation_id": started.generation_id,
-                    "fault_at": injected_at.isoformat(),
-                    "recovered_at": recovered_at.isoformat(),
-                    "source_device": proof["device_id"],
-                    "source_point": proof["point_id"],
-                    "source_time": proof["time"].isoformat(),
-                    "source_value": proof["value"],
-                    "source_quality": proof["quality"],
-                    "consumer_counts": {
-                        name: len(samples) for name, samples in independent.items()
+                json.dumps(
+                    {
+                        "role": role,
+                        "container": container,
+                        "project": project,
+                        "generation_id": started.generation_id,
+                        "fault_at": injected_at.isoformat(),
+                        "recovered_at": recovered_at.isoformat(),
+                        "source_device": proof["device_id"],
+                        "source_point": proof["point_id"],
+                        "source_time": proof["time"].isoformat(),
+                        "source_value": proof["value"],
+                        "source_quality": proof["quality"],
+                        "consumer_counts": {
+                            name: len(samples) for name, samples in independent.items()
+                        },
+                        "persisted_delta": (
+                            after_stats.persisted_points_total - before_stats.persisted_points_total
+                        ),
                     },
-                    "persisted_delta": (
-                        after_stats.persisted_points_total
-                        - before_stats.persisted_points_total
-                    ),
-                }, indent=2), encoding="utf-8",
+                    indent=2,
+                ),
+                encoding="utf-8",
             )
         finally:
             stopped = rpc.StopGeneration(
                 dg.StopGenerationRequest(generation_id=started.generation_id),
-                metadata=metadata, timeout=20,
+                metadata=metadata,
+                timeout=20,
             )
             assert stopped.accepted, stopped

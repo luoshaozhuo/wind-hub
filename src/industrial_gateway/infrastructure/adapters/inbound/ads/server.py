@@ -90,7 +90,7 @@ class AdsBinding:
         if len(payload) != self.size:
             raise AdsError(_INVALID_SIZE)
         try:
-            value = struct.unpack("<" + _VALUE_FORMATS[self.data_type], payload)[0]
+            value: Scalar = struct.unpack("<" + _VALUE_FORMATS[self.data_type], payload)[0]
             validate_value(self.data_type, value)
             return value
         except (OverflowError, struct.error, TypeError, ValueError) as exc:

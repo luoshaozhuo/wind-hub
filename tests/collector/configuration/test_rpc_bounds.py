@@ -74,9 +74,7 @@ class _Acquisition:
 
 
 def _rpc(worker: Any) -> CollectorRpcService:
-    return CollectorRpcService(
-        cast(Any, None), cast(Any, _Acquisition(worker)), cast(Any, None)
-    )
+    return CollectorRpcService(cast(Any, None), cast(Any, _Acquisition(worker)), cast(Any, None))
 
 
 async def test_interrogation_timeout_defaults_to_worker_limit() -> None:

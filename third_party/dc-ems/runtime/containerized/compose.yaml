@@ -8,8 +8,6 @@ services:
       POSTGRES_USER: ${DB_USER:?请设置数据库用户}
       POSTGRES_PASSWORD: ${DB_PASSWORD:?请设置数据库密码}
       TIMESCALEDB_TELEMETRY: "off"
-    ports:
-      - "5432:5432"
     volumes:
       - database:/var/lib/postgresql/data
     healthcheck:
@@ -22,13 +20,21 @@ services:
   dc-ems-server:
     image: ${SERVER_IMAGE:?由 deploy.sh 设置服务端镜像名}
     pull_policy: never
-    network_mode: host
+    networks:
+      - default
+      - plant_control
+    ports:
+      - "${HTTPS_PORT:-443}:${SERVER_PORT:-443}"
     depends_on:
       dc-ems-db:
         condition: service_healthy
     environment:
       NODE_ROLE: ${NODE_ROLE:-primary}
     volumes:
+      - type: bind
+        source: ${DEPLOY_DATA_JSON:?由 deploy.sh 设置数据模板}
+        target: /opt/dc-ems/data.json
+        read_only: true
       - type: bind
         source: ${DEPLOY_CONFIG_DIR:?由 deploy.sh 设置配置目录}
         target: /config
@@ -45,6 +51,11 @@ services:
       - cache:/opt/dc-ems/cache
       - models:/opt/dc-ems/models
     restart: unless-stopped
+
+networks:
+  plant_control:
+    external: true
+    name: plant_control
 
 volumes:
   database:

@@ -252,12 +252,19 @@ class DataGeneratorService(dg_rpc.DataGeneratorServiceServicer):
         entries: list[dg.ModelVariable] = []
         for point_id, point in table.points.items():
             business = shared.business_points[point.business_point_id]
-            spec = writable.get(point_id)
+            # 点名与物理模型输入键的桥接（与 update_inputs 一致）。
+            variable_id = str(
+                state.scenario.points.get((request.device_id, point_id), {}).get(
+                    "variable_id", point_id
+                )
+            )
+            spec = writable.get(variable_id)
             can_write = (
                 spec is not None
                 and state.actual_state == "RUNNING"
                 and not (
-                    ppc_owned and point_id in {"active_power_setpoint", "reactive_power_setpoint"}
+                    ppc_owned
+                    and variable_id in {"active_power_setpoint", "reactive_power_setpoint"}
                 )
             )
             item = dg.ModelVariable(
@@ -386,4 +393,3 @@ class DataGeneratorService(dg_rpc.DataGeneratorServiceServicer):
         return dg.GetInputExecutionResponse(
             request_id=request.request_id, state=state, effective_step=step
         )
-

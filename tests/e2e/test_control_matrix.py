@@ -21,11 +21,12 @@ import pytest
 from contracts import common_pb2 as common
 from contracts import data_generator_pb2 as dg
 from contracts import data_generator_pb2_grpc as dg_rpc
-from tests.e2e.conftest import docker_inspect, require_token
+from tests.e2e.conftest import docker_inspect
 from tests.e2e.test_dcems_control import (
     _api,
     _await_applied,
     _events,
+    _inject_env,
     _login,
     _metadata,
     _request_id,
@@ -33,6 +34,9 @@ from tests.e2e.test_dcems_control import (
     running_generation,
 )
 from tests.e2e.test_three_exit import _dcems, _sql
+
+# running_generation 是跨模块 pytest fixture：导入即在本模块注册，供参数注入。
+__all__ = ["running_generation"]
 
 pytestmark = [
     pytest.mark.e2e,
@@ -42,7 +46,12 @@ pytestmark = [
 ]
 
 CONTROL_CASES = (
-    "CTRL-01", "CTRL-02", "CTRL-03", "CTRL-04", "CTRL-05", "CTRL-06",
+    "CTRL-01",
+    "CTRL-02",
+    "CTRL-03",
+    "CTRL-04",
+    "CTRL-05",
+    "CTRL-06",
 )
 
 REQUIRED_PHASE_KINDS = {
@@ -51,7 +60,11 @@ REQUIRED_PHASE_KINDS = {
     "CTRL-03": {"nominal_agc", "unreachable_target", "disabled_unit"},
     "CTRL-04": {"q_positive", "q_negative", "voltage_mode"},
     "CTRL-05": {
-        "deadband", "low_frequency", "high_frequency", "boundary", "recovery",
+        "deadband",
+        "low_frequency",
+        "high_frequency",
+        "boundary",
+        "recovery",
     },
     "CTRL-06": {"rising_rocof", "falling_rocof", "threshold", "recovery"},
 }
@@ -71,10 +84,16 @@ def _disturbance(
                 generation_id=generation_id,
                 device_id=item["device_id"],
                 request_id=request_id,
-                values=[dg.VariableUpdate(
-                    point_id=item["point_id"],
-                    value=common.ScalarValue(double_value=float(item["value"])),
-                )],
+                values=[
+                    dg.VariableUpdate(
+                        point_id=item["point_id"],
+                        value=(
+                            common.ScalarValue(sint64_value=item["value"])
+                            if isinstance(item["value"], int)
+                            else common.ScalarValue(double_value=float(item["value"]))
+                        ),
+                    )
+                ],
             ),
             metadata=_metadata(token_env),
             timeout=10,
@@ -84,7 +103,8 @@ def _disturbance(
         while time.monotonic() < deadline:
             execution = stub.GetInputExecution(
                 dg.GetInputExecutionRequest(
-                    generation_id=generation_id, request_id=request_id,
+                    generation_id=generation_id,
+                    request_id=request_id,
                 ),
                 metadata=_metadata(token_env),
                 timeout=10,
@@ -124,26 +144,27 @@ def _feedback(
                 "source_point_id": measurement["source_point_id"],
             }
             rows = [
-                row for row in _dcems(query)
+                row
+                for row in _dcems(query)
                 if row["time"] >= issued_at
-                and float(measurement["lower"]) <= row["value"] <= float(
-                    measurement["upper"]
-                )
+                and float(measurement["lower"]) <= row["value"] <= float(measurement["upper"])
             ]
             required = int(measurement["min_samples"])
             assert required >= 3
             if len(rows) < required:
                 matched = False
             else:
-                last.append({
-                    "device_id": measurement["dcems_device_id"],
-                    "point_id": measurement["dcems_point_id"],
-                    "count": len(rows),
-                    "first_time": rows[0]["time"].isoformat(),
-                    "last_time": rows[-1]["time"].isoformat(),
-                    "first_value": rows[0]["value"],
-                    "last_value": rows[-1]["value"],
-                })
+                last.append(
+                    {
+                        "device_id": measurement["dcems_device_id"],
+                        "point_id": measurement["dcems_point_id"],
+                        "count": len(rows),
+                        "first_time": rows[0]["time"].isoformat(),
+                        "last_time": rows[-1]["time"].isoformat(),
+                        "first_value": rows[0]["value"],
+                        "last_value": rows[-1]["value"],
+                    }
+                )
         if matched:
             return {"measurements": last}
         time.sleep(1)
@@ -161,25 +182,23 @@ def test_oem_control_physical_response_and_recovery_matrix(
     case_id: str,
 ) -> None:
     cases = live_e2e["control_cases"]
-    assert isinstance(cases, dict) and case_id in cases, (
-        f"BLOCKED: missing approved {case_id} control acceptance scenario"
-    )
+    assert (
+        isinstance(cases, dict) and case_id in cases
+    ), f"BLOCKED: missing approved {case_id} control acceptance scenario"
     case = cases[case_id]
     assert case["id"] == case_id
     phases = case["phases"]
     required_phases = REQUIRED_PHASE_KINDS[case_id]
     assert isinstance(phases, list) and len(phases) >= len(required_phases)
-    assert {phase["phase_kind"] for phase in phases} >= required_phases, (
-        f"{case_id}: required physics, limits and recovery phases are missing"
-    )
+    assert {
+        phase["phase_kind"] for phase in phases
+    } >= required_phases, f"{case_id}: required physics, limits and recovery phases are missing"
     if case_id in {"CTRL-05", "CTRL-06"}:
         assert len(phases) >= 3, "frequency/ROCOF scenario needs both directions and recovery"
         assert all(phase["source"] == "dg_disturbance" for phase in phases)
     if case_id in {"CTRL-03", "CTRL-04"}:
         assert all(
-            len({
-                item["dcems_device_id"] for item in phase["measurements"]
-            }) >= 10
+            len({item["dcems_device_id"] for item in phase["measurements"]}) >= 10
             for phase in phases
         ), "AGC/AVC must independently observe at least ten physical devices"
         assert all("total_bounds" in phase for phase in phases)
@@ -188,7 +207,9 @@ def test_oem_control_physical_response_and_recovery_matrix(
         docker_inspect(live_e2e[role]["container"], live_e2e["business_project"])
     docker_inspect(dcems["db_container"], dcems["compose_project"])
     session = _login(dcems)
-    ingress = live_e2e["gateway_g2"]
+    # Frozen design: the OEM control write enters on Gateway1 (plant control);
+    # Gateway2 only appears later as the execution-side delivery to DG.
+    ingress = live_e2e["gateway_g1"]
     generator = live_e2e["generator"]
     evidence: list[dict[str, Any]] = []
     baseline_value: float | None = None
@@ -198,30 +219,31 @@ def test_oem_control_physical_response_and_recovery_matrix(
         for phase_index, phase in enumerate(phases):
             method = phase["source"]
             assert method in {"dcems_web", "dg_disturbance"}
-            previous = {
-                event.event_id for event in _events(ingress, "protocol write event")
-            }
+            previous = {event.event_id for event in _events(ingress, "protocol write event")}
             issued_at = datetime.now(UTC)
             disturbance_ids: list[str] = []
             if method == "dcems_web":
-                assert phase["control_point"] and math.isfinite(
-                    float(phase["control_value"])
-                )
+                assert phase["control_point"] and math.isfinite(float(phase["control_value"]))
                 response = _api(
                     os.environ[dcems["url_env"]],
                     "/api/config/setParam",
                     token=session,
-                    body={"param": {
-                        f"{phase['dcems_device_id']}_{phase['control_point']}":
-                        float(phase["control_value"])
-                    }},
+                    body={
+                        "param": {
+                            f"{phase['dcems_device_id']}_{phase['control_point']}": float(
+                                phase["control_value"]
+                            )
+                        }
+                    },
                 )
                 assert response.get("code") == "200", response
             else:
                 assert phase["input_updates"]
                 disturbance_ids = _disturbance(
-                    dg_stub, running_generation, phase["input_updates"],
-                    generator["token_env"],
+                    dg_stub,
+                    running_generation,
+                    phase["input_updates"],
+                    _inject_env(generator),
                 )
 
             request_id = _request_id(previous, ingress, issued_at=issued_at)
@@ -235,24 +257,29 @@ def test_oem_control_physical_response_and_recovery_matrix(
                 assert item.command_id
                 # The Commander ID is propagated to physical model execution.
                 applied = _await_applied(
-                    dg_stub, running_generation, item.command_id,
-                    generator["token_env"],
+                    dg_stub,
+                    running_generation,
+                    item.command_id,
+                    _inject_env(generator),
                 )
                 assert applied.state == "APPLIED" and applied.effective_step > 0
 
             measurement = _feedback(case, phase, issued_at, dcems)
             if case_id in {"CTRL-03", "CTRL-04"}:
-                total = sum(
-                    item["last_value"] for item in measurement["measurements"]
-                )
+                total = sum(item["last_value"] for item in measurement["measurements"])
                 lower, upper = phase["total_bounds"]
                 assert float(lower) <= total <= float(upper), (
-                    case_id, phase_index, total, lower, upper
+                    case_id,
+                    phase_index,
+                    total,
+                    lower,
+                    upper,
                 )
                 measurement["farm_total"] = total
             observed_value = float(
                 measurement.get(
-                    "farm_total", measurement["measurements"][0]["last_value"],
+                    "farm_total",
+                    measurement["measurements"][0]["last_value"],
                 )
             )
             if baseline_value is None:
@@ -278,26 +305,33 @@ def test_oem_control_physical_response_and_recovery_matrix(
                     raise AssertionError(
                         f"{case_id}: unapproved control response direction {direction}"
                     )
-            evidence.append({
-                "phase": phase_index,
-                "phase_kind": phase["phase_kind"],
-                "observed_value": observed_value,
-                "method": method,
-                "issued_at": issued_at.isoformat(),
-                "gateway2_request_id": request_id,
-                "commander_ids": [i.command_id for i in result.commands],
-                "stimulus_request_ids": disturbance_ids,
-                "feedback": measurement,
-            })
+            evidence.append(
+                {
+                    "phase": phase_index,
+                    "phase_kind": phase["phase_kind"],
+                    "observed_value": observed_value,
+                    "method": method,
+                    "issued_at": issued_at.isoformat(),
+                    "control_entry_gateway": "gateway_g1",
+                    "execution_gateway": "gateway_g2",
+                    "gateway_request_id": request_id,
+                    "commander_ids": [i.command_id for i in result.commands],
+                    "stimulus_request_ids": disturbance_ids,
+                    "feedback": measurement,
+                }
+            )
 
     (evidence_dir / f"{case_id.lower()}-real-control.json").write_text(
-        json.dumps({
-            "scenario": case_id,
-            "source": "actual DCEMS server or a DG frequency disturbance",
-            "generation_id": running_generation,
-            "phases": evidence,
-            "web_ack_as_execution_proof": False,
-            "protocol_ack_as_execution_proof": False,
-        }, indent=2),
+        json.dumps(
+            {
+                "scenario": case_id,
+                "source": "actual DCEMS server or a DG frequency disturbance",
+                "generation_id": running_generation,
+                "phases": evidence,
+                "web_ack_as_execution_proof": False,
+                "protocol_ack_as_execution_proof": False,
+            },
+            indent=2,
+        ),
         encoding="utf-8",
     )

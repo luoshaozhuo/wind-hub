@@ -16,12 +16,7 @@ from data_generator.application.model.inputs import writable_inputs
 pytestmark = [pytest.mark.module]
 
 _VENDOR_SEED = (
-    Path(__file__).resolve().parents[2]
-    / "third_party"
-    / "dc-ems"
-    / "app"
-    / "server"
-    / "data.json"
+    Path(__file__).resolve().parents[2] / "third_party" / "dc-ems" / "app" / "server" / "data.json"
 )
 _EXPECTED_OUTPUTS = {
     "ctrlActPow": ("holding", 41557, "F"),
@@ -34,20 +29,20 @@ _EXPECTED_OUTPUTS = {
     "ctrlStop": ("coil", 12809, "B"),
     "ctrlReset": ("coil", 12810, "B"),
 }
-_FACTORY_INPUTS = frozenset({
-    "emsGridDispatchAct",
-    "emsGridDispatchReact",
-    "emsFreDst",
-    "emsDeltapValue",
-})
+_FACTORY_INPUTS = frozenset(
+    {
+        "emsGridDispatchAct",
+        "emsGridDispatchReact",
+        "emsFreDst",
+        "emsDeltapValue",
+    }
+)
 
 
 def _controls() -> dict[str, dict[str, object]]:
     data = json.loads(_VENDOR_SEED.read_text(encoding="utf-8"))
     return {
-        str(point["varPath"]): point
-        for point in data["edgeaddrset"]
-        if point.get("isCtrl") is True
+        str(point["varPath"]): point for point in data["edgeaddrset"] if point.get("isCtrl") is True
     }
 
 

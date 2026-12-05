@@ -12,9 +12,10 @@ from pathlib import Path
 
 from contracts import configuration_pb2 as pb
 
-
 _BLOCK_SIZE = 1024 * 1024
 _MAX_RESTORE_BYTES = 512 * 1024 * 1024
+
+
 def _required_tables() -> set[str]:
     return {
         item.name.removeprefix("RESOURCE_").lower()
@@ -31,7 +32,6 @@ def _required_views() -> set[str]:
     }
 
 
-
 def _check_db(path: Path) -> None:
     with closing(sqlite3.connect(f"file:{path.resolve()}?mode=ro", uri=True)) as db:
         db.execute("PRAGMA foreign_keys=ON")
@@ -42,18 +42,10 @@ def _check_db(path: Path) -> None:
         versions = db.execute("SELECT version FROM meta_db_version").fetchall()
         if versions != [("1.0.0",)]:
             raise ValueError("SQLite schema version must be uniquely 1.0.0")
-        tables = {
-            row[0] for row in db.execute(
-                "SELECT name FROM sqlite_master WHERE type='table'"
-            )
-        }
+        tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         if not _required_tables().issubset(tables):
             raise ValueError("SQLite Configuration source schema is incomplete")
-        views = {
-            row[0] for row in db.execute(
-                "SELECT name FROM sqlite_master WHERE type='view'"
-            )
-        }
+        views = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='view'")}
         if not _required_views().issubset(views):
             raise ValueError("SQLite Configuration read-only View schema is incomplete")
 
@@ -68,10 +60,12 @@ class DatabaseTransfer:
     def export(self) -> Iterator[pb.DatabaseChunk]:
         with tempfile.TemporaryDirectory(prefix="configuration-export-") as directory:
             target = Path(directory) / "configuration.sqlite3"
-            with self._lock:
-                with closing(sqlite3.connect(self._database)) as source:
-                    with closing(sqlite3.connect(target)) as destination:
-                        source.backup(destination)
+            with (
+                self._lock,
+                closing(sqlite3.connect(self._database)) as source,
+                closing(sqlite3.connect(target)) as destination,
+            ):
+                source.backup(destination)
             _check_db(target)
             total = target.stat().st_size
             digest = hashlib.sha256()
@@ -94,8 +88,10 @@ class DatabaseTransfer:
         temporary_path: Path | None = None
         try:
             with tempfile.NamedTemporaryFile(
-                mode="wb", prefix=".configuration-restore-",
-                suffix=".sqlite3", dir=self._database.parent,
+                mode="wb",
+                prefix=".configuration-restore-",
+                suffix=".sqlite3",
+                dir=self._database.parent,
                 delete=False,
             ) as temporary:
                 temporary_path = Path(temporary.name)

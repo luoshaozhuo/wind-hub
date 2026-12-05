@@ -21,19 +21,17 @@ def generator_plan(source: CurrentRuntimeConfig) -> GeneratorPlan:
     if response.WhichOneof("config") != "data_generator":
         raise ValueError("Data Generator DTO expected")
     dto = response.data_generator
-    if (
-        dto.service.service_id != response.service_id
-        or dto.service.farm_id != dto.farm.farm_id
-    ):
+    if dto.service.service_id != response.service_id or dto.service.farm_id != dto.farm.farm_id:
         raise ValueError("Data Generator service/Farm identity mismatch")
-    settings = {
-        item.column: decode_scalar(item.value)
-        for item in dto.service_parameters.fields
-    }
+    settings = {item.column: decode_scalar(item.value) for item in dto.service_parameters.fields}
     required_settings = {
-        "output_max_inflight", "output_grpc_timeout_s", "buffer_max_batches",
-        "max_points_per_batch", "replay_read_batch_size",
-        "recording_enabled", "recording_directory",
+        "output_max_inflight",
+        "output_grpc_timeout_s",
+        "buffer_max_batches",
+        "max_points_per_batch",
+        "replay_read_batch_size",
+        "recording_enabled",
+        "recording_directory",
     }
     if not required_settings.issubset(settings):
         raise ValueError("Data Generator service settings are incomplete")
@@ -65,6 +63,8 @@ def generator_plan(source: CurrentRuntimeConfig) -> GeneratorPlan:
             if not isinstance(entry, dict):
                 raise ValueError("invalid Generator Scenario device item")
             device_id = entry.get("device_id")
+            if not isinstance(device_id, str):
+                raise ValueError("Generator Scenario device is outside its Farm")
             device = devices.get(device_id)
             if device is None or device.farm_id != dto.farm.farm_id:
                 raise ValueError("Generator Scenario device is outside its Farm")
@@ -89,7 +89,10 @@ def generator_plan(source: CurrentRuntimeConfig) -> GeneratorPlan:
         for route in scenario.get("gateways", []):
             if not isinstance(route, dict):
                 raise ValueError("Generator Gateway binding is not an object")
-            gateway = gateway_routes.get(route.get("gateway_id"))
+            gateway_id = route.get("gateway_id")
+            if not isinstance(gateway_id, str):
+                raise ValueError("Generator Scenario Gateway route is missing or disabled")
+            gateway = gateway_routes.get(gateway_id)
             if gateway is None or not gateway.effective_enabled:
                 raise ValueError("Generator Scenario Gateway route is missing or disabled")
             expected_endpoint = f"{gateway.gateway_hostname}:{gateway.gateway_port}"

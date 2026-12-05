@@ -43,10 +43,7 @@ def sink_plan(source: CurrentRuntimeConfig) -> RuntimeSinkPlan:
     if response.WhichOneof("config") != "sink":
         raise ValueError("Sink runtime DTO expected")
     dto = response.sink
-    if (
-        dto.service.service_id != response.service_id
-        or dto.service.farm_id != dto.farm.farm_id
-    ):
+    if dto.service.service_id != response.service_id or dto.service.farm_id != dto.farm.farm_id:
         raise ValueError("Sink identity or Farm mismatch")
     if not dto.broker.hostname or not 1 <= dto.broker.port <= 65535:
         raise ValueError("Sink NATS Broker is missing")
@@ -54,8 +51,7 @@ def sink_plan(source: CurrentRuntimeConfig) -> RuntimeSinkPlan:
     if len(targets) != len(dto.targets):
         raise ValueError("duplicate Sink target IDs")
     service_settings = {
-        item.column: decode_scalar(item.value)
-        for item in dto.service_parameters.fields
+        item.column: decode_scalar(item.value) for item in dto.service_parameters.fields
     }
     allowed_levels = {"raw", "protocol", "business"}
     deliveries: list[RuntimeDelivery] = []
@@ -71,23 +67,19 @@ def sink_plan(source: CurrentRuntimeConfig) -> RuntimeSinkPlan:
             raise ValueError("Sink Delivery has an unknown data level")
         if task.delivery_mode not in {"realtime", "reliable"}:
             raise ValueError("Sink Delivery has an unknown transport mode")
-        if (
-            (task.delivery_mode == "reliable" and target.target_type != "kafka")
-            or (task.delivery_mode == "realtime" and target.target_type == "kafka")
+        if (task.delivery_mode == "reliable" and target.target_type != "kafka") or (
+            task.delivery_mode == "realtime" and target.target_type == "kafka"
         ):
             raise ValueError("Sink Delivery target cannot handle its transport mode")
-        options = {
-            item.column: decode_scalar(item.value)
-            for item in task.delivery_parameters
-        }
+        options = {item.column: decode_scalar(item.value) for item in task.delivery_parameters}
         if task.delivery_mode == "realtime":
             if options.get("policy") not in {
-                "periodic", "on_change", "change_with_heartbeat"
+                "periodic",
+                "on_change",
+                "change_with_heartbeat",
             } or not isinstance(options.get("period_ms"), int):
                 raise ValueError("realtime Delivery requires policy and period_ms")
-        elif any(
-            options.get(column) is not None for column in ("policy", "period_ms")
-        ):
+        elif any(options.get(column) is not None for column in ("policy", "period_ms")):
             raise ValueError("reliable Delivery cannot configure realtime gating")
         if task.effective_enabled and not (
             target.enabled and dto.broker.enabled and task.point_group

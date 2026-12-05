@@ -342,9 +342,7 @@ class DeviceIEC104Server:
                 sample = self._store.read(binding.point_id)
                 if observed.get(key) == sample.version:
                     continue
-                message = _safe_measurement(
-                    binding, sample.value, iec101.DataResCause.SPONTANEOUS
-                )
+                message = _safe_measurement(binding, sample.value, iec101.DataResCause.SPONTANEOUS)
                 for conn in tuple(self._connections):
                     if conn.is_enabled:
                         try:

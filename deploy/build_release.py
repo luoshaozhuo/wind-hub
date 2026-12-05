@@ -14,6 +14,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -64,6 +65,20 @@ def build_release(
     image: str, destination: Path, *, ubuntu_packages: Path | None,
 ) -> Path:
     """Export one complete release tree without overwriting prior releases."""
+    subprocess.run(
+        [
+            sys.executable, str(_DEPLOY / "align_standard_seed.py"),
+            "--source", str(_DEPLOY / "windhub_configuration.sqlite3"), "--verify",
+        ],
+        check=True, capture_output=True, text=True, timeout=30,
+    )
+    subprocess.run(
+        [
+            sys.executable, str(_DEPLOY / "align_dcems_seed.py"),
+            "--source", str(_DEPLOY / "windhub_configuration.sqlite3"), "--verify",
+        ],
+        check=True, capture_output=True, text=True, timeout=30,
+    )
     resolved = _docker_image_ref(image)
     absolute = destination.absolute()
     if absolute.exists() or absolute.is_symlink():

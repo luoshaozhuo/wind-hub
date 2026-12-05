@@ -112,14 +112,18 @@ extend-immutable-calls = [
 [tool.ruff.lint.per-file-ignores]
 # gRPC servicer 方法名由 proto service 定义强制（如 StartTask），
 # 框架按方法名分发，无法改为 snake_case。
+"src/collector/infrastructure/adapters/inbound/grpc/service.py" = ["N802"]
 "src/commander/infrastructure/adapters/inbound/grpc/server.py" = ["N802"]
 "src/industrial_gateway/infrastructure/adapters/inbound/grpc/data_server.py" = ["N802"]
 "src/data_generator/infrastructure/adapters/inbound/server.py" = ["N802"]
 "src/sink_service/infrastructure/adapters/inbound/grpc_server.py" = ["N802"]
 "src/sink_service/infrastructure/adapters/outbound/realtime_adapters.py" = ["N802"]
+"src/configuration_service/server.py" = ["N802"]
 "src/configuration_service/infrastructure/adapters/inbound/grpc/repository_server.py" = ["N802"]
 "src/configuration_service/infrastructure/adapters/inbound/grpc/common_server.py" = ["N802"]
 "src/storage_service/infrastructure/adapters/inbound/grpc_server.py" = ["N802"]
+# 测试 servicer 复刻同一 proto 方法名（契约双实现），同上规则。
+"tests/cli/deployment/test_current_cli_contract.py" = ["N802"]
 
 [tool.mypy]
 strict = true
@@ -194,6 +198,7 @@ asyncio_mode = "auto"
 testpaths = ["tests"]
 markers = [
     # Frozen scope × objective dimensions; auxiliary markers never redefine them.
+    "unit: 单函数、类或状态机的独立单元测试",
     "module: 单模块全用例、性能与可靠性",
     "cross_module: 跨模块真实协作，不宣称全链路",
     "e2e: 真实源到三个业务出口及控制闭环",
@@ -201,7 +206,7 @@ markers = [
     # Auxiliary scenario/transport/authority markers only.
     "reliability: 故障检测、重试、恢复与资源释放",
     "safety: 安全约束（非法输入拒绝、所有权、不伪造结果）",
-    "performance: 进程内性能基线 pytest 用例（tests/src/performance，无需 root/netem；默认门禁以 marker 排除，经 scripts/ci_gate.py performance 独立触发）",
+    "performance: 性能测试目标（按 marker 选择，由 scripts/ci_gate.py 单独触发）",
     # Data Generator 设计 v1_9 §13 表 13-1 专题/场景 marker
     "deterministic: 确定性（seed/顺序独立性）",
     "invalid_input: 非法输入拒绝",

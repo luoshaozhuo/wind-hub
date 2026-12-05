@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import shutil
-from concurrent.futures import ThreadPoolExecutor
 import sqlite3
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -63,6 +63,7 @@ def test_existing_symlink_is_rejected(tmp_path: Path) -> None:
     assert database.is_symlink()
     assert target.read_bytes() == SEED.read_bytes()
 
+
 def test_concurrent_initializers_never_expose_partial_database(tmp_path: Path) -> None:
     path = tmp_path / "shared" / "configuration.sqlite3"
     with ThreadPoolExecutor(max_workers=4) as executor:
@@ -73,12 +74,9 @@ def test_concurrent_initializers_never_expose_partial_database(tmp_path: Path) -
     assert not list(path.parent.glob(".configuration-seed-*"))
 
 
-
 def test_seeded_storage_batch_matches_current_design() -> None:
     """The authoritative SQLite seed must match runtime Pydantic batch limits."""
     with sqlite3.connect(f"file:{SEED}?mode=ro", uri=True) as db:
-        rows = db.execute(
-            "SELECT batch_max_rows, batch_wait_ms FROM serv_storage"
-        ).fetchall()
+        rows = db.execute("SELECT batch_max_rows, batch_wait_ms FROM serv_storage").fetchall()
         assert rows
         assert all(row == (2000, 5000) for row in rows)

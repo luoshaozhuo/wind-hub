@@ -8,55 +8,94 @@ Reliable tasks are not activated until JetStream ACK/DLQ semantics are migrated.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
 from contracts.scalar_codec import decode_scalar
-from core.infrastructure.runtime_config import CurrentRuntimeConfig
 from core.configuration.semantic_identity import device_config_identity, point_table_identity
+from core.infrastructure.runtime_config import CurrentRuntimeConfig
 from sink_service.application.delivery_point import DeliveryPoint
 from sink_service.application.realtime import BatchOutcome, RealtimeEngine
-from sink_service.infrastructure.runtime_config import RuntimeSinkPlan, sink_plan
 from sink_service.infrastructure.adapters.inbound.nats_consumer import NatsRealtimeIngress
 from sink_service.infrastructure.adapters.outbound.gateway import GatewayOutput
-from sink_service.infrastructure.adapters.outbound.realtime_adapters import RedisOutput
+from sink_service.infrastructure.adapters.outbound.realtime_adapters import (
+    ModbusOutput,
+    RedisOutput,
+)
+from sink_service.infrastructure.runtime_config import RuntimeSinkPlan, sink_plan
 
 
 class _ScopedRealtimeEngine(RealtimeEngine):
     """Filter actual per-device point membership, never a Cartesian product."""
 
-    def __init__(
-        self, *, allowed: Mapping[str, frozenset[str]], **kwargs: Any
-    ) -> None:
+    def __init__(self, *, allowed: Mapping[str, frozenset[str]], **kwargs: Any) -> None:
         self._allowed = dict(allowed)
         super().__init__(**kwargs)
 
     def accepts(self, device_id: str, point_id: str) -> bool:
-        return (
-            point_id in self._allowed.get(device_id, frozenset())
-            and super().accepts(device_id, point_id)
+        return point_id in self._allowed.get(device_id, frozenset()) and super().accepts(
+            device_id, point_id
         )
 
 
 class _SerializedTarget:
-    """A single writer/session/lease per physical Sink across Deliveries."""
+    """限制单目标写入挂起时间；UNKNOWN 原生 I/O 结算前不得发出后续写入。"""
 
-    def __init__(self, writer: RedisOutput | GatewayOutput) -> None:
+    def __init__(
+        self, writer: RedisOutput | GatewayOutput | ModbusOutput, *, timeout_ms: int
+    ) -> None:
+        if timeout_ms <= 0:
+            raise ValueError("realtime target write timeout must be positive")
         self._writer = writer
         self._lock = asyncio.Lock()
+        # Redis needs command+result round trips; native targets have their own timeout.
+        self._budget = max(2.0, timeout_ms / 1000 * 4)
+        self._unsettled: asyncio.Task[BatchOutcome] | None = None
 
     async def open(self) -> None:
         await self._writer.open()
 
     async def close(self) -> None:
         async with self._lock:
-            await self._writer.close()
+            pending = self._unsettled
+            if pending is not None:
+                # Do not close native resources while a possibly committed
+                # write is still pending: cancellation is not a negative ACK.
+                try:
+                    await asyncio.wait_for(asyncio.shield(pending), timeout=self._budget)
+                except TimeoutError:
+                    # Quarantine still owns the native session; close must fail.
+                    raise
+                except Exception:
+                    # A completed failed write still needs a clean close.
+                    pass
+                self._unsettled = None
+            await asyncio.wait_for(self._writer.close(), timeout=self._budget)
 
     async def write_batch(self, samples: tuple[DeliveryPoint, ...]) -> BatchOutcome:
         async with self._lock:
-            return await self._writer.write_batch(samples)
+            pending = self._unsettled
+            if pending is not None:
+                if not pending.done():
+                    return BatchOutcome((), (), "TARGET_IO_UNSETTLED")
+                self._unsettled = None
+                # The previous UNKNOWN is not counted as a confirmed output.
+                with contextlib.suppress(Exception, asyncio.CancelledError):
+                    pending.result()
+            operation = asyncio.create_task(self._writer.write_batch(samples))
+            try:
+                return await asyncio.wait_for(asyncio.shield(operation), timeout=self._budget)
+            except TimeoutError:
+                # Keep the real native operation and its ownership until it settles.
+                self._unsettled = operation
+                return BatchOutcome((), (), "TARGET_IO_UNSETTLED")
+            except asyncio.CancelledError:
+                # The adapter may still be settling native I/O during shutdown.
+                self._unsettled = operation
+                raise
 
 
 @dataclass(frozen=True, slots=True)
@@ -90,7 +129,8 @@ class CurrentSinkRealtime:
             if table is None:
                 raise ValueError("Sink Device has no PointTable")
             identities[device.device_id] = (
-                device_config_identity(device, table), point_table_identity(table)
+                device_config_identity(device, table),
+                point_table_identity(table),
             )
         enabled = tuple(item for item in self._plan.deliveries if item.enabled)
         settings = self._plan.service_settings
@@ -117,8 +157,7 @@ class CurrentSinkRealtime:
             if table is None or table.protocol != device.protocol:
                 raise ValueError("Sink Device lacks its authoritative PointTable")
             names = frozenset(
-                point.point_name for point in table.points
-                if point_group in point.point_groups
+                point.point_name for point in table.points if point_group in point.point_groups
             )
             if not names:
                 raise ValueError("Sink Delivery selected an empty Device PointGroup")
@@ -129,10 +168,7 @@ class CurrentSinkRealtime:
 
     @staticmethod
     def _extension(target: Any) -> dict[str, Any]:
-        return {
-            item.column: decode_scalar(item.value)
-            for item in target.target_parameters
-        }
+        return {item.column: decode_scalar(item.value) for item in target.target_parameters}
 
     def _target_writer(self, target_id: str) -> _SerializedTarget:
         previous = self._writers.get(target_id)
@@ -143,12 +179,57 @@ class CurrentSinkRealtime:
         host = target.hostname or target.ip
         if not host or not 1 <= target.port <= 65535:
             raise ValueError("Sink output endpoint is invalid")
+        writer: RedisOutput | GatewayOutput | ModbusOutput
         if target.target_type == "redis":
             writer = RedisOutput(
                 host=host,
                 port=target.port,
                 namespace=str(data["key_prefix"]),
                 timeout_ms=int(data["write_timeout_ms"]),
+            )
+        elif target.target_type == "modbus_tcp":
+            if data["value_encoding"] != "float32_be":
+                raise ValueError("Modbus output requires float32_be value encoding")
+            if data["quality_encoding"] != "separate_register":
+                raise ValueError("Modbus output requires separate quality registers")
+            quality_codes = json.loads(str(data["quality_codes"]))
+            if quality_codes != {"good": 0, "bad": 1, "uncertain": 2}:
+                raise ValueError("Modbus output quality codes differ from the wire contract")
+            if "quality_register_start" not in data:
+                raise ValueError("Modbus output requires an explicit quality register start")
+            source_points: set[tuple[str, str, str, str]] = set()
+            for delivery in self._plan.deliveries:
+                if not delivery.enabled or delivery.mode != "realtime":
+                    continue
+                if delivery.sink_id != target_id:
+                    continue
+                for device_id, point_ids in self._allowed(
+                    delivery.device_group, delivery.point_group
+                ).items():
+                    source_points.update(
+                        (self._plan.farm_id, delivery.collector_id, device_id, point_id)
+                        for point_id in point_ids
+                    )
+            points = tuple(sorted(source_points))
+            if not points:
+                raise ValueError("Modbus target has no enabled source points")
+            value_start = int(data["register_start"])
+            quality_start = int(data["quality_register_start"])
+            value_end = value_start + 2 * len(points)
+            quality_end = quality_start + len(points)
+            if (
+                value_end > 65536
+                or quality_end > 65536
+                or not (value_end <= quality_start or quality_end <= value_start)
+            ):
+                raise ValueError("Modbus value and quality register ranges are invalid")
+            writer = ModbusOutput(
+                host=host,
+                port=target.port,
+                unit_id=int(data["unit_id"]),
+                points=points,
+                value_start=value_start,
+                quality_start=quality_start,
             )
         elif target.target_type == "gateway":
             mappings: dict[tuple[str, str], list[str]] = {}
@@ -176,9 +257,7 @@ class CurrentSinkRealtime:
                     mappings.setdefault(source_key, []).append(variable_id)
                     if "conversion" in item:
                         conversions[variable_id] = str(item["conversion"])
-            all_targets = [
-                variable for selected in mappings.values() for variable in selected
-            ]
+            all_targets = [variable for selected in mappings.values() for variable in selected]
             if len(all_targets) != len(set(all_targets)):
                 raise ValueError("Gateway target variable has multiple writers")
             writer = GatewayOutput(
@@ -193,7 +272,7 @@ class CurrentSinkRealtime:
             )
         else:
             raise ValueError(f"unsupported realtime target {target.target_type}")
-        managed = _SerializedTarget(writer)
+        managed = _SerializedTarget(writer, timeout_ms=int(data["write_timeout_ms"]))
         self._writers[target_id] = managed
         return managed
 
@@ -215,12 +294,8 @@ class CurrentSinkRealtime:
                 period_ms=int(delivery.options["period_ms"]),
                 max_points=int(settings["max_pending_points"]),
                 max_age_ms=delivery.options.get("max_age_ms"),
-                absolute_threshold=float(
-                    delivery.options.get("absolute_threshold") or 0.0
-                ),
-                relative_threshold=float(
-                    delivery.options.get("relative_threshold") or 0.0
-                ),
+                absolute_threshold=float(delivery.options.get("absolute_threshold") or 0.0),
+                relative_threshold=float(delivery.options.get("relative_threshold") or 0.0),
                 metrics_window_ms=int(settings["metrics_window_ms"]),
             )
             self._engines[delivery.delivery_id] = engine
@@ -304,7 +379,27 @@ class CurrentSinkRealtime:
     @property
     def status(self) -> RealtimeStatus:
         return RealtimeStatus(
-            delivery_ids=tuple(sorted(self._active_deliveries)),
+            delivery_ids=tuple(
+                sorted(
+                    delivery_id
+                    for delivery_id in self._active_deliveries
+                    if self._engines[delivery_id].running
+                )
+            ),
             source_connected=self._ingress.connected,
             active_writers=tuple(sorted(self._writers)),
         )
+
+    def delivery_state(self, delivery_id: str) -> str:
+        """区分未启动、调度任务终止与实际 NATS 连接降级。"""
+        if delivery_id not in self._engines or delivery_id not in self._active_deliveries:
+            return "STOPPED"
+        engine = self._engines[delivery_id]
+        if not engine.running:
+            return "FAILED"
+        return "DEGRADED" if not self._ingress.connected or engine.last_error else "RUNNING"
+
+    def delivery_error(self, delivery_id: str) -> str:
+        """Expose delivery-loop failure evidence, not only the NATS ingress error."""
+        engine = self._engines.get(delivery_id)
+        return (engine.last_error if engine is not None else "") or self._ingress.last_error

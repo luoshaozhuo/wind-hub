@@ -51,7 +51,9 @@ def _make_listener(
             on_write=on_write,
             allowed_writes=frozenset(
                 mapping.variable_id for mapping in resolved.settings.control.mappings
-            ) if resolved.settings.control.enabled else frozenset(),
+            )
+            if resolved.settings.control.enabled
+            else frozenset(),
         )
     if resolved.protocol == "iec104":
         return DeviceIEC104Server(
@@ -62,7 +64,9 @@ def _make_listener(
             on_write=on_write,
             allowed_writes=frozenset(
                 mapping.variable_id for mapping in resolved.settings.control.mappings
-            ) if resolved.settings.control.enabled else frozenset(),
+            )
+            if resolved.settings.control.enabled
+            else frozenset(),
         )
     if resolved.settings.desired_state == "START":
         raise ValueError(f"{server_id}: adapter {resolved.protocol} is not implemented")

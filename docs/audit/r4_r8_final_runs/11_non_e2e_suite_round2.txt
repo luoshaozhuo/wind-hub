@@ -1,0 +1,176 @@
+........................................................................ [  3%]
+........................................................................ [  6%]
+........................................................................ [ 10%]
+........................................................................ [ 13%]
+........................................................F............... [ 17%]
+........................................................................ [ 20%]
+........................................................................ [ 24%]
+........................................................................ [ 27%]
+........................................................................ [ 31%]
+........................................................................ [ 34%]
+........................................................................ [ 38%]
+........................................................................ [ 41%]
+........................................................................ [ 45%]
+........................................................................ [ 48%]
+........................................................................ [ 52%]
+...........................I1203 22:08:48.803817 1534212 chttp2_transport.cc:1400] ipv4:127.0.0.1:57905: Got goaway [2] err=UNAVAILABLE:GOAWAY received; Error code: 2; Debug Text: Cancelling all calls {http2_error:2}
+............................................. [ 55%]
+........................................................................ [ 59%]
+........................................................................ [ 62%]
+........................................................................ [ 65%]
+........................................................................ [ 69%]
+..............F.....F........F.......................................... [ 72%]
+........................................................................ [ 76%]
+........................................................................ [ 79%]
+........................................................................ [ 83%]
+..............................................ssssssssssssssssssssssssss [ 86%]
+ssssssssssssssssssssssssssssssssssssssssssssssssssssss.................. [ 90%]
+........................................................................ [ 93%]
+........................................................................ [ 97%]
+..........................................................               [100%]
+=================================== FAILURES ===================================
+__________ test_seed_alignment_preserves_source_and_all_foreign_keys ___________
+
+tmp_path = PosixPath('/tmp/pytest-of-luosh/pytest-274/test_seed_alignment_preserves_0')
+
+    def test_seed_alignment_preserves_source_and_all_foreign_keys(tmp_path: Path) -> None:
+        prior_digest = _digest(SEED)
+        target = tmp_path / "aligned.sqlite3"
+        result = subprocess.run(
+            [
+                sys.executable,
+                str(ALIGN),
+                "--source",
+                str(SEED),
+                "--output",
+                str(target),
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=30,
+        )
+>       assert result.returncode == 0, result.stderr
+E       AssertionError: Traceback (most recent call last):
+E           File "/home/luosh/wind-hub/deploy/align_standard_seed.py", line 229, in <module>
+E             raise SystemExit(main())
+E                              ^^^^^^
+E           File "/home/luosh/wind-hub/deploy/align_standard_seed.py", line 223, in main
+E             count = align_seed(args.source, args.output)
+E                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           File "/home/luosh/wind-hub/deploy/align_standard_seed.py", line 166, in align_seed
+E             changes += int(_rebind(db, table, old, new, hostname))
+E                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           File "/home/luosh/wind-hub/deploy/align_standard_seed.py", line 67, in _rebind
+E             raise ValueError(f"both Source and Target Service exist: {table}:{old} / {new}")
+E         ValueError: both Source and Target Service exist: serv_collector:collector-realtime / collector-farm-a
+E         
+E       assert 1 == 0
+E        +  where 1 = CompletedProcess(args=['/home/luosh/miniconda3/envs/wind-hub/bin/python3', '/home/luosh/wind-hub/deploy/align_standard...} / {new}")\nValueError: both Source and Target Service exist: serv_collector:collector-realtime / collector-farm-a\n').returncode
+
+tests/configuration_service/schema/test_align_standard_seed.py:41: AssertionError
+_______________ test_dependency_change_runs_broad_backend_tests ________________
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7017d31bcd90>
+capsys = <_pytest.capture.CaptureFixture object at 0x7017d31bcd10>
+
+    def test_dependency_change_runs_broad_backend_tests(
+        monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        selected, labels, _ = _selected_paths(monkeypatch, capsys, "pyproject.toml")
+        assert "tests/core" in selected
+>       assert "tests/contracts/test_d10_matrix_contract.py" in selected
+E       AssertionError: assert 'tests/contracts/test_d10_matrix_contract.py' in ['tests/core', 'tests/contracts', 'tests/collector', 'tests/commander', 'tests/industrial_gateway', 'tests/data_generator', ...]
+
+tests/scripts/ci/test_ci_gate_merge.py:153: AssertionError
+______ test_overlapping_paths_collect_siblings_and_duplicate_module_names ______
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7017d1d40e90>
+tmp_path = PosixPath('/tmp/pytest-of-luosh/pytest-274/test_overlapping_paths_collect0')
+
+    def test_overlapping_paths_collect_siblings_and_duplicate_module_names(
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        module, captured = _load_gate(monkeypatch)
+        monkeypatch.setattr(module, "REPO_ROOT", tmp_path)
+        for package in ("first", "second"):
+            directory = tmp_path / "tests" / package
+            directory.mkdir(parents=True)
+            (directory / "__init__.py").touch()
+            (directory / "test_same.py").write_text("def test_ok(): pass\n")
+        assert module.merge_gate(["tests/first/test_same.py", "tests/second/test_same.py"])
+        command = next(command for label, command in captured if label == "affected-tests")
+        result = subprocess.run(
+            [sys.executable, *command[1:], "--collect-only"],
+            cwd=tmp_path,
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+>       assert result.returncode == 0, result.stdout + result.stderr
+E       AssertionError: 
+E         no tests collected (2 deselected) in 0.00s
+E         
+E       assert 5 == 0
+E        +  where 5 = CompletedProcess(args=['/home/luosh/miniconda3/envs/wind-hub/bin/python3', '-m', 'pytest', 'tests/first/test_same.py',...and not hardware', '--collect-only'], returncode=5, stdout='\nno tests collected (2 deselected) in 0.00s\n', stderr='').returncode
+
+tests/scripts/ci/test_ci_gate_merge.py:232: AssertionError
+----------------------------- Captured stdout call -----------------------------
+{"changed_files": ["tests/first/test_same.py", "tests/second/test_same.py"], "selected_tests": ["tests/first/test_same.py", "tests/second/test_same.py"], "checks": ["test-structure", "ruff", "ruff-format", "affected-tests"]}
+___________ test_collector_configuration_triggers_system_acquisition ___________
+
+    def test_collector_configuration_triggers_system_acquisition() -> None:
+>       assert "system-acquisition" in _pr_targets("src/collector/infrastructure/runtime_config.py")
+E       AssertionError: assert 'system-acquisition' in set()
+E        +  where set() = _pr_targets('src/collector/infrastructure/runtime_config.py')
+
+tests/scripts/ci/test_ci_scope_targets.py:34: AssertionError
+=============================== warnings summary ===============================
+tests/core/conftest.py:49
+  /home/luosh/wind-hub/tests/core/conftest.py:49: PytestUnknownMarkWarning: Unknown pytest.mark.contract - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    pytest.mark.contract if item.path.name in _CONTRACT_FILES else pytest.mark.unit
+
+tests/core/protocol/modbus/test_strict_server_fallback.py::test_repeated_illegal_address_after_split_does_not_return_partial_success
+  /home/luosh/miniconda3/envs/wind-hub/lib/python3.11/site-packages/_pytest/unraisableexception.py:67: PytestUnraisableExceptionWarning: Exception ignored in: <coroutine object _WireServer._handle at 0x7017d3459900>
+  
+  Traceback (most recent call last):
+    File "/home/luosh/wind-hub/tests/core/protocol/modbus/test_strict_server_fallback.py", line 113, in _handle
+      await asyncio.sleep(2.0)
+  GeneratorExit
+  
+  During handling of the above exception, another exception occurred:
+  
+  Traceback (most recent call last):
+    File "/home/luosh/wind-hub/tests/core/protocol/modbus/test_strict_server_fallback.py", line 140, in _handle
+      writer.close()
+    File "/home/luosh/miniconda3/envs/wind-hub/lib/python3.11/asyncio/streams.py", line 358, in close
+      return self._transport.close()
+             ^^^^^^^^^^^^^^^^^^^^^^^
+    File "/home/luosh/miniconda3/envs/wind-hub/lib/python3.11/asyncio/selector_events.py", line 864, in close
+      self._loop.call_soon(self._call_connection_lost, None)
+    File "/home/luosh/miniconda3/envs/wind-hub/lib/python3.11/asyncio/base_events.py", line 762, in call_soon
+      self._check_closed()
+    File "/home/luosh/miniconda3/envs/wind-hub/lib/python3.11/asyncio/base_events.py", line 520, in _check_closed
+      raise RuntimeError('Event loop is closed')
+  RuntimeError: Event loop is closed
+  
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+    warnings.warn(pytest.PytestUnraisableExceptionWarning(msg))
+
+tests/data_generator/scenarios/test_proto_descriptor.py::test_claim_targets_contract_fields
+tests/data_generator/scenarios/test_proto_descriptor.py::test_claim_targets_contract_fields
+tests/data_generator/scenarios/test_proto_descriptor.py::test_claim_targets_contract_fields
+tests/data_generator/scenarios/test_proto_descriptor.py::test_claim_targets_contract_fields
+tests/data_generator/scenarios/test_proto_descriptor.py::test_claim_targets_contract_fields
+tests/data_generator/scenarios/test_proto_descriptor.py::test_claim_targets_contract_fields
+  /home/luosh/miniconda3/envs/wind-hub/lib/python3.11/site-packages/_pytest/python.py:157: DeprecationWarning: label() is deprecated. Use is_required() or is_repeated() instead.
+    result = testfunction(**testargs)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/configuration_service/schema/test_align_standard_seed.py::test_seed_alignment_preserves_source_and_all_foreign_keys
+FAILED tests/scripts/ci/test_ci_gate_merge.py::test_dependency_change_runs_broad_backend_tests
+FAILED tests/scripts/ci/test_ci_gate_merge.py::test_overlapping_paths_collect_siblings_and_duplicate_module_names
+FAILED tests/scripts/ci/test_ci_scope_targets.py::test_collector_configuration_triggers_system_acquisition
+4 failed, 1990 passed, 80 skipped, 8 warnings in 232.91s (0:03:52)

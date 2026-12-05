@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import os
 import sqlite3
+import stat
 import tempfile
 from pathlib import Path
 
@@ -132,6 +133,15 @@ def _verify(db: sqlite3.Connection) -> None:
         raise ValueError("unsupported SQLite Schema version")
 
 
+def validate_standard_seed(source: Path) -> None:
+    """Reject a release Seed that has not been normalized and verified."""
+    if source.is_symlink() or not source.is_file():
+        raise ValueError("standard Seed must be a regular file")
+    source = source.resolve(strict=True)
+    with sqlite3.connect(f"file:{source}?mode=ro", uri=True) as db:
+        _verify(db)
+
+
 def align_seed(source: Path, output: Path) -> int:
     """Write an atomic, verified output; never mutate the input Seed in-place."""
     source = source.resolve(strict=True)
@@ -172,11 +182,44 @@ def align_seed(source: Path, output: Path) -> int:
     return changes
 
 
+def normalize_standard_seed(source: Path) -> int:
+    """Atomically replace a Seed only after an independently verified migration."""
+    if source.is_symlink() or not source.is_file():
+        raise ValueError("standard Seed must be an existing regular file")
+    source = source.absolute()
+    file_mode = stat.S_IMODE(source.stat().st_mode)
+    try:
+        validate_standard_seed(source)
+    except (ValueError, sqlite3.DatabaseError):
+        pass
+    else:
+        return 0
+
+    with tempfile.TemporaryDirectory(prefix=".windhub-normalized-", dir=source.parent) as path:
+        staged = Path(path) / "seed.sqlite3"
+        changes = align_seed(source, staged)
+        validate_standard_seed(staged)
+        os.chmod(staged, file_mode)
+        os.replace(staged, source)
+    return changes
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, required=True)
-    parser.add_argument("--output", type=Path, required=True)
+    action = parser.add_mutually_exclusive_group(required=True)
+    action.add_argument("--output", type=Path)
+    action.add_argument("--verify", action="store_true")
+    action.add_argument("--apply", action="store_true")
     args = parser.parse_args()
+    if args.verify:
+        validate_standard_seed(args.source)
+        print(f"Standard Seed verified: {args.source}")
+        return 0
+    if args.apply:
+        count = normalize_standard_seed(args.source)
+        print(f"Standard Seed verified and applied; {count} Service IDs normalized: {args.source}")
+        return 0
     count = align_seed(args.source, args.output)
     print(f"Seed verified; {count} Service IDs normalized: {args.output}")
     return 0

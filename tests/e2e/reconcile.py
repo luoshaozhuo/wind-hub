@@ -55,8 +55,10 @@ def reconcile_persisted(
             and abs((indexed[pos]["time"] - truth_row["time"]).total_seconds())
             <= max_time_error_seconds
             and math.isclose(
-                indexed[pos]["value"], truth_row["value"],
-                rel_tol=relative_value_error, abs_tol=0.001,
+                indexed[pos]["value"],
+                truth_row["value"],
+                rel_tol=relative_value_error,
+                abs_tol=0.001,
             )
         ]
         if not candidates:
