@@ -2365,7 +2365,7 @@ $$
 
 $$
 
-<p class="formula-caption">式（10-1）数据生成模型计算关系</p>
+<p class="formula-caption">式（10-1）限幅与离散状态更新</p>
 
 设目标在一步内保持不变，具有正时间常数的一阶响应按精确离散公式计算：
 
@@ -2374,7 +2374,7 @@ x_{k+1}=x_*+(x_k-x_*)\exp(-\Delta t/\tau),\qquad \tau>0.
 
 $$
 
-<p class="formula-caption">式（10-2）数据生成模型计算关系</p>
+<p class="formula-caption">式（10-2）一阶惯性离散响应</p>
 
 三相平衡电气输出统一从**最终实际** $P,Q,U_{LL}$ 计算：
 
@@ -2385,7 +2385,7 @@ PF=\begin{cases}P/S,&S>0,\\1,&S=0.\end{cases}
 
 $$
 
-<p class="formula-caption">式（10-3）数据生成模型计算关系</p>
+<p class="formula-caption">式（10-3）三相电气功率及电流</p>
 
 当 $U_{LL}\le0$，禁止计算式 (10-3) 中的电流，输出不可用状态并触发已配置保护。状态和输出禁止出现 NaN/Infinity；对保护失效、越界、无有效能量输入等情况，不得仅靠最后一层限幅掩盖模型错误。
 
@@ -2491,7 +2491,7 @@ v_{k+1}&=\begin{cases}
 
 $$
 
-<p class="formula-caption">式（10-4）数据生成模型计算关系</p>
+<p class="formula-caption">式（10-4）风速相关随机过程</p>
 
 当 $z_0\sim\mathcal N(0,1)$，且 $\bar v,I_v,\tau_v$ 恒定时：
 
@@ -2501,7 +2501,7 @@ I_v=\frac{\sigma_v}{\bar v}\quad(\bar v>0).
 
 $$
 
-<p class="formula-caption">式（10-5）数据生成模型计算关系</p>
+<p class="formula-caption">式（10-5）风速均值和湍流度</p>
 
 约束：$\bar v\ge0$、$I_v\ge0$、$\tau_v>0$。`wind_speed_mean` 是外部可更新输入；`turbulence_intensity` 是场景配置参数；`wind_speed` 是只读派生输出。平均风速输入变更时保留 $z_k$，配置参数变更通过 Configuration 当前资源提交及显式 Reload 生效；$\bar v=0$ 时强制输出零。零平均风速时湍流度统计比值无定义，不进行式 (10-5) 的除法。切入/切出风速是**风机保护门限**，不得通过裁剪风速分布实现。种子、状态初始化和相关时间由场景配置，不默认为 IEC/Kaimal 谱。
 
@@ -2521,7 +2521,7 @@ G_k=G_{\rm clear}\,h(t_k)\,c_k.
 
 $$
 
-<p class="formula-caption">式（10-6）数据生成模型计算关系</p>
+<p class="formula-caption">式（10-6）日照曲线及辐照度</p>
 
 遮云因子 $c_k$ 按模式选择：`constant` 使用配置常数；`correlated` 使用独立种子的有界相关过程。例如定义 $q_k\in[0,1]$、$\zeta_k\sim\mathcal N(0,1)$、$\tau_G>0$、$\sigma_G\ge0$、$a_G=\exp(-\Delta t/\tau_G)$：
 
@@ -2532,7 +2532,7 @@ a_Gq_k+(1-a_G)\bar q+\sigma_G\sqrt{1-a_G^2}\,\zeta_k,\ 0,\ 1
 
 $$
 
-<p class="formula-caption">式（10-7）数据生成模型计算关系</p>
+<p class="formula-caption">式（10-7）遮云因子动态</p>
 
 其中 $\bar q$ 为场景遮云因子目标(0～1)，$q_0$ 为初始遮云状态；$a_G$ 是无量纲相关系数，$\sigma_G$ 为扰动幅度。截断后的 $q_k$ **不保证**均值严格为 $\bar q$，因此 $\bar q$ 仅为未截断过程的目标位置参数，不称作经证明的稳态均值。没有纬度、日期、太阳高度角或组件倾斜角输入时，不承诺真实天文辐照，默认也不模拟云影空间传播。
 
@@ -2553,7 +2553,7 @@ A_T\sin(2\pi t_{k+1}/86400+\varphi_T)+\sigma_Tz^T_{k+1}.
 
 $$
 
-<p class="formula-caption">式（10-8）数据生成模型计算关系</p>
+<p class="formula-caption">式（10-8）环境气温扰动</p>
 
 这里 $z^T_k,\xi^T_k$ 为无量纲温度随机状态和独立扰动，$a_T$ 为相关系数；86400 s 是固定模型中一天的长度。$\tau_T^{\rm met}>0$、$A_T\ge0$、$\sigma_T\ge0$。同样种子与步序生成同一温度过程；$A_T=\sigma_T=0$ 时温度恒定。必要时通过场景配置声明 `temperature_min_c` / `temperature_max_c`，越界采用明确的失败/饱和语义；饱和后不再声称保持原正态统计特性。
 
@@ -2604,7 +2604,7 @@ T_a&=\begin{cases}P_a/\omega_r,&\omega_r>\varepsilon_\omega,\\0,&\text{零速安
 
 $$
 
-<p class="formula-caption">式（10-9）数据生成模型计算关系</p>
+<p class="formula-caption">式（10-9）风机气动功率与迎风状态</p>
 
 $C_p(\lambda,\bar\beta)$ 必须由配置明确给出解析函数系数或双线性查表规则，强制 $0\le C_p\le16/27$。若需要静止起动，必须额外配置可验证的低速起动转矩近似；否则零速不擅自自启动。风机保护在切入、切出、超速、停机时统一决定是否允许捕风和并网。
 
@@ -2620,7 +2620,7 @@ $$
 
 $$
 
-<p class="formula-caption">式（10-10）数据生成模型计算关系</p>
+<p class="formula-caption">式（10-10）偏航和变桨执行动态</p>
 
 这里 $\theta_{\rm yaw}^*$ 为目标偏航角；$\beta_{\min},\beta_{\max}$ 为桨距边界(rad)，均由型号参数配置。三支叶片保存独立状态；故障/停机顺桨优先于普通桨距目标。
 
@@ -2636,7 +2636,7 @@ E_r&=\tfrac12J_{\rm eq}\omega_r^2,\qquad
 
 $$
 
-<p class="formula-caption">式（10-11）数据生成模型计算关系</p>
+<p class="formula-caption">式（10-11）传动链及转动能量</p>
 
 转矩执行状态由**唯一控制路径**更新：
 
@@ -2647,7 +2647,7 @@ P_e=\eta_g\eta_c T_g\omega_g.
 
 $$
 
-<p class="formula-caption">式（10-12）数据生成模型计算关系</p>
+<p class="formula-caption">式（10-12）电磁转矩及实际有功</p>
 
 $T_{g,\max}$ 是配置上限(N·m)。三种运行模式统一计算转矩目标（§10.5.5.4）；转矩是内部执行状态，不提供直接转矩写入接口。实际 $P_e$ 必须由**本步实际** $T_g,\omega_g$ 求出，不能另外积分一套彼此矛盾的实际功率。有功爬坡、额定容量及当步实际转速限制应提前约束电磁转矩；禁止在不调整实际转矩的情况下仅裁剪输出功率。若启动/保护状态不允许发电，输出置零并执行约定的制动或顺桨；不能默默截断动能余额。
 
@@ -2662,7 +2662,7 @@ C_{\rm th}\dot\vartheta_g&=(1-\eta_g\eta_c)T_g\omega_g-h_g(\vartheta_g-\vartheta
 
 $$
 
-<p class="formula-caption">式（10-13）数据生成模型计算关系</p>
+<p class="formula-caption">式（10-13）无功约束与发电机热状态</p>
 
 本步无功响应之后须再次检查视在容量圆；电压目标必须经无功控制器换算，直接无功控制和电压控制互斥。$Q$、电流及 PF 从同一步的实际有功和电压计算。过温、过速、风速越界、电网掉电触发按配置定义的锁存故障；故障复位不自动忽略仍存在的保护条件。初始状态至少包括叶轮速度、三个桨距、偏航、实际电磁转矩、发电机温度和运行态。
 
@@ -2679,7 +2679,7 @@ T_{g,\rm opt}=\frac{K_{\rm opt}\omega_r^2}{N}.
 
 $$
 
-<p class="formula-caption">式（10-14）数据生成模型计算关系</p>
+<p class="formula-caption">式（10-14）最佳叶尖速比与最优转矩</p>
 
 在最优转速模式，转矩目标取 $T_{g,\rm opt}$ 并受到最大转矩和当步额定有功上限约束；实际执行转矩与当步速度计算的功率必须再通过容量检查，必要时限制实际转矩而不是功率显示值。该平方律是最优转速的简化转矩跟踪策略；实际角速度仍严格由式 (10-11) 的机械动力学积分，**不允许将风速直接赋给转速**。恒功率模式将可用范围内的有功需求转换为发电机目标反转矩，限功率模式将额定能力和限功率设定共同作为上界：
 
@@ -2697,7 +2697,7 @@ T_{g,*}=\operatorname{clip}\!\left(
 
 $$
 
-<p class="formula-caption">式（10-15）数据生成模型计算关系</p>
+<p class="formula-caption">式（10-15）风机有功控制模式</p>
 
 $P_{\rm demand}$ 为外部有功需求(W)，$P_{\rm limit}$ 为外部有功限制(W)，$P_{\rm available}$ 为按本步气象、机组状态、机械与电气约束估算的可发有功上限(W)；切入/切出或保护态为零。式 (10-15) 仅用于恒功率和限功率模式的转矩目标，最优转速模式始终使用式 (10-14) 的平方律目标。三个模式均由式 (10-12) 更新**同一个**实际转矩并由传动链得到有功。离散推进明确采用旧状态求气动及目标→更新执行状态→积分转速→得到本步实际电功率；能量余额按统一的步进算法和误差公差检验，不得混合不同时间层的量声称精确守恒。恒功率是**尽力跟踪目标**，低风速或额定约束下必须如实报告未满足功率，不可凭空补足。限功率模式通过功率需求及转速双反馈调整桨距与转矩；单纯减小发电机电磁反转矩会导致转子加速，不是完整的限功率控制。
 
@@ -2710,7 +2710,7 @@ $$
 
 $$
 
-<p class="formula-caption">式（10-16）数据生成模型计算关系</p>
+<p class="formula-caption">式（10-16）桨距控制目标</p>
 
 无超速且气动可转换功率不超过目标时，桨距趋于最小捕风角；出现功率超额或超速时，桨距目标增大，再由式 (10-10) 的伺服限速执行。保护态直接执行配置的安全顺桨逻辑。$\beta_*$ 是统一桨距目标，不是额外开放的外部控制点。编程顺序为：读取**同一时步**气象快照→计算气动→选模式及转矩/桨距目标→更新三桨距与电磁转矩→积分叶轮速度→计算实际有功、无功、电流、可用功率和保护；防止用未来状态形成隐式代数闭环。
 
@@ -2746,7 +2746,7 @@ P_{\rm mp}&=\max\left(0,P_{\rm STC}\frac{G}{G_{\rm STC}}
 
 $$
 
-<p class="formula-caption">式（10-17）数据生成模型计算关系</p>
+<p class="formula-caption">式（10-17）光伏组件温度与 MPPT 动态</p>
 
 采用以下**明确的近似功率—电压曲线**（不是实际短路 I–V 特性），并约束 $U_{\rm oc}>U_{\rm mp}>0$：
 
@@ -2763,7 +2763,7 @@ I_{\rm dc}=\begin{cases}P_{\rm dc}/U_{\rm dc},&U_{\rm dc}>0,\\0,&U_{\rm dc}=0.\e
 
 $$
 
-<p class="formula-caption">式（10-18）数据生成模型计算关系</p>
+<p class="formula-caption">式（10-18）光伏直流功率近似</p>
 
 MPPT 开启时目标直流电压取 $U_{\rm mp}$；关闭时取配置的 `dc_voltage_setpoint`。实际电压按式 (10-2) 以 $\tau_{\rm mppt}$ 更新。$U_{\rm mp},U_{\rm oc}$ 随气象条件的变化要么由显式参数曲线规定，要么采用声明的常值近似。
 
@@ -2773,7 +2773,7 @@ $$
 
 $$
 
-<p class="formula-caption">式（10-19）数据生成模型计算关系</p>
+<p class="formula-caption">式（10-19）光伏逆变器有功无功能力</p>
 
 此处 $P_{\rm ac,rated}$ 是逆变器交流额定有功(W)，$P_{\rm command}$ 是非负有功控制上限(W)，$S_{\rm inv}$ 是额定视在容量(VA)。实际输出可以一阶响应，但每一步仍以**当步**直流可用功率限额，夜间、停机和逆变器故障必须零注入。初值至少包含组件温度、直流电压、MPPT 状态、逆变器运行状态。PV 的组件冷却风速仅来自显式气象绑定，不自动复用任意风机数据。
 
@@ -2807,7 +2807,7 @@ E_{k+1}&=E_k-\Delta t\,U_{\rm oc}I_b,\qquad E_{\min}\le E_{k+1}\le E_{\max}.
 
 $$
 
-<p class="formula-caption">式（10-20）数据生成模型计算关系</p>
+<p class="formula-caption">式（10-20）储能 SOC 与化学能积分</p>
 
 $E$ 是电池内部等效化学储能，不是端口电能累计。端口功率为 $P_{\rm dc}=U_bI_b$，内部化学功率为 $U_{\rm oc}I_b=P_{\rm dc}+I_b^2R_b$；内阻热耗散必须计入化学能下降（充电时也减少净储能增加量）。$\eta_{\rm ch},\eta_{\rm dis}$ **仅代表 PCS 交流/直流变换效率**，电池内阻损耗不再重复计算为效率。必须**先**按端口、电流、化学能余额限缩实际功率，**再**积分式 (10-20)；不得事后钳制 SOC。电池电路采用：
 
@@ -2823,7 +2823,7 @@ U_b&=U_{\rm oc}-R_bI_b.
 
 $$
 
-<p class="formula-caption">式（10-21）数据生成模型计算关系</p>
+<p class="formula-caption">式（10-21）电池端口电压电流约束</p>
 
 `ocv_curve` 定义 $U_{\rm oc}$ 随 SOC/温度的可插值关系，须满足 $U_{\rm oc}>0$。先检查判别式非负、$U_b>0$、$|I_b|\le I_{\max}$，并验证预测能量 $E_k-\Delta t U_{\rm oc}I_b\in[E_{\min},E_{\max}]$；不满足时按固定容差缩小实际 $P_{\rm ac}$，重算端口功率、电流和 SOC 变化，直到可行或判定本步无可用功率。不得输出无效根或在积分后裁剪掩盖能量差。
 
@@ -2835,7 +2835,7 @@ SOH_{k+1}&=\max(SOH_{\min},SOH_k-c_{\rm age}|I_b|\Delta t)\quad(\text{启用老�
 
 $$
 
-<p class="formula-caption">式（10-22）数据生成模型计算关系</p>
+<p class="formula-caption">式（10-22）电池热状态与 SOH</p>
 
 $SOH_{\min}$ 是配置健康状态下界；老化禁用时 SOH 保持。PCS 先施加充/放电功率、SOC、电压、电流与温度边界，再给出双向有功，最后在同一容量圆内计算无功：
 
@@ -2845,7 +2845,7 @@ $$
 
 $$
 
-<p class="formula-caption">式（10-23）数据生成模型计算关系</p>
+<p class="formula-caption">式（10-23）储能 PCS 有功无功能力</p>
 
 $P_{\rm charge,max},P_{\rm discharge,max}$ 是配置导出的当步可用功率(W)，$S_{\rm PCS}$ 是 PCS 额定视在容量(VA)。初始状态至少包含 SOC、SOH、温度、PCS/BMS 运行态；充放电互锁、故障锁存和复位由明确状态机定义，不能交给随机值生成器决定。
 
@@ -2862,7 +2862,7 @@ P_{\rm demand},&\text{有功需求模式},\\
 
 $$
 
-<p class="formula-caption">式（10-24）数据生成模型计算关系</p>
+<p class="formula-caption">式（10-24）储能有功目标与 SOC 调节</p>
 
 $P_{\rm demand}$ 是有功需求(W)。实际 $P_{\rm ac}$ 经 PCS 功率/电流、SOC 边界、爬坡及热保护约束后，进入式 (10-20) 的化学储能积分。外部设置目标 SOC **不修改当前 SOC**。如果实际 SOC 低于目标，指令为负（充电）；高于目标则为正（放电）。在目标附近配置 SOC 死区，避免来回切换。
 
@@ -2877,7 +2877,7 @@ Q=\begin{cases}
 
 $$
 
-<p class="formula-caption">式（10-25）数据生成模型计算关系</p>
+<p class="formula-caption">式（10-25）储能无功控制及视在容量</p>
 
 $Q_*$ 为外部无功需求(var)，$S_{\rm PCS}$ 为 PCS 额定视在容量(VA)。不得以此方程假定所有 PCS 均具备无功补偿能力；直流侧能量不足限制有功，不意味着可绕开交流侧电流和运行状态限制。测试须包含零有功无功补偿、容量圆约束、禁用无功、SOC 目标充放电方向和实际 SOC 随时间连续变化。
 
@@ -2892,7 +2892,7 @@ S_\Sigma=\sqrt{P_\Sigma^2+Q_\Sigma^2}.
 
 $$
 
-<p class="formula-caption">式（10-26）数据生成模型计算关系</p>
+<p class="formula-caption">式（10-26）场站有功无功汇总</p>
 
 $$
 U_{LL}\approx U_s+\frac{R_gP_\Sigma+X_gQ_\Sigma}{U_0},\qquad
@@ -2900,7 +2900,7 @@ I_\Sigma=\frac{S_\Sigma}{\sqrt3\,U_{LL}}\quad(U_{LL}>0).
 
 $$
 
-<p class="formula-caption">式（10-27）数据生成模型计算关系</p>
+<p class="formula-caption">式（10-27）简化电网电压及电流</p>
 
 $R_g,X_g$ 为每相等值电阻、电抗，$P_\Sigma,Q_\Sigma$ 为三相总功率；注入为正时采用上述电压方向约定。电压低于配置边界时进入脱网/保护，不套用小扰动近似。
 
@@ -2913,7 +2913,7 @@ ROCOF_k=\frac{f_k-f_{k-1}}{\Delta t}.
 
 $$
 
-<p class="formula-caption">式（10-28）数据生成模型计算关系</p>
+<p class="formula-caption">式（10-28）频率偏差及变化率</p>
 
 动态频率模式：
 
@@ -2923,7 +2923,7 @@ $$
 
 $$
 
-<p class="formula-caption">式（10-29）数据生成模型计算关系</p>
+<p class="formula-caption">式（10-29）简化频率动力学</p>
 
 $S_b>0$、$H>0$、$f_0>0$；$\Delta P$ 必须由外部发电—负荷失衡明确给定，不能无条件令其等于 $P_\Sigma$。电网在设备输出确定后聚合，PPC 下一步才读取电网输出；故障或断网时不得产生非有限电流值。
 
@@ -2957,7 +2957,7 @@ H_i=\min(P_{i,\max},P_{i,k}+r_i\Delta t).
 
 $$
 
-<p class="formula-caption">式（10-30）数据生成模型计算关系</p>
+<p class="formula-caption">式（10-30）设备有功可行区间</p>
 
 $$
 P_{i,\rm AGC}=\operatorname{clip}(L_i+\alpha w_i,L_i,H_i),\qquad
@@ -2966,7 +2966,7 @@ P_{i,\rm AGC}=\operatorname{clip}(L_i+\alpha w_i,L_i,H_i),\qquad
 
 $$
 
-<p class="formula-caption">式（10-31）数据生成模型计算关系</p>
+<p class="formula-caption">式（10-31）场站 AGC 设备分配</p>
 
 对于 $w_i>0$ 的参与设备，$\alpha$ 由固定设备排序和容差的单调水位求解；$w_i=0$ 不参与增量分配，需确保其基准值也明确。无可行解或设定超过总上/下界时记录 `unserved_power_command`，不得伪称已完成调度。
 
@@ -2980,7 +2980,7 @@ Q_{\rm AVC,set},&\text{无功模式},\\
 
 $$
 
-<p class="formula-caption">式（10-32）数据生成模型计算关系</p>
+<p class="formula-caption">式（10-32）AVC 电压/无功需求</p>
 
 其中 $Q_{\min},Q_{\max}$ 为电厂可分配无功边界(var)，需从参与设备的真实可用容量聚合。设备容量限制为：
 
@@ -2989,7 +2989,7 @@ $$
 
 $$
 
-<p class="formula-caption">式（10-33）数据生成模型计算关系</p>
+<p class="formula-caption">式（10-33）设备视在容量约束</p>
 
 频率偏差 $\Delta f=f-f_0$，FFR 原始增量为：
 
@@ -3003,7 +3003,7 @@ $$
 
 $$
 
-<p class="formula-caption">式（10-34）数据生成模型计算关系</p>
+<p class="formula-caption">式（10-34）快速频率响应死区</p>
 
 FFR 必须按当前设备正/负可用功率及储能 SOC 分配；风、光无上调裕量时不得凭空增加功率。AGC、AVC、FFR 的指令输出是**设定值**，电厂实际反馈必须由各设备实际执行值聚合得到。跟踪误差、未服务目标和恢复过程均应暴露为相应已登记的数据点。初始状态包括各控制模式、使能、上次分配值和反馈快照。
 
