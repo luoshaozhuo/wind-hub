@@ -292,6 +292,7 @@ pre code {
   - 9.2 数据字段与授权
   - 9.3 服务端协作
   - 9.4 验收边界
+  - 9.5 专用 RPC 消息字段与枚举完整基线
 - 10. 数据交付链路与关键技术设计
   - 10.1 数据交付全链路
   - 10.2 关键问题与性能瓶颈
@@ -2714,6 +2715,28 @@ sequenceDiagram
 ## 9.4 验收边界
 
 Descriptor、服务注册、授权、参数、超时、错误映射必须覆盖 11 项 RPC；正常/失败/无效/重启路径逐项断言。可靠消息 ACK、DLQ 与 Kafka 实际投递属于 Sink 业务确认，不由 ReloadConfig 响应代替。所有跨模块参数和 PointTable 由 Configuration 当前配置确定。
+
+## 9.5 专用 RPC 消息字段与枚举完整基线
+
+本节记录现行 `src/contracts/sink_service.proto` 全量字段号、类型及枚举取值，保留 repeated、optional、oneof 语义；以模块设计持有专用接口的规范性归属。**现行字段基线不表示 Common 八项目标已在源码中实现**，目标变更须另行完成调用方及测试校验。
+
+| RPC | 请求 | 返回 |
+|---|---|---|
+| `ListDeliveries` | `ListDeliveriesRequest` | `ListDeliveriesResponse` |
+| `GetDelivery` | `windhub.common.v1.ObjectId` | `GetDeliveryResponse` |
+| `StartDelivery` | `windhub.common.v1.OperationRequest` | `windhub.common.v1.OperationResult` |
+| `StopDelivery` | `windhub.common.v1.OperationRequest` | `windhub.common.v1.OperationResult` |
+
+| 消息 | 字段编号、类型与名称 |
+|---|---|
+| `ListDeliveriesRequest` | `1: string channel` |
+| `Delivery` | `1: string delivery_id`；`4: string process_role`；`7: string revision`；`9: repeated windhub.common.v1.AddressField config` |
+| `ListDeliveriesResponse` | `1: repeated Delivery deliveries` |
+| `GetDeliveryResponse` |  |
+
+| 枚举 | 数值映射 |
+|---|---|
+
 
 # 10. 数据交付链路与关键技术设计
 
