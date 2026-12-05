@@ -216,14 +216,14 @@ pre code {
     - 3.6.4 关键约束
     - 3.6.5 可配置参数
     - 3.6.6 异常及处理
-  - 3.7 UR-06 数据通路诊断（Diagnose）
+  - 3.7 UR-04 数据通路诊断（Diagnose）
     - 3.7.1 基本信息与触发方式
     - 3.7.2 业务流程
     - 3.7.3 业务规则
     - 3.7.4 关键约束
     - 3.7.5 可配置参数
     - 3.7.6 异常及处理
-  - 3.8 UR-07 运行指标监控（Metrics）
+  - 3.8 UR-04 运行指标监控（Metrics）
     - 3.8.1 基本信息与触发方式
     - 3.8.2 业务流程
     - 3.8.3 业务规则
@@ -821,8 +821,8 @@ Mermaid 初始化配置与图题、LaTeX 定界符、CSS 样式均遵守第一�
 | UR-03 | 虚拟设备数据输出 | 将模拟或重放结果经 Gateway 的正式 gRPC 接口更新虚拟变量。 | 周期：模拟/重放产生数据后；状态：Gateway 响应、故障或恢复。 |
 | UR-04 | gRPC 接口实现 | 通过公开 Proto 提供 Data Generator 的管理、查询、配置、诊断和监控接口。 | API：收到 gRPC 请求；生命周期：服务启动及关闭时暴露/撤销服务能力。 |
 | UR-05 | 配置获取与安全 Reload | 冷启动读取 Configuration 当前结构化配置；CLI 显式 Reload，校验运行中模型、点表、目标映射和租约并报告实际生效结果 | 启动或 CLI ReloadConfig；不使用旧快照和发布接口 |
-| UR-06 | 数据通路诊断（Diagnose） | 逐阶段检查数据源至 Gateway 接收的链路并报告证据及局限。 | API：CommonService.Diagnose。 |
-| UR-07 | 运行指标监控（Metrics） | 持续统计生成、重放、输出、实例运行状态及资源异常并提供查询。 | 周期：内部采样与窗口汇总；API：GetMetrics、GetEvents 及相关服务状态查询。 |
+| UR-04 | 数据通路诊断（Diagnose） | 逐阶段检查数据源至 Gateway 接收的链路并报告证据及局限。 | API：CommonService.Diagnose。 |
+| UR-04 | 运行指标监控（Metrics） | 持续统计生成、重放、输出、实例运行状态及资源异常并提供查询。 | 周期：内部采样与窗口汇总；API：GetMetrics、GetEvents 及相关服务状态查询。 |
 
 ## 3.2 UR-01 模拟数据生成
 
@@ -1133,6 +1133,167 @@ flowchart TD
 | DG-UR04-E01 | 输入及依赖 | RPC 请求非法、设备不存在 | 返回规范错误，不能产生隐式模型或设备副作用 | 修复请求和设备配置 | `DG-SC-007-E01` |
 | DG-UR04-E02 | 运行及可靠性 | 操作执行状态未知 | 区分请求受理与设备模型状态变化 | 通过可信状态核验 | `DG-SC-007-E02` |
 
+
+
+### 3.5.6 数据通路诊断（归入 UR-04 gRPC 统一接口需求）
+
+#### 基本信息与触发方式
+
+<p class="table-caption">表 3-17 UR-04 基本信息</p>
+
+| 字段 | 内容 |
+|---|---|
+| 请求方（Requester） | 授权 CLI、运维或诊断客户端 |
+| 触发方式（Trigger） | API：`CommonService.Diagnose`。 |
+| 输入（Input） | `target_id`、待检查阶段、超时及关联标识 |
+| 反馈（Response） | 总体状态、阶段状态、耗时、证据、错误与 `limitations` |
+| 目标方（Destination） | 不适用；经授权的测试可指向安全测试 Gateway |
+| 业务输出（Output） | 不适用（诊断请求并非正常数据流交付） |
+
+#### 业务流程
+
+```mermaid
+%%{init: {"flowchart": {"useMaxWidth": true}}}%%
+flowchart TD
+ A["收到 Diagnose 请求"] --> B{"目标、权限与期限有效?"}
+ B -->|否| X["返回参数/权限错误"]
+ B -->|是| C["检查模拟模型或历史数据来源"]
+ C --> D["检查设备、测点和 Gateway 映射"]
+ D --> E["检查网络与 gRPC 通道"]
+ E --> F{"明确授权安全的测试更新?"}
+ F -->|是| G["向隔离目标试写并核对结果"]
+ F -->|否| H["标记写入端到端未验证"]
+ G --> I["汇总阶段结果与限制"]
+ H --> I
+ I --> J["返回总体状态、证据和局限"]
+```
+
+<p class="figure-caption">图 3-5 UR-04 数据通路诊断（Diagnose）业务活动图</p>
+
+#### 业务规则
+
+<p class="table-caption">表 3-18 UR-04 业务规则</p>
+
+| 主题 | 规范性规则 |
+|---|---|
+| 诊断覆盖 | 根据 `DiagnoseRequest(target_id,stages,timeout_ms,correlation_id)` 执行选定阶段，覆盖模型/历史源、映射、网络、gRPC 可达和明确授权的 Gateway 更新试验。 |
+| 成功含义 | TCP 可达不等于 gRPC 可调用，gRPC 可用不等于变量更新成功，变量更新成功不等于现场工业客户端已消费。 |
+| 安全测试 | 默认非侵入式；没有明确授权及隔离的测试变量时不得执行写入，未执行阶段以 skipped/unverified 形式报告并列入 limitations，不可宣称端到端通过。 |
+| 响应格式 | 只返回既有 `DiagnoseResponse(overall_status,stages,limitations)` 及其 `DiagnosticStage` 证据，阶段结果须给出观察时间、执行来源、错误码和耗时。 |
+
+#### 关键约束
+
+<p class="table-caption">表 3-19 UR-04 关键约束</p>
+
+| 类别 | 可核验约束 |
+|---|---|
+| 非侵入与安全 | 默认只读；受授权写入测试只可使用隔离目标，明确诊断权限并记录审计证据。 |
+| 超时和隔离 | 整体和分阶段诊断有超时边界；取消不释放未收敛底层 I/O 的资源所有权。 |
+| 证据 | 每个阶段返回状态、错误、实际范围、观察时刻和 limitations，未做检查不能标记 PASS。 |
+
+
+
+#### 可配置参数
+
+诊断范围、探测目标和有界超时按请求；只读诊断不修改虚拟设备状态。
+
+#### 异常及处理
+
+<p class="table-caption">表 3-29 异常及处理（异常 ID、类型）</p>
+
+| 异常 ID | 类型 | 触发条件 | 处理及输出 | 恢复条件 | 关联用例 |
+|---|---|---|---|---|---|
+| DG-UR04-DIAG-E01 | 输入及依赖 | 诊断数据源不可达 | 返回可辨别失败阶段，不误报 PASS | 依赖恢复并复核 | `DG-SC-005-E01` |
+| DG-UR04-DIAG-E02 | 运行及可靠性 | 证据不足或只进行了被动检查 | 返回 UNKNOWN/SKIPPED，不宣称真实链路已验证 | 执行有证据的主动检查 | `DG-SC-005-E02` |
+
+
+### 3.5.7 指标与事件观测（归入 UR-04 gRPC 统一接口需求）
+
+#### 基本信息与触发方式
+
+<p class="table-caption">表 3-20 UR-04 基本信息</p>
+
+| 字段 | 内容 |
+|---|---|
+| 请求方（Requester） | 监控与运维客户端；内部周期统计无直接请求方 |
+| 触发方式（Trigger） | 周期：内部采样与窗口汇总；API：`GetMetrics`、`GetEvents` 及相关服务状态查询。 |
+| 输入（Input） | scope、窗口、事件时间范围与过滤条件 |
+| 反馈（Response） | 数值指标/单位/采样时间及事件记录 |
+| 目标方（Destination） | 不适用 |
+| 业务输出（Output） | 不适用（指标是查询反馈，不主动写入 Gateway） |
+
+#### 业务流程
+
+```mermaid
+%%{init: {"flowchart": {"useMaxWidth": true}}}%%
+flowchart TD
+ A["生成、重放、Gateway 输出事件"] --> B["采集计数、时延、队列与错误"]
+ B --> C["按有界窗口汇总统计"]
+ C --> D["周期清理过期窗口"]
+ E["收到指标或事件查询"] --> F{"参数与权限有效?"}
+ F -->|否| X["返回错误"]
+ F -->|是| G["读取现有统计快照或事件"]
+ G --> H["按正式 Proto 返回样本与时间信息"]
+ C --> G
+```
+
+<p class="figure-caption">图 3-6 UR-04 运行指标监控（Metrics）业务活动图</p>
+
+#### 业务规则
+
+
+设观察窗口长度为 $W$ 秒，窗口内 Gateway 已明确确认成功的目标变量更新数量为 $N_{ok}$（次），对应成功速率 $R_{ok}$（次/秒）：
+
+$$
+R_{ok}=\frac{N_{ok}}{W},\qquad W>0
+$$
+
+<p class="formula-caption">式（3-2）有效请求成功比率</p>
+
+若窗口内已完成 RPC 的有效耗时样本升序为 $d_{(1)},\ldots,d_{(n)}$（毫秒），$n>0$，采用 nearest-rank 规则：
+
+$$
+P_{99}=d_{(\lceil 0.99n\rceil)}
+$$
+
+<p class="formula-caption">式（3-3）完成请求耗时 P99</p>
+
+$n=0$ 时 P99 不可用，不返回数值零；超时但底层执行未结束的请求不纳入已完成样本。
+
+<p class="table-caption">表 3-21 UR-04 业务规则</p>
+
+| 主题 | 规范性规则 |
+|---|---|
+| 指标分层 | 分别统计生成样本数、历史读取记录数、逻辑发送批次、按 Gateway 的 RPC 调用次数、已尝试目标变量数、成功变量数、明确失败变量数和结果未知变量数；不得把次数不同的计数口径相加。 |
+| 时间窗口 | 所有速率使用明确的统计窗口。窗口内成功更新数按 Gateway 对应目标变量逐项确认计数；空窗口没有有效速率样本时不伪造历史值。 |
+| 百分位 | P99 从窗口内已完成且有有效耗时的 gRPC 调用样本计算，不包含未结束请求；必须注明采用的分位数算法。 |
+| 输出消息 | `GetMetricsResponse` 只能返回 `Metric(name,value,unit,window_ms,sampled_at)`；Proto 没有状态字段，缺失/不可用不得伪装为数值 0，应通过明确定义的省略规则与 `GetEvents`/`GetServiceStatus` 辅助辨认。 |
+| 维度和重置 | 可查询服务、任务与 Gateway 等受限维度；进程重启后进程内计数和窗口重新初始化，不声称历史统计连续。 |
+
+#### 关键约束
+
+<p class="table-caption">表 3-22 UR-04 关键约束</p>
+
+| 类别 | 可核验约束 |
+|---|---|
+| 资源开销 | 采样周期、窗口长度、最大标签数与保留上限以配置约束；指标聚合不得阻塞主业务。 |
+| 可观测性 | 统计周期、纪元、单位和窗口应能由实际响应核查；不同 Gateway 结果须独立统计。 |
+| 故障隔离 | Metrics 采集异常不得使生成和重放停止，GetMetrics 为只读且不隐式触发生成或诊断。 |
+
+
+
+#### 可配置参数
+
+指标窗口、采样周期和标签来自公共观测约定；不以缺失事件的零值冒充测量。
+
+#### 异常及处理
+
+<p class="table-caption">表 3-30 异常及处理（异常 ID、类型）</p>
+
+| 异常 ID | 类型 | 触发条件 | 处理及输出 | 恢复条件 | 关联用例 |
+|---|---|---|---|---|---|
+| DG-UR04-MET-E01 | 输入及依赖 | 指标来源缺失或统计窗口无效 | 报告不可得或拒绝，不伪造零 | 恢复统计源 | `DG-SC-006-E01` |
+| DG-UR04-MET-E02 | 运行及可靠性 | 慢订阅或指标收集积压 | 限界隔离并记录丢失，不阻断虚拟设备主路径 | 缓冲恢复并核对丢失量 | `DG-SC-006-E02` |
 ## 3.6 UR-05 配置获取与显式 Reload
 
 ### 3.6.1 基本信息与触发方式
@@ -1200,165 +1361,6 @@ Configuration 的 service_id、配置 revision/hash、端点与设备组关系�
 | DG-UR05-E01 | 输入及依赖 | 配置查询不可用或新配置非法 | 保留实际已生效配置；不得半应用 | 重新获取有效闭包 | `DG-SC-004-E01` |
 | DG-UR05-E02 | 运行及可靠性 | 模型运行中热更导致状态或映射不兼容 | 拒绝不安全切换并明确需重启或失败 | 安全切换时点重新验证 | `DG-SC-004-E02` |
 
-## 3.7 UR-06 数据通路诊断（Diagnose）
-
-### 3.7.1 基本信息与触发方式
-
-<p class="table-caption">表 3-17 UR-06 基本信息</p>
-
-| 字段 | 内容 |
-|---|---|
-| 请求方（Requester） | 授权 CLI、运维或诊断客户端 |
-| 触发方式（Trigger） | API：`CommonService.Diagnose`。 |
-| 输入（Input） | `target_id`、待检查阶段、超时及关联标识 |
-| 反馈（Response） | 总体状态、阶段状态、耗时、证据、错误与 `limitations` |
-| 目标方（Destination） | 不适用；经授权的测试可指向安全测试 Gateway |
-| 业务输出（Output） | 不适用（诊断请求并非正常数据流交付） |
-
-### 3.7.2 业务流程
-
-```mermaid
-%%{init: {"flowchart": {"useMaxWidth": true}}}%%
-flowchart TD
- A["收到 Diagnose 请求"] --> B{"目标、权限与期限有效?"}
- B -->|否| X["返回参数/权限错误"]
- B -->|是| C["检查模拟模型或历史数据来源"]
- C --> D["检查设备、测点和 Gateway 映射"]
- D --> E["检查网络与 gRPC 通道"]
- E --> F{"明确授权安全的测试更新?"}
- F -->|是| G["向隔离目标试写并核对结果"]
- F -->|否| H["标记写入端到端未验证"]
- G --> I["汇总阶段结果与限制"]
- H --> I
- I --> J["返回总体状态、证据和局限"]
-```
-
-<p class="figure-caption">图 3-5 UR-06 数据通路诊断（Diagnose）业务活动图</p>
-
-### 3.7.3 业务规则
-
-<p class="table-caption">表 3-18 UR-06 业务规则</p>
-
-| 主题 | 规范性规则 |
-|---|---|
-| 诊断覆盖 | 根据 `DiagnoseRequest(target_id,stages,timeout_ms,correlation_id)` 执行选定阶段，覆盖模型/历史源、映射、网络、gRPC 可达和明确授权的 Gateway 更新试验。 |
-| 成功含义 | TCP 可达不等于 gRPC 可调用，gRPC 可用不等于变量更新成功，变量更新成功不等于现场工业客户端已消费。 |
-| 安全测试 | 默认非侵入式；没有明确授权及隔离的测试变量时不得执行写入，未执行阶段以 skipped/unverified 形式报告并列入 limitations，不可宣称端到端通过。 |
-| 响应格式 | 只返回既有 `DiagnoseResponse(overall_status,stages,limitations)` 及其 `DiagnosticStage` 证据，阶段结果须给出观察时间、执行来源、错误码和耗时。 |
-
-### 3.7.4 关键约束
-
-<p class="table-caption">表 3-19 UR-06 关键约束</p>
-
-| 类别 | 可核验约束 |
-|---|---|
-| 非侵入与安全 | 默认只读；受授权写入测试只可使用隔离目标，明确诊断权限并记录审计证据。 |
-| 超时和隔离 | 整体和分阶段诊断有超时边界；取消不释放未收敛底层 I/O 的资源所有权。 |
-| 证据 | 每个阶段返回状态、错误、实际范围、观察时刻和 limitations，未做检查不能标记 PASS。 |
-
-
-
-### 3.7.5 可配置参数
-
-诊断范围、探测目标和有界超时按请求；只读诊断不修改虚拟设备状态。
-
-### 3.7.6 异常及处理
-
-<p class="table-caption">表 3-29 异常及处理（异常 ID、类型）</p>
-
-| 异常 ID | 类型 | 触发条件 | 处理及输出 | 恢复条件 | 关联用例 |
-|---|---|---|---|---|---|
-| DG-UR06-E01 | 输入及依赖 | 诊断数据源不可达 | 返回可辨别失败阶段，不误报 PASS | 依赖恢复并复核 | `DG-SC-005-E01` |
-| DG-UR06-E02 | 运行及可靠性 | 证据不足或只进行了被动检查 | 返回 UNKNOWN/SKIPPED，不宣称真实链路已验证 | 执行有证据的主动检查 | `DG-SC-005-E02` |
-
-## 3.8 UR-07 运行指标监控（Metrics）
-
-### 3.8.1 基本信息与触发方式
-
-<p class="table-caption">表 3-20 UR-07 基本信息</p>
-
-| 字段 | 内容 |
-|---|---|
-| 请求方（Requester） | 监控与运维客户端；内部周期统计无直接请求方 |
-| 触发方式（Trigger） | 周期：内部采样与窗口汇总；API：`GetMetrics`、`GetEvents` 及相关服务状态查询。 |
-| 输入（Input） | scope、窗口、事件时间范围与过滤条件 |
-| 反馈（Response） | 数值指标/单位/采样时间及事件记录 |
-| 目标方（Destination） | 不适用 |
-| 业务输出（Output） | 不适用（指标是查询反馈，不主动写入 Gateway） |
-
-### 3.8.2 业务流程
-
-```mermaid
-%%{init: {"flowchart": {"useMaxWidth": true}}}%%
-flowchart TD
- A["生成、重放、Gateway 输出事件"] --> B["采集计数、时延、队列与错误"]
- B --> C["按有界窗口汇总统计"]
- C --> D["周期清理过期窗口"]
- E["收到指标或事件查询"] --> F{"参数与权限有效?"}
- F -->|否| X["返回错误"]
- F -->|是| G["读取现有统计快照或事件"]
- G --> H["按正式 Proto 返回样本与时间信息"]
- C --> G
-```
-
-<p class="figure-caption">图 3-6 UR-07 运行指标监控（Metrics）业务活动图</p>
-
-### 3.8.3 业务规则
-
-
-设观察窗口长度为 $W$ 秒，窗口内 Gateway 已明确确认成功的目标变量更新数量为 $N_{ok}$（次），对应成功速率 $R_{ok}$（次/秒）：
-
-$$
-R_{ok}=\frac{N_{ok}}{W},\qquad W>0
-$$
-
-<p class="formula-caption">式（3-2）有效请求成功比率</p>
-
-若窗口内已完成 RPC 的有效耗时样本升序为 $d_{(1)},\ldots,d_{(n)}$（毫秒），$n>0$，采用 nearest-rank 规则：
-
-$$
-P_{99}=d_{(\lceil 0.99n\rceil)}
-$$
-
-<p class="formula-caption">式（3-3）完成请求耗时 P99</p>
-
-$n=0$ 时 P99 不可用，不返回数值零；超时但底层执行未结束的请求不纳入已完成样本。
-
-<p class="table-caption">表 3-21 UR-07 业务规则</p>
-
-| 主题 | 规范性规则 |
-|---|---|
-| 指标分层 | 分别统计生成样本数、历史读取记录数、逻辑发送批次、按 Gateway 的 RPC 调用次数、已尝试目标变量数、成功变量数、明确失败变量数和结果未知变量数；不得把次数不同的计数口径相加。 |
-| 时间窗口 | 所有速率使用明确的统计窗口。窗口内成功更新数按 Gateway 对应目标变量逐项确认计数；空窗口没有有效速率样本时不伪造历史值。 |
-| 百分位 | P99 从窗口内已完成且有有效耗时的 gRPC 调用样本计算，不包含未结束请求；必须注明采用的分位数算法。 |
-| 输出消息 | `GetMetricsResponse` 只能返回 `Metric(name,value,unit,window_ms,sampled_at)`；Proto 没有状态字段，缺失/不可用不得伪装为数值 0，应通过明确定义的省略规则与 `GetEvents`/`GetServiceStatus` 辅助辨认。 |
-| 维度和重置 | 可查询服务、任务与 Gateway 等受限维度；进程重启后进程内计数和窗口重新初始化，不声称历史统计连续。 |
-
-### 3.8.4 关键约束
-
-<p class="table-caption">表 3-22 UR-07 关键约束</p>
-
-| 类别 | 可核验约束 |
-|---|---|
-| 资源开销 | 采样周期、窗口长度、最大标签数与保留上限以配置约束；指标聚合不得阻塞主业务。 |
-| 可观测性 | 统计周期、纪元、单位和窗口应能由实际响应核查；不同 Gateway 结果须独立统计。 |
-| 故障隔离 | Metrics 采集异常不得使生成和重放停止，GetMetrics 为只读且不隐式触发生成或诊断。 |
-
-
-
-### 3.8.5 可配置参数
-
-指标窗口、采样周期和标签来自公共观测约定；不以缺失事件的零值冒充测量。
-
-### 3.8.6 异常及处理
-
-<p class="table-caption">表 3-30 异常及处理（异常 ID、类型）</p>
-
-| 异常 ID | 类型 | 触发条件 | 处理及输出 | 恢复条件 | 关联用例 |
-|---|---|---|---|---|---|
-| DG-UR07-E01 | 输入及依赖 | 指标来源缺失或统计窗口无效 | 报告不可得或拒绝，不伪造零 | 恢复统计源 | `DG-SC-006-E01` |
-| DG-UR07-E02 | 运行及可靠性 | 慢订阅或指标收集积压 | 限界隔离并记录丢失，不阻断虚拟设备主路径 | 缓冲恢复并核对丢失量 | `DG-SC-006-E02` |
-
 ## 3.9 分类需求与 UR 追溯（遵照 §2.2）
 
 以下分类仅索引和收敛 §3.2～§3.8 中已经确定的要求，不构成额外功能或新 RPC。性能阈值采用 §6.3、§11.3 所列可配置限额和可验证的相对时序约束；未给定硬性容量数字的项目不得声称达标。
@@ -1371,15 +1373,15 @@ $n=0$ 时 P99 不可用，不返回数值零；超时但底层执行未结束的
 | FR-02 | CSV 历史范围读取、顺序、倍率、结束及停止 | UR-02 |
 | FR-03 | 实现目标 9 个专属与 9 个公共 Server RPC，并报告真实状态 | UR-04 |
 | FR-04 | 当前 RuntimeConfig 读取、显式 Reload、场景查询及生成启停；无候选发布、自动对账或历史快照接口 | UR-04、UR-05 |
-| FR-05 | Diagnose 分阶段证据与局限、Metrics 及 Events 查询 | UR-06、UR-07 |
+| FR-05 | Diagnose 分阶段证据与局限、Metrics 及 Events 查询 | UR-04、UR-04 |
 | PR-01 | 生成非重入、历史倍率时序和统计偏差，§6.3 | UR-01、UR-02 |
-| PR-02 | 队列、在途 RPC、诊断和指标有界；超限背压，§6.3 | UR-03、UR-06、UR-07 |
+| PR-02 | 队列、在途 RPC、诊断和指标有界；超限背压，§6.3 | UR-03、UR-04、UR-04 |
 | RR-01 | 不确定送达不得当成功；底层 I/O 收敛前不可释放冲突资源 | UR-02、UR-03 |
 | RR-02 | Configuration 当前配置提交与模型运行状态独立；进程重启不得隐式恢复未确认 Generation | UR-04、UR-05 |
-| SR-01 | 受控 Gateway 注入、目标与权限校验；只读诊断默认无写入 | UR-03、UR-06 |
+| SR-01 | 受控 Gateway 注入、目标与权限校验；只读诊断默认无写入 | UR-03、UR-04 |
 | SR-02 | 配置目录和历史文件路径安全、快照授权和凭据保护 | UR-05 |
-| CR-01 | 运行状态/事件、采样纪元、窗口 P99、无样本不作零值 | UR-04、UR-07 |
-| CR-02 | 诊断证据、指标隔离、配置提交日志与可测试性 | UR-05～UR-07 |
+| CR-01 | 运行状态/事件、采样纪元、窗口 P99、无样本不作零值 | UR-04、UR-04 |
+| CR-02 | 诊断证据、指标隔离、配置提交日志与可测试性 | UR-05～UR-04 |
 
 
 ## 3.10 现行约束：软件需求
@@ -1413,7 +1415,7 @@ Common.GetServiceInfo 只返回 service_id、process_role、software_version、c
 | `DG-UC-01` | 持续生成和发布仿真设备数据 | UR-01、UR-03、UR-04 | `DG-SC-001`、`DG-SC-003`、`DG-SC-007` |
 | `DG-UC-02` | 根据历史数据回放并输出设备记录 | UR-02、UR-03 | `DG-SC-002`、`DG-SC-003` |
 | `DG-UC-03` | 应用配置、维护生成任务及恢复生命周期 | UR-04、UR-05 | `DG-SC-004`、`DG-SC-007`、`DG-SC-008` |
-| `DG-UC-04` | 诊断并监视仿真运行状态 | UR-06、UR-07、UR-04 | `DG-SC-005`、`DG-SC-006`、`DG-SC-007` |
+| `DG-UC-04` | 诊断并监视仿真运行状态 | UR-04、UR-04、UR-04 | `DG-SC-005`、`DG-SC-006`、`DG-SC-007` |
 
 ## 4.2 原始需求异常与具体场景分支
 
@@ -1431,10 +1433,10 @@ Common.GetServiceInfo 只返回 service_id、process_role、software_version、c
 | `DG-UR04-E02` | `DG-SC-007-E02` | 触发输入、模型/Gateway 实际输出、状态和恢复均核验 |
 | `DG-UR05-E01` | `DG-SC-004-E01` | 触发输入、模型/Gateway 实际输出、状态和恢复均核验 |
 | `DG-UR05-E02` | `DG-SC-004-E02` | 触发输入、模型/Gateway 实际输出、状态和恢复均核验 |
-| `DG-UR06-E01` | `DG-SC-005-E01` | 触发输入、模型/Gateway 实际输出、状态和恢复均核验 |
-| `DG-UR06-E02` | `DG-SC-005-E02` | 触发输入、模型/Gateway 实际输出、状态和恢复均核验 |
-| `DG-UR07-E01` | `DG-SC-006-E01` | 触发输入、模型/Gateway 实际输出、状态和恢复均核验 |
-| `DG-UR07-E02` | `DG-SC-006-E02` | 触发输入、模型/Gateway 实际输出、状态和恢复均核验 |
+| `DG-UR04-DIAG-E01` | `DG-SC-005-E01` | 触发输入、模型/Gateway 实际输出、状态和恢复均核验 |
+| `DG-UR04-DIAG-E02` | `DG-SC-005-E02` | 触发输入、模型/Gateway 实际输出、状态和恢复均核验 |
+| `DG-UR04-MET-E01` | `DG-SC-006-E01` | 触发输入、模型/Gateway 实际输出、状态和恢复均核验 |
+| `DG-UR04-MET-E02` | `DG-SC-006-E02` | 触发输入、模型/Gateway 实际输出、状态和恢复均核验 |
 
 ## 4.3 保留的完整操作场景
 
@@ -1597,7 +1599,7 @@ J --> K
 | 前置条件 | 诊断目标明确，检查范围和权限已确定 |
 | 主要异常 | 无检查目标；阶段不可达；RPC 可达但业务拒绝；测试写入未授权 |
 | 后置条件 | 返回每阶段证据、耗时和未验证范围，不把端口连通判定为整链路通过 |
-| 关联需求 | UR-03、UR-06 |
+| 关联需求 | UR-03、UR-04 |
 | UC-05-S01 主流程 | 生成路径或重放路径检查及安全写入验证 |
 | UC-05-S02 关键边界 | 只读检查与未授权主动写入 |
 | UC-05-S03 异常与恢复 | 连接、映射、编码、超时及无目标 |
@@ -1628,7 +1630,7 @@ F --> H["查看错误、速率与资源状态"]
 | 前置条件 | 服务指标查询接口可用，采集按运行周期开展 |
 | 主要异常 | 空窗口；指标过期；高基数限制；采集异常；服务重启 |
 | 后置条件 | 返回可信指标、窗口、单位和采样时刻，或明确不可用 |
-| 关联需求 | UR-07 |
+| 关联需求 | UR-04 |
 | UC-06-S01 主流程 | 查询各类实时/窗口指标 |
 | UC-06-S02 关键边界 | 空窗口、统计边界、资源与标签容量 |
 | UC-06-S03 异常与恢复 | 采集异常、查询限流及重启后的统计重置 |
@@ -1659,7 +1661,7 @@ E -->|不确定| H["返回未知或未完成状态"]
 | 前置条件 | 服务已启动，接口契约及认证材料有效 |
 | 主要异常 | 认证失败；无效参数；不支持的能力；截止时间或取消 |
 | 后置条件 | 成功返回正式响应；失败或不确定状态均可区分 |
-| 关联需求 | UR-04、UR-05、UR-06、UR-07 |
+| 关联需求 | UR-04、UR-05、UR-04、UR-04 |
 | UC-07-S01 主流程 | `DataGeneratorService` 九项及 `CommonService` 九项 RPC 正常调用；场景/设备查询、生成启停及公共服务操作 |
 | UC-07-S02 关键边界 | `scenario_version` 可选、`expected_revision` 冲突、ID 不存在、分页、身份权限和并发请求 |
 | UC-07-S03 异常与恢复 | 截止时间、取消、生成启停不确定结果、请求失败及服务关闭 |
@@ -1692,7 +1694,7 @@ H --> I
 | 前置条件 | 部署环境和配置文件可用；目标依赖按要求配置 |
 | 主要异常 | 配置无效；依赖不可用；在途 I/O；异常退出；重启后状态不确定 |
 | 后置条件 | 分别报告进程、服务就绪与业务运行状态；不虚构任务自动恢复 |
-| 关联需求 | UR-01～UR-07 |
+| 关联需求 | UR-01～UR-04 |
 | UC-08-S01 主流程 | 正常启动、就绪、关闭及重新启动 |
 | UC-08-S02 关键边界 | 配置不合法、运行依赖未就绪 |
 | UC-08-S03 异常与恢复 | 在途 I/O、异常退出及恢复边界 |
@@ -3605,14 +3607,14 @@ python -m pytest src/data_generator/t -m 'module and reliability' -ra
 | UR-05 | UC-04-S02 无效配置及运行隔离 | 11 | 待实际 pytest nodeid 核验 | module/reliability/conflict | Configuration 非法资源写入拒绝或 Data Generator Reload 校验失败，现有活动配置保持有效 | 真实 Configuration/Data Generator |
 | UR-05 | UC-04-S03 服务配置变更/重启 | 6、11 | `test_config_system.py::test_restart_required` | system/reliability/restart | 新本地选版在重启后装配，旧进程的运行快照保持原版本 | 独立服务 |
 | UR-05 | UC-04-S03 遗留本地日志恢复 | 11 | `test_config_system.py::test_apply_failure_recovery` | system/reliability/fault_injection | 启动清理遗留中断事务，恢复原文件，场景仍可启动 | 独立服务 |
-| UR-06 | UC-05-S01 模拟/重放分阶段诊断  | 12 | `test_diagnose_system.py::test_simulate_replay_stages` | system/reliability/end_to_end | 逐项检查及覆盖范围真实 | 历史源/Gateway |
-| UR-06 | UC-05-S02 无目标/映射错误  | 12 | `test_diagnose_system.py::test_empty_and_bad_mapping` | system/reliability/no_targets | UNKNOWN/FAIL，不虚构 PASS | 独立服务 |
-| UR-06 | UC-05-S03 端口通而业务拒绝  | 12 | `test_diagnose_system.py::test_grpc_rejection` | system/reliability/fault_injection | 精确定位业务层，而非报告通路通 | 真实 Gateway |
-| UR-06 | UC-05-S03 未授权写入/取消  | 6、12 | `test_diagnose_system.py::test_no_write_and_cancel` | system/safety/deadline | 不扰动业务源，不泄露资源 | 真实 Gateway |
-| UR-07 | UC-06-S01 正常指标与 P99  | 12 | `test_metrics_system.py::test_counters_and_latency` | system/performance/load | 计数、P99 与真实数据相符 | 独立服务/Gateway |
-| UR-07 | UC-06-S02 空窗口/采集失败  | 12 | `test_metrics_system.py::test_no_samples_stale` | system/reliability/no_samples | 显式无样本/过期，不报零 | 独立服务 |
-| UR-07 | UC-06-S03 标签超限  | 12 | `test_metrics_system.py::test_series_capacity` | system/performance/overload | 有界聚合与明确降级 | 独立服务 |
-| UR-07 | UC-06-S03 进程重启纪元  | 6、12 | `test_metrics_system.py::test_epoch_restart` | system/reliability/restart | 指标不跨进程拼接 | 独立服务 |
+| UR-04 | UC-05-S01 模拟/重放分阶段诊断  | 12 | `test_diagnose_system.py::test_simulate_replay_stages` | system/reliability/end_to_end | 逐项检查及覆盖范围真实 | 历史源/Gateway |
+| UR-04 | UC-05-S02 无目标/映射错误  | 12 | `test_diagnose_system.py::test_empty_and_bad_mapping` | system/reliability/no_targets | UNKNOWN/FAIL，不虚构 PASS | 独立服务 |
+| UR-04 | UC-05-S03 端口通而业务拒绝  | 12 | `test_diagnose_system.py::test_grpc_rejection` | system/reliability/fault_injection | 精确定位业务层，而非报告通路通 | 真实 Gateway |
+| UR-04 | UC-05-S03 未授权写入/取消  | 6、12 | `test_diagnose_system.py::test_no_write_and_cancel` | system/safety/deadline | 不扰动业务源，不泄露资源 | 真实 Gateway |
+| UR-04 | UC-06-S01 正常指标与 P99  | 12 | `test_metrics_system.py::test_counters_and_latency` | system/performance/load | 计数、P99 与真实数据相符 | 独立服务/Gateway |
+| UR-04 | UC-06-S02 空窗口/采集失败  | 12 | `test_metrics_system.py::test_no_samples_stale` | system/reliability/no_samples | 显式无样本/过期，不报零 | 独立服务 |
+| UR-04 | UC-06-S03 标签超限  | 12 | `test_metrics_system.py::test_series_capacity` | system/performance/overload | 有界聚合与明确降级 | 独立服务 |
+| UR-04 | UC-06-S03 进程重启纪元  | 6、12 | `test_metrics_system.py::test_epoch_restart` | system/reliability/restart | 指标不跨进程拼接 | 独立服务 |
 | UR-04 | UC-07-S01 目标 17 个 Proto Server RPC 正常调用  | 9 | `test_grpc_system.py::test_contract_operations` | system/reliability/end_to_end | 外置 Proto 全方法的基本成功路径 | 独立服务 |
 | UR-04 | UC-07-S02 错误与非法参数  | 9 | `test_grpc_system.py::test_contract_errors` | system/safety/invalid_input | 错误码准确，无额外副作用 | 独立服务 |
 | UR-04 | UC-07-S03 超时/取消  | 6、9 | `test_grpc_system.py::test_timeout_cancel` | system/reliability/deadline | 不把取消当 I/O 结束 | 独立服务 |
@@ -3623,7 +3625,7 @@ python -m pytest src/data_generator/t -m 'module and reliability' -ra
 | UR-01～07 | UC-08-S03 正常关闭未收敛 I/O  | 6 | `test_lifecycle_system.py::test_unsettled_io_shutdown` | system/safety/deadline | 不将取消视为底层完成 | 独立服务 |
 | UR-03、UR-04 | UC-08-S03 Gateway 重启令牌围栏与生成终结 | 9.3.2、9.5 | `test_lease_system.py::test_p1_09_gateway_restart_invalidates_all_tokens` | system/safety/recovery | 旧 token FAILED_PRECONDITION；Generation 在权威续租拒绝后 FAILED，last_error 含 lease，未收敛 I/O 不提前解除占用 | 真实 Gateway 重启 + 独立 DG |
 | UR-03、UR-04 | UC-07-S02 租约竞争与回滚 | 9.3.2、9.5 | `test_lease_system.py::test_p1_10_second_group_failure_rolls_back_first` | system/safety/concurrency | 后一 Gateway 申领失败须释放已确认的前序租约，第二来源不得夺得受保护目标 | 真实双 Gateway |
-| UR-03、UR-07 | UC-03-S03 未知输出的计量与隔离 | 9.3、12.2 | `test_observability_system.py::test_obs1_unknown_quarantine_no_resend_and_recovery_probe` | system/reliability/recovery | UNKNOWN 不重发，安全续租探测与计数匹配实际 RPC 发生次数 | 真实 Gateway / 故障注入 |
+| UR-03、UR-04 | UC-03-S03 未知输出的计量与隔离 | 9.3、12.2 | `test_observability_system.py::test_obs1_unknown_quarantine_no_resend_and_recovery_probe` | system/reliability/recovery | UNKNOWN 不重发，安全续租探测与计数匹配实际 RPC 发生次数 | 真实 Gateway / 故障注入 |
 | UR-03、UR-04 | UC-03-S02 Gateway 错误类型识别 | 9.3、9.4 | `test_error_classification_system.py::test_type_mismatch_rejected_as_target_validation` | system/safety/invalid_data | 类型不匹配在目标预检拒绝，零变量更新，不冒充网络 UNKNOWN | 真实 Gateway |
 
 
