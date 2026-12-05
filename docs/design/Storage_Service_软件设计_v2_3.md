@@ -1082,13 +1082,13 @@ Decoder 严格验证线格式；Resolver 解析可信固定闭包；Provisioner 
 
 
 
-公共服务统一采用冻结《Common_接口设计_v1_0.md》中的八项 RPC（GetServiceInfo、GetServiceStatus、GetCapabilities、GetMetrics、GetEvents、Diagnose、GetConfig、ReloadConfig）；Storage 专用九项查询/导出 RPC 和设备宽表消息字段由本章唯一规范。旧 Contracts 设计仅用于迁移核对，不保留为独立规范。
+公共服务统一采用冻结《Common_接口设计_v1_0.md》中的八项 RPC（GetServiceInfo、GetServiceStatus、GetCapabilities、GetMetrics、GetEvents、Diagnose、GetConfig、ReloadConfig）；Storage 专用九项查询/导出 RPC 和设备宽表消息字段由本章唯一规范。旧 模块接口设计仅用于迁移核对，不保留为独立规范。
 
 EnergyManager 设备状态可使用 Storage 历史数据追溯源时标和质量，但 Storage 不参与实时功率控制，不应将写入 ACK 当作真实控制执行或设备达标。
 
 ## 9.1 输入及配置接口
 
-Kafka 目标 JSON v3、完整设备记录的规范由本 Storage 设计与 Sink 数据输出契约共同维护；`src/contracts/` 下实际消息格式为代码级依据，不再引用独立 Contracts 设计书作为权威。字段：schema_version、wind_farm_id、device_config_id（完整固定文件身份）、device_id、data_level、sample_time、points（RAW/PROTOCOL 用源 point_id，BUSINESS 用 business_point_id；每项对应 [value,quality]）。不传 device_type、point_table_id、business_point_id、unit、data_type 等可派生字段。场站身份仍独立传输并授权。样本时间 UTC 微秒，拒绝精度截断造成的键碰撞。不得把多个采样时刻合并成一个 Record，也不得拆同一完整设备时刻为多个可能覆盖的 Record。RAW 值使用严格小写偶数长度十六进制线格式，存入原始 bytes；无真实原始载荷不得伪造，未采集/失败与明确 RAW 缺失契约违反由 Contracts 统一裁决。
+Kafka 目标 JSON v3、完整设备记录的规范由本 Storage 设计与 Sink 数据输出契约共同维护；`src/contracts/` 下实际消息格式为代码级依据，不再引用独立 历史独立设计书作为权威。字段：schema_version、wind_farm_id、device_config_id（完整固定文件身份）、device_id、data_level、sample_time、points（RAW/PROTOCOL 用源 point_id，BUSINESS 用 business_point_id；每项对应 [value,quality]）。不传 device_type、point_table_id、business_point_id、unit、data_type 等可派生字段。场站身份仍独立传输并授权。样本时间 UTC 微秒，拒绝精度截断造成的键碰撞。不得把多个采样时刻合并成一个 Record，也不得拆同一完整设备时刻为多个可能覆盖的 Record。RAW 值使用严格小写偶数长度十六进制线格式，存入原始 bytes；无真实原始载荷不得伪造，未采集/失败与明确 RAW 缺失契约违反由 Contracts 统一裁决。
 
 Configuration 通过 `GetServiceRuntimeConfig` 提供当前结构化运行配置；Storage 对历史消息使用可信的历史 PointTable 身份、归档元数据和设备身份解析，禁止以当前配置版本替代历史版本。字段及错误码以本设计第九章和正式 Proto 为准，生成物与调用方必须同步。
 
