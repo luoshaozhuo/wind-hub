@@ -941,6 +941,8 @@ $$
 T_i=T_0+\frac{t_i-t_0}{r}
 $$
 
+<p class="formula-caption">式（3-1）重放时间轴</p>
+
 当多条记录的 $t_i$ 相等时，按文件行顺序稳定发送。$r=0$、负值或非有限值应在启动时拒绝。
 
 <p class="table-caption">表 3-6 UR-02 业务规则</p>
@@ -1293,11 +1295,15 @@ $$
 R_{ok}=\frac{N_{ok}}{W},\qquad W>0
 $$
 
+<p class="formula-caption">式（3-2）有效请求成功比率</p>
+
 若窗口内已完成 RPC 的有效耗时样本升序为 $d_{(1)},\ldots,d_{(n)}$（毫秒），$n>0$，采用 nearest-rank 规则：
 
 $$
 P_{99}=d_{(\lceil 0.99n\rceil)}
 $$
+
+<p class="formula-caption">式（3-3）完成请求耗时 P99</p>
 
 $n=0$ 时 P99 不可用，不返回数值零；超时但底层执行未结束的请求不纳入已完成样本。
 
