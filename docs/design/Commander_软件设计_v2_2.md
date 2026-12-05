@@ -2850,11 +2850,11 @@ sequenceDiagram
 
 
 
-**补充技术不变量（原 §10.5.1）：**
+**补充技术不变量：**
 
 serv_commander、task_commander、task_gateway、inst_device、PointTable/协议写点与安全约束；task_commander.gateway_task_id 必须外键指向 task_gateway.id，Commander、目标 Gateway、设备属于同 Farm。
 
-**补充技术不变量（原 §10.6.1）：**
+**补充技术不变量：**
 
 运行时由 BufferedJournal 保存最新执行状态、已登记的客户端 request_id、服务端 command_id、接收顺序及待落盘增量事件；SQLite 提供已受理身份/指纹/子命令 ID 的可恢复权威登记。T1 ACCEPTED 必须先在异步 SQL 事务 COMMIT 后可对外确认；T2 EXECUTING、T3 终态可先更新内存再批量落盘，但恢复必须对缺失执行证据保守判定 UNKNOWN，不得重发现场写入。
 
@@ -2877,13 +2877,13 @@ SQLite 需持久保存 request_id、可信 caller_id、规范化指纹、command
 
 
 
-**补充技术不变量（原 §10.5.2）：**
+**补充技术不变量：**
 
 任务继承 serv_commander.farm_id。Farm 或 Task 禁用只禁止新增控制；已受理在途命令依命令审计与安全协议进行终态处理或明确 UNKNOWN，不销毁审计状态。必须防止同设备多个控制任务跨 Farm 错路由。
 
 所有外部命令归一化为确定的 request_id/command_id、目标设备、点、业务方向、单位和截止时间；在同一可信 caller_id 域内，使用**相同 request_id 且相同规范化命令内容**重试时幂等返回已受理 command_id 集合，不再次调度现场写入；相同 caller_id/request_id 但内容不同必须冲突拒绝。**每次显式提交新的 request_id**属于独立控制请求，即使载荷相同也必须重新准入、审计并按安全校验后执行。不同 caller_id 使用相同文本 request_id 时相互隔离。网关到 Data Generator 的相同请求 ID 执行链亦须幂等，避免同一请求被重复物理执行。控制权限由受控 Gateway/Fencing 和实际工业业务逻辑保证；排队或租约过期不可放行旧命令。控制效果要求目标设备模型 INPUT 的请求级完成记录与可核对物理反馈。AGC/AVC/PFR/惯量场站策略若由 DCEMS 计算，Commander 不重新实现算法，只保证结果被安全执行。
 
-**补充技术不变量（原 §10.6.2）：**
+**补充技术不变量：**
 
 单个 PersistenceWorker 在主 Event Loop 中定期/定量提取事件快照；对同一 request_id 的全部 T1 ACCEPTED 事件不得在批量大小边界处拆开，须交由 SQLite 唯一 Writer 线程在同一事务内追加；事务成功后才从待落盘队列确认移除；失败保留原 event_id 及事件序列并重试。批次按生成顺序落盘，依靠 event_id 唯一约束和 INSERT OR IGNORE 等幂等策略避免重复追加。
 
@@ -2906,13 +2906,13 @@ SQLite 需持久保存 request_id、可信 caller_id、规范化指纹、command
 
 
 
-**补充技术不变量（原 §10.5.3）：**
+**补充技术不变量：**
 
 任何情况下不得仅凭协议 ACK 直接宣称模型执行 APPLIED；物理反馈超时但执行结果未知，应记 UNKNOWN 并查询最终状态，不能盲目使用新的 request_id 重放非幂等控制。Vendor DCEMS 源码和镜像保持不可变。
 
 确定性失败必须保留协议/设备层明确返回的有限、结构化拒绝码（如 INPUT_REJECTED、PERMISSION_DENIED、EXPIRED），不得统一覆盖为 DEVICE_REJECTED；底层仅给出任意异常文本或没有结构化代码时才使用 DEVICE_REJECTED 作为保守分类。上述错误均不等于模型物理执行成功，UNKNOWN 仍需保留请求身份与不确定性。
 
-**补充技术不变量（原 §10.6.3）：**
+**补充技术不变量：**
 
 默认持久化周期 50 ms、每次目标 500 事件（完整请求不得拆分）、待持久化队列容量默认 100000；max_request_id_bytes 默认 128 字节，accept_commit_timeout_ms 默认 10000 ms。定量默认值属于设计参数，必须在当前 `serv_commander`/RuntimeConfig 中存在并经校验才可装配；静态运行参数变更需重启。完整命令组在全部终结、审计事件确认发布、保留期届满后按既有规则清理。SQLite 不可用期间允许已受理命令继续执行并更新内存；后台重试和运行状态报警，达到内存容量上限后拒绝新准入。
 
@@ -2927,7 +2927,7 @@ SQLite 需持久保存 request_id、可信 caller_id、规范化指纹、command
 
 
 
-**补充技术不变量（原 §10.6.4）：**
+**补充技术不变量：**
 
 重启只根据已经成功写入 SQLite 的受理身份及执行证据恢复。已落盘 EXECUTING 且未终结命令恢复为 UNKNOWN；仅有 ACCEPTED/CONNECTING 的记录不能单凭缺失 EXECUTING 就断言未发送，除非存在能够证明底层 I/O 未启动的持久收敛证据，否则也保守标为 UNKNOWN；**这些恢复结果不是对实际物理执行情况的绝对证明**：若崩溃前内存 T2 与 PLC 写入已发生但未落盘，SQLite 无法获知事实。无论恢复为何状态，禁止自动重新下发旧命令。
 
