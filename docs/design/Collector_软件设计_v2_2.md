@@ -895,6 +895,8 @@ flowchart TD
 
 ### 3.2.6 异常及处理
 
+<p class="table-caption">表 3-30 异常及处理（异常 ID、类型）</p>
+
 | 异常 ID | 类型 | 判定条件 | 处置与业务影响 | 恢复条件 | 用例关联 |
 |---|---|---|---|---|---|
 | COL-UR01-E01 | 依赖或输入 | 设备不可达或身份、协议不匹配 | 标记故障并拒绝该设备有效采样 | 核对连接与点表后重连 | `COL-SC-001-E01` |
@@ -954,6 +956,8 @@ flowchart TD
 任务 ID、设备组、测点组、触发周期和启用状态来自 task_ 与有效运行配置。
 
 ### 3.3.6 异常及处理
+
+<p class="table-caption">表 3-31 异常及处理（异常 ID、类型）</p>
 
 | 异常 ID | 类型 | 判定条件 | 处置与业务影响 | 恢复条件 | 用例关联 |
 |---|---|---|---|---|---|
@@ -1035,6 +1039,8 @@ flowchart TD
 
 ### 3.4.6 异常及处理
 
+<p class="table-caption">表 3-32 异常及处理（异常 ID、类型）</p>
+
 | 异常 ID | 类型 | 判定条件 | 处置与业务影响 | 恢复条件 | 用例关联 |
 |---|---|---|---|---|---|
 | COL-UR03-E01 | 依赖或输入 | 协议质量异常或源时间无效 | 保留 BAD/UNCERTAIN 等质量语义，不假定零是有效数据 | 收到可信新样本 | `COL-SC-003-E01` |
@@ -1112,6 +1118,8 @@ NATS 主题、发布策略、确认期限、背压与 Outbox 容量遵照已生�
 
 ### 3.5.6 异常及处理
 
+<p class="table-caption">表 3-33 异常及处理（异常 ID、类型）</p>
+
 | 异常 ID | 类型 | 判定条件 | 处置与业务影响 | 恢复条件 | 用例关联 |
 |---|---|---|---|---|---|
 | COL-UR04-E01 | 依赖或输入 | NATS 不可达或 ACK 未确认 | 保留可追踪发布状态，不伪报持久成功 | 重新连接并确认 | `COL-SC-003-E01` |
@@ -1186,6 +1194,8 @@ CollectorService 专用 RPC 由第9章定义；公共八项由 Common v1_0 定�
 
 ### 3.6.6 异常及处理
 
+<p class="table-caption">表 3-34 异常及处理（异常 ID、类型）</p>
+
 | 异常 ID | 类型 | 判定条件 | 处置与业务影响 | 恢复条件 | 用例关联 |
 |---|---|---|---|---|---|
 | COL-UR05-E01 | 依赖或输入 | 请求非法或任务不存在 | 明确报错，不触发隐式采集 | 修复请求 | `COL-SC-007-E01` |
@@ -1238,6 +1248,8 @@ flowchart TD
 Configuration 版本、hash、任务和设备闭包为唯一配置来源，Reload 完整校验后安全替换。
 
 ### 3.7.6 异常及处理
+
+<p class="table-caption">表 3-35 异常及处理（异常 ID、类型）</p>
 
 | 异常 ID | 类型 | 判定条件 | 处置与业务影响 | 恢复条件 | 用例关联 |
 |---|---|---|---|---|---|
@@ -1315,6 +1327,8 @@ flowchart TD
 诊断对象、阶段、期限与目标由请求给定；协议探测结果与业务发布结果独立记录。
 
 ### 3.8.6 异常及处理
+
+<p class="table-caption">表 3-36 异常及处理（异常 ID、类型）</p>
 
 | 异常 ID | 类型 | 判定条件 | 处置与业务影响 | 恢复条件 | 用例关联 |
 |---|---|---|---|---|---|
@@ -1402,6 +1416,8 @@ flowchart TD
 指标统计窗口、标签及容量基准按第13章和 Common；没有样本时标记不可得。
 
 ### 3.9.6 异常及处理
+
+<p class="table-caption">表 3-37 异常及处理（异常 ID、类型）</p>
 
 | 异常 ID | 类型 | 判定条件 | 处置与业务影响 | 恢复条件 | 用例关联 |
 |---|---|---|---|---|---|
@@ -1533,12 +1549,16 @@ flowchart LR
 
 以外部业务目标归并四项 UC，既有八个用例的完整活动图和场景输入保留为稳定 SC。一个 UC 可覆盖多个 UR，一项 UR 可由多个 UC 验证，异常和恢复由 SC 分支表达。
 
+<p class="table-caption">表 4-13 归并 UC、保留 SC 及异常覆盖（UC、完整业务目标）</p>
+
 | UC | 完整业务目标 | 来源 UR | 完整 SC |
 |---|---|---|---|
 | `COL-UC-01` | 真实设备连接、采集并发布数据 | UR-01～04 | `COL-SC-001`、`COL-SC-002`、`COL-SC-003` |
 | `COL-UC-02` | 采集任务与配置安全管理 | UR-02、UR-05、UR-06 | `COL-SC-002`、`COL-SC-004`、`COL-SC-007`、`COL-SC-008` |
 | `COL-UC-03` | 诊断数据通路及运行指标 | UR-07、UR-08、UR-05 | `COL-SC-005`、`COL-SC-006`、`COL-SC-007` |
 | `COL-UC-04` | 故障隔离与服务生命周期恢复 | UR-01、UR-02、UR-04 | `COL-SC-001`、`COL-SC-002`、`COL-SC-008` |
+
+<p class="table-caption">表 4-14 归并 UC、保留 SC 及异常覆盖（第三章异常、明确 SC 分支）</p>
 
 | 第三章异常 | 明确 SC 分支 | 可观察验收 |
 |---|---|---|
@@ -2417,6 +2437,8 @@ Collector 的主动 ReadPoints、任务控制与指标诊断沿正式业务 Prot
 
 本节以**现行 Proto 线协议基线**记录所有专用 RPC 及消息字段，字段表示为“编号:类型 字段名”，保留重复、可选及 oneof 语义。当前源码与 Common 八项目标 RPC 的差异另见第三章。下表属于本模块接口规范的字段对照，不再依赖旧 Contracts 设计书；任何目标变更必须另外对照冻结需求裁决。
 
+<p class="table-caption">表 9-4 专用 RPC 消息字段与枚举完整基线（RPC、请求）</p>
+
 | RPC | 请求 | 返回 |
 |---|---|---|
 | `ListDevices` | `ListDevicesRequest` | `ListDevicesResponse` |
@@ -2430,6 +2452,8 @@ Collector 的主动 ReadPoints、任务控制与指标诊断沿正式业务 Prot
 | `StopTask` | `windhub.common.v1.OperationRequest` | `windhub.common.v1.OperationResult` |
 | `GetPublishingStatus` | `GetPublishingStatusRequest` | `GetPublishingStatusResponse` |
 | `InterrogateDevice` | `InterrogateDeviceRequest` | `InterrogateDeviceResponse` |
+
+<p class="table-caption">表 9-5 专用 RPC 消息字段与枚举完整基线（消息、字段号、类型及名称）</p>
 
 | 消息 | 字段号、类型及名称 |
 |---|---|
@@ -2454,11 +2478,15 @@ Collector 的主动 ReadPoints、任务控制与指标诊断沿正式业务 Prot
 | `InterrogateDeviceRequest` | `1: string device_id`；`3: uint32 timeout_ms` |
 | `InterrogateDeviceResponse` | `1: string status`；`3: repeated string missing_point_ids`；`5: string error_message` |
 
+<p class="table-caption">表 9-6 专用 RPC 消息字段与枚举完整基线（枚举、数值映射）</p>
+
 | 枚举 | 数值映射 |
 |---|---|
 
 
 ## 9.9 采集与采样发布接口的业务语义
+
+<p class="table-caption">表 9-7 采集与采样发布接口的业务语义（字段及接口、类型与单位）</p>
 
 | 字段及接口 | 类型与单位 | 有效域及来源 | 错误、副作用与验收 |
 |---|---|---|---|
