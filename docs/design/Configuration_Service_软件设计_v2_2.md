@@ -792,7 +792,7 @@ flowchart TD
 
 ### 3.2.3 业务规则
 
-健康只按真实 DB 及 gRPC 能力判定；不得因进程存在而宣称 READY。UR-01 的 gRPC 服务需求统一包含 `CommonService` 八项接口及 ConfigurationService 专属 RPC，其中 `GetConfig` 返回最后成功加载的本服务引导配置（类型化载荷及版本摘要），不得将 SQLite 业务源表或候选修改冒充为本服务生效配置。`ReloadConfig` 对本服务不执行热加载：必须以 Common 规定的明确不支持语义拒绝，并在 `GetCapabilities` 中如实反映。Configuration 不广播业务配置变化，也不负责 Reload 下游模块。
+健康只按真实 DB 及 gRPC 能力判定；不得因进程存在而宣称 READY。UR-01 的 gRPC 服务需求统一包含 `CommonService` 八项接口（`GetServiceInfo`、`GetServiceStatus`、`GetCapabilities`、`GetMetrics`、`GetEvents`、`Diagnose`、`GetConfig`、`ReloadConfig`）及 ConfigurationService 专属 RPC，其中 `GetConfig` 返回最后成功加载的本服务引导配置（类型化载荷及版本摘要），不得将 SQLite 业务源表或候选修改冒充为本服务生效配置。`ReloadConfig` 对本服务不执行热加载：必须以 Common 规定的明确不支持语义拒绝，并在 `GetCapabilities` 中如实反映。Configuration 不广播业务配置变化，也不负责 Reload 下游模块。
 
 ### 3.2.4 关键约束
 
