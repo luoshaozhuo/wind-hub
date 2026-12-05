@@ -804,6 +804,8 @@ flowchart TD
 
 ### 3.2.6 异常及处理
 
+<p class="table-caption">表 3-6 异常及处理（异常 ID、类型）</p>
+
 | 异常 ID | 类型 | 触发条件 | 处置及业务影响 | 恢复条件 | 用例关联 |
 |---|---|---|---|---|---|
 | CFG-UR01-E01 | 启动与依赖 | 数据库不可用或完整性失败 | 不得 READY，报告实际原因 | 数据库修复后重启 | `CFG-SC-01-E01` |
@@ -849,6 +851,8 @@ GetServiceRuntimeConfig 一次读取完整有效配置闭包；只读 View 不�
 service_type、service_id、View 过滤及分页均为请求参数，不是持久参数；revision/hash 为同一事务输出，不用于历史版本选择。
 
 ### 3.3.6 异常及处理
+
+<p class="table-caption">表 3-7 异常及处理（异常 ID、类型）</p>
 
 | 异常 ID | 类型 | 触发条件 | 处置及业务影响 | 恢复条件 | 用例关联 |
 |---|---|---|---|---|---|
@@ -896,6 +900,8 @@ expected_revision、资源类型、Create/Update/Delete/SetEnabled 为请求数�
 
 ### 3.4.6 异常及处理
 
+<p class="table-caption">表 3-8 异常及处理（异常 ID、类型）</p>
+
 | 异常 ID | 类型 | 触发条件 | 处置及业务影响 | 恢复条件 | 用例关联 |
 |---|---|---|---|---|---|
 | CFG-UR03-E01 | 并发冲突 | expected_revision 与当前修订不一致 | 拒绝整笔事务，数据库和修订号不变 | 读取新修订后重新提交 | `CFG-SC-03-E01` |
@@ -942,6 +948,8 @@ flowchart TD
 
 ### 3.5.6 异常及处理
 
+<p class="table-caption">表 3-9 异常及处理（异常 ID、类型）</p>
+
 | 异常 ID | 类型 | 触发条件 | 处置及业务影响 | 恢复条件 | 用例关联 |
 |---|---|---|---|---|---|
 | CFG-UR04-E01 | 数据库版本 | 版本缺失、多行或不兼容 | 不 READY，不自动迁移 | 使用合法当前 Schema | `CFG-SC-04-E01` |
@@ -964,6 +972,8 @@ flowchart TD
 ## 3.7 分类需求与双向追溯
 
 本节从 UR-01～UR-04 提炼，不增设新的业务功能。技术机制在第 9～15 章唯一规范，相关量化指标没有正式目标时按总体设计 v2_3 第 7.5 节进行有界能力探索。
+
+<p class="table-caption">表 3-10 分类需求与双向追溯（分类、ID）</p>
 
 | 分类 | ID | 需求及可观察判据 | 源 UR |
 |---|---|---|---|
@@ -1179,6 +1189,8 @@ Configuration 是独立 Docker/Compose Project 的服务，**不由 CLI 启动�
 
 公共接口以冻结的《Common_接口设计_v1_0.md》为唯一规范，旧 Contracts 设计文档不再是规范性来源。本模块专用接口由本章定义，不在此重新复制公共消息字段或枚举。
 
+<p class="table-caption">表 9-3 公共接口的实际实现与归属（Common RPC、Configuration 的职责与适用性）</p>
+
 | Common RPC | Configuration 的职责与适用性 |
 |---|---|
 | `GetServiceInfo` | 返回实际服务身份、进程角色和启动信息 |
@@ -1244,6 +1256,8 @@ Configuration **不注册** `ServiceConfigControl.ReloadConfig`，自身没有�
 
 以下逐字段记录工作分支现行 `src/contracts/configuration.proto` 的线协议基线，采用“字段号:类型 字段名”的形式；`repeated`、`optional`、`oneof` 保持原线协议语义。**字段未在本轮修改 Proto，且现行线协议不自动覆盖冻结的目标设计。** 本表替代对旧 Contracts 独立设计书中这些消息结构的依赖。
 
+<p class="table-caption">表 9-4 现行专用 Proto 字段与目标差异（线协议基线）（消息名、现行字段号、类型及标识）</p>
+
 | 消息名 | 现行字段号、类型及标识 |
 |---|---|
 | `GetServiceRuntimeConfigRequest` | `1: ServiceType service_type`；`2: string service_id` |
@@ -1289,6 +1303,8 @@ Configuration **不注册** `ServiceConfigControl.ReloadConfig`，自身没有�
 | `DatabaseFileHeader` | `1: uint64 total_size_bytes`；`2: string sha256_hex`；`3: string schema_version` |
 | `DatabaseChunk` | `1: DatabaseFileHeader header (oneof content)`；`2: bytes data (oneof content)` |
 | `DatabaseRestoreResult` | `1: bool restored`；`2: string schema_version`；`3: string message` |
+
+<p class="table-caption">表 9-5 现行专用 Proto 字段与目标差异（线协议基线）（枚举名、现行数值映射）</p>
 
 | 枚举名 | 现行数值映射 |
 |---|---|
