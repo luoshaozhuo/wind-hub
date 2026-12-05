@@ -271,6 +271,7 @@ pre code {
   - 9.6 同目标捕获顺序与并行执行边界（规范性）
   - 9.7 冻结基础契约核对（规范性）
   - 9.8 现行代码与目标契约差异
+  - 9.9 专用 RPC 消息字段与枚举完整基线
 - 10. 核心技术与数据契约
   - 10.1 单一字段权威
   - 10.2 写入事件及映射语义
@@ -1922,6 +1923,48 @@ Gateway 在 `capture()` 将事件放入全局有界队列后，以该队列的**
 Gateway 提供 ReadVariables/UpdateVariables、ClaimTargets 等受控变量接口和工业执行/查询接口，按实际正式 Proto 保持角色分离；管理 Info/Status 与业务操作 gRPC 通过可信 bridge，不对外暴露通用配置 CRUD。
 
 通用 RPC 严格遵循 Contracts：Common.GetServiceInfo、GetServiceStatus、GetCapabilities、GetMetrics、GetEvents、Diagnose，以及单独的 ServiceConfigControl.ReloadConfig；这两个 gRPC Service 与 Configuration 的查询/CRUD 入口相互独立，避免把资源配置维护放入业务协议。
+
+## 9.9 专用 RPC 消息字段与枚举完整基线
+
+本节记录现行 `src/contracts/industrial_gateway.proto` 全量字段号、类型及枚举取值，保留 repeated、optional、oneof 语义；以模块设计持有专用接口的规范性归属。**现行字段基线不表示 Common 八项目标已在源码中实现**，目标变更须另行完成调用方及测试校验。
+
+| RPC | 请求 | 返回 |
+|---|---|---|
+| `ListGateways` | `ListGatewaysRequest` | `ListGatewaysResponse` |
+| `GetGateway` | `windhub.common.v1.ObjectId` | `GetGatewayResponse` |
+| `StartGateway` | `windhub.common.v1.OperationRequest` | `windhub.common.v1.OperationResult` |
+| `StopGateway` | `windhub.common.v1.OperationRequest` | `windhub.common.v1.OperationResult` |
+| `ListVariables` | `ListVariablesRequest` | `ListVariablesResponse` |
+| `ReadVariables` | `ReadVariablesRequest` | `ReadVariablesResponse` |
+| `UpdateVariables` | `UpdateVariablesRequest` | `UpdateVariablesResponse` |
+| `ClaimTargets` | `ClaimTargetsRequest` | `ClaimTargetsResponse` |
+| `ExecuteSimulationCommand` | `SimulationCommandRequest` | `SimulationCommandResponse` |
+| `GetSimulationExecutionResult` | `SimulationExecutionQuery` | `SimulationCommandResponse` |
+
+| 消息 | 字段编号、类型与名称 |
+|---|---|
+| `ListGatewaysRequest` | `1: string filter` |
+| `Gateway` | `1: string gateway_id`；`4: string desired_state`；`7: string last_error` |
+| `ListGatewaysResponse` | `1: repeated Gateway gateways` |
+| `GetGatewayResponse` |  |
+| `ListVariablesRequest` | `1: string gateway_id`；`4: string page_token` |
+| `Variable` | `1: string variable_id`；`4: bool readable`；`6: repeated windhub.common.v1.AddressField address` |
+| `ListVariablesResponse` | `1: repeated Variable variables` |
+| `ReadVariablesRequest` | `1: string gateway_id` |
+| `ReadVariablesResponse` | `1: string gateway_id` |
+| `VariableUpdate` | `1: string variable_id`；`2: windhub.common.v1.ScalarValue value` |
+| `UpdateVariablesRequest` | `1: string gateway_id`；`2: repeated VariableUpdate values`；`3: string lease_token` |
+| `ClaimTargetsRequest` | `1: string gateway_id`；`2: string owner_id`；`3: repeated string variable_ids`；`4: string action`；`5: string lease_token`；`6: uint32 lease_ms` |
+| `ClaimTargetsResponse` | `1: bool accepted`；`2: string lease_token`；`3: string error_code`；`4: string message` |
+| `VariableUpdateResult` | `1: string variable_id`；`2: bool success`；`3: string error_code`；`4: string message` |
+| `UpdateVariablesResponse` | `1: repeated VariableUpdateResult results` |
+| `SimulationCommandRequest` | `1: string gateway_id`；`2: string device_id`；`3: string point_id`；`4: windhub.common.v1.ScalarValue value`；`5: string request_id`；`6: string expected_revision`；`7: google.protobuf.Timestamp expires_at` |
+| `SimulationCommandResponse` | `1: string request_id`；`2: bool accepted`；`3: string execution_id`；`4: string state`；`5: string error_code`；`6: string message`；`7: uint64 effective_step` |
+| `SimulationExecutionQuery` | `1: string gateway_id`；`2: string request_id` |
+
+| 枚举 | 数值映射 |
+|---|---|
+
 
 # 10. 核心技术与数据契约
 
