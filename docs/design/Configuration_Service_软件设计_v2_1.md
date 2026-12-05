@@ -736,6 +736,9 @@ Mermaid 初始化配置与图题、LaTeX 定界符、CSS 样式均遵守第一�
 
 # 3. 软件需求
 
+
+**目标设计与现行源码差异（待后续编码收敛）：**冻结《Common_接口设计_v1_0.md》规定公共八项 RPC；当前 `src/contracts/common.proto` 只有六项，`src/contracts/service_config_control.proto` 仍独立定义 `ServiceConfigControl.ReloadConfig`。本文中标注“现行 Proto”“现行接口”的旧六项/独立 Reload 叙述，仅描述当前源码事实，不具有覆盖冻结目标设计的效力。专用接口必须以各自模块设计为规范来源，`src/contracts/` 作为线协议源码后续同步；本轮不修改生产代码或 Proto。
+
 ## 3.1 职责与分类需求
 
 Configuration Service 是结构化 SQLite 配置数据的唯一持久权威，**独立于 CLI 启动、停止和重启**。自身以独立 YAML 引导：检查 SQLite 文件及 `meta_db_version` 的唯一版本记录 `1.0.0`，完成完整性校验、必要的初始建库与自身参数同步，进入 READY 后服务其他模块。其生命周期不得受 CLI 控制。CLI 仅以 gRPC 访问已运行的 Configuration。
@@ -1042,6 +1045,7 @@ flowchart LR
 ## 5.2 Configuration 当前配置数据流
 
 ```mermaid
+%%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart LR
     CLI["CLI 管理客户端"] -->|"UpdateResources / View 查询"| CFG["Configuration Service"]
     CFG -->|"事务、版本与外键检查"| DB[("SQLite 当前配置库")]
@@ -1060,6 +1064,7 @@ flowchart LR
 ## 6.2 数据库恢复与业务生效边界
 
 ```mermaid
+%%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart TD
     A["接收数据库文件"] --> B{"大小、哈希、Schema、FK 与完整性校验通过？"}
     B -->|否| X["拒绝，保留原库"]
