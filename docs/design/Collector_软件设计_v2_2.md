@@ -2514,6 +2514,26 @@ Collector 的主动 ReadPoints、任务控制与指标诊断沿正式业务 Prot
 
 
 
+
+**归并的技术约束（原 §10.7.2）：**
+
+任务根据所属 serv_collector.farm_id 继承 Farm；每个设备必须同 Farm，点表/协议类型与原生值一致。有效许可为 Farm∧Service∧Task。禁用 Task 停止产生新采样；已进入 JetStream 的可靠消息不受禁用动作删除。
+
+采样周期来自 task_collector；按配置测点周期批读，协议客户端允许安全合并连续读但不得跨越非法地址/功能码。设备返回的时间标记与采集时刻分开；只有协议确有源时标才能写 source_time，不能用接收时间伪造设备源时间。RAW/PROTOCOL/BUSINESS 应是可区分的数据等级；协议点与业务点采用当前点表映射，保留质量 GOOD/BAD/UNCERTAIN/NOT_COLLECTED 与缺失项。重复采样/同值不凭值相等而去重。
+
+
+**归并的技术约束（原 §10.8.1）：**
+
+<p class="table-caption">表 10-2 现行约束：工业采样与发布的详细约束：调度模式</p>
+
+| 模式 | 触发 | 批次边界 | 使用边界 |
+|---|---|---|---|
+| POLL | Task 指定固定周期，主动批量读取 | 每个采集时隙形成一个来源事件 | fixed-rate、不重入、超期跳过 |
+| SUBSCRIBE | ADS 原生 PLC 通知回调 | 原生通知事件/块 | cyclic/on_change；on_change 不虚构固定周期 |
+| LISTEN | IEC104 主动上送 | 每个原生回调事件 | 仅按实际事件，不伪造未出现的样本 |
+
+以 100 ms 周期为例，每个实际完成的时隙都及时提交源批，而不是等待整秒凑满再发送。固定周期描述采集和发布提交节拍，不承诺 Broker/Sink 同周期确认。I/O 超时需要计数跳过时隙并确保旧调用安全结束后才能释放和重建连接。
+
 ## 10.2 设备恢复与任务意图
 
 `task_collector.enabled` 定义唯一由 Configuration 持久化期望状态。Collector 将其加载为内存 Task 期望并管理实际 `RUNNING/STOPPED/FAULTED/ISOLATED` 等状态。手动 START/STOP 先经过 Configuration 原子更新、再安全应用；Watchdog 只根据当前已加载的内存任务意图恢复设备，不能独立写 SQLite。发生同步阻塞 I/O 超时必须继续跟踪到底层安全结束或可信隔离后才能释放和重建连接。
@@ -2544,6 +2564,25 @@ Collector Task Instance 用 `group` 选择 Device Instance 中属于该组的设
 
 
 
+
+**归并的技术约束（原 §10.7.1）：**
+
+serv_collector、task_collector、inst_device、dev_model、pt_table/pt_member/pt_point、inst_broker 及相关设备协议扩展 View；NATS Broker 为共享 inst_broker 记录，不在每个任务内保存一套连接配置。
+
+
+**归并的技术约束（原 §10.8.2）：**
+
+每设备一个可靠历史采样计划，保证点组覆盖、所有权、周期、协议能力和消息大小限制互相一致。一个设备采样时隙先固定采样时间与采集时生效的设备/点映射结构身份，再完成允许的各协议块读取；多次读取不能称为物理同时测量。完成值和未读/读取失败必须区别，无法读取点按明确的 NULL/Quality 规则提供，不从后来的采样周期补凑一条旧完整行。同一设备同一采样时隙不得由多个 Task 生成部分重叠历史记录。
+
+超限不得拆分一个历史同步采样事件后仍冒充完整设备宽表行；应报告配置不可满足或明确拒绝该计划。迟到回调不能追加到已封闭时隙。Realtime 原生订阅事件可按稳定规则发送子批，但不跨不相关源事件合并，也不要求每个模型步均被采到。
+
+
+**归并的技术约束（原 §10.8.3）：**
+
+采集层从 RuntimePoint 的 `raw_dtype` 向 ADS/Modbus Core 协议 Point 传递原生 `data_type`，协议地址扩展由 `protocol_address_fields` 提供；禁止从业务 dtype 猜测源协议类型。采集层保留协议原始标量和采集来源时间，不在 Collector 预先应用 PointTable 工程 scale/offset 及 BusinessPoint 单位转换。业务转换属于后续拥有映射语义的模块，保证 RAW/PROTOCOL/BUSINESS 阶段清晰。采样返回的 sample_timestamp 与本次 queried_at 区分，单点失败不能错配其余点；不存在或不可读取点不能填成成功值。
+
+ReadPoints 是一次性主动现场读取，不创建后台 Task、不发布附加 NATS 消息；InterrogateDevice 的 IEC104 总召结果必须分别表述命令受理、实际收到的点和未返回点，不能把超时冒充总召完成。
+
 ## 10.4 NATS 投递及可靠性边界
 
 当前正式来源载荷为同步 SampleBatch v4，v3 仅是迁移前历史基线。历史 Schema v2 仅是迁移审计，不可据此重新构造当前消息；`config_revision_id` 不进入 SampleBatch。采集计划依据 Configuration 中 `serv_collector`、`task_collector`、`inst_device` 与 `pt_*` 的有效关联数据，所有历史 PointTable 身份不可从“当前最新”推断。
@@ -2559,6 +2598,16 @@ Realtime NATS Publish 返回仅表示本机提交；Reliable 以 JetStream PubAc
 **附加约束（原 §10.8.4，归入本专题）：**
 
 
+
+
+**归并的技术约束（原 §10.7.3）：**
+
+可靠发布 ACK 必须来自 JetStream 明确接收结果；Realtime 非可靠最新值不等同历史全量。NATS 不可用时记录业务 DEGRADED/FAILED 及重试边界，不在内存中无限积压。
+
+
+**归并的技术约束（原 §10.8.4）：**
+
+NATS Core publish 本地成功只代表客户端已受理发送，JetStream PubAck 代表 Broker 确认，不代表 Sink 已接收或 TDengine 已持久化。发布超时可能是已发送但未确认，单列 unconfirmed，不能同时算作确定失败和确定丢失。采集队列、最新值缓存、指标窗口和异常事件均有界；NATS 失效时通过业务状态和背压准确报告，不无限缓冲或伪造历史。
 
 ## 10.5 指标时间和历史职责
 
