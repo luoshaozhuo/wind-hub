@@ -1093,7 +1093,7 @@ flowchart TD
 
 **R03-02 共享资源所有权。** 共享 Sink 以稳定身份键管理引用；最后一个 Delivery 引用释放且 I/O 已安全收敛后才可关闭目标连接；正在进行的操作不能因上层取消失去所有权。
 
-`DeliveryPoint` 是 Application 的业务值对象，不包含 Kafka/Redis 的目标协议 JSON 字段构造和序列化。目标 Kafka JSON v3 与 Redis Value 由各自 Outbound Adapter 实现，Kafka 遵循 Contracts §11.9，Redis 遵循自身契约及 Golden Data 验收，不要求新格式字节等同旧格式；Reliable 与 Realtime 的序列化均不得回流到 Domain/Application。
+`DeliveryPoint` 是 Application 的业务值对象，不包含 Kafka/Redis 的目标协议 JSON 字段构造和序列化。目标 Kafka JSON v3 与 Redis Value 由各自 Outbound Adapter 实现，Kafka 遵循 本模块第 9 章的 Kafka JSON v3 契约，Redis 遵循自身契约及 Golden Data 验收，不要求新格式字节等同旧格式；Reliable 与 Realtime 的序列化均不得回流到 Domain/Application。
 
 **物理目标隔离竞态。** 物理目标隔离状态必须在等待全局/目标额度后、开始原生写入之前重新核对；目标在等待期间变为 unsafe 时不得提交原生 I/O。关闭 Adapter 为异步过程，关闭期间或关闭完成前若发生未决 I/O 取消，必须保留物理隔离与引用占有，不能删除池条目或重建目标绕过 fencing。
 
@@ -2859,7 +2859,7 @@ Collector 的一次采样周期、原生回调或主动上送分别形成一次�
 
 
 
-**补充处理不变量（已从原 §10.11.1 归入本专题）：**
+**补充处理不变量：**
 
 输入采用正式 Contracts 定义的 SampleBatch，严格按 Service 配置限制批大小、设备身份和质量字段。默认500点、1 MiB；接收上限由 Service 显式传入 decode，发布上限不得超过 Sink 与 NATS Server 上限。批身份包含固定 device_config_id、场站、Collector、Task、设备、mode、batch_id；统一 sample_time，TTL 位于 Realtime 批次，逐点身份与真实载荷保留。历史批缺应有可读点为契约违反，不进入 Kafka 正常编码。
 
@@ -2913,11 +2913,11 @@ flowchart LR
 
 
 
-**补充处理不变量（已从原 §10.10.1 归入本专题）：**
+**补充处理不变量：**
 
 serv_sink、task_delivery、其 collector_id/sink_id/target_id 引用、inst_sink 及 inst_sink_ext_gateway/redis/kafka/modbus、inst_broker、相关 PointTable。历史禁用 Delivery 保持 disabled；不创建 task_sink。
 
-**补充处理不变量（已从原 §10.10.2 归入本专题）：**
+**补充处理不变量：**
 
 task_delivery 指向 Collector、Sink 和 inst_sink。执行前校验执行 Sink 与源 Collector 同 Farm、输出 TargetType 与扩展表一致、Delivery enabled 及 Service/Farm enabled。禁用 Farm/Task 停止新派发任务，但已经受理的可靠消息仍必须安全 ACK/DLQ，不可直接丢弃。
 
@@ -2925,7 +2925,7 @@ Realtime 按最新值覆盖语义处理，允许在明确窗口内丢弃过期�
 
 同一 DeviceGroup 中允许多个 G1 输出目标各映射不同设备/点。目标 Writer 对未配置的源点执行**显式过滤**，不将其计为目标写入失败；已配置点的类型转换错误、部分失败、RPC 未确认及旧 Lease 未结算仍必须保留失败/UNKNOWN 语义。Gateway gRPC 目标重启或 DNS 地址变化后，在旧目标租约过期且原生写入安全结算的前提下，可以重新建通道并获取新的 Lease；不得盲目重发旧控制或将未知写入改报成功。
 
-**补充处理不变量（已从原 §10.11.2 归入本专题）：**
+**补充处理不变量：**
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -2979,7 +2979,7 @@ flowchart TD
 
 
 
-**补充处理不变量（已从原 §10.11.3 归入本专题）：**
+**补充处理不变量：**
 
 每 Delivery 每个 `(device_id,point_id)` 只缓存一份最新有效值，保留采样时间、质量、TTL 与上次**可信写入成功**的基准。相同点新值覆盖未派发旧值；新键超 `max_pending_points` 时拒绝并计数，禁止无界历史队列。时序相等以 `sample_id` 去重，过期或超时钟偏差值不派发。
 
@@ -3082,11 +3082,11 @@ sequenceDiagram
 
 
 
-**补充处理不变量（已从原 §10.10.3 归入本专题）：**
+**补充处理不变量：**
 
 必须保证受理可靠消息的终态可观察，不因 Config Restore/Reload/容器 SIGTERM 丢弃尚需 ACK/DLQ 的责任。Sink Gateway 输出任务和工业源 Task 变量空间隔离，避免输出回环到 Collector。
 
-**补充处理不变量（已从原 §10.11.4 归入本专题）：**
+**补充处理不变量：**
 
 **独立 Consumer 结算示例：**同一源批在 Durable A 已目标确认、在 Durable B 仍 UNKNOWN 时，A 可以 ACK 而 B 不得 ACK。A 的 ACK 不消除 B 的未决责任；B 的重投不应让 A 重新处理已确认消息。测试按 Durable 分别记录 `ack_sync`、NAK、DLQ、重复处理与 backlog，不以跨 Delivery 的单一 ACK 计数评判结果。
 
@@ -3102,7 +3102,7 @@ sequenceDiagram
 | 多个 Delivery 匹配 | 各 Delivery 所属 Durable 独立结算；当前 Durable 的全部匹配点终结即可 ACK，不等待其他 Durable |
 | 任一目标 UNKNOWN、未确认、处理中或 DLQ 无确认 | 不 ACK，保留源消息责任 |
 
-**补充处理不变量（已从原 §10.11.5 归入本专题）：**
+**补充处理不变量：**
 
 **一个 Delivery Durable 中的一条 JetStream 消息是一份独立 ACK 责任**，目标拆批不改变该边界。所有匹配点明确目标成功，或取得逐点持久 DLQ 责任转移证据，才允许 `ack_sync`；`InProgress` 仅续约。
 
@@ -3116,7 +3116,7 @@ sequenceDiagram
 | 临时失败/限流/目标不可达 | Broker 退避重投，不按次数自动永久转移 | 否 |
 | 部分成功、UNKNOWN、取消、STOP | 保护未终局 I/O，续约或暂停消费 | 否 |
 
-**补充处理不变量（已从原 §10.11.6 归入本专题）：**
+**补充处理不变量：**
 
 ```mermaid
 %%{init: {"sequence": {"useMaxWidth": true}}}%%
@@ -3147,7 +3147,7 @@ sequenceDiagram
 
 <p class="figure-caption">图 10-10 目标确认到源批 ACK</p>
 
-**补充处理不变量（已从原 §10.11.7 归入本专题）：**
+**补充处理不变量：**
 
 <p class="table-caption">表 10-16 现行约束：交付可靠性与并发细节：下游重复处理契约</p>
 
@@ -3160,7 +3160,7 @@ sequenceDiagram
 
 ## 10.7 Kafka 高吞吐批量交付
 
-目标 Kafka JSON v3 见 Contracts §11.9，一设备同步采样事件、一等级、一条完整 Record。解析 device_config_id + device_id 固定历史闭包，按 Delivery 做 RAW/PROTOCOL/BUSINESS 处理并保持源点及质量；合法非空源值缺真实 RAW 或批准业务闭包时不作正常目标确认；永久无效按持久 DLQ 证据规则结算，暂不可用则重试。删除逐点 Kafka 编码。
+目标 Kafka JSON v3 见 本模块第 9 章的 Kafka JSON v3 契约，一设备同步采样事件、一等级、一条完整 Record。解析 device_config_id + device_id 固定历史闭包，按 Delivery 做 RAW/PROTOCOL/BUSINESS 处理并保持源点及质量；合法非空源值缺真实 RAW 或批准业务闭包时不作正常目标确认；永久无效按持久 DLQ 证据规则结算，暂不可用则重试。删除逐点 Kafka 编码。
 
 ### 10.7.1 设备批编码
 
@@ -3172,15 +3172,15 @@ sequenceDiagram
 
 
 
-**补充处理不变量（已从原 §10.11.8 归入本专题）：**
+**补充处理不变量：**
 
 历史 Kafka 记录遵循正式 Sink/Storage 数据契约，一设备同步采样事件、一等级、一条完整 Record。解析 device_config_id + device_id 固定的采样时设备/点映射结构身份，按 Delivery 做 RAW/PROTOCOL/BUSINESS 处理并保持源点及质量；合法非空源值缺真实 RAW 或批准业务闭包时不作正常目标确认；永久无效按持久 DLQ 证据规则结算，暂不可用则重试。删除逐点 Kafka 编码。
 
-**补充处理不变量（已从原 §10.11.9 归入本专题）：**
+**补充处理不变量：**
 
 一次编码完整设备，统一采样时间；源点 value/quality 二元组，未采集 NULL/0，不拆部分行。检查 Record 大小及 producer/broker/topic/consumer 上限，超限拒绝。实时 TTL 与其他目标遵守各自契约。
 
-**补充处理不变量（已从原 §10.11.10 归入本专题）：**
+**补充处理不变量：**
 
 同 Producer、Topic、Partition 有界合并完整 Record，保留 Key/bytes；非空 Builder 容纳不了下一 Record 时提交后重试该 Record，空 Builder 仍装不下则拒绝。原始请求及局部索引、Future 与源 JetStream ACK 独立结算；真实 broker ACK 才确认。设备 stripe 持有到真实终局；取消/超时/STOP/Reload 不提前释放未结束 I/O。acks=all、enable_idempotence=true；不承诺跨系统 exactly-once。Key 为场站:设备，同 Topic 分区算法/数稳定，不同设备并行。记录 points、device records、builder、broker confirms，以 30 台×500 点×10 Hz 作为业务负载探索工况，记录实际吞吐、积压和资源瓶颈；单实例是否达到该工况须由实测裁决，不预先宣称目标已达成。
 
@@ -3217,7 +3217,7 @@ flowchart TB
 
 
 
-**补充处理不变量（已从原 §10.11.11 归入本专题）：**
+**补充处理不变量：**
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -3332,7 +3332,7 @@ Reload 不得提前确认 Kafka/NATS 可靠消息、清除未交付队列、错�
 
 **并发能力契约**：每个 Delivery 默认仅允许一个在途操作；共享 Sink 可以允许不同 Delivery 并发，但须满足 Adapter 的 `supports_concurrent_write`、`max_safe_inflight`、Sink 配置上限、进程上限和目标顺序约束的交集。未声明安全并发的 Adapter 上限固定为 1。跨进程共享目标资源时，不能把两个进程的本地计数误认为全局协调；需要独立连接/端口/客户端配额或明示无法提供严格隔离的部署限制。
 
-**输出批次契约**：上游 NATS 使用同步设备级 SampleBatch。Reliable Kafka 保留源设备采样事件边界，一设备/时刻/等级一条完整 Record，禁止按点数或字节拆分同一历史行；缺省未采集点填 NULL/0。Realtime Redis/Modbus/Gateway 仍按各自 Delivery 最新值、TTL、地址映射及确认规则组织调度批，不能将实时合并缓存冒充历史完整采样事件。所有目标记录真实 I/O 和确认次数，Kafka 见 Contracts §11.9。
+**输出批次契约**：上游 NATS 使用同步设备级 SampleBatch。Reliable Kafka 保留源设备采样事件边界，一设备/时刻/等级一条完整 Record，禁止按点数或字节拆分同一历史行；缺省未采集点填 NULL/0。Realtime Redis/Modbus/Gateway 仍按各自 Delivery 最新值、TTL、地址映射及确认规则组织调度批，不能将实时合并缓存冒充历史完整采样事件。所有目标记录真实 I/O 和确认次数，Kafka 见 本模块第 9 章的 Kafka JSON v3 契约。
 
 **重复策略**：Kafka Reliable 按 `output.business_duplicate_policy` 验证；`require_dedup` 必须提供可核验的去重方，`allow_at_least_once` 明确不承诺去重。Redis、Modbus TCP Server 与 Gateway 首版模板均须 `reliable: false`，Kafka 首版模板须 `realtime: false`；违反通道矩阵的候选配置直接拒绝。Modbus 业务成功边界只到内存镜像。
 
@@ -3341,7 +3341,7 @@ Reload 不得提前确认 Kafka/NATS 可靠消息、清除未交付队列、错�
 目标可靠 Kafka 输出采用设备级 JSON v3，通过固定 device_config_id 解析历史点表，先转换等级再完整批次编码。
 
 1. **Redis**：业务 Key 由 `namespace:wind_farm_id:collector_id:device_id:point_id` 组成，禁止使用 `sample_id` 作为 Key 的一部分。Value 为 UTF-8 JSON 对象，固定包含 `sample_id`、`value`、`quality`、`sample_time`、`publish_time`、`collector_id`、`device_id`、`point_id`、`wind_farm_id`；时间统一为 UTC ISO 8601，数值与布尔使用原始 JSON 类型，`null` 不改写为数字零。单个 Adapter 批次的成功要求所有属于该批的 Key 更新均获得可信确认；部分成功不得宣称整批已成功，已成功测点的确认按具体操作记录。
-2. **Kafka**：目标 Topic 由模板配置，Key 为 wind_farm_id:device_id，Value 为 Contracts §11.9 完整设备级 JSON v3；真实 broker 确认与源 ACK 分离。
+2. **Kafka**：目标 Topic 由模板配置，Key 为 wind_farm_id:device_id，Value 为 本模块第 9 章的 Kafka JSON v3 契约 完整设备级 JSON v3；真实 broker 确认与源 ACK 分离。
 3. **Modbus TCP Server**：同一 `unit_id` 的点映射按 `(wind_farm_id, collector_id, device_id, point_id)` 字典序固定排序，序号从 0 开始。第 $i$ 个点的浮点值起始 Holding Register 为 `register_start` 加 $2i$，质量寄存器为 `quality_register_start` 加 $i$。寄存器地址为零基偏移，编码固定为 IEEE-754 binary32，高字在前且每字节高字节在前。质量码 `good=0`、`bad=1`、`uncertain=2`。每个配置代内映射固定；映射变更需先完成旧版本的安全切换。对 `null` 或不可编码为有限 `float32` 的值，拒绝该点更新并记录明确错误，不将其改写为 0；不影响同批其他有效点的编码结果。读取端必须通过同一版本的点位映射清单解释寄存器，不能仅凭点值自行恢复身份。
 4. **Industrial Gateway**：按 `gateway_id` 批量调用 `ClaimTargets` 和 `UpdateVariables`，仅在有效租约和逐项结果 `success` 下确认对应点；请求级超时视为 UNKNOWN。Gateway 的变量 ID 与共享点表精确映射，不重复生成设备/点表定义；该 RPC 只更新 Gateway 变量存储，绝不提交 Commander。源批时间、质量、`sample_id` 不属于现有 Gateway UpdateVariables wire 字段，不得宣称 Gateway 原样持久保存这些元数据。
 5. **批次与计数**：一个调度批次可以拆成多个网络 I/O 操作；`failed_total` 按真实明确失败 I/O 尝试计数。`delivered_total` 按获得明确成功确认的逻辑样本交付计数，同批 500 条样本均已确认时增量为 500，而不是 1；仅当各样本明确完成时分别计入。批次大小、样本数和 I/O 尝试数须分别在测试中核验，不互相代替。
@@ -3794,7 +3794,7 @@ System 测试以真实进程与真实消息基础设施运行，受控测试目�
 
 | 标识 | 层级 Marker | 验收要求 | 与基线比较 |
 |---|---|---|---|
-| B3-01 | unit、contract | 独立 JSON v3 设备批夹具；公共字段一次、测点 value/quality、同步时间、NULL、RAW、Unicode、浮点/大整数及类型边界；拒绝旧线格式、未知设备/点/重复键、超限 | Contracts §11.9 独立编码参考夹具 |
+| B3-01 | unit、contract | 独立 JSON v3 设备批夹具；公共字段一次、测点 value/quality、同步时间、NULL、RAW、Unicode、浮点/大整数及类型边界；拒绝旧线格式、未知设备/点/重复键、超限 | 本模块第 9 章的 Kafka JSON v3 契约 独立编码参考夹具 |
 | B3-02 | component、reliability | 500 点默认输入、显式 1024 点容量校验（不得拆完整历史设备行）、超上限拒绝、过滤空子集、Reload、Builder 多批失败、Future 所有权不退化 | 目标同步 SampleBatch |
 | B3-03 | system、performance | 真实 JetStream/Kafka 三进程 A/B 至少三轮，报告编码 CPU/批、Reliable CPU/批、CPU 栈、event-loop lag P99、Broker ACK、吞吐、backlog、RSS | R11 稳定容量 |
 | B3-04 | system、reliability | 30 Durable、Realtime/可靠双通道共载、断连恢复、超限 Record、无提前 ACK；全量字节、记录顺序和重复数审计 | R10/R11 |
