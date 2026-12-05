@@ -2328,15 +2328,11 @@ Collector 不挂载业务配置快照的持久化 Volume，不设置 `--state-di
 
 ## 9.1 对外接口的权威契约与适用范围
 
-基线：`luoshaozhuo/wind-hub` 的 `main` 提交
-`0dfee3bbbc864eae364fb214e447dea0a447820b`（2026-11-03
-核对）。权威文件为
+正式契约的权威文件为
 `src/contracts/common.proto`、`src/contracts/collector.proto`，生成入口
 `scripts/generate_rpc.py`。旧
 `collector_v2.proto`、`CollectorRuntimeService/CollectorTaskService/CollectorConfigService/CollectorMetricsService`
-不再是目标契约。Collector 提供 **CommonService 6 RPC + CollectorService 11 RPC + ServiceConfigControl 1 RPC**，均以现行 Proto 为准。
-11 RPC = 20 个 Unary
-RPC**，均需按接口实现，不把诊断或配置拆为私有服务。Proto
+不再是目标契约。Collector 的目标公共接口为 **CommonService 八项 RPC**，专属 `CollectorService` 方法以 `src/contracts/collector.proto` 为准。旧 `ServiceConfigControl` 仅供历史迁移核对，`GetConfig` 与 `ReloadConfig` 均归 CommonService；不得继续沿用旧接口数量和历史基线。Proto
 定义消息字段的权威性高于文档的实现示例；本章规定业务语义和模块映射。
 
 ## 9.2 CommonService：8 个 RPC（Common v1_0）
