@@ -2772,7 +2772,7 @@ CLI/Web UI 管理各容器独立完整快照，涉及冲突资源的跨容器静
 **目标与现行源码差异：** Common v1_0 规定八项公共 RPC（含 `GetConfig`、`ReloadConfig`）。截至本版修订，`src/contracts/common.proto` 仅声明六项；`GetConfig` 尚未在正式 Proto 声明，`ReloadConfig` 仍由 `service_config_control.proto` 的独立 Service 声明。因此以下八项为**目标接口**而非已完成实现；现行服务端注册、生成物与测试另行核实，未实现项目标注 `NOT_IMPLEMENTED`。
 
 
-公共管理接口统一遵守冻结《Common_接口设计_v1_0.md》的八项 RPC：GetServiceInfo、GetServiceStatus、GetCapabilities、GetMetrics、GetEvents、Diagnose、GetConfig、ReloadConfig。专用 SinkService RPC 和 Redis、Modbus、Kafka 三类派发数据契约由本模块定义；旧 Contracts 设计文档不再作为正式规范。
+公共管理接口统一遵守冻结《Common_接口设计_v1_0.md》的八项 RPC：GetServiceInfo、GetServiceStatus、GetCapabilities、GetMetrics、GetEvents、Diagnose、GetConfig、ReloadConfig。专用 SinkService RPC 和 Redis、Modbus、Kafka 三类派发数据契约由本模块定义；旧 模块接口设计文档不再作为正式规范。
 
 提供给 EnergyManager 的 Redis 设备状态必须保留设备身份、质量、源时标及配置映射；过期和异常值不得伪装为零值。消息 ACK、工业协议确认与最终 TDengine 持久化具有不同完成语义。
 
