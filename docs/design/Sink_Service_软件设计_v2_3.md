@@ -3639,20 +3639,23 @@ Common Info 仅含稳定进程身份字段，Status 只反映已经生效的配�
 UR-04 强制追加如下参数化验算场景：零样本首轮计算、无成功延迟分位数、首次单样本、成功/失败混合的分子分母、不同样本量下 P99 最近秩、重投与实际尝试计数隔离、UNKNOWN 与明确失败互斥、过期/覆盖/容量原因分计数、重启/热更新纪元重置、Broker 不可达返回 unavailable、窗口边界 `(t-W,t]`。这些场景是第 14 章原有 UC/System 矩阵的细化验收要求，不得因原表未逐项列名而省略。
 
 
-遵循第 2.4、2.4.1 节的 `unit/component/integration/system` 四层级、Marker 与证据规则。第 2 章的“真实 CLI 操作入口”对本服务应解释为**真实 gRPC 调用、真实 NATS/JetStream 消息入口和真实服务进程**；跨服务 CLI 测试可补充但不得替代 Sink Service 的独立系统验收。系统用例及其主路径、关键分支、异常、边界和恢复场景的**设计覆盖目标均为 100%**，不按测试文件数判断覆盖。系统测试采用真实基础设施；若真实环境不具备，应标记 `NOT_RUN`，不得以 Mock 宣称通过。
+遵循总体架构第 7.3 节的两维 Marker：范围 `unit/module/cross_module/e2e` 与目标 `functional/performance/reliability`；模块内测试只选择 `unit` 或 `module`，跨模块与端到端测试分别归属 `tests/cross_module/`、`tests/e2e/`。第 2 章的“真实 CLI 操作入口”对本服务应解释为**真实 gRPC 调用、真实 NATS/JetStream 消息入口和真实服务进程**；跨服务 CLI 测试可补充但不得替代 Sink Service 的独立系统验收。系统用例及其主路径、关键分支、异常、边界和恢复场景的**设计覆盖目标均为 100%**，不按测试文件数判断覆盖。系统测试采用真实基础设施；若真实环境不具备，应标记 `NOT_RUN`，不得以 Mock 宣称通过。
 
 ## 14.2 测试目录与 Marker
 
 ```text
 src/sink_service/t/
-├── unit/
-├── component/
-├── integration/
-├── system/
+├── input/          # NATS/JetStream 输入与数据身份
+├── delivery/       # Delivery 运行、ACK、重试和资源所有权
+├── outputs/        # Redis/Modbus/Kafka 适配
+├── rpc/            # 公共与专属 RPC、配置与诊断
+├── lifecycle/      # 进程与 Delivery 生命周期
+├── performance/    # 容量、延迟和资源预算
+├── reliability/    # 故障、恢复及异常重投
 └── conftest.py
 ```
 
-测试以模块为一级目录、四种层级为二级目录，不以可靠性、安全性、性能或现场另建平行目录。每个测试仅有一个范围 Marker，和物理目录一致；专题 Marker 如 `reliability/security/performance/contract`，场景 Marker 如 `normal/exception/concurrency/timeout/recovery/storage/load/field`，应在项目配置中注册；同一测试可叠加专题及场景标记。
+测试以业务领域组织子目录，不根据 Marker 机械创建 `unit/component/integration/system` 文件夹。每个 pytest nodeid 必须具有**一个范围 Marker**（模块内只可取 `unit` 或 `module`）和**一个目标 Marker**（`functional`、`performance`、`reliability`）；协议/环境/场景属于辅助标签，不得替代这两维。模块与全链路测试分属各自目录，不能把真实服务端用例仅因名称为 System Test 就标记 `e2e`。
 
 ## 14.3 测试文件矩阵
 
@@ -3663,44 +3666,44 @@ src/sink_service/t/
 | `test_config_validation.py` | unit | contract、security | normal、exception | Service/Instance/Template 完整闭包、显式路径、类型及能力校验 |
 | `test_modbus_image.py` | unit | contract | normal、boundary | Modbus 点表与寄存器编码映射 |
 | `test_reliable_seams.py` | unit | reliability | exception、boundary | Reliable durable 身份、协议能力与 fail-closed 前置条件 |
-| `test_writer_lease.py` | component | reliability | concurrency、recovery | Sink 共享资源独占与安全释放 |
-| `test_config_repository.py` | integration | contract、reliability | storage、recovery | GenerationStore 原子提交、CAS、越界与模板不可变 |
-| `test_redis_batch_contract.py` | integration | contract | normal、boundary | Redis 真批量写入的目标确认边界 |
+| `test_writer_lease.py` | module | reliability | concurrency、recovery | Sink 共享资源独占与安全释放 |
+| `test_config_repository.py` | module | contract、reliability | storage、recovery | GenerationStore 原子提交、CAS、越界与模板不可变 |
+| `test_redis_batch_contract.py` | module | contract | normal、boundary | Redis 真批量写入的目标确认边界 |
 | `test_output_policy.py` | unit | reliability | normal、exception | UR-01 三策略、变化阈值、质量/过期 |
 | `test_sample_identity.py` | unit | reliability | exception | 来源、乱序、重复及冲突样本 |
 | `test_delivery_state.py` | unit | reliability | normal、exception | UR-03 desired/actual 状态转换 |
 | `test_ack_rules.py` | unit | reliability | exception、timeout | UR-02 成功确认、不匹配 ACK、死信判定 |
-| `test_delivery_runtime.py` | component | reliability | concurrency | Sink 共享、独立 Consumer、停止收敛 |
-| `test_realtime_cache.py` | component | performance | load | 有界合并、丢弃、最新值与重启清空 |
-| `test_config_snapshot.py` | component | contract | normal、exception | Repository 目标闭包、活动快照、冲突及版本验证（测试名称以实际文件为准） |
+| `test_delivery_runtime.py` | module | reliability | concurrency | Sink 共享、独立 Consumer、停止收敛 |
+| `test_realtime_cache.py` | module | performance | load | 有界合并、丢弃、最新值与重启清空 |
+| `test_config_snapshot.py` | module | contract | normal、exception | Repository 目标闭包、活动快照、冲突及版本验证（测试名称以实际文件为准） |
 | `test_config_sources.py` | module | configuration、security | normal、exception、recovery | 当前 Service/Task/Sink/PointTable 结构化引用与 Farm 校验；无效关联拒绝，静态变更返回 RESTART_REQUIRED |
-| `test_worker_ipc.py` | component | reliability | recovery、timeout | Main/子进程版本确认、超时与部分收敛 |
-| `test_metrics.py` | component | contract | exception | 初始化、时间窗口、周期计算、跳周期、延迟分位数及快照不可用 |
-| `test_diagnose.py` | component | security | exception、timeout | 诊断分阶段证据、无副作用、限流 |
-| `test_grpc_contract.py` | integration | contract、security | normal、exception | 正式 Proto 全 RPC、内部网络隔离、授权与错误映射 |
-| `test_jetstream_real.py` | integration | reliability | timeout、recovery | 真实 JetStream durable、ACK、重投、DLQ PubAck |
-| `test_nats_realtime_real.py` | integration | reliability | normal、exception | 真实 NATS Core 实时消息链路 |
-| `test_adapters_real.py` | integration | reliability | normal、exception | 四类 Adapter 真实协议确认边界 |
-| `test_config_disk_real.py` | integration | reliability | storage、recovery | 共享配置原子提交、磁盘重启恢复 |
-| `test_lifecycle.py` | system | reliability | normal、recovery | UC-01、08、09 单容器三进程启停与恢复 |
-| `test_delivery_flow.py` | system | reliability | normal、exception | UC-02～05、11 共享/实时/可靠派发 |
-| `test_dlq_recovery.py` | system | reliability | timeout、recovery | UC-05、10、12 重投/死信/崩溃 |
-| `test_config_apply.py` | system | reliability | concurrency、recovery | UC-07 Main 配置提交、IPC 版本与部分生效 |
-| `test_metrics_query.py` | system | contract | normal、exception | UC-06、12 查询指标事件、分页和故障状态 |
-| `test_metrics_cycle_e2e.py` | system | contract | normal、boundary、recovery | UC-14 初始化、首次周期、空窗口、重启及口径热变更 |
-| `test_diagnose_pipeline.py` | system | reliability | exception、timeout | UC-13 阶段探测、证据不足、只读安全 |
-| `test_grpc_api.py` | system | security | normal、exception | UC-02、03、06、07、13 正式接口可用性 |
-| `test_resource_safety.py` | system | reliability | timeout、concurrency | UC-03、08、11 未收敛 I/O 与故障隔离 |
-| `test_capacity.py` | system | performance | load | 单实例稳定吞吐/饱和点，输入供数、事件循环、满载 gRPC、P99 与内存资源 |
-| `test_static_assignment.py` | component | contract、reliability | normal、exception | 每配置域本地完整闭包、Delivery/Sink 静态归属、无需集群字段及跨域独立性 |
-| `test_container_scaleout.py` | system | performance、reliability | load、recovery、concurrency | 多个三进程容器独立运行、静态分配不重叠、总吞吐、满载 RPC、迁移先停后启、故障不自动接管 |
-| `test_field_delivery.py` | system | reliability | field | 获授权条件下四类目标的真实交付 |
-| `test_realtime_expiry_e2e.py` | system | reliability | exception、recovery | 实时数据过期丢弃、重启不补发；UC-04 |
-| `test_reliable_outage_replay_e2e.py` | system | reliability | timeout、recovery、load | 下游长期不可达后的自动续发、限流及实时竞争；UC-05、11 |
-| `test_dlq_capacity_e2e.py` | system | reliability | exception、storage | DLQ 满、PubAck 失败、源 Stream 容量边界；UC-05、10 |
-| `test_reliable_duplicate_e2e.py` | system | reliability | recovery、exception | ACK 丢失/进程崩溃后的重复投递与幂等边界；UC-05、12 |
-| `test_replay_starvation_e2e.py` | system | performance、reliability | load、timeout | 持续实时负载时补发的等待、饥饿监控和告警；UC-11 |
-| `test_modbus_server_e2e.py` | system | reliability | normal、exception | Modbus Server 寄存器更新与真实客户端读取；UC-04 |
+| `test_worker_ipc.py` | module | reliability | recovery、timeout | Main/子进程版本确认、超时与部分收敛 |
+| `test_metrics.py` | module | contract | exception | 初始化、时间窗口、周期计算、跳周期、延迟分位数及快照不可用 |
+| `test_diagnose.py` | module | security | exception、timeout | 诊断分阶段证据、无副作用、限流 |
+| `test_grpc_contract.py` | module | contract、security | normal、exception | 正式 Proto 全 RPC、内部网络隔离、授权与错误映射 |
+| `test_jetstream_real.py` | module | reliability | timeout、recovery | 真实 JetStream durable、ACK、重投、DLQ PubAck |
+| `test_nats_realtime_real.py` | module | reliability | normal、exception | 真实 NATS Core 实时消息链路 |
+| `test_adapters_real.py` | module | reliability | normal、exception | 四类 Adapter 真实协议确认边界 |
+| `test_config_disk_real.py` | module | reliability | storage、recovery | 共享配置原子提交、磁盘重启恢复 |
+| `test_lifecycle.py` | module | reliability | normal、recovery | UC-01、08、09 单容器三进程启停与恢复 |
+| `test_delivery_flow.py` | module | reliability | normal、exception | UC-02～05、11 共享/实时/可靠派发 |
+| `test_dlq_recovery.py` | module | reliability | timeout、recovery | UC-05、10、12 重投/死信/崩溃 |
+| `test_config_apply.py` | module | reliability | concurrency、recovery | UC-07 Main 配置提交、IPC 版本与部分生效 |
+| `test_metrics_query.py` | module | contract | normal、exception | UC-06、12 查询指标事件、分页和故障状态 |
+| `test_metrics_cycle_e2e.py` | module | contract | normal、boundary、recovery | UC-14 初始化、首次周期、空窗口、重启及口径热变更 |
+| `test_diagnose_pipeline.py` | module | reliability | exception、timeout | UC-13 阶段探测、证据不足、只读安全 |
+| `test_grpc_api.py` | module | security | normal、exception | UC-02、03、06、07、13 正式接口可用性 |
+| `test_resource_safety.py` | module | reliability | timeout、concurrency | UC-03、08、11 未收敛 I/O 与故障隔离 |
+| `test_capacity.py` | module | performance | load | 单实例稳定吞吐/饱和点，输入供数、事件循环、满载 gRPC、P99 与内存资源 |
+| `test_static_assignment.py` | module | contract、reliability | normal、exception | 每配置域本地完整闭包、Delivery/Sink 静态归属、无需集群字段及跨域独立性 |
+| `test_container_scaleout.py` | module | performance、reliability | load、recovery、concurrency | 多个三进程容器独立运行、静态分配不重叠、总吞吐、满载 RPC、迁移先停后启、故障不自动接管 |
+| `test_field_delivery.py` | module | reliability | field | 获授权条件下四类目标的真实交付 |
+| `test_realtime_expiry_e2e.py` | module | reliability | exception、recovery | 实时数据过期丢弃、重启不补发；UC-04 |
+| `test_reliable_outage_replay_e2e.py` | module | reliability | timeout、recovery、load | 下游长期不可达后的自动续发、限流及实时竞争；UC-05、11 |
+| `test_dlq_capacity_e2e.py` | module | reliability | exception、storage | DLQ 满、PubAck 失败、源 Stream 容量边界；UC-05、10 |
+| `test_reliable_duplicate_e2e.py` | module | reliability | recovery、exception | ACK 丢失/进程崩溃后的重复投递与幂等边界；UC-05、12 |
+| `test_replay_starvation_e2e.py` | module | performance、reliability | load、timeout | 持续实时负载时补发的等待、饥饿监控和告警；UC-11 |
+| `test_modbus_server_e2e.py` | module | reliability | normal、exception | Modbus Server 寄存器更新与真实客户端读取；UC-04 |
 
 矩阵中的测试文件仅列文件名，物理归属由范围 Marker 确定为 `src/sink_service/t/<业务域>/`，不得仅凭文件名推断测试已实现。上述文件均为**目标测试设计**，并不代表已创建、运行或通过。所有测试设计与场景追溯均以本章为唯一权威来源；验收报告可记录实施状态，但不得另建与本章并行的测试设计规范。
 
@@ -3870,7 +3873,7 @@ System 测试以真实进程与真实消息基础设施运行，受控测试目�
 | 重放限流 | 1/2/4 Delivery 有积压并同时输入 Realtime | 每 Delivery 速率受限、共享目标总额度不超限；无法证明目标侧隔离时不宣称实时绝对优先 |
 | 配置与结果 | 1.1.0 完整快照、指标、事件与原 14 UC / 42 场景矩阵 | 可定位 UR-02、UC-05/10/11 及对应测试 ID、原始数据与实测结果；未执行标 NOT_RUN |
 
-以上新增测试统一放入 `src/sink_service/t/` 相应 `unit/component/integration/system` 子目录，范围 Marker、专题 Marker、场景 Marker 依第 2.4 节配置；不新增第十五个 UC。**性能比较不得将 1/2/4 并发下的理论倍数写成实测结果。**
+以上新增模块测试按领域放入 `src/sink_service/t/`，跨模块与全链路测试分别放入 `tests/cross_module/`、`tests/e2e/`，范围 Marker、专题 Marker、场景 Marker 依第 2.4 节配置；不新增第十五个 UC。**性能比较不得将 1/2/4 并发下的理论倍数写成实测结果。**
 
 ### 14.5.6 Kafka 批量交付与 P99 专项验收
 
@@ -3889,7 +3892,7 @@ System 测试以真实进程与真实消息基础设施运行，受控测试目�
 | P99-02 `test_metrics_ipc.py` | component | contract、reliability | load、recovery | 高于 50000 点仍有 P99；双 Worker 合并、Delivery 退役/重启、配置代重置、IPC 65536 B 上限；不伪造缺失值 | §13.3.2、UC-06-S02、UC-14-S03 |
 | B2-06 `test_sink_b2_performance.py` | system | performance | load、recovery | 在相同三进程真实环境至少各 3 轮 B1/B2；CPU ms/批、确认值/s、Future 总量/峰值、ProduceRequest、RSS、事件循环 P99、积压/ACK 审计；能独立确认收益及可靠性 | §3.1、§6.3.2、§13.3.1 |
 
-**执行与裁决：** 先执行 Ruff Check、Ruff Format、Sink Mypy、全量 Mypy 历史 47 错差分及 Import Linter；再执行全部 unit/component/integration/system 和真实三进程性能对照。各项目必须记录用例、环境、原始数据、命令、结果和失败证据；未执行计 `NOT_RUN`，不以 Mock 代替明确要求的真实服务。netem/soak 若当前机器无法运行，单独标记限制。R10 已完成独立验收并判定 PASS WITH LIMITATIONS；但 `successful_attempts` 与 §3.5 指标计数单位存在独立实现差异，必须按 §14.7.2 明示，不能把数据正确性测试通过等同于该指标已对齐。
+**执行与裁决：** 先执行 Ruff Check、Ruff Format、Sink Mypy、全量 Mypy 历史 47 错差分及 Import Linter；再执行模块内 unit/module 及必要的跨模块/e2e 和真实三进程性能对照。各项目必须记录用例、环境、原始数据、命令、结果和失败证据；未执行计 `NOT_RUN`，不以 Mock 代替明确要求的真实服务。netem/soak 若当前机器无法运行，单独标记限制。R10 已完成独立验收并判定 PASS WITH LIMITATIONS；但 `successful_attempts` 与 §3.5 指标计数单位存在独立实现差异，必须按 §14.7.2 明示，不能把数据正确性测试通过等同于该指标已对齐。
 
 ### 14.5.7 高吞吐编码与稳定容量验收
 
