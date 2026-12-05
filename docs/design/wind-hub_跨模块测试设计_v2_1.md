@@ -1,6 +1,6 @@
 <h1 class="title">wind-hub 跨模块测试设计</h1>
 
-<p class="subtitle">v2_0 · 20261205 · 全链路联测统一设计</p>
+<p class="subtitle">v2_1 · 20261205 · wind-hub 跨模块测试设计</p>
 
 <style>
 body { font-family: "Microsoft YaHei"; font-size: 16px; line-height: 1.75; color: #24292f; }
@@ -37,51 +37,56 @@ pre code { color: inherit; background: transparent; padding: 0; }
 ## 目录
 
 - 1. 文档约定
-  - 1.1. 字体约定
-  - 1.2. 绘图约定
-  - 1.3. 公式约定
-  - 1.4. 代码约定
+  - 1.1 字体约定
+  - 1.2 绘图约定
+  - 1.3 公式约定
+  - 1.4 代码约定
 - 2. 文档定位与使用方式
 - 3. 全链路测试目标与范围
-  - 3.1. 三个强制末端
-  - 3.2. 全链路统一测试约束
-  - 3.3. 统一验收分层
+  - 3.1 三个强制末端
+  - 3.2 全链路统一测试约束
+  - 3.2.1 EnergyManager 控制闭环的独立强制验收
+  - 3.3 统一验收分层
 - 4. 总体数据链与控制闭环
-  - 4.1. 三个出口的统一数据流
-  - 4.2. 反向控制路径
+  - 4.1 三个出口的统一数据流
+  - 4.2 反向控制路径
+  - 4.3 EnergyManager 控制闭环与真实边界
 - 5. 容器环境、配置与启动
-  - 5.1. 运行资源
-  - 5.2. 网络与隔离
-  - 5.3. 生命周期与状态验收
-  - 5.4. 资源启动及独立验收责任
+  - 5.1 运行资源
+  - 5.2 网络与隔离
+  - 5.3 生命周期与状态验收
+  - 5.4 资源启动及独立验收责任
 - 6. 全链路执行协议
-  - 6.1. 跨模块分段测试矩阵
+  - 6.1 跨模块分段测试矩阵
 - 7. 统一全链路测试矩阵
-  - 7.1. 数据全链路场景
-  - 7.2. DCEMS 控制闭环测试矩阵
-  - 7.3. Storage 专项全链路验证
-  - 7.4. Redis 专项全链路验证
-  - 7.5. 跨模块与全链路测试用例追溯
-  - 7.6. 完整链路验收边界及阻断处理
-  - 7.7. Storage 真实落地专项矩阵
-  - 7.8. DCEMS 工业协议接口与模型能力验收
+  - 7.1 数据全链路场景
+  - 7.2 DCEMS 控制闭环测试矩阵
+  - 7.3 Storage 专项全链路验证
+  - 7.4 Redis 专项全链路验证
+  - 7.5 跨模块与全链路测试用例追溯
+  - 7.6 完整链路验收边界及阻断处理
+  - 7.7 Storage 真实落地专项矩阵
+  - 7.8 DCEMS 工业协议接口与模型能力验收
+  - 7.9 EnergyManager 真实控制全链路专项验收
 - 8. Golden Data、观测和因果关联
-  - 8.1. 独立真值
-  - 8.2. 三出口统一对账
-  - 8.3. 独立观察与反例测试
+  - 8.1 独立真值
+  - 8.2 三出口统一对账
+  - 8.3 独立观察与反例测试
 - 9. 故障、可靠性、容量和安全
-  - 9.1. 基于实测的容量与可靠性基线
-  - 9.2. 原验收场景与测试 ID
-  - 9.3. 既有 E2E 专项测试补充追溯
-  - 9.4. 测试设计与实现映射证据
-  - 9.5. 多采样率及可靠性组合
-  - 9.6. DCEMS 功能级验收矩阵与故障验证
+  - 9.1 基于实测的容量与可靠性基线
+  - 9.2 原验收场景与测试 ID
+  - 9.3 既有 E2E 专项测试补充追溯
+  - 9.4 测试设计与实现映射证据
+  - 9.5 多采样率及可靠性组合
+  - 9.6 DCEMS 功能级验收矩阵与故障验证
+  - 9.7 EnergyManager 故障与性能量化
 - 10. 测试执行、覆盖与证据
-  - 10.1. 统一测试执行
-  - 10.2. CLI/Contracts 覆盖
-  - 10.3. 最小证据字段
-  - 10.4. 分母与状态
+  - 10.1 统一测试执行
+  - 10.2 CLI/Contracts 覆盖
+  - 10.3 最小证据字段
+  - 10.4 分母与状态
 - 11. 测试与验收：全链路通过条件
+  - 11.1 EnergyManager 验收裁决与完整性
 
 # 1. 文档约定
 
@@ -209,7 +214,7 @@ $$
 | FL-REDIS | Data Generator → 源 Gateway Task → Collector → NATS → Sink → **Redis** | Redis 独立客户端读回正确设备/点、值、时间与覆盖规则 |
 | FL-TD | Data Generator → 源 Gateway Task → Collector → NATS/JetStream → Sink → Kafka → Storage → **TDengine** | TDengine 独立 SQL + Storage 正式查询读回物理持久化数据，含等级、质量、时间、身份和可靠确认 |
 
-这三项不是三个只测尾端的局部 Integration 测试，**都必须包含同一个真实源以及完整公共上游**。三条均按当前 Compose 的业务服务选择集纳入统一 E2E 验收，不能用 DCEMS 实测结果代替 Redis/TDengine，也不能用 Kafka ACK 代替最终 TDengine 持久化。
+这三项不是三个只测尾端的局部 Integration 测试，**都必须包含同一个真实源以及完整公共上游**。三条数据末端均按当前 Compose 的业务服务选择集纳入统一 E2E 验收，不能用 DCEMS 实测结果代替 Redis/TDengine，也不能用 Kafka ACK 代替最终 TDengine 持久化。
 
 ## 3.2 全链路统一测试约束
 
@@ -220,6 +225,17 @@ $$
 5. 所有 wind-hub 服务在 Docker 容器中，业务服务仅以 SERVICE_ID 和 CONFIGURATION_ENDPOINT 冷启动。测试同时验证手动 Docker/Compose 和 CLI 部署等价性，CLI --all 排除 Configuration。
 6. DCEMS 原始源码和镜像不可变；需要合法授权和隔离数据库。缺镜像/许可/真实功能时明确 BLOCKED，不能修改 Vendor 让测试“通过”。
 7. 三末端必须分别有完整源到末端证据及报告；若任一必测出口未通过，**FULL_CHAIN_PASS=NO**。
+
+## 3.2.1 EnergyManager 控制闭环的独立强制验收
+
+在三个原有**数据末端**之外，新增 `FL-EM-CTRL` 控制闭环：Data Generator → G2 → Collector → NATS → Sink → Redis → EnergyManager → Commander → Gateway G2 → Data Generator/设备反馈。该链路不取代原有 FL-DCEMS、FL-REDIS、FL-TD，也不能以仅验证 EnergyManager 算法输出代替真实执行结果。EnergyManager、DCEMS 可以分别发起控制需求，所有设备写入均受 Commander 权限、幂等、Fencing 和未知状态约束。
+
+| 强制分支 | 前置数据与业务目标 | 验收权威 |
+|---|---|---|
+| FL-EM-CTRL | Redis 的实际设备状态、Config 有效闭包、AGC/AVC/PFR/INR/PVR 合法目标 | EnergyManager 逐轮数据、Commander 逐条请求结果、G2/DG 模型或设备的独立测量反馈 |
+| FL-EM-COEXIST | EnergyManager 与 DCEMS 控制通路同时存在 | 两路控制请求的设备级权限、冲突仲裁、状态与审计，不允许绕过 Commander |
+
+不支持相关模式或真实外部输入时，应根据冻结能力/配置记录 NOT_APPLICABLE 或 BLOCKED，不得用 Mock 调用虚构通过。
 
 ## 3.3 统一验收分层
 
@@ -279,6 +295,29 @@ sequenceDiagram
 <p class="figure-caption">图 4-2 DCEMS 命令、模型执行和测量反馈全闭环</p>
 
 图中 CMD→DG 为执行职责简写，真正执行必须通过正式的目标 Gateway Task/工业模型调用链，禁止 Commander 直接绕过 Gateway 或 Fencing。必须证明真实 DCEMS 发令、Gateway1 协议写、Commander 授权、模型请求级 APPLIED、物理反馈再回到 DCEMS。协议 ACK、命令 accepted 和 effective_step 任何一项都不能单独判为闭环完成。
+
+## 4.3 EnergyManager 控制闭环与真实边界
+
+```mermaid
+%%{init: {"flowchart": {"useMaxWidth": true}}}%%
+flowchart LR
+    DG["Data Generator / 设备"] --> G2["Gateway G2"] --> COL["Collector"]
+    COL --> NATS[("NATS/JetStream")] --> SINK["Sink"]
+    SINK --> REDIS[("Redis")]
+    REDIS --> EM["EnergyManager"]
+    CFG["Configuration"] -. "已生效配置" .-> EM
+    EM -->|"逐机 P/Q 目标"| CMD["Commander"]
+    CMD -->|"授权与 Fencing"| G2
+    G2 --> DG
+    SINK --> G1["Gateway G1"]
+    G1 --> DC["DCEMS"]
+    DC -->|"工业协议控制"| G1
+    G1 --> CMD
+```
+
+<p class="figure-caption">图 4-3 EnergyManager 与 DCEMS 两路真实控制闭环（逻辑示意）</p>
+
+图中的箭头表示逻辑数据或控制通路；测试必须根据已生效部署配置记录实际协议、真实接口及物理观察点。AGC/AVC/PFR/INR/PVR 目标受理、Commander 请求受理、I/O 完成与设备功率反馈是四种独立可验证事实。EnergyManager 控制过程订阅须逐台保留输入状态、配置修订、控制周期、计算结果、设定值与命令 request_id。不能用协议客户端模拟 DCEMS 后宣布 Vendor 全链路通过，也不能用直接写 Redis 代替采集链路。
 
 # 5. 容器环境、配置与启动
 
@@ -484,6 +523,25 @@ DCEMS 许可、网络或第三方实际消费者不可用时，**涉及该真实
 
 验收时逐项建立“源设备实例/工业地址 → G1 变量 → DCEMS 协议读取端 → 业务变量消费者 → 控制/测量效果”的实际证据链。历史表中的 A/B/C/D 能力判断只用于确定核验任务，不能将待验证的模型能力宣称已实现。与当前数据模型不一致的历史文件名及地址一律不作为配置依据。对一对多协议别名，须在 DCEMS 协议视图处理，不修改风电侧业务点唯一性。
 
+## 7.9 EnergyManager 真实控制全链路专项验收
+
+以下为正式目标测试场景；每条用例要求真实进程、真实通信及设备/模型最终反馈。只测试目标计算函数或直接调用 Commander 的测试只可作为模块/跨模块前置测试。
+
+| 用例 ID | 测试输入与主要工况 | 核心断言 | 必备独立证据 |
+|---|---|---|---|
+| EM-E2E-01 | DG/G2 产生多设备正常、坏质量、过期和缺测输入 | Collector→NATS→Sink→Redis→EnergyManager 真实贯通；坏质量/过期不得参与有效控制 | 独立源样本、Redis 读回、EM 周期输入记录 |
+| EM-E2E-02 | AGC 目标与多个不同可用容量的设备 | 有功逐机分配约束正确，Commander 逐项执行与 DG 实际响应关联 | 周期 ID、逐机 P 设定、request_id、模型反馈 |
+| EM-E2E-03 | AVC 目标及功率因数/无功边界 | 无功逐机分配符合设备能力并独立执行确认 | Q 目标、约束计算、Commander 结果及 Q 测量 |
+| EM-E2E-04 | AGC/AVC 同时运行并加入适用的 PFR/INR/PVR 事件 | P/Q 同时满足可行域，模式优先级、事件结束和设备级提交仲裁正确 | 输入事件标识、控制周期、P/Q 目标及结果 |
+| EM-E2E-05 | 能力动态下降、控制权收回、设备断连 | 不发不安全新命令，已在途和 UNKNOWN 状态得到保守处理 | 设备状态、闭锁事件、Commander 历史及实际写入数 |
+| EM-E2E-06 | Commander 响应超时或中断、G2 I/O 未终结 | 不盲目更换 request_id 重放，不把 ACCEPTED 当物理达标 | 请求查询、Fencing、设备实际变化与审计 |
+| EM-E2E-07 | CLI 更新 Configuration，显式 Reload EnergyManager | 候选与实际生效配置区分；旧周期/新周期无混用，失败保留旧配置 | SQLite 修订、GetConfig、周期快照及 Reload 结果 |
+| EM-E2E-08 | CLI 遥控使能、遥调目标及订阅控制数据 | Common 八项及 EM 三项专用 RPC 的权限、结果、逐设备完整订阅一致 | CLI/RPC、订阅记录、拒绝原因与时标 |
+| EM-E2E-09 | 真实多设备长时控制、订阅客户端慢消费及负载递增 | 固定业务周期硬约束不破坏，报告可持续设备数、时延 P50/P95/P99、CPU/RSS、积压、失败边界 | 负载阶梯、完整窗口原始指标及真实反馈 |
+| EM-E2E-10 | DCEMS 与 EnergyManager 发起同设备并发控制需求 | 双通道冲突不绕过 Commander，逐项权限与最终执行状态可追溯 | 两侧真实请求、Commander 请求账本、Gateway/DG 反馈 |
+
+专用验收必须保留全部适用模式、异常和恢复场景；不因当前代码缺少实现或测试文件而从正式测试分母中删除。完整 E2E 不允许 Mock 替代任何必经业务模块、DCEMS 或底层工业协议路径。
+
 # 8. Golden Data、观测和因果关联
 
 ## 8.1 独立真值
@@ -659,6 +717,17 @@ DCEMS 许可、网络或第三方实际消费者不可用时，**涉及该真实
 
 故障类测试应同时记录注入时刻、持续时间、恢复窗口、控制请求身份、模型执行状态与三出口读回。AGC 的可行/不可行目标、单机限值、负载分配、禁控设备和调度失效必须分开裁决；AVC、PFR、惯量及 Admin 的功能结果不能彼此代替。性能目标按批准的正式运行工况执行，旧文档候选阈值不得自动升级为验收门限。执行前固定分母及独立预期 Oracle，BLOCKED/NOT_RUN 不从分母扣除。
 
+## 9.7 EnergyManager 故障与性能量化
+
+| 分类 | 工况 | 核验要求 | 裁决 |
+|---|---|---|---|
+| 已批准硬约束 | 控制周期、授权、设备 P/Q 可行性及实际指令限制 | 按 EnergyManager 冻结要求逐轮判定，不因超载放宽安全不变量 | TARGET_PASS/TARGET_FAIL |
+| 能力探索 | 增加设备数、周期并发、输入更新速率及订阅连接 | 在事先确定的合理时间预算内测量最高持续合格负载及首次失效档位，不强行编造吞吐目标 | MEASURED |
+| 故障恢复 | Redis/Commander/Configuration/G2 断连、旧配置和在途命令 | 分别记录故障检测、拒绝、不安全动作数量（应为零）及恢复时延；安全状态优先 | 按安全不变量判定并报告实测 |
+| 共同控制 | DCEMS 与 EnergyManager 同时发命令 | Commander 的设备权限与 Fencing 不可被双输入路径突破 | TARGET_PASS/TARGET_FAIL |
+
+若没有探测到上限，明确写“未触及上限”；不能把最高测试负载描述为物理上限。各项统计在整个真实控制链路运行期间收集，不以孤立算法 benchmark 代替。
+
 # 10. 测试执行、覆盖与证据
 
 ## 10.1 统一测试执行
@@ -700,4 +769,12 @@ DCEMS 许可、网络或第三方实际消费者不可用时，**涉及该真实
 **FULL_CHAIN_PASS=YES** 必须以上所有必测项目实际执行且 PASS。**任何单独 INT 或单出口 PASS，均不能作为 FULL_CHAIN_PASS**。若 Gateway1 工业输出与 DCEMS 的真实协议接口尚未实现、第三方镜像/许可缺失，FL-DCEMS BLOCKED 且 FULL_CHAIN_PASS=NO；不能通过修改 Vendor、模拟 DCEMS 或切到 Gateway2 绕过阻断。
 
 不得因为“DCEMS 独立文档删除”就降低原先已有的 AGC、AVC、PFR、惯量、设备级控制、Server/Admin 或其他安全判据。真实 Vendor 因构建/协议实现缺口导致的控制功能限制应清楚记录每项限制与相应 BLOCKED。
+
+
+
+## 11.1 EnergyManager 验收裁决与完整性
+
+全链路验收报告除原三数据出口外必须单列 `FL-EM-CTRL` 和 `FL-EM-COEXIST`：记录场景总数、PASS/FAIL/BLOCKED/NOT_APPLICABLE 各自分母、执行版本、环境及真实独立证据。任何必须场景因容器缺失、许可证、接口未实现或配置缺口导致无法执行，必须如实标记 BLOCKED；不能将“未执行”计为通过，也不以 DCEMS 现存已知服务缺陷自动否定 wind-hub 自身通过的已完成子项。
+
+针对两个分支分别判断：计算目标正确、Commander 真实接收与执行、G2/设备有可观测反馈、异常闭锁与恢复安全。没有真实设备/模型反馈时不能裁决完整控制闭环通过。
 
