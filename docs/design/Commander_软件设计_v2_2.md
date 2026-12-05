@@ -2687,7 +2687,7 @@ EnergyManager 与 DCEMS/G1 的控制请求必须接受相同的授权、设备�
 
 ## 9.1 接口全集与业务归属
 
-正式来源为 `src/contracts/common.proto`、`commander.proto` 和 `service_config_control.proto`。CommonService 6 项、CommanderService 8 项、ServiceConfigControl 1 项，总计 **15 项 Unary RPC**。业务配置持久化 CRUD 由 ConfigurationService 负责，不存在旧 Get/Push/ApplyConfigSnapshot 接口；独立 Reload 不产生配置发布事务。
+正式来源为 `src/contracts/common.proto`、`commander.proto` 和 `service_config_control.proto`。CommonService 按 Common v1_0 定义八项 RPC；CommanderService 专用接口按 `src/contracts/commander.proto` 定义。不得再使用旧版六项公共 RPC 加独立 `ServiceConfigControl` 的数量口径；接口是否已在源码注册须与 Proto 和生成物分别核验。业务配置持久化 CRUD 由 ConfigurationService 负责，不存在旧 Get/Push/ApplyConfigSnapshot 接口；独立 Reload 不产生配置发布事务。
 
 ## 9.2 数据字段、错误与版本语义
 
@@ -2705,7 +2705,8 @@ EnergyManager 与 DCEMS/G1 的控制请求必须接受相同的授权、设备�
 | `GetMetrics` | 有效窗口指标和采样时间 |
 | `GetEvents` | 实际运行事件及有界分页 |
 | `Diagnose` | 实际执行诊断阶段、证据和局限 |
-| `Common.ReloadConfig` | CLI 明确触发重新获取 Configuration 当前配置，并按在途控制安全边界生效或返回 RESTART_REQUIRED |
+| `GetConfig` | 返回最后成功生效的类型化 Commander 运行配置与 `config_revision`、`config_hash`、`config_loaded_at`；不得返回候选配置或静态 YAML 冒充已生效状态 |
+| `ReloadConfig` | CLI 明确触发重新获取 Configuration 当前配置，并按在途控制安全边界生效或返回 `RELOAD_RESTART_REQUIRED`；失败保留旧配置及摘要 |
 
 `ScalarValue` 的 oneof、optional 字段和 Timestamp presence 必须依据现行 Proto；Common 无 SnapshotFile、SnapshotScope、ApplicationResult 类型。业务诊断不可执行隐式控制写入。
 
