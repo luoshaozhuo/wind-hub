@@ -774,7 +774,7 @@ Mermaid 初始化配置与图题、LaTeX 定界符、CSS 样式均遵守第一�
 
 **main 集成基线（2026-11-23）**：以当前 `src/cli/` 命令树及 `src/contracts/*.proto` 为唯一运行接口基线；CLI 根目录全量发布 Deployment，业务服务独立拉取配置并热更新或等待重启。不得恢复旧的逐模块配置分发流程。 历史章节如与此基线、当前 Proto 或已集成源码冲突，以可执行契约为准，不将开发阶段的待办状态视为当前事实。
 
-**当前冻结契约基线**：现行正式 Proto。外部 RPC/消息以 `src/contracts/*.proto` 和《Contracts 软件设计 v2_0》为准；旧 main SHA 及旧版 CLI 不再作为接口依据。
+**当前冻结契约基线**：现行正式 Proto。外部 RPC/消息以 `src/contracts/*.proto` 和《Common_接口设计_v1_0.md》和各模块第九章为准；旧 main SHA 及旧版 CLI 不再作为接口依据。
 
 CLI 是 wind-hub 的统一管理、控制、调试和诊断客户端。其业务输出为发往 Service 的 gRPC 请求、发往进程管理器的操作请求以及 CLI 本地网络探测；现场操作和权威业务状态归对应 Service 所有。第 3.1 节是已确认的需求范围，第 3.2 节将其分解为可核验要求。
 
@@ -1395,7 +1395,7 @@ Service/Compose 目标与启停策略由本机部署设置及显式命令决定�
 | 运行监控（3） | `GetMetrics`、`GetEvents`、`GetPublishingStatus` | UR-11 |
 | 诊断（2） | 公共 `Diagnose`、专属 `InterrogateDevice` | UR-08 |
 
-Collector 读取契约统一为一次性 Unary `ReadPoints`；持续读取由 CLI 周期轮询实现。各公共 RPC 统一由当前 `src/contracts/*.proto` 与 Contracts 设计定义。
+Collector 读取契约统一为一次性 Unary `ReadPoints`；持续读取由 CLI 周期轮询实现。各公共 RPC 统一由当前 `src/contracts/*.proto` 与 模块接口设计定义。
 
 
 ## 3.4 现行约束：CLI 角色和操作需求
@@ -2259,14 +2259,14 @@ Service 选择必须以当前 Compose 中的 Service ID/角色和 Configuration 
 
 CLI 是调用方而非业务 gRPC 服务；本章定义命令到 Common 和各模块专用 RPC 的参数转换、权限、调用时序及真实结果。
 
-公共八项 RPC 以冻结《Common_接口设计_v1_0.md》为唯一规范性来源；各模块专用 RPC 以其模块设计为依据，旧 Contracts 设计书不再是接口定义权威。
+公共八项 RPC 以冻结《Common_接口设计_v1_0.md》为唯一规范性来源；各模块专用 RPC 以其模块设计为依据，旧 历史独立设计书不再是接口定义权威。
 
 **Storage 宽表查询接口与参数。**
 
 按 Storage 模块第九章及正式 Proto 中的查询、聚合与导出 RPC 生成客户端，不依赖已废止的 Bundle 查询；保留业务叶子，删除逐点身份、逻辑键、哈希参数/输出。查询/聚合/导出过滤：--wind-farm-id、--device-id（可重复）、--device-type、--point-table-id、--data-level（必填）、--point-id（可重复）、--start-time、--end-time、--quality（可重复）、--schema-fingerprint；查询/聚合增加 --page-size、--page-token，聚合增加 --aggregation、--window-ms。配置 bundle 增加可重复 --exact-root（完整类型、ID、固定版本），与 roots/revision 互斥、依赖必取。JSON 保留组、列、值、NULL、质量与分页，表格按组输出，不伪造跨 Schema 对齐。其余管理参数及权限遵循 Common 接口设计及各模块第九章，全部叶子覆盖。最终叶子名称按现行 CLI 生成映射核验，不保留兼容命令。
 
 
-本章只规定 CLI 如何消费远程接口；本地通用机制按第 7.3 节优先复用 Core。**所有 gRPC Service、RPC 参数、消息字段编号、枚举与 wire 兼容性以 `src/contracts/*.proto` 为代码权威，并由 Common 接口设计和各模块第九章解释其业务语义。** CLI 不拥有 Proto，不实现业务 Server，不得私自新增字段或通过空字符串模拟缺失字段。契约版本更新须同步修改正式 Proto、公共接口设计、各模块设计与全部调用方，不再依赖独立 Contracts 设计书。
+本章只规定 CLI 如何消费远程接口；本地通用机制按第 7.3 节优先复用 Core。**所有 gRPC Service、RPC 参数、消息字段编号、枚举与 wire 兼容性以 `src/contracts/*.proto` 为代码权威，并由 Common 接口设计和各模块第九章解释其业务语义。** CLI 不拥有 Proto，不实现业务 Server，不得私自新增字段或通过空字符串模拟缺失字段。契约版本更新须同步修改正式 Proto、公共接口设计、各模块设计与全部调用方，不再依赖独立 历史独立设计书。
 
 ## 9.1 客户端通信与边界
 
@@ -2828,7 +2828,7 @@ Message : Snapshot revision changed; fetch the current snapshot
 
 **接口实施门槛**：正式 Proto 与生成绑定必须一致，Data Generator Server 和 CLI 均须实现可调用的变量发现与更新；仅声明接口或返回 `UNIMPLEMENTED` 不构成功能完成。
 
-基于 Data Generator v2_0 与 Contracts v2_0，本节定义变量发现与运行时模型输入更新。完整功能必须以真实 Server/CLI 调用验收为依据；既有设备、场景及生成任务契约不变。
+基于 Data Generator v2_0 与 正式 Proto 与相应模块第九章，本节定义变量发现与运行时模型输入更新。完整功能必须以真实 Server/CLI 调用验收为依据；既有设备、场景及生成任务契约不变。
 
 <p class="table-caption">表 10-4 仿真变量目录与运行时更新命令</p>
 
