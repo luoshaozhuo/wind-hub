@@ -1108,7 +1108,6 @@ Gateway 专用 RPC 使用本模块第9章的完整请求/响应；公共八项 R
 | GW-UR04-E02 | 故障及并发 | 远端调用超时且结果未知 | 保持 UNKNOWN，查询结果，不盲目重放 | 可信结果返回 | `GW-SC-004-E02` |
 
 
-
 ### 3.5.7 链路诊断（归入 UR-04 gRPC 统一接口需求）
 
 #### 基本信息与触发方式
@@ -1408,7 +1407,6 @@ flowchart TD
 | UR-04 | UC-07 | 第 9 章 GetMetrics/GetEvents、第 3.8.3 节统计定义与第 13 章观测、第 14 章窗口场景 |
 
 本章分类说明不增加新的业务能力；性能、可靠性、安全和横切约束已逐项放入 UR 关键约束并由后续技术章节细化。第 14 章须保证每项 UC、每个 S01/S02/S03 及图中的关键分支均具有对应 System Test；测试映射不等于测试通过。
-
 
 
 # 4. 用例视图
@@ -1727,7 +1725,6 @@ flowchart TD
 第 14 章依据本章全部 24 个 `UC-xx-Syy` 规定场景建立 System Test 映射；一个场景中并列的操作、异常和边界必须分别参数化，不得以单一主路径替代。
 
 
-
 ## 4.4 细化场景测试条件与验收证据
 
 <p class="table-caption">表 4-10 现行约束：用例视图</p>
@@ -1762,7 +1759,6 @@ flowchart TD
 | GW-UC-012 | GW-TC-012-01 | gRPC 变量批接口 | 合法/非法变量和批范围 | 调用现有 gRPC 批量读写及变量状态接口，并对并发请求进行独立核验；协议订阅只由 ADS 等工业协议接口验收 | 无效变量/越界批必须拒绝 | 逐变量状态、质量和顺序可复核；用独立观测校验业务终局 | 隔离 DTO、固定输入；真实中间件按场景声明 | `module`/`functional` | 待真实收集和断言核验 |
 
 TC 定义与 pytest nodeid 不等价；只有收集、环境声明和断言实证完备后才可建立正式映射。性能先实测、后由业务需求批准能力目标，不制造数值门槛。
-
 
 
 ## 4.5 修订后需求、用例与异常双向覆盖核查
@@ -1957,7 +1953,6 @@ Gateway Server 监听端点必须来自专属 Service 配置，公共设备 Endp
 **目标与现行源码差异：** Common v1_0 规定八项公共 RPC（含 `GetConfig`、`ReloadConfig`）。当前 `src/contracts/common.proto` 仅声明六项；`GetConfig` 尚未在正式 Proto 声明，`ReloadConfig` 仍由独立 `ServiceConfigControl` 声明。八项是目标接口，不代表当前已实现；生成物、服务端注册和真实调用另行验收，未实施标注 `NOT_IMPLEMENTED`。
 
 
-
 公共管理接口规范性来源是《Common_接口设计_v1_0.md》的八项 RPC（GetServiceInfo、GetServiceStatus、GetCapabilities、GetMetrics、GetEvents、Diagnose、GetConfig、ReloadConfig）；旧 模块接口设计文档不再作为公共或专用接口定义权威。Gateway 专用 RPC 在本章负责完整定义。
 
 EnergyManager 的控制指令必须通过 Commander 和 Gateway 的已授权链路，不得绕过 Commander 的 Fencing、幂等与执行状态裁决。G2 向 Data Generator 返回协议执行结果时，不得冒充物理功率目标已经达到。
@@ -2115,24 +2110,9 @@ Gateway 提供 ReadVariables/UpdateVariables、ClaimTargets 等受控变量接�
 Gateway 管理的当前字段存储是协议适配器的统一数据来源；gRPC 更新不要求 Server 运行，Protocol Server 启动时装载最新内存值；Server 库自有数据区若无法共享，则必须在每个已成功字段更新后同步到库的数据存储接口。**同一个变量的完整解码值不可撕裂；不同变量没有批量事务保证。** 租约授权在逐项写入前按整批预检，预检失败不允许任何字段更新；租约本身不提供跨变量原子提交。
 
 
-
-**补充不变量（已从原 §10.6.1 归并）：**
-
-
-
 ## 10.2 写入事件及映射语义
 
 实际工业协议客户端的每次合法写请求都作为独立事件；同值重复写不合并。gRPC 注入不是工业协议写事件。映射仅限当前 Server 对应设备，捕获时固定映射修订版本。无映射写入完全交给协议库处理。Modbus FC15/FC16 的一次合法请求如跨越多个映射控制点，**按各点独立更新及转发**：每个被映射点捕获一个事件并尝试一次 Commander 提交，不提供这些控制点之间的原子性，也不保证 Commander 全部受理。不得将 FC15/FC16 的协议响应解释为现场多命令原子成功。IEC 104 Select 不得作为实际 Execute 控制重复下发；协议细节见第 12 章。
-
-
-
-**补充不变量（已从原 §10.5.2 归并）：**
-
-
-
-**补充不变量（已从原 §10.6.2 归并）：**
-
-
 
 
 **归并的技术约束：**
@@ -2151,16 +2131,6 @@ Gateway 管理的当前字段存储是协议适配器的统一数据来源；gRP
 本版本使用有界进程内队列向 Commander 尽力交付，不设置持久化事件日志或恢复调度器。队列拥塞、ACK 后进程崩溃、Commander 失联都可能导致已经协议 ACK 的写入没有变成真实控制。已经发出但未收到权威结果的提交为 UNKNOWN，禁止盲目重试；由 Commander 明确在执行前拒绝（`INVALID_ARGUMENT`、`PERMISSION_DENIED`、`UNAUTHENTICATED`、`FAILED_PRECONDITION`、`NOT_FOUND`、`OUT_OF_RANGE`、`UNIMPLEMENTED`）为 REJECTED。`UNAVAILABLE`、`DEADLINE_EXCEEDED`、`CANCELLED`、`INTERNAL`、`ABORTED`、`RESOURCE_EXHAUSTED` 不足以证明未执行，仍为 UNKNOWN。明确拒绝使该设备修订号缓存失效；UNKNOWN 不失效缓存，不自动重试。事件转发记录仅供本进程诊断和指标，Commander 仍是现场命令结果与审计权威。**严禁将尽力交付描述为可靠一次或恰好一次控制。**
 
 
-
-**补充不变量（已从原 §10.5.3 归并）：**
-
-
-
-**补充不变量（已从原 §10.6.3 归并）：**
-
-
-
-
 **归并的技术约束：**
 
 DCEMS 控制写入 ACK 不代表 Data Generator 物理执行完成，必须通过 Commander 与正式执行任务获取 APPLIED/UNKNOWN 证据。Gateway2 的源协议 Task 绑定 device_field 工业 IP，Gateway1 的 DCEMS 输出/控制 Task 绑定 plant_control 工业 IP；两者均另有管理 Bridge IP。每个 Task 只能绑定与其角色对应的工业接口，不能把管理 Bridge 的监听地址当作外部设备端点。
@@ -2173,17 +2143,6 @@ Gateway 使用有界进程内队列向 Commander 尽力交付，不设置持久�
 ## 10.4 数据模型与生效约束
 
 一个 `server_id` 只能绑定一个实际 `device_id`，同一服务域一个设备不能绑定两个 Server；公共设备实例的连接 endpoint 与 Gateway Server 的 listen 分离。对当前协议库不能实现请求级事件、读写来源隔离或合法地址映射的实例，禁止声明对应的控制映射已受支持。未验证的行为必须在 `GetCapabilities` 和测试报告中明确列为未支持。
-
-
-
-
-**补充不变量（已从原 §10.5.1 归并）：**
-
-
-
-**补充不变量（已从原 §10.6.4 归并）：**
-
-
 
 
 **归并的技术约束：**
