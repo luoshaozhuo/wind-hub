@@ -747,6 +747,8 @@ Mermaid 初始化配置与图题、LaTeX 定界符、CSS 样式均遵守第一�
 
 #### 3.3.1.6 异常及处理
 
+<p class="table-caption">表 3-2 异常及处理（异常 ID、类型）</p>
+
 | 异常 ID | 类型 | 判定条件 | 处置与输出 | 恢复条件 | 对应验收 |
 |---|---|---|---|---|---|
 | STO-UR01-E01 | 数据及依赖 | 数据库不可达或属性不匹配 | 不 READY，不创建未授权库 | 数据库可用且属性一致 | `STO-SC-001-E01` |
@@ -775,6 +777,8 @@ Kafka 记录到达；事件触发。
 Kafka 记录级别、设备身份、配置闭包、点表版本、质量和源时标在数据契约中完整定义。
 
 #### 3.3.2.6 异常及处理
+
+<p class="table-caption">表 3-3 异常及处理（异常 ID、类型）</p>
 
 | 异常 ID | 类型 | 判定条件 | 处置与输出 | 恢复条件 | 对应验收 |
 |---|---|---|---|---|---|
@@ -805,6 +809,8 @@ Kafka 记录级别、设备身份、配置闭包、点表版本、质量和源�
 
 #### 3.3.3.6 异常及处理
 
+<p class="table-caption">表 3-4 异常及处理（异常 ID、类型）</p>
+
 | 异常 ID | 类型 | 判定条件 | 处置与输出 | 恢复条件 | 对应验收 |
 |---|---|---|---|---|---|
 | STO-UR03-E01 | 数据及依赖 | TDengine 批写失败或 ACK 未确认 | 不推进 Kafka 连续 Offset | 数据库恢复并重试 | `STO-SC-003-E01` |
@@ -833,6 +839,8 @@ Kafka 记录级别、设备身份、配置闭包、点表版本、质量和源�
 时间范围、数据等级、设备/测点集合、质量过滤、分页及导出条件为请求参数，非持久配置。
 
 #### 3.3.4.6 异常及处理
+
+<p class="table-caption">表 3-5 异常及处理（异常 ID、类型）</p>
 
 | 异常 ID | 类型 | 判定条件 | 处置与输出 | 恢复条件 | 对应验收 |
 |---|---|---|---|---|---|
@@ -863,6 +871,8 @@ target/active 真实；历史映射和版本可恢复。
 
 #### 3.3.5.6 异常及处理
 
+<p class="table-caption">表 3-6 异常及处理（异常 ID、类型）</p>
+
 | 异常 ID | 类型 | 判定条件 | 处置与输出 | 恢复条件 | 对应验收 |
 |---|---|---|---|---|---|
 | STO-UR05-E01 | 数据及依赖 | 候选配置或备份非法 | 保留旧生效配置与历史解释能力 | 完整配置/备份验证 | `STO-SC-009-E01` |
@@ -892,6 +902,8 @@ target/active 真实；历史映射和版本可恢复。
 30台×500点×10Hz 为正式工况；更大规模以限时容量探索报告，不擅自提高保证值。
 
 #### 3.3.6.6 异常及处理
+
+<p class="table-caption">表 3-7 异常及处理（异常 ID、类型）</p>
 
 | 异常 ID | 类型 | 判定条件 | 处置与输出 | 恢复条件 | 对应验收 |
 |---|---|---|---|---|---|
@@ -959,12 +971,16 @@ flowchart TD
 
 原 UC01～UC11 是细化业务场景，不按每个 SQL、RPC、异常独立建立 UC。正式采用四个完整业务目标；既有 11 项测试设计及 F/TD 验收条目完整保留。
 
+<p class="table-caption">表 4-4 最小业务用例与场景追溯（UC、完整业务目标）</p>
+
 | UC | 完整业务目标 | 来源 UR | 已保留细化场景 |
 |---|---|---|---|
 | `STO-UC-01` | 初始化数据库、管理物理版本及配置 | UR-01、UR-02、UR-05 | `STO-SC-001`、`STO-SC-002`、`STO-SC-003`、`STO-SC-004`、`STO-SC-005`、`STO-SC-006`、`STO-SC-008`、`STO-SC-009` |
 | `STO-UC-02` | 完整消费并可靠持久化设备宽表记录 | UR-02、UR-03 | `STO-SC-001`、`STO-SC-003`、`STO-SC-006`、`STO-SC-010` |
 | `STO-UC-03` | 查询、聚合及导出真实历史数据 | UR-04、UR-02 | `STO-SC-004`、`STO-SC-005`、`STO-SC-011` |
 | `STO-UC-04` | 故障恢复、管理与容量验收 | UR-03、UR-05、UR-06 | `STO-SC-006`、`STO-SC-007`、`STO-SC-008`、`STO-SC-009`、`STO-SC-010` |
+
+<p class="table-caption">表 4-5 最小业务用例与场景追溯（原始需求异常、细化 SC 异常分支）</p>
 
 | 原始需求异常 | 细化 SC 异常分支 | 验收与反例 |
 |---|---|---|
@@ -1105,6 +1121,8 @@ QueryAggregates 支持 COUNT/MIN/MAX/AVG 与窗口；默认原生聚合仅在语
 
 以下逐字段记录工作分支现行 `src/contracts/storage_service.proto` 的线协议基线，采用“字段号:类型 字段名”的形式；`repeated`、`optional`、`oneof` 保持原线协议语义。**字段未在本轮修改 Proto，且现行线协议不自动覆盖冻结的目标设计。** 本表替代对旧 Contracts 独立设计书中这些消息结构的依赖。
 
+<p class="table-caption">表 9-2 专用 Proto 完整字段基线与目标差异（消息名、现行字段号、类型及标识）</p>
+
 | 消息名 | 现行字段号、类型及标识 |
 |---|---|
 | `StorageValue` | `1: sint64 value_i64 (oneof value)`；`2: uint64 value_u64 (oneof value)`；`3: double value_f64 (oneof value)`；`4: bool value_bool (oneof value)`；`5: string value_text (oneof value)`；`6: bytes payload_bytes (oneof value)` |
@@ -1129,6 +1147,8 @@ QueryAggregates 支持 COUNT/MIN/MAX/AVG 与窗口；默认原生聚合仅在语
 | `RetryBlockedPartitionRequest` | `1: string request_id`；`2: string topic`；`3: int32 partition`；`4: int64 expected_blocked_offset` |
 | `RetryBlockedPartitionResponse` | `1: bool accepted`；`2: string result` |
 
+<p class="table-caption">表 9-3 专用 Proto 完整字段基线与目标差异（枚举名、现行数值映射）</p>
+
 | 枚举名 | 现行数值映射 |
 |---|---|
 | `StorageDataLevel` | `STORAGE_DATA_LEVEL_UNSPECIFIED=0`；`STORAGE_DATA_LEVEL_RAW=1`；`STORAGE_DATA_LEVEL_PROTOCOL=2`；`STORAGE_DATA_LEVEL_BUSINESS=3` |
@@ -1137,6 +1157,8 @@ QueryAggregates 支持 COUNT/MIN/MAX/AVG 与窗口；默认原生聚合仅在语
 | `StorageTaskState` | `STORAGE_TASK_STATE_UNSPECIFIED=0`；`STORAGE_TASK_STATE_QUEUED=1`；`STORAGE_TASK_STATE_RUNNING=2`；`STORAGE_TASK_STATE_SUCCEEDED=3`；`STORAGE_TASK_STATE_FAILED=4`；`STORAGE_TASK_STATE_INTERRUPTED=5` |
 
 ## 9.5 九项专用查询和存储契约的输入输出语义
+
+<p class="table-caption">表 9-4 九项专用查询和存储契约的输入输出语义（RPC/字段、参数单位与来源）</p>
 
 | RPC/字段 | 参数单位与来源 | 返回及可观察副作用 | 异常、权限和可靠性 |
 |---|---|---|---|
