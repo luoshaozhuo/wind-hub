@@ -845,6 +845,9 @@ Mermaid 初始化配置与图题、LaTeX 定界符、CSS 样式均遵守第一�
 
 # 3. 软件需求
 
+**设计目标与现行代码边界：**Common v1_0 的八项公共 RPC 为冻结目标设计；现行 `src/contracts/common.proto` 仅有六项，`service_config_control.proto` 独立提供 ReloadConfig。本文后续历史“六项 Common”“ServiceConfigControl.ReloadConfig”描述属于代码现状记录，不能覆盖目标接口归属；业务专用接口由本模块设计定义。迁移必须由后续生产代码任务同步完成，不能据此宣称接口已实现。
+
+
 **现行实现与验收边界（2026-11-27）**：当前开发分支已采用 NATS SampleBatch v4 和设备级 Kafka JSON v3，Storage 宽表写入已实现并完成部分验证；原迁移前 v3/v2 仅为历史基线。可靠交付的 ACK、重试、DLQ、UNKNOWN 防护及 Offset 安全契约不得因容量限制削弱。最新 Sink 六组参数矩阵和 600 秒容量均 BLOCKED，正式长测 Kafka 确认吞吐 205.75 行/s、积压斜率 +94.214 行/s；已确认关闭测试 PASS，未排空不能声称零丢失或生产 READY。证据见 `docs/audit/storage_sink_capacity_retest_20261127.md`。
 
 **业务数据边界**：本设计以现行 RAW/PROTOCOL/BUSINESS 数据语义、当前 PointTable 与正式 Sink/Storage 契约为准；不得从不存在的源字段伪造 RAW，不以历史工程值等级代替 PROTOCOL。
