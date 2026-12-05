@@ -833,6 +833,9 @@ Mermaid 初始化配置与图题、LaTeX 定界符、CSS 样式均遵守第一�
 
 # 3. 软件需求
 
+
+**目标设计与现行源码差异（待后续编码收敛）：**冻结《Common_接口设计_v1_0.md》规定公共八项 RPC；当前 `src/contracts/common.proto` 只有六项，`src/contracts/service_config_control.proto` 仍独立定义 `ServiceConfigControl.ReloadConfig`。本文中标注“现行 Proto”“现行接口”的旧六项/独立 Reload 叙述，仅描述当前源码事实，不具有覆盖冻结目标设计的效力。专用接口必须以各自模块设计为规范来源，`src/contracts/` 作为线协议源码后续同步；本轮不修改生产代码或 Proto。
+
 **实现基线与验收状态（2026-11-27）**：当前开发分支已经实现 Collector→Sink NATS SampleBatch v4、Sink→Kafka→Storage JSON v3 和 TDengine 设备宽表；现行代码权威分别为 `src/contracts/sample_batch.py`、`src/sink_service/infrastructure/adapters/outbound/kafka_wire.py`、`src/storage_service/domain/wide_record.py` 及正式 Proto。本文其他日期的“迁移目标”“尚未执行”仅为对应设计/审查阶段的历史记录，不能代替最新测试证据。`docs/audit/storage_sink_capacity_retest_20261127.md` 的跨模块功能为 11/11 PASS，Storage 30 台容量 PASS，Storage 100/300 台、Sink 600 秒容量及整体生产资格 BLOCKED；完整 DCEMS 控制闭环、三等级同时容量及 1000 台探索 NOT_RUN。不得将单项 PASS 推定为全模块生产资格。
 
 **符合性约束：**模块运行配置采用 Configuration SQLite 与现行正式 Proto；RAW/PROTOCOL/BUSINESS 的数据边界须有独立可验证的来源、转换和质量证据，历史测试结果不构成当前版本的验收结论。
@@ -1801,6 +1804,7 @@ flowchart TD
 由 Core/Configuration 校验：业务点存在、单位量纲兼容、值类型可安全转换、比例 `scale` 有限且非零、偏移 `offset` 有限、源点协议解码类型与真实设备数据契约相符；对 BOOL/STRING 的比例偏移保持恒等。业务值流程唯一为：
 
 ```mermaid
+%%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart LR
     PROTOCOL["Core Driver 协议解码标量"] --> POINT["Sink 按 PointTable scale/offset"]
     POINT --> ENG["工程单位数据"]
