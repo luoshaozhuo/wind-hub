@@ -726,7 +726,12 @@ Mermaid 初始化配置与图题、LaTeX 定界符、CSS 样式均遵守第一�
 
 ## 3.3 原始需求详细定义
 
-### 3.3.1 UR-01 启动与场站建库
+### 3.3.1 UR-01
+
+**服务进程与配置生命周期（原约束归并）：** 本模块作为统一 wind-hub OCI 镜像中的独立前台进程运行，启动只接收 `SERVICE_ID`、`CONFIGURATION_ENDPOINT`，角色由 ENTRYPOINT 固定。先通过 Configuration.GetServiceRuntimeConfig 获取当前完整类型化配置，验证 Service ID、Farm、Task 和业务资源，随后初始化 Common gRPC 和启用的业务 Task。无有效配置时不得 READY，日志由 Docker 收集。已生效的配置仅保存在**一份内存对象**中；Configuration 运行中短暂不可用不使既有业务功能自动停机。
+
+配置更新由 CLI 修改 Configuration 当前 SQLite 后，显式调用本模块的 目标 Common.ReloadConfig（当前代码仍独立注册）。同 hash 返回 UNCHANGED；安全切换成功 APPLIED；失败保留旧配置返回 FAILED；监听/进程级资源无法安全切换返回 RESTART_REQUIRED。Configuration 不注册 Reload，数据库恢复也不通知业务模块。单个进程同时至多运行一个 Reload。
+ 启动与场站建库
 
 #### 3.3.1.1 基本信息与触发方式
 
@@ -788,7 +793,13 @@ Kafka 记录级别、设备身份、配置闭包、点表版本、质量和源�
 | STO-UR02-E01 | 数据及依赖 | 记录缺字段、点表无法匹配 | 拒绝整行入库，不能拆行或补值 | 修复来源与配置 | `STO-SC-002-E01` |
 | STO-UR02-E02 | 可靠性及恢复 | 同设备版本更新并发 | 按版本创建新 subtable，保持旧历史 | 完整映射确认 | `STO-SC-002-E02` |
 
-### 3.3.3 UR-03 可靠批写与恢复
+### 3.3.3 UR-03
+
+**模块边界（原约束归并）：** 单进程消费 Kafka 历史数据、进行类型化解析和幂等写入 TDengine 宽表，向业务模块提供查询、聚合、导出及历史数据访问。
+
+
+**宽表存储业务规则（原约束归并）：** Kafka 消费→有界队列→解析校验→TDengine 写入/安全 ACK 的单进程任务协作，独立 gRPC 查询任务；一设备一 subtable、配置版本变化分表、同表多点宽表列、记录等级/质量/时序保留。
+ 可靠批写与恢复
 
 #### 3.3.3.1 基本信息与触发方式
 
@@ -881,7 +892,10 @@ target/active 真实；历史映射和版本可恢复。
 | STO-UR05-E01 | 数据及依赖 | 候选配置或备份非法 | 保留旧生效配置与历史解释能力 | 完整配置/备份验证 | `STO-SC-009-E01` |
 | STO-UR05-E02 | 可靠性及恢复 | 恢复时数据或元数据不一致 | 隔离恢复，禁止半套历史可见 | 完成数据库与闭包联合核验 | `STO-SC-009-E02` |
 
-### 3.3.6 UR-06 观测与容量
+### 3.3.6 UR-06
+
+**Common 服务管理（原约束归并）：** Common.GetServiceInfo 只返回 service_id、process_role、software_version、contract_version、started_at、runtime_instance_id。Common.GetServiceStatus 返回实际 runtime_state、health、已启用 Task 的 dependencies、observed_at、**当前已生效**的 config_revision/config_hash/config_loaded_at 和最近 Reload 结果。Docker Running、配置 enabled、业务 READY 和实际控制/投递成功是不同状态。
+ 观测与容量
 
 #### 3.3.6.1 基本信息与触发方式
 
@@ -912,24 +926,6 @@ target/active 真实；历史映射和版本可恢复。
 |---|---|---|---|---|---|
 | STO-UR06-E01 | 数据及依赖 | 吞吐不足、持续积压或错误率超出正式要求 | 报告 TARGET_FAIL 或相应失败原因 | 调整瓶颈后复测 | `STO-SC-007-E01` |
 | STO-UR06-E02 | 可靠性及恢复 | 未探测到容量上限 | 报告最高已验证负载，不能称物理上限 | 完成合理试验窗口 | `STO-SC-007-E02` |
-
-## 3.4 现行约束：软件需求
-
-单进程消费 Kafka 历史数据、进行类型化解析和幂等写入 TDengine 宽表，向业务模块提供查询、聚合、导出及历史数据访问。
-
-### 3.4.1 全容器化与配置生命周期
-
-本模块作为统一 wind-hub OCI 镜像中的独立前台进程运行，启动只接收 `SERVICE_ID`、`CONFIGURATION_ENDPOINT`，角色由 ENTRYPOINT 固定。先通过 Configuration.GetServiceRuntimeConfig 获取当前完整类型化配置，验证 Service ID、Farm、Task 和业务资源，随后初始化 Common gRPC 和启用的业务 Task。无有效配置时不得 READY，日志由 Docker 收集。已生效的配置仅保存在**一份内存对象**中；Configuration 运行中短暂不可用不使既有业务功能自动停机。
-
-配置更新由 CLI 修改 Configuration 当前 SQLite 后，显式调用本模块的 Common.ReloadConfig。同 hash 返回 UNCHANGED；安全切换成功 APPLIED；失败保留旧配置返回 FAILED；监听/进程级资源无法安全切换返回 RESTART_REQUIRED。Configuration 不注册 Reload，数据库恢复也不通知业务模块。单个进程同时至多运行一个 Reload。
-
-### 3.4.2 通用管理契约
-
-Common.GetServiceInfo 只返回 service_id、process_role、software_version、contract_version、started_at、runtime_instance_id。Common.GetServiceStatus 返回实际 runtime_state、health、已启用 Task 的 dependencies、observed_at、**当前已生效**的 config_revision/config_hash/config_loaded_at 和最近 Reload 结果。Docker Running、配置 enabled、业务 READY 和实际控制/投递成功是不同状态。
-
-### 3.4.3 模块业务功能
-
-Kafka 消费→有界队列→解析校验→TDengine 写入/安全 ACK 的单进程任务协作，独立 gRPC 查询任务；一设备一 subtable、配置版本变化分表、同表多点宽表列、记录等级/质量/时序保留。
 
 # 4. 用例视图
 
