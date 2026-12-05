@@ -739,6 +739,9 @@ Mermaid 初始化配置与图题、LaTeX 定界符、CSS 样式均遵守第一�
 
 # 3. 软件需求
 
+**冻结目标与现行接口差异：**公共接口以 Common v1_0 八项 RPC 为目标，现行 `src/contracts/common.proto` 只有六项且 `service_config_control.proto` 仍单列 ReloadConfig。本文原有“现行 Proto”“独立 ServiceConfigControl”描述只能作为实现现状，不得覆盖冻结目标；本模块专用接口由本模块设计唯一规范。代码和测试的迁移须另行开发、核验。
+
+
 ## 3.1 范围和原始需求
 
 本版定义的设备级宽表已在当前开发分支实现，替代此前逐点写入模型，但不得以完成实现宣称生产就绪。服务消费 Sink 可靠 Kafka JSON v3 设备级采样记录，持久化至 TDengine 3.3.6.13，并提供历史查询、聚合、导出、备份和运行管理。Storage 不解码工业协议、不转换工程值、不补值，不管理 TDengine 服务端进程，不提供实时控制。单 Storage 实例为验收范围。Web Server/Web Admin 不在范围内。**2026-11-27 验收边界**：STMT2 可靠性 PASS、30 台 299.929 行/s PASS；100 台 925.434 行/s、300 台 1132.980 行/s 均低于既定门禁，BLOCKED。三等级同时容量及 1000 台探索 NOT_RUN；详见 `docs/audit/storage_sink_capacity_retest_20261127.md`。
