@@ -1,0 +1,247 @@
+syntax = "proto3";
+package windhub.energy_manager.v1;
+
+import "contracts/common.proto";
+import "google/protobuf/timestamp.proto";
+
+service EnergyManagerService {
+  rpc SetControlEnabled(SetControlEnabledRequest) returns (SetControlEnabledResponse);
+  rpc SetControlTarget(SetControlTargetRequest) returns (SetControlTargetResponse);
+  // Watch 由通用 windhub.common.v1.CommonService 提供
+}
+
+enum ControlScope { CONTROL_SCOPE_UNSPECIFIED = 0; CONTROL_SCOPE_SERVICE = 1; CONTROL_SCOPE_MODE = 2; CONTROL_SCOPE_DEVICE = 3; }
+enum ControlChannel { CONTROL_CHANNEL_UNSPECIFIED = 0; CONTROL_CHANNEL_P = 1; CONTROL_CHANNEL_Q = 2; CONTROL_CHANNEL_BOTH = 3; }
+enum ControlMode { CONTROL_MODE_UNSPECIFIED = 0; CONTROL_MODE_AGC = 1; CONTROL_MODE_AVC = 2; CONTROL_MODE_PFR = 3; CONTROL_MODE_INR = 4; CONTROL_MODE_PVR = 5; }
+enum SubscriptionScope { SUBSCRIPTION_SCOPE_UNSPECIFIED = 0; SUBSCRIPTION_SCOPE_FARM = 1; SUBSCRIPTION_SCOPE_DEVICE = 2; }
+enum DataQuality { DATA_QUALITY_UNSPECIFIED = 0; DATA_QUALITY_GOOD = 1; DATA_QUALITY_BAD = 2; DATA_QUALITY_UNCERTAIN = 3; DATA_QUALITY_NOT_COLLECTED = 4; }
+enum CommandProgress { COMMAND_PROGRESS_UNSPECIFIED = 0; COMMAND_PROGRESS_PENDING = 1; COMMAND_PROGRESS_ACCEPTED = 2; COMMAND_PROGRESS_APPLIED = 3; COMMAND_PROGRESS_FAILED = 4; COMMAND_PROGRESS_UNKNOWN = 5; COMMAND_PROGRESS_SUPERSEDED = 6; }
+
+message SetControlEnabledRequest {
+  string request_id = 1;
+  ControlScope scope = 2;
+  ControlMode control_mode = 3;
+  string device_id = 4;
+  ControlChannel channel = 5;
+  bool enabled = 6;
+}
+message SetControlEnabledResponse {
+  string request_id = 1;
+  bool accepted = 2;
+  bool effective_enabled = 3;
+  string error_code = 4;
+  string message = 5;
+  google.protobuf.Timestamp processed_at = 6;
+}
+message ControlTarget {
+  oneof value {
+    double p_agc_kw = 1;
+    double p_pfr_kw = 2;
+    double delta_p_pfr_kw = 3;
+    double p_inr_kw = 4;
+    double delta_p_inr_kw = 5;
+    double q_avc_kvar = 6;
+    double u_ref_v = 7;
+    double power_factor_ref = 8;
+    double q_pvr_kvar = 9;
+  }
+}
+message SetControlTargetRequest {
+  string request_id = 1;
+  ControlMode control_mode = 2;
+  ControlTarget target = 3;
+  string event_id = 4;
+  bool action_active = 5;
+  google.protobuf.Timestamp target_timestamp = 6;
+  google.protobuf.Timestamp expires_at = 7;
+}
+message SetControlTargetResponse {
+  string request_id = 1;
+  bool accepted = 2;
+  bool target_valid = 3;
+  string error_code = 4;
+  string message = 5;
+  google.protobuf.Timestamp processed_at = 6;
+  ControlTarget accepted_target = 7;
+}
+
+message SampledValue {
+  windhub.common.v1.ScalarValue value = 1;
+  string unit = 2;
+  DataQuality quality = 3;
+  google.protobuf.Timestamp source_timestamp = 4;
+  bool valid = 5;
+  string invalid_reason = 6;
+}
+message DeviceCycleState {
+  string device_id = 1;
+  string model_id = 2;
+  string device_type = 3;
+  bool control_authorized_p = 4;
+  bool control_authorized_q = 5;
+  string dispatch_policy_p = 6;
+  string dispatch_policy_q = 7;
+  string run_state = 8;
+  string communication_state = 9;
+  string owner_p = 10;
+  string owner_q = 11;
+  bool valid_p = 12;
+  bool valid_q = 13;
+  SampledValue p_meas = 14;
+  SampledValue q_meas = 15;
+  SampledValue p_fb = 16;
+  SampledValue q_fb = 17;
+  SampledValue p_filt = 18;
+  SampledValue q_filt = 19;
+  SampledValue p_th = 20;
+  SampledValue p_avail = 21;
+  SampledValue p_min = 22;
+  SampledValue p_max = 23;
+  SampledValue q_min = 24;
+  SampledValue q_max = 25;
+  SampledValue s_max = 26;
+  SampledValue r_p = 27;
+  SampledValue r_q = 28;
+  SampledValue u_meas = 29;
+  SampledValue i_meas = 30;
+  SampledValue s_meas = 31;
+  SampledValue power_factor_meas = 32;
+  SampledValue p_avail_rep = 33;
+  SampledValue p_min_rep = 34;
+  SampledValue p_max_rep = 35;
+  SampledValue q_min_rep = 36;
+  SampledValue q_max_rep = 37;
+  SampledValue gamma = 38;
+  SampledValue gamma_p = 39;
+  SampledValue wind_speed = 40;
+  SampledValue pitch_angle = 41;
+  SampledValue rotor_speed = 42;
+  SampledValue irradiance = 43;
+  SampledValue module_temperature = 44;
+  SampledValue soc = 45;
+  SampledValue soh = 46;
+  SampledValue p_ch_max = 47;
+  SampledValue p_dis_max = 48;
+  SampledValue is_standby = 49;
+  SampledValue is_fault = 50;
+  SampledValue is_maintenance = 51;
+  SampledValue is_grid_connected = 52;
+  SampledValue local_state_rep = 53;
+  SampledValue p_enabled = 54;
+  SampledValue q_enabled = 55;
+  SampledValue p_external = 56;
+  SampledValue q_external = 57;
+  SampledValue is_derated = 58;
+  SampledValue is_test = 59;
+  SampledValue comm_state_rep = 60;
+  SampledValue p_phy_min = 61;
+  SampledValue p_phy_max = 62;
+  SampledValue q_phy_min = 63;
+  SampledValue q_phy_max = 64;
+  string limit_state_p = 65;
+  string limit_state_q = 66;
+  repeated string diagnostic_codes = 67;
+  bool participating_p = 68;
+  bool participating_q = 69;
+  string exclusion_reason_p = 70;
+  string exclusion_reason_q = 71;
+  repeated NamedSample model_specific_inputs = 72;
+  string device_config_id = 73;
+  string point_mapping_id = 74;
+  google.protobuf.Timestamp state_timestamp = 75;
+}
+message NamedSample { string name = 1; SampledValue sample = 2; }
+message DeviceAllocation {
+  string device_id = 1;
+  optional double p_set_kw = 2;
+  optional double q_set_kvar = 3;
+  optional double p_lower_kw = 4;
+  optional double p_upper_kw = 5;
+  optional double q_lower_kvar = 6;
+  optional double q_upper_kvar = 7;
+  string action_p = 8;
+  string action_q = 9;
+  string reason = 10;
+}
+message ControlCalculationRecord {
+  string cycle_id = 1;
+  ControlChannel channel = 2;
+  ControlMode selected_mode = 3;
+  google.protobuf.Timestamp calculated_at = 4;
+  string config_hash = 5;
+  uint64 state_revision = 6;
+  repeated NamedSample inputs = 7;
+  repeated NamedSample intermediate_values = 8;
+  optional double p_ctrl_kw = 9;
+  optional double q_ctrl_kvar = 10;
+  bool valid = 11;
+  string invalid_reason = 12;
+}
+message AllocationCycleRecord {
+  string cycle_id = 1;
+  ControlChannel channel = 2;
+  string config_hash = 3;
+  uint64 state_revision = 4;
+  google.protobuf.Timestamp snapshot_at = 5;
+  repeated DeviceCycleState device_states = 6;
+  repeated DeviceAllocation allocations = 7;
+  optional double requested_total = 8;
+  optional double allocated_total = 9;
+  optional double unallocated_total = 10;
+  string total_unit = 11;
+  bool feasible = 12;
+  string reason = 13;
+}
+message CommandItemExecution {
+  string command_id = 1;
+  string device_id = 2;
+  ControlChannel channel = 3;
+  CommandProgress progress = 4;
+  string error_code = 5;
+  string message = 6;
+  google.protobuf.Timestamp observed_at = 7;
+  bool io_settled = 8;
+  string outcome = 9;
+}
+message CommandExecutionUpdate {
+  string cycle_id = 1;
+  string request_id = 2;
+  repeated CommandItemExecution items = 3;
+  CommandProgress progress = 4;
+  google.protobuf.Timestamp observed_at = 5;
+  string error_code = 6;
+  string message = 7;
+  string dispatch_config_hash = 8;
+}
+// 以下均为 Common.Watch 的业务 Filter/Payload；公共帧及 Gap 由 common.proto 定义。
+message FarmStatisticsWatchFilter {
+  string farm_id = 1;
+  ControlChannel channel = 2;
+  repeated string fields = 3;
+}
+message FarmStatistics {
+  string farm_id = 1;
+  google.protobuf.Timestamp sampled_at = 2;
+  string config_hash = 3;
+  repeated NamedSample statistics = 4;
+}
+message DeviceControlWatchFilter {
+  SubscriptionScope scope = 1;
+  repeated string device_ids = 2;
+  ControlChannel channel = 3;
+  bool include_inputs = 4;
+  bool include_intermediate = 5;
+  bool include_output = 6;
+}
+message EnergyControlObservation {
+  oneof record {
+    ControlCalculationRecord calculation = 1;
+    AllocationCycleRecord allocation = 2;
+  }
+}
+message ControlExecutionWatchFilter {
+  string farm_id = 1;
+  repeated string device_ids = 2;
+  repeated string request_ids = 3;
+  ControlChannel channel = 4;
+}

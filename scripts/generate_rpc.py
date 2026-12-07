@@ -15,8 +15,9 @@ CONTRACTS_ROOT = SRC_ROOT / "contracts"
 
 PROTO_FILES = (
     "contracts/common.proto",
+    "contracts/energy_manager.proto",
+    "contracts/energy_manager_config.proto",
     "contracts/configuration.proto",
-    "contracts/service_config_control.proto",
     "contracts/collector.proto",
     "contracts/commander.proto",
     "contracts/sink_service.proto",
@@ -25,7 +26,13 @@ PROTO_FILES = (
     "contracts/storage_service.proto",
 )
 
-RETIRED_PROTO_NAMES = ("collector_v2", "sink", "gateway", "configuration_repository")
+RETIRED_PROTO_NAMES = (
+    "collector_v2",
+    "sink",
+    "gateway",
+    "configuration_repository",
+    "service_config_control",
+)
 GENERATED_SUFFIXES = (
     "_pb2.py",
     "_pb2.pyi",
@@ -71,6 +78,8 @@ def _check_generated() -> int:
                 elif expected.read_bytes() != actual.read_bytes():
                     mismatches.append(f"{relative}: stale generated binding")
         for name in RETIRED_PROTO_NAMES:
+            if (CONTRACTS_ROOT / f"{name}.proto").exists():
+                mismatches.append(f"contracts/{name}.proto: retired source")
             for suffix in GENERATED_SUFFIXES:
                 retired = CONTRACTS_ROOT / f"{name}{suffix}"
                 if retired.exists():
