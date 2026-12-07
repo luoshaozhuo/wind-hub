@@ -106,6 +106,7 @@ class CalculationConfig:
     pfr_target_mode: int = 1
     k_agc_set: float = 1
     k_j: float = 0
+    inr_baseline_mode: str = "event_locked"
     k_u: float = 0
     k_qu: float = 0
     q_direction: int = 1
@@ -205,7 +206,10 @@ class ControlCalculator:
                     )
                 elif request.target_kind == "increment":
                     reference = inr_target(
-                        event=event, kind=TargetKind.INCREMENT, delta_p_inr=value
+                        event=event, kind=TargetKind.INCREMENT,
+                        delta_p_inr=value,
+                        baseline_mode=config.inr_baseline_mode,
+                        p_meas=measured.get("p_meas"),
                     )
                 elif request.target_kind == "rocof":
                     rate = measured.get("df_dt_filt")
