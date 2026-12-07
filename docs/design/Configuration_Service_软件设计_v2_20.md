@@ -1738,7 +1738,7 @@ service ConfigurationService {
 }
 ```
 
-**版本差异门禁：** 仓库当前生产 Proto 仍保留旧 `revision`、缺少 `GetViewSchema`、EnergyManager 配置引用和部分新枚举。本代码用于明确后续生产实现目标；禁止把文档设计审核等同于生产线协议已经迁移。
+**版本差异门禁：** 源 Proto 已定义 `GetViewSchema`、EnergyManager 配置引用、相关枚举及退役的全局配置 `revision` 字段号 `reserved`。源码契约与冻结设计一致不代表 Configuration 服务的 DTO 装配、SQLite Seed、调用方或全链路已实施并通过验收；必须逐项核验生产装配、生成绑定、数据迁移和实际 RPC 行为。
 
 
 `GetViewSchema` 为新增正式只读专用 RPC。请求的 `view` 为可选 ViewType：不提供时列出全部允许查询的正式 View 概要；提供时返回指定 View 的字段 Schema、可过滤/排序字段、逻辑唯一键以及业务说明。字段包括列名、SQLite 声明类型、是否允许 NULL、业务含义；只有数据库可验证的约束才能标记为唯一。返回不得暴露源表 DDL、任意 SQL、管理员令牌和敏感路径。

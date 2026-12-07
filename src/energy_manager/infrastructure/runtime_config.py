@@ -23,6 +23,9 @@ from energy_manager.domain.services.power_allocation import (
     AllocationStrategy, WeightBasis,
 )
 from energy_manager.domain.services.optimization import Objective
+from energy_manager.domain.services.pfr_target_constraints import (
+    BiasKind, PfrBias, PfrRateLimits,
+)
 
 
 class RuntimeConfigError(ValueError):
@@ -151,12 +154,33 @@ def prepare_runtime(source: CurrentRuntimeConfig) -> PreparedRuntime:
             ),
             anti_windup_policy=p.anti_windup_policy or "conditional",
         )
-        if any((
-            item.target_bias_model_id,
-            item.target_rate_limit_id,
-            item.activation_model_id,
-        )):
-            raise RuntimeConfigError("control model ID lacks a typed resolvable definition")
+        bias = None
+        limits = None
+        if item.HasField("pfr_target_bias"):
+            if mode is not Mode.PFR:
+                raise RuntimeConfigError("PFR bias on a non-PFR mode")
+            kind = {
+                cfg.ENERGY_PFR_BIAS_NONE: BiasKind.NONE,
+                cfg.ENERGY_PFR_BIAS_ADD: BiasKind.ADD,
+                cfg.ENERGY_PFR_BIAS_MULTIPLY: BiasKind.MULTIPLY,
+            }.get(item.pfr_target_bias.kind)
+            value = item.pfr_target_bias.value
+            if kind is None or not math.isfinite(value):
+                raise RuntimeConfigError("invalid PFR bias")
+            if kind is BiasKind.NONE and value != 0:
+                raise RuntimeConfigError("disabled PFR bias must have zero value")
+            bias = PfrBias(kind=kind, value=value)
+        if item.HasField("pfr_target_rate_limit"):
+            if mode is not Mode.PFR:
+                raise RuntimeConfigError("PFR variation limits on a non-PFR mode")
+            target_limit = item.pfr_target_rate_limit
+            limits = PfrRateLimits(
+                up_1m=target_limit.up_1m_kw,
+                down_1m=target_limit.down_1m_kw,
+                up_10m=target_limit.up_10m_kw,
+                down_10m=target_limit.down_10m_kw,
+                min_sample_interval_s=target_limit.min_sample_interval_s,
+            )
         authorizations.append(ModeAuthorization(
             mode=mode, allowed=True, source=source_kind,
             validity_s=item.input_validity_s,
@@ -170,6 +194,8 @@ def prepare_runtime(source: CurrentRuntimeConfig) -> PreparedRuntime:
             k_j=item.k_j, k_u=item.k_u, k_qu=item.k_qu,
             q_direction=item.q_direction,
             epsilon=item.filter.deadband,
+            pfr_bias=bias,
+            pfr_rate_limits=limits,
         ))
     allocation: dict[tuple[Mode, str, str], AllocationSettings] = {}
     policies: dict[tuple[Mode, str], float] = {}
@@ -220,15 +246,35 @@ def prepare_runtime(source: CurrentRuntimeConfig) -> PreparedRuntime:
             basis = WeightBasis(policy.weight_mode or "equal")
         except ValueError as exc:
             raise RuntimeConfigError("unsupported allocation weight mode") from exc
+        mixed_weights: dict[WeightBasis, float] | None = None
         if basis is WeightBasis.MIXED:
-            # The present repeated weight_mix field has no declared basis ordering.
-            raise RuntimeConfigError("mixed allocation weight basis mapping is unspecified")
-        if policy.weight_mix:
-            raise RuntimeConfigError("allocation weight_mix has no keyed basis mapping")
+            mixed_weights = {}
+            mapping = {
+                cfg.ENERGY_WEIGHT_EQUAL: WeightBasis.EQUAL,
+                cfg.ENERGY_WEIGHT_RATED: WeightBasis.RATED,
+                cfg.ENERGY_WEIGHT_AVAILABLE: WeightBasis.AVAILABLE,
+                cfg.ENERGY_WEIGHT_HEADROOM: WeightBasis.HEADROOM,
+            }
+            for component in policy.weight_components:
+                key_basis = mapping.get(component.basis)
+                weight = component.coefficient
+                if (
+                    key_basis is None or key_basis in mixed_weights
+                    or not math.isfinite(weight) or weight < 0
+                ):
+                    raise RuntimeConfigError("invalid mixed allocation weight component")
+                mixed_weights[key_basis] = weight
+            if not mixed_weights or not math.isclose(
+                math.fsum(mixed_weights.values()), 1.0, rel_tol=1e-9, abs_tol=1e-9
+            ):
+                raise RuntimeConfigError("mixed allocation weights must sum to one")
+        elif policy.weight_components:
+            raise RuntimeConfigError("unexpected weight components for non-mixed allocation")
         allocation[(mode, channel, direction)] = AllocationSettings(
             strategy=strategy,
             tolerance=policy.tolerance,
             weight_basis=basis,
+            mixed_weights=mixed_weights,
             iteration_limit=policy.iteration_limit or 128,
             redistribute_enabled=policy.redistribute_enabled,
         )
