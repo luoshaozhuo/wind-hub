@@ -1,0 +1,204 @@
+"""Rehearse the frozen Configuration Schema upgrade on an isolated SQLite copy.
+
+The committed seed is always opened read-only. Without --output the migrated
+copy is discarded. With --output an existing path is never overwritten.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import shutil
+import sqlite3
+import tempfile
+from contextlib import closing
+from pathlib import Path
+
+_ROOT = Path(__file__).resolve().parents[1]
+_DESIGN = _ROOT / "docs/design/Configuration_Service_软件设计_v2_19.md"
+_SEED = _ROOT / "deploy/windhub_configuration.sqlite3"
+_NEW_TABLES = {
+    "serv_energy_manager",
+    "serv_energy_manager_mode",
+    "serv_energy_manager_policy",
+    "serv_energy_manager_device",
+    "serv_energy_manager_point",
+}
+_NEW_VIEWS = {name + "_view" for name in _NEW_TABLES}
+_SCHEMA_VERSION = "2.1.0"
+
+
+def _check(db: sqlite3.Connection) -> None:
+    db.execute("PRAGMA foreign_keys=ON")
+    if db.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
+        raise ValueError("SQLite integrity_check failed")
+    if db.execute("PRAGMA foreign_key_check").fetchone() is not None:
+        raise ValueError("SQLite foreign_key_check failed")
+
+
+def _schema(db: sqlite3.Connection, kind: str) -> set[str]:
+    return {
+        name
+        for (name,) in db.execute(
+            "SELECT name FROM sqlite_schema WHERE type=?", (kind,)
+        )
+        if not name.startswith("sqlite_")
+    }
+
+
+def _digest_rows(db: sqlite3.Connection, table: str) -> tuple[int, str]:
+    if re.fullmatch(r"[a-z][a-z0-9_]*", table) is None:
+        raise ValueError(f"unsafe SQLite identifier: {table}")
+    rows = [
+        repr(tuple(row)).encode("utf-8")
+        for row in db.execute(f'SELECT * FROM "{table}"')
+    ]
+    digest = hashlib.sha256()
+    for row in sorted(rows):
+        digest.update(len(row).to_bytes(8, "big"))
+        digest.update(row)
+    return len(rows), digest.hexdigest()
+
+
+def _inventory(db: sqlite3.Connection) -> dict[str, tuple[int, str]]:
+    return {name: _digest_rows(db, name) for name in sorted(_schema(db, "table"))}
+
+
+def _design_sql(design: Path) -> tuple[str, str, set[str], set[str]]:
+    source = design.read_text(encoding="utf-8")
+    snippets = re.findall(r"```sql\\s*\\n([\\s\\S]*?)```", source)
+    if not snippets:
+        raise ValueError("Configuration design has no SQL blocks")
+    all_sql = "\n".join(snippets)
+    wanted_tables = set(
+        re.findall(r'CREATE TABLE\\s+(?:"([^"]+)"|([a-z_]+))', all_sql)
+    )
+    table_names = {quoted or plain for quoted, plain in wanted_tables}
+    view_names = set(re.findall(r"CREATE VIEW\\s+([a-z_]+)", all_sql))
+    if len(table_names) != 49 or len(view_names) != 22:
+        raise ValueError("Configuration design Schema expected 49 tables and 22 Views")
+    table_sql = re.search(
+        r"(CREATE TABLE serv_energy_manager \\([\\s\\S]*?"
+        r"CREATE UNIQUE INDEX ux_energy_manager_point_scope_role[\\s\\S]*?;)",
+        all_sql,
+    )
+    view_sql = re.search(
+        r"(CREATE VIEW serv_energy_manager_view AS[\\s\\S]*?"
+        r"CREATE VIEW serv_energy_manager_point_view AS[\\s\\S]*?;)",
+        all_sql,
+    )
+    if table_sql is None or view_sql is None:
+        raise ValueError("EnergyManager DDL missing from Configuration design")
+    if (
+        len(re.findall(r"CREATE TABLE serv_energy_manager", table_sql.group(1))) != 5
+        or len(re.findall(r"CREATE VIEW serv_energy_manager", view_sql.group(1))) != 5
+    ):
+        raise ValueError("EnergyManager Schema is not exactly five tables and Views")
+    return table_sql.group(1), view_sql.group(1), table_names, view_names
+
+
+def _execute_statements(db: sqlite3.Connection, sql: str) -> None:
+    # This frozen excerpt has no triggers or semicolons inside SQL literals.
+    # Execute individual statements to preserve one atomic transaction.
+    for statement in sql.split(";"):
+        if statement.strip():
+            db.execute(statement)
+
+
+def rehearse(source: Path, design: Path, output: Path | None) -> dict[str, object]:
+    if output is not None and (output.exists() or output.resolve() == source.resolve()):
+        raise ValueError("refusing to overwrite a configuration database")
+    table_sql, view_sql, required_tables, required_views = _design_sql(design)
+    with closing(
+        sqlite3.connect(f"file:{source.resolve()}?mode=ro", uri=True)
+    ) as original:
+        _check(original)
+        old_tables = _schema(original, "table")
+        old_views = _schema(original, "view")
+        old_triggers = _schema(original, "trigger")
+        if (
+            old_tables != (required_tables - _NEW_TABLES) | {"meta_config_revision"}
+            or old_views != required_views - _NEW_VIEWS
+            or len(old_triggers) != 56
+        ):
+            raise ValueError("seed Schema differs from the frozen migration baseline")
+        versions = original.execute("SELECT version FROM meta_db_version").fetchall()
+        if versions != [("1.0.0",)]:
+            raise ValueError("unexpected existing SQLite Schema version")
+        preserved = _inventory(original)
+
+        with tempfile.TemporaryDirectory(prefix="configuration-schema-rehearsal-") as temp:
+            candidate = Path(temp) / "candidate.sqlite3"
+            with closing(sqlite3.connect(candidate)) as target:
+                original.backup(target)
+                target.execute("PRAGMA foreign_keys=ON")
+                target.execute("BEGIN IMMEDIATE")
+                try:
+                    _execute_statements(target, table_sql)
+                    _execute_statements(target, view_sql)
+                    target.execute(
+                        "UPDATE meta_db_version SET version=? WHERE version=?",
+                        (_SCHEMA_VERSION, "1.0.0"),
+                    )
+                    target.execute("DROP TABLE meta_config_revision")
+                    _check(target)
+                    if _schema(target, "table") != required_tables:
+                        raise ValueError("migrated table inventory is incomplete")
+                    if _schema(target, "view") != required_views:
+                        raise ValueError("migrated View inventory is incomplete")
+                    if _schema(target, "trigger") != old_triggers:
+                        raise ValueError("existing Triggers have changed")
+                    if target.execute("SELECT version FROM meta_db_version").fetchall() != [
+                        (_SCHEMA_VERSION,)
+                    ]:
+                        raise ValueError("Schema version update failed")
+                    updated = _inventory(target)
+                    for table, signature in preserved.items():
+                        if table not in {"meta_db_version", "meta_config_revision"}:
+                            if updated.get(table) != signature:
+                                raise ValueError(f"existing data changed: {table}")
+                    target.commit()
+                except Exception:
+                    target.rollback()
+                    raise
+                _check(target)
+            if output is not None:
+                output.parent.mkdir(parents=True, exist_ok=True)
+                try:
+                    with candidate.open("rb") as incoming, output.open("xb") as outgoing:
+                        shutil.copyfileobj(incoming, outgoing)
+                        outgoing.flush()
+                        os.fsync(outgoing.fileno())
+                except Exception:
+                    output.unlink(missing_ok=True)
+                    raise
+            return {
+                "source": str(source),
+                "source_tables": len(old_tables),
+                "source_views": len(old_views),
+                "source_triggers": len(old_triggers),
+                "preserved_business_tables": len(preserved) - 2,
+                "target_tables": len(required_tables),
+                "target_views": len(required_views),
+                "target_schema_version": _SCHEMA_VERSION,
+                "output": str(output) if output is not None else None,
+                "source_modified": False,
+            }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--source", type=Path, default=_SEED)
+    parser.add_argument("--design", type=Path, default=_DESIGN)
+    parser.add_argument("--output", type=Path)
+    args = parser.parse_args()
+    result = rehearse(args.source, args.design, args.output)
+    print(json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
