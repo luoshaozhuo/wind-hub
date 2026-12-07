@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import math
 
-from energy_manager.domain.services.allocation.contracts import AllocationProblem, AllocationSolution
+from energy_manager.domain.services.allocation.contracts import (
+    AllocationProblem,
+    AllocationSolution,
+)
 
 
 def validate_allocation(
