@@ -105,11 +105,10 @@ class ControlCycleUseCase(Generic[ResultT]):
         # The new generation must not inherit targets interpreted under the
         # old target kind, source or controller. Do this before releasing the
         # runner's serialized cycle boundary.
-        self._inputs.clear_targets()
-        self._inputs.replace_authorizations(
-            authorizations, service_allowed=service_allowed
+        self._targets.apply_generation(
+            routes, device_ids, authorizations,
+            service_allowed=service_allowed,
         )
-        self._targets.replace(routes, device_ids)
         self._signals = mode_signals
         self._internal = InternalTargetUseCase(internal_modes, self._inputs, mode_signals)
         self._measurements.clear()

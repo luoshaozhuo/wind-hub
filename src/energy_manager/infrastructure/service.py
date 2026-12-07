@@ -114,15 +114,13 @@ class EnergyService:
                     else:
                         await self._runner.replace_generation(candidate)
                 if self._runner is None and candidate.dto != self._prepared.dto:
-                    self.inputs.clear_targets()
-                    self.inputs.replace_authorizations(
-                        candidate.authorizations, service_allowed=candidate.dto.enabled
-                    )
-                    self._targets.replace(
+                    self._targets.apply_generation(
                         candidate.target_routes(),
                         frozenset(
                             item.device_id for item in candidate.device_config.definitions
                         ),
+                        candidate.authorizations,
+                        service_allowed=candidate.dto.enabled,
                     )
                 if candidate.dto != self._prepared.dto:
                     self._cycle_failed = False
