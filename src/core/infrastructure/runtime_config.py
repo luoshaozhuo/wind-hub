@@ -32,8 +32,15 @@ class RuntimeBootstrap:
             raise ValueError("SERVICE_ID must be a nonempty service identity")
         if not endpoint or endpoint.strip() != endpoint:
             raise ValueError("CONFIGURATION_ENDPOINT must be a nonempty gRPC address")
-        if "/" in endpoint or any(character.isspace() for character in endpoint):
-            raise ValueError("CONFIGURATION_ENDPOINT must be host:port, not a URL")
+        host, separator, port = endpoint.partition(":")
+        if (
+            host != "configuration"
+            or separator != ":"
+            or not port.isascii()
+            or not port.isdecimal()
+            or not 1 <= int(port) <= 65535
+        ):
+            raise ValueError("CONFIGURATION_ENDPOINT must be configuration:<port>")
         return cls(service_id=service_id, configuration_endpoint=endpoint)
 
 
