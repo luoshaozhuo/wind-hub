@@ -95,15 +95,15 @@ def _bounds(state: DeviceState, channel: str) -> Interval | None:
     return state.p_bounds if channel == "p" else state.q_bounds
 
 
-def plan_channel(
+def _plan_channel(
     *,
     channel: str,
     requested: float,
     states: tuple[DeviceState, ...],
     now: float,
     settings: AllocationSettings,
-    specials: Mapping[tuple[str, str], SpecialCommand] | None = None,
-    registry: AllocationRegistry | None = None,
+    specials: Mapping[tuple[str, str], SpecialCommand] | None,
+    registry: AllocationRegistry,
 ) -> ChannelPlan:
     """所有设备均返回处置；只读贡献不可测时整轮拒绝而非填零。"""
     if (
@@ -233,7 +233,7 @@ def plan_channel(
         time_budget_s=settings.time_budget_s,
     )
     try:
-        algorithm = (registry or default_allocation_registry()).resolve(
+        algorithm = registry.resolve(
             settings.strategy
         )
         solution = algorithm.solve(problem)
@@ -260,3 +260,31 @@ def plan_channel(
                       for item in states),
         diagnostics=diagnostics,
     )
+
+
+class AllocationPlanner:
+    """固定的领域分配流程；策略变化不改变设备准入和安全校核。"""
+
+    def __init__(self, registry: AllocationRegistry | None = None) -> None:
+        self._registry = registry if registry is not None else default_allocation_registry()
+
+    def plan(
+        self,
+        *,
+        channel: str,
+        requested: float,
+        states: tuple[DeviceState, ...],
+        now: float,
+        settings: AllocationSettings,
+        specials: Mapping[tuple[str, str], SpecialCommand] | None = None,
+    ) -> ChannelPlan:
+        """统一筛选设备、建约束、求解与校核；不执行网络 I/O。"""
+        return _plan_channel(
+            channel=channel,
+            requested=requested,
+            states=states,
+            now=now,
+            settings=settings,
+            specials=specials,
+            registry=self._registry,
+        )
