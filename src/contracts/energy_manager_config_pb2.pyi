@@ -557,6 +557,7 @@ class EnergyControlModeOptions(_message.Message):
     Q_DIRECTION_FIELD_NUMBER: _builtins.int
     PFR_TARGET_BIAS_FIELD_NUMBER: _builtins.int
     PFR_TARGET_RATE_LIMIT_FIELD_NUMBER: _builtins.int
+    INTERNAL_REFERENCE_VOLTAGE_V_FIELD_NUMBER: _builtins.int
     mode: _energy_manager_pb2.ControlMode.ValueType
     channel: _energy_manager_pb2.ControlChannel.ValueType
     enabled: _builtins.bool
@@ -573,6 +574,8 @@ class EnergyControlModeOptions(_message.Message):
     k_u: _builtins.float
     k_qu: _builtins.float
     q_direction: _builtins.int
+    internal_reference_voltage_v: _builtins.float
+    """PVR internal droop only"""
     @_builtins.property
     def law_params(self) -> Global___EnergyControlLawParams: ...
     @_builtins.property
@@ -604,12 +607,15 @@ class EnergyControlModeOptions(_message.Message):
         q_direction: _builtins.int = ...,
         pfr_target_bias: Global___EnergyPfrTargetBias | None = ...,
         pfr_target_rate_limit: Global___EnergyPfrTargetRateLimit | None = ...,
+        internal_reference_voltage_v: _builtins.float | None = ...,
     ) -> None: ...
-    _HasFieldArgType: _TypeAlias = _typing.Literal["filter", b"filter", "law_params", b"law_params", "pfr_target_bias", b"pfr_target_bias", "pfr_target_rate_limit", b"pfr_target_rate_limit"]  # noqa: Y015
+    _HasFieldArgType: _TypeAlias = _typing.Literal["_internal_reference_voltage_v", b"_internal_reference_voltage_v", "filter", b"filter", "internal_reference_voltage_v", b"internal_reference_voltage_v", "law_params", b"law_params", "pfr_target_bias", b"pfr_target_bias", "pfr_target_rate_limit", b"pfr_target_rate_limit"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["channel", b"channel", "control_law", b"control_law", "cycle_s", b"cycle_s", "enabled", b"enabled", "filter", b"filter", "input_validity_s", b"input_validity_s", "inr_baseline_mode", b"inr_baseline_mode", "k_agc_set", b"k_agc_set", "k_j", b"k_j", "k_qu", b"k_qu", "k_u", b"k_u", "law_params", b"law_params", "mode", b"mode", "pfr_target_bias", b"pfr_target_bias", "pfr_target_mode", b"pfr_target_mode", "pfr_target_rate_limit", b"pfr_target_rate_limit", "q_direction", b"q_direction", "target_kind", b"target_kind", "target_max_age_s", b"target_max_age_s", "target_source", b"target_source"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["_internal_reference_voltage_v", b"_internal_reference_voltage_v", "channel", b"channel", "control_law", b"control_law", "cycle_s", b"cycle_s", "enabled", b"enabled", "filter", b"filter", "input_validity_s", b"input_validity_s", "inr_baseline_mode", b"inr_baseline_mode", "internal_reference_voltage_v", b"internal_reference_voltage_v", "k_agc_set", b"k_agc_set", "k_j", b"k_j", "k_qu", b"k_qu", "k_u", b"k_u", "law_params", b"law_params", "mode", b"mode", "pfr_target_bias", b"pfr_target_bias", "pfr_target_mode", b"pfr_target_mode", "pfr_target_rate_limit", b"pfr_target_rate_limit", "q_direction", b"q_direction", "target_kind", b"target_kind", "target_max_age_s", b"target_max_age_s", "target_source", b"target_source"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
-    def WhichOneof(self, oneof_group: _Never) -> None: ...
+    _WhichOneofReturnType__internal_reference_voltage_v: _TypeAlias = _typing.Literal["internal_reference_voltage_v"]  # noqa: Y015
+    _WhichOneofArgType__internal_reference_voltage_v: _TypeAlias = _typing.Literal["_internal_reference_voltage_v", b"_internal_reference_voltage_v"]  # noqa: Y015
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__internal_reference_voltage_v) -> _WhichOneofReturnType__internal_reference_voltage_v | None: ...
 
 Global___EnergyControlModeOptions: _TypeAlias = EnergyControlModeOptions  # noqa: Y015
 
@@ -1008,10 +1014,16 @@ class EnergyCommandChannelOptions(_message.Message):
     MEASUREMENT_LOCATION_FIELD_NUMBER: _builtins.int
     MEASUREMENT_SCALE_FIELD_NUMBER: _builtins.int
     MEASUREMENT_OFFSET_FIELD_NUMBER: _builtins.int
+    RELEASE_SETPOINT_FIELD_NUMBER: _builtins.int
+    COMMAND_LOWER_FIELD_NUMBER: _builtins.int
+    COMMAND_UPPER_FIELD_NUMBER: _builtins.int
     semantic: Global___EnergyCommandSemantic.ValueType
     measurement_location: Global___EnergyMeasurementLocation.ValueType
     measurement_scale: _builtins.float
     measurement_offset: _builtins.float
+    release_setpoint: _builtins.float
+    command_lower: _builtins.float
+    command_upper: _builtins.float
     def __init__(
         self,
         *,
@@ -1019,19 +1031,34 @@ class EnergyCommandChannelOptions(_message.Message):
         measurement_location: Global___EnergyMeasurementLocation.ValueType = ...,
         measurement_scale: _builtins.float | None = ...,
         measurement_offset: _builtins.float | None = ...,
+        release_setpoint: _builtins.float | None = ...,
+        command_lower: _builtins.float | None = ...,
+        command_upper: _builtins.float | None = ...,
     ) -> None: ...
-    _HasFieldArgType: _TypeAlias = _typing.Literal["_measurement_offset", b"_measurement_offset", "_measurement_scale", b"_measurement_scale", "measurement_offset", b"measurement_offset", "measurement_scale", b"measurement_scale"]  # noqa: Y015
+    _HasFieldArgType: _TypeAlias = _typing.Literal["_command_lower", b"_command_lower", "_command_upper", b"_command_upper", "_measurement_offset", b"_measurement_offset", "_measurement_scale", b"_measurement_scale", "_release_setpoint", b"_release_setpoint", "command_lower", b"command_lower", "command_upper", b"command_upper", "measurement_offset", b"measurement_offset", "measurement_scale", b"measurement_scale", "release_setpoint", b"release_setpoint"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["_measurement_offset", b"_measurement_offset", "_measurement_scale", b"_measurement_scale", "measurement_location", b"measurement_location", "measurement_offset", b"measurement_offset", "measurement_scale", b"measurement_scale", "semantic", b"semantic"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["_command_lower", b"_command_lower", "_command_upper", b"_command_upper", "_measurement_offset", b"_measurement_offset", "_measurement_scale", b"_measurement_scale", "_release_setpoint", b"_release_setpoint", "command_lower", b"command_lower", "command_upper", b"command_upper", "measurement_location", b"measurement_location", "measurement_offset", b"measurement_offset", "measurement_scale", b"measurement_scale", "release_setpoint", b"release_setpoint", "semantic", b"semantic"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    _WhichOneofReturnType__command_lower: _TypeAlias = _typing.Literal["command_lower"]  # noqa: Y015
+    _WhichOneofArgType__command_lower: _TypeAlias = _typing.Literal["_command_lower", b"_command_lower"]  # noqa: Y015
+    _WhichOneofReturnType__command_upper: _TypeAlias = _typing.Literal["command_upper"]  # noqa: Y015
+    _WhichOneofArgType__command_upper: _TypeAlias = _typing.Literal["_command_upper", b"_command_upper"]  # noqa: Y015
     _WhichOneofReturnType__measurement_offset: _TypeAlias = _typing.Literal["measurement_offset"]  # noqa: Y015
     _WhichOneofArgType__measurement_offset: _TypeAlias = _typing.Literal["_measurement_offset", b"_measurement_offset"]  # noqa: Y015
     _WhichOneofReturnType__measurement_scale: _TypeAlias = _typing.Literal["measurement_scale"]  # noqa: Y015
     _WhichOneofArgType__measurement_scale: _TypeAlias = _typing.Literal["_measurement_scale", b"_measurement_scale"]  # noqa: Y015
+    _WhichOneofReturnType__release_setpoint: _TypeAlias = _typing.Literal["release_setpoint"]  # noqa: Y015
+    _WhichOneofArgType__release_setpoint: _TypeAlias = _typing.Literal["_release_setpoint", b"_release_setpoint"]  # noqa: Y015
+    @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__command_lower) -> _WhichOneofReturnType__command_lower | None: ...
+    @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__command_upper) -> _WhichOneofReturnType__command_upper | None: ...
     @_typing.overload
     def WhichOneof(self, oneof_group: _WhichOneofArgType__measurement_offset) -> _WhichOneofReturnType__measurement_offset | None: ...
     @_typing.overload
     def WhichOneof(self, oneof_group: _WhichOneofArgType__measurement_scale) -> _WhichOneofReturnType__measurement_scale | None: ...
+    @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__release_setpoint) -> _WhichOneofReturnType__release_setpoint | None: ...
 
 Global___EnergyCommandChannelOptions: _TypeAlias = EnergyCommandChannelOptions  # noqa: Y015
 
@@ -1053,6 +1080,7 @@ class EnergyDeviceBinding(_message.Message):
     POWER_MODEL_FIELD_NUMBER: _builtins.int
     COMMAND_P_FIELD_NUMBER: _builtins.int
     COMMAND_Q_FIELD_NUMBER: _builtins.int
+    DEVICE_TYPE_FIELD_NUMBER: _builtins.int
     device_id: _builtins.str
     model_id: _builtins.str
     farm_id: _builtins.str
@@ -1063,6 +1091,8 @@ class EnergyDeviceBinding(_message.Message):
     priority_p_down: _builtins.int
     priority_q_up: _builtins.int
     priority_q_down: _builtins.int
+    device_type: _builtins.str
+    """authoritative dev_model.device_type"""
     @_builtins.property
     def capability(self) -> Global___EnergyDeviceCapabilityOptions: ...
     @_builtins.property
@@ -1088,10 +1118,11 @@ class EnergyDeviceBinding(_message.Message):
         power_model: Global___EnergyPowerModelOptions | None = ...,
         command_p: Global___EnergyCommandChannelOptions | None = ...,
         command_q: Global___EnergyCommandChannelOptions | None = ...,
+        device_type: _builtins.str = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _typing.Literal["capability", b"capability", "command_p", b"command_p", "command_q", b"command_q", "power_model", b"power_model"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["capability", b"capability", "command_p", b"command_p", "command_q", b"command_q", "device_id", b"device_id", "dispatch_policy_p", b"dispatch_policy_p", "dispatch_policy_q", b"dispatch_policy_q", "farm_id", b"farm_id", "model_id", b"model_id", "power_model", b"power_model", "priority_p_down", b"priority_p_down", "priority_p_up", b"priority_p_up", "priority_q_down", b"priority_q_down", "priority_q_up", b"priority_q_up", "sample_p", b"sample_p"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["capability", b"capability", "command_p", b"command_p", "command_q", b"command_q", "device_id", b"device_id", "device_type", b"device_type", "dispatch_policy_p", b"dispatch_policy_p", "dispatch_policy_q", b"dispatch_policy_q", "farm_id", b"farm_id", "model_id", b"model_id", "power_model", b"power_model", "priority_p_down", b"priority_p_down", "priority_p_up", b"priority_p_up", "priority_q_down", b"priority_q_down", "priority_q_up", b"priority_q_up", "sample_p", b"sample_p"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
