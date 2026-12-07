@@ -7,8 +7,8 @@ validated. No cycle can initiate another cycle; stream publication is read-only.
 from __future__ import annotations
 
 import asyncio
-import math
 import time
+import grpc
 from collections.abc import Mapping
 from datetime import UTC, datetime
 
@@ -59,6 +59,7 @@ class EnergyCycleRunner:
         self._stop = asyncio.Event()
         self._task: asyncio.Task[None] | None = None
         self._errors: list[str] = []
+        self._submitted_candidates: set[tuple[str, str | None, str | None]] = set()
 
     def ingest(
         self, readings: Mapping[tuple[str, str], Sample]
@@ -171,7 +172,7 @@ class EnergyCycleRunner:
                         )
                 await self._send(now_utc, now_mono)
                 await self._query(now_mono)
-            except (RunnerError, ValueError, RuntimeError, OSError) as exc:
+            except (RunnerError, ValueError, RuntimeError, OSError, grpc.RpcError) as exc:
                 self._errors.append(str(exc))
                 if len(self._errors) > 256:
                     del self._errors[:len(self._errors) - 256]
@@ -191,6 +192,15 @@ class EnergyCycleRunner:
             )
             if decision is None or decision.joint is None or not decision.joint.setpoints:
                 return
+            key = (
+                decision.joint.config_hash,
+                decision.joint.p_cycle_id,
+                decision.joint.q_cycle_id,
+            )
+            if key in self._submitted_candidates:
+                return
+            # Record before sending; timeout is UNKNOWN, never a reason to resubmit.
+            self._submitted_candidates.add(key)
             receipt = await self._commander.submit(
                 decision.joint, self._commands,
                 now_utc=now_utc,
@@ -228,9 +238,6 @@ class EnergyCycleRunner:
                 update.observed_at.FromDatetime(datetime.now(UTC))
                 await self._watch.publish(
                     "energy_manager.control_execution", update,
-                    self._engine_config_hash(),
+                    self._engine.config_hash(),
                 )
 
-    def _engine_config_hash(self) -> str:
-        config_hash, _, _ = self._engine._cycle.current_state()
-        return config_hash
