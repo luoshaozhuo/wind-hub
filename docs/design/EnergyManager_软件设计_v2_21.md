@@ -1,6 +1,6 @@
 <h1 class="title">EnergyManager 软件设计</h1>
 
-<p class="subtitle">v2_20 · 20261207 · EnergyManager 软件设计</p>
+<p class="subtitle">v2_21 · 20261207 · EnergyManager 软件设计</p>
 
 <style>
 body {
@@ -4452,7 +4452,7 @@ flowchart LR
 
 ## 9.4 类型化运行配置与装配契约
 
-运行配置的源定义在 Configuration_Service_软件设计_v2_18.md 第 7、10、11 章中，EnergyManager 只消费完整闭包。配置对象必须可由明确结构编码、校验和比较规范化摘要；不得用自由 SQL、自由 JSON 或未经声明的动态字典替代正式字段。配置扩展须同时核查 Configuration 的服务类型、DTO、查询映射、数据库约束、Seed、CLI 的通用接口发现/代理、契约生成及测试；不为 EnergyManager 在 CLI 增加专属业务命令。
+运行配置的源定义在 Configuration_Service_软件设计_v2_19.md 第 7、10、11 章中，EnergyManager 只消费完整闭包。配置对象必须可由明确结构编码、校验和比较规范化摘要；不得用自由 SQL、自由 JSON 或未经声明的动态字典替代正式字段。配置扩展须同时核查 Configuration 的服务类型、DTO、查询映射、数据库约束、Seed、CLI 的通用接口发现/代理、契约生成及测试；不为 EnergyManager 在 CLI 增加专属业务命令。
 
 <p class="table-caption">表 9-6 运行配置对象的最小闭包</p>
 
