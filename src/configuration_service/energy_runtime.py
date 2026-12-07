@@ -348,10 +348,10 @@ def assemble_energy_manager(
             db, "SELECT device_type FROM dev_model WHERE id=?", binding.model_id
         )
         authoritative_type = str(model["device_type"]).strip()
-        if not authoritative_type or (
-            binding.device_type and binding.device_type != authoritative_type
-        ):
-            raise ValueError("invalid EnergyManager model device type")
+        if not authoritative_type or binding.device_type:
+            # The persisted options never duplicate the authoritative model type.
+            # Runtime DTO projection is performed only after FK validation.
+            raise ValueError("device type must be projected from authoritative dev_model")
         binding.device_type = authoritative_type
         _capability(binding)
         _power_model(binding)

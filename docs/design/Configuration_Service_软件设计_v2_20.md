@@ -3787,7 +3787,7 @@ CREATE UNIQUE INDEX ux_energy_manager_point_scope_role
 
 **（1）EnergyManager 类型化设备模型与命令映射校验**
 
-以下校验作用于 `serv_energy_manager_device.options` 的 `EnergyDeviceBinding`，绑定身份必须和本行 `service_id,device_id` 一致，`model_id/farm_id` 必须与 `inst_device` 连接 `dev_model` 和 `dev_farm` 后的结果一致；不能因 BLOB 内自带设备/型号字符串而跳过外键及权威表关系。现有 `dev_model` **没有**物理模型参数列，不得从名称、设备类型推断额定容量或厂家曲线。本模块只提供经批准的 EnergyManager 模型持久化权威，仍不增加第六张表。装配时通过 `inst_device.model_id` 关联 `dev_model.device_type` 并填充 `EnergyDeviceBinding.device_type = 18`；不得由 EnergyManager 根据型号名称、测点或功率模型猜测。
+以下校验作用于 `serv_energy_manager_device.options` 的 `EnergyDeviceBinding`，绑定身份必须和本行 `service_id,device_id` 一致，`model_id/farm_id` 必须与 `inst_device` 连接 `dev_model` 和 `dev_farm` 后的结果一致；不能因 BLOB 内自带设备/型号字符串而跳过外键及权威表关系。现有 `dev_model` **没有**物理模型参数列，不得从名称、设备类型推断额定容量或厂家曲线。本模块只提供经批准的 EnergyManager 模型持久化权威，仍不增加第六张表。持久化 device options 的 `device_type` 字段必须为空，装配时通过 `inst_device.model_id` 关联 `dev_model.device_type` 并填充 `EnergyDeviceBinding.device_type = 18`；不得由 EnergyManager 根据型号名称、测点或功率模型猜测。
 
 <p class="table-caption">表 8-46a EnergyManager 设备强类型配置装配与禁止行为</p>
 
