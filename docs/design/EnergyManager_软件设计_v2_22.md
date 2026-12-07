@@ -3058,6 +3058,7 @@ message EnergyControlModeOptions {
   reserved "target_bias_model_id", "target_rate_limit_id", "activation_model_id";
   EnergyPfrTargetBias pfr_target_bias = 22;
   EnergyPfrTargetRateLimit pfr_target_rate_limit = 23;
+  optional double internal_reference_voltage_v = 24; // PVR internal droop only
 }
 enum EnergyPfrBiasKind {
   ENERGY_PFR_BIAS_UNSPECIFIED = 0;
@@ -3369,6 +3370,7 @@ message EnergyPointBinding {
 | `EnergyPointBinding.channel` (11) | `ControlChannel` | — | 与源表 channel 一致，P/Q/BOTH 合法；可写点只能 P 或 Q，BOTH 仅用于有效测量角色 |
 | `EnergyControlModeOptions.pfr_target_bias` (22) | `EnergyPfrTargetBias` | — | 仅 PFR；NONE 值零，ADD 单位 kW，MULTIPLY 无量纲，值必须有限 |
 | `EnergyControlModeOptions.pfr_target_rate_limit` (23) | `EnergyPfrTargetRateLimit` | kW | 仅 PFR；1/10 分钟上下调限制非负有限，min_sample_interval_s 正有限；缺失为禁用 |
+| `EnergyControlModeOptions.internal_reference_voltage_v` (24) | `optional double` | V | 仅 INTERNAL 来源的 PVR 有效；严格正有限；INR INTERNAL 使用滤波后 RoCoF，不得携带电压基准 |
 | `EnergyControlModeOptions.filter` (7) | `EnergySignalFilterOptions` | 原信号单位 | INTERNAL 动作以滤波后信号判断，activation/release 阈值必须构成合法滞回，严禁猜测动作方向 |
 | `EnergyOptimizationOptions.objective` (7) | `EnergyOptimizationObjective` | — | 仅三个已冻结基础目标；UNSPECIFIED 拒绝 |
 | `EnergyOptimizationOptions.solver` (8) | `EnergyOptimizationSolver` | — | 最小绝对调整量用 LP，平方调整量和负荷率均衡用 QP；必须与实际实现匹配 |

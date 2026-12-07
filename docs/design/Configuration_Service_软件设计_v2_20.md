@@ -3812,6 +3812,7 @@ CREATE UNIQUE INDEX ux_energy_manager_point_scope_role
 | `EnergyControlModeOptions.pfr_target_bias` (22) | 仅 PFR；NONE 对应零偏置、ADD 为 kW、MULTIPLY 为无量纲，值有限；其他模式不得携带 |
 | `EnergyControlModeOptions.pfr_target_rate_limit` (23) | 仅 PFR；1/10 分钟正负方向变化量为非负有限数，最小采样间隔正有限；未配置表示禁用 |
 | `EnergyControlModeOptions.filter` (7) | INTERNAL 模式必须具备明确算法支持的源测点、滤波、触发阈值、退出阈值及合法滞回，不能用无单位阈值隐式开启快速动作 |
+| `EnergyControlModeOptions.internal_reference_voltage_v` (24) | 仅 PVR INTERNAL 可配置正有限电压参考值；INR INTERNAL 使用 RoCoF 滤波值，不能携带电压参考；不采用猜测电网额定值的默认参数 |
 | `EnergyAllocationPolicyOptions.weight_components` (16) | 仅 `weight_mode=mixed` 可携带；每个 `EnergyWeightBasis` 唯一，系数非负有限且和为 1，其他模式必须为空 |
 | `EnergyOptimizationOptions.objective` (7) | 只允许最小绝对调整量、最小平方调整量、均衡负荷率，且对应正式 LP/QP 求解器 |
 | `EnergyOptimizationOptions.solver` (8) | 绝对调整量 LP；平方及负荷率均衡 QP；不支持的模型/求解器组合拒绝，不自动回退 |

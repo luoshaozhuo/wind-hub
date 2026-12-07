@@ -95,6 +95,7 @@ message EnergyControlModeOptions {
   reserved "target_bias_model_id", "target_rate_limit_id", "activation_model_id";
   EnergyPfrTargetBias pfr_target_bias = 22;
   EnergyPfrTargetRateLimit pfr_target_rate_limit = 23;
+  optional double internal_reference_voltage_v = 24; // PVR internal droop only
 }
 enum EnergyPfrBiasKind {
   ENERGY_PFR_BIAS_UNSPECIFIED = 0;
