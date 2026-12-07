@@ -64,8 +64,8 @@ I09 原有Storage Kafka/TDengine、Sink Delivery、Collector SampleBatch、Comma
 
 五、数据库保护与配置复用专项
 D01 deploy/windhub_configuration.sqlite3在固定基线中确实存在（Git对象729ea51d06ab3d67c4deea145cad55e889149af6，大小475648字节）。
-D02 GitHub文本访问器无法读取该二进制SQLite文件；当前无法证明已有表行数、实例ID、外键闭合、View/Trigger实际数量或EnergyManager数据缺口。全部这些检查的状态均为NOT_RUN，不允许推断已通过。
-D03 Configuration设计目标包含EnergyManager五张源表：serv_energy_manager、serv_energy_manager_mode、serv_energy_manager_policy、serv_energy_manager_device、serv_energy_manager_point，以及相应五个View。配置设计还包含完整DDL、22个View与56个Trigger的目标定义；必须先以只读连接查询既有Seed真实结构，做逐项迁移差异报告，再决定增量迁移。
+D02 已经使用GitHub fetch_file(base64)以只读方式提取冻结SQLite字节，并独立解析SQLite B-tree页及sqlite_master，确认现有45张业务表、17个View、56个Trigger和50个索引，合计2644条表记录（不计索引）。这只是文件结构与行数的只读盘点，不等于SQLite PRAGMA integrity_check/foreign_key_check 已通过。现有库缺EnergyManager五张源表及五个View。
+D03 冻结Seed现有dev_farm 2条（farm-a、simulation）；inst_device 15条（GW01～05、TZ01～05、WTG_SIM01、PV_SIM01、BESS_SIM01、GRID_SIM01、PPC_SIM01）；inst_sink 4条、inst_broker 1条；serv_collector 3条、serv_commander 2条、serv_configuration 1条、serv_data_generator 2条、serv_gateway 2条、serv_sink 1条、serv_storage 1条；task_collector 3条、task_delivery 3条、task_gateway 6条、task_commander 2条、task_data_generator 1条。Configuration设计目标包含EnergyManager五张源表：serv_energy_manager、serv_energy_manager_mode、serv_energy_manager_policy、serv_energy_manager_device、serv_energy_manager_point，以及相应五个View。配置设计还包含完整DDL、22个View与56个Trigger的目标定义；必须先以只读连接查询既有Seed真实结构，做逐项迁移差异报告，再决定增量迁移。
 D04 强制先复制/备份Seed，再迁移隔离副本；审核现有service、instance、task、farm、point、gateway和DCEMS绑定，优先复用现成数据。不得直接清空、重新生成或以测试配置覆盖正式库。
 D05 既有align_standard_seed.py存在原子覆盖源Seed的命令，align_dcems_seed.py也有替换源文件的实现；必须限制测试/开发调用，审查默认路径及写入风险，禁止无授权对标准Seed运行会原位改变数据的命令。
 D06 测试多用例共享一套基准Service/Instance/Task；临时参数通过正式RPC/隔离事务调整。失败注入、容量及特殊拓扑测试仅在副本中按需增补，结束恢复或销毁测试副本。
@@ -79,6 +79,6 @@ P5：Claude Code独立静态/模块/契约/真实容器/跨模块/性能/可靠�
 
 七、阶段G1裁决
 已确认：最新Git基线；15份设计清单及章节；关键公共/专属Proto基线；核心模块与部署/测试结构；主要跨模块职责、缺口与实施顺序。
-尚未确认：二进制SQLite真实内容；全源码逐行设计符合性；全UR/异常逐条的源文件映射；全部设计内Mermaid/LaTex渲染；真实服务/第三方依赖环境。
-G1判定：CONDITIONAL / NOT FULLY VERIFIED。上述内容须在P2开始前或相应模块正式修改前完成验证，尤其数据库实际记录清点是任何SQLite迁移的绝对前置门禁。不能因本报告存在就声称全面检查全部通过。
+尚未确认：SQLite完整性与外键PRAGMA、全部字段和记录语义及View运行结果、全源码逐行设计符合性、全UR/异常逐条源文件映射、全部设计Mermaid/LaTex实际渲染、真实服务/第三方依赖环境。
+G1判定：CONDITIONAL / NOT FULLY VERIFIED。SQLite基础记录和身份已只读盘点；迁移前仍必须在可运行SQLite的环境中执行integrity_check、foreign_key_check、Schema/View/Trigger结构对照与配置关联验证，并形成隔离副本。其余未验证项须在正式修改对应模块前完成。不能因本报告存在就声称全面检查全部通过。
 当前未修改正式设计、SQLite、业务生产源码，未执行测试或静态校验。
