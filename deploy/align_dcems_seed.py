@@ -328,10 +328,6 @@ def apply(source: Path, specs: tuple[tuple[str, str, str, int, int, int], ...]) 
             db.execute("BEGIN IMMEDIATE")
             try:
                 changes = _populate(db, specs)
-                if changes:
-                    db.execute(
-                        "UPDATE meta_config_revision SET revision=revision+1 WHERE singleton=1"
-                    )
                 db.commit()
             except BaseException:
                 db.rollback()

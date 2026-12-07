@@ -129,7 +129,7 @@ def _verify(db: sqlite3.Connection) -> None:
             raise ValueError(f"Missing standard {task_table} tasks for {identity}")
     if db.execute("SELECT COUNT(*) FROM sqlite_schema WHERE type='trigger'").fetchone()[0] != 56:
         raise ValueError("unexpected Configuration Trigger inventory")
-    if db.execute("SELECT version FROM meta_db_version").fetchall() != [("1.0.0",)]:
+    if db.execute("SELECT version FROM meta_db_version").fetchall() != [("2.1.0",)]:
         raise ValueError("unsupported SQLite Schema version")
 
 
@@ -165,11 +165,6 @@ def align_seed(source: Path, output: Path) -> int:
                 for table, old, new, hostname in _RENAMES:
                     changes += int(_rebind(db, table, old, new, hostname))
                 _verify(db)
-                if changes:
-                    db.execute(
-                        "UPDATE meta_config_revision SET revision=revision+1 "
-                        "WHERE singleton=1"
-                    )
                 db.commit()
             except BaseException:
                 db.rollback()

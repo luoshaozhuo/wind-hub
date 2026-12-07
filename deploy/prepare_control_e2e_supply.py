@@ -189,9 +189,6 @@ def _database(db: sqlite3.Connection) -> None:
     db.execute(
         "UPDATE serv_gateway SET max_active_rpcs=128 WHERE id IN ('gateway-g1','gateway-g2')"
     )
-    db.execute(
-        "UPDATE meta_config_revision SET revision=revision+1 WHERE singleton=1"
-    )
     if db.execute(
         "SELECT COUNT(*) FROM task_commander WHERE id LIKE 'commander:control:%'"
     ).fetchone()[0] != _COUNT:

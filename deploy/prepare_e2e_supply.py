@@ -297,9 +297,6 @@ def create(source: Path, output: Path, count: int) -> None:
                     _levels(db)
                 else:
                     _fleet(db, count)
-                db.execute(
-                    "UPDATE meta_config_revision SET revision=revision+1 WHERE singleton=1"
-                )
                 if db.execute("PRAGMA foreign_key_check").fetchall():
                     raise ValueError("E2E supply has foreign-key violations")
                 db.commit()
