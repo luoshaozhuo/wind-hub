@@ -318,9 +318,19 @@ class EnergyCycleRunner:
                     ),
                 )
                 for item in result.commands:
+                    matching = [
+                        binding for binding in self._commands
+                        if binding.device_id == item.device_id
+                        and binding.point_id == item.point_id
+                    ]
+                    if len(matching) != 1:
+                        raise RunnerError(
+                            "Commander result point cannot be mapped to a unique P/Q channel"
+                        )
                     child = update.items.add(
                         command_id=item.command_id,
                         device_id=item.device_id,
+                        channel=_CHANNELS[matching[0].channel],
                         io_settled=item.io_settled,
                         outcome=item.outcome,
                         error_code=item.error_code,
