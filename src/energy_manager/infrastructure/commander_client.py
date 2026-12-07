@@ -8,6 +8,9 @@ from __future__ import annotations
 
 import asyncio
 import math
+import json
+import sqlite3
+from pathlib import Path
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -57,7 +60,8 @@ class CommanderClient:
     """A single gRPC client session; all submissions explicitly fenced by revision."""
 
     def __init__(
-        self, endpoint: str, *, token: str, timeout_s: float
+        self, endpoint: str, *, token: str, timeout_s: float,
+        journal_path: Path | None = None,
     ) -> None:
         if not endpoint or not token or not math.isfinite(timeout_s) or timeout_s <= 0:
             raise CommanderAdapterError("Commander connection requires endpoint, token and timeout")
@@ -68,18 +72,97 @@ class CommanderClient:
         self._stub: cmd_grpc.CommanderServiceStub | None = None
         self._tracked: dict[str, TrackedRequest] = {}
         self._unresolved: set[str] = set()
+        self._journal_path = journal_path
+        self._journal: sqlite3.Connection | None = None
         self._lock = asyncio.Lock()
 
+    def _persist(self, tracked: TrackedRequest, *, new: bool = False) -> None:
+        journal = self._journal
+        if journal is None:
+            raise CommanderAdapterError("durable Commander request journal is unavailable")
+        try:
+            if new:
+                journal.execute(
+                    "INSERT INTO pending(request_id,cycle_ids,command_devices,accepted,progress)"
+                    " VALUES(?,?,?,?,?)",
+                    (
+                        tracked.request_id,
+                        json.dumps(tracked.cycle_ids),
+                        json.dumps(tracked.command_devices),
+                        int(tracked.accepted),
+                        tracked.progress,
+                    ),
+                )
+            else:
+                journal.execute(
+                    "UPDATE pending SET accepted=?,progress=? WHERE request_id=?",
+                    (int(tracked.accepted), tracked.progress, tracked.request_id),
+                )
+        except sqlite3.Error as exc:
+            raise CommanderAdapterError("cannot durably journal Commander request") from exc
+
+    def _settle(self, request_id: str) -> None:
+        if self._journal is None:
+            raise CommanderAdapterError("durable journal is unavailable")
+        try:
+            self._journal.execute(
+                "DELETE FROM pending WHERE request_id=?", (request_id,)
+            )
+        except sqlite3.Error as exc:
+            raise CommanderAdapterError("unable to settle durable Commander request") from exc
+
     async def open(self) -> None:
-        if self._channel is None:
-            self._channel = grpc.aio.insecure_channel(self._endpoint)
-            self._stub = cmd_grpc.CommanderServiceStub(self._channel)
+        if self._channel is not None:
+            return
+        if self._journal_path is None:
+            raise CommanderAdapterError("persistent Commander request journal is required")
+        try:
+            self._journal_path.parent.mkdir(parents=True, exist_ok=True)
+            journal = sqlite3.connect(
+                self._journal_path, isolation_level=None, timeout=2.0
+            )
+            journal.row_factory = sqlite3.Row
+            journal.execute("PRAGMA journal_mode=WAL")
+            journal.execute("PRAGMA synchronous=FULL")
+            journal.execute(
+                "CREATE TABLE IF NOT EXISTS pending("
+                "request_id TEXT PRIMARY KEY NOT NULL,"
+                "cycle_ids TEXT NOT NULL,"
+                "command_devices TEXT NOT NULL,"
+                "accepted INTEGER NOT NULL,"
+                "progress TEXT NOT NULL)"
+            )
+            self._journal = journal
+            for row in journal.execute("SELECT * FROM pending"):
+                ident = str(row["request_id"])
+                if not ident or ident in self._tracked:
+                    raise CommanderAdapterError("corrupt Commander journal identity")
+                cycles = tuple(json.loads(row["cycle_ids"]))
+                devices = tuple(json.loads(row["command_devices"]))
+                if not all(isinstance(x, str) for x in (*cycles, *devices)):
+                    raise CommanderAdapterError("corrupt Commander journal payload")
+                self._tracked[ident] = TrackedRequest(
+                    request_id=ident,
+                    cycle_ids=cycles,
+                    command_devices=devices,
+                    accepted=bool(row["accepted"]),
+                    progress=str(row["progress"]),
+                    io_settled=False,
+                )
+                self._unresolved.add(ident)
+        except (OSError, sqlite3.Error, ValueError, TypeError) as exc:
+            raise CommanderAdapterError("failed to restore durable Commander journal") from exc
+        self._channel = grpc.aio.insecure_channel(self._endpoint)
+        self._stub = cmd_grpc.CommanderServiceStub(self._channel)
 
     async def close(self) -> None:
         if self._channel is not None:
             await self._channel.close()
             self._channel = None
             self._stub = None
+        if self._journal is not None:
+            self._journal.close()
+            self._journal = None
 
     async def health(self) -> bool:
         """Prove that the real Commander query endpoint is responding."""
@@ -186,8 +269,7 @@ class CommanderClient:
             if request_key in self._tracked or self._unresolved:
                 raise CommanderAdapterError("unresolved or duplicate Commander request")
             # Record before network transmit: cancellation or timeout cannot prove no write.
-            self._unresolved.add(request_key)
-            self._tracked[request_key] = TrackedRequest(
+            pending = TrackedRequest(
                 request_id=request_key,
                 cycle_ids=tuple(
                     x for x in (joint.p_cycle_id, joint.q_cycle_id) if x is not None
@@ -197,6 +279,9 @@ class CommanderClient:
                 progress="UNKNOWN",
                 io_settled=False,
             )
+            self._persist(pending, new=True)
+            self._unresolved.add(request_key)
+            self._tracked[request_key] = pending
         try:
             receipt = await stub.SubmitCommands(
                 request, timeout=self._timeout, metadata=self._metadata
@@ -216,9 +301,12 @@ class CommanderClient:
             io_settled=False,
         )
         async with self._lock:
-            self._tracked[request_key] = tracked
-            if not receipt.accepted:
+            if receipt.accepted:
+                self._persist(tracked)
+            else:
+                self._settle(request_key)
                 self._unresolved.discard(request_key)
+            self._tracked[request_key] = tracked
         return tracked
 
     async def query(self, request_id: str) -> tuple[TrackedRequest, cmd.GetRequestResultResponse]:
@@ -262,9 +350,12 @@ class CommanderClient:
             io_settled=settled,
         )
         async with self._lock:
-            self._tracked[request_id] = current
             if settled:
+                self._settle(request_id)
                 self._unresolved.discard(request_id)
+            else:
+                self._persist(current)
+            self._tracked[request_id] = current
         return current, result
 
     async def poll_unresolved(
