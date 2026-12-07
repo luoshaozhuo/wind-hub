@@ -12,10 +12,11 @@ from typing import Mapping
 
 from energy_manager.application.dto.control_input import Mode
 from energy_manager.domain.value_objects.device import Sample
-from energy_manager.domain.services.filters import (
-    FirstOrderFilter,
-    FrequencyDerivative,
-    SignalError,
+from energy_manager.domain.services.filters import FrequencyDerivative, SignalError
+from energy_manager.domain.services.signal_processing.pipeline import (
+    LowPassOperator,
+    SignalPipeline,
+    SignalValue,
 )
 
 
@@ -64,7 +65,8 @@ class ModeSignalBank:
         self._config = {config.mode: config for config in configs}
         if len(configs) != len(self._config):
             raise MeasurementError("duplicate mode signal configuration")
-        self._filters: dict[tuple[Mode, str], FirstOrderFilter] = {}
+        self._filters: dict[tuple[Mode, str], SignalPipeline] = {}
+        self._last: dict[tuple[Mode, str], SignalValue] = {}
         self._derivatives = {
             config.mode: FrequencyDerivative(config.rocof_time_s)
             for config in configs
@@ -73,9 +75,10 @@ class ModeSignalBank:
     def reset(self, mode: Mode | None = None) -> None:
         modes = tuple(self._config) if mode is None else (mode,)
         for target in modes:
-            for key, filt in self._filters.items():
+            for key, pipeline in self._filters.items():
                 if key[0] is target:
-                    filt.reset()
+                    pipeline.reset()
+                    self._last.pop(key, None)
             if target in self._derivatives:
                 self._derivatives[target].reset()
 
@@ -98,25 +101,34 @@ class ModeSignalBank:
         ):
             sample = incoming.get(role)
             key = (mode, role)
-            filt = self._filters.setdefault(key, FirstOrderFilter(tau))
+            pipeline = self._filters.setdefault(
+                key, SignalPipeline((LowPassOperator(tau),))
+            )
             if (
                 sample is None or not sample.valid_at(now)
                 or isinstance(sample.value, (bool, str))
             ):
-                filt.reset()
+                pipeline.reset()
+                self._last.pop(key, None)
                 if role == "f_meas":
                     self._derivatives[mode].reset()
                 continue
-            previous = filt.state
+            previous = self._last.get(key)
             if previous is not None and sample.source_timestamp < previous.source_timestamp:
-                filt.reset()
+                pipeline.reset()
+                self._last.pop(key, None)
                 if role == "f_meas":
                     self._derivatives[mode].reset()
                 raise MeasurementError(f"backward source timestamp for {role}")
             if previous is not None and sample.source_timestamp == previous.source_timestamp:
+                if float(sample.value) != incoming[key[1]].value:
+                    raise MeasurementError(f"conflicting duplicate sample for {role}")
                 filtered = previous
             else:
-                filtered = filt.update(float(sample.value), sample.source_timestamp)
+                filtered = pipeline.apply(
+                    SignalValue(float(sample.value), sample.source_timestamp, role)
+                )
+                self._last[key] = filtered
             results[output] = Sample(
                 filtered.value, sample.source_timestamp, "GOOD", sample.valid_for_s
             )
