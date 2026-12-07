@@ -3,24 +3,26 @@
 from __future__ import annotations
 
 import math
-import time
 from dataclasses import dataclass
 from typing import Mapping
+
+from energy_manager.domain.services.allocation.algorithms import (
+    AllocationProblem,
+    AllocationRegistry,
+    default_allocation_registry,
+    validate_allocation,
+)
 
 from energy_manager.domain.entities.device import DeviceState
 from energy_manager.domain.value_objects.device import (
     DispatchPolicy,
     Interval,
 )
-from energy_manager.domain.services.optimization import (
-    Objective,
-    optimize_power,
-)
+from energy_manager.domain.services.optimization import Objective
 from energy_manager.domain.services.power_allocation import (
     AllocationStrategy,
     AllocationUnit,
     WeightBasis,
-    allocate_power,
 )
 
 
@@ -101,6 +103,7 @@ def plan_channel(
     now: float,
     settings: AllocationSettings,
     specials: Mapping[tuple[str, str], SpecialCommand] | None = None,
+    registry: AllocationRegistry | None = None,
 ) -> ChannelPlan:
     """所有设备均返回处置；只读贡献不可测时整轮拒绝而非填零。"""
     if (
@@ -216,51 +219,31 @@ def plan_channel(
         fixed_total += expected
         result_items[ident] = PlannedDevice(ident, channel, False, proposed, expected, reason)
 
-    if isinstance(settings.strategy, Objective):
-        if (
-            settings.time_budget_s is None
-            or not math.isfinite(settings.time_budget_s)
-            or settings.time_budget_s <= 0
-        ):
-            raise PlanningError("optimizer requires a finite time budget")
-        started = time.monotonic()
-        weights = settings.optimizer_weights or {}
-        if any(ident not in weights for ident in (u.device_id for u in participants)):
-            raise PlanningError("missing optimizer weight")
-        try:
-            result = optimize_power(
-                requested,
-                tuple(participants),
-                fixed_contribution=fixed_total,
-                objective=settings.strategy,
-                weights=tuple(weights[u.device_id] for u in participants),
-                eta=settings.eta,
-                tolerance=settings.tolerance,
-                iteration_limit=settings.iteration_limit,
-            )
-            if time.monotonic() - started > settings.time_budget_s:
-                raise PlanningError("optimizer exceeded configured time budget")
-            setpoints = result.values
-            feasible, unmet = result.feasible, result.residual
-            diagnostics = (result.limitation,) if result.limitation else ()
-        except ValueError as exc:
-            raise PlanningError("optimization calculation failed") from exc
-    else:
-        try:
-            result_basic = allocate_power(
-                requested, tuple(participants),
-                fixed_contribution=fixed_total,
-                strategy=settings.strategy,
-                weight_basis=settings.weight_basis,
-                tolerance=settings.tolerance,
-                redistribute_enabled=settings.redistribute_enabled,
-                mixed_weights=settings.mixed_weights,
-            )
-            setpoints = result_basic.setpoints
-            feasible, unmet = result_basic.feasible, result_basic.unmet
-            diagnostics = ("WEIGHT_FALLBACK",) if result_basic.weight_fallback else ()
-        except ValueError as exc:
-            raise PlanningError("bounded allocation failed") from exc
+    problem = AllocationProblem(
+        requested=requested,
+        fixed_contribution=fixed_total,
+        units=tuple(participants),
+        tolerance=settings.tolerance,
+        weight_basis=settings.weight_basis,
+        mixed_weights=settings.mixed_weights,
+        optimizer_weights=settings.optimizer_weights,
+        eta=settings.eta,
+        iteration_limit=settings.iteration_limit,
+        redistribute_enabled=settings.redistribute_enabled,
+        time_budget_s=settings.time_budget_s,
+    )
+    try:
+        algorithm = (registry or default_allocation_registry()).resolve(
+            settings.strategy
+        )
+        solution = algorithm.solve(problem)
+        validate_allocation(problem, solution)
+    except ValueError as exc:
+        raise PlanningError("allocation strategy or verification failed") from exc
+    setpoints = solution.values
+    feasible = solution.feasible
+    unmet = solution.unmet
+    diagnostics = solution.diagnostics
 
     for unit in participants:
         value = setpoints[unit.device_id]
