@@ -122,6 +122,12 @@ class ResourceReader:
     def __init__(self, database: Path) -> None:
         self._database = database
         self._cursor_key = secrets.token_bytes(32)
+        self._page_limit = 1000
+
+    def set_page_limit(self, value: int) -> None:
+        if not 1 <= value <= 1000:
+            raise ValueError("page limit must be in 1..1000")
+        self._page_limit = value
 
     def invalidate_after_restore(self) -> None:
         self._cursor_key = secrets.token_bytes(32)
@@ -209,8 +215,8 @@ class ResourceReader:
         page_size: int,
         page_token: str,
     ) -> tuple[list[sqlite3.Row], str]:
-        if not 1 <= page_size <= 1000:
-            raise ValueError("page_size must be in 1..1000")
+        if not 1 <= page_size <= self._page_limit:
+            raise ValueError("page_size exceeds configured page limit")
         with self._connect() as db:
             db.execute("BEGIN")
             columns = _columns(db, table)
