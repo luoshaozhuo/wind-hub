@@ -264,8 +264,13 @@ class EnergyCommonRpc(common_pb2_grpc.CommonServiceServicer):
     ) -> common.GetMetricsResponse:
         if request.scope not in ("", "service") or request.window_ms:
             await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "unsupported metrics scope/window")
-        # No measured samples yet: empty set, not invented zero values.
-        return common.GetMetricsResponse()
+        reply = common.GetMetricsResponse()
+        for name, value in self._service.metrics().items():
+            reply.metrics.add(
+                name=name, value=value, unit="count",
+                window_ms=0, sampled_at=_processed(),
+            )
+        return reply
 
     async def GetEvents(  # noqa: N802
         self, request: common.GetEventsRequest, context: grpc.aio.ServicerContext[Any, Any],

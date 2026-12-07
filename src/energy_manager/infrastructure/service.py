@@ -168,6 +168,21 @@ class EnergyService:
     def events(self) -> tuple[RuntimeEvent, ...]:
         return tuple(self._events)
 
+    def metrics(self) -> dict[str, float]:
+        result = {
+            "redis_dependency_healthy": float(self._redis_ok),
+            "commander_dependency_healthy": float(self._commander_ok),
+            "configured_devices": float(len(self._prepared.device_config.definitions)),
+            "active_control_runner": float(self._runner is not None),
+            "pending_commander_requests": float(
+                len(self._commander.unresolved()) if self._commander is not None else 0
+            ),
+            "runtime_events_retained": float(len(self._events)),
+        }
+        if self._runner is not None:
+            result.update(self._runner.metrics())
+        return result
+
     async def open(self, *, identity: str, commander_token: str) -> None:
         dto = self._prepared.dto
         self._watch = WatchHub(
@@ -231,7 +246,7 @@ class EnergyService:
                 self._last_error = str(exc)
                 self.record("REDIS_UNAVAILABLE", str(exc))
             healthy = self._redis_ok and self._commander_ok
-            if not healthy and self._runner is not None:
+            if (not healthy or not self._prepared.dto.enabled) and self._runner is not None:
                 await self._runner.stop()
                 self._runner = None
                 self.record("CONTROL_RUNNER_PAUSED", "control dependency unavailable")
@@ -241,13 +256,7 @@ class EnergyService:
                 except (OSError, ValueError, grpc.RpcError, TimeoutError, RuntimeError) as exc:
                     self._last_error = str(exc)
                     self.record("CONTROL_ARM_REJECTED", str(exc))
-            try:
-                await asyncio.wait_for(
-                    asyncio.shield(asyncio.sleep(0)), timeout=0.1
-                )
-                await asyncio.sleep(max(0.2, self._prepared.dto.service.t_state_s))
-            except asyncio.CancelledError:
-                raise
+            await asyncio.sleep(max(0.2, self._prepared.dto.service.t_state_s))
 
     async def read_redis_once(self) -> int:
         dto = self._prepared.dto

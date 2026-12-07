@@ -383,6 +383,14 @@ class EnergyCycleRunner:
                 candidate.config_hash,
             )
 
+    def metrics(self) -> dict[str, float]:
+        missed = self._engine.missed_slots()
+        return {
+            "runner_missed_slots": float(sum(missed.values())),
+            "runner_recent_errors": float(len(self._errors)),
+            "runner_submitted_candidates": float(len(self._submitted_candidates)),
+        }
+
     def _record_error(self, scope: str, exc: Exception) -> None:
         self._errors.append(f"{scope}: {type(exc).__name__}: {exc}")
         if len(self._errors) > 256:
