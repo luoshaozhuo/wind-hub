@@ -79,9 +79,12 @@ class InternalTargetUseCase:
             measured = values.get("df_dt_filt" if mode is Mode.INR else "u_filt")
             if measured is None:
                 continue
+            voltage_reference = options.internal_reference_voltage_v
+            if mode is Mode.PVR and voltage_reference is None:
+                raise ValueError("PVR voltage reference is not verified")
             delta = (
                 measured if mode is Mode.INR
-                else options.internal_reference_voltage_v - measured
+                else float(voltage_reference) - measured
             )
             magnitude = abs(delta)
             active_id = self._internal_events.get(mode)
@@ -111,7 +114,7 @@ class InternalTargetUseCase:
                     mode=mode,
                     source=Source.INTERNAL,
                     target_kind="rocof" if mode is Mode.INR else "voltage",
-                    value=measured if mode is Mode.INR else options.internal_reference_voltage_v,
+                    value=measured if mode is Mode.INR else float(voltage_reference),
                     timestamp=source.source_timestamp,
                     expires_at=expires,
                     event_id=active_id or "",
