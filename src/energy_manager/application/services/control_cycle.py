@@ -42,6 +42,11 @@ from energy_manager.domain.services.control_target import (
     pvr_target,
 )
 from energy_manager.domain.services.device_state import DeviceState
+from energy_manager.domain.services.pfr_target_constraints import (
+    PfrBias,
+    PfrRateLimiter,
+    PfrRateLimits,
+)
 
 
 class CycleError(ValueError):
@@ -110,6 +115,8 @@ class CalculationConfig:
     k_u: float = 0
     k_qu: float = 0
     q_direction: int = 1
+    pfr_bias: PfrBias | None = None
+    pfr_rate_limits: PfrRateLimits | None = None
 
 
 class ControlCalculator:
@@ -124,6 +131,12 @@ class ControlCalculator:
             for mode, item in self._options.items()
         }
         self._events = EventBaselines()
+        pfr = self._options.get(Mode.PFR)
+        self._pfr_limiter = (
+            PfrRateLimiter(pfr.pfr_rate_limits)
+            if pfr is not None and pfr.pfr_rate_limits is not None else None
+        )
+        self._pfr_event_id: str | None = None
         self._last_selected: dict[str, Mode] = {}
 
     def deactivate(self, channel: str) -> None:
@@ -138,6 +151,12 @@ class ControlCalculator:
         for controller in self._controllers.values():
             controller.reset()
         self._events = EventBaselines()
+        pfr = self._options.get(Mode.PFR)
+        self._pfr_limiter = (
+            PfrRateLimiter(pfr.pfr_rate_limits)
+            if pfr is not None and pfr.pfr_rate_limits is not None else None
+        )
+        self._pfr_event_id = None
         self._last_selected.clear()
 
     def compute(
@@ -158,6 +177,8 @@ class ControlCalculator:
         if previous is not mode:
             if previous in {Mode.PFR, Mode.INR}:
                 self._events.clear(previous.value)
+                if previous is Mode.PFR:
+                    self._pfr_event_id = None
             self._controllers[mode].reset()
             self._last_selected[mode.channel] = mode
 
@@ -181,12 +202,17 @@ class ControlCalculator:
                     p_0=measured["p_filt"],
                     p_agc_0=p_agc,
                 )
+                biased = (
+                    config.pfr_bias.apply(value)
+                    if config.pfr_bias is not None and request.target_kind == "absolute"
+                    else value
+                )
                 reference = pfr_target(
                     event=event,
                     p_filt=feedback,
                     p_agc=p_agc if agc is not None else event.p_agc_0,
                     agc_valid=agc is not None,
-                    p_pfr=value if request.target_kind == "absolute" else None,
+                    p_pfr=biased if request.target_kind == "absolute" else None,
                     delta_p_pfr=value if request.target_kind == "increment" else None,
                     target_kind=(
                         TargetKind.ABSOLUTE if request.target_kind == "absolute"
@@ -196,6 +222,16 @@ class ControlCalculator:
                     k_agc_set=config.k_agc_set,
                     law=ControlLaw.DIRECT,
                 )
+                if self._pfr_limiter is not None:
+                    if self._pfr_event_id != request.event_id:
+                        self._pfr_limiter.initialize(
+                            baseline=event.p_0,
+                            source_timestamp=request.timestamp,
+                        )
+                        self._pfr_event_id = request.event_id
+                    reference = self._pfr_limiter.apply(
+                        target=reference, source_timestamp=sampled_at_s
+                    )
             elif mode is Mode.INR:
                 event = self._events.enter(
                     "inr", request.event_id, p_0=measured["p_filt"]
