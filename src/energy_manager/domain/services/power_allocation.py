@@ -231,9 +231,31 @@ def allocate_power(
             weight_basis if proportional else WeightBasis.EQUAL,
             direction,
         )
-        if proportional and not any(w > 0 for w in weights):
-            weights = _weights(units, bases, bounds, WeightBasis.HEADROOM, direction)
-            fallback = True
+        if proportional:
+            # 零权重设备按偏好保持在可行偏移值；若其余设备无法承载目标，
+            # 才以当前方向余量降级，不能留下虚假的未分配容量。
+            fixed = math.fsum(
+                _project(offset, low, high)
+                for offset, weight, (low, high) in zip(
+                    offsets, weights, bounds, strict=True
+                )
+                if weight == 0
+            )
+            accessible_min = fixed + math.fsum(
+                low for weight, (low, _) in zip(weights, bounds, strict=True)
+                if weight > 0
+            )
+            accessible_max = fixed + math.fsum(
+                high for weight, (_, high) in zip(weights, bounds, strict=True)
+                if weight > 0
+            )
+            if not any(w > 0 for w in weights) or not (
+                accessible_min - tolerance <= feasible <= accessible_max + tolerance
+            ):
+                weights = _weights(
+                    units, bases, bounds, WeightBasis.HEADROOM, direction
+                )
+                fallback = True
         values = _bounded_preference(feasible, offsets, weights, bounds, tolerance)
 
     residual = feasible - math.fsum(values)
