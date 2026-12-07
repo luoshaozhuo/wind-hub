@@ -5,7 +5,6 @@ Type parameters keep transport and Protobuf types inside adapters.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
 from typing import Protocol, TypeVar
 
 from energy_manager.application.dto.commander import CommandBinding, TrackedRequest

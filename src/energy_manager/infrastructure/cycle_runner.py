@@ -9,11 +9,13 @@ from __future__ import annotations
 import asyncio
 import time
 import uuid
-import grpc
-from google.protobuf.message import Message
-from contracts import commander_pb2 as cmd
 from collections.abc import Mapping
 from datetime import UTC, datetime
+
+import grpc
+from google.protobuf.message import Message
+
+from contracts import commander_pb2 as cmd
 
 from contracts import energy_manager_pb2 as em
 from contracts import energy_manager_config_pb2 as cfg
