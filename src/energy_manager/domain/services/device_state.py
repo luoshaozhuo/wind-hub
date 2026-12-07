@@ -234,8 +234,6 @@ class DeviceState:
             or self.signals["p_external" if channel == "p" else "q_external"].value is not False
         ):
             return False
-        if self.definition.is_sample and channel == "p":
-            return False  # 样板机解除限发由专用合法指令处理，不参与常规分配
         return (
             self.definition.dispatch_p if channel == "p"
             else self.definition.dispatch_q
