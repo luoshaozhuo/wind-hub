@@ -502,11 +502,7 @@ class EnergyCycleRunner:
                             for item in result.commands
                         )
                         else em.COMMAND_PROGRESS_FAILED
-                        if tracked.io_settled and result.commands and all(
-                            item.state == "FAILED"
-                            and item.outcome == "CONFIRMED_FAILURE"
-                            for item in result.commands
-                        )
+                        if tracked.io_settled and result.commands
                         else em.COMMAND_PROGRESS_UNKNOWN
                     ),
                 )
@@ -535,6 +531,10 @@ class EnergyCycleRunner:
                             else em.COMMAND_PROGRESS_FAILED
                             if item.io_settled and item.state == "FAILED"
                             and item.outcome == "CONFIRMED_FAILURE"
+                            else em.COMMAND_PROGRESS_FAILED
+                            if item.io_settled and item.outcome in {
+                                "CONFIRMED_FAILURE", "NOT_SENT"
+                            }
                             else em.COMMAND_PROGRESS_PENDING
                             if item.state in {"ACCEPTED", "CONNECTING", "EXECUTING"}
                             else em.COMMAND_PROGRESS_UNKNOWN
