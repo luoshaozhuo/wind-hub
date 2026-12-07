@@ -43,7 +43,8 @@ def _mode_options(
         cycle_s=cycle_s,
         input_validity_s=5.0,
         target_max_age_s=10.0,
-    ).SerializeToString()
+        target_kind="p_agc_kw",
+    ).SerializeToString(deterministic=True)
 
 
 def _policy_options(
@@ -61,27 +62,74 @@ def _policy_options(
         direction=direction,
         strategy=config_pb.ENERGY_ALLOCATION_EQUAL,
         cycle_s=cycle_s,
+        tolerance=0.5,
+        baseline_source="measured",
+        equal_mode="equal_power",
     )
     policy.event_triggers.extend(triggers)
     return policy.SerializeToString()
 
 
+def _capability() -> config_pb.EnergyDeviceCapabilityOptions:
+    capability = config_pb.EnergyDeviceCapabilityOptions(
+        kind=config_pb.ENERGY_CAPABILITY_GUARANTEED_RECTANGLE,
+        policy=config_pb.ENERGY_CAPABILITY_POLICY_GUARANTEED_RECTANGLE,
+        p_min_kw=0.0,
+        p_max_kw=2000.0,
+        q_min_kvar=-500.0,
+        q_max_kvar=500.0,
+        filter_p_s=1.0,
+        filter_q_s=1.0,
+    )
+    return capability
+
+
+def _command_p() -> config_pb.EnergyCommandChannelOptions:
+    return config_pb.EnergyCommandChannelOptions(
+        semantic=config_pb.ENERGY_COMMAND_POWER_TRACKING,
+        measurement_location=config_pb.ENERGY_MEASUREMENT_DEVICE_TERMINAL,
+        measurement_scale=1.0,
+        measurement_offset=0.0,
+    )
+
+
 def _device_options() -> bytes:
     return config_pb.EnergyDeviceBinding(
-        device_id=DEVICE_ID, model_id=MODEL_ID, farm_id=FARM_ID
-    ).SerializeToString()
+        device_id=DEVICE_ID,
+        model_id=MODEL_ID,
+        farm_id=FARM_ID,
+        dispatch_policy_p="participate",
+        dispatch_policy_q="read_only",
+        capability=_capability(),
+        command_p=_command_p(),
+    ).SerializeToString(deterministic=True)
 
 
 def _point_options() -> bytes:
+    """Read-only measurement binding (business point mapping)."""
     return config_pb.EnergyPointBinding(
         device_id=DEVICE_ID,
-        point_role="command_p",
+        point_role="p_meas",
         business_point_id=BUSINESS_POINT,
         data_type="float32",
         unit="degree",
         scope="DEVICE",
         valid_for_s=5.0,
-    ).SerializeToString()
+        channel=energy_pb.CONTROL_CHANNEL_P,
+    ).SerializeToString(deterministic=True)
+
+
+def _write_point_options() -> bytes:
+    """Writable Commander mapping; command units are kW by contract."""
+    return config_pb.EnergyPointBinding(
+        device_id=DEVICE_ID,
+        point_role="p_set",
+        scope="DEVICE",
+        unit="kW",
+        channel=energy_pb.CONTROL_CHANNEL_P,
+        commander_point_id="commander-point-p",
+        expected_commander_revision="revision-1",
+    ).SerializeToString(deterministic=True)
 
 
 def _install_valid_service(db: sqlite3.Connection) -> None:
@@ -135,7 +183,13 @@ def _install_valid_service(db: sqlite3.Connection) -> None:
         "INSERT INTO serv_energy_manager_point "
         "(id,service_id,scope,device_id,point_role,channel,options) "
         "VALUES (?,?,?,?,?,?,?)",
-        ("em-point-1", SERVICE_ID, "DEVICE", DEVICE_ID, "command_p", "P", _point_options()),
+        ("em-point-1", SERVICE_ID, "DEVICE", DEVICE_ID, "p_meas", "P", _point_options()),
+    )
+    db.execute(
+        "INSERT INTO serv_energy_manager_point "
+        "(id,service_id,scope,device_id,point_role,channel,options) "
+        "VALUES (?,?,?,?,?,?,?)",
+        ("em-point-2", SERVICE_ID, "DEVICE", DEVICE_ID, "p_set", "P", _write_point_options()),
     )
 
 
@@ -170,8 +224,13 @@ def test_valid_service_assembles_full_typed_snapshot(seeded_db: sqlite3.Connecti
     }
     assert len(config.device_bindings) == 1
     assert config.device_bindings[0].model_id == MODEL_ID
-    assert len(config.point_bindings) == 1
-    assert config.point_bindings[0].business_point_id == BUSINESS_POINT
+    assert len(config.point_bindings) == 2
+    roles = {p.point_role for p in config.point_bindings}
+    assert roles == {"p_meas", "p_set"}
+    meas = next(p for p in config.point_bindings if p.point_role == "p_meas")
+    setter = next(p for p in config.point_bindings if p.point_role == "p_set")
+    assert meas.business_point_id == BUSINESS_POINT
+    assert setter.commander_point_id == "commander-point-p"
 
 
 def test_mode_key_mismatch_is_rejected(seeded_db: sqlite3.Connection) -> None:
@@ -247,8 +306,14 @@ def test_device_crossing_the_service_farm_is_rejected(
         "UPDATE serv_energy_manager_device SET options=? WHERE device_id=?",
         (
             config_pb.EnergyDeviceBinding(
-                device_id=DEVICE_ID, model_id=MODEL_ID, farm_id="farm-a"
-            ).SerializeToString(),
+                device_id=DEVICE_ID,
+                model_id=MODEL_ID,
+                farm_id="farm-a",
+                dispatch_policy_p="participate",
+                dispatch_policy_q="read_only",
+                capability=_capability(),
+                command_p=_command_p(),
+            ).SerializeToString(deterministic=True),
             DEVICE_ID,
         ),
     )
@@ -262,12 +327,13 @@ def test_point_type_or_unit_mismatch_is_rejected(seeded_db: sqlite3.Connection) 
         (
             config_pb.EnergyPointBinding(
                 device_id=DEVICE_ID,
-                point_role="command_p",
+                point_role="p_meas",
                 business_point_id=BUSINESS_POINT,
                 data_type="float64",
                 unit="degree",
                 scope="DEVICE",
-            ).SerializeToString(),
+                channel=energy_pb.CONTROL_CHANNEL_P,
+            ).SerializeToString(deterministic=True),
         ),
     )
     with pytest.raises(ValueError, match="type or unit"):
