@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from typing import Any, AsyncIterator
 
 import grpc
@@ -88,6 +87,50 @@ class WatchHub:
                     self._losses[queue] += 1
                 queue.put_nowait(_Item(any_value, config_hash))
 
+    def _filtered_payload(self, topic: str, source: ProtoAny, selected: Message) -> ProtoAny | None:
+        """Apply the authorized business object filter before releasing a frame."""
+        payload = self._PAYLOADS[topic]()
+        if not source.Unpack(payload):
+            raise ValueError("mis-typed business publication")
+        if topic == "energy_manager.farm_statistics":
+            if selected.farm_id and payload.farm_id != selected.farm_id:
+                return None
+            if selected.fields:
+                wanted = set(selected.fields)
+                kept = [entry for entry in payload.statistics if entry.name in wanted]
+                payload.ClearField("statistics")
+                payload.statistics.extend(kept)
+        elif topic == "energy_manager.device_control":
+            if selected.scope == energy.SUBSCRIPTION_SCOPE_DEVICE:
+                allowed = set(selected.device_ids)
+                if payload.WhichOneof("record") == "allocation":
+                    states = [entry for entry in payload.allocation.device_states
+                              if entry.device_id in allowed]
+                    commands = [entry for entry in payload.allocation.allocations
+                                if entry.device_id in allowed]
+                    payload.allocation.ClearField("device_states")
+                    payload.allocation.ClearField("allocations")
+                    payload.allocation.device_states.extend(states)
+                    payload.allocation.allocations.extend(commands)
+                # Calculation is a farm common input record, not per-device private values.
+            if selected.channel not in (energy.CONTROL_CHANNEL_BOTH, energy.CONTROL_CHANNEL_UNSPECIFIED):
+                record = payload.calculation if payload.WhichOneof("record") == "calculation" else payload.allocation
+                if record.channel != selected.channel:
+                    return None
+        elif topic == "energy_manager.control_execution":
+            if selected.request_ids and payload.request_id not in set(selected.request_ids):
+                return None
+            if selected.device_ids:
+                items = [entry for entry in payload.items
+                         if entry.device_id in set(selected.device_ids)]
+                if not items:
+                    return None
+                payload.ClearField("items")
+                payload.items.extend(items)
+        result = ProtoAny()
+        result.Pack(payload)
+        return result
+
     async def subscribe(
         self, request: common.WatchRequest,
         context: grpc.aio.ServicerContext[Any, Any],
@@ -145,11 +188,14 @@ class WatchHub:
                 if min_interval and now - last_emit < min_interval:
                     self._losses[queue] += 1
                     continue
+                filtered = self._filtered_payload(topic, item.payload, selected)
+                if filtered is None:
+                    continue
                 sequence += 1
                 frame = common.WatchFrame(
                     topic=topic, runtime_instance_id=self._instance,
                     sequence=sequence, config_hash=item.config_hash,
-                    data=item.payload,
+                    data=filtered,
                 )
                 frame.emitted_at.GetCurrentTime()
                 yield frame
