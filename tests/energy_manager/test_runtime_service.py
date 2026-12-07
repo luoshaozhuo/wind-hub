@@ -171,17 +171,12 @@ class _CommanderDouble(cmd_grpc.CommanderServiceServicer):
         )
 
 
-_DEVICE_TYPE_ALIASES = {"TURBINE": "WIND_TURBINE"}
-
-
 class _ConfigurationDouble(config_rpc.ConfigurationServiceServicer):
     """Serves the real production assembly over a Schema 2.1.0 seed copy.
 
-    The wire contract allows any ``device_type`` string. The EnergyManager
-    vocabulary (WIND/WIND_TURBINE/PV/PHOTOVOLTAIC) diverges from the
-    authoritative ``dev_model.device_type`` values (turbine/photovoltaic/...);
-    the alias map below keeps these service tests on the EM vocabulary while
-    the divergence itself is tracked as a production defect.
+    The authoritative ``dev_model.device_type`` projection is passed through
+    unchanged: the EnergyManager taxonomy accepts the authoritative values
+    (turbine/photovoltaic/energy_storage) directly.
     """
 
     def __init__(self, database: Path) -> None:
@@ -192,12 +187,7 @@ class _ConfigurationDouble(config_rpc.ConfigurationServiceServicer):
         request: config.GetServiceRuntimeConfigRequest,
         context: grpc.aio.ServicerContext,
     ) -> config.ServiceRuntimeConfigResponse:
-        response = self._reader.get_runtime_config(request.service_type, request.service_id)
-        for binding in response.energy_manager.device_bindings:
-            alias = _DEVICE_TYPE_ALIASES.get(binding.device_type.strip().upper())
-            if alias is not None:
-                binding.device_type = alias
-        return response
+        return self._reader.get_runtime_config(request.service_type, request.service_id)
 
 
 class _BrokenConfigurationDouble(config_rpc.ConfigurationServiceServicer):
@@ -372,7 +362,7 @@ def env_tokens(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
 
 
 async def _run_serve(monkeypatch: pytest.MonkeyPatch, stack: _Stack) -> asyncio.Task[Any]:
-    from energy_manager import main as em_main
+    from energy_manager import bootstrap as em_main
 
     def _bootstrap() -> RuntimeBootstrap:
         return RuntimeBootstrap(
@@ -635,17 +625,8 @@ async def test_dependency_outage_is_visible_and_shutdown_converges(
     await stack.redis.stop()
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "P1 生产缺陷证据：权威 dev_model.device_type（turbine 等）不在 EnergyManager "
-        "词表 {WIND,WIND_TURBINE,PV,PHOTOVOLTAIC}，真实 Configuration 装配投影值被 "
-        "EM 启动拒绝（device_config.py:100-102 / energy_runtime._power_model 词表失配）；"
-        "交回 ChatGPT 统一 device_type 词表"
-    ),
-)
 def test_authoritative_projected_device_type_is_accepted_by_em(tmp_path: Path) -> None:
-    """真实装配投影的权威 device_type 必须可被 EnergyManager 消费（当前 FAIL）。"""
+    """真实装配投影的权威 device_type 必须可被 EnergyManager 消费（词表修复回归守卫）。"""
     from core.application.runtime_config_model import ConfigSource
     from core.infrastructure.runtime_config import get_runtime_config as _unused  # noqa: F401
     from energy_manager.infrastructure.config.runtime_config import prepare_runtime

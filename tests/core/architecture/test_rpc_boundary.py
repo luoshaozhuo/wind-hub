@@ -43,6 +43,9 @@ _ALLOWED_PB2_PREFIXES = (
     "storage_service/infrastructure/",
     "industrial_gateway/infrastructure/",
     "data_generator/infrastructure/",
+    "energy_manager/infrastructure/",
+    "energy_manager/bootstrap.py",
+    "energy_manager/main.py",
     # CLI is an RPC client, never a cross-imported business process.
     "cli/",
 )

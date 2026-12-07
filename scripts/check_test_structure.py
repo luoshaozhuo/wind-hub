@@ -18,6 +18,7 @@ OWNERS = frozenset(
         "cross_module",
         "data_generator",
         "e2e",
+        "energy_manager",
         "fixtures",
         "industrial_gateway",
         "sink_service",
