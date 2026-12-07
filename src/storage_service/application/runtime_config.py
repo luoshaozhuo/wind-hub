@@ -13,7 +13,6 @@ from core.infrastructure.runtime_config import CurrentRuntimeConfig
 @dataclass(frozen=True, slots=True)
 class CurrentStoragePlan:
     service_id: str
-    revision: int
     config_hash: str
     bind_address: str
     farms: tuple[str, ...]
@@ -79,7 +78,6 @@ def storage_plan(source: CurrentRuntimeConfig) -> CurrentStoragePlan:
         raise ValueError("Storage Kafka group identity is missing")
     return CurrentStoragePlan(
         service_id=response.service_id,
-        revision=source.revision,
         config_hash=source.config_hash,
         bind_address=f"{dto.service.bind_host}:{dto.service.port}",
         farms=farms,

@@ -23,7 +23,6 @@ class EffectiveConfiguration(Generic[ResourceT]):
 @dataclass(frozen=True, slots=True)
 class ReloadOutcome:
     result: str
-    revision: int
     config_hash: str
     message: str = ""
 
@@ -79,7 +78,7 @@ class RuntimeReloadManager(Generic[ResourceT]):
                 source = await self._fetch()
                 if source.config_hash == old.source.config_hash:
                     return self._record(
-                        ReloadOutcome("UNCHANGED", old.source.revision, old.source.config_hash)
+                        ReloadOutcome("UNCHANGED", old.source.config_hash)
                     )
                 candidate = await self._prepare(source)
                 await self._activate(candidate)
@@ -94,7 +93,6 @@ class RuntimeReloadManager(Generic[ResourceT]):
                 return self._record(
                     ReloadOutcome(
                         result,
-                        old.source.revision,
                         old.source.config_hash,
                         str(exc) + cleanup_error,
                     )
@@ -111,9 +109,8 @@ class RuntimeReloadManager(Generic[ResourceT]):
                 return self._record(
                     ReloadOutcome(
                         "APPLIED",
-                        source.revision,
                         source.config_hash,
                         f"applied; cleanup of old resource failed: {exc}",
                     )
                 )
-            return self._record(ReloadOutcome("APPLIED", source.revision, source.config_hash))
+            return self._record(ReloadOutcome("APPLIED", source.config_hash))

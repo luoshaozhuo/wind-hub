@@ -28,7 +28,6 @@ class GeneratorPlan:
     service_id: str
     farm_id: str
     bind_address: str
-    config_revision: int
     config_hash: str
     settings: dict[str, Any]
     scenarios: tuple[GeneratorScenario, ...]

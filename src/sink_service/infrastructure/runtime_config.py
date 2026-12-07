@@ -29,7 +29,6 @@ class RuntimeDelivery:
 class RuntimeSinkPlan:
     service_id: str
     farm_id: str
-    revision: int
     config_hash: str
     bind_address: str
     broker_address: str
@@ -102,7 +101,6 @@ def sink_plan(source: CurrentRuntimeConfig) -> RuntimeSinkPlan:
     return RuntimeSinkPlan(
         service_id=response.service_id,
         farm_id=dto.farm.farm_id,
-        revision=source.revision,
         config_hash=source.config_hash,
         bind_address=f"{dto.service.bind_host}:{dto.service.port}",
         broker_address=f"{dto.broker.hostname}:{dto.broker.port}",

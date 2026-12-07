@@ -51,11 +51,10 @@ def _reload_requires_restart(
     plan: CurrentStoragePlan,
     data_root: Path,
 ) -> bool:
-    """Compare operational settings, ignoring revision/hash-only changes."""
+    """Compare operational settings, ignoring global Hash-only changes."""
     candidate_config, candidate_plan, candidate_root = current_storage_config(candidate)
     normalized = replace(
         candidate_plan,
-        revision=plan.revision,
         config_hash=plan.config_hash,
     )
     return candidate_config != config or normalized != plan or candidate_root != data_root

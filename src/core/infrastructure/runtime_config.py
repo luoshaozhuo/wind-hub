@@ -56,6 +56,7 @@ async def get_runtime_config(
         config_pb.SERVICE_COMMANDER,
         config_pb.SERVICE_GATEWAY,
         config_pb.SERVICE_DATA_GENERATOR,
+        config_pb.SERVICE_ENERGY_MANAGER,
     ):
         raise ValueError("unsupported business service type")
     async with grpc.aio.insecure_channel(
@@ -80,6 +81,7 @@ async def get_runtime_config(
         config_pb.SERVICE_COMMANDER: "commander",
         config_pb.SERVICE_GATEWAY: "gateway",
         config_pb.SERVICE_DATA_GENERATOR: "data_generator",
+        config_pb.SERVICE_ENERGY_MANAGER: "energy_manager",
     }[service_type]
     if response.service_id != bootstrap.service_id or response.service_type != service_type:
         raise ValueError("Configuration returned mismatched service identity or type")
@@ -87,12 +89,15 @@ async def get_runtime_config(
         raise ValueError("Configuration returned an incorrect runtime DTO")
     if _HASH_PATTERN.fullmatch(response.config_hash) is None:
         raise ValueError("Configuration returned an invalid service configuration hash")
-    if not getattr(response, expected_field).HasField("service"):
-        raise ValueError("Configuration returned a runtime DTO without service identity")
-    if getattr(response, expected_field).service.service_id != bootstrap.service_id:
+    runtime = getattr(response, expected_field)
+    if not runtime.HasField("service"):
+        raise ValueError("Configuration returned a runtime DTO without service parameters")
+    if service_type == config_pb.SERVICE_ENERGY_MANAGER:
+        if runtime.service_id != bootstrap.service_id:
+            raise ValueError("Configuration returned inconsistent EnergyManager identity")
+    elif runtime.service.service_id != bootstrap.service_id:
         raise ValueError("Configuration returned inconsistent nested service identity")
     return CurrentRuntimeConfig(
-        revision=response.revision,
         config_hash=response.config_hash,
         config=response,
     )

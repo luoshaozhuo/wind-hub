@@ -55,7 +55,7 @@ def effective_status(
     runtime_state: common.RuntimeState.ValueType,
     dependencies: tuple[common.DependencyHealth, ...] = (),
 ) -> common.GetServiceStatusResponse:
-    """Never expose a proposed but not yet applied Configuration revision."""
+    """Never expose a candidate Configuration Hash as an effective Hash."""
     applied = manager.current
     outcome = manager.last_outcome
     return common.GetServiceStatusResponse(
@@ -63,7 +63,6 @@ def effective_status(
         runtime_state=runtime_state,
         dependencies=dependencies,
         observed_at=timestamp(datetime.now(UTC)),
-        config_revision=applied.source.revision,
         config_hash=applied.source.config_hash,
         config_loaded_at=timestamp(applied.loaded_at),
         last_reload_result=(
