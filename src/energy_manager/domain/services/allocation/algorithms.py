@@ -109,8 +109,8 @@ class ConfiguredObjective:
     objective: Objective
 
     def build(self, problem: AllocationProblem) -> OptimizationModel:
-        weights = problem.optimizer_weights
-        if weights is None or set(weights) != {
+        weights = problem.optimizer_weights or {}
+        if set(weights) != {
             unit.device_id for unit in problem.units
         }:
             raise ValueError("optimizer weights must match participants")
@@ -191,6 +191,8 @@ class AllocationRegistry:
         self._algorithms = MappingProxyType(dict(algorithms))
 
     def resolve(self, identifier: AlgorithmId) -> AllocationAlgorithm:
+        if not isinstance(identifier, (AllocationStrategy, Objective)):
+            raise ValueError("allocation identifier must be a validated enum")
         try:
             return self._algorithms[identifier]
         except (KeyError, TypeError) as exc:
