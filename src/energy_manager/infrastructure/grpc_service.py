@@ -292,7 +292,7 @@ class EnergyCommonRpc(common_pb2_grpc.CommonServiceServicer):
         for index in range(offset, last):
             event = events[index]
             reply.events.add(
-                event_id=str(index), timestamp=timestamp(event.observed_at),
+                event_id=event.event_id, timestamp=timestamp(event.observed_at),
                 source="energy_manager", severity="INFO",
                 error_code=event.code, message=event.detail,
             )
