@@ -247,12 +247,18 @@ class DeviceState:
             return False
         if not self.definition.capability.contains(p, q):
             return False
-        if self.signal("p_meas", now) is None or self.signal("q_meas", now) is None:
+        actual_p = self.numeric("p_meas", now)
+        actual_q = self.numeric("q_meas", now)
+        if actual_p is None or actual_q is None:
             return False
-        old_p = self.pending_p or Interval(p, p)
-        old_q = self.pending_q or Interval(q, q)
-        p_interval = Interval(min(p, old_p.lower), max(p, old_p.upper))
-        q_interval = Interval(min(q, old_q.lower), max(q, old_q.upper))
+        old_p = self.pending_p or Interval(actual_p, actual_p)
+        old_q = self.pending_q or Interval(actual_q, actual_q)
+        p_interval = Interval(
+            min(p, actual_p, old_p.lower), max(p, actual_p, old_p.upper)
+        )
+        q_interval = Interval(
+            min(q, actual_q, old_q.lower), max(q, actual_q, old_q.upper)
+        )
         # 对圆模型验证组合矩形的四角；矩形模型直接使用厂家保证区间。
         return all(
             self.definition.capability.contains(a, b)
