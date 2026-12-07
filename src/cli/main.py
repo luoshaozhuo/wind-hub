@@ -42,6 +42,7 @@ _BUSINESS = frozenset(
         "gateway-g1",
         "gateway-g2",
         "data-generator",
+        "energy-manager",
     }
 )
 _DEFAULT_CONFIG = Path("/opt/wind-hub/deploy/cli.yaml")
@@ -175,6 +176,7 @@ def _configuration_ready(config: Path | None, selected: list[str]) -> None:
             "gateway-g1": configuration_pb.SERVICE_GATEWAY,
             "gateway-g2": configuration_pb.SERVICE_GATEWAY,
             "data-generator": configuration_pb.SERVICE_DATA_GENERATOR,
+            "energy-manager": configuration_pb.SERVICE_ENERGY_MANAGER,
         }
         gateway_networks = {
             "gateway-g1": "plant_control",
@@ -220,10 +222,15 @@ def _configuration_ready(config: Path | None, selected: list[str]) -> None:
                     configuration_pb.SERVICE_COMMANDER: "commander",
                     configuration_pb.SERVICE_GATEWAY: "gateway",
                     configuration_pb.SERVICE_DATA_GENERATOR: "data_generator",
+                    configuration_pb.SERVICE_ENERGY_MANAGER: "energy_manager",
                 }[role]
                 if response.WhichOneof("config") != branch:
                     raise ValueError(f"Configuration has no {branch} DTO for {service_id}")
-                bind_host = getattr(response, branch).service.bind_host
+                bind_host = (
+                    response.energy_manager.service.bind_host
+                    if role == configuration_pb.SERVICE_ENERGY_MANAGER
+                    else getattr(response, branch).service.bind_host
+                )
                 if bind_host in {"127.0.0.1", "::1", "localhost"} or not bind_host:
                     raise ValueError(
                         f"{service_id}: loopback gRPC bind address is unreachable from "
