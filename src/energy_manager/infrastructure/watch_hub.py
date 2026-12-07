@@ -136,9 +136,19 @@ class WatchHub:
         elif topic == "energy_manager.control_execution":
             if selected.request_ids and payload.request_id not in set(selected.request_ids):
                 return None
-            if selected.device_ids:
-                items = [entry for entry in payload.items
-                         if entry.device_id in set(selected.device_ids)]
+            if selected.device_ids or selected.channel not in (
+                energy.CONTROL_CHANNEL_BOTH,
+                energy.CONTROL_CHANNEL_UNSPECIFIED,
+            ):
+                allow = set(selected.device_ids)
+                items = [
+                    entry for entry in payload.items
+                    if (not allow or entry.device_id in allow)
+                    and (selected.channel in (
+                        energy.CONTROL_CHANNEL_BOTH,
+                        energy.CONTROL_CHANNEL_UNSPECIFIED,
+                    ) or entry.channel == selected.channel)
+                ]
                 if not items:
                     return None
                 payload.ClearField("items")
