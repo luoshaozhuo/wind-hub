@@ -52,6 +52,7 @@ class SpecialCommand:
     device_id: str
     channel: str
     release_setpoint: float | None = None
+    command_bounds: Interval | None = None
     standby_setpoint: float | None = None
     tracking_fixed: bool = False
 
@@ -198,8 +199,14 @@ def plan_channel(
                 reason = "SAMPLE_RELEASE" if state.definition.is_sample and channel == "p" else "FREE"
                 if special is not None:
                     proposed = special.release_setpoint
-                if proposed is not None and not limits.contains(proposed):
-                    raise PlanningError(f"{ident}: unsafe release command")
+                if proposed is not None:
+                    if (
+                        special is None or special.command_bounds is None
+                        or not special.command_bounds.contains(proposed)
+                    ):
+                        raise PlanningError(
+                            f"{ident}: release setpoint lacks verified command limits"
+                        )
         elif policy is DispatchPolicy.PARTICIPATE:
             reason = "NO_CONTROL_AUTHORIZATION"
         if not math.isfinite(expected):
