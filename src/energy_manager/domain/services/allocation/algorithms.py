@@ -7,6 +7,7 @@ Planner 负责设备筛选和共同能力证明；算法只计算单通道候选
 from __future__ import annotations
 
 import math
+import time
 from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Mapping, Protocol
@@ -159,8 +160,6 @@ class OptimizingAlgorithm:
     solver: OptimizationSolver
 
     def solve(self, problem: AllocationProblem) -> AllocationSolution:
-        import time
-
         if (
             problem.time_budget_s is None
             or not math.isfinite(problem.time_budget_s)
@@ -224,13 +223,14 @@ def validate_allocation(
     identifiers = {unit.device_id for unit in problem.units}
     if len(identifiers) != len(problem.units) or set(candidate.values) != identifiers:
         raise ValueError("allocation result device identities mismatch")
-    total = problem.fixed_contribution
+    verified: list[float] = []
     for unit in problem.units:
         value = candidate.values[unit.device_id]
         low, high = unit.bounds()
         if not math.isfinite(value) or not low <= value <= high:
             raise ValueError("allocation result violates device limits")
-        total += value
+        verified.append(value)
+    total = problem.fixed_contribution + math.fsum(verified)
     tolerance = problem.tolerance
     if (
         abs(candidate.feasible - total) > tolerance
