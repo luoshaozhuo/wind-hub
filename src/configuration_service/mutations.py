@@ -9,6 +9,7 @@ from collections.abc import Iterable
 from contextlib import closing
 from pathlib import Path
 
+from configuration_service.energy_runtime import assemble_energy_manager
 from configuration_service.resources import _quote, _source_table
 from configuration_service.view_snapshot import global_config_hash
 from contracts import common_pb2
@@ -342,6 +343,8 @@ class ConfigurationWriter:
                 entry.key.CopyFrom(mutation.key)
             _validate_point_identity(db)
             _validate_cross_resource_contracts(db)
+            for (energy_service_id,) in db.execute("SELECT id FROM serv_energy_manager"):
+                assemble_energy_manager(db, energy_service_id)
             reply.config_hash = global_config_hash(db)
             db.commit()
         self._replays[request.request_id] = (digest, reply.SerializeToString(deterministic=True))
