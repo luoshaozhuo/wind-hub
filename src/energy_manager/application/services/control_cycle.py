@@ -47,6 +47,7 @@ from energy_manager.domain.services.pfr_target_constraints import (
     PfrRateLimiter,
     PfrRateLimits,
 )
+from energy_manager.domain.services.filters import within_deadband
 
 
 class CycleError(ValueError):
@@ -117,6 +118,7 @@ class CalculationConfig:
     q_direction: int = 1
     pfr_bias: PfrBias | None = None
     pfr_rate_limits: PfrRateLimits | None = None
+    epsilon: float = 0.0
 
 
 class ControlCalculator:
@@ -146,6 +148,8 @@ class ControlCalculator:
             self._controllers[previous].reset()
             if previous in {Mode.PFR, Mode.INR}:
                 self._events.clear(previous.value)
+                if previous is Mode.PFR:
+                    self._pfr_event_id = None
 
     def reset(self) -> None:
         for controller in self._controllers.values():
@@ -286,6 +290,11 @@ class ControlCalculator:
                     raise CycleError("invalid PVR target kind")
             else:
                 raise CycleError("unsupported control mode")
+            if not math.isfinite(config.epsilon) or config.epsilon < 0:
+                raise CycleError("invalid configured control deadband")
+            if within_deadband(reference, feedback, config.epsilon):
+                self._controllers[mode].reset()
+                return feedback
             output = self._controllers[mode].update(
                 ControllerSample(
                     target=reference, feedback=feedback, sampled_at_s=sampled_at_s,
