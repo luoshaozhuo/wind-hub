@@ -2,9 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
-
 import asyncio
+from collections.abc import AsyncIterator
 
 from datetime import UTC, datetime
 from typing import Any
@@ -15,8 +14,8 @@ from commander.application.service_lifecycle import ServiceState
 from commander.infrastructure.adapters.inbound.grpc.server import _Authorized
 from contracts import common_pb2 as common
 from contracts import common_pb2_grpc as common_rpc
-from core.infrastructure.common_config import active_config, reload_config, watch_status
 from core.application.runtime_reload import RuntimeReloadManager
+from core.infrastructure.common_config import active_config, reload_config, watch_status
 from core.infrastructure.common_runtime import ProcessIdentity, effective_status, timestamp
 
 

@@ -2,9 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
-
 import asyncio
+from collections.abc import AsyncIterator
 
 from dataclasses import asdict
 from datetime import UTC, datetime
@@ -14,8 +13,8 @@ import grpc
 
 from contracts import common_pb2 as common
 from contracts import common_pb2_grpc as common_rpc
-from core.infrastructure.common_config import active_config, reload_config, watch_status
 from core.application.runtime_reload import RuntimeReloadManager
+from core.infrastructure.common_config import active_config, reload_config, watch_status
 from core.infrastructure.common_runtime import ProcessIdentity, effective_status, timestamp
 from storage_service.application.metrics import StorageRuntimeMetrics
 from storage_service.infrastructure.adapters.outbound.kafka_consumer import KafkaStorageConsumer

@@ -2,9 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
-
 import asyncio
+from collections.abc import AsyncIterator
 from collections import defaultdict
 from datetime import UTC, datetime
 from typing import Any, TypeVar
@@ -22,8 +21,8 @@ from contracts import common_pb2_grpc as common_rpc
 from contracts.scalar_codec import encode_scalar
 from core.application import InterrogationRequest, ProtocolSample
 from core.application.errors import ProtocolError
-from core.infrastructure.common_config import active_config, reload_config, watch_status
 from core.application.runtime_reload import RuntimeReloadManager
+from core.infrastructure.common_config import active_config, reload_config, watch_status
 from core.domain import PointAccess
 from core.infrastructure.common_runtime import ProcessIdentity, effective_status
 
