@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 from enum import Enum
+from typing import Mapping
 
 
 class AllocationError(ValueError):
@@ -28,6 +29,7 @@ class WeightBasis(str, Enum):
     RATED = "rated"
     AVAILABLE = "available"
     HEADROOM = "headroom"
+    MIXED = "mixed"
 
 
 @dataclass(frozen=True, slots=True)
@@ -89,7 +91,29 @@ def _weights(
     bounds: list[tuple[float, float]],
     basis: WeightBasis,
     direction: int,
+    mixed_weights: Mapping[WeightBasis, float] | None,
 ) -> list[float]:
+    if basis is WeightBasis.MIXED:
+        if not mixed_weights or not math.isclose(
+            math.fsum(mixed_weights.values()), 1.0, abs_tol=1e-9
+        ):
+            raise AllocationError("mixed weights must sum to one")
+        if any(
+            key is WeightBasis.MIXED or not math.isfinite(alpha) or alpha < 0
+            for key, alpha in mixed_weights.items()
+        ):
+            raise AllocationError("invalid mixed weight coefficient")
+        result = [0.0] * len(units)
+        for key, alpha in mixed_weights.items():
+            if alpha == 0:
+                continue
+            component = _weights(units, bases, bounds, key, direction, None)
+            total = math.fsum(component)
+            if total <= 0:
+                raise AllocationError("mixed weight component has zero denominator")
+            for i, value in enumerate(component):
+                result[i] += alpha * value / total
+        return result
     if basis is WeightBasis.EQUAL:
         return [1.0] * len(units)
     if basis is WeightBasis.RATED:
@@ -155,6 +179,8 @@ def allocate_power(
     strategy: AllocationStrategy,
     weight_basis: WeightBasis = WeightBasis.EQUAL,
     tolerance: float = 1e-7,
+    redistribute_enabled: bool = False,
+    mixed_weights: Mapping[WeightBasis, float] | None = None,
 ) -> AllocationResult:
     """分配单通道绝对功率目标；固定/只读设备贡献由调用方验证后提供。
 
@@ -196,6 +222,17 @@ def allocate_power(
     delta = feasible - math.fsum(bases)
     direction = 1 if delta >= 0 else -1
     fallback = False
+    if (
+        strategy is AllocationStrategy.PROPORTIONAL_POWER
+        and weight_basis is WeightBasis.HEADROOM
+    ):
+        raise AllocationError("headroom weight only supports incremental allocation")
+    if abs(delta) <= tolerance and not redistribute_enabled:
+        return AllocationResult(
+            dict(zip((u.device_id for u in units), bases, strict=True)),
+            requested, fixed_contribution + math.fsum(bases),
+            requested - fixed_contribution - math.fsum(bases), False,
+        )
 
     if strategy is AllocationStrategy.PRIORITY:
         values = bases.copy()
@@ -229,7 +266,7 @@ def allocate_power(
         weights = _weights(
             units, bases, bounds,
             weight_basis if proportional else WeightBasis.EQUAL,
-            direction,
+            direction, mixed_weights,
         )
         if proportional:
             # 零权重设备按偏好保持在可行偏移值；若其余设备无法承载目标，
@@ -253,7 +290,7 @@ def allocate_power(
                 accessible_min - tolerance <= feasible <= accessible_max + tolerance
             ):
                 weights = _weights(
-                    units, bases, bounds, WeightBasis.HEADROOM, direction
+                    units, bases, bounds, WeightBasis.HEADROOM, direction, None
                 )
                 fallback = True
         if fallback and not any(weight > 0 for weight in weights):
