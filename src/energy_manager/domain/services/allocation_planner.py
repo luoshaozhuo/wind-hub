@@ -14,15 +14,15 @@ from energy_manager.domain.services.allocation.algorithms import (
 )
 
 from energy_manager.domain.entities.device import DeviceState
-from energy_manager.domain.value_objects.device import (
-    DispatchPolicy,
-    Interval,
-)
 from energy_manager.domain.services.optimization import Objective
 from energy_manager.domain.services.power_allocation import (
     AllocationStrategy,
     AllocationUnit,
     WeightBasis,
+)
+from energy_manager.domain.value_objects.device import (
+    DispatchPolicy,
+    Interval,
 )
 
 
@@ -201,7 +201,11 @@ def _plan_channel(
             elif policy is DispatchPolicy.FREE or (
                 state.definition.is_sample and channel == "p"
             ):
-                reason = "SAMPLE_RELEASE" if state.definition.is_sample and channel == "p" else "FREE"
+                reason = (
+                    "SAMPLE_RELEASE"
+                    if state.definition.is_sample and channel == "p"
+                    else "FREE"
+                )
                 if special is not None:
                     proposed = special.release_setpoint
                 if proposed is not None:
