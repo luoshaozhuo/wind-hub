@@ -77,11 +77,17 @@ class EnergyService:
                 != (new.bind_host, new.port, new.redis_endpoint, new.commander_endpoint)
             ):
                 raise RestartRequiredError("EnergyManager endpoint/resource changes require restart")
-            if replacement.dto.device_bindings != self._prepared.dto.device_bindings:
-                raise RestartRequiredError("device/command mapping requires safe restart")
+            if replacement.dto != self._prepared.dto:
+                # Config model/command changes must not mutate an active runner
+                # without a fully prepared atomic engine generation.
+                raise RestartRequiredError(
+                    "EnergyManager control/configuration changes require safe generation restart"
+                )
             return replacement
 
         async def activate(candidate: PreparedRuntime) -> None:
+            if self._runner is not None:
+                self._runner.apply_global_hash(candidate.source.config_hash)
             self.inputs.replace_authorizations(
                 candidate.authorizations, service_allowed=candidate.dto.enabled
             )
