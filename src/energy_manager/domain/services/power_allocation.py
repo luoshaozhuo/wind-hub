@@ -42,22 +42,25 @@ class AllocationUnit:
     maximum: float
     lower_policy: float
     upper_policy: float
-    rated: float
-    available: float
+    rated: float | None
+    available: float | None
     priority_up: int = 0
     priority_down: int = 0
 
     def bounds(self) -> tuple[float, float]:
         values = (
             self.measured, self.minimum, self.maximum,
-            self.lower_policy, self.upper_policy, self.rated, self.available,
+            self.lower_policy, self.upper_policy,
         )
         if not self.device_id or not all(math.isfinite(v) for v in values):
             raise AllocationError("device identity and all allocation inputs must be valid")
         if self.minimum > self.maximum or self.lower_policy > self.upper_policy:
             raise AllocationError(f"{self.device_id}: invalid physical or policy bounds")
-        if self.rated < 0 or self.available < 0:
-            raise AllocationError(f"{self.device_id}: negative capacity")
+        if any(
+            value is not None and (not math.isfinite(value) or value < 0)
+            for value in (self.rated, self.available)
+        ):
+            raise AllocationError(f"{self.device_id}: invalid optional capacity")
         low = max(self.minimum, self.lower_policy)
         high = min(self.maximum, self.upper_policy)
         if low > high:
@@ -117,9 +120,13 @@ def _weights(
     if basis is WeightBasis.EQUAL:
         return [1.0] * len(units)
     if basis is WeightBasis.RATED:
-        return [unit.rated for unit in units]
+        if any(unit.rated is None for unit in units):
+            raise AllocationError("rated weighting requires verified rated capacity")
+        return [float(unit.rated) for unit in units]
     if basis is WeightBasis.AVAILABLE:
-        return [unit.available for unit in units]
+        if any(unit.available is None for unit in units):
+            raise AllocationError("available weighting requires verified available capacity")
+        return [float(unit.available) for unit in units]
     if basis is WeightBasis.HEADROOM:
         return [
             max(0.0, upper - base if direction >= 0 else base - lower)
