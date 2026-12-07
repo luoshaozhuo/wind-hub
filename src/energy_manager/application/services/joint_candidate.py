@@ -102,8 +102,9 @@ def reconcile_joint(
         q_meas = state.numeric("q_meas", now)
         if p_meas is None or q_meas is None:
             raise JointSafetyError(f"{ident}: P-Q operating point unknown")
-        p_witness = p_set if p_set is not None else p_meas
-        q_witness = q_set if q_set is not None else q_meas
+        # 限发解除命令数值并非预计物理出力；只采用经验证的贡献。
+        p_witness = p.expected_contribution if p is not None else p_meas
+        q_witness = q.expected_contribution if q is not None else q_meas
         if not state.safe_pair(p_witness, q_witness, now):
             raise JointSafetyError(f"{ident}: unsafe joint P-Q transition")
         joint.append(JointSetpoint(ident, p_set, q_set, p_witness, q_witness))
