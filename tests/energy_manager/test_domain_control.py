@@ -36,7 +36,7 @@ def _unit(name: str, low: float, high: float, measured: float) -> AllocationUnit
 
 def test_pfr_compatibility_modes_distinct() -> None:
     event = ControlEvent("event-1", p_0=100, p_agc_0=110)
-    args = dict(event=event, p_filt=100, p_agc=130, p_pfr=115,
+    args = dict(event=event, p_filt=100, p_agc=130, agc_valid=True, p_pfr=115,
                 delta_p_pfr=None, target_kind=TargetKind.ABSOLUTE)
     assert pfr_target(**args, pfr_target_mode=0) == 115
     assert pfr_target(**args, pfr_target_mode=1) == 135
@@ -48,13 +48,13 @@ def test_pfr_compatibility_modes_distinct() -> None:
 def test_pfr_increment_exactly_once_and_absolute_restriction() -> None:
     event = ControlEvent("e", 100, 110)
     assert pfr_target(
-        event=event, p_filt=100, p_agc=130,
+        event=event, p_filt=100, p_agc=130, agc_valid=True,
         p_pfr=None, delta_p_pfr=15,
         target_kind=TargetKind.INCREMENT, pfr_target_mode=1,
     ) == 135
     with pytest.raises(TargetError):
         pfr_target(
-            event=event, p_filt=100, p_agc=130,
+            event=event, p_filt=100, p_agc=130, agc_valid=True,
             p_pfr=None, delta_p_pfr=15,
             target_kind=TargetKind.INCREMENT, pfr_target_mode=2,
         )
@@ -152,3 +152,13 @@ def test_zero_weight_with_available_capacity_falls_back() -> None:
     )
     assert math.isclose(math.fsum(result.setpoints.values()), 70, abs_tol=1e-6)
     assert result.weight_fallback
+
+
+def test_pfr_does_not_mix_disabled_agc() -> None:
+    result = pfr_target(
+        event=ControlEvent("e", p_0=100, p_agc_0=90),
+        p_filt=100, p_agc=130, agc_valid=False,
+        p_pfr=115, delta_p_pfr=None,
+        target_kind=TargetKind.ABSOLUTE, pfr_target_mode=1,
+    )
+    assert result == 115
