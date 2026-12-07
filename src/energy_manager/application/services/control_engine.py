@@ -7,7 +7,7 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from threading import RLock
 from typing import Mapping
 
@@ -276,6 +276,23 @@ class ControlEngine:
                     anchor=monotonic_anchor,
                     schedule=settings.schedule,
                 )
+
+    def apply_global_hash(self, value: str, *, applied_at: float) -> None:
+        """Re-pin cycles after unrelated Configuration View changes.
+
+        All new cycles use the global hash; controller integrals are retained,
+        while old candidates and stale state snapshots are safely discarded.
+        """
+        with self._lock:
+            replacement = replace(
+                self._settings, active_config=ActiveConfig(value, applied_at)
+            )
+            self.apply_runtime(
+                replacement, monotonic_anchor=applied_at,
+                control_settings_changed=False,
+                timing_changed=False,
+                device_inputs_changed=False,
+            )
 
     def config_hash(self) -> str:
         """Read the active global hash through the published engine boundary."""
