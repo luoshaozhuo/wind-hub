@@ -22,9 +22,8 @@ from core.application.runtime_reload import (
 from core.infrastructure.runtime_config import (
     CurrentRuntimeConfig, RuntimeBootstrap, get_runtime_config,
 )
-from energy_manager.application.services.control_input import (
-    ControlInput, ControlInputManager, Mode, Source,
-)
+from energy_manager.application.dto.control_input import ControlInput, Mode, Source
+from energy_manager.application.use_cases.control_input import ControlInputManager
 from energy_manager.infrastructure.adapters.outbound.commander_client import CommanderClient
 from energy_manager.infrastructure.cycle_runner import EnergyCycleRunner
 from energy_manager.infrastructure.adapters.outbound.redis_state import RedisPoint, RedisStateReader
