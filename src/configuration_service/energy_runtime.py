@@ -10,7 +10,7 @@ from __future__ import annotations
 import math
 import sqlite3
 
-from google.protobuf.message import DecodeError
+from google.protobuf.message import DecodeError, Message
 
 from contracts import energy_manager_config_pb2 as config_pb
 from contracts import energy_manager_pb2 as energy_pb
@@ -27,9 +27,9 @@ def _one(db: sqlite3.Connection, sql: str, *args: object) -> sqlite3.Row:
     return rows[0]
 
 
-def _decode(message: object, payload: bytes, what: str) -> None:
+def _decode(message: Message, payload: bytes, what: str) -> None:
     try:
-        message.ParseFromString(payload)  # type: ignore[attr-defined]
+        message.ParseFromString(payload)
     except DecodeError as exc:
         raise ValueError(f"invalid EnergyManager typed {what}") from exc
 
@@ -159,7 +159,7 @@ def assemble_energy_manager(
             raise ValueError("EnergyManager device/model crosses the Service Farm")
         devices[ident] = device
 
-    bindings: set[tuple[str, str, str]] = set()
+    bindings: set[tuple[str, str, str, str]] = set()
     for row in _rows(
         db,
         "SELECT * FROM serv_energy_manager_point_view "
@@ -182,7 +182,7 @@ def assemble_energy_manager(
             raise ValueError("Farm-level EnergyManager point has a device")
         if item.valid_for_s:
             _positive(item.valid_for_s, "point freshness")
-        key = (scope, ident, item.point_role)
+        key = (scope, ident, item.point_role, str(row["channel"]))
         if key in bindings:
             raise ValueError("duplicate EnergyManager point role binding")
         bindings.add(key)
