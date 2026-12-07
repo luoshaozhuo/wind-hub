@@ -80,21 +80,26 @@ class EnergyService:
                 != (new.bind_host, new.port, new.redis_endpoint, new.commander_endpoint)
             ):
                 raise RestartRequiredError("EnergyManager endpoint/resource changes require restart")
-            if replacement.dto != self._prepared.dto:
-                # Config model/command changes must not mutate an active runner
-                # without a fully prepared atomic engine generation.
-                raise RestartRequiredError(
-                    "EnergyManager control/configuration changes require safe generation restart"
-                )
+            if replacement.dto != self._prepared.dto and self._runner is not None:
+                if self._commander is None or self._commander.unresolved():
+                    raise RestartRequiredError(
+                        "Commander in-flight requests block safe configuration replacement"
+                    )
+                await self._commander.verify(replacement.device_config.commands)
             return replacement
 
         async def activate(candidate: PreparedRuntime) -> None:
             if self._runner is not None:
-                self._runner.apply_global_hash(candidate.source.config_hash)
+                if candidate.dto == self._prepared.dto:
+                    await self._runner.apply_global_hash(candidate.source.config_hash)
+                else:
+                    await self._runner.replace_generation(candidate)
             self.inputs.replace_authorizations(
                 candidate.authorizations, service_allowed=candidate.dto.enabled
             )
             self._prepared = candidate
+            async with self._read_lock:
+                self._readings.clear()
             self.record("CONFIG_APPLIED", candidate.source.config_hash)
 
         async def discard(_: PreparedRuntime) -> None:
@@ -181,13 +186,38 @@ class EnergyService:
         self._started = True
         self._poll_task = asyncio.create_task(self._poll_loop(), name="energy-dependency-poll")
 
+    async def _start_runner(self) -> None:
+        if self._commander is None or self._watch is None:
+            raise RuntimeError("control ports are not open")
+        prepared = self._prepared
+        if not prepared.dto.enabled or self._commander.unresolved():
+            return
+        runner = EnergyCycleRunner(
+            engine=prepared.new_engine(
+                self.inputs,
+                monotonic_anchor=time.monotonic(),
+                loaded_at=time.time(),
+            ),
+            inputs=self.inputs,
+            mode_signals=prepared.new_signals(),
+            watch=self._watch,
+            commander=self._commander,
+            commands=prepared.device_config.commands,
+            farm_id=prepared.dto.farm_id,
+            farm_units=prepared.farm_units(),
+        )
+        await self.activate_runner(runner)
+        async with self._read_lock:
+            runner.ingest(self._readings)
+
     async def _poll_loop(self) -> None:
         while not self._stopping:
             try:
                 if self._commander is None:
                     raise RuntimeError("Commander client unavailable")
                 self._commander_ok = await self._commander.health()
-                await self._commander.poll_unresolved()
+                if self._commander_ok:
+                    await self._commander.poll_unresolved()
             except (OSError, ValueError, grpc.RpcError, TimeoutError, RuntimeError) as exc:
                 self._commander_ok = False
                 self._last_error = str(exc)
@@ -198,7 +228,24 @@ class EnergyService:
                 self._redis_ok = False
                 self._last_error = str(exc)
                 self.record("REDIS_UNAVAILABLE", str(exc))
-            await asyncio.sleep(max(0.2, self._prepared.dto.service.t_state_s))
+            healthy = self._redis_ok and self._commander_ok
+            if not healthy and self._runner is not None:
+                await self._runner.stop()
+                self._runner = None
+                self.record("CONTROL_RUNNER_PAUSED", "control dependency unavailable")
+            elif healthy and self._runner is None and self._prepared.dto.enabled:
+                try:
+                    await self._start_runner()
+                except (OSError, ValueError, grpc.RpcError, TimeoutError, RuntimeError) as exc:
+                    self._last_error = str(exc)
+                    self.record("CONTROL_ARM_REJECTED", str(exc))
+            try:
+                await asyncio.wait_for(
+                    asyncio.shield(asyncio.sleep(0)), timeout=0.1
+                )
+                await asyncio.sleep(max(0.2, self._prepared.dto.service.t_state_s))
+            except asyncio.CancelledError:
+                raise
 
     async def read_redis_once(self) -> int:
         dto = self._prepared.dto
@@ -217,6 +264,8 @@ class EnergyService:
         if not points:
             await self._redis.ping()
         samples = await self._redis.read(points)
+        if dto is not self._prepared.dto:
+            return 0
         async with self._read_lock:
             self._readings.update(samples)
         if self._runner is not None:
