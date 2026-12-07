@@ -139,71 +139,71 @@ class EnergyCycleRunner:
                 continue
 
     async def _run_channel(self, channel: str, now_utc: float, now_mono: float) -> None:
-                selected = self._inputs.selected(channel, now=now_utc)
-                if selected is None:
-                    return
-                feedback = self._farm_values(selected.mode, now_utc)
-                calculation = self._engine.tick_target(
-                    channel, now_monotonic=now_mono,
-                    now_utc=now_utc,
-                    sampled_at_s=max(
-                        (sample.source_timestamp for sample in self._measurements.values()
-                         if sample.valid_at(now_utc)),
-                        default=now_utc,
-                    ),
-                    measured=feedback,
+        selected = self._inputs.selected(channel, now=now_utc)
+        if selected is None:
+            return
+        feedback = self._farm_values(selected.mode, now_utc)
+        calculation = self._engine.tick_target(
+            channel, now_monotonic=now_mono,
+            now_utc=now_utc,
+            sampled_at_s=max(
+                (sample.source_timestamp for sample in self._measurements.values()
+                 if sample.valid_at(now_utc)),
+                default=now_utc,
+            ),
+            measured=feedback,
+        )
+        if calculation is not None:
+            packet = em.EnergyControlObservation(
+                calculation=em.ControlCalculationRecord(
+                    cycle_id=calculation.cycle_id,
+                    channel=_CHANNELS[channel],
+                    selected_mode=_MODES[calculation.mode],
+                    config_hash=calculation.config_hash,
+                    state_revision=calculation.state_revision,
+                    valid=True,
                 )
-                if calculation is not None:
-                    packet = em.EnergyControlObservation(
-                        calculation=em.ControlCalculationRecord(
-                            cycle_id=calculation.cycle_id,
-                            channel=_CHANNELS[channel],
-                            selected_mode=_MODES[calculation.mode],
-                            config_hash=calculation.config_hash,
-                            state_revision=calculation.state_revision,
-                            valid=True,
-                        )
-                    )
-                    packet.calculation.calculated_at.FromDatetime(datetime.now(UTC))
+            )
+            packet.calculation.calculated_at.FromDatetime(datetime.now(UTC))
+            if channel == "p":
+                packet.calculation.p_ctrl_kw = calculation.target
+            else:
+                packet.calculation.q_ctrl_kvar = calculation.target
+            await self._watch.publish(
+                "energy_manager.device_control", packet,
+                calculation.config_hash,
+            )
+        candidate = self._engine.tick_allocation(
+            channel, now_monotonic=now_mono, now_utc=now_utc,
+        )
+        if candidate is not None:
+            observation = em.EnergyControlObservation(
+                allocation=em.AllocationCycleRecord(
+                    cycle_id=candidate.cycle_id,
+                    channel=_CHANNELS[channel],
+                    config_hash=candidate.config_hash,
+                    state_revision=candidate.state_revision,
+                    requested_total=candidate.plan.requested,
+                    allocated_total=candidate.plan.feasible,
+                    unallocated_total=candidate.plan.unmet,
+                    total_unit="kW" if channel == "p" else "kvar",
+                    feasible=abs(candidate.plan.unmet) <= 1e-6,
+                )
+            )
+            observation.allocation.snapshot_at.FromDatetime(datetime.now(UTC))
+            for device in candidate.plan.devices:
+                item = observation.allocation.allocations.add(
+                    device_id=device.device_id, reason=device.reason
+                )
+                if device.setpoint is not None:
                     if channel == "p":
-                        packet.calculation.p_ctrl_kw = calculation.target
+                        item.p_set_kw = device.setpoint
                     else:
-                        packet.calculation.q_ctrl_kvar = calculation.target
-                    await self._watch.publish(
-                        "energy_manager.device_control", packet,
-                        calculation.config_hash,
-                    )
-                candidate = self._engine.tick_allocation(
-                    channel, now_monotonic=now_mono, now_utc=now_utc,
-                )
-                if candidate is not None:
-                    observation = em.EnergyControlObservation(
-                        allocation=em.AllocationCycleRecord(
-                            cycle_id=candidate.cycle_id,
-                            channel=_CHANNELS[channel],
-                            config_hash=candidate.config_hash,
-                            state_revision=candidate.state_revision,
-                            requested_total=candidate.plan.requested,
-                            allocated_total=candidate.plan.feasible,
-                            unallocated_total=candidate.plan.unmet,
-                            total_unit="kW" if channel == "p" else "kvar",
-                            feasible=abs(candidate.plan.unmet) <= 1e-6,
-                        )
-                    )
-                    observation.allocation.snapshot_at.FromDatetime(datetime.now(UTC))
-                    for device in candidate.plan.devices:
-                        item = observation.allocation.allocations.add(
-                            device_id=device.device_id, reason=device.reason
-                        )
-                        if device.setpoint is not None:
-                            if channel == "p":
-                                item.p_set_kw = device.setpoint
-                            else:
-                                item.q_set_kvar = device.setpoint
-                    await self._watch.publish(
-                        "energy_manager.device_control", observation,
-                        candidate.config_hash,
-                    )
+                        item.q_set_kvar = device.setpoint
+            await self._watch.publish(
+                "energy_manager.device_control", observation,
+                candidate.config_hash,
+            )
 
     def _record_error(self, scope: str, exc: Exception) -> None:
         self._errors.append(f"{scope}: {type(exc).__name__}: {exc}")
