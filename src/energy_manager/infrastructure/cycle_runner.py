@@ -13,11 +13,12 @@ from collections.abc import Mapping
 from datetime import UTC, datetime
 
 from contracts import energy_manager_pb2 as em
-from energy_manager.application.services.control_engine import ControlEngine
+from energy_manager.application.services.control_engine import ControlEngine, EngineSettings
 from energy_manager.application.services.control_input import ControlInputManager, Mode
 from energy_manager.application.services.mode_signals import ModeSignalBank
 from energy_manager.infrastructure.commander_client import CommandBinding, CommanderClient
 from energy_manager.infrastructure.watch_hub import WatchHub
+from energy_manager.infrastructure.runtime_config import PreparedRuntime
 from energy_manager.domain.services.device_state import Sample
 
 
@@ -58,6 +59,7 @@ class EnergyCycleRunner:
         self._measurements: dict[str, Sample] = {}
         self._query_lock = asyncio.Lock()
         self._send_lock = asyncio.Lock()
+        self._iteration_lock = asyncio.Lock()
         self._stop = asyncio.Event()
         self._task: asyncio.Task[None] | None = None
         self._errors: list[str] = []
@@ -77,9 +79,37 @@ class EnergyCycleRunner:
                 if previous is None or sample.source_timestamp > previous.source_timestamp:
                     self._measurements[role] = sample
 
-    def apply_global_hash(self, new_hash: str) -> None:
-        """Repin subsequent cycles without discarding in-flight Commander requests."""
-        self._engine.apply_global_hash(new_hash, applied_at=time.time())
+    async def replace_generation(self, prepared: PreparedRuntime) -> None:
+        """Atomically replace a validated generation at the control-loop boundary."""
+        async with self._iteration_lock:
+            if self._commander.unresolved():
+                raise RunnerError("cannot reload with unresolved Commander requests")
+            anchor = time.monotonic()
+            settings = EngineSettings(
+                active_config=prepared.active(time.time()),
+                schedule=prepared.schedule,
+                devices=prepared.device_config.definitions,
+                allocation=prepared.allocation,
+                special_commands=prepared.device_config.special_commands,
+            )
+            self._engine.apply_runtime(
+                settings,
+                monotonic_anchor=anchor,
+                calculator=prepared.new_calculator(),
+                control_settings_changed=True,
+                timing_changed=True,
+                device_inputs_changed=True,
+            )
+            self._commands = prepared.device_config.commands
+            self._signals = prepared.new_signals()
+            self._farm_units = prepared.farm_units()
+            self._measurements.clear()
+            self._submitted_candidates.clear()
+
+    async def apply_global_hash(self, new_hash: str) -> None:
+        """Repin unrelated global View changes without rebuilding control resources."""
+        async with self._iteration_lock:
+            self._engine.apply_global_hash(new_hash, applied_at=time.time())
 
     async def start(self) -> None:
         if self._task is not None:
@@ -108,29 +138,30 @@ class EnergyCycleRunner:
 
     async def _loop(self) -> None:
         while not self._stop.is_set():
-            now_utc = time.time()
-            now_mono = time.monotonic()
-            try:
-                state_revision = self._engine.tick_state(
-                    now_monotonic=now_mono, now_utc=now_utc
-                )
-                if state_revision is not None:
-                    await self._publish_farm(now_utc)
-            except (RunnerError, ValueError, RuntimeError, OSError, grpc.RpcError) as exc:
-                self._record_error("state", exc)
-            for channel in ("p", "q"):
+            async with self._iteration_lock:
+                now_utc = time.time()
+                now_mono = time.monotonic()
                 try:
-                    await self._run_channel(channel, now_utc, now_mono)
+                    state_revision = self._engine.tick_state(
+                        now_monotonic=now_mono, now_utc=now_utc
+                    )
+                    if state_revision is not None:
+                        await self._publish_farm(now_utc)
                 except (RunnerError, ValueError, RuntimeError, OSError, grpc.RpcError) as exc:
-                    self._record_error(channel, exc)
-            try:
-                await self._send(now_utc, now_mono)
-            except (RunnerError, ValueError, RuntimeError, OSError, grpc.RpcError) as exc:
-                self._record_error("send", exc)
-            try:
-                await self._query(now_mono)
-            except (RunnerError, ValueError, RuntimeError, OSError, grpc.RpcError) as exc:
-                self._record_error("query", exc)
+                    self._record_error("state", exc)
+                for channel in ("p", "q"):
+                    try:
+                        await self._run_channel(channel, now_utc, now_mono)
+                    except (RunnerError, ValueError, RuntimeError, OSError, grpc.RpcError) as exc:
+                        self._record_error(channel, exc)
+                try:
+                    await self._send(now_utc, now_mono)
+                except (RunnerError, ValueError, RuntimeError, OSError, grpc.RpcError) as exc:
+                    self._record_error("send", exc)
+                try:
+                    await self._query(now_mono)
+                except (RunnerError, ValueError, RuntimeError, OSError, grpc.RpcError) as exc:
+                    self._record_error("query", exc)
             due = self._engine.next_due(now_monotonic=time.monotonic())
             seconds = max(0.01, min(1.0, due - time.monotonic()))
             try:
