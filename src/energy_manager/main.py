@@ -59,10 +59,13 @@ async def serve() -> None:
             source = await get_runtime_config(
                 bootstrap, configuration_pb2.SERVICE_ENERGY_MANAGER
             )
+        except (OSError, grpc.RpcError, TimeoutError) as exc:
+            _LOG.warning("Waiting for authoritative EnergyManager config: %s", exc)
+        else:
+            # A structurally invalid or unresolved model is NOT a temporary
+            # connection error. Fail visibly; never retry it as a valid config.
             runtime = EnergyService(bootstrap, source)
             break
-        except (ValueError, OSError, grpc.RpcError) as exc:
-            _LOG.warning("Waiting for authoritative EnergyManager config: %s", exc)
             try:
                 await asyncio.wait_for(stop.wait(), timeout=2)
             except TimeoutError:
