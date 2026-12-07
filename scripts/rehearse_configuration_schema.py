@@ -18,7 +18,7 @@ from contextlib import closing
 from pathlib import Path
 
 _ROOT = Path(__file__).resolve().parents[1]
-_DESIGN = _ROOT / "docs/design/Configuration_Service_软件设计_v2_19.md"
+_DESIGN = _ROOT / "docs/design/Configuration_Service_软件设计_v2_20.md"
 _SEED = _ROOT / "deploy/windhub_configuration.sqlite3"
 _NEW_TABLES = {
     "serv_energy_manager",
