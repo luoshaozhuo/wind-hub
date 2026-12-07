@@ -78,8 +78,10 @@ class EnergyCycleRunner:
         self._task: asyncio.Task[None] | None = None
         self._errors: list[str] = []
 
-    def ingest(self, readings: Mapping[tuple[str, str], Sample]) -> None:
-        self._cycle.ingest(readings)
+    async def ingest(self, readings: Mapping[tuple[str, str], Sample]) -> None:
+        """Do not change the cycle snapshot while command I/O is suspended."""
+        async with self._iteration_lock:
+            self._cycle.ingest(readings)
 
     async def replace_generation(self, prepared: PreparedRuntime) -> None:
         """Atomically replace a validated generation at the control-loop boundary."""

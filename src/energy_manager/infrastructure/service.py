@@ -235,7 +235,7 @@ class EnergyService:
         )
         await self.activate_runner(runner)
         async with self._read_lock:
-            runner.ingest(self._readings)
+            await runner.ingest(self._readings)
 
     async def _poll_loop(self) -> None:
         while not self._stopping:
@@ -331,7 +331,7 @@ class EnergyService:
                 )
             self._readings.update(samples)
         if self._runner is not None:
-            self._runner.ingest(samples)
+            await self._runner.ingest(samples)
         self._redis_ok = True
         return len(samples)
 

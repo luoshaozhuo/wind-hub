@@ -189,12 +189,15 @@ class ControlCycleUseCase(Generic[ResultT]):
                     channels.append(output)
             except Exception as exc:
                 errors.append((channel, exc))
-        try:
-            dispatched = await self._dispatcher.submit_due(
-                now_utc=now_utc, now_monotonic=now_monotonic
-            )
-        except Exception as exc:
-            errors.append(("send", exc))
+        # A failed state/target/allocation phase must never dispatch an old
+        # candidate. The query phase still resolves earlier UNKNOWN requests.
+        if not errors:
+            try:
+                dispatched = await self._dispatcher.submit_due(
+                    now_utc=now_utc, now_monotonic=now_monotonic
+                )
+            except Exception as exc:
+                errors.append(("send", exc))
         try:
             queried = await self._dispatcher.query_due(now_monotonic=now_monotonic)
         except Exception as exc:
