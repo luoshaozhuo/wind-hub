@@ -11,13 +11,13 @@ from dataclasses import dataclass
 from typing import Mapping
 
 from energy_manager.application.dto.control_input import Mode
-from energy_manager.domain.value_objects.device import Sample
 from energy_manager.domain.services.filters import FrequencyDerivative, SignalError
 from energy_manager.domain.services.signal_processing.pipeline import (
     LowPassOperator,
     SignalPipeline,
     SignalValue,
 )
+from energy_manager.domain.value_objects.device import Sample
 
 
 class MeasurementError(ValueError):
@@ -117,10 +117,16 @@ class ModeSignalBank:
                     self._derivatives[mode].reset()
                 continue
             previous = self._last.get(key)
-            if previous is not None and sample.source_timestamp < previous.source_timestamp:
+            if (
+                previous is not None
+                and sample.source_timestamp < previous.source_timestamp
+            ):
                 # 拒绝乱序观测，不允许其清空较新有效采样的历史。
                 raise MeasurementError(f"backward source timestamp for {role}")
-            if previous is not None and sample.source_timestamp == previous.source_timestamp:
+            if (
+                previous is not None
+                and sample.source_timestamp == previous.source_timestamp
+            ):
                 if float(sample.value) != self._raw[key]:
                     raise MeasurementError(f"conflicting duplicate sample for {role}")
                 filtered = previous
