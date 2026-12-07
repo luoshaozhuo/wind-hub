@@ -81,6 +81,18 @@ class CommanderClient:
             self._channel = None
             self._stub = None
 
+    async def health(self) -> bool:
+        """Prove that the real Commander query endpoint is responding."""
+        stub = self._stub
+        if stub is None:
+            return False
+        reply = await stub.ListDevices(
+            cmd.ListDevicesRequest(page_size=1),
+            timeout=self._timeout,
+            metadata=self._metadata,
+        )
+        return reply is not None
+
     async def verify(self, bindings: tuple[CommandBinding, ...]) -> None:
         """Use Commander authoritative point metadata and current revision."""
         stub = self._stub
