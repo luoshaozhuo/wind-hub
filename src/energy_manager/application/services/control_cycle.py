@@ -400,23 +400,31 @@ class CycleCoordinator:
     def latest_candidate(self, channel: str, *, now: float) -> AllocationCandidate | None:
         with self._lock:
             candidate = self._latest_candidates.get(channel)
+            selected = self._inputs.selected(channel, now=now)
+            calculated = self._last_calculation.get(channel)
             if (
                 candidate is None
+                or selected is None
+                or calculated is None
                 or candidate.config_hash != self._config.config_hash
                 or candidate.state_revision != self._revision
                 or not math.isfinite(now)
                 or now >= candidate.expires_at
-                or self._inputs.selected(channel, now=now) is None
-                or self._last_calculation.get(channel) is None
-                or self._last_calculation[channel].mode is not self._inputs.selected(
-                    channel, now=now
-                ).mode
-                or self._last_calculation[channel].input_timestamp != self._inputs.selected(
-                    channel, now=now
-                ).input.timestamp
+                or calculated.mode is not selected.mode
+                or calculated.input_timestamp != selected.input.timestamp
             ):
                 return None
             return candidate
+
+    def current_state(self) -> tuple[str, int, tuple[DeviceState, ...]]:
+        """返回同一配置代际的设备状态版本与快照。"""
+        with self._lock:
+            return self._config.config_hash, self._revision, self._states
+
+    def invalidate_candidates(self) -> None:
+        """安全相关源状态变化时立即阻断尚未提交的计算结果。"""
+        with self._lock:
+            self._latest_candidates.clear()
 
     def _assert_current(self, snapshot: CycleSnapshot) -> None:
         if (
