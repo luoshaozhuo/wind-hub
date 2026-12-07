@@ -62,6 +62,13 @@ class ConfigurationRpcService(config_rpc.ConfigurationServiceServicer):
         self._writer = ConfigurationWriter(database)
         self._lock = RLock()
         self._transfer = DatabaseTransfer(database, self._lock)
+        self._status_listener: Callable[[], None] = lambda: None
+
+    def set_status_listener(self, callback: Callable[[], None]) -> None:
+        self._status_listener = callback
+
+    def set_page_limit(self, value: int) -> None:
+        self._resources.set_page_limit(value)
 
     def _require_admin(self, context: grpc.ServicerContext) -> None:
         """Authorize Configuration management RPCs; runtime DTO reads stay available."""
@@ -155,7 +162,9 @@ class ConfigurationRpcService(config_rpc.ConfigurationServiceServicer):
         self._require_admin(context)
         try:
             with self._lock:
-                return self._writer.update(request)
+                result = self._writer.update(request)
+                self._status_listener()
+                return result
         except PermissionError as exc:
             context.abort(grpc.StatusCode.PERMISSION_DENIED, str(exc))
         except LookupError as exc:
@@ -186,6 +195,7 @@ class ConfigurationRpcService(config_rpc.ConfigurationServiceServicer):
                 result = self._transfer.restore(request_iterator)
                 self._writer.invalidate_after_restore()
                 self._resources.invalidate_after_restore()
+                self._status_listener()
                 return result
         except ValueError as exc:
             context.abort(grpc.StatusCode.INVALID_ARGUMENT, str(exc))
