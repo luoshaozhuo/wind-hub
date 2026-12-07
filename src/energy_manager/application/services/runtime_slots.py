@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from threading import RLock
 from typing import Mapping
 
@@ -19,17 +19,33 @@ class TaskSchedule:
     allocation_q_s: float
     send_s: float
     query_s: float
+    mode_target_s: Mapping[str, float] = field(default_factory=dict)
+    mode_allocation_s: Mapping[str, float] = field(default_factory=dict)
 
     def periods(self) -> dict[str, float]:
-        return {
+        clocks = {
             "state": self.state_s,
-            "target_p": self.target_p_s,
-            "target_q": self.target_q_s,
-            "allocation_p": self.allocation_p_s,
-            "allocation_q": self.allocation_q_s,
             "send": self.send_s,
             "query": self.query_s,
         }
+        if self.mode_target_s:
+            clocks.update({
+                f"target_{mode}": period
+                for mode, period in self.mode_target_s.items()
+            })
+        else:
+            clocks.update(target_p=self.target_p_s, target_q=self.target_q_s)
+        if self.mode_allocation_s:
+            clocks.update({
+                f"allocation_{mode}": period
+                for mode, period in self.mode_allocation_s.items()
+            })
+        else:
+            clocks.update(
+                allocation_p=self.allocation_p_s,
+                allocation_q=self.allocation_q_s,
+            )
+        return clocks
 
 
 class RuntimeSlots:
