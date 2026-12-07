@@ -6,7 +6,10 @@ import math
 import time
 from dataclasses import dataclass
 
-from energy_manager.domain.services.allocation.contracts import AllocationProblem, AllocationSolution
+from energy_manager.domain.services.allocation.contracts import (
+    AllocationProblem,
+    AllocationSolution,
+)
 from energy_manager.domain.services.allocation.objective import OptimizationObjective
 from energy_manager.domain.services.allocation.solver import OptimizationSolver
 
