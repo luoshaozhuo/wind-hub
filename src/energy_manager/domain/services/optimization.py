@@ -155,11 +155,13 @@ def optimize_power(
             quadratic = list(weights)
         else:
             assert eta is not None
-            if any(unit.rated <= 0 for unit in units):
-                raise OptimizationError("balanced loading requires positive rated powers")
-            centers = [eta * unit.rated for unit in units]
-            quadratic = [w / (unit.rated * unit.rated)
-                         for w, unit in zip(weights, units, strict=True)]
+            if any(unit.rated is None or unit.rated <= 0 for unit in units):
+                raise OptimizationError("balanced loading requires verified positive ratings")
+            centers = [eta * float(unit.rated) for unit in units]
+            quadratic = [
+                w / (float(unit.rated) ** 2)
+                for w, unit in zip(weights, units, strict=True)
+            ]
         values, iterations = _weighted_quadratic(
             feasible, centers, quadratic, bounds, tolerance, iteration_limit,
         )
