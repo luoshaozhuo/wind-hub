@@ -118,19 +118,21 @@ class ModeSignalBank:
                 continue
             previous = self._last.get(key)
             if previous is not None and sample.source_timestamp < previous.source_timestamp:
-                pipeline.reset()
-                self._last.pop(key, None)
-                self._raw.pop(key, None)
-                if role == "f_meas":
-                    self._derivatives[mode].reset()
+                # 拒绝乱序观测，不允许其清空较新有效采样的历史。
                 raise MeasurementError(f"backward source timestamp for {role}")
             if previous is not None and sample.source_timestamp == previous.source_timestamp:
                 if float(sample.value) != self._raw[key]:
                     raise MeasurementError(f"conflicting duplicate sample for {role}")
                 filtered = previous
             else:
+                unit = {
+                    "p_meas": "kW",
+                    "q_meas": "kvar",
+                    "u_meas": "V",
+                    "f_meas": "Hz",
+                }[role]
                 filtered = pipeline.apply(
-                    SignalValue(float(sample.value), sample.source_timestamp, role)
+                    SignalValue(float(sample.value), sample.source_timestamp, unit)
                 )
                 self._last[key] = filtered
                 self._raw[key] = float(sample.value)
