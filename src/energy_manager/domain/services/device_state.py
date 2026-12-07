@@ -7,7 +7,7 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import Enum
 from typing import Mapping
 
@@ -211,7 +211,8 @@ class DeviceState:
         """读取时即时收紧权限，不用周期发布延长旧 GOOD 样本。"""
         if channel not in {"p", "q"} or not math.isfinite(now):
             return False
-        if self.owner_p != "ENERGY_MANAGER" if channel == "p" else self.owner_q != "ENERGY_MANAGER":
+        owner = self.owner_p if channel == "p" else self.owner_q
+        if owner != "ENERGY_MANAGER":
             return False
         if (self.p_bounds if channel == "p" else self.q_bounds) is None:
             return False
@@ -248,14 +249,12 @@ class DeviceState:
             return False
         if not self.definition.capability.contains(p, q):
             return False
-        p_interval = self.pending_p or Interval(p, p)
-        q_interval = self.pending_q or Interval(q, q)
-        if not (
-            p_interval.contains(p) and q_interval.contains(q)
-            and self.signal("p_meas", now) is not None
-            and self.signal("q_meas", now) is not None
-        ):
+        if self.signal("p_meas", now) is None or self.signal("q_meas", now) is None:
             return False
+        old_p = self.pending_p or Interval(p, p)
+        old_q = self.pending_q or Interval(q, q)
+        p_interval = Interval(min(p, old_p.lower), max(p, old_p.upper))
+        q_interval = Interval(min(q, old_q.lower), max(q, old_q.upper))
         # 对圆模型验证组合矩形的四角；矩形模型直接使用厂家保证区间。
         return all(
             self.definition.capability.contains(a, b)
