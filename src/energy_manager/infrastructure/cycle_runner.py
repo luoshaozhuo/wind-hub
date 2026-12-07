@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import asyncio
 import time
-import uuid
 from collections.abc import Mapping
 from datetime import UTC, datetime
 
@@ -18,7 +17,6 @@ from google.protobuf.message import Message
 from contracts import commander_pb2 as cmd
 
 from contracts import energy_manager_pb2 as em
-from contracts import energy_manager_config_pb2 as cfg
 from energy_manager.application.services.control_engine import ControlEngine, EngineSettings
 from energy_manager.application.dto.control_input import (
     ControlInput,
@@ -31,6 +29,9 @@ from energy_manager.application.dto.commander import CommandBinding
 from energy_manager.application.ports.commander import CommanderPort
 from energy_manager.application.ports.control_stream import ControlStreamPort
 from energy_manager.application.use_cases.command_dispatch import CommandDispatchUseCase
+from energy_manager.application.use_cases.internal_targets import (
+    InternalModeOptions, InternalTargetUseCase,
+)
 from energy_manager.infrastructure.config.runtime_config import PreparedRuntime
 from energy_manager.infrastructure.adapters.inbound.observations import device_state_record, fill_sample
 from energy_manager.domain.value_objects.device import Sample
@@ -59,7 +60,7 @@ class EnergyCycleRunner:
         commander: CommanderPort[cmd.GetRequestResultResponse], commands: tuple[CommandBinding, ...],
         farm_id: str,
         farm_units: Mapping[str, str] | None = None,
-        internal_modes: tuple[cfg.EnergyControlModeOptions, ...] = (),
+        internal_modes: tuple[InternalModeOptions, ...] = (),
         device_units: Mapping[tuple[str, str], str] | None = None,
     ) -> None:
         if not farm_id:
@@ -73,19 +74,9 @@ class EnergyCycleRunner:
         self._farm = farm_id
         self._farm_units = dict(farm_units or {})
         self._device_units = dict(device_units or {})
-        self._internal_modes = {
-            Mode.INR: item for item in internal_modes
-            if item.mode == em.CONTROL_MODE_INR
-            and item.target_source == cfg.ENERGY_TARGET_SOURCE_INTERNAL
-        }
-        self._internal_modes.update({
-            Mode.PVR: item for item in internal_modes
-            if item.mode == em.CONTROL_MODE_PVR
-            and item.target_source == cfg.ENERGY_TARGET_SOURCE_INTERNAL
-        })
-        self._internal_events: dict[Mode, str] = {}
-        self._internal_timestamps: dict[Mode, float] = {}
-        self._internal_q_baseline: float | None = None
+        self._internal_targets = InternalTargetUseCase(
+            internal_modes, self._inputs, self._signals
+        )
         self._measurements: dict[str, Sample] = {}
         self._mode_samples: dict[Mode, dict[str, Sample]] = {}
         self._iteration_lock = asyncio.Lock()
@@ -134,19 +125,9 @@ class EnergyCycleRunner:
             self._signals = prepared.new_signals()
             self._farm_units = prepared.farm_units()
             self._device_units = prepared.device_units()
-            self._internal_modes = {
-                mode: item
-                for item in prepared.dto.control_modes
-                for mode, number in (
-                    (Mode.INR, em.CONTROL_MODE_INR),
-                    (Mode.PVR, em.CONTROL_MODE_PVR),
-                )
-                if item.enabled and item.mode == number
-                and item.target_source == cfg.ENERGY_TARGET_SOURCE_INTERNAL
-            }
-            self._internal_events.clear()
-            self._internal_timestamps.clear()
-            self._internal_q_baseline = None
+            self._internal_targets = InternalTargetUseCase(
+                prepared.internal_modes(), self._inputs, self._signals
+            )
             self._measurements.clear()
             self._mode_samples.clear()
 
@@ -179,71 +160,9 @@ class EnergyCycleRunner:
         q_0 = self._measurements.get("q_0")
         if q_0 is not None and q_0.valid_at(now) and type(q_0.value) in (int, float):
             values["q_0"] = float(q_0.value)
-        if mode is Mode.PVR and self._internal_q_baseline is not None:
-            values["q_0"] = self._internal_q_baseline
+        if mode is Mode.PVR and self._internal_targets.q_baseline is not None:
+            values["q_0"] = self._internal_targets.q_baseline
         return values
-
-    def _update_internal_inputs(self, now: float) -> None:
-        """Generate fast-action inputs only from fresh, mode-filtered farm samples."""
-        for mode, options in self._internal_modes.items():
-            role = "f_meas" if mode is Mode.INR else "u_meas"
-            source = self._measurements.get(role)
-            if source is None or not source.valid_at(now):
-                continue
-            if source.source_timestamp <= self._internal_timestamps.get(mode, -float("inf")):
-                continue
-            signals = self._signals.prepare(mode, self._measurements, now=now)
-            values = signals.values_at(now)
-            measured = values.get("df_dt_filt" if mode is Mode.INR else "u_filt")
-            if measured is None:
-                continue
-            delta = (
-                measured if mode is Mode.INR
-                else options.internal_reference_voltage_v - measured
-            )
-            magnitude = abs(delta)
-            active_id = self._internal_events.get(mode)
-            active = bool(active_id)
-            if not active and magnitude >= options.filter.activation_threshold:
-                if mode is Mode.PVR:
-                    q_sample = self._measurements.get("q_meas")
-                    if (
-                        q_sample is None or not q_sample.valid_at(now)
-                        or type(q_sample.value) not in (int, float)
-                    ):
-                        continue
-                    self._internal_q_baseline = float(q_sample.value)
-                active_id = uuid.uuid4().hex
-                active = True
-            elif active and magnitude <= options.filter.release_threshold:
-                active = False
-            else:
-                active = bool(active_id)
-            expires = source.source_timestamp + min(
-                options.input_validity_s, options.target_max_age_s
-            )
-            if expires <= now:
-                continue
-            self._inputs.accept(
-                ControlInput(
-                    mode=mode,
-                    source=Source.INTERNAL,
-                    target_kind="rocof" if mode is Mode.INR else "voltage",
-                    value=measured if mode is Mode.INR else options.internal_reference_voltage_v,
-                    timestamp=source.source_timestamp,
-                    expires_at=expires,
-                    event_id=active_id or "",
-                    action_active=active,
-                ),
-                now=now,
-            )
-            self._internal_timestamps[mode] = source.source_timestamp
-            if active and active_id is not None:
-                self._internal_events[mode] = active_id
-            else:
-                self._internal_events.pop(mode, None)
-                if mode is Mode.PVR:
-                    self._internal_q_baseline = None
 
     async def _loop(self) -> None:
         while not self._stop.is_set():
@@ -259,7 +178,7 @@ class EnergyCycleRunner:
                 except (RunnerError, ValueError, RuntimeError, OSError, grpc.RpcError) as exc:
                     self._record_error("state", exc)
                 try:
-                    self._update_internal_inputs(now_utc)
+                    self._internal_targets.update(self._measurements, now=now_utc)
                 except (ValueError, RuntimeError) as exc:
                     self._record_error("internal_input", exc)
                 for channel in ("p", "q"):

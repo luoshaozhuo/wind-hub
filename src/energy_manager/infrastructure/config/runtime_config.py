@@ -14,6 +14,7 @@ from contracts import energy_manager_pb2 as em
 from core.infrastructure.runtime_config import CurrentRuntimeConfig
 from energy_manager.application.services.control_cycle import ActiveConfig, CalculationConfig, ControlCalculator
 from energy_manager.application.use_cases.control_input import ControlInputManager
+from energy_manager.application.use_cases.internal_targets import InternalModeOptions
 from energy_manager.application.dto.control_input import (
     Mode,
     ModeAuthorization,
@@ -80,6 +81,25 @@ class PreparedRuntime:
     allocation: dict[tuple[Mode, str, str], AllocationSettings]
     device_config: CompiledDevices
     signal_options: tuple[ModeSignalConfig, ...]
+
+    def internal_modes(self) -> tuple[InternalModeOptions, ...]:
+        return tuple(
+            InternalModeOptions(
+                mode=_MODES[item.mode],
+                input_validity_s=item.input_validity_s,
+                target_max_age_s=item.target_max_age_s,
+                activation_threshold=item.filter.activation_threshold,
+                release_threshold=item.filter.release_threshold,
+                internal_reference_voltage_v=(
+                    item.internal_reference_voltage_v
+                    if item.HasField("internal_reference_voltage_v") else None
+                ),
+            )
+            for item in self.dto.control_modes
+            if item.enabled and item.mode in (
+                em.CONTROL_MODE_INR, em.CONTROL_MODE_PVR
+            ) and item.target_source == cfg.ENERGY_TARGET_SOURCE_INTERNAL
+        )
 
     def new_signals(self) -> ModeSignalBank:
         return ModeSignalBank(self.signal_options)

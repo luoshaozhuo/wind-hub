@@ -231,7 +231,7 @@ class EnergyService:
             farm_id=prepared.dto.farm_id,
             farm_units=prepared.farm_units(),
             device_units=prepared.device_units(),
-            internal_modes=tuple(prepared.dto.control_modes),
+            internal_modes=prepared.internal_modes(),
         )
         await self.activate_runner(runner)
         async with self._read_lock:
