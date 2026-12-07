@@ -34,6 +34,7 @@ from energy_manager.infrastructure.watch_hub import WatchHub
 
 @dataclass(frozen=True, slots=True)
 class RuntimeEvent:
+    event_id: str
     code: str
     detail: str
     observed_at: datetime
@@ -49,6 +50,7 @@ class EnergyService:
         self.inputs: ControlInputManager = prepared.new_inputs()
         self._loaded_at = datetime.now(UTC)
         self._events: list[RuntimeEvent] = []
+        self._next_event_id = 0
         self._event_limit = 512
         self._started = False
         self._stopping = False
@@ -151,7 +153,10 @@ class EnergyService:
         self.record("CONTROL_RUNNER_READY", self.config_hash)
 
     def record(self, code: str, detail: str) -> None:
-        self._events.append(RuntimeEvent(code, detail, datetime.now(UTC)))
+        self._next_event_id += 1
+        self._events.append(RuntimeEvent(
+            str(self._next_event_id), code, detail, datetime.now(UTC)
+        ))
         if len(self._events) > self._event_limit:
             del self._events[: len(self._events) - self._event_limit]
 
