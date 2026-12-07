@@ -18,7 +18,7 @@ from contracts import energy_manager_pb2 as em
 from contracts import energy_manager_pb2_grpc
 from core.infrastructure.common_config import active_config, reload_config, watch_status
 from core.infrastructure.common_runtime import ProcessIdentity, timestamp
-from energy_manager.application.services.control_input import Mode
+from energy_manager.application.dto.control_input import Mode
 from energy_manager.infrastructure.service import EnergyService
 
 _MODE_LOOKUP = {

@@ -10,7 +10,7 @@ import math
 from dataclasses import dataclass
 from typing import Mapping
 
-from energy_manager.application.services.control_input import Mode
+from energy_manager.application.dto.control_input import Mode
 from energy_manager.domain.value_objects.device import Sample
 from energy_manager.domain.services.filters import (
     FirstOrderFilter,

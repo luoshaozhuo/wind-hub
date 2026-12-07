@@ -18,11 +18,11 @@ from energy_manager.application.services.control_cycle import (
     ControlCalculator,
     CycleCoordinator,
 )
-from energy_manager.application.services.control_input import (
+from energy_manager.application.dto.control_input import (
     ControlInput,
-    ControlInputManager,
     Mode,
 )
+from energy_manager.application.use_cases.control_input import ControlInputManager
 from energy_manager.application.services.joint_candidate import (
     JointCandidate,
     reconcile_joint,

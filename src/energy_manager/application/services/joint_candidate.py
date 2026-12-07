@@ -6,7 +6,7 @@ import math
 from dataclasses import dataclass
 
 from energy_manager.application.services.control_cycle import AllocationCandidate
-from energy_manager.application.services.control_input import ControlInputManager
+from energy_manager.application.use_cases.control_input import ControlInputManager
 from energy_manager.domain.entities.device import DeviceState
 
 

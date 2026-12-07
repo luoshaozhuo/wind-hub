@@ -1,89 +1,24 @@
-"""控制输入来源、运行使能及 P/Q 模式优先级的应用层权威。"""
+"""控制输入受理、幂等、运行授权与模式选择用例。"""
 
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
-from enum import Enum
 from threading import RLock
 from typing import Mapping
 
-
-class InputError(ValueError):
-    """输入来源、运行授权、事件身份或时效不合法。"""
-
-
-class Mode(str, Enum):
-    AGC = "agc"
-    PFR = "pfr"
-    INR = "inr"
-    AVC = "avc"
-    PVR = "pvr"
-
-    @property
-    def channel(self) -> str:
-        return "p" if self in {Mode.AGC, Mode.PFR, Mode.INR} else "q"
-
-
-class Source(str, Enum):
-    GRPC = "grpc"
-    REDIS = "redis"
-    INTERNAL = "internal"
+from energy_manager.application.dto.control_input import (
+    ControlInput,
+    InputError,
+    Mode,
+    ModeAuthorization,
+    SelectedInput,
+)
 
 
 _PRIORITY: dict[str, tuple[Mode, ...]] = {
     "p": (Mode.INR, Mode.PFR, Mode.AGC),
     "q": (Mode.PVR, Mode.AVC),
 }
-
-
-@dataclass(frozen=True, slots=True)
-class ModeAuthorization:
-    """配置提供的最高许可、输入来源与安全有效期上界。"""
-
-    mode: Mode
-    allowed: bool
-    source: Source
-    validity_s: float
-    target_max_age_s: float
-
-    def __post_init__(self) -> None:
-        if not all(
-            math.isfinite(v) and v > 0
-            for v in (self.validity_s, self.target_max_age_s)
-        ):
-            raise InputError("invalid input time limits")
-
-
-@dataclass(frozen=True, slots=True)
-class ControlInput:
-    """接受的已校验模式输入：数值语义由正式模式配置约束。"""
-
-    mode: Mode
-    source: Source
-    target_kind: str
-    value: float
-    timestamp: float
-    expires_at: float
-    event_id: str = ""
-    action_active: bool = False
-
-    def __post_init__(self) -> None:
-        if (
-            not self.target_kind
-            or not all(math.isfinite(v) for v in (self.value, self.timestamp, self.expires_at))
-            or self.expires_at <= self.timestamp
-        ):
-            raise InputError("invalid control input")
-        if self.mode in {Mode.PFR, Mode.INR, Mode.PVR} and self.action_active and not self.event_id:
-            raise InputError("fast-action target requires event ID")
-
-
-@dataclass(frozen=True, slots=True)
-class SelectedInput:
-    channel: str
-    mode: Mode
-    input: ControlInput
 
 
 class ControlInputManager:

@@ -12,12 +12,12 @@ from dataclasses import dataclass
 from threading import RLock
 from typing import Mapping
 
-from energy_manager.application.services.control_input import (
+from energy_manager.application.dto.control_input import (
     ControlInput,
-    ControlInputManager,
     Mode,
     SelectedInput,
 )
+from energy_manager.application.use_cases.control_input import ControlInputManager
 from energy_manager.application.services.fixed_slots import SlotClaim
 from energy_manager.domain.services.allocation_planner import (
     AllocationSettings,

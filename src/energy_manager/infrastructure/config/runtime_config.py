@@ -13,8 +13,11 @@ from contracts import energy_manager_config_pb2 as cfg
 from contracts import energy_manager_pb2 as em
 from core.infrastructure.runtime_config import CurrentRuntimeConfig
 from energy_manager.application.services.control_cycle import ActiveConfig, CalculationConfig, ControlCalculator
-from energy_manager.application.services.control_input import (
-    ControlInputManager, Mode, ModeAuthorization, Source,
+from energy_manager.application.use_cases.control_input import ControlInputManager
+from energy_manager.application.dto.control_input import (
+    Mode,
+    ModeAuthorization,
+    Source,
 )
 from energy_manager.application.services.runtime_slots import TaskSchedule
 from energy_manager.domain.services.control_law import ControllerParameters, Law
