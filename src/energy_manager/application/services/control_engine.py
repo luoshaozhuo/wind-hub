@@ -161,8 +161,12 @@ class ControlEngine:
         if channel not in {"p", "q"}:
             raise EngineError("unknown channel")
         with self._lock:
+            selected = self._inputs.selected(channel, now=now_utc)
+            if selected is None:
+                self._cycle.invalidate_candidates()
+                return None
             claimed = self._slots.claim(
-                f"target_{channel}", now=now_monotonic, busy=busy
+                f"target_{selected.mode.value}", now=now_monotonic, busy=busy
             )
             if claimed is None:
                 return None
@@ -182,8 +186,12 @@ class ControlEngine:
         if channel not in {"p", "q"}:
             raise EngineError("unknown channel")
         with self._lock:
+            selected = self._inputs.selected(channel, now=now_utc)
+            if selected is None:
+                self._cycle.invalidate_candidates()
+                return None
             claimed = self._slots.claim(
-                f"allocation_{channel}", now=now_monotonic, busy=busy
+                f"allocation_{selected.mode.value}", now=now_monotonic, busy=busy
             )
             if claimed is None:
                 return None
