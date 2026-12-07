@@ -225,6 +225,17 @@ class EnergyService:
     ) -> None:
         if self.state not in (common.RUNTIME_READY, common.RUNTIME_DISABLED):
             raise RuntimeError("EnergyManager dependencies are unavailable")
+        modes = {
+            1: Mode.AGC, 2: Mode.AVC, 3: Mode.PFR, 4: Mode.INR, 5: Mode.PVR
+        }
+        configured = [
+            entry for entry in self._prepared.dto.control_modes
+            if modes.get(entry.mode) is mode
+        ]
+        if len(configured) != 1 or not configured[0].enabled:
+            raise ValueError("remote target mode is not configured and authorized")
+        if configured[0].target_kind != target_kind:
+            raise ValueError("remote target kind differs from configured mode target_kind")
         self.inputs.accept(
             ControlInput(
                 mode=mode, source=Source.GRPC,
