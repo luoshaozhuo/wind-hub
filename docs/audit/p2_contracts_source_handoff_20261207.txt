@@ -1,0 +1,71 @@
+wind-hub P2 Contracts重建：源码交付与离线生成交接
+日期：2026-12-07
+基线 main@e4a2236685a4faa95aba5f1c4cbf8dd1fc8e9444
+开发分支：feat/frozen-design-implementation-20261207
+P2契约源码提交：cf1693760dc2b0af533c7d0a217120a3f6441bfe
+当前状态：PROTO_SOURCES_READY / WAITING_FOR_USER_BINDINGS
+设计基准：docs/design/全部冻结文件（本轮未修改）
+
+一、已完成的实际修改
+1. src/contracts/common.proto：由Common设计第五章的规范性代码块重建，9项RPC，29个消息、2个枚举、含Any/Watch/Gap/统一Hash。
+2. src/contracts/configuration.proto：由Configuration设计7.2的完整规范性代码块重建，11项专属RPC（含GetViewSchema）、EnergyManager ServiceType=7、oneof energy_manager=16及完整资源/View定义。
+3. src/contracts/energy_manager.proto：由EnergyManager设计7.2.1规范性代码块创建；仅SetControlEnabled、SetControlTarget两项专用Unary；Watch复用Common。
+4. src/contracts/energy_manager_config.proto：由EnergyManager设计的规范性类型化配置Proto创建；由Configuration导入。
+5. src/contracts/collector.proto、commander.proto、data_generator.proto、industrial_gateway.proto、sink_service.proto、storage_service.proto：已与各模块设计规范性Proto代码块比对，字节一致；故不做没有实际差异的改写，避免无故变更冻结字段号与契约语义。
+6. 删除src/contracts/service_config_control.proto，正式淘汰独立ReloadConfig服务契约。
+7. 删除旧*_pb2.py、*_pb2.pyi、*_pb2_grpc.py、*_pb2_grpc.pyi共36个，禁止旧生成代码伪装成新契约绑定；待正式生成40个绑定文件。
+8. scripts/generate_rpc.py更新为10份目标Proto编译清单，旧ServiceConfigControl列为退役，并在--check模式检测遗留旧proto/绑定。
+9. pyproject.toml中mypy生成绑定模块清单删除service_config_control，加入EnergyManager两份Proto对应的4个模块条目。
+10. src/contracts/__init__.py、scalar_codec.py、sample_batch.py未删除；它们分别为包入口、公共ScalarValue编解码、SampleBatch v4人工维护契约，属于仍需有效能力，并非废弃代码。
+
+二、只读自动化校验结果
+- GitHub内容核验：目标proto文件10份；旧service_config_control.proto已删除。
+- 10份Proto均具有独立package；四份更新/新增的Proto分别具有1个syntax声明、括号大括号平衡。
+- 服务RPC数目：Common 9、Configuration 11、EnergyManager 2；其他专属服务与原冻结规范一致。
+- 全部目标Proto合计229个顶层message/enum符号（包括跨文件）；按字段语法扫描的881条引用未发现未定义消息类型或缺失显式导入。
+- 对每个message字段号/字段名及同一package的enum值名称做静态扫描：无重复冲突。
+- Git compare：docs/design/零变动、deploy/*.sqlite3零变动；上游服务入口和测试尚未重构。
+- 重要限制：以上属于静态文本与符号扫描，不替代protoc实际编译；在本执行环境中未安装grpc_tools、mypy_protobuf及官方protoc，故未进行正式生成或编译验证。
+
+三、用户线下操作：必须在同一开发分支执行
+1. 获取最新远端分支并确认HEAD包含本报告和源码提交：
+   git fetch origin
+   git switch feat/frozen-design-implementation-20261207
+   git pull --ff-only origin feat/frozen-design-implementation-20261207
+2. 在项目既定Python 3.11/Conda环境，确认按pyproject.toml安装grpcio-tools及mypy-protobuf；不可手工编辑生成文件。
+3. 执行：
+   python scripts/generate_rpc.py
+   python scripts/generate_rpc.py --check
+4. 检查预期输出：10份Proto对应40个生成文件；service_config_control及退役原名的proto/生成物不得重新出现。
+5. 只提交这批正式生成的绑定及必要且有说明的生成环境修复；保留当前Proto设计源码原样。
+   git add src/contracts
+   git commit -m "build(contracts): generate frozen protobuf and grpc python bindings"
+   git push origin feat/frozen-design-implementation-20261207
+6. 回传实际生成命令、--check退出码、最终Commit SHA，以及生成过程中发现的契约错误。
+
+四、重要说明
+- 在正式生成新绑定前，当前开发分支的业务模块不应运行：旧_pb2已删除；并且旧业务模块依赖ServiceConfigControl，必须在P3/P4同步重构。不要通过恢复旧文件、临时兼容层或新增双服务注册来绕过。
+- 完成离线生成只证明契约绑定已生成，不能宣称全项目静态检查、pytest或E2E通过。G2需对源码/生成物/业务接口一并校验。
+- 本阶段不得修改冻结设计或现有SQLite，也不得对每个测试用例单独新增Service/Instance配置。
+
+五、已发现的旧ReloadConfig调用方（P3/P4清理范围）
+src/core/infrastructure/runtime_control.py
+src/collector/main.py
+src/commander/main.py
+src/sink_service/main.py
+src/storage_service/main.py
+src/industrial_gateway/main.py
+src/data_generator/main.py
+src/cli/configuration_commands.py
+tests/contracts/test_generation.py
+tests/contracts/test_current_rpc_surface.py
+tests/e2e/test_runtime_reload.py
+pyproject.toml与scripts/generate_rpc.py已经更新；调用方和测试必须在对应生产模块重构时同步删除过时引用，禁止留下双契约和兼容注册。
+
+六、第三阶段前数据库强制门禁（不属于本次Contracts变更）
+在部署Seed的只读副本上执行PRAGMA integrity_check、foreign_key_check；逐表与设计DDL/22个View和56个Trigger对照；先保存原有2个Farm、15台设备、业务Service/Task和全部业务点记录；再规划仅新增EnergyManager五张表及五个View的最小迁移。未完成这些检查禁止改正式数据库。
+
+七、下一次会话继续依据
+固定分支：feat/frozen-design-implementation-20261207
+本文件及上一阶段 docs/audit/p1_frozen_design_implementation_audit_20261207.txt
+开始时先读取GitHub最新main commit和开发分支HEAD，不依赖历史记忆，核对新增40个生成绑定及用户生成结果，再决定是否通过G2；不得跳到P3或恢复旧代码。
