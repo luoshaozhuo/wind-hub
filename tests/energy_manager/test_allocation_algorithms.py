@@ -415,7 +415,7 @@ def test_unregistered_algorithm_cannot_execute_and_no_implicit_fallback() -> Non
 
 
 def test_optimizing_algorithm_rejects_missing_time_budget() -> None:
-    from energy_manager.domain.services.allocation.algorithms import OptimizingAlgorithm
+    from energy_manager.domain.services.allocation import OptimizingAlgorithm
 
     units = (_unit("A", 30.0, 0.0, 50.0, rated=50.0),)
     problem = _problem(units, 40.0)
