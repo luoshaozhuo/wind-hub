@@ -38,7 +38,7 @@ class RedisPoint:
 
     def __post_init__(self) -> None:
         if (
-            not self.device_id or not self.role or not self.redis_key or not self.unit
+            not self.role or not self.redis_key or not self.unit
             or not math.isfinite(self.valid_for_s) or self.valid_for_s <= 0
         ):
             raise RedisStateError("incomplete Redis point binding")
@@ -129,8 +129,10 @@ class RedisStateReader:
                     payload: Any = json.loads(blob)
                     if not isinstance(payload, dict):
                         raise TypeError("Redis sample must be object")
-                    if (payload.get("device_id") != binding.device_id
-                            or payload.get("point_id") != binding.redis_key.split(":")[-1]):
+                    if (
+                        (binding.device_id and payload.get("device_id") != binding.device_id)
+                        or payload.get("point_id") != binding.redis_key.split(":")[-1]
+                    ):
                         raise RedisStateError("Redis sample identity mismatch")
                     raw = payload["value"]
                     if type(raw) not in (float, int, bool, str):
