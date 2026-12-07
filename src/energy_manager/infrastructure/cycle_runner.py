@@ -61,7 +61,9 @@ class EnergyCycleRunner:
         self._stop = asyncio.Event()
         self._task: asyncio.Task[None] | None = None
         self._errors: list[str] = []
-        self._submitted_candidates: set[tuple[str, str | None, str | None]] = set()
+        self._submitted_candidates: dict[
+            tuple[str, str | None, str | None], float
+        ] = {}
 
     def ingest(
         self, readings: Mapping[tuple[str, str], Sample]
@@ -250,10 +252,15 @@ class EnergyCycleRunner:
                 decision.joint.p_cycle_id,
                 decision.joint.q_cycle_id,
             )
+            self._submitted_candidates = {
+                recorded: deadline
+                for recorded, deadline in self._submitted_candidates.items()
+                if deadline > now_utc
+            }
             if key in self._submitted_candidates:
                 return
             # Record before sending; timeout is UNKNOWN, never a reason to resubmit.
-            self._submitted_candidates.add(key)
+            self._submitted_candidates[key] = decision.joint.expires_at
             receipt = await self._commander.submit(
                 decision.joint, self._commands,
                 now_utc=now_utc,
