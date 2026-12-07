@@ -28,7 +28,8 @@ from energy_manager.application.dto.control_input import (
 from energy_manager.application.use_cases.control_input import ControlInputManager
 from energy_manager.application.services.mode_signals import ModeSignalBank
 from energy_manager.application.dto.commander import CommandBinding
-from energy_manager.application.ports import CommanderPort, ControlStreamPort
+from energy_manager.application.ports.commander import CommanderPort
+from energy_manager.application.ports.control_stream import ControlStreamPort
 from energy_manager.infrastructure.config.runtime_config import PreparedRuntime
 from energy_manager.infrastructure.adapters.inbound.observations import device_state_record, fill_sample
 from energy_manager.domain.value_objects.device import Sample

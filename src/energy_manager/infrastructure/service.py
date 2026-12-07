@@ -25,7 +25,8 @@ from core.infrastructure.runtime_config import (
 from energy_manager.application.dto.control_input import ControlInput, Mode, Source
 from energy_manager.application.use_cases.control_input import ControlInputManager
 from energy_manager.infrastructure.adapters.outbound.commander_client import CommanderClient
-from energy_manager.application.ports import DeviceStateInputPort, RuntimeConfigurationPort
+from energy_manager.application.ports.device_state_input import DeviceStateInputPort
+from energy_manager.application.ports.runtime_configuration import RuntimeConfigurationPort
 from energy_manager.infrastructure.cycle_runner import EnergyCycleRunner
 from energy_manager.infrastructure.adapters.outbound.redis_state import RedisPoint, RedisStateReader
 from energy_manager.infrastructure.config.runtime_config import (
