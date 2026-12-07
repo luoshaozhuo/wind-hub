@@ -25,6 +25,7 @@ from core.infrastructure.runtime_config import (
 from energy_manager.application.dto.control_input import ControlInput, Mode, Source
 from energy_manager.application.use_cases.control_input import ControlInputManager
 from energy_manager.infrastructure.adapters.outbound.commander_client import CommanderClient
+from energy_manager.application.ports import DeviceStateInputPort, RuntimeConfigurationPort
 from energy_manager.infrastructure.cycle_runner import EnergyCycleRunner
 from energy_manager.infrastructure.adapters.outbound.redis_state import RedisPoint, RedisStateReader
 from energy_manager.infrastructure.config.runtime_config import (
@@ -59,7 +60,7 @@ class EnergyService:
         self._commander_ok = False
         self._last_error = ""
         self._commander: CommanderClient | None = None
-        self._redis: RedisStateReader | None = None
+        self._redis: DeviceStateInputPort[RedisPoint] | None = None
         self._poll_task: asyncio.Task[None] | None = None
         self._readings: dict[tuple[str, str], Any] = {}
         self._read_lock = asyncio.Lock()
@@ -109,9 +110,10 @@ class EnergyService:
         async def close_old(_: PreparedRuntime) -> None:
             return None
 
+        config_port: RuntimeConfigurationPort[CurrentRuntimeConfig] = fetch
         self.manager: RuntimeReloadManager[PreparedRuntime] = RuntimeReloadManager(
             EffectiveConfiguration(source=first, resource=prepared, loaded_at=self._loaded_at),
-            fetch=fetch,
+            fetch=config_port,
             prepare=prepare,
             activate=activate,
             discard=discard,

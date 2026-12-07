@@ -23,37 +23,11 @@ from contracts import commander_pb2 as cmd
 from contracts import commander_pb2_grpc as cmd_grpc
 from contracts import common_pb2 as common
 from energy_manager.application.services.joint_candidate import JointCandidate
+from energy_manager.application.dto.commander import CommandBinding, TrackedRequest
 
 
 class CommanderAdapterError(ValueError):
     """Commander mapping or control preparation is incomplete."""
-
-
-@dataclass(frozen=True, slots=True)
-class CommandBinding:
-    device_id: str
-    channel: str
-    point_id: str
-    expected_revision: str
-    unit: str
-
-    def __post_init__(self) -> None:
-        if (
-            not self.device_id or self.channel not in {"p", "q"}
-            or not self.point_id or not self.expected_revision
-            or self.unit not in {"kW", "kvar"}
-        ):
-            raise CommanderAdapterError("unverified Commander command binding")
-
-
-@dataclass(frozen=True, slots=True)
-class TrackedRequest:
-    request_id: str
-    cycle_ids: tuple[str, ...]
-    command_devices: tuple[str, ...]
-    accepted: bool
-    progress: str
-    io_settled: bool
 
 
 class CommanderClient:

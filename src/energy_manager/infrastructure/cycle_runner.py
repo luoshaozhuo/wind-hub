@@ -10,6 +10,8 @@ import asyncio
 import time
 import uuid
 import grpc
+from google.protobuf.message import Message
+from contracts import commander_pb2 as cmd
 from collections.abc import Mapping
 from datetime import UTC, datetime
 
@@ -23,8 +25,8 @@ from energy_manager.application.dto.control_input import (
 )
 from energy_manager.application.use_cases.control_input import ControlInputManager
 from energy_manager.application.services.mode_signals import ModeSignalBank
-from energy_manager.infrastructure.adapters.outbound.commander_client import CommandBinding, CommanderClient
-from energy_manager.infrastructure.adapters.inbound.watch_hub import WatchHub
+from energy_manager.application.dto.commander import CommandBinding
+from energy_manager.application.ports import CommanderPort, ControlStreamPort
 from energy_manager.infrastructure.config.runtime_config import PreparedRuntime
 from energy_manager.infrastructure.adapters.inbound.observations import device_state_record, fill_sample
 from energy_manager.domain.value_objects.device import Sample
@@ -49,8 +51,8 @@ class EnergyCycleRunner:
 
     def __init__(
         self, *, engine: ControlEngine, inputs: ControlInputManager,
-        mode_signals: ModeSignalBank, watch: WatchHub,
-        commander: CommanderClient, commands: tuple[CommandBinding, ...],
+        mode_signals: ModeSignalBank, watch: ControlStreamPort[Message],
+        commander: CommanderPort[cmd.GetRequestResultResponse], commands: tuple[CommandBinding, ...],
         farm_id: str,
         farm_units: Mapping[str, str] | None = None,
         internal_modes: tuple[cfg.EnergyControlModeOptions, ...] = (),
