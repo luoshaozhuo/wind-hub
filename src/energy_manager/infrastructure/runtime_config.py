@@ -93,6 +93,13 @@ class PreparedRuntime:
             if point.scope == "FARM" and point.redis_key
         }
 
+    def device_units(self) -> dict[tuple[str, str], str]:
+        return {
+            (point.device_id, point.point_role): point.unit
+            for point in self.dto.point_bindings
+            if point.scope == "DEVICE" and point.redis_key
+        }
+
     def new_inputs(self) -> ControlInputManager:
         initial = self.dto.service.startup_control_policy
         enabled = {

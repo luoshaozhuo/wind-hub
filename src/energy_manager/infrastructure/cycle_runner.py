@@ -23,6 +23,7 @@ from energy_manager.application.services.mode_signals import ModeSignalBank
 from energy_manager.infrastructure.commander_client import CommandBinding, CommanderClient
 from energy_manager.infrastructure.watch_hub import WatchHub
 from energy_manager.infrastructure.runtime_config import PreparedRuntime
+from energy_manager.infrastructure.observations import device_state_record, fill_sample
 from energy_manager.domain.services.device_state import Sample
 
 
@@ -50,6 +51,7 @@ class EnergyCycleRunner:
         farm_id: str,
         farm_units: Mapping[str, str] | None = None,
         internal_modes: tuple[cfg.EnergyControlModeOptions, ...] = (),
+        device_units: Mapping[tuple[str, str], str] | None = None,
     ) -> None:
         if not farm_id:
             raise RunnerError("farm ID is required")
@@ -61,6 +63,7 @@ class EnergyCycleRunner:
         self._commands = commands
         self._farm = farm_id
         self._farm_units = dict(farm_units or {})
+        self._device_units = dict(device_units or {})
         self._internal_modes = {
             Mode.INR: item for item in internal_modes
             if item.mode == em.CONTROL_MODE_INR
@@ -121,6 +124,7 @@ class EnergyCycleRunner:
             self._commands = prepared.device_config.commands
             self._signals = prepared.new_signals()
             self._farm_units = prepared.farm_units()
+            self._device_units = prepared.device_units()
             self._internal_modes = {
                 mode: item
                 for item in prepared.dto.control_modes
@@ -295,6 +299,24 @@ class EnergyCycleRunner:
                 )
             )
             packet.calculation.calculated_at.FromDatetime(datetime.now(UTC))
+            for role, value in feedback.items():
+                if role in self._farm_units:
+                    item = packet.calculation.inputs.add(name=role)
+                    fill_sample(
+                        item.sample,
+                        Sample(value, calculation.input_timestamp, "GOOD", 1.0),
+                        unit=self._farm_units[role], now=now_utc,
+                    )
+            source_input = packet.calculation.inputs.add(name="selected_target")
+            fill_sample(
+                source_input.sample,
+                Sample(
+                    selected.input.value, selected.input.timestamp,
+                    "GOOD", max(1e-6, selected.input.expires_at - selected.input.timestamp),
+                ),
+                unit="kW" if channel == "p" else "kvar",
+                now=now_utc,
+            )
             if channel == "p":
                 packet.calculation.p_ctrl_kw = calculation.target
             else:
@@ -321,6 +343,12 @@ class EnergyCycleRunner:
                 )
             )
             observation.allocation.snapshot_at.FromDatetime(datetime.now(UTC))
+            for state in self._engine.current_states():
+                observation.allocation.device_states.add().CopyFrom(
+                    device_state_record(
+                        state, now=now_utc, units=self._device_units,
+                    )
+                )
             for device in candidate.plan.devices:
                 item = observation.allocation.allocations.add(
                     device_id=device.device_id, reason=device.reason

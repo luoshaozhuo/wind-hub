@@ -37,6 +37,7 @@ from energy_manager.domain.services.allocation_planner import (
 )
 from energy_manager.domain.services.device_state import (
     DeviceDefinition,
+    DeviceState,
     DeviceStateUpdater,
     Interval,
     Sample,
@@ -301,6 +302,11 @@ class ControlEngine:
                 timing_changed=False,
                 device_inputs_changed=False,
             )
+
+    def current_states(self) -> tuple[DeviceState, ...]:
+        """Return the latest immutable device state snapshot for Watch."""
+        with self._lock:
+            return self._cycle.current_state()[2]
 
     def config_hash(self) -> str:
         """Read the active global hash through the published engine boundary."""
