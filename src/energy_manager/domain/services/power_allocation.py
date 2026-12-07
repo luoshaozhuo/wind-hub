@@ -231,7 +231,14 @@ def allocate_power(
     fallback = False
     if (
         strategy is AllocationStrategy.PROPORTIONAL_POWER
-        and weight_basis is WeightBasis.HEADROOM
+        and (
+            weight_basis is WeightBasis.HEADROOM
+            or (
+                weight_basis is WeightBasis.MIXED
+                and mixed_weights is not None
+                and mixed_weights.get(WeightBasis.HEADROOM, 0) > 0
+            )
+        )
     ):
         raise AllocationError("headroom weight only supports incremental allocation")
     if abs(delta) <= tolerance and not redistribute_enabled:
