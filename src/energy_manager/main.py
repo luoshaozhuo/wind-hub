@@ -62,14 +62,13 @@ async def serve() -> None:
         except (OSError, grpc.RpcError, TimeoutError) as exc:
             _LOG.warning("Waiting for authoritative EnergyManager config: %s", exc)
         else:
-            # A structurally invalid or unresolved model is NOT a temporary
-            # connection error. Fail visibly; never retry it as a valid config.
+            # A structurally invalid model is not a transient connection failure.
             runtime = EnergyService(bootstrap, source)
             break
-            try:
-                await asyncio.wait_for(stop.wait(), timeout=2)
-            except TimeoutError:
-                continue
+        try:
+            await asyncio.wait_for(stop.wait(), timeout=2)
+        except TimeoutError:
+            continue
     if runtime is None:
         return
 
