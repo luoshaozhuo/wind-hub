@@ -29,7 +29,7 @@ from energy_manager.application.ports import DeviceStateInputPort, RuntimeConfig
 from energy_manager.infrastructure.cycle_runner import EnergyCycleRunner
 from energy_manager.infrastructure.adapters.outbound.redis_state import RedisPoint, RedisStateReader
 from energy_manager.infrastructure.config.runtime_config import (
-    PreparedRuntime, RuntimeConfigError, prepare_runtime,
+    PreparedRuntime, RuntimeConfigError, REDIS_TARGET_ROLES, prepare_runtime,
 )
 from energy_manager.infrastructure.adapters.inbound.watch_hub import WatchHub
 
@@ -286,7 +286,47 @@ class EnergyService:
         samples = await self._redis.read(points)
         if dto is not self._prepared.dto:
             return 0
+        now = time.time()
         async with self._read_lock:
+            if dto is not self._prepared.dto:
+                return 0
+            for authorization in self._prepared.authorizations:
+                if authorization.source is not Source.REDIS:
+                    continue
+                mode = authorization.mode
+                options = next(
+                    item for item in dto.control_modes
+                    if {
+                        energy.CONTROL_MODE_AGC: Mode.AGC,
+                        energy.CONTROL_MODE_AVC: Mode.AVC,
+                        energy.CONTROL_MODE_PFR: Mode.PFR,
+                        energy.CONTROL_MODE_INR: Mode.INR,
+                        energy.CONTROL_MODE_PVR: Mode.PVR,
+                    }.get(item.mode) is mode
+                )
+                role, _unit = REDIS_TARGET_ROLES[mode][options.target_kind]
+                sample = samples.get(("", role))
+                if (
+                    sample is None or not sample.valid_at(now)
+                    or type(sample.value) not in (int, float)
+                ):
+                    continue
+                value = float(sample.value)
+                if options.target_kind == "power_factor" and not 0 < abs(value) <= 1:
+                    raise ValueError("invalid Redis target power factor")
+                self.inputs.accept(
+                    ControlInput(
+                        mode=mode,
+                        source=Source.REDIS,
+                        target_kind=options.target_kind,
+                        value=value,
+                        timestamp=sample.source_timestamp,
+                        expires_at=sample.source_timestamp + min(
+                            sample.valid_for_s, authorization.validity_s
+                        ),
+                    ),
+                    now=now,
+                )
             self._readings.update(samples)
         if self._runner is not None:
             self._runner.ingest(samples)

@@ -57,6 +57,18 @@ _LAWS = {
     cfg.ENERGY_CONTROL_LAW_PID: Law.PID,
 }
 
+# Only source values with unambiguous target semantics may become Redis targets.
+# Sink's Redis JSON has no event ID or activation state, so fast-action modes
+# (PFR/INR/PVR) cannot use that transport without a formal event contract.
+REDIS_TARGET_ROLES: dict[Mode, dict[str, tuple[str, str]]] = {
+    Mode.AGC: {"absolute": ("p_agc", "kW")},
+    Mode.AVC: {
+        "reactive": ("q_avc", "kvar"),
+        "voltage": ("u_ref", "V"),
+        "power_factor": ("power_factor_ref", "1"),
+    },
+}
+
 
 @dataclass(frozen=True, slots=True)
 class PreparedRuntime:
@@ -181,6 +193,29 @@ def prepare_runtime(source: CurrentRuntimeConfig) -> PreparedRuntime:
         _positive(item.cycle_s, "control cycle")
         if not item.target_kind:
             raise RuntimeConfigError("control target kind required")
+        if source_kind is Source.REDIS:
+            mapping = REDIS_TARGET_ROLES.get(mode, {})
+            target_role = mapping.get(item.target_kind)
+            if target_role is None:
+                raise RuntimeConfigError(
+                    "Redis target requires an explicitly supported non-event mode and kind"
+                )
+            role, unit = target_role
+            matches = [
+                point for point in dto.point_bindings
+                if point.scope == "FARM" and not point.device_id
+                and point.point_role == role and point.redis_key
+                and not point.commander_point_id
+                and point.unit == unit
+                and point.channel in (
+                    em.CONTROL_CHANNEL_BOTH,
+                    em.CONTROL_CHANNEL_P if mode.channel == "p"
+                    else em.CONTROL_CHANNEL_Q,
+                )
+                and point.valid_for_s > 0
+            ]
+            if len(matches) != 1:
+                raise RuntimeConfigError("Redis control target must have exactly one verified Farm point")
         if not math.isfinite(item.filter.time_constant_s) or item.filter.time_constant_s < 0:
             raise RuntimeConfigError("invalid mode signal filter")
         if source_kind is Source.INTERNAL:
