@@ -478,3 +478,45 @@ layers = [
     "sink_service.application",
     "sink_service.domain",
 ]
+
+
+# ---- EnergyManager frozen design: one process, explicit three-layer dependency ----
+
+[[tool.importlinter.contracts]]
+name = "energy manager 三层依赖方向"
+type = "layers"
+layers = [
+    "energy_manager.infrastructure",
+    "energy_manager.application",
+    "energy_manager.domain",
+]
+
+[[tool.importlinter.contracts]]
+name = "energy manager 不得依赖其他业务进程源码"
+type = "forbidden"
+source_modules = ["energy_manager"]
+forbidden_modules = [
+    "collector",
+    "commander",
+    "cli",
+    "industrial_gateway",
+    "data_generator",
+    "sink_service",
+    "storage_service",
+    "configuration_service",
+]
+
+[[tool.importlinter.contracts]]
+name = "energy manager 业务层不得依赖 wire Proto"
+type = "forbidden"
+source_modules = [
+    "energy_manager.application",
+    "energy_manager.domain",
+]
+forbidden_modules = [
+    "contracts.common_pb2",
+    "contracts.energy_manager_pb2",
+    "contracts.energy_manager_config_pb2",
+    "contracts.commander_pb2",
+    "contracts.configuration_pb2",
+]
