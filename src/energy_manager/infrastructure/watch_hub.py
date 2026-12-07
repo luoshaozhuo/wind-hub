@@ -1,0 +1,164 @@
+"""Bounded, strongly typed EnergyManager business Watch publication.
+
+Subscribers see already-computed observations; no subscription runs an algorithm.
+Each per-subscription queue records overwritten frames as an explicit Gap.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Any, AsyncIterator
+
+import grpc
+from google.protobuf.any_pb2 import Any as ProtoAny
+from google.protobuf.message import Message
+
+from contracts import common_pb2 as common
+from contracts import energy_manager_pb2 as energy
+
+
+@dataclass(frozen=True, slots=True)
+class _Item:
+    payload: ProtoAny
+    config_hash: str
+
+
+class WatchHub:
+    """Own isolated bounded queues and a single-topic, typed publisher contract."""
+
+    _PAYLOADS = {
+        "energy_manager.farm_statistics": energy.FarmStatistics,
+        "energy_manager.device_control": energy.EnergyControlObservation,
+        "energy_manager.control_execution": energy.CommandExecutionUpdate,
+    }
+    _FILTERS = {
+        "energy_manager.farm_statistics": energy.FarmStatisticsWatchFilter,
+        "energy_manager.device_control": energy.DeviceControlWatchFilter,
+        "energy_manager.control_execution": energy.ControlExecutionWatchFilter,
+    }
+
+    def __init__(self, *, runtime_instance_id: str, queue_size: int, max_subscribers: int):
+        if not runtime_instance_id or queue_size <= 0 or max_subscribers <= 0:
+            raise ValueError("invalid Watch queue resource limits")
+        self._instance = runtime_instance_id
+        self._queue_size = queue_size
+        self._max = max_subscribers
+        self._listeners: dict[str, set[asyncio.Queue[_Item]]] = {
+            topic: set() for topic in self._PAYLOADS
+        }
+        self._lock = asyncio.Lock()
+        self._losses: dict[asyncio.Queue[_Item], int] = {}
+        self._closed = False
+
+    def _validate_filter(
+        self, topic: str, value: ProtoAny
+    ) -> Message:
+        cls = self._FILTERS[topic]
+        if not value.Is(cls.DESCRIPTOR):
+            raise ValueError("Watch requires the declared strongly typed filter")
+        selected = cls()
+        if not value.Unpack(selected):
+            raise ValueError("invalid Watch filter")
+        if topic == "energy_manager.device_control":
+            if selected.scope not in (
+                energy.SUBSCRIPTION_SCOPE_FARM, energy.SUBSCRIPTION_SCOPE_DEVICE
+            ):
+                raise ValueError("invalid device subscription scope")
+            if selected.scope == energy.SUBSCRIPTION_SCOPE_DEVICE and not selected.device_ids:
+                raise ValueError("device subscription requires device IDs")
+        if topic == "energy_manager.control_execution":
+            if not selected.farm_id:
+                raise ValueError("control execution Watch requires farm scope")
+        return selected
+
+    async def publish(self, topic: str, message: Message, config_hash: str) -> None:
+        expected = self._PAYLOADS.get(topic)
+        if expected is None or not isinstance(message, expected) or not config_hash:
+            raise ValueError("unregistered or mistyped EnergyManager Watch payload")
+        any_value = ProtoAny()
+        any_value.Pack(message)
+        async with self._lock:
+            if self._closed:
+                return
+            for queue in tuple(self._listeners[topic]):
+                if queue.full():
+                    queue.get_nowait()
+                    self._losses[queue] += 1
+                queue.put_nowait(_Item(any_value, config_hash))
+
+    async def subscribe(
+        self, request: common.WatchRequest,
+        context: grpc.aio.ServicerContext[Any, Any],
+        *,
+        allowed_farm: str,
+        allowed_devices: frozenset[str],
+    ) -> AsyncIterator[common.WatchFrame]:
+        topic = request.topic
+        if topic not in self._PAYLOADS or request.min_emit_interval_ms > 60_000:
+            await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "invalid business Watch topic")
+        try:
+            selected = self._validate_filter(topic, request.filter)
+            farm = getattr(selected, "farm_id", "")
+            if farm and farm != allowed_farm:
+                await context.abort(grpc.StatusCode.PERMISSION_DENIED, "unauthorized farm")
+            devices = frozenset(getattr(selected, "device_ids", ()))
+            if not devices.issubset(allowed_devices):
+                await context.abort(grpc.StatusCode.PERMISSION_DENIED, "unauthorized device scope")
+        except ValueError as exc:
+            await context.abort(grpc.StatusCode.INVALID_ARGUMENT, str(exc))
+        queue: asyncio.Queue[_Item] = asyncio.Queue(maxsize=self._queue_size)
+        async with self._lock:
+            if self._closed or sum(map(len, self._listeners.values())) >= self._max:
+                await context.abort(grpc.StatusCode.RESOURCE_EXHAUSTED, "Watch capacity unavailable")
+            self._listeners[topic].add(queue)
+            self._losses[queue] = 0
+        sequence = 0
+        last_emit = 0.0
+        min_interval = request.min_emit_interval_ms / 1000
+        try:
+            while not context.done():
+                try:
+                    item = await asyncio.wait_for(queue.get(), timeout=0.5)
+                except TimeoutError:
+                    if self._closed:
+                        return
+                    continue
+                # No frames are emitted from the original queue when access is gone;
+                # the host interceptor independently rechecks each streamed frame.
+                missed = self._losses[queue]
+                if missed:
+                    self._losses[queue] = 0
+                    sequence += 1
+                    gap = common.WatchFrame(
+                        topic=topic, runtime_instance_id=self._instance,
+                        sequence=sequence, config_hash=item.config_hash,
+                        gap=common.WatchGap(
+                            lost_count=missed, count_known=True,
+                            reason="bounded_subscription_overflow",
+                        ),
+                    )
+                    gap.emitted_at.GetCurrentTime()
+                    yield gap
+                now = asyncio.get_running_loop().time()
+                if min_interval and now - last_emit < min_interval:
+                    self._losses[queue] += 1
+                    continue
+                sequence += 1
+                frame = common.WatchFrame(
+                    topic=topic, runtime_instance_id=self._instance,
+                    sequence=sequence, config_hash=item.config_hash,
+                    data=item.payload,
+                )
+                frame.emitted_at.GetCurrentTime()
+                yield frame
+                last_emit = now
+        finally:
+            async with self._lock:
+                self._listeners[topic].discard(queue)
+                self._losses.pop(queue, None)
+
+    async def close(self) -> None:
+        async with self._lock:
+            self._closed = True
