@@ -46,6 +46,10 @@ def _permissions() -> dict[str, tuple[str, frozenset[str]]]:
     result: dict[str, tuple[str, frozenset[str]]] = {}
     for caller, reference, grants in roles:
         token = os.environ.get(reference, "")
+        # No implicit EnergyManager identity before deployment has provisioned
+        # its own token. Existing Commander roles remain operational.
+        if caller == "energy_manager" and not token:
+            continue
         if (
             len(token) < 32
             or not token.isascii()
