@@ -1,6 +1,6 @@
 <h1 class="title">EnergyManager 软件设计</h1>
 
-<p class="subtitle">v2_21 · 20261207 · EnergyManager 软件设计</p>
+<p class="subtitle">v2_22 · 20261207 · EnergyManager 软件设计</p>
 
 <style>
 body {
@@ -562,7 +562,7 @@ flowchart TB
 | 设备类型 | $d_{i,\mathrm{type}}$ | `device_type` | — | 风机、光伏、储能、SVG 等 |
 | 设备型号 | $d_{i,\mathrm{model}}$ | `device_model` | — | 关联模型及参数 |
 | 业务测点映射 | $\mathcal M_{i,\mathrm{point}}$ | `point_mapping` | — | 业务标识、数据类型、单位及来源 |
-| 指令类型及控制点映射 | $\mathcal M_{i,\mathrm{cmd}}$ | `command_mapping` | — | 每通道声明限发上限或跟踪指令、控制点及单位 |
+| 指令类型及控制点映射 | $\mathcal M_{i,\mathrm{cmd}}$ | `command_p/command_q` | — | 每通道声明限发上限或跟踪指令、控制点及单位 |
 | 额定有功、无功、视在功率 | $P_{i,\mathrm{rated}}, Q_{i,\mathrm{rated}}, S_{i,\mathrm{rated}}$ | `p_rated` / `q_rated` / `s_rated` | kW / kvar / kVA | 铭牌值；无单一额定无功时不强制配置 |
 | 额定功率因数 | $\cos\varphi_{i,\mathrm{rated}}$ | `power_factor_rated` | — | 额定值，不是下发目标 |
 | 有功策略下、上限 | $P_{i,\mathrm{lo}}, P_{i,\mathrm{hi}}$ | `p_lo` / `p_hi` | kW | 控制策略边界 |
@@ -573,7 +573,7 @@ flowchart TB
 | 样板机标志 | $b_{i,\mathrm{sample}}$ | `is_sample` | — | 有功样板机属性 |
 | 有功、无功调度属性 | $m_{i,P,\mathrm{dispatch}}, m_{i,Q,\mathrm{dispatch}}$ | `dispatch_policy` | — | 按通道配置参与、自由、固定、只读 |
 | 理论功率模型 | $F_i$ | `power_model` | — | 设备报告、功率曲线或资源模型的配置及参数 |
-| 设备能力模型 | $\mathcal C_i$ | `capability_model` | — | 设备物理可行域模型及参数 |
+| 设备能力模型 | $\mathcal C_i$ | `capability` | — | 设备物理可行域模型及参数 |
 | 状态更新周期 | $T_{\mathrm{state}}$ | `t_state` | s | 状态更新任务周期 |
 | 测点有效期 | $T_{i,j,\mathrm{valid}}$ | `t_valid` | s | 按设备及测点配置或继承类别默认值 |
 | 有功、无功滤波时间常数 | $T_{i,P,\mathrm{filt}}, T_{i,Q,\mathrm{filt}}$ | `t_p_filt` / `t_q_filt` | s | 零表示不滤波 |
@@ -648,7 +648,7 @@ flowchart TB
 | 设备类型 | $d_{i,\mathrm{type}}$ | `device_type` | — | 风机、光伏、储能、SVG 等 |
 | 设备型号 | $d_{i,\mathrm{model}}$ | `device_model` | — | 关联模型及参数 |
 | 业务测点映射 | $\mathcal M_{i,\mathrm{point}}$ | `point_mapping` | — | 业务标识、数据类型、单位及来源 |
-| 指令类型及控制点映射 | $\mathcal M_{i,\mathrm{cmd}}$ | `command_mapping` | — | 每通道声明限发上限或跟踪指令、控制点及单位 |
+| 指令类型及控制点映射 | $\mathcal M_{i,\mathrm{cmd}}$ | `command_p/command_q` | — | 每通道声明限发上限或跟踪指令、控制点及单位 |
 | 额定有功、无功、视在功率 | $P_{i,\mathrm{rated}}, Q_{i,\mathrm{rated}}, S_{i,\mathrm{rated}}$ | `p_rated` / `q_rated` / `s_rated` | kW / kvar / kVA | 铭牌值；无单一额定无功时不强制配置 |
 | 额定功率因数 | $\cos\varphi_{i,\mathrm{rated}}$ | `power_factor_rated` | — | 额定值，不是下发目标 |
 | 有功策略下、上限 | $P_{i,\mathrm{lo}}, P_{i,\mathrm{hi}}$ | `p_lo` / `p_hi` | kW | 控制策略边界 |
@@ -739,7 +739,7 @@ UR-03 负责识别和发布异常设备状态，不执行设备恢复遥控、�
 | 单机设定值有效标志 | $b_{i,P,\mathrm{set}},b_{i,Q,\mathrm{set}}$ | `p_set_valid` / `q_set_valid` | UR-02 |
 | 设定值生成时间 | $t_{i,P,\mathrm{set}},t_{i,Q,\mathrm{set}}$ | `p_set_at` / `q_set_at` | UR-02 |
 | 分配周期标识 | $d_{\mathrm{cycle}}$ | `cycle_id` | UR-02，按通道 |
-| 设备标识及指令映射 | $d_{i,\mathrm{id}},\mathcal M_{i,\mathrm{cmd}}$ | `device_id` / `command_mapping` | D1 |
+| 设备标识及指令映射 | $d_{i,\mathrm{id}},\mathcal M_{i,\mathrm{cmd}}$ | `device_id` / `command_p/command_q` | D1 |
 | 设备状态及当前能力 | $\mathcal D_i$ | `device_state` | D2，含物理区间、权限、时标及有效性 |
 | 实际设定回读 | $P_{i,\mathrm{fb}},Q_{i,\mathrm{fb}}$ | `p_fb` / `q_fb` | D2 |
 | 当前控制运行使能 | $b_{\mathrm{serv,run}},b_{m,\mathrm{run}},b_{i,P,\mathrm{run}},b_{i,Q,\mathrm{run}}$ | `control_enabled` / `mode_enabled` / `p_control_enabled` / `q_control_enabled` | D3 |
@@ -3054,9 +3054,27 @@ message EnergyControlModeOptions {
   double k_u = 16;
   double k_qu = 17;
   int32 q_direction = 18;
-  string target_bias_model_id = 19;
-  string target_rate_limit_id = 20;
-  string activation_model_id = 21;
+  reserved 19, 20, 21;
+  reserved "target_bias_model_id", "target_rate_limit_id", "activation_model_id";
+  EnergyPfrTargetBias pfr_target_bias = 22;
+  EnergyPfrTargetRateLimit pfr_target_rate_limit = 23;
+}
+enum EnergyPfrBiasKind {
+  ENERGY_PFR_BIAS_UNSPECIFIED = 0;
+  ENERGY_PFR_BIAS_NONE = 1;
+  ENERGY_PFR_BIAS_ADD = 2;
+  ENERGY_PFR_BIAS_MULTIPLY = 3;
+}
+message EnergyPfrTargetBias {
+  EnergyPfrBiasKind kind = 1;
+  double value = 2;
+}
+message EnergyPfrTargetRateLimit {
+  double up_1m_kw = 1;
+  double down_1m_kw = 2;
+  double up_10m_kw = 3;
+  double down_10m_kw = 4;
+  double min_sample_interval_s = 5;
 }
 enum EnergyAllocationStrategy {
   ENERGY_ALLOCATION_STRATEGY_UNSPECIFIED = 0;
@@ -3070,13 +3088,37 @@ enum EnergyDirection {
   ENERGY_DIRECTION_UP = 1;
   ENERGY_DIRECTION_DOWN = 2;
 }
+enum EnergyOptimizationObjective {
+  ENERGY_OPT_OBJECTIVE_UNSPECIFIED = 0;
+  ENERGY_OPT_MIN_ABSOLUTE_ADJUSTMENT = 1;
+  ENERGY_OPT_MIN_SQUARED_ADJUSTMENT = 2;
+  ENERGY_OPT_BALANCED_LOADING = 3;
+}
+enum EnergyOptimizationSolver {
+  ENERGY_OPT_SOLVER_UNSPECIFIED = 0;
+  ENERGY_OPT_SOLVER_LP = 1;
+  ENERGY_OPT_SOLVER_QP = 2;
+}
 message EnergyOptimizationOptions {
-  string objective_model_id = 1;
-  string solver_id = 2;
+  reserved 1, 2, 6;
+  reserved "objective_model_id", "solver_id", "constraint_set_id";
   double time_budget_s = 3;
   uint32 iteration_limit = 4;
   repeated double objective_weights = 5;
-  string constraint_set_id = 6;
+  EnergyOptimizationObjective objective = 7;
+  EnergyOptimizationSolver solver = 8;
+  optional double target_loading_ratio = 9;
+}
+enum EnergyWeightBasis {
+  ENERGY_WEIGHT_BASIS_UNSPECIFIED = 0;
+  ENERGY_WEIGHT_EQUAL = 1;
+  ENERGY_WEIGHT_RATED = 2;
+  ENERGY_WEIGHT_AVAILABLE = 3;
+  ENERGY_WEIGHT_HEADROOM = 4;
+}
+message EnergyBasisWeight {
+  EnergyWeightBasis basis = 1;
+  double coefficient = 2;
 }
 message EnergyAllocationPolicyOptions {
   ControlChannel channel = 1;
@@ -3084,7 +3126,8 @@ message EnergyAllocationPolicyOptions {
   EnergyAllocationStrategy strategy = 3;
   string baseline_source = 4;
   string weight_mode = 5;
-  repeated double weight_mix = 6;
+  reserved 6;
+  reserved "weight_mix";
   string equal_mode = 7;
   string proportional_mode = 8;
   bool redistribute_enabled = 9;
@@ -3095,6 +3138,7 @@ message EnergyAllocationPolicyOptions {
   // UR-02 独立于 UR-01 目标计算周期；同模式/通道 UP 与 DOWN 必须一致
   double cycle_s = 14;
   repeated EnergyAllocationEventTrigger event_triggers = 15;
+  repeated EnergyBasisWeight weight_components = 16;
 }
 enum EnergyAllocationEventTrigger {
   ENERGY_ALLOCATION_EVENT_TRIGGER_UNSPECIFIED = 0;
@@ -3103,6 +3147,76 @@ enum EnergyAllocationEventTrigger {
   ENERGY_ALLOCATION_EVENT_PERMISSION_CHANGED = 3;
   ENERGY_ALLOCATION_EVENT_MODE_CHANGED = 4;
   ENERGY_ALLOCATION_EVENT_CONFIG_APPLIED = 5;
+}
+enum EnergyCapabilityKind {
+  ENERGY_CAPABILITY_KIND_UNSPECIFIED = 0;
+  ENERGY_CAPABILITY_GUARANTEED_RECTANGLE = 1;
+  ENERGY_CAPABILITY_APPARENT_CIRCLE = 2;
+}
+enum EnergyCapabilityPolicy {
+  ENERGY_CAPABILITY_POLICY_UNSPECIFIED = 0;
+  ENERGY_CAPABILITY_POLICY_GUARANTEED_RECTANGLE = 1;
+  ENERGY_CAPABILITY_POLICY_ACTIVE_PRIORITY = 2;
+  ENERGY_CAPABILITY_POLICY_REACTIVE_PRIORITY = 3;
+  ENERGY_CAPABILITY_POLICY_RESERVED_CAPACITY = 4;
+}
+message EnergyDeviceCapabilityOptions {
+  EnergyCapabilityKind kind = 1;
+  EnergyCapabilityPolicy policy = 2;
+  double p_min_kw = 3;
+  double p_max_kw = 4;
+  double q_min_kvar = 5;
+  double q_max_kvar = 6;
+  optional double s_max_kva = 7;
+  optional double p_reserve_kw = 8;
+  optional double q_reserve_kvar = 9;
+  optional double p_rated_kw = 10;
+  optional double q_rated_kvar = 11;
+  optional double ramp_p_kw_s = 12;
+  optional double ramp_q_kvar_s = 13;
+  optional double p_fixed_kw = 14;
+  optional double q_fixed_kvar = 15;
+  double filter_p_s = 16;
+  double filter_q_s = 17;
+}
+message EnergyWindCurveKnot {
+  double wind_speed_m_s = 1;
+  double power_kw = 2;
+}
+message EnergyWindPowerModel {
+  repeated EnergyWindCurveKnot knots = 1;
+  bool contains_internal_derating = 2;
+}
+message EnergyPvPowerModel {
+  double p_reference_kw = 1;
+  double irradiance_reference_w_m2 = 2;
+  double temperature_reference_c = 3;
+  double temperature_coefficient_per_c = 4;
+  double p_ac_limit_kw = 5;
+  double temperature_min_c = 6;
+  double temperature_max_c = 7;
+}
+message EnergyPowerModelOptions {
+  oneof model {
+    EnergyWindPowerModel wind = 1;
+    EnergyPvPowerModel photovoltaic = 2;
+  }
+}
+enum EnergyCommandSemantic {
+  ENERGY_COMMAND_SEMANTIC_UNSPECIFIED = 0;
+  ENERGY_COMMAND_POWER_TRACKING = 1;
+  ENERGY_COMMAND_CURTAILMENT_UPPER_LIMIT = 2;
+}
+enum EnergyMeasurementLocation {
+  ENERGY_MEASUREMENT_LOCATION_UNSPECIFIED = 0;
+  ENERGY_MEASUREMENT_DEVICE_TERMINAL = 1;
+  ENERGY_MEASUREMENT_PLANT_PCC = 2;
+}
+message EnergyCommandChannelOptions {
+  EnergyCommandSemantic semantic = 1;
+  EnergyMeasurementLocation measurement_location = 2;
+  optional double measurement_scale = 3;
+  optional double measurement_offset = 4;
 }
 message EnergyDeviceBinding {
   string device_id = 1;
@@ -3115,9 +3229,12 @@ message EnergyDeviceBinding {
   int32 priority_p_down = 8;
   int32 priority_q_up = 9;
   int32 priority_q_down = 10;
-  string capability_model_id = 11;
-  string power_model_id = 12;
-  string command_mapping_id = 13;
+  reserved 11, 12, 13;
+  reserved "capability_model_id", "power_model_id", "command_mapping_id";
+  EnergyDeviceCapabilityOptions capability = 14;
+  EnergyPowerModelOptions power_model = 15;
+  EnergyCommandChannelOptions command_p = 16;
+  EnergyCommandChannelOptions command_q = 17;
 }
 message EnergyPointBinding {
   string device_id = 1;
@@ -3143,9 +3260,9 @@ message EnergyPointBinding {
 | `device_bindings[]` | §8.3、§9.2 | 设备 ID 必须引用现有设备，且与同一 `farm_id`、设备模型及策略一致；设备原始权威字段不得在此复制 |
 | `point_bindings[]` | §8.3、§8.4 | 按 FARM 或 DEVICE 范围及角色唯一；FARM 不需要设备 ID，DEVICE 必需设备 ID；质量、单位、源时标和控制点修订均逐点校验；`commander_point_id` 只用于实际可写控制角色 |
 
-**扩展参数规则：**`objective_model_id`、`solver_id`、`filter_type`、`anti_windup_policy` 和模型引用均为受控注册标识，不是自由表达式。注册对象必须在 §8 专题明确计算函数、输入单位、参数类型和边界，未登记的模型一律拒绝加载；不得因配置字段为字符串而允许运行任意外部代码。
+**扩展参数规则：**能力、理论功率、命令语义、PFR 目标以及 LP/QP 优化由本节强类型字段直接定义，不再使用无解析对象的字符串模型 ID。`filter_type`、`anti_windup_policy` 只接受受控枚举值；未知或不支持的模型必须拒绝。以上是正式目标 Proto 而非当前生产实现状态，已删除字段的原编号及名称必须 `reserved`。
 
-<p class="table-caption">表 7-19 EnergyManager 运行配置 DTO 全字段及装配约束（106 项）</p>
+<p class="table-caption">表 7-19 EnergyManager 运行配置 DTO 全字段及装配约束</p>
 
 | 消息.字段（编号） | Proto 类型 | 单位 | 有效性、来源及异常副作用 |
 |---|---|---|---|
@@ -3208,21 +3325,14 @@ message EnergyPointBinding {
 | `EnergyControlModeOptions.k_u` (16) | `double` | 按控制律量纲 | 按对应正式 UR、业务角色和已生效配置校验；缺失、不适用和默认值不能冒充真实业务事实 |
 | `EnergyControlModeOptions.k_qu` (17) | `double` | 按控制律量纲 | 按对应正式 UR、业务角色和已生效配置校验；缺失、不适用和默认值不能冒充真实业务事实 |
 | `EnergyControlModeOptions.q_direction` (18) | `int32` | — | 按对应正式 UR、业务角色和已生效配置校验；缺失、不适用和默认值不能冒充真实业务事实 |
-| `EnergyControlModeOptions.target_bias_model_id` (19) | `string` | — | 真实身份/引用；必需时非空并验证归属，不得跨设备、周期或场站混用；受控注册标识；未登记或不支持模型/求解器拒绝 |
-| `EnergyControlModeOptions.target_rate_limit_id` (20) | `string` | — | 真实身份/引用；必需时非空并验证归属，不得跨设备、周期或场站混用 |
-| `EnergyControlModeOptions.activation_model_id` (21) | `string` | — | 真实身份/引用；必需时非空并验证归属，不得跨设备、周期或场站混用；受控注册标识；未登记或不支持模型/求解器拒绝 |
-| `EnergyOptimizationOptions.objective_model_id` (1) | `string` | — | 真实身份/引用；必需时非空并验证归属，不得跨设备、周期或场站混用；受控注册标识；未登记或不支持模型/求解器拒绝 |
-| `EnergyOptimizationOptions.solver_id` (2) | `string` | — | 真实身份/引用；必需时非空并验证归属，不得跨设备、周期或场站混用；受控注册标识；未登记或不支持模型/求解器拒绝 |
 | `EnergyOptimizationOptions.time_budget_s` (3) | `double` | s | 有限且按本参数的正时长/安全预算约束；不同任务的独立周期不得混同 |
 | `EnergyOptimizationOptions.iteration_limit` (4) | `uint32` | 计数 | 按对应正式 UR、业务角色和已生效配置校验；缺失、不适用和默认值不能冒充真实业务事实 |
 | `EnergyOptimizationOptions.objective_weights` (5) | `repeated double` | — | 有界列表；按声明用途验证重复和对象授权 |
-| `EnergyOptimizationOptions.constraint_set_id` (6) | `string` | — | 真实身份/引用；必需时非空并验证归属，不得跨设备、周期或场站混用 |
 | `EnergyAllocationPolicyOptions.channel` (1) | `ControlChannel` | — | 枚举须匹配业务模式/设备通道；UNSPECIFIED 不接受为必需值 |
 | `EnergyAllocationPolicyOptions.direction` (2) | `EnergyDirection` | — | 枚举须匹配业务模式/设备通道；UNSPECIFIED 不接受为必需值 |
 | `EnergyAllocationPolicyOptions.strategy` (3) | `EnergyAllocationStrategy` | — | 枚举须匹配业务模式/设备通道；UNSPECIFIED 不接受为必需值 |
 | `EnergyAllocationPolicyOptions.baseline_source` (4) | `string` | — | 按对应正式 UR、业务角色和已生效配置校验；缺失、不适用和默认值不能冒充真实业务事实 |
 | `EnergyAllocationPolicyOptions.weight_mode` (5) | `string` | — | 按对应正式 UR、业务角色和已生效配置校验；缺失、不适用和默认值不能冒充真实业务事实 |
-| `EnergyAllocationPolicyOptions.weight_mix` (6) | `repeated double` | — | 有界列表；按声明用途验证重复和对象授权 |
 | `EnergyAllocationPolicyOptions.equal_mode` (7) | `string` | — | 按对应正式 UR、业务角色和已生效配置校验；缺失、不适用和默认值不能冒充真实业务事实 |
 | `EnergyAllocationPolicyOptions.proportional_mode` (8) | `string` | — | 按对应正式 UR、业务角色和已生效配置校验；缺失、不适用和默认值不能冒充真实业务事实 |
 | `EnergyAllocationPolicyOptions.redistribute_enabled` (9) | `bool` | — | proto3 默认 false 不得当作调用方显式写入的证据 |
@@ -3242,9 +3352,6 @@ message EnergyPointBinding {
 | `EnergyDeviceBinding.priority_p_down` (8) | `int32` | 序号 | 按对应正式 UR、业务角色和已生效配置校验；缺失、不适用和默认值不能冒充真实业务事实 |
 | `EnergyDeviceBinding.priority_q_up` (9) | `int32` | 序号 | 按对应正式 UR、业务角色和已生效配置校验；缺失、不适用和默认值不能冒充真实业务事实 |
 | `EnergyDeviceBinding.priority_q_down` (10) | `int32` | 序号 | 按对应正式 UR、业务角色和已生效配置校验；缺失、不适用和默认值不能冒充真实业务事实 |
-| `EnergyDeviceBinding.capability_model_id` (11) | `string` | — | 真实身份/引用；必需时非空并验证归属，不得跨设备、周期或场站混用；受控注册标识；未登记或不支持模型/求解器拒绝 |
-| `EnergyDeviceBinding.power_model_id` (12) | `string` | — | 真实身份/引用；必需时非空并验证归属，不得跨设备、周期或场站混用；受控注册标识；未登记或不支持模型/求解器拒绝 |
-| `EnergyDeviceBinding.command_mapping_id` (13) | `string` | — | 真实身份/引用；必需时非空并验证归属，不得跨设备、周期或场站混用 |
 | `EnergyPointBinding.device_id` (1) | `string` | — | 真实身份/引用；必需时非空并验证归属，不得跨设备、周期或场站混用 |
 | `EnergyPointBinding.point_role` (2) | `string` | — | 登记的点角色/映射身份；跨模式不可冒用 |
 | `EnergyPointBinding.business_point_id` (3) | `string` | — | 真实身份/引用；必需时非空并验证归属，不得跨设备、周期或场站混用 |
@@ -3255,6 +3362,31 @@ message EnergyPointBinding {
 | `EnergyPointBinding.valid_for_s` (8) | `double` | s | 有限且按本参数的正时长/安全预算约束；不同任务的独立周期不得混同 |
 | `EnergyPointBinding.expected_commander_revision` (9) | `string` | — | 按对应正式 UR、业务角色和已生效配置校验；缺失、不适用和默认值不能冒充真实业务事实 |
 | `EnergyPointBinding.scope` (10) | `string` | — | 枚举须匹配业务模式/设备通道；UNSPECIFIED 不接受为必需值 |
+| `EnergyControlModeOptions.pfr_target_bias` (22) | `EnergyPfrTargetBias` | — | 仅 PFR；NONE 值零，ADD 单位 kW，MULTIPLY 无量纲，值必须有限 |
+| `EnergyControlModeOptions.pfr_target_rate_limit` (23) | `EnergyPfrTargetRateLimit` | kW | 仅 PFR；1/10 分钟上下调限制非负有限，min_sample_interval_s 正有限；缺失为禁用 |
+| `EnergyControlModeOptions.filter` (7) | `EnergySignalFilterOptions` | 原信号单位 | INTERNAL 动作以滤波后信号判断，activation/release 阈值必须构成合法滞回，严禁猜测动作方向 |
+| `EnergyOptimizationOptions.objective` (7) | `EnergyOptimizationObjective` | — | 仅三个已冻结基础目标；UNSPECIFIED 拒绝 |
+| `EnergyOptimizationOptions.solver` (8) | `EnergyOptimizationSolver` | — | 最小绝对调整量用 LP，平方调整量和负荷率均衡用 QP；必须与实际实现匹配 |
+| `EnergyOptimizationOptions.target_loading_ratio` (9) | `optional double` | — | 仅负荷率均衡使用；有限，且要求所有参与设备具有可信正额定容量 |
+| `EnergyOptimizationOptions.objective_weights` (5) | `repeated double` | — | 三种基础目标必须为空，不隐式支持多目标 |
+| `EnergyAllocationPolicyOptions.weight_components` (16) | `repeated EnergyBasisWeight` | — | mixed 时非空，basis 唯一，系数非负有限且和为 1；非 mixed 必须为空 |
+| `EnergyDeviceBinding.capability` (14) | `EnergyDeviceCapabilityOptions` | kW/kvar/kVA | 可控设备必配，物理区间有序、有限；圆域 S_max 正且已证明适用，预留和额定/变化率按设备契约校验 |
+| `EnergyDeviceBinding.power_model` (15) | `EnergyPowerModelOptions` | 按模型 | 风机曲线至少两个严格递增速度节点且非负功率；光伏参考值、温度范围和功率限制有效；不适用不得伪造 |
+| `EnergyDeviceBinding.command_p` (16) | `EnergyCommandChannelOptions` | kW | 可写 P 通道必配；跟踪及限发上限不能混用；测量位置和转换必须验证 |
+| `EnergyDeviceBinding.command_q` (17) | `EnergyCommandChannelOptions` | kvar | 可写 Q 通道必配；只能配置实际支持的命令语义 |
+| 历史保留字段 | `reserved` | — | 模式 19–21、策略 6、优化 1/2/6、设备 11–13 的字段号和名称不得复用 |
+
+### 7.3.1 设备模型与执行映射的权威来源
+
+**强类型配置闭包。** `EnergyDeviceBinding` 的 `model_id`、`farm_id` 仍严格引用 Configuration 权威 `dev_model` 与 `inst_device`；不推测 `dev_model` 存在额定功率或能力曲线。每设备附加能力、理论功率与命令语义的唯一配置参数归属 `serv_energy_manager_device.options`（类型化 `EnergyDeviceBinding` Protobuf BLOB），不复制设备的身份、网络、点表及 Farm 关系。Configuration 在相同 SQLite 读事务内校验全部 FK、业务角色和 BLOB 并装配 `EnergyManagerRuntimeConfig`，返回全局 `config_hash`；EnergyManager 仅从 RPC 消费，不能直接查表。
+
+**物理可行域。** `capability` 的矩形模型必须有厂家保证整个矩形同时 P/Q 可行；圆形模型必须有经验证的 `s_max_kva`，并按 §8.3 和能力策略计算。同时可行区间仍在每轮动态与实时上报能力、运行权限、SOC/温度及数据有效期取交集，不能直接把额定容量视为动态可控余量。物理数值为 kW/kvar/kVA，功率上下限有限有序，预留和动态变化率不得超出已验证的模型边界。缺少可控设备的模型时不得 READY。
+
+**理论功率。** 风机曲线节点按风速严格递增，功率非负，`contains_internal_derating` 明示是否已含内部降额；不得重复降额。光伏模型需要正的参考功率、参考辐照度、交流限值、有效温度区间和有限温度系数。仅风机、光伏且实际启用理论功率计算时装配对应 `power_model`；储能及 SVG 无对应已定义模型时留空，不允许冒用其他类型。超过模型校准范围的输入不可用，不能返回虚假零值。
+
+**命令点与功率语义。** `command_p/command_q` 声明命令语义、测量位置、经过标定的尺度/偏置；实际 `commander_point_id`、`business_point_id`、`expected_commander_revision` 只从 `point_bindings` 获取。每设备每可写通道必须有且仅有一个有效控制点，提交前核对 Commander 的设备身份、点类型、单位、权限、当前修订与预期修订。限发上限不是输出功率预测，不能直接用 `P_set` 代替实测；不能证明计量位置换算或控制点语义时，该通道禁止下发。不能凭空估算 PCC 与设备端换算。
+
+**目标及优化。** PFR 偏置及 1/10 分钟变化限制由模式专属强类型字段提供，和设备爬坡率分别校核；内部频率/电压动作使用合法滤波和动作滞回阈值。优化目标仅支持 §8.2 表 8-6 前三种已定义的 LP/QP 模型，物理、安全及功率平衡约束沿用 UR-02/03，不允许自由字符串约束集或未声明成本/疲劳模型进入生产。混合权重必须显式标记 basis，不以列表顺序猜测。
 
 ## 7.4 关键接口交互与异常语义
 
@@ -3640,7 +3772,7 @@ $$
 | 等量分配方式 | — | `equal_mode` | 策略实例 | enum | 等功率／等增量；建议默认等增量 | 等量策略专属 |
 | 比例分配方式 | — | `proportional_mode` | 策略实例 | enum | 绝对／增量；建议默认增量 | 余量权重仅用于增量 |
 | 权重计算方式 | — | `weight_mode` | 策略实例 | enum | 等权／额定／可用／方向余量／混合；建议默认方向余量 | $w_i$ 本身为动态计算量 |
-| 混合权重系数 | $\alpha_{k,\mathrm{weight}}$ | `weight_mix` | 策略实例 | array/— | 非负、和为 1；使用混合权重时必配 | 归一化权重组合 |
+| 混合权重系数 | $\alpha_{k,\mathrm{weight}}$ | `weight_components` | 策略实例 | array/— | 非负、和为 1；使用混合权重时必配 | 归一化权重组合 |
 | 有功上调优先级 | — | `p_up_priority` | 设备 | int | 整数；默认同级 | 小值优先，同级稳定排序 |
 | 有功下调优先级 | — | `p_down_priority` | 设备 | int | 同上 | 独立配置 |
 | 无功上调优先级 | — | `q_up_priority` | 设备 | int | 同上 | 独立配置 |
@@ -3674,8 +3806,8 @@ $$
 | 控制策略上下限 | $P_{i,\mathrm{lo}}$、$P_{i,\mathrm{hi}}$、$Q_{i,\mathrm{lo}}$、$Q_{i,\mathrm{hi}}$ | `p_lo`、`p_hi`、`q_lo`、`q_hi` | 设备 | float/kW、kvar | 有限、下限不高于上限；按策略配置 | 与动态物理能力求交集 |
 | 固定设定值 | $P_{i,\mathrm{fixed,set}}$、$Q_{i,\mathrm{fixed,set}}$ | `p_fixed_set`、`q_fixed_set` | 设备 | float/kW、kvar | 固定控制时必配 | 必须满足指令约束 |
 | 待机设定值 | $P_{i,\mathrm{standby,set}}$、$Q_{i,\mathrm{standby,set}}$ | `p_standby_set`、`q_standby_set` | 设备 | float/kW、kvar | 接口允许时配置 | 无权限时不得写入 |
-| 设备能力模型及变化率限制配置 | $\mathcal C_i, R_{i,P,\mathrm{rated}}, R_{i,Q,\mathrm{rated}}$ | `capability_model` | 设备 | object | 按设备契约 | UR-03 计算动态 $P_{i,\min}$、$P_{i,\max}$、$Q_{i,\min}$、$Q_{i,\max}$、$R_{i,P}$、$R_{i,Q}$ |
-| 指令类型及测点映射 | $\mathcal M_{i,\mathrm{cmd}}$ | `command_mapping` | 设备／通道 | object | 按设备接口契约必配 | 功率跟踪、限发上限等语义及计量位置 |
+| 设备能力模型及变化率限制配置 | $\mathcal C_i, R_{i,P,\mathrm{rated}}, R_{i,Q,\mathrm{rated}}$ | `capability` | 设备 | object | 按设备契约 | UR-03 计算动态 $P_{i,\min}$、$P_{i,\max}$、$Q_{i,\min}$、$Q_{i,\max}$、$R_{i,P}$、$R_{i,Q}$ |
+| 指令类型及测点映射 | $\mathcal M_{i,\mathrm{cmd}}$ | `command_p/command_q` | 设备／通道 | object | 按设备接口契约必配 | 功率跟踪、限发上限等语义及计量位置 |
 
 本表仅引用设备配置边界，配置契约见 3.1.4.5；不在 UR-02 再建同名配置。动态状态、能力、实测值、回读、参与集合、分配结果及未满足量均非可调参数。
 
@@ -3791,11 +3923,11 @@ $$
 | 样板机属性 | $b_{i,\mathrm{sample}}$ | `is_sample` | 设备 | bool/— | 默认 false | 有功属性 |
 | 调度属性 | $m_{i,P,\mathrm{dispatch}}, m_{i,Q,\mathrm{dispatch}}$ | `dispatch_policy` | 设备／通道 | enum/— | 参与／自由／固定／只读；必配 | 实际权限动态判断 |
 | 理论功率模型 | $F_i$ | `power_model` | 设备型号 | object/— | 按模型契约；适用时必配 | 含具体模型参数 |
-| 能力模型 | $\mathcal C_i$ | `capability_model` | 设备 | object/— | 按设备契约；必配 | 含实际物理限制及报告能力语义 |
+| 能力模型 | $\mathcal C_i$ | `capability` | 设备 | object/— | 按设备契约；必配 | 含实际物理限制及报告能力语义 |
 | 容量构造策略 | $m_{i,\mathrm{cap}}$ | `capability_policy` | 设备 | enum/— | 设备保证矩形／有功优先／无功优先／双通道容量预留；必配 | 无跨设备默认值 |
 | 有功、无功预留幅值 | $P_{i,\mathrm{reserve}},Q_{i,\mathrm{reserve}}$ | `p_reserve` / `q_reserve` | 设备 | float/kW、kvar | 非负有限数；双通道预留时必配 | 组合必须满足实际物理域；不代表最低输出 |
 | 业务测点映射 | $\mathcal M_{i,\mathrm{point}}$ | `point_mapping` | 设备／型号 | object/— | 必需测点必须映射 | 引用配置服务契约 |
-| 指令类型及控制点映射 | $\mathcal M_{i,\mathrm{cmd}}$ | `command_mapping` | 设备／通道 | object/— | 可控通道必配 | 供 UR-04 使用 |
+| 指令类型及控制点映射 | $\mathcal M_{i,\mathrm{cmd}}$ | `command_p/command_q` | 设备／通道 | object/— | 可控通道必配 | 供 UR-04 使用 |
 
 设备 ID、类型、型号为配置服务基本数据，不作为运行整定参数。模型专属参数随具体模型契约定义，必须补充数学符号、单位、范围及默认值。实际测点映射及 Redis 数据结构仍须以代码契约核验；Commander RPC 已按 3.1.5.3 所列基线核对。本设计使用逻辑字段名，不声称已完成接口实现。
 
@@ -4085,7 +4217,7 @@ $$
 | $\tau_P$、$\tau_Q$ | `tau_p`、`tau_q` | kW、kvar | 分配数值容差，不等同于控制死区 |
 | $n_{\max}$ | `n_max` | — | 分配或求解迭代次数上限（各算法配置域独立） |
 | $t_{\max}$ | `t_max` | s | 优化求解时间上限 |
-| $\alpha_{k,\mathrm{weight}}$ | `weight_mix` 的第 $k$ 项 | — | 归一化分配权重组合系数 |
+| $\alpha_{k,\mathrm{weight}}$ | `weight_components` 中第 $k$ 个明确标识的基底系数 | — | 归一化分配权重组合系数 |
 | $\alpha_{k,\mathrm{obj}}$ | `objective_weights` 的第 $k$ 项 | — | 归一化子目标组合系数 |
 | $J$、$J_k$ | `objective`、`objective_terms` | 按目标模型 | 总目标函数及第 $k$ 项子目标 |
 | $\eta$ | `eta` | — | 目标负荷率 |
@@ -4111,12 +4243,12 @@ $$
 | $d_{i,\mathrm{type}}$ | 设备类型 | `device_type` | — | 风机、光伏、储能、SVG 等 |
 | $d_{i,\mathrm{model}}$ | 设备型号 | `device_model` | — | 关联模型及参数 |
 | $\mathcal M_{i,\mathrm{point}}$ | 业务测点映射 | `point_mapping` | — | 业务标识、数据类型、单位及来源 |
-| $\mathcal M_{i,\mathrm{cmd}}$ | 指令类型及控制点映射 | `command_mapping` | — | 每通道声明限发上限或跟踪指令、控制点及单位 |
+| $\mathcal M_{i,\mathrm{cmd}}$ | 指令类型及控制点映射 | `command_p/command_q` | — | 每通道声明限发上限或跟踪指令、控制点及单位 |
 | $R_{i,P,\mathrm{rated}}, R_{i,Q,\mathrm{rated}}$ | 配置变化率上限 | `r_p_rated` / `r_q_rated` | kW/s / kvar/s | 设备允许变化率的配置上界，非动态变化率 |
 | $b_{i,\mathrm{sample}}$ | 样板机标志 | `is_sample` | — | 有功样板机属性 |
 | $m_{i,P,\mathrm{dispatch}}, m_{i,Q,\mathrm{dispatch}}$ | 有功、无功调度属性 | `dispatch_policy` | — | 按通道配置参与、自由、固定、只读 |
 | $F_i$ | 理论功率模型 | `power_model` | — | 设备报告、功率曲线或资源模型的配置及参数 |
-| $\mathcal C_i$ | 设备能力模型 | `capability_model` | — | 设备物理可行域模型及参数 |
+| $\mathcal C_i$ | 设备能力模型 | `capability` | — | 设备物理可行域模型及参数 |
 | $T_{\mathrm{state}}$ | 状态更新周期 | `t_state` | s | 状态更新任务周期 |
 | $T_{i,j,\mathrm{valid}}$ | 测点有效期 | `t_valid` | s | 按设备及测点配置或继承类别默认值 |
 | $T_{i,P,\mathrm{filt}}, T_{i,Q,\mathrm{filt}}$ | 有功、无功滤波时间常数 | `t_p_filt` / `t_q_filt` | s | 零表示不滤波 |
@@ -4345,7 +4477,7 @@ $$
 | 功率分配及设备策略 | `equal_mode` | — | enum | 策略实例 | 等功率／等增量；建议默认等增量 | §8.2；等量策略专属 |
 | 功率分配及设备策略 | `proportional_mode` | — | enum | 策略实例 | 绝对／增量；建议默认增量 | §8.2；余量权重仅用于增量 |
 | 功率分配及设备策略 | `weight_mode` | — | enum | 策略实例 | 等权／额定／可用／方向余量／混合；建议默认方向余量 | §8.2；$w_i$ 本身为动态计算量 |
-| 功率分配及设备策略 | `weight_mix` | $\alpha_{k,\mathrm{weight}}$ | array/— | 策略实例 | 非负、和为 1；使用混合权重时必配 | §8.2；归一化权重组合 |
+| 功率分配及设备策略 | `weight_components` | $\alpha_{k,\mathrm{weight}}$ | array/— | 策略实例 | 非负、和为 1；使用混合权重时必配 | §8.2；归一化权重组合 |
 | 功率分配及设备策略 | `p_up_priority` | — | int | 设备 | 整数；默认同级 | §8.2；小值优先，同级稳定排序 |
 | 功率分配及设备策略 | `p_down_priority` | — | int | 设备 | 同上 | §8.2；独立配置 |
 | 功率分配及设备策略 | `q_up_priority` | — | int | 设备 | 同上 | §8.2；独立配置 |
@@ -4368,8 +4500,8 @@ $$
 | 功率分配及设备策略 | `is_sample` | $b_{i,\mathrm{sample}}$ | bool | 设备 | 默认 false | §8.2；有功自由运行属性 |
 | 功率分配及设备策略 | `dispatch_policy` | $m_{i,P,\mathrm{dispatch}}, m_{i,Q,\mathrm{dispatch}}$ | enum | 设备／通道 | 参与／自由／固定／只读；必配 | §8.2；实际控制权仍动态判定 |
 | 功率分配及设备策略 | `power_factor_rated` | $\cos\varphi_{i,\mathrm{rated}}$ | float/— | 设备 | 大于 0 且不大于 1；按铭牌 | §8.2；能力计算参数，不是下发目标 |
-| 功率分配及设备策略 | `capability_model` | $\mathcal C_i, R_{i,P,\mathrm{rated}}, R_{i,Q,\mathrm{rated}}$ | object | 设备 | 按设备契约 | §8.2；UR-03 计算动态 $P_{i,\min}$、$P_{i,\max}$、$Q_{i,\min}$、$Q_{i,\max}$、$R_{i,P}$、$R_{i,Q}$ |
-| 功率分配及设备策略 | `command_mapping` | $\mathcal M_{i,\mathrm{cmd}}$ | object | 设备／通道 | 按设备接口契约必配 | §8.2；功率跟踪、限发上限等语义及计量位置 |
+| 功率分配及设备策略 | `capability` | $\mathcal C_i, R_{i,P,\mathrm{rated}}, R_{i,Q,\mathrm{rated}}$ | object | 设备 | 按设备契约 | §8.2；UR-03 计算动态 $P_{i,\min}$、$P_{i,\max}$、$Q_{i,\min}$、$Q_{i,\max}$、$R_{i,P}$、$R_{i,Q}$ |
+| 功率分配及设备策略 | `command_p/command_q` | $\mathcal M_{i,\mathrm{cmd}}$ | object | 设备／通道 | 按设备接口契约必配 | §8.2；功率跟踪、限发上限等语义及计量位置 |
 | 设备状态 | `t_state` | $T_{\mathrm{state}}$ | float/s | 电厂 | 正有限数；必配 | §8.3；独立于 UR-01、UR-02 |
 | 设备状态 | `t_valid` | $T_{i,j,\mathrm{valid}}$ | float/s | 测点类别／设备 | 正有限数；必配 | §8.3；源时标有效期 |
 | 设备状态 | `power_model` | $F_i$ | object/— | 设备型号 | 按模型契约；适用时必配 | §8.3；含具体模型参数 |
@@ -4378,7 +4510,7 @@ $$
 | 服务管理 | `target_max_age_s` | $T_{\mathrm{target,max}}$ | float/s | 模式 | 正有限数；必配 | §7.3；统一纳入 UR-01 输入有效期规则 |
 | 服务管理 | `startup_control_policy` | $\mathcal K_{\mathrm{run}}$ | typed object | 服务／模式／设备通道 | 按明确投运授权配置；无授权不使能 | §7.3；不复制运行遥控状态到数据库 |
 
-`is_sample`、`dispatch_policy`、`capability_model`、`power_factor_rated`、`command_mapping` 等设备属性由设备配置权威记录提供，EnergyManager 只引用；同名字段不得跨专题独立持有副本。存在不同作用域的 `n_max` 必须按分配策略实例和求解器实例明确隔离。
+`is_sample`、`dispatch_policy`、`capability`、`power_factor_rated`、`command_p/command_q` 等设备属性由Configuration 的 EnergyManager 受控设备 options 及 inst_/dev_/pt_ 对应关系共同提供，EnergyManager 只消费；同名字段不得跨专题独立持有副本。存在不同作用域的 `n_max` 必须按分配策略实例和求解器实例明确隔离。
 
 ### 9.2.1 配置项与运行状态的边界
 
@@ -4450,9 +4582,11 @@ flowchart LR
 
 **配置 DTO 的周期映射约束：** UR-01 的目标计算周期来自 `EnergyControlModeOptions.cycle_s`，UR-02 的功率分配周期来自 `EnergyAllocationPolicyOptions.cycle_s`，UR-03 的设备状态更新周期来自 `EnergyManagerServiceOptions.t_state_s`，UR-04 的提交周期来自 `EnergyManagerServiceOptions.t_send_s`。四类调度独立；配置装配时按模式、通道、方向验证缺项、重复、周期正有限与上下调一致性，错误必须整份拒绝。事件触发与固定周期只允许同一时槽认领一次，不得重复计算或下发。
 
+**配置契约迁移门禁：**本轮从未定义的模型 ID 变更为强类型参数，正式实施时必须一次性核对目标 `energy_manager_config.proto` 的字段号和 `reserved`、Configuration BLOB 编码/解码/DTO 及 Seed、数据库完整性约束、EnergyManager 全部消费者和测试。严禁仅更新一份 Proto 文件或保留生产旧字段名兼容路径。本设计冻结不等于代码及 SQLite 迁移已经完成。
+
 ## 9.4 类型化运行配置与装配契约
 
-运行配置的源定义在 Configuration_Service_软件设计_v2_19.md 第 7、10、11 章中，EnergyManager 只消费完整闭包。配置对象必须可由明确结构编码、校验和比较规范化摘要；不得用自由 SQL、自由 JSON 或未经声明的动态字典替代正式字段。配置扩展须同时核查 Configuration 的服务类型、DTO、查询映射、数据库约束、Seed、CLI 的通用接口发现/代理、契约生成及测试；不为 EnergyManager 在 CLI 增加专属业务命令。
+运行配置的源定义在 Configuration_Service_软件设计_v2_20.md 第 7、10、11 章中，EnergyManager 只消费完整闭包。配置对象必须可由明确结构编码、校验和比较规范化摘要；不得用自由 SQL、自由 JSON 或未经声明的动态字典替代正式字段。配置扩展须同时核查 Configuration 的服务类型、DTO、查询映射、数据库约束、Seed、CLI 的通用接口发现/代理、契约生成及测试；不为 EnergyManager 在 CLI 增加专属业务命令。
 
 <p class="table-caption">表 9-6 运行配置对象的最小闭包</p>
 
