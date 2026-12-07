@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import math
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from threading import RLock
 from typing import Mapping
 
@@ -18,7 +18,7 @@ from energy_manager.application.services.control_input import (
     Mode,
     SelectedInput,
 )
-from energy_manager.application.services.fixed_slots import FixedSlotClock, SlotClaim
+from energy_manager.application.services.fixed_slots import SlotClaim
 from energy_manager.domain.services.allocation_planner import (
     AllocationSettings,
     ChannelPlan,
@@ -124,6 +124,14 @@ class ControlCalculator:
         self._events = EventBaselines()
         self._last_selected: dict[str, Mode] = {}
 
+    def deactivate(self, channel: str) -> None:
+        """输入失效或动作结束时释放通道所属事件及控制器状态。"""
+        previous = self._last_selected.pop(channel, None)
+        if previous is not None:
+            self._controllers[previous].reset()
+            if previous in {Mode.PFR, Mode.INR}:
+                self._events.clear(previous.value)
+
     def reset(self) -> None:
         for controller in self._controllers.values():
             controller.reset()
@@ -146,6 +154,8 @@ class ControlCalculator:
             raise CycleError("invalid control calculation time")
         previous = self._last_selected.get(mode.channel)
         if previous is not mode:
+            if previous in {Mode.PFR, Mode.INR}:
+                self._events.clear(previous.value)
             self._controllers[mode].reset()
             self._last_selected[mode.channel] = mode
 
@@ -298,6 +308,7 @@ class CycleCoordinator:
             selected = self._inputs.selected(channel, now=now)
             if selected is None:
                 self._latest_candidates.pop(channel, None)
+                self._calculator.deactivate(channel)
                 return None
             if not self._states:
                 raise CycleError("no device state snapshot")
@@ -318,7 +329,6 @@ class CycleCoordinator:
         *,
         measured: Mapping[str, float],
         sampled_at_s: float,
-        agc: ControlInput | None = None,
     ) -> Calculation:
         with self._lock:
             self._assert_current(snapshot)
@@ -326,7 +336,9 @@ class CycleCoordinator:
                 snapshot.selected,
                 measured=measured,
                 sampled_at_s=sampled_at_s,
-                agc=agc,
+                agc=self._inputs.available(
+                    Mode.AGC, now=snapshot.captured_at
+                ) if snapshot.selected.mode is Mode.PFR else None,
             )
             result = Calculation(
                 cycle_id=snapshot.cycle_id,
@@ -395,6 +407,13 @@ class CycleCoordinator:
                 or not math.isfinite(now)
                 or now >= candidate.expires_at
                 or self._inputs.selected(channel, now=now) is None
+                or self._last_calculation.get(channel) is None
+                or self._last_calculation[channel].mode is not self._inputs.selected(
+                    channel, now=now
+                ).mode
+                or self._last_calculation[channel].input_timestamp != self._inputs.selected(
+                    channel, now=now
+                ).input.timestamp
             ):
                 return None
             return candidate
