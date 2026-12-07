@@ -47,7 +47,7 @@ from energy_manager.domain.services.pfr_target_constraints import (
     PfrRateLimiter,
     PfrRateLimits,
 )
-from energy_manager.domain.services.signal_processing.pipeline import (
+from energy_manager.domain.services.signal_processing import (
     DeadbandOperator,
     SignalPipeline,
     SignalValue,
