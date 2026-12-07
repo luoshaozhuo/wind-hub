@@ -320,7 +320,7 @@ class ConfigurationCommonService(common_rpc.CommonServiceServicer):
         self._condition = Condition()
         self._epoch = 0
         self._subscribers = 0
-        self._max_subscribers = 32
+        self._max_subscribers = 4
 
     def _require_admin(self, context: grpc.ServicerContext) -> None:
         credentials = [
@@ -514,6 +514,7 @@ class ConfigurationCommonService(common_rpc.CommonServiceServicer):
             context.abort(grpc.StatusCode.INVALID_ARGUMENT, "unsupported Watch topic or filter")
         if request.min_emit_interval_ms > 60_000:
             context.abort(grpc.StatusCode.INVALID_ARGUMENT, "Watch interval exceeds limit")
+        min_interval = max(0.1, request.min_emit_interval_ms / 1000)
         with self._condition:
             if self._subscribers >= self._max_subscribers:
                 context.abort(grpc.StatusCode.RESOURCE_EXHAUSTED, "Watch capacity exceeded")
@@ -526,7 +527,7 @@ class ConfigurationCommonService(common_rpc.CommonServiceServicer):
             while context.is_active():
                 with self._condition:
                     if self._epoch == observed_epoch:
-                        self._condition.wait(timeout=1.0)
+                        self._condition.wait(timeout=min_interval)
                     epoch = self._epoch
                 if epoch == observed_epoch:
                     continue
