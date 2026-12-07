@@ -6,7 +6,9 @@ from types import MappingProxyType
 from typing import Mapping
 
 from energy_manager.domain.services.allocation.contracts import AllocationAlgorithm
-from energy_manager.domain.services.allocation.non_optimizing import NonOptimizingAlgorithm
+from energy_manager.domain.services.allocation.non_optimizing import (
+    NonOptimizingAlgorithm,
+)
 from energy_manager.domain.services.allocation.objective import ConfiguredObjective
 from energy_manager.domain.services.allocation.optimizing import OptimizingAlgorithm
 from energy_manager.domain.services.allocation.solver import ContinuousPowerSolver
