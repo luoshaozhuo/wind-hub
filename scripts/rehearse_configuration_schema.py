@@ -42,9 +42,7 @@ def _check(db: sqlite3.Connection) -> None:
 def _schema(db: sqlite3.Connection, kind: str) -> set[str]:
     return {
         name
-        for (name,) in db.execute(
-            "SELECT name FROM sqlite_schema WHERE type=?", (kind,)
-        )
+        for (name,) in db.execute("SELECT name FROM sqlite_schema WHERE type=?", (kind,))
         if not name.startswith("sqlite_")
     }
 
@@ -52,10 +50,7 @@ def _schema(db: sqlite3.Connection, kind: str) -> set[str]:
 def _digest_rows(db: sqlite3.Connection, table: str) -> tuple[int, str]:
     if re.fullmatch(r"[a-z][a-z0-9_]*", table) is None:
         raise ValueError(f"unsafe SQLite identifier: {table}")
-    rows = [
-        repr(tuple(row)).encode("utf-8")
-        for row in db.execute(f'SELECT * FROM "{table}"')
-    ]
+    rows = [repr(tuple(row)).encode("utf-8") for row in db.execute(f'SELECT * FROM "{table}"')]
     digest = hashlib.sha256()
     for row in sorted(rows):
         digest.update(len(row).to_bytes(8, "big"))
@@ -77,15 +72,16 @@ def _definitions(db: sqlite3.Connection) -> dict[str, tuple[str, str | None]]:
     }
 
 
-def _design_sql(design: Path) -> tuple[str, str, set[str], set[str]]:
+def _design_sql(design: Path) -> tuple[str, str, str, set[str], set[str]]:
     source = design.read_text(encoding="utf-8")
     snippets = re.findall(r"```sql\s*\n([\s\S]*?)```", source)
     if not snippets:
         raise ValueError("Configuration design has no SQL blocks")
     all_sql = "\n".join(snippets)
-    wanted_tables = set(
-        re.findall(r'CREATE TABLE\s+(?:"([^"]+)"|([a-z_]+))', all_sql)
-    )
+    meta_version_sql = re.search(r'(CREATE TABLE "meta_db_version" \([\s\S]*?\) STRICT)', all_sql)
+    if meta_version_sql is None:
+        raise ValueError("meta_db_version DDL missing from Configuration design")
+    wanted_tables = set(re.findall(r'CREATE TABLE\s+(?:"([^"]+)"|([a-z_]+))', all_sql))
     table_names = {quoted or plain for quoted, plain in wanted_tables}
     view_names = set(re.findall(r"CREATE VIEW\s+([a-z_]+)", all_sql))
     if len(table_names) != 49 or len(view_names) != 22:
@@ -107,7 +103,13 @@ def _design_sql(design: Path) -> tuple[str, str, set[str], set[str]]:
         or len(re.findall(r"CREATE VIEW serv_energy_manager", view_sql.group(1))) != 5
     ):
         raise ValueError("EnergyManager Schema is not exactly five tables and Views")
-    return table_sql.group(1), view_sql.group(1), table_names, view_names
+    return (
+        table_sql.group(1),
+        view_sql.group(1),
+        meta_version_sql.group(1),
+        table_names,
+        view_names,
+    )
 
 
 def _execute_statements(db: sqlite3.Connection, sql: str) -> None:
@@ -121,11 +123,9 @@ def _execute_statements(db: sqlite3.Connection, sql: str) -> None:
 def rehearse(source: Path, design: Path, output: Path | None) -> dict[str, object]:
     if output is not None and (output.exists() or output.resolve() == source.resolve()):
         raise ValueError("refusing to overwrite a configuration database")
-    table_sql, view_sql, required_tables, required_views = _design_sql(design)
+    table_sql, view_sql, meta_version_sql, required_tables, required_views = _design_sql(design)
     source_sha256 = hashlib.sha256(source.read_bytes()).hexdigest()
-    with closing(
-        sqlite3.connect(f"file:{source.resolve()}?mode=ro", uri=True)
-    ) as original:
+    with closing(sqlite3.connect(f"file:{source.resolve()}?mode=ro", uri=True)) as original:
         _check(original)
         old_tables = _schema(original, "table")
         old_views = _schema(original, "view")
@@ -151,11 +151,15 @@ def rehearse(source: Path, design: Path, output: Path | None) -> dict[str, objec
                 try:
                     _execute_statements(target, table_sql)
                     _execute_statements(target, view_sql)
-                    target.execute(
-                        "UPDATE meta_db_version SET version=? WHERE version=?",
-                        (_SCHEMA_VERSION, "1.0.0"),
-                    )
+                    # meta_db_version is definition-bound to the target Schema:
+                    # replace the 1.0.0 CHECK bound with the frozen 2.1.0 DDL.
                     target.execute("DROP TABLE meta_config_revision")
+                    target.execute("DROP TABLE meta_db_version")
+                    target.execute(meta_version_sql)
+                    target.execute(
+                        "INSERT INTO meta_db_version (version) VALUES (?)",
+                        (_SCHEMA_VERSION,),
+                    )
                     _check(target)
                     if _schema(target, "table") != required_tables:
                         raise ValueError("migrated table inventory is incomplete")
@@ -164,8 +168,11 @@ def rehearse(source: Path, design: Path, output: Path | None) -> dict[str, objec
                     if _schema(target, "trigger") != old_triggers:
                         raise ValueError("existing Triggers have changed")
                     after_definitions = _definitions(target)
+                    sanctioned = {"meta_config_revision", "meta_db_version"}
                     for name, definition in old_definitions.items():
-                        if name != "meta_config_revision" and after_definitions.get(name) != definition:
+                        if name in sanctioned:
+                            continue
+                        if after_definitions.get(name) != definition:
                             raise ValueError(f"existing SQLite Schema object changed: {name}")
                     if "ux_energy_manager_point_scope_role" not in after_definitions:
                         raise ValueError("EnergyManager point uniqueness index is missing")
@@ -175,9 +182,10 @@ def rehearse(source: Path, design: Path, output: Path | None) -> dict[str, objec
                         raise ValueError("Schema version update failed")
                     updated = _inventory(target)
                     for table, signature in preserved.items():
-                        if table not in {"meta_db_version", "meta_config_revision"}:
-                            if updated.get(table) != signature:
-                                raise ValueError(f"existing data changed: {table}")
+                        if table in {"meta_db_version", "meta_config_revision"}:
+                            continue
+                        if updated.get(table) != signature:
+                            raise ValueError(f"existing data changed: {table}")
                     target.commit()
                 except Exception:
                     target.rollback()
