@@ -127,7 +127,7 @@ def plan_channel(
             state.definition.is_sample and channel == "p"
         ) and authorized and limits is not None:
             direction_supply = (
-                state.numeric("p_avail_rep", now)
+                state.numeric("p_avail", now)
                 if channel == "p" else limits.magnitude()
             )
             if channel == "p" and direction_supply is None:
