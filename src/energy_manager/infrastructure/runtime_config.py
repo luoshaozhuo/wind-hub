@@ -18,6 +18,11 @@ from energy_manager.application.services.control_input import (
 )
 from energy_manager.application.services.runtime_slots import TaskSchedule
 from energy_manager.domain.services.control_law import ControllerParameters, Law
+from energy_manager.domain.services.allocation_planner import AllocationSettings
+from energy_manager.domain.services.power_allocation import (
+    AllocationStrategy, WeightBasis,
+)
+from energy_manager.domain.services.optimization import Objective
 
 
 class RuntimeConfigError(ValueError):
@@ -51,6 +56,7 @@ class PreparedRuntime:
     authorizations: tuple[ModeAuthorization, ...]
     control_options: tuple[CalculationConfig, ...]
     schedule: TaskSchedule
+    allocation: dict[tuple[Mode, str, str], AllocationSettings]
 
     def new_inputs(self) -> ControlInputManager:
         initial = self.dto.service.startup_control_policy
@@ -165,6 +171,7 @@ def prepare_runtime(source: CurrentRuntimeConfig) -> PreparedRuntime:
             q_direction=item.q_direction,
             epsilon=item.filter.deadband,
         ))
+    allocation: dict[tuple[Mode, str, str], AllocationSettings] = {}
     policies: dict[tuple[Mode, str], float] = {}
     directions: dict[tuple[Mode, str], set[int]] = {}
     for policy in dto.allocation_policies:
@@ -183,6 +190,48 @@ def prepare_runtime(source: CurrentRuntimeConfig) -> PreparedRuntime:
             raise RuntimeConfigError("direction cycle mismatch")
         policies[key] = policy.cycle_s
         directions.setdefault(key, set()).add(policy.direction)
+        direction = "up" if policy.direction == cfg.ENERGY_DIRECTION_UP else "down"
+        if not math.isfinite(policy.tolerance) or policy.tolerance <= 0:
+            raise RuntimeConfigError("allocation requires positive numerical tolerance")
+        if policy.baseline_source != "measured":
+            raise RuntimeConfigError("unverified allocation baseline source")
+        if policy.strategy == cfg.ENERGY_ALLOCATION_EQUAL:
+            matching = {
+                "equal_power": AllocationStrategy.EQUAL_POWER,
+                "equal_increment": AllocationStrategy.EQUAL_INCREMENT,
+            }
+            strategy = matching.get(policy.equal_mode)
+        elif policy.strategy == cfg.ENERGY_ALLOCATION_PROPORTIONAL:
+            matching = {
+                "proportional_power": AllocationStrategy.PROPORTIONAL_POWER,
+                "proportional_increment": AllocationStrategy.PROPORTIONAL_INCREMENT,
+            }
+            strategy = matching.get(policy.proportional_mode)
+        elif policy.strategy == cfg.ENERGY_ALLOCATION_PRIORITY:
+            strategy = AllocationStrategy.PRIORITY
+        elif policy.strategy == cfg.ENERGY_ALLOCATION_OPTIMIZATION:
+            # Model/solver identifiers must be formally registered.
+            strategy = None
+        else:
+            strategy = None
+        if strategy is None:
+            raise RuntimeConfigError("allocation strategy/model is not registered")
+        try:
+            basis = WeightBasis(policy.weight_mode or "equal")
+        except ValueError as exc:
+            raise RuntimeConfigError("unsupported allocation weight mode") from exc
+        if basis is WeightBasis.MIXED:
+            # The present repeated weight_mix field has no declared basis ordering.
+            raise RuntimeConfigError("mixed allocation weight basis mapping is unspecified")
+        if policy.weight_mix:
+            raise RuntimeConfigError("allocation weight_mix has no keyed basis mapping")
+        allocation[(mode, channel, direction)] = AllocationSettings(
+            strategy=strategy,
+            tolerance=policy.tolerance,
+            weight_basis=basis,
+            iteration_limit=policy.iteration_limit or 128,
+            redistribute_enabled=policy.redistribute_enabled,
+        )
     for mode, channel in [(item.mode, item.mode.channel) for item in authorizations]:
         if directions.get((mode, channel)) != {
             cfg.ENERGY_DIRECTION_UP, cfg.ENERGY_DIRECTION_DOWN
@@ -214,4 +263,5 @@ def prepare_runtime(source: CurrentRuntimeConfig) -> PreparedRuntime:
         authorizations=tuple(authorizations),
         control_options=tuple(controllers),
         schedule=schedule,
+        allocation=allocation,
     )
