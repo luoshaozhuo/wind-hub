@@ -406,6 +406,11 @@ class CycleCoordinator:
             self._latest_candidates[snapshot.channel] = candidate
             return candidate
 
+    def last_calculation(self, channel: str) -> Calculation | None:
+        """保留控制目标独立周期输出供后续合法分配时槽读取。"""
+        with self._lock:
+            return self._last_calculation.get(channel)
+
     def latest_candidate(self, channel: str, *, now: float) -> AllocationCandidate | None:
         with self._lock:
             candidate = self._latest_candidates.get(channel)
