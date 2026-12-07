@@ -23,6 +23,7 @@ from energy_manager.application.services.control_input import (
     ControlInput, ControlInputManager, Mode, Source,
 )
 from energy_manager.infrastructure.commander_client import CommanderClient
+from energy_manager.infrastructure.cycle_runner import EnergyCycleRunner
 from energy_manager.infrastructure.redis_state import RedisPoint, RedisStateReader
 from energy_manager.infrastructure.runtime_config import (
     PreparedRuntime, RuntimeConfigError, prepare_runtime,
@@ -59,6 +60,7 @@ class EnergyService:
         self._readings: dict[tuple[str, str], Any] = {}
         self._read_lock = asyncio.Lock()
         self._watch: WatchHub | None = None
+        self._runner: EnergyCycleRunner | None = None
 
         async def fetch() -> CurrentRuntimeConfig:
             return await get_runtime_config(
@@ -126,12 +128,20 @@ class EnergyService:
         if not self._redis_ok or not self._commander_ok:
             return common.RUNTIME_DEGRADED
         # A live link is not proof of a resolved physical capability model.
-        return common.RUNTIME_DEGRADED
+        return common.RUNTIME_READY if self._runner is not None else common.RUNTIME_DEGRADED
 
     @property
     def health(self) -> tuple[tuple[str, bool], ...]:
         return (("redis", self._redis_ok), ("commander", self._commander_ok),
                 ("configuration", self._started))
+
+    async def activate_runner(self, runner: EnergyCycleRunner) -> None:
+        """Publish READY only after a fully validated engine and command route started."""
+        if self._runner is not None or self._commander is None or self._watch is None:
+            raise RuntimeError("control dependencies or runner lifecycle unavailable")
+        await runner.start()
+        self._runner = runner
+        self.record("CONTROL_RUNNER_READY", self.config_hash)
 
     def record(self, code: str, detail: str) -> None:
         self._events.append(RuntimeEvent(code, detail, datetime.now(UTC)))
@@ -197,6 +207,8 @@ class EnergyService:
         samples = await self._redis.read(points)
         async with self._read_lock:
             self._readings.update(samples)
+        if self._runner is not None:
+            self._runner.ingest(samples)
         self._redis_ok = True
         return len(samples)
 
@@ -249,6 +261,9 @@ class EnergyService:
 
     async def close(self) -> None:
         self._stopping = True
+        if self._runner is not None:
+            await self._runner.stop()
+            self._runner = None
         if self._poll_task is not None:
             self._poll_task.cancel()
             try:
