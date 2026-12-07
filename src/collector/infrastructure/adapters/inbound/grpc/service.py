@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator
 from collections import defaultdict
+from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from typing import Any, TypeVar
 
@@ -22,8 +22,8 @@ from contracts.scalar_codec import encode_scalar
 from core.application import InterrogationRequest, ProtocolSample
 from core.application.errors import ProtocolError
 from core.application.runtime_reload import RuntimeReloadManager
-from core.infrastructure.common_config import active_config, reload_config, watch_status
 from core.domain import PointAccess
+from core.infrastructure.common_config import active_config, reload_config, watch_status
 from core.infrastructure.common_runtime import ProcessIdentity, effective_status
 
 _T = TypeVar("_T")
@@ -144,7 +144,7 @@ class CollectorCommonService(common_rpc.CommonServiceServicer):
                 "InterrogateDevice",
             ],
             protocols=["ads", "iec104", "modbus"],
-            features=["current-configuration", "explicit-reload"],
+            features=["watch:service.status", "current-configuration", "explicit-reload"],
         )
 
     async def GetMetrics(
@@ -242,22 +242,26 @@ class CollectorCommonService(common_rpc.CommonServiceServicer):
         return active_config(self._manager)
 
     async def ReloadConfig(
-        self, request: common.ReloadConfigRequest,
+        self,
+        request: common.ReloadConfigRequest,
         context: grpc.aio.ServicerContext[Any, Any],
     ) -> common.ReloadConfigResponse:
         return await reload_config(self._manager, request, context)
 
     async def Watch(
-        self, request: common.WatchRequest,
+        self,
+        request: common.WatchRequest,
         context: grpc.aio.ServicerContext[Any, Any],
     ) -> AsyncIterator[common.WatchFrame]:
         async for frame in watch_status(
-            request, context,
+            request,
+            context,
             runtime_instance_id=self._identity.runtime_instance_id,
             read_status=self.GetServiceStatus,
             slots=self._watch_slots,
         ):
             yield frame
+
 
 class CollectorRpcService(collector_rpc.CollectorServiceServicer):
     """Read-only device RPCs; Task enable is owned by Configuration SQLite."""

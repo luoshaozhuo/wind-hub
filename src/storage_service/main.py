@@ -33,7 +33,10 @@ from storage_service.application.wide_aggregate import WideAggregationService
 from storage_service.application.wide_group_query import WideGroupedHistoryService
 from storage_service.application.wide_ingestion import WideIngestionService
 from storage_service.application.wide_query import WideCursorCodec, WideHistoryQueryService
-from storage_service.infrastructure.adapters.inbound.grpc_server import StorageServicer
+from storage_service.infrastructure.adapters.inbound.grpc_server import (
+    AuthorizationPolicy,
+    StorageServicer,
+)
 from storage_service.infrastructure.adapters.outbound.kafka_consumer import KafkaStorageConsumer
 from storage_service.infrastructure.adapters.outbound.metadata_store import MetadataStore
 from storage_service.infrastructure.adapters.outbound.tdengine_backend import TDengineBackend
@@ -216,7 +219,13 @@ async def serve() -> None:
                 server,
             )
             common_pb2_grpc.add_CommonServiceServicer_to_server(
-                StorageCommonService(bootstrap.service_id, manager, consumer, metrics),
+                StorageCommonService(
+                    bootstrap.service_id,
+                    manager,
+                    consumer,
+                    metrics,
+                    AuthorizationPolicy(config),
+                ),
                 server,
             )
             host = config.grpc.listen_host

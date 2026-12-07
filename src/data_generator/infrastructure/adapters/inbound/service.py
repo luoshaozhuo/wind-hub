@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncIterator
-
 from datetime import UTC, datetime
 from typing import Any
 
@@ -98,6 +97,7 @@ class GeneratorCommonService(common_rpc.CommonServiceServicer):
                 "GetInputExecution",
             ],
             features=[
+                "watch:service.status",
                 "physical-engine",
                 "random-simulation",
                 "replay",
@@ -186,26 +186,28 @@ class GeneratorCommonService(common_rpc.CommonServiceServicer):
                 reply.overall_status = "DEGRADED"
         return reply
 
-    async def GetConfig(
+    async def GetConfig(  # noqa: N802
         self, request: common.Empty, context: grpc.aio.ServicerContext[Any, Any]
     ) -> common.GetConfigResponse:
         return active_config(self._manager)
 
-    async def ReloadConfig(
-        self, request: common.ReloadConfigRequest,
+    async def ReloadConfig(  # noqa: N802
+        self,
+        request: common.ReloadConfigRequest,
         context: grpc.aio.ServicerContext[Any, Any],
     ) -> common.ReloadConfigResponse:
         return await reload_config(self._manager, request, context)
 
-    async def Watch(
-        self, request: common.WatchRequest,
+    async def Watch(  # noqa: N802
+        self,
+        request: common.WatchRequest,
         context: grpc.aio.ServicerContext[Any, Any],
     ) -> AsyncIterator[common.WatchFrame]:
         async for frame in watch_status(
-            request, context,
+            request,
+            context,
             runtime_instance_id=self._identity.runtime_instance_id,
             read_status=self.GetServiceStatus,
             slots=self._watch_slots,
         ):
             yield frame
-

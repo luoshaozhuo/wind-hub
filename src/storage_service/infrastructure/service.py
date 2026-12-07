@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncIterator
-
 from dataclasses import asdict
 from datetime import UTC, datetime
 from typing import Any
@@ -17,6 +16,11 @@ from core.application.runtime_reload import RuntimeReloadManager
 from core.infrastructure.common_config import active_config, reload_config, watch_status
 from core.infrastructure.common_runtime import ProcessIdentity, effective_status, timestamp
 from storage_service.application.metrics import StorageRuntimeMetrics
+from storage_service.infrastructure.adapters.inbound.grpc_server import (
+    AuthenticationError,
+    AuthorizationError,
+    AuthorizationPolicy,
+)
 from storage_service.infrastructure.adapters.outbound.kafka_consumer import KafkaStorageConsumer
 
 
@@ -29,6 +33,7 @@ class StorageCommonService(common_rpc.CommonServiceServicer):
         manager: RuntimeReloadManager[Any],
         consumer: KafkaStorageConsumer,
         metrics: StorageRuntimeMetrics,
+        auth: AuthorizationPolicy,
     ) -> None:
         self._identity = ProcessIdentity(
             service_id=service_id,
@@ -40,6 +45,23 @@ class StorageCommonService(common_rpc.CommonServiceServicer):
         self._watch_slots = asyncio.Semaphore(8)
         self._consumer = consumer
         self._metrics = metrics
+        self._auth = auth
+
+    async def _require(
+        self,
+        context: grpc.aio.ServicerContext[Any, Any],
+        *,
+        permission: str,
+        global_scope: bool = False,
+    ) -> None:
+        try:
+            self._auth.require(context, permission=permission, farm=None, global_scope=global_scope)
+        except AuthenticationError:
+            await context.abort(grpc.StatusCode.UNAUTHENTICATED, "Storage authentication failed")
+            raise AssertionError("abort must terminate RPC") from None
+        except AuthorizationError:
+            await context.abort(grpc.StatusCode.PERMISSION_DENIED, "Storage authorization denied")
+            raise AssertionError("abort must terminate RPC") from None
 
     async def GetServiceInfo(  # noqa: N802
         self, request: common.Empty, context: grpc.aio.ServicerContext[Any, Any]
@@ -92,6 +114,7 @@ class StorageCommonService(common_rpc.CommonServiceServicer):
             ],
             protocols=["kafka", "tdengine"],
             features=[
+                "watch:service.status",
                 "device-wide-ingestion",
                 "broker-fenced-ack",
                 "immutable-semantic-history",
@@ -138,26 +161,39 @@ class StorageCommonService(common_rpc.CommonServiceServicer):
             ],
         )
 
-    async def GetConfig(
+    async def GetConfig(  # noqa: N802
         self, request: common.Empty, context: grpc.aio.ServicerContext[Any, Any]
     ) -> common.GetConfigResponse:
+        await self._require(context, permission="storage.read")
         return active_config(self._manager)
 
-    async def ReloadConfig(
-        self, request: common.ReloadConfigRequest,
+    async def ReloadConfig(  # noqa: N802
+        self,
+        request: common.ReloadConfigRequest,
         context: grpc.aio.ServicerContext[Any, Any],
     ) -> common.ReloadConfigResponse:
+        await self._require(context, permission="storage.operate", global_scope=True)
         return await reload_config(self._manager, request, context)
 
-    async def Watch(
-        self, request: common.WatchRequest,
+    async def Watch(  # noqa: N802
+        self,
+        request: common.WatchRequest,
         context: grpc.aio.ServicerContext[Any, Any],
     ) -> AsyncIterator[common.WatchFrame]:
+        await self._require(context, permission="storage.read")
+
+        async def read_status(
+            request: common.Empty, context: grpc.aio.ServicerContext[Any, Any]
+        ) -> common.GetServiceStatusResponse:
+            # Recheck on every poll so revoked credentials end the stream.
+            await self._require(context, permission="storage.read")
+            return await self.GetServiceStatus(request, context)
+
         async for frame in watch_status(
-            request, context,
+            request,
+            context,
             runtime_instance_id=self._identity.runtime_instance_id,
-            read_status=self.GetServiceStatus,
+            read_status=read_status,
             slots=self._watch_slots,
         ):
             yield frame
-
