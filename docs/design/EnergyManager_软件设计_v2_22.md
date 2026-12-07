@@ -3235,6 +3235,7 @@ message EnergyDeviceBinding {
   EnergyPowerModelOptions power_model = 15;
   EnergyCommandChannelOptions command_p = 16;
   EnergyCommandChannelOptions command_q = 17;
+  string device_type = 18; // authoritative dev_model.device_type
 }
 message EnergyPointBinding {
   string device_id = 1;
@@ -3375,11 +3376,12 @@ message EnergyPointBinding {
 | `EnergyDeviceBinding.power_model` (15) | `EnergyPowerModelOptions` | 按模型 | 风机曲线至少两个严格递增速度节点且非负功率；光伏参考值、温度范围和功率限制有效；不适用不得伪造 |
 | `EnergyDeviceBinding.command_p` (16) | `EnergyCommandChannelOptions` | kW | 可写 P 通道必配；跟踪及限发上限不能混用；测量位置和转换必须验证 |
 | `EnergyDeviceBinding.command_q` (17) | `EnergyCommandChannelOptions` | kvar | 可写 Q 通道必配；当前仅允许已验证的 POWER_TRACKING，不接受有功限发语义 |
+| `EnergyDeviceBinding.device_type` (18) | `string` | — | 由 Configuration 按 `inst_device.model_id → dev_model.device_type` 同事务投影；非空且与权威型号一致，不得由 EnergyManager 猜测设备类型 |
 | 历史保留字段 | `reserved` | — | 模式 19–21、策略 6、优化 1/2/6、设备 11–13 的字段号和名称不得复用 |
 
 ### 7.3.3 设备模型与执行映射的权威来源
 
-**强类型配置闭包。** `EnergyDeviceBinding` 的 `model_id`、`farm_id` 仍严格引用 Configuration 权威 `dev_model` 与 `inst_device`；不推测 `dev_model` 存在额定功率或能力曲线。每设备附加能力、理论功率与命令语义的唯一配置参数归属 `serv_energy_manager_device.options`（类型化 `EnergyDeviceBinding` Protobuf BLOB），不复制设备的身份、网络、点表及 Farm 关系。Configuration 在相同 SQLite 读事务内校验全部 FK、业务角色和 BLOB 并装配 `EnergyManagerRuntimeConfig`，返回全局 `config_hash`；EnergyManager 仅从 RPC 消费，不能直接查表。
+**强类型配置闭包。** `EnergyDeviceBinding.device_type` 为 Configuration 从 `dev_model.device_type` 的权威投影，不得根据型号名称、功率模型或点位推断。`EnergyDeviceBinding` 的 `model_id`、`farm_id` 仍严格引用 Configuration 权威 `dev_model` 与 `inst_device`；不推测 `dev_model` 存在额定功率或能力曲线。每设备附加能力、理论功率与命令语义的唯一配置参数归属 `serv_energy_manager_device.options`（类型化 `EnergyDeviceBinding` Protobuf BLOB），不复制设备的身份、网络、点表及 Farm 关系。Configuration 在相同 SQLite 读事务内校验全部 FK、业务角色和 BLOB 并装配 `EnergyManagerRuntimeConfig`，返回全局 `config_hash`；EnergyManager 仅从 RPC 消费，不能直接查表。
 
 **物理可行域。** `capability` 的矩形模型必须有厂家保证整个矩形同时 P/Q 可行；圆形模型必须有经验证的 `s_max_kva`，并按 §8.3 和能力策略计算。同时可行区间仍在每轮动态与实时上报能力、运行权限、SOC/温度及数据有效期取交集，不能直接把额定容量视为动态可控余量。物理数值为 kW/kvar/kVA，功率上下限有限有序，预留和动态变化率不得超出已验证的模型边界。缺少可控设备的模型时不得 READY。
 

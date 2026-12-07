@@ -272,6 +272,7 @@ message EnergyDeviceBinding {
   EnergyPowerModelOptions power_model = 15;
   EnergyCommandChannelOptions command_p = 16;
   EnergyCommandChannelOptions command_q = 17;
+  string device_type = 18; // authoritative dev_model.device_type
 }
 message EnergyPointBinding {
   string device_id = 1;

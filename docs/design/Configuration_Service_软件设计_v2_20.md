@@ -3787,12 +3787,13 @@ CREATE UNIQUE INDEX ux_energy_manager_point_scope_role
 
 **（1）EnergyManager 类型化设备模型与命令映射校验**
 
-以下校验作用于 `serv_energy_manager_device.options` 的 `EnergyDeviceBinding`，绑定身份必须和本行 `service_id,device_id` 一致，`model_id/farm_id` 必须与 `inst_device` 连接 `dev_model` 和 `dev_farm` 后的结果一致；不能因 BLOB 内自带设备/型号字符串而跳过外键及权威表关系。现有 `dev_model` **没有**物理模型参数列，不得从名称、设备类型推断额定容量或厂家曲线。本模块只提供经批准的 EnergyManager 模型持久化权威，仍不增加第六张表。
+以下校验作用于 `serv_energy_manager_device.options` 的 `EnergyDeviceBinding`，绑定身份必须和本行 `service_id,device_id` 一致，`model_id/farm_id` 必须与 `inst_device` 连接 `dev_model` 和 `dev_farm` 后的结果一致；不能因 BLOB 内自带设备/型号字符串而跳过外键及权威表关系。现有 `dev_model` **没有**物理模型参数列，不得从名称、设备类型推断额定容量或厂家曲线。本模块只提供经批准的 EnergyManager 模型持久化权威，仍不增加第六张表。装配时通过 `inst_device.model_id` 关联 `dev_model.device_type` 并填充 `EnergyDeviceBinding.device_type = 18`；不得由 EnergyManager 根据型号名称、测点或功率模型猜测。
 
 <p class="table-caption">表 8-46a EnergyManager 设备强类型配置装配与禁止行为</p>
 
 | 来源与目标类型 | 必备内容及校验 | 不合法数据处理 |
 |---|---|---|
+| `EnergyDeviceBinding.device_type` (18) | 由 `dev_model.device_type` 权威投影，非空且与 `inst_device.model_id` 关联；用于运行态区分风机、光伏、储能和 SVG | 空值、未知或型号不匹配均拒绝，不默认为普通发电设备 |
 | `EnergyDeviceBinding.capability` (14) | `EnergyDeviceCapabilityOptions`；可控设备必配，kind/policy 采用冻结枚举；P/Q 物理上下限有限且有序；圆域有可信正 `s_max_kva`；预留、额定容量、变化率及滤波参数按物理语义校验 | 整个候选拒绝，不能用额定有功猜测视在容量、用无功能力替代 P-Q 联合能力或按设备型号默认放宽 |
 | `EnergyDeviceBinding.power_model` (15) | 有理论功率计算时按 `dev_model.device_type` 明确装配风机曲线或光伏模型；风速节点有序且非负、光伏参考条件和温度系数有效；含内部降额只应用一次 | 类型不匹配、参数不完整、曲线无有效域拒绝；不适用型号可无理论模型，运行时不得伪报理论功率 |
 | `EnergyDeviceBinding.command_p/command_q` (16/17) | 可写通道使用 `EnergyCommandChannelOptions` 明确跟踪/限发上限、量测位置、标定尺度与偏置；Q 通道仅允许 POWER_TRACKING；与该设备在 `serv_energy_manager_point` 的唯一 P 或 Q 可写点绑定关联；禁止以 BOTH 或仅凭 role 猜测方向 | 缺测点、重复控制点、语义不明、计量位置不一致、修订号缺失均拒绝可控闭包；限发上限不得推断实际出力 |
