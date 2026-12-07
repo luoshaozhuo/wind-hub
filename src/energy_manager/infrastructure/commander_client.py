@@ -149,6 +149,9 @@ class CommanderClient:
             raise CommanderAdapterError("Commander is not connected")
         if not math.isfinite(now_utc) or now_utc >= joint.expires_at:
             raise CommanderAdapterError("joint candidate expired")
+        # Verify every current Commander revision and PointMetadata before
+        # building a new write: startup verification is not a perpetual grant.
+        await self.verify(bindings)
         index = {(item.device_id, item.channel): item for item in bindings}
         if len(index) != len(bindings):
             raise CommanderAdapterError("duplicate Commander point mapping")
@@ -247,7 +250,8 @@ class CommanderClient:
         # Physical I/O settle is independent of command success. UNKNOWN is
         # not released merely because a transport request returned.
         settled = result.io_settled and terminal and all(
-            item.io_settled for item in result.commands
+            item.io_settled and item.outcome != "UNKNOWN"
+            for item in result.commands
         )
         current = TrackedRequest(
             request_id=request_id,
