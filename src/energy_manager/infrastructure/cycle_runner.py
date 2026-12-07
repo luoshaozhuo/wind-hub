@@ -30,6 +30,7 @@ from energy_manager.application.services.mode_signals import ModeSignalBank
 from energy_manager.application.dto.commander import CommandBinding
 from energy_manager.application.ports.commander import CommanderPort
 from energy_manager.application.ports.control_stream import ControlStreamPort
+from energy_manager.application.use_cases.command_dispatch import CommandDispatchUseCase
 from energy_manager.infrastructure.config.runtime_config import PreparedRuntime
 from energy_manager.infrastructure.adapters.inbound.observations import device_state_record, fill_sample
 from energy_manager.domain.value_objects.device import Sample
@@ -87,15 +88,13 @@ class EnergyCycleRunner:
         self._internal_q_baseline: float | None = None
         self._measurements: dict[str, Sample] = {}
         self._mode_samples: dict[Mode, dict[str, Sample]] = {}
-        self._query_lock = asyncio.Lock()
-        self._send_lock = asyncio.Lock()
         self._iteration_lock = asyncio.Lock()
         self._stop = asyncio.Event()
         self._task: asyncio.Task[None] | None = None
         self._errors: list[str] = []
-        self._submitted_candidates: dict[
-            tuple[str, str | None, str | None], float
-        ] = {}
+        self._dispatcher = CommandDispatchUseCase(
+            engine=engine, commander=commander, bindings=commands
+        )
 
     def ingest(
         self, readings: Mapping[tuple[str, str], Sample]
@@ -130,6 +129,7 @@ class EnergyCycleRunner:
                 timing_changed=True,
                 device_inputs_changed=True,
             )
+            self._dispatcher.replace_bindings(prepared.device_config.commands)
             self._commands = prepared.device_config.commands
             self._signals = prepared.new_signals()
             self._farm_units = prepared.farm_units()
@@ -149,7 +149,6 @@ class EnergyCycleRunner:
             self._internal_q_baseline = None
             self._measurements.clear()
             self._mode_samples.clear()
-            self._submitted_candidates.clear()
 
     async def apply_global_hash(self, new_hash: str) -> None:
         """Repin unrelated global View changes without rebuilding control resources."""
@@ -396,7 +395,7 @@ class EnergyCycleRunner:
         return {
             "runner_missed_slots": float(sum(missed.values())),
             "runner_recent_errors": float(len(self._errors)),
-            "runner_submitted_candidates": float(len(self._submitted_candidates)),
+            "runner_submitted_candidates": float(self._dispatcher.submitted_count),
         }
 
     def _record_error(self, scope: str, exc: Exception) -> None:
@@ -448,104 +447,80 @@ class EnergyCycleRunner:
         )
 
     async def _send(self, now_utc: float, now_mono: float) -> None:
-        if self._send_lock.locked() or self._commander.unresolved:
+        submitted = await self._dispatcher.submit_due(
+            now_utc=now_utc, now_monotonic=now_mono
+        )
+        if submitted is None:
             return
-        async with self._send_lock:
-            decision = self._engine.tick_send(
-                now_monotonic=now_mono, now_utc=now_utc,
-            )
-            if decision is None or decision.joint is None or not decision.joint.setpoints:
-                return
-            key = (
-                decision.joint.config_hash,
-                decision.joint.p_cycle_id,
-                decision.joint.q_cycle_id,
-            )
-            self._submitted_candidates = {
-                recorded: deadline
-                for recorded, deadline in self._submitted_candidates.items()
-                if deadline > now_utc
-            }
-            if key in self._submitted_candidates:
-                return
-            # Record before sending; timeout is UNKNOWN, never a reason to resubmit.
-            self._submitted_candidates[key] = decision.joint.expires_at
-            receipt = await self._commander.submit(
-                decision.joint, self._commands,
-                now_utc=now_utc,
-            )
-            update = em.CommandExecutionUpdate(
-                request_id=receipt.request_id,
-                progress=em.COMMAND_PROGRESS_ACCEPTED if receipt.accepted
-                else em.COMMAND_PROGRESS_FAILED,
-                dispatch_config_hash=decision.joint.config_hash,
-            )
-            update.observed_at.FromDatetime(datetime.now(UTC))
-            await self._watch.publish(
-                "energy_manager.control_execution", update,
-                decision.joint.config_hash,
-            )
+        receipt = submitted.request
+        update = em.CommandExecutionUpdate(
+            request_id=receipt.request_id,
+            progress=em.COMMAND_PROGRESS_ACCEPTED if receipt.accepted
+            else em.COMMAND_PROGRESS_FAILED,
+            dispatch_config_hash=submitted.config_hash,
+        )
+        update.observed_at.FromDatetime(datetime.now(UTC))
+        await self._watch.publish(
+            "energy_manager.control_execution", update, submitted.config_hash
+        )
 
     async def _query(self, now_mono: float) -> None:
-        if self._query_lock.locked():
-            return
-        async with self._query_lock:
-            if self._engine.tick_query(now_monotonic=now_mono) is None:
-                return
-            for tracked, result in await self._commander.poll_unresolved():
-                update = em.CommandExecutionUpdate(
-                    request_id=tracked.request_id,
+        for tracked, result in await self._dispatcher.query_due(
+            now_monotonic=now_mono
+        ):
+            update = em.CommandExecutionUpdate(
+                request_id=tracked.request_id,
+                progress=(
+                    em.COMMAND_PROGRESS_APPLIED
+                    if tracked.io_settled and result.commands and all(
+                        item.state == "SUCCEEDED"
+                        and item.outcome == "CONFIRMED_SUCCESS"
+                        for item in result.commands
+                    )
+                    else em.COMMAND_PROGRESS_FAILED
+                    if tracked.io_settled and result.commands
+                    else em.COMMAND_PROGRESS_UNKNOWN
+                ),
+            )
+            for item in result.commands:
+                matching = [
+                    binding for binding in self._commands
+                    if binding.device_id == item.device_id
+                    and binding.point_id == item.point_id
+                ]
+                if len(matching) != 1:
+                    raise RunnerError(
+                        "Commander result point cannot be mapped to a unique P/Q channel"
+                    )
+                child = update.items.add(
+                    command_id=item.command_id,
+                    device_id=item.device_id,
+                    channel=_CHANNELS[matching[0].channel],
+                    io_settled=item.io_settled,
+                    outcome=item.outcome,
+                    error_code=item.error_code,
+                    message=item.message,
                     progress=(
                         em.COMMAND_PROGRESS_APPLIED
-                        if tracked.io_settled and result.commands and all(
-                            item.state == "SUCCEEDED"
-                            and item.outcome == "CONFIRMED_SUCCESS"
-                            for item in result.commands
-                        )
+                        if item.io_settled and item.state == "SUCCEEDED"
+                        and item.outcome == "CONFIRMED_SUCCESS"
                         else em.COMMAND_PROGRESS_FAILED
-                        if tracked.io_settled and result.commands
+                        if item.io_settled and item.state == "FAILED"
+                        and item.outcome == "CONFIRMED_FAILURE"
+                        else em.COMMAND_PROGRESS_FAILED
+                        if item.io_settled and item.outcome in {
+                            "CONFIRMED_FAILURE", "NOT_SENT"
+                        }
+                        else em.COMMAND_PROGRESS_PENDING
+                        if item.state in {"ACCEPTED", "CONNECTING", "EXECUTING"}
                         else em.COMMAND_PROGRESS_UNKNOWN
                     ),
                 )
-                for item in result.commands:
-                    matching = [
-                        binding for binding in self._commands
-                        if binding.device_id == item.device_id
-                        and binding.point_id == item.point_id
-                    ]
-                    if len(matching) != 1:
-                        raise RunnerError(
-                            "Commander result point cannot be mapped to a unique P/Q channel"
-                        )
-                    child = update.items.add(
-                        command_id=item.command_id,
-                        device_id=item.device_id,
-                        channel=_CHANNELS[matching[0].channel],
-                        io_settled=item.io_settled,
-                        outcome=item.outcome,
-                        error_code=item.error_code,
-                        message=item.message,
-                        progress=(
-                            em.COMMAND_PROGRESS_APPLIED
-                            if item.io_settled and item.state == "SUCCEEDED"
-                            and item.outcome == "CONFIRMED_SUCCESS"
-                            else em.COMMAND_PROGRESS_FAILED
-                            if item.io_settled and item.state == "FAILED"
-                            and item.outcome == "CONFIRMED_FAILURE"
-                            else em.COMMAND_PROGRESS_FAILED
-                            if item.io_settled and item.outcome in {
-                                "CONFIRMED_FAILURE", "NOT_SENT"
-                            }
-                            else em.COMMAND_PROGRESS_PENDING
-                            if item.state in {"ACCEPTED", "CONNECTING", "EXECUTING"}
-                            else em.COMMAND_PROGRESS_UNKNOWN
-                        ),
-                    )
-                    if item.HasField("updated_at"):
-                        child.observed_at.CopyFrom(item.updated_at)
-                update.observed_at.FromDatetime(datetime.now(UTC))
-                await self._watch.publish(
-                    "energy_manager.control_execution", update,
-                    self._engine.config_hash(),
-                )
+                if item.HasField("updated_at"):
+                    child.observed_at.CopyFrom(item.updated_at)
+            update.observed_at.FromDatetime(datetime.now(UTC))
+            await self._watch.publish(
+                "energy_manager.control_execution", update,
+                self._engine.config_hash(),
+            )
 
