@@ -41,6 +41,7 @@ def _permissions() -> dict[str, tuple[str, frozenset[str]]]:
     roles = (
         ("cli", "WIND_HUB_COMMANDER_CLI_TOKEN", ("query", "reload")),
         ("gateway", "WIND_HUB_COMMANDER_GATEWAY_TOKEN", ("query", "control")),
+        ("energy_manager", "WIND_HUB_COMMANDER_ENERGY_MANAGER_TOKEN", ("query", "control")),
     )
     result: dict[str, tuple[str, frozenset[str]]] = {}
     for caller, reference, grants in roles:
