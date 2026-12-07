@@ -32,6 +32,11 @@ from core.application.runtime_reload import (
 from core.domain import Device, PointTable
 from core.infrastructure.executor import configure_default_thread_pool
 from core.infrastructure.protocol import ADSDriver, IEC104Driver, ModbusDriver
+from core.infrastructure.rpc_auth import (
+    ScopedBearerInterceptor,
+    load_role_tokens,
+    method_scopes,
+)
 from core.infrastructure.runtime_config import (
     CurrentRuntimeConfig,
     RuntimeBootstrap,
@@ -146,7 +151,16 @@ async def serve() -> None:
         discard=discard,
         close_old=close_old,
     )
-    server = grpc.aio.server()
+    scopes = method_scopes(
+        "windhub.collector.v1.CollectorService",
+        set(["ListDevices","GetDevice","ListPoints","GetPoint","ReadPoints","ListTasks","GetTask","GetPublishingStatus"]),
+        set(["StartTask","StopTask","InterrogateDevice"]),
+    )
+    authorizer = ScopedBearerInterceptor(
+        load_role_tokens("COLLECTOR", ("query", "control", "config")),
+        scopes,
+    )
+    server = grpc.aio.server(interceptors=[authorizer])
     common_pb2_grpc.add_CommonServiceServicer_to_server(
         CollectorCommonService(bootstrap.service_id, manager, acquisition, publisher, telemetry),
         server,
