@@ -256,7 +256,13 @@ def allocate_power(
                     units, bases, bounds, WeightBasis.HEADROOM, direction
                 )
                 fallback = True
-        values = _bounded_preference(feasible, offsets, weights, bounds, tolerance)
+        if fallback and not any(weight > 0 for weight in weights):
+            # 无剩余调节量意味着当前基准即为可行目标，不执行零权重除法。
+            if abs(feasible - math.fsum(bases)) > tolerance:
+                raise AllocationError("no weighted capacity to reach target")
+            values = bases.copy()
+        else:
+            values = _bounded_preference(feasible, offsets, weights, bounds, tolerance)
 
     residual = feasible - math.fsum(values)
     if abs(residual) > tolerance:
