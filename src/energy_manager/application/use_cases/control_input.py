@@ -140,6 +140,11 @@ class ControlInputManager:
                 return SelectedInput(channel, mode, target)
             return None
 
+    def clear_targets(self) -> None:
+        """Invalidate all accepted targets after a changed control generation."""
+        with self._lock:
+            self._targets.clear()
+
     def replace_authorizations(
         self,
         authorizations: tuple[ModeAuthorization, ...],

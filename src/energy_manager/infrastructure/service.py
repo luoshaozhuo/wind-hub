@@ -252,7 +252,9 @@ class EnergyService:
                 if self._commander is None:
                     raise RuntimeError("Commander client unavailable")
                 self._commander_ok = await self._commander.health()
-                if self._commander_ok:
+                # With an active runner, only its query cycle owns result
+                # polling and Watch publication. Bootstrap recovery is separate.
+                if self._commander_ok and self._runner is None:
                     await self._commander.poll_unresolved()
             except (OSError, ValueError, grpc.RpcError, TimeoutError, RuntimeError) as exc:
                 self._commander_ok = False
