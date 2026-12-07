@@ -153,8 +153,17 @@ async def serve() -> None:
     )
     scopes = method_scopes(
         "windhub.collector.v1.CollectorService",
-        set(["ListDevices","GetDevice","ListPoints","GetPoint","ReadPoints","ListTasks","GetTask","GetPublishingStatus"]),
-        set(["StartTask","StopTask","InterrogateDevice"]),
+        {
+            "ListDevices",
+            "GetDevice",
+            "ListPoints",
+            "GetPoint",
+            "ReadPoints",
+            "ListTasks",
+            "GetTask",
+            "GetPublishingStatus",
+        },
+        {"StartTask", "StopTask", "InterrogateDevice"},
     )
     authorizer = ScopedBearerInterceptor(
         load_role_tokens("COLLECTOR", ("query", "control", "config")),
