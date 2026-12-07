@@ -12,7 +12,7 @@ from typing import Mapping
 
 from energy_manager.application.dto.control_input import Mode
 from energy_manager.domain.services.filters import FrequencyDerivative, SignalError
-from energy_manager.domain.services.signal_processing.pipeline import (
+from energy_manager.domain.services.signal_processing import (
     LowPassOperator,
     SignalPipeline,
     SignalValue,
