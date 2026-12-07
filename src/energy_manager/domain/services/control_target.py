@@ -93,6 +93,7 @@ def pfr_target(
     event: ControlEvent,
     p_filt: float,
     p_agc: float,
+    agc_valid: bool,
     p_pfr: float | None,
     delta_p_pfr: float | None,
     target_kind: TargetKind,
@@ -119,7 +120,7 @@ def pfr_target(
         raise TargetError("invalid PFR input kind")
 
     delta_agc = p_agc - event.p_agc_0
-    same_direction = delta * delta_agc > 0
+    same_direction = agc_valid and delta * delta_agc > 0
     if pfr_target_mode == 0:
         if p_pfr is None:
             raise TargetError("PFR mode 0 requires absolute target")
