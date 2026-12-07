@@ -73,6 +73,10 @@ class EnergyCycleRunner:
                 if previous is None or sample.source_timestamp > previous.source_timestamp:
                     self._measurements[role] = sample
 
+    def apply_global_hash(self, new_hash: str) -> None:
+        """Repin subsequent cycles without discarding in-flight Commander requests."""
+        self._engine.apply_global_hash(new_hash, applied_at=time.time())
+
     async def start(self) -> None:
         if self._task is not None:
             raise RunnerError("control runner is already active")
