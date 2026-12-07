@@ -269,7 +269,6 @@ class ConfigurationRpcService(config_rpc.ConfigurationServiceServicer):
         )
 
 
-
 def _to_timestamp(value: datetime) -> Timestamp:
     stamp = Timestamp()
     stamp.FromDatetime(value)
@@ -324,8 +323,7 @@ class ConfigurationCommonService(common_rpc.CommonServiceServicer):
 
     def _require_admin(self, context: grpc.ServicerContext) -> None:
         credentials = [
-            value for key, value in context.invocation_metadata()
-            if key.lower() == "authorization"
+            value for key, value in context.invocation_metadata() if key.lower() == "authorization"
         ]
         if len(credentials) != 1 or not hmac.compare_digest(
             str(credentials[0]), f"Bearer {self._admin_token}"
@@ -339,9 +337,7 @@ class ConfigurationCommonService(common_rpc.CommonServiceServicer):
             self._condition.notify_all()
 
     def _config_hash(self) -> str:
-        with closing(
-            sqlite3.connect(f"file:{self._database.resolve()}?mode=ro", uri=True)
-        ) as db:
+        with closing(sqlite3.connect(f"file:{self._database.resolve()}?mode=ro", uri=True)) as db:
             db.execute("BEGIN")
             versions = db.execute("SELECT version FROM meta_db_version").fetchall()
             if versions != [("2.1.0",)]:
@@ -423,19 +419,23 @@ class ConfigurationCommonService(common_rpc.CommonServiceServicer):
         except (sqlite3.Error, OSError, ValueError) as exc:
             return common.DiagnoseResponse(
                 overall_status="FAILED",
-                stages=[common.DiagnosticStage(
-                    stage="SQLITE_CONFIGURATION",
-                    status="FAIL",
-                    error_code="SQLITE_INVALID",
-                    message=str(exc),
-                    observed_at=_now(),
-                )],
+                stages=[
+                    common.DiagnosticStage(
+                        stage="SQLITE_CONFIGURATION",
+                        status="FAIL",
+                        error_code="SQLITE_INVALID",
+                        message=str(exc),
+                        observed_at=_now(),
+                    )
+                ],
             )
         return common.DiagnoseResponse(
             overall_status="READY",
-            stages=[common.DiagnosticStage(
-                stage="SQLITE_CONFIGURATION", status="PASS", observed_at=_now()
-            )],
+            stages=[
+                common.DiagnosticStage(
+                    stage="SQLITE_CONFIGURATION", status="PASS", observed_at=_now()
+                )
+            ],
         )
 
     def GetCapabilities(
@@ -443,12 +443,26 @@ class ConfigurationCommonService(common_rpc.CommonServiceServicer):
     ) -> common.GetCapabilitiesResponse:
         return common.GetCapabilitiesResponse(
             rpc_names=[
-                "GetServiceInfo", "GetServiceStatus", "GetCapabilities",
-                "GetMetrics", "GetEvents", "Diagnose", "GetConfig",
-                "ReloadConfig", "Watch", "GetViewSchema",
-                "GetServiceRuntimeConfig", "GetResource", "ListResources",
-                "GetSourceResource", "ListSourceResources", "UpdateResources",
-                "GetDatabaseInfo", "CheckDatabase", "ExportDatabase", "RestoreDatabase",
+                "GetServiceInfo",
+                "GetServiceStatus",
+                "GetCapabilities",
+                "GetMetrics",
+                "GetEvents",
+                "Diagnose",
+                "GetConfig",
+                "ReloadConfig",
+                "Watch",
+                "GetViewSchema",
+                "GetServiceRuntimeConfig",
+                "GetResource",
+                "ListResources",
+                "GetSourceResource",
+                "ListSourceResources",
+                "UpdateResources",
+                "GetDatabaseInfo",
+                "CheckDatabase",
+                "ExportDatabase",
+                "RestoreDatabase",
             ],
             features=["watch:service.status"],
         )
@@ -540,9 +554,7 @@ class ConfigurationCommonService(common_rpc.CommonServiceServicer):
                         runtime_instance_id=self._runtime_id,
                         sequence=sequence,
                         emitted_at=_now(),
-                        gap=common.WatchGap(
-                            lost_count=lost, count_known=False, reason="coalesced"
-                        ),
+                        gap=common.WatchGap(lost_count=lost, count_known=False, reason="coalesced"),
                     )
                 sequence += 1
                 current = self.GetServiceStatus(common.Empty(), context)

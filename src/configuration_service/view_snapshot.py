@@ -64,10 +64,7 @@ def global_config_hash(db: sqlite3.Connection) -> str:
     """
     if not db.in_transaction:
         raise ValueError("global hash requires a SQLite read transaction")
-    existing = {
-        name
-        for (name,) in db.execute("SELECT name FROM sqlite_schema WHERE type='view'")
-    }
+    existing = {name for (name,) in db.execute("SELECT name FROM sqlite_schema WHERE type='view'")}
     names = official_views()
     missing = set(names) - existing
     if missing:

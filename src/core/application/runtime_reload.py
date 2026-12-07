@@ -77,9 +77,7 @@ class RuntimeReloadManager(Generic[ResourceT]):
             try:
                 source = await self._fetch()
                 if source.config_hash == old.source.config_hash:
-                    return self._record(
-                        ReloadOutcome("UNCHANGED", old.source.config_hash)
-                    )
+                    return self._record(ReloadOutcome("UNCHANGED", old.source.config_hash))
                 candidate = await self._prepare(source)
                 await self._activate(candidate)
             except Exception as exc:
