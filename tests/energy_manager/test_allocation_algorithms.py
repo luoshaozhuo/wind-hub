@@ -10,7 +10,7 @@ import math
 
 import pytest
 
-from energy_manager.domain.services.allocation.algorithms import (
+from energy_manager.domain.services.allocation import (
     AllocationProblem,
     AllocationRegistry,
     AllocationSolution,
