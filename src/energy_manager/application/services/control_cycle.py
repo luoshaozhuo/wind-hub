@@ -47,7 +47,11 @@ from energy_manager.domain.services.pfr_target_constraints import (
     PfrRateLimiter,
     PfrRateLimits,
 )
-from energy_manager.domain.services.filters import within_deadband
+from energy_manager.domain.services.signal_processing.pipeline import (
+    DeadbandOperator,
+    SignalPipeline,
+    SignalValue,
+)
 
 
 class CycleError(ValueError):
@@ -292,12 +296,23 @@ class ControlCalculator:
                 raise CycleError("unsupported control mode")
             if not math.isfinite(config.epsilon) or config.epsilon < 0:
                 raise CycleError("invalid configured control deadband")
-            if within_deadband(reference, feedback, config.epsilon):
+            # Target 阶段在控制律前运行；校验后的信号才进入积分状态。
+            target_pipeline = SignalPipeline((
+                DeadbandOperator(feedback=feedback, threshold=config.epsilon),
+            ))
+            target_value = target_pipeline.apply(SignalValue(
+                value=reference,
+                source_timestamp=sampled_at_s,
+                unit="kW" if mode.channel == "p" else "kvar",
+            )).value
+            if abs(reference - feedback) <= config.epsilon:
                 self._controllers[mode].reset()
-                return feedback
+                return target_value
             output = self._controllers[mode].update(
                 ControllerSample(
-                    target=reference, feedback=feedback, sampled_at_s=sampled_at_s,
+                    target=target_value,
+                    feedback=feedback,
+                    sampled_at_s=sampled_at_s,
                 )
             )
             return output.value
