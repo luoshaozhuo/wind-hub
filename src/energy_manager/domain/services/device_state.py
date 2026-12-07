@@ -176,6 +176,12 @@ class DeviceDefinition:
     q_reserve: float | None = None
     p_fixed_set: float | None = None
     q_fixed_set: float | None = None
+    p_rated: float | None = None
+    q_rated: float | None = None
+    priority_p_up: int = 0
+    priority_p_down: int = 0
+    priority_q_up: int = 0
+    priority_q_down: int = 0
     t_p_filt: float = 0.0
     t_q_filt: float = 0.0
 
@@ -184,6 +190,11 @@ class DeviceDefinition:
             raise DeviceStateError("missing device identity")
         Interval(self.p_lo, self.p_hi)
         Interval(self.q_lo, self.q_hi)
+        if any(
+            value is not None and (not math.isfinite(value) or value <= 0)
+            for value in (self.p_rated, self.q_rated)
+        ):
+            raise DeviceStateError("invalid verified rated capacity")
         if not all(
             math.isfinite(value) and value >= 0
             for value in (self.t_p_filt, self.t_q_filt)
