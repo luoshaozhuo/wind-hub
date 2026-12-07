@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
+
+import asyncio
+
 from datetime import UTC, datetime
 from typing import Any
 
@@ -9,13 +13,13 @@ import grpc
 
 from contracts import common_pb2 as common
 from contracts import common_pb2_grpc as common_rpc
+from core.infrastructure.common_config import active_config, reload_config, watch_status
 from core.application.runtime_reload import RuntimeReloadManager
 from core.infrastructure.common_runtime import (
     ProcessIdentity,
     effective_status,
     timestamp,
 )
-from core.infrastructure.runtime_control import ServiceRuntimeControl
 from industrial_gateway.application.server_lifecycle import ActualState
 from industrial_gateway.infrastructure.adapters.inbound.grpc.data_server import (
     _authorize,
@@ -37,6 +41,7 @@ class GatewayCommonService(common_rpc.CommonServiceServicer):
     ) -> None:
         self._runtime = runtime
         self._manager = manager
+        self._watch_slots = asyncio.Semaphore(8)
         self._identity = ProcessIdentity(
             service_id=service_id,
             process_role="gateway",
@@ -98,7 +103,9 @@ class GatewayCommonService(common_rpc.CommonServiceServicer):
                 "GetMetrics",
                 "GetEvents",
                 "Diagnose",
+                "GetConfig",
                 "ReloadConfig",
+                "Watch",
                 "ListGateways",
                 "GetGateway",
                 "StartGateway",
@@ -181,14 +188,27 @@ class GatewayCommonService(common_rpc.CommonServiceServicer):
             await context.abort(grpc.StatusCode.INVALID_ARGUMENT, str(exc))
         raise AssertionError("unreachable")
 
+    async def GetConfig(
+        self, request: common.Empty, context: grpc.aio.ServicerContext[Any, Any]
+    ) -> common.GetConfigResponse:
+        await _authorize(context, self._runtime, "read")
+        return active_config(self._manager)
 
-class GatewayConfigControl(ServiceRuntimeControl):
-    """Require the existing role-scoped token before requesting Reload."""
-
-    def __init__(self, runtime: GatewayRuntime, manager: RuntimeReloadManager[Any]) -> None:
-        super().__init__(manager)
-        self._runtime = runtime
-
-    async def ReloadConfig(self, request: Any, context: grpc.aio.ServicerContext[Any, Any]) -> Any:  # noqa: N802
+    async def ReloadConfig(
+        self, request: common.ReloadConfigRequest,
+        context: grpc.aio.ServicerContext[Any, Any],
+    ) -> common.ReloadConfigResponse:
         await _authorize(context, self._runtime, "lifecycle")
-        return await super().ReloadConfig(request, context)
+        return await reload_config(self._manager, request, context)
+
+    async def Watch(
+        self, request: common.WatchRequest,
+        context: grpc.aio.ServicerContext[Any, Any],
+    ) -> AsyncIterator[common.WatchFrame]:
+        async for frame in watch_status(
+            request, context,
+            runtime_instance_id=self._identity.runtime_instance_id,
+            read_status=self.GetServiceStatus,
+            slots=self._watch_slots,
+        ):
+            yield frame

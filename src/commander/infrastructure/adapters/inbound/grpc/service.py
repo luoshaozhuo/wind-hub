@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
+
+import asyncio
+
 from datetime import UTC, datetime
 from typing import Any
 
@@ -11,9 +15,9 @@ from commander.application.service_lifecycle import ServiceState
 from commander.infrastructure.adapters.inbound.grpc.server import _Authorized
 from contracts import common_pb2 as common
 from contracts import common_pb2_grpc as common_rpc
+from core.infrastructure.common_config import active_config, reload_config, watch_status
 from core.application.runtime_reload import RuntimeReloadManager
 from core.infrastructure.common_runtime import ProcessIdentity, effective_status, timestamp
-from core.infrastructure.runtime_control import ServiceRuntimeControl
 
 
 class CommanderCommonService(common_rpc.CommonServiceServicer):
@@ -27,6 +31,7 @@ class CommanderCommonService(common_rpc.CommonServiceServicer):
     ) -> None:
         self._authorization = authorization
         self._manager = manager
+        self._watch_slots = asyncio.Semaphore(8)
         self._identity = ProcessIdentity(
             service_id=service_id,
             process_role="commander",
@@ -87,7 +92,9 @@ class CommanderCommonService(common_rpc.CommonServiceServicer):
                 "GetMetrics",
                 "GetEvents",
                 "Diagnose",
+                "GetConfig",
                 "ReloadConfig",
+                "Watch",
                 "ListDevices",
                 "GetDevice",
                 "ListPoints",
@@ -193,20 +200,27 @@ class CommanderCommonService(common_rpc.CommonServiceServicer):
             item.observed_at.CopyFrom(timestamp(datetime.now(UTC)))
         return result
 
+    async def GetConfig(
+        self, request: common.Empty, context: grpc.aio.ServicerContext[Any, Any]
+    ) -> common.GetConfigResponse:
+        await self._authorization.require(context, "query")
+        return active_config(self._manager)
 
-class CommanderConfigControl(ServiceRuntimeControl):
-    """Only an explicitly authorized CLI caller may request a configuration reload."""
-
-    def __init__(
-        self,
-        authorization: _Authorized,
-        manager: RuntimeReloadManager[Any],
-    ) -> None:
-        super().__init__(manager)
-        self._authorization = authorization
-
-    async def ReloadConfig(  # noqa: N802
-        self, request: Any, context: grpc.aio.ServicerContext[Any, Any]
-    ) -> Any:
+    async def ReloadConfig(
+        self, request: common.ReloadConfigRequest,
+        context: grpc.aio.ServicerContext[Any, Any],
+    ) -> common.ReloadConfigResponse:
         await self._authorization.require(context, "reload")
-        return await super().ReloadConfig(request, context)
+        return await reload_config(self._manager, request, context)
+
+    async def Watch(
+        self, request: common.WatchRequest,
+        context: grpc.aio.ServicerContext[Any, Any],
+    ) -> AsyncIterator[common.WatchFrame]:
+        async for frame in watch_status(
+            request, context,
+            runtime_instance_id=self._identity.runtime_instance_id,
+            read_status=self.GetServiceStatus,
+            slots=self._watch_slots,
+        ):
+            yield frame

@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
+
+import asyncio
+
 from datetime import UTC, datetime
 from typing import Any
 
@@ -9,6 +13,7 @@ import grpc
 
 from contracts import common_pb2 as common
 from contracts import common_pb2_grpc as common_rpc
+from core.infrastructure.common_config import active_config, reload_config, watch_status
 from core.application.runtime_reload import RuntimeReloadManager
 from core.infrastructure.common_runtime import (
     ProcessIdentity,
@@ -29,6 +34,7 @@ class GeneratorCommonService(common_rpc.CommonServiceServicer):
     ) -> None:
         self._runtime = runtime
         self._manager = manager
+        self._watch_slots = asyncio.Semaphore(8)
         self._identity = ProcessIdentity(
             service_id=service_id,
             process_role="data_generator",
@@ -79,7 +85,9 @@ class GeneratorCommonService(common_rpc.CommonServiceServicer):
                 "GetMetrics",
                 "GetEvents",
                 "Diagnose",
+                "GetConfig",
                 "ReloadConfig",
+                "Watch",
                 "ListDevices",
                 "GetDevice",
                 "ListScenarios",
@@ -178,3 +186,27 @@ class GeneratorCommonService(common_rpc.CommonServiceServicer):
             if not passed:
                 reply.overall_status = "DEGRADED"
         return reply
+
+    async def GetConfig(
+        self, request: common.Empty, context: grpc.aio.ServicerContext[Any, Any]
+    ) -> common.GetConfigResponse:
+        return active_config(self._manager)
+
+    async def ReloadConfig(
+        self, request: common.ReloadConfigRequest,
+        context: grpc.aio.ServicerContext[Any, Any],
+    ) -> common.ReloadConfigResponse:
+        return await reload_config(self._manager, request, context)
+
+    async def Watch(
+        self, request: common.WatchRequest,
+        context: grpc.aio.ServicerContext[Any, Any],
+    ) -> AsyncIterator[common.WatchFrame]:
+        async for frame in watch_status(
+            request, context,
+            runtime_instance_id=self._identity.runtime_instance_id,
+            read_status=self.GetServiceStatus,
+            slots=self._watch_slots,
+        ):
+            yield frame
+
