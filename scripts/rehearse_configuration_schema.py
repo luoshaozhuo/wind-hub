@@ -69,25 +69,25 @@ def _inventory(db: sqlite3.Connection) -> dict[str, tuple[int, str]]:
 
 def _design_sql(design: Path) -> tuple[str, str, set[str], set[str]]:
     source = design.read_text(encoding="utf-8")
-    snippets = re.findall(r"```sql\\s*\\n([\\s\\S]*?)```", source)
+    snippets = re.findall(r"```sql\s*\n([\s\S]*?)```", source)
     if not snippets:
         raise ValueError("Configuration design has no SQL blocks")
     all_sql = "\n".join(snippets)
     wanted_tables = set(
-        re.findall(r'CREATE TABLE\\s+(?:"([^"]+)"|([a-z_]+))', all_sql)
+        re.findall(r'CREATE TABLE\s+(?:"([^"]+)"|([a-z_]+))', all_sql)
     )
     table_names = {quoted or plain for quoted, plain in wanted_tables}
-    view_names = set(re.findall(r"CREATE VIEW\\s+([a-z_]+)", all_sql))
+    view_names = set(re.findall(r"CREATE VIEW\s+([a-z_]+)", all_sql))
     if len(table_names) != 49 or len(view_names) != 22:
         raise ValueError("Configuration design Schema expected 49 tables and 22 Views")
     table_sql = re.search(
-        r"(CREATE TABLE serv_energy_manager \\([\\s\\S]*?"
-        r"CREATE UNIQUE INDEX ux_energy_manager_point_scope_role[\\s\\S]*?;)",
+        r"(CREATE TABLE serv_energy_manager \([\s\S]*?"
+        r"CREATE UNIQUE INDEX ux_energy_manager_point_scope_role[\s\S]*?;)",
         all_sql,
     )
     view_sql = re.search(
-        r"(CREATE VIEW serv_energy_manager_view AS[\\s\\S]*?"
-        r"CREATE VIEW serv_energy_manager_point_view AS[\\s\\S]*?;)",
+        r"(CREATE VIEW serv_energy_manager_view AS[\s\S]*?"
+        r"CREATE VIEW serv_energy_manager_point_view AS[\s\S]*?;)",
         all_sql,
     )
     if table_sql is None or view_sql is None:
@@ -167,13 +167,17 @@ def rehearse(source: Path, design: Path, output: Path | None) -> dict[str, objec
                 _check(target)
             if output is not None:
                 output.parent.mkdir(parents=True, exist_ok=True)
+                created = False
                 try:
-                    with candidate.open("rb") as incoming, output.open("xb") as outgoing:
-                        shutil.copyfileobj(incoming, outgoing)
+                    with output.open("xb") as outgoing:
+                        created = True
+                        with candidate.open("rb") as incoming:
+                            shutil.copyfileobj(incoming, outgoing)
                         outgoing.flush()
                         os.fsync(outgoing.fileno())
                 except Exception:
-                    output.unlink(missing_ok=True)
+                    if created:
+                        output.unlink(missing_ok=True)
                     raise
             return {
                 "source": str(source),
