@@ -1,7 +1,8 @@
 """Read-only Configuration source resources and predefined SQLite views.
 
 All SQL identifiers originate from the fixed Protobuf enums and SQLite schema,
-never from unchecked client text. Paging tokens bind the global View Hash, resource type and filters.
+never from unchecked client text. Paging tokens bind the global View Hash,
+resource type and filters.
 """
 
 from __future__ import annotations
@@ -14,9 +15,10 @@ import secrets
 import sqlite3
 from contextlib import closing
 from pathlib import Path
+from typing import cast
 
-from contracts import configuration_pb2 as pb
 from configuration_service.view_snapshot import global_config_hash
+from contracts import configuration_pb2 as pb
 
 
 def _source_table(value: pb.ResourceType.ValueType) -> str:
@@ -26,8 +28,8 @@ def _source_table(value: pb.ResourceType.ValueType) -> str:
     return name.removeprefix("RESOURCE_").lower()
 
 
-def _view_name(value: pb.ViewType.ValueType) -> str:
-    name = pb.ViewType.Name(value)
+def _view_name(value: int) -> str:
+    name = pb.ViewType.Name(cast("pb.ViewType.ValueType", value))
     if not name.startswith("VIEW_") or name == "VIEW_TYPE_UNSPECIFIED":
         raise ValueError("unknown view type")
     return name.removeprefix("VIEW_").lower() + "_view"
@@ -47,10 +49,19 @@ def _decode_scalar(field: pb.ScalarField) -> object:
 
 def _scalar(record: pb.ScalarField, name: str, value: object) -> None:
     record.column = name
-    if name in {
-        "enabled", "farm_enabled", "service_enabled", "effective_enabled",
-        "accept_new_data", "storage_enabled",
-    } and type(value) is int and value in (0, 1):
+    if (
+        name
+        in {
+            "enabled",
+            "farm_enabled",
+            "service_enabled",
+            "effective_enabled",
+            "accept_new_data",
+            "storage_enabled",
+        }
+        and type(value) is int
+        and value in (0, 1)
+    ):
         record.value.bool_value = bool(value)
     elif isinstance(value, int):
         if value < 0:

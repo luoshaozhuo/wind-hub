@@ -19,12 +19,12 @@ import grpc
 import yaml
 
 from configuration_service.backup import _check_db
-from contracts import configuration_pb2 as config_pb
 from configuration_service.server import (
     ConfigurationCommonService,
     ConfigurationRpcService,
 )
 from contracts import common_pb2_grpc, configuration_pb2_grpc
+from contracts import configuration_pb2 as config_pb
 
 _LOG = logging.getLogger(__name__)
 
@@ -123,7 +123,6 @@ def _sync_own_bootstrap(
             db.commit()
 
 
-
 def _load_bootstrap(
     path: Path,
 ) -> tuple[dict[str, Any], config_pb.ConfigurationBootstrapConfig, tuple[object, ...]]:
@@ -144,7 +143,8 @@ def _load_bootstrap(
         settings["database"], "database", {"sqlite_path", "seed_path", "backup_root"}
     )
     runtime = _required_mapping(
-        settings["runtime"], "runtime",
+        settings["runtime"],
+        "runtime",
         {"max_workers", "max_concurrent_queries", "max_request_bytes", "page_size"},
     )
     host = grpc_settings["host"]
@@ -153,7 +153,9 @@ def _load_bootstrap(
     port = _positive_int(grpc_settings["port"], "grpc.port", 65535)
     workers = _positive_int(runtime["max_workers"], "max_workers", 256)
     concurrent = _positive_int(runtime["max_concurrent_queries"], "max_concurrent_queries", 1024)
-    request_bytes = _positive_int(runtime["max_request_bytes"], "max_request_bytes", 64 * 1024 * 1024)
+    request_bytes = _positive_int(
+        runtime["max_request_bytes"], "max_request_bytes", 64 * 1024 * 1024
+    )
     page_size = _positive_int(runtime["page_size"], "page_size", 1000)
     db_path = _absolute_path(database["sqlite_path"], "database.sqlite_path")
     seed_path = _absolute_path(database["seed_path"], "database.seed_path")
@@ -169,8 +171,15 @@ def _load_bootstrap(
         max_workers=workers,
     )
     immutable = (
-        service_id, host, port, str(db_path), str(seed_path),
-        str(backup_path), workers, concurrent, request_bytes,
+        service_id,
+        host,
+        port,
+        str(db_path),
+        str(seed_path),
+        str(backup_path),
+        workers,
+        concurrent,
+        request_bytes,
     )
     return settings, public, immutable
 
