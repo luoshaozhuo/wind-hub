@@ -4,7 +4,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from energy_manager.domain.services.allocation.contracts import AllocationProblem, AllocationSolution
+from energy_manager.domain.services.allocation.contracts import (
+    AllocationProblem,
+    AllocationSolution,
+)
 from energy_manager.domain.services.power_allocation import AllocationStrategy, allocate_power
 
 
