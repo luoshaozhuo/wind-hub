@@ -648,7 +648,7 @@ def test_authoritative_projected_device_type_is_accepted_by_em(tmp_path: Path) -
     """真实装配投影的权威 device_type 必须可被 EnergyManager 消费（当前 FAIL）。"""
     from core.application.runtime_config_model import ConfigSource
     from core.infrastructure.runtime_config import get_runtime_config as _unused  # noqa: F401
-    from energy_manager.infrastructure.runtime_config import prepare_runtime
+    from energy_manager.infrastructure.config.runtime_config import prepare_runtime
 
     database = _seeded_database(tmp_path, bind_port=1, redis_port=1, cmd_port=1)
     reader = ConfigurationReader(database)

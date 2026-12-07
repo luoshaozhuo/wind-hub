@@ -16,7 +16,7 @@ from core.infrastructure.rpc_auth import (
     ScopedBearerInterceptor, load_role_tokens, method_scopes,
 )
 from core.infrastructure.runtime_config import RuntimeBootstrap, get_runtime_config
-from energy_manager.infrastructure.grpc_service import EnergyCommonRpc, EnergyRpc
+from energy_manager.infrastructure.adapters.inbound.grpc_service import EnergyCommonRpc, EnergyRpc
 from energy_manager.infrastructure.service import EnergyService
 
 _LOG = logging.getLogger(__name__)

@@ -25,13 +25,13 @@ from core.infrastructure.runtime_config import (
 from energy_manager.application.services.control_input import (
     ControlInput, ControlInputManager, Mode, Source,
 )
-from energy_manager.infrastructure.commander_client import CommanderClient
+from energy_manager.infrastructure.adapters.outbound.commander_client import CommanderClient
 from energy_manager.infrastructure.cycle_runner import EnergyCycleRunner
-from energy_manager.infrastructure.redis_state import RedisPoint, RedisStateReader
-from energy_manager.infrastructure.runtime_config import (
+from energy_manager.infrastructure.adapters.outbound.redis_state import RedisPoint, RedisStateReader
+from energy_manager.infrastructure.config.runtime_config import (
     PreparedRuntime, RuntimeConfigError, prepare_runtime,
 )
-from energy_manager.infrastructure.watch_hub import WatchHub
+from energy_manager.infrastructure.adapters.inbound.watch_hub import WatchHub
 
 
 @dataclass(frozen=True, slots=True)

@@ -25,7 +25,7 @@ from energy_manager.domain.services.power_allocation import (
 from energy_manager.domain.services.optimization import Objective
 from energy_manager.application.services.control_engine import ControlEngine, EngineSettings
 from energy_manager.application.services.mode_signals import ModeSignalBank, ModeSignalConfig
-from energy_manager.infrastructure.device_config import CompiledDevices, compile_devices
+from energy_manager.infrastructure.config.device_config import CompiledDevices, compile_devices
 from energy_manager.domain.services.pfr_target_constraints import (
     BiasKind, PfrBias, PfrRateLimits,
 )

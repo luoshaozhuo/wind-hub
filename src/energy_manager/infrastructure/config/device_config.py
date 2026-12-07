@@ -24,7 +24,7 @@ from energy_manager.domain.services.power_models import (
     PhotovoltaicPowerModel,
     WindPowerCurve,
 )
-from energy_manager.infrastructure.commander_client import CommandBinding
+from energy_manager.infrastructure.adapters.outbound.commander_client import CommandBinding
 
 
 class DeviceConfigError(ValueError):

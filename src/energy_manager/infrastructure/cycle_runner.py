@@ -20,10 +20,10 @@ from energy_manager.application.services.control_input import (
     ControlInput, ControlInputManager, Mode, Source,
 )
 from energy_manager.application.services.mode_signals import ModeSignalBank
-from energy_manager.infrastructure.commander_client import CommandBinding, CommanderClient
-from energy_manager.infrastructure.watch_hub import WatchHub
-from energy_manager.infrastructure.runtime_config import PreparedRuntime
-from energy_manager.infrastructure.observations import device_state_record, fill_sample
+from energy_manager.infrastructure.adapters.outbound.commander_client import CommandBinding, CommanderClient
+from energy_manager.infrastructure.adapters.inbound.watch_hub import WatchHub
+from energy_manager.infrastructure.config.runtime_config import PreparedRuntime
+from energy_manager.infrastructure.adapters.inbound.observations import device_state_record, fill_sample
 from energy_manager.domain.value_objects.device import Sample
 
 
