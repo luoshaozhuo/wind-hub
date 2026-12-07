@@ -15,22 +15,22 @@ import grpc
 
 from contracts import common_pb2 as common
 from contracts import configuration_pb2 as configuration
-from contracts import energy_manager_pb2 as energy
 from core.application.runtime_reload import (
     EffectiveConfiguration, RestartRequiredError, RuntimeReloadManager,
 )
 from core.infrastructure.runtime_config import (
     CurrentRuntimeConfig, RuntimeBootstrap, get_runtime_config,
 )
-from energy_manager.application.dto.control_input import ControlInput, Mode, Source
+from energy_manager.application.dto.control_input import Mode
 from energy_manager.application.use_cases.control_input import ControlInputManager
+from energy_manager.application.use_cases.control_targets import ControlTargetsUseCase
 from energy_manager.infrastructure.adapters.outbound.commander_client import CommanderClient
 from energy_manager.application.ports.device_state_input import DeviceStateInputPort
 from energy_manager.application.ports.runtime_configuration import RuntimeConfigurationPort
 from energy_manager.infrastructure.cycle_runner import EnergyCycleRunner
 from energy_manager.infrastructure.adapters.outbound.redis_state import RedisPoint, RedisStateReader
 from energy_manager.infrastructure.config.runtime_config import (
-    PreparedRuntime, RuntimeConfigError, REDIS_TARGET_ROLES, prepare_runtime,
+    PreparedRuntime, RuntimeConfigError, prepare_runtime,
 )
 from energy_manager.infrastructure.adapters.inbound.watch_hub import WatchHub
 
@@ -51,6 +51,11 @@ class EnergyService:
         prepared = prepare_runtime(first)
         self._prepared = prepared
         self.inputs: ControlInputManager = prepared.new_inputs()
+        self._targets = ControlTargetsUseCase(
+            self.inputs,
+            prepared.target_routes(),
+            frozenset(item.device_id for item in prepared.device_config.definitions),
+        )
         self._loaded_at = datetime.now(UTC)
         self._events: list[RuntimeEvent] = []
         self._next_event_id = 0
@@ -99,6 +104,10 @@ class EnergyService:
                     await self._runner.replace_generation(candidate)
             self.inputs.replace_authorizations(
                 candidate.authorizations, service_allowed=candidate.dto.enabled
+            )
+            self._targets.replace(
+                candidate.target_routes(),
+                frozenset(item.device_id for item in candidate.device_config.definitions),
             )
             self._prepared = candidate
             async with self._read_lock:
@@ -292,43 +301,7 @@ class EnergyService:
         async with self._read_lock:
             if dto is not self._prepared.dto:
                 return 0
-            for authorization in self._prepared.authorizations:
-                if authorization.source is not Source.REDIS:
-                    continue
-                mode = authorization.mode
-                options = next(
-                    item for item in dto.control_modes
-                    if {
-                        energy.CONTROL_MODE_AGC: Mode.AGC,
-                        energy.CONTROL_MODE_AVC: Mode.AVC,
-                        energy.CONTROL_MODE_PFR: Mode.PFR,
-                        energy.CONTROL_MODE_INR: Mode.INR,
-                        energy.CONTROL_MODE_PVR: Mode.PVR,
-                    }.get(item.mode) is mode
-                )
-                role, _unit = REDIS_TARGET_ROLES[mode][options.target_kind]
-                sample = samples.get(("", role))
-                if (
-                    sample is None or not sample.valid_at(now)
-                    or type(sample.value) not in (int, float)
-                ):
-                    continue
-                value = float(sample.value)
-                if options.target_kind == "power_factor" and not 0 < abs(value) <= 1:
-                    raise ValueError("invalid Redis target power factor")
-                self.inputs.accept(
-                    ControlInput(
-                        mode=mode,
-                        source=Source.REDIS,
-                        target_kind=options.target_kind,
-                        value=value,
-                        timestamp=sample.source_timestamp,
-                        expires_at=sample.source_timestamp + min(
-                            sample.valid_for_s, authorization.validity_s
-                        ),
-                    ),
-                    now=now,
-                )
+            self._targets.accept_redis(samples, now=now)
             self._readings.update(samples)
         if self._runner is not None:
             await self._runner.ingest(samples)
@@ -340,62 +313,42 @@ class EnergyService:
         now_utc: float, source_timestamp: float, expires_at: float,
         event_id: str, action_active: bool,
     ) -> None:
-        if self.state not in (common.RUNTIME_READY, common.RUNTIME_DISABLED):
-            raise RuntimeError("EnergyManager dependencies are unavailable")
-        modes = {
-            energy.CONTROL_MODE_AGC: Mode.AGC,
-            energy.CONTROL_MODE_AVC: Mode.AVC,
-            energy.CONTROL_MODE_PFR: Mode.PFR,
-            energy.CONTROL_MODE_INR: Mode.INR,
-            energy.CONTROL_MODE_PVR: Mode.PVR,
-        }
-        configured = [
-            entry for entry in self._prepared.dto.control_modes
-            if modes.get(entry.mode) is mode
-        ]
-        if len(configured) != 1 or not configured[0].enabled:
-            raise ValueError("remote target mode is not configured and authorized")
-        if configured[0].target_kind != target_kind:
-            raise ValueError("remote target kind differs from configured mode target_kind")
-        self.inputs.accept(
-            ControlInput(
-                mode=mode, source=Source.GRPC,
-                target_kind=target_kind,
-                value=value, timestamp=source_timestamp,
-                expires_at=expires_at,
-                event_id=event_id, action_active=action_active,
+        self._targets.accept_grpc(
+            mode=mode, target_kind=target_kind, value=value,
+            now_utc=now_utc, source_timestamp=source_timestamp,
+            expires_at=expires_at, event_id=event_id, action_active=action_active,
+            endpoint_available=self.state in (
+                common.RUNTIME_READY, common.RUNTIME_DISABLED
             ),
-            now=now_utc,
         )
         self.record("TARGET_ACCEPTED", f"{mode.value}:{event_id}")
 
     def set_service_enabled(self, enabled: bool) -> bool:
-        if enabled and self.state != common.RUNTIME_READY:
-            raise RuntimeError("EnergyManager is not ready for control")
-        result = self.inputs.set_service_enabled(enabled)
-        self.record("SERVICE_CONTROL", f"enabled={result}")
-        return result
+        value = self._targets.set_service_enabled(
+            enabled, ready=self.state == common.RUNTIME_READY
+        )
+        self.record("SERVICE_CONTROL", f"enabled={value}")
+        return value
 
     def set_mode_enabled(self, mode: Mode, enabled: bool) -> bool:
-        if enabled and self.state != common.RUNTIME_READY:
-            raise RuntimeError("EnergyManager is not ready for control")
-        result = self.inputs.set_mode_enabled(mode, enabled)
-        self.record("MODE_CONTROL", f"{mode.value}:enabled={result}")
-        return result
+        value = self._targets.set_mode_enabled(
+            mode, enabled, ready=self.state == common.RUNTIME_READY
+        )
+        self.record("MODE_CONTROL", f"{mode.value}:enabled={value}")
+        return value
 
     def assert_device_binding(self, device_id: str, channel: str) -> None:
-        if channel not in {"p", "q"}:
-            raise ValueError("invalid device channel")
-        if device_id not in {item.device_id for item in self._prepared.dto.device_bindings}:
-            raise KeyError("unknown configured EnergyManager device")
+        self._targets.assert_device_binding(device_id, channel)
 
-    def set_device_enabled(self, device_id: str, channel: str, enabled: bool) -> bool:
-        self.assert_device_binding(device_id, channel)
-        if enabled and self.state != common.RUNTIME_READY:
-            raise RuntimeError("EnergyManager is not ready for control")
-        result = self.inputs.set_device_enabled(device_id, channel, enabled)
-        self.record("DEVICE_CONTROL", f"{device_id}:{channel}:enabled={result}")
-        return result
+    def set_device_enabled(
+        self, device_id: str, channel: str, enabled: bool
+    ) -> bool:
+        value = self._targets.set_device_enabled(
+            device_id, channel, enabled,
+            ready=self.state == common.RUNTIME_READY,
+        )
+        self.record("DEVICE_CONTROL", f"{device_id}:{channel}:enabled={value}")
+        return value
 
     async def close(self) -> None:
         self._stopping = True

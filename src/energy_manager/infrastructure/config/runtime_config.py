@@ -15,6 +15,7 @@ from core.infrastructure.runtime_config import CurrentRuntimeConfig
 from energy_manager.application.services.control_cycle import ActiveConfig, CalculationConfig, ControlCalculator
 from energy_manager.application.use_cases.control_input import ControlInputManager
 from energy_manager.application.use_cases.internal_targets import InternalModeOptions
+from energy_manager.application.use_cases.control_targets import TargetRoute, REDIS_TARGET_ROLES
 from energy_manager.application.dto.control_input import (
     Mode,
     ModeAuthorization,
@@ -58,17 +59,6 @@ _LAWS = {
     cfg.ENERGY_CONTROL_LAW_PID: Law.PID,
 }
 
-# Only source values with unambiguous target semantics may become Redis targets.
-# Sink's Redis JSON has no event ID or activation state, so fast-action modes
-# (PFR/INR/PVR) cannot use that transport without a formal event contract.
-REDIS_TARGET_ROLES: dict[Mode, dict[str, tuple[str, str]]] = {
-    Mode.AGC: {"absolute": ("p_agc", "kW")},
-    Mode.AVC: {
-        "reactive": ("q_avc", "kvar"),
-        "voltage": ("u_ref", "V"),
-        "power_factor": ("power_factor_ref", "1"),
-    },
-}
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,6 +89,22 @@ class PreparedRuntime:
             if item.enabled and item.mode in (
                 em.CONTROL_MODE_INR, em.CONTROL_MODE_PVR
             ) and item.target_source == cfg.ENERGY_TARGET_SOURCE_INTERNAL
+        )
+
+    def target_routes(self) -> tuple[TargetRoute, ...]:
+        return tuple(
+            TargetRoute(
+                mode=_MODES[item.mode],
+                source=_SOURCES[item.target_source],
+                target_kind=item.target_kind,
+                redis_role=(
+                    REDIS_TARGET_ROLES[_MODES[item.mode]][item.target_kind][0]
+                    if item.target_source == cfg.ENERGY_TARGET_SOURCE_REDIS
+                    else ""
+                ),
+            )
+            for item in self.dto.control_modes
+            if item.enabled
         )
 
     def new_signals(self) -> ModeSignalBank:
