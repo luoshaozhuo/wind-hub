@@ -13,6 +13,11 @@ from types import MappingProxyType
 from typing import Mapping
 
 from energy_manager.domain.services.filters import FirstOrderFilter
+from energy_manager.domain.services.power_models import (
+    PhotovoltaicPowerModel,
+    PowerModelError,
+    WindPowerCurve,
+)
 
 
 class DeviceStateError(ValueError):
@@ -178,6 +183,7 @@ class DeviceDefinition:
     q_fixed_set: float | None = None
     p_rated: float | None = None
     q_rated: float | None = None
+    power_model: WindPowerCurve | PhotovoltaicPowerModel | None = None
     priority_p_up: int = 0
     priority_p_down: int = 0
     priority_q_up: int = 0
@@ -342,6 +348,60 @@ class DeviceStateUpdater:
             signals[filtered_role] = Sample(
                 result.value, result.source_timestamp, "GOOD", sample.valid_for_s
             )
+        # 可用功率优先来自有效设备报告；理论功率单独保留。
+        observed_avail = signals.get("p_avail_rep")
+        if observed_avail is not None and observed_avail.valid_at(now):
+            if isinstance(observed_avail.value, (bool, str)) or observed_avail.value < 0:
+                diagnostics.append("INVALID_AVAILABLE_POWER_REPORT")
+            else:
+                signals["p_avail"] = observed_avail
+        model = definition.power_model
+        if model is not None:
+            try:
+                if isinstance(model, WindPowerCurve):
+                    wind = signals.get("wind_speed")
+                    if wind is None or not wind.valid_at(now) or isinstance(wind.value, (bool, str)):
+                        raise PowerModelError("wind measurement invalid")
+                    p_th = model.theoretical(float(wind.value))
+                    model_timestamp = wind.source_timestamp
+                    model_valid_for = wind.valid_for_s
+                else:
+                    irradiance = signals.get("irradiance")
+                    temperature = signals.get("module_temperature")
+                    if (
+                        irradiance is None or temperature is None
+                        or not irradiance.valid_at(now) or not temperature.valid_at(now)
+                        or isinstance(irradiance.value, (bool, str))
+                        or isinstance(temperature.value, (bool, str))
+                    ):
+                        raise PowerModelError("PV inputs invalid")
+                    p_th = model.theoretical(
+                        float(irradiance.value), float(temperature.value)
+                    )
+                    model_timestamp = min(irradiance.source_timestamp, temperature.source_timestamp)
+                    model_valid_for = min(irradiance.valid_for_s, temperature.valid_for_s)
+                signals["p_th"] = Sample(p_th, model_timestamp, "GOOD", model_valid_for)
+                if "p_avail" not in signals:
+                    gamma = signals.get("gamma_p")
+                    if isinstance(model, WindPowerCurve) and model.contains_internal_derating:
+                        estimate = p_th
+                    elif (
+                        gamma is not None and gamma.valid_at(now)
+                        and not isinstance(gamma.value, (bool, str))
+                        and 0 <= gamma.value <= 1
+                        and definition.p_rated is not None
+                    ):
+                        estimate = min(p_th, float(gamma.value) * definition.p_rated)
+                        model_timestamp = min(model_timestamp, gamma.source_timestamp)
+                        model_valid_for = min(model_valid_for, gamma.valid_for_s)
+                    else:
+                        estimate = None
+                    if estimate is not None:
+                        signals["p_avail"] = Sample(
+                            estimate, model_timestamp, "GOOD", model_valid_for
+                        )
+            except PowerModelError as exc:
+                diagnostics.append(f"UNVERIFIED_POWER_MODEL:{exc}")
         try:
             p_bounds, q_bounds = definition.capability.rectangle(
                 definition.capability_policy,
@@ -354,7 +414,7 @@ class DeviceStateUpdater:
             for role, channel, side in (
                 ("p_min_rep", "p", "lower"),
                 ("p_max_rep", "p", "upper"),
-                ("p_avail_rep", "p", "upper"),
+                ("p_avail", "p", "upper"),
                 ("q_min_rep", "q", "lower"),
                 ("q_max_rep", "q", "upper"),
             ):
@@ -374,6 +434,10 @@ class DeviceStateUpdater:
                     p_bounds = narrowed
                 else:
                     q_bounds = narrowed
+            if definition.device_type.upper() in {
+                "WIND", "WIND_TURBINE", "PV", "PHOTOVOLTAIC"
+            } and "p_avail" not in signals:
+                raise DeviceStateError("generation available power unverified")
             if definition.device_type.upper() in {"ESS", "BESS", "STORAGE"}:
                 charge = signals.get("p_ch_max")
                 discharge = signals.get("p_dis_max")
