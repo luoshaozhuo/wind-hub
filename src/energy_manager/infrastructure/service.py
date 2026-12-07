@@ -233,9 +233,14 @@ class EnergyService:
         self.record("MODE_CONTROL", f"{mode.value}:enabled={result}")
         return result
 
+    def assert_device_binding(self, device_id: str, channel: str) -> None:
+        if channel not in {"p", "q"}:
+            raise ValueError("invalid device channel")
+        if device_id not in {item.device_id for item in self._prepared.dto.device_bindings}:
+            raise KeyError("unknown configured EnergyManager device")
+
     def set_device_enabled(self, device_id: str, channel: str, enabled: bool) -> bool:
-        if device_id not in {x.device_id for x in self._prepared.dto.device_bindings}:
-            raise KeyError("unknown configured device")
+        self.assert_device_binding(device_id, channel)
         if enabled and self.state != common.RUNTIME_READY:
             raise RuntimeError("EnergyManager is not ready for control")
         result = self.inputs.set_device_enabled(device_id, channel, enabled)
