@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from energy_manager.application.services.control_cycle import AllocationCandidate
 from energy_manager.application.services.control_input import ControlInputManager
-from energy_manager.domain.services.device_state import DeviceState
+from energy_manager.domain.entities.device import DeviceState
 
 
 class JointSafetyError(ValueError):

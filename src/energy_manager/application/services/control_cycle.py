@@ -41,7 +41,7 @@ from energy_manager.domain.services.control_target import (
     pfr_target,
     pvr_target,
 )
-from energy_manager.domain.services.device_state import DeviceState
+from energy_manager.domain.entities.device import DeviceState
 from energy_manager.domain.services.pfr_target_constraints import (
     PfrBias,
     PfrRateLimiter,

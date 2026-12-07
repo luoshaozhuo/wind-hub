@@ -7,7 +7,8 @@ from datetime import UTC, datetime
 from typing import Mapping
 
 from contracts import energy_manager_pb2 as em
-from energy_manager.domain.services.device_state import DeviceState, Sample
+from energy_manager.domain.entities.device import DeviceState
+from energy_manager.domain.value_objects.device import Sample
 
 
 _QUALITY = {

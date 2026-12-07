@@ -36,9 +36,11 @@ from energy_manager.domain.services.allocation_planner import (
     SpecialCommand,
 )
 from energy_manager.application.services.device_state_updater import DeviceStateUpdater
-from energy_manager.domain.services.device_state import (
+from energy_manager.domain.entities.device import (
     DeviceDefinition,
     DeviceState,
+)
+from energy_manager.domain.value_objects.device import (
     Interval,
     Sample,
 )

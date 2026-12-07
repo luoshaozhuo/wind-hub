@@ -12,11 +12,11 @@ from typing import Mapping
 from contracts import energy_manager_config_pb2 as cfg
 from contracts import energy_manager_pb2 as em
 from energy_manager.domain.services.allocation_planner import SpecialCommand
-from energy_manager.domain.services.device_state import (
+from energy_manager.domain.entities.device import DeviceDefinition
+from energy_manager.domain.value_objects.device import (
     CapabilityKind,
     CapabilityPolicy,
     DeviceCapability,
-    DeviceDefinition,
     DispatchPolicy,
     Interval,
 )

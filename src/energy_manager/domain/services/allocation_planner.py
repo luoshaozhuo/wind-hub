@@ -7,8 +7,8 @@ import time
 from dataclasses import dataclass
 from typing import Mapping
 
-from energy_manager.domain.services.device_state import (
-    DeviceState,
+from energy_manager.domain.entities.device import DeviceState
+from energy_manager.domain.value_objects.device import (
     DispatchPolicy,
     Interval,
 )

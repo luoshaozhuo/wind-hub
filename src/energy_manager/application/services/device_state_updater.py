@@ -5,10 +5,12 @@ from __future__ import annotations
 import math
 from types import MappingProxyType
 
-from energy_manager.domain.services.device_state import (
+from energy_manager.domain.exceptions import DeviceStateError
+from energy_manager.domain.entities.device import (
     DeviceDefinition,
     DeviceState,
-    DeviceStateError,
+)
+from energy_manager.domain.value_objects.device import (
     Interval,
     Sample,
 )

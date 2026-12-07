@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from energy_manager.domain.services.device_state import Sample
+from energy_manager.domain.value_objects.device import Sample
 
 
 class RedisStateError(ValueError):

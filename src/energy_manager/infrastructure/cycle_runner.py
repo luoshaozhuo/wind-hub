@@ -24,7 +24,7 @@ from energy_manager.infrastructure.commander_client import CommandBinding, Comma
 from energy_manager.infrastructure.watch_hub import WatchHub
 from energy_manager.infrastructure.runtime_config import PreparedRuntime
 from energy_manager.infrastructure.observations import device_state_record, fill_sample
-from energy_manager.domain.services.device_state import Sample
+from energy_manager.domain.value_objects.device import Sample
 
 
 class RunnerError(ValueError):
