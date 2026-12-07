@@ -180,17 +180,25 @@ def avc_target(
 ) -> float:
     """三种 AVC 目标生成模式互斥，不混用反馈量纲。"""
     if avc_mode == "reactive":
-        if q_avc is None:
-            raise TargetError("missing reactive target")
+        if q_avc is None or any(value is not None for value in (
+            q_0, u_ref, u_filt, k_u, p_filt, power_factor_ref, q_direction
+        )):
+            raise TargetError("missing or mixed reactive target")
         result = q_avc
     elif avc_mode == "voltage":
-        if None in (q_0, u_ref, u_filt, k_u):
+        if (None in (q_0, u_ref, u_filt, k_u)
+                or any(value is not None for value in (
+                    q_avc, p_filt, power_factor_ref, q_direction
+                ))):
             raise TargetError("missing voltage-control input")
         assert q_0 is not None and u_ref is not None
         assert u_filt is not None and k_u is not None
         result = q_0 + k_u * (u_ref - u_filt)
     elif avc_mode == "power_factor":
-        if p_filt is None or power_factor_ref is None or q_direction not in (-1, 1):
+        if (p_filt is None or power_factor_ref is None or q_direction not in (-1, 1)
+                or any(value is not None for value in (
+                    q_avc, q_0, u_ref, u_filt, k_u
+                ))):
             raise TargetError("invalid power factor input")
         if not 0 < abs(power_factor_ref) <= 1:
             raise TargetError("power factor outside admissible range")
