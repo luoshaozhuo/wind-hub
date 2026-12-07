@@ -1,4 +1,4 @@
-"""Atomic constrained SQLite resource mutations with revision compare-and-swap."""
+"""Atomic constrained SQLite resource mutations with global View Hash."""
 
 from __future__ import annotations
 
@@ -10,22 +10,18 @@ from contextlib import closing
 from pathlib import Path
 
 from configuration_service.resources import _quote, _source_table
+from configuration_service.view_snapshot import global_config_hash
 from contracts import common_pb2
 from contracts import configuration_pb2 as pb
 
 _PROTECTED = frozenset(
     {
-        "meta_config_revision",
         "meta_db_version",
         "serv_configuration",
     }
 )
 _MAX_REQUEST_MUTATIONS = 128
 _MAX_REPLAY_CACHE = 1024
-
-
-class RevisionConflictError(Exception):
-    """The caller's expected revision is no longer current."""
 
 
 def _decode(value: common_pb2.ScalarValue) -> object:
@@ -283,16 +279,7 @@ class ConfigurationWriter:
             db.row_factory = sqlite3.Row
             db.execute("PRAGMA foreign_keys=ON")
             db.execute("BEGIN IMMEDIATE")
-            row = db.execute(
-                "SELECT revision FROM meta_config_revision WHERE singleton=1"
-            ).fetchone()
-            if row is None:
-                raise ValueError("configuration revision metadata not present")
-            if row["revision"] != request.expected_revision:
-                raise RevisionConflictError(
-                    f"expected revision {request.expected_revision}, actual {row['revision']}"
-                )
-            reply = pb.UpdateResourcesResponse(revision=row["revision"] + 1)
+            reply = pb.UpdateResourcesResponse()
             for mutation in request.mutations:
                 table = _source_table(mutation.key.type)
                 if table in _PROTECTED:
@@ -355,10 +342,7 @@ class ConfigurationWriter:
                 entry.key.CopyFrom(mutation.key)
             _validate_point_identity(db)
             _validate_cross_resource_contracts(db)
-            db.execute(
-                "UPDATE meta_config_revision SET revision=? WHERE singleton=1",
-                (reply.revision,),
-            )
+            reply.config_hash = global_config_hash(db)
             db.commit()
         self._replays[request.request_id] = (digest, reply.SerializeToString(deterministic=True))
         self._replays.move_to_end(request.request_id)
