@@ -43,6 +43,7 @@ class EnergyCycleRunner:
         mode_signals: ModeSignalBank, watch: WatchHub,
         commander: CommanderClient, commands: tuple[CommandBinding, ...],
         farm_id: str,
+        farm_units: Mapping[str, str] | None = None,
     ) -> None:
         if not farm_id:
             raise RunnerError("farm ID is required")
@@ -53,6 +54,7 @@ class EnergyCycleRunner:
         self._commander = commander
         self._commands = commands
         self._farm = farm_id
+        self._farm_units = dict(farm_units or {})
         self._measurements: dict[str, Sample] = {}
         self._query_lock = asyncio.Lock()
         self._send_lock = asyncio.Lock()
@@ -107,7 +109,11 @@ class EnergyCycleRunner:
             now_utc = time.time()
             now_mono = time.monotonic()
             try:
-                self._engine.tick_state(now_monotonic=now_mono, now_utc=now_utc)
+                state_revision = self._engine.tick_state(
+                    now_monotonic=now_mono, now_utc=now_utc
+                )
+                if state_revision is not None:
+                    await self._publish_farm(now_utc)
                 for channel in ("p", "q"):
                     selected = self._inputs.selected(channel, now=now_utc)
                     if selected is None:
@@ -186,6 +192,49 @@ class EnergyCycleRunner:
                 await asyncio.wait_for(self._stop.wait(), timeout=seconds)
             except TimeoutError:
                 continue
+
+    async def _publish_farm(self, now_utc: float) -> None:
+        """Publish only actual configured farm samples, preserving source quality."""
+        if not self._farm_units:
+            return
+        packet = em.FarmStatistics(
+            farm_id=self._farm,
+            config_hash=self._engine.config_hash(),
+        )
+        packet.sampled_at.FromDatetime(datetime.fromtimestamp(now_utc, UTC))
+        qualities = {
+            "GOOD": em.DATA_QUALITY_GOOD,
+            "BAD": em.DATA_QUALITY_BAD,
+            "UNCERTAIN": em.DATA_QUALITY_UNCERTAIN,
+            "NOT_COLLECTED": em.DATA_QUALITY_NOT_COLLECTED,
+        }
+        for role, sample in self._measurements.items():
+            unit = self._farm_units.get(role)
+            if unit is None or sample.quality not in qualities:
+                continue
+            item = packet.statistics.add(name=role)
+            item.sample.unit = unit
+            item.sample.quality = qualities[sample.quality]
+            item.sample.valid = sample.valid_at(now_utc)
+            item.sample.source_timestamp.FromDatetime(
+                datetime.fromtimestamp(sample.source_timestamp, UTC)
+            )
+            value = item.sample.value
+            if type(sample.value) is bool:
+                value.bool_value = sample.value
+            elif type(sample.value) is int:
+                if sample.value < 0:
+                    value.sint64_value = sample.value
+                else:
+                    value.uint64_value = sample.value
+            elif type(sample.value) is float:
+                value.double_value = sample.value
+            elif type(sample.value) is str:
+                value.string_value = sample.value
+        await self._watch.publish(
+            "energy_manager.farm_statistics",
+            packet, packet.config_hash,
+        )
 
     async def _send(self, now_utc: float, now_mono: float) -> None:
         if self._send_lock.locked() or self._commander.unresolved:
