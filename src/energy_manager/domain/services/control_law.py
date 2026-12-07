@@ -92,6 +92,7 @@ class StatefulController:
         p = self._params
         derivative = self._derivative
         integral = self._integral
+        was_saturated = False
         if self._law is Law.DIRECT:
             raw = sample.target
         elif self._law is Law.P:
@@ -110,6 +111,7 @@ class StatefulController:
             d_term = p.kd * derivative if self._law is Law.PID else 0.0
             raw = sample.feedback + p.kp * error + p.ki * proposed_integral + d_term
             bounded = _clamp(raw, p.output_lower, p.output_upper)
+            was_saturated = bounded != raw
             if p.ki > 0 and bounded != raw:
                 if p.anti_windup_policy == "clamp":
                     # 输出反算，积分修正到本轮真正可达到的控制边界。
@@ -142,7 +144,9 @@ class StatefulController:
         self._derivative = derivative
         self._last_feedback = sample.feedback
         self._last_sample_at = sample.sampled_at_s
-        return ControllerOutput(value, error, integral, derivative, value != raw)
+        return ControllerOutput(
+            value, error, integral, derivative, was_saturated or value != raw
+        )
 
 
 def _clamp(value: float, lower: float | None, upper: float | None) -> float:
