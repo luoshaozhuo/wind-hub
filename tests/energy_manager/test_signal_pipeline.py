@@ -15,7 +15,7 @@ from energy_manager.domain.services.filters import (
     SignalError,
     within_deadband,
 )
-from energy_manager.domain.services.signal_processing.pipeline import (
+from energy_manager.domain.services.signal_processing import (
     DeadbandOperator,
     LowPassOperator,
     RateLimitOperator,
