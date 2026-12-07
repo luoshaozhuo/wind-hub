@@ -67,6 +67,16 @@ def _inventory(db: sqlite3.Connection) -> dict[str, tuple[int, str]]:
     return {name: _digest_rows(db, name) for name in sorted(_schema(db, "table"))}
 
 
+def _definitions(db: sqlite3.Connection) -> dict[str, tuple[str, str | None]]:
+    """Capture every existing user-defined Schema object, including Triggers."""
+    return {
+        name: (kind, sql)
+        for kind, name, sql in db.execute(
+            "SELECT type,name,sql FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%'"
+        )
+    }
+
+
 def _design_sql(design: Path) -> tuple[str, str, set[str], set[str]]:
     source = design.read_text(encoding="utf-8")
     snippets = re.findall(r"```sql\s*\n([\s\S]*?)```", source)
@@ -112,6 +122,7 @@ def rehearse(source: Path, design: Path, output: Path | None) -> dict[str, objec
     if output is not None and (output.exists() or output.resolve() == source.resolve()):
         raise ValueError("refusing to overwrite a configuration database")
     table_sql, view_sql, required_tables, required_views = _design_sql(design)
+    source_sha256 = hashlib.sha256(source.read_bytes()).hexdigest()
     with closing(
         sqlite3.connect(f"file:{source.resolve()}?mode=ro", uri=True)
     ) as original:
@@ -129,6 +140,7 @@ def rehearse(source: Path, design: Path, output: Path | None) -> dict[str, objec
         if versions != [("1.0.0",)]:
             raise ValueError("unexpected existing SQLite Schema version")
         preserved = _inventory(original)
+        old_definitions = _definitions(original)
 
         with tempfile.TemporaryDirectory(prefix="configuration-schema-rehearsal-") as temp:
             candidate = Path(temp) / "candidate.sqlite3"
@@ -151,6 +163,12 @@ def rehearse(source: Path, design: Path, output: Path | None) -> dict[str, objec
                         raise ValueError("migrated View inventory is incomplete")
                     if _schema(target, "trigger") != old_triggers:
                         raise ValueError("existing Triggers have changed")
+                    after_definitions = _definitions(target)
+                    for name, definition in old_definitions.items():
+                        if name != "meta_config_revision" and after_definitions.get(name) != definition:
+                            raise ValueError(f"existing SQLite Schema object changed: {name}")
+                    if "ux_energy_manager_point_scope_role" not in after_definitions:
+                        raise ValueError("EnergyManager point uniqueness index is missing")
                     if target.execute("SELECT version FROM meta_db_version").fetchall() != [
                         (_SCHEMA_VERSION,)
                     ]:
@@ -179,6 +197,14 @@ def rehearse(source: Path, design: Path, output: Path | None) -> dict[str, objec
                     if created:
                         output.unlink(missing_ok=True)
                     raise
+                with closing(
+                    sqlite3.connect(f"file:{output.resolve()}?mode=ro", uri=True)
+                ) as published:
+                    _check(published)
+                    if _schema(published, "table") != required_tables:
+                        raise ValueError("published candidate has an incomplete Schema")
+            if hashlib.sha256(source.read_bytes()).hexdigest() != source_sha256:
+                raise ValueError("source seed changed during migration rehearsal")
             return {
                 "source": str(source),
                 "source_tables": len(old_tables),
