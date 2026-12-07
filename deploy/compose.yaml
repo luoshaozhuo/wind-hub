@@ -145,7 +145,10 @@ services:
       WIND_HUB_ENERGY_MANAGER_CONTROL_TOKEN: ${WIND_HUB_ENERGY_MANAGER_CONTROL_TOKEN:?}
       WIND_HUB_ENERGY_MANAGER_CONFIG_TOKEN: ${WIND_HUB_ENERGY_MANAGER_CONFIG_TOKEN:?}
       WIND_HUB_COMMANDER_ENERGY_MANAGER_TOKEN: ${WIND_HUB_COMMANDER_ENERGY_MANAGER_TOKEN:?}
+      WIND_HUB_ENERGY_MANAGER_DATA_DIR: /app/data/energy-manager
     networks: [windhub]
+    volumes:
+      - energy-manager-data:/app/data/energy-manager
     restart: unless-stopped
 
   gateway-g1:
@@ -281,3 +284,4 @@ volumes:
   commander-data:
   storage-data:
   generator-data:
+  energy-manager-data:

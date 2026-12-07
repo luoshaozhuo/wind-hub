@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import math
+import os
+from pathlib import Path
 import time
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -195,7 +197,13 @@ class EnergyService:
         )
         self._commander = CommanderClient(
             dto.service.commander_endpoint,
-            token=commander_token, timeout_s=dto.service.t_rpc_s,
+            token=commander_token,
+            timeout_s=dto.service.t_rpc_s,
+            journal_path=(
+                Path(os.environ.get(
+                    "WIND_HUB_ENERGY_MANAGER_DATA_DIR", "/app/data/energy-manager"
+                )) / "commander-pending.sqlite3"
+            ),
         )
         await self._commander.open()
         self._started = True
