@@ -19,6 +19,11 @@ from core.application.runtime_reload import (
     RestartRequiredError,
     RuntimeReloadManager,
 )
+from core.infrastructure.rpc_auth import (
+    ScopedBearerInterceptor,
+    load_role_tokens,
+    method_scopes,
+)
 from core.infrastructure.runtime_config import (
     CurrentRuntimeConfig,
     RuntimeBootstrap,
@@ -81,7 +86,17 @@ async def serve() -> None:
         close_old=close_old,
     )
     sink_service = source.config.sink.service
+    scopes = method_scopes(
+        "windhub.sink.v1.SinkService",
+        set(["ListDeliveries","GetDelivery"]),
+        set(["StartDelivery","StopDelivery"]),
+    )
+    authorizer = ScopedBearerInterceptor(
+        load_role_tokens("SINK", ("query", "control", "config")),
+        scopes,
+    )
     grpc_server = grpc.aio.server(
+        interceptors=[authorizer],
         maximum_concurrent_rpcs=_max_active_rpcs(source.config.sink.service_parameters.fields),
         options=[
             ("grpc.max_receive_message_length", 16 * 1024 * 1024),
