@@ -18,10 +18,9 @@ from commander.infrastructure.adapters.inbound.grpc.server import (
 )
 from commander.infrastructure.adapters.inbound.grpc.service import (
     CommanderCommonService,
-    CommanderConfigControl,
 )
 from commander.infrastructure.runtime_config import commander_plan
-from contracts import commander_pb2_grpc, common_pb2_grpc, service_config_control_pb2_grpc
+from contracts import commander_pb2_grpc, common_pb2_grpc
 from contracts import configuration_pb2 as config_pb
 from core.application.runtime_reload import (
     EffectiveConfiguration,
@@ -104,9 +103,6 @@ async def serve() -> None:
     commander_pb2_grpc.add_CommanderServiceServicer_to_server(CommanderRpc(boundary), server)
     common_pb2_grpc.add_CommonServiceServicer_to_server(
         CommanderCommonService(boundary, manager, bootstrap.service_id), server
-    )
-    service_config_control_pb2_grpc.add_ServiceConfigControlServicer_to_server(
-        CommanderConfigControl(boundary, manager), server
     )
     host = initial.config.commander.service.bind_host
     port = initial.config.commander.service.port

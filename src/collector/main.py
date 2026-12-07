@@ -21,7 +21,7 @@ from collector.infrastructure.adapters.inbound.grpc.service import (
 )
 from collector.infrastructure.adapters.outbound.publisher import CollectorPublisher
 from collector.infrastructure.runtime_config import collector_plan
-from contracts import collector_pb2_grpc, common_pb2_grpc, service_config_control_pb2_grpc
+from contracts import collector_pb2_grpc, common_pb2_grpc
 from contracts import configuration_pb2 as config_pb
 from core.application import ProtocolPort, ProtocolRegistry
 from core.application.runtime_reload import (
@@ -37,7 +37,6 @@ from core.infrastructure.runtime_config import (
     RuntimeBootstrap,
     get_runtime_config,
 )
-from core.infrastructure.runtime_control import ServiceRuntimeControl
 
 _LOG = logging.getLogger(__name__)
 
@@ -155,9 +154,6 @@ async def serve() -> None:
     collector_pb2_grpc.add_CollectorServiceServicer_to_server(
         CollectorRpcService(manager, acquisition, publisher),
         server,
-    )
-    service_config_control_pb2_grpc.add_ServiceConfigControlServicer_to_server(
-        ServiceRuntimeControl(manager), server
     )
     host = config.service.bind_host
     endpoint = f"[{host}]:{config.service.port}" if ":" in host else f"{host}:{config.service.port}"

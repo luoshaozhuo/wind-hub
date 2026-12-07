@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 
 import grpc
 
-from contracts import common_pb2_grpc, industrial_gateway_pb2_grpc, service_config_control_pb2_grpc
+from contracts import common_pb2_grpc, industrial_gateway_pb2_grpc
 from contracts import configuration_pb2 as config_pb
 from core.application.runtime_reload import (
     EffectiveConfiguration,
@@ -28,7 +28,6 @@ from industrial_gateway.infrastructure.adapters.inbound.grpc.data_server import 
 )
 from industrial_gateway.infrastructure.adapters.inbound.grpc.service import (
     GatewayCommonService,
-    GatewayConfigControl,
 )
 from industrial_gateway.infrastructure.config.resolution import ResolvedGateway
 from industrial_gateway.infrastructure.runtime import GatewayRuntime
@@ -105,9 +104,6 @@ async def serve() -> None:
     )
     common_pb2_grpc.add_CommonServiceServicer_to_server(
         GatewayCommonService(runtime, manager, bootstrap.service_id), server
-    )
-    service_config_control_pb2_grpc.add_ServiceConfigControlServicer_to_server(
-        GatewayConfigControl(runtime, manager), server
     )
 
     host = initial.config.gateway.service.bind_host

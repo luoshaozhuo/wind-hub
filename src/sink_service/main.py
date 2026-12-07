@@ -11,7 +11,7 @@ from typing import Any
 
 import grpc
 
-from contracts import common_pb2_grpc, service_config_control_pb2_grpc, sink_service_pb2_grpc
+from contracts import common_pb2_grpc, sink_service_pb2_grpc
 from contracts import configuration_pb2 as config_pb
 from contracts.scalar_codec import decode_scalar
 from core.application.runtime_reload import (
@@ -24,7 +24,6 @@ from core.infrastructure.runtime_config import (
     RuntimeBootstrap,
     get_runtime_config,
 )
-from core.infrastructure.runtime_control import ServiceRuntimeControl
 from sink_service.infrastructure.runtime import SinkRuntime
 from sink_service.infrastructure.service import (
     SinkCommonService,
@@ -91,9 +90,6 @@ async def serve() -> None:
     sink_service_pb2_grpc.add_SinkServiceServicer_to_server(SinkRpcService(runtime), grpc_server)
     common_pb2_grpc.add_CommonServiceServicer_to_server(
         SinkCommonService(runtime, manager, bootstrap.service_id), grpc_server
-    )
-    service_config_control_pb2_grpc.add_ServiceConfigControlServicer_to_server(
-        ServiceRuntimeControl(manager), grpc_server
     )
     endpoint = (
         f"[{sink_service.bind_host}]:{sink_service.port}"

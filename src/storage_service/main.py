@@ -12,7 +12,7 @@ from pathlib import Path
 
 import grpc
 
-from contracts import common_pb2_grpc, service_config_control_pb2_grpc, storage_service_pb2_grpc
+from contracts import common_pb2_grpc, storage_service_pb2_grpc
 from contracts import configuration_pb2 as config_pb
 from core.application.runtime_reload import (
     EffectiveConfiguration,
@@ -24,7 +24,6 @@ from core.infrastructure.runtime_config import (
     RuntimeBootstrap,
     get_runtime_config,
 )
-from core.infrastructure.runtime_control import ServiceRuntimeControl
 from storage_service.application.config import StorageConfig
 from storage_service.application.config_adapter import current_storage_config
 from storage_service.application.metrics import StorageRuntimeMetrics
@@ -219,9 +218,6 @@ async def serve() -> None:
             common_pb2_grpc.add_CommonServiceServicer_to_server(
                 StorageCommonService(bootstrap.service_id, manager, consumer, metrics),
                 server,
-            )
-            service_config_control_pb2_grpc.add_ServiceConfigControlServicer_to_server(
-                ServiceRuntimeControl(manager), server
             )
             host = config.grpc.listen_host
             endpoint = (
