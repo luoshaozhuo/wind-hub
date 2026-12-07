@@ -164,6 +164,24 @@ class ControlInputManager:
                 raise InputError("out-of-order or conflicting control input")
             self._targets[value.mode] = value
 
+    def available(self, mode: Mode, *, now: float) -> ControlInput | None:
+        """仅返回已授权、唯一来源及未过期的本模式输入。"""
+        if not math.isfinite(now):
+            raise InputError("invalid time")
+        with self._lock:
+            config = self._modes.get(mode)
+            target = self._targets.get(mode)
+            if (
+                not self._service_enabled or config is None or target is None
+                or not config.allowed or not self._mode_enabled.get(mode, False)
+                or target.source is not config.source
+                or not (target.timestamp <= now < target.expires_at)
+                or now - target.timestamp > config.target_max_age_s
+                or (mode in {Mode.PFR, Mode.INR, Mode.PVR} and not target.action_active)
+            ):
+                return None
+            return target
+
     def selected(self, channel: str, *, now: float) -> SelectedInput | None:
         if channel not in _PRIORITY or not math.isfinite(now):
             raise InputError("invalid control channel/time")
