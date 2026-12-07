@@ -1,0 +1,1332 @@
+<h1 class="title">wind-hub 跨模块测试设计</h1>
+
+<p class="subtitle">v2_20 · 20261207 · wind-hub 跨模块测试设计</p>
+
+<style>
+body {
+  font-family: "Microsoft YaHei";
+  font-size: 16px;
+  line-height: 1.75;
+  color: #24292f;
+}
+.title {
+  font-family: "Microsoft YaHei";
+  font-size: 32px;
+  line-height: 1.30;
+  font-weight: 700;
+  text-align: center;
+}
+.subtitle {
+  font-family: "Microsoft YaHei";
+  font-size: 18px;
+  line-height: 1.50;
+  font-weight: 400;
+  text-align: center;
+}
+h1 {
+  font-family: "Microsoft YaHei";
+  font-size: 28px;
+  line-height: 1.40;
+  font-weight: 700;
+}
+h2 {
+  font-family: "Microsoft YaHei";
+  font-size: 22px;
+  line-height: 1.40;
+  font-weight: 700;
+}
+h3 {
+  font-family: "Microsoft YaHei";
+  font-size: 18px;
+  line-height: 1.50;
+  font-weight: 700;
+}
+h4 {
+  font-family: "Microsoft YaHei";
+  font-size: 16px;
+  line-height: 1.50;
+  font-weight: 700;
+}
+p, li {
+  font-family: "Microsoft YaHei";
+  font-size: 16px;
+  line-height: 1.75;
+}
+.figure-caption,
+.formula-caption {
+  font-family: "Microsoft YaHei";
+  font-size: 14px;
+  line-height: 1.50;
+  font-weight: 600;
+  text-align: center;
+  margin: 0.65em 0 0.35em 0;
+}
+.table-caption {
+  font-family: "Microsoft YaHei";
+  font-size: 13px;
+  line-height: 1.40;
+  font-weight: 500;
+  text-align: center;
+  margin: 0.65em 0 0.35em 0;
+}
+.mermaid,
+.mermaid text,
+.mermaid .label {
+  font-family: "Microsoft YaHei" !important;
+  font-size: 14px !important;
+  line-height: 1.20;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: "Microsoft YaHei";
+  font-size: 13px;
+  line-height: 1.45;
+}
+table th,
+table th p,
+table th li {
+  font-family: "Microsoft YaHei";
+  font-size: 13px;
+  line-height: 1.40;
+  font-weight: 600;
+}
+table td,
+table td p,
+table td li,
+table td strong,
+table td b {
+  font-family: "Microsoft YaHei";
+  font-size: 13px;
+  line-height: 1.45;
+  font-weight: 400;
+}
+table th,
+table td {
+  padding: 0.40em 0.60em;
+  vertical-align: top;
+}
+code, pre {
+  font-family: "Cascadia Code";
+  font-size: 14px;
+  line-height: 1.50;
+}
+p code, li code, td code {
+  color: #24292f;
+  background: #f3f4f6;
+  padding: 0.08em 0.28em;
+  border-radius: 3px;
+}
+pre {
+  color: #c9d1d9;
+  background: #0d1117;
+  padding: 1em;
+  border-radius: 6px;
+  overflow-x: auto;
+}
+pre code {
+  color: inherit;
+  background: transparent;
+  padding: 0;
+}
+.hljs-comment, .hljs-quote,
+.token.comment, .token.prolog, .token.doctype, .token.cdata {
+  color: #8b949e;
+  font-style: italic;
+}
+.hljs-keyword, .hljs-selector-tag, .hljs-literal,
+.token.keyword, .token.boolean { color: #ff7b72; }
+.hljs-string, .hljs-doctag, .hljs-regexp,
+.token.string, .token.char, .token.regex { color: #a5d6ff; }
+.hljs-number, .token.number { color: #79c0ff; }
+.hljs-title, .hljs-function, .token.function { color: #d2a8ff; }
+.hljs-title.class_, .hljs-type, .hljs-built_in,
+.token.class-name, .token.builtin { color: #ffa657; }
+.hljs-variable, .hljs-attr, .hljs-property,
+.token.variable, .token.property, .token.attr-name { color: #7ee787; }
+.hljs-operator, .hljs-punctuation,
+.token.operator, .token.punctuation { color: #c9d1d9; }
+</style>
+
+---
+
+
+**文档定位：** 本文件是 wind-hub **唯一全链路联合测试设计**，同时覆盖 Data Generator、Gateway、Collector、NATS/JetStream、Sink、Redis、Kafka、Storage、TDengine 和第三方 DCEMS 的真实数据与控制闭环。
+
+**核心测试方式**：使用一次可关联的源激励，真实穿越共享采集链后同时验证三个数据末端，并分别验证 DCEMS、EnergyManager 两种控制方案：① Gateway1 工业协议接口 → DCEMS；② Sink → Redis；③ Sink → Kafka → Storage → TDengine。DCEMS 的控制再通过 Gateway/Commander/Data Generator 执行并反馈到 DCEMS，形成完整闭环。不能将三条独立注入的局部实验拼接成一次全链路 PASS。
+
+本文件定义全链路联合测试场景、观测边界和通过条件。执行以当轮真实源码 SHA、镜像摘要、SQLite 当前配置、Docker 网络/容器、合法 DCEMS 镜像及许可为依据；各场景执行与验证采用与被测业务实现相互独立的观测工具和参考数据。第三方 Vendor 源码与发布镜像不可修改。
+
+
+
+**全链路真实容器门禁（强制）：**所有参与跨模块与完整 E2E 的 wind-hub 进程（Configuration、DG、G1/G2、Collector、Sink、Storage、Commander、EnergyManager、CLI）均由真实 OCI 镜像启动；NATS/JetStream、Kafka、Redis、TDengine 必须启动其真实第三方服务容器；涉及 DCEMS 的场景必须启动未修改的真实 DCEMS Server 及必要依赖容器，具备合法许可证和真实工业协议接口。测试观察者可以使用独立协议/数据库客户端读取、抓包及对账，但不得作为任何被测业务服务或最终业务消费者的替身。完整链路禁止 Mock/Fake/Stub、内存替身、伪 Server、直接写中间件/终端旁路、替代 DCEMS 算法或模拟控制结果；分段跨模块测试同样禁止以测试替身替换任何参与的实际模块及第三方服务。Unit Test 使用替身的结果不得计入跨模块或 E2E PASS。缺少真实镜像、许可、依赖、配置、工业网络或可观测终端时必须如实 BLOCKED/NOT_RUN，保留验收分母。
+
+## 目录
+
+- 1. 全链路测试范围与强制要求
+  - 1.1. 三个强制末端
+  - 1.2. 全链路统一测试约束
+    - 1.2.1. EnergyManager 控制闭环的独立强制验收
+  - 1.3. 统一验收分层
+  - 1.4. 强制真实容器门禁
+  - 1.5. 系统级测试原始需求与异常门禁
+- 2. 联合测试用例与业务场景
+  - 2.1. Level 0 系统上下文图
+  - 2.2. 完整业务用例及场景
+    - 2.2.1. XMOD-UC-001 G2→Collector→NATS→Sink
+    - 2.2.2. XMOD-UC-002 Configuration→业务服务显式 Reload
+    - 2.2.3. XMOD-UC-003 Sink→Kafka→Storage→TDengine
+    - 2.2.4. XMOD-UC-004 G1→Commander→G2→DG
+    - 2.2.5. E2E-UC-001 DG 同源 DCEMS/Redis/TDengine 三出口
+    - 2.2.6. E2E-UC-002 DCEMS AGC/AVC/PFR 控制与反馈
+    - 2.2.7. E2E-UC-003 真实容器安装与 CLI/Compose 等价
+    - 2.2.8. E2E-UC-004 全链共同负载能力测量
+    - 2.2.9. E2E-UC-005 全链故障与长稳
+    - 2.2.10. E2E-UC-006 EnergyManager 真实控制闭环
+    - 2.2.11. E2E-UC-007 双控制路径授权与隔离
+  - 2.3. EnergyManager与DCEMS场景追溯
+- 3. 数据与控制闭环
+  - 3.1. 三个出口的统一数据流
+  - 3.2. 反向控制路径
+  - 3.3. EnergyManager 控制闭环与真实边界
+- 4. 跨模块协作测试
+  - 4.1. 跨模块分段测试矩阵
+- 5. 测试执行与证据工程
+  - 5.1. 测试执行与职责
+  - 5.2. 测试实现与数据映射
+  - 5.3. 独立证据采集
+- 6. 真实容器环境与启动
+  - 6.1. 运行资源
+  - 6.2. 网络与隔离
+  - 6.3. 生命周期与状态验收
+  - 6.4. 资源启动及独立验收责任
+- 7. 接口契约互操作验收
+  - 7.1. Common与专用接口互操作
+  - 7.2. CLI与Configuration接口测试
+- 8. 专项测试与测量方法
+  - 8.1. 独立真值
+  - 8.2. 三出口统一对账
+  - 8.3. 独立观察与反例测试
+  - 8.4. 基于实测的容量与可靠性基线
+  - 8.5. 原验收场景与测试 ID
+  - 8.6. 既有 E2E 专项测试补充追溯
+  - 8.7. 测试设计与实现映射证据
+  - 8.8. 多采样率及可靠性组合
+  - 8.9. DCEMS 功能级验收矩阵与故障验证
+  - 8.10. EnergyManager 故障与性能量化
+- 9. 测试配置与环境基线
+  - 9.1. 配置单一权威与生效语义
+  - 9.2. 运行前锁定的真实配置
+- 10. 测试用例与准入裁决
+  - 10.1. 数据全链路场景
+  - 10.2. 用例测试与验收
+    - 10.2.1. XMOD-TC-001-01 G2→Collector→NATS→Sink
+    - 10.2.2. XMOD-TC-002-01 Configuration→业务服务显式 Reload
+    - 10.2.3. XMOD-TC-003-01 Sink→Kafka→Storage→TDengine
+    - 10.2.4. XMOD-TC-004-01 G1→Commander→G2→DG
+    - 10.2.5. E2E-TC-001-01 DG 同源 DCEMS/Redis/TDengine 三出口
+    - 10.2.6. E2E-TC-002-01 DCEMS AGC/AVC/PFR 控制与反馈
+    - 10.2.7. E2E-TC-003-01 真实容器安装与 CLI/Compose 等价
+    - 10.2.8. E2E-TC-004-01 全链共同负载能力测量
+    - 10.2.9. E2E-TC-005-01 全链故障与长稳
+    - 10.2.10. E2E-TC-006-01 EnergyManager 真实控制闭环
+    - 10.2.11. E2E-TC-007-01 双控制路径授权与隔离
+  - 10.3. DCEMS 控制闭环测试矩阵
+  - 10.4. Storage 专项全链路验证
+  - 10.5. Redis 专项全链路验证
+  - 10.6. 完整链路验收边界及阻断处理
+  - 10.7. Storage 真实落地专项矩阵
+  - 10.8. DCEMS 工业协议接口与模型能力验收
+  - 10.9. EnergyManager 真实控制全链路专项验收
+  - 10.10. 证据分母与状态
+  - 10.11. 全链路及生产准入条件
+    - 10.11.1. EnergyManager 验收裁决与完整性
+    - 10.11.2. 全套生产代码准入最终裁决
+  - 10.12. 系统级需求—用例—场景—测试双向追溯
+
+# 1. 全链路测试范围与强制要求
+
+**跨模块配置一致性验收。** Configuration 在同一 SQLite 读事务中对全部正式业务 View 规范化计算唯一全局 `config_hash`。测试必须验证：不同 Service 在同一配置快照下取得相同 Hash；任意正式业务 View 数据变化导致全局 Hash 正确变化；整库 Restore 后新 Hash 与 View 内容一致；配置加载失败/需重启时模块保留原活动 Hash；显式 Reload 成功后模块上报新 Hash；CLI `config status` 的 SYNCED/OUTDATED/UNKNOWN 判定正确；跨无关业务 View 的变更也按全局 Hash 判定 OUTDATED。仅数据库 Schema 版本 `meta_db_version.version` 承担结构兼容性，禁止使用 `meta_config_revision`、配置 CAS 及模块专属 Hash。配置更新不自动 Reload。需检查旧契约 `config_revision` 字段迁移、Proto 保留字段号与原有业务级 expected_revision 的区分。
+
+## 1.1 三个强制末端
+
+<p class="table-caption">表 1-1 三个强制末端</p>
+
+| 末端 | 必须贯通的整条实际链路 | 最终证明 |
+|---|---|---|
+| FL-DCEMS | Data Generator → 源 Gateway Task → Collector → NATS → Sink → Gateway1 → **DCEMS** | DCEMS 真实工业协议消费、实际设备/场站值与源真值一致；控制场景返回 DG 物理反馈 |
+| FL-REDIS | Data Generator → 源 Gateway Task → Collector → NATS → Sink → **Redis** | Redis 独立客户端读回正确设备/点、值、时间与覆盖规则 |
+| FL-TD | Data Generator → 源 Gateway Task → Collector → NATS/JetStream → Sink → Kafka → Storage → **TDengine** | TDengine 独立 SQL + Storage 正式查询读回物理持久化数据，含等级、质量、时间、身份和可靠确认 |
+
+这三项不是三个只测尾端的局部 Integration 测试，**都必须包含同一个真实源以及完整公共上游**。三条数据末端均按当前 Compose 的业务服务选择集纳入统一 E2E 验收，不能用 DCEMS 实测结果代替 Redis/TDengine，也不能用 Kafka ACK 代替最终 TDengine 持久化。
+
+## 1.2 全链路统一测试约束
+
+1. 不使用测试程序直接写 Redis、Kafka、TDengine 或 Gateway1 的最终值来冒充全链路；正常测试激励仅作用于 DG 模型或真实外部源。
+2. 每轮设置唯一 run_id、设备/测点集合、时间窗口和可辨认的阶跃/波形。保存源记录、实际 Collector 样本、Sink 转发和三个末端独立读回，保证每条 PASS 可以回溯到**同一次源激励**。
+3. DCEMS 控制必须由其真实 Server/算法产生，再经真实工业协议写入，不能由测试客户端替代。Gateway 受理/协议 ACK 不等于模型最终执行。
+4. 采用同一个 Configuration SQLite 当前配置；不再使用 YAML 版本闭包、Publish、Candidate、Bundle、配置广播和本地 Snapshot。独立启动 Configuration，CLI 不能启停/Reload Configuration。
+5. 所有 wind-hub 服务在 Docker 容器中，业务服务仅以 SERVICE_ID 和 CONFIGURATION_ENDPOINT 冷启动。测试同时验证手动 Docker/Compose 和 CLI 部署等价性，CLI --all 排除 Configuration。
+6. DCEMS 原始源码和镜像不可变；需要合法授权和隔离数据库。缺镜像/许可/真实功能时明确 BLOCKED，不能修改 Vendor 让测试“通过”。
+7. 三末端必须分别有完整源到末端证据及报告；若任一必测出口未通过，**FULL_CHAIN_PASS=NO**。
+
+### 1.2.1 EnergyManager 控制闭环的独立强制验收
+
+**强制执行边界：**EnergyManager 必须从统一 OCI 发行镜像真实启动，Common 九项 RPC 与两项专用 Unary 接口均须由其真实服务注册并通过授权校验。任何服务、协议适配、运行环境或真实对端不具备时，对相应完整闭环标记 BLOCKED/NOT_RUN，不得用测试替身降低必测范围。
+
+在三个原有**数据末端**之外，新增 `FL-EM-CTRL` 控制闭环：Data Generator → G2 → Collector → NATS → Sink → Redis → EnergyManager → Commander → Gateway G2 → Data Generator/设备反馈。该链路不取代原有 FL-DCEMS、FL-REDIS、FL-TD，也不能以仅验证 EnergyManager 算法输出代替真实执行结果。EnergyManager、DCEMS 可以分别发起控制需求，所有设备写入均受 Commander 权限、幂等、Fencing 和未知状态约束。
+
+<p class="table-caption">表 1-2 EnergyManager 控制闭环的独立强制验收（强制分支、前置数据与业务目标）</p>
+
+| 强制分支 | 前置数据与业务目标 | 验收权威 |
+|---|---|---|
+| FL-EM-CTRL | Redis 的实际设备状态、Config 有效闭包、AGC/AVC/PFR/INR/PVR 合法目标 | EnergyManager 逐轮数据、Commander 逐条请求结果、G2/DG 模型或设备的独立测量反馈 |
+| FL-EM-COEXIST | EnergyManager 与 DCEMS 控制通路同时存在 | 两路控制请求的设备级权限、冲突仲裁、状态与审计，不允许绕过 Commander |
+
+不支持相关模式或真实外部输入时，应根据冻结能力/配置记录 NOT_APPLICABLE 或 BLOCKED，不得用 Mock 调用虚构通过。
+
+## 1.3 统一验收分层
+
+分段 Integration 只用于定位故障和准入，不能单独使全链路通过。E2E 以三条共享源的真实数据出口、DCEMS 反向控制闭环以及 EnergyManager 独立控制闭环为准；两套控制系统在正式授权边界下分别验收，控制权冲突用例不得越权写设备。可靠性、容量、故障恢复也必须在全链路持续运行时执行，不能只跑孤立模块基准。
+
+## 1.4 强制真实容器门禁
+
+正式完整链路用例采用 `NO_MOCK_FULL_CHAIN` 门禁：真实 DG→G2→Collector→NATS/JetStream→Sink 产生同源刺激；Sink 同时写入 Redis、经 G1 Modbus 到 DCEMS、经 Kafka/Storage 到 TDengine；DCEMS 真实 Vendor 控制经 G1→Commander→G2 到 DG；EnergyManager 读取同一真实采集链到 Redis 的状态，生成独立逐机 P/Q 经 Commander→G2 到 DG。两套控制闭环分别验证 DG 物理变化重新通过公共采集链和三个出口读回。进程/容器清单、镜像摘要、工业网络抓包、源 run_id/sequence 与末端读回缺失时一律不能判 PASS。Mock/Fake/Stub、直接注入 Redis/Kafka/Modbus、模拟 Vendor 控制均不可替代其中任一环节。
+
+分段跨模块测试同样禁止以Mock、Fake、Stub、测试内存Broker或伪Vendor Server替换任何必经被测服务；Unit Test替身证据不得计入Cross-module/E2E PASS。
+
+
+## 1.5 系统级测试原始需求与异常门禁
+
+<p class="table-caption">表 1-3 系统级原始需求索引</p>
+
+| 需求 ID | 目标 | 输入与运行前置 | 输出、异常与恢复的独立验收 |
+|---|---|---|---|---|
+| XMOD-UR-01 | 全部参与链路必须真实启动 | 实际 wind-hub 业务镜像及 NATS/Redis/Kafka/TDengine 与 DCEMS Vendor Server/依赖容器、授权和工业网络 | 全部参与容器镜像ID/进程与依赖READY、独立真实观测；缺失任何必经组件 BLOCKED，不允许Mock/Fake/Stub、Lite Broker、旁路写入 |
+| XMOD-UR-02 | 同源三数据出口对账 | 同一DG run_id、设备/点、采样时标和Golden Data | DCEMS真实工业消费、Redis独立读回、Kafka→Storage→TDengine独立SQL与正式查询一致；任一出口缺失FULL_CHAIN_PASS=NO |
+| XMOD-UR-03 | 真实 DCEMS 工业控制闭环 | 合法 Vendor Server 算法/操作、G1工业协议、Commander与G2设备模型 | 真实控制发令、授权、I/O执行及DG物理反馈重新采集；协议ACK或客户端代替发令不得PASS |
+| XMOD-UR-04 | EnergyManager控制闭环 | 采集链→Redis真实状态、有效控制目标及正式授权 | 周期、逐机P/Q、Commander状态、G2/DG物理反馈及下一次采样可关联；UNKNOWN不可盲重发 |
+| XMOD-UR-05 | DCEMS与EnergyManager控制权隔离 | 两个真实控制系统及Commander正式设备权限/Fencing | 无权或旧请求拒绝且设备无副作用；未定义同时授权时不得两主站写同设备 |
+| XMOD-UR-06 | 配置与部署生效一致性 | 唯一Configuration数据库/全局View Hash、CLI、Docker Compose与各业务服务 | 容器真实READY与活动Hash可核；Restore不自动Reload，合法显式Reload原子生效；Configuration独立于CLI生命周期 |
+| XMOD-UR-07 | 故障恢复与可靠交付 | 运行中真实网关、消息、数据库、配置和控制依赖的故障注入 | 不伪新、不静默丢可靠消息、不越权控制；恢复后在新采样窗口独立核对三出口、控制及持久化 |
+| XMOD-UR-08 | 真实共同负载能力测量 | 正式批准设备/点/频率工况、真实全链资源/统计窗口 | 测吞吐、P50/P95/P99、CPU/RSS、积压、错误与安全约束，实测上限及不确定性；不预设无依据的性能达标 |
+| XMOD-UR-09 | 公共及专属RPC真服务互操作 | 全部适用 Common 九项、Configuration和模块专属接口、真实授权请求 | 真实Descriptor及业务输出、Watch首帧/推送/Gap/取消、错误/超时与配置Hash一致；缺接口NOT_IMPLEMENTED并阻断相关E2E |
+
+上述每项需求均要求真实容器、真实通信及独立测量证据；异常阻断项修复后，应以新的真实刺激和完整链路重新验证恢复，不得通过测试替身转成 PASS。
+
+# 2. 联合测试用例与业务场景
+
+## 2.1 Level 0 系统上下文图
+
+本测试系统以全部必经真实业务服务与第三方容器为被测对象，仅对Data Generator模型或授权外部源注入真实激励，使用独立协议客户端和数据库客户端采集最终证据，不承担任何被测模块业务职责。
+
+```mermaid
+%%{init: {"flowchart": {"useMaxWidth": true}}}%%
+flowchart TD
+  OP["独立测试执行者"] -->|"真实启动、激励、故障注入"| SYS["0 跨模块联合测试"]
+  IN["真实OCI镜像、配置及许可"] --> SYS
+  SYS -->|"实际Docker/Compose容器"| RUN["wind-hub/中间件/DCEMS"]
+  SYS -->|"独立观测"| OUT["DCEMS、Redis、TDengine与设备反馈"]
+  SYS -->|"可复核结果"| REPORT["验收报告"]
+```
+
+<p class="figure-caption">图 2-1 跨模块测试系统Level 0上下文图</p>
+
+## 2.2 完整业务用例及场景
+
+<p class="table-caption">表 2-1 正式UC/SC/TC索引</p>
+
+| UC | 目标 | 系统级 UR | SC | TC |
+|---|---|---|---|
+| XMOD-UC-001 | G2→Collector→NATS→Sink | XMOD-UR-01、XMOD-UR-02 | XMOD-SC-001 | XMOD-TC-001-01 |
+| XMOD-UC-002 | Configuration→业务服务显式 Reload | XMOD-UR-01、XMOD-UR-06、XMOD-UR-09 | XMOD-SC-002 | XMOD-TC-002-01 |
+| XMOD-UC-003 | Sink→Kafka→Storage→TDengine | XMOD-UR-01、XMOD-UR-02、XMOD-UR-07 | XMOD-SC-003 | XMOD-TC-003-01 |
+| XMOD-UC-004 | G1→Commander→G2→DG | XMOD-UR-01、XMOD-UR-03 | XMOD-SC-004 | XMOD-TC-004-01 |
+| E2E-UC-001 | DG 同源 DCEMS/Redis/TDengine 三出口 | XMOD-UR-01、XMOD-UR-02 | E2E-SC-001 | E2E-TC-001-01 |
+| E2E-UC-002 | DCEMS AGC/AVC/PFR 控制与反馈 | XMOD-UR-01、XMOD-UR-03 | E2E-SC-002 | E2E-TC-002-01 |
+| E2E-UC-003 | 真实容器安装与 CLI/Compose 等价 | XMOD-UR-01、XMOD-UR-06、XMOD-UR-09 | E2E-SC-003 | E2E-TC-003-01 |
+| E2E-UC-004 | 全链共同负载能力测量 | XMOD-UR-01、XMOD-UR-08 | E2E-SC-004 | E2E-TC-004-01 |
+| E2E-UC-005 | 全链故障与长稳 | XMOD-UR-01、XMOD-UR-07 | E2E-SC-005 | E2E-TC-005-01 |
+| E2E-UC-006 | EnergyManager 真实控制闭环 | XMOD-UR-01、XMOD-UR-04、XMOD-UR-09 | E2E-SC-006 | E2E-TC-006-01 |
+| E2E-UC-007 | 双控制路径授权与隔离 | XMOD-UR-01、XMOD-UR-05 | E2E-SC-007 | E2E-TC-007-01 |
+
+### 2.2.1 XMOD-UC-001 G2→Collector→NATS→Sink
+
+<p class="table-caption">表 2-2 XMOD-UC-001 完整业务用例</p>
+
+| 字段 | 设计要求与验收 |
+|---|---|
+| 用例、场景、测试 | XMOD-UC-001；XMOD-SC-001（XMOD-SC-001-N 正常、XMOD-SC-001-E 异常、XMOD-SC-001-R 恢复）；XMOD-TC-001-01 |
+| 对应系统需求 | XMOD-UR-01、XMOD-UR-02 |
+| 参与者和触发 | 独立测试执行者，在隔离Docker环境按授权计划实际启动、激励、故障注入 |
+| 前置条件和输入 | 固定 G2 场景/已启用双通道；真实 G2、Collector、NATS、Sink，所有必经组件真实启动并经健康/业务检查 |
+| 正常业务流程 | DG 发采样事件，经 G2/Collector 到 Sink |
+| 异常及恢复 | 失联、不合法质量不得编造 GOOD/丢失可靠 ACK；故障解除后经完整源到末端重复激励/读回，不得以替身或旁路补齐 |
+| 输出和验收 | 设备/质量/时间/批次身份一致 |
+| 测试环境/映射证据 | cross_module/functional；MISSING（候选实现未核验）；nodeid及PASS只以真实收集和实际执行的独立证据为准 |
+
+
+### 2.2.2 XMOD-UC-002 Configuration→业务服务显式 Reload
+
+<p class="table-caption">表 2-3 XMOD-UC-002 完整业务用例</p>
+
+| 字段 | 设计要求与验收 |
+|---|---|
+| 用例、场景、测试 | XMOD-UC-002；XMOD-SC-002（XMOD-SC-002-N 正常、XMOD-SC-002-E 异常、XMOD-SC-002-R 恢复）；XMOD-TC-002-01 |
+| 对应系统需求 | XMOD-UR-01、XMOD-UR-06、XMOD-UR-09 |
+| 参与者和触发 | 独立测试执行者，在隔离Docker环境按授权计划实际启动、激励、故障注入 |
+| 前置条件和输入 | 整库合法恢复、相同/变化全局 View Hash、无关服务 View 变化、非法文件；Configuration + 业务服务，所有必经组件真实启动并经健康/业务检查 |
+| 正常业务流程 | RestoreDatabase 后显式调用业务 ReloadConfig，查询 GetConfig |
+| 异常及恢复 | 不自动 Reload，失败不可半生效；Hash 不可读取时 UNKNOWN；故障解除后经完整源到末端重复激励/读回，不得以替身或旁路补齐 |
+| 输出和验收 | Configuration 全局 Hash 和模块实际生效全局 Hash 可独立读取；SYNCED/OUTDATED/UNKNOWN 可复验 |
+| 测试环境/映射证据 | cross_module/functional；MISSING（候选实现未核验）；nodeid及PASS只以真实收集和实际执行的独立证据为准 |
+
+
+### 2.2.3 XMOD-UC-003 Sink→Kafka→Storage→TDengine
+
+<p class="table-caption">表 2-4 XMOD-UC-003 完整业务用例</p>
+
+| 字段 | 设计要求与验收 |
+|---|---|
+| 用例、场景、测试 | XMOD-UC-003；XMOD-SC-003（XMOD-SC-003-N 正常、XMOD-SC-003-E 异常、XMOD-SC-003-R 恢复）；XMOD-TC-003-01 |
+| 对应系统需求 | XMOD-UR-01、XMOD-UR-02、XMOD-UR-07 |
+| 参与者和触发 | 独立测试执行者，在隔离Docker环境按授权计划实际启动、激励、故障注入 |
+| 前置条件和输入 | 可靠消息、混合设备、数据库故障；真实 Kafka、TDengine、Sink、Storage，所有必经组件真实启动并经健康/业务检查 |
+| 正常业务流程 | 交付可靠消息并注入消费和持久化故障 |
+| 异常及恢复 | 持久化前不可 ACK，失效 pin 不得错误重放；故障解除后经完整源到末端重复激励/读回，不得以替身或旁路补齐 |
+| 输出和验收 | Kafka ACK/offset 与物理行完整性关联 |
+| 测试环境/映射证据 | cross_module/reliability；MISSING（候选实现未核验）；nodeid及PASS只以真实收集和实际执行的独立证据为准 |
+
+
+### 2.2.4 XMOD-UC-004 G1→Commander→G2→DG
+
+<p class="table-caption">表 2-5 XMOD-UC-004 完整业务用例</p>
+
+| 字段 | 设计要求与验收 |
+|---|---|
+| 用例、场景、测试 | XMOD-UC-004；XMOD-SC-004（XMOD-SC-004-N 正常、XMOD-SC-004-E 异常、XMOD-SC-004-R 恢复）；XMOD-TC-004-01 |
+| 对应系统需求 | XMOD-UR-01、XMOD-UR-03 |
+| 参与者和触发 | 独立测试执行者，在隔离Docker环境按授权计划实际启动、激励、故障注入 |
+| 前置条件和输入 | 有效控制、旧 Fencing、错误设备身份；真实 G1、Commander、G2、DG，所有必经组件真实启动并经健康/业务检查 |
+| 正常业务流程 | 写入 G1 控制，经 Commander 追踪 G2 到 DG |
+| 异常及恢复 | 旧授权/错设备不能执行；仅 ACK 不可成功；故障解除后经完整源到末端重复激励/读回，不得以替身或旁路补齐 |
+| 输出和验收 | 请求状态与物理模型反馈一致 |
+| 测试环境/映射证据 | cross_module/functional；MISSING（候选实现未核验）；nodeid及PASS只以真实收集和实际执行的独立证据为准 |
+
+
+### 2.2.5 E2E-UC-001 DG 同源 DCEMS/Redis/TDengine 三出口
+
+<p class="table-caption">表 2-6 E2E-UC-001 完整业务用例</p>
+
+| 字段 | 设计要求与验收 |
+|---|---|
+| 用例、场景、测试 | E2E-UC-001；E2E-SC-001（E2E-SC-001-N 正常、E2E-SC-001-E 异常、E2E-SC-001-R 恢复）；E2E-TC-001-01 |
+| 对应系统需求 | XMOD-UR-01、XMOD-UR-02 |
+| 参与者和触发 | 独立测试执行者，在隔离Docker环境按授权计划实际启动、激励、故障注入 |
+| 前置条件和输入 | 真实单源 run_id 与全部启用出口；全链 Compose、真实 Vendor 许可，所有必经组件真实启动并经健康/业务检查 |
+| 正常业务流程 | 同源刺激并独立从三个末端读回 |
+| 异常及恢复 | 任何末端不新鲜/断链/旁路不计 PASS；故障解除后经完整源到末端重复激励/读回，不得以替身或旁路补齐 |
+| 输出和验收 | 数据身份、值、质量、因果可独立对账 |
+| 测试环境/映射证据 | e2e/functional；test_scenario_matrix.py；MISSING（nodeid 未验证）；nodeid及PASS只以真实收集和实际执行的独立证据为准 |
+
+
+### 2.2.6 E2E-UC-002 DCEMS AGC/AVC/PFR 控制与反馈
+
+<p class="table-caption">表 2-7 E2E-UC-002 完整业务用例</p>
+
+| 字段 | 设计要求与验收 |
+|---|---|
+| 用例、场景、测试 | E2E-UC-002；E2E-SC-002（E2E-SC-002-N 正常、E2E-SC-002-E 异常、E2E-SC-002-R 恢复）；E2E-TC-002-01 |
+| 对应系统需求 | XMOD-UR-01、XMOD-UR-03 |
+| 参与者和触发 | 独立测试执行者，在隔离Docker环境按授权计划实际启动、激励、故障注入 |
+| 前置条件和输入 | 真实 Vendor 算法与可控制物理源；合法 Vendor、G1/G2、Commander、DG，所有必经组件真实启动并经健康/业务检查 |
+| 正常业务流程 | Vendor 产生控制→G1→Commander→G2→DG |
+| 异常及恢复 | 未授权/无物理反馈不能伪造控制闭环；故障解除后经完整源到末端重复激励/读回，不得以替身或旁路补齐 |
+| 输出和验收 | 执行状态、目标量与后续物理真值一致 |
+| 测试环境/映射证据 | e2e/functional；test_control_matrix.py；MISSING（nodeid 未验证）；nodeid及PASS只以真实收集和实际执行的独立证据为准 |
+
+
+### 2.2.7 E2E-UC-003 真实容器安装与 CLI/Compose 等价
+
+<p class="table-caption">表 2-8 E2E-UC-003 完整业务用例</p>
+
+| 字段 | 设计要求与验收 |
+|---|---|
+| 用例、场景、测试 | E2E-UC-003；E2E-SC-003（E2E-SC-003-N 正常、E2E-SC-003-E 异常、E2E-SC-003-R 恢复）；E2E-TC-003-01 |
+| 对应系统需求 | XMOD-UR-01、XMOD-UR-06、XMOD-UR-09 |
+| 参与者和触发 | 独立测试执行者，在隔离Docker环境按授权计划实际启动、激励、故障注入 |
+| 前置条件和输入 | 独立 Configuration、镜像 digest、真实网络；真实 Docker/隔离 Project、工业网络，所有必经组件真实启动并经健康/业务检查 |
+| 正常业务流程 | 先后执行手动 Compose 和 CLI 部署 |
+| 异常及恢复 | 不能误启停 Vendor/Configuration 或删除外部资源；故障解除后经完整源到末端重复激励/读回，不得以替身或旁路补齐 |
+| 输出和验收 | 同样容器集、hash 与最终出口读回 |
+| 测试环境/映射证据 | e2e/functional；test_deployment_modes.py；MISSING（nodeid 未验证）；nodeid及PASS只以真实收集和实际执行的独立证据为准 |
+
+
+### 2.2.8 E2E-UC-004 全链共同负载能力测量
+
+<p class="table-caption">表 2-9 E2E-UC-004 完整业务用例</p>
+
+| 字段 | 设计要求与验收 |
+|---|---|
+| 用例、场景、测试 | E2E-UC-004；E2E-SC-004（E2E-SC-004-N 正常、E2E-SC-004-E 异常、E2E-SC-004-R 恢复）；E2E-TC-004-01 |
+| 对应系统需求 | XMOD-UR-01、XMOD-UR-08 |
+| 参与者和触发 | 独立测试执行者，在隔离Docker环境按授权计划实际启动、激励、故障注入 |
+| 前置条件和输入 | 30/100/300 台、500 点、10 Hz；全链真实三出口与容量监测，所有必经组件真实启动并经健康/业务检查 |
+| 正常业务流程 | 固定实测工况持续采样并观察全部出口 |
+| 异常及恢复 | 超载不能伪造能力达标或丢失已受理可靠消息；故障解除后经完整源到末端重复激励/读回，不得以替身或旁路补齐 |
+| 输出和验收 | 吞吐/时延/CPU/RSS/积压能力曲线和数据对账 |
+| 测试环境/映射证据 | e2e/performance；test_capacity.py；MISSING（nodeid 未验证）；nodeid及PASS只以真实收集和实际执行的独立证据为准 |
+
+
+### 2.2.9 E2E-UC-005 全链故障与长稳
+
+<p class="table-caption">表 2-10 E2E-UC-005 完整业务用例</p>
+
+| 字段 | 设计要求与验收 |
+|---|---|
+| 用例、场景、测试 | E2E-UC-005；E2E-SC-005（E2E-SC-005-N 正常、E2E-SC-005-E 异常、E2E-SC-005-R 恢复）；E2E-TC-005-01 |
+| 对应系统需求 | XMOD-UR-01、XMOD-UR-07 |
+| 参与者和触发 | 独立测试执行者，在隔离Docker环境按授权计划实际启动、激励、故障注入 |
+| 前置条件和输入 | 网络、进程和中间件故障与持续采样；真实隔离 Stack、故障注入许可，所有必经组件真实启动并经健康/业务检查 |
+| 正常业务流程 | 逐项注入故障并进行连续长稳观测 |
+| 异常及恢复 | 错控制、旧值伪新、可靠消息静默丢失必须 FAIL；故障解除后经完整源到末端重复激励/读回，不得以替身或旁路补齐 |
+| 输出和验收 | 故障/恢复时序、三出口新鲜度、完整性和资源轨迹 |
+| 测试环境/映射证据 | e2e/reliability；test_soak.py、test_full_chain_fault.py；MISSING（nodeid 未验证）；nodeid及PASS只以真实收集和实际执行的独立证据为准 |
+
+
+### 2.2.10 E2E-UC-006 EnergyManager 真实控制闭环
+
+<p class="table-caption">表 2-11 E2E-UC-006 完整业务用例</p>
+
+| 字段 | 设计要求与验收 |
+|---|---|
+| 用例、场景、测试 | E2E-UC-006；E2E-SC-006（E2E-SC-006-N 正常、E2E-SC-006-E 异常、E2E-SC-006-R 恢复）；E2E-TC-006-01 |
+| 对应系统需求 | XMOD-UR-01、XMOD-UR-04、XMOD-UR-09 |
+| 参与者和触发 | 独立测试执行者，在隔离Docker环境按授权计划实际启动、激励、故障注入 |
+| 前置条件和输入 | DG 经采集链与 Redis 到 EM；有效目标及设备状态；真实 EM、Redis、Commander、G2、DG，所有必经组件真实启动并经健康/业务检查 |
+| 正常业务流程 | EM 分配→Commander→G2→DG→再次采集 |
+| 异常及恢复 | 失效输入、无权、UNKNOWN、Reload 失败不得产生不安全命令；故障解除后经完整源到末端重复激励/读回，不得以替身或旁路补齐 |
+| 输出和验收 | 周期 ID、逐机设定值、request_id、实际 P/Q、下一采样窗 |
+| 测试环境/映射证据 | e2e/functional；MISSING（nodeid 待核验）；nodeid及PASS只以真实收集和实际执行的独立证据为准 |
+
+
+### 2.2.11 E2E-UC-007 双控制路径授权与隔离
+
+<p class="table-caption">表 2-12 E2E-UC-007 完整业务用例</p>
+
+| 字段 | 设计要求与验收 |
+|---|---|
+| 用例、场景、测试 | E2E-UC-007；E2E-SC-007（E2E-SC-007-N 正常、E2E-SC-007-E 异常、E2E-SC-007-R 恢复）；E2E-TC-007-01 |
+| 对应系统需求 | XMOD-UR-01、XMOD-UR-05 |
+| 参与者和触发 | 独立测试执行者，在隔离Docker环境按授权计划实际启动、激励、故障注入 |
+| 前置条件和输入 | 正式设备授权归属、两侧真实请求；真实 DCEMS/依赖容器、EnergyManager、Commander、G1/G2、DG，所有必经组件真实启动并经健康/业务检查 |
+| 正常业务流程 | 分别验证授权控制，再注入无权及旧 Fencing 请求 |
+| 异常及恢复 | 未定义并行控制授权时禁止同设备同时写入；故障解除后经完整源到末端重复激励/读回，不得以替身或旁路补齐 |
+| 输出和验收 | Commander 授权账本、两侧命令、Gateway 抓包、DG 真实反馈 |
+| 测试环境/映射证据 | e2e/reliability；MISSING（nodeid 待核验）；nodeid及PASS只以真实收集和实际执行的独立证据为准 |
+
+
+## 2.3 EnergyManager与DCEMS场景追溯
+
+各真实测试场景由一个或多个 EnergyManager 需求支撑，但不得用模拟输入替代真实依赖。此表的编号是跨模块测试用例编号，不改变冻结 EnergyManager 本身的 UR/SC/TC 定义；跨系统验收必须进一步关联冻结文档的稳定 SC 分支。
+
+<p class="table-caption">表 2-13 EnergyManager 与 DCEMS 控制场景追溯（端到端目标、正常场景）</p>
+
+| 端到端目标 | 正常场景 | 异常/边界/恢复场景 | 独立观察点 | 通过条件 |
+|---|---|---|---|---|
+| 实时设备状态输入 | EM-E2E-01（有效设备状态） | 缺测、过期、坏质量、时间回退 | DG 源值、Collector 采样、Redis 独立读回、EnergyManager 控制周期快照 | 标识/单位/源时标/质量不变；无效输入不产生不安全指令 |
+| 有功/无功目标及设备分配 | EM-E2E-02、03、04 | P/Q 不可行域、设备能力变化、事件优先级变化 | EnergyManager 逐设备 P/Q 计算记录、Commander 请求、设备独立测量 | 约束保持，未满足目标显式报告，不凭空产生功率 |
+| 命令提交与真实执行 | EM-E2E-05、06 | Commander 超时、G2 未终结 I/O、UNKNOWN | Commander request_id、command_id、Fencing 代际、DG 实际响应 | ACCEPTED、APPLIED/FAILED/UNKNOWN、物理反馈严格区分 |
+| 配置及运行管理 | EM-E2E-07、08 | 旧/新配置切换、未授权、慢订阅、订阅 Gap | 全局 View config_hash、GetConfig、ReloadConfig、订阅数据 | 原子生效且无旧新混用，拒绝无副作用，缺口显式 |
+| 性能可靠性与双路径控制 | EM-E2E-09、10 | 长时负载、DCEMS 与 EM 同设备并行请求 | 两侧真请求、Commander 审计账本、Gateway 和 DG 反馈 | 安全不变量必达标；无可信性能目标时按规定限时探索并报告最高已验证规模 |
+
+针对每一个第三章 UR 异常，正式执行矩阵应追溯到冻结 EnergyManager 的具体 SC-E 分支，再由本表的一项或多项 EM-E2E 场景承担跨模块证明。不能把一条全链路 TC 的主路径 PASS 等同于该 UC 所有异常 PASS；数据末端 FL-DCEMS、FL-REDIS、FL-TD 与控制 FL-EM-CTRL 分别保留分母。
+
+
+# 3. 数据与控制闭环
+
+## 3.1 三个出口的统一数据流
+
+```mermaid
+%%{init: {"flowchart": {"useMaxWidth": true}}}%%
+flowchart LR
+    DG["Data Generator"] --> SRC["工业协议源 Gateway Task"]
+    SRC -->|"真实协议采集"| COL["Collector"]
+    COL -->|"Realtime / Reliable"| NATS["NATS / JetStream"]
+    NATS --> SINK["Sink"]
+    SINK -->|"工业协议 Delivery"| G1["Gateway1 输出 Task"]
+    G1 -->|"真实工业协议"| DCEMS["DCEMS Server / Admin"]
+    SINK -->|"Realtime Delivery"| REDIS["Redis"]
+    SINK -->|"Reliable Delivery"| KAFKA["Kafka"]
+    KAFKA --> STORAGE["Storage"]
+    STORAGE --> TD[("TDengine")]
+    DCEMS -->|"真实控制写"| G1
+    G1 -->|"受控命令"| COMMANDER["Commander"]
+    COMMANDER -->|"执行 Gateway Task"| EXEC["受控工业/模型执行"]
+    EXEC --> DG
+```
+
+<p class="figure-caption">图 3-1 共享采集主链、三个最终出口与 DCEMS 控制返回路径</p>
+
+**G1/G2 角色与责任边界已冻结**：Gateway2 在设备现场网承接 Data Generator 被动设备协议任务；Gateway1 在场站控制网负责 Sink 工业测量输出及 DCEMS 控制写入。两者使用独立 Service/Task、设备身份、变量空间、网络端点及执行路由；必须在真实环境验证协议 Server/Client 配置与控制闭环，不允许通过更换角色绕过失败。
+
+## 3.2 反向控制路径
+
+```mermaid
+%%{init: {"sequence": {"useMaxWidth": true}}}%%
+sequenceDiagram
+  participant DG as Data Generator
+  participant G as 源 Gateway Task
+  participant COL as Collector/NATS/Sink
+  participant G1 as Gateway1
+  participant DC as DCEMS
+  participant CMD as Commander
+  DG->>G: 产生物理测量
+  G->>COL: 协议采样与真实交付
+  COL->>G1: Sink 工业协议输出
+  G1->>DC: 真实测量消费
+  DC->>G1: 真实控制写入（AGC/AVC/PFR等）
+  G1->>CMD: 受控命令、request_id
+  CMD->>DG: 经正式 Gateway 执行模型 INPUT
+  DG-->>G: 新物理状态与反馈样本
+  G->>COL: 再次采集
+  COL->>G1: Sink 输出新反馈
+  G1-->>DC: 实际反馈再读取
+```
+
+<p class="figure-caption">图 3-2 DCEMS 命令、模型执行和测量反馈全闭环</p>
+
+图中 CMD→DG 为执行职责简写，真正执行必须通过正式的目标 Gateway Task/工业模型调用链，禁止 Commander 直接绕过 Gateway 或 Fencing。必须证明真实 DCEMS 发令、Gateway1 协议写、Commander 授权、模型请求级 APPLIED、物理反馈再回到 DCEMS。协议 ACK、命令 accepted 和 effective_step 任何一项都不能单独判为闭环完成。
+
+## 3.3 EnergyManager 控制闭环与真实边界
+
+```mermaid
+%%{init: {"flowchart": {"useMaxWidth": true}}}%%
+flowchart LR
+    DG["Data Generator / 设备"] --> G2["Gateway G2"] --> COL["Collector"]
+    COL --> NATS[("NATS/JetStream")] --> SINK["Sink"]
+    SINK --> REDIS[("Redis")]
+    REDIS --> EM["EnergyManager"]
+    CFG["Configuration"] -. "已生效配置" .-> EM
+    EM -->|"逐机 P/Q 目标"| CMD["Commander"]
+    CMD -->|"授权与 Fencing"| G2
+    G2 --> DG
+    SINK --> G1["Gateway G1"]
+    G1 --> DC["DCEMS"]
+    DC -->|"工业协议控制"| G1
+    G1 --> CMD
+```
+
+<p class="figure-caption">图 3-3 EnergyManager 与 DCEMS 两路真实控制闭环（逻辑示意）</p>
+
+图中的箭头表示逻辑数据或控制通路；测试必须根据已生效部署配置记录实际协议、真实接口及物理观察点。AGC/AVC/PFR/INR/PVR 目标受理、Commander 请求受理、I/O 完成与设备功率反馈是四种独立可验证事实。EnergyManager 控制过程订阅须逐台保留输入状态、实际生效的全局 config_hash、控制周期、计算结果、设定值与命令 request_id。不能用协议客户端模拟 DCEMS 后宣布 Vendor 全链路通过，也不能用直接写 Redis 代替采集链路。
+
+
+# 4. 跨模块协作测试
+
+1. **准备**：冻结源码 SHA、镜像 digest、运行配置摘要、PointTable、协议地址/字序/单位、设备身份、DCEMS 合法镜像与许可、源 Golden Data、三个出口的最终读回方式；标明测试分母和不可用项。
+2. **启动**：独立启动 Configuration、全部必需的真实第三方中间件容器及真实 DCEMS Server/依赖容器；CLI 或手动启动 DG、相关 Gateway Task、Collector、Sink、Storage、Commander 和 EnergyManager；等待全部必测控制服务和 Task 的真实健康就绪，不用 sleep 代替 READY。两控制服务可在隔离设备或不同测试阶段分别执行，不能把部署同时存在解释为同设备同时拥有控制权。
+3. **统一激励**：一次改变 DG 模型输入，例如风机风速 10→12 m/s，记录 run_id、每个设备/点的源值、时间和生成序列。禁止三个出口分别注入不同“Golden”消息。
+4. **逐跳采证**：记录源工业协议值、Collector SampleBatch、NATS/JetStream PubAck、Sink Delivery 及各目标内部指标，建立源到末端的可追踪链。
+5. **三个末端读回**：用 DCEMS 实际工业采集与 Server/Admin/数据库观察、独立 Redis Client 读回、TDengine 独立 SQL + Storage 正式查询分别校验一致性。Kafka ACK 只是中途证据。
+6. **控制闭环**：分别运行真实 DCEMS Server 工业协议控制闭环及真实 EnergyManager（Redis 实测输入→目标与逐机 P/Q→Commander→G2→DG→再次采集）控制闭环。逐跳记录目标、执行、物理状态、再次反馈。两控制器同设备的冲突场景仅在核实正式授权边界后执行；无并行授权契约时必须隔离运行，验证无权请求拒绝，禁止双主站同时写设备。
+7. **故障/重启**：在整条链仍运行时注入 NATS、Gateway1、DCEMS、Redis、Kafka、Storage、TDengine、Configuration 故障，记录各末端的实际失效与恢复，不把其他出口的成功代替故障出口。
+8. **裁决**：分别裁决三条数据出口、DCEMS 实际控制闭环、FL-EM-CTRL 及 FL-EM-COEXIST 权限隔离场景；提供物理反馈、SHA、真实命令、证据路径、PASS/FAIL/BLOCKED/NOT_RUN。
+9. **清理**：仅停止本轮受管业务容器，默认不删独立 Configuration、存储卷、DCEMS 用户镜像和授权文件；残留业务状态按隔离测试方案清理。
+
+## 4.1 跨模块分段测试矩阵
+
+<p class="table-caption">表 4-1 真实组件分段协作测试</p>
+
+| ID | 真实参与组件 | 激励与步骤 | 可观察断言 |
+|---|---|---|---|
+| INT-01 | DG、源 G2 | 改变模型输入并从 G2 工业协议读取 | 设备/点/类型/时间/值与独立真值对应 |
+| INT-02 | G2、Collector、NATS | Task 启动、POLL 或订阅、JetStream 消费 | 正式 SampleBatch v4、质量与采样身份一致 |
+| INT-03 | NATS、Sink、Gateway G1、Redis | 单一来源激励，分别读取实时目标 | 设备映射不串台、Lease 合法、最新值符合规则 |
+| INT-04 | NATS、Sink、Kafka | 单一可靠设备批及重投 | Kafka v3 记录完整、ACK/重试/身份可核验 |
+| INT-05 | Kafka、Storage、TDengine | RAW/PROTOCOL/BUSINESS 独立运行库 | 等级、Quality、值、时间和 Offset 安全 |
+| INT-06 | DCEMS、G1、Commander、G2、DG | 十机 AGC/AVC 真实工业协议写入 | 受理/拒绝、执行、模型物理反馈分别证明 |
+| INT-07 | CLI、Configuration、业务 Service | 授权 CRUD、全局 View Hash 查询、显式 Reload、重启 | SQLite 提交与实际生效状态分离 |
+| INT-08 | 全部正式 Proto 的提供方 | Descriptor 枚举及合法/拒绝请求 | RPC 全分母、字段号、鉴权和状态正确 |
+| INT-09 | DG、G2、Collector、Sink、Redis、EnergyManager、Commander | 真实状态输入、P/Q 目标、异常恢复 | 逐机计算、指令、物理反馈及再次采样对账，无越权写入 |
+| INT-10 | DCEMS、EnergyManager、Commander、G1/G2、DG | 分别运行授权控制路径并注入冲突/旧 Fencing 请求 | 非授权请求拒绝且设备无副作用；未定义并行授权时禁止同设备双主站 |
+
+分段测试不能取代本文件的完整 E2E 三出口测试，也不能将直接注入某一中间件获得的结果冒充真实源到终点的 PASS。
+
+
+# 5. 测试执行与证据工程
+
+## 5.1 测试执行与职责
+
+1. 校验源码 HEAD、已生成 Proto、实际 Compose、同一 OCI 镜像 digest、Configuration SQLite `meta_db_version.version=2.1.0`（设计目标，实际版本以迁移后的受控 Seed 和 SQLite 元数据核验）、点表、设备映射、合法 DCEMS 镜像/许可与网络。
+2. 运维独立启动 Configuration 与选定基础设施，确认 READY；手动或 CLI 启动实际需要的业务容器；记录真实 Info/Status 和各启用 Task。
+3. 初始化独立观察者并固定单次源激励和全部三个末端的测试分母；在没有终点旁路写入的前提下运行真实主链。
+4. 逐设备/逐点同步抓取公共链、DCEMS、Redis 和 TDengine 的最终结果，独立数值与时序对账。
+5. 真实 DCEMS Server 发出控制，观测 Commander→模型执行→实际反馈再读取；测试 AGC/AVC/PFR/惯量实际启用功能。
+6. 在全链运行时故障注入、Reload、重启与容量测量，分别观察三末端；禁止将分段测试成功代替整条链通过。
+7. 独立生成 PASS/FAIL/BLOCKED/NOT_RUN，以及详细命令、哈希、日志、时序抓包和失败追踪；清理仅本次受管资源，保留持久数据库和 Vendor 授权。
+
+## 5.2 测试实现与数据映射
+
+模块与全链路的设计 UC、TC、参数化 pytest nodeid 采用独立复测证据进行双向核验：`docs/audit/test_arch_design_retest_runs/15_module_tc_nodeid_map.md`、`13_e2e_xmod_tc_nodeid_map.md`、`11_nodeids_r2.txt`。R2 的历史验收结果为 2059 个收集项、无收集错误；20 个 TC 无实现、68 个 TC 部分覆盖、62 个 TC 有实现。**这是 R2 的历史快照，不是新分支本轮执行结果或最新测试覆盖证明**；后来新增 CFG-TC-009-01 等设计 TC 仍需重新收集与独立核验。
+
+按总体设计完整性规则，缺实现的测试必须在最终追溯矩阵标为 `MISSING`，部分覆盖标为 `PARTIAL` 且写明缺少的断言、依赖或业务边界；只在实际已收集、断言充分时标为 `IMPLEMENTED`。静态测试函数候选不能代替精确参数化 nodeid，跨模块测试不能用不同范围的类似测试抵销缺失。
+
+## 5.3 独立证据采集
+
+每次全链运行必须保存 source_sha、image_digest、run_id、全局 config_hash、Farm/Service/Task、设备/测点、激励开始/结束时间、原始源记录、三个最终出口的采样窗口、各末端预期和实测、容差、运行时健康、请求级控制执行证据、测试命令及证据路径。DCEMS 增加 Vendor 镜像摘要/DB 种子哈希/有效授权状态（不提交许可密钥）、算法模式及控制目标；Storage 增加 Kafka offset、宽表查询和独立 SQL；Redis 增加键/TTL/最新值。
+
+
+# 6. 真实容器环境与启动
+
+## 6.1 运行资源
+
+Configuration 由运维独立通过 docker run/compose 启动，检查 SQLite `meta_db_version.version`（以 Configuration 正式设计的 `2.1.0` Schema 与发行 Seed 实测值为准）、DB 完整性和 Common READY。CLI 自身独立容器，可使用 docker run --rm -it 或 docker exec -it；业务由手动 docker run/compose 或 CLI deploy up / deploy up --all 创建。--all 仅包含当前 Compose 的业务服务选择集选中的业务容器，不含 Configuration、CLI、基础设施或已注释的可选服务。各容器共用固定 digest 的 wind-hub 镜像，第三方和中间件用各自镜像。
+
+所有业务模块经 `SERVICE_ID`、`CONFIGURATION_ENDPOINT` 获取 `GetServiceRuntimeConfig`，同一 SQLite 读事务的当前配置决定 Farm/Service/Task 的期望启用状态和 Broker/设备/点表资源。业务 Service 保留一份有效内存配置。配置变更后 CLI 显式调用目标 `CommonService.ReloadConfig`，返回 APPLIED/UNCHANGED/FAILED/RESTART_REQUIRED；配置摘要相同返回 UNCHANGED。Configuration 仅支持通过授权 Common.ReloadConfig 重载自身 Bootstrap，不因此重载业务 View 或下游业务进程；数据库恢复也不会自动 Reload 其他业务服务。
+
+## 6.2 网络与隔离
+
+配置与管理 gRPC 走共享 bridge 网络和 Docker DNS，Gateway2 源 Task 使用 device_field，Gateway1→DCEMS 输出 Task 使用 plant_control；二者均同时接管理 bridge。DCEMS 联测使用真实可达的工业网络/地址，不能将 bridge 内部变量读取当成 DCEMS 真实消费。NATS/Kafka/Redis/TDengine 使用隔离环境内真实第三方服务容器（可由测试独立 Project 管理，也可连接明确授权的真实外部容器）；不得以 Mock 服务、容器未启动的端口替身或单机内存模拟代替；测试不得误创建、删除或覆盖受控外部资源。DCEMS 镜像/许可/数据库独立，第三方测试环境与已有生产资产分离。
+
+## 6.3 生命周期与状态验收
+
+`GetServiceInfo` 返回 service_id、process_role、software_version、contract_version、started_at、runtime_instance_id；`GetServiceStatus` 返回实际 runtime_state/health/dependencies 和**已生效**的 全局 config_hash/config_loaded_at/last_reload_result。Docker Running 不能替代 READY。Config 冷启动不可用时业务进程不 READY；运行中断连不销毁已生效配置。禁用 Farm 只停止新的采集/控制/派发，不能丢失已在可靠队列中的已接受历史消息。
+
+## 6.4 资源启动及独立验收责任
+
+<p class="table-caption">表 6-1 联测环境真实运行资源与就绪判据</p>
+
+| 资源 | 真实启动及配置责任 | 独立观测证据 |
+|---|---|---|
+| Configuration | 运维独立容器；正式 SQLite `meta_db_version.version=2.1.0` 且实际 Seed/DB 元数据、完整性、持久卷 UID/GID 与配置身份经验证 | 当前全局 config_hash、Common READY、数据库校验；不兼容 Seed 拒绝并保留证据 |
+| CLI | 独立 CLI 容器，可交互或单命令 | 命令退出码、配置操作与实际 Docker 状态 |
+| Generator/G1/G2/Collector/Sink/Commander/Storage | 从同一构建 SHA 的 wind-hub 镜像按角色运行 | 进程/Task、gRPC、真实协议及业务健康 |
+| NATS/JetStream、Kafka、Redis、TDengine | 按真实第三方 OCI 镜像分别启动中间件容器，隔离真实卷与网络；不得以内存 Broker、Mock、Lite 替代 | 各容器镜像 ID、健康、Broker/Offset、独立 Redis/TDengine 客户端读回 |
+| DCEMS | 启动未修改的真实 Vendor Server 容器及必需的数据库/配套容器，使用合法许可、独立数据；不能以模拟 Vendor 进程取代 | Vendor 镜像 ID、容器与进程健康、真实算法输出、工业协议读写及物理反馈；缺失则 BLOCKED |
+| EnergyManager | 正式配置、真实 Redis/Commander 依赖及 wind-hub 实际镜像 | 控制周期、P/Q 下发、Watch、设备反馈、故障恢复均可独立观察 |
+| 测试观察者 | 与被测业务实现独立的协议客户端及数据库客户端 | Golden Data、抓包、SQL 和时序对账 |
+
+
+# 7. 接口契约互操作验收
+
+本设计不提供新的入站RPC/Proto；正式Common、Configuration与各模块软件设计是接口权威。本章规定真实服务的RPC注册、鉴权、错误以及观察验收。
+
+## 7.1 Common与专用接口互操作
+
+本节以最新冻结的 Common、Configuration、Core、总体架构和各模块正式设计为权威，九项公共 RPC 包含 `Watch`，不能把仅有八项 Unary 的目标测试冒充完整覆盖。工业协议客户端和真正工业 Server 是不同技术能力；部署缺少真实协议 Server 时标明阻塞，不以 mock Session 代替独立读回。CLI/Compose 切换配置时必须区分 Configuration 的全部业务 View Hash、各模块最后成功生效 Hash 和业务设备级 expected_revision。
+
+本场景依据最新冻结 Common 接口设计验证**九项公共 RPC**（八项 Unary、一项 Watch Server Streaming）及模块专属 RPC 的正式行为；验收以真实服务注册、Descriptor、授权请求和业务结果为依据。缺失接口记录 `NOT_IMPLEMENTED` 设计—实现差异，实际场景 `BLOCKED/NOT_RUN`，不得以旧版或私有 RPC 替代。
+
+<p class="table-caption">表 7-1 跨模块公共接口及生命周期验收矩阵</p>
+
+| 用例 | 参与真实服务 | 输入/故障 | 可观察验收判据 | 实际执行裁决 |
+|---|---|---|---|---|
+| E2E-COMMON-01 | Collector、Sink、Storage、Commander、Gateway G1/G2、Data Generator、Configuration、EnergyManager（按适用性） | 九项 Common RPC 参数化探测（含 Watch `service.status`） | 服务身份、真实依赖、能力、指标、事件、诊断、配置查询与安全 Reload 语义一致；能力不冒报 | 设计验收要求；真实运行结果另行记录 |
+| E2E-COMMON-02 | CLI → Configuration → 各业务服务 | 整库 Restore→全局 View Hash→显式 Reload→GetConfig→GetServiceStatus | 不自动 Reload；同一快照各 Service Hash 相同，失败保留旧 Hash；全局 Hash 与活动 Hash 比较正确 | 真实 GetConfig 应返回最后成功生效配置；接口缺失则记录 NOT_IMPLEMENTED 并阻断 |
+| E2E-COMMON-03 | 任一业务服务及 CLI | 错误身份、越权、超时、非法请求、不可热切换 | gRPC 状态及返回值符合 Common 统一错误语义；无越权副作用 | 设计验收要求；真实运行结果另行记录 |
+| E2E-COMMON-04 | 进程管理器与业务服务 | 启停、重启、在途操作、配置不合法、依赖失联 | 幂等生命周期、真实 READY、恢复无非法重复执行；服务状态与实际生效全局 config_hash 一致 | 设计验收要求；真实运行结果另行记录 |
+| E2E-COMMON-05 | Collector → Sink → Redis/Modbus/Kafka → Storage/TDengine，Gateway ↔ DCEMS ↔ Commander ↔ G2 ↔ DG | 真实数据和控制路径执行 | 三出口、工业协议控制闭环和真实持久化均有独立物证；无 Mock/Fake/Stub 冒充 E2E | 依外部环境及真实执行证据裁定 |
+| E2E-COMMON-06 | 所有独立 CommonService，包括 Configuration、Commander、Collector、Sink、Storage、Gateway G1/G2、DG、EnergyManager（按部署实际范围） | Watch(service.status)：首次快照、状态变化、错误 Topic/Filter、未授权、慢消费、Gap、取消与进程重启 | `WatchFrame` 强类型 `GetServiceStatusResponse`、实例内单调序号、显式缺口、取消后连接/队列资源释放；不触发业务读写或提交控制 | 按真实RPC/Stream逐模块核验；未执行不得判PASS |
+| E2E-COMMON-07 | Configuration → CLI → 所有业务模块 | 仅修改无关 Service 的正式 View、同 Hash Reload、异 Hash Reload 失败、Restore 后逐服务 GetConfig/Status | 同一数据库快照计算全局 Hash；独立时点读取应记录各自读取时标及对应 Hash，不要求跨时点必然相等；未受影响 Service 可更新活动全局 Hash 摘要但不得重建无关业务资源；FAILED/RESTART_REQUIRED 保留旧生效 Hash；Restore 不自动通知 | 按正式契约检查真实服务；未执行不得判PASS |
+| E2E-COMMON-08 | Core、Collector、Commander、Gateway G1/G2、Sink、DG | ADS/Modbus TCP/IEC104 客户端驱动与 Gateway/Sink Server 能力互操作；在途旧 I/O 取消/超时及安全隔离 | Core 为宿主库不独立启进程；客户端固定 pyads/pymodbus/hat-drivers；Server 不用客户端库冒充服务端；超时不直接释放未收敛 I/O | 独立协议对端/容器逐能力核验，缺失时 BLOCKED/NOT_RUN |
+
+上述测试的需求来源为各正式模块设计的《软件需求》与《用例视图》章节；实施时按最新版本需求 ID 重新生成逐模块参数矩阵，不得继续引用已废弃的 UR 编号。覆盖率分母以实际定义的正常、边界、异常与恢复分支计算，并记录源码 SHA、目标 Schema 版本、全局 config_hash、pytest nodeid 及独立可复查证据。
+
+**跨模块追溯一致性门禁：** 以各最新模块设计《用例视图》的正式 UC/SC 标识为唯一分母，逐条建立 `跨模块测试 ID → 源模块 UC → 场景及异常分支 → 实际协议/数据观察点 → pytest nodeid → 证据与裁决` 的双向映射。共同链路成功不能推导单模块全部 UC PASS，且同一个异常可由多条跨模块场景覆盖但不得重复计入实际完成量。涉及未实现接口、配置 Schema/DTO 未迁移、无真实 ADS/IEC104 Server、无授权 DCEMS 运行环境时，记录 BLOCKED/NOT_RUN 和根因；不得编造单模块 UC 编号、替换独立观察点或遗漏异常。
+
+## 7.2 CLI与Configuration接口测试
+
+统一覆盖 Configuration 的 `GetServiceRuntimeConfig`、View 查询与有授权的源表 Get/List/UpdateResources CRUD、GetDatabaseInfo/Check/Export/Restore、Common 九项 RPC（GetServiceInfo/GetServiceStatus/GetCapabilities/GetMetrics/GetEvents/Diagnose/GetConfig/ReloadConfig/Watch）、CLI `deploy up <services>` / `deploy up --all` / `service reload` 等已定义目标；所有模块的正式业务 RPC 应按 Proto 自动枚举并覆盖正常/错误路径。
+
+
+# 8. 专项测试与测量方法
+
+## 8.1 独立真值
+
+源数据以 DG Recording、冻结 CSV/模型初值和独立协议观察共同形成；物理模型正确性以独立参数、边界及物理守恒/能力不变量确认。点表值和工业协议由独立的地址、字序、类型、单位和缩放规则校验；不能复制被测输出作为预期值。整数、布尔、枚举精确比较，浮点按协议量化和物理模型分别设置容差。
+
+## 8.2 三出口统一对账
+
+每条真实源记录保存 run_id、farm_id、device_id、point_id、sequence、source_time、value、quality、采样时点表映射身份和读取窗口；沿 Collector、NATS、Sink、Gateway1、Redis、Kafka、Storage、TDengine、DCEMS 记录对应点与可确定的事件相关性。Modbus 不携带 request_id 时采用隔离目标、唯一阶跃/数值、抓包事务号、时钟窗及正式执行日志关联；无法排除歧义时 BLOCKED，不用最近相同值冒充因果。
+
+## 8.3 独立观察与反例测试
+
+<p class="table-caption">表 8-1 独立观察与反例测试</p>
+
+| 观察处 | 强制证据 |
+|---|---|
+| DG、源工业协议 | 真值记录、模型步与设备点、协议抓包 |
+| Collector/NATS | 正式 SampleBatch 和 JetStream PubAck、质量/时间/设备 |
+| Sink | Realtime/Reliable Delivery、ACK/DLQ、失败重试 |
+| Gateway1/DCEMS | 工业读写、实际算法消费、控制生成、请求执行及反馈 |
+| Redis | 独立客户端完整读回 |
+| Kafka/Storage/TDengine | 实际 Kafka 记录、Consumer offset、正式 Storage RPC 与独立 TDengine SQL |
+| Commander/Gateway/DG | request_id/command_id、Fencing、真实执行结果与物理反馈 |
+
+反例至少包括：交换两设备/两地址、反转无功方向、错误 CDAB 字序、在 Sink 旁路直接写终点、旧值伪新、协议 ACK 未执行、Kafka ACK 未入库、目标值回读未产生物理响应、工业输出回环为源。如果测试脚本不能识别其中任何构造反例，对应断言不能判 PASS。
+
+全链路持续运行时分别注入 Configuration 中断、NATS/JetStream 断连、Sink/Collector 重启、Gateway1/DCEMS 工业连接断开、Redis 中断、Kafka/Storage/TDengine 故障、Commander 命令 UNKNOWN、多 Farm 禁用等，记录每一个最终出口在故障发生前、中、后的实际读回。允许 Realtime 最新值覆盖，不允许将已由可靠队列受理的数据无条件丢弃或提前确认；Kafka ACK 不等于 TDengine 成功。Configuration DB 文件 Restore 不自动 Reload，当前有效业务配置仍继续，显式 Reload 后才采用新配置。
+
+性能至少记录三出口贯通场景的源生成速率、采集窗口、消息/s、批/s、TDengine 行/s、CPU/RSS、积压及 P50/P95/P99，DCEMS 测量新鲜度及控制执行/物理反馈时延单独量化。控制链中任何不安全的双写、错设备执行、失效值当新值、Fencing 失效必须 FAIL。
+
+## 8.4 基于实测的容量与可靠性基线
+
+三出口容量、恢复和长稳的正式设计不强制所有环境使用同一套预设数值阈值。首先根据真实业务规模开展能力测量，收集源采样有效率、可靠消息完整率、端到端 P50/P95/P99、Kafka/JetStream 积压、TDengine 物理行数、CPU/RSS、故障检测与恢复轨迹，再用测得的能力曲线与实际运行需求共同形成可复测的目标。性能验收与能力测量分开报告。
+
+<p class="table-caption">表 8-2 基于实测的容量与可靠性基线</p>
+
+| 测试 ID | 测量工况 | 必须记录的观测项及判断 |
+|---|---|---|
+| E2E-TC-004-01 | 30 台×500 点×10 Hz；现有 60 s 基线窗口 | 理论源速率 150000 点/s；真实三出口持续运行、源/末端关联、吞吐与积压曲线；原已批准的 99% 源覆盖与 120 s 排空条件仅适用于对应原始验收工况 |
+| E2E-TC-004-02 | 100 台×500 点×10 Hz；现有 60 s 测量窗口 | 理论源速率 500000 点/s；记录扩展时吞吐、延迟、资源和瓶颈；原已批准的 99% 源覆盖与 180 s 排空条件在对应工况的复测中不得擅自变更 |
+| E2E-TC-004-03 | 300 台×500 点×10 Hz 的超载探索 | 理论源速率 1500000 点/s；记录背压、积压、资源、丢弃/拒绝、恢复及性能拐点，不要求宣称生产承载能力 |
+| E2E-TC-005-01 | 30 台×500 点×10 Hz；现有 600 s 长稳窗口 | 每 30 s 观察三出口新鲜度、消费/写入、资源变化、积压与错误；识别持续增长、停滞与回收行为，按实际测量建立长稳基线 |
+| E2E-TC-005-02 | NATS/Kafka/Redis/TDengine 等逐一注入故障 | 记录实际故障时长、检测、退避、重连、排空与数据一致性；原已批准的 7 s 故障注入、30 s 恢复观察作为对应工况的固定可比条件 |
+
+源采样覆盖率与已接受可靠消息的完整率是两个独立指标。实时最新值允许按设计覆盖；可靠消息不得提前 ACK、静默丢弃或因故障重放产生错误业务行为。既有 manifest 的 `REPLACE_APPROVED_*` 只是未配置参数，不可作为数值证据；能力测量允许在安全边界内不设置任意 CPU/RSS 上限，但应保留完整曲线。若用于特定版本的已冻结验收，则仍必须提供该版本原批准阈值，不能用新的“测量有效”取代旧版的 PASS。
+
+## 8.5 原验收场景与测试 ID
+
+<p class="table-caption">表 8-3 原验收场景与测试 ID</p>
+
+| 原场景 | 设计用例 | 测试 ID | 目标 | 现有实现候选（迁移前） |
+|---|---|---|---|---|
+| E2E-01..05 | E2E-UC-001 | E2E-TC-001-01..05 | functional | test_scenario_matrix.py |
+| E2E-06 | E2E-UC-001 | E2E-TC-001-06 | functional | test_scenario_matrix.py |
+| 三出口独立对账 | E2E-UC-001 | E2E-TC-001-07 | functional | test_three_exit.py |
+| E2E-07 | E2E-UC-005 | E2E-TC-005-02 | reliability | test_full_chain_fault.py |
+| E2E-08 | E2E-UC-001 | E2E-TC-001-08 | functional | test_runtime_reload.py |
+| E2E-09 | E2E-UC-003 | E2E-TC-003-01..02 | functional | test_deployment_modes.py |
+| E2E-10 | E2E-UC-004 | E2E-TC-004-01..03 | performance | test_capacity.py |
+| 长稳 | E2E-UC-005 | E2E-TC-005-01 | reliability | test_soak.py |
+| CTRL-01..06 | E2E-UC-002 | E2E-TC-002-01..06 | functional | test_control_matrix.py |
+| CTRL-07..09 | E2E-UC-002 | E2E-TC-002-07..09 | reliability | test_control_safety.py |
+| CTRL-10 | E2E-UC-002 | E2E-TC-002-10 | functional | test_dcems_vendor_contract.py；实际 Vendor 运行证据另行核验 |
+| EM-E2E-01～04、08 | E2E-UC-006 | E2E-TC-006-01～05 | functional | 目标设计：每个实际节点须有真实输入、设备反馈和独立对账；nodeid 待核验 |
+| EM-E2E-05～07 | E2E-UC-006 | E2E-TC-006-06～08 | reliability | 目标设计：按设备失效、UNKNOWN、Reload 失败及受控恢复分别保留断言；nodeid 待核验 |
+| EM-E2E-09 | E2E-UC-006 | E2E-TC-006-09 | performance | 目标设计：真实闭环的时延、负载与安全约束须同窗观测；nodeid 待核验 |
+| EM-E2E-10 | E2E-UC-007 | E2E-TC-007-01 | reliability | 目标设计；控制权隔离/冲突工况待真实运行复核 |
+
+第 8.5 节的区间 ID 为场景映射简写，并非独立 TC 定义；所有区间成员应在正式 TC 明细中分别展开九要素，未逐项定义的成员为 `MISSING`，不得按区间一次性记作已实现。现有实现候选仅表示源码文件归属，不代表测试断言已经完整覆盖或实际通过。逐参数化 nodeid 和测试 ID 必须在 pytest 收集时核验；原二十项场景不得以合并 TC 的方式减少必测分母。Storage 等级/质量/运维专项及 Redis 独立专项按第 10 章完整保留。
+
+
+## 8.6 既有 E2E 专项测试补充追溯
+
+以下静态节点引用已逐个从源文件确认测试函数存在；**参数化后实际 pytest nodeid 及执行结果仍须由 collect-only 核验**。对账算法的单元检查不得冒充完整 E2E。
+
+<p class="table-caption">表 8-4 既有 E2E 专项测试补充追溯</p>
+
+| 设计 UC | TC | 现有静态测试函数候选 | 范围/目标 | 关键验收 |
+|---|---|---|---|---|
+| E2E-UC-001 | E2E-TC-001-09 | `tests/e2e/test_storage_levels.py::test_source_identity_conversion_and_independent_tdengine_persistence` | `e2e/functional` | raw/protocol/business 三层身份与实际物理持久化一致 |
+| E2E-UC-001 | E2E-TC-001-10 | `tests/e2e/test_storage_operations.py::test_all_four_storage_aggregates_match_real_persisted_samples` | `e2e/functional` | 四种聚合对真实样本可核验 |
+| E2E-UC-001 | E2E-TC-001-12 | `tests/e2e/test_storage_operations.py::test_storage_export_has_real_completed_artifact` | `e2e/functional` | 实际导出工件完整 |
+| E2E-UC-001 | E2E-TC-001-13 | `tests/e2e/test_storage_operations.py::test_storage_backup_enforces_actual_enabled_contract` | `e2e/functional` | 备份能力与当前启用配置一致 |
+| E2E-UC-005 | E2E-TC-005-03 | `tests/e2e/test_storage_quality.py::test_real_protocol_failure_produces_correct_persisted_quality` | `e2e/reliability` | 真实协议故障质量传递至 TDengine |
+| E2E-UC-005 | E2E-TC-005-04 | `tests/e2e/test_business_fault.py::test_real_business_outage_does_not_make_stale_three_exit_data_new` | `e2e/reliability` | 故障期间不得将过期三出口数据伪装新值 |
+| E2E-UC-002 | E2E-TC-002-11 | `tests/e2e/test_dcems_control.py::test_real_dcems_command_produces_generator_execution_and_return_feedback` | `e2e/functional` | Vendor 命令到物理 DG 反馈全链 |
+| E2E-UC-005 | E2E-TC-005-05 | `tests/e2e/test_recovery.py::test_configuration_disconnect_and_recovery_is_independent` | `e2e/reliability` | Configuration 断联不伪装业务 READY |
+| E2E-UC-005 | E2E-TC-005-06 | `tests/e2e/test_recovery.py::test_infrastructure_fault_is_confined_and_recoverable` | `e2e/reliability` | NATS/Kafka/Redis/TDengine 各独立故障分支 |
+| E2E-UC-001 | E2E-TC-001-11 | `tests/storage_service/queries/test_reconcile_unit.py::test_identical_truth_and_rows_have_full_coverage` 等 | `unit/functional` | 只验证独立对账算法，不能替代实系统运行 |
+| E2E-UC-003 | E2E-TC-003-03 | `tests/contracts/test_d10_matrix_contract.py::test_all_e2e_and_control_cases_have_real_test_entrypoints` 等 | `unit/functional` | 仅校验矩阵完整性和禁止假 PASS |
+
+参数化变体（如质量类型、故障服务、数据层级）每个实例均是独立的实际 pytest nodeid；上述基础函数名不代表参数化实例已经收集。其他控制安全及矩阵检查函数应通过收集记录关联同一 TC 的多个 nodeid，不能减少必测分母。
+
+
+## 8.7 测试设计与实现映射证据
+
+模块与全链路的设计 UC、TC、参数化 pytest nodeid 采用独立复测证据进行双向核验：`docs/audit/test_arch_design_retest_runs/15_module_tc_nodeid_map.md`、`13_e2e_xmod_tc_nodeid_map.md`、`11_nodeids_r2.txt`。R2 的历史验收结果为 2059 个收集项、无收集错误；20 个 TC 无实现、68 个 TC 部分覆盖、62 个 TC 有实现。**这是 R2 的历史快照，不是新分支本轮执行结果或最新测试覆盖证明**；后来新增 CFG-TC-009-01 等设计 TC 仍需重新收集与独立核验。
+
+按总体设计完整性规则，缺实现的测试必须在最终追溯矩阵标为 `MISSING`，部分覆盖标为 `PARTIAL` 且写明缺少的断言、依赖或业务边界；只在实际已收集、断言充分时标为 `IMPLEMENTED`。静态测试函数候选不能代替精确参数化 nodeid，跨模块测试不能用不同范围的类似测试抵销缺失。
+
+## 8.8 多采样率及可靠性组合
+
+<p class="table-caption">表 8-5 仿真模型步长与 Collector 采集周期实验</p>
+
+| 模型步长 | Collector 周期 | 应记录的行为 |
+|---|---|---|
+| 50 ms | 50 ms | 源时序、采样偏差、有效覆盖与 Realtime 新鲜度 |
+| 50 ms | 100 ms | 实际采样时刻、Reliable 接纳批数与最终持久行数 |
+| 50 ms | 200 ms | 下游不要求包含全部物理积分步 |
+| 50 ms | 1000 ms | 最新值覆盖、TTL 失效和低频采集 |
+| 100 ms | 50 ms | 连续采样可能重复读取同一模型步，须按真实身份判断 |
+| 100 ms | 100 ms | 同周期工况下实测抖动、失采、队列积压和恢复 |
+
+以上仅是候选实验组合，须先由 RuntimeConfig 和实际实现验证周期合法。可靠消息完整率与源物理步覆盖率分开统计，不能用简单的整数倍下采样模拟真实协议采集。
+
+
+## 8.9 DCEMS 功能级验收矩阵与故障验证
+
+以下保留原《DCEMS 跨系统测试设计》的稳定测试场景与独立判据。历史 E2E 子场景 ID 仍需映射到现行测试 ID 和 pytest nodeid；未经真实执行不得标记 PASS。DCEMS 自身 Server/Admin 的独立缺陷不阻断 wind-hub 单模块验收，但涉及真实 Vendor 的完整闭环场景不得以替代客户端、Mock 或缩减分母取得 PASS。
+
+<p class="table-caption">表 8-6 AGC 详细子场景</p>
+
+| ID | 激励 | 验收重点 |
+|---|---|---|
+| E2E-06-A | 可行目标上升 | 独立计算各机分配或允许集合；跟踪总目标且每台不越界 |
+| E2E-06-B | 可行目标下降 | 降功率方向、速率、稳定误差及设备约束 |
+| E2E-06-C | 高于总可用功率或低于允许下界 | 依据算法限幅或拒绝；不可达目标不误判为跟踪失败，也不能无限追踪 |
+| E2E-06-D | 一台机组禁控/故障，目标仍可达 | 禁控机无非法写；其他机组按实际剩余能力再分配 |
+| E2E-06-E | 无效调度、失效测量或关闭 AGC | 不执行无效目标；保持、降级或安全退出依冻结规则裁决 |
+| E2E-06-F | 目标快速变更及恢复 | 顺序、最终有效目标、速率限制及重新稳定；无旧指令迟到覆盖 |
+
+<p class="table-caption">表 8-7 不可相互替代的独立证据</p>
+
+| 功能 | 必测独立结论 | 不足以证明的证据 |
+|---|---|---|
+| 单机有功/无功 | 设定正确、模型限制、实际反馈、非目标不动 | 控制写 ACK、写点同址回读 |
+| 启停/复位 | 状态机合法转换、实际运行变化、非法状态拒绝 | 线圈读回 1 |
+| AGC | 真实工业调度目标、独立分配约束、全场可达目标跟踪 | 仅全场功率终值相近 |
+| AVC | 电压或无功目标来源明确、分配方向、能力曲线及反馈正确 | `emsAvcFeedback` 有任意变化 |
+| 调频/惯量 | 频率及变化率激励、死区/阈值、响应方向与退出 | 一次功率短时波动 |
+| Admin | 浏览器真实操作、服务端状态及工业控制效果 | 页面能加载或单次 API 200 |
+
+<p class="table-caption">表 8-8 功能覆盖率分母</p>
+
+| 覆盖维度 | 固定分母 | PASS 要求 |
+|---|---|---|
+| 外部测量 | 当前启用的全部设备 × 实际外部读映射（含别名） | 100% 独立逐点对账及必要动态/边界场景 |
+| 控制通道 | 全部启用设备 × 实际写点 | 100% INT-06 与对应真实 Server E2E 均通过 |
+| 全场功能 | 全部批准的算法模式、正负边界及失效分支 | 100% 必测子用例通过 |
+| 工业协议 | 全部启用外部协议及实际使用功能码/地址类型 | 100% 正常及非法边界覆盖 |
+| Admin | 启用页面/功能/角色及关键操作 | 100% 必测项真实浏览器通过 |
+| 故障 | 表 8-9 每个故障位置 × 必测运行阶段 | 100% 失效及恢复断言通过 |
+
+<p class="table-caption">表 8-9 故障注入与恢复场景</p>
+
+| ID | 故障 | 失效及恢复必须验证 |
+|---|---|---|
+| F-01 | DG 停止或源注入中断，GW2/GW1 仍在线 | 识别数据过期；不得以持续 TCP 成功判为新鲜；恢复后新值可见 |
+| F-02 | GW2 停止、单设备端口断链 | 受影响设备失效，其他设备按契约继续；恢复无串台 |
+| F-03 | Collector 停止、采样异常 | 下游陈旧识别；不伪造新样本；恢复实际新数据 |
+| F-04 | NATS 不可用、断连、恢复 | 依实时通道覆盖/恢复语义验证；无无界积压或旧数据误当新值 |
+| F-05 | Sink 停止或失去注入租约 | GW1 不伪造新鲜数据；恢复取得合法租约且不触发控制 |
+| F-06 | GW1 停止或 DCEMS 与 GW1 断链 | DCEMS 通信状态、控制抑制及重连正确；恢复后重新读取并执行 |
+| F-07 | Commander 明确拒绝、不可用 | 不宣称执行；DG 无意外状态变化；新命令在恢复后正确执行 |
+| F-08 | Commander/GW2/DG 执行后响应丢失或超时 | UNKNOWN 与明确拒绝区分；查询或独立执行证据消歧；无盲目重复逻辑动作 |
+| F-09 | DG 模型输入拒绝或执行阶段失败 | 协议 ACK 不等于执行成功；实际反馈不伪造；恢复后合法输入生效 |
+| F-10 | DCEMS Server 重启、数据库短时断连 | 实际 Manager、采集、历史、控制及 Admin 恢复；无旧指令重放 |
+| F-11 | Admin 网络断开、会话过期、WS 断连 | 页面标识失效或明确错误；恢复后重新同步；不重复提交人工命令 |
+| F-12 | 恒定 watch 点与真正数据冻结 | 区分两类场景，核查历史 30 s 监视重连行为；不通过随机扰动掩盖问题 |
+| F-13 | 错误 token、权限、地址、unit、非法值及只读写 | 明确拒绝或按冻结契约处置，未授权调用无实际执行；管理口不暴露 |
+| F-14 | Configuration 不可用或部分服务未激活新版本 | 不将目标版本冒充活动版本；混合版本不引起错误路由；恢复后验证一致闭包 |
+| F-15 | 连续高频控制、队列满、重复及乱序 | 按既有有界队列和执行语义裁决，拒绝不执行，无过期目标覆盖或循环 |
+| F-16 | 外部 Redis 禁用且网络禁止连接；测试监测实际连接 | 所有必测工业协议场景继续运行；无 SCADA Redis 请求；内部依赖不误禁用 |
+| F-17 | 测量与命令共址并发、部分寄存器写入 | 不产生撕裂的有效输入或伪反馈；依实际协议契约拒绝或原子处理 |
+
+故障类测试应同时记录注入时刻、持续时间、恢复窗口、控制请求身份、模型执行状态与三出口读回。AGC 的可行/不可行目标、单机限值、负载分配、禁控设备和调度失效必须分开裁决；AVC、PFR、惯量及 Admin 的功能结果不能彼此代替。性能目标按批准的正式运行工况执行，旧文档候选阈值不得自动升级为验收门限。执行前固定分母及独立预期 Oracle，BLOCKED/NOT_RUN 不从分母扣除。
+
+## 8.10 EnergyManager 故障与性能量化
+
+<p class="table-caption">表 8-10 EnergyManager 故障与性能量化（分类、工况）</p>
+
+| 分类 | 工况 | 核验要求 | 裁决 |
+|---|---|---|---|
+| 已批准硬约束 | 控制周期、授权、设备 P/Q 可行性及实际指令限制 | 按 EnergyManager 冻结要求逐轮判定，不因超载放宽安全不变量 | TARGET_PASS/TARGET_FAIL |
+| 能力探索 | 增加设备数、周期并发、输入更新速率及订阅连接 | 在事先确定的合理时间预算内测量最高持续合格负载及首次失效档位，不强行编造吞吐目标 | MEASURED |
+| 故障恢复 | Redis/Commander/Configuration/G2 断连、旧配置和在途命令 | 分别记录故障检测、拒绝、不安全动作数量（应为零）及恢复时延；安全状态优先 | 按安全不变量判定并报告实测 |
+| 共同控制 | DCEMS 与 EnergyManager 同时发命令 | Commander 的设备权限与 Fencing 不可被双输入路径突破 | TARGET_PASS/TARGET_FAIL |
+
+若没有探测到上限，明确写“未触及上限”；不能把最高测试负载描述为物理上限。各项统计在整个真实控制链路运行期间收集，不以孤立算法 benchmark 代替。
+
+
+# 9. 测试配置与环境基线
+
+## 9.1 配置单一权威与生效语义
+
+Configuration使用独立Bootstrap，SQLite `meta_db_version.version=2.1.0`表示Schema兼容性。全部正式业务View唯一全局`config_hash`；业务Service冷启动或显式Reload获得完整类型化DTO并独立记录最后成功生效Hash。恢复数据库不隐式触发下游Reload。Configuration自身的授权Common.ReloadConfig仅重载自身Bootstrap。
+
+## 9.2 运行前锁定的真实配置
+
+| 配置类别 | 权威及执行前核验 |
+|---|---|
+| 管理DNS | 固定`configuration`，默认`configuration:50051`，不可回退固定IP；换IP必须重新解析 |
+| 业务组件 | 统一受控wind-hub OCI镜像、Service/Task/设备/点表正式配置、真实健康和权限 |
+| 中间件 | NATS/JetStream、Kafka、Redis、TDengine均为真实服务容器；隔离卷及独立客户端读回 |
+| Vendor | DCEMS真实未修改的Server和必要配套容器、合法许可证、真实工业协议和独立数据 |
+| 工业网络 | G2现场`device_field`、G1场站`plant_control`、共享管理Bridge，真实协议身份、地址及方向 |
+| 测试基线 | 每轮run_id、源激励、Golden Data、三个末端、两种控制路径、故障窗口与分母执行前冻结 |
+
+
+# 10. 测试用例与准入裁决
+
+## 10.1 数据全链路场景
+
+<p class="table-caption">表 10-1 数据全链路场景</p>
+
+| ID | 源激励及跨模块运行 | DCEMS 末端 | Redis 末端 | TDengine 末端 |
+|---|---|---|---|---|
+| E2E-01 | 多风机不同风速与可用功率，10→12 m/s 阶跃 | 按真实协议读数与实际算法消费 | 独立最新值/时标读回 | 正式查询与独立 SQL 历史数据 |
+| E2E-02 | PV 辐照/温度阶跃（实际启用时） | 设备及站控映射一致 | 值与覆盖规则 | RAW/PROTOCOL/BUSINESS 适用等级 |
+| E2E-03 | BESS 充放电、SOC、无功正负 | 方向、能力边界与标识 | 实际最新值、时间和质量 | 全过程存储、质量与时序 |
+| E2E-04 | GRID/PPC 电压、频率、并网点 P/Q | DCEMS 模式/有效位及输入更新 | 独立观测、无旧值冒充 | 物理数据与聚合 |
+| E2E-05 | 固定种子随机和 CSV 重放 | 按实际采集窗及源序列对齐 | 最新值可重复 | 消费序列、去重和宽表行可追溯 |
+| E2E-06 | 10 Hz 等多采样率/多设备并行 | 新鲜度、协议周期、串台 | 采样覆盖与 TTL | 数据点/s、宽表行/s、ACK/Offset |
+| E2E-07 | 对完整链路注入断网/崩溃/恢复 | 失效判断、真实重新消费 | 失效与恢复、最新值 | 重试/恢复不丢可靠数据 |
+| E2E-08 | Farm/Service/Task enable/disable、显式 Reload | 不产生新错误控制、旧配置失败回退 | 可见正确启停效果 | 不丢在途消息、历史可读 |
+| E2E-09 | 系统一键部署与手动部署各完整运行一次 | 独立 Config 就绪、真实全链读回 | 真实读回 | 真实落地 |
+| E2E-10 | 容量/长稳下全链路持续运行 | 测量/控制完成与反馈时延 | 延迟/覆盖/内存 | 吞吐、积压、offset 与持久化 |
+
+同一轮源 run_id 必须至少一次完整贯穿三项启用出口；E2E-02～04 对不适用的设备类型只能在执行前根据实际当前 Compose 的业务服务选择集和已批准范围标明 NOT_APPLICABLE，不能在失败后降低验收分母。
+
+## 10.2 用例测试与验收
+
+11项完整跨模块与E2E用例均使用真实启动的业务和第三方容器，其正常、异常、恢复分支分别记载独立证据；不得将下游直写、Mock、Fake、Stub、替代Vendor Server的测试或单模块函数测试计为本章TC通过。
+
+### 10.2.1 XMOD-TC-001-01 G2→Collector→NATS→Sink
+
+<p class="table-caption">表 10-2 XMOD-TC-001-01 真实容器测试用例</p>
+
+| 字段 | 真实执行与验收要求 |
+|---|---|
+| 测试用例及关联 | XMOD-TC-001-01；XMOD-UC-001；XMOD-SC-001-N、XMOD-SC-001-E、XMOD-SC-001-R；XMOD-UR-01、XMOD-UR-02 |
+| 测试范围与环境 | cross_module/functional；MISSING（候选实现未核验）；nodeid及PASS只以真实收集和实际执行的独立证据为准；仅本 TC 实际涉及的 wind-hub 服务、消息中间件、数据库与 Vendor 依赖必须为真实运行的容器，不强制启动无关系统；E2E 三出口及控制依赖按完整测试分母另行核对 |
+| 前置条件 | 固定 G2 场景/已启用双通道；真实 G2、Collector、NATS、Sink，所有必经组件真实启动并经健康/业务检查；记录镜像SHA、容器运行状态、Configuration全局Hash、Service/Task和真实终端可达性 |
+| 工况与输入 | 同一run_id和源数据窗口下运行正常业务、边界、非法或失效输入及故障解除后的恢复分支 |
+| 执行与观测 | DG 发采样事件，经 G2/Collector 到 Sink；对各必经真实模块及末端使用独立协议/数据库观察工具，记录实际时标和输出 |
+| 验收判据 | 设备/质量/时间/批次身份一致；异常及恢复：失联、不合法质量不得编造 GOOD/丢失可靠 ACK；故障解除后经完整源到末端重复激励/读回，不得以替身或旁路补齐；任何必经真实服务/观察点缺失时不得PASS |
+| 证据要求 | 镜像ID、Docker Project与网络、实际请求/响应、抓包、运行配置Hash、源及终端读回、故障注入/恢复时标、pytest nodeid和独立报告；未运行时NOT_RUN |
+
+### 10.2.2 XMOD-TC-002-01 Configuration→业务服务显式 Reload
+
+<p class="table-caption">表 10-3 XMOD-TC-002-01 真实容器测试用例</p>
+
+| 字段 | 真实执行与验收要求 |
+|---|---|
+| 测试用例及关联 | XMOD-TC-002-01；XMOD-UC-002；XMOD-SC-002-N、XMOD-SC-002-E、XMOD-SC-002-R；XMOD-UR-01、XMOD-UR-06、XMOD-UR-09 |
+| 测试范围与环境 | cross_module/functional；MISSING（候选实现未核验）；nodeid及PASS只以真实收集和实际执行的独立证据为准；仅本 TC 实际涉及的 wind-hub 服务、消息中间件、数据库与 Vendor 依赖必须为真实运行的容器，不强制启动无关系统；E2E 三出口及控制依赖按完整测试分母另行核对 |
+| 前置条件 | 整库合法恢复、相同/变化全局 View Hash、无关服务 View 变化、非法文件；Configuration + 业务服务，所有必经组件真实启动并经健康/业务检查；记录镜像SHA、容器运行状态、Configuration全局Hash、Service/Task和真实终端可达性 |
+| 工况与输入 | 同一run_id和源数据窗口下运行正常业务、边界、非法或失效输入及故障解除后的恢复分支 |
+| 执行与观测 | RestoreDatabase 后显式调用业务 ReloadConfig，查询 GetConfig；对各必经真实模块及末端使用独立协议/数据库观察工具，记录实际时标和输出 |
+| 验收判据 | Configuration 全局 Hash 和模块实际生效全局 Hash 可独立读取；SYNCED/OUTDATED/UNKNOWN 可复验；异常及恢复：不自动 Reload，失败不可半生效；Hash 不可读取时 UNKNOWN；故障解除后经完整源到末端重复激励/读回，不得以替身或旁路补齐；任何必经真实服务/观察点缺失时不得PASS |
+| 证据要求 | 镜像ID、Docker Project与网络、实际请求/响应、抓包、运行配置Hash、源及终端读回、故障注入/恢复时标、pytest nodeid和独立报告；未运行时NOT_RUN |
+
+### 10.2.3 XMOD-TC-003-01 Sink→Kafka→Storage→TDengine
+
+<p class="table-caption">表 10-4 XMOD-TC-003-01 真实容器测试用例</p>
+
+| 字段 | 真实执行与验收要求 |
+|---|---|
+| 测试用例及关联 | XMOD-TC-003-01；XMOD-UC-003；XMOD-SC-003-N、XMOD-SC-003-E、XMOD-SC-003-R；XMOD-UR-01、XMOD-UR-02、XMOD-UR-07 |
+| 测试范围与环境 | cross_module/reliability；MISSING（候选实现未核验）；nodeid及PASS只以真实收集和实际执行的独立证据为准；仅本 TC 实际涉及的 wind-hub 服务、消息中间件、数据库与 Vendor 依赖必须为真实运行的容器，不强制启动无关系统；E2E 三出口及控制依赖按完整测试分母另行核对 |
+| 前置条件 | 可靠消息、混合设备、数据库故障；真实 Kafka、TDengine、Sink、Storage，所有必经组件真实启动并经健康/业务检查；记录镜像SHA、容器运行状态、Configuration全局Hash、Service/Task和真实终端可达性 |
+| 工况与输入 | 同一run_id和源数据窗口下运行正常业务、边界、非法或失效输入及故障解除后的恢复分支 |
+| 执行与观测 | 交付可靠消息并注入消费和持久化故障；对各必经真实模块及末端使用独立协议/数据库观察工具，记录实际时标和输出 |
+| 验收判据 | Kafka ACK/offset 与物理行完整性关联；异常及恢复：持久化前不可 ACK，失效 pin 不得错误重放；故障解除后经完整源到末端重复激励/读回，不得以替身或旁路补齐；任何必经真实服务/观察点缺失时不得PASS |
+| 证据要求 | 镜像ID、Docker Project与网络、实际请求/响应、抓包、运行配置Hash、源及终端读回、故障注入/恢复时标、pytest nodeid和独立报告；未运行时NOT_RUN |
+
+### 10.2.4 XMOD-TC-004-01 G1→Commander→G2→DG
+
+<p class="table-caption">表 10-5 XMOD-TC-004-01 真实容器测试用例</p>
+
+| 字段 | 真实执行与验收要求 |
+|---|---|
+| 测试用例及关联 | XMOD-TC-004-01；XMOD-UC-004；XMOD-SC-004-N、XMOD-SC-004-E、XMOD-SC-004-R；XMOD-UR-01、XMOD-UR-03 |
+| 测试范围与环境 | cross_module/functional；MISSING（候选实现未核验）；nodeid及PASS只以真实收集和实际执行的独立证据为准；仅本 TC 实际涉及的 wind-hub 服务、消息中间件、数据库与 Vendor 依赖必须为真实运行的容器，不强制启动无关系统；E2E 三出口及控制依赖按完整测试分母另行核对 |
+| 前置条件 | 有效控制、旧 Fencing、错误设备身份；真实 G1、Commander、G2、DG，所有必经组件真实启动并经健康/业务检查；记录镜像SHA、容器运行状态、Configuration全局Hash、Service/Task和真实终端可达性 |
+| 工况与输入 | 同一run_id和源数据窗口下运行正常业务、边界、非法或失效输入及故障解除后的恢复分支 |
+| 执行与观测 | 写入 G1 控制，经 Commander 追踪 G2 到 DG；对各必经真实模块及末端使用独立协议/数据库观察工具，记录实际时标和输出 |
+| 验收判据 | 请求状态与物理模型反馈一致；异常及恢复：旧授权/错设备不能执行；仅 ACK 不可成功；故障解除后经完整源到末端重复激励/读回，不得以替身或旁路补齐；任何必经真实服务/观察点缺失时不得PASS |
+| 证据要求 | 镜像ID、Docker Project与网络、实际请求/响应、抓包、运行配置Hash、源及终端读回、故障注入/恢复时标、pytest nodeid和独立报告；未运行时NOT_RUN |
+
+### 10.2.5 E2E-TC-001-01 DG 同源 DCEMS/Redis/TDengine 三出口
+
+<p class="table-caption">表 10-6 E2E-TC-001-01 真实容器测试用例</p>
+
+| 字段 | 真实执行与验收要求 |
+|---|---|
+| 测试用例及关联 | E2E-TC-001-01；E2E-UC-001；E2E-SC-001-N、E2E-SC-001-E、E2E-SC-001-R；XMOD-UR-01、XMOD-UR-02 |
+| 测试范围与环境 | e2e/functional；test_scenario_matrix.py；MISSING（nodeid 未验证）；nodeid及PASS只以真实收集和实际执行的独立证据为准；仅本 TC 实际涉及的 wind-hub 服务、消息中间件、数据库与 Vendor 依赖必须为真实运行的容器，不强制启动无关系统；E2E 三出口及控制依赖按完整测试分母另行核对 |
+| 前置条件 | 真实单源 run_id 与全部启用出口；全链 Compose、真实 Vendor 许可，所有必经组件真实启动并经健康/业务检查；记录镜像SHA、容器运行状态、Configuration全局Hash、Service/Task和真实终端可达性 |
+| 工况与输入 | 同一run_id和源数据窗口下运行正常业务、边界、非法或失效输入及故障解除后的恢复分支 |
+| 执行与观测 | 同源刺激并独立从三个末端读回；对各必经真实模块及末端使用独立协议/数据库观察工具，记录实际时标和输出 |
+| 验收判据 | 数据身份、值、质量、因果可独立对账；异常及恢复：任何末端不新鲜/断链/旁路不计 PASS；故障解除后经完整源到末端重复激励/读回，不得以替身或旁路补齐；任何必经真实服务/观察点缺失时不得PASS |
+| 证据要求 | 镜像ID、Docker Project与网络、实际请求/响应、抓包、运行配置Hash、源及终端读回、故障注入/恢复时标、pytest nodeid和独立报告；未运行时NOT_RUN |
+
+### 10.2.6 E2E-TC-002-01 DCEMS AGC/AVC/PFR 控制与反馈
+
+<p class="table-caption">表 10-7 E2E-TC-002-01 真实容器测试用例</p>
+
+| 字段 | 真实执行与验收要求 |
+|---|---|
+| 测试用例及关联 | E2E-TC-002-01；E2E-UC-002；E2E-SC-002-N、E2E-SC-002-E、E2E-SC-002-R；XMOD-UR-01、XMOD-UR-03 |
+| 测试范围与环境 | e2e/functional；test_control_matrix.py；MISSING（nodeid 未验证）；nodeid及PASS只以真实收集和实际执行的独立证据为准；仅本 TC 实际涉及的 wind-hub 服务、消息中间件、数据库与 Vendor 依赖必须为真实运行的容器，不强制启动无关系统；E2E 三出口及控制依赖按完整测试分母另行核对 |
+| 前置条件 | 真实 Vendor 算法与可控制物理源；合法 Vendor、G1/G2、Commander、DG，所有必经组件真实启动并经健康/业务检查；记录镜像SHA、容器运行状态、Configuration全局Hash、Service/Task和真实终端可达性 |
+| 工况与输入 | 同一run_id和源数据窗口下运行正常业务、边界、非法或失效输入及故障解除后的恢复分支 |
+| 执行与观测 | Vendor 产生控制→G1→Commander→G2→DG；对各必经真实模块及末端使用独立协议/数据库观察工具，记录实际时标和输出 |
+| 验收判据 | 执行状态、目标量与后续物理真值一致；异常及恢复：未授权/无物理反馈不能伪造控制闭环；故障解除后经完整源到末端重复激励/读回，不得以替身或旁路补齐；任何必经真实服务/观察点缺失时不得PASS |
+| 证据要求 | 镜像ID、Docker Project与网络、实际请求/响应、抓包、运行配置Hash、源及终端读回、故障注入/恢复时标、pytest nodeid和独立报告；未运行时NOT_RUN |
+
+### 10.2.7 E2E-TC-003-01 真实容器安装与 CLI/Compose 等价
+
+<p class="table-caption">表 10-8 E2E-TC-003-01 真实容器测试用例</p>
+
+| 字段 | 真实执行与验收要求 |
+|---|---|
+| 测试用例及关联 | E2E-TC-003-01；E2E-UC-003；E2E-SC-003-N、E2E-SC-003-E、E2E-SC-003-R；XMOD-UR-01、XMOD-UR-06、XMOD-UR-09 |
+| 测试范围与环境 | e2e/functional；test_deployment_modes.py；MISSING（nodeid 未验证）；nodeid及PASS只以真实收集和实际执行的独立证据为准；仅本 TC 实际涉及的 wind-hub 服务、消息中间件、数据库与 Vendor 依赖必须为真实运行的容器，不强制启动无关系统；E2E 三出口及控制依赖按完整测试分母另行核对 |
+| 前置条件 | 独立 Configuration、镜像 digest、真实网络；真实 Docker/隔离 Project、工业网络，所有必经组件真实启动并经健康/业务检查；记录镜像SHA、容器运行状态、Configuration全局Hash、Service/Task和真实终端可达性 |
+| 工况与输入 | 同一run_id和源数据窗口下运行正常业务、边界、非法或失效输入及故障解除后的恢复分支 |
+| 执行与观测 | 先后执行手动 Compose 和 CLI 部署；对各必经真实模块及末端使用独立协议/数据库观察工具，记录实际时标和输出 |
+| 验收判据 | 同样容器集、hash 与最终出口读回；异常及恢复：不能误启停 Vendor/Configuration 或删除外部资源；故障解除后经完整源到末端重复激励/读回，不得以替身或旁路补齐；任何必经真实服务/观察点缺失时不得PASS |
+| 证据要求 | 镜像ID、Docker Project与网络、实际请求/响应、抓包、运行配置Hash、源及终端读回、故障注入/恢复时标、pytest nodeid和独立报告；未运行时NOT_RUN |
+
+### 10.2.8 E2E-TC-004-01 全链共同负载能力测量
+
+<p class="table-caption">表 10-9 E2E-TC-004-01 真实容器测试用例</p>
+
+| 字段 | 真实执行与验收要求 |
+|---|---|
+| 测试用例及关联 | E2E-TC-004-01；E2E-UC-004；E2E-SC-004-N、E2E-SC-004-E、E2E-SC-004-R；XMOD-UR-01、XMOD-UR-08 |
+| 测试范围与环境 | e2e/performance；test_capacity.py；MISSING（nodeid 未验证）；nodeid及PASS只以真实收集和实际执行的独立证据为准；仅本 TC 实际涉及的 wind-hub 服务、消息中间件、数据库与 Vendor 依赖必须为真实运行的容器，不强制启动无关系统；E2E 三出口及控制依赖按完整测试分母另行核对 |
+| 前置条件 | 30/100/300 台、500 点、10 Hz；全链真实三出口与容量监测，所有必经组件真实启动并经健康/业务检查；记录镜像SHA、容器运行状态、Configuration全局Hash、Service/Task和真实终端可达性 |
+| 工况与输入 | 同一run_id和源数据窗口下运行正常业务、边界、非法或失效输入及故障解除后的恢复分支 |
+| 执行与观测 | 固定实测工况持续采样并观察全部出口；对各必经真实模块及末端使用独立协议/数据库观察工具，记录实际时标和输出 |
+| 验收判据 | 吞吐/时延/CPU/RSS/积压能力曲线和数据对账；异常及恢复：超载不能伪造能力达标或丢失已受理可靠消息；故障解除后经完整源到末端重复激励/读回，不得以替身或旁路补齐；任何必经真实服务/观察点缺失时不得PASS |
+| 证据要求 | 镜像ID、Docker Project与网络、实际请求/响应、抓包、运行配置Hash、源及终端读回、故障注入/恢复时标、pytest nodeid和独立报告；未运行时NOT_RUN |
+
+### 10.2.9 E2E-TC-005-01 全链故障与长稳
+
+<p class="table-caption">表 10-10 E2E-TC-005-01 真实容器测试用例</p>
+
+| 字段 | 真实执行与验收要求 |
+|---|---|
+| 测试用例及关联 | E2E-TC-005-01；E2E-UC-005；E2E-SC-005-N、E2E-SC-005-E、E2E-SC-005-R；XMOD-UR-01、XMOD-UR-07 |
+| 测试范围与环境 | e2e/reliability；test_soak.py、test_full_chain_fault.py；MISSING（nodeid 未验证）；nodeid及PASS只以真实收集和实际执行的独立证据为准；仅本 TC 实际涉及的 wind-hub 服务、消息中间件、数据库与 Vendor 依赖必须为真实运行的容器，不强制启动无关系统；E2E 三出口及控制依赖按完整测试分母另行核对 |
+| 前置条件 | 网络、进程和中间件故障与持续采样；真实隔离 Stack、故障注入许可，所有必经组件真实启动并经健康/业务检查；记录镜像SHA、容器运行状态、Configuration全局Hash、Service/Task和真实终端可达性 |
+| 工况与输入 | 同一run_id和源数据窗口下运行正常业务、边界、非法或失效输入及故障解除后的恢复分支 |
+| 执行与观测 | 逐项注入故障并进行连续长稳观测；对各必经真实模块及末端使用独立协议/数据库观察工具，记录实际时标和输出 |
+| 验收判据 | 故障/恢复时序、三出口新鲜度、完整性和资源轨迹；异常及恢复：错控制、旧值伪新、可靠消息静默丢失必须 FAIL；故障解除后经完整源到末端重复激励/读回，不得以替身或旁路补齐；任何必经真实服务/观察点缺失时不得PASS |
+| 证据要求 | 镜像ID、Docker Project与网络、实际请求/响应、抓包、运行配置Hash、源及终端读回、故障注入/恢复时标、pytest nodeid和独立报告；未运行时NOT_RUN |
+
+### 10.2.10 E2E-TC-006-01 EnergyManager 真实控制闭环
+
+<p class="table-caption">表 10-11 E2E-TC-006-01 真实容器测试用例</p>
+
+| 字段 | 真实执行与验收要求 |
+|---|---|
+| 测试用例及关联 | E2E-TC-006-01；E2E-UC-006；E2E-SC-006-N、E2E-SC-006-E、E2E-SC-006-R；XMOD-UR-01、XMOD-UR-04、XMOD-UR-09 |
+| 测试范围与环境 | e2e/functional；MISSING（nodeid 待核验）；nodeid及PASS只以真实收集和实际执行的独立证据为准；仅本 TC 实际涉及的 wind-hub 服务、消息中间件、数据库与 Vendor 依赖必须为真实运行的容器，不强制启动无关系统；E2E 三出口及控制依赖按完整测试分母另行核对 |
+| 前置条件 | DG 经采集链与 Redis 到 EM；有效目标及设备状态；真实 EM、Redis、Commander、G2、DG，所有必经组件真实启动并经健康/业务检查；记录镜像SHA、容器运行状态、Configuration全局Hash、Service/Task和真实终端可达性 |
+| 工况与输入 | 同一run_id和源数据窗口下运行正常业务、边界、非法或失效输入及故障解除后的恢复分支 |
+| 执行与观测 | EM 分配→Commander→G2→DG→再次采集；对各必经真实模块及末端使用独立协议/数据库观察工具，记录实际时标和输出 |
+| 验收判据 | 周期 ID、逐机设定值、request_id、实际 P/Q、下一采样窗；异常及恢复：失效输入、无权、UNKNOWN、Reload 失败不得产生不安全命令；故障解除后经完整源到末端重复激励/读回，不得以替身或旁路补齐；任何必经真实服务/观察点缺失时不得PASS |
+| 证据要求 | 镜像ID、Docker Project与网络、实际请求/响应、抓包、运行配置Hash、源及终端读回、故障注入/恢复时标、pytest nodeid和独立报告；未运行时NOT_RUN |
+
+### 10.2.11 E2E-TC-007-01 双控制路径授权与隔离
+
+<p class="table-caption">表 10-12 E2E-TC-007-01 真实容器测试用例</p>
+
+| 字段 | 真实执行与验收要求 |
+|---|---|
+| 测试用例及关联 | E2E-TC-007-01；E2E-UC-007；E2E-SC-007-N、E2E-SC-007-E、E2E-SC-007-R；XMOD-UR-01、XMOD-UR-05 |
+| 测试范围与环境 | e2e/reliability；MISSING（nodeid 待核验）；nodeid及PASS只以真实收集和实际执行的独立证据为准；仅本 TC 实际涉及的 wind-hub 服务、消息中间件、数据库与 Vendor 依赖必须为真实运行的容器，不强制启动无关系统；E2E 三出口及控制依赖按完整测试分母另行核对 |
+| 前置条件 | 正式设备授权归属、两侧真实请求；真实 DCEMS/依赖容器、EnergyManager、Commander、G1/G2、DG，所有必经组件真实启动并经健康/业务检查；记录镜像SHA、容器运行状态、Configuration全局Hash、Service/Task和真实终端可达性 |
+| 工况与输入 | 同一run_id和源数据窗口下运行正常业务、边界、非法或失效输入及故障解除后的恢复分支 |
+| 执行与观测 | 分别验证授权控制，再注入无权及旧 Fencing 请求；对各必经真实模块及末端使用独立协议/数据库观察工具，记录实际时标和输出 |
+| 验收判据 | Commander 授权账本、两侧命令、Gateway 抓包、DG 真实反馈；异常及恢复：未定义并行控制授权时禁止同设备同时写入；故障解除后经完整源到末端重复激励/读回，不得以替身或旁路补齐；任何必经真实服务/观察点缺失时不得PASS |
+| 证据要求 | 镜像ID、Docker Project与网络、实际请求/响应、抓包、运行配置Hash、源及终端读回、故障注入/恢复时标、pytest nodeid和独立报告；未运行时NOT_RUN |
+
+## 10.3 DCEMS 控制闭环测试矩阵
+
+<p class="table-caption">表 10-13 DCEMS 控制闭环测试矩阵</p>
+
+| ID | 必测真实控制 | 最终独立断言 |
+|---|---|---|
+| CTRL-01 | 单设备有功上/下、零、限幅；无功正/负/零 | DCEMS 真实发令，目标设备执行与 P/Q 反馈，非目标设备不动作 |
+| CTRL-02 | 启停/复位、模式切换、变化速率和惯量设定 | 真实工业写点、设备状态改变及后续物理响应 |
+| CTRL-03 | 场站 AGC 目标阶跃、不可达目标、故障/禁控机组 | 独立按机组能力验证总功率、分配、速率、稳定误差、真实反馈 |
+| CTRL-04 | 场站 AVC/无功及电压模式 | 方向、无功能力约束、并网点响应与模式实际生效 |
+| CTRL-05 | 一次调频 PFR：死区内、边界、高低频与恢复 | 响应方向/幅值/限值、时延和退出，无旧命令继续执行 |
+| CTRL-06 | 惯量响应：频率斜率正负、阈值/恢复 | 对频率变化率而非仅频率绝对值验证响应和退出 |
+| CTRL-07 | 并发控制与多机异质约束 | 控制器所有权/仲裁、Fencing、幂等/顺序，无双控制、错设备和旧命令覆盖 |
+| CTRL-08 | Gateway1/DCEMS 断链、陈旧测量与非法/缺失映射 | 不伪新、不虚报命令 APPLIED、不用 Redis/API 绕过工业协议 |
+| CTRL-09 | 仅 ACK 但未执行、超时 UNKNOWN、反馈点缺失 | 请求级结果及物理反馈；缺真实执行证据必须 BLOCKED |
+| CTRL-10 | DCEMS Server、数据库、许可、Admin/Web/API/WS | 真实 Manager/算法与采集线程在运行、真实展示和必要操作成功 |
+
+DCEMS 的真实控制发送者必须来自 Vendor Server 的实际算法/操作路径，测试客户端写协议只能作为前置诊断，不能替代控制 E2E。已知 Vendor 自身的功能缺口如影响实际场景，应作为限制和证据登记，不能修改第三方源码绕过。
+
+## 10.4 Storage 专项全链路验证
+
+必须在 DG→Collector→Sink→Kafka→Storage→TDengine 的真实路径下验证 RAW/PROTOCOL/BUSINESS 三等级、PointTable 映射变更和采样时结构身份、GOOD/BAD/UNCERTAIN/NOT_COLLECTED、NULL、64 位 MIN/MAX、COUNT/AVG 精度约束、历史查询/聚合、去重、重放及 ACK 前物理持久化。不构造假 Kafka 消息来替代 E2E。30 台×500 点×10 Hz 目标和 100/300 台扩展均以本轮实测为准，旧容量报告只能作参考。
+
+## 10.5 Redis 专项全链路验证
+
+必须在 DG→Collector→NATS→Sink→Redis 的真实路径下验证：正确的业务点身份、时间、质量、最新值覆盖、TTL/过期、设备隔离、多采样率、重启恢复和输出目标停用；不能直接向 Redis 写测试数据并将其作为全链路 PASS。可选其他 Sink 出口仅做单独诊断，不增加本轮第四个终点。
+
+## 10.6 完整链路验收边界及阻断处理
+
+完整 E2E 必须使用实际同源生成数据与真实工业控制。每个规定场景的验收分母在测试执行前冻结：源 DG/G2、Collector、NATS/JetStream、Sink、Redis、G1/Modbus、Kafka/Storage/TDengine 以及要求 DCEMS 控制反馈的 Commander/G2/DG 逐跳验证；源身份、点表及协议地址、过程时标、Ack/Offset、终端读回、命令实际状态和物理反馈需有独立证据。
+
+DCEMS 许可、网络或第三方实际消费者不可用时，**涉及该真实消费者的完整场景标记 BLOCKED**，不得用替代客户端、直接写消息队列或缩减三出口分母取得 PASS。Storage 历史重映射、Gateway Sink 目标身份冲突、部署环境与质量故障注入均以正式负面测试覆盖；任何失败、跳过及未执行应保留在分母和验收报告中，不能把阶段性历史结果写为当前设计通过结论。
+
+## 10.7 Storage 真实落地专项矩阵
+
+<p class="table-caption">表 10-14 Storage 最终落库、查询与恢复验证</p>
+
+| ID | 完整链路下的实际事件 | 独立验收判据 |
+|---|---|---|
+| ST-E2E-01 | 首次可靠设备记录写入 | Database、Supertable、Subtable 按规范创建；SQL 与 QuerySamples 一致 |
+| ST-E2E-02 | 三等级分别交付并归档 | RAW/PROTOCOL/BUSINESS 身份、值、质量分别核验，不合并负载分母 |
+| ST-E2E-03 | int/uint/float/bool/text/bytes 和 NULL | 类型、数值、质量位及微秒时标保真 |
+| ST-E2E-04 | 重复消费与同键不同值 | 幂等、按 Offset 顺序完整覆盖、NULL 不丢 |
+| ST-E2E-05 | Kafka/TDengine 故障与 Storage 重启 | 未确认写入回读核验，Offset 连续且无错误跳过 |
+| ST-E2E-06 | 不同 PointTable 历史数据 | 旧数据解释保持固定，不由当前配置覆盖 |
+| ST-E2E-07 | 分页、过滤、统计与导出 | 半开时窗、Quality、分组和最终文件可独立复核 |
+| ST-E2E-08 | 阻断分区和任务恢复 | 权限、状态、错误分类、expected_offset 防跳过 |
+
+这些 Storage 专项条目细化原有三数据出口 E2E 的历史验收工况，不降低历史 48 个测试收集节点的可比性。历史 48 节点是既有代码测试快照，**不构成完整系统的全部正式验收分母**：还必须纳入 EnergyManager、双控制通路隔离、Common 九项 RPC 等目标工况，逐一建立实际 pytest nodeid 后重新计算完整分母；不能用历史节点数量抵销新增用例。
+
+
+## 10.8 DCEMS 工业协议接口与模型能力验收
+
+本节保留历史跨系统测试设计中具有长期约束意义的接口矩阵。原稿“当前结论”“当前静态证据”“候选”仅代表历史核验，不代表当前版本已实现或实际通过。正式执行必须按当次 DCEMS 镜像、配置数据库、现行 Gateway PointTable、真实网络与 License 重新确定事实状态；不得照搬旧地址或历史 YAML 文件。测量和外部调度输入均走 G1 工业协议，禁用独立 SCADA Redis 输入；单点业务身份仍遵守 wind-hub 协议点与业务点 1:1 关系。
+
+<p class="table-caption">表 10-15 功能级外部输入（历史需求核对基线）</p>
+
+| 功能 | 必须核实的外部输入 | 候选协议设备 | 当前结论 |
+|---|---|---|---|
+| AGC | 调度有功目标、有效/使能、模式 | 调度或站控装置 | 历史库无入向映射；协议赋值路径待确认 |
+| AVC | 无功/电压目标、有效/模式、并网点电压和无功 | 调度、升压站 | 同上 |
+| 一次调频 | 电网频率、调频使能/目标、测量功率 | 电网、独立调频装置 | 历史代码存在 `YctpDevice`；消费路径待确认 |
+| 惯量响应 | 频率及变化率、使能、目标和限值 | 电网或调频装置 | 区分外部输入和 DCEMS 内部计算 |
+| 升压站 | 并网点有功、无功、电压、电流、频率 | 升压站 | 历史代码存在 `SyzDevice`；地址集待建立 |
+| 光伏/储能 | 状态、功率、SOC 与控制 | 对应设备 | 由正式设备能力与测试需求确定适用性，不得以当前源码缺失排除 |
+
+<p class="table-caption">表 10-16 工业协议数据源到消费者（历史需求核对基线）</p>
+
+| 功能 | 源头与工业协议注入点 | DCEMS 内部实际消费者 | 当前证据 | 关闭条件 |
+|---|---|---|---|---|
+| 单机遥测 | GW1 Modbus HR/DI，DCEMS `edgeServers` + `edgeaddrset` | 风机实例、全场聚合 | HIST + 部分 SRC | 当前 DB 种子逐点匹配，独立协议抓包和变量状态对账 |
+| 单机遥控 | DCEMS `EdgeManager.control` → GW1 Modbus | GW1 写事件 → Commander → GW2 → DG | SRC + GW1 配置缺口 | 每种功能码及每个控制地址均具备真实响应和拒绝证据 |
+| AGC 外部目标 | GW1 的调度设备采集点（需要新增绑定） | `emsGridDispatchAct` 与 `ActPowerFun` | SRC 已证明消费端；输入未证 | 证明 Getter→全场变量更新→算法动作，并检查数据失效 |
+| AVC 外部目标 | GW1 调度设备采集点（需要新增绑定） | `emsGridDispatchReact` 与无功算法 | SRC 已证明消费端；输入未证 | 同上，且单位及符号方向明确 |
+| 并网点测量 | GW1 站控设备采集点 | `SyzDevice` 或全场测量变量 | HIST + 入口待证 | 独立测量进入指定算法而不只是缓存 |
+| 调频与惯量 | GW1 电网/调频设备采集点 | `FreActPowerFun`、惯量算法输入 | HIST + 部分 SRC | 频率/变化率/模式/使能/目标各自确定唯一真实生产者 |
+
+<p class="table-caption">表 10-17 仿真模型能力及独立真值（历史需求核对基线）</p>
+
+| DCEMS 需求 | 推荐验证对象 | 需要的 DG 可写输入/真值 | 当前静态证据 | 实施分类 |
+|---|---|---|---|---|
+| 风机瞬时有功、无功 | WTG | 实际功率/无功输出、时间戳 | E2E 含 WTG 仿真物理设备，但不证明所有功率分量可用 | A/B 待验证 |
+| 三叶片角度/转矩/转速 | WTG | 三角度、转矩与转速真值 | 完整逐点目录未复核 | B 或 C |
+| 有功限额、无功限额 | WTG | `INPUT` 可写限值及动态执行状态 | GW2 动态筛选 writable；变量 ID 未确定 | A/C 待验证 |
+| 启停、复位、控制模式 | WTG | 模型事件/状态机与受理回执 | 不能将 bool 线圈等价为永久状态变量 | C 待验证 |
+| 十秒/六十秒均值与累计电量 | WTG/测量投影 | 明确采样窗口、积分规则及开机累计 | 现有 Recorder 可产真值，但不等于全部派生量已有定义 | B/C |
+| 电网频率/电压 | GRID | 外部受控频率/电压、变化率真值 | E2E 含 GRID 物理对象；可写性未知 | A/C 待验证 |
+| 并网点全场有功/无功 | GRID/厂站汇聚 | 多机聚合及损耗规则 | GRID、PPC 两种模型共存；所有权待核查 | B/C |
+| AGC/AVC 指令源 | 测试侧调度装置投影 | 可重复的调度阶跃与模式切换 | DCEMS 协议输入未证，DG 不能替代 DCEMS 接入能力 | **D 优先** |
+| 一次调频/惯量激励 | GRID/调频投影 | 频率阶跃或斜率、响应持续时间 | DCEMS 入口与模型接口未证 | C/D |
+
+<p class="table-caption">表 10-18 测量与控制双向映射字段（历史需求核对基线）</p>
+
+| 矩阵 | 必备字段 |
+|---|---|
+| 测量矩阵 | DCEMS deviceId/varPath、GW1 点身份/地址、Sink 源/目标、Collector 点身份、GW2 点身份、DG 模型变量、类型、单位、缩放、字序、采样周期、容差、证据 |
+| 控制矩阵 | DCEMS deviceId/varPath、GW1 写点及功能码、Commander 目标设备/点、GW2 执行目标、DG 可写变量、合法范围、执行状态、反馈点、超时、证据 |
+
+验收时逐项建立“源设备实例/工业地址 → G1 变量 → DCEMS 协议读取端 → 业务变量消费者 → 控制/测量效果”的实际证据链。历史表中的 A/B/C/D 能力判断只用于确定核验任务，不能将待验证的模型能力宣称已实现。与当前数据模型不一致的历史文件名及地址一律不作为配置依据。对一对多协议别名，须在 DCEMS 协议视图处理，不修改风电侧业务点唯一性。
+
+## 10.9 EnergyManager 真实控制全链路专项验收
+
+以下为正式目标测试场景；每条用例要求真实进程、真实通信及设备/模型最终反馈。只测试目标计算函数或直接调用 Commander 的测试只可作为模块/跨模块前置测试。
+
+<p class="table-caption">表 10-19 EnergyManager 真实控制全链路专项验收（用例 ID、测试输入与主要工况）</p>
+
+| 用例 ID | 测试输入与主要工况 | 核心断言 | 必备独立证据 |
+|---|---|---|---|
+| EM-E2E-01 | DG/G2 产生多设备正常、坏质量、过期和缺测输入 | Collector→NATS→Sink→Redis→EnergyManager 真实贯通；坏质量/过期不得参与有效控制 | 独立源样本、Redis 读回、EM 周期输入记录 |
+| EM-E2E-02 | AGC 目标与多个不同可用容量的设备 | 有功逐机分配约束正确，Commander 逐项执行与 DG 实际响应关联 | 周期 ID、逐机 P 设定、request_id、模型反馈 |
+| EM-E2E-03 | AVC 目标及功率因数/无功边界 | 无功逐机分配符合设备能力并独立执行确认 | Q 目标、约束计算、Commander 结果及 Q 测量 |
+| EM-E2E-04 | AGC/AVC 同时运行并加入适用的 PFR/INR/PVR 事件 | P/Q 同时满足可行域，模式优先级、事件结束和设备级提交仲裁正确 | 输入事件标识、控制周期、P/Q 目标及结果 |
+| EM-E2E-05 | 能力动态下降、控制权收回、设备断连 | 不发不安全新命令，已在途和 UNKNOWN 状态得到保守处理 | 设备状态、闭锁事件、Commander 历史及实际写入数 |
+| EM-E2E-06 | Commander 响应超时或中断、G2 I/O 未终结 | 不盲目更换 request_id 重放，不把 ACCEPTED 当物理达标 | 请求查询、Fencing、设备实际变化与审计 |
+| EM-E2E-07 | CLI 更新 Configuration，显式 Reload EnergyManager | 候选与实际生效配置区分；旧周期/新周期无混用，失败保留旧配置 | SQLite 全部正式业务 View 的全局 config_hash、GetConfig、周期快照及 Reload 结果 |
+| EM-E2E-08 | CLI 遥控使能、遥调目标及订阅控制数据 | Common 九项 RPC（八项 Unary、一项 Watch）及 EM 两项专用 Unary RPC 的权限、结果、逐设备完整业务 Topic 订阅一致 | CLI/RPC、订阅记录、拒绝原因与时标 |
+| EM-E2E-09 | 真实多设备长时控制、订阅客户端慢消费及负载递增 | 固定业务周期硬约束不破坏，报告可持续设备数、时延 P50/P95/P99、CPU/RSS、积压、失败边界 | 负载阶梯、完整窗口原始指标及真实反馈 |
+| EM-E2E-10 | DCEMS 与 EnergyManager 发起同设备并发控制需求 | 双通道冲突不绕过 Commander，逐项权限与最终执行状态可追溯 | 两侧真实请求、Commander 请求账本、Gateway/DG 反馈 |
+
+专用验收必须保留全部适用模式、异常和恢复场景；不因当前代码缺少实现或测试文件而从正式测试分母中删除。完整 E2E 不允许 Mock 替代任何必经业务模块、DCEMS 或底层工业协议路径。
+
+## 10.10 证据分母与状态
+
+**验收门禁与设计证据边界：** 本文档定义的是目标验证条件，静态修订或 Descriptor 对照不等于测试执行。先通过各模块的最小 UC 工况，再判定跨模块分段与全链路；测试框架标记按总体设计第 7 章的维度分类，所有 Marker 与 pytest nodeid 以本轮实际收集的测试源码 SHA、nodeid 和正式设计需求为准。对新增的 Watch / 配置 Hash / 工业协议互操作工况，若生产接口或真实依赖尚未具备，则保留 NOT_IMPLEMENTED（能力差异）与 BLOCKED/NOT_RUN（执行裁决），不得登记 PASS。
+
+所有启用设备×实际点表和协议映射、三条数据出口、DCEMS 与 EnergyManager 的必测控制闭环、双控制通路权限隔离、故障位置和恢复场景均在执行前固定分母。FAIL/BLOCKED/NOT_RUN 不得因输出简化而从分母移除。未部署的可选设备功能只有在运行前明确获批时才记 NOT_APPLICABLE。
+
+## 10.11 全链路及生产准入条件
+
+<p class="table-caption">表 10-20 完整全链路验收裁决条件</p>
+
+| 裁决项 | 完整通过条件 |
+|---|---|
+| COMMON_PATH | DG→工业源→Collector→NATS/JetStream→Sink 的真实公共链 PASS |
+| FL-DCEMS | **公共链+Sink→Gateway1→DCEMS**，实际消费、工业读写和启用的控制闭环 PASS |
+| FL-REDIS | **公共链+Sink→Redis**，独立 Redis Client 全量读回 PASS |
+| FL-TD | **公共链+Sink→Kafka→Storage→TDengine**，独立 SQL/Storage 查询、物理数据和可靠确认 PASS |
+| FL-EM-CTRL | **公共链+Redis→EnergyManager→Commander→G2→DG→再次采集**，逐机 P/Q、执行及物理反馈实际 PASS |
+| FL-EM-COEXIST | 正式权限下两路控制通路隔离、无权/旧 Fencing 请求拒绝并有独立证据；未确认并行授权不得同设备双主站 |
+| CONFIG_LIFECYCLE | 独立 Config、两引导参数、Info/Status、Reload、Restore 不联动均 PASS |
+| RESILIENCE | 三出口实际全链故障隔离与可靠数据不丢失 PASS |
+| CAPACITY | 完成真实共同负载下的能力测量；当存在正式冻结的生产能力目标时，再独立裁决是否达标 |
+
+**FULL_CHAIN_PASS=YES** 必须以上所有必测项目（含 FL-EM-CTRL、FL-EM-COEXIST）实际执行且 PASS，同时所有必测模块 UC、Common 九项及适用的 Watch 业务 Topic 均有可核验的原始证据；仅发布设计文档不得计为 PASS。**任何单独 INT 或单出口 PASS，均不能作为 FULL_CHAIN_PASS**。若 Gateway1 工业输出与 DCEMS 的真实协议接口尚未实现、第三方镜像/许可缺失，FL-DCEMS BLOCKED 且 FULL_CHAIN_PASS=NO；不能通过修改 Vendor、模拟 DCEMS 或切到 Gateway2 绕过阻断。
+
+不得因为“DCEMS 独立文档删除”就降低原先已有的 AGC、AVC、PFR、惯量、设备级控制、Server/Admin 或其他安全判据。真实 Vendor 因构建/协议实现缺口导致的控制功能限制应清楚记录每项限制与相应 BLOCKED。
+
+
+
+### 10.11.1 EnergyManager 验收裁决与完整性
+
+对 EM-E2E-01～10 十项场景分别报告 PASS、FAIL、BLOCKED、NOT_RUN 和 NOT_APPLICABLE；配置、硬件或许可未具备时不以模拟值补齐完整链路。所有控制路径要求独立观测设备/模型反馈，满足安全不变量优先于性能探索。验收记录需包含输入时间窗口、真实容器版本、全局 config_hash、命令 request_id 与故障注入证据。
+
+全链路验收报告除原三数据出口外必须单列 `FL-EM-CTRL` 和 `FL-EM-COEXIST`：记录场景总数、PASS/FAIL/BLOCKED/NOT_APPLICABLE 各自分母、执行版本、环境及真实独立证据。任何必须场景因容器缺失、许可证、接口未实现或配置缺口导致无法执行，必须如实标记 BLOCKED；不能将“未执行”计为通过，也不以 DCEMS 现存已知服务缺陷自动否定 wind-hub 自身通过的已完成子项。
+
+针对两个分支分别判断：计算目标正确、Commander 真实接收与执行、G2/设备有可观测反馈、异常闭锁与恢复安全。总体设计仅确认两套控制需求均经 Commander，没有赋予同设备无条件双主站控制权。必须按实际设备授权验证，未定义安全并发授权时只允许分别运行并验证无权请求拒绝，不能凭测试设计引入新的仲裁协议。没有真实设备/模型反馈时不能裁决完整控制闭环通过。
+
+
+
+### 10.11.2 全套生产代码准入最终裁决
+
+<p class="table-caption">表 10-21 设计冻结、测试执行与生产准入裁决</p>
+
+| 裁决 | 必备依据 | 未满足时的结论 |
+|---|---|---|
+| DESIGN_FROZEN | 最新 Common、总体逻辑架构、Configuration、Core、软件设计模板以及各模块正式冻结设计无冲突；图形、公式和 UR/UC/SC/异常追溯完成实际核验 | DESIGN_NOT_FROZEN；不能用提交记录代替验证 |
+| MODULE_ACCEPTED | 所有适用模块正式设计 UC/SC/异常/TC（由本次冻结基线自动统计并锁定分母）均有正常、边界、异常、恢复的真实执行证据 | MODULE_ACCEPTED=NO，历史 UC/TC 不重复计入正式 UC 分母 |
+| COMMON_ACCEPTED | 所有适用业务服务的 Common 九项 RPC 及 Watch 首次快照、推送、Gap、取消、授权及专用 RPC 完成真实测试 | COMMON_ACCEPTED=NO |
+| FULL_CHAIN_PASS | 三条真实数据出口、DCEMS 控制闭环、FL-EM-CTRL、FL-EM-COEXIST、故障和性能安全场景全部真实 PASS | FULL_CHAIN_PASS=NO；FAIL/BLOCKED/NOT_RUN 不得删减分母 |
+| PRODUCTION_ENTRY | DESIGN_FROZEN、MODULE_ACCEPTED、COMMON_ACCEPTED、FULL_CHAIN_PASS 均满足，独立复审证据与候选生产制品版本一致 | PRODUCTION_ENTRY=DENIED |
+
+<p class="table-caption">表 10-22 生产准入证据索引</p>
+
+| 证据组 | 可复核内容 | 验收归属 |
+|---|---|---|
+| 版本和制品 | Git SHA、镜像 digest、Proto Descriptor、部署 Manifest、Schema 与配置全局 Hash | 公共契约和部署 |
+| 需求与模块 | 本轮所有正式模块 UC/SC/异常/恢复的完整分母、验收主表、实际 pytest nodeid 和执行记录 | 各模块正式《测试与验收》章节 |
+| DCEMS 控制 | Vendor 许可和真实镜像、工业抓包、G1→Commander→G2、DG 物理状态与反馈再采集 | FL-DCEMS |
+| EnergyManager 控制 | Redis 真实输入、周期状态、逐机 P/Q、Commander 请求 ID、DG 物理真值与再次采集 | FL-EM-CTRL |
+| 控制权冲突 | 正式控制权配置、两侧真实请求、Commander 权限与 Fencing 账本、无越权写入 | FL-EM-COEXIST |
+| 存储与可靠性 | Kafka/JetStream 确认、TDengine 独立查询、UNKNOWN/断链/重启恢复和时间证据 | FL-TD / RESILIENCE |
+| 性能与容量 | 固定工况、阈值、P50/P95/P99、吞吐/积压、闭环时延、安全约束和原始测量 | CAPACITY |
+
+设计冻结仅批准据此开展生产代码实现和独立验收，不能自动批准生产投入。只有同一候选版本的全部必要实际证据经过独立复核，方可记 `PRODUCTION_ENTRY=ALLOWED`；否则必须记 `PRODUCTION_ENTRY=DENIED`。DCEMS 外部缺陷与 wind-hub 缺陷需独立归责，但不得以外部缺陷使相应真实闭环获得 PASS；未定义同设备双主站授权时禁止同时写入，控制方案须按正式配置隔离验证，同时保留越权拒绝场景。
+
+## 10.12 系统级需求—用例—场景—测试双向追溯
+
+<p class="table-caption">表 10-23 系统级UR—UC—SC—TC追溯矩阵</p>
+
+| 系统级 UR | 适用完整 UC | SC（含正常/异常/恢复） | 独立 TC | 必备证据 |
+|---|---|---|---|---|
+| XMOD-UR-01 | XMOD-UC-001、XMOD-UC-002、XMOD-UC-003、XMOD-UC-004、E2E-UC-001、E2E-UC-002、E2E-UC-003、E2E-UC-004、E2E-UC-005、E2E-UC-006、E2E-UC-007 | XMOD-SC-001、XMOD-SC-002、XMOD-SC-003、XMOD-SC-004、E2E-SC-001、E2E-SC-002、E2E-SC-003、E2E-SC-004、E2E-SC-005、E2E-SC-006、E2E-SC-007（各-N/-E/-R） | XMOD-TC-001-01、XMOD-TC-002-01、XMOD-TC-003-01、XMOD-TC-004-01、E2E-TC-001-01、E2E-TC-002-01、E2E-TC-003-01、E2E-TC-004-01、E2E-TC-005-01、E2E-TC-006-01、E2E-TC-007-01 | 全部参与容器镜像ID/进程与依赖READY、独立真实观测；缺失任何必经组件 BLOCKED，不允许Mock/Fake/Stub、Lite Broker、旁路写入 |
+| XMOD-UR-02 | XMOD-UC-001、XMOD-UC-003、E2E-UC-001 | XMOD-SC-001、XMOD-SC-003、E2E-SC-001（各-N/-E/-R） | XMOD-TC-001-01、XMOD-TC-003-01、E2E-TC-001-01 | DCEMS真实工业消费、Redis独立读回、Kafka→Storage→TDengine独立SQL与正式查询一致；任一出口缺失FULL_CHAIN_PASS=NO |
+| XMOD-UR-03 | XMOD-UC-004、E2E-UC-002 | XMOD-SC-004、E2E-SC-002（各-N/-E/-R） | XMOD-TC-004-01、E2E-TC-002-01 | 真实控制发令、授权、I/O执行及DG物理反馈重新采集；协议ACK或客户端代替发令不得PASS |
+| XMOD-UR-04 | E2E-UC-006 | E2E-SC-006（各-N/-E/-R） | E2E-TC-006-01 | 周期、逐机P/Q、Commander状态、G2/DG物理反馈及下一次采样可关联；UNKNOWN不可盲重发 |
+| XMOD-UR-05 | E2E-UC-007 | E2E-SC-007（各-N/-E/-R） | E2E-TC-007-01 | 无权或旧请求拒绝且设备无副作用；未定义同时授权时不得两主站写同设备 |
+| XMOD-UR-06 | XMOD-UC-002、E2E-UC-003 | XMOD-SC-002、E2E-SC-003（各-N/-E/-R） | XMOD-TC-002-01、E2E-TC-003-01 | 容器真实READY与活动Hash可核；Restore不自动Reload，合法显式Reload原子生效；Configuration独立于CLI生命周期 |
+| XMOD-UR-07 | XMOD-UC-003、E2E-UC-005 | XMOD-SC-003、E2E-SC-005（各-N/-E/-R） | XMOD-TC-003-01、E2E-TC-005-01 | 不伪新、不静默丢可靠消息、不越权控制；恢复后在新采样窗口独立核对三出口、控制及持久化 |
+| XMOD-UR-08 | E2E-UC-004 | E2E-SC-004（各-N/-E/-R） | E2E-TC-004-01 | 测吞吐、P50/P95/P99、CPU/RSS、积压、错误与安全约束，实测上限及不确定性；不预设无依据的性能达标 |
+| XMOD-UR-09 | XMOD-UC-002、E2E-UC-003、E2E-UC-006 | XMOD-SC-002、E2E-SC-003、E2E-SC-006（各-N/-E/-R） | XMOD-TC-002-01、E2E-TC-003-01、E2E-TC-006-01 | 真实Descriptor及业务输出、Watch首帧/推送/Gap/取消、错误/超时与配置Hash一致；缺接口NOT_IMPLEMENTED并阻断相关E2E |
+
+每项UC和TC必须至少属于一个正式系统需求，系统需求的正常、异常、恢复覆盖须从真实运行输入和独立观测反向校核；未实现接口或第三方容器缺失时保持BLOCKED/NOT_RUN，不因复用相同场景而减少必测分母。
