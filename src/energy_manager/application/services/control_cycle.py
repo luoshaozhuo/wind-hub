@@ -33,7 +33,7 @@ from energy_manager.domain.services.control_law import (
     StatefulController,
 )
 from energy_manager.domain.services.control_target import (
-    ControlEvent,
+    ControlLaw,
     EventBaselines,
     TargetKind,
     avc_target,
@@ -81,6 +81,8 @@ class Calculation:
     mode: Mode
     target: float
     calculated_at: float
+    input_timestamp: float
+    expires_at: float
 
 
 @dataclass(frozen=True, slots=True)
@@ -180,9 +182,7 @@ class ControlCalculator:
                     ),
                     pfr_target_mode=config.pfr_target_mode,
                     k_agc_set=config.k_agc_set,
-                    law=__import__(
-                        "energy_manager.domain.services.control_target", fromlist=["ControlLaw"]
-                    ).ControlLaw.DIRECT,
+                    law=ControlLaw.DIRECT,
                 )
             elif mode is Mode.INR:
                 event = self._events.enter(
@@ -336,6 +336,8 @@ class CycleCoordinator:
                 mode=snapshot.selected.mode,
                 target=target,
                 calculated_at=snapshot.captured_at,
+                input_timestamp=snapshot.selected.input.timestamp,
+                expires_at=snapshot.selected.input.expires_at,
             )
             self._last_calculation[snapshot.channel] = result
             return result
@@ -351,10 +353,11 @@ class CycleCoordinator:
         with self._lock:
             self._assert_current(snapshot)
             if (
-                calculation.cycle_id != snapshot.cycle_id
-                or calculation.channel != snapshot.channel
+                calculation.channel != snapshot.channel
                 or calculation.config_hash != snapshot.config_hash
-                or calculation.state_revision != snapshot.state_revision
+                or calculation.mode != snapshot.selected.mode
+                or calculation.input_timestamp != snapshot.selected.input.timestamp
+                or calculation.expires_at <= snapshot.captured_at
                 or self._last_calculation.get(snapshot.channel) != calculation
             ):
                 raise CycleError("calculation/cycle mismatch")
