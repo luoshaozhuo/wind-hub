@@ -3247,6 +3247,7 @@ message EnergyPointBinding {
   double valid_for_s = 8;
   string expected_commander_revision = 9;
   string scope = 10;
+  ControlChannel channel = 11; // 与 serv_energy_manager_point.channel 一致
 }
 ```
 
@@ -3258,7 +3259,7 @@ message EnergyPointBinding {
 | `control_modes[]` | §8.1、§9.2 | 模式配置按 `mode` 唯一；AGC、AVC、PFR、INR、PVR 的有效来源/目标类型/控制律需交叉校验；仅适用模式的专属参数可有意义 |
 | `allocation_policies[]` | §8.2、§9.2 | `(control_mode,channel,direction)` 唯一；策略参数必须与所选策略一致；`cycle_s` 是 UR-02 独立分配周期，同一 `(control_mode,channel)` 的上下调策略必须相同且为正有限秒数，不得直接复用 UR-01 `EnergyControlModeOptions.cycle_s`；`event_triggers` 无重复且仅允许正式枚举，权限丧失与控制安全事件为强制触发，不得由配置关闭；优化器只接受受支持的模型/求解器 ID |
 | `device_bindings[]` | §8.3、§9.2 | 设备 ID 必须引用现有设备，且与同一 `farm_id`、设备模型及策略一致；设备原始权威字段不得在此复制 |
-| `point_bindings[]` | §8.3、§8.4 | 按 FARM 或 DEVICE 范围及角色唯一；FARM 不需要设备 ID，DEVICE 必需设备 ID；质量、单位、源时标和控制点修订均逐点校验；`commander_point_id` 只用于实际可写控制角色 |
+| `point_bindings[]` | §8.3、§8.4 | 按 (scope, device_id, point_role, channel) 唯一；FARM 不需要设备 ID，DEVICE 必需设备 ID；质量、单位、源时标和控制点修订均逐点校验；`commander_point_id` 只用于实际可写控制角色 |
 
 **扩展参数规则：**能力、理论功率、命令语义、PFR 目标以及 LP/QP 优化由本节强类型字段直接定义，不再使用无解析对象的字符串模型 ID。`filter_type`、`anti_windup_policy` 只接受受控枚举值；未知或不支持的模型必须拒绝。以上是正式目标 Proto 而非当前生产实现状态，已删除字段的原编号及名称必须 `reserved`。
 
@@ -3360,7 +3361,8 @@ message EnergyPointBinding {
 | `EnergyPointBinding.unit` (7) | `string` | — | 工程单位与 PointBinding/控制律一致；不进行隐式量纲转换 |
 | `EnergyPointBinding.valid_for_s` (8) | `double` | s | 有限且按本参数的正时长/安全预算约束；不同任务的独立周期不得混同 |
 | `EnergyPointBinding.expected_commander_revision` (9) | `string` | — | 按对应正式 UR、业务角色和已生效配置校验；缺失、不适用和默认值不能冒充真实业务事实 |
-| `EnergyPointBinding.scope` (10) | `string` | — | 枚举须匹配业务模式/设备通道；UNSPECIFIED 不接受为必需值 |
+| `EnergyPointBinding.scope` (10) | `string` | — | 仅 FARM/DEVICE；必须与源表一致，FARM 不携带 device_id、DEVICE 必须携带 device_id |
+| `EnergyPointBinding.channel` (11) | `ControlChannel` | — | 与源表 channel 一致，P/Q/BOTH 合法；可写点只能 P 或 Q，BOTH 仅用于有效测量角色 |
 | `EnergyControlModeOptions.pfr_target_bias` (22) | `EnergyPfrTargetBias` | — | 仅 PFR；NONE 值零，ADD 单位 kW，MULTIPLY 无量纲，值必须有限 |
 | `EnergyControlModeOptions.pfr_target_rate_limit` (23) | `EnergyPfrTargetRateLimit` | kW | 仅 PFR；1/10 分钟上下调限制非负有限，min_sample_interval_s 正有限；缺失为禁用 |
 | `EnergyControlModeOptions.filter` (7) | `EnergySignalFilterOptions` | 原信号单位 | INTERNAL 动作以滤波后信号判断，activation/release 阈值必须构成合法滞回，严禁猜测动作方向 |
@@ -4595,7 +4597,7 @@ flowchart LR
 | `control_modes` | `(service_id, control_mode)` | 模式持久使能、控制律、单一输入源、目标类型、周期、合法目标范围、有效期、各自控制律和滤波参数 | 每个启用模式一条有效配置；模式目标类型与通道匹配；禁用模式不占执行资源 |
 | `allocation_policies` | `(service_id, control_mode, channel, direction)` | 策略种类、独立 `cycle_s`、`event_triggers`、基准来源、容差、权重/优先级及适用的求解预算 | P/Q 和上下调各有独立策略；只允许已实现的策略，参数不得落在错误策略作用域 |
 | `device_bindings` | `(service_id, device_id)` | 对象身份、型号/场站引用、P/Q dispatch policy、控制权要求、能力模型引用 | 设备属于同一场站，不复制 `inst_device`、`dev_model` 权威字段 |
-| `point_bindings` | `(service_id, scope, device_id, point_role)` | 业务点身份、数据类型与单位、Redis 读取键、Commander 控制点映射及预期修订 | 必需测点唯一；读写点按方向区分；同一设备指令点不能混用于错误设备 |
+| `point_bindings` | `(service_id, scope, device_id, point_role, channel)` | 业务点身份、数据类型与单位、Redis 读取键、Commander 控制点映射及预期修订 | 必需测点唯一；读写点按方向区分；同一设备指令点不能混用于错误设备 |
 
 **配置数据的物理归属：**Service 主参数归 `serv_energy_manager`；模式/策略参数应归相应 Service 受控配置对象；设备和点身份仍引用 `dev_/inst_/pt_` 权威源表。Configuration Service 的目标设计已声明 EnergyManager 的 ServiceType、运行配置 oneof、专属 Service 及业务明细五张物理表和对应 View，以便服务通过完整类型化配置启动；运行代码不得猜测字段归属。
 
