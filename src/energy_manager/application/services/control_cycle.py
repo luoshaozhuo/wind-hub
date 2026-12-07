@@ -88,6 +88,7 @@ class Calculation:
 @dataclass(frozen=True, slots=True)
 class AllocationCandidate:
     cycle_id: str
+    control_cycle_id: str
     config_hash: str
     state_revision: int
     channel: str
@@ -395,6 +396,7 @@ class CycleCoordinator:
                 raise CycleError("power allocation rejected") from exc
             candidate = AllocationCandidate(
                 cycle_id=snapshot.cycle_id,
+                control_cycle_id=calculation.cycle_id,
                 config_hash=snapshot.config_hash,
                 state_revision=snapshot.state_revision,
                 channel=snapshot.channel,
