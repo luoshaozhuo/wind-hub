@@ -13,6 +13,7 @@ import grpc
 
 from contracts import common_pb2 as common
 from contracts import configuration_pb2 as configuration
+from contracts import energy_manager_pb2 as energy
 from core.application.runtime_reload import (
     EffectiveConfiguration, RestartRequiredError, RuntimeReloadManager,
 )
@@ -226,7 +227,11 @@ class EnergyService:
         if self.state not in (common.RUNTIME_READY, common.RUNTIME_DISABLED):
             raise RuntimeError("EnergyManager dependencies are unavailable")
         modes = {
-            1: Mode.AGC, 2: Mode.AVC, 3: Mode.PFR, 4: Mode.INR, 5: Mode.PVR
+            energy.CONTROL_MODE_AGC: Mode.AGC,
+            energy.CONTROL_MODE_AVC: Mode.AVC,
+            energy.CONTROL_MODE_PFR: Mode.PFR,
+            energy.CONTROL_MODE_INR: Mode.INR,
+            energy.CONTROL_MODE_PVR: Mode.PVR,
         }
         configured = [
             entry for entry in self._prepared.dto.control_modes
