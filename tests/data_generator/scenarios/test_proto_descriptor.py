@@ -35,6 +35,9 @@ COMMON_METHODS: dict[str, tuple[Any, Any]] = {
     "GetMetrics": (common.GetMetricsRequest, common.GetMetricsResponse),
     "GetEvents": (common.GetEventsRequest, common.GetEventsResponse),
     "Diagnose": (common.DiagnoseRequest, common.DiagnoseResponse),
+    "GetConfig": (common.Empty, common.GetConfigResponse),
+    "ReloadConfig": (common.ReloadConfigRequest, common.ReloadConfigResponse),
+    "Watch": (common.WatchRequest, common.WatchFrame),
 }
 
 
@@ -97,13 +100,14 @@ def test_model_variable_rpc_fields_and_optional_bounds() -> None:
     }
 
 
-def test_common_service_has_six_unary_methods() -> None:
+def test_common_service_has_nine_frozen_methods() -> None:
     service = common.DESCRIPTOR.services_by_name["CommonService"]
     assert {method.name for method in service.methods} == set(COMMON_METHODS)
-    assert len(service.methods) == 6
+    assert len(service.methods) == 9
     for method in service.methods:
         request_type, response_type = COMMON_METHODS[method.name]
-        assert not method.client_streaming and not method.server_streaming
+        assert not method.client_streaming
+        assert method.server_streaming is (method.name == "Watch")
         assert method.input_type.full_name == request_type.DESCRIPTOR.full_name
         assert method.output_type.full_name == response_type.DESCRIPTOR.full_name
 

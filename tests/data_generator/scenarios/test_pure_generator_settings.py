@@ -18,7 +18,6 @@ def test_settings_derive_from_plan_without_configuration_transport() -> None:
         service_id="data-generator",
         farm_id="simulation",
         bind_address="127.0.0.1:50100",
-        config_revision=3,
         config_hash="c" * 64,
         settings={
             "output_grpc_timeout_s": 5.0,

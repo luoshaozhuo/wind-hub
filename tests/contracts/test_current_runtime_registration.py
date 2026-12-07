@@ -34,9 +34,10 @@ def test_business_uses_current_configuration_and_registers_all_services(
     for registration in (
         f"add_{service_rpc}Servicer_to_server(",
         "add_CommonServiceServicer_to_server(",
-        "add_ServiceConfigControlServicer_to_server(",
     ):
         assert registration in body, (role, registration)
+    # 退役契约禁止回归：业务入口不得再注册独立 ServiceConfigControl。
+    assert "add_ServiceConfigControlServicer_to_server(" not in body, role
 
 
 def test_configuration_is_independent_owner_without_business_reload() -> None:

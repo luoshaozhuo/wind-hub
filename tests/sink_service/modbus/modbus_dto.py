@@ -157,10 +157,9 @@ def modbus_sink_source(
         devices=[device],
     )
     response = config.ServiceRuntimeConfigResponse(
-        revision=1,
         config_hash="a" * 64,
         service_type=config.SERVICE_SINK,
         service_id=SINK_ID,
         sink=sink,
     )
-    return ConfigSource(revision=1, config_hash="a" * 64, config=response)
+    return ConfigSource(config_hash="a" * 64, config=response)

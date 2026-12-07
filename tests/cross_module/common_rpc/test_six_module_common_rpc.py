@@ -1,0 +1,648 @@
+"""Real-gRPC Common RPC conformance matrix across the six business modules.
+
+Each case registers the module's real CommonService on a real gRPC server and
+drives the frozen nine-RPC contract over the wire: typed GetConfig, four-state
+Reload, Watch frames/cancellation/capacity, and role-scoped authentication
+where the module owns an authorization model. Protocol/domain collaborators
+are lightweight stubs; no gRPC boundary is mocked.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from datetime import UTC, datetime
+from typing import Any
+
+import grpc
+import pytest
+
+from collector.infrastructure.adapters.inbound.grpc.service import CollectorCommonService
+from commander.application.service_lifecycle import ServiceState
+from commander.infrastructure.adapters.inbound.grpc.server import _Authorized
+from commander.infrastructure.adapters.inbound.grpc.service import CommanderCommonService
+from contracts import common_pb2 as common
+from contracts import common_pb2_grpc as common_rpc
+from contracts import configuration_pb2 as config
+from core.application.runtime_config_model import ConfigSource
+from core.application.runtime_reload import (
+    EffectiveConfiguration,
+    RestartRequiredError,
+    RuntimeReloadManager,
+)
+from data_generator.infrastructure.adapters.inbound.grpc_auth import GeneratorAuthorization
+from data_generator.infrastructure.adapters.inbound.service import GeneratorCommonService
+from industrial_gateway.infrastructure.adapters.inbound.grpc.service import GatewayCommonService
+from sink_service.infrastructure.service import SinkCommonService
+from storage_service.application.config import StorageConfig
+from storage_service.infrastructure.adapters.inbound.grpc_server import AuthorizationPolicy
+from storage_service.infrastructure.service import StorageCommonService
+
+pytestmark = [pytest.mark.cross_module, pytest.mark.real_service]
+
+READ_TOKEN = "common-read-token-0123456789abcdef0123"
+RELOAD_TOKEN = "common-reload-token-0123456789abcdef01"
+SERVICE_IDS = {
+    "collector": "collector-svc",
+    "commander": "commander-svc",
+    "sink": "sink-svc",
+    "storage": "storage-svc",
+    "gateway": "gateway-svc",
+    "data_generator": "dg-svc",
+}
+BRANCH_TYPES: dict[str, tuple[int, str, Any]] = {
+    "collector": (config.SERVICE_COLLECTOR, "collector", config.CollectorRuntimeConfig),
+    "commander": (config.SERVICE_COMMANDER, "commander", config.CommanderRuntimeConfig),
+    "sink": (config.SERVICE_SINK, "sink", config.SinkRuntimeConfig),
+    "storage": (config.SERVICE_STORAGE, "storage", config.StorageRuntimeConfig),
+    "gateway": (config.SERVICE_GATEWAY, "gateway", config.GatewayRuntimeConfig),
+    "data_generator": (
+        config.SERVICE_DATA_GENERATOR,
+        "data_generator",
+        config.DataGeneratorRuntimeConfig,
+    ),
+}
+MODULES = sorted(BRANCH_TYPES)
+
+
+class _StubWorker:
+    desired_state = "STOP"
+    actual_state = "STOPPED"
+
+
+class _StubAcquisition:
+    def __init__(self) -> None:
+        self.workers: dict[str, _StubWorker] = {}
+        self.errors: dict[str, int] = {}
+
+
+class _StubPublisher:
+    connected = True
+
+
+class _StubTelemetry:
+    pass
+
+
+class _StubCommanderHealth:
+    state = ServiceState.READY
+    ready = True
+    journal_operational = True
+    audit_operational = True
+    dispatcher_operational = True
+    persistence_operational = True
+
+
+class _StubCommanderService:
+    def health(self) -> _StubCommanderHealth:
+        return _StubCommanderHealth()
+
+
+class _StubSinkRuntime:
+    class _Plan:
+        deliveries: list[Any] = []
+
+    plan = _Plan()
+
+    def actual_state(self, delivery_id: str) -> str:
+        return "STOPPED"
+
+    def last_error(self, delivery_id: str) -> str:
+        return ""
+
+
+class _StubConsumer:
+    recovering = False
+
+
+class _StubMetrics:
+    pass
+
+
+class _StubGatewayCaller:
+    def __init__(self, token_env: str, caller_id: str, permissions: tuple[str, ...]) -> None:
+        self.token_env = token_env
+        self.caller_id = caller_id
+        self.permissions = permissions
+
+
+class _StubGatewaySecurity:
+    def __init__(self, callers: list[_StubGatewayCaller]) -> None:
+        self.callers = callers
+
+
+class _StubGatewayServiceConfig:
+    def __init__(self, callers: list[_StubGatewayCaller]) -> None:
+        self.security = _StubGatewaySecurity(callers)
+
+
+class _StubGatewayConfig:
+    def __init__(self, callers: list[_StubGatewayCaller]) -> None:
+        self.service = _StubGatewayServiceConfig(callers)
+
+
+class _StubGatewayRuntime:
+    def __init__(self, callers: list[_StubGatewayCaller]) -> None:
+        self.config = _StubGatewayConfig(callers)
+        self.instances: dict[str, Any] = {}
+
+
+class _StubDgRuntime:
+    generations: dict[str, Any] = {}
+
+
+class _FetchControl:
+    """Swappable real-manager fetch/prepare behavior for four-state coverage."""
+
+    def __init__(self, module: str, config_hash: str) -> None:
+        self.module = module
+        self.config_hash = config_hash
+        self.mode = "normal"
+        self.source = ConfigSource(config_hash=config_hash, config=_envelope(module, config_hash))
+        self.activations: list[str] = []
+
+    def rehash(self, config_hash: str) -> None:
+        self.config_hash = config_hash
+        self.source = ConfigSource(
+            config_hash=config_hash, config=_envelope(self.module, config_hash)
+        )
+
+
+def _envelope(module: str, config_hash: str) -> config.ServiceRuntimeConfigResponse:
+    service_type, branch, _ = BRANCH_TYPES[module]
+    response = config.ServiceRuntimeConfigResponse(
+        service_type=service_type,
+        service_id=SERVICE_IDS[module],
+        config_hash=config_hash,
+    )
+    dto = getattr(response, branch)
+    dto.service.service_id = SERVICE_IDS[module]
+    dto.service.enabled = True
+    if branch == "storage":
+        farm = dto.farms.add()
+        farm.farm_id = "farm-a"
+        farm.enabled = True
+    else:
+        dto.farm.farm_id = "farm-a"
+        dto.farm.enabled = True
+    return response
+
+
+async def _build_manager(control: _FetchControl) -> RuntimeReloadManager[Any]:
+    async def fetch() -> ConfigSource[Any]:
+        if control.mode == "fail":
+            raise RuntimeError("configuration dependency unavailable")
+        return control.source
+
+    async def prepare(source: ConfigSource[Any]) -> Any:
+        if control.mode == "restart":
+            raise RestartRequiredError("static resource changed")
+        return source.config
+
+    async def activate(candidate: Any) -> None:
+        control.activations.append(control.config_hash)
+
+    async def discard(_candidate: Any) -> None:
+        return None
+
+    async def close_old(_previous: Any) -> None:
+        return None
+
+    return RuntimeReloadManager(
+        EffectiveConfiguration(
+            source=control.source,
+            resource=control.source.config,
+            loaded_at=datetime.now(UTC),
+        ),
+        fetch=fetch,
+        prepare=prepare,
+        activate=activate,
+        discard=discard,
+        close_old=close_old,
+    )
+
+
+class Harness:
+    def __init__(
+        self,
+        module: str,
+        server: grpc.aio.Server,
+        port: int,
+        control: _FetchControl,
+        manager: RuntimeReloadManager[Any],
+        read_meta: tuple[tuple[str, str], ...] | None,
+        reload_meta: tuple[tuple[str, str], ...] | None,
+        revoke: Any,
+    ) -> None:
+        self.module = module
+        self.server = server
+        self.port = port
+        self.control = control
+        self.manager = manager
+        self.read_meta = read_meta or ()
+        self.reload_meta = reload_meta or ()
+        self.revoke = revoke
+
+    def channel(self) -> grpc.aio.Channel:
+        return grpc.aio.insecure_channel(f"127.0.0.1:{self.port}")
+
+    def stub(self, channel: grpc.aio.Channel) -> common_rpc.CommonServiceStub:
+        return common_rpc.CommonServiceStub(channel)
+
+
+def _meta(token: str) -> tuple[tuple[str, str], ...]:
+    return (("authorization", f"Bearer {token}"),)
+
+
+async def _build(module: str, monkeypatch: pytest.MonkeyPatch) -> Harness:
+    control = _FetchControl(module, "a" * 64)
+    manager = await _build_manager(control)
+    read_meta: tuple[tuple[str, str], ...] | None = None
+    reload_meta: tuple[tuple[str, str], ...] | None = None
+
+    def _no_revoke() -> None:
+        return None
+
+    revoke: Any = _no_revoke
+    interceptors: list[grpc.aio.ServerInterceptor] = []
+
+    if module == "collector":
+        servicer = CollectorCommonService(
+            SERVICE_IDS[module], manager, _StubAcquisition(), _StubPublisher(), _StubTelemetry()
+        )
+    elif module == "commander":
+        permissions: dict[str, tuple[str, frozenset[str]]] = {
+            READ_TOKEN: ("cli-read", frozenset({"query"})),
+            RELOAD_TOKEN: ("cli-admin", frozenset({"query", "reload"})),
+        }
+        servicer = CommanderCommonService(
+            _Authorized(service=_StubCommanderService(), permissions=permissions),
+            manager,
+            SERVICE_IDS[module],
+        )
+        read_meta, reload_meta = _meta(READ_TOKEN), _meta(RELOAD_TOKEN)
+
+        def revoke() -> None:
+            permissions[READ_TOKEN] = ("cli-read", frozenset())
+
+    elif module == "sink":
+        servicer = SinkCommonService(_StubSinkRuntime(), manager, SERVICE_IDS[module])
+    elif module == "storage":
+        from tests.storage_service.config_factory import build_storage_config
+
+        values = build_storage_config().model_dump()
+        values["auth"] = {
+            "callers": [
+                {
+                    "token_env": "WIND_HUB_STORAGE_READER_TOKEN",
+                    "permissions": ["storage.read"],
+                    "wind_farms": ["farm-a"],
+                },
+                {
+                    "token_env": "WIND_HUB_STORAGE_OPERATOR_TOKEN",
+                    "permissions": ["storage.read", "storage.operate", "storage.admin"],
+                    "wind_farms": ["farm-a"],
+                },
+            ]
+        }
+        monkeypatch.setenv("WIND_HUB_STORAGE_READER_TOKEN", READ_TOKEN)
+        monkeypatch.setenv("WIND_HUB_STORAGE_OPERATOR_TOKEN", RELOAD_TOKEN)
+        servicer = StorageCommonService(
+            SERVICE_IDS[module],
+            manager,
+            _StubConsumer(),
+            _StubMetrics(),
+            AuthorizationPolicy(StorageConfig.model_validate(values)),
+        )
+        read_meta, reload_meta = _meta(READ_TOKEN), _meta(RELOAD_TOKEN)
+
+        def revoke() -> None:
+            monkeypatch.delenv("WIND_HUB_STORAGE_READER_TOKEN", raising=False)
+
+    elif module == "gateway":
+        monkeypatch.setenv("WIND_HUB_GW_READ_TOKEN", READ_TOKEN)
+        monkeypatch.setenv("WIND_HUB_GW_ADMIN_TOKEN", RELOAD_TOKEN)
+        callers = [
+            _StubGatewayCaller("WIND_HUB_GW_READ_TOKEN", "cli-read", ("read",)),
+            _StubGatewayCaller("WIND_HUB_GW_ADMIN_TOKEN", "cli-admin", ("read", "lifecycle")),
+        ]
+        servicer = GatewayCommonService(_StubGatewayRuntime(callers), manager, SERVICE_IDS[module])
+        read_meta, reload_meta = _meta(READ_TOKEN), _meta(RELOAD_TOKEN)
+
+        def revoke() -> None:
+            monkeypatch.delenv("WIND_HUB_GW_READ_TOKEN", raising=False)
+
+    else:  # data_generator
+        identities = {
+            READ_TOKEN: ("cli-read", frozenset({"variables_read"})),
+            RELOAD_TOKEN: ("cli-admin", frozenset({"variables_read", "generation_manage"})),
+        }
+        interceptors.append(GeneratorAuthorization(identities))
+        servicer = GeneratorCommonService(_StubDgRuntime(), manager, SERVICE_IDS[module])
+        read_meta, reload_meta = _meta(READ_TOKEN), _meta(RELOAD_TOKEN)
+
+        def revoke() -> None:
+            identities[READ_TOKEN] = ("cli-read", frozenset())
+
+    server = grpc.aio.server(interceptors=interceptors)
+    common_rpc.add_CommonServiceServicer_to_server(servicer, server)
+    port = server.add_insecure_port("127.0.0.1:0")
+    await server.start()
+    return Harness(module, server, port, control, manager, read_meta, reload_meta, revoke)
+
+
+async def _close(harness: Harness) -> None:
+    await harness.server.stop(grace=0)
+
+
+@pytest.mark.parametrize("module", MODULES)
+async def test_registration_exposes_all_nine_common_rpcs(
+    module: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    harness = await _build(module, monkeypatch)
+    try:
+        channel = harness.channel()
+        stub = harness.stub(channel)
+        info = await stub.GetServiceInfo(common.Empty(), metadata=harness.read_meta, timeout=5)
+        assert info.service_id == SERVICE_IDS[module]
+        assert info.runtime_instance_id
+        first = await stub.GetServiceInfo(common.Empty(), metadata=harness.read_meta, timeout=5)
+        assert first.runtime_instance_id == info.runtime_instance_id  # 同进程稳定
+        capabilities = await stub.GetCapabilities(
+            common.Empty(), metadata=harness.read_meta, timeout=5
+        )
+        for name in (
+            "GetServiceInfo",
+            "GetServiceStatus",
+            "GetCapabilities",
+            "GetMetrics",
+            "GetEvents",
+            "Diagnose",
+            "GetConfig",
+            "ReloadConfig",
+            "Watch",
+        ):
+            assert name in capabilities.rpc_names
+        assert "watch:service.status" in capabilities.features
+        await channel.close()
+    finally:
+        await _close(harness)
+
+
+@pytest.mark.parametrize("module", MODULES)
+async def test_get_config_is_typed_and_agrees_with_status(
+    module: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    harness = await _build(module, monkeypatch)
+    try:
+        channel = harness.channel()
+        stub = harness.stub(channel)
+        response = await stub.GetConfig(common.Empty(), metadata=harness.read_meta, timeout=5)
+        _, branch, typed = BRANCH_TYPES[module]
+        payload = typed()
+        assert response.applied_config.Unpack(payload)
+        assert payload.service.service_id == SERVICE_IDS[module]
+        assert response.config_hash == "a" * 64
+        assert response.HasField("config_loaded_at")
+        status = await stub.GetServiceStatus(common.Empty(), metadata=harness.read_meta, timeout=5)
+        assert status.config_hash == response.config_hash  # 与 GetServiceStatus 同 Hash
+        await channel.close()
+    finally:
+        await _close(harness)
+
+
+@pytest.mark.parametrize("module", MODULES)
+async def test_reload_four_states_are_reported_accurately(
+    module: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    harness = await _build(module, monkeypatch)
+    try:
+        channel = harness.channel()
+        stub = harness.stub(channel)
+
+        unchanged = await stub.ReloadConfig(
+            common.ReloadConfigRequest(request_id="r-unchanged"),
+            metadata=harness.reload_meta,
+            timeout=5,
+        )
+        assert unchanged.result == common.RELOAD_UNCHANGED
+        assert unchanged.config_hash == "a" * 64
+
+        harness.control.rehash("b" * 64)
+        applied = await stub.ReloadConfig(
+            common.ReloadConfigRequest(request_id="r-applied"),
+            metadata=harness.reload_meta,
+            timeout=5,
+        )
+        assert applied.result == common.RELOAD_APPLIED
+        assert applied.config_hash == "b" * 64
+
+        harness.control.rehash("c" * 64)
+        harness.control.mode = "fail"
+        failed = await stub.ReloadConfig(
+            common.ReloadConfigRequest(request_id="r-failed"),
+            metadata=harness.reload_meta,
+            timeout=5,
+        )
+        assert failed.result == common.RELOAD_FAILED
+        assert failed.config_hash == "b" * 64  # 失败保留旧生效 Hash
+        harness.control.mode = "restart"
+        restart = await stub.ReloadConfig(
+            common.ReloadConfigRequest(request_id="r-restart"),
+            metadata=harness.reload_meta,
+            timeout=5,
+        )
+        assert restart.result == common.RELOAD_RESTART_REQUIRED
+        assert restart.config_hash == "b" * 64
+
+        with pytest.raises(grpc.RpcError) as invalid:
+            await stub.ReloadConfig(
+                common.ReloadConfigRequest(request_id=""), metadata=harness.reload_meta, timeout=5
+            )
+        assert invalid.value.code() == grpc.StatusCode.INVALID_ARGUMENT
+        await channel.close()
+    finally:
+        await _close(harness)
+
+
+@pytest.mark.parametrize("module", MODULES)
+async def test_watch_first_frame_change_and_illegal_requests(
+    module: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    harness = await _build(module, monkeypatch)
+    try:
+        channel = harness.channel()
+        stub = harness.stub(channel)
+
+        with pytest.raises(grpc.RpcError) as unknown_topic:
+            call = stub.Watch(
+                common.WatchRequest(topic="unknown.topic"), metadata=harness.read_meta
+            )
+            await call.read()
+            call.cancel()
+        assert unknown_topic.value.code() == grpc.StatusCode.INVALID_ARGUMENT
+
+        request = common.WatchRequest(topic="service.status")
+        request.filter.Pack(common.Empty())
+        with pytest.raises(grpc.RpcError) as bad_filter:
+            call = stub.Watch(request, metadata=harness.read_meta)
+            await call.read()
+            call.cancel()
+        assert bad_filter.value.code() == grpc.StatusCode.INVALID_ARGUMENT
+
+        call = stub.Watch(common.WatchRequest(topic="service.status"), metadata=harness.read_meta)
+        first = await call.read()
+        assert first.sequence == 1
+        assert first.topic == "service.status"
+        assert first.config_hash == "a" * 64
+        payload = common.GetServiceStatusResponse()
+        assert first.data.Unpack(payload)
+
+        harness.control.rehash("b" * 64)
+        applied = await stub.ReloadConfig(
+            common.ReloadConfigRequest(request_id="watch-change"),
+            metadata=harness.reload_meta,
+            timeout=5,
+        )
+        assert applied.result == common.RELOAD_APPLIED  # 生效 Hash 更新后订阅者才可见变化
+        changed = await asyncio.wait_for(call.read(), timeout=5)
+        assert changed.sequence == 2
+        assert changed.config_hash == "b" * 64
+        call.cancel()
+        await asyncio.sleep(0.3)  # 取消后服务端释放订阅槽
+        for _ in range(8):
+            probe = stub.Watch(
+                common.WatchRequest(topic="service.status"), metadata=harness.read_meta
+            )
+            frame = await probe.read()
+            assert frame.sequence == 1
+            probe.cancel()
+        await channel.close()
+    finally:
+        await _close(harness)
+
+
+async def test_watch_capacity_is_bounded(monkeypatch: pytest.MonkeyPatch) -> None:
+    harness = await _build("collector", monkeypatch)
+    try:
+        channel = harness.channel()
+        stub = harness.stub(channel)
+        calls = [
+            stub.Watch(common.WatchRequest(topic="service.status"), metadata=harness.read_meta)
+            for _ in range(8)
+        ]
+        for call in calls:
+            frame = await call.read()
+            assert frame.sequence == 1
+        overflow = stub.Watch(
+            common.WatchRequest(topic="service.status"), metadata=harness.read_meta
+        )
+        with pytest.raises(grpc.RpcError) as denied:
+            await overflow.read()
+        assert denied.value.code() == grpc.StatusCode.RESOURCE_EXHAUSTED
+        for call in calls:
+            call.cancel()
+        await channel.close()
+    finally:
+        await _close(harness)
+
+
+async def test_concurrent_reload_while_watching(monkeypatch: pytest.MonkeyPatch) -> None:
+    harness = await _build("collector", monkeypatch)
+    try:
+        channel = harness.channel()
+        stub = harness.stub(channel)
+        call = stub.Watch(common.WatchRequest(topic="service.status"), metadata=harness.read_meta)
+        first = await call.read()
+        assert first.sequence == 1
+        results = await asyncio.gather(
+            *(
+                stub.ReloadConfig(common.ReloadConfigRequest(request_id=f"c-{index}"))
+                for index in range(5)
+            )
+        )
+        assert {item.result for item in results} <= {
+            common.RELOAD_UNCHANGED,
+            common.RELOAD_APPLIED,
+            common.RELOAD_FAILED,
+            common.RELOAD_RESTART_REQUIRED,
+        }
+        call.cancel()
+        await channel.close()
+    finally:
+        await _close(harness)
+
+
+@pytest.mark.parametrize("module", ["commander", "gateway", "storage", "data_generator"])
+async def test_missing_or_wrong_credentials_are_rejected(
+    module: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    harness = await _build(module, monkeypatch)
+    try:
+        channel = harness.channel()
+        stub = harness.stub(channel)
+        with pytest.raises(grpc.RpcError) as anonymous:
+            await stub.GetConfig(common.Empty(), timeout=5)
+        assert anonymous.value.code() == grpc.StatusCode.UNAUTHENTICATED
+        with pytest.raises(grpc.RpcError) as denied_reload:
+            await stub.ReloadConfig(
+                common.ReloadConfigRequest(request_id="x"), metadata=harness.read_meta, timeout=5
+            )
+        assert denied_reload.value.code() in (
+            grpc.StatusCode.PERMISSION_DENIED,
+            grpc.StatusCode.UNAUTHENTICATED,
+        )
+        with pytest.raises(grpc.RpcError) as denied_watch:
+            call = stub.Watch(common.WatchRequest(topic="service.status"), timeout=5)
+            await call.read()
+        assert denied_watch.value.code() == grpc.StatusCode.UNAUTHENTICATED
+        await channel.close()
+    finally:
+        await _close(harness)
+
+
+@pytest.mark.parametrize("module", ["commander", "gateway", "storage", "data_generator"])
+async def test_revoked_credentials_end_the_watch_stream(
+    module: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    harness = await _build(module, monkeypatch)
+    try:
+        channel = harness.channel()
+        stub = harness.stub(channel)
+        call = stub.Watch(common.WatchRequest(topic="service.status"), metadata=harness.read_meta)
+        first = await call.read()
+        assert first.sequence == 1
+        harness.revoke()
+        harness.control.rehash("z" * 64)
+        await stub.ReloadConfig(
+            common.ReloadConfigRequest(request_id="revoke-trigger"),
+            metadata=harness.reload_meta,
+            timeout=5,
+        )
+        with pytest.raises(grpc.RpcError):
+            await asyncio.wait_for(call.read(), timeout=5)
+        await channel.close()
+    finally:
+        await _close(harness)
+
+
+@pytest.mark.parametrize("module", ["collector", "sink"])
+@pytest.mark.xfail(
+    strict=True,
+    reason=(
+        "安全阻断：该模块无 Bearer 鉴权基础设施，Common GetConfig/ReloadConfig/Watch "
+        "未鉴权（冻结设计 COL-SR-01/Sink §8.11.1 要求鉴权）；移交 ChatGPT 补权限架构"
+    ),
+)
+async def test_common_rpcs_require_authentication(
+    module: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    harness = await _build(module, monkeypatch)
+    try:
+        channel = harness.channel()
+        stub = harness.stub(channel)
+        with pytest.raises(grpc.RpcError) as anonymous:
+            await stub.GetConfig(common.Empty(), timeout=5)
+        assert anonymous.value.code() == grpc.StatusCode.UNAUTHENTICATED
+        await channel.close()
+    finally:
+        await _close(harness)
