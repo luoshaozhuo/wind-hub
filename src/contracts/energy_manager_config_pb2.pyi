@@ -60,6 +60,25 @@ ENERGY_CONTROL_LAW_PI: EnergyControlLaw.ValueType  # 3
 ENERGY_CONTROL_LAW_PID: EnergyControlLaw.ValueType  # 4
 Global___EnergyControlLaw: _TypeAlias = EnergyControlLaw  # noqa: Y015
 
+class _EnergyPfrBiasKind:
+    ValueType = _typing.NewType("ValueType", _builtins.int)
+    V: _TypeAlias = ValueType  # noqa: Y015
+
+class _EnergyPfrBiasKindEnumTypeWrapper(_enum_type_wrapper._EnumTypeWrapper[_EnergyPfrBiasKind.ValueType], _builtins.type):
+    DESCRIPTOR: _descriptor.EnumDescriptor
+    ENERGY_PFR_BIAS_UNSPECIFIED: _EnergyPfrBiasKind.ValueType  # 0
+    ENERGY_PFR_BIAS_NONE: _EnergyPfrBiasKind.ValueType  # 1
+    ENERGY_PFR_BIAS_ADD: _EnergyPfrBiasKind.ValueType  # 2
+    ENERGY_PFR_BIAS_MULTIPLY: _EnergyPfrBiasKind.ValueType  # 3
+
+class EnergyPfrBiasKind(_EnergyPfrBiasKind, metaclass=_EnergyPfrBiasKindEnumTypeWrapper): ...
+
+ENERGY_PFR_BIAS_UNSPECIFIED: EnergyPfrBiasKind.ValueType  # 0
+ENERGY_PFR_BIAS_NONE: EnergyPfrBiasKind.ValueType  # 1
+ENERGY_PFR_BIAS_ADD: EnergyPfrBiasKind.ValueType  # 2
+ENERGY_PFR_BIAS_MULTIPLY: EnergyPfrBiasKind.ValueType  # 3
+Global___EnergyPfrBiasKind: _TypeAlias = EnergyPfrBiasKind  # noqa: Y015
+
 class _EnergyAllocationStrategy:
     ValueType = _typing.NewType("ValueType", _builtins.int)
     V: _TypeAlias = ValueType  # noqa: Y015
@@ -98,6 +117,63 @@ ENERGY_DIRECTION_UP: EnergyDirection.ValueType  # 1
 ENERGY_DIRECTION_DOWN: EnergyDirection.ValueType  # 2
 Global___EnergyDirection: _TypeAlias = EnergyDirection  # noqa: Y015
 
+class _EnergyOptimizationObjective:
+    ValueType = _typing.NewType("ValueType", _builtins.int)
+    V: _TypeAlias = ValueType  # noqa: Y015
+
+class _EnergyOptimizationObjectiveEnumTypeWrapper(_enum_type_wrapper._EnumTypeWrapper[_EnergyOptimizationObjective.ValueType], _builtins.type):
+    DESCRIPTOR: _descriptor.EnumDescriptor
+    ENERGY_OPT_OBJECTIVE_UNSPECIFIED: _EnergyOptimizationObjective.ValueType  # 0
+    ENERGY_OPT_MIN_ABSOLUTE_ADJUSTMENT: _EnergyOptimizationObjective.ValueType  # 1
+    ENERGY_OPT_MIN_SQUARED_ADJUSTMENT: _EnergyOptimizationObjective.ValueType  # 2
+    ENERGY_OPT_BALANCED_LOADING: _EnergyOptimizationObjective.ValueType  # 3
+
+class EnergyOptimizationObjective(_EnergyOptimizationObjective, metaclass=_EnergyOptimizationObjectiveEnumTypeWrapper): ...
+
+ENERGY_OPT_OBJECTIVE_UNSPECIFIED: EnergyOptimizationObjective.ValueType  # 0
+ENERGY_OPT_MIN_ABSOLUTE_ADJUSTMENT: EnergyOptimizationObjective.ValueType  # 1
+ENERGY_OPT_MIN_SQUARED_ADJUSTMENT: EnergyOptimizationObjective.ValueType  # 2
+ENERGY_OPT_BALANCED_LOADING: EnergyOptimizationObjective.ValueType  # 3
+Global___EnergyOptimizationObjective: _TypeAlias = EnergyOptimizationObjective  # noqa: Y015
+
+class _EnergyOptimizationSolver:
+    ValueType = _typing.NewType("ValueType", _builtins.int)
+    V: _TypeAlias = ValueType  # noqa: Y015
+
+class _EnergyOptimizationSolverEnumTypeWrapper(_enum_type_wrapper._EnumTypeWrapper[_EnergyOptimizationSolver.ValueType], _builtins.type):
+    DESCRIPTOR: _descriptor.EnumDescriptor
+    ENERGY_OPT_SOLVER_UNSPECIFIED: _EnergyOptimizationSolver.ValueType  # 0
+    ENERGY_OPT_SOLVER_LP: _EnergyOptimizationSolver.ValueType  # 1
+    ENERGY_OPT_SOLVER_QP: _EnergyOptimizationSolver.ValueType  # 2
+
+class EnergyOptimizationSolver(_EnergyOptimizationSolver, metaclass=_EnergyOptimizationSolverEnumTypeWrapper): ...
+
+ENERGY_OPT_SOLVER_UNSPECIFIED: EnergyOptimizationSolver.ValueType  # 0
+ENERGY_OPT_SOLVER_LP: EnergyOptimizationSolver.ValueType  # 1
+ENERGY_OPT_SOLVER_QP: EnergyOptimizationSolver.ValueType  # 2
+Global___EnergyOptimizationSolver: _TypeAlias = EnergyOptimizationSolver  # noqa: Y015
+
+class _EnergyWeightBasis:
+    ValueType = _typing.NewType("ValueType", _builtins.int)
+    V: _TypeAlias = ValueType  # noqa: Y015
+
+class _EnergyWeightBasisEnumTypeWrapper(_enum_type_wrapper._EnumTypeWrapper[_EnergyWeightBasis.ValueType], _builtins.type):
+    DESCRIPTOR: _descriptor.EnumDescriptor
+    ENERGY_WEIGHT_BASIS_UNSPECIFIED: _EnergyWeightBasis.ValueType  # 0
+    ENERGY_WEIGHT_EQUAL: _EnergyWeightBasis.ValueType  # 1
+    ENERGY_WEIGHT_RATED: _EnergyWeightBasis.ValueType  # 2
+    ENERGY_WEIGHT_AVAILABLE: _EnergyWeightBasis.ValueType  # 3
+    ENERGY_WEIGHT_HEADROOM: _EnergyWeightBasis.ValueType  # 4
+
+class EnergyWeightBasis(_EnergyWeightBasis, metaclass=_EnergyWeightBasisEnumTypeWrapper): ...
+
+ENERGY_WEIGHT_BASIS_UNSPECIFIED: EnergyWeightBasis.ValueType  # 0
+ENERGY_WEIGHT_EQUAL: EnergyWeightBasis.ValueType  # 1
+ENERGY_WEIGHT_RATED: EnergyWeightBasis.ValueType  # 2
+ENERGY_WEIGHT_AVAILABLE: EnergyWeightBasis.ValueType  # 3
+ENERGY_WEIGHT_HEADROOM: EnergyWeightBasis.ValueType  # 4
+Global___EnergyWeightBasis: _TypeAlias = EnergyWeightBasis  # noqa: Y015
+
 class _EnergyAllocationEventTrigger:
     ValueType = _typing.NewType("ValueType", _builtins.int)
     V: _TypeAlias = ValueType  # noqa: Y015
@@ -120,6 +196,78 @@ ENERGY_ALLOCATION_EVENT_PERMISSION_CHANGED: EnergyAllocationEventTrigger.ValueTy
 ENERGY_ALLOCATION_EVENT_MODE_CHANGED: EnergyAllocationEventTrigger.ValueType  # 4
 ENERGY_ALLOCATION_EVENT_CONFIG_APPLIED: EnergyAllocationEventTrigger.ValueType  # 5
 Global___EnergyAllocationEventTrigger: _TypeAlias = EnergyAllocationEventTrigger  # noqa: Y015
+
+class _EnergyCapabilityKind:
+    ValueType = _typing.NewType("ValueType", _builtins.int)
+    V: _TypeAlias = ValueType  # noqa: Y015
+
+class _EnergyCapabilityKindEnumTypeWrapper(_enum_type_wrapper._EnumTypeWrapper[_EnergyCapabilityKind.ValueType], _builtins.type):
+    DESCRIPTOR: _descriptor.EnumDescriptor
+    ENERGY_CAPABILITY_KIND_UNSPECIFIED: _EnergyCapabilityKind.ValueType  # 0
+    ENERGY_CAPABILITY_GUARANTEED_RECTANGLE: _EnergyCapabilityKind.ValueType  # 1
+    ENERGY_CAPABILITY_APPARENT_CIRCLE: _EnergyCapabilityKind.ValueType  # 2
+
+class EnergyCapabilityKind(_EnergyCapabilityKind, metaclass=_EnergyCapabilityKindEnumTypeWrapper): ...
+
+ENERGY_CAPABILITY_KIND_UNSPECIFIED: EnergyCapabilityKind.ValueType  # 0
+ENERGY_CAPABILITY_GUARANTEED_RECTANGLE: EnergyCapabilityKind.ValueType  # 1
+ENERGY_CAPABILITY_APPARENT_CIRCLE: EnergyCapabilityKind.ValueType  # 2
+Global___EnergyCapabilityKind: _TypeAlias = EnergyCapabilityKind  # noqa: Y015
+
+class _EnergyCapabilityPolicy:
+    ValueType = _typing.NewType("ValueType", _builtins.int)
+    V: _TypeAlias = ValueType  # noqa: Y015
+
+class _EnergyCapabilityPolicyEnumTypeWrapper(_enum_type_wrapper._EnumTypeWrapper[_EnergyCapabilityPolicy.ValueType], _builtins.type):
+    DESCRIPTOR: _descriptor.EnumDescriptor
+    ENERGY_CAPABILITY_POLICY_UNSPECIFIED: _EnergyCapabilityPolicy.ValueType  # 0
+    ENERGY_CAPABILITY_POLICY_GUARANTEED_RECTANGLE: _EnergyCapabilityPolicy.ValueType  # 1
+    ENERGY_CAPABILITY_POLICY_ACTIVE_PRIORITY: _EnergyCapabilityPolicy.ValueType  # 2
+    ENERGY_CAPABILITY_POLICY_REACTIVE_PRIORITY: _EnergyCapabilityPolicy.ValueType  # 3
+    ENERGY_CAPABILITY_POLICY_RESERVED_CAPACITY: _EnergyCapabilityPolicy.ValueType  # 4
+
+class EnergyCapabilityPolicy(_EnergyCapabilityPolicy, metaclass=_EnergyCapabilityPolicyEnumTypeWrapper): ...
+
+ENERGY_CAPABILITY_POLICY_UNSPECIFIED: EnergyCapabilityPolicy.ValueType  # 0
+ENERGY_CAPABILITY_POLICY_GUARANTEED_RECTANGLE: EnergyCapabilityPolicy.ValueType  # 1
+ENERGY_CAPABILITY_POLICY_ACTIVE_PRIORITY: EnergyCapabilityPolicy.ValueType  # 2
+ENERGY_CAPABILITY_POLICY_REACTIVE_PRIORITY: EnergyCapabilityPolicy.ValueType  # 3
+ENERGY_CAPABILITY_POLICY_RESERVED_CAPACITY: EnergyCapabilityPolicy.ValueType  # 4
+Global___EnergyCapabilityPolicy: _TypeAlias = EnergyCapabilityPolicy  # noqa: Y015
+
+class _EnergyCommandSemantic:
+    ValueType = _typing.NewType("ValueType", _builtins.int)
+    V: _TypeAlias = ValueType  # noqa: Y015
+
+class _EnergyCommandSemanticEnumTypeWrapper(_enum_type_wrapper._EnumTypeWrapper[_EnergyCommandSemantic.ValueType], _builtins.type):
+    DESCRIPTOR: _descriptor.EnumDescriptor
+    ENERGY_COMMAND_SEMANTIC_UNSPECIFIED: _EnergyCommandSemantic.ValueType  # 0
+    ENERGY_COMMAND_POWER_TRACKING: _EnergyCommandSemantic.ValueType  # 1
+    ENERGY_COMMAND_CURTAILMENT_UPPER_LIMIT: _EnergyCommandSemantic.ValueType  # 2
+
+class EnergyCommandSemantic(_EnergyCommandSemantic, metaclass=_EnergyCommandSemanticEnumTypeWrapper): ...
+
+ENERGY_COMMAND_SEMANTIC_UNSPECIFIED: EnergyCommandSemantic.ValueType  # 0
+ENERGY_COMMAND_POWER_TRACKING: EnergyCommandSemantic.ValueType  # 1
+ENERGY_COMMAND_CURTAILMENT_UPPER_LIMIT: EnergyCommandSemantic.ValueType  # 2
+Global___EnergyCommandSemantic: _TypeAlias = EnergyCommandSemantic  # noqa: Y015
+
+class _EnergyMeasurementLocation:
+    ValueType = _typing.NewType("ValueType", _builtins.int)
+    V: _TypeAlias = ValueType  # noqa: Y015
+
+class _EnergyMeasurementLocationEnumTypeWrapper(_enum_type_wrapper._EnumTypeWrapper[_EnergyMeasurementLocation.ValueType], _builtins.type):
+    DESCRIPTOR: _descriptor.EnumDescriptor
+    ENERGY_MEASUREMENT_LOCATION_UNSPECIFIED: _EnergyMeasurementLocation.ValueType  # 0
+    ENERGY_MEASUREMENT_DEVICE_TERMINAL: _EnergyMeasurementLocation.ValueType  # 1
+    ENERGY_MEASUREMENT_PLANT_PCC: _EnergyMeasurementLocation.ValueType  # 2
+
+class EnergyMeasurementLocation(_EnergyMeasurementLocation, metaclass=_EnergyMeasurementLocationEnumTypeWrapper): ...
+
+ENERGY_MEASUREMENT_LOCATION_UNSPECIFIED: EnergyMeasurementLocation.ValueType  # 0
+ENERGY_MEASUREMENT_DEVICE_TERMINAL: EnergyMeasurementLocation.ValueType  # 1
+ENERGY_MEASUREMENT_PLANT_PCC: EnergyMeasurementLocation.ValueType  # 2
+Global___EnergyMeasurementLocation: _TypeAlias = EnergyMeasurementLocation  # noqa: Y015
 
 @_typing.final
 class EnergyManagerRuntimeConfig(_message.Message):
@@ -407,9 +555,8 @@ class EnergyControlModeOptions(_message.Message):
     K_U_FIELD_NUMBER: _builtins.int
     K_QU_FIELD_NUMBER: _builtins.int
     Q_DIRECTION_FIELD_NUMBER: _builtins.int
-    TARGET_BIAS_MODEL_ID_FIELD_NUMBER: _builtins.int
-    TARGET_RATE_LIMIT_ID_FIELD_NUMBER: _builtins.int
-    ACTIVATION_MODEL_ID_FIELD_NUMBER: _builtins.int
+    PFR_TARGET_BIAS_FIELD_NUMBER: _builtins.int
+    PFR_TARGET_RATE_LIMIT_FIELD_NUMBER: _builtins.int
     mode: _energy_manager_pb2.ControlMode.ValueType
     channel: _energy_manager_pb2.ControlChannel.ValueType
     enabled: _builtins.bool
@@ -426,13 +573,14 @@ class EnergyControlModeOptions(_message.Message):
     k_u: _builtins.float
     k_qu: _builtins.float
     q_direction: _builtins.int
-    target_bias_model_id: _builtins.str
-    target_rate_limit_id: _builtins.str
-    activation_model_id: _builtins.str
     @_builtins.property
     def law_params(self) -> Global___EnergyControlLawParams: ...
     @_builtins.property
     def filter(self) -> Global___EnergySignalFilterOptions: ...
+    @_builtins.property
+    def pfr_target_bias(self) -> Global___EnergyPfrTargetBias: ...
+    @_builtins.property
+    def pfr_target_rate_limit(self) -> Global___EnergyPfrTargetRateLimit: ...
     def __init__(
         self,
         *,
@@ -454,52 +602,128 @@ class EnergyControlModeOptions(_message.Message):
         k_u: _builtins.float = ...,
         k_qu: _builtins.float = ...,
         q_direction: _builtins.int = ...,
-        target_bias_model_id: _builtins.str = ...,
-        target_rate_limit_id: _builtins.str = ...,
-        activation_model_id: _builtins.str = ...,
+        pfr_target_bias: Global___EnergyPfrTargetBias | None = ...,
+        pfr_target_rate_limit: Global___EnergyPfrTargetRateLimit | None = ...,
     ) -> None: ...
-    _HasFieldArgType: _TypeAlias = _typing.Literal["filter", b"filter", "law_params", b"law_params"]  # noqa: Y015
+    _HasFieldArgType: _TypeAlias = _typing.Literal["filter", b"filter", "law_params", b"law_params", "pfr_target_bias", b"pfr_target_bias", "pfr_target_rate_limit", b"pfr_target_rate_limit"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["activation_model_id", b"activation_model_id", "channel", b"channel", "control_law", b"control_law", "cycle_s", b"cycle_s", "enabled", b"enabled", "filter", b"filter", "input_validity_s", b"input_validity_s", "inr_baseline_mode", b"inr_baseline_mode", "k_agc_set", b"k_agc_set", "k_j", b"k_j", "k_qu", b"k_qu", "k_u", b"k_u", "law_params", b"law_params", "mode", b"mode", "pfr_target_mode", b"pfr_target_mode", "q_direction", b"q_direction", "target_bias_model_id", b"target_bias_model_id", "target_kind", b"target_kind", "target_max_age_s", b"target_max_age_s", "target_rate_limit_id", b"target_rate_limit_id", "target_source", b"target_source"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["channel", b"channel", "control_law", b"control_law", "cycle_s", b"cycle_s", "enabled", b"enabled", "filter", b"filter", "input_validity_s", b"input_validity_s", "inr_baseline_mode", b"inr_baseline_mode", "k_agc_set", b"k_agc_set", "k_j", b"k_j", "k_qu", b"k_qu", "k_u", b"k_u", "law_params", b"law_params", "mode", b"mode", "pfr_target_bias", b"pfr_target_bias", "pfr_target_mode", b"pfr_target_mode", "pfr_target_rate_limit", b"pfr_target_rate_limit", "q_direction", b"q_direction", "target_kind", b"target_kind", "target_max_age_s", b"target_max_age_s", "target_source", b"target_source"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
 Global___EnergyControlModeOptions: _TypeAlias = EnergyControlModeOptions  # noqa: Y015
 
 @_typing.final
+class EnergyPfrTargetBias(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    KIND_FIELD_NUMBER: _builtins.int
+    VALUE_FIELD_NUMBER: _builtins.int
+    kind: Global___EnergyPfrBiasKind.ValueType
+    value: _builtins.float
+    def __init__(
+        self,
+        *,
+        kind: Global___EnergyPfrBiasKind.ValueType = ...,
+        value: _builtins.float = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["kind", b"kind", "value", b"value"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___EnergyPfrTargetBias: _TypeAlias = EnergyPfrTargetBias  # noqa: Y015
+
+@_typing.final
+class EnergyPfrTargetRateLimit(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    UP_1M_KW_FIELD_NUMBER: _builtins.int
+    DOWN_1M_KW_FIELD_NUMBER: _builtins.int
+    UP_10M_KW_FIELD_NUMBER: _builtins.int
+    DOWN_10M_KW_FIELD_NUMBER: _builtins.int
+    MIN_SAMPLE_INTERVAL_S_FIELD_NUMBER: _builtins.int
+    up_1m_kw: _builtins.float
+    down_1m_kw: _builtins.float
+    up_10m_kw: _builtins.float
+    down_10m_kw: _builtins.float
+    min_sample_interval_s: _builtins.float
+    def __init__(
+        self,
+        *,
+        up_1m_kw: _builtins.float = ...,
+        down_1m_kw: _builtins.float = ...,
+        up_10m_kw: _builtins.float = ...,
+        down_10m_kw: _builtins.float = ...,
+        min_sample_interval_s: _builtins.float = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["down_10m_kw", b"down_10m_kw", "down_1m_kw", b"down_1m_kw", "min_sample_interval_s", b"min_sample_interval_s", "up_10m_kw", b"up_10m_kw", "up_1m_kw", b"up_1m_kw"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___EnergyPfrTargetRateLimit: _TypeAlias = EnergyPfrTargetRateLimit  # noqa: Y015
+
+@_typing.final
 class EnergyOptimizationOptions(_message.Message):
     DESCRIPTOR: _descriptor.Descriptor
 
-    OBJECTIVE_MODEL_ID_FIELD_NUMBER: _builtins.int
-    SOLVER_ID_FIELD_NUMBER: _builtins.int
     TIME_BUDGET_S_FIELD_NUMBER: _builtins.int
     ITERATION_LIMIT_FIELD_NUMBER: _builtins.int
     OBJECTIVE_WEIGHTS_FIELD_NUMBER: _builtins.int
-    CONSTRAINT_SET_ID_FIELD_NUMBER: _builtins.int
-    objective_model_id: _builtins.str
-    solver_id: _builtins.str
+    OBJECTIVE_FIELD_NUMBER: _builtins.int
+    SOLVER_FIELD_NUMBER: _builtins.int
+    TARGET_LOADING_RATIO_FIELD_NUMBER: _builtins.int
     time_budget_s: _builtins.float
     iteration_limit: _builtins.int
-    constraint_set_id: _builtins.str
+    objective: Global___EnergyOptimizationObjective.ValueType
+    solver: Global___EnergyOptimizationSolver.ValueType
+    target_loading_ratio: _builtins.float
     @_builtins.property
     def objective_weights(self) -> _containers.RepeatedScalarFieldContainer[_builtins.float]: ...
     def __init__(
         self,
         *,
-        objective_model_id: _builtins.str = ...,
-        solver_id: _builtins.str = ...,
         time_budget_s: _builtins.float = ...,
         iteration_limit: _builtins.int = ...,
         objective_weights: _abc.Iterable[_builtins.float] | None = ...,
-        constraint_set_id: _builtins.str = ...,
+        objective: Global___EnergyOptimizationObjective.ValueType = ...,
+        solver: Global___EnergyOptimizationSolver.ValueType = ...,
+        target_loading_ratio: _builtins.float | None = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["_target_loading_ratio", b"_target_loading_ratio", "target_loading_ratio", b"target_loading_ratio"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["_target_loading_ratio", b"_target_loading_ratio", "iteration_limit", b"iteration_limit", "objective", b"objective", "objective_weights", b"objective_weights", "solver", b"solver", "target_loading_ratio", b"target_loading_ratio", "time_budget_s", b"time_budget_s"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    _WhichOneofReturnType__target_loading_ratio: _TypeAlias = _typing.Literal["target_loading_ratio"]  # noqa: Y015
+    _WhichOneofArgType__target_loading_ratio: _TypeAlias = _typing.Literal["_target_loading_ratio", b"_target_loading_ratio"]  # noqa: Y015
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__target_loading_ratio) -> _WhichOneofReturnType__target_loading_ratio | None: ...
+
+Global___EnergyOptimizationOptions: _TypeAlias = EnergyOptimizationOptions  # noqa: Y015
+
+@_typing.final
+class EnergyBasisWeight(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    BASIS_FIELD_NUMBER: _builtins.int
+    COEFFICIENT_FIELD_NUMBER: _builtins.int
+    basis: Global___EnergyWeightBasis.ValueType
+    coefficient: _builtins.float
+    def __init__(
+        self,
+        *,
+        basis: Global___EnergyWeightBasis.ValueType = ...,
+        coefficient: _builtins.float = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["constraint_set_id", b"constraint_set_id", "iteration_limit", b"iteration_limit", "objective_model_id", b"objective_model_id", "objective_weights", b"objective_weights", "solver_id", b"solver_id", "time_budget_s", b"time_budget_s"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["basis", b"basis", "coefficient", b"coefficient"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-Global___EnergyOptimizationOptions: _TypeAlias = EnergyOptimizationOptions  # noqa: Y015
+Global___EnergyBasisWeight: _TypeAlias = EnergyBasisWeight  # noqa: Y015
 
 @_typing.final
 class EnergyAllocationPolicyOptions(_message.Message):
@@ -510,7 +734,6 @@ class EnergyAllocationPolicyOptions(_message.Message):
     STRATEGY_FIELD_NUMBER: _builtins.int
     BASELINE_SOURCE_FIELD_NUMBER: _builtins.int
     WEIGHT_MODE_FIELD_NUMBER: _builtins.int
-    WEIGHT_MIX_FIELD_NUMBER: _builtins.int
     EQUAL_MODE_FIELD_NUMBER: _builtins.int
     PROPORTIONAL_MODE_FIELD_NUMBER: _builtins.int
     REDISTRIBUTE_ENABLED_FIELD_NUMBER: _builtins.int
@@ -520,6 +743,7 @@ class EnergyAllocationPolicyOptions(_message.Message):
     CONTROL_MODE_FIELD_NUMBER: _builtins.int
     CYCLE_S_FIELD_NUMBER: _builtins.int
     EVENT_TRIGGERS_FIELD_NUMBER: _builtins.int
+    WEIGHT_COMPONENTS_FIELD_NUMBER: _builtins.int
     channel: _energy_manager_pb2.ControlChannel.ValueType
     direction: Global___EnergyDirection.ValueType
     strategy: Global___EnergyAllocationStrategy.ValueType
@@ -534,11 +758,11 @@ class EnergyAllocationPolicyOptions(_message.Message):
     cycle_s: _builtins.float
     """UR-02 独立于 UR-01 目标计算周期；同模式/通道 UP 与 DOWN 必须一致"""
     @_builtins.property
-    def weight_mix(self) -> _containers.RepeatedScalarFieldContainer[_builtins.float]: ...
-    @_builtins.property
     def optimization(self) -> Global___EnergyOptimizationOptions: ...
     @_builtins.property
     def event_triggers(self) -> _containers.RepeatedScalarFieldContainer[Global___EnergyAllocationEventTrigger.ValueType]: ...
+    @_builtins.property
+    def weight_components(self) -> _containers.RepeatedCompositeFieldContainer[Global___EnergyBasisWeight]: ...
     def __init__(
         self,
         *,
@@ -547,7 +771,6 @@ class EnergyAllocationPolicyOptions(_message.Message):
         strategy: Global___EnergyAllocationStrategy.ValueType = ...,
         baseline_source: _builtins.str = ...,
         weight_mode: _builtins.str = ...,
-        weight_mix: _abc.Iterable[_builtins.float] | None = ...,
         equal_mode: _builtins.str = ...,
         proportional_mode: _builtins.str = ...,
         redistribute_enabled: _builtins.bool = ...,
@@ -557,14 +780,260 @@ class EnergyAllocationPolicyOptions(_message.Message):
         control_mode: _energy_manager_pb2.ControlMode.ValueType = ...,
         cycle_s: _builtins.float = ...,
         event_triggers: _abc.Iterable[Global___EnergyAllocationEventTrigger.ValueType] | None = ...,
+        weight_components: _abc.Iterable[Global___EnergyBasisWeight] | None = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _typing.Literal["optimization", b"optimization"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["baseline_source", b"baseline_source", "channel", b"channel", "control_mode", b"control_mode", "cycle_s", b"cycle_s", "direction", b"direction", "equal_mode", b"equal_mode", "event_triggers", b"event_triggers", "iteration_limit", b"iteration_limit", "optimization", b"optimization", "proportional_mode", b"proportional_mode", "redistribute_enabled", b"redistribute_enabled", "strategy", b"strategy", "tolerance", b"tolerance", "weight_mix", b"weight_mix", "weight_mode", b"weight_mode"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["baseline_source", b"baseline_source", "channel", b"channel", "control_mode", b"control_mode", "cycle_s", b"cycle_s", "direction", b"direction", "equal_mode", b"equal_mode", "event_triggers", b"event_triggers", "iteration_limit", b"iteration_limit", "optimization", b"optimization", "proportional_mode", b"proportional_mode", "redistribute_enabled", b"redistribute_enabled", "strategy", b"strategy", "tolerance", b"tolerance", "weight_components", b"weight_components", "weight_mode", b"weight_mode"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
 Global___EnergyAllocationPolicyOptions: _TypeAlias = EnergyAllocationPolicyOptions  # noqa: Y015
+
+@_typing.final
+class EnergyDeviceCapabilityOptions(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    KIND_FIELD_NUMBER: _builtins.int
+    POLICY_FIELD_NUMBER: _builtins.int
+    P_MIN_KW_FIELD_NUMBER: _builtins.int
+    P_MAX_KW_FIELD_NUMBER: _builtins.int
+    Q_MIN_KVAR_FIELD_NUMBER: _builtins.int
+    Q_MAX_KVAR_FIELD_NUMBER: _builtins.int
+    S_MAX_KVA_FIELD_NUMBER: _builtins.int
+    P_RESERVE_KW_FIELD_NUMBER: _builtins.int
+    Q_RESERVE_KVAR_FIELD_NUMBER: _builtins.int
+    P_RATED_KW_FIELD_NUMBER: _builtins.int
+    Q_RATED_KVAR_FIELD_NUMBER: _builtins.int
+    RAMP_P_KW_S_FIELD_NUMBER: _builtins.int
+    RAMP_Q_KVAR_S_FIELD_NUMBER: _builtins.int
+    P_FIXED_KW_FIELD_NUMBER: _builtins.int
+    Q_FIXED_KVAR_FIELD_NUMBER: _builtins.int
+    FILTER_P_S_FIELD_NUMBER: _builtins.int
+    FILTER_Q_S_FIELD_NUMBER: _builtins.int
+    kind: Global___EnergyCapabilityKind.ValueType
+    policy: Global___EnergyCapabilityPolicy.ValueType
+    p_min_kw: _builtins.float
+    p_max_kw: _builtins.float
+    q_min_kvar: _builtins.float
+    q_max_kvar: _builtins.float
+    s_max_kva: _builtins.float
+    p_reserve_kw: _builtins.float
+    q_reserve_kvar: _builtins.float
+    p_rated_kw: _builtins.float
+    q_rated_kvar: _builtins.float
+    ramp_p_kw_s: _builtins.float
+    ramp_q_kvar_s: _builtins.float
+    p_fixed_kw: _builtins.float
+    q_fixed_kvar: _builtins.float
+    filter_p_s: _builtins.float
+    filter_q_s: _builtins.float
+    def __init__(
+        self,
+        *,
+        kind: Global___EnergyCapabilityKind.ValueType = ...,
+        policy: Global___EnergyCapabilityPolicy.ValueType = ...,
+        p_min_kw: _builtins.float = ...,
+        p_max_kw: _builtins.float = ...,
+        q_min_kvar: _builtins.float = ...,
+        q_max_kvar: _builtins.float = ...,
+        s_max_kva: _builtins.float | None = ...,
+        p_reserve_kw: _builtins.float | None = ...,
+        q_reserve_kvar: _builtins.float | None = ...,
+        p_rated_kw: _builtins.float | None = ...,
+        q_rated_kvar: _builtins.float | None = ...,
+        ramp_p_kw_s: _builtins.float | None = ...,
+        ramp_q_kvar_s: _builtins.float | None = ...,
+        p_fixed_kw: _builtins.float | None = ...,
+        q_fixed_kvar: _builtins.float | None = ...,
+        filter_p_s: _builtins.float = ...,
+        filter_q_s: _builtins.float = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["_p_fixed_kw", b"_p_fixed_kw", "_p_rated_kw", b"_p_rated_kw", "_p_reserve_kw", b"_p_reserve_kw", "_q_fixed_kvar", b"_q_fixed_kvar", "_q_rated_kvar", b"_q_rated_kvar", "_q_reserve_kvar", b"_q_reserve_kvar", "_ramp_p_kw_s", b"_ramp_p_kw_s", "_ramp_q_kvar_s", b"_ramp_q_kvar_s", "_s_max_kva", b"_s_max_kva", "p_fixed_kw", b"p_fixed_kw", "p_rated_kw", b"p_rated_kw", "p_reserve_kw", b"p_reserve_kw", "q_fixed_kvar", b"q_fixed_kvar", "q_rated_kvar", b"q_rated_kvar", "q_reserve_kvar", b"q_reserve_kvar", "ramp_p_kw_s", b"ramp_p_kw_s", "ramp_q_kvar_s", b"ramp_q_kvar_s", "s_max_kva", b"s_max_kva"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["_p_fixed_kw", b"_p_fixed_kw", "_p_rated_kw", b"_p_rated_kw", "_p_reserve_kw", b"_p_reserve_kw", "_q_fixed_kvar", b"_q_fixed_kvar", "_q_rated_kvar", b"_q_rated_kvar", "_q_reserve_kvar", b"_q_reserve_kvar", "_ramp_p_kw_s", b"_ramp_p_kw_s", "_ramp_q_kvar_s", b"_ramp_q_kvar_s", "_s_max_kva", b"_s_max_kva", "filter_p_s", b"filter_p_s", "filter_q_s", b"filter_q_s", "kind", b"kind", "p_fixed_kw", b"p_fixed_kw", "p_max_kw", b"p_max_kw", "p_min_kw", b"p_min_kw", "p_rated_kw", b"p_rated_kw", "p_reserve_kw", b"p_reserve_kw", "policy", b"policy", "q_fixed_kvar", b"q_fixed_kvar", "q_max_kvar", b"q_max_kvar", "q_min_kvar", b"q_min_kvar", "q_rated_kvar", b"q_rated_kvar", "q_reserve_kvar", b"q_reserve_kvar", "ramp_p_kw_s", b"ramp_p_kw_s", "ramp_q_kvar_s", b"ramp_q_kvar_s", "s_max_kva", b"s_max_kva"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    _WhichOneofReturnType__p_fixed_kw: _TypeAlias = _typing.Literal["p_fixed_kw"]  # noqa: Y015
+    _WhichOneofArgType__p_fixed_kw: _TypeAlias = _typing.Literal["_p_fixed_kw", b"_p_fixed_kw"]  # noqa: Y015
+    _WhichOneofReturnType__p_rated_kw: _TypeAlias = _typing.Literal["p_rated_kw"]  # noqa: Y015
+    _WhichOneofArgType__p_rated_kw: _TypeAlias = _typing.Literal["_p_rated_kw", b"_p_rated_kw"]  # noqa: Y015
+    _WhichOneofReturnType__p_reserve_kw: _TypeAlias = _typing.Literal["p_reserve_kw"]  # noqa: Y015
+    _WhichOneofArgType__p_reserve_kw: _TypeAlias = _typing.Literal["_p_reserve_kw", b"_p_reserve_kw"]  # noqa: Y015
+    _WhichOneofReturnType__q_fixed_kvar: _TypeAlias = _typing.Literal["q_fixed_kvar"]  # noqa: Y015
+    _WhichOneofArgType__q_fixed_kvar: _TypeAlias = _typing.Literal["_q_fixed_kvar", b"_q_fixed_kvar"]  # noqa: Y015
+    _WhichOneofReturnType__q_rated_kvar: _TypeAlias = _typing.Literal["q_rated_kvar"]  # noqa: Y015
+    _WhichOneofArgType__q_rated_kvar: _TypeAlias = _typing.Literal["_q_rated_kvar", b"_q_rated_kvar"]  # noqa: Y015
+    _WhichOneofReturnType__q_reserve_kvar: _TypeAlias = _typing.Literal["q_reserve_kvar"]  # noqa: Y015
+    _WhichOneofArgType__q_reserve_kvar: _TypeAlias = _typing.Literal["_q_reserve_kvar", b"_q_reserve_kvar"]  # noqa: Y015
+    _WhichOneofReturnType__ramp_p_kw_s: _TypeAlias = _typing.Literal["ramp_p_kw_s"]  # noqa: Y015
+    _WhichOneofArgType__ramp_p_kw_s: _TypeAlias = _typing.Literal["_ramp_p_kw_s", b"_ramp_p_kw_s"]  # noqa: Y015
+    _WhichOneofReturnType__ramp_q_kvar_s: _TypeAlias = _typing.Literal["ramp_q_kvar_s"]  # noqa: Y015
+    _WhichOneofArgType__ramp_q_kvar_s: _TypeAlias = _typing.Literal["_ramp_q_kvar_s", b"_ramp_q_kvar_s"]  # noqa: Y015
+    _WhichOneofReturnType__s_max_kva: _TypeAlias = _typing.Literal["s_max_kva"]  # noqa: Y015
+    _WhichOneofArgType__s_max_kva: _TypeAlias = _typing.Literal["_s_max_kva", b"_s_max_kva"]  # noqa: Y015
+    @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__p_fixed_kw) -> _WhichOneofReturnType__p_fixed_kw | None: ...
+    @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__p_rated_kw) -> _WhichOneofReturnType__p_rated_kw | None: ...
+    @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__p_reserve_kw) -> _WhichOneofReturnType__p_reserve_kw | None: ...
+    @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__q_fixed_kvar) -> _WhichOneofReturnType__q_fixed_kvar | None: ...
+    @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__q_rated_kvar) -> _WhichOneofReturnType__q_rated_kvar | None: ...
+    @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__q_reserve_kvar) -> _WhichOneofReturnType__q_reserve_kvar | None: ...
+    @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__ramp_p_kw_s) -> _WhichOneofReturnType__ramp_p_kw_s | None: ...
+    @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__ramp_q_kvar_s) -> _WhichOneofReturnType__ramp_q_kvar_s | None: ...
+    @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__s_max_kva) -> _WhichOneofReturnType__s_max_kva | None: ...
+
+Global___EnergyDeviceCapabilityOptions: _TypeAlias = EnergyDeviceCapabilityOptions  # noqa: Y015
+
+@_typing.final
+class EnergyWindCurveKnot(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    WIND_SPEED_M_S_FIELD_NUMBER: _builtins.int
+    POWER_KW_FIELD_NUMBER: _builtins.int
+    wind_speed_m_s: _builtins.float
+    power_kw: _builtins.float
+    def __init__(
+        self,
+        *,
+        wind_speed_m_s: _builtins.float = ...,
+        power_kw: _builtins.float = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["power_kw", b"power_kw", "wind_speed_m_s", b"wind_speed_m_s"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___EnergyWindCurveKnot: _TypeAlias = EnergyWindCurveKnot  # noqa: Y015
+
+@_typing.final
+class EnergyWindPowerModel(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    KNOTS_FIELD_NUMBER: _builtins.int
+    CONTAINS_INTERNAL_DERATING_FIELD_NUMBER: _builtins.int
+    contains_internal_derating: _builtins.bool
+    @_builtins.property
+    def knots(self) -> _containers.RepeatedCompositeFieldContainer[Global___EnergyWindCurveKnot]: ...
+    def __init__(
+        self,
+        *,
+        knots: _abc.Iterable[Global___EnergyWindCurveKnot] | None = ...,
+        contains_internal_derating: _builtins.bool = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["contains_internal_derating", b"contains_internal_derating", "knots", b"knots"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___EnergyWindPowerModel: _TypeAlias = EnergyWindPowerModel  # noqa: Y015
+
+@_typing.final
+class EnergyPvPowerModel(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    P_REFERENCE_KW_FIELD_NUMBER: _builtins.int
+    IRRADIANCE_REFERENCE_W_M2_FIELD_NUMBER: _builtins.int
+    TEMPERATURE_REFERENCE_C_FIELD_NUMBER: _builtins.int
+    TEMPERATURE_COEFFICIENT_PER_C_FIELD_NUMBER: _builtins.int
+    P_AC_LIMIT_KW_FIELD_NUMBER: _builtins.int
+    TEMPERATURE_MIN_C_FIELD_NUMBER: _builtins.int
+    TEMPERATURE_MAX_C_FIELD_NUMBER: _builtins.int
+    p_reference_kw: _builtins.float
+    irradiance_reference_w_m2: _builtins.float
+    temperature_reference_c: _builtins.float
+    temperature_coefficient_per_c: _builtins.float
+    p_ac_limit_kw: _builtins.float
+    temperature_min_c: _builtins.float
+    temperature_max_c: _builtins.float
+    def __init__(
+        self,
+        *,
+        p_reference_kw: _builtins.float = ...,
+        irradiance_reference_w_m2: _builtins.float = ...,
+        temperature_reference_c: _builtins.float = ...,
+        temperature_coefficient_per_c: _builtins.float = ...,
+        p_ac_limit_kw: _builtins.float = ...,
+        temperature_min_c: _builtins.float = ...,
+        temperature_max_c: _builtins.float = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["irradiance_reference_w_m2", b"irradiance_reference_w_m2", "p_ac_limit_kw", b"p_ac_limit_kw", "p_reference_kw", b"p_reference_kw", "temperature_coefficient_per_c", b"temperature_coefficient_per_c", "temperature_max_c", b"temperature_max_c", "temperature_min_c", b"temperature_min_c", "temperature_reference_c", b"temperature_reference_c"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___EnergyPvPowerModel: _TypeAlias = EnergyPvPowerModel  # noqa: Y015
+
+@_typing.final
+class EnergyPowerModelOptions(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    WIND_FIELD_NUMBER: _builtins.int
+    PHOTOVOLTAIC_FIELD_NUMBER: _builtins.int
+    @_builtins.property
+    def wind(self) -> Global___EnergyWindPowerModel: ...
+    @_builtins.property
+    def photovoltaic(self) -> Global___EnergyPvPowerModel: ...
+    def __init__(
+        self,
+        *,
+        wind: Global___EnergyWindPowerModel | None = ...,
+        photovoltaic: Global___EnergyPvPowerModel | None = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["model", b"model", "photovoltaic", b"photovoltaic", "wind", b"wind"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["model", b"model", "photovoltaic", b"photovoltaic", "wind", b"wind"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    _WhichOneofReturnType_model: _TypeAlias = _typing.Literal["wind", "photovoltaic"]  # noqa: Y015
+    _WhichOneofArgType_model: _TypeAlias = _typing.Literal["model", b"model"]  # noqa: Y015
+    def WhichOneof(self, oneof_group: _WhichOneofArgType_model) -> _WhichOneofReturnType_model | None: ...
+
+Global___EnergyPowerModelOptions: _TypeAlias = EnergyPowerModelOptions  # noqa: Y015
+
+@_typing.final
+class EnergyCommandChannelOptions(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    SEMANTIC_FIELD_NUMBER: _builtins.int
+    MEASUREMENT_LOCATION_FIELD_NUMBER: _builtins.int
+    MEASUREMENT_SCALE_FIELD_NUMBER: _builtins.int
+    MEASUREMENT_OFFSET_FIELD_NUMBER: _builtins.int
+    semantic: Global___EnergyCommandSemantic.ValueType
+    measurement_location: Global___EnergyMeasurementLocation.ValueType
+    measurement_scale: _builtins.float
+    measurement_offset: _builtins.float
+    def __init__(
+        self,
+        *,
+        semantic: Global___EnergyCommandSemantic.ValueType = ...,
+        measurement_location: Global___EnergyMeasurementLocation.ValueType = ...,
+        measurement_scale: _builtins.float | None = ...,
+        measurement_offset: _builtins.float | None = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["_measurement_offset", b"_measurement_offset", "_measurement_scale", b"_measurement_scale", "measurement_offset", b"measurement_offset", "measurement_scale", b"measurement_scale"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["_measurement_offset", b"_measurement_offset", "_measurement_scale", b"_measurement_scale", "measurement_location", b"measurement_location", "measurement_offset", b"measurement_offset", "measurement_scale", b"measurement_scale", "semantic", b"semantic"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    _WhichOneofReturnType__measurement_offset: _TypeAlias = _typing.Literal["measurement_offset"]  # noqa: Y015
+    _WhichOneofArgType__measurement_offset: _TypeAlias = _typing.Literal["_measurement_offset", b"_measurement_offset"]  # noqa: Y015
+    _WhichOneofReturnType__measurement_scale: _TypeAlias = _typing.Literal["measurement_scale"]  # noqa: Y015
+    _WhichOneofArgType__measurement_scale: _TypeAlias = _typing.Literal["_measurement_scale", b"_measurement_scale"]  # noqa: Y015
+    @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__measurement_offset) -> _WhichOneofReturnType__measurement_offset | None: ...
+    @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__measurement_scale) -> _WhichOneofReturnType__measurement_scale | None: ...
+
+Global___EnergyCommandChannelOptions: _TypeAlias = EnergyCommandChannelOptions  # noqa: Y015
 
 @_typing.final
 class EnergyDeviceBinding(_message.Message):
@@ -580,9 +1049,10 @@ class EnergyDeviceBinding(_message.Message):
     PRIORITY_P_DOWN_FIELD_NUMBER: _builtins.int
     PRIORITY_Q_UP_FIELD_NUMBER: _builtins.int
     PRIORITY_Q_DOWN_FIELD_NUMBER: _builtins.int
-    CAPABILITY_MODEL_ID_FIELD_NUMBER: _builtins.int
-    POWER_MODEL_ID_FIELD_NUMBER: _builtins.int
-    COMMAND_MAPPING_ID_FIELD_NUMBER: _builtins.int
+    CAPABILITY_FIELD_NUMBER: _builtins.int
+    POWER_MODEL_FIELD_NUMBER: _builtins.int
+    COMMAND_P_FIELD_NUMBER: _builtins.int
+    COMMAND_Q_FIELD_NUMBER: _builtins.int
     device_id: _builtins.str
     model_id: _builtins.str
     farm_id: _builtins.str
@@ -593,9 +1063,14 @@ class EnergyDeviceBinding(_message.Message):
     priority_p_down: _builtins.int
     priority_q_up: _builtins.int
     priority_q_down: _builtins.int
-    capability_model_id: _builtins.str
-    power_model_id: _builtins.str
-    command_mapping_id: _builtins.str
+    @_builtins.property
+    def capability(self) -> Global___EnergyDeviceCapabilityOptions: ...
+    @_builtins.property
+    def power_model(self) -> Global___EnergyPowerModelOptions: ...
+    @_builtins.property
+    def command_p(self) -> Global___EnergyCommandChannelOptions: ...
+    @_builtins.property
+    def command_q(self) -> Global___EnergyCommandChannelOptions: ...
     def __init__(
         self,
         *,
@@ -609,13 +1084,14 @@ class EnergyDeviceBinding(_message.Message):
         priority_p_down: _builtins.int = ...,
         priority_q_up: _builtins.int = ...,
         priority_q_down: _builtins.int = ...,
-        capability_model_id: _builtins.str = ...,
-        power_model_id: _builtins.str = ...,
-        command_mapping_id: _builtins.str = ...,
+        capability: Global___EnergyDeviceCapabilityOptions | None = ...,
+        power_model: Global___EnergyPowerModelOptions | None = ...,
+        command_p: Global___EnergyCommandChannelOptions | None = ...,
+        command_q: Global___EnergyCommandChannelOptions | None = ...,
     ) -> None: ...
-    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    _HasFieldArgType: _TypeAlias = _typing.Literal["capability", b"capability", "command_p", b"command_p", "command_q", b"command_q", "power_model", b"power_model"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["capability_model_id", b"capability_model_id", "command_mapping_id", b"command_mapping_id", "device_id", b"device_id", "dispatch_policy_p", b"dispatch_policy_p", "dispatch_policy_q", b"dispatch_policy_q", "farm_id", b"farm_id", "model_id", b"model_id", "power_model_id", b"power_model_id", "priority_p_down", b"priority_p_down", "priority_p_up", b"priority_p_up", "priority_q_down", b"priority_q_down", "priority_q_up", b"priority_q_up", "sample_p", b"sample_p"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["capability", b"capability", "command_p", b"command_p", "command_q", b"command_q", "device_id", b"device_id", "dispatch_policy_p", b"dispatch_policy_p", "dispatch_policy_q", b"dispatch_policy_q", "farm_id", b"farm_id", "model_id", b"model_id", "power_model", b"power_model", "priority_p_down", b"priority_p_down", "priority_p_up", b"priority_p_up", "priority_q_down", b"priority_q_down", "priority_q_up", b"priority_q_up", "sample_p", b"sample_p"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
@@ -635,6 +1111,7 @@ class EnergyPointBinding(_message.Message):
     VALID_FOR_S_FIELD_NUMBER: _builtins.int
     EXPECTED_COMMANDER_REVISION_FIELD_NUMBER: _builtins.int
     SCOPE_FIELD_NUMBER: _builtins.int
+    CHANNEL_FIELD_NUMBER: _builtins.int
     device_id: _builtins.str
     point_role: _builtins.str
     business_point_id: _builtins.str
@@ -645,6 +1122,8 @@ class EnergyPointBinding(_message.Message):
     valid_for_s: _builtins.float
     expected_commander_revision: _builtins.str
     scope: _builtins.str
+    channel: _energy_manager_pb2.ControlChannel.ValueType
+    """与 serv_energy_manager_point.channel 一致"""
     def __init__(
         self,
         *,
@@ -658,10 +1137,11 @@ class EnergyPointBinding(_message.Message):
         valid_for_s: _builtins.float = ...,
         expected_commander_revision: _builtins.str = ...,
         scope: _builtins.str = ...,
+        channel: _energy_manager_pb2.ControlChannel.ValueType = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["business_point_id", b"business_point_id", "commander_point_id", b"commander_point_id", "data_type", b"data_type", "device_id", b"device_id", "expected_commander_revision", b"expected_commander_revision", "point_role", b"point_role", "redis_key", b"redis_key", "scope", b"scope", "unit", b"unit", "valid_for_s", b"valid_for_s"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["business_point_id", b"business_point_id", "channel", b"channel", "commander_point_id", b"commander_point_id", "data_type", b"data_type", "device_id", b"device_id", "expected_commander_revision", b"expected_commander_revision", "point_role", b"point_role", "redis_key", b"redis_key", "scope", b"scope", "unit", b"unit", "valid_for_s", b"valid_for_s"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
