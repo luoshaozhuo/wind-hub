@@ -171,6 +171,30 @@ def prepare_runtime(source: CurrentRuntimeConfig) -> PreparedRuntime:
         _positive(item.cycle_s, "control cycle")
         if not item.target_kind:
             raise RuntimeConfigError("control target kind required")
+        if not math.isfinite(item.filter.time_constant_s) or item.filter.time_constant_s < 0:
+            raise RuntimeConfigError("invalid mode signal filter")
+        if source_kind is Source.INTERNAL:
+            expected = {Mode.INR: "rocof", Mode.PVR: "voltage"}
+            if mode not in expected or item.target_kind != expected[mode]:
+                raise RuntimeConfigError("unsupported internal target generator")
+            if (
+                not math.isfinite(item.filter.activation_threshold)
+                or not math.isfinite(item.filter.release_threshold)
+                or item.filter.activation_threshold <= 0
+                or not 0 <= item.filter.release_threshold < item.filter.activation_threshold
+            ):
+                raise RuntimeConfigError("internal trigger requires positive hysteresis")
+            if mode is Mode.PVR:
+                if (
+                    not item.HasField("internal_reference_voltage_v")
+                    or not math.isfinite(item.internal_reference_voltage_v)
+                    or item.internal_reference_voltage_v <= 0
+                ):
+                    raise RuntimeConfigError("internal PVR requires a verified voltage reference")
+            elif item.HasField("internal_reference_voltage_v"):
+                raise RuntimeConfigError("INR cannot carry internal voltage reference")
+        elif item.HasField("internal_reference_voltage_v"):
+            raise RuntimeConfigError("unexpected internal voltage reference")
         # Each enabled mode owns its own fixed target cycle, even when P/Q
         # priorities select only one mode at any given control instant.
         cycles[mode.value] = item.cycle_s

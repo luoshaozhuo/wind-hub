@@ -253,6 +253,27 @@ def assemble_energy_manager(
         if mode_option.channel == energy_pb.CONTROL_CHANNEL_UNSPECIFIED:
             raise ValueError("EnergyManager mode channel is unspecified")
         if mode_option.enabled:
+            if mode_option.target_source == config_pb.ENERGY_TARGET_SOURCE_INTERNAL:
+                if (
+                    name not in {"INR", "PVR"}
+                    or mode_option.target_kind != ("rocof" if name == "INR" else "voltage")
+                    or not math.isfinite(mode_option.filter.activation_threshold)
+                    or mode_option.filter.activation_threshold <= 0
+                    or not math.isfinite(mode_option.filter.release_threshold)
+                    or not 0 <= mode_option.filter.release_threshold < mode_option.filter.activation_threshold
+                ):
+                    raise ValueError("invalid internal EnergyManager activation")
+                if name == "PVR":
+                    if (
+                        not mode_option.HasField("internal_reference_voltage_v")
+                        or not math.isfinite(mode_option.internal_reference_voltage_v)
+                        or mode_option.internal_reference_voltage_v <= 0
+                    ):
+                        raise ValueError("internal PVR requires verified reference voltage")
+                elif mode_option.HasField("internal_reference_voltage_v"):
+                    raise ValueError("INR cannot declare voltage reference")
+            elif mode_option.HasField("internal_reference_voltage_v"):
+                raise ValueError("unexpected internal voltage reference")
             _positive(mode_option.cycle_s, "mode cycle")
             _positive(mode_option.input_validity_s, "input validity")
             _positive(mode_option.target_max_age_s, "target age")
