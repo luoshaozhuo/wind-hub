@@ -40,8 +40,8 @@ def _check_db(path: Path) -> None:
         if db.execute("PRAGMA foreign_key_check").fetchone() is not None:
             raise ValueError("SQLite foreign key check failed")
         versions = db.execute("SELECT version FROM meta_db_version").fetchall()
-        if versions != [("1.0.0",)]:
-            raise ValueError("SQLite schema version must be uniquely 1.0.0")
+        if versions != [("2.1.0",)]:
+            raise ValueError("SQLite schema version must be uniquely 2.1.0")
         tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         if not _required_tables().issubset(tables):
             raise ValueError("SQLite Configuration source schema is incomplete")
@@ -76,7 +76,7 @@ class DatabaseTransfer:
                 header=pb.DatabaseFileHeader(
                     total_size_bytes=total,
                     sha256_hex=digest.hexdigest(),
-                    schema_version="1.0.0",
+                    schema_version="2.1.0",
                 )
             )
             with target.open("rb") as stream:
@@ -101,7 +101,7 @@ class DatabaseTransfer:
                     raise ValueError("RestoreDatabase requires a first header chunk")
                 specification = header.header
                 if (
-                    specification.schema_version != "1.0.0"
+                    specification.schema_version != "2.1.0"
                     or not 0 < specification.total_size_bytes <= _MAX_RESTORE_BYTES
                     or len(specification.sha256_hex) != 64
                 ):
@@ -137,7 +137,7 @@ class DatabaseTransfer:
                     Path(str(self._database) + suffix).unlink(missing_ok=True)
             return pb.DatabaseRestoreResult(
                 restored=True,
-                schema_version="1.0.0",
+                schema_version="2.1.0",
                 message="database restored; business Service reload remains explicit",
             )
         finally:
