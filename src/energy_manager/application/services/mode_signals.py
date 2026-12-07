@@ -67,6 +67,7 @@ class ModeSignalBank:
             raise MeasurementError("duplicate mode signal configuration")
         self._filters: dict[tuple[Mode, str], SignalPipeline] = {}
         self._last: dict[tuple[Mode, str], SignalValue] = {}
+        self._raw: dict[tuple[Mode, str], float] = {}
         self._derivatives = {
             config.mode: FrequencyDerivative(config.rocof_time_s)
             for config in configs
@@ -79,6 +80,7 @@ class ModeSignalBank:
                 if key[0] is target:
                     pipeline.reset()
                     self._last.pop(key, None)
+                    self._raw.pop(key, None)
             if target in self._derivatives:
                 self._derivatives[target].reset()
 
@@ -110,6 +112,7 @@ class ModeSignalBank:
             ):
                 pipeline.reset()
                 self._last.pop(key, None)
+                self._raw.pop(key, None)
                 if role == "f_meas":
                     self._derivatives[mode].reset()
                 continue
@@ -117,11 +120,12 @@ class ModeSignalBank:
             if previous is not None and sample.source_timestamp < previous.source_timestamp:
                 pipeline.reset()
                 self._last.pop(key, None)
+                self._raw.pop(key, None)
                 if role == "f_meas":
                     self._derivatives[mode].reset()
                 raise MeasurementError(f"backward source timestamp for {role}")
             if previous is not None and sample.source_timestamp == previous.source_timestamp:
-                if float(sample.value) != incoming[key[1]].value:
+                if float(sample.value) != self._raw[key]:
                     raise MeasurementError(f"conflicting duplicate sample for {role}")
                 filtered = previous
             else:
@@ -129,6 +133,7 @@ class ModeSignalBank:
                     SignalValue(float(sample.value), sample.source_timestamp, role)
                 )
                 self._last[key] = filtered
+                self._raw[key] = float(sample.value)
             results[output] = Sample(
                 filtered.value, sample.source_timestamp, "GOOD", sample.valid_for_s
             )
