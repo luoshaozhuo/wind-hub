@@ -150,8 +150,12 @@ def inr_target(
     delta_p_inr: float | None = None,
     df_dt_filt: float | None = None,
     k_j: float | None = None,
+    baseline_mode: str = "event_locked",
+    p_meas: float | None = None,
 ) -> float:
     """惯量控制优先级由应用层仲裁；此处只形成绝对功率目标。"""
+    if baseline_mode not in {"event_locked", "realtime"}:
+        raise TargetError("unknown INR baseline mode")
     if kind is TargetKind.ABSOLUTE:
         if p_inr is None or delta_p_inr is not None or df_dt_filt is not None:
             raise TargetError("invalid INR absolute input")
@@ -159,7 +163,12 @@ def inr_target(
     elif kind is TargetKind.INCREMENT:
         if delta_p_inr is None or p_inr is not None or df_dt_filt is not None:
             raise TargetError("invalid INR increment input")
-        result = event.p_0 + delta_p_inr
+        if baseline_mode == "realtime":
+            if p_meas is None or not math.isfinite(p_meas):
+                raise TargetError("realtime INR requires valid measured power")
+            result = p_meas + delta_p_inr
+        else:
+            result = event.p_0 + delta_p_inr
     elif kind is None:
         if (df_dt_filt is None or k_j is None
                 or p_inr is not None or delta_p_inr is not None or k_j < 0):
