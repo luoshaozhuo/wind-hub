@@ -1,0 +1,236 @@
+"""Bind independently scheduled EnergyManager control cycles to real I/O adapters.
+
+A runner may start only after all physical models and Commander mappings are
+validated. No cycle can initiate another cycle; stream publication is read-only.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import math
+import time
+from collections.abc import Mapping
+from datetime import UTC, datetime
+
+from contracts import energy_manager_pb2 as em
+from energy_manager.application.services.control_engine import ControlEngine
+from energy_manager.application.services.control_input import ControlInputManager, Mode
+from energy_manager.application.services.mode_signals import ModeSignalBank
+from energy_manager.infrastructure.commander_client import CommandBinding, CommanderClient
+from energy_manager.infrastructure.watch_hub import WatchHub
+from energy_manager.domain.services.device_state import Sample
+
+
+class RunnerError(ValueError):
+    """Control runner cannot prove the complete configuration or sample input."""
+
+
+_CHANNELS = {"p": em.CONTROL_CHANNEL_P, "q": em.CONTROL_CHANNEL_Q}
+_MODES = {
+    Mode.AGC: em.CONTROL_MODE_AGC,
+    Mode.PFR: em.CONTROL_MODE_PFR,
+    Mode.INR: em.CONTROL_MODE_INR,
+    Mode.AVC: em.CONTROL_MODE_AVC,
+    Mode.PVR: em.CONTROL_MODE_PVR,
+}
+
+
+class EnergyCycleRunner:
+    """Cycle orchestrator and dispatcher; one process owns exactly one runner."""
+
+    def __init__(
+        self, *, engine: ControlEngine, inputs: ControlInputManager,
+        mode_signals: ModeSignalBank, watch: WatchHub,
+        commander: CommanderClient, commands: tuple[CommandBinding, ...],
+        farm_id: str,
+    ) -> None:
+        if not farm_id:
+            raise RunnerError("farm ID is required")
+        self._engine = engine
+        self._inputs = inputs
+        self._signals = mode_signals
+        self._watch = watch
+        self._commander = commander
+        self._commands = commands
+        self._farm = farm_id
+        self._measurements: dict[str, Sample] = {}
+        self._query_lock = asyncio.Lock()
+        self._send_lock = asyncio.Lock()
+        self._stop = asyncio.Event()
+        self._task: asyncio.Task[None] | None = None
+        self._errors: list[str] = []
+
+    def ingest(
+        self, readings: Mapping[tuple[str, str], Sample]
+    ) -> None:
+        """Only samples with a distinct configured scope are adopted."""
+        for (device_id, role), sample in readings.items():
+            if device_id:
+                self._engine.ingest(device_id, role, sample)
+            else:
+                previous = self._measurements.get(role)
+                if previous is None or sample.source_timestamp > previous.source_timestamp:
+                    self._measurements[role] = sample
+
+    async def start(self) -> None:
+        if self._task is not None:
+            raise RunnerError("control runner is already active")
+        await self._commander.verify(self._commands)
+        self._task = asyncio.create_task(self._loop(), name="energy-control-cycles")
+
+    async def stop(self) -> None:
+        self._stop.set()
+        if self._task is not None:
+            await self._task
+            self._task = None
+
+    def _farm_values(self, mode: Mode, now: float) -> dict[str, float]:
+        snapshot = self._signals.prepare(mode, self._measurements, now=now)
+        values = snapshot.values_at(now)
+        # Control engine requires the unfiltered P measurement for the INR
+        # realtime baseline; ensure it is not replaced by filtered feedback.
+        p_meas = self._measurements.get("p_meas")
+        if p_meas is not None and p_meas.valid_at(now) and type(p_meas.value) in (int, float):
+            values["p_meas"] = float(p_meas.value)
+        q_0 = self._measurements.get("q_0")
+        if q_0 is not None and q_0.valid_at(now) and type(q_0.value) in (int, float):
+            values["q_0"] = float(q_0.value)
+        return values
+
+    async def _loop(self) -> None:
+        while not self._stop.is_set():
+            now_utc = time.time()
+            now_mono = time.monotonic()
+            try:
+                self._engine.tick_state(now_monotonic=now_mono, now_utc=now_utc)
+                for channel in ("p", "q"):
+                    selected = self._inputs.selected(channel, now=now_utc)
+                    if selected is None:
+                        continue
+                    feedback = self._farm_values(selected.mode, now_utc)
+                    calculation = self._engine.tick_target(
+                        channel, now_monotonic=now_mono,
+                        now_utc=now_utc,
+                        sampled_at_s=max(
+                            (sample.source_timestamp for sample in self._measurements.values()
+                             if sample.valid_at(now_utc)),
+                            default=now_utc,
+                        ),
+                        measured=feedback,
+                    )
+                    if calculation is not None:
+                        packet = em.EnergyControlObservation(
+                            calculation=em.ControlCalculationRecord(
+                                cycle_id=calculation.cycle_id,
+                                channel=_CHANNELS[channel],
+                                selected_mode=_MODES[calculation.mode],
+                                config_hash=calculation.config_hash,
+                                state_revision=calculation.state_revision,
+                                valid=True,
+                            )
+                        )
+                        packet.calculation.calculated_at.FromDatetime(datetime.now(UTC))
+                        if channel == "p":
+                            packet.calculation.p_ctrl_kw = calculation.target
+                        else:
+                            packet.calculation.q_ctrl_kvar = calculation.target
+                        await self._watch.publish(
+                            "energy_manager.device_control", packet,
+                            calculation.config_hash,
+                        )
+                    candidate = self._engine.tick_allocation(
+                        channel, now_monotonic=now_mono, now_utc=now_utc,
+                    )
+                    if candidate is not None:
+                        observation = em.EnergyControlObservation(
+                            allocation=em.AllocationCycleRecord(
+                                cycle_id=candidate.cycle_id,
+                                channel=_CHANNELS[channel],
+                                config_hash=candidate.config_hash,
+                                state_revision=candidate.state_revision,
+                                requested_total=candidate.plan.requested,
+                                allocated_total=candidate.plan.feasible,
+                                unallocated_total=candidate.plan.unmet,
+                                total_unit="kW" if channel == "p" else "kvar",
+                                feasible=abs(candidate.plan.unmet) <= 1e-6,
+                            )
+                        )
+                        observation.allocation.snapshot_at.FromDatetime(datetime.now(UTC))
+                        for device in candidate.plan.devices:
+                            item = observation.allocation.allocations.add(
+                                device_id=device.device_id, reason=device.reason
+                            )
+                            if device.setpoint is not None:
+                                if channel == "p":
+                                    item.p_set_kw = device.setpoint
+                                else:
+                                    item.q_set_kvar = device.setpoint
+                        await self._watch.publish(
+                            "energy_manager.device_control", observation,
+                            candidate.config_hash,
+                        )
+                await self._send(now_utc, now_mono)
+                await self._query(now_mono)
+            except (RunnerError, ValueError, RuntimeError, OSError) as exc:
+                self._errors.append(str(exc))
+                if len(self._errors) > 256:
+                    del self._errors[:len(self._errors) - 256]
+            due = self._engine.next_due(now_monotonic=time.monotonic())
+            seconds = max(0.01, min(1.0, due - time.monotonic()))
+            try:
+                await asyncio.wait_for(self._stop.wait(), timeout=seconds)
+            except TimeoutError:
+                continue
+
+    async def _send(self, now_utc: float, now_mono: float) -> None:
+        if self._send_lock.locked() or self._commander.unresolved:
+            return
+        async with self._send_lock:
+            decision = self._engine.tick_send(
+                now_monotonic=now_mono, now_utc=now_utc,
+            )
+            if decision is None or decision.joint is None or not decision.joint.setpoints:
+                return
+            receipt = await self._commander.submit(
+                decision.joint, self._commands,
+                now_utc=now_utc,
+            )
+            update = em.CommandExecutionUpdate(
+                request_id=receipt.request_id,
+                progress=em.COMMAND_PROGRESS_ACCEPTED if receipt.accepted
+                else em.COMMAND_PROGRESS_UNKNOWN,
+                dispatch_config_hash=decision.joint.config_hash,
+            )
+            update.observed_at.FromDatetime(datetime.now(UTC))
+            await self._watch.publish(
+                "energy_manager.control_execution", update,
+                decision.joint.config_hash,
+            )
+
+    async def _query(self, now_mono: float) -> None:
+        if self._query_lock.locked():
+            return
+        async with self._query_lock:
+            if self._engine.tick_query(now_monotonic=now_mono) is None:
+                return
+            for tracked, result in await self._commander.poll_unresolved():
+                update = em.CommandExecutionUpdate(
+                    request_id=tracked.request_id,
+                    progress=(
+                        em.COMMAND_PROGRESS_APPLIED
+                        if tracked.io_settled and all(
+                            item.outcome == "APPLIED" for item in result.commands
+                        )
+                        else em.COMMAND_PROGRESS_FAILED
+                        if tracked.io_settled else em.COMMAND_PROGRESS_UNKNOWN
+                    ),
+                )
+                update.observed_at.FromDatetime(datetime.now(UTC))
+                await self._watch.publish(
+                    "energy_manager.control_execution", update,
+                    self._engine_config_hash(),
+                )
+
+    def _engine_config_hash(self) -> str:
+        config_hash, _, _ = self._engine._cycle.current_state()
+        return config_hash
