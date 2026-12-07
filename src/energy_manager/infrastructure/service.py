@@ -168,7 +168,11 @@ class EnergyService:
         if not self._redis_ok or not self._commander_ok:
             return common.RUNTIME_DEGRADED
         # A live link is not proof of a resolved physical capability model.
-        return common.RUNTIME_READY if self._runner is not None else common.RUNTIME_DEGRADED
+        return (
+            common.RUNTIME_READY
+            if self._runner is not None and self._runner.running
+            else common.RUNTIME_DEGRADED
+        )
 
     @property
     def health(self) -> tuple[tuple[str, bool], ...]:
@@ -281,6 +285,11 @@ class EnergyService:
                 self._last_error = str(exc)
                 self.record("REDIS_UNAVAILABLE", str(exc))
             healthy = self._redis_ok and self._commander_ok
+            if self._runner is not None and not self._runner.running:
+                await self._runner.stop()
+                self._runner = None
+                self.inputs.clear_targets()
+                self.record("CONTROL_RUNNER_FAILED", "control task terminated unexpectedly")
             if (not healthy or not self._prepared.dto.enabled) and self._runner is not None:
                 await self._runner.stop()
                 self._runner = None

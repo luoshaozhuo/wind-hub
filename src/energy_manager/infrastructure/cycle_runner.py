@@ -124,11 +124,19 @@ class EnergyCycleRunner:
         await self._cycle.verify()
         self._task = asyncio.create_task(self._loop(), name="energy-control-cycles")
 
+    @property
+    def running(self) -> bool:
+        return self._task is not None and not self._task.done()
+
     async def stop(self) -> None:
         self._stop.set()
         if self._task is not None:
-            await self._task
-            self._task = None
+            try:
+                await self._task
+            except Exception as exc:
+                self._record_error("cycle_task_failed", exc)
+            finally:
+                self._task = None
 
     async def _loop(self) -> None:
         while not self._stop.is_set():
