@@ -1,0 +1,50 @@
+wind-hub Service/Task/View 专项一致性审查与 EnergyManager 开发前停点
+审查日期：2026-12-07
+冻结设计基线 main@e4a2236685a4faa95aba5f1c4cbf8dd1fc8e9444
+开发分支 feat/frozen-design-implementation-20261207
+审查依据 docs/design/Configuration_Service_软件设计_v2_18.md（§8.1.7–8.1.18、§7.2）及 EnergyManager_软件设计_v2_20.md（§9.3/9.4）
+审查方法：直接读取 GitHub 冻结设计完整文本，枚举设计SQL中的CREATE TABLE/VIEW/TRIGGER，交叉检查 Service、Task、Farm、View、DTO 装配及现有Configuration实现索引；未执行数据库DDL或生产代码测试。
+
+一、架构裁决：无需全局重设计其他 Service 表与 View
+统一物理规则应为：一业务服务类型一张serv_*主配置表及一张主只读View；业务明细存在真实独立关系时建立task_*或serv_*明细表及必要View；Configuration在同一一致性SQLite事务内从正式View组装完整类型化RuntimeConfig和全局config_hash；数据主权仍归dev_/inst_/pt_。
+允许合理的角色例外：serv_configuration为唯一启动引导角色，无Farm与普通任务；serv_storage支持多Farm，通过serv_storage_farm及对应View关联，不伪造task_storage；CLI不是受托管服务，不建serv_cli。
+不能机械要求每模块固定表数、强制task_*或为所有源表建View。原五表五View EnergyManager是存在控制模式、策略、绑定等真实一对多配置关系的规范方案，本次予以保留。
+
+二、逐模块结构对照
+Configuration: serv_configuration / serv_configuration_view；无task，独立YAML引导，正常。
+Collector: serv_collector / serv_collector_view；task_collector / task_collector_view；Farm与Broker明确，正常。
+Commander: serv_commander / serv_commander_view；task_commander / task_commander_view；关联Gateway任务与设备，正常。
+Sink: serv_sink / serv_sink_view；task_delivery / task_delivery_view；关联Collector、Sink目标，正常。
+Industrial Gateway: serv_gateway / serv_gateway_view；task_gateway / task_gateway_view；设备、监听端口关系，正常。
+Data Generator: serv_data_generator / serv_data_generator_view；task_data_generator / task_data_generator_view；场景任务与Service关联，正常。
+Storage: serv_storage / serv_storage_view；serv_storage_farm / serv_storage_farm_view；多Farm业务特例，正常。
+EnergyManager: serv_energy_manager、serv_energy_manager_mode、serv_energy_manager_policy、serv_energy_manager_device、serv_energy_manager_point及五个同名_view；按真实控制配置关系拆分，合理。其周期/事件任务由内部调度管理，不另建task_energy_manager。
+
+三、主View跨模块契约对照
+serv_collector_view、serv_commander_view、serv_sink_view、serv_gateway_view、serv_data_generator_view均使用：
+SELECT s.*, f.name AS farm_name, f.enabled AS farm_enabled,
+(s.enabled=1 AND f.enabled=1) AS effective_enabled
+FROM serv_<x> s JOIN dev_farm f ON f.id=s.farm_id;
+serv_configuration_view仅SELECT s.*，合理例外。
+serv_storage_view仅SELECT s.*；serv_storage_farm_view输出farm_enabled、storage_enabled、accept_new_data，合理例外。
+问题 SVC-01：serv_energy_manager_view当前为SELECT s.*,f.enabled AS farm_enabled FROM serv_energy_manager s JOIN dev_farm f ON f.id=s.farm_id；未投影farm_name和派生effective_enabled，和其他单Farm Service主View不一致。
+建议最小修订：仅在受控解冻/重冻结Configuration设计时将该View统一为SELECT s.*, f.name AS farm_name, f.enabled AS farm_enabled, (s.enabled=1 AND f.enabled=1) AS effective_enabled FROM serv_energy_manager s JOIN dev_farm f ON f.id=s.farm_id。保留五表五View数量、FK、业务关系、Proto DTO。该差异是设计一致性问题，不建议以生产代码隐藏特殊分支来规避。
+SVC-02：EnergyManager的mode/policy/device/point View均SELECT detail.*, service.farm_id，未投影Farm启用或完整设备/测点有效性。按设计需Configuration装配时核验Farm关联、设备/Point归属、控制权、类型及单位，不能把View返回行本身当安全授权；这不是要求增加表或View。
+SVC-03：Collector/Sink/Commander/Gateway/DG任务View投影effective_enabled，仅代表配置许可的派生值，不表示进程READY/物理操作成功；Storage的accept_new_data也只能作为准入许可，不能误判历史查询不可用。
+SVC-04：旧实现的Configuration sqlite_repository.py仍以源表读取及meta_config_revision等旧语义构建配置，与冻结“正式View+全局hash+同事务类型化DTO”存在系统性缺口，属于P3 Configuration开发，不得反向调整设计。
+SVC-05：冻结Configuration设计§8.1.15.2的一个标注为sql的代码块，CREATE TABLE之前嵌入Markdown加粗说明文字，不能直接作为SQL脚本执行。必须按真实CREATE TABLE语句提取并进行SQLite SQL语法验证；如需修订原设计须经受控解冻，生产迁移代码不得原样复制该无效片段。
+SVC-06：五张EnergyManager表中mode/policy/device/point均包含BLOB options，需强类型反序列化、校验唯一性、Farm、模式/方向/控制点关联。SQLite的FK不能覆盖全部业务约束，Configuration写事务和读事务都需要完整校验。
+SVC-07：所有Business View参与全局config_hash，新增五View将使正式View总数从17变为22。不能只增加物理表而漏掉白名单/View Hash/DTO装配/Schema查询/测试。
+SVC-08：设计共有49张目标业务源表、22个View、56个Trigger；现有Git Seed为45张表、17个View、56个Trigger，其中meta_config_revision为待淘汰的旧配置修订表，目标总数应结合其退役与新增EnergyManager五表共同处理。迁移前完整备份并逐行保护现有记录；此处没有授权删除任何现有数据。
+
+四、是否要求其他Service表/视图重设计
+结论：不需要。各模块主View已遵循统一单Farm模式，Storage/Configuration是合理例外。只建议修正EnergyManager主View列投影一致性，并在Configuration的实现规范中以一套通用规则实现主表/明细表/合法性/Hash，而不增加通用serv_service、task_storage或不必要跨模块物理结构。
+附加核查：业务场景应复用现有Farm、Service、Instance、Task；DB当前记录应只读保护，E2E改动仅隔离副本。
+
+五、受控更改及停点
+- 此报告仅写docs/audit；未变更冻结docs/design、Proto、SQLite、运行配置或生产源码。
+- 针对SVC-01和SVC-05已识别需受控修订的冻结设计位置；二者均不要求重构其他Service、改变EnergyManager五表五View或重新生成Proto。
+- 用户此前明确要求“进入EnergyManager开发前停下来”。截至报告提交仍未开发EnergyManager，未实施数据库迁移。下一步应优先完成Core/Configuration非EnergyManager工作；遇到任何EnergyManager schema/视图迁移即停，不得越界。
+- 如果需要修订冻结设计，先按项目受控解冻-版本递进-全文一致性复核-再冻结的治理流程执行，不允许在生产实现中悄悄改变设计。
+- 未验证项：本地原生SQLite PRAGMA integrity/foreign_key_check、DDL执行、源码/测试全绿、实际容器跨模块运行。不能声称已经通过。
+总体结论：五表五View方案保留；无需整体重设计其他Service；发现EnergyManager主View投影不统一及SQL代码块可执行性两处需定点收口的问题。STOP_BEFORE_ENERGY_MANAGER保持有效。
