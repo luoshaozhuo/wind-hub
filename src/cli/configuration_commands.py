@@ -1,4 +1,4 @@
-"""Typed Configuration CLI: source resources, Views, CAS updates and explicit Reload.
+"""Typed Configuration CLI: source resources, Views, atomic updates and explicit Reload.
 
 Management operations never access Configuration's SQLite file directly. The
 Configuration server is independent and is never started or stopped by CLI.
@@ -22,8 +22,6 @@ from contracts import common_pb2 as common_pb
 from contracts import common_pb2_grpc as common_rpc
 from contracts import configuration_pb2 as config_pb
 from contracts import configuration_pb2_grpc as config_rpc
-from contracts import service_config_control_pb2 as reload_pb
-from contracts import service_config_control_pb2_grpc as reload_rpc
 from core.infrastructure.service_endpoint import validate_service_endpoint
 
 _ADMIN_METHODS = frozenset(
@@ -117,7 +115,7 @@ def _execute(method: str, request: Any, endpoint: str | None) -> None:
 def database_info(
     endpoint: str | None = typer.Option(None, "--endpoint"),
 ) -> None:
-    """Read schema version, database revision and readiness."""
+    """Read schema version, global config hash and readiness."""
     _execute("GetDatabaseInfo", common_pb.Empty(), endpoint)
 
 
@@ -186,7 +184,7 @@ def source_update(
     request: Path = typer.Option(..., "--request", help="JSON UpdateResourcesRequest"),
     endpoint: str | None = typer.Option(None, "--endpoint"),
 ) -> None:
-    """Apply explicit revision-checked source resource mutations."""
+    """Apply atomic source resource mutations and return the new global hash."""
     payload = _read_json(request)
     if not payload.get("request_id"):
         payload["request_id"] = str(uuid.uuid4())
@@ -244,9 +242,8 @@ def service_reload(
             )
             if identity.service_id != service_id:
                 raise ValueError("target gRPC listener has a different Service ID")
-            stub = reload_rpc.ServiceConfigControlStub(channel)
-            reply = await stub.ReloadConfig(
-                reload_pb.ReloadConfigRequest(request_id=str(uuid.uuid4())),
+            reply = await common.ReloadConfig(
+                common_pb.ReloadConfigRequest(request_id=str(uuid.uuid4())),
                 timeout=30,
                 metadata=metadata,
             )
@@ -289,7 +286,7 @@ def database_export(
                             if part != "header":
                                 raise ValueError("first export frame must be header")
                             declared = chunk.header
-                            if declared.schema_version != "1.0.0":
+                            if declared.schema_version != "2.1.0":
                                 raise ValueError("unexpected exported SQLite schema version")
                         elif part == "data":
                             size += len(chunk.data)
@@ -349,7 +346,7 @@ def database_restore(
             header=config_pb.DatabaseFileHeader(
                 total_size_bytes=size,
                 sha256_hex=digest,
-                schema_version="1.0.0",
+                schema_version="2.1.0",
             )
         )
         with source.open("rb") as stream:
@@ -363,7 +360,7 @@ def database_restore(
         ) as channel:
             stub = config_rpc.ConfigurationServiceStub(channel)
             result = await stub.RestoreDatabase(chunks(), timeout=180, metadata=_admin_metadata())
-            if not result.restored or result.schema_version != "1.0.0":
+            if not result.restored or result.schema_version != "2.1.0":
                 raise ValueError("Configuration did not confirm successful restore")
             _output(result)
 
