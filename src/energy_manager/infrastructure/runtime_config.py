@@ -1,0 +1,213 @@
+"""Compile the authoritative Configuration DTO into a safe runtime boundary.
+
+Model references without a typed definition cannot authorize field control.
+This layer never reads SQLite or interprets unknown model IDs heuristically.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+
+from contracts import energy_manager_config_pb2 as cfg
+from contracts import energy_manager_pb2 as em
+from core.infrastructure.runtime_config import CurrentRuntimeConfig
+from energy_manager.application.services.control_cycle import ActiveConfig, CalculationConfig, ControlCalculator
+from energy_manager.application.services.control_input import (
+    ControlInputManager, Mode, ModeAuthorization, Source,
+)
+from energy_manager.application.services.runtime_slots import TaskSchedule
+from energy_manager.domain.services.control_law import ControllerParameters, Law
+
+
+class RuntimeConfigError(ValueError):
+    """Config is incomplete or cannot prove a safe active control route."""
+
+
+_MODES = {
+    em.CONTROL_MODE_AGC: Mode.AGC,
+    em.CONTROL_MODE_PFR: Mode.PFR,
+    em.CONTROL_MODE_INR: Mode.INR,
+    em.CONTROL_MODE_AVC: Mode.AVC,
+    em.CONTROL_MODE_PVR: Mode.PVR,
+}
+_SOURCES = {
+    cfg.ENERGY_TARGET_SOURCE_GRPC: Source.GRPC,
+    cfg.ENERGY_TARGET_SOURCE_REDIS: Source.REDIS,
+    cfg.ENERGY_TARGET_SOURCE_INTERNAL: Source.INTERNAL,
+}
+_LAWS = {
+    cfg.ENERGY_CONTROL_LAW_DIRECT: Law.DIRECT,
+    cfg.ENERGY_CONTROL_LAW_P: Law.P,
+    cfg.ENERGY_CONTROL_LAW_PI: Law.PI,
+    cfg.ENERGY_CONTROL_LAW_PID: Law.PID,
+}
+
+
+@dataclass(frozen=True, slots=True)
+class PreparedRuntime:
+    source: CurrentRuntimeConfig
+    dto: cfg.EnergyManagerRuntimeConfig
+    authorizations: tuple[ModeAuthorization, ...]
+    control_options: tuple[CalculationConfig, ...]
+    schedule: TaskSchedule
+
+    def new_inputs(self) -> ControlInputManager:
+        initial = self.dto.service.startup_control_policy
+        enabled = {
+            _MODES[item.mode]: item.enabled
+            for item in initial.modes if item.mode in _MODES
+        }
+        inputs = ControlInputManager(
+            self.authorizations,
+            service_allowed=self.dto.enabled,
+            startup_service_enabled=initial.service_enabled,
+            startup_modes=enabled,
+        )
+        for binding in initial.devices:
+            channel = {
+                em.CONTROL_CHANNEL_P: "p",
+                em.CONTROL_CHANNEL_Q: "q",
+            }.get(binding.channel)
+            if channel is None or binding.device_id not in {
+                item.device_id for item in self.dto.device_bindings
+            }:
+                raise RuntimeConfigError("invalid startup device permission")
+            inputs.set_device_enabled(binding.device_id, channel, binding.enabled)
+        return inputs
+
+    def new_calculator(self) -> ControlCalculator:
+        return ControlCalculator(self.control_options)
+
+    def active(self, loaded_at: float) -> ActiveConfig:
+        return ActiveConfig(self.source.config_hash, loaded_at)
+
+
+def _positive(value: float, what: str) -> float:
+    if not math.isfinite(value) or value <= 0:
+        raise RuntimeConfigError(f"{what} must be finite and positive")
+    return value
+
+
+def prepare_runtime(source: CurrentRuntimeConfig) -> PreparedRuntime:
+    if source.config.WhichOneof("config") != "energy_manager":
+        raise RuntimeConfigError("incorrect Configuration service DTO")
+    dto = source.config.energy_manager
+    if not dto.service_id or not dto.farm_id or not dto.HasField("service"):
+        raise RuntimeConfigError("missing EnergyManager service identity")
+    service = dto.service
+    if not service.redis_endpoint or not service.commander_endpoint:
+        raise RuntimeConfigError("missing runtime dependencies")
+    if not 1 <= service.port <= 65535:
+        raise RuntimeConfigError("invalid runtime management port")
+    for name in ("t_config_rpc_s", "t_rpc_s", "t_send_s", "t_query_s", "t_state_s"):
+        _positive(getattr(service, name), name)
+    if not service.stream_buffer_size or not service.max_subscriptions or not service.batch_size:
+        raise RuntimeConfigError("invalid resource capacity")
+
+    authorizations: list[ModeAuthorization] = []
+    controllers: list[CalculationConfig] = []
+    cycles: dict[str, float] = {}
+    configured: set[Mode] = set()
+    for item in dto.control_modes:
+        mode = _MODES.get(item.mode)
+        if mode is None or mode in configured:
+            raise RuntimeConfigError("unknown or duplicate control mode")
+        configured.add(mode)
+        channel = "p" if item.channel == em.CONTROL_CHANNEL_P else (
+            "q" if item.channel == em.CONTROL_CHANNEL_Q else ""
+        )
+        if channel != mode.channel:
+            raise RuntimeConfigError("incorrect control mode channel")
+        if not item.enabled:
+            continue
+        source_kind = _SOURCES.get(item.target_source)
+        law = _LAWS.get(item.control_law)
+        if source_kind is None or law is None:
+            raise RuntimeConfigError("undeclared mode input source or controller")
+        _positive(item.input_validity_s, "input_validity_s")
+        _positive(item.target_max_age_s, "target_max_age_s")
+        _positive(item.cycle_s, "control cycle")
+        if not item.target_kind:
+            raise RuntimeConfigError("control target kind required")
+        if channel in cycles and cycles[channel] != item.cycle_s:
+            # One fixed task per P/Q channel cannot silently adopt different periods.
+            raise RuntimeConfigError("enabled modes have incompatible channel cycles")
+        cycles[channel] = item.cycle_s
+        p = item.law_params
+        params = ControllerParameters(
+            kp=p.kp,
+            ki=p.ki if p.HasField("ki") else 0,
+            kd=p.kd if p.HasField("kd") else 0,
+            output_lower=p.output_lower if p.HasField("output_lower") else None,
+            output_upper=p.output_upper if p.HasField("output_upper") else None,
+            derivative_filter_time_s=(
+                p.derivative_filter_time_s if p.HasField("derivative_filter_time_s") else 0
+            ),
+            anti_windup_policy=p.anti_windup_policy or "conditional",
+        )
+        if any((
+            item.target_bias_model_id,
+            item.target_rate_limit_id,
+            item.activation_model_id,
+        )):
+            raise RuntimeConfigError("control model ID lacks a typed resolvable definition")
+        authorizations.append(ModeAuthorization(
+            mode=mode, allowed=True, source=source_kind,
+            validity_s=item.input_validity_s,
+            target_max_age_s=item.target_max_age_s,
+        ))
+        controllers.append(CalculationConfig(
+            mode=mode, law=law, params=params,
+            pfr_target_mode=item.pfr_target_mode,
+            k_agc_set=item.k_agc_set,
+            inr_baseline_mode=item.inr_baseline_mode or "event_locked",
+            k_j=item.k_j, k_u=item.k_u, k_qu=item.k_qu,
+            q_direction=item.q_direction,
+            epsilon=item.filter.deadband,
+        ))
+    policies: dict[tuple[Mode, str], float] = {}
+    directions: dict[tuple[Mode, str], set[int]] = {}
+    for policy in dto.allocation_policies:
+        mode = _MODES.get(policy.control_mode)
+        channel = ("p" if policy.channel == em.CONTROL_CHANNEL_P else
+                   "q" if policy.channel == em.CONTROL_CHANNEL_Q else "")
+        if mode not in configured or channel != mode.channel:
+            raise RuntimeConfigError("allocation policy mode/channel mismatch")
+        if policy.direction not in (cfg.ENERGY_DIRECTION_UP, cfg.ENERGY_DIRECTION_DOWN):
+            raise RuntimeConfigError("allocation policy requires direction")
+        if policy.strategy == cfg.ENERGY_ALLOCATION_STRATEGY_UNSPECIFIED:
+            raise RuntimeConfigError("unspecified allocation strategy")
+        _positive(policy.cycle_s, "allocation cycle")
+        key = (mode, channel)
+        if key in policies and policies[key] != policy.cycle_s:
+            raise RuntimeConfigError("direction cycle mismatch")
+        policies[key] = policy.cycle_s
+        directions.setdefault(key, set()).add(policy.direction)
+    for mode, channel in [(item.mode, item.mode.channel) for item in authorizations]:
+        if directions.get((mode, channel)) != {
+            cfg.ENERGY_DIRECTION_UP, cfg.ENERGY_DIRECTION_DOWN
+        }:
+            raise RuntimeConfigError("enabled control mode requires two allocation directions")
+    # Device physical models and command mapping values have no typed payload in
+    # current DTO. Refuse to arm a route instead of inventing physical bounds.
+    if dto.enabled and dto.device_bindings:
+        raise RuntimeConfigError(
+            "device capability and command mapping IDs lack verified model parameters"
+        )
+    schedule = TaskSchedule(
+        state_s=_positive(service.t_state_s, "state cycle"),
+        target_p_s=cycles.get("p", 1.0),
+        target_q_s=cycles.get("q", 1.0),
+        allocation_p_s=next((v for (m, ch), v in policies.items() if ch == "p"), 1.0),
+        allocation_q_s=next((v for (m, ch), v in policies.items() if ch == "q"), 1.0),
+        send_s=service.t_send_s,
+        query_s=service.t_query_s,
+    )
+    return PreparedRuntime(
+        source=source,
+        dto=dto,
+        authorizations=tuple(authorizations),
+        control_options=tuple(controllers),
+        schedule=schedule,
+    )
