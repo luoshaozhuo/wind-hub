@@ -277,6 +277,10 @@ class ControlEngine:
                     schedule=settings.schedule,
                 )
 
+    def config_hash(self) -> str:
+        """Read the active global hash through the published engine boundary."""
+        return self._cycle.current_state()[0]
+
     def next_due(self, *, now_monotonic: float) -> float:
         return self._slots.next_due(now=now_monotonic)
 
