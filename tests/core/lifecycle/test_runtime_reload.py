@@ -16,14 +16,14 @@ from core.application.runtime_reload import (
 pytestmark = [pytest.mark.module, pytest.mark.functional]
 
 
-def _source(revision: int, config_hash: str) -> ConfigSource[object]:
-    return ConfigSource(revision=revision, config_hash=config_hash, config=object())
+def _source(config_hash: str) -> ConfigSource[object]:
+    return ConfigSource(config_hash=config_hash, config=object())
 
 
 @pytest.mark.asyncio
 async def test_same_config_hash_is_unchanged_without_rebuilding() -> None:
-    initial = _source(1, "same")
-    fetched = _source(2, "same")
+    initial = _source("same")
+    fetched = _source("same")
 
     async def fetch() -> ConfigSource[object]:
         return fetched
@@ -41,16 +41,16 @@ async def test_same_config_hash_is_unchanged_without_rebuilding() -> None:
     )
     result = await manager.reload()
     assert result.result == "UNCHANGED"
-    assert result.revision == 1
+    assert result.config_hash == "same"
     assert manager.current.resource == "old"
 
 
 @pytest.mark.asyncio
 async def test_restart_required_preserves_old_resource() -> None:
-    initial = _source(1, "old")
+    initial = _source("old")
 
     async def fetch() -> ConfigSource[object]:
-        return _source(2, "new")
+        return _source("new")
 
     async def prepare(_source: ConfigSource[object]) -> str:
         raise RestartRequiredError("controlled restart")
@@ -68,14 +68,15 @@ async def test_restart_required_preserves_old_resource() -> None:
     )
     result = await manager.reload()
     assert result.result == "RESTART_REQUIRED"
+    assert result.config_hash == "old"
     assert manager.current.source is initial
     assert manager.current.resource == "old"
 
 
 @pytest.mark.asyncio
 async def test_valid_changed_config_is_applied_and_closes_old_resource() -> None:
-    old = _source(1, "old")
-    new = _source(2, "new")
+    old = _source("old")
+    new = _source("new")
     actions: list[str] = []
 
     async def fetch() -> ConfigSource[object]:
@@ -104,7 +105,7 @@ async def test_valid_changed_config_is_applied_and_closes_old_resource() -> None
     )
     result = await manager.reload()
     assert result.result == "APPLIED"
-    assert (result.revision, result.config_hash) == (2, "new")
+    assert result.config_hash == "new"
     assert manager.current.source is new
     assert manager.current.resource == "new"
     assert actions == ["prepare", "activate:new", "close:old"]
@@ -112,11 +113,11 @@ async def test_valid_changed_config_is_applied_and_closes_old_resource() -> None
 
 @pytest.mark.asyncio
 async def test_activation_failure_discards_candidate_without_switching() -> None:
-    old = _source(1, "old")
+    old = _source("old")
     discarded: list[str] = []
 
     async def fetch() -> ConfigSource[object]:
-        return _source(2, "new")
+        return _source("new")
 
     async def prepare(_candidate: ConfigSource[object]) -> str:
         return "new"
@@ -140,6 +141,7 @@ async def test_activation_failure_discards_candidate_without_switching() -> None
     )
     result = await manager.reload()
     assert result.result == "FAILED"
+    assert result.config_hash == "old"
     assert manager.current.source is old
     assert manager.current.resource == "old"
     assert discarded == ["new"]

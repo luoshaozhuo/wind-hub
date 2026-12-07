@@ -99,17 +99,35 @@ class _AttachBearer(
 
 @pytest.fixture
 def live_configuration(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    migrated_seed: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> Iterator[LiveConfiguration]:
-    """Serve a private copy of the shipped SQLite seed through actual gRPC."""
+    """Serve a Schema 2.1.0 copy of the shipped SQLite seed through actual gRPC."""
     database = tmp_path / "configuration.sqlite3"
-    shutil.copyfile(SEED, database)
+    shutil.copyfile(migrated_seed, database)
     executor = ThreadPoolExecutor(max_workers=4)
     server = grpc.server(executor)
     owner = ConfigurationRpcService(database, ADMIN_TOKEN)
     config_rpc.add_ConfigurationServiceServicer_to_server(owner, server)
+    bootstrap = config.ConfigurationBootstrapConfig(
+        service_id="configuration",
+        hostname="configuration",
+        bind_host="127.0.0.1",
+        port=0,
+        max_request_bytes=4 * 1024 * 1024,
+        max_concurrent_queries=8,
+        page_size=100,
+        max_workers=2,
+    )
     common_rpc.add_CommonServiceServicer_to_server(
-        ConfigurationCommonService("configuration", database, owner._lock), server
+        ConfigurationCommonService(
+            service_id="configuration",
+            database=database,
+            lock=owner._lock,
+            admin_token=ADMIN_TOKEN,
+            bootstrap_loader=lambda: (bootstrap, ("immutable-bootstrap",)),
+            on_page_limit=owner.set_page_limit,
+        ),
+        server,
     )
     port = server.add_insecure_port("127.0.0.1:0")
     assert port > 0
@@ -137,7 +155,7 @@ def test_shipped_database_info_and_check_via_real_rpc(
     configuration, common_stub, _ = live_configuration
     info = configuration.GetDatabaseInfo(common.Empty(), timeout=10)
     assert info.ready
-    assert info.schema_version == "1.0.0"
+    assert info.schema_version == "2.1.0"
     check = configuration.CheckDatabase(common.Empty(), timeout=20)
     assert check.integrity_ok, check.errors
     assert check.foreign_keys_ok, check.errors
@@ -171,14 +189,14 @@ def test_configuration_rejects_nonexistent_runtime_identity_via_real_rpc(
     assert error.value.code() == grpc.StatusCode.NOT_FOUND
 
 
-def test_configuration_read_rpc_does_not_change_database_revision(
+def test_configuration_read_rpc_does_not_change_global_hash(
     live_configuration: LiveConfiguration,
 ) -> None:
     configuration, _, _ = live_configuration
     before = configuration.GetDatabaseInfo(common.Empty(), timeout=10)
     configuration.CheckDatabase(common.Empty(), timeout=20)
     after = configuration.GetDatabaseInfo(common.Empty(), timeout=10)
-    assert after.config_revision == before.config_revision
+    assert after.config_hash == before.config_hash
     assert after.schema_version == before.schema_version
 
 
@@ -195,13 +213,13 @@ def test_database_export_restore_roundtrip_via_real_rpc(
     payload = b"".join(item.data for item in chunks[1:])
     assert len(payload) == header.total_size_bytes
     assert hashlib.sha256(payload).hexdigest() == header.sha256_hex
-    assert header.schema_version == "1.0.0"
+    assert header.schema_version == "2.1.0"
     restored = configuration.RestoreDatabase(iter(chunks), timeout=60)
     assert restored.restored
-    assert restored.schema_version == "1.0.0"
+    assert restored.schema_version == "2.1.0"
     assert "reload" in restored.message.lower()
     after = configuration.GetDatabaseInfo(common.Empty(), timeout=10)
-    assert after.config_revision == before.config_revision
+    assert after.config_hash == before.config_hash
     check = configuration.CheckDatabase(common.Empty(), timeout=20)
     assert check.integrity_ok and check.foreign_keys_ok and check.schema_complete
 
@@ -218,7 +236,7 @@ def test_database_restore_rejects_invalid_stream_without_mutation(
         )
     assert error.value.code() == grpc.StatusCode.INVALID_ARGUMENT
     after = configuration.GetDatabaseInfo(common.Empty(), timeout=10)
-    assert after.config_revision == before.config_revision
+    assert after.config_hash == before.config_hash
     assert configuration.CheckDatabase(common.Empty(), timeout=20).integrity_ok
 
 
@@ -267,7 +285,7 @@ def test_cli_export_restore_and_recheck_via_real_grpc(
     assert json.loads(check.output)["schema_complete"] is True
 
 
-def test_source_resource_crud_and_revision_cas_over_actual_grpc(
+def test_source_resource_crud_and_hash_evolution_over_actual_grpc(
     live_configuration: LiveConfiguration,
 ) -> None:
     configuration, _, _ = live_configuration
@@ -280,11 +298,9 @@ def test_source_resource_crud_and_revision_cas_over_actual_grpc(
             )
         ],
     )
-    start = configuration.GetDatabaseInfo(common.Empty(), timeout=10)
     create = configuration.UpdateResources(
         config.UpdateResourcesRequest(
             request_id="d12-pt-group-create",
-            expected_revision=start.config_revision,
             mutations=[
                 config.ResourceMutation(
                     action=config.MUTATION_CREATE,
@@ -303,33 +319,15 @@ def test_source_resource_crud_and_revision_cas_over_actual_grpc(
         ),
         timeout=10,
     )
-    assert create.revision == start.config_revision + 1
+    assert len(create.results) == 1 and create.results[0].result == "CREATED"
     read = configuration.GetSourceResource(config.GetSourceResourceRequest(key=key), timeout=10)
-    assert read.revision == create.revision
     assert {field.column: field.value.string_value for field in read.resource.fields}[
         "description"
     ] == "initial"
 
-    with pytest.raises(grpc.RpcError) as stale:
-        configuration.UpdateResources(
-            config.UpdateResourcesRequest(
-                request_id="d12-pt-group-stale",
-                expected_revision=start.config_revision,
-                mutations=[
-                    config.ResourceMutation(
-                        action=config.MUTATION_DELETE,
-                        key=key,
-                    )
-                ],
-            ),
-            timeout=10,
-        )
-    assert stale.value.code() == grpc.StatusCode.ABORTED
-
     updated = configuration.UpdateResources(
         config.UpdateResourcesRequest(
             request_id="d12-pt-group-update",
-            expected_revision=create.revision,
             mutations=[
                 config.ResourceMutation(
                     action=config.MUTATION_UPDATE,
@@ -348,7 +346,7 @@ def test_source_resource_crud_and_revision_cas_over_actual_grpc(
         ),
         timeout=10,
     )
-    assert updated.revision == create.revision + 1
+    assert updated.results[0].result == "UPDATED"
     listed = configuration.ListSourceResources(
         config.ListSourceResourcesRequest(
             type=config.RESOURCE_PT_GROUP,
@@ -363,12 +361,10 @@ def test_source_resource_crud_and_revision_cas_over_actual_grpc(
         timeout=10,
     )
     assert len(listed.resources) == 1
-    assert listed.revision == updated.revision
 
     deleted = configuration.UpdateResources(
         config.UpdateResourcesRequest(
             request_id="d12-pt-group-delete",
-            expected_revision=updated.revision,
             mutations=[
                 config.ResourceMutation(
                     action=config.MUTATION_DELETE,
@@ -378,11 +374,109 @@ def test_source_resource_crud_and_revision_cas_over_actual_grpc(
         ),
         timeout=10,
     )
-    assert deleted.revision == updated.revision + 1
+    assert deleted.results[0].result == "DELETED"
     with pytest.raises(grpc.RpcError) as absent:
         configuration.GetSourceResource(config.GetSourceResourceRequest(key=key), timeout=10)
     assert absent.value.code() == grpc.StatusCode.NOT_FOUND
     assert configuration.CheckDatabase(common.Empty(), timeout=20).integrity_ok
+
+
+def test_view_content_change_moves_the_global_hash_via_real_grpc(
+    live_configuration: LiveConfiguration,
+) -> None:
+    """正式 View 内容变化必须改变全局 Hash（§8.3 View 作用域哈希契约）。"""
+    configuration, _, _ = live_configuration
+    sink_key = config.ResourceKey(
+        type=config.RESOURCE_INST_SINK,
+        key_fields=[
+            config.ScalarField(column="id", value=common.ScalarValue(string_value="ems_redis"))
+        ],
+    )
+    start = configuration.GetDatabaseInfo(common.Empty(), timeout=10)
+    updated = configuration.UpdateResources(
+        config.UpdateResourcesRequest(
+            request_id="d12-sink-description-hash",
+            mutations=[
+                config.ResourceMutation(
+                    action=config.MUTATION_UPDATE,
+                    key=sink_key,
+                    record=config.ResourceRecord(
+                        type=config.RESOURCE_INST_SINK,
+                        fields=[
+                            config.ScalarField(
+                                column="description",
+                                value=common.ScalarValue(string_value="hash-visible-change"),
+                            )
+                        ],
+                    ),
+                )
+            ],
+        ),
+        timeout=10,
+    )
+    assert updated.results[0].result == "UPDATED"
+    assert updated.config_hash != start.config_hash
+    after = configuration.GetDatabaseInfo(common.Empty(), timeout=10)
+    assert after.config_hash == updated.config_hash  # 同一状态的 Hash 必须可复现一致
+
+
+def test_update_resources_is_all_or_nothing_over_actual_grpc(
+    live_configuration: LiveConfiguration,
+) -> None:
+    configuration, _, _ = live_configuration
+    group_key = config.ResourceKey(
+        type=config.RESOURCE_PT_GROUP,
+        key_fields=[
+            config.ScalarField(
+                column="group",
+                value=common.ScalarValue(string_value="d12-atomic-e2e-test-group"),
+            )
+        ],
+    )
+    missing_key = config.ResourceKey(
+        type=config.RESOURCE_PT_GROUP,
+        key_fields=[
+            config.ScalarField(
+                column="group",
+                value=common.ScalarValue(string_value="d12-never-created-group"),
+            )
+        ],
+    )
+    start = configuration.GetDatabaseInfo(common.Empty(), timeout=10)
+    with pytest.raises(grpc.RpcError) as refused:
+        configuration.UpdateResources(
+            config.UpdateResourcesRequest(
+                request_id="d12-pt-group-atomic",
+                mutations=[
+                    config.ResourceMutation(
+                        action=config.MUTATION_CREATE,
+                        key=group_key,
+                        record=config.ResourceRecord(
+                            type=config.RESOURCE_PT_GROUP,
+                            fields=[
+                                config.ScalarField(
+                                    column="description",
+                                    value=common.ScalarValue(string_value="must roll back"),
+                                )
+                            ],
+                        ),
+                    ),
+                    config.ResourceMutation(action=config.MUTATION_DELETE, key=missing_key),
+                ],
+            ),
+            timeout=10,
+        )
+    assert refused.value.code() in (
+        grpc.StatusCode.NOT_FOUND,
+        grpc.StatusCode.INVALID_ARGUMENT,
+        grpc.StatusCode.FAILED_PRECONDITION,
+    )
+    # 任一 mutation 失败则整笔回滚：前一个 CREATE 不得残留，全局 Hash 不得变化。
+    after = configuration.GetDatabaseInfo(common.Empty(), timeout=10)
+    assert after.config_hash == start.config_hash
+    with pytest.raises(grpc.RpcError) as absent:
+        configuration.GetSourceResource(config.GetSourceResourceRequest(key=group_key), timeout=10)
+    assert absent.value.code() == grpc.StatusCode.NOT_FOUND
 
 
 def test_readonly_view_resource_and_invalid_cursor_via_grpc(
@@ -413,7 +507,6 @@ def test_readonly_view_resource_and_invalid_cursor_via_grpc(
         ),
         timeout=10,
     )
-    assert selected.revision == first.revision
     assert selected.resource.view == config.VIEW_DEV_FARM
     with pytest.raises(grpc.RpcError) as invalid:
         configuration.ListResources(
@@ -467,5 +560,69 @@ def test_admin_bearer_is_required_for_management_rpcs(
                 timeout=10,
             )
         assert unknown.value.code() == grpc.StatusCode.NOT_FOUND
+    finally:
+        raw.close()
+
+
+def test_common_get_config_reload_watch_bootstrap_semantics(
+    live_configuration: LiveConfiguration,
+) -> None:
+    """Configuration 自身的 GetConfig/ReloadConfig/Watch 真实行为（§7.1/§7.3）。"""
+    _, _, endpoint = live_configuration
+    raw = grpc.intercept_channel(grpc.insecure_channel(endpoint), _AttachBearer(ADMIN_TOKEN))
+    try:
+        grpc.channel_ready_future(raw).result(timeout=10)
+        common_admin = common_rpc.CommonServiceStub(raw)
+
+        applied = common_admin.GetConfig(common.Empty(), timeout=10)
+        bootstrap = config.ConfigurationBootstrapConfig()
+        assert applied.applied_config.Unpack(bootstrap)
+        assert bootstrap.service_id == "configuration"
+        assert bootstrap.hostname == "configuration"
+        # 脱敏：公开 Bootstrap 契约不含私有文件路径字段。
+        assert "sqlite_path" not in config.ConfigurationBootstrapConfig.DESCRIPTOR.fields_by_name
+        assert len(applied.config_hash) == 64
+        assert applied.HasField("config_loaded_at")
+
+        reload = common_admin.ReloadConfig(
+            common.ReloadConfigRequest(request_id="bootstrap-reload-1"), timeout=10
+        )
+        assert reload.result == common.RELOAD_UNCHANGED  # 无 Bootstrap 变化不得重建
+        assert reload.config_hash == applied.config_hash
+
+        stream = common_admin.Watch(common.WatchRequest(topic="service.status"), timeout=10)
+        first = next(iter(stream))
+        assert first.topic == "service.status"
+        assert first.sequence == 1
+        assert first.runtime_instance_id
+        assert first.config_hash == applied.config_hash
+        payload = common.GetServiceStatusResponse()
+        assert first.data.Unpack(payload)
+        assert payload.health == "READY"
+        stream.cancel()  # 取消订阅必须及时释放观察者资源
+    finally:
+        raw.close()
+
+
+def test_common_reload_requires_request_id_and_admin(
+    live_configuration: LiveConfiguration,
+) -> None:
+    _, _, endpoint = live_configuration
+    raw = grpc.insecure_channel(endpoint)
+    try:
+        grpc.channel_ready_future(raw).result(timeout=10)
+        anonymous = common_rpc.CommonServiceStub(raw)
+        with pytest.raises(grpc.RpcError) as denied:
+            anonymous.ReloadConfig(common.ReloadConfigRequest(request_id="no-token"), timeout=10)
+        assert denied.value.code() == grpc.StatusCode.UNAUTHENTICATED
+        authorized = common_rpc.CommonServiceStub(
+            grpc.intercept_channel(raw, _AttachBearer(ADMIN_TOKEN))
+        )
+        with pytest.raises(grpc.RpcError) as invalid:
+            authorized.ReloadConfig(common.ReloadConfigRequest(request_id=""), timeout=10)
+        assert invalid.value.code() == grpc.StatusCode.INVALID_ARGUMENT
+        with pytest.raises(grpc.RpcError) as topic:
+            next(iter(authorized.Watch(common.WatchRequest(topic="unknown.topic"), timeout=10)))
+        assert topic.value.code() == grpc.StatusCode.INVALID_ARGUMENT
     finally:
         raw.close()

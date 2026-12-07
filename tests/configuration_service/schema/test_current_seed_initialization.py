@@ -15,10 +15,10 @@ SEED = Path(__file__).resolve().parents[3] / "deploy" / "windhub_configuration.s
 pytestmark = pytest.mark.module
 
 
-def test_initialization_publishes_valid_complete_seed(tmp_path: Path) -> None:
+def test_initialization_publishes_valid_complete_seed(migrated_seed: Path, tmp_path: Path) -> None:
     path = tmp_path / "data" / "configuration.sqlite3"
-    _initialize_database(path, SEED)
-    assert path.is_file() and path.read_bytes() == SEED.read_bytes()
+    _initialize_database(path, migrated_seed)
+    assert path.is_file() and path.read_bytes() == migrated_seed.read_bytes()
     with sqlite3.connect(f"file:{path}?mode=ro", uri=True) as db:
         assert db.execute("PRAGMA quick_check").fetchone() == ("ok",)
     assert not list(path.parent.glob(".configuration-seed-*"))
@@ -42,9 +42,11 @@ def test_missing_seed_never_creates_live_database(tmp_path: Path) -> None:
     assert not list(path.parent.glob(".configuration-seed-*"))
 
 
-def test_existing_database_is_not_overwritten_by_invalid_seed(tmp_path: Path) -> None:
+def test_existing_database_is_not_overwritten_by_invalid_seed(
+    migrated_seed: Path, tmp_path: Path
+) -> None:
     path = tmp_path / "configuration.sqlite3"
-    shutil.copyfile(SEED, path)
+    shutil.copyfile(migrated_seed, path)
     prior = path.read_bytes()
     invalid = tmp_path / "invalid.sqlite3"
     invalid.write_bytes(b"this must never replace live Configuration")
@@ -64,13 +66,15 @@ def test_existing_symlink_is_rejected(tmp_path: Path) -> None:
     assert target.read_bytes() == SEED.read_bytes()
 
 
-def test_concurrent_initializers_never_expose_partial_database(tmp_path: Path) -> None:
+def test_concurrent_initializers_never_expose_partial_database(
+    migrated_seed: Path, tmp_path: Path
+) -> None:
     path = tmp_path / "shared" / "configuration.sqlite3"
     with ThreadPoolExecutor(max_workers=4) as executor:
-        tasks = [executor.submit(_initialize_database, path, SEED) for _ in range(4)]
+        tasks = [executor.submit(_initialize_database, path, migrated_seed) for _ in range(4)]
         for task in tasks:
             task.result(timeout=30)
-    assert path.read_bytes() == SEED.read_bytes()
+    assert path.read_bytes() == migrated_seed.read_bytes()
     assert not list(path.parent.glob(".configuration-seed-*"))
 
 
