@@ -111,12 +111,28 @@ class StatefulController:
             raw = sample.feedback + p.kp * error + p.ki * proposed_integral + d_term
             bounded = _clamp(raw, p.output_lower, p.output_upper)
             if p.ki > 0 and bounded != raw:
-                # 饱和且积分正在推动输出越界时暂停积分，否则允许解除饱和。
-                upper_block = p.output_upper is not None and raw > p.output_upper and error > 0
-                lower_block = p.output_lower is not None and raw < p.output_lower and error < 0
-                if upper_block or lower_block:
-                    proposed_integral = integral
-                    raw = sample.feedback + p.kp * error + p.ki * integral + d_term
+                if p.anti_windup_policy == "clamp":
+                    # 输出反算，积分修正到本轮真正可达到的控制边界。
+                    proposed_integral = (
+                        bounded - sample.feedback - p.kp * error - d_term
+                    ) / p.ki
+                    raw = bounded
+                else:
+                    # 条件积分：误差继续把输出推向饱和边界时冻结。
+                    upper_block = (
+                        p.output_upper is not None
+                        and raw > p.output_upper and error > 0
+                    )
+                    lower_block = (
+                        p.output_lower is not None
+                        and raw < p.output_lower and error < 0
+                    )
+                    if upper_block or lower_block:
+                        proposed_integral = integral
+                        raw = (
+                            sample.feedback + p.kp * error
+                            + p.ki * integral + d_term
+                        )
             integral = proposed_integral
         if not math.isfinite(raw) or not math.isfinite(integral) or not math.isfinite(derivative):
             raise ControllerError("controller numerical overflow")
