@@ -276,6 +276,16 @@ pre code {
     - 8.7.6. 设备状态、配置及数据属性符号
     - 8.7.7. 数学符号到代码的转换规则
     - 8.7.8. 控制执行与服务管理辅助符号
+  - 8.8. 可扩展功率分配架构
+    - 8.8.1. 设计目标与模式选型
+    - 8.8.2. 固定流程与数据契约
+    - 8.8.3. 最小 Python 接口、装配及扩展原型
+    - 8.8.4. 异常及验收边界
+  - 8.9. 可组合信号处理架构
+    - 8.9.1. 三阶段固定职责与选型
+    - 8.9.2. 输入输出契约、状态生命周期
+    - 8.9.3. 最小 Python 原型与组合
+    - 8.9.4. 配置、异常与验收
 - 9. 配置设计
   - 9.1. Service 配置
   - 9.2. 业务配置
@@ -2049,7 +2059,7 @@ src/energy_manager/
 ├── domain/
 │   ├── entities/             # 设备状态与控制周期身份
 │   ├── value_objects/        # 功率范围、能力域、快照与计算值
-│   ├── services/             # 控制目标和分配的纯算法
+│   ├── services/             # 纯算法；allocation/ 分配与优化、signal_processing/ 算子
 │   └── exceptions.py         # 业务不可行和数据质量异常
 ├── application/
 │   ├── use_cases/            # 遥控、遥调、周期计算及命令提交
@@ -2086,7 +2096,8 @@ src/energy_manager/
 | `DeviceStateUpdater` | 质量及能力快照构造 | `DeviceStateInputPort` / `RedisStateAdapter` | EM-UC-01/03 |
 | `ControlTargetCalculator` | 控制律及事件生命周期 | 纯 Domain service；无外部 I/O | EM-UC-01 |
 | `CycleSnapshotBuilder` | 周期一致视图 | `ActiveConfigPort` 与状态版本存储 | EM-UC-01/05 |
-| `PowerAllocator` | 可行域分配及残差 | 纯 Domain service；策略实例按需注入 | EM-UC-01 |
+| `PowerAllocator` / `AllocationPlanner` | 特殊设备、约束构造、分配策略、残差及统一安全校核 | Domain Strategy + Registry + Objective/Solver；不承担 I/O | EM-UC-01/04 |
+| `SignalPipelineManager` | Input/Target/Output 管道装配、模式/设备状态隔离与 Reload | Application 管理生命周期；Domain 仅实现算子 | EM-UC-01/04/05 |
 | `CommandDispatcher` | 校验、提交、查询及关联 | `CommanderPort` / `CommanderGrpcAdapter` | EM-UC-01 |
 | `ControlDataPublisher` | 逐轮快照及异步执行事件 | `ControlStreamPort` / `CommonWatchAdapter` | EM-UC-03 |
 
@@ -4445,7 +4456,7 @@ $$
 
 Planner 属于 Domain；Application Service 负责周期、状态与外部依赖协调。Domain 不导入 Redis、gRPC、Commander 和 Configuration 客户端。新增策略原则上只新增算法实现、显式注册、受控配置映射与对应测试，不修改 Planner；新增目标原则上只扩展 Objective 和适配的模型/求解器契约，不修改控制主流程。
 
-~~~mermaid
+```mermaid
 classDiagram
     direction TB
     class ControlCycleUseCase
@@ -4478,13 +4489,13 @@ classDiagram
     AllocationAlgorithm <|.. OptimizationAllocation
     OptimizationAllocation --> OptimizationObjective
     OptimizationAllocation --> OptimizationSolver
-~~~
+```
 
 <p class="figure-caption">图 8-8 分配领域 Planner、算法策略与优化求解解耦</p>
 
 ### 8.8.2 固定流程与数据契约
 
-~~~mermaid
+```mermaid
 flowchart TB
     A["Application 获取一致配置/权限/状态快照"] --> B["Planner 识别可控、固定、只读及特殊设备"]
     B --> C["计算可信固定贡献及剩余目标"]
@@ -4502,7 +4513,7 @@ flowchart TB
     L -- 否 --> X
     L -- 是 --> M["输出带残差、有效性及版本的结果"]
     M --> N["Application 输出处理；复核安全后交 UR-04"]
-~~~
+```
 
 <p class="figure-caption">图 8-9 分配固定流程、统一约束与结果安全校核</p>
 
@@ -4514,7 +4525,7 @@ flowchart TB
 
 以下为接口原型，不是生产实现；设备权限、固定贡献、P/Q 共同能力和最终校核使用第 1、7、8、9 章的正式数据契约。
 
-~~~python
+```python
 from dataclasses import dataclass
 from typing import Mapping, Protocol
 
@@ -4585,11 +4596,11 @@ registry: dict[str, AllocationAlgorithm] = {
 }
 planner = AllocationPlanner(registry, mandatory_validator)
 result = planner.plan(problem, algorithm_id)
-~~~
+```
 
 新的算法仅实现 AllocationAlgorithm，在受控配置契约允许后添加一项 registry，并覆盖算法及 Planner 完整验收，不需改变 Planner。Objective/Solver 的分离原型：
 
-~~~python
+```python
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -4647,7 +4658,7 @@ class OptimizationAllocation:
             status=solved.status,
             optimal=solved.optimal,
         )
-~~~
+```
 
 示例中的实例、Problem 字段和 Solver 数值模型均是最小调用关系；不能绕过正式硬约束构造/模型兼容检查/统一校核。将 §8.2 三个基础 LP/QP Objective 显式建模，兼容的 Objective 可复用同一 Solver；成本/疲劳/NLP/MILP 仍仅是条件扩展，未定义或未验收不得声明支持。
 
@@ -4677,7 +4688,7 @@ class OptimizationAllocation:
 
 输入质量/时效校验和最终执行安全校核不可由用户配置关闭。P/Q 算法在各自独立周期执行，但同一设备提交前的两个设定值必须满足共同可行约束。Commander 的身份授权、协议控制点校验、幂等与现场安全仲裁，不替代 EnergyManager 的业务许可、物理边界、平衡和配置版本校验，反之亦然。
 
-~~~mermaid
+```mermaid
 flowchart TB
     A["带单位/源时标/质量的观测"] --> B["Input 固定时间与质量门禁"]
     B --> C["Input 滤波/频率变化率"]
@@ -4691,11 +4702,11 @@ flowchart TB
     J -- 否 --> K["拒绝本轮新下发"]
     J -- 是 --> L["UR-04 提交前再次核验"]
     L --> M["Commander 执行与安全仲裁"]
-~~~
+```
 
 <p class="figure-caption">图 8-10 固定输入、目标、输出管道与不可绕过校核</p>
 
-~~~mermaid
+```mermaid
 classDiagram
     direction TB
     class ControlCycleUseCase
@@ -4725,7 +4736,7 @@ classDiagram
     SignalPipeline --> SignalOperator
     SignalOperator --> SignalAlgorithm
     OutputPipeline --> MandatorySafetyGate
-~~~
+```
 
 <p class="figure-caption">图 8-11 管道、算子、策略及强制校核关系</p>
 
@@ -4737,7 +4748,7 @@ Application 负责按（阶段、控制模式、P/Q 通道、设备/场站级身
 
 ### 8.9.3 最小 Python 原型与组合
 
-~~~python
+```python
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -4793,7 +4804,7 @@ target_pipeline = SignalPipeline((
     target_saturation_operator,
 ))
 target_output = target_pipeline.run(target_sample, context)
-~~~
+```
 
 示例中的算子实例由受控配置装配，仅演示接口和顺序，不是可直接执行的完整产品代码。Input 的质量/时效门禁、Output 的最终安全校核在可配置算子链之外，任何空算子链也不得绕过。算子若改变单位必须显式定义合法转换，不可将 P/Q、电压、频率混为一个无单位浮点管道。
 
