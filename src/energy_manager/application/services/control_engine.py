@@ -113,6 +113,11 @@ class ControlEngine:
                 self._cycle.invalidate_candidates()
             return changed
 
+    def invalidate_candidates(self) -> None:
+        """Fail closed after any control-cycle computation failure."""
+        with self._lock:
+            self._cycle.invalidate_candidates()
+
     def set_pending(
         self,
         device_id: str,

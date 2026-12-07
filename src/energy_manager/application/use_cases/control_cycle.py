@@ -151,11 +151,8 @@ class ControlCycleUseCase(Generic[ResultT]):
     def _run_channel(self, channel: str, now_utc: float, now_mono: float) -> ChannelCycle | None:
         selected = self._inputs.selected(channel, now=now_utc)
         if selected is None:
-            # Preserve invalidation on expired/withdrawn target.
-            self._engine.tick_target(
-                channel, now_monotonic=now_mono, now_utc=now_utc,
-                sampled_at_s=now_utc, measured={},
-            )
+            # Do not invalidate the other P/Q channel solely because this
+            # channel has no selected mode.
             return None
         feedback, filtered = self._farm_feedback(selected.mode, now=now_utc)
         calculation = self._engine.tick_target(
@@ -205,8 +202,11 @@ class ControlCycleUseCase(Generic[ResultT]):
             except Exception as exc:
                 errors.append((channel, exc))
         # A failed state/target/allocation phase must never dispatch an old
-        # candidate. The query phase still resolves earlier UNKNOWN requests.
-        if not errors:
+        # candidate. Invalidate old candidates even if the next cycle recovers;
+        # query still resolves earlier UNKNOWN requests.
+        if errors:
+            self._engine.invalidate_candidates()
+        else:
             try:
                 dispatched = await self._dispatcher.submit_due(
                     now_utc=now_utc, now_monotonic=now_monotonic
