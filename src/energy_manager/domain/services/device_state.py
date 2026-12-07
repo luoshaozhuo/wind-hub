@@ -9,7 +9,10 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 from enum import Enum
+from types import MappingProxyType
 from typing import Mapping
+
+from energy_manager.domain.services.filters import FirstOrderFilter
 
 
 class DeviceStateError(ValueError):
@@ -173,12 +176,19 @@ class DeviceDefinition:
     q_reserve: float | None = None
     p_fixed_set: float | None = None
     q_fixed_set: float | None = None
+    t_p_filt: float = 0.0
+    t_q_filt: float = 0.0
 
     def __post_init__(self) -> None:
         if not self.device_id or not self.device_type or not self.model_id:
             raise DeviceStateError("missing device identity")
         Interval(self.p_lo, self.p_hi)
         Interval(self.q_lo, self.q_hi)
+        if not all(
+            math.isfinite(value) and value >= 0
+            for value in (self.t_p_filt, self.t_q_filt)
+        ):
+            raise DeviceStateError("invalid filter time constant")
 
 
 @dataclass(frozen=True, slots=True)
@@ -273,6 +283,7 @@ class DeviceStateUpdater:
     def __init__(self) -> None:
         self._latest: dict[str, dict[str, Sample]] = {}
         self._revisions: dict[str, int] = {}
+        self._filters: dict[tuple[str, str], FirstOrderFilter] = {}
 
     def ingest(self, device_id: str, role: str, sample: Sample) -> bool:
         if not device_id or not role:
@@ -298,6 +309,28 @@ class DeviceStateUpdater:
             raise DeviceStateError("invalid state timestamp")
         signals = dict(self._latest.get(definition.device_id, {}))
         diagnostics: list[str] = []
+        for role, filtered_role, tau in (
+            ("p_meas", "p_filt", definition.t_p_filt),
+            ("q_meas", "q_filt", definition.t_q_filt),
+        ):
+            sample = signals.get(role)
+            key = (definition.device_id, role)
+            filt = self._filters.setdefault(key, FirstOrderFilter(tau))
+            if sample is None or not sample.valid_at(now) or isinstance(sample.value, (bool, str)):
+                filt.reset()
+                continue
+            previous = filt.state
+            if previous is not None and sample.source_timestamp < previous.source_timestamp:
+                diagnostics.append(f"BACKWARD_SOURCE_TIMESTAMP:{role}")
+                filt.reset()
+                continue
+            if previous is None or sample.source_timestamp > previous.source_timestamp:
+                result = filt.update(float(sample.value), sample.source_timestamp)
+            else:
+                result = previous
+            signals[filtered_role] = Sample(
+                result.value, result.source_timestamp, "GOOD", sample.valid_for_s
+            )
         try:
             p_bounds, q_bounds = definition.capability.rectangle(
                 definition.capability_policy,
@@ -394,7 +427,7 @@ class DeviceStateUpdater:
         )
         return DeviceState(
             definition=definition,
-            signals=signals,
+            signals=MappingProxyType(signals),
             state_revision=revision,
             state_timestamp=now,
             p_bounds=p_bounds,
