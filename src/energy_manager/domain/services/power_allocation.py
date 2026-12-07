@@ -327,6 +327,12 @@ def allocate_power(
                 break
     if abs(residual) > tolerance:
         raise AllocationError("allocation algorithm did not converge")
+    # At a saturated feasible extreme the exact interval endpoints are the
+    # unique feasible answer; do not leak bisection roundoff as a false limit.
+    if feasible == math.fsum(high for _, high in bounds):
+        values = [high for _, high in bounds]
+    elif feasible == math.fsum(low for low, _ in bounds):
+        values = [low for low, _ in bounds]
     return AllocationResult(
         setpoints={unit.device_id: value for unit, value in zip(units, values, strict=True)},
         requested=requested,
