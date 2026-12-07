@@ -4457,6 +4457,7 @@ $$
 Planner 属于 Domain；Application Service 负责周期、状态与外部依赖协调。Domain 不导入 Redis、gRPC、Commander 和 Configuration 客户端。新增策略原则上只新增算法实现、显式注册、受控配置映射与对应测试，不修改 Planner；新增目标原则上只扩展 Objective 和适配的模型/求解器契约，不修改控制主流程。
 
 ```mermaid
+%%{init: {"class": {"useMaxWidth": true}}}%%
 classDiagram
     direction TB
     class ControlCycleUseCase
@@ -4491,11 +4492,12 @@ classDiagram
     OptimizationAllocation --> OptimizationSolver
 ```
 
-<p class="figure-caption">图 8-8 分配领域 Planner、算法策略与优化求解解耦</p>
+<p class="figure-caption">图 8-2 分配领域 Planner、算法策略与优化求解解耦</p>
 
 ### 8.8.2 固定流程与数据契约
 
 ```mermaid
+%%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart TB
     A["Application 获取一致配置/权限/状态快照"] --> B["Planner 识别可控、固定、只读及特殊设备"]
     B --> C["计算可信固定贡献及剩余目标"]
@@ -4515,7 +4517,7 @@ flowchart TB
     M --> N["Application 输出处理；复核安全后交 UR-04"]
 ```
 
-<p class="figure-caption">图 8-9 分配固定流程、统一约束与结果安全校核</p>
+<p class="figure-caption">图 8-3 分配固定流程、统一约束与结果安全校核</p>
 
 不可变 AllocationProblem 至少包含 channel（P/Q）、控制模式及调节方向、config_hash、设备/控制授权状态版本、目标和固定贡献、参与设备集合、每机基准及有效上下限、共同 P/Q 可行证据、时效边界、容差及求解预算。P、Q 的单位分别是 kW、kvar，不允许混用；符号按 §8.7，功率目标、分配与设定值的语义不能合并。AllocationResult 至少区分每机候选、剩余量、有效/无效、可行/不可行/超时/数值失败、是否最优和诊断。候选不代表已授权写入，也不代表 Commander 受理或设备实际达到目标。
 
@@ -4731,6 +4733,7 @@ class OptimizationAllocation:
 输入质量/时效校验和最终执行安全校核不可由用户配置关闭。P/Q 算法在各自独立周期执行，但同一设备提交前的两个设定值必须满足共同可行约束。Commander 的身份授权、协议控制点校验、幂等与现场安全仲裁，不替代 EnergyManager 的业务许可、物理边界、平衡和配置版本校验，反之亦然。
 
 ```mermaid
+%%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart TB
     A["带单位/源时标/质量的观测"] --> B["Input 固定时间与质量门禁"]
     B --> C["Input 滤波/频率变化率"]
@@ -4746,9 +4749,10 @@ flowchart TB
     L --> M["Commander 执行与安全仲裁"]
 ```
 
-<p class="figure-caption">图 8-10 固定输入、目标、输出管道与不可绕过校核</p>
+<p class="figure-caption">图 8-4 固定输入、目标、输出管道与不可绕过校核</p>
 
 ```mermaid
+%%{init: {"class": {"useMaxWidth": true}}}%%
 classDiagram
     direction TB
     class ControlCycleUseCase
@@ -4780,7 +4784,7 @@ classDiagram
     OutputPipeline --> MandatorySafetyGate
 ```
 
-<p class="figure-caption">图 8-11 管道、算子、策略及强制校核关系</p>
+<p class="figure-caption">图 8-5 管道、算子、策略及强制校核关系</p>
 
 ### 8.9.2 输入输出契约、状态生命周期
 
