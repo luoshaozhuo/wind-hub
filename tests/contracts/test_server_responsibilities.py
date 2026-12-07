@@ -51,7 +51,6 @@ def test_mutation_failure_is_wire_expressible_per_object() -> None:
 
     request = configuration_pb2.UpdateResourcesRequest(
         request_id="req-1",
-        expected_revision=7,
         mutations=[
             configuration_pb2.ResourceMutation(
                 action=configuration_pb2.MUTATION_CREATE, key=key_of("d1")
@@ -61,11 +60,16 @@ def test_mutation_failure_is_wire_expressible_per_object() -> None:
             ),
         ],
     )
-    assert len(request.mutations) == 2  # Server 必须对每个 mutation 独立校验。
+    assert len(request.mutations) == 2  # Server 必须对每个 mutation 独立校验，任一失败整笔回滚。
+    # 旧 expected_revision CAS 与 revision 字段已退役：并发控制不再走配置修订号。
+    assert (
+        "expected_revision"
+        not in configuration_pb2.UpdateResourcesRequest.DESCRIPTOR.fields_by_name
+    )
     response = configuration_pb2.UpdateResourcesResponse(
-        revision=7,
+        config_hash="a" * 64,
         results=[
-            configuration_pb2.MutationResult(key=key_of("d1"), result="APPLIED"),
+            configuration_pb2.MutationResult(key=key_of("d1"), result="CREATED"),
             configuration_pb2.MutationResult(key=key_of("d2"), result="FAILED"),
         ],
     )

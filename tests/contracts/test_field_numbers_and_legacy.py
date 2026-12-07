@@ -111,6 +111,9 @@ def test_snapshot_contract_retired_from_common() -> None:
         "GetMetrics",
         "GetEvents",
         "Diagnose",
+        "GetConfig",
+        "ReloadConfig",
+        "Watch",
     }
 
 

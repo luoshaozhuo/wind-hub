@@ -1,4 +1,4 @@
-"""Proto 生成结果：产物完整、可导入、可重复、旧产物已清理。"""
+"""Proto 生成结果：产物完整、可导入、可重复、退役产物已清理。"""
 
 from __future__ import annotations
 
@@ -20,10 +20,12 @@ from contracts import (
     configuration_pb2_grpc,
     data_generator_pb2,
     data_generator_pb2_grpc,
+    energy_manager_config_pb2,
+    energy_manager_config_pb2_grpc,
+    energy_manager_pb2,
+    energy_manager_pb2_grpc,
     industrial_gateway_pb2,
     industrial_gateway_pb2_grpc,
-    service_config_control_pb2,
-    service_config_control_pb2_grpc,
     sink_service_pb2,
     sink_service_pb2_grpc,
     storage_service_pb2,
@@ -38,7 +40,8 @@ CONTRACTS_ROOT = ROOT / "src" / "contracts"
 PROTO_STEMS = (
     "common",
     "configuration",
-    "service_config_control",
+    "energy_manager",
+    "energy_manager_config",
     "collector",
     "commander",
     "sink_service",
@@ -47,7 +50,13 @@ PROTO_STEMS = (
     "storage_service",
 )
 GENERATED_SUFFIXES = ("_pb2.py", "_pb2.pyi", "_pb2_grpc.py", "_pb2_grpc.pyi")
-RETIRED_STEMS = ("collector_v2", "sink", "gateway", "configuration_repository")
+RETIRED_STEMS = (
+    "collector_v2",
+    "sink",
+    "gateway",
+    "configuration_repository",
+    "service_config_control",
+)
 
 
 def _generated_paths() -> set[Path]:
@@ -59,31 +68,34 @@ def _generated_paths() -> set[Path]:
 def test_all_generated_artifacts_exist() -> None:
     missing = [str(p) for p in _generated_paths() if not p.is_file()]
     assert missing == []
+    assert len(_generated_paths()) == 40
 
 
 def test_all_generated_modules_importable() -> None:
     # 导入成功即完成 pb2 与 grpc stub 的可导入校验；模块对象在本模块顶部绑定。
     modules = (
         common_pb2,
-        configuration_pb2,
-        service_config_control_pb2,
-        collector_pb2,
-        commander_pb2,
-        sink_service_pb2,
-        industrial_gateway_pb2,
-        data_generator_pb2,
         common_pb2_grpc,
+        configuration_pb2,
         configuration_pb2_grpc,
-        service_config_control_pb2_grpc,
+        energy_manager_pb2,
+        energy_manager_pb2_grpc,
+        energy_manager_config_pb2,
+        energy_manager_config_pb2_grpc,
+        collector_pb2,
         collector_pb2_grpc,
+        commander_pb2,
         commander_pb2_grpc,
+        sink_service_pb2,
         sink_service_pb2_grpc,
+        industrial_gateway_pb2,
         industrial_gateway_pb2_grpc,
+        data_generator_pb2,
         data_generator_pb2_grpc,
         storage_service_pb2,
         storage_service_pb2_grpc,
     )
-    assert len(modules) == 18
+    assert len(modules) == 20
     for module in modules:
         assert module.__name__.startswith("contracts.")
 
@@ -98,9 +110,9 @@ def test_all_generated_modules_importable() -> None:
             "add_ConfigurationServiceServicer_to_server",
         ),
         (
-            service_config_control_pb2_grpc,
-            "ServiceConfigControlServicer",
-            "add_ServiceConfigControlServicer_to_server",
+            energy_manager_pb2_grpc,
+            "EnergyManagerServiceServicer",
+            "add_EnergyManagerServiceServicer_to_server",
         ),
         (collector_pb2_grpc, "CollectorServiceServicer", "add_CollectorServiceServicer_to_server"),
         (commander_pb2_grpc, "CommanderServiceServicer", "add_CommanderServiceServicer_to_server"),
