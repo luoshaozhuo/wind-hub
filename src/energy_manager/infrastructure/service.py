@@ -188,7 +188,7 @@ class EnergyService:
                 unit=item.unit,
             )
             for item in dto.point_bindings
-            if item.scope == "DEVICE" and item.redis_key
+            if item.scope in {"DEVICE", "FARM"} and item.redis_key
         )
         if self._redis is None:
             raise RuntimeError("Redis dependency not initialized")
