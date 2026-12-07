@@ -205,6 +205,7 @@ class EnergyService:
             commands=prepared.device_config.commands,
             farm_id=prepared.dto.farm_id,
             farm_units=prepared.farm_units(),
+            internal_modes=tuple(prepared.dto.control_modes),
         )
         await self.activate_runner(runner)
         async with self._read_lock:
