@@ -1,6 +1,6 @@
 <h1 class="title">Configuration Service 软件设计</h1>
 
-<p class="subtitle">v2_18 · 20261207 · Configuration Service 软件设计</p>
+<p class="subtitle">v2_19 · 20261207 · Configuration Service 软件设计</p>
 
 <style>
 body {
@@ -2395,6 +2395,8 @@ erDiagram
 
 `serv_configuration` 的配置从 `deploy/configuration.yaml` 引导并同步；每次引导、同步、受控恢复与服务有效性验证必须核验该表的 `hostname='configuration'`，不合规时拒绝对应操作。该约束由服务身份与 Bootstrap 语义校验执行，保留既有 SQLite Schema `2.1.0` 的通用字符串 CHECK，不通过改变现有 DDL 暗中变更 Schema 版本。Configuration 自身独立容器，其他 `serv_*` 通过 `configuration_id` 关联；CLI 不在 DB 中有 `serv_cli`。除 Storage 外各业务 Service 具有 `farm_id`，Storage 通过联合主键 `(storage_id,farm_id)` 的 `serv_storage_farm` 关联多个 Farm，不为 Storage 伪造 `task_storage`。各 Service 的 `hostname` 仅供 Docker bridge DNS/服务发现，设备实例为 IP/port。
 
+**Service/Task/View 统一建模规则：**每种受管业务 Service 使用一张 `serv_*` 主配置表及一个一行对应一个 Service 的主 View；只有存在独立业务关系时才建立 `task_*` 或 `serv_*` 明细表及相应的正式只读 View，不按模块强制相同表数。单 Farm 业务 Service 主 View 统一投影 `farm_name`、`farm_enabled` 和 `effective_enabled=(service.enabled AND farm.enabled)`，该值只代表配置许可，不代表进程 READY 或控制执行成功。`serv_configuration` 使用独立引导，无 Farm；`serv_storage` 的多 Farm 许可由 `serv_storage_farm_view.accept_new_data` 表达；EnergyManager 的模式、策略、设备、测点绑定为受控配置明细，不另设虚假的 `task_energy_manager`。所有正式 View 在同一 SQLite 只读事务参与全局 `config_hash` 计算；运行配置的主表/明细表读取、引用闭合校验和类型化 DTO 装配在同一事务完成，禁止模块直读源表或按数据库文件版本推断配置变化。
+
 ### 8.1.8 task_：任务与跨模块引用
 
 ```mermaid
@@ -3718,9 +3720,9 @@ CREATE TABLE serv_storage_farm (
 
 五张表对应第 7 章类型化运行配置闭包。`options` 为正式 `energy_manager_config.proto` 唯一类型的规范 Protobuf 二进制（分别为 `EnergyControlModeOptions`、`EnergyAllocationPolicyOptions`、`EnergyDeviceBinding`、`EnergyPointBinding`）；`serv_energy_manager.startup_control_policy` 为同一正式契约的 `EnergyStartupControlPolicy` 规范 Protobuf 二进制，**不是任意 JSON、自由键值或策略字符串**。其零字节编码是合法的禁用全部启动许可的默认消息，不得用非空 BLOB 条件排除；装配时完整反序列化校验 service/mode/device-channel 权限、唯一性及 Farm 关联，失败整笔回滚。Configuration 写事务必须完整反序列化，校验枚举、模型标识、模式/通道/方向与主键一致，验证设备 Farm 关系、Point 的数据类型/单位/可写方向、参数合法范围；失败整笔回滚。SQLite FK 不能代替这些跨表业务校验。
 
-```sql
 **EnergyManager 启动许可字段的类型化约束：** `startup_control_policy` 使用 `EnergyStartupControlPolicy` 的规范 Protobuf BLOB，合法空字节代表全禁用默认值，非空内容须满足强类型编码且不得混入旧 TEXT 字符串；`GetServiceRuntimeConfig` 装配 `EnergyManagerServiceOptions.startup_control_policy` 时严禁默默跳过反序列化错误。`UpdateResources` 使用 Common.ScalarValue 的 bytes 分支更新此资源，不允许以 string 自由传入。正式 View 和全局 config_hash 的规范化 BLOB 值保持原字节，任何有效策略内容变化都必须改变 Hash。旧 SQLite TEXT 列不允许直接沿用，数据库 Schema 迁移和 Seed 必须一并更新；启动时应检查物理类型兼容性。
 
+```sql
 CREATE TABLE serv_energy_manager (
  id TEXT PRIMARY KEY NOT NULL CHECK(length(trim(id))>0),
  name TEXT NOT NULL CHECK(length(trim(name))>0),
@@ -4111,7 +4113,9 @@ CREATE VIEW task_gateway_view AS
             JOIN inst_device d ON d.id=t.device_id;
 
 -- EnergyManager business Views
-CREATE VIEW serv_energy_manager_view AS SELECT s.*,f.enabled AS farm_enabled
+CREATE VIEW serv_energy_manager_view AS
+ SELECT s.*, f.name AS farm_name, f.enabled AS farm_enabled,
+ (s.enabled=1 AND f.enabled=1) AS effective_enabled
  FROM serv_energy_manager s JOIN dev_farm f ON f.id=s.farm_id;
 CREATE VIEW serv_energy_manager_mode_view AS SELECT m.*,s.farm_id
  FROM serv_energy_manager_mode m JOIN serv_energy_manager s ON s.id=m.service_id;
