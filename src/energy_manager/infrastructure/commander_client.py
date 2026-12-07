@@ -105,16 +105,29 @@ class CommanderClient:
             )
             if device.device.revision != binding.expected_revision:
                 raise CommanderAdapterError("Commander device revision differs from applied config")
-            points = await stub.ListPoints(
-                cmd.ListPointsRequest(device_id=binding.device_id),
-                timeout=self._timeout, metadata=self._metadata,
-            )
-            if points.next_page_token:
-                raise CommanderAdapterError("Commander point inventory requires complete pagination")
-            point = next(
-                (point for point in points.points if point.point_id == binding.point_id),
-                None,
-            )
+            token = ""
+            point = None
+            seen_tokens: set[str] = set()
+            while True:
+                points = await stub.ListPoints(
+                    cmd.ListPointsRequest(
+                        device_id=binding.device_id, page_size=500,
+                        page_token=token,
+                    ),
+                    timeout=self._timeout, metadata=self._metadata,
+                )
+                for entry in points.points:
+                    if entry.point_id == binding.point_id:
+                        if point is not None:
+                            raise CommanderAdapterError("duplicate Commander point identity")
+                        point = entry
+                next_token = points.next_page_token
+                if not next_token:
+                    break
+                if next_token == token or next_token in seen_tokens:
+                    raise CommanderAdapterError("Commander pagination made no progress")
+                seen_tokens.add(next_token)
+                token = next_token
             if (
                 point is None or not point.writable
                 or point.unit != binding.unit
