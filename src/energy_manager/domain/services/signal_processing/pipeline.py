@@ -5,7 +5,10 @@ from __future__ import annotations
 import math
 
 from energy_manager.domain.services.filters import SignalError
-from energy_manager.domain.services.signal_processing.contracts import SignalOperator, SignalValue
+from energy_manager.domain.services.signal_processing.contracts import (
+    SignalOperator,
+    SignalValue,
+)
 
 
 class SignalPipeline:
