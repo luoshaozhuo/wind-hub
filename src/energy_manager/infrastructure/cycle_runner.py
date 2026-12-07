@@ -104,7 +104,7 @@ class EnergyCycleRunner:
     async def replace_generation(self, prepared: PreparedRuntime) -> None:
         """Atomically replace a validated generation at the control-loop boundary."""
         async with self._iteration_lock:
-            if self._commander.unresolved():
+            if self._commander.unresolved:
                 raise RunnerError("cannot reload with unresolved Commander requests")
             anchor = time.monotonic()
             settings = EngineSettings(
@@ -440,7 +440,7 @@ class EnergyCycleRunner:
         )
 
     async def _send(self, now_utc: float, now_mono: float) -> None:
-        if self._send_lock.locked() or self._commander.unresolved():
+        if self._send_lock.locked() or self._commander.unresolved:
             return
         async with self._send_lock:
             decision = self._engine.tick_send(

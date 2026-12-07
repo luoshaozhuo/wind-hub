@@ -81,7 +81,7 @@ class EnergyService:
             ):
                 raise RestartRequiredError("EnergyManager endpoint/resource changes require restart")
             if replacement.dto != self._prepared.dto and self._runner is not None:
-                if self._commander is None or self._commander.unresolved():
+                if self._commander is None or self._commander.unresolved:
                     raise RestartRequiredError(
                         "Commander in-flight requests block safe configuration replacement"
                     )
@@ -175,7 +175,7 @@ class EnergyService:
             "configured_devices": float(len(self._prepared.device_config.definitions)),
             "active_control_runner": float(self._runner is not None),
             "pending_commander_requests": float(
-                len(self._commander.unresolved()) if self._commander is not None else 0
+                len(self._commander.unresolved) if self._commander is not None else 0
             ),
             "runtime_events_retained": float(len(self._events)),
         }
@@ -205,7 +205,7 @@ class EnergyService:
         if self._commander is None or self._watch is None:
             raise RuntimeError("control ports are not open")
         prepared = self._prepared
-        if not prepared.dto.enabled or self._commander.unresolved():
+        if not prepared.dto.enabled or self._commander.unresolved:
             return
         runner = EnergyCycleRunner(
             engine=prepared.new_engine(
