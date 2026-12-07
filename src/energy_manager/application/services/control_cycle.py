@@ -1,0 +1,404 @@
+"""EnergyManager 一致周期快照、模式计算与候选分配协调。
+
+本层仅管理已校验的内存业务状态；不直接接入 Redis、gRPC、
+Configuration 或 Commander。外部授权与设备状态再次验证属于下发阶段。
+"""
+
+from __future__ import annotations
+
+import math
+import uuid
+from dataclasses import dataclass, field
+from threading import RLock
+from typing import Mapping
+
+from energy_manager.application.services.control_input import (
+    ControlInput,
+    ControlInputManager,
+    Mode,
+    SelectedInput,
+)
+from energy_manager.application.services.fixed_slots import FixedSlotClock, SlotClaim
+from energy_manager.domain.services.allocation_planner import (
+    AllocationSettings,
+    ChannelPlan,
+    PlanningError,
+    SpecialCommand,
+    plan_channel,
+)
+from energy_manager.domain.services.control_law import (
+    ControllerParameters,
+    ControllerSample,
+    Law,
+    StatefulController,
+)
+from energy_manager.domain.services.control_target import (
+    ControlEvent,
+    EventBaselines,
+    TargetKind,
+    avc_target,
+    inr_target,
+    pfr_target,
+    pvr_target,
+)
+from energy_manager.domain.services.device_state import DeviceState
+
+
+class CycleError(ValueError):
+    """周期使用了失效输入、不一致配置或不可安全分配的设备。"""
+
+
+@dataclass(frozen=True, slots=True)
+class ActiveConfig:
+    """对应 Configuration 同事务装配结果的生效身份。"""
+
+    config_hash: str
+    applied_at: float
+
+    def __post_init__(self) -> None:
+        if not self.config_hash or not math.isfinite(self.applied_at):
+            raise CycleError("invalid active configuration")
+
+
+@dataclass(frozen=True, slots=True)
+class CycleSnapshot:
+    cycle_id: str
+    channel: str
+    slot_index: int
+    config_hash: str
+    state_revision: int
+    captured_at: float
+    states: tuple[DeviceState, ...]
+    selected: SelectedInput
+
+
+@dataclass(frozen=True, slots=True)
+class Calculation:
+    cycle_id: str
+    config_hash: str
+    state_revision: int
+    channel: str
+    mode: Mode
+    target: float
+    calculated_at: float
+
+
+@dataclass(frozen=True, slots=True)
+class AllocationCandidate:
+    cycle_id: str
+    config_hash: str
+    state_revision: int
+    channel: str
+    slot_index: int
+    generated_at: float
+    expires_at: float
+    plan: ChannelPlan
+
+
+@dataclass(frozen=True, slots=True)
+class CalculationConfig:
+    mode: Mode
+    law: Law
+    params: ControllerParameters
+    pfr_target_mode: int = 1
+    k_agc_set: float = 1
+    k_j: float = 0
+    k_u: float = 0
+    k_qu: float = 0
+    q_direction: int = 1
+
+
+class ControlCalculator:
+    """模式专属控制器隔离；模式/配置切换时不继承积分状态。"""
+
+    def __init__(self, options: tuple[CalculationConfig, ...]) -> None:
+        self._options = {item.mode: item for item in options}
+        if len(options) != len(self._options):
+            raise CycleError("duplicate control law configuration")
+        self._controllers = {
+            mode: StatefulController(item.law, item.params)
+            for mode, item in self._options.items()
+        }
+        self._events = EventBaselines()
+        self._last_selected: dict[str, Mode] = {}
+
+    def reset(self) -> None:
+        for controller in self._controllers.values():
+            controller.reset()
+        self._events = EventBaselines()
+        self._last_selected.clear()
+
+    def compute(
+        self,
+        selected: SelectedInput,
+        *,
+        measured: Mapping[str, float],
+        sampled_at_s: float,
+        agc: ControlInput | None = None,
+    ) -> float:
+        mode = selected.mode
+        config = self._options.get(mode)
+        if config is None:
+            raise CycleError("missing control mode calculation configuration")
+        if not math.isfinite(sampled_at_s):
+            raise CycleError("invalid control calculation time")
+        previous = self._last_selected.get(mode.channel)
+        if previous is not mode:
+            self._controllers[mode].reset()
+            self._last_selected[mode.channel] = mode
+
+        request = selected.input
+        feedback_role = "p_filt" if mode.channel == "p" else "q_filt"
+        feedback = measured.get(feedback_role)
+        if feedback is None or not math.isfinite(feedback):
+            raise CycleError("missing filtered power feedback")
+        value = request.value
+        try:
+            if mode is Mode.AGC:
+                if request.target_kind != "absolute":
+                    raise CycleError("AGC requires absolute power target")
+                reference = value
+            elif mode is Mode.PFR:
+                if request.target_kind not in {"absolute", "increment"}:
+                    raise CycleError("invalid PFR target kind")
+                p_agc = agc.value if agc is not None else 0.0
+                event = self._events.enter(
+                    "pfr", request.event_id,
+                    p_0=measured["p_filt"],
+                    p_agc_0=p_agc,
+                )
+                reference = pfr_target(
+                    event=event,
+                    p_filt=feedback,
+                    p_agc=p_agc if agc is not None else event.p_agc_0,
+                    agc_valid=agc is not None,
+                    p_pfr=value if request.target_kind == "absolute" else None,
+                    delta_p_pfr=value if request.target_kind == "increment" else None,
+                    target_kind=(
+                        TargetKind.ABSOLUTE if request.target_kind == "absolute"
+                        else TargetKind.INCREMENT
+                    ),
+                    pfr_target_mode=config.pfr_target_mode,
+                    k_agc_set=config.k_agc_set,
+                    law=__import__(
+                        "energy_manager.domain.services.control_target", fromlist=["ControlLaw"]
+                    ).ControlLaw.DIRECT,
+                )
+            elif mode is Mode.INR:
+                event = self._events.enter(
+                    "inr", request.event_id, p_0=measured["p_filt"]
+                )
+                if request.target_kind == "absolute":
+                    reference = inr_target(
+                        event=event, kind=TargetKind.ABSOLUTE, p_inr=value
+                    )
+                elif request.target_kind == "increment":
+                    reference = inr_target(
+                        event=event, kind=TargetKind.INCREMENT, delta_p_inr=value
+                    )
+                elif request.target_kind == "rocof":
+                    rate = measured.get("df_dt_filt")
+                    if rate is None:
+                        raise CycleError("missing filtered frequency derivative")
+                    reference = inr_target(
+                        event=event, kind=None, df_dt_filt=rate, k_j=config.k_j
+                    )
+                else:
+                    raise CycleError("invalid inertia target kind")
+            elif mode is Mode.AVC:
+                if request.target_kind == "reactive":
+                    reference = avc_target(avc_mode="reactive", q_avc=value)
+                elif request.target_kind == "voltage":
+                    reference = avc_target(
+                        avc_mode="voltage",
+                        q_0=measured["q_0"],
+                        u_ref=value, u_filt=measured["u_filt"], k_u=config.k_u,
+                    )
+                elif request.target_kind == "power_factor":
+                    reference = avc_target(
+                        avc_mode="power_factor",
+                        p_filt=measured["p_filt"],
+                        power_factor_ref=value,
+                        q_direction=config.q_direction,
+                    )
+                else:
+                    raise CycleError("invalid AVC target kind")
+            elif mode is Mode.PVR:
+                if request.target_kind == "reactive":
+                    reference = pvr_target(q_pvr=value)
+                elif request.target_kind == "voltage":
+                    reference = pvr_target(
+                        q_0=measured["q_0"],
+                        u_ref=value, u_filt=measured["u_filt"], k_qu=config.k_qu,
+                    )
+                else:
+                    raise CycleError("invalid PVR target kind")
+            else:
+                raise CycleError("unsupported control mode")
+            output = self._controllers[mode].update(
+                ControllerSample(
+                    target=reference, feedback=feedback, sampled_at_s=sampled_at_s,
+                )
+            )
+            return output.value
+        except (KeyError, ValueError) as exc:
+            raise CycleError(f"invalid {mode.value} control calculation") from exc
+
+
+class CycleCoordinator:
+    """以同一配置和设备状态版本产生 P/Q 计算及最新分配候选。"""
+
+    def __init__(
+        self,
+        *,
+        inputs: ControlInputManager,
+        calculator: ControlCalculator,
+        active_config: ActiveConfig,
+        runtime_instance_id: str | None = None,
+    ) -> None:
+        self._lock = RLock()
+        self._inputs = inputs
+        self._calculator = calculator
+        self._config = active_config
+        self._instance = runtime_instance_id or uuid.uuid4().hex
+        self._revision = 0
+        self._states: tuple[DeviceState, ...] = ()
+        self._last_calculation: dict[str, Calculation] = {}
+        self._latest_candidates: dict[str, AllocationCandidate] = {}
+
+    def publish_states(
+        self, states: tuple[DeviceState, ...], *, config_hash: str
+    ) -> int:
+        with self._lock:
+            if config_hash != self._config.config_hash:
+                raise CycleError("state publication config mismatch")
+            if len({s.definition.device_id for s in states}) != len(states):
+                raise CycleError("duplicate device state")
+            self._states = states
+            self._revision += 1
+            self._latest_candidates.clear()
+            return self._revision
+
+    def replace_config(self, config: ActiveConfig) -> None:
+        """只由已完成 Configuration 安全应用的上层事务调用。"""
+        with self._lock:
+            if config.config_hash == self._config.config_hash:
+                return
+            self._config = config
+            self._states = ()
+            self._revision += 1
+            self._last_calculation.clear()
+            self._latest_candidates.clear()
+            self._calculator.reset()
+
+    def capture(
+        self, channel: str, slot: SlotClaim, *, now: float
+    ) -> CycleSnapshot | None:
+        with self._lock:
+            selected = self._inputs.selected(channel, now=now)
+            if selected is None:
+                self._latest_candidates.pop(channel, None)
+                return None
+            if not self._states:
+                raise CycleError("no device state snapshot")
+            return CycleSnapshot(
+                cycle_id=f"{self._instance}-{channel}-{slot.index}",
+                channel=channel,
+                slot_index=slot.index,
+                config_hash=self._config.config_hash,
+                state_revision=self._revision,
+                captured_at=now,
+                states=self._states,
+                selected=selected,
+            )
+
+    def calculate(
+        self,
+        snapshot: CycleSnapshot,
+        *,
+        measured: Mapping[str, float],
+        sampled_at_s: float,
+        agc: ControlInput | None = None,
+    ) -> Calculation:
+        with self._lock:
+            self._assert_current(snapshot)
+            target = self._calculator.compute(
+                snapshot.selected,
+                measured=measured,
+                sampled_at_s=sampled_at_s,
+                agc=agc,
+            )
+            result = Calculation(
+                cycle_id=snapshot.cycle_id,
+                config_hash=snapshot.config_hash,
+                state_revision=snapshot.state_revision,
+                channel=snapshot.channel,
+                mode=snapshot.selected.mode,
+                target=target,
+                calculated_at=snapshot.captured_at,
+            )
+            self._last_calculation[snapshot.channel] = result
+            return result
+
+    def allocate(
+        self,
+        snapshot: CycleSnapshot,
+        calculation: Calculation,
+        *,
+        settings: AllocationSettings,
+        specials: Mapping[tuple[str, str], SpecialCommand] | None = None,
+    ) -> AllocationCandidate:
+        with self._lock:
+            self._assert_current(snapshot)
+            if (
+                calculation.cycle_id != snapshot.cycle_id
+                or calculation.channel != snapshot.channel
+                or calculation.config_hash != snapshot.config_hash
+                or calculation.state_revision != snapshot.state_revision
+                or self._last_calculation.get(snapshot.channel) != calculation
+            ):
+                raise CycleError("calculation/cycle mismatch")
+            try:
+                plan = plan_channel(
+                    channel=snapshot.channel,
+                    requested=calculation.target,
+                    states=snapshot.states,
+                    now=snapshot.captured_at,
+                    settings=settings,
+                    specials=specials,
+                )
+            except PlanningError as exc:
+                raise CycleError("power allocation rejected") from exc
+            candidate = AllocationCandidate(
+                cycle_id=snapshot.cycle_id,
+                config_hash=snapshot.config_hash,
+                state_revision=snapshot.state_revision,
+                channel=snapshot.channel,
+                slot_index=snapshot.slot_index,
+                generated_at=snapshot.captured_at,
+                expires_at=snapshot.selected.input.expires_at,
+                plan=plan,
+            )
+            self._latest_candidates[snapshot.channel] = candidate
+            return candidate
+
+    def latest_candidate(self, channel: str, *, now: float) -> AllocationCandidate | None:
+        with self._lock:
+            candidate = self._latest_candidates.get(channel)
+            if (
+                candidate is None
+                or candidate.config_hash != self._config.config_hash
+                or candidate.state_revision != self._revision
+                or not math.isfinite(now)
+                or now >= candidate.expires_at
+                or self._inputs.selected(channel, now=now) is None
+            ):
+                return None
+            return candidate
+
+    def _assert_current(self, snapshot: CycleSnapshot) -> None:
+        if (
+            snapshot.config_hash != self._config.config_hash
+            or snapshot.state_revision != self._revision
+        ):
+            raise CycleError("stale cycle snapshot was superseded")
