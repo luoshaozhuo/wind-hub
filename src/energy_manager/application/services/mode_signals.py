@@ -1,0 +1,137 @@
+"""五类控制模式各自的测量滤波及 RoCoF 数据准备。
+
+只处理已经声明单位及测点来源的源信号；时间和质量无效时不把最后
+滤波值冒充本轮有效反馈。模式间绝不共用滤波器历史。
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+from typing import Mapping
+
+from energy_manager.application.services.control_input import Mode
+from energy_manager.domain.services.device_state import Sample
+from energy_manager.domain.services.filters import (
+    FirstOrderFilter,
+    FrequencyDerivative,
+    SignalError,
+)
+
+
+class MeasurementError(ValueError):
+    """模式输入测量不满足有效期、质量或源时标契约。"""
+
+
+@dataclass(frozen=True, slots=True)
+class ModeSignalConfig:
+    mode: Mode
+    p_time_s: float
+    q_time_s: float
+    u_time_s: float
+    f_time_s: float
+    rocof_time_s: float
+
+    def __post_init__(self) -> None:
+        if not all(
+            math.isfinite(value) and value >= 0
+            for value in (
+                self.p_time_s, self.q_time_s, self.u_time_s,
+                self.f_time_s, self.rocof_time_s,
+            )
+        ):
+            raise MeasurementError("invalid independent mode filter time constants")
+
+
+@dataclass(frozen=True, slots=True)
+class ModeSignalSnapshot:
+    mode: Mode
+    signals: Mapping[str, Sample]
+
+    def values_at(self, now: float) -> dict[str, float]:
+        """仅公布在当前 UTC 时刻仍有效的数值，缺失字段不返回 0。"""
+        return {
+            name: float(value.value)
+            for name, value in self.signals.items()
+            if value.valid_at(now) and not isinstance(value.value, (bool, str))
+        }
+
+
+class ModeSignalBank:
+    """每个模式每个测点独立滤波，因源时标重复不发生第二次更新。"""
+
+    def __init__(self, configs: tuple[ModeSignalConfig, ...]) -> None:
+        self._config = {config.mode: config for config in configs}
+        if len(configs) != len(self._config):
+            raise MeasurementError("duplicate mode signal configuration")
+        self._filters: dict[tuple[Mode, str], FirstOrderFilter] = {}
+        self._derivatives = {
+            config.mode: FrequencyDerivative(config.rocof_time_s)
+            for config in configs
+        }
+
+    def reset(self, mode: Mode | None = None) -> None:
+        modes = tuple(self._config) if mode is None else (mode,)
+        for target in modes:
+            for key, filt in self._filters.items():
+                if key[0] is target:
+                    filt.reset()
+            if target in self._derivatives:
+                self._derivatives[target].reset()
+
+    def prepare(
+        self,
+        mode: Mode,
+        incoming: Mapping[str, Sample],
+        *,
+        now: float,
+    ) -> ModeSignalSnapshot:
+        config = self._config.get(mode)
+        if config is None or not math.isfinite(now):
+            raise MeasurementError("unknown mode or invalid time")
+        results: dict[str, Sample] = {}
+        for role, output, tau in (
+            ("p_meas", "p_filt", config.p_time_s),
+            ("q_meas", "q_filt", config.q_time_s),
+            ("u_meas", "u_filt", config.u_time_s),
+            ("f_meas", "f_filt", config.f_time_s),
+        ):
+            sample = incoming.get(role)
+            key = (mode, role)
+            filt = self._filters.setdefault(key, FirstOrderFilter(tau))
+            if (
+                sample is None or not sample.valid_at(now)
+                or isinstance(sample.value, (bool, str))
+            ):
+                filt.reset()
+                if role == "f_meas":
+                    self._derivatives[mode].reset()
+                continue
+            previous = filt.state
+            if previous is not None and sample.source_timestamp < previous.source_timestamp:
+                filt.reset()
+                if role == "f_meas":
+                    self._derivatives[mode].reset()
+                raise MeasurementError(f"backward source timestamp for {role}")
+            if previous is not None and sample.source_timestamp == previous.source_timestamp:
+                filtered = previous
+            else:
+                filtered = filt.update(float(sample.value), sample.source_timestamp)
+            results[output] = Sample(
+                filtered.value, sample.source_timestamp, "GOOD", sample.valid_for_s
+            )
+            if role == "f_meas" and (
+                previous is None or sample.source_timestamp > previous.source_timestamp
+            ):
+                try:
+                    derivative = self._derivatives[mode].update(
+                        filtered.value, sample.source_timestamp
+                    )
+                except SignalError as exc:
+                    raise MeasurementError("invalid frequency derivative input") from exc
+                if derivative is not None:
+                    results["df_dt_filt"] = Sample(
+                        derivative.value, sample.source_timestamp,
+                        "GOOD", sample.valid_for_s,
+                    )
+        return ModeSignalSnapshot(mode, results)
