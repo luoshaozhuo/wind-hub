@@ -11,10 +11,8 @@ from typing import Any
 
 import grpc
 
-from contracts import commander_pb2 as commander
 from contracts import common_pb2 as common
-from contracts import energy_manager_config_pb2 as config
-from contracts import energy_manager_pb2 as energy
+from contracts import configuration_pb2 as configuration
 from core.application.runtime_reload import (
     EffectiveConfiguration, RestartRequiredError, RuntimeReloadManager,
 )
@@ -64,7 +62,7 @@ class EnergyService:
 
         async def fetch() -> CurrentRuntimeConfig:
             return await get_runtime_config(
-                bootstrap, config_pb_service_type(),
+                bootstrap, configuration.SERVICE_ENERGY_MANAGER,
                 timeout=self._prepared.dto.service.t_config_rpc_s,
             )
 
@@ -127,7 +125,8 @@ class EnergyService:
             return common.RUNTIME_DISABLED
         if not self._redis_ok or not self._commander_ok:
             return common.RUNTIME_DEGRADED
-        return common.RUNTIME_READY
+        # A live link is not proof of a resolved physical capability model.
+        return common.RUNTIME_DEGRADED
 
     @property
     def health(self) -> tuple[tuple[str, bool], ...]:
@@ -163,15 +162,20 @@ class EnergyService:
     async def _poll_loop(self) -> None:
         while not self._stopping:
             try:
-                if self._commander is not None:
-                    await self._commander.poll_unresolved()
-                    self._commander_ok = True
-                await self.read_redis_once()
-            except (OSError, ValueError, grpc.RpcError, TimeoutError) as exc:
-                self._last_error = str(exc)
-                self.record("DEPENDENCY_UNAVAILABLE", str(exc))
+                if self._commander is None:
+                    raise RuntimeError("Commander client unavailable")
+                self._commander_ok = await self._commander.health()
+                await self._commander.poll_unresolved()
+            except (OSError, ValueError, grpc.RpcError, TimeoutError, RuntimeError) as exc:
                 self._commander_ok = False
+                self._last_error = str(exc)
+                self.record("COMMANDER_UNAVAILABLE", str(exc))
+            try:
+                await self.read_redis_once()
+            except (OSError, ValueError, grpc.RpcError, TimeoutError, RuntimeError) as exc:
                 self._redis_ok = False
+                self._last_error = str(exc)
+                self.record("REDIS_UNAVAILABLE", str(exc))
             await asyncio.sleep(max(0.2, self._prepared.dto.service.t_state_s))
 
     async def read_redis_once(self) -> int:
@@ -188,6 +192,8 @@ class EnergyService:
         )
         if self._redis is None:
             raise RuntimeError("Redis dependency not initialized")
+        if not points:
+            await self._redis.ping()
         samples = await self._redis.read(points)
         async with self._read_lock:
             self._readings.update(samples)
@@ -250,7 +256,3 @@ class EnergyService:
             await self._commander.close()
         self._started = False
 
-
-def config_pb_service_type() -> int:
-    from contracts import configuration_pb2 as config_rpc
-    return config_rpc.SERVICE_ENERGY_MANAGER
