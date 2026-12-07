@@ -35,10 +35,10 @@ from energy_manager.domain.services.allocation_planner import (
     AllocationSettings,
     SpecialCommand,
 )
+from energy_manager.application.services.device_state_updater import DeviceStateUpdater
 from energy_manager.domain.services.device_state import (
     DeviceDefinition,
     DeviceState,
-    DeviceStateUpdater,
     Interval,
     Sample,
 )
