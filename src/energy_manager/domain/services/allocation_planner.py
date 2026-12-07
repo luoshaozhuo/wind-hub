@@ -6,7 +6,7 @@ import math
 from dataclasses import dataclass
 from typing import Mapping
 
-from energy_manager.domain.services.allocation.algorithms import (
+from energy_manager.domain.services.allocation import (
     AllocationProblem,
     AllocationRegistry,
     default_allocation_registry,
