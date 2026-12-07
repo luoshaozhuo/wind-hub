@@ -130,10 +130,9 @@ def prepare_runtime(source: CurrentRuntimeConfig) -> PreparedRuntime:
         _positive(item.cycle_s, "control cycle")
         if not item.target_kind:
             raise RuntimeConfigError("control target kind required")
-        if channel in cycles and cycles[channel] != item.cycle_s:
-            # One fixed task per P/Q channel cannot silently adopt different periods.
-            raise RuntimeConfigError("enabled modes have incompatible channel cycles")
-        cycles[channel] = item.cycle_s
+        # Each enabled mode owns its own fixed target cycle, even when P/Q
+        # priorities select only one mode at any given control instant.
+        cycles[mode.value] = item.cycle_s
         p = item.law_params
         params = ControllerParameters(
             kp=p.kp,
@@ -197,10 +196,15 @@ def prepare_runtime(source: CurrentRuntimeConfig) -> PreparedRuntime:
         )
     schedule = TaskSchedule(
         state_s=_positive(service.t_state_s, "state cycle"),
-        target_p_s=cycles.get("p", 1.0),
-        target_q_s=cycles.get("q", 1.0),
-        allocation_p_s=next((v for (m, ch), v in policies.items() if ch == "p"), 1.0),
-        allocation_q_s=next((v for (m, ch), v in policies.items() if ch == "q"), 1.0),
+        target_p_s=1.0,
+        target_q_s=1.0,
+        allocation_p_s=1.0,
+        allocation_q_s=1.0,
+        mode_target_s=cycles,
+        mode_allocation_s={
+            mode.value: period
+            for (mode, _channel), period in policies.items()
+        },
         send_s=service.t_send_s,
         query_s=service.t_query_s,
     )
