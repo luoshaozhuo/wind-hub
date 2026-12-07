@@ -1,0 +1,1 @@
+"""EnergyManager domain / services package."""
