@@ -78,6 +78,7 @@ class EnergyCycleRunner:
         self._internal_timestamps: dict[Mode, float] = {}
         self._internal_q_baseline: float | None = None
         self._measurements: dict[str, Sample] = {}
+        self._mode_samples: dict[Mode, dict[str, Sample]] = {}
         self._query_lock = asyncio.Lock()
         self._send_lock = asyncio.Lock()
         self._iteration_lock = asyncio.Lock()
@@ -139,6 +140,7 @@ class EnergyCycleRunner:
             self._internal_timestamps.clear()
             self._internal_q_baseline = None
             self._measurements.clear()
+            self._mode_samples.clear()
             self._submitted_candidates.clear()
 
     async def apply_global_hash(self, new_hash: str) -> None:
@@ -160,6 +162,7 @@ class EnergyCycleRunner:
 
     def _farm_values(self, mode: Mode, now: float) -> dict[str, float]:
         snapshot = self._signals.prepare(mode, self._measurements, now=now)
+        self._mode_samples[mode] = dict(snapshot.signals)
         values = snapshot.values_at(now)
         # Control engine requires the unfiltered P measurement for the INR
         # realtime baseline; ensure it is not replaced by filtered feedback.
@@ -299,22 +302,39 @@ class EnergyCycleRunner:
                 )
             )
             packet.calculation.calculated_at.FromDatetime(datetime.now(UTC))
-            for role, value in feedback.items():
-                if role in self._farm_units:
+            source_roles = {
+                "p_filt": "p_meas",
+                "q_filt": "q_meas",
+                "u_filt": "u_meas",
+                "f_filt": "f_meas",
+            }
+            for role, sample in self._mode_samples.get(selected.mode, {}).items():
+                input_unit = (
+                    "Hz/s" if role == "df_dt_filt"
+                    else self._farm_units.get(source_roles.get(role, role), "")
+                )
+                item = packet.calculation.inputs.add(name=role)
+                fill_sample(item.sample, sample, unit=input_unit, now=now_utc)
+            for role in ("p_meas", "q_0"):
+                sample = self._measurements.get(role)
+                if sample is not None and sample.valid_at(now_utc):
                     item = packet.calculation.inputs.add(name=role)
                     fill_sample(
-                        item.sample,
-                        Sample(value, calculation.input_timestamp, "GOOD", 1.0),
-                        unit=self._farm_units[role], now=now_utc,
+                        item.sample, sample,
+                        unit=self._farm_units.get(role, ""),
+                        now=now_utc,
                     )
+            target_unit = {
+                "voltage": "V", "power_factor": "1", "rocof": "Hz/s",
+            }.get(selected.input.target_kind, "kW" if channel == "p" else "kvar")
             source_input = packet.calculation.inputs.add(name="selected_target")
             fill_sample(
                 source_input.sample,
                 Sample(
-                    selected.input.value, selected.input.timestamp,
-                    "GOOD", max(1e-6, selected.input.expires_at - selected.input.timestamp),
+                    selected.input.value, selected.input.timestamp, "GOOD",
+                    selected.input.expires_at - selected.input.timestamp,
                 ),
-                unit="kW" if channel == "p" else "kvar",
+                unit=target_unit,
                 now=now_utc,
             )
             if channel == "p":
