@@ -3327,7 +3327,6 @@ message EnergyPointBinding {
 | `EnergyControlModeOptions.q_direction` (18) | `int32` | — | 按对应正式 UR、业务角色和已生效配置校验；缺失、不适用和默认值不能冒充真实业务事实 |
 | `EnergyOptimizationOptions.time_budget_s` (3) | `double` | s | 有限且按本参数的正时长/安全预算约束；不同任务的独立周期不得混同 |
 | `EnergyOptimizationOptions.iteration_limit` (4) | `uint32` | 计数 | 按对应正式 UR、业务角色和已生效配置校验；缺失、不适用和默认值不能冒充真实业务事实 |
-| `EnergyOptimizationOptions.objective_weights` (5) | `repeated double` | — | 有界列表；按声明用途验证重复和对象授权 |
 | `EnergyAllocationPolicyOptions.channel` (1) | `ControlChannel` | — | 枚举须匹配业务模式/设备通道；UNSPECIFIED 不接受为必需值 |
 | `EnergyAllocationPolicyOptions.direction` (2) | `EnergyDirection` | — | 枚举须匹配业务模式/设备通道；UNSPECIFIED 不接受为必需值 |
 | `EnergyAllocationPolicyOptions.strategy` (3) | `EnergyAllocationStrategy` | — | 枚举须匹配业务模式/设备通道；UNSPECIFIED 不接受为必需值 |
@@ -3373,10 +3372,10 @@ message EnergyPointBinding {
 | `EnergyDeviceBinding.capability` (14) | `EnergyDeviceCapabilityOptions` | kW/kvar/kVA | 可控设备必配，物理区间有序、有限；圆域 S_max 正且已证明适用，预留和额定/变化率按设备契约校验 |
 | `EnergyDeviceBinding.power_model` (15) | `EnergyPowerModelOptions` | 按模型 | 风机曲线至少两个严格递增速度节点且非负功率；光伏参考值、温度范围和功率限制有效；不适用不得伪造 |
 | `EnergyDeviceBinding.command_p` (16) | `EnergyCommandChannelOptions` | kW | 可写 P 通道必配；跟踪及限发上限不能混用；测量位置和转换必须验证 |
-| `EnergyDeviceBinding.command_q` (17) | `EnergyCommandChannelOptions` | kvar | 可写 Q 通道必配；只能配置实际支持的命令语义 |
+| `EnergyDeviceBinding.command_q` (17) | `EnergyCommandChannelOptions` | kvar | 可写 Q 通道必配；当前仅允许已验证的 POWER_TRACKING，不接受有功限发语义 |
 | 历史保留字段 | `reserved` | — | 模式 19–21、策略 6、优化 1/2/6、设备 11–13 的字段号和名称不得复用 |
 
-### 7.3.1 设备模型与执行映射的权威来源
+### 7.3.3 设备模型与执行映射的权威来源
 
 **强类型配置闭包。** `EnergyDeviceBinding` 的 `model_id`、`farm_id` 仍严格引用 Configuration 权威 `dev_model` 与 `inst_device`；不推测 `dev_model` 存在额定功率或能力曲线。每设备附加能力、理论功率与命令语义的唯一配置参数归属 `serv_energy_manager_device.options`（类型化 `EnergyDeviceBinding` Protobuf BLOB），不复制设备的身份、网络、点表及 Farm 关系。Configuration 在相同 SQLite 读事务内校验全部 FK、业务角色和 BLOB 并装配 `EnergyManagerRuntimeConfig`，返回全局 `config_hash`；EnergyManager 仅从 RPC 消费，不能直接查表。
 
@@ -3386,7 +3385,7 @@ message EnergyPointBinding {
 
 **命令点与功率语义。** `command_p/command_q` 声明命令语义、测量位置、经过标定的尺度/偏置；实际 `commander_point_id`、`business_point_id`、`expected_commander_revision` 只从 `point_bindings` 获取。每设备每可写通道必须有且仅有一个有效控制点，提交前核对 Commander 的设备身份、点类型、单位、权限、当前修订与预期修订。限发上限不是输出功率预测，不能直接用 `P_set` 代替实测；不能证明计量位置换算或控制点语义时，该通道禁止下发。不能凭空估算 PCC 与设备端换算。
 
-**目标及优化。** PFR 偏置及 1/10 分钟变化限制由模式专属强类型字段提供，和设备爬坡率分别校核；内部频率/电压动作使用合法滤波和动作滞回阈值。优化目标仅支持 §8.2 表 8-6 前三种已定义的 LP/QP 模型，物理、安全及功率平衡约束沿用 UR-02/03，不允许自由字符串约束集或未声明成本/疲劳模型进入生产。混合权重必须显式标记 basis，不以列表顺序猜测。
+**目标及优化。** PFR 偏置及 1/10 分钟变化限制由模式专属强类型字段提供，和设备爬坡率分别校核；内部频率/电压动作使用合法滤波和动作滞回阈值。优化目标仅支持 §8.2 表 8-6 前三种已定义的 LP/QP 模型，物理、安全及功率平衡约束沿用 UR-02/03，不允许自由字符串约束集或未声明成本/疲劳模型进入生产。混合权重必须显式标记 basis，不以列表顺序猜测。理论功率仅在设备实际需要该模型的控制策略启用时强制装配；非适用设备模型不得人为填写默认值。
 
 ## 7.4 关键接口交互与异常语义
 

@@ -3783,9 +3783,9 @@ CREATE UNIQUE INDEX ux_energy_manager_point_scope_role
  ON serv_energy_manager_point(service_id,scope,COALESCE(device_id,''),point_role,channel);
 ```
 
-装配 `EnergyManagerRuntimeConfig` 时，四类 `options` 均须按 §8.1.15.2.1～.3 的正式消息结构严格解码；设备与点身份以 `inst_/pt_/dev_` 权威关联校验，不以 BLOB 内字符串替代 FK。既有五张 EnergyManager 业务 View 必须和其他正式 View 一起参与同事务的全局 SHA-256；任何有效 BLOB 或关联改变必须反映在 Hash 中。本轮 SQLite 表、View 和索引不变，但 Protobuf Descriptor、Seed、装配器、配置更新校验及所有调用方均须同步迁移；旧字段一律拒绝，不因旧代码能够忽略 unknown field 就默认成功。
+装配 `EnergyManagerRuntimeConfig` 时，四类 `options` 均须按 §8.1.15.2（1）～（3） 的正式消息结构严格解码；设备与点身份以 `inst_/pt_/dev_` 权威关联校验，不以 BLOB 内字符串替代 FK。既有五张 EnergyManager 业务 View 必须和其他正式 View 一起参与同事务的全局 SHA-256；任何有效 BLOB 或关联改变必须反映在 Hash 中。本轮 SQLite 表、View 和索引不变，但 Protobuf Descriptor、Seed、装配器、配置更新校验及所有调用方均须同步迁移；旧字段一律拒绝，不因旧代码能够忽略 unknown field 就默认成功。
 
-#### 8.1.15.2.1 EnergyManager 类型化设备模型与命令映射校验
+**（1）EnergyManager 类型化设备模型与命令映射校验**
 
 以下校验作用于 `serv_energy_manager_device.options` 的 `EnergyDeviceBinding`，绑定身份必须和本行 `service_id,device_id` 一致，`model_id/farm_id` 必须与 `inst_device` 连接 `dev_model` 和 `dev_farm` 后的结果一致；不能因 BLOB 内自带设备/型号字符串而跳过外键及权威表关系。现有 `dev_model` **没有**物理模型参数列，不得从名称、设备类型推断额定容量或厂家曲线。本模块只提供经批准的 EnergyManager 模型持久化权威，仍不增加第六张表。
 
@@ -3795,13 +3795,13 @@ CREATE UNIQUE INDEX ux_energy_manager_point_scope_role
 |---|---|---|
 | `EnergyDeviceBinding.capability` (14) | `EnergyDeviceCapabilityOptions`；可控设备必配，kind/policy 采用冻结枚举；P/Q 物理上下限有限且有序；圆域有可信正 `s_max_kva`；预留、额定容量、变化率及滤波参数按物理语义校验 | 整个候选拒绝，不能用额定有功猜测视在容量、用无功能力替代 P-Q 联合能力或按设备型号默认放宽 |
 | `EnergyDeviceBinding.power_model` (15) | 有理论功率计算时按 `dev_model.device_type` 明确装配风机曲线或光伏模型；风速节点有序且非负、光伏参考条件和温度系数有效；含内部降额只应用一次 | 类型不匹配、参数不完整、曲线无有效域拒绝；不适用型号可无理论模型，运行时不得伪报理论功率 |
-| `EnergyDeviceBinding.command_p/command_q` (16/17) | 可写通道使用 `EnergyCommandChannelOptions` 明确跟踪/限发上限、量测位置、标定尺度与偏置；与该设备在 `serv_energy_manager_point` 的唯一可写点绑定关联 | 缺测点、重复控制点、语义不明、计量位置不一致、修订号缺失均拒绝可控闭包；限发上限不得推断实际出力 |
+| `EnergyDeviceBinding.command_p/command_q` (16/17) | 可写通道使用 `EnergyCommandChannelOptions` 明确跟踪/限发上限、量测位置、标定尺度与偏置；Q 通道仅允许 POWER_TRACKING；与该设备在 `serv_energy_manager_point` 的唯一可写点绑定关联 | 缺测点、重复控制点、语义不明、计量位置不一致、修订号缺失均拒绝可控闭包；限发上限不得推断实际出力 |
 | `EnergyPointBinding` | DEVICE 点须属于当前绑定及其型号点表；FARM 点无设备 ID；按 `point_role`、`business_point_id` 验证 `pt_` 权威、单位/数据类型和读写方向；写点由 Commander 的点身份及修订信息授权 | 不允许以任意 Redis key、设备名推断点语义，不能把只读测点误用为 Commander 写点 |
 | 设备能力动态使用 | 物理参数来自配置；实时状态、SOC、温度、权限、质量与原始时标必须由运行测量提供 | Configuration 不预先将静态额定参数假装为实时许可，也不替 EnergyManager 提交控制命令 |
 
 `command_p/command_q` 不持有另一个控制点 ID；`command_mapping_id` 已被删除并保留 Proto 字段号 13 及名称，配置写入不得用它表达授权。待下发控制点由 `point_bindings` 唯一确定，实际执行前仍必须向 Commander 核验当前修订、PointMetadata、可写性和权限。Commander 和 Common 契约不因本次变更重新定义。
 
-#### 8.1.15.2.2 控制模式、权重及求解器的强类型校验
+**（2）控制模式、权重及求解器的强类型校验**
 
 <p class="table-caption">表 8-46b EnergyManager 模式与优化配置校验</p>
 
@@ -3819,9 +3819,9 @@ CREATE UNIQUE INDEX ux_energy_manager_point_scope_role
 
 旧字段 `target_bias_model_id`/`target_rate_limit_id`/`activation_model_id` (19–21)、`weight_mix` (6)、`objective_model_id`/`solver_id`/`constraint_set_id` (1/2/6)、`capability_model_id`/`power_model_id`/`command_mapping_id` (11–13) 仅作为对应消息的 `reserved` 字段号/名称存在。受控写入必须拒绝旧格式 BLOB，不能添加兼容解释器或在新模型缺项时重建一个默认宽松模型。
 
-#### 8.1.15.2.3 BLOB 规范化与全局 Hash 的一致性
+**（3）BLOB 规范化与全局 Hash 的一致性**
 
-1. 写入/读取四类 `options` 时，先按其唯一 Protobuf 消息类型解码，执行参数合法性、未知字段及冗余字段检查；弃用旧字段必须拒绝而非默默丢弃。对确定性编码进行再序列化，并验证与提交的规范 BLOB 等价；拒绝含未知字段的旧版载荷、非规范编码与混合类型，不为旧结构创建兼容入口。启动许可独立保留合法的空 BLOB 默认值。
+1. 写入/读取四类 `options` 时，先按其唯一 Protobuf 消息类型解码，执行参数合法性、未知字段及冗余字段检查；弃用旧字段必须拒绝而非默默丢弃。未知字段校验须使用消息副本清除未知字段后对比确定性序列化字节，同时检查输入原 BLOB 的规范编码是否与确定性序列化完全一致；任一失败即拒绝，不能依赖 Protobuf 自动保留未知字段放行旧载荷。不为旧结构创建兼容入口。启动许可独立保留合法的空 BLOB 默认值。
 2. `UpdateResources` 对 BLOB 使用 Common `ScalarValue.bytes_value`，不接受自由字符串或 JSON。一个事务内同时校验服务身份、四类 options 的相互关联、设备型号与点表、所有可写控制点及完整的 Farm 关系。失败全事务回滚，原正式 View 与全局 Hash 不变；必要时在写入同事务内完成原子替换，不能留下半份可控配置。
 3. `GetServiceRuntimeConfig` 在一个 SQLite 一致性读事务内取出所有正式 View 计算全局 SHA-256，并从相同快照装配完整强类型 `EnergyManagerRuntimeConfig`；任何一行无法解析、引用不闭合、缺模型或缺写点映射，整个调用拒绝，不返回带成功 Hash 的残缺 DTO。BLOB 的正式 View 原始字节参与 Hash，不以解码后浮点近似值或模型 ID 替代。
 4. 同 Hash 且 EnergyManager 生效配置未变应返回 UNCHANGED；其他 Service 的 View 改变可只更新全局 Hash 而不重建 EnergyManager 控制资源。可安全热更的模式、系数、能力及点绑定应在控制安全边界原子切换；不安全资源变更返回 RESTART_REQUIRED 并保留最后成功生效的 Hash，不能因配置服务已更新而错误报告生效。Configuration 不触发自动 Reload。
@@ -4512,7 +4512,7 @@ Bootstrap 的 `hostname` 固定值属于全系统寻址不变量；SQLite 底层
 
 ## 9.2 业务配置
 
-业务配置唯一权威为 SQLite 规范化源表，全部22个正式只读 View 参与全局 Hash；第8.1节定义源表和 View，第7章定义查询/维护 RPC。业务 Service 仅通过 `GetServiceRuntimeConfig(service_type,service_id)` 获得同一读事务的类型化 DTO 与全局 `config_hash`。EnergyManager 的强类型 `EnergyDeviceBinding` 完整物理参数存储于既有设备 options BLOB，`dev_model` 只作为型号及点表身份权威；不再存在无法解析的能力/理论功率/指令映射 ID。详细闭合校验见 §8.1.15.2.1～.3。
+业务配置唯一权威为 SQLite 规范化源表，全部22个正式只读 View 参与全局 Hash；第8.1节定义源表和 View，第7章定义查询/维护 RPC。业务 Service 仅通过 `GetServiceRuntimeConfig(service_type,service_id)` 获得同一读事务的类型化 DTO 与全局 `config_hash`。EnergyManager 的强类型 `EnergyDeviceBinding` 完整物理参数存储于既有设备 options BLOB，`dev_model` 只作为型号及点表身份权威；不再存在无法解析的能力/理论功率/指令映射 ID。详细闭合校验见 §8.1.15.2（1）～（3）。
 
 | 操作 | Configuration 当前配置 | 已运行业务 Service 生效状态 | 本服务 Bootstrap |
 |---|---|---|---|
