@@ -20,11 +20,11 @@ from energy_manager.application.dto.control_input import (
 from energy_manager.application.use_cases.control_input import ControlInputManager
 from energy_manager.application.services.fixed_slots import SlotClaim
 from energy_manager.domain.services.allocation_planner import (
+    AllocationPlanner,
     AllocationSettings,
     ChannelPlan,
     PlanningError,
     SpecialCommand,
-    plan_channel,
 )
 from energy_manager.domain.services.control_law import (
     ControllerParameters,
@@ -340,6 +340,7 @@ class CycleCoordinator:
         self._states: tuple[DeviceState, ...] = ()
         self._last_calculation: dict[str, Calculation] = {}
         self._latest_candidates: dict[str, AllocationCandidate] = {}
+        self._allocation_planner = AllocationPlanner()
 
     def publish_states(
         self, states: tuple[DeviceState, ...], *, config_hash: str
@@ -448,7 +449,7 @@ class CycleCoordinator:
             ):
                 raise CycleError("calculation/cycle mismatch")
             try:
-                plan = plan_channel(
+                plan = self._allocation_planner.plan(
                     channel=snapshot.channel,
                     requested=calculation.target,
                     states=snapshot.states,
