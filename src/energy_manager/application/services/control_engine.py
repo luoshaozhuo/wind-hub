@@ -25,7 +25,7 @@ from energy_manager.application.dto.control_input import (
 from energy_manager.application.use_cases.control_input import ControlInputManager
 from energy_manager.application.services.joint_candidate import (
     JointCandidate,
-    reconcile_joint,
+    OutputPipeline,
 )
 from energy_manager.application.services.runtime_slots import (
     RuntimeSlots,
@@ -102,6 +102,7 @@ class ControlEngine:
             active_config=settings.active_config,
         )
         self._slots = RuntimeSlots(anchor=monotonic_anchor, schedule=settings.schedule)
+        self._output_pipeline = OutputPipeline()
 
     def ingest(self, device_id: str, role: str, sample: Sample) -> bool:
         """只接受源时标递增样本；安全变更立即让待发候选失效。"""
@@ -246,7 +247,7 @@ class ControlEngine:
                 return EngineSendDecision(slot.index, generation, None)
             p = self._cycle.latest_candidate("p", now=now_utc)
             q = self._cycle.latest_candidate("q", now=now_utc)
-            joint = reconcile_joint(
+            joint = self._output_pipeline.process(
                 p_candidate=p, q_candidate=q,
                 states=states, inputs=self._inputs,
                 config_hash=config_hash,
