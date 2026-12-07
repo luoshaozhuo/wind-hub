@@ -9,6 +9,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 from enum import Enum
+from typing import cast
 
 from energy_manager.domain.services.power_allocation import AllocationUnit
 
@@ -157,9 +158,9 @@ def optimize_power(
             assert eta is not None
             if any(unit.rated is None or unit.rated <= 0 for unit in units):
                 raise OptimizationError("balanced loading requires verified positive ratings")
-            centers = [eta * float(unit.rated) for unit in units]
+            centers = [eta * cast(float, unit.rated) for unit in units]
             quadratic = [
-                w / (float(unit.rated) ** 2)
+                w / (cast(float, unit.rated) ** 2)
                 for w, unit in zip(weights, units, strict=True)
             ]
         values, iterations = _weighted_quadratic(
