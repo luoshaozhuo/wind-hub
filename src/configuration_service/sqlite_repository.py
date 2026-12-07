@@ -12,8 +12,9 @@ from pathlib import Path
 
 from google.protobuf.internal.containers import RepeatedCompositeFieldContainer
 
-from contracts import configuration_pb2 as pb
+from configuration_service.energy_runtime import assemble_energy_manager
 from configuration_service.view_snapshot import global_config_hash
+from contracts import configuration_pb2 as pb
 
 _SERVICE_TABLES = {
     pb.SERVICE_COLLECTOR: ("serv_collector", "collector"),
@@ -22,6 +23,7 @@ _SERVICE_TABLES = {
     pb.SERVICE_COMMANDER: ("serv_commander", "commander"),
     pb.SERVICE_GATEWAY: ("serv_gateway", "gateway"),
     pb.SERVICE_DATA_GENERATOR: ("serv_data_generator", "data_generator"),
+    pb.SERVICE_ENERGY_MANAGER: ("serv_energy_manager", "energy_manager"),
 }
 _TASK_TABLES = {
     pb.SERVICE_COLLECTOR: ("task_collector", "collector_id"),
@@ -260,6 +262,10 @@ def _assemble(
     table, branch = _SERVICE_TABLES[service_type]
     service = _one(db, f'SELECT * FROM "{table}_view" WHERE id=?', service_id)
     response = pb.ServiceRuntimeConfigResponse(service_type=service_type, service_id=service_id)
+    if service_type == pb.SERVICE_ENERGY_MANAGER:
+        response.energy_manager.CopyFrom(assemble_energy_manager(db, service_id))
+        response.config_hash = global_config_hash(db)
+        return response
     config = getattr(response, branch)
     _base(config.service, service)
     _parameters(config.service_parameters, table, service)
