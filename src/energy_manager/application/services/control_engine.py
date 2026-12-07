@@ -38,6 +38,7 @@ from energy_manager.domain.services.allocation_planner import (
 from energy_manager.domain.services.device_state import (
     DeviceDefinition,
     DeviceStateUpdater,
+    Interval,
     Sample,
 )
 
@@ -92,6 +93,7 @@ class ControlEngine:
         self._settings = settings
         self._inputs = inputs
         self._updater = DeviceStateUpdater()
+        self._pending: dict[str, tuple[Interval | None, Interval | None]] = {}
         self._cycle = CycleCoordinator(
             inputs=inputs, calculator=calculator,
             active_config=settings.active_config,
@@ -108,6 +110,22 @@ class ControlEngine:
                 self._cycle.invalidate_candidates()
             return changed
 
+    def set_pending(
+        self,
+        device_id: str,
+        *,
+        p: Interval | None,
+        q: Interval | None,
+    ) -> None:
+        """接收 Commander 在途指令及响应不确定性的可信运行区间。"""
+        with self._lock:
+            if device_id not in {item.device_id for item in self._settings.devices}:
+                raise EngineError("unknown pending-command device")
+            previous = self._pending.get(device_id)
+            if previous != (p, q):
+                self._pending[device_id] = (p, q)
+                self._cycle.invalidate_candidates()
+
     def tick_state(self, *, now_monotonic: float, now_utc: float, busy: bool = False) -> int | None:
         """按固定状态槽一次发布全部设备状态；逐设备异常保留诊断。"""
         with self._lock:
@@ -117,7 +135,12 @@ class ControlEngine:
             if not math.isfinite(now_utc):
                 raise EngineError("invalid UTC state time")
             records = tuple(
-                self._updater.build(definition, now=now_utc)
+                self._updater.build(
+                    definition,
+                    now=now_utc,
+                    pending_p=self._pending.get(definition.device_id, (None, None))[0],
+                    pending_q=self._pending.get(definition.device_id, (None, None))[1],
+                )
                 for definition in self._settings.devices
             )
             return self._cycle.publish_states(
@@ -228,6 +251,8 @@ class ControlEngine:
         monotonic_anchor: float,
         calculator: ControlCalculator | None = None,
         control_settings_changed: bool = False,
+        timing_changed: bool = False,
+        device_inputs_changed: bool = False,
     ) -> None:
         """由已验证安全周期边界调用，原子替换内部运行策略。"""
         ids = [device.device_id for device in settings.devices]
@@ -243,10 +268,14 @@ class ControlEngine:
                 controls_changed=control_settings_changed,
             )
             self._settings = settings
-            self._slots.reconfigure(
-                anchor=monotonic_anchor,
-                schedule=settings.schedule,
-            )
+            if device_inputs_changed:
+                self._updater = DeviceStateUpdater()
+                self._pending.clear()
+            if timing_changed:
+                self._slots.reconfigure(
+                    anchor=monotonic_anchor,
+                    schedule=settings.schedule,
+                )
 
     def next_due(self, *, now_monotonic: float) -> float:
         return self._slots.next_due(now=now_monotonic)
