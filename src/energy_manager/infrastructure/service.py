@@ -102,13 +102,15 @@ class EnergyService:
                     await self._runner.apply_global_hash(candidate.source.config_hash)
                 else:
                     await self._runner.replace_generation(candidate)
-            self.inputs.replace_authorizations(
-                candidate.authorizations, service_allowed=candidate.dto.enabled
-            )
-            self._targets.replace(
-                candidate.target_routes(),
-                frozenset(item.device_id for item in candidate.device_config.definitions),
-            )
+            if self._runner is None and candidate.dto != self._prepared.dto:
+                self.inputs.clear_targets()
+                self.inputs.replace_authorizations(
+                    candidate.authorizations, service_allowed=candidate.dto.enabled
+                )
+                self._targets.replace(
+                    candidate.target_routes(),
+                    frozenset(item.device_id for item in candidate.device_config.definitions),
+                )
             self._prepared = candidate
             async with self._read_lock:
                 self._readings.clear()
@@ -241,6 +243,7 @@ class EnergyService:
             farm_units=prepared.farm_units(),
             device_units=prepared.device_units(),
             internal_modes=prepared.internal_modes(),
+            targets=self._targets,
         )
         await self.activate_runner(runner)
         async with self._read_lock:

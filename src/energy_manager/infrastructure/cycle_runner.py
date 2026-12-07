@@ -19,6 +19,7 @@ from contracts import commander_pb2 as cmd
 from contracts import energy_manager_pb2 as em
 from energy_manager.application.services.control_engine import ControlEngine, EngineSettings
 from energy_manager.application.use_cases.control_cycle import ControlCycleUseCase, ChannelCycle
+from energy_manager.application.use_cases.control_targets import ControlTargetsUseCase
 from energy_manager.application.use_cases.command_dispatch import DispatchReceipt
 from energy_manager.application.dto.control_input import (
     ControlInput,
@@ -61,12 +62,14 @@ class EnergyCycleRunner:
         farm_units: Mapping[str, str] | None = None,
         internal_modes: tuple[InternalModeOptions, ...] = (),
         device_units: Mapping[tuple[str, str], str] | None = None,
+        targets: ControlTargetsUseCase,
     ) -> None:
         if not farm_id:
             raise RunnerError("farm ID is required")
         self._cycle = ControlCycleUseCase(
             engine=engine, inputs=inputs, mode_signals=mode_signals,
             commander=commander, commands=commands, internal_modes=internal_modes,
+            targets=targets,
         )
         self._watch = watch
         self._commands = commands
@@ -99,6 +102,12 @@ class EnergyCycleRunner:
                 mode_signals=prepared.new_signals(),
                 internal_modes=prepared.internal_modes(),
                 commands=prepared.device_config.commands,
+                authorizations=prepared.authorizations,
+                service_allowed=prepared.dto.enabled,
+                routes=prepared.target_routes(),
+                device_ids=frozenset(
+                    item.device_id for item in prepared.device_config.definitions
+                ),
             )
             self._commands = prepared.device_config.commands
             self._farm_units = prepared.farm_units()

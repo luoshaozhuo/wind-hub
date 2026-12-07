@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from typing import Generic, TypeVar
 
 from energy_manager.application.dto.commander import CommandBinding, TrackedRequest
-from energy_manager.application.dto.control_input import Mode, SelectedInput
+from energy_manager.application.dto.control_input import Mode, ModeAuthorization, SelectedInput
 from energy_manager.application.ports.commander import CommanderPort
 from energy_manager.application.services.control_cycle import (
     AllocationCandidate,
@@ -25,6 +25,7 @@ from energy_manager.application.use_cases.command_dispatch import (
     DispatchReceipt,
 )
 from energy_manager.application.use_cases.control_input import ControlInputManager
+from energy_manager.application.use_cases.control_targets import ControlTargetsUseCase, TargetRoute
 from energy_manager.application.use_cases.internal_targets import (
     InternalModeOptions,
     InternalTargetUseCase,
@@ -64,9 +65,11 @@ class ControlCycleUseCase(Generic[ResultT]):
         mode_signals: ModeSignalBank, commander: CommanderPort[ResultT],
         commands: tuple[CommandBinding, ...],
         internal_modes: tuple[InternalModeOptions, ...],
+        targets: ControlTargetsUseCase,
     ) -> None:
         self._engine = engine
         self._inputs = inputs
+        self._targets = targets
         self._signals = mode_signals
         self._internal = InternalTargetUseCase(internal_modes, inputs, mode_signals)
         self._dispatcher = CommandDispatchUseCase(engine, commander, commands)
@@ -86,6 +89,10 @@ class ControlCycleUseCase(Generic[ResultT]):
         monotonic_anchor: float, mode_signals: ModeSignalBank,
         internal_modes: tuple[InternalModeOptions, ...],
         commands: tuple[CommandBinding, ...],
+        authorizations: tuple[ModeAuthorization, ...],
+        service_allowed: bool,
+        routes: tuple[TargetRoute, ...],
+        device_ids: frozenset[str],
     ) -> None:
         if self._dispatcher.unresolved:
             raise RuntimeError("unresolved Commander requests block configuration replacement")
@@ -95,6 +102,14 @@ class ControlCycleUseCase(Generic[ResultT]):
             timing_changed=True, device_inputs_changed=True,
         )
         self._dispatcher.replace_bindings(commands)
+        # The new generation must not inherit targets interpreted under the
+        # old target kind, source or controller. Do this before releasing the
+        # runner's serialized cycle boundary.
+        self._inputs.clear_targets()
+        self._inputs.replace_authorizations(
+            authorizations, service_allowed=service_allowed
+        )
+        self._targets.replace(routes, device_ids)
         self._signals = mode_signals
         self._internal = InternalTargetUseCase(internal_modes, self._inputs, mode_signals)
         self._measurements.clear()
