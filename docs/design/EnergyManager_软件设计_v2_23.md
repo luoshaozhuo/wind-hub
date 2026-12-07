@@ -4598,6 +4598,44 @@ planner = AllocationPlanner(registry, mandatory_validator)
 result = planner.plan(problem, algorithm_id)
 ```
 
+新增策略最小示例：以下“上调余量比例”仅演示新增算法如何作为独立实例；它要求有效上下限、当前基准及目标属于同一通道和单位，若目标低于基准总和则显式拒绝，复杂边界仍由统一 Planner/Validator 处理。
+
+~~~python
+class UpwardHeadroomAlgorithm:
+    def solve(self, problem: AllocationProblem) -> AllocationResult:
+        import math
+
+        base = sum(unit.baseline for unit in problem.units)
+        remaining = problem.target - base
+        if remaining < -problem.tolerance:
+            raise ValueError("strategy supports upward allocation only")
+        capacity = sum(
+            unit.maximum - unit.baseline for unit in problem.units
+        )
+        if not math.isfinite(capacity) or capacity < 0:
+            raise ValueError("invalid allocation capacity")
+        used = min(max(remaining, 0.0), capacity)
+        values = {
+            unit.device_id: (
+                unit.baseline
+                + (used * (unit.maximum - unit.baseline) / capacity
+                   if capacity > 0 else 0.0)
+            )
+            for unit in problem.units
+        }
+        return AllocationResult(
+            values=values,
+            residual=problem.target - sum(values.values()),
+            status="FEASIBLE",
+            optimal=False,
+        )
+
+
+registry["upward_headroom"] = UpwardHeadroomAlgorithm()
+~~~
+
+此策略原型只负责产生候选；统一校核、超量剩余、快照版本与 P/Q 约束由 Planner 负责；在正式配置 Enum/DTO 和测试未完成前不得在生产装配中启用该 ID。
+
 新的算法仅实现 AllocationAlgorithm，在受控配置契约允许后添加一项 registry，并覆盖算法及 Planner 完整验收，不需改变 Planner。Objective/Solver 的分离原型：
 
 ```python
