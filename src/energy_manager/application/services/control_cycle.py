@@ -289,8 +289,14 @@ class CycleCoordinator:
             self._latest_candidates.clear()
             return self._revision
 
-    def replace_config(self, config: ActiveConfig) -> None:
-        """只由已完成 Configuration 安全应用的上层事务调用。"""
+    def replace_config(
+        self,
+        config: ActiveConfig,
+        *,
+        calculator: ControlCalculator | None = None,
+        controls_changed: bool = False,
+    ) -> None:
+        """配置安全应用后原子替换代际；无关全局 Hash 变化不重置积分。"""
         with self._lock:
             if config.config_hash == self._config.config_hash:
                 return
@@ -299,7 +305,10 @@ class CycleCoordinator:
             self._revision += 1
             self._last_calculation.clear()
             self._latest_candidates.clear()
-            self._calculator.reset()
+            if calculator is not None:
+                self._calculator = calculator
+            elif controls_changed:
+                self._calculator.reset()
 
     def capture(
         self, channel: str, slot: SlotClaim, *, now: float
