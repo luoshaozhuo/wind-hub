@@ -25,6 +25,8 @@ class OptimizationObjective(Protocol):
     def build(self, problem: AllocationProblem) -> OptimizationModel:
         """验证目标参数并建立模型。"""
         ...
+
+
 @dataclass(frozen=True, slots=True)
 class ConfiguredObjective:
     """正式设计中三个已支持的 LP/QP 目标。"""
