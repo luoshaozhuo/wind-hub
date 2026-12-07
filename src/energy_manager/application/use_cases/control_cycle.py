@@ -1,0 +1,209 @@
+"""Single-cycle EnergyManager business orchestration.
+
+The Application orders state, event, target, allocation, dispatch and query
+operations. The external runner only schedules cycles and serializes observations.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from typing import Generic, TypeVar
+
+from energy_manager.application.dto.commander import CommandBinding, TrackedRequest
+from energy_manager.application.dto.control_input import Mode, SelectedInput
+from energy_manager.application.ports.commander import CommanderPort
+from energy_manager.application.services.control_cycle import (
+    AllocationCandidate,
+    Calculation,
+    ControlCalculator,
+)
+from energy_manager.application.services.control_engine import ControlEngine, EngineSettings
+from energy_manager.application.services.mode_signals import ModeSignalBank
+from energy_manager.application.use_cases.command_dispatch import (
+    CommandDispatchUseCase,
+    DispatchReceipt,
+)
+from energy_manager.application.use_cases.control_input import ControlInputManager
+from energy_manager.application.use_cases.internal_targets import (
+    InternalModeOptions,
+    InternalTargetUseCase,
+)
+from energy_manager.domain.entities.device import DeviceState
+from energy_manager.domain.value_objects.device import Sample
+
+ResultT = TypeVar("ResultT")
+
+
+@dataclass(frozen=True, slots=True)
+class ChannelCycle:
+    channel: str
+    selected: SelectedInput
+    calculation: Calculation | None
+    allocation: AllocationCandidate | None
+    filtered_inputs: Mapping[str, Sample]
+    raw_inputs: Mapping[str, Sample]
+    states: tuple[DeviceState, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class ControlCycleResult(Generic[ResultT]):
+    publish_farm: bool
+    farm_samples: Mapping[str, Sample]
+    channels: tuple[ChannelCycle, ...]
+    dispatched: DispatchReceipt | None
+    queried: tuple[tuple[TrackedRequest, ResultT], ...]
+    errors: tuple[tuple[str, Exception], ...]
+
+
+class ControlCycleUseCase(Generic[ResultT]):
+    """Serialize control decisions without dependencies on Redis, gRPC or Proto."""
+
+    def __init__(
+        self, *, engine: ControlEngine, inputs: ControlInputManager,
+        mode_signals: ModeSignalBank, commander: CommanderPort[ResultT],
+        commands: tuple[CommandBinding, ...],
+        internal_modes: tuple[InternalModeOptions, ...],
+    ) -> None:
+        self._engine = engine
+        self._inputs = inputs
+        self._signals = mode_signals
+        self._internal = InternalTargetUseCase(internal_modes, inputs, mode_signals)
+        self._dispatcher = CommandDispatchUseCase(engine, commander, commands)
+        self._measurements: dict[str, Sample] = {}
+
+    def ingest(self, readings: Mapping[tuple[str, str], Sample]) -> None:
+        for (device_id, role), sample in readings.items():
+            if device_id:
+                self._engine.ingest(device_id, role, sample)
+            else:
+                previous = self._measurements.get(role)
+                if previous is None or sample.source_timestamp > previous.source_timestamp:
+                    self._measurements[role] = sample
+
+    def apply_runtime(
+        self, *, settings: EngineSettings, calculator: ControlCalculator,
+        monotonic_anchor: float, mode_signals: ModeSignalBank,
+        internal_modes: tuple[InternalModeOptions, ...],
+        commands: tuple[CommandBinding, ...],
+    ) -> None:
+        if self._dispatcher.unresolved:
+            raise RuntimeError("unresolved Commander requests block configuration replacement")
+        self._engine.apply_runtime(
+            settings, monotonic_anchor=monotonic_anchor,
+            calculator=calculator, control_settings_changed=True,
+            timing_changed=True, device_inputs_changed=True,
+        )
+        self._dispatcher.replace_bindings(commands)
+        self._signals = mode_signals
+        self._internal = InternalTargetUseCase(internal_modes, self._inputs, mode_signals)
+        self._measurements.clear()
+
+    def apply_global_hash(self, new_hash: str, *, applied_at: float) -> None:
+        self._engine.apply_global_hash(new_hash, applied_at=applied_at)
+
+    async def verify(self) -> None:
+        await self._dispatcher.verify()
+
+    def next_due(self, now_monotonic: float) -> float:
+        return self._engine.next_due(now_monotonic=now_monotonic)
+
+    def metrics(self) -> dict[str, float]:
+        return {
+            "runner_missed_slots": float(sum(self._engine.missed_slots().values())),
+            "runner_submitted_candidates": float(self._dispatcher.submitted_count),
+        }
+
+    def config_hash(self) -> str:
+        return self._engine.config_hash()
+
+    def _farm_feedback(
+        self, mode: Mode, *, now: float
+    ) -> tuple[Mapping[str, float], Mapping[str, Sample]]:
+        snapshot = self._signals.prepare(mode, self._measurements, now=now)
+        values = snapshot.values_at(now)
+        for role in ("p_meas", "q_0"):
+            sample = self._measurements.get(role)
+            if (
+                sample is not None and sample.valid_at(now)
+                and type(sample.value) in (int, float)
+            ):
+                values[role] = float(sample.value)
+        if mode is Mode.PVR and self._internal.q_baseline is not None:
+            values["q_0"] = self._internal.q_baseline
+        return values, dict(snapshot.signals)
+
+    def _run_channel(self, channel: str, now_utc: float, now_mono: float) -> ChannelCycle | None:
+        selected = self._inputs.selected(channel, now=now_utc)
+        if selected is None:
+            # Preserve invalidation on expired/withdrawn target.
+            self._engine.tick_target(
+                channel, now_monotonic=now_mono, now_utc=now_utc,
+                sampled_at_s=now_utc, measured={},
+            )
+            return None
+        feedback, filtered = self._farm_feedback(selected.mode, now=now_utc)
+        calculation = self._engine.tick_target(
+            channel, now_monotonic=now_mono, now_utc=now_utc,
+            sampled_at_s=max(
+                (sample.source_timestamp for sample in self._measurements.values()
+                 if sample.valid_at(now_utc)), default=now_utc,
+            ),
+            measured=feedback,
+        )
+        allocation = self._engine.tick_allocation(
+            channel, now_monotonic=now_mono, now_utc=now_utc,
+        )
+        if calculation is None and allocation is None:
+            return None
+        return ChannelCycle(
+            channel=channel,
+            selected=selected,
+            calculation=calculation,
+            allocation=allocation,
+            filtered_inputs=filtered,
+            raw_inputs=dict(self._measurements),
+            states=self._engine.current_states(),
+        )
+
+    async def execute(self, *, now_utc: float, now_monotonic: float) -> ControlCycleResult[ResultT]:
+        errors: list[tuple[str, Exception]] = []
+        channels: list[ChannelCycle] = []
+        publish_farm = False
+        dispatched: DispatchReceipt | None = None
+        queried: tuple[tuple[TrackedRequest, ResultT], ...] = ()
+        try:
+            publish_farm = self._engine.tick_state(
+                now_monotonic=now_monotonic, now_utc=now_utc
+            ) is not None
+        except Exception as exc:
+            errors.append(("state", exc))
+        try:
+            self._internal.update(self._measurements, now=now_utc)
+        except Exception as exc:
+            errors.append(("internal_input", exc))
+        for channel in ("p", "q"):
+            try:
+                output = self._run_channel(channel, now_utc, now_monotonic)
+                if output is not None:
+                    channels.append(output)
+            except Exception as exc:
+                errors.append((channel, exc))
+        try:
+            dispatched = await self._dispatcher.submit_due(
+                now_utc=now_utc, now_monotonic=now_monotonic
+            )
+        except Exception as exc:
+            errors.append(("send", exc))
+        try:
+            queried = await self._dispatcher.query_due(now_monotonic=now_monotonic)
+        except Exception as exc:
+            errors.append(("query", exc))
+        return ControlCycleResult(
+            publish_farm=publish_farm,
+            farm_samples=dict(self._measurements),
+            channels=tuple(channels),
+            dispatched=dispatched,
+            queried=queried,
+            errors=tuple(errors),
+        )

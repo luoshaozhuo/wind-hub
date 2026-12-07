@@ -40,6 +40,13 @@ class CommandDispatchUseCase(Generic[ResultT]):
         self._submitted: dict[tuple[str, str | None, str | None], float] = {}
 
     @property
+    def unresolved(self) -> frozenset[str]:
+        return self._commander.unresolved
+
+    async def verify(self) -> None:
+        await self._commander.verify(self._bindings)
+
+    @property
     def submitted_count(self) -> int:
         return len(self._submitted)
 
