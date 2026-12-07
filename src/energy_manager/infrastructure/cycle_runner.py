@@ -232,13 +232,42 @@ class EnergyCycleRunner:
                     request_id=tracked.request_id,
                     progress=(
                         em.COMMAND_PROGRESS_APPLIED
-                        if tracked.io_settled and all(
-                            item.outcome == "APPLIED" for item in result.commands
+                        if tracked.io_settled and result.commands and all(
+                            item.state == "SUCCEEDED"
+                            and item.outcome == "CONFIRMED_SUCCESS"
+                            for item in result.commands
                         )
                         else em.COMMAND_PROGRESS_FAILED
-                        if tracked.io_settled else em.COMMAND_PROGRESS_UNKNOWN
+                        if tracked.io_settled and result.commands and all(
+                            item.state == "FAILED"
+                            and item.outcome == "CONFIRMED_FAILURE"
+                            for item in result.commands
+                        )
+                        else em.COMMAND_PROGRESS_UNKNOWN
                     ),
                 )
+                for item in result.commands:
+                    child = update.items.add(
+                        command_id=item.command_id,
+                        device_id=item.device_id,
+                        io_settled=item.io_settled,
+                        outcome=item.outcome,
+                        error_code=item.error_code,
+                        message=item.message,
+                        progress=(
+                            em.COMMAND_PROGRESS_APPLIED
+                            if item.io_settled and item.state == "SUCCEEDED"
+                            and item.outcome == "CONFIRMED_SUCCESS"
+                            else em.COMMAND_PROGRESS_FAILED
+                            if item.io_settled and item.state == "FAILED"
+                            and item.outcome == "CONFIRMED_FAILURE"
+                            else em.COMMAND_PROGRESS_PENDING
+                            if item.state in {"ACCEPTED", "CONNECTING", "EXECUTING"}
+                            else em.COMMAND_PROGRESS_UNKNOWN
+                        ),
+                    )
+                    if item.HasField("updated_at"):
+                        child.observed_at.CopyFrom(item.updated_at)
                 update.observed_at.FromDatetime(datetime.now(UTC))
                 await self._watch.publish(
                     "energy_manager.control_execution", update,
