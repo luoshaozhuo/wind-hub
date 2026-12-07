@@ -39,6 +39,7 @@ class AllocationSettings:
     eta: float | None = None
     iteration_limit: int = 128
     redistribute_enabled: bool = False
+    adjustment_window_s: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -119,6 +120,24 @@ def plan_channel(
         if actual is None:
             raise PlanningError(f"{ident}: untrusted nonparticipant contribution")
         limits = _bounds(state, channel)
+        if limits is not None:
+            rate = (
+                state.definition.r_p_rated if channel == "p"
+                else state.definition.r_q_rated
+            )
+            if rate is not None:
+                window = settings.adjustment_window_s
+                if window is None or not math.isfinite(window) or window <= 0:
+                    raise PlanningError(f"{ident}: missing dynamic ramp window")
+                limit = rate * window
+                if not math.isfinite(limit):
+                    raise PlanningError(f"{ident}: ramp bound numerical overflow")
+                try:
+                    limits = limits.intersect(
+                        Interval(actual - limit, actual + limit)
+                    )
+                except ValueError as exc:
+                    raise PlanningError(f"{ident}: incompatible ramp and physical bounds") from exc
         authorized = state.controllable(channel, now)
         special = overrides.get((ident, channel))
         if special is not None and (special.device_id != ident or special.channel != channel):
