@@ -34,6 +34,7 @@ class AllocationSettings:
     strategy: AllocationStrategy | Objective
     tolerance: float
     weight_basis: WeightBasis = WeightBasis.EQUAL
+    mixed_weights: Mapping[WeightBasis, float] | None = None
     optimizer_weights: Mapping[str, float] | None = None
     eta: float | None = None
     iteration_limit: int = 128
@@ -196,6 +197,8 @@ def plan_channel(
                 strategy=settings.strategy,
                 weight_basis=settings.weight_basis,
                 tolerance=settings.tolerance,
+                redistribute_enabled=settings.redistribute_enabled,
+                mixed_weights=settings.mixed_weights,
             )
             setpoints = result_basic.setpoints
             feasible, unmet = result_basic.feasible, result_basic.unmet
