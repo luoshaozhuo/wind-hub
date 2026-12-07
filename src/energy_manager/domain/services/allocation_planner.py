@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import time
 from dataclasses import dataclass
 from typing import Mapping
 
@@ -40,6 +41,7 @@ class AllocationSettings:
     iteration_limit: int = 128
     redistribute_enabled: bool = False
     adjustment_window_s: float | None = None
+    time_budget_s: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -215,6 +217,13 @@ def plan_channel(
         result_items[ident] = PlannedDevice(ident, channel, False, proposed, expected, reason)
 
     if isinstance(settings.strategy, Objective):
+        if (
+            settings.time_budget_s is None
+            or not math.isfinite(settings.time_budget_s)
+            or settings.time_budget_s <= 0
+        ):
+            raise PlanningError("optimizer requires a finite time budget")
+        started = time.monotonic()
         weights = settings.optimizer_weights or {}
         if any(ident not in weights for ident in (u.device_id for u in participants)):
             raise PlanningError("missing optimizer weight")
@@ -229,6 +238,8 @@ def plan_channel(
                 tolerance=settings.tolerance,
                 iteration_limit=settings.iteration_limit,
             )
+            if time.monotonic() - started > settings.time_budget_s:
+                raise PlanningError("optimizer exceeded configured time budget")
             setpoints = result.values
             feasible, unmet = result.feasible, result.residual
             diagnostics = (result.limitation,) if result.limitation else ()
