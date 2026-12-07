@@ -1,0 +1,256 @@
+"""EnergyManager process-owned configuration, controls, dependencies and observations."""
+
+from __future__ import annotations
+
+import asyncio
+import math
+import time
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Any
+
+import grpc
+
+from contracts import commander_pb2 as commander
+from contracts import common_pb2 as common
+from contracts import energy_manager_config_pb2 as config
+from contracts import energy_manager_pb2 as energy
+from core.application.runtime_reload import (
+    EffectiveConfiguration, RestartRequiredError, RuntimeReloadManager,
+)
+from core.infrastructure.runtime_config import (
+    CurrentRuntimeConfig, RuntimeBootstrap, get_runtime_config,
+)
+from energy_manager.application.services.control_input import (
+    ControlInput, ControlInputManager, Mode, Source,
+)
+from energy_manager.infrastructure.commander_client import CommanderClient
+from energy_manager.infrastructure.redis_state import RedisPoint, RedisStateReader
+from energy_manager.infrastructure.runtime_config import (
+    PreparedRuntime, RuntimeConfigError, prepare_runtime,
+)
+from energy_manager.infrastructure.watch_hub import WatchHub
+
+
+@dataclass(frozen=True, slots=True)
+class RuntimeEvent:
+    code: str
+    detail: str
+    observed_at: datetime
+
+
+class EnergyService:
+    """Own active runtime, streaming state, explicit Reload and all outbound clients."""
+
+    def __init__(self, bootstrap: RuntimeBootstrap, first: CurrentRuntimeConfig) -> None:
+        self.bootstrap = bootstrap
+        prepared = prepare_runtime(first)
+        self._prepared = prepared
+        self.inputs: ControlInputManager = prepared.new_inputs()
+        self._loaded_at = datetime.now(UTC)
+        self._events: list[RuntimeEvent] = []
+        self._event_limit = 512
+        self._started = False
+        self._stopping = False
+        self._redis_ok = False
+        self._commander_ok = False
+        self._last_error = ""
+        self._commander: CommanderClient | None = None
+        self._redis: RedisStateReader | None = None
+        self._poll_task: asyncio.Task[None] | None = None
+        self._readings: dict[tuple[str, str], Any] = {}
+        self._read_lock = asyncio.Lock()
+        self._watch: WatchHub | None = None
+
+        async def fetch() -> CurrentRuntimeConfig:
+            return await get_runtime_config(
+                bootstrap, config_pb_service_type(),
+                timeout=self._prepared.dto.service.t_config_rpc_s,
+            )
+
+        async def prepare(candidate: CurrentRuntimeConfig) -> PreparedRuntime:
+            replacement = prepare_runtime(candidate)
+            old = self._prepared.dto.service
+            new = replacement.dto.service
+            if (
+                (old.bind_host, old.port, old.redis_endpoint, old.commander_endpoint)
+                != (new.bind_host, new.port, new.redis_endpoint, new.commander_endpoint)
+            ):
+                raise RestartRequiredError("EnergyManager endpoint/resource changes require restart")
+            if replacement.dto.device_bindings != self._prepared.dto.device_bindings:
+                raise RestartRequiredError("device/command mapping requires safe restart")
+            return replacement
+
+        async def activate(candidate: PreparedRuntime) -> None:
+            self.inputs.replace_authorizations(
+                candidate.authorizations, service_allowed=candidate.dto.enabled
+            )
+            self._prepared = candidate
+            self.record("CONFIG_APPLIED", candidate.source.config_hash)
+
+        async def discard(_: PreparedRuntime) -> None:
+            return None
+
+        async def close_old(_: PreparedRuntime) -> None:
+            return None
+
+        self.manager: RuntimeReloadManager[PreparedRuntime] = RuntimeReloadManager(
+            EffectiveConfiguration(source=first, resource=prepared, loaded_at=self._loaded_at),
+            fetch=fetch,
+            prepare=prepare,
+            activate=activate,
+            discard=discard,
+            close_old=close_old,
+        )
+
+    @property
+    def prepared(self) -> PreparedRuntime:
+        return self._prepared
+
+    @property
+    def watch(self) -> WatchHub:
+        if self._watch is None:
+            raise RuntimeError("Watch hub not initialized")
+        return self._watch
+
+    @property
+    def config_hash(self) -> str:
+        return self.manager.current.source.config_hash
+
+    @property
+    def state(self) -> int:
+        if self._stopping:
+            return common.RUNTIME_STOPPING
+        if not self._started:
+            return common.RUNTIME_STARTING
+        if not self._prepared.dto.enabled:
+            return common.RUNTIME_DISABLED
+        if not self._redis_ok or not self._commander_ok:
+            return common.RUNTIME_DEGRADED
+        return common.RUNTIME_READY
+
+    @property
+    def health(self) -> tuple[tuple[str, bool], ...]:
+        return (("redis", self._redis_ok), ("commander", self._commander_ok),
+                ("configuration", self._started))
+
+    def record(self, code: str, detail: str) -> None:
+        self._events.append(RuntimeEvent(code, detail, datetime.now(UTC)))
+        if len(self._events) > self._event_limit:
+            del self._events[: len(self._events) - self._event_limit]
+
+    def events(self) -> tuple[RuntimeEvent, ...]:
+        return tuple(self._events)
+
+    async def open(self, *, identity: str, commander_token: str) -> None:
+        dto = self._prepared.dto
+        self._watch = WatchHub(
+            runtime_instance_id=identity,
+            queue_size=dto.service.stream_buffer_size,
+            max_subscribers=dto.service.max_subscriptions,
+        )
+        self._redis = RedisStateReader(
+            dto.service.redis_endpoint, timeout_s=dto.service.t_rpc_s
+        )
+        self._commander = CommanderClient(
+            dto.service.commander_endpoint,
+            token=commander_token, timeout_s=dto.service.t_rpc_s,
+        )
+        await self._commander.open()
+        self._started = True
+        self._poll_task = asyncio.create_task(self._poll_loop(), name="energy-dependency-poll")
+
+    async def _poll_loop(self) -> None:
+        while not self._stopping:
+            try:
+                if self._commander is not None:
+                    await self._commander.poll_unresolved()
+                    self._commander_ok = True
+                await self.read_redis_once()
+            except (OSError, ValueError, grpc.RpcError, TimeoutError) as exc:
+                self._last_error = str(exc)
+                self.record("DEPENDENCY_UNAVAILABLE", str(exc))
+                self._commander_ok = False
+                self._redis_ok = False
+            await asyncio.sleep(max(0.2, self._prepared.dto.service.t_state_s))
+
+    async def read_redis_once(self) -> int:
+        dto = self._prepared.dto
+        points = tuple(
+            RedisPoint(
+                device_id=item.device_id, role=item.point_role,
+                redis_key=item.redis_key,
+                valid_for_s=item.valid_for_s,
+                unit=item.unit,
+            )
+            for item in dto.point_bindings
+            if item.scope == "DEVICE" and item.redis_key
+        )
+        if self._redis is None:
+            raise RuntimeError("Redis dependency not initialized")
+        samples = await self._redis.read(points)
+        async with self._read_lock:
+            self._readings.update(samples)
+        self._redis_ok = True
+        return len(samples)
+
+    def accept_control_target(
+        self, *, mode: Mode, target_kind: str, value: float,
+        now_utc: float, source_timestamp: float, expires_at: float,
+        event_id: str, action_active: bool,
+    ) -> None:
+        if self.state not in (common.RUNTIME_READY, common.RUNTIME_DISABLED):
+            raise RuntimeError("EnergyManager dependencies are unavailable")
+        self.inputs.accept(
+            ControlInput(
+                mode=mode, source=Source.GRPC,
+                target_kind=target_kind,
+                value=value, timestamp=source_timestamp,
+                expires_at=expires_at,
+                event_id=event_id, action_active=action_active,
+            ),
+            now=now_utc,
+        )
+        self.record("TARGET_ACCEPTED", f"{mode.value}:{event_id}")
+
+    def set_service_enabled(self, enabled: bool) -> bool:
+        if enabled and self.state != common.RUNTIME_READY:
+            raise RuntimeError("EnergyManager is not ready for control")
+        result = self.inputs.set_service_enabled(enabled)
+        self.record("SERVICE_CONTROL", f"enabled={result}")
+        return result
+
+    def set_mode_enabled(self, mode: Mode, enabled: bool) -> bool:
+        if enabled and self.state != common.RUNTIME_READY:
+            raise RuntimeError("EnergyManager is not ready for control")
+        result = self.inputs.set_mode_enabled(mode, enabled)
+        self.record("MODE_CONTROL", f"{mode.value}:enabled={result}")
+        return result
+
+    def set_device_enabled(self, device_id: str, channel: str, enabled: bool) -> bool:
+        if device_id not in {x.device_id for x in self._prepared.dto.device_bindings}:
+            raise KeyError("unknown configured device")
+        if enabled and self.state != common.RUNTIME_READY:
+            raise RuntimeError("EnergyManager is not ready for control")
+        result = self.inputs.set_device_enabled(device_id, channel, enabled)
+        self.record("DEVICE_CONTROL", f"{device_id}:{channel}:enabled={result}")
+        return result
+
+    async def close(self) -> None:
+        self._stopping = True
+        if self._poll_task is not None:
+            self._poll_task.cancel()
+            try:
+                await self._poll_task
+            except asyncio.CancelledError:
+                pass
+        if self._watch is not None:
+            await self._watch.close()
+        if self._commander is not None:
+            await self._commander.close()
+        self._started = False
+
+
+def config_pb_service_type() -> int:
+    from contracts import configuration_pb2 as config_rpc
+    return config_rpc.SERVICE_ENERGY_MANAGER
