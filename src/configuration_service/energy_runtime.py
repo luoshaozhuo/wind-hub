@@ -40,10 +40,142 @@ def _one(db: sqlite3.Connection, sql: str, *args: object) -> sqlite3.Row:
 
 
 def _decode(message: Message, payload: bytes, what: str) -> None:
+    if not isinstance(payload, bytes):
+        raise ValueError(f"EnergyManager {what} requires binary Protobuf")
     try:
         message.ParseFromString(payload)
     except DecodeError as exc:
         raise ValueError(f"invalid EnergyManager typed {what}") from exc
+    canonical = message.SerializeToString(deterministic=True)
+    no_unknown = type(message)()
+    no_unknown.CopyFrom(message)
+    no_unknown.DiscardUnknownFields()
+    if canonical != payload or no_unknown.SerializeToString(deterministic=True) != canonical:
+        raise ValueError(f"noncanonical or unknown EnergyManager {what} fields")
+
+
+def _finite(value: float, label: str, *, positive: bool = False) -> None:
+    if not math.isfinite(value) or (positive and value <= 0):
+        raise ValueError(f"invalid EnergyManager {label}")
+
+
+def _capability(binding: config_pb.EnergyDeviceBinding) -> None:
+    if not binding.HasField("capability"):
+        raise ValueError("device has no verified physical capability")
+    c = binding.capability
+    if c.kind not in (
+        config_pb.ENERGY_CAPABILITY_GUARANTEED_RECTANGLE,
+        config_pb.ENERGY_CAPABILITY_APPARENT_CIRCLE,
+    ):
+        raise ValueError("unsupported EnergyManager physical capability")
+    if c.policy not in (
+        config_pb.ENERGY_CAPABILITY_POLICY_GUARANTEED_RECTANGLE,
+        config_pb.ENERGY_CAPABILITY_POLICY_ACTIVE_PRIORITY,
+        config_pb.ENERGY_CAPABILITY_POLICY_REACTIVE_PRIORITY,
+        config_pb.ENERGY_CAPABILITY_POLICY_RESERVED_CAPACITY,
+    ):
+        raise ValueError("unsupported capability projection policy")
+    if c.kind == config_pb.ENERGY_CAPABILITY_GUARANTEED_RECTANGLE:
+        if c.policy != config_pb.ENERGY_CAPABILITY_POLICY_GUARANTEED_RECTANGLE:
+            raise ValueError("rectangle requires manufacturer guarantee policy")
+        if c.HasField("s_max_kva"):
+            raise ValueError("rectangular capability must not silently use circular limit")
+    elif not c.HasField("s_max_kva"):
+        raise ValueError("circular physical model requires verified apparent capacity")
+    for name in ("p_min_kw", "p_max_kw", "q_min_kvar", "q_max_kvar", "filter_p_s", "filter_q_s"):
+        _finite(getattr(c, name), name)
+    if c.p_min_kw > c.p_max_kw or c.q_min_kvar > c.q_max_kvar:
+        raise ValueError("inverted physical capability interval")
+    if c.filter_p_s < 0 or c.filter_q_s < 0:
+        raise ValueError("negative device filter time")
+    for name in ("s_max_kva", "p_rated_kw", "q_rated_kvar"):
+        if c.HasField(name):
+            _finite(getattr(c, name), name, positive=True)
+    for name in ("p_reserve_kw", "q_reserve_kvar", "ramp_p_kw_s", "ramp_q_kvar_s"):
+        if c.HasField(name):
+            _finite(getattr(c, name), name)
+            if getattr(c, name) < 0:
+                raise ValueError(f"negative {name}")
+    for name in ("p_fixed_kw", "q_fixed_kvar"):
+        if c.HasField(name):
+            _finite(getattr(c, name), name)
+    if c.kind == config_pb.ENERGY_CAPABILITY_APPARENT_CIRCLE:
+        if c.p_min_kw * c.p_min_kw > c.s_max_kva * c.s_max_kva and c.p_max_kw * c.p_max_kw > c.s_max_kva * c.s_max_kva:
+            raise ValueError("physical active interval outside apparent capacity")
+        if c.policy == config_pb.ENERGY_CAPABILITY_POLICY_RESERVED_CAPACITY:
+            if not c.HasField("p_reserve_kw") or not c.HasField("q_reserve_kvar"):
+                raise ValueError("reservation requires both P and Q")
+            if math.hypot(c.p_reserve_kw, c.q_reserve_kvar) > c.s_max_kva:
+                raise ValueError("physical reservation exceeds apparent capacity")
+
+
+def _power_model(binding: config_pb.EnergyDeviceBinding) -> None:
+    model = binding.power_model.WhichOneof("model") if binding.HasField("power_model") else None
+    dtype = binding.device_type.strip().upper()
+    if model == "wind":
+        if dtype not in {"WIND", "WIND_TURBINE"}:
+            raise ValueError("wind model assigned to nonwind device")
+        knots = binding.power_model.wind.knots
+        if len(knots) < 2:
+            raise ValueError("wind power curve has too few knots")
+        speed = -1.0
+        for knot in knots:
+            _finite(knot.wind_speed_m_s, "wind speed")
+            _finite(knot.power_kw, "wind power")
+            if knot.wind_speed_m_s <= speed or knot.power_kw < 0:
+                raise ValueError("wind knots must be increasing and nonnegative")
+            speed = knot.wind_speed_m_s
+    elif model == "photovoltaic":
+        if dtype not in {"PV", "PHOTOVOLTAIC"}:
+            raise ValueError("photovoltaic model assigned to non-PV device")
+        pv = binding.power_model.photovoltaic
+        for name in (
+            "p_reference_kw", "irradiance_reference_w_m2", "p_ac_limit_kw"
+        ):
+            _finite(getattr(pv, name), name, positive=True)
+        for name in (
+            "temperature_reference_c", "temperature_coefficient_per_c",
+            "temperature_min_c", "temperature_max_c"
+        ):
+            _finite(getattr(pv, name), name)
+        if not pv.temperature_min_c < pv.temperature_max_c or not (
+            pv.temperature_min_c <= pv.temperature_reference_c <= pv.temperature_max_c
+        ):
+            raise ValueError("invalid photovoltaic model temperature domain")
+    elif model is not None:
+        raise ValueError("unknown EnergyManager theoretical power model")
+
+
+def _command_options(binding: config_pb.EnergyDeviceBinding) -> None:
+    for channel, name in (("p", "command_p"), ("q", "command_q")):
+        configured = getattr(binding, name)
+        policy = getattr(binding, f"dispatch_policy_{channel}").lower()
+        if policy not in {"participate", "free", "fixed", "read_only"}:
+            raise ValueError("unknown EnergyManager dispatch policy")
+        writable = policy != "read_only"
+        if not writable and binding.HasField(name):
+            raise ValueError("read-only channel must not have write command options")
+        if writable and not binding.HasField(name):
+            raise ValueError("writable channel lacks command semantics")
+        if not writable:
+            continue
+        if configured.semantic not in (
+            config_pb.ENERGY_COMMAND_POWER_TRACKING,
+            config_pb.ENERGY_COMMAND_CURTAILMENT_UPPER_LIMIT,
+        ) or (channel == "q" and configured.semantic != config_pb.ENERGY_COMMAND_POWER_TRACKING):
+            raise ValueError("unsupported P/Q command semantics")
+        if configured.measurement_location not in (
+            config_pb.ENERGY_MEASUREMENT_DEVICE_TERMINAL,
+            config_pb.ENERGY_MEASUREMENT_PLANT_PCC,
+        ):
+            raise ValueError("unverified command measurement location")
+        if configured.HasField("measurement_scale") != configured.HasField("measurement_offset"):
+            raise ValueError("command measurement transformation incomplete")
+        if configured.HasField("measurement_scale"):
+            _finite(configured.measurement_scale, "measurement_scale")
+            _finite(configured.measurement_offset, "measurement_offset")
+            if configured.measurement_scale == 0:
+                raise ValueError("zero measurement transformation scale")
 
 
 def _mode_key(mode: int) -> str:
@@ -191,6 +323,18 @@ def assemble_energy_manager(
             or binding.model_id != device["model_id"]
         ):
             raise ValueError("EnergyManager device/model crosses the Service Farm")
+        model = _one(
+            db, "SELECT device_type FROM dev_model WHERE id=?", binding.model_id
+        )
+        authoritative_type = str(model["device_type"]).strip()
+        if not authoritative_type or (
+            binding.device_type and binding.device_type != authoritative_type
+        ):
+            raise ValueError("invalid EnergyManager model device type")
+        binding.device_type = authoritative_type
+        _capability(binding)
+        _power_model(binding)
+        _command_options(binding)
         devices[ident] = device
 
     bindings: set[tuple[str, str, str, str]] = set()
@@ -207,8 +351,14 @@ def assemble_energy_manager(
             point.scope != scope
             or point.device_id != ident
             or point.point_role != row["point_role"]
+            or _channel_key(point.channel) != row["channel"]
         ):
             raise ValueError("EnergyManager point identity differs from typed payload")
+        if point.commander_point_id:
+            if scope != "DEVICE" or point.channel not in (
+                energy_pb.CONTROL_CHANNEL_P, energy_pb.CONTROL_CHANNEL_Q
+            ) or not point.expected_commander_revision:
+                raise ValueError("invalid writable Commander mapping")
         if scope == "DEVICE" and ident not in devices:
             raise ValueError("EnergyManager point references an unbound device")
         if scope == "FARM" and ident:
@@ -236,4 +386,18 @@ def assemble_energy_manager(
                 ).fetchone()
                 if point_row is None:
                     raise ValueError("EnergyManager point not present in device PointTable")
+    for binding in result.device_bindings:
+        for channel, numeric in (
+            ("p", energy_pb.CONTROL_CHANNEL_P),
+            ("q", energy_pb.CONTROL_CHANNEL_Q),
+        ):
+            if getattr(binding, f"dispatch_policy_{channel}").lower() == "read_only":
+                continue
+            matches = [
+                p for p in result.point_bindings
+                if p.device_id == binding.device_id
+                and p.channel == numeric and p.commander_point_id
+            ]
+            if len(matches) != 1:
+                raise ValueError("every writable channel requires one Commander point")
     return result
