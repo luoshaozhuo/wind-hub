@@ -476,7 +476,7 @@ class EnergyCycleRunner:
             update = em.CommandExecutionUpdate(
                 request_id=receipt.request_id,
                 progress=em.COMMAND_PROGRESS_ACCEPTED if receipt.accepted
-                else em.COMMAND_PROGRESS_UNKNOWN,
+                else em.COMMAND_PROGRESS_FAILED,
                 dispatch_config_hash=decision.joint.config_hash,
             )
             update.observed_at.FromDatetime(datetime.now(UTC))
