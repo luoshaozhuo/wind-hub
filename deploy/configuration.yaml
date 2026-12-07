@@ -11,3 +11,5 @@ database:
 runtime:
   max_workers: 16
   max_concurrent_queries: 64
+  max_request_bytes: 67108864
+  page_size: 1000
