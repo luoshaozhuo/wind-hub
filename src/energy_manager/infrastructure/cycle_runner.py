@@ -285,7 +285,7 @@ class EnergyCycleRunner:
         )
 
     async def _send(self, now_utc: float, now_mono: float) -> None:
-        if self._send_lock.locked() or self._commander.unresolved:
+        if self._send_lock.locked() or self._commander.unresolved():
             return
         async with self._send_lock:
             decision = self._engine.tick_send(
