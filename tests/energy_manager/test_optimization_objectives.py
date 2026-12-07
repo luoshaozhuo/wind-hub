@@ -9,7 +9,7 @@ import math
 
 import pytest
 
-from energy_manager.domain.services.allocation.algorithms import (
+from energy_manager.domain.services.allocation import (
     AllocationProblem,
     ConfiguredObjective,
     ContinuousPowerSolver,
@@ -284,7 +284,7 @@ def test_solver_failure_and_timeout_never_pretend_optimum() -> None:
     """求解失败/超时必须显式拒绝候选（UR-02-E08、表 8-7）。"""
     from dataclasses import dataclass
 
-    from energy_manager.domain.services.allocation.algorithms import (
+    from energy_manager.domain.services.allocation import (
         OptimizationModel,
     )
     from energy_manager.domain.services.optimization import OptimizationResult
