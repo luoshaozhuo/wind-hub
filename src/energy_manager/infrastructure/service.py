@@ -81,6 +81,13 @@ class EnergyService:
 
         async def prepare(candidate: CurrentRuntimeConfig) -> PreparedRuntime:
             replacement = prepare_runtime(candidate)
+            if (
+                replacement.dto.service_id != self._prepared.dto.service_id
+                or replacement.dto.farm_id != self._prepared.dto.farm_id
+            ):
+                raise RestartRequiredError(
+                    "EnergyManager service/Farm identity change requires restart"
+                )
             old = self._prepared.dto.service
             new = replacement.dto.service
             if (
