@@ -193,16 +193,16 @@ def rehearse(source: Path, design: Path, output: Path | None) -> dict[str, objec
                             shutil.copyfileobj(incoming, outgoing)
                         outgoing.flush()
                         os.fsync(outgoing.fileno())
+                    with closing(
+                        sqlite3.connect(f"file:{output.resolve()}?mode=ro", uri=True)
+                    ) as published:
+                        _check(published)
+                        if _schema(published, "table") != required_tables:
+                            raise ValueError("published candidate has an incomplete Schema")
                 except Exception:
                     if created:
                         output.unlink(missing_ok=True)
                     raise
-                with closing(
-                    sqlite3.connect(f"file:{output.resolve()}?mode=ro", uri=True)
-                ) as published:
-                    _check(published)
-                    if _schema(published, "table") != required_tables:
-                        raise ValueError("published candidate has an incomplete Schema")
             if hashlib.sha256(source.read_bytes()).hexdigest() != source_sha256:
                 raise ValueError("source seed changed during migration rehearsal")
             return {
