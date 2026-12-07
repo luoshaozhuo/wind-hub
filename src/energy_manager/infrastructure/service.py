@@ -97,22 +97,26 @@ class EnergyService:
             return replacement
 
         async def activate(candidate: PreparedRuntime) -> None:
-            if self._runner is not None:
-                if candidate.dto == self._prepared.dto:
-                    await self._runner.apply_global_hash(candidate.source.config_hash)
-                else:
-                    await self._runner.replace_generation(candidate)
-            if self._runner is None and candidate.dto != self._prepared.dto:
-                self.inputs.clear_targets()
-                self.inputs.replace_authorizations(
-                    candidate.authorizations, service_allowed=candidate.dto.enabled
-                )
-                self._targets.replace(
-                    candidate.target_routes(),
-                    frozenset(item.device_id for item in candidate.device_config.definitions),
-                )
-            self._prepared = candidate
+            # The same lock fences Redis snapshot adoption and configuration
+            # replacement. No samples from the old DTO can reach the new engine.
             async with self._read_lock:
+                if self._runner is not None:
+                    if candidate.dto == self._prepared.dto:
+                        await self._runner.apply_global_hash(candidate.source.config_hash)
+                    else:
+                        await self._runner.replace_generation(candidate)
+                if self._runner is None and candidate.dto != self._prepared.dto:
+                    self.inputs.clear_targets()
+                    self.inputs.replace_authorizations(
+                        candidate.authorizations, service_allowed=candidate.dto.enabled
+                    )
+                    self._targets.replace(
+                        candidate.target_routes(),
+                        frozenset(
+                            item.device_id for item in candidate.device_config.definitions
+                        ),
+                    )
+                self._prepared = candidate
                 self._readings.clear()
             self.record("CONFIG_APPLIED", candidate.source.config_hash)
 
@@ -273,6 +277,7 @@ class EnergyService:
             if (not healthy or not self._prepared.dto.enabled) and self._runner is not None:
                 await self._runner.stop()
                 self._runner = None
+                self.inputs.clear_targets()
                 self.record("CONTROL_RUNNER_PAUSED", "control dependency unavailable")
             elif healthy and self._runner is None and self._prepared.dto.enabled:
                 try:
@@ -308,8 +313,8 @@ class EnergyService:
                 return 0
             self._targets.accept_redis(samples, now=now)
             self._readings.update(samples)
-        if self._runner is not None:
-            await self._runner.ingest(samples)
+            if self._runner is not None:
+                await self._runner.ingest(samples)
         self._redis_ok = True
         return len(samples)
 
