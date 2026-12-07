@@ -101,6 +101,22 @@ class WatchHub:
                 payload.ClearField("statistics")
                 payload.statistics.extend(kept)
         elif topic == "energy_manager.device_control":
+            if payload.WhichOneof("record") == "calculation":
+                if not selected.include_inputs:
+                    payload.calculation.ClearField("inputs")
+                if not selected.include_intermediate:
+                    payload.calculation.ClearField("intermediate_values")
+                if not selected.include_output:
+                    payload.calculation.ClearField("p_ctrl_kw")
+                    payload.calculation.ClearField("q_ctrl_kvar")
+            else:
+                if not selected.include_inputs:
+                    payload.allocation.ClearField("device_states")
+                if not selected.include_output:
+                    payload.allocation.ClearField("allocations")
+                    payload.allocation.ClearField("requested_total")
+                    payload.allocation.ClearField("allocated_total")
+                    payload.allocation.ClearField("unallocated_total")
             if selected.scope == energy.SUBSCRIPTION_SCOPE_DEVICE:
                 allowed = set(selected.device_ids)
                 if payload.WhichOneof("record") == "allocation":
