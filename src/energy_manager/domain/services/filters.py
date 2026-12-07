@@ -57,6 +57,10 @@ class FrequencyDerivative:
         self._filter = FirstOrderFilter(time_constant_s)
         self._last_frequency: FilterResult | None = None
 
+    @property
+    def state(self) -> FilterResult | None:
+        return self._filter.state
+
     def reset(self) -> None:
         self._last_frequency = None
         self._filter.reset()
