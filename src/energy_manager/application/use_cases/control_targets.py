@@ -162,25 +162,29 @@ class ControlTargetsUseCase:
             )
 
     def set_service_enabled(self, enabled: bool, *, ready: bool) -> bool:
-        if enabled and not ready:
-            raise RuntimeError("EnergyManager is not ready for control")
-        return self._inputs.set_service_enabled(enabled)
+        with self._lock:
+            if enabled and not ready:
+                raise RuntimeError("EnergyManager is not ready for control")
+            return self._inputs.set_service_enabled(enabled)
 
     def set_mode_enabled(self, mode: Mode, enabled: bool, *, ready: bool) -> bool:
-        if enabled and not ready:
-            raise RuntimeError("EnergyManager is not ready for control")
-        return self._inputs.set_mode_enabled(mode, enabled)
+        with self._lock:
+            if enabled and not ready:
+                raise RuntimeError("EnergyManager is not ready for control")
+            return self._inputs.set_mode_enabled(mode, enabled)
 
     def assert_device_binding(self, device_id: str, channel: str) -> None:
-        if channel not in {"p", "q"}:
-            raise InputError("invalid device control channel")
-        if device_id not in self._devices:
-            raise KeyError("unknown configured EnergyManager device")
+        with self._lock:
+            if channel not in {"p", "q"}:
+                raise InputError("invalid device control channel")
+            if device_id not in self._devices:
+                raise KeyError("unknown configured EnergyManager device")
 
     def set_device_enabled(
         self, device_id: str, channel: str, enabled: bool, *, ready: bool
     ) -> bool:
-        self.assert_device_binding(device_id, channel)
-        if enabled and not ready:
-            raise RuntimeError("EnergyManager is not ready for control")
-        return self._inputs.set_device_enabled(device_id, channel, enabled)
+        with self._lock:
+            self.assert_device_binding(device_id, channel)
+            if enabled and not ready:
+                raise RuntimeError("EnergyManager is not ready for control")
+            return self._inputs.set_device_enabled(device_id, channel, enabled)
