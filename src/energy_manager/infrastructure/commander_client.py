@@ -219,12 +219,23 @@ class CommanderClient:
         )
         if result.request_id != request_id:
             raise CommanderAdapterError("Commander result identity mismatch")
+        expected = {
+            "SUCCEEDED": "CONFIRMED_SUCCESS",
+            "FAILED": "CONFIRMED_FAILURE",
+            "UNKNOWN": "UNKNOWN",
+            "INTERRUPTED": "NOT_SENT",
+            "EXPIRED": "NOT_SENT",
+            "CANCELLED": "NOT_SENT",
+        }
         terminal = bool(result.commands) and all(
-            item.state in {"COMPLETED", "FAILED", "CANCELLED", "REJECTED"}
-            or item.outcome in {"APPLIED", "FAILED", "SUPERSEDED"}
+            item.state in expected and item.outcome == expected[item.state]
             for item in result.commands
         )
-        settled = result.io_settled and terminal
+        # Physical I/O settle is independent of command success. UNKNOWN is
+        # not released merely because a transport request returned.
+        settled = result.io_settled and terminal and all(
+            item.io_settled for item in result.commands
+        )
         current = TrackedRequest(
             request_id=request_id,
             cycle_ids=previous.cycle_ids,
