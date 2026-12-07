@@ -65,6 +65,10 @@ class EventBaselines:
         if current is not None and current.event_id == event_id:
             del self._active[mode]
 
+    def clear(self, mode: str) -> None:
+        """离开该动作模式时丢弃锁定事件基准。"""
+        self._active.pop(mode, None)
+
 
 def _finite(**values: float) -> None:
     if not all(math.isfinite(value) for value in values.values()):
