@@ -6,7 +6,7 @@ calling these helpers. Core does not register or own a gRPC server.
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 import grpc
@@ -82,7 +82,7 @@ def status_frame(
         topic="service.status",
         runtime_instance_id=runtime_instance_id,
         sequence=sequence,
-        emitted_at=_timestamp(datetime.now().astimezone()),
+        emitted_at=_timestamp(datetime.now(UTC)),
         config_hash=status.config_hash,
         data=payload,
     )
