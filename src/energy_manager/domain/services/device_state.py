@@ -420,11 +420,24 @@ class DeviceStateUpdater:
             and signals["local_state_rep"].value == "REMOTE"
         )
         local = signals.get("local_state_rep")
-        owner = (
-            "ENERGY_MANAGER" if remote else
-            "LOCAL" if local is not None and local.valid_at(now)
-            and local.value == "LOCAL" else "UNKNOWN"
+        locally_owned = (
+            local is not None and local.valid_at(now)
+            and local.value == "LOCAL"
         )
+
+        def owner_for(channel: str) -> str:
+            external = signals.get(
+                "p_external" if channel == "p" else "q_external"
+            )
+            if locally_owned:
+                return "LOCAL"
+            if external is not None and external.valid_at(now):
+                if external.value is True:
+                    return "EXTERNAL"
+                if external.value is False and remote:
+                    return "ENERGY_MANAGER"
+            return "UNKNOWN"
+
         return DeviceState(
             definition=definition,
             signals=MappingProxyType(signals),
@@ -432,8 +445,8 @@ class DeviceStateUpdater:
             state_timestamp=now,
             p_bounds=p_bounds,
             q_bounds=q_bounds,
-            owner_p=owner,
-            owner_q=owner,
+            owner_p=owner_for("p"),
+            owner_q=owner_for("q"),
             diagnostics=tuple(diagnostics),
             pending_p=pending_p,
             pending_q=pending_q,
