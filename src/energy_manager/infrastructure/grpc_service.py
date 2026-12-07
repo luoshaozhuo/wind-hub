@@ -64,6 +64,8 @@ class EnergyRpc(energy_manager_pb2_grpc.EnergyManagerServiceServicer):
 
     def __init__(self, runtime: EnergyService):
         self._runtime = runtime
+        self._request_lock = asyncio.Lock()
+        self._completed: dict[str, tuple[str, bytes, em.SetControlEnabledResponse | em.SetControlTargetResponse]] = {}
 
     async def SetControlEnabled(  # noqa: N802
         self, request: em.SetControlEnabledRequest,
@@ -71,6 +73,22 @@ class EnergyRpc(energy_manager_pb2_grpc.EnergyManagerServiceServicer):
     ) -> em.SetControlEnabledResponse:
         if not request.request_id or len(request.request_id.encode()) > 256:
             await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "request_id required")
+        async with self._request_lock:
+            fingerprint = request.SerializeToString(deterministic=True)
+            previous = self._completed.get(request.request_id)
+            if previous is not None:
+                if previous[0] != "enabled" or previous[1] != fingerprint:
+                    await context.abort(grpc.StatusCode.ALREADY_EXISTS, "request_id reused with different content")
+                return previous[2]
+            if len(self._completed) >= 8192:
+                await context.abort(grpc.StatusCode.RESOURCE_EXHAUSTED, "idempotency ledger full")
+            return await self._apply_enabled(request, context, fingerprint)
+
+    async def _apply_enabled(
+        self, request: em.SetControlEnabledRequest,
+        context: grpc.aio.ServicerContext[Any, Any],
+        fingerprint: bytes,
+    ) -> em.SetControlEnabledResponse:
         try:
             if request.scope == em.CONTROL_SCOPE_SERVICE:
                 if request.control_mode or request.device_id or request.channel not in (
@@ -98,21 +116,29 @@ class EnergyRpc(energy_manager_pb2_grpc.EnergyManagerServiceServicer):
                 }.get(request.channel)
                 if channels is None:
                     raise ValueError("device control channel required")
-                effective = all(
+                # Validate all intended scope objects before applying either channel.
+                if request.enabled and self._runtime.state != common.RUNTIME_READY:
+                    raise RuntimeError("EnergyManager is not ready for device control")
+                for item in channels:
+                    self._runtime.assert_device_binding(request.device_id, item)
+                results = [
                     self._runtime.set_device_enabled(request.device_id, item, request.enabled)
                     for item in channels
-                )
+                ]
+                effective = all(results)
             else:
                 raise ValueError("control scope is unspecified")
         except (ValueError, RuntimeError, KeyError) as exc:
             await _reject(context, exc)
             raise AssertionError("unreachable") from exc
-        return em.SetControlEnabledResponse(
+        response = em.SetControlEnabledResponse(
             request_id=request.request_id,
             accepted=True,
             effective_enabled=effective,
             processed_at=_processed(),
         )
+        self._completed[request.request_id] = ("enabled", fingerprint, response)
+        return response
 
     async def SetControlTarget(  # noqa: N802
         self, request: em.SetControlTargetRequest,
@@ -135,6 +161,23 @@ class EnergyRpc(energy_manager_pb2_grpc.EnergyManagerServiceServicer):
         if field == "power_factor_ref" and not 0 < abs(value) <= 1:
             await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "invalid target power factor")
         now = datetime.now(UTC).timestamp()
+        async with self._request_lock:
+            fingerprint = request.SerializeToString(deterministic=True)
+            previous = self._completed.get(request.request_id)
+            if previous is not None:
+                if previous[0] != "target" or previous[1] != fingerprint:
+                    await context.abort(grpc.StatusCode.ALREADY_EXISTS, "request_id reused with different content")
+                return previous[2]
+            if len(self._completed) >= 8192:
+                await context.abort(grpc.StatusCode.RESOURCE_EXHAUSTED, "idempotency ledger full")
+            return await self._apply_target(request, context, mode, kind, value, now, fingerprint)
+
+    async def _apply_target(
+        self,
+        request: em.SetControlTargetRequest,
+        context: grpc.aio.ServicerContext[Any, Any],
+        mode: Mode, kind: str, value: float, now: float, fingerprint: bytes,
+    ) -> em.SetControlTargetResponse:
         try:
             self._runtime.accept_control_target(
                 mode=mode, target_kind=kind, value=value, now_utc=now,
@@ -145,13 +188,15 @@ class EnergyRpc(energy_manager_pb2_grpc.EnergyManagerServiceServicer):
         except (ValueError, RuntimeError, KeyError) as exc:
             await _reject(context, exc)
             raise AssertionError("unreachable") from exc
-        return em.SetControlTargetResponse(
+        response = em.SetControlTargetResponse(
             request_id=request.request_id,
             accepted=True,
             target_valid=True,
             processed_at=_processed(),
             accepted_target=request.target,
         )
+        self._completed[request.request_id] = ("target", fingerprint, response)
+        return response
 
 
 class EnergyCommonRpc(common_pb2_grpc.CommonServiceServicer):
