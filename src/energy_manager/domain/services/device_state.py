@@ -306,6 +306,44 @@ class DeviceStateUpdater:
             )
             p_bounds = p_bounds.intersect(Interval(definition.p_lo, definition.p_hi))
             q_bounds = q_bounds.intersect(Interval(definition.q_lo, definition.q_hi))
+            # 有效设备报告值只可收紧物理及控制区间，不推断额定可用功率。
+            for role, channel, side in (
+                ("p_min_rep", "p", "lower"),
+                ("p_max_rep", "p", "upper"),
+                ("p_avail_rep", "p", "upper"),
+                ("q_min_rep", "q", "lower"),
+                ("q_max_rep", "q", "upper"),
+            ):
+                report = signals.get(role)
+                if report is None or not report.valid_at(now):
+                    continue
+                if isinstance(report.value, (bool, str)):
+                    raise DeviceStateError(f"invalid numeric capability report: {role}")
+                bound = float(report.value)
+                current = p_bounds if channel == "p" else q_bounds
+                narrowed = current.intersect(
+                    Interval(bound, max(bound, current.upper))
+                    if side == "lower"
+                    else Interval(min(bound, current.lower), bound)
+                )
+                if channel == "p":
+                    p_bounds = narrowed
+                else:
+                    q_bounds = narrowed
+            if definition.device_type.upper() in {"ESS", "BESS", "STORAGE"}:
+                charge = signals.get("p_ch_max")
+                discharge = signals.get("p_dis_max")
+                if (
+                    charge is None or discharge is None
+                    or not charge.valid_at(now) or not discharge.valid_at(now)
+                    or isinstance(charge.value, (bool, str))
+                    or isinstance(discharge.value, (bool, str))
+                    or charge.value < 0 or discharge.value < 0
+                ):
+                    raise DeviceStateError("storage charge/discharge permissions unverified")
+                p_bounds = p_bounds.intersect(
+                    Interval(-float(charge.value), float(discharge.value))
+                )
         except DeviceStateError as exc:
             p_bounds = q_bounds = None
             diagnostics.append(str(exc))
@@ -326,12 +364,33 @@ class DeviceStateUpdater:
             ):
                 diagnostics.append("UNSAFE_PQ_TRANSITION")
                 p_bounds = q_bounds = None
+        # 当前实际运行点已超出物理能力时不发放常规控制许可。
+        if p_bounds is not None and q_bounds is not None:
+            measured_p = signals.get("p_meas")
+            measured_q = signals.get("q_meas")
+            if (
+                measured_p is not None and measured_q is not None
+                and measured_p.valid_at(now) and measured_q.valid_at(now)
+                and not isinstance(measured_p.value, (bool, str))
+                and not isinstance(measured_q.value, (bool, str))
+                and not definition.capability.contains(
+                    float(measured_p.value), float(measured_q.value)
+                )
+            ):
+                diagnostics.append("ACTUAL_OUTSIDE_PHYSICAL_CAPABILITY")
+                p_bounds = q_bounds = None
         revision = self._revisions.get(definition.device_id, 0) + 1
         self._revisions[definition.device_id] = revision
         remote = (
             signals.get("local_state_rep") is not None
             and signals["local_state_rep"].valid_at(now)
             and signals["local_state_rep"].value == "REMOTE"
+        )
+        local = signals.get("local_state_rep")
+        owner = (
+            "ENERGY_MANAGER" if remote else
+            "LOCAL" if local is not None and local.valid_at(now)
+            and local.value == "LOCAL" else "UNKNOWN"
         )
         return DeviceState(
             definition=definition,
@@ -340,8 +399,8 @@ class DeviceStateUpdater:
             state_timestamp=now,
             p_bounds=p_bounds,
             q_bounds=q_bounds,
-            owner_p="ENERGY_MANAGER" if remote else "UNKNOWN",
-            owner_q="ENERGY_MANAGER" if remote else "UNKNOWN",
+            owner_p=owner,
+            owner_q=owner,
             diagnostics=tuple(diagnostics),
             pending_p=pending_p,
             pending_q=pending_q,
