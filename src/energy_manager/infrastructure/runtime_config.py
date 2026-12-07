@@ -23,6 +23,9 @@ from energy_manager.domain.services.power_allocation import (
     AllocationStrategy, WeightBasis,
 )
 from energy_manager.domain.services.optimization import Objective
+from energy_manager.application.services.control_engine import ControlEngine, EngineSettings
+from energy_manager.application.services.mode_signals import ModeSignalBank, ModeSignalConfig
+from energy_manager.infrastructure.device_config import CompiledDevices, compile_devices
 from energy_manager.domain.services.pfr_target_constraints import (
     BiasKind, PfrBias, PfrRateLimits,
 )
@@ -60,6 +63,35 @@ class PreparedRuntime:
     control_options: tuple[CalculationConfig, ...]
     schedule: TaskSchedule
     allocation: dict[tuple[Mode, str, str], AllocationSettings]
+    device_config: CompiledDevices
+    signal_options: tuple[ModeSignalConfig, ...]
+
+    def new_signals(self) -> ModeSignalBank:
+        return ModeSignalBank(self.signal_options)
+
+    def new_engine(
+        self, inputs: ControlInputManager, *, monotonic_anchor: float,
+        loaded_at: float,
+    ) -> ControlEngine:
+        return ControlEngine(
+            settings=EngineSettings(
+                active_config=self.active(loaded_at),
+                schedule=self.schedule,
+                devices=self.device_config.definitions,
+                allocation=self.allocation,
+                special_commands=self.device_config.special_commands,
+            ),
+            inputs=inputs,
+            calculator=self.new_calculator(),
+            monotonic_anchor=monotonic_anchor,
+        )
+
+    def farm_units(self) -> dict[str, str]:
+        return {
+            point.point_role: point.unit
+            for point in self.dto.point_bindings
+            if point.scope == "FARM" and point.redis_key
+        }
 
     def new_inputs(self) -> ControlInputManager:
         initial = self.dto.service.startup_control_policy
@@ -197,6 +229,7 @@ def prepare_runtime(source: CurrentRuntimeConfig) -> PreparedRuntime:
             pfr_bias=bias,
             pfr_rate_limits=limits,
         ))
+    device_config = compile_devices(dto)
     allocation: dict[tuple[Mode, str, str], AllocationSettings] = {}
     policies: dict[tuple[Mode, str], float] = {}
     directions: dict[tuple[Mode, str], set[int]] = {}
@@ -236,12 +269,41 @@ def prepare_runtime(source: CurrentRuntimeConfig) -> PreparedRuntime:
         elif policy.strategy == cfg.ENERGY_ALLOCATION_PRIORITY:
             strategy = AllocationStrategy.PRIORITY
         elif policy.strategy == cfg.ENERGY_ALLOCATION_OPTIMIZATION:
-            # Model/solver identifiers must be formally registered.
-            strategy = None
+            if not policy.HasField("optimization"):
+                raise RuntimeConfigError("optimization requires an explicit model")
+            opt = policy.optimization
+            objective = {
+                cfg.ENERGY_OPT_MIN_ABSOLUTE_ADJUSTMENT: Objective.MIN_ABSOLUTE_ADJUSTMENT,
+                cfg.ENERGY_OPT_MIN_SQUARED_ADJUSTMENT: Objective.MIN_SQUARED_ADJUSTMENT,
+                cfg.ENERGY_OPT_BALANCED_LOADING: Objective.BALANCED_LOADING,
+            }.get(opt.objective)
+            required_solver = (
+                cfg.ENERGY_OPT_SOLVER_LP
+                if objective is Objective.MIN_ABSOLUTE_ADJUSTMENT
+                else cfg.ENERGY_OPT_SOLVER_QP
+            )
+            if (
+                objective is None or opt.solver != required_solver
+                or opt.objective_weights
+            ):
+                raise RuntimeConfigError("unverified optimizer objective or solver")
+            _positive(opt.time_budget_s, "optimization time budget")
+            if opt.iteration_limit == 0:
+                raise RuntimeConfigError("optimizer iteration limit required")
+            if objective is Objective.BALANCED_LOADING:
+                if not opt.HasField("target_loading_ratio"):
+                    raise RuntimeConfigError("balanced loading requires a target ratio")
+                if not math.isfinite(opt.target_loading_ratio):
+                    raise RuntimeConfigError("invalid target loading ratio")
+            elif opt.HasField("target_loading_ratio"):
+                raise RuntimeConfigError("target loading ratio on incompatible objective")
+            strategy = objective
         else:
             strategy = None
         if strategy is None:
             raise RuntimeConfigError("allocation strategy/model is not registered")
+        if policy.strategy != cfg.ENERGY_ALLOCATION_OPTIMIZATION and policy.HasField("optimization"):
+            raise RuntimeConfigError("unexpected optimization model for basic allocation")
         try:
             basis = WeightBasis(policy.weight_mode or "equal")
         except ValueError as exc:
@@ -275,20 +337,31 @@ def prepare_runtime(source: CurrentRuntimeConfig) -> PreparedRuntime:
             tolerance=policy.tolerance,
             weight_basis=basis,
             mixed_weights=mixed_weights,
-            iteration_limit=policy.iteration_limit or 128,
+            optimizer_weights=(
+                {item.device_id: 1.0 for item in device_config.definitions}
+                if isinstance(strategy, Objective) else None
+            ),
+            eta=(
+                policy.optimization.target_loading_ratio
+                if isinstance(strategy, Objective)
+                and strategy is Objective.BALANCED_LOADING else None
+            ),
+            iteration_limit=(
+                policy.optimization.iteration_limit
+                if isinstance(strategy, Objective) else policy.iteration_limit or 128
+            ),
             redistribute_enabled=policy.redistribute_enabled,
+            adjustment_window_s=policy.cycle_s,
+            time_budget_s=(
+                policy.optimization.time_budget_s
+                if isinstance(strategy, Objective) else None
+            ),
         )
     for mode, channel in [(item.mode, item.mode.channel) for item in authorizations]:
         if directions.get((mode, channel)) != {
             cfg.ENERGY_DIRECTION_UP, cfg.ENERGY_DIRECTION_DOWN
         }:
             raise RuntimeConfigError("enabled control mode requires two allocation directions")
-    # Device physical models and command mapping values have no typed payload in
-    # current DTO. Refuse to arm a route instead of inventing physical bounds.
-    if dto.enabled and dto.device_bindings:
-        raise RuntimeConfigError(
-            "device capability and command mapping IDs lack verified model parameters"
-        )
     schedule = TaskSchedule(
         state_s=_positive(service.t_state_s, "state cycle"),
         target_p_s=1.0,
@@ -310,4 +383,16 @@ def prepare_runtime(source: CurrentRuntimeConfig) -> PreparedRuntime:
         control_options=tuple(controllers),
         schedule=schedule,
         allocation=allocation,
+        device_config=device_config,
+        signal_options=tuple(
+            ModeSignalConfig(
+                mode=_MODES[item.mode],
+                p_time_s=item.filter.time_constant_s,
+                q_time_s=item.filter.time_constant_s,
+                u_time_s=item.filter.time_constant_s,
+                f_time_s=item.filter.time_constant_s,
+                rocof_time_s=item.filter.time_constant_s,
+            )
+            for item in dto.control_modes if item.enabled
+        ),
     )
