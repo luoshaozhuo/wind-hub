@@ -21,9 +21,10 @@ from configuration_service.backup import (
     _required_tables,
     _required_views,
 )
-from configuration_service.mutations import ConfigurationWriter, RevisionConflictError
+from configuration_service.mutations import ConfigurationWriter
 from configuration_service.resources import ResourceReader
 from configuration_service.sqlite_repository import ConfigurationReader
+from configuration_service.view_snapshot import global_config_hash
 from contracts import common_pb2 as common
 from contracts import common_pb2_grpc as common_rpc
 from contracts import configuration_pb2 as config
@@ -88,6 +89,7 @@ class ConfigurationRpcService(config_rpc.ConfigurationServiceServicer):
                 config.SERVICE_COMMANDER,
                 config.SERVICE_GATEWAY,
                 config.SERVICE_DATA_GENERATOR,
+                config.SERVICE_ENERGY_MANAGER,
             }
             or not request.service_id.strip()
         ):
@@ -114,6 +116,12 @@ class ConfigurationRpcService(config_rpc.ConfigurationServiceServicer):
         except sqlite3.Error as exc:
             context.abort(grpc.StatusCode.UNAVAILABLE, str(exc))
         raise AssertionError("unreachable")
+
+    def GetViewSchema(
+        self, request: config.GetViewSchemaRequest, context: grpc.ServicerContext
+    ) -> config.GetViewSchemaResponse:
+        self._require_admin(context)
+        return self._query(lambda: self._resources.view_schema(request), context)
 
     def GetSourceResource(
         self, request: config.GetSourceResourceRequest, context: grpc.ServicerContext
@@ -146,8 +154,6 @@ class ConfigurationRpcService(config_rpc.ConfigurationServiceServicer):
         try:
             with self._lock:
                 return self._writer.update(request)
-        except RevisionConflictError as exc:
-            context.abort(grpc.StatusCode.ABORTED, str(exc))
         except PermissionError as exc:
             context.abort(grpc.StatusCode.PERMISSION_DENIED, str(exc))
         except LookupError as exc:
@@ -193,20 +199,21 @@ class ConfigurationRpcService(config_rpc.ConfigurationServiceServicer):
             with closing(
                 sqlite3.connect(f"file:{self._database.resolve()}?mode=ro", uri=True)
             ) as db:
-                version = db.execute("SELECT version FROM meta_db_version").fetchone()
-                revision = db.execute(
-                    "SELECT revision FROM meta_config_revision WHERE singleton=1"
-                ).fetchone()
-            if version is None or version[0] != "1.0.0" or revision is None:
-                context.abort(grpc.StatusCode.FAILED_PRECONDITION, "invalid database metadata")
+                db.execute("BEGIN")
+                version = db.execute("SELECT version FROM meta_db_version").fetchall()
+                if version != [("2.1.0",)]:
+                    context.abort(grpc.StatusCode.FAILED_PRECONDITION, "invalid Schema version")
+                current_hash = global_config_hash(db)
             return config.DatabaseInfo(
-                schema_version=version[0],
-                config_revision=revision[0],
+                schema_version="2.1.0",
                 database_size_bytes=self._database.stat().st_size,
                 ready=True,
+                config_hash=current_hash,
             )
         except (sqlite3.Error, OSError) as exc:
             context.abort(grpc.StatusCode.UNAVAILABLE, str(exc))
+        except ValueError as exc:
+            context.abort(grpc.StatusCode.FAILED_PRECONDITION, str(exc))
         raise AssertionError("unreachable")
 
     @_serialized
@@ -234,7 +241,7 @@ class ConfigurationRpcService(config_rpc.ConfigurationServiceServicer):
         required = _required_tables()
         missing = required - existing_tables
         missing_views = _required_views() - existing_views
-        correct_version = len(version_rows) == 1 and version_rows[0][0] == "1.0.0"
+        correct_version = len(version_rows) == 1 and version_rows[0][0] == "2.1.0"
         errors = [] if integrity == ["ok"] else integrity
         errors.extend(f"foreign key: {row}" for row in foreign_keys)
         errors.extend(f"missing table: {name}" for name in sorted(missing))
