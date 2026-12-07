@@ -64,6 +64,7 @@ class EnergyService:
         self._stopping = False
         self._redis_ok = False
         self._commander_ok = False
+        self._cycle_failed = False
         self._last_error = ""
         self._commander: CommanderClient | None = None
         self._redis: DeviceStateInputPort[RedisPoint] | None = None
@@ -123,6 +124,8 @@ class EnergyService:
                             item.device_id for item in candidate.device_config.definitions
                         ),
                     )
+                if candidate.dto != self._prepared.dto:
+                    self._cycle_failed = False
                 self._prepared = candidate
                 self._readings.clear()
             self.record("CONFIG_APPLIED", candidate.source.config_hash)
@@ -165,7 +168,7 @@ class EnergyService:
             return common.RUNTIME_STARTING
         if not self._prepared.dto.enabled:
             return common.RUNTIME_DISABLED
-        if not self._redis_ok or not self._commander_ok:
+        if not self._redis_ok or not self._commander_ok or self._cycle_failed:
             return common.RUNTIME_DEGRADED
         # A live link is not proof of a resolved physical capability model.
         return (
@@ -203,7 +206,10 @@ class EnergyService:
             "redis_dependency_healthy": float(self._redis_ok),
             "commander_dependency_healthy": float(self._commander_ok),
             "configured_devices": float(len(self._prepared.device_config.definitions)),
-            "active_control_runner": float(self._runner is not None),
+            "active_control_runner": float(
+                self._runner is not None and self._runner.running
+            ),
+            "control_runner_failed": float(self._cycle_failed),
             "pending_commander_requests": float(
                 len(self._commander.unresolved) if self._commander is not None else 0
             ),
@@ -288,6 +294,7 @@ class EnergyService:
             if self._runner is not None and not self._runner.running:
                 await self._runner.stop()
                 self._runner = None
+                self._cycle_failed = True
                 self.inputs.clear_targets()
                 self.record("CONTROL_RUNNER_FAILED", "control task terminated unexpectedly")
             if (not healthy or not self._prepared.dto.enabled) and self._runner is not None:
@@ -295,7 +302,10 @@ class EnergyService:
                 self._runner = None
                 self.inputs.clear_targets()
                 self.record("CONTROL_RUNNER_PAUSED", "control dependency unavailable")
-            elif healthy and self._runner is None and self._prepared.dto.enabled:
+            elif (
+                healthy and self._runner is None
+                and self._prepared.dto.enabled and not self._cycle_failed
+            ):
                 try:
                     await self._start_runner()
                 except (OSError, ValueError, grpc.RpcError, TimeoutError, RuntimeError) as exc:
