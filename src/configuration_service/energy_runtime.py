@@ -113,7 +113,7 @@ def _power_model(binding: config_pb.EnergyDeviceBinding) -> None:
     model = binding.power_model.WhichOneof("model") if binding.HasField("power_model") else None
     dtype = binding.device_type.strip().upper()
     if model == "wind":
-        if dtype not in {"WIND", "WIND_TURBINE"}:
+        if dtype != "TURBINE":
             raise ValueError("wind model assigned to nonwind device")
         knots = binding.power_model.wind.knots
         if len(knots) < 2:
@@ -126,7 +126,7 @@ def _power_model(binding: config_pb.EnergyDeviceBinding) -> None:
                 raise ValueError("wind knots must be increasing and nonnegative")
             speed = knot.wind_speed_m_s
     elif model == "photovoltaic":
-        if dtype not in {"PV", "PHOTOVOLTAIC"}:
+        if dtype != "PHOTOVOLTAIC":
             raise ValueError("photovoltaic model assigned to non-PV device")
         pv = binding.power_model.photovoltaic
         for name in (

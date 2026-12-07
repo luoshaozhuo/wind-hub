@@ -42,10 +42,7 @@ _POLICY = {
     cfg.ENERGY_CAPABILITY_POLICY_RESERVED_CAPACITY: CapabilityPolicy.RESERVED_CAPACITY,
 }
 _DISPATCH = {item.value: item for item in DispatchPolicy}
-_TYPES = frozenset({
-    "WIND", "WIND_TURBINE", "PV", "PHOTOVOLTAIC",
-    "ESS", "BESS", "STORAGE", "SVG",
-})
+_TYPES = frozenset({"TURBINE", "PHOTOVOLTAIC", "ENERGY_STORAGE", "SVG"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,7 +68,7 @@ def _curve(binding: cfg.EnergyDeviceBinding) -> WindPowerCurve | PhotovoltaicPow
         return None
     model = binding.power_model.WhichOneof("model")
     if model == "wind":
-        if binding.device_type.upper() not in {"WIND", "WIND_TURBINE"}:
+        if binding.device_type.upper() != "TURBINE":
             raise DeviceConfigError("wind power model assigned to non-wind device")
         wind = binding.power_model.wind
         return WindPowerCurve(
@@ -79,7 +76,7 @@ def _curve(binding: cfg.EnergyDeviceBinding) -> WindPowerCurve | PhotovoltaicPow
             wind.contains_internal_derating,
         )
     if model == "photovoltaic":
-        if binding.device_type.upper() not in {"PV", "PHOTOVOLTAIC"}:
+        if binding.device_type.upper() != "PHOTOVOLTAIC":
             raise DeviceConfigError("PV model assigned to non-PV device")
         pv = binding.power_model.photovoltaic
         return PhotovoltaicPowerModel(

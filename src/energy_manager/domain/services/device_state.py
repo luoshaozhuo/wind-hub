@@ -441,11 +441,12 @@ class DeviceStateUpdater:
                     p_bounds = narrowed
                 else:
                     q_bounds = narrowed
-            if definition.device_type.upper() in {
-                "WIND", "WIND_TURBINE", "PV", "PHOTOVOLTAIC"
-            } and "p_avail" not in signals:
+            if definition.device_type.upper() in {"TURBINE", "PHOTOVOLTAIC"} and (
+                (available := signals.get("p_avail")) is None
+                or not available.valid_at(now)
+            ):
                 raise DeviceStateError("generation available power unverified")
-            if definition.device_type.upper() in {"ESS", "BESS", "STORAGE"}:
+            if definition.device_type.upper() == "ENERGY_STORAGE":
                 charge = signals.get("p_ch_max")
                 discharge = signals.get("p_dis_max")
                 if (
