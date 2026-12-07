@@ -80,6 +80,25 @@ class RedisStateReader:
             raise RedisStateError("corrupt Redis bulk payload")
         return value[:-2]
 
+    async def ping(self) -> None:
+        """Probe the real configured Redis dependency without fabricating sample health."""
+        reader, writer = await asyncio.wait_for(
+            asyncio.open_connection(self._host, self._port), self._timeout
+        )
+        try:
+            if self._password is not None:
+                writer.write(_command("AUTH", self._password))
+                await asyncio.wait_for(writer.drain(), self._timeout)
+                if await self._line(reader) != b"+OK":
+                    raise RedisStateError("Redis authentication failed")
+            writer.write(_command("PING"))
+            await asyncio.wait_for(writer.drain(), self._timeout)
+            if await self._line(reader) != b"+PONG":
+                raise RedisStateError("Redis did not acknowledge PING")
+        finally:
+            writer.close()
+            await writer.wait_closed()
+
     async def read(
         self, bindings: tuple[RedisPoint, ...]
     ) -> dict[tuple[str, str], Sample]:
