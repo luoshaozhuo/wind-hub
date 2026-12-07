@@ -12,7 +12,7 @@ from typing import TypeAlias
 
 from contracts import configuration_pb2 as pb
 
-_SQL_IDENTIFIER = re.compile(r"[a-z][a-z0-9_]*\\Z")
+_SQL_IDENTIFIER = re.compile(r"[a-z][a-z0-9_]*\Z")
 SqlValue: TypeAlias = int | float | str | bytes | None
 
 
