@@ -271,6 +271,7 @@ class EnergyService:
         dto = self._prepared.dto
         points = tuple(
             RedisPoint(
+                farm_id=dto.farm_id,
                 device_id=item.device_id, role=item.point_role,
                 redis_key=item.redis_key,
                 valid_for_s=item.valid_for_s,
