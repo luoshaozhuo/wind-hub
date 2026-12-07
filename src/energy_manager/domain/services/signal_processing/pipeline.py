@@ -69,16 +69,27 @@ class LowPassOperator:
 
     def __init__(self, time_constant_s: float) -> None:
         self._filter = FirstOrderFilter(time_constant_s)
+        self._raw: SignalValue | None = None
 
     def apply(self, sample: SignalValue) -> SignalValue:
         previous = self._filter.state
         if previous is not None and sample.source_timestamp == previous.source_timestamp:
+            if (
+                self._raw is None
+                or sample.value != self._raw.value
+                or sample.unit != self._raw.unit
+            ):
+                raise SignalError("conflicting sample at duplicate timestamp")
             return SignalValue(previous.value, sample.source_timestamp, sample.unit)
+        if self._raw is not None and sample.unit != self._raw.unit:
+            raise SignalError("low-pass input unit changed")
         result = self._filter.update(sample.value, sample.source_timestamp)
+        self._raw = sample
         return SignalValue(result.value, result.source_timestamp, sample.unit)
 
     def reset(self) -> None:
         self._filter.reset()
+        self._raw = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -114,17 +125,22 @@ class RateLimitOperator:
             raise SignalError("invalid rate bound")
         self._rate = max_rate_per_s
         self._previous: SignalValue | None = None
+        self._last_input: SignalValue | None = None
 
     def apply(self, sample: SignalValue) -> SignalValue:
         previous = self._previous
         if previous is None:
             self._previous = sample
+            self._last_input = sample
             return sample
         elapsed = sample.source_timestamp - previous.source_timestamp
         if elapsed < 0 or sample.unit != previous.unit:
             raise SignalError("backward signal time or unit change")
         if elapsed == 0:
-            if sample.value != previous.value:
+            if (
+                self._last_input is None
+                or sample.value != self._last_input.value
+            ):
                 raise SignalError("duplicate timestamp with conflicting value")
             return previous
         allowed = self._rate * elapsed
@@ -136,10 +152,12 @@ class RateLimitOperator:
         )
         result = SignalValue(value, sample.source_timestamp, sample.unit)
         self._previous = result
+        self._last_input = sample
         return result
 
     def reset(self) -> None:
         self._previous = None
+        self._last_input = None
 
 
 @dataclass(frozen=True, slots=True)
