@@ -134,4 +134,11 @@ class ModeSignalBank:
                         derivative.value, sample.source_timestamp,
                         "GOOD", sample.valid_for_s,
                     )
+            elif role == "f_meas":
+                derivative = self._derivatives[mode].state
+                if derivative is not None:
+                    results["df_dt_filt"] = Sample(
+                        derivative.value, derivative.source_timestamp,
+                        "GOOD", sample.valid_for_s,
+                    )
         return ModeSignalSnapshot(mode, results)
