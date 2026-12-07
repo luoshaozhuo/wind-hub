@@ -183,6 +183,8 @@ class DeviceDefinition:
     q_fixed_set: float | None = None
     p_rated: float | None = None
     q_rated: float | None = None
+    r_p_rated: float | None = None
+    r_q_rated: float | None = None
     power_model: WindPowerCurve | PhotovoltaicPowerModel | None = None
     priority_p_up: int = 0
     priority_p_down: int = 0
@@ -201,6 +203,11 @@ class DeviceDefinition:
             for value in (self.p_rated, self.q_rated)
         ):
             raise DeviceStateError("invalid verified rated capacity")
+        if not all(
+            value is None or (math.isfinite(value) and value >= 0)
+            for value in (self.r_p_rated, self.r_q_rated)
+        ):
+            raise DeviceStateError("invalid device ramp-rate limit")
         if not all(
             math.isfinite(value) and value >= 0
             for value in (self.t_p_filt, self.t_q_filt)
