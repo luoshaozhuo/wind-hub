@@ -129,3 +129,26 @@ def test_no_controllable_devices_retains_known_fixed_contribution() -> None:
                             strategy=AllocationStrategy.PRIORITY)
     assert result.setpoints == {}
     assert result.unmet == 15
+
+
+def test_saturated_proportional_headroom_does_not_divide_by_zero() -> None:
+    units = (_unit("a", 0, 10, 10), _unit("b", 0, 20, 20))
+    result = allocate_power(
+        30, units, fixed_contribution=0,
+        strategy=AllocationStrategy.PROPORTIONAL_INCREMENT,
+        weight_basis=WeightBasis.HEADROOM,
+    )
+    assert result.setpoints == {"a": 10, "b": 20}
+    assert result.weight_fallback
+
+
+def test_zero_weight_with_available_capacity_falls_back() -> None:
+    first = _unit("a", 0, 50, 0)
+    second = AllocationUnit("b", 0, 0, 50, 0, 50, rated=0, available=0)
+    result = allocate_power(
+        70, (first, second), fixed_contribution=0,
+        strategy=AllocationStrategy.PROPORTIONAL_INCREMENT,
+        weight_basis=WeightBasis.RATED,
+    )
+    assert math.isclose(math.fsum(result.setpoints.values()), 70, abs_tol=1e-6)
+    assert result.weight_fallback
