@@ -254,6 +254,9 @@ message EnergyCommandChannelOptions {
   EnergyMeasurementLocation measurement_location = 2;
   optional double measurement_scale = 3;
   optional double measurement_offset = 4;
+  optional double release_setpoint = 5;
+  optional double command_lower = 6;
+  optional double command_upper = 7;
 }
 message EnergyDeviceBinding {
   string device_id = 1;

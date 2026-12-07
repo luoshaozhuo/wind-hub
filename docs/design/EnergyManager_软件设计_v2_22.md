@@ -3217,6 +3217,9 @@ message EnergyCommandChannelOptions {
   EnergyMeasurementLocation measurement_location = 2;
   optional double measurement_scale = 3;
   optional double measurement_offset = 4;
+  optional double release_setpoint = 5;
+  optional double command_lower = 6;
+  optional double command_upper = 7;
 }
 message EnergyDeviceBinding {
   string device_id = 1;
@@ -3374,7 +3377,7 @@ message EnergyPointBinding {
 | `EnergyAllocationPolicyOptions.weight_components` (16) | `repeated EnergyBasisWeight` | — | mixed 时非空，basis 唯一，系数非负有限且和为 1；非 mixed 必须为空 |
 | `EnergyDeviceBinding.capability` (14) | `EnergyDeviceCapabilityOptions` | kW/kvar/kVA | 可控设备必配，物理区间有序、有限；圆域 S_max 正且已证明适用，预留和额定/变化率按设备契约校验 |
 | `EnergyDeviceBinding.power_model` (15) | `EnergyPowerModelOptions` | 按模型 | 风机曲线至少两个严格递增速度节点且非负功率；光伏参考值、温度范围和功率限制有效；不适用不得伪造 |
-| `EnergyDeviceBinding.command_p` (16) | `EnergyCommandChannelOptions` | kW | 可写 P 通道必配；跟踪及限发上限不能混用；测量位置和转换必须验证 |
+| `EnergyDeviceBinding.command_p` (16) | `EnergyCommandChannelOptions` | kW | 可写 P 通道必配；跟踪及限发上限不能混用；测量位置和转换必须验证；释放限发值需现场验证并处于声明指令边界内 |
 | `EnergyDeviceBinding.command_q` (17) | `EnergyCommandChannelOptions` | kvar | 可写 Q 通道必配；当前仅允许已验证的 POWER_TRACKING，不接受有功限发语义 |
 | `EnergyDeviceBinding.device_type` (18) | `string` | — | 由 Configuration 按 `inst_device.model_id → dev_model.device_type` 同事务投影；非空且与权威型号一致，不得由 EnergyManager 猜测设备类型 |
 | 历史保留字段 | `reserved` | — | 模式 19–21、策略 6、优化 1/2/6、设备 11–13 的字段号和名称不得复用 |
@@ -3387,7 +3390,7 @@ message EnergyPointBinding {
 
 **理论功率。** 风机曲线节点按风速严格递增，功率非负，`contains_internal_derating` 明示是否已含内部降额；不得重复降额。光伏模型需要正的参考功率、参考辐照度、交流限值、有效温度区间和有限温度系数。仅风机、光伏且实际启用理论功率计算时装配对应 `power_model`；储能及 SVG 无对应已定义模型时留空，不允许冒用其他类型。超过模型校准范围的输入不可用，不能返回虚假零值。
 
-**命令点与功率语义。** `command_p/command_q` 声明命令语义、测量位置、经过标定的尺度/偏置；实际 `commander_point_id`、`business_point_id`、`expected_commander_revision` 只从 `point_bindings` 获取。每设备每可写通道必须有且仅有一个有效控制点，提交前核对 Commander 的设备身份、点类型、单位、权限、当前修订与预期修订。限发上限不是输出功率预测，不能直接用 `P_set` 代替实测；不能证明计量位置换算或控制点语义时，该通道禁止下发。不能凭空估算 PCC 与设备端换算。
+**命令点与功率语义。** `command_p/command_q` 声明命令语义、测量位置、经过标定的尺度/偏置；实际 `commander_point_id`、`business_point_id`、`expected_commander_revision` 只从 `point_bindings` 获取。每设备每可写通道必须有且仅有一个有效控制点，提交前核对 Commander 的设备身份、点类型、单位、权限、当前修订与预期修订。限发上限不是输出功率预测，不能直接用 `P_set` 代替实测；若使用 FREE/样板机释放限发，须由 `release_setpoint` 和 `command_lower/command_upper` 明确给定安全指令区间；不能证明计量位置换算或控制点语义时，该通道禁止下发。不能凭空估算 PCC 与设备端换算。
 
 **目标及优化。** PFR 偏置及 1/10 分钟变化限制由模式专属强类型字段提供，和设备爬坡率分别校核；内部频率/电压动作使用合法滤波和动作滞回阈值。优化目标仅支持 §8.2 表 8-6 前三种已定义的 LP/QP 模型，物理、安全及功率平衡约束沿用 UR-02/03，不允许自由字符串约束集或未声明成本/疲劳模型进入生产。混合权重必须显式标记 basis，不以列表顺序猜测。理论功率仅在设备实际需要该模型的控制策略启用时强制装配；非适用设备模型不得人为填写默认值。
 

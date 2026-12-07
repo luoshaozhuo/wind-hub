@@ -3796,6 +3796,7 @@ CREATE UNIQUE INDEX ux_energy_manager_point_scope_role
 | `EnergyDeviceBinding.device_type` (18) | 由 `dev_model.device_type` 权威投影，非空且与 `inst_device.model_id` 关联；用于运行态区分风机、光伏、储能和 SVG | 空值、未知或型号不匹配均拒绝，不默认为普通发电设备 |
 | `EnergyDeviceBinding.capability` (14) | `EnergyDeviceCapabilityOptions`；可控设备必配，kind/policy 采用冻结枚举；P/Q 物理上下限有限且有序；圆域有可信正 `s_max_kva`；预留、额定容量、变化率及滤波参数按物理语义校验 | 整个候选拒绝，不能用额定有功猜测视在容量、用无功能力替代 P-Q 联合能力或按设备型号默认放宽 |
 | `EnergyDeviceBinding.power_model` (15) | 有理论功率计算时按 `dev_model.device_type` 明确装配风机曲线或光伏模型；风速节点有序且非负、光伏参考条件和温度系数有效；含内部降额只应用一次 | 类型不匹配、参数不完整、曲线无有效域拒绝；不适用型号可无理论模型，运行时不得伪报理论功率 |
+| `EnergyCommandChannelOptions.release_setpoint/command_lower/command_upper` (5–7) | FREE/样板机释放指令必须声明经厂商校验的释放值及命令上下限；无声明不得猜测额定值代替释放设定；FIXED 通道须为直接功率跟踪语义 | 无可信命令区间或值越界拒绝释放写入；命令配置缺失时不自动推断 |
 | `EnergyDeviceBinding.command_p/command_q` (16/17) | 可写通道使用 `EnergyCommandChannelOptions` 明确跟踪/限发上限、量测位置、标定尺度与偏置；Q 通道仅允许 POWER_TRACKING；与该设备在 `serv_energy_manager_point` 的唯一 P 或 Q 可写点绑定关联；禁止以 BOTH 或仅凭 role 猜测方向 | 缺测点、重复控制点、语义不明、计量位置不一致、修订号缺失均拒绝可控闭包；限发上限不得推断实际出力 |
 | `EnergyPointBinding` | DEVICE 点须属于当前绑定及其型号点表；FARM 点无设备 ID；强类型 `channel=11` 与源表 P/Q/BOTH 一致，BOTH 不得用于写点；按 `point_role`、`business_point_id` 验证 `pt_` 权威、单位/数据类型和读写方向；写点由 Commander 的点身份及修订信息授权 | 不允许以任意 Redis key、设备名推断点语义，不能把只读测点误用为 Commander 写点 |
 | 设备能力动态使用 | 物理参数来自配置；实时状态、SOC、温度、权限、质量与原始时标必须由运行测量提供 | Configuration 不预先将静态额定参数假装为实时许可，也不替 EnergyManager 提交控制命令 |
