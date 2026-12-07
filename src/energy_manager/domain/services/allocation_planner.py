@@ -126,6 +126,17 @@ def plan_channel(
         if policy is DispatchPolicy.PARTICIPATE and not (
             state.definition.is_sample and channel == "p"
         ) and authorized and limits is not None:
+            direction_supply = (
+                state.numeric("p_avail_rep", now)
+                if channel == "p" else limits.magnitude()
+            )
+            if channel == "p" and direction_supply is None:
+                if state.definition.device_type.upper() in {"ESS", "BESS", "STORAGE"}:
+                    charge = state.numeric("p_ch_max", now)
+                    discharge = state.numeric("p_dis_max", now)
+                    if charge is not None and discharge is not None:
+                        direction_supply = max(charge, discharge)
+            definition = state.definition
             participants.append(AllocationUnit(
                 device_id=ident,
                 measured=actual,
@@ -133,8 +144,16 @@ def plan_channel(
                 maximum=limits.upper,
                 lower_policy=limits.lower,
                 upper_policy=limits.upper,
-                rated=max(0.0, limits.upper),
-                available=max(0.0, limits.upper),
+                rated=definition.p_rated if channel == "p" else definition.q_rated,
+                available=direction_supply,
+                priority_up=(
+                    definition.priority_p_up if channel == "p"
+                    else definition.priority_q_up
+                ),
+                priority_down=(
+                    definition.priority_p_down if channel == "p"
+                    else definition.priority_q_down
+                ),
             ))
             continue
 
