@@ -10,6 +10,7 @@ from energy_manager.domain.exceptions import DeviceStateError
 from energy_manager.domain.value_objects.device import (
     CapabilityPolicy,
     DeviceCapability,
+    DeviceType,
     DispatchPolicy,
     Interval,
     Sample,
@@ -55,6 +56,8 @@ class DeviceDefinition:
     def __post_init__(self) -> None:
         if not self.device_id or not self.device_type or not self.model_id:
             raise DeviceStateError("missing device identity")
+        if self.device_type not in {kind.value for kind in DeviceType}:
+            raise DeviceStateError("unsupported authoritative device type")
         Interval(self.p_lo, self.p_hi)
         Interval(self.q_lo, self.q_hi)
         if any(

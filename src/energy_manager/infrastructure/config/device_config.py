@@ -17,6 +17,7 @@ from energy_manager.domain.value_objects.device import (
     CapabilityKind,
     CapabilityPolicy,
     DeviceCapability,
+    DeviceType,
     DispatchPolicy,
     Interval,
 )
@@ -42,7 +43,7 @@ _POLICY = {
     cfg.ENERGY_CAPABILITY_POLICY_RESERVED_CAPACITY: CapabilityPolicy.RESERVED_CAPACITY,
 }
 _DISPATCH = {item.value: item for item in DispatchPolicy}
-_TYPES = frozenset({"TURBINE", "PHOTOVOLTAIC", "ENERGY_STORAGE", "SVG"})
+_TYPES = frozenset(kind.value for kind in DeviceType)
 
 
 @dataclass(frozen=True, slots=True)

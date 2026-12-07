@@ -9,6 +9,15 @@ from enum import Enum
 from energy_manager.domain.exceptions import DeviceStateError
 
 
+class DeviceType(str, Enum):
+    """Configuration dev_model.device_type supported for physical control."""
+
+    TURBINE = "TURBINE"
+    PHOTOVOLTAIC = "PHOTOVOLTAIC"
+    ENERGY_STORAGE = "ENERGY_STORAGE"
+    SVG = "SVG"
+
+
 class CapabilityPolicy(str, Enum):
     GUARANTEED_RECTANGLE = "guaranteed_rectangle"
     ACTIVE_PRIORITY = "active_priority"

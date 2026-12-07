@@ -14,6 +14,7 @@ from energy_manager.domain.value_objects.device import (
     Interval,
     Sample,
 )
+from energy_manager.domain.value_objects.device import DeviceType
 from energy_manager.domain.services.filters import FirstOrderFilter
 from energy_manager.domain.services.power_models import (
     PowerModelError,
@@ -160,12 +161,12 @@ class DeviceStateUpdater:
                     p_bounds = narrowed
                 else:
                     q_bounds = narrowed
-            if definition.device_type.upper() in {"TURBINE", "PHOTOVOLTAIC"} and (
+            if definition.device_type.upper() in {DeviceType.TURBINE, DeviceType.PHOTOVOLTAIC} and (
                 (available := signals.get("p_avail")) is None
                 or not available.valid_at(now)
             ):
                 raise DeviceStateError("generation available power unverified")
-            if definition.device_type.upper() == "ENERGY_STORAGE":
+            if definition.device_type == DeviceType.ENERGY_STORAGE:
                 charge = signals.get("p_ch_max")
                 discharge = signals.get("p_dis_max")
                 if (
