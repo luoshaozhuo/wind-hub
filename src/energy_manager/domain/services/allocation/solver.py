@@ -6,7 +6,10 @@ from typing import Protocol
 
 from energy_manager.domain.services.allocation.contracts import AllocationProblem
 from energy_manager.domain.services.allocation.objective import OptimizationModel
-from energy_manager.domain.services.optimization import OptimizationResult, optimize_power
+from energy_manager.domain.services.optimization import (
+    OptimizationResult,
+    optimize_power,
+)
 
 
 class OptimizationSolver(Protocol):
@@ -17,6 +20,8 @@ class OptimizationSolver(Protocol):
     ) -> OptimizationResult:
         """返回可验证的连续可行结果。"""
         ...
+
+
 class ContinuousPowerSolver:
     """已验证的连续 LP/QP 实现，具有确定迭代上限。"""
 
