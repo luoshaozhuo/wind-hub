@@ -39,10 +39,11 @@ class TargetRoute:
     source: Source
     target_kind: str
     redis_role: str = ""
+    validity_s: float = 0.0
 
     def __post_init__(self) -> None:
-        if not self.target_kind:
-            raise InputError("missing control target kind")
+        if not self.target_kind or not math.isfinite(self.validity_s) or self.validity_s <= 0:
+            raise InputError("missing target kind or invalid source validity limit")
         if self.source is Source.REDIS:
             role = REDIS_TARGET_ROLES.get(self.mode, {}).get(self.target_kind)
             if role is None or self.redis_role != role[0]:
@@ -120,7 +121,9 @@ class ControlTargetsUseCase:
                     target_kind=route.target_kind,
                     value=value,
                     timestamp=sample.source_timestamp,
-                    expires_at=sample.source_timestamp + sample.valid_for_s,
+                    expires_at=sample.source_timestamp + min(
+                        sample.valid_for_s, route.validity_s
+                    ),
                 ),
                 now=now,
             )

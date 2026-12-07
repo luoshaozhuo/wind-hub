@@ -97,6 +97,7 @@ class PreparedRuntime:
                 mode=_MODES[item.mode],
                 source=_SOURCES[item.target_source],
                 target_kind=item.target_kind,
+                validity_s=item.input_validity_s,
                 redis_role=(
                     REDIS_TARGET_ROLES[_MODES[item.mode]][item.target_kind][0]
                     if item.target_source == cfg.ENERGY_TARGET_SOURCE_REDIS
