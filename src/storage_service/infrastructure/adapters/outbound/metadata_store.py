@@ -311,7 +311,7 @@ class MetadataStore:
     ) -> int | None:
         """Atomically reserve one flush of immutable Kafka record identities.
 
-        Return the first conflicting ID without making ANY reservations from
+        Return the first conflicting input index without making ANY reservations from
         this flush. An identical replay preserves its existing reservation.
         Reservations are never TDengine completion or committed-offset evidence.
         """
