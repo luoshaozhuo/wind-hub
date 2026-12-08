@@ -268,8 +268,14 @@ class SinkCommonService(common_rpc.CommonServiceServicer):
         until = request.to_time.ToDatetime(tzinfo=UTC) if request.HasField("to_time") else None
         if since is not None and until is not None and since > until:
             await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "invalid Sink event window")
+        retained = self._runtime.events()
+        if retained and request.page_token and first_id < retained[0].event_id:
+            await context.abort(
+                grpc.StatusCode.FAILED_PRECONDITION,
+                "Sink event cursor expired from bounded journal",
+            )
         found = [
-            item for item in self._runtime.events()
+            item for item in retained
             if item.event_id >= first_id
             and (since is None or item.occurred_at >= since)
             and (until is None or item.occurred_at <= until)
