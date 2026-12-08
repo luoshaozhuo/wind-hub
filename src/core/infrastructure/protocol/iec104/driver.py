@@ -683,9 +683,20 @@ class IEC104Driver:
         async with self._mapping_barrier.read():
             del interval
             self._require_session()
-            selected = frozenset(point_ids or self._by_id)
+            selected = frozenset(
+                point_ids
+                or (
+                    ident
+                    for ident, point in self._by_id.items()
+                    if point.type_id is None or point.type_id.startswith("M_")
+                )
+            )
             for point_id in selected:
-                self._point(point_id)
+                point = self._point(point_id)
+                if point.type_id is not None and not point.type_id.startswith("M_"):
+                    raise ConfigError(
+                        f"IEC104 point '{point_id}' is not a monitoring point"
+                    )
             listener = _Listener(
                 self, selected, callback, queue_capacity=self._config.listener_queue_capacity
             )
