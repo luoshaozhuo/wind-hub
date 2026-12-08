@@ -345,12 +345,15 @@ class EnergyCommonRpc(common_pb2_grpc.CommonServiceServicer):
             ):
                 yield frame
             return
-        allowed = frozenset(
-            item.device_id for item in self._service.prepared.dto.device_bindings
-        )
+        # Snapshot the authorization and its generation with no await between
+        # them so a revoke sweep cannot slip in and leave a stale snapshot.
+        prepared = self._service.prepared
+        epoch = self._service.watch.authorization_epoch
+        allowed = frozenset(item.device_id for item in prepared.dto.device_bindings)
         async for frame in self._service.watch.subscribe(
             request, context,
-            allowed_farm=self._service.prepared.dto.farm_id,
+            allowed_farm=prepared.dto.farm_id,
             allowed_devices=allowed,
+            authorization_epoch=epoch,
         ):
             yield frame

@@ -30,12 +30,13 @@
 
 变更面：3 文件 +79/−10 —— `energy_manager/.../watch_hub.py`、`energy_manager/.../service.py`、`collector/infrastructure/runtime_config.py`。
 
-### 1.3 本轮 Claude Code 提交（2 个，均已 push）
+### 1.3 本轮 Claude Code 提交（4 个，均已 push）
 
 | SHA | 类别 | 摘要 |
 |---|---|---|
 | `e1a765116` | 静态 + 测试 | 清零本轮新引入的 mypy/ruff/format（循环变量遮蔽等）；F4 七维度独立验证 |
 | `736d49e1b` | 测试 | EM-F1 撤销/隔离/释放/新范围七项复测 |
+| `102816450` | 生产 + 测试 | **F-1** 授权代际围栏：封堵订阅注册与撤销扫表的锁排队竞态 |
 
 ### 1.4 冻结一致性（前后核对）
 
@@ -81,7 +82,20 @@
 | 8 | **仅全局 Hash 变化不错误撤销** | **PASS** | 代码追踪 `service.py:125`：`if candidate.dto == self._prepared.dto: await self._runner.apply_global_hash(...)` **不触发** `revoke_subscriptions()`；只有 DTO 内容变化才撤销。配套用例见 #6 |
 | 9 | 控制周期与 Commander 在途行为不退化 | **PASS** | `test_without_revoke_the_subscription_keeps_working`；`revoke_subscriptions()` 仅在 `activate()` 的 `self._read_lock` 内执行一次，队列深度受 `queue_size` 有界，`publish()` 为 `put_nowait` + 丢旧，不 await 订阅者 |
 
-**测试结果：`tests/energy_manager/test_watch_revoke.py` 7 passed**；`tests/energy_manager` 全套 **120 passed / 1 skipped**（整改前 113）。
+**测试结果：`tests/energy_manager/test_watch_revoke.py` 8 passed**（含 F-1 确定性复现回归）；`tests/energy_manager` 全套 **121 passed / 1 skipped**（整改前 113）。
+
+### 2.4 F-1 残余竞态（本轮发现并修复）
+
+**复现**：测试 `test_subscription_registered_after_a_revoke_sweep_is_still_revoked` 人为制造锁排队（持 `WatchHub._lock`，先排 `revoke_subscriptions()` 再排 `subscribe()`），断言「旧授权快照注册于扫表之后必须被拒绝」。**修复前该测试失败** —— 失权设备 `dev-b` 的帧被送到了订阅者，实证泄漏存在。
+
+**修复**（`102816450`）：
+- `WatchHub._authorization_epoch` 代际计数，每次 `revoke_subscriptions()` 递增；
+- `subscribe(..., authorization_epoch=)` 在 `self._lock` 内注册前比对，代际不符即 `abort(PERMISSION_DENIED, "Watch authorization expired before subscription registration")`；
+- `grpc_service.Watch` 在**同一同步段**内快照 `prepared.dto` 与 `authorization_epoch`（中间无 await），保证两者同代际。
+
+**各顺序均安全**：先注册后扫表 → 被扫入 `_revoked`；先扫表后注册 → 代际不符被拒；新代际注册 → 使用新授权。修复后测试转绿。
+
+**设计符合性**：与 Common §5.5.3 表 5-4「权限撤销、订阅对象失权 → 不再发送失权对象数据；`PERMISSION_DENIED` 结束流」一致，且比「终止或安全收缩」更严格（整流终止），不扩大范围。
 
 ### 2.3 本轮观察（非阻断）
 
@@ -234,7 +248,7 @@ xfail×2：`test_common_rpcs_require_authentication[sink]`（Sink 鉴权，本�
 | EM-O3 | P3 | EnergyManager | `_revoked` 集合随长命流累积（与订阅数同阶） | 记录 |
 | 上轮 M-F1…M-F4、C-F1…C-F6、EM-F2、EM-F4…F8 | P2/P3 | 各模块 | 上一轮台账中未被本轮触及的项 | **维持原定级，未自动关闭** |
 
-**P0 = 0。P1 = 0。** 上一轮的 EM-F1（P1）与 Collector F4 均已关闭。
+**P0 = 0。P1 = 0。** 上一轮的 EM-F1（P1）与 Collector F4 均已关闭；本轮新发现的 F-1（EM-F1 的残余竞态路径）亦已修复并有确定性回归。
 
 ---
 
@@ -258,7 +272,7 @@ READY_FOR_SINK_IMPLEMENTATION = YES
 
 **EM_WATCH_REVOKE = PASS**：DEVICE / FARM / control_execution 三类订阅在 `candidate.dto != self._prepared.dto` 的成功代际切换后均被撤销，流以 `PERMISSION_DENIED` 终止，与 Common §5.5.3 表 5-4 一致；新订阅按新范围正常工作；资源全部释放。7 项复测用例全部通过。
 
-**EM_WATCH_PENDING_ISOLATION = PASS**：`revoke_subscriptions()` 在撤销时清空全部既有队列，且 `publish()` 不再向 `_revoked` 队列投递；流生成器在取帧前、取帧后、Gap 前、数据前四个点设围栏 —— **旧代际 Pending 帧无泄露路径**。
+**EM_WATCH_PENDING_ISOLATION = PASS**：`revoke_subscriptions()` 在撤销时清空全部既有队列，且 `publish()` 不再向 `_revoked` 队列投递；流生成器在取帧前、取帧后、Gap 前、数据前四个点设围栏 —— **旧代际 Pending 帧无泄露路径**。本轮另发现并修复 F-1（注册与扫表的锁排队竞态）：旧授权快照注册于扫表之后的队列原本会逃过扫描，现由授权代际围栏在注册点拒绝，残余路径已封。
 
 **EM_RELOAD_ROLLBACK = PASS**：`activate()` 仅在 Reload 成功路径调用撤销；失败路径 `RuntimeReloadManager` 不进入 `activate`，旧订阅保持有效。**仅全局 Hash 变化**（`candidate.dto == self._prepared.dto`）走 `apply_global_hash`，**不触发撤销**。控制周期与 Commander 在途行为无退化。
 
@@ -276,7 +290,8 @@ READY_FOR_SINK_IMPLEMENTATION = YES
 
 ### 移交 ChatGPT（非阻断，建议下一轮）
 
-1. **EM-O1**：撤销粒度可收窄到「授权范围实际收窄」，避免良性配置调整中断全部 Watch 流。
+1. **EM-O1**：撤销粒度可收窄到「授权范围实际收窄」，避免良性配置调整中断全部 Watch 流（当前为 fail-closed 超集，无数据泄露）。
+2. **F-1 已修**（`102816450`），但建议 ChatGPT 复核授权代际围栏的取舍：注册点拒绝意味着订阅在 Reload 竞争窗口内建立失败，客户端需重试；替代方案是注册后补扫一次。
 2. **上轮 M-F3**：补 `N_expected` 计数器使 §8.8.5 的 `r_complete` 可复算。
 3. **上轮 M-F2 / M-F4**：metrics 水位单调推进防重复发射；禁用期数据不泄漏到重启用首窗。
 4. **上轮 M-F1**：契约裁定 metrics Subject 命名（`wh.metrics.*` 或补发冻结格式）。
