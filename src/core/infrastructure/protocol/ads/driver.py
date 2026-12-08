@@ -773,6 +773,8 @@ class ADSDriver:
             or (point_id for point_id in self._points if point_id in self._readable)
         )
         mapped = self._mapped(selected)
+        if not mapped:
+            raise ConfigError("ADS subscription requires configured readable points")
         if any(point_id not in self._readable for point_id in selected):
             raise ConfigError("ADS subscription contains a write-only point")
         subscription = ADSSubscription(
