@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import math
 import time
 import uuid
 from collections import deque
@@ -72,7 +71,8 @@ class CollectorMetricsPublisher:
         if not self._telemetry.enabled:
             self._pending.clear()
             # Never publish stale data collected before metrics are re-enabled.
-            self._last_closed = 0
+            base_window = min(self._telemetry.windows_seconds)
+            self._last_closed = int(time.time()) // base_window * base_window
             return
         base_window = min(self._telemetry.windows_seconds)
         closed = int(time.time()) // base_window * base_window
@@ -103,7 +103,7 @@ class CollectorMetricsPublisher:
                 nats.connect(servers=self._servers, connect_timeout=2, max_reconnect_attempts=0),
                 timeout=3,
             )
-        while self._pending and self._connection is not None:
+        if self._pending and self._connection is not None:
             _, payload = self._pending[0]
             await asyncio.wait_for(self._connection.publish(self._subject, payload), timeout=2)
             await asyncio.wait_for(self._connection.flush(timeout=2), timeout=3)
@@ -115,7 +115,7 @@ class CollectorMetricsPublisher:
                 self._collect()
                 try:
                     await self._flush()
-                except (OSError, TimeoutError, ConnectionError, RuntimeError) as exc:
+                except Exception as exc:
                     _LOG.warning("Collector metrics delivery unavailable: %s", exc)
                     self._telemetry.increment("collector.metrics.publish_errors")
                 try:
@@ -128,7 +128,7 @@ class CollectorMetricsPublisher:
             if self._connection is not None:
                 try:
                     await asyncio.wait_for(self._connection.close(), timeout=3)
-                except (OSError, TimeoutError):
+                except Exception:
                     _LOG.warning("Collector metrics connection failed to close")
 
     async def start(self) -> None:
