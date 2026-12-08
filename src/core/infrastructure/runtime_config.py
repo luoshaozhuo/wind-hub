@@ -6,6 +6,7 @@ or configuration notification subscription is permitted.
 
 from __future__ import annotations
 
+import math
 import os
 import re
 from dataclasses import dataclass
@@ -54,8 +55,13 @@ async def get_runtime_config(
     timeout: float = 10.0,
 ) -> CurrentRuntimeConfig:
     """Fetch exactly one typed, internally consistent Configuration response."""
-    if timeout <= 0:
-        raise ValueError("configuration timeout must be positive")
+    if (
+        isinstance(timeout, bool)
+        or not isinstance(timeout, int | float)
+        or not math.isfinite(timeout)
+        or timeout <= 0
+    ):
+        raise ValueError("configuration timeout must be positive and finite")
     if service_type not in (
         config_pb.SERVICE_COLLECTOR,
         config_pb.SERVICE_SINK,
