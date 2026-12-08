@@ -61,9 +61,9 @@ class WideBackend(Protocol):
 
 
 class BlockedRecordEvidence(Protocol):
-    def reserve_kafka_record(
-        self, *, record_id: str, payload: bytes, topic: str, partition: int, offset: int
-    ) -> None: ...
+    def reserve_kafka_records(
+        self, records: list[tuple[str, bytes, str, int, int]]
+    ) -> str | None: ...
 
     def block_partition(
         self, topic: str, partition: int, offset: int, reason: str, payload: bytes
@@ -173,23 +173,33 @@ class WideIngestionService:
         No offset becomes confirmed until every grouped write has returned
         successfully. A partial write therefore replays the entire prefix.
         """
-        # Persistent record-ID ownership precedes every physical write. The
-        # SQLite reservation alone never confirms TDengine or Kafka offsets.
-        # A later replay of identical raw bytes is safe; altered bytes under
-        # the same source ID block the partition even across process restarts.
-        for entry in pending:
-            try:
-                self._evidence.reserve_kafka_record(
-                    record_id=entry.record_id,
-                    payload=entry.source.value,
-                    topic=entry.source.topic,
-                    partition=entry.source.partition,
-                    offset=entry.source.offset,
-                )
-            except ValueError as exc:
-                self._block(entry.source, f"KAFKA_RECORD_ID_INVALID: {exc}")
-            except RuntimeError as exc:
-                self._block(entry.source, f"KAFKA_RECORD_ID_CONFLICT: {exc}")
+        # Reserve the entire immutable identity set in one durable transaction,
+        # outside the event loop. No SQLite fsync is run per Kafka record.
+        # These reservations never constitute a TDengine success or Offset ACK.
+        identity_batch = [
+            (
+                entry.record_id,
+                entry.source.value,
+                entry.source.topic,
+                entry.source.partition,
+                entry.source.offset,
+            )
+            for entry in pending
+        ]
+        try:
+            conflicting_id = await asyncio.to_thread(
+                self._evidence.reserve_kafka_records, identity_batch
+            )
+        except ValueError as exc:
+            self._block(pending[0].source, f"KAFKA_RECORD_ID_INVALID: {exc}")
+        if conflicting_id is not None:
+            conflict = next(
+                entry for entry in pending if entry.record_id == conflicting_id
+            )
+            self._block(
+                conflict.source,
+                f"KAFKA_RECORD_ID_CONFLICT: immutable identity {conflicting_id}",
+            )
 
         groups: dict[tuple[str, str], list[_Validated]] = {}
         for entry in pending:
