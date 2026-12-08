@@ -302,31 +302,49 @@ class SinkCommonService(common_rpc.CommonServiceServicer):
     async def Diagnose(  # noqa: N802
         self, request: common.DiagnoseRequest, context: grpc.aio.ServicerContext[Any, Any],
     ) -> common.DiagnoseResponse:
-        chosen = [
+        selected = [
             task for task in self._runtime.plan.deliveries
             if not request.target_id or request.target_id == task.delivery_id
         ]
-        if request.target_id and not chosen:
+        if request.target_id and not selected:
             await context.abort(grpc.StatusCode.NOT_FOUND, "unknown Sink Delivery")
-        # Worker status alone cannot prove source, downstream ACK or PLC state.
-        # Diagnose is read-only; it must not invent a successful probe.
+        if request.timeout_ms > 60_000:
+            await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "diagnostic timeout invalid")
+        evidence = await self._runtime.diagnose(request.target_id)
+        if request.stages:
+            allowed = set(evidence)
+            if any(name not in allowed for name in request.stages):
+                await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "unknown diagnostic stage")
+            evidence = {
+                name: item for name, item in evidence.items()
+                if name in request.stages
+            }
         reply = common.DiagnoseResponse(overall_status="UNKNOWN")
-        for task in chosen:
-            actual = self._runtime.actual_state(task.delivery_id)
-            state = "FAIL" if actual in {"FAILED", "DEGRADED"} else "NOT_RUN"
+        for name, observation in sorted(evidence.items()):
+            status = observation["status"]
             item = reply.stages.add(
-                stage=f"delivery.{task.delivery_id}",
-                status=state,
-                error_code="DELIVERY_NOT_RUNNING" if state == "FAIL" else "",
-                message=self._runtime.last_error(task.delivery_id),
-                source=f"sink.{task.mode}.status_cache",
+                stage=name,
+                status=status,
+                message=observation["detail"],
+                source="sink.worker.read_only",
+                error_code="DEPENDENCY_UNAVAILABLE" if status == "FAIL" else "",
             )
             item.observed_at.CopyFrom(timestamp(datetime.now(UTC)))
-            if state == "FAIL":
+            if status == "FAIL":
                 reply.overall_status = "FAIL"
-        reply.limitations.append(
-            "No active NATS/JetStream, target I/O or broker ACK probe was executed"
-        )
+        if not evidence:
+            reply.limitations.append("No source or target stages were verifiably observed")
+        if any(
+            item.status in ("UNKNOWN", "NOT_RUN") for item in reply.stages
+        ):
+            reply.limitations.append(
+                "No active target test write or Broker ACK probe was executed"
+            )
+        if (
+            reply.stages
+            and all(item.status == "PASS" for item in reply.stages)
+        ):
+            reply.overall_status = "PASS"
         return reply
 
     async def GetConfig(  # noqa: N802
