@@ -239,7 +239,17 @@ class WatchHub:
                         ),
                     )
                     gap.emitted_at.GetCurrentTime()
+                    if queue in self._revoked:
+                        await context.abort(
+                            grpc.StatusCode.PERMISSION_DENIED,
+                            "Watch authorization expired after configuration reload",
+                        )
                     yield gap
+                if queue in self._revoked:
+                    await context.abort(
+                        grpc.StatusCode.PERMISSION_DENIED,
+                        "Watch authorization expired after configuration reload",
+                    )
                 now = asyncio.get_running_loop().time()
                 if min_interval and now - last_emit < min_interval:
                     self._losses[queue] += 1
