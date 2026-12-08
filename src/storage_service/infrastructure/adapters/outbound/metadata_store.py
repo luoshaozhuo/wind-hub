@@ -107,6 +107,13 @@ class MetadataStore:
                 created_at TEXT NOT NULL,
                 state TEXT NOT NULL CHECK (state IN ('CREATING', 'READY'))
             );
+            CREATE TABLE IF NOT EXISTS kafka_record_identities (
+                record_id TEXT PRIMARY KEY,
+                payload_sha256 TEXT NOT NULL,
+                first_topic TEXT NOT NULL,
+                first_partition INTEGER NOT NULL,
+                first_offset INTEGER NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS blocked_partitions (
                 topic TEXT NOT NULL,
                 partition_id INTEGER NOT NULL,
@@ -298,6 +305,57 @@ class MetadataStore:
             )
             if cursor.rowcount != 1:
                 raise MetadataConflictError("reservation changed or disappeared")
+
+    def reserve_kafka_record(
+        self,
+        *,
+        record_id: str,
+        payload: bytes,
+        topic: str,
+        partition: int,
+        offset: int,
+    ) -> None:
+        """Durably fence conflicting immutable IDs before any TDengine side effect.
+
+        A crash after reservation but before physical write is safe: replay of
+        exactly the same payload is allowed, and an altered payload is blocked.
+        This reservation is NOT evidence of a successful TDengine write or an
+        offset that may be committed.
+        """
+        if (
+            not record_id.startswith("rec_")
+            or len(record_id) != 68
+            or not topic
+            or partition < 0
+            or offset < 0
+        ):
+            raise ValueError("invalid immutable Kafka record ownership")
+        digest = hashlib.sha256(payload).hexdigest()
+        with self._mutex:
+            db = self._db()
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                previous = db.execute(
+                    """SELECT payload_sha256 FROM kafka_record_identities
+                       WHERE record_id = ?""",
+                    (record_id,),
+                ).fetchone()
+                if previous is not None and previous[0] != digest:
+                    raise MetadataConflictError(
+                        "same Kafka record_id has different durable source content"
+                    )
+                if previous is None:
+                    db.execute(
+                        """INSERT INTO kafka_record_identities
+                           (record_id, payload_sha256, first_topic,
+                            first_partition, first_offset)
+                           VALUES (?, ?, ?, ?, ?)""",
+                        (record_id, digest, topic, partition, offset),
+                    )
+                db.execute("COMMIT")
+            except BaseException:
+                db.execute("ROLLBACK")
+                raise
 
     def block_partition(
         self, topic: str, partition: int, offset: int, reason: str, payload: bytes
