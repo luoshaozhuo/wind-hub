@@ -149,11 +149,9 @@ async def serve() -> None:
     loop = asyncio.get_running_loop()
     for signum in (signal.SIGINT, signal.SIGTERM):
         loop.add_signal_handler(signum, stopped.set)
-    running = False
     bound = False
     try:
         await runtime.start()
-        running = True
         await grpc_server.start()
         bound = True
         _LOG.info("Sink started: %s", bootstrap.service_id)
@@ -163,8 +161,9 @@ async def serve() -> None:
             if bound:
                 await grpc_server.stop(grace=5)
         finally:
-            if running:
-                await runtime.stop()
+            # Runtime.start() may have launched one child before raising.
+            # Always settle any owned process, even after partial startup.
+            await runtime.stop()
 
 
 def main() -> int:
