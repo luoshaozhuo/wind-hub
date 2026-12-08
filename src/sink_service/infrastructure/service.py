@@ -44,7 +44,7 @@ class SinkRpcService(sink_rpc.SinkServiceServicer):
             channel=item.mode,
             sink_id=item.sink_id,
             process_role="sink",
-            desired_state="START" if item.enabled else "STOP",
+            desired_state=self._runtime.desired_state(item.delivery_id),
             actual_state=actual,
             revision=self._runtime.plan.config_hash,
             last_error=self._runtime.last_error(item.delivery_id),
