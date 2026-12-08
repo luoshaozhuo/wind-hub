@@ -6,6 +6,7 @@ import asyncio
 import contextlib
 import json
 import logging
+import os
 from dataclasses import replace
 from multiprocessing.connection import Connection
 from pathlib import Path
@@ -65,7 +66,9 @@ class SinkDataWorker:
             return
 
         dto = source.config.sink
-        archive = SemanticBindingArchive(Path("/app/data/sink/semantics"))
+        archive = SemanticBindingArchive(
+            Path(os.environ.get("WIND_HUB_SINK_SEMANTICS_DIR", "/app/data/sink/semantics"))
+        )
         devices = {device.device_id: device for device in dto.devices}
         tables = {table.table_name: table for table in dto.point_tables}
         targets = {target.id: target for target in dto.targets}
