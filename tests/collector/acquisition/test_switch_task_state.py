@@ -355,3 +355,47 @@ async def test_switch_reuses_an_inflight_stop_instead_of_doubling_it() -> None:
         drivers["device_b"].release.set()
         await inflight
         await runtime.stop()
+
+
+@pytest.mark.asyncio
+async def test_failed_runtime_policy_rolls_back_the_acquisition_plan() -> None:
+    """A failed coupled policy apply must leave the old plan and old drivers live.
+
+    apply_runtime runs publisher and telemetry retuning inside the commit
+    barrier. If it raises, the stopped generation must be restored and the
+    replacement discarded so the reload reports failure against the old
+    active configuration rather than a half-applied one.
+    """
+    table = _table()
+    old_device = _device("device_a")
+    new_device = _device("device_b")
+    drivers: list[FakeDriver] = []
+
+    def factory(candidate: Device, _table: PointTable) -> ProtocolPort:
+        driver = FakeDriver()
+        drivers.append(driver)
+        return cast(ProtocolPort, driver)
+
+    publisher = RecordingPublisher()
+    runtime = CollectorAcquisition(factory, cast(Any, publisher))  # type: ignore[name-defined]
+    await runtime.start(_plan(table, old_device), revision="r1")
+    try:
+        old_key = (str(old_device.device_id), "task-component")
+        old_worker = runtime.workers[old_key]
+        await _wait_until(lambda: bool(drivers) and drivers[0].connects == 1)
+
+        def _boom() -> None:
+            raise RuntimeError("telemetry policy rejected")
+
+        with pytest.raises(RuntimeError, match="telemetry policy rejected"):
+            await runtime.switch_task_state(
+                _plan(table, new_device), revision="r2", apply_runtime=_boom
+            )
+
+        # The old generation is still the owner of record and still running.
+        assert set(runtime.workers) == {old_key}
+        assert runtime.workers[old_key] is old_worker
+        assert old_worker._monitor is not None
+        await _wait_until(lambda: old_worker.actual_state == "RUNNING")
+    finally:
+        await runtime.stop()
