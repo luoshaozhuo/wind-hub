@@ -233,13 +233,15 @@ class ResourceReader:
             columns = _columns(db, table)
             where, params = _predicates(columns, fields)
             config_hash = global_config_hash(db)
-            filter_identity = hashlib.sha256(
-                json.dumps(
-                    sorted((field.column, _decode_scalar(field)) for field in fields),
-                    separators=(",", ":"),
-                    default=str,
-                ).encode("utf-8")
-            ).hexdigest()
+            # Preserve the exact ScalarValue wire type when binding a cursor
+            # to filters; JSON stringification can conflate distinct values.
+            filter_payload = b"".join(
+                len(encoded).to_bytes(4, "big") + encoded
+                for encoded in sorted(
+                    field.SerializeToString(deterministic=True) for field in fields
+                )
+            )
+            filter_identity = hashlib.sha256(filter_payload).hexdigest()
             offset = self._offset(
                 page_token, table=table, filters=filter_identity, config_hash=config_hash
             )
