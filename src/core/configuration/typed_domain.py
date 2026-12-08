@@ -141,6 +141,11 @@ def build_runtime_domain(
         type_id = DeviceTypeId(item.device_type)
         types.setdefault(type_id, DeviceType(type_id, item.device_type))
         model_id = DeviceModelId(item.model_id)
+        point_table = tables.get(PointTableId(item.point_table_name))
+        if point_table is None:
+            raise ValueError("DeviceModel PointTable was not supplied")
+        if item.protocol != point_table.protocol.name:
+            raise ValueError("Device protocol differs from referenced PointTable")
         model = DeviceModel(
             device_model_id=model_id,
             device_type_id=type_id,
@@ -149,8 +154,6 @@ def build_runtime_domain(
         if model_id in models and models[model_id] != model:
             raise ValueError("conflicting DeviceModel reference")
         models[model_id] = model
-        if model.point_table_id not in tables:
-            raise ValueError("DeviceModel PointTable was not supplied")
         group_id = DeviceGroupId(item.group)
         groups.setdefault(group_id, DeviceGroup(group_id, item.group))
         devices[DeviceId(item.device_id)] = Device(
