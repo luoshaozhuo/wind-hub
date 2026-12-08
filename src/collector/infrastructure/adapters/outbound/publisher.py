@@ -449,7 +449,14 @@ class CollectorPublisher:
             finally:
                 try:
                     await asyncio.wait_for(self._connection.close(), timeout=2)
-                except TimeoutError:
+                except TimeoutError as exc:
+                    # An unresolved transport remains owned; do not report a
+                    # clean shutdown or discard the only handle to it.
                     logger.error("Collector NATS close exceeded deadline")
-                finally:
+                    raise RuntimeError("Collector NATS connection did not close") from exc
+                else:
                     self._connection = None
+        if self._outbox is not None:
+            # Outbox is closed only after the sender has stopped and transport
+            # ownership has settled; committed unacked batches remain on disk.
+            self._outbox.close()
