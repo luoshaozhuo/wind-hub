@@ -403,12 +403,17 @@ class SinkRuntime:
                     if child is None:
                         continue
                     try:
-                        if child.process.is_alive():
-                            await self._call(child, "SHUTDOWN", timeout=30.0)
+                        if not child.process.is_alive():
+                            raise RuntimeError(
+                                f"Sink {role} died without confirmed native I/O release"
+                            )
+                        await self._call(child, "SHUTDOWN", timeout=30.0)
                         await asyncio.to_thread(child.process.join, 5.0)
-                        if child.process.is_alive():
+                        if child.process.is_alive() or child.process.exitcode != 0:
                             raise RuntimeError(f"Sink {role} native I/O shutdown was not confirmed")
+                        self._release_fence(role)
                     except Exception as exc:
+                        self._mark_unsafe(role)
                         errors.append(exc)
                     finally:
                         if child.process.is_alive():
