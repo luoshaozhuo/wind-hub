@@ -30,6 +30,7 @@ from core.infrastructure.runtime_config import (
     get_runtime_config,
 )
 from sink_service.infrastructure.runtime import SinkRuntime
+from sink_service.infrastructure.runtime_config import sink_plan
 from sink_service.infrastructure.service import (
     SinkCommonService,
     SinkRpcService,
@@ -48,24 +49,35 @@ def _max_active_rpcs(fields: Iterable[config_pb.ScalarField]) -> int:
 
 async def serve() -> None:
     bootstrap = RuntimeBootstrap.from_environment()
-    source = await get_runtime_config(bootstrap, config_pb.SERVICE_SINK)
+    delay = 0.5
+    while True:
+        try:
+            source = await get_runtime_config(bootstrap, config_pb.SERVICE_SINK)
+            break
+        except (grpc.RpcError, OSError, TimeoutError) as exc:
+            _LOG.warning("Sink WAITING_CONFIG: %s", exc)
+            await asyncio.sleep(delay)
+            delay = min(10.0, delay * 2)
+    # Deterministically malformed DTO is not a temporary network outage.
     runtime = SinkRuntime(source)
 
     async def fetch() -> CurrentRuntimeConfig:
         return await get_runtime_config(bootstrap, config_pb.SERVICE_SINK)
 
-    async def prepare(candidate: CurrentRuntimeConfig) -> Any:
-        # Validate and resolve configuration without building or replacing
-        # any live Kafka/NATS/industrial target lease or ACK owner.
-        from sink_service.infrastructure.runtime_config import sink_plan
-
+    async def prepare(candidate: CurrentRuntimeConfig) -> CurrentRuntimeConfig:
+        # Complete DTO validation cannot mutate a child process or consume an
+        # ACK. An unrelated global View change needs only a hash repin.
         sink_plan(candidate)
-        raise RestartRequiredError(
-            "Sink source, target and Delivery changes require safe drain and restart"
-        )
+        if candidate.config.sink.SerializeToString(deterministic=True) != (
+            runtime.source.config.sink.SerializeToString(deterministic=True)
+        ):
+            raise RestartRequiredError(
+                "Sink business/target change requires a controlled data-plane transition"
+            )
+        return candidate
 
-    async def activate(_candidate: Any) -> None:
-        raise AssertionError("Sink I/O ownership cannot be switched in-place")
+    async def activate(candidate: CurrentRuntimeConfig) -> None:
+        await runtime.repin_global_hash(candidate)
 
     async def discard(_candidate: Any) -> None:
         return None
@@ -128,10 +140,12 @@ async def serve() -> None:
         _LOG.info("Sink started: %s", bootstrap.service_id)
         await stopped.wait()
     finally:
-        if bound:
-            await grpc_server.stop(grace=5)
-        if running:
-            await runtime.stop()
+        try:
+            if bound:
+                await grpc_server.stop(grace=5)
+        finally:
+            if running:
+                await runtime.stop()
 
 
 def main() -> int:
