@@ -90,7 +90,11 @@ def collector_plan(response: pb.ServiceRuntimeConfigResponse) -> AcquisitionPlan
         raise ValueError("enabled Collector requires an enabled NATS Broker")
     tables = {table.table_name: table for table in config.point_tables}
     tasks = defaultdict(list)
+    task_ids: set[str] = set()
     for task in config.tasks:
+        if task.id in task_ids:
+            raise ValueError("duplicate Collector Task identity")
+        task_ids.add(task.id)
         if task.collector_id != config.service.service_id:
             raise ValueError("Collector Task references a different Service")
         if task.interval_ms <= 0:
@@ -153,11 +157,12 @@ def collector_plan(response: pb.ServiceRuntimeConfigResponse) -> AcquisitionPlan
                     },
                 )
             )
-    reliable_active = [plan for plan in devices if plan.desired_state == "START"]
-    if parameters["delivery_mode"] == "reliable":
-        keys = [str(plan.device.device_id) for plan in reliable_active]
-        if len(keys) != len(set(keys)):
-            raise ValueError("Reliable Collector cannot split one Device across Tasks")
+    # A device has one acquisition owner regardless of delivery mode or
+    # current enabled flags. Disabling a conflicting Task cannot make the
+    # same immutable device identity safe to reuse later.
+    keys = [str(item.device.device_id) for item in devices]
+    if len(keys) != len(set(keys)):
+        raise ValueError("Collector cannot assign one Device to multiple Tasks")
     if parameters["delivery_mode"] == "reliable" and any(
         plan.mode != "poll" and plan.desired_state == "START" for plan in devices
     ):

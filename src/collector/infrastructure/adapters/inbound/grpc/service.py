@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 import uuid
 from collections import defaultdict
 from collections.abc import AsyncIterator
@@ -428,16 +429,22 @@ class CollectorRpcService(collector_rpc.CollectorServiceServicer):
                 by_task[owners[point_id].plan.task_id].append(point_id)
             received: dict[str, ProtocolSample] = {}
             timeouts: set[str] = set()
+            # One RPC deadline, not a fresh timeout budget for each Task.
+            budget = (
+                request.timeout_ms / 1000
+                if request.timeout_ms
+                else max(worker.timeout for worker in workers)
+            )
+            deadline = time.monotonic() + budget
             for task_id, points in sorted(by_task.items()):
                 worker = next(worker for worker in workers if worker.plan.task_id == task_id)
-                timeout = (
-                    min(request.timeout_ms / 1000, worker.timeout)
-                    if request.timeout_ms
-                    else worker.timeout
-                )
+                remaining = min(worker.timeout, deadline - time.monotonic())
+                if remaining <= 0:
+                    timeouts.update(points)
+                    continue
                 try:
                     samples = await asyncio.wait_for(
-                        asyncio.shield(worker.submit_read(tuple(points))), timeout
+                        asyncio.shield(worker.submit_read(tuple(points))), remaining
                     )
                     received.update({sample.point_id: sample for sample in samples})
                 except TimeoutError:
@@ -591,16 +598,21 @@ class CollectorRpcService(collector_rpc.CollectorServiceServicer):
             readings: dict[str, ProtocolSample] = {}
             expected: set[str] = set()
             timed_out: set[str] = set()
+            budget = (
+                request.timeout_ms / 1000
+                if request.timeout_ms
+                else max(worker.timeout for worker in workers)
+            )
+            deadline = time.monotonic() + budget
             for worker in workers:
                 names = set(worker.plan.point_table.points)
                 if not expected.isdisjoint(names):
                     raise ValueError("overlapping IEC104 PointGroups cannot be interrogated twice")
                 expected.update(names)
-                timeout = (
-                    min(request.timeout_ms / 1000, worker.timeout)
-                    if request.timeout_ms
-                    else worker.timeout
-                )
+                remaining = min(worker.timeout, deadline - time.monotonic())
+                if remaining <= 0:
+                    timed_out.update(names)
+                    continue
                 try:
                     samples = await asyncio.wait_for(
                         asyncio.shield(
@@ -608,7 +620,7 @@ class CollectorRpcService(collector_rpc.CollectorServiceServicer):
                                 InterrogationRequest(common_address=address)
                             )
                         ),
-                        timeout,
+                        remaining,
                     )
                     for sample in samples:
                         if sample.point_id in readings:
