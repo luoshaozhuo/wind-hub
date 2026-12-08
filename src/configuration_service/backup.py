@@ -6,7 +6,7 @@ import hashlib
 import os
 import sqlite3
 import tempfile
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import AbstractContextManager, closing
 from pathlib import Path
 
@@ -83,7 +83,9 @@ class DatabaseTransfer:
                 while block := stream.read(_BLOCK_SIZE):
                     yield pb.DatabaseChunk(data=block)
 
-    def restore(self, stream: Iterable[pb.DatabaseChunk]) -> pb.DatabaseRestoreResult:
+    def restore(
+        self, stream: Iterable[pb.DatabaseChunk], *, on_restored: Callable[[], None] | None = None
+    ) -> pb.DatabaseRestoreResult:
         self._database.parent.mkdir(parents=True, exist_ok=True)
         temporary_path: Path | None = None
         try:
@@ -152,6 +154,8 @@ class DatabaseTransfer:
                     temporary_path = None
                     replaced = True
                     _check_db(self._database)
+                    if on_restored is not None:
+                        on_restored()
                 except Exception:
                     if replaced and rollback_path is not None:
                         os.replace(rollback_path, self._database)
