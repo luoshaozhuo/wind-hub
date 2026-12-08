@@ -17,17 +17,12 @@ class DeadbandOperator:
     threshold: float
 
     def __post_init__(self) -> None:
-        if (
-            not all(math.isfinite(v) for v in (self.feedback, self.threshold))
-            or self.threshold < 0
-        ):
+        if not all(math.isfinite(v) for v in (self.feedback, self.threshold)) or self.threshold < 0:
             raise SignalError("invalid deadband")
 
     def apply(self, sample: SignalValue) -> SignalValue:
         output = (
-            self.feedback
-            if abs(sample.value - self.feedback) <= self.threshold
-            else sample.value
+            self.feedback if abs(sample.value - self.feedback) <= self.threshold else sample.value
         )
         return SignalValue(output, sample.source_timestamp, sample.unit)
 

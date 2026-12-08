@@ -17,10 +17,7 @@ class SaturationOperator:
     upper: float
 
     def __post_init__(self) -> None:
-        if (
-            not all(math.isfinite(v) for v in (self.lower, self.upper))
-            or self.lower > self.upper
-        ):
+        if not all(math.isfinite(v) for v in (self.lower, self.upper)) or self.lower > self.upper:
             raise SignalError("invalid saturation bounds")
 
     def apply(self, sample: SignalValue) -> SignalValue:

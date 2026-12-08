@@ -10,14 +10,21 @@ from energy_manager.domain.services.allocation.contracts import (
 )
 
 
-def validate_allocation(
-    problem: AllocationProblem, candidate: AllocationSolution
-) -> None:
+def validate_allocation(problem: AllocationProblem, candidate: AllocationSolution) -> None:
     """校核算法候选的全部单通道硬约束及功率守恒。"""
-    if not all(math.isfinite(v) for v in (
-        problem.requested, problem.fixed_contribution,
-        problem.tolerance, candidate.feasible, candidate.unmet,
-    )) or problem.tolerance <= 0:
+    if (
+        not all(
+            math.isfinite(v)
+            for v in (
+                problem.requested,
+                problem.fixed_contribution,
+                problem.tolerance,
+                candidate.feasible,
+                candidate.unmet,
+            )
+        )
+        or problem.tolerance <= 0
+    ):
         raise ValueError("nonfinite allocation input or result")
     identifiers = {unit.device_id for unit in problem.units}
     if len(identifiers) != len(problem.units) or set(candidate.values) != identifiers:
@@ -37,12 +44,8 @@ def validate_allocation(
     ):
         raise ValueError("allocation result violates power balance")
     if problem.units:
-        minimum = problem.fixed_contribution + math.fsum(
-            unit.bounds()[0] for unit in problem.units
-        )
-        maximum = problem.fixed_contribution + math.fsum(
-            unit.bounds()[1] for unit in problem.units
-        )
+        minimum = problem.fixed_contribution + math.fsum(unit.bounds()[0] for unit in problem.units)
+        maximum = problem.fixed_contribution + math.fsum(unit.bounds()[1] for unit in problem.units)
         expected = min(max(problem.requested, minimum), maximum)
         if abs(total - expected) > tolerance:
             raise ValueError("allocation result not nearest feasible total")

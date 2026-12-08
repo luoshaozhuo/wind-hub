@@ -28,10 +28,7 @@ class RateLimitOperator:
         if elapsed < 0 or sample.unit != previous.unit:
             raise SignalError("backward signal time or unit change")
         if elapsed == 0:
-            if (
-                self._last_input is None
-                or sample.value != self._last_input.value
-            ):
+            if self._last_input is None or sample.value != self._last_input.value:
                 raise SignalError("duplicate timestamp with conflicting value")
             return previous
         allowed = self._rate * elapsed

@@ -35,9 +35,7 @@ class ConfiguredObjective:
 
     def build(self, problem: AllocationProblem) -> OptimizationModel:
         weights = problem.optimizer_weights or {}
-        if set(weights) != {
-            unit.device_id for unit in problem.units
-        }:
+        if set(weights) != {unit.device_id for unit in problem.units}:
             raise ValueError("optimizer weights must match participants")
         ordered = tuple(weights[unit.device_id] for unit in problem.units)
         if not all(math.isfinite(weight) and weight >= 0 for weight in ordered):

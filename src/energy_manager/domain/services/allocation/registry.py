@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from types import MappingProxyType
-from typing import Mapping
 
 from energy_manager.domain.services.allocation.contracts import AllocationAlgorithm
 from energy_manager.domain.services.allocation.non_optimizing import (
@@ -15,7 +15,6 @@ from energy_manager.domain.services.allocation.solver import ContinuousPowerSolv
 from energy_manager.domain.services.optimization import Objective
 from energy_manager.domain.services.power_allocation import AllocationStrategy
 
-
 AlgorithmId = AllocationStrategy | Objective
 
 
@@ -26,7 +25,7 @@ class AllocationRegistry:
         self._algorithms = MappingProxyType(dict(algorithms))
 
     def resolve(self, identifier: AlgorithmId) -> AllocationAlgorithm:
-        if not isinstance(identifier, (AllocationStrategy, Objective)):
+        if not isinstance(identifier, AllocationStrategy | Objective):
             raise ValueError("allocation identifier must be a validated enum")
         try:
             return self._algorithms[identifier]
@@ -38,11 +37,12 @@ def default_allocation_registry() -> AllocationRegistry:
     """使用正式设计允许的非优化策略和三个基础优化目标。"""
     solver = ContinuousPowerSolver()
     algorithms: dict[AlgorithmId, AllocationAlgorithm] = {
-        strategy: NonOptimizingAlgorithm(strategy)
-        for strategy in AllocationStrategy
+        strategy: NonOptimizingAlgorithm(strategy) for strategy in AllocationStrategy
     }
-    algorithms.update({
-        objective: OptimizingAlgorithm(ConfiguredObjective(objective), solver)
-        for objective in Objective
-    })
+    algorithms.update(
+        {
+            objective: OptimizingAlgorithm(ConfiguredObjective(objective), solver)
+            for objective in Objective
+        }
+    )
     return AllocationRegistry(algorithms)

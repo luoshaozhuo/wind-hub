@@ -15,9 +15,7 @@ from energy_manager.domain.services.optimization import (
 class OptimizationSolver(Protocol):
     """求解器只接收已经编译的模型。"""
 
-    def solve(
-        self, model: OptimizationModel, problem: AllocationProblem
-    ) -> OptimizationResult:
+    def solve(self, model: OptimizationModel, problem: AllocationProblem) -> OptimizationResult:
         """返回可验证的连续可行结果。"""
         ...
 
@@ -25,9 +23,7 @@ class OptimizationSolver(Protocol):
 class ContinuousPowerSolver:
     """已验证的连续 LP/QP 实现，具有确定迭代上限。"""
 
-    def solve(
-        self, model: OptimizationModel, problem: AllocationProblem
-    ) -> OptimizationResult:
+    def solve(self, model: OptimizationModel, problem: AllocationProblem) -> OptimizationResult:
         return optimize_power(
             problem.requested,
             problem.units,
