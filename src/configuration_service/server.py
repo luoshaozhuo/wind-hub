@@ -468,9 +468,9 @@ class ConfigurationCommonService(common_rpc.CommonServiceServicer):
         if cursor and not any(event.event_id == cursor for event in events):
             context.abort(grpc.StatusCode.INVALID_ARGUMENT, "expired event cursor")
         if cursor:
-            events = events[next(
-                index + 1 for index, event in enumerate(events) if event.event_id == cursor
-            ):]
+            events = events[
+                next(index + 1 for index, event in enumerate(events) if event.event_id == cursor) :
+            ]
         selected: list[common.Event] = []
         for event in events:
             instant = (event.timestamp.seconds, event.timestamp.nanos)
@@ -494,9 +494,7 @@ class ConfigurationCommonService(common_rpc.CommonServiceServicer):
                 separators=(",", ":"),
             ).encode("utf-8")
             signature = hmac.new(self._event_key, payload, hashlib.sha256).digest()
-            response.next_page_token = base64.urlsafe_b64encode(payload + signature).decode(
-                "ascii"
-            )
+            response.next_page_token = base64.urlsafe_b64encode(payload + signature).decode("ascii")
         return response
 
     @_serialized

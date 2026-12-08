@@ -100,7 +100,10 @@ def _capability(binding: config_pb.EnergyDeviceBinding) -> None:
         if c.HasField(name):
             _finite(getattr(c, name), name)
     if c.kind == config_pb.ENERGY_CAPABILITY_APPARENT_CIRCLE:
-        if c.p_min_kw * c.p_min_kw > c.s_max_kva * c.s_max_kva and c.p_max_kw * c.p_max_kw > c.s_max_kva * c.s_max_kva:
+        if (
+            c.p_min_kw * c.p_min_kw > c.s_max_kva * c.s_max_kva
+            and c.p_max_kw * c.p_max_kw > c.s_max_kva * c.s_max_kva
+        ):
             raise ValueError("physical active interval outside apparent capacity")
         if c.policy == config_pb.ENERGY_CAPABILITY_POLICY_RESERVED_CAPACITY:
             if not c.HasField("p_reserve_kw") or not c.HasField("q_reserve_kvar"):
@@ -129,13 +132,13 @@ def _power_model(binding: config_pb.EnergyDeviceBinding) -> None:
         if dtype != "PHOTOVOLTAIC":
             raise ValueError("photovoltaic model assigned to non-PV device")
         pv = binding.power_model.photovoltaic
-        for name in (
-            "p_reference_kw", "irradiance_reference_w_m2", "p_ac_limit_kw"
-        ):
+        for name in ("p_reference_kw", "irradiance_reference_w_m2", "p_ac_limit_kw"):
             _finite(getattr(pv, name), name, positive=True)
         for name in (
-            "temperature_reference_c", "temperature_coefficient_per_c",
-            "temperature_min_c", "temperature_max_c"
+            "temperature_reference_c",
+            "temperature_coefficient_per_c",
+            "temperature_min_c",
+            "temperature_max_c",
         ):
             _finite(getattr(pv, name), name)
         if not pv.temperature_min_c < pv.temperature_max_c or not (
@@ -260,7 +263,9 @@ def assemble_energy_manager(
                     or not math.isfinite(mode_option.filter.activation_threshold)
                     or mode_option.filter.activation_threshold <= 0
                     or not math.isfinite(mode_option.filter.release_threshold)
-                    or not 0 <= mode_option.filter.release_threshold < mode_option.filter.activation_threshold
+                    or not 0
+                    <= mode_option.filter.release_threshold
+                    < mode_option.filter.activation_threshold
                 ):
                     raise ValueError("invalid internal EnergyManager activation")
                 if name == "PVR":
@@ -344,9 +349,7 @@ def assemble_energy_manager(
             or binding.model_id != device["model_id"]
         ):
             raise ValueError("EnergyManager device/model crosses the Service Farm")
-        model = _one(
-            db, "SELECT device_type FROM dev_model WHERE id=?", binding.model_id
-        )
+        model = _one(db, "SELECT device_type FROM dev_model WHERE id=?", binding.model_id)
         authoritative_type = str(model["device_type"]).strip()
         if not authoritative_type or binding.device_type:
             # The persisted options never duplicate the authoritative model type.
@@ -375,11 +378,12 @@ def assemble_energy_manager(
             or _channel_key(point.channel) != row["channel"]
         ):
             raise ValueError("EnergyManager point identity differs from typed payload")
-        if point.commander_point_id:
-            if scope != "DEVICE" or point.channel not in (
-                energy_pb.CONTROL_CHANNEL_P, energy_pb.CONTROL_CHANNEL_Q
-            ) or not point.expected_commander_revision:
-                raise ValueError("invalid writable Commander mapping")
+        if point.commander_point_id and (
+            scope != "DEVICE"
+            or point.channel not in (energy_pb.CONTROL_CHANNEL_P, energy_pb.CONTROL_CHANNEL_Q)
+            or not point.expected_commander_revision
+        ):
+            raise ValueError("invalid writable Commander mapping")
         if scope == "DEVICE" and ident not in devices:
             raise ValueError("EnergyManager point references an unbound device")
         if scope == "FARM" and ident:
@@ -415,9 +419,11 @@ def assemble_energy_manager(
             if getattr(binding, f"dispatch_policy_{channel}").lower() == "read_only":
                 continue
             matches = [
-                p for p in result.point_bindings
+                p
+                for p in result.point_bindings
                 if p.device_id == binding.device_id
-                and p.channel == numeric and p.commander_point_id
+                and p.channel == numeric
+                and p.commander_point_id
             ]
             if len(matches) != 1:
                 raise ValueError("every writable channel requires one Commander point")
