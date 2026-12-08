@@ -79,6 +79,7 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             "wind_farm_id": source.farm_id,
             "collector_id": delivery.collector_id,
             "points_by_device": points_by_device,
+            "point_group": delivery.point_group,
         }
         # kafka_wire._require_protocol 在编码边界校验三值合法性。
         self._data_level: DataLevel = cast(DataLevel, delivery.data_level)
