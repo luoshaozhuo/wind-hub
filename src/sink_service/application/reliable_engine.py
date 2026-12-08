@@ -295,6 +295,24 @@ class ReliableDeliveryEngine:
                 self.quota_physical_seconds_total += physical_s
                 self.quota_native_seconds_total += native_s
                 self.quota_timed_writes_total += 1
+            if (
+                self._kafka_target
+                and not outcome.delivered
+                and not outcome.settled
+                and outcome.error
+                and all(
+                    part == "PERMANENT_KAFKA_RECORD_TOO_LARGE"
+                    for part in outcome.error.split("; ")
+                )
+            ):
+                # Only deterministic local Builder/broker size rejection
+                # qualifies for permanent transfer. An unconfirmed native
+                # submission remains UNKNOWN and must never be DLQ-ACKed.
+                await self._dlq_with_heartbeat(
+                    message, "permanent Kafka Record exceeds Broker/Builder capacity"
+                )
+                self.rejected_batches_total += 1
+                return True
             decision = classify_settlement(outcome, chunk_length, kafka=self._kafka_target)
             # Preserve only target-confirmed identities. Publish to diagnostics
             # after the corresponding source ACK, never on an uncertain write.
