@@ -22,6 +22,7 @@ from nats.aio.client import Client
 from nats.errors import TimeoutError as NatsTimeoutError
 from nats.js.api import AckPolicy, ConsumerConfig
 from nats.js.errors import NotFoundError
+from google.protobuf.message import DecodeError
 
 from contracts import configuration_pb2 as pb
 from contracts.sample_batch import SampleBatch, SampleItem
@@ -344,7 +345,13 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
         """One complete record, with exact historic semantic pin before Kafka write."""
         if items != batch.samples:
             raise ValueError("reliable Kafka cannot split a source device cycle")
-        binding = self._archive.load(batch.device_config_id, batch.point_table_id)
+        try:
+            binding = self._archive.load(batch.device_config_id, batch.point_table_id)
+        except (FileNotFoundError, DecodeError, ValueError) as exc:
+            # The batch names an exact immutable semantic identity. Do not
+            # NAK forever on a permanently uninterpretable source record:
+            # ReliableDeliveryEngine transfers it to durable DLQ first.
+            raise ValueError("historical semantic binding is missing or invalid") from exc
         if (
             binding.device.device_id != batch.device_id
             or binding.device.device_type != batch.device_type
