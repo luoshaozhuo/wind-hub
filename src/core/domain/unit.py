@@ -90,10 +90,16 @@ def convert_value(value: float, source: Unit, target: Unit) -> float:
         ValueError: source 与 target 属于不同 Quantity。
     """
     if source.quantity != target.quantity:
-        raise ValueError(f"incompatible unit quantities: {source.quantity} -> {target.quantity}")
-
+        raise ValueError(
+            f"incompatible unit quantities: {source.quantity} -> {target.quantity}"
+        )
+    if isinstance(value, bool) or not isfinite(value):
+        raise ValueError("unit conversion requires a finite numeric value")
     base_value = value * source.scale_to_base + source.offset_to_base
-    return (base_value - target.offset_to_base) / target.scale_to_base
+    converted = (base_value - target.offset_to_base) / target.scale_to_base
+    if not isfinite(converted):
+        raise ValueError("unit conversion result is not finite")
+    return converted
 
 
 @dataclass(frozen=True, slots=True)
@@ -110,8 +116,23 @@ class UnitCatalog:
     base_units: Mapping[str, str]
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "units", MappingProxyType(dict(self.units)))
-        object.__setattr__(self, "base_units", MappingProxyType(dict(self.base_units)))
+        units = dict(self.units)
+        bases = dict(self.base_units)
+        for key, unit in units.items():
+            if key != unit.unit_id:
+                raise ValueError("UnitCatalog key differs from Unit identity")
+            if unit.quantity.quantity_id not in bases:
+                raise ValueError("UnitCatalog contains an undeclared Quantity")
+        for quantity_id, base_unit_id in bases.items():
+            unit = units.get(base_unit_id)
+            if (
+                unit is None
+                or unit.quantity.quantity_id != quantity_id
+                or not unit.is_base_transform
+            ):
+                raise ValueError("UnitCatalog base Unit is missing or invalid")
+        object.__setattr__(self, "units", MappingProxyType(units))
+        object.__setattr__(self, "base_units", MappingProxyType(bases))
 
     @classmethod
     def build(
