@@ -289,16 +289,43 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
 
     async def stop(self) -> None:
         self._stop.set()
+        errors: list[Exception] = []
+        task = self._task
+        if task is not None:
+            try:
+                await asyncio.shield(task)
+            except asyncio.CancelledError:
+                # External cancellation is not proof that the native Kafka
+                # Future has settled. Complete the worker's own shutdown.
+                owner = asyncio.current_task()
+                if owner is not None:
+                    owner.uncancel()
+                try:
+                    await asyncio.shield(task)
+                except Exception as exc:
+                    errors.append(exc)
+            except Exception as exc:
+                errors.append(exc)
+            finally:
+                if task.done():
+                    self._task = None
         if self._task is not None:
-            await asyncio.shield(self._task)
-            self._task = None
-        # Close the Kafka writer only after each source batch's native Future is
-        # settled. A process stop is not a successful source acknowledgement.
-        await self._adapter.close()
+            raise RuntimeError("Reliable source task remains unsettled")
+        # Never leak Producer or JetStream ownership because _run failed.
+        try:
+            await asyncio.shield(self._adapter.close())
+        except Exception as exc:
+            errors.append(exc)
         if self._client is not None:
-            await self._client.close()
-            self._client = None
-            self._subscription = None
+            try:
+                await asyncio.shield(self._client.close())
+            except Exception as exc:
+                errors.append(exc)
+            else:
+                self._client = None
+                self._subscription = None
+        if errors:
+            raise ExceptionGroup("Reliable Sink shutdown had errors", errors)
 
     async def _fetch_messages(self) -> list[ReliableMessagePort]:
         if self._subscription is None:
