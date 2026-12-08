@@ -67,8 +67,15 @@ def _static_signature(source: CurrentRuntimeConfig) -> tuple[object, ...]:
     dto = source.config.collector
     base = dto.service
     params = _parameters(source)
+    # Permission switches are safe to hot-apply: switch_task_state recomputes
+    # per-device permission and forces a runtime STOP where the persistent
+    # enable is gone. serv_collector_view exposes farm_enabled/effective_enabled
+    # as derived columns, so they must be excluded here or a Farm/Service enable
+    # toggle would masquerade as a static change and demand a restart.
     for hot_parameter in (
         "enabled",
+        "farm_enabled",
+        "effective_enabled",
         "read_timeout_s",
         "connect_timeout_s",
         "watchdog_interval_s",
