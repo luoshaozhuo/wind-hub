@@ -121,7 +121,12 @@ class CollectorMetricsPublisher:
             return
         if self._connection is None or not self._connection.is_connected:
             if self._connection is not None:
-                await self._connection.close()
+                try:
+                    await asyncio.wait_for(self._connection.close(), timeout=2)
+                except Exception:
+                    _LOG.warning("Collector metrics stale NATS connection close failed")
+                finally:
+                    self._connection = None
             self._connection = await asyncio.wait_for(
                 nats.connect(servers=self._servers, connect_timeout=2, max_reconnect_attempts=0),
                 timeout=3,
