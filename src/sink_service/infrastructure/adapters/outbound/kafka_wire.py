@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import struct
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Literal, cast
@@ -59,6 +60,13 @@ def _typed_value(value: object, declared_type: str) -> tuple[str | None, object]
             raise ValueError("historical floating point requires finite numeric value")
         if type(value) is int and abs(value) > 2**53:
             raise ValueError("historical floating point would lose integer precision")
+        if declared_type == "float32":
+            try:
+                narrowed = struct.unpack(">f", struct.pack(">f", number))[0]
+            except OverflowError as exc:
+                raise ValueError("historical float32 point exceeds physical range") from exc
+            if not math.isfinite(narrowed):
+                raise ValueError("historical float32 point exceeds physical range")
         return "f64", number
     ranges = {
         "int8": (-(2**7), 2**7 - 1),
