@@ -1,0 +1,143 @@
+"""Bounded UTC-window Collector metrics publisher, independent of sampling I/O."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import math
+import time
+import uuid
+from collections import deque
+from typing import Any
+
+import nats
+from nats.aio.client import Client
+
+from collector.application.telemetry import CollectorTelemetry
+
+_LOG = logging.getLogger(__name__)
+_SCHEMA_VERSION = 1
+
+
+class CollectorMetricsPublisher:
+    """Keep metrics publication failures isolated from acquisition and Outbox."""
+
+    def __init__(
+        self, *, servers: list[str], collector_id: str, telemetry: CollectorTelemetry
+    ) -> None:
+        if not servers or not collector_id:
+            raise ValueError("metrics transport requires servers and collector identity")
+        self._servers = list(servers)
+        self._collector_id = collector_id
+        self._telemetry = telemetry
+        self.boot_id = uuid.uuid4().hex
+        self._pending: deque[tuple[float, bytes]] = deque()
+        self._task: asyncio.Task[None] | None = None
+        self._closed = asyncio.Event()
+        self._last_closed = 0
+        self._connection: Client | None = None
+        self._subject = f"windhub.metrics.collector.{collector_id}"
+
+    @property
+    def pending_count(self) -> int:
+        return len(self._pending)
+
+    def _enqueue(self, end: int, period: int) -> None:
+        start = end - period
+        counters = self._telemetry.fixed_window(start, end)
+        if not counters:
+            return
+        payload: dict[str, Any] = {
+            "schema_version": _SCHEMA_VERSION,
+            "collector_id": self._collector_id,
+            "boot_id": self.boot_id,
+            "window_id": f"{self.boot_id}:{start}:{end}",
+            "window_start_epoch_s": start,
+            "window_end_epoch_s": end,
+            "counters": counters,
+            # Numerators/denominators are explicit raw counters when observed.
+            # No synthesized zero or averaged percentile enters a fixed window.
+            "numerators": {k: v for k, v in counters.items() if k.endswith(".numerator")},
+            "denominators": {k: v for k, v in counters.items() if k.endswith(".denominator")},
+        }
+        encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
+        capacity = self._telemetry.pending_capacity
+        while len(self._pending) >= capacity:
+            self._pending.popleft()
+            self._telemetry.increment("collector.metrics.pending_dropped")
+        self._pending.append((time.monotonic(), encoded))
+
+    def _collect(self) -> None:
+        if not self._telemetry.enabled:
+            self._pending.clear()
+            # Never publish stale data collected before metrics are re-enabled.
+            self._last_closed = 0
+            return
+        base_window = min(self._telemetry.windows_seconds)
+        closed = int(time.time()) // base_window * base_window
+        if self._last_closed == 0:
+            self._last_closed = max(0, closed - base_window)
+        # A bounded in-memory horizon; older windows are deliberately lost.
+        horizon = max(self._telemetry.windows_seconds)
+        start = max(self._last_closed, closed - horizon)
+        start = ((start + base_window - 1) // base_window) * base_window
+        for end in range(start + base_window, closed + 1, base_window):
+            self._enqueue(end, base_window)
+        self._last_closed = closed
+        while len(self._pending) > self._telemetry.pending_capacity:
+            self._pending.popleft()
+            self._telemetry.increment("collector.metrics.pending_dropped")
+        expiry = time.monotonic() - self._telemetry.max_staleness_s
+        while self._pending and self._pending[0][0] < expiry:
+            self._pending.popleft()
+            self._telemetry.increment("collector.metrics.pending_expired")
+
+    async def _flush(self) -> None:
+        if not self._pending:
+            return
+        if self._connection is None or not self._connection.is_connected:
+            if self._connection is not None:
+                await self._connection.close()
+            self._connection = await asyncio.wait_for(
+                nats.connect(servers=self._servers, connect_timeout=2, max_reconnect_attempts=0),
+                timeout=3,
+            )
+        while self._pending and self._connection is not None:
+            _, payload = self._pending[0]
+            await asyncio.wait_for(self._connection.publish(self._subject, payload), timeout=2)
+            await asyncio.wait_for(self._connection.flush(timeout=2), timeout=3)
+            self._pending.popleft()
+
+    async def _run(self) -> None:
+        try:
+            while not self._closed.is_set():
+                self._collect()
+                try:
+                    await self._flush()
+                except (OSError, TimeoutError, ConnectionError, RuntimeError) as exc:
+                    _LOG.warning("Collector metrics delivery unavailable: %s", exc)
+                    self._telemetry.increment("collector.metrics.publish_errors")
+                try:
+                    await asyncio.wait_for(
+                        self._closed.wait(), timeout=max(0.1, self._telemetry.publish_interval_s)
+                    )
+                except TimeoutError:
+                    pass
+        finally:
+            if self._connection is not None:
+                try:
+                    await asyncio.wait_for(self._connection.close(), timeout=3)
+                except (OSError, TimeoutError):
+                    _LOG.warning("Collector metrics connection failed to close")
+
+    async def start(self) -> None:
+        if self._task is not None:
+            raise RuntimeError("Collector metrics publisher already started")
+        self._task = asyncio.create_task(self._run(), name="collector-metrics")
+
+    async def stop(self) -> None:
+        self._closed.set()
+        if self._task is not None:
+            await self._task
+            self._task = None
