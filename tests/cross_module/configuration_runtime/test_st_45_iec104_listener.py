@@ -13,7 +13,7 @@ from datetime import UTC, datetime
 import pytest
 
 from core.application.protocol_contract import ProtocolSample
-from core.domain import ConnectionEndpoint
+from core.domain import ConnectionEndpoint, PointAccess
 from core.infrastructure.protocol.iec104 import IEC104Driver
 from tests.core.protocol.conftest import iec104_driver, make_point, make_table
 
@@ -43,7 +43,7 @@ async def test_st_45_listener_capacity_is_dynamically_configurable(iec104_server
 
     table = make_table(
         "iec104",
-        make_point("power", access="READ", ca=1, ioa=100, type_id="M_ME_NC_1"),
+        make_point("power", access=PointAccess.READ, ca=1, ioa=100, type_id="M_ME_NC_1"),
     )
     bounded = IEC104Driver(
         ConnectionEndpoint("127.0.0.1", iec104_server.port),
@@ -66,7 +66,7 @@ async def test_st_45_full_queue_invalidates_listener_without_silent_loss(iec104_
         ConnectionEndpoint("127.0.0.1", iec104_server.port),
         make_table(
             "iec104",
-            make_point("power", access="READ", ca=1, ioa=100, type_id="M_ME_NC_1"),
+            make_point("power", access=PointAccess.READ, ca=1, ioa=100, type_id="M_ME_NC_1"),
         ),
         {"listener_queue_capacity": 1},
     )
