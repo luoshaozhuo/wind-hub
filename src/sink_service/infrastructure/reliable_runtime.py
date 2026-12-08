@@ -86,6 +86,9 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
         self._config_hash = source.config_hash
         settings = source.service_settings
         self._reliable = {
+            "max_record_bytes": min(
+                int(settings["max_batch_bytes"]), 131072
+            ),
             "ack_wait_seconds": int(settings["ack_wait_seconds"]),
             "retry_base_ms": int(
                 delivery.options.get("retry_base_ms") or settings["retry_base_ms"]
@@ -361,6 +364,12 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             data_level=self._data_level,
             business_values=business_values,
         )
+        # The Kafka Producer's physical Builder has a stricter ceiling than
+        # the Collector's source NATS batch. Detect a permanently impossible
+        # atomic record BEFORE any Broker submission. The application engine
+        # transfers the complete original message to durable DLQ on ValueError.
+        if len(payload) + len(batch.wind_farm_id.encode()) + len(batch.device_id.encode()) + 65 > self._reliable["max_record_bytes"]:
+            raise ValueError("permanent Kafka device Record exceeds physical Builder capacity")
         return (payload,)
 
     async def _dead_letter(
