@@ -37,6 +37,17 @@ class BatchBuilder:
         self._max_samples = max_samples_per_batch
         self._max_bytes = max_batch_bytes
 
+    def reconfigure(
+        self, *, max_staleness_ms: int, max_samples_per_batch: int, max_batch_bytes: int
+    ) -> None:
+        if max_samples_per_batch <= 0 or max_batch_bytes <= 0:
+            raise ValueError("batch limits must be positive")
+        if self._delivery == "realtime" and max_staleness_ms <= 0:
+            raise ValueError("realtime staleness must be positive")
+        self._staleness = max_staleness_ms
+        self._max_samples = max_samples_per_batch
+        self._max_bytes = max_batch_bytes
+
     def update_site(self, site_id: str) -> None:
         self._site_id = validate_subject_token(site_id)
 

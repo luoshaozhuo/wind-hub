@@ -692,7 +692,13 @@ class CollectorAcquisition:
             self._errors = errors
             return dict(errors)
 
-    async def switch_task_state(self, plan: AcquisitionPlan, *, revision: str) -> None:
+    async def switch_task_state(
+        self,
+        plan: AcquisitionPlan,
+        *,
+        revision: str,
+        apply_runtime: Callable[[], None] | None = None,
+    ) -> None:
         """Safely replace affected device sessions; retain unchanged workers.
 
         The old generation stops producing before a replacement can start.
@@ -801,6 +807,19 @@ class CollectorAcquisition:
                     intents[task_id] = "STOP"
                     revisions[task_id] += 1
 
+            # The callback validates and applies all runtime publication
+            # bounds without an await. Failure rolls back the stopped sessions.
+            if apply_runtime is not None:
+                try:
+                    apply_runtime()
+                except Exception:
+                    for worker in started:
+                        await worker.stop()
+                    for worker in settled:
+                        worker._closed = False
+                        worker.desired_state = worker.plan.desired_state
+                        await worker.start()
+                    raise
             # Commit is synchronous after all potentially blocking operations.
             # Unchanged workers retain their Session and in-memory Task intent.
             committed = {**stable, **replaced}

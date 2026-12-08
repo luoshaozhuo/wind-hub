@@ -81,6 +81,17 @@ def _static_signature(source: CurrentRuntimeConfig) -> tuple[object, ...]:
         "watchdog_interval_s",
         "shutdown_timeout_s",
         "health_timeout_s",
+        "max_staleness_ms",
+        "queue_capacity",
+        "max_samples_per_batch",
+        "max_batch_bytes",
+        "enqueue_timeout_s",
+        "metrics_enabled",
+        "metrics_windows_s",
+        "metrics_publish_interval_s",
+        "metrics_max_staleness_s",
+        "metrics_event_capacity",
+        "metrics_pending_capacity",
     ):
         params.pop(hot_parameter, None)
     return (
@@ -115,6 +126,10 @@ async def serve(bootstrap: RuntimeBootstrap | None = None) -> None:
     telemetry = CollectorTelemetry(
         event_limit=int(settings["metrics_event_capacity"]),
         windows_seconds=tuple(windows),
+        enabled=bool(settings["metrics_enabled"]),
+        publish_interval_s=float(settings["metrics_publish_interval_s"]),
+        max_staleness_s=float(settings["metrics_max_staleness_s"]),
+        pending_capacity=int(settings["metrics_pending_capacity"]),
     )
     publisher = CollectorPublisher(
         servers=[f"nats://{config.broker.hostname}:{config.broker.port}"],
@@ -161,7 +176,41 @@ async def serve(bootstrap: RuntimeBootstrap | None = None) -> None:
         return candidate
 
     async def activate(candidate: CollectorCandidate) -> None:
-        await acquisition.switch_task_state(candidate.plan, revision=candidate.source.config_hash)
+        values = _parameters(candidate.source)
+        windows = tuple(json.loads(values["metrics_windows_s"]))
+        # Validate resource policy while the old generation remains active.
+        # The synchronous commit callback executes after old changed Sessions
+        # settle but before the new generation is visible or allowed to sample.
+        telemetry.validate_policy(
+            event_limit=int(values["metrics_event_capacity"]),
+            windows_seconds=windows,
+            publish_interval_s=float(values["metrics_publish_interval_s"]),
+            max_staleness_s=float(values["metrics_max_staleness_s"]),
+            pending_capacity=int(values["metrics_pending_capacity"]),
+        )
+
+        def apply_runtime() -> None:
+            publisher.reconfigure(
+                max_staleness_ms=int(values.get("max_staleness_ms") or 500),
+                capacity=int(values["queue_capacity"]),
+                max_samples_per_batch=int(values["max_samples_per_batch"]),
+                max_batch_bytes=int(values["max_batch_bytes"]),
+                enqueue_timeout_s=float(values["enqueue_timeout_s"]),
+            )
+            telemetry.reconfigure(
+                enabled=bool(values["metrics_enabled"]),
+                event_limit=int(values["metrics_event_capacity"]),
+                windows_seconds=windows,
+                publish_interval_s=float(values["metrics_publish_interval_s"]),
+                max_staleness_s=float(values["metrics_max_staleness_s"]),
+                pending_capacity=int(values["metrics_pending_capacity"]),
+            )
+
+        await acquisition.switch_task_state(
+            candidate.plan,
+            revision=candidate.source.config_hash,
+            apply_runtime=apply_runtime,
+        )
 
     async def discard(_candidate: CollectorCandidate) -> None:
         return None
