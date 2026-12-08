@@ -307,12 +307,16 @@ async def serve(bootstrap: RuntimeBootstrap | None = None) -> None:
         _LOG.info("Collector %s listening at %s", bootstrap.service_id, endpoint)
         await stopped.wait()
     finally:
-        if started_server:
-            await server.stop(grace=5)
-        if started_metrics:
-            await metrics_publisher.stop()
-        if started_acquisition:
-            await acquisition.stop()
+        try:
+            if started_server:
+                await server.stop(grace=5)
+        finally:
+            try:
+                if started_metrics:
+                    await metrics_publisher.stop()
+            finally:
+                if started_acquisition:
+                    await acquisition.stop()
 
 
 def main(argv: list[str] | None = None) -> int:
