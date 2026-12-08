@@ -28,6 +28,7 @@ class _Child:
     role: str
     process: BaseProcess
     connection: Connection
+    generation: str
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     uncertain_request_id: str = ""
     status: dict[str, Any] = field(default_factory=dict)
@@ -81,7 +82,7 @@ class SinkRuntime:
             process.start()
         finally:
             child_pipe.close()
-        child = _Child(role, process, main_pipe)
+        child = _Child(role, process, main_pipe, self.plan.config_hash)
         self._children[role] = child
         try:
             response = await self._wait_response(main_pipe, 20.0)
@@ -124,7 +125,7 @@ class SinkRuntime:
             request_id = uuid.uuid4().hex
             request = {
                 "request_id": request_id,
-                "generation": self.plan.config_hash,
+                "generation": child.generation,
                 "command": command,
                 "delivery_id": delivery_id,
                 "new_hash": new_hash,
@@ -150,6 +151,8 @@ class SinkRuntime:
                 child.error = str(response.get("error", "worker rejected operation"))
                 raise RuntimeError(child.error)
             child.error = ""
+            if command == "REPIN":
+                child.generation = new_hash
             if isinstance(response.get("deliveries"), dict):
                 child.status = response["deliveries"]
             if isinstance(response.get("metrics"), dict):
@@ -221,8 +224,18 @@ class SinkRuntime:
             except Exception as exc:
                 errors.append(exc)
             finally:
+                if child.process.is_alive():
+                    # An orphan could continue emitting physical writes after
+                    # Main exits. Terminate its process but retain UNKNOWN
+                    # status for every unsettled effect.
+                    child.process.terminate()
+                    await asyncio.to_thread(child.process.join, 5.0)
+                    errors.append(RuntimeError(
+                        f"Sink {role} child had to be forcibly terminated"
+                    ))
                 child.connection.close()
-                child.process.close() if not child.process.is_alive() else None
+                if not child.process.is_alive():
+                    child.process.close()
                 self._children.pop(role, None)
         self._started = False
         if errors:
@@ -270,7 +283,6 @@ class SinkRuntime:
                 # Re-pin the already confirmed workers to the original hash.
                 for child in reversed(applied):
                     try:
-                        child.uncertain_request_id = ""
                         await self._call(child, "REPIN", new_hash=old_hash)
                     except Exception:
                         child.error = "Sink generation reconciliation unconfirmed"
