@@ -159,6 +159,8 @@ class CollectorCommonService(common_rpc.CommonServiceServicer):
                 "ReadPoints",
                 "ListTasks",
                 "GetTask",
+                "StartTask",
+                "StopTask",
                 "GetPublishingStatus",
                 "InterrogateDevice",
             ],
@@ -557,24 +559,28 @@ class CollectorRpcService(collector_rpc.CollectorServiceServicer):
     async def ListDevices(
         self, request: collector_pb.ListDevicesRequest, context: grpc.aio.ServicerContext[Any, Any]
     ) -> collector_pb.ListDevicesResponse:  # noqa: N802
-        selected_devices: dict[str, list[DeviceWorker]] = defaultdict(list)
-        for (device_id, _), worker in sorted(self._acquisition.workers.items()):
-            selected_devices[device_id].append(worker)
-        items = []
-        for device_id, workers in sorted(selected_devices.items()):
-            if request.filter and request.filter not in device_id:
-                continue
-            device = self._device(workers[0])
-            if len(workers) != 1:
-                device.task_id = ""
-                device.actual_state = (
-                    next(iter({worker.actual_state for worker in workers}))
-                    if len({worker.actual_state for worker in workers}) == 1
-                    else "PARTIAL"
-                )
-            items.append(device)
-        selected, token = _page(items, request.page_size, request.page_token)
-        return collector_pb.ListDevicesResponse(devices=selected, next_page_token=token)
+        try:
+            selected_devices: dict[str, list[DeviceWorker]] = defaultdict(list)
+            for (device_id, _), worker in sorted(self._acquisition.workers.items()):
+                selected_devices[device_id].append(worker)
+            items = []
+            for device_id, workers in sorted(selected_devices.items()):
+                if request.filter and request.filter not in device_id:
+                    continue
+                device = self._device(workers[0])
+                if len(workers) != 1:
+                    device.task_id = ""
+                    device.actual_state = (
+                        next(iter({worker.actual_state for worker in workers}))
+                        if len({worker.actual_state for worker in workers}) == 1
+                        else "PARTIAL"
+                    )
+                items.append(device)
+            selected, token = _page(items, request.page_size, request.page_token)
+            return collector_pb.ListDevicesResponse(devices=selected, next_page_token=token)
+        except (ValueError, LookupError) as exc:
+            await self._abort(context, exc)
+            raise AssertionError("unreachable") from exc
 
     async def GetDevice(
         self, request: collector_pb.DeviceQuery, context: grpc.aio.ServicerContext[Any, Any]
@@ -685,27 +691,31 @@ class CollectorRpcService(collector_rpc.CollectorServiceServicer):
     async def ListTasks(
         self, request: collector_pb.ListTasksRequest, context: grpc.aio.ServicerContext[Any, Any]
     ) -> collector_pb.ListTasksResponse:  # noqa: N802
-        mapping: dict[str, list[DeviceWorker]] = defaultdict(list)
-        for worker in self._acquisition.workers.values():
-            mapping[worker.plan.task_id].append(worker)
-        items = []
-        for task in self._manager.current.source.config.collector.tasks:
-            if request.filter and request.filter not in task.id:
-                continue
-            workers = mapping.get(task.id, [])
-            states = {worker.actual_state for worker in workers}
-            items.append(
-                collector_pb.Task(
-                    task_id=task.id,
-                    desired_state=self._acquisition.task_intent(task.id),
-                    actual_state=next(iter(states))
-                    if len(states) == 1
-                    else ("PARTIAL" if states else "STOPPED"),
-                    revision=self._acquisition.task_revision(task.id),
+        try:
+            mapping: dict[str, list[DeviceWorker]] = defaultdict(list)
+            for worker in self._acquisition.workers.values():
+                mapping[worker.plan.task_id].append(worker)
+            items = []
+            for task in self._manager.current.source.config.collector.tasks:
+                if request.filter and request.filter not in task.id:
+                    continue
+                workers = mapping.get(task.id, [])
+                states = {worker.actual_state for worker in workers}
+                items.append(
+                    collector_pb.Task(
+                        task_id=task.id,
+                        desired_state=self._acquisition.task_intent(task.id),
+                        actual_state=next(iter(states))
+                        if len(states) == 1
+                        else ("PARTIAL" if states else "STOPPED"),
+                        revision=self._acquisition.task_revision(task.id),
+                    )
                 )
-            )
-        selected, token = _page(items, request.page_size, request.page_token)
-        return collector_pb.ListTasksResponse(tasks=selected, next_page_token=token)
+            selected, token = _page(items, request.page_size, request.page_token)
+            return collector_pb.ListTasksResponse(tasks=selected, next_page_token=token)
+        except (ValueError, LookupError) as exc:
+            await self._abort(context, exc)
+            raise AssertionError("unreachable") from exc
 
     async def GetTask(
         self, request: common.ObjectId, context: grpc.aio.ServicerContext[Any, Any]
