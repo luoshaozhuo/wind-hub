@@ -21,12 +21,6 @@ from sink_service.infrastructure.runtime_config import RuntimeSinkPlan, sink_pla
 
 _LOG = logging.getLogger(__name__)
 MAX_IPC_FRAME_BYTES = 65536
-_RELIABLE_COUNTERS = (
-    "received_total", "received_batches_total", "acknowledged_batches_total",
-    "retry_total", "dlq_total", "delivered_total", "failed_total",
-)
-
-
 def _send(connection: Connection, payload: dict[str, Any]) -> None:
     raw = json.dumps(payload, separators=(",", ":"), allow_nan=False).encode("utf-8")
     if len(raw) > MAX_IPC_FRAME_BYTES:
