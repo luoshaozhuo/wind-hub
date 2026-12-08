@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 from enum import Enum
-from typing import Mapping, cast
+from typing import Mapping
 
 
 class AllocationError(ValueError):
@@ -120,13 +120,21 @@ def _weights(
     if basis is WeightBasis.EQUAL:
         return [1.0] * len(units)
     if basis is WeightBasis.RATED:
-        if any(unit.rated is None for unit in units):
-            raise AllocationError("rated weighting requires verified rated capacity")
-        return [cast(float, unit.rated) for unit in units]
+        rated: list[float] = []
+        for unit in units:
+            if unit.rated is None:
+                raise AllocationError("rated weighting requires verified rated capacity")
+            rated.append(unit.rated)
+        return rated
     if basis is WeightBasis.AVAILABLE:
-        if any(unit.available is None for unit in units):
-            raise AllocationError("available weighting requires verified available capacity")
-        return [cast(float, unit.available) for unit in units]
+        available: list[float] = []
+        for unit in units:
+            if unit.available is None:
+                raise AllocationError(
+                    "available weighting requires verified available capacity"
+                )
+            available.append(unit.available)
+        return available
     if basis is WeightBasis.HEADROOM:
         return [
             max(0.0, upper - base if direction >= 0 else base - lower)
