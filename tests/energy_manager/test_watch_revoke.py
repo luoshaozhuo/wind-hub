@@ -1,0 +1,255 @@
+"""EnergyManager EM-F1：Reload 撤销旧 Watch 授权代际后的订阅隔离。
+
+Common 接口设计 §5.5.3 表 5-4 要求「权限撤销、订阅对象失权 → 不再发送失权对象
+数据；PERMISSION_DENIED 结束流；不得静默扩大范围」。这些用例驱动真实 WatchHub，
+验证撤销后代际的 Pending 帧不泄露、流以 PERMISSION_DENIED 终止、资源释放，以及
+新订阅按新范围正常工作。
+"""
+
+from __future__ import annotations
+
+import asyncio
+from typing import Any
+
+import grpc
+import pytest
+
+from contracts import common_pb2 as common
+from contracts import energy_manager_pb2 as energy
+from energy_manager.infrastructure.adapters.inbound.watch_hub import WatchHub
+
+pytestmark = [pytest.mark.module, pytest.mark.functional]
+
+
+class _AbortError(Exception):
+    def __init__(self, code: grpc.StatusCode, details: str) -> None:
+        super().__init__(details)
+        self.code = code
+        self.details = details
+
+
+class _Context:
+    def __init__(self) -> None:
+        self._finished = False
+
+    async def abort(self, code: grpc.StatusCode, details: str) -> None:
+        raise _AbortError(code, details)
+
+    def done(self) -> bool:
+        return self._finished
+
+
+def _hub() -> WatchHub:
+    return WatchHub(runtime_instance_id="rt-1", queue_size=8, max_subscribers=8)
+
+
+def _request(topic: str, filter_message: Any) -> common.WatchRequest:
+    packed = __import__("google.protobuf.any_pb2", fromlist=["Any"]).Any()
+    packed.Pack(filter_message)
+    return common.WatchRequest(topic=topic, filter=packed)
+
+
+def _allocation(*device_ids: str) -> energy.EnergyControlObservation:
+    observation = energy.EnergyControlObservation()
+    record = observation.allocation
+    record.cycle_id = "cycle-1"
+    record.channel = energy.CONTROL_CHANNEL_P
+    for device_id in device_ids:
+        record.device_states.add(device_id=device_id)
+        record.allocations.add(device_id=device_id, p_set_kw=1.0)
+    return observation
+
+
+def _selector(hub: WatchHub, topic: str, selected: Any) -> asyncio.Queue[Any]:
+    queue: asyncio.Queue[Any] = asyncio.Queue(maxsize=8)
+    hub._listeners[topic].add(queue)  # noqa: SLF001
+    hub._losses[queue] = 0  # noqa: SLF001
+    hub._selectors[queue] = (topic, selected, "farm-a")  # noqa: SLF001
+    return queue
+
+
+async def _first_frame(stream: Any, timeout: float = 2.0) -> Any:
+    return await asyncio.wait_for(stream.__anext__(), timeout=timeout)
+
+
+async def _open_stream(hub: WatchHub, request: Any, context: Any, allowed: frozenset[str]):
+    """Start the subscription generator so it registers, then let it block on its queue."""
+    stream = hub.subscribe(
+        request,
+        context,
+        allowed_farm="farm-a",
+        allowed_devices=allowed,
+    )
+    first = asyncio.create_task(stream.__anext__())
+    await asyncio.sleep(0.02)
+    return stream, first
+
+
+@pytest.mark.asyncio
+async def test_revoked_device_subscription_terminates_with_permission_denied() -> None:
+    """撤销后旧 DEVICE 订阅必须以 PERMISSION_DENIED 终止。"""
+    hub = _hub()
+    request = _request(
+        "energy_manager.device_control",
+        energy.DeviceControlWatchFilter(
+            scope=energy.SUBSCRIPTION_SCOPE_DEVICE,
+            device_ids=["dev-a"],
+            include_inputs=True,
+            include_output=True,
+        ),
+    )
+    context = _Context()
+    stream, first = await _open_stream(hub, request, context, frozenset({"dev-a", "dev-b"}))
+    await hub.publish("energy_manager.device_control", _allocation("dev-a"), "b" * 64)
+    frame = await asyncio.wait_for(first, timeout=2.0)
+    assert frame.sequence == 1
+
+    # 在旧授权下再入队一帧，然后撤销：这帧不得泄露。
+    await hub.publish("energy_manager.device_control", _allocation("dev-a"), "c" * 64)
+    await hub.revoke_subscriptions()
+
+    with pytest.raises(_AbortError) as terminated:
+        await _first_frame(stream)
+    assert terminated.value.code == grpc.StatusCode.PERMISSION_DENIED
+    await stream.aclose()
+
+
+@pytest.mark.asyncio
+async def test_pending_frames_never_escape_after_revocation() -> None:
+    """撤销时刻队列中的 Pending 帧不得泄露给订阅者。"""
+    hub = _hub()
+    selected = energy.DeviceControlWatchFilter(
+        scope=energy.SUBSCRIPTION_SCOPE_DEVICE,
+        device_ids=["dev-a"],
+        include_inputs=True,
+        include_output=True,
+    )
+    queue = _selector(hub, "energy_manager.device_control", selected)
+
+    await hub.publish("energy_manager.device_control", _allocation("dev-a"), "d" * 64)
+    await hub.publish("energy_manager.device_control", _allocation("dev-a"), "e" * 64)
+    assert queue.qsize() == 2
+
+    await hub.revoke_subscriptions()
+
+    # 队列被清空，且 publish 不再向已撤销队列投递。
+    assert queue.qsize() == 0
+    await hub.publish("energy_manager.device_control", _allocation("dev-a"), "f" * 64)
+    assert queue.qsize() == 0
+
+
+@pytest.mark.asyncio
+async def test_farm_subscription_is_revoked_the_same_way() -> None:
+    hub = _hub()
+    queue = _selector(
+        hub, "energy_manager.farm_statistics", energy.FarmStatisticsWatchFilter(farm_id="farm-a")
+    )
+    mine = energy.FarmStatistics(farm_id="farm-a")
+    mine.statistics.add(name="p_total_kw")
+    await hub.publish("energy_manager.farm_statistics", mine, "a" * 64)
+    assert queue.qsize() == 1
+
+    await hub.revoke_subscriptions()
+    assert queue.qsize() == 0
+    await hub.publish("energy_manager.farm_statistics", mine, "a" * 64)
+    assert queue.qsize() == 0
+
+
+@pytest.mark.asyncio
+async def test_control_execution_subscription_is_revoked_the_same_way() -> None:
+    hub = _hub()
+    selected = energy.ControlExecutionWatchFilter(farm_id="farm-a")
+    queue = _selector(hub, "energy_manager.control_execution", selected)
+    update = energy.CommandExecutionUpdate(request_id="req-1")
+    await hub.publish("energy_manager.control_execution", update, "a" * 64)
+    assert queue.qsize() == 1
+
+    await hub.revoke_subscriptions()
+    assert queue.qsize() == 0
+    await hub.publish("energy_manager.control_execution", update, "a" * 64)
+    assert queue.qsize() == 0
+
+
+@pytest.mark.asyncio
+async def test_new_subscription_after_revoke_uses_the_new_range() -> None:
+    """撤销只针对旧代际；新订阅按新范围正常工作。"""
+    hub = _hub()
+    stale = _selector(
+        hub,
+        "energy_manager.device_control",
+        energy.DeviceControlWatchFilter(
+            scope=energy.SUBSCRIPTION_SCOPE_DEVICE,
+            device_ids=["dev-a"],
+            include_inputs=True,
+            include_output=True,
+        ),
+    )
+    await hub.revoke_subscriptions()
+
+    fresh = _selector(
+        hub,
+        "energy_manager.device_control",
+        energy.DeviceControlWatchFilter(
+            scope=energy.SUBSCRIPTION_SCOPE_DEVICE,
+            device_ids=["dev-b"],
+            include_inputs=True,
+            include_output=True,
+        ),
+    )
+    await hub.publish("energy_manager.device_control", _allocation("dev-a", "dev-b"), "a" * 64)
+    assert stale.qsize() == 0
+    assert fresh.qsize() == 1
+    item = fresh.get_nowait()
+    payload = energy.EnergyControlObservation()
+    assert item.payload.Unpack(payload)
+    assert [entry.device_id for entry in payload.allocation.device_states] == ["dev-b"]
+
+
+@pytest.mark.asyncio
+async def test_without_revoke_the_subscription_keeps_working() -> None:
+    """未发生授权代际切换时不得错误撤销（Reload 失败 / 仅 Hash 变化）。"""
+    hub = _hub()
+    queue = _selector(
+        hub,
+        "energy_manager.device_control",
+        energy.DeviceControlWatchFilter(
+            scope=energy.SUBSCRIPTION_SCOPE_DEVICE,
+            device_ids=["dev-a"],
+            include_inputs=True,
+            include_output=True,
+        ),
+    )
+    await hub.publish("energy_manager.device_control", _allocation("dev-a"), "a" * 64)
+    await hub.publish("energy_manager.device_control", _allocation("dev-a"), "b" * 64)
+    assert queue.qsize() == 2
+    assert not hub._revoked  # noqa: SLF001
+
+
+@pytest.mark.asyncio
+async def test_revoke_releases_listener_resources_on_stream_end() -> None:
+    """流终止后监听器、选择器、损失计数与撤销登记全部释放。"""
+    hub = _hub()
+    request = _request(
+        "energy_manager.device_control",
+        energy.DeviceControlWatchFilter(
+            scope=energy.SUBSCRIPTION_SCOPE_DEVICE,
+            device_ids=["dev-a"],
+            include_inputs=True,
+            include_output=True,
+        ),
+    )
+    context = _Context()
+    stream, first = await _open_stream(hub, request, context, frozenset({"dev-a"}))
+    await hub.publish("energy_manager.device_control", _allocation("dev-a"), "a" * 64)
+    await asyncio.wait_for(first, timeout=2.0)
+
+    await hub.revoke_subscriptions()
+    with pytest.raises(_AbortError):
+        await _first_frame(stream)
+    await stream.aclose()
+    await asyncio.sleep(0.05)
+
+    assert not hub._listeners["energy_manager.device_control"]  # noqa: SLF001
+    assert not hub._selectors  # noqa: SLF001
+    assert not hub._losses  # noqa: SLF001
+    assert not hub._revoked  # noqa: SLF001
