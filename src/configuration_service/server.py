@@ -196,12 +196,14 @@ class ConfigurationRpcService(config_rpc.ConfigurationServiceServicer):
     ) -> config.DatabaseRestoreResult:
         self._require_admin(context)
         try:
-            with self._lock:
-                result = self._transfer.restore(request_iterator)
+            def invalidate() -> None:
+                # Executed by DatabaseTransfer under the same lock as the
+                # verified database replacement; readers cannot see old cursors.
                 self._writer.invalidate_after_restore()
                 self._resources.invalidate_after_restore()
                 self._status_listener()
-                return result
+
+            return self._transfer.restore(request_iterator, on_restored=invalidate)
         except ValueError as exc:
             context.abort(grpc.StatusCode.INVALID_ARGUMENT, str(exc))
         except (sqlite3.Error, OSError) as exc:
