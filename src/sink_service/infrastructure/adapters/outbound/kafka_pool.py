@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 
 from sink_service.application.delivery_point import DeliveryPoint
+from sink_service.application.output_quota import OutputQuota
 from sink_service.application.realtime import BatchOutcome
 from sink_service.infrastructure.adapters.outbound.realtime_adapters import KafkaOutput
 
@@ -12,8 +13,13 @@ from sink_service.infrastructure.adapters.outbound.realtime_adapters import Kafk
 class SharedKafkaOutput:
     """Process-local target lease; never close while another Delivery uses it."""
 
-    def __init__(self, writer: KafkaOutput) -> None:
+    def __init__(
+        self, writer: KafkaOutput, *,
+        quota: OutputQuota | None = None, sink_id: str = "",
+    ) -> None:
         self._writer = writer
+        self._quota = quota
+        self._sink_id = sink_id
         self._lock = asyncio.Lock()
         self._references = 0
 
@@ -39,14 +45,27 @@ class SharedKafkaOutput:
     async def write_batch(self, samples: tuple[DeliveryPoint, ...]) -> BatchOutcome:
         if self._references <= 0:
             raise RuntimeError("Kafka producer is not acquired")
-        return await self._writer.write_batch(samples)
+        if self._quota is None:
+            return await self._writer.write_batch(samples)
+        return await self._quota.run(
+            self._sink_id, lambda: self._writer.write_batch(samples)
+        )
 
     async def write_encoded_batch(
         self, payloads: tuple[bytes, ...], *, key: bytes, stripe: int
     ) -> BatchOutcome:
         if self._references <= 0:
             raise RuntimeError("Kafka producer is not acquired")
-        return await self._writer.write_encoded_batch(payloads, key=key, stripe=stripe)
+        if self._quota is None:
+            return await self._writer.write_encoded_batch(
+                payloads, key=key, stripe=stripe
+            )
+        return await self._quota.run(
+            self._sink_id,
+            lambda: self._writer.write_encoded_batch(
+                payloads, key=key, stripe=stripe
+            ),
+        )
 
 
 class KafkaDeliveryHandle:
