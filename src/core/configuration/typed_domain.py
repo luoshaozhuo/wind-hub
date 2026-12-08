@@ -75,6 +75,8 @@ def build_runtime_domain(
     business: dict[BusinessPointId, BusinessPoint] = {}
     tables: dict[PointTableId, PointTable] = {}
     for table in point_tables_source:
+        if table.protocol not in {"ads", "modbus", "iec104"}:
+            raise ValueError("unsupported PointTable protocol")
         identity = PointTableId(table.table_name)
         if identity in tables:
             raise ValueError("duplicate PointTable")
