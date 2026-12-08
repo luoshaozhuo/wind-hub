@@ -163,6 +163,7 @@ async def serve(bootstrap: RuntimeBootstrap | None = None) -> None:
         servers=[f"nats://{config.broker.hostname}:{config.broker.port}"],
         collector_id=bootstrap.service_id,
         telemetry=telemetry,
+        delivery_mode=str(settings["delivery_mode"]),
     )
     effective = EffectiveConfiguration(
         source=initial,
@@ -234,6 +235,7 @@ async def serve(bootstrap: RuntimeBootstrap | None = None) -> None:
                     pending_capacity=int(old["metrics_pending_capacity"]),
                 )
                 raise
+            metrics_publisher.refresh()
 
         await acquisition.switch_task_state(
             candidate.plan,
