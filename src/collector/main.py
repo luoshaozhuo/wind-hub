@@ -158,12 +158,15 @@ async def serve(bootstrap: RuntimeBootstrap | None = None) -> None:
     def driver(device: Device, table: PointTable) -> ProtocolPort:
         return registry.create(device.endpoint, table, device.protocol_options)
 
-    acquisition = CollectorAcquisition(driver, publisher, telemetry=telemetry)
     metrics_publisher = CollectorMetricsPublisher(
         servers=[f"nats://{config.broker.hostname}:{config.broker.port}"],
         collector_id=bootstrap.service_id,
+        site_id=config.farm.farm_id,
         telemetry=telemetry,
         delivery_mode=str(settings["delivery_mode"]),
+    )
+    acquisition = CollectorAcquisition(
+        driver, publisher, telemetry=telemetry, metrics_subject=metrics_publisher
     )
     effective = EffectiveConfiguration(
         source=initial,
