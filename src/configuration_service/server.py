@@ -196,6 +196,7 @@ class ConfigurationRpcService(config_rpc.ConfigurationServiceServicer):
     ) -> config.DatabaseRestoreResult:
         self._require_admin(context)
         try:
+
             def invalidate() -> None:
                 # Executed by DatabaseTransfer under the same lock as the
                 # verified database replacement; readers cannot see old cursors.

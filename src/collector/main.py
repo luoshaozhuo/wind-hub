@@ -20,8 +20,8 @@ from collector.infrastructure.adapters.inbound.grpc.service import (
     CollectorCommonService,
     CollectorRpcService,
 )
-from collector.infrastructure.adapters.outbound.publisher import CollectorPublisher
 from collector.infrastructure.adapters.outbound.metrics_publisher import CollectorMetricsPublisher
+from collector.infrastructure.adapters.outbound.publisher import CollectorPublisher
 from collector.infrastructure.runtime_config import collector_plan
 from contracts import collector_pb2_grpc, common_pb2_grpc
 from contracts import configuration_pb2 as config_pb

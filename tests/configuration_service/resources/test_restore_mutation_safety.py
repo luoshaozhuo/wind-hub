@@ -136,9 +136,7 @@ def test_nonfinite_real_mutation_rejected_atomically(migrated_seed: Path) -> Non
         key = pb.ResourceKey(
             type=pb.RESOURCE_SERV_ENERGY_MANAGER,
             key_fields=[
-                pb.ScalarField(
-                    column="id", value=common.ScalarValue(string_value="em-nan")
-                )
+                pb.ScalarField(column="id", value=common.ScalarValue(string_value="em-nan"))
             ],
         )
         return pb.UpdateResourcesRequest(
@@ -224,9 +222,9 @@ def test_nonfinite_real_mutation_rejected_atomically(migrated_seed: Path) -> Non
             writer.update(request(bad, f"nan-{index}"))
     with sqlite3.connect(f"file:{migrated_seed}?mode=ro", uri=True) as check:
         assert (
-            check.execute(
-                "SELECT COUNT(*) FROM serv_energy_manager WHERE id='em-nan'"
-            ).fetchone()[0]
+            check.execute("SELECT COUNT(*) FROM serv_energy_manager WHERE id='em-nan'").fetchone()[
+                0
+            ]
             == 0
         )  # 整笔回滚，不残留
 

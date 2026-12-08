@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import logging
 import time
@@ -24,8 +25,13 @@ class CollectorMetricsPublisher:
     """Keep metrics publication failures isolated from acquisition and Outbox."""
 
     def __init__(
-        self, *, servers: list[str], collector_id: str, site_id: str,
-        telemetry: CollectorTelemetry, delivery_mode: str
+        self,
+        *,
+        servers: list[str],
+        collector_id: str,
+        site_id: str,
+        telemetry: CollectorTelemetry,
+        delivery_mode: str,
     ) -> None:
         if not servers or not collector_id:
             raise ValueError("metrics transport requires servers and collector identity")
@@ -64,10 +70,15 @@ class CollectorMetricsPublisher:
             ("collector.poll.success", "collector.poll.executions"),
             ("collector.publisher.pubacked", "collector.publisher.attempted"),
         ):
-            if denominator in counters and counters[denominator] > 0:
-                if numerator != "collector.publisher.pubacked" or self._delivery_mode == "reliable":
-                    numerators[numerator] = counters.get(numerator, 0)
-                    denominators[denominator] = counters[denominator]
+            if (
+                denominator in counters
+                and counters[denominator] > 0
+                and (
+                    numerator != "collector.publisher.pubacked" or self._delivery_mode == "reliable"
+                )
+            ):
+                numerators[numerator] = counters.get(numerator, 0)
+                denominators[denominator] = counters[denominator]
         payload: dict[str, Any] = {
             "schema_version": _SCHEMA_VERSION,
             "collector_id": self._collector_id,
@@ -146,12 +157,10 @@ class CollectorMetricsPublisher:
                 except Exception as exc:
                     _LOG.warning("Collector metrics delivery unavailable: %s", exc)
                     self._telemetry.increment("collector.metrics.publish_errors")
-                try:
+                with contextlib.suppress(TimeoutError):
                     await asyncio.wait_for(
                         self._changed.wait(), timeout=max(0.1, self._telemetry.publish_interval_s)
                     )
-                except TimeoutError:
-                    pass
                 self._changed.clear()
         finally:
             if self._connection is not None:
