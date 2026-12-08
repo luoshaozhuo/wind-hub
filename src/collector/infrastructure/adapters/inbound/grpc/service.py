@@ -293,27 +293,133 @@ class CollectorCommonService(common_rpc.CommonServiceServicer):
     async def Diagnose(
         self, request: common.DiagnoseRequest, context: grpc.aio.ServicerContext[Any, Any]
     ) -> common.DiagnoseResponse:  # noqa: N802
-        response = common.DiagnoseResponse(overall_status="READY")
-        stage = response.stages.add(stage="NATS_CONNECTIVITY")
-        stage.observed_at.CopyFrom(_time(datetime.now(UTC)))
-        stage.status = "PASS" if self._publisher.connected else "FAIL"
-        if not self._publisher.connected:
-            response.overall_status = "DEGRADED"
-            stage.error_code = "NATS_DISCONNECTED"
-        if request.target_id:
-            worker = next(
-                (
-                    item
-                    for (device_id, _), item in self._acquisition.workers.items()
-                    if device_id == request.target_id
-                ),
-                None,
+        allowed = {
+            "NATS_CONNECTION",
+            "NATS_PUBLISH",
+            "DEVICE_HEALTH",
+            "POINT_READ",
+            "ENCODING",
+        }
+        requested = tuple(request.stages) or (
+            ("DEVICE_HEALTH", "POINT_READ", "ENCODING")
+            if request.target_id else ()
+        ) + ("NATS_CONNECTION", "NATS_PUBLISH")
+        if len(requested) != len(set(requested)) or any(
+            stage not in allowed for stage in requested
+        ):
+            await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "unknown/duplicate diagnosis stage")
+        if request.timeout_ms > 120_000:
+            await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "diagnosis deadline exceeds limit")
+        deadline = time.monotonic() + (request.timeout_ms or 5_000) / 1000
+        workers = (
+            [
+                worker for (device_id, _), worker in self._acquisition.workers.items()
+                if device_id == request.target_id
+            ]
+            if request.target_id else []
+        )
+        if request.target_id and not workers:
+            await context.abort(grpc.StatusCode.NOT_FOUND, "unknown diagnostic device")
+        if len(workers) > 1:
+            await context.abort(grpc.StatusCode.FAILED_PRECONDITION, "ambiguous device ownership")
+        worker = workers[0] if workers else None
+        response = common.DiagnoseResponse(overall_status="UNKNOWN")
+        observed_samples: tuple[ProtocolSample, ...] | None = None
+
+        def record(name: str, state: str, *, error: str = "", message: str = "") -> None:
+            item = response.stages.add(
+                stage=name, status=state, error_code=error, message=message,
+                source="collector",
             )
-            item = response.stages.add(stage="DEVICE_RUNTIME")
             item.observed_at.CopyFrom(_time(datetime.now(UTC)))
-            item.status = "PASS" if worker and worker.actual_state == "RUNNING" else "FAIL"
-            if item.status != "PASS":
-                response.overall_status = "DEGRADED"
+            if state == "NOT_RUN":
+                response.limitations.append(f"{name}: {message or 'not verified'}")
+
+        for name in requested:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                record(name, "UNKNOWN", error="TIMEOUT", message="diagnostic deadline expired")
+                continue
+            if name == "NATS_CONNECTION":
+                if self._publisher.connected:
+                    record(name, "PASS")
+                else:
+                    record(name, "FAIL", error="NATS_CONNECTION", message="not connected")
+            elif name == "NATS_PUBLISH":
+                record(
+                    name, "NOT_RUN",
+                    message="no authorized isolated diagnostic Subject is configured",
+                )
+            elif worker is None:
+                record(name, "NOT_RUN", message="target_id required for device diagnosis")
+            elif name == "DEVICE_HEALTH":
+                try:
+                    healthy = await asyncio.wait_for(
+                        asyncio.shield(worker.submit_health()),
+                        min(worker.timeout, remaining),
+                    )
+                    record(
+                        name,
+                        "PASS" if healthy else "FAIL",
+                        error="" if healthy else "PROTOCOL",
+                        message="" if healthy else "protocol health check failed",
+                    )
+                except TimeoutError:
+                    record(name, "UNKNOWN", error="TIMEOUT", message="health I/O unsettled")
+                except Exception as exc:
+                    record(name, "FAIL", error="PROTOCOL", message=str(exc))
+            elif name == "POINT_READ":
+                readable = tuple(
+                    item.point_id for item in worker.plan.point_table.points.values()
+                    if item.access in {PointAccess.READ, PointAccess.READ_WRITE}
+                )
+                if not readable:
+                    record(name, "NOT_RUN", message="device has no readable diagnostic points")
+                    continue
+                try:
+                    observed_samples = await asyncio.wait_for(
+                        asyncio.shield(worker.submit_read(readable[:500])),
+                        min(worker.timeout, remaining),
+                    )
+                    failures = sum(
+                        item.value is None or item.quality.value.lower() != "good"
+                        for item in observed_samples
+                    )
+                    record(
+                        name,
+                        "PASS" if len(observed_samples) == min(len(readable), 500)
+                        and not failures else "FAIL",
+                        error="" if not failures else "POINT",
+                        message="" if not failures else "unreadable or invalid point samples",
+                    )
+                except TimeoutError:
+                    record(name, "UNKNOWN", error="TIMEOUT", message="read I/O unsettled")
+                except Exception as exc:
+                    record(name, "FAIL", error="POINT", message=str(exc))
+            else:
+                if not observed_samples:
+                    record(name, "NOT_RUN", message="no fresh protocol samples for encoding")
+                    continue
+                try:
+                    self._publisher.validate_encoding(
+                        str(worker.plan.device.device_id),
+                        observed_samples[0],
+                        device_type=worker.plan.device_type,
+                        point_table_id=worker.plan.point_table_id,
+                        task_id=worker.plan.task_id,
+                        device_config_id=worker.plan.device_config_id,
+                        sample_time=datetime.now(UTC),
+                        expected_point_ids=tuple(worker.plan.point_table.points),
+                    )
+                    record(name, "PASS")
+                except (ValueError, TypeError) as exc:
+                    record(name, "FAIL", error="NORMALIZATION", message=str(exc))
+        states = {entry.status for entry in response.stages}
+        response.overall_status = (
+            "FAIL" if "FAIL" in states
+            else "UNKNOWN" if states & {"NOT_RUN", "UNKNOWN"}
+            else "PASS" if states else "UNKNOWN"
+        )
         return response
 
     async def GetConfig(
