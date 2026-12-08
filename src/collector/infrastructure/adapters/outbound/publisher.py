@@ -324,6 +324,23 @@ class CollectorPublisher:
                         batch.model_copy(update={"publish_time": datetime.now(UTC)})
                         for batch in batches
                     ]
+                    # The admission wait above is a real suspension point, so a
+                    # Reload may have retuned the transport bounds after these
+                    # batches were packed. Re-check before the event becomes a
+                    # durable responsibility: a batch that can no longer be
+                    # encoded must be rejected whole, never persisted and later
+                    # stranded without a PubAck.
+                    for batch in batches:
+                        try:
+                            batch.encode(max_samples=self._max_samples, max_bytes=self._max_bytes)
+                        except ValueError as exc:
+                            self.last_error = "reliable event exceeds retuned transport limits"
+                            self.not_attempted += len(batches)
+                            self.failed += 1
+                            raise RuntimeError(
+                                "reliable event exceeds retuned transport limits; "
+                                "publication not accepted"
+                            ) from exc
                     self._outbox.append(tuple(batches))
                 for batch in batches:
                     self._queue.put_nowait(batch)
@@ -472,6 +489,16 @@ class CollectorPublisher:
                         self.not_attempted += 1
                         if self._telemetry is not None:
                             self._telemetry.increment("collector.publisher.failed")
+                            self._telemetry.event(
+                                "ERROR",
+                                "nats",
+                                "BATCH_NOT_TRANSMITTABLE",
+                                str(exc),
+                            )
+                        # A durable batch that can no longer be encoded is not
+                        # retired silently: its Outbox row is deliberately left
+                        # in place so the responsibility stays visible instead
+                        # of being reported as delivered.
                         break
                     except Exception as exc:
                         self.last_error = str(exc)

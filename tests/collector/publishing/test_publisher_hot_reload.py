@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
 
@@ -204,6 +205,59 @@ async def test_enqueue_timeout_change_takes_effect_on_admission() -> None:
         with pytest.raises(RuntimeError, match="timed out|not accepted"):
             await _publish(publisher, ("power",))
         assert (datetime.now(UTC) - started).total_seconds() < 5.0
+    finally:
+        await publisher.stop()
+
+
+async def test_shrink_cannot_strand_a_reliable_batch_packed_before_admission(
+    tmp_path: Path,
+) -> None:
+    """A batch packed before a Reload must not become an undeliverable durable row.
+
+    Reliable admission suspends on the queue-space event while the queue is
+    full. A Reload can retune the transport bounds during that suspension, so
+    the batch has to be re-checked before the event is accepted into the
+    durable Outbox; otherwise a row is persisted that can never be encoded,
+    never reaches a PubAck, and blocks every later transport Reload.
+    """
+    publisher = _publisher(
+        delivery="reliable",
+        capacity=1,
+        max_samples_per_batch=10,
+        max_staleness_ms=500,
+        enqueue_timeout_s=5.0,
+        reliable_spool=tmp_path / "outbox.sqlite3",
+    )
+    try:
+        # One small batch fills the admission window and survives a shrink.
+        await _publish(publisher, ("p",))
+        assert publisher._queue.qsize() == 1
+
+        blocked = asyncio.create_task(_publish(publisher, ("a", "b", "c", "d", "e")))
+        for _ in range(20):
+            await asyncio.sleep(0.01)
+        assert not blocked.done()
+
+        # The precheck cannot see the in-flight packed batch, so this applies.
+        publisher.reconfigure(
+            max_staleness_ms=500,
+            capacity=1,
+            max_samples_per_batch=2,
+            max_batch_bytes=1_048_576,
+            enqueue_timeout_s=5.0,
+        )
+
+        # Free the admission slot the way the send loop would, then wake the
+        # waiter so it resumes past the suspension point.
+        settled = publisher._queue.get_nowait()
+        publisher._queue.task_done()
+        assert settled.batch_id
+        publisher._queue_space.set()
+
+        with pytest.raises(RuntimeError, match="retuned transport limits"):
+            await blocked
+        # Only the batch that still fits under the new limits is durable.
+        assert [len(row.samples) for row in publisher._outbox.recover()] == [1]
     finally:
         await publisher.stop()
 
