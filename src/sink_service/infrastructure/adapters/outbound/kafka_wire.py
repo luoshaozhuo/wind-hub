@@ -39,24 +39,38 @@ def encode_kafka_wide_key(wind_farm_id: str, device_id: str) -> bytes:
     return f"{wind_farm_id}:{device_id}".encode()
 
 
-def _typed_value(value: object) -> tuple[str | None, object]:
+def _typed_value(value: object, declared_type: str) -> tuple[str | None, object]:
+    """Encode according to immutable PointTable type, never Python inference."""
     if value is None:
         return None, None
-    if type(value) is bool:
+    if declared_type == "bool":
+        if type(value) is not bool:
+            raise ValueError("historical bool point requires boolean value")
         return "bool", value
-    if type(value) is int:
-        if -(2**63) <= value <= 2**63 - 1:
-            return "i64", str(value)
-        if 0 <= value <= 2**64 - 1:
-            return "u64", str(value)
-        raise ValueError("integer exceeds frozen 64-bit Kafka range")
-    if type(value) is float:
-        if not math.isfinite(value):
-            raise ValueError("non-finite Kafka numeric payload")
-        return "f64", value
-    if type(value) is str:
+    if declared_type == "str":
+        if type(value) is not str:
+            raise ValueError("historical text point requires string value")
         return "text", value
-    raise ValueError("unsupported Kafka scalar value type")
+    if declared_type in ("float32", "float64"):
+        if type(value) not in (float, int) or not math.isfinite(float(value)):
+            raise ValueError("historical floating point requires finite numeric value")
+        if type(value) is int and abs(value) > 2**53:
+            raise ValueError("historical floating point would lose integer precision")
+        return "f64", float(value)
+    ranges = {
+        "int8": (-(2**7), 2**7 - 1),
+        "uint8": (0, 2**8 - 1),
+        "int16": (-(2**15), 2**15 - 1),
+        "uint16": (0, 2**16 - 1),
+        "int32": (-(2**31), 2**31 - 1),
+        "uint32": (0, 2**32 - 1),
+        "int64": (-(2**63), 2**63 - 1),
+        "uint64": (0, 2**64 - 1),
+    }
+    bounds = ranges.get(declared_type)
+    if bounds is None or type(value) is not int or not bounds[0] <= value <= bounds[1]:
+        raise ValueError("Kafka scalar conflicts with historical PointTable type")
+    return ("u64" if declared_type.startswith("uint") else "i64"), str(value)
 
 
 def encode_kafka_wide(
@@ -65,6 +79,7 @@ def encode_kafka_wide(
     *,
     device_config_id: str,
     physical_points: tuple[str, ...],
+    point_types: Mapping[str, str],
     data_level: DataLevel,
     business_values: Mapping[str, BusinessValue] | None = None,
 ) -> bytes:
@@ -82,7 +97,11 @@ def encode_kafka_wide(
     ):
         raise ValueError("Kafka requires one entire immutable device source batch")
     by_point = {item.point_id: item for item in items}
-    if len(by_point) != len(items) or set(by_point) != set(physical_points):
+    if (
+        len(by_point) != len(items)
+        or set(by_point) != set(physical_points)
+        or set(point_types) != set(physical_points)
+    ):
         raise ValueError("Kafka point set incomplete or duplicated")
     if any(item.sample_time != batch.sample_time for item in items):
         raise ValueError("Kafka source samples have inconsistent timestamps")
@@ -122,7 +141,7 @@ def encode_kafka_wide(
                 if not business_point_id or not unit:
                     raise ValueError("BUSINESS requires an identity and standard unit")
                 value = projection.value
-            value_type, value = _typed_value(value)
+            value_type, value = _typed_value(value, point_types[point_id])
         if missing:
             if value is not None:
                 raise ValueError("not_collected must have NULL data")
