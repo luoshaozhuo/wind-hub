@@ -22,6 +22,10 @@ class BusinessPoint:
     description: str | None = None
 
     def __post_init__(self) -> None:
+        if not isinstance(self.data_type, DataType) or not isinstance(
+            self.standard_unit, Unit
+        ):
+            raise ValueError("BusinessPoint requires typed data type and standard unit")
         business_point_id = self.business_point_id.strip()
         if not business_point_id:
             raise ValueError("business_point_id must not be empty")
@@ -59,6 +63,8 @@ class Point:
         business_point_id = self.business_point_id.strip()
         if not point_id:
             raise ValueError("point_id must not be empty")
+        if not isinstance(self.source_unit, Unit) or not isinstance(self.access, PointAccess):
+            raise ValueError("Point requires typed source unit and access")
         if not business_point_id:
             raise ValueError("business_point_id must not be empty")
         if not isfinite(self.scale) or self.scale == 0.0:
@@ -130,6 +136,8 @@ class PointTable:
     parent_id: PointTableId | None = None
 
     def __post_init__(self) -> None:
+        if not isinstance(self.protocol, Protocol):
+            raise ValueError("PointTable requires a typed protocol")
         point_table_id = self.point_table_id.strip()
         if not point_table_id:
             raise ValueError("point_table_id must not be empty")
@@ -143,6 +151,8 @@ class PointTable:
         points = dict(self.points)
         business_ids: set[BusinessPointId] = set()
         for point_id, point in points.items():
+            if not isinstance(point, Point):
+                raise ValueError("PointTable values must be Point")
             if not point_id:
                 raise ValueError("point table keys must not be empty")
             if point_id != point_id.strip():
