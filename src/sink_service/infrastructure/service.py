@@ -245,14 +245,47 @@ class SinkCommonService(common_rpc.CommonServiceServicer):
         return reply
 
     async def GetEvents(  # noqa: N802
-        self, request: common.GetEventsRequest, context: grpc.aio.ServicerContext[Any, Any]
+        self, request: common.GetEventsRequest, context: grpc.aio.ServicerContext[Any, Any],
     ) -> common.GetEventsResponse:
-        if request.page_token or request.page_size > 500:
-            await context.abort(
-                grpc.StatusCode.INVALID_ARGUMENT,
-                "unsupported event cursor or page size",
+        if request.page_size > 500 or len(request.filter) > 256:
+            await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "invalid Sink event query")
+        if request.page_token and not request.page_token.isascii():
+            await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "invalid Sink event cursor")
+        try:
+            first_id = int(request.page_token) if request.page_token else 1
+        except ValueError:
+            await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "invalid Sink event cursor")
+            raise AssertionError("unreachable")
+        if first_id <= 0 or len(request.page_token) > 20:
+            await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "invalid Sink event cursor")
+        since = request.from_time.ToDatetime(tzinfo=UTC) if request.HasField("from_time") else None
+        until = request.to_time.ToDatetime(tzinfo=UTC) if request.HasField("to_time") else None
+        if since is not None and until is not None and since > until:
+            await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "invalid Sink event window")
+        found = [
+            item for item in self._runtime.events()
+            if item.event_id >= first_id
+            and (since is None or item.occurred_at >= since)
+            and (until is None or item.occurred_at <= until)
+            and (not request.filter
+                 or request.filter in item.code or request.filter in item.detail)
+        ]
+        limit = request.page_size or 100
+        selected = found[:limit]
+        reply = common.GetEventsResponse(
+            next_page_token=str(selected[-1].event_id + 1)
+            if len(found) > len(selected) else ""
+        )
+        for event in selected:
+            reply.events.add(
+                event_id=str(event.event_id),
+                timestamp=timestamp(event.occurred_at),
+                severity=event.severity,
+                source="sink.main",
+                error_code=event.code,
+                message=event.detail,
             )
-        return common.GetEventsResponse()
+        return reply
 
     async def Diagnose(  # noqa: N802
         self, request: common.DiagnoseRequest, context: grpc.aio.ServicerContext[Any, Any],
