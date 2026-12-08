@@ -50,16 +50,6 @@ class OutputQuota:
             limits[endpoint] = min(limits.get(endpoint, 1024), self._sink_limits[sink_id])
         return limits
 
-    async def update(self, *, global_capacity: int, sink_capacities: Mapping[str, int]) -> None:
-        """New admission sees shrunk limits; old native Tasks retain permits."""
-        if set(sink_capacities) != set(self._endpoints):
-            raise ValueError("cannot silently alter physical endpoint ownership")
-        async with self._condition:
-            self._global_limit = self._valid(global_capacity)
-            self._sink_limits = {key: self._valid(value) for key, value in sink_capacities.items()}
-            self._physical_limits = self._minimum_endpoints()
-            self._condition.notify_all()
-
     async def _acquire(self, sink_id: str) -> None:
         if sink_id not in self._sink_limits:
             raise ValueError("unknown output Sink quota identity")
