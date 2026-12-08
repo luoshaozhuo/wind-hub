@@ -49,6 +49,9 @@ class WatchHub:
         }
         self._lock = asyncio.Lock()
         self._losses: dict[asyncio.Queue[_Item], int] = {}
+        # Apply each subscriber's authorized filter before queue admission.
+        # Unrelated events must neither evict its data nor count as its loss.
+        self._selectors: dict[asyncio.Queue[_Item], tuple[str, Message, str]] = {}
         self._closed = False
 
     def _validate_filter(
@@ -82,10 +85,18 @@ class WatchHub:
             if self._closed:
                 return
             for queue in tuple(self._listeners[topic]):
+                selected_topic, selected, allowed_farm = self._selectors[queue]
+                if selected_topic != topic:
+                    continue
+                if topic == "energy_manager.farm_statistics" and message.farm_id != allowed_farm:
+                    continue
+                filtered = self._filtered_payload(topic, any_value, selected)
+                if filtered is None:
+                    continue
                 if queue.full():
                     queue.get_nowait()
                     self._losses[queue] += 1
-                queue.put_nowait(_Item(any_value, config_hash))
+                queue.put_nowait(_Item(filtered, config_hash))
 
     def _filtered_payload(self, topic: str, source: ProtoAny, selected: Message) -> ProtoAny | None:
         """Apply the authorized business object filter before releasing a frame."""
@@ -183,6 +194,7 @@ class WatchHub:
                 await context.abort(grpc.StatusCode.RESOURCE_EXHAUSTED, "Watch capacity unavailable")
             self._listeners[topic].add(queue)
             self._losses[queue] = 0
+            self._selectors[queue] = (topic, selected, allowed_farm)
         sequence = 0
         last_emit = 0.0
         min_interval = request.min_emit_interval_ms / 1000
@@ -230,6 +242,7 @@ class WatchHub:
             async with self._lock:
                 self._listeners[topic].discard(queue)
                 self._losses.pop(queue, None)
+                self._selectors.pop(queue, None)
 
     async def close(self) -> None:
         async with self._lock:
