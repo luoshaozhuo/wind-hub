@@ -1,0 +1,270 @@
+"""Sink data-plane child entrypoint: one event loop and one protocol owner per role."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+from dataclasses import replace
+from multiprocessing.connection import Connection
+from pathlib import Path
+from typing import Any
+
+from contracts import configuration_pb2 as configuration
+from core.configuration.semantic_archive import SemanticBindingArchive
+from core.infrastructure.runtime_config import CurrentRuntimeConfig
+from sink_service.infrastructure.realtime_runtime import CurrentSinkRealtime
+from sink_service.infrastructure.reliable_runtime import CurrentReliableDeliveryRuntime
+from sink_service.infrastructure.runtime_config import RuntimeSinkPlan, sink_plan
+
+_LOG = logging.getLogger(__name__)
+MAX_IPC_FRAME_BYTES = 65536
+_RELIABLE_COUNTERS = (
+    "received_total", "received_batches_total", "acknowledged_batches_total",
+    "retry_total", "dlq_total", "delivered_total", "failed_total",
+)
+
+
+def _send(connection: Connection, payload: dict[str, Any]) -> None:
+    raw = json.dumps(payload, separators=(",", ":"), allow_nan=False).encode("utf-8")
+    if len(raw) > MAX_IPC_FRAME_BYTES:
+        raise ValueError("Sink IPC response exceeds bounded frame size")
+    connection.send_bytes(raw)
+
+
+def _recv(connection: Connection) -> dict[str, Any]:
+    raw = connection.recv_bytes(MAX_IPC_FRAME_BYTES)
+    value = json.loads(raw)
+    if not isinstance(value, dict):
+        raise ValueError("Sink IPC command must be an object")
+    return value
+
+
+class SinkDataWorker:
+    """Only this OS process creates and closes its data-plane resources."""
+
+    def __init__(self, source: CurrentRuntimeConfig, role: str) -> None:
+        if role not in ("realtime", "reliable"):
+            raise ValueError("unsupported Sink worker role")
+        self.role = role
+        self.plan: RuntimeSinkPlan = sink_plan(source)
+        self._source = source
+        self._stopped: set[str] = set()
+        self._realtime: CurrentSinkRealtime | None = None
+        self._reliable: dict[str, CurrentReliableDeliveryRuntime] = {}
+        self._started = False
+        if role == "realtime":
+            self._realtime = CurrentSinkRealtime(source)
+            return
+
+        dto = source.config.sink
+        archive = SemanticBindingArchive(Path("/app/data/sink/semantics"))
+        devices = {device.device_id: device for device in dto.devices}
+        tables = {table.table_name: table for table in dto.point_tables}
+        targets = {target.id: target for target in dto.targets}
+        for device in devices.values():
+            table = tables.get(device.point_table_name)
+            if table is None:
+                raise ValueError("Sink Device has no immutable PointTable")
+            archive.pin(device, table)
+        for task in self.plan.deliveries:
+            if not task.enabled or task.mode != "reliable":
+                continue
+            target = targets.get(task.sink_id)
+            if target is None:
+                raise ValueError("Reliable Sink target does not exist")
+            points: dict[str, frozenset[str]] = {}
+            for device in devices.values():
+                if device.group != task.device_group or not device.enabled:
+                    continue
+                table = tables.get(device.point_table_name)
+                if table is None:
+                    raise ValueError("Reliable source PointTable missing")
+                selected = frozenset(
+                    point.point_name for point in table.points
+                    if task.point_group in point.point_groups
+                )
+                if not selected:
+                    raise ValueError("Reliable Device PointGroup is empty")
+                points[device.device_id] = selected
+            if not points:
+                raise ValueError("Reliable Delivery has no eligible Devices")
+            self._reliable[task.delivery_id] = CurrentReliableDeliveryRuntime(
+                source=self.plan,
+                delivery=task,
+                target=target,
+                points_by_device=points,
+                archive=archive,
+            )
+
+    async def start(self) -> None:
+        opened: list[CurrentReliableDeliveryRuntime] = []
+        try:
+            if self._realtime is not None:
+                await self._realtime.start()
+            else:
+                for runtime in self._reliable.values():
+                    await runtime.start()
+                    opened.append(runtime)
+        except BaseException:
+            for runtime in reversed(opened):
+                await asyncio.shield(runtime.stop())
+            raise
+        self._started = True
+
+    async def stop(self) -> None:
+        failures: list[Exception] = []
+        if self._realtime is not None:
+            try:
+                await asyncio.shield(self._realtime.stop())
+            except Exception as exc:
+                failures.append(exc)
+        for runtime in reversed(tuple(self._reliable.values())):
+            try:
+                await asyncio.shield(runtime.stop())
+            except Exception as exc:
+                failures.append(exc)
+        self._started = False
+        if failures:
+            raise ExceptionGroup("Sink worker could not close its I/O", failures)
+
+    def state(self, delivery_id: str) -> str:
+        if not self._started:
+            return "STOPPED"
+        if delivery_id in self._stopped:
+            return "STOPPED"
+        if self._realtime is not None:
+            return self._realtime.delivery_state(delivery_id)
+        runtime = self._reliable.get(delivery_id)
+        if runtime is None:
+            return "STOPPED"
+        task = runtime._task
+        if task is None or task.done():
+            return "FAILED"
+        return "DEGRADED" if runtime.last_error else "RUNNING"
+
+    def status(self) -> dict[str, Any]:
+        items = {
+            task.delivery_id: {
+                "state": self.state(task.delivery_id),
+                "error": (
+                    self._realtime.delivery_error(task.delivery_id)
+                    if self._realtime is not None
+                    else self._reliable[task.delivery_id].last_error
+                ) if task.enabled else "",
+            }
+            for task in self.plan.deliveries if task.mode == self.role
+        }
+        return {"generation": self.plan.config_hash, "deliveries": items}
+
+    def metrics(self) -> dict[str, float]:
+        if self._realtime is not None:
+            return self._realtime._ingress.counters()
+        result: dict[str, float] = {}
+        for delivery_id, runtime in self._reliable.items():
+            for name in _RELIABLE_COUNTERS:
+                result[f"delivery.{delivery_id}.{name}"] = float(getattr(runtime, name))
+        return result
+
+    async def set_delivery(self, delivery_id: str, *, start: bool) -> str:
+        task = next(
+            (value for value in self.plan.deliveries
+             if value.delivery_id == delivery_id and value.mode == self.role),
+            None,
+        )
+        if task is None:
+            raise LookupError("unknown Sink Delivery")
+        if not task.enabled:
+            raise ValueError("Delivery is disabled in Configuration")
+        if self._realtime is not None:
+            if start:
+                await self._realtime.start_delivery(delivery_id)
+            else:
+                await self._realtime.stop_delivery(delivery_id)
+        else:
+            runtime = self._reliable[delivery_id]
+            if start and delivery_id in self._stopped:
+                await runtime.start()
+            elif not start and delivery_id not in self._stopped:
+                await asyncio.shield(runtime.stop())
+        if start:
+            self._stopped.discard(delivery_id)
+        else:
+            self._stopped.add(delivery_id)
+        return self.state(delivery_id)
+
+    def repin_hash(self, new_hash: str) -> None:
+        if len(new_hash) != 64 or any(c not in "0123456789abcdef" for c in new_hash):
+            raise ValueError("invalid global configuration Hash")
+        self.plan = replace(self.plan, config_hash=new_hash)
+        for runtime in self._reliable.values():
+            runtime._config_hash = new_hash
+
+
+async def _worker_loop(
+    connection: Connection, role: str, config_bytes: bytes, config_hash: str
+) -> None:
+    response = configuration.ServiceRuntimeConfigResponse.FromString(config_bytes)
+    source = CurrentRuntimeConfig(config_hash=config_hash, config=response)
+    worker = SinkDataWorker(source, role)
+    try:
+        await worker.start()
+        _send(connection, {"type": "READY", "role": role, **worker.status()})
+        while True:
+            try:
+                request = await asyncio.to_thread(_recv, connection)
+            except EOFError:
+                break
+            request_id = str(request.get("request_id", ""))
+            command = request.get("command")
+            if not request_id or len(request_id) > 128:
+                raise ValueError("Sink IPC request_id missing or too long")
+            try:
+                if request.get("generation") != worker.plan.config_hash:
+                    raise RuntimeError("stale Sink IPC generation")
+                if command == "STATUS":
+                    result = worker.status()
+                elif command == "METRICS":
+                    result = {"metrics": worker.metrics()}
+                elif command in ("START", "STOP"):
+                    delivery_id = str(request.get("delivery_id", ""))
+                    state = await worker.set_delivery(
+                        delivery_id, start=command == "START"
+                    )
+                    result = {"actual_state": state, **worker.status()}
+                elif command == "REPIN":
+                    worker.repin_hash(str(request.get("new_hash", "")))
+                    result = worker.status()
+                elif command == "SHUTDOWN":
+                    await worker.stop()
+                    _send(connection, {"request_id": request_id, "ok": True})
+                    return
+                else:
+                    raise ValueError("unknown Sink IPC command")
+                _send(connection, {"request_id": request_id, "ok": True, **result})
+            except Exception as exc:
+                _send(connection, {
+                    "request_id": request_id, "ok": False,
+                    "error": str(exc)[:1024], "error_type": type(exc).__name__,
+                })
+    finally:
+        if worker._started:
+            await worker.stop()
+
+
+def sink_worker_entry(
+    connection: Connection, role: str, config_bytes: bytes, config_hash: str
+) -> None:
+    """Multiprocessing spawn target; children never register management RPCs."""
+    logging.basicConfig(level=logging.INFO)
+    try:
+        asyncio.run(_worker_loop(connection, role, config_bytes, config_hash))
+    except BaseException as exc:
+        _LOG.exception("Sink %s worker stopped without confirmed clean shutdown", role)
+        try:
+            _send(connection, {"type": "FAILED", "role": role, "error": str(exc)[:1024]})
+        except (OSError, EOFError):
+            pass
+        raise
+    finally:
+        connection.close()
