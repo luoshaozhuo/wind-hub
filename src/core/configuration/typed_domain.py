@@ -168,11 +168,14 @@ def build_runtime_domain(
         )
     if not enabled_ids.issubset(devices):
         raise ValueError("enabled device ID not supplied by this Farm closure")
-    base_units = {
-        unit.quantity.quantity_id: unit.unit_id
-        for unit in unit_index.values()
-        if unit.is_base_transform
-    }
+    base_units: dict[str, str] = {}
+    for unit in unit_index.values():
+        if not unit.is_base_transform:
+            continue
+        quantity_id = unit.quantity.quantity_id
+        previous = base_units.setdefault(quantity_id, unit.unit_id)
+        if previous != unit.unit_id:
+            raise ValueError("conflicting base units for the same Quantity")
     # RuntimePoint transports referenced units only; absent base units are not synthesized.
     catalog = UnitCatalog(units=unit_index, base_units=base_units)
     return SharedDomainSnapshot(
