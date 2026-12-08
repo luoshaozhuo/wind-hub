@@ -197,21 +197,43 @@ async def serve(bootstrap: RuntimeBootstrap | None = None) -> None:
         )
 
         def apply_runtime() -> None:
-            publisher.reconfigure(
-                max_staleness_ms=int(values.get("max_staleness_ms") or 500),
-                capacity=int(values["queue_capacity"]),
-                max_samples_per_batch=int(values["max_samples_per_batch"]),
-                max_batch_bytes=int(values["max_batch_bytes"]),
-                enqueue_timeout_s=float(values["enqueue_timeout_s"]),
-            )
-            telemetry.reconfigure(
-                enabled=bool(values["metrics_enabled"]),
-                event_limit=int(values["metrics_event_capacity"]),
-                windows_seconds=windows,
-                publish_interval_s=float(values["metrics_publish_interval_s"]),
-                max_staleness_s=float(values["metrics_max_staleness_s"]),
-                pending_capacity=int(values["metrics_pending_capacity"]),
-            )
+            old = _parameters(manager.current.source)
+            try:
+                # Publish policy and telemetry change in one no-await barrier.
+                # On failure, restore both previous policies before the
+                # acquisition generation is allowed to become visible.
+                publisher.reconfigure(
+                    max_staleness_ms=int(values.get("max_staleness_ms") or 500),
+                    capacity=int(values["queue_capacity"]),
+                    max_samples_per_batch=int(values["max_samples_per_batch"]),
+                    max_batch_bytes=int(values["max_batch_bytes"]),
+                    enqueue_timeout_s=float(values["enqueue_timeout_s"]),
+                )
+                telemetry.reconfigure(
+                    enabled=bool(values["metrics_enabled"]),
+                    event_limit=int(values["metrics_event_capacity"]),
+                    windows_seconds=windows,
+                    publish_interval_s=float(values["metrics_publish_interval_s"]),
+                    max_staleness_s=float(values["metrics_max_staleness_s"]),
+                    pending_capacity=int(values["metrics_pending_capacity"]),
+                )
+            except Exception:
+                publisher.reconfigure(
+                    max_staleness_ms=int(old.get("max_staleness_ms") or 500),
+                    capacity=int(old["queue_capacity"]),
+                    max_samples_per_batch=int(old["max_samples_per_batch"]),
+                    max_batch_bytes=int(old["max_batch_bytes"]),
+                    enqueue_timeout_s=float(old["enqueue_timeout_s"]),
+                )
+                telemetry.reconfigure(
+                    enabled=bool(old["metrics_enabled"]),
+                    event_limit=int(old["metrics_event_capacity"]),
+                    windows_seconds=tuple(json.loads(old["metrics_windows_s"])),
+                    publish_interval_s=float(old["metrics_publish_interval_s"]),
+                    max_staleness_s=float(old["metrics_max_staleness_s"]),
+                    pending_capacity=int(old["metrics_pending_capacity"]),
+                )
+                raise
 
         await acquisition.switch_task_state(
             candidate.plan,
