@@ -58,6 +58,7 @@ class SinkDataWorker:
         self._stopped: set[str] = set(initially_stopped)
         self._realtime: CurrentSinkRealtime | None = None
         self._reliable: dict[str, CurrentReliableDeliveryRuntime] = {}
+        self._reliable_quota = None
         self._started = False
         self._metric_sampler = DeliveryMetricSampler(
             window_ms=int(self.plan.service_settings["metrics_window_ms"])
@@ -80,6 +81,7 @@ class SinkDataWorker:
             archive.pin(device, table)
         pooled: dict[str, SharedKafkaOutput] = {}
         quota = worker_output_quota(self.plan, dto.targets, "reliable")
+        self._reliable_quota = quota
         for task in self.plan.deliveries:
             if not task.enabled or task.mode != "reliable":
                 continue
@@ -152,6 +154,16 @@ class SinkDataWorker:
             except Exception as exc:
                 failures.append(exc)
         self._started = False
+        # A cancelled native Kafka Future is UNKNOWN, not an ACK. Do not let
+        # the supervisor recycle this worker as a confirmed clean release.
+        quota = (
+            self._realtime._quota if self._realtime is not None else self._reliable_quota
+        )
+        if quota is not None:
+            try:
+                quota.require_safe_shutdown()
+            except RuntimeError as exc:
+                failures.append(exc)
         if failures:
             raise ExceptionGroup("Sink worker could not close its I/O", failures)
 
