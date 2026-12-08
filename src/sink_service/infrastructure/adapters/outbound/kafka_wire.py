@@ -7,7 +7,7 @@ import json
 import math
 from collections.abc import Mapping
 from datetime import UTC, datetime
-from typing import Literal
+from typing import Literal, cast
 
 from contracts.sample_batch import SampleBatch, SampleItem
 from sink_service.application.business_projection import BusinessValue
@@ -52,11 +52,14 @@ def _typed_value(value: object, declared_type: str) -> tuple[str | None, object]
             raise ValueError("historical text point requires string value")
         return "text", value
     if declared_type in ("float32", "float64"):
-        if type(value) not in (float, int) or not math.isfinite(float(value)):
+        if type(value) not in (float, int):
+            raise ValueError("historical floating point requires finite numeric value")
+        number = float(cast("float | int", value))
+        if not math.isfinite(number):
             raise ValueError("historical floating point requires finite numeric value")
         if type(value) is int and abs(value) > 2**53:
             raise ValueError("historical floating point would lose integer precision")
-        return "f64", float(value)
+        return "f64", number
     ranges = {
         "int8": (-(2**7), 2**7 - 1),
         "uint8": (0, 2**8 - 1),

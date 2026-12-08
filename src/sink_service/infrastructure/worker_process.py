@@ -157,9 +157,7 @@ class SinkDataWorker:
         self._started = False
         # A cancelled native Kafka Future is UNKNOWN, not an ACK. Do not let
         # the supervisor recycle this worker as a confirmed clean release.
-        quota = (
-            self._realtime._quota if self._realtime is not None else self._reliable_quota
-        )
+        quota = self._realtime._quota if self._realtime is not None else self._reliable_quota
         if quota is not None:
             try:
                 await quota.require_safe_shutdown()
