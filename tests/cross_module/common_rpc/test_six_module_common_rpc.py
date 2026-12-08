@@ -41,6 +41,7 @@ pytestmark = [pytest.mark.cross_module, pytest.mark.real_service]
 
 READ_TOKEN = "common-read-token-0123456789abcdef0123"
 RELOAD_TOKEN = "common-reload-token-0123456789abcdef01"
+CONTROL_TOKEN = "common-control-token-0123456789abcd"
 SERVICE_IDS = {
     "collector": "collector-svc",
     "commander": "commander-svc",
@@ -269,6 +270,38 @@ async def _build(module: str, monkeypatch: pytest.MonkeyPatch) -> Harness:
         servicer = CollectorCommonService(
             SERVICE_IDS[module], manager, _StubAcquisition(), _StubPublisher(), _StubTelemetry()
         )
+        # Production main.py enforces Bearer scopes through ScopedBearerInterceptor,
+        # not inside the servicer. Mount the same interceptor so these cases observe
+        # the real authorization boundary instead of an unauthenticated bare service.
+        from core.infrastructure.rpc_auth import (
+            ScopedBearerInterceptor,
+            load_role_tokens,
+            method_scopes,
+        )
+
+        monkeypatch.setenv("WIND_HUB_COLLECTOR_QUERY_TOKEN", READ_TOKEN)
+        monkeypatch.setenv("WIND_HUB_COLLECTOR_CONTROL_TOKEN", CONTROL_TOKEN)
+        monkeypatch.setenv("WIND_HUB_COLLECTOR_CONFIG_TOKEN", RELOAD_TOKEN)
+        interceptors.append(
+            ScopedBearerInterceptor(
+                load_role_tokens("COLLECTOR", ("query", "control", "config")),
+                method_scopes(
+                    "windhub.collector.v1.CollectorService",
+                    {
+                        "ListDevices",
+                        "GetDevice",
+                        "ListPoints",
+                        "GetPoint",
+                        "ReadPoints",
+                        "ListTasks",
+                        "GetTask",
+                        "GetPublishingStatus",
+                    },
+                    {"StartTask", "StopTask", "InterrogateDevice"},
+                ),
+            )
+        )
+        read_meta, reload_meta = _meta(READ_TOKEN), _meta(RELOAD_TOKEN)
     elif module == "commander":
         permissions: dict[str, tuple[str, frozenset[str]]] = {
             READ_TOKEN: ("cli-read", frozenset({"query"})),
@@ -556,7 +589,10 @@ async def test_concurrent_reload_while_watching(monkeypatch: pytest.MonkeyPatch)
         assert first.sequence == 1
         results = await asyncio.gather(
             *(
-                stub.ReloadConfig(common.ReloadConfigRequest(request_id=f"c-{index}"))
+                stub.ReloadConfig(
+                    common.ReloadConfigRequest(request_id=f"c-{index}"),
+                    metadata=harness.reload_meta,
+                )
                 for index in range(5)
             )
         )
@@ -625,12 +661,14 @@ async def test_revoked_credentials_end_the_watch_stream(
         await _close(harness)
 
 
-@pytest.mark.parametrize("module", ["collector", "sink"])
+@pytest.mark.parametrize("module", ["sink"])
 @pytest.mark.xfail(
     strict=True,
     reason=(
-        "安全阻断：该模块无 Bearer 鉴权基础设施，Common GetConfig/ReloadConfig/Watch "
-        "未鉴权（冻结设计 COL-SR-01/Sink §8.11.1 要求鉴权）；移交 ChatGPT 补权限架构"
+        "安全阻断：sink 模块无 Bearer 鉴权基础设施，Common GetConfig/ReloadConfig/Watch "
+        "未鉴权（冻结设计 Sink §8.11.1 要求鉴权）；移交 ChatGPT 补权限架构。"
+        "collector 侧由 tests/collector/configuration/test_rpc_authorization.py "
+        "挂生产 ScopedBearerInterceptor 验证，不再共用本 xfail。"
     ),
 )
 async def test_common_rpcs_require_authentication(
