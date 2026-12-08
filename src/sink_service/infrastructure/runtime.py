@@ -381,12 +381,25 @@ class SinkRuntime:
             if not task.enabled:
                 raise ValueError("Delivery disabled in Configuration")
             child = self._children[task.mode]
-            reply = await self._call(child, "START" if start else "STOP", delivery_id=delivery_id)
-            actual = str(reply["actual_state"])
+            # Record the intention before the side-effecting IPC. If the child
+            # executes STOP but its response is lost, supervisor recovery must
+            # not resurrect the manually stopped Delivery.
             if start:
                 self._stopped_tasks.discard(delivery_id)
             else:
                 self._stopped_tasks.add(delivery_id)
+            self.record(
+                "DELIVERY_START_REQUESTED" if start else "DELIVERY_STOP_REQUESTED",
+                delivery_id,
+            )
+            try:
+                reply = await self._call(
+                    child, "START" if start else "STOP", delivery_id=delivery_id
+                )
+            except Exception:
+                self.record("DELIVERY_OUTCOME_UNKNOWN", delivery_id, "WARNING")
+                raise
+            actual = str(reply["actual_state"])
             self.record(
                 "DELIVERY_START" if start else "DELIVERY_STOP",
                 f"{delivery_id}:{actual}",
