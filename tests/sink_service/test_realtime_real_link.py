@@ -1,0 +1,190 @@
+"""真实 NATS Core → Redis 交付链路证据（真实服务，非 Mock）。
+
+Sink Service 冻结设计要求 Realtime 经真实 NATS Core 落到真实 Redis。这些用例
+驱动生产 `CurrentSinkRealtime`，向真实 NATS 发布 SampleBatch v4，并用独立 RESP
+客户端在真实 Redis 中核对落地，不以 Mock 冒充端到端验证。
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from datetime import UTC, datetime
+
+import nats
+import pytest
+
+from contracts import configuration_pb2 as config_pb
+from contracts.sample_batch import SampleBatch, SampleItem
+from core.application.runtime_config_model import ConfigSource
+from core.configuration.semantic_identity import (
+    device_config_identity,
+    point_table_identity,
+)
+from sink_service.infrastructure.realtime_runtime import CurrentSinkRealtime
+from tests.support.redis_client import RedisTestClient, parse_address
+
+pytestmark = [
+    pytest.mark.module,
+    pytest.mark.functional,
+    pytest.mark.real_service,
+    pytest.mark.docker,
+]
+
+NATS_URL = "nats://127.0.0.1:4222"
+REDIS_ADDRESS = "127.0.0.1:16379"
+
+
+def _config() -> config_pb.ServiceRuntimeConfigResponse:
+    response = config_pb.ServiceRuntimeConfigResponse(
+        service_type=config_pb.SERVICE_SINK,
+        service_id="sink-main",
+        config_hash="a" * 64,
+    )
+    dto = response.sink
+    dto.service.service_id = "sink-main"
+    dto.service.hostname = "sink"
+    dto.service.bind_host = "0.0.0.0"
+    dto.service.port = 50053
+    dto.service.enabled = True
+    dto.service.farm_id = "farm-a"
+    dto.farm.farm_id = "farm-a"
+    dto.farm.enabled = True
+    dto.broker.id = "broker-1"
+    dto.broker.hostname = "127.0.0.1"
+    dto.broker.port = 4222
+    dto.broker.enabled = True
+
+    host, port = parse_address(REDIS_ADDRESS)
+    target = dto.targets.add()
+    target.id = "redis-main"
+    target.target_type = "redis"
+    target.hostname = host
+    target.port = port
+    target.enabled = True
+    for column, value in (("key_prefix", "wind-hub"), ("write_timeout_ms", 2000)):
+        entry = target.target_parameters.add()
+        entry.column = column
+        if isinstance(value, int):
+            entry.value.sint64_value = value
+        else:
+            entry.value.string_value = value
+
+    numeric = {
+        "metrics_window_ms": 60_000,
+        "max_active_rpcs": 8,
+        "max_samples_per_batch": 500,
+        "max_batch_bytes": 1_048_576,
+        "max_pending_points": 10_000,
+        "max_reconnect_interval_ms": 5_000,
+    }
+    textual = {"realtime_subject": "wh.rt.batch"}
+    for column, value in numeric.items():
+        entry = dto.service_parameters.fields.add()
+        entry.column = column
+        entry.value.sint64_value = value
+    for column, value in textual.items():
+        entry = dto.service_parameters.fields.add()
+        entry.column = column
+        entry.value.string_value = value
+
+    delivery = dto.deliveries.add()
+    delivery.id = "delivery-rt"
+    delivery.sink_service_id = "sink-main"
+    delivery.collector_id = "collector-rt"
+    delivery.sink_id = "redis-main"
+    delivery.device_group = "group-a"
+    delivery.point_group = "all"
+    delivery.data_level = "raw"
+    delivery.delivery_mode = "realtime"
+    delivery.enabled = True
+    delivery.effective_enabled = True
+    for column, value in (("policy", "periodic"), ("period_ms", 1000)):
+        option = delivery.delivery_parameters.add()
+        option.column = column
+        if isinstance(value, int):
+            option.value.sint64_value = value
+        else:
+            option.value.string_value = value
+
+    device = dto.devices.add()
+    device.device_id = "device-1"
+    device.farm_id = "farm-a"
+    device.group = "group-a"
+    device.enabled = True
+    device.protocol = "modbus"
+    device.point_table_name = "pt-1"
+
+    table = dto.point_tables.add()
+    table.table_name = "pt-1"
+    table.protocol = "modbus"
+    point = table.points.add()
+    point.point_name = "p1"
+    point.business_point_name = "bp1"
+    point.dtype = "float64"
+    point.raw_unit = "watt"
+    point.raw_quantity = "power"
+    point.raw_scale_to_base = 1.0
+    point.scale = 1.0
+    point.point_groups.append("all")
+    return response
+
+
+def _batch(response: config_pb.ServiceRuntimeConfigResponse) -> SampleBatch:
+    table = response.sink.point_tables[0]
+    device = response.sink.devices[0]
+    now = datetime.now(UTC)
+    return SampleBatch(
+        batch_id="batch-real-link",
+        mode="realtime",
+        wind_farm_id="farm-a",
+        collector_id="collector-rt",
+        task_id="task-1",
+        device_type="turbine",
+        device_id="device-1",
+        point_table_id=point_table_identity(table),
+        device_config_id=device_config_identity(device, table),
+        sample_time=now,
+        publish_time=now,
+        samples=(
+            SampleItem(
+                point_id="p1",
+                sample_id="s-real-link",
+                value=42.0,
+                quality="good",
+                sample_time=now,
+                source_time=now,
+                max_staleness_ms=60_000,
+            ),
+        ),
+    )
+
+
+@pytest.mark.asyncio
+async def test_realtime_batch_lands_in_real_redis_through_real_nats() -> None:
+    """真实 NATS Core 发布的 SampleBatch 必须落到真实 Redis 的正确键上。"""
+    runtime = CurrentSinkRealtime(ConfigSource(config_hash="a" * 64, config=_config()))
+    await runtime.start(frozenset())
+    redis = RedisTestClient(REDIS_ADDRESS)
+    await redis.connect()
+    client = await nats.connect(servers=[NATS_URL])
+    try:
+        batch = _batch(_config())
+        subject = "wh.rt.batch.farm-a.collector-rt.device-1"
+        await client.publish(subject, batch.encode())
+        await client.flush()
+
+        key = "wind-hub:farm-a:collector-rt:device-1:p1"
+        found = None
+        for _ in range(100):
+            found = await redis.get(key)
+            if found is not None:
+                break
+            await asyncio.sleep(0.05)
+        assert found is not None, f"realtime sample never reached real Redis key {key}"
+        payload = json.loads(found)
+        assert payload["value"] == 42.0
+    finally:
+        await client.close()
+        await redis.close()
+        await runtime.stop()
