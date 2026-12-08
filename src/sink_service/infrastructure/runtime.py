@@ -442,8 +442,8 @@ class SinkRuntime:
 
     async def set_delivery(self, delivery_id: str, *, start: bool) -> str:
         async with self._operations:
-            if not self._started or self._closed:
-                raise RuntimeError("Sink Service is not ready")
+            if not self._started or self._closed or self._unsafe_roles:
+                raise RuntimeError("Sink Service is not ready or native I/O is fenced")
             task = next(
                 (item for item in self.plan.deliveries if item.delivery_id == delivery_id), None
             )
@@ -630,6 +630,7 @@ class SinkRuntime:
             self._started
             and not self._closed
             and not self._reload_quarantined
+            and not self._unsafe_roles
             and all(
                 (child := self._children.get(role)) is not None
                 and child.process.is_alive()
@@ -694,6 +695,8 @@ class SinkRuntime:
         return "START"
 
     def actual_state(self, delivery_id: str) -> str:
+        if self._unsafe_roles:
+            return "UNKNOWN"
         if not self._started or self._closed:
             return "STOPPED"
         item = next(
