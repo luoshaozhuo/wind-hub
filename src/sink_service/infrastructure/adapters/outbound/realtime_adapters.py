@@ -577,7 +577,12 @@ class KafkaOutput:
             if members:
                 await self._submit_builder(producer, partition, builder, members, pending)
         except Exception as exc:
-            error = f"Kafka batch not queued: {exc}"
+            error = (
+                "PERMANENT_KAFKA_RECORD_TOO_LARGE"
+                if isinstance(exc, ValueError)
+                and str(exc) == "Kafka record exceeds configured batch capacity"
+                else f"Kafka batch not queued: {exc}"
+            )
             for request in requests:
                 self._partition_cache.pop(request.key, None)
                 request.submit_seconds = time.perf_counter() - request.enqueued_at
@@ -600,8 +605,13 @@ class KafkaOutput:
                     await confirmation
                 except Exception as exc:
                     members[0][0].failed_attempts += 1
+                    deterministic_size = type(exc).__name__ in (
+                        "RecordTooLargeError", "MessageSizeTooLargeError"
+                    )
                     for request, begin, end in members:
                         request.failures.append(
+                            "PERMANENT_KAFKA_RECORD_TOO_LARGE"
+                            if deterministic_size else
                             f"Kafka batch [{begin}, {end}) not confirmed: {exc}"
                         )
                 else:
