@@ -68,16 +68,24 @@ async def serve() -> None:
         # Complete DTO validation cannot mutate a child process or consume an
         # ACK. An unrelated global View change needs only a hash repin.
         sink_plan(candidate)
-        if candidate.config.sink.SerializeToString(deterministic=True) != (
-            runtime.source.config.sink.SerializeToString(deterministic=True)
+        old_service = runtime.source.config.sink.service
+        new_service = candidate.config.sink.service
+        if (
+            candidate.service_id != runtime.source.config.service_id
+            or candidate.config.sink.farm.farm_id
+            != runtime.source.config.sink.farm.farm_id
+            or (old_service.bind_host, old_service.port)
+            != (new_service.bind_host, new_service.port)
+            or _max_active_rpcs(candidate.config.sink.service_parameters.fields)
+            != _max_active_rpcs(runtime.source.config.sink.service_parameters.fields)
         ):
             raise RestartRequiredError(
-                "Sink business/target change requires a controlled data-plane transition"
+                "Sink identity, Farm, management endpoint or RPC quota requires restart"
             )
         return candidate
 
     async def activate(candidate: CurrentRuntimeConfig) -> None:
-        await runtime.repin_global_hash(candidate)
+        await runtime.apply_configuration(candidate)
 
     async def discard(_candidate: Any) -> None:
         return None
