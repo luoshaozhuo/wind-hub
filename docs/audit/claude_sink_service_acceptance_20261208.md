@@ -109,12 +109,16 @@ generate_rpc --check                               → EXIT 0
 | 崩溃后确认旧 PID 退出再恢复 | **PASS** | `_drain_role_set` 要求旧 I/O 安全退出否则 `RestartRequiredError`；本轮 `test_worker_exit_is_confirmed_before_release` 断言 `join` 后 `is_alive()==False` + `os.kill(pid,0)` 抛错 |
 | 恢复按持久有效配置与 STOP 意图 | **PASS** | `_launch(..., stopped=…)` 传 `initially_stopped`；`_stopped_tasks` 跨代延续 |
 | 同物理 Kafka Sink 单一共享 Producer | **PASS** | `SharedKafkaOutput` 按 sink_id 每进程 1 个原生 Producer + 引用计数租约（`kafka_pool.py`） |
-| 数据 / 应用 / 基础设施分层 | **PASS** | import-linter 22 KEPT |
-| 配置来源与目标映射一致性 | **PASS** | `runtime_config.py:39-114` 校验身份、通道矩阵、data_level、语义身份 |
+| 数据 / 应用 / 基础设施分层 | **PASS（P2-6）** | 无方向违例；但 import-linter 对 sink 仅 1 条规则，三进程结构零覆盖 |
+| 配置来源与目标映射一致性 | **FAIL（P1-1/P1-2）** | 字段名、枚举、`config_hash`、`expected_revision` 一致；但幂等校验门失效、`db_index` 被忽略（见 §5） |
 
 **本轮真实 PID/IPC 证据**（`tests/sink_service/test_worker_process_ipc.py`，3 passed）：PID 分离、READY 握手、请求关联、代际围栏、未知命令拒绝、畸形帧 fail-closed + FAILED 通知、确认退出。
 
 **部署侧观察**：运行中的 `windhub-d12-business-d14-sink-1` 容器镜像为 `wind-hub:d14-74d1b86e`（旧提交），`docker top` 显示**单进程** `python -m windhub_entrypoint serve sink`。即**部署栈尚未包含三进程改造**，上表证据来自源码层真实 spawn，非部署态。
+
+**独立代码审查补充**（第三路深审，与本轮实测交叉确认）：spawn = 全新解释器、独立 PID、各自 `asyncio.run`；两子进程恒创建（无 START Delivery 时保持空闲）；仅 `main.py:128-145` 绑定 gRPC，worker 不注册 servicer；模块级仅常量，无 `multiprocessing.shared_*`；孤儿/双重 spawn 未发现（崩溃路径 waitpid 收割后才重建；Main 被 SIGKILL 时子进程经管道 EOF 自杀）；代际竞态未发现可落状态路径（迟到响应须 request_id 精确匹配才回收，REPIN 记账用 `pending_new_hash`）；**无「取消测试任务冒充安全关闭」**（`_SerializedTarget` 超时即隔离且不取消任务、close 失败必须抛错；强制 kill 显式记为未收敛）。
+
+IPC 补充 P3：响应帧缺设计强制的「类型」字段（SINK:2077）；`worker.status()` 内嵌无界 `last_error` 可撑破 64KiB 帧使 STATUS 恒失败；`set_delivery` 10s IPC 超时对可靠启动链偏紧。
 
 ### 4.2 Realtime / Reliable 交付
 
@@ -155,6 +159,8 @@ generate_rpc --check                               → EXIT 0
 
 ## 5. 未关闭 P1（阻断验收）
 
+共 **5 项 P1**。
+
 ### F-1 [P1] Kafka JSON v3 出口违反冻结「唯一正式生产者契约」，身份链丢失
 
 - **实现**：`kafka_wire.py:111-121` 产出信封仅 7 字段 —— `schema_version, wind_farm_id, device_config_id, device_id, data_level, sample_time, points`；`points` 为 **dict** `{point_id: [value, 质量整数位]}`。
@@ -189,6 +195,12 @@ generate_rpc --check                               → EXIT 0
 | F-17 | `Delivery.revision` 用全局 config_hash 冒充对象并发版本（表 7-6 明文禁止） |
 | F-18 | `ListDeliveriesRequest.page_token` 裸偏移，未绑定过滤/身份/快照 |
 | F-01 | 陈旧 Gauge（backlog/io_inflight）仍作实时水位输出，`metrics_snapshot_stale` 从未发射 |
+| P2-1 | **STOP 意图崩溃竞态**：`set_delivery` 在 IPC 响应之后才写 `_stopped_tasks`（`runtime.py:384-389`），子进程已执行 STOP 但响应前崩溃时意图丢失 → 手动停止的 Delivery 被复活 |
+| P2-2 | **staging 清理失败后监督永久死亡**：`STAGED_WORKER_UNSETTLED` 路径（`runtime.py:466-473`）抛错前不恢复 `self._monitor`，且 `_children` 已空 —— 此后无崩溃恢复直至外部重启；后续 staging 覆盖把旧子进程交 GC |
+| P2-3 | **Watchdog 自动恢复缺失**：设计 SINK:526 状态机含「Watchdog 恢复 START」，`src/sink_service/` 内 watchdog 零命中；崩溃的实时引擎 `start()` 为 no-op，FAILED 只能 STOP→START 复活 |
+| P2-4 | **合法 NULL 配置触发裸 KeyError**：DDL 允许 NULL 的列被当必填读取 → 原始 KeyError 杀死 worker，违反本模块 fail-closed 诊断约定 |
+| P2-5 | `effective_enabled` 三处计算、两套语义漂移（SQL 视图/Python/sink 各一套组合），单一标志位错误可致整服务拒绝启动 |
+| P2-6 | import-linter 对 sink 仅 1 条规则，三进程结构零覆盖（缺跨进程包禁令、缺 application/domain wire-Proto 禁令、缺进程边界规则） |
 | F-07 | GetEvents 游标不绑进程代，跨重启失效语义缺失 |
 
 ### P3（择要）
@@ -295,18 +307,21 @@ READY_FOR_COMMANDER_IMPLEMENTATION = NO
 
 **FROZEN_DESIGN_UNCHANGED = YES**。
 
-**SINK_ACCEPTANCE = NO**：存在 **2 项未关闭 P1**（F-1 Kafka Wire 契约偏离冻结设计、F-2 确定性永久失败无 DLQ 升级）。按任务纪律「任一 P0/P1、设计强制功能缺失…均不能验收通过」，判定不通过。
+**SINK_ACCEPTANCE = NO**：存在 **5 项未关闭 P1** —— F-1 Kafka Wire 契约偏离冻结设计、F-2 确定性永久失败无 DLQ 升级、F-3 幂等校验门失效、F-4 `db_index` 静默忽略致数据错位、F-5 物理目标并发额度层缺失。按任务纪律「任一 P0/P1、设计强制功能缺失、资源所有权不明或关键真实链路缺少证据，均不能验收通过」，判定不通过。
 
 **READY_FOR_COMMANDER_IMPLEMENTATION = NO**。
 
 ### 移交 ChatGPT（按优先级）
 
-1. **F-1（P1，阻断）**：裁定 Kafka JSON v3 Wire 契约权威 —— 改实现对齐 §8.10.1.6（补 7 字段 + `record_id` 散列 + `points` 数组 + 质量字符串 + i64/u64 无损字符串），或走设计变更流程同步 Sink/Storage 两份设计与联测。**不得在未裁定前单侧改。**
-2. **F-2（P1，阻断）**：补 Record 大小上限拒绝（§8.7.1）+ 确定性永久错误转持久 DLQ 通道（§8.6 表 8-13）。
-3. **F-03**：`ReliableDeliveryEngine.stop()` 异常路径的资源释放与 `_task` 清理。
-4. **F-15**：Watch Gap 帧（Common 表 5-4）。
-5. **F-08 / F-09 / F-13 / F-17 / F-18**：装饰性 `sample_evidence`、诊断阶段证据与限时、操作审计、`Delivery.revision` 语义、分页游标绑定。
-6. **F-04 / F-05**：积压饥饿告警、跨 Delivery 目标重叠拒绝。
-7. **部署**：构建并部署含三进程改造的镜像，取得部署态 PID 证据。
+1. **F-4（P1）**：`RedisOutput` 接入 `db_index`，或裁定该列废弃；不得静默落错 DB。
+2. **F-3（P1）**：统一 Configuration 的 bool/int 编码约定，恢复幂等校验门 fail-closed。
+3. **F-5（P1）**：实现物理目标并发额度层（同端点最小在途 + 动态收缩），或走设计变更流程删除该要求。
+4. **F-1（P1，阻断）**：裁定 Kafka JSON v3 Wire 契约权威 —— 改实现对齐 §8.10.1.6（补 7 字段 + `record_id` 散列 + `points` 数组 + 质量字符串 + i64/u64 无损字符串），或走设计变更流程同步 Sink/Storage 两份设计与联测。**不得在未裁定前单侧改。**
+5. **F-2（P1，阻断）**：补 Record 大小上限拒绝（§8.7.1）+ 确定性永久错误转持久 DLQ 通道（§8.6 表 8-13）。
+6. **P2-1/P2-2/P2-3**：STOP 意图崩溃竞态、staging 清理失败后监督复活、Watchdog 自动恢复。
+7. **F-15**：Watch Gap 帧（Common 表 5-4）；**F-03** 异常路径资源释放。
+8. **F-08 / F-09 / F-13 / F-17 / F-18**：装饰性 `sample_evidence`、诊断阶段证据与限时、操作审计、`Delivery.revision` 语义、分页游标绑定。
+9. **F-04 / F-05 / P2-6**：积压饥饿告警、跨 Delivery 目标重叠拒绝、import-linter 三进程边界规则。
+10. **部署**：构建并部署含三进程改造的镜像，取得部署态 PID 证据。
 
 **未启动 Commander 实现。** 未修改冻结设计、Proto、Schema 或 Seed；未创建 PR、未合并 main。等待 ChatGPT 最终审核与放行裁决。
