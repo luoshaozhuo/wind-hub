@@ -56,6 +56,7 @@ class AcquisitionPlan:
     connect_timeout: float
     watchdog_interval: float
     shutdown_timeout: float = 10.0
+    health_timeout: float = 1.0
 
 
 DriverFactory = Callable[[Device, PointTable], ProtocolPort]
@@ -69,6 +70,7 @@ class DeviceWorker:
     timeout: float
     connect_timeout: float
     watchdog_interval: float
+    health_timeout: float = 1.0
     permitted: bool = False
     desired_state: str = "STOP"
     actual_state: str = "STOPPED"
@@ -266,7 +268,7 @@ class DeviceWorker:
             if not self.driver.is_open():
                 return False
             try:
-                result = await self._bounded(self.driver.health(), self.timeout)
+                result = await self._bounded(self.driver.health(), self.health_timeout)
                 if not result.healthy:
                     self.last_error = result.message or "device health check failed"
                 return bool(result.healthy)
@@ -665,6 +667,7 @@ class CollectorAcquisition:
                         plan.read_timeout,
                         plan.connect_timeout,
                         plan.watchdog_interval,
+                        health_timeout=plan.health_timeout,
                         telemetry=self._telemetry,
                     )
                     self._workers[key] = worker
@@ -706,6 +709,7 @@ class CollectorAcquisition:
                     plan.connect_timeout,
                     plan.watchdog_interval,
                     plan.shutdown_timeout,
+                    plan.health_timeout,
                 )
             ):
                 raise ValueError("Collector runtime timeouts must be finite and positive")
@@ -750,6 +754,7 @@ class CollectorAcquisition:
                 worker.timeout = plan.read_timeout
                 worker.connect_timeout = plan.connect_timeout
                 worker.watchdog_interval = plan.watchdog_interval
+                worker.health_timeout = plan.health_timeout
                 worker.desired_state = next_intent
                 worker.applied_revision = revision
                 worker._wake.set()

@@ -177,4 +177,5 @@ def collector_plan(response: pb.ServiceRuntimeConfigResponse) -> AcquisitionPlan
         connect_timeout=float(parameters["connect_timeout_s"]),
         watchdog_interval=float(parameters["watchdog_interval_s"]),
         shutdown_timeout=float(parameters["shutdown_timeout_s"]),
+        health_timeout=float(parameters["health_timeout_s"]),
     )
