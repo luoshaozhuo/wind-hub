@@ -25,8 +25,8 @@ def worker_output_quota(
     targets_by_id = {target.id: target for target in targets}
     if not active.issubset(targets_by_id):
         raise ValueError("missing Sink quota target")
-    global_cap = plan.service_settings.get("max_inflight_global", 1)
-    per_sink = plan.service_settings.get("max_inflight_per_sink", 1)
+    global_cap = plan.service_settings.get("max_inflight_global")
+    per_sink = plan.service_settings.get("max_inflight_per_sink")
     if type(global_cap) is not int or type(per_sink) is not int:
         raise ValueError("invalid Sink global/per-target in-flight capacity")
     caps: dict[str, int] = {}
