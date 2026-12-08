@@ -296,6 +296,10 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
                     owner.uncancel()
                 try:
                     await asyncio.shield(task)
+                except asyncio.CancelledError:
+                    # The source runner itself was cancelled. It has settled
+                    # locally, but source ACK and target effects remain UNKNOWN.
+                    errors.append(RuntimeError("Reliable source task was cancelled"))
                 except Exception as exc:
                     errors.append(exc)
             except Exception as exc:
