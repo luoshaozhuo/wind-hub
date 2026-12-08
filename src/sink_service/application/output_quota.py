@@ -86,8 +86,16 @@ class OutputQuota:
 
     async def run(self, sink_id: str, operation: Callable[[], Coroutine[Any, Any, T]]) -> T:
         await self._acquire(sink_id)
+
+        async def guarded_operation() -> T:
+            # An endpoint may become unsafe while this Task was queued for
+            # scheduling after admission. Never enter native I/O in that case.
+            if self._endpoints[sink_id] in self._quarantined_endpoints:
+                raise RuntimeError("physical Sink endpoint quarantined before native I/O")
+            return await operation()
+
         try:
-            native: asyncio.Task[T] = asyncio.create_task(operation())
+            native: asyncio.Task[T] = asyncio.create_task(guarded_operation())
         except BaseException:
             await self._release(sink_id)
             raise
