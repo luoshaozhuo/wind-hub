@@ -70,12 +70,16 @@ class RedisOutput:
         namespace: str,
         timeout_ms: int,
         credential_ref: str = "",
+        db_index: int = 0,
     ) -> None:
+        if type(db_index) is not int or not 0 <= db_index <= 15:
+            raise ValueError("Redis db_index must be 0..15")
         if not namespace or any(char.isspace() for char in namespace):
             raise ValueError("invalid Redis namespace")
         self._host, self._port = host, port
         self._namespace = namespace
         self._credential_ref = credential_ref
+        self._db_index = db_index
         self._timeout = timeout_ms / 1000
         self._reader: asyncio.StreamReader | None = None
         self._writer: asyncio.StreamWriter | None = None
@@ -116,6 +120,18 @@ class RedisOutput:
                 answer = await asyncio.wait_for(reader.readline(), timeout=self._timeout)
                 if answer != b"+OK\r\n":
                     raise ConnectionError("Redis authentication failed")
+            # SELECT is per connection. Reconnect must select again; otherwise
+            # Redis silently writes to DB 0 after a transport interruption.
+            if self._db_index:
+                writer = self._writer
+                reader = self._reader
+                if writer is None or reader is None:
+                    raise ConnectionError("Redis select channel unavailable")
+                writer.write(_redis_command("SELECT", str(self._db_index)))
+                await asyncio.wait_for(writer.drain(), timeout=self._timeout)
+                selected = await asyncio.wait_for(reader.readline(), timeout=self._timeout)
+                if selected != b"+OK\r\n":
+                    raise ConnectionError("Redis SELECT failed")
         except BaseException:
             writer, self._writer = self._writer, None
             self._reader = None
