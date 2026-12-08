@@ -37,6 +37,7 @@ class OutputQuota:
         # A cancelled native operation has UNKNOWN external effects. Quarantine
         # the whole endpoint, not merely the Sink ID that submitted it.
         self._quarantined_endpoints: set[str] = set()
+        self._release_tasks: set[asyncio.Task[None]] = set()
 
     @staticmethod
     def _valid(value: int) -> int:
@@ -98,13 +99,17 @@ class OutputQuota:
                 self._quarantined_endpoints.add(self._endpoints[sink_id])
                 asyncio.create_task(self._notify_quarantine())
                 return
-            asyncio.create_task(self._release(sink_id))
+            release = asyncio.create_task(self._release(sink_id))
+            self._release_tasks.add(release)
+            release.add_done_callback(self._release_tasks.discard)
 
         native.add_done_callback(settle)
         return await asyncio.shield(native)
 
-    def require_safe_shutdown(self) -> None:
-        """Do not certify a worker release after UNKNOWN native cancellation."""
+    async def require_safe_shutdown(self) -> None:
+        """Wait for accounted terminal callbacks before certifying release."""
+        while self._release_tasks:
+            await asyncio.gather(*(asyncio.shield(task) for task in tuple(self._release_tasks)))
         if self._quarantined_endpoints:
             raise RuntimeError("physical Sink I/O remains quarantined and unsettled")
         if self._global_active:
