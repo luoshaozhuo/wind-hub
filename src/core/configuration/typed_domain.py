@@ -80,6 +80,8 @@ def build_runtime_domain(
             raise ValueError("duplicate PointTable")
         points: dict[str, Point] = {}
         for point in table.points:
+            if point.protocol != table.protocol:
+                raise ValueError("Point protocol differs from enclosing PointTable")
             if point.point_name in points:
                 raise ValueError("duplicate point identity in PointTable")
             raw_unit = _unit(
@@ -159,11 +161,14 @@ def build_runtime_domain(
             device_group_ids=(group_id,),
             enabled=bool(item.enabled and item.device_id in enabled_ids),
         )
+    if not enabled_ids.issubset(devices):
+        raise ValueError("enabled device ID not supplied by this Farm closure")
     base_units = {
         unit.quantity.quantity_id: unit.unit_id
         for unit in unit_index.values()
         if unit.is_base_transform
     }
+    catalog = UnitCatalog.build(quantities=base_units, units=unit_index.values())
     return SharedDomainSnapshot(
         site=Site(
             site_id=farm_id,
@@ -174,7 +179,7 @@ def build_runtime_domain(
         device_models=models,
         device_groups=groups,
         point_tables=tables,
-        units=UnitCatalog(units=unit_index, base_units=base_units),
+        units=catalog,
         business_points=business,
         revision=revision,
     )
