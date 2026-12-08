@@ -15,6 +15,7 @@ from multiprocessing.connection import Connection
 from multiprocessing.process import BaseProcess
 from typing import Any
 
+from core.application.runtime_reload import RestartRequiredError
 from core.infrastructure.runtime_config import CurrentRuntimeConfig
 from sink_service.infrastructure.runtime_config import RuntimeSinkPlan, sink_plan
 from sink_service.infrastructure.worker_process import (
@@ -57,6 +58,8 @@ class SinkRuntime:
         self.source = source
         self.plan: RuntimeSinkPlan = sink_plan(source)
         self._children: dict[str, _Child] = {}
+        self._staging: dict[str, _Child] = {}
+        self._resuming: asyncio.Task[None] | None = None
         self._started = False
         self._closed = False
         self._operations = asyncio.Lock()
@@ -91,7 +94,14 @@ class SinkRuntime:
             raise TimeoutError("Sink worker IPC timed out; operation result UNKNOWN")
         return await asyncio.to_thread(SinkRuntime._read, connection)
 
-    async def _launch(self, role: str) -> _Child:
+    async def _launch(
+        self, role: str, *,
+        source: CurrentRuntimeConfig | None = None,
+        stopped: set[str] | None = None,
+        staging: bool = False,
+    ) -> _Child:
+        selected = source if source is not None else self.source
+        stopped_ids = stopped if stopped is not None else self._stopped_tasks
         ctx = multiprocessing.get_context("spawn")
         main_pipe, child_pipe = ctx.Pipe(duplex=True)
         process = ctx.Process(
@@ -99,12 +109,9 @@ class SinkRuntime:
             args=(
                 child_pipe,
                 role,
-                self.source.config.SerializeToString(deterministic=True),
-                self.source.config_hash,
-                tuple(
-                    item.delivery_id for item in self.plan.deliveries
-                    if item.mode == role and item.delivery_id in self._stopped_tasks
-                ),
+                selected.config.SerializeToString(deterministic=True),
+                selected.config_hash,
+                tuple(sorted(stopped_ids)),
             ),
             name=f"sink-{role}",
             daemon=False,
@@ -116,13 +123,16 @@ class SinkRuntime:
             raise
         finally:
             child_pipe.close()
-        child = _Child(role, process, main_pipe, self.plan.config_hash)
-        self._children[role] = child
+        child = _Child(role, process, main_pipe, selected.config_hash)
+        if staging:
+            self._staging[role] = child
+        else:
+            self._children[role] = child
         try:
             response = await self._wait_response(main_pipe, 20.0)
             if response.get("type") != "READY" or response.get("role") != role:
                 raise RuntimeError(f"Sink {role} child did not confirm READY: {response}")
-            if response.get("generation") != self.plan.config_hash:
+            if response.get("generation") != selected.config_hash:
                 raise RuntimeError(f"Sink {role} child returned wrong generation")
             child.status = response["deliveries"]
             self.record("WORKER_READY", role)
