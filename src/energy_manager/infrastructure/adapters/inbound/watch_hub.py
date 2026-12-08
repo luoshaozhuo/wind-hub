@@ -7,8 +7,9 @@ Each per-subscription queue records overwritten frames as an explicit Gap.
 from __future__ import annotations
 
 import asyncio
+from collections.abc import AsyncIterator
 from dataclasses import dataclass
-from typing import Any, AsyncIterator
+from typing import Any
 
 import grpc
 from google.protobuf.any_pb2 import Any as ProtoAny

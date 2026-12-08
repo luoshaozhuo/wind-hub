@@ -3,12 +3,11 @@
 from __future__ import annotations
 
 import asyncio
-import math
 import os
-from pathlib import Path
 import time
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 import grpc
@@ -16,23 +15,28 @@ import grpc
 from contracts import common_pb2 as common
 from contracts import configuration_pb2 as configuration
 from core.application.runtime_reload import (
-    EffectiveConfiguration, RestartRequiredError, RuntimeReloadManager,
+    EffectiveConfiguration,
+    RestartRequiredError,
+    RuntimeReloadManager,
 )
 from core.infrastructure.runtime_config import (
-    CurrentRuntimeConfig, RuntimeBootstrap, get_runtime_config,
+    CurrentRuntimeConfig,
+    RuntimeBootstrap,
+    get_runtime_config,
 )
 from energy_manager.application.dto.control_input import Mode
-from energy_manager.application.use_cases.control_input import ControlInputManager
-from energy_manager.application.use_cases.control_targets import ControlTargetsUseCase
-from energy_manager.infrastructure.adapters.outbound.commander_client import CommanderClient
 from energy_manager.application.ports.device_state_input import DeviceStateInputPort
 from energy_manager.application.ports.runtime_configuration import RuntimeConfigurationPort
-from energy_manager.infrastructure.cycle_runner import EnergyCycleRunner
+from energy_manager.application.use_cases.control_input import ControlInputManager
+from energy_manager.application.use_cases.control_targets import ControlTargetsUseCase
+from energy_manager.infrastructure.adapters.inbound.watch_hub import WatchHub
+from energy_manager.infrastructure.adapters.outbound.commander_client import CommanderClient
 from energy_manager.infrastructure.adapters.outbound.redis_state import RedisPoint, RedisStateReader
 from energy_manager.infrastructure.config.runtime_config import (
-    PreparedRuntime, RuntimeConfigError, prepare_runtime,
+    PreparedRuntime,
+    prepare_runtime,
 )
-from energy_manager.infrastructure.adapters.inbound.watch_hub import WatchHub
+from energy_manager.infrastructure.cycle_runner import EnergyCycleRunner
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,7 +80,8 @@ class EnergyService:
 
         async def fetch() -> CurrentRuntimeConfig:
             return await get_runtime_config(
-                bootstrap, configuration.SERVICE_ENERGY_MANAGER,
+                bootstrap,
+                configuration.SERVICE_ENERGY_MANAGER,
                 timeout=self._prepared.dto.service.t_config_rpc_s,
             )
 
@@ -91,11 +96,15 @@ class EnergyService:
                 )
             old = self._prepared.dto.service
             new = replacement.dto.service
-            if (
-                (old.bind_host, old.port, old.redis_endpoint, old.commander_endpoint)
-                != (new.bind_host, new.port, new.redis_endpoint, new.commander_endpoint)
+            if (old.bind_host, old.port, old.redis_endpoint, old.commander_endpoint) != (
+                new.bind_host,
+                new.port,
+                new.redis_endpoint,
+                new.commander_endpoint,
             ):
-                raise RestartRequiredError("EnergyManager endpoint/resource changes require restart")
+                raise RestartRequiredError(
+                    "EnergyManager endpoint/resource changes require restart"
+                )
             if replacement.dto != self._prepared.dto and self._runner is not None:
                 if self._commander is None or self._commander.unresolved:
                     raise RestartRequiredError(
@@ -116,9 +125,7 @@ class EnergyService:
                 if self._runner is None and candidate.dto != self._prepared.dto:
                     self._targets.apply_generation(
                         candidate.target_routes(),
-                        frozenset(
-                            item.device_id for item in candidate.device_config.definitions
-                        ),
+                        frozenset(item.device_id for item in candidate.device_config.definitions),
                         candidate.authorizations,
                         service_allowed=candidate.dto.enabled,
                     )
@@ -181,8 +188,11 @@ class EnergyService:
 
     @property
     def health(self) -> tuple[tuple[str, bool], ...]:
-        return (("redis", self._redis_ok), ("commander", self._commander_ok),
-                ("configuration", self._started))
+        return (
+            ("redis", self._redis_ok),
+            ("commander", self._commander_ok),
+            ("configuration", self._started),
+        )
 
     async def activate_runner(self, runner: EnergyCycleRunner) -> None:
         """Publish READY only after a fully validated engine and command route started."""
@@ -194,9 +204,7 @@ class EnergyService:
 
     def record(self, code: str, detail: str) -> None:
         self._next_event_id += 1
-        self._events.append(RuntimeEvent(
-            str(self._next_event_id), code, detail, datetime.now(UTC)
-        ))
+        self._events.append(RuntimeEvent(str(self._next_event_id), code, detail, datetime.now(UTC)))
         if len(self._events) > self._event_limit:
             del self._events[: len(self._events) - self._event_limit]
 
@@ -208,9 +216,7 @@ class EnergyService:
             "redis_dependency_healthy": float(self._redis_ok),
             "commander_dependency_healthy": float(self._commander_ok),
             "configured_devices": float(len(self._prepared.device_config.definitions)),
-            "active_control_runner": float(
-                self._runner is not None and self._runner.running
-            ),
+            "active_control_runner": float(self._runner is not None and self._runner.running),
             "control_runner_failed": float(self._cycle_failed),
             "pending_commander_requests": float(
                 len(self._commander.unresolved) if self._commander is not None else 0
@@ -228,17 +234,14 @@ class EnergyService:
             queue_size=dto.service.stream_buffer_size,
             max_subscribers=dto.service.max_subscriptions,
         )
-        self._redis = RedisStateReader(
-            dto.service.redis_endpoint, timeout_s=dto.service.t_rpc_s
-        )
+        self._redis = RedisStateReader(dto.service.redis_endpoint, timeout_s=dto.service.t_rpc_s)
         self._commander = CommanderClient(
             dto.service.commander_endpoint,
             token=commander_token,
             timeout_s=dto.service.t_rpc_s,
             journal_path=(
-                Path(os.environ.get(
-                    "WIND_HUB_ENERGY_MANAGER_DATA_DIR", "/app/data/energy-manager"
-                )) / "commander-pending.sqlite3"
+                Path(os.environ.get("WIND_HUB_ENERGY_MANAGER_DATA_DIR", "/app/data/energy-manager"))
+                / "commander-pending.sqlite3"
             ),
         )
         await self._commander.open()
@@ -305,8 +308,10 @@ class EnergyService:
                 self.inputs.clear_targets()
                 self.record("CONTROL_RUNNER_PAUSED", "control dependency unavailable")
             elif (
-                healthy and self._runner is None
-                and self._prepared.dto.enabled and not self._cycle_failed
+                healthy
+                and self._runner is None
+                and self._prepared.dto.enabled
+                and not self._cycle_failed
             ):
                 try:
                     await self._start_runner()
@@ -320,7 +325,8 @@ class EnergyService:
         points = tuple(
             RedisPoint(
                 farm_id=dto.farm_id,
-                device_id=item.device_id, role=item.point_role,
+                device_id=item.device_id,
+                role=item.point_role,
                 redis_key=item.redis_key,
                 valid_for_s=item.valid_for_s,
                 unit=item.unit,
@@ -347,24 +353,32 @@ class EnergyService:
         return len(samples)
 
     def accept_control_target(
-        self, *, mode: Mode, target_kind: str, value: float,
-        now_utc: float, source_timestamp: float, expires_at: float,
-        event_id: str, action_active: bool,
+        self,
+        *,
+        mode: Mode,
+        target_kind: str,
+        value: float,
+        now_utc: float,
+        source_timestamp: float,
+        expires_at: float,
+        event_id: str,
+        action_active: bool,
     ) -> None:
         self._targets.accept_grpc(
-            mode=mode, target_kind=target_kind, value=value,
-            now_utc=now_utc, source_timestamp=source_timestamp,
-            expires_at=expires_at, event_id=event_id, action_active=action_active,
-            endpoint_available=self.state in (
-                common.RUNTIME_READY, common.RUNTIME_DISABLED
-            ),
+            mode=mode,
+            target_kind=target_kind,
+            value=value,
+            now_utc=now_utc,
+            source_timestamp=source_timestamp,
+            expires_at=expires_at,
+            event_id=event_id,
+            action_active=action_active,
+            endpoint_available=self.state in (common.RUNTIME_READY, common.RUNTIME_DISABLED),
         )
         self.record("TARGET_ACCEPTED", f"{mode.value}:{event_id}")
 
     def set_service_enabled(self, enabled: bool) -> bool:
-        value = self._targets.set_service_enabled(
-            enabled, ready=self.state == common.RUNTIME_READY
-        )
+        value = self._targets.set_service_enabled(enabled, ready=self.state == common.RUNTIME_READY)
         self.record("SERVICE_CONTROL", f"enabled={value}")
         return value
 
@@ -378,11 +392,11 @@ class EnergyService:
     def assert_device_binding(self, device_id: str, channel: str) -> None:
         self._targets.assert_device_binding(device_id, channel)
 
-    def set_device_enabled(
-        self, device_id: str, channel: str, enabled: bool
-    ) -> bool:
+    def set_device_enabled(self, device_id: str, channel: str, enabled: bool) -> bool:
         value = self._targets.set_device_enabled(
-            device_id, channel, enabled,
+            device_id,
+            channel,
+            enabled,
             ready=self.state == common.RUNTIME_READY,
         )
         self.record("DEVICE_CONTROL", f"{device_id}:{channel}:enabled={value}")
@@ -404,4 +418,3 @@ class EnergyService:
         if self._commander is not None:
             await self._commander.close()
         self._started = False
-

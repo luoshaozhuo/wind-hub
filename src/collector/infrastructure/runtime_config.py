@@ -5,9 +5,8 @@ from __future__ import annotations
 from collections import defaultdict
 from datetime import UTC, datetime
 
-from collector.application.batch_builder import BatchBuilder
-
 from collector.application.acquisition import AcquisitionPlan, DevicePlan
+from collector.application.batch_builder import BatchBuilder
 from contracts import configuration_pb2 as pb
 from core.configuration.semantic_identity import (
     device_config_identity,
@@ -127,10 +126,9 @@ def collector_plan(response: pb.ServiceRuntimeConfigResponse) -> AcquisitionPlan
                 device_group_ids=(DeviceGroupId(item.group),),
                 enabled=bool(item.enabled),
             )
-            if (
-                parameters["delivery_mode"] == "reliable"
-                and len(_points(point_table, task.point_group).points) != len(point_table.points)
-            ):
+            if parameters["delivery_mode"] == "reliable" and len(
+                _points(point_table, task.point_group).points
+            ) != len(point_table.points):
                 raise ValueError("Reliable wide rows require the complete physical PointTable")
             devices.append(
                 DevicePlan(
@@ -165,9 +163,7 @@ def collector_plan(response: pb.ServiceRuntimeConfigResponse) -> AcquisitionPlan
     keys = [str(item.device.device_id) for item in devices]
     if len(keys) != len(set(keys)):
         raise ValueError("Collector cannot assign one Device to multiple Tasks")
-    if parameters["delivery_mode"] == "reliable" and any(
-        plan.mode != "poll" for plan in devices
-    ):
+    if parameters["delivery_mode"] == "reliable" and any(plan.mode != "poll" for plan in devices):
         raise ValueError(
             "Reliable Collector requires synchronized polling; "
             "subscribe/listen tasks must use realtime"
@@ -187,21 +183,21 @@ def collector_plan(response: pb.ServiceRuntimeConfigResponse) -> AcquisitionPlan
         # establish a minimum byte requirement. Variable payloads remain
         # subject to the live all-or-nothing BatchBuilder guard.
         at = datetime.now(UTC)
-        for item in devices:
+        for planned in devices:
             try:
                 builder.pack(
-                    str(item.device.device_id),
+                    str(planned.device.device_id),
                     (),
-                    device_type=item.device_type,
-                    point_table_id=item.point_table_id,
-                    task_id=item.task_id,
-                    device_config_id=item.device_config_id,
+                    device_type=planned.device_type,
+                    point_table_id=planned.point_table_id,
+                    task_id=planned.task_id,
+                    device_config_id=planned.device_config_id,
                     sample_time=at,
-                    expected_point_ids=tuple(item.point_table.points),
+                    expected_point_ids=tuple(planned.point_table.points),
                 )
             except ValueError as exc:
                 raise ValueError(
-                    f"Reliable wide row for {item.device.device_id} cannot fit "
+                    f"Reliable wide row for {planned.device.device_id} cannot fit "
                     "the configured sample/byte limits"
                 ) from exc
     return AcquisitionPlan(
