@@ -1,156 +1,319 @@
-"""One Sink process owning typed Realtime and Reliable Deliveries.
-
-Live target ownership, subscription, Kafka ACK and DLQ state remain in the
-two runtime implementations, never in a YAML generation or a compatibility
-IPC worker. Stop is synchronous and cannot discard unsettled target I/O.
-"""
+"""Sink Main supervisor: never open target I/O or JetStream in the gRPC process."""
 
 from __future__ import annotations
 
 import asyncio
-from pathlib import Path
+import json
+import logging
+import multiprocessing
+import uuid
+from dataclasses import dataclass, field
+from multiprocessing.connection import Connection
+from multiprocessing.process import BaseProcess
+from typing import Any
 
-from core.configuration.semantic_archive import SemanticBindingArchive
 from core.infrastructure.runtime_config import CurrentRuntimeConfig
-from sink_service.infrastructure.realtime_runtime import CurrentSinkRealtime
-from sink_service.infrastructure.reliable_runtime import CurrentReliableDeliveryRuntime
 from sink_service.infrastructure.runtime_config import RuntimeSinkPlan, sink_plan
+from sink_service.infrastructure.worker_process import (
+    MAX_IPC_FRAME_BYTES,
+    sink_worker_entry,
+)
+
+_LOG = logging.getLogger(__name__)
+_ROLES = ("realtime", "reliable")
+
+
+@dataclass(slots=True)
+class _Child:
+    role: str
+    process: BaseProcess
+    connection: Connection
+    lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    uncertain_request_id: str = ""
+    status: dict[str, Any] = field(default_factory=dict)
+    metrics: dict[str, float] = field(default_factory=dict)
+    error: str = ""
 
 
 class SinkRuntime:
-    """Compose exactly one physical output owner per active Delivery."""
+    """One Main and exactly two child process roles, supervised by bounded IPC."""
 
     def __init__(self, source: CurrentRuntimeConfig) -> None:
         self.source = source
         self.plan: RuntimeSinkPlan = sink_plan(source)
-        dto = source.config.sink
-        self.realtime = CurrentSinkRealtime(source)
-        self.archive = SemanticBindingArchive(Path("/app/data/sink/semantics"))
-        devices = {device.device_id: device for device in dto.devices}
-        tables = {table.table_name: table for table in dto.point_tables}
-        targets = {target.id: target for target in dto.targets}
-        for device in devices.values():
-            table = tables.get(device.point_table_name)
-            if table is None:
-                raise ValueError("Sink source Device has no PointTable")
-            self.archive.pin(device, table)
-        self.reliable: dict[str, CurrentReliableDeliveryRuntime] = {}
-        for item in self.plan.deliveries:
-            if not item.enabled or item.mode != "reliable":
-                continue
-            target = targets.get(item.sink_id)
-            if target is None:
-                raise ValueError("Reliable Delivery target does not exist")
-            points: dict[str, frozenset[str]] = {}
-            for device in devices.values():
-                if device.group != item.device_group or not device.enabled:
-                    continue
-                table = tables.get(device.point_table_name)
-                if table is None:
-                    raise ValueError("Reliable Device lacks a PointTable")
-                selected = frozenset(
-                    point.point_name
-                    for point in table.points
-                    if item.point_group in point.point_groups
-                )
-                if not selected:
-                    raise ValueError("Reliable Delivery device has an empty PointGroup")
-                points[device.device_id] = selected
-            if not points:
-                raise ValueError("Reliable Delivery has no eligible Device")
-            self.reliable[item.delivery_id] = CurrentReliableDeliveryRuntime(
-                source=self.plan,
-                delivery=item,
-                target=target,
-                points_by_device=points,
-                archive=self.archive,
-            )
+        self._children: dict[str, _Child] = {}
         self._started = False
         self._closed = False
         self._operations = asyncio.Lock()
+        self._monitor: asyncio.Task[None] | None = None
         self._stopped_tasks: set[str] = set()
+
+    @staticmethod
+    def _read(connection: Connection) -> dict[str, Any]:
+        data = json.loads(connection.recv_bytes(MAX_IPC_FRAME_BYTES))
+        if not isinstance(data, dict):
+            raise ValueError("invalid Sink worker IPC response")
+        return data
+
+    @staticmethod
+    async def _wait_response(connection: Connection, timeout: float) -> dict[str, Any]:
+        # Poll times out without leaving an untracked blocked recv thread.
+        available = await asyncio.to_thread(connection.poll, timeout)
+        if not available:
+            raise TimeoutError("Sink worker IPC timed out; operation result UNKNOWN")
+        return await asyncio.to_thread(SinkRuntime._read, connection)
+
+    async def _launch(self, role: str) -> _Child:
+        ctx = multiprocessing.get_context("spawn")
+        main_pipe, child_pipe = ctx.Pipe(duplex=True)
+        process = ctx.Process(
+            target=sink_worker_entry,
+            args=(
+                child_pipe,
+                role,
+                self.source.config.SerializeToString(deterministic=True),
+                self.source.config_hash,
+            ),
+            name=f"sink-{role}",
+            daemon=False,
+        )
+        try:
+            process.start()
+        finally:
+            child_pipe.close()
+        child = _Child(role, process, main_pipe)
+        self._children[role] = child
+        try:
+            response = await self._wait_response(main_pipe, 20.0)
+            if response.get("type") != "READY" or response.get("role") != role:
+                raise RuntimeError(f"Sink {role} child did not confirm READY: {response}")
+            if response.get("generation") != self.plan.config_hash:
+                raise RuntimeError(f"Sink {role} child returned wrong generation")
+            child.status = response["deliveries"]
+            return child
+        except BaseException:
+            # Preserve ownership until stop() has observed the child PID exit.
+            child.error = "startup handshake failed"
+            raise
+
+    async def _reap_uncertain(self, child: _Child) -> None:
+        if not child.uncertain_request_id:
+            return
+        if not child.process.is_alive():
+            child.error = "worker exited with an unresolved IPC operation"
+            return
+        if not await asyncio.to_thread(child.connection.poll, 0):
+            raise RuntimeError("prior Sink IPC operation remains unsettled")
+        response = await asyncio.to_thread(self._read, child.connection)
+        if response.get("request_id") != child.uncertain_request_id:
+            raise RuntimeError("Sink worker IPC response association mismatch")
+        child.uncertain_request_id = ""
+        if not response.get("ok"):
+            child.error = str(response.get("error", "worker operation failed"))
+        if "deliveries" in response and isinstance(response["deliveries"], dict):
+            child.status = response["deliveries"]
+
+    async def _call(
+        self, child: _Child, command: str, *,
+        delivery_id: str = "", new_hash: str = "", timeout: float = 10.0,
+    ) -> dict[str, Any]:
+        async with child.lock:
+            await self._reap_uncertain(child)
+            if not child.process.is_alive():
+                raise RuntimeError(f"Sink {child.role} process has terminated")
+            request_id = uuid.uuid4().hex
+            request = {
+                "request_id": request_id,
+                "generation": self.plan.config_hash,
+                "command": command,
+                "delivery_id": delivery_id,
+                "new_hash": new_hash,
+            }
+            encoded = json.dumps(request, separators=(",", ":")).encode()
+            if len(encoded) > MAX_IPC_FRAME_BYTES:
+                raise ValueError("Sink IPC command exceeds frame budget")
+            # Send may block for a congested child: never block Loop-M.
+            child.uncertain_request_id = request_id
+            await asyncio.wait_for(
+                asyncio.to_thread(child.connection.send_bytes, encoded), timeout=2.0
+            )
+            try:
+                response = await self._wait_response(child.connection, timeout)
+            except TimeoutError:
+                # Do not re-issue a side-effecting command until its original
+                # response has been reaped. UNKNOWN is not confirmed failure.
+                raise
+            if response.get("request_id") != request_id:
+                raise RuntimeError("Sink IPC request correlation mismatch")
+            child.uncertain_request_id = ""
+            if not response.get("ok"):
+                child.error = str(response.get("error", "worker rejected operation"))
+                raise RuntimeError(child.error)
+            child.error = ""
+            if isinstance(response.get("deliveries"), dict):
+                child.status = response["deliveries"]
+            if isinstance(response.get("metrics"), dict):
+                child.metrics = {
+                    str(k): float(v) for k, v in response["metrics"].items()
+                    if isinstance(v, int | float)
+                }
+            return response
 
     async def start(self) -> None:
         if self._started or self._closed:
-            raise RuntimeError("Sink runtime cannot start twice")
-        launched: list[CurrentReliableDeliveryRuntime] = []
-        realtime_ready = False
+            raise RuntimeError("Sink supervisor cannot start twice")
         try:
-            await self.realtime.start()
-            realtime_ready = True
-            for runtime in self.reliable.values():
-                await runtime.start()
-                launched.append(runtime)
+            for role in _ROLES:
+                await self._launch(role)
             self._started = True
+            self._monitor = asyncio.create_task(self._supervise(), name="sink-supervisor")
         except BaseException:
-            for runtime in reversed(launched):
-                await asyncio.shield(runtime.stop())
-            if realtime_ready:
-                await asyncio.shield(self.realtime.stop())
+            await self.stop()
             raise
 
+    async def _supervise(self) -> None:
+        while not self._closed:
+            for role in _ROLES:
+                child = self._children.get(role)
+                if child is None:
+                    continue
+                if not child.process.is_alive():
+                    child.error = "worker process terminated; data-plane ownership lost"
+                    for state in child.status.values():
+                        if isinstance(state, dict):
+                            state["state"] = "FAILED"
+                    # A crashed child owns UNKNOWN external effects.
+                    # Do not automatically create a duplicate owner.
+                    continue
+                for command in ("STATUS", "METRICS"):
+                    try:
+                        await self._call(child, command, timeout=2.0)
+                    except (OSError, RuntimeError, TimeoutError, ValueError) as exc:
+                        child.error = str(exc)
+                        break
+            try:
+                await asyncio.sleep(1)
+            except asyncio.CancelledError:
+                return
+
     async def stop(self) -> None:
-        if self._closed:
+        if self._closed and not self._children:
             return
         self._closed = True
+        if self._monitor is not None:
+            self._monitor.cancel()
+            await asyncio.gather(self._monitor, return_exceptions=True)
+            self._monitor = None
         errors: list[Exception] = []
-        for runtime in reversed(tuple(self.reliable.values())):
+        for role in reversed(_ROLES):
+            child = self._children.get(role)
+            if child is None:
+                continue
             try:
-                await asyncio.shield(runtime.stop())
+                if child.process.is_alive():
+                    await self._call(child, "SHUTDOWN", timeout=30.0)
+                await asyncio.to_thread(child.process.join, 5.0)
+                if child.process.is_alive():
+                    # Never describe forced termination as a clean I/O result.
+                    child.process.terminate()
+                    await asyncio.to_thread(child.process.join, 5.0)
+                    raise RuntimeError(f"Sink {role} I/O shutdown was not confirmed")
             except Exception as exc:
                 errors.append(exc)
-        try:
-            await asyncio.shield(self.realtime.stop())
-        except Exception as exc:
-            errors.append(exc)
+            finally:
+                child.connection.close()
+                child.process.close() if not child.process.is_alive() else None
+                self._children.pop(role, None)
+        self._started = False
         if errors:
-            raise ExceptionGroup("Sink could not confirm target I/O shutdown", errors)
+            raise ExceptionGroup("Sink worker shutdown unresolved", errors)
 
     async def set_delivery(self, delivery_id: str, *, start: bool) -> str:
-        """Apply an explicit business Task transition; never update Configuration."""
         async with self._operations:
             if not self._started or self._closed:
                 raise RuntimeError("Sink Service is not ready")
             task = next(
-                (item for item in self.plan.deliveries if item.delivery_id == delivery_id),
-                None,
+                (item for item in self.plan.deliveries if item.delivery_id == delivery_id), None
             )
             if task is None:
                 raise LookupError("Delivery does not exist")
             if not task.enabled:
-                raise ValueError("Delivery is disabled in Configuration")
-            if task.mode == "realtime":
-                if start:
-                    await self.realtime.start_delivery(delivery_id)
-                    self._stopped_tasks.discard(delivery_id)
-                else:
-                    await self.realtime.stop_delivery(delivery_id)
-                    self._stopped_tasks.add(delivery_id)
+                raise ValueError("Delivery disabled in Configuration")
+            child = self._children[task.mode]
+            reply = await self._call(
+                child, "START" if start else "STOP", delivery_id=delivery_id
+            )
+            actual = str(reply["actual_state"])
+            if start:
+                self._stopped_tasks.discard(delivery_id)
             else:
-                runtime = self.reliable[delivery_id]
-                if start and delivery_id in self._stopped_tasks:
-                    await runtime.start()
-                    self._stopped_tasks.remove(delivery_id)
-                elif not start and delivery_id not in self._stopped_tasks:
-                    await asyncio.shield(runtime.stop())
-                    self._stopped_tasks.add(delivery_id)
-            return self.actual_state(delivery_id)
+                self._stopped_tasks.add(delivery_id)
+            return actual
+
+    async def repin_global_hash(self, source: CurrentRuntimeConfig) -> None:
+        """Repin a globally changed Hash only when the Sink DTO is identical."""
+        async with self._operations:
+            if source.config.sink.SerializeToString(deterministic=True) != (
+                self.source.config.sink.SerializeToString(deterministic=True)
+            ):
+                raise RuntimeError("Sink business DTO change requires safe restart")
+            old_hash = self.plan.config_hash
+            applied: list[_Child] = []
+            try:
+                for role in _ROLES:
+                    child = self._children[role]
+                    await self._call(child, "REPIN", new_hash=source.config_hash)
+                    applied.append(child)
+            except Exception:
+                # The first worker may have accepted the new hash while the
+                # second failed. Do not announce an applied generation.
+                # Re-pin the already confirmed workers to the original hash.
+                for child in reversed(applied):
+                    try:
+                        child.uncertain_request_id = ""
+                        await self._call(child, "REPIN", new_hash=old_hash)
+                    except Exception:
+                        child.error = "Sink generation reconciliation unconfirmed"
+                raise
+            from dataclasses import replace
+
+            self.plan = replace(self.plan, config_hash=source.config_hash)
+            self.source = source
 
     def actual_state(self, delivery_id: str) -> str:
-        if self._closed or not self._started:
+        if not self._started or self._closed:
             return "STOPPED"
-        if delivery_id in self._stopped_tasks:
-            return "STOPPED"
-        runtime = self.reliable.get(delivery_id)
-        if runtime is not None:
-            task = runtime._task
-            if task is None or task.done():
-                return "FAILED"
-            return "RUNNING" if not runtime.last_error else "DEGRADED"
-        return self.realtime.delivery_state(delivery_id)
+        item = next(
+            (task for task in self.plan.deliveries if task.delivery_id == delivery_id), None
+        )
+        if item is None:
+            return "UNKNOWN"
+        child = self._children.get(item.mode)
+        if child is None or not child.process.is_alive():
+            return "UNKNOWN"
+        if child.error or child.uncertain_request_id:
+            return "UNKNOWN"
+        record = child.status.get(delivery_id)
+        if not isinstance(record, dict):
+            return "UNKNOWN"
+        return str(record.get("state", "UNKNOWN"))
 
     def last_error(self, delivery_id: str) -> str:
-        runtime = self.reliable.get(delivery_id)
-        if runtime is not None:
-            return runtime.last_error
-        return self.realtime.delivery_error(delivery_id)
+        item = next(
+            (task for task in self.plan.deliveries if task.delivery_id == delivery_id), None
+        )
+        if item is None:
+            return "unknown Delivery"
+        child = self._children.get(item.mode)
+        if child is None:
+            return "worker unavailable"
+        record = child.status.get(delivery_id)
+        detail = str(record.get("error", "")) if isinstance(record, dict) else ""
+        return child.error or detail
+
+    def metrics(self) -> dict[str, float]:
+        result: dict[str, float] = {}
+        for child in self._children.values():
+            if child.process.is_alive() and not child.error:
+                result.update(child.metrics)
+        return result
