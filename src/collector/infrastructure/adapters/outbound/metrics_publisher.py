@@ -23,17 +23,22 @@ class CollectorMetricsPublisher:
     """Keep metrics publication failures isolated from acquisition and Outbox."""
 
     def __init__(
-        self, *, servers: list[str], collector_id: str, telemetry: CollectorTelemetry
+        self, *, servers: list[str], collector_id: str, telemetry: CollectorTelemetry,
+        delivery_mode: str
     ) -> None:
         if not servers or not collector_id:
             raise ValueError("metrics transport requires servers and collector identity")
         self._servers = list(servers)
+        if delivery_mode not in {"realtime", "reliable"}:
+            raise ValueError("unknown Collector metrics delivery mode")
+        self._delivery_mode = delivery_mode
         self._collector_id = collector_id
         self._telemetry = telemetry
         self.boot_id = uuid.uuid4().hex
         self._pending: deque[tuple[float, bytes]] = deque()
         self._task: asyncio.Task[None] | None = None
         self._closed = asyncio.Event()
+        self._changed = asyncio.Event()
         self._last_closed = 0
         self._connection: Client | None = None
         self._subject = f"windhub.metrics.collector.{collector_id}"
@@ -47,18 +52,29 @@ class CollectorMetricsPublisher:
         counters = self._telemetry.fixed_window(start, end)
         if not counters:
             return
+        denominators: dict[str, int] = {}
+        numerators: dict[str, int] = {}
+        for numerator, denominator in (
+            ("collector.poll.success", "collector.poll.executions"),
+            ("collector.publisher.pubacked", "collector.publisher.attempted"),
+        ):
+            if denominator in counters and counters[denominator] > 0:
+                if numerator != "collector.publisher.pubacked" or self._delivery_mode == "reliable":
+                    numerators[numerator] = counters.get(numerator, 0)
+                    denominators[denominator] = counters[denominator]
         payload: dict[str, Any] = {
             "schema_version": _SCHEMA_VERSION,
             "collector_id": self._collector_id,
             "boot_id": self.boot_id,
+            "delivery_mode": self._delivery_mode,
             "window_id": f"{self.boot_id}:{start}:{end}",
             "window_start_epoch_s": start,
             "window_end_epoch_s": end,
             "counters": counters,
             # Numerators/denominators are explicit raw counters when observed.
             # No synthesized zero or averaged percentile enters a fixed window.
-            "numerators": {k: v for k, v in counters.items() if k.endswith(".numerator")},
-            "denominators": {k: v for k, v in counters.items() if k.endswith(".denominator")},
+            "numerators": numerators,
+            "denominators": denominators,
         }
         encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
         capacity = self._telemetry.pending_capacity
@@ -120,10 +136,11 @@ class CollectorMetricsPublisher:
                     self._telemetry.increment("collector.metrics.publish_errors")
                 try:
                     await asyncio.wait_for(
-                        self._closed.wait(), timeout=max(0.1, self._telemetry.publish_interval_s)
+                        self._changed.wait(), timeout=max(0.1, self._telemetry.publish_interval_s)
                     )
                 except TimeoutError:
                     pass
+                self._changed.clear()
         finally:
             if self._connection is not None:
                 try:
@@ -136,8 +153,13 @@ class CollectorMetricsPublisher:
             raise RuntimeError("Collector metrics publisher already started")
         self._task = asyncio.create_task(self._run(), name="collector-metrics")
 
+    def refresh(self) -> None:
+        """Apply an updated interval/capacity without waiting for an old timer."""
+        self._changed.set()
+
     async def stop(self) -> None:
         self._closed.set()
+        self._changed.set()
         if self._task is not None:
             await self._task
             self._task = None
