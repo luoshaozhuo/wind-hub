@@ -354,8 +354,12 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
         # not the selected Task PointGroup or the items themselves.
         point_types = {point.point_name: point.dtype for point in binding.point_table.points}
         physical_points = frozenset(point_types)
-        permitted = self._selector["points_by_device"].get(batch.device_id)
-        if permitted is None or permitted != physical_points:
+        historical_group = frozenset(
+            point.point_name
+            for point in binding.point_table.points
+            if self._selector["point_group"] in point.point_groups
+        )
+        if historical_group != physical_points:
             raise ValueError("Kafka Task PointGroup must cover the entire historical PointTable")
         if frozenset(item.point_id for item in items) != physical_points:
             raise ValueError("Kafka source batch is missing historical physical columns")
