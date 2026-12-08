@@ -67,7 +67,8 @@ def _static_signature(source: CurrentRuntimeConfig) -> tuple[object, ...]:
     dto = source.config.collector
     base = dto.service
     params = _parameters(source)
-    params.pop("enabled", None)
+    for hot_parameter in ("enabled", "read_timeout_s", "connect_timeout_s", "watchdog_interval_s", "shutdown_timeout_s"):
+        params.pop(hot_parameter, None)
     return (
         base.service_id,
         base.hostname,

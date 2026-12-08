@@ -6,6 +6,7 @@ import asyncio
 import contextlib
 import inspect
 import logging
+import math
 import time
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field, replace
@@ -698,13 +699,16 @@ class CollectorAcquisition:
             candidate = {(str(item.device.device_id), item.task_id): item for item in plan.devices}
             if len(candidate) != len(plan.devices) or set(candidate) != set(self._workers):
                 raise RestartRequiredError("Collector device membership changed")
-            if (
-                plan.read_timeout <= 0
-                or plan.connect_timeout <= 0
-                or plan.watchdog_interval <= 0
-                or plan.shutdown_timeout <= 0
+            if any(
+                not math.isfinite(value) or value <= 0
+                for value in (
+                    plan.read_timeout,
+                    plan.connect_timeout,
+                    plan.watchdog_interval,
+                    plan.shutdown_timeout,
+                )
             ):
-                raise ValueError("invalid Collector runtime timeout")
+                raise ValueError("Collector runtime timeouts must be finite and positive")
             updates = []
             for identity, worker in sorted(self._workers.items()):
                 desired = candidate[identity]
@@ -723,6 +727,8 @@ class CollectorAcquisition:
                         f"Collector Task/Device {identity} requires resource restart"
                     )
                 updates.append((worker, desired))
+            # Commit bounded resource settings only after all plan checks pass.
+            self._shutdown_timeout = plan.shutdown_timeout
             # Permission changes and process-local commands share one lock.
             # A disabled Device can never be re-enabled by Task StartTask.
             for task_id in {item.task_id for item in plan.devices}:
@@ -741,6 +747,9 @@ class CollectorAcquisition:
                     else "STOP"
                 )
                 worker.plan = replace(desired, desired_state=next_intent)
+                worker.timeout = plan.read_timeout
+                worker.connect_timeout = plan.connect_timeout
+                worker.watchdog_interval = plan.watchdog_interval
                 worker.desired_state = next_intent
                 worker.applied_revision = revision
                 worker._wake.set()
