@@ -156,7 +156,10 @@ class SinkCommonService(common_rpc.CommonServiceServicer):
         if not dto.service.enabled or not dto.farm.enabled:
             state = common.RUNTIME_DISABLED
         else:
-            state = common.RUNTIME_READY
+            state = (
+                common.RUNTIME_READY if self._runtime.ready
+                else common.RUNTIME_DEGRADED
+            )
             for task in self._runtime.plan.deliveries:
                 actual = self._runtime.actual_state(task.delivery_id)
                 if task.enabled and actual != "RUNNING":
