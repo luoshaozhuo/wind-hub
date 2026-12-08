@@ -308,7 +308,7 @@ class MetadataStore:
 
     def reserve_kafka_records(
         self, records: list[tuple[str, bytes, str, int, int]]
-    ) -> str | None:
+    ) -> int | None:
         """Atomically reserve one flush of immutable Kafka record identities.
 
         Return the first conflicting ID without making ANY reservations from
@@ -331,7 +331,7 @@ class MetadataStore:
             db = self._db()
             db.execute("BEGIN IMMEDIATE")
             try:
-                for record_id, payload, topic, partition, offset in records:
+                for position, (record_id, payload, topic, partition, offset) in enumerate(records):
                     digest = hashlib.sha256(payload).hexdigest()
                     previous = db.execute(
                         """SELECT payload_sha256 FROM kafka_record_identities
@@ -340,7 +340,7 @@ class MetadataStore:
                     ).fetchone()
                     if previous is not None and previous[0] != digest:
                         db.execute("ROLLBACK")
-                        return record_id
+                        return position
                     if previous is None:
                         db.execute(
                             """INSERT INTO kafka_record_identities
