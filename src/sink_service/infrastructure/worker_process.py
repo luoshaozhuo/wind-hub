@@ -14,6 +14,7 @@ from contracts import configuration_pb2 as configuration
 from core.configuration.semantic_archive import SemanticBindingArchive
 from core.infrastructure.runtime_config import CurrentRuntimeConfig
 from sink_service.application.metrics_snapshot import DeliveryMetricSampler
+from sink_service.infrastructure.adapters.outbound.kafka_pool import SharedKafkaOutput
 from sink_service.infrastructure.realtime_runtime import CurrentSinkRealtime
 from sink_service.infrastructure.reliable_runtime import CurrentReliableDeliveryRuntime
 from sink_service.infrastructure.runtime_config import RuntimeSinkPlan, sink_plan
@@ -74,6 +75,7 @@ class SinkDataWorker:
             if table is None:
                 raise ValueError("Sink Device has no immutable PointTable")
             archive.pin(device, table)
+        pooled: dict[str, SharedKafkaOutput] = {}
         for task in self.plan.deliveries:
             if not task.enabled or task.mode != "reliable":
                 continue
@@ -96,13 +98,19 @@ class SinkDataWorker:
                 points[device.device_id] = selected
             if not points:
                 raise ValueError("Reliable Delivery has no eligible Devices")
-            self._reliable[task.delivery_id] = CurrentReliableDeliveryRuntime(
+            runtime = CurrentReliableDeliveryRuntime(
                 source=self.plan,
                 delivery=task,
                 target=target,
                 points_by_device=points,
                 archive=archive,
             )
+            shared = pooled.get(task.sink_id)
+            if shared is None:
+                shared = SharedKafkaOutput(runtime._adapter)
+                pooled[task.sink_id] = shared
+            runtime._adapter = shared.handle()
+            self._reliable[task.delivery_id] = runtime
 
     async def start(self) -> None:
         opened: list[CurrentReliableDeliveryRuntime] = []
