@@ -72,17 +72,30 @@ def test_permission_columns_are_not_restart_requiring() -> None:
     assert granted == farm_disabled == service_disabled
 
 
-def test_publish_capacity_change_is_still_classified_by_its_column() -> None:
-    """Only the declared hot columns are excluded; other parameters remain visible.
+def test_publish_and_metrics_parameters_are_not_restart_requiring() -> None:
+    """Capacity, TTL and metrics tuning must hot-apply (design table 9-3).
 
-    Capacity/TTL parameters are still restart-requiring in the current
-    implementation even though design table 9-3 lists them as safe Reload.
-    That gap is tracked separately; this case only pins that the signature
-    keeps observing them so a future hot-apply change is not silent.
+    These parameters used to land in the static signature and force a
+    restart. Design table 9-3 classifies them as safe Reload, so each one
+    must leave the signature unchanged and be applied by the runtime
+    resource policy instead.
     """
     granted = _static_signature(_config(dict(_BASE)))
-    capacity_changed = _static_signature(_config({**_BASE, "max_samples_per_batch": 250}))
-    assert granted != capacity_changed
+    for column, value in (
+        ("max_staleness_ms", 250),
+        ("max_samples_per_batch", 250),
+        ("max_batch_bytes", 4096),
+        ("queue_capacity", 128),
+        ("enqueue_timeout_s", 1.5),
+        ("metrics_enabled", False),
+        ("metrics_windows_s", "60"),
+        ("metrics_publish_interval_s", 120.0),
+        ("metrics_max_staleness_s", 120.0),
+        ("metrics_event_capacity", 500),
+        ("metrics_pending_capacity", 60),
+    ):
+        changed = _static_signature(_config({**_BASE, column: value}))
+        assert changed == granted, f"{column} must not force a restart"
 
 
 def test_identity_change_is_restart_requiring() -> None:
@@ -90,3 +103,10 @@ def test_identity_change_is_restart_requiring() -> None:
     second = _config(dict(_BASE))
     second.config.collector.service.port = 50052
     assert _static_signature(first) != _static_signature(second)
+
+
+def test_transport_mode_change_is_restart_requiring() -> None:
+    """delivery_mode may only switch when old outbound responsibility migrates."""
+    realtime = _config({**_BASE, "delivery_mode": "realtime"})
+    reliable = _config({**_BASE, "delivery_mode": "reliable"})
+    assert _static_signature(realtime) != _static_signature(reliable)

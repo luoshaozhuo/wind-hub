@@ -23,7 +23,6 @@ from core.application import (
     SubscriptionHandle,
     validate_read_many_results,
 )
-from core.application.runtime_reload import RestartRequiredError
 from core.domain import Device, PointAccess, PointTable
 
 from .ports.acquisition import MetricsSubjectPort, SampleSink
@@ -750,9 +749,7 @@ class CollectorAcquisition:
                     telemetry=self._telemetry,
                 )
 
-            retired = {
-                key: worker for key, worker in self._workers.items() if key not in stable
-            }
+            retired = {key: worker for key, worker in self._workers.items() if key not in stable}
             settled: list[DeviceWorker] = []
             started: list[DeviceWorker] = []
             try:
@@ -760,9 +757,7 @@ class CollectorAcquisition:
                     task = asyncio.create_task(worker.stop())
                     self._stopping[key] = task
                     try:
-                        await asyncio.wait_for(
-                            asyncio.shield(task), timeout=plan.shutdown_timeout
-                        )
+                        await asyncio.wait_for(asyncio.shield(task), timeout=plan.shutdown_timeout)
                     except TimeoutError as exc:
                         worker.actual_state = "ISOLATED"
                         raise RuntimeError(
@@ -775,7 +770,7 @@ class CollectorAcquisition:
 
                 # Old native callbacks are now stopped. New candidates can
                 # start without overlapping an old session or sample identity.
-                for key, worker in sorted(replaced.items()):
+                for _key, worker in sorted(replaced.items()):
                     await worker.start()
                     started.append(worker)
             except BaseException:
@@ -800,10 +795,13 @@ class CollectorAcquisition:
                 )
                 revisions.setdefault(item.task_id, 0)
             for task_id in {item.task_id for item in plan.devices}:
-                if not any(
-                    item.task_id == task_id and item.desired_state == "START"
-                    for item in plan.devices
-                ) and intents[task_id] != "STOP":
+                if (
+                    not any(
+                        item.task_id == task_id and item.desired_state == "START"
+                        for item in plan.devices
+                    )
+                    and intents[task_id] != "STOP"
+                ):
                     intents[task_id] = "STOP"
                     revisions[task_id] += 1
 

@@ -13,7 +13,6 @@ import nats
 from nats.aio.client import Client
 
 from collector.application.batch_builder import BatchBuilder
-from core.application.runtime_reload import RestartRequiredError
 from collector.application.telemetry import CollectorTelemetry
 from collector.infrastructure.adapters.outbound.reliable_outbox import ReliableOutbox
 from contracts.sample_batch import (
@@ -22,18 +21,44 @@ from contracts.sample_batch import (
     SampleBatch,
 )
 from core.application import ProtocolSample
+from core.application.runtime_reload import RestartRequiredError
 
 logger = logging.getLogger(__name__)
 
 
 class _ResizableBatchQueue(asyncio.Queue[SampleBatch]):
-    """A bounded async queue with a checked runtime capacity."""
+    """A bounded async queue with a checked runtime capacity.
+
+    Admission is decided by CollectorPublisher under its admission lock and
+    never by a blocking put, so a resize only has to retune the bound: there is
+    never a producer parked in put() waiting to be woken. A private mirror of
+    the pending batches keeps Reload validation able to inspect them without
+    reaching into asyncio.Queue internals.
+    """
+
+    def __init__(self, maxsize: int = 0) -> None:
+        super().__init__(maxsize=maxsize)
+        self._pending: deque[SampleBatch] = deque()
 
     def resize(self, capacity: int) -> None:
         if capacity <= 0 or self.qsize() > capacity:
             raise RestartRequiredError("queued batches exceed new Collector capacity")
         self._maxsize = capacity
-        self._wakeup_next(self._putters)
+
+    def pending(self) -> list[SampleBatch]:
+        """Return the batches still queued, in queue order."""
+        return list(self._pending)
+
+    def put_nowait(self, item: SampleBatch) -> None:
+        super().put_nowait(item)
+        self._pending.append(item)
+
+    def get_nowait(self) -> SampleBatch:
+        # asyncio.Queue.get() delegates to get_nowait(), so this covers both
+        # the blocking and the non-blocking consumer.
+        item = super().get_nowait()
+        self._pending.popleft()
+        return item
 
 
 class CollectorPublisher:
@@ -162,7 +187,7 @@ class CollectorPublisher:
             raise ValueError("realtime staleness must be positive")
         if self._queue.qsize() > capacity:
             raise RestartRequiredError("queued source batches exceed new capacity")
-        pending = list(self._queue._queue)
+        pending = self._queue.pending()
         if self._active_batch is not None:
             pending.append(self._active_batch)
         if self._outbox is not None:

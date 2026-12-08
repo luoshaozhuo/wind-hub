@@ -70,14 +70,11 @@ class CollectorTelemetry:
         if event_limit <= 0 or pending_capacity <= 0:
             raise ValueError("Collector metrics capacities must be positive")
         if not windows_seconds or any(
-            not isinstance(value, int) or value <= 0
-            for value in windows_seconds
+            not isinstance(value, int) or value <= 0 for value in windows_seconds
         ):
             raise ValueError("invalid Collector metric windows")
         if not all(
-            isinstance(value, (int, float))
-            and math.isfinite(value)
-            and value > 0
+            isinstance(value, int | float) and math.isfinite(value) and value > 0
             for value in (publish_interval_s, max_staleness_s)
         ):
             raise ValueError("Collector metric publication timing must be finite and positive")
