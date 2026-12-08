@@ -32,7 +32,7 @@ class _Child:
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     uncertain_request_id: str = ""
     status: dict[str, Any] = field(default_factory=dict)
-    metrics: dict[str, float] = field(default_factory=dict)
+    metrics: dict[str, dict[str, float | int | str]] = field(default_factory=dict)
     error: str = ""
 
 
@@ -116,7 +116,8 @@ class SinkRuntime:
 
     async def _call(
         self, child: _Child, command: str, *,
-        delivery_id: str = "", new_hash: str = "", timeout: float = 10.0,
+        delivery_id: str = "", new_hash: str = "",
+        offset: int = 0, timeout: float = 10.0,
     ) -> dict[str, Any]:
         async with child.lock:
             await self._reap_uncertain(child)
@@ -129,6 +130,7 @@ class SinkRuntime:
                 "command": command,
                 "delivery_id": delivery_id,
                 "new_hash": new_hash,
+                "offset": offset,
             }
             encoded = json.dumps(request, separators=(",", ":")).encode()
             if len(encoded) > MAX_IPC_FRAME_BYTES:
@@ -156,10 +158,12 @@ class SinkRuntime:
             if isinstance(response.get("deliveries"), dict):
                 child.status = response["deliveries"]
             if isinstance(response.get("metrics"), dict):
-                child.metrics = {
-                    str(k): float(v) for k, v in response["metrics"].items()
-                    if isinstance(v, int | float)
-                }
+                if offset == 0:
+                    child.metrics = {}
+                child.metrics.update({
+                    str(name): item for name, item in response["metrics"].items()
+                    if isinstance(item, dict)
+                })
             return response
 
     async def start(self) -> None:
@@ -188,12 +192,18 @@ class SinkRuntime:
                     # A crashed child owns UNKNOWN external effects.
                     # Do not automatically create a duplicate owner.
                     continue
-                for command in ("STATUS", "METRICS"):
-                    try:
-                        await self._call(child, command, timeout=2.0)
-                    except (OSError, RuntimeError, TimeoutError, ValueError) as exc:
-                        child.error = str(exc)
-                        break
+                try:
+                    await self._call(child, "STATUS", timeout=2.0)
+                    cursor = 0
+                    while True:
+                        page = await self._call(
+                            child, "METRICS", offset=cursor, timeout=2.0
+                        )
+                        cursor = page.get("next_offset", 0)
+                        if not cursor:
+                            break
+                except (OSError, RuntimeError, TimeoutError, ValueError) as exc:
+                    child.error = str(exc)
             try:
                 await asyncio.sleep(1)
             except asyncio.CancelledError:
@@ -323,9 +333,14 @@ class SinkRuntime:
         detail = str(record.get("error", "")) if isinstance(record, dict) else ""
         return child.error or detail
 
-    def metrics(self) -> dict[str, float]:
-        result: dict[str, float] = {}
+    def metrics(self) -> dict[str, dict[str, float | int | str]]:
+        result: dict[str, dict[str, float | int | str]] = {}
         for child in self._children.values():
             if child.process.is_alive() and not child.error:
-                result.update(child.metrics)
+                for name, metric in child.metrics.items():
+                    scoped = (
+                        f"process.{child.role}.{name}"
+                        if not name.startswith("delivery.") else name
+                    )
+                    result[scoped] = metric
         return result
