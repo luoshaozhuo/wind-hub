@@ -135,6 +135,8 @@ class WatchHub:
                               if entry.device_id in allowed]
                     commands = [entry for entry in payload.allocation.allocations
                                 if entry.device_id in allowed]
+                    if not states and not commands:
+                        return None
                     payload.allocation.ClearField("device_states")
                     payload.allocation.ClearField("allocations")
                     payload.allocation.device_states.extend(states)
