@@ -301,7 +301,10 @@ class ModbusDriver:
         except ProtocolConnectionError as exc:
             return ConnectionHealth(healthy=False, message=str(exc))
         except ProtocolError as exc:
-            return ConnectionHealth(healthy=True, message=f"Modbus reachable: {exc}")
+            return ConnectionHealth(
+                healthy=False,
+                message=f"Modbus health point failed: {exc}",
+            )
         return ConnectionHealth(
             healthy=True,
             message=f"Modbus probe quality={sample.quality.value}",
