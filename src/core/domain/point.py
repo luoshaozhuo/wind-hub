@@ -22,9 +22,7 @@ class BusinessPoint:
     description: str | None = None
 
     def __post_init__(self) -> None:
-        if not isinstance(self.data_type, DataType) or not isinstance(
-            self.standard_unit, Unit
-        ):
+        if not isinstance(self.data_type, DataType) or not isinstance(self.standard_unit, Unit):
             raise ValueError("BusinessPoint requires typed data type and standard unit")
         business_point_id = self.business_point_id.strip()
         if not business_point_id:

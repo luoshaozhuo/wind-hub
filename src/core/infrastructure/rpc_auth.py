@@ -9,18 +9,23 @@ from typing import Any, cast
 
 import grpc
 
-_COMMON_READ = frozenset({
-    "GetServiceInfo", "GetServiceStatus", "GetCapabilities", "GetMetrics",
-    "GetEvents", "Diagnose", "GetConfig", "Watch",
-})
+_COMMON_READ = frozenset(
+    {
+        "GetServiceInfo",
+        "GetServiceStatus",
+        "GetCapabilities",
+        "GetMetrics",
+        "GetEvents",
+        "Diagnose",
+        "GetConfig",
+        "Watch",
+    }
+)
 
 
 def method_scopes(business_service: str, read: set[str], control: set[str]) -> dict[str, str]:
     """Whitelist each registered Common and business RPC explicitly."""
-    common = {
-        f"/windhub.common.v1.CommonService/{name}": "query"
-        for name in _COMMON_READ
-    }
+    common = {f"/windhub.common.v1.CommonService/{name}": "query" for name in _COMMON_READ}
     common["/windhub.common.v1.CommonService/ReloadConfig"] = "config"
     for name in read:
         common[f"/{business_service}/{name}"] = "query"
@@ -89,7 +94,7 @@ class ScopedBearerInterceptor(grpc.aio.ServerInterceptor):
                 raise RuntimeError("unreachable")
             supplied = [
                 value
-                for key, value in context.invocation_metadata()
+                for key, value in (context.invocation_metadata() or ())
                 if key.lower() == "authorization"
             ]
             if len(supplied) != 1 or not isinstance(supplied[0], str):

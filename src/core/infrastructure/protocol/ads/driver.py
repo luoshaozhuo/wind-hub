@@ -769,8 +769,7 @@ class ADSDriver:
             raise ProtocolError("ADS subscription creation is blocked during point table update")
         session = self._require_session()
         selected = tuple(
-            point_ids
-            or (point_id for point_id in self._points if point_id in self._readable)
+            point_ids or (point_id for point_id in self._points if point_id in self._readable)
         )
         mapped = self._mapped(selected)
         if not mapped:

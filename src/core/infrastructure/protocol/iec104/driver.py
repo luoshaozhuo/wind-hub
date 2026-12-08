@@ -696,9 +696,7 @@ class IEC104Driver:
             for point_id in selected:
                 point = self._point(point_id)
                 if point.type_id is not None and not point.type_id.startswith("M_"):
-                    raise ConfigError(
-                        f"IEC104 point '{point_id}' is not a monitoring point"
-                    )
+                    raise ConfigError(f"IEC104 point '{point_id}' is not a monitoring point")
             listener = _Listener(
                 self, selected, callback, queue_capacity=self._config.listener_queue_capacity
             )

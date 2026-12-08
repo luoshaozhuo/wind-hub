@@ -90,9 +90,7 @@ def convert_value(value: float, source: Unit, target: Unit) -> float:
         ValueError: source 与 target 属于不同 Quantity。
     """
     if source.quantity != target.quantity:
-        raise ValueError(
-            f"incompatible unit quantities: {source.quantity} -> {target.quantity}"
-        )
+        raise ValueError(f"incompatible unit quantities: {source.quantity} -> {target.quantity}")
     if isinstance(value, bool) or not isfinite(value):
         raise ValueError("unit conversion requires a finite numeric value")
     base_value = value * source.scale_to_base + source.offset_to_base
@@ -122,11 +120,11 @@ class UnitCatalog:
             if key != unit.unit_id:
                 raise ValueError("UnitCatalog key differs from Unit identity")
         for quantity_id, base_unit_id in bases.items():
-            unit = units.get(base_unit_id)
+            base_unit = units.get(base_unit_id)
             if (
-                unit is None
-                or unit.quantity.quantity_id != quantity_id
-                or not unit.is_base_transform
+                base_unit is None
+                or base_unit.quantity.quantity_id != quantity_id
+                or not base_unit.is_base_transform
             ):
                 raise ValueError("UnitCatalog base Unit is missing or invalid")
         object.__setattr__(self, "units", MappingProxyType(units))
