@@ -103,6 +103,13 @@ class OutputQuota:
         native.add_done_callback(settle)
         return await asyncio.shield(native)
 
+    def require_safe_shutdown(self) -> None:
+        """Do not certify a worker release after UNKNOWN native cancellation."""
+        if self._quarantined_endpoints:
+            raise RuntimeError("physical Sink I/O remains quarantined and unsettled")
+        if self._global_active:
+            raise RuntimeError("physical Sink permits remain in flight")
+
     @property
     def quarantined_endpoints(self) -> frozenset[str]:
         return frozenset(self._quarantined_endpoints)
