@@ -115,6 +115,14 @@ class OutputQuota:
         if self._global_active:
             raise RuntimeError("physical Sink permits remain in flight")
 
+    def unsettled_for_sink(self, sink_id: str) -> bool:
+        """Report native ownership shared by all Sink IDs at one endpoint."""
+        endpoint = self._endpoints.get(sink_id)
+        return (
+            endpoint is not None
+            and (endpoint in self._quarantined_endpoints or self._physical_active[endpoint] > 0)
+        )
+
     @property
     def quarantined_endpoints(self) -> frozenset[str]:
         return frozenset(self._quarantined_endpoints)
