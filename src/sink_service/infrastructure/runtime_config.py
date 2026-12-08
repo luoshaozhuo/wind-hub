@@ -44,6 +44,8 @@ def sink_plan(source: CurrentRuntimeConfig) -> RuntimeSinkPlan:
     dto = response.sink
     if dto.service.service_id != response.service_id or dto.service.farm_id != dto.farm.farm_id:
         raise ValueError("Sink identity or Farm mismatch")
+    if not dto.farm.farm_id or not dto.service.service_id:
+        raise ValueError("Sink requires a valid configured Service and Farm")
     if not dto.broker.hostname or not 1 <= dto.broker.port <= 65535:
         raise ValueError("Sink NATS Broker is missing")
     targets = {target.id: target for target in dto.targets}
@@ -94,7 +96,10 @@ def sink_plan(source: CurrentRuntimeConfig) -> RuntimeSinkPlan:
                 point_group=task.point_group,
                 data_level=task.data_level,
                 mode=task.delivery_mode,
-                enabled=bool(task.effective_enabled and target.enabled),
+                enabled=bool(
+                    task.effective_enabled and target.enabled
+                    and dto.service.enabled and dto.farm.enabled
+                ),
                 options=options,
             )
         )
