@@ -43,7 +43,7 @@ class SinkRpcService(sink_rpc.SinkServiceServicer):
             delivery_id=item.delivery_id,
             channel=item.mode,
             sink_id=item.sink_id,
-            process_role="sink",
+            process_role=item.mode,
             desired_state=self._runtime.desired_state(item.delivery_id),
             actual_state=actual,
             revision=self._runtime.plan.config_hash,
