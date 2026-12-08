@@ -549,6 +549,41 @@ class SinkRuntime:
             )
         )
 
+    async def diagnose(self, delivery_id: str = "") -> dict[str, dict[str, str]]:
+        """Read current worker resource evidence; no business traffic is emitted."""
+        result: dict[str, dict[str, str]] = {}
+        for role in _ROLES:
+            child = self._children.get(role)
+            if child is None or not child.process.is_alive():
+                result[f"process.{role}"] = {
+                    "status": "UNKNOWN", "detail": "worker is unavailable",
+                }
+                continue
+            try:
+                reply = await self._call(
+                    child, "DIAGNOSE", delivery_id=delivery_id, timeout=3.0,
+                )
+            except (OSError, RuntimeError, TimeoutError, ValueError) as exc:
+                result[f"process.{role}"] = {
+                    "status": "UNKNOWN", "detail": type(exc).__name__,
+                }
+                continue
+            stages = reply.get("stages", {})
+            if not isinstance(stages, dict):
+                result[f"process.{role}"] = {
+                    "status": "UNKNOWN", "detail": "invalid worker evidence",
+                }
+                continue
+            for name, values in stages.items():
+                if isinstance(values, dict) and values.get("status") in (
+                    "PASS", "FAIL", "NOT_RUN", "UNKNOWN"
+                ):
+                    result[str(name)] = {
+                        "status": str(values["status"]),
+                        "detail": str(values.get("detail", ""))[:256],
+                    }
+        return result
+
     def desired_state(self, delivery_id: str) -> str:
         task = next(
             (item for item in self.plan.deliveries if item.delivery_id == delivery_id),
