@@ -326,7 +326,7 @@ class SinkRuntime:
 
     async def _supervise(self) -> None:
         while not self._closed:
-            if self._reload_quarantined:
+            if self._reload_quarantined or self._unsafe_roles:
                 await asyncio.sleep(1)
                 continue
             for role in _ROLES:
