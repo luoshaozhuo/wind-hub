@@ -61,6 +61,10 @@ class WideBackend(Protocol):
 
 
 class BlockedRecordEvidence(Protocol):
+    def reserve_kafka_record(
+        self, *, record_id: str, payload: bytes, topic: str, partition: int, offset: int
+    ) -> None: ...
+
     def block_partition(
         self, topic: str, partition: int, offset: int, reason: str, payload: bytes
     ) -> None: ...
@@ -69,6 +73,7 @@ class BlockedRecordEvidence(Protocol):
 @dataclass(frozen=True, slots=True)
 class _Validated:
     source: KafkaRecord
+    record_id: str
     row: WideRecord
     schema: WideSchema
     device_type: str
@@ -154,7 +159,7 @@ class WideIngestionService:
         bind_wide_row(row, schema)
         # The immutable DeviceModel type is available from the resolved binding.
         device_type = self._resolver.wide_device_type(identity)
-        return _Validated(source, row, schema, device_type)
+        return _Validated(source, parsed.record_id, row, schema, device_type)
 
     async def _flush(
         self,
@@ -168,6 +173,24 @@ class WideIngestionService:
         No offset becomes confirmed until every grouped write has returned
         successfully. A partial write therefore replays the entire prefix.
         """
+        # Persistent record-ID ownership precedes every physical write. The
+        # SQLite reservation alone never confirms TDengine or Kafka offsets.
+        # A later replay of identical raw bytes is safe; altered bytes under
+        # the same source ID block the partition even across process restarts.
+        for entry in pending:
+            try:
+                self._evidence.reserve_kafka_record(
+                    record_id=entry.record_id,
+                    payload=entry.source.value,
+                    topic=entry.source.topic,
+                    partition=entry.source.partition,
+                    offset=entry.source.offset,
+                )
+            except ValueError as exc:
+                self._block(entry.source, f"KAFKA_RECORD_ID_INVALID: {exc}")
+            except RuntimeError as exc:
+                self._block(entry.source, f"KAFKA_RECORD_ID_CONFLICT: {exc}")
+
         groups: dict[tuple[str, str], list[_Validated]] = {}
         for entry in pending:
             key = (entry.row.wind_farm_id, entry.schema.fingerprint)
@@ -179,6 +202,9 @@ class WideIngestionService:
             async with self._write_permits:
                 first = group[0]
                 devices: dict[str, _Validated] = {}
+                # Same record_id/different bytes was fenced durably before I/O.
+                # Different records sharing a physical device/time key follow
+                # the later offset in the same partition, as required by §8.4.
                 latest_by_device_time: dict[tuple[str, int], tuple[int, WideRecord]] = {}
                 for position, entry in enumerate(group):
                     prior = devices.setdefault(entry.row.device_id, entry)
@@ -187,11 +213,6 @@ class WideIngestionService:
                             "device type changed within one immutable wide batch"
                         )
                     row_key = (entry.row.device_id, entry.row.sample_time_us)
-                    prior_row = latest_by_device_time.get(row_key)
-                    if prior_row is not None and prior_row[1] != entry.row:
-                        raise TDengineSchemaConflictError(
-                            "same device/time contains conflicting immutable Kafka record content"
-                        )
                     latest_by_device_time[row_key] = (position, entry.row)
                 for identity in devices.values():
                     await self._storage.ensure_wide_table(
