@@ -42,6 +42,17 @@ def _time(value: datetime) -> Timestamp:
     return result
 
 
+def _metric_unit(name: str) -> str:
+    """Return the unit of a measured Collector metric, never a made-up value."""
+    if name.endswith((".p95", ".p99", "_ms", ".latency_ms")):
+        return "ms"
+    if name.endswith(("_seconds", ".uptime_seconds")):
+        return "s"
+    if name.endswith((".queue_depth", ".pending_batches")):
+        return "batch"
+    return "count"
+
+
 def _sample(item: ProtocolSample) -> common.Sample:
     result = common.Sample(
         point_id=item.point_id,
@@ -201,6 +212,7 @@ class CollectorCommonService(common_rpc.CommonServiceServicer):
                 common.Metric(
                     name=name,
                     value=value,
+                    unit=_metric_unit(name),
                     window_ms=request.window_ms,
                     sampled_at=sampled_at,
                 )
