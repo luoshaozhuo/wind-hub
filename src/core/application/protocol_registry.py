@@ -31,6 +31,8 @@ class ProtocolRegistry:
     ) -> None:
         """注册一个协议 Driver factory。"""
         name = _protocol_name(protocol)
+        if not callable(factory):
+            raise ConfigError("protocol factory must be callable")
         if name in self._factories:
             raise ConfigError(f"protocol driver '{name}' is already registered")
         self._factories[name] = factory
@@ -59,6 +61,8 @@ class ProtocolRegistry:
 def _protocol_name(protocol: Protocol | str) -> str:
     if isinstance(protocol, Protocol):
         return protocol.name
+    if not isinstance(protocol, str):
+        raise ConfigError("protocol name must be a string or Protocol")
     name = protocol.strip().lower()
     if not name:
         raise ConfigError("protocol name must not be empty")
