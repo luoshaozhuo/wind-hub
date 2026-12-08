@@ -133,11 +133,13 @@ class CurrentStorageResolver:
         points: list[PhysicalPoint] = []
         unique: set[str] = set()
         for point in binding.point_table.points:
+            # Kafka v3 keeps the immutable source point_id at every level.
+            # BUSINESS adds business_point_id as point metadata, not as the
+            # physical source column identity.
+            logical_name = point.point_name
             if record.data_level is WideDataLevel.BUSINESS:
-                logical_name = point.business_point_name
                 scalar = DataType(point.dtype)
             else:
-                logical_name = point.point_name
                 scalar = normalize_protocol_scalar_type(
                     binding.point_table.protocol, point.raw_dtype
                 )
@@ -216,8 +218,7 @@ class CurrentStorageResolver:
         matches = [
             p
             for p in table.points
-            if (p.business_point_name if data_level is WideDataLevel.BUSINESS else p.point_name)
-            == physical_point_id
+            if p.point_name == physical_point_id
         ]
         if len(matches) != 1:
             raise ConfigHistoryUnavailableError("ambiguous historical physical column")
