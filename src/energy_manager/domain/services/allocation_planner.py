@@ -230,7 +230,18 @@ def _plan_channel(
         tolerance=settings.tolerance,
         weight_basis=settings.weight_basis,
         mixed_weights=settings.mixed_weights,
-        optimizer_weights=settings.optimizer_weights,
+        optimizer_weights=(
+            {
+                unit.device_id: settings.optimizer_weights[unit.device_id]
+                for unit in participants
+            }
+            if settings.optimizer_weights is not None
+            and all(
+                unit.device_id in settings.optimizer_weights
+                for unit in participants
+            )
+            else settings.optimizer_weights
+        ),
         eta=settings.eta,
         iteration_limit=settings.iteration_limit,
         redistribute_enabled=settings.redistribute_enabled,
