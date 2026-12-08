@@ -162,7 +162,10 @@ class SinkCommonService(common_rpc.CommonServiceServicer):
             )
             for task in self._runtime.plan.deliveries:
                 actual = self._runtime.actual_state(task.delivery_id)
-                if task.enabled and actual != "RUNNING":
+                if (
+                    self._runtime.desired_state(task.delivery_id) == "START"
+                    and actual != "RUNNING"
+                ):
                     state = common.RUNTIME_DEGRADED
                     break
         result = effective_status(self._manager, state)
