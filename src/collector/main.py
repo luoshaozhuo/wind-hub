@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import asyncio
 import json
 import logging
@@ -78,10 +79,20 @@ def _static_signature(source: CurrentRuntimeConfig) -> tuple[object, ...]:
     )
 
 
-async def serve() -> None:
-    bootstrap = RuntimeBootstrap.from_environment()
-    initial = await get_runtime_config(bootstrap, config_pb.SERVICE_COLLECTOR)
-    plan = collector_plan(initial.config)
+async def serve(bootstrap: RuntimeBootstrap | None = None) -> None:
+    bootstrap = bootstrap or RuntimeBootstrap.from_environment()
+    delay = 0.5
+    while True:
+        try:
+            initial = await get_runtime_config(bootstrap, config_pb.SERVICE_COLLECTOR)
+            plan = collector_plan(initial.config)
+            break
+        except (grpc.RpcError, OSError, ValueError) as exc:
+            # No stale/local configuration fallback. Readiness is impossible
+            # until the authoritative Configuration RPC returns a valid DTO.
+            _LOG.warning("Collector is waiting for Configuration: %s", exc)
+            await asyncio.sleep(delay)
+            delay = min(10.0, delay * 2)
     config = initial.config.collector
     settings = _parameters(initial)
     configure_default_thread_pool(int(settings["max_workers"]))
@@ -204,10 +215,34 @@ async def serve() -> None:
             await acquisition.stop()
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="windhub-collector")
+    parser.add_argument("--configuration-endpoint")
+    parser.add_argument("--service-id")
+    args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO)
     try:
-        asyncio.run(serve())
+        if args.configuration_endpoint is None and args.service_id is None:
+            bootstrap = RuntimeBootstrap.from_environment()
+        elif args.configuration_endpoint and args.service_id:
+            endpoint = args.configuration_endpoint
+            host, separator, port = endpoint.partition(":")
+            if (
+                args.service_id.strip() != args.service_id
+                or host != "configuration"
+                or separator != ":"
+                or not port.isascii()
+                or not port.isdecimal()
+                or not 1 <= int(port) <= 65535
+            ):
+                raise ValueError("invalid Collector runtime bootstrap arguments")
+            bootstrap = RuntimeBootstrap(
+                service_id=args.service_id,
+                configuration_endpoint=endpoint,
+            )
+        else:
+            raise ValueError("both --service-id and --configuration-endpoint are required")
+        asyncio.run(serve(bootstrap))
     except (ValueError, RuntimeError, OSError, grpc.RpcError) as exc:
         _LOG.error("Collector process stopped: %s", exc)
         return 1
