@@ -63,7 +63,7 @@ class WideBackend(Protocol):
 class BlockedRecordEvidence(Protocol):
     def reserve_kafka_records(
         self, records: list[tuple[str, bytes, str, int, int]]
-    ) -> str | None: ...
+    ) -> int | None: ...
 
     def block_partition(
         self, topic: str, partition: int, offset: int, reason: str, payload: bytes
@@ -187,18 +187,16 @@ class WideIngestionService:
             for entry in pending
         ]
         try:
-            conflicting_id = await asyncio.to_thread(
+            conflicting_index = await asyncio.to_thread(
                 self._evidence.reserve_kafka_records, identity_batch
             )
         except ValueError as exc:
             self._block(pending[0].source, f"KAFKA_RECORD_ID_INVALID: {exc}")
-        if conflicting_id is not None:
-            conflict = next(
-                entry for entry in pending if entry.record_id == conflicting_id
-            )
+        if conflicting_index is not None:
+            conflict = pending[conflicting_index]
             self._block(
                 conflict.source,
-                f"KAFKA_RECORD_ID_CONFLICT: immutable identity {conflicting_id}",
+                f"KAFKA_RECORD_ID_CONFLICT: immutable identity {conflict.record_id}",
             )
 
         groups: dict[tuple[str, str], list[_Validated]] = {}
