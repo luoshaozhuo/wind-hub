@@ -162,7 +162,7 @@ class SinkDataWorker:
         )
         if quota is not None:
             try:
-                quota.require_safe_shutdown()
+                await quota.require_safe_shutdown()
             except RuntimeError as exc:
                 failures.append(exc)
         if failures:
