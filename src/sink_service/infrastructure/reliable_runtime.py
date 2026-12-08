@@ -345,9 +345,15 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             or binding.device.farm_id != batch.wind_farm_id
         ):
             raise ValueError("source SampleBatch device identity conflicts with archive")
+        # Resolve full source columns from the immutable historical PointTable,
+        # not the selected Task PointGroup or the items themselves.
+        point_types = {point.point_name: point.dtype for point in binding.point_table.points}
+        physical_points = frozenset(point_types)
         permitted = self._selector["points_by_device"].get(batch.device_id)
-        if permitted is None or permitted != frozenset(item.point_id for item in items):
-            raise ValueError("wide source point set differs from authorized Task PointGroup")
+        if permitted is None or permitted != physical_points:
+            raise ValueError("Kafka Task PointGroup must cover the entire historical PointTable")
+        if frozenset(item.point_id for item in items) != physical_points:
+            raise ValueError("Kafka source batch is missing historical physical columns")
         business_values = None
         if self._data_level == "business":
             shared = build_runtime_domain(
@@ -376,12 +382,13 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
                 raise ValueError(f"permanent BUSINESS projection failure: {exc}") from exc
         # The Kafka point_id always identifies the immutable source column.
         # Business identity and unit travel in separate point members.
-        names = tuple(sorted((item.point_id for item in items), key=str.encode))
+        names = tuple(sorted(point_types, key=str.encode))
         payload = encode_kafka_wide(
             batch,
             items,
             device_config_id=batch.device_config_id,
             physical_points=names,
+            point_types=point_types,
             data_level=self._data_level,
             business_values=business_values,
         )
