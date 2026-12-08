@@ -754,8 +754,18 @@ class CollectorAcquisition:
             started: list[DeviceWorker] = []
             try:
                 for key, worker in sorted(retired.items()):
-                    task = asyncio.create_task(worker.stop())
-                    self._stopping[key] = task
+                    # Adopt an in-flight stop of this generation instead of
+                    # opening a second close on unsettled protocol I/O.
+                    task = self._stopping.get(key)
+                    if task is not None and task.done():
+                        try:
+                            task.result()
+                        except Exception:
+                            self._stopping.pop(key, None)
+                            task = None
+                    if task is None:
+                        task = asyncio.create_task(worker.stop())
+                        self._stopping[key] = task
                     try:
                         await asyncio.wait_for(asyncio.shield(task), timeout=plan.shutdown_timeout)
                     except TimeoutError as exc:
@@ -773,6 +783,15 @@ class CollectorAcquisition:
                 for _key, worker in sorted(replaced.items()):
                     await worker.start()
                     started.append(worker)
+                # An unchanged plan may still name a worker whose supervision
+                # loop an earlier failed reload stopped. Waking such a worker
+                # is not enough, so restart it here in the pre-commit region
+                # and leave it running on rollback: it still holds the old
+                # plan, which is exactly the resource the failure retains.
+                for _key, worker in sorted(stable.items()):
+                    if worker._monitor is None:
+                        worker._closed = False
+                        await worker.start()
             except BaseException:
                 for worker in started:
                     await worker.stop()
