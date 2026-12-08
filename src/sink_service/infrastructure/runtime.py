@@ -372,6 +372,15 @@ class SinkRuntime:
             self.source = source
             self.record("CONFIG_APPLIED", source.config_hash)
 
+    def desired_state(self, delivery_id: str) -> str:
+        task = next(
+            (item for item in self.plan.deliveries if item.delivery_id == delivery_id),
+            None,
+        )
+        if task is None or not task.enabled or delivery_id in self._stopped_tasks:
+            return "STOP"
+        return "START"
+
     def actual_state(self, delivery_id: str) -> str:
         if not self._started or self._closed:
             return "STOPPED"
