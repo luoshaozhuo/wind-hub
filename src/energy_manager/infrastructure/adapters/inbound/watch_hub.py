@@ -53,6 +53,8 @@ class WatchHub:
         # Unrelated events must neither evict its data nor count as its loss.
         self._selectors: dict[asyncio.Queue[_Item], tuple[str, Message, str]] = {}
         self._closed = False
+        # Reload invalidates old authorization snapshots and queued frames.
+        self._revoked: set[asyncio.Queue[_Item]] = set()
 
     def _validate_filter(
         self, topic: str, value: ProtoAny
@@ -85,6 +87,8 @@ class WatchHub:
             if self._closed:
                 return
             for queue in tuple(self._listeners[topic]):
+                if queue in self._revoked:
+                    continue
                 selected_topic, selected, allowed_farm = self._selectors[queue]
                 if selected_topic != topic:
                     continue
@@ -202,12 +206,24 @@ class WatchHub:
         min_interval = request.min_emit_interval_ms / 1000
         try:
             while not context.done():
+                if queue in self._revoked:
+                    await context.abort(
+                        grpc.StatusCode.PERMISSION_DENIED,
+                        "Watch authorization expired after configuration reload",
+                    )
                 try:
                     item = await asyncio.wait_for(queue.get(), timeout=0.5)
                 except TimeoutError:
                     if self._closed:
                         return
                     continue
+                # A frame queued before Reload must never escape after
+                # its authorization generation has been revoked.
+                if queue in self._revoked:
+                    await context.abort(
+                        grpc.StatusCode.PERMISSION_DENIED,
+                        "Watch authorization expired after configuration reload",
+                    )
                 # No frames are emitted from the original queue when access is gone;
                 # the host interceptor independently rechecks each streamed frame.
                 missed = self._losses[queue]
@@ -245,6 +261,20 @@ class WatchHub:
                 self._listeners[topic].discard(queue)
                 self._losses.pop(queue, None)
                 self._selectors.pop(queue, None)
+                self._revoked.discard(queue)
+
+    async def revoke_subscriptions(self) -> None:
+        """Fail closed on a changed runtime authorization generation.
+
+        The next stream iteration aborts PERMISSION_DENIED instead of
+        draining frames buffered under a previous device/Farm policy.
+        """
+        async with self._lock:
+            for listeners in self._listeners.values():
+                for queue in listeners:
+                    self._revoked.add(queue)
+                    while not queue.empty():
+                        queue.get_nowait()
 
     async def close(self) -> None:
         async with self._lock:
