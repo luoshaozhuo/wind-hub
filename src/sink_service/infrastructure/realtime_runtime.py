@@ -188,6 +188,7 @@ class CurrentSinkRealtime:
                 port=target.port,
                 namespace=str(data["key_prefix"]),
                 timeout_ms=int(data["write_timeout_ms"]),
+                db_index=int(data["db_index"]),
             )
         elif target.target_type == "modbus_tcp":
             if data["value_encoding"] != "float32_be":
