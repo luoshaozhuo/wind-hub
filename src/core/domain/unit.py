@@ -121,8 +121,6 @@ class UnitCatalog:
         for key, unit in units.items():
             if key != unit.unit_id:
                 raise ValueError("UnitCatalog key differs from Unit identity")
-            if unit.quantity.quantity_id not in bases:
-                raise ValueError("UnitCatalog contains an undeclared Quantity")
         for quantity_id, base_unit_id in bases.items():
             unit = units.get(base_unit_id)
             if (
