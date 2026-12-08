@@ -117,7 +117,18 @@ class DeliveryMetricSampler:
                     record(prefix + "backlog_messages", float(engine._backlog), "count")
                 record(prefix + "io_inflight", float(engine.io_inflight), "count")
             else:
-                record(prefix + "io_inflight", float(engine._retry_pending), "count")
+                # Retry intent is not a native I/O in flight. The serialized
+                # target owns the actual task and its admission lock.
+                writer = engine._writer
+                unresolved = (
+                    writer._unsettled is not None
+                    and not writer._unsettled.done()
+                )
+                record(
+                    prefix + "io_inflight",
+                    float(unresolved or writer._lock.locked()),
+                    "count",
+                )
 
         record("metrics_snapshot_ready", 1.0, "boolean")
         record("metrics_covered_ms", covered_s * 1000, "ms")
