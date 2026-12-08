@@ -240,13 +240,13 @@ class SinkDataWorker:
                             runtime._backlog = (
                                 info.num_pending + info.num_ack_pending
                             )
-                        except (OSError, RuntimeError, TimeoutError, ValueError):
+                        except Exception:
                             # No verified Broker snapshot: omit the gauge.
                             runtime._backlog = None
                 self._metric_sampler.capture(
                     engines, reliable=self.role == "reliable"
                 )
-            except (OSError, TypeError, ValueError, RuntimeError) as exc:
+            except Exception as exc:
                 _LOG.warning("Sink %s metrics snapshot unavailable: %s", self.role, exc)
 
     async def set_delivery(self, delivery_id: str, *, start: bool) -> str:
