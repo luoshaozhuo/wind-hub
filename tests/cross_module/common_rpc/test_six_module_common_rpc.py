@@ -99,16 +99,33 @@ class _StubCommanderService:
 
 
 class _StubSinkRuntime:
+    """Match the SinkRuntime surface the real servicer reads."""
+
     class _Plan:
         deliveries: list[Any] = []
+        config_hash: str = "a" * 64
+        service_settings: Any = None
 
     plan = _Plan()
+    ready = True
 
     def actual_state(self, delivery_id: str) -> str:
         return "STOPPED"
 
+    def desired_state(self, delivery_id: str) -> str:
+        return "STOP"
+
     def last_error(self, delivery_id: str) -> str:
         return ""
+
+    async def set_delivery(self, delivery_id: str, *, start: bool) -> str:
+        return "STOPPED"
+
+    def metrics(self) -> list[Any]:
+        return []
+
+    def events(self) -> list[Any]:
+        return []
 
 
 class _StubConsumer:

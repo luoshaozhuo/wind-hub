@@ -46,9 +46,7 @@ class SharedKafkaOutput:
     ) -> BatchOutcome:
         if self._references <= 0:
             raise RuntimeError("Kafka producer is not acquired")
-        return await self._writer.write_encoded_batch(
-            payloads, key=key, stripe=stripe
-        )
+        return await self._writer.write_encoded_batch(payloads, key=key, stripe=stripe)
 
 
 class KafkaDeliveryHandle:
@@ -78,6 +76,4 @@ class KafkaDeliveryHandle:
     ) -> BatchOutcome:
         if not self._open:
             raise RuntimeError("Kafka Delivery is stopped")
-        return await self._shared.write_encoded_batch(
-            payloads, key=key, stripe=stripe
-        )
+        return await self._shared.write_encoded_batch(payloads, key=key, stripe=stripe)

@@ -156,16 +156,10 @@ class SinkCommonService(common_rpc.CommonServiceServicer):
         if not dto.service.enabled or not dto.farm.enabled:
             state = common.RUNTIME_DISABLED
         else:
-            state = (
-                common.RUNTIME_READY if self._runtime.ready
-                else common.RUNTIME_DEGRADED
-            )
+            state = common.RUNTIME_READY if self._runtime.ready else common.RUNTIME_DEGRADED
             for task in self._runtime.plan.deliveries:
                 actual = self._runtime.actual_state(task.delivery_id)
-                if (
-                    self._runtime.desired_state(task.delivery_id) == "START"
-                    and actual != "RUNNING"
-                ):
+                if self._runtime.desired_state(task.delivery_id) == "START" and actual != "RUNNING":
                     state = common.RUNTIME_DEGRADED
                     break
         result = effective_status(self._manager, state)
@@ -200,8 +194,12 @@ class SinkCommonService(common_rpc.CommonServiceServicer):
                 "StopDelivery",
             ],
             protocols=[
-                "nats_core", "nats_jetstream", "redis",
-                "modbus_tcp", "kafka", "gateway",
+                "nats_core",
+                "nats_jetstream",
+                "redis",
+                "modbus_tcp",
+                "kafka",
+                "gateway",
             ],
             features=[
                 "watch:service.status",
@@ -215,14 +213,14 @@ class SinkCommonService(common_rpc.CommonServiceServicer):
         )
 
     async def GetMetrics(  # noqa: N802
-        self, request: common.GetMetricsRequest, context: grpc.aio.ServicerContext[Any, Any],
+        self,
+        request: common.GetMetricsRequest,
+        context: grpc.aio.ServicerContext[Any, Any],
     ) -> common.GetMetricsResponse:
         settings = self._runtime.plan.service_settings
         configured_window = int(settings["metrics_window_ms"])
         if request.window_ms not in (0, configured_window):
-            await context.abort(
-                grpc.StatusCode.INVALID_ARGUMENT, "unsupported Sink metrics window"
-            )
+            await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "unsupported Sink metrics window")
         allowed = {"", "service"} | {
             f"delivery:{task.delivery_id}" for task in self._runtime.plan.deliveries
         }
@@ -232,7 +230,8 @@ class SinkCommonService(common_rpc.CommonServiceServicer):
         if request.scope.startswith("delivery:"):
             prefix = request.scope.removeprefix("delivery:")
             items = {
-                name: metric for name, metric in items.items()
+                name: metric
+                for name, metric in items.items()
                 if name.startswith(f"delivery.{prefix}.")
             }
         reply = common.GetMetricsResponse()
@@ -251,7 +250,9 @@ class SinkCommonService(common_rpc.CommonServiceServicer):
         return reply
 
     async def GetEvents(  # noqa: N802
-        self, request: common.GetEventsRequest, context: grpc.aio.ServicerContext[Any, Any],
+        self,
+        request: common.GetEventsRequest,
+        context: grpc.aio.ServicerContext[Any, Any],
     ) -> common.GetEventsResponse:
         if request.page_size > 500 or len(request.filter) > 256:
             await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "invalid Sink event query")
@@ -261,7 +262,7 @@ class SinkCommonService(common_rpc.CommonServiceServicer):
             first_id = int(request.page_token) if request.page_token else 1
         except ValueError:
             await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "invalid Sink event cursor")
-            raise AssertionError("unreachable")
+            raise AssertionError("unreachable") from None
         if first_id <= 0 or len(request.page_token) > 20:
             await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "invalid Sink event cursor")
         since = request.from_time.ToDatetime(tzinfo=UTC) if request.HasField("from_time") else None
@@ -275,18 +276,17 @@ class SinkCommonService(common_rpc.CommonServiceServicer):
                 "Sink event cursor expired from bounded journal",
             )
         found = [
-            item for item in retained
+            item
+            for item in retained
             if item.event_id >= first_id
             and (since is None or item.occurred_at >= since)
             and (until is None or item.occurred_at <= until)
-            and (not request.filter
-                 or request.filter in item.code or request.filter in item.detail)
+            and (not request.filter or request.filter in item.code or request.filter in item.detail)
         ]
         limit = request.page_size or 100
         selected = found[:limit]
         reply = common.GetEventsResponse(
-            next_page_token=str(selected[-1].event_id + 1)
-            if len(found) > len(selected) else ""
+            next_page_token=str(selected[-1].event_id + 1) if len(found) > len(selected) else ""
         )
         for event in selected:
             reply.events.add(
@@ -300,10 +300,13 @@ class SinkCommonService(common_rpc.CommonServiceServicer):
         return reply
 
     async def Diagnose(  # noqa: N802
-        self, request: common.DiagnoseRequest, context: grpc.aio.ServicerContext[Any, Any],
+        self,
+        request: common.DiagnoseRequest,
+        context: grpc.aio.ServicerContext[Any, Any],
     ) -> common.DiagnoseResponse:
         selected = [
-            task for task in self._runtime.plan.deliveries
+            task
+            for task in self._runtime.plan.deliveries
             if not request.target_id or request.target_id == task.delivery_id
         ]
         if request.target_id and not selected:
@@ -315,10 +318,7 @@ class SinkCommonService(common_rpc.CommonServiceServicer):
             allowed = set(evidence)
             if any(name not in allowed for name in request.stages):
                 await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "unknown diagnostic stage")
-            evidence = {
-                name: item for name, item in evidence.items()
-                if name in request.stages
-            }
+            evidence = {name: item for name, item in evidence.items() if name in request.stages}
         reply = common.DiagnoseResponse(overall_status="UNKNOWN")
         for name, observation in sorted(evidence.items()):
             status = observation["status"]
@@ -334,16 +334,9 @@ class SinkCommonService(common_rpc.CommonServiceServicer):
                 reply.overall_status = "FAIL"
         if not evidence:
             reply.limitations.append("No source or target stages were verifiably observed")
-        if any(
-            item.status in ("UNKNOWN", "NOT_RUN") for item in reply.stages
-        ):
-            reply.limitations.append(
-                "No active target test write or Broker ACK probe was executed"
-            )
-        if (
-            reply.stages
-            and all(item.status == "PASS" for item in reply.stages)
-        ):
+        if any(item.status in ("UNKNOWN", "NOT_RUN") for item in reply.stages):
+            reply.limitations.append("No active target test write or Broker ACK probe was executed")
+        if reply.stages and all(item.status == "PASS" for item in reply.stages):
             reply.overall_status = "PASS"
         return reply
 

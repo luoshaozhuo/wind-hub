@@ -310,7 +310,8 @@ class CurrentSinkRealtime:
         try:
             active = set(self._engines).difference(initially_stopped)
             targets = {
-                item.sink_id for item in self._plan.deliveries
+                item.sink_id
+                for item in self._plan.deliveries
                 if item.delivery_id in active and item.mode == "realtime"
             }
             for target_id in targets:
@@ -372,7 +373,8 @@ class CurrentSinkRealtime:
         if delivery_id in self._active_deliveries:
             return
         task = next(
-            item for item in self._plan.deliveries
+            item
+            for item in self._plan.deliveries
             if item.delivery_id == delivery_id and item.mode == "realtime"
         )
         if task.sink_id in self._unsettled_targets:
@@ -405,7 +407,8 @@ class CurrentSinkRealtime:
         self._active_deliveries.remove(delivery_id)
         await asyncio.shield(self._engines[delivery_id].stop())
         task = next(
-            item for item in self._plan.deliveries
+            item
+            for item in self._plan.deliveries
             if item.delivery_id == delivery_id and item.mode == "realtime"
         )
         still_needed = any(
@@ -439,9 +442,7 @@ class CurrentSinkRealtime:
         """区分未启动、调度任务终止与实际 NATS 连接降级。"""
         if delivery_id not in self._engines:
             return "STOPPED"
-        task = next(
-            item for item in self._plan.deliveries if item.delivery_id == delivery_id
-        )
+        task = next(item for item in self._plan.deliveries if item.delivery_id == delivery_id)
         if task.sink_id in self._unsettled_targets:
             return "DEGRADED"
         if delivery_id not in self._active_deliveries:
@@ -455,10 +456,7 @@ class CurrentSinkRealtime:
         """Expose delivery-loop failure evidence, not only the NATS ingress error."""
         engine = self._engines.get(delivery_id)
         if engine is not None:
-            task = next(
-                item for item in self._plan.deliveries
-                if item.delivery_id == delivery_id
-            )
+            task = next(item for item in self._plan.deliveries if item.delivery_id == delivery_id)
             if task.sink_id in self._unsettled_targets:
                 return "target native I/O has not safely settled"
         return (engine.last_error if engine is not None else "") or self._ingress.last_error

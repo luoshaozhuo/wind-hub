@@ -60,9 +60,7 @@ class DeliveryMetricSampler:
 
         for delivery_id, engine in engines.items():
             prefix = f"delivery.{delivery_id}."
-            totals: dict[str, int] = {
-                name: int(getattr(engine, name)) for name in self._COUNTERS
-            }
+            totals: dict[str, int] = {name: int(getattr(engine, name)) for name in self._COUNTERS}
             totals["write_success_total"] = int(engine.write_success_total)
             if reliable:
                 totals["dead_letter_total"] = int(engine.dlq_total)
@@ -89,9 +87,7 @@ class DeliveryMetricSampler:
                     "count/s",
                     self.window_ms,
                 )
-            succeeded = max(
-                0, totals["write_success_total"] - first["write_success_total"]
-            )
+            succeeded = max(0, totals["write_success_total"] - first["write_success_total"])
             failed = max(0, totals["failed_total"] - first["failed_total"])
             if succeeded + failed:
                 record(
@@ -120,10 +116,7 @@ class DeliveryMetricSampler:
                 # Retry intent is not a native I/O in flight. The serialized
                 # target owns the actual task and its admission lock.
                 writer = engine._writer
-                unresolved = (
-                    writer._unsettled is not None
-                    and not writer._unsettled.done()
-                )
+                unresolved = writer._unsettled is not None and not writer._unsettled.done()
                 record(
                     prefix + "io_inflight",
                     float(unresolved or writer._lock.locked()),
@@ -138,9 +131,5 @@ class DeliveryMetricSampler:
     def snapshot(self) -> dict[str, dict[str, float | int | str]]:
         if not self._ready:
             now = datetime.now(UTC).timestamp()
-            return {
-                "metrics_snapshot_ready": MetricValue(
-                    0.0, "boolean", 0, now
-                ).as_wire()
-            }
+            return {"metrics_snapshot_ready": MetricValue(0.0, "boolean", 0, now).as_wire()}
         return {name: value.as_wire() for name, value in self._snapshot.items()}

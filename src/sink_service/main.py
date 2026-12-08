@@ -71,9 +71,8 @@ async def serve() -> None:
         old_service = runtime.source.config.sink.service
         new_service = candidate.config.sink.service
         if (
-            candidate.service_id != runtime.source.config.service_id
-            or candidate.config.sink.farm.farm_id
-            != runtime.source.config.sink.farm.farm_id
+            candidate.config.service_id != runtime.source.config.service_id
+            or candidate.config.sink.farm.farm_id != runtime.source.config.sink.farm.farm_id
             or (old_service.bind_host, old_service.port)
             != (new_service.bind_host, new_service.port)
             or _max_active_rpcs(candidate.config.sink.service_parameters.fields)
@@ -119,8 +118,8 @@ async def serve() -> None:
     sink_service = source.config.sink.service
     scopes = method_scopes(
         "windhub.sink.v1.SinkService",
-        set(["ListDeliveries","GetDelivery"]),
-        set(["StartDelivery","StopDelivery"]),
+        {"ListDeliveries", "GetDelivery"},
+        {"StartDelivery", "StopDelivery"},
     )
     authorizer = ScopedBearerInterceptor(
         load_role_tokens("SINK", ("query", "control", "config")),

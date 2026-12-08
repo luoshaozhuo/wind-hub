@@ -72,9 +72,9 @@ class SinkRuntime:
 
     def record(self, code: str, detail: str, severity: str = "INFO") -> None:
         self._next_event_id += 1
-        self._events.append(SinkEvent(
-            self._next_event_id, datetime.now(UTC), severity, code, detail[:1024]
-        ))
+        self._events.append(
+            SinkEvent(self._next_event_id, datetime.now(UTC), severity, code, detail[:1024])
+        )
 
     def events(self) -> tuple[SinkEvent, ...]:
         return tuple(self._events)
@@ -95,7 +95,9 @@ class SinkRuntime:
         return await asyncio.to_thread(SinkRuntime._read, connection)
 
     async def _launch(
-        self, role: str, *,
+        self,
+        role: str,
+        *,
         source: CurrentRuntimeConfig | None = None,
         stopped: set[str] | None = None,
         staging: bool = False,
@@ -165,18 +167,20 @@ class SinkRuntime:
             child.status = response["deliveries"]
 
     async def _call(
-        self, child: _Child, command: str, *,
-        delivery_id: str = "", new_hash: str = "",
-        offset: int = 0, timeout: float = 10.0,
+        self,
+        child: _Child,
+        command: str,
+        *,
+        delivery_id: str = "",
+        new_hash: str = "",
+        offset: int = 0,
+        timeout: float = 10.0,
     ) -> dict[str, Any]:
         async with child.lock:
             await self._reap_uncertain(child)
             if not child.process.is_alive():
                 raise RuntimeError(f"Sink {child.role} process has terminated")
-            if (
-                child.generation != self.plan.config_hash
-                and command not in ("REPIN", "SHUTDOWN")
-            ):
+            if child.generation != self.plan.config_hash and command not in ("REPIN", "SHUTDOWN"):
                 raise RuntimeError("worker generation reconciliation required")
             request_id = uuid.uuid4().hex
             request = {
@@ -219,10 +223,13 @@ class SinkRuntime:
             if isinstance(response.get("metrics"), dict):
                 if offset == 0:
                     child.metrics = {}
-                child.metrics.update({
-                    str(name): item for name, item in response["metrics"].items()
-                    if isinstance(item, dict)
-                })
+                child.metrics.update(
+                    {
+                        str(name): item
+                        for name, item in response["metrics"].items()
+                        if isinstance(item, dict)
+                    }
+                )
             return response
 
     async def start(self) -> None:
@@ -286,15 +293,15 @@ class SinkRuntime:
                 try:
                     if child.generation != self.plan.config_hash:
                         await self._call(
-                            child, "REPIN", new_hash=self.plan.config_hash,
+                            child,
+                            "REPIN",
+                            new_hash=self.plan.config_hash,
                             timeout=2.0,
                         )
                     await self._call(child, "STATUS", timeout=2.0)
                     cursor = 0
                     while True:
-                        page = await self._call(
-                            child, "METRICS", offset=cursor, timeout=2.0
-                        )
+                        page = await self._call(child, "METRICS", offset=cursor, timeout=2.0)
                         cursor = page.get("next_offset", 0)
                         if not cursor:
                             break
@@ -334,9 +341,7 @@ class SinkRuntime:
                             await self._call(child, "SHUTDOWN", timeout=30.0)
                         await asyncio.to_thread(child.process.join, 5.0)
                         if child.process.is_alive():
-                            raise RuntimeError(
-                                f"Sink {role} native I/O shutdown was not confirmed"
-                            )
+                            raise RuntimeError(f"Sink {role} native I/O shutdown was not confirmed")
                     except Exception as exc:
                         errors.append(exc)
                     finally:
@@ -345,15 +350,17 @@ class SinkRuntime:
                             # recorded as an UNKNOWN external side-effect.
                             child.process.terminate()
                             await asyncio.to_thread(child.process.join, 5.0)
-                            errors.append(RuntimeError(
-                                f"Sink {role} required forced process termination"
-                            ))
+                            errors.append(
+                                RuntimeError(f"Sink {role} required forced process termination")
+                            )
                         if child.process.is_alive():
                             child.process.kill()
                             await asyncio.to_thread(child.process.join, 5.0)
-                            errors.append(RuntimeError(
-                                f"Sink {role} required SIGKILL after failed termination"
-                            ))
+                            errors.append(
+                                RuntimeError(
+                                    f"Sink {role} required SIGKILL after failed termination"
+                                )
+                            )
                         child.connection.close()
                         if not child.process.is_alive():
                             child.process.close()
@@ -374,9 +381,7 @@ class SinkRuntime:
             if not task.enabled:
                 raise ValueError("Delivery disabled in Configuration")
             child = self._children[task.mode]
-            reply = await self._call(
-                child, "START" if start else "STOP", delivery_id=delivery_id
-            )
+            reply = await self._call(child, "START" if start else "STOP", delivery_id=delivery_id)
             actual = str(reply["actual_state"])
             if start:
                 self._stopped_tasks.discard(delivery_id)
@@ -398,9 +403,7 @@ class SinkRuntime:
                 await self._call(child, "SHUTDOWN", timeout=30.0)
             await asyncio.to_thread(child.process.join, 5.0)
             if child.process.is_alive():
-                raise RestartRequiredError(
-                    f"Sink {role} has not safely released its native I/O"
-                )
+                raise RestartRequiredError(f"Sink {role} has not safely released its native I/O")
             child.connection.close()
             child.process.close()
             children.pop(role)
@@ -416,9 +419,7 @@ class SinkRuntime:
                     self.record("DELIVERY_RESUME_FAILED", task.delivery_id, "ERROR")
                     continue
                 try:
-                    await self._call(
-                        child, "START", delivery_id=task.delivery_id, timeout=20.0
-                    )
+                    await self._call(child, "START", delivery_id=task.delivery_id, timeout=20.0)
                 except (OSError, RuntimeError, TimeoutError, ValueError):
                     self.record("DELIVERY_RESUME_FAILED", task.delivery_id, "ERROR")
 
@@ -456,18 +457,12 @@ class SinkRuntime:
                             await self._launch(role)
                         except Exception:
                             self.record("WORKER_RESTORE_FAILED", role, "ERROR")
-                self._monitor = asyncio.create_task(
-                    self._supervise(), name="sink-supervisor"
-                )
+                self._monitor = asyncio.create_task(self._supervise(), name="sink-supervisor")
                 raise
-            staged_stop = {
-                item.delivery_id for item in candidate.deliveries if item.enabled
-            }
+            staged_stop = {item.delivery_id for item in candidate.deliveries if item.enabled}
             try:
                 for role in _ROLES:
-                    await self._launch(
-                        role, source=source, stopped=staged_stop, staging=True
-                    )
+                    await self._launch(role, source=source, stopped=staged_stop, staging=True)
             except Exception as exc:
                 try:
                     await self._drain_role_set(self._staging)
@@ -475,9 +470,7 @@ class SinkRuntime:
                     # Staged workers have no active Deliveries and no target
                     # I/O. Still fail closed if the PID cannot be reaped.
                     self.record("STAGED_WORKER_UNSETTLED", "Reload", "ERROR")
-                    raise RestartRequiredError(
-                        "Sink staging cleanup not confirmed"
-                    ) from exc
+                    raise RestartRequiredError("Sink staging cleanup not confirmed") from exc
                 self.source, self.plan = old_source, old_plan
                 self._stopped_tasks = old_stops
                 for role in _ROLES:
@@ -485,9 +478,7 @@ class SinkRuntime:
                         await self._launch(role)
                     except Exception:
                         self.record("WORKER_RESTORE_FAILED", role, "ERROR")
-                self._monitor = asyncio.create_task(
-                    self._supervise(), name="sink-supervisor"
-                )
+                self._monitor = asyncio.create_task(self._supervise(), name="sink-supervisor")
                 raise
             # No await between publication of the candidate and returning to
             # RuntimeReloadManager, which records the newly effective Hash.
@@ -497,9 +488,7 @@ class SinkRuntime:
             active_ids = {item.delivery_id for item in candidate.deliveries}
             self._stopped_tasks = old_stops.intersection(active_ids)
             self.record("CONFIG_APPLIED", source.config_hash)
-            self._monitor = asyncio.create_task(
-                self._supervise(), name="sink-supervisor"
-            )
+            self._monitor = asyncio.create_task(self._supervise(), name="sink-supervisor")
             self._resuming = asyncio.create_task(
                 self._resume_active_deliveries(), name="sink-apply-deliveries"
             )
@@ -556,27 +545,36 @@ class SinkRuntime:
             child = self._children.get(role)
             if child is None or not child.process.is_alive():
                 result[f"process.{role}"] = {
-                    "status": "UNKNOWN", "detail": "worker is unavailable",
+                    "status": "UNKNOWN",
+                    "detail": "worker is unavailable",
                 }
                 continue
             try:
                 reply = await self._call(
-                    child, "DIAGNOSE", delivery_id=delivery_id, timeout=3.0,
+                    child,
+                    "DIAGNOSE",
+                    delivery_id=delivery_id,
+                    timeout=3.0,
                 )
             except (OSError, RuntimeError, TimeoutError, ValueError) as exc:
                 result[f"process.{role}"] = {
-                    "status": "UNKNOWN", "detail": type(exc).__name__,
+                    "status": "UNKNOWN",
+                    "detail": type(exc).__name__,
                 }
                 continue
             stages = reply.get("stages", {})
             if not isinstance(stages, dict):
                 result[f"process.{role}"] = {
-                    "status": "UNKNOWN", "detail": "invalid worker evidence",
+                    "status": "UNKNOWN",
+                    "detail": "invalid worker evidence",
                 }
                 continue
             for name, values in stages.items():
                 if isinstance(values, dict) and values.get("status") in (
-                    "PASS", "FAIL", "NOT_RUN", "UNKNOWN"
+                    "PASS",
+                    "FAIL",
+                    "NOT_RUN",
+                    "UNKNOWN",
                 ):
                     result[str(name)] = {
                         "status": str(values["status"]),
@@ -630,8 +628,7 @@ class SinkRuntime:
             if child.process.is_alive() and not child.error:
                 for name, metric in child.metrics.items():
                     scoped = (
-                        f"process.{child.role}.{name}"
-                        if not name.startswith("delivery.") else name
+                        f"process.{child.role}.{name}" if not name.startswith("delivery.") else name
                     )
                     result[scoped] = metric
         return result

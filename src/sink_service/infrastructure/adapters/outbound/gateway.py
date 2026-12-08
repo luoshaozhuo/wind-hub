@@ -178,9 +178,13 @@ class GatewayOutput:
     async def write_batch(self, samples: tuple[DeliveryPoint, ...]) -> BatchOutcome:
         if not self._opened_once:
             return BatchOutcome(delivered=(), settled=(), error="GATEWAY_LEASE_UNAVAILABLE")
-        if self._unhealthy or self._client is None or not self._lease_token:
-            if not await self._recover():
-                return BatchOutcome(delivered=(), settled=(), error="GATEWAY_LEASE_RECOVERING")
+        if (
+            self._unhealthy or self._client is None or not self._lease_token
+        ) and not await self._recover():
+            # Recovery did not produce a lease: the target is unavailable, not
+            # mid-recovery. Every consumer keys on the unavailable code, and a
+            # failed recovery must not be advertised as an in-progress one.
+            return BatchOutcome(delivered=(), settled=(), error="GATEWAY_LEASE_UNAVAILABLE")
         client = self._client
         if client is None:
             return BatchOutcome(delivered=(), settled=(), error="GATEWAY_LEASE_UNAVAILABLE")

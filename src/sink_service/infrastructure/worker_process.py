@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import logging
 from dataclasses import replace
@@ -21,6 +22,8 @@ from sink_service.infrastructure.runtime_config import RuntimeSinkPlan, sink_pla
 
 _LOG = logging.getLogger(__name__)
 MAX_IPC_FRAME_BYTES = 65536
+
+
 def _send(connection: Connection, payload: dict[str, Any]) -> None:
     raw = json.dumps(payload, separators=(",", ":"), allow_nan=False).encode("utf-8")
     if len(raw) > MAX_IPC_FRAME_BYTES:
@@ -40,7 +43,9 @@ class SinkDataWorker:
     """Only this OS process creates and closes its data-plane resources."""
 
     def __init__(
-        self, source: CurrentRuntimeConfig, role: str,
+        self,
+        source: CurrentRuntimeConfig,
+        role: str,
         initially_stopped: frozenset[str] = frozenset(),
     ) -> None:
         if role not in ("realtime", "reliable"):
@@ -84,7 +89,8 @@ class SinkDataWorker:
                 if table is None:
                     raise ValueError("Reliable source PointTable missing")
                 selected = frozenset(
-                    point.point_name for point in table.points
+                    point.point_name
+                    for point in table.points
                     if task.point_group in point.point_groups
                 )
                 if not selected:
@@ -162,9 +168,12 @@ class SinkDataWorker:
                     self._realtime.delivery_error(task.delivery_id)
                     if self._realtime is not None
                     else self._reliable[task.delivery_id].last_error
-                ) if task.enabled else "",
+                )
+                if task.enabled
+                else "",
             }
-            for task in self.plan.deliveries if task.mode == self.role
+            for task in self.plan.deliveries
+            if task.mode == self.role
         }
         return {"generation": self.plan.config_hash, "deliveries": items}
 
@@ -181,22 +190,19 @@ class SinkDataWorker:
                 "detail": "NATS Core current connection state",
             }
             for item in self.plan.deliveries:
-                if item.mode != self.role or (
-                    delivery_id and item.delivery_id != delivery_id
-                ):
+                if item.mode != self.role or (delivery_id and item.delivery_id != delivery_id):
                     continue
                 details[f"delivery.{item.delivery_id}"] = {
                     "status": (
-                        "FAIL" if self.state(item.delivery_id) in ("FAILED", "DEGRADED")
+                        "FAIL"
+                        if self.state(item.delivery_id) in ("FAILED", "DEGRADED")
                         else "NOT_RUN"
                     ),
                     "detail": f"observed scheduler state: {self.state(item.delivery_id)}",
                 }
         else:
             for item in self.plan.deliveries:
-                if item.mode != self.role or (
-                    delivery_id and item.delivery_id != delivery_id
-                ):
+                if item.mode != self.role or (delivery_id and item.delivery_id != delivery_id):
                     continue
                 runtime = self._reliable.get(item.delivery_id)
                 if runtime is None:
@@ -219,10 +225,7 @@ class SinkDataWorker:
         while self._started:
             await asyncio.sleep(interval)
             try:
-                engines = (
-                    self._realtime._engines if self._realtime is not None
-                    else self._reliable
-                )
+                engines = self._realtime._engines if self._realtime is not None else self._reliable
                 if self._realtime is None:
                     for runtime in self._reliable.values():
                         client = runtime._client
@@ -237,22 +240,21 @@ class SinkDataWorker:
                                 ),
                                 timeout=1.0,
                             )
-                            runtime._backlog = (
-                                info.num_pending + info.num_ack_pending
-                            )
+                            runtime._backlog = info.num_pending + info.num_ack_pending
                         except Exception:
                             # No verified Broker snapshot: omit the gauge.
                             runtime._backlog = None
-                self._metric_sampler.capture(
-                    engines, reliable=self.role == "reliable"
-                )
+                self._metric_sampler.capture(engines, reliable=self.role == "reliable")
             except Exception as exc:
                 _LOG.warning("Sink %s metrics snapshot unavailable: %s", self.role, exc)
 
     async def set_delivery(self, delivery_id: str, *, start: bool) -> str:
         task = next(
-            (value for value in self.plan.deliveries
-             if value.delivery_id == delivery_id and value.mode == self.role),
+            (
+                value
+                for value in self.plan.deliveries
+                if value.delivery_id == delivery_id and value.mode == self.role
+            ),
             None,
         )
         if task is None:
@@ -285,17 +287,18 @@ class SinkDataWorker:
 
 
 async def _worker_loop(
-    connection: Connection, role: str, config_bytes: bytes,
-    config_hash: str, initially_stopped: tuple[str, ...],
+    connection: Connection,
+    role: str,
+    config_bytes: bytes,
+    config_hash: str,
+    initially_stopped: tuple[str, ...],
 ) -> None:
     response = configuration.ServiceRuntimeConfigResponse.FromString(config_bytes)
     source = CurrentRuntimeConfig(config_hash=config_hash, config=response)
     worker = SinkDataWorker(source, role, frozenset(initially_stopped))
     try:
         await worker.start()
-        metric_task = asyncio.create_task(
-            worker.run_metrics(), name=f"sink-metrics:{role}"
-        )
+        metric_task = asyncio.create_task(worker.run_metrics(), name=f"sink-metrics:{role}")
         _send(connection, {"type": "READY", "role": role, **worker.status()})
         while True:
             try:
@@ -312,9 +315,7 @@ async def _worker_loop(
                 if command == "STATUS":
                     result = worker.status()
                 elif command == "DIAGNOSE":
-                    result = {
-                        "stages": worker.diagnose(str(request.get("delivery_id", "")))
-                    }
+                    result = {"stages": worker.diagnose(str(request.get("delivery_id", "")))}
                 elif command == "METRICS":
                     ordered = sorted(worker.metrics().items())
                     offset = request.get("offset", 0)
@@ -324,13 +325,12 @@ async def _worker_loop(
                     result = {
                         "metrics": dict(page),
                         "next_offset": offset + len(page)
-                        if offset + len(page) < len(ordered) else 0,
+                        if offset + len(page) < len(ordered)
+                        else 0,
                     }
                 elif command in ("START", "STOP"):
                     delivery_id = str(request.get("delivery_id", ""))
-                    state = await worker.set_delivery(
-                        delivery_id, start=command == "START"
-                    )
+                    state = await worker.set_delivery(delivery_id, start=command == "START")
                     result = {"actual_state": state, **worker.status()}
                 elif command == "REPIN":
                     worker.repin_hash(str(request.get("new_hash", "")))
@@ -343,10 +343,15 @@ async def _worker_loop(
                     raise ValueError("unknown Sink IPC command")
                 _send(connection, {"request_id": request_id, "ok": True, **result})
             except Exception as exc:
-                _send(connection, {
-                    "request_id": request_id, "ok": False,
-                    "error": str(exc)[:1024], "error_type": type(exc).__name__,
-                })
+                _send(
+                    connection,
+                    {
+                        "request_id": request_id,
+                        "ok": False,
+                        "error": str(exc)[:1024],
+                        "error_type": type(exc).__name__,
+                    },
+                )
     finally:
         if "metric_task" in locals():
             metric_task.cancel()
@@ -356,21 +361,20 @@ async def _worker_loop(
 
 
 def sink_worker_entry(
-    connection: Connection, role: str, config_bytes: bytes,
-    config_hash: str, initially_stopped: tuple[str, ...],
+    connection: Connection,
+    role: str,
+    config_bytes: bytes,
+    config_hash: str,
+    initially_stopped: tuple[str, ...],
 ) -> None:
     """Multiprocessing spawn target; children never register management RPCs."""
     logging.basicConfig(level=logging.INFO)
     try:
-        asyncio.run(_worker_loop(
-            connection, role, config_bytes, config_hash, initially_stopped
-        ))
+        asyncio.run(_worker_loop(connection, role, config_bytes, config_hash, initially_stopped))
     except BaseException as exc:
         _LOG.exception("Sink %s worker stopped without confirmed clean shutdown", role)
-        try:
+        with contextlib.suppress(OSError, EOFError):
             _send(connection, {"type": "FAILED", "role": role, "error": str(exc)[:1024]})
-        except (OSError, EOFError):
-            pass
         raise
     finally:
         connection.close()

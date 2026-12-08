@@ -97,8 +97,10 @@ def sink_plan(source: CurrentRuntimeConfig) -> RuntimeSinkPlan:
                 data_level=task.data_level,
                 mode=task.delivery_mode,
                 enabled=bool(
-                    task.effective_enabled and target.enabled
-                    and dto.service.enabled and dto.farm.enabled
+                    task.effective_enabled
+                    and target.enabled
+                    and dto.service.enabled
+                    and dto.farm.enabled
                 ),
                 options=options,
             )
