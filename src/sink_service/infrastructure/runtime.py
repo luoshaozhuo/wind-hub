@@ -43,6 +43,8 @@ class _Child:
     generation: str
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     uncertain_request_id: str = ""
+    pending_command: str = ""
+    pending_new_hash: str = ""
     status: dict[str, Any] = field(default_factory=dict)
     metrics: dict[str, dict[str, float | int | str]] = field(default_factory=dict)
     error: str = ""
@@ -109,6 +111,9 @@ class SinkRuntime:
         )
         try:
             process.start()
+        except BaseException:
+            main_pipe.close()
+            raise
         finally:
             child_pipe.close()
         child = _Child(role, process, main_pipe, self.plan.config_hash)
@@ -140,6 +145,10 @@ class SinkRuntime:
         if response.get("request_id") != child.uncertain_request_id:
             raise RuntimeError("Sink worker IPC response association mismatch")
         child.uncertain_request_id = ""
+        if response.get("ok") and child.pending_command == "REPIN":
+            child.generation = child.pending_new_hash
+        child.pending_command = ""
+        child.pending_new_hash = ""
         if not response.get("ok"):
             child.error = str(response.get("error", "worker operation failed"))
         if "deliveries" in response and isinstance(response["deliveries"], dict):
@@ -154,6 +163,11 @@ class SinkRuntime:
             await self._reap_uncertain(child)
             if not child.process.is_alive():
                 raise RuntimeError(f"Sink {child.role} process has terminated")
+            if (
+                child.generation != self.plan.config_hash
+                and command not in ("REPIN", "SHUTDOWN")
+            ):
+                raise RuntimeError("worker generation reconciliation required")
             request_id = uuid.uuid4().hex
             request = {
                 "request_id": request_id,
@@ -168,6 +182,8 @@ class SinkRuntime:
                 raise ValueError("Sink IPC command exceeds frame budget")
             # Send may block for a congested child: never block Loop-M.
             child.uncertain_request_id = request_id
+            child.pending_command = command
+            child.pending_new_hash = new_hash
             await asyncio.wait_for(
                 asyncio.to_thread(child.connection.send_bytes, encoded), timeout=2.0
             )
@@ -180,6 +196,8 @@ class SinkRuntime:
             if response.get("request_id") != request_id:
                 raise RuntimeError("Sink IPC request correlation mismatch")
             child.uncertain_request_id = ""
+            child.pending_command = ""
+            child.pending_new_hash = ""
             if not response.get("ok"):
                 child.error = str(response.get("error", "worker rejected operation"))
                 raise RuntimeError(child.error)
@@ -256,6 +274,11 @@ class SinkRuntime:
                             _LOG.warning("Sink %s recovery failed: %s", role, exc)
                     continue
                 try:
+                    if child.generation != self.plan.config_hash:
+                        await self._call(
+                            child, "REPIN", new_hash=self.plan.config_hash,
+                            timeout=2.0,
+                        )
                     await self._call(child, "STATUS", timeout=2.0)
                     cursor = 0
                     while True:
