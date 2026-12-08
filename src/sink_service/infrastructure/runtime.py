@@ -7,7 +7,9 @@ import json
 import logging
 import multiprocessing
 import uuid
+from collections import deque
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from multiprocessing.connection import Connection
 from multiprocessing.process import BaseProcess
 from typing import Any
@@ -21,6 +23,15 @@ from sink_service.infrastructure.worker_process import (
 
 _LOG = logging.getLogger(__name__)
 _ROLES = ("realtime", "reliable")
+
+
+@dataclass(frozen=True, slots=True)
+class SinkEvent:
+    event_id: int
+    occurred_at: datetime
+    severity: str
+    code: str
+    detail: str
 
 
 @dataclass(slots=True)
@@ -48,6 +59,17 @@ class SinkRuntime:
         self._operations = asyncio.Lock()
         self._monitor: asyncio.Task[None] | None = None
         self._stopped_tasks: set[str] = set()
+        self._events: deque[SinkEvent] = deque(maxlen=512)
+        self._next_event_id = 0
+
+    def record(self, code: str, detail: str, severity: str = "INFO") -> None:
+        self._next_event_id += 1
+        self._events.append(SinkEvent(
+            self._next_event_id, datetime.now(UTC), severity, code, detail[:1024]
+        ))
+
+    def events(self) -> tuple[SinkEvent, ...]:
+        return tuple(self._events)
 
     @staticmethod
     def _read(connection: Connection) -> dict[str, Any]:
@@ -91,10 +113,12 @@ class SinkRuntime:
             if response.get("generation") != self.plan.config_hash:
                 raise RuntimeError(f"Sink {role} child returned wrong generation")
             child.status = response["deliveries"]
+            self.record("WORKER_READY", role)
             return child
         except BaseException:
             # Preserve ownership until stop() has observed the child PID exit.
             child.error = "startup handshake failed"
+            self.record("WORKER_START_FAILED", role, "ERROR")
             raise
 
     async def _reap_uncertain(self, child: _Child) -> None:
@@ -185,6 +209,8 @@ class SinkRuntime:
                 if child is None:
                     continue
                 if not child.process.is_alive():
+                    if child.error != "worker process terminated; data-plane ownership lost":
+                        self.record("WORKER_EXITED", role, "ERROR")
                     child.error = "worker process terminated; data-plane ownership lost"
                     for state in child.status.values():
                         if isinstance(state, dict):
@@ -203,6 +229,8 @@ class SinkRuntime:
                         if not cursor:
                             break
                 except (OSError, RuntimeError, TimeoutError, ValueError) as exc:
+                    if child.error != str(exc):
+                        self.record("WORKER_IPC_UNAVAILABLE", role, "ERROR")
                     child.error = str(exc)
             try:
                 await asyncio.sleep(1)
@@ -271,6 +299,10 @@ class SinkRuntime:
                 self._stopped_tasks.discard(delivery_id)
             else:
                 self._stopped_tasks.add(delivery_id)
+            self.record(
+                "DELIVERY_START" if start else "DELIVERY_STOP",
+                f"{delivery_id}:{actual}",
+            )
             return actual
 
     async def repin_global_hash(self, source: CurrentRuntimeConfig) -> None:
@@ -301,6 +333,7 @@ class SinkRuntime:
 
             self.plan = replace(self.plan, config_hash=source.config_hash)
             self.source = source
+            self.record("CONFIG_APPLIED", source.config_hash)
 
     def actual_state(self, delivery_id: str) -> str:
         if not self._started or self._closed:
