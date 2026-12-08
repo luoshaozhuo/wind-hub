@@ -190,7 +190,10 @@ class CollectorCommonService(common_rpc.CommonServiceServicer):
             if request.window_ms:
                 if request.window_ms % 1000 != 0:
                     raise ValueError("metrics window must be whole seconds")
-                values = self._telemetry.window_metrics(request.window_ms // 1000)
+                window_seconds = request.window_ms // 1000
+                values = self._telemetry.window_metrics(window_seconds)
+                if self._telemetry.enabled:
+                    values.update(self._telemetry.percentiles(window_seconds))
             else:
                 values = self._telemetry.metrics()
             if scope.startswith("device:"):
