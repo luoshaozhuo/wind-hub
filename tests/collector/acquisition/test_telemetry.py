@@ -53,3 +53,53 @@ def test_rejects_negative_counter_and_invalid_capacity() -> None:
         telemetry.increment("points.bad", -1)
     with pytest.raises(ValueError):
         CollectorTelemetry(event_limit=0)
+
+
+def _policy(**overrides: object) -> dict[str, object]:
+    values: dict[str, object] = {
+        "enabled": True,
+        "event_limit": 1000,
+        "windows_seconds": (60,),
+        "publish_interval_s": 60.0,
+        "max_staleness_s": 300.0,
+        "pending_capacity": 120,
+    }
+    values.update(overrides)
+    return values
+
+
+def test_metrics_enabled_gates_window_metrics_too() -> None:
+    """Disabling metrics must silence every GetMetrics source, not just the counters."""
+    telemetry = CollectorTelemetry(windows_seconds=(60,), enabled=True)
+    telemetry.increment("points.collected", 3)
+    assert telemetry.metrics()
+    assert telemetry.window_metrics(60)
+
+    telemetry.reconfigure(**_policy(enabled=False))  # type: ignore[arg-type]
+    assert telemetry.metrics() == {}
+    assert telemetry.window_metrics(60) == {}
+
+
+def test_gauge_freshness_uses_the_configured_staleness_bound(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """max_staleness_s is a live bound, not a stored field (design table 9-3)."""
+    now = [1000.0]
+    monkeypatch.setattr(time, "monotonic", lambda: now[0])
+    telemetry = CollectorTelemetry(max_staleness_s=5.0)
+    telemetry.gauge("collector.queue.depth", 1.0)
+    assert "collector.queue.depth" in telemetry.metrics()
+    now[0] += 6.0
+    assert "collector.queue.depth" not in telemetry.metrics()
+
+
+def test_reconfigure_retunes_gauge_staleness_without_restart(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    now = [1000.0]
+    monkeypatch.setattr(time, "monotonic", lambda: now[0])
+    telemetry = CollectorTelemetry(max_staleness_s=60.0)
+    telemetry.gauge("collector.queue.depth", 1.0)
+    telemetry.reconfigure(**_policy(max_staleness_s=1.0))  # type: ignore[arg-type]
+    now[0] += 2.0
+    assert "collector.queue.depth" not in telemetry.metrics()

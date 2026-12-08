@@ -176,12 +176,14 @@ class CollectorTelemetry:
         values.update(
             (name, value)
             for name, (value, sampled) in self._gauges.items()
-            if now - sampled <= 15.0
+            if now - sampled <= self.max_staleness_s
         )
         return values
 
     def window_metrics(self, window_seconds: int) -> dict[str, float]:
         """Return actual observed window deltas; omit unobserved counters."""
+        if not self.enabled:
+            return {}
         if window_seconds not in self.windows_seconds:
             raise ValueError("unsupported metrics window")
         cutoff = int(time.monotonic()) - window_seconds
