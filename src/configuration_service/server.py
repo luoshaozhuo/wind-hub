@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import hmac
+import json
+import secrets
 import sqlite3
 import uuid
+from collections import deque
 from collections.abc import Callable, Iterator
 from contextlib import closing
 from datetime import UTC, datetime
@@ -320,6 +325,9 @@ class ConfigurationCommonService(common_rpc.CommonServiceServicer):
         self._epoch = 0
         self._subscribers = 0
         self._max_subscribers = 4
+        self._events: deque[common.Event] = deque(maxlen=256)
+        self._event_sequence = 0
+        self._event_key = secrets.token_bytes(32)
 
     def _require_admin(self, context: grpc.ServicerContext) -> None:
         credentials = [
@@ -334,6 +342,16 @@ class ConfigurationCommonService(common_rpc.CommonServiceServicer):
         """Coalesce changes rather than buffer an unbounded stream of events."""
         with self._condition:
             self._epoch += 1
+            self._event_sequence += 1
+            self._events.append(
+                common.Event(
+                    event_id=f"{self._runtime_id}:{self._event_sequence}",
+                    timestamp=_now(),
+                    severity="INFO",
+                    source="configuration",
+                    message="Configuration service state changed",
+                )
+            )
             self._condition.notify_all()
 
     def _config_hash(self) -> str:
@@ -405,9 +423,81 @@ class ConfigurationCommonService(common_rpc.CommonServiceServicer):
     def GetEvents(
         self, request: common.GetEventsRequest, context: grpc.ServicerContext
     ) -> common.GetEventsResponse:
+        if request.page_size > 100 or len(request.filter) > 128:
+            context.abort(grpc.StatusCode.INVALID_ARGUMENT, "invalid event query limits")
+        start_time = (
+            (request.from_time.seconds, request.from_time.nanos)
+            if request.HasField("from_time")
+            else None
+        )
+        end_time = (
+            (request.to_time.seconds, request.to_time.nanos)
+            if request.HasField("to_time")
+            else None
+        )
+        try:
+            if request.HasField("from_time"):
+                request.from_time.ToDatetime(tzinfo=UTC)
+            if request.HasField("to_time"):
+                request.to_time.ToDatetime(tzinfo=UTC)
+        except (ValueError, OverflowError) as exc:
+            context.abort(grpc.StatusCode.INVALID_ARGUMENT, f"invalid event timestamp: {exc}")
+        if start_time is not None and end_time is not None and start_time > end_time:
+            context.abort(grpc.StatusCode.INVALID_ARGUMENT, "event time range is reversed")
+        scope = [start_time, end_time, request.filter]
+        cursor = ""
         if request.page_token:
-            context.abort(grpc.StatusCode.INVALID_ARGUMENT, "unsupported event cursor")
-        return common.GetEventsResponse()
+            try:
+                if len(request.page_token) > 2048:
+                    raise ValueError("oversized event cursor")
+                raw = base64.b64decode(request.page_token, altchars=b"-_", validate=True)
+                if len(raw) < 33:
+                    raise ValueError("truncated event cursor")
+                payload, mac = raw[:-32], raw[-32:]
+                expected = hmac.new(self._event_key, payload, hashlib.sha256).digest()
+                if not hmac.compare_digest(mac, expected):
+                    raise ValueError("invalid event cursor signature")
+                value = json.loads(payload)
+                if value["scope"] != scope or not isinstance(value["cursor"], str):
+                    raise ValueError("event cursor does not match query")
+                cursor = value["cursor"]
+            except (ValueError, KeyError, TypeError, UnicodeError) as exc:
+                context.abort(grpc.StatusCode.INVALID_ARGUMENT, f"invalid event cursor: {exc}")
+        with self._condition:
+            events = list(self._events)
+        if cursor and not any(event.event_id == cursor for event in events):
+            context.abort(grpc.StatusCode.INVALID_ARGUMENT, "expired event cursor")
+        if cursor:
+            events = events[next(
+                index + 1 for index, event in enumerate(events) if event.event_id == cursor
+            ):]
+        selected: list[common.Event] = []
+        for event in events:
+            instant = (event.timestamp.seconds, event.timestamp.nanos)
+            if start_time is not None and instant < start_time:
+                continue
+            if end_time is not None and instant > end_time:
+                continue
+            filter_text = request.filter.casefold()
+            if filter_text and not any(
+                filter_text in item.casefold()
+                for item in (event.severity, event.source, event.error_code, event.message)
+            ):
+                continue
+            selected.append(event)
+        size = request.page_size or 100
+        response = common.GetEventsResponse(events=selected[:size])
+        if len(selected) > size:
+            payload = json.dumps(
+                {"scope": scope, "cursor": selected[size - 1].event_id},
+                sort_keys=True,
+                separators=(",", ":"),
+            ).encode("utf-8")
+            signature = hmac.new(self._event_key, payload, hashlib.sha256).digest()
+            response.next_page_token = base64.urlsafe_b64encode(payload + signature).decode(
+                "ascii"
+            )
+        return response
 
     @_serialized
     def Diagnose(
