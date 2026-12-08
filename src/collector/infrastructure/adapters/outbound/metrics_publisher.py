@@ -14,6 +14,7 @@ import nats
 from nats.aio.client import Client
 
 from collector.application.telemetry import CollectorTelemetry
+from contracts.sample_batch import validate_subject_token
 
 _LOG = logging.getLogger(__name__)
 _SCHEMA_VERSION = 1
@@ -23,8 +24,8 @@ class CollectorMetricsPublisher:
     """Keep metrics publication failures isolated from acquisition and Outbox."""
 
     def __init__(
-        self, *, servers: list[str], collector_id: str, telemetry: CollectorTelemetry,
-        delivery_mode: str
+        self, *, servers: list[str], collector_id: str, site_id: str,
+        telemetry: CollectorTelemetry, delivery_mode: str
     ) -> None:
         if not servers or not collector_id:
             raise ValueError("metrics transport requires servers and collector identity")
@@ -32,7 +33,8 @@ class CollectorMetricsPublisher:
         if delivery_mode not in {"realtime", "reliable"}:
             raise ValueError("unknown Collector metrics delivery mode")
         self._delivery_mode = delivery_mode
-        self._collector_id = collector_id
+        self._collector_id = validate_subject_token(collector_id)
+        self._site_id = validate_subject_token(site_id)
         self._telemetry = telemetry
         self.boot_id = uuid.uuid4().hex
         self._pending: deque[tuple[float, bytes]] = deque()
@@ -41,7 +43,11 @@ class CollectorMetricsPublisher:
         self._changed = asyncio.Event()
         self._last_closed = 0
         self._connection: Client | None = None
-        self._subject = f"windhub.metrics.collector.{collector_id}"
+        self._subject = f"windhub.metrics.{self._site_id}.{self._collector_id}"
+
+    def update_site(self, site_id: str) -> None:
+        self._site_id = validate_subject_token(site_id)
+        self._subject = f"windhub.metrics.{self._site_id}.{self._collector_id}"
 
     @property
     def pending_count(self) -> int:
@@ -65,6 +71,7 @@ class CollectorMetricsPublisher:
         payload: dict[str, Any] = {
             "schema_version": _SCHEMA_VERSION,
             "collector_id": self._collector_id,
+            "site_id": self._site_id,
             "boot_id": self.boot_id,
             "delivery_mode": self._delivery_mode,
             "window_id": f"{self.boot_id}:{start}:{end}",
