@@ -62,6 +62,54 @@ Configuration 启动先从 seed 创建 SQLite（仅在第一次、持久 DB 不�
 业务模块从服务 DNS configuration:50051 获取当前完整 DTO。
 不要通过 CLI 重启、删除或升级 Configuration。
 
+四 A、全模块 hostname / IP / port 与启动依赖契约
+----------------------------------------------
+以下为部署拓扑及寻址契约，不是给现场分配未经批准的静态 IP。
+1. Configuration：唯一管理网络 DNS 名称 configuration；Bootstrap grpc.host
+   是监听地址（默认 0.0.0.0），不是客户端地址；默认 TCP 50051。
+   全体业务模块与 CLI 统一使用 CONFIGURATION_ENDPOINT=configuration:50051。
+   仅允许在部署时服务端与全部客户端统一修改端口，hostname 不变；
+   禁止硬编码 Configuration IP、从业务 SQLite View 自举地址，或利用
+   bind_host / 127.0.0.1 / 容器临时 IP 代替跨容器 DNS 名称。
+2. 业务容器的 Docker hostname / 管理网络逻辑地址：
+   collector-realtime、collector-reliable、sink、storage、commander、
+   energy-manager、gateway-g1、gateway-g2、data-generator。
+   每项均在 windhub 共享 Bridge 中 DNS 解析；实际 Bridge IP 动态分配，
+   不作为跨模块配置契约。SERVICE_ID 是 Configuration 服务实例 ID，
+   与 Docker hostname 不应混为同一个字段（默认值恰好相似也不例外）。
+3. 各业务管理 gRPC 监听：bind_host / port 由 Configuration 下发的
+   serv_* 类型化 Runtime DTO 提供；不能臆造统一业务端口，客户端
+   依据对应服务实例的正式地址发现。bind_host 可以为 0.0.0.0
+   或当前容器管理接口；这不是客户端目标 IP；跨容器禁用 localhost。
+   改动端口应同步调整正式 serv_* 记录、依赖方 DTO 和受控网络策略。
+4. 工业网关 G1/G2：除 windhub Bridge 之外，G1 使用 plant_control 上
+   G1_PLANT_IP，G2 使用 device_field 上 G2_DEVICE_IP；两地址由现场
+   网络规划确定。设备工业协议目标取 inst_device.ip:port，G1/G2
+   工业监听取正式 Gateway Task DTO 的 listen_host/listen_port，
+   不得把工业 macvlan IP、管理 Bridge DNS、容器 hostname 混用。
+5. NATS/JetStream：内部 DNS nats；正式 Broker 目标由 inst_broker
+   hostname/port 决定，典型 NATS 客户端 TCP 4222，不能以服务名
+   推断所有协议端口。Kafka 内部 DNS kafka，当前 Compose 广告
+   监听 kafka:9092（Controller 9093）；Redis 为 redis，TDengine
+   为 tdengine；它们的实际服务端口、认证及可用协议必须与各自
+   正式运行 DTO / 第三方部署配置核对，不能写死至业务入口。
+6. CLI 使用单独受管容器，Configuration 使用单独 Compose Project；
+   业务服务在 windhub-business Project 中启动。各 Project 共享
+   windhub 网络且只允许一个 configuration DNS 名称；管理 gRPC 不得
+   无授权映射到公网。非容器运行须有等效受控 DNS/hosts 解析。
+7. 所有业务进程必须先校验 SERVICE_ID、CONFIGURATION_ENDPOINT，
+   再以固定 DNS 向 GetServiceRuntimeConfig(service_type,service_id)
+   读取同一事务的完整 DTO 和全局 config_hash；校验 Service/Farm/
+   Task/设备/引用关系后才装配业务资源与报告真实 READY。通信/DNS
+   暂时不可用须有界超时及退避重试，不以本地旧配置冒充有效配置；
+   确定性非法 DTO 拒绝 READY。运行中 Configuration 失联继续使用
+   最后成功生效的内存配置；只有显式 Reload 或重启获取新配置。
+   更新源表不会自动推送配置，Reload 失败必须保留旧 Hash。
+8. 每次部署核对：hostname 唯一性、DNS 解析、服务监听与发布地址、
+   DTO 内端口、G1/G2 工业 IP、现场设备路由、配置失联和服务更换 IP
+   后的恢复重连。容器 Running 和 TCP 可达不等于业务 READY。
+   尚未完成的模块启动重试和重连整改不能因为写入本规范而视为通过。
+
 五、准备基础设施与业务配置
 -----------------------
 注意：发行版 SQLite seed 是禁用状态的安全初始化数据，不是可立即运行的
@@ -88,7 +136,7 @@ Service Type、运行 DTO、Bridge 管理监听地址及 Gateway Task 的工业 
 独立启动/配置 NATS+JetStream、Kafka、Redis、TDengine 与现场 DCEMS。
 这些服务不由 wind-hub 自有镜像替代；必须校验 Stream 存储、
 subject、Kafka topic、授权、保留期、实际工业点表和许可。
-CLI 通过配置资源 CRUD 修改 Configuration 的 SQLite，要求 expected_revision。
+CLI 通过正式 Configuration Resource CRUD 修改 SQLite；不得使用已废止的\nexpected_revision/CAS 字段代替当前接口契约。
 配置更改不会自动发布到业务容器；业务需要显式 ReloadConfig。
 
 六、按需部署业务模块

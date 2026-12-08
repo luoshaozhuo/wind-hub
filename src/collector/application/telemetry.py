@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import time
 import uuid
 from collections import deque
@@ -73,8 +74,13 @@ class CollectorTelemetry:
             for value in windows_seconds
         ):
             raise ValueError("invalid Collector metric windows")
-        if not 0 < publish_interval_s <= max_staleness_s:
-            raise ValueError("Collector metric publication interval must fit its TTL")
+        if not all(
+            isinstance(value, (int, float))
+            and math.isfinite(value)
+            and value > 0
+            for value in (publish_interval_s, max_staleness_s)
+        ):
+            raise ValueError("Collector metric publication timing must be finite and positive")
 
     def reconfigure(
         self,

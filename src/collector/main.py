@@ -111,14 +111,15 @@ async def serve(bootstrap: RuntimeBootstrap | None = None) -> None:
     while True:
         try:
             initial = await get_runtime_config(bootstrap, config_pb.SERVICE_COLLECTOR)
-            plan = collector_plan(initial.config)
             break
-        except (grpc.RpcError, OSError, ValueError) as exc:
+        except (grpc.RpcError, OSError, TimeoutError) as exc:
             # No stale/local configuration fallback. Readiness is impossible
             # until the authoritative Configuration RPC returns a valid DTO.
             _LOG.warning("Collector is waiting for Configuration: %s", exc)
             await asyncio.sleep(delay)
             delay = min(10.0, delay * 2)
+    # Invalid Configuration DTO is a deterministic error, not a DNS outage.
+    plan = collector_plan(initial.config)
     config = initial.config.collector
     settings = _parameters(initial)
     configure_default_thread_pool(int(settings["max_workers"]))
@@ -267,7 +268,7 @@ async def serve(bootstrap: RuntimeBootstrap | None = None) -> None:
         await acquisition.start(plan, revision=initial.config_hash)
         started_acquisition = True
         if acquisition.errors:
-            raise RuntimeError(f"Collector startup could not apply plan: {acquisition.errors}")
+            _LOG.warning("Collector degraded devices: %s", acquisition.errors)
         await server.start()
         started_server = True
         _LOG.info("Collector %s listening at %s", bootstrap.service_id, endpoint)
