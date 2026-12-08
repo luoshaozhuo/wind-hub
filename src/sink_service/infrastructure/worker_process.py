@@ -171,6 +171,48 @@ class SinkDataWorker:
     def metrics(self) -> dict[str, dict[str, float | int | str]]:
         return self._metric_sampler.snapshot()
 
+    def diagnose(self, delivery_id: str) -> dict[str, Any]:
+        """Observe existing transport resources; never send test writes or ACK."""
+        details: dict[str, Any] = {}
+        if self._realtime is not None:
+            source_ok = self._realtime._ingress.connected
+            details["source_nats"] = {
+                "status": "PASS" if source_ok else "FAIL",
+                "detail": "NATS Core current connection state",
+            }
+            for item in self.plan.deliveries:
+                if item.mode != self.role or (
+                    delivery_id and item.delivery_id != delivery_id
+                ):
+                    continue
+                details[f"delivery.{item.delivery_id}"] = {
+                    "status": (
+                        "FAIL" if self.state(item.delivery_id) in ("FAILED", "DEGRADED")
+                        else "NOT_RUN"
+                    ),
+                    "detail": f"observed scheduler state: {self.state(item.delivery_id)}",
+                }
+        else:
+            for item in self.plan.deliveries:
+                if item.mode != self.role or (
+                    delivery_id and item.delivery_id != delivery_id
+                ):
+                    continue
+                runtime = self._reliable.get(item.delivery_id)
+                if runtime is None:
+                    continue
+                connected = runtime._client is not None and runtime._client.is_connected
+                bound = runtime._subscription is not None
+                details[f"source_jetstream.{item.delivery_id}"] = {
+                    "status": "PASS" if connected and bound else "FAIL",
+                    "detail": "JetStream session and Durable binding observed",
+                }
+                details[f"target.{item.delivery_id}"] = {
+                    "status": "NOT_RUN",
+                    "detail": "Kafka Broker acknowledgment requires actual business I/O",
+                }
+        return details
+
     async def run_metrics(self) -> None:
         """Non-reentrant process-local measurement loop."""
         interval = self._metric_sampler.period_ms / 1000
@@ -249,6 +291,10 @@ async def _worker_loop(
                     raise RuntimeError("stale Sink IPC generation")
                 if command == "STATUS":
                     result = worker.status()
+                elif command == "DIAGNOSE":
+                    result = {
+                        "stages": worker.diagnose(str(request.get("delivery_id", "")))
+                    }
                 elif command == "METRICS":
                     ordered = sorted(worker.metrics().items())
                     offset = request.get("offset", 0)
