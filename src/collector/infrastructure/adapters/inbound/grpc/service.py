@@ -153,12 +153,39 @@ class CollectorCommonService(common_rpc.CommonServiceServicer):
         self, request: common.GetMetricsRequest, context: grpc.aio.ServicerContext[Any, Any]
     ) -> common.GetMetricsResponse:  # noqa: N802
         try:
+            scope = request.scope
+            if scope not in ("", "service") and not (
+                scope.startswith("device:") or scope.startswith("task:")
+            ):
+                raise ValueError("unsupported metric scope")
+            if scope.startswith("device:") and not any(
+                str(worker.plan.device.device_id) == scope.removeprefix("device:")
+                for worker in self._acquisition.workers.values()
+            ):
+                raise ValueError("unknown metric device scope")
+            if scope.startswith("task:") and not any(
+                task.id == scope.removeprefix("task:")
+                for task in self._manager.current.source.config.collector.tasks
+            ):
+                raise ValueError("unknown metric Task scope")
             if request.window_ms:
                 if request.window_ms % 1000 != 0:
                     raise ValueError("metrics window must be whole seconds")
                 values = self._telemetry.window_metrics(request.window_ms // 1000)
             else:
                 values = self._telemetry.metrics()
+            if scope.startswith("device:"):
+                device = scope.removeprefix("device:")
+                values = {
+                    key: value for key, value in values.items()
+                    if key.startswith(f"collector.device.{device}.")
+                }
+            elif scope.startswith("task:"):
+                task_id = scope.removeprefix("task:")
+                values = {
+                    key: value for key, value in values.items()
+                    if key.startswith(f"collector.task.{task_id}.")
+                }
         except ValueError as exc:
             await context.abort(grpc.StatusCode.INVALID_ARGUMENT, str(exc))
             raise AssertionError("unreachable") from exc
@@ -484,7 +511,9 @@ class CollectorRpcService(collector_rpc.CollectorServiceServicer):
             items.append(
                 collector_pb.Task(
                     task_id=task.id,
-                    desired_state="START" if task.effective_enabled else "STOP",
+                    desired_state=(
+                        workers[0].desired_state if workers else "STOP"
+                    ),
                     actual_state=next(iter(states))
                     if len(states) == 1
                     else ("PARTIAL" if states else "STOPPED"),
@@ -512,7 +541,7 @@ class CollectorRpcService(collector_rpc.CollectorServiceServicer):
         return collector_pb.GetTaskResponse(
             task=collector_pb.Task(
                 task_id=task.id,
-                desired_state="START" if task.effective_enabled else "STOP",
+                desired_state=(workers[0].desired_state if workers else "STOP"),
                 actual_state=actual,
                 revision=self._acquisition.task_revision(task.id),
             )
