@@ -186,10 +186,13 @@ class WideIngestionService:
                         raise TDengineSchemaConflictError(
                             "device type changed within one immutable wide batch"
                         )
-                    latest_by_device_time[(entry.row.device_id, entry.row.sample_time_us)] = (
-                        position,
-                        entry.row,
-                    )
+                    row_key = (entry.row.device_id, entry.row.sample_time_us)
+                    prior_row = latest_by_device_time.get(row_key)
+                    if prior_row is not None and prior_row[1] != entry.row:
+                        raise TDengineSchemaConflictError(
+                            "same device/time contains conflicting immutable Kafka record content"
+                        )
+                    latest_by_device_time[row_key] = (position, entry.row)
                 for identity in devices.values():
                     await self._storage.ensure_wide_table(
                         first.schema,
