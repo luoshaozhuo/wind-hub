@@ -142,6 +142,10 @@ class WideIngestionService:
             schema = await self._resolver.resolve_wide_schema(
                 identity, type_mapping=self._mapping, max_row_bytes=self._max_row_bytes
             )
+        if parsed.point_table_id != schema.point_table_id:
+            raise ValueError("Kafka point_table_id differs from immutable schema")
+        if parsed.device_type != self._resolver.wide_device_type(identity):
+            raise ValueError("Kafka device_type differs from pinned Device identity")
         row = WideRecord.from_parsed(
             parsed,
             physical_points=schema.point_ids,
