@@ -13,6 +13,7 @@ from typing import Any
 from contracts import configuration_pb2 as configuration
 from core.configuration.semantic_archive import SemanticBindingArchive
 from core.infrastructure.runtime_config import CurrentRuntimeConfig
+from sink_service.application.metrics_snapshot import DeliveryMetricSampler
 from sink_service.infrastructure.realtime_runtime import CurrentSinkRealtime
 from sink_service.infrastructure.reliable_runtime import CurrentReliableDeliveryRuntime
 from sink_service.infrastructure.runtime_config import RuntimeSinkPlan, sink_plan
@@ -53,6 +54,9 @@ class SinkDataWorker:
         self._realtime: CurrentSinkRealtime | None = None
         self._reliable: dict[str, CurrentReliableDeliveryRuntime] = {}
         self._started = False
+        self._metric_sampler = DeliveryMetricSampler(
+            window_ms=int(self.plan.service_settings["metrics_window_ms"])
+        )
         if role == "realtime":
             self._realtime = CurrentSinkRealtime(source)
             return
@@ -157,14 +161,24 @@ class SinkDataWorker:
         }
         return {"generation": self.plan.config_hash, "deliveries": items}
 
-    def metrics(self) -> dict[str, float]:
-        if self._realtime is not None:
-            return self._realtime._ingress.counters()
-        result: dict[str, float] = {}
-        for delivery_id, runtime in self._reliable.items():
-            for name in _RELIABLE_COUNTERS:
-                result[f"delivery.{delivery_id}.{name}"] = float(getattr(runtime, name))
-        return result
+    def metrics(self) -> dict[str, dict[str, float | int | str]]:
+        return self._metric_sampler.snapshot()
+
+    async def run_metrics(self) -> None:
+        """Non-reentrant process-local measurement loop."""
+        interval = self._metric_sampler.period_ms / 1000
+        while self._started:
+            await asyncio.sleep(interval)
+            try:
+                engines = (
+                    self._realtime._engines if self._realtime is not None
+                    else self._reliable
+                )
+                self._metric_sampler.capture(
+                    engines, reliable=self.role == "reliable"
+                )
+            except (OSError, TypeError, ValueError, RuntimeError) as exc:
+                _LOG.warning("Sink %s metrics snapshot unavailable: %s", self.role, exc)
 
     async def set_delivery(self, delivery_id: str, *, start: bool) -> str:
         task = next(
@@ -209,6 +223,9 @@ async def _worker_loop(
     worker = SinkDataWorker(source, role)
     try:
         await worker.start()
+        metric_task = asyncio.create_task(
+            worker.run_metrics(), name=f"sink-metrics:{role}"
+        )
         _send(connection, {"type": "READY", "role": role, **worker.status()})
         while True:
             try:
@@ -225,7 +242,16 @@ async def _worker_loop(
                 if command == "STATUS":
                     result = worker.status()
                 elif command == "METRICS":
-                    result = {"metrics": worker.metrics()}
+                    ordered = sorted(worker.metrics().items())
+                    offset = request.get("offset", 0)
+                    if not isinstance(offset, int) or not 0 <= offset <= len(ordered):
+                        raise ValueError("invalid Sink metric IPC cursor")
+                    page = ordered[offset : offset + 32]
+                    result = {
+                        "metrics": dict(page),
+                        "next_offset": offset + len(page)
+                        if offset + len(page) < len(ordered) else 0,
+                    }
                 elif command in ("START", "STOP"):
                     delivery_id = str(request.get("delivery_id", ""))
                     state = await worker.set_delivery(
@@ -248,6 +274,9 @@ async def _worker_loop(
                     "error": str(exc)[:1024], "error_type": type(exc).__name__,
                 })
     finally:
+        if "metric_task" in locals():
+            metric_task.cancel()
+            await asyncio.gather(metric_task, return_exceptions=True)
         if worker._started:
             await worker.stop()
 
