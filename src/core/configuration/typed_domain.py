@@ -171,7 +171,8 @@ def build_runtime_domain(
         for unit in unit_index.values()
         if unit.is_base_transform
     }
-    catalog = UnitCatalog.build(quantities=base_units, units=unit_index.values())
+    # RuntimePoint transports referenced units only; absent base units are not synthesized.
+    catalog = UnitCatalog(units=unit_index, base_units=base_units)
     return SharedDomainSnapshot(
         site=Site(
             site_id=farm_id,
