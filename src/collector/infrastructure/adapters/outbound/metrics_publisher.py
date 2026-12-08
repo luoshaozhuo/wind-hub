@@ -37,7 +37,7 @@ class CollectorMetricsPublisher:
         self._site_id = validate_subject_token(site_id)
         self._telemetry = telemetry
         self.boot_id = uuid.uuid4().hex
-        self._pending: deque[tuple[float, bytes]] = deque()
+        self._pending: deque[tuple[float, str, bytes]] = deque()
         self._task: asyncio.Task[None] | None = None
         self._closed = asyncio.Event()
         self._changed = asyncio.Event()
@@ -88,7 +88,7 @@ class CollectorMetricsPublisher:
         while len(self._pending) >= capacity:
             self._pending.popleft()
             self._telemetry.increment("collector.metrics.pending_dropped")
-        self._pending.append((time.monotonic(), encoded))
+        self._pending.append((time.monotonic(), self._subject, encoded))
 
     def _collect(self) -> None:
         if not self._telemetry.enabled:
@@ -132,8 +132,8 @@ class CollectorMetricsPublisher:
                 timeout=3,
             )
         if self._pending and self._connection is not None:
-            _, payload = self._pending[0]
-            await asyncio.wait_for(self._connection.publish(self._subject, payload), timeout=2)
+            _, subject, payload = self._pending[0]
+            await asyncio.wait_for(self._connection.publish(subject, payload), timeout=2)
             await asyncio.wait_for(self._connection.flush(timeout=2), timeout=3)
             self._pending.popleft()
 
