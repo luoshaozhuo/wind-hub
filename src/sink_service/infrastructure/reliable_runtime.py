@@ -18,11 +18,11 @@ from datetime import UTC, datetime
 from typing import Any, cast
 
 import nats
+from google.protobuf.message import DecodeError
 from nats.aio.client import Client
 from nats.errors import TimeoutError as NatsTimeoutError
 from nats.js.api import AckPolicy, ConsumerConfig
 from nats.js.errors import NotFoundError
-from google.protobuf.message import DecodeError
 
 from contracts import configuration_pb2 as pb
 from contracts.sample_batch import SampleBatch, SampleItem
