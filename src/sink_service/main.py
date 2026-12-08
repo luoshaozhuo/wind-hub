@@ -85,7 +85,18 @@ async def serve() -> None:
         return candidate
 
     async def activate(candidate: CurrentRuntimeConfig) -> None:
-        await runtime.apply_configuration(candidate)
+        # After the first destructive handoff to child resources, a cancelled
+        # gRPC request must not strand the new process ownership while
+        # RuntimeReloadManager still advertises the previous global Hash.
+        transition = asyncio.create_task(runtime.apply_configuration(candidate))
+        try:
+            await asyncio.shield(transition)
+        except asyncio.CancelledError:
+            # Commit or roll back exactly once even when the caller disconnects.
+            current = asyncio.current_task()
+            if current is not None:
+                current.uncancel()
+            await transition
 
     async def discard(_candidate: Any) -> None:
         return None
