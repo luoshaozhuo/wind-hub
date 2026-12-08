@@ -10,18 +10,13 @@ from sink_service.application.output_quota import OutputQuota
 from sink_service.infrastructure.runtime_config import RuntimeSinkPlan
 
 
-def worker_output_quota(
-    plan: RuntimeSinkPlan, targets: Any, role: str
-) -> OutputQuota:
+def worker_output_quota(plan: RuntimeSinkPlan, targets: Any, role: str) -> OutputQuota:
     """One independent quota domain for each data-plane OS process.
 
     Missing explicit concurrency declarations are conservatively one.
     Equal physical endpoints share the smallest declared safe capacity.
     """
-    active = {
-        item.sink_id for item in plan.deliveries
-        if item.enabled and item.mode == role
-    }
+    active = {item.sink_id for item in plan.deliveries if item.enabled and item.mode == role}
     targets_by_id = {target.id: target for target in targets}
     if not active.issubset(targets_by_id):
         raise ValueError("missing Sink quota target")
@@ -33,10 +28,7 @@ def worker_output_quota(
     endpoints: dict[str, str] = {}
     for sink_id in sorted(active):
         target = targets_by_id[sink_id]
-        ext = {
-            field.column: decode_scalar(field.value)
-            for field in target.target_parameters
-        }
+        ext = {field.column: decode_scalar(field.value) for field in target.target_parameters}
         safe = ext.get("max_safe_inflight", 1)
         supports = ext.get("supports_concurrent_write", 0)
         if type(safe) is not int or not 1 <= safe <= 1024:

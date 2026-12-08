@@ -14,8 +14,11 @@ class SharedKafkaOutput:
     """Process-local target lease; never close while another Delivery uses it."""
 
     def __init__(
-        self, writer: KafkaOutput, *,
-        quota: OutputQuota | None = None, sink_id: str = "",
+        self,
+        writer: KafkaOutput,
+        *,
+        quota: OutputQuota | None = None,
+        sink_id: str = "",
     ) -> None:
         self._writer = writer
         self._quota = quota
@@ -47,9 +50,7 @@ class SharedKafkaOutput:
             raise RuntimeError("Kafka producer is not acquired")
         if self._quota is None:
             return await self._writer.write_batch(samples)
-        return await self._quota.run(
-            self._sink_id, lambda: self._writer.write_batch(samples)
-        )
+        return await self._quota.run(self._sink_id, lambda: self._writer.write_batch(samples))
 
     async def write_encoded_batch(
         self, payloads: tuple[bytes, ...], *, key: bytes, stripe: int
@@ -57,14 +58,10 @@ class SharedKafkaOutput:
         if self._references <= 0:
             raise RuntimeError("Kafka producer is not acquired")
         if self._quota is None:
-            return await self._writer.write_encoded_batch(
-                payloads, key=key, stripe=stripe
-            )
+            return await self._writer.write_encoded_batch(payloads, key=key, stripe=stripe)
         return await self._quota.run(
             self._sink_id,
-            lambda: self._writer.write_encoded_batch(
-                payloads, key=key, stripe=stripe
-            ),
+            lambda: self._writer.write_encoded_batch(payloads, key=key, stripe=stripe),
         )
 
 

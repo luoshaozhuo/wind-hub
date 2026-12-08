@@ -23,9 +23,7 @@ def _json_timestamp(value: datetime) -> str:
 
 
 def _encode(value: object) -> bytes:
-    return json.dumps(
-        value, ensure_ascii=False, separators=(",", ":"), allow_nan=False
-    ).encode("utf-8")
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode()
 
 
 def encode_kafka_wide_key(wind_farm_id: str, device_id: str) -> bytes:
@@ -35,10 +33,10 @@ def encode_kafka_wide_key(wind_farm_id: str, device_id: str) -> bytes:
             not isinstance(identity, str)
             or not identity
             or ":" in identity
-            or len(identity.encode("utf-8")) > 256
+            or len(identity.encode()) > 256
         ):
             raise ValueError("invalid Kafka source device identity")
-    return f"{wind_farm_id}:{device_id}".encode("utf-8")
+    return f"{wind_farm_id}:{device_id}".encode()
 
 
 def _typed_value(value: object) -> tuple[str | None, object]:
@@ -89,15 +87,13 @@ def encode_kafka_wide(
     if any(item.sample_time != batch.sample_time for item in items):
         raise ValueError("Kafka source samples have inconsistent timestamps")
     if data_level == "business":
-        if business_values is None or set(business_values) != {
-            item.sample_id for item in items
-        }:
+        if business_values is None or set(business_values) != {item.sample_id for item in items}:
             raise ValueError("BUSINESS requires complete historical projection")
     elif business_values is not None:
         raise ValueError("RAW/PROTOCOL cannot include business projections")
 
     points: list[dict[str, object]] = []
-    for point_id in sorted(physical_points, key=lambda name: name.encode("utf-8")):
+    for point_id in sorted(physical_points, key=lambda name: name.encode()):
         sample = by_point[point_id]
         if sample.quality not in _QUALITY:
             raise ValueError("unsupported Kafka quality")
@@ -109,9 +105,7 @@ def encode_kafka_wide(
             if not missing:
                 value = sample.raw_payload_hex
                 if value is not None and (
-                    len(value) % 2
-                    or not value
-                    or any(c not in "0123456789abcdef" for c in value)
+                    len(value) % 2 or not value or any(c not in "0123456789abcdef" for c in value)
                 ):
                     raise ValueError("RAW requires canonical original bytes")
                 if sample.quality == "good" and value is None:
@@ -133,34 +127,43 @@ def encode_kafka_wide(
             if value is not None:
                 raise ValueError("not_collected must have NULL data")
             value_type = None
-        points.append({
-            "point_id": point_id,
-            "sample_id": None if missing else sample.sample_id,
-            "business_point_id": business_point_id,
-            "unit": unit,
-            "quality": sample.quality,
-            "value_type": value_type,
-            "value": value,
-        })
+        points.append(
+            {
+                "point_id": point_id,
+                "sample_id": None if missing else sample.sample_id,
+                "business_point_id": business_point_id,
+                "unit": unit,
+                "quality": sample.quality,
+                "value_type": value_type,
+                "value": value,
+            }
+        )
 
     identity = [
-        3, batch.batch_id, data_level, batch.wind_farm_id, batch.device_id,
-        device_config_id, batch.point_table_id,
+        3,
+        batch.batch_id,
+        data_level,
+        batch.wind_farm_id,
+        batch.device_id,
+        device_config_id,
+        batch.point_table_id,
     ]
     record_id = "rec_" + hashlib.sha256(_encode(identity)).hexdigest()
-    return _encode({
-        "schema_version": 3,
-        "record_id": record_id,
-        "batch_id": batch.batch_id,
-        "wind_farm_id": batch.wind_farm_id,
-        "collector_id": batch.collector_id,
-        "task_id": batch.task_id,
-        "device_id": batch.device_id,
-        "device_type": batch.device_type,
-        "device_config_id": device_config_id,
-        "point_table_id": batch.point_table_id,
-        "data_level": data_level,
-        "sample_time": _json_timestamp(batch.sample_time),
-        "publish_time": _json_timestamp(batch.publish_time),
-        "points": points,
-    })
+    return _encode(
+        {
+            "schema_version": 3,
+            "record_id": record_id,
+            "batch_id": batch.batch_id,
+            "wind_farm_id": batch.wind_farm_id,
+            "collector_id": batch.collector_id,
+            "task_id": batch.task_id,
+            "device_id": batch.device_id,
+            "device_type": batch.device_type,
+            "device_config_id": device_config_id,
+            "point_table_id": batch.point_table_id,
+            "data_level": data_level,
+            "sample_time": _json_timestamp(batch.sample_time),
+            "publish_time": _json_timestamp(batch.publish_time),
+            "points": points,
+        }
+    )

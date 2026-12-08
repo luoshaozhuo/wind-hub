@@ -10,7 +10,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import Any
+from typing import Any, cast
 
 from storage_service.domain.quality_bitmap import pack_quality_bitmap
 
@@ -22,16 +22,35 @@ class WideDataLevel(StrEnum):
 
 
 _QUALITY_BITS = {"not_collected": 0, "good": 1, "bad": 2, "uncertain": 3}
-_TOP_FIELDS = frozenset({
-    "schema_version", "record_id", "batch_id", "wind_farm_id",
-    "collector_id", "task_id", "device_id", "device_type",
-    "device_config_id", "point_table_id", "data_level", "sample_time",
-    "publish_time", "points",
-})
-_POINT_FIELDS = frozenset({
-    "point_id", "sample_id", "business_point_id", "unit",
-    "quality", "value_type", "value",
-})
+_TOP_FIELDS = frozenset(
+    {
+        "schema_version",
+        "record_id",
+        "batch_id",
+        "wind_farm_id",
+        "collector_id",
+        "task_id",
+        "device_id",
+        "device_type",
+        "device_config_id",
+        "point_table_id",
+        "data_level",
+        "sample_time",
+        "publish_time",
+        "points",
+    }
+)
+_POINT_FIELDS = frozenset(
+    {
+        "point_id",
+        "sample_id",
+        "business_point_id",
+        "unit",
+        "quality",
+        "value_type",
+        "value",
+    }
+)
 
 
 def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -69,17 +88,17 @@ def _decode_value(value_type: object, value: object) -> int | float | bool | str
         if not isinstance(value, str) or not re.fullmatch(r"-?(?:0|[1-9]\d*)", value):
             raise ValueError("Kafka integer requires canonical decimal string")
         decoded = int(value)
-        lower, upper = (
-            (-(2**63), 2**63 - 1)
-            if value_type == "i64" else (0, 2**64 - 1)
-        )
+        lower, upper = (-(2**63), 2**63 - 1) if value_type == "i64" else (0, 2**64 - 1)
         if not lower <= decoded <= upper:
             raise ValueError("Kafka integer exceeds its declared 64-bit type")
         return decoded
     if value_type == "f64":
-        if type(value) not in (float, int) or not math.isfinite(float(value)):
+        if type(value) not in (float, int):
             raise ValueError("Kafka f64 must be finite JSON number")
-        return float(value)
+        number = float(cast("float | int", value))
+        if not math.isfinite(number):
+            raise ValueError("Kafka f64 must be finite JSON number")
+        return number
     if value_type == "bool":
         if type(value) is not bool:
             raise ValueError("Kafka bool must be JSON boolean")
@@ -138,20 +157,27 @@ def parse_wide_envelope(raw: bytes) -> ParsedWideEnvelope:
         value = data[field]
         if not isinstance(value, str) or not value:
             raise ValueError(f"missing Kafka identity {field}")
-    if any(":" in data[field] or len(data[field].encode("utf-8")) > 256
-           for field in ("wind_farm_id", "device_id")):
+    if any(
+        ":" in data[field] or len(data[field].encode("utf-8")) > 256
+        for field in ("wind_farm_id", "device_id")
+    ):
         raise ValueError("Kafka device routing identity invalid")
     try:
         level = WideDataLevel(data["data_level"])
     except ValueError as exc:
         raise ValueError("unsupported device-wide data level") from exc
     identity_parts = [
-        3, data["batch_id"], data["data_level"], data["wind_farm_id"],
-        data["device_id"], data["device_config_id"], data["point_table_id"],
+        3,
+        data["batch_id"],
+        data["data_level"],
+        data["wind_farm_id"],
+        data["device_id"],
+        data["device_config_id"],
+        data["point_table_id"],
     ]
-    canonical = json.dumps(
-        identity_parts, ensure_ascii=False, separators=(",", ":")
-    ).encode("utf-8")
+    canonical = json.dumps(identity_parts, ensure_ascii=False, separators=(",", ":")).encode(
+        "utf-8"
+    )
     expected_id = "rec_" + hashlib.sha256(canonical).hexdigest()
     if data["record_id"] != expected_id:
         raise ValueError("Kafka record_id does not match immutable source identity")
@@ -197,11 +223,16 @@ def parse_wide_envelope(raw: bytes) -> ParsedWideEnvelope:
         raise ValueError("Kafka points must be ordered by UTF-8 point_id")
     return ParsedWideEnvelope(
         WideIdentity(
-            data["wind_farm_id"], data["device_config_id"],
-            data["device_id"], level,
+            data["wind_farm_id"],
+            data["device_config_id"],
+            data["device_id"],
+            level,
         ),
-        sampled_us, by_point, expected_id,
-        data["point_table_id"], data["device_type"],
+        sampled_us,
+        by_point,
+        expected_id,
+        data["point_table_id"],
+        data["device_type"],
     )
 
 
@@ -226,7 +257,8 @@ class WideRecord:
     ) -> WideRecord:
         ordered = tuple(physical_points)
         if (
-            not ordered or len(set(ordered)) != len(ordered)
+            not ordered
+            or len(set(ordered)) != len(ordered)
             or any(not isinstance(point, str) or not point for point in ordered)
         ):
             raise ValueError("physical schema requires unique nonempty point IDs")

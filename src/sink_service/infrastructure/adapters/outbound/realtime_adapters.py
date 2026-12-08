@@ -606,13 +606,14 @@ class KafkaOutput:
                 except Exception as exc:
                     members[0][0].failed_attempts += 1
                     deterministic_size = type(exc).__name__ in (
-                        "RecordTooLargeError", "MessageSizeTooLargeError"
+                        "RecordTooLargeError",
+                        "MessageSizeTooLargeError",
                     )
                     for request, begin, end in members:
                         request.failures.append(
                             "PERMANENT_KAFKA_RECORD_TOO_LARGE"
-                            if deterministic_size else
-                            f"Kafka batch [{begin}, {end}) not confirmed: {exc}"
+                            if deterministic_size
+                            else f"Kafka batch [{begin}, {end}) not confirmed: {exc}"
                         )
                 else:
                     members[0][0].successful_attempts += 1

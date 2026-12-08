@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable, Mapping
-from typing import TypeVar
+from collections.abc import Callable, Coroutine, Mapping
+from typing import Any, TypeVar
 
 T = TypeVar("T")
 
@@ -47,17 +47,13 @@ class OutputQuota:
             limits[endpoint] = min(limits.get(endpoint, 1024), self._sink_limits[sink_id])
         return limits
 
-    async def update(
-        self, *, global_capacity: int, sink_capacities: Mapping[str, int]
-    ) -> None:
+    async def update(self, *, global_capacity: int, sink_capacities: Mapping[str, int]) -> None:
         """New admission sees shrunk limits; old native Tasks retain permits."""
         if set(sink_capacities) != set(self._endpoints):
             raise ValueError("cannot silently alter physical endpoint ownership")
         async with self._condition:
             self._global_limit = self._valid(global_capacity)
-            self._sink_limits = {
-                key: self._valid(value) for key, value in sink_capacities.items()
-            }
+            self._sink_limits = {key: self._valid(value) for key, value in sink_capacities.items()}
             self._physical_limits = self._minimum_endpoints()
             self._condition.notify_all()
 
@@ -85,12 +81,10 @@ class OutputQuota:
             self._physical_active[endpoint] -= 1
             self._condition.notify_all()
 
-    async def run(
-        self, sink_id: str, operation: Callable[[], Awaitable[T]]
-    ) -> T:
+    async def run(self, sink_id: str, operation: Callable[[], Coroutine[Any, Any, T]]) -> T:
         await self._acquire(sink_id)
         try:
-            native = asyncio.create_task(operation())
+            native: asyncio.Task[T] = asyncio.create_task(operation())
         except BaseException:
             await self._release(sink_id)
             raise

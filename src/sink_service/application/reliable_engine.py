@@ -301,8 +301,7 @@ class ReliableDeliveryEngine:
                 and not outcome.settled
                 and outcome.error
                 and all(
-                    part == "PERMANENT_KAFKA_RECORD_TOO_LARGE"
-                    for part in outcome.error.split("; ")
+                    part == "PERMANENT_KAFKA_RECORD_TOO_LARGE" for part in outcome.error.split("; ")
                 )
             ):
                 # Only deterministic local Builder/broker size rejection

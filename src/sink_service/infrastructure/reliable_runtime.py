@@ -86,9 +86,7 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
         self._config_hash = source.config_hash
         settings = source.service_settings
         self._reliable = {
-            "max_record_bytes": min(
-                int(settings["max_batch_bytes"]), 131072
-            ),
+            "max_record_bytes": min(int(settings["max_batch_bytes"]), 131072),
             "ack_wait_seconds": int(settings["ack_wait_seconds"]),
             "retry_base_ms": int(
                 delivery.options.get("retry_base_ms") or settings["retry_base_ms"]
@@ -130,11 +128,7 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
         # Configuration ScalarFields can encode BOOLEAN as bool or 0/1 int.
         # Both representations must fail closed for false and malformed values.
         idempotence = ext.get("enable_idempotence")
-        if (
-            ext.get("acks") != "all"
-            or type(idempotence) not in (bool, int)
-            or idempotence != 1
-        ):
+        if ext.get("acks") != "all" or type(idempotence) not in (bool, int) or idempotence != 1:
             raise ValueError("Reliable Kafka requires acks=all and enable_idempotence=1")
         if ext.get("business_duplicate_policy") == "require_dedup":
             raise ValueError("Kafka cross-restart exactly-once identity is not proven")
@@ -395,7 +389,10 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
         # the Collector's source NATS batch. Detect a permanently impossible
         # atomic record BEFORE any Broker submission. The application engine
         # transfers the complete original message to durable DLQ on ValueError.
-        if len(payload) + len(batch.wind_farm_id.encode()) + len(batch.device_id.encode()) + 65 > self._reliable["max_record_bytes"]:
+        if (
+            len(payload) + len(batch.wind_farm_id.encode()) + len(batch.device_id.encode()) + 65
+            > self._reliable["max_record_bytes"]
+        ):
             raise ValueError("permanent Kafka device Record exceeds physical Builder capacity")
         return (payload,)
 

@@ -47,8 +47,12 @@ class _SerializedTarget:
     """限制单目标写入挂起时间；UNKNOWN 原生 I/O 结算前不得发出后续写入。"""
 
     def __init__(
-        self, writer: RedisOutput | GatewayOutput | ModbusOutput, *,
-        timeout_ms: int, quota: OutputQuota | None = None, sink_id: str = ""
+        self,
+        writer: RedisOutput | GatewayOutput | ModbusOutput,
+        *,
+        timeout_ms: int,
+        quota: OutputQuota | None = None,
+        sink_id: str = "",
     ) -> None:
         if timeout_ms <= 0:
             raise ValueError("realtime target write timeout must be positive")
@@ -90,6 +94,7 @@ class _SerializedTarget:
                 # The previous UNKNOWN is not counted as a confirmed output.
                 with contextlib.suppress(Exception, asyncio.CancelledError):
                     pending.result()
+
             async def write() -> BatchOutcome:
                 if self._quota is None:
                     return await self._writer.write_batch(samples)

@@ -112,9 +112,7 @@ class SinkDataWorker:
             )
             shared = pooled.get(task.sink_id)
             if shared is None:
-                shared = SharedKafkaOutput(
-                    runtime._adapter, quota=quota, sink_id=task.sink_id
-                )
+                shared = SharedKafkaOutput(runtime._adapter, quota=quota, sink_id=task.sink_id)
                 pooled[task.sink_id] = shared
             runtime._adapter = shared.handle()
             self._reliable[task.delivery_id] = runtime
