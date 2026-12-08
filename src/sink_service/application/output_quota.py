@@ -34,6 +34,9 @@ class OutputQuota:
         self._global_active = 0
         self._sink_active = {key: 0 for key in self._sink_limits}
         self._physical_active = {key: 0 for key in self._physical_limits}
+        # A cancelled native operation has UNKNOWN external effects. Quarantine
+        # the whole endpoint, not merely the Sink ID that submitted it.
+        self._quarantined_endpoints: set[str] = set()
 
     @staticmethod
     def _valid(value: int) -> int:
@@ -64,7 +67,8 @@ class OutputQuota:
         async with self._condition:
             await self._condition.wait_for(
                 lambda: (
-                    self._global_active < self._global_limit
+                    endpoint not in self._quarantined_endpoints
+                    and self._global_active < self._global_limit
                     and self._sink_active[sink_id] < self._sink_limits[sink_id]
                     and self._physical_active[endpoint] < self._physical_limits[endpoint]
                 )
@@ -89,12 +93,20 @@ class OutputQuota:
             await self._release(sink_id)
             raise
 
-        def settle(_completed: asyncio.Task[T]) -> None:
-            # A caller's CancelledError is not a native negative ACK.
+        def settle(completed: asyncio.Task[T]) -> None:
+            # Task cancellation is not proof of a native broker outcome. Keep
+            # the permit charged and block every Sink ID sharing this endpoint.
+            if completed.cancelled():
+                self._quarantined_endpoints.add(self._endpoints[sink_id])
+                return
             asyncio.create_task(self._release(sink_id))
 
         native.add_done_callback(settle)
         return await asyncio.shield(native)
+
+    @property
+    def quarantined_endpoints(self) -> frozenset[str]:
+        return frozenset(self._quarantined_endpoints)
 
     @property
     def in_flight(self) -> int:
