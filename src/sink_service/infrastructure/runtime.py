@@ -344,32 +344,17 @@ class SinkRuntime:
                             )
                     continue
                 if not child.process.is_alive():
+                    self._mark_unsafe(role)
                     if child.error != "worker process terminated; data-plane ownership lost":
                         self.record("WORKER_EXITED", role, "ERROR")
                     child.error = "worker process terminated; data-plane ownership lost"
                     for state in child.status.values():
                         if isinstance(state, dict):
                             state["state"] = "FAILED"
-                    # A new owner is safe only after the OS has confirmed
-                    # the old PID exited; Kafka/JetStream/Gateway still perform
-                    # their own durable and lease re-acquisition checks.
-                    if time.monotonic() >= self._retry_after.get(role, 0):
-                        child.process.join(timeout=0)
-                        child.connection.close()
-                        child.process.close()
-                        self._children.pop(role)
-                        retries = self._retries.get(role, 0) + 1
-                        self._retries[role] = retries
-                        self._retry_after[role] = time.monotonic() + min(
-                            30.0, 0.5 * (2 ** min(retries, 6))
-                        )
-                        try:
-                            await self._launch(role)
-                            self._retries[role] = 0
-                            self.record("WORKER_RECOVERED", role)
-                        except (OSError, RuntimeError, TimeoutError, ValueError) as exc:
-                            self.record("WORKER_RECOVERY_FAILED", role, "ERROR")
-                            _LOG.warning("Sink %s recovery failed: %s", role, exc)
+                    # A dead process is not proof that its last remote
+                    # operation stopped. Retain the durable fence; an external
+                    # authenticated fencing procedure is required before
+                    # ownership can be transferred to a replacement writer.
                     continue
                 try:
                     if child.generation != self.plan.config_hash:
@@ -493,11 +478,15 @@ class SinkRuntime:
             child = children.get(role)
             if child is None:
                 continue
-            if child.process.is_alive():
-                await self._call(child, "SHUTDOWN", timeout=30.0)
+            if not child.process.is_alive():
+                self._mark_unsafe(role)
+                raise RestartRequiredError(f"Sink {role} exited without confirmed native release")
+            await self._call(child, "SHUTDOWN", timeout=30.0)
             await asyncio.to_thread(child.process.join, 5.0)
-            if child.process.is_alive():
+            if child.process.is_alive() or child.process.exitcode != 0:
+                self._mark_unsafe(role)
                 raise RestartRequiredError(f"Sink {role} has not safely released its native I/O")
+            self._release_fence(role)
             child.connection.close()
             child.process.close()
             children.pop(role)
@@ -534,6 +523,8 @@ class SinkRuntime:
         async with self._operations:
             if not self._started or self._closed:
                 raise RuntimeError("Sink supervisor cannot Reload while stopped")
+            if self._unsafe_roles or self._reload_quarantined:
+                raise RestartRequiredError("Sink native ownership is fenced UNKNOWN")
             old_source, old_plan = self.source, self.plan
             old_stops = set(self._stopped_tasks)
             if self._monitor is not None:
