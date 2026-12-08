@@ -463,8 +463,12 @@ class SinkRuntime:
                 self._monitor.cancel()
                 await asyncio.gather(self._monitor, return_exceptions=True)
                 self._monitor = None
-            # First settle the old I/O. On failure the remaining old worker
-            # retains its ownership and old configuration is authoritative.
+            # Quota shrink uses a fenced generation replacement, not live
+            # mutation of an active worker's admission counters. Every old
+            # operation keeps its physical permit until native I/O settles;
+            # the candidate with reduced limits cannot admit a write until
+            # both old worker processes have exited and the new generation
+            # has been committed. If drain fails, retain old ownership/Hash.
             try:
                 await self._drain_role_set(self._children)
             except Exception:
