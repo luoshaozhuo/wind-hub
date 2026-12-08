@@ -141,6 +141,7 @@ class PointTable:
             object.__setattr__(self, "parent_id", PointTableId(parent_id))
 
         points = dict(self.points)
+        business_ids: set[BusinessPointId] = set()
         for point_id, point in points.items():
             if not point_id:
                 raise ValueError("point table keys must not be empty")
@@ -150,6 +151,11 @@ class PointTable:
                 raise ValueError(
                     f"point table key '{point_id}' does not match " f"point_id '{point.point_id}'"
                 )
+            if point.business_point_id in business_ids:
+                raise ValueError(
+                    f"duplicate business_point_id '{point.business_point_id}' in PointTable"
+                )
+            business_ids.add(point.business_point_id)
 
         object.__setattr__(
             self,
@@ -166,11 +172,16 @@ class PointTable:
         """按本地点 ID 返回协议点。"""
         return self.points[point_id.strip()]
 
-    def points_for_business(
+    def point_for_business(
         self,
         business_point_id: BusinessPointId,
-    ) -> tuple[Point, ...]:
-        """返回映射到同一业务点的全部协议点。"""
-        return tuple(
-            point for point in self.points.values() if point.business_point_id == business_point_id
+    ) -> Point | None:
+        """按唯一业务点身份检索对应协议点，不存在时返回 None。"""
+        return next(
+            (
+                point
+                for point in self.points.values()
+                if point.business_point_id == business_point_id
+            ),
+            None,
         )
