@@ -219,11 +219,22 @@ Proto / SQLite Schema / 标准 Seed **零改动**。**未恢复旧 Kafka Wire �
 
 **本轮真实证据合计 26 passed**（真实 NATS、真实 Redis、真实 SQLite WAL+FULL 围栏）。
 
-### 9.2 测试迁移（137 项）—— **未完成**
+### 9.2 测试迁移（137 项）—— **已完成**
 
-上一轮已启动、本轮继续。失败分解：91 TypeError（`encode_kafka_wide` 新增必填 `point_types`）、43 ValueError（旧夹具被拒）、15 `IngestionBlockedError`、15 AssertionError、10 错误文案不符、8 Cancelled/Timeout。**迁移代理仍在执行**，完成后补最终计数。已确认两处语义必须按设计改写（不得一律拒绝覆盖）：
-- `test_wide_wire_has_only_seven_authoritative_envelope_fields` → 应断言 14 成员信封；
-- `test_duplicate_timestamp_last_kafka_offset_wins` → 必须**区分**「同 record_id 异内容冲突」与「不同 record_id 同键 Offset 覆盖」，后者是设计允许行为。
+迁移前 `tests/storage_service` + `tests/sink_service/kafka`：**149 failed / 241 passed / 80 skipped**。
+迁移后：**400 passed / 0 failed / 80 skipped**（80 skip 为既有 hardware/netem 门控，未新增任何 skip/xfail）。
+
+改动面：**16 个测试文件，+946/−209**，新增 `tests/support/kafka_wire_v3.py` —— **从设计文本独立实现**的 v3 记录构造器（`rec_`+SHA-256、类型化取值、7 成员点、14 成员信封），**不复用生产编码器**，避免「两侧合谋漂移」。
+
+**两处语义按设计改写（非格式迁移）**：
+1. **BUSINESS 身份** —— `point_id` 保持源物理 ID，业务身份进 `business_point_id`/`unit`。
+2. **重复处理按设计一分为三**（`test_wide_ingestion.py`）：
+   - `test_identical_duplicate_record_replays_idempotently` —— 相同内容幂等重放；
+   - `test_conflicting_duplicate_record_id_blocks_without_commit` —— **同 record_id 异内容 → 阻断 Partition，不提交 offset**；
+   - `test_different_record_id_same_row_key_last_kafka_offset_wins` —— **不同 record_id 同物理键 → 后 Offset 覆盖**（设计允许，未被改成拒绝）。
+   真实 TDengine 侧 `test_same_device_timestamp_last_kafka_offset_overwrites_complete_row` 保留覆盖语义（distinct `batch_id` → distinct `record_id`）。
+
+**迁移后剩余失败：0。未发现生产缺口。**
 
 ### 9.3 NOT_RUN（不冒充 PASS）
 
@@ -264,7 +275,7 @@ SINK_COMMON_RPC = PASS
 
 SINK_DESIGN_COMPLIANCE = FAIL
 STATIC_CHECK = PASS
-MODULE_TEST = FAIL
+MODULE_TEST = PASS
 REAL_INTEGRATION = PASS
 
 FROZEN_DESIGN_UNCHANGED = YES
