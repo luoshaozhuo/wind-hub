@@ -16,6 +16,7 @@ from contracts import configuration_pb2 as configuration
 from core.configuration.semantic_archive import SemanticBindingArchive
 from core.infrastructure.runtime_config import CurrentRuntimeConfig
 from sink_service.application.metrics_snapshot import DeliveryMetricSampler
+from sink_service.application.output_quota import OutputQuota
 from sink_service.infrastructure.adapters.outbound.kafka_pool import SharedKafkaOutput
 from sink_service.infrastructure.quota_config import worker_output_quota
 from sink_service.infrastructure.realtime_runtime import CurrentSinkRealtime
@@ -58,7 +59,7 @@ class SinkDataWorker:
         self._stopped: set[str] = set(initially_stopped)
         self._realtime: CurrentSinkRealtime | None = None
         self._reliable: dict[str, CurrentReliableDeliveryRuntime] = {}
-        self._reliable_quota = None
+        self._reliable_quota: OutputQuota | None = None
         self._started = False
         self._metric_sampler = DeliveryMetricSampler(
             window_ms=int(self.plan.service_settings["metrics_window_ms"])
