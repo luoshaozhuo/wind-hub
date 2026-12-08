@@ -169,6 +169,7 @@ async def test_illegal_topic_filter_and_scope_are_rejected() -> None:
             context,
             allowed_farm="farm-a",
             allowed_devices=frozenset({"dev-a"}),
+            authorization_epoch=hub.authorization_epoch,
         )
         return await stream.__anext__()
 

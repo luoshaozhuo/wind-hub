@@ -56,10 +56,11 @@ class WatchHub:
         self._closed = False
         # Reload invalidates old authorization snapshots and queued frames.
         self._revoked: set[asyncio.Queue[_Item]] = set()
+        # Bumped by every revoke sweep so a registration that raced the sweep
+        # cannot carry a pre-revocation authorization snapshot.
+        self._authorization_epoch = 0
 
-    def _validate_filter(
-        self, topic: str, value: ProtoAny
-    ) -> Message:
+    def _validate_filter(self, topic: str, value: ProtoAny) -> Message:
         cls = self._FILTERS[topic]
         if not value.Is(cls.DESCRIPTOR):
             raise ValueError("Watch requires the declared strongly typed filter")
@@ -68,7 +69,8 @@ class WatchHub:
             raise ValueError("invalid Watch filter")
         if topic == "energy_manager.device_control":
             if selected.scope not in (
-                energy.SUBSCRIPTION_SCOPE_FARM, energy.SUBSCRIPTION_SCOPE_DEVICE
+                energy.SUBSCRIPTION_SCOPE_FARM,
+                energy.SUBSCRIPTION_SCOPE_DEVICE,
             ):
                 raise ValueError("invalid device subscription scope")
             if selected.scope == energy.SUBSCRIPTION_SCOPE_DEVICE and not selected.device_ids:
@@ -136,10 +138,16 @@ class WatchHub:
             if selected.scope == energy.SUBSCRIPTION_SCOPE_DEVICE:
                 allowed = set(selected.device_ids)
                 if payload.WhichOneof("record") == "allocation":
-                    states = [entry for entry in payload.allocation.device_states
-                              if entry.device_id in allowed]
-                    commands = [entry for entry in payload.allocation.allocations
-                                if entry.device_id in allowed]
+                    states = [
+                        entry
+                        for entry in payload.allocation.device_states
+                        if entry.device_id in allowed
+                    ]
+                    commands = [
+                        entry
+                        for entry in payload.allocation.allocations
+                        if entry.device_id in allowed
+                    ]
                     if not states and not commands:
                         return None
                     payload.allocation.ClearField("device_states")
@@ -147,8 +155,15 @@ class WatchHub:
                     payload.allocation.device_states.extend(states)
                     payload.allocation.allocations.extend(commands)
                 # Calculation is a farm common input record, not per-device private values.
-            if selected.channel not in (energy.CONTROL_CHANNEL_BOTH, energy.CONTROL_CHANNEL_UNSPECIFIED):
-                record = payload.calculation if payload.WhichOneof("record") == "calculation" else payload.allocation
+            if selected.channel not in (
+                energy.CONTROL_CHANNEL_BOTH,
+                energy.CONTROL_CHANNEL_UNSPECIFIED,
+            ):
+                record = (
+                    payload.calculation
+                    if payload.WhichOneof("record") == "calculation"
+                    else payload.allocation
+                )
                 if record.channel != selected.channel:
                     return None
         elif topic == "energy_manager.control_execution":
@@ -160,12 +175,17 @@ class WatchHub:
             ):
                 allow = set(selected.device_ids)
                 items = [
-                    entry for entry in payload.items
+                    entry
+                    for entry in payload.items
                     if (not allow or entry.device_id in allow)
-                    and (selected.channel in (
-                        energy.CONTROL_CHANNEL_BOTH,
-                        energy.CONTROL_CHANNEL_UNSPECIFIED,
-                    ) or entry.channel == selected.channel)
+                    and (
+                        selected.channel
+                        in (
+                            energy.CONTROL_CHANNEL_BOTH,
+                            energy.CONTROL_CHANNEL_UNSPECIFIED,
+                        )
+                        or entry.channel == selected.channel
+                    )
                 ]
                 if not items:
                     return None
@@ -175,12 +195,19 @@ class WatchHub:
         result.Pack(payload)
         return result
 
+    @property
+    def authorization_epoch(self) -> int:
+        """Generation of the active authorization snapshot."""
+        return self._authorization_epoch
+
     async def subscribe(
-        self, request: common.WatchRequest,
+        self,
+        request: common.WatchRequest,
         context: grpc.aio.ServicerContext[Any, Any],
         *,
         allowed_farm: str,
         allowed_devices: frozenset[str],
+        authorization_epoch: int,
     ) -> AsyncIterator[common.WatchFrame]:
         topic = request.topic
         if topic not in self._PAYLOADS or request.min_emit_interval_ms > 60_000:
@@ -198,7 +225,17 @@ class WatchHub:
         queue: asyncio.Queue[_Item] = asyncio.Queue(maxsize=self._queue_size)
         async with self._lock:
             if self._closed or sum(map(len, self._listeners.values())) >= self._max:
-                await context.abort(grpc.StatusCode.RESOURCE_EXHAUSTED, "Watch capacity unavailable")
+                await context.abort(
+                    grpc.StatusCode.RESOURCE_EXHAUSTED, "Watch capacity unavailable"
+                )
+            # The caller's authorization was snapshotted before this lock. A
+            # revoke sweep that already ran would have missed this queue, so
+            # refuse rather than register a stale generation.
+            if authorization_epoch != self._authorization_epoch:
+                await context.abort(
+                    grpc.StatusCode.PERMISSION_DENIED,
+                    "Watch authorization expired before subscription registration",
+                )
             self._listeners[topic].add(queue)
             self._losses[queue] = 0
             self._selectors[queue] = (topic, selected, allowed_farm)
@@ -232,10 +269,13 @@ class WatchHub:
                     self._losses[queue] = 0
                     sequence += 1
                     gap = common.WatchFrame(
-                        topic=topic, runtime_instance_id=self._instance,
-                        sequence=sequence, config_hash=item.config_hash,
+                        topic=topic,
+                        runtime_instance_id=self._instance,
+                        sequence=sequence,
+                        config_hash=item.config_hash,
                         gap=common.WatchGap(
-                            lost_count=missed, count_known=True,
+                            lost_count=missed,
+                            count_known=True,
                             reason="bounded_subscription_overflow",
                         ),
                     )
@@ -260,8 +300,10 @@ class WatchHub:
                     continue
                 sequence += 1
                 frame = common.WatchFrame(
-                    topic=topic, runtime_instance_id=self._instance,
-                    sequence=sequence, config_hash=item.config_hash,
+                    topic=topic,
+                    runtime_instance_id=self._instance,
+                    sequence=sequence,
+                    config_hash=item.config_hash,
                     data=filtered,
                 )
                 frame.emitted_at.GetCurrentTime()
@@ -281,6 +323,7 @@ class WatchHub:
         draining frames buffered under a previous device/Farm policy.
         """
         async with self._lock:
+            self._authorization_epoch += 1
             for listeners in self._listeners.values():
                 for queue in listeners:
                     self._revoked.add(queue)

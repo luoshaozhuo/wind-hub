@@ -79,6 +79,7 @@ async def _open_stream(hub: WatchHub, request: Any, context: Any, allowed: froze
         context,
         allowed_farm="farm-a",
         allowed_devices=allowed,
+        authorization_epoch=hub.authorization_epoch,
     )
     first = asyncio.create_task(stream.__anext__())
     await asyncio.sleep(0.02)
@@ -253,3 +254,48 @@ async def test_revoke_releases_listener_resources_on_stream_end() -> None:
     assert not hub._selectors  # noqa: SLF001
     assert not hub._losses  # noqa: SLF001
     assert not hub._revoked  # noqa: SLF001
+
+
+@pytest.mark.asyncio
+async def test_subscription_registered_after_a_revoke_sweep_is_still_revoked() -> None:
+    """注册与撤销扫表的锁排队交错不得让旧授权订阅逃逸。
+
+    Watch 处理器在 `grpc_service` 侧一次性快照旧 `prepared.dto` 授权，随后才在
+    `watch_hub` 侧取锁注册。若 `revoke_subscriptions()` 先完成扫表，新队列不在
+    `_revoked` 中，却仍携带旧（更宽）授权 —— 失权设备数据会继续流向订阅者。
+    """
+    hub = _hub()
+    request = _request(
+        "energy_manager.device_control",
+        energy.DeviceControlWatchFilter(
+            scope=energy.SUBSCRIPTION_SCOPE_DEVICE,
+            device_ids=["dev-a", "dev-b"],
+            include_inputs=True,
+            include_output=True,
+        ),
+    )
+    context = _Context()
+
+    # 快照旧授权（Reload 前 dev-a、dev-b 均可见），随后让撤销先拿锁扫表。
+    stale_allowed = frozenset({"dev-a", "dev-b"})
+    stale_epoch = hub.authorization_epoch
+
+    async with hub._lock:  # noqa: SLF001 - 人为制造锁排队以确定性复现交错
+        revoke = asyncio.create_task(hub.revoke_subscriptions())
+        stream = hub.subscribe(
+            request,
+            context,  # type: ignore[arg-type]
+            allowed_farm="farm-a",
+            allowed_devices=stale_allowed,
+            authorization_epoch=stale_epoch,
+        )
+        first = asyncio.create_task(stream.__anext__())
+        await asyncio.sleep(0.01)
+    await revoke
+    await asyncio.sleep(0.02)
+
+    # 旧授权快照注册于扫表之后：必须被代际围栏拒绝，而不是收失权设备数据。
+    with pytest.raises(_AbortError) as rejected:
+        await asyncio.wait_for(first, timeout=1.0)
+    assert rejected.value.code == grpc.StatusCode.PERMISSION_DENIED
+    await stream.aclose()
