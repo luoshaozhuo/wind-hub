@@ -58,7 +58,10 @@ class SharedDomainSnapshot:
                     raise ValueError("Point references undefined BusinessPoint")
                 canonical_source = self.units.units.get(point.source_unit.unit_id)
                 canonical_standard = self.units.units.get(business.standard_unit.unit_id)
-                if canonical_source != point.source_unit or canonical_standard != business.standard_unit:
+                if (
+                    canonical_source != point.source_unit
+                    or canonical_standard != business.standard_unit
+                ):
                     raise ValueError("Point references undefined or conflicting Unit")
                 if point.source_unit.quantity != business.standard_unit.quantity:
                     raise ValueError("Point and BusinessPoint have incompatible quantities")
