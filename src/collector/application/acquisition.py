@@ -693,16 +693,12 @@ class CollectorAcquisition:
             return dict(errors)
 
     async def switch_task_state(self, plan: AcquisitionPlan, *, revision: str) -> None:
-        """Atomically apply Task enable changes and safe polling intervals.
+        """Safely replace affected device sessions; retain unchanged workers.
 
-        Changes affecting device membership, point mapping, interval, connection
-        or active publisher resources require a process restart. No live worker
-        is modified until the complete plan has been validated.
+        The old generation stops producing before a replacement can start.
+        Any failed close retains ownership and prevents a conflicting session.
         """
         async with self._lock:
-            candidate = {(str(item.device.device_id), item.task_id): item for item in plan.devices}
-            if len(candidate) != len(plan.devices) or set(candidate) != set(self._workers):
-                raise RestartRequiredError("Collector device membership changed")
             if any(
                 not math.isfinite(value) or value <= 0
                 for value in (
@@ -714,53 +710,136 @@ class CollectorAcquisition:
                 )
             ):
                 raise ValueError("Collector runtime timeouts must be finite and positive")
-            updates = []
-            for identity, worker in sorted(self._workers.items()):
-                desired = candidate[identity]
-                # A polling interval can be updated between scheduling slots
-                # without creating a second protocol session or read operation.
-                if worker.plan.mode == "poll" and desired.mode == "poll":
-                    unchanged = replace(
-                        worker.plan,
-                        desired_state=desired.desired_state,
-                        interval=desired.interval,
-                    )
-                else:
-                    unchanged = replace(worker.plan, desired_state=desired.desired_state)
-                if unchanged != desired:
-                    raise RestartRequiredError(
-                        f"Collector Task/Device {identity} requires resource restart"
-                    )
-                updates.append((worker, desired))
-            # Commit bounded resource settings only after all plan checks pass.
-            self._shutdown_timeout = plan.shutdown_timeout
-            # Permission changes and process-local commands share one lock.
-            # A disabled Device can never be re-enabled by Task StartTask.
+            candidate = {(str(item.device.device_id), item.task_id): item for item in plan.devices}
+            if len(candidate) != len(plan.devices):
+                raise ValueError("duplicate Collector acquisition identity")
+            identities = [key[0] for key in candidate]
+            if len(identities) != len(set(identities)):
+                raise ValueError("one device cannot have two Collector acquisition owners")
+
+            # Build all new drivers before taking any live device out of service.
+            # No network I/O or callbacks are started while preparing.
+            replaced: dict[tuple[str, str], DeviceWorker] = {}
+            stable: dict[tuple[str, str], DeviceWorker] = {}
+            for key, desired in candidate.items():
+                old = self._workers.get(key)
+                if old is not None:
+                    base = replace(old.plan, desired_state=desired.desired_state)
+                    if old.plan.mode == "poll" and desired.mode == "poll":
+                        base = replace(base, interval=desired.interval)
+                    if base == desired:
+                        stable[key] = old
+                        continue
+                # Stage replacement workers idle. No new callback is allowed
+                # until the complete device generation has committed.
+                planned = replace(desired, desired_state="STOP")
+                replaced[key] = DeviceWorker(
+                    planned,
+                    self._factory(planned.device, planned.point_table),
+                    self._sink,
+                    plan.read_timeout,
+                    plan.connect_timeout,
+                    plan.watchdog_interval,
+                    health_timeout=plan.health_timeout,
+                    telemetry=self._telemetry,
+                )
+
+            retired = {
+                key: worker for key, worker in self._workers.items() if key not in stable
+            }
+            settled: list[DeviceWorker] = []
+            started: list[DeviceWorker] = []
+            try:
+                for key, worker in sorted(retired.items()):
+                    task = asyncio.create_task(worker.stop())
+                    self._stopping[key] = task
+                    try:
+                        await asyncio.wait_for(
+                            asyncio.shield(task), timeout=plan.shutdown_timeout
+                        )
+                    except TimeoutError as exc:
+                        worker.actual_state = "ISOLATED"
+                        raise RuntimeError(
+                            f"Collector old device {key} has unsettled protocol I/O"
+                        ) from exc
+                    finally:
+                        if task.done():
+                            self._stopping.pop(key, None)
+                    settled.append(worker)
+
+                # Old native callbacks are now stopped. New candidates can
+                # start without overlapping an old session or sample identity.
+                for key, worker in sorted(replaced.items()):
+                    await worker.start()
+                    started.append(worker)
+            except BaseException:
+                for worker in started:
+                    await worker.stop()
+                # Restore old device ownership/intent if it has safely stopped.
+                # A timed-out stop is never overridden or detached.
+                for worker in settled:
+                    worker._closed = False
+                    worker.desired_state = worker.plan.desired_state
+                    await worker.start()
+                for worker in replaced.values():
+                    if worker not in started:
+                        await worker.driver.close()
+                raise
+
+            intents = dict(self._task_intents)
+            revisions = dict(self._task_revisions)
+            for item in plan.devices:
+                intents.setdefault(
+                    item.task_id, "START" if item.desired_state == "START" else "STOP"
+                )
+                revisions.setdefault(item.task_id, 0)
             for task_id in {item.task_id for item in plan.devices}:
-                if (
-                    not any(
-                        item.task_id == task_id and item.desired_state == "START"
-                        for item in plan.devices
-                    )
-                    and self._task_intents.get(task_id) != "STOP"
-                ):
-                    self._task_intents[task_id] = "STOP"
-                    self._task_revisions[task_id] += 1
-            for worker, desired in updates:
+                if not any(
+                    item.task_id == task_id and item.desired_state == "START"
+                    for item in plan.devices
+                ) and intents[task_id] != "STOP":
+                    intents[task_id] = "STOP"
+                    revisions[task_id] += 1
+
+            # Commit is synchronous after all potentially blocking operations.
+            # Unchanged workers retain their Session and in-memory Task intent.
+            committed = {**stable, **replaced}
+            for key, worker in stable.items():
+                desired = candidate[key]
                 worker.permitted = desired.desired_state == "START"
-                next_intent = (
+                next_state = (
                     "START"
-                    if worker.permitted and self._task_intents.get(desired.task_id) == "START"
+                    if worker.permitted and intents.get(desired.task_id) == "START"
                     else "STOP"
                 )
-                worker.plan = replace(desired, desired_state=next_intent)
+                worker.plan = replace(desired, desired_state=next_state)
+                worker.desired_state = next_state
                 worker.timeout = plan.read_timeout
                 worker.connect_timeout = plan.connect_timeout
                 worker.watchdog_interval = plan.watchdog_interval
                 worker.health_timeout = plan.health_timeout
-                worker.desired_state = next_intent
                 worker.applied_revision = revision
                 worker._wake.set()
+            for key, worker in replaced.items():
+                desired = candidate[key]
+                worker.permitted = desired.desired_state == "START"
+                next_state = (
+                    "START"
+                    if worker.permitted and intents.get(desired.task_id) == "START"
+                    else "STOP"
+                )
+                worker.plan = replace(desired, desired_state=next_state)
+                worker.desired_state = next_state
+                worker.applied_revision = revision
+                worker._wake.set()
+            self._task_intents = intents
+            self._task_revisions = revisions
+            self._shutdown_timeout = plan.shutdown_timeout
+            self._workers = committed
+            self._errors = {}
+            self._sink.update_site(plan.site_id)
+            if self._metrics_subject is not None:
+                self._metrics_subject.update_site(plan.site_id)
 
     async def stop(self) -> None:
         """Attempt every device stop concurrently, without abandoning blocked I/O."""
