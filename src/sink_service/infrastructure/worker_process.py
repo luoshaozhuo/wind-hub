@@ -44,13 +44,16 @@ def _recv(connection: Connection) -> dict[str, Any]:
 class SinkDataWorker:
     """Only this OS process creates and closes its data-plane resources."""
 
-    def __init__(self, source: CurrentRuntimeConfig, role: str) -> None:
+    def __init__(
+        self, source: CurrentRuntimeConfig, role: str,
+        initially_stopped: frozenset[str] = frozenset(),
+    ) -> None:
         if role not in ("realtime", "reliable"):
             raise ValueError("unsupported Sink worker role")
         self.role = role
         self.plan: RuntimeSinkPlan = sink_plan(source)
         self._source = source
-        self._stopped: set[str] = set()
+        self._stopped: set[str] = set(initially_stopped)
         self._realtime: CurrentSinkRealtime | None = None
         self._reliable: dict[str, CurrentReliableDeliveryRuntime] = {}
         self._started = False
@@ -105,9 +108,11 @@ class SinkDataWorker:
         opened: list[CurrentReliableDeliveryRuntime] = []
         try:
             if self._realtime is not None:
-                await self._realtime.start()
+                await self._realtime.start(frozenset(self._stopped))
             else:
-                for runtime in self._reliable.values():
+                for delivery_id, runtime in self._reliable.items():
+                    if delivery_id in self._stopped:
+                        continue
                     await runtime.start()
                     opened.append(runtime)
         except BaseException:
@@ -216,11 +221,12 @@ class SinkDataWorker:
 
 
 async def _worker_loop(
-    connection: Connection, role: str, config_bytes: bytes, config_hash: str
+    connection: Connection, role: str, config_bytes: bytes,
+    config_hash: str, initially_stopped: tuple[str, ...],
 ) -> None:
     response = configuration.ServiceRuntimeConfigResponse.FromString(config_bytes)
     source = CurrentRuntimeConfig(config_hash=config_hash, config=response)
-    worker = SinkDataWorker(source, role)
+    worker = SinkDataWorker(source, role, frozenset(initially_stopped))
     try:
         await worker.start()
         metric_task = asyncio.create_task(
@@ -282,12 +288,15 @@ async def _worker_loop(
 
 
 def sink_worker_entry(
-    connection: Connection, role: str, config_bytes: bytes, config_hash: str
+    connection: Connection, role: str, config_bytes: bytes,
+    config_hash: str, initially_stopped: tuple[str, ...],
 ) -> None:
     """Multiprocessing spawn target; children never register management RPCs."""
     logging.basicConfig(level=logging.INFO)
     try:
-        asyncio.run(_worker_loop(connection, role, config_bytes, config_hash))
+        asyncio.run(_worker_loop(
+            connection, role, config_bytes, config_hash, initially_stopped
+        ))
     except BaseException as exc:
         _LOG.exception("Sink %s worker stopped without confirmed clean shutdown", role)
         try:
