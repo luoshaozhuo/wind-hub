@@ -61,6 +61,7 @@ class SinkDataWorker:
         self._reliable: dict[str, CurrentReliableDeliveryRuntime] = {}
         self._reliable_quota: OutputQuota | None = None
         self._started = False
+        self._shutdown_failed = False
         self._metric_sampler = DeliveryMetricSampler(
             window_ms=int(self.plan.service_settings["metrics_window_ms"])
         )
@@ -154,7 +155,6 @@ class SinkDataWorker:
                 await asyncio.shield(runtime.stop())
             except Exception as exc:
                 failures.append(exc)
-        self._started = False
         # A cancelled native Kafka Future is UNKNOWN, not an ACK. Do not let
         # the supervisor recycle this worker as a confirmed clean release.
         quota = self._realtime._quota if self._realtime is not None else self._reliable_quota
@@ -164,12 +164,27 @@ class SinkDataWorker:
             except RuntimeError as exc:
                 failures.append(exc)
         if failures:
+            self._shutdown_failed = True
             raise ExceptionGroup("Sink worker could not close its I/O", failures)
+        self._started = False
+        self._shutdown_failed = False
 
     def state(self, delivery_id: str) -> str:
-        if not self._started:
+        task = next(
+            (item for item in self.plan.deliveries
+             if item.delivery_id == delivery_id and item.mode == self.role),
+            None,
+        )
+        if task is None:
             return "STOPPED"
-        if delivery_id in self._stopped:
+        quota = self._realtime._quota if self._realtime is not None else self._reliable_quota
+        if self._shutdown_failed:
+            return "FAILED"
+        if (not self._started or delivery_id in self._stopped) and (
+            quota is not None and quota.unsettled_for_sink(task.sink_id)
+        ):
+            return "STOPPING"
+        if not self._started or delivery_id in self._stopped:
             return "STOPPED"
         if self._realtime is not None:
             return self._realtime.delivery_state(delivery_id)
@@ -373,6 +388,10 @@ async def _worker_loop(
                         "error_type": type(exc).__name__,
                     },
                 )
+                if command == "SHUTDOWN":
+                    # A failed shutdown must not become a clean exit after EOF.
+                    # The outer entrypoint emits FAILED and exits nonzero.
+                    raise
     finally:
         if "metric_task" in locals():
             metric_task.cancel()
