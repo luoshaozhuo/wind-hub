@@ -617,6 +617,7 @@ class IEC104Driver:
             if unknown:
                 raise ConfigError(f"IEC104 CA not configured in point table: {sorted(unknown)}")
             results: list[ProtocolSample] = []
+            deadline = asyncio.get_running_loop().time() + self._config.interrogation_timeout
             for ca in addresses:
                 session = self._require_session()
                 lock = self._station_locks[ca]
@@ -648,8 +649,9 @@ class IEC104Driver:
                                 is_negative_confirm=False,
                                 cause=iec104.CommandReqCause.ACTIVATION,
                             )
-                        await session.send([message])
-                        await asyncio.wait_for(future, timeout=self._config.interrogation_timeout)
+                        async with asyncio.timeout_at(deadline):
+                            await session.send([message])
+                            await future
                         results.extend(pending.samples.values())
                     except (TimeoutError, ProtocolError, asyncio.CancelledError) as exc:
                         await asyncio.shield(self._isolate(session))
