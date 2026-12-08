@@ -237,6 +237,7 @@ def serve(bootstrap: Path) -> None:
     common_pb2_grpc.add_CommonServiceServicer_to_server(common_service, server)
     bind = f"[{host}]:{port}" if ":" in host else f"{host}:{port}"
     if server.add_insecure_port(bind) == 0:
+        worker_pool.shutdown(wait=True)
         raise RuntimeError("Configuration gRPC bind failed")
 
     def stop_handler(_signum: int, _frame: object) -> None:

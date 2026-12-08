@@ -127,14 +127,40 @@ class DatabaseTransfer:
                 os.fsync(temporary.fileno())
             _check_db(temporary_path)
             with self._lock:
-                # Existing WAL must be checkpointed before atomic replacement.
-                with closing(sqlite3.connect(self._database)) as current:
-                    current.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-                    current.execute("PRAGMA journal_mode=DELETE")
-                os.replace(temporary_path, self._database)
-                temporary_path = None
-                for suffix in ("-wal", "-shm"):
-                    Path(str(self._database) + suffix).unlink(missing_ok=True)
+                # Keep the previously valid database available for rollback
+                # until the replacement has been reopened and verified.
+                if self._database.is_symlink():
+                    raise ValueError("Configuration database must not be a symlink")
+                rollback_path: Path | None = None
+                replaced = False
+                try:
+                    with closing(sqlite3.connect(self._database)) as current:
+                        checkpoint = current.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
+                        if checkpoint is None or checkpoint[0] != 0:
+                            raise sqlite3.OperationalError("database WAL checkpoint is busy")
+                        current.execute("PRAGMA journal_mode=DELETE")
+                    with tempfile.NamedTemporaryFile(
+                        prefix=".configuration-rollback-",
+                        suffix=".sqlite3",
+                        dir=self._database.parent,
+                        delete=False,
+                    ) as rollback:
+                        rollback_path = Path(rollback.name)
+                    rollback_path.unlink()
+                    os.link(self._database, rollback_path)
+                    os.replace(temporary_path, self._database)
+                    temporary_path = None
+                    replaced = True
+                    _check_db(self._database)
+                except Exception:
+                    if replaced and rollback_path is not None:
+                        os.replace(rollback_path, self._database)
+                        rollback_path = None
+                        _check_db(self._database)
+                    raise
+                finally:
+                    if rollback_path is not None:
+                        rollback_path.unlink(missing_ok=True)
             return pb.DatabaseRestoreResult(
                 restored=True,
                 schema_version="2.1.0",

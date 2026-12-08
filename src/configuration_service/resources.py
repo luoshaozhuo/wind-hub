@@ -204,7 +204,7 @@ class ResourceReader:
     def get_view(self, key: pb.ViewKey) -> pb.ResourceResponse:
         table = _view_name(key.view)
         required = list(_logical_keys(table))
-        with self._connect() as db:
+        with closing(self._connect()) as db:
             db.execute("BEGIN")
             columns = _columns(db, table)
             where, params = _predicates(columns, list(key.key_fields), required_keys=required)
@@ -228,7 +228,7 @@ class ResourceReader:
     ) -> tuple[list[sqlite3.Row], str]:
         if not 1 <= page_size <= self._page_limit:
             raise ValueError("page_size exceeds configured page limit")
-        with self._connect() as db:
+        with closing(self._connect()) as db:
             db.execute("BEGIN")
             columns = _columns(db, table)
             where, params = _predicates(columns, fields)
