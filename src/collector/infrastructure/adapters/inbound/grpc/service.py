@@ -194,13 +194,15 @@ class CollectorCommonService(common_rpc.CommonServiceServicer):
             if scope.startswith("device:"):
                 device = scope.removeprefix("device:")
                 values = {
-                    key: value for key, value in values.items()
+                    key: value
+                    for key, value in values.items()
                     if key.startswith(f"collector.device.{device}.")
                 }
             elif scope.startswith("task:"):
                 task_id = scope.removeprefix("task:")
                 values = {
-                    key: value for key, value in values.items()
+                    key: value
+                    for key, value in values.items()
                     if key.startswith(f"collector.task.{task_id}.")
                 }
         except ValueError as exc:
@@ -226,29 +228,29 @@ class CollectorCommonService(common_rpc.CommonServiceServicer):
         try:
             if request.page_size > 500 or len(request.filter) > 128:
                 raise ValueError("invalid Collector event query limits")
-            since = request.from_time.ToDatetime(tzinfo=UTC) if request.HasField("from_time") else None
+            since = (
+                request.from_time.ToDatetime(tzinfo=UTC) if request.HasField("from_time") else None
+            )
             until = request.to_time.ToDatetime(tzinfo=UTC) if request.HasField("to_time") else None
             if since is not None and until is not None and since > until:
                 raise ValueError("invalid event time window")
             scope = (
                 request.from_time.SerializeToString(deterministic=True).hex()
-                if request.HasField("from_time") else "",
+                if request.HasField("from_time")
+                else "",
                 request.to_time.SerializeToString(deterministic=True).hex()
-                if request.HasField("to_time") else "",
+                if request.HasField("to_time")
+                else "",
                 request.filter,
             )
             events = list(
-                self._telemetry.events(
-                    since=since, until=until, filter_text=request.filter
-                )
+                self._telemetry.events(since=since, until=until, filter_text=request.filter)
             )
             if request.page_token:
                 if len(request.page_token) > 2048:
                     raise ValueError("oversized Collector event cursor")
                 try:
-                    raw = base64.b64decode(
-                        request.page_token, altchars=b"-_", validate=True
-                    )
+                    raw = base64.b64decode(request.page_token, altchars=b"-_", validate=True)
                     if len(raw) < 33:
                         raise ValueError("truncated Collector event cursor")
                     payload, signature = raw[:-32], raw[-32:]
@@ -269,7 +271,7 @@ class CollectorCommonService(common_rpc.CommonServiceServicer):
                     raise ValueError("Collector event cursor expired")
                 if indices[after] >= indices[anchor]:
                     raise ValueError("event cursor beyond snapshot")
-                events = events[indices[after] + 1: indices[anchor] + 1]
+                events = events[indices[after] + 1 : indices[anchor] + 1]
             else:
                 anchor = events[-1].event_id if events else ""
             size = request.page_size or 100
@@ -313,22 +315,27 @@ class CollectorCommonService(common_rpc.CommonServiceServicer):
             "ENCODING",
         }
         requested = tuple(request.stages) or (
-            ("DEVICE_HEALTH", "POINT_READ", "ENCODING")
-            if request.target_id else ()
+            ("DEVICE_HEALTH", "POINT_READ", "ENCODING") if request.target_id else ()
         ) + ("NATS_CONNECTION", "NATS_PUBLISH")
         if len(requested) != len(set(requested)) or any(
             stage not in allowed for stage in requested
         ):
-            await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "unknown/duplicate diagnosis stage")
+            await context.abort(
+                grpc.StatusCode.INVALID_ARGUMENT, "unknown/duplicate diagnosis stage"
+            )
         if request.timeout_ms > 120_000:
-            await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "diagnosis deadline exceeds limit")
+            await context.abort(
+                grpc.StatusCode.INVALID_ARGUMENT, "diagnosis deadline exceeds limit"
+            )
         deadline = time.monotonic() + (request.timeout_ms or 5_000) / 1000
         workers = (
             [
-                worker for (device_id, _), worker in self._acquisition.workers.items()
+                worker
+                for (device_id, _), worker in self._acquisition.workers.items()
                 if device_id == request.target_id
             ]
-            if request.target_id else []
+            if request.target_id
+            else []
         )
         if request.target_id and not workers:
             await context.abort(grpc.StatusCode.NOT_FOUND, "unknown diagnostic device")
@@ -340,7 +347,10 @@ class CollectorCommonService(common_rpc.CommonServiceServicer):
 
         def record(name: str, state: str, *, error: str = "", message: str = "") -> None:
             item = response.stages.add(
-                stage=name, status=state, error_code=error, message=message,
+                stage=name,
+                status=state,
+                error_code=error,
+                message=message,
                 source="collector",
             )
             item.observed_at.CopyFrom(_time(datetime.now(UTC)))
@@ -359,7 +369,8 @@ class CollectorCommonService(common_rpc.CommonServiceServicer):
                     record(name, "FAIL", error="NATS_CONNECTION", message="not connected")
             elif name == "NATS_PUBLISH":
                 record(
-                    name, "NOT_RUN",
+                    name,
+                    "NOT_RUN",
                     message="no authorized isolated diagnostic Subject is configured",
                 )
             elif worker is None:
@@ -382,7 +393,8 @@ class CollectorCommonService(common_rpc.CommonServiceServicer):
                     record(name, "FAIL", error="PROTOCOL", message=str(exc))
             elif name == "POINT_READ":
                 readable = tuple(
-                    item.point_id for item in worker.plan.point_table.points.values()
+                    item.point_id
+                    for item in worker.plan.point_table.points.values()
                     if item.access in {PointAccess.READ, PointAccess.READ_WRITE}
                 )
                 if not readable:
@@ -399,8 +411,9 @@ class CollectorCommonService(common_rpc.CommonServiceServicer):
                     )
                     record(
                         name,
-                        "PASS" if len(observed_samples) == min(len(readable), 500)
-                        and not failures else "FAIL",
+                        "PASS"
+                        if len(observed_samples) == min(len(readable), 500) and not failures
+                        else "FAIL",
                         error="" if not failures else "POINT",
                         message="" if not failures else "unreadable or invalid point samples",
                     )
@@ -428,9 +441,13 @@ class CollectorCommonService(common_rpc.CommonServiceServicer):
                     record(name, "FAIL", error="NORMALIZATION", message=str(exc))
         states = {entry.status for entry in response.stages}
         response.overall_status = (
-            "FAIL" if "FAIL" in states
-            else "UNKNOWN" if states & {"NOT_RUN", "UNKNOWN"}
-            else "PASS" if states else "UNKNOWN"
+            "FAIL"
+            if "FAIL" in states
+            else "UNKNOWN"
+            if states & {"NOT_RUN", "UNKNOWN"}
+            else "PASS"
+            if states
+            else "UNKNOWN"
         )
         return response
 
@@ -721,8 +738,11 @@ class CollectorRpcService(collector_rpc.CollectorServiceServicer):
         desired: str,
     ) -> common.OperationResult:
         task = next(
-            (item for item in self._manager.current.source.config.collector.tasks
-             if item.id == request.id),
+            (
+                item
+                for item in self._manager.current.source.config.collector.tasks
+                if item.id == request.id
+            ),
             None,
         )
         if task is None:

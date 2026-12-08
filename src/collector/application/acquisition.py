@@ -167,8 +167,10 @@ class DeviceWorker:
                 else:
                     # A manual STOP must also retire native notifications and
                     # polling handles; otherwise the device can keep producing.
-                    if self._inflight is not None and not self._inflight.done() or any(
-                        not task.done() for task in self._operations
+                    if (
+                        self._inflight is not None
+                        and not self._inflight.done()
+                        or any(not task.done() for task in self._operations)
                     ):
                         self.actual_state = "ISOLATED"
                     elif self.driver.is_open() or any(
@@ -573,9 +575,7 @@ class CollectorAcquisition:
                 self._task_intents[task_id] = desired
                 self._task_revisions[task_id] += 1
             for worker in workers:
-                next_state = (
-                    "START" if desired == "START" and worker.permitted else "STOP"
-                )
+                next_state = "START" if desired == "START" and worker.permitted else "STOP"
                 if worker.desired_state != next_state:
                     worker.desired_state = next_state
                     worker.plan = replace(worker.plan, desired_state=next_state)
@@ -615,11 +615,12 @@ class CollectorAcquisition:
                 self._task_revisions.setdefault(item.task_id, 0)
                 if item.task_id not in self._task_intents:
                     self._task_intents[item.task_id] = (
-                        "START" if any(
-                            other.task_id == item.task_id
-                            and other.desired_state == "START"
+                        "START"
+                        if any(
+                            other.task_id == item.task_id and other.desired_state == "START"
                             for other in plan.devices
-                        ) else "STOP"
+                        )
+                        else "STOP"
                     )
             desired = {(str(item.device.device_id), item.task_id): item for item in plan.devices}
             errors: dict[tuple[str, str], str] = {}
@@ -736,13 +737,15 @@ class CollectorAcquisition:
             # Permission changes and process-local commands share one lock.
             # A disabled Device can never be re-enabled by Task StartTask.
             for task_id in {item.task_id for item in plan.devices}:
-                if not any(
-                    item.task_id == task_id and item.desired_state == "START"
-                    for item in plan.devices
+                if (
+                    not any(
+                        item.task_id == task_id and item.desired_state == "START"
+                        for item in plan.devices
+                    )
+                    and self._task_intents.get(task_id) != "STOP"
                 ):
-                    if self._task_intents.get(task_id) != "STOP":
-                        self._task_intents[task_id] = "STOP"
-                        self._task_revisions[task_id] += 1
+                    self._task_intents[task_id] = "STOP"
+                    self._task_revisions[task_id] += 1
             for worker, desired in updates:
                 worker.permitted = desired.desired_state == "START"
                 next_intent = (
