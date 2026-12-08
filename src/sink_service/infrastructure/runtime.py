@@ -372,6 +372,21 @@ class SinkRuntime:
             self.source = source
             self.record("CONFIG_APPLIED", source.config_hash)
 
+    @property
+    def ready(self) -> bool:
+        return (
+            self._started
+            and not self._closed
+            and all(
+                (child := self._children.get(role)) is not None
+                and child.process.is_alive()
+                and not child.error
+                and not child.uncertain_request_id
+                and child.generation == self.plan.config_hash
+                for role in _ROLES
+            )
+        )
+
     def desired_state(self, delivery_id: str) -> str:
         task = next(
             (item for item in self.plan.deliveries if item.delivery_id == delivery_id),
