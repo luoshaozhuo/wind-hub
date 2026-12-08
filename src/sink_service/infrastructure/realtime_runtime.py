@@ -146,6 +146,7 @@ class CurrentSinkRealtime:
         self._started = False
         self._stopped = False
         self._active_deliveries: set[str] = set()
+        self._open_targets: set[str] = set()
         self._build(enabled)
 
     def _allowed(self, device_group: str, point_group: str) -> dict[str, frozenset[str]]:
@@ -300,16 +301,25 @@ class CurrentSinkRealtime:
             )
             self._engines[delivery.delivery_id] = engine
 
-    async def start(self) -> None:
+    async def start(self, initially_stopped: frozenset[str] = frozenset()) -> None:
         if self._stopped or self._started:
             raise RuntimeError("Sink realtime runtime cannot start twice")
         opened: list[_SerializedTarget] = []
         activated: list[str] = []
         try:
-            for writer in self._writers.values():
+            active = set(self._engines).difference(initially_stopped)
+            targets = {
+                item.sink_id for item in self._plan.deliveries
+                if item.delivery_id in active and item.mode == "realtime"
+            }
+            for target_id in targets:
+                writer = self._writers[target_id]
                 await writer.open()
                 opened.append(writer)
+                self._open_targets.add(target_id)
             for name, engine in self._engines.items():
+                if name not in active:
+                    continue
                 await engine.start()
                 await self._ingress.add(name, engine)
                 activated.append(name)
@@ -323,6 +333,7 @@ class CurrentSinkRealtime:
                 await engine.stop()
             for writer in reversed(opened):
                 await writer.close()
+            self._open_targets.clear()
             raise
 
     async def stop(self) -> None:
@@ -341,9 +352,10 @@ class CurrentSinkRealtime:
                 await engine.stop()
             except Exception as exc:
                 errors.append(exc)
-        for writer in reversed(tuple(self._writers.values())):
+        for target_id in tuple(self._open_targets):
             try:
-                await writer.close()
+                await self._writers[target_id].close()
+                self._open_targets.discard(target_id)
             except Exception as exc:
                 errors.append(exc)
         if errors:
@@ -358,6 +370,13 @@ class CurrentSinkRealtime:
             raise LookupError("unknown or disabled realtime Delivery")
         if delivery_id in self._active_deliveries:
             return
+        task = next(
+            item for item in self._plan.deliveries
+            if item.delivery_id == delivery_id and item.mode == "realtime"
+        )
+        if task.sink_id not in self._open_targets:
+            await self._writers[task.sink_id].open()
+            self._open_targets.add(task.sink_id)
         await engine.start()
         try:
             await self._ingress.add(delivery_id, engine)
@@ -375,6 +394,17 @@ class CurrentSinkRealtime:
         await self._ingress.remove(delivery_id)
         self._active_deliveries.remove(delivery_id)
         await asyncio.shield(self._engines[delivery_id].stop())
+        task = next(
+            item for item in self._plan.deliveries
+            if item.delivery_id == delivery_id and item.mode == "realtime"
+        )
+        still_needed = any(
+            item.delivery_id in self._active_deliveries and item.sink_id == task.sink_id
+            for item in self._plan.deliveries
+        )
+        if not still_needed and task.sink_id in self._open_targets:
+            await asyncio.shield(self._writers[task.sink_id].close())
+            self._open_targets.discard(task.sink_id)
 
     @property
     def status(self) -> RealtimeStatus:
