@@ -124,8 +124,15 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             or any(not isinstance(item, str) or not item for item in bootstrap)
         ):
             raise ValueError("Kafka bootstrap_servers must contain addresses")
-        if ext.get("acks") not in ("all", None) or ext.get("enable_idempotence") is False:
-            raise ValueError("Reliable Kafka requires broker ACK=all and idempotence")
+        # Configuration ScalarFields can encode BOOLEAN as bool or 0/1 int.
+        # Both representations must fail closed for false and malformed values.
+        idempotence = ext.get("enable_idempotence")
+        if (
+            ext.get("acks") != "all"
+            or type(idempotence) not in (bool, int)
+            or idempotence != 1
+        ):
+            raise ValueError("Reliable Kafka requires acks=all and enable_idempotence=1")
         if ext.get("business_duplicate_policy") == "require_dedup":
             raise ValueError("Kafka cross-restart exactly-once identity is not proven")
         self._adapter = KafkaOutput(
