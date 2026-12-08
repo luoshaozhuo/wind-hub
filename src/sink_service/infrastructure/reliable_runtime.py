@@ -29,6 +29,7 @@ from contracts.scalar_codec import decode_scalar
 from core.configuration.semantic_archive import SemanticBindingArchive
 from core.configuration.typed_domain import build_runtime_domain
 from core.domain import DeviceId
+from core.domain.protocol_types import normalize_protocol_scalar_type
 from sink_service.application.business_projection import HistoricalPointTable
 from sink_service.application.delivery_definition import DeliveryDefinition
 from sink_service.application.delivery_point import DeliveryPoint
@@ -352,7 +353,16 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             raise ValueError("source SampleBatch device identity conflicts with archive")
         # Resolve full source columns from the immutable historical PointTable,
         # not the selected Task PointGroup or the items themselves.
-        point_types = {point.point_name: point.dtype for point in binding.point_table.points}
+        point_types = {
+            point.point_name: (
+                point.dtype
+                if self._data_level == "business"
+                else normalize_protocol_scalar_type(
+                    binding.point_table.protocol, point.raw_dtype
+                ).value
+            )
+            for point in binding.point_table.points
+        }
         physical_points = frozenset(point_types)
         historical_group = frozenset(
             point.point_name
