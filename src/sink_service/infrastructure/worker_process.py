@@ -100,6 +100,11 @@ class SinkDataWorker:
                 )
                 if not selected:
                     raise ValueError("Reliable Device PointGroup is empty")
+                full_table = frozenset(point.point_name for point in table.points)
+                if selected != full_table:
+                    raise ValueError(
+                        "Reliable Kafka PointGroup must match the entire historical PointTable"
+                    )
                 points[device.device_id] = selected
             if not points:
                 raise ValueError("Reliable Delivery has no eligible Devices")
