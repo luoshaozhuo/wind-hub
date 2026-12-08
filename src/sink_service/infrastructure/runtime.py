@@ -375,6 +375,122 @@ class SinkRuntime:
             )
             return actual
 
+    async def _drain_role_set(self, children: dict[str, _Child]) -> None:
+        """Confirm OS exit after worker-owned I/O settlement; never kill to apply."""
+        for role in reversed(_ROLES):
+            child = children.get(role)
+            if child is None:
+                continue
+            if child.process.is_alive():
+                await self._call(child, "SHUTDOWN", timeout=30.0)
+            await asyncio.to_thread(child.process.join, 5.0)
+            if child.process.is_alive():
+                raise RestartRequiredError(
+                    f"Sink {role} has not safely released its native I/O"
+                )
+            child.connection.close()
+            child.process.close()
+            children.pop(role)
+
+    async def _resume_active_deliveries(self) -> None:
+        """Start only still-permitted deliveries after the new DTO is committed."""
+        async with self._operations:
+            for task in self.plan.deliveries:
+                if not task.enabled or task.delivery_id in self._stopped_tasks:
+                    continue
+                child = self._children.get(task.mode)
+                if child is None:
+                    self.record("DELIVERY_RESUME_FAILED", task.delivery_id, "ERROR")
+                    continue
+                try:
+                    await self._call(
+                        child, "START", delivery_id=task.delivery_id, timeout=20.0
+                    )
+                except (OSError, RuntimeError, TimeoutError, ValueError):
+                    self.record("DELIVERY_RESUME_FAILED", task.delivery_id, "ERROR")
+
+    async def apply_configuration(self, source: CurrentRuntimeConfig) -> None:
+        """Stage both replacement data planes idle, then expose one new generation.
+
+        No target or Durable from the candidate starts until both workers have
+        confirmed the candidate generation. Old workers must first finish I/O
+        and exit; failure keeps the old effective DTO and never enables a
+        second consumer for the same physical target.
+        """
+        candidate = sink_plan(source)
+        if source.config.sink.SerializeToString(deterministic=True) == (
+            self.source.config.sink.SerializeToString(deterministic=True)
+        ):
+            await self.repin_global_hash(source)
+            return
+        async with self._operations:
+            if not self._started or self._closed:
+                raise RuntimeError("Sink supervisor cannot Reload while stopped")
+            old_source, old_plan = self.source, self.plan
+            old_stops = set(self._stopped_tasks)
+            if self._monitor is not None:
+                self._monitor.cancel()
+                await asyncio.gather(self._monitor, return_exceptions=True)
+                self._monitor = None
+            # First settle the old I/O. On failure the remaining old worker
+            # retains its ownership and old configuration is authoritative.
+            try:
+                await self._drain_role_set(self._children)
+            except Exception:
+                for role in _ROLES:
+                    if role not in self._children:
+                        try:
+                            await self._launch(role)
+                        except Exception:
+                            self.record("WORKER_RESTORE_FAILED", role, "ERROR")
+                self._monitor = asyncio.create_task(
+                    self._supervise(), name="sink-supervisor"
+                )
+                raise
+            staged_stop = {
+                item.delivery_id for item in candidate.deliveries if item.enabled
+            }
+            try:
+                for role in _ROLES:
+                    await self._launch(
+                        role, source=source, stopped=staged_stop, staging=True
+                    )
+            except Exception as exc:
+                try:
+                    await self._drain_role_set(self._staging)
+                except Exception:
+                    # Staged workers have no active Deliveries and no target
+                    # I/O. Still fail closed if the PID cannot be reaped.
+                    self.record("STAGED_WORKER_UNSETTLED", "Reload", "ERROR")
+                    raise RestartRequiredError(
+                        "Sink staging cleanup not confirmed"
+                    ) from exc
+                self.source, self.plan = old_source, old_plan
+                self._stopped_tasks = old_stops
+                for role in _ROLES:
+                    try:
+                        await self._launch(role)
+                    except Exception:
+                        self.record("WORKER_RESTORE_FAILED", role, "ERROR")
+                self._monitor = asyncio.create_task(
+                    self._supervise(), name="sink-supervisor"
+                )
+                raise
+            # No await between publication of the candidate and returning to
+            # RuntimeReloadManager, which records the newly effective Hash.
+            self._children = self._staging
+            self._staging = {}
+            self.source, self.plan = source, candidate
+            active_ids = {item.delivery_id for item in candidate.deliveries}
+            self._stopped_tasks = old_stops.intersection(active_ids)
+            self.record("CONFIG_APPLIED", source.config_hash)
+            self._monitor = asyncio.create_task(
+                self._supervise(), name="sink-supervisor"
+            )
+            self._resuming = asyncio.create_task(
+                self._resume_active_deliveries(), name="sink-apply-deliveries"
+            )
+
     async def repin_global_hash(self, source: CurrentRuntimeConfig) -> None:
         """Repin a globally changed Hash only when the Sink DTO is identical."""
         async with self._operations:
