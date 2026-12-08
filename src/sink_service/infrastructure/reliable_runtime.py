@@ -350,19 +350,9 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
                 }
             except Exception as exc:
                 raise ValueError(f"permanent BUSINESS projection failure: {exc}") from exc
-            names = tuple(
-                sorted(
-                    (value.business_point_id for value in business_values.values()),
-                    key=lambda name: name.encode("utf-8"),
-                )
-            )
-        else:
-            names = tuple(
-                sorted(
-                    (item.point_id for item in items),
-                    key=lambda name: name.encode("utf-8"),
-                )
-            )
+        # The Kafka point_id always identifies the immutable source column.
+        # Business identity and unit travel in separate point members.
+        names = tuple(sorted((item.point_id for item in items), key=str.encode))
         payload = encode_kafka_wide(
             batch,
             items,
