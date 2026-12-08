@@ -72,8 +72,8 @@ class RedisOutput:
         credential_ref: str = "",
         db_index: int = 0,
     ) -> None:
-        if type(db_index) is not int or not 0 <= db_index <= 15:
-            raise ValueError("Redis db_index must be 0..15")
+        if type(db_index) is not int or db_index < 0:
+            raise ValueError("Redis db_index must be a nonnegative integer")
         if not namespace or any(char.isspace() for char in namespace):
             raise ValueError("invalid Redis namespace")
         self._host, self._port = host, port
