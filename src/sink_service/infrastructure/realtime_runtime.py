@@ -147,6 +147,7 @@ class CurrentSinkRealtime:
         self._stopped = False
         self._active_deliveries: set[str] = set()
         self._open_targets: set[str] = set()
+        self._unsettled_targets: set[str] = set()
         self._build(enabled)
 
     def _allowed(self, device_group: str, point_group: str) -> dict[str, frozenset[str]]:
@@ -374,14 +375,23 @@ class CurrentSinkRealtime:
             item for item in self._plan.deliveries
             if item.delivery_id == delivery_id and item.mode == "realtime"
         )
-        if task.sink_id not in self._open_targets:
+        if task.sink_id in self._unsettled_targets:
+            raise RuntimeError("Realtime Sink target has unresolved native I/O")
+        opened_here = task.sink_id not in self._open_targets
+        if opened_here:
             await self._writers[task.sink_id].open()
             self._open_targets.add(task.sink_id)
-        await engine.start()
         try:
+            await engine.start()
             await self._ingress.add(delivery_id, engine)
         except BaseException:
             await asyncio.shield(engine.stop())
+            if opened_here:
+                try:
+                    await asyncio.shield(self._writers[task.sink_id].close())
+                    self._open_targets.discard(task.sink_id)
+                except BaseException:
+                    self._unsettled_targets.add(task.sink_id)
             raise
         self._active_deliveries.add(delivery_id)
 
@@ -403,8 +413,13 @@ class CurrentSinkRealtime:
             for item in self._plan.deliveries
         )
         if not still_needed and task.sink_id in self._open_targets:
-            await asyncio.shield(self._writers[task.sink_id].close())
+            try:
+                await asyncio.shield(self._writers[task.sink_id].close())
+            except BaseException:
+                self._unsettled_targets.add(task.sink_id)
+                raise
             self._open_targets.discard(task.sink_id)
+            self._unsettled_targets.discard(task.sink_id)
 
     @property
     def status(self) -> RealtimeStatus:
@@ -422,7 +437,14 @@ class CurrentSinkRealtime:
 
     def delivery_state(self, delivery_id: str) -> str:
         """区分未启动、调度任务终止与实际 NATS 连接降级。"""
-        if delivery_id not in self._engines or delivery_id not in self._active_deliveries:
+        if delivery_id not in self._engines:
+            return "STOPPED"
+        task = next(
+            item for item in self._plan.deliveries if item.delivery_id == delivery_id
+        )
+        if task.sink_id in self._unsettled_targets:
+            return "DEGRADED"
+        if delivery_id not in self._active_deliveries:
             return "STOPPED"
         engine = self._engines[delivery_id]
         if not engine.running:
@@ -432,4 +454,11 @@ class CurrentSinkRealtime:
     def delivery_error(self, delivery_id: str) -> str:
         """Expose delivery-loop failure evidence, not only the NATS ingress error."""
         engine = self._engines.get(delivery_id)
+        if engine is not None:
+            task = next(
+                item for item in self._plan.deliveries
+                if item.delivery_id == delivery_id
+            )
+            if task.sink_id in self._unsettled_targets:
+                return "target native I/O has not safely settled"
         return (engine.last_error if engine is not None else "") or self._ingress.last_error
