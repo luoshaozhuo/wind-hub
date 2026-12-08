@@ -62,7 +62,13 @@ def _config() -> config_pb.ServiceRuntimeConfigResponse:
     target.hostname = host
     target.port = port
     target.enabled = True
-    for column, value in (("key_prefix", "wind-hub"), ("write_timeout_ms", 2000)):
+    for column, value in (
+        ("key_prefix", "wind-hub"),
+        ("write_timeout_ms", 2000),
+        ("max_safe_inflight", 4),
+        ("supports_concurrent_write", 1),
+        ("db_index", 0),
+    ):
         entry = target.target_parameters.add()
         entry.column = column
         if isinstance(value, int):
@@ -77,6 +83,8 @@ def _config() -> config_pb.ServiceRuntimeConfigResponse:
         "max_batch_bytes": 1_048_576,
         "max_pending_points": 10_000,
         "max_reconnect_interval_ms": 5_000,
+        "max_inflight_global": 8,
+        "max_inflight_per_sink": 4,
     }
     textual = {"realtime_subject": "wh.rt.batch"}
     for column, value in numeric.items():

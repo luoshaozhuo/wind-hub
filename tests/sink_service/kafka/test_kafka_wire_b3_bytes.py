@@ -58,12 +58,21 @@ def _batch(size: int) -> SampleBatch:
     )
 
 
+def _point_type(value: object) -> str:
+    if type(value) is bool:
+        return "bool"
+    if type(value) is str:
+        return "str"
+    return "float64"
+
+
 def _encoded(batch: SampleBatch) -> bytes:
     return encode_kafka_wide(
         batch,
         batch.samples,
         device_config_id=DEVICE_CONFIG,
         physical_points=tuple(item.point_id for item in batch.samples),
+        point_types={item.point_id: _point_type(item.value) for item in batch.samples},
         data_level="protocol",
     )
 
@@ -77,35 +86,43 @@ def test_all_points_form_exactly_one_complete_wide_record(size: int) -> None:
     assert payload["device_config_id"] == DEVICE_CONFIG
     assert payload["data_level"] == "protocol"
     assert len(payload["points"]) == size
-    assert list(payload["points"]) == [f"p{i:04d}" for i in range(size)]
-    assert all(payload["points"][f"p{i:04d}"] == [1.0, 1] for i in range(size))
+    assert [entry["point_id"] for entry in payload["points"]] == [f"p{i:04d}" for i in range(size)]
+    for index, entry in enumerate(payload["points"]):
+        assert entry["sample_id"] == f"s-b3-{index}"
+        assert entry["business_point_id"] is None
+        assert entry["unit"] is None
+        assert entry["quality"] == "good"
+        assert entry["value_type"] == "f64"
+        assert entry["value"] == 1.0
     decoded = WideRecord.from_kafka_json(
         encoded,
-        physical_points=tuple(payload["points"]),
+        physical_points=tuple(entry["point_id"] for entry in payload["points"]),
     )
     assert len(decoded.values) == size
 
 
 def test_subset_is_rejected_instead_of_emitting_partial_history() -> None:
     batch = _batch(3)
-    with pytest.raises(ValueError, match="incomplete or non-unique"):
+    with pytest.raises(ValueError, match="immutable device source batch"):
         encode_kafka_wide(
             batch,
             batch.samples[:2],
             device_config_id=DEVICE_CONFIG,
             physical_points=tuple(item.point_id for item in batch.samples),
+            point_types={item.point_id: "float64" for item in batch.samples},
             data_level="protocol",
         )
 
 
 def test_empty_device_row_is_rejected() -> None:
     batch = _batch(3)
-    with pytest.raises(ValueError, match="complete physical point set"):
+    with pytest.raises(ValueError, match="immutable device source batch"):
         encode_kafka_wide(
             batch,
             (),
             device_config_id=DEVICE_CONFIG,
             physical_points=(),
+            point_types={},
             data_level="protocol",
         )
 
