@@ -308,7 +308,7 @@ class SinkRuntime:
                 return
 
     async def stop(self) -> None:
-        if self._closed and not self._children:
+        if self._closed and not self._children and not self._staging:
             return
         self._closed = True
         if self._resuming is not None:
@@ -320,36 +320,45 @@ class SinkRuntime:
             await asyncio.gather(self._monitor, return_exceptions=True)
             self._monitor = None
         errors: list[Exception] = []
-        for role in reversed(_ROLES):
-            child = self._children.get(role)
-            if child is None:
-                continue
-            try:
-                if child.process.is_alive():
-                    await self._call(child, "SHUTDOWN", timeout=30.0)
-                await asyncio.to_thread(child.process.join, 5.0)
-                if child.process.is_alive():
-                    # Never describe forced termination as a clean I/O result.
-                    child.process.terminate()
-                    await asyncio.to_thread(child.process.join, 5.0)
-                    raise RuntimeError(f"Sink {role} I/O shutdown was not confirmed")
-            except Exception as exc:
-                errors.append(exc)
-            finally:
-                if child.process.is_alive():
-                    # An orphan could continue emitting physical writes after
-                    # Main exits. Terminate its process but retain UNKNOWN
-                    # status for every unsettled effect.
-                    child.process.terminate()
-                    await asyncio.to_thread(child.process.join, 5.0)
-                    errors.append(RuntimeError(
-                        f"Sink {role} child had to be forcibly terminated"
-                    ))
-                child.connection.close()
-                if not child.process.is_alive():
-                    child.process.close()
-                self._children.pop(role, None)
-        self._started = False
+        async with self._operations:
+            if self._resuming is not None:
+                self._resuming.cancel()
+                self._resuming = None
+            for group in (self._staging, self._children):
+                for role in reversed(_ROLES):
+                    child = group.get(role)
+                    if child is None:
+                        continue
+                    try:
+                        if child.process.is_alive():
+                            await self._call(child, "SHUTDOWN", timeout=30.0)
+                        await asyncio.to_thread(child.process.join, 5.0)
+                        if child.process.is_alive():
+                            raise RuntimeError(
+                                f"Sink {role} native I/O shutdown was not confirmed"
+                            )
+                    except Exception as exc:
+                        errors.append(exc)
+                    finally:
+                        if child.process.is_alive():
+                            # Prevent orphan writers; forced exit is explicitly
+                            # recorded as an UNKNOWN external side-effect.
+                            child.process.terminate()
+                            await asyncio.to_thread(child.process.join, 5.0)
+                            errors.append(RuntimeError(
+                                f"Sink {role} required forced process termination"
+                            ))
+                        if child.process.is_alive():
+                            child.process.kill()
+                            await asyncio.to_thread(child.process.join, 5.0)
+                            errors.append(RuntimeError(
+                                f"Sink {role} required SIGKILL after failed termination"
+                            ))
+                        child.connection.close()
+                        if not child.process.is_alive():
+                            child.process.close()
+                        group.pop(role, None)
+            self._started = False
         if errors:
             raise ExceptionGroup("Sink worker shutdown unresolved", errors)
 
