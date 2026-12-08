@@ -49,6 +49,7 @@ def test_sink_storage_wide_contract() -> None:
         batch.samples,
         device_config_id=_DEVICE_CONFIG_ID,
         physical_points=columns,
+        point_types={"active_power": "float64", "wind_speed": "float64"},
         data_level="protocol",
     )
     decoded = WideRecord.from_kafka_json(wire, physical_points=columns)

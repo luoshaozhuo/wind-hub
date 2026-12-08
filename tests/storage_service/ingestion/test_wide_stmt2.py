@@ -1,6 +1,5 @@
 """Dynamic multi-subtable STMT2 binding and prepared statement ownership."""
 
-import json
 from unittest.mock import Mock
 
 import pytest
@@ -11,6 +10,7 @@ from storage_service.infrastructure.adapters.outbound.wide_stmt2 import (
     bind_wide_columns,
     write_wide_stmt2,
 )
+from tests.support.kafka_wire_v3 import build_record, encode_record, point_entry
 from tests.support.semantic_identity import synthetic_point_table_id
 
 
@@ -24,17 +24,21 @@ def _schema() -> WideSchema:
 
 
 def _record(schema: WideSchema, second: int, *, device: str = "wtg_001") -> WideRecord:
-    payload = {
-        "schema_version": 3,
-        "wind_farm_id": "farm",
-        "device_config_id": "device_v1.0.0",
-        "device_id": device,
-        "data_level": "protocol",
-        "sample_time": f"2026-11-25T12:00:{second:02d}Z",
-        "points": {"a": [1.5, 1], "b": [None, 0]},
-    }
+    payload = build_record(
+        [
+            point_entry("a", 1.5),
+            point_entry("b", None, quality="not_collected"),
+        ],
+        batch_id=f"batch-stmt2-{device}-{second:02d}",
+        wind_farm_id="farm",
+        device_config_id="device_v1.0.0",
+        device_id=device,
+        data_level="protocol",
+        sample_time=f"2026-11-25T12:00:{second:02d}Z",
+        publish_time=f"2026-11-25T12:00:{second:02d}Z",
+    )
     return WideRecord.from_kafka_json(
-        json.dumps(payload).encode(),
+        encode_record(payload),
         physical_points=tuple(column.point_id for column in schema.columns),
     )
 

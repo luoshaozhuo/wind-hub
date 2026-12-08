@@ -11,7 +11,7 @@ from contracts.sample_batch import SampleBatch, SampleItem
 from core.application.protocol_contract import ProtocolSample
 from sink_service.application.business_projection import BusinessValue
 from sink_service.infrastructure.adapters.outbound.kafka_wire import encode_kafka_wide
-from storage_service.domain.wide_record import WideDataLevel, WideRecord
+from storage_service.domain.wide_record import WideDataLevel, WideRecord, parse_wide_envelope
 from storage_service.domain.wide_row import bind_wide_row
 from storage_service.domain.wide_schema import PhysicalPoint, WideSchema
 from tests.support.semantic_identity import synthetic_device_config_id, synthetic_point_table_id
@@ -21,7 +21,7 @@ _DEVICE_ID = synthetic_device_config_id("device_farm-f6")
 _POINT = "point.active_power"
 
 
-def _batch() -> SampleBatch:
+def _batch(raw_payload_hex: str | None = None) -> SampleBatch:
     item = SampleItem(
         point_id=_POINT,
         sample_id="sample-f6-0001",
@@ -29,6 +29,7 @@ def _batch() -> SampleBatch:
         quality="good",
         sample_time=_MOMENT,
         receive_time=_MOMENT,
+        raw_payload_hex=raw_payload_hex,
     )
     return SampleBatch(
         batch_id="batch-f6",
@@ -57,15 +58,16 @@ def _wire(
         batch,
         items,
         device_config_id=_DEVICE_ID,
-        physical_points=(_POINT if level != "business" else "bp.active_power",),
+        # point_id 保持源物理点身份；BUSINESS 业务身份只进 business_point_id。
+        physical_points=(_POINT,),
+        point_types={_POINT: "float64"},
         data_level=level,  # type: ignore[arg-type]
         business_values=projection,
     )
 
 
 def _decode(wire: bytes, *, level: WideDataLevel) -> WideRecord:
-    point_id = "bp.active_power" if level is WideDataLevel.BUSINESS else _POINT
-    row = WideRecord.from_kafka_json(wire, physical_points=(point_id,))
+    row = WideRecord.from_kafka_json(wire, physical_points=(_POINT,))
     assert row.data_level is level
     assert row.device_config_id == _DEVICE_ID
     assert row.device_id == "WTG-f6"
@@ -89,21 +91,22 @@ def test_business_roundtrip_requires_verified_projection() -> None:
             value=25.0,
         )
     }
-    row = _decode(
-        _wire(batch, batch.samples, level="business", projection=projection),
-        level=WideDataLevel.BUSINESS,
-    )
-    assert row.point_ids == ("bp.active_power",)
+    wire = _wire(batch, batch.samples, level="business", projection=projection)
+    entry = parse_wide_envelope(wire).points[_POINT]
+    assert entry["point_id"] == _POINT
+    assert entry["business_point_id"] == "bp.active_power"
+    assert entry["unit"] == "kW"
+    row = _decode(wire, level=WideDataLevel.BUSINESS)
+    assert row.point_ids == (_POINT,)
     assert row.values == (25.0,)
     with pytest.raises(ValueError, match="BUSINESS requires"):
         _wire(batch, batch.samples, level="business")
 
 
 def test_raw_roundtrip_preserves_original_bytes() -> None:
-    batch = _batch()
     original = b"\x00\x2a\xff\x80"
-    sample = batch.samples[0].model_copy(update={"raw_payload_hex": original.hex()})
-    row = _decode(_wire(batch, (sample,), level="raw"), level=WideDataLevel.RAW)
+    batch = _batch(raw_payload_hex=original.hex())
+    row = _decode(_wire(batch, batch.samples, level="raw"), level=WideDataLevel.RAW)
     schema = WideSchema.build(
         point_table_id=batch.point_table_id,
         data_level=WideDataLevel.RAW,
@@ -116,7 +119,7 @@ def test_raw_roundtrip_preserves_original_bytes() -> None:
 
 def test_missing_raw_source_bytes_cannot_be_fabricated() -> None:
     batch = _batch()
-    with pytest.raises(ValueError, match="RAW requires"):
+    with pytest.raises(ValueError, match="original bytes"):
         _wire(batch, batch.samples, level="raw")
 
 
@@ -155,7 +158,7 @@ def test_collector_preserves_driver_payload_through_wide_wire() -> None:
 
 def test_old_point_record_and_engineering_level_are_rejected() -> None:
     batch = _batch()
-    with pytest.raises(ValueError, match="data_level"):
+    with pytest.raises(ValueError, match="data level"):
         _wire(batch, batch.samples, level="engineering")
     with pytest.raises(ValueError, match="Kafka JSON v3 envelope mismatch"):
         WideRecord.from_kafka_json(

@@ -10,7 +10,7 @@ partition.
 from __future__ import annotations
 
 import asyncio
-import json
+import hashlib
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -31,6 +31,7 @@ from storage_service.domain.wide_record import WideDataLevel
 from storage_service.domain.wide_schema import PhysicalPoint, WideSchema
 from storage_service.infrastructure.adapters.outbound.metadata_store import MetadataStore
 from storage_service.infrastructure.schema_resolver import CurrentStorageResolver
+from tests.support.kafka_wire_v3 import build_record, encode_record, point_entry
 
 pytestmark = [pytest.mark.module]
 
@@ -108,6 +109,17 @@ class _FakeMetrics:
 @dataclass
 class _FakeEvidence:
     blocked: list[tuple[int, int, str]] = field(default_factory=list)
+    identities: dict[str, str] = field(default_factory=dict)
+
+    def reserve_kafka_record(
+        self, *, record_id: str, payload: bytes, topic: str, partition: int, offset: int
+    ) -> None:
+        # 与 MetadataStore 相同的冻结语义：同 record_id 不同字节阻断，相同字节幂等。
+        digest = hashlib.sha256(payload).hexdigest()
+        previous = self.identities.get(record_id)
+        if previous is not None and previous != digest:
+            raise RuntimeError("same Kafka record_id has different durable source content")
+        self.identities[record_id] = digest
 
     def block_partition(
         self, topic: str, partition: int, offset: int, reason: str, payload: bytes
@@ -115,22 +127,33 @@ class _FakeEvidence:
         self.blocked.append((partition, offset, reason))
 
 
-def _envelope(device_config_id: str, *, device_id: str = "WT01", farm: str = "farm-a") -> bytes:
-    return json.dumps(
-        {
-            "schema_version": 3,
-            "wind_farm_id": farm,
-            "device_config_id": device_config_id,
-            "device_id": device_id,
-            "data_level": "protocol",
-            "sample_time": "2026-12-04T10:00:00.000000Z",
-            "points": {"power": [1.5, 1]},
-        }
-    ).encode()
+def _envelope(
+    device_config_id: str,
+    *,
+    device_id: str = "WT01",
+    farm: str = "farm-a",
+    batch_id: str = "batch-semantic",
+) -> bytes:
+    return encode_record(
+        build_record(
+            [point_entry("power", 1.5)],
+            batch_id=batch_id,
+            wind_farm_id=farm,
+            collector_id="collector-a",
+            task_id="task-a",
+            device_id=device_id,
+            device_type="wind_turbine",
+            device_config_id=device_config_id,
+            point_table_id="pt_" + "a" * 64,
+            data_level="protocol",
+            sample_time="2026-12-04T10:00:00.000000Z",
+            publish_time="2026-12-04T10:00:01.000000Z",
+        )
+    )
 
 
 def _record(device_config_id: str, offset: int, *, device_id: str = "WT01") -> KafkaRecord:
-    payload = _envelope(device_config_id, device_id=device_id)
+    payload = _envelope(device_config_id, device_id=device_id, batch_id=f"batch-{offset}")
     return KafkaRecord(
         topic="windhub-history",
         partition=0,

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Any, cast
 from unittest.mock import Mock
@@ -15,6 +14,7 @@ from storage_service.domain.wide_schema import PhysicalPoint, WideSchema
 from storage_service.infrastructure.adapters.outbound.metadata_store import MetadataStore
 from storage_service.infrastructure.adapters.outbound.tdengine_backend import TDengineBackend
 from tests.storage_service.config_factory import build_storage_config
+from tests.support.kafka_wire_v3 import build_record, encode_record, point_entry
 
 pytestmark = pytest.mark.module
 
@@ -32,17 +32,21 @@ def _schema() -> WideSchema:
 
 
 def _record(schema: WideSchema, device: str, second: int) -> WideRecord:
-    payload = {
-        "schema_version": 3,
-        "wind_farm_id": "farm",
-        "device_config_id": "device_v1.0.0",
-        "device_id": device,
-        "data_level": "protocol",
-        "sample_time": f"2026-11-25T12:00:{second:02d}Z",
-        "points": {"power": [5, 1], "speed": [1.5, 1]},
-    }
+    payload = build_record(
+        [
+            point_entry("power", 5),
+            point_entry("speed", 1.5),
+        ],
+        batch_id=f"batch-multitable-{device}-{second:02d}",
+        wind_farm_id="farm",
+        device_config_id="device_v1.0.0",
+        device_id=device,
+        data_level="protocol",
+        sample_time=f"2026-11-25T12:00:{second:02d}Z",
+        publish_time=f"2026-11-25T12:00:{second:02d}Z",
+    )
     return WideRecord.from_kafka_json(
-        json.dumps(payload).encode(),
+        encode_record(payload),
         physical_points=tuple(column.point_id for column in schema.columns),
     )
 

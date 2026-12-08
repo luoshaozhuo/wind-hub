@@ -19,6 +19,8 @@ from aiokafka.admin import AIOKafkaAdminClient, NewTopic
 from storage_service.domain.quality_bitmap import unpack_quality_bitmap
 from storage_service.domain.wide_record import WideDataLevel, WideRecord
 from tests.fixtures.services.r5_stack import R5Stack, down_stack, up_stack
+from tests.support.kafka_wire_v3 import wire_record_id
+from tests.support.semantic_identity import synthetic_device_config_id, synthetic_point_table_id
 
 pytestmark = [
     pytest.mark.module,
@@ -29,7 +31,9 @@ pytestmark = [
 ]
 
 _WIND_FARM_ID = "e2e-final"
-_DEVICE_CONFIG_ID = "device_e2e-final_v1.0.1"
+# 冻结设计：线身份是内容哈希（dev_/pt_），不使用已退役的版本字符串。
+_DEVICE_CONFIG_ID = synthetic_device_config_id("device_e2e-final")
+_POINT_TABLE_ID = synthetic_point_table_id("point_table_capacity_publisher")
 _TOPIC = "windhub.e2e.history"
 _POINT_COUNT = 500
 _DEVICE_COUNT = 300
@@ -94,9 +98,22 @@ async def test_storage_capacity_publisher(kafka_stack: tuple[R5Stack, str]) -> N
     result_path = result_dir / f"publisher_{max_inflight}.json"
 
     # 与 Storage 容量用例相同：同周期的 500 点不可变 JSON 片段在计时前编码。
+    # 冻结设计 §8.10.1.6：points 为按 UTF-8 point_id 升序的七成员对象数组。
     point_payloads = tuple(
         json.dumps(
-            {point_id: [_wide_value(index, cycle), 1] for index, point_id in enumerate(_POINT_IDS)},
+            [
+                {
+                    "point_id": point_id,
+                    "sample_id": f"s{index:03d}",
+                    "business_point_id": None,
+                    "unit": None,
+                    "quality": "good",
+                    "value_type": "f64",
+                    "value": _wide_value(index, cycle),
+                }
+                for index, point_id in enumerate(_POINT_IDS)
+            ],
+            ensure_ascii=False,
             separators=(",", ":"),
         ).encode()
         for cycle in range(_CYCLES)
@@ -142,13 +159,32 @@ async def test_storage_capacity_publisher(kafka_stack: tuple[R5Stack, str]) -> N
                 .isoformat(timespec="microseconds")
                 .replace("+00:00", "Z")
             )
+            batch_id = f"capacity-{cycle}"
+            record_id = wire_record_id(
+                batch_id=batch_id,
+                data_level="protocol",
+                wind_farm_id=_WIND_FARM_ID,
+                device_id=device,
+                device_config_id=_DEVICE_CONFIG_ID,
+                point_table_id=_POINT_TABLE_ID,
+            )
             raw = (
-                b'{"schema_version":3,"wind_farm_id":"e2e-final",'
-                b'"device_config_id":'
-                + json.dumps(_DEVICE_CONFIG_ID).encode()
-                + b',"device_id":'
+                b'{"schema_version":3,"record_id":'
+                + json.dumps(record_id).encode()
+                + b',"batch_id":'
+                + json.dumps(batch_id).encode()
+                + b',"wind_farm_id":'
+                + json.dumps(_WIND_FARM_ID).encode()
+                + b',"collector_id":"capacity","task_id":"capacity",'
+                + b'"device_id":'
                 + json.dumps(device).encode()
+                + b',"device_type":"wind_turbine","device_config_id":'
+                + json.dumps(_DEVICE_CONFIG_ID).encode()
+                + b',"point_table_id":'
+                + json.dumps(_POINT_TABLE_ID).encode()
                 + b',"data_level":"protocol","sample_time":'
+                + json.dumps(sample_time).encode()
+                + b',"publish_time":'
                 + json.dumps(sample_time).encode()
                 + b',"points":'
                 + point_payloads[cycle]
