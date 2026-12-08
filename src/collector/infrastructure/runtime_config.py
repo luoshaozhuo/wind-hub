@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from datetime import UTC, datetime
+
+from collector.application.batch_builder import BatchBuilder
 
 from collector.application.acquisition import AcquisitionPlan, DevicePlan
 from contracts import configuration_pb2 as pb
@@ -126,7 +129,6 @@ def collector_plan(response: pb.ServiceRuntimeConfigResponse) -> AcquisitionPlan
             )
             if (
                 parameters["delivery_mode"] == "reliable"
-                and task.effective_enabled
                 and len(_points(point_table, task.point_group).points) != len(point_table.points)
             ):
                 raise ValueError("Reliable wide rows require the complete physical PointTable")
@@ -164,21 +166,44 @@ def collector_plan(response: pb.ServiceRuntimeConfigResponse) -> AcquisitionPlan
     if len(keys) != len(set(keys)):
         raise ValueError("Collector cannot assign one Device to multiple Tasks")
     if parameters["delivery_mode"] == "reliable" and any(
-        plan.mode != "poll" and plan.desired_state == "START" for plan in devices
+        plan.mode != "poll" for plan in devices
     ):
         raise ValueError(
             "Reliable Collector requires synchronized polling; "
             "subscribe/listen tasks must use realtime"
         )
-    if parameters["delivery_mode"] == "reliable" and any(
-        len(item.point_table.points) > int(parameters["max_samples_per_batch"])
-        for item in devices
-        if item.desired_state == "START"
-    ):
-        raise ValueError(
-            "Reliable device wide row exceeds max_samples_per_batch; "
-            "a source event cannot be split"
+    if parameters["delivery_mode"] == "reliable":
+        builder = BatchBuilder(
+            site_id=config.farm.farm_id,
+            collector_id=config.service.service_id,
+            delivery="reliable",
+            max_staleness_ms=int(parameters.get("max_staleness_ms", 500)),
+            max_samples_per_batch=int(parameters["max_samples_per_batch"]),
+            max_batch_bytes=int(parameters["max_batch_bytes"]),
         )
+        # Check every configured worker, including STOP: a later StartTask
+        # must not activate an impossible wide-row plan. Encode an actual
+        # all-NOT_COLLECTED row with the exact immutable identities to
+        # establish a minimum byte requirement. Variable payloads remain
+        # subject to the live all-or-nothing BatchBuilder guard.
+        at = datetime.now(UTC)
+        for item in devices:
+            try:
+                builder.pack(
+                    str(item.device.device_id),
+                    (),
+                    device_type=item.device_type,
+                    point_table_id=item.point_table_id,
+                    task_id=item.task_id,
+                    device_config_id=item.device_config_id,
+                    sample_time=at,
+                    expected_point_ids=tuple(item.point_table.points),
+                )
+            except ValueError as exc:
+                raise ValueError(
+                    f"Reliable wide row for {item.device.device_id} cannot fit "
+                    "the configured sample/byte limits"
+                ) from exc
     return AcquisitionPlan(
         site_id=config.farm.farm_id,
         devices=tuple(devices),
