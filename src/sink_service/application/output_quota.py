@@ -67,15 +67,23 @@ class OutputQuota:
         async with self._condition:
             await self._condition.wait_for(
                 lambda: (
-                    endpoint not in self._quarantined_endpoints
-                    and self._global_active < self._global_limit
-                    and self._sink_active[sink_id] < self._sink_limits[sink_id]
-                    and self._physical_active[endpoint] < self._physical_limits[endpoint]
+                    endpoint in self._quarantined_endpoints
+                    or (
+                        self._global_active < self._global_limit
+                        and self._sink_active[sink_id] < self._sink_limits[sink_id]
+                        and self._physical_active[endpoint] < self._physical_limits[endpoint]
+                    )
                 )
             )
+            if endpoint in self._quarantined_endpoints:
+                raise RuntimeError("physical Sink endpoint has UNKNOWN native I/O")
             self._global_active += 1
             self._sink_active[sink_id] += 1
             self._physical_active[endpoint] += 1
+
+    async def _notify_quarantine(self) -> None:
+        async with self._condition:
+            self._condition.notify_all()
 
     async def _release(self, sink_id: str) -> None:
         endpoint = self._endpoints[sink_id]
@@ -98,6 +106,7 @@ class OutputQuota:
             # the permit charged and block every Sink ID sharing this endpoint.
             if completed.cancelled():
                 self._quarantined_endpoints.add(self._endpoints[sink_id])
+                asyncio.create_task(self._notify_quarantine())
                 return
             asyncio.create_task(self._release(sink_id))
 
