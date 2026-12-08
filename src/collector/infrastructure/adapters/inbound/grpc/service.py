@@ -3,6 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import hashlib
+import hmac
+import json
+import secrets
 import time
 import uuid
 from collections import defaultdict
@@ -74,6 +79,7 @@ class CollectorCommonService(common_rpc.CommonServiceServicer):
         self._service_id = service_id
         self._manager = manager
         self._watch_slots = asyncio.Semaphore(8)
+        self._event_cursor_key = secrets.token_bytes(32)
         self._acquisition = acquisition
         self._publisher = publisher
         self._telemetry = telemetry
@@ -206,36 +212,81 @@ class CollectorCommonService(common_rpc.CommonServiceServicer):
         self, request: common.GetEventsRequest, context: grpc.aio.ServicerContext[Any, Any]
     ) -> common.GetEventsResponse:  # noqa: N802
         try:
-            if request.page_size > 500:
-                raise ValueError("event page_size exceeds 500")
-            from_time = (
-                request.from_time.ToDatetime(tzinfo=UTC) if request.HasField("from_time") else None
-            )
-            to_time = (
-                request.to_time.ToDatetime(tzinfo=UTC) if request.HasField("to_time") else None
-            )
-            if from_time is not None and to_time is not None and from_time > to_time:
+            if request.page_size > 500 or len(request.filter) > 128:
+                raise ValueError("invalid Collector event query limits")
+            since = request.from_time.ToDatetime(tzinfo=UTC) if request.HasField("from_time") else None
+            until = request.to_time.ToDatetime(tzinfo=UTC) if request.HasField("to_time") else None
+            if since is not None and until is not None and since > until:
                 raise ValueError("invalid event time window")
+            scope = (
+                request.from_time.SerializeToString(deterministic=True).hex()
+                if request.HasField("from_time") else "",
+                request.to_time.SerializeToString(deterministic=True).hex()
+                if request.HasField("to_time") else "",
+                request.filter,
+            )
             events = list(
                 self._telemetry.events(
-                    since=from_time,
-                    until=to_time,
-                    filter_text=request.filter,
+                    since=since, until=until, filter_text=request.filter
                 )
             )
-            selected, token = _page(events, request.page_size, request.page_token)
-            response = common.GetEventsResponse(next_page_token=token)
+            if request.page_token:
+                if len(request.page_token) > 2048:
+                    raise ValueError("oversized Collector event cursor")
+                try:
+                    raw = base64.b64decode(
+                        request.page_token, altchars=b"-_", validate=True
+                    )
+                    if len(raw) < 33:
+                        raise ValueError("truncated Collector event cursor")
+                    payload, signature = raw[:-32], raw[-32:]
+                    digest = hmac.new(self._event_cursor_key, payload, hashlib.sha256).digest()
+                    if not hmac.compare_digest(signature, digest):
+                        raise ValueError("event cursor authentication failed")
+                    cursor = json.loads(payload)
+                    if cursor["scope"] != list(scope):
+                        raise ValueError("event cursor filter mismatch")
+                    anchor = cursor["anchor"]
+                    after = cursor["after"]
+                    if not isinstance(anchor, str) or not isinstance(after, str):
+                        raise ValueError("invalid event cursor identities")
+                except (KeyError, TypeError, UnicodeError) as exc:
+                    raise ValueError("invalid Collector event cursor") from exc
+                indices = {item.event_id: index for index, item in enumerate(events)}
+                if anchor not in indices or after not in indices:
+                    raise ValueError("Collector event cursor expired")
+                if indices[after] >= indices[anchor]:
+                    raise ValueError("event cursor beyond snapshot")
+                events = events[indices[after] + 1: indices[anchor] + 1]
+            else:
+                anchor = events[-1].event_id if events else ""
+            size = request.page_size or 100
+            selected = events[:size]
+            response = common.GetEventsResponse()
             for entry in selected:
-                result = response.events.add(
+                item = response.events.add(
                     event_id=entry.event_id,
                     severity=entry.severity,
                     source=entry.source,
                     error_code=entry.error_code,
                     message=entry.message,
                 )
-                result.timestamp.CopyFrom(_time(entry.timestamp))
+                item.timestamp.CopyFrom(_time(entry.timestamp))
+            if len(events) > size:
+                payload = json.dumps(
+                    {
+                        "scope": scope,
+                        "anchor": anchor,
+                        "after": selected[-1].event_id,
+                    },
+                    separators=(",", ":"),
+                ).encode("utf-8")
+                digest = hmac.new(self._event_cursor_key, payload, hashlib.sha256).digest()
+                response.next_page_token = base64.urlsafe_b64encode(payload + digest).decode(
+                    "ascii"
+                )
             return response
-        except ValueError as exc:
+        except (ValueError, OverflowError) as exc:
             await context.abort(grpc.StatusCode.INVALID_ARGUMENT, str(exc))
             raise AssertionError("unreachable") from exc
 
