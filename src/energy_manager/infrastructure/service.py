@@ -123,6 +123,10 @@ class EnergyService:
                         service_allowed=candidate.dto.enabled,
                     )
                 if candidate.dto != self._prepared.dto:
+                    # A valid subscriber at the old generation may now be
+                    # unauthorized. Fail closed before publishing the new DTO.
+                    if self._watch is not None:
+                        await self._watch.revoke_subscriptions()
                     self._cycle_failed = False
                 self._prepared = candidate
                 self._readings.clear()
