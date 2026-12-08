@@ -193,7 +193,10 @@ class SinkCommonService(common_rpc.CommonServiceServicer):
                 "StartDelivery",
                 "StopDelivery",
             ],
-            protocols=["nats_core", "nats_jetstream", "redis", "kafka", "gateway"],
+            protocols=[
+                "nats_core", "nats_jetstream", "redis",
+                "modbus_tcp", "kafka", "gateway",
+            ],
             features=[
                 "watch:service.status",
                 "current-configuration",
@@ -206,31 +209,40 @@ class SinkCommonService(common_rpc.CommonServiceServicer):
         )
 
     async def GetMetrics(  # noqa: N802
-        self, request: common.GetMetricsRequest, context: grpc.aio.ServicerContext[Any, Any]
+        self, request: common.GetMetricsRequest, context: grpc.aio.ServicerContext[Any, Any],
     ) -> common.GetMetricsResponse:
-        if request.window_ms:
+        settings = self._runtime.plan.service_settings
+        configured_window = int(settings["metrics_window_ms"])
+        if request.window_ms not in (0, configured_window):
             await context.abort(
-                grpc.StatusCode.INVALID_ARGUMENT,
-                "Sink process counters do not support retained window metrics",
+                grpc.StatusCode.INVALID_ARGUMENT, "unsupported Sink metrics window"
             )
-        values = self._runtime.realtime._ingress.counters()
-        for task_id, engine in self._runtime.reliable.items():
-            for name in (
-                "received_batches_total",
-                "acknowledged_batches_total",
-                "retry_total",
-                "dlq_total",
-                "delivered_total",
-                "failed_total",
-            ):
-                values[f"delivery.{task_id}.{name}"] = float(getattr(engine, name))
-        now = timestamp(datetime.now(UTC))
-        return common.GetMetricsResponse(
-            metrics=[
-                common.Metric(name=name, value=value, sampled_at=now)
-                for name, value in sorted(values.items())
-            ]
-        )
+        allowed = {"", "service"} | {
+            f"delivery:{task.delivery_id}" for task in self._runtime.plan.deliveries
+        }
+        if request.scope not in allowed:
+            await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "unknown metrics scope")
+        items = self._runtime.metrics()
+        if request.scope.startswith("delivery:"):
+            prefix = request.scope.removeprefix("delivery:")
+            items = {
+                name: metric for name, metric in items.items()
+                if name.startswith(f"delivery.{prefix}.")
+            }
+        reply = common.GetMetricsResponse()
+        for name, metric in sorted(items.items()):
+            window_ms = int(metric["window_ms"])
+            if request.window_ms and window_ms not in (0, request.window_ms):
+                continue
+            entry = reply.metrics.add(
+                name=name,
+                value=float(metric["value"]),
+                unit=str(metric["unit"]),
+                window_ms=window_ms,
+            )
+            observed = datetime.fromtimestamp(float(metric["sampled_at"]), tz=UTC)
+            entry.sampled_at.CopyFrom(timestamp(observed))
+        return reply
 
     async def GetEvents(  # noqa: N802
         self, request: common.GetEventsRequest, context: grpc.aio.ServicerContext[Any, Any]
@@ -243,28 +255,33 @@ class SinkCommonService(common_rpc.CommonServiceServicer):
         return common.GetEventsResponse()
 
     async def Diagnose(  # noqa: N802
-        self, request: common.DiagnoseRequest, context: grpc.aio.ServicerContext[Any, Any]
+        self, request: common.DiagnoseRequest, context: grpc.aio.ServicerContext[Any, Any],
     ) -> common.DiagnoseResponse:
         chosen = [
-            task
-            for task in self._runtime.plan.deliveries
+            task for task in self._runtime.plan.deliveries
             if not request.target_id or request.target_id == task.delivery_id
         ]
         if request.target_id and not chosen:
             await context.abort(grpc.StatusCode.NOT_FOUND, "unknown Sink Delivery")
-        reply = common.DiagnoseResponse(overall_status="READY")
+        # Worker status alone cannot prove source, downstream ACK or PLC state.
+        # Diagnose is read-only; it must not invent a successful probe.
+        reply = common.DiagnoseResponse(overall_status="UNKNOWN")
         for task in chosen:
-            state = self._runtime.actual_state(task.delivery_id)
-            healthy = not task.enabled or state == "RUNNING"
-            entry = reply.stages.add(
+            actual = self._runtime.actual_state(task.delivery_id)
+            state = "FAIL" if actual in {"FAILED", "DEGRADED"} else "NOT_RUN"
+            item = reply.stages.add(
                 stage=f"delivery.{task.delivery_id}",
-                status="PASS" if healthy else "FAIL",
-                error_code="" if healthy else "DELIVERY_NOT_RUNNING",
+                status=state,
+                error_code="DELIVERY_NOT_RUNNING" if state == "FAIL" else "",
                 message=self._runtime.last_error(task.delivery_id),
+                source=f"sink.{task.mode}.status_cache",
             )
-            entry.observed_at.CopyFrom(timestamp(datetime.now(UTC)))
-            if not healthy:
-                reply.overall_status = "DEGRADED"
+            item.observed_at.CopyFrom(timestamp(datetime.now(UTC)))
+            if state == "FAIL":
+                reply.overall_status = "FAIL"
+        reply.limitations.append(
+            "No active NATS/JetStream, target I/O or broker ACK probe was executed"
+        )
         return reply
 
     async def GetConfig(  # noqa: N802
