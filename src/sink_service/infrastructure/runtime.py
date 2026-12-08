@@ -6,6 +6,7 @@ import asyncio
 import json
 import logging
 import multiprocessing
+import time
 import uuid
 from collections import deque
 from dataclasses import dataclass, field
@@ -61,6 +62,8 @@ class SinkRuntime:
         self._stopped_tasks: set[str] = set()
         self._events: deque[SinkEvent] = deque(maxlen=512)
         self._next_event_id = 0
+        self._retry_after: dict[str, float] = {}
+        self._retries: dict[str, int] = {}
 
     def record(self, code: str, detail: str, severity: str = "INFO") -> None:
         self._next_event_id += 1
@@ -96,6 +99,10 @@ class SinkRuntime:
                 role,
                 self.source.config.SerializeToString(deterministic=True),
                 self.source.config_hash,
+                tuple(
+                    item.delivery_id for item in self.plan.deliveries
+                    if item.mode == role and item.delivery_id in self._stopped_tasks
+                ),
             ),
             name=f"sink-{role}",
             daemon=False,
@@ -193,20 +200,32 @@ class SinkRuntime:
     async def start(self) -> None:
         if self._started or self._closed:
             raise RuntimeError("Sink supervisor cannot start twice")
-        try:
-            for role in _ROLES:
+        # A failed data-plane role must not hide the Main gRPC endpoint or
+        # prevent the other independent role from operating.
+        for role in _ROLES:
+            try:
                 await self._launch(role)
-            self._started = True
-            self._monitor = asyncio.create_task(self._supervise(), name="sink-supervisor")
-        except BaseException:
-            await self.stop()
-            raise
+            except (OSError, RuntimeError, TimeoutError, ValueError) as exc:
+                self.record("WORKER_NOT_READY", role, "ERROR")
+                _LOG.error("Sink %s data plane unavailable: %s", role, exc)
+        self._started = True
+        self._monitor = asyncio.create_task(self._supervise(), name="sink-supervisor")
 
     async def _supervise(self) -> None:
         while not self._closed:
             for role in _ROLES:
                 child = self._children.get(role)
                 if child is None:
+                    if time.monotonic() >= self._retry_after.get(role, 0):
+                        try:
+                            await self._launch(role)
+                            self._retries[role] = 0
+                        except (OSError, RuntimeError, TimeoutError, ValueError):
+                            retries = self._retries.get(role, 0) + 1
+                            self._retries[role] = retries
+                            self._retry_after[role] = time.monotonic() + min(
+                                30.0, 0.5 * (2 ** min(retries, 6))
+                            )
                     continue
                 if not child.process.is_alive():
                     if child.error != "worker process terminated; data-plane ownership lost":
@@ -215,8 +234,26 @@ class SinkRuntime:
                     for state in child.status.values():
                         if isinstance(state, dict):
                             state["state"] = "FAILED"
-                    # A crashed child owns UNKNOWN external effects.
-                    # Do not automatically create a duplicate owner.
+                    # A new owner is safe only after the OS has confirmed
+                    # the old PID exited; Kafka/JetStream/Gateway still perform
+                    # their own durable and lease re-acquisition checks.
+                    if time.monotonic() >= self._retry_after.get(role, 0):
+                        child.process.join(timeout=0)
+                        child.connection.close()
+                        child.process.close()
+                        self._children.pop(role)
+                        retries = self._retries.get(role, 0) + 1
+                        self._retries[role] = retries
+                        self._retry_after[role] = time.monotonic() + min(
+                            30.0, 0.5 * (2 ** min(retries, 6))
+                        )
+                        try:
+                            await self._launch(role)
+                            self._retries[role] = 0
+                            self.record("WORKER_RECOVERED", role)
+                        except (OSError, RuntimeError, TimeoutError, ValueError) as exc:
+                            self.record("WORKER_RECOVERY_FAILED", role, "ERROR")
+                            _LOG.warning("Sink %s recovery failed: %s", role, exc)
                     continue
                 try:
                     await self._call(child, "STATUS", timeout=2.0)
