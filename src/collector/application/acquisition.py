@@ -159,6 +159,24 @@ class DeviceWorker:
                             ):
                                 async with self._lock:
                                     await self._start_collection()
+                else:
+                    # A manual STOP must also retire native notifications and
+                    # polling handles; otherwise the device can keep producing.
+                    if self._inflight is not None and not self._inflight.done() or any(
+                        not task.done() for task in self._operations
+                    ):
+                        self.actual_state = "ISOLATED"
+                    elif self.driver.is_open() or any(
+                        handle is not None
+                        for handle in (self._poll, self._subscription, self._listener)
+                    ):
+                        self.actual_state = "STOPPING"
+                        await self._release_handle()
+                        async with self._lock:
+                            await self.driver.close()
+                        self.actual_state = "STOPPED"
+                    else:
+                        self.actual_state = "STOPPED"
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
@@ -519,6 +537,42 @@ class CollectorAcquisition:
         self._stopping: dict[tuple[str, str], asyncio.Task[None]] = {}
         self._shutdown_timeout = 10.0
         self._lock = asyncio.Lock()
+        self._task_revisions: dict[str, int] = {}
+
+    def task_revision(self, task_id: str) -> str:
+        return str(self._task_revisions.get(task_id, 0))
+
+    async def set_task_intent(
+        self, task_id: str, desired: str, expected_revision: str, *, permitted: bool
+    ) -> tuple[str, str, str]:
+        """Apply one process-local intent using task-scoped optimistic CAS."""
+        if desired not in {"START", "STOP"}:
+            raise ValueError("invalid Task intent")
+        async with self._lock:
+            if task_id not in self._task_revisions:
+                raise LookupError("unknown Collector Task")
+            current = self.task_revision(task_id)
+            if expected_revision != current:
+                raise RuntimeError("Task runtime revision conflict")
+            if desired == "START" and not permitted:
+                raise PermissionError("Task has no effective Configuration enable permission")
+            workers = [
+                worker for worker in self._workers.values() if worker.plan.task_id == task_id
+            ]
+            if not workers:
+                raise ValueError("Task has no configured device acquisition")
+            previous = {worker.desired_state for worker in workers}
+            if len(previous) != 1:
+                raise RuntimeError("Task has inconsistent runtime intents")
+            if desired != next(iter(previous)):
+                for worker in workers:
+                    worker.desired_state = desired
+                    worker.plan = replace(worker.plan, desired_state=desired)
+                    worker._wake.set()
+                self._task_revisions[task_id] += 1
+            states = {worker.actual_state for worker in workers}
+            actual = next(iter(states)) if len(states) == 1 else "PARTIAL"
+            return desired, actual, self.task_revision(task_id)
 
     @property
     def workers(self) -> dict[tuple[str, str], DeviceWorker]:
@@ -547,6 +601,8 @@ class CollectorAcquisition:
         """Apply independent device changes and retain failed objects for retry."""
         async with self._lock:
             self._shutdown_timeout = plan.shutdown_timeout
+            for item in plan.devices:
+                self._task_revisions.setdefault(item.task_id, 0)
             desired = {(str(item.device.device_id), item.task_id): item for item in plan.devices}
             errors: dict[tuple[str, str], str] = {}
             for key, worker in tuple(self._workers.items()):
@@ -652,10 +708,20 @@ class CollectorAcquisition:
                         f"Collector Task/Device {identity} requires resource restart"
                     )
                 updates.append((worker, desired))
-            # Atomic in the event loop: no await between individual updates.
+            # Reconcile effective permissions without resurrecting a manual
+            # STOP when a same-permission configuration is reloaded.
             for worker, desired in updates:
-                worker.plan = desired
-                worker.desired_state = desired.desired_state
+                current = worker.desired_state
+                next_intent = (
+                    "STOP" if desired.desired_state == "STOP"
+                    else current if current == "STOP" else "START"
+                )
+                if next_intent != current:
+                    self._task_revisions[worker.plan.task_id] = (
+                        self._task_revisions.get(worker.plan.task_id, 0) + 1
+                    )
+                worker.plan = replace(desired, desired_state=next_intent)
+                worker.desired_state = next_intent
                 worker.applied_revision = revision
                 worker._wake.set()
 

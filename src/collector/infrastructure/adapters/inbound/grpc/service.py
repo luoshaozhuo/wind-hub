@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import uuid
 from collections import defaultdict
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
@@ -480,7 +481,7 @@ class CollectorRpcService(collector_rpc.CollectorServiceServicer):
                     actual_state=next(iter(states))
                     if len(states) == 1
                     else ("PARTIAL" if states else "STOPPED"),
-                    revision=self._manager.current.source.config_hash,
+                    revision=self._acquisition.task_revision(task.id),
                 )
             )
         selected, token = _page(items, request.page_size, request.page_token)
@@ -506,29 +507,59 @@ class CollectorRpcService(collector_rpc.CollectorServiceServicer):
                 task_id=task.id,
                 desired_state="START" if task.effective_enabled else "STOP",
                 actual_state=actual,
-                revision=self._manager.current.source.config_hash,
+                revision=self._acquisition.task_revision(task.id),
             )
+        )
+
+    async def _change_task(
+        self,
+        request: common.OperationRequest,
+        context: grpc.aio.ServicerContext[Any, Any],
+        desired: str,
+    ) -> common.OperationResult:
+        task = next(
+            (item for item in self._manager.current.source.config.collector.tasks
+             if item.id == request.id),
+            None,
+        )
+        if task is None:
+            await context.abort(grpc.StatusCode.NOT_FOUND, "unknown Collector Task")
+            raise AssertionError("unreachable")
+        operation_id = uuid.uuid4().hex
+        try:
+            state, actual, revision = await self._acquisition.set_task_intent(
+                request.id,
+                desired,
+                request.expected_revision,
+                permitted=bool(task.effective_enabled),
+            )
+        except PermissionError as exc:
+            await context.abort(grpc.StatusCode.FAILED_PRECONDITION, str(exc))
+            raise AssertionError("unreachable") from exc
+        except RuntimeError as exc:
+            await context.abort(grpc.StatusCode.ABORTED, str(exc))
+            raise AssertionError("unreachable") from exc
+        except (LookupError, ValueError) as exc:
+            await self._abort(context, exc)
+            raise AssertionError("unreachable") from exc
+        return common.OperationResult(
+            operation_id=operation_id,
+            accepted=True,
+            desired_state=state,
+            actual_state=actual,
+            revision=revision,
+            message="runtime intent accepted; device convergence is asynchronous",
         )
 
     async def StartTask(
         self, request: common.OperationRequest, context: grpc.aio.ServicerContext[Any, Any]
     ) -> common.OperationResult:  # noqa: N802
-        return common.OperationResult(
-            operation_id=request.id,
-            accepted=False,
-            error_code="CONFIG_UPDATE_REQUIRED",
-            message="Update task_collector.enabled in Configuration then explicitly ReloadConfig",
-        )
+        return await self._change_task(request, context, "START")
 
     async def StopTask(
         self, request: common.OperationRequest, context: grpc.aio.ServicerContext[Any, Any]
     ) -> common.OperationResult:  # noqa: N802
-        return common.OperationResult(
-            operation_id=request.id,
-            accepted=False,
-            error_code="CONFIG_UPDATE_REQUIRED",
-            message="Update task_collector.enabled in Configuration then explicitly ReloadConfig",
-        )
+        return await self._change_task(request, context, "STOP")
 
     async def GetPublishingStatus(
         self,
