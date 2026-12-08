@@ -170,6 +170,15 @@ def collector_plan(response: pb.ServiceRuntimeConfigResponse) -> AcquisitionPlan
             "Reliable Collector requires synchronized polling; "
             "subscribe/listen tasks must use realtime"
         )
+    if parameters["delivery_mode"] == "reliable" and any(
+        len(item.point_table.points) > int(parameters["max_samples_per_batch"])
+        for item in devices
+        if item.desired_state == "START"
+    ):
+        raise ValueError(
+            "Reliable device wide row exceeds max_samples_per_batch; "
+            "a source event cannot be split"
+        )
     return AcquisitionPlan(
         site_id=config.farm.farm_id,
         devices=tuple(devices),
