@@ -59,6 +59,7 @@ class SinkRuntime:
         self.plan: RuntimeSinkPlan = sink_plan(source)
         self._children: dict[str, _Child] = {}
         self._staging: dict[str, _Child] = {}
+        self._reload_quarantined = False
         self._resuming: asyncio.Task[None] | None = None
         self._started = False
         self._closed = False
@@ -248,6 +249,9 @@ class SinkRuntime:
 
     async def _supervise(self) -> None:
         while not self._closed:
+            if self._reload_quarantined:
+                await asyncio.sleep(1)
+                continue
             for role in _ROLES:
                 child = self._children.get(role)
                 if child is None:
@@ -483,7 +487,13 @@ class SinkRuntime:
                     # Staged workers have no active Deliveries and no target
                     # I/O. Still fail closed if the PID cannot be reaped.
                     self.record("STAGED_WORKER_UNSETTLED", "Reload", "ERROR")
-                    raise RestartRequiredError("Sink staging cleanup not confirmed") from exc
+                    self._reload_quarantined = True
+                    self._monitor = asyncio.create_task(
+                        self._supervise(), name="sink-supervisor-quarantined"
+                    )
+                    raise RestartRequiredError(
+                        "Sink staging cleanup unconfirmed; require controlled restart"
+                    ) from exc
                 self.source, self.plan = old_source, old_plan
                 self._stopped_tasks = old_stops
                 for role in _ROLES:
@@ -497,6 +507,7 @@ class SinkRuntime:
             # RuntimeReloadManager, which records the newly effective Hash.
             self._children = self._staging
             self._staging = {}
+            self._reload_quarantined = False
             self.source, self.plan = source, candidate
             active_ids = {item.delivery_id for item in candidate.deliveries}
             self._stopped_tasks = old_stops.intersection(active_ids)
@@ -541,6 +552,7 @@ class SinkRuntime:
         return (
             self._started
             and not self._closed
+            and not self._reload_quarantined
             and all(
                 (child := self._children.get(role)) is not None
                 and child.process.is_alive()
