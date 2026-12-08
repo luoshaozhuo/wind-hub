@@ -21,6 +21,7 @@ from collector.infrastructure.adapters.inbound.grpc.service import (
     CollectorRpcService,
 )
 from collector.infrastructure.adapters.outbound.publisher import CollectorPublisher
+from collector.infrastructure.adapters.outbound.metrics_publisher import CollectorMetricsPublisher
 from collector.infrastructure.runtime_config import collector_plan
 from contracts import collector_pb2_grpc, common_pb2_grpc
 from contracts import configuration_pb2 as config_pb
@@ -158,6 +159,11 @@ async def serve(bootstrap: RuntimeBootstrap | None = None) -> None:
         return registry.create(device.endpoint, table, device.protocol_options)
 
     acquisition = CollectorAcquisition(driver, publisher, telemetry=telemetry)
+    metrics_publisher = CollectorMetricsPublisher(
+        servers=[f"nats://{config.broker.hostname}:{config.broker.port}"],
+        collector_id=bootstrap.service_id,
+        telemetry=telemetry,
+    )
     effective = EffectiveConfiguration(
         source=initial,
         resource=CollectorCandidate(initial, plan),
@@ -264,11 +270,14 @@ async def serve(bootstrap: RuntimeBootstrap | None = None) -> None:
         loop.add_signal_handler(signum, stopped.set)
     started_acquisition = False
     started_server = False
+    started_metrics = False
     try:
         await acquisition.start(plan, revision=initial.config_hash)
         started_acquisition = True
         if acquisition.errors:
             _LOG.warning("Collector degraded devices: %s", acquisition.errors)
+        await metrics_publisher.start()
+        started_metrics = True
         await server.start()
         started_server = True
         _LOG.info("Collector %s listening at %s", bootstrap.service_id, endpoint)
@@ -276,6 +285,8 @@ async def serve(bootstrap: RuntimeBootstrap | None = None) -> None:
     finally:
         if started_server:
             await server.stop(grace=5)
+        if started_metrics:
+            await metrics_publisher.stop()
         if started_acquisition:
             await acquisition.stop()
 
