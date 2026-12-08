@@ -306,56 +306,54 @@ class MetadataStore:
             if cursor.rowcount != 1:
                 raise MetadataConflictError("reservation changed or disappeared")
 
-    def reserve_kafka_record(
-        self,
-        *,
-        record_id: str,
-        payload: bytes,
-        topic: str,
-        partition: int,
-        offset: int,
-    ) -> None:
-        """Durably fence conflicting immutable IDs before any TDengine side effect.
+    def reserve_kafka_records(
+        self, records: list[tuple[str, bytes, str, int, int]]
+    ) -> str | None:
+        """Atomically reserve one flush of immutable Kafka record identities.
 
-        A crash after reservation but before physical write is safe: replay of
-        exactly the same payload is allowed, and an altered payload is blocked.
-        This reservation is NOT evidence of a successful TDengine write or an
-        offset that may be committed.
+        Return the first conflicting ID without making ANY reservations from
+        this flush. An identical replay preserves its existing reservation.
+        Reservations are never TDengine completion or committed-offset evidence.
         """
-        if (
-            not record_id.startswith("rec_")
-            or len(record_id) != 68
-            or not topic
-            or partition < 0
-            or offset < 0
-        ):
-            raise ValueError("invalid immutable Kafka record ownership")
-        digest = hashlib.sha256(payload).hexdigest()
+        if not records:
+            return None
+        for record_id, payload, topic, partition, offset in records:
+            if (
+                not record_id.startswith("rec_")
+                or len(record_id) != 68
+                or not topic
+                or partition < 0
+                or offset < 0
+                or not isinstance(payload, bytes)
+            ):
+                raise ValueError("invalid immutable Kafka record ownership")
         with self._mutex:
             db = self._db()
             db.execute("BEGIN IMMEDIATE")
             try:
-                previous = db.execute(
-                    """SELECT payload_sha256 FROM kafka_record_identities
-                       WHERE record_id = ?""",
-                    (record_id,),
-                ).fetchone()
-                if previous is not None and previous[0] != digest:
-                    raise MetadataConflictError(
-                        "same Kafka record_id has different durable source content"
-                    )
-                if previous is None:
-                    db.execute(
-                        """INSERT INTO kafka_record_identities
-                           (record_id, payload_sha256, first_topic,
-                            first_partition, first_offset)
-                           VALUES (?, ?, ?, ?, ?)""",
-                        (record_id, digest, topic, partition, offset),
-                    )
+                for record_id, payload, topic, partition, offset in records:
+                    digest = hashlib.sha256(payload).hexdigest()
+                    previous = db.execute(
+                        """SELECT payload_sha256 FROM kafka_record_identities
+                           WHERE record_id = ?""",
+                        (record_id,),
+                    ).fetchone()
+                    if previous is not None and previous[0] != digest:
+                        db.execute("ROLLBACK")
+                        return record_id
+                    if previous is None:
+                        db.execute(
+                            """INSERT INTO kafka_record_identities
+                               (record_id, payload_sha256, first_topic,
+                                first_partition, first_offset)
+                               VALUES (?, ?, ?, ?, ?)""",
+                            (record_id, digest, topic, partition, offset),
+                        )
                 db.execute("COMMIT")
             except BaseException:
                 db.execute("ROLLBACK")
                 raise
+        return None
 
     def block_partition(
         self, topic: str, partition: int, offset: int, reason: str, payload: bytes
