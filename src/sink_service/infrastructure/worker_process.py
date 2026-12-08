@@ -223,6 +223,26 @@ class SinkDataWorker:
                     self._realtime._engines if self._realtime is not None
                     else self._reliable
                 )
+                if self._realtime is None:
+                    for runtime in self._reliable.values():
+                        client = runtime._client
+                        runtime._backlog = None
+                        if client is None or not client.is_connected:
+                            continue
+                        try:
+                            info = await asyncio.wait_for(
+                                client.jetstream().consumer_info(
+                                    runtime._nats["reliable_stream"],
+                                    runtime._durable_id(runtime._definition.delivery_id),
+                                ),
+                                timeout=1.0,
+                            )
+                            runtime._backlog = (
+                                info.num_pending + info.num_ack_pending
+                            )
+                        except (OSError, RuntimeError, TimeoutError, ValueError):
+                            # No verified Broker snapshot: omit the gauge.
+                            runtime._backlog = None
                 self._metric_sampler.capture(
                     engines, reliable=self.role == "reliable"
                 )
