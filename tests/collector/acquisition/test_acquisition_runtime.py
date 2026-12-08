@@ -566,6 +566,57 @@ class FakeBlockedHealthDriver(FakeDriver):
 
 @pytest.mark.asyncio
 async def test_health_timeout_never_reopens_unsettled_session() -> None:
+    """An unsettled health probe must isolate the device and never reopen the session.
+
+    The probe budget is independent of the active read timeout (design table 1-30
+    baselines health_timeout_s at 1 s), so this case pins its own short
+    health_timeout to keep the observation window tight. All three invariants are
+    unchanged: no reopen while I/O is unsettled, ISOLATED once the probe deadline
+    leaves I/O unsettled, and a reopen only after the probe settles.
+    """
+    device, table, device_type, point_table_id = _device()
+    driver = FakeBlockedHealthDriver()
+    worker = DeviceWorker(
+        DevicePlan(
+            device,
+            table,
+            0.02,
+            "START",
+            "poll",
+            device_type=device_type,
+            point_table_id=point_table_id,
+            task_id="task-component",
+            device_config_id="device_farm-a_v1.0.0",
+        ),
+        cast(ProtocolPort, driver),
+        FakePublisher(),
+        timeout=0.03,
+        connect_timeout=0.1,
+        watchdog_interval=0.02,
+        health_timeout=0.03,
+    )
+    await worker.start()
+    try:
+        await asyncio.sleep(0.16)
+        assert driver.connects == 1
+        assert worker.actual_state == "ISOLATED"
+        driver.release_probe.set()
+        await asyncio.sleep(0.12)
+        assert driver.connects >= 2
+    finally:
+        driver.release_probe.set()
+        await worker.stop()
+
+
+@pytest.mark.asyncio
+async def test_long_unsettled_health_probe_never_reopens_session() -> None:
+    """A probe held open past the design-baseline budget still must not reopen.
+
+    health_timeout defaults to the design baseline of 1 s. While that probe is
+    unsettled the worker owns the only session, so a second connect would be a
+    conflicting acquisition owner. Reopening is allowed only after the probe
+    settles and the old I/O is released.
+    """
     device, table, device_type, point_table_id = _device()
     driver = FakeBlockedHealthDriver()
     worker = DeviceWorker(
@@ -590,7 +641,6 @@ async def test_health_timeout_never_reopens_unsettled_session() -> None:
     try:
         await asyncio.sleep(0.16)
         assert driver.connects == 1
-        assert worker.actual_state == "ISOLATED"
         driver.release_probe.set()
         await asyncio.sleep(0.12)
         assert driver.connects >= 2
