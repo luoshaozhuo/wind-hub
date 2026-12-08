@@ -668,9 +668,7 @@ class CollectorRpcService(collector_rpc.CollectorServiceServicer):
             items.append(
                 collector_pb.Task(
                     task_id=task.id,
-                    desired_state=(
-                        workers[0].desired_state if workers else "STOP"
-                    ),
+                    desired_state=self._acquisition.task_intent(task.id),
                     actual_state=next(iter(states))
                     if len(states) == 1
                     else ("PARTIAL" if states else "STOPPED"),
@@ -698,7 +696,7 @@ class CollectorRpcService(collector_rpc.CollectorServiceServicer):
         return collector_pb.GetTaskResponse(
             task=collector_pb.Task(
                 task_id=task.id,
-                desired_state=(workers[0].desired_state if workers else "STOP"),
+                desired_state=self._acquisition.task_intent(task.id),
                 actual_state=actual,
                 revision=self._acquisition.task_revision(task.id),
             )
@@ -724,7 +722,6 @@ class CollectorRpcService(collector_rpc.CollectorServiceServicer):
                 request.id,
                 desired,
                 request.expected_revision,
-                permitted=bool(task.effective_enabled),
             )
         except PermissionError as exc:
             await context.abort(grpc.StatusCode.FAILED_PRECONDITION, str(exc))

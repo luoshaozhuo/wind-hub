@@ -68,6 +68,7 @@ class DeviceWorker:
     timeout: float
     connect_timeout: float
     watchdog_interval: float
+    permitted: bool = False
     desired_state: str = "STOP"
     actual_state: str = "STOPPED"
     last_error: str = ""
@@ -87,6 +88,7 @@ class DeviceWorker:
     _recovery_started: float | None = None
 
     def __post_init__(self) -> None:
+        self.permitted = self.plan.desired_state == "START"
         self.desired_state = self.plan.desired_state
 
     async def _bounded(self, work: Awaitable[T], timeout: float) -> T:
@@ -538,38 +540,43 @@ class CollectorAcquisition:
         self._shutdown_timeout = 10.0
         self._lock = asyncio.Lock()
         self._task_revisions: dict[str, int] = {}
+        self._task_intents: dict[str, str] = {}
 
     def task_revision(self, task_id: str) -> str:
         return str(self._task_revisions.get(task_id, 0))
 
+    def task_intent(self, task_id: str) -> str:
+        return self._task_intents.get(task_id, "STOP")
+
     async def set_task_intent(
-        self, task_id: str, desired: str, expected_revision: str, *, permitted: bool
+        self, task_id: str, desired: str, expected_revision: str
     ) -> tuple[str, str, str]:
-        """Apply one process-local intent using task-scoped optimistic CAS."""
+        """Apply one process-local intent under the Reload/device lock."""
         if desired not in {"START", "STOP"}:
             raise ValueError("invalid Task intent")
         async with self._lock:
             if task_id not in self._task_revisions:
                 raise LookupError("unknown Collector Task")
-            current = self.task_revision(task_id)
-            if expected_revision != current:
+            if expected_revision != self.task_revision(task_id):
                 raise RuntimeError("Task runtime revision conflict")
-            if desired == "START" and not permitted:
-                raise PermissionError("Task has no effective Configuration enable permission")
             workers = [
                 worker for worker in self._workers.values() if worker.plan.task_id == task_id
             ]
             if not workers:
                 raise ValueError("Task has no configured device acquisition")
-            previous = {worker.desired_state for worker in workers}
-            if len(previous) != 1:
-                raise RuntimeError("Task has inconsistent runtime intents")
-            if desired != next(iter(previous)):
-                for worker in workers:
-                    worker.desired_state = desired
-                    worker.plan = replace(worker.plan, desired_state=desired)
-                    worker._wake.set()
+            if desired == "START" and not any(worker.permitted for worker in workers):
+                raise PermissionError("Task and devices have no effective enable permission")
+            if desired != self.task_intent(task_id):
+                self._task_intents[task_id] = desired
                 self._task_revisions[task_id] += 1
+            for worker in workers:
+                next_state = (
+                    "START" if desired == "START" and worker.permitted else "STOP"
+                )
+                if worker.desired_state != next_state:
+                    worker.desired_state = next_state
+                    worker.plan = replace(worker.plan, desired_state=next_state)
+                    worker._wake.set()
             states = {worker.actual_state for worker in workers}
             actual = next(iter(states)) if len(states) == 1 else "PARTIAL"
             return desired, actual, self.task_revision(task_id)
@@ -603,6 +610,14 @@ class CollectorAcquisition:
             self._shutdown_timeout = plan.shutdown_timeout
             for item in plan.devices:
                 self._task_revisions.setdefault(item.task_id, 0)
+                if item.task_id not in self._task_intents:
+                    self._task_intents[item.task_id] = (
+                        "START" if any(
+                            other.task_id == item.task_id
+                            and other.desired_state == "START"
+                            for other in plan.devices
+                        ) else "STOP"
+                    )
             desired = {(str(item.device.device_id), item.task_id): item for item in plan.devices}
             errors: dict[tuple[str, str], str] = {}
             for key, worker in tuple(self._workers.items()):
@@ -708,18 +723,23 @@ class CollectorAcquisition:
                         f"Collector Task/Device {identity} requires resource restart"
                     )
                 updates.append((worker, desired))
-            # Reconcile effective permissions without resurrecting a manual
-            # STOP when a same-permission configuration is reloaded.
+            # Permission changes and process-local commands share one lock.
+            # A disabled Device can never be re-enabled by Task StartTask.
+            for task_id in {item.task_id for item in plan.devices}:
+                if not any(
+                    item.task_id == task_id and item.desired_state == "START"
+                    for item in plan.devices
+                ):
+                    if self._task_intents.get(task_id) != "STOP":
+                        self._task_intents[task_id] = "STOP"
+                        self._task_revisions[task_id] += 1
             for worker, desired in updates:
-                current = worker.desired_state
+                worker.permitted = desired.desired_state == "START"
                 next_intent = (
-                    "STOP" if desired.desired_state == "STOP"
-                    else current if current == "STOP" else "START"
+                    "START"
+                    if worker.permitted and self._task_intents.get(desired.task_id) == "START"
+                    else "STOP"
                 )
-                if next_intent != current:
-                    self._task_revisions[worker.plan.task_id] = (
-                        self._task_revisions.get(worker.plan.task_id, 0) + 1
-                    )
                 worker.plan = replace(desired, desired_state=next_intent)
                 worker.desired_state = next_intent
                 worker.applied_revision = revision
