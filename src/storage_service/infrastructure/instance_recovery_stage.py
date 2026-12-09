@@ -1,0 +1,237 @@
+"""Stage a verified Storage recovery set on an isolated, initially empty target.
+
+Never restore directly into a running Storage service, change Kafka offsets,
+or activate a recovered instance. A successful stage is NOT production recovery.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import os
+import pty
+import re
+import shutil
+import sqlite3
+import termios
+from collections.abc import Mapping
+from contextlib import closing, suppress
+from importlib import import_module
+from pathlib import Path
+from typing import Any
+
+from storage_service.domain.wide_schema import WideSchema
+from storage_service.infrastructure.adapters.outbound.tdengine_backup import (
+    _claim_controlling_tty,
+    _pump_pty_input,
+)
+from storage_service.infrastructure.instance_ledger_backup import verify_instance_ledger
+from storage_service.infrastructure.instance_recovery_preflight import (
+    RecoveryPreflightError,
+    verify_recovery_set,
+)
+
+_IDENTIFIER = re.compile(r"[a-zA-Z0-9_.-]+\Z")
+
+
+def _verify_target_empty(
+    *, host: str, port: int, user: str, password: str, databases: tuple[str, ...]
+) -> None:
+    """An independent TDengine server must not already own a recovery database."""
+    taosws = import_module("taosws")
+    connection = taosws.connect(
+        user=user,
+        password=password,
+        host=host,
+        port=port,
+        read_timeout="10s",
+    )
+    try:
+        for database in databases:
+            try:
+                rows = list(connection.query(f"SHOW TABLES FROM {database}"))
+            except Exception as exc:
+                # The absence of a database is not verified by a generic
+                # connection failure. Query SHOW DATABASES instead.
+                del exc
+                rows = []
+            if rows:
+                raise RecoveryPreflightError("isolated target already contains historical tables")
+        existing = {
+            str(row[0])
+            for row in connection.query("SHOW DATABASES")
+        }
+        if any(database in existing for database in databases):
+            raise RecoveryPreflightError("isolated target database already exists")
+    finally:
+        connection.close()
+
+
+def _verify_restored_tables(
+    *, host: str, port: int, user: str, password: str, tables: Mapping[str, tuple[str, ...]]
+) -> dict[str, dict[str, int]]:
+    taosws = import_module("taosws")
+    connection = taosws.connect(
+        user=user,
+        password=password,
+        host=host,
+        port=port,
+        read_timeout="10s",
+    )
+    try:
+        result: dict[str, dict[str, int]] = {}
+        for database, expected in tables.items():
+            result[database] = {}
+            for full_name in expected:
+                if not full_name.startswith(database + "."):
+                    raise RecoveryPreflightError("physical table escapes expected Farm database")
+                rows = list(connection.query(f"SELECT COUNT(*) FROM {full_name}"))
+                if len(rows) != 1 or type(rows[0][0]) is not int or rows[0][0] < 0:
+                    raise RecoveryPreflightError("physical recovery readback is unverifiable")
+                result[database][full_name] = rows[0][0]
+        return result
+    finally:
+        connection.close()
+
+
+async def _restore_dump(
+    *, archive: Path, host: str, port: int, user: str, password: str,
+    working_directory: Path, timeout_s: float
+) -> None:
+    binary = shutil.which("taosdump")
+    if binary is None:
+        raise RecoveryPreflightError("native taosdump is required for physical restore")
+    master, slave = pty.openpty()
+    process: asyncio.subprocess.Process | None = None
+    try:
+        attributes = termios.tcgetattr(slave)
+        attributes[3] &= ~termios.ECHO
+        termios.tcsetattr(slave, termios.TCSANOW, attributes)
+        process = await asyncio.create_subprocess_exec(
+            binary, "-Z", "1", "-h", host, "-P", str(port), "-u", user,
+            "-p", "-i", str(archive),
+            stdin=slave, stdout=slave, stderr=slave,
+            cwd=working_directory,
+            start_new_session=True, preexec_fn=_claim_controlling_tty,
+        )
+    finally:
+        os.close(slave)
+    try:
+        assert process is not None
+        try:
+            await asyncio.wait_for(
+                _pump_pty_input(master, password, process), timeout=timeout_s
+            )
+            await asyncio.wait_for(process.wait(), timeout=timeout_s)
+            if process.returncode != 0:
+                raise RecoveryPreflightError("native TDengine restore failed")
+        except BaseException:
+            if process.returncode is None:
+                process.kill()
+            await asyncio.shield(process.wait())
+            raise
+    finally:
+        os.close(master)
+
+
+async def stage_recovery(
+    *,
+    instance_ledger: Path,
+    farm_archives: Mapping[str, Path],
+    kafka_checkpoint: Path,
+    expected_group_id: str,
+    stage_root: Path,
+    target_host: str,
+    target_port: int,
+    target_user: str,
+    target_password: str,
+    timeout_s: float = 300,
+) -> dict[str, Any]:
+    """Recover physical history only into a previously empty isolated instance.
+
+    Every failure leaves the stage unusable. The caller is responsible for
+    destroying the isolated TDengine target after an unsuccessful attempt.
+    Nothing here changes a running Kafka group or performs an activation.
+    """
+    if (
+        not stage_root.is_absolute()
+        or stage_root.is_symlink()
+        or stage_root.exists()
+        or stage_root.parent.is_symlink()
+        or not 1 <= target_port <= 65535
+        or not target_host
+        or not target_user
+        or not target_password
+        or not 1 <= timeout_s <= 3600
+    ):
+        raise RecoveryPreflightError("invalid isolated recovery target")
+    preflight = verify_recovery_set(
+        instance_ledger=instance_ledger,
+        farm_archives=farm_archives,
+        kafka_checkpoint=kafka_checkpoint,
+        expected_group_id=expected_group_id,
+    )
+    if preflight.get("result") != "PREFLIGHT_ONLY":
+        raise RecoveryPreflightError("recovery preflight was not completed")
+    databases = tuple(WideSchema.database_name(farm) for farm in sorted(farm_archives))
+    for db in databases:
+        if _IDENTIFIER.fullmatch(db) is None:
+            raise RecoveryPreflightError("invalid physical database name")
+    await asyncio.to_thread(
+        _verify_target_empty, host=target_host, port=target_port,
+        user=target_user, password=target_password, databases=databases,
+    )
+    stage_root.mkdir(mode=0o700)
+    # A durable FAILED marker is created before any native write.
+    # Successful stage state is a separate marker, never a live service switch.
+    state = stage_root / "recovery_state"
+    state.write_text("FAILED\n", encoding="ascii")
+    os.chmod(state, 0o600)
+    tables: dict[str, tuple[str, ...]] = {}
+    try:
+        for farm, archive in sorted(farm_archives.items()):
+            database = WideSchema.database_name(farm)
+            import json
+
+            manifest = json.loads((archive / "storage_manifest.json").read_bytes())
+            tables[database] = tuple(
+                str(item["name"]) for item in manifest["wide_schema_ownership"]
+            )
+            await _restore_dump(
+                archive=archive, host=target_host, port=target_port,
+                user=target_user, password=target_password,
+                working_directory=stage_root, timeout_s=timeout_s,
+            )
+        destination = stage_root / "recovered_identity.sqlite3"
+        fd = os.open(destination, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, "wb") as output, (
+            instance_ledger / "instance_ledger.sqlite3"
+        ).open("rb") as source:
+            shutil.copyfileobj(source, output)
+            output.flush()
+            os.fsync(output.fileno())
+        with closing(
+            sqlite3.connect(f"{destination.as_uri()}?mode=ro&immutable=1", uri=True)
+        ) as database:
+            if database.execute("PRAGMA integrity_check").fetchone() != ("ok",):
+                raise RecoveryPreflightError("staged identity ledger integrity failed")
+        with destination.open("rb") as source:
+            digest = hashlib.file_digest(source, "sha256").hexdigest()
+        if digest != verify_instance_ledger(instance_ledger):
+            raise RecoveryPreflightError("staged identity ledger digest mismatch")
+        readback = await asyncio.to_thread(
+            _verify_restored_tables, host=target_host, port=target_port,
+            user=target_user, password=target_password, tables=tables,
+        )
+        state.write_text("STAGED_NOT_ACTIVATED\n", encoding="ascii")
+        return {
+            "result": "STAGED_NOT_ACTIVATED",
+            "restoration_authorized": False,
+            "instance_ledger_sha256": digest,
+            "physical_readback": readback,
+            "kafka_group": expected_group_id,
+            "kafka_offsets_modified": False,
+        }
+    except BaseException:
+        # Leave FAILED marker to prevent accidental publication of half-history.
+        raise
