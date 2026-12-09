@@ -29,7 +29,13 @@ from tests.e2e.test_dcems_control import (
 )
 from tests.e2e.test_three_exit import _dcems, _sql
 
-pytestmark = [pytest.mark.docker, pytest.mark.real_service, pytest.mark.slow]
+pytestmark = [
+    pytest.mark.cross_module,
+    pytest.mark.functional,
+    pytest.mark.docker,
+    pytest.mark.real_service,
+    pytest.mark.slow,
+]
 
 
 @pytest.mark.parametrize("protocol", ["modbus", "iec104", "ads"])
