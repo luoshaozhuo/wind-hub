@@ -4541,7 +4541,11 @@ Bootstrap 的 `hostname` 固定值属于全系统寻址不变量；SQLite 底层
 
 ## 10.1 测试范围与环境
 
-使用真实 Configuration gRPC、正式 SQLite Seed/业务 View、受控管理员与业务模块客户端；必要时使用真实业务 Service 验证同事务 DTO/Hash 与显式 Reload。跨模块和 E2E 必须按真实边界运行，不以 Mock 代替服务行为。
+**模块独立验收（本章 TC 的默认且强制归属）**：真实 Configuration 进程、SQLite 正式业务 View、完整事务/备份/恢复、正式 gRPC 和授权；Collector、Sink、EnergyManager 等业务客户端允许契约 Mock/Fake，不要求部署真实下游模块；配置 Hash、DTO、事务回滚和服务自身资源完整性必须由真实 Configuration 与真实 SQLite 验证。
+
+**系统测试责任边界**：Configuration→业务模块的真实 Reload 四态与跨模块 Hash 同步归跨模块测试；本模块仍须独立验证 DTO/Hash、版本兼容、静态归属合法性及 Restore 后校验等自身责任。
+
+**证据与门禁**：本模块 TC 覆盖第 1/2 章所列正常、边界、异常及恢复工况，按 `tests/configuration_service/` 的 unit/module 范围执行；形成 TC→pytest nodeid、Fixture/Mock 契约、真实依赖及观测证据映射。原 TC 中出现真实上下游**业务 Service** 联调步骤或端到端读回的，按本节责任划入 `tests/cross_module/` 或 `tests/e2e/`，不作为模块 PASS 的必要前置；本模块生产逻辑、真实协议 Adapter 必测证据和资源安全判据不可裁剪。Module PASS 可进入下一模块开发，跨模块/E2E 按系统门禁单独裁决；NOT_RUN/SKIPPED/XFAIL 均不得冒充 PASS。
 
 ## 10.2 用例测试与验收
 
@@ -4554,7 +4558,8 @@ Bootstrap 的 `hostname` 固定值属于全系统寻址不变量；SQLite 底层
 | 字段 | 必需测试和可观察判据 |
 |---|---|
 | 测试用例及关联 | CFG-TC-01；CFG-UC-01、CFG-UC-02；UR-01、UR-04 |
-| 测试范围与环境 | 真实 Configuration RPC、SQLite 正式 View/Seed；适用时与真实业务 Service 跨模块测试 |
+| 测试范围与环境 | 真实 Configuration RPC、SQLite 正式 View/Seed；适用时与真实业务 Service 跨模块测试 | 
+| 模块验收边界 | 本 TC 的真实被测对象为当前模块；外部业务模块可使用符合冻结接口的契约替身，真实跨模块或完整链路证据另行归属系统测试；当前模块自身关键 Adapter、生命周期、资源安全和 UNKNOWN 不能由替身代替。 |
 | 前置条件 | 隔离的数据库及业务 View、已确定权限和 Schema 标识；记录测试开始时全局 `config_hash` |
 | 工况与输入 | 正常、边界：合法 Seed/单行 Schema 版本；损坏库、版本不兼容、缺令牌、Bootstrap Reload、停止与重启；固定 hostname、错误 hostname、DNS 失效/恢复、服务重建后 IP 变化；全部异常 CFG-UR01-E01～E04，按第 1、2 章的需求及场景触发；移除异常后恢复完整用例 |
 | 执行步骤 | 1）记录原库和进程资源；2）分别启动合法、损坏与不兼容库；3）调用 Common 健康和配置 RPC；4）注入授权失败及 Bootstrap Reload；5）修复依赖、重新启动并核对连接与 Hash。 |
@@ -4569,7 +4574,8 @@ Bootstrap 的 `hostname` 固定值属于全系统寻址不变量；SQLite 底层
 | 字段 | 必需测试和可观察判据 |
 |---|---|
 | 测试用例及关联 | CFG-TC-02；CFG-UC-01、CFG-UC-02、CFG-UC-03；UR-01～UR-03 |
-| 测试范围与环境 | 真实 Configuration RPC、SQLite 正式 View/Seed；适用时与真实业务 Service 跨模块测试 |
+| 测试范围与环境 | 真实 Configuration RPC、SQLite 正式 View/Seed；适用时与真实业务 Service 跨模块测试 | 
+| 模块验收边界 | 本 TC 的真实被测对象为当前模块；外部业务模块可使用符合冻结接口的契约替身，真实跨模块或完整链路证据另行归属系统测试；当前模块自身关键 Adapter、生命周期、资源安全和 UNKNOWN 不能由替身代替。 |
 | 前置条件 | 隔离的数据库及业务 View、已确定权限和 Schema 标识；记录测试开始时全局 `config_hash` |
 | 工况与输入 | 正常、边界：完整 RuntimeConfig DTO/全局 View Hash；EnergyManager 能力矩形/圆域、风机曲线、光伏模型、P/Q 指令语义、点映射、PFR 偏置/变化限速、LP/QP 目标与权重；非法模型参数、旧字段 BLOB、未知 Service、跨 Farm/悬空引用、View Schema、并发修改；全部异常 CFG-UR02-E01、CFG-UR02-E02、CFG-UR02-E03、CFG-UR02-E04，按第 1、2 章的需求及场景触发；移除异常后恢复完整用例 |
 | 执行步骤 | 1）在同一事务查询正式 View 与 Service DTO；2）独立计算全局 Hash；3）注入跨 Farm、悬空引用和非法 View；4）并发修改数据库再查询；5）恢复有效数据并比较返回闭包。 |
@@ -4584,7 +4590,8 @@ Bootstrap 的 `hostname` 固定值属于全系统寻址不变量；SQLite 底层
 | 字段 | 必需测试和可观察判据 |
 |---|---|
 | 测试用例及关联 | CFG-TC-03；CFG-UC-02、CFG-UC-03；UR-02、UR-03 |
-| 测试范围与环境 | 真实 Configuration RPC、SQLite 正式 View/Seed；适用时与真实业务 Service 跨模块测试 |
+| 测试范围与环境 | 真实 Configuration RPC、SQLite 正式 View/Seed；适用时与真实业务 Service 跨模块测试 | 
+| 模块验收边界 | 本 TC 的真实被测对象为当前模块；外部业务模块可使用符合冻结接口的契约替身，真实跨模块或完整链路证据另行归属系统测试；当前模块自身关键 Adapter、生命周期、资源安全和 UNKNOWN 不能由替身代替。 |
 | 前置条件 | 隔离的数据库及业务 View、已确定权限和 Schema 标识；记录测试开始时全局 `config_hash` |
 | 工况与输入 | 正常、边界：合法 CRUD、EnergyManager options BLOB 原子替换/非规范或旧式 BLOB 拒绝、全局 Hash 更新、SQLite 写锁冲突/外键/值域冲突、并发写、回滚及无关 View 改变；全部异常 CFG-UR03-E01、CFG-UR03-E02、CFG-UR03-E03，按第 1、2 章的需求及场景触发；移除异常后恢复完整用例 |
 | 执行步骤 | 1）记录全部相关源表及 View；2）通过授权 RPC 执行合法 CRUD；3）分别构造唯一/FK/值域冲突、重复业务点映射、写事务锁竞争及可控 I/O 故障；4）对比事务前后的全部相关源表、View、Hash 与下游生效状态，验证失败零部分提交；5）解除故障后显式重新提交合法操作并验证一次原子提交。 |
@@ -4599,7 +4606,8 @@ Bootstrap 的 `hostname` 固定值属于全系统寻址不变量；SQLite 底层
 | 字段 | 必需测试和可观察判据 |
 |---|---|
 | 测试用例及关联 | CFG-TC-04；CFG-UC-01、CFG-UC-04；UR-01、UR-04 |
-| 测试范围与环境 | 真实 Configuration RPC、SQLite 正式 View/Seed；适用时与真实业务 Service 跨模块测试 |
+| 测试范围与环境 | 真实 Configuration RPC、SQLite 正式 View/Seed；适用时与真实业务 Service 跨模块测试 | 
+| 模块验收边界 | 本 TC 的真实被测对象为当前模块；外部业务模块可使用符合冻结接口的契约替身，真实跨模块或完整链路证据另行归属系统测试；当前模块自身关键 Adapter、生命周期、资源安全和 UNKNOWN 不能由替身代替。 |
 | 前置条件 | 隔离的数据库及业务 View、已确定权限和 Schema 标识；记录测试开始时全局 `config_hash` |
 | 工况与输入 | 正常、边界：Check/Backup/Restore、损坏备份、Schema/引用非法、无权限、并发事务与停止；全部异常 CFG-UR04-E01、CFG-UR04-E02、CFG-UR04-E03、CFG-UR04-E04，按第 1、2 章的需求及场景触发；移除异常后恢复完整用例 |
 | 执行步骤 | 1）对合法库做完整性检查和备份；2）隔离恢复并读回全部 View；3）注入截断、版本错误、外键损坏、权限失败、替换 I/O 故障；4）验证原库保护及状态；5）恢复后复测。 |
