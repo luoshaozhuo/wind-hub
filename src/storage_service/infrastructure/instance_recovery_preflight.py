@@ -157,6 +157,31 @@ def verify_recovery_set(
                GROUP BY first_topic,first_partition"""
             )
         )
+    archive_file = instance_ledger / "identity_archive.sqlite3"
+    if archive_file.exists():
+        if archive_file.is_symlink():
+            raise RecoveryPreflightError("untrusted historical identity archive")
+        with closing(
+            sqlite3.connect(f"{archive_file.as_uri()}?mode=ro&immutable=1", uri=True)
+        ) as archive_db:
+            archived_partitions = tuple(
+                archive_db.execute(
+                    """SELECT first_topic,first_partition,MAX(first_offset)
+                       FROM kafka_record_identities
+                       GROUP BY first_topic,first_partition"""
+                )
+            )
+        by_source: dict[tuple[str, int], int] = {
+            (str(topic), int(partition)): int(offset)
+            for topic, partition, offset in identities
+        }
+        for topic, partition, offset in archived_partitions:
+            key = (str(topic), int(partition))
+            by_source[key] = max(by_source.get(key, -1), int(offset))
+        identities = tuple(
+            (topic, partition, offset)
+            for (topic, partition), offset in sorted(by_source.items())
+        )
     if set(farm_archives) != set(bindings):
         raise RecoveryPreflightError("incomplete or extra Farm archive scopes")
     archives: dict[str, str] = {}
