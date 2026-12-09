@@ -95,15 +95,27 @@ def _verify_restored_tables(
         connection.close()
 
 
-def _precreate_database(*, host: str, port: int, user: str, password: str, ddl: str) -> None:
+def _precreate_database(*, host: str, port: int, user: str, password: str, database: str, ddl: str) -> None:
     """Create the recovered database with its authoritative creation options.
 
     taosdump's import renders a reduced CREATE DATABASE (its dbs.sql drops
     VGROUPS/WAL/BUFFER options) and would restore server defaults; creating
     the exact database first makes its CREATE IF NOT EXISTS a no-op.
     """
-    if not ddl.strip() or "\x00" in ddl:
-        raise RecoveryPreflightError("historical database DDL is unusable")
+    # The archived DDL must not become an arbitrary SQL execution surface.
+    statement = ddl.strip()
+    match = re.match(
+        r"\\ACREATE\\s+DATABASE\\s+(?:IF\\s+NOT\\s+EXISTS\\s+)?"
+        r"(?:`(?P<quoted>[A-Za-z0-9_]+)`|(?P<bare>[A-Za-z0-9_]+))(?=\\s|$)",
+        statement,
+        flags=re.IGNORECASE,
+    )
+    if (
+        match is None
+        or (match.group("quoted") or match.group("bare")) != database
+        or any(token in statement for token in (";", "--", "/*", "*/", "\\x00"))
+    ):
+        raise RecoveryPreflightError("historical database DDL does not match Farm")
     connector = import_module("taosws")
     connection = connector.connect(
         user=user, password=password, host=host, port=port, read_timeout="30s"
@@ -258,15 +270,17 @@ async def stage_recovery(
             )
             history = manifest.get("historical_configuration") or {}
             ddl = history.get("database_ddl")
-            if isinstance(ddl, str) and ddl:
-                await asyncio.to_thread(
-                    _precreate_database,
-                    host=target_host,
-                    port=target_port,
-                    user=target_user,
-                    password=target_password,
-                    ddl=ddl,
-                )
+            if not isinstance(ddl, str) or not ddl:
+                raise RecoveryPreflightError("Farm backup lacks authoritative database DDL")
+            await asyncio.to_thread(
+                _precreate_database,
+                host=target_host,
+                port=target_port,
+                user=target_user,
+                password=target_password,
+                database=database,
+                ddl=ddl,
+            )
             await _restore_dump(
                 archive=archive,
                 host=target_host,
