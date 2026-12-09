@@ -10,6 +10,38 @@ from sink_service.application.output_quota import OutputQuota
 from sink_service.infrastructure.runtime_config import RuntimeSinkPlan
 
 
+
+def physical_sink_endpoints(plan: RuntimeSinkPlan, targets: Any, role: str) -> dict[str, str]:
+    """Resolve canonical physical endpoints; never use logical Sink IDs as locks."""
+    active = {item.sink_id for item in plan.deliveries if item.enabled and item.mode == role}
+    by_id = {target.id: target for target in targets}
+    if not active.issubset(by_id):
+        raise ValueError("missing Sink quota target")
+    endpoints = physical_sink_endpoints(plan, targets, role)
+    for sink_id in sorted(active):
+        target = by_id[sink_id]
+        fields = {field.column: decode_scalar(field.value) for field in target.target_parameters}
+        if target.target_type == "kafka":
+            try:
+                brokers = json.loads(fields["bootstrap_servers"])
+            except (KeyError, TypeError, ValueError) as exc:
+                raise ValueError("Kafka target requires brokers") from exc
+            if (
+                not isinstance(brokers, list)
+                or not brokers
+                or any(not isinstance(host, str) or not host.strip() for host in brokers)
+            ):
+                raise ValueError("invalid Kafka physical endpoint")
+            address = ",".join(sorted(set(host.strip().lower() for host in brokers)))
+        else:
+            host = (target.hostname or target.ip).strip().lower()
+            if not host or not 1 <= target.port <= 65535:
+                raise ValueError("invalid physical Sink endpoint")
+            address = f"{host}:{target.port}"
+        endpoints[sink_id] = f"{target.target_type}:{address}"
+    return endpoints
+
+
 def worker_output_quota(plan: RuntimeSinkPlan, targets: Any, role: str) -> OutputQuota:
     """One independent quota domain for each data-plane OS process.
 
@@ -38,20 +70,6 @@ def worker_output_quota(plan: RuntimeSinkPlan, targets: Any, role: str) -> Outpu
         if not supports:
             safe = 1
         caps[sink_id] = min(per_sink, safe)
-        if target.target_type == "kafka":
-            try:
-                brokers = json.loads(ext["bootstrap_servers"])
-            except (KeyError, TypeError, ValueError) as exc:
-                raise ValueError("Kafka quota requires configured brokers") from exc
-            if not isinstance(brokers, list) or not brokers:
-                raise ValueError("Kafka quota brokers must be nonempty")
-            endpoint = "kafka:" + ",".join(sorted(str(host) for host in brokers))
-        else:
-            host = target.hostname or target.ip
-            if not host:
-                raise ValueError("Sink target quota requires a physical address")
-            endpoint = f"{target.target_type}:{host}:{target.port}"
-        endpoints[sink_id] = endpoint
     return OutputQuota(
         global_capacity=global_cap,
         sink_capacities=caps,
