@@ -664,23 +664,44 @@ EnergyManager 的真实输入必须来自公共采集链经 Sink 写入的 Redis
 
 ## 4.1 跨模块分段测试矩阵
 
-<p class="table-caption">表 4-1 真实组件分段协作测试</p>
+先分后总：先完成所有必要真实模块组合的分段集成（INT），再执行完整业务 E2E；INT 复用配置、设备真值、容器和协议观测工具，不替代任何完整 E2E。
 
-| ID | 真实参与组件 | 激励与步骤 | 可观察断言 |
+<p class="table-caption">表 4-1 分段集成执行组与正式 TC 追溯</p>
+
+| INT | 真实路径 | 重点断言 | 既有正式 TC |
 |---|---|---|---|
-| INT-01 | DG、源 G2 | 改变模型输入并从 G2 工业协议读取 | 设备/点/类型/时间/值与独立真值对应 |
-| INT-02 | G2、Collector、NATS | Task 启动、POLL 或订阅、JetStream 消费 | 正式 SampleBatch v4、质量与采样身份一致 |
-| INT-03 | NATS、Sink、Gateway G1、Redis | 单一来源激励，分别读取实时目标 | 设备映射不串台、Lease 合法、最新值符合规则 |
-| INT-04 | NATS、Sink、Kafka | 单一可靠设备批及重投 | Kafka v3 记录完整、ACK/重试/身份可核验 |
-| INT-05 | Kafka、Storage、TDengine | RAW/PROTOCOL/BUSINESS 独立运行库 | 等级、Quality、值、时间和 Offset 安全 |
-| INT-06 | DCEMS、G1、Commander、G2、DG | 十机 AGC/AVC 真实工业协议写入 | 受理/拒绝、执行、模型物理反馈分别证明 |
-| INT-07 | CLI、Configuration、业务 Service | 授权 CRUD、全局 View Hash 查询、显式 Reload、重启 | SQLite 提交与实际生效状态分离 |
-| INT-08 | 全部正式 Proto 的提供方 | Descriptor 枚举及合法/拒绝请求 | RPC 全分母、字段号、鉴权和状态正确 |
-| INT-09 | DG、G2、Collector、Sink、Redis、EnergyManager、Commander | 真实状态输入、P/Q 目标、异常恢复 | 逐机计算、指令、物理反馈及再次采样对账，无越权写入 |
-| INT-10 | DCEMS、EnergyManager、Commander、G1/G2、DG | 分别运行授权控制路径并注入冲突/旧 Fencing 请求 | 非授权请求拒绝且设备无副作用；未定义并行授权时禁止同设备双主站 |
+| INT-01 | G2+DG 模拟 PLC→Collector | Modbus/IEC104/ADS 真采集、身份、质量、时间 | XMOD-TC-001-01 |
+| INT-02 | Collector→NATS/JetStream→Sink | SampleBatch、实时/可靠交付、异常与恢复 | XMOD-TC-001-01 |
+| INT-03 | Sink→同一 Modbus G1↔DCEMS | Vendor 实际 Modbus 测量读取和寄存器映射 | XMOD-TC-004-01、E2E-TC-002 组 |
+| INT-04 | Sink→Redis→EM | 真实输入、质量、时标、周期状态 | E2E-TC-006 组 |
+| INT-05 | Sink→Kafka→Storage→TDengine | 记录身份、Offset、持久化和历史查询 | XMOD-TC-003-01 |
+| INT-06 | DCEMS→同一 G1→Commander | Modbus 控制写入、G1 转换、Commander 受理与拒绝 | XMOD-TC-004-01 |
+| INT-07 | EM→Commander | 逐机 P/Q、授权、命令和 UNKNOWN | E2E-TC-006 组 |
+| INT-08 | Commander→G2+DG 模拟 PLC | 三协议真实写、DG 执行、反馈再采集 | XMOD-TC-004-01、E2E-TC-006 组 |
+| INT-09 | Configuration→各业务 Service / CLI | 全局 Hash、DTO、Reload、真实部署 | XMOD-TC-002-01 |
+| INT-10 | DCEMS、EM、G1、Commander、模拟 PLC | 受控切换、失权、同设备控制冲突及 Fencing | E2E-TC-007 组 |
+| INT-11 | 各公共/专用 RPC 提供方 | 真实 Descriptor、九项 Common、权限和错误 | 第 7 章及相关正式 TC |
 
-分段测试不能取代本文件的完整 E2E 三出口测试，也不能将直接注入某一中间件获得的结果冒充真实源到终点的 PASS。
+本表 INT 编号为执行组，不新增或替换正式 TC ID；一个 TC 可能跨多个分段，全部分段与正常/异常/恢复独立断言完成后才可以给该 TC 判 PASS。不得减少第 10 章已有正式用例分母。
 
+## 4.2 先分后总测试执行约束
+
+```mermaid
+flowchart TD
+  A["模块独立验收（各模块设计书）"] --> B["准备统一真实容器与 G2+DG 模拟 PLC"]
+  B --> C["分段 INT：采集、三数据支路、两控制入口、PLC 执行"]
+  C --> D{"全部必要 INT 通过？"}
+  D -->|"否"| R["归因、修复及定向复测"]
+  R --> C
+  D -->|"是"| E["完整业务 E2E：DCEMS、EM、Storage"]
+  E --> F["同源联合 E2E、控制权切换与隔离"]
+  F --> G["故障恢复、600 秒全链容量、部署验收"]
+  G --> H["证据归档、统一清理任务容器"]
+```
+
+<p class="figure-caption">图 4-1 分段集成、完整业务闭环、联合系统验收</p>
+
+容器生命周期以整个测试任务为单位：开始前清理本轮任务自有容器及网络，统一创建真实依赖，INT/E2E 复用，故障场景仅操作必要受管组件，结束保存日志与数据证据后清理；不触碰其他项目或生产数据。不能把 Storage-only 600 秒测试、分段测试或协议 ACK 冒充三出口完整 E2E。
 
 # 5. 测试执行与证据工程
 
