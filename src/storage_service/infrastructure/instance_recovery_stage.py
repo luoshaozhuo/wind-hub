@@ -271,12 +271,15 @@ async def stage_recovery(
     try:
         for farm, archive in sorted(farm_archives.items()):
             database = WideSchema.database_name(farm)
-            manifest = json.loads((archive / "storage_manifest.json").read_bytes())
-            tables[database] = tuple(
-                str(item["name"]) for item in manifest["wide_schema_ownership"]
-            )
-            history = manifest.get("historical_configuration") or {}
-            ddl = history.get("database_ddl")
+            try:
+                manifest = json.loads((archive / "storage_manifest.json").read_bytes())
+                tables[database] = tuple(
+                    str(item["name"]) for item in manifest["wide_schema_ownership"]
+                )
+                history = manifest["historical_configuration"]
+                ddl = history["database_ddl"]
+            except (OSError, ValueError, TypeError, KeyError) as exc:
+                raise RecoveryPreflightError("Farm archive manifest is malformed") from exc
             if not isinstance(ddl, str) or not ddl:
                 raise RecoveryPreflightError("Farm backup lacks authoritative database DDL")
             await asyncio.to_thread(
