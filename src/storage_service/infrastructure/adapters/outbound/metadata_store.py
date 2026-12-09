@@ -58,6 +58,7 @@ class MetadataStore:
         self._archive_identity: tuple[int, int] | None = None
         self._mutex = threading.RLock()
         self._identity_page_limit_set = False
+        self._metadata_page_limit_set = False
 
     def __enter__(self) -> Self:
         self.open()
@@ -386,6 +387,26 @@ class MetadataStore:
                 )
             db = self._db()
             identity_db = archive if archive is not None else db
+            if archive is not None and not self._metadata_page_limit_set:
+                metadata_fs = os.statvfs(self._path.parent)
+                metadata_page_size = int(db.execute("PRAGMA page_size").fetchone()[0])
+                metadata_pages = int(db.execute("PRAGMA page_count").fetchone()[0])
+                metadata_limit = max(
+                    metadata_pages,
+                    min(
+                        4_294_967_294,
+                        (metadata_fs.f_blocks * metadata_fs.f_frsize // 5)
+                        // metadata_page_size,
+                    ),
+                )
+                actual_metadata = db.execute(
+                    f"PRAGMA max_page_count={metadata_limit}"
+                ).fetchone()
+                if actual_metadata is None or int(actual_metadata[0]) != metadata_limit:
+                    raise IdentityCapacityUnavailableError(
+                        "Storage metadata hard page budget could not be applied"
+                    )
+                self._metadata_page_limit_set = True
             if not self._identity_page_limit_set:
                 # Bound this SQLite database to a fraction of its backing
                 # filesystem. The limit is an emergency admission ceiling,
@@ -804,6 +825,7 @@ class MetadataStore:
                 self._connection.close()
                 self._connection = None
                 self._identity_page_limit_set = False
+                self._metadata_page_limit_set = False
             fd = getattr(self, "_lock_file", None)
             if fd is not None:
                 fcntl.flock(fd.fileno(), fcntl.LOCK_UN)
