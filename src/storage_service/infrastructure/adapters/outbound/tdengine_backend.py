@@ -23,6 +23,7 @@ from importlib import import_module
 from typing import Any, Protocol, TypeVar, cast
 
 from storage_service.application.config import StorageConfig
+from storage_service.application.ingestion_contract import WriteNotStartedError
 from storage_service.application.wide_query import WideHistoryFilter, WideHistoryRow
 from storage_service.domain.errors import TDengineSchemaConflictError, WideTableNotCreatedError
 from storage_service.domain.naming import StorageObjectNames
@@ -626,15 +627,25 @@ class TDengineBackend:
                 ]
                 for row in records
             }
+        write_started = threading.Event()
         try:
             await self._run_bounded(
                 self._insert_wide_batch_sync,
                 schema=schema,
                 records=tuple(records),
                 device_types=device_types,
+                write_started=write_started,
             )
-        except BaseException:
-            # Multi-table STMT2 can partially persist before returning failure.
+        except BaseException as exc:
+            if not write_started.is_set():
+                # No native STMT2 write was entered: a connection or prepare
+                # failure cannot have persisted this batch. The consumer may
+                # retry its uncommitted Kafka suffix with bounded backoff.
+                raise WriteNotStartedError(
+                    "TDengine statement execution was not started"
+                ) from exc
+            # STMT2 may partially persist, and a timeout does not cancel the
+            # native thread. Keep all affected tables fenced UNKNOWN.
             with self._lock:
                 self._wide_unknown_tables.update(names)
             raise
@@ -684,6 +695,7 @@ class TDengineBackend:
         schema: WideSchema,
         records: Sequence[WideRecord],
         device_types: dict[str, str],
+        write_started: threading.Event,
         lease: _OperationLease,
     ) -> None:
         database = schema.database_name(records[0].wind_farm_id)
@@ -732,6 +744,10 @@ class TDengineBackend:
                     candidate.close()
                     raise
                 statement = candidate
+            # Publish this boundary to the awaiting event loop before any
+            # write can reach TDengine. A later exception is never "safe retry"
+            # without readback/settlement evidence.
+            write_started.set()
             write_wide_stmt2(
                 connection,
                 driver,
