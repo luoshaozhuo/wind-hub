@@ -135,7 +135,7 @@ async def install_offline_recovery(
     if (
         not runtime_tdengine_endpoint
         or len(runtime_tdengine_endpoint) > 256
-        or any(char in runtime_tdengine_endpoint for char in ("\\n", "\\r", "\\x00"))
+        or any(char in runtime_tdengine_endpoint for char in ("\n", "\r", "\x00"))
     ):
         raise RecoveryPreflightError("Storage runtime TDengine endpoint is invalid")
     immutable = verify_recovery_set(
