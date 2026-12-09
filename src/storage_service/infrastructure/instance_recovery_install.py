@@ -29,7 +29,11 @@ from storage_service.infrastructure.instance_recovery_preflight import (
     observe_kafka_checkpoint,
     verify_recovery_set,
 )
-from storage_service.infrastructure.instance_ledger_backup import verify_instance_ledger
+from storage_service.infrastructure.adapters.outbound.tdengine_backup import NativeBackupError
+from storage_service.infrastructure.instance_ledger_backup import (
+    InstanceLedgerBackupError,
+    verify_instance_ledger,
+)
 
 PREPARING = b"PREPARING\n"
 READY = b"READY\n"
@@ -316,7 +320,13 @@ def main() -> None:
 if __name__ == "__main__":
     try:
         main()
-    except (RecoveryPreflightError, OSError, ValueError) as exc:
+    except (
+        RecoveryPreflightError,
+        InstanceLedgerBackupError,
+        NativeBackupError,
+        OSError,
+        ValueError,
+    ) as exc:
         import sys
 
         print(f"Storage offline recovery install rejected: {type(exc).__name__}", file=sys.stderr)
