@@ -165,8 +165,30 @@ def verify_recovery_set(
             raise RecoveryPreflightError("untrusted Farm archive scope")
         database = WideSchema.database_name(farm)
         _, digest = NativeTDengineBackup.verify_manifest(directory, database=database)
-        manifest = json.loads((directory / "storage_manifest.json").read_text(encoding="utf-8"))
+        manifest_path = directory / "storage_manifest.json"
+        semantic_directory = directory / "semantic-bindings"
+        if (
+            manifest_path.is_symlink()
+            or manifest_path.stat().st_mode & 0o077
+            or semantic_directory.is_symlink()
+            or semantic_directory.stat().st_mode & 0o077
+        ):
+            raise RecoveryPreflightError("Farm historical metadata permissions are unsafe")
+        try:
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError, TypeError) as exc:
+            raise RecoveryPreflightError("Farm manifest changed during validation") from exc
+        claimed = manifest.pop("sha256", None)
+        unsigned = json.dumps(
+            manifest, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+        ).encode("utf-8")
+        if claimed != digest or hashlib.sha256(unsigned).hexdigest() != digest:
+            raise RecoveryPreflightError("Farm manifest changed after native verification")
         history = manifest["historical_configuration"]
+        for binding_name in history["archive_sha256"]:
+            binding_file = semantic_directory / f"{binding_name}.binding"
+            if binding_file.is_symlink() or binding_file.stat().st_mode & 0o077:
+                raise RecoveryPreflightError("Farm semantic metadata permissions are unsafe")
         saved_bindings = {tuple(item) for item in history["device_bindings"]}
         if saved_bindings != bindings[farm]:
             raise RecoveryPreflightError("Farm historical binding closure mismatch")
@@ -178,6 +200,11 @@ def verify_recovery_set(
         }
         if saved_objects != ownership.get(database, set()):
             raise RecoveryPreflightError("Farm physical schema closure mismatch")
+        # A second native verification detects mutation during cross-manifest
+        # comparisons. No restore may consume artifacts without rechecking.
+        _, second_digest = NativeTDengineBackup.verify_manifest(directory, database=database)
+        if second_digest != digest:
+            raise RecoveryPreflightError("Farm native archive changed during preflight")
         archives[farm] = digest
     by_partition = {(item.topic, item.partition): item for item in checkpoints}
     for topic, partition, blocked_offset in blocks:
