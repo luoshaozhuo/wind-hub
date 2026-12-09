@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -134,4 +135,41 @@ def test_xmod_tc_003_real_sink_kafka_storage_tdengine(
     evidence = _observe_generation(int_manifest, int_segment, persistent=True)
     (int_evidence_dir / f"xmod-003-{protocol}.json").write_text(
         json.dumps(evidence, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+
+
+@pytest.mark.int_tc("XMOD-TC-001-01")
+def test_xmod_tc_001_mixed_plc_protocols_run_concurrently(
+    int_manifest: dict[str, Any], int_segment: dict[str, Any], int_evidence_dir: Path
+) -> None:
+    """Three distinct real PLC protocol tasks must coexist without cross-device data."""
+    variants = int_segment["protocols"]
+    protocols = ("modbus", "iec104", "ads")
+    assert set(variants) >= set(protocols)
+    device_ids = {variants[name]["source_device_id"] for name in protocols}
+    subjects = {variants[name]["nats"]["subject"] for name in protocols}
+    redis_keys = {variants[name]["redis"]["key"] for name in protocols}
+    assert len(device_ids) == len(subjects) == len(redis_keys) == 3, (
+        "mixed PLC protocols must not alias one device, NATS subject or Redis key"
+    )
+    for name in protocols:
+        verify_plc_protocol(int_manifest, variants[name])
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        pending = {
+            name: pool.submit(_observe_generation, int_manifest, variants[name], persistent=False)
+            for name in protocols
+        }
+        observed = {name: pending[name].result() for name in protocols}
+    sample_times = [datetime.fromisoformat(item["source_time"]) for item in observed.values()]
+    assert (max(sample_times) - min(sample_times)).total_seconds() <= 30, (
+        "PLC protocols were not concurrently observed in the same sampling window"
+    )
+    assert len({item["real_collector_jetstream_batch_id"] for item in observed.values()}) == 3
+    (int_evidence_dir / "xmod-001-mixed-plc.json").write_text(
+        json.dumps(
+            {"run_id": int_manifest["run_id"], "protocols": observed},
+            ensure_ascii=False,
+            indent=2,
+        ),
+        encoding="utf-8",
     )
