@@ -114,6 +114,7 @@ async def install_offline_recovery(
     target_port: int,
     tdengine_user: str,
     tdengine_password: str,
+    runtime_tdengine_endpoint: str,
 ) -> dict[str, Any]:
     """Publish a stopped instance's files only after full evidence verification.
 
@@ -131,6 +132,12 @@ async def install_offline_recovery(
     stage_root = stage_root.resolve()
     if not expected_group_id or not kafka_bootstrap:
         raise RecoveryPreflightError("Kafka recovery boundary is missing")
+    if (
+        not runtime_tdengine_endpoint
+        or len(runtime_tdengine_endpoint) > 256
+        or any(char in runtime_tdengine_endpoint for char in ("\\n", "\\r", "\\x00"))
+    ):
+        raise RecoveryPreflightError("Storage runtime TDengine endpoint is invalid")
     immutable = verify_recovery_set(
         instance_ledger=instance_ledger,
         farm_archives=farm_archives,
@@ -218,6 +225,16 @@ async def install_offline_recovery(
         if archive_required:
             _copy_checked(archived, archive_mount / "records.sqlite3")
             _sync_directory(archive_mount)
+        # Bind the installed data root to the intended Configuration endpoint.
+        # Source and target may use different hostnames inside Docker.
+        endpoint_path = data_root / "recovery_target_endpoint"
+        descriptor = os.open(
+            endpoint_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600
+        )
+        with os.fdopen(descriptor, "wb") as target_file:
+            target_file.write(runtime_tdengine_endpoint.encode("utf-8"))
+            target_file.flush()
+            os.fsync(target_file.fileno())
         _sync_directory(data_root)
         if verify_instance_ledger(instance_ledger) != expected_ledger_sha:
             raise RecoveryPreflightError("ledger evidence changed during installation")
@@ -262,6 +279,7 @@ def main() -> None:
     parser.add_argument("--target-host", required=True)
     parser.add_argument("--target-port", type=int, required=True)
     parser.add_argument("--tdengine-user", required=True)
+    parser.add_argument("--runtime-tdengine-endpoint", required=True)
     parser.add_argument("--secret-env", required=True)
     parser.add_argument("--farm", action="append", required=True)
     args = parser.parse_args()
@@ -289,6 +307,7 @@ def main() -> None:
             target_port=args.target_port,
             tdengine_user=args.tdengine_user,
             tdengine_password=password,
+            runtime_tdengine_endpoint=args.runtime_tdengine_endpoint,
         )
     )
     print(json.dumps(result, sort_keys=True))
