@@ -96,6 +96,20 @@ class StorageRuntimeMetrics:
             )
         )
 
+    def record_identity_capacity_pressure(self) -> None:
+        """Retain a bounded warning when durable identity admission is paused."""
+        with self._lock:
+            if (
+                self._events
+                and self._events[-1].error_code == "IDENTITY_CAPACITY_PRESSURE"
+                and (datetime.now(UTC) - self._events[-1].timestamp).total_seconds() < 60
+            ):
+                return
+            self._event(
+                error_code="IDENTITY_CAPACITY_PRESSURE",
+                message="SQLite Kafka identity admission paused; unconfirmed offsets retained",
+            )
+
     def record_unknown(self) -> None:
         with self._lock:
             self._write_unknown += 1
