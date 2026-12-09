@@ -5079,11 +5079,11 @@ Configuration 返回的 `EnergyManagerRuntimeConfig` 必须是 **编译期已定
 
 ## 10.1 测试范围与环境
 
-**版本及接口一致性门禁：**使用符合冻结契约的 Configuration DTO/Hash、Redis 样本和 Commander 请求/结果替身，验证 EnergyManager 自身的配置生效、控制提交与恢复行为；真实注册并调用本模块 Common 九项 RPC（八项 Unary、一项 Watch Streaming）及两项专用 RPC，验证 Core 进程内库边界。模拟其他 Service View 变化引起全局 Hash 更新时，本模块只替换安全生效摘要，不无故重建控制资源或清空积分状态；配置失败/需要重启时保留旧有效 Hash。Watch 的 Topic、Filter、Payload、Gap、取消与权限由公共协议和本模块专用强类型消息共同验证，订阅不触发新的计算/控制周期。
+**模块独立验收（本章 TC 的默认且强制归属）**：真实 EnergyManager 控制算法、Planner、Pipeline、RPC、生命周期与配置/故障状态机；Configuration、Redis、Commander、Gateway、设备反馈使用符合正式契约的 Mock/Fake/Stub；必须以实际生产逻辑记录命令结果与禁止副作用。Core 采用真实库能力。
 
-本章仅定义单元测试和单模块测试，统一归属 `tests/energy_manager/`。单模块链路运行真实 EnergyManager 生产装配、控制算法、调度、安全门禁及 RPC；Configuration、Redis、Commander、设备反馈等外部边界允许使用符合正式契约的 Mock/Fake/Stub，不启动或依赖其他业务模块、真实第三方服务或其测试 Fixture。替身应提供正常、异常、边界及恢复输入，并记录实际出站请求；不得替代本模块受测生产逻辑。范围 Marker 为 `unit` 或 `module`，目标 Marker 为 `functional`、`performance` 或 `reliability`。跨模块互操作及真实全链路测试统一由《wind-hub 跨模块测试设计》定义和验收，不属于本章用例或单模块通过的前置条件。
+**系统测试责任边界**：已有 EnergyManager 单模块边界不变；真实 Commander/Gateway/设备控制反馈归跨模块/E2E，模块用例和真实系统用例分别登记，不能互相替代。
 
-架构增补工况（不增加 UC/TC）：EM-TC-01 验证已有策略的结果等价、三类基础 LP/QP Objective、同 Solver 复用、新算法注册不改 Planner、管道顺序/状态隔离及输出后的 P/Q 联合校核；EM-TC-04 验证不支持的算法、模型/求解器组合和算子配置拒绝、原子 Reload 及重置范围；EM-TC-05 验证超时、NaN/Inf、样本重复/回退/过期、Commander UNKNOWN 及故障恢复。记录输入快照、时标、单位、配置 Hash、期望值、实际值、拒绝原因。跨模块真实服务测试仍归统一跨模块测试设计。
+**证据与门禁**：本模块 TC 覆盖第 1/2 章所列正常、边界、异常及恢复工况，按 `tests/energy_manager/` 的 unit/module 范围执行；形成 TC→pytest nodeid、Fixture/Mock 契约、真实依赖及观测证据映射。原 TC 中出现真实上下游**业务 Service** 联调步骤或端到端读回的，按本节责任划入 `tests/cross_module/` 或 `tests/e2e/`，不作为模块 PASS 的必要前置；本模块生产逻辑、真实协议 Adapter 必测证据和资源安全判据不可裁剪。Module PASS 可进入下一模块开发，跨模块/E2E 按系统门禁单独裁决；NOT_RUN/SKIPPED/XFAIL 均不得冒充 PASS。
 
 ## 10.2 用例测试与验收
 
@@ -5096,7 +5096,8 @@ Configuration 返回的 `EnergyManagerRuntimeConfig` 必须是 **编译期已定
 | 字段 | 必需工况与判据 |
 |---|---|
 | 测试用例及关联需求 | **EM-TC-01 / EM-UC-01：电厂自动功率控制**；UR-01～UR-05 |
-| 测试范围与环境 | 真实 EnergyManager 单模块；Configuration、Redis、Commander 及设备反馈使用符合冻结契约的可控替身 |
+| 测试范围与环境 | 真实 EnergyManager 单模块；Configuration、Redis、Commander 及设备反馈使用符合冻结契约的可控替身 | 
+| 模块验收边界 | 本 TC 的真实被测对象为当前模块；外部业务模块可使用符合冻结接口的契约替身，真实跨模块或完整链路证据另行归属系统测试；当前模块自身关键 Adapter、生命周期、资源安全和 UNKNOWN 不能由替身代替。 |
 | 前置条件 | 以第1章合法输入、第9章已生效配置和本用例所需的契约化权限/设备状态输入为基准；记录当前 `config_hash` |
 | 工况与输入 | 正常、边界：AGC/AVC/PFR/INR/PVR；风光储/PCS/SVG；Direct/P/PI/PID；有功、无功与 P-Q 共同可行域；频率扰动、失效数据、能力不足、优化器无解、旧快照及恢复；异常：UR-01-E01、UR-01-E02、UR-01-E03、UR-01-E04、UR-01-E05、UR-01-E06、UR-01-E07、UR-01-E08、UR-02-E01、UR-02-E02、UR-02-E03、UR-02-E04、UR-02-E05、UR-02-E06、UR-02-E07、UR-02-E08、UR-02-E09、UR-03-E01、UR-03-E02、UR-03-E03、UR-03-E04、UR-03-E05、UR-03-E06、UR-03-E07、UR-03-E08、UR-04-E01、UR-04-E03、UR-04-E04、UR-04-E05、UR-04-E06、UR-04-E07、UR-05-E01、UR-05-E02、UR-05-E10，采用第1/2章的原始触发条件；恢复：排除故障后从正式入口重试完整业务流程；新增架构工况：相同设备快照比较旧/新等功率、等增量、比例、优先级策略；三个基础 LP/QP 目标与 Solver 复用；注册上调余量策略；Input/Target/Output 不同顺序、模式/设备状态隔离、频率事件；输出平滑导致 3 kW 残差的 §8.8 可复算实例及 P/Q 同时可行校核 |
 | 执行与观测 | 从公开 API/真实业务入口触发并完整执行本 UC；观测请求/采集/计算、状态转换、错误、禁止副作用及异常解除后的可见结果 |
@@ -5110,7 +5111,8 @@ Configuration 返回的 `EnergyManagerRuntimeConfig` 必须是 **编译期已定
 | 字段 | 必需工况与判据 |
 |---|---|
 | 测试用例及关联需求 | **EM-TC-02 / EM-UC-02：远程控制与服务管理**；UR-01、UR-04、UR-05 |
-| 测试范围与环境 | 真实 EnergyManager 单模块；Configuration、Redis、Commander 及设备反馈使用符合冻结契约的可控替身 |
+| 测试范围与环境 | 真实 EnergyManager 单模块；Configuration、Redis、Commander 及设备反馈使用符合冻结契约的可控替身 | 
+| 模块验收边界 | 本 TC 的真实被测对象为当前模块；外部业务模块可使用符合冻结接口的契约替身，真实跨模块或完整链路证据另行归属系统测试；当前模块自身关键 Adapter、生命周期、资源安全和 UNKNOWN 不能由替身代替。 |
 | 前置条件 | 以第1章合法输入、第9章已生效配置和本用例所需的契约化权限/设备状态输入为基准；记录当前 `config_hash` |
 | 工况与输入 | 正常、边界：使能、遥调、外部目标来源、重复事件、非法单位/取值、未授权请求与恢复；异常：UR-01-E01、UR-01-E03、UR-01-E06、UR-04-E01、UR-05-E01、UR-05-E02、UR-05-E07，采用第1/2章的原始触发条件；恢复：排除故障后从正式入口重试完整业务流程 |
 | 执行与观测 | 从公开 API/真实业务入口触发并完整执行本 UC；观测请求/采集/计算、状态转换、错误、禁止副作用及异常解除后的可见结果 |
@@ -5124,7 +5126,8 @@ Configuration 返回的 `EnergyManagerRuntimeConfig` 必须是 **编译期已定
 | 字段 | 必需工况与判据 |
 |---|---|
 | 测试用例及关联需求 | **EM-TC-03 / EM-UC-03：控制数据监视**；UR-04、UR-05 |
-| 测试范围与环境 | 真实 EnergyManager 单模块；Configuration、Redis、Commander 及设备反馈使用符合冻结契约的可控替身 |
+| 测试范围与环境 | 真实 EnergyManager 单模块；Configuration、Redis、Commander 及设备反馈使用符合冻结契约的可控替身 | 
+| 模块验收边界 | 本 TC 的真实被测对象为当前模块；外部业务模块可使用符合冻结接口的契约替身，真实跨模块或完整链路证据另行归属系统测试；当前模块自身关键 Adapter、生命周期、资源安全和 UNKNOWN 不能由替身代替。 |
 | 前置条件 | 以第1章合法输入、第9章已生效配置和本用例所需的契约化权限/设备状态输入为基准；记录当前 `config_hash` |
 | 工况与输入 | 正常、边界：全场/逐机强类型订阅、连续周期、执行关联、输入缺失、慢消费者、Gap/权限/取消；异常：UR-05-E07、UR-05-E08、UR-05-E09、UR-05-E10，采用第1/2章的原始触发条件；恢复：排除故障后从正式入口重试完整业务流程 |
 | 执行与观测 | 从公开 API/真实业务入口触发并完整执行本 UC；观测请求/采集/计算、状态转换、错误、禁止副作用及异常解除后的可见结果 |
@@ -5138,7 +5141,8 @@ Configuration 返回的 `EnergyManagerRuntimeConfig` 必须是 **编译期已定
 | 字段 | 必需工况与判据 |
 |---|---|
 | 测试用例及关联需求 | **EM-TC-04 / EM-UC-04：配置变更与安全生效**；UR-01～UR-06 |
-| 测试范围与环境 | 真实 EnergyManager 单模块；Configuration、Redis、Commander 及设备反馈使用符合冻结契约的可控替身 |
+| 测试范围与环境 | 真实 EnergyManager 单模块；Configuration、Redis、Commander 及设备反馈使用符合冻结契约的可控替身 | 
+| 模块验收边界 | 本 TC 的真实被测对象为当前模块；外部业务模块可使用符合冻结接口的契约替身，真实跨模块或完整链路证据另行归属系统测试；当前模块自身关键 Adapter、生命周期、资源安全和 UNKNOWN 不能由替身代替。 |
 | 前置条件 | 以第1章合法输入、第9章已生效配置和本用例所需的契约化权限/设备状态输入为基准；记录当前 `config_hash` |
 | 工况与输入 | 正常、边界：同 Hash、变化、非法映射/参数、变更中的计算/写入、需重启资源、配置服务不可用；异常：UR-01-E09、UR-02-E03、UR-03-E05、UR-03-E08、UR-04-E01、UR-04-E02、UR-04-E03、UR-04-E08、UR-05-E03、UR-05-E04、UR-05-E05、UR-05-E06、UR-06-E01、UR-06-E02、UR-06-E03、UR-06-E04、UR-06-E05、UR-06-E06，采用第1/2章的原始触发条件；恢复：排除故障后从正式入口重试完整业务流程；新增架构工况：配置未知策略、未验收的 Objective/不兼容 Solver、非法阶段算子顺序；仅其他 Service 配置变化；修改滤波器种类、参数、单位或状态语义；与在途 P/Q 周期竞争 |
 | 执行与观测 | 从公开 API/真实业务入口触发并完整执行本 UC；观测请求/采集/计算、状态转换、错误、禁止副作用及异常解除后的可见结果 |
@@ -5152,7 +5156,8 @@ Configuration 返回的 `EnergyManagerRuntimeConfig` 必须是 **编译期已定
 | 字段 | 必需工况与判据 |
 |---|---|
 | 测试用例及关联需求 | **EM-TC-05 / EM-UC-05：服务启动、关闭与故障恢复**；UR-03～UR-06 |
-| 测试范围与环境 | 真实 EnergyManager 单模块；Configuration、Redis、Commander 及设备反馈使用符合冻结契约的可控替身 |
+| 测试范围与环境 | 真实 EnergyManager 单模块；Configuration、Redis、Commander 及设备反馈使用符合冻结契约的可控替身 | 
+| 模块验收边界 | 本 TC 的真实被测对象为当前模块；外部业务模块可使用符合冻结接口的契约替身，真实跨模块或完整链路证据另行归属系统测试；当前模块自身关键 Adapter、生命周期、资源安全和 UNKNOWN 不能由替身代替。 |
 | 前置条件 | 以第1章合法输入、第9章已生效配置和本用例所需的契约化权限/设备状态输入为基准；记录当前 `config_hash` |
 | 工况与输入 | 正常、边界：稳态负载、Redis/Commander 断联、重启、未结清命令、受控停机；异常：UR-03-E01、UR-04-E04、UR-04-E07、UR-04-E08、UR-05-E06、UR-05-E09、UR-06-E01、UR-06-E02、UR-06-E03、UR-06-E04、UR-06-E05、UR-06-E06，采用第1/2章的原始触发条件；恢复：排除故障后从正式入口重试完整业务流程；新增架构工况：输入时间戳重复/回退/超期、质量 BAD/UNCERTAIN、NaN/Inf；求解器超时、缺列、无可行解；控制中 Commander UNKNOWN 与配置/能力变化 |
 | 执行与观测 | 从公开 API/真实业务入口触发并完整执行本 UC；观测请求/采集/计算、状态转换、错误、禁止副作用及异常解除后的可见结果 |
