@@ -67,6 +67,13 @@ async def serve() -> None:
     initial = await get_runtime_config(bootstrap, config_pb.SERVICE_STORAGE)
     config, plan, data_root = current_storage_config(initial)
     data_root.mkdir(parents=True, exist_ok=True, mode=0o700)
+    # An offline restore is published only after the whole file set is
+    # durable. Never open a partially installed identity/semantic history.
+    recovery_state = data_root / "recovery_state"
+    if recovery_state.is_symlink() or (
+        recovery_state.exists() and recovery_state.read_bytes() != b"READY\\n"
+    ):
+        raise RuntimeError("Storage recovery data root is not published")
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
     for signum in (signal.SIGTERM, signal.SIGINT):
