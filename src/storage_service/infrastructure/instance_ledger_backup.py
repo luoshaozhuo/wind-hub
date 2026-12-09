@@ -1,0 +1,152 @@
+"""Offline, instance-scoped Storage identity-ledger backup and verification.
+
+This is an operator-only filesystem workflow, not a farm-scoped gRPC artifact.
+The running Storage process holds the metadata lock, so this refuses to copy
+an active database. Never restore this ledger independently of the matching
+TDengine history and Kafka recovery position.
+"""
+
+from __future__ import annotations
+
+import fcntl
+import hashlib
+import json
+import os
+import sqlite3
+from pathlib import Path
+
+_REQUIRED = {"kafka_record_identities", "blocked_partitions", "storage_objects",
+             "semantic_pins", "device_binding_pins", "retry_requests", "tasks"}
+_LEDGER = "instance_ledger.sqlite3"
+_MANIFEST = "instance_ledger_manifest.json"
+
+
+class InstanceLedgerBackupError(RuntimeError):
+    """An instance-wide recovery artifact is unsafe or incomplete."""
+
+
+def _check_schema(connection: sqlite3.Connection) -> dict[str, int]:
+    if connection.execute("PRAGMA integrity_check").fetchone() != ("ok",):
+        raise InstanceLedgerBackupError("SQLite integrity check failed")
+    version = connection.execute("PRAGMA user_version").fetchone()
+    if version != (3,):
+        raise InstanceLedgerBackupError("unsupported Storage identity schema version")
+    actual = {
+        str(row[0])
+        for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")
+    }
+    if not _REQUIRED.issubset(actual):
+        raise InstanceLedgerBackupError("Storage identity or blocker tables are missing")
+    return {
+        table: int(connection.execute(f"SELECT count(*) FROM {table}").fetchone()[0])
+        for table in sorted(_REQUIRED)
+    }
+
+
+def backup_instance_ledger(source: Path, destination: Path) -> str:
+    """Make a consistent all-Farm SQLite snapshot only while Storage is stopped.
+
+    The caller must be an instance-level operator with filesystem access.
+    The destination must not be inside any Farm-scoped artifact directory.
+    """
+    if not source.is_absolute() or not destination.is_absolute():
+        raise ValueError("absolute source and destination are required")
+    if source.is_symlink() or source.parent.is_symlink() or destination.is_symlink():
+        raise InstanceLedgerBackupError("symbolic-link paths are not trusted")
+    if destination.parent.is_symlink() or destination.parent == source.parent:
+        raise InstanceLedgerBackupError("instance backup requires a separate restricted root")
+    if not source.is_file() or destination.exists():
+        raise InstanceLedgerBackupError("source is absent or destination exists")
+    lock_path = source.with_suffix(source.suffix + ".lock")
+    lock_fd = os.open(lock_path, os.O_RDWR | os.O_NOFOLLOW)
+    try:
+        try:
+            fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise InstanceLedgerBackupError("Storage must be stopped for an offline snapshot") from exc
+        destination.mkdir(mode=0o700)
+        ledger = destination / _LEDGER
+        fd = os.open(ledger, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
+        os.close(fd)
+        try:
+            with sqlite3.connect(f"{source.as_uri()}?mode=ro", uri=True) as src:
+                with sqlite3.connect(ledger) as dst:
+                    src.backup(dst)
+                    counts = _check_schema(dst)
+            with ledger.open("rb") as stream:
+                digest = hashlib.file_digest(stream, "sha256").hexdigest()
+            manifest = {
+                "format": 1,
+                "scope": "instance",
+                "sqlite_schema": 3,
+                "file": _LEDGER,
+                "sha256": digest,
+                "size_bytes": ledger.stat().st_size,
+                "row_counts": counts,
+            }
+            with (destination / _MANIFEST).open("x", encoding="utf-8") as output:
+                os.fchmod(output.fileno(), 0o600)
+                json.dump(manifest, output, sort_keys=True, separators=(",", ":"))
+                output.flush()
+                os.fsync(output.fileno())
+            with ledger.open("rb") as stream:
+                os.fsync(stream.fileno())
+            directory_fd = os.open(destination, os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                os.fsync(directory_fd)
+            finally:
+                os.close(directory_fd)
+        except BaseException:
+            for child in (destination / _MANIFEST, ledger):
+                child.unlink(missing_ok=True)
+            destination.rmdir()
+            raise
+        verify_instance_ledger(destination)
+        return digest
+    finally:
+        os.close(lock_fd)
+
+
+def verify_instance_ledger(directory: Path) -> str:
+    """Validate an all-Farm artifact; never treat it as a Farm backup."""
+    if not directory.is_dir() or directory.is_symlink():
+        raise InstanceLedgerBackupError("instance backup directory is untrusted")
+    if {item.name for item in directory.iterdir()} != {_LEDGER, _MANIFEST}:
+        raise InstanceLedgerBackupError("unexpected instance backup contents")
+    manifest_path = directory / _MANIFEST
+    ledger = directory / _LEDGER
+    if manifest_path.is_symlink() or ledger.is_symlink() or not ledger.is_file():
+        raise InstanceLedgerBackupError("unsafe instance backup entries")
+    if (manifest_path.stat().st_mode & 0o077) or (ledger.stat().st_mode & 0o077):
+        raise InstanceLedgerBackupError("instance backup permissions are too broad")
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise InstanceLedgerBackupError("invalid instance backup manifest") from exc
+    if (
+        not isinstance(manifest, dict)
+        or set(manifest) != {
+            "format", "scope", "sqlite_schema", "file", "sha256", "size_bytes", "row_counts"
+        }
+        or manifest["format"] != 1
+        or manifest["scope"] != "instance"
+        or manifest["sqlite_schema"] != 3
+        or manifest["file"] != _LEDGER
+        or type(manifest["size_bytes"]) is not int
+        or manifest["size_bytes"] != ledger.stat().st_size
+        or not isinstance(manifest["sha256"], str)
+        or len(manifest["sha256"]) != 64
+    ):
+        raise InstanceLedgerBackupError("instance backup scope or format mismatch")
+    with ledger.open("rb") as stream:
+        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+    if digest != manifest["sha256"]:
+        raise InstanceLedgerBackupError("instance ledger checksum mismatch")
+    try:
+        with sqlite3.connect(f"{ledger.as_uri()}?mode=ro", uri=True) as connection:
+            counts = _check_schema(connection)
+    except sqlite3.Error as exc:
+        raise InstanceLedgerBackupError("unreadable instance ledger") from exc
+    if counts != manifest["row_counts"]:
+        raise InstanceLedgerBackupError("instance ledger row-count mismatch")
+    return digest
