@@ -16,7 +16,7 @@ from google.protobuf.message import DecodeError
 from contracts.sample_batch import SampleBatch, SampleItem
 from sink_service.infrastructure.reliable_runtime import CurrentReliableDeliveryRuntime
 
-pytestmark = [pytest.mark.module, pytest.mark.functional]
+pytestmark = [pytest.mark.unit, pytest.mark.functional]
 
 
 pytest_plugins: list[str] = []

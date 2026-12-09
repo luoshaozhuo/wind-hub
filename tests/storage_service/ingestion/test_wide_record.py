@@ -11,6 +11,9 @@ from tests.support.kafka_wire_v3 import build_record, point_entry
 _COLUMNS = ("active_power", "wind_speed", "rotor_speed")
 
 
+pytestmark = [pytest.mark.unit, pytest.mark.functional]
+
+
 def _payload() -> dict[str, object]:
     return build_record(
         [

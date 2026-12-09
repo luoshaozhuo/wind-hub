@@ -7,6 +7,8 @@ from storage_service.infrastructure.adapters.outbound.tdengine_backend import (
     TDengineSchemaConflictError,
 )
 
+pytestmark = [pytest.mark.unit, pytest.mark.functional]
+
 
 def test_datetime_us_decodes_aware_websocket_timestamp() -> None:
     assert TDengineBackend._datetime_us("2027-01-15 16:00:00.123456 +08:00") == (

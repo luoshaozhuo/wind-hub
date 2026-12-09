@@ -9,7 +9,7 @@ from industrial_gateway.infrastructure.adapters.inbound.modbus.codec import (
     encode_registers,
 )
 
-pytestmark = pytest.mark.module
+pytestmark = [pytest.mark.unit, pytest.mark.functional]
 
 
 @pytest.mark.parametrize(

@@ -7,7 +7,7 @@ import pytest
 from collector.infrastructure.runtime_config import collector_plan
 from contracts import configuration_pb2 as config_pb
 
-pytestmark = pytest.mark.module
+pytestmark = [pytest.mark.unit, pytest.mark.functional]
 
 
 def test_collector_plan_requires_complete_configuration_dto() -> None:

@@ -8,7 +8,7 @@ import pytest
 
 from tests.e2e.reconcile import reconcile_persisted
 
-pytestmark = pytest.mark.module
+pytestmark = [pytest.mark.unit, pytest.mark.functional]
 
 ORIGIN = datetime(2026, 12, 2, tzinfo=UTC)
 

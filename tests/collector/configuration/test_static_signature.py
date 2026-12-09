@@ -16,7 +16,7 @@ from collector.main import _static_signature
 from contracts import configuration_pb2 as configuration
 from core.application.runtime_config_model import ConfigSource
 
-pytestmark = [pytest.mark.module]
+pytestmark = [pytest.mark.unit, pytest.mark.functional]
 
 
 def _config(parameters: dict[str, Any], *, farm_enabled: bool = True) -> Any:

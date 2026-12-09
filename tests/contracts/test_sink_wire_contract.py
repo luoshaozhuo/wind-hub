@@ -16,6 +16,8 @@ from storage_service.domain.wide_row import bind_wide_row
 from storage_service.domain.wide_schema import PhysicalPoint, WideSchema
 from tests.support.semantic_identity import synthetic_device_config_id, synthetic_point_table_id
 
+pytestmark = [pytest.mark.module, pytest.mark.functional]
+
 _MOMENT = datetime(2026, 11, 22, 1, 2, 3, 456789, tzinfo=UTC)
 _DEVICE_ID = synthetic_device_config_id("device_farm-f6")
 _POINT = "point.active_power"

@@ -24,7 +24,7 @@ from energy_manager.domain.services.signal_processing import (
     SignalValue,
 )
 
-pytestmark = [pytest.mark.module, pytest.mark.functional]
+pytestmark = [pytest.mark.unit, pytest.mark.functional]
 
 TOL = 1e-9
 

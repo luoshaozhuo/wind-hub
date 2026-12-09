@@ -13,6 +13,8 @@ from storage_service.infrastructure.adapters.outbound.wide_stmt2 import (
 from tests.support.kafka_wire_v3 import build_record, encode_record, point_entry
 from tests.support.semantic_identity import synthetic_point_table_id
 
+pytestmark = [pytest.mark.unit, pytest.mark.functional]
+
 
 def _schema() -> WideSchema:
     return WideSchema.build(

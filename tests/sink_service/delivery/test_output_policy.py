@@ -16,7 +16,7 @@ import pytest
 from sink_service.application.delivery_point import DeliveryPoint
 from sink_service.application.realtime import BatchOutcome, RealtimeEngine
 
-pytestmark = [pytest.mark.module, pytest.mark.reliability]
+pytestmark = [pytest.mark.unit, pytest.mark.reliability]
 
 FARM = "farm-a"
 COLLECTOR = "collector-1"

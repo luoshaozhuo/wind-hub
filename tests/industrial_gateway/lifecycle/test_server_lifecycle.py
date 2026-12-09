@@ -10,7 +10,7 @@ from industrial_gateway.application.server_lifecycle import (
     ServerLifecycle,
 )
 
-pytestmark = pytest.mark.module
+pytestmark = [pytest.mark.unit, pytest.mark.reliability]
 
 
 def test_start_stop_happy_path() -> None:

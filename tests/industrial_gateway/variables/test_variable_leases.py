@@ -11,7 +11,7 @@ from industrial_gateway.application.variable_leases import (
 )
 from industrial_gateway.application.variable_store import VariableStore
 
-pytestmark = pytest.mark.module
+pytestmark = [pytest.mark.unit, pytest.mark.reliability]
 
 PRINCIPAL_A = "cn-injector-a"
 PRINCIPAL_B = "cn-injector-b"

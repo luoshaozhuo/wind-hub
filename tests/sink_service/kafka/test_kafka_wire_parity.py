@@ -13,7 +13,7 @@ from sink_service.application.business_projection import BusinessValue
 from sink_service.infrastructure.adapters.outbound.kafka_wire import encode_kafka_wide
 from storage_service.domain.wide_record import WideRecord, parse_wide_envelope
 
-pytestmark = [pytest.mark.module]
+pytestmark = [pytest.mark.unit, pytest.mark.functional]
 
 FARM = "farm-a"
 DEVICE = "WT001"

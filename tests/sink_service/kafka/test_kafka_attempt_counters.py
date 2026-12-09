@@ -24,7 +24,12 @@ from tests.sink_service.kafka.kafka_producer_fake import (
     build_producer_env,
 )
 
-pytestmark = [pytest.mark.module, pytest.mark.reliability, pytest.mark.kafka]
+pytestmark = [
+    pytest.mark.module,
+    pytest.mark.reliability,
+    pytest.mark.kafka,
+    pytest.mark.mock_service,
+]
 
 
 @pytest.fixture

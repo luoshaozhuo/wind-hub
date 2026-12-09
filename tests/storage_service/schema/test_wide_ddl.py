@@ -10,6 +10,8 @@ from storage_service.infrastructure.adapters.outbound.wide_ddl import (
 )
 from tests.support.semantic_identity import synthetic_point_table_id
 
+pytestmark = [pytest.mark.unit, pytest.mark.functional]
+
 
 def _schema(level: WideDataLevel = WideDataLevel.PROTOCOL) -> WideSchema:
     return WideSchema.build(

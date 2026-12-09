@@ -8,6 +8,8 @@ from storage_service.domain.wide_schema import PhysicalPoint, WideSchema
 from tests.support.kafka_wire_v3 import AUTO, build_record, encode_record, point_entry
 from tests.support.semantic_identity import synthetic_point_table_id
 
+pytestmark = [pytest.mark.unit, pytest.mark.functional]
+
 
 def _row(
     *,

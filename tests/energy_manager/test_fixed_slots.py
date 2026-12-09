@@ -6,6 +6,8 @@ import pytest
 
 from energy_manager.application.services.fixed_slots import FixedSlotClock
 
+pytestmark = [pytest.mark.module, pytest.mark.functional]
+
 
 def test_absolute_slot_and_no_duplicate_claim() -> None:
     clock = FixedSlotClock(anchor=10.0, period=0.5)

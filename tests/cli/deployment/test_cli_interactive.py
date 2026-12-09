@@ -9,7 +9,7 @@ from typer.testing import CliRunner
 
 from cli import main as cli_main
 
-pytestmark = [pytest.mark.module, pytest.mark.functional]
+pytestmark = [pytest.mark.unit, pytest.mark.functional]
 
 
 def test_single_command_help_is_available() -> None:

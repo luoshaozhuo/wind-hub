@@ -9,7 +9,7 @@ import pytest
 
 from collector.application.telemetry import CollectorTelemetry
 
-pytestmark = pytest.mark.module
+pytestmark = [pytest.mark.unit, pytest.mark.functional]
 
 
 def test_cumulative_and_observed_window_are_distinct(

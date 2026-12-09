@@ -8,7 +8,7 @@ import pytest
 
 from collector.application.telemetry import CollectorTelemetry
 
-pytestmark = pytest.mark.module
+pytestmark = [pytest.mark.unit, pytest.mark.functional]
 
 
 def test_fixed_window_reports_only_observed_counts() -> None:

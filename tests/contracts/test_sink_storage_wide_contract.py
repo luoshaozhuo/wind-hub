@@ -2,10 +2,14 @@
 
 from datetime import UTC, datetime
 
+import pytest
+
 from contracts.sample_batch import SampleBatch, SampleItem
 from sink_service.infrastructure.adapters.outbound.kafka_wire import encode_kafka_wide
 from storage_service.domain.quality_bitmap import unpack_quality_bitmap
 from storage_service.domain.wide_record import WideRecord
+
+pytestmark = [pytest.mark.module, pytest.mark.functional]
 
 # 合成语义身份：线协议只接受内容哈希 ID，不使用已退役的版本字符串。
 _POINT_TABLE_ID = "pt_" + "a" * 64

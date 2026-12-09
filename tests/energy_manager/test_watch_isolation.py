@@ -16,7 +16,7 @@ import pytest
 from contracts import energy_manager_pb2 as energy
 from energy_manager.infrastructure.adapters.inbound.watch_hub import WatchHub
 
-pytestmark = [pytest.mark.module, pytest.mark.functional]
+pytestmark = [pytest.mark.unit, pytest.mark.functional]
 
 
 class _AbortError(Exception):

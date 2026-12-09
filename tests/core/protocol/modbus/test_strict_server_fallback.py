@@ -18,6 +18,13 @@ from core.infrastructure.protocol.modbus.session import _ModbusIllegalDataAddres
 from tests.support.process import free_port
 from tests.support.units import NONE_UNIT
 
+pytestmark = [
+    pytest.mark.module,
+    pytest.mark.reliability,
+    pytest.mark.real_service,
+    pytest.mark.modbus,
+]
+
 
 def _point(point_id: str, address: int, register_type: str = "holding") -> Point:
     return Point(

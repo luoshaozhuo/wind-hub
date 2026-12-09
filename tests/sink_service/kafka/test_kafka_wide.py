@@ -24,6 +24,9 @@ _OTHER_DEVICE_CONFIG_ID = "dev_" + "c" * 64
 _POINT_TYPES = {"active_power": "float64", "wind_speed": "float64"}
 
 
+pytestmark = [pytest.mark.unit, pytest.mark.functional]
+
+
 def _batch() -> SampleBatch:
     stamp = datetime(2026, 11, 25, 12, tzinfo=UTC)
     return SampleBatch(

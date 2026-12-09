@@ -30,7 +30,7 @@ from sink_service.infrastructure.adapters.outbound.realtime_adapters import (
     KafkaOutput,
 )
 
-pytestmark = [pytest.mark.module, pytest.mark.reliability]
+pytestmark = [pytest.mark.module, pytest.mark.reliability, pytest.mark.mock_service]
 
 FARM = "farm-a"
 COLLECTOR = "collector-1"

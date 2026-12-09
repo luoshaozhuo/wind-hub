@@ -30,7 +30,7 @@ from sink_service.application.realtime import BatchOutcome, RealtimeEngine
 from sink_service.infrastructure.realtime_runtime import CurrentSinkRealtime, _SerializedTarget
 from tests.sink_service.modbus.modbus_dto import field, modbus_sink_source
 
-pytestmark = [pytest.mark.module, pytest.mark.reliability, pytest.mark.fault_injection]
+pytestmark = [pytest.mark.unit, pytest.mark.reliability, pytest.mark.fault_injection]
 
 FARM = "farm-a"
 COLLECTOR = "collector-1"

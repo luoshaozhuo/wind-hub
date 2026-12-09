@@ -26,6 +26,8 @@ from energy_manager.domain.services.power_allocation import (
     allocate_power,
 )
 
+pytestmark = [pytest.mark.module, pytest.mark.functional]
+
 
 def _unit(name: str, low: float, high: float, measured: float) -> AllocationUnit:
     return AllocationUnit(

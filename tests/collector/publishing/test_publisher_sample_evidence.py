@@ -17,7 +17,7 @@ from tests.support.semantic_identity import (
     synthetic_point_table_id,
 )
 
-pytestmark = pytest.mark.module
+pytestmark = [pytest.mark.module, pytest.mark.functional, pytest.mark.mock_service]
 
 
 class _FakeConnection:

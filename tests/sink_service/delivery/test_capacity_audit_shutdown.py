@@ -9,7 +9,7 @@ import pytest
 
 from sink_service.infrastructure.reliable_runtime import CurrentReliableDeliveryRuntime
 
-pytestmark = [pytest.mark.module, pytest.mark.asyncio]
+pytestmark = [pytest.mark.module, pytest.mark.reliability]
 
 
 class _Adapter:

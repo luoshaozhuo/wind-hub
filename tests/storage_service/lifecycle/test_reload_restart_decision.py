@@ -13,6 +13,8 @@ from storage_service import main as storage_main
 from storage_service.application.config import StorageConfig
 from storage_service.application.runtime_config import CurrentStoragePlan
 
+pytestmark = [pytest.mark.unit, pytest.mark.functional]
+
 
 def _plan() -> CurrentStoragePlan:
     return CurrentStoragePlan(

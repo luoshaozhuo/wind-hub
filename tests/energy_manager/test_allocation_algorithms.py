@@ -29,7 +29,7 @@ from energy_manager.domain.services.power_allocation import (
     allocate_power,
 )
 
-pytestmark = [pytest.mark.module, pytest.mark.functional]
+pytestmark = [pytest.mark.unit, pytest.mark.functional]
 
 TOL = 1e-6
 

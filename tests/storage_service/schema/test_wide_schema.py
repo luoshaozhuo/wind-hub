@@ -6,6 +6,8 @@ from storage_service.domain.wide_record import WideDataLevel
 from storage_service.domain.wide_schema import PhysicalPoint, WideSchema
 from tests.support.semantic_identity import synthetic_point_table_id
 
+pytestmark = [pytest.mark.unit, pytest.mark.functional]
+
 
 def _build(
     points: tuple[PhysicalPoint, ...],

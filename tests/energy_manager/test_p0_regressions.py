@@ -42,7 +42,7 @@ from energy_manager.domain.value_objects.device import (
     Sample,
 )
 
-pytestmark = [pytest.mark.module, pytest.mark.functional]
+pytestmark = [pytest.mark.unit, pytest.mark.functional]
 
 NOW = 10.0
 TOL = 1e-6
