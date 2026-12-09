@@ -156,7 +156,34 @@ class TDengineBackend:
         return await self._await_bounded(future, lease)
 
     async def open(self) -> None:
-        await self._run_bounded(self._open_sync)
+        """Open the pool without keeping an unbounded native connect alive at exit.
+
+        taosws.connect can hang before its read_timeout applies. Only pool
+        initialization uses a daemon thread; steady-state SQL remains on the
+        bounded executor and keeps its existing I/O settlement rules.
+        """
+        lease = _OperationLease(self._config.tdengine.ingestion.write_timeout_ms)
+        result: Future[None] = Future()
+
+        def connect_pool() -> None:
+            if not result.set_running_or_notify_cancel():
+                return
+            try:
+                self._open_sync(lease=lease)
+            except BaseException as exc:
+                result.set_exception(exc)
+            else:
+                result.set_result(None)
+
+        with self._lock:
+            if self._closed:
+                raise RuntimeError("TDengine adapter is closed")
+            threading.Thread(
+                target=connect_pool,
+                name="storage-tdengine-initial-connect",
+                daemon=True,
+            ).start()
+        await self._await_bounded(result, lease)
 
     def _connect(self, module: _TaosModule) -> _TaosConnection:
         match = _HOST_PORT.fullmatch(self._config.tdengine.endpoint)
