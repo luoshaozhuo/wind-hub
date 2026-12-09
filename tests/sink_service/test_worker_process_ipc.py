@@ -129,11 +129,20 @@ def _sink_config(service_id: str = "sink-main") -> config_pb.ServiceRuntimeConfi
     return response
 
 
+# 闸门事件必须存活到子进程完成 unpickle：对象被 GC 时资源跟踪器会回收
+# 命名信号量，子进程 SemLock 重建将失败。
+_SPAWN_GATES: list[Any] = []
+
+
 def _spawn(
     role: str, response: config_pb.ServiceRuntimeConfigResponse
 ) -> tuple[Any, Connection, Any]:
     ctx = multiprocessing.get_context("spawn")
     main_pipe, child_pipe = ctx.Pipe(duplex=True)
+    # 与生产次序一致：Main 持久化 PID 激活后再放行闸门；本 IPC 套件
+    # 不承载归属日志（marker_paths 空则干净退出回执为空操作）。
+    activation_gate = ctx.Event()
+    _SPAWN_GATES.append(activation_gate)
     process = ctx.Process(
         target=sink_worker_entry,
         args=(
@@ -142,11 +151,14 @@ def _spawn(
             response.SerializeToString(deterministic=True),
             "a" * 64,
             ("delivery-rt", "delivery-rel"),
+            activation_gate,
+            (),
         ),
         name=f"sink-{role}",
         daemon=False,
     )
     process.start()
+    activation_gate.set()
     child_pipe.close()
     return process, main_pipe, ctx
 

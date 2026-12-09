@@ -66,6 +66,11 @@ async def test_stop_waits_for_source_task_before_closing_broker_resources() -> N
 
 
 async def test_caller_cancel_does_not_ack_or_close_unsettled_work() -> None:
+    """外部取消不是原生 Kafka Future 终局的证明（Sink 设计图 4-5）。
+
+    stop() 吸收调用方取消并继续排空未决工作：取消既不得提前 ACK/关闭
+    Broker 资源，也不得放弃排空绕过未决 I/O；排空完成后资源才安全收敛。
+    """
     runtime, adapter, client = _runtime()
     finished = asyncio.Event()
 
@@ -77,14 +82,17 @@ async def test_caller_cancel_does_not_ack_or_close_unsettled_work() -> None:
     shutdown = asyncio.create_task(runtime.stop())
     await asyncio.sleep(0)
     shutdown.cancel()
-    with pytest.raises(asyncio.CancelledError):
-        await shutdown
+    await asyncio.sleep(0)
+    await asyncio.sleep(0)
+    # 取消被吸收：shutdown 仍持有未决所有权，资源零关闭、工作零 ACK。
+    assert not shutdown.done()
     assert not worker.done()
     assert not adapter.closed
     assert not client.closed
 
     finished.set()
     await worker
-    await runtime.stop()
+    # 排空完成后 stop() 正常结束（不再传播 CancelledError），资源安全收敛。
+    await shutdown
     assert adapter.closed
     assert client.closed

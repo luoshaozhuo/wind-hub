@@ -692,7 +692,14 @@ async def test_dead_delivery_reports_failed_and_never_appears_active() -> None:
     source = modbus_sink_source(port=6379, target_type="redis")
     parameters = source.config.sink.targets[0].target_parameters
     del parameters[:]
-    parameters.extend([field("key_prefix", "test:prefix"), field("write_timeout_ms", 1000)])
+    parameters.extend(
+        [
+            field("key_prefix", "test:prefix"),
+            field("write_timeout_ms", 1000),
+            # inst_sink_ext_redis.db_index NOT NULL DEFAULT 0（Configuration 设计 §15 DDL）
+            field("db_index", 0),
+        ]
+    )
     runtime = CurrentSinkRealtime(source)
     engine = runtime._engines["delivery-0"]
 
