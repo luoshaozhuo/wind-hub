@@ -280,25 +280,66 @@ def write_kafka_checkpoint(destination: Path, checkpoint: Mapping[str, Any]) -> 
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Storage offline recovery safety preflight")
-    parser.add_argument("--ledger", required=True, type=Path)
-    parser.add_argument("--kafka-checkpoint", required=True, type=Path)
-    parser.add_argument(
-        "--farm", required=True, action="append", metavar="FARM_ID=BACKUP_DIRECTORY",
+    """Two read-only operator actions; never issue a restore or Kafka commit."""
+    import asyncio
+
+    parser = argparse.ArgumentParser(description="Storage offline recovery evidence")
+    commands = parser.add_subparsers(dest="command", required=True)
+    capture = commands.add_parser("capture-kafka")
+    capture.add_argument("--bootstrap", required=True)
+    capture.add_argument("--group-id", required=True)
+    capture.add_argument("--topic", required=True, action="append")
+    capture.add_argument("--output", required=True, type=Path)
+    preflight = commands.add_parser("preflight")
+    preflight.add_argument("--ledger", required=True, type=Path)
+    preflight.add_argument("--kafka-checkpoint", required=True, type=Path)
+    preflight.add_argument(
+        "--farm", required=True, action="append", metavar="FARM_ID=BACKUP_DIRECTORY"
     )
+    preflight.add_argument("--verify-bootstrap")
     args = parser.parse_args()
+    if args.command == "capture-kafka":
+        evidence = asyncio.run(
+            observe_kafka_checkpoint(
+                bootstrap_servers=args.bootstrap,
+                group_id=args.group_id,
+                topics=args.topic,
+            )
+        )
+        write_kafka_checkpoint(args.output, evidence)
+        print(_sha256_file(args.output))
+        return
     farms: dict[str, Path] = {}
     for value in args.farm:
         farm, sep, location = value.partition("=")
         if not sep or not farm or not location or farm in farms:
             parser.error("--farm requires a distinct FARM_ID=BACKUP_DIRECTORY")
         farms[farm] = Path(location)
-    result = verify_recovery_set(
-        instance_ledger=args.ledger,
-        farm_archives=farms,
-        kafka_checkpoint=args.kafka_checkpoint,
+    if args.verify_bootstrap:
+        group, checkpoint = _read_checkpoint(args.kafka_checkpoint)
+        topics = sorted({item.topic for item in checkpoint})
+        live = asyncio.run(
+            observe_kafka_checkpoint(
+                bootstrap_servers=args.verify_bootstrap,
+                group_id=group,
+                topics=topics,
+            )
+        )
+        observed = tuple(
+            KafkaPartitionEvidence.parse(item) for item in live["partitions"]
+        )
+        if observed != checkpoint:
+            raise RecoveryPreflightError("live Kafka offsets differ from recovery checkpoint")
+    print(
+        json.dumps(
+            verify_recovery_set(
+                instance_ledger=args.ledger,
+                farm_archives=farms,
+                kafka_checkpoint=args.kafka_checkpoint,
+            ),
+            sort_keys=True,
+        )
     )
-    print(json.dumps(result, sort_keys=True))
 
 
 if __name__ == "__main__":
