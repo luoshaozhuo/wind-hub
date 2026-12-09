@@ -96,7 +96,9 @@ def _observe_generation(
                             "observers": {key: len(rows) for key, rows in observed.items()},
                         }
                 time.sleep(2)
-            pytest.fail("FAIL: source generation was not observed through every required real endpoint")
+            pytest.fail(
+                "FAIL: source generation was not observed through every required real endpoint"
+            )
         finally:
             stopped = api.StopGeneration(
                 dg.StopGenerationRequest(generation_id=started.generation_id),
