@@ -244,12 +244,12 @@ async def serve() -> None:
                 server,
             )
             host = config.grpc.listen_host
-            endpoint = (
+            bind_endpoint = (
                 f"[{host}]:{config.grpc.listen_port}"
                 if ":" in host
                 else f"{host}:{config.grpc.listen_port}"
             )
-            if server.add_insecure_port(endpoint) == 0:
+            if server.add_insecure_port(bind_endpoint) == 0:
                 raise RuntimeError("Storage management gRPC bind failed")
             await consumer.start()
             server_started = False

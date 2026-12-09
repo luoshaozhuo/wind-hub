@@ -95,6 +95,25 @@ def _verify_restored_tables(
         connection.close()
 
 
+def _precreate_database(*, host: str, port: int, user: str, password: str, ddl: str) -> None:
+    """Create the recovered database with its authoritative creation options.
+
+    taosdump's import renders a reduced CREATE DATABASE (its dbs.sql drops
+    VGROUPS/WAL/BUFFER options) and would restore server defaults; creating
+    the exact database first makes its CREATE IF NOT EXISTS a no-op.
+    """
+    if not ddl.strip() or "\x00" in ddl:
+        raise RecoveryPreflightError("historical database DDL is unusable")
+    connector = import_module("taosws")
+    connection = connector.connect(
+        user=user, password=password, host=host, port=port, read_timeout="30s"
+    )
+    try:
+        connection.execute(ddl)
+    finally:
+        connection.close()
+
+
 async def _restore_dump(
     *,
     archive: Path,
@@ -237,6 +256,17 @@ async def stage_recovery(
             tables[database] = tuple(
                 str(item["name"]) for item in manifest["wide_schema_ownership"]
             )
+            history = manifest.get("historical_configuration") or {}
+            ddl = history.get("database_ddl")
+            if isinstance(ddl, str) and ddl:
+                await asyncio.to_thread(
+                    _precreate_database,
+                    host=target_host,
+                    port=target_port,
+                    user=target_user,
+                    password=target_password,
+                    ddl=ddl,
+                )
             await _restore_dump(
                 archive=archive,
                 host=target_host,

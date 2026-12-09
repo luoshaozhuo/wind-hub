@@ -605,7 +605,12 @@ class TDengineBackend:
         schema: WideSchema,
         records: Sequence[WideRecord],
     ) -> None:
-        """Write a schema-family batch with one dynamic STMT2 execution."""
+        """Write a schema-family batch as sequential bounded STMT2 executions.
+
+        Native STMT2 binds at most 1000 physical rows per execution; larger
+        flushes run as ordered chunks so a replayed same-device backlog can
+        never trip the connector limit and fence a healthy partition.
+        """
         if not records:
             return
         limits = self._config.tdengine.ingestion
@@ -635,13 +640,14 @@ class TDengineBackend:
             }
         write_started = threading.Event()
         try:
-            await self._run_bounded(
-                self._insert_wide_batch_sync,
-                schema=schema,
-                records=tuple(records),
-                device_types=device_types,
-                write_started=write_started,
-            )
+            for start in range(0, len(records), 1000):
+                await self._run_bounded(
+                    self._insert_wide_batch_sync,
+                    schema=schema,
+                    records=tuple(records[start : start + 1000]),
+                    device_types=device_types,
+                    write_started=write_started,
+                )
         except BaseException as exc:
             if (
                 isinstance(exc, Exception)

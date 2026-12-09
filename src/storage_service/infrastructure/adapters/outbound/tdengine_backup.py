@@ -251,10 +251,26 @@ class NativeTDengineBackup:
         )
         if bytes_written > self._config.backup.max_bytes:
             raise NativeBackupError("native backup exceeded configured byte budget")
+        # taosdump's own dbs.sql drops VGROUPS/WAL/BUFFER options and its
+        # import restores the database with server defaults; capture the
+        # authoritative creation options so recovery can pre-create exactly.
+        from importlib import import_module
+
+        connector = import_module("taosws")
+        connection = connector.connect(
+            user=username, password=password, host=host, port=port, read_timeout="30s"
+        )
+        try:
+            ddl_rows = list(connection.query(f"SHOW CREATE DATABASE {database}"))
+        finally:
+            connection.close()
+        if len(ddl_rows) != 1 or len(ddl_rows[0]) < 2:
+            raise NativeBackupError("native backup cannot capture database DDL")
         manifest["historical_configuration"] = {
             "device_bindings": [list(binding) for binding in bindings],
             "semantic_pins": semantic,
             "archive_sha256": archived,
+            "database_ddl": str(ddl_rows[0][-1]),
         }
         manifest["wide_schema_ownership"] = [
             {
@@ -378,11 +394,10 @@ class NativeTDengineBackup:
         if actual_files != listed | {"storage_manifest.json"}:
             raise NativeBackupError("native backup file index is incomplete")
         history = manifest.get("historical_configuration")
-        if not isinstance(history, dict) or set(history) != {
-            "device_bindings",
-            "semantic_pins",
-            "archive_sha256",
-        }:
+        if not isinstance(history, dict) or set(history) not in (
+            {"device_bindings", "semantic_pins", "archive_sha256"},
+            {"device_bindings", "semantic_pins", "archive_sha256", "database_ddl"},
+        ):
             raise NativeBackupError("historical Device closure manifest is missing")
         archives = history["archive_sha256"]
         if not isinstance(archives, dict) or not archives:
@@ -403,6 +418,10 @@ class NativeTDengineBackup:
         for record in history["device_bindings"]:
             if not isinstance(record, list) or len(record) != 4 or record[2] not in archives:
                 raise NativeBackupError("historical Device binding record is incomplete")
+        if "database_ddl" in history and (
+            not isinstance(history["database_ddl"], str) or not history["database_ddl"]
+        ):
+            raise NativeBackupError("historical database DDL is invalid")
         if not isinstance(history["semantic_pins"], dict):
             raise NativeBackupError("historical PointTable semantic manifest is invalid")
         ownership = manifest.get("wide_schema_ownership")

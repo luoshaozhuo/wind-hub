@@ -89,16 +89,15 @@ def _check_install_root(target: Path, staged: Path, archive_is_required: bool) -
     if {entry.name for entry in target.iterdir()} != allowed:
         raise RecoveryPreflightError("recovery destination is not empty")
     archive_mount = target / "identity_archive"
-    if archive_is_required:
-        if (
-            archive_mount.is_symlink()
-            or not archive_mount.is_dir()
-            or any(archive_mount.iterdir())
-            or archive_mount.stat().st_dev == target.stat().st_dev
-        ):
-            raise RecoveryPreflightError(
-                "historical identities require an empty independent persistent volume"
-            )
+    if archive_is_required and (
+        archive_mount.is_symlink()
+        or not archive_mount.is_dir()
+        or any(archive_mount.iterdir())
+        or archive_mount.stat().st_dev == target.stat().st_dev
+    ):
+        raise RecoveryPreflightError(
+            "historical identities require an empty independent persistent volume"
+        )
     return archive_mount
 
 
@@ -240,12 +239,15 @@ async def install_offline_recovery(
         _sync_directory(data_root)
         if verify_instance_ledger(instance_ledger) != expected_ledger_sha:
             raise RecoveryPreflightError("ledger evidence changed during installation")
-        if verify_recovery_set(
-            instance_ledger=instance_ledger,
-            farm_archives=farm_archives,
-            kafka_checkpoint=kafka_checkpoint,
-            expected_group_id=expected_group_id,
-        ) != immutable:
+        if (
+            verify_recovery_set(
+                instance_ledger=instance_ledger,
+                farm_archives=farm_archives,
+                kafka_checkpoint=kafka_checkpoint,
+                expected_group_id=expected_group_id,
+            )
+            != immutable
+        ):
             raise RecoveryPreflightError("recovery proof changed during installation")
         if _digest(data_root / "storage_metadata.sqlite3") != expected_ledger_sha:
             raise RecoveryPreflightError("installed metadata was altered")
