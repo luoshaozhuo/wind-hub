@@ -3584,3 +3584,5 @@ CLI 经 Configuration 完成整库 `RestoreDatabase` 后，应另行调用 Sink 
 按 UC 的正常、边界、异常与恢复工况记录 PASS/FAIL/BLOCKED/NOT_RUN，提供真实消息及目标确认、配置 DTO/全局 Hash、故障注入时序、生产和测试 SHA、环境与未验证说明。§10.3.2 统一保留专项故障/性能工况，不以历史测试文件名或旧版 UC 创建额外正式测试分母。
 
 
+
+**独立裁决边界**：`MODULE_DESIGN_COMPLIANCE`、`MODULE_STATIC_CHECK`、`MODULE_TEST` 和适用的本模块真实 Adapter/资源安全证据共同决定 `MODULE_ACCEPTANCE`；本模块缺陷不能用跨模块 PASS 抵消。其他业务模块或全链路环境缺失只影响相应 `CROSS_MODULE_ACCEPTANCE`/`FULL_CHAIN_E2E`，不得作为单模块不通过的唯一理由；系统生产准入另需真实跨模块及完整 E2E 通过。测试实现须提供本模块 TC→pytest nodeid、marker、Fixture 契约、真实对端及执行状态的可核查映射。
