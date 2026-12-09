@@ -5186,3 +5186,5 @@ Configuration 返回的 `EnergyManagerRuntimeConfig` 必须是 **编译期已定
 ## 10.5 验收裁决与证据
 
 逐 UC 分别记录测试设计、测试实现、收集、执行和结果；以实际生产/测试 SHA、配置 Hash、替身契约版本、故障注入输入/时标、实际出站请求和本模块业务输出核查。采用 PASS、FAIL、BLOCKED、NOT_RUN 和有依据的 NOT_APPLICABLE。UNKNOWN 不得当作执行成功；替身反馈不构成真实设备执行证据。强制安全和数据约束失败不得 PASS。单模块验收独立裁决，不因其他模块未实现或真实联测环境缺失而阻断；真实互操作及系统生产准入另按《wind-hub 跨模块测试设计》裁决。
+
+**独立裁决边界**：`MODULE_DESIGN_COMPLIANCE`、`MODULE_STATIC_CHECK`、`MODULE_TEST` 和适用的本模块真实 Adapter/资源安全证据共同决定 `MODULE_ACCEPTANCE`；本模块缺陷不能用跨模块 PASS 抵消。其他业务模块或全链路环境缺失只影响相应 `CROSS_MODULE_ACCEPTANCE`/`FULL_CHAIN_E2E`，不得作为单模块不通过的唯一理由；系统生产准入另需真实跨模块及完整 E2E 通过。测试实现须提供本模块 TC→pytest nodeid、marker、Fixture 契约、真实对端及执行状态的可核查映射。
