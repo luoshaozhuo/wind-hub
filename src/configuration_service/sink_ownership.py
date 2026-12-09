@@ -15,7 +15,7 @@ def validate_sink_ownership(db: sqlite3.Connection) -> None:
 
     The check is transactionally evaluated over the entire Configuration View,
     independent of the Service currently requesting its local runtime DTO.
-    Aliases cannot be assumed distinct: require one explicit target address.
+    Compare both configured hostname and IP aliases when supplied.
     """
     rows = db.execute(
         """SELECT t.id, t.sink_service_id, i.id, i.target_type,
