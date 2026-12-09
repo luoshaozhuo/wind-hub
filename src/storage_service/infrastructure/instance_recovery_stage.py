@@ -105,15 +105,15 @@ def _precreate_database(*, host: str, port: int, user: str, password: str, datab
     # The archived DDL must not become an arbitrary SQL execution surface.
     statement = ddl.strip()
     match = re.match(
-        r"\\ACREATE\\s+DATABASE\\s+(?:IF\\s+NOT\\s+EXISTS\\s+)?"
-        r"(?:`(?P<quoted>[A-Za-z0-9_]+)`|(?P<bare>[A-Za-z0-9_]+))(?=\\s|$)",
+        r"\ACREATE\s+DATABASE\s+(?:IF\s+NOT\s+EXISTS\s+)?"
+        r"(?:`(?P<quoted>[A-Za-z0-9_]+)`|(?P<bare>[A-Za-z0-9_]+))(?=\s|$)",
         statement,
         flags=re.IGNORECASE,
     )
     if (
         match is None
         or (match.group("quoted") or match.group("bare")) != database
-        or any(token in statement for token in (";", "--", "/*", "*/", "\\x00"))
+        or any(token in statement for token in (";", "--", "/*", "*/", "\x00"))
     ):
         raise RecoveryPreflightError("historical database DDL does not match Farm")
     connector = import_module("taosws")
