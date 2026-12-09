@@ -49,6 +49,7 @@ class MetadataStore:
         self._lock_file: BinaryIO | None = None
         self._connection: sqlite3.Connection | None = None
         self._mutex = threading.RLock()
+        self._identity_page_limit_set = False
 
     def __enter__(self) -> Self:
         self.open()
@@ -341,6 +342,22 @@ class MetadataStore:
                     "Storage Kafka identity metadata volume has exhausted its safety reserve"
                 )
             db = self._db()
+            if not self._identity_page_limit_set:
+                # Bound this SQLite database to a fraction of its backing
+                # filesystem. The limit is an emergency admission ceiling,
+                # not permission to purge replay/UNKNOWN identity evidence.
+                page_size = int(db.execute("PRAGMA page_size").fetchone()[0])
+                page_count = int(db.execute("PRAGMA page_count").fetchone()[0])
+                budget_pages = max(
+                    page_count,
+                    min(4_294_967_294, (capacity_bytes // 5) // page_size),
+                )
+                actual = db.execute(f"PRAGMA max_page_count={budget_pages}").fetchone()
+                if actual is None or int(actual[0]) != budget_pages:
+                    raise IdentityCapacityUnavailableError(
+                        "Storage SQLite metadata hard page budget could not be applied"
+                    )
+                self._identity_page_limit_set = True
             db.execute("BEGIN IMMEDIATE")
             try:
                 for position, (record_id, payload, topic, partition, offset) in enumerate(records):
