@@ -150,3 +150,24 @@ def verify_instance_ledger(directory: Path) -> str:
     if counts != manifest["row_counts"]:
         raise InstanceLedgerBackupError("instance ledger row-count mismatch")
     return digest
+
+def main() -> None:
+    """Operator-only command; no gRPC or Farm-scoped download is exposed."""
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Offline Storage instance ledger backup")
+    parser.add_argument("--source", type=Path, help="Stopped Storage SQLite database")
+    parser.add_argument("--destination", required=True, type=Path)
+    parser.add_argument("--verify-only", action="store_true")
+    args = parser.parse_args()
+    if args.verify_only:
+        digest = verify_instance_ledger(args.destination)
+    else:
+        if args.source is None:
+            parser.error("--source is required unless --verify-only")
+        digest = backup_instance_ledger(args.source, args.destination)
+    print(digest)
+
+
+if __name__ == "__main__":
+    main()
