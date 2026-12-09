@@ -175,8 +175,10 @@ async def _restore_dump(
     try:
         assert process is not None
         try:
+            deadline = asyncio.get_running_loop().time() + timeout_s
             await asyncio.wait_for(_pump_pty_input(master, password, process), timeout=timeout_s)
-            await asyncio.wait_for(process.wait(), timeout=timeout_s)
+            remaining = max(0.0, deadline - asyncio.get_running_loop().time())
+            await asyncio.wait_for(process.wait(), timeout=remaining)
             if process.returncode != 0:
                 raise RecoveryPreflightError("native TDengine restore failed")
         except BaseException:
@@ -260,8 +262,11 @@ async def stage_recovery(
     # A durable FAILED marker is created before any native write.
     # Successful stage state is a separate marker, never a live service switch.
     state = stage_root / "recovery_state"
-    state.write_text("FAILED\n", encoding="ascii")
-    os.chmod(state, 0o600)
+    descriptor = os.open(state, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(descriptor, "wb") as status:
+        status.write(b"FAILED\\n")
+        status.flush()
+        os.fsync(status.fileno())
     tables: dict[str, tuple[str, ...]] = {}
     try:
         for farm, archive in sorted(farm_archives.items()):
