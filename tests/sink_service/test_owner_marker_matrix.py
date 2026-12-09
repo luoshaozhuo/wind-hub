@@ -19,6 +19,7 @@ from pathlib import Path
 
 import pytest
 
+from core.application.runtime_reload import RestartRequiredError
 from sink_service.infrastructure.runtime import SinkRuntime
 from sink_service.infrastructure.worker_process import _write_clean_exit_receipt
 from tests.sink_service.modbus.modbus_dto import SINK_ID, field, modbus_sink_source
@@ -434,3 +435,68 @@ def test_14_one_unsafe_role_does_not_block_the_other_role() -> None:
     # 管理面事件记录保持可用。
     runtime.record("WORKER_EXITED", "realtime", "ERROR")
     assert any(event.code == "WORKER_EXITED" for event in runtime._events)
+
+
+# ---------------------------------------------------------------------------
+# 15/16. 本轮加固校验：证据被替换时不得清理（未激活丢弃）或回滚误删。
+# ---------------------------------------------------------------------------
+
+
+def test_15_unactivated_discard_refuses_tampered_evidence() -> None:
+    """未激活围栏清理必须校验 token 与完整身份（cb3e2fa84）。"""
+    runtime = _runtime()
+    runtime._claim_fence("realtime", runtime.source)
+    path = _paths(runtime)[0]
+    # 归属冲突：标记被其他所有者替换（token 不匹配）。
+    _marker(
+        path,
+        phase="reserved",
+        token="foreign-takeover",
+        owner_pid=os.getpid(),
+        owner_start=_live_start(),
+    )
+    with pytest.raises(RestartRequiredError):
+        runtime._discard_unactivated_fence("realtime")
+    assert path.exists(), "身份不符的证据绝不能被清理"
+    assert json.loads(path.read_text(encoding="utf-8"))["token"] == "foreign-takeover"
+    assert "realtime" in runtime._unsafe_roles
+
+
+def test_16_partial_rollback_never_deletes_replaced_evidence(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """部分预约回滚只删本事务自己的记录：被替换的归属证据必须原样保留。"""
+    runtime = SinkRuntime(modbus_sink_source(port=5020, delivery_count=2))
+    source = runtime.source
+    second = source.config.sink.targets.add()
+    second.CopyFrom(source.config.sink.targets[0])
+    second.id = "modbus-view-2"
+    second.port = 5021
+    source.config.sink.deliveries[1].sink_id = second.id
+    paths = _paths(runtime)
+    assert len(paths) == 2
+    real_open = os.open
+    claims = {"count": 0}
+
+    def racing_open(name, flags, *args, **kwargs):  # noqa: ANN001
+        if flags & os.O_CREAT and str(name).endswith(".owner"):
+            claims["count"] += 1
+            if claims["count"] == 2:
+                # 竞争窗口：第一条预约标记在建第二条期间被他人替换。
+                _marker(
+                    paths[0],
+                    phase="active",
+                    token="foreign-takeover",
+                    owner_pid=os.getpid(),
+                    owner_start=_live_start(),
+                )
+                raise FileExistsError(17, "File exists", str(name))
+        return real_open(name, flags, *args, **kwargs)
+
+    monkeypatch.setattr("sink_service.infrastructure.runtime.os.open", racing_open)
+    with pytest.raises(OSError):
+        runtime._claim_fence("realtime", source)
+    monkeypatch.undo()
+    record = json.loads(paths[0].read_text(encoding="utf-8"))
+    assert record["token"] == "foreign-takeover", "回滚绝不能误删替换后的他人证据"
+    assert "realtime" in runtime._unsafe_roles
