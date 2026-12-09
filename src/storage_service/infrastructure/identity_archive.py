@@ -104,6 +104,8 @@ def migrate_identity_archive(metadata_path: Path, *, batch_size: int = 2000) -> 
         with closing(sqlite3.connect(metadata_path, isolation_level=None, timeout=10)) as main:
             if main.execute("PRAGMA user_version").fetchone() != (3,):
                 raise IdentityArchiveError("unsupported Storage metadata schema")
+            if main.execute("PRAGMA integrity_check").fetchone() != ("ok",):
+                raise IdentityArchiveError("active identity ledger integrity check failed")
             main.execute("PRAGMA synchronous=FULL")
             path = archive_file(metadata_path)
             if path.parent.is_symlink():
