@@ -16,7 +16,13 @@ from contracts import data_generator_pb2_grpc as dg_rpc
 from tests.e2e.conftest import require_token
 from tests.e2e.test_three_exit import _matching, _redis, _storage, _tdengine, _truth
 
-pytestmark = [pytest.mark.docker, pytest.mark.real_service, pytest.mark.slow]
+pytestmark = [
+    pytest.mark.cross_module,
+    pytest.mark.functional,
+    pytest.mark.docker,
+    pytest.mark.real_service,
+    pytest.mark.slow,
+]
 
 
 def _observe_generation(
