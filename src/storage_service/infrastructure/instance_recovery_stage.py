@@ -278,8 +278,13 @@ async def stage_recovery(
             "kafka_offsets_modified": False,
         }
     except BaseException:
-        # Leave FAILED marker to prevent accidental publication of half-history.
+        # Even if the final state publication itself failed, never leave a
+        # successful marker over incomplete or unverified physical history.
+        state.write_text("FAILED\n", encoding="ascii")
+        with state.open("rb") as evidence:
+            os.fsync(evidence.fileno())
         raise
+
 
 def main() -> None:
     """Stage into an isolated target; never perform service activation."""
