@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import json
 import os
 import pty
 import re
@@ -15,7 +16,7 @@ import shutil
 import sqlite3
 import termios
 from collections.abc import Mapping
-from contextlib import closing, suppress
+from contextlib import closing
 from importlib import import_module
 from pathlib import Path
 from typing import Any
@@ -47,20 +48,10 @@ def _verify_target_empty(
         read_timeout="10s",
     )
     try:
-        for database in databases:
-            try:
-                rows = list(connection.query(f"SHOW TABLES FROM {database}"))
-            except Exception as exc:
-                # The absence of a database is not verified by a generic
-                # connection failure. Query SHOW DATABASES instead.
-                del exc
-                rows = []
-            if rows:
-                raise RecoveryPreflightError("isolated target already contains historical tables")
-        existing = {
-            str(row[0])
-            for row in connection.query("SHOW DATABASES")
-        }
+        existing = {str(row[0]) for row in connection.query("SHOW DATABASES")}
+        system_databases = {"information_schema", "performance_schema", "log"}
+        if existing - system_databases:
+            raise RecoveryPreflightError("recovery target is not a dedicated empty TDengine")
         if any(database in existing for database in databases):
             raise RecoveryPreflightError("isolated target database already exists")
     finally:
@@ -114,6 +105,9 @@ async def _restore_dump(
             cwd=working_directory,
             start_new_session=True, preexec_fn=_claim_controlling_tty,
         )
+    except BaseException:
+        os.close(master)
+        raise
     finally:
         os.close(slave)
     try:
@@ -191,8 +185,6 @@ async def stage_recovery(
     try:
         for farm, archive in sorted(farm_archives.items()):
             database = WideSchema.database_name(farm)
-            import json
-
             manifest = json.loads((archive / "storage_manifest.json").read_bytes())
             tables[database] = tuple(
                 str(item["name"]) for item in manifest["wide_schema_ownership"]
@@ -223,7 +215,17 @@ async def stage_recovery(
             _verify_restored_tables, host=target_host, port=target_port,
             user=target_user, password=target_password, tables=tables,
         )
+        recheck = verify_recovery_set(
+            instance_ledger=instance_ledger,
+            farm_archives=farm_archives,
+            kafka_checkpoint=kafka_checkpoint,
+            expected_group_id=expected_group_id,
+        )
+        if recheck != preflight:
+            raise RecoveryPreflightError("recovery evidence changed during physical staging")
         state.write_text("STAGED_NOT_ACTIVATED\n", encoding="ascii")
+        with state.open("rb") as evidence:
+            os.fsync(evidence.fileno())
         return {
             "result": "STAGED_NOT_ACTIVATED",
             "restoration_authorized": False,
