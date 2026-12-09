@@ -82,7 +82,7 @@ class SinkRuntime:
         self._fence_tokens: dict[str, str] = {}
         self._unsafe_roles: set[str] = set()
         for role in _ROLES:
-            paths = self._fence_paths(role, source)
+            paths = self._owner_evidence_paths(role, source)
             legacy = self._fence_dir / (
                 f"{hashlib.sha256(f'{self.plan.service_id}:{role}'.encode()).hexdigest()}.owner"
             )
@@ -206,6 +206,26 @@ class SinkRuntime:
             os.fsync(directory_fd)
         finally:
             os.close(directory_fd)
+
+    def _owner_evidence_paths(
+        self, role: str, source: CurrentRuntimeConfig
+    ) -> tuple[Path, ...]:
+        """Also observe prior physical targets owned by this same Service."""
+        paths = set(self._fence_paths(role, source))
+        if self._fence_dir.is_dir() and not self._fence_dir.is_symlink():
+            for candidate in self._fence_dir.glob("*.owner"):
+                if candidate in paths:
+                    continue
+                try:
+                    record = self._read_fence(candidate)
+                except (OSError, ValueError):
+                    continue
+                if (
+                    record.get("service_id") == self.plan.service_id
+                    and record.get("role") == role
+                ):
+                    paths.add(candidate)
+        return tuple(sorted(paths))
 
     def _fence_paths(self, role: str, source: CurrentRuntimeConfig) -> tuple[Path, ...]:
         plan = sink_plan(source)
@@ -545,7 +565,7 @@ class SinkRuntime:
                         self._fence_dir.is_symlink()
                         or legacy.exists()
                         or not self._recover_safe_fences(
-                            role, self._fence_paths(role, self.source)
+                            role, self._owner_evidence_paths(role, self.source)
                         )
                     ):
                         continue
