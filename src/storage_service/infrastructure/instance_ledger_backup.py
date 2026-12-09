@@ -13,6 +13,7 @@ import hashlib
 import json
 import os
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 _REQUIRED = {"kafka_record_identities", "blocked_partitions", "storage_objects",
@@ -69,8 +70,8 @@ def backup_instance_ledger(source: Path, destination: Path) -> str:
         fd = os.open(ledger, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
         os.close(fd)
         try:
-            with sqlite3.connect(f"{source.as_uri()}?mode=ro", uri=True) as src:
-                with sqlite3.connect(ledger) as dst:
+            with closing(sqlite3.connect(f"{source.as_uri()}?mode=ro", uri=True)) as src:
+                with closing(sqlite3.connect(ledger)) as dst:
                     src.backup(dst)
                     counts = _check_schema(dst)
             with ledger.open("rb") as stream:
@@ -143,7 +144,7 @@ def verify_instance_ledger(directory: Path) -> str:
     if digest != manifest["sha256"]:
         raise InstanceLedgerBackupError("instance ledger checksum mismatch")
     try:
-        with sqlite3.connect(f"{ledger.as_uri()}?mode=ro", uri=True) as connection:
+        with closing(sqlite3.connect(f"{ledger.as_uri()}?mode=ro", uri=True)) as connection:
             counts = _check_schema(connection)
     except sqlite3.Error as exc:
         raise InstanceLedgerBackupError("unreadable instance ledger") from exc
