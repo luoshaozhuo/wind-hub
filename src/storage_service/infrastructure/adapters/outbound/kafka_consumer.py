@@ -390,6 +390,8 @@ class KafkaStorageConsumer:
                 OSError,
                 TimeoutError,
             ) as error:
+                if isinstance(error, IdentityCapacityUnavailableError):
+                    self._metrics.record_identity_capacity_pressure()
                 await self._retry_unconfirmed(
                     tp,
                     state=state,
