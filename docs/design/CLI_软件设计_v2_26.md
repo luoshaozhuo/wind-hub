@@ -2283,3 +2283,5 @@ CLI 启动仅加载必要的引导参数，帮助及本地探测不依赖 Config
 ## 10.5 验收结果与证据要求
 
 设计映射、测试源码是否实现、实际收集/执行、结果通过分别记录；必须保留工况、真实输入/输出、故障注入/解除时刻、源码 SHA、服务/协议对端版本、活动 `config_hash`、异常和恢复的外部证据。采用 `PASS`、`FAIL`、`BLOCKED`、`NOT_RUN` 及有依据的 `NOT_APPLICABLE`。任一强制安全/正确性约束失败不得 PASS；缺少真实依赖/设备的互操作不能用 Mock 冒充通过。性能能力探索结果与已经满足外部硬性 SLA 是不同结论。
+
+**独立裁决边界**：`MODULE_DESIGN_COMPLIANCE`、`MODULE_STATIC_CHECK`、`MODULE_TEST` 和适用的本模块真实 Adapter/资源安全证据共同决定 `MODULE_ACCEPTANCE`；本模块缺陷不能用跨模块 PASS 抵消。其他业务模块或全链路环境缺失只影响相应 `CROSS_MODULE_ACCEPTANCE`/`FULL_CHAIN_E2E`，不得作为单模块不通过的唯一理由；系统生产准入另需真实跨模块及完整 E2E 通过。测试实现须提供本模块 TC→pytest nodeid、marker、Fixture 契约、真实对端及执行状态的可核查映射。
