@@ -31,6 +31,8 @@ LEDGER: dict[str, tuple[str, ...]] = {
         "::test_xmod_tc_001_real_plc_collector_nats_sink[iec104]",
         "tests/cross_module/test_xmod_tc_001_003_real.py"
         "::test_xmod_tc_001_real_plc_collector_nats_sink[ads]",
+        "tests/cross_module/test_xmod_tc_001_003_real.py"
+        "::test_xmod_tc_001_mixed_plc_protocols_run_concurrently",
     ),
     "XMOD-TC-003-01": (
         "tests/cross_module/test_xmod_tc_001_003_real.py"
