@@ -27,12 +27,12 @@ from storage_service.infrastructure.adapters.outbound.tdengine_backup import (
     _claim_controlling_tty,
     _pump_pty_input,
 )
-from storage_service.infrastructure.instance_recovery_admission import (
-    require_empty_kafka_group,
-)
 from storage_service.infrastructure.instance_ledger_backup import (
     InstanceLedgerBackupError,
     verify_instance_ledger,
+)
+from storage_service.infrastructure.instance_recovery_admission import (
+    require_empty_kafka_group,
 )
 from storage_service.infrastructure.instance_recovery_preflight import (
     KafkaPartitionEvidence,
@@ -252,22 +252,27 @@ async def stage_recovery(
         semantic_root = stage_root / "semantic-bindings"
         semantic_root.mkdir(mode=0o700)
         copied_bindings: dict[str, str] = {}
-        for farm, archive in sorted(farm_archives.items()):
+        for _farm, archive in sorted(farm_archives.items()):
             manifest = json.loads((archive / "storage_manifest.json").read_bytes())
             expected = manifest["historical_configuration"]["archive_sha256"]
             for binding_id, expected_digest in expected.items():
-                source = archive / "semantic-bindings" / f"{binding_id}.binding"
-                if source.is_symlink() or not source.is_file():
+                binding_source = archive / "semantic-bindings" / f"{binding_id}.binding"
+                if binding_source.is_symlink() or not binding_source.is_file():
                     raise RecoveryPreflightError("historical semantic binding is unavailable")
                 if binding_id in copied_bindings:
                     if copied_bindings[binding_id] != expected_digest:
-                        raise RecoveryPreflightError("immutable semantic binding changed across Farms")
+                        raise RecoveryPreflightError(
+                            "immutable semantic binding changed across Farms"
+                        )
                     continue
-                target = semantic_root / source.name
+                target = semantic_root / binding_source.name
                 descriptor = os.open(
                     target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600
                 )
-                with os.fdopen(descriptor, "wb") as output, source.open("rb") as original:
+                with (
+                    os.fdopen(descriptor, "wb") as output,
+                    binding_source.open("rb") as original,
+                ):
                     shutil.copyfileobj(original, output)
                     output.flush()
                     os.fsync(output.fileno())

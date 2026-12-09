@@ -473,9 +473,7 @@ class MetadataStore:
                     or after.st_nlink != 1
                     or (after.st_dev, after.st_ino) != self._archive_identity
                 ):
-                    raise IdentityArchiveError(
-                        "identity archive changed during reservation"
-                    )
+                    raise IdentityArchiveError("identity archive changed during reservation")
         return None
 
     def block_partition(
