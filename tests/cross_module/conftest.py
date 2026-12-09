@@ -102,7 +102,9 @@ def int_segment(int_manifest: dict[str, Any], request: pytest.FixtureRequest) ->
 
 
 @pytest.fixture
-def int_evidence_dir(int_manifest: dict[str, Any], request: pytest.FixtureRequest) -> Iterator[Path]:
+def int_evidence_dir(
+    int_manifest: dict[str, Any], request: pytest.FixtureRequest
+) -> Iterator[Path]:
     root = os.environ.get("WIND_HUB_INT_EVIDENCE_DIR")
     assert root and root.startswith("/tmp/windhub-int-evidence-")
     path = Path(root)
