@@ -17,12 +17,15 @@ from tests.e2e.conftest import docker_inspect
 _PROJECT = re.compile(r"^windhub-int-[a-z0-9-]{6,}$")
 _SHA = re.compile(r"^[a-f0-9]{40}$")
 _ROLES: dict[str, tuple[str, ...]] = {
-    "XMOD-TC-001-01": ("generator", "gateway_g2", "collector", "nats", "sink", "redis"),
+    "XMOD-TC-001-01": (
+        "configuration", "generator", "gateway_g2", "collector", "nats", "sink", "redis"
+    ),
     "XMOD-TC-003-01": (
-        "generator", "gateway_g2", "collector", "nats", "sink", "kafka", "storage", "tdengine"
+        "configuration", "generator", "gateway_g2", "collector", "nats",
+        "sink", "kafka", "storage", "tdengine"
     ),
     "XMOD-TC-004-01": (
-        "generator", "gateway_g2", "gateway_g1", "commander", "dcems",
+        "configuration", "generator", "gateway_g2", "gateway_g1", "commander", "dcems",
         "collector", "nats", "sink",
     ),
 }
@@ -53,10 +56,12 @@ def int_manifest() -> dict[str, Any]:
         ["git", "rev-parse", "HEAD"], check=True, capture_output=True, text=True, timeout=10
     ).stdout.strip()
     assert actual == sha, "INT source SHA must equal the deployed candidate"
+    expected_hash = manifest.get("config_hash")
+    assert isinstance(expected_hash, str) and re.fullmatch(r"[0-9a-f]{64}", expected_hash)
     roles = manifest.get("roles")
     assert isinstance(roles, dict) and roles
     assert set(roles) <= {
-        "generator", "gateway_g1", "gateway_g2", "collector", "nats",
+        "configuration", "generator", "gateway_g1", "gateway_g2", "collector", "nats",
         "sink", "redis", "kafka", "storage", "tdengine", "commander", "dcems",
     }
     for role, entry in roles.items():
