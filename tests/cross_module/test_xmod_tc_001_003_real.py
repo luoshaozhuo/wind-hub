@@ -1,0 +1,120 @@
+"""XMOD-001/003: real PLC simulator to Sink and physical Storage persistence."""
+
+from __future__ import annotations
+
+import json
+import time
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+import grpc
+import pytest
+
+from contracts import data_generator_pb2 as dg
+from contracts import data_generator_pb2_grpc as dg_rpc
+from tests.e2e.conftest import require_token
+from tests.e2e.test_three_exit import _matching, _redis, _storage, _tdengine, _truth
+
+pytestmark = [pytest.mark.docker, pytest.mark.real_service, pytest.mark.slow]
+
+
+def _observe_generation(
+    manifest: dict[str, Any],
+    segment: dict[str, Any],
+    *,
+    persistent: bool,
+) -> dict[str, Any]:
+    generator = segment["generator"]
+    assert generator["device_id"] == segment["source_device_id"]
+    assert generator["point_id"] == segment["source_point_id"]
+    since = datetime.now(UTC)
+    with grpc.insecure_channel(generator["endpoint"]) as channel:
+        api = dg_rpc.DataGeneratorServiceStub(channel)
+        metadata = (
+            ("authorization", f"Bearer {require_token(generator['token_env'])}"),
+        )
+        started = api.StartGeneration(
+            dg.StartGenerationRequest(scenario_id=generator["scenario_id"]),
+            metadata=metadata,
+            timeout=20,
+        )
+        assert started.accepted and started.generation_id
+        try:
+            deadline = time.monotonic() + float(segment.get("settle_seconds", 120))
+            truth: list[dict[str, Any]] = []
+            observed: dict[str, list[dict[str, Any]]] = {}
+            tolerance = segment["tolerance"]
+            while time.monotonic() < deadline:
+                truth = _truth(generator, started.generation_id, since)
+                if truth:
+                    if persistent:
+                        start = since - timedelta(seconds=5)
+                        until = datetime.now(UTC) + timedelta(seconds=5)
+                        observed = {
+                            "tdengine": _tdengine(segment["tdengine"]),
+                            "storage_rpc": _storage(segment["storage"], start, until),
+                        }
+                    else:
+                        observed = {"redis": _redis(segment["redis"])}
+                    matching = next(
+                        (
+                            row for row in truth
+                            if all(
+                                _matching(
+                                    [row], values,
+                                    seconds=float(tolerance["seconds"]),
+                                    relative=float(tolerance["value_relative"]),
+                                )
+                                for values in observed.values()
+                            )
+                        ),
+                        None,
+                    )
+                    if matching is not None:
+                        return {
+                            "tc": "XMOD-TC-003-01" if persistent else "XMOD-TC-001-01",
+                            "run_id": manifest["run_id"],
+                            "generation_id": started.generation_id,
+                            "source_time": matching["time"].isoformat(),
+                            "source_value": matching["value"],
+                            "source_quality": matching["quality"],
+                            "device_id": matching["device_id"],
+                            "point_id": matching["point_id"],
+                            "physical_storage_verified": persistent,
+                            "kafka_ack_is_persistence": False,
+                            "observers": {key: len(rows) for key, rows in observed.items()},
+                        }
+                time.sleep(2)
+            pytest.fail("FAIL: source generation was not observed through every required real endpoint")
+        finally:
+            stopped = api.StopGeneration(
+                dg.StopGenerationRequest(generation_id=started.generation_id),
+                metadata=metadata,
+                timeout=20,
+            )
+            assert stopped.accepted
+
+
+@pytest.mark.int_tc("XMOD-TC-001-01")
+def test_xmod_tc_001_real_plc_collector_nats_sink(
+    int_manifest: dict[str, Any], int_segment: dict[str, Any], int_evidence_dir: Path
+) -> None:
+    """Real PLC (G2+DG) measurement must reach Sink via Collector and NATS."""
+    assert int_segment["protocol"] in ("modbus", "iec104", "ads")
+    evidence = _observe_generation(int_manifest, int_segment, persistent=False)
+    (int_evidence_dir / "xmod-001.json").write_text(
+        json.dumps(evidence, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+
+
+@pytest.mark.int_tc("XMOD-TC-003-01")
+def test_xmod_tc_003_real_sink_kafka_storage_tdengine(
+    int_manifest: dict[str, Any], int_segment: dict[str, Any], int_evidence_dir: Path
+) -> None:
+    """Only TDengine independent SQL AND the formal Storage RPC prove persistence."""
+    assert int_segment["protocol"] in ("modbus", "iec104", "ads")
+    evidence = _observe_generation(int_manifest, int_segment, persistent=True)
+    (int_evidence_dir / "xmod-003.json").write_text(
+        json.dumps(evidence, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
