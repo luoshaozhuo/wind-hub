@@ -92,6 +92,7 @@ class SinkRuntime:
                 or not self._recover_safe_fences(role, paths)
             ):
                 self._unsafe_roles.add(role)
+        self._startup_unresolved_roles = set(self._unsafe_roles)
 
     @staticmethod
     def _process_start(pid: int) -> str | None:
@@ -532,7 +533,25 @@ class SinkRuntime:
                 continue
             for role in _ROLES:
                 if role in self._unsafe_roles:
-                    continue
+                    # Retry only startup evidence that has become provably
+                    # safe. UNKNOWN incurred by a running worker is sticky
+                    # until its native I/O is independently accounted for.
+                    if role not in self._startup_unresolved_roles:
+                        continue
+                    legacy = self._fence_dir / (
+                        f"{hashlib.sha256(f'{self.plan.service_id}:{role}'.encode()).hexdigest()}.owner"
+                    )
+                    if (
+                        self._fence_dir.is_symlink()
+                        or legacy.exists()
+                        or not self._recover_safe_fences(
+                            role, self._fence_paths(role, self.source)
+                        )
+                    ):
+                        continue
+                    self._startup_unresolved_roles.discard(role)
+                    self._unsafe_roles.discard(role)
+                    self.record("CLEAN_FENCE_RECOVERED", role)
                 child = self._children.get(role)
                 if child is None:
                     if time.monotonic() >= self._retry_after.get(role, 0):
