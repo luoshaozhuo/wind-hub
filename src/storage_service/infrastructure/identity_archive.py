@@ -64,17 +64,23 @@ def open_archive(path: Path) -> sqlite3.Connection:
     try:
         if db.execute("PRAGMA user_version").fetchone() != (1,):
             raise IdentityArchiveError("invalid identity archive schema version")
-        columns = {
-            str(row[1])
-            for row in db.execute("PRAGMA table_info(kafka_record_identities)")
-        }
+        columns = {str(row[1]) for row in db.execute("PRAGMA table_info(kafka_record_identities)")}
         if columns != {
-            "record_id", "payload_sha256", "first_topic", "first_partition", "first_offset"
+            "record_id",
+            "payload_sha256",
+            "first_topic",
+            "first_partition",
+            "first_offset",
         }:
             raise IdentityArchiveError("identity archive column contract mismatch")
         if db.execute("PRAGMA quick_check").fetchone() != ("ok",):
             raise IdentityArchiveError("identity archive is corrupt")
         db.execute("PRAGMA synchronous=FULL")
+    except sqlite3.Error as exc:
+        # A truncated or malformed archive must fail closed as an archive
+        # trust error, never as a raw driver exception.
+        db.close()
+        raise IdentityArchiveError("identity archive is corrupt") from exc
     except BaseException:
         db.close()
         raise
@@ -176,13 +182,16 @@ def migrate_identity_archive(metadata_path: Path, *, batch_size: int = 2000) -> 
                         or current.st_nlink != 1
                         or (current.st_dev, current.st_ino) != archive_identity
                     ):
-                        raise IdentityArchiveError("archive changed before active identity deletion")
+                        raise IdentityArchiveError(
+                            "archive changed before active identity deletion"
+                        )
                     # Archived transaction has now reached durable SQLite FULL
                     # commit; a crash before DELETE simply leaves duplicates.
                     main.execute("BEGIN IMMEDIATE")
                     try:
                         main.executemany(
-                            "DELETE FROM kafka_record_identities WHERE record_id=? AND payload_sha256=?",
+                            "DELETE FROM kafka_record_identities"
+                            " WHERE record_id=? AND payload_sha256=?",
                             [(row[0], row[1]) for row in rows],
                         )
                         main.execute("COMMIT")

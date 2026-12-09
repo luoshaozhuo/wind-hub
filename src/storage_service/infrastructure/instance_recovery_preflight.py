@@ -21,12 +21,14 @@ from pathlib import Path
 from typing import Any
 
 from storage_service.domain.wide_schema import WideSchema
-from storage_service.infrastructure.adapters.outbound.tdengine_backup import NativeTDengineBackup
+from storage_service.infrastructure.adapters.outbound.tdengine_backup import (
+    NativeBackupError,
+    NativeTDengineBackup,
+)
 from storage_service.infrastructure.instance_ledger_backup import (
     InstanceLedgerBackupError,
     verify_instance_ledger,
 )
-from storage_service.infrastructure.adapters.outbound.tdengine_backup import NativeBackupError
 
 
 class RecoveryPreflightError(RuntimeError):
@@ -176,15 +178,13 @@ def verify_recovery_set(
                 )
             )
         by_source: dict[tuple[str, int], int] = {
-            (str(topic), int(partition)): int(offset)
-            for topic, partition, offset in identities
+            (str(topic), int(partition)): int(offset) for topic, partition, offset in identities
         }
         for topic, partition, offset in archived_partitions:
             key = (str(topic), int(partition))
             by_source[key] = max(by_source.get(key, -1), int(offset))
         identities = tuple(
-            (topic, partition, offset)
-            for (topic, partition), offset in sorted(by_source.items())
+            (topic, partition, offset) for (topic, partition), offset in sorted(by_source.items())
         )
     if set(farm_archives) != set(bindings):
         raise RecoveryPreflightError("incomplete or extra Farm archive scopes")
@@ -236,32 +236,30 @@ def verify_recovery_set(
             raise RecoveryPreflightError("Farm native archive changed during preflight")
         archives[farm] = digest
     by_partition = {(item.topic, item.partition): item for item in checkpoints}
-    witnessed = {
-        (str(topic), int(partition)) for topic, partition, _ in blocks
-    } | {
+    witnessed = {(str(topic), int(partition)) for topic, partition, _ in blocks} | {
         (str(topic), int(partition)) for topic, partition, _ in identities
     }
     for checkpoint in checkpoints:
         if (
-            (checkpoint.topic, checkpoint.partition) not in witnessed
-            and checkpoint.committed_next_offset > checkpoint.beginning_offset
-        ):
+            checkpoint.topic,
+            checkpoint.partition,
+        ) not in witnessed and checkpoint.committed_next_offset > checkpoint.beginning_offset:
             raise RecoveryPreflightError(
                 "committed Kafka prefix has no durable identity or blocker evidence"
             )
     for topic, partition, blocked_offset in blocks:
-        checkpoint = by_partition.get((topic, partition))
-        if checkpoint is None or checkpoint.committed_next_offset > blocked_offset:
+        block_point = by_partition.get((topic, partition))
+        if block_point is None or block_point.committed_next_offset > blocked_offset:
             raise RecoveryPreflightError("blocked Kafka prefix was skipped or omitted")
     for topic, partition, max_reserved in identities:
-        checkpoint = by_partition.get((topic, partition))
-        if checkpoint is None:
+        reserved_point = by_partition.get((topic, partition))
+        if reserved_point is None:
             raise RecoveryPreflightError("identity ledger partition is not in Kafka checkpoint")
-        if checkpoint.committed_next_offset > max_reserved + 1:
+        if reserved_point.committed_next_offset > max_reserved + 1:
             raise RecoveryPreflightError(
                 "Kafka committed position exceeds ledger reservation evidence"
             )
-        if max_reserved >= checkpoint.end_offset:
+        if max_reserved >= reserved_point.end_offset:
             raise RecoveryPreflightError("identity reservation exceeds Kafka log end")
     return {
         "result": "PREFLIGHT_ONLY",

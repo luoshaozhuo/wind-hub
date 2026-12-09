@@ -94,20 +94,19 @@ class MetadataStore:
                 self._create_schema(connection)
                 archive_path = archive_file(self._path)
                 archive_connection = (
-                    open_archive(archive_path)
-                    if archived_state(connection, self._path)
-                    else None
+                    open_archive(archive_path) if archived_state(connection, self._path) else None
                 )
                 archive_identity: tuple[int, int] | None = None
                 if archive_connection is not None:
                     state = os.stat(archive_path)
                     if (
                         state.st_nlink != 1
-                        or os.stat(archive_path.parent).st_dev
-                        == os.stat(self._path.parent).st_dev
+                        or os.stat(archive_path.parent).st_dev == os.stat(self._path.parent).st_dev
                     ):
                         archive_connection.close()
-                        raise IdentityArchiveError("archive storage is not a dedicated protected volume")
+                        raise IdentityArchiveError(
+                            "archive storage is not a dedicated protected volume"
+                        )
                     archive_identity = (state.st_dev, state.st_ino)
             except BaseException:
                 connection.close()
@@ -395,13 +394,10 @@ class MetadataStore:
                     metadata_pages,
                     min(
                         4_294_967_294,
-                        (metadata_fs.f_blocks * metadata_fs.f_frsize // 5)
-                        // metadata_page_size,
+                        (metadata_fs.f_blocks * metadata_fs.f_frsize // 5) // metadata_page_size,
                     ),
                 )
-                actual_metadata = db.execute(
-                    f"PRAGMA max_page_count={metadata_limit}"
-                ).fetchone()
+                actual_metadata = db.execute(f"PRAGMA max_page_count={metadata_limit}").fetchone()
                 if actual_metadata is None or int(actual_metadata[0]) != metadata_limit:
                     raise IdentityCapacityUnavailableError(
                         "Storage metadata hard page budget could not be applied"
@@ -417,9 +413,7 @@ class MetadataStore:
                     page_count,
                     min(4_294_967_294, (capacity_bytes // 5) // page_size),
                 )
-                actual = identity_db.execute(
-                    f"PRAGMA max_page_count={budget_pages}"
-                ).fetchone()
+                actual = identity_db.execute(f"PRAGMA max_page_count={budget_pages}").fetchone()
                 if actual is None or int(actual[0]) != budget_pages:
                     raise IdentityCapacityUnavailableError(
                         "Storage SQLite metadata hard page budget could not be applied"
@@ -442,11 +436,11 @@ class MetadataStore:
                                WHERE record_id=?""",
                             (record_id,),
                         ).fetchone()
-                        if archive is not None else None
+                        if archive is not None
+                        else None
                     )
-                    if (
-                        (previous is not None and previous[0] != digest)
-                        or (main_previous is not None and main_previous[0] != digest)
+                    if (previous is not None and previous[0] != digest) or (
+                        main_previous is not None and main_previous[0] != digest
                     ):
                         identity_db.execute("ROLLBACK")
                         return position

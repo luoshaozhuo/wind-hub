@@ -23,6 +23,7 @@ from typing import Any
 
 from storage_service.domain.wide_schema import WideSchema
 from storage_service.infrastructure.adapters.outbound.tdengine_backup import (
+    NativeBackupError,
     _claim_controlling_tty,
     _pump_pty_input,
 )
@@ -30,7 +31,6 @@ from storage_service.infrastructure.instance_ledger_backup import (
     InstanceLedgerBackupError,
     verify_instance_ledger,
 )
-from storage_service.infrastructure.adapters.outbound.tdengine_backup import NativeBackupError
 from storage_service.infrastructure.instance_recovery_preflight import (
     KafkaPartitionEvidence,
     RecoveryPreflightError,
@@ -93,8 +93,14 @@ def _verify_restored_tables(
 
 
 async def _restore_dump(
-    *, archive: Path, host: str, port: int, user: str, password: str,
-    working_directory: Path, timeout_s: float
+    *,
+    archive: Path,
+    host: str,
+    port: int,
+    user: str,
+    password: str,
+    working_directory: Path,
+    timeout_s: float,
 ) -> None:
     binary = shutil.which("taosdump")
     if binary is None:
@@ -106,11 +112,24 @@ async def _restore_dump(
         attributes[3] &= ~termios.ECHO
         termios.tcsetattr(slave, termios.TCSANOW, attributes)
         process = await asyncio.create_subprocess_exec(
-            binary, "-Z", "1", "-h", host, "-P", str(port), "-u", user,
-            "-p", "-i", str(archive),
-            stdin=slave, stdout=slave, stderr=slave,
+            binary,
+            "-Z",
+            "1",
+            "-h",
+            host,
+            "-P",
+            str(port),
+            "-u",
+            user,
+            "-p",
+            "-i",
+            str(archive),
+            stdin=slave,
+            stdout=slave,
+            stderr=slave,
             cwd=working_directory,
-            start_new_session=True, preexec_fn=_claim_controlling_tty,
+            start_new_session=True,
+            preexec_fn=_claim_controlling_tty,
         )
     except BaseException:
         os.close(master)
@@ -120,9 +139,7 @@ async def _restore_dump(
     try:
         assert process is not None
         try:
-            await asyncio.wait_for(
-                _pump_pty_input(master, password, process), timeout=timeout_s
-            )
+            await asyncio.wait_for(_pump_pty_input(master, password, process), timeout=timeout_s)
             await asyncio.wait_for(process.wait(), timeout=timeout_s)
             if process.returncode != 0:
                 raise RecoveryPreflightError("native TDengine restore failed")
@@ -189,16 +206,18 @@ async def stage_recovery(
             group_id=expected_group_id,
             topics=topics,
         )
-        actual = tuple(
-            KafkaPartitionEvidence.parse(item) for item in observed["partitions"]
-        )
+        actual = tuple(KafkaPartitionEvidence.parse(item) for item in observed["partitions"])
         if actual != checkpoints:
             raise RecoveryPreflightError("live Kafka position is not frozen at recovery boundary")
 
     await require_stable_kafka()
     await asyncio.to_thread(
-        _verify_target_empty, host=target_host, port=target_port,
-        user=target_user, password=target_password, databases=databases,
+        _verify_target_empty,
+        host=target_host,
+        port=target_port,
+        user=target_user,
+        password=target_password,
+        databases=databases,
     )
     stage_root.mkdir(mode=0o700)
     # A durable FAILED marker is created before any native write.
@@ -215,15 +234,20 @@ async def stage_recovery(
                 str(item["name"]) for item in manifest["wide_schema_ownership"]
             )
             await _restore_dump(
-                archive=archive, host=target_host, port=target_port,
-                user=target_user, password=target_password,
-                working_directory=stage_root, timeout_s=timeout_s,
+                archive=archive,
+                host=target_host,
+                port=target_port,
+                user=target_user,
+                password=target_password,
+                working_directory=stage_root,
+                timeout_s=timeout_s,
             )
         destination = stage_root / "recovered_identity.sqlite3"
         fd = os.open(destination, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
-        with os.fdopen(fd, "wb") as output, (
-            instance_ledger / "instance_ledger.sqlite3"
-        ).open("rb") as source:
+        with (
+            os.fdopen(fd, "wb") as output,
+            (instance_ledger / "instance_ledger.sqlite3").open("rb") as source,
+        ):
             shutil.copyfileobj(source, output)
             output.flush()
             os.fsync(output.fileno())
@@ -240,22 +264,27 @@ async def stage_recovery(
                 output.flush()
                 os.fsync(output.fileno())
             with archive_dest.open("rb") as stream, archive_source.open("rb") as source:
-                if hashlib.file_digest(stream, "sha256").hexdigest() != hashlib.file_digest(
-                    source, "sha256"
-                ).hexdigest():
+                if (
+                    hashlib.file_digest(stream, "sha256").hexdigest()
+                    != hashlib.file_digest(source, "sha256").hexdigest()
+                ):
                     raise RecoveryPreflightError("staged historical archive digest mismatch")
         with closing(
             sqlite3.connect(f"{destination.as_uri()}?mode=ro&immutable=1", uri=True)
-        ) as database:
-            if database.execute("PRAGMA integrity_check").fetchone() != ("ok",):
+        ) as staged_db:
+            if staged_db.execute("PRAGMA integrity_check").fetchone() != ("ok",):
                 raise RecoveryPreflightError("staged identity ledger integrity failed")
         with destination.open("rb") as source:
             digest = hashlib.file_digest(source, "sha256").hexdigest()
         if digest != verify_instance_ledger(instance_ledger):
             raise RecoveryPreflightError("staged identity ledger digest mismatch")
         readback = await asyncio.to_thread(
-            _verify_restored_tables, host=target_host, port=target_port,
-            user=target_user, password=target_password, tables=tables,
+            _verify_restored_tables,
+            host=target_host,
+            port=target_port,
+            user=target_user,
+            password=target_password,
+            tables=tables,
         )
         recheck = verify_recovery_set(
             instance_ledger=instance_ledger,

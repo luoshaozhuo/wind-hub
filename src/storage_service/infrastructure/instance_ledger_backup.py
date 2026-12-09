@@ -64,16 +64,11 @@ def _check_archive(connection: sqlite3.Connection) -> int:
     if connection.execute("PRAGMA integrity_check").fetchone() != ("ok",):
         raise InstanceLedgerBackupError("identity archive integrity failed")
     names = {
-        str(row[1])
-        for row in connection.execute("PRAGMA table_info(kafka_record_identities)")
+        str(row[1]) for row in connection.execute("PRAGMA table_info(kafka_record_identities)")
     }
-    if names != {
-        "record_id", "payload_sha256", "first_topic", "first_partition", "first_offset"
-    }:
+    if names != {"record_id", "payload_sha256", "first_topic", "first_partition", "first_offset"}:
         raise InstanceLedgerBackupError("identity archive column contract differs")
-    return int(
-        connection.execute("SELECT count(*) FROM kafka_record_identities").fetchone()[0]
-    )
+    return int(connection.execute("SELECT count(*) FROM kafka_record_identities").fetchone()[0])
 
 
 def backup_instance_ledger(source: Path, destination: Path) -> str:
@@ -125,9 +120,7 @@ def backup_instance_ledger(source: Path, destination: Path) -> str:
                 os.close(fd_archive)
                 with (
                     closing(
-                        sqlite3.connect(
-                            f"{archive_source.as_uri()}?mode=ro", uri=True
-                        )
+                        sqlite3.connect(f"{archive_source.as_uri()}?mode=ro", uri=True)
                     ) as src_archive,
                     closing(sqlite3.connect(archive_dest)) as dst_archive,
                 ):
@@ -201,8 +194,14 @@ def verify_instance_ledger(directory: Path) -> str:
         not in (
             {"format", "scope", "sqlite_schema", "file", "sha256", "size_bytes", "row_counts"},
             {
-                "format", "scope", "sqlite_schema", "file", "sha256",
-                "size_bytes", "row_counts", "identity_archive",
+                "format",
+                "scope",
+                "sqlite_schema",
+                "file",
+                "sha256",
+                "size_bytes",
+                "row_counts",
+                "identity_archive",
             },
         )
         or manifest["format"] != 1
@@ -224,9 +223,7 @@ def verify_instance_ledger(directory: Path) -> str:
             sqlite3.connect(f"{ledger.as_uri()}?mode=ro&immutable=1", uri=True)
         ) as connection:
             counts = _check_schema(connection)
-            application_id = int(
-                connection.execute("PRAGMA application_id").fetchone()[0]
-            )
+            application_id = int(connection.execute("PRAGMA application_id").fetchone()[0])
             if application_id not in (0, ARCHIVE_APPLICATION_ID):
                 raise InstanceLedgerBackupError("unknown Storage metadata application marker")
             is_archived = application_id == ARCHIVE_APPLICATION_ID
