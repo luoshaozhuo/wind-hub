@@ -31,9 +31,9 @@ from storage_service.infrastructure.instance_recovery_preflight import (
 )
 from storage_service.infrastructure.instance_ledger_backup import verify_instance_ledger
 
-PREPARING = b"PREPARING\\n"
-READY = b"READY\\n"
-STAGED = b"STAGED_NOT_ACTIVATED\\n"
+PREPARING = b"PREPARING\n"
+READY = b"READY\n"
+STAGED = b"STAGED_NOT_ACTIVATED\n"
 
 
 def _digest(path: Path) -> str:
