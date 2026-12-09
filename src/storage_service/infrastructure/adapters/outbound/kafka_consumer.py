@@ -253,6 +253,14 @@ class KafkaStorageConsumer:
             self._config.retry.max_ms,
             self._config.retry.initial_ms * (2 ** min(bounded_attempt - 1, 32)),
         )
+        # A previous flush may have advanced the in-memory cursor before
+        # failing. Restore the first uncommitted offset immediately, and
+        # fence already-buffered poll groups while the partition is paused.
+        state.offsets = PartitionOffsets(
+            partition=tp.partition,
+            generation=generation,
+            next_commit_offset=cursor,
+        )
         self._consumer.pause(tp)
         previous = self._retry_tasks.pop(tp, None)
         if previous is not None and previous is not asyncio.current_task():
@@ -293,6 +301,7 @@ class KafkaStorageConsumer:
             if (
                 state is None
                 or state.blocked
+                or tp in self._retry_tasks
                 or not messages
                 or (
                     expected_owner is not None
