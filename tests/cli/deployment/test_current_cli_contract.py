@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import yaml
@@ -159,16 +160,33 @@ def test_deploy_all_selects_only_services_present_in_compose(
     def capture(command: list[str]) -> None:
         recorded.append(command)
 
+    class Channel:
+        def __enter__(self) -> Channel:
+            return self
+
+        def __exit__(self, *_args: object) -> None:
+            return None
+
+    class Stub:
+        def __init__(self, _channel: object) -> None:
+            pass
+
+        def GetDatabaseInfo(self, _request: object, **_kwargs: object) -> object:
+            return SimpleNamespace(ready=True, config_hash="0" * 64)
+
     monkeypatch.setattr(cli_main, "_execute_compose", capture)
-    monkeypatch.setattr(cli_main, "_configuration_ready", lambda *_: None)
+    monkeypatch.setattr(cli_main, "_configuration_ready", lambda *_: "0" * 64)
+    monkeypatch.setattr(cli_main.grpc, "insecure_channel", lambda _: Channel())
+    monkeypatch.setattr(cli_main.configuration_rpc, "ConfigurationServiceStub", Stub)
     result = RUNNER.invoke(app, ["deploy", "up", "--all", "--config", str(bootstrap)])
     assert result.exit_code == 0, result.output
     assert len(recorded) == 2
     assert recorded[0][-2:] == ["config", "--quiet"]
-    assert recorded[1][-5:] == [
+    assert recorded[1][-6:] == [
         "up",
         "-d",
         "--no-deps",
+        "--no-recreate",
         "collector-realtime",
         "sink",
     ]
@@ -244,7 +262,7 @@ def test_deploy_plan_reports_only_business_services(
     # _configuration_ready 是对真实 Docker/Configuration 的外部校验（会跑真实
     # `docker compose config` 与 gRPC）；本用例只验证 validate 通过正式入口
     # 发出 `config --quiet`，外部校验以契约替身隔离，与 deploy up 用例一致。
-    monkeypatch.setattr(cli_main, "_configuration_ready", lambda *_: None)
+    monkeypatch.setattr(cli_main, "_configuration_ready", lambda *_: "0" * 64)
     validated = RUNNER.invoke(app, ["deploy", "validate", "--config", str(bootstrap)])
     assert validated.exit_code == 0, validated.output
     assert calls[0][-2:] == ["config", "--quiet"]
@@ -353,7 +371,7 @@ def test_deploy_refuses_loopback_only_grpc_listener(
             pass
 
         def GetDatabaseInfo(self, _request: object, **_kwargs: object) -> object:
-            return SimpleNamespace(ready=True)
+            return SimpleNamespace(ready=True, config_hash="0" * 64)
 
         def GetServiceRuntimeConfig(
             self,
@@ -439,7 +457,7 @@ def _wire_gateway_fakes(
             pass
 
         def GetDatabaseInfo(self, _request: object, **_kwargs: object) -> object:
-            return SimpleNamespace(ready=True)
+            return SimpleNamespace(ready=True, config_hash="0" * 64)
 
         def GetServiceRuntimeConfig(
             self,

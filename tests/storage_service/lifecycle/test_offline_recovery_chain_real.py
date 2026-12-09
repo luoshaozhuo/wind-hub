@@ -1276,7 +1276,17 @@ async def test_old_instance_drain_timeout_never_claims_safety(
                 )
             )
         await _produce(stack.kafka, topic, records)
-        await asyncio.sleep(4)  # 消费拉起、写入挂起窗口
+        # 等首个挂起写真实进入未知态（持久阻断围栏出现）再停机，
+        # 除高负载下"未及触写即停机"的时序抖动。
+        fence_deadline = time.monotonic() + 60
+        while time.monotonic() < fence_deadline:
+            with closing(sqlite3.connect(old_root / "storage_metadata.sqlite3")) as probe:
+                blocked = probe.execute("SELECT COUNT(*) FROM blocked_partitions").fetchone()[0]
+            if blocked:
+                break
+            await asyncio.sleep(0.5)
+        else:
+            raise AssertionError("挂起写未在期限内形成围栏证据")
         # 停机：排空期限到达必须退出且不得宣布安全（rc=1 + 拒绝确认）。
         rc = process.stop(timeout=240)
         log_text = (tmp_path / "drain-storage.log").read_text(errors="replace")
@@ -1298,3 +1308,256 @@ async def test_old_instance_drain_timeout_never_claims_safety(
     with closing(sqlite3.connect(old_root / "storage_metadata.sqlite3")) as check:
         blocked = check.execute("SELECT COUNT(*) FROM blocked_partitions").fetchone()[0]
     assert blocked == 1, f"未确认写必须留下持久围栏: {blocked}"
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason=(
+        "真实缺陷（交 ChatGPT）：taosws.connect 对静默应答对端无限阻塞"
+        "（read_timeout 不覆盖连接期），线程池退出汇合点使 SIGTERM 后进程仍"
+        "无法终止；异步层取消已修，进程级收敛依赖原生线程终结（实测 >60s）。"
+    ),
+)
+async def test_startup_sigterm_during_native_open_converges(
+    stack: R5Stack, tmp_path: Path, namespace: Path
+) -> None:
+    """TDengine open() 悬挂期间 SIGTERM 必须收敛退出（§5 启动期排空）。"""
+    suffix = uuid4().hex[:8]
+    root = tmp_path / "sigterm-startup"
+    root.mkdir(mode=0o700)
+    table = _point_table(suffix)
+    device = _device(table, suffix)
+    archive = SemanticBindingArchive(root / "semantic-bindings")
+    archive.pin(device, table)
+    metadata = MetadataStore(root / "storage_metadata.sqlite3")
+    metadata.open()
+    try:
+        metadata.register_semantic_binding(
+            SemanticBinding(
+                device=device,
+                point_table=table,
+                device_config_id=device_config_identity(device, table),
+                point_table_id=point_table_identity(table),
+            )
+        )
+    finally:
+        metadata.close()
+    grpc_port = _free_port()
+    seed_copy = tmp_path / "configuration.sqlite3"
+    _migrated_seed(seed_copy)
+    source_host, source_port = stack.tdengine_rest.split(":")
+    _configure_seed(
+        seed_copy,
+        data_root=root,
+        kafka_servers=stack.kafka,
+        kafka_topic=f"sigterm-{suffix}",
+        kafka_group=f"grp-sigterm-{suffix}",
+        tdengine_host=source_host,
+        tdengine_port=int(source_port),
+        grpc_port=grpc_port,
+        farms=(_FARM,),
+    )
+    config_service = _ConfigService(seed_copy)
+    try:
+        stack.pause("tdengine")  # 原生 open() 真实悬挂
+        process = _start_storage(
+            config_port=config_service.port,
+            grpc_port=grpc_port,
+            log_path=tmp_path / "sigterm-startup.log",
+        )
+        await asyncio.sleep(3)
+        started = time.monotonic()
+        rc = process.stop(timeout=25)
+        elapsed = time.monotonic() - started
+        # 收敛可以由原生线程 read_timeout 收尾，但必须在有界时间内退出。
+        assert elapsed < 20, f"启动期 SIGTERM 必须有界收敛: {elapsed}s"
+        assert rc in (0, 1), rc
+    finally:
+        with suppress(Exception):
+            stack.unpause("tdengine")
+        config_service.stop()
+
+
+# ---------------------------------------------------------------------------
+# 正式容量工况：30 设备 × 500 点 × 10 Hz × 600 秒（任务 §7）
+# ---------------------------------------------------------------------------
+
+
+async def test_formal_600s_capacity_30x500x10hz(
+    stack: R5Stack, volume: dict[str, Any], tmp_path: Path, namespace: Path
+) -> None:
+    """正式 600 秒工况：真实 serve 消费写入，每 30 秒采样吞吐/位点/积压/资源。"""
+    suffix = uuid4().hex[:8]
+    topic = f"capacity-{suffix}"
+    group = f"grp-cap-{suffix}"
+    farm = "simulation"
+    device_count = 30
+    point_count = 500
+    duration_s = 600.0
+    sample_interval_s = 30.0
+    rate_hz = 10  # 每设备
+
+    from contracts import configuration_pb2 as configuration_pb
+
+    table = configuration_pb.RuntimePointTable(table_name=f"cap_pt_{suffix}", protocol="modbus")
+    for index in range(point_count):
+        table.points.add(
+            point_name=f"p{index:03d}",
+            protocol="modbus",
+            raw_dtype="float64",
+            dtype="float64",
+        )
+    table_id = point_table_identity(table)
+    WideSchema.build(
+        point_table_id=table_id,
+        data_level=WideDataLevel.PROTOCOL,
+        points=tuple(PhysicalPoint(f"p{index:03d}", "DOUBLE") for index in range(point_count)),
+        max_row_bytes=65536,
+    )
+
+    root = tmp_path / "capacity-instance"
+    root.mkdir(mode=0o700)
+    archive = SemanticBindingArchive(root / "semantic-bindings")
+    metadata = MetadataStore(root / "storage_metadata.sqlite3")
+    metadata.open()
+    try:
+        for index in range(device_count):
+            device = configuration_pb.RuntimeDevice(
+                device_id=f"wtg-cap-{index:03d}",
+                farm_id=farm,
+                protocol=table.protocol,
+                point_table_name=table.table_name,
+                device_type="wind_turbine",
+            )
+            archive.pin(device, table)
+            metadata.register_semantic_binding(
+                SemanticBinding(
+                    device=device,
+                    point_table=table,
+                    device_config_id=device_config_identity(device, table),
+                    point_table_id=table_id,
+                )
+            )
+    finally:
+        metadata.close()
+
+    grpc_port = _free_port()
+    seed_copy = tmp_path / "configuration.sqlite3"
+    _migrated_seed(seed_copy)
+    source_host, source_port = stack.tdengine_rest.split(":")
+    _configure_seed(
+        seed_copy,
+        data_root=root,
+        kafka_servers=stack.kafka,
+        kafka_topic=topic,
+        kafka_group=group,
+        tdengine_host=source_host,
+        tdengine_port=int(source_port),
+        grpc_port=grpc_port,
+        farms=(farm,),
+    )
+    config_service = _ConfigService(seed_copy)
+    process = _start_storage(
+        config_port=config_service.port,
+        grpc_port=grpc_port,
+        log_path=tmp_path / "capacity-storage.log",
+    )
+    samples: list[dict[str, Any]] = []
+    try:
+        _wait_serving(process)
+        started = time.monotonic()
+        produced = 0
+
+        async def produce_load() -> None:
+            nonlocal produced
+            producer = AIOKafkaProducer(bootstrap_servers=stack.kafka)
+            await producer.start()
+            try:
+                batch_interval = 1.0 / rate_hz
+                next_at = time.monotonic()
+                while time.monotonic() - started < duration_s:
+                    for device_index in range(device_count):
+                        device = configuration_pb.RuntimeDevice(
+                            device_id=f"wtg-cap-{device_index:03d}",
+                            farm_id=farm,
+                            protocol=table.protocol,
+                            point_table_name=table.table_name,
+                            device_type="wind_turbine",
+                        )
+                        # 500 点载荷
+                        entries = [point_entry(f"p{i:03d}", 0.5 + i) for i in range(point_count)]
+                        payload = build_record(
+                            entries,
+                            batch_id=f"cap-{produced}",
+                            wind_farm_id=farm,
+                            collector_id="collector",
+                            task_id="task",
+                            device_id=f"wtg-cap-{device_index:03d}",
+                            device_type="wind_turbine",
+                            device_config_id=device_config_identity(device, table),
+                            point_table_id=table_id,
+                            data_level=WideDataLevel.PROTOCOL.value,
+                            sample_time="2026-12-09T12:00:00Z",
+                            publish_time="2026-12-09T12:00:01Z",
+                        )
+                        await producer.send_and_wait(
+                            topic,
+                            encode_record(payload),
+                            partition=0,
+                            key=f"{farm}:wtg-cap-{device_index:03d}".encode(),
+                        )
+                        produced += 1
+                    next_at += batch_interval
+                    delay = next_at - time.monotonic()
+                    if delay > 0:
+                        await asyncio.sleep(delay)
+            finally:
+                await producer.stop()
+
+        load_task = asyncio.create_task(produce_load())
+        deadline = started + duration_s
+        next_sample = started + sample_interval_s
+        while time.monotonic() < deadline:
+            await asyncio.sleep(1)
+            if time.monotonic() >= next_sample:
+                committed = await _read_committed(stack.kafka, group, topic)
+                samples.append(
+                    {
+                        "t": round(time.monotonic() - started, 1),
+                        "produced": produced,
+                        "committed": committed,
+                        "backlog": (produced - (committed or 0)),
+                    }
+                )
+                next_sample += sample_interval_s
+        await load_task
+        # 结算与最终一致性
+        settle = time.monotonic() + 180
+        while time.monotonic() < settle:
+            committed = await _read_committed(stack.kafka, group, topic)
+            if committed is not None and committed >= produced - device_count:
+                break
+            await asyncio.sleep(2)
+        final_committed = await _read_committed(stack.kafka, group, topic)
+    finally:
+        shutdown_rc = process.stop()
+        config_service.stop()
+    import json as _json
+
+    report = {
+        "target": {
+            "devices": device_count,
+            "points": point_count,
+            "hz": rate_hz,
+            "seconds": duration_s,
+        },
+        "produced": produced,
+        "final_committed": final_committed,
+        "samples": samples,
+        "three_outlets": "NOT_RUN (需 D12 部署栈)",
+    }
+    print("\nFORMAL_600S_CAPACITY=" + _json.dumps(report, sort_keys=True))
+    (tmp_path / "formal_600s_capacity.json").write_text(_json.dumps(report, sort_keys=True))
+    assert shutdown_rc == 0
+    assert produced >= device_count * rate_hz * duration_s * 0.8, produced
+    assert final_committed is not None and final_committed >= produced - device_count

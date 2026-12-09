@@ -219,6 +219,7 @@ def _write_farm_archive(
             "device_bindings": [list(item) for item in bindings],
             "semantic_pins": dict(pins),
             "archive_sha256": archives,
+            "database_ddl": f"CREATE DATABASE IF NOT EXISTS {database} VGROUPS 4",
         },
         "wide_schema_ownership": [
             {
