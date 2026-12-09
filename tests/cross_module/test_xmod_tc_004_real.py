@@ -17,6 +17,7 @@ import pytest
 from contracts import common_pb2 as common
 from contracts import data_generator_pb2 as dg
 from contracts import data_generator_pb2_grpc as dg_rpc
+from tests.cross_module.real_plc_contract import verify_plc_protocol
 from tests.e2e.test_dcems_control import (
     _api,
     _await_applied,
@@ -45,6 +46,7 @@ def test_xmod_tc_004_vendor_gateway_commander_real_plc(
 ) -> None:
     """Vendor server must write G1 Modbus; DG must physically execute via G2."""
     assert int_segment["protocol"] == protocol
+    verify_plc_protocol(int_manifest, int_segment)
     generator = int_segment["generator"]
     dcems = int_segment["dcems"]
     ingress = int_segment["gateway_g1"]
