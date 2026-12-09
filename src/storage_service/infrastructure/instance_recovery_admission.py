@@ -80,6 +80,14 @@ def compare_frozen_history(
                     target_schema = tuple(tuple(row) for row in target.query(f"DESCRIBE {table}"))
                     if source_schema != target_schema:
                         raise RecoveryPreflightError("restored physical table schema mismatch")
+                    source_tags = tuple(
+                        tuple(row) for row in source.query(f"SHOW TAGS FROM {table}")
+                    )
+                    target_tags = tuple(
+                        tuple(row) for row in target.query(f"SHOW TAGS FROM {table}")
+                    )
+                    if source_tags != target_tags:
+                        raise RecoveryPreflightError("restored physical table tags mismatch")
                     count = 0
                     source_rows = source.query(f"SELECT * FROM {table} ORDER BY ts ASC")
                     target_rows = target.query(f"SELECT * FROM {table} ORDER BY ts ASC")
