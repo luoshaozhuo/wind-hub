@@ -110,6 +110,10 @@ def migrate_identity_archive(metadata_path: Path, *, batch_size: int = 2000) -> 
                 raise IdentityArchiveError("archive root must not be a symlink")
             path.parent.mkdir(mode=0o700, exist_ok=True)
             os.chmod(path.parent, 0o700)
+            if os.stat(path.parent).st_dev == os.stat(metadata_path.parent).st_dev:
+                raise IdentityArchiveError(
+                    "identity archive must be hosted on a separate persistent filesystem"
+                )
             if path.is_symlink():
                 raise IdentityArchiveError("identity archive path must not be a symlink")
             if not path.exists():
