@@ -3442,8 +3442,7 @@ CLI 经 Configuration 完成整库 `RestoreDatabase` 后，应另行调用 Sink 
 | 字段 | 必需工况与判据 |
 |---|---|
 | 用例及关联需求 | **SINK-UC-01：将实时样本派发到 Redis/Modbus/Gateway**；UR-01、UR-03、UR-06 |
-| 测试范围与环境 | 真实 Sink 主/Worker 进程、Configuration、NATS/JetStream、各已声明目标及独立观察客户端 | 
-| 模块验收边界 | 本 TC 的真实被测对象为当前模块；外部业务模块可使用符合冻结接口的契约替身，真实跨模块或完整链路证据另行归属系统测试；当前模块自身关键 Adapter、生命周期、资源安全和 UNKNOWN 不能由替身代替。 |
+| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 Sink 主/Worker 进程、Configuration、NATS/JetStream、各已声明目标及独立观察客户端 
 | 前置条件 | 正式 Service/Task/Delivery/Target/PointTable 引用完整，记录全局 `config_hash`、真实 Broker/Adapter 状态及权限 |
 | 工况与输入 | 真实 NATS Core 样本→Sink Realtime→Redis/Modbus Server/Gateway 三条出口；Kafka 为 Reliable，不应列入 Realtime。多设备映射、空值、过期、质量、同一变量竞争、链路重连及拥塞；§1/§2 全部相关异常分支及恢复条件必须纳入 |
 | 执行与观测 | 分别由独立 Redis 客户端、Modbus 主站及 Gateway Get/ReadVariables 读取真实目标状态；记录每条映射、时标、质量及写入确认 |
@@ -3457,8 +3456,7 @@ CLI 经 Configuration 完成整库 `RestoreDatabase` 后，应另行调用 Sink 
 | 字段 | 必需工况与判据 |
 |---|---|
 | 用例及关联需求 | **SINK-UC-02：可靠历史交付、确认及故障恢复**；UR-02、UR-03 |
-| 测试范围与环境 | 真实 Sink 主/Worker 进程、Configuration、NATS/JetStream、各已声明目标及独立观察客户端 | 
-| 模块验收边界 | 本 TC 的真实被测对象为当前模块；外部业务模块可使用符合冻结接口的契约替身，真实跨模块或完整链路证据另行归属系统测试；当前模块自身关键 Adapter、生命周期、资源安全和 UNKNOWN 不能由替身代替。 |
+| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 Sink 主/Worker 进程、Configuration、NATS/JetStream、各已声明目标及独立观察客户端 
 | 前置条件 | 正式 Service/Task/Delivery/Target/PointTable 引用完整，记录全局 `config_hash`、真实 Broker/Adapter 状态及权限 |
 | 工况与输入 | 真实 JetStream Durable→Kafka `acks=all`；重复消息、Broker/Producer 断链、ACK 丢失、DLQ 容量耗尽、崩溃重启、筛选条件变更与消费位点；§1/§2 全部相关异常分支及恢复条件必须纳入 |
 | 执行与观测 | 按 sample_id/batch_id 对账 Kafka Broker 记录、JetStream Ack/NAK/重投和 DLQ 真值，注入进程崩溃与目标确认未知 |
@@ -3472,8 +3470,7 @@ CLI 经 Configuration 完成整库 `RestoreDatabase` 后，应另行调用 Sink 
 | 字段 | 必需工况与判据 |
 |---|---|
 | 用例及关联需求 | **SINK-UC-03：配置与 Delivery 生命周期安全管理**；UR-03、UR-05、UR-06、UR-07 |
-| 测试范围与环境 | 真实 Sink 主/Worker 进程、Configuration、NATS/JetStream、各已声明目标及独立观察客户端 | 
-| 模块验收边界 | 本 TC 的真实被测对象为当前模块；外部业务模块可使用符合冻结接口的契约替身，真实跨模块或完整链路证据另行归属系统测试；当前模块自身关键 Adapter、生命周期、资源安全和 UNKNOWN 不能由替身代替。 |
+| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 Sink 主/Worker 进程、Configuration、NATS/JetStream、各已声明目标及独立观察客户端 
 | 前置条件 | 正式 Service/Task/Delivery/Target/PointTable 引用完整，记录全局 `config_hash`、真实 Broker/Adapter 状态及权限 |
 | 工况与输入 | 首次启动、停止/重启 Delivery、共享资源、同/异全局 Hash Reload、Service/Farm/Task/目标引用非法、在途消息与目标 I/O 未收敛；§1/§2 全部相关异常分支及恢复条件必须纳入 |
 | 执行与观测 | 通过 Configuration.GetServiceRuntimeConfig 同事务 DTO+Hash 和正式 SinkService Start/StopDelivery、Common ReloadConfig，记录 Main/Worker 真实进程、旧/新路由与状态 |
@@ -3487,8 +3484,7 @@ CLI 经 Configuration 完成整库 `RestoreDatabase` 后，应另行调用 Sink 
 | 字段 | 必需工况与判据 |
 |---|---|
 | 用例及关联需求 | **SINK-UC-04：获取运行指标并诊断交付故障**；UR-04、UR-06 |
-| 测试范围与环境 | 真实 Sink 主/Worker 进程、Configuration、NATS/JetStream、各已声明目标及独立观察客户端 | 
-| 模块验收边界 | 本 TC 的真实被测对象为当前模块；外部业务模块可使用符合冻结接口的契约替身，真实跨模块或完整链路证据另行归属系统测试；当前模块自身关键 Adapter、生命周期、资源安全和 UNKNOWN 不能由替身代替。 |
+| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 Sink 主/Worker 进程、Configuration、NATS/JetStream、各已声明目标及独立观察客户端 
 | 前置条件 | 正式 Service/Task/Delivery/Target/PointTable 引用完整，记录全局 `config_hash`、真实 Broker/Adapter 状态及权限 |
 | 工况与输入 | Common 九项含 Watch，SinkService 四项；空样本、无 P99 分母、部分成功、链路不可用、诊断超时、慢客户端 Gap、权限撤销、非法 Topic；§1/§2 全部相关异常分支及恢复条件必须纳入 |
 | 执行与观测 | 独立客户端逐 RPC 调用与 Watch 订阅，按真实 NATS 消费、Redis/Modbus/Kafka 目标观察分子分母、延迟窗口及诊断分段证据 |
