@@ -172,6 +172,7 @@ def _check_sink_container_owner(service_id: str) -> None:
         text=True,
         timeout=20,
     )
+    same_project_owners = 0
     for raw in inspected.stdout.splitlines():
         item = json.loads(raw)
         settings = item.get("Config") or {}
@@ -181,13 +182,15 @@ def _check_sink_container_owner(service_id: str) -> None:
             for entry in settings.get("Env") or []
             if isinstance(entry, str) and "=" in entry
         )
-        if (
-            env.get("SERVICE_ID") == service_id
-            and labels.get("com.docker.compose.project") != "windhub-business"
-        ):
+        if env.get("SERVICE_ID") != service_id:
+            continue
+        if labels.get("com.docker.compose.project") != "windhub-business":
             raise ValueError(
                 "another active Docker deployment already owns this Sink Service ID"
             )
+        same_project_owners += 1
+    if same_project_owners > 1:
+        raise ValueError("multiple running copies of the same Sink are not permitted")
 
 
 def _configuration_ready(config: Path | None, selected: list[str]) -> None:
