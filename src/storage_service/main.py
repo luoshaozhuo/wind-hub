@@ -71,7 +71,7 @@ async def serve() -> None:
     # durable. Never open a partially installed identity/semantic history.
     recovery_state = data_root / "recovery_state"
     if recovery_state.is_symlink() or (
-        recovery_state.exists() and recovery_state.read_bytes() != b"READY\\n"
+        recovery_state.exists() and recovery_state.read_bytes() != b"READY\n"
     ):
         raise RuntimeError("Storage recovery data root is not published")
     stop = asyncio.Event()
