@@ -945,3 +945,191 @@ async def test_storage_target_load_capacity_probe(
     with capsys.disabled():
         print("\nSTORAGE_CAPACITY_PROBE=" + json.dumps(measurements, sort_keys=True))
     assert accepted > 0, "探测必须产生真实受理记录"
+
+
+# ---------------------------------------------------------------------------
+# §8 前置证据：激活准入历史核验（HISTORY_VERIFIED_OWNER_FENCE_REQUIRED）
+# ---------------------------------------------------------------------------
+
+
+async def test_activation_admission_over_real_staged_history(
+    stack: R5Stack, target: _Target, volume: dict[str, Any], tmp_path: Path
+) -> None:
+    """真实 STAGED 集激活前核验：值级历史一致 + 双侧空组 + 边界冻结（§5/§7）。"""
+    if shutil.which("taosdump") is None:
+        pytest.skip("NOT_RUN: host taosdump utility unavailable")
+    from storage_service.infrastructure.instance_recovery_admission import (
+        verify_activation_admission,
+    )
+
+    set_ = await _build_recovery_set(stack, volume, tmp_path)
+    stage_root = tmp_path / "stage-admission"
+    result = await stage_recovery(
+        instance_ledger=set_["ledger"],
+        farm_archives=set_["archives"],
+        kafka_checkpoint=set_["checkpoint"],
+        expected_group_id=set_["group"],
+        kafka_bootstrap=set_["bootstrap"],
+        stage_root=stage_root,
+        target_host=target.host,
+        target_port=target.port,
+        target_user="root",
+        target_password="taosdata",
+    )
+    assert result["result"] == "STAGED_NOT_ACTIVATED"
+    before_offsets = await _read_committed(set_["bootstrap"], set_["group"], set_["topic"])
+
+    admission = await verify_activation_admission(
+        stage_root=stage_root,
+        instance_ledger=set_["ledger"],
+        farm_archives=set_["archives"],
+        kafka_checkpoint=set_["checkpoint"],
+        kafka_group=set_["group"],
+        kafka_bootstrap=set_["bootstrap"],
+        source_host="127.0.0.1",
+        source_port=int(stack.tdengine_rest.rsplit(":", 1)[1]),
+        target_host=target.host,
+        target_port=target.port,
+        user="root",
+        password="taosdata",
+    )
+    # 明确不授予所有权：OWNER_FENCE_REQUIRED 是给部署权威的证据，不是激活。
+    assert admission["result"] == "HISTORY_VERIFIED_OWNER_FENCE_REQUIRED"
+    assert admission["restoration_authorized"] is False
+    assert admission["kafka_offsets_modified"] is False
+    rows = admission["history_rows_verified"]
+    assert sum(rows.values()) == len(_FARMS), rows
+    after_offsets = await _read_committed(set_["bootstrap"], set_["group"], set_["topic"])
+    assert after_offsets == before_offsets, "激活准入不得改动生产 Group Offset"
+
+
+async def test_activation_admission_rejects_marker_drift_and_active_group(
+    stack: R5Stack, target: _Target, volume: dict[str, Any], tmp_path: Path
+) -> None:
+    """错误标记/位点漂移/活动成员任一存在即拒绝激活准入（§5/§6/§7）。"""
+    if shutil.which("taosdump") is None:
+        pytest.skip("NOT_RUN: host taosdump utility unavailable")
+    from aiokafka import AIOKafkaConsumer
+
+    from storage_service.infrastructure.instance_recovery_admission import (
+        verify_activation_admission,
+    )
+
+    set_ = await _build_recovery_set(stack, volume, tmp_path)
+    stage_root = tmp_path / "stage-admission-negative"
+    await stage_recovery(
+        instance_ledger=set_["ledger"],
+        farm_archives=set_["archives"],
+        kafka_checkpoint=set_["checkpoint"],
+        expected_group_id=set_["group"],
+        kafka_bootstrap=set_["bootstrap"],
+        stage_root=stage_root,
+        target_host=target.host,
+        target_port=target.port,
+        target_user="root",
+        target_password="taosdata",
+    )
+    common: dict[str, Any] = {
+        "instance_ledger": set_["ledger"],
+        "farm_archives": set_["archives"],
+        "kafka_checkpoint": set_["checkpoint"],
+        "kafka_group": set_["group"],
+        "kafka_bootstrap": set_["bootstrap"],
+        "source_host": "127.0.0.1",
+        "source_port": int(stack.tdengine_rest.rsplit(":", 1)[1]),
+        "target_host": target.host,
+        "target_port": target.port,
+        "user": "root",
+        "password": "taosdata",
+    }
+    # 1. 错误 stage 标记。
+    (stage_root / "recovery_state").write_text("FAILED\n", encoding="ascii")
+    with pytest.raises(RecoveryPreflightError, match="not safely staged"):
+        await verify_activation_admission(stage_root=stage_root, **common)
+    (stage_root / "recovery_state").write_text("STAGED_NOT_ACTIVATED\n", encoding="ascii")
+
+    # 2. 活动 Consumer 重入 → 空组检查拒绝。
+    old_owner = AIOKafkaConsumer(
+        set_["topic"], bootstrap_servers=set_["bootstrap"], group_id=set_["group"]
+    )
+    await old_owner.start()
+    try:
+        with pytest.raises(RecoveryPreflightError, match="remains active"):
+            await verify_activation_admission(stage_root=stage_root, **common)
+    finally:
+        await old_owner.stop()
+
+    # 3. 位点漂移（真实推进 Group）→ 边界拒绝，且全程零 Commit。
+    from aiokafka import TopicPartition
+    from aiokafka.structs import OffsetAndMetadata
+
+    drifter = AIOKafkaConsumer(
+        bootstrap_servers=set_["bootstrap"],
+        group_id=set_["group"],
+        enable_auto_commit=False,
+    )
+    await drifter.start()
+    try:
+        tp = TopicPartition(set_["topic"], 0)
+        drifter.assign([tp])
+        await drifter.commit({tp: OffsetAndMetadata(3, "")})
+    finally:
+        await drifter.stop()
+    with pytest.raises(RecoveryPreflightError):
+        await verify_activation_admission(stage_root=stage_root, **common)
+
+
+async def test_stage_rejects_cross_farm_semantic_binding_conflict(
+    stack: R5Stack, target: _Target, volume: dict[str, Any], tmp_path: Path
+) -> None:
+    """跨 Farm 同名语义绑定异值：stage 复制必须拒绝（§7 绑定冲突）。"""
+    import hashlib
+
+    if shutil.which("taosdump") is None:
+        pytest.skip("NOT_RUN: host taosdump utility unavailable")
+    set_ = await _build_recovery_set(stack, volume, tmp_path)
+    first, second = sorted(_FARMS)
+    first_manifest = json.loads((set_["archives"][first] / "storage_manifest.json").read_bytes())
+    shared_id = next(iter(first_manifest["historical_configuration"]["archive_sha256"]))
+    # 伪造：第二 Farm 的工件携带同名绑定文件但内容（摘要）不同。
+    forged_root = tmp_path / "forged-second"
+    shutil.copytree(set_["archives"][second], forged_root)
+    forged_content = b"forged-binding-content"
+    forged_binding = forged_root / "semantic-bindings" / f"{shared_id}.binding"
+    forged_binding.write_bytes(forged_content)
+    os.chmod(forged_binding, 0o600)
+    forged_manifest_path = forged_root / "storage_manifest.json"
+    forged = json.loads(forged_manifest_path.read_text())
+    forged["historical_configuration"]["archive_sha256"][shared_id] = hashlib.sha256(
+        forged_content
+    ).hexdigest()
+    data = (forged_root / "semantic-bindings" / f"{shared_id}.binding").read_bytes()
+    forged["files"].append(
+        [
+            f"semantic-bindings/{shared_id}.binding",
+            len(data),
+            hashlib.sha256(data).hexdigest(),
+        ]
+    )
+    forged["total_bytes"] += len(data)
+    forged.pop("sha256")
+    forged["sha256"] = hashlib.sha256(
+        json.dumps(forged, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    forged_manifest_path.write_text(json.dumps(forged, sort_keys=True, separators=(",", ":")))
+    archives = {**set_["archives"], second: forged_root}
+    stage_root = tmp_path / "stage-binding-conflict"
+    with pytest.raises(RecoveryPreflightError, match="changed across Farms"):
+        await stage_recovery(
+            instance_ledger=set_["ledger"],
+            farm_archives=archives,
+            kafka_checkpoint=set_["checkpoint"],
+            expected_group_id=set_["group"],
+            kafka_bootstrap=set_["bootstrap"],
+            stage_root=stage_root,
+            target_host=target.host,
+            target_port=target.port,
+            target_user="root",
+            target_password="taosdata",
+        )
+    assert (stage_root / "recovery_state").read_text().strip() == "FAILED"

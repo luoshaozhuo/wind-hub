@@ -634,3 +634,65 @@ def test_migration_measurements(volume: dict[str, Any], capsys: pytest.CaptureFi
     }
     with capsys.disabled():
         print("\nIDENTITY_ARCHIVE_MEASUREMENTS=" + json.dumps(measurements, sort_keys=True))
+
+
+# ---------------------------------------------------------------------------
+# 本轮新增围栏（任务 §7）：journal_mode 契约与提交后 inode 复核
+# ---------------------------------------------------------------------------
+
+
+def test_archive_journal_mode_contract_is_enforced(volume: dict[str, Any]) -> None:
+    """WAL 模式归档必须被拒：只接受自包含 DELETE 回滚日志（§7）。"""
+    path = _bound_setup(volume)
+    target = archive_file(path)
+    data = target.read_bytes()
+    # 把归档库改造成 WAL 模式后重新打开。
+    with closing(sqlite3.connect(target)) as db:
+        db.execute("PRAGMA journal_mode=WAL")
+    with closing(sqlite3.connect(target)) as probe:
+        assert probe.execute("PRAGMA journal_mode").fetchone() == ("wal",)
+    with (
+        pytest.raises(IdentityArchiveError, match="DELETE journal mode|self-contained"),
+        MetadataStore(path),
+    ):
+        pass
+    target.write_bytes(data)
+    with MetadataStore(path):
+        pass
+
+
+def test_post_commit_archive_identity_change_is_rejected(
+    volume: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """预约提交后归档 inode 变化必须拒绝，不得 ACK（§7：提交后复核）。"""
+    path = _bound_setup(volume)
+    target = archive_file(path)
+    real_connect = sqlite3.connect
+
+    class _SwapOnCommit:
+        def __init__(self, real: sqlite3.Connection) -> None:
+            self._real = real
+
+        def execute(self, sql: str, *args: Any) -> Any:
+            result = self._real.execute(sql, *args)
+            if sql.strip().upper() == "COMMIT":
+                # 事务提交完成的瞬间替换归档文件（等价卷替换）。
+                data = target.read_bytes()
+                replacement = target.parent / "swap.sqlite3"
+                replacement.write_bytes(data)
+                os.chmod(replacement, 0o600)
+                os.rename(replacement, target)
+            return result
+
+        def __getattr__(self, name: str) -> Any:
+            return getattr(self._real, name)
+
+    def swapping_connect(*args: Any, **kwargs: Any) -> Any:
+        return _SwapOnCommit(real_connect(*args, **kwargs))
+
+    monkeypatch.setattr(sqlite3, "connect", swapping_connect)
+    with (
+        MetadataStore(path) as store,
+        pytest.raises(IdentityArchiveError, match="changed during reservation"),
+    ):
+        store.reserve_kafka_records([_identity("post-commit", offset=5)])
