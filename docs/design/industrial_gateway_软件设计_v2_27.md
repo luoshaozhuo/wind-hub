@@ -2575,6 +2575,8 @@ Configuration 的完整 SQLite 运行库经 `RestoreDatabase` 替换后，只有
 对每个 UC 的正常、边界、异常与恢复工况分别提交真实结果、协议互操作记录、配置 DTO 与全局 Hash、源码/测试 SHA、完整命令、执行环境和缺失原因。使用 PASS/FAIL/BLOCKED/NOT_RUN；没有真实 Server 写事件回调能力不得宣称控制路径通过；DCEMS 上游外部缺陷仅标清外部阻塞，不修改外部仓库，不掩盖 wind-hub 本身缺陷。
 
 
+**独立裁决边界**：`MODULE_DESIGN_COMPLIANCE`、`MODULE_STATIC_CHECK`、`MODULE_TEST` 和适用的本模块真实 Adapter/资源安全证据共同决定 `MODULE_ACCEPTANCE`；本模块缺陷不能用跨模块 PASS 抵消。其他业务模块或全链路环境缺失只影响相应 `CROSS_MODULE_ACCEPTANCE`/`FULL_CHAIN_E2E`，不得作为单模块不通过的唯一理由；系统生产准入另需真实跨模块及完整 E2E 通过。测试实现须提供本模块 TC→pytest nodeid、marker、Fixture 契约、真实对端及执行状态的可核查映射。
+
 ## 10.6 测试工况及执行证据细化
 
 **技术工况归属：**本节保留请求级写入、租约、协议互操作与并发故障的详细可执行工况，全部归属第 2.2 节四项 UC 和第 10.2 节四项 TC，不额外增加用例。
