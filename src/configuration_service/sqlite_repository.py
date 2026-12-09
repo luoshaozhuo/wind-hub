@@ -13,6 +13,7 @@ from pathlib import Path
 from google.protobuf.internal.containers import RepeatedCompositeFieldContainer
 
 from configuration_service.energy_runtime import assemble_energy_manager
+from configuration_service.sink_ownership import validate_sink_ownership
 from configuration_service.view_snapshot import global_config_hash
 from contracts import configuration_pb2 as pb
 
@@ -501,6 +502,8 @@ class ConfigurationReader:
             version = _one(db, "SELECT version FROM meta_db_version")["version"]
             if version != "2.1.0":
                 raise ValueError("unsupported Configuration SQLite schema version")
+            if service_type == pb.SERVICE_SINK:
+                validate_sink_ownership(db)
             response = _assemble(db, service_type, service_id)
             db.commit()
             return response
