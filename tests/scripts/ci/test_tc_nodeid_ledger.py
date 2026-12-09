@@ -25,19 +25,28 @@ LEDGER: dict[str, tuple[str, ...]] = {
     # --- XMOD domain (cross-module segments and chains) ---
     # Real three-protocol INT entrypoints; execution remains BLOCKED without a live stack.
     "XMOD-TC-001-01": (
-        "tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_001_real_plc_collector_nats_sink[modbus]",
-        "tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_001_real_plc_collector_nats_sink[iec104]",
-        "tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_001_real_plc_collector_nats_sink[ads]",
+        "tests/cross_module/test_xmod_tc_001_003_real.py"
+        "::test_xmod_tc_001_real_plc_collector_nats_sink[modbus]",
+        "tests/cross_module/test_xmod_tc_001_003_real.py"
+        "::test_xmod_tc_001_real_plc_collector_nats_sink[iec104]",
+        "tests/cross_module/test_xmod_tc_001_003_real.py"
+        "::test_xmod_tc_001_real_plc_collector_nats_sink[ads]",
     ),
     "XMOD-TC-003-01": (
-        "tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_003_real_sink_kafka_storage_tdengine[modbus]",
-        "tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_003_real_sink_kafka_storage_tdengine[iec104]",
-        "tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_003_real_sink_kafka_storage_tdengine[ads]",
+        "tests/cross_module/test_xmod_tc_001_003_real.py"
+        "::test_xmod_tc_003_real_sink_kafka_storage_tdengine[modbus]",
+        "tests/cross_module/test_xmod_tc_001_003_real.py"
+        "::test_xmod_tc_003_real_sink_kafka_storage_tdengine[iec104]",
+        "tests/cross_module/test_xmod_tc_001_003_real.py"
+        "::test_xmod_tc_003_real_sink_kafka_storage_tdengine[ads]",
     ),
     "XMOD-TC-004-01": (
-        "tests/cross_module/test_xmod_tc_004_real.py::test_xmod_tc_004_vendor_gateway_commander_real_plc[modbus]",
-        "tests/cross_module/test_xmod_tc_004_real.py::test_xmod_tc_004_vendor_gateway_commander_real_plc[iec104]",
-        "tests/cross_module/test_xmod_tc_004_real.py::test_xmod_tc_004_vendor_gateway_commander_real_plc[ads]",
+        "tests/cross_module/test_xmod_tc_004_real.py"
+        "::test_xmod_tc_004_vendor_gateway_commander_real_plc[modbus]",
+        "tests/cross_module/test_xmod_tc_004_real.py"
+        "::test_xmod_tc_004_vendor_gateway_commander_real_plc[iec104]",
+        "tests/cross_module/test_xmod_tc_004_real.py"
+        "::test_xmod_tc_004_vendor_gateway_commander_real_plc[ads]",
     ),
     "XMOD-TC-002-01": (
         "tests/cross_module/configuration_runtime/test_xmod_tc_002_configuration_reload.py"
