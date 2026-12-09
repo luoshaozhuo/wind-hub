@@ -63,6 +63,8 @@ def _sink_config(service_id: str = "sink-main") -> config_pb.ServiceRuntimeConfi
         "max_batch_bytes": 1_048_576,
         "max_pending_points": 10_000,
         "max_reconnect_interval_ms": 5_000,
+        "max_inflight_global": 8,
+        "max_inflight_per_sink": 4,
         "ack_wait_seconds": 30,
         "retry_base_ms": 200,
         "retry_max_ms": 30_000,
