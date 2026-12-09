@@ -25,6 +25,7 @@ from storage_service.application.wide_ingestion import WideIngestionService
 from storage_service.domain.errors import TDengineSchemaConflictError
 from storage_service.infrastructure.adapters.outbound.metadata_store import (
     IdentityCapacityUnavailableError,
+    MetadataConflictError,
     MetadataStore,
 )
 
@@ -356,8 +357,8 @@ class KafkaStorageConsumer:
                         "TDENGINE_SCHEMA_CONFLICT",
                         first_pending.value,
                     )
-                except (sqlite3.Error, OSError) as error:
-                    # No durable block was confirmed. Keep the Kafka offset
+                except (sqlite3.Error, OSError, MetadataConflictError) as error:
+                    # No compatible durable block was confirmed. Keep the Kafka offset
                     # uncommitted and retry metadata persistence after backoff.
                     await self._retry_unconfirmed(
                         tp,
@@ -397,13 +398,25 @@ class KafkaStorageConsumer:
                     error=error,
                 )
                 return
-            except RuntimeError:
-                # Revocation can arrive during TDengine I/O. No old generation
-                # response can be committed, but a normal revoke is not a
-                # process-wide fatal error.
+            except Exception as error:
+                # Unexpected failures must not terminate the global poller or
+                # release an unconfirmed Kafka prefix. Preserve isolation by
+                # rewinding only the affected assignment after bounded backoff.
                 if self._assignments.get(tp) is not state:
                     return
-                raise
+                _LOG.exception(
+                    "Storage unexpected partition processing failure: topic=%s partition=%d",
+                    tp.topic,
+                    tp.partition,
+                )
+                await self._retry_unconfirmed(
+                    tp,
+                    state=state,
+                    generation=generation,
+                    cursor=retry_cursor,
+                    error=error,
+                )
+                return
             if (
                 self._assignments.get(tp) is not state
                 or generation != state.generation
