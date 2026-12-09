@@ -1407,3 +1407,21 @@ DCEMS 许可、网络或第三方实际消费者不可用时，**涉及该真实
 | XMOD-UR-09 | XMOD-UC-002、E2E-UC-003、E2E-UC-006 | XMOD-SC-002、E2E-SC-003、E2E-SC-006（各-N/-E/-R） | XMOD-TC-002-01、E2E-TC-003-01、E2E-TC-006-01 | 真实Descriptor及业务输出、Watch首帧/推送/Gap/取消、错误/超时与配置Hash一致；缺接口NOT_IMPLEMENTED并阻断相关E2E |
 
 每项UC和TC必须至少属于一个正式系统需求，系统需求的正常、异常、恢复覆盖须从真实运行输入和独立观测反向校核；未实现接口或第三方容器缺失时保持BLOCKED/NOT_RUN，不因复用相同场景而减少必测分母。
+
+## 10.13 统一验收分母与 B8 阻断
+
+<p class="table-caption">表 10-24 模块、INT、业务 E2E 和联合 E2E 验收责任</p>
+
+| 层级 | 范围 | 独立 PASS 判据 |
+|---|---|---|
+| Module | 各模块设计书内 TC | 本模块独立逻辑和规定真实 Adapter 通过；外部模块可使用契约替身 |
+| INT | 表 4-1 分段及必要协议参数 | 全部参与本段的真实服务、真实协议与异常/恢复证据；不替代完整 E2E |
+| E2E-DCEMS | 模拟 PLC→Collector→Sink→同一 G1↔DCEMS→G1→Commander→模拟 PLC | Vendor 实际算法/Modbus 控制写入、G1 正式转发、Commander 终局、DG 真实状态及再采集 |
+| E2E-EM | 模拟 PLC→Collector→Sink→Redis→EM→Commander→模拟 PLC | Redis 真实源输入、EM 实际周期/目标、Commander 终局、DG 执行及再采集 |
+| E2E-STORAGE | 模拟 PLC→Collector→Sink→Kafka→Storage→TDengine | Kafka 身份/位点、TDengine 独立 SQL、Storage 正式查询及质量/时间完整性 |
+| E2E-JOINT | 一次源激励，同窗三个数据末端；两控制方案按正式设备授权切换 | 单一 run_id 与时间窗口、各出口独立对账、两路控制请求与物理反馈、越权拒绝 |
+| E2E-OPS | 安全、故障、长稳、容量与部署 | 三出口全链 600 秒、每 30 秒指标、资源/积压曲线、真实容器与工业协议证据 |
+
+保留原有 XMOD-TC、E2E-TC、专项矩阵和全部正常、异常、恢复需求分母；表 4-1 的 INT 执行组不是替代 TC。PLC 协议组合增加独立执行实例，须列出实际 pytest nodeid 及 PASS/FAIL/BLOCKED/NOT_RUN，不能用一个默认协议通过覆盖另两个协议。B8 既有台账 40 项仅为当前已核实的原始 TC 基线，不代表本版协议变体已实施。
+
+**B8 现有阻断不因设计修订消失**：Configuration 同一 Kafka 集群可由不重叠 Bootstrap 子集访问，静态归属无法证明唯一集群身份；跨主机所有权缺真实闭环；Storage 启动期原生 TDengine connect 悬挂遇 SIGTERM 不能安全退出；真实 XMOD-TC-001/003/004、完整 E2E、正式三出口 600 秒尚未通过。Storage-only 600 秒 30 台×500 点×10 Hz 的既有证据只能确认 Storage 消费链阶段性能力，不能置换完整正式容量验收。系统仍为 READY_FOR_NEXT_STAGE=NO、PRODUCTION_READY=NO；后续必须按本设计真实执行并独立复核。
