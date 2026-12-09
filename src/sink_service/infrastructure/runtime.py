@@ -202,52 +202,98 @@ class SinkRuntime:
         self._fence_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
         if self._fence_dir.is_symlink():
             raise RuntimeError("Sink fence directory cannot be a symlink")
+        boot_id, namespace = self._host_identity()
+        owner_start = self._process_start(os.getpid())
+        if not boot_id or not namespace or owner_start is None:
+            raise RuntimeError("Sink cannot prove its local process identity")
+        token = uuid.uuid4().hex
+        marker = {
+            "version": 1,
+            "phase": "reserved",
+            "token": token,
+            "role": role,
+            "service_id": self.plan.service_id,
+            "config_hash": source.config_hash,
+            "owner_pid": os.getpid(),
+            "owner_start": owner_start,
+            "boot_id": boot_id,
+            "pid_namespace": namespace,
+        }
+        payload = json.dumps(marker, separators=(",", ":"), sort_keys=True) + "\n"
         paths = self._fence_paths(role, source)
         claimed: list[Path] = []
         try:
             for path in paths:
                 fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
                 claimed.append(path)
-                with os.fdopen(fd, "w") as output:
-                    output.write(f"{role}:{source.config_hash}\n")
+                with os.fdopen(fd, "w", encoding="utf-8") as output:
+                    output.write(payload)
                     output.flush()
                     os.fsync(output.fileno())
-            directory_fd = os.open(self._fence_dir, os.O_RDONLY | os.O_DIRECTORY)
-            try:
-                os.fsync(directory_fd)
-            finally:
-                os.close(directory_fd)
+            self._sync_fence_directory()
         except BaseException:
-            # No worker has been spawned at this point: a partial local
-            # reservation cannot have performed native I/O. Roll back only
-            # paths this invocation created; never unlink a pre-existing owner.
+            # No worker has been spawned and therefore no target I/O exists.
+            # Delete only paths this reservation created, never an incumbent.
             try:
                 for path in reversed(claimed):
                     path.unlink()
                 if claimed:
-                    directory_fd = os.open(self._fence_dir, os.O_RDONLY | os.O_DIRECTORY)
-                    try:
-                        os.fsync(directory_fd)
-                    finally:
-                        os.close(directory_fd)
+                    self._sync_fence_directory()
             except OSError:
                 self._unsafe_roles.add(role)
             raise
         self._fence_owned[role] = tuple(claimed)
+        self._fence_tokens[role] = token
+
+    def _activate_fence(self, role: str, worker_pid: int) -> None:
+        """Persist the actual worker PID before allowing native I/O to start."""
+        worker_start = self._process_start(worker_pid)
+        if not worker_start:
+            raise RuntimeError("Sink worker PID cannot be verified")
+        token = self._fence_tokens[role]
+        for path in self._fence_owned[role]:
+            record = self._read_fence(path)
+            if record.get("token") != token or record.get("phase") != "reserved":
+                raise RestartRequiredError("Sink owner reservation was replaced")
+            record["phase"] = "active"
+            record["worker_pid"] = worker_pid
+            record["worker_start"] = worker_start
+            fd = os.open(path, os.O_WRONLY | os.O_TRUNC | os.O_NOFOLLOW)
+            with os.fdopen(fd, "w", encoding="utf-8") as output:
+                output.write(json.dumps(record, separators=(",", ":"), sort_keys=True) + "\n")
+                output.flush()
+                os.fsync(output.fileno())
+        self._sync_fence_directory()
+
+    def _discard_unactivated_fence(self, role: str) -> None:
+        """Only legal when the spawn activation gate was never signaled."""
+        paths = self._fence_owned.pop(role, ())
+        self._fence_tokens.pop(role, None)
+        for path in paths:
+            path.unlink()
+        if paths:
+            self._sync_fence_directory()
 
     def _release_fence(self, role: str) -> None:
         paths = self._fence_owned.get(role)
         if paths is None or role in self._unsafe_roles:
             raise RestartRequiredError(f"Sink {role} native I/O safety not confirmed")
+        token = self._fence_tokens[role]
+        for path in paths:
+            record = self._read_fence(path)
+            if (
+                record.get("version") != 1
+                or record.get("token") != token
+                or record.get("service_id") != self.plan.service_id
+                or record.get("role") != role
+            ):
+                raise RestartRequiredError("Sink owner evidence changed before release")
         for path in paths:
             path.unlink()
         if paths:
-            directory_fd = os.open(self._fence_dir, os.O_RDONLY | os.O_DIRECTORY)
-            try:
-                os.fsync(directory_fd)
-            finally:
-                os.close(directory_fd)
+            self._sync_fence_directory()
         del self._fence_owned[role]
+        del self._fence_tokens[role]
 
     def _mark_unsafe(self, role: str) -> None:
         self._unsafe_roles.add(role)
