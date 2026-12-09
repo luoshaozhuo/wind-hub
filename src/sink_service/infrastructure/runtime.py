@@ -302,11 +302,20 @@ class SinkRuntime:
             # No worker has been spawned and therefore no target I/O exists.
             # Delete only paths this reservation created, never an incumbent.
             try:
+                for path in claimed:
+                    record = self._read_fence(path)
+                    if (
+                        record.get("token") != token
+                        or record.get("service_id") != self.plan.service_id
+                        or record.get("role") != role
+                        or record.get("phase") != "reserved"
+                    ):
+                        raise RestartRequiredError("Sink partial reservation evidence changed")
                 for path in reversed(claimed):
                     path.unlink()
                 if claimed:
                     self._sync_fence_directory()
-            except OSError:
+            except (OSError, ValueError, RestartRequiredError):
                 self._unsafe_roles.add(role)
             raise
         self._fence_owned[role] = tuple(claimed)
@@ -468,7 +477,7 @@ class SinkRuntime:
             if not activation_gate.is_set() and (not spawned or not process.is_alive()):
                 try:
                     self._discard_unactivated_fence(role)
-                except OSError:
+                except (OSError, ValueError, RestartRequiredError):
                     self._mark_unsafe(role)
             elif role in self._fence_owned or role in self._unsafe_roles:
                 self._mark_unsafe(role)
