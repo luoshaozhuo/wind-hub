@@ -639,7 +639,9 @@ class TDengineBackend:
         except BaseException as exc:
             if (
                 isinstance(exc, Exception)
-                and not isinstance(exc, TimeoutError)
+                and not isinstance(
+                    exc, TimeoutError | TDengineSchemaConflictError | ValueError
+                )
                 and not write_started.is_set()
             ):
                 # A completed worker failed before entering native STMT2:
