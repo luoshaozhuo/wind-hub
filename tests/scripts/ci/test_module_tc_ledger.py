@@ -301,15 +301,15 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
             "tests/sink_service/test_service_status_diagnostics.py"
             "::test_metrics_snapshot_omits_unknown_gauges_instead_of_zero",
             "tests/sink_service/test_service_status_diagnostics.py"
-            "::test_metrics_snapshot_before_first_capture_is_honestly_not_ready",
-            "tests/sink_service/test_service_status_diagnostics.py"
             "::test_replay_starvation_alarm_latches_once_and_clears_on_progress",
             "tests/sink_service/test_service_status_diagnostics.py"
-            "::test_unknown_backlog_never_triggers_starvation_alarm",
-            "tests/sink_service/test_service_status_diagnostics.py"
-            "::test_starvation_alarm_surfaces_as_degraded_in_status",
-            "tests/sink_service/test_service_status_diagnostics.py"
             "::test_diagnose_is_read_only_and_labels_unproven_target_not_run",
+            "tests/sink_service/test_watch_stream.py"
+            "::test_watch_first_frame_carries_current_status",
+            "tests/sink_service/test_watch_stream.py"
+            "::test_slow_consumer_sees_contiguous_frames_without_false_gaps",
+            "tests/sink_service/test_watch_stream.py"
+            "::test_permission_revocation_aborts_stream_on_next_frame",
         ),
     },
     # --- storage_service：STO-TC-001-01～011-01 ---
@@ -686,10 +686,6 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
         ),
         "SINK-TC-03/UR07-E01-E02": ("SINK-UR07-E01 无配置不 READY、E02 停止时未知交付幂等恢复全缺"),
         "SINK-TC-03/watchdog-stop": "STOP 不被 Watchdog 复活仅 Engine 层证据，非 Watchdog 层",
-        "SINK-TC-04/watch-stream-conditions": (
-            "Common 九项/Watch 流工况（首帧/Gap/慢消费/权限撤销/非法 Topic）属 Main gRPC 面，"
-            "worker 状态面判据已覆盖，RPC 流工况仍缺"
-        ),
     },
     "storage_service": {
         "STO-TC-001-01/combined-chain": (

@@ -257,7 +257,7 @@ LEDGER: dict[str, tuple[str, ...]] = {
     ),
     "S-9": (
         "tests/storage_service/replay/test_kafka_retry.py"
-        "::test_retry_uses_backoff_and_honors_max_attempts",
+        "::test_retry_backoff_growth_is_bounded_and_never_raises",
     ),
     "S-10": (
         "tests/e2e/test_three_exit.py"

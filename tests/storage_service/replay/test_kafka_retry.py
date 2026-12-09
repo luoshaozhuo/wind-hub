@@ -597,6 +597,7 @@ async def test_capacity_and_sqlite_errors_retry_without_durable_block(
     for error in (
         IdentityCapacityUnavailableError("safety reserve exhausted"),
         sqlite3.OperationalError("database is locked"),
+        sqlite3.DatabaseError("database or disk is full"),
     ):
         tp = TopicPartition(TOPIC, 0)
         broker = _Consumer([tp])
