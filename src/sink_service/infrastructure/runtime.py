@@ -20,6 +20,7 @@ from typing import Any
 
 from core.application.runtime_reload import RestartRequiredError
 from core.infrastructure.runtime_config import CurrentRuntimeConfig
+from sink_service.infrastructure.quota_config import physical_sink_endpoints
 from sink_service.infrastructure.runtime_config import RuntimeSinkPlan, sink_plan
 from sink_service.infrastructure.worker_process import (
     MAX_IPC_FRAME_BYTES,
@@ -73,64 +74,69 @@ class SinkRuntime:
         self._next_event_id = 0
         self._retry_after: dict[str, float] = {}
         self._retries: dict[str, int] = {}
-        # A worker process dying is not a native Kafka/Gateway I/O fence.
-        # An on-disk owner marker survives loss of Main and blocks a new
-        # writer until a positively acknowledged SHUTDOWN + OS exit.
+        # These are conservative crash evidence, not external protocol fencing.
+        # The authoritative uniqueness boundary is Configuration's topology gate.
         semantics = Path(os.environ.get("WIND_HUB_SINK_SEMANTICS_DIR", "/app/data/sink/semantics"))
-        self._fence_dir = Path(
-            os.environ.get("WIND_HUB_SINK_FENCE_DIR", str(semantics.parent / "fences"))
+        self._fence_dir = semantics.parent / "fences"
+        self._fence_owned: dict[str, tuple[Path, ...]] = {}
+        self._unsafe_roles: set[str] = {
+            role for role in _ROLES
+            if any(path.exists() for path in self._fence_paths(role, source))
+        }
+
+    def _fence_paths(
+        self, role: str, source: CurrentRuntimeConfig
+    ) -> tuple[Path, ...]:
+        plan = sink_plan(source)
+        endpoints = physical_sink_endpoints(plan, source.config.sink.targets, role)
+        return tuple(
+            self._fence_dir / f"{hashlib.sha256(endpoint.encode()).hexdigest()}.owner"
+            for endpoint in sorted(set(endpoints.values()))
         )
-        self._fence_owned: set[str] = set()
-        self._unsafe_roles: set[str] = {role for role in _ROLES if self._fence_path(role).exists()}
 
-    def _fence_path(self, role: str) -> Path:
-        label = hashlib.sha256(f"{self.plan.service_id}:{role}".encode()).hexdigest()
-        return self._fence_dir / f"{label}.owner"
-
-    def _claim_fence(self, role: str) -> None:
+    def _claim_fence(self, role: str, source: CurrentRuntimeConfig) -> None:
         if role in self._unsafe_roles:
-            raise RestartRequiredError(
-                f"Sink {role} previous writer has no trusted native I/O release"
-            )
+            raise RestartRequiredError(f"Sink {role} previous I/O not released")
         if role in self._fence_owned:
-            raise RestartRequiredError(f"Sink {role} already has a physical writer owner")
+            raise RestartRequiredError(f"Sink {role} already owns physical endpoints")
         self._fence_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
         if self._fence_dir.is_symlink():
             raise RuntimeError("Sink fence directory cannot be a symlink")
-        path = self._fence_path(role)
+        paths = self._fence_paths(role, source)
+        claimed: list[Path] = []
         try:
-            fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
-        except FileExistsError as exc:
-            self._unsafe_roles.add(role)
-            raise RestartRequiredError(
-                f"Sink {role} has an unresolved persistent native ownership fence"
-            ) from exc
-        try:
-            with os.fdopen(fd, "w") as output:
-                output.write(self.plan.config_hash + "\n")
-                output.flush()
-                os.fsync(output.fileno())
-            dir_fd = os.open(self._fence_dir, os.O_RDONLY | os.O_DIRECTORY)
+            for path in paths:
+                fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
+                claimed.append(path)
+                with os.fdopen(fd, "w") as output:
+                    output.write(f"{role}:{self.plan.config_hash}\\n")
+                    output.flush()
+                    os.fsync(output.fileno())
+            directory_fd = os.open(self._fence_dir, os.O_RDONLY | os.O_DIRECTORY)
             try:
-                os.fsync(dir_fd)
+                os.fsync(directory_fd)
             finally:
-                os.close(dir_fd)
+                os.close(directory_fd)
         except BaseException:
-            # Failed durable reservation cannot authorize a new writer.
+            # A partial reservation is UNKNOWN. Do not delete earlier marks
+            # without an authoritative native I/O termination or external fence.
             self._unsafe_roles.add(role)
             raise
-        self._fence_owned.add(role)
+        self._fence_owned[role] = tuple(claimed)
 
     def _release_fence(self, role: str) -> None:
-        if role not in self._fence_owned or role in self._unsafe_roles:
-            raise RestartRequiredError(f"Sink {role} native fence is not owned safely")
-        self._fence_path(role).unlink()
-        dir_fd = os.open(self._fence_dir, os.O_RDONLY | os.O_DIRECTORY)
-        try:
-            os.fsync(dir_fd)
-        finally:
-            os.close(dir_fd)
-        self._fence_owned.remove(role)
+        paths = self._fence_owned.get(role)
+        if paths is None or role in self._unsafe_roles:
+            raise RestartRequiredError(f"Sink {role} native I/O safety not confirmed")
+        for path in paths:
+            path.unlink()
+        if paths:
+            directory_fd = os.open(self._fence_dir, os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                os.fsync(directory_fd)
+            finally:
+                os.close(directory_fd)
+        del self._fence_owned[role]
 
     def _mark_unsafe(self, role: str) -> None:
         self._unsafe_roles.add(role)
@@ -186,13 +192,13 @@ class SinkRuntime:
         )
         try:
             # Durable marker MUST precede spawning any native I/O owner.
-            self._claim_fence(role)
+            self._claim_fence(role, selected)
             process.start()
         except BaseException:
             main_pipe.close()
             # Once a claim exists, crash/partial spawn is UNKNOWN: do not
             # erase the marker without verified worker termination.
-            if role in self._fence_owned:
+            if role in self._fence_owned or role in self._unsafe_roles:
                 self._mark_unsafe(role)
             raise
         finally:
