@@ -264,7 +264,7 @@ async def stage_recovery(
     state = stage_root / "recovery_state"
     descriptor = os.open(state, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
     with os.fdopen(descriptor, "wb") as status:
-        status.write(b"FAILED\\n")
+        status.write(b"FAILED\n")
         status.flush()
         os.fsync(status.fileno())
     tables: dict[str, tuple[str, ...]] = {}
