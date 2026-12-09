@@ -1055,7 +1055,15 @@ async def test_stop_wakes_empty_cross_poll_wait_and_flushes_admitted_row(
 async def test_dispatcher_failure_releases_queued_buffer_and_closes_consumer(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A fatal processing error must not retain uncommitted prefetched rows."""
+    """调度器级致命（BaseException）不得滞留已预取的未提交行。
+
+    分区级 Exception 已按 §3.2 隔离为有界重试（见下一用例）；本用例钉住
+    真正致命路径的资源收尾：预计入账归零、消费者关闭、零提交。
+    """
+
+    class _FatalError(BaseException):
+        pass
+
     tp = TopicPartition(TOPIC, 0)
     writing = asyncio.Event()
     release = asyncio.Event()
@@ -1091,7 +1099,7 @@ async def test_dispatcher_failure_releases_queued_buffer_and_closes_consumer(
         async def process(self, **_kwargs: object) -> None:
             writing.set()
             await release.wait()
-            raise RuntimeError("injected fatal processing error")
+            raise _FatalError("injected fatal processing error")
 
     broker = _PollingConsumer()
     consumer = _build(monkeypatch, broker, _FailingIngestion())
@@ -1104,10 +1112,10 @@ async def test_dispatcher_failure_releases_queued_buffer_and_closes_consumer(
             while consumer._metrics.snapshot().buffer_rows < 3:
                 await asyncio.sleep(0)
         release.set()
-        with pytest.raises(ExceptionGroup) as raised:
+        with pytest.raises(BaseExceptionGroup) as raised:
             await asyncio.wait_for(task, timeout=2)
         assert any(
-            isinstance(exc, RuntimeError) and "injected fatal" in str(exc)
+            isinstance(exc, _FatalError) and "injected fatal" in str(exc)
             for exc in raised.value.exceptions
         )
         snapshot = consumer._metrics.snapshot()
@@ -1120,6 +1128,70 @@ async def test_dispatcher_failure_releases_queued_buffer_and_closes_consumer(
         if not task.done():
             consumer.request_stop()
             await asyncio.wait_for(asyncio.gather(task, return_exceptions=True), timeout=2)
+
+
+async def test_unexpected_partition_error_is_isolated_without_commit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """RuntimeError/ValueError 等意外异常不越过未确认 Offset、不杀死调度循环。
+
+    §3.2 验收：故障分区回卷至原始未提交前缀并暂停退避；零提交；调度器
+    与其它分区继续存活。
+    """
+    tp = TopicPartition(TOPIC, 0)
+    writing = asyncio.Event()
+    release = asyncio.Event()
+
+    class _GatedFailingIngestion:
+        async def process(self, **_kwargs: object) -> None:
+            writing.set()
+            await release.wait()
+            raise RuntimeError("injected unexpected partition error")
+
+    class _PollingConsumer(_Consumer):
+        def __init__(self) -> None:
+            super().__init__([tp])
+            self.polls = 0
+
+        async def getmany(self, **_kwargs: object) -> dict[TopicPartition, list[object]]:
+            self.polls += 1
+            if self.polls == 1:
+                return {
+                    tp: [
+                        SimpleNamespace(
+                            topic=tp.topic,
+                            partition=tp.partition,
+                            offset=0,
+                            key=None,
+                            value=b"record",
+                        )
+                    ]
+                }
+            await asyncio.sleep(0.01)
+            return {}
+
+    broker = _PollingConsumer()
+    consumer = _build(monkeypatch, broker, _GatedFailingIngestion())
+    _own(consumer, tp)
+    task = asyncio.create_task(consumer.run())
+    try:
+        await asyncio.wait_for(writing.wait(), timeout=2)
+        release.set()
+        async with asyncio.timeout(2):
+            while tp not in consumer._retry_tasks and not consumer._retry_failures.get(tp):
+                await asyncio.sleep(0)
+        assert not task.done(), "意外分区异常不得杀死全局调度循环"
+        assert broker.commits == []
+        state = consumer._assignments[tp]
+        assert state.offsets.next_commit_offset == 0
+        assert broker.paused == [tp], "故障分区立即暂停，退避期内不得消费后续记录"
+        assert broker.resumed == []
+        await asyncio.wait_for(_drain_retry(consumer), timeout=5)
+        assert broker.resumed == [tp], "退避结束后仅原分区按原游标恢复"
+    finally:
+        release.set()
+        consumer.request_stop()
+        await asyncio.wait_for(asyncio.gather(task, return_exceptions=True), timeout=2)
 
 
 async def test_normal_stop_drains_admitted_batches_before_kafka_close(
