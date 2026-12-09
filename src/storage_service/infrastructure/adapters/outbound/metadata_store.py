@@ -736,6 +736,7 @@ class MetadataStore:
             if self._connection is not None:
                 self._connection.close()
                 self._connection = None
+                self._identity_page_limit_set = False
             fd = getattr(self, "_lock_file", None)
             if fd is not None:
                 fcntl.flock(fd.fileno(), fcntl.LOCK_UN)
