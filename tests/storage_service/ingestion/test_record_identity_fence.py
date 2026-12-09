@@ -232,7 +232,11 @@ async def test_low_disk_space_is_rejected_without_committing_offsets(
             f_blocks = 1024 * 1024
 
         monkeypatch.setattr(_os, "statvfs", lambda _path: _AlmostFull())
-        with pytest.raises(RuntimeError, match="free-space reserve"):
+        from storage_service.infrastructure.adapters.outbound.metadata_store import (
+            IdentityCapacityUnavailableError,
+        )
+
+        with pytest.raises(IdentityCapacityUnavailableError, match="safety reserve"):
             store.reserve_kafka_records(_one("rec_" + "1" * 64, _payload("blocked")))
         monkeypatch.setattr(_os, "statvfs", real)
         # 容量恢复后同一记录可正常预留。

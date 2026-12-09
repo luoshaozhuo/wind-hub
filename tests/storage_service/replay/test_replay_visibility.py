@@ -45,10 +45,15 @@ def test_consumer_starts_without_authorized_history_visibility() -> None:
     consumer = object.__new__(KafkaStorageConsumer)
     consumer._assignment_ready = False
     consumer._replay_targets = {}
+    consumer._retry_tasks = {}
     assert consumer.recovering
     consumer._assignment_ready = True
     assert not consumer.recovering
     consumer._replay_targets = {"assigned:partition": 100}
+    assert consumer.recovering
+    consumer._replay_targets = {}
+    # 退避中的分区同样悬起历史可见性（recovering 含 _retry_tasks 门）。
+    consumer._retry_tasks = {"assigned:partition": object()}
     assert consumer.recovering
 
 

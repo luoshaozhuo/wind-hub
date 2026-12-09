@@ -202,9 +202,21 @@ def _instant_backoff(monkeypatch: pytest.MonkeyPatch, delays: list[float]) -> No
     monkeypatch.setattr(asyncio, "wait_for", wait_for)
 
 
-async def test_retry_uses_backoff_and_honors_max_attempts(
+async def _drain_retry(consumer: KafkaStorageConsumer) -> None:
+    """Run scheduled partition-resume tasks (instant backoff) to completion."""
+    pending = [task for task in consumer._retry_tasks.values() if not task.done()]
+    if pending:
+        await asyncio.gather(*pending, return_exceptions=True)
+
+
+async def test_retry_backoff_growth_is_bounded_and_never_raises(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """max_attempts 只封顶退避增长；持续故障保有界退避重试（§7.9）。
+
+    重试预算耗尽不得向调用方抛错击穿消费进程或殃及健康分区（§8.2.10）：
+    未提交前缀原样保留，延迟封顶在 max_ms 内继续重排。
+    """
     tp = TopicPartition(TOPIC, 0)
     broker = _Consumer([tp])
     ingestion = _Ingestion([WriteUnconfirmedError("unknown")] * 3)
@@ -218,13 +230,12 @@ async def test_retry_uses_backoff_and_honors_max_attempts(
     delays: list[float] = []
     _instant_backoff(monkeypatch, delays)
 
-    for _ in range(2):
+    for _ in range(3):
         await consumer._process_partition(tp, [_record(tp, 0)], asyncio.Semaphore(1))
-    with pytest.raises(WriteUnconfirmedError):
-        await consumer._process_partition(tp, [_record(tp, 0)], asyncio.Semaphore(1))
+        await _drain_retry(consumer)
 
-    assert delays == [0.5, 1.0]
-    assert broker.seeks == [(tp, 0), (tp, 0)]
+    assert delays == [0.5, 1.0, 1.0]
+    assert broker.seeks == [(tp, 0)] * 3
     assert broker.commits == []
     assert consumer._retry_failures[tp] == 3
 
@@ -247,6 +258,7 @@ async def test_unlimited_retry_is_bounded_and_success_resets_failures(
 
     for _ in range(40):
         await consumer._process_partition(tp, [_record(tp, 0)], asyncio.Semaphore(1))
+        await _drain_retry(consumer)
     assert delays[-1] == 1.0
     assert consumer._retry_failures[tp] == 40
 
@@ -268,9 +280,11 @@ async def test_commit_failure_replays_original_cursor_then_recovers(
 
     await consumer._process_partition(tp, [_record(tp, 4)], asyncio.Semaphore(1))
 
+    # 逻辑回卷立即发生；物理 seek/恢复由退避任务执行。
+    assert state.offsets.next_commit_offset == 4
+    await _drain_retry(consumer)
     assert broker.commits == [{tp: 5}]
     assert broker.seeks == [(tp, 4)]
-    assert state.offsets.next_commit_offset == 4
     assert consumer._retry_failures == {tp: 1}
 
     await consumer._process_partition(tp, [_record(tp, 4)], asyncio.Semaphore(1))
@@ -292,13 +306,14 @@ async def test_commit_timeout_replays_original_cursor(
 
     await consumer._process_partition(tp, [_record(tp, 4)], asyncio.Semaphore(1))
 
+    assert state.offsets.next_commit_offset == 4
+    await _drain_retry(consumer)
     assert broker.commits == [{tp: 5}]
     assert broker.seeks == [(tp, 4)]
-    assert state.offsets.next_commit_offset == 4
     assert consumer._retry_failures == {tp: 1}
 
 
-async def test_retry_rewinds_to_earliest_unconfirmed_not_batch_end(
+async def test_retry_rewinds_to_original_uncommitted_prefix_not_batch_end(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     tp = TopicPartition(TOPIC, 0)
@@ -327,9 +342,11 @@ async def test_retry_rewinds_to_earliest_unconfirmed_not_batch_end(
         asyncio.Semaphore(1),
     )
 
-    assert broker.seeks == [(tp, 7)]
-    assert consumer._assignments[tp].offsets.next_commit_offset == 7
-    assert consumer._assignments[tp].offsets.highest_delivered_offset == 6
+    # 部分写成功但未提交：回卷到原始未提交前缀（5），不得跳过中间
+    # Offset（§8.2.1/2）；5、6 的重放由身份幂等收口（STO-TC-006）。
+    assert consumer._assignments[tp].offsets.next_commit_offset == 5
+    await _drain_retry(consumer)
+    assert broker.seeks == [(tp, 5)]
     assert broker.commits == []
 
 
@@ -562,6 +579,41 @@ async def test_retry_rejected_by_durable_evidence_does_not_resume(
     assert state.blocked
     assert broker.seeks == []
     assert broker.resumed == []
+
+
+async def test_capacity_and_sqlite_errors_retry_without_durable_block(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """容量/SQLite 瞬态错误必须可重试：不落 DLQ、不产生持久分区阻断（§7.1~7.4）。
+
+    健康分区与管理面不受影响；恢复后原记录从原始未提交前缀重新执行。
+    """
+    import sqlite3
+
+    from storage_service.infrastructure.adapters.outbound.metadata_store import (
+        IdentityCapacityUnavailableError,
+    )
+
+    for error in (
+        IdentityCapacityUnavailableError("safety reserve exhausted"),
+        sqlite3.OperationalError("database is locked"),
+    ):
+        tp = TopicPartition(TOPIC, 0)
+        broker = _Consumer([tp])
+        metadata = _Metadata()
+        consumer = _build(monkeypatch, broker, _Ingestion([error]), metadata=metadata)
+        state = _own(consumer, tp, cursor=4)
+        _instant_backoff(monkeypatch, [])
+
+        await consumer._process_partition(tp, [_record(tp, 4)], asyncio.Semaphore(1))
+        await _drain_retry(consumer)
+
+        assert metadata.blocked == {}
+        assert not state.blocked
+        assert state.offsets.next_commit_offset == 4
+        assert broker.commits == []
+        assert broker.seeks == [(tp, 4)]
+        assert consumer._retry_failures == {tp: 1}
 
 
 async def test_three_partition_fifo_with_cross_partition_parallelism(
