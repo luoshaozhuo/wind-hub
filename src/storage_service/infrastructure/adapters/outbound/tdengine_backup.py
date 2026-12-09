@@ -394,10 +394,12 @@ class NativeTDengineBackup:
         if actual_files != listed | {"storage_manifest.json"}:
             raise NativeBackupError("native backup file index is incomplete")
         history = manifest.get("historical_configuration")
-        if not isinstance(history, dict) or set(history) not in (
-            {"device_bindings", "semantic_pins", "archive_sha256"},
-            {"device_bindings", "semantic_pins", "archive_sha256", "database_ddl"},
-        ):
+        if not isinstance(history, dict) or set(history) != {
+            "device_bindings",
+            "semantic_pins",
+            "archive_sha256",
+            "database_ddl",
+        }:
             raise NativeBackupError("historical Device closure manifest is missing")
         archives = history["archive_sha256"]
         if not isinstance(archives, dict) or not archives:
@@ -418,9 +420,7 @@ class NativeTDengineBackup:
         for record in history["device_bindings"]:
             if not isinstance(record, list) or len(record) != 4 or record[2] not in archives:
                 raise NativeBackupError("historical Device binding record is incomplete")
-        if "database_ddl" in history and (
-            not isinstance(history["database_ddl"], str) or not history["database_ddl"]
-        ):
+        if not isinstance(history["database_ddl"], str) or not history["database_ddl"]:
             raise NativeBackupError("historical database DDL is invalid")
         if not isinstance(history["semantic_pins"], dict):
             raise NativeBackupError("historical PointTable semantic manifest is invalid")
