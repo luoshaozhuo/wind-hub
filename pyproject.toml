@@ -205,6 +205,7 @@ markers = [
     "unit: 单函数、类或状态机的独立单元测试",
     "module: 单模块全用例、性能与可靠性",
     "cross_module: 跨模块真实协作，不宣称全链路",
+    "int_tc(id): 真实跨模块验收用例 ID，所有必要对端必须真实运行",
     "e2e: 真实源到三个业务出口及控制闭环",
     "functional: 功能与契约验收目标",
     # Auxiliary scenario/transport/authority markers only.
