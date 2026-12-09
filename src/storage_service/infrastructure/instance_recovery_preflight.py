@@ -11,9 +11,10 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import os
 import json
 import sqlite3
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
@@ -182,6 +183,100 @@ def verify_recovery_set(
         "checked_partitions": len(checkpoints),
         "blocked_partitions": len(blocks),
     }
+
+
+async def observe_kafka_checkpoint(
+    *,
+    bootstrap_servers: str,
+    group_id: str,
+    topics: Sequence[str],
+) -> dict[str, Any]:
+    """Read broker offsets twice without subscription, seek or commit.
+
+    Repeated matching observations reduce accidental races but do not prove
+    that producers and other members are stopped. A frozen deployment is still
+    a precondition of the recovery checkpoint.
+    """
+    from aiokafka import AIOKafkaConsumer, TopicPartition
+
+    if not bootstrap_servers or not group_id or not topics:
+        raise RecoveryPreflightError("Kafka bootstrap, group and topics are mandatory")
+    if any(not topic for topic in topics) or len(set(topics)) != len(topics):
+        raise RecoveryPreflightError("Kafka topic set is incomplete or duplicated")
+    consumer = AIOKafkaConsumer(
+        bootstrap_servers=bootstrap_servers,
+        group_id=group_id,
+        enable_auto_commit=False,
+        auto_offset_reset="none",
+    )
+    await consumer.start()
+    try:
+        partitions: list[TopicPartition] = []
+        for topic in sorted(topics):
+            ids = await consumer.partitions_for_topic(topic)
+            if ids is None or not ids:
+                raise RecoveryPreflightError("Kafka checkpoint Topic does not exist")
+            partitions.extend(TopicPartition(topic, part) for part in sorted(ids))
+
+        async def observe() -> tuple[KafkaPartitionEvidence, ...]:
+            beginnings = await consumer.beginning_offsets(partitions)
+            ends = await consumer.end_offsets(partitions)
+            result: list[KafkaPartitionEvidence] = []
+            for tp in partitions:
+                committed = await consumer.committed(tp)
+                if committed is None:
+                    raise RecoveryPreflightError(
+                        "Kafka consumer group has no provable committed prefix"
+                    )
+                raw = {
+                    "topic": tp.topic,
+                    "partition": tp.partition,
+                    "beginning_offset": beginnings[tp],
+                    "committed_next_offset": committed,
+                    "end_offset": ends[tp],
+                }
+                result.append(KafkaPartitionEvidence.parse(raw))
+            return tuple(result)
+
+        first = await observe()
+        second = await observe()
+        if first != second:
+            raise RecoveryPreflightError("Kafka recovery position changed during capture")
+        return {
+            "format": 1,
+            "scope": "instance",
+            "group_id": group_id,
+            "partitions": [
+                {
+                    "topic": item.topic,
+                    "partition": item.partition,
+                    "beginning_offset": item.beginning_offset,
+                    "committed_next_offset": item.committed_next_offset,
+                    "end_offset": item.end_offset,
+                }
+                for item in first
+            ],
+        }
+    finally:
+        await consumer.stop()
+
+
+def write_kafka_checkpoint(destination: Path, checkpoint: Mapping[str, Any]) -> None:
+    """Create a restricted immutable input file for later offline preflight."""
+    if not destination.is_absolute() or destination.parent.is_symlink():
+        raise RecoveryPreflightError("Kafka checkpoint destination is untrusted")
+    encoded = json.dumps(checkpoint, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    if len(encoded) > 1024 * 1024:
+        raise RecoveryPreflightError("Kafka checkpoint evidence exceeds byte budget")
+    fd = os.open(destination, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
+    try:
+        with os.fdopen(fd, "wb") as output:
+            output.write(encoded)
+            output.flush()
+            os.fsync(output.fileno())
+    except BaseException:
+        destination.unlink(missing_ok=True)
+        raise
 
 
 def main() -> None:
