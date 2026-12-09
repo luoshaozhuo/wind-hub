@@ -114,7 +114,9 @@ def _tdengine(config: dict[str, Any]) -> list[dict[str, Any]]:
 
 def _dcems(config: dict[str, Any]) -> list[dict[str, Any]]:
     docker_inspect(config["db_container"], config["compose_project"])
-    password = os.environ.get("WIND_HUB_D12_DCEMS_DB_PASSWORD", "")
+    password_env = config["db_password_env"]
+    assert password_env.startswith(("WIND_HUB_D12_", "WIND_HUB_INT_"))
+    password = os.environ.get(password_env, "")
     assert password, "BLOCKED: missing isolated DCEMS database credential"
     environment = {**os.environ, "PGPASSWORD": password}
     result = subprocess.run(
