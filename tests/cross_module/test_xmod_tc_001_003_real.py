@@ -118,10 +118,10 @@ def test_xmod_tc_001_real_plc_collector_nats_sink(
 @pytest.mark.parametrize("protocol", ["modbus", "iec104", "ads"])
 @pytest.mark.int_tc("XMOD-TC-003-01")
 def test_xmod_tc_003_real_sink_kafka_storage_tdengine(
-    int_manifest: dict[str, Any], int_segment: dict[str, Any], int_evidence_dir: Path
+    int_manifest: dict[str, Any], int_segment: dict[str, Any], int_evidence_dir: Path, protocol: str
 ) -> None:
     """Only TDengine independent SQL AND the formal Storage RPC prove persistence."""
-    assert int_segment["protocol"] in ("modbus", "iec104", "ads")
+    assert int_segment["protocol"] == protocol
     evidence = _observe_generation(int_manifest, int_segment, persistent=True)
     (int_evidence_dir / f"xmod-003-{protocol}.json").write_text(
         json.dumps(evidence, ensure_ascii=False, indent=2), encoding="utf-8"
