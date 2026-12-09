@@ -469,7 +469,7 @@ class CurrentSinkRealtime:
             return "STOPPED"
         task = next(item for item in self._plan.deliveries if item.delivery_id == delivery_id)
         if task.sink_id in self._unsettled_targets:
-            return "DEGRADED"
+            return "DEGRADED" if delivery_id in self._active_deliveries else "STOPPING"
         if delivery_id not in self._active_deliveries:
             return "STOPPED"
         engine = self._engines[delivery_id]
