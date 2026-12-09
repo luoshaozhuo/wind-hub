@@ -22,7 +22,8 @@ _ROLES: dict[str, tuple[str, ...]] = {
         "generator", "gateway_g2", "collector", "nats", "sink", "kafka", "storage", "tdengine"
     ),
     "XMOD-TC-004-01": (
-        "generator", "gateway_g2", "gateway_g1", "commander", "dcems"
+        "generator", "gateway_g2", "gateway_g1", "commander", "dcems",
+        "collector", "nats", "sink",
     ),
 }
 
@@ -83,6 +84,10 @@ def int_segment(int_manifest: dict[str, Any], request: pytest.FixtureRequest) ->
     assert isinstance(segment, dict), f"BLOCKED: missing segment configuration {tc}"
     for role in segment.get("additional_roles", []):
         assert role in roles, f"BLOCKED: unavailable participant {role}"
+    variants = segment.get("protocols")
+    assert isinstance(variants, dict) and set(variants) >= {"modbus", "iec104", "ads"}, (
+        f"BLOCKED: {tc} requires three real PLC protocol configurations"
+    )
     protocol = getattr(getattr(request.node, "callspec", None), "params", {}).get("protocol")
     if protocol is not None:
         variants = segment.get("protocols")
