@@ -332,13 +332,25 @@ class KafkaStorageConsumer:
                 )
                 if first_pending is None:
                     raise RuntimeError("schema conflict has no provable Kafka offset") from None
-                self._metadata.block_partition(
-                    tp.topic,
-                    tp.partition,
-                    pending_offset,
-                    "TDENGINE_SCHEMA_CONFLICT",
-                    first_pending.value,
-                )
+                try:
+                    self._metadata.block_partition(
+                        tp.topic,
+                        tp.partition,
+                        pending_offset,
+                        "TDENGINE_SCHEMA_CONFLICT",
+                        first_pending.value,
+                    )
+                except (sqlite3.Error, OSError) as error:
+                    # No durable block was confirmed. Keep the Kafka offset
+                    # uncommitted and retry metadata persistence after backoff.
+                    await self._retry_unconfirmed(
+                        tp,
+                        state=state,
+                        generation=generation,
+                        cursor=pending_offset,
+                        error=error,
+                    )
+                    return
                 state.blocked = True
                 if tp in self._consumer.assignment():
                     self._consumer.pause(tp)
