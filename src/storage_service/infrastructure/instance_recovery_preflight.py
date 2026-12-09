@@ -11,8 +11,8 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import os
 import json
+import os
 import sqlite3
 from collections.abc import Mapping, Sequence
 from contextlib import closing
@@ -40,17 +40,24 @@ class KafkaPartitionEvidence:
     @classmethod
     def parse(cls, raw: Mapping[str, Any]) -> KafkaPartitionEvidence:
         if set(raw) != {
-            "topic", "partition", "beginning_offset",
-            "committed_next_offset", "end_offset",
+            "topic",
+            "partition",
+            "beginning_offset",
+            "committed_next_offset",
+            "end_offset",
         }:
             raise RecoveryPreflightError("Kafka checkpoint fields are incomplete")
         topic = raw["topic"]
         values = (
-            raw["partition"], raw["beginning_offset"],
-            raw["committed_next_offset"], raw["end_offset"],
+            raw["partition"],
+            raw["beginning_offset"],
+            raw["committed_next_offset"],
+            raw["end_offset"],
         )
-        if not isinstance(topic, str) or not topic or any(
-            type(value) is not int or value < 0 for value in values
+        if (
+            not isinstance(topic, str)
+            or not topic
+            or any(type(value) is not int or value < 0 for value in values)
         ):
             raise RecoveryPreflightError("invalid Kafka checkpoint identity or offset")
         partition, beginning, committed, end = values
@@ -116,9 +123,7 @@ def verify_recovery_set(
     bindings: dict[str, set[tuple[str, str, str, str]]] = {}
     ownership: dict[str, set[tuple[str, str, str]]] = {}
     semantic_pins: dict[str, str] = {}
-    with closing(
-        sqlite3.connect(f"{db_file.as_uri()}?mode=ro&immutable=1", uri=True)
-    ) as db:
+    with closing(sqlite3.connect(f"{db_file.as_uri()}?mode=ro&immutable=1", uri=True)) as db:
         for farm, device, config, point_table in db.execute(
             """SELECT wind_farm_id,device_id,device_config_id,point_table_id
                FROM device_binding_pins"""
@@ -126,28 +131,32 @@ def verify_recovery_set(
             bindings.setdefault(str(farm), set()).add(
                 (str(farm), str(device), str(config), str(point_table))
             )
-        for database, name, digest, state in db.execute(
-            "SELECT physical_database,name,full_sha256,state FROM storage_objects"
+        for database, name, digest, state, table_name in db.execute(
+            "SELECT physical_database,name,full_sha256,state,table_name FROM storage_objects"
         ):
             if state != "READY":
                 raise RecoveryPreflightError("unconfirmed physical schema reservation")
-            ownership.setdefault(str(database), set()).add(
-                (str(name), str(digest), str(state))
-            )
+            # Farm manifests index subtable ownership only (names qualified
+            # with the physical database); bare database and supertable rows
+            # are provenance, not manifest entries.
+            if table_name:
+                ownership.setdefault(str(database), set()).add((str(name), str(digest), str(state)))
         semantic_pins = {
             str(key): str(digest)
             for key, digest in db.execute(
                 "SELECT point_table_id,semantic_sha256 FROM semantic_pins"
             )
         }
-        blocks = tuple(db.execute(
-            """SELECT topic,partition_id,offset_id FROM blocked_partitions"""
-        ))
-        identities = tuple(db.execute(
-            """SELECT first_topic,first_partition,MAX(first_offset)
+        blocks = tuple(
+            db.execute("""SELECT topic,partition_id,offset_id FROM blocked_partitions""")
+        )
+        identities = tuple(
+            db.execute(
+                """SELECT first_topic,first_partition,MAX(first_offset)
                FROM kafka_record_identities
                GROUP BY first_topic,first_partition"""
-        ))
+            )
+        )
     if set(farm_archives) != set(bindings):
         raise RecoveryPreflightError("incomplete or extra Farm archive scopes")
     archives: dict[str, str] = {}
@@ -210,11 +219,36 @@ async def observe_kafka_checkpoint(
     a precondition of the recovery checkpoint.
     """
     from aiokafka import AIOKafkaConsumer, TopicPartition
+    from aiokafka.admin import AIOKafkaAdminClient
 
     if not bootstrap_servers or not group_id or not topics:
         raise RecoveryPreflightError("Kafka bootstrap, group and topics are mandatory")
     if any(not topic for topic in topics) or len(set(topics)) != len(topics):
         raise RecoveryPreflightError("Kafka topic set is incomplete or duplicated")
+    # Partition discovery uses the read-only admin view: the consumer's own
+    # metadata cache is not guaranteed to list topics it never subscribed to.
+    admin = AIOKafkaAdminClient(bootstrap_servers=bootstrap_servers)
+    await admin.start()
+    try:
+        described = await admin.describe_topics(sorted(topics))
+    finally:
+        await admin.close()
+    by_topic = {str(entry["topic"]): entry for entry in described}
+    partitions: list[TopicPartition] = []
+    for topic in sorted(topics):
+        entry = by_topic.get(topic)
+        ids = [] if entry is None else list(entry.get("partitions") or [])
+        if (
+            entry is None
+            or entry.get("error_code", 0) != 0
+            or not ids
+            or any(int(part.get("error_code", 0)) != 0 for part in ids)
+        ):
+            raise RecoveryPreflightError("Kafka checkpoint Topic does not exist")
+        partitions.extend(
+            TopicPartition(topic, int(part["partition"]))
+            for part in sorted(ids, key=lambda part: int(part["partition"]))
+        )
     consumer = AIOKafkaConsumer(
         bootstrap_servers=bootstrap_servers,
         group_id=group_id,
@@ -223,12 +257,6 @@ async def observe_kafka_checkpoint(
     )
     await consumer.start()
     try:
-        partitions: list[TopicPartition] = []
-        for topic in sorted(topics):
-            ids = await consumer.partitions_for_topic(topic)
-            if ids is None or not ids:
-                raise RecoveryPreflightError("Kafka checkpoint Topic does not exist")
-            partitions.extend(TopicPartition(topic, part) for part in sorted(ids))
 
         async def observe() -> tuple[KafkaPartitionEvidence, ...]:
             beginnings = await consumer.beginning_offsets(partitions)
@@ -338,9 +366,7 @@ def main() -> None:
                 topics=topics,
             )
         )
-        observed = tuple(
-            KafkaPartitionEvidence.parse(item) for item in live["partitions"]
-        )
+        observed = tuple(KafkaPartitionEvidence.parse(item) for item in live["partitions"])
         if observed != checkpoint:
             raise RecoveryPreflightError("live Kafka offsets differ from recovery checkpoint")
     print(

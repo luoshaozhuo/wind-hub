@@ -580,9 +580,13 @@ class MetadataStore:
                 parts = json.loads(identity_json)
             except (TypeError, ValueError) as exc:
                 raise MetadataConflictError("wide subtable identity is malformed") from exc
+            # Subtable identities are composed by the TDengine backend as
+            # (wind_farm_id, device_id, point_table_id, data_level, fingerprint)
+            # in both the DDL and verification paths; do not demand an arity
+            # the writer never produces.
             if (
                 not isinstance(parts, list)
-                or len(parts) != 6
+                or len(parts) != 5
                 or any(not isinstance(item, str) or not item for item in parts)
             ):
                 raise MetadataConflictError("wide subtable full identity is incomplete")
