@@ -35,6 +35,7 @@ class ReliableDeliveryEngine:
     _data_level: str
     _active_io: bool
     _capacity_alarm: str
+    _starvation_alarm: str
     _last_capacity_check: float
     _last_backlog_progress: float
     _last_backlog_output: float
