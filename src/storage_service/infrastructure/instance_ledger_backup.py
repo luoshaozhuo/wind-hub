@@ -224,10 +224,12 @@ def verify_instance_ledger(directory: Path) -> str:
             sqlite3.connect(f"{ledger.as_uri()}?mode=ro&immutable=1", uri=True)
         ) as connection:
             counts = _check_schema(connection)
-            is_archived = (
-                connection.execute("PRAGMA application_id").fetchone()
-                == (ARCHIVE_APPLICATION_ID,)
+            application_id = int(
+                connection.execute("PRAGMA application_id").fetchone()[0]
             )
+            if application_id not in (0, ARCHIVE_APPLICATION_ID):
+                raise InstanceLedgerBackupError("unknown Storage metadata application marker")
+            is_archived = application_id == ARCHIVE_APPLICATION_ID
     except sqlite3.Error as exc:
         raise InstanceLedgerBackupError("unreadable instance ledger") from exc
     if counts != manifest["row_counts"]:
