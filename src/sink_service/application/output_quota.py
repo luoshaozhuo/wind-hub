@@ -101,9 +101,11 @@ class OutputQuota:
             raise
 
         def settle(completed: asyncio.Task[T]) -> None:
-            # Task cancellation is not proof of a native broker outcome. Keep
-            # the permit charged and block every Sink ID sharing this endpoint.
-            if completed.cancelled():
+            # A raised native exception is not proof of a rejected write:
+            # timeout, disconnect and adapter errors may follow a remote commit.
+            # Neither cancellation nor exceptional completion may release the
+            # endpoint permit or allow another write until authoritative fencing.
+            if completed.cancelled() or completed.exception() is not None:
                 self._quarantined_endpoints.add(self._endpoints[sink_id])
                 asyncio.create_task(self._notify_quarantine())
                 return
