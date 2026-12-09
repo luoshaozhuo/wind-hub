@@ -1788,7 +1788,11 @@ flowchart TD
 按 UC 的正常、边界、异常及恢复工况分别记录 PASS/FAIL/BLOCKED/NOT_RUN。宽表行数、Quality/RAW、时间、物理 Schema、Kafka 连续 ACK 和历史聚合均独立核验。§10.6 的 F/TD/P 验收细目按独立真实运行证据裁决，历史审计报告不能替代当前验收证据。
 
 
+**独立裁决边界**：`MODULE_DESIGN_COMPLIANCE`、`MODULE_STATIC_CHECK`、`MODULE_TEST` 和适用的本模块真实 Adapter/资源安全证据共同决定 `MODULE_ACCEPTANCE`；本模块缺陷不能用跨模块 PASS 抵消。其他业务模块或全链路环境缺失只影响相应 `CROSS_MODULE_ACCEPTANCE`/`FULL_CHAIN_E2E`，不得作为单模块不通过的唯一理由；系统生产准入另需真实跨模块及完整 E2E 通过。测试实现须提供本模块 TC→pytest nodeid、marker、Fixture 契约、真实对端及执行状态的可核查映射。
+
 ## 10.6 既有宽表功能、TDengine 与容量测试细目
+
+本节 F/TD/P 细目凡验证真实 Storage 自身 Kafka/TDengine Adapter、宽表、身份围栏、备份、性能、故障恢复者均属模块验收；涉及 Sink/Collector 等其他真实业务模块共同运行的额外链路观察归跨模块/E2E，不能用系统场景缺失阻断本模块，但不得删减 Storage 自身数据安全与持久化判据。
 
 ### 10.6.1 功能、可靠性及配置
 
