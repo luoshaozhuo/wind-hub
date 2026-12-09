@@ -91,6 +91,11 @@
             "key": "REPLACE_REAL_modbus_KEY",
             "device_id": "REPLACE_REAL_modbus_DEVICE",
             "point_id": "REPLACE_REAL_modbus_POINT"
+          },
+          "nats": {
+            "url_env": "WIND_HUB_INT_NATS_URL",
+            "stream": "REPLACE_REAL_COLLECTOR_HISTORY_STREAM",
+            "subject": "wh.hist.batch.REPLACE_FARM.REPLACE_COLLECTOR.REPLACE_MODBUS_DEVICE"
           }
         },
         "iec104": {
@@ -116,6 +121,11 @@
             "key": "REPLACE_REAL_iec104_KEY",
             "device_id": "REPLACE_REAL_iec104_DEVICE",
             "point_id": "REPLACE_REAL_iec104_POINT"
+          },
+          "nats": {
+            "url_env": "WIND_HUB_INT_NATS_URL",
+            "stream": "REPLACE_REAL_COLLECTOR_HISTORY_STREAM",
+            "subject": "wh.hist.batch.REPLACE_FARM.REPLACE_COLLECTOR.REPLACE_IEC104_DEVICE"
           }
         },
         "ads": {
@@ -141,6 +151,11 @@
             "key": "REPLACE_REAL_ads_KEY",
             "device_id": "REPLACE_REAL_ads_DEVICE",
             "point_id": "REPLACE_REAL_ads_POINT"
+          },
+          "nats": {
+            "url_env": "WIND_HUB_INT_NATS_URL",
+            "stream": "REPLACE_REAL_COLLECTOR_HISTORY_STREAM",
+            "subject": "wh.hist.batch.REPLACE_FARM.REPLACE_COLLECTOR.REPLACE_ADS_DEVICE"
           }
         }
       }
@@ -177,6 +192,11 @@
             "auth_env": "WIND_HUB_INT_TDENGINE_BASIC",
             "sql": "SELECT device_id, point_id, ts, value, quality FROM REPLACE_REAL_modbus_TABLE",
             "quality_point_index": 0
+          },
+          "nats": {
+            "url_env": "WIND_HUB_INT_NATS_URL",
+            "stream": "REPLACE_REAL_COLLECTOR_HISTORY_STREAM",
+            "subject": "wh.hist.batch.REPLACE_FARM.REPLACE_COLLECTOR.REPLACE_MODBUS_DEVICE"
           }
         },
         "iec104": {
@@ -209,6 +229,11 @@
             "auth_env": "WIND_HUB_INT_TDENGINE_BASIC",
             "sql": "SELECT device_id, point_id, ts, value, quality FROM REPLACE_REAL_iec104_TABLE",
             "quality_point_index": 0
+          },
+          "nats": {
+            "url_env": "WIND_HUB_INT_NATS_URL",
+            "stream": "REPLACE_REAL_COLLECTOR_HISTORY_STREAM",
+            "subject": "wh.hist.batch.REPLACE_FARM.REPLACE_COLLECTOR.REPLACE_IEC104_DEVICE"
           }
         },
         "ads": {
@@ -241,6 +266,11 @@
             "auth_env": "WIND_HUB_INT_TDENGINE_BASIC",
             "sql": "SELECT device_id, point_id, ts, value, quality FROM REPLACE_REAL_ads_TABLE",
             "quality_point_index": 0
+          },
+          "nats": {
+            "url_env": "WIND_HUB_INT_NATS_URL",
+            "stream": "REPLACE_REAL_COLLECTOR_HISTORY_STREAM",
+            "subject": "wh.hist.batch.REPLACE_FARM.REPLACE_COLLECTOR.REPLACE_ADS_DEVICE"
           }
         }
       }
