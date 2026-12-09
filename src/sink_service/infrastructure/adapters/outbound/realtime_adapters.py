@@ -275,6 +275,7 @@ class RedisOutput:
                     (),
                     error=str(exc) or type(exc).__name__,
                     failed_attempts=1,
+                    native_unknown=True,
                 )
 
 
