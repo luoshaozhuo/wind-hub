@@ -353,12 +353,12 @@ class ReliableDeliveryEngine:
         pending = self._backlog
         threshold = self._reliable["replay_starvation_alarm_seconds"]
         stale = (
-            pending is not None
-            and pending > 0
-            and now - self._last_backlog_progress >= threshold
+            pending is not None and pending > 0 and now - self._last_backlog_progress >= threshold
         )
         if stale and not self._starvation_alarm:
-            self._starvation_alarm = "REPLAY_STARVATION: durable source backlog made no ACK progress"
+            self._starvation_alarm = (
+                "REPLAY_STARVATION: durable source backlog made no ACK progress"
+            )
             logger.warning(
                 "Reliable Delivery %s: replay backlog has no progress for %d seconds",
                 self._definition.delivery_id,
