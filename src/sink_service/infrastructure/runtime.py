@@ -338,12 +338,32 @@ class SinkRuntime:
 
     def _discard_unactivated_fence_locked(self, role: str) -> None:
         """Only legal when the spawn activation gate was never signaled."""
-        paths = self._fence_owned.pop(role, ())
+        paths = self._fence_owned.get(role, ())
+        token = self._fence_tokens.get(role)
+        if paths and not token:
+            self._unsafe_roles.add(role)
+            raise RestartRequiredError("Sink unactivated owner token is missing")
+        try:
+            for path in paths:
+                record = self._read_fence(path)
+                if (
+                    record.get("version") != 1
+                    or record.get("token") != token
+                    or record.get("service_id") != self.plan.service_id
+                    or record.get("role") != role
+                    or record.get("phase") not in ("reserved", "active")
+                ):
+                    raise RestartRequiredError("Sink unactivated owner evidence changed")
+            for path in paths:
+                path.unlink()
+            if paths:
+                self._sync_fence_directory()
+        except (OSError, ValueError, RestartRequiredError):
+            # Unknown ownership must never be silently reclaimed.
+            self._unsafe_roles.add(role)
+            raise
+        self._fence_owned.pop(role, None)
         self._fence_tokens.pop(role, None)
-        for path in paths:
-            path.unlink()
-        if paths:
-            self._sync_fence_directory()
 
     def _release_fence(self, role: str) -> None:
         with self._ownership_lock():
