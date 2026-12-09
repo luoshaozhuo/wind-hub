@@ -127,7 +127,7 @@ async def verify_activation_admission(
     state_path = stage_root / "recovery_state"
     if (
         state_path.is_symlink()
-        or state_path.read_bytes() != b"STAGED_NOT_ACTIVATED\\n"
+        or state_path.read_bytes() != b"STAGED_NOT_ACTIVATED\n"
     ):
         raise RecoveryPreflightError("physical history is not safely staged")
     preflight = verify_recovery_set(
@@ -201,7 +201,7 @@ def main() -> None:
     parser.add_argument("--max-rows", type=int, default=10_000_000)
     args = parser.parse_args()
     password = os.environ.get(args.secret_env, "")
-    if not password or "\\n" in password or "\\r" in password:
+    if not password or "\${k}" in password or "\${k}" in password:
         parser.error("TDengine credentials are unavailable")
     farms: dict[str, Path] = {}
     for entry in args.farm:
