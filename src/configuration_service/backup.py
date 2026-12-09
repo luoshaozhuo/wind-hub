@@ -10,6 +10,7 @@ from collections.abc import Callable, Iterable, Iterator
 from contextlib import AbstractContextManager, closing
 from pathlib import Path
 
+from configuration_service.mutations import _validate_cross_resource_contracts
 from contracts import configuration_pb2 as pb
 
 _BLOCK_SIZE = 1024 * 1024
@@ -48,6 +49,9 @@ def _check_db(path: Path) -> None:
         views = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='view'")}
         if not _required_views().issubset(views):
             raise ValueError("SQLite Configuration read-only View schema is incomplete")
+        # A restored database is a new authoritative configuration domain.
+        # Referential FKs alone cannot prove cross-Service physical ownership.
+        _validate_cross_resource_contracts(db)
 
 
 class DatabaseTransfer:
