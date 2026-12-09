@@ -438,8 +438,8 @@ class SinkRuntime:
 
     async def set_delivery(self, delivery_id: str, *, start: bool) -> str:
         async with self._operations:
-            if not self._started or self._closed or self._unsafe_roles:
-                raise RuntimeError("Sink Service is not ready or native I/O is fenced")
+            if not self._started or self._closed:
+                raise RuntimeError("Sink Service is not ready")
             task = next(
                 (item for item in self.plan.deliveries if item.delivery_id == delivery_id), None
             )
@@ -447,7 +447,11 @@ class SinkRuntime:
                 raise LookupError("Delivery does not exist")
             if not task.enabled:
                 raise ValueError("Delivery disabled in Configuration")
-            child = self._children[task.mode]
+            if task.mode in self._unsafe_roles:
+                raise RuntimeError("Sink target native I/O ownership is fenced UNKNOWN")
+            child = self._children.get(task.mode)
+            if child is None:
+                raise RuntimeError("Sink data-plane role is not ready")
             # Record the intention before the side-effecting IPC. If the child
             # executes STOP but its response is lost, supervisor recovery must
             # not resurrect the manually stopped Delivery.
