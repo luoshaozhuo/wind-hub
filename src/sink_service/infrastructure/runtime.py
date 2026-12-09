@@ -82,6 +82,10 @@ class SinkRuntime:
         self._unsafe_roles: set[str] = {
             role for role in _ROLES
             if any(path.exists() for path in self._fence_paths(role, source))
+            or (
+                self._fence_dir
+                / f"{hashlib.sha256(f'{self.plan.service_id}:{role}'.encode()).hexdigest()}.owner"
+            ).exists()
         }
 
     def _fence_paths(
@@ -109,7 +113,7 @@ class SinkRuntime:
                 fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
                 claimed.append(path)
                 with os.fdopen(fd, "w") as output:
-                    output.write(f"{role}:{self.plan.config_hash}\\n")
+                    output.write(f"{role}:{source.config_hash}\n")
                     output.flush()
                     os.fsync(output.fileno())
             directory_fd = os.open(self._fence_dir, os.O_RDONLY | os.O_DIRECTORY)
