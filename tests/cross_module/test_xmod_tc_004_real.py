@@ -1,0 +1,138 @@
+"""XMOD-004: third-party Modbus G1 command to Commander and simulated PLC."""
+
+from __future__ import annotations
+
+import json
+import math
+import os
+import time
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+from uuid import uuid4
+
+import grpc
+import pytest
+
+from contracts import common_pb2 as common
+from contracts import data_generator_pb2 as dg
+from contracts import data_generator_pb2_grpc as dg_rpc
+from tests.e2e.test_dcems_control import (
+    _api,
+    _await_applied,
+    _events,
+    _inject_env,
+    _login,
+    _metadata,
+    _request_id,
+    _settled,
+)
+from tests.e2e.test_three_exit import _dcems, _sql
+
+pytestmark = [pytest.mark.docker, pytest.mark.real_service, pytest.mark.slow]
+
+
+@pytest.mark.int_tc("XMOD-TC-004-01")
+def test_xmod_tc_004_vendor_gateway_commander_real_plc(
+    int_manifest: dict[str, Any], int_segment: dict[str, Any], int_evidence_dir: Path
+) -> None:
+    """Vendor server must write G1 Modbus; DG must physically execute via G2."""
+    assert int_segment["protocol"] in ("modbus", "iec104", "ads")
+    generator = int_segment["generator"]
+    dcems = int_segment["dcems"]
+    ingress = int_segment["gateway_g1"]
+    commander = int_segment["commander"]
+    session = _login(dcems)
+
+    with grpc.insecure_channel(generator["endpoint"]) as channel:
+        api = dg_rpc.DataGeneratorServiceStub(channel)
+        started = api.StartGeneration(
+            dg.StartGenerationRequest(scenario_id=generator["scenario_id"]),
+            metadata=_metadata(generator["token_env"]),
+            timeout=20,
+        )
+        assert started.accepted and started.generation_id, started
+        try:
+            mode_id = str(uuid4())
+            configured = api.UpdateVariables(
+                dg.UpdateVariablesRequest(
+                    generation_id=started.generation_id,
+                    device_id=generator["device_id"],
+                    request_id=mode_id,
+                    values=[
+                        dg.VariableUpdate(
+                            point_id="control_mode",
+                            value=common.ScalarValue(sint64_value=1),
+                        )
+                    ],
+                ),
+                metadata=_metadata(_inject_env(generator)),
+                timeout=20,
+            )
+            assert configured.accepted
+            _await_applied(api, started.generation_id, mode_id, _inject_env(generator))
+
+            before = {event.event_id for event in _events(ingress, "protocol write event")}
+            issued_at = datetime.now(UTC)
+            target = float(dcems["command_value_kw"])
+            reply = _api(
+                os.environ[dcems["url_env"]],
+                "/api/config/setParam",
+                token=session,
+                body={"param": {f"{dcems['device_id']}_{dcems['control_point']}": target}},
+            )
+            assert reply.get("code") == "200", reply
+            request_id = _request_id(before, ingress, issued_at=issued_at)
+            settled = _settled(commander, request_id)
+            assert settled.state == "SUCCEEDED" and settled.io_settled, settled
+            assert len(settled.commands) == 1
+            result = settled.commands[0]
+            assert (
+                result.state == "SUCCEEDED"
+                and result.outcome == "CONFIRMED_SUCCESS"
+                and result.io_settled
+                and result.command_id
+            ), result
+            execution = _await_applied(
+                api, started.generation_id, result.command_id, _inject_env(generator)
+            )
+            assert execution.state == "APPLIED" and execution.effective_step > 0
+            deadline = time.monotonic() + float(int_segment.get("feedback_timeout_s", 90))
+            feedback: list[dict[str, Any]] = []
+            while time.monotonic() < deadline:
+                feedback = _dcems({**dcems, "sql": _sql(dcems["feedback_sql"])})
+                if any(
+                    row["time"] >= issued_at
+                    and math.isclose(
+                        row["value"], float(dcems["expected_feedback_w"]),
+                        abs_tol=2000.0, rel_tol=0.02,
+                    )
+                    for row in feedback
+                ):
+                    break
+                time.sleep(2)
+            else:
+                pytest.fail("FAIL: actual simulated PLC feedback was not re-acquired by DCEMS")
+            evidence = {
+                "tc": "XMOD-TC-004-01",
+                "run_id": int_manifest["run_id"],
+                "protocol": int_segment["protocol"],
+                "source": "actual DCEMS application and unique G1 Modbus write",
+                "gateway_ingress": ingress["gateway_id"],
+                "request_id": request_id,
+                "command_id": result.command_id,
+                "physical_generation_id": started.generation_id,
+                "effective_step": execution.effective_step,
+                "feedback_count": len(feedback),
+                "protocol_ack_as_execution_proof": False,
+            }
+            (int_evidence_dir / "xmod-004.json").write_text(
+                json.dumps(evidence, ensure_ascii=False, indent=2), encoding="utf-8"
+            )
+        finally:
+            stopped = api.StopGeneration(
+                dg.StopGenerationRequest(generation_id=started.generation_id),
+                metadata=_metadata(generator["token_env"]),
+                timeout=20,
+            )
+            assert stopped.accepted, stopped
