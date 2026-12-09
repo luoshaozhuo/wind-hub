@@ -32,12 +32,13 @@ from tests.e2e.test_three_exit import _dcems, _sql
 pytestmark = [pytest.mark.docker, pytest.mark.real_service, pytest.mark.slow]
 
 
+@pytest.mark.parametrize("protocol", ["modbus", "iec104", "ads"])
 @pytest.mark.int_tc("XMOD-TC-004-01")
 def test_xmod_tc_004_vendor_gateway_commander_real_plc(
-    int_manifest: dict[str, Any], int_segment: dict[str, Any], int_evidence_dir: Path
+    int_manifest: dict[str, Any], int_segment: dict[str, Any], int_evidence_dir: Path, protocol: str
 ) -> None:
     """Vendor server must write G1 Modbus; DG must physically execute via G2."""
-    assert int_segment["protocol"] in ("modbus", "iec104", "ads")
+    assert int_segment["protocol"] == protocol
     generator = int_segment["generator"]
     dcems = int_segment["dcems"]
     ingress = int_segment["gateway_g1"]
@@ -126,7 +127,7 @@ def test_xmod_tc_004_vendor_gateway_commander_real_plc(
                 "feedback_count": len(feedback),
                 "protocol_ack_as_execution_proof": False,
             }
-            (int_evidence_dir / "xmod-004.json").write_text(
+            (int_evidence_dir / f"xmod-004-{protocol}.json").write_text(
                 json.dumps(evidence, ensure_ascii=False, indent=2), encoding="utf-8"
             )
         finally:
