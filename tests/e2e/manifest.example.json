@@ -82,7 +82,7 @@
     "container": "test-owned-configuration",
     "schema_version": "1.0.0",
     "token_env": "WIND_HUB_D12_CONFIGURATION_TOKEN",
-    "expected_revision": "REPLACE_SQLITE_CONFIG_REVISION"
+    "expected_config_hash": "REPLACE_ACTUAL_GLOBAL_CONFIG_HASH"
   },
   "infrastructure_project": "windhub-d12-infra-unique",
   "nats": {
