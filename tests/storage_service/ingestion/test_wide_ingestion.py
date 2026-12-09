@@ -100,14 +100,20 @@ def _service(*, writer_count: int = 1) -> tuple[WideIngestionService, Mock, Mock
     # 与 MetadataStore 相同的冻结 record_id 内容栅栏语义。
     identities: dict[str, str] = {}
 
-    def _reserve(*, record_id: str, payload: bytes, **_kwargs: object) -> None:
-        digest = hashlib.sha256(payload).hexdigest()
-        previous = identities.get(record_id)
-        if previous is not None and previous != digest:
-            raise RuntimeError("same Kafka record_id has different durable source content")
-        identities[record_id] = digest
+    def _reserve(records: list[tuple[str, bytes, str, int, int]]) -> int | None:
+        # 与 MetadataStore 相同的冻结语义：整批原子、边扫边记，同批内重复也会
+        # 被发现；同 record_id 不同字节返回首个冲突下标且不做任何预留。
+        staged: dict[str, str] = {}
+        for position, (record_id, payload, _topic, _partition, _offset) in enumerate(records):
+            digest = hashlib.sha256(payload).hexdigest()
+            previous = identities.get(record_id, staged.get(record_id))
+            if previous is not None and previous != digest:
+                return position
+            staged[record_id] = digest
+        identities.update(staged)
+        return None
 
-    evidence.reserve_kafka_record.side_effect = _reserve
+    evidence.reserve_kafka_records.side_effect = _reserve
     service = WideIngestionService(
         storage=backend,
         resolver=resolver,

@@ -171,8 +171,11 @@ class SinkDataWorker:
 
     def state(self, delivery_id: str) -> str:
         task = next(
-            (item for item in self.plan.deliveries
-             if item.delivery_id == delivery_id and item.mode == self.role),
+            (
+                item
+                for item in self.plan.deliveries
+                if item.delivery_id == delivery_id and item.mode == self.role
+            ),
             None,
         )
         if task is None:
@@ -191,8 +194,8 @@ class SinkDataWorker:
         runtime = self._reliable.get(delivery_id)
         if runtime is None:
             return "STOPPED"
-        task = runtime._task
-        if task is None or task.done():
+        source_task = runtime._task
+        if source_task is None or source_task.done():
             return "FAILED"
         return "DEGRADED" if runtime.last_error else "RUNNING"
 

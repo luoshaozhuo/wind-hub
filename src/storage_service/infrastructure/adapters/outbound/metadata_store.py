@@ -306,9 +306,7 @@ class MetadataStore:
             if cursor.rowcount != 1:
                 raise MetadataConflictError("reservation changed or disappeared")
 
-    def reserve_kafka_records(
-        self, records: list[tuple[str, bytes, str, int, int]]
-    ) -> int | None:
+    def reserve_kafka_records(self, records: list[tuple[str, bytes, str, int, int]]) -> int | None:
         """Atomically reserve one flush of immutable Kafka record identities.
 
         Return the first conflicting input index without making ANY reservations from

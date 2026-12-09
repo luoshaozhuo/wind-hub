@@ -5,10 +5,9 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
-import os
-from pathlib import Path
 import logging
 import multiprocessing
+import os
 import time
 import uuid
 from collections import deque
@@ -16,6 +15,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from multiprocessing.connection import Connection
 from multiprocessing.process import BaseProcess
+from pathlib import Path
 from typing import Any
 
 from core.application.runtime_reload import RestartRequiredError
@@ -76,16 +76,12 @@ class SinkRuntime:
         # A worker process dying is not a native Kafka/Gateway I/O fence.
         # An on-disk owner marker survives loss of Main and blocks a new
         # writer until a positively acknowledged SHUTDOWN + OS exit.
-        semantics = Path(
-            os.environ.get("WIND_HUB_SINK_SEMANTICS_DIR", "/app/data/sink/semantics")
-        )
+        semantics = Path(os.environ.get("WIND_HUB_SINK_SEMANTICS_DIR", "/app/data/sink/semantics"))
         self._fence_dir = Path(
             os.environ.get("WIND_HUB_SINK_FENCE_DIR", str(semantics.parent / "fences"))
         )
         self._fence_owned: set[str] = set()
-        self._unsafe_roles: set[str] = {
-            role for role in _ROLES if self._fence_path(role).exists()
-        }
+        self._unsafe_roles: set[str] = {role for role in _ROLES if self._fence_path(role).exists()}
 
     def _fence_path(self, role: str) -> Path:
         label = hashlib.sha256(f"{self.plan.service_id}:{role}".encode()).hexdigest()

@@ -138,15 +138,18 @@ class _Evidence:
         self.blocks: list[tuple[str, int, int, str, bytes]] = []
         self.identities: dict[str, str] = {}
 
-    def reserve_kafka_record(
-        self, *, record_id: str, payload: bytes, topic: str, partition: int, offset: int
-    ) -> None:
-        # 与 MetadataStore 相同的冻结语义：同 record_id 不同字节阻断，相同字节幂等。
-        digest = hashlib.sha256(payload).hexdigest()
-        previous = self.identities.get(record_id)
-        if previous is not None and previous != digest:
-            raise RuntimeError("same Kafka record_id has different durable source content")
-        self.identities[record_id] = digest
+    def reserve_kafka_records(self, records: list[tuple[str, bytes, str, int, int]]) -> int | None:
+        # 与 MetadataStore 相同的冻结语义：整批原子、边扫边记，同批内重复也会
+        # 被发现；同 record_id 不同字节返回首个冲突下标且不做任何预留。
+        staged: dict[str, str] = {}
+        for position, (record_id, payload, _topic, _partition, _offset) in enumerate(records):
+            digest = hashlib.sha256(payload).hexdigest()
+            previous = self.identities.get(record_id, staged.get(record_id))
+            if previous is not None and previous != digest:
+                return position
+            staged[record_id] = digest
+        self.identities.update(staged)
+        return None
 
     def block_partition(
         self, topic: str, partition: int, offset: int, reason: str, payload: bytes
