@@ -403,6 +403,41 @@ async def _worker_loop(
             await worker.stop()
 
 
+def _write_clean_exit_receipt(marker_paths: tuple[str, ...]) -> None:
+    """Persist native-I/O settlement evidence before clean worker OS exit."""
+    if not marker_paths:
+        return
+    stat = Path(f"/proc/{os.getpid()}/stat").read_text(encoding="utf-8")
+    worker_start = stat.rsplit(")", 1)[1].strip().split()[19]
+    records: list[tuple[Path, dict[str, Any]]] = []
+    for name in marker_paths:
+        path = Path(name)
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+        with os.fdopen(fd, "r", encoding="utf-8") as source:
+            record = json.load(source)
+        if (
+            not isinstance(record, dict)
+            or record.get("version") != 1
+            or record.get("phase") != "active"
+            or record.get("worker_pid") != os.getpid()
+            or record.get("worker_start") != worker_start
+        ):
+            raise RuntimeError("Sink owner record does not match the clean worker")
+        records.append((path, record))
+    for path, record in records:
+        record["phase"] = "clean"
+        fd = os.open(path, os.O_WRONLY | os.O_TRUNC | os.O_NOFOLLOW)
+        with os.fdopen(fd, "w", encoding="utf-8") as output:
+            output.write(json.dumps(record, separators=(",", ":"), sort_keys=True) + "\n")
+            output.flush()
+            os.fsync(output.fileno())
+    directory_fd = os.open(Path(marker_paths[0]).parent, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(directory_fd)
+    finally:
+        os.close(directory_fd)
+
+
 def sink_worker_entry(
     connection: Connection,
     role: str,
@@ -410,6 +445,7 @@ def sink_worker_entry(
     config_hash: str,
     initially_stopped: tuple[str, ...],
     activation_gate: Any,
+    marker_paths: tuple[str, ...],
 ) -> None:
     """Wait for a durable PID-owned reservation before opening native I/O."""
     logging.basicConfig(level=logging.INFO)
@@ -417,6 +453,13 @@ def sink_worker_entry(
         if not activation_gate.wait(timeout=30.0):
             raise RuntimeError("Sink worker activation was not durably authorized")
         asyncio.run(_worker_loop(connection, role, config_bytes, config_hash, initially_stopped))
+        # _worker_loop can return only after its finally block has safely
+        # stopped all native I/O. A new Main can trust this durable receipt
+        # only after both the former Main and this worker PID have terminated.
+        try:
+            _write_clean_exit_receipt(marker_paths)
+        except (OSError, RuntimeError, ValueError, IndexError):
+            _LOG.error("Sink %s clean exit receipt could not be persisted", role)
     except BaseException as exc:
         _LOG.exception("Sink %s worker stopped without confirmed clean shutdown", role)
         with contextlib.suppress(OSError, EOFError):
