@@ -127,6 +127,10 @@ def migrate_identity_archive(metadata_path: Path, *, batch_size: int = 2000) -> 
                     db.execute(_CREATE)
                     db.execute("PRAGMA user_version=1")
             with closing(open_archive(path)) as archive:
+                archive_stat = os.stat(path)
+                archive_identity = (archive_stat.st_dev, archive_stat.st_ino)
+                if archive_stat.st_nlink != 1:
+                    raise IdentityArchiveError("archive must not have hard links")
                 application_id = int(main.execute("PRAGMA application_id").fetchone()[0])
                 if application_id not in (0, ARCHIVE_APPLICATION_ID):
                     raise IdentityArchiveError("unknown SQLite application marker")
@@ -161,6 +165,18 @@ def migrate_identity_archive(metadata_path: Path, *, batch_size: int = 2000) -> 
                     except BaseException:
                         archive.execute("ROLLBACK")
                         raise
+                    # Never delete the source if the committed archive file
+                    # became unlinked, replaced or its mounted volume vanished.
+                    try:
+                        current = os.stat(path, follow_symlinks=False)
+                    except OSError as exc:
+                        raise IdentityArchiveError("archive disappeared after commit") from exc
+                    if (
+                        path.is_symlink()
+                        or current.st_nlink != 1
+                        or (current.st_dev, current.st_ino) != archive_identity
+                    ):
+                        raise IdentityArchiveError("archive changed before active identity deletion")
                     # Archived transaction has now reached durable SQLite FULL
                     # commit; a crash before DELETE simply leaves duplicates.
                     main.execute("BEGIN IMMEDIATE")
