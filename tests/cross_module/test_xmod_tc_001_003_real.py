@@ -130,6 +130,7 @@ def test_xmod_tc_003_real_sink_kafka_storage_tdengine(
 ) -> None:
     """Only TDengine independent SQL AND the formal Storage RPC prove persistence."""
     assert int_segment["protocol"] == protocol
+    verify_plc_protocol(int_manifest, int_segment)
     evidence = _observe_generation(int_manifest, int_segment, persistent=True)
     (int_evidence_dir / f"xmod-003-{protocol}.json").write_text(
         json.dumps(evidence, ensure_ascii=False, indent=2), encoding="utf-8"
