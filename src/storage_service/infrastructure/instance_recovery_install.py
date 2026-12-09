@@ -18,11 +18,13 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from storage_service.infrastructure.instance_recovery_admission import (
-    require_empty_kafka_group,
-)
-from storage_service.infrastructure.instance_recovery_stage import _verify_restored_tables
 from storage_service.domain.wide_schema import WideSchema
+from storage_service.infrastructure.adapters.outbound.tdengine_backup import NativeBackupError
+from storage_service.infrastructure.instance_ledger_backup import (
+    InstanceLedgerBackupError,
+    verify_instance_ledger,
+)
+from storage_service.infrastructure.instance_recovery_admission import require_empty_kafka_group
 from storage_service.infrastructure.instance_recovery_preflight import (
     KafkaPartitionEvidence,
     RecoveryPreflightError,
@@ -30,11 +32,7 @@ from storage_service.infrastructure.instance_recovery_preflight import (
     observe_kafka_checkpoint,
     verify_recovery_set,
 )
-from storage_service.infrastructure.adapters.outbound.tdengine_backup import NativeBackupError
-from storage_service.infrastructure.instance_ledger_backup import (
-    InstanceLedgerBackupError,
-    verify_instance_ledger,
-)
+from storage_service.infrastructure.instance_recovery_stage import _verify_restored_tables
 
 PREPARING = b"PREPARING\n"
 READY = b"READY\n"
