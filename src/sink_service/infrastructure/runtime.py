@@ -360,17 +360,30 @@ class SinkRuntime:
                             )
                     continue
                 if not child.process.is_alive():
-                    self._mark_unsafe(role)
-                    if child.error != "worker process terminated; data-plane ownership lost":
-                        self.record("WORKER_EXITED", role, "ERROR")
-                    child.error = "worker process terminated; data-plane ownership lost"
-                    for state in child.status.values():
-                        if isinstance(state, dict):
-                            state["state"] = "FAILED"
-                    # A dead process is not proof that its last remote
-                    # operation stopped. Retain the durable fence; an external
-                    # authenticated fencing procedure is required before
-                    # ownership can be transferred to a replacement writer.
+                    # The worker entrypoint returns exitcode 0 only after
+                    # worker.stop() has certified native quota/connection drain.
+                    # Abnormal exit remains UNKNOWN and is never auto-unfenced.
+                    async with self._operations:
+                        await asyncio.to_thread(child.process.join, 0)
+                        if child.process.exitcode == 0:
+                            try:
+                                self._unsafe_roles.discard(role)
+                                self._release_fence(role)
+                            except (OSError, RuntimeError, RestartRequiredError):
+                                self._mark_unsafe(role)
+                            else:
+                                child.connection.close()
+                                child.process.close()
+                                self._children.pop(role, None)
+                                self.record("WORKER_CLEAN_EXIT", role)
+                                continue
+                        self._mark_unsafe(role)
+                        if child.error != "worker process terminated; data-plane ownership lost":
+                            self.record("WORKER_EXITED", role, "ERROR")
+                        child.error = "worker process terminated; data-plane ownership lost"
+                        for state in child.status.values():
+                            if isinstance(state, dict):
+                                state["state"] = "FAILED"
                     continue
                 try:
                     if child.generation != self.plan.config_hash:
