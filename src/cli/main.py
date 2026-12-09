@@ -314,9 +314,10 @@ def _execute_compose(command: list[str]) -> None:
 def deploy_validate(
     config: Path | None = typer.Option(None, "--config"),
 ) -> None:
-    """Validate the exact authoritative Compose configuration before deployment."""
-    command, _ = _business_compose_command(config)
+    """Validate Compose and the live authoritative Configuration ownership."""
+    command, available = _business_compose_command(config)
     _execute_compose([*command, "config", "--quiet"])
+    _configuration_ready(config, sorted(available))
 
 
 @deployment.command("plan")
