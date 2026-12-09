@@ -206,4 +206,10 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    import sys
+
+    try:
+        main()
+    except (IdentityArchiveError, OSError, ValueError, sqlite3.Error) as exc:
+        print(f"Storage identity migration rejected: {type(exc).__name__}", file=sys.stderr)
+        raise SystemExit(2) from None
