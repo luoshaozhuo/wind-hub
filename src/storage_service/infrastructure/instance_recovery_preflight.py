@@ -115,6 +115,7 @@ def verify_recovery_set(
     db_file = instance_ledger / "instance_ledger.sqlite3"
     bindings: dict[str, set[tuple[str, str, str, str]]] = {}
     ownership: dict[str, set[tuple[str, str, str]]] = {}
+    semantic_pins: dict[str, str] = {}
     with closing(
         sqlite3.connect(f"{db_file.as_uri()}?mode=ro&immutable=1", uri=True)
     ) as db:
@@ -133,6 +134,12 @@ def verify_recovery_set(
             ownership.setdefault(str(database), set()).add(
                 (str(name), str(digest), str(state))
             )
+        semantic_pins = {
+            str(key): str(digest)
+            for key, digest in db.execute(
+                "SELECT point_table_id,semantic_sha256 FROM semantic_pins"
+            )
+        }
         blocks = tuple(db.execute(
             """SELECT topic,partition_id,offset_id FROM blocked_partitions"""
         ))
@@ -154,6 +161,8 @@ def verify_recovery_set(
         saved_bindings = {tuple(item) for item in history["device_bindings"]}
         if saved_bindings != bindings[farm]:
             raise RecoveryPreflightError("Farm historical binding closure mismatch")
+        if history["semantic_pins"] != semantic_pins:
+            raise RecoveryPreflightError("immutable PointTable semantic pins differ")
         saved_objects = {
             (str(item["name"]), str(item["full_sha256"]), "READY")
             for item in manifest["wide_schema_ownership"]
