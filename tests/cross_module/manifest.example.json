@@ -17,7 +17,8 @@
     "gateway_g2": {
       "container": "REPLACE_REAL_gateway_g2_CONTAINER",
       "project": "windhub-int-business-prod",
-      "image_id": "REPLACE_REAL_SHA256_IMAGE_ID"
+      "image_id": "REPLACE_REAL_SHA256_IMAGE_ID",
+      "service_id": "REPLACE_ACTUAL_G2_SERVICE_ID"
     },
     "collector": {
       "container": "REPLACE_REAL_collector_CONTAINER",
@@ -63,6 +64,13 @@
       "container": "REPLACE_REAL_dcems_CONTAINER",
       "project": "windhub-int-vendor-prod",
       "image_id": "REPLACE_REAL_SHA256_IMAGE_ID"
+    },
+    "configuration": {
+      "container": "REPLACE_REAL_CONFIGURATION_CONTAINER",
+      "project": "windhub-int-business-prod",
+      "image_id": "REPLACE_REAL_SHA256_IMAGE_ID",
+      "endpoint": "127.0.0.1:PORT",
+      "token_env": "WIND_HUB_INT_CONFIGURATION_TOKEN"
     }
   },
   "segments": {
@@ -96,6 +104,10 @@
             "url_env": "WIND_HUB_INT_NATS_URL",
             "stream": "REPLACE_REAL_COLLECTOR_HISTORY_STREAM",
             "subject": "wh.hist.batch.REPLACE_FARM.REPLACE_COLLECTOR.REPLACE_MODBUS_DEVICE"
+          },
+          "gateway_g2": {
+            "gateway_id": "REPLACE_REAL_MODBUS_GATEWAY_ID",
+            "device_id": "REPLACE_REAL_modbus_DEVICE"
           }
         },
         "iec104": {
@@ -126,6 +138,10 @@
             "url_env": "WIND_HUB_INT_NATS_URL",
             "stream": "REPLACE_REAL_COLLECTOR_HISTORY_STREAM",
             "subject": "wh.hist.batch.REPLACE_FARM.REPLACE_COLLECTOR.REPLACE_IEC104_DEVICE"
+          },
+          "gateway_g2": {
+            "gateway_id": "REPLACE_REAL_IEC104_GATEWAY_ID",
+            "device_id": "REPLACE_REAL_iec104_DEVICE"
           }
         },
         "ads": {
@@ -156,6 +172,10 @@
             "url_env": "WIND_HUB_INT_NATS_URL",
             "stream": "REPLACE_REAL_COLLECTOR_HISTORY_STREAM",
             "subject": "wh.hist.batch.REPLACE_FARM.REPLACE_COLLECTOR.REPLACE_ADS_DEVICE"
+          },
+          "gateway_g2": {
+            "gateway_id": "REPLACE_REAL_ADS_GATEWAY_ID",
+            "device_id": "REPLACE_REAL_ads_DEVICE"
           }
         }
       }
@@ -197,6 +217,10 @@
             "url_env": "WIND_HUB_INT_NATS_URL",
             "stream": "REPLACE_REAL_COLLECTOR_HISTORY_STREAM",
             "subject": "wh.hist.batch.REPLACE_FARM.REPLACE_COLLECTOR.REPLACE_MODBUS_DEVICE"
+          },
+          "gateway_g2": {
+            "gateway_id": "REPLACE_REAL_MODBUS_GATEWAY_ID",
+            "device_id": "REPLACE_REAL_modbus_DEVICE"
           }
         },
         "iec104": {
@@ -234,6 +258,10 @@
             "url_env": "WIND_HUB_INT_NATS_URL",
             "stream": "REPLACE_REAL_COLLECTOR_HISTORY_STREAM",
             "subject": "wh.hist.batch.REPLACE_FARM.REPLACE_COLLECTOR.REPLACE_IEC104_DEVICE"
+          },
+          "gateway_g2": {
+            "gateway_id": "REPLACE_REAL_IEC104_GATEWAY_ID",
+            "device_id": "REPLACE_REAL_iec104_DEVICE"
           }
         },
         "ads": {
@@ -271,6 +299,10 @@
             "url_env": "WIND_HUB_INT_NATS_URL",
             "stream": "REPLACE_REAL_COLLECTOR_HISTORY_STREAM",
             "subject": "wh.hist.batch.REPLACE_FARM.REPLACE_COLLECTOR.REPLACE_ADS_DEVICE"
+          },
+          "gateway_g2": {
+            "gateway_id": "REPLACE_REAL_ADS_GATEWAY_ID",
+            "device_id": "REPLACE_REAL_ads_DEVICE"
           }
         }
       }
@@ -323,7 +355,11 @@
             "source_point_id": "REPLACE_REAL_modbus_POINT",
             "measurement_point_id": "REPLACE_REAL_VENDOR_POINT"
           },
-          "feedback_timeout_s": 90
+          "feedback_timeout_s": 90,
+          "gateway_g2": {
+            "gateway_id": "REPLACE_REAL_MODBUS_GATEWAY_ID",
+            "device_id": "REPLACE_REAL_modbus_DEVICE"
+          }
         },
         "iec104": {
           "protocol": "iec104",
@@ -371,7 +407,11 @@
             "source_point_id": "REPLACE_REAL_iec104_POINT",
             "measurement_point_id": "REPLACE_REAL_VENDOR_POINT"
           },
-          "feedback_timeout_s": 90
+          "feedback_timeout_s": 90,
+          "gateway_g2": {
+            "gateway_id": "REPLACE_REAL_IEC104_GATEWAY_ID",
+            "device_id": "REPLACE_REAL_iec104_DEVICE"
+          }
         },
         "ads": {
           "protocol": "ads",
@@ -419,9 +459,14 @@
             "source_point_id": "REPLACE_REAL_ads_POINT",
             "measurement_point_id": "REPLACE_REAL_VENDOR_POINT"
           },
-          "feedback_timeout_s": 90
+          "feedback_timeout_s": 90,
+          "gateway_g2": {
+            "gateway_id": "REPLACE_REAL_ADS_GATEWAY_ID",
+            "device_id": "REPLACE_REAL_ads_DEVICE"
+          }
         }
       }
     }
-  }
+  },
+  "config_hash": "REPLACE_ACTUAL_GLOBAL_64_HEX_CONFIG_HASH"
 }
