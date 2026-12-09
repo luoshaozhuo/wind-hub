@@ -41,7 +41,9 @@ def int_manifest() -> dict[str, Any]:
     assert path.is_file() and not path.is_symlink(), path
     manifest = json.loads(path.read_text(encoding="utf-8"))
     assert isinstance(manifest, dict) and manifest.get("isolated") is True
-    assert isinstance(manifest.get("run_id"), str)
+    assert isinstance(manifest.get("run_id"), str) and re.fullmatch(
+        r"int-[a-z0-9-]{12,}", manifest["run_id"]
+    )
     project = manifest.get("project")
     assert isinstance(project, str) and _PROJECT.fullmatch(project)
     sha = manifest.get("source_sha")
@@ -52,6 +54,10 @@ def int_manifest() -> dict[str, Any]:
     assert actual == sha, "INT source SHA must equal the deployed candidate"
     roles = manifest.get("roles")
     assert isinstance(roles, dict) and roles
+    assert set(roles) <= {
+        "generator", "gateway_g1", "gateway_g2", "collector", "nats",
+        "sink", "redis", "kafka", "storage", "tdengine", "commander", "dcems",
+    }
     for role, entry in roles.items():
         assert isinstance(entry, dict) and entry.get("container"), role
         owner = entry.get("project", project)
@@ -77,6 +83,16 @@ def int_segment(int_manifest: dict[str, Any], request: pytest.FixtureRequest) ->
     assert isinstance(segment, dict), f"BLOCKED: missing segment configuration {tc}"
     for role in segment.get("additional_roles", []):
         assert role in roles, f"BLOCKED: unavailable participant {role}"
+    protocol = getattr(getattr(request.node, "callspec", None), "params", {}).get("protocol")
+    if protocol is not None:
+        variants = segment.get("protocols")
+        assert isinstance(variants, dict) and protocol in variants, (
+            f"BLOCKED: no real {protocol} PLC configuration for {tc}"
+        )
+        concrete = variants[protocol]
+        assert isinstance(concrete, dict)
+        assert concrete.get("protocol") == protocol
+        return concrete
     return segment
 
 
