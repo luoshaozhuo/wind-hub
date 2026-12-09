@@ -13,6 +13,7 @@ import pytest
 
 from contracts import data_generator_pb2 as dg
 from contracts import data_generator_pb2_grpc as dg_rpc
+from tests.cross_module.real_nats_observer import read_last_collector_batch
 from tests.e2e.conftest import require_token
 from tests.e2e.test_three_exit import _matching, _redis, _storage, _tdengine, _truth
 
@@ -63,6 +64,8 @@ def _observe_generation(
                         }
                     else:
                         observed = {"redis": _redis(segment["redis"])}
+                    batch_id, nats_rows = read_last_collector_batch(segment["nats"])
+                    observed["nats"] = nats_rows
                     matching = next(
                         (
                             row for row in truth
@@ -88,6 +91,7 @@ def _observe_generation(
                             "device_id": matching["device_id"],
                             "point_id": matching["point_id"],
                             "physical_storage_verified": persistent,
+                            "real_collector_jetstream_batch_id": batch_id,
                             "kafka_ack_is_persistence": False,
                             "observers": {key: len(rows) for key, rows in observed.items()},
                         }
