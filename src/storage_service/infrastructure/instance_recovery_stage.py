@@ -27,6 +27,9 @@ from storage_service.infrastructure.adapters.outbound.tdengine_backup import (
     _claim_controlling_tty,
     _pump_pty_input,
 )
+from storage_service.infrastructure.instance_recovery_admission import (
+    require_empty_kafka_group,
+)
 from storage_service.infrastructure.instance_ledger_backup import (
     InstanceLedgerBackupError,
     verify_instance_ledger,
@@ -210,6 +213,7 @@ async def stage_recovery(
         if actual != checkpoints:
             raise RecoveryPreflightError("live Kafka position is not frozen at recovery boundary")
 
+    await require_empty_kafka_group(kafka_bootstrap, expected_group_id)
     await require_stable_kafka()
     await asyncio.to_thread(
         _verify_target_empty,
@@ -325,6 +329,7 @@ async def stage_recovery(
         if recheck != preflight:
             raise RecoveryPreflightError("recovery evidence changed during physical staging")
         await require_stable_kafka()
+        await require_empty_kafka_group(kafka_bootstrap, expected_group_id)
         state.write_text("STAGED_NOT_ACTIVATED\n", encoding="ascii")
         with state.open("rb") as evidence:
             os.fsync(evidence.fileno())
