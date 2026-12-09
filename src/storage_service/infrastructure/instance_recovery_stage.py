@@ -254,7 +254,7 @@ def main() -> None:
     parser.add_argument("--secret-env", required=True)
     args = parser.parse_args()
     secret = os.environ.get(args.secret_env, "")
-    if len(secret.encode("utf-8")) < 1 or "\\n" in secret or "\\r" in secret:
+    if len(secret.encode("utf-8")) < 1 or "\n" in secret or "\r" in secret:
         parser.error("isolated target credentials unavailable")
     farms: dict[str, Path] = {}
     for value in args.farm:
