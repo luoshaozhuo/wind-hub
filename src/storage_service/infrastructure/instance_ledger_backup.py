@@ -234,6 +234,8 @@ def verify_instance_ledger(directory: Path) -> str:
         raise InstanceLedgerBackupError("instance ledger row-count mismatch")
     if is_archived != ("identity_archive" in manifest):
         raise InstanceLedgerBackupError("identity archive is missing from instance snapshot")
+    if (_ARCHIVE in actual_names) != is_archived:
+        raise InstanceLedgerBackupError("instance archive file and SQLite marker disagree")
     if is_archived:
         archive = directory / _ARCHIVE
         claim = manifest["identity_archive"]
