@@ -152,7 +152,6 @@ def compose(
         raise typer.Exit(code=result.returncode)
 
 
-
 def _check_sink_container_owner(service_id: str) -> None:
     """Reject another local Docker project's active copy of the same Sink."""
     listed = subprocess.run(
@@ -185,9 +184,7 @@ def _check_sink_container_owner(service_id: str) -> None:
         if env.get("SERVICE_ID") != service_id:
             continue
         if labels.get("com.docker.compose.project") != "windhub-business":
-            raise ValueError(
-                "another active Docker deployment already owns this Sink Service ID"
-            )
+            raise ValueError("another active Docker deployment already owns this Sink Service ID")
         same_project_owners += 1
     if same_project_owners > 1:
         raise ValueError("multiple running copies of the same Sink are not permitted")

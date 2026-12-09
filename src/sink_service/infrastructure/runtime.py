@@ -76,13 +76,12 @@ class SinkRuntime:
         self._retries: dict[str, int] = {}
         # These are conservative crash evidence, not external protocol fencing.
         # The authoritative uniqueness boundary is Configuration's topology gate.
-        semantics = Path(
-            os.environ.get("WIND_HUB_SINK_SEMANTICS_DIR", "/app/data/sink/semantics")
-        )
+        semantics = Path(os.environ.get("WIND_HUB_SINK_SEMANTICS_DIR", "/app/data/sink/semantics"))
         self._fence_dir = semantics.parent / "fences"
         self._fence_owned: dict[str, tuple[Path, ...]] = {}
         self._unsafe_roles: set[str] = {
-            role for role in _ROLES
+            role
+            for role in _ROLES
             if any(path.exists() for path in self._fence_paths(role, source))
             or (
                 self._fence_dir
@@ -110,9 +109,7 @@ class SinkRuntime:
         claimed: list[Path] = []
         try:
             for path in paths:
-                fd = os.open(
-                    path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600
-                )
+                fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
                 claimed.append(path)
                 with os.fdopen(fd, "w") as output:
                     output.write(f"{role}:{source.config_hash}\n")

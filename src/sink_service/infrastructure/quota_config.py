@@ -31,7 +31,7 @@ def physical_sink_endpoints(plan: RuntimeSinkPlan, targets: Any, role: str) -> d
                 or any(not isinstance(host, str) or not host.strip() for host in brokers)
             ):
                 raise ValueError("invalid Kafka physical endpoint")
-            address = ",".join(sorted(set(host.strip().lower() for host in brokers)))
+            address = ",".join(sorted({host.strip().lower() for host in brokers}))
         else:
             host = (target.hostname or target.ip).strip().lower()
             if not host or not 1 <= target.port <= 65535:
