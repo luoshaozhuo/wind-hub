@@ -293,6 +293,7 @@ class _KafkaWrite:
     successful_attempts: int = 0
     failed_attempts: int = 0
     submit_seconds: float = 0.0
+    native_unknown: bool = False
 
 
 # Each physical Builder owns contiguous slices of one or more original writes.
@@ -587,6 +588,10 @@ class KafkaOutput:
             for request in requests:
                 self._partition_cache.pop(request.key, None)
                 request.submit_seconds = time.perf_counter() - request.enqueued_at
+                if error != "PERMANENT_KAFKA_RECORD_TOO_LARGE":
+                    # A failed submission can be uncertain after the broker
+                    # accepted bytes but before the client obtained a Future.
+                    request.native_unknown = True
         return pending, error
 
     @staticmethod
@@ -611,6 +616,8 @@ class KafkaOutput:
                         "MessageSizeTooLargeError",
                     )
                     for request, begin, end in members:
+                        if not deterministic_size:
+                            request.native_unknown = True
                         request.failures.append(
                             "PERMANENT_KAFKA_RECORD_TOO_LARGE"
                             if deterministic_size
@@ -642,6 +649,7 @@ class KafkaOutput:
                             request.submit_seconds,
                             max(0.0, now - request.enqueued_at - request.submit_seconds),
                         ),
+                        native_unknown=request.native_unknown,
                     )
                 )
         finally:
