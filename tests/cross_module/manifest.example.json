@@ -1,0 +1,397 @@
+{
+  "isolated": true,
+  "run_id": "int-REPLACE_REAL_UNIQUE_RUN",
+  "project": "windhub-int-business-prod",
+  "source_sha": "REPLACE_ACTUAL_40_HEX_SOURCE_SHA",
+  "roles": {
+    "generator": {
+      "container": "REPLACE_REAL_generator_CONTAINER",
+      "project": "windhub-int-business-prod",
+      "image_id": "REPLACE_REAL_SHA256_IMAGE_ID"
+    },
+    "gateway_g1": {
+      "container": "REPLACE_REAL_gateway_g1_CONTAINER",
+      "project": "windhub-int-business-prod",
+      "image_id": "REPLACE_REAL_SHA256_IMAGE_ID"
+    },
+    "gateway_g2": {
+      "container": "REPLACE_REAL_gateway_g2_CONTAINER",
+      "project": "windhub-int-business-prod",
+      "image_id": "REPLACE_REAL_SHA256_IMAGE_ID"
+    },
+    "collector": {
+      "container": "REPLACE_REAL_collector_CONTAINER",
+      "project": "windhub-int-business-prod",
+      "image_id": "REPLACE_REAL_SHA256_IMAGE_ID"
+    },
+    "nats": {
+      "container": "REPLACE_REAL_nats_CONTAINER",
+      "project": "windhub-int-business-prod",
+      "image_id": "REPLACE_REAL_SHA256_IMAGE_ID"
+    },
+    "sink": {
+      "container": "REPLACE_REAL_sink_CONTAINER",
+      "project": "windhub-int-business-prod",
+      "image_id": "REPLACE_REAL_SHA256_IMAGE_ID"
+    },
+    "redis": {
+      "container": "REPLACE_REAL_redis_CONTAINER",
+      "project": "windhub-int-business-prod",
+      "image_id": "REPLACE_REAL_SHA256_IMAGE_ID"
+    },
+    "kafka": {
+      "container": "REPLACE_REAL_kafka_CONTAINER",
+      "project": "windhub-int-business-prod",
+      "image_id": "REPLACE_REAL_SHA256_IMAGE_ID"
+    },
+    "storage": {
+      "container": "REPLACE_REAL_storage_CONTAINER",
+      "project": "windhub-int-business-prod",
+      "image_id": "REPLACE_REAL_SHA256_IMAGE_ID"
+    },
+    "tdengine": {
+      "container": "REPLACE_REAL_tdengine_CONTAINER",
+      "project": "windhub-int-business-prod",
+      "image_id": "REPLACE_REAL_SHA256_IMAGE_ID"
+    },
+    "commander": {
+      "container": "REPLACE_REAL_commander_CONTAINER",
+      "project": "windhub-int-business-prod",
+      "image_id": "REPLACE_REAL_SHA256_IMAGE_ID"
+    },
+    "dcems": {
+      "container": "REPLACE_REAL_dcems_CONTAINER",
+      "project": "windhub-int-vendor-prod",
+      "image_id": "REPLACE_REAL_SHA256_IMAGE_ID"
+    }
+  },
+  "segments": {
+    "XMOD-TC-001-01": {
+      "protocols": {
+        "modbus": {
+          "protocol": "modbus",
+          "generator": {
+            "endpoint": "127.0.0.1:PORT",
+            "scenario_id": "REPLACE_REAL_modbus_SCENARIO",
+            "device_id": "REPLACE_REAL_modbus_DEVICE",
+            "point_id": "REPLACE_REAL_modbus_POINT",
+            "recording_dir": "/tmp/windhub-int-recordings-REPLACE",
+            "token_env": "WIND_HUB_INT_GENERATOR_TOKEN",
+            "inject_token_env": "WIND_HUB_INT_GENERATOR_INJECT_TOKEN"
+          },
+          "source_device_id": "REPLACE_REAL_modbus_DEVICE",
+          "source_point_id": "REPLACE_REAL_modbus_POINT",
+          "tolerance": {
+            "seconds": 3,
+            "value_relative": 0.005
+          },
+          "settle_seconds": 120,
+          "redis": {
+            "url_env": "WIND_HUB_INT_REDIS_URL",
+            "key": "REPLACE_REAL_modbus_KEY",
+            "device_id": "REPLACE_REAL_modbus_DEVICE",
+            "point_id": "REPLACE_REAL_modbus_POINT"
+          }
+        },
+        "iec104": {
+          "protocol": "iec104",
+          "generator": {
+            "endpoint": "127.0.0.1:PORT",
+            "scenario_id": "REPLACE_REAL_iec104_SCENARIO",
+            "device_id": "REPLACE_REAL_iec104_DEVICE",
+            "point_id": "REPLACE_REAL_iec104_POINT",
+            "recording_dir": "/tmp/windhub-int-recordings-REPLACE",
+            "token_env": "WIND_HUB_INT_GENERATOR_TOKEN",
+            "inject_token_env": "WIND_HUB_INT_GENERATOR_INJECT_TOKEN"
+          },
+          "source_device_id": "REPLACE_REAL_iec104_DEVICE",
+          "source_point_id": "REPLACE_REAL_iec104_POINT",
+          "tolerance": {
+            "seconds": 3,
+            "value_relative": 0.005
+          },
+          "settle_seconds": 120,
+          "redis": {
+            "url_env": "WIND_HUB_INT_REDIS_URL",
+            "key": "REPLACE_REAL_iec104_KEY",
+            "device_id": "REPLACE_REAL_iec104_DEVICE",
+            "point_id": "REPLACE_REAL_iec104_POINT"
+          }
+        },
+        "ads": {
+          "protocol": "ads",
+          "generator": {
+            "endpoint": "127.0.0.1:PORT",
+            "scenario_id": "REPLACE_REAL_ads_SCENARIO",
+            "device_id": "REPLACE_REAL_ads_DEVICE",
+            "point_id": "REPLACE_REAL_ads_POINT",
+            "recording_dir": "/tmp/windhub-int-recordings-REPLACE",
+            "token_env": "WIND_HUB_INT_GENERATOR_TOKEN",
+            "inject_token_env": "WIND_HUB_INT_GENERATOR_INJECT_TOKEN"
+          },
+          "source_device_id": "REPLACE_REAL_ads_DEVICE",
+          "source_point_id": "REPLACE_REAL_ads_POINT",
+          "tolerance": {
+            "seconds": 3,
+            "value_relative": 0.005
+          },
+          "settle_seconds": 120,
+          "redis": {
+            "url_env": "WIND_HUB_INT_REDIS_URL",
+            "key": "REPLACE_REAL_ads_KEY",
+            "device_id": "REPLACE_REAL_ads_DEVICE",
+            "point_id": "REPLACE_REAL_ads_POINT"
+          }
+        }
+      }
+    },
+    "XMOD-TC-003-01": {
+      "protocols": {
+        "modbus": {
+          "protocol": "modbus",
+          "generator": {
+            "endpoint": "127.0.0.1:PORT",
+            "scenario_id": "REPLACE_REAL_modbus_SCENARIO",
+            "device_id": "REPLACE_REAL_modbus_DEVICE",
+            "point_id": "REPLACE_REAL_modbus_POINT",
+            "recording_dir": "/tmp/windhub-int-recordings-REPLACE",
+            "token_env": "WIND_HUB_INT_GENERATOR_TOKEN",
+            "inject_token_env": "WIND_HUB_INT_GENERATOR_INJECT_TOKEN"
+          },
+          "source_device_id": "REPLACE_REAL_modbus_DEVICE",
+          "source_point_id": "REPLACE_REAL_modbus_POINT",
+          "tolerance": {
+            "seconds": 3,
+            "value_relative": 0.005
+          },
+          "settle_seconds": 120,
+          "storage": {
+            "endpoint": "127.0.0.1:PORT",
+            "wind_farm_id": "REPLACE_REAL_FARM",
+            "device_id": "REPLACE_REAL_modbus_DEVICE",
+            "point_id": "REPLACE_REAL_modbus_POINT",
+            "token_env": "WIND_HUB_INT_STORAGE_TOKEN"
+          },
+          "tdengine": {
+            "url_env": "WIND_HUB_INT_TDENGINE_URL",
+            "auth_env": "WIND_HUB_INT_TDENGINE_BASIC",
+            "sql": "SELECT device_id, point_id, ts, value, quality FROM REPLACE_REAL_modbus_TABLE",
+            "quality_point_index": 0
+          }
+        },
+        "iec104": {
+          "protocol": "iec104",
+          "generator": {
+            "endpoint": "127.0.0.1:PORT",
+            "scenario_id": "REPLACE_REAL_iec104_SCENARIO",
+            "device_id": "REPLACE_REAL_iec104_DEVICE",
+            "point_id": "REPLACE_REAL_iec104_POINT",
+            "recording_dir": "/tmp/windhub-int-recordings-REPLACE",
+            "token_env": "WIND_HUB_INT_GENERATOR_TOKEN",
+            "inject_token_env": "WIND_HUB_INT_GENERATOR_INJECT_TOKEN"
+          },
+          "source_device_id": "REPLACE_REAL_iec104_DEVICE",
+          "source_point_id": "REPLACE_REAL_iec104_POINT",
+          "tolerance": {
+            "seconds": 3,
+            "value_relative": 0.005
+          },
+          "settle_seconds": 120,
+          "storage": {
+            "endpoint": "127.0.0.1:PORT",
+            "wind_farm_id": "REPLACE_REAL_FARM",
+            "device_id": "REPLACE_REAL_iec104_DEVICE",
+            "point_id": "REPLACE_REAL_iec104_POINT",
+            "token_env": "WIND_HUB_INT_STORAGE_TOKEN"
+          },
+          "tdengine": {
+            "url_env": "WIND_HUB_INT_TDENGINE_URL",
+            "auth_env": "WIND_HUB_INT_TDENGINE_BASIC",
+            "sql": "SELECT device_id, point_id, ts, value, quality FROM REPLACE_REAL_iec104_TABLE",
+            "quality_point_index": 0
+          }
+        },
+        "ads": {
+          "protocol": "ads",
+          "generator": {
+            "endpoint": "127.0.0.1:PORT",
+            "scenario_id": "REPLACE_REAL_ads_SCENARIO",
+            "device_id": "REPLACE_REAL_ads_DEVICE",
+            "point_id": "REPLACE_REAL_ads_POINT",
+            "recording_dir": "/tmp/windhub-int-recordings-REPLACE",
+            "token_env": "WIND_HUB_INT_GENERATOR_TOKEN",
+            "inject_token_env": "WIND_HUB_INT_GENERATOR_INJECT_TOKEN"
+          },
+          "source_device_id": "REPLACE_REAL_ads_DEVICE",
+          "source_point_id": "REPLACE_REAL_ads_POINT",
+          "tolerance": {
+            "seconds": 3,
+            "value_relative": 0.005
+          },
+          "settle_seconds": 120,
+          "storage": {
+            "endpoint": "127.0.0.1:PORT",
+            "wind_farm_id": "REPLACE_REAL_FARM",
+            "device_id": "REPLACE_REAL_ads_DEVICE",
+            "point_id": "REPLACE_REAL_ads_POINT",
+            "token_env": "WIND_HUB_INT_STORAGE_TOKEN"
+          },
+          "tdengine": {
+            "url_env": "WIND_HUB_INT_TDENGINE_URL",
+            "auth_env": "WIND_HUB_INT_TDENGINE_BASIC",
+            "sql": "SELECT device_id, point_id, ts, value, quality FROM REPLACE_REAL_ads_TABLE",
+            "quality_point_index": 0
+          }
+        }
+      }
+    },
+    "XMOD-TC-004-01": {
+      "protocols": {
+        "modbus": {
+          "protocol": "modbus",
+          "generator": {
+            "endpoint": "127.0.0.1:PORT",
+            "scenario_id": "REPLACE_REAL_modbus_SCENARIO",
+            "device_id": "REPLACE_REAL_modbus_DEVICE",
+            "point_id": "REPLACE_REAL_modbus_POINT",
+            "recording_dir": "/tmp/windhub-int-recordings-REPLACE",
+            "token_env": "WIND_HUB_INT_GENERATOR_TOKEN",
+            "inject_token_env": "WIND_HUB_INT_GENERATOR_INJECT_TOKEN"
+          },
+          "source_device_id": "REPLACE_REAL_modbus_DEVICE",
+          "source_point_id": "REPLACE_REAL_modbus_POINT",
+          "tolerance": {
+            "seconds": 3,
+            "value_relative": 0.005
+          },
+          "settle_seconds": 120,
+          "gateway_g1": {
+            "endpoint": "127.0.0.1:PORT",
+            "gateway_id": "REPLACE_REAL_G1_ID",
+            "token_env": "WIND_HUB_INT_G1_TOKEN"
+          },
+          "commander": {
+            "endpoint": "127.0.0.1:PORT",
+            "token_env": "WIND_HUB_INT_COMMANDER_TOKEN"
+          },
+          "dcems": {
+            "db_container": "REPLACE_REAL_VENDOR_DATABASE_CONTAINER",
+            "compose_project": "windhub-int-vendor-prod",
+            "db_password_env": "WIND_HUB_INT_DCEMS_DB_PASSWORD",
+            "database": "REPLACE_REAL_DCEMS_DB",
+            "user_env": "WIND_HUB_INT_DCEMS_DB_USER",
+            "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM REPLACE_REAL_modbus_VENDOR_TABLE",
+            "url_env": "WIND_HUB_INT_DCEMS_URL",
+            "username_env": "WIND_HUB_INT_DCEMS_USER",
+            "password_env": "WIND_HUB_INT_DCEMS_PASSWORD",
+            "device_id": "REPLACE_REAL_VENDOR_DEVICE",
+            "control_point": "ctrlActPow",
+            "command_value_kw": 450,
+            "expected_feedback_w": 450000,
+            "feedback_sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM REPLACE_REAL_modbus_VENDOR_FEEDBACK",
+            "source_device_id": "REPLACE_REAL_modbus_DEVICE",
+            "source_point_id": "REPLACE_REAL_modbus_POINT",
+            "measurement_point_id": "REPLACE_REAL_VENDOR_POINT"
+          },
+          "feedback_timeout_s": 90
+        },
+        "iec104": {
+          "protocol": "iec104",
+          "generator": {
+            "endpoint": "127.0.0.1:PORT",
+            "scenario_id": "REPLACE_REAL_iec104_SCENARIO",
+            "device_id": "REPLACE_REAL_iec104_DEVICE",
+            "point_id": "REPLACE_REAL_iec104_POINT",
+            "recording_dir": "/tmp/windhub-int-recordings-REPLACE",
+            "token_env": "WIND_HUB_INT_GENERATOR_TOKEN",
+            "inject_token_env": "WIND_HUB_INT_GENERATOR_INJECT_TOKEN"
+          },
+          "source_device_id": "REPLACE_REAL_iec104_DEVICE",
+          "source_point_id": "REPLACE_REAL_iec104_POINT",
+          "tolerance": {
+            "seconds": 3,
+            "value_relative": 0.005
+          },
+          "settle_seconds": 120,
+          "gateway_g1": {
+            "endpoint": "127.0.0.1:PORT",
+            "gateway_id": "REPLACE_REAL_G1_ID",
+            "token_env": "WIND_HUB_INT_G1_TOKEN"
+          },
+          "commander": {
+            "endpoint": "127.0.0.1:PORT",
+            "token_env": "WIND_HUB_INT_COMMANDER_TOKEN"
+          },
+          "dcems": {
+            "db_container": "REPLACE_REAL_VENDOR_DATABASE_CONTAINER",
+            "compose_project": "windhub-int-vendor-prod",
+            "db_password_env": "WIND_HUB_INT_DCEMS_DB_PASSWORD",
+            "database": "REPLACE_REAL_DCEMS_DB",
+            "user_env": "WIND_HUB_INT_DCEMS_DB_USER",
+            "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM REPLACE_REAL_iec104_VENDOR_TABLE",
+            "url_env": "WIND_HUB_INT_DCEMS_URL",
+            "username_env": "WIND_HUB_INT_DCEMS_USER",
+            "password_env": "WIND_HUB_INT_DCEMS_PASSWORD",
+            "device_id": "REPLACE_REAL_VENDOR_DEVICE",
+            "control_point": "ctrlActPow",
+            "command_value_kw": 450,
+            "expected_feedback_w": 450000,
+            "feedback_sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM REPLACE_REAL_iec104_VENDOR_FEEDBACK",
+            "source_device_id": "REPLACE_REAL_iec104_DEVICE",
+            "source_point_id": "REPLACE_REAL_iec104_POINT",
+            "measurement_point_id": "REPLACE_REAL_VENDOR_POINT"
+          },
+          "feedback_timeout_s": 90
+        },
+        "ads": {
+          "protocol": "ads",
+          "generator": {
+            "endpoint": "127.0.0.1:PORT",
+            "scenario_id": "REPLACE_REAL_ads_SCENARIO",
+            "device_id": "REPLACE_REAL_ads_DEVICE",
+            "point_id": "REPLACE_REAL_ads_POINT",
+            "recording_dir": "/tmp/windhub-int-recordings-REPLACE",
+            "token_env": "WIND_HUB_INT_GENERATOR_TOKEN",
+            "inject_token_env": "WIND_HUB_INT_GENERATOR_INJECT_TOKEN"
+          },
+          "source_device_id": "REPLACE_REAL_ads_DEVICE",
+          "source_point_id": "REPLACE_REAL_ads_POINT",
+          "tolerance": {
+            "seconds": 3,
+            "value_relative": 0.005
+          },
+          "settle_seconds": 120,
+          "gateway_g1": {
+            "endpoint": "127.0.0.1:PORT",
+            "gateway_id": "REPLACE_REAL_G1_ID",
+            "token_env": "WIND_HUB_INT_G1_TOKEN"
+          },
+          "commander": {
+            "endpoint": "127.0.0.1:PORT",
+            "token_env": "WIND_HUB_INT_COMMANDER_TOKEN"
+          },
+          "dcems": {
+            "db_container": "REPLACE_REAL_VENDOR_DATABASE_CONTAINER",
+            "compose_project": "windhub-int-vendor-prod",
+            "db_password_env": "WIND_HUB_INT_DCEMS_DB_PASSWORD",
+            "database": "REPLACE_REAL_DCEMS_DB",
+            "user_env": "WIND_HUB_INT_DCEMS_DB_USER",
+            "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM REPLACE_REAL_ads_VENDOR_TABLE",
+            "url_env": "WIND_HUB_INT_DCEMS_URL",
+            "username_env": "WIND_HUB_INT_DCEMS_USER",
+            "password_env": "WIND_HUB_INT_DCEMS_PASSWORD",
+            "device_id": "REPLACE_REAL_VENDOR_DEVICE",
+            "control_point": "ctrlActPow",
+            "command_value_kw": 450,
+            "expected_feedback_w": 450000,
+            "feedback_sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM REPLACE_REAL_ads_VENDOR_FEEDBACK",
+            "source_device_id": "REPLACE_REAL_ads_DEVICE",
+            "source_point_id": "REPLACE_REAL_ads_POINT",
+            "measurement_point_id": "REPLACE_REAL_VENDOR_POINT"
+          },
+          "feedback_timeout_s": 90
+        }
+      }
+    }
+  }
+}
