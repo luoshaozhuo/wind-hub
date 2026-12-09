@@ -6,6 +6,7 @@ import asyncio
 import logging
 import os
 import signal
+from contextlib import suppress
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -97,7 +98,27 @@ async def serve() -> None:
         )
         metrics = StorageRuntimeMetrics()
         backend = TDengineBackend(config=config, metadata=metadata)
-        await backend.open()
+        # SIGTERM may arrive while the native connector is opening its pool.
+        # No consumers or gRPC listeners exist yet: cancel the open lease and
+        # close the adapter rather than waiting to enter the runtime drain path.
+        opening = asyncio.create_task(backend.open())
+        stopping = asyncio.create_task(stop.wait())
+        opened = False
+        try:
+            completed, _ = await asyncio.wait(
+                {opening, stopping}, return_when=asyncio.FIRST_COMPLETED
+            )
+            if stopping in completed:
+                opening.cancel()
+                with suppress(asyncio.CancelledError):
+                    await opening
+                return
+            await opening
+            opened = True
+        finally:
+            stopping.cancel()
+            if not opened:
+                await backend.close()
         try:
 
             async def refresh_semantics() -> bool:
