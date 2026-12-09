@@ -185,6 +185,7 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
         self.dlq_invalid_batches_total = 0
         self._started_at = datetime.now(UTC)
         self._capacity_alarm = ""
+        self._starvation_alarm = ""
         self._last_capacity_check = 0.0
         self._last_backlog_progress = time.monotonic()
 
