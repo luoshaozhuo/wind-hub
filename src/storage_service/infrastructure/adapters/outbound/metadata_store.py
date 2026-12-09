@@ -315,6 +315,17 @@ class MetadataStore:
         """
         if not records:
             return None
+        # Never exhaust the metadata volume while maintaining an exact
+        # cross-restart identity history. Kafka offsets remain uncommitted
+        # when the reserved free-space watermark is exhausted.
+        disk = os.statvfs(self._path.parent)
+        free_bytes = disk.f_bavail * disk.f_frsize
+        capacity_bytes = disk.f_blocks * disk.f_frsize
+        safety_reserve = max(64 * 1024 * 1024, capacity_bytes // 20)
+        if free_bytes <= safety_reserve + len(records) * 512:
+            raise RuntimeError(
+                "Storage exact Kafka identity history has exhausted its free-space reserve"
+            )
         for record_id, payload, topic, partition, offset in records:
             if (
                 not record_id.startswith("rec_")
