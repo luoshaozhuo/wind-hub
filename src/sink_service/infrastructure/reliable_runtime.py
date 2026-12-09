@@ -347,10 +347,20 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             raise ValueError("reliable Kafka cannot split a source device cycle")
         try:
             binding = self._archive.load(batch.device_config_id, batch.point_table_id)
-        except (FileNotFoundError, DecodeError, ValueError) as exc:
+        except (
+            FileNotFoundError,
+            IsADirectoryError,
+            NotADirectoryError,
+            PermissionError,
+            DecodeError,
+            ValueError,
+        ) as exc:
             # The batch names an exact immutable semantic identity. Do not
             # NAK forever on a permanently uninterpretable source record:
             # ReliableDeliveryEngine transfers it to durable DLQ first.
+            # Only permanent deployment/config states are caught here; a
+            # transient I/O fault (EIO/EBUSY/ENOSPC) must stay on the NAK
+            # path rather than be misread as corrupt history.
             raise ValueError("historical semantic binding is missing or invalid") from exc
         if (
             binding.device.device_id != batch.device_id
