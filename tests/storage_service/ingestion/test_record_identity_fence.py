@@ -209,3 +209,61 @@ def test_retry_request_unlocks_only_the_exact_offset(tmp_path: Path) -> None:
             )
             is True
         )
+
+
+@pytest.mark.asyncio
+async def test_low_disk_space_is_rejected_without_committing_offsets(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """场景：空间低于安全水位 → 拒绝新写入，且不视为永久数据冲突。
+
+    容量不足必须走可重试路径（RuntimeError → NAK），绝不能被当成
+    「同 record_id 不同内容」的永久冲突丢进 DLQ。
+    """
+    import os as _os
+
+    store = _store(tmp_path / "meta.sqlite3")
+    with store:
+        real = _os.statvfs
+
+        class _AlmostFull:
+            f_bavail = 1024
+            f_frsize = 1024
+            f_blocks = 1024 * 1024
+
+        monkeypatch.setattr(_os, "statvfs", lambda _path: _AlmostFull())
+        with pytest.raises(RuntimeError, match="free-space reserve"):
+            store.reserve_kafka_records(_one("rec_" + "1" * 64, _payload("blocked")))
+        monkeypatch.setattr(_os, "statvfs", real)
+        # 容量恢复后同一记录可正常预留。
+        assert store.reserve_kafka_records(_one("rec_" + "1" * 64, _payload("blocked"))) is None
+
+
+@pytest.mark.asyncio
+async def test_capacity_exhaustion_is_not_a_permanent_identity_conflict(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """容量不足不得被分类为永久数据冲突。"""
+    import os as _os
+
+    from storage_service.infrastructure.adapters.outbound.metadata_store import (
+        MetadataConflictError,
+    )
+
+    store = _store(tmp_path / "meta.sqlite3")
+    with store:
+
+        class _AlmostFull:
+            f_bavail = 0
+            f_frsize = 1024
+            f_blocks = 1024
+
+        monkeypatch.setattr(_os, "statvfs", lambda _path: _AlmostFull())
+        try:
+            store.reserve_kafka_records(_one("rec_" + "2" * 64, _payload("x")))
+        except MetadataConflictError:  # pragma: no cover - the defect this guards
+            pytest.fail("capacity exhaustion must not be a permanent identity conflict")
+        except RuntimeError:
+            pass
+        else:  # pragma: no cover
+            pytest.fail("exhausted metadata volume must fail closed")
