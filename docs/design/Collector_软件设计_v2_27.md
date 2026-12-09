@@ -2795,7 +2795,11 @@ python -m collector --configuration-endpoint configuration:51060 --service-id co
 
 ## 10.1 测试范围与环境
 
-真实 Collector、Core Driver、Configuration、独立协议对端和 NATS/JetStream。按实际运行边界选择单模块、跨模块或 E2E；真实工业通信需要独立协议对端，完整跨模块/全链路测试禁止 Mock 替代真实环节。分别记录实际范围 Marker（module/cross_module/e2e）和目标 Marker（functional/performance/reliability），不预设逐文件布局。
+**模块独立验收（本章 TC 的默认且强制归属）**：真实 Collector、Core Driver 和采样发布逻辑；Configuration DTO/Hash 可由符合契约的服务替身驱动；工业 ADS/Modbus/IEC104 对端使用独立真实协议 Server 或协议仿真设备；NATS/JetStream 的实际发布、PubAck、可靠重放与确认须使用真实 Broker 验证。Sink/Storage 等下游业务模块以契约消费者代替。
+
+**系统测试责任边界**：Collector→Sink→Storage 的全链路数据对账、真实各业务模块共同 Reload 和多模块拓扑部署，仅归跨模块/E2E；单模块 TC 不因 Sink 尚未部署而阻断。
+
+**证据与门禁**：本模块 TC 覆盖第 1/2 章所列正常、边界、异常及恢复工况，按 `tests/collector/` 的 unit/module 范围执行；形成 TC→pytest nodeid、Fixture/Mock 契约、真实依赖及观测证据映射。原 TC 中出现真实上下游**业务 Service** 联调步骤或端到端读回的，按本节责任划入 `tests/cross_module/` 或 `tests/e2e/`，不作为模块 PASS 的必要前置；本模块生产逻辑、真实协议 Adapter 必测证据和资源安全判据不可裁剪。Module PASS 可进入下一模块开发，跨模块/E2E 按系统门禁单独裁决；NOT_RUN/SKIPPED/XFAIL 均不得冒充 PASS。
 
 ## 10.2 用例测试与验收
 
@@ -2808,7 +2812,8 @@ python -m collector --configuration-endpoint configuration:51060 --service-id co
 | 字段 | 设计与验收要求 |
 |---|---|
 | 用例及关联需求 | **COL-UC-01：真实设备连接、采集并发布数据**；UR-01、UR-02、UR-03、UR-04；COL-SC-001/002/003 |
-| 测试范围与环境 | 真实 Collector 进程、Core 工业 Client、独立 ADS/Modbus/IEC104 协议 Server、NATS/JetStream 和源设备真值；按协议能力分支执行 |
+| 测试范围与环境 | 真实 Collector 进程、Core 工业 Client、独立 ADS/Modbus/IEC104 协议 Server、NATS/JetStream 和源设备真值；按协议能力分支执行 | 
+| 模块验收边界 | 本 TC 的真实被测对象为当前模块；外部业务模块可使用符合冻结接口的契约替身，真实跨模块或完整链路证据另行归属系统测试；当前模块自身关键 Adapter、生命周期、资源安全和 UNKNOWN 不能由替身代替。 |
 | 前置条件 | 实际 Service/Task/设备/点表闭包合法，独立采集源可用，记录当前全局 `config_hash`、权限和连接身份 |
 | 工况与输入 | 正常、边界、异常及恢复分别执行表 10-2；必须覆盖本 UC 关联 UR 的全部原始异常 |
 | 执行步骤 | 1）以真实 Configuration DTO 冷启动；2）分别连接独立 ADS/Modbus/IEC104 对端并校验 Core 的实际 READ/通知/监听能力；3）逐点对照源真值、质量、统一采样时间和 SampleBatch，核对 NATS Core 与 JetStream PubAck；4）注入迟到、坏质量、断连、超时、背压及发布结果 UNKNOWN；5）Reliable 在 Outbox 成功提交、PubAck 前强杀进程，重启验证同 batch_id 和样本身份原样重发；6）解除故障后确认旧代次不污染新批次。 |
@@ -2830,7 +2835,8 @@ python -m collector --configuration-endpoint configuration:51060 --service-id co
 | 字段 | 设计与验收要求 |
 |---|---|
 | 用例及关联需求 | **COL-UC-02：采集任务与配置安全管理**；UR-02、UR-05、UR-06；COL-SC-002/004/007 |
-| 测试范围与环境 | 真实 Collector、Configuration 的同事务 DTO/全局 Hash、正式 gRPC/CLI 客户端和至少一个受控工业对端 |
+| 测试范围与环境 | 真实 Collector、Configuration 的同事务 DTO/全局 Hash、正式 gRPC/CLI 客户端和至少一个受控工业对端 | 
+| 模块验收边界 | 本 TC 的真实被测对象为当前模块；外部业务模块可使用符合冻结接口的契约替身，真实跨模块或完整链路证据另行归属系统测试；当前模块自身关键 Adapter、生命周期、资源安全和 UNKNOWN 不能由替身代替。 |
 | 前置条件 | 实际 Service/Task/设备/点表闭包合法，独立采集源可用，记录当前全局 `config_hash`、权限和连接身份 |
 | 工况与输入 | 正常、边界、异常及恢复分别执行表 10-4；必须覆盖本 UC 关联 UR 的全部原始异常 |
 | 执行步骤 | 1）对已配置 Task 调用 StartTask/StopTask，注入重复操作、禁用 enabled、运行期 CAS 冲突；2）验证源表未变、内存意图与实际采集状态可区分；3）逐项执行 UC-02-S02～S05：相同 Hash、其他 Service 单独变更、本模块有效变更、非法 DTO、依赖断联、静态字段变化、资源准备失败及并发 Reload；核验四态与活动 Hash；4）在途原生 I/O 与 Reload 并发，确认收敛/隔离；5）重启后重新根据 Configuration enabled 初始化，不恢复运行期覆盖。 |
@@ -2853,7 +2859,8 @@ python -m collector --configuration-endpoint configuration:51060 --service-id co
 | 字段 | 设计与验收要求 |
 |---|---|
 | 用例及关联需求 | **COL-UC-03：诊断数据通路及运行指标**；UR-05；COL-SC-005/006/007 |
-| 测试范围与环境 | 真实 Collector、独立诊断请求方、受控协议 Server、NATS/JetStream 和可独立核查的时标/计数器真值 |
+| 测试范围与环境 | 真实 Collector、独立诊断请求方、受控协议 Server、NATS/JetStream 和可独立核查的时标/计数器真值 | 
+| 模块验收边界 | 本 TC 的真实被测对象为当前模块；外部业务模块可使用符合冻结接口的契约替身，真实跨模块或完整链路证据另行归属系统测试；当前模块自身关键 Adapter、生命周期、资源安全和 UNKNOWN 不能由替身代替。 |
 | 前置条件 | 实际 Service/Task/设备/点表闭包合法，独立采集源可用，记录当前全局 `config_hash`、权限和连接身份 |
 | 工况与输入 | 正常、边界、异常及恢复分别执行表 10-6；必须覆盖本 UC 关联 UR 的全部原始异常 |
 | 执行步骤 | 1）通过真实设备和 NATS 对端分别制造网络、协议、采样和发布故障；2）调用 Diagnose 对照分阶段真实证据及 UNKNOWN；3）注入已知计数/质量/时间窗口，核算 GetMetrics 和 GetEvents；4）订阅 Common.Watch 验证首帧、Topic/Filter、Gap、背压与取消；5）恢复后重测并证明零设备写控制。 |
@@ -2876,7 +2883,8 @@ python -m collector --configuration-endpoint configuration:51060 --service-id co
 | 字段 | 设计与验收要求 |
 |---|---|
 | 用例及关联需求 | **COL-UC-04：故障隔离与服务生命周期恢复**；UR-01、UR-02、UR-04、UR-07；COL-SC-001/002/008 |
-| 测试范围与环境 | Collector 真实进程、故障注入的工业对端、Configuration 与 NATS，独立观察重启前后的设备、Task、Session、消息状态 |
+| 测试范围与环境 | Collector 真实进程、故障注入的工业对端、Configuration 与 NATS，独立观察重启前后的设备、Task、Session、消息状态 | 
+| 模块验收边界 | 本 TC 的真实被测对象为当前模块；外部业务模块可使用符合冻结接口的契约替身，真实跨模块或完整链路证据另行归属系统测试；当前模块自身关键 Adapter、生命周期、资源安全和 UNKNOWN 不能由替身代替。 |
 | 前置条件 | 实际 Service/Task/设备/点表闭包合法，独立采集源可用，记录当前全局 `config_hash`、权限和连接身份 |
 | 工况与输入 | 正常、边界、异常及恢复分别执行表 10-8；必须覆盖本 UC 关联 UR 的全部原始异常 |
 | 执行步骤 | 1）Configuration 可达/不可达分别冷启动，通过日志和部署状态验证等待；恢复配置后验证 READY，并在等待期间发送 SIGTERM 验证不启动业务；2）采样和可靠发布在途触发 SIGTERM，观察任务、NATS drain、Core Session/Executor 和原生 I/O 关闭；3）注入 Watchdog 竞态、NATS 失联与清理超时，验证 UNKNOWN/ISOLATED 证据；4）STOP 后断连恢复验证不复活；5）重启后重取 Configuration DTO 与全局 Hash，确认旧采样不混合，已提交 Reliable Outbox 记录不丢、不改 ID、只在 PubAck 后删除。 |
