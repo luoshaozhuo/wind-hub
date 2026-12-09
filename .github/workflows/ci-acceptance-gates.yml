@@ -1,0 +1,83 @@
+name: Acceptance Gates (Module A / System B)
+run-name: Acceptance ${{ inputs.scope }} @ ${{ github.sha }}
+
+# 双门禁裁决分离（软件设计模板 §2.8）：
+#   A 模块独立门禁：MODULE_DESIGN_COMPLIANCE / MODULE_STATIC_CHECK /
+#      MODULE_TEST / MODULE_ADAPTER_VERIFICATION / MODULE_ACCEPTANCE
+#   B 系统生产准入：ALL_MODULES_ACCEPTED / CROSS_MODULE_TEST /
+#      FULL_CHAIN_E2E / SYSTEM_SAFETY / PRODUCTION_READINESS
+# NOT_RUN/BLOCKED/SKIPPED/XFAIL 不计 PASS；真实服务缺失时如实报 BLOCKED，
+# 不通过任何 CI 手段掩盖。模块 PASS 不自动触发系统 PASS。
+
+on:
+  workflow_dispatch:
+    inputs:
+      scope:
+        description: "gate scope"
+        type: choice
+        options: [module, system]
+        default: module
+      module:
+        description: "module name for scope=module (see scripts/ci_gate.py MODULE_SUITES)"
+        default: collector
+      part:
+        description: "gate part (module: all/design/static/tests/adapter; system: all/cross-module/e2e/safety/readiness)"
+        default: all
+      modules_manifest:
+        description: "optional artifact name holding module verdicts for system readiness"
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  acceptance-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip poetry
+          poetry config virtualenvs.create false
+          poetry install --all-extras --no-interaction
+      - name: Download module verdicts
+        if: inputs.scope == 'system' && inputs.modules_manifest != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.modules_manifest }}
+          path: artifacts/module-acceptance
+      - name: Run acceptance gate
+        id: gate
+        shell: bash
+        run: |
+          mkdir -p artifacts
+          if [ "${{ inputs.scope }}" = "module" ]; then
+            python scripts/ci_gate.py module \
+              --module "${{ inputs.module }}" \
+              --part "${{ inputs.part }}" \
+              --record artifacts/module-acceptance.json | tee artifacts/gate.log
+          else
+            MANIFEST_ARGS=""
+            if [ -f artifacts/module-acceptance/module-acceptance.json ]; then
+              MANIFEST_ARGS="--modules-manifest artifacts/module-acceptance/module-acceptance.json"
+            fi
+            python scripts/ci_gate.py system \
+              --part "${{ inputs.part }}" $MANIFEST_ARGS | tee artifacts/gate.log
+          fi
+          {
+            echo "### Acceptance gate (${{ inputs.scope }})"
+            echo "- SHA: `$GITHUB_SHA`"
+            echo '```ini'
+            grep -E '^[A-Z_]+ = ' artifacts/gate.log || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload verdicts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: acceptance-${{ inputs.scope }}-${{ github.sha }}
+          path: artifacts/

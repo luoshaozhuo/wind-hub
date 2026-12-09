@@ -42,9 +42,14 @@ def pytest_sessionstart(session: pytest.Session) -> None:
         )
 
 
-@pytest.hookimpl(trylast=True)
+@pytest.hookimpl(tryfirst=True)
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
     """Apply the frozen scope × objective matrix without inferring real E2E.
+
+    Must run before pytest's own ``-m`` deselection (tryfirst): inferred
+    scope/objective markers have to exist by the time marker expressions are
+    evaluated, otherwise every test relying on inference is silently dropped
+    from ``-m functional``/``-m reliability`` selections.
 
     Level labels (unit/component/integration/system) never determine scope:
     only the executable owner of a test does.  Real full-chain evidence is
