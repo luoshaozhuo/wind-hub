@@ -86,6 +86,7 @@ class KafkaStorageConsumer:
         )
         self._assignments: dict[TopicPartition, _AssignedPartition] = {}
         self._retry_failures: dict[TopicPartition, int] = {}
+        self._retry_tasks: dict[TopicPartition, asyncio.Task[None]] = {}
         self._generation = 0
         self._epoch_id = uuid.uuid4().hex
         self._stop = asyncio.Event()
@@ -115,6 +116,9 @@ class KafkaStorageConsumer:
         self._generation += 1
         for tp in revoked:
             self._retry_failures.pop(tp, None)
+            retry = self._retry_tasks.pop(tp, None)
+            if retry is not None:
+                retry.cancel()
             self._replay_targets.pop(tp, None)
             previous = self._assignments.pop(tp, None)
             if previous is not None:
@@ -166,6 +170,40 @@ class KafkaStorageConsumer:
         # Empty assignment must never advertise settled Kafka history.
         self._assignment_ready = bool(self._assignments)
 
+    async def _resume_after_backoff(
+        self,
+        tp: TopicPartition,
+        *,
+        state: _AssignedPartition,
+        generation: int,
+        cursor: int,
+        delay_ms: int,
+    ) -> None:
+        """Resume only the original Kafka generation, without blocking others."""
+        try:
+            with suppress(TimeoutError):
+                await asyncio.wait_for(self._stop.wait(), delay_ms / 1000)
+            if (
+                not self._stop.is_set()
+                and self._assignments.get(tp) is state
+                and generation == state.generation
+                and tp in self._consumer.assignment()
+                and not state.blocked
+            ):
+                # A delayed seek cannot act on a revoked/reassigned owner.
+                self._consumer.seek(tp, cursor)
+                state.offsets = PartitionOffsets(
+                    partition=tp.partition,
+                    generation=generation,
+                    next_commit_offset=cursor,
+                )
+                self._consumer.resume(tp)
+        except asyncio.CancelledError:
+            return
+        finally:
+            if self._retry_tasks.get(tp) is asyncio.current_task():
+                self._retry_tasks.pop(tp, None)
+
     async def _retry_unconfirmed(
         self,
         tp: TopicPartition,
@@ -192,32 +230,29 @@ class KafkaStorageConsumer:
             failures,
             type(error).__name__,
         )
-        # An exhausted retry budget must not kill unrelated partitions or
-        # management RPCs. Keep the affected offset uncommitted, back off
-        # with a bounded delay, and continue until recovery or explicit stop.
+        # Exhaustion of the configured retry-count budget never kills
+        # unrelated partitions or management RPCs. Keep retrying with a
+        # capped delay, preserving the exact uncommitted Kafka suffix.
         maximum = self._config.retry.max_attempts
         bounded_attempt = min(failures, maximum) if maximum else failures
         delay_ms = min(
             self._config.retry.max_ms,
             self._config.retry.initial_ms * (2 ** min(bounded_attempt - 1, 32)),
         )
-        with suppress(TimeoutError):
-            await asyncio.wait_for(self._stop.wait(), delay_ms / 1000)
-        if (
-            not self._stop.is_set()
-            and self._assignments.get(tp) is state
-            and generation == state.generation
-            and tp in self._consumer.assignment()
-            and not state.blocked
-        ):
-            # getmany has already advanced the local fetch position. Rewind the
-            # whole uncommitted suffix; readback deduplication makes replay safe.
-            self._consumer.seek(tp, cursor)
-            state.offsets = PartitionOffsets(
-                partition=tp.partition,
+        self._consumer.pause(tp)
+        previous = self._retry_tasks.pop(tp, None)
+        if previous is not None:
+            previous.cancel()
+        self._retry_tasks[tp] = asyncio.create_task(
+            self._resume_after_backoff(
+                tp,
+                state=state,
                 generation=generation,
-                next_commit_offset=cursor,
-            )
+                cursor=cursor,
+                delay_ms=delay_ms,
+            ),
+            name=f"storage-partition-retry-{tp.partition}",
+        )
 
     async def _process_partition(
         self,
@@ -632,6 +667,12 @@ class KafkaStorageConsumer:
                     # Retrieve an already-finished dispatcher's exception.
                     worker.exception()
             finally:
+                for task in tuple(self._retry_tasks.values()):
+                    task.cancel()
+                await asyncio.gather(
+                    *tuple(self._retry_tasks.values()), return_exceptions=True
+                )
+                self._retry_tasks.clear()
                 try:
                     await discard_queued()
                     await self._close_consumer()
