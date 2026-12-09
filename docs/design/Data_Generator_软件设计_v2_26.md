@@ -3461,8 +3461,7 @@ Data Generator 从 Configuration SQLite 获取 `serv_data_generator`、`task_dat
 | 字段 | 必需工况与判据 |
 |---|---|
 | 测试用例及关联 | **TC-01；DG-UC-01：持续生成并发布仿真设备数据**；UR-01、UR-03、UR-04；对应业务场景：DG-SC-001、DG-SC-003、DG-SC-007 |
-| 测试范围与环境 | 真实 DG 进程、Configuration、Gateway G2、独立工业客户端/历史来源及模型数值真值 | 
-| 模块验收边界 | 本 TC 的真实被测对象为当前模块；外部业务模块可使用符合冻结接口的契约替身，真实跨模块或完整链路证据另行归属系统测试；当前模块自身关键 Adapter、生命周期、资源安全和 UNKNOWN 不能由替身代替。 |
+| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 DG 进程、Configuration、Gateway G2、独立工业客户端/历史来源及模型数值真值 
 | 前置条件 | 合法的 Service/Task/Scenario/设备/点表引用、模型初始条件、真实权限、活动 `config_hash` |
 | 工况与输入 | random/physical、风机三种功率区、光伏/储能 SOC 与四象限 PCS、独立气象、模型 NaN/Inf/越界、30/100/300 台负载、G2 租约及数据注入确认；第一章相关原始异常及第二章所属 UC/SC 的正常、边界、异常及恢复分支 |
 | 执行与观测 | 独立 DG 进程运行合法种子和物理模型，用真实 Gateway G2 的正式 gRPC 注入并由独立工业客户端读取点表值；逐机对照模型真值/仿真时间/质量 |
@@ -3476,8 +3475,7 @@ Data Generator 从 Configuration SQLite 获取 `serv_data_generator`、`task_dat
 | 字段 | 必需工况与判据 |
 |---|---|
 | 测试用例及关联 | **TC-02；DG-UC-02：根据历史数据回放并输出设备记录**；UR-02、UR-03；对应业务场景：DG-SC-002、DG-SC-003 |
-| 测试范围与环境 | 真实 DG 进程、Configuration、Gateway G2、独立工业客户端/历史来源及模型数值真值 | 
-| 模块验收边界 | 本 TC 的真实被测对象为当前模块；外部业务模块可使用符合冻结接口的契约替身，真实跨模块或完整链路证据另行归属系统测试；当前模块自身关键 Adapter、生命周期、资源安全和 UNKNOWN 不能由替身代替。 |
+| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 DG 进程、Configuration、Gateway G2、独立工业客户端/历史来源及模型数值真值 
 | 前置条件 | 合法的 Service/Task/Scenario/设备/点表引用、模型初始条件、真实权限、活动 `config_hash` |
 | 工况与输入 | 相同时间戳稳定顺序、不同回放倍率/空源/坏记录、CSV 的非单调时间、长重放停止与恢复、输入时间和模型时间严格区分；第一章相关原始异常及第二章所属 UC/SC 的正常、边界、异常及恢复分支 |
 | 执行与观测 | 真实历史来源 Reader→DG 回放→Gateway G2→独立工业协议客户端，使用独立数据集、记录并复核每个采样事件的输入次序与设备身份 |
@@ -3491,8 +3489,7 @@ Data Generator 从 Configuration SQLite 获取 `serv_data_generator`、`task_dat
 | 字段 | 必需工况与判据 |
 |---|---|
 | 测试用例及关联 | **TC-03；DG-UC-03：应用配置、维护生成任务及恢复生命周期**；UR-04、UR-05、UR-06；对应业务场景：DG-SC-004、DG-SC-007、DG-SC-008 |
-| 测试范围与环境 | 真实 DG 进程、Configuration、Gateway G2、独立工业客户端/历史来源及模型数值真值 | 
-| 模块验收边界 | 本 TC 的真实被测对象为当前模块；外部业务模块可使用符合冻结接口的契约替身，真实跨模块或完整链路证据另行归属系统测试；当前模块自身关键 Adapter、生命周期、资源安全和 UNKNOWN 不能由替身代替。 |
+| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 DG 进程、Configuration、Gateway G2、独立工业客户端/历史来源及模型数值真值 
 | 前置条件 | 合法的 Service/Task/Scenario/设备/点表引用、模型初始条件、真实权限、活动 `config_hash` |
 | 工况与输入 | 合法/非法 Service/Farm/Scenario/PointTable；同/异全局 Hash Reload，模型参数更新、设备/输出映射变化、正在运行的积分态、租约失效及未收敛 I/O；第一章相关原始异常及第二章所属 UC/SC 的正常、边界、异常及恢复分支 |
 | 执行与观测 | Configuration.GetServiceRuntimeConfig 同事务 DTO/Hash→DG 正式启动、Start/StopGeneration 和显式 Common.ReloadConfig，真实 Gateway G2 验证旧/新租约与物理状态 |
@@ -3506,8 +3503,7 @@ Data Generator 从 Configuration SQLite 获取 `serv_data_generator`、`task_dat
 | 字段 | 必需工况与判据 |
 |---|---|
 | 测试用例及关联 | **TC-04；DG-UC-04：诊断并监视仿真运行状态**；UR-04；对应业务场景：DG-SC-005、DG-SC-006、DG-SC-007 |
-| 测试范围与环境 | 真实 DG 进程、Configuration、Gateway G2、独立工业客户端/历史来源及模型数值真值 | 
-| 模块验收边界 | 本 TC 的真实被测对象为当前模块；外部业务模块可使用符合冻结接口的契约替身，真实跨模块或完整链路证据另行归属系统测试；当前模块自身关键 Adapter、生命周期、资源安全和 UNKNOWN 不能由替身代替。 |
+| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 DG 进程、Configuration、Gateway G2、独立工业客户端/历史来源及模型数值真值 
 | 前置条件 | 合法的 Service/Task/Scenario/设备/点表引用、模型初始条件、真实权限、活动 `config_hash` |
 | 工况与输入 | Common 九项与专用九项；Watch service.status、慢客户端 Gap、错误 Filter、权限撤销；无样本窗口、诊断失败和真实 Gateway 断连；第一章相关原始异常及第二章所属 UC/SC 的正常、边界、异常及恢复分支 |
 | 执行与观测 | 独立 gRPC Client 与 Watch 订阅，注入配置服务/Gateway/来源故障，观测状态、Metrics 统计窗口、诊断阶段及事件无副作用 |
