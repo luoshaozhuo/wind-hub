@@ -19,6 +19,7 @@ from core.configuration.semantic_archive import SemanticBinding
 from storage_service.domain.errors import WideTableNotCreatedError
 from storage_service.domain.tasks import TaskRecord
 from storage_service.infrastructure.identity_archive import (
+    IdentityArchiveError,
     archive_file,
     archived_state,
     open_archive,
@@ -54,6 +55,7 @@ class MetadataStore:
         self._lock_file: BinaryIO | None = None
         self._connection: sqlite3.Connection | None = None
         self._archive_connection: sqlite3.Connection | None = None
+        self._archive_identity: tuple[int, int] | None = None
         self._mutex = threading.RLock()
         self._identity_page_limit_set = False
 
@@ -89,11 +91,23 @@ class MetadataStore:
                 connection.execute("PRAGMA synchronous=FULL")
                 connection.execute("PRAGMA foreign_keys=ON")
                 self._create_schema(connection)
+                archive_path = archive_file(self._path)
                 archive_connection = (
-                    open_archive(archive_file(self._path))
+                    open_archive(archive_path)
                     if archived_state(connection, self._path)
                     else None
                 )
+                archive_identity: tuple[int, int] | None = None
+                if archive_connection is not None:
+                    state = os.stat(archive_path)
+                    if (
+                        state.st_nlink != 1
+                        or os.stat(archive_path.parent).st_dev
+                        == os.stat(self._path.parent).st_dev
+                    ):
+                        archive_connection.close()
+                        raise IdentityArchiveError("archive storage is not a dedicated protected volume")
+                    archive_identity = (state.st_dev, state.st_ino)
             except BaseException:
                 connection.close()
                 raise
@@ -103,6 +117,7 @@ class MetadataStore:
         self._lock_file = fd
         self._connection = connection
         self._archive_connection = archive_connection
+        self._archive_identity = archive_identity
 
     @staticmethod
     def _create_schema(connection: sqlite3.Connection) -> None:
@@ -346,6 +361,19 @@ class MetadataStore:
             # Serialize the admission estimate with other identity writes.
             # This is a conservative watermark, not reserved filesystem space.
             archive = self._archive_connection
+            if archive is not None:
+                path = archive_file(self._path)
+                try:
+                    state = os.stat(path, follow_symlinks=False)
+                except OSError as exc:
+                    raise IdentityArchiveError("required identity archive disappeared") from exc
+                if (
+                    path.is_symlink()
+                    or path.parent.is_symlink()
+                    or state.st_nlink != 1
+                    or (state.st_dev, state.st_ino) != self._archive_identity
+                ):
+                    raise IdentityArchiveError("identity archive was replaced during operation")
             disk = os.statvfs(
                 archive_file(self._path).parent if archive is not None else self._path.parent
             )
@@ -771,6 +799,7 @@ class MetadataStore:
             if self._archive_connection is not None:
                 self._archive_connection.close()
                 self._archive_connection = None
+                self._archive_identity = None
             if self._connection is not None:
                 self._connection.close()
                 self._connection = None
