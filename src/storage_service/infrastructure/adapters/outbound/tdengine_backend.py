@@ -638,7 +638,8 @@ class TDengineBackend:
             )
         except BaseException as exc:
             if (
-                not isinstance(exc, TimeoutError | asyncio.CancelledError)
+                isinstance(exc, Exception)
+                and not isinstance(exc, TimeoutError)
                 and not write_started.is_set()
             ):
                 # A completed worker failed before entering native STMT2:
