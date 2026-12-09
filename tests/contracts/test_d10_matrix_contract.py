@@ -79,7 +79,7 @@ def test_approved_faults_use_real_owner_isolation_and_current_contracts() -> Non
     }
     assert "run_id" in manifest and "source_sha" in manifest
     assert "first_party_image_id" in manifest and "vendor_image_id" in manifest
-    assert "expected_revision" in manifest["configuration"]
+    assert "expected_config_hash" in manifest["configuration"]
     assert "password" not in manifest and "license_code" not in manifest
 
 
