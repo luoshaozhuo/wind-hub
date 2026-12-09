@@ -409,10 +409,13 @@ def sink_worker_entry(
     config_bytes: bytes,
     config_hash: str,
     initially_stopped: tuple[str, ...],
+    activation_gate: Any,
 ) -> None:
-    """Multiprocessing spawn target; children never register management RPCs."""
+    """Wait for a durable PID-owned reservation before opening native I/O."""
     logging.basicConfig(level=logging.INFO)
     try:
+        if not activation_gate.wait(timeout=30.0):
+            raise RuntimeError("Sink worker activation was not durably authorized")
         asyncio.run(_worker_loop(connection, role, config_bytes, config_hash, initially_stopped))
     except BaseException as exc:
         _LOG.exception("Sink %s worker stopped without confirmed clean shutdown", role)
