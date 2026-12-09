@@ -84,15 +84,21 @@ class SinkRuntime:
         self._fence_tokens: dict[str, str] = {}
         self._unsafe_roles: set[str] = set()
         for role in _ROLES:
-            paths = self._owner_evidence_paths(role, source)
-            legacy = self._fence_dir / (
-                f"{hashlib.sha256(f'{self.plan.service_id}:{role}'.encode()).hexdigest()}.owner"
-            )
-            if (
-                self._fence_dir.is_symlink()
-                or legacy.exists()
-                or not self._recover_safe_fences(role, paths)
-            ):
+            try:
+                paths = self._owner_evidence_paths(role, source)
+                legacy = self._fence_dir / (
+                    f"{hashlib.sha256(f'{self.plan.service_id}:{role}'.encode()).hexdigest()}.owner"
+                )
+                recovered = (
+                    not self._fence_dir.is_symlink()
+                    and not legacy.exists()
+                    and self._recover_safe_fences(role, paths)
+                )
+            except (OSError, RuntimeError, ValueError):
+                recovered = False
+            if not recovered:
+                # A damaged or inaccessible local journal disables only the
+                # affected data-plane role, never the Main management RPC.
                 self._unsafe_roles.add(role)
         self._startup_unresolved_roles = set(self._unsafe_roles)
 
@@ -597,13 +603,17 @@ class SinkRuntime:
                     legacy = self._fence_dir / (
                         f"{hashlib.sha256(f'{self.plan.service_id}:{role}'.encode()).hexdigest()}.owner"
                     )
-                    if (
-                        self._fence_dir.is_symlink()
-                        or legacy.exists()
-                        or not self._recover_safe_fences(
-                            role, self._owner_evidence_paths(role, self.source)
+                    try:
+                        recovered = (
+                            not self._fence_dir.is_symlink()
+                            and not legacy.exists()
+                            and self._recover_safe_fences(
+                                role, self._owner_evidence_paths(role, self.source)
+                            )
                         )
-                    ):
+                    except (OSError, RuntimeError, ValueError):
+                        recovered = False
+                    if not recovered:
                         continue
                     self._startup_unresolved_roles.discard(role)
                     self._unsafe_roles.discard(role)
