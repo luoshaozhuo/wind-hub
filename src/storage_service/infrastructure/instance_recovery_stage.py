@@ -237,3 +237,46 @@ async def stage_recovery(
     except BaseException:
         # Leave FAILED marker to prevent accidental publication of half-history.
         raise
+
+def main() -> None:
+    """Stage into an isolated target; never perform service activation."""
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Stage an isolated Storage recovery")
+    parser.add_argument("--ledger", required=True, type=Path)
+    parser.add_argument("--checkpoint", required=True, type=Path)
+    parser.add_argument("--group-id", required=True)
+    parser.add_argument("--farm", action="append", required=True)
+    parser.add_argument("--stage-root", required=True, type=Path)
+    parser.add_argument("--target-host", required=True)
+    parser.add_argument("--target-port", type=int, required=True)
+    parser.add_argument("--target-user", required=True)
+    parser.add_argument("--secret-env", required=True)
+    args = parser.parse_args()
+    secret = os.environ.get(args.secret_env, "")
+    if len(secret.encode("utf-8")) < 1 or "\\n" in secret or "\\r" in secret:
+        parser.error("isolated target credentials unavailable")
+    farms: dict[str, Path] = {}
+    for value in args.farm:
+        farm, sep, location = value.partition("=")
+        if not sep or not farm or not location or farm in farms:
+            parser.error("each --farm requires unique FARM_ID=ARCHIVE_DIRECTORY")
+        farms[farm] = Path(location)
+    result = asyncio.run(
+        stage_recovery(
+            instance_ledger=args.ledger,
+            farm_archives=farms,
+            kafka_checkpoint=args.checkpoint,
+            expected_group_id=args.group_id,
+            stage_root=args.stage_root,
+            target_host=args.target_host,
+            target_port=args.target_port,
+            target_user=args.target_user,
+            target_password=secret,
+        )
+    )
+    print(json.dumps(result, sort_keys=True))
+
+
+if __name__ == "__main__":
+    main()
