@@ -637,15 +637,18 @@ class TDengineBackend:
                 write_started=write_started,
             )
         except BaseException as exc:
-            if not write_started.is_set():
-                # No native STMT2 write was entered: a connection or prepare
-                # failure cannot have persisted this batch. The consumer may
-                # retry its uncommitted Kafka suffix with bounded backoff.
+            if (
+                not isinstance(exc, TimeoutError | asyncio.CancelledError)
+                and not write_started.is_set()
+            ):
+                # A completed worker failed before entering native STMT2:
+                # its failure is retryable without any competing prior write.
                 raise WriteNotStartedError(
                     "TDengine statement execution was not started"
                 ) from exc
-            # STMT2 may partially persist, and a timeout does not cancel the
-            # native thread. Keep all affected tables fenced UNKNOWN.
+            # On timeout/cancellation the thread may still start its native
+            # write after this coroutine returns. Always preserve the fence,
+            # even if the event has not yet been published at observation time.
             with self._lock:
                 self._wide_unknown_tables.update(names)
             raise
