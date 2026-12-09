@@ -181,13 +181,29 @@ class RedisOutput:
         if not samples:
             return BatchOutcome((), ())
         if len(samples) > 500:
-            raise ValueError("Redis output batch exceeds 500 points")
+            # 确定性业务拒绝：本批次从未发送，可安全重试；不得误判为
+            # 原生 UNKNOWN 而永久隔离物理端点。
+            return BatchOutcome(
+                (), (), error="Redis output batch exceeds 500 points", failed_attempts=1
+            )
         async with self._lock:
             if self._writer is None:
-                await self._connect()
+                try:
+                    await self._connect()
+                except Exception as exc:
+                    # 连接建立失败是确定性未发送（无任何命令字节离开本机）。
+                    half_open, self._writer, self._reader = self._writer, None, None
+                    if half_open is not None:
+                        half_open.close()
+                    return BatchOutcome(
+                        (),
+                        (),
+                        error=str(exc) or type(exc).__name__,
+                        failed_attempts=1,
+                    )
             writer = self._writer
             if writer is None:
-                raise ConnectionError("Redis output is disconnected")
+                return BatchOutcome((), (), error="Redis output is disconnected", failed_attempts=1)
             try:
                 keys: list[str] = []
                 arguments: list[str] = []
@@ -232,6 +248,10 @@ class RedisOutput:
                 command = _redis_command(
                     "EVAL", _REDIS_BATCH_CAS, str(len(keys)), *keys, *arguments
                 )
+            except Exception as exc:
+                # 本地编码/校验失败发生在任何字节发送之前：确定性未写入。
+                return BatchOutcome((), (), error=str(exc) or type(exc).__name__, failed_attempts=1)
+            try:
                 started = time.perf_counter()
                 writer.write(command)
                 await asyncio.wait_for(writer.drain(), timeout=self._timeout)
