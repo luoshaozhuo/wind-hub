@@ -18,6 +18,11 @@ from typing import BinaryIO, Literal, Self
 from core.configuration.semantic_archive import SemanticBinding
 from storage_service.domain.errors import WideTableNotCreatedError
 from storage_service.domain.tasks import TaskRecord
+from storage_service.infrastructure.identity_archive import (
+    archive_file,
+    archived_state,
+    open_archive,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,6 +53,7 @@ class MetadataStore:
         self._path = path
         self._lock_file: BinaryIO | None = None
         self._connection: sqlite3.Connection | None = None
+        self._archive_connection: sqlite3.Connection | None = None
         self._mutex = threading.RLock()
         self._identity_page_limit_set = False
 
@@ -83,6 +89,11 @@ class MetadataStore:
                 connection.execute("PRAGMA synchronous=FULL")
                 connection.execute("PRAGMA foreign_keys=ON")
                 self._create_schema(connection)
+                archive_connection = (
+                    open_archive(archive_file(self._path))
+                    if archived_state(connection, self._path)
+                    else None
+                )
             except BaseException:
                 connection.close()
                 raise
@@ -91,6 +102,7 @@ class MetadataStore:
             raise
         self._lock_file = fd
         self._connection = connection
+        self._archive_connection = archive_connection
 
     @staticmethod
     def _create_schema(connection: sqlite3.Connection) -> None:
@@ -333,7 +345,10 @@ class MetadataStore:
         with self._mutex:
             # Serialize the admission estimate with other identity writes.
             # This is a conservative watermark, not reserved filesystem space.
-            disk = os.statvfs(self._path.parent)
+            archive = self._archive_connection
+            disk = os.statvfs(
+                archive_file(self._path).parent if archive is not None else self._path.parent
+            )
             free_bytes = disk.f_bavail * disk.f_frsize
             capacity_bytes = disk.f_blocks * disk.f_frsize
             safety_reserve = max(64 * 1024 * 1024, capacity_bytes // 20)
@@ -342,45 +357,61 @@ class MetadataStore:
                     "Storage Kafka identity metadata volume has exhausted its safety reserve"
                 )
             db = self._db()
+            identity_db = archive if archive is not None else db
             if not self._identity_page_limit_set:
                 # Bound this SQLite database to a fraction of its backing
                 # filesystem. The limit is an emergency admission ceiling,
                 # not permission to purge replay/UNKNOWN identity evidence.
-                page_size = int(db.execute("PRAGMA page_size").fetchone()[0])
-                page_count = int(db.execute("PRAGMA page_count").fetchone()[0])
+                page_size = int(identity_db.execute("PRAGMA page_size").fetchone()[0])
+                page_count = int(identity_db.execute("PRAGMA page_count").fetchone()[0])
                 budget_pages = max(
                     page_count,
                     min(4_294_967_294, (capacity_bytes // 5) // page_size),
                 )
-                actual = db.execute(f"PRAGMA max_page_count={budget_pages}").fetchone()
+                actual = identity_db.execute(
+                    f"PRAGMA max_page_count={budget_pages}"
+                ).fetchone()
                 if actual is None or int(actual[0]) != budget_pages:
                     raise IdentityCapacityUnavailableError(
                         "Storage SQLite metadata hard page budget could not be applied"
                     )
                 self._identity_page_limit_set = True
-            db.execute("BEGIN IMMEDIATE")
+            identity_db.execute("BEGIN IMMEDIATE")
             try:
                 for position, (record_id, payload, topic, partition, offset) in enumerate(records):
                     digest = hashlib.sha256(payload).hexdigest()
-                    previous = db.execute(
+                    previous = identity_db.execute(
                         """SELECT payload_sha256 FROM kafka_record_identities
                            WHERE record_id = ?""",
                         (record_id,),
                     ).fetchone()
-                    if previous is not None and previous[0] != digest:
-                        db.execute("ROLLBACK")
-                        return position
-                    if previous is None:
+                    # Partial offline migrations may retain earlier records
+                    # in the main ledger. Both copies must agree.
+                    main_previous = (
                         db.execute(
+                            """SELECT payload_sha256 FROM kafka_record_identities
+                               WHERE record_id=?""",
+                            (record_id,),
+                        ).fetchone()
+                        if archive is not None else None
+                    )
+                    if (
+                        (previous is not None and previous[0] != digest)
+                        or (main_previous is not None and main_previous[0] != digest)
+                    ):
+                        identity_db.execute("ROLLBACK")
+                        return position
+                    if previous is None and main_previous is None:
+                        identity_db.execute(
                             """INSERT INTO kafka_record_identities
                                (record_id, payload_sha256, first_topic,
                                 first_partition, first_offset)
                                VALUES (?, ?, ?, ?, ?)""",
                             (record_id, digest, topic, partition, offset),
                         )
-                db.execute("COMMIT")
+                identity_db.execute("COMMIT")
             except BaseException:
-                db.execute("ROLLBACK")
+                identity_db.execute("ROLLBACK")
                 raise
         return None
 
@@ -737,6 +768,9 @@ class MetadataStore:
 
     def close(self) -> None:
         with self._mutex:
+            if self._archive_connection is not None:
+                self._archive_connection.close()
+                self._archive_connection = None
             if self._connection is not None:
                 self._connection.close()
                 self._connection = None
