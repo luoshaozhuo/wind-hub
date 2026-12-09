@@ -79,15 +79,112 @@ class SinkRuntime:
         semantics = Path(os.environ.get("WIND_HUB_SINK_SEMANTICS_DIR", "/app/data/sink/semantics"))
         self._fence_dir = semantics.parent / "fences"
         self._fence_owned: dict[str, tuple[Path, ...]] = {}
-        self._unsafe_roles: set[str] = {
-            role
-            for role in _ROLES
-            if any(path.exists() for path in self._fence_paths(role, source))
-            or (
-                self._fence_dir
-                / f"{hashlib.sha256(f'{self.plan.service_id}:{role}'.encode()).hexdigest()}.owner"
-            ).exists()
-        }
+        self._fence_tokens: dict[str, str] = {}
+        self._unsafe_roles: set[str] = set()
+        for role in _ROLES:
+            paths = self._fence_paths(role, source)
+            legacy = self._fence_dir / (
+                f"{hashlib.sha256(f'{self.plan.service_id}:{role}'.encode()).hexdigest()}.owner"
+            )
+            if legacy.exists() or not self._recover_unstarted_reservations(role, paths):
+                self._unsafe_roles.add(role)
+
+    @staticmethod
+    def _process_start(pid: int) -> str | None:
+        """Linux PID start tick disambiguates a dead PID from a reused PID."""
+        try:
+            fields = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")
+            return fields.rsplit(")", 1)[1].strip().split()[19]
+        except (OSError, IndexError, ValueError):
+            return None
+
+    @staticmethod
+    def _host_identity() -> tuple[str, str]:
+        try:
+            boot_id = Path("/proc/sys/kernel/random/boot_id").read_text(
+                encoding="ascii"
+            ).strip()
+            namespace = os.readlink("/proc/self/ns/pid")
+        except OSError:
+            return "", ""
+        return boot_id, namespace
+
+    @staticmethod
+    def _read_fence(path: Path) -> dict[str, Any]:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+        with os.fdopen(fd, "r", encoding="utf-8") as source:
+            value = json.load(source)
+        if not isinstance(value, dict):
+            raise ValueError("Sink owner marker is not a mapping")
+        return value
+
+    def _recover_unstarted_reservations(self, role: str, paths: tuple[Path, ...]) -> bool:
+        """Only PRE-SPAWN reservations may be reclaimed after owner PID death.
+
+        Workers are held behind an activation gate until their PID is durably
+        recorded; no unactivated reservation could have performed target I/O.
+        All legacy, active or untrusted records remain fail-closed.
+        """
+        existing = [path for path in paths if path.exists()]
+        if not existing:
+            return True
+        try:
+            records = [self._read_fence(path) for path in existing]
+        except (OSError, ValueError):
+            return False
+        token = records[0].get("token")
+        first = records[0]
+        boot_id, namespace = self._host_identity()
+        if (
+            not isinstance(token, str)
+            or not token
+            or not boot_id
+            or not namespace
+            or any(
+                item.get("version") != 1
+                or item.get("phase") != "reserved"
+                or item.get("token") != token
+                or item.get("role") != role
+                or item.get("service_id") != self.plan.service_id
+                or item.get("owner_pid") != first.get("owner_pid")
+                or item.get("owner_start") != first.get("owner_start")
+                or item.get("boot_id") != boot_id
+                or item.get("pid_namespace") != namespace
+                for item in records
+            )
+        ):
+            return False
+        pid = first.get("owner_pid")
+        start = first.get("owner_start")
+        if type(pid) is not int or pid < 1 or not isinstance(start, str) or not start:
+            return False
+        current = self._process_start(pid)
+        if current is None:
+            # A denied /proc read is not proof the owner is dead.
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                pass
+            except (PermissionError, OSError):
+                return False
+            else:
+                return False
+        elif current == start:
+            return False
+        try:
+            for path in existing:
+                path.unlink()
+            self._sync_fence_directory()
+        except OSError:
+            return False
+        return True
+
+    def _sync_fence_directory(self) -> None:
+        directory_fd = os.open(self._fence_dir, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(directory_fd)
+        finally:
+            os.close(directory_fd)
 
     def _fence_paths(self, role: str, source: CurrentRuntimeConfig) -> tuple[Path, ...]:
         plan = sink_plan(source)
