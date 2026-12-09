@@ -24,7 +24,7 @@ from tests.support.semantic_identity import (
 )
 from tests.support.wait import wait_tcp_port
 
-pytestmark = [pytest.mark.cross_module, pytest.mark.real_service, pytest.mark.docker]
+pytestmark = [pytest.mark.module, pytest.mark.real_service, pytest.mark.docker]
 
 
 @pytest.fixture

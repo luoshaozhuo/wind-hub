@@ -25,10 +25,11 @@ from tests.support.units import NONE_UNIT
 # timeout 专题标记须显式传 None：裸标记与 pytest-timeout 同名 marker 冲突会
 # 导致测试无法执行（INTERNALERROR）；None 不施加执行时限且保留 -m timeout 选择。
 pytestmark = [
-    pytest.mark.cross_module,
+    pytest.mark.unit,
     pytest.mark.reliability,
     pytest.mark.timeout(None),
     pytest.mark.modbus,
+    pytest.mark.mock_service,
 ]
 
 

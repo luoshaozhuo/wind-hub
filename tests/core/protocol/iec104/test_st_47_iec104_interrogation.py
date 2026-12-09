@@ -32,7 +32,7 @@ from tests.core.protocol.conftest import make_point, make_table
 from tests.support.iec104_fake import floating_data_msg, quality
 
 pytestmark = [
-    pytest.mark.cross_module,
+    pytest.mark.module,
     pytest.mark.real_service,
     pytest.mark.iec104,
     # 专题"超时语义"标记：显式 None 避开 pytest-timeout 同名 marker 冲突。

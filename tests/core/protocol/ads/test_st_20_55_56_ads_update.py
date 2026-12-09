@@ -28,7 +28,7 @@ from tests.core.protocol.conftest import make_point, make_table
 from tests.fixtures.servers.ads_virtual import EndpointPlan, _ADSVirtualServer
 
 pytestmark = [
-    pytest.mark.cross_module,
+    pytest.mark.module,
     pytest.mark.real_service,
     pytest.mark.ads,
     pytest.mark.concurrency,

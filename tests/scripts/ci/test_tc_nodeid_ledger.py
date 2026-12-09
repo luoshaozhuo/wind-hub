@@ -3,7 +3,9 @@
 This is the automated TC ↔ nodeid reconciliation ledger. It fails whenever a
 formal test case loses its test entrypoint, or when a formal evidence file
 grows a test that no TC claims. Execution status (PASS/BLOCKED) is tracked
-elsewhere — this gate guards existence and traceability only.
+elsewhere — this gate guards existence and traceability only. A TC without
+real chain evidence must stay in DESIGN_TC_GAPS; module-scope evidence is
+never allowed to impersonate a cross-module TC claim.
 """
 
 from __future__ import annotations
@@ -21,27 +23,17 @@ ROOT = Path(__file__).resolve().parents[3]
 # TC ID -> every collected nodeid that must exist for that TC.
 LEDGER: dict[str, tuple[str, ...]] = {
     # --- XMOD domain (cross-module segments and chains) ---
-    "XMOD-TC-001-01": (
-        "tests/cross_module/acquisition_delivery/test_batch_nats_real_link.py"
-        "::test_realtime_preserves_one_message_per_source_cycle",
-        "tests/cross_module/acquisition_delivery/test_batch_nats_real_link.py"
-        "::test_reliable_source_puback_is_observed_in_real_jetstream",
-        "tests/cross_module/acquisition_delivery/test_batch_nats_real_link.py"
-        "::test_jetstream_message_identity_deduplicates_real_publication",
-    ),
+    # XMOD-TC-001-01（DG→G2→Collector→NATS→Sink 链路）、XMOD-TC-003-01
+    # （Sink→Kafka→Storage→TDengine）、XMOD-TC-004-01（G1→Commander→G2→DG）
+    # 无真实链路 entrypoint：原候选分别只覆盖 Collector→NATS 发布、Storage
+    # Kafka 消费（桩 ingestion）与 Commander 脚本网关会话，已按实际责任改判
+    # 模块 Adapter 证据（见 test_module_tc_ledger.py），不得再冒认跨模块 TC。
+    # 三者登记于 DESIGN_TC_GAPS，在独立验收报告按 MISSING/SYSTEM_SCOPE 跟踪。
     "XMOD-TC-002-01": (
         "tests/cross_module/configuration_runtime/test_xmod_tc_002_configuration_reload.py"
         "::test_configuration_mutation_activates_only_after_explicit_reload",
         "tests/cross_module/configuration_runtime/test_xmod_tc_002_configuration_reload.py"
         "::test_restart_required_error_maps_to_restart_outcome",
-    ),
-    "XMOD-TC-003-01": (
-        "tests/storage_service/ingestion/test_kafka_real.py"
-        "::test_commit_timeout_replay_restart_and_rebalance_recovery",
-    ),
-    "XMOD-TC-004-01": (
-        "tests/commander/execution/test_gateway_simulation_session.py"
-        "::test_query_rpc_errors_are_unknown_after_acceptance[StatusCode.ABORTED]",
     ),
     # --- E2E scenarios and three exits ---
     "E2E-TC-001-01": (
@@ -74,7 +66,15 @@ LEDGER: dict[str, tuple[str, ...]] = {
     ),
     "E2E-TC-001-08": (
         "tests/e2e/test_runtime_reload.py"
-        "::test_task_mutation_only_activates_after_explicit_reload_and_can_restore",
+        "::test_cross_module_reload_lifecycle_covers_all_four_states",
+    ),
+    # 表 7-1 跨模块公共接口及生命周期验收矩阵
+    "E2E-COMMON-02": (
+        "tests/e2e/test_runtime_reload.py"
+        "::test_cross_module_reload_lifecycle_covers_all_four_states",
+    ),
+    "E2E-COMMON-06": (
+        "tests/e2e/test_runtime_reload.py" "::test_watch_first_frame_carries_effective_status",
     ),
     "E2E-TC-001-09": (
         "tests/e2e/test_storage_levels.py"
@@ -226,7 +226,7 @@ LEDGER: dict[str, tuple[str, ...]] = {
         "::test_source_identity_conversion_and_independent_tdengine_persistence[RAW]",
     ),
     "S-2": (
-        "tests/cross_module/configuration_runtime/test_st_26_53_54_point_table_update.py"
+        "tests/core/protocol/modbus/test_st_26_53_54_point_table_update.py"
         "::test_st_53_success_result_exposes_full_contract_fields_and_generation",
     ),
     "S-3": (
@@ -252,7 +252,7 @@ LEDGER: dict[str, tuple[str, ...]] = {
         "::test_wide_history_query_pages_without_duplicate_timestamps",
     ),
     "S-8": (
-        "tests/cross_module/acquisition_delivery/test_batch_nats_real_link.py"
+        "tests/collector/publishing/test_batch_nats_real_link.py"
         "::test_jetstream_message_identity_deduplicates_real_publication",
     ),
     "S-9": (
@@ -305,7 +305,7 @@ LEDGER: dict[str, tuple[str, ...]] = {
     ),
     "R-9": (
         "tests/e2e/test_runtime_reload.py"
-        "::test_task_mutation_only_activates_after_explicit_reload_and_can_restore",
+        "::test_cross_module_reload_lifecycle_covers_all_four_states",
     ),
     # --- §8.3 constructed counterexamples ---
     "COUNTER-SWAP": (
@@ -332,6 +332,17 @@ FORMAL_FILES = (
     "tests/cross_module/independent_observation/",
     "tests/cross_module/configuration_runtime/test_xmod_tc_002_configuration_reload.py",
     "tests/sink_service/redis/test_redis_ttl.py",
+)
+
+# 正式 TC 仍无真实链路 entrypoint 的登记（跨模块测试设计登记状态：MISSING）。
+# 这些 ID 禁止出现在 LEDGER——缺证据就登记缺口，不得用模块测试冒名认领。
+# 逐项责任与状态在 docs/audit 独立验收报告按 SYSTEM_SCOPE 跟踪。
+DESIGN_TC_GAPS: frozenset[str] = frozenset(
+    {
+        "XMOD-TC-001-01",  # DG→G2→Collector→NATS→Sink：缺真实链路用例
+        "XMOD-TC-003-01",  # Sink→Kafka→Storage→TDengine：缺真实链路用例
+        "XMOD-TC-004-01",  # G1→Commander→G2→DG：缺真实链路用例
+    }
 )
 
 
@@ -367,3 +378,9 @@ def test_every_formal_test_belongs_to_a_claimed_tc() -> None:
         node for node in collected if node.startswith(FORMAL_FILES) and node not in claimed
     )
     assert not orphans, f"formal tests without a TC claim: {orphans}"
+
+
+def test_declared_gap_tcs_stay_unclaimed() -> None:
+    """缺口 TC 只能保持登记，不得被非链路测试重新冒名认领。"""
+    overlap = DESIGN_TC_GAPS & set(LEDGER)
+    assert not overlap, f"gap TCs must not be claimed until real evidence exists: {overlap}"

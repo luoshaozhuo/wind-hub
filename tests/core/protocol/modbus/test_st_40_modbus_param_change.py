@@ -19,7 +19,7 @@ from core.domain.identities import BusinessPointId, PointTableId
 from core.infrastructure.protocol.modbus.driver import ModbusDriver
 from tests.support.units import NONE_UNIT
 
-pytestmark = [pytest.mark.cross_module, pytest.mark.reload, pytest.mark.modbus]
+pytestmark = [pytest.mark.unit, pytest.mark.functional, pytest.mark.reload, pytest.mark.modbus]
 
 
 def _point(point_id: str, address: int) -> Point:

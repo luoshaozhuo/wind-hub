@@ -30,7 +30,7 @@ from tests.fixtures.servers.modbus_server import ModbusMockServer
 from tests.support.process import free_port
 from tests.support.units import NONE_UNIT
 
-pytestmark = [pytest.mark.cross_module, pytest.mark.real_service, pytest.mark.modbus]
+pytestmark = [pytest.mark.module, pytest.mark.real_service, pytest.mark.modbus]
 
 
 @pytest.fixture

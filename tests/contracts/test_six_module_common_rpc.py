@@ -37,7 +37,7 @@ from storage_service.application.config import StorageConfig
 from storage_service.infrastructure.adapters.inbound.grpc_server import AuthorizationPolicy
 from storage_service.infrastructure.service import StorageCommonService
 
-pytestmark = [pytest.mark.cross_module, pytest.mark.real_service]
+pytestmark = [pytest.mark.module, pytest.mark.real_service]
 
 READ_TOKEN = "common-read-token-0123456789abcdef0123"
 RELOAD_TOKEN = "common-reload-token-0123456789abcdef01"

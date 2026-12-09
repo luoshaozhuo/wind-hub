@@ -38,7 +38,7 @@ from core.infrastructure.crosscutting.observability import (
 )
 from core.infrastructure.crosscutting.observed_protocol import ObservedProtocolPort
 
-pytestmark = [pytest.mark.cross_module, pytest.mark.reliability, pytest.mark.overload]
+pytestmark = [pytest.mark.unit, pytest.mark.reliability, pytest.mark.overload]
 
 _QUIET_LOGGING = LoggingSettings(console=False)
 

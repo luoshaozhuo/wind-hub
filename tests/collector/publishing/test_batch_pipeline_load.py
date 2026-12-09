@@ -27,7 +27,12 @@ from core.application import ProtocolSample
 _POINT_TABLE_ID = "pt_" + "a" * 64
 _DEVICE_CONFIG_ID = "dev_" + "b" * 64
 
-pytestmark = [pytest.mark.reliability, pytest.mark.reliability, pytest.mark.load]
+pytestmark = [
+    pytest.mark.module,
+    pytest.mark.reliability,
+    pytest.mark.load,
+    pytest.mark.mock_service,
+]
 
 
 class _FakeJetStream:

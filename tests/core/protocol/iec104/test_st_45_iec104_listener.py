@@ -18,7 +18,7 @@ from core.infrastructure.protocol.iec104 import IEC104Driver
 from tests.core.protocol.conftest import iec104_driver, make_point, make_table
 
 pytestmark = [
-    pytest.mark.cross_module,
+    pytest.mark.module,
     pytest.mark.real_service,
     pytest.mark.iec104,
     pytest.mark.overload,

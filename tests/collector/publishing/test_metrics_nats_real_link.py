@@ -27,7 +27,7 @@ from collector.infrastructure.adapters.outbound.metrics_publisher import (
 from tests.support.process import free_port
 from tests.support.wait import wait_tcp_port
 
-pytestmark = [pytest.mark.cross_module, pytest.mark.real_service, pytest.mark.docker]
+pytestmark = [pytest.mark.module, pytest.mark.real_service, pytest.mark.docker]
 
 
 @pytest.fixture
