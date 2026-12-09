@@ -37,6 +37,7 @@
   },
   "dcems": {
     "db_container": "test-owned-dcems-db",
+    "db_password_env": "WIND_HUB_D12_DCEMS_DB_PASSWORD",
     "compose_project": "windhub-d12-dcems-unique",
     "database": "REAL_DCEMS_DB",
     "user_env": "WIND_HUB_D12_DCEMS_DB_USER",
