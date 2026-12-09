@@ -496,12 +496,17 @@ class SinkRuntime:
             if not child.process.is_alive():
                 self._mark_unsafe(role)
                 raise RestartRequiredError(f"Sink {role} exited without confirmed native release")
-            await self._call(child, "SHUTDOWN", timeout=30.0)
-            await asyncio.to_thread(child.process.join, 5.0)
-            if child.process.is_alive() or child.process.exitcode != 0:
+            try:
+                await self._call(child, "SHUTDOWN", timeout=30.0)
+                await asyncio.to_thread(child.process.join, 5.0)
+                if child.process.is_alive() or child.process.exitcode != 0:
+                    raise RestartRequiredError(
+                        f"Sink {role} has not safely released its native I/O"
+                    )
+                self._release_fence(role)
+            except BaseException:
                 self._mark_unsafe(role)
-                raise RestartRequiredError(f"Sink {role} has not safely released its native I/O")
-            self._release_fence(role)
+                raise
             child.connection.close()
             child.process.close()
             children.pop(role)
