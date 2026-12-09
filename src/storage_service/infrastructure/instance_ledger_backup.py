@@ -16,6 +16,12 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
+from storage_service.infrastructure.identity_archive import (
+    ARCHIVE_APPLICATION_ID,
+    archive_file,
+    archived_state,
+)
+
 _REQUIRED = {
     "kafka_record_identities",
     "blocked_partitions",
@@ -27,6 +33,7 @@ _REQUIRED = {
 }
 _LEDGER = "instance_ledger.sqlite3"
 _MANIFEST = "instance_ledger_manifest.json"
+_ARCHIVE = "identity_archive.sqlite3"
 
 
 class InstanceLedgerBackupError(RuntimeError):
@@ -49,6 +56,24 @@ def _check_schema(connection: sqlite3.Connection) -> dict[str, int]:
         table: int(connection.execute(f"SELECT count(*) FROM {table}").fetchone()[0])
         for table in sorted(_REQUIRED)
     }
+
+
+def _check_archive(connection: sqlite3.Connection) -> int:
+    if connection.execute("PRAGMA user_version").fetchone() != (1,):
+        raise InstanceLedgerBackupError("identity archive version is invalid")
+    if connection.execute("PRAGMA integrity_check").fetchone() != ("ok",):
+        raise InstanceLedgerBackupError("identity archive integrity failed")
+    names = {
+        str(row[1])
+        for row in connection.execute("PRAGMA table_info(kafka_record_identities)")
+    }
+    if names != {
+        "record_id", "payload_sha256", "first_topic", "first_partition", "first_offset"
+    }:
+        raise InstanceLedgerBackupError("identity archive column contract differs")
+    return int(
+        connection.execute("SELECT count(*) FROM kafka_record_identities").fetchone()[0]
+    )
 
 
 def backup_instance_ledger(source: Path, destination: Path) -> str:
@@ -89,6 +114,34 @@ def backup_instance_ledger(source: Path, destination: Path) -> str:
                 # 且验证连接不再产生 -wal/-shm 侧文件。
                 dst.execute("PRAGMA journal_mode=DELETE")
                 counts = _check_schema(dst)
+                archived = archived_state(src, source)
+            archive_manifest: dict[str, object] | None = None
+            if archived:
+                archive_source = archive_file(source)
+                archive_dest = destination / _ARCHIVE
+                fd_archive = os.open(
+                    archive_dest, os.O_CREAT | os.O_EXCL | os.O_RDWR | os.O_NOFOLLOW, 0o600
+                )
+                os.close(fd_archive)
+                with (
+                    closing(
+                        sqlite3.connect(
+                            f"{archive_source.as_uri()}?mode=ro", uri=True
+                        )
+                    ) as src_archive,
+                    closing(sqlite3.connect(archive_dest)) as dst_archive,
+                ):
+                    src_archive.backup(dst_archive)
+                    dst_archive.execute("PRAGMA journal_mode=DELETE")
+                    archive_rows = _check_archive(dst_archive)
+                with archive_dest.open("rb") as stream:
+                    archive_digest = hashlib.file_digest(stream, "sha256").hexdigest()
+                archive_manifest = {
+                    "file": _ARCHIVE,
+                    "sha256": archive_digest,
+                    "size_bytes": archive_dest.stat().st_size,
+                    "rows": archive_rows,
+                }
             with ledger.open("rb") as stream:
                 digest = hashlib.file_digest(stream, "sha256").hexdigest()
             manifest = {
@@ -100,6 +153,8 @@ def backup_instance_ledger(source: Path, destination: Path) -> str:
                 "size_bytes": ledger.stat().st_size,
                 "row_counts": counts,
             }
+            if archive_manifest is not None:
+                manifest["identity_archive"] = archive_manifest
             with (destination / _MANIFEST).open("x", encoding="utf-8") as output:
                 os.fchmod(output.fileno(), 0o600)
                 json.dump(manifest, output, sort_keys=True, separators=(",", ":"))
@@ -113,7 +168,7 @@ def backup_instance_ledger(source: Path, destination: Path) -> str:
             finally:
                 os.close(directory_fd)
         except BaseException:
-            for child in (destination / _MANIFEST, ledger):
+            for child in (destination / _MANIFEST, destination / _ARCHIVE, ledger):
                 child.unlink(missing_ok=True)
             destination.rmdir()
             raise
@@ -127,7 +182,8 @@ def verify_instance_ledger(directory: Path) -> str:
     """Validate an all-Farm artifact; never treat it as a Farm backup."""
     if not directory.is_dir() or directory.is_symlink():
         raise InstanceLedgerBackupError("instance backup directory is untrusted")
-    if {item.name for item in directory.iterdir()} != {_LEDGER, _MANIFEST}:
+    actual_names = {item.name for item in directory.iterdir()}
+    if actual_names not in ({_LEDGER, _MANIFEST}, {_LEDGER, _MANIFEST, _ARCHIVE}):
         raise InstanceLedgerBackupError("unexpected instance backup contents")
     manifest_path = directory / _MANIFEST
     ledger = directory / _LEDGER
@@ -142,7 +198,13 @@ def verify_instance_ledger(directory: Path) -> str:
     if (
         not isinstance(manifest, dict)
         or set(manifest)
-        != {"format", "scope", "sqlite_schema", "file", "sha256", "size_bytes", "row_counts"}
+        not in (
+            {"format", "scope", "sqlite_schema", "file", "sha256", "size_bytes", "row_counts"},
+            {
+                "format", "scope", "sqlite_schema", "file", "sha256",
+                "size_bytes", "row_counts", "identity_archive",
+            },
+        )
         or manifest["format"] != 1
         or manifest["scope"] != "instance"
         or manifest["sqlite_schema"] != 3
@@ -162,10 +224,37 @@ def verify_instance_ledger(directory: Path) -> str:
             sqlite3.connect(f"{ledger.as_uri()}?mode=ro&immutable=1", uri=True)
         ) as connection:
             counts = _check_schema(connection)
+            is_archived = (
+                connection.execute("PRAGMA application_id").fetchone()
+                == (ARCHIVE_APPLICATION_ID,)
+            )
     except sqlite3.Error as exc:
         raise InstanceLedgerBackupError("unreadable instance ledger") from exc
     if counts != manifest["row_counts"]:
         raise InstanceLedgerBackupError("instance ledger row-count mismatch")
+    if is_archived != ("identity_archive" in manifest):
+        raise InstanceLedgerBackupError("identity archive is missing from instance snapshot")
+    if is_archived:
+        archive = directory / _ARCHIVE
+        claim = manifest["identity_archive"]
+        if (
+            not isinstance(claim, dict)
+            or set(claim) != {"file", "sha256", "size_bytes", "rows"}
+            or claim["file"] != _ARCHIVE
+            or archive.is_symlink()
+            or archive.stat().st_mode & 0o077
+            or archive.stat().st_size != claim["size_bytes"]
+        ):
+            raise InstanceLedgerBackupError("identity archive scope or permissions invalid")
+        with archive.open("rb") as stream:
+            archive_digest = hashlib.file_digest(stream, "sha256").hexdigest()
+        if archive_digest != claim["sha256"]:
+            raise InstanceLedgerBackupError("identity archive checksum mismatch")
+        with closing(
+            sqlite3.connect(f"{archive.as_uri()}?mode=ro&immutable=1", uri=True)
+        ) as archive_db:
+            if _check_archive(archive_db) != claim["rows"]:
+                raise InstanceLedgerBackupError("identity archive row count mismatch")
     return digest
 
 
