@@ -86,7 +86,11 @@ class SinkRuntime:
             legacy = self._fence_dir / (
                 f"{hashlib.sha256(f'{self.plan.service_id}:{role}'.encode()).hexdigest()}.owner"
             )
-            if legacy.exists() or not self._recover_unstarted_reservations(role, paths):
+            if (
+                self._fence_dir.is_symlink()
+                or legacy.exists()
+                or not self._recover_unstarted_reservations(role, paths)
+            ):
                 self._unsafe_roles.add(role)
 
     @staticmethod
