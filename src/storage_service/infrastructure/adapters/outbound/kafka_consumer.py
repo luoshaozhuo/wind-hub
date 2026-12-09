@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import sqlite3
 import uuid
 from contextlib import suppress
 from dataclasses import dataclass
@@ -22,7 +23,10 @@ from storage_service.application.metrics import StorageRuntimeMetrics
 from storage_service.application.offsets import PartitionOffsets
 from storage_service.application.wide_ingestion import WideIngestionService
 from storage_service.domain.errors import TDengineSchemaConflictError
-from storage_service.infrastructure.adapters.outbound.metadata_store import MetadataStore
+from storage_service.infrastructure.adapters.outbound.metadata_store import (
+    IdentityCapacityUnavailableError,
+    MetadataStore,
+)
 
 _LOG = logging.getLogger(__name__)
 
@@ -186,12 +190,14 @@ class KafkaStorageConsumer:
             tp.partition,
             failures,
         )
+        # An exhausted retry budget must not kill unrelated partitions or
+        # management RPCs. Keep the affected offset uncommitted, back off
+        # with a bounded delay, and continue until recovery or explicit stop.
         maximum = self._config.retry.max_attempts
-        if maximum and failures > maximum:
-            raise error
+        bounded_attempt = min(failures, maximum) if maximum else failures
         delay_ms = min(
             self._config.retry.max_ms,
-            self._config.retry.initial_ms * (2 ** min(failures - 1, 32)),
+            self._config.retry.initial_ms * (2 ** min(bounded_attempt - 1, 32)),
         )
         with suppress(TimeoutError):
             await asyncio.wait_for(self._stop.wait(), delay_ms / 1000)
@@ -296,7 +302,13 @@ class KafkaStorageConsumer:
                     pending_offset,
                 )
                 return
-            except (WriteUnconfirmedError, OSError, TimeoutError) as error:
+            except (
+                WriteUnconfirmedError,
+                IdentityCapacityUnavailableError,
+                sqlite3.Error,
+                OSError,
+                TimeoutError,
+            ) as error:
                 await self._retry_unconfirmed(
                     tp,
                     state=state,
