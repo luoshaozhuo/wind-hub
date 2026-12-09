@@ -19,6 +19,7 @@ from contracts import configuration_pb2_grpc as config_rpc
 pytestmark = [pytest.mark.e2e, pytest.mark.real_service]
 
 _PROJECT = re.compile(r"^windhub-d12-[a-z0-9-]{6,}$")
+_INT_PROJECT = re.compile(r"^windhub-int-[a-z0-9-]{6,}$")
 
 
 @pytest.fixture(scope="session")
@@ -176,7 +177,7 @@ def require_token(env_name: str) -> str:
 
 def docker_inspect(container: str, project: str) -> dict[str, Any]:
     """Only act on test-owned Compose containers; no global Docker commands."""
-    assert _PROJECT.fullmatch(project)
+    assert _PROJECT.fullmatch(project) or _INT_PROJECT.fullmatch(project)
     assert container and all(char.isalnum() or char in "-_." for char in container)
     proc = subprocess.run(
         ["docker", "inspect", "--format", "{{json .}}", container],
