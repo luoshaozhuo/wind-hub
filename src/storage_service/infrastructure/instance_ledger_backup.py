@@ -16,8 +16,15 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
-_REQUIRED = {"kafka_record_identities", "blocked_partitions", "storage_objects",
-             "semantic_pins", "device_binding_pins", "retry_requests", "tasks"}
+_REQUIRED = {
+    "kafka_record_identities",
+    "blocked_partitions",
+    "storage_objects",
+    "semantic_pins",
+    "device_binding_pins",
+    "retry_requests",
+    "tasks",
+}
 _LEDGER = "instance_ledger.sqlite3"
 _MANIFEST = "instance_ledger_manifest.json"
 
@@ -151,6 +158,7 @@ def verify_instance_ledger(directory: Path) -> str:
     if counts != manifest["row_counts"]:
         raise InstanceLedgerBackupError("instance ledger row-count mismatch")
     return digest
+
 
 def main() -> None:
     """Operator-only command; no gRPC or Farm-scoped download is exposed."""
