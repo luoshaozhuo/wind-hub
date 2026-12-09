@@ -454,8 +454,28 @@ class MetadataStore:
                         )
                 identity_db.execute("COMMIT")
             except BaseException:
-                identity_db.execute("ROLLBACK")
+                if identity_db.in_transaction:
+                    identity_db.execute("ROLLBACK")
                 raise
+            if archive is not None:
+                # The durable write itself may race with archive replacement.
+                # Fencing only before BEGIN would allow a false Kafka ACK.
+                path = archive_file(self._path)
+                try:
+                    after = os.stat(path, follow_symlinks=False)
+                except OSError as exc:
+                    raise IdentityArchiveError(
+                        "identity archive disappeared after reservation"
+                    ) from exc
+                if (
+                    path.is_symlink()
+                    or path.parent.is_symlink()
+                    or after.st_nlink != 1
+                    or (after.st_dev, after.st_ino) != self._archive_identity
+                ):
+                    raise IdentityArchiveError(
+                        "identity archive changed during reservation"
+                    )
         return None
 
     def block_partition(
