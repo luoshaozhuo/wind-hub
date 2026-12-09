@@ -11,7 +11,7 @@ from contracts.sample_batch import SampleBatch, SampleItem
 from sink_service.infrastructure.adapters.outbound.kafka_wire import encode_kafka_wide
 from storage_service.domain.wide_record import WideRecord
 
-pytestmark = [pytest.mark.module]
+pytestmark = [pytest.mark.unit, pytest.mark.functional]
 
 FARM = "farm-b3"
 COLLECTOR = "collector-b3"
@@ -137,8 +137,10 @@ def test_wide_json_v3_is_deterministic_for_repeated_encoding() -> None:
 
 @pytest.mark.parametrize("bad", [float("nan"), float("inf"), float("-inf")])
 def test_nonfinite_values_are_rejected_at_sample_boundary(bad: float) -> None:
+    # 真实边界是 SampleItem 契约校验（冻结 v4 契约拒绝非有限值），
+    # 不是 json.dumps 的 Python 内建行为。
     with pytest.raises(ValueError):
-        json.dumps({"value": bad}, allow_nan=False)
+        _item(0, bad)
 
 
 def test_unicode_is_utf8_not_ascii_escaped() -> None:

@@ -40,7 +40,11 @@ async def test_close_idempotent_and_old_receive_noop(iec104_server) -> None:
 
 @pytest.mark.asyncio
 async def test_wrong_cot_and_wrong_ca_cannot_complete_active_read() -> None:
-    """IEC104 read 只能由对应 CA/IOA 且 COT=5 的真实数据报文完成。"""
+    """IEC104 read 只能由对应 CA/IOA 且 COT=5 的数据报文完成。
+
+    受控 ASDU 经生产 ``_dispatch`` 路径注入驱动路由判别（内存注入，
+    非线上抓报文）；真实线级对端证据由 iec104_server 回环栈用例承载。
+    """
     import asyncio
     from typing import Any, cast
 

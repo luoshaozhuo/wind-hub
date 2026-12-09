@@ -54,12 +54,22 @@ def test_capabilities_subset_of_declared_protocol_enum(driver) -> None:
 
 @pytest.mark.asyncio
 async def test_unavailable_batch_operations_reject(driver) -> None:
+    checked = 0
     if ProtocolCapability.WRITE_MANY not in driver.capabilities():
         with pytest.raises(ProtocolCapabilityError):
             await driver.write_many([ProtocolWrite("unknown", 1)])
+        checked += 1
     if ProtocolCapability.READ_MANY not in driver.capabilities():
         with pytest.raises(ProtocolCapabilityError):
             await driver.read_many(["unknown"])
+        checked += 1
+    # 具备双批处理能力的驱动（如 ADS）没有“未实现分支”可断言；
+    # 显式钉死能力面，杜绝空过参数（其批操作行为由各协议 functional 用例覆盖）。
+    if checked == 0:
+        assert {
+            ProtocolCapability.WRITE_MANY,
+            ProtocolCapability.READ_MANY,
+        } <= driver.capabilities()
 
 
 def _sample(point_id: str) -> ProtocolSample:

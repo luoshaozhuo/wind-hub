@@ -230,11 +230,25 @@ def test_unit_catalog_requires_valid_base_and_rejects_conflicts() -> None:
 
 
 def test_unit_conversion_scale_offset_and_quantity_guard() -> None:
+    from core.domain.unit import convert_value
+
     q = Quantity("active_power")
     kilowatt = Unit(
         unit_id="kilowatt", symbol="kW", quantity=q, scale_to_base=1000.0, offset_to_base=1.0
     )
-    assert 2.0 * kilowatt.scale_to_base + kilowatt.offset_to_base == 2001.0
+    watt = Unit(unit_id="watt", symbol="W", quantity=q, scale_to_base=1.0, offset_to_base=0.0)
+    # 真实走 convert_value 的 scale+offset 换算，而不是在测试内重算公式。
+    assert convert_value(2.0, kilowatt, watt) == 2001.0
+    assert convert_value(2001.0, watt, kilowatt) == 2.0
+    # 跨 Quantity 拒绝（换算守卫本体）。
+    kilovar = Unit(
+        unit_id="kilovar",
+        symbol="kvar",
+        quantity=Quantity("reactive_power"),
+        scale_to_base=1000.0,
+    )
+    with pytest.raises(ValueError):
+        convert_value(1.0, kilowatt, kilovar)
     for bad in (math.nan, math.inf):
         with pytest.raises(ValueError):
             Unit(unit_id="x", symbol="x", quantity=q, scale_to_base=bad)  # 非有限换算参数拒绝

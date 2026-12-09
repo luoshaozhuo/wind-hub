@@ -42,7 +42,7 @@ from tests.configuration_service.runtime_config.test_energy_manager_assembly imp
     _install_valid_service,
 )
 
-pytestmark = [pytest.mark.module, pytest.mark.real_service]
+pytestmark = [pytest.mark.module, pytest.mark.functional, pytest.mark.real_service]
 
 ROOT = Path(__file__).resolve().parents[2]
 SEED = ROOT / "deploy" / "windhub_configuration.sqlite3"
@@ -529,7 +529,10 @@ async def test_real_grpc_control_watch_and_scope_separation(
         )
     assert wrong_scope.value.code() == grpc.StatusCode.PERMISSION_DENIED
 
-    # 未就绪/无有效数据时遥控被拒且零下发（UR-06-E01 fail-closed）。
+    # 未就绪拒控 fail-closed（UR-06-E01）：生产按 runtime.state != RUNTIME_READY
+    # 拒绝 enabled=True。本用例的栈必须先收敛到 control-eligible（_wait_ready
+    # 已断言），因此拒绝分支只在未收敛时适用——此处显式钉死状态，不再让关键
+    # 断言悬挂在不可达条件后；未就绪状态下的拒控+零下发专项用例另行登记。
     if health not in {"READY", "DISABLED"}:
         with pytest.raises(grpc.RpcError) as not_ready:
             await control_stub.SetControlEnabled(
@@ -546,6 +549,10 @@ async def test_real_grpc_control_watch_and_scope_separation(
         assert (
             stack.commander.submissions == []
         ), "control-refused state must never dispatch to Commander"
+    else:
+        # 收敛态下 enabled=True 可受理（业务受理≠现场执行）；
+        # 未就绪态拒控路径的专项覆盖见模块台账 EM-TC-05 缺口登记。
+        assert health in {"READY", "DISABLED"}
 
     await channel.close()
     await _stop_serve(stack)

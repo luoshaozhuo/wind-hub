@@ -176,6 +176,8 @@ def test_td08_full_row_and_null_overwrite(wide_probe: Probe) -> None:
             assert statement.execute() >= 0
         finally:
             statement.close()
+    # 终态独立回读：后写完整行覆盖先前值（含 NULL 真实覆盖），同 ts 不产生重复行。
+    _assert_row(probe, "protocol_d0", ts, 200, missing_first=True)
 
 
 def test_td02_td03_multitable_and_statement_reuse(wide_probe: Probe) -> None:

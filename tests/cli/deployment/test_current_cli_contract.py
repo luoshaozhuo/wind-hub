@@ -10,7 +10,7 @@ from typer.testing import CliRunner
 
 from cli.main import _bootstrap, app
 
-pytestmark = pytest.mark.module
+pytestmark = [pytest.mark.unit, pytest.mark.functional]
 RUNNER = CliRunner()
 
 
@@ -241,6 +241,10 @@ def test_deploy_plan_reports_only_business_services(
     }
     calls: list[list[str]] = []
     monkeypatch.setattr(cli_main, "_execute_compose", calls.append)
+    # _configuration_ready 是对真实 Docker/Configuration 的外部校验（会跑真实
+    # `docker compose config` 与 gRPC）；本用例只验证 validate 通过正式入口
+    # 发出 `config --quiet`，外部校验以契约替身隔离，与 deploy up 用例一致。
+    monkeypatch.setattr(cli_main, "_configuration_ready", lambda *_: None)
     validated = RUNNER.invoke(app, ["deploy", "validate", "--config", str(bootstrap)])
     assert validated.exit_code == 0, validated.output
     assert calls[0][-2:] == ["config", "--quiet"]
