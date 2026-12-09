@@ -89,7 +89,7 @@ class SinkRuntime:
             if (
                 self._fence_dir.is_symlink()
                 or legacy.exists()
-                or not self._recover_unstarted_reservations(role, paths)
+                or not self._recover_safe_fences(role, paths)
             ):
                 self._unsafe_roles.add(role)
 
@@ -122,12 +122,28 @@ class SinkRuntime:
             raise ValueError("Sink owner marker is not a mapping")
         return value
 
-    def _recover_unstarted_reservations(self, role: str, paths: tuple[Path, ...]) -> bool:
-        """Only PRE-SPAWN reservations may be reclaimed after owner PID death.
+    @classmethod
+    def _pid_has_exited(cls, pid: Any, start: Any) -> bool:
+        if type(pid) is not int or pid < 1 or not isinstance(start, str) or not start:
+            return False
+        current = cls._process_start(pid)
+        if current is not None:
+            return current != start
+        # /proc may be unavailable for reasons other than process death.
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return True
+        except (PermissionError, OSError):
+            return False
+        return False
 
-        Workers are held behind an activation gate until their PID is durably
-        recorded; no unactivated reservation could have performed target I/O.
-        All legacy, active or untrusted records remain fail-closed.
+    def _recover_safe_fences(self, role: str, paths: tuple[Path, ...]) -> bool:
+        """Reclaim only a pre-I/O reservation or a durable clean shutdown.
+
+        Every former process must have exited in the same trusted PID
+        namespace and boot epoch. Legacy, active, partial or malformed
+        evidence is never silently cleared.
         """
         existing = [path for path in paths if path.exists()]
         if not existing:
@@ -136,17 +152,19 @@ class SinkRuntime:
             records = [self._read_fence(path) for path in existing]
         except (OSError, ValueError):
             return False
-        token = records[0].get("token")
         first = records[0]
+        token = first.get("token")
+        phase = first.get("phase")
         boot_id, namespace = self._host_identity()
         if (
             not isinstance(token, str)
             or not token
+            or phase not in ("reserved", "clean")
             or not boot_id
             or not namespace
             or any(
                 item.get("version") != 1
-                or item.get("phase") != "reserved"
+                or item.get("phase") != phase
                 or item.get("token") != token
                 or item.get("role") != role
                 or item.get("service_id") != self.plan.service_id
@@ -158,23 +176,21 @@ class SinkRuntime:
             )
         ):
             return False
-        pid = first.get("owner_pid")
-        start = first.get("owner_start")
-        if type(pid) is not int or pid < 1 or not isinstance(start, str) or not start:
+        if not self._pid_has_exited(first.get("owner_pid"), first.get("owner_start")):
             return False
-        current = self._process_start(pid)
-        if current is None:
-            # A denied /proc read is not proof the owner is dead.
-            try:
-                os.kill(pid, 0)
-            except ProcessLookupError:
-                pass
-            except (PermissionError, OSError):
+        if phase == "clean":
+            if any(
+                item.get("worker_pid") != first.get("worker_pid")
+                or item.get("worker_start") != first.get("worker_start")
+                for item in records
+            ):
                 return False
-            else:
+            if not self._pid_has_exited(
+                first.get("worker_pid"), first.get("worker_start")
+            ):
                 return False
-        elif current == start:
-            return False
+        # A reserved marker precedes activation; a clean marker was emitted
+        # only after the worker's native I/O quota and connections settled.
         try:
             for path in existing:
                 path.unlink()
