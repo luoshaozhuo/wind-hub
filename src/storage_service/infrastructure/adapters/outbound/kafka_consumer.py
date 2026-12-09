@@ -200,6 +200,16 @@ class KafkaStorageConsumer:
                 self._consumer.resume(tp)
         except asyncio.CancelledError:
             return
+        except (KafkaError, OSError, RuntimeError, ValueError) as exc:
+            # A failed seek/resume must neither commit the offset nor strand
+            # the partition in a permanently paused state without retry.
+            await self._retry_unconfirmed(
+                tp,
+                state=state,
+                generation=generation,
+                cursor=cursor,
+                error=exc,
+            )
         finally:
             if self._retry_tasks.get(tp) is asyncio.current_task():
                 self._retry_tasks.pop(tp, None)
@@ -241,7 +251,7 @@ class KafkaStorageConsumer:
         )
         self._consumer.pause(tp)
         previous = self._retry_tasks.pop(tp, None)
-        if previous is not None:
+        if previous is not None and previous is not asyncio.current_task():
             previous.cancel()
         self._retry_tasks[tp] = asyncio.create_task(
             self._resume_after_backoff(
