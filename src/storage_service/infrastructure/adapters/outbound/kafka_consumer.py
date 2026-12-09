@@ -314,6 +314,13 @@ class KafkaStorageConsumer:
             except IngestionBlockedError:
                 if self._assignments.get(tp) is not state:
                     return
+                # Earlier groups in this poll may be written but none of their
+                # Kafka offsets has committed. Keep the full original prefix.
+                state.offsets = PartitionOffsets(
+                    partition=tp.partition,
+                    generation=generation,
+                    next_commit_offset=retry_cursor,
+                )
                 state.blocked = True
                 if tp in self._consumer.assignment():
                     self._consumer.pause(tp)
@@ -355,6 +362,11 @@ class KafkaStorageConsumer:
                         error=error,
                     )
                     return
+                state.offsets = PartitionOffsets(
+                    partition=tp.partition,
+                    generation=generation,
+                    next_commit_offset=retry_cursor,
+                )
                 state.blocked = True
                 if tp in self._consumer.assignment():
                     self._consumer.pause(tp)
@@ -376,7 +388,7 @@ class KafkaStorageConsumer:
                     tp,
                     state=state,
                     generation=generation,
-                    cursor=state.offsets.next_commit_offset,
+                    cursor=retry_cursor,
                     error=error,
                 )
                 return
