@@ -349,6 +349,7 @@ class SinkRuntime:
                 selected.config_hash,
                 tuple(sorted(stopped_ids)),
                 activation_gate,
+                tuple(str(path) for path in self._fence_paths(role, selected)),
             ),
             name=f"sink-{role}",
             daemon=False,
