@@ -2461,8 +2461,7 @@ Configuration 的完整 SQLite 运行库经 `RestoreDatabase` 替换后，只有
 | 字段 | 必需工况与判据 |
 |---|---|
 | 用例及关联需求 | **GW-UC-01：协议服务与设备状态可见**；UR-01、UR-02、UR-04 |
-| 测试范围与环境 | 真实 Gateway 进程、Configuration、独立工业协议 Server/Client、Commander；按实际用例确定真实模块或跨模块边界 | 
-| 模块验收边界 | 本 TC 的真实被测对象为当前模块；外部业务模块可使用符合冻结接口的契约替身，真实跨模块或完整链路证据另行归属系统测试；当前模块自身关键 Adapter、生命周期、资源安全和 UNKNOWN 不能由替身代替。 |
+| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 Gateway 进程、Configuration、独立工业协议 Server/Client、Commander；按实际用例确定真实模块或跨模块边界 
 | 前置条件 | 合法的 Service/Farm/Task/Device/PointTable 关联，记录活动 `config_hash`、运行实例与协议能力、权限及必要设备状态 |
 | 工况与输入 | 合法 ClaimTargets、UpdateVariables；未初始化/非法地址/类型、令牌失效；真实 Modbus 客户端读回、FC15/16 同时更新；Server STOP 与重连；全部相关原始 UR 异常按 §1、§2 的触发与恢复条件逐项覆盖，不能只验证正常分支 |
 | 执行步骤 | 1）分别启动 G1/G2 真实 Gateway 和独立工业协议客户端，逐个核对 Task/Device/Farm 一对一绑定及实际 Server 监听；2）通过 ClaimTargets 获取合法 Lease，使用 UpdateVariables 更新允许点和非法/重复点，核对变量原子读取、协议寄存器与原始源值；3）在 STOP/RESTART/断连和旧 token 情形下读取、注入并核对每项拒绝及旧值不污染；4）比较 UpdateVariables 前后 Commander 写入次数必须为零；5）解除故障后在同一合法设备空间重新读回并核对真实状态。 |
@@ -2477,8 +2476,7 @@ Configuration 的完整 SQLite 运行库经 `RestoreDatabase` 替换后，只有
 | 字段 | 必需工况与判据 |
 |---|---|
 | 用例及关联需求 | **GW-UC-02：现场工业指令安全转发**；UR-02、UR-03、UR-04 |
-| 测试范围与环境 | 真实 Gateway 进程、Configuration、独立工业协议 Server/Client、Commander；按实际用例确定真实模块或跨模块边界 | 
-| 模块验收边界 | 本 TC 的真实被测对象为当前模块；外部业务模块可使用符合冻结接口的契约替身，真实跨模块或完整链路证据另行归属系统测试；当前模块自身关键 Adapter、生命周期、资源安全和 UNKNOWN 不能由替身代替。 |
+| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 Gateway 进程、Configuration、独立工业协议 Server/Client、Commander；按实际用例确定真实模块或跨模块边界 
 | 前置条件 | 合法的 Service/Farm/Task/Device/PointTable 关联，记录活动 `config_hash`、运行实例与协议能力、权限及必要设备状态 |
 | 工况与输入 | 同值重复写、FC15/FC16 多控制点、IEC104 Select/Execute、无控制映射、旧 lease/Fencing、队列拥塞、Commander 失联及 UNKNOWN；全部相关原始 UR 异常按 §1、§2 的触发与恢复条件逐项覆盖，不能只验证正常分支 |
 | 执行步骤 | 1）分别用独立 Modbus TCP、IEC104/ADS（仅在能力真实可用时）工业客户端产生可区分 request_id 的控制写，捕获原生请求级写事件、地址和映射身份；2）对同值重复写两次、FC15/16 混合多控制点、IEC104 Select/Execute 检查事件数量、逐目标 FIFO、无隐式批量原子性；3）让真实 Commander 返回明确拒绝、ACCEPTED、PENDING、APPLIED、UNKNOWN，检查三层成功语义、Event ID 和独立设备/模型反馈；4）注入队列满、RPC 写后失联、旧事件迟到、回调不支持、旧租约，必须拒绝启用或报告 OVERLOADED/UNKNOWN，不能自动更换 ID 重试；5）恢复后按原 ID 查询，不重复提交已知来源事件。 |
@@ -2493,8 +2491,7 @@ Configuration 的完整 SQLite 运行库经 `RestoreDatabase` 替换后，只有
 | 字段 | 必需工况与判据 |
 |---|---|
 | 用例及关联需求 | **GW-UC-03：实例、生命周期与配置管理**；UR-02、UR-05、UR-06 |
-| 测试范围与环境 | 真实 Gateway 进程、Configuration、独立工业协议 Server/Client、Commander；按实际用例确定真实模块或跨模块边界 | 
-| 模块验收边界 | 本 TC 的真实被测对象为当前模块；外部业务模块可使用符合冻结接口的契约替身，真实跨模块或完整链路证据另行归属系统测试；当前模块自身关键 Adapter、生命周期、资源安全和 UNKNOWN 不能由替身代替。 |
+| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 Gateway 进程、Configuration、独立工业协议 Server/Client、Commander；按实际用例确定真实模块或跨模块边界 
 | 前置条件 | 合法的 Service/Farm/Task/Device/PointTable 关联，记录活动 `config_hash`、运行实例与协议能力、权限及必要设备状态 |
 | 工况与输入 | 冷启动、禁用与显式 STOP、重启、配置服务失联、同/异 Hash Reload（含全局 Hash 改变而本模块 DTO 不变）、跨 Farm 非法引用、端口静态修改、两设备中一设备资源切换失败、旧 Session/Lease 未收敛；正常、异常、恢复均需实测 |
 | 执行步骤 | 1）使用合法/非法 GatewayRuntimeConfig 启动两个独立的 G1/G2 进程，检查 Compose Service ID 与 plant_control/device_field 网络隔离；2）用 StartGateway/StopGateway 触发成功、重复、禁用和端口占用场景，核对实际 Server Socket、回调和 Watchdog STOP 门禁；3）由 Configuration 产生同 Hash、无关 View 更新、非法映射和需要换工业监听的配置，显式 Reload 并核对 UNCHANGED/APPLIED/FAILED/RESTART_REQUIRED；4）在回调/Lease/旧 I/O 在途时并发 Reload/停止，验证旧全局 Hash 及活动映射整体保持或一次安全切换；5）强制中止和重启，证明旧 Lease Token 失效、旧事件不重发、资源真实关闭/隔离。 |
@@ -2509,8 +2506,7 @@ Configuration 的完整 SQLite 运行库经 `RestoreDatabase` 替换后，只有
 | 字段 | 必需工况与判据 |
 |---|---|
 | 用例及关联需求 | **GW-UC-04：诊断、监视与指标**；UR-04 |
-| 测试范围与环境 | 真实 Gateway 进程、Configuration、独立工业协议 Server/Client、Commander；按实际用例确定真实模块或跨模块边界 | 
-| 模块验收边界 | 本 TC 的真实被测对象为当前模块；外部业务模块可使用符合冻结接口的契约替身，真实跨模块或完整链路证据另行归属系统测试；当前模块自身关键 Adapter、生命周期、资源安全和 UNKNOWN 不能由替身代替。 |
+| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 Gateway 进程、Configuration、独立工业协议 Server/Client、Commander；按实际用例确定真实模块或跨模块边界 
 | 前置条件 | 合法的 Service/Farm/Task/Device/PointTable 关联，记录活动 `config_hash`、运行实例与协议能力、权限及必要设备状态 |
 | 工况与输入 | 九项 Common RPC、十项专用 RPC；Watch 首帧、状态变化、权限与错误 Filter、慢消费 Gap；空指标、诊断超时、诊断不写现场；全部相关原始 UR 异常按 §1、§2 的触发与恢复条件逐项覆盖，不能只验证正常分支 |
 | 执行步骤 | 1）在真实 Gateway 服务上逐项调用九项 Common 及十项专属 RPC，分别核对读、状态与真实注册 Descriptor；2）通过 GetConfig/GetServiceStatus/Watch 验证活动全局 Hash、可信首帧、状态变化、sequence 与 Gap；3）以已知样本/连接事件计算 Metrics 时间窗的分母、P95/P99，并验证无数据不伪造 0；4）对注入链、Protocol Server、Commander 出站链执行分阶段 Diagnose，核对 timeout、UNKNOWN 和真实证据；5）制造无权、非法请求、错误 Topic、慢 Watch 及取消并核对有界回收与绝不触发工业设备写操作。 |
