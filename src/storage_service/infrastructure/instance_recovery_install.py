@@ -20,6 +20,7 @@ from typing import Any
 
 from storage_service.infrastructure.instance_recovery_admission import (
     require_empty_kafka_group,
+    verify_activation_admission,
 )
 from storage_service.infrastructure.instance_recovery_preflight import (
     KafkaPartitionEvidence,
@@ -107,6 +108,12 @@ async def install_offline_recovery(
     kafka_checkpoint: Path,
     kafka_bootstrap: str,
     expected_group_id: str,
+    source_host: str,
+    source_port: int,
+    target_host: str,
+    target_port: int,
+    tdengine_user: str,
+    tdengine_password: str,
 ) -> dict[str, Any]:
     """Publish a stopped instance's files only after full evidence verification.
 
@@ -157,6 +164,24 @@ async def install_offline_recovery(
         if actual != checkpoints:
             raise RecoveryPreflightError("Kafka recovery boundary changed")
 
+    # The TDengine target must still be the complete isolated restore,
+    # compared at value level with the frozen source before publication.
+    admission = await verify_activation_admission(
+        stage_root=stage_root,
+        instance_ledger=instance_ledger,
+        farm_archives=farm_archives,
+        kafka_checkpoint=kafka_checkpoint,
+        kafka_group=expected_group_id,
+        kafka_bootstrap=kafka_bootstrap,
+        source_host=source_host,
+        source_port=source_port,
+        target_host=target_host,
+        target_port=target_port,
+        user=tdengine_user,
+        password=tdengine_password,
+    )
+    if admission["result"] != "HISTORY_VERIFIED_OWNER_FENCE_REQUIRED":
+        raise RecoveryPreflightError("physical recovery comparison did not succeed")
     await check_group()
     archive_mount = _check_install_root(data_root, stage_root, archive_required)
 
@@ -175,9 +200,18 @@ async def install_offline_recovery(
             raise RecoveryPreflightError("staged semantic archive is unavailable")
         semantic_target = data_root / "semantic-bindings"
         semantic_target.mkdir(mode=0o700)
+        expected_bindings: dict[str, str] = {}
+        for manifest_root in farm_archives.values():
+            document = json.loads((manifest_root / "storage_manifest.json").read_bytes())
+            for binding_id, digest in document["historical_configuration"]["archive_sha256"].items():
+                previous = expected_bindings.setdefault(f"{binding_id}.binding", digest)
+                if previous != digest:
+                    raise RecoveryPreflightError("conflicting historic semantic bindings")
+        if {source.name for source in semantics.iterdir()} != set(expected_bindings):
+            raise RecoveryPreflightError("staged semantic binding set is incomplete")
         for source in sorted(semantics.iterdir()):
-            if source.suffix != ".binding":
-                raise RecoveryPreflightError("unknown semantic archive file")
+            if source.suffix != ".binding" or _digest(source) != expected_bindings[source.name]:
+                raise RecoveryPreflightError("staged semantic binding digest differs")
             _copy_checked(source, semantic_target / source.name)
         _sync_directory(semantic_target)
         if archive_required:
@@ -222,6 +256,12 @@ def main() -> None:
     parser.add_argument("--checkpoint", type=Path, required=True)
     parser.add_argument("--kafka-bootstrap", required=True)
     parser.add_argument("--group-id", required=True)
+    parser.add_argument("--source-host", required=True)
+    parser.add_argument("--source-port", type=int, required=True)
+    parser.add_argument("--target-host", required=True)
+    parser.add_argument("--target-port", type=int, required=True)
+    parser.add_argument("--tdengine-user", required=True)
+    parser.add_argument("--secret-env", required=True)
     parser.add_argument("--farm", action="append", required=True)
     args = parser.parse_args()
     farms: dict[str, Path] = {}
@@ -230,6 +270,9 @@ def main() -> None:
         if not sep or not farm or not path or farm in farms:
             parser.error("invalid or repeated FARM_ID=ARCHIVE_DIRECTORY")
         farms[farm] = Path(path)
+    password = os.environ.get(args.secret_env, "")
+    if not password or "\n" in password or "\r" in password:
+        parser.error("TDengine credentials unavailable")
     result = asyncio.run(
         install_offline_recovery(
             stage_root=args.stage_root,
@@ -239,6 +282,12 @@ def main() -> None:
             kafka_checkpoint=args.checkpoint,
             kafka_bootstrap=args.kafka_bootstrap,
             expected_group_id=args.group_id,
+            source_host=args.source_host,
+            source_port=args.source_port,
+            target_host=args.target_host,
+            target_port=args.target_port,
+            tdengine_user=args.tdengine_user,
+            tdengine_password=password,
         )
     )
     print(json.dumps(result, sort_keys=True))
