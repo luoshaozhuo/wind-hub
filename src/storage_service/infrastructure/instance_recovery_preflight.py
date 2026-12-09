@@ -98,6 +98,7 @@ def verify_recovery_set(
     instance_ledger: Path,
     farm_archives: Mapping[str, Path],
     kafka_checkpoint: Path,
+    expected_group_id: str,
 ) -> dict[str, Any]:
     """Check all immutable evidence without authorizing or performing a restore.
 
@@ -109,6 +110,8 @@ def verify_recovery_set(
         raise RecoveryPreflightError("all instance farms must have a backup")
     ledger_sha = verify_instance_ledger(instance_ledger)
     group_id, checkpoints = _read_checkpoint(kafka_checkpoint)
+    if not expected_group_id or group_id != expected_group_id:
+        raise RecoveryPreflightError("Kafka checkpoint is not for the approved Storage group")
     db_file = instance_ledger / "instance_ledger.sqlite3"
     bindings: dict[str, set[tuple[str, str, str, str]]] = {}
     ownership: dict[str, set[tuple[str, str, str]]] = {}
@@ -293,6 +296,7 @@ def main() -> None:
     preflight = commands.add_parser("preflight")
     preflight.add_argument("--ledger", required=True, type=Path)
     preflight.add_argument("--kafka-checkpoint", required=True, type=Path)
+    preflight.add_argument("--expected-group-id", required=True)
     preflight.add_argument(
         "--farm", required=True, action="append", metavar="FARM_ID=BACKUP_DIRECTORY"
     )
@@ -336,6 +340,7 @@ def main() -> None:
                 instance_ledger=args.ledger,
                 farm_archives=farms,
                 kafka_checkpoint=args.kafka_checkpoint,
+                expected_group_id=args.expected_group_id,
             ),
             sort_keys=True,
         )
