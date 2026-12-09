@@ -367,6 +367,30 @@ class MetadataStore:
                 raise
         return None
 
+    def snapshot_backup(self, destination: Path) -> None:
+        """Create a consistent, independently verifiable SQLite recovery copy.
+
+        Identity reservations and durable partition blocks are part of the
+        history recovery closure; taosdump alone cannot reproduce them.
+        """
+        with self._mutex:
+            source = self._db()
+            fd = os.open(
+                destination,
+                os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+                0o600,
+            )
+            os.close(fd)
+            try:
+                with sqlite3.connect(destination) as target:
+                    source.backup(target)
+                    check = target.execute("PRAGMA integrity_check").fetchone()
+                    if check != ("ok",):
+                        raise MetadataConflictError("Storage metadata backup integrity check failed")
+            except BaseException:
+                destination.unlink(missing_ok=True)
+                raise
+
     def block_partition(
         self, topic: str, partition: int, offset: int, reason: str, payload: bytes
     ) -> None:
