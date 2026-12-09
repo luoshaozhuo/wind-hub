@@ -145,9 +145,27 @@ PHYSICAL_IO_FENCING = FAIL
 - `safety_reserve = max(64 MB, capacity // 20)`；`free_bytes <= safety_reserve + len(records)*512` → `RuntimeError`
 - **容量不足走可重试路径（NAK），不被误判为「同 record_id 异内容」的永久冲突丢进 DLQ** ✓（任务点名检查项，实证通过）
 - 空间恢复后同一记录可正常预留 ✓
-- **statvfs 与实际 SQLite WAL 写入之间的 TOCTOU 存在**（检查与写入非原子），但方向保守（最多多写一批，仍受 WAL 上限约束）
 
-**但磁盘水位保护只是延缓耗尽**：`kafka_record_identities` 全库仍无 DELETE/保留期/归档，3 年 7–21 TB 增长不变。**STORAGE_IDENTITY_CAPACITY = FAIL。**
+**但水位保护自身有 5 处缺陷（深审实证）**：
+
+| # | 缺陷 | 级别 |
+|---|---|---|
+| A-1 | **水位拒绝 = 整个 Storage 进程崩溃**：`RuntimeError` 经 `kafka_consumer` re-raise → `ExceptionGroup` → `main.py:285` 的 `except (ValueError, OSError, RuntimeError…)` **接不住 ExceptionGroup** → 全部分区 + 管理面 gRPC 一并死亡。违反 §8.5 表 8-3「暂不可用应有界退避、缓冲背压」 | **P1** |
+| A-2 | **并发突破预算**：检查在 `self._mutex` **之外**，多分区并发 `_flush` 可同时通过检查后串行写入 | P2 |
+| A-3 | **statvfs 与写入之间的 TOCTOU**：检查非真正预留，只按 `len*512` 估算 | P2 |
+| A-4 | **阈值零实证**：`512 B/条`、`max(64MB, 5%)` 无任何测量/测试/文档支撑；WAL 帧放大未计入 | P2 |
+| A-5 | **无告警、无指标、无 runbook**：水位拒绝与普通 `RuntimeError` 无法程序化区分；`metrics.py` 无磁盘/WAL 量（违反 §8.7.1） | P2 |
+
+**磁盘水位保护只是延缓耗尽**：`kafka_record_identities` 纯追加、全库无 `DELETE`/TTL/归档。按代码常数 512 B/条估算：
+
+| 速率 | 日增长 | 3 年 |
+|---|---|---|
+| 单等级 300 行/s | 13.3 GB/日 | **14.5 TB** |
+| 三等级 900 行/s | **39.8 GB/日** | **43.6 TB** |
+
+（本轮实测单行 250.5 B 是不含 B-tree 碎片的下界；真实占用 250–512 B+，索引随随机 hex 主键恶化。）设计容量规划（Storage §1614）只算了 TDengine（3 年 60.31 TB），身份库仅一句「额外考虑 WAL/索引/元数据」而无预算。
+
+**STORAGE_IDENTITY_CAPACITY = FAIL。**
 
 **五方案重新评估**：
 1. **Kafka 最大重放窗口 + 保留期护栏** —— 推荐主方案。清理条件须可验证：仅当记录早于 `Kafka retention + 最大重放窗口` 才可删，且删除须留下可审计证明（范围 + 累计哈希）。
@@ -162,16 +180,16 @@ PHYSICAL_IO_FENCING = FAIL
 
 ## 5. P2 复核
 
-| 项 | 结论 |
-|---|---|
-| `replay_starvation_alarm_seconds` 告警 | **仍为死配置**（全库无消费点），Durable 饿死无显式告警 |
-| SQLite 异常安全退避 | **仍缺** —— `sqlite3.Error` 族直达进程退出 |
-| TDengine 暂态失败升级为永久阻断 | **仍在**（C-2） |
-| STOP 半收敛状态 | **已修**（`8edb38e7e`，报 STOPPING） |
-| 单 Worker 不安全影响健康角色 | **已修**（`dc6a3f4c9`/`efef82fd6`，控制面与健康角色存活） |
-| SHUTDOWN 超时保留 UNKNOWN | **已修**（`4fa40cdde`，任何失败的关闭 IPC/超时/释放失败均持久 UNKNOWN） |
-| OutputQuota 异常释放所有权 | **仍在**（异常结算释放额度且不隔离） |
-| Storage 备份遗漏身份围栏 | **仍在**（F-1b-4） |
+| 项 | 结论 | 级别 |
+|---|---|---|
+| STOP 半收敛状态 | **已修**（`8edb38e7e`，报 STOPPING） | 关闭 |
+| 单 Worker 不安全影响健康角色 | **已修**（`dc6a3f4c9`/`efef82fd6`，控制面与健康角色存活） | 关闭 |
+| SHUTDOWN 超时保留 UNKNOWN | **已修**（`4fa40cdde`，任何失败的关闭 IPC/超时/释放失败均持久 UNKNOWN） | 关闭 |
+| SQLite 异常安全退避 | **仍在** —— `sqlite3.Error` 全链路无捕获，穿透 `_flush` 致整进程死亡 | **P2→P1** |
+| TDengine 暂态失败升级为永久阻断 | **仍在** —— `RuntimeError/TimeoutError/OSError` 一律转 `TDENGINE_WIDE_IO_UNKNOWN` 持久阻断，消费者层有界重试对该类错误**不可达** | **P2→P1** |
+| OutputQuota 异常释放所有权 | **仍在** —— `settle` 只隔离「被取消」任务，**异常结束（含 Timeout/OSError = 远端效果未决）直接释放 permit 且不隔离**。违反 Sink 设计 3054/3087/3189「取消、**超时**、STOP/Reload 不提前释放锁和 Future 所有权」 | **P2→P1** |
+| Storage 备份遗漏身份围栏 | **仍在** —— taosdump manifest 含 `historical_configuration`/`wide_schema_ownership`，**不含 `kafka_record_identities` 与 `blocked_partitions`**，恢复后同 ID 异内容冲突检测归零 | **P2→P1** |
+| `replay_starvation_alarm_seconds` 告警 | **仍为死配置**（全库无消费点），Durable 饿死无显式告警 | P2 |
 
 ---
 
@@ -269,8 +287,8 @@ REAL_INTEGRATION = PASS
 FULL_CHAIN_E2E = NOT_RUN
 
 P0_OPEN = 1
-P1_OPEN = 7
-P2_OPEN = 9
+P1_OPEN = 12
+P2_OPEN = 8
 
 FROZEN_DESIGN_UNCHANGED = YES
 
@@ -283,11 +301,16 @@ READY_FOR_PRODUCTION_DEPLOYMENT = NO
 
 **P0 = 1（六项子裁决全 FAIL）**：跨实例物理目标唯一所有权未闭合。Config 静态校验 + CLI 预检拦住了「相同拼写、同一 Configuration 域、经 CLI 启动」的常见误配，但至少四条残余路径仍可复现「两个实例各自 claim、各自写」：**跨目标地址别名**、**CLI 预检 TOCTOU / 直连 docker**、**独立 Configuration 域**、**跨主机**。Kafka/Redis 写点无任何协议侧 fencing（仅 Gateway 有真租约）。按纪律「不允许以本地文件存在替代可信物理 fencing」「把 Configuration/CLI 检查误当作运行时强制 fencing」均属禁止，判 FAIL 并移交。
 
-**P1 = 7**：
+**P1 = 12**：
 - **N1–N6（`.owner` 恢复，6 项）**：Worker 死亡永不重建、旧格式标记永久死刑、纯预约标记等同 UNKNOWN、`_unsafe_roles` 粘性封死可信释放、失败 Reload 杀死健康角色、exit code 0 被忽略。**用永久阻断冒充安全恢复**，违反 L2040 与表 4-4 的强制恢复行为；且标记不含 PID，「确认旧 PID 终止」不可执行。
-- **F-1b-1（容量）**：磁盘水位保护**不等于容量有界**，3 年 7–21 TB 增长不变。
+- **F-1b-1（容量）**：磁盘水位保护**不等于容量有界**，3 年 14.5–43.6 TB 增长不变。
+- **A-1（水位拒绝路径）**：容量不足触发的是**整 Storage 进程崩溃**（`ExceptionGroup` 穿透 `main` 捕获元组），而非 §8.5 要求的有界退避与背压。
+- **C-1 升级（SQLite 异常无退避）**：`sqlite3.Error` 全链路无捕获 → 整进程死亡，磁盘满/IO 错即全服务停摆。
+- **C-2 升级（TDengine 暂态 → 永久阻断）**：瞬时写失败被转成持久 `blocked_partitions`，需人工 `RetryBlockedPartition`，消费者层自动重试对该类错误不可达。
+- **OutputQuota 升级（异常释放所有权）**：远端效果未决（超时/OSError）时释放 permit 且不隔离端点，违反 Sink 设计 3054/3087/3189 的物理所有权规则。
+- **F-1b-4 升级（备份遗漏围栏）**：`kafka_record_identities`/`blocked_partitions` 不在备份清单，恢复后身份冲突检测归零。
 
-**P2 = 9**：Config 别名/部分重叠/集群身份、Restore 不校验归属、N7/N8/N9、饥饿告警死配置、SQLite 异常无退避、TDengine 暂态升级永久阻断、OutputQuota 异常释放、备份遗漏围栏。
+**P2 = 8**：Config 别名/部分重叠/集群身份、Restore 不校验归属、N7/N8/N9、饥饿告警死配置、水位 A-2/A-3/A-4/A-5（并发突破预算、TOCTOU、阈值零实证、无告警）。
 
 ### 达标面（可作复测基线）
 
