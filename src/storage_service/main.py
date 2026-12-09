@@ -70,10 +70,18 @@ async def serve() -> None:
     # An offline restore is published only after the whole file set is
     # durable. Never open a partially installed identity/semantic history.
     recovery_state = data_root / "recovery_state"
-    if recovery_state.is_symlink() or (
-        recovery_state.exists() and recovery_state.read_bytes() != b"READY\n"
-    ):
-        raise RuntimeError("Storage recovery data root is not published")
+    if recovery_state.is_symlink():
+        raise RuntimeError("Storage recovery state is untrusted")
+    if recovery_state.exists():
+        if recovery_state.read_bytes() != b"READY\n":
+            raise RuntimeError("Storage recovery data root is not published")
+        endpoint = data_root / "recovery_target_endpoint"
+        if (
+            endpoint.is_symlink()
+            or not endpoint.is_file()
+            or endpoint.read_text(encoding="utf-8") != config.tdengine.endpoint
+        ):
+            raise RuntimeError("Storage restored data root targets a different TDengine")
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
     for signum in (signal.SIGTERM, signal.SIGINT):
