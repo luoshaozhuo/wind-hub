@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import fcntl
+import hashlib
 import json
 import os
 import shlex
@@ -132,9 +134,8 @@ def compose(
     if service not in available:
         raise typer.BadParameter("business service is not present in Compose")
     if action == "up":
-        _execute_compose([*command, "config", "--quiet"])
-        _configuration_ready(config, [service])
-        command.extend(("up", "-d", "--no-deps", service))
+        _guarded_business_up(command, [service], config)
+        return
     elif action == "logs":
         command.extend(("logs", "--tail", "100", "--", service))
     else:
@@ -361,6 +362,39 @@ def _execute_compose(command: list[str]) -> None:
         raise typer.Exit(code=result.returncode)
 
 
+
+def _guarded_business_up(
+    command: list[str], selected: list[str], config: Path | None
+) -> None:
+    """Serialize cooperating local CLI deploys and reject changed input files.
+
+    This guards one local Compose project, not ownership across remote Docker
+    hosts or independent Configuration domains.
+    """
+    compose_file = Path(command[command.index("-f") + 1])
+    env_file = Path(command[command.index("--env-file") + 1])
+    bootstrap_file = config or Path(os.environ.get("WIND_HUB_CLI_BOOTSTRAP", _DEFAULT_CONFIG))
+    paths = (compose_file, env_file, bootstrap_file)
+
+    def fingerprints() -> tuple[tuple[int, int, str], ...]:
+        result: list[tuple[int, int, str]] = []
+        for path in paths:
+            if path.is_symlink() or not path.is_file():
+                raise typer.BadParameter("deployment input is no longer a regular file")
+            stat = path.stat()
+            result.append((stat.st_dev, stat.st_ino, hashlib.sha256(path.read_bytes()).hexdigest()))
+        return tuple(result)
+
+    with compose_file.open("rb") as lock_file:
+        fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
+        baseline = fingerprints()
+        _execute_compose([*command, "config", "--quiet"])
+        _configuration_ready(config, selected)
+        if fingerprints() != baseline:
+            raise typer.BadParameter("deployment inputs changed during preflight")
+        _execute_compose([*command, "up", "-d", "--no-deps", *selected])
+
+
 @deployment.command("validate")
 def deploy_validate(
     config: Path | None = typer.Option(None, "--config"),
@@ -397,9 +431,7 @@ def deploy_up(
         raise typer.BadParameter("name at least one service or use --all")
     if len(selected) != len(set(selected)) or set(selected) - available:
         raise typer.BadParameter("unknown, duplicate or disabled Compose business service")
-    _execute_compose([*command, "config", "--quiet"])
-    _configuration_ready(config, selected)
-    _execute_compose([*command, "up", "-d", "--no-deps", *selected])
+    _guarded_business_up(command, selected, config)
 
 
 @deployment.command("status")
