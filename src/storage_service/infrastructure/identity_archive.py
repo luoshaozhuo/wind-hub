@@ -73,6 +73,9 @@ def open_archive(path: Path) -> sqlite3.Connection:
             "first_offset",
         }:
             raise IdentityArchiveError("identity archive column contract mismatch")
+        journal = db.execute("PRAGMA journal_mode").fetchone()
+        if journal != ("delete",):
+            raise IdentityArchiveError("identity archive must use DELETE journal mode")
         if db.execute("PRAGMA quick_check").fetchone() != ("ok",):
             raise IdentityArchiveError("identity archive is corrupt")
         db.execute("PRAGMA synchronous=FULL")
