@@ -18,6 +18,7 @@ from storage_service.application.ingestion_contract import (
     IngestionBlockedError,
     IngestResult,
     KafkaRecord,
+    WriteNotStartedError,
 )
 from storage_service.application.metrics import StorageRuntimeMetrics
 from storage_service.application.offsets import PartitionOffsets
@@ -248,7 +249,9 @@ class WideIngestionService:
                     error
                     for error in errors
                     if isinstance(error, RuntimeError | TimeoutError | OSError)
-                    and not isinstance(error, TDengineSchemaConflictError)
+                    and not isinstance(
+                        error, TDengineSchemaConflictError | WriteNotStartedError
+                    )
                 ),
                 None,
             )
