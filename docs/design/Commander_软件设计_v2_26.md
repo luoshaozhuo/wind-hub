@@ -2861,3 +2861,5 @@ CLI 通过 `RestoreDatabase` 安全替换完整运行 SQLite 后，另行调用 
 ## 10.5 验收结果与证据要求
 
 逐 UC 分别记录测试设计、测试实现、收集、执行和结果；以实际生产/测试 SHA、配置 Hash、协议/服务真实版本、故障注入输入/时标、业务输出及独立证据核查。采用 PASS、FAIL、BLOCKED、NOT_RUN 和有依据的 NOT_APPLICABLE。未知控制结果不可当执行成功，NATS/JetStream ACK 不冒充最终业务反馈。强制安全和数据约束失败不得 PASS；缺乏真实对端时互操作部分应 BLOCKED/NOT_RUN。
+
+**独立裁决边界**：`MODULE_DESIGN_COMPLIANCE`、`MODULE_STATIC_CHECK`、`MODULE_TEST` 和适用的本模块真实 Adapter/资源安全证据共同决定 `MODULE_ACCEPTANCE`；本模块缺陷不能用跨模块 PASS 抵消。其他业务模块或全链路环境缺失只影响相应 `CROSS_MODULE_ACCEPTANCE`/`FULL_CHAIN_E2E`，不得作为单模块不通过的唯一理由；系统生产准入另需真实跨模块及完整 E2E 通过。测试实现须提供本模块 TC→pytest nodeid、marker、Fixture 契约、真实对端及执行状态的可核查映射。
