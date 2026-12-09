@@ -616,6 +616,35 @@ async def test_capacity_and_sqlite_errors_retry_without_durable_block(
         assert consumer._retry_failures == {tp: 1}
 
 
+async def test_capacity_pressure_is_an_observable_bounded_event(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """容量压力必须产生真实可观察事件，且 60s 窗口限流防事件风暴（§3）。"""
+    from storage_service.infrastructure.adapters.outbound.metadata_store import (
+        IdentityCapacityUnavailableError,
+    )
+
+    tp = TopicPartition(TOPIC, 0)
+    broker = _Consumer([tp])
+    ingestion = _Ingestion([IdentityCapacityUnavailableError("full")] * 3)
+    consumer = _build(monkeypatch, broker, ingestion, metadata=_Metadata())
+    _own(consumer, tp, cursor=4)
+    _instant_backoff(monkeypatch, [])
+
+    for _ in range(3):
+        await consumer._process_partition(tp, [_record(tp, 4)], asyncio.Semaphore(1))
+        await _drain_retry(consumer)
+
+    pressure = [
+        event
+        for event in consumer._metrics.events()
+        if event.error_code == "IDENTITY_CAPACITY_PRESSURE"
+    ]
+    assert pressure, "容量压力必须留下可观察事件"
+    assert len(pressure) == 1, "持续压力须限流为单事件，不得形成事件/日志风暴"
+    assert consumer._metrics.events()[-1].message, "事件必须携带可诊断消息"
+
+
 async def test_three_partition_fifo_with_cross_partition_parallelism(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
