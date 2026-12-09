@@ -779,10 +779,6 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
             "逐模块 Hash/READY 报告"
             "须真实受管容器验证，现全部为 mock 替身"
         ),
-        "CLI-TC-02/deploy-plan-fail": (
-            "test_deploy_plan_reports_only_business_services 当前 FAIL（夹具空 service 定义被真实 "
-            "docker compose config 拒绝）"
-        ),
         "CLI-TC-03": (
             "查询真实 RPC 方法及参数零测试：Descriptor/Reflection、NOT_DOCUMENTED、"
             "LOCAL_CONTRACT vs DISCOVERY_UNAVAILABLE、AMBIGUOUS_METHOD"

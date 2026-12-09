@@ -75,9 +75,7 @@ def test_junit_blocked_prefix_separates_environment_blocks(tmp_path: Path) -> No
 """,
         encoding="utf-8",
     )
-    verdict, _ = ci_gate.verdict_from_junit(
-        only_blocked, blocked_failure_prefixes=("BLOCKED:",)
-    )
+    verdict, _ = ci_gate.verdict_from_junit(only_blocked, blocked_failure_prefixes=("BLOCKED:",))
     assert verdict == "BLOCKED"
 
 
@@ -187,12 +185,18 @@ def test_pr_target_tables_stay_aligned() -> None:
 def test_changed_test_file_selects_declared_objectives_without_underselection() -> None:
     _, goals = ci_scope._backend_fast_tests(["tests/sink_service/delivery/test_output_policy.py"])
     assert {"functional", "reliability"} <= goals
-    _, goals = ci_scope._backend_fast_tests(["tests/collector/performance/test_batch_throughput.py"])
+    _, goals = ci_scope._backend_fast_tests(
+        ["tests/collector/performance/test_batch_throughput.py"]
+    )
     assert {"functional", "performance"} <= goals
 
 
 def test_shared_fixtures_and_helpers_select_all_objectives() -> None:
-    for path in ("tests/support/wait.py", "tests/conftest.py", "tests/fixtures/services/compose.py"):
+    for path in (
+        "tests/support/wait.py",
+        "tests/conftest.py",
+        "tests/fixtures/services/compose.py",
+    ):
         _, goals = ci_scope._backend_fast_tests([path])
         assert goals == {"functional", "performance", "reliability"}, path
 
