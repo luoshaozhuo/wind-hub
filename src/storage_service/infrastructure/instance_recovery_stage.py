@@ -28,7 +28,10 @@ from storage_service.infrastructure.adapters.outbound.tdengine_backup import (
 )
 from storage_service.infrastructure.instance_ledger_backup import verify_instance_ledger
 from storage_service.infrastructure.instance_recovery_preflight import (
+    KafkaPartitionEvidence,
     RecoveryPreflightError,
+    _read_checkpoint,
+    observe_kafka_checkpoint,
     verify_recovery_set,
 )
 
@@ -134,6 +137,7 @@ async def stage_recovery(
     farm_archives: Mapping[str, Path],
     kafka_checkpoint: Path,
     expected_group_id: str,
+    kafka_bootstrap: str,
     stage_root: Path,
     target_host: str,
     target_port: int,
@@ -154,6 +158,7 @@ async def stage_recovery(
         or stage_root.parent.is_symlink()
         or not 1 <= target_port <= 65535
         or not target_host
+        or not kafka_bootstrap
         or not target_user
         or not target_password
         or not 1 <= timeout_s <= 3600
@@ -171,6 +176,22 @@ async def stage_recovery(
     for db in databases:
         if _IDENTIFIER.fullmatch(db) is None:
             raise RecoveryPreflightError("invalid physical database name")
+    _, checkpoints = _read_checkpoint(kafka_checkpoint)
+    topics = tuple(sorted({item.topic for item in checkpoints}))
+
+    async def require_stable_kafka() -> None:
+        observed = await observe_kafka_checkpoint(
+            bootstrap_servers=kafka_bootstrap,
+            group_id=expected_group_id,
+            topics=topics,
+        )
+        actual = tuple(
+            KafkaPartitionEvidence.parse(item) for item in observed["partitions"]
+        )
+        if actual != checkpoints:
+            raise RecoveryPreflightError("live Kafka position is not frozen at recovery boundary")
+
+    await require_stable_kafka()
     await asyncio.to_thread(
         _verify_target_empty, host=target_host, port=target_port,
         user=target_user, password=target_password, databases=databases,
@@ -223,6 +244,7 @@ async def stage_recovery(
         )
         if recheck != preflight:
             raise RecoveryPreflightError("recovery evidence changed during physical staging")
+        await require_stable_kafka()
         state.write_text("STAGED_NOT_ACTIVATED\n", encoding="ascii")
         with state.open("rb") as evidence:
             os.fsync(evidence.fileno())
@@ -246,6 +268,7 @@ def main() -> None:
     parser.add_argument("--ledger", required=True, type=Path)
     parser.add_argument("--checkpoint", required=True, type=Path)
     parser.add_argument("--group-id", required=True)
+    parser.add_argument("--kafka-bootstrap", required=True)
     parser.add_argument("--farm", action="append", required=True)
     parser.add_argument("--stage-root", required=True, type=Path)
     parser.add_argument("--target-host", required=True)
@@ -268,6 +291,7 @@ def main() -> None:
             farm_archives=farms,
             kafka_checkpoint=args.checkpoint,
             expected_group_id=args.group_id,
+            kafka_bootstrap=args.kafka_bootstrap,
             stage_root=args.stage_root,
             target_host=args.target_host,
             target_port=args.target_port,
