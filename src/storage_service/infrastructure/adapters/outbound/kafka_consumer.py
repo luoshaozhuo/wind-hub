@@ -185,10 +185,12 @@ class KafkaStorageConsumer:
         failures = self._retry_failures.get(tp, 0) + 1
         self._retry_failures[tp] = failures
         _LOG.warning(
-            "Storage Kafka write/commit unconfirmed: topic=%s partition=%d attempt=%d",
+            "Storage Kafka write/commit unconfirmed: topic=%s partition=%d "
+            "attempt=%d error_type=%s",
             tp.topic,
             tp.partition,
             failures,
+            type(error).__name__,
         )
         # An exhausted retry budget must not kill unrelated partitions or
         # management RPCs. Keep the affected offset uncommitted, back off
