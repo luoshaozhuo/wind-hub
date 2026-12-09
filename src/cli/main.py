@@ -133,8 +133,8 @@ def compose(
     command, available = _business_compose_command(config)
     if service not in available:
         raise typer.BadParameter("business service is not present in Compose")
-    if action == "up":
-        _guarded_business_up(command, [service], config)
+    if action in {"up", "start"}:
+        _guarded_business_up(command, [service], config, action=action)
         return
     elif action == "logs":
         command.extend(("logs", "--tail", "100", "--", service))
@@ -370,7 +370,11 @@ def _execute_compose(command: list[str]) -> None:
 
 
 def _guarded_business_up(
-    command: list[str], selected: list[str], config: Path | None
+    command: list[str],
+    selected: list[str],
+    config: Path | None,
+    *,
+    action: str = "up",
 ) -> None:
     """Serialize cooperating local CLI deploys and reject changed input files.
 
@@ -408,7 +412,12 @@ def _guarded_business_up(
                 raise ValueError("Configuration changed before deployment")
         except (grpc.RpcError, ValueError, OSError) as exc:
             raise typer.BadParameter(f"deployment Hash recheck failed: {exc}") from exc
-        _execute_compose([*command, "up", "-d", "--no-deps", *selected])
+        if action == "start":
+            _execute_compose([*command, "start", *selected])
+        else:
+            _execute_compose(
+                [*command, "up", "-d", "--no-deps", "--no-recreate", *selected]
+            )
 
 
 @deployment.command("validate")
