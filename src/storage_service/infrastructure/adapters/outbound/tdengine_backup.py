@@ -152,6 +152,7 @@ class NativeTDengineBackup:
                     stdin=slave,
                     stdout=slave,
                     stderr=slave,
+                    cwd=path,
                     start_new_session=True,
                     preexec_fn=_claim_controlling_tty,
                 )
