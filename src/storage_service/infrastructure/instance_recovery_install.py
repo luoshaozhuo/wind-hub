@@ -203,7 +203,8 @@ async def install_offline_recovery(
         expected_bindings: dict[str, str] = {}
         for manifest_root in farm_archives.values():
             document = json.loads((manifest_root / "storage_manifest.json").read_bytes())
-            for binding_id, digest in document["historical_configuration"]["archive_sha256"].items():
+            bindings = document["historical_configuration"]["archive_sha256"]
+            for binding_id, digest in bindings.items():
                 previous = expected_bindings.setdefault(f"{binding_id}.binding", digest)
                 if previous != digest:
                     raise RecoveryPreflightError("conflicting historic semantic bindings")
