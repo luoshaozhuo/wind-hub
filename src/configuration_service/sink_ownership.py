@@ -44,9 +44,7 @@ def validate_sink_ownership(db: sqlite3.Connection) -> None:
             # Broker lists are not physical-owner identities: two distinct
             # bootstrap subsets can refer to the same Kafka cluster. Reject
             # overlapping advertised brokers across different Service owners.
-            addresses: tuple[str, ...] = tuple(
-                sorted({host.strip().lower() for host in parsed})
-            )
+            addresses: tuple[str, ...] = tuple(sorted({host.strip().lower() for host in parsed}))
         else:
             if type(port) is not int or not 1 <= port <= 65535:
                 raise ValueError("enabled Sink target has invalid physical port")

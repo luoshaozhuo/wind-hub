@@ -368,7 +368,6 @@ def _execute_compose(command: list[str]) -> None:
         raise typer.Exit(code=result.returncode)
 
 
-
 def _guarded_business_up(
     command: list[str],
     selected: list[str],
@@ -415,9 +414,7 @@ def _guarded_business_up(
         if action == "start":
             _execute_compose([*command, "start", *selected])
         else:
-            _execute_compose(
-                [*command, "up", "-d", "--no-deps", "--no-recreate", *selected]
-            )
+            _execute_compose([*command, "up", "-d", "--no-deps", "--no-recreate", *selected])
 
 
 @deployment.command("validate")
