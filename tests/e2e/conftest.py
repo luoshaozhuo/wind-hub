@@ -168,7 +168,7 @@ def live_e2e() -> dict[str, Any]:
 
 
 def require_token(env_name: str) -> str:
-    assert env_name.startswith("WIND_HUB_D12_"), env_name
+    assert env_name.startswith(("WIND_HUB_D12_", "WIND_HUB_INT_")), env_name
     token = os.environ.get(env_name, "")
     assert len(token) >= 32, f"BLOCKED: missing token environment {env_name}"
     return token
