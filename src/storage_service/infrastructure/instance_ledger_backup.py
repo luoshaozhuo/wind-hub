@@ -63,6 +63,8 @@ def _check_archive(connection: sqlite3.Connection) -> int:
         raise InstanceLedgerBackupError("identity archive version is invalid")
     if connection.execute("PRAGMA integrity_check").fetchone() != ("ok",):
         raise InstanceLedgerBackupError("identity archive integrity failed")
+    if connection.execute("PRAGMA journal_mode").fetchone() != ("delete",):
+        raise InstanceLedgerBackupError("identity archive must be self-contained")
     names = {
         str(row[1]) for row in connection.execute("PRAGMA table_info(kafka_record_identities)")
     }
