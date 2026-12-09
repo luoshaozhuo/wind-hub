@@ -95,7 +95,9 @@ def _verify_restored_tables(
         connection.close()
 
 
-def _precreate_database(*, host: str, port: int, user: str, password: str, database: str, ddl: str) -> None:
+def _precreate_database(
+    *, host: str, port: int, user: str, password: str, database: str, ddl: str
+) -> None:
     """Create the recovered database with its authoritative creation options.
 
     taosdump's import renders a reduced CREATE DATABASE (its dbs.sql drops
