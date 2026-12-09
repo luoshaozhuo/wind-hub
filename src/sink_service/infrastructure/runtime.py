@@ -335,6 +335,7 @@ class SinkRuntime:
         stopped_ids = stopped if stopped is not None else self._stopped_tasks
         ctx = multiprocessing.get_context("spawn")
         main_pipe, child_pipe = ctx.Pipe(duplex=True)
+        activation_gate = ctx.Event()
         process = ctx.Process(
             target=sink_worker_entry,
             args=(
@@ -343,20 +344,42 @@ class SinkRuntime:
                 selected.config.SerializeToString(deterministic=True),
                 selected.config_hash,
                 tuple(sorted(stopped_ids)),
+                activation_gate,
             ),
             name=f"sink-{role}",
             daemon=False,
         )
         try:
-            # Durable marker MUST precede spawning any native I/O owner.
+            # O_EXCL reservation precedes spawn. The child cannot enter native
+            # I/O until Main durably binds the actual worker PID to the marker.
             self._claim_fence(role, selected)
             process.start()
+            if process.pid is None:
+                raise RuntimeError("Sink worker did not receive an OS PID")
+            self._activate_fence(role, process.pid)
+            activation_gate.set()
         except BaseException:
             main_pipe.close()
-            # Once a claim exists, crash/partial spawn is UNKNOWN: do not
-            # erase the marker without verified worker termination.
-            if role in self._fence_owned or role in self._unsafe_roles:
+            spawned = process.pid is not None
+            if spawned and process.is_alive():
+                # Before activation, the child is blocked on its gate. If the
+                # gate was signaled, termination is UNKNOWN and the fence stays.
+                process.terminate()
+                await asyncio.to_thread(process.join, 5.0)
+                if process.is_alive():
+                    process.kill()
+                    await asyncio.to_thread(process.join, 5.0)
+            if not activation_gate.is_set() and (
+                not spawned or not process.is_alive()
+            ):
+                try:
+                    self._discard_unactivated_fence(role)
+                except OSError:
+                    self._mark_unsafe(role)
+            elif role in self._fence_owned or role in self._unsafe_roles:
                 self._mark_unsafe(role)
+            if spawned and not process.is_alive():
+                process.close()
             raise
         finally:
             child_pipe.close()
