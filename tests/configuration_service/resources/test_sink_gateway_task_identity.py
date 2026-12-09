@@ -25,13 +25,14 @@ def _database() -> sqlite3.Connection:
         );
         CREATE TABLE task_delivery(
             id TEXT, collector_id TEXT, sink_service_id TEXT, sink_id TEXT,
-            device_group TEXT, delivery_mode TEXT
+            device_group TEXT, delivery_mode TEXT, enabled INTEGER DEFAULT 1
         );
         CREATE TABLE serv_sink(
-            id TEXT, farm_id TEXT, broker_id TEXT
+            id TEXT, farm_id TEXT, broker_id TEXT, enabled INTEGER DEFAULT 1
         );
         CREATE TABLE inst_sink(
-            id TEXT, target_type TEXT
+            id TEXT, target_type TEXT, hostname TEXT, ip TEXT, port INTEGER,
+            enabled INTEGER DEFAULT 1
         );
         CREATE TABLE inst_sink_ext_gateway(
             sink_id TEXT, gateway_id TEXT
@@ -63,7 +64,7 @@ def _database() -> sqlite3.Connection:
         CREATE TABLE inst_dev_ext_ads(device_id TEXT);
         CREATE TABLE inst_dev_ext_iec104(device_id TEXT);
         CREATE TABLE inst_dev_ext_modbus(device_id TEXT);
-        CREATE TABLE inst_sink_ext_kafka(sink_id TEXT);
+        CREATE TABLE inst_sink_ext_kafka(sink_id TEXT, bootstrap_servers TEXT);
         CREATE TABLE inst_sink_ext_redis(sink_id TEXT);
         CREATE TABLE inst_sink_ext_modbus(sink_id TEXT);
         INSERT INTO serv_collector VALUES ('col', 'farm-a', 'broker', 'realtime');
@@ -72,10 +73,14 @@ def _database() -> sqlite3.Connection:
         INSERT INTO inst_dev_ext_modbus VALUES ('WT01');
         INSERT INTO dev_model VALUES ('model', 'pt-modbus');
         INSERT INTO pt_table VALUES ('pt-modbus', 'modbus');
-        INSERT INTO serv_sink VALUES ('sink', 'farm-a', 'broker');
-        INSERT INTO inst_sink VALUES ('delivery-g1', 'gateway');
-        INSERT INTO task_delivery VALUES
-            ('deliver', 'col', 'sink', 'delivery-g1', 'turbines', 'realtime');
+        INSERT INTO serv_sink(id, farm_id, broker_id, enabled)
+            VALUES ('sink', 'farm-a', 'broker', 1);
+        INSERT INTO inst_sink(id, target_type, hostname, ip, port, enabled)
+            VALUES ('delivery-g1', 'gateway', 'gw.local', NULL, 443, 1);
+        INSERT INTO task_delivery(
+            id, collector_id, sink_service_id, sink_id,
+            device_group, delivery_mode, enabled
+        ) VALUES ('deliver', 'col', 'sink', 'delivery-g1', 'turbines', 'realtime', 1);
         INSERT INTO serv_gateway VALUES ('gateway-service', 'farm-a');
         INSERT INTO task_gateway VALUES ('gateway-task', 'gateway-service', 'WT01');
         INSERT INTO inst_sink_ext_gateway VALUES ('delivery-g1', 'gateway-task');
