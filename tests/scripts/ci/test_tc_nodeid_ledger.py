@@ -23,12 +23,22 @@ ROOT = Path(__file__).resolve().parents[3]
 # TC ID -> every collected nodeid that must exist for that TC.
 LEDGER: dict[str, tuple[str, ...]] = {
     # --- XMOD domain (cross-module segments and chains) ---
-    # XMOD-TC-001-01（DG→G2→Collector→NATS→Sink 链路）、XMOD-TC-003-01
-    # （Sink→Kafka→Storage→TDengine）、XMOD-TC-004-01（G1→Commander→G2→DG）
-    # 无真实链路 entrypoint：原候选分别只覆盖 Collector→NATS 发布、Storage
-    # Kafka 消费（桩 ingestion）与 Commander 脚本网关会话，已按实际责任改判
-    # 模块 Adapter 证据（见 test_module_tc_ledger.py），不得再冒认跨模块 TC。
-    # 三者登记于 DESIGN_TC_GAPS，在独立验收报告按 MISSING/SYSTEM_SCOPE 跟踪。
+    # Real three-protocol INT entrypoints; execution remains BLOCKED without a live stack.
+    "XMOD-TC-001-01": (
+        "tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_001_real_plc_collector_nats_sink[modbus]",
+        "tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_001_real_plc_collector_nats_sink[iec104]",
+        "tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_001_real_plc_collector_nats_sink[ads]",
+    ),
+    "XMOD-TC-003-01": (
+        "tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_003_real_sink_kafka_storage_tdengine[modbus]",
+        "tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_003_real_sink_kafka_storage_tdengine[iec104]",
+        "tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_003_real_sink_kafka_storage_tdengine[ads]",
+    ),
+    "XMOD-TC-004-01": (
+        "tests/cross_module/test_xmod_tc_004_real.py::test_xmod_tc_004_vendor_gateway_commander_real_plc[modbus]",
+        "tests/cross_module/test_xmod_tc_004_real.py::test_xmod_tc_004_vendor_gateway_commander_real_plc[iec104]",
+        "tests/cross_module/test_xmod_tc_004_real.py::test_xmod_tc_004_vendor_gateway_commander_real_plc[ads]",
+    ),
     "XMOD-TC-002-01": (
         "tests/cross_module/configuration_runtime/test_xmod_tc_002_configuration_reload.py"
         "::test_configuration_mutation_activates_only_after_explicit_reload",
@@ -331,19 +341,14 @@ FORMAL_FILES = (
     "tests/e2e/",
     "tests/cross_module/independent_observation/",
     "tests/cross_module/configuration_runtime/test_xmod_tc_002_configuration_reload.py",
+    "tests/cross_module/test_xmod_tc_001_003_real.py",
+    "tests/cross_module/test_xmod_tc_004_real.py",
     "tests/sink_service/redis/test_redis_ttl.py",
 )
 
-# 正式 TC 仍无真实链路 entrypoint 的登记（跨模块测试设计登记状态：MISSING）。
-# 这些 ID 禁止出现在 LEDGER——缺证据就登记缺口，不得用模块测试冒名认领。
-# 逐项责任与状态在 docs/audit 独立验收报告按 SYSTEM_SCOPE 跟踪。
-DESIGN_TC_GAPS: frozenset[str] = frozenset(
-    {
-        "XMOD-TC-001-01",  # DG→G2→Collector→NATS→Sink：缺真实链路用例
-        "XMOD-TC-003-01",  # Sink→Kafka→Storage→TDengine：缺真实链路用例
-        "XMOD-TC-004-01",  # G1→Commander→G2→DG：缺真实链路用例
-    }
-)
+# All XMOD-001/002/003/004 now have formal entrypoints; execution status remains
+# separately evidenced, never inferred from collection alone.
+DESIGN_TC_GAPS: frozenset[str] = frozenset()
 
 
 def _collected() -> set[str]:
