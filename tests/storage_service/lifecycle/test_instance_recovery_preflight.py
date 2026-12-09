@@ -46,6 +46,14 @@ _DEVICE_A = "wtg-a01"
 _DEVICE_B = "wtg-b01"
 
 
+def _baseline_witnesses() -> list[tuple[str, bytes, str, int, int]]:
+    """默认 Checkpoint 三个分区的预约证据基线。"""
+    return [(_record(f"id-{index}"), b"payload", _TOPIC, 0, index) for index in range(5)] + [
+        (_record("id-p1-3"), b"payload", _TOPIC, 1, 3),
+        (_record("id-p2-1"), b"payload", _TOPIC, 2, 1),
+    ]
+
+
 def _record(label: str) -> str:
     return "rec_" + hashlib.sha256(label.encode("utf-8")).hexdigest()
 
@@ -94,6 +102,10 @@ def _populate(
     objects = objects if objects is not None else {}
     if identities is None:
         identities = [(_record(f"id-{index}"), b"payload", _TOPIC, 0, index) for index in range(5)]
+        identities += [
+            (_record("id-p1-3"), b"payload", _TOPIC, 1, 3),
+            (_record("id-p2-1"), b"payload", _TOPIC, 2, 1),
+        ]
     if identities:
         assert store.reserve_kafka_records(identities) is None
     if blocked is not None:
@@ -181,7 +193,9 @@ def _write_farm_archive(
     archives: dict[str, str] = {}
     for _, _, config_id, _ in bindings:
         content = f"binding:{config_id}".encode()
-        (archive_dir / f"{config_id}.binding").write_bytes(content)
+        binding_file = archive_dir / f"{config_id}.binding"
+        binding_file.write_bytes(content)
+        os.chmod(binding_file, 0o600)
         archives[config_id] = hashlib.sha256(content).hexdigest()
     entries: list[list[Any]] = []
     total = 0
@@ -518,7 +532,7 @@ def test_checkpoint_file_must_be_a_regular_file(tmp_path: Path) -> None:
 
 def test_identity_partition_missing_from_checkpoint_is_rejected(tmp_path: Path) -> None:
     """历史身份记录指向的 Partition 缺失 Checkpoint 证据必须拒绝（§3）。"""
-    identities = [(_record("orphan"), b"p", _TOPIC, 9, 0)]
+    identities = [(_record("orphan"), b"p", _TOPIC, 9, 0), *_baseline_witnesses()]
     with pytest.raises(RecoveryPreflightError, match="not in Kafka checkpoint"):
         _recovery_set(tmp_path, identities=identities)
 
@@ -541,7 +555,11 @@ def test_blocked_prefix_must_not_be_crossed(tmp_path: Path) -> None:
 
 def test_identity_reservation_beyond_log_end_is_rejected(tmp_path: Path) -> None:
     """身份预约不得超出 Kafka End Offset（§3）。"""
-    identities = [(_record("beyond"), b"p", _TOPIC, 0, 13)]
+    identities = [
+        (_record("beyond"), b"p", _TOPIC, 0, 13),
+        (_record("id-p1-3"), b"payload", _TOPIC, 1, 3),
+        (_record("id-p2-1"), b"payload", _TOPIC, 2, 1),
+    ]
     checkpoint = _checkpoint_payload()
     checkpoint["partitions"][0].update(committed_next_offset=13, end_offset=13)
     with pytest.raises(RecoveryPreflightError, match="exceeds Kafka log end"):

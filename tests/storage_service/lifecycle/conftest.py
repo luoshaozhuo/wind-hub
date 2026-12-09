@@ -1,0 +1,85 @@
+"""lifecycle 测试共享夹具：独立身份归档卷与受限复制工具。"""
+
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+from uuid import uuid4
+
+import pytest
+
+
+def copy_restricted(source: Path, destination: Path) -> None:
+    """跨设备安全复制受限工件（0o600 排他创建 + fsync）。"""
+    fd = os.open(destination, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "wb") as output, source.open("rb") as stream:
+        shutil.copyfileobj(stream, output)
+        output.flush()
+        os.fsync(output.fileno())
+
+
+@pytest.fixture
+def volume() -> Iterator[dict[str, Any]]:
+    """独立身份归档卷：ext4 卷 bind-mount 到 tmpfs 元数据目录（st_dev 严格不同）。
+
+    需要可挂载命名空间（`unshare -rm` 下执行）；无法挂载时按 NOT_RUN 跳过，
+    不以同一文件系统冒充独立卷。
+    """
+    meta_root = Path(f"/tmp/sb-final-meta-{uuid4().hex[:8]}")
+    meta_root.mkdir(mode=0o700)
+    volume_root = (
+        Path.home() / "wind-hub-testdata" / "stage_b_final_20261209" / f"vol-{uuid4().hex[:8]}"
+    )
+    volume_root.mkdir(parents=True, mode=0o700)
+    mountpoint = meta_root / "identity_archive"
+    mountpoint.mkdir(mode=0o700)
+    mount = subprocess.run(
+        ["mount", "--bind", str(volume_root), str(mountpoint)],
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    if mount.returncode != 0:
+        shutil.rmtree(meta_root, ignore_errors=True)
+        shutil.rmtree(volume_root, ignore_errors=True)
+        pytest.skip(
+            "NOT_RUN: cannot mount a separate archive filesystem "
+            f"(mount --bind failed: {mount.stderr.strip()})"
+        )
+    if os.stat(mountpoint).st_dev == os.stat(meta_root).st_dev:
+        subprocess.run(["umount", str(mountpoint)], capture_output=True, timeout=30)
+        pytest.skip("NOT_RUN: archive volume is not a separate filesystem")
+    mounts: list[Path] = [mountpoint]
+
+    def provision(meta_dir: Path) -> None:
+        """给另一个元数据目录供给独立归档卷（同扩展设备挂载点）。"""
+        source = volume_root.parent / f"vol-{uuid4().hex[:8]}"
+        source.mkdir(parents=True, mode=0o700)
+        target = meta_dir / "identity_archive"
+        target.mkdir(mode=0o700)
+        result = subprocess.run(
+            ["mount", "--bind", str(source), str(target)],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        if result.returncode != 0:
+            raise RuntimeError(f"cannot provision archive volume: {result.stderr}")
+        mounts.append(target)
+
+    try:
+        yield {
+            "meta_root": meta_root,
+            "volume_root": volume_root,
+            "mountpoint": mountpoint,
+            "provision": provision,
+        }
+    finally:
+        for target in mounts:
+            subprocess.run(["umount", str(target)], capture_output=True, timeout=30)
+        shutil.rmtree(meta_root, ignore_errors=True)
+        shutil.rmtree(volume_root.parent, ignore_errors=True)

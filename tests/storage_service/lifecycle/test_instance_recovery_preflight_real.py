@@ -302,5 +302,6 @@ async def test_cli_capture_kafka_writes_evidence_and_live_recheck_detects_drift(
         "--verify-bootstrap",
         bootstrap,
     )
-    assert result.returncode != 0
-    assert "live Kafka offsets differ" in result.stderr
+    assert result.returncode == 2
+    # 交付刻意净化的操作员错误面：只暴露异常类别，不泄漏证据细节。
+    assert "Storage recovery rejected: RecoveryPreflightError" in result.stderr
