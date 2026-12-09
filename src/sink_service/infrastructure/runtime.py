@@ -12,13 +12,14 @@ import os
 import time
 import uuid
 from collections import deque
+from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from multiprocessing.connection import Connection
 from multiprocessing.process import BaseProcess
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
 
 from core.application.runtime_reload import RestartRequiredError
 from core.infrastructure.runtime_config import CurrentRuntimeConfig
@@ -114,9 +115,7 @@ class SinkRuntime:
     @staticmethod
     def _host_identity() -> tuple[str, str]:
         try:
-            boot_id = Path("/proc/sys/kernel/random/boot_id").read_text(
-                encoding="ascii"
-            ).strip()
+            boot_id = Path("/proc/sys/kernel/random/boot_id").read_text(encoding="ascii").strip()
             namespace = os.readlink("/proc/self/ns/pid")
         except OSError:
             return "", ""
@@ -216,9 +215,7 @@ class SinkRuntime:
                 for item in records
             ):
                 return False
-            if not self._pid_has_exited(
-                first.get("worker_pid"), first.get("worker_start")
-            ):
+            if not self._pid_has_exited(first.get("worker_pid"), first.get("worker_start")):
                 return False
         # A reserved marker precedes activation; a clean marker was emitted
         # only after the worker's native I/O quota and connections settled.
@@ -237,9 +234,7 @@ class SinkRuntime:
         finally:
             os.close(directory_fd)
 
-    def _owner_evidence_paths(
-        self, role: str, source: CurrentRuntimeConfig
-    ) -> tuple[Path, ...]:
+    def _owner_evidence_paths(self, role: str, source: CurrentRuntimeConfig) -> tuple[Path, ...]:
         """Also observe prior physical targets owned by this same Service."""
         paths = set(self._fence_paths(role, source))
         if self._fence_dir.is_dir() and not self._fence_dir.is_symlink():
@@ -250,10 +245,7 @@ class SinkRuntime:
                     record = self._read_fence(candidate)
                 except (OSError, ValueError):
                     continue
-                if (
-                    record.get("service_id") == self.plan.service_id
-                    and record.get("role") == role
-                ):
+                if record.get("service_id") == self.plan.service_id and record.get("role") == role:
                     paths.add(candidate)
         return tuple(sorted(paths))
 
@@ -453,9 +445,7 @@ class SinkRuntime:
                 if process.is_alive():
                     process.kill()
                     await asyncio.to_thread(process.join, 5.0)
-            if not activation_gate.is_set() and (
-                not spawned or not process.is_alive()
-            ):
+            if not activation_gate.is_set() and (not spawned or not process.is_alive()):
                 try:
                     self._discard_unactivated_fence(role)
                 except OSError:

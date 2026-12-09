@@ -101,11 +101,7 @@ class KafkaStorageConsumer:
     @property
     def recovering(self) -> bool:
         """Suspend user-facing reads until every assigned replay prefix is committed."""
-        return (
-            not self._assignment_ready
-            or bool(self._replay_targets)
-            or bool(self._retry_tasks)
-        )
+        return not self._assignment_ready or bool(self._replay_targets) or bool(self._retry_tasks)
 
     async def start(self) -> None:
         if self._consumer_closed:
@@ -716,9 +712,7 @@ class KafkaStorageConsumer:
             finally:
                 for task in tuple(self._retry_tasks.values()):
                     task.cancel()
-                await asyncio.gather(
-                    *tuple(self._retry_tasks.values()), return_exceptions=True
-                )
+                await asyncio.gather(*tuple(self._retry_tasks.values()), return_exceptions=True)
                 self._retry_tasks.clear()
                 try:
                     await discard_queued()

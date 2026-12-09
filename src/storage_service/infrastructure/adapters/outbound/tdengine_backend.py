@@ -645,16 +645,12 @@ class TDengineBackend:
         except BaseException as exc:
             if (
                 isinstance(exc, Exception)
-                and not isinstance(
-                    exc, TimeoutError | TDengineSchemaConflictError | ValueError
-                )
+                and not isinstance(exc, TimeoutError | TDengineSchemaConflictError | ValueError)
                 and not write_started.is_set()
             ):
                 # A completed worker failed before entering native STMT2:
                 # its failure is retryable without any competing prior write.
-                raise WriteNotStartedError(
-                    "TDengine statement execution was not started"
-                ) from exc
+                raise WriteNotStartedError("TDengine statement execution was not started") from exc
             # On timeout/cancellation the thread may still start its native
             # write after this coroutine returns. Always preserve the fence,
             # even if the event has not yet been published at observation time.

@@ -249,9 +249,7 @@ class WideIngestionService:
                     error
                     for error in errors
                     if isinstance(error, RuntimeError | TimeoutError | OSError)
-                    and not isinstance(
-                        error, TDengineSchemaConflictError | WriteNotStartedError
-                    )
+                    and not isinstance(error, TDengineSchemaConflictError | WriteNotStartedError)
                 ),
                 None,
             )
