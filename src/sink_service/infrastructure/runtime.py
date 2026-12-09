@@ -134,7 +134,6 @@ class SinkRuntime:
 
     def _mark_unsafe(self, role: str) -> None:
         self._unsafe_roles.add(role)
-        self._reload_quarantined = True
         self.record("NATIVE_IO_FENCE_UNKNOWN", role, "ERROR")
 
     def record(self, code: str, detail: str, severity: str = "INFO") -> None:
@@ -313,7 +312,7 @@ class SinkRuntime:
         for role in _ROLES:
             try:
                 await self._launch(role)
-            except (OSError, RuntimeError, TimeoutError, ValueError) as exc:
+            except (OSError, RuntimeError, TimeoutError, ValueError, RestartRequiredError) as exc:
                 self.record("WORKER_NOT_READY", role, "ERROR")
                 _LOG.error("Sink %s data plane unavailable: %s", role, exc)
         self._started = True
@@ -321,10 +320,12 @@ class SinkRuntime:
 
     async def _supervise(self) -> None:
         while not self._closed:
-            if self._reload_quarantined or self._unsafe_roles:
+            if self._reload_quarantined:
                 await asyncio.sleep(1)
                 continue
             for role in _ROLES:
+                if role in self._unsafe_roles:
+                    continue
                 child = self._children.get(role)
                 if child is None:
                     if time.monotonic() >= self._retry_after.get(role, 0):
@@ -690,14 +691,14 @@ class SinkRuntime:
         return "START"
 
     def actual_state(self, delivery_id: str) -> str:
-        if self._unsafe_roles:
-            return "UNKNOWN"
         if not self._started or self._closed:
             return "STOPPED"
         item = next(
             (task for task in self.plan.deliveries if task.delivery_id == delivery_id), None
         )
         if item is None:
+            return "UNKNOWN"
+        if item.mode in self._unsafe_roles:
             return "UNKNOWN"
         child = self._children.get(item.mode)
         if child is None or not child.process.is_alive():
