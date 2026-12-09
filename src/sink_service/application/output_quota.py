@@ -6,6 +6,8 @@ import asyncio
 from collections.abc import Callable, Coroutine, Mapping
 from typing import Any, TypeVar
 
+from sink_service.application.realtime import BatchOutcome
+
 T = TypeVar("T")
 
 
@@ -106,6 +108,11 @@ class OutputQuota:
             # Neither cancellation nor exceptional completion may release the
             # endpoint permit or allow another write until authoritative fencing.
             if completed.cancelled() or completed.exception() is not None:
+                self._quarantined_endpoints.add(self._endpoints[sink_id])
+                asyncio.create_task(self._notify_quarantine())
+                return
+            outcome = completed.result()
+            if isinstance(outcome, BatchOutcome) and outcome.native_unknown:
                 self._quarantined_endpoints.add(self._endpoints[sink_id])
                 asyncio.create_task(self._notify_quarantine())
                 return
