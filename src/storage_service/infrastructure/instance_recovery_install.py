@@ -20,8 +20,9 @@ from typing import Any
 
 from storage_service.infrastructure.instance_recovery_admission import (
     require_empty_kafka_group,
-    verify_activation_admission,
 )
+from storage_service.infrastructure.instance_recovery_stage import _verify_restored_tables
+from storage_service.domain.wide_schema import WideSchema
 from storage_service.infrastructure.instance_recovery_preflight import (
     KafkaPartitionEvidence,
     RecoveryPreflightError,
@@ -112,8 +113,6 @@ async def install_offline_recovery(
     kafka_checkpoint: Path,
     kafka_bootstrap: str,
     expected_group_id: str,
-    source_host: str,
-    source_port: int,
     target_host: str,
     target_port: int,
     tdengine_user: str,
@@ -175,24 +174,25 @@ async def install_offline_recovery(
         if actual != checkpoints:
             raise RecoveryPreflightError("Kafka recovery boundary changed")
 
-    # The TDengine target must still be the complete isolated restore,
-    # compared at value level with the frozen source before publication.
-    admission = await verify_activation_admission(
-        stage_root=stage_root,
-        instance_ledger=instance_ledger,
-        farm_archives=farm_archives,
-        kafka_checkpoint=kafka_checkpoint,
-        kafka_group=expected_group_id,
-        kafka_bootstrap=kafka_bootstrap,
-        source_host=source_host,
-        source_port=source_port,
-        target_host=target_host,
-        target_port=target_port,
+    # The source TDengine may be destroyed in disaster recovery. The
+    # immutable native backup and staged full-chain verification are the
+    # recovery evidence; a live-source value comparison is an optional audit.
+    # Still recheck the isolated physical target before publishing its files.
+    farm_tables: dict[str, tuple[str, ...]] = {}
+    for farm, archive in farm_archives.items():
+        database = WideSchema.database_name(farm)
+        document = json.loads((archive / "storage_manifest.json").read_bytes())
+        farm_tables[database] = tuple(
+            str(item["name"]) for item in document["wide_schema_ownership"]
+        )
+    await asyncio.to_thread(
+        _verify_restored_tables,
+        host=target_host,
+        port=target_port,
         user=tdengine_user,
         password=tdengine_password,
+        tables=farm_tables,
     )
-    if admission["result"] != "HISTORY_VERIFIED_OWNER_FENCE_REQUIRED":
-        raise RecoveryPreflightError("physical recovery comparison did not succeed")
     await check_group()
     archive_mount = _check_install_root(data_root, stage_root, archive_required)
 
@@ -278,8 +278,6 @@ def main() -> None:
     parser.add_argument("--checkpoint", type=Path, required=True)
     parser.add_argument("--kafka-bootstrap", required=True)
     parser.add_argument("--group-id", required=True)
-    parser.add_argument("--source-host", required=True)
-    parser.add_argument("--source-port", type=int, required=True)
     parser.add_argument("--target-host", required=True)
     parser.add_argument("--target-port", type=int, required=True)
     parser.add_argument("--tdengine-user", required=True)
@@ -305,8 +303,6 @@ def main() -> None:
             kafka_checkpoint=args.checkpoint,
             kafka_bootstrap=args.kafka_bootstrap,
             expected_group_id=args.group_id,
-            source_host=args.source_host,
-            source_port=args.source_port,
             target_host=args.target_host,
             target_port=args.target_port,
             tdengine_user=args.tdengine_user,
