@@ -4110,3 +4110,5 @@ Core 是供宿主调用的**库**，独立验收不要求启动任何业务 Serv
 
 Core 的独立测试应完整记录真实接口、独立工业对端或缺失原因、协议/native 依赖版本、原生资源收敛、全部异常的拒绝与恢复、测试源码/生产源码 SHA 和 pytest nodeid。区分设计覆盖、测试代码已收集、实际执行和结果通过；报告 PASS/FAIL/BLOCKED/NOT_RUN，禁止把 Fixture/Mock 协议试验当成真实互操作 PASS。所有业务控制及跨模块最终结果由宿主和对应服务独立验收，不因 Core 的技术工况通过而自动通过。
 
+
+**独立裁决边界**：`MODULE_DESIGN_COMPLIANCE`、`MODULE_STATIC_CHECK`、`MODULE_TEST` 和适用的本模块真实 Adapter/资源安全证据共同决定 `MODULE_ACCEPTANCE`；本模块缺陷不能用跨模块 PASS 抵消。其他业务模块或全链路环境缺失只影响相应 `CROSS_MODULE_ACCEPTANCE`/`FULL_CHAIN_E2E`，不得作为单模块不通过的唯一理由；系统生产准入另需真实跨模块及完整 E2E 通过。测试实现须提供本模块 TC→pytest nodeid、marker、Fixture 契约、真实对端及执行状态的可核查映射。
