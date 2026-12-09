@@ -121,9 +121,20 @@ class SinkRuntime:
             finally:
                 os.close(directory_fd)
         except BaseException:
-            # A partial reservation is UNKNOWN. Do not delete earlier marks
-            # without an authoritative native I/O termination or external fence.
-            self._unsafe_roles.add(role)
+            # No worker has been spawned at this point: a partial local
+            # reservation cannot have performed native I/O. Roll back only
+            # paths this invocation created; never unlink a pre-existing owner.
+            try:
+                for path in reversed(claimed):
+                    path.unlink()
+                if claimed:
+                    directory_fd = os.open(self._fence_dir, os.O_RDONLY | os.O_DIRECTORY)
+                    try:
+                        os.fsync(directory_fd)
+                    finally:
+                        os.close(directory_fd)
+            except OSError:
+                self._unsafe_roles.add(role)
             raise
         self._fence_owned[role] = tuple(claimed)
 
@@ -409,13 +420,19 @@ class SinkRuntime:
                         continue
                     try:
                         if not child.process.is_alive():
-                            raise RuntimeError(
-                                f"Sink {role} died without confirmed native I/O release"
-                            )
-                        await self._call(child, "SHUTDOWN", timeout=30.0)
+                            # exitcode 0 is possible only after the worker's
+                            # finally block has completed its safe I/O shutdown.
+                            await asyncio.to_thread(child.process.join, 0)
+                            if child.process.exitcode != 0:
+                                raise RuntimeError(
+                                    f"Sink {role} died without confirmed native I/O release"
+                                )
+                        else:
+                            await self._call(child, "SHUTDOWN", timeout=30.0)
                         await asyncio.to_thread(child.process.join, 5.0)
                         if child.process.is_alive() or child.process.exitcode != 0:
                             raise RuntimeError(f"Sink {role} native I/O shutdown was not confirmed")
+                        self._unsafe_roles.discard(role)
                         self._release_fence(role)
                     except Exception as exc:
                         self._mark_unsafe(role)
@@ -502,6 +519,7 @@ class SinkRuntime:
                     raise RestartRequiredError(
                         f"Sink {role} has not safely released its native I/O"
                     )
+                self._unsafe_roles.discard(role)
                 self._release_fence(role)
             except BaseException:
                 self._mark_unsafe(role)
