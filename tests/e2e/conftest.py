@@ -153,10 +153,17 @@ def live_e2e() -> dict[str, Any]:
             metadata=(("authorization", f"Bearer {require_token(configuration['token_env'])}"),),
             timeout=15,
         )
-    assert info.ready and info.schema_version == "1.0.0", info
-    assert info.config_revision == int(
-        configuration["expected_revision"]
-    ), "deployed SQLite revision differs from frozen D10 candidate"
+    assert info.ready, "Configuration database is not ready"
+    assert info.schema_version == configuration["schema_version"], (
+        "deployed SQLite schema differs from approved candidate"
+    )
+    expected_hash = configuration["expected_config_hash"]
+    assert isinstance(expected_hash, str) and re.fullmatch(
+        r"[0-9a-f]{64}", expected_hash
+    ), "manifest must pin the authoritative global config_hash"
+    assert info.config_hash == expected_hash, (
+        "deployed Configuration view hash differs from frozen candidate"
+    )
     return manifest
 
 
@@ -213,7 +220,7 @@ def evidence_dir(
                 "vendor_image_id": live_e2e["vendor_image_id"],
                 "business_project": live_e2e["business_project"],
                 "configuration_project": live_e2e["configuration_project"],
-                "sqlite_revision": live_e2e["configuration"]["expected_revision"],
+                "config_hash": live_e2e["configuration"]["expected_config_hash"],
             },
             indent=2,
         ),
