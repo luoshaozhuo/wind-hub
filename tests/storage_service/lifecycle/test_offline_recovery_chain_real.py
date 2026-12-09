@@ -1310,14 +1310,6 @@ async def test_old_instance_drain_timeout_never_claims_safety(
     assert blocked == 1, f"未确认写必须留下持久围栏: {blocked}"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "真实缺陷（交 ChatGPT）：taosws.connect 对静默应答对端无限阻塞"
-        "（read_timeout 不覆盖连接期），线程池退出汇合点使 SIGTERM 后进程仍"
-        "无法终止；异步层取消已修，进程级收敛依赖原生线程终结（实测 >60s）。"
-    ),
-)
 async def test_startup_sigterm_during_native_open_converges(
     stack: R5Stack, tmp_path: Path, namespace: Path
 ) -> None:
