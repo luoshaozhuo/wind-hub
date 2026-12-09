@@ -152,6 +152,44 @@ def compose(
         raise typer.Exit(code=result.returncode)
 
 
+
+def _check_sink_container_owner(service_id: str) -> None:
+    """Reject another local Docker project's active copy of the same Sink."""
+    listed = subprocess.run(
+        ["docker", "ps", "--quiet", "--filter", "label=com.docker.compose.service=sink"],
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=15,
+    )
+    ids = listed.stdout.split()
+    if not ids:
+        return
+    inspected = subprocess.run(
+        ["docker", "inspect", "--format", "{{json .}}", *ids],
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=20,
+    )
+    for raw in inspected.stdout.splitlines():
+        item = json.loads(raw)
+        settings = item.get("Config") or {}
+        labels = settings.get("Labels") or {}
+        env = dict(
+            entry.split("=", 1)
+            for entry in settings.get("Env") or []
+            if isinstance(entry, str) and "=" in entry
+        )
+        if (
+            env.get("SERVICE_ID") == service_id
+            and labels.get("com.docker.compose.project") != "windhub-business"
+        ):
+            raise ValueError(
+                "another active Docker deployment already owns this Sink Service ID"
+            )
+
+
 def _configuration_ready(config: Path | None, selected: list[str]) -> None:
     """Verify each selected service against live Configuration before Docker up."""
     bootstrap = _cli_config(config)
@@ -201,6 +239,9 @@ def _configuration_ready(config: Path | None, selected: list[str]) -> None:
             identities.append((service_id, roles[name], name))
         if len({item[0] for item in identities}) != len(identities):
             raise ValueError("multiple business services use the same Service ID")
+        for service_id, role, _name in identities:
+            if role == configuration_pb.SERVICE_SINK:
+                _check_sink_container_owner(service_id)
         with grpc.insecure_channel(bootstrap["configuration"]["endpoint"]) as channel:
             stub = configuration_rpc.ConfigurationServiceStub(channel)
             if not stub.GetDatabaseInfo(common_pb.Empty(), timeout=10).ready:
