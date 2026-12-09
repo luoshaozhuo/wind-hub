@@ -207,6 +207,19 @@ def verify_recovery_set(
             raise RecoveryPreflightError("Farm native archive changed during preflight")
         archives[farm] = digest
     by_partition = {(item.topic, item.partition): item for item in checkpoints}
+    witnessed = {
+        (str(topic), int(partition)) for topic, partition, _ in blocks
+    } | {
+        (str(topic), int(partition)) for topic, partition, _ in identities
+    }
+    for checkpoint in checkpoints:
+        if (
+            (checkpoint.topic, checkpoint.partition) not in witnessed
+            and checkpoint.committed_next_offset > checkpoint.beginning_offset
+        ):
+            raise RecoveryPreflightError(
+                "committed Kafka prefix has no durable identity or blocker evidence"
+            )
     for topic, partition, blocked_offset in blocks:
         checkpoint = by_partition.get((topic, partition))
         if checkpoint is None or checkpoint.committed_next_offset > blocked_offset:
