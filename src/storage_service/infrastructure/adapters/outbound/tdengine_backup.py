@@ -14,6 +14,7 @@ import os
 import pty
 import re
 import shutil
+import sqlite3
 import termios
 from contextlib import suppress
 from pathlib import Path
@@ -243,6 +244,12 @@ class NativeTDengineBackup:
             raise NativeBackupError(
                 "historical configuration identity changed during native backup"
             )
+        # The native TDengine dump does not include the SQLite ownership
+        # ledger. Snapshot every identity reservation and durable blocker.
+        await asyncio.to_thread(
+            self._metadata.snapshot_backup,
+            path / "storage_metadata.sqlite3",
+        )
         manifest, bytes_written, digest = await asyncio.to_thread(
             self._verify_backup,
             path,
@@ -254,6 +261,11 @@ class NativeTDengineBackup:
             "device_bindings": [list(binding) for binding in bindings],
             "semantic_pins": semantic,
             "archive_sha256": archived,
+        }
+        manifest["metadata_ledger"] = {
+            "file": "storage_metadata.sqlite3",
+            "schema_version": 3,
+            "scope": "all_farms",
         }
         manifest["wide_schema_ownership"] = [
             {
@@ -376,6 +388,33 @@ class NativeTDengineBackup:
                 actual_files.add(file.relative_to(path).as_posix())
         if actual_files != listed | {"storage_manifest.json"}:
             raise NativeBackupError("native backup file index is incomplete")
+        ledger = manifest.get("metadata_ledger")
+        if ledger != {
+            "file": "storage_metadata.sqlite3",
+            "schema_version": 3,
+            "scope": "all_farms",
+        } or "storage_metadata.sqlite3" not in listed:
+            raise NativeBackupError("Storage identity and blocker ledger is missing")
+        try:
+            with sqlite3.connect(
+                (path / "storage_metadata.sqlite3").resolve().as_uri() + "?mode=ro",
+                uri=True,
+            ) as ledger_db:
+                if ledger_db.execute("PRAGMA integrity_check").fetchone() != ("ok",):
+                    raise NativeBackupError("Storage metadata ledger is corrupt")
+                if ledger_db.execute("PRAGMA user_version").fetchone() != (3,):
+                    raise NativeBackupError("Storage metadata ledger version mismatch")
+                required_tables = {"kafka_record_identities", "blocked_partitions"}
+                actual_tables = {
+                    row[0]
+                    for row in ledger_db.execute(
+                        "SELECT name FROM sqlite_master WHERE type='table'"
+                    )
+                }
+                if not required_tables.issubset(actual_tables):
+                    raise NativeBackupError("Storage recovery ledger tables are missing")
+        except sqlite3.Error as exc:
+            raise NativeBackupError("Storage recovery ledger cannot be verified") from exc
         history = manifest.get("historical_configuration")
         if not isinstance(history, dict) or set(history) != {
             "device_bindings",
