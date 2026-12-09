@@ -223,6 +223,23 @@ async def stage_recovery(
             shutil.copyfileobj(source, output)
             output.flush()
             os.fsync(output.fileno())
+        archive_source = instance_ledger / "identity_archive.sqlite3"
+        if archive_source.exists():
+            archive_root = stage_root / "identity_archive"
+            archive_root.mkdir(mode=0o700)
+            archive_dest = archive_root / "records.sqlite3"
+            fd_archive = os.open(
+                archive_dest, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600
+            )
+            with os.fdopen(fd_archive, "wb") as output, archive_source.open("rb") as source:
+                shutil.copyfileobj(source, output)
+                output.flush()
+                os.fsync(output.fileno())
+            with archive_dest.open("rb") as stream, archive_source.open("rb") as source:
+                if hashlib.file_digest(stream, "sha256").hexdigest() != hashlib.file_digest(
+                    source, "sha256"
+                ).hexdigest():
+                    raise RecoveryPreflightError("staged historical archive digest mismatch")
         with closing(
             sqlite3.connect(f"{destination.as_uri()}?mode=ro&immutable=1", uri=True)
         ) as database:
