@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import fcntl
 import hashlib
 import json
 import logging
@@ -11,12 +12,13 @@ import os
 import time
 import uuid
 from collections import deque
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from multiprocessing.connection import Connection
 from multiprocessing.process import BaseProcess
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
 from core.application.runtime_reload import RestartRequiredError
 from core.infrastructure.runtime_config import CurrentRuntimeConfig
@@ -139,7 +141,29 @@ class SinkRuntime:
             return False
         return False
 
+    @contextmanager
+    def _ownership_lock(self) -> Iterator[None]:
+        """Serialize ownership journal mutations within one shared filesystem."""
+        self._fence_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+        if self._fence_dir.is_symlink():
+            raise RuntimeError("Sink fence directory cannot be a symlink")
+        fd = os.open(
+            self._fence_dir / ".ownership.lock",
+            os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW,
+            0o600,
+        )
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            yield
+        finally:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+            os.close(fd)
+
     def _recover_safe_fences(self, role: str, paths: tuple[Path, ...]) -> bool:
+        with self._ownership_lock():
+            return self._recover_safe_fences_locked(role, paths)
+
+    def _recover_safe_fences_locked(self, role: str, paths: tuple[Path, ...]) -> bool:
         """Reclaim only a pre-I/O reservation or a durable clean shutdown.
 
         Every former process must have exited in the same trusted PID
@@ -236,6 +260,10 @@ class SinkRuntime:
         )
 
     def _claim_fence(self, role: str, source: CurrentRuntimeConfig) -> None:
+        with self._ownership_lock():
+            self._claim_fence_locked(role, source)
+
+    def _claim_fence_locked(self, role: str, source: CurrentRuntimeConfig) -> None:
         if role in self._unsafe_roles:
             raise RestartRequiredError(f"Sink {role} previous I/O not released")
         if role in self._fence_owned:
@@ -307,6 +335,10 @@ class SinkRuntime:
         self._sync_fence_directory()
 
     def _discard_unactivated_fence(self, role: str) -> None:
+        with self._ownership_lock():
+            self._discard_unactivated_fence_locked(role)
+
+    def _discard_unactivated_fence_locked(self, role: str) -> None:
         """Only legal when the spawn activation gate was never signaled."""
         paths = self._fence_owned.pop(role, ())
         self._fence_tokens.pop(role, None)
@@ -316,6 +348,10 @@ class SinkRuntime:
             self._sync_fence_directory()
 
     def _release_fence(self, role: str) -> None:
+        with self._ownership_lock():
+            self._release_fence_locked(role)
+
+    def _release_fence_locked(self, role: str) -> None:
         paths = self._fence_owned.get(role)
         if paths is None or role in self._unsafe_roles:
             raise RestartRequiredError(f"Sink {role} native I/O safety not confirmed")
