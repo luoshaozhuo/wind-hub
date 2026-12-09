@@ -28,6 +28,9 @@ class BatchOutcome:
     kafka_stage_seconds: tuple[float, float, float, float] | None = None
     # QuotaWriter global quota, physical Sink quota, native I/O wait in seconds.
     quota_stage_seconds: tuple[float, float, float] | None = None
+    # Native result was not proven negative or committed; do not release the
+    # physical endpoint owner even when the adapter returned normally.
+    native_unknown: bool = False
 
 
 class RealtimeEngine:
