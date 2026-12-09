@@ -3546,3 +3546,5 @@ TC-01～TC-04 与 UC-01～UC-04 不是按数量强制配对；四项 TC 按完�
 
 本章只定义待执行测试及可核验判据。实际 PASS/FAIL/BLOCKED/NOT_RUN、测试环境、生产源码 SHA、测试 SHA 与复测记录全部写入独立验收报告；任何未执行实测不得声称测试通过。
 
+
+**独立裁决边界**：`MODULE_DESIGN_COMPLIANCE`、`MODULE_STATIC_CHECK`、`MODULE_TEST` 和适用的本模块真实 Adapter/资源安全证据共同决定 `MODULE_ACCEPTANCE`；本模块缺陷不能用跨模块 PASS 抵消。其他业务模块或全链路环境缺失只影响相应 `CROSS_MODULE_ACCEPTANCE`/`FULL_CHAIN_E2E`，不得作为单模块不通过的唯一理由；系统生产准入另需真实跨模块及完整 E2E 通过。测试实现须提供本模块 TC→pytest nodeid、marker、Fixture 契约、真实对端及执行状态的可核查映射。
