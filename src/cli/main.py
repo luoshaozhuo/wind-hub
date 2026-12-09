@@ -191,7 +191,7 @@ def _check_sink_container_owner(service_id: str) -> None:
         raise ValueError("multiple running copies of the same Sink are not permitted")
 
 
-def _configuration_ready(config: Path | None, selected: list[str]) -> None:
+def _configuration_ready(config: Path | None, selected: list[str]) -> str:
     """Verify each selected service against live Configuration before Docker up."""
     bootstrap = _cli_config(config)
     command, _ = _business_compose_command(config)
@@ -255,8 +255,10 @@ def _configuration_ready(config: Path | None, selected: list[str]) -> None:
                 _check_sink_container_owner(service_id)
         with grpc.insecure_channel(bootstrap["configuration"]["endpoint"]) as channel:
             stub = configuration_rpc.ConfigurationServiceStub(channel)
-            if not stub.GetDatabaseInfo(common_pb.Empty(), timeout=10).ready:
-                raise ValueError("Configuration is not READY")
+            info = stub.GetDatabaseInfo(common_pb.Empty(), timeout=10)
+            if not info.ready or len(info.config_hash) != 64:
+                raise ValueError("Configuration is not READY or has no stable Hash")
+            expected_hash = info.config_hash
             for service_id, role, service_name in identities:
                 response = stub.GetServiceRuntimeConfig(
                     configuration_pb.GetServiceRuntimeConfigRequest(
@@ -309,6 +311,10 @@ def _configuration_ready(config: Path | None, selected: list[str]) -> None:
                                 f"{service_id} Task {task.id} must bind {industrial_ip} "
                                 f"on {network_name}; configured {task.listen_host!r}"
                             )
+            latest = stub.GetDatabaseInfo(common_pb.Empty(), timeout=10)
+            if not latest.ready or latest.config_hash != expected_hash:
+                raise ValueError("Configuration changed during deployment preflight")
+        return expected_hash
     except (
         grpc.RpcError,
         OSError,
@@ -389,9 +395,19 @@ def _guarded_business_up(
         fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
         baseline = fingerprints()
         _execute_compose([*command, "config", "--quiet"])
-        _configuration_ready(config, selected)
+        expected_hash = _configuration_ready(config, selected)
         if fingerprints() != baseline:
             raise typer.BadParameter("deployment inputs changed during preflight")
+        try:
+            endpoint = _cli_config(config)["configuration"]["endpoint"]
+            with grpc.insecure_channel(endpoint) as channel:
+                info = configuration_rpc.ConfigurationServiceStub(channel).GetDatabaseInfo(
+                    common_pb.Empty(), timeout=10
+                )
+            if not info.ready or info.config_hash != expected_hash:
+                raise ValueError("Configuration changed before deployment")
+        except (grpc.RpcError, ValueError, OSError) as exc:
+            raise typer.BadParameter(f"deployment Hash recheck failed: {exc}") from exc
         _execute_compose([*command, "up", "-d", "--no-deps", *selected])
 
 
