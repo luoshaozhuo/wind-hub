@@ -228,6 +228,16 @@ def _configuration_ready(config: Path | None, selected: list[str]) -> None:
                 raise ValueError("Gateway Service ID is missing")
             if len(set(gateway_ids)) != len(gateway_ids):
                 raise ValueError("G1 and G2 must use distinct Service IDs")
+        # Validate the entire resolved deployment, not only services selected
+        # by this invocation: a partial up must not hide duplicate identities.
+        all_service_ids = [
+            services_config[name]["environment"]["SERVICE_ID"]
+            for name in sorted(set(services_config) & _BUSINESS)
+        ]
+        if any(not isinstance(value, str) or not value.strip() for value in all_service_ids):
+            raise ValueError("business Compose contains a missing Service ID")
+        if len(all_service_ids) != len(set(all_service_ids)):
+            raise ValueError("business Compose has duplicate Service IDs")
         identities: list[tuple[str, configuration_pb.ServiceType.ValueType, str]] = []
         for name in selected:
             environment = services_config[name]["environment"]
