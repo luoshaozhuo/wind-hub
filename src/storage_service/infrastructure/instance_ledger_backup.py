@@ -71,16 +71,24 @@ def backup_instance_ledger(source: Path, destination: Path) -> str:
         try:
             fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as exc:
-            raise InstanceLedgerBackupError("Storage must be stopped for an offline snapshot") from exc
+            raise InstanceLedgerBackupError(
+                "Storage must be stopped for an offline snapshot"
+            ) from exc
         destination.mkdir(mode=0o700)
         ledger = destination / _LEDGER
         fd = os.open(ledger, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
         os.close(fd)
         try:
-            with closing(sqlite3.connect(f"{source.as_uri()}?mode=ro", uri=True)) as src:
-                with closing(sqlite3.connect(ledger)) as dst:
-                    src.backup(dst)
-                    counts = _check_schema(dst)
+            with (
+                closing(sqlite3.connect(f"{source.as_uri()}?mode=ro", uri=True)) as src,
+                closing(sqlite3.connect(ledger)) as dst,
+            ):
+                src.backup(dst)
+                # 源库 WAL 模式会随页复制进工件；把副本转出 WAL 并把帧
+                # 收编入基文件，保证工件自包含、sha 覆盖全部已提交数据、
+                # 且验证连接不再产生 -wal/-shm 侧文件。
+                dst.execute("PRAGMA journal_mode=DELETE")
+                counts = _check_schema(dst)
             with ledger.open("rb") as stream:
                 digest = hashlib.file_digest(stream, "sha256").hexdigest()
             manifest = {
@@ -133,9 +141,8 @@ def verify_instance_ledger(directory: Path) -> str:
         raise InstanceLedgerBackupError("invalid instance backup manifest") from exc
     if (
         not isinstance(manifest, dict)
-        or set(manifest) != {
-            "format", "scope", "sqlite_schema", "file", "sha256", "size_bytes", "row_counts"
-        }
+        or set(manifest)
+        != {"format", "scope", "sqlite_schema", "file", "sha256", "size_bytes", "row_counts"}
         or manifest["format"] != 1
         or manifest["scope"] != "instance"
         or manifest["sqlite_schema"] != 3
@@ -151,7 +158,9 @@ def verify_instance_ledger(directory: Path) -> str:
     if digest != manifest["sha256"]:
         raise InstanceLedgerBackupError("instance ledger checksum mismatch")
     try:
-        with closing(sqlite3.connect(f"{ledger.as_uri()}?mode=ro", uri=True)) as connection:
+        with closing(
+            sqlite3.connect(f"{ledger.as_uri()}?mode=ro&immutable=1", uri=True)
+        ) as connection:
             counts = _check_schema(connection)
     except sqlite3.Error as exc:
         raise InstanceLedgerBackupError("unreadable instance ledger") from exc
