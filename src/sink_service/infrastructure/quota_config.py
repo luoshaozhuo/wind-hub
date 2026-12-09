@@ -10,14 +10,13 @@ from sink_service.application.output_quota import OutputQuota
 from sink_service.infrastructure.runtime_config import RuntimeSinkPlan
 
 
-
 def physical_sink_endpoints(plan: RuntimeSinkPlan, targets: Any, role: str) -> dict[str, str]:
     """Resolve canonical physical endpoints; never use logical Sink IDs as locks."""
     active = {item.sink_id for item in plan.deliveries if item.enabled and item.mode == role}
     by_id = {target.id: target for target in targets}
     if not active.issubset(by_id):
         raise ValueError("missing Sink quota target")
-    endpoints = physical_sink_endpoints(plan, targets, role)
+    endpoints: dict[str, str] = {}
     for sink_id in sorted(active):
         target = by_id[sink_id]
         fields = {field.column: decode_scalar(field.value) for field in target.target_parameters}
@@ -57,7 +56,7 @@ def worker_output_quota(plan: RuntimeSinkPlan, targets: Any, role: str) -> Outpu
     if type(global_cap) is not int or type(per_sink) is not int:
         raise ValueError("invalid Sink global/per-target in-flight capacity")
     caps: dict[str, int] = {}
-    endpoints: dict[str, str] = {}
+    endpoints = physical_sink_endpoints(plan, targets, role)
     for sink_id in sorted(active):
         target = targets_by_id[sink_id]
         ext = {field.column: decode_scalar(field.value) for field in target.target_parameters}
