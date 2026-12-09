@@ -23,7 +23,10 @@ from importlib import import_module
 from typing import Any, Protocol, TypeVar, cast
 
 from storage_service.application.config import StorageConfig
-from storage_service.application.ingestion_contract import WriteNotStartedError
+from storage_service.application.ingestion_contract import (
+    WriteNotStartedError,
+    WriteUnconfirmedError,
+)
 from storage_service.application.wide_query import WideHistoryFilter, WideHistoryRow
 from storage_service.domain.errors import TDengineSchemaConflictError, WideTableNotCreatedError
 from storage_service.domain.naming import StorageObjectNames
@@ -620,7 +623,10 @@ class TDengineBackend:
             if not names.issubset(self._verified_tables):
                 raise TDengineSchemaConflictError("wide target has not been verified")
             if names.intersection(self._wide_unknown_tables):
-                raise TDengineSchemaConflictError("prior wide I/O remains UNKNOWN")
+                # UNKNOWN is not a permanent Schema mismatch. Retain the
+                # physical table fence and retry only after verified I/O
+                # settlement; never commit this Kafka prefix.
+                raise WriteUnconfirmedError("prior wide I/O remains UNKNOWN")
             device_types = {
                 row.device_id: self._wide_device_types[
                     f"{database}.{schema.subtable_name(row.device_id)}"
