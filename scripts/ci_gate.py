@@ -465,7 +465,14 @@ def module_gate(module: str, part: str, record: Path | None) -> bool:
         data[module] = keys
         record.parent.mkdir(parents=True, exist_ok=True)
         record.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
-    return keys.get("MODULE_ACCEPTANCE") == "YES"
+    if part == "all":
+        return keys.get("MODULE_ACCEPTANCE") == "YES"
+    # 单部分执行只裁决该部分自身；MODULE_ACCEPTANCE 需四键齐全才可 YES。
+    return all(
+        value in ("PASS", "NOT_APPLICABLE")
+        for name, value in keys.items()
+        if name != "MODULE_ACCEPTANCE"
+    )
 
 
 def system_gate(part: str, modules_manifest: Path | None) -> bool:
