@@ -279,4 +279,10 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    import sys
+
+    try:
+        main()
+    except (RecoveryPreflightError, OSError, ValueError, sqlite3.Error) as exc:
+        print(f"Storage recovery rejected: {type(exc).__name__}", file=sys.stderr)
+        raise SystemExit(2) from None
