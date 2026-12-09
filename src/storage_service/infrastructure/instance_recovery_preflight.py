@@ -12,9 +12,8 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import re
 import sqlite3
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
@@ -84,6 +83,8 @@ def _read_checkpoint(path: Path) -> tuple[str, tuple[KafkaPartitionEvidence, ...
         or not payload["partitions"]
     ):
         raise RecoveryPreflightError("Kafka checkpoint scope or format mismatch")
+    if any(not isinstance(item, dict) for item in payload["partitions"]):
+        raise RecoveryPreflightError("Kafka checkpoint partition evidence is invalid")
     evidence = tuple(KafkaPartitionEvidence.parse(item) for item in payload["partitions"])
     keys = [(item.topic, item.partition) for item in evidence]
     if len(keys) != len(set(keys)):
@@ -169,6 +170,8 @@ def verify_recovery_set(
             raise RecoveryPreflightError(
                 "Kafka committed position exceeds ledger reservation evidence"
             )
+        if max_reserved >= checkpoint.end_offset:
+            raise RecoveryPreflightError("identity reservation exceeds Kafka log end")
     return {
         "result": "PREFLIGHT_ONLY",
         "restoration_authorized": False,
