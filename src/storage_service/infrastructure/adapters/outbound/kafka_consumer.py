@@ -101,7 +101,11 @@ class KafkaStorageConsumer:
     @property
     def recovering(self) -> bool:
         """Suspend user-facing reads until every assigned replay prefix is committed."""
-        return not self._assignment_ready or bool(self._replay_targets)
+        return (
+            not self._assignment_ready
+            or bool(self._replay_targets)
+            or bool(self._retry_tasks)
+        )
 
     async def start(self) -> None:
         if self._consumer_closed:
