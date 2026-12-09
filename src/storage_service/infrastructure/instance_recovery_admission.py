@@ -100,6 +100,33 @@ def compare_frozen_history(
         source.close()
 
 
+async def require_empty_kafka_group(bootstrap: str, group_id: str) -> None:
+    """Reject an active consumer generation; NOT a physical writer fence."""
+    from aiokafka.admin import AIOKafkaAdminClient
+
+    admin = AIOKafkaAdminClient(bootstrap_servers=bootstrap)
+    await admin.start()
+    try:
+        replies = await admin.describe_consumer_groups([group_id])
+        groups = [
+            group
+            for reply in replies
+            for group in reply.to_object().get("groups", [])
+        ]
+        if len(groups) != 1:
+            raise RecoveryPreflightError("Kafka group ownership evidence is ambiguous")
+        group = groups[0]
+        if (
+            group.get("error_code") != 0
+            or group.get("group_id", group.get("group")) != group_id
+            or group.get("group_state", group.get("state")) != "Empty"
+            or group.get("members") != []
+        ):
+            raise RecoveryPreflightError("old Kafka consumer generation remains active")
+    finally:
+        await admin.close()
+
+
 async def verify_activation_admission(
     *,
     stage_root: Path,
@@ -150,6 +177,7 @@ async def verify_activation_admission(
         if actual != captured:
             raise RecoveryPreflightError("Kafka recovery boundary moved during admission")
 
+    await require_empty_kafka_group(kafka_bootstrap, kafka_group)
     await current_positions()
     farms: dict[str, tuple[str, ...]] = {}
     for farm, archive in farm_archives.items():
@@ -176,6 +204,7 @@ async def verify_activation_admission(
     ) != preflight:
         raise RecoveryPreflightError("recovery archive changed during admission")
     await current_positions()
+    await require_empty_kafka_group(kafka_bootstrap, kafka_group)
     return {
         "result": "HISTORY_VERIFIED_OWNER_FENCE_REQUIRED",
         "restoration_authorized": False,
