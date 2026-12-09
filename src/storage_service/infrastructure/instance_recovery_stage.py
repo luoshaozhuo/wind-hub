@@ -242,6 +242,36 @@ async def stage_recovery(
                 working_directory=stage_root,
                 timeout_s=timeout_s,
             )
+        # Historic semantic bindings are required by the production resolver.
+        # Copy every immutable binding into the staged instance data root;
+        # database/identity snapshots alone cannot interpret old point tables.
+        semantic_root = stage_root / "semantic-bindings"
+        semantic_root.mkdir(mode=0o700)
+        copied_bindings: dict[str, str] = {}
+        for farm, archive in sorted(farm_archives.items()):
+            manifest = json.loads((archive / "storage_manifest.json").read_bytes())
+            expected = manifest["historical_configuration"]["archive_sha256"]
+            for binding_id, expected_digest in expected.items():
+                source = archive / "semantic-bindings" / f"{binding_id}.binding"
+                if source.is_symlink() or not source.is_file():
+                    raise RecoveryPreflightError("historical semantic binding is unavailable")
+                if binding_id in copied_bindings:
+                    if copied_bindings[binding_id] != expected_digest:
+                        raise RecoveryPreflightError("immutable semantic binding changed across Farms")
+                    continue
+                target = semantic_root / source.name
+                descriptor = os.open(
+                    target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600
+                )
+                with os.fdopen(descriptor, "wb") as output, source.open("rb") as original:
+                    shutil.copyfileobj(original, output)
+                    output.flush()
+                    os.fsync(output.fileno())
+                with target.open("rb") as evidence:
+                    actual = hashlib.file_digest(evidence, "sha256").hexdigest()
+                if actual != expected_digest:
+                    raise RecoveryPreflightError("staged semantic binding digest mismatch")
+                copied_bindings[binding_id] = actual
         destination = stage_root / "recovered_identity.sqlite3"
         fd = os.open(destination, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
         with (
