@@ -14,6 +14,7 @@ import pytest
 from contracts import data_generator_pb2 as dg
 from contracts import data_generator_pb2_grpc as dg_rpc
 from tests.cross_module.real_nats_observer import read_last_collector_batch
+from tests.cross_module.real_plc_contract import verify_plc_protocol
 from tests.e2e.conftest import require_token
 from tests.e2e.test_three_exit import _matching, _redis, _storage, _tdengine, _truth
 
@@ -115,6 +116,7 @@ def test_xmod_tc_001_real_plc_collector_nats_sink(
 ) -> None:
     """Real PLC (G2+DG) measurement must reach Sink via Collector and NATS."""
     assert int_segment["protocol"] == protocol
+    verify_plc_protocol(int_manifest, int_segment)
     evidence = _observe_generation(int_manifest, int_segment, persistent=False)
     (int_evidence_dir / f"xmod-001-{protocol}.json").write_text(
         json.dumps(evidence, ensure_ascii=False, indent=2), encoding="utf-8"
