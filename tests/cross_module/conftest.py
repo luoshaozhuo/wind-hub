@@ -65,11 +65,28 @@ def int_manifest() -> dict[str, Any]:
     assert path.is_file() and not path.is_symlink(), path
     manifest = json.loads(path.read_text(encoding="utf-8"))
     assert isinstance(manifest, dict) and manifest.get("isolated") is True
+    def has_placeholders(value: object) -> bool:
+        if isinstance(value, str):
+            return "REPLACE" in value or value.endswith(":PORT") or "..." in value
+        if isinstance(value, dict):
+            return any(has_placeholders(item) for item in value.values())
+        if isinstance(value, list):
+            return any(has_placeholders(item) for item in value)
+        return False
+
+    assert not has_placeholders(manifest), (
+        "BLOCKED: INT manifest has unprovisioned template placeholders"
+    )
+
     assert isinstance(manifest.get("run_id"), str) and re.fullmatch(
         r"int-[a-z0-9-]{12,}", manifest["run_id"]
     )
     project = manifest.get("project")
     assert isinstance(project, str) and _PROJECT.fullmatch(project)
+    suffix = manifest["run_id"][4:]
+    assert project.endswith("-" + suffix), (
+        "BLOCKED: INT Compose ownership must be unique to this run"
+    )
     sha = manifest.get("source_sha")
     assert isinstance(sha, str) and _SHA.fullmatch(sha)
     actual = subprocess.run(
@@ -94,11 +111,15 @@ def int_manifest() -> dict[str, Any]:
         "tdengine",
         "commander",
         "dcems",
+        "energy_manager",
     }
     for role, entry in roles.items():
         assert isinstance(entry, dict) and entry.get("container"), role
         owner = entry.get("project", project)
         assert isinstance(owner, str) and _PROJECT.fullmatch(owner), role
+        assert owner.endswith("-" + suffix), (
+            f"BLOCKED: {role} is not owned by this isolated INT run"
+        )
         image_id = entry.get("image_id")
         assert isinstance(image_id, str) and re.fullmatch(r"sha256:[0-9a-f]{64}", image_id)
         state = docker_inspect(entry["container"], owner)
