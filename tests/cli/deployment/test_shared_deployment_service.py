@@ -179,3 +179,28 @@ def test_shared_deployment_settings_require_no_cli_bootstrap(tmp_path: Path) -> 
         project="windhub-business",
     )
     assert service.plan(settings) == {"project": "windhub-business", "services": ["sink"]}
+
+
+@pytest.mark.parametrize("mutated", ["compose", "env", "caller"])
+def test_caller_input_drift_before_deployment_lock_is_rejected(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, mutated: str
+) -> None:
+    bootstrap = _bootstrap_file(tmp_path)
+    settings = _settings(bootstrap)
+    paths = {
+        "compose": settings.compose_file,
+        "env": settings.compose_file.parent / ".env",
+        "caller": bootstrap,
+    }
+    path = paths[mutated]
+    path.write_text(path.read_text(encoding="utf-8") + "\\n# changed\\n", encoding="utf-8")
+    invoked: list[list[str]] = []
+    monkeypatch.setattr(service, "_execute_compose", invoked.append)
+    command = [
+        "docker", "compose", "-p", "windhub-business",
+        "-f", str(settings.compose_file),
+        "--env-file", str(settings.compose_file.parent / ".env"),
+    ]
+    with pytest.raises(service.DeploymentError, match="changed after caller configuration"):
+        service._guarded_business_up(command, ["sink"], settings)
+    assert not invoked, "changed caller inputs must never reach Docker execution"
