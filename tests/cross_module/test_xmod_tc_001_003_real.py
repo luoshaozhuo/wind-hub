@@ -59,7 +59,10 @@ def _find_persisted_source_match(
             max_time_error_seconds=storage_seconds,
             relative_value_error=relative,
         )
-        if rpc["matched"] == sql["matched"] == 1:
+        if (
+            rpc["matched"] == sql["matched"] == 1
+            and rpc["duplicate_persisted"] == sql["duplicate_persisted"] == 0
+        ):
             return {"sample": row, "storage_rpc": rpc, "tdengine": sql}
     return None
 
