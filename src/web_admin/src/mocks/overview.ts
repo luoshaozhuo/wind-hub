@@ -44,7 +44,6 @@ const edge = (
 const snapshot: Overview = {
   hosts: [1, 2].map((n) => ({
     id: `host-0${n}`,
-    role: n === 1 ? '采集' : '存储与控制',
     address: `192.168.10.2${n - 1}`,
     sampledAt,
     usage: n === 1 ? { cpu: 32, memory: 48, disk: 61 } : { cpu: 23, memory: 52, disk: 67 },

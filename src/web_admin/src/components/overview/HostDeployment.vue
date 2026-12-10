@@ -30,8 +30,7 @@ const metrics = [
             ></span>
           </el-button>
           <span class="app-caption"
-            >{{ host.role }} · {{ host.address }} · 采样
-            {{ new Date(host.sampledAt).toLocaleTimeString() }}</span
+            >{{ host.address }} · 采样 {{ new Date(host.sampledAt).toLocaleTimeString() }}</span
           >
         </div>
       </template>

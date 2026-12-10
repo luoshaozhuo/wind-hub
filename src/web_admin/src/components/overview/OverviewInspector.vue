@@ -54,7 +54,7 @@ const permitted = computed(() =>
     "
   >
     <div class="overview-inspector-context app-actions">
-      <span v-if="host" class="app-caption">{{ host.role }} · {{ host.address }}</span>
+      <span v-if="host" class="app-caption">{{ host.address }}</span>
       <OverviewRuntimeTag v-if="unit" :state="unit.runtime" />
       <el-tag v-if="host || endpoint || (unit && !unit.manageable)" type="info" effect="plain"
         >只读</el-tag

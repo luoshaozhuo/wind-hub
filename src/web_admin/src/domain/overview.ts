@@ -4,7 +4,6 @@ export type Check = { label: string; state: Reachability; detail?: string }
 export type Network = { name: string; driver: string; address?: string }
 export type Host = {
   id: string
-  role: string
   address: string
   sampledAt: string
   usage: { cpu: number; memory: number; disk: number }
