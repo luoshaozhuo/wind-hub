@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -147,14 +148,12 @@ def test_configuration_hash_rejects_unready_or_invalid_response(
 
 
 def test_manifest_main_creates_private_exclusive_file(
-    tmp_path: "Path", monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     import json
     import os
     import stat
     import sys
-    from pathlib import Path
-
     draft = tmp_path / "draft.json"
     output = tmp_path / "manifest.json"
     draft.write_text(json.dumps(_draft()), encoding="utf-8")
