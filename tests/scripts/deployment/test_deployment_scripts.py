@@ -87,3 +87,23 @@ def test_release_does_not_embed_third_party_images_or_secrets() -> None:
     assert set(module._FILES).isdisjoint({"docker-compose.r5.yml", ".env", "credentials.yaml"})
     assert not any("third_party" in name for name in module._FILES)
     assert not any("secret" in name for name in module._FILES)
+
+
+def test_release_seed_is_migrated_on_private_copy_without_modifying_source(
+    tmp_path: Path,
+) -> None:
+    """The release input must be Schema 2.1 with validated standard/DCEMS mappings."""
+    import sqlite3
+
+    source = DEPLOY / "windhub_configuration.sqlite3"
+    original_hash = hashlib.sha256(source.read_bytes()).hexdigest()
+    output = tmp_path / "release-seed.sqlite3"
+    _release_module()._prepare_release_seed(source, output)
+    with sqlite3.connect(f"file:{output.resolve()}?mode=ro", uri=True) as db:
+        assert db.execute("SELECT version FROM meta_db_version").fetchall() == [
+            ("2.1.0",)
+        ]
+        assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+        assert db.execute("PRAGMA foreign_key_check").fetchall() == []
+    assert hashlib.sha256(source.read_bytes()).hexdigest() == original_hash
+    assert output.is_file()
