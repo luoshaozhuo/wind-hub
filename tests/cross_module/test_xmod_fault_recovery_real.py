@@ -18,7 +18,7 @@ from tests.cross_module.real_nats_observer import (
     read_collector_batches_window,
     read_last_collector_batch,
 )
-from tests.cross_module.real_plc_contract import verify_plc_protocol
+from tests.cross_module.real_plc_contract import verify_plc_protocol, verify_reliable_collector
 from tests.cross_module.test_xmod_tc_001_003_real import _observe_generation
 from tests.e2e.conftest import docker_inspect, require_token
 from tests.e2e.reconcile import reconcile_persisted
@@ -61,6 +61,8 @@ def _fault_window(
     recovery = segment["recovery"]
     duration = float(recovery["fault_seconds"])
     assert 2 <= duration <= 30, "a real, bounded outage duration must be declared"
+    if persistent:
+        verify_reliable_collector(manifest, segment)
     _observe_generation(manifest, segment, persistent=persistent)  # actual baseline
     # Record the durable sequence fence while NATS is still reachable.
     sequence_fence = collector_stream_last_sequence(segment["nats"]) if persistent else 0
