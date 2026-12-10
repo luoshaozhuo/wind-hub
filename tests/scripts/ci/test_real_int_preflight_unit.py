@@ -110,7 +110,6 @@ def test_physical_storage_tolerance_defaults_to_one_second() -> None:
     assert _storage_time_tolerance({"tolerance": {"seconds": 3}}) == 1.0
 
 
-
 def _history_sample(at: datetime, value: float = 12.0) -> dict[str, Any]:
     return {
         "device_id": "device-1",
@@ -126,14 +125,18 @@ def test_history_main_match_requires_same_source_sample_at_both_physical_outlets
     dg_truth = [_history_sample(at)]
     collector = [
         {**_history_sample(at), "sample_id": "s1", "batch_id": "b1"},
-        {**_history_sample(at + timedelta(seconds=3), 14), "sample_id": "s2",
-         "batch_id": "b2"},
+        {**_history_sample(at + timedelta(seconds=3), 14), "sample_id": "s2", "batch_id": "b2"},
     ]
     rpc = [_history_sample(at), _history_sample(at + timedelta(seconds=3), 14)]
     sql = [_history_sample(at)]
     result = _find_persisted_source_match(
-        dg_truth, collector, rpc, sql,
-        source_seconds=1, storage_seconds=1, relative=0.005,
+        dg_truth,
+        collector,
+        rpc,
+        sql,
+        source_seconds=1,
+        storage_seconds=1,
+        relative=0.005,
     )
     assert result is not None
     assert result["sample"]["sample_id"] == "s1"
@@ -146,14 +149,16 @@ def test_history_main_does_not_combine_different_persisted_samples() -> None:
     truth = [_history_sample(at), _history_sample(at + timedelta(seconds=3), 14)]
     collector = [
         {**_history_sample(at), "sample_id": "s1", "batch_id": "b1"},
-        {**_history_sample(at + timedelta(seconds=3), 14), "sample_id": "s2",
-         "batch_id": "b2"},
+        {**_history_sample(at + timedelta(seconds=3), 14), "sample_id": "s2", "batch_id": "b2"},
     ]
     result = _find_persisted_source_match(
-        truth, collector,
+        truth,
+        collector,
         [_history_sample(at)],
         [_history_sample(at + timedelta(seconds=3), 14)],
-        source_seconds=1, storage_seconds=1, relative=0.005,
+        source_seconds=1,
+        storage_seconds=1,
+        relative=0.005,
     )
     assert result is None
 
@@ -165,6 +170,8 @@ def test_history_main_rejects_jetstream_sample_without_dg_truth() -> None:
         [{**_history_sample(at, 60), "sample_id": "s1", "batch_id": "b1"}],
         [_history_sample(at, 60)],
         [_history_sample(at, 60)],
-        source_seconds=1, storage_seconds=1, relative=0.005,
+        source_seconds=1,
+        storage_seconds=1,
+        relative=0.005,
     )
     assert result is None

@@ -217,7 +217,6 @@ def test_iec104_realtime_keeps_native_listen() -> None:
     assert plan.devices[0].mode == "listen"
 
 
-
 def _iec104_mixed_monitoring_and_controls() -> config_pb.ServiceRuntimeConfigResponse:
     response = _reliable_config(points=3)
     response.collector.devices[0].protocol = "iec104"

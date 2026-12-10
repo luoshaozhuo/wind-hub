@@ -150,9 +150,7 @@ def collector_plan(response: pb.ServiceRuntimeConfigResponse) -> AcquisitionPlan
                     for point in point_table.points
                 )
                 if len(readable_table.points) != expected:
-                    raise ValueError(
-                        "Reliable wide rows require the complete readable PointTable"
-                    )
+                    raise ValueError("Reliable wide rows require the complete readable PointTable")
             devices.append(
                 DevicePlan(
                     device=device,

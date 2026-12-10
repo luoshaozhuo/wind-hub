@@ -110,7 +110,8 @@ def _observe_generation(
                             until=datetime.now(UTC),
                         )
                         nats_rows = [
-                            row for row in nats_rows
+                            row
+                            for row in nats_rows
                             if row["device_id"] == generator["device_id"]
                             and row["point_id"] == generator["point_id"]
                         ]
@@ -134,7 +135,8 @@ def _observe_generation(
                         observed["nats"] = nats_rows
                         matching = next(
                             (
-                                row for row in truth
+                                row
+                                for row in truth
                                 if all(
                                     _matching(
                                         [row],
@@ -165,7 +167,8 @@ def _observe_generation(
                                     "storage_rpc": physical_match["storage_rpc"],
                                     "tdengine": physical_match["tdengine"],
                                 }
-                                if physical_match else None
+                                if physical_match
+                                else None
                             ),
                             "kafka_ack_is_persistence": False,
                             "observers": {key: len(rows) for key, rows in observed.items()},

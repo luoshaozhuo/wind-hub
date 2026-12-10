@@ -145,18 +145,23 @@ def test_history_supply_main_writes_valid_roundtrip_json(
         "argv",
         [
             "prepare_iec104_history_supply",
-            "--source-db", str(source),
-            "--output-db", str(output_db),
-            "--draft", str(draft_path),
-            "--output-draft", str(output_draft),
+            "--source-db",
+            str(source),
+            "--output-db",
+            str(output_db),
+            "--draft",
+            str(draft_path),
+            "--output-draft",
+            str(output_draft),
         ],
     )
     assert supply.main() == 0
     assert output_draft.read_bytes().endswith(b"\\n")
     updated = json.loads(output_draft.read_text(encoding="utf-8"))
-    assert updated["segments"]["XMOD-TC-003-01"]["protocols"]["iec104"]["nats"][
-        "subject"
-    ] == "wh.hist.batch.simulation.collector-reliable.WTG_I104_SIM"
+    assert (
+        updated["segments"]["XMOD-TC-003-01"]["protocols"]["iec104"]["nats"]["subject"]
+        == "wh.hist.batch.simulation.collector-reliable.WTG_I104_SIM"
+    )
     with sqlite3.connect(output_db) as db:
         assert db.execute("SELECT COUNT(*) FROM task_collector").fetchone()[0] == 3
     assert source.read_bytes() == source_before
