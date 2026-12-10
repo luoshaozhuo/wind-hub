@@ -79,7 +79,7 @@ async def test_fault_window_scans_every_sequence_and_retains_sample_identity(
 
     monkeypatch.setenv("TEST_NATS_URL", "nats://127.0.0.1:4222")
     monkeypatch.setattr(observer.nats, "connect", connect)
-    monkeypatch.setattr(observer.SampleBatch, "decode", decode)
+    monkeypatch.setattr(observer, "SampleBatch", SimpleNamespace(decode=decode))
     ids, rows = await observer._read_window(
         {"url_env": "TEST_NATS_URL", "stream": "WH_HISTORY", "subject": subject},
         after_sequence=1,
