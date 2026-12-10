@@ -194,14 +194,16 @@ def test_acks_must_be_all() -> None:
 
 
 @pytest.mark.asyncio
-async def test_redis_db_index_selects_the_configured_logical_database() -> None:
+async def test_redis_db_index_selects_the_configured_logical_database(
+    redis_service: str,
+) -> None:
     """F-4：db_index 必须真正生效，禁止静默落 DB 0。"""
     from datetime import UTC, datetime
 
     from sink_service.application.delivery_point import DeliveryPoint
     from sink_service.infrastructure.adapters.outbound.realtime_adapters import RedisOutput
 
-    address = "127.0.0.1:16379"
+    address = redis_service
     host, port = parse_address(address)
     probe = RedisTestClient(address)
     await probe.connect()

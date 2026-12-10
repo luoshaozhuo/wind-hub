@@ -31,11 +31,7 @@ pytestmark = [
     pytest.mark.docker,
 ]
 
-NATS_URL = "nats://127.0.0.1:4222"
-REDIS_ADDRESS = "127.0.0.1:16379"
-
-
-def _config() -> config_pb.ServiceRuntimeConfigResponse:
+def _config(redis_address: str, nats_url: str) -> config_pb.ServiceRuntimeConfigResponse:
     response = config_pb.ServiceRuntimeConfigResponse(
         service_type=config_pb.SERVICE_SINK,
         service_id="sink-main",
@@ -52,10 +48,10 @@ def _config() -> config_pb.ServiceRuntimeConfigResponse:
     dto.farm.enabled = True
     dto.broker.id = "broker-1"
     dto.broker.hostname = "127.0.0.1"
-    dto.broker.port = 4222
+    dto.broker.port = int(nats_url.rsplit(":", 1)[-1])
     dto.broker.enabled = True
 
-    host, port = parse_address(REDIS_ADDRESS)
+    host, port = parse_address(redis_address)
     target = dto.targets.add()
     target.id = "redis-main"
     target.target_type = "redis"
@@ -169,15 +165,18 @@ def _batch(response: config_pb.ServiceRuntimeConfigResponse) -> SampleBatch:
 
 
 @pytest.mark.asyncio
-async def test_realtime_batch_lands_in_real_redis_through_real_nats() -> None:
+async def test_realtime_batch_lands_in_real_redis_through_real_nats(
+    redis_service: str, nats_service: str
+) -> None:
     """真实 NATS Core 发布的 SampleBatch 必须落到真实 Redis 的正确键上。"""
-    runtime = CurrentSinkRealtime(ConfigSource(config_hash="a" * 64, config=_config()))
+    config = _config(redis_service, nats_service)
+    runtime = CurrentSinkRealtime(ConfigSource(config_hash="a" * 64, config=config))
     await runtime.start(frozenset())
-    redis = RedisTestClient(REDIS_ADDRESS)
+    redis = RedisTestClient(redis_service)
     await redis.connect()
-    client = await nats.connect(servers=[NATS_URL])
+    client = await nats.connect(servers=[nats_service])
     try:
-        batch = _batch(_config())
+        batch = _batch(config)
         subject = "wh.rt.batch.farm-a.collector-rt.device-1"
         await client.publish(subject, batch.encode())
         await client.flush()

@@ -164,41 +164,49 @@ def redis_service(request: pytest.FixtureRequest) -> str:
 
 
 @pytest.fixture(scope="session")
-async def nats_service() -> str:
-    """真实 NATS 地址（默认 ``nats://127.0.0.1:4222``）。
-
-    ``WIND_HUB_TEST_NATS`` 指向外部实例时使用该地址；NATS 不纳入 Redis
-    Compose 栈，需由测试环境显式提供（JetStream 在需要 reliable 时另开
-    ``-js``）。不可达时明确 skip——绝不退化为内存替身冒充真实链路。
-    """
+def nats_service() -> Iterator[str]:
+    """Provide a real NATS endpoint, owning only the test container we create."""
     import os
+    import secrets
+    import socket
+    import subprocess
+    import time
 
-    from tests.support.wait import WaitTimeoutError, wait_until
+    from tests.fixtures.services import compose
 
-    servers = os.environ.get("WIND_HUB_TEST_NATS", "nats://127.0.0.1:4222")
-    host_port = servers.removeprefix("nats://").partition("@")[2] or servers.removeprefix("nats://")
-    host, _, port = host_port.partition(":")
-
-    async def _reachable() -> bool:
-        try:
-            _, writer = await asyncio.wait_for(
-                asyncio.open_connection(host or "127.0.0.1", int(port or "4222")),
-                timeout=1.0,
-            )
-        except OSError:
-            return None
-        writer.close()
-        with contextlib.suppress(Exception):
-            await writer.wait_closed()
-        return True
-
+    external = os.environ.get("WIND_HUB_TEST_NATS")
+    if external:
+        yield external
+        return
+    if not compose.docker_available():
+        pytest.skip("BLOCKED: real NATS requires Docker or WIND_HUB_TEST_NATS")
+    container_name = f"wind-hub-test-nats-{secrets.token_hex(6)}"
+    command = [
+        "docker", "run", "--detach", "--rm", "--pull=never",
+        "--publish-all", "--name", container_name, "nats:2.10", "-js",
+    ]
+    launched = subprocess.run(command, capture_output=True, text=True, timeout=30, check=False)
+    if launched.returncode != 0:
+        pytest.skip(f"BLOCKED: cannot provision real NATS: {launched.stderr.strip()}")
+    container_id = launched.stdout.strip()
     try:
-        reachable = await wait_until(_reachable, timeout=10.0, interval=0.5)
-    except WaitTimeoutError:
-        reachable = False
-    if not reachable:
-        pytest.skip(
-            f"SKIPPED: real NATS not reachable at {servers} "
-            "(set WIND_HUB_TEST_NATS or start a nats server)"
+        published = subprocess.run(
+            ["docker", "port", container_id, "4222/tcp"],
+            capture_output=True, text=True, timeout=15, check=True,
         )
-    return servers
+        port = int(published.stdout.strip().splitlines()[0].rsplit(":", 1)[-1])
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline:
+            try:
+                with socket.create_connection(("127.0.0.1", port), timeout=1):
+                    break
+            except OSError:
+                time.sleep(0.2)
+        else:
+            pytest.skip("BLOCKED: managed real NATS did not become reachable")
+        yield f"nats://127.0.0.1:{port}"
+    finally:
+        subprocess.run(
+            ["docker", "rm", "-f", container_id],
+            capture_output=True, text=True, timeout=30, check=False,
+        )
