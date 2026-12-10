@@ -29,6 +29,11 @@ const unit = computed(() =>
     ? data.value?.units.find(({ id }) => id === selected.value?.id)
     : undefined,
 )
+const unitHostReachable = computed(
+  () =>
+    data.value?.hosts.find(({ id }) => id === unit.value?.hostId)?.managementReachability ===
+    'reachable',
+)
 const endpoint = computed(() =>
   selected.value?.kind === 'endpoint'
     ? data.value?.endpoints.find(({ id }) => id === selected.value?.id)
@@ -80,7 +85,7 @@ watch(view, (tab) => {
 
 async function run(action: Lifecycle) {
   const current = unit.value
-  if (!current || busy.value || !canOperateUnit(current, action)) return
+  if (!current || busy.value || !unitHostReachable.value || !canOperateUnit(current, action)) return
   const mark = selectionGeneration
   if (action !== 'start') {
     confirming.value = true
@@ -102,7 +107,12 @@ async function run(action: Lifecycle) {
       confirming.value = false
     }
   }
-  if (mark !== selectionGeneration || !canOperateUnit(unit.value, action)) return
+  if (
+    mark !== selectionGeneration ||
+    !unitHostReachable.value ||
+    !canOperateUnit(unit.value, action)
+  )
+    return
   operation.mutate({ id: current.id, action })
 }
 </script>
@@ -130,6 +140,7 @@ async function run(action: Lifecycle) {
       <OverviewInspector
         :open="!!(host || unit || endpoint)"
         :host="host"
+        :unit-host-reachable="unitHostReachable"
         :unit="unit"
         :endpoint="endpoint"
         :logs="logs.data.value"

@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { Box, Connection } from '@element-plus/icons-vue'
 import OverviewRuntimeTag from './OverviewRuntimeTag.vue'
 import { reachCount, type Endpoint, type Unit } from '../../domain/overview'
 
@@ -19,7 +18,6 @@ defineEmits<{ select: [] }>()
   >
     <span class="overview-node-layout">
       <span class="overview-node-heading">
-        <el-icon v-if="!compact"><Connection v-if="'peers' in entry" /><Box v-else /></el-icon>
         <span
           :class="compact ? 'app-body overview-map-title' : 'app-panel-title'"
           :title="compact ? entry.title : undefined"

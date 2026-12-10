@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ArrowRight, Monitor } from '@element-plus/icons-vue'
-import { type Overview, type Selection } from '../../domain/overview'
+import { reachLabel, type Overview, type Selection } from '../../domain/overview'
 import OverviewNodeCard from './OverviewNodeCard.vue'
 
 defineProps<{ data: Overview; selection: Selection | null }>()
@@ -29,9 +29,25 @@ const metrics = [
               ><el-icon><ArrowRight /></el-icon
             ></span>
           </el-button>
-          <span class="app-caption"
-            >{{ host.address }} · 采样 {{ new Date(host.sampledAt).toLocaleTimeString() }}</span
-          >
+          <div class="overview-host-meta app-actions">
+            <span class="app-caption">{{ host.address }}</span>
+            <el-tag
+              size="small"
+              :type="
+                host.managementReachability === 'reachable'
+                  ? 'success'
+                  : host.managementReachability === 'unreachable'
+                    ? 'danger'
+                    : 'info'
+              "
+              effect="light"
+              :aria-label="`主机通信：${reachLabel[host.managementReachability]}`"
+              >{{ reachLabel[host.managementReachability] }}</el-tag
+            >
+            <span class="app-caption"
+              >采样 {{ new Date(host.sampledAt).toLocaleTimeString() }}</span
+            >
+          </div>
         </div>
       </template>
       <div class="overview-gauges">

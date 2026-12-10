@@ -3,6 +3,7 @@
 .overview-canvas { min-width:0; }
 .overview-hosts { display:grid; gap:var(--app-card-gap); }
 .overview-host-header, .overview-host-name { display:flex; align-items:center; flex-wrap:wrap; gap:var(--app-space-2); }
+.overview-host-meta { flex-wrap:wrap; }
 .overview-gauges { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:var(--app-space-2); margin-bottom:var(--app-space-4); }
 .overview-gauges > div { display:grid; justify-items:center; min-width:0; }
 .overview-gauges .el-progress { max-width:100%; }
@@ -13,7 +14,6 @@
 }
 .overview-node-layout { display:grid; gap:var(--app-space-1); min-width:0; width:100%; }
 .overview-node-heading,.overview-node-status { display:flex; align-items:center; gap:var(--app-space-2); }
-.overview-node-heading .el-icon { color:var(--el-color-primary); }
 .overview-node-heading .app-panel-title { overflow-wrap:anywhere; }
 .overview-node-status .app-caption { margin-left:auto; }
 .overview-node-layout > .app-caption { overflow-wrap:anywhere; }

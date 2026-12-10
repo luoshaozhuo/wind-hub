@@ -5,6 +5,7 @@ export type Network = { name: string; driver: string; address?: string }
 export type Host = {
   id: string
   address: string
+  managementReachability: Reachability
   sampledAt: string
   usage: { cpu: number; memory: number; disk: number }
   firewall: { backend: string; rules: string }

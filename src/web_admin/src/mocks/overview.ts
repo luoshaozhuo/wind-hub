@@ -11,6 +11,8 @@ import {
 
 const base = '*/api/v1/ui-preview/overview'
 const sampledAt = new Date().toISOString()
+const hostSampleTime = (host: number) =>
+  host === 1 ? sampledAt : new Date(Date.parse(sampledAt) - 40_000).toISOString()
 const networks: Network[] = [
   { name: 'windhub', driver: 'bridge', address: '172.28.10.0/24' },
   { name: 'device_field', driver: 'macvlan' },
@@ -45,7 +47,8 @@ const snapshot: Overview = {
   hosts: [1, 2].map((n) => ({
     id: `host-0${n}`,
     address: `192.168.10.2${n - 1}`,
-    sampledAt,
+    managementReachability: n === 1 ? 'reachable' : 'unreachable',
+    sampledAt: hostSampleTime(n),
     usage: n === 1 ? { cpu: 32, memory: 48, disk: 61 } : { cpu: 23, memory: 52, disk: 67 },
     firewall: { backend: 'iptables', rules: '规则已加载' },
     listening: ['22/tcp'],
@@ -75,7 +78,7 @@ const snapshot: Overview = {
     if (!isMiddleware && runtime === 'running') {
       const entries = ['服务初始化', '配置已加载', '运行状态已更新', '已就绪']
       logEntries[id] = Array.from({ length: 14 }, (_, n) => ({
-        time: new Date(Date.parse(sampledAt) - n * 8000).toISOString(),
+        time: new Date(Date.parse(hostSampleTime(host)) - n * 8000).toISOString(),
         level: 'INFO',
         message: n > 9 ? '服务启动中' : entries[n % entries.length]!,
       }))
@@ -98,7 +101,9 @@ const snapshot: Overview = {
               { label: '接口版本', value: '1' },
             ],
       health:
-        isMiddleware || runtime === 'not-installed' ? null : { summary: '就绪', sampledAt, checks },
+        isMiddleware || runtime === 'not-installed'
+          ? null
+          : { summary: '就绪', sampledAt: hostSampleTime(host), checks },
     }
   }),
   endpoints: [
@@ -153,6 +158,11 @@ export const overviewHandlers = [
     const unit = snapshot.units.find((item) => item.id === id)
     if (!unit || !canOperateUnit(unit, action))
       return HttpResponse.json({ error: { message: '当前状态不允许此操作。' } }, { status: 409 })
+    if (snapshot.hosts.find(({ id }) => id === unit.hostId)?.managementReachability !== 'reachable')
+      return HttpResponse.json(
+        { error: { message: '未确认宿主机可达，暂不可操作。' } },
+        { status: 409 },
+      )
     unit.runtime = action === 'delete' ? 'not-installed' : action === 'stop' ? 'stopped' : 'running'
     if (action === 'delete') unit.info = []
     if (action === 'install') {

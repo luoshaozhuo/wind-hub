@@ -16,6 +16,7 @@ const props = defineProps<{
   open: boolean
   host?: Host
   unit?: Unit
+  unitHostReachable: boolean
   endpoint?: Endpoint
   logs?: Log[]
   logPending: boolean
@@ -177,15 +178,17 @@ const verbs = [
             :key="id"
             :type="id === 'stop' || id === 'delete' ? 'danger' : 'primary'"
             plain
-            :disabled="pending || !canOperateUnit(unit, id)"
+            :disabled="pending || !unitHostReachable || !canOperateUnit(unit, id)"
             @click="emit('operate', id)"
             >{{ label }}</el-button
           >
         </div>
         <span class="app-caption">{{
-          unit.deleteSupported
-            ? 'Mock：停止后可删除实例，不清理数据。'
-            : '当前后端不支持单模块删除。'
+          !unitHostReachable
+            ? '未确认宿主机可达，暂不可操作。'
+            : unit.deleteSupported
+              ? 'Mock：停止后可删除实例，不清理数据。'
+              : '当前后端不支持单模块删除。'
         }}</span>
       </div>
     </template>

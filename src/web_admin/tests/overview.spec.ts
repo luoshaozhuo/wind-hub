@@ -23,6 +23,16 @@ describe('overview Mock API', () => {
     const snapshot: Overview = await (await get()).json()
     const host = snapshot.hosts[0]!
     const sink = snapshot.units.find(({ id }) => id === 'sink')!
+    expect(host.managementReachability).toBe('reachable')
+    const unreachable = snapshot.hosts.find(({ id }) => id === 'host-02')!
+    expect(unreachable.managementReachability).toBe('unreachable')
+    expect(new Date(unreachable.sampledAt).getTime()).toBeLessThan(
+      new Date(host.sampledAt).getTime(),
+    )
+    expect(snapshot.units.find(({ id }) => id === 'storage')?.runtime).toBe('running')
+    const unavailable = await operate('storage', 'stop')
+    expect(unavailable.status).toBe(409)
+    expect((await unavailable.json()).error.message).toContain('宿主机')
     expect(host.firewall.backend).toBe('iptables')
     expect(host.listening).toEqual(['22/tcp'])
     expect(host.published).toEqual([])
