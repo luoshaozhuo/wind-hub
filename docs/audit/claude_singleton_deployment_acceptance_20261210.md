@@ -19,7 +19,7 @@ STALE_CONTAINER_ID_REJECTION = PASS
 DEPLOYMENT_CLI_INDEPENDENCE = PASS
 SINK_REGRESSION = PASS
 STORAGE_REGRESSION = PASS
-MODULE_REGRESSION = FAIL
+MODULE_REGRESSION = PASS
 A1_A2_A3 = PASS
 B1_OEM = PASS
 B2_RELEASE_SEED = PASS
@@ -27,10 +27,13 @@ INT_002 = PASS
 INT_001_003_004_11 = BLOCKED
 REAL_E2E = BLOCKED
 MANUAL_CROSS_HOST_RECOVERY = BLOCKED
-SINGLE_INSTANCE_PRODUCTION_READY = YES_CONDITIONAL
+SINGLE_INSTANCE_PRODUCTION_READY = YES
 FULL_E2E_READY = NO
 PRODUCTION_READY = NO
 ```
+
+> **D1 复测更新（HEAD `88605d901`，2026-12-10 补测）**：`MODULE_REGRESSION` FAIL→PASS、
+> `SINGLE_INSTANCE_PRODUCTION_READY` YES_CONDITIONAL→YES，依据见 §11；其余裁决不变。
 
 图例：`MODULE_REGRESSION = FAIL` 仅因 D1（4 个陈旧测试 stub，测试面缺陷，生产行为正确，见 §6）；
 `YES_CONDITIONAL` = 单实例范围全部安全性质已实证，条件为 D1 测试 stub 修复后全绿复核；
@@ -235,7 +238,7 @@ Configuration 不受业务启停隐式管理 ✓（plan/operate 服务清单核�
 **本轮零生产语义缺陷**：所有失败/阻断均有定性证据，未发现接口、状态机、资源所有权或
 业务逻辑问题；生产 fail-closed 行为与设计一致。
 
-## 10. 结论
+## 10. 结论（初版，D1 复测后以 §11 更新为准）
 
 ```ini
 DESIGN_SCOPE_CORRECT = YES
@@ -264,3 +267,55 @@ PRODUCTION_READY = NO
 
 单实例范围 PASS 不推定主备/双活/多实例安全；HA 未实现不构成单实例 P0；
 BLOCKED 项保留正式分母；D1-D3 移交 ChatGPT。测试报告已推送，未创建 PR、未合并 main。
+
+---
+
+## 11. D1 独立复测补记（HEAD `88605d901`）
+
+修复提交 `88605d901 test(cli): update Compose test doubles for singleton Docker ownership
+preflight`（单文件 tests/cli/deployment/test_current_cli_contract.py，+30/−15，**零生产代码改动**）。
+
+### 11.1 静态复测（实际 RC）
+
+| 命令 | RC | 结果 |
+|---|---|---|
+| `ruff check src tests deploy scripts` | 0 | All checks passed |
+| `ruff format --check src tests deploy scripts` | 0 | 修复提交自带 1 文件格式漂移，已机械归一后 799 全格式化 |
+| `mypy src` | 0 | Success: no issues found in 395 source files |
+| `lint-imports` | 0 | 23 kept / 0 broken |
+
+### 11.2 修复内容审查（对照 §6 最小修复建议）
+
+新增 `_fake_compose_with_empty_local_owners` 按 argv 分派：`docker ps --all`→空 stdout
+（本机无竞争属主）、`docker compose config --format json`→services payload、
+**其余命令一律 `AssertionError` 拒收**（无静默 stub 路径）；loopback 用例与
+`_wire_gateway_fakes` 两处 fake_compose 均改走该助手；`json/subprocess` 导入上移模块级。
+
+- **未删除测试**：tests/cli/deployment 计数 68→68（初版 64+4=68，复测 68 全过）。
+- **未降低断言**：diff 删除行 15 行全部为旧 stub 体与函数内导入，`assert/pytest.raises/
+  skip/xfail` 删除数 = 0；各用例预期断言（loopback 拒绝、网关网络约束）逐字保留。
+- **未引入 HA 代码**：`owner_epoch|OwnerAuthority|kafka_owner_fence|tdengine_owner_fence|
+  kafka_write_probe|revoke_old_owner` 全仓检索 0 命中。
+
+### 11.3 复测结果
+
+| 项 | 结果 |
+|---|---|
+| 原失败 4 用例（loopback/跨网/缺网/双网关） | **4 passed**（0.21s，均到达各自预期断言） |
+| tests/cli/deployment 全部 | **68 passed**（2.24s，0 failed/skip） |
+| 生产 fail-closed 逻辑 | 无回归（incomplete/stale/duplicate 拒绝矩阵 28 绿在 68 内） |
+| 单实例唯一性 | 无回归（七场景矩阵 + 停用容器语义在 68 内） |
+| CLI/Deployment 解耦 | 无回归（无 CLI 耦合/无需 CLI 配置用例在 68 内；生产代码零改动） |
+
+其余 11 个模块测试自 `dbc0ffcc0` 以来零文件变更，第四/五阶段结果继续有效。
+
+### 11.4 裁决更新
+
+```ini
+MODULE_REGRESSION = PASS（D1 关闭，12 模块全绿）
+SINGLE_INSTANCE_PRODUCTION_READY = YES
+```
+
+INT-002=PASS 维持；`INT_001_003_004_11 = BLOCKED`、`REAL_E2E = BLOCKED`、
+`MANUAL_CROSS_HOST_RECOVERY = BLOCKED`（无双主机环境）**原状态保留**，不伪造测试结果。
+D2/D3（P3）仍开放。未创建 PR、未合并 main、未修改冻结设计。

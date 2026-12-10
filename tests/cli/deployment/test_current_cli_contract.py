@@ -26,9 +26,7 @@ def _fake_compose_with_empty_local_owners(
     """Model Compose configuration and an empty local Docker owner inventory."""
     if command[:2] == ["docker", "ps"] and "--all" in command:
         return subprocess.CompletedProcess(command, 0, stdout="")
-    if command[:2] == ["docker", "compose"] and command[-3:] == [
-        "config", "--format", "json"
-    ]:
+    if command[:2] == ["docker", "compose"] and command[-3:] == ["config", "--format", "json"]:
         return subprocess.CompletedProcess(
             command,
             0,
@@ -453,9 +451,7 @@ def _wire_gateway_fakes(
     from contracts import configuration_pb2 as config_pb
 
     def fake_compose(command: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
-        return _fake_compose_with_empty_local_owners(
-            command, services_payload=services_payload
-        )
+        return _fake_compose_with_empty_local_owners(command, services_payload=services_payload)
 
     class Channel:
         def __enter__(self) -> Channel:
