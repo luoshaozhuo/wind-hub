@@ -40,7 +40,7 @@ def test_signer_uses_real_inspected_container_image_and_configuration_hash(
 
     def inspect(container: str, project: str) -> dict[str, Any]:
         inspected.append((container, project))
-        return {"State": {"Running": True}, "Image": "sha256:" + "a" * 64}
+        return {"State": {"Running": True}, "Image": "sha256:" + "a" * 64, "Config": {"Labels": {"org.opencontainers.image.revision": "b" * 40}}}
 
     monkeypatch.setattr(attest_manifest, "docker_inspect", inspect)
     monkeypatch.setattr(attest_manifest, "_git_sha", lambda: "b" * 40)
@@ -70,6 +70,7 @@ def test_signer_rejects_nonisolated_or_unprovisioned_inputs(
         lambda _container, _project: {
             "State": {"Running": True},
             "Image": "sha256:" + "a" * 64,
+            "Config": {"Labels": {"org.opencontainers.image.revision": "b" * 40}},
         },
     )
     monkeypatch.setattr(attest_manifest, "_git_sha", lambda: "b" * 40)
