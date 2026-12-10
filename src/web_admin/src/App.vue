@@ -17,6 +17,7 @@ import StorageWorkbenchPage from './pages/StorageWorkbenchPage.vue'
 import EnergyWorkbenchPage from './pages/EnergyWorkbenchPage.vue'
 import DataExplorePage from './pages/DataExplorePage.vue'
 import WorkspacePlaceholderPage from './pages/WorkspacePlaceholderPage.vue'
+import WorkspaceDock from './components/workbench/WorkspaceDock.vue'
 import WorkspaceMenu from './components/workbench/WorkspaceMenu.vue'
 import { WORKBENCH_MOCK } from './api/workbench'
 import { useConfigStore } from './stores/config'
@@ -98,40 +99,33 @@ const energySection = computed(() =>
 <template>
   <el-container direction="vertical" class="app-shell">
     <div class="workbench-top">
-      <el-header class="app-header">
+      <el-header class="app-header workbench-header">
         <div class="header-title">
-          <b>wind-hub · 集成化 UI</b>
-          <span v-if="isDesktop">{{ configStore.systemInfo.siteName }}</span>
+          <b>wind-hub</b>
+          <span v-if="isDesktop">集成化 UI</span>
         </div>
-        <div class="header-spacer" />
-        <el-tag v-if="WORKBENCH_MOCK" type="warning" effect="plain">MOCK</el-tag>
-        <el-tag v-else type="success">{{ configStore.systemInfo.runtimeStatus }}</el-tag>
-        <el-tag
-          v-if="!isMobile || apiError"
-          :type="apiError ? 'danger' : connecting ? 'warning' : 'success'"
-          >{{
-            apiError
-              ? 'API OFFLINE'
-              : connecting
-                ? 'CONNECTING'
-                : WORKBENCH_MOCK
-                  ? 'PREVIEW'
-                  : 'LIVE'
-          }}</el-tag
-        >
+        <WorkspaceDock v-if="!isMobile" :active="workspace.id" @select="selectWorkspace" />
+        <div class="workbench-header-status">
+          <el-tag v-if="WORKBENCH_MOCK" type="warning" effect="plain">MOCK</el-tag>
+          <el-tag v-else type="success">{{ configStore.systemInfo.runtimeStatus }}</el-tag>
+          <el-tag
+            v-if="isDesktop || apiError || (!isMobile && connecting)"
+            :type="apiError ? 'danger' : connecting ? 'warning' : 'success'"
+          >
+            {{
+              apiError
+                ? 'API OFFLINE'
+                : connecting
+                  ? 'CONNECTING'
+                  : WORKBENCH_MOCK
+                    ? 'PREVIEW'
+                    : 'LIVE'
+            }}
+          </el-tag>
+        </div>
       </el-header>
 
-      <nav v-if="!isMobile" class="workspace-tabs" aria-label="工作主题">
-        <el-tabs :model-value="workspace.id" @tab-change="selectWorkspace">
-          <el-tab-pane
-            v-for="item in workspaces"
-            :key="item.id"
-            :name="item.id"
-            :label="item.label"
-          />
-        </el-tabs>
-      </nav>
-      <div v-else class="workspace-mobile-picker">
+      <div v-if="isMobile" class="workspace-mobile-picker">
         <el-select :model-value="workspace.id" aria-label="工作主题" @change="selectWorkspace">
           <el-option
             v-for="item in workspaces"

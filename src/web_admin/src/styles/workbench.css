@@ -1,9 +1,17 @@
 .workbench-top{position:sticky;top:0;z-index:20;background:var(--app-bg-surface)}
-.workbench-top .app-header{position:static}
-.workspace-tabs{padding-inline:var(--app-space-6);border-bottom:1px solid var(--app-border)}
-.workspace-tabs .el-tabs__header{margin:0}
-.workspace-tabs .el-tabs__nav-wrap::after{display:none}
-.workspace-tabs .el-tabs__item{font-weight:600}
+.workbench-top .workbench-header {
+  position: static;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+}
+.workbench-header-status {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--app-space-2);
+  min-width: 0;
+}
 .workspace-mobile-picker{display:flex;align-items:center;gap:var(--app-space-3);padding:var(--app-space-2) var(--app-space-3);border-bottom:1px solid var(--app-border)}
 .workspace-mobile-picker .el-select{min-width:0;flex:1}
 .workbench-stack{display:grid;gap:var(--app-section-gap);min-width:0}
@@ -24,4 +32,10 @@
 .workbench-step-buttons{display:grid;gap:var(--app-space-2);grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--app-control-width-short)),1fr))}
 .workbench-step-buttons .el-button{width:100%;margin-left:0}
 @media(max-width:1199px){.workbench-layout{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:767px){.workbench-top .app-header{min-height:0}.workbench-top .header-title{max-width:100%}}
+@media (max-width: 767px) {
+  .workbench-top .workbench-header {
+    grid-template-columns: minmax(0, 1fr) auto;
+    min-height: 0;
+  }
+  .workbench-top .header-title {max-width:100%}
+}

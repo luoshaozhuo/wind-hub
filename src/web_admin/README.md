@@ -32,7 +32,7 @@ npm run format:check
 
 ## 集成化 UI 工作台
 
-桌面顶部切换 Admin、任务管理、能量管理、数据分析、仿真与建模；侧栏只展示当前工作区的页面。窄屏通过主题选择器和菜单抽屉访问相同页面。各页面可通过 hash 链接直达。
+桌面通过居中的顶栏 Dock 切换 Admin、任务管理、能量管理、数据分析、仿真与建模；侧栏只展示当前工作区的页面。较窄桌面保留所有图标，只展开当前工作区的名称；手机宽度通过工作区选择器和菜单抽屉访问相同页面。各页面可通过 hash 链接直达。
 
 - 工作区与页面注册在 `src/domain/workspaces.ts`；页头、面板、状态、主题菜单和图表容器复用 `src/components/workbench/`。
 - 本版业务基线是 `origin/feat/frozen-design-implementation-20261207` 的 `0ca60ed`：Deployment v1.0，Configuration v2.20，Collector v2.27，Sink v2.29，Storage v2.18，EnergyManager v2.23，以及相应代码与 RPC。
