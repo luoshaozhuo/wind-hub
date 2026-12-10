@@ -176,7 +176,10 @@ def collector_plan(response: pb.ServiceRuntimeConfigResponse) -> AcquisitionPlan
                     data_types={
                         point.point_name: DataType(point.dtype).value
                         for point in point_table.points
-                        if (task.point_group in ("all", "") or task.point_group in point.point_groups)
+                        if (
+                            task.point_group in ("all", "")
+                            or task.point_group in point.point_groups
+                        )
                         and (point_table.protocol != "iec104" or _iec104_monitoring(point))
                     },
                 )
