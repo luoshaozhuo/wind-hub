@@ -205,11 +205,11 @@ class EnergyCycleRunner:
                 item = packet.calculation.inputs.add(name=role)
                 fill_sample(item.sample, sample, unit=input_unit, now=now_utc)
             for role in ("p_meas", "q_0"):
-                sample = out.raw_inputs.get(role)
-                if sample is not None and sample.valid_at(now_utc):
+                raw_sample = out.raw_inputs.get(role)
+                if raw_sample is not None and raw_sample.valid_at(now_utc):
                     item = packet.calculation.inputs.add(name=role)
                     fill_sample(
-                        item.sample, sample,
+                        item.sample, raw_sample,
                         unit=self._farm_units.get(role, ""),
                         now=now_utc,
                     )
@@ -256,14 +256,14 @@ class EnergyCycleRunner:
                     )
                 )
             for device in candidate.plan.devices:
-                item = observation.allocation.allocations.add(
+                allocation_item = observation.allocation.allocations.add(
                     device_id=device.device_id, reason=device.reason
                 )
                 if device.setpoint is not None:
                     if channel == "p":
-                        item.p_set_kw = device.setpoint
+                        allocation_item.p_set_kw = device.setpoint
                     else:
-                        item.q_set_kvar = device.setpoint
+                        allocation_item.q_set_kvar = device.setpoint
             await self._watch.publish(
                 "energy_manager.device_control", observation,
                 candidate.config_hash,

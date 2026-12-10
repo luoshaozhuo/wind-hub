@@ -89,15 +89,15 @@ def _capability(binding: config_pb.EnergyDeviceBinding) -> None:
     if c.filter_p_s < 0 or c.filter_q_s < 0:
         raise ValueError("negative device filter time")
     for name in ("s_max_kva", "p_rated_kw", "q_rated_kvar"):
-        if c.HasField(name):
+        if cast(Message, c).HasField(name):
             _finite(getattr(c, name), name, positive=True)
     for name in ("p_reserve_kw", "q_reserve_kvar", "ramp_p_kw_s", "ramp_q_kvar_s"):
-        if c.HasField(name):
+        if cast(Message, c).HasField(name):
             _finite(getattr(c, name), name)
             if getattr(c, name) < 0:
                 raise ValueError(f"negative {name}")
     for name in ("p_fixed_kw", "q_fixed_kvar"):
-        if c.HasField(name):
+        if cast(Message, c).HasField(name):
             _finite(getattr(c, name), name)
     if c.kind == config_pb.ENERGY_CAPABILITY_APPARENT_CIRCLE:
         if (
@@ -156,9 +156,9 @@ def _command_options(binding: config_pb.EnergyDeviceBinding) -> None:
         if policy not in {"participate", "free", "fixed", "read_only"}:
             raise ValueError("unknown EnergyManager dispatch policy")
         writable = policy != "read_only"
-        if not writable and binding.HasField(name):
+        if not writable and cast(Message, binding).HasField(name):
             raise ValueError("read-only channel must not have write command options")
-        if writable and not binding.HasField(name):
+        if writable and not cast(Message, binding).HasField(name):
             raise ValueError("writable channel lacks command semantics")
         if not writable:
             continue

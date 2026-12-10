@@ -7,7 +7,9 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Mapping
+from typing import Mapping, cast
+
+from google.protobuf.message import Message
 
 from contracts import energy_manager_config_pb2 as cfg
 from contracts import energy_manager_pb2 as em
@@ -192,7 +194,7 @@ def compile_devices(dto: cfg.EnergyManagerRuntimeConfig) -> CompiledDevices:
             ("q", em.CONTROL_CHANNEL_Q, definition.dispatch_q, item.command_q, "kvar"),
         ):
             if policy is DispatchPolicy.READ_ONLY:
-                if item.HasField(f"command_{channel}"):
+                if cast(Message, item).HasField(f"command_{channel}"):
                     raise DeviceConfigError("read-only channel must not have a write command")
                 continue
             if options.semantic not in (

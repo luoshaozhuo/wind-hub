@@ -350,6 +350,7 @@ def prepare_runtime(source: CurrentRuntimeConfig) -> PreparedRuntime:
             raise RuntimeConfigError("allocation requires positive numerical tolerance")
         if policy.baseline_source != "measured":
             raise RuntimeConfigError("unverified allocation baseline source")
+        strategy: AllocationStrategy | Objective | None
         if policy.strategy == cfg.ENERGY_ALLOCATION_EQUAL:
             matching = {
                 "equal_power": AllocationStrategy.EQUAL_POWER,
@@ -407,7 +408,7 @@ def prepare_runtime(source: CurrentRuntimeConfig) -> PreparedRuntime:
         mixed_weights: dict[WeightBasis, float] | None = None
         if basis is WeightBasis.MIXED:
             mixed_weights = {}
-            mapping = {
+            mapping: dict[int, WeightBasis] = {
                 cfg.ENERGY_WEIGHT_EQUAL: WeightBasis.EQUAL,
                 cfg.ENERGY_WEIGHT_RATED: WeightBasis.RATED,
                 cfg.ENERGY_WEIGHT_AVAILABLE: WeightBasis.AVAILABLE,
