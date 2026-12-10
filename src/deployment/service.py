@@ -366,12 +366,17 @@ def up(
     _guarded_business_up(command, selected, settings)
 
 
-def operate_service(action: str, service: str, settings: DeploymentSettings) -> None:
-    """Operate an authorized single business service only."""
+def validate_service_selection(action: str, service: str) -> None:
+    """Reject unsafe service operations before any caller configuration is loaded."""
     if action not in {"up", "stop", "start", "ps", "logs"}:
         raise DeploymentError("only up/stop/start/ps/logs are allowed")
     if service not in _BUSINESS:
         raise DeploymentError("Configuration and infrastructure are not managed")
+
+
+def operate_service(action: str, service: str, settings: DeploymentSettings) -> None:
+    """Operate an authorized single business service only."""
+    validate_service_selection(action, service)
     command, available = _business_compose_command(settings)
     if service not in available:
         raise DeploymentError("business service is not present in Compose")

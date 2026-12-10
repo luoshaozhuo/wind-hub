@@ -129,9 +129,11 @@ def compose(
     config: Path | None = typer.Option(None, "--config"),
 ) -> None:
     """Operate one authorized service through the Deployment application."""
-    _deployment_call(
-        lambda: deployment_service.operate_service(action, service, _deployment_settings(config))
-    )
+    def execute() -> None:
+        deployment_service.validate_service_selection(action, service)
+        deployment_service.operate_service(action, service, _deployment_settings(config))
+
+    _deployment_call(execute)
 
 
 @deployment.command("validate")
