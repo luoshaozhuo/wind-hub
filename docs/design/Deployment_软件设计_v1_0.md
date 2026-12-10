@@ -1052,6 +1052,10 @@ sudo docker compose --env-file .env -p windhub-cli -f compose.yaml run --rm --no
 在独立 Configuration 已就绪、有效 Service 配置已提交、Redis 和 Commander/Gateway 依赖可用后，使用与其余业务一致的 Compose/CLI 命令启动 `energy-manager`。启动不改变 Configuration 的独立生命周期，也不自动启用遥控。通过 Common `GetServiceStatus`、`GetConfig`、`GetCapabilities` 核验实际配置、依赖和接口；再经授权显式控制使能及目标设置，订阅逐设备控制数据，并核对 Commander request_id、G2 模型响应和测量反馈。无法满足前置条件须如实记录 BLOCKED/NOT_READY，不以模拟命令补齐链路。
 
 
+## 8.5 发行与运行目录合同
+
+上节给出的发行目录与安装后的目录是部署操作的必备输出，不可用容器启动状态替代镜像、文件及数据卷一致性验收。
+
 ### 8.5.1 deploy/：唯一发布源
 
 ```text
@@ -1111,10 +1115,6 @@ Configuration、Collector、Sink、Storage、Commander 和 Data Generator 的业
 
 
 
-
-## 8.5 发行与运行目录合同
-
-上节给出的发行目录与安装后的目录是部署操作的必备输出，不可用容器启动状态替代镜像、文件及数据卷一致性验收。
 
 # 9. 配置设计
 
