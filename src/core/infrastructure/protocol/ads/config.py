@@ -18,6 +18,7 @@ _ALLOWED_OPTIONS = frozenset(
         "max_block_bytes",
         "max_delay",
         "notification_interval",
+        "notification_interval_ms",
         "notification_trigger",
         "notification_queue_capacity",
         "route_auto_add",
@@ -100,9 +101,17 @@ def parse_ads_config(
     if max_delay < 0:
         raise ConfigError(f"connection '{endpoint}': max_delay must be >= 0")
 
-    notification_interval = _float_option(
-        options.get("notification_interval"), "notification_interval", default=0.1
-    )
+    if "notification_interval_ms" in options:
+        if "notification_interval" in options:
+            raise ConfigError("ADS notification_interval has conflicting units")
+        value_ms = options["notification_interval_ms"]
+        if type(value_ms) is not int or value_ms <= 0:
+            raise ConfigError("ADS notification_interval_ms must be a positive integer")
+        notification_interval = value_ms / 1000.0
+    else:
+        notification_interval = _float_option(
+            options.get("notification_interval"), "notification_interval", default=0.1
+        )
     if not math.isfinite(notification_interval) or notification_interval <= 0:
         raise ConfigError("ADS notification_interval must be a positive finite number")
     trigger = _string_option(
