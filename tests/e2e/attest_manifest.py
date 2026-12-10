@@ -125,6 +125,14 @@ def attest(draft: dict[str, Any]) -> dict[str, Any]:
     services = draft.get("services")
     if not isinstance(services, dict) or not _REQUIRED_BUSINESS <= set(services):
         raise ValueError("D12 manifest lacks required actual business services")
+    for key, required in (
+        ("scenarios", {f"E2E-{i:02d}" for i in range(1, 7)}),
+        ("control_cases", {f"CTRL-{i:02d}" for i in range(1, 7)}),
+        ("control_safety", {f"CTRL-{i:02d}" for i in range(7, 11)}),
+    ):
+        section = draft.get(key)
+        if not isinstance(section, dict) or not required <= set(section):
+            raise ValueError(f"D12 manifest lacks required {key} scenarios")
     sha = _git_sha()
     first_party_image: str | None = None
     roles = {role: draft.get(role) for role in _FIRST_PARTY}
