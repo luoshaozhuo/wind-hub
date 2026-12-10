@@ -29,3 +29,23 @@ wind-hub 仓库根目录执行以下测试专用命令。
 5. 只有 NATS→Kafka→Storage→TDengine 的真实样本读回才算历史归档，
    不得直接写 Kafka、TDengine、Redis 或强行填入 DCEMS 假数据。
 
+
+INT 分段独立供给（不得直接使用生产部署项目）
+----------------------------------------------
+1. 所有代码先提交，工作树必须干净，执行：
+   python -m tests.cross_module.build_candidate
+   生成的自有镜像带 org.opencontainers.image.revision 标签。
+2. 在独立 Docker/工业网络上准备 Configuration、DG、G2、Collector、NATS、
+   Sink 及按所测段要求的 Redis、Kafka、Storage、TDengine、G1、Commander。
+   Vendor DCEMS 的镜像与许可必须由独立授权现场提供；不可伪造。
+3. 基于 tests/cross_module/manifest.example.json 填入真实运行服务、
+   每个 run 独立的 Compose 项目、PLC 三协议 Task、观察端点与环境变量名。
+   未部署的可选角色从草稿中删除；运行测试必须保留本段所需全部真实角色。
+4. 实际运行服务均已就绪后，仅签发一次不覆盖的证据 Manifest：
+   python -m tests.cross_module.attest_manifest --draft /tmp/int-draft.json \\
+     --output /tmp/int-signed.json
+   签发时只读 Docker inspect 与 Configuration GetDatabaseInfo；
+   不执行启动、业务写入或直接写入被测数据出口。
+5. 指定 WIND_HUB_INT_MANIFEST=/tmp/int-signed.json，以及独立凭据环境变量
+   与 WIND_HUB_INT_EVIDENCE_DIR=/tmp/windhub-int-evidence-<run-id> 后执行 pytest。
+   任何欠缺必需对端、源 SHA、镜像来源、配置 Hash 或 Vendor 授权均 BLOCKED。
