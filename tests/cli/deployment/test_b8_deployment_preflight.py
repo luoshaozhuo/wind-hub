@@ -288,7 +288,7 @@ def test_up_and_start_both_pass_through_preflight(
             "windhub-business",
         ],
         ["collector-realtime"],
-        bootstrap,
+        _deployment_settings(bootstrap),
         action=action,
     )
     assert recorded[0] == "--quiet", f"compose config 校验先于预检: {recorded}"
