@@ -124,6 +124,11 @@ def int_manifest() -> dict[str, Any]:
         assert isinstance(image_id, str) and re.fullmatch(r"sha256:[0-9a-f]{64}", image_id)
         state = docker_inspect(entry["container"], owner)
         assert state["Image"] == image_id and state["State"]["Running"], role
+        if role not in {"nats", "kafka", "redis", "tdengine", "dcems"}:
+            labels = (state.get("Config") or {}).get("Labels") or {}
+            assert labels.get("org.opencontainers.image.revision") == sha, (
+                f"BLOCKED: {role} image was not built from the pinned source SHA"
+            )
     return manifest
 
 
