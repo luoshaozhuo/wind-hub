@@ -46,6 +46,8 @@ def main() -> int:
         raise SystemExit(
             "business role accepts only SERVICE_ID and CONFIGURATION_ENDPOINT environment"
         )
+    # Business process entrypoints must not receive the image dispatch argv.
+    sys.argv = [f"windhub-{role}"]
     if role == "collector":
         from collector.main import main as run_collector
 

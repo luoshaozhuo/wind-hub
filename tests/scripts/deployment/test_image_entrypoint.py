@@ -45,3 +45,38 @@ def test_image_entrypoint_rejects_service_yaml_for_business_roles() -> None:
     result = _run("serve", "collector", "--config", "obsolete.yaml")
     assert result.returncode != 0
     assert "only SERVICE_ID and CONFIGURATION_ENDPOINT" in result.stderr
+
+
+@pytest.mark.parametrize(
+    ("role", "module_name"),
+    [
+        ("collector", "collector.main"),
+        ("sink", "sink_service.main"),
+        ("storage", "storage_service.main"),
+        ("commander", "commander.main"),
+        ("gateway", "industrial_gateway.main"),
+        ("data-generator", "data_generator.main"),
+        ("energy-manager", "energy_manager.main"),
+    ],
+)
+def test_business_entrypoint_removes_dispatch_arguments(
+    monkeypatch: pytest.MonkeyPatch,
+    role: str,
+    module_name: str,
+) -> None:
+    import types
+
+    import windhub_entrypoint
+
+    called: list[list[str]] = []
+    module = types.ModuleType(module_name)
+
+    def run() -> int:
+        called.append(list(sys.argv))
+        return 0
+
+    module.main = run  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, module_name, module)
+    monkeypatch.setattr(sys, "argv", ["windhub", "serve", role])
+    assert windhub_entrypoint.main() == 0
+    assert called == [[f"windhub-{role}"]]
