@@ -14,6 +14,7 @@ packages = [
     { include = "sink_service", from = "src" },
     { include = "commander", from = "src" },
     { include = "cli", from = "src" },
+    { include = "deployment", from = "src" },
     { include = "industrial_gateway", from = "src" },
     { include = "data_generator", from = "src" },
     { include = "energy_manager", from = "src" },
@@ -265,6 +266,7 @@ root_packages = [
     "collector",
     "commander",
     "cli",
+    "deployment",
     "industrial_gateway",
     "data_generator",
     "contracts",
@@ -520,4 +522,14 @@ forbidden_modules = [
     "contracts.energy_manager_config_pb2",
     "contracts.commander_pb2",
     "contracts.configuration_pb2",
+]
+
+[[tool.importlinter.contracts]]
+name = "deployment 不能依赖 CLI 或其他业务服务实现"
+type = "forbidden"
+source_modules = ["deployment"]
+forbidden_modules = [
+    "cli", "collector", "commander", "industrial_gateway",
+    "sink_service", "storage_service", "configuration_service",
+    "data_generator", "energy_manager",
 ]
