@@ -84,7 +84,9 @@ def _contract(data_path: Path) -> tuple[tuple[str, str, str, int, int, int], ...
     return tuple(points)
 
 
-def _same_row(db: sqlite3.Connection, query: str, args: tuple[Any, ...], expected: tuple[Any, ...]) -> None:
+def _same_row(
+    db: sqlite3.Connection, query: str, args: tuple[Any, ...], expected: tuple[Any, ...]
+) -> None:
     actual = db.execute(query, args).fetchone()
     if actual != expected:
         raise ValueError(f"DCEMS Modbus contract drift: {args!r}: {actual!r} != {expected!r}")
@@ -161,7 +163,9 @@ def _verify(db: sqlite3.Connection, specs: tuple[tuple[str, str, str, int, int, 
         )
 
 
-def _insert(db: sqlite3.Connection, table: str, columns: tuple[str, ...], values: tuple[Any, ...]) -> int:
+def _insert(
+    db: sqlite3.Connection, table: str, columns: tuple[str, ...], values: tuple[Any, ...]
+) -> int:
     keys = {
         "meta_protocol_datatype": ("protocol", "raw_dtype"),
         "pt_set": ("id",),
@@ -240,7 +244,9 @@ def _wire_g1(db: sqlite3.Connection) -> int:
     return changed
 
 
-def _populate(db: sqlite3.Connection, specs: tuple[tuple[str, str, str, int, int, int], ...]) -> int:
+def _populate(
+    db: sqlite3.Connection, specs: tuple[tuple[str, str, str, int, int, int], ...]
+) -> int:
     changes = _insert(
         db, "pt_set", ("id", "name", "description"),
         (_SET_ID, _SET_ID, "DCEMS fixed Gateway G1 Modbus contract"),
