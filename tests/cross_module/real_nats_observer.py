@@ -1,7 +1,7 @@
 """Read-only JetStream observation of real Collector samples.
 
-Uses get_last_msg: never creates a consumer, acknowledges source messages, or
-injects any fabricated payload into the production NATS stream.
+Uses get_last_msg or sequence-fenced get_msg: never creates a consumer,
+acknowledges source messages, or injects payloads into production NATS.
 """
 
 from __future__ import annotations
