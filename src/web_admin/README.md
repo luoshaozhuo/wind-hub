@@ -40,3 +40,7 @@ npm run format:check
 - 数据链路遵循 Collector → NATS → Sink → Kafka → Storage → TDengine。Storage 查询保留设备、点、数据等级、时间和质量的语义；Mock 下载的是可见样本 CSV，不是服务端完整导出任务。
 - 能量界面以风场级使能、AGC 目标由用户确认提交、设备级观测和目标/实测对比为第一阶段。曲线为合成预览，不执行模块控制算法，不发送命令。
 - 新能力由 `src/api/workbench.ts` 统一封装，暂以 MSW 接通。正式构建不会向预览端点发请求；未接入真实 Web API 的页面明确提示，而不是回退到 Mock。历史页面继续使用既有 HTTP 契约。
+
+### 前端样式规范
+
+原有[前端编码规则](https://github.com/luoshaozhuo/wind-hub/blob/a3bf09c09f9e4e1f7e820aae190110e1e6a333bc/ai_shared/rules/frontend.md)见 Git 历史。当前实现从 `src/styles/typography.css`、`src/styles/tokens/` 和 `src/styles/element/` 复用语义类、主题变量和 Element Plus 组件，不再为单页定义字号或组件变体。

@@ -1,0 +1,39 @@
+<script setup lang="ts">
+import { Box, Connection } from '@element-plus/icons-vue'
+import OverviewRuntimeTag from './OverviewRuntimeTag.vue'
+import { reachCount, type Endpoint, type Unit } from '../../domain/overview'
+
+defineProps<{ entry: Unit | Endpoint; selected: boolean; compact?: boolean }>()
+defineEmits<{ select: [] }>()
+</script>
+
+<template>
+  <el-button
+    class="overview-node"
+    :class="{ 'overview-node-endpoint': 'peers' in entry }"
+    :type="selected ? 'primary' : 'default'"
+    :aria-label="`${'peers' in entry ? '查看端点' : '查看模块'} ${entry.title}`"
+    :aria-pressed="selected"
+    plain
+    @click="$emit('select')"
+  >
+    <span class="overview-node-layout">
+      <span class="overview-node-heading">
+        <el-icon v-if="!compact"><Connection v-if="'peers' in entry" /><Box v-else /></el-icon>
+        <span class="app-panel-title">{{ entry.title }}</span>
+      </span>
+      <span v-if="'peers' in entry" class="app-body"
+        >{{ reachCount(entry.peers) }}/{{ entry.peers.length }} 可达</span
+      >
+      <template v-else>
+        <span class="overview-node-status">
+          <OverviewRuntimeTag :state="entry.runtime" />
+          <span v-if="!entry.manageable" class="app-caption">只读</span>
+        </span>
+        <span v-if="!compact && entry.runtime !== 'not-installed'" class="app-caption app-mono"
+          >{{ entry.hostname }} · {{ entry.networks[0]?.address ?? 'IP 未知' }}</span
+        >
+      </template>
+    </span>
+  </el-button>
+</template>

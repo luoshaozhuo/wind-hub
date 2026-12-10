@@ -5,7 +5,6 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { overviewApi } from '../api/workbench'
 import type { Lifecycle, Selection } from '../domain/overview'
 import { lifecycleByState } from '../domain/overview'
-import WorkbenchHeader from '../components/workbench/WorkbenchHeader.vue'
 import HostDeployment from '../components/overview/HostDeployment.vue'
 import CommunicationMap from '../components/overview/CommunicationMap.vue'
 import OverviewInspector from '../components/overview/OverviewInspector.vue'
@@ -19,8 +18,6 @@ const { data, isPending, error, refetch } = useQuery({
 })
 const view = ref('deployment')
 const selected = ref<Selection | null>(null)
-const inspector = ref<HTMLElement | null>(null)
-let anchor: HTMLElement | null = null
 let selectionGeneration = 0
 const host = computed(() =>
   selected.value?.kind === 'host'
@@ -60,20 +57,17 @@ const operation = useMutation({
 const busy = computed(() => operation.isPending.value || confirming.value)
 const confirming = ref(false)
 
-function close(restoreFocus = true) {
+function close() {
   if (!selected.value) return
   selected.value = null
   selectionGeneration++
-  if (restoreFocus) void nextTick(() => anchor?.isConnected && anchor.focus())
 }
 async function select(selection: Selection) {
-  if (document.activeElement instanceof HTMLElement) anchor = document.activeElement
   selectionGeneration++
   const sameUnit = selection.kind === 'unit' && unit.value?.id === selection.id
   selected.value = selection
   await nextTick()
   if (sameUnit) void logs.refetch()
-  inspector.value?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true })
 }
 watch(view, (tab) => {
   if (
@@ -81,7 +75,7 @@ watch(view, (tab) => {
     (tab === 'communication' &&
       (selected.value?.kind === 'host' || selected.value?.id === 'data-generator'))
   )
-    close(false)
+    close()
 })
 
 async function run(action: Lifecycle) {
@@ -113,36 +107,37 @@ async function run(action: Lifecycle) {
 </script>
 
 <template>
-  <section class="system-overview" @keydown.escape="close()">
-    <WorkbenchHeader title="系统总览" description="从部署或通信视图选择对象，查看详情。" />
+  <section class="system-overview">
+    <header class="overview-title">
+      <h1 class="app-section-title">系统总览</h1>
+      <p class="app-caption">从部署或通信视图选择对象，查看详情。</p>
+    </header>
     <el-alert v-if="error" :title="error.message" type="error" :closable="false">
       <el-button size="small" @click="refetch()">重试</el-button>
     </el-alert>
     <el-skeleton v-else-if="isPending" animated />
-    <div v-if="data" class="overview-grid" :class="{ 'has-inspector': selected }">
-      <main class="overview-canvas">
-        <el-tabs v-model="view" class="overview-tabs" aria-label="总览视图">
-          <el-tab-pane label="部署" name="deployment" lazy>
-            <HostDeployment :data="data" :selection="selected" @select="select" />
-          </el-tab-pane>
-          <el-tab-pane label="通信" name="communication" lazy>
-            <CommunicationMap :data="data" :selection="selected" @select="select" />
-          </el-tab-pane>
-        </el-tabs>
-      </main>
-      <div v-if="host || unit || endpoint" ref="inspector" class="overview-inspector-wrap">
-        <OverviewInspector
-          :host="host"
-          :unit="unit"
-          :endpoint="endpoint"
-          :logs="logs.data.value"
-          :log-pending="logs.isFetching.value"
-          :log-error="logs.isError.value"
-          :pending="busy"
-          @close="close()"
-          @operate="run"
-        />
-      </div>
+    <div v-if="data" class="overview-canvas">
+      <el-tabs v-model="view" class="overview-tabs" aria-label="总览视图">
+        <el-tab-pane label="部署" name="deployment" lazy>
+          <HostDeployment :data="data" :selection="selected" @select="select" />
+        </el-tab-pane>
+        <el-tab-pane label="通信" name="communication" lazy>
+          <CommunicationMap :data="data" :selection="selected" @select="select" />
+        </el-tab-pane>
+      </el-tabs>
+
+      <OverviewInspector
+        :open="!!(host || unit || endpoint)"
+        :host="host"
+        :unit="unit"
+        :endpoint="endpoint"
+        :logs="logs.data.value"
+        :log-pending="logs.isFetching.value"
+        :log-error="logs.isError.value"
+        :pending="busy"
+        @close="close()"
+        @operate="run"
+      />
     </div>
   </section>
 </template>

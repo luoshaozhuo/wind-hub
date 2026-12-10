@@ -114,7 +114,7 @@ const snapshot: Overview = {
     { id: 'dcems', title: 'DCEMS', peers: [{ label: 'DCEMS', state: 'reachable' }] },
   ],
   edges: [
-    edge('field-g2', 'M128 220H166', 147, 188),
+    { id: 'field-g2', kind: 'data', path: 'M128 220H166' },
     edge('g2-collector', 'M286 220H322', 304, 188),
     edge('collector-nats', 'M442 220H475', 458, 188),
     edge('nats-sink', 'M595 220H622', 608, 188),

@@ -1,16 +1,20 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import {
-  reachCount,
-  reachLabel,
-  runtimeLabel,
-  topologyNodes,
-  type Overview,
-  type Selection,
-} from '../../domain/overview'
+import { reachLabel, topologyNodes, type Overview, type Selection } from '../../domain/overview'
+import OverviewNodeCard from './OverviewNodeCard.vue'
 
 const props = defineProps<{ data: Overview; selection: Selection | null }>()
 const emit = defineEmits<{ select: [selection: Selection] }>()
+const flowTypes = [
+  ['data', '数据流'],
+  ['control', '控制流'],
+  ['config', '配置依赖'],
+] as const
+const reachStates = [
+  ['reachable', 'success'],
+  ['unreachable', 'danger'],
+  ['not-checked', 'info'],
+] as const
 const nodes = computed(() =>
   topologyNodes.flatMap((node) => {
     const entry =
@@ -24,10 +28,25 @@ const nodes = computed(() =>
 
 <template>
   <el-card shadow="never" class="overview-communication">
-    <div class="overview-map-key" aria-label="拓扑图例">
-      <span>实线：数据</span><span>虚线：控制</span><span>点线：配置</span>
-      <span class="overview-secondary">点击节点查看详情；窄屏可横向滚动</span>
-    </div>
+    <template #header>
+      <div class="overview-legend">
+        <h2 class="app-panel-title">通信图例</h2>
+        <ul class="overview-legend-items" aria-label="连线类型">
+          <li v-for="[kind, label] in flowTypes" :key="kind" class="app-body">
+            <svg viewBox="0 0 36 12" aria-hidden="true">
+              <path d="M1 6H29" class="overview-edge" :class="`edge-${kind}`" fill="none" />
+              <path d="M29 2L35 6L29 10Z" class="overview-arrow" />
+            </svg>
+            {{ label }}
+          </li>
+        </ul>
+        <ul class="overview-legend-items" aria-label="链路检测状态">
+          <li v-for="[state, tone] in reachStates" :key="state">
+            <el-tag :type="tone" effect="light">{{ reachLabel[state] }}</el-tag>
+          </li>
+        </ul>
+      </div>
+    </template>
     <div class="overview-map-scroll" tabindex="0" aria-label="通信拓扑，可横向滚动">
       <div class="overview-map">
         <svg viewBox="0 0 1140 562" aria-hidden="true">
@@ -40,7 +59,7 @@ const nodes = computed(() =>
               refY="3"
               orient="auto"
             >
-              <path d="M0 0L6 3L0 6Z" fill="currentColor" />
+              <path d="M0 0L6 3L0 6Z" class="overview-arrow" />
             </marker>
           </defs>
           <g v-for="edge in data.edges" :key="edge.id">
@@ -62,29 +81,16 @@ const nodes = computed(() =>
             </text>
           </g>
         </svg>
-        <button
+        <OverviewNodeCard
           v-for="node in nodes"
           :key="node.id"
-          type="button"
-          class="overview-unit overview-map-node"
-          :class="{
-            'long-title': node.id === 'energy-manager' || node.id === 'configuration',
-            'is-selected': selection?.id === node.id,
-            'is-endpoint': node.kind === 'endpoint',
-          }"
+          class="overview-map-node"
+          :entry="node.entry"
+          :selected="selection?.id === node.id"
+          compact
           :style="{ left: `${node.x / 11.4}%`, top: `${node.y / 5.62}%` }"
-          :aria-label="`${node.kind === 'endpoint' ? '查看端点' : '查看模块'} ${node.entry.title}`"
-          @click="emit('select', { kind: node.kind, id: node.id })"
-        >
-          <strong>{{ node.entry.title }}</strong>
-          <span v-if="'peers' in node.entry" class="overview-unit-note"
-            >{{ reachCount(node.entry.peers) }}/{{ node.entry.peers.length }} 可达</span
-          >
-          <span v-else class="overview-unit-note"
-            ><i :class="`state-${node.entry.runtime}`" />{{ runtimeLabel[node.entry.runtime]
-            }}<small v-if="!node.entry.manageable">只读</small></span
-          >
-        </button>
+          @select="emit('select', { kind: node.kind, id: node.id })"
+        />
       </div>
     </div>
   </el-card>

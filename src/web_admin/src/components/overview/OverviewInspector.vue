@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Close } from '@element-plus/icons-vue'
+import OverviewRuntimeTag from './OverviewRuntimeTag.vue'
+import { useViewport } from '../../composables/useViewport'
 import {
   lifecycleByState,
   reachCount,
   reachLabel,
-  runtimeLabel,
   type Endpoint,
   type Host,
   type Lifecycle,
@@ -13,6 +13,7 @@ import {
   type Unit,
 } from '../../domain/overview'
 const props = defineProps<{
+  open: boolean
   host?: Host
   unit?: Unit
   endpoint?: Endpoint
@@ -21,6 +22,7 @@ const props = defineProps<{
   logError: boolean
   pending: boolean
 }>()
+const { isMobile } = useViewport()
 const emit = defineEmits<{ close: []; operate: [action: Lifecycle] }>()
 const title = computed(() => props.host?.id ?? props.unit?.title ?? props.endpoint?.title)
 const verbs = [
@@ -34,29 +36,41 @@ const permitted = computed(() =>
 </script>
 
 <template>
-  <aside class="overview-inspector" :aria-label="`${title}详情`">
-    <header class="overview-inspector-head">
-      <h2>{{ title }}</h2>
-      <el-button text :icon="Close" circle aria-label="关闭详情" @click="emit('close')" />
-      <span v-if="host" class="overview-secondary">{{ host.role }} · {{ host.address }}</span>
-      <el-tag v-if="unit" :type="unit.runtime === 'running' ? 'success' : 'info'" effect="light">{{
-        runtimeLabel[unit.runtime]
-      }}</el-tag>
+  <el-drawer
+    :model-value="open"
+    :title="title"
+    direction="rtl"
+    append-to-body
+    :size="isMobile ? '100%' : 'min(var(--app-drawer-width-sm), 45vw)'"
+    :modal="isMobile"
+    :modal-penetrable="!isMobile"
+    :lock-scroll="isMobile"
+    :close-on-click-modal="isMobile"
+    class="overview-inspector"
+    @update:model-value="
+      (value: boolean) => {
+        if (!value) emit('close')
+      }
+    "
+  >
+    <div class="overview-inspector-context app-actions">
+      <span v-if="host" class="app-caption">{{ host.role }} · {{ host.address }}</span>
+      <OverviewRuntimeTag v-if="unit" :state="unit.runtime" />
       <el-tag v-if="host || endpoint || (unit && !unit.manageable)" type="info" effect="plain"
         >只读</el-tag
       >
-    </header>
+    </div>
     <div class="overview-inspector-body">
       <template v-if="host">
         <section class="inspection-section">
-          <h3><span>01</span> Firewall</h3>
+          <h3 class="app-section-title"><span>01</span> Firewall</h3>
           <el-descriptions :column="1" border size="small">
             <el-descriptions-item label="后端">{{ host.firewall.backend }}</el-descriptions-item>
             <el-descriptions-item label="规则状态">{{ host.firewall.rules }}</el-descriptions-item>
           </el-descriptions>
         </section>
         <section class="inspection-section">
-          <h3><span>02</span> Ports</h3>
+          <h3 class="app-section-title"><span>02</span> Ports</h3>
           <el-descriptions :column="1" border size="small">
             <el-descriptions-item label="主机监听">{{
               host.listening.join('、') || '无'
@@ -67,9 +81,9 @@ const permitted = computed(() =>
           </el-descriptions>
         </section>
         <section class="inspection-section">
-          <h3><span>03</span> Docker</h3>
-          <p class="overview-unit-note">
-            <i :class="`state-${host.docker}`" />引擎{{ runtimeLabel[host.docker] }}
+          <h3 class="app-section-title"><span>03</span> Docker</h3>
+          <p class="app-actions">
+            <span class="app-body">Docker 引擎</span><OverviewRuntimeTag :state="host.docker" />
           </p>
           <el-table :data="host.networks" size="small">
             <el-table-column prop="name" label="网络" min-width="103" />
@@ -80,7 +94,7 @@ const permitted = computed(() =>
       </template>
       <template v-else-if="unit">
         <section class="inspection-section">
-          <h3><span>01</span> 部署位置与网络</h3>
+          <h3 class="app-section-title"><span>01</span> 部署位置与网络</h3>
           <el-descriptions :column="1" border size="small">
             <el-descriptions-item label="所在宿主机">{{ unit.hostId }}</el-descriptions-item>
             <el-descriptions-item v-if="unit.runtime !== 'not-installed'" label="容器 hostname">{{
@@ -95,16 +109,16 @@ const permitted = computed(() =>
           </el-descriptions>
         </section>
         <section class="inspection-section">
-          <h3><span>02</span> Info</h3>
+          <h3 class="app-section-title"><span>02</span> Info</h3>
           <el-descriptions v-if="unit.info.length" :column="1" border size="small">
             <el-descriptions-item v-for="item in unit.info" :key="item.label" :label="item.label">{{
               item.value
             }}</el-descriptions-item>
           </el-descriptions>
-          <p class="overview-secondary" v-else>此模块暂无 Info 接口数据。</p>
+          <p class="app-caption" v-else>此模块暂无 Info 接口数据。</p>
         </section>
         <section class="inspection-section">
-          <h3><span>03</span> Health</h3>
+          <h3 class="app-section-title"><span>03</span> Health</h3>
           <el-descriptions v-if="unit.health" :column="1" border size="small">
             <el-descriptions-item label="服务健康">{{ unit.health.summary }}</el-descriptions-item>
             <el-descriptions-item
@@ -119,10 +133,10 @@ const permitted = computed(() =>
               new Date(unit.health.sampledAt).toLocaleTimeString()
             }}</el-descriptions-item>
           </el-descriptions>
-          <p class="overview-secondary" v-else>此模块暂无 Health 接口数据。</p>
+          <p class="app-caption" v-else>此模块暂无 Health 接口数据。</p>
         </section>
         <section class="overview-logs">
-          <h3>Logs <span class="overview-secondary">最近 10 条</span></h3>
+          <h3 class="app-section-title">Logs <span class="app-caption">最近 10 条</span></h3>
           <el-skeleton v-if="logPending" :rows="2" animated />
           <el-alert
             v-else-if="logError"
@@ -130,8 +144,8 @@ const permitted = computed(() =>
             type="error"
             :closable="false"
           />
-          <p v-else-if="!logs?.length" class="overview-secondary">暂无日志。</p>
-          <ol v-else class="overview-log-list" aria-label="最近日志">
+          <p v-else-if="!logs?.length" class="app-caption">暂无日志。</p>
+          <ol v-else class="overview-log-list app-mono" aria-label="最近日志">
             <li v-for="(row, i) in logs" :key="i">
               <time>{{ new Date(row.time).toLocaleTimeString() }}</time> {{ row.level }}
               {{ row.message }}
@@ -140,7 +154,7 @@ const permitted = computed(() =>
         </section>
       </template>
       <section v-else-if="endpoint" class="overview-endpoint">
-        <h3>
+        <h3 class="app-section-title">
           端点可达性
           <el-tag effect="plain"
             >{{ reachCount(endpoint.peers) }}/{{ endpoint.peers.length }} 可达</el-tag
@@ -160,20 +174,22 @@ const permitted = computed(() =>
         </el-table>
       </section>
     </div>
-    <footer v-if="unit?.manageable" class="overview-inspector-foot">
-      <div>
-        <el-button
-          v-for="[id, label] in verbs"
-          :key="id"
-          :type="id === 'stop' ? 'danger' : 'primary'"
-          plain
-          :disabled="pending || permitted !== id"
-          @click="emit('operate', id)"
-          >{{ label }}</el-button
-        >
-        <el-button disabled>删除</el-button>
+    <template v-if="unit?.manageable" #footer>
+      <div class="overview-inspector-foot">
+        <div>
+          <el-button
+            v-for="[id, label] in verbs"
+            :key="id"
+            :type="id === 'stop' ? 'danger' : 'primary'"
+            plain
+            :disabled="pending || permitted !== id"
+            @click="emit('operate', id)"
+            >{{ label }}</el-button
+          >
+          <el-button disabled>删除</el-button>
+        </div>
+        <span class="app-caption">当前后端不支持单模块删除。</span>
       </div>
-      <span class="overview-secondary">当前后端不支持单模块删除。</span>
-    </footer>
-  </aside>
+    </template>
+  </el-drawer>
 </template>
