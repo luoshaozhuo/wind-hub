@@ -89,12 +89,71 @@ LEDGER: dict[str, tuple[str, ...]] = {
         "tests/e2e/test_runtime_reload.py"
         "::test_cross_module_reload_lifecycle_covers_all_four_states",
     ),
+    # INT-11: actual isolated Common nine-RPC and negative-path interoperability.
+    "E2E-COMMON-01": (
+        "tests/cross_module/common_rpc/test_common_real.py"
+        "::test_int11_common_nine_methods_and_watch_first_frame[configuration]",
+        "tests/cross_module/common_rpc/test_common_real.py"
+        "::test_int11_common_nine_methods_and_watch_first_frame[collector]",
+        "tests/cross_module/common_rpc/test_common_real.py"
+        "::test_int11_common_nine_methods_and_watch_first_frame[sink]",
+        "tests/cross_module/common_rpc/test_common_real.py"
+        "::test_int11_common_nine_methods_and_watch_first_frame[storage]",
+        "tests/cross_module/common_rpc/test_common_real.py"
+        "::test_int11_common_nine_methods_and_watch_first_frame[commander]",
+        "tests/cross_module/common_rpc/test_common_real.py"
+        "::test_int11_common_nine_methods_and_watch_first_frame[gateway_g1]",
+        "tests/cross_module/common_rpc/test_common_real.py"
+        "::test_int11_common_nine_methods_and_watch_first_frame[gateway_g2]",
+        "tests/cross_module/common_rpc/test_common_real.py"
+        "::test_int11_common_nine_methods_and_watch_first_frame[generator]",
+        "tests/cross_module/common_rpc/test_common_real.py"
+        "::test_int11_common_nine_methods_and_watch_first_frame[energy_manager]",
+    ),
+    "E2E-COMMON-03": (
+        "tests/cross_module/common_rpc/test_common_real.py"
+        "::test_int11_common_rejects_unauthorized_config[configuration]",
+        "tests/cross_module/common_rpc/test_common_real.py"
+        "::test_int11_common_rejects_unauthorized_config[collector]",
+        "tests/cross_module/common_rpc/test_common_real.py"
+        "::test_int11_common_rejects_unauthorized_config[sink]",
+        "tests/cross_module/common_rpc/test_common_real.py"
+        "::test_int11_common_rejects_unauthorized_config[storage]",
+        "tests/cross_module/common_rpc/test_common_real.py"
+        "::test_int11_common_rejects_unauthorized_config[commander]",
+        "tests/cross_module/common_rpc/test_common_real.py"
+        "::test_int11_common_rejects_unauthorized_config[gateway_g1]",
+        "tests/cross_module/common_rpc/test_common_real.py"
+        "::test_int11_common_rejects_unauthorized_config[gateway_g2]",
+        "tests/cross_module/common_rpc/test_common_real.py"
+        "::test_int11_common_rejects_unauthorized_config[generator]",
+        "tests/cross_module/common_rpc/test_common_real.py"
+        "::test_int11_common_rejects_unauthorized_config[energy_manager]",
+    ),
     # 表 7-1 跨模块公共接口及生命周期验收矩阵
     "E2E-COMMON-02": (
         "tests/e2e/test_runtime_reload.py"
         "::test_cross_module_reload_lifecycle_covers_all_four_states",
     ),
     "E2E-COMMON-06": (
+        "tests/cross_module/common_rpc/test_common_real.py"
+        "::test_int11_common_rejects_invalid_watch_topic[configuration]",
+        "tests/cross_module/common_rpc/test_common_real.py"
+        "::test_int11_common_rejects_invalid_watch_topic[collector]",
+        "tests/cross_module/common_rpc/test_common_real.py"
+        "::test_int11_common_rejects_invalid_watch_topic[sink]",
+        "tests/cross_module/common_rpc/test_common_real.py"
+        "::test_int11_common_rejects_invalid_watch_topic[storage]",
+        "tests/cross_module/common_rpc/test_common_real.py"
+        "::test_int11_common_rejects_invalid_watch_topic[commander]",
+        "tests/cross_module/common_rpc/test_common_real.py"
+        "::test_int11_common_rejects_invalid_watch_topic[gateway_g1]",
+        "tests/cross_module/common_rpc/test_common_real.py"
+        "::test_int11_common_rejects_invalid_watch_topic[gateway_g2]",
+        "tests/cross_module/common_rpc/test_common_real.py"
+        "::test_int11_common_rejects_invalid_watch_topic[generator]",
+        "tests/cross_module/common_rpc/test_common_real.py"
+        "::test_int11_common_rejects_invalid_watch_topic[energy_manager]",
         "tests/e2e/test_runtime_reload.py" "::test_watch_first_frame_carries_effective_status",
     ),
     "E2E-TC-001-09": (
@@ -352,6 +411,7 @@ FORMAL_FILES = (
     "tests/e2e/",
     "tests/cross_module/independent_observation/",
     "tests/cross_module/configuration_runtime/test_xmod_tc_002_configuration_reload.py",
+    "tests/cross_module/common_rpc/test_common_real.py",
     "tests/cross_module/test_xmod_tc_001_003_real.py",
     "tests/cross_module/test_xmod_tc_004_real.py",
     "tests/sink_service/redis/test_redis_ttl.py",
