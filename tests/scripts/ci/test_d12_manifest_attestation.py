@@ -33,10 +33,19 @@ def _draft() -> dict[str, Any]:
             "schema_version": "2.1.0",
             "expected_config_hash": "REPLACE_ACTUAL_CONFIG_HASH",
         },
-        "generator": {"container": "generator"},
+        "generator": {
+            "container": "generator",
+            "device_id": "wtg-1",
+            "point_id": "p-1",
+        },
         "commander": {"container": "commander"},
         "gateway_g1": {"container": "g1"},
         "gateway_g2": {"container": "g2"},
+        "storage": {
+            "container": "storage",
+            "device_id": "wtg-1",
+            "point_id": "p-1",
+        },
         "services": {
             name: {"container": name}
             for name in ("collector-realtime", "collector-reliable", "sink", "storage")
@@ -108,6 +117,8 @@ def test_d12_attestation_binds_all_real_roles_and_live_hash(
         (lambda d: d.update({"business_project": d["configuration_project"]}), "separate"),
         (lambda d: d["services"].pop("storage"), "required"),
         (lambda d: d["scenarios"].pop("E2E-06"), "scenarios"),
+        (lambda d: d["storage"].update({"point_id": "p-2"}), "device/point"),
+        (lambda d: d["services"]["storage"].update({"container": "other"}), "device/point"),
         (lambda d: d["generator"].update({"scenario_id": "REPLACE_SCENARIO"}), "placeholder"),
         (lambda d: d["dcems"].update({"compose_project": d["business_project"]}), "separate"),
         (lambda d: d["configuration"].update({"schema_version": "1.0.0"}), "schema"),

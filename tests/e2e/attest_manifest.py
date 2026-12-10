@@ -125,6 +125,23 @@ def attest(draft: dict[str, Any]) -> dict[str, Any]:
     services = draft.get("services")
     if not isinstance(services, dict) or not _REQUIRED_BUSINESS <= set(services):
         raise ValueError("D12 manifest lacks required actual business services")
+    top_storage = draft.get("storage")
+    generator = draft.get("generator")
+    if (
+        not isinstance(top_storage, dict)
+        or not isinstance(generator, dict)
+        or top_storage.get("container") != services["storage"].get("container")
+        or any(
+            not isinstance(entry.get(field), str) or not entry[field]
+            for entry in (generator, top_storage)
+            for field in ("device_id", "point_id")
+        )
+        or any(
+            generator[field] != top_storage[field]
+            for field in ("device_id", "point_id")
+        )
+    ):
+        raise ValueError("D12 generator and Storage must identify one real device/point")
     for key, required in (
         ("scenarios", {f"E2E-{i:02d}" for i in range(1, 7)}),
         ("control_cases", {f"CTRL-{i:02d}" for i in range(1, 7)}),
