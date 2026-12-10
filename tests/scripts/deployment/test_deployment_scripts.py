@@ -107,3 +107,29 @@ def test_release_seed_is_migrated_on_private_copy_without_modifying_source(
         assert db.execute("PRAGMA foreign_key_check").fetchall() == []
     assert hashlib.sha256(source.read_bytes()).hexdigest() == original_hash
     assert output.is_file()
+
+
+def test_release_seed_rejects_existing_destination_without_altering_it(
+    tmp_path: Path,
+) -> None:
+    source = DEPLOY / "windhub_configuration.sqlite3"
+    output = tmp_path / "existing.sqlite3"
+    output.write_bytes(b"sentinel")
+    with pytest.raises(FileExistsError, match="overwrite"):
+        _release_module()._prepare_release_seed(source, output)
+    assert output.read_bytes() == b"sentinel"
+
+
+def test_release_seed_rejects_invalid_schema_without_publishing(
+    tmp_path: Path,
+) -> None:
+    import sqlite3
+
+    source = tmp_path / "corrupt.sqlite3"
+    with sqlite3.connect(source) as db:
+        db.execute("CREATE TABLE meta_db_version (version TEXT NOT NULL)")
+        db.execute("INSERT INTO meta_db_version (version) VALUES ('unsupported')")
+    output = tmp_path / "target.sqlite3"
+    with pytest.raises(ValueError, match="unsupported release Seed Schema"):
+        _release_module()._prepare_release_seed(source, output)
+    assert not output.exists()

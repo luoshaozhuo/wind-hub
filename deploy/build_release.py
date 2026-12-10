@@ -13,6 +13,7 @@ import json
 import os
 import re
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -67,7 +68,8 @@ def _prepare_release_seed(source: Path, destination: Path) -> None:
     if source.is_symlink() or not source.is_file():
         raise ValueError("release Seed must be a regular source file")
     source_digest = _file_digest(source)
-    import sqlite3
+    if destination.exists() or destination.is_symlink():
+        raise FileExistsError("refusing to overwrite a release Seed")
 
     with sqlite3.connect(f"file:{source.resolve()}?mode=ro", uri=True) as db:
         versions = db.execute("SELECT version FROM meta_db_version").fetchall()
@@ -121,6 +123,13 @@ def _prepare_release_seed(source: Path, destination: Path) -> None:
         )
     if _file_digest(source) != source_digest:
         raise ValueError("release source Seed changed during packaging")
+    with sqlite3.connect(f"file:{destination.resolve()}?mode=ro", uri=True) as db:
+        if db.execute("SELECT version FROM meta_db_version").fetchall() != [("2.1.0",)]:
+            raise ValueError("release Seed Schema version differs from 2.1.0")
+        if db.execute("PRAGMA integrity_check").fetchone() != ("ok",):
+            raise ValueError("release Seed failed SQLite integrity validation")
+        if db.execute("PRAGMA foreign_key_check").fetchall():
+            raise ValueError("release Seed has foreign-key violations")
 
 
 def build_release(
