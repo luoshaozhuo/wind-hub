@@ -1,0 +1,1130 @@
+<h1 class="title">Deployment 软件设计</h1>
+
+<p class="subtitle">v1_0 · 20261210 · wind-hub Deployment 软件设计</p>
+
+<style>
+body {
+  font-family: "Microsoft YaHei";
+  font-size: 16px;
+  line-height: 1.75;
+  color: #24292f;
+}
+.title {
+  font-family: "Microsoft YaHei";
+  font-size: 32px;
+  line-height: 1.30;
+  font-weight: 700;
+  text-align: center;
+}
+.subtitle {
+  font-family: "Microsoft YaHei";
+  font-size: 18px;
+  line-height: 1.50;
+  font-weight: 400;
+  text-align: center;
+}
+h1 {
+  font-family: "Microsoft YaHei";
+  font-size: 28px;
+  line-height: 1.40;
+  font-weight: 700;
+}
+h2 {
+  font-family: "Microsoft YaHei";
+  font-size: 22px;
+  line-height: 1.40;
+  font-weight: 700;
+}
+h3 {
+  font-family: "Microsoft YaHei";
+  font-size: 18px;
+  line-height: 1.50;
+  font-weight: 700;
+}
+h4 {
+  font-family: "Microsoft YaHei";
+  font-size: 16px;
+  line-height: 1.50;
+  font-weight: 700;
+}
+p, li {
+  font-family: "Microsoft YaHei";
+  font-size: 16px;
+  line-height: 1.75;
+}
+.figure-caption,
+.formula-caption {
+  font-family: "Microsoft YaHei";
+  font-size: 14px;
+  line-height: 1.50;
+  font-weight: 600;
+  text-align: center;
+  margin: 0.65em 0 0.35em 0;
+}
+.table-caption {
+  font-family: "Microsoft YaHei";
+  font-size: 13px;
+  line-height: 1.40;
+  font-weight: 500;
+  text-align: center;
+  margin: 0.65em 0 0.35em 0;
+}
+.mermaid,
+.mermaid text,
+.mermaid .label {
+  font-family: "Microsoft YaHei" !important;
+  font-size: 14px !important;
+  line-height: 1.20;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: "Microsoft YaHei";
+  font-size: 13px;
+  line-height: 1.45;
+}
+table th,
+table th p,
+table th li {
+  font-family: "Microsoft YaHei";
+  font-size: 13px;
+  line-height: 1.40;
+  font-weight: 600;
+}
+table td,
+table td p,
+table td li,
+table td strong,
+table td b {
+  font-family: "Microsoft YaHei";
+  font-size: 13px;
+  line-height: 1.45;
+  font-weight: 400;
+}
+table th,
+table td {
+  padding: 0.40em 0.60em;
+  vertical-align: top;
+}
+code, pre {
+  font-family: "Cascadia Code";
+  font-size: 14px;
+  line-height: 1.50;
+}
+p code, li code, td code {
+  color: #24292f;
+  background: #f3f4f6;
+  padding: 0.08em 0.28em;
+  border-radius: 3px;
+}
+pre {
+  color: #c9d1d9;
+  background: #0d1117;
+  padding: 1em;
+  border-radius: 6px;
+  overflow-x: auto;
+}
+pre code {
+  color: inherit;
+  background: transparent;
+  padding: 0;
+}
+.hljs-comment, .hljs-quote,
+.token.comment, .token.prolog, .token.doctype, .token.cdata {
+  color: #8b949e;
+  font-style: italic;
+}
+.hljs-keyword, .hljs-selector-tag, .hljs-literal,
+.token.keyword, .token.boolean { color: #ff7b72; }
+.hljs-string, .hljs-doctag, .hljs-regexp,
+.token.string, .token.char, .token.regex { color: #a5d6ff; }
+.hljs-number, .token.number { color: #79c0ff; }
+.hljs-title, .hljs-function, .token.function { color: #d2a8ff; }
+.hljs-title.class_, .hljs-type, .hljs-built_in,
+.token.class-name, .token.builtin { color: #ffa657; }
+.hljs-variable, .hljs-attr, .hljs-property,
+.token.variable, .token.property, .token.attr-name { color: #7ee787; }
+.hljs-operator, .hljs-punctuation,
+.token.operator, .token.punctuation { color: #c9d1d9; }
+</style>
+
+## 目录
+- 1. 软件需求
+- 2. 用例视图
+- 3. 逻辑视图
+- 4. 进程视图
+- 5. 开发视图
+- 6. 物理视图（部署视图）
+- 7. 对外接口与通信契约
+- 8. 专题技术设计
+- 9. 配置设计
+- 10. 测试与验收
+
+# 1. 软件需求
+
+## 1.1 原始需求
+
+### 1.1.1 DEP-UR-01 部署源与发行物唯一性
+
+#### 1.1.1.1 基本信息与触发方式
+
+| 字段 | 定义 |
+|---|---|
+| 编号 | DEP-UR-01 |
+| 触发 | 运维执行部署、预检、查询、发布或恢复操作 |
+| 核心目标 | 仓库根 deploy/ 是唯一部署源；单一 Compose 声明所有业务角色，构建上下文为仓库根目录。 |
+| 输入 | 受控 Bootstrap、Compose、发行物、Configuration 当前 DTO 与明确操作参数 |
+| 输出 | 可复核执行结果、拒绝原因、容器/配置身份与独立证据 |
+
+#### 1.1.1.2 业务流程
+
+校验操作权限与受控输入 → 校验 Compose/发行物及有效配置身份 → 校验实际资源与准入约束 → 执行允许的操作 → 独立观测结果。仅查询/规划操作不得产生任何 Docker 写入副作用。
+
+#### 1.1.1.3 业务规则
+
+仓库根 deploy/ 是唯一部署源；单一 Compose 声明所有业务角色，构建上下文为仓库根目录。 业务容器仅按显式服务名单操作。所有高风险写入以真实资源状态为准，不以命令受理、CLI 成功打印或配置文件内容单独宣称服务已就绪。
+
+#### 1.1.1.4 关键约束
+
+管理 Docker 的权限仅限授权宿主机与 `windhub-business` 项目；保留 Configuration 独立管理、数据卷、外部 Kafka/NATS/Redis/TDengine、第三方 DCEMS 不可变性。失败拒绝优于隐式修复，UNKNOWN 操作不得自动重发。
+
+#### 1.1.1.5 可配置参数
+
+参数只来自 `deploy/cli.yaml` 的 Configuration Endpoint / Docker Compose 文件与项目、显式 CLI 选项及 Configuration 当前 DTO；不得新增本地业务 YAML、备用配置库或未经批准的远程协调服务。
+
+#### 1.1.1.6 异常及处理
+
+无效输入、未授权、配置缺失或变更、文件漂移、容器身份冲突、网络角色错误、超时与资源不可达均按 fail-closed 拒绝；对已执行原生命令记录退出码与真实资源状态，不擅自删除卷或推定回滚成功。
+
+### 1.1.2 DEP-UR-02 离线及可复核交付
+
+#### 1.1.2.1 基本信息与触发方式
+
+| 字段 | 定义 |
+|---|---|
+| 编号 | DEP-UR-02 |
+| 触发 | 运维执行部署、预检、查询、发布或恢复操作 |
+| 核心目标 | 发行包含可验证的自有 OCI 镜像、Compose、Bootstrap、SQLite Seed、manifest 和 SHA-256 校验；第三方 Vendor 镜像与许可不随包修改。 |
+| 输入 | 受控 Bootstrap、Compose、发行物、Configuration 当前 DTO 与明确操作参数 |
+| 输出 | 可复核执行结果、拒绝原因、容器/配置身份与独立证据 |
+
+#### 1.1.2.2 业务流程
+
+校验操作权限与受控输入 → 校验 Compose/发行物及有效配置身份 → 校验实际资源与准入约束 → 执行允许的操作 → 独立观测结果。仅查询/规划操作不得产生任何 Docker 写入副作用。
+
+#### 1.1.2.3 业务规则
+
+发行包含可验证的自有 OCI 镜像、Compose、Bootstrap、SQLite Seed、manifest 和 SHA-256 校验；第三方 Vendor 镜像与许可不随包修改。 业务容器仅按显式服务名单操作。所有高风险写入以真实资源状态为准，不以命令受理、CLI 成功打印或配置文件内容单独宣称服务已就绪。
+
+#### 1.1.2.4 关键约束
+
+管理 Docker 的权限仅限授权宿主机与 `windhub-business` 项目；保留 Configuration 独立管理、数据卷、外部 Kafka/NATS/Redis/TDengine、第三方 DCEMS 不可变性。失败拒绝优于隐式修复，UNKNOWN 操作不得自动重发。
+
+#### 1.1.2.5 可配置参数
+
+参数只来自 `deploy/cli.yaml` 的 Configuration Endpoint / Docker Compose 文件与项目、显式 CLI 选项及 Configuration 当前 DTO；不得新增本地业务 YAML、备用配置库或未经批准的远程协调服务。
+
+#### 1.1.2.6 异常及处理
+
+无效输入、未授权、配置缺失或变更、文件漂移、容器身份冲突、网络角色错误、超时与资源不可达均按 fail-closed 拒绝；对已执行原生命令记录退出码与真实资源状态，不擅自删除卷或推定回滚成功。
+
+### 1.1.3 DEP-UR-03 Ubuntu 与工业网络部署
+
+#### 1.1.3.1 基本信息与触发方式
+
+| 字段 | 定义 |
+|---|---|
+| 编号 | DEP-UR-03 |
+| 触发 | 运维执行部署、预检、查询、发布或恢复操作 |
+| 核心目标 | 目标 Ubuntu 主机提供 Docker Engine/Compose；管理 Bridge、G1 plant_control、G2 device_field 相互隔离，现场网络在实际物理网口验收。 |
+| 输入 | 受控 Bootstrap、Compose、发行物、Configuration 当前 DTO 与明确操作参数 |
+| 输出 | 可复核执行结果、拒绝原因、容器/配置身份与独立证据 |
+
+#### 1.1.3.2 业务流程
+
+校验操作权限与受控输入 → 校验 Compose/发行物及有效配置身份 → 校验实际资源与准入约束 → 执行允许的操作 → 独立观测结果。仅查询/规划操作不得产生任何 Docker 写入副作用。
+
+#### 1.1.3.3 业务规则
+
+目标 Ubuntu 主机提供 Docker Engine/Compose；管理 Bridge、G1 plant_control、G2 device_field 相互隔离，现场网络在实际物理网口验收。 业务容器仅按显式服务名单操作。所有高风险写入以真实资源状态为准，不以命令受理、CLI 成功打印或配置文件内容单独宣称服务已就绪。
+
+#### 1.1.3.4 关键约束
+
+管理 Docker 的权限仅限授权宿主机与 `windhub-business` 项目；保留 Configuration 独立管理、数据卷、外部 Kafka/NATS/Redis/TDengine、第三方 DCEMS 不可变性。失败拒绝优于隐式修复，UNKNOWN 操作不得自动重发。
+
+#### 1.1.3.5 可配置参数
+
+参数只来自 `deploy/cli.yaml` 的 Configuration Endpoint / Docker Compose 文件与项目、显式 CLI 选项及 Configuration 当前 DTO；不得新增本地业务 YAML、备用配置库或未经批准的远程协调服务。
+
+#### 1.1.3.6 异常及处理
+
+无效输入、未授权、配置缺失或变更、文件漂移、容器身份冲突、网络角色错误、超时与资源不可达均按 fail-closed 拒绝；对已执行原生命令记录退出码与真实资源状态，不擅自删除卷或推定回滚成功。
+
+### 1.1.4 DEP-UR-04 统一 Compose 业务部署
+
+#### 1.1.4.1 基本信息与触发方式
+
+| 字段 | 定义 |
+|---|---|
+| 编号 | DEP-UR-04 |
+| 触发 | 运维执行部署、预检、查询、发布或恢复操作 |
+| 核心目标 | 仅允许业务服务的显式组合选择；Configuration 与第三方中间件不被 CLI 隐式启动、停止或删除。 |
+| 输入 | 受控 Bootstrap、Compose、发行物、Configuration 当前 DTO 与明确操作参数 |
+| 输出 | 可复核执行结果、拒绝原因、容器/配置身份与独立证据 |
+
+#### 1.1.4.2 业务流程
+
+校验操作权限与受控输入 → 校验 Compose/发行物及有效配置身份 → 校验实际资源与准入约束 → 执行允许的操作 → 独立观测结果。仅查询/规划操作不得产生任何 Docker 写入副作用。
+
+#### 1.1.4.3 业务规则
+
+仅允许业务服务的显式组合选择；Configuration 与第三方中间件不被 CLI 隐式启动、停止或删除。 业务容器仅按显式服务名单操作。所有高风险写入以真实资源状态为准，不以命令受理、CLI 成功打印或配置文件内容单独宣称服务已就绪。
+
+#### 1.1.4.4 关键约束
+
+管理 Docker 的权限仅限授权宿主机与 `windhub-business` 项目；保留 Configuration 独立管理、数据卷、外部 Kafka/NATS/Redis/TDengine、第三方 DCEMS 不可变性。失败拒绝优于隐式修复，UNKNOWN 操作不得自动重发。
+
+#### 1.1.4.5 可配置参数
+
+参数只来自 `deploy/cli.yaml` 的 Configuration Endpoint / Docker Compose 文件与项目、显式 CLI 选项及 Configuration 当前 DTO；不得新增本地业务 YAML、备用配置库或未经批准的远程协调服务。
+
+#### 1.1.4.6 异常及处理
+
+无效输入、未授权、配置缺失或变更、文件漂移、容器身份冲突、网络角色错误、超时与资源不可达均按 fail-closed 拒绝；对已执行原生命令记录退出码与真实资源状态，不擅自删除卷或推定回滚成功。
+
+### 1.1.5 DEP-UR-05 Configuration 独立生命周期
+
+#### 1.1.5.1 基本信息与触发方式
+
+| 字段 | 定义 |
+|---|---|
+| 编号 | DEP-UR-05 |
+| 触发 | 运维执行部署、预检、查询、发布或恢复操作 |
+| 核心目标 | Configuration 由运维独立部署、启动及恢复；恢复后业务配置生效必须显式 Reload，不允许部署入口替代配置权威。 |
+| 输入 | 受控 Bootstrap、Compose、发行物、Configuration 当前 DTO 与明确操作参数 |
+| 输出 | 可复核执行结果、拒绝原因、容器/配置身份与独立证据 |
+
+#### 1.1.5.2 业务流程
+
+校验操作权限与受控输入 → 校验 Compose/发行物及有效配置身份 → 校验实际资源与准入约束 → 执行允许的操作 → 独立观测结果。仅查询/规划操作不得产生任何 Docker 写入副作用。
+
+#### 1.1.5.3 业务规则
+
+Configuration 由运维独立部署、启动及恢复；恢复后业务配置生效必须显式 Reload，不允许部署入口替代配置权威。 业务容器仅按显式服务名单操作。所有高风险写入以真实资源状态为准，不以命令受理、CLI 成功打印或配置文件内容单独宣称服务已就绪。
+
+#### 1.1.5.4 关键约束
+
+管理 Docker 的权限仅限授权宿主机与 `windhub-business` 项目；保留 Configuration 独立管理、数据卷、外部 Kafka/NATS/Redis/TDengine、第三方 DCEMS 不可变性。失败拒绝优于隐式修复，UNKNOWN 操作不得自动重发。
+
+#### 1.1.5.5 可配置参数
+
+参数只来自 `deploy/cli.yaml` 的 Configuration Endpoint / Docker Compose 文件与项目、显式 CLI 选项及 Configuration 当前 DTO；不得新增本地业务 YAML、备用配置库或未经批准的远程协调服务。
+
+#### 1.1.5.6 异常及处理
+
+无效输入、未授权、配置缺失或变更、文件漂移、容器身份冲突、网络角色错误、超时与资源不可达均按 fail-closed 拒绝；对已执行原生命令记录退出码与真实资源状态，不擅自删除卷或推定回滚成功。
+
+### 1.1.6 DEP-UR-06 CLI 与手动部署一致性
+
+#### 1.1.6.1 基本信息与触发方式
+
+| 字段 | 定义 |
+|---|---|
+| 编号 | DEP-UR-06 |
+| 触发 | 运维执行部署、预检、查询、发布或恢复操作 |
+| 核心目标 | CLI 与手动 Compose 在镜像、Service ID、配置源、环境、网络、卷和运行参数上一致，部署操作共享一套安全预检逻辑。 |
+| 输入 | 受控 Bootstrap、Compose、发行物、Configuration 当前 DTO 与明确操作参数 |
+| 输出 | 可复核执行结果、拒绝原因、容器/配置身份与独立证据 |
+
+#### 1.1.6.2 业务流程
+
+校验操作权限与受控输入 → 校验 Compose/发行物及有效配置身份 → 校验实际资源与准入约束 → 执行允许的操作 → 独立观测结果。仅查询/规划操作不得产生任何 Docker 写入副作用。
+
+#### 1.1.6.3 业务规则
+
+CLI 与手动 Compose 在镜像、Service ID、配置源、环境、网络、卷和运行参数上一致，部署操作共享一套安全预检逻辑。 业务容器仅按显式服务名单操作。所有高风险写入以真实资源状态为准，不以命令受理、CLI 成功打印或配置文件内容单独宣称服务已就绪。
+
+#### 1.1.6.4 关键约束
+
+管理 Docker 的权限仅限授权宿主机与 `windhub-business` 项目；保留 Configuration 独立管理、数据卷、外部 Kafka/NATS/Redis/TDengine、第三方 DCEMS 不可变性。失败拒绝优于隐式修复，UNKNOWN 操作不得自动重发。
+
+#### 1.1.6.5 可配置参数
+
+参数只来自 `deploy/cli.yaml` 的 Configuration Endpoint / Docker Compose 文件与项目、显式 CLI 选项及 Configuration 当前 DTO；不得新增本地业务 YAML、备用配置库或未经批准的远程协调服务。
+
+#### 1.1.6.6 异常及处理
+
+无效输入、未授权、配置缺失或变更、文件漂移、容器身份冲突、网络角色错误、超时与资源不可达均按 fail-closed 拒绝；对已执行原生命令记录退出码与真实资源状态，不擅自删除卷或推定回滚成功。
+
+### 1.1.7 DEP-UR-07 配置集中管理与生效
+
+#### 1.1.7.1 基本信息与触发方式
+
+| 字段 | 定义 |
+|---|---|
+| 编号 | DEP-UR-07 |
+| 触发 | 运维执行部署、预检、查询、发布或恢复操作 |
+| 核心目标 | 所有业务 DTO 来自 Configuration SQLite，经同一事务的全局 config_hash 固化；CLI 与 Deployment 不持有第二份配置库。 |
+| 输入 | 受控 Bootstrap、Compose、发行物、Configuration 当前 DTO 与明确操作参数 |
+| 输出 | 可复核执行结果、拒绝原因、容器/配置身份与独立证据 |
+
+#### 1.1.7.2 业务流程
+
+校验操作权限与受控输入 → 校验 Compose/发行物及有效配置身份 → 校验实际资源与准入约束 → 执行允许的操作 → 独立观测结果。仅查询/规划操作不得产生任何 Docker 写入副作用。
+
+#### 1.1.7.3 业务规则
+
+所有业务 DTO 来自 Configuration SQLite，经同一事务的全局 config_hash 固化；CLI 与 Deployment 不持有第二份配置库。 业务容器仅按显式服务名单操作。所有高风险写入以真实资源状态为准，不以命令受理、CLI 成功打印或配置文件内容单独宣称服务已就绪。
+
+#### 1.1.7.4 关键约束
+
+管理 Docker 的权限仅限授权宿主机与 `windhub-business` 项目；保留 Configuration 独立管理、数据卷、外部 Kafka/NATS/Redis/TDengine、第三方 DCEMS 不可变性。失败拒绝优于隐式修复，UNKNOWN 操作不得自动重发。
+
+#### 1.1.7.5 可配置参数
+
+参数只来自 `deploy/cli.yaml` 的 Configuration Endpoint / Docker Compose 文件与项目、显式 CLI 选项及 Configuration 当前 DTO；不得新增本地业务 YAML、备用配置库或未经批准的远程协调服务。
+
+#### 1.1.7.6 异常及处理
+
+无效输入、未授权、配置缺失或变更、文件漂移、容器身份冲突、网络角色错误、超时与资源不可达均按 fail-closed 拒绝；对已执行原生命令记录退出码与真实资源状态，不擅自删除卷或推定回滚成功。
+
+### 1.1.8 DEP-UR-08 部署安全、恢复与完整性
+
+#### 1.1.8.1 基本信息与触发方式
+
+| 字段 | 定义 |
+|---|---|
+| 编号 | DEP-UR-08 |
+| 触发 | 运维执行部署、预检、查询、发布或恢复操作 |
+| 核心目标 | 部署前检查输入、身份、网络、权限、物理所有权；失败拒绝、保留旧容器和数据，超时/中断不得绕开安全预检。 |
+| 输入 | 受控 Bootstrap、Compose、发行物、Configuration 当前 DTO 与明确操作参数 |
+| 输出 | 可复核执行结果、拒绝原因、容器/配置身份与独立证据 |
+
+#### 1.1.8.2 业务流程
+
+校验操作权限与受控输入 → 校验 Compose/发行物及有效配置身份 → 校验实际资源与准入约束 → 执行允许的操作 → 独立观测结果。仅查询/规划操作不得产生任何 Docker 写入副作用。
+
+#### 1.1.8.3 业务规则
+
+部署前检查输入、身份、网络、权限、物理所有权；失败拒绝、保留旧容器和数据，超时/中断不得绕开安全预检。 业务容器仅按显式服务名单操作。所有高风险写入以真实资源状态为准，不以命令受理、CLI 成功打印或配置文件内容单独宣称服务已就绪。
+
+#### 1.1.8.4 关键约束
+
+管理 Docker 的权限仅限授权宿主机与 `windhub-business` 项目；保留 Configuration 独立管理、数据卷、外部 Kafka/NATS/Redis/TDengine、第三方 DCEMS 不可变性。失败拒绝优于隐式修复，UNKNOWN 操作不得自动重发。
+
+#### 1.1.8.5 可配置参数
+
+参数只来自 `deploy/cli.yaml` 的 Configuration Endpoint / Docker Compose 文件与项目、显式 CLI 选项及 Configuration 当前 DTO；不得新增本地业务 YAML、备用配置库或未经批准的远程协调服务。
+
+#### 1.1.8.6 异常及处理
+
+无效输入、未授权、配置缺失或变更、文件漂移、容器身份冲突、网络角色错误、超时与资源不可达均按 fail-closed 拒绝；对已执行原生命令记录退出码与真实资源状态，不擅自删除卷或推定回滚成功。
+
+### 1.1.9 DEP-UR-09 EnergyManager 控制链运行
+
+#### 1.1.9.1 基本信息与触发方式
+
+| 字段 | 定义 |
+|---|---|
+| 编号 | DEP-UR-09 |
+| 触发 | 运维执行部署、预检、查询、发布或恢复操作 |
+| 核心目标 | EnergyManager 作为独立业务角色运行，使用 Configuration、Redis、Commander，在独立授权下验证真控制闭环。 |
+| 输入 | 受控 Bootstrap、Compose、发行物、Configuration 当前 DTO 与明确操作参数 |
+| 输出 | 可复核执行结果、拒绝原因、容器/配置身份与独立证据 |
+
+#### 1.1.9.2 业务流程
+
+校验操作权限与受控输入 → 校验 Compose/发行物及有效配置身份 → 校验实际资源与准入约束 → 执行允许的操作 → 独立观测结果。仅查询/规划操作不得产生任何 Docker 写入副作用。
+
+#### 1.1.9.3 业务规则
+
+EnergyManager 作为独立业务角色运行，使用 Configuration、Redis、Commander，在独立授权下验证真控制闭环。 业务容器仅按显式服务名单操作。所有高风险写入以真实资源状态为准，不以命令受理、CLI 成功打印或配置文件内容单独宣称服务已就绪。
+
+#### 1.1.9.4 关键约束
+
+管理 Docker 的权限仅限授权宿主机与 `windhub-business` 项目；保留 Configuration 独立管理、数据卷、外部 Kafka/NATS/Redis/TDengine、第三方 DCEMS 不可变性。失败拒绝优于隐式修复，UNKNOWN 操作不得自动重发。
+
+#### 1.1.9.5 可配置参数
+
+参数只来自 `deploy/cli.yaml` 的 Configuration Endpoint / Docker Compose 文件与项目、显式 CLI 选项及 Configuration 当前 DTO；不得新增本地业务 YAML、备用配置库或未经批准的远程协调服务。
+
+#### 1.1.9.6 异常及处理
+
+无效输入、未授权、配置缺失或变更、文件漂移、容器身份冲突、网络角色错误、超时与资源不可达均按 fail-closed 拒绝；对已执行原生命令记录退出码与真实资源状态，不擅自删除卷或推定回滚成功。
+
+### 1.1.10 DEP-UR-10 共享 Deployment 应用服务
+
+#### 1.1.10.1 基本信息与触发方式
+
+| 字段 | 定义 |
+|---|---|
+| 编号 | DEP-UR-10 |
+| 触发 | 运维执行部署、预检、查询、发布或恢复操作 |
+| 核心目标 | Deployment 是可直接 import 的 Python 应用模块，CLI 只负责交互和错误映射；应用模块不得依赖 CLI，也不新增独立 RPC/HTTP 进程或配置数据库。 |
+| 输入 | 受控 Bootstrap、Compose、发行物、Configuration 当前 DTO 与明确操作参数 |
+| 输出 | 可复核执行结果、拒绝原因、容器/配置身份与独立证据 |
+
+#### 1.1.10.2 业务流程
+
+校验操作权限与受控输入 → 校验 Compose/发行物及有效配置身份 → 校验实际资源与准入约束 → 执行允许的操作 → 独立观测结果。仅查询/规划操作不得产生任何 Docker 写入副作用。
+
+#### 1.1.10.3 业务规则
+
+Deployment 是可直接 import 的 Python 应用模块，CLI 只负责交互和错误映射；应用模块不得依赖 CLI，也不新增独立 RPC/HTTP 进程或配置数据库。 业务容器仅按显式服务名单操作。所有高风险写入以真实资源状态为准，不以命令受理、CLI 成功打印或配置文件内容单独宣称服务已就绪。
+
+#### 1.1.10.4 关键约束
+
+管理 Docker 的权限仅限授权宿主机与 `windhub-business` 项目；保留 Configuration 独立管理、数据卷、外部 Kafka/NATS/Redis/TDengine、第三方 DCEMS 不可变性。失败拒绝优于隐式修复，UNKNOWN 操作不得自动重发。
+
+#### 1.1.10.5 可配置参数
+
+参数只来自 `deploy/cli.yaml` 的 Configuration Endpoint / Docker Compose 文件与项目、显式 CLI 选项及 Configuration 当前 DTO；不得新增本地业务 YAML、备用配置库或未经批准的远程协调服务。
+
+#### 1.1.10.6 异常及处理
+
+无效输入、未授权、配置缺失或变更、文件漂移、容器身份冲突、网络角色错误、超时与资源不可达均按 fail-closed 拒绝；对已执行原生命令记录退出码与真实资源状态，不擅自删除卷或推定回滚成功。
+
+## 1.2 功能需求
+
+| 编号 | 部署功能 | 约束 |
+|---|---|---|
+| DEP-FR-01 | 部署源与发行物唯一性 | 仓库根 deploy/ 是唯一部署源；单一 Compose 声明所有业务角色，构建上下文为仓库根目录。 |
+| DEP-FR-02 | 离线及可复核交付 | 发行包含可验证的自有 OCI 镜像、Compose、Bootstrap、SQLite Seed、manifest 和 SHA-256 校验；第三方 Vendor 镜像与许可不随包修改。 |
+| DEP-FR-03 | Ubuntu 与工业网络部署 | 目标 Ubuntu 主机提供 Docker Engine/Compose；管理 Bridge、G1 plant_control、G2 device_field 相互隔离，现场网络在实际物理网口验收。 |
+| DEP-FR-04 | 统一 Compose 业务部署 | 仅允许业务服务的显式组合选择；Configuration 与第三方中间件不被 CLI 隐式启动、停止或删除。 |
+| DEP-FR-05 | Configuration 独立生命周期 | Configuration 由运维独立部署、启动及恢复；恢复后业务配置生效必须显式 Reload，不允许部署入口替代配置权威。 |
+| DEP-FR-06 | CLI 与手动部署一致性 | CLI 与手动 Compose 在镜像、Service ID、配置源、环境、网络、卷和运行参数上一致，部署操作共享一套安全预检逻辑。 |
+| DEP-FR-07 | 配置集中管理与生效 | 所有业务 DTO 来自 Configuration SQLite，经同一事务的全局 config_hash 固化；CLI 与 Deployment 不持有第二份配置库。 |
+| DEP-FR-08 | 部署安全、恢复与完整性 | 部署前检查输入、身份、网络、权限、物理所有权；失败拒绝、保留旧容器和数据，超时/中断不得绕开安全预检。 |
+| DEP-FR-09 | EnergyManager 控制链运行 | EnergyManager 作为独立业务角色运行，使用 Configuration、Redis、Commander，在独立授权下验证真控制闭环。 |
+| DEP-FR-10 | 共享 Deployment 应用服务 | Deployment 是可直接 import 的 Python 应用模块，CLI 只负责交互和错误映射；应用模块不得依赖 CLI，也不新增独立 RPC/HTTP 进程或配置数据库。 |
+
+## 1.3 性能需求
+
+部署规划和输入校验使用有界文件与 CLI 调用；Docker Compose config 解析最长 30 s、容器状态检查最长 15～20 s、配置 RPC 10～15 s，容器命令默认最长 120 s。外部系统超时必须失败并保留实际退出码。
+
+## 1.4 可靠性需求
+
+本机唯一 Compose 文件 `flock` 保证协作进程串行；启动前对 Compose、.env、Bootstrap 的设备号、inode 与 SHA-256 进行两次校验，并对 Configuration 全局 Hash 做两阶段复核。中断不得重新创建已有健康容器；启动使用 `--no-deps --no-recreate`。本机锁不能冒充跨主机 Owner Fencing。
+
+## 1.5 安全需求
+
+仅显式允许的业务服务、统一项目、授权 Docker Socket、受限 Configuration RPC；拒绝 Symlink Bootstrap/Compose/.env；禁止通过命令拼接执行 Shell，不允许 CLI 代管 Configuration、Vendor 或第三方基础设施。所有远程/跨主机归属能力必须先有单独批准的可信机制；缺失时不得声明跨主机部署安全通过。
+
+## 1.6 横切能力需求
+
+唯一全局 `config_hash`、Service ID 唯一性、Gateway G1/G2 工业网隔离、可追溯 CLI 退出码、独立运行日志、Common 九 RPC、部署与控制权审计。CLI 与部署应用层的异常语义独立于用户界面。
+
+## 1.7 总—分一致性检查
+
+部署源唯一、业务范围唯一、配置权威唯一、每项高风险操作均经预检；本设计覆盖原有 DEP-01～09 和共享应用层 DEP-UR-10，直接依赖正式 Configuration、Common、CLI 与工业网接口，无自建独立管理 RPC。
+
+# 2. 用例视图
+
+## 2.1 系统上下文图
+
+```mermaid
+flowchart TB
+  OP["授权运维用户"] --> CLI["CLI（Typer）"]
+  CLI --> DEP["Deployment（共享应用模块）"]
+  DEP --> CFG["Configuration Service（配置权威）"]
+  DEP --> DOCK["Docker Engine / Compose"]
+  DOCK --> BIZ["业务容器 / 网络 / 持久卷"]
+  BUILD["deploy/ 发行与安装资源"] --> DEP
+  VENDOR["DCEMS 与外部中间件"] -. "仅核验，不代管" .-> DEP
+```
+
+<p class="figure-caption">图 2-1 Deployment 上下文</p>
+
+## 2.2 业务场景与完整用例
+
+<p class="table-caption">表 2-1 UC、场景与验收关联</p>
+
+| UC | 业务目标 | SC（N/E/R） | TC |
+|---|---|---|---|
+| DEP-UC-001 | Ubuntu 安装与发行包校验 | DEP-SC-001-N/E/R | DEP-TC-001-01 |
+| DEP-UC-002 | 管理网络与工业网络隔离 | DEP-SC-002-N/E/R | DEP-TC-002-01 |
+| DEP-UC-003 | Configuration 独立启动与引导 | DEP-SC-003-N/E/R | DEP-TC-003-01 |
+| DEP-UC-004 | CLI 与 Compose 差量业务部署 | DEP-SC-004-N/E/R | DEP-TC-004-01 |
+| DEP-UC-005 | 备份恢复、升级与受控移除 | DEP-SC-005-N/E/R | DEP-TC-005-01 |
+| DEP-UC-006 | 构建和校验发行包 | DEP-SC-006-N/E/R | DEP-TC-006-01 |
+| DEP-UC-007 | 外部 DCEMS 与授权边界 | DEP-SC-007-N/E/R | DEP-TC-007-01 |
+| DEP-UC-008 | 部署前置校验及失败恢复 | DEP-SC-008-N/E/R | DEP-TC-008-01 |
+| DEP-UC-009 | EnergyManager 真实控制闭环 | DEP-SC-009-N/E/R | DEP-TC-009-01 |
+| DEP-UC-010 | 共享 Deployment 业务操作 | DEP-SC-010-N/E/R | DEP-TC-010-01 |
+
+### 2.2.1 DEP-UC-001 Ubuntu 安装与发行包校验
+
+<p class="table-caption">表 2-2 DEP-UC-001 完整业务用例</p>
+
+| 字段 | 设计要求 |
+|---|---|
+| 用例、场景及关联需求 | DEP-UC-001；DEP-SC-001（正常 `DEP-SC-001-N`、异常 `DEP-SC-001-E`、恢复 `DEP-SC-001-R`）；DEP-01、DEP-02、DEP-03、DEP-08 |
+| 参与者与触发 | 发行管理员、受控 Ubuntu 主机；接收部署操作或现场恢复指令后触发 |
+| 输入及前置条件 | 发布 manifest、镜像归档、SHA-256 校验单、主机权限与系统包；需符合当前已批准的安全权限和独立配置生命周期 |
+| 主业务流程 | 检查主机与软件来源→验证文件摘要→安装 Docker/Compose→验证加载镜像 ID 和发行标签→创建受控运行目录 |
+| 输出与可观察结果 | 安装完成且归档文件、镜像 ID、运行目录和工具链可追溯 |
+| 异常与恢复 | 坏包、错误本地标签或 digest 不一致直接拒绝；换回受信发行物后重新从失败步骤验收 |
+| 对应验收 | DEP-TC-001-01；第10.2.1节含正常、异常和恢复观测要求 |
+
+### 2.2.2 DEP-UC-002 管理网络与工业网络隔离
+
+<p class="table-caption">表 2-3 DEP-UC-002 完整业务用例</p>
+
+| 字段 | 设计要求 |
+|---|---|
+| 用例、场景及关联需求 | DEP-UC-002；DEP-SC-002（正常 `DEP-SC-002-N`、异常 `DEP-SC-002-E`、恢复 `DEP-SC-002-R`）；DEP-03、DEP-08 |
+| 参与者与触发 | 现场网络运维、Docker 主机；接收部署操作或现场恢复指令后触发 |
+| 输入及前置条件 | 受控网卡、Bridge、device_field 与 plant_control 网段、两网关 Service ID；需符合当前已批准的安全权限和独立配置生命周期 |
+| 主业务流程 | 核对物理网口和地址→检查网段/路由冲突→分别创建网络→验证 G1/G2 网卡归属、跨网段隔离和授权连接 |
+| 输出与可观察结果 | 网关在各自工业网、管理网共用受控 Bridge；现场网互不混用 |
+| 异常与恢复 | 网口冲突、IP/路由错误、跨网越权拒绝；网络恢复后重新逐段验证，无权限自动修网 |
+| 对应验收 | DEP-TC-002-01；第10.2.2节含正常、异常和恢复观测要求 |
+
+### 2.2.3 DEP-UC-003 Configuration 独立启动与引导
+
+<p class="table-caption">表 2-4 DEP-UC-003 完整业务用例</p>
+
+| 字段 | 设计要求 |
+|---|---|
+| 用例、场景及关联需求 | DEP-UC-003；DEP-SC-003（正常 `DEP-SC-003-N`、异常 `DEP-SC-003-E`、恢复 `DEP-SC-003-R`）；DEP-05、DEP-07、DEP-08 |
+| 参与者与触发 | 独立 Configuration 运维管理员；接收部署操作或现场恢复指令后触发 |
+| 输入及前置条件 | Bootstrap YAML、SQLite 2.1.0 Seed、唯一 configuration DNS、管理员令牌和持久卷；需符合当前已批准的安全权限和独立配置生命周期 |
+| 主业务流程 | 核验卷所有权及网络→独立配置 Project 启动→检查 Schema/FK、Common READY 和权威 Hash→随后允许业务启动 |
+| 输出与可观察结果 | Configuration 独立且唯一，记录真实生效配置、健康、日志和 Hash |
+| 异常与恢复 | 无令牌、无效库、DNS/IP变更后重连失败不得 READY；恢复名称解析和合法凭据后重新查询，不由 CLI 启停 Config |
+| 对应验收 | DEP-TC-003-01；第10.2.3节含正常、异常和恢复观测要求 |
+
+### 2.2.4 DEP-UC-004 CLI 与 Compose 差量业务部署
+
+<p class="table-caption">表 2-5 DEP-UC-004 完整业务用例</p>
+
+| 字段 | 设计要求 |
+|---|---|
+| 用例、场景及关联需求 | DEP-UC-004；DEP-SC-004（正常 `DEP-SC-004-N`、异常 `DEP-SC-004-E`、恢复 `DEP-SC-004-R`）；DEP-04、DEP-06 |
+| 参与者与触发 | CLI 操作者、业务部署管理员；接收部署操作或现场恢复指令后触发 |
+| 输入及前置条件 | 业务 Service 选择、合法配置闭包、镜像引用、已运行容器状态；需符合当前已批准的安全权限和独立配置生命周期 |
+| 主业务流程 | CLI 与手动 Compose 采用同一 Project/服务列表→预检目标→跳过运行中容器→启动待启动容器→查询真实 Common READY |
+| 输出与可观察结果 | 受管业务集合、镜像 ID、环境、Service ID 和部署后业务状态一致 |
+| 异常与恢复 | 未知 Service、配置/依赖缺失与 Profile 误选拒绝；解除故障后只启动未运行对象，不能误启动 Configuration |
+| 对应验收 | DEP-TC-004-01；第10.2.4节含正常、异常和恢复观测要求 |
+
+### 2.2.5 DEP-UC-005 备份恢复、升级与受控移除
+
+<p class="table-caption">表 2-6 DEP-UC-005 完整业务用例</p>
+
+| 字段 | 设计要求 |
+|---|---|
+| 用例、场景及关联需求 | DEP-UC-005；DEP-SC-005（正常 `DEP-SC-005-N`、异常 `DEP-SC-005-E`、恢复 `DEP-SC-005-R`）；DEP-02、DEP-05、DEP-08 |
+| 参与者与触发 | 授权运维与恢复管理员；接收部署操作或现场恢复指令后触发 |
+| 输入及前置条件 | 备份归档、当前 Schema、升级镜像、持久卷及删除授权；需符合当前已批准的安全权限和独立配置生命周期 |
+| 主业务流程 | 备份并验证一致性→隔离恢复或替换发行镜像→检查配置 Hash/业务状态→只按独立 Project 删除授权对象 |
+| 输出与可观察结果 | 恢复数据完整、业务可重建、外部中间件及 Configuration 不被误删除 |
+| 异常与恢复 | 损坏备份、Schema 不兼容、在途写入未知或无授权均拒绝；修复后按独立恢复证据执行 |
+| 对应验收 | DEP-TC-005-01；第10.2.5节含正常、异常和恢复观测要求 |
+
+### 2.2.6 DEP-UC-006 构建和校验发行包
+
+<p class="table-caption">表 2-7 DEP-UC-006 完整业务用例</p>
+
+| 字段 | 设计要求 |
+|---|---|
+| 用例、场景及关联需求 | DEP-UC-006；DEP-SC-006（正常 `DEP-SC-006-N`、异常 `DEP-SC-006-E`、恢复 `DEP-SC-006-R`）；DEP-01、DEP-02、DEP-08 |
+| 参与者与触发 | 发行构建负责人、隔离 Docker builder；接收部署操作或现场恢复指令后触发 |
+| 输入及前置条件 | 仓库根源码、构建上下文、Dockerfile、依赖锁文件和发行配置；需符合当前已批准的安全权限和独立配置生命周期 |
+| 主业务流程 | 从仓库根构建单一 OCI 镜像→核验产物身份/版本→生成 release 和清单→以独立工具复核摘要与 Compose 参数 |
+| 输出与可观察结果 | 可不依赖源码仓库安装的发行物与 manifest、镜像 ID、源码唯一性证据 |
+| 异常与恢复 | 错误构建上下文、缺依赖、重复 deploy/src 或摘要不符拒绝交付；恢复正确源输入后重新构建 |
+| 对应验收 | DEP-TC-006-01；第10.2.6节含正常、异常和恢复观测要求 |
+
+### 2.2.7 DEP-UC-007 外部 DCEMS 与授权边界
+
+<p class="table-caption">表 2-8 DEP-UC-007 完整业务用例</p>
+
+| 字段 | 设计要求 |
+|---|---|
+| 用例、场景及关联需求 | DEP-UC-007；DEP-SC-007（正常 `DEP-SC-007-N`、异常 `DEP-SC-007-E`、恢复 `DEP-SC-007-R`）；DEP-08、DEP-09 |
+| 参与者与触发 | 运维管理员、外部 DCEMS 维护方；接收部署操作或现场恢复指令后触发 |
+| 输入及前置条件 | 受许可 DCEMS、G1 工业输入映射、工业网络和独立 Vendor 控制权限；需符合当前已批准的安全权限和独立配置生命周期 |
+| 主业务流程 | 确认 Vendor 安装与授权边界→只校验真实工业协议读写→记录无权/无许可情况→验证不越界管理对方进程 |
+| 输出与可观察结果 | 外部依赖状态与自身部署验收分开，不伪造 DCEMS 闭环成功 |
+| 异常与恢复 | 无许可或物理网络不可用记录 BLOCKED；授权恢复才允许继续，不擅自修改 Vendor 镜像或授权 |
+| 对应验收 | DEP-TC-007-01；第10.2.7节含正常、异常和恢复观测要求 |
+
+### 2.2.8 DEP-UC-008 部署前置校验及失败恢复
+
+<p class="table-caption">表 2-9 DEP-UC-008 完整业务用例</p>
+
+| 字段 | 设计要求 |
+|---|---|
+| 用例、场景及关联需求 | DEP-UC-008；DEP-SC-008（正常 `DEP-SC-008-N`、异常 `DEP-SC-008-E`、恢复 `DEP-SC-008-R`）；DEP-03、DEP-04、DEP-05、DEP-08 |
+| 参与者与触发 | 运维审核人、CLI/Compose 受管部署；接收部署操作或现场恢复指令后触发 |
+| 输入及前置条件 | 无效镜像、冲突网段、缺失依赖、无权操作和回滚条件；需符合当前已批准的安全权限和独立配置生命周期 |
+| 主业务流程 | 预检并计划变更→对非法输入提前拒绝→失败时隔离已创建资源→再次核验旧资源与持久数据 |
+| 输出与可观察结果 | 拒绝原因、退出码和残留资源可观测，授权范围外不产生副作用 |
+| 异常与恢复 | 预检不通过不得进入受管部署；只在前提恢复且旧对象完整时有界重试 |
+| 对应验收 | DEP-TC-008-01；第10.2.8节含正常、异常和恢复观测要求 |
+
+### 2.2.9 DEP-UC-009 EnergyManager 真实控制闭环
+
+<p class="table-caption">表 2-10 DEP-UC-009 完整业务用例</p>
+
+| 字段 | 设计要求 |
+|---|---|
+| 用例、场景及关联需求 | DEP-UC-009；DEP-SC-009（正常 `DEP-SC-009-N`、异常 `DEP-SC-009-E`、恢复 `DEP-SC-009-R`）；DEP-05、DEP-08、DEP-09 |
+| 参与者与触发 | EnergyManager 运维、授权调度端、Commander/网关；接收部署操作或现场恢复指令后触发 |
+| 输入及前置条件 | 有效运行配置、Redis 状态、独立 Commander 与 G2/DG 设备反馈、控制权策略；需符合当前已批准的安全权限和独立配置生命周期 |
+| 主业务流程 | 启动业务角色并验证配置→授权使能与目标→观察逐周期计算与设备设定→关联 Commander 受理/执行/设备反馈→测试 DCEMS 并存 |
+| 输出与可观察结果 | 周期、指令、权限、执行结果与真实测量反馈可关联，运行错误不伪 READY |
+| 异常与恢复 | Config/Redis/Commander 故障、过期值、UNKNOWN 写、控制权冲突阻断非法新指令；恢复后按新安全周期复核 |
+| 对应验收 | DEP-TC-009-01；第10.2.9节含正常、异常和恢复观测要求 |
+
+### 2.2.10 DEP-UC-010 共享 Deployment 业务操作
+
+| 项目 | 规定 |
+|---|---|
+| 触发 | CLI deploy plan/validate/up/status/down，service compose |
+| 正常 N | CLI 解析参数并委托 Deployment Application，返回相同 Compose 运行结果 |
+| 异常 E | 配置漂移、Hash 变化、错误 Service ID 或 Compose 失败，应用抛出有类型错误，CLI 只映射终端退出码 |
+| 恢复 R | 恢复合法文件和当前配置后重新预检，不复用旧 Hash，保证不删除旧容器、持久卷及外部服务 |
+| 证据 | CLI 实际命令、Deployment 独立函数调用、docker inspect、Configuration Hash、受管容器 ID |
+
+## 2.3 关键业务交互
+
+```mermaid
+sequenceDiagram
+  participant U as 运维 / CLI
+  participant D as Deployment
+  participant C as Configuration
+  participant E as Docker Engine
+  U->>D: up(service IDs, config)
+  D->>E: Compose config --quiet
+  D->>C: GetDatabaseInfo + DTO（全量 Service ID / 网络）
+  C-->>D: 同一全局 config_hash
+  D->>D: flock + 文件指纹前后核验
+  D->>C: GetDatabaseInfo 二次 Hash 校验
+  D->>E: Compose up --no-deps --no-recreate
+  E-->>D: 实际退出码
+  D-->>U: 操作结果或明确拒绝
+```
+
+<p class="figure-caption">图 2-2 部署控制时序</p>
+
+## 2.4 用例覆盖检查
+
+DEP-UC-001～009 与既有 DEP-TC-001～009 的 N/E/R 场景一对一保留；新增 UC-010 对共享应用入口独立验证，任何纯单元 Mock 均不得替代原有真实 Docker/Ubuntu/工业网络验收。
+
+# 3. 逻辑视图
+
+## 3.1 模块设计（含 Level 1 DFD）
+
+```mermaid
+flowchart LR
+  I["0 外部 CLI 请求"] --> P1["1 部署计划/选择"]
+  P1 --> P2["2 安全预检与身份核对"]
+  CF[("Configuration RPC 当前 DTO")] --> P2
+  Y[("Bootstrap/Compose/.env")] --> P1
+  Y --> P2
+  P2 --> P3["3 执行受限 Compose"]
+  P3 --> DO["Docker Engine"]
+  DO --> P4["4 状态与退出结果"]
+  P4 --> O["CLI 终端结果"]
+```
+
+<p class="figure-caption">图 3-1 Deployment DFD Level 1</p>
+
+## 3.2 领域数据模型
+
+| 概念 | 字段与约束 | 来源 |
+|---|---|---|
+| Bootstrap | schema_version、file_version、Configuration endpoint、Compose 路径、Project | CLI 独立引导 YAML |
+| DeploymentPlan | project = windhub-business、显式 Business Service 集 | 当前 Compose |
+| DeploymentIdentity | Service ID、ServiceType、配置 DTO、全局 Hash | Configuration |
+| InputFingerprint | device、inode、SHA-256 | 本地主机受控文件 |
+| ExecutionOutcome | Compose 退出码、已执行操作、容器状态 | Docker Engine |
+| DeploymentError | 准入拒绝、输入漂移、身份不符等 | Application |
+| DeploymentExecutionError | 非零退出码，必须保留原码 | Compose Adapter |
+
+不创建新的配置业务表、租约表或影子持久化仓库。
+
+## 3.3 状态机
+
+```mermaid
+stateDiagram-v2
+  [*] --> INPUT_VALIDATION
+  INPUT_VALIDATION --> PREFLIGHT: 文件与项目有效
+  INPUT_VALIDATION --> REJECTED: 无效 / 非授权
+  PREFLIGHT --> RECHECK: 配置 DTO、Hash、资源有效
+  PREFLIGHT --> REJECTED: 身份冲突 / 网络错误
+  RECHECK --> EXECUTING: 指纹及全局 Hash 未变化
+  RECHECK --> REJECTED: TOCTOU 漂移
+  EXECUTING --> COMPLETED: Compose 成功
+  EXECUTING --> FAILED: Compose 非零 / 超时
+  COMPLETED --> [*]
+  REJECTED --> [*]
+  FAILED --> [*]
+```
+
+<p class="figure-caption">图 3-2 部署操作状态机</p>
+
+## 3.4 错误类设计
+
+`DeploymentError(ValueError)` 表示参数、预检或权限拒绝；`DeploymentExecutionError(RuntimeError)` 携带非零 `code`。CLI 将前者映射到 Typer 参数错误，将后者映射到相同退出码。业务模块不得通过引入 Typer 或调用 CLI 私有函数处理部署错误。
+
+## 3.5 组件协作
+
+CLI 调用 `deployment.service` 的 `plan/validate/up/operate_service/status/down`。Deployment 通过 Configuration gRPC、受控文件及 Docker CLI 实现操作；不得导入 CLI、Collector、Sink、Storage 等进程实现。不支持 Web Admin、Web Service 或新增独立部署进程。
+
+# 4. 进程视图
+
+## 4.1 模块生命周期状态机
+
+Deployment 在一次 CLI 调用内同步创建、执行、释放。无常驻进程、任务池或进程间消息队列；唯一长生命周期资源是被操作的 Docker 业务容器及其持久卷。
+
+## 4.2 模块启动与关闭流程
+
+### 4.2.1 冷启动流程
+
+读取 CLI Bootstrap → 校验 Compose 项目及显式服务 → 获取全局 Configuration Hash 和业务 DTO → 加锁及预检 → 执行受控操作；业务启动不包括 Configuration 自动启动。
+
+### 4.2.2 退出流程
+
+CLI 结束时关闭 gRPC Channel、文件描述符与本机锁。容器命令失败须保留业务原有持久卷/外部服务，避免在退出阶段自动删除或盲目重试。
+
+## 4.3 运行时执行单元与任务映射
+
+| 单元 | 执行模型 | 资源 |
+|---|---|---|
+| CLI | 单进程，同步方法调用 | 标准输入输出 |
+| Deployment | 同进程、顺序预检与命令执行 | Compose 配置文件锁 |
+| Configuration RPC | 短时同步 gRPC | 有界 deadline / Channel |
+| Docker Compose | 子进程同步完成 | 受限服务、受限超时 |
+| 业务服务 | 独立受管 OCI 容器 | 生产数据、工业网络 |
+
+## 4.4 并发、同步与调度
+
+`flock` 为本地协作串行门禁；输入文件指纹与 Configuration Hash 双检避免本机预检后漂移。跨主机并发启动并非该锁的保证范围，不能用静态不重叠 Broker 列表证明 Kafka 物理集群所有权。
+
+## 4.5 资源管理与故障恢复
+
+失败时释放锁和 Channel，保留退出码与真实 Docker 状态；若 Configuration、Docker、网络异常则拒绝继续；恢复需重新取得当前配置并重做预检。无可信跨主机所有权证据时不得宣布生产级并发部署安全。
+
+# 5. 开发视图
+
+## 5.1 工程目录结构
+
+```text
+src/
+  deployment/
+    __init__.py
+    service.py       # 共享应用逻辑、Compose 适配与预检
+  cli/
+    main.py          # Typer / 终端错误映射
+    configuration_commands.py
+deploy/              # 唯一 Dockerfile、Compose、Seed、发行源
+tests/cli/deployment/ # 共享部署与 CLI 行为契约
+tests/scripts/deployment/
+tests/e2e/
+```
+
+## 5.2 分层职责及对应测试
+
+Deployment 承担所有业务部署规则；CLI 只负责参数与显示；真实 Docker/Configuration 责任属于部署 Adapter；代码与相关测试都必须导入同一 Deployment 应用函数。禁止为未来 Web 服务创建无调用方的抽象接口或空层。
+
+## 5.3 静态依赖方向与端口实现
+
+`cli → deployment → {contracts, core.infrastructure.service_endpoint, Docker CLI}`。部署模块不得依赖 `cli` 或业务进程包，import-linter 强制此依赖约束。
+
+## 5.4 运行时组件与源码责任映射
+
+| 部署操作 | Application 入口 | CLI 入口 |
+|---|---|---|
+| 计划 | `deployment.service.plan` | `deploy plan` |
+| 校验 | `deployment.service.validate` | `deploy validate` |
+| 启动 | `deployment.service.up` | `deploy up` |
+| 状态 | `deployment.service.status` | `deploy status` |
+| 停止 | `deployment.service.down` | `deploy down --yes` |
+| 单服务操作 | `deployment.service.operate_service` | `service compose` |
+
+## 5.5 裁剪与一致性要求
+
+只保留现行路径，不在 CLI 源码保留转发别名、同名旧私有部署函数或重复预检；测试由部署模块单一权威实现承担。执行顺序与安全语义遵从第 2～4 章。
+
+# 6. 物理视图（部署视图）
+
+## 6.1 部署拓扑及网络依赖
+
+```mermaid
+flowchart TB
+  subgraph HOST["Ubuntu / Docker"]
+    CF["Configuration（独立项目）"]
+    subgraph BIZ["windhub-business"]
+      C["Collector"] --> S["Sink"]
+      S --> G1["Gateway G1 / plant_control"]
+      S --> R["Redis"]
+      S --> K["Kafka"]
+      K --> ST["Storage"]
+      EM["EnergyManager"] --> CMD["Commander"]
+      CMD --> G2["Gateway G2 / device_field"]
+      G2 <--> DG["Data Generator（模拟 PLC）"]
+    end
+  end
+  G1 <-->|Modbus| DC["DCEMS 第三方（不可变）"]
+  R --> EM
+  ST --> TD["TDengine"]
+```
+
+<p class="figure-caption">图 6-1 实际网络边界与业务路径</p>
+
+现行 `deploy/compose.yaml` 是唯一 Compose 权威，`deploy/Dockerfile` 使用仓库根构建上下文，所有自有业务共用唯一 OCI 镜像。Configuration 独立生命周期，NATS、Kafka、Redis、TDengine 和不可变 DCEMS 保持第三方资源边界；不得在管理侧替代工业协议真实性。
+
+## 6.2 配置、资源和故障域
+
+管理 Bridge 仅供服务管理 RPC，G1 绑定 plant_control、G2 绑定 device_field；Service ID 和实际 IP/端口从现行 Compose、Configuration 对照；持久数据卷独立于容器删除生命周期，`down` 无 `-v`；外部 Vendor 镜像和许可不修改。
+
+# 7. 对外接口与通信契约
+
+## 7.1 接口分类与责任
+
+Deployment 仅提供进程内 Python API；无新 gRPC、HTTP、CLI Server、持久库。出站是 Configuration Service 的 `GetDatabaseInfo`、`GetServiceRuntimeConfig` 与 Docker Compose 子进程。CLI 是唯一已定义的人机入站入口。
+
+## 7.2 专用接口契约
+
+| 方法 | 输入 | 结果/副作用 |
+|---|---|---|
+| `plan(config)` | 可选合法 Bootstrap Path | 项目和业务服务列表；只读 |
+| `validate(config)` | 合法 Bootstrap Path | 当前全局 Hash；只读、受控 Compose config |
+| `up(names, all_services, config)` | 互斥显式名单或全选 | 安全预检后 `--no-deps --no-recreate` |
+| `operate_service(action, service, config)` | 允许动作与业务 Service | start/up 同预检；其余只操作该 Service |
+| `status(config)` | 合法 Bootstrap Path | Docker Compose ps |
+| `down(confirm, config)` | confirm 必须为 True | 只停止当前业务项目，不删除卷 |
+
+## 7.3 公共接口实现和错误映射
+
+Deployment 不注册 CommonService；它只消费 Configuration 正式 RPC。CLI 将 DeploymentError 转为 BadParameter，将 DeploymentExecutionError.code 原样转为 CLI 非零退出；不得依靠解析错误字符串判定业务状态。
+
+## 7.4 关键接口时序
+
+参见图 2-2；`up/start` 必须在同一锁保护下完成 Compose 文件基线、实际 DTO Hash、输入漂移、Hash 复查与原生命令执行。
+
+# 8. 专题技术设计
+
+## 8.1 发行、离线安装与升级
+
+发行自有镜像、可独立部署 Compose、Configuration/CLI 引导和 SQLite Seed；Ubuntu 离线 Docker/Compose 依赖完整闭包。校验 SHA-256、真实镜像 ID、配置和目标物理网络，不把容器 Running 等同于业务就绪。
+
+## 8.2 安全预检与 TOCTOU
+
+同一 Compose 项目中所有已声明业务 Service ID 必须全局唯一，包括本轮未选择的服务。G1/G2 不得复用 Service ID，工业 IP/网段必须按冻结配置对应。Docker 本地 Sink 身份检查仅覆盖本机，可发现同 Service ID 的其他本机项目，**不能**代替不同主机同 Kafka 集群物理归属的可信证明。
+
+## 8.3 备份、恢复与外部 DCEMS
+
+Configuration Restore 不隐式触发业务 Reload。Storage/TDengine 的恢复、归档和 Kafka Offset 责任由对应业务设计定义，Deployment 不重建历史记录。Vendor DCEMS 是不可变外部系统，合法许可缺失时标记 BLOCKED，禁止更改源码或镜像。
+
+# 9. 配置设计
+
+## 9.1 Service 配置
+
+只有 `deploy/cli.yaml` 中的 Configuration Endpoint、受控 Compose Path 和固定 `windhub-business` Project，以及 `deploy/configuration.yaml` 独立 Bootstrap。业务运行配置属于 Configuration SQLite View 和同事务 Hash。
+
+## 9.2 业务配置
+
+部署模块无业务配置 YAML、缓存版本库和额外持久配置模型；针对不同业务 Service 的 ID、Gateway Task 与网络由当前 Configuration DTO 定义。
+
+## 9.3 配置模型与完整性
+
+每次有风险写入前复查物理文件身份、SHA-256、配置全局 Hash。文件 Symlink、缺失资源、跨角色工业网绑定、无效 DTO 与未批准 Service ID 均禁止执行，失败不得落入默认宽松模式。
+
+# 10. 测试与验收
+
+## 10.1 测试范围与环境
+
+独立应用单元测试验证部署规则、参数、异常和 CLI 映射；真实 Compose/SQLite/Configuration gRPC 验证预检与双 TOCTOU；Ubuntu 实物网络及全链 E2E 验证发行、G1/G2、DCEMS、EM 与持久数据。所有真实结论使用明确 nodeid、容器身份、镜像摘要、配置 Hash、退出码和独立观察证据。
+
+## 10.2 用例测试与验收
+
+### 10.2.1 DEP-TC-001-01（DEP-UC-001）
+
+<p class="table-caption">表 10-1 DEP-UC-001 部署测试与验收</p>
+
+| 字段 | 必需工况与判据 |
+|---|---|
+| 用例及关联需求 | **DEP-UC-001 / DEP-TC-001-01**；DEP-01、DEP-02、DEP-03、DEP-08 |
+| 测试范围与环境 | `e2e/functional`；真实 Ubuntu、Docker/Compose、发行包与网络权限；不以模拟服务代替真实验收链 |
+| 前置条件 | 发行物及镜像版本已核验；按本场景准备隔离测试资源、可恢复旧数据和有效权限，预先记录当前状态/Hash；不满足时 BLOCKED |
+| 工况与输入 | DEP-SC-001-N/E/R； Ubuntu 裸机准备、Docker/Compose 安装、完整发行包校验；正常合法输入、边界值、非法输入、断连及恢复均需执行 |
+| 执行与观测 | 对照发行清单执行实际安装并核对所有文件摘要；异常拒绝必须可观察且记录实际输出与退出码 |
+| 验收判据 | 安装可重现，镜像摘要与文件校验一致；异常约束：错误镜像摘要、加载镜像 ID 与 manifest 不符、文件损坏必须阻止部署；恢复判据：修复/更换损坏发行件、重新校验摘要后仅对未完成的安装阶段有界重试，不覆盖旧有效数据 |
+| 证据与结果 | 镜像 SHA/digest、Compose、Service ID、配置 Hash、命令输出、运行日志、故障注入及解除时标、独立对端读回；pytest nodeid 由独立测试收集确定； |
+
+### 10.2.2 DEP-TC-002-01（DEP-UC-002）
+
+<p class="table-caption">表 10-2 DEP-UC-002 部署测试与验收</p>
+
+| 字段 | 必需工况与判据 |
+|---|---|
+| 用例及关联需求 | **DEP-UC-002 / DEP-TC-002-01**；DEP-03、DEP-08 |
+| 测试范围与环境 | `e2e/functional`；真实 Ubuntu 双工业网卡、macvlan 和隔离设备；不以模拟服务代替真实验收链 |
+| 前置条件 | 发行物及镜像版本已核验；按本场景准备隔离测试资源、可恢复旧数据和有效权限，预先记录当前状态/Hash；不满足时 BLOCKED |
+| 工况与输入 | DEP-SC-002-N/E/R； 创建 bridge、G1 plant_control 与 G2 device_field macvlan；正常合法输入、边界值、非法输入、断连及恢复均需执行 |
+| 执行与观测 | 启动真实 G1/G2 网络和工业端口并尝试越权互通；异常拒绝必须可观察且记录实际输出与退出码 |
+| 验收判据 | G1_SERVICE_ID/G2_SERVICE_ID 不同且绑定分别是 plant_control/device_field；错误网段、角色交换和 Task 指向错误 Service 必须在预检失败；真实物理网卡工业互通与隔离可验证；异常约束：错误物理网口与跨角色访问必须拒绝；恢复判据：恢复正确物理网口、授权网段和可解析管理网络后重新验证 G1/G2 互通与隔离；严禁以放宽网络隔离实现恢复 |
+| 证据与结果 | 镜像 SHA/digest、Compose、Service ID、配置 Hash、命令输出、运行日志、故障注入及解除时标、独立对端读回；pytest nodeid 由独立测试收集确定； |
+
+### 10.2.3 DEP-TC-003-01（DEP-UC-003）
+
+<p class="table-caption">表 10-3 DEP-UC-003 部署测试与验收</p>
+
+| 字段 | 必需工况与判据 |
+|---|---|
+| 用例及关联需求 | **DEP-UC-003 / DEP-TC-003-01**；DEP-05、DEP-07、DEP-08 |
+| 测试范围与环境 | `e2e/functional`；隔离配置数据库、真实容器引擎；不以模拟服务代替真实验收链 |
+| 前置条件 | 发行物及镜像版本已核验；按本场景准备隔离测试资源、可恢复旧数据和有效权限，预先记录当前状态/Hash；不满足时 BLOCKED |
+| 工况与输入 | DEP-SC-003-N/E/R； Configuration 独立启动、SQLite seed 初始化及健康验证；正常合法输入、边界值、非法输入、断连及恢复均需执行 |
+| 执行与观测 | 启动 Configuration、查询 Common，再调用 CLI --all；异常拒绝必须可观察且记录实际输出与退出码 |
+| 验收判据 | ID/外键闭包一致，Common READY，不被 CLI --all 误启停；异常约束：无效 Seed/外键拒绝；Configuration hostname 解析失败或实例重建换 IP 后须按名称重连；管理员令牌缺失/无效拒绝，CLI 不启动 Configuration；恢复判据：恢复唯一 Configuration hostname、有效管理员凭据与正确 Seed，按原 Service ID 重新连接并核验全局 Hash；不由 CLI 自动重建配置服务 |
+| 证据与结果 | 镜像 SHA/digest、Compose、Service ID、配置 Hash、命令输出、运行日志、故障注入及解除时标、独立对端读回；pytest nodeid 由独立测试收集确定； |
+
+### 10.2.4 DEP-TC-004-01（DEP-UC-004）
+
+<p class="table-caption">表 10-4 DEP-UC-004 部署测试与验收</p>
+
+| 字段 | 必需工况与判据 |
+|---|---|
+| 用例及关联需求 | **DEP-UC-004 / DEP-TC-004-01**；DEP-04、DEP-06 |
+| 测试范围与环境 | `e2e/functional`；固定 config_hash 和真实业务容器；不以模拟服务代替真实验收链 |
+| 前置条件 | 发行物及镜像版本已核验；按本场景准备隔离测试资源、可恢复旧数据和有效权限，预先记录当前状态/Hash；不满足时 BLOCKED |
+| 工况与输入 | DEP-SC-004-N/E/R； 手动 Compose 与 CLI 选择性启动相同业务集；正常合法输入、边界值、非法输入、断连及恢复均需执行 |
+| 执行与观测 | 依次以 Compose 与 CLI 启动完全一致的服务集并对比；异常拒绝必须可观察且记录实际输出与退出码 |
+| 验收判据 | 实际业务容器与参数等价，真实末端可读回；异常约束：不允许隐式依赖启动或错误的配置引用；恢复判据：修复缺失依赖、错误 Service ID 或 Compose 选择后只重试未启动业务容器；已运行容器和外部数据保持不变 |
+| 证据与结果 | 镜像 SHA/digest、Compose、Service ID、配置 Hash、命令输出、运行日志、故障注入及解除时标、独立对端读回；pytest nodeid 由独立测试收集确定； |
+
+### 10.2.5 DEP-TC-005-01（DEP-UC-005）
+
+<p class="table-caption">表 10-5 DEP-UC-005 部署测试与验收</p>
+
+| 字段 | 必需工况与判据 |
+|---|---|
+| 用例及关联需求 | **DEP-UC-005 / DEP-TC-005-01**；DEP-02、DEP-05、DEP-08 |
+| 测试范围与环境 | `e2e/reliability`；独立测试发行包与可恢复持久数据；不以模拟服务代替真实验收链 |
+| 前置条件 | 发行物及镜像版本已核验；按本场景准备隔离测试资源、可恢复旧数据和有效权限，预先记录当前状态/Hash；不满足时 BLOCKED |
+| 工况与输入 | DEP-SC-005-N/E/R； 升级、备份、恢复和选择性删除；故障/恢复的注入持续时间、观察窗口在用例配置中记录；正常合法输入、边界值、非法输入、断连及恢复均需执行 |
+| 执行与观测 | 实施升级、恢复、选择性停止并复核外部资源；记录故障注入起止、恢复时刻、数据校验结果；异常拒绝必须可观察且记录实际输出与退出码 |
+| 验收判据 | 不破坏外部服务、Vendor、持久数据和独立 Configuration；对升级/备份或 Vendor 授权所涉及的数据完整性、权限与资源安全不变量独立验收；异常约束：损坏备份/外部资源不可被静默删除；恢复判据：仅在验证备份完整、恢复目标合法和审批完成后实施受控恢复；复核旧配置生效态、业务 Hash 及外部数据无损 |
+| 证据与结果 | 镜像 SHA/digest、Compose、Service ID、配置 Hash、命令输出、运行日志、故障注入及解除时标、独立对端读回；pytest nodeid 由独立测试收集确定； |
+
+### 10.2.6 DEP-TC-006-01（DEP-UC-006）
+
+<p class="table-caption">表 10-6 DEP-UC-006 部署测试与验收</p>
+
+| 字段 | 必需工况与判据 |
+|---|---|
+| 用例及关联需求 | **DEP-UC-006 / DEP-TC-006-01**；DEP-01、DEP-02、DEP-08 |
+| 测试范围与环境 | `module/functional`；仓库根 src、Docker builder、发行脚本；不以模拟服务代替真实验收链 |
+| 前置条件 | 发行物及镜像版本已核验；按本场景准备隔离测试资源、可恢复旧数据和有效权限，预先记录当前状态/Hash；不满足时 BLOCKED |
+| 工况与输入 | DEP-SC-006-N/E/R； 发行包生成、镜像构建、Compose 静态解析；正常合法输入、边界值、非法输入、断连及恢复均需执行 |
+| 执行与观测 | 从仓库根构建并独立验算最终镜像与静态 Compose；异常拒绝必须可观察且记录实际输出与退出码 |
+| 验收判据 | 文件、依赖与参数契约合法，失败明确退出；异常约束：新增可执行的负向 pytest：在隔离 Docker 环境运行 `docker build -f deploy/Dockerfile deploy`，断言非零退出且失败确因根构建输入缺失；正确命令须明确 `.` 为上下文。该测试未真实收集和执行前记录为 `MISSING`，不能以 Dockerfile 静态检查冒充通过。检查正式镜像只含根源码，部署输出不能包含 deploy/src 镜像副本；恢复判据：将构建上下文恢复为仓库根目录，重新构建并核验镜像依赖和摘要，不用 deploy/src 影子副本替代 |
+| 证据与结果 | 镜像 SHA/digest、Compose、Service ID、配置 Hash、命令输出、运行日志、故障注入及解除时标、独立对端读回；pytest nodeid 由独立测试收集确定； |
+
+### 10.2.7 DEP-TC-007-01（DEP-UC-007）
+
+<p class="table-caption">表 10-7 DEP-UC-007 部署测试与验收</p>
+
+| 字段 | 必需工况与判据 |
+|---|---|
+| 用例及关联需求 | **DEP-UC-007 / DEP-TC-007-01**；DEP-08、DEP-09 |
+| 测试范围与环境 | `e2e/reliability`；实际隔离部署环境，明确 Vendor/网络前置；不以模拟服务代替真实验收链 |
+| 前置条件 | 发行物及镜像版本已核验；按本场景准备隔离测试资源、可恢复旧数据和有效权限，预先记录当前状态/Hash；不满足时 BLOCKED |
+| 工况与输入 | DEP-SC-007-N/E/R； DCEMS 外部系统边界及许可缺失；外部 Vendor 镜像、有效/无效许可与部署命令；故障/恢复的注入持续时间、观察窗口在用例配置中记录；正常合法输入、边界值、非法输入、断连及恢复均需执行 |
+| 执行与观测 | 启动部署并验证真实 Vendor 联测资格；记录故障注入起止、恢复时刻、数据校验结果；异常拒绝必须可观察且记录实际输出与退出码 |
+| 验收判据 | 清楚区分外部授权阻塞与 wind-hub 服务通过；对升级/备份或 Vendor 授权所涉及的数据完整性、权限与资源安全不变量独立验收；异常约束：不得私自修改或启停 Vendor；缺许可 BLOCKED；恢复判据：Vendor 许可恢复后仅做授权范围内的真实验证；DCEMS 无权或网络不通时保持 BLOCKED，不操作其私有进程 |
+| 证据与结果 | 镜像 SHA/digest、Compose、Service ID、配置 Hash、命令输出、运行日志、故障注入及解除时标、独立对端读回；pytest nodeid 由独立测试收集确定； |
+
+### 10.2.8 DEP-TC-008-01（DEP-UC-008）
+
+<p class="table-caption">表 10-8 DEP-UC-008 部署测试与验收</p>
+
+| 字段 | 必需工况与判据 |
+|---|---|
+| 用例及关联需求 | **DEP-UC-008 / DEP-TC-008-01**；DEP-03、DEP-04、DEP-05、DEP-08 |
+| 测试范围与环境 | `module/functional`；实际隔离部署环境，明确 Vendor/网络前置；不以模拟服务代替真实验收链 |
+| 前置条件 | 发行物及镜像版本已核验；按本场景准备隔离测试资源、可恢复旧数据和有效权限，预先记录当前状态/Hash；不满足时 BLOCKED |
+| 工况与输入 | DEP-SC-008-N/E/R； 部署前置校验及失败回滚；非法镜像、网段冲突、缺失依赖；正常合法输入、边界值、非法输入、断连及恢复均需执行 |
+| 执行与观测 | 执行预检和部署失败恢复；异常拒绝必须可观察且记录实际输出与退出码 |
+| 验收判据 | 回滚后持久数据完整、退出码正确；异常约束：不能残留未授权端口、半完成资源；恢复判据：解除无效镜像、网络冲突和权限不足后重新执行预检；已失败事务无孤儿容器、外部网络或被误删的持久卷 |
+| 证据与结果 | 镜像 SHA/digest、Compose、Service ID、配置 Hash、命令输出、运行日志、故障注入及解除时标、独立对端读回；pytest nodeid 由独立测试收集确定； |
+
+### 10.2.9 DEP-TC-009-01（DEP-UC-009）
+
+<p class="table-caption">表 10-9 DEP-UC-009 部署测试与验收</p>
+
+| 字段 | 必需工况与判据 |
+|---|---|
+| 用例及关联需求 | **DEP-UC-009 / DEP-TC-009-01**；DEP-05、DEP-08、DEP-09 |
+| 测试范围与环境 | e2e/functional+reliability；真实 Configuration、Redis、Commander、G2、DG/独立协议设备；DCEMS 并行测试需合法授权与真实对端；不以模拟服务代替真实验收链 |
+| 前置条件 | 发行物及镜像版本已核验；按本场景准备隔离测试资源、可恢复旧数据和有效权限，预先记录当前状态/Hash；不满足时 BLOCKED |
+| 工况与输入 | DEP-SC-009-N/E/R； EnergyManager 独立业务角色部署、配置及实际控制闭环；正常合法输入、边界值、非法输入、断连及恢复均需执行 |
+| 执行与观测 | 配置就绪后启动 EnergyManager，验证 Common 和专用 RPC，真实执行 Redis→EnergyManager→Commander→G2→DG/设备反馈，观察与 DCEMS 并行控制；异常拒绝必须可观察且记录实际输出与退出码 |
+| 验收判据 | 同一镜像与 Service ID 正确、配置和 READY 真实；控制目标/计算周期/逐机指令/受理/执行及物理读回可关联；两控制源经过 Commander 独立裁决；异常约束：Configuration、Redis、Commander 故障、权限缺失、无效设备映射、目标旧 Hash、执行 UNKNOWN、DCEMS 控制权冲突均禁止越权下发；恢复判据：Configuration、Redis、Commander 恢复到合法状态后重新加载有效 Hash、确认控制授权，并以新控制周期验证安全闭环；UNKNOWN 写不得自动重发 |
+| 证据与结果 | 镜像 SHA/digest、Compose、Service ID、配置 Hash、命令输出、运行日志、故障注入及解除时标、独立对端读回；pytest nodeid 由独立测试收集确定； |
+
+### 10.2.10 DEP-TC-010-01（DEP-UC-010）
+
+| 场景 | 必须验证 |
+|---|---|
+| DEP-SC-010-N | CLI 与 Deployment Application 调用同一 `up/validate/plan/operate_service/status/down`，Docker 实际 Service ID 和 Hash 等价 |
+| DEP-SC-010-E | 错误项目、非法服务、重复 ID、错误 Gateway 网络、Symlink、漂移 Hash、Compose 非零退出均拒绝，并保留原退出码 |
+| DEP-SC-010-R | 解除外部故障后重新配置预检，成功复用原容器（`--no-recreate`）；保留卷、Configuration 和 Vendor |
+| 证据 | 模块独立测试、真实 Docker/Configuration gRPC、受控故障注入、进程退出码、容器原 ID |
+
+## 10.3 非功能验收与能力探索
+
+| 分类 | 负例/恢复与必须保留的证据 |
+|---|---|
+| 安全 | 全局 Service ID 冲突；Gateway G1/G2 错绑；无权限；其他 Compose 项目同 Sink ID |
+| 时序 | Compose/.env/Bootstrap 文件双指纹、Configuration Hash 两次校验、预检后漂移拒绝 |
+| 可靠性 | `flock` 并发串行、start/up 共享前置检查、`--no-recreate` 保留旧容器 ID |
+| 安装 | 离线发行校验、无工业硬件时明确 BLOCKED，第三方 DCEMS 只独立核验 |
+| 控制 | Redis→EM→Commander→PLC（模拟 G2+DG）；DCEMS↔G1→Commander→PLC，两路隔离 |
+| 分布式归属 | 无可信跨主机物理集群 Owner/Fencing 时系统 P0 不能裁决 PASS |
+
+### 10.3.1 EnergyManager 专项工况（属于 DEP-TC-009-01）
+
+<p class="table-caption">表 10-10 EnergyManager 部署与安全闭环验收（测试 ID、场景）</p>
+
+| 测试 ID | 场景 | 核心断言 | 证据 |
+|---|---|---|---|
+| DEP-EM-01 | Compose 全量声明及角色启动 | `energy-manager` 在唯一 Compose 中、使用同一镜像且引导参数一致；不被缺省注释遗漏 | 配置渲染、容器启动记录 |
+| DEP-EM-02 | Configuration 未就绪、Redis 或 Commander 故障 | 不会产生未经授权的新控制；实际健康与依赖状态准确 | GetServiceStatus、日志、Command 查询 |
+| DEP-EM-03 | CLI Common、遥控、遥调、订阅 | 九项公共接口（含 Watch）与两个专用 Unary RPC 由真实服务提供，权限和执行边界可验证 | RPC 结果、授权拒绝与订阅记录 |
+| DEP-EM-04 | 真正执行闭环 | Redis 状态 → EnergyManager → Commander → Gateway G2 → DG/设备反馈可关联，不能把受理当功率达标 | 源事件、周期 ID、request_id、测量反馈 |
+| DEP-EM-05 | 和 DCEMS 控制通路共存 | 两种控制需求经过统一 Commander 设备权限、Fencing 与状态裁决，无冲突并发绕行 | 并发请求及逐项执行结果 |
+
+
+专项工况是 DEP-UC-009 的复合异常/正常分支，不是另外五个独立的完整 TC；每项须提供真实观测结果。无效许可、不可控工业网络或缺少独立对端时记录 BLOCKED，不能据此宣布完整 E2E 通过。
+
+## 10.4 需求—用例—测试用例追溯矩阵
+
+<p class="table-caption">表 10-11 部署需求与正式验收对应表</p>
+
+| 原始需求 | 覆盖 UC | 覆盖 SC | 独立验收 TC |
+|---|---|---|---|
+| DEP-01 | DEP-UC-001、DEP-UC-006 | DEP-SC-001、DEP-SC-006 | DEP-TC-001-01、DEP-TC-006-01 |
+| DEP-02 | DEP-UC-001、DEP-UC-005、DEP-UC-006 | DEP-SC-001、DEP-SC-005、DEP-SC-006 | DEP-TC-001-01、DEP-TC-005-01、DEP-TC-006-01 |
+| DEP-03 | DEP-UC-001、DEP-UC-002、DEP-UC-008 | DEP-SC-001、DEP-SC-002、DEP-SC-008 | DEP-TC-001-01、DEP-TC-002-01、DEP-TC-008-01 |
+| DEP-04 | DEP-UC-004、DEP-UC-008 | DEP-SC-004、DEP-SC-008 | DEP-TC-004-01、DEP-TC-008-01 |
+| DEP-05 | DEP-UC-003、DEP-UC-005、DEP-UC-008、DEP-UC-009 | DEP-SC-003、DEP-SC-005、DEP-SC-008、DEP-SC-009 | DEP-TC-003-01、DEP-TC-005-01、DEP-TC-008-01、DEP-TC-009-01 |
+| DEP-06 | DEP-UC-004 | DEP-SC-004 | DEP-TC-004-01 |
+| DEP-07 | DEP-UC-003 | DEP-SC-003 | DEP-TC-003-01 |
+| DEP-08 | DEP-UC-001、DEP-UC-002、DEP-UC-003、DEP-UC-005、DEP-UC-006、DEP-UC-007、DEP-UC-008、DEP-UC-009 | DEP-SC-001、DEP-SC-002、DEP-SC-003、DEP-SC-005、DEP-SC-006、DEP-SC-007、DEP-SC-008、DEP-SC-009 | DEP-TC-001-01、DEP-TC-002-01、DEP-TC-003-01、DEP-TC-005-01、DEP-TC-006-01、DEP-TC-007-01、DEP-TC-008-01、DEP-TC-009-01 |
+| DEP-09 | DEP-UC-007、DEP-UC-009 | DEP-SC-007、DEP-SC-009 | DEP-TC-007-01、DEP-TC-009-01 |
+
+设计规定独立的验收判据，实际测试执行结果只允许 PASS、FAIL、BLOCKED、NOT_RUN 或有证据的 NOT_APPLICABLE；禁止因缺少真实环境而以正常路径代替异常验收。
+
+
+| DEP-UR-10 | DEP-UC-010 | DEP-SC-010-N/E/R | DEP-TC-010-01 |
+
+## 10.5 验收结果与证据要求
+
+每项测试记录独立 nodeid、工况、入参、实际 OCI/Compose 身份、Configuration `config_hash`、执行命令与退出码、环境故障和恢复结果；`PASS/FAIL/BLOCKED/NOT_RUN` 只在独立验收报告中裁决。设计书不得写入历史检查状态；跨主机归属 P0 在证据闭合前保持系统级不通过。
