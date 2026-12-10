@@ -131,8 +131,8 @@ def fast_gate(part: str, targets: str) -> bool:
                 ("test-structure", _python("scripts/check_test_structure.py")),
                 (
                     "standard-seed",
-                    _python(
-                        "scripts/deployment/align_standard_seed.py",
+                    _python_module(
+                        "scripts.deployment.align_standard_seed",
                         "--source",
                         "deploy/windhub_configuration.sqlite3",
                         "--verify",
@@ -140,8 +140,8 @@ def fast_gate(part: str, targets: str) -> bool:
                 ),
                 (
                     "dcems-seed",
-                    _python(
-                        "scripts/deployment/align_dcems_seed.py",
+                    _python_module(
+                        "scripts.deployment.align_dcems_seed",
                         "--source",
                         "deploy/windhub_configuration.sqlite3",
                         "--verify",
