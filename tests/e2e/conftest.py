@@ -128,6 +128,8 @@ def live_e2e() -> dict[str, Any]:
     assert required <= set(
         services
     ), f"BLOCKED: full-chain production services missing: {sorted(required - set(services))}"
+    if manifest["storage"]["container"] != services["storage"]["container"]:
+        raise AssertionError("E2E Storage identity differs between service and data sections")
     first_party.update(services)
     for role, entry in first_party.items():
         owner_project = config_project if role == "configuration" else manifest["business_project"]
@@ -136,12 +138,21 @@ def live_e2e() -> dict[str, Any]:
             result["Image"] == digest
         ), f"{role}: OCI image id does not match immutable test candidate"
         assert result["State"]["Running"] is True, f"{role}: first-party process is not running"
+        labels = (result.get("Config") or {}).get("Labels") or {}
+        assert (
+            labels.get("org.opencontainers.image.revision") == expected_sha
+        ), f"{role}: OCI image revision does not match the pinned candidate"
     vendor = docker_inspect(
         manifest["dcems"]["server_container"],
         manifest["dcems"]["compose_project"],
     )
     assert vendor["Image"] == vendor_digest, "DCEMS vendor image mutated"
     assert vendor["State"]["Running"] is True, "DCEMS vendor server is not running"
+    vendor_database = docker_inspect(
+        manifest["dcems"]["db_container"],
+        manifest["dcems"]["compose_project"],
+    )
+    assert vendor_database["State"]["Running"] is True, "DCEMS database is not running"
     for role in ("nats", "kafka", "redis", "tdengine"):
         container = docker_inspect(manifest[role]["container"], infra_project)
         assert (
