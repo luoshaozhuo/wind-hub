@@ -76,11 +76,7 @@ def _observations(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, str]]:
         vendor = name.startswith("vendor-")
         return (
             _VENDOR if vendor else _IMAGE,
-            {
-                "Config": {
-                    "Labels": {"org.opencontainers.image.revision": _SHA}
-                }
-            },
+            {"Config": {"Labels": {"org.opencontainers.image.revision": _SHA}}},
         )
 
     monkeypatch.setattr(signer, "_git_sha", lambda: _SHA)
@@ -222,7 +218,8 @@ def test_image_attestation_rejects_stopped_or_unpinned_real_container(
 
 
 def test_attestation_signer_rejects_symlink_draft(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
 ) -> None:
     original = tmp_path / "draft.json"
     original.write_text(json.dumps(_draft()), encoding="utf-8")

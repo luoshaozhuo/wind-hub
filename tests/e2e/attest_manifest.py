@@ -25,9 +25,7 @@ _IMAGE = re.compile(r"sha256:[a-f0-9]{64}")
 _HASH = re.compile(r"[a-f0-9]{64}")
 _PROJECT = re.compile(r"windhub-d12-[a-z0-9-]{6,}")
 _RUN = re.compile(r"d10-[a-z0-9-]{12,}")
-_REQUIRED_BUSINESS = frozenset(
-    {"collector-realtime", "collector-reliable", "sink", "storage"}
-)
+_REQUIRED_BUSINESS = frozenset({"collector-realtime", "collector-reliable", "sink", "storage"})
 _FIRST_PARTY = ("configuration", "generator", "commander", "gateway_g1", "gateway_g2")
 _INFRASTRUCTURE = ("nats", "kafka", "redis", "tdengine")
 
@@ -73,9 +71,7 @@ def _image_identity(container: str, project: str) -> tuple[str, dict[str, Any]]:
 
 def _configuration_identity(entry: dict[str, Any]) -> tuple[str, str]:
     endpoint = entry.get("endpoint")
-    if not isinstance(endpoint, str) or not endpoint.startswith(
-        ("127.0.0.1:", "localhost:")
-    ):
+    if not isinstance(endpoint, str) or not endpoint.startswith(("127.0.0.1:", "localhost:")):
         raise ValueError("Configuration endpoint must be a local test port")
     token_env = entry.get("token_env")
     if not isinstance(token_env, str) or not token_env.startswith("WIND_HUB_D12_"):
@@ -123,7 +119,7 @@ def attest(draft: dict[str, Any]) -> dict[str, Any]:
     if any(not p.endswith("-" + suffix) for p in projects):
         raise ValueError("D12 Compose projects must belong to the same isolated run")
     services = draft.get("services")
-    if not isinstance(services, dict) or not _REQUIRED_BUSINESS <= set(services):
+    if not isinstance(services, dict) or not set(services) >= _REQUIRED_BUSINESS:
         raise ValueError("D12 manifest lacks required actual business services")
     top_storage = draft.get("storage")
     generator = draft.get("generator")
@@ -137,10 +133,7 @@ def attest(draft: dict[str, Any]) -> dict[str, Any]:
             for entry in (generator, top_storage)
             for field in ("device_id", "point_id")
         )
-        or any(
-            generator[field] != top_storage[field]
-            for field in ("device_id", "point_id")
-        )
+        or any(generator[field] != top_storage[field] for field in ("device_id", "point_id"))
     ):
         raise ValueError("D12 generator and Storage must identify one real device/point")
     for key, required in (
@@ -159,9 +152,7 @@ def attest(draft: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(entry, dict) or not isinstance(entry.get("container"), str):
             raise ValueError(f"{role}: missing deployed container")
         project = (
-            draft["configuration_project"]
-            if role == "configuration"
-            else draft["business_project"]
+            draft["configuration_project"] if role == "configuration" else draft["business_project"]
         )
         image, observed = _image_identity(entry["container"], project)
         revision = (observed.get("Config") or {}).get("Labels") or {}
