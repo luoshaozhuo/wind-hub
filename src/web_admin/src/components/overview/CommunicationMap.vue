@@ -88,7 +88,11 @@ const nodes = computed(() =>
           :entry="node.entry"
           :selected="selection?.id === node.id"
           compact
-          :style="{ left: `${node.x / 11.4}%`, top: `${node.y / 5.62}%` }"
+          :style="{
+            left: `${node.x / 11.4}%`,
+            top: `${node.y / 5.62}%`,
+            width: `${node.width / 11.4}%`,
+          }"
           @select="emit('select', { kind: node.kind, id: node.id })"
         />
       </div>

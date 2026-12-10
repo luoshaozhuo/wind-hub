@@ -64,18 +64,18 @@ export function reachCount(peers: Check[]) {
 }
 // Layout only. The connection and device health data come from the adapter.
 export const topologyNodes = [
-  { id: 'field', kind: 'endpoint', x: 68, y: 220 },
-  { id: 'gateway-g2', kind: 'unit', x: 226, y: 220 },
-  { id: 'collector', kind: 'unit', x: 382, y: 220 },
-  { id: 'nats', kind: 'unit', x: 535, y: 220 },
-  { id: 'sink', kind: 'unit', x: 682, y: 220 },
-  { id: 'kafka', kind: 'unit', x: 782, y: 106 },
-  { id: 'storage', kind: 'unit', x: 930, y: 106 },
-  { id: 'tdengine', kind: 'unit', x: 1070, y: 106 },
-  { id: 'redis', kind: 'unit', x: 855, y: 220 },
-  { id: 'gateway-g1', kind: 'unit', x: 855, y: 342 },
-  { id: 'dcems', kind: 'endpoint', x: 1070, y: 342 },
-  { id: 'commander', kind: 'unit', x: 480, y: 392 },
-  { id: 'energy-manager', kind: 'unit', x: 480, y: 510 },
-  { id: 'configuration', kind: 'unit', x: 382, y: 62 },
-] as const satisfies (Selection & { x: number; y: number })[]
+  { id: 'field', kind: 'endpoint', x: 90, y: 220, width: 156 },
+  { id: 'gateway-g2', kind: 'unit', x: 258, y: 220, width: 114 },
+  { id: 'collector', kind: 'unit', x: 400, y: 220, width: 110 },
+  { id: 'nats', kind: 'unit', x: 559, y: 220, width: 146 },
+  { id: 'sink', kind: 'unit', x: 705, y: 220, width: 84 },
+  { id: 'kafka', kind: 'unit', x: 789, y: 106, width: 106 },
+  { id: 'storage', kind: 'unit', x: 932, y: 106, width: 112 },
+  { id: 'tdengine', kind: 'unit', x: 1071, y: 106, width: 112 },
+  { id: 'redis', kind: 'unit', x: 869, y: 220, width: 106 },
+  { id: 'gateway-g1', kind: 'unit', x: 869, y: 342, width: 126 },
+  { id: 'dcems', kind: 'endpoint', x: 1071, y: 342, width: 118 },
+  { id: 'commander', kind: 'unit', x: 482, y: 392, width: 132 },
+  { id: 'energy-manager', kind: 'unit', x: 482, y: 510, width: 150 },
+  { id: 'configuration', kind: 'unit', x: 400, y: 62, width: 152 },
+] as const satisfies (Selection & { x: number; y: number; width: number })[]

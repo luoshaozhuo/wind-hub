@@ -20,7 +20,11 @@ defineEmits<{ select: [] }>()
     <span class="overview-node-layout">
       <span class="overview-node-heading">
         <el-icon v-if="!compact"><Connection v-if="'peers' in entry" /><Box v-else /></el-icon>
-        <span class="app-panel-title">{{ entry.title }}</span>
+        <span
+          :class="compact ? 'app-body overview-map-title' : 'app-panel-title'"
+          :title="compact ? entry.title : undefined"
+          >{{ entry.title }}</span
+        >
       </span>
       <span v-if="'peers' in entry" class="app-body"
         >{{ reachCount(entry.peers) }}/{{ entry.peers.length }} 可达</span
