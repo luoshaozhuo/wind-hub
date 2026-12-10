@@ -67,17 +67,17 @@ def build_release(
     """Export one complete release tree without overwriting prior releases."""
     subprocess.run(
         [
-            sys.executable, str(_DEPLOY / "align_standard_seed.py"),
+            sys.executable, "-m", "scripts.deployment.align_standard_seed",
             "--source", str(_DEPLOY / "windhub_configuration.sqlite3"), "--verify",
         ],
-        check=True, capture_output=True, text=True, timeout=30,
+        check=True, capture_output=True, text=True, timeout=30, cwd=_ROOT,
     )
     subprocess.run(
         [
-            sys.executable, str(_DEPLOY / "align_dcems_seed.py"),
+            sys.executable, "-m", "scripts.deployment.align_dcems_seed",
             "--source", str(_DEPLOY / "windhub_configuration.sqlite3"), "--verify",
         ],
-        check=True, capture_output=True, text=True, timeout=30,
+        check=True, capture_output=True, text=True, timeout=30, cwd=_ROOT,
     )
     resolved = _docker_image_ref(image)
     absolute = destination.absolute()
