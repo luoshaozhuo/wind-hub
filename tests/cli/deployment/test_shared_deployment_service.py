@@ -1,0 +1,147 @@
+"""Shared Deployment public contract and CLI adapter unit checks.
+
+These tests exercise application branching with patched external effects;
+real Docker/Configuration ownership is verified by the separate B8 suite.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+from typer.testing import CliRunner
+
+from cli.main import app
+from deployment import service
+
+pytestmark = [pytest.mark.unit, pytest.mark.functional]
+
+
+def _bootstrap_file(tmp_path: Path) -> Path:
+    compose = tmp_path / "compose.yaml"
+    compose.write_text(
+        yaml.safe_dump(
+            {
+                "services": {
+                    "collector-realtime": {"image": "test:image"},
+                    "sink": {"image": "test:image"},
+                    "configuration": {"image": "test:image"},
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    (tmp_path / ".env").write_text("WINDHUB_IMAGE=test:image\n", encoding="utf-8")
+    path = tmp_path / "cli.yaml"
+    path.write_text(
+        yaml.safe_dump(
+            {
+                "schema_version": "1.0.0",
+                "file_version": "1",
+                "configuration": {"endpoint": "127.0.0.1:50051"},
+                "docker": {"compose_file": str(compose), "project": "windhub-business"},
+            }
+        ),
+        encoding="utf-8",
+    )
+    return path
+
+
+def test_plan_never_includes_configuration_or_external_services(tmp_path: Path) -> None:
+    path = _bootstrap_file(tmp_path)
+    assert service.plan(path) == {
+        "project": "windhub-business",
+        "services": ["collector-realtime", "sink"],
+    }
+
+
+@pytest.mark.parametrize(
+    "names,all_services",
+    [([], False), (["sink", "sink"], False), (["configuration"], False), (["sink"], True)],
+)
+def test_up_rejects_invalid_selection_before_any_compose(
+    tmp_path: Path, names: list[str], all_services: bool
+) -> None:
+    path = _bootstrap_file(tmp_path)
+    with pytest.raises(service.DeploymentError):
+        service.up(names, all_services=all_services, config=path)
+
+
+def test_up_routes_only_authorized_selection_through_preflight(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    path = _bootstrap_file(tmp_path)
+    accepted: list[list[str]] = []
+
+    def guarded(_command: list[str], selected: list[str], _config: Path | None) -> None:
+        accepted.append(selected)
+
+    monkeypatch.setattr(service, "_guarded_business_up", guarded)
+    service.up([], all_services=True, config=path)
+    assert accepted == [["collector-realtime", "sink"]]
+
+
+def test_single_service_start_cannot_bypass_guarded_preflight(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    path = _bootstrap_file(tmp_path)
+    called: list[tuple[list[str], str]] = []
+
+    def guarded(
+        _command: list[str], selected: list[str], _config: Path | None, *, action: str
+    ) -> None:
+        called.append((selected, action))
+
+    monkeypatch.setattr(service, "_guarded_business_up", guarded)
+    service.operate_service("start", "sink", path)
+    assert called == [(["sink"], "start")]
+
+
+def test_down_requires_confirmation_and_never_removes_volumes(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    path = _bootstrap_file(tmp_path)
+    commands: list[list[str]] = []
+    monkeypatch.setattr(service, "_execute_compose", commands.append)
+    with pytest.raises(service.DeploymentError, match="--yes"):
+        service.down(confirm=False, config=path)
+    assert commands == []
+    service.down(confirm=True, config=path)
+    assert commands[0][-1] == "down"
+    assert "-v" not in commands[0]
+
+
+def test_cli_preserves_deployment_exit_code(monkeypatch: pytest.MonkeyPatch) -> None:
+    def failing(_config: Path | None) -> None:
+        raise service.DeploymentExecutionError(23)
+
+    monkeypatch.setattr(service, "status", failing)
+    result = CliRunner().invoke(app, ["deploy", "status"])
+    assert result.exit_code == 23
+
+
+def test_cli_maps_deployment_preflight_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    def failing(_config: Path | None) -> None:
+        raise service.DeploymentError("configuration hash drift")
+
+    monkeypatch.setattr(service, "status", failing)
+    result = CliRunner().invoke(app, ["deploy", "status"])
+    assert result.exit_code != 0
+    assert "configuration hash drift" in result.output
+
+
+def test_shared_service_import_does_not_depend_on_cli() -> None:
+    import ast
+    import inspect
+
+    tree = ast.parse(inspect.getsource(service))
+    forbidden: list[str] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module is not None:
+            if node.module == "cli" or node.module.startswith("cli."):
+                forbidden.append(node.module)
+        elif isinstance(node, ast.Import):
+            forbidden.extend(alias.name for alias in node.names if alias.name.startswith("cli"))
+    assert not forbidden
