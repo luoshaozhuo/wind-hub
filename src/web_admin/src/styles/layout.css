@@ -1,4 +1,12 @@
 html,body,#app{min-height:100%}
+/* Switching between shorter and taller pages must not resize the application shell. */
+html{scrollbar-gutter:stable}
+/* The viewport gutter stays reserved while Element Plus locks scrolling. */
+@supports (scrollbar-gutter: stable){
+  body:is(.el-popup-parent--hidden,.el-message-box-parent--hidden,.el-image-viewer-parent--hidden,.el-tour-parent--hidden){
+    width:auto!important
+  }
+}
 body{margin:0;color:var(--app-text-primary);background:var(--app-bg-page)}
 *{box-sizing:border-box}
 
