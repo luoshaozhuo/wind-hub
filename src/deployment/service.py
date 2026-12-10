@@ -17,10 +17,11 @@ from typing import Any
 import grpc
 import yaml
 
-from contracts import common_pb2 as common_pb
-from contracts import configuration_pb2 as configuration_pb
-from contracts import configuration_pb2_grpc as configuration_rpc
 from core.infrastructure.service_endpoint import validate_service_endpoint
+from deployment.infrastructure import configuration_client
+
+# Transport reference is shared with test fixtures that install a real gRPC test stub.
+configuration_rpc = configuration_client.configuration_rpc
 
 
 class DeploymentError(ValueError):
@@ -120,7 +121,7 @@ def _check_sink_container_owner(service_id: str) -> None:
 
 
 def _configuration_ready(settings: DeploymentSettings, selected: list[str]) -> str:
-    """Verify each selected service against live Configuration before Docker up."""
+    """Check the resolved Compose identities against authoritative Configuration DTOs."""
     command, _ = _business_compose_command(settings)
     try:
         resolved = subprocess.run(
@@ -133,17 +134,6 @@ def _configuration_ready(settings: DeploymentSettings, selected: list[str]) -> s
         services_config = json.loads(resolved.stdout)["services"]
         if not isinstance(services_config, dict):
             raise ValueError("resolved Compose services are invalid")
-        roles: dict[str, configuration_pb.ServiceType.ValueType] = {
-            "collector-realtime": configuration_pb.SERVICE_COLLECTOR,
-            "collector-reliable": configuration_pb.SERVICE_COLLECTOR,
-            "sink": configuration_pb.SERVICE_SINK,
-            "storage": configuration_pb.SERVICE_STORAGE,
-            "commander": configuration_pb.SERVICE_COMMANDER,
-            "gateway-g1": configuration_pb.SERVICE_GATEWAY,
-            "gateway-g2": configuration_pb.SERVICE_GATEWAY,
-            "data-generator": configuration_pb.SERVICE_DATA_GENERATOR,
-            "energy-manager": configuration_pb.SERVICE_ENERGY_MANAGER,
-        }
         gateway_networks = {
             "gateway-g1": "plant_control",
             "gateway-g2": "device_field",
@@ -156,8 +146,6 @@ def _configuration_ready(settings: DeploymentSettings, selected: list[str]) -> s
                 raise ValueError("Gateway Service ID is missing")
             if len(set(gateway_ids)) != len(gateway_ids):
                 raise ValueError("G1 and G2 must use distinct Service IDs")
-        # Validate the entire resolved deployment, not only services selected
-        # by this invocation: a partial up must not hide duplicate identities.
         all_service_ids = [
             services_config[name]["environment"]["SERVICE_ID"]
             for name in sorted(set(services_config) & _BUSINESS)
@@ -166,7 +154,7 @@ def _configuration_ready(settings: DeploymentSettings, selected: list[str]) -> s
             raise ValueError("business Compose contains a missing Service ID")
         if len(all_service_ids) != len(set(all_service_ids)):
             raise ValueError("business Compose has duplicate Service IDs")
-        identities: list[tuple[str, configuration_pb.ServiceType.ValueType, str]] = []
+        identities: list[tuple[str, str]] = []
         for name in selected:
             environment = services_config[name]["environment"]
             service_id = environment["SERVICE_ID"]
@@ -174,74 +162,15 @@ def _configuration_ready(settings: DeploymentSettings, selected: list[str]) -> s
                 raise ValueError(f"business Service ID is missing for {name}")
             if environment["CONFIGURATION_ENDPOINT"] != settings.configuration_endpoint:
                 raise ValueError(f"Configuration endpoint mismatch for {name}")
-            identities.append((service_id, roles[name], name))
+            identities.append((service_id, name))
         if len({item[0] for item in identities}) != len(identities):
             raise ValueError("multiple business services use the same Service ID")
-        for service_id, role, _name in identities:
-            if role == configuration_pb.SERVICE_SINK:
+        for service_id, service_name in identities:
+            if service_name == "sink":
                 _check_sink_container_owner(service_id)
-        with grpc.insecure_channel(settings.configuration_endpoint) as channel:
-            stub = configuration_rpc.ConfigurationServiceStub(channel)
-            info = stub.GetDatabaseInfo(common_pb.Empty(), timeout=10)
-            if not info.ready or len(info.config_hash) != 64:
-                raise ValueError("Configuration is not READY or has no stable Hash")
-            expected_hash = info.config_hash
-            for service_id, role, service_name in identities:
-                response = stub.GetServiceRuntimeConfig(
-                    configuration_pb.GetServiceRuntimeConfigRequest(
-                        service_id=service_id,
-                        service_type=role,
-                    ),
-                    timeout=15,
-                )
-                if response.service_id != service_id or response.service_type != role:
-                    raise ValueError(f"Configuration returned a mismatched service: {service_id}")
-                branch = {
-                    configuration_pb.SERVICE_COLLECTOR: "collector",
-                    configuration_pb.SERVICE_SINK: "sink",
-                    configuration_pb.SERVICE_STORAGE: "storage",
-                    configuration_pb.SERVICE_COMMANDER: "commander",
-                    configuration_pb.SERVICE_GATEWAY: "gateway",
-                    configuration_pb.SERVICE_DATA_GENERATOR: "data_generator",
-                    configuration_pb.SERVICE_ENERGY_MANAGER: "energy_manager",
-                }[role]
-                if response.WhichOneof("config") != branch:
-                    raise ValueError(f"Configuration has no {branch} DTO for {service_id}")
-                bind_host = (
-                    response.energy_manager.service.bind_host
-                    if role == configuration_pb.SERVICE_ENERGY_MANAGER
-                    else getattr(response, branch).service.bind_host
-                )
-                if bind_host in {"127.0.0.1", "::1", "localhost"} or not bind_host:
-                    raise ValueError(
-                        f"{service_id}: loopback gRPC bind address is unreachable from "
-                        "the Docker management bridge; provision Configuration first"
-                    )
-                if role == configuration_pb.SERVICE_GATEWAY:
-                    network_name = gateway_networks[service_name]
-                    network = (
-                        services_config[service_name].get("networks", {}).get(network_name, {})
-                    )
-                    industrial_ip = network.get("ipv4_address")
-                    opposite_network = next(
-                        value for name, value in gateway_networks.items() if name != service_name
-                    )
-                    if opposite_network in services_config[service_name].get("networks", {}):
-                        raise ValueError(
-                            f"{service_id}: Gateway role cannot attach to " f"{opposite_network}"
-                        )
-                    if not isinstance(industrial_ip, str) or not industrial_ip:
-                        raise ValueError(f"{service_id}: missing {network_name} industrial address")
-                    for task in response.gateway.tasks:
-                        if task.effective_enabled and task.listen_host != industrial_ip:
-                            raise ValueError(
-                                f"{service_id} Task {task.id} must bind {industrial_ip} "
-                                f"on {network_name}; configured {task.listen_host!r}"
-                            )
-            latest = stub.GetDatabaseInfo(common_pb.Empty(), timeout=10)
-            if not latest.ready or latest.config_hash != expected_hash:
-                raise ValueError("Configuration changed during deployment preflight")
-        return expected_hash
+        return configuration_client.verify_runtime_configuration(
+            settings.configuration_endpoint, identities, services_config, gateway_networks
+        )
     except (
         grpc.RpcError,
         OSError,
@@ -252,7 +181,6 @@ def _configuration_ready(settings: DeploymentSettings, selected: list[str]) -> s
         json.JSONDecodeError,
     ) as exc:
         raise DeploymentError(f"business deployment preflight failed: {exc}") from exc
-
 
 def _business_compose_command(settings: DeploymentSettings) -> tuple[list[str], set[str]]:
     """Resolve the single authorized project and only currently defined business services."""
@@ -320,13 +248,7 @@ def _guarded_business_up(
         if _fingerprints(paths) != baseline:
             raise DeploymentError("deployment inputs changed during preflight")
         try:
-            endpoint = settings.configuration_endpoint
-            with grpc.insecure_channel(endpoint) as channel:
-                info = configuration_rpc.ConfigurationServiceStub(channel).GetDatabaseInfo(
-                    common_pb.Empty(), timeout=10
-                )
-            if not info.ready or info.config_hash != expected_hash:
-                raise ValueError("Configuration changed before deployment")
+            configuration_client.check_hash(settings.configuration_endpoint, expected_hash)
         except (grpc.RpcError, ValueError, OSError) as exc:
             raise DeploymentError(f"deployment Hash recheck failed: {exc}") from exc
         if action == "start":
