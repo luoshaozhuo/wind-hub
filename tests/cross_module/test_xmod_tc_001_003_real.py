@@ -14,9 +14,14 @@ import pytest
 
 from contracts import data_generator_pb2 as dg
 from contracts import data_generator_pb2_grpc as dg_rpc
-from tests.cross_module.real_nats_observer import read_last_collector_batch
+from tests.cross_module.real_nats_observer import (
+    collector_stream_last_sequence,
+    read_collector_batches_window,
+    read_last_collector_batch,
+)
 from tests.cross_module.real_plc_contract import verify_plc_protocol, verify_reliable_collector
 from tests.e2e.conftest import require_token
+from tests.e2e.reconcile import reconcile_persisted
 from tests.e2e.test_three_exit import _matching, _redis, _storage, _tdengine, _truth
 
 pytestmark = [
@@ -26,6 +31,37 @@ pytestmark = [
     pytest.mark.real_service,
     pytest.mark.slow,
 ]
+
+
+def _find_persisted_source_match(
+    truth: list[dict[str, Any]],
+    collector: list[dict[str, Any]],
+    storage_rpc: list[dict[str, Any]],
+    tdengine: list[dict[str, Any]],
+    *,
+    source_seconds: float,
+    storage_seconds: float,
+    relative: float,
+) -> dict[str, Any] | None:
+    """Require the SAME JetStream source identity in both physical readbacks."""
+    for row in collector:
+        if not _matching(truth, [row], seconds=source_seconds, relative=relative):
+            continue
+        rpc = reconcile_persisted(
+            [row],
+            storage_rpc,
+            max_time_error_seconds=storage_seconds,
+            relative_value_error=relative,
+        )
+        sql = reconcile_persisted(
+            [row],
+            tdengine,
+            max_time_error_seconds=storage_seconds,
+            relative_value_error=relative,
+        )
+        if rpc["matched"] == sql["matched"] == 1:
+            return {"sample": row, "storage_rpc": rpc, "tdengine": sql}
+    return None
 
 
 def _observe_generation(
@@ -38,6 +74,7 @@ def _observe_generation(
     assert generator["device_id"] == segment["source_device_id"]
     assert generator["point_id"] == segment["source_point_id"]
     since = datetime.now(UTC)
+    sequence_fence = collector_stream_last_sequence(segment["nats"]) if persistent else 0
     with grpc.insecure_channel(generator["endpoint"]) as channel:
         api = dg_rpc.DataGeneratorServiceStub(channel)
         metadata = (("authorization", f"Bearer {require_token(generator['token_env'])}"),)
@@ -64,24 +101,52 @@ def _observe_generation(
                         }
                     else:
                         observed = {"redis": _redis(segment["redis"])}
-                    batch_id, nats_rows = read_last_collector_batch(segment["nats"])
-                    observed["nats"] = nats_rows
-                    matching = next(
-                        (
-                            row
-                            for row in truth
-                            if all(
-                                _matching(
-                                    [row],
-                                    values,
-                                    seconds=float(tolerance["seconds"]),
-                                    relative=float(tolerance["value_relative"]),
-                                )
-                                for values in observed.values()
+                    physical_match = None
+                    if persistent:
+                        batch_ids, nats_rows = read_collector_batches_window(
+                            segment["nats"],
+                            after_sequence=sequence_fence,
+                            since=since,
+                            until=datetime.now(UTC),
+                        )
+                        nats_rows = [
+                            row for row in nats_rows
+                            if row["device_id"] == generator["device_id"]
+                            and row["point_id"] == generator["point_id"]
+                        ]
+                        observed["nats"] = nats_rows
+                        if nats_rows:
+                            physical_match = _find_persisted_source_match(
+                                truth,
+                                nats_rows,
+                                observed["storage_rpc"],
+                                observed["tdengine"],
+                                source_seconds=float(tolerance["seconds"]),
+                                storage_seconds=float(
+                                    segment.get("storage_time_tolerance_seconds", 1)
+                                ),
+                                relative=float(tolerance["value_relative"]),
                             )
-                        ),
-                        None,
-                    )
+                        matching = physical_match["sample"] if physical_match else None
+                        batch_id = matching["batch_id"] if matching else ""
+                    else:
+                        batch_id, nats_rows = read_last_collector_batch(segment["nats"])
+                        observed["nats"] = nats_rows
+                        matching = next(
+                            (
+                                row for row in truth
+                                if all(
+                                    _matching(
+                                        [row],
+                                        values,
+                                        seconds=float(tolerance["seconds"]),
+                                        relative=float(tolerance["value_relative"]),
+                                    )
+                                    for values in observed.values()
+                                )
+                            ),
+                            None,
+                        )
                     if matching is not None:
                         return {
                             "tc": "XMOD-TC-003-01" if persistent else "XMOD-TC-001-01",
@@ -94,6 +159,14 @@ def _observe_generation(
                             "point_id": matching["point_id"],
                             "physical_storage_verified": persistent,
                             "real_collector_jetstream_batch_id": batch_id,
+                            "sample_id": matching.get("sample_id"),
+                            "physical_reconciliation": (
+                                {
+                                    "storage_rpc": physical_match["storage_rpc"],
+                                    "tdengine": physical_match["tdengine"],
+                                }
+                                if physical_match else None
+                            ),
                             "kafka_ack_is_persistence": False,
                             "observers": {key: len(rows) for key, rows in observed.items()},
                         }
