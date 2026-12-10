@@ -42,10 +42,7 @@ const permitted = computed(() =>
     direction="rtl"
     append-to-body
     :size="isMobile ? '100%' : 'min(var(--app-drawer-width-sm), 45vw)'"
-    :modal="isMobile"
-    :modal-penetrable="!isMobile"
     :lock-scroll="isMobile"
-    :close-on-click-modal="isMobile"
     class="overview-inspector"
     @update:model-value="
       (value: boolean) => {
