@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
+import sys
+from pathlib import Path
 from typing import Any
 
 import pytest
 
+from tests.cross_module import prepare_iec104_history_supply as supply
 from tests.cross_module.prepare_iec104_history_supply import (
     augment_history_supply,
     rewrite_draft,
@@ -120,3 +124,40 @@ def test_history_draft_rejects_unisolated_or_wrong_device() -> None:
     draft["segments"]["XMOD-TC-003-01"]["protocols"]["iec104"]["source_device_id"] = "OTHER"
     with pytest.raises(ValueError, match="identity mismatch"):
         rewrite_draft(draft, "simulation", "collector-reliable")
+
+
+def test_history_supply_main_writes_valid_roundtrip_json(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    source = tmp_path / "source.sqlite3"
+    output_db = tmp_path / "history.sqlite3"
+    draft_path = tmp_path / "draft.json"
+    output_draft = tmp_path / "history.json"
+    with _database() as original, sqlite3.connect(source) as disk:
+        original.backup(disk)
+    draft_path.write_text(json.dumps(_draft()), encoding="utf-8")
+    source_before = source.read_bytes()
+    monkeypatch.setattr(supply, "_disposable_output", lambda _path: None)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "prepare_iec104_history_supply",
+            "--source-db", str(source),
+            "--output-db", str(output_db),
+            "--draft", str(draft_path),
+            "--output-draft", str(output_draft),
+        ],
+    )
+    assert supply.main() == 0
+    assert output_draft.read_bytes().endswith(b"\\n")
+    updated = json.loads(output_draft.read_text(encoding="utf-8"))
+    assert updated["segments"]["XMOD-TC-003-01"]["protocols"]["iec104"]["nats"][
+        "subject"
+    ] == "wh.hist.batch.simulation.collector-reliable.WTG_I104_SIM"
+    with sqlite3.connect(output_db) as db:
+        assert db.execute("SELECT COUNT(*) FROM task_collector").fetchone()[0] == 3
+    assert source.read_bytes() == source_before
+    assert json.loads(draft_path.read_text(encoding="utf-8")) == _draft()
+    with pytest.raises(FileExistsError):
+        supply.main()
