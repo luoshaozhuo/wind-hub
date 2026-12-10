@@ -17,6 +17,7 @@ import pytest
 import yaml
 
 from deployment import service as deployment_service
+from cli.main import _deployment_settings
 
 pytestmark = [
     pytest.mark.module,
@@ -95,7 +96,7 @@ def test_compose_duplicate_service_ids_rejected_even_for_partial_selection(
     )
     bootstrap = tmp_path / "cli.yaml"
     with pytest.raises(deployment_service.DeploymentError, match="duplicate Service IDs"):
-        deployment_service._configuration_ready(bootstrap, ["collector-realtime"])
+        deployment_service._configuration_ready(_deployment_settings(bootstrap), ["collector-realtime"])
 
 
 def test_missing_service_id_in_resolved_compose_is_rejected(tmp_path: Path) -> None:
@@ -122,7 +123,7 @@ def test_missing_service_id_in_resolved_compose_is_rejected(tmp_path: Path) -> N
         encoding="utf-8",
     )
     with pytest.raises(deployment_service.DeploymentError):  # fail-closed（消息含 KeyError 面，见 P3）
-        deployment_service._configuration_ready(bootstrap, ["collector-realtime"])
+        deployment_service._configuration_ready(_deployment_settings(bootstrap), ["collector-realtime"])
 
 
 def test_guards_reject_input_drift_during_preflight(
@@ -150,7 +151,7 @@ def test_guards_reject_input_drift_during_preflight(
                 "windhub-business",
             ],
             ["collector-realtime"],
-            bootstrap,
+            _deployment_settings(bootstrap),
         )
 
 
@@ -211,7 +212,7 @@ def test_configuration_hash_recheck_rejects_midflight_changes(
                 "windhub-business",
             ],
             ["collector-realtime"],
-            bootstrap,
+            _deployment_settings(bootstrap),
         )
 
 
