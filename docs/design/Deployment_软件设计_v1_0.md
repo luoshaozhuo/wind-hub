@@ -517,7 +517,7 @@ Deployment 是可直接 import 的 Python 应用模块，CLI 只负责交互和�
 
 ## 1.7 总—分一致性检查
 
-部署源唯一、业务范围唯一、配置权威唯一、每项高风险操作均经预检；本设计覆盖原有 DEP-01～09 和共享应用层 DEP-UR-10，直接依赖正式 Configuration、Common、CLI 与工业网接口，无自建独立管理 RPC。
+部署源唯一、业务范围唯一、配置权威唯一、每项高风险操作均经预检；本设计覆盖原有 DEP-UR-01～09 和共享应用层 DEP-UR-10，直接依赖正式 Configuration、Common、CLI 与工业网接口，无自建独立管理 RPC。
 
 # 2. 用例视图
 
@@ -559,7 +559,7 @@ flowchart TB
 
 | 字段 | 设计要求 |
 |---|---|
-| 用例、场景及关联需求 | DEP-UC-001；DEP-SC-001（正常 `DEP-SC-001-N`、异常 `DEP-SC-001-E`、恢复 `DEP-SC-001-R`）；DEP-01、DEP-02、DEP-03、DEP-08 |
+| 用例、场景及关联需求 | DEP-UC-001；DEP-SC-001（正常 `DEP-SC-001-N`、异常 `DEP-SC-001-E`、恢复 `DEP-SC-001-R`）；DEP-UR-01、DEP-UR-02、DEP-UR-03、DEP-UR-08 |
 | 参与者与触发 | 发行管理员、受控 Ubuntu 主机；接收部署操作或现场恢复指令后触发 |
 | 输入及前置条件 | 发布 manifest、镜像归档、SHA-256 校验单、主机权限与系统包；需符合当前已批准的安全权限和独立配置生命周期 |
 | 主业务流程 | 检查主机与软件来源→验证文件摘要→安装 Docker/Compose→验证加载镜像 ID 和发行标签→创建受控运行目录 |
@@ -573,7 +573,7 @@ flowchart TB
 
 | 字段 | 设计要求 |
 |---|---|
-| 用例、场景及关联需求 | DEP-UC-002；DEP-SC-002（正常 `DEP-SC-002-N`、异常 `DEP-SC-002-E`、恢复 `DEP-SC-002-R`）；DEP-03、DEP-08 |
+| 用例、场景及关联需求 | DEP-UC-002；DEP-SC-002（正常 `DEP-SC-002-N`、异常 `DEP-SC-002-E`、恢复 `DEP-SC-002-R`）；DEP-UR-03、DEP-UR-08 |
 | 参与者与触发 | 现场网络运维、Docker 主机；接收部署操作或现场恢复指令后触发 |
 | 输入及前置条件 | 受控网卡、Bridge、device_field 与 plant_control 网段、两网关 Service ID；需符合当前已批准的安全权限和独立配置生命周期 |
 | 主业务流程 | 核对物理网口和地址→检查网段/路由冲突→分别创建网络→验证 G1/G2 网卡归属、跨网段隔离和授权连接 |
@@ -587,7 +587,7 @@ flowchart TB
 
 | 字段 | 设计要求 |
 |---|---|
-| 用例、场景及关联需求 | DEP-UC-003；DEP-SC-003（正常 `DEP-SC-003-N`、异常 `DEP-SC-003-E`、恢复 `DEP-SC-003-R`）；DEP-05、DEP-07、DEP-08 |
+| 用例、场景及关联需求 | DEP-UC-003；DEP-SC-003（正常 `DEP-SC-003-N`、异常 `DEP-SC-003-E`、恢复 `DEP-SC-003-R`）；DEP-UR-05、DEP-UR-07、DEP-UR-08 |
 | 参与者与触发 | 独立 Configuration 运维管理员；接收部署操作或现场恢复指令后触发 |
 | 输入及前置条件 | Bootstrap YAML、SQLite 2.1.0 Seed、唯一 configuration DNS、管理员令牌和持久卷；需符合当前已批准的安全权限和独立配置生命周期 |
 | 主业务流程 | 核验卷所有权及网络→独立配置 Project 启动→检查 Schema/FK、Common READY 和权威 Hash→随后允许业务启动 |
@@ -601,7 +601,7 @@ flowchart TB
 
 | 字段 | 设计要求 |
 |---|---|
-| 用例、场景及关联需求 | DEP-UC-004；DEP-SC-004（正常 `DEP-SC-004-N`、异常 `DEP-SC-004-E`、恢复 `DEP-SC-004-R`）；DEP-04、DEP-06 |
+| 用例、场景及关联需求 | DEP-UC-004；DEP-SC-004（正常 `DEP-SC-004-N`、异常 `DEP-SC-004-E`、恢复 `DEP-SC-004-R`）；DEP-UR-04、DEP-UR-06 |
 | 参与者与触发 | CLI 操作者、业务部署管理员；接收部署操作或现场恢复指令后触发 |
 | 输入及前置条件 | 业务 Service 选择、合法配置闭包、镜像引用、已运行容器状态；需符合当前已批准的安全权限和独立配置生命周期 |
 | 主业务流程 | CLI 与手动 Compose 采用同一 Project/服务列表→预检目标→跳过运行中容器→启动待启动容器→查询真实 Common READY |
@@ -615,7 +615,7 @@ flowchart TB
 
 | 字段 | 设计要求 |
 |---|---|
-| 用例、场景及关联需求 | DEP-UC-005；DEP-SC-005（正常 `DEP-SC-005-N`、异常 `DEP-SC-005-E`、恢复 `DEP-SC-005-R`）；DEP-02、DEP-05、DEP-08 |
+| 用例、场景及关联需求 | DEP-UC-005；DEP-SC-005（正常 `DEP-SC-005-N`、异常 `DEP-SC-005-E`、恢复 `DEP-SC-005-R`）；DEP-UR-02、DEP-UR-05、DEP-UR-08 |
 | 参与者与触发 | 授权运维与恢复管理员；接收部署操作或现场恢复指令后触发 |
 | 输入及前置条件 | 备份归档、当前 Schema、升级镜像、持久卷及删除授权；需符合当前已批准的安全权限和独立配置生命周期 |
 | 主业务流程 | 备份并验证一致性→隔离恢复或替换发行镜像→检查配置 Hash/业务状态→只按独立 Project 删除授权对象 |
@@ -629,7 +629,7 @@ flowchart TB
 
 | 字段 | 设计要求 |
 |---|---|
-| 用例、场景及关联需求 | DEP-UC-006；DEP-SC-006（正常 `DEP-SC-006-N`、异常 `DEP-SC-006-E`、恢复 `DEP-SC-006-R`）；DEP-01、DEP-02、DEP-08 |
+| 用例、场景及关联需求 | DEP-UC-006；DEP-SC-006（正常 `DEP-SC-006-N`、异常 `DEP-SC-006-E`、恢复 `DEP-SC-006-R`）；DEP-UR-01、DEP-UR-02、DEP-UR-08 |
 | 参与者与触发 | 发行构建负责人、隔离 Docker builder；接收部署操作或现场恢复指令后触发 |
 | 输入及前置条件 | 仓库根源码、构建上下文、Dockerfile、依赖锁文件和发行配置；需符合当前已批准的安全权限和独立配置生命周期 |
 | 主业务流程 | 从仓库根构建单一 OCI 镜像→核验产物身份/版本→生成 release 和清单→以独立工具复核摘要与 Compose 参数 |
@@ -643,7 +643,7 @@ flowchart TB
 
 | 字段 | 设计要求 |
 |---|---|
-| 用例、场景及关联需求 | DEP-UC-007；DEP-SC-007（正常 `DEP-SC-007-N`、异常 `DEP-SC-007-E`、恢复 `DEP-SC-007-R`）；DEP-08、DEP-09 |
+| 用例、场景及关联需求 | DEP-UC-007；DEP-SC-007（正常 `DEP-SC-007-N`、异常 `DEP-SC-007-E`、恢复 `DEP-SC-007-R`）；DEP-UR-08、DEP-UR-09 |
 | 参与者与触发 | 运维管理员、外部 DCEMS 维护方；接收部署操作或现场恢复指令后触发 |
 | 输入及前置条件 | 受许可 DCEMS、G1 工业输入映射、工业网络和独立 Vendor 控制权限；需符合当前已批准的安全权限和独立配置生命周期 |
 | 主业务流程 | 确认 Vendor 安装与授权边界→只校验真实工业协议读写→记录无权/无许可情况→验证不越界管理对方进程 |
@@ -657,7 +657,7 @@ flowchart TB
 
 | 字段 | 设计要求 |
 |---|---|
-| 用例、场景及关联需求 | DEP-UC-008；DEP-SC-008（正常 `DEP-SC-008-N`、异常 `DEP-SC-008-E`、恢复 `DEP-SC-008-R`）；DEP-03、DEP-04、DEP-05、DEP-08 |
+| 用例、场景及关联需求 | DEP-UC-008；DEP-SC-008（正常 `DEP-SC-008-N`、异常 `DEP-SC-008-E`、恢复 `DEP-SC-008-R`）；DEP-UR-03、DEP-UR-04、DEP-UR-05、DEP-UR-08 |
 | 参与者与触发 | 运维审核人、CLI/Compose 受管部署；接收部署操作或现场恢复指令后触发 |
 | 输入及前置条件 | 无效镜像、冲突网段、缺失依赖、无权操作和回滚条件；需符合当前已批准的安全权限和独立配置生命周期 |
 | 主业务流程 | 预检并计划变更→对非法输入提前拒绝→失败时隔离已创建资源→再次核验旧资源与持久数据 |
@@ -671,7 +671,7 @@ flowchart TB
 
 | 字段 | 设计要求 |
 |---|---|
-| 用例、场景及关联需求 | DEP-UC-009；DEP-SC-009（正常 `DEP-SC-009-N`、异常 `DEP-SC-009-E`、恢复 `DEP-SC-009-R`）；DEP-05、DEP-08、DEP-09 |
+| 用例、场景及关联需求 | DEP-UC-009；DEP-SC-009（正常 `DEP-SC-009-N`、异常 `DEP-SC-009-E`、恢复 `DEP-SC-009-R`）；DEP-UR-05、DEP-UR-08、DEP-UR-09 |
 | 参与者与触发 | EnergyManager 运维、授权调度端、Commander/网关；接收部署操作或现场恢复指令后触发 |
 | 输入及前置条件 | 有效运行配置、Redis 状态、独立 Commander 与 G2/DG 设备反馈、控制权策略；需符合当前已批准的安全权限和独立配置生命周期 |
 | 主业务流程 | 启动业务角色并验证配置→授权使能与目标→观察逐周期计算与设备设定→关联 Commander 受理/执行/设备反馈→测试 DCEMS 并存 |
@@ -1144,7 +1144,7 @@ Configuration、Collector、Sink、Storage、Commander 和 Data Generator 的业
 
 | 字段 | 必需工况与判据 |
 |---|---|
-| 用例及关联需求 | **DEP-UC-001 / DEP-TC-001-01**；DEP-01、DEP-02、DEP-03、DEP-08 |
+| 用例及关联需求 | **DEP-UC-001 / DEP-TC-001-01**；DEP-UR-01、DEP-UR-02、DEP-UR-03、DEP-UR-08 |
 | 测试范围与环境 | `e2e/functional`；真实 Ubuntu、Docker/Compose、发行包与网络权限；不以模拟服务代替真实验收链 |
 | 前置条件 | 发行物及镜像版本已核验；按本场景准备隔离测试资源、可恢复旧数据和有效权限，预先记录当前状态/Hash；不满足时 BLOCKED |
 | 工况与输入 | DEP-SC-001-N/E/R； Ubuntu 裸机准备、Docker/Compose 安装、完整发行包校验；正常合法输入、边界值、非法输入、断连及恢复均需执行 |
@@ -1158,7 +1158,7 @@ Configuration、Collector、Sink、Storage、Commander 和 Data Generator 的业
 
 | 字段 | 必需工况与判据 |
 |---|---|
-| 用例及关联需求 | **DEP-UC-002 / DEP-TC-002-01**；DEP-03、DEP-08 |
+| 用例及关联需求 | **DEP-UC-002 / DEP-TC-002-01**；DEP-UR-03、DEP-UR-08 |
 | 测试范围与环境 | `e2e/functional`；真实 Ubuntu 双工业网卡、macvlan 和隔离设备；不以模拟服务代替真实验收链 |
 | 前置条件 | 发行物及镜像版本已核验；按本场景准备隔离测试资源、可恢复旧数据和有效权限，预先记录当前状态/Hash；不满足时 BLOCKED |
 | 工况与输入 | DEP-SC-002-N/E/R； 创建 bridge、G1 plant_control 与 G2 device_field macvlan；正常合法输入、边界值、非法输入、断连及恢复均需执行 |
@@ -1172,7 +1172,7 @@ Configuration、Collector、Sink、Storage、Commander 和 Data Generator 的业
 
 | 字段 | 必需工况与判据 |
 |---|---|
-| 用例及关联需求 | **DEP-UC-003 / DEP-TC-003-01**；DEP-05、DEP-07、DEP-08 |
+| 用例及关联需求 | **DEP-UC-003 / DEP-TC-003-01**；DEP-UR-05、DEP-UR-07、DEP-UR-08 |
 | 测试范围与环境 | `e2e/functional`；隔离配置数据库、真实容器引擎；不以模拟服务代替真实验收链 |
 | 前置条件 | 发行物及镜像版本已核验；按本场景准备隔离测试资源、可恢复旧数据和有效权限，预先记录当前状态/Hash；不满足时 BLOCKED |
 | 工况与输入 | DEP-SC-003-N/E/R； Configuration 独立启动、SQLite seed 初始化及健康验证；正常合法输入、边界值、非法输入、断连及恢复均需执行 |
@@ -1186,7 +1186,7 @@ Configuration、Collector、Sink、Storage、Commander 和 Data Generator 的业
 
 | 字段 | 必需工况与判据 |
 |---|---|
-| 用例及关联需求 | **DEP-UC-004 / DEP-TC-004-01**；DEP-04、DEP-06 |
+| 用例及关联需求 | **DEP-UC-004 / DEP-TC-004-01**；DEP-UR-04、DEP-UR-06 |
 | 测试范围与环境 | `e2e/functional`；固定 config_hash 和真实业务容器；不以模拟服务代替真实验收链 |
 | 前置条件 | 发行物及镜像版本已核验；按本场景准备隔离测试资源、可恢复旧数据和有效权限，预先记录当前状态/Hash；不满足时 BLOCKED |
 | 工况与输入 | DEP-SC-004-N/E/R； 手动 Compose 与 CLI 选择性启动相同业务集；正常合法输入、边界值、非法输入、断连及恢复均需执行 |
@@ -1200,7 +1200,7 @@ Configuration、Collector、Sink、Storage、Commander 和 Data Generator 的业
 
 | 字段 | 必需工况与判据 |
 |---|---|
-| 用例及关联需求 | **DEP-UC-005 / DEP-TC-005-01**；DEP-02、DEP-05、DEP-08 |
+| 用例及关联需求 | **DEP-UC-005 / DEP-TC-005-01**；DEP-UR-02、DEP-UR-05、DEP-UR-08 |
 | 测试范围与环境 | `e2e/reliability`；独立测试发行包与可恢复持久数据；不以模拟服务代替真实验收链 |
 | 前置条件 | 发行物及镜像版本已核验；按本场景准备隔离测试资源、可恢复旧数据和有效权限，预先记录当前状态/Hash；不满足时 BLOCKED |
 | 工况与输入 | DEP-SC-005-N/E/R； 升级、备份、恢复和选择性删除；故障/恢复的注入持续时间、观察窗口在用例配置中记录；正常合法输入、边界值、非法输入、断连及恢复均需执行 |
@@ -1214,7 +1214,7 @@ Configuration、Collector、Sink、Storage、Commander 和 Data Generator 的业
 
 | 字段 | 必需工况与判据 |
 |---|---|
-| 用例及关联需求 | **DEP-UC-006 / DEP-TC-006-01**；DEP-01、DEP-02、DEP-08 |
+| 用例及关联需求 | **DEP-UC-006 / DEP-TC-006-01**；DEP-UR-01、DEP-UR-02、DEP-UR-08 |
 | 测试范围与环境 | `module/functional`；仓库根 src、Docker builder、发行脚本；不以模拟服务代替真实验收链 |
 | 前置条件 | 发行物及镜像版本已核验；按本场景准备隔离测试资源、可恢复旧数据和有效权限，预先记录当前状态/Hash；不满足时 BLOCKED |
 | 工况与输入 | DEP-SC-006-N/E/R； 发行包生成、镜像构建、Compose 静态解析；正常合法输入、边界值、非法输入、断连及恢复均需执行 |
@@ -1228,7 +1228,7 @@ Configuration、Collector、Sink、Storage、Commander 和 Data Generator 的业
 
 | 字段 | 必需工况与判据 |
 |---|---|
-| 用例及关联需求 | **DEP-UC-007 / DEP-TC-007-01**；DEP-08、DEP-09 |
+| 用例及关联需求 | **DEP-UC-007 / DEP-TC-007-01**；DEP-UR-08、DEP-UR-09 |
 | 测试范围与环境 | `e2e/reliability`；实际隔离部署环境，明确 Vendor/网络前置；不以模拟服务代替真实验收链 |
 | 前置条件 | 发行物及镜像版本已核验；按本场景准备隔离测试资源、可恢复旧数据和有效权限，预先记录当前状态/Hash；不满足时 BLOCKED |
 | 工况与输入 | DEP-SC-007-N/E/R； DCEMS 外部系统边界及许可缺失；外部 Vendor 镜像、有效/无效许可与部署命令；故障/恢复的注入持续时间、观察窗口在用例配置中记录；正常合法输入、边界值、非法输入、断连及恢复均需执行 |
@@ -1242,7 +1242,7 @@ Configuration、Collector、Sink、Storage、Commander 和 Data Generator 的业
 
 | 字段 | 必需工况与判据 |
 |---|---|
-| 用例及关联需求 | **DEP-UC-008 / DEP-TC-008-01**；DEP-03、DEP-04、DEP-05、DEP-08 |
+| 用例及关联需求 | **DEP-UC-008 / DEP-TC-008-01**；DEP-UR-03、DEP-UR-04、DEP-UR-05、DEP-UR-08 |
 | 测试范围与环境 | `module/functional`；实际隔离部署环境，明确 Vendor/网络前置；不以模拟服务代替真实验收链 |
 | 前置条件 | 发行物及镜像版本已核验；按本场景准备隔离测试资源、可恢复旧数据和有效权限，预先记录当前状态/Hash；不满足时 BLOCKED |
 | 工况与输入 | DEP-SC-008-N/E/R； 部署前置校验及失败回滚；非法镜像、网段冲突、缺失依赖；正常合法输入、边界值、非法输入、断连及恢复均需执行 |
@@ -1256,7 +1256,7 @@ Configuration、Collector、Sink、Storage、Commander 和 Data Generator 的业
 
 | 字段 | 必需工况与判据 |
 |---|---|
-| 用例及关联需求 | **DEP-UC-009 / DEP-TC-009-01**；DEP-05、DEP-08、DEP-09 |
+| 用例及关联需求 | **DEP-UC-009 / DEP-TC-009-01**；DEP-UR-05、DEP-UR-08、DEP-UR-09 |
 | 测试范围与环境 | e2e/functional+reliability；真实 Configuration、Redis、Commander、G2、DG/独立协议设备；DCEMS 并行测试需合法授权与真实对端；不以模拟服务代替真实验收链 |
 | 前置条件 | 发行物及镜像版本已核验；按本场景准备隔离测试资源、可恢复旧数据和有效权限，预先记录当前状态/Hash；不满足时 BLOCKED |
 | 工况与输入 | DEP-SC-009-N/E/R； EnergyManager 独立业务角色部署、配置及实际控制闭环；正常合法输入、边界值、非法输入、断连及恢复均需执行 |
@@ -1305,15 +1305,15 @@ Configuration、Collector、Sink、Storage、Commander 和 Data Generator 的业
 
 | 原始需求 | 覆盖 UC | 覆盖 SC | 独立验收 TC |
 |---|---|---|---|
-| DEP-01 | DEP-UC-001、DEP-UC-006 | DEP-SC-001、DEP-SC-006 | DEP-TC-001-01、DEP-TC-006-01 |
-| DEP-02 | DEP-UC-001、DEP-UC-005、DEP-UC-006 | DEP-SC-001、DEP-SC-005、DEP-SC-006 | DEP-TC-001-01、DEP-TC-005-01、DEP-TC-006-01 |
-| DEP-03 | DEP-UC-001、DEP-UC-002、DEP-UC-008 | DEP-SC-001、DEP-SC-002、DEP-SC-008 | DEP-TC-001-01、DEP-TC-002-01、DEP-TC-008-01 |
-| DEP-04 | DEP-UC-004、DEP-UC-008 | DEP-SC-004、DEP-SC-008 | DEP-TC-004-01、DEP-TC-008-01 |
-| DEP-05 | DEP-UC-003、DEP-UC-005、DEP-UC-008、DEP-UC-009 | DEP-SC-003、DEP-SC-005、DEP-SC-008、DEP-SC-009 | DEP-TC-003-01、DEP-TC-005-01、DEP-TC-008-01、DEP-TC-009-01 |
-| DEP-06 | DEP-UC-004 | DEP-SC-004 | DEP-TC-004-01 |
-| DEP-07 | DEP-UC-003 | DEP-SC-003 | DEP-TC-003-01 |
-| DEP-08 | DEP-UC-001、DEP-UC-002、DEP-UC-003、DEP-UC-005、DEP-UC-006、DEP-UC-007、DEP-UC-008、DEP-UC-009 | DEP-SC-001、DEP-SC-002、DEP-SC-003、DEP-SC-005、DEP-SC-006、DEP-SC-007、DEP-SC-008、DEP-SC-009 | DEP-TC-001-01、DEP-TC-002-01、DEP-TC-003-01、DEP-TC-005-01、DEP-TC-006-01、DEP-TC-007-01、DEP-TC-008-01、DEP-TC-009-01 |
-| DEP-09 | DEP-UC-007、DEP-UC-009 | DEP-SC-007、DEP-SC-009 | DEP-TC-007-01、DEP-TC-009-01 |
+| DEP-UR-01 | DEP-UC-001、DEP-UC-006 | DEP-SC-001、DEP-SC-006 | DEP-TC-001-01、DEP-TC-006-01 |
+| DEP-UR-02 | DEP-UC-001、DEP-UC-005、DEP-UC-006 | DEP-SC-001、DEP-SC-005、DEP-SC-006 | DEP-TC-001-01、DEP-TC-005-01、DEP-TC-006-01 |
+| DEP-UR-03 | DEP-UC-001、DEP-UC-002、DEP-UC-008 | DEP-SC-001、DEP-SC-002、DEP-SC-008 | DEP-TC-001-01、DEP-TC-002-01、DEP-TC-008-01 |
+| DEP-UR-04 | DEP-UC-004、DEP-UC-008 | DEP-SC-004、DEP-SC-008 | DEP-TC-004-01、DEP-TC-008-01 |
+| DEP-UR-05 | DEP-UC-003、DEP-UC-005、DEP-UC-008、DEP-UC-009 | DEP-SC-003、DEP-SC-005、DEP-SC-008、DEP-SC-009 | DEP-TC-003-01、DEP-TC-005-01、DEP-TC-008-01、DEP-TC-009-01 |
+| DEP-UR-06 | DEP-UC-004 | DEP-SC-004 | DEP-TC-004-01 |
+| DEP-UR-07 | DEP-UC-003 | DEP-SC-003 | DEP-TC-003-01 |
+| DEP-UR-08 | DEP-UC-001、DEP-UC-002、DEP-UC-003、DEP-UC-005、DEP-UC-006、DEP-UC-007、DEP-UC-008、DEP-UC-009 | DEP-SC-001、DEP-SC-002、DEP-SC-003、DEP-SC-005、DEP-SC-006、DEP-SC-007、DEP-SC-008、DEP-SC-009 | DEP-TC-001-01、DEP-TC-002-01、DEP-TC-003-01、DEP-TC-005-01、DEP-TC-006-01、DEP-TC-007-01、DEP-TC-008-01、DEP-TC-009-01 |
+| DEP-UR-09 | DEP-UC-007、DEP-UC-009 | DEP-SC-007、DEP-SC-009 | DEP-TC-007-01、DEP-TC-009-01 |
 
 | DEP-UR-10 | DEP-UC-010 | DEP-SC-010-N/E/R | DEP-TC-010-01 |
 
