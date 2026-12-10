@@ -46,6 +46,8 @@ describe('overview Mock API', () => {
     expect(reachCount(snapshot.endpoints[0]!.peers)).toBe(2)
     expect(snapshot.edges.find(({ id }) => id === 'sink-kafka')?.state).toBe('not-checked')
     expect(new Set(topologyNodes.map(({ id }) => id)).size).toBe(topologyNodes.length)
+    expect(topologyNodes.map(({ id }) => String(id))).not.toContain('configuration')
+    expect(snapshot.units.find(({ id }) => id === 'configuration')?.manageable).toBe(false)
   })
 
   it('limits lifecycle actions by state and captures the newest ten logs independently', async () => {

@@ -134,8 +134,6 @@ const snapshot: Overview = {
     edge('commander-g2', 'M416 392H258V251', 331, 379, 'not-checked', 'control'),
     edge('g2-field', 'M230 251V308H90V251', 160, 296, 'not-checked', 'control'),
     edge('energy-commander', 'M482 479V423', 539, 453, 'reachable', 'control'),
-    { id: 'cfg-collector', kind: 'config', path: 'M400 93V189' },
-    { id: 'cfg-sink', kind: 'config', path: 'M476 62H650V160H681V189' },
   ],
 }
 

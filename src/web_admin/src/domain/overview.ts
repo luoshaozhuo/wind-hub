@@ -84,5 +84,4 @@ export const topologyNodes = [
   { id: 'dcems', kind: 'endpoint', x: 1071, y: 342, width: 118 },
   { id: 'commander', kind: 'unit', x: 482, y: 392, width: 132 },
   { id: 'energy-manager', kind: 'unit', x: 482, y: 510, width: 150 },
-  { id: 'configuration', kind: 'unit', x: 400, y: 62, width: 152 },
 ] as const satisfies (Selection & { x: number; y: number; width: number })[]
