@@ -65,7 +65,7 @@ def revoke_tdengine_old_writer(
         users = [
             tuple(row)
             for row in administrator.query(
-                "SELECT name, super, createdb FROM information_schema.ins_users"
+                "SELECT name, `super`, createdb FROM information_schema.ins_users"
             )
         ]
         record = [row for row in users if row[0] == old_user]
