@@ -23,6 +23,7 @@ from tests.e2e.conftest import docker_inspect, require_token
 _PROJECT = re.compile(r"^windhub-int-[a-z0-9-]{6,}$")
 _SHA = re.compile(r"^[a-f0-9]{40}$")
 _IMAGE = re.compile(r"^sha256:[a-f0-9]{64}$")
+_EXTERNAL = frozenset({"nats", "kafka", "redis", "tdengine", "dcems"})
 
 
 def _git_sha() -> str:
@@ -77,6 +78,7 @@ def attest(draft: dict[str, Any]) -> dict[str, Any]:
     roles = draft.get("roles")
     assert isinstance(roles, dict) and "configuration" in roles
     result = dict(draft)
+    sha = _git_sha()
     verified: dict[str, dict[str, Any]] = {}
     for role, source in roles.items():
         assert isinstance(source, dict) and source.get("container")
@@ -89,10 +91,15 @@ def attest(draft: dict[str, Any]) -> dict[str, Any]:
         assert state["State"]["Running"] is True, f"{role}: not running"
         image_id = state["Image"]
         assert isinstance(image_id, str) and _IMAGE.fullmatch(image_id)
+        if role not in _EXTERNAL:
+            revision = (state.get("Config") or {}).get("Labels") or {}
+            assert revision.get("org.opencontainers.image.revision") == sha, (
+                f"{role}: OCI image revision does not match the current committed source"
+            )
         entry["image_id"] = image_id
         verified[role] = entry
     result["roles"] = verified
-    result["source_sha"] = _git_sha()
+    result["source_sha"] = sha
     result["config_hash"] = _configuration_hash(verified["configuration"])
     assert not _has_placeholders(result)
     return result
