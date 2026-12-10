@@ -190,7 +190,7 @@ pre code {
 
 #### 1.1.1.5 可配置参数
 
-参数只来自 `deploy/cli.yaml` 的 Configuration Endpoint / Docker Compose 文件与项目、显式 CLI 选项及 Configuration 当前 DTO；不得新增本地业务 YAML、备用配置库或未经批准的远程协调服务。
+Deployment 只接收调用方传入的 `DeploymentSettings`（Configuration Endpoint、Compose Path、固定 Project、需进行 TOCTOU 校验的输入文件集合）及操作参数；不读取 CLI YAML 或 CLI 环境变量。CLI 引导配置仅由 CLI 入口解析，未来其他授权入口可构造相同对象。不得新增备用配置库或未经批准的远程协调服务。
 
 #### 1.1.1.6 异常及处理
 
@@ -222,7 +222,7 @@ pre code {
 
 #### 1.1.2.5 可配置参数
 
-参数只来自 `deploy/cli.yaml` 的 Configuration Endpoint / Docker Compose 文件与项目、显式 CLI 选项及 Configuration 当前 DTO；不得新增本地业务 YAML、备用配置库或未经批准的远程协调服务。
+Deployment 只接收调用方传入的 `DeploymentSettings`（Configuration Endpoint、Compose Path、固定 Project、需进行 TOCTOU 校验的输入文件集合）及操作参数；不读取 CLI YAML 或 CLI 环境变量。CLI 引导配置仅由 CLI 入口解析，未来其他授权入口可构造相同对象。不得新增备用配置库或未经批准的远程协调服务。
 
 #### 1.1.2.6 异常及处理
 
@@ -254,7 +254,7 @@ pre code {
 
 #### 1.1.3.5 可配置参数
 
-参数只来自 `deploy/cli.yaml` 的 Configuration Endpoint / Docker Compose 文件与项目、显式 CLI 选项及 Configuration 当前 DTO；不得新增本地业务 YAML、备用配置库或未经批准的远程协调服务。
+Deployment 只接收调用方传入的 `DeploymentSettings`（Configuration Endpoint、Compose Path、固定 Project、需进行 TOCTOU 校验的输入文件集合）及操作参数；不读取 CLI YAML 或 CLI 环境变量。CLI 引导配置仅由 CLI 入口解析，未来其他授权入口可构造相同对象。不得新增备用配置库或未经批准的远程协调服务。
 
 #### 1.1.3.6 异常及处理
 
@@ -286,7 +286,7 @@ pre code {
 
 #### 1.1.4.5 可配置参数
 
-参数只来自 `deploy/cli.yaml` 的 Configuration Endpoint / Docker Compose 文件与项目、显式 CLI 选项及 Configuration 当前 DTO；不得新增本地业务 YAML、备用配置库或未经批准的远程协调服务。
+Deployment 只接收调用方传入的 `DeploymentSettings`（Configuration Endpoint、Compose Path、固定 Project、需进行 TOCTOU 校验的输入文件集合）及操作参数；不读取 CLI YAML 或 CLI 环境变量。CLI 引导配置仅由 CLI 入口解析，未来其他授权入口可构造相同对象。不得新增备用配置库或未经批准的远程协调服务。
 
 #### 1.1.4.6 异常及处理
 
@@ -318,7 +318,7 @@ Configuration 由运维独立部署、启动及恢复；恢复后业务配置生
 
 #### 1.1.5.5 可配置参数
 
-参数只来自 `deploy/cli.yaml` 的 Configuration Endpoint / Docker Compose 文件与项目、显式 CLI 选项及 Configuration 当前 DTO；不得新增本地业务 YAML、备用配置库或未经批准的远程协调服务。
+Deployment 只接收调用方传入的 `DeploymentSettings`（Configuration Endpoint、Compose Path、固定 Project、需进行 TOCTOU 校验的输入文件集合）及操作参数；不读取 CLI YAML 或 CLI 环境变量。CLI 引导配置仅由 CLI 入口解析，未来其他授权入口可构造相同对象。不得新增备用配置库或未经批准的远程协调服务。
 
 #### 1.1.5.6 异常及处理
 
@@ -350,7 +350,7 @@ CLI 与手动 Compose 在镜像、Service ID、配置源、环境、网络、卷
 
 #### 1.1.6.5 可配置参数
 
-参数只来自 `deploy/cli.yaml` 的 Configuration Endpoint / Docker Compose 文件与项目、显式 CLI 选项及 Configuration 当前 DTO；不得新增本地业务 YAML、备用配置库或未经批准的远程协调服务。
+Deployment 只接收调用方传入的 `DeploymentSettings`（Configuration Endpoint、Compose Path、固定 Project、需进行 TOCTOU 校验的输入文件集合）及操作参数；不读取 CLI YAML 或 CLI 环境变量。CLI 引导配置仅由 CLI 入口解析，未来其他授权入口可构造相同对象。不得新增备用配置库或未经批准的远程协调服务。
 
 #### 1.1.6.6 异常及处理
 
@@ -382,7 +382,7 @@ CLI 与手动 Compose 在镜像、Service ID、配置源、环境、网络、卷
 
 #### 1.1.7.5 可配置参数
 
-参数只来自 `deploy/cli.yaml` 的 Configuration Endpoint / Docker Compose 文件与项目、显式 CLI 选项及 Configuration 当前 DTO；不得新增本地业务 YAML、备用配置库或未经批准的远程协调服务。
+Deployment 只接收调用方传入的 `DeploymentSettings`（Configuration Endpoint、Compose Path、固定 Project、需进行 TOCTOU 校验的输入文件集合）及操作参数；不读取 CLI YAML 或 CLI 环境变量。CLI 引导配置仅由 CLI 入口解析，未来其他授权入口可构造相同对象。不得新增备用配置库或未经批准的远程协调服务。
 
 #### 1.1.7.6 异常及处理
 
@@ -414,7 +414,7 @@ CLI 与手动 Compose 在镜像、Service ID、配置源、环境、网络、卷
 
 #### 1.1.8.5 可配置参数
 
-参数只来自 `deploy/cli.yaml` 的 Configuration Endpoint / Docker Compose 文件与项目、显式 CLI 选项及 Configuration 当前 DTO；不得新增本地业务 YAML、备用配置库或未经批准的远程协调服务。
+Deployment 只接收调用方传入的 `DeploymentSettings`（Configuration Endpoint、Compose Path、固定 Project、需进行 TOCTOU 校验的输入文件集合）及操作参数；不读取 CLI YAML 或 CLI 环境变量。CLI 引导配置仅由 CLI 入口解析，未来其他授权入口可构造相同对象。不得新增备用配置库或未经批准的远程协调服务。
 
 #### 1.1.8.6 异常及处理
 
@@ -446,7 +446,7 @@ EnergyManager 作为独立业务角色运行，使用 Configuration、Redis、Co
 
 #### 1.1.9.5 可配置参数
 
-参数只来自 `deploy/cli.yaml` 的 Configuration Endpoint / Docker Compose 文件与项目、显式 CLI 选项及 Configuration 当前 DTO；不得新增本地业务 YAML、备用配置库或未经批准的远程协调服务。
+Deployment 只接收调用方传入的 `DeploymentSettings`（Configuration Endpoint、Compose Path、固定 Project、需进行 TOCTOU 校验的输入文件集合）及操作参数；不读取 CLI YAML 或 CLI 环境变量。CLI 引导配置仅由 CLI 入口解析，未来其他授权入口可构造相同对象。不得新增备用配置库或未经批准的远程协调服务。
 
 #### 1.1.9.6 异常及处理
 
@@ -478,7 +478,7 @@ Deployment 是可直接 import 的 Python 应用模块，CLI 只负责交互和�
 
 #### 1.1.10.5 可配置参数
 
-参数只来自 `deploy/cli.yaml` 的 Configuration Endpoint / Docker Compose 文件与项目、显式 CLI 选项及 Configuration 当前 DTO；不得新增本地业务 YAML、备用配置库或未经批准的远程协调服务。
+Deployment 只接收调用方传入的 `DeploymentSettings`（Configuration Endpoint、Compose Path、固定 Project、需进行 TOCTOU 校验的输入文件集合）及操作参数；不读取 CLI YAML 或 CLI 环境变量。CLI 引导配置仅由 CLI 入口解析，未来其他授权入口可构造相同对象。不得新增备用配置库或未经批准的远程协调服务。
 
 #### 1.1.10.6 异常及处理
 
@@ -505,7 +505,7 @@ Deployment 是可直接 import 的 Python 应用模块，CLI 只负责交互和�
 
 ## 1.4 可靠性需求
 
-本机唯一 Compose 文件 `flock` 保证协作进程串行；启动前对 Compose、.env、Bootstrap 的设备号、inode 与 SHA-256 进行两次校验，并对 Configuration 全局 Hash 做两阶段复核。中断不得重新创建已有健康容器；启动使用 `--no-deps --no-recreate`。本机锁不能冒充跨主机 Owner Fencing。
+本机唯一 Compose 文件 `flock` 保证协作进程串行；启动前对 Compose、.env 及调用方声明的附加输入文件的设备号、inode 与 SHA-256 进行两次校验，并对 Configuration 全局 Hash 做两阶段复核。中断不得重新创建已有健康容器；启动使用 `--no-deps --no-recreate`。本机锁不能冒充跨主机 Owner Fencing。
 
 ## 1.5 安全需求
 
@@ -723,7 +723,7 @@ flowchart LR
   I["0 外部 CLI 请求"] --> P1["1 部署计划/选择"]
   P1 --> P2["2 安全预检与身份核对"]
   CF[("Configuration RPC 当前 DTO")] --> P2
-  Y[("Bootstrap/Compose/.env")] --> P1
+  Y[("调用方配置对象 / Compose / .env")] --> P1
   Y --> P2
   P2 --> P3["3 执行受限 Compose"]
   P3 --> DO["Docker Engine"]
@@ -737,7 +737,7 @@ flowchart LR
 
 | 概念 | 字段与约束 | 来源 |
 |---|---|---|
-| Bootstrap | schema_version、file_version、Configuration endpoint、Compose 路径、Project | CLI 独立引导 YAML |
+| DeploymentSettings | configuration_endpoint、compose_file、project、input_files | 调用入口传入的只读类型化对象；无文件读取耦合 |
 | DeploymentPlan | project = windhub-business、显式 Business Service 集 | 当前 Compose |
 | DeploymentIdentity | Service ID、ServiceType、配置 DTO、全局 Hash | Configuration |
 | InputFingerprint | device、inode、SHA-256 | 本地主机受控文件 |
@@ -785,7 +785,7 @@ Deployment 在一次 CLI 调用内同步创建、执行、释放。无常驻进�
 
 ### 4.2.1 冷启动流程
 
-读取 CLI Bootstrap → 校验 Compose 项目及显式服务 → 获取全局 Configuration Hash 和业务 DTO → 加锁及预检 → 执行受控操作；业务启动不包括 Configuration 自动启动。
+调用入口创建并传入 DeploymentSettings → 校验 Compose 项目及显式服务 → 获取全局 Configuration Hash 和业务 DTO → 加锁及预检 → 执行受控操作；业务启动不包括 Configuration 自动启动。CLI 自行解析其 Bootstrap，Deployment 不负责解析。
 
 ### 4.2.2 退出流程
 
@@ -892,12 +892,12 @@ Deployment 仅提供进程内 Python API；无新 gRPC、HTTP、CLI Server、持
 
 | 方法 | 输入 | 结果/副作用 |
 |---|---|---|
-| `plan(config)` | 可选合法 Bootstrap Path | 项目和业务服务列表；只读 |
-| `validate(config)` | 合法 Bootstrap Path | 当前全局 Hash；只读、受控 Compose config |
-| `up(names, all_services, config)` | 互斥显式名单或全选 | 安全预检后 `--no-deps --no-recreate` |
-| `operate_service(action, service, config)` | 允许动作与业务 Service | start/up 同预检；其余只操作该 Service |
-| `status(config)` | 合法 Bootstrap Path | Docker Compose ps |
-| `down(confirm, config)` | confirm 必须为 True | 只停止当前业务项目，不删除卷 |
+| `plan(settings)` | DeploymentSettings | 项目和业务服务列表；只读 |
+| `validate(settings)` | DeploymentSettings | 当前全局 Hash；只读、受控 Compose config |
+| `up(names, all_services, settings)` | 互斥显式名单或全选、DeploymentSettings | 安全预检后 `--no-deps --no-recreate` |
+| `operate_service(action, service, settings)` | 允许动作、业务 Service、DeploymentSettings | start/up 同预检；其余只操作该 Service |
+| `status(settings)` | DeploymentSettings | Docker Compose ps |
+| `down(confirm, settings)` | confirm 必须为 True、DeploymentSettings | 只停止当前业务项目，不删除卷 |
 
 ## 7.3 公共接口实现和错误映射
 
@@ -1120,7 +1120,7 @@ Configuration、Collector、Sink、Storage、Commander 和 Data Generator 的业
 
 ## 9.1 Service 配置
 
-只有 `deploy/cli.yaml` 中的 Configuration Endpoint、受控 Compose Path 和固定 `windhub-business` Project，以及 `deploy/configuration.yaml` 独立 Bootstrap。业务运行配置属于 Configuration SQLite View 和同事务 Hash。
+Deployment 不拥有启动配置文件：调用方必须显式注入 DeploymentSettings（configuration_endpoint、compose_file、project、input_files）。CLI 可从自己的 `deploy/cli.yaml` 构造该对象，其他入口可通过自身受控配置构造，不依赖 CLI 引导格式。Configuration 独立使用 `deploy/configuration.yaml`。业务运行配置仍属于 Configuration SQLite View 和同事务 Hash。
 
 ## 9.2 业务配置
 
@@ -1128,7 +1128,7 @@ Configuration、Collector、Sink、Storage、Commander 和 Data Generator 的业
 
 ## 9.3 配置模型与完整性
 
-每次有风险写入前复查物理文件身份、SHA-256、配置全局 Hash。文件 Symlink、缺失资源、跨角色工业网绑定、无效 DTO 与未批准 Service ID 均禁止执行，失败不得落入默认宽松模式。
+每次有风险写入前复查 Compose、.env 以及 DeploymentSettings.input_files 所列受控输入的物理文件身份、SHA-256 和配置全局 Hash。文件 Symlink、缺失资源、跨角色工业网绑定、无效 DTO 与未批准 Service ID 均禁止执行，失败不得落入默认宽松模式。
 
 # 10. 测试与验收
 
