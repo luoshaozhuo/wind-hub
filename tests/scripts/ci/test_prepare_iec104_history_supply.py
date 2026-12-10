@@ -156,7 +156,7 @@ def test_history_supply_main_writes_valid_roundtrip_json(
         ],
     )
     assert supply.main() == 0
-    assert output_draft.read_bytes().endswith(b"\\n")
+    assert output_draft.read_bytes().endswith(b"\n")
     updated = json.loads(output_draft.read_text(encoding="utf-8"))
     assert (
         updated["segments"]["XMOD-TC-003-01"]["protocols"]["iec104"]["nats"]["subject"]
