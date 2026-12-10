@@ -9,7 +9,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 import grpc
 from google.protobuf.any_pb2 import Any as ProtoAny
@@ -28,12 +28,12 @@ class _Item:
 class WatchHub:
     """Own isolated bounded queues and a single-topic, typed publisher contract."""
 
-    _PAYLOADS = {
+    _PAYLOADS: dict[str, type[Message]] = {
         "energy_manager.farm_statistics": energy.FarmStatistics,
         "energy_manager.device_control": energy.EnergyControlObservation,
         "energy_manager.control_execution": energy.CommandExecutionUpdate,
     }
-    _FILTERS = {
+    _FILTERS: dict[str, type[Message]] = {
         "energy_manager.farm_statistics": energy.FarmStatisticsWatchFilter,
         "energy_manager.device_control": energy.DeviceControlWatchFilter,
         "energy_manager.control_execution": energy.ControlExecutionWatchFilter,
@@ -62,12 +62,13 @@ class WatchHub:
 
     def _validate_filter(self, topic: str, value: ProtoAny) -> Message:
         cls = self._FILTERS[topic]
-        if not value.Is(cls.DESCRIPTOR):
+        if not value.Is(getattr(cls, "DESCRIPTOR")):
             raise ValueError("Watch requires the declared strongly typed filter")
         selected = cls()
         if not value.Unpack(selected):
             raise ValueError("invalid Watch filter")
         if topic == "energy_manager.device_control":
+            assert isinstance(selected, energy.DeviceControlWatchFilter)
             if selected.scope not in (
                 energy.SUBSCRIPTION_SCOPE_FARM,
                 energy.SUBSCRIPTION_SCOPE_DEVICE,
@@ -76,9 +77,10 @@ class WatchHub:
             if selected.scope == energy.SUBSCRIPTION_SCOPE_DEVICE and not selected.device_ids:
                 raise ValueError("device subscription requires device IDs")
         if topic == "energy_manager.control_execution":
+            assert isinstance(selected, energy.ControlExecutionWatchFilter)
             if not selected.farm_id:
                 raise ValueError("control execution Watch requires farm scope")
-        return selected
+        return cast(Message, selected)
 
     async def publish(self, topic: str, message: Message, config_hash: str) -> None:
         expected = self._PAYLOADS.get(topic)
@@ -95,7 +97,11 @@ class WatchHub:
                 selected_topic, selected, allowed_farm = self._selectors[queue]
                 if selected_topic != topic:
                     continue
-                if topic == "energy_manager.farm_statistics" and message.farm_id != allowed_farm:
+                if (
+                    topic == "energy_manager.farm_statistics"
+                    and isinstance(message, energy.FarmStatistics)
+                    and message.farm_id != allowed_farm
+                ):
                     continue
                 filtered = self._filtered_payload(topic, any_value, selected)
                 if filtered is None:
@@ -111,6 +117,8 @@ class WatchHub:
         if not source.Unpack(payload):
             raise ValueError("mis-typed business publication")
         if topic == "energy_manager.farm_statistics":
+            assert isinstance(selected, energy.FarmStatisticsWatchFilter)
+            assert isinstance(payload, energy.FarmStatistics)
             if selected.farm_id and payload.farm_id != selected.farm_id:
                 return None
             if selected.fields:
@@ -119,6 +127,8 @@ class WatchHub:
                 payload.ClearField("statistics")
                 payload.statistics.extend(kept)
         elif topic == "energy_manager.device_control":
+            assert isinstance(selected, energy.DeviceControlWatchFilter)
+            assert isinstance(payload, energy.EnergyControlObservation)
             if payload.WhichOneof("record") == "calculation":
                 if not selected.include_inputs:
                     payload.calculation.ClearField("inputs")
@@ -167,6 +177,8 @@ class WatchHub:
                 if record.channel != selected.channel:
                     return None
         elif topic == "energy_manager.control_execution":
+            assert isinstance(selected, energy.ControlExecutionWatchFilter)
+            assert isinstance(payload, energy.CommandExecutionUpdate)
             if selected.request_ids and payload.request_id not in set(selected.request_ids):
                 return None
             if selected.device_ids or selected.channel not in (

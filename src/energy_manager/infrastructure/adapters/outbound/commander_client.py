@@ -7,13 +7,14 @@ same request_id and never triggers an implicit second SubmitCommands.
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Awaitable
 import math
 import json
 import sqlite3
 from pathlib import Path
 import uuid
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, TypeVar, cast
 
 import grpc
 from google.protobuf.timestamp_pb2 import Timestamp
@@ -24,6 +25,15 @@ from contracts import common_pb2 as common
 from energy_manager.application.services.joint_candidate import JointCandidate
 from energy_manager.application.dto.commander import CommandBinding, TrackedRequest
 
+
+
+
+_Reply = TypeVar("_Reply")
+
+
+async def _rpc_reply(call: _Reply) -> _Reply:
+    """Bridge grpc.aio asynchronous invocation to generated synchronous stub typing."""
+    return await cast(Awaitable[_Reply], call)
 
 class CommanderAdapterError(ValueError):
     """Commander mapping or control preparation is incomplete."""
@@ -142,11 +152,11 @@ class CommanderClient:
         stub = self._stub
         if stub is None:
             return False
-        reply = await stub.ListDevices(
+        reply = await _rpc_reply(stub.ListDevices(
             cmd.ListDevicesRequest(page_size=1),
             timeout=self._timeout,
             metadata=self._metadata,
-        )
+        ))
         return reply is not None
 
     async def verify(self, bindings: tuple[CommandBinding, ...]) -> None:
@@ -155,23 +165,23 @@ class CommanderClient:
         if stub is None:
             raise CommanderAdapterError("Commander is not connected")
         for binding in bindings:
-            device = await stub.GetDevice(
+            device = await _rpc_reply(stub.GetDevice(
                 common.ObjectId(id=binding.device_id),
                 timeout=self._timeout, metadata=self._metadata,
-            )
+            ))
             if device.device.revision != binding.expected_revision:
                 raise CommanderAdapterError("Commander device revision differs from applied config")
             token = ""
             point = None
             seen_tokens: set[str] = set()
             while True:
-                points = await stub.ListPoints(
+                points = await _rpc_reply(stub.ListPoints(
                     cmd.ListPointsRequest(
                         device_id=binding.device_id, page_size=500,
                         page_token=token,
                     ),
                     timeout=self._timeout, metadata=self._metadata,
-                )
+                ))
                 for entry in points.points:
                     if entry.point_id == binding.point_id:
                         if point is not None:
@@ -256,9 +266,9 @@ class CommanderClient:
             self._unresolved.add(request_key)
             self._tracked[request_key] = pending
         try:
-            receipt = await stub.SubmitCommands(
+            receipt = await _rpc_reply(stub.SubmitCommands(
                 request, timeout=self._timeout, metadata=self._metadata
-            )
+            ))
         except (grpc.RpcError, TimeoutError, asyncio.CancelledError):
             # Caller queries the SAME request_id; never blindly retry SubmitCommands.
             raise
@@ -290,10 +300,10 @@ class CommanderClient:
         previous = self._tracked.get(request_id)
         if previous is None:
             raise CommanderAdapterError("unknown Commander request identity")
-        result = await stub.GetRequestResult(
+        result = await _rpc_reply(stub.GetRequestResult(
             cmd.GetRequestResultRequest(request_id=request_id),
             timeout=self._timeout, metadata=self._metadata,
-        )
+        ))
         if result.request_id != request_id:
             raise CommanderAdapterError("Commander result identity mismatch")
         expected = {
