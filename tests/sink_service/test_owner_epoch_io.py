@@ -68,6 +68,9 @@ async def test_producer_start_failure_releases_owner_guard(
             self.closed = True
 
     class Producer:
+        def __init__(self, **_kwargs: object) -> None:
+            pass
+
         async def start(self) -> None:
             raise RuntimeError("broker refused connection")
 
