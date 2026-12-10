@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -9,6 +10,7 @@ import pytest
 from tests.collector.configuration.test_wide_row_limits import _reliable_config
 from tests.cross_module import real_plc_contract
 from tests.cross_module.test_xmod_fault_recovery_real import _storage_time_tolerance
+from tests.cross_module.test_xmod_tc_001_003_real import _find_persisted_source_match
 
 pytestmark = [pytest.mark.unit, pytest.mark.functional, pytest.mark.mock_service]
 
@@ -104,3 +106,63 @@ def test_physical_storage_tolerance_rejects_relaxation(seconds: float) -> None:
 
 def test_physical_storage_tolerance_defaults_to_one_second() -> None:
     assert _storage_time_tolerance({"tolerance": {"seconds": 3}}) == 1.0
+
+
+
+def _history_sample(at: datetime, value: float = 12.0) -> dict[str, Any]:
+    return {
+        "device_id": "device-1",
+        "point_id": "p1",
+        "time": at,
+        "quality": "GOOD",
+        "value": value,
+    }
+
+
+def test_history_main_match_requires_same_source_sample_at_both_physical_outlets() -> None:
+    at = datetime.now(UTC)
+    dg_truth = [_history_sample(at)]
+    collector = [
+        {**_history_sample(at), "sample_id": "s1", "batch_id": "b1"},
+        {**_history_sample(at + timedelta(seconds=3), 14), "sample_id": "s2",
+         "batch_id": "b2"},
+    ]
+    rpc = [_history_sample(at), _history_sample(at + timedelta(seconds=3), 14)]
+    sql = [_history_sample(at)]
+    result = _find_persisted_source_match(
+        dg_truth, collector, rpc, sql,
+        source_seconds=1, storage_seconds=1, relative=0.005,
+    )
+    assert result is not None
+    assert result["sample"]["sample_id"] == "s1"
+    assert result["storage_rpc"]["matched"] == 1
+    assert result["tdengine"]["matched"] == 1
+
+
+def test_history_main_does_not_combine_different_persisted_samples() -> None:
+    at = datetime.now(UTC)
+    truth = [_history_sample(at), _history_sample(at + timedelta(seconds=3), 14)]
+    collector = [
+        {**_history_sample(at), "sample_id": "s1", "batch_id": "b1"},
+        {**_history_sample(at + timedelta(seconds=3), 14), "sample_id": "s2",
+         "batch_id": "b2"},
+    ]
+    result = _find_persisted_source_match(
+        truth, collector,
+        [_history_sample(at)],
+        [_history_sample(at + timedelta(seconds=3), 14)],
+        source_seconds=1, storage_seconds=1, relative=0.005,
+    )
+    assert result is None
+
+
+def test_history_main_rejects_jetstream_sample_without_dg_truth() -> None:
+    at = datetime.now(UTC)
+    result = _find_persisted_source_match(
+        [_history_sample(at, 12)],
+        [{**_history_sample(at, 60), "sample_id": "s1", "batch_id": "b1"}],
+        [_history_sample(at, 60)],
+        [_history_sample(at, 60)],
+        source_seconds=1, storage_seconds=1, relative=0.005,
+    )
+    assert result is None
