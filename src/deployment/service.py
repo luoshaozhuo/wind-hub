@@ -10,7 +10,7 @@ import fcntl
 import hashlib
 import json
 import subprocess
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -50,6 +50,17 @@ _BUSINESS = frozenset(
 )
 
 
+def _fingerprints(paths: tuple[Path, ...]) -> tuple[tuple[int, int, str], ...]:
+    """Capture immutable input identity and bytes; reject symlink or missing data."""
+    result: list[tuple[int, int, str]] = []
+    for path in paths:
+        if path.is_symlink() or not path.is_file():
+            raise DeploymentError("deployment input is not a regular file")
+        stat = path.stat()
+        result.append((stat.st_dev, stat.st_ino, hashlib.sha256(path.read_bytes()).hexdigest()))
+    return tuple(result)
+
+
 @dataclass(frozen=True, slots=True)
 class DeploymentSettings:
     """Caller-owned configuration, independent of CLI files or framework."""
@@ -58,6 +69,7 @@ class DeploymentSettings:
     compose_file: Path
     project: str
     input_files: tuple[Path, ...] = ()
+    _input_snapshot: tuple[tuple[int, int, str], ...] = field(init=False, repr=False)
 
     def __post_init__(self) -> None:
         validate_service_endpoint(self.configuration_endpoint)
@@ -65,9 +77,8 @@ class DeploymentSettings:
             raise DeploymentError("only windhub-business Compose project is managed")
         if not self.compose_file.is_absolute():
             raise DeploymentError("Compose file must be absolute")
-        for path in (self.compose_file, *self.input_files):
-            if path.is_symlink() or not path.is_file():
-                raise DeploymentError("deployment input must be a regular file")
+        paths = (self.compose_file, self.compose_file.parent / ".env", *self.input_files)
+        object.__setattr__(self, "_input_snapshot", _fingerprints(paths))
 
 
 def _check_sink_container_owner(service_id: str) -> None:
@@ -299,21 +310,14 @@ def _guarded_business_up(
     env_file = Path(command[command.index("--env-file") + 1])
     paths = (compose_file, env_file, *settings.input_files)
 
-    def fingerprints() -> tuple[tuple[int, int, str], ...]:
-        result: list[tuple[int, int, str]] = []
-        for path in paths:
-            if path.is_symlink() or not path.is_file():
-                raise DeploymentError("deployment input is no longer a regular file")
-            stat = path.stat()
-            result.append((stat.st_dev, stat.st_ino, hashlib.sha256(path.read_bytes()).hexdigest()))
-        return tuple(result)
-
     with compose_file.open("rb") as lock_file:
         fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
-        baseline = fingerprints()
+        baseline = _fingerprints(paths)
+        if baseline != settings._input_snapshot:
+            raise DeploymentError("deployment inputs changed after caller configuration")
         _execute_compose([*command, "config", "--quiet"])
         expected_hash = _configuration_ready(settings, selected)
-        if fingerprints() != baseline:
+        if _fingerprints(paths) != baseline:
             raise DeploymentError("deployment inputs changed during preflight")
         try:
             endpoint = settings.configuration_endpoint
