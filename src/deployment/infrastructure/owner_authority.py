@@ -75,6 +75,13 @@ def _encode(
     ).encode("utf-8")
 
 
+def _valid_ticket(value: str) -> bool:
+    try:
+        return uuid.UUID(value).version == 4
+    except (ValueError, AttributeError):
+        return False
+
+
 class OwnerAuthority:
     """Atomic pending/active transitions with no TTL, implicit takeover or local clocks."""
 
@@ -119,7 +126,7 @@ class OwnerAuthority:
             any(not isinstance(name, str) for name in (active, pending, ticket))
             or any(name and _NAME.fullmatch(name) is None for name in (active, pending))
             or (pending == "") != (ticket == "")
-            or (ticket and not uuid.UUID(ticket).version == 4)
+            or (ticket and not _valid_ticket(ticket))
         ):
             raise OwnerAuthorityError("owner authority contains an invalid owner transition")
         return OwnerSnapshot(
