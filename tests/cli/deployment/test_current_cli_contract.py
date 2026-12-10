@@ -126,7 +126,6 @@ def test_deploy_all_selects_only_services_present_in_compose(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from cli import main as cli_main
 
     compose = tmp_path / "compose.yaml"
     compose.write_text(
@@ -176,8 +175,8 @@ def test_deploy_all_selects_only_services_present_in_compose(
         def GetDatabaseInfo(self, _request: object, **_kwargs: object) -> object:
             return SimpleNamespace(ready=True, config_hash="0" * 64)
 
-    monkeypatch.setattr(cli_main, "_execute_compose", capture)
-    monkeypatch.setattr(cli_main, "_configuration_ready", lambda *_: "0" * 64)
+    monkeypatch.setattr(deployment_service, "_execute_compose", capture)
+    monkeypatch.setattr(deployment_service, "_configuration_ready", lambda *_: "0" * 64)
     monkeypatch.setattr(deployment_service.grpc, "insecure_channel", lambda _: Channel())
     monkeypatch.setattr(deployment_service.configuration_rpc, "ConfigurationServiceStub", Stub)
     result = RUNNER.invoke(app, ["deploy", "up", "--all", "--config", str(bootstrap)])
@@ -224,7 +223,6 @@ def test_deploy_plan_reports_only_business_services(
 ) -> None:
     import json
 
-    from cli import main as cli_main
 
     compose_file = tmp_path / "compose.yaml"
     compose_file.write_text(
@@ -260,11 +258,11 @@ def test_deploy_plan_reports_only_business_services(
         "services": ["sink"],
     }
     calls: list[list[str]] = []
-    monkeypatch.setattr(cli_main, "_execute_compose", calls.append)
+    monkeypatch.setattr(deployment_service, "_execute_compose", calls.append)
     # _configuration_ready 是对真实 Docker/Configuration 的外部校验（会跑真实
     # `docker compose config` 与 gRPC）；本用例只验证 validate 通过正式入口
     # 发出 `config --quiet`，外部校验以契约替身隔离，与 deploy up 用例一致。
-    monkeypatch.setattr(cli_main, "_configuration_ready", lambda *_: "0" * 64)
+    monkeypatch.setattr(deployment_service, "_configuration_ready", lambda *_: "0" * 64)
     validated = RUNNER.invoke(app, ["deploy", "validate", "--config", str(bootstrap)])
     assert validated.exit_code == 0, validated.output
     assert calls[0][-2:] == ["config", "--quiet"]
@@ -277,7 +275,6 @@ def test_deploy_rejects_runtime_endpoint_drift_before_network(
     import json
     import subprocess
 
-    from cli import main as cli_main
 
     compose_file = tmp_path / "compose.yaml"
     compose_file.write_text(
@@ -324,9 +321,7 @@ def test_deploy_refuses_loopback_only_grpc_listener(
     import subprocess
     from types import SimpleNamespace
 
-    import typer
 
-    from cli import main as cli_main
     from contracts import configuration_pb2 as config_pb
 
     compose_file = tmp_path / "compose.yaml"
@@ -435,9 +430,7 @@ def _wire_gateway_fakes(
     import subprocess
     from types import SimpleNamespace
 
-    import typer  # noqa: F401  (re-exported for callers asserting BadParameter)
 
-    from cli import main as cli_main
     from contracts import configuration_pb2 as config_pb
 
     def fake_compose(*_args: object, **_kwargs: object) -> subprocess.CompletedProcess[str]:
@@ -488,9 +481,7 @@ def test_deploy_rejects_duplicate_gateway_service_ids(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    import typer
 
-    from cli import main as cli_main
 
     bootstrap = _gateway_compose_scaffold(tmp_path)
     payload = {
@@ -506,9 +497,7 @@ def test_deploy_rejects_gateway_role_crossed_industrial_networks(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    import typer
 
-    from cli import main as cli_main
 
     bootstrap = _gateway_compose_scaffold(tmp_path)
     payload = {
@@ -532,9 +521,7 @@ def test_deploy_rejects_gateway_missing_role_industrial_network(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    import typer
 
-    from cli import main as cli_main
 
     bootstrap = _gateway_compose_scaffold(tmp_path)
     payload = {
@@ -554,7 +541,6 @@ def test_deploy_accepts_distinct_gateway_roles_with_role_industrial_bindings(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from cli import main as cli_main
 
     bootstrap = _gateway_compose_scaffold(tmp_path)
     payload = {
