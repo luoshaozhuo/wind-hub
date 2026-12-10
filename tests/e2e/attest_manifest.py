@@ -99,7 +99,19 @@ def attest(draft: dict[str, Any]) -> dict[str, Any]:
         raise ValueError("D12 stack must be explicitly isolated")
     if not isinstance(draft.get("run_id"), str) or not _RUN.fullmatch(draft["run_id"]):
         raise ValueError("invalid isolated D12 run ID")
-    if _placeholder(draft):
+    operator_fields = {
+        key: value
+        for key, value in draft.items()
+        if key not in {"source_sha", "first_party_image_id", "vendor_image_id"}
+    }
+    configuration_fields = operator_fields.get("configuration")
+    if isinstance(configuration_fields, dict):
+        operator_fields["configuration"] = {
+            key: value
+            for key, value in configuration_fields.items()
+            if key != "expected_config_hash"
+        }
+    if _placeholder(operator_fields):
         raise ValueError("unprovisioned D12 placeholder")
     project_keys = ("business_project", "configuration_project", "infrastructure_project")
     projects = [draft.get(key) for key in project_keys]
