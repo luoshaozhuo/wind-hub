@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import sys
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 
@@ -133,8 +134,9 @@ def test_history_supply_main_writes_valid_roundtrip_json(
     output_db = tmp_path / "history.sqlite3"
     draft_path = tmp_path / "draft.json"
     output_draft = tmp_path / "history.json"
-    with _database() as original, sqlite3.connect(source) as disk:
+    with closing(_database()) as original, closing(sqlite3.connect(source)) as disk:
         original.backup(disk)
+        disk.commit()
     draft_path.write_text(json.dumps(_draft()), encoding="utf-8")
     source_before = source.read_bytes()
     monkeypatch.setattr(supply, "_disposable_output", lambda _path: None)
