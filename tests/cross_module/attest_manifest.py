@@ -117,6 +117,15 @@ def main() -> int:
     fd = os.open(args.output, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
     with os.fdopen(fd, "wb") as stream:
         stream.write(payload)
+        stream.flush()
+        os.fsync(stream.fileno())
+    # The manifest is a private file, not a stdout payload. Emit only
+    # non-secret provenance so the operator can distinguish a successful
+    # signature from a failed invocation with empty stdout.
+    print("INT_MANIFEST_SIGNED=YES")
+    print(f"INT_MANIFEST_PATH={args.output}")
+    print(f"INT_SOURCE_SHA={manifest['source_sha']}")
+    print(f"INT_CONFIG_HASH={manifest['config_hash']}")
     return 0
 
 
