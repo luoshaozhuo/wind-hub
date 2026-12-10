@@ -121,7 +121,7 @@ def main() -> int:
             updated = rewrite_draft(draft, farm_id, collector_id)
         with args.output_draft.open("x", encoding="utf-8") as stream:
             created_draft = True
-            stream.write(json.dumps(updated, ensure_ascii=False, indent=2) + "\\n")
+            stream.write(json.dumps(updated, ensure_ascii=False, indent=2) + "\n")
     except Exception:
         args.output_db.unlink(missing_ok=True)
         if created_draft:
