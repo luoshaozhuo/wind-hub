@@ -1,0 +1,93 @@
+// @vitest-environment node
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { setupServer } from 'msw/node'
+import { workbenchHandlers } from '../src/mocks/workbench'
+import { resolveLocation, workspaces } from '../src/domain/workspaces'
+import type { SampleResult } from '../src/domain/workbench'
+import { sampleCsv } from '../src/utils/sampleExport'
+
+const server = setupServer(...workbenchHandlers)
+beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
+afterAll(() => server.close())
+function request(endpoint: string, body?: unknown) {
+  return fetch(
+    `http://wind-hub-mock.test/api/v1/ui-preview/${endpoint}`,
+    body === undefined
+      ? undefined
+      : {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        },
+  )
+}
+describe('workbench navigation', () => {
+  it('honors valid deep links and rejects cross-workspace pages', () => {
+    expect(resolveLocation('#/energy/EnergyControl').page).toBe('EnergyControl')
+    expect(resolveLocation('#/analysis/Devices').page).toBe('Explore')
+    expect(resolveLocation('#/unknown').workspace.id).toBe('admin')
+    for (const workspace of workspaces) {
+      for (const section of workspace.sections) {
+        for (const [id] of section.pages)
+          expect(resolveLocation(`#/${workspace.id}/${id}`).page).toBe(id)
+      }
+    }
+  })
+})
+describe('workbench Mock boundary', () => {
+  it('requires preflight before deployment and keeps module config reload independent', async () => {
+    expect((await request('admin', { action: 'deploy' })).status).toBe(409)
+    expect((await (await request('admin', { action: 'validate' })).json()).deployment.phase).toBe(
+      'validated',
+    )
+    expect((await (await request('admin', { action: 'deploy' })).json()).deployment.phase).toBe(
+      'applied',
+    )
+    const before = await (await request('admin')).json()
+    const after = await (await request('admin', { action: 'reload', id: 'collector' })).json()
+    expect(after.modules.find((item: { id: string }) => item.id === 'collector').configHash).toBe(
+      after.desiredConfigHash,
+    )
+    expect(after.modules.find((item: { id: string }) => item.id === 'sink')).toEqual(
+      before.modules.find((item: { id: string }) => item.id === 'sink'),
+    )
+    expect((await request('admin', { action: 'stop', id: 'configuration' })).status).toBe(400)
+    const stopped = await (await request('admin', { action: 'stop', id: 'collector' })).json()
+    expect(stopped.modules.find((item: { id: string }) => item.id === 'collector').state).toBe(
+      'stopped',
+    )
+    const running = await (await request('admin', { action: 'start', id: 'collector' })).json()
+    expect(running.modules.find((item: { id: string }) => item.id === 'collector').state).toBe(
+      'running',
+    )
+  })
+  it('gates AGC targets on enable and updates the effect series', async () => {
+    const target = { action: 'set-target', mode: 'AGC', targetKw: 6000 }
+    expect((await request('energy', target)).status).toBe(409)
+    expect(
+      (await (await request('energy', { action: 'set-enabled', enabled: true })).json()).enabled,
+    ).toBe(true)
+    const updated = await (await request('energy', target)).json()
+    expect(updated.progress).toBe('APPLIED')
+    expect(updated.history.every((item: { targetKw: number }) => item.targetKw === 6000)).toBe(true)
+    expect(updated.measuredKw).toBeGreaterThan(4860)
+  })
+  it('filters the time window, preserves raw strings, and exports the exact sample projection', async () => {
+    const filter = {
+      deviceId: 'WTG-02',
+      pointId: 'active_power',
+      level: 'raw',
+      startTime: '2026-12-10T00:00:00Z',
+      endTime: '2026-12-10T00:01:00Z',
+    }
+    const result: SampleResult = await (await request('samples', filter)).json()
+    expect(result.filter).toEqual(filter)
+    expect(result.rows).toHaveLength(60)
+    expect(result.rows[0]?.value).toMatch(/^[0-9A-F]{8}$/)
+    const csv = sampleCsv(result)
+    expect(csv.split('\r\n')).toHaveLength(61)
+    expect(csv).toContain('"WTG-02","active_power","raw"')
+    expect((await request('samples', { ...filter, endTime: filter.startTime })).status).toBe(400)
+    expect((await request('storage')).status).toBe(200)
+  })
+})

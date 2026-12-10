@@ -35,7 +35,7 @@ export function baseChartOption() {
       color: css('--app-text-regular'),
     },
     tooltip: {
-      trigger: 'axis',
+      trigger: 'axis' as const,
       textStyle: {
         fontFamily: css('--app-font-family'),
         fontSize: px('--app-font-body', 12),
@@ -57,4 +57,20 @@ export function baseAxisLine() {
 /** 网格分割线样式。 */
 export function baseSplitLine() {
   return { lineStyle: { color: css('--app-border-soft') } }
+}
+
+/** Shared time-series frame used by workbench views. */
+export function workbenchTimeSeries(unit: string) {
+  return {
+    ...baseChartOption(),
+    grid: { top: 38, left: 16, right: 18, bottom: 18, containLabel: true },
+    xAxis: { type: 'time' as const, axisLabel: baseAxisLabel(), axisLine: baseAxisLine() },
+    yAxis: {
+      type: 'value' as const,
+      name: unit,
+      scale: true,
+      axisLabel: baseAxisLabel(),
+      splitLine: baseSplitLine(),
+    },
+  }
 }

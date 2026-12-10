@@ -1,0 +1,27 @@
+.workbench-top{position:sticky;top:0;z-index:20;background:var(--app-bg-surface)}
+.workbench-top .app-header{position:static}
+.workspace-tabs{padding-inline:var(--app-space-6);border-bottom:1px solid var(--app-border)}
+.workspace-tabs .el-tabs__header{margin:0}
+.workspace-tabs .el-tabs__nav-wrap::after{display:none}
+.workspace-tabs .el-tabs__item{font-weight:600}
+.workspace-mobile-picker{display:flex;align-items:center;gap:var(--app-space-3);padding:var(--app-space-2) var(--app-space-3);border-bottom:1px solid var(--app-border)}
+.workspace-mobile-picker .el-select{min-width:0;flex:1}
+.workbench-stack{display:grid;gap:var(--app-section-gap);min-width:0}
+.workbench-grid{display:grid;gap:var(--app-section-gap);grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--app-card-min-width)),1fr))}
+.workbench-layout{display:grid;gap:var(--app-section-gap);grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
+.workbench-page-head h1,.workbench-page-head p,.workbench-panel h2,.workbench-panel-header p{margin:0}
+.workbench-page-head p,.workbench-panel-header p{margin-top:var(--app-space-1)}
+.workbench-panel{min-width:0}
+.workbench-panel h2{font-size:var(--app-font-dialog-title)}
+.workbench-panel-header,.workbench-actions{display:flex;flex-wrap:wrap;gap:var(--app-space-2);align-items:center;justify-content:space-between}
+.workbench-actions>.el-button+.el-button{margin-left:0}
+.workbench-chart{width:100%;height:var(--app-chart-height-md)}
+.workbench-query{display:grid;gap:var(--app-space-3);grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--app-field-width-md)),1fr));align-items:end}
+.workbench-query .el-form-item{margin:0}
+.workbench-query .workbench-actions{justify-content:flex-start}
+.workbench-query .el-select,.workbench-query .el-input-number,.workbench-query .el-date-editor{width:100%;max-width:100%}
+.workbench-timeline{margin:0}
+.workbench-step-buttons{display:grid;gap:var(--app-space-2);grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--app-control-width-short)),1fr))}
+.workbench-step-buttons .el-button{width:100%;margin-left:0}
+@media(max-width:1199px){.workbench-layout{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:767px){.workbench-top .app-header{min-height:0}.workbench-top .header-title{max-width:100%}}

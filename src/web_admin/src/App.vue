@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import OverviewPage from './pages/OverviewPage.vue'
 import DevicesPage from './pages/DevicesPage.vue'
 import PointsPage from './pages/PointsPage.vue'
@@ -11,89 +11,145 @@ import SystemHealthPage from './pages/SystemHealthPage.vue'
 import SettingsPage from './pages/SettingsPage.vue'
 import ConfigPage from './pages/ConfigPage.vue'
 import LogsPage from './pages/LogsPage.vue'
+import AdminWorkbenchPage from './pages/AdminWorkbenchPage.vue'
+import PipelinePage from './pages/PipelinePage.vue'
+import StorageWorkbenchPage from './pages/StorageWorkbenchPage.vue'
+import EnergyWorkbenchPage from './pages/EnergyWorkbenchPage.vue'
+import DataExplorePage from './pages/DataExplorePage.vue'
+import WorkspacePlaceholderPage from './pages/WorkspacePlaceholderPage.vue'
+import WorkspaceMenu from './components/workbench/WorkspaceMenu.vue'
+import { WORKBENCH_MOCK } from './api/workbench'
 import { useConfigStore } from './stores/config'
 import { useServerSnapshot } from './composables/useServerSnapshot'
 import { useViewport } from './composables/useViewport'
+import { defaultPage, resolveLocation, workspaces } from './domain/workspaces'
+import type { PageId, WorkspaceId } from './domain/workspaces'
 
 const configStore = useConfigStore()
 const { connecting, apiError, retry } = useServerSnapshot()
-
-const menu = ref('Devices')
+const { isMobile, isDesktop } = useViewport()
+const location = ref(resolveLocation(window.location.hash))
 const mobileNavOpen = ref(false)
-
-const { isMobile } = useViewport()
-
-const runMenu = [
-  { key: 'Overview', label: 'Overview' },
-  { key: 'Devices', label: 'Devices' },
-  { key: 'Points', label: 'Points' },
-  { key: 'Tasks', label: 'Tasks' },
-  { key: 'Sinks', label: 'Sinks' },
-]
-
-function selectMenu(key: string) {
-  menu.value = key
+const lastPage: Partial<Record<WorkspaceId, PageId>> = {}
+const workspace = computed(() => location.value.workspace)
+const menu = computed(() => location.value.page)
+const syncLocation = () => {
+  location.value = resolveLocation(window.location.hash)
+  lastPage[workspace.value.id] = menu.value
   mobileNavOpen.value = false
 }
+onMounted(() => window.addEventListener('hashchange', syncLocation))
+onBeforeUnmount(() => window.removeEventListener('hashchange', syncLocation))
+watch(isMobile, (value) => {
+  if (!value) mobileNavOpen.value = false
+})
+
+function navigate(id: WorkspaceId, page: PageId) {
+  const path = `#/${id}/${page}`
+  if (window.location.hash !== path) window.history.pushState(null, '', path)
+  syncLocation()
+}
+function selectWorkspace(value: string | number | boolean) {
+  const target = workspaces.find(({ id }) => id === value)
+  if (!target || target.id === workspace.value.id) return
+  lastPage[workspace.value.id] = menu.value
+  navigate(target.id, lastPage[target.id] ?? defaultPage(target))
+}
+function selectMenu(page: PageId) {
+  navigate(workspace.value.id, page)
+}
+
+const legacyPages = {
+  Overview: OverviewPage,
+  Devices: DevicesPage,
+  Points: PointsPage,
+  Tasks: TasksPage,
+  Sinks: SinksPage,
+  Quality: QualityPage,
+  Debug: DebugPage,
+  SystemHealth: SystemHealthPage,
+  Settings: SettingsPage,
+  Config: ConfigPage,
+  Logs: LogsPage,
+}
+const legacyPage = computed(() =>
+  Object.prototype.hasOwnProperty.call(legacyPages, menu.value)
+    ? legacyPages[menu.value as keyof typeof legacyPages]
+    : undefined,
+)
+const adminPages = { Modules: 'modules', Deployment: 'deployment', Reload: 'reload' } as const
+const adminSection = computed(() =>
+  Object.prototype.hasOwnProperty.call(adminPages, menu.value)
+    ? adminPages[menu.value as keyof typeof adminPages]
+    : undefined,
+)
+const energyPages = {
+  EnergyDebug: 'debug',
+  EnergyControl: 'control',
+  EnergyResults: 'results',
+} as const
+const energySection = computed(() =>
+  Object.prototype.hasOwnProperty.call(energyPages, menu.value)
+    ? energyPages[menu.value as keyof typeof energyPages]
+    : undefined,
+)
 </script>
 
 <template>
-  <el-container class="app-shell">
-    <el-aside v-if="!isMobile" width="var(--app-sidebar-width)" class="app-sidebar">
-      <div class="brand"><b>WH</b><span>Wind Hub</span></div>
-      <el-menu :default-active="menu" class="app-menu" @select="selectMenu">
-        <el-menu-item-group title="运行">
-          <el-menu-item v-for="m in runMenu" :key="m.key" :index="m.key">{{
-            m.label
-          }}</el-menu-item>
-        </el-menu-item-group>
-        <el-menu-item-group title="工程">
-          <el-menu-item index="Quality">Quality</el-menu-item>
-          <el-menu-item index="Debug">Diagnostics</el-menu-item>
-          <el-menu-item index="SystemHealth">System Health</el-menu-item>
-        </el-menu-item-group>
-        <el-menu-item-group title="配置">
-          <el-menu-item index="Settings">System Settings</el-menu-item>
-          <el-menu-item index="Config">Configuration Files</el-menu-item>
-        </el-menu-item-group>
-        <el-menu-item-group title="系统">
-          <el-menu-item index="Logs">Logs</el-menu-item>
-        </el-menu-item-group>
-      </el-menu>
-    </el-aside>
-
-    <el-container class="app-main-shell">
+  <el-container direction="vertical" class="app-shell">
+    <div class="workbench-top">
       <el-header class="app-header">
-        <el-button
-          v-if="isMobile"
-          text
-          class="mobile-menu-button"
-          aria-label="Open navigation"
-          @click="mobileNavOpen = true"
-          >☰</el-button
-        >
         <div class="header-title">
-          <b>Wind Hub Admin</b>
-          <span>{{ configStore.systemInfo.siteName }} · 采集系统管理控制台</span>
+          <b>wind-hub · 集成化 UI</b>
+          <span v-if="isDesktop">{{ configStore.systemInfo.siteName }}</span>
         </div>
         <div class="header-spacer" />
-        <div class="version-summary">
-          <span class="version-item"
-            ><span class="version-label">Collector</span
-            ><b>{{ configStore.systemInfo.collectorVersion }}</b></span
-          >
-          <span class="version-separator">·</span>
-          <span class="version-item"
-            ><span class="version-label">Admin</span
-            ><b>{{ configStore.systemInfo.adminVersion }}</b></span
-          >
-        </div>
-        <el-tag type="success">{{ configStore.systemInfo.runtimeStatus }}</el-tag>
-        <el-tag :type="apiError ? 'danger' : connecting ? 'warning' : 'success'">{{
-          apiError ? 'API OFFLINE' : connecting ? 'CONNECTING' : 'LIVE'
-        }}</el-tag>
+        <el-tag v-if="WORKBENCH_MOCK" type="warning" effect="plain">MOCK</el-tag>
+        <el-tag v-else type="success">{{ configStore.systemInfo.runtimeStatus }}</el-tag>
+        <el-tag
+          v-if="!isMobile || apiError"
+          :type="apiError ? 'danger' : connecting ? 'warning' : 'success'"
+          >{{
+            apiError
+              ? 'API OFFLINE'
+              : connecting
+                ? 'CONNECTING'
+                : WORKBENCH_MOCK
+                  ? 'PREVIEW'
+                  : 'LIVE'
+          }}</el-tag
+        >
       </el-header>
 
+      <nav v-if="!isMobile" class="workspace-tabs" aria-label="工作主题">
+        <el-tabs :model-value="workspace.id" @tab-change="selectWorkspace">
+          <el-tab-pane
+            v-for="item in workspaces"
+            :key="item.id"
+            :name="item.id"
+            :label="item.label"
+          />
+        </el-tabs>
+      </nav>
+      <div v-else class="workspace-mobile-picker">
+        <el-select :model-value="workspace.id" aria-label="工作主题" @change="selectWorkspace">
+          <el-option
+            v-for="item in workspaces"
+            :key="item.id"
+            :value="item.id"
+            :label="item.label"
+          />
+        </el-select>
+        <el-button aria-label="打开主题菜单" @click="mobileNavOpen = true">菜单</el-button>
+      </div>
+    </div>
+
+    <el-container class="app-main-shell">
+      <el-aside v-if="!isMobile" width="var(--app-sidebar-width)" class="app-sidebar">
+        <nav :aria-label="`${workspace.label}菜单`">
+          <WorkspaceMenu :workspace="workspace" :active="menu" @select="selectMenu" />
+        </nav>
+      </el-aside>
       <el-main class="app-main">
         <el-alert
           v-if="apiError"
@@ -103,23 +159,21 @@ function selectMenu(key: string) {
           :closable="false"
           class="app-api-error"
         >
-          <template #default>
-            <el-button size="small" @click="retry">Retry</el-button>
-          </template>
+          <template #default><el-button size="small" @click="retry">Retry</el-button></template>
         </el-alert>
-        <!-- 业务结构始终渲染：API 失败/首载 pending 只反映为状态，不卸载 content。 -->
         <section class="content">
-          <OverviewPage v-if="menu === 'Overview'" />
-          <DevicesPage v-if="menu === 'Devices'" />
-          <PointsPage v-if="menu === 'Points'" />
-          <TasksPage v-if="menu === 'Tasks'" />
-          <SinksPage v-if="menu === 'Sinks'" />
-          <QualityPage v-if="menu === 'Quality'" />
-          <DebugPage v-if="menu === 'Debug'" />
-          <SystemHealthPage v-if="menu === 'SystemHealth'" />
-          <SettingsPage v-if="menu === 'Settings'" />
-          <ConfigPage v-if="menu === 'Config'" />
-          <LogsPage v-if="menu === 'Logs'" />
+          <component :is="legacyPage" v-if="legacyPage" />
+          <AdminWorkbenchPage v-else-if="adminSection" :section="adminSection" />
+          <PipelinePage v-else-if="menu === 'Pipeline'" @navigate="selectMenu" />
+          <StorageWorkbenchPage v-else-if="menu === 'Storage'" />
+          <EnergyWorkbenchPage v-else-if="energySection" :section="energySection" />
+          <DataExplorePage v-else-if="menu === 'Explore'" />
+          <WorkspacePlaceholderPage
+            v-else-if="menu === 'AnalysisMethods'"
+            kind="analysis"
+            @explore="selectMenu('Explore')"
+          />
+          <WorkspacePlaceholderPage v-else-if="menu === 'Simulation'" kind="simulation" />
         </section>
       </el-main>
     </el-container>
@@ -129,25 +183,9 @@ function selectMenu(key: string) {
     v-model="mobileNavOpen"
     direction="ltr"
     size="var(--app-mobile-nav-width)"
-    title="Wind Hub"
+    :title="workspace.label"
     class="mobile-nav-drawer"
   >
-    <el-menu :default-active="menu" @select="selectMenu">
-      <el-menu-item-group title="运行">
-        <el-menu-item v-for="m in runMenu" :key="m.key" :index="m.key">{{ m.label }}</el-menu-item>
-      </el-menu-item-group>
-      <el-menu-item-group title="工程">
-        <el-menu-item index="Quality">Quality</el-menu-item>
-        <el-menu-item index="Debug">Diagnostics</el-menu-item>
-        <el-menu-item index="SystemHealth">System Health</el-menu-item>
-      </el-menu-item-group>
-      <el-menu-item-group title="配置">
-        <el-menu-item index="Settings">System Settings</el-menu-item>
-        <el-menu-item index="Config">Configuration Files</el-menu-item>
-      </el-menu-item-group>
-      <el-menu-item-group title="系统">
-        <el-menu-item index="Logs">Logs</el-menu-item>
-      </el-menu-item-group>
-    </el-menu>
+    <WorkspaceMenu :workspace="workspace" :active="menu" @select="selectMenu" />
   </el-drawer>
 </template>
