@@ -13,6 +13,7 @@ import os
 from pathlib import Path
 from typing import Any
 
+from deployment.infrastructure.owner_authority import OwnerAuthority
 from deployment.infrastructure.kafka_owner_fence import deny_old_kafka_writer
 from deployment.infrastructure.tdengine_owner_fence import revoke_tdengine_old_writer
 from storage_service.infrastructure.kafka_cluster_identity import (
@@ -82,6 +83,32 @@ async def revoke(
         "tdengine_sessions_killed": td.connections_killed,
         "old_owner_write_probe_verified": False,
         "cross_host_owner_authority_verified": False,
+        "activation_authorized": False,
+    }
+
+
+async def reserve_and_revoke(
+    authority: OwnerAuthority,
+    *,
+    service_id: str,
+    previous_owner: str,
+    next_owner: str,
+    physical_options: dict[str, Any],
+) -> dict[str, Any]:
+    """Reserve the next epoch before beginning physical revocation."""
+    reservation = await authority.reserve(
+        service_id=service_id,
+        previous_owner=previous_owner,
+        next_owner=next_owner,
+    )
+    result = await revoke(**physical_options)
+    return {
+        **result,
+        "authority_id": reservation.authority_id,
+        "owner_service_id": reservation.service_id,
+        "pending_owner": reservation.next_owner,
+        "pending_ticket": reservation.ticket,
+        "pending_revision": reservation.revision,
         "activation_authorized": False,
     }
 
