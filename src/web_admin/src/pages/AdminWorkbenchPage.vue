@@ -48,7 +48,7 @@ async function run(operation: AdminOperation, label: string, confirm = false) {
 function change(module: ModuleSummary, action: 'start' | 'stop' | 'reload') {
   void run(
     { action, id: module.id },
-    `${{ start: '启动', stop: '停止', reload: '重载' }[action]} ${module.name}`,
+    `${{ start: '启动', stop: '停止', reload: '重载' }[action]} ${module.hostId ? module.hostId + ' / ' : ''}${module.name}`,
     action !== 'start',
   )
 }
@@ -129,7 +129,7 @@ function change(module: ModuleSummary, action: 'start' | 'stop' | 'reload') {
                 v-else-if="section === 'reload'"
                 link
                 type="primary"
-                :disabled="loading || row.state === 'stopped'"
+                :disabled="loading || (row.state !== 'running' && row.state !== 'degraded')"
                 @click="change(row, 'reload')"
                 >重载配置</el-button
               >
@@ -141,7 +141,12 @@ function change(module: ModuleSummary, action: 'start' | 'stop' | 'reload') {
                 @click="change(row, 'start')"
                 >启动</el-button
               >
-              <el-button v-else link type="danger" :disabled="loading" @click="change(row, 'stop')"
+              <el-button
+                v-else
+                link
+                type="danger"
+                :disabled="loading || (row.state !== 'running' && row.state !== 'degraded')"
+                @click="change(row, 'stop')"
                 >停止</el-button
               >
             </template>

@@ -1,4 +1,6 @@
-export type ModuleState = 'running' | 'stopped' | 'degraded'
+import type { DisplayRuntime } from './overview'
+
+export type ModuleState = DisplayRuntime | 'degraded'
 export type ModuleId =
   | 'configuration'
   | 'collector'
@@ -12,6 +14,7 @@ export type ModuleId =
 export interface ModuleSummary {
   id: ModuleId
   name: string
+  hostId?: string
   role: string
   state: ModuleState
   configHash: string | null

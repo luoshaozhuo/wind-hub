@@ -43,4 +43,4 @@ npm run format:check
 
 ### 前端样式规范
 
-原有[前端编码规则](https://github.com/luoshaozhuo/wind-hub/blob/a3bf09c09f9e4e1f7e820aae190110e1e6a333bc/ai_shared/rules/frontend.md)见 Git 历史。当前实现从 `src/styles/typography.css`、`src/styles/tokens/` 和 `src/styles/element/` 复用语义类、主题变量和 Element Plus 组件，不再为单页定义字号或组件变体。
+当前[前端编码规则 v1.1](../../ai_shared/rules/frontend.md)。页面复用 `src/styles/typography.css`、`src/styles/tokens/` 和 `src/styles/element/`，不为单页定义字号或主题。

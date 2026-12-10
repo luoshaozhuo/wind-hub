@@ -1,4 +1,5 @@
 import { http, HttpResponse } from 'msw'
+import { findMockUnit, mockLifecycle, mockUnitState } from './overview'
 import { analysisDevices, analysisPoints } from '../domain/workbench'
 import type {
   AdminOperation,
@@ -104,20 +105,35 @@ function fail(message: string, status = 400) {
   return HttpResponse.json({ error: { message } }, { status })
 }
 
+function adminSnapshot(): AdminSnapshot {
+  return {
+    ...admin,
+    modules: admin.modules.map((entry) => {
+      const unit = findMockUnit(entry.id)
+      if (!unit) return entry
+      const state = mockUnitState(unit)
+      return {
+        ...entry,
+        hostId: unit.hostId,
+        state,
+        configHash: state === 'running' ? entry.configHash : null,
+      }
+    }),
+  }
+}
+
 function operate(operation: AdminOperation) {
   if ('id' in operation) {
     const module = admin.modules.find((item) => item.id === operation.id)
-    if (!module?.manageable) return fail('该服务不能由业务模块列表操作。')
-    if (operation.action === 'reload' && module.state === 'stopped')
-      return fail('请先启动该模块。', 409)
-    if (operation.action === 'start') {
-      module.state = 'running'
+    const unit = findMockUnit(operation.id)
+    if (!module?.manageable || !unit?.manageable) return fail('该服务不能由业务模块列表操作。')
+    if (operation.action === 'reload') {
+      if (mockUnitState(unit) !== 'running') return fail('主机可达且模块运行中才能重载配置。', 409)
       module.configHash = DESIRED_HASH
-    } else if (operation.action === 'stop') {
-      module.state = 'stopped'
-      module.configHash = null
     } else {
-      module.configHash = DESIRED_HASH
+      const failure = mockLifecycle(operation.id, operation.action)
+      if (failure) return fail(failure, 409)
+      if (operation.action === 'start') module.configHash = DESIRED_HASH
     }
     log(`${{ start: '启动', stop: '停止', reload: '重载配置' }[operation.action]} · ${module.name}`)
   } else if (operation.action === 'plan') {
@@ -143,7 +159,7 @@ function operate(operation: AdminOperation) {
     admin.deployment.phase = 'applied'
     log('应用示例部署 · 现有模块状态核验通过')
   }
-  return HttpResponse.json(admin)
+  return HttpResponse.json(adminSnapshot())
 }
 
 const makeHistory = (targetKw: number, initialKw: number, end: number) =>
@@ -265,7 +281,7 @@ function samples(filter: SampleFilter) {
 
 const api = '*/api/v1/ui-preview'
 export const workbenchHandlers = [
-  http.get(`${api}/admin`, () => HttpResponse.json(admin)),
+  http.get(`${api}/admin`, () => HttpResponse.json(adminSnapshot())),
   http.post(`${api}/admin`, async ({ request }) =>
     operate((await request.json()) as AdminOperation),
   ),

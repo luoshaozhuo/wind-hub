@@ -109,10 +109,10 @@ const energySection = computed(() =>
         </div>
         <WorkspaceDock v-if="!isMobile" :active="workspace.id" @select="selectWorkspace" />
         <div class="workbench-header-status">
-          <el-tag v-if="WORKBENCH_MOCK" type="warning" effect="plain">MOCK</el-tag>
+          <el-tag v-if="WORKBENCH_MOCK" type="info" effect="plain">MOCK 预览</el-tag>
           <el-tag v-else type="success">{{ configStore.systemInfo.runtimeStatus }}</el-tag>
           <el-tag
-            v-if="isDesktop || apiError || (!isMobile && connecting)"
+            v-if="(!WORKBENCH_MOCK && isDesktop) || apiError || (!isMobile && connecting)"
             :type="apiError ? 'danger' : connecting ? 'warning' : 'success'"
           >
             {{

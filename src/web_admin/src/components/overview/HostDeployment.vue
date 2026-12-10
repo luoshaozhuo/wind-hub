@@ -33,6 +33,14 @@ const metrics = [
             <span class="app-caption">{{ host.address }}</span>
             <el-tag
               size="small"
+              class="app-status-tag"
+              :class="
+                host.managementReachability === 'reachable'
+                  ? 'app-state-success'
+                  : host.managementReachability === 'unreachable'
+                    ? 'app-state-danger'
+                    : 'app-state-info'
+              "
               :type="
                 host.managementReachability === 'reachable'
                   ? 'success'

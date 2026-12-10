@@ -17,6 +17,7 @@ export function useAdminWorkbench() {
     mutationFn: (value: AdminOperation) => workbenchApi.adminOperation(value),
     onSuccess: (data) => {
       cache.setQueryData(key, data)
+      void cache.invalidateQueries({ queryKey: ['workbench', 'overview'] })
       ElMessage.success('Mock 操作已完成')
     },
     onError: (error) => ElMessage.error(error.message),

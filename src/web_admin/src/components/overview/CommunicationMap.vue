@@ -69,9 +69,15 @@ const nodes = computed(() =>
               {{ label }}
             </li>
           </ul>
-          <ul class="overview-legend-items" aria-label="链路检测状态">
+          <ul class="overview-legend-items overview-legend-status" aria-label="链路检测状态">
             <li v-for="[state, tone] in reachStates" :key="state">
-              <el-tag :type="tone" effect="light">{{ reachLabel[state] }}</el-tag>
+              <el-tag
+                class="app-status-tag"
+                :class="'app-state-' + tone"
+                :type="tone"
+                effect="light"
+                >{{ reachLabel[state] }}</el-tag
+              >
             </li>
           </ul>
         </div>

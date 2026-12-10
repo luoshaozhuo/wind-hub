@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { setupServer } from 'msw/node'
 import {
   type Log,
@@ -11,8 +11,9 @@ import {
   topologyNodes,
 } from '../src/domain/overview'
 import { overviewHandlers } from '../src/mocks/overview'
+import { workbenchHandlers } from '../src/mocks/workbench'
 
-const server = setupServer(...overviewHandlers)
+const server = setupServer(...overviewHandlers, ...workbenchHandlers)
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
 afterAll(() => server.close())
 function get(path = '') {
@@ -95,6 +96,17 @@ describe('overview Mock API', () => {
     expect(afterStop.units.find(({ id }) => id === 'sink')?.runtime).toBe('stopped')
     expect(afterStop.edges.find(({ id }) => id === 'nats-sink')?.state).toBe('not-checked')
     expect((await operate('sink', 'stop')).status).toBe(409)
+    const admin = await fetch('http://wind-hub-mock.test/api/v1/ui-preview/admin')
+    const adminState = await admin.json()
+    expect(adminState.modules.find((row: { id: string }) => row.id === 'sink')?.state).toBe(
+      'stopped',
+    )
+    const reload = await fetch('http://wind-hub-mock.test/api/v1/ui-preview/admin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: 'sink', action: 'reload' }),
+    })
+    expect(reload.status).toBe(409)
     const updated: Log[] = await (await get('/logs/sink')).json()
     expect(updated).toHaveLength(10)
     expect(updated[0]?.message).toBe('已停止')
@@ -107,7 +119,22 @@ describe('overview Mock API', () => {
     expect((await operate('sink', 'delete')).status).toBe(409)
     expect((await operate('redis', 'delete')).status).toBe(409)
     const installed: Overview = await (await operate('sink', 'install')).json()
-    expect(installed.units.find(({ id }) => id === 'sink')?.runtime).toBe('running')
+    const installingSink = installed.units.find(({ id }) => id === 'sink')
+    expect(installingSink?.runtime).toBe('running')
+    expect(installingSink?.health?.summary).toBe('待复检')
+    expect(installingSink?.health?.sampledAt).toBeNull()
+    expect(installingSink?.health?.checks).toHaveLength(2)
+    expect(installingSink?.health?.checks.every(({ value }) => value === '待检测')).toBe(true)
+    const later = Date.now() + 3000
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(later)
+    try {
+      const checked: Overview = await (await get()).json()
+      const health = checked.units.find(({ id }) => id === 'sink')?.health
+      expect(health?.summary).toBe('就绪')
+      expect(health?.checks.map(({ label }) => label)).toEqual(['Kafka 投递任务', 'Redis 投递任务'])
+    } finally {
+      clock.mockRestore()
+    }
     expect((await operate('data-generator', 'start')).status).toBe(409)
     expect((await operate('data-generator', 'install')).ok).toBe(true)
   })

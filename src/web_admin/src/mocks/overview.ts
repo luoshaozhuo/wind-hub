@@ -1,6 +1,10 @@
 import { http, HttpResponse } from 'msw'
 import {
   canOperateUnit,
+  displayRuntime,
+  getHostReachability,
+  type Lifecycle,
+  type Unit,
   LOG_TAIL,
   type Edge,
   type Log,
@@ -35,6 +39,8 @@ const modules = [
 ] as const
 const middleware = new Set<string>(['redis', 'nats', 'kafka', 'tdengine'])
 const logEntries: Record<string, Log[]> = {}
+const healthChecks = new Map<string, NonNullable<Unit['health']>['checks']>()
+const recheckAt = new Map<string, number>()
 const edge = (
   id: string,
   from: string,
@@ -77,6 +83,7 @@ const snapshot: Overview = {
           : id === 'gateway-g1' || id === 'gateway-g2'
             ? [{ label: '工业协议监听实例', value: '就绪', tone: 'success' as const }]
             : []
+    healthChecks.set(id, checks)
     if (!isMiddleware && runtime === 'running') {
       const entries = ['服务初始化', '配置已加载', '运行状态已更新', '已就绪']
       logEntries[id] = Array.from({ length: 14 }, (_, n) => ({
@@ -192,8 +199,83 @@ const snapshot: Overview = {
   ],
 }
 
+// Overview and the configuration workbench project the same Mock instances.
+export function findMockUnit(id: string) {
+  return snapshot.units.find((unit) => unit.id === id)
+}
+
+export function mockUnitState(unit: Unit) {
+  return displayRuntime(unit.runtime, getHostReachability(snapshot.hosts, unit.hostId))
+}
+
+function readSnapshot(): Overview {
+  const now = Date.now()
+  const time = new Date(now).toISOString()
+  for (const host of snapshot.hosts) {
+    if (host.managementReachability === 'reachable') host.sampledAt = time
+  }
+  for (const unit of snapshot.units) {
+    if (unit.runtime !== 'running' || mockUnitState(unit) !== 'running') continue
+    const deadline = recheckAt.get(unit.id)
+    if (deadline !== undefined && now >= deadline) {
+      recheckAt.delete(unit.id)
+      unit.health = { summary: '就绪', sampledAt: time, checks: healthChecks.get(unit.id) ?? [] }
+    } else if (deadline === undefined && unit.health) {
+      unit.health.sampledAt = time
+    }
+  }
+  return snapshot
+}
+
+export function mockLifecycle(id: string, action: Lifecycle): string | undefined {
+  const unit = findMockUnit(id)
+  if (!unit || !canOperateUnit(unit, action)) return '当前状态不允许此操作。'
+  if (getHostReachability(snapshot.hosts, unit.hostId) !== 'reachable')
+    return '未确认宿主机可达，暂不可操作。'
+  unit.runtime = action === 'delete' ? 'not-installed' : action === 'stop' ? 'stopped' : 'running'
+  if (action === 'delete') unit.info = []
+  if (action === 'install') {
+    unit.info = [
+      { label: '服务 ID', value: id },
+      { label: '软件版本', value: '0.1.0' },
+      { label: '接口版本', value: '1' },
+    ]
+  }
+  if (unit.runtime === 'running') {
+    recheckAt.set(id, Date.now() + 2400)
+    unit.health = {
+      summary: '待复检',
+      sampledAt: null,
+      checks: (healthChecks.get(id) ?? []).map(({ label }) => ({
+        label,
+        value: '待检测',
+        tone: 'info',
+      })),
+    }
+  } else {
+    recheckAt.delete(id)
+    unit.health = null
+  }
+  logEntries[id] = [
+    {
+      time: new Date().toISOString(),
+      level: 'INFO',
+      message: {
+        install: '已部署并启动',
+        start: '已启动',
+        stop: '已停止',
+        delete: '模拟删除实例（保留数据）',
+      }[action],
+    },
+    ...(logEntries[id] ?? []),
+  ].slice(0, 100)
+  for (const edge of snapshot.edges) {
+    if (edge.kind !== 'config' && (edge.from === id || edge.to === id)) edge.state = 'not-checked'
+  }
+}
+
 export const overviewHandlers = [
-  http.get(base, () => HttpResponse.json(snapshot)),
+  http.get(base, () => HttpResponse.json(readSnapshot())),
   http.get(`${base}/logs/:id`, ({ params }) =>
     HttpResponse.json((logEntries[String(params.id)] ?? []).slice(0, LOG_TAIL)),
   ),
@@ -208,45 +290,9 @@ export const overviewHandlers = [
       (action !== 'install' && action !== 'start' && action !== 'stop' && action !== 'delete')
     )
       return HttpResponse.json({ error: { message: '无效的模块操作。' } }, { status: 409 })
-    const unit = snapshot.units.find((item) => item.id === id)
-    if (!unit || !canOperateUnit(unit, action))
-      return HttpResponse.json({ error: { message: '当前状态不允许此操作。' } }, { status: 409 })
-    if (snapshot.hosts.find(({ id }) => id === unit.hostId)?.managementReachability !== 'reachable')
-      return HttpResponse.json(
-        { error: { message: '未确认宿主机可达，暂不可操作。' } },
-        { status: 409 },
-      )
-    unit.runtime = action === 'delete' ? 'not-installed' : action === 'stop' ? 'stopped' : 'running'
-    if (action === 'delete') unit.info = []
-    if (action === 'install') {
-      unit.info = [
-        { label: '服务 ID', value: id },
-        { label: '软件版本', value: '0.1.0' },
-        { label: '接口版本', value: '1' },
-      ]
-    }
-    const time = new Date().toISOString()
-    unit.health =
-      unit.runtime !== 'running'
-        ? null
-        : { summary: '就绪', sampledAt: time, checks: unit.health?.checks ?? [] }
-    logEntries[id] = [
-      {
-        time,
-        level: 'INFO',
-        message: {
-          install: '已部署并启动',
-          start: '已启动',
-          stop: '已停止',
-          delete: '模拟删除实例（保留数据）',
-        }[action],
-      },
-      ...(logEntries[id] ?? []),
-    ].slice(0, 100)
-    // Previous observations are no longer valid after either peer changes state.
-    for (const edge of snapshot.edges) {
-      if (edge.kind !== 'config' && (edge.from === id || edge.to === id)) edge.state = 'not-checked'
-    }
-    return HttpResponse.json(snapshot)
+    const failure = mockLifecycle(id, action)
+    return failure
+      ? HttpResponse.json({ error: { message: failure } }, { status: 409 })
+      : HttpResponse.json(readSnapshot())
   }),
 ]

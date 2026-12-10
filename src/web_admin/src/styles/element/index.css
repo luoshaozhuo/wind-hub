@@ -97,3 +97,23 @@
 .el-drawer .el-result__subtitle p{font-size:var(--app-font-body)}
 .el-drawer .el-alert__title{font-size:var(--app-font-body);line-height:var(--app-line-height-compact)}
 .el-drawer .el-alert__description{font-size:var(--app-font-label);line-height:var(--app-line-height-body)}
+
+/* Business status chips use the same foregrounds as the corresponding graph labels. */
+.el-tag.app-status-tag.app-state-success { --el-tag-text-color:var(--app-status-healthy); }
+.el-tag.app-status-tag.app-state-danger { --el-tag-text-color:var(--app-status-fault); }
+.el-tag.app-status-tag.app-state-warning { --el-tag-text-color:var(--app-text-primary); }
+.el-tag.app-status-tag.app-state-info { --el-tag-text-color:var(--app-text-regular); }
+
+.el-button.app-primary-action {
+  --el-button-bg-color:var(--app-status-info);
+  --el-button-border-color:var(--app-status-info);
+  --el-button-hover-bg-color:color-mix(in srgb,var(--app-status-info),black 12%);
+  --el-button-hover-border-color:var(--el-button-hover-bg-color);
+}
+.el-button.app-danger-outline:not(.is-disabled) {
+  --el-button-text-color:var(--app-status-fault);
+  --el-button-border-color:var(--app-status-fault);
+  --el-button-hover-text-color:var(--app-text-inverse);
+  --el-button-hover-bg-color:var(--app-status-fault);
+  --el-button-hover-border-color:var(--app-status-fault);
+}

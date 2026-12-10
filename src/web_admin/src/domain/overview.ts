@@ -27,7 +27,7 @@ export type Unit = {
   info: { label: string; value: string }[]
   health: {
     summary: string
-    sampledAt: string
+    sampledAt: string | null
     checks: { label: string; value: string; tone: 'success' | 'warning' | 'info' }[]
   } | null
 }

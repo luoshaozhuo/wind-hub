@@ -24,17 +24,33 @@ const props = defineProps<{
   logPending: boolean
   logError: boolean
   pending: boolean
+  operationBlocked?: string
 }>()
 const unitHostReachable = computed(() => props.unitHostReachability === 'reachable')
 const { isMobile } = useViewport()
 const emit = defineEmits<{ close: []; operate: [action: Lifecycle] }>()
 const title = computed(() => props.host?.id ?? props.unit?.title ?? props.endpoint?.title)
-const verbs = [
-  ['install', '部署'],
-  ['start', '启动'],
-  ['stop', '停止'],
-  ['delete', '删除'],
+const actions = [
+  {
+    label: '部署与启动',
+    options: [
+      ['install', '部署'],
+      ['start', '启动'],
+    ] as const,
+  },
+  {
+    label: '停止与删除',
+    options: [
+      ['stop', '停止'],
+      ['delete', '删除'],
+    ] as const,
+  },
 ] as const
+const available = (action: Lifecycle) =>
+  !props.pending &&
+  !props.operationBlocked &&
+  unitHostReachable.value &&
+  canOperateUnit(props.unit, action)
 </script>
 
 <template>
@@ -133,12 +149,18 @@ const verbs = [
               v-for="check in unit.health.checks"
               :key="check.label"
               :label="check.label"
-              ><el-tag :type="check.tone" effect="plain">{{
-                check.value
-              }}</el-tag></el-descriptions-item
+              ><el-tag
+                class="app-status-tag"
+                :class="'app-state-' + check.tone"
+                :type="check.tone"
+                effect="plain"
+                >{{ check.value }}</el-tag
+              ></el-descriptions-item
             >
             <el-descriptions-item label="采样时间">{{
-              new Date(unit.health.sampledAt).toLocaleTimeString()
+              unit.health.sampledAt
+                ? new Date(unit.health.sampledAt).toLocaleTimeString()
+                : '待采样'
             }}</el-descriptions-item>
           </el-descriptions>
           <p class="app-caption" v-else>此模块暂无 Health 接口数据。</p>
@@ -189,24 +211,52 @@ const verbs = [
     </div>
     <template v-if="unit?.manageable" #footer>
       <div class="overview-inspector-foot">
-        <div>
-          <el-button
-            v-for="[id, label] in verbs"
-            :key="id"
-            :type="id === 'stop' || id === 'delete' ? 'danger' : 'primary'"
-            plain
-            :disabled="pending || !unitHostReachable || !canOperateUnit(unit, id)"
-            @click="emit('operate', id)"
-            >{{ label }}</el-button
+        <p class="app-caption overview-operation-hint">
+          {{
+            operationBlocked ??
+            (!unitHostReachable
+              ? '未确认宿主机可达，暂不可操作。'
+              : !unit.deleteSupported
+                ? '当前后端不支持单模块删除。'
+                : unit.runtime === 'running'
+                  ? '运行中，仅可停止。'
+                  : unit.runtime === 'stopped'
+                    ? '已停止，可启动或删除 Mock 实例。'
+                    : '部署会同时启动该实例。')
+          }}
+        </p>
+        <div class="overview-footer-actions">
+          <div
+            v-for="group in actions"
+            :key="group.label"
+            class="app-actions overview-action-group"
+            :aria-label="group.label"
+            role="group"
           >
+            <el-button
+              v-for="[id, label] in group.options"
+              :key="id"
+              :type="
+                available(id)
+                  ? id === 'stop' || id === 'delete'
+                    ? 'danger'
+                    : 'primary'
+                  : 'default'
+              "
+              :class="
+                available(id)
+                  ? id === 'stop' || id === 'delete'
+                    ? 'app-danger-outline'
+                    : 'app-primary-action'
+                  : undefined
+              "
+              :plain="id === 'stop' || id === 'delete'"
+              :disabled="!available(id)"
+              @click="emit('operate', id)"
+              >{{ label }}</el-button
+            >
+          </div>
         </div>
-        <span class="app-caption">{{
-          !unitHostReachable
-            ? '未确认宿主机可达，暂不可操作。'
-            : unit.deleteSupported
-              ? 'Mock：停止后可删除实例，不清理数据。'
-              : '当前后端不支持单模块删除。'
-        }}</span>
       </div>
     </template>
   </el-drawer>
