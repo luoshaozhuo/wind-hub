@@ -47,20 +47,32 @@ def main() -> int:
             "business role accepts only SERVICE_ID and CONFIGURATION_ENDPOINT environment"
         )
     if role == "collector":
-        from collector.main import main as run
-    elif role == "commander":
-        from commander.main import main as run
-    elif role == "gateway":
-        from industrial_gateway.main import main as run
-    elif role == "data-generator":
-        from data_generator.main import main as run
-    elif role == "sink":
-        from sink_service.main import main as run
-    elif role == "energy-manager":
-        from energy_manager.main import main as run
-    else:
-        from storage_service.main import main as run
-    return run()
+        from collector.main import main as run_collector
+
+        return run_collector()
+    if role == "commander":
+        from commander.main import main as run_commander
+
+        return run_commander()
+    if role == "gateway":
+        from industrial_gateway.main import main as run_gateway
+
+        return run_gateway()
+    if role == "data-generator":
+        from data_generator.main import main as run_generator
+
+        return run_generator()
+    if role == "sink":
+        from sink_service.main import main as run_sink
+
+        return run_sink()
+    if role == "energy-manager":
+        from energy_manager.main import main as run_energy
+
+        return run_energy()
+    from storage_service.main import main as run_storage
+
+    return run_storage()
 
 
 if __name__ == "__main__":
