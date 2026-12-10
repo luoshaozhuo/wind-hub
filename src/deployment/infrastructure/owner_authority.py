@@ -21,6 +21,12 @@ class OwnerAuthorityError(RuntimeError):
     """Owner state is missing, corrupt, raced or otherwise not authoritative."""
 
 
+class PhysicalFenceVerifier(Protocol):
+    async def verify(self, reservation: OwnerReservation) -> None:
+        """Raise when any old-owner write or host isolation remains unproven."""
+        ...
+
+
 class KV(Protocol):
     async def get(self, key: str) -> Any: ...
     async def create(self, key: str, value: bytes) -> int: ...
@@ -179,25 +185,18 @@ class OwnerAuthority:
         return current
 
     async def activate_after_physical_fence(
-        self,
-        reservation: OwnerReservation,
-        *,
-        kafka_old_write_rejected: bool,
-        tdengine_old_write_rejected: bool,
-        old_host_isolated: bool,
+        self, reservation: OwnerReservation, *, verifier: PhysicalFenceVerifier
     ) -> int:
-        """Commit only an operator-verifiable cutover; no evidence, no takeover.
+        """Commit only after a trusted operator executes independent physical probes.
 
-        The three flags are valid only inside a privileged operator that
-        collected live physical probes; never expose this method over an
-        unauthenticated network/RPC boundary or accept flags from a client.
+        The verifier is a privileged in-process adapter, never client-supplied
+        flags. Failed or unavailable proof leaves the pending state unchanged.
         """
-        if not (
-            kafka_old_write_rejected
-            and tdengine_old_write_rejected
-            and old_host_isolated
-        ):
-            raise OwnerAuthorityError("physical old-owner fencing evidence is incomplete")
+        await self._matching(reservation)
+        try:
+            await verifier.verify(reservation)
+        except Exception as exc:
+            raise OwnerAuthorityError("physical old-owner fencing evidence is incomplete") from exc
         current = await self._matching(reservation)
         try:
             revision = await self._store.update(

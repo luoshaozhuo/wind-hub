@@ -55,15 +55,22 @@ async def test_owner_reservation_requires_real_physical_barriers() -> None:
     state = await authority.snapshot("storage-main")
     assert state.active_owner == ""
     assert state.pending_owner == "host-a"
+    class Verifier:
+        def __init__(self, *, allowed: bool) -> None:
+            self.allowed = allowed
+
+        async def verify(self, reservation: object) -> None:
+            assert reservation == claim
+            if not self.allowed:
+                raise RuntimeError("old physical writer is still active")
+
     with pytest.raises(OwnerAuthorityError, match="physical"):
         await authority.activate_after_physical_fence(
-            claim, kafka_old_write_rejected=False,
-            tdengine_old_write_rejected=True, old_host_isolated=True,
+            claim, verifier=Verifier(allowed=False)
         )
     assert (await authority.snapshot("storage-main")).active_owner == ""
     revision = await authority.activate_after_physical_fence(
-        claim, kafka_old_write_rejected=True,
-        tdengine_old_write_rejected=True, old_host_isolated=True,
+        claim, verifier=Verifier(allowed=True)
     )
     assert revision > claim.revision
     assert (await authority.snapshot("storage-main")).active_owner == "host-a"
@@ -92,10 +99,14 @@ async def test_stale_claim_and_wrong_authority_do_not_activate() -> None:
         service_id="storage-main", previous_owner="", next_owner="host-a"
     )
     await authority.abort(claim)
+
+    class Verifier:
+        async def verify(self, reservation: object) -> None:
+            raise AssertionError("stale claims must not reach the physical verifier")
+
     with pytest.raises(OwnerAuthorityError, match="stale"):
         await authority.activate_after_physical_fence(
-            claim, kafka_old_write_rejected=True,
-            tdengine_old_write_rejected=True, old_host_isolated=True,
+            claim, verifier=Verifier()
         )
     foreign = OwnerAuthority(kv, authority_id="different-authority")
     with pytest.raises(OwnerAuthorityError, match="invalid"):
