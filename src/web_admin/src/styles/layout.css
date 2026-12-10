@@ -1,23 +1,12 @@
-html,body,#app{min-height:100%}
-/* Switching between shorter and taller pages must not resize the application shell. */
-html{scrollbar-gutter:stable}
-/* The viewport gutter stays reserved while Element Plus locks scrolling. */
-@supports (scrollbar-gutter: stable){
-  body:is(.el-popup-parent--hidden,.el-message-box-parent--hidden,.el-image-viewer-parent--hidden,.el-tour-parent--hidden){
-    width:auto!important
-  }
-}
+html,body,#app{height:100%;overflow:hidden}
 body{margin:0;color:var(--app-text-primary);background:var(--app-bg-page)}
 *{box-sizing:border-box}
 
-.app-shell{min-height:100vh;background:var(--app-bg-page)}
+.app-shell{height:100dvh;min-height:0;overflow:hidden;background:var(--app-bg-page)}
 .app-sidebar{
   background:var(--app-bg-surface);
   border-right:1px solid var(--app-border);
-  position:sticky;
-  top:var(--app-header-height);
-  align-self:flex-start;
-  height:calc(100dvh - var(--app-header-height));
+  min-height:0;
   overflow-x:hidden;
   overflow-y:auto;
 }
@@ -54,7 +43,7 @@ body{margin:0;color:var(--app-text-primary);background:var(--app-bg-page)}
   font-size:var(--app-font-label);
   text-transform:uppercase;
 }
-.app-main-shell{min-width:0}
+.app-main-shell{min-width:0;min-height:0;overflow:hidden}
 .app-header{
   height:var(--app-header-height);
   padding:0 var(--app-space-6);
@@ -67,7 +56,20 @@ body{margin:0;color:var(--app-text-primary);background:var(--app-bg-page)}
   top:0;
   z-index:20;
 }
-.app-main{padding:0!important;min-width:0}
+.app-main{
+  padding:0!important;
+  min-width:0;
+  min-height:0;
+  overflow-x:hidden;
+  overflow-y:auto;
+  overscroll-behavior-y:contain;
+  scrollbar-width:none;
+}
+.app-main::-webkit-scrollbar{display:none}
+.app-main:focus-visible{
+  outline:var(--app-accent-height) solid var(--el-color-primary);
+  outline-offset:calc(-1 * var(--app-accent-height));
+}
 .header-title{display:flex;align-items:baseline;gap:var(--app-space-3);min-width:0}
 .header-title>b,.header-title>span{white-space:nowrap}
 .header-title>span{color:var(--app-text-secondary);font-size:var(--app-font-body)}

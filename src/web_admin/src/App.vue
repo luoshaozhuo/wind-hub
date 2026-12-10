@@ -147,7 +147,7 @@ const energySection = computed(() =>
           <WorkspaceMenu :workspace="workspace" :active="menu" @select="selectMenu" />
         </nav>
       </el-aside>
-      <el-main class="app-main">
+      <el-main class="app-main" tabindex="0" aria-label="工作区内容">
         <el-alert
           v-if="apiError"
           :title="apiError"

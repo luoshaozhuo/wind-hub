@@ -1,4 +1,4 @@
-.workbench-top{position:sticky;top:0;z-index:20;background:var(--app-bg-surface)}
+.workbench-top{flex:none;position:relative;z-index:20;background:var(--app-bg-surface)}
 .workbench-top .workbench-header {
   position: static;
   display: grid;
