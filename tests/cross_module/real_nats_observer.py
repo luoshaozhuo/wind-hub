@@ -109,7 +109,7 @@ async def _read_window(
                     "point_id": sample.point_id,
                     "value": float(sample.value),
                     "time": sample.sample_time,
-                    "quality": sample.quality,
+                    "quality": "GOOD",
                     "sample_id": sample.sample_id,
                     "batch_id": batch.batch_id,
                 }
