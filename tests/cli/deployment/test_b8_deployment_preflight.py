@@ -16,8 +16,8 @@ from pathlib import Path
 import pytest
 import yaml
 
-from deployment import service as deployment_service
 from cli.main import _deployment_settings
+from deployment import service as deployment_service
 
 pytestmark = [
     pytest.mark.module,
@@ -96,7 +96,9 @@ def test_compose_duplicate_service_ids_rejected_even_for_partial_selection(
     )
     bootstrap = tmp_path / "cli.yaml"
     with pytest.raises(deployment_service.DeploymentError, match="duplicate Service IDs"):
-        deployment_service._configuration_ready(_deployment_settings(bootstrap), ["collector-realtime"])
+        deployment_service._configuration_ready(
+            _deployment_settings(bootstrap), ["collector-realtime"]
+        )
 
 
 def test_missing_service_id_in_resolved_compose_is_rejected(tmp_path: Path) -> None:
