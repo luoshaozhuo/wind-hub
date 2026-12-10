@@ -11,7 +11,7 @@ import re
 from dataclasses import dataclass
 from typing import Any, Protocol
 
-_IDENTIFIER = re.compile(r"[a-z][a-z0-9_]{0,63}\\Z")
+_IDENTIFIER = re.compile(r"[a-z][a-z0-9_]{0,63}")
 
 
 class OwnerFenceError(RuntimeError):
