@@ -193,3 +193,25 @@ def test_runtime_payload_above_the_static_floor_is_wholly_rejected_and_not_persi
             sample_time=datetime.now(UTC),
             expected_point_ids=("p0", "p1", "p2"),
         )
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+def test_iec104_reliable_uses_synchronized_plan_instead_of_listen(enabled: bool) -> None:
+    response = _reliable_config(points=2, task_enabled=enabled)
+    response.collector.devices[0].protocol = "iec104"
+    response.collector.point_tables[0].protocol = "iec104"
+    plan = collector_plan(response)
+    assert len(plan.devices) == 1
+    assert plan.devices[0].mode == "poll"
+    assert plan.devices[0].desired_state == ("START" if enabled else "STOP")
+
+
+def test_iec104_realtime_keeps_native_listen() -> None:
+    response = _reliable_config(points=2)
+    response.collector.devices[0].protocol = "iec104"
+    response.collector.point_tables[0].protocol = "iec104"
+    for field in response.collector.service_parameters.fields:
+        if field.column == "delivery_mode":
+            field.value.string_value = "realtime"
+    plan = collector_plan(response)
+    assert plan.devices[0].mode == "listen"
