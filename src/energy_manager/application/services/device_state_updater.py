@@ -129,14 +129,16 @@ class DeviceStateUpdater:
                         )
             except PowerModelError as exc:
                 diagnostics.append(f"UNVERIFIED_POWER_MODEL:{exc}")
+        p_bounds: Interval | None = None
+        q_bounds: Interval | None = None
         try:
             initial_p, initial_q = definition.capability.rectangle(
                 definition.capability_policy,
                 p_reserve=definition.p_reserve,
                 q_reserve=definition.q_reserve,
             )
-            p_bounds: Interval | None = initial_p.intersect(Interval(definition.p_lo, definition.p_hi))
-            q_bounds: Interval | None = initial_q.intersect(Interval(definition.q_lo, definition.q_hi))
+            p_bounds = initial_p.intersect(Interval(definition.p_lo, definition.p_hi))
+            q_bounds = initial_q.intersect(Interval(definition.q_lo, definition.q_hi))
             # 有效设备报告值只可收紧物理及控制区间，不推断额定可用功率。
             for role, channel, side in (
                 ("p_min_rep", "p", "lower"),

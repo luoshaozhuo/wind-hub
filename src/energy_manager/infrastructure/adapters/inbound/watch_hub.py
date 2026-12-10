@@ -9,7 +9,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
-from typing import Any, cast
+from typing import Any
 
 import grpc
 from google.protobuf.any_pb2 import Any as ProtoAny
@@ -80,7 +80,7 @@ class WatchHub:
             assert isinstance(selected, energy.ControlExecutionWatchFilter)
             if not selected.farm_id:
                 raise ValueError("control execution Watch requires farm scope")
-        return cast(Message, selected)
+        return selected
 
     async def publish(self, topic: str, message: Message, config_hash: str) -> None:
         expected = self._PAYLOADS.get(topic)
