@@ -65,6 +65,7 @@ def int_manifest() -> dict[str, Any]:
     assert path.is_file() and not path.is_symlink(), path
     manifest = json.loads(path.read_text(encoding="utf-8"))
     assert isinstance(manifest, dict) and manifest.get("isolated") is True
+
     def has_placeholders(value: object) -> bool:
         if isinstance(value, str):
             return "REPLACE" in value or value.endswith(":PORT") or "..." in value
@@ -74,9 +75,9 @@ def int_manifest() -> dict[str, Any]:
             return any(has_placeholders(item) for item in value)
         return False
 
-    assert not has_placeholders(manifest), (
-        "BLOCKED: INT manifest has unprovisioned template placeholders"
-    )
+    assert not has_placeholders(
+        manifest
+    ), "BLOCKED: INT manifest has unprovisioned template placeholders"
 
     assert isinstance(manifest.get("run_id"), str) and re.fullmatch(
         r"int-[a-z0-9-]{12,}", manifest["run_id"]
@@ -84,9 +85,9 @@ def int_manifest() -> dict[str, Any]:
     project = manifest.get("project")
     assert isinstance(project, str) and _PROJECT.fullmatch(project)
     suffix = manifest["run_id"][4:]
-    assert project.endswith("-" + suffix), (
-        "BLOCKED: INT Compose ownership must be unique to this run"
-    )
+    assert project.endswith(
+        "-" + suffix
+    ), "BLOCKED: INT Compose ownership must be unique to this run"
     sha = manifest.get("source_sha")
     assert isinstance(sha, str) and _SHA.fullmatch(sha)
     actual = subprocess.run(
@@ -117,18 +118,18 @@ def int_manifest() -> dict[str, Any]:
         assert isinstance(entry, dict) and entry.get("container"), role
         owner = entry.get("project", project)
         assert isinstance(owner, str) and _PROJECT.fullmatch(owner), role
-        assert owner.endswith("-" + suffix), (
-            f"BLOCKED: {role} is not owned by this isolated INT run"
-        )
+        assert owner.endswith(
+            "-" + suffix
+        ), f"BLOCKED: {role} is not owned by this isolated INT run"
         image_id = entry.get("image_id")
         assert isinstance(image_id, str) and re.fullmatch(r"sha256:[0-9a-f]{64}", image_id)
         state = docker_inspect(entry["container"], owner)
         assert state["Image"] == image_id and state["State"]["Running"], role
         if role not in {"nats", "kafka", "redis", "tdengine", "dcems"}:
             labels = (state.get("Config") or {}).get("Labels") or {}
-            assert labels.get("org.opencontainers.image.revision") == sha, (
-                f"BLOCKED: {role} image was not built from the pinned source SHA"
-            )
+            assert (
+                labels.get("org.opencontainers.image.revision") == sha
+            ), f"BLOCKED: {role} image was not built from the pinned source SHA"
     return manifest
 
 

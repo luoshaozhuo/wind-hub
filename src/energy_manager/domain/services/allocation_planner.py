@@ -3,17 +3,16 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Mapping
 
+from energy_manager.domain.entities.device import DeviceState
 from energy_manager.domain.services.allocation import (
     AllocationProblem,
     AllocationRegistry,
     default_allocation_registry,
     validate_allocation,
 )
-
-from energy_manager.domain.entities.device import DeviceState
 from energy_manager.domain.services.optimization import Objective
 from energy_manager.domain.services.power_allocation import (
     AllocationStrategy,
@@ -81,10 +80,7 @@ class ChannelPlan:
     diagnostics: tuple[str, ...]
 
     def setpoints(self) -> dict[str, float]:
-        return {
-            item.device_id: item.setpoint
-            for item in self.devices if item.setpoint is not None
-        }
+        return {item.device_id: item.setpoint for item in self.devices if item.setpoint is not None}
 
 
 def _mode(state: DeviceState, channel: str) -> DispatchPolicy:
@@ -127,10 +123,7 @@ def _plan_channel(
             raise PlanningError(f"{ident}: untrusted nonparticipant contribution")
         limits = _bounds(state, channel)
         if limits is not None:
-            rate = (
-                state.definition.r_p_rated if channel == "p"
-                else state.definition.r_q_rated
-            )
+            rate = state.definition.r_p_rated if channel == "p" else state.definition.r_q_rated
             if rate is not None:
                 window = settings.adjustment_window_s
                 if window is None or not math.isfinite(window) or window <= 0:
@@ -139,47 +132,50 @@ def _plan_channel(
                 if not math.isfinite(limit):
                     raise PlanningError(f"{ident}: ramp bound numerical overflow")
                 try:
-                    limits = limits.intersect(
-                        Interval(actual - limit, actual + limit)
-                    )
+                    limits = limits.intersect(Interval(actual - limit, actual + limit))
                 except ValueError as exc:
                     raise PlanningError(f"{ident}: incompatible ramp and physical bounds") from exc
         authorized = state.controllable(channel, now)
         special = overrides.get((ident, channel))
         if special is not None and (special.device_id != ident or special.channel != channel):
             raise PlanningError(f"{ident}: special command binding mismatch")
-        if policy is DispatchPolicy.PARTICIPATE and not (
-            state.definition.is_sample and channel == "p"
-        ) and authorized and limits is not None:
+        if (
+            policy is DispatchPolicy.PARTICIPATE
+            and not (state.definition.is_sample and channel == "p")
+            and authorized
+            and limits is not None
+        ):
             direction_supply = (
-                state.numeric("p_avail", now)
-                if channel == "p" else limits.magnitude()
+                state.numeric("p_avail", now) if channel == "p" else limits.magnitude()
             )
-            if channel == "p" and direction_supply is None:
-                if state.definition.device_type.upper() in {"ESS", "BESS", "STORAGE"}:
-                    charge = state.numeric("p_ch_max", now)
-                    discharge = state.numeric("p_dis_max", now)
-                    if charge is not None and discharge is not None:
-                        direction_supply = max(charge, discharge)
+            if (
+                channel == "p"
+                and direction_supply is None
+                and state.definition.device_type.upper() in {"ESS", "BESS", "STORAGE"}
+            ):
+                charge = state.numeric("p_ch_max", now)
+                discharge = state.numeric("p_dis_max", now)
+                if charge is not None and discharge is not None:
+                    direction_supply = max(charge, discharge)
             definition = state.definition
-            participants.append(AllocationUnit(
-                device_id=ident,
-                measured=actual,
-                minimum=limits.lower,
-                maximum=limits.upper,
-                lower_policy=limits.lower,
-                upper_policy=limits.upper,
-                rated=definition.p_rated if channel == "p" else definition.q_rated,
-                available=direction_supply,
-                priority_up=(
-                    definition.priority_p_up if channel == "p"
-                    else definition.priority_q_up
-                ),
-                priority_down=(
-                    definition.priority_p_down if channel == "p"
-                    else definition.priority_q_down
-                ),
-            ))
+            participants.append(
+                AllocationUnit(
+                    device_id=ident,
+                    measured=actual,
+                    minimum=limits.lower,
+                    maximum=limits.upper,
+                    lower_policy=limits.lower,
+                    upper_policy=limits.upper,
+                    rated=definition.p_rated if channel == "p" else definition.q_rated,
+                    available=direction_supply,
+                    priority_up=(
+                        definition.priority_p_up if channel == "p" else definition.priority_q_up
+                    ),
+                    priority_down=(
+                        definition.priority_p_down if channel == "p" else definition.priority_q_down
+                    ),
+                )
+            )
             continue
 
         proposed: float | None = None
@@ -188,8 +184,7 @@ def _plan_channel(
         if authorized and limits is not None:
             if policy is DispatchPolicy.FIXED:
                 proposed = (
-                    state.definition.p_fixed_set if channel == "p"
-                    else state.definition.q_fixed_set
+                    state.definition.p_fixed_set if channel == "p" else state.definition.q_fixed_set
                 )
                 if proposed is None or not limits.contains(proposed):
                     raise PlanningError(f"{ident}: invalid fixed setpoint")
@@ -198,24 +193,18 @@ def _plan_channel(
                     raise PlanningError(f"{ident}: fixed contribution model unverified")
                 expected = proposed
                 reason = "FIXED"
-            elif policy is DispatchPolicy.FREE or (
-                state.definition.is_sample and channel == "p"
-            ):
+            elif policy is DispatchPolicy.FREE or (state.definition.is_sample and channel == "p"):
                 reason = (
-                    "SAMPLE_RELEASE"
-                    if state.definition.is_sample and channel == "p"
-                    else "FREE"
+                    "SAMPLE_RELEASE" if state.definition.is_sample and channel == "p" else "FREE"
                 )
                 if special is not None:
                     proposed = special.release_setpoint
-                if proposed is not None:
-                    if (
-                        special is None or special.command_bounds is None
-                        or not special.command_bounds.contains(proposed)
-                    ):
-                        raise PlanningError(
-                            f"{ident}: release setpoint lacks verified command limits"
-                        )
+                if proposed is not None and (
+                    special is None
+                    or special.command_bounds is None
+                    or not special.command_bounds.contains(proposed)
+                ):
+                    raise PlanningError(f"{ident}: release setpoint lacks verified command limits")
         elif policy is DispatchPolicy.PARTICIPATE:
             reason = "NO_CONTROL_AUTHORIZATION"
         if not math.isfinite(expected):
@@ -232,8 +221,7 @@ def _plan_channel(
         if not participating.issubset(optimizer_weights):
             raise PlanningError("optimizer weights missing participating devices")
         optimizer_weights = {
-            unit.device_id: optimizer_weights[unit.device_id]
-            for unit in participants
+            unit.device_id: optimizer_weights[unit.device_id] for unit in participants
         }
 
     problem = AllocationProblem(
@@ -250,9 +238,7 @@ def _plan_channel(
         time_budget_s=settings.time_budget_s,
     )
     try:
-        algorithm = registry.resolve(
-            settings.strategy
-        )
+        algorithm = registry.resolve(settings.strategy)
         solution = algorithm.solve(problem)
         validate_allocation(problem, solution)
     except ValueError as exc:
@@ -273,8 +259,7 @@ def _plan_channel(
         requested=requested,
         feasible=feasible,
         unmet=unmet,
-        devices=tuple(result_items[item.definition.device_id]
-                      for item in states),
+        devices=tuple(result_items[item.definition.device_id] for item in states),
         diagnostics=diagnostics,
     )
 

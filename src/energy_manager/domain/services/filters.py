@@ -75,9 +75,7 @@ class FrequencyDerivative:
         if previous is None:
             return None
         elapsed = source_timestamp - previous.source_timestamp
-        return self._filter.update(
-            (frequency - previous.value) / elapsed, source_timestamp
-        )
+        return self._filter.update((frequency - previous.value) / elapsed, source_timestamp)
 
 
 def within_deadband(target: float, feedback: float, deadband: float) -> bool:

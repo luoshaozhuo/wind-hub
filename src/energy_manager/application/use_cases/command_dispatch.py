@@ -57,17 +57,13 @@ class CommandDispatchUseCase(Generic[ResultT]):
         self._bindings = bindings
         self._submitted.clear()
 
-    async def submit_due(
-        self, *, now_utc: float, now_monotonic: float
-    ) -> DispatchReceipt | None:
+    async def submit_due(self, *, now_utc: float, now_monotonic: float) -> DispatchReceipt | None:
         if self._send_lock.locked() or self._commander.unresolved:
             return None
         async with self._send_lock:
             if self._commander.unresolved:
                 return None
-            decision = self._engine.tick_send(
-                now_monotonic=now_monotonic, now_utc=now_utc
-            )
+            decision = self._engine.tick_send(now_monotonic=now_monotonic, now_utc=now_utc)
             if decision is None or decision.joint is None or not decision.joint.setpoints:
                 return None
             joint = decision.joint
@@ -81,9 +77,7 @@ class CommandDispatchUseCase(Generic[ResultT]):
                 return None
             # Reserve before network I/O; UNKNOWN is never eligible for blind retry.
             self._submitted[key] = joint.expires_at
-            request = await self._commander.submit(
-                joint, self._bindings, now_utc=now_utc
-            )
+            request = await self._commander.submit(joint, self._bindings, now_utc=now_utc)
             return DispatchReceipt(request=request, config_hash=joint.config_hash)
 
     async def query_due(

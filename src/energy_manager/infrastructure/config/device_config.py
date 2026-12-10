@@ -6,15 +6,21 @@ No device type, power curve, control point or command semantics is inferred.
 from __future__ import annotations
 
 import math
+from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Mapping, cast
+from typing import cast
 
 from google.protobuf.message import Message
 
 from contracts import energy_manager_config_pb2 as cfg
 from contracts import energy_manager_pb2 as em
-from energy_manager.domain.services.allocation_planner import SpecialCommand
+from energy_manager.application.dto.commander import CommandBinding
 from energy_manager.domain.entities.device import DeviceDefinition
+from energy_manager.domain.services.allocation_planner import SpecialCommand
+from energy_manager.domain.services.power_models import (
+    PhotovoltaicPowerModel,
+    WindPowerCurve,
+)
 from energy_manager.domain.value_objects.device import (
     CapabilityKind,
     CapabilityPolicy,
@@ -23,11 +29,6 @@ from energy_manager.domain.value_objects.device import (
     DispatchPolicy,
     Interval,
 )
-from energy_manager.domain.services.power_models import (
-    PhotovoltaicPowerModel,
-    WindPowerCurve,
-)
-from energy_manager.application.dto.commander import CommandBinding
 
 
 class DeviceConfigError(ValueError):
@@ -108,8 +109,7 @@ def _definition(binding: cfg.EnergyDeviceBinding) -> DeviceDefinition:
     if kind is None or policy is None:
         raise DeviceConfigError("unknown physical capability kind or projection")
     if kind is CapabilityKind.GUARANTEED_RECTANGLE and (
-        policy is not CapabilityPolicy.GUARANTEED_RECTANGLE
-        or value.HasField("s_max_kva")
+        policy is not CapabilityPolicy.GUARANTEED_RECTANGLE or value.HasField("s_max_kva")
     ):
         raise DeviceConfigError("rectangular model requires joint manufacturer guarantee")
     if kind is CapabilityKind.APPARENT_CIRCLE and not value.HasField("s_max_kva"):
@@ -124,7 +124,8 @@ def _definition(binding: cfg.EnergyDeviceBinding) -> DeviceDefinition:
     capability = DeviceCapability(kind, p_bounds, q_bounds, s_max)
     # Verify the entire simultaneous rectangle before authorizing a route.
     capability.rectangle(
-        policy, p_reserve=_optional(value, "p_reserve_kw"),
+        policy,
+        p_reserve=_optional(value, "p_reserve_kw"),
         q_reserve=_optional(value, "q_reserve_kvar"),
     )
     for field in ("filter_p_s", "filter_q_s"):
@@ -215,29 +216,34 @@ def compile_devices(dto: cfg.EnergyManagerRuntimeConfig) -> CompiledDevices:
                 if options.measurement_scale != 1 or options.measurement_offset != 0:
                     # Conversion is not yet applied by the control engine.
                     raise DeviceConfigError("nonidentity power conversion is not implemented")
-            if (
-                options.semantic == cfg.ENERGY_COMMAND_CURTAILMENT_UPPER_LIMIT
-                and policy in {DispatchPolicy.PARTICIPATE, DispatchPolicy.FIXED}
-            ):
+            if options.semantic == cfg.ENERGY_COMMAND_CURTAILMENT_UPPER_LIMIT and policy in {
+                DispatchPolicy.PARTICIPATE,
+                DispatchPolicy.FIXED,
+            }:
                 # Available power is NOT guaranteed production under curtailment.
                 raise DeviceConfigError("curtailment upper limit cannot be counted as tracking")
             matching = [
-                point for point in dto.point_bindings
-                if point.scope == "DEVICE" and point.device_id == item.device_id
-                and point.channel == numeric and point.commander_point_id
+                point
+                for point in dto.point_bindings
+                if point.scope == "DEVICE"
+                and point.device_id == item.device_id
+                and point.channel == numeric
+                and point.commander_point_id
             ]
             if len(matching) != 1:
                 raise DeviceConfigError("nonunique P/Q Commander binding")
             point = matching[0]
             if point.unit != unit or not point.expected_commander_revision:
                 raise DeviceConfigError("unverified Commander point unit or revision")
-            commands.append(CommandBinding(
-                device_id=item.device_id,
-                channel=channel,
-                point_id=point.commander_point_id,
-                expected_revision=point.expected_commander_revision,
-                unit=unit,
-            ))
+            commands.append(
+                CommandBinding(
+                    device_id=item.device_id,
+                    channel=channel,
+                    point_id=point.commander_point_id,
+                    expected_revision=point.expected_commander_revision,
+                    unit=unit,
+                )
+            )
             bounds = None
             if options.HasField("command_lower") != options.HasField("command_upper"):
                 raise DeviceConfigError("incomplete command bounds")
@@ -247,17 +253,16 @@ def compile_devices(dto: cfg.EnergyManagerRuntimeConfig) -> CompiledDevices:
                     _finite(options.command_upper, "command upper"),
                 )
             release = _optional(options, "release_setpoint")
-            if release is not None and (
-                bounds is None or not bounds.contains(release)
-            ):
+            if release is not None and (bounds is None or not bounds.contains(release)):
                 raise DeviceConfigError("release setpoint requires verified command limits")
-            if policy is DispatchPolicy.FREE or (item.sample_p and channel == "p"):
-                if (
-                    options.semantic == cfg.ENERGY_COMMAND_CURTAILMENT_UPPER_LIMIT
-                    and release is None
-                ):
-                    raise DeviceConfigError("curtailment release requires verified setpoint")
-            if policy is DispatchPolicy.FIXED and options.semantic != cfg.ENERGY_COMMAND_POWER_TRACKING:
+            if (policy is DispatchPolicy.FREE or (item.sample_p and channel == "p")) and (
+                options.semantic == cfg.ENERGY_COMMAND_CURTAILMENT_UPPER_LIMIT and release is None
+            ):
+                raise DeviceConfigError("curtailment release requires verified setpoint")
+            if (
+                policy is DispatchPolicy.FIXED
+                and options.semantic != cfg.ENERGY_COMMAND_POWER_TRACKING
+            ):
                 raise DeviceConfigError("fixed output requires tracking command")
             if policy is not DispatchPolicy.PARTICIPATE or item.sample_p:
                 special[(item.device_id, channel)] = SpecialCommand(

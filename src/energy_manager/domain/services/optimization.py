@@ -49,13 +49,15 @@ def _weighted_quadratic(
     """水位法：活动坐标 x_i=clip(c_i+lambda/w_i)。"""
     zero_cost = [i for i, weight in enumerate(weights) if weight == 0]
     positive = [i for i, weight in enumerate(weights) if weight > 0]
-    values = [min(high, max(low, center)) for center, (low, high) in zip(centers, bounds, strict=True)]
+    values = [
+        min(high, max(low, center)) for center, (low, high) in zip(centers, bounds, strict=True)
+    ]
     # 无目标惩罚的设备先吸收偏差，使正权重设备保持最优中心。
     residual = target - math.fsum(values)
     for i in zero_cost:
         low, high = bounds[i]
-        change = min(residual, high - values[i]) if residual > 0 else (
-            -min(-residual, values[i] - low)
+        change = (
+            min(residual, high - values[i]) if residual > 0 else (-min(-residual, values[i] - low))
         )
         values[i] += change
         residual -= change
@@ -103,20 +105,20 @@ def optimize_power(
     """
     if (
         not _finite(requested, fixed_contribution, tolerance)
-        or tolerance <= 0 or iteration_limit <= 0
+        or tolerance <= 0
+        or iteration_limit <= 0
         or not isinstance(objective, Objective)
         or len(weights) != len(units)
         or not all(math.isfinite(w) and w >= 0 for w in weights)
         or len({unit.device_id for unit in units}) != len(units)
     ):
         raise OptimizationError("invalid optimization model or input")
-    if objective is Objective.BALANCED_LOADING and (
-        eta is None or not math.isfinite(eta)
-    ):
+    if objective is Objective.BALANCED_LOADING and (eta is None or not math.isfinite(eta)):
         raise OptimizationError("balanced loading requires finite eta")
     if not units:
-        return OptimizationResult({}, fixed_contribution,
-                                  requested - fixed_contribution, 0, True, 0, "NO_UNITS")
+        return OptimizationResult(
+            {}, fixed_contribution, requested - fixed_contribution, 0, True, 0, "NO_UNITS"
+        )
 
     try:
         bounds = [unit.bounds() for unit in units]
@@ -128,8 +130,7 @@ def optimize_power(
         max(math.fsum(low for low, _ in bounds), desired),
     )
     bases = [
-        min(high, max(low, unit.measured))
-        for unit, (low, high) in zip(units, bounds, strict=True)
+        min(high, max(low, unit.measured)) for unit, (low, high) in zip(units, bounds, strict=True)
     ]
     if objective is Objective.MIN_ABSOLUTE_ADJUSTMENT:
         # LP 折点解：从基准仅沿要求方向调整，按边际线性成本升序填充。
@@ -137,8 +138,10 @@ def optimize_power(
         residual = feasible - math.fsum(values)
         for index in sorted(range(len(units)), key=lambda i: (weights[i], units[i].device_id)):
             low, high = bounds[index]
-            shift = min(residual, high - values[index]) if residual > 0 else (
-                -min(-residual, values[index] - low)
+            shift = (
+                min(residual, high - values[index])
+                if residual > 0
+                else (-min(-residual, values[index] - low))
             )
             values[index] += shift
             residual -= shift
@@ -160,9 +163,7 @@ def optimize_power(
             for unit in units:
                 rated = unit.rated
                 if rated is None or not math.isfinite(rated) or rated <= 0:
-                    raise OptimizationError(
-                        "balanced loading requires verified positive ratings"
-                    )
+                    raise OptimizationError("balanced loading requires verified positive ratings")
                 verified_rated.append(rated)
             centers = [eta * value for value in verified_rated]
             quadratic = [
@@ -170,7 +171,12 @@ def optimize_power(
                 for weight, value in zip(weights, verified_rated, strict=True)
             ]
         values, iterations = _weighted_quadratic(
-            feasible, centers, quadratic, bounds, tolerance, iteration_limit,
+            feasible,
+            centers,
+            quadratic,
+            bounds,
+            tolerance,
+            iteration_limit,
         )
         cost = math.fsum(
             w * (value - center) ** 2
@@ -181,10 +187,7 @@ def optimize_power(
         raise OptimizationError("optimizer returned infeasible values")
     if not _finite(cost):
         raise OptimizationError("optimizer objective overflow")
-    if any(
-        not low <= value <= high
-        for value, (low, high) in zip(values, bounds, strict=True)
-    ):
+    if any(not low <= value <= high for value, (low, high) in zip(values, bounds, strict=True)):
         raise OptimizationError("optimizer violated hard device bounds")
     return OptimizationResult(
         values=dict(zip((unit.device_id for unit in units), values, strict=True)),

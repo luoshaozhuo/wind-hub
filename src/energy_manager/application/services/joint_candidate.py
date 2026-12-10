@@ -75,14 +75,16 @@ class OutputPipeline:
             raise JointSafetyError("P candidate channel mismatch")
         if q_candidate is not None and q_candidate.channel != "q":
             raise JointSafetyError("Q candidate channel mismatch")
-        p_items = {
-            item.device_id: item
-            for item in p_candidate.plan.devices
-        } if p_candidate is not None else {}
-        q_items = {
-            item.device_id: item
-            for item in q_candidate.plan.devices
-        } if q_candidate is not None else {}
+        p_items = (
+            {item.device_id: item for item in p_candidate.plan.devices}
+            if p_candidate is not None
+            else {}
+        )
+        q_items = (
+            {item.device_id: item for item in q_candidate.plan.devices}
+            if q_candidate is not None
+            else {}
+        )
         identities = {state.definition.device_id for state in states}
         if set(p_items) - identities or set(q_items) - identities:
             raise JointSafetyError("unknown device in channel candidate")
@@ -97,13 +99,11 @@ class OutputPipeline:
             if p_set is None and q_set is None:
                 continue
             if p_set is not None and (
-                not inputs.device_enabled(ident, "p")
-                or not state.controllable("p", now)
+                not inputs.device_enabled(ident, "p") or not state.controllable("p", now)
             ):
                 raise JointSafetyError(f"{ident}: P authorization revoked")
             if q_set is not None and (
-                not inputs.device_enabled(ident, "q")
-                or not state.controllable("q", now)
+                not inputs.device_enabled(ident, "q") or not state.controllable("q", now)
             ):
                 raise JointSafetyError(f"{ident}: Q authorization revoked")
             p_meas = state.numeric("p_meas", now)
@@ -117,10 +117,7 @@ class OutputPipeline:
                 raise JointSafetyError(f"{ident}: unsafe joint P-Q transition")
             joint.append(JointSetpoint(ident, p_set, q_set, p_witness, q_witness))
 
-        deadlines = [
-            candidate.expires_at for candidate in candidates
-            if candidate is not None
-        ]
+        deadlines = [candidate.expires_at for candidate in candidates if candidate is not None]
         return JointCandidate(
             config_hash=config_hash,
             state_revision=state_revision,

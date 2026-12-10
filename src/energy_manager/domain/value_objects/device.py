@@ -54,10 +54,7 @@ class Sample:
             and self.valid_for_s > 0
             and self.quality == "GOOD"
             and 0 <= now - self.source_timestamp <= self.valid_for_s
-            and (
-                not isinstance(self.value, (float, int))
-                or math.isfinite(self.value)
-            )
+            and (not isinstance(self.value, float | int) or math.isfinite(self.value))
         )
 
 
@@ -101,12 +98,8 @@ class DeviceCapability:
     def contains(self, p: float, q: float) -> bool:
         if not self.p_physical.contains(p) or not self.q_physical.contains(q):
             return False
-        return (
-            self.kind is CapabilityKind.GUARANTEED_RECTANGLE
-            or (
-                self.s_max is not None
-                and p * p + q * q <= self.s_max * self.s_max
-            )
+        return self.kind is CapabilityKind.GUARANTEED_RECTANGLE or (
+            self.s_max is not None and p * p + q * q <= self.s_max * self.s_max
         )
 
     def rectangle(
@@ -139,7 +132,8 @@ class DeviceCapability:
             p = p.intersect(Interval(-active, active))
         elif policy is CapabilityPolicy.RESERVED_CAPACITY:
             if (
-                p_reserve is None or q_reserve is None
+                p_reserve is None
+                or q_reserve is None
                 or not all(math.isfinite(x) and x >= 0 for x in (p_reserve, q_reserve))
                 or p_reserve * p_reserve + q_reserve * q_reserve > s * s
             ):

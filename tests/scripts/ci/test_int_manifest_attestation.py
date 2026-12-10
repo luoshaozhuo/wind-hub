@@ -154,6 +154,7 @@ def test_manifest_main_creates_private_exclusive_file(
     import os
     import stat
     import sys
+
     draft = tmp_path / "draft.json"
     output = tmp_path / "manifest.json"
     draft.write_text(json.dumps(_draft()), encoding="utf-8")
@@ -168,7 +169,9 @@ def test_manifest_main_creates_private_exclusive_file(
     symlink = tmp_path / "draft-link.json"
     symlink.symlink_to(draft)
     monkeypatch.setattr(
-        sys, "argv", ["attest_manifest", "--draft", str(symlink), "--output", str(tmp_path / "other.json")]
+        sys,
+        "argv",
+        ["attest_manifest", "--draft", str(symlink), "--output", str(tmp_path / "other.json")],
     )
     with pytest.raises(ValueError, match="regular"):
         attest_manifest.main()
@@ -177,7 +180,7 @@ def test_manifest_main_creates_private_exclusive_file(
 
 
 def test_manifest_main_rejects_symlink_output(
-    tmp_path: "Path", monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     import json
     import sys

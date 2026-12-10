@@ -31,6 +31,7 @@ pytestmark = [
     pytest.mark.docker,
 ]
 
+
 def _config(redis_address: str, nats_url: str) -> config_pb.ServiceRuntimeConfigResponse:
     response = config_pb.ServiceRuntimeConfigResponse(
         service_type=config_pb.SERVICE_SINK,

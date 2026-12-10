@@ -36,9 +36,7 @@ def _get(db: sqlite3.Connection, table: str, where: str, value: str) -> dict[str
 def _add(db: sqlite3.Connection, table: str, row: dict[str, Any]) -> None:
     columns = ",".join(f'"{key}"' for key in row)
     variables = ",".join("?" for _ in row)
-    db.execute(
-        f"INSERT INTO {table} ({columns}) VALUES ({variables})", tuple(row.values())
-    )
+    db.execute(f"INSERT INTO {table} ({columns}) VALUES ({variables})", tuple(row.values()))
 
 
 def _object(value: object) -> dict[str, Any]:
@@ -102,9 +100,12 @@ def _database(db: sqlite3.Connection) -> None:
         g2_id = f"gateway:control-g2:{index:03d}"
         sink_id = f"gateway_ctrl_{index:03d}"
         row = dict(model)
-        row.update(id=device_id, name=f"Control WTG {index:03d}",
-                   port=_G2_PORT + index - 1,
-                   description="Separate E2E physical wind turbine instance")
+        row.update(
+            id=device_id,
+            name=f"Control WTG {index:03d}",
+            port=_G2_PORT + index - 1,
+            description="Separate E2E physical wind turbine instance",
+        )
         _add(db, "inst_device", row)
 
         ext = dict(device_ext)
@@ -113,7 +114,9 @@ def _database(db: sqlite3.Connection) -> None:
 
         source_g2 = dict(g2)
         source_g2.update(
-            id=g2_id, device_id=device_id, listen_port=_G2_PORT + index - 1,
+            id=g2_id,
+            device_id=device_id,
+            listen_port=_G2_PORT + index - 1,
             description="Independent G2 simulation control execution",
         )
         simulation = _object(source_g2["control"])
@@ -125,18 +128,21 @@ def _database(db: sqlite3.Connection) -> None:
 
         source_g1 = dict(g1)
         source_g1.update(
-            id=g1_id, device_id=device_id, listen_port=_G1_PORT + index - 1,
+            id=g1_id,
+            device_id=device_id,
+            listen_port=_G1_PORT + index - 1,
             description="Independent DCEMS G1 Modbus control and feedback",
         )
-        source_g1["control"] = json.dumps(
-            _object(source_g1["control"]), separators=(",", ":")
-        )
+        source_g1["control"] = json.dumps(_object(source_g1["control"]), separators=(",", ":"))
         _add(db, "task_gateway", source_g1)
 
         command = dict(cmd)
-        command.update(id=f"commander:control:{index:03d}",
-                       device_id=device_id, gateway_task_id=g2_id,
-                       description="G1->Commander->G2 real physical input")
+        command.update(
+            id=f"commander:control:{index:03d}",
+            device_id=device_id,
+            gateway_task_id=g2_id,
+            description="G1->Commander->G2 real physical input",
+        )
         _add(db, "task_commander", command)
 
         sink = dict(target)
@@ -148,7 +154,8 @@ def _database(db: sqlite3.Connection) -> None:
 
         route = dict(delivery)
         route.update(
-            id=f"gateway_control_{index:03d}", sink_id=sink_id,
+            id=f"gateway_control_{index:03d}",
+            sink_id=sink_id,
             description="Physical WTG power into its unique G1 Modbus registers",
         )
         route["target_mappings"] = json.dumps(
@@ -167,11 +174,13 @@ def _database(db: sqlite3.Connection) -> None:
         device = copy.deepcopy(wtg_source)
         device.update(device_id=device_id, controller_mode="local")
         scenario["devices"].append(device)
-        scenario["gateways"].append({
-            "device_id": device_id,
-            "gateway_id": g2_id,
-            "variable_mapping_policy": "point_name",
-        })
+        scenario["gateways"].append(
+            {
+                "device_id": device_id,
+                "gateway_id": g2_id,
+                "variable_mapping_policy": "point_name",
+            }
+        )
 
     task = dict(base)
     task.update(
@@ -183,15 +192,16 @@ def _database(db: sqlite3.Connection) -> None:
         description="Ten-device independent physical DCEMS control supply",
     )
     _add(db, "task_data_generator", task)
-    db.execute(
-        "UPDATE serv_data_generator SET output_max_inflight=32 WHERE id='data-generator'"
-    )
+    db.execute("UPDATE serv_data_generator SET output_max_inflight=32 WHERE id='data-generator'")
     db.execute(
         "UPDATE serv_gateway SET max_active_rpcs=128 WHERE id IN ('gateway-g1','gateway-g2')"
     )
-    if db.execute(
-        "SELECT COUNT(*) FROM task_commander WHERE id LIKE 'commander:control:%'"
-    ).fetchone()[0] != _COUNT:
+    if (
+        db.execute(
+            "SELECT COUNT(*) FROM task_commander WHERE id LIKE 'commander:control:%'"
+        ).fetchone()[0]
+        != _COUNT
+    ):
         raise ValueError("control device routes are incomplete")
 
 
@@ -209,13 +219,20 @@ def _vendor_data(source: Path) -> dict[str, Any]:
     for index in range(1, _COUNT + 1):
         unit = copy.deepcopy(first)
         unit.update(
-            id=None, deviceId=f"d{10000 + index}", deviceName=f"d{10000 + index}",
-            serverId=index, lineNo=index,
+            id=None,
+            deviceId=f"d{10000 + index}",
+            deviceName=f"d{10000 + index}",
+            serverId=index,
+            lineNo=index,
         )
         server = copy.deepcopy(endpoint)
         server.update(
-            id=None, serverName=f"PLC{index}", serverIp1="gateway-g1",
-            port1=_G1_PORT + index - 1, serverIp2=None, port2=None,
+            id=None,
+            serverName=f"PLC{index}",
+            serverIp1="gateway-g1",
+            port1=_G1_PORT + index - 1,
+            serverIp2=None,
+            port2=None,
         )
         result["devices"].append(unit)
         result["edgeServers"].append(server)
@@ -224,9 +241,7 @@ def _vendor_data(source: Path) -> dict[str, Any]:
     return result
 
 
-def create(
-    source: Path, output: Path, vendor_source: Path, vendor_output: Path
-) -> None:
+def create(source: Path, output: Path, vendor_source: Path, vendor_output: Path) -> None:
     """一次生成全套隔离测试供给，不写入默认 Seed 或 Vendor 原文件。"""
     source, vendor_source = source.resolve(strict=True), vendor_source.resolve(strict=True)
     output, vendor_output = output.absolute(), vendor_output.absolute()
@@ -239,9 +254,11 @@ def create(
     data = _vendor_data(vendor_source)
     with tempfile.TemporaryDirectory(prefix=".e2e-control-", dir=output.parent) as temp:
         db_path = Path(temp) / "control.sqlite3"
-        with sqlite3.connect(f"file:{source}?mode=ro", uri=True) as input_db:
-            with sqlite3.connect(db_path) as new_db:
-                input_db.backup(new_db)
+        with (
+            sqlite3.connect(f"file:{source}?mode=ro", uri=True) as input_db,
+            sqlite3.connect(db_path) as new_db,
+        ):
+            input_db.backup(new_db)
         with sqlite3.connect(db_path) as db:
             db.row_factory = sqlite3.Row
             db.execute("PRAGMA foreign_keys=ON")
@@ -274,19 +291,23 @@ def create(
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--source", type=Path,
+        "--source",
+        type=Path,
         default=_ROOT / "deploy/windhub_configuration.sqlite3",
     )
     parser.add_argument(
-        "--vendor-source", type=Path,
+        "--vendor-source",
+        type=Path,
         default=_ROOT / "third_party/dc-ems/app/server/data.json",
     )
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--vendor-output", type=Path, required=True)
     args = parser.parse_args()
     create(args.source, args.output, args.vendor_source, args.vendor_output)
-    print(f"Isolated control E2E supply: {_COUNT} physical WTG, "
-          f"{_COUNT} G1/G2/Commander routes and DCEMS units")
+    print(
+        f"Isolated control E2E supply: {_COUNT} physical WTG, "
+        f"{_COUNT} G1/G2/Commander routes and DCEMS units"
+    )
 
 
 if __name__ == "__main__":

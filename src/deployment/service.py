@@ -182,6 +182,7 @@ def _configuration_ready(settings: DeploymentSettings, selected: list[str]) -> s
     ) as exc:
         raise DeploymentError(f"business deployment preflight failed: {exc}") from exc
 
+
 def _business_compose_command(settings: DeploymentSettings) -> tuple[list[str], set[str]]:
     """Resolve the single authorized project and only currently defined business services."""
     compose_file = settings.compose_file
@@ -257,7 +258,6 @@ def _guarded_business_up(
             _execute_compose([*command, "up", "-d", "--no-deps", "--no-recreate", *selected])
 
 
-
 def plan(settings: DeploymentSettings) -> dict[str, Any]:
     """Return only deployable business services from the declared Compose."""
     _, available = _business_compose_command(settings)
@@ -271,9 +271,7 @@ def validate(settings: DeploymentSettings) -> str:
     return _configuration_ready(settings, sorted(available))
 
 
-def up(
-    names: list[str], *, all_services: bool = False, settings: DeploymentSettings
-) -> None:
+def up(names: list[str], *, all_services: bool = False, settings: DeploymentSettings) -> None:
     """Deploy selected services with the local lock and TOCTOU checks."""
     command, available = _business_compose_command(settings)
     selected = list(names)

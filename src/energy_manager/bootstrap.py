@@ -13,7 +13,9 @@ import grpc
 from contracts import common_pb2_grpc, configuration_pb2, energy_manager_pb2_grpc
 from core.infrastructure.common_runtime import ProcessIdentity
 from core.infrastructure.rpc_auth import (
-    ScopedBearerInterceptor, load_role_tokens, method_scopes,
+    ScopedBearerInterceptor,
+    load_role_tokens,
+    method_scopes,
 )
 from core.infrastructure.runtime_config import RuntimeBootstrap, get_runtime_config
 from energy_manager.infrastructure.adapters.inbound.grpc_service import EnergyCommonRpc, EnergyRpc
@@ -56,9 +58,7 @@ async def serve() -> None:
     runtime: EnergyService | None = None
     while not stop.is_set():
         try:
-            source = await get_runtime_config(
-                bootstrap, configuration_pb2.SERVICE_ENERGY_MANAGER
-            )
+            source = await get_runtime_config(bootstrap, configuration_pb2.SERVICE_ENERGY_MANAGER)
         except (OSError, grpc.RpcError, TimeoutError) as exc:
             _LOG.warning("Waiting for authoritative EnergyManager config: %s", exc)
         else:
@@ -79,12 +79,8 @@ async def serve() -> None:
     port = runtime.prepared.dto.service.port
     address = f"[{host}]:{port}" if ":" in host else f"{host}:{port}"
     server = grpc.aio.server(interceptors=(interceptor,))
-    common_pb2_grpc.add_CommonServiceServicer_to_server(
-        EnergyCommonRpc(runtime, identity), server
-    )
-    energy_manager_pb2_grpc.add_EnergyManagerServiceServicer_to_server(
-        EnergyRpc(runtime), server
-    )
+    common_pb2_grpc.add_CommonServiceServicer_to_server(EnergyCommonRpc(runtime, identity), server)
+    energy_manager_pb2_grpc.add_EnergyManagerServiceServicer_to_server(EnergyRpc(runtime), server)
     if server.add_insecure_port(address) == 0:
         raise RuntimeError("unable to bind EnergyManager management endpoint")
 
@@ -102,4 +98,3 @@ async def serve() -> None:
         if started:
             await server.stop(grace=5)
         await runtime.close()
-

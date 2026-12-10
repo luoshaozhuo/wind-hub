@@ -31,16 +31,19 @@ pytestmark = [
 
 
 def _fault_window(
-    manifest: dict[str, Any], segment: dict[str, Any], *,
-    fault: str, persistent: bool,
+    manifest: dict[str, Any],
+    segment: dict[str, Any],
+    *,
+    fault: str,
+    persistent: bool,
 ) -> dict[str, Any]:
     role = manifest["roles"][fault]
     container = role["container"]
     project = role.get("project", manifest["project"])
     initial = docker_inspect(container, project)
-    assert initial["State"]["Running"] and not initial["State"]["Paused"], (
-        f"{fault}: refusing to alter a previously stopped or paused container"
-    )
+    assert (
+        initial["State"]["Running"] and not initial["State"]["Paused"]
+    ), f"{fault}: refusing to alter a previously stopped or paused container"
     generator = segment["generator"]
     metadata = (("authorization", f"Bearer {require_token(generator['token_env'])}"),)
     recovery = segment["recovery"]
@@ -75,7 +78,8 @@ def _fault_window(
                 assert stopped.accepted
                 stopped_ok = True
                 truth = [
-                    row for row in _truth(generator, started.generation_id, beginning)
+                    row
+                    for row in _truth(generator, started.generation_id, beginning)
                     if row["time"] >= injected_at
                     and row["device_id"] == segment["source_device_id"]
                     and row["point_id"] == segment["source_point_id"]
@@ -115,10 +119,12 @@ def _fault_window(
             observed["redis"] = _redis(segment["redis"])
         matched = next(
             (
-                row for row in truth
+                row
+                for row in truth
                 if all(
                     _matching(
-                        [row], values,
+                        [row],
+                        values,
                         seconds=float(tolerance["seconds"]),
                         relative=float(tolerance["value_relative"]),
                     )
@@ -130,9 +136,9 @@ def _fault_window(
         if matched is not None:
             break
         time.sleep(2)
-    assert matched is not None, (
-        f"{fault}: no outage-window source sample reached all real endpoints after recovery"
-    )
+    assert (
+        matched is not None
+    ), f"{fault}: no outage-window source sample reached all real endpoints after recovery"
     evidence: dict[str, Any] = {
         "fault": fault,
         "run_id": manifest["run_id"],
@@ -165,8 +171,10 @@ def _fault_window(
 @pytest.mark.parametrize("protocol", ["modbus", "iec104", "ads"])
 @pytest.mark.int_tc("XMOD-TC-001-01")
 def test_xmod_001_nats_outage_and_source_driven_recovery(
-    int_manifest: dict[str, Any], int_segment: dict[str, Any],
-    int_evidence_dir: Path, protocol: str,
+    int_manifest: dict[str, Any],
+    int_segment: dict[str, Any],
+    int_evidence_dir: Path,
+    protocol: str,
 ) -> None:
     assert int_segment["protocol"] == protocol
     verify_plc_protocol(int_manifest, int_segment)
@@ -189,8 +197,11 @@ def test_xmod_001_nats_outage_and_source_driven_recovery(
 )
 @pytest.mark.int_tc("XMOD-TC-003-01")
 def test_xmod_003_storage_backpressure_and_replay(
-    int_manifest: dict[str, Any], int_segment: dict[str, Any],
-    int_evidence_dir: Path, protocol: str, fault: str,
+    int_manifest: dict[str, Any],
+    int_segment: dict[str, Any],
+    int_evidence_dir: Path,
+    protocol: str,
+    fault: str,
 ) -> None:
     assert int_segment["protocol"] == protocol
     verify_plc_protocol(int_manifest, int_segment)

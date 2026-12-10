@@ -40,10 +40,7 @@ class ModeAuthorization:
     target_max_age_s: float
 
     def __post_init__(self) -> None:
-        if not all(
-            math.isfinite(v) and v > 0
-            for v in (self.validity_s, self.target_max_age_s)
-        ):
+        if not all(math.isfinite(v) and v > 0 for v in (self.validity_s, self.target_max_age_s)):
             raise InputError("invalid input time limits")
 
 
@@ -76,5 +73,3 @@ class SelectedInput:
     channel: str
     mode: Mode
     input: ControlInput
-
-

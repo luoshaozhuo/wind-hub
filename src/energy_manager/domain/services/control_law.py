@@ -66,6 +66,7 @@ class StatefulController:
 
     状态仅属于一个模式与一个通道；禁止在无有效新采样时推进积分。
     """
+
     def __init__(self, law: Law, parameters: ControllerParameters) -> None:
         self._law = law
         self._params = parameters
@@ -78,9 +79,9 @@ class StatefulController:
         self._last_sample_at: float | None = None
 
     def update(self, sample: ControllerSample) -> ControllerOutput:
-        if not isinstance(self._law, Law) or not all(math.isfinite(v) for v in (
-            sample.target, sample.feedback, sample.sampled_at_s
-        )):
+        if not isinstance(self._law, Law) or not all(
+            math.isfinite(v) for v in (sample.target, sample.feedback, sample.sampled_at_s)
+        ):
             raise ControllerError("invalid controller sample or law")
         last = self._last_sample_at
         if last is not None and sample.sampled_at_s <= last:
@@ -115,26 +116,15 @@ class StatefulController:
             if p.ki > 0 and bounded != raw:
                 if p.anti_windup_policy == "clamp":
                     # 输出反算，积分修正到本轮真正可达到的控制边界。
-                    proposed_integral = (
-                        bounded - sample.feedback - p.kp * error - d_term
-                    ) / p.ki
+                    proposed_integral = (bounded - sample.feedback - p.kp * error - d_term) / p.ki
                     raw = bounded
                 else:
                     # 条件积分：误差继续把输出推向饱和边界时冻结。
-                    upper_block = (
-                        p.output_upper is not None
-                        and raw > p.output_upper and error > 0
-                    )
-                    lower_block = (
-                        p.output_lower is not None
-                        and raw < p.output_lower and error < 0
-                    )
+                    upper_block = p.output_upper is not None and raw > p.output_upper and error > 0
+                    lower_block = p.output_lower is not None and raw < p.output_lower and error < 0
                     if upper_block or lower_block:
                         proposed_integral = integral
-                        raw = (
-                            sample.feedback + p.kp * error
-                            + p.ki * integral + d_term
-                        )
+                        raw = sample.feedback + p.kp * error + p.ki * integral + d_term
             integral = proposed_integral
         if not math.isfinite(raw) or not math.isfinite(integral) or not math.isfinite(derivative):
             raise ControllerError("controller numerical overflow")
@@ -144,9 +134,7 @@ class StatefulController:
         self._derivative = derivative
         self._last_feedback = sample.feedback
         self._last_sample_at = sample.sampled_at_s
-        return ControllerOutput(
-            value, error, integral, derivative, was_saturated or value != raw
-        )
+        return ControllerOutput(value, error, integral, derivative, was_saturated or value != raw)
 
 
 def _clamp(value: float, lower: float | None, upper: float | None) -> float:

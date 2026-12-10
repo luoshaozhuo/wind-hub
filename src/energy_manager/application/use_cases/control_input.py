@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Mapping
 from threading import RLock
-from typing import Mapping
 
 from energy_manager.application.dto.control_input import (
     ControlInput,
@@ -13,7 +13,6 @@ from energy_manager.application.dto.control_input import (
     ModeAuthorization,
     SelectedInput,
 )
-
 
 _PRIORITY: dict[str, tuple[Mode, ...]] = {
     "p": (Mode.INR, Mode.PFR, Mode.AGC),
@@ -107,8 +106,11 @@ class ControlInputManager:
             config = self._modes.get(mode)
             target = self._targets.get(mode)
             if (
-                not self._service_enabled or config is None or target is None
-                or not config.allowed or not self._mode_enabled.get(mode, False)
+                not self._service_enabled
+                or config is None
+                or target is None
+                or not config.allowed
+                or not self._mode_enabled.get(mode, False)
                 or target.source is not config.source
                 or not (target.timestamp <= now < target.expires_at)
                 or now - target.timestamp > config.target_max_age_s
@@ -165,7 +167,8 @@ class ControlInputManager:
             }
             # 来源改变时旧目标不允许跨来源继续控制。
             self._targets = {
-                mode: target for mode, target in self._targets.items()
+                mode: target
+                for mode, target in self._targets.items()
                 if mode in updated and updated[mode].source is target.source
             }
             self._modes = updated

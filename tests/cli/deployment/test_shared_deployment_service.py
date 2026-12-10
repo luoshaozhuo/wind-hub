@@ -144,6 +144,7 @@ def test_cli_maps_deployment_preflight_error(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     path = _bootstrap_file(tmp_path)
+
     def failing(_settings: service.DeploymentSettings) -> None:
         raise service.DeploymentError("configuration hash drift")
 
@@ -197,9 +198,14 @@ def test_caller_input_drift_before_deployment_lock_is_rejected(
     invoked: list[list[str]] = []
     monkeypatch.setattr(service, "_execute_compose", invoked.append)
     command = [
-        "docker", "compose", "-p", "windhub-business",
-        "-f", str(settings.compose_file),
-        "--env-file", str(settings.compose_file.parent / ".env"),
+        "docker",
+        "compose",
+        "-p",
+        "windhub-business",
+        "-f",
+        str(settings.compose_file),
+        "--env-file",
+        str(settings.compose_file.parent / ".env"),
     ]
     with pytest.raises(service.DeploymentError, match="changed after caller configuration"):
         service._guarded_business_up(command, ["sink"], settings)
@@ -215,9 +221,14 @@ def test_guarded_up_holds_compose_file_lock_through_docker_mutation(
     bootstrap = _bootstrap_file(tmp_path)
     settings = _settings(bootstrap)
     command = [
-        "docker", "compose", "-p", settings.project,
-        "-f", str(settings.compose_file),
-        "--env-file", str(settings.compose_file.parent / ".env"),
+        "docker",
+        "compose",
+        "-p",
+        settings.project,
+        "-f",
+        str(settings.compose_file),
+        "--env-file",
+        str(settings.compose_file.parent / ".env"),
     ]
     seen: list[list[str]] = []
     monkeypatch.setattr(service, "_configuration_ready", lambda *_args: "a" * 64)

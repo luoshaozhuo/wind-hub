@@ -7,14 +7,14 @@ same request_id and never triggers an implicit second SubmitCommands.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable
-import math
 import json
+import math
 import sqlite3
-from pathlib import Path
 import uuid
+from collections.abc import Awaitable
 from datetime import UTC, datetime
-from typing import Any, TypeVar, cast
+from pathlib import Path
+from typing import TypeVar, cast
 
 import grpc
 from google.protobuf.timestamp_pb2 import Timestamp
@@ -22,11 +22,8 @@ from google.protobuf.timestamp_pb2 import Timestamp
 from contracts import commander_pb2 as cmd
 from contracts import commander_pb2_grpc as cmd_grpc
 from contracts import common_pb2 as common
-from energy_manager.application.services.joint_candidate import JointCandidate
 from energy_manager.application.dto.commander import CommandBinding, TrackedRequest
-
-
-
+from energy_manager.application.services.joint_candidate import JointCandidate
 
 _Reply = TypeVar("_Reply")
 
@@ -34,6 +31,7 @@ _Reply = TypeVar("_Reply")
 async def _rpc_reply(call: _Reply) -> _Reply:
     """Bridge grpc.aio asynchronous invocation to generated synchronous stub typing."""
     return await cast(Awaitable[_Reply], call)
+
 
 class CommanderAdapterError(ValueError):
     """Commander mapping or control preparation is incomplete."""
@@ -43,7 +41,11 @@ class CommanderClient:
     """A single gRPC client session; all submissions explicitly fenced by revision."""
 
     def __init__(
-        self, endpoint: str, *, token: str, timeout_s: float,
+        self,
+        endpoint: str,
+        *,
+        token: str,
+        timeout_s: float,
         journal_path: Path | None = None,
     ) -> None:
         if not endpoint or not token or not math.isfinite(timeout_s) or timeout_s <= 0:
@@ -88,9 +90,7 @@ class CommanderClient:
         if self._journal is None:
             raise CommanderAdapterError("durable journal is unavailable")
         try:
-            self._journal.execute(
-                "DELETE FROM pending WHERE request_id=?", (request_id,)
-            )
+            self._journal.execute("DELETE FROM pending WHERE request_id=?", (request_id,))
         except sqlite3.Error as exc:
             raise CommanderAdapterError("unable to settle durable Commander request") from exc
 
@@ -101,9 +101,7 @@ class CommanderClient:
             raise CommanderAdapterError("persistent Commander request journal is required")
         try:
             self._journal_path.parent.mkdir(parents=True, exist_ok=True)
-            journal = sqlite3.connect(
-                self._journal_path, isolation_level=None, timeout=2.0
-            )
+            journal = sqlite3.connect(self._journal_path, isolation_level=None, timeout=2.0)
             journal.row_factory = sqlite3.Row
             journal.execute("PRAGMA journal_mode=WAL")
             journal.execute("PRAGMA synchronous=FULL")
@@ -152,11 +150,13 @@ class CommanderClient:
         stub = self._stub
         if stub is None:
             return False
-        reply = await _rpc_reply(stub.ListDevices(
-            cmd.ListDevicesRequest(page_size=1),
-            timeout=self._timeout,
-            metadata=self._metadata,
-        ))
+        reply = await _rpc_reply(
+            stub.ListDevices(
+                cmd.ListDevicesRequest(page_size=1),
+                timeout=self._timeout,
+                metadata=self._metadata,
+            )
+        )
         return reply is not None
 
     async def verify(self, bindings: tuple[CommandBinding, ...]) -> None:
@@ -165,23 +165,30 @@ class CommanderClient:
         if stub is None:
             raise CommanderAdapterError("Commander is not connected")
         for binding in bindings:
-            device = await _rpc_reply(stub.GetDevice(
-                common.ObjectId(id=binding.device_id),
-                timeout=self._timeout, metadata=self._metadata,
-            ))
+            device = await _rpc_reply(
+                stub.GetDevice(
+                    common.ObjectId(id=binding.device_id),
+                    timeout=self._timeout,
+                    metadata=self._metadata,
+                )
+            )
             if device.device.revision != binding.expected_revision:
                 raise CommanderAdapterError("Commander device revision differs from applied config")
             token = ""
             point = None
             seen_tokens: set[str] = set()
             while True:
-                points = await _rpc_reply(stub.ListPoints(
-                    cmd.ListPointsRequest(
-                        device_id=binding.device_id, page_size=500,
-                        page_token=token,
-                    ),
-                    timeout=self._timeout, metadata=self._metadata,
-                ))
+                points = await _rpc_reply(
+                    stub.ListPoints(
+                        cmd.ListPointsRequest(
+                            device_id=binding.device_id,
+                            page_size=500,
+                            page_token=token,
+                        ),
+                        timeout=self._timeout,
+                        metadata=self._metadata,
+                    )
+                )
                 for entry in points.points:
                     if entry.point_id == binding.point_id:
                         if point is not None:
@@ -195,11 +202,14 @@ class CommanderClient:
                 seen_tokens.add(next_token)
                 token = next_token
             if (
-                point is None or not point.writable
+                point is None
+                or not point.writable
                 or point.unit != binding.unit
                 or point.revision != binding.expected_revision
             ):
-                raise CommanderAdapterError("Commander point is not writable under expected revision")
+                raise CommanderAdapterError(
+                    "Commander point is not writable under expected revision"
+                )
 
     async def submit(
         self,
@@ -254,9 +264,7 @@ class CommanderClient:
             # Record before network transmit: cancellation or timeout cannot prove no write.
             pending = TrackedRequest(
                 request_id=request_key,
-                cycle_ids=tuple(
-                    x for x in (joint.p_cycle_id, joint.q_cycle_id) if x is not None
-                ),
+                cycle_ids=tuple(x for x in (joint.p_cycle_id, joint.q_cycle_id) if x is not None),
                 command_devices=tuple(touched),
                 accepted=False,
                 progress="UNKNOWN",
@@ -266,9 +274,9 @@ class CommanderClient:
             self._unresolved.add(request_key)
             self._tracked[request_key] = pending
         try:
-            receipt = await _rpc_reply(stub.SubmitCommands(
-                request, timeout=self._timeout, metadata=self._metadata
-            ))
+            receipt = await _rpc_reply(
+                stub.SubmitCommands(request, timeout=self._timeout, metadata=self._metadata)
+            )
         except (grpc.RpcError, TimeoutError, asyncio.CancelledError):
             # Caller queries the SAME request_id; never blindly retry SubmitCommands.
             raise
@@ -293,17 +301,21 @@ class CommanderClient:
         return tracked
 
     async def query(self, request_id: str) -> tuple[TrackedRequest, cmd.GetRequestResultResponse]:
-        """Query the existing request result and release quarantine only at settled terminal state."""
+        """Query the existing request result and release quarantine only at settled
+        terminal state."""
         stub = self._stub
         if stub is None:
             raise CommanderAdapterError("Commander is not connected")
         previous = self._tracked.get(request_id)
         if previous is None:
             raise CommanderAdapterError("unknown Commander request identity")
-        result = await _rpc_reply(stub.GetRequestResult(
-            cmd.GetRequestResultRequest(request_id=request_id),
-            timeout=self._timeout, metadata=self._metadata,
-        ))
+        result = await _rpc_reply(
+            stub.GetRequestResult(
+                cmd.GetRequestResultRequest(request_id=request_id),
+                timeout=self._timeout,
+                metadata=self._metadata,
+            )
+        )
         if result.request_id != request_id:
             raise CommanderAdapterError("Commander result identity mismatch")
         expected = {
@@ -320,9 +332,10 @@ class CommanderClient:
         )
         # Physical I/O settle is independent of command success. UNKNOWN is
         # not released merely because a transport request returned.
-        settled = result.io_settled and terminal and all(
-            item.io_settled and item.outcome != "UNKNOWN"
-            for item in result.commands
+        settled = (
+            result.io_settled
+            and terminal
+            and all(item.io_settled and item.outcome != "UNKNOWN" for item in result.commands)
         )
         current = TrackedRequest(
             request_id=request_id,

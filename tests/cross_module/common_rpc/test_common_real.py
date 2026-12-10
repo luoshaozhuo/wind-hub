@@ -56,9 +56,9 @@ def _entry(manifest: dict[str, Any], role: str) -> dict[str, Any]:
     assert isinstance(entry.get("service_id"), str) and entry["service_id"]
     token_env = entry.get("token_env")
     assert isinstance(token_env, str) and token_env.startswith("WIND_HUB_INT_")
-    assert entry.get("auth_required") is True, (
-        f"BLOCKED: {role} needs explicit real Common RPC authorization contract"
-    )
+    assert (
+        entry.get("auth_required") is True
+    ), f"BLOCKED: {role} needs explicit real Common RPC authorization contract"
     return entry
 
 
@@ -89,12 +89,11 @@ def test_int11_common_nine_methods_and_watch_first_frame(
         assert status.runtime_state != common.RUNTIME_STATE_UNSPECIFIED
         caps = stub.GetCapabilities(common.Empty(), metadata=metadata, timeout=15)
         metrics = stub.GetMetrics(common.GetMetricsRequest(), metadata=metadata, timeout=15)
-        events = stub.GetEvents(
-            common.GetEventsRequest(page_size=5), metadata=metadata, timeout=15
-        )
+        events = stub.GetEvents(common.GetEventsRequest(page_size=5), metadata=metadata, timeout=15)
         diag = stub.Diagnose(
             common.DiagnoseRequest(
-                target_id=entry["service_id"], timeout_ms=5000,
+                target_id=entry["service_id"],
+                timeout_ms=5000,
                 correlation_id=str(uuid4()),
             ),
             metadata=metadata,
@@ -131,9 +130,7 @@ def test_int11_common_nine_methods_and_watch_first_frame(
             timeout=20,
         )
         assert reload_result.result in (common.RELOAD_UNCHANGED, common.RELOAD_APPLIED)
-        observed_status = stub.GetServiceStatus(
-            common.Empty(), metadata=metadata, timeout=15
-        )
+        observed_status = stub.GetServiceStatus(common.Empty(), metadata=metadata, timeout=15)
         assert observed_status.config_hash == int_manifest["config_hash"]
     _save(
         int_evidence_dir,
@@ -155,16 +152,12 @@ def test_int11_common_nine_methods_and_watch_first_frame(
 
 
 @pytest.mark.parametrize("role", _ROLES)
-def test_int11_common_rejects_unauthorized_config(
-    int_manifest: dict[str, Any], role: str
-) -> None:
+def test_int11_common_rejects_unauthorized_config(int_manifest: dict[str, Any], role: str) -> None:
     entry = _entry(int_manifest, role)
     with grpc.insecure_channel(entry["endpoint"]) as channel:
         stub = common_rpc.CommonServiceStub(channel)
         with pytest.raises(grpc.RpcError) as denied:
-            stub.ReloadConfig(
-                common.ReloadConfigRequest(request_id=str(uuid4())), timeout=15
-            )
+            stub.ReloadConfig(common.ReloadConfigRequest(request_id=str(uuid4())), timeout=15)
     assert denied.value.code() in (
         grpc.StatusCode.UNAUTHENTICATED,
         grpc.StatusCode.PERMISSION_DENIED,
@@ -172,9 +165,7 @@ def test_int11_common_rejects_unauthorized_config(
 
 
 @pytest.mark.parametrize("role", _ROLES)
-def test_int11_common_rejects_invalid_watch_topic(
-    int_manifest: dict[str, Any], role: str
-) -> None:
+def test_int11_common_rejects_invalid_watch_topic(int_manifest: dict[str, Any], role: str) -> None:
     entry = _entry(int_manifest, role)
     with grpc.insecure_channel(entry["endpoint"]) as channel:
         stream = common_rpc.CommonServiceStub(channel).Watch(

@@ -4,18 +4,15 @@ from __future__ import annotations
 
 import asyncio
 import math
-import uuid
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from typing import Any, cast
 
 import grpc
-from google.protobuf.any_pb2 import Any as ProtoAny
 
 from contracts import common_pb2 as common
-from contracts import common_pb2_grpc
+from contracts import common_pb2_grpc, energy_manager_pb2_grpc
 from contracts import energy_manager_pb2 as em
-from contracts import energy_manager_pb2_grpc
 from core.infrastructure.common_config import active_config, reload_config, watch_status
 from core.infrastructure.common_runtime import ProcessIdentity, timestamp
 from energy_manager.application.dto.control_input import Mode
@@ -46,7 +43,7 @@ async def _reject(context: grpc.aio.ServicerContext[Any, Any], exc: Exception) -
         code = grpc.StatusCode.NOT_FOUND
     elif isinstance(exc, PermissionError):
         code = grpc.StatusCode.PERMISSION_DENIED
-    elif isinstance(exc, (ValueError, TypeError)):
+    elif isinstance(exc, ValueError | TypeError):
         code = grpc.StatusCode.INVALID_ARGUMENT
     elif isinstance(exc, RuntimeError):
         code = grpc.StatusCode.FAILED_PRECONDITION
@@ -65,10 +62,13 @@ class EnergyRpc(energy_manager_pb2_grpc.EnergyManagerServiceServicer):
     def __init__(self, runtime: EnergyService):
         self._runtime = runtime
         self._request_lock = asyncio.Lock()
-        self._completed: dict[str, tuple[str, bytes, em.SetControlEnabledResponse | em.SetControlTargetResponse]] = {}
+        self._completed: dict[
+            str, tuple[str, bytes, em.SetControlEnabledResponse | em.SetControlTargetResponse]
+        ] = {}
 
     async def SetControlEnabled(  # noqa: N802
-        self, request: em.SetControlEnabledRequest,
+        self,
+        request: em.SetControlEnabledRequest,
         context: grpc.aio.ServicerContext[Any, Any],
     ) -> em.SetControlEnabledResponse:
         if not request.request_id or len(request.request_id.encode()) > 256:
@@ -78,7 +78,9 @@ class EnergyRpc(energy_manager_pb2_grpc.EnergyManagerServiceServicer):
             previous = self._completed.get(request.request_id)
             if previous is not None:
                 if previous[0] != "enabled" or previous[1] != fingerprint:
-                    await context.abort(grpc.StatusCode.ALREADY_EXISTS, "request_id reused with different content")
+                    await context.abort(
+                        grpc.StatusCode.ALREADY_EXISTS, "request_id reused with different content"
+                    )
                 assert isinstance(previous[2], em.SetControlEnabledResponse)
                 return previous[2]
             if len(self._completed) >= 8192:
@@ -86,14 +88,18 @@ class EnergyRpc(energy_manager_pb2_grpc.EnergyManagerServiceServicer):
             return await self._apply_enabled(request, context, fingerprint)
 
     async def _apply_enabled(
-        self, request: em.SetControlEnabledRequest,
+        self,
+        request: em.SetControlEnabledRequest,
         context: grpc.aio.ServicerContext[Any, Any],
         fingerprint: bytes,
     ) -> em.SetControlEnabledResponse:
         try:
             if request.scope == em.CONTROL_SCOPE_SERVICE:
-                if request.control_mode or request.device_id or request.channel not in (
-                    em.CONTROL_CHANNEL_UNSPECIFIED, em.CONTROL_CHANNEL_BOTH
+                if (
+                    request.control_mode
+                    or request.device_id
+                    or request.channel
+                    not in (em.CONTROL_CHANNEL_UNSPECIFIED, em.CONTROL_CHANNEL_BOTH)
                 ):
                     raise ValueError("service scope has unexpected device or mode")
                 effective = self._runtime.set_service_enabled(request.enabled)
@@ -142,7 +148,8 @@ class EnergyRpc(energy_manager_pb2_grpc.EnergyManagerServiceServicer):
         return response
 
     async def SetControlTarget(  # noqa: N802
-        self, request: em.SetControlTargetRequest,
+        self,
+        request: em.SetControlTargetRequest,
         context: grpc.aio.ServicerContext[Any, Any],
     ) -> em.SetControlTargetResponse:
         if not request.request_id or len(request.request_id.encode()) > 256:
@@ -167,7 +174,9 @@ class EnergyRpc(energy_manager_pb2_grpc.EnergyManagerServiceServicer):
             previous = self._completed.get(request.request_id)
             if previous is not None:
                 if previous[0] != "target" or previous[1] != fingerprint:
-                    await context.abort(grpc.StatusCode.ALREADY_EXISTS, "request_id reused with different content")
+                    await context.abort(
+                        grpc.StatusCode.ALREADY_EXISTS, "request_id reused with different content"
+                    )
                 assert isinstance(previous[2], em.SetControlTargetResponse)
                 return previous[2]
             if len(self._completed) >= 8192:
@@ -178,14 +187,22 @@ class EnergyRpc(energy_manager_pb2_grpc.EnergyManagerServiceServicer):
         self,
         request: em.SetControlTargetRequest,
         context: grpc.aio.ServicerContext[Any, Any],
-        mode: Mode, kind: str, value: float, now: float, fingerprint: bytes,
+        mode: Mode,
+        kind: str,
+        value: float,
+        now: float,
+        fingerprint: bytes,
     ) -> em.SetControlTargetResponse:
         try:
             self._runtime.accept_control_target(
-                mode=mode, target_kind=kind, value=value, now_utc=now,
+                mode=mode,
+                target_kind=kind,
+                value=value,
+                now_utc=now,
                 source_timestamp=request.target_timestamp.ToDatetime(tzinfo=UTC).timestamp(),
                 expires_at=request.expires_at.ToDatetime(tzinfo=UTC).timestamp(),
-                event_id=request.event_id, action_active=request.action_active,
+                event_id=request.event_id,
+                action_active=request.action_active,
             )
         except (ValueError, RuntimeError, KeyError) as exc:
             await _reject(context, exc)
@@ -210,12 +227,16 @@ class EnergyCommonRpc(common_pb2_grpc.CommonServiceServicer):
         self._status_slots = asyncio.Semaphore(8)
 
     async def GetServiceInfo(  # noqa: N802
-        self, request: common.Empty, context: grpc.aio.ServicerContext[Any, Any],
+        self,
+        request: common.Empty,
+        context: grpc.aio.ServicerContext[Any, Any],
     ) -> common.GetServiceInfoResponse:
         return self._identity.as_response()
 
     async def GetServiceStatus(  # noqa: N802
-        self, request: common.Empty, context: grpc.aio.ServicerContext[Any, Any],
+        self,
+        request: common.Empty,
+        context: grpc.aio.ServicerContext[Any, Any],
     ) -> common.GetServiceStatusResponse:
         service = self._service
         outcome = service.manager.last_outcome
@@ -234,7 +255,8 @@ class EnergyCommonRpc(common_pb2_grpc.CommonServiceServicer):
                 "FAILED": common.RELOAD_FAILED,
                 "RESTART_REQUIRED": common.RELOAD_RESTART_REQUIRED,
             }.get(outcome.result, common.RELOAD_RESULT_UNSPECIFIED)
-            if outcome is not None else common.RELOAD_RESULT_UNSPECIFIED,
+            if outcome is not None
+            else common.RELOAD_RESULT_UNSPECIFIED,
             last_reload_message=outcome.message if outcome is not None else "",
         )
         for name, healthy in service.health:
@@ -247,13 +269,23 @@ class EnergyCommonRpc(common_pb2_grpc.CommonServiceServicer):
         return reply
 
     async def GetCapabilities(  # noqa: N802
-        self, request: common.Empty, context: grpc.aio.ServicerContext[Any, Any],
+        self,
+        request: common.Empty,
+        context: grpc.aio.ServicerContext[Any, Any],
     ) -> common.GetCapabilitiesResponse:
         return common.GetCapabilitiesResponse(
             rpc_names=[
-                "GetServiceInfo", "GetServiceStatus", "GetCapabilities", "GetMetrics",
-                "GetEvents", "Diagnose", "GetConfig", "ReloadConfig", "Watch",
-                "SetControlEnabled", "SetControlTarget",
+                "GetServiceInfo",
+                "GetServiceStatus",
+                "GetCapabilities",
+                "GetMetrics",
+                "GetEvents",
+                "Diagnose",
+                "GetConfig",
+                "ReloadConfig",
+                "Watch",
+                "SetControlEnabled",
+                "SetControlTarget",
             ],
             features=[
                 "watch:service.status",
@@ -264,20 +296,29 @@ class EnergyCommonRpc(common_pb2_grpc.CommonServiceServicer):
         )
 
     async def GetMetrics(  # noqa: N802
-        self, request: common.GetMetricsRequest, context: grpc.aio.ServicerContext[Any, Any],
+        self,
+        request: common.GetMetricsRequest,
+        context: grpc.aio.ServicerContext[Any, Any],
     ) -> common.GetMetricsResponse:
         if request.scope not in ("", "service") or request.window_ms:
-            await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "unsupported metrics scope/window")
+            await context.abort(
+                grpc.StatusCode.INVALID_ARGUMENT, "unsupported metrics scope/window"
+            )
         reply = common.GetMetricsResponse()
         for name, value in self._service.metrics().items():
             reply.metrics.add(
-                name=name, value=value, unit="count",
-                window_ms=0, sampled_at=_processed(),
+                name=name,
+                value=value,
+                unit="count",
+                window_ms=0,
+                sampled_at=_processed(),
             )
         return reply
 
     async def GetEvents(  # noqa: N802
-        self, request: common.GetEventsRequest, context: grpc.aio.ServicerContext[Any, Any],
+        self,
+        request: common.GetEventsRequest,
+        context: grpc.aio.ServicerContext[Any, Any],
     ) -> common.GetEventsResponse:
         if request.page_size > 500 or (request.page_token and not request.page_token.isdecimal()):
             await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "invalid event page")
@@ -286,7 +327,8 @@ class EnergyCommonRpc(common_pb2_grpc.CommonServiceServicer):
         if start is not None and end is not None and start > end:
             await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "invalid event window")
         events = [
-            item for item in self._service.events()
+            item
+            for item in self._service.events()
             if (start is None or item.observed_at >= start)
             and (end is None or item.observed_at <= end)
             and (not request.filter or request.filter in item.code or request.filter in item.detail)
@@ -301,14 +343,19 @@ class EnergyCommonRpc(common_pb2_grpc.CommonServiceServicer):
         for index in range(offset, last):
             event = events[index]
             reply.events.add(
-                event_id=event.event_id, timestamp=timestamp(event.observed_at),
-                source="energy_manager", severity="INFO",
-                error_code=event.code, message=event.detail,
+                event_id=event.event_id,
+                timestamp=timestamp(event.observed_at),
+                source="energy_manager",
+                severity="INFO",
+                error_code=event.code,
+                message=event.detail,
             )
         return reply
 
     async def Diagnose(  # noqa: N802
-        self, request: common.DiagnoseRequest, context: grpc.aio.ServicerContext[Any, Any],
+        self,
+        request: common.DiagnoseRequest,
+        context: grpc.aio.ServicerContext[Any, Any],
     ) -> common.DiagnoseResponse:
         if request.timeout_ms > 60_000:
             await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "diagnostic timeout invalid")
@@ -322,27 +369,36 @@ class EnergyCommonRpc(common_pb2_grpc.CommonServiceServicer):
             if request.stages and name not in request.stages:
                 continue
             reply.stages.add(
-                stage=name, status="PASS" if ok else "FAIL",
-                source="energy_manager", observed_at=_processed(),
+                stage=name,
+                status="PASS" if ok else "FAIL",
+                source="energy_manager",
+                observed_at=_processed(),
             )
         return reply
 
     async def GetConfig(  # noqa: N802
-        self, request: common.Empty, context: grpc.aio.ServicerContext[Any, Any],
+        self,
+        request: common.Empty,
+        context: grpc.aio.ServicerContext[Any, Any],
     ) -> common.GetConfigResponse:
         return active_config(self._service.manager)
 
     async def ReloadConfig(  # noqa: N802
-        self, request: common.ReloadConfigRequest, context: grpc.aio.ServicerContext[Any, Any],
+        self,
+        request: common.ReloadConfigRequest,
+        context: grpc.aio.ServicerContext[Any, Any],
     ) -> common.ReloadConfigResponse:
         return await reload_config(self._service.manager, request, context)
 
     async def Watch(  # noqa: N802
-        self, request: common.WatchRequest, context: grpc.aio.ServicerContext[Any, Any],
+        self,
+        request: common.WatchRequest,
+        context: grpc.aio.ServicerContext[Any, Any],
     ) -> AsyncIterator[common.WatchFrame]:
         if request.topic == "service.status":
             async for frame in watch_status(
-                request, context,
+                request,
+                context,
                 runtime_instance_id=self._identity.runtime_instance_id,
                 read_status=self.GetServiceStatus,
                 slots=self._status_slots,
@@ -355,7 +411,8 @@ class EnergyCommonRpc(common_pb2_grpc.CommonServiceServicer):
         epoch = self._service.watch.authorization_epoch
         allowed = frozenset(item.device_id for item in prepared.dto.device_bindings)
         async for frame in self._service.watch.subscribe(
-            request, context,
+            request,
+            context,
             allowed_farm=prepared.dto.farm_id,
             allowed_devices=allowed,
             authorization_epoch=epoch,

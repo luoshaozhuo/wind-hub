@@ -67,9 +67,7 @@ def verify_runtime_configuration(
                 )
             if role == configuration_pb.SERVICE_GATEWAY:
                 network_name = gateway_networks[service_name]
-                network = services_config[service_name].get("networks", {}).get(
-                    network_name, {}
-                )
+                network = services_config[service_name].get("networks", {}).get(network_name, {})
                 industrial_ip = network.get("ipv4_address")
                 opposite_network = next(
                     value for name, value in gateway_networks.items() if name != service_name

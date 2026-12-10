@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Mapping
+from typing import TYPE_CHECKING
 
 from energy_manager.domain.exceptions import DeviceStateError
 from energy_manager.domain.value_objects.device import (
@@ -70,10 +71,7 @@ class DeviceDefinition:
             for value in (self.r_p_rated, self.r_q_rated)
         ):
             raise DeviceStateError("invalid device ramp-rate limit")
-        if not all(
-            math.isfinite(value) and value >= 0
-            for value in (self.t_p_filt, self.t_q_filt)
-        ):
+        if not all(math.isfinite(value) and value >= 0 for value in (self.t_p_filt, self.t_q_filt)):
             raise DeviceStateError("invalid filter time constant")
 
 
@@ -99,7 +97,7 @@ class DeviceState:
 
     def numeric(self, role: str, now: float) -> float | None:
         sample = self.signal(role, now)
-        if sample is None or isinstance(sample.value, (bool, str)):
+        if sample is None or isinstance(sample.value, bool | str):
             return None
         return float(sample.value)
 
@@ -113,8 +111,12 @@ class DeviceState:
         if (self.p_bounds if channel == "p" else self.q_bounds) is None:
             return False
         required = (
-            "is_fault", "is_maintenance", "is_grid_connected", "local_state_rep",
-            "is_test", "p_enabled" if channel == "p" else "q_enabled",
+            "is_fault",
+            "is_maintenance",
+            "is_grid_connected",
+            "local_state_rep",
+            "is_test",
+            "p_enabled" if channel == "p" else "q_enabled",
             "p_external" if channel == "p" else "q_external",
         )
         for name in required:
@@ -131,8 +133,7 @@ class DeviceState:
         ):
             return False
         return (
-            self.definition.dispatch_p if channel == "p"
-            else self.definition.dispatch_q
+            self.definition.dispatch_p if channel == "p" else self.definition.dispatch_q
         ) is not DispatchPolicy.READ_ONLY
 
     def safe_pair(self, p: float, q: float, now: float) -> bool:
@@ -149,12 +150,8 @@ class DeviceState:
             return False
         old_p = self.pending_p or Interval(actual_p, actual_p)
         old_q = self.pending_q or Interval(actual_q, actual_q)
-        p_interval = Interval(
-            min(p, actual_p, old_p.lower), max(p, actual_p, old_p.upper)
-        )
-        q_interval = Interval(
-            min(q, actual_q, old_q.lower), max(q, actual_q, old_q.upper)
-        )
+        p_interval = Interval(min(p, actual_p, old_p.lower), max(p, actual_p, old_p.upper))
+        q_interval = Interval(min(q, actual_q, old_q.lower), max(q, actual_q, old_q.upper))
         # 对圆模型验证组合矩形的四角；矩形模型直接使用厂家保证区间。
         return all(
             self.definition.capability.contains(a, b)

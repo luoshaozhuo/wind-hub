@@ -24,15 +24,15 @@ from contracts import common_pb2 as common
 from contracts import common_pb2_grpc as common_rpc
 from contracts import configuration_pb2 as config
 from core.application.runtime_config_model import ConfigSource
-from core.infrastructure.rpc_auth import (
-    ScopedBearerInterceptor,
-    load_role_tokens,
-    method_scopes,
-)
 from core.application.runtime_reload import (
     EffectiveConfiguration,
     RestartRequiredError,
     RuntimeReloadManager,
+)
+from core.infrastructure.rpc_auth import (
+    ScopedBearerInterceptor,
+    load_role_tokens,
+    method_scopes,
 )
 from data_generator.infrastructure.adapters.inbound.grpc_auth import GeneratorAuthorization
 from data_generator.infrastructure.adapters.inbound.service import GeneratorCommonService
@@ -642,9 +642,7 @@ async def test_concurrent_reload_while_watching(monkeypatch: pytest.MonkeyPatch)
         await _close(harness)
 
 
-@pytest.mark.parametrize(
-    "module", ["commander", "gateway", "storage", "data_generator", "sink"]
-)
+@pytest.mark.parametrize("module", ["commander", "gateway", "storage", "data_generator", "sink"])
 async def test_missing_or_wrong_credentials_are_rejected(
     module: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -22,8 +22,12 @@ class CommanderPort(Protocol[ResultT_co]):
     async def verify(self, bindings: tuple[CommandBinding, ...]) -> None: ...
 
     async def submit(
-        self, joint: JointCandidate, bindings: tuple[CommandBinding, ...],
-        *, now_utc: float, request_id: str | None = None
+        self,
+        joint: JointCandidate,
+        bindings: tuple[CommandBinding, ...],
+        *,
+        now_utc: float,
+        request_id: str | None = None,
     ) -> TrackedRequest: ...
 
     async def poll_unresolved(

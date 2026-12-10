@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import math
 import uuid
+from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Mapping
 
 from energy_manager.application.dto.control_input import ControlInput, Mode, Source
 from energy_manager.application.services.mode_signals import ModeSignalBank
@@ -28,8 +28,11 @@ class InternalModeOptions:
         if (
             not all(
                 math.isfinite(value) and value > 0
-                for value in (self.input_validity_s, self.target_max_age_s,
-                              self.activation_threshold)
+                for value in (
+                    self.input_validity_s,
+                    self.target_max_age_s,
+                    self.activation_threshold,
+                )
             )
             or not math.isfinite(self.release_threshold)
             or not 0 <= self.release_threshold < self.activation_threshold
@@ -91,7 +94,8 @@ class InternalTargetUseCase:
                 if mode is Mode.PVR:
                     q_sample = measurements.get("q_meas")
                     if (
-                        q_sample is None or not q_sample.valid_at(now)
+                        q_sample is None
+                        or not q_sample.valid_at(now)
                         or type(q_sample.value) not in (int, float)
                     ):
                         continue
@@ -127,4 +131,3 @@ class InternalTargetUseCase:
                 self._internal_events.pop(mode, None)
                 if mode is Mode.PVR:
                     self._internal_q_baseline = None
-

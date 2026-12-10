@@ -11,30 +11,29 @@ import time
 from collections.abc import Mapping
 from datetime import UTC, datetime
 
-import grpc
 from google.protobuf.message import Message
 
 from contracts import commander_pb2 as cmd
-
 from contracts import energy_manager_pb2 as em
-from energy_manager.application.services.control_engine import ControlEngine, EngineSettings
-from energy_manager.application.use_cases.control_cycle import ControlCycleUseCase, ChannelCycle
-from energy_manager.application.use_cases.control_targets import ControlTargetsUseCase
-from energy_manager.application.use_cases.command_dispatch import DispatchReceipt
-from energy_manager.application.dto.control_input import (
-    ControlInput,
-    Mode,
-    Source,
-)
-from energy_manager.application.use_cases.control_input import ControlInputManager
-from energy_manager.application.services.mode_signals import ModeSignalBank
 from energy_manager.application.dto.commander import CommandBinding, TrackedRequest
+from energy_manager.application.dto.control_input import (
+    Mode,
+)
 from energy_manager.application.ports.commander import CommanderPort
 from energy_manager.application.ports.control_stream import ControlStreamPort
+from energy_manager.application.services.control_engine import ControlEngine, EngineSettings
+from energy_manager.application.services.mode_signals import ModeSignalBank
+from energy_manager.application.use_cases.command_dispatch import DispatchReceipt
+from energy_manager.application.use_cases.control_cycle import ChannelCycle, ControlCycleUseCase
+from energy_manager.application.use_cases.control_input import ControlInputManager
+from energy_manager.application.use_cases.control_targets import ControlTargetsUseCase
 from energy_manager.application.use_cases.internal_targets import InternalModeOptions
-from energy_manager.infrastructure.config.runtime_config import PreparedRuntime
-from energy_manager.infrastructure.adapters.inbound.observations import device_state_record, fill_sample
 from energy_manager.domain.value_objects.device import Sample
+from energy_manager.infrastructure.adapters.inbound.observations import (
+    device_state_record,
+    fill_sample,
+)
+from energy_manager.infrastructure.config.runtime_config import PreparedRuntime
 
 
 class RunnerError(ValueError):
@@ -55,9 +54,14 @@ class EnergyCycleRunner:
     """Cycle orchestrator and dispatcher; one process owns exactly one runner."""
 
     def __init__(
-        self, *, engine: ControlEngine, inputs: ControlInputManager,
-        mode_signals: ModeSignalBank, watch: ControlStreamPort[Message],
-        commander: CommanderPort[cmd.GetRequestResultResponse], commands: tuple[CommandBinding, ...],
+        self,
+        *,
+        engine: ControlEngine,
+        inputs: ControlInputManager,
+        mode_signals: ModeSignalBank,
+        watch: ControlStreamPort[Message],
+        commander: CommanderPort[cmd.GetRequestResultResponse],
+        commands: tuple[CommandBinding, ...],
         farm_id: str,
         farm_units: Mapping[str, str] | None = None,
         internal_modes: tuple[InternalModeOptions, ...] = (),
@@ -67,8 +71,12 @@ class EnergyCycleRunner:
         if not farm_id:
             raise RunnerError("farm ID is required")
         self._cycle = ControlCycleUseCase(
-            engine=engine, inputs=inputs, mode_signals=mode_signals,
-            commander=commander, commands=commands, internal_modes=internal_modes,
+            engine=engine,
+            inputs=inputs,
+            mode_signals=mode_signals,
+            commander=commander,
+            commands=commands,
+            internal_modes=internal_modes,
             targets=targets,
         )
         self._watch = watch
@@ -97,7 +105,8 @@ class EnergyCycleRunner:
                 special_commands=prepared.device_config.special_commands,
             )
             self._cycle.apply_runtime(
-                settings=settings, monotonic_anchor=time.monotonic(),
+                settings=settings,
+                monotonic_anchor=time.monotonic(),
                 calculator=prepared.new_calculator(),
                 mode_signals=prepared.new_signals(),
                 internal_modes=prepared.internal_modes(),
@@ -105,9 +114,7 @@ class EnergyCycleRunner:
                 authorizations=prepared.authorizations,
                 service_allowed=prepared.dto.enabled,
                 routes=prepared.target_routes(),
-                device_ids=frozenset(
-                    item.device_id for item in prepared.device_config.definitions
-                ),
+                device_ids=frozenset(item.device_id for item in prepared.device_config.definitions),
             )
             self._commands = prepared.device_config.commands
             self._farm_units = prepared.farm_units()
@@ -142,9 +149,7 @@ class EnergyCycleRunner:
         while not self._stop.is_set():
             async with self._iteration_lock:
                 now_utc = time.time()
-                result = await self._cycle.execute(
-                    now_utc=now_utc, now_monotonic=time.monotonic()
-                )
+                result = await self._cycle.execute(now_utc=now_utc, now_monotonic=time.monotonic())
                 for scope, exc in result.errors:
                     self._record_error(scope, exc)
                 if result.publish_farm:
@@ -199,7 +204,8 @@ class EnergyCycleRunner:
             }
             for role, sample in out.filtered_inputs.items():
                 input_unit = (
-                    "Hz/s" if role == "df_dt_filt"
+                    "Hz/s"
+                    if role == "df_dt_filt"
                     else self._farm_units.get(source_roles.get(role, role), "")
                 )
                 item = packet.calculation.inputs.add(name=role)
@@ -209,18 +215,23 @@ class EnergyCycleRunner:
                 if raw_sample is not None and raw_sample.valid_at(now_utc):
                     item = packet.calculation.inputs.add(name=role)
                     fill_sample(
-                        item.sample, raw_sample,
+                        item.sample,
+                        raw_sample,
                         unit=self._farm_units.get(role, ""),
                         now=now_utc,
                     )
             target_unit = {
-                "voltage": "V", "power_factor": "1", "rocof": "Hz/s",
+                "voltage": "V",
+                "power_factor": "1",
+                "rocof": "Hz/s",
             }.get(selected.input.target_kind, "kW" if channel == "p" else "kvar")
             source_input = packet.calculation.inputs.add(name="selected_target")
             fill_sample(
                 source_input.sample,
                 Sample(
-                    selected.input.value, selected.input.timestamp, "GOOD",
+                    selected.input.value,
+                    selected.input.timestamp,
+                    "GOOD",
                     selected.input.expires_at - selected.input.timestamp,
                 ),
                 unit=target_unit,
@@ -231,7 +242,8 @@ class EnergyCycleRunner:
             else:
                 packet.calculation.q_ctrl_kvar = calculation.target
             await self._watch.publish(
-                "energy_manager.device_control", packet,
+                "energy_manager.device_control",
+                packet,
                 calculation.config_hash,
             )
         if candidate is not None:
@@ -252,7 +264,9 @@ class EnergyCycleRunner:
             for state in out.states:
                 observation.allocation.device_states.add().CopyFrom(
                     device_state_record(
-                        state, now=now_utc, units=self._device_units,
+                        state,
+                        now=now_utc,
+                        units=self._device_units,
                     )
                 )
             for device in candidate.plan.devices:
@@ -265,10 +279,10 @@ class EnergyCycleRunner:
                     else:
                         allocation_item.q_set_kvar = device.setpoint
             await self._watch.publish(
-                "energy_manager.device_control", observation,
+                "energy_manager.device_control",
+                observation,
                 candidate.config_hash,
             )
-
 
     def metrics(self) -> dict[str, float]:
         return {
@@ -279,7 +293,7 @@ class EnergyCycleRunner:
     def _record_error(self, scope: str, exc: Exception) -> None:
         self._errors.append(f"{scope}: {type(exc).__name__}: {exc}")
         if len(self._errors) > 256:
-            del self._errors[:len(self._errors) - 256]
+            del self._errors[: len(self._errors) - 256]
 
     async def _publish_farm(self, now_utc: float, measurements: Mapping[str, Sample]) -> None:
         """Publish only actual configured farm samples, preserving source quality."""
@@ -321,21 +335,21 @@ class EnergyCycleRunner:
                 value.string_value = sample.value
         await self._watch.publish(
             "energy_manager.farm_statistics",
-            packet, packet.config_hash,
+            packet,
+            packet.config_hash,
         )
 
     async def _publish_dispatch(self, submitted: DispatchReceipt) -> None:
         receipt = submitted.request
         update = em.CommandExecutionUpdate(
             request_id=receipt.request_id,
-            progress=em.COMMAND_PROGRESS_ACCEPTED if receipt.accepted
+            progress=em.COMMAND_PROGRESS_ACCEPTED
+            if receipt.accepted
             else em.COMMAND_PROGRESS_FAILED,
             dispatch_config_hash=submitted.config_hash,
         )
         update.observed_at.FromDatetime(datetime.now(UTC))
-        await self._watch.publish(
-            "energy_manager.control_execution", update, submitted.config_hash
-        )
+        await self._watch.publish("energy_manager.control_execution", update, submitted.config_hash)
 
     async def _publish_query(
         self, tracked: TrackedRequest, result: cmd.GetRequestResultResponse
@@ -344,9 +358,10 @@ class EnergyCycleRunner:
             request_id=tracked.request_id,
             progress=(
                 em.COMMAND_PROGRESS_APPLIED
-                if tracked.io_settled and result.commands and all(
-                    item.state == "SUCCEEDED"
-                    and item.outcome == "CONFIRMED_SUCCESS"
+                if tracked.io_settled
+                and result.commands
+                and all(
+                    item.state == "SUCCEEDED" and item.outcome == "CONFIRMED_SUCCESS"
                     for item in result.commands
                 )
                 else em.COMMAND_PROGRESS_FAILED
@@ -356,14 +371,12 @@ class EnergyCycleRunner:
         )
         for item in result.commands:
             matching = [
-                binding for binding in self._commands
-                if binding.device_id == item.device_id
-                and binding.point_id == item.point_id
+                binding
+                for binding in self._commands
+                if binding.device_id == item.device_id and binding.point_id == item.point_id
             ]
             if len(matching) != 1:
-                raise RunnerError(
-                    "Commander result point cannot be mapped to a unique P/Q channel"
-                )
+                raise RunnerError("Commander result point cannot be mapped to a unique P/Q channel")
             child = update.items.add(
                 command_id=item.command_id,
                 device_id=item.device_id,
@@ -374,15 +387,15 @@ class EnergyCycleRunner:
                 message=item.message,
                 progress=(
                     em.COMMAND_PROGRESS_APPLIED
-                    if item.io_settled and item.state == "SUCCEEDED"
+                    if item.io_settled
+                    and item.state == "SUCCEEDED"
                     and item.outcome == "CONFIRMED_SUCCESS"
                     else em.COMMAND_PROGRESS_FAILED
-                    if item.io_settled and item.state == "FAILED"
+                    if item.io_settled
+                    and item.state == "FAILED"
                     and item.outcome == "CONFIRMED_FAILURE"
                     else em.COMMAND_PROGRESS_FAILED
-                    if item.io_settled and item.outcome in {
-                        "CONFIRMED_FAILURE", "NOT_SENT"
-                    }
+                    if item.io_settled and item.outcome in {"CONFIRMED_FAILURE", "NOT_SENT"}
                     else em.COMMAND_PROGRESS_PENDING
                     if item.state in {"ACCEPTED", "CONNECTING", "EXECUTING"}
                     else em.COMMAND_PROGRESS_UNKNOWN
@@ -392,7 +405,7 @@ class EnergyCycleRunner:
                 child.observed_at.CopyFrom(item.updated_at)
         update.observed_at.FromDatetime(datetime.now(UTC))
         await self._watch.publish(
-            "energy_manager.control_execution", update,
+            "energy_manager.control_execution",
+            update,
             self._cycle.config_hash(),
         )
-

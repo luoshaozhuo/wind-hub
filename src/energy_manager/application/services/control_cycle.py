@@ -8,17 +8,18 @@ from __future__ import annotations
 
 import math
 import uuid
+from collections.abc import Mapping
 from dataclasses import dataclass
 from threading import RLock
-from typing import Mapping
 
 from energy_manager.application.dto.control_input import (
     ControlInput,
     Mode,
     SelectedInput,
 )
-from energy_manager.application.use_cases.control_input import ControlInputManager
 from energy_manager.application.services.fixed_slots import SlotClaim
+from energy_manager.application.use_cases.control_input import ControlInputManager
+from energy_manager.domain.entities.device import DeviceState
 from energy_manager.domain.services.allocation_planner import (
     AllocationPlanner,
     AllocationSettings,
@@ -41,7 +42,6 @@ from energy_manager.domain.services.control_target import (
     pfr_target,
     pvr_target,
 )
-from energy_manager.domain.entities.device import DeviceState
 from energy_manager.domain.services.pfr_target_constraints import (
     PfrBias,
     PfrRateLimiter,
@@ -133,14 +133,14 @@ class ControlCalculator:
         if len(options) != len(self._options):
             raise CycleError("duplicate control law configuration")
         self._controllers = {
-            mode: StatefulController(item.law, item.params)
-            for mode, item in self._options.items()
+            mode: StatefulController(item.law, item.params) for mode, item in self._options.items()
         }
         self._events = EventBaselines()
         pfr = self._options.get(Mode.PFR)
         self._pfr_limiter = (
             PfrRateLimiter(pfr.pfr_rate_limits)
-            if pfr is not None and pfr.pfr_rate_limits is not None else None
+            if pfr is not None and pfr.pfr_rate_limits is not None
+            else None
         )
         self._pfr_event_id: str | None = None
         self._last_selected: dict[str, Mode] = {}
@@ -162,7 +162,8 @@ class ControlCalculator:
         pfr = self._options.get(Mode.PFR)
         self._pfr_limiter = (
             PfrRateLimiter(pfr.pfr_rate_limits)
-            if pfr is not None and pfr.pfr_rate_limits is not None else None
+            if pfr is not None and pfr.pfr_rate_limits is not None
+            else None
         )
         self._pfr_event_id = None
         self._last_selected.clear()
@@ -206,7 +207,8 @@ class ControlCalculator:
                     raise CycleError("invalid PFR target kind")
                 p_agc = agc.value if agc is not None else 0.0
                 event = self._events.enter(
-                    "pfr", request.event_id,
+                    "pfr",
+                    request.event_id,
                     p_0=measured["p_filt"],
                     p_agc_0=p_agc,
                 )
@@ -223,7 +225,8 @@ class ControlCalculator:
                     p_pfr=biased if request.target_kind == "absolute" else None,
                     delta_p_pfr=value if request.target_kind == "increment" else None,
                     target_kind=(
-                        TargetKind.ABSOLUTE if request.target_kind == "absolute"
+                        TargetKind.ABSOLUTE
+                        if request.target_kind == "absolute"
                         else TargetKind.INCREMENT
                     ),
                     pfr_target_mode=config.pfr_target_mode,
@@ -241,16 +244,13 @@ class ControlCalculator:
                         target=reference, source_timestamp=sampled_at_s
                     )
             elif mode is Mode.INR:
-                event = self._events.enter(
-                    "inr", request.event_id, p_0=measured["p_filt"]
-                )
+                event = self._events.enter("inr", request.event_id, p_0=measured["p_filt"])
                 if request.target_kind == "absolute":
-                    reference = inr_target(
-                        event=event, kind=TargetKind.ABSOLUTE, p_inr=value
-                    )
+                    reference = inr_target(event=event, kind=TargetKind.ABSOLUTE, p_inr=value)
                 elif request.target_kind == "increment":
                     reference = inr_target(
-                        event=event, kind=TargetKind.INCREMENT,
+                        event=event,
+                        kind=TargetKind.INCREMENT,
                         delta_p_inr=value,
                         baseline_mode=config.inr_baseline_mode,
                         p_meas=measured.get("p_meas"),
@@ -259,9 +259,7 @@ class ControlCalculator:
                     rate = measured.get("df_dt_filt")
                     if rate is None:
                         raise CycleError("missing filtered frequency derivative")
-                    reference = inr_target(
-                        event=event, kind=None, df_dt_filt=rate, k_j=config.k_j
-                    )
+                    reference = inr_target(event=event, kind=None, df_dt_filt=rate, k_j=config.k_j)
                 else:
                     raise CycleError("invalid inertia target kind")
             elif mode is Mode.AVC:
@@ -271,7 +269,9 @@ class ControlCalculator:
                     reference = avc_target(
                         avc_mode="voltage",
                         q_0=measured["q_0"],
-                        u_ref=value, u_filt=measured["u_filt"], k_u=config.k_u,
+                        u_ref=value,
+                        u_filt=measured["u_filt"],
+                        k_u=config.k_u,
                     )
                 elif request.target_kind == "power_factor":
                     reference = avc_target(
@@ -288,7 +288,9 @@ class ControlCalculator:
                 elif request.target_kind == "voltage":
                     reference = pvr_target(
                         q_0=measured["q_0"],
-                        u_ref=value, u_filt=measured["u_filt"], k_qu=config.k_qu,
+                        u_ref=value,
+                        u_filt=measured["u_filt"],
+                        k_qu=config.k_qu,
                     )
                 else:
                     raise CycleError("invalid PVR target kind")
@@ -297,14 +299,16 @@ class ControlCalculator:
             if not math.isfinite(config.epsilon) or config.epsilon < 0:
                 raise CycleError("invalid configured control deadband")
             # Target 阶段在控制律前运行；校验后的信号才进入积分状态。
-            target_pipeline = SignalPipeline((
-                DeadbandOperator(feedback=feedback, threshold=config.epsilon),
-            ))
-            target_value = target_pipeline.apply(SignalValue(
-                value=reference,
-                source_timestamp=sampled_at_s,
-                unit="kW" if mode.channel == "p" else "kvar",
-            )).value
+            target_pipeline = SignalPipeline(
+                (DeadbandOperator(feedback=feedback, threshold=config.epsilon),)
+            )
+            target_value = target_pipeline.apply(
+                SignalValue(
+                    value=reference,
+                    source_timestamp=sampled_at_s,
+                    unit="kW" if mode.channel == "p" else "kvar",
+                )
+            ).value
             if abs(reference - feedback) <= config.epsilon:
                 self._controllers[mode].reset()
                 return target_value
@@ -342,9 +346,7 @@ class CycleCoordinator:
         self._latest_candidates: dict[str, AllocationCandidate] = {}
         self._allocation_planner = AllocationPlanner()
 
-    def publish_states(
-        self, states: tuple[DeviceState, ...], *, config_hash: str
-    ) -> int:
+    def publish_states(self, states: tuple[DeviceState, ...], *, config_hash: str) -> int:
         with self._lock:
             if config_hash != self._config.config_hash:
                 raise CycleError("state publication config mismatch")
@@ -376,9 +378,7 @@ class CycleCoordinator:
             elif controls_changed:
                 self._calculator.reset()
 
-    def capture(
-        self, channel: str, slot: SlotClaim, *, now: float
-    ) -> CycleSnapshot | None:
+    def capture(self, channel: str, slot: SlotClaim, *, now: float) -> CycleSnapshot | None:
         with self._lock:
             selected = self._inputs.selected(channel, now=now)
             if selected is None:
@@ -411,9 +411,9 @@ class CycleCoordinator:
                 snapshot.selected,
                 measured=measured,
                 sampled_at_s=sampled_at_s,
-                agc=self._inputs.available(
-                    Mode.AGC, now=snapshot.captured_at
-                ) if snapshot.selected.mode is Mode.PFR else None,
+                agc=self._inputs.available(Mode.AGC, now=snapshot.captured_at)
+                if snapshot.selected.mode is Mode.PFR
+                else None,
             )
             result = Calculation(
                 cycle_id=snapshot.cycle_id,

@@ -21,7 +21,6 @@ from energy_manager.application.dto.control_input import (
 from energy_manager.application.use_cases.control_input import ControlInputManager
 from energy_manager.domain.value_objects.device import Sample
 
-
 # Sink Redis values contain only value, timestamp and quality. No event identity
 # or active/release flag is present. Event-driven modes are therefore disallowed
 # on this source until an explicit event contract exists.
@@ -76,33 +75,40 @@ class ControlTargetsUseCase:
             raise InputError("duplicate control target mode or invalid device ID")
         return indexed
 
-    def replace(
-        self, routes: tuple[TargetRoute, ...], devices: frozenset[str]
-    ) -> None:
+    def replace(self, routes: tuple[TargetRoute, ...], devices: frozenset[str]) -> None:
         indexed = self._validated_routes(routes, devices)
         with self._lock:
             self._routes = indexed
             self._devices = devices
 
     def apply_generation(
-        self, routes: tuple[TargetRoute, ...], devices: frozenset[str],
-        authorizations: tuple[ModeAuthorization, ...], *,
+        self,
+        routes: tuple[TargetRoute, ...],
+        devices: frozenset[str],
+        authorizations: tuple[ModeAuthorization, ...],
+        *,
         service_allowed: bool,
     ) -> None:
         """Atomically revoke old targets and install the new authority."""
         indexed = self._validated_routes(routes, devices)
         with self._lock:
             self._inputs.clear_targets()
-            self._inputs.replace_authorizations(
-                authorizations, service_allowed=service_allowed
-            )
+            self._inputs.replace_authorizations(authorizations, service_allowed=service_allowed)
             self._routes = indexed
             self._devices = devices
 
     def accept_grpc(
-        self, *, mode: Mode, target_kind: str, value: float,
-        now_utc: float, source_timestamp: float, expires_at: float,
-        event_id: str, action_active: bool, endpoint_available: bool,
+        self,
+        *,
+        mode: Mode,
+        target_kind: str,
+        value: float,
+        now_utc: float,
+        source_timestamp: float,
+        expires_at: float,
+        event_id: str,
+        action_active: bool,
+        endpoint_available: bool,
     ) -> None:
         if not endpoint_available:
             raise RuntimeError("EnergyManager dependencies are unavailable")
@@ -126,9 +132,7 @@ class ControlTargetsUseCase:
                 now=now_utc,
             )
 
-    def accept_redis(
-        self, samples: Mapping[tuple[str, str], Sample], *, now: float
-    ) -> None:
+    def accept_redis(self, samples: Mapping[tuple[str, str], Sample], *, now: float) -> None:
         with self._lock:
             self._accept_redis_locked(samples, now=now)
 
@@ -139,10 +143,7 @@ class ControlTargetsUseCase:
             if route.source is not Source.REDIS:
                 continue
             sample = samples.get(("", route.redis_role))
-            if (
-                sample is None or not sample.valid_at(now)
-                or type(sample.value) not in (float, int)
-            ):
+            if sample is None or not sample.valid_at(now) or type(sample.value) not in (float, int):
                 continue
             value = float(sample.value)
             if route.target_kind == "power_factor" and not 0 < abs(value) <= 1:
@@ -154,9 +155,7 @@ class ControlTargetsUseCase:
                     target_kind=route.target_kind,
                     value=value,
                     timestamp=sample.source_timestamp,
-                    expires_at=sample.source_timestamp + min(
-                        sample.valid_for_s, route.validity_s
-                    ),
+                    expires_at=sample.source_timestamp + min(sample.valid_for_s, route.validity_s),
                 ),
                 now=now,
             )

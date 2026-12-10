@@ -71,12 +71,15 @@ def _levels(db: sqlite3.Connection) -> None:
         values["description"] = f"E2E real {level.upper()} source through Kafka/TDengine"
         _insert(db, "task_delivery", fields, tuple(values[field] for field in fields))
     for level in ("raw", "protocol", "business"):
-        if db.execute(
-            "SELECT COUNT(*) FROM task_delivery "
-            "WHERE delivery_mode='reliable' AND enabled=1 "
-            "AND data_level=? AND sink_id='history_kafka' AND device_group=?",
-            (level, _GROUP),
-        ).fetchone()[0] != 1:
+        if (
+            db.execute(
+                "SELECT COUNT(*) FROM task_delivery "
+                "WHERE delivery_mode='reliable' AND enabled=1 "
+                "AND data_level=? AND sink_id='history_kafka' AND device_group=?",
+                (level, _GROUP),
+            ).fetchone()[0]
+            != 1
+        ):
             raise ValueError(f"E2E {level} Kafka Delivery must be unique")
 
 
@@ -104,9 +107,12 @@ def _fleet(db: sqlite3.Connection, count: int) -> None:
     """增加真实 DG/G2/Collector 实例；公共点表只生成一次。"""
     if count == 0:
         return
-    if db.execute(
-        'SELECT 1 FROM dev_group WHERE farm_id=? AND "group"=?', (_FARM, _GROUP)
-    ).fetchone() is None:
+    if (
+        db.execute(
+            'SELECT 1 FROM dev_group WHERE farm_id=? AND "group"=?', (_FARM, _GROUP)
+        ).fetchone()
+        is None
+    ):
         raise ValueError("simulation device group does not exist")
     _row(db, "SELECT id FROM serv_gateway WHERE id='gateway-g2'")
     base = _row(
@@ -137,35 +143,60 @@ def _fleet(db: sqlite3.Connection, count: int) -> None:
     for index in range(1, _CHANNELS + 1):
         name = f"cap_sensor_{index:03d}"
         _insert(
-            db, "pt_business_point",
+            db,
+            "pt_business_point",
             ("name", "dtype", "unit", "description"),
             (name, "float32", "watt", "Model-derived independent sensor channel"),
         )
         _insert(
-            db, "pt_point",
+            db,
+            "pt_point",
             (
-                "name", "set_id", "protocol", "raw_dtype",
-                "business_point_name", "raw_unit", "scale", "offset", "description",
+                "name",
+                "set_id",
+                "protocol",
+                "raw_dtype",
+                "business_point_name",
+                "raw_unit",
+                "scale",
+                "offset",
+                "description",
             ),
-            (name, _POINT_SET, "modbus", "float32", name, "watt", 1.0, 0.0,
-             "WTG physical active power plus deterministic sensor response"),
+            (
+                name,
+                _POINT_SET,
+                "modbus",
+                "float32",
+                name,
+                "watt",
+                1.0,
+                0.0,
+                "WTG physical active power plus deterministic sensor response",
+            ),
         )
         _insert(
-            db, "pt_point_ext_modbus",
+            db,
+            "pt_point_ext_modbus",
             ("point_name", "point_set_id", "register_type", "address", "count", "slave_id"),
             (name, _POINT_SET, "holding", 20000 + 2 * (index - 1), 2, 1),
         )
         _insert(
-            db, "pt_point_group", ("point_name", "point_set_id", "group"),
+            db,
+            "pt_point_group",
+            ("point_name", "point_set_id", "group"),
             (name, _POINT_SET, "all"),
         )
         _insert(
-            db, "pt_member", ("table_name", "point_name", "point_set_id"),
+            db,
+            "pt_member",
+            ("table_name", "point_name", "point_set_id"),
             (_TABLE, name, _POINT_SET),
         )
 
     _insert(
-        db, "dev_model", ("id", "name", "device_type", "point_table_name", "description"),
+        db,
+        "dev_model",
+        ("id", "name", "device_type", "point_table_name", "description"),
         (_MODEL, _MODEL, "turbine", _TABLE, "E2E independent physical wind turbine"),
     )
     scenario: dict[str, Any] = {
@@ -181,51 +212,91 @@ def _fleet(db: sqlite3.Connection, count: int) -> None:
         gateway_id = f"gateway:capacity:{index:03d}"
         port = _GATEWAY_PORT_START + index - 1
         _insert(
-            db, "inst_device",
-            ("id", "name", "model_id", "farm_id", "group",
-             "protocol", "ip", "port", "enabled", "description"),
-            (device_id, f"Capacity WTG {index:03d}", _MODEL, _FARM, _GROUP,
-             "modbus", _GATEWAY_HOST, port, 1, "Isolated test supply"),
+            db,
+            "inst_device",
+            (
+                "id",
+                "name",
+                "model_id",
+                "farm_id",
+                "group",
+                "protocol",
+                "ip",
+                "port",
+                "enabled",
+                "description",
+            ),
+            (
+                device_id,
+                f"Capacity WTG {index:03d}",
+                _MODEL,
+                _FARM,
+                _GROUP,
+                "modbus",
+                _GATEWAY_HOST,
+                port,
+                1,
+                "Isolated test supply",
+            ),
         )
         _insert(
-            db, "inst_dev_ext_modbus",
-            ("device_id", "slave_id", "word_order",
-             "read_merge_max_gap", "read_plan_cache_size"),
+            db,
+            "inst_dev_ext_modbus",
+            ("device_id", "slave_id", "word_order", "read_merge_max_gap", "read_plan_cache_size"),
             (device_id, 1, "big_endian", 8, 128),
         )
         _insert(
-            db, "task_gateway",
-            ("id", "gateway_id", "device_id", "listen_host",
-             "listen_port", "control", "enabled", "description"),
+            db,
+            "task_gateway",
             (
-                gateway_id, "gateway-g2", device_id, _GATEWAY_HOST,
-                port, json.dumps({"enabled": False, "target": {"kind": "none"}, "mappings": []}),
-                1, "Independent capacity Gateway G2 Modbus listener",
+                "id",
+                "gateway_id",
+                "device_id",
+                "listen_host",
+                "listen_port",
+                "control",
+                "enabled",
+                "description",
+            ),
+            (
+                gateway_id,
+                "gateway-g2",
+                device_id,
+                _GATEWAY_HOST,
+                port,
+                json.dumps({"enabled": False, "target": {"kind": "none"}, "mappings": []}),
+                1,
+                "Independent capacity Gateway G2 Modbus listener",
             ),
         )
         scenario["devices"].append({"device_id": device_id, "model_ref": _MODEL})
-        scenario["gateways"].append({
-            "gateway_id": gateway_id,
-            "device_id": device_id,
-            "variable_mapping_policy": "point_name",
-        })
+        scenario["gateways"].append(
+            {
+                "gateway_id": gateway_id,
+                "device_id": device_id,
+                "variable_mapping_policy": "point_name",
+            }
+        )
 
     _insert(
-        db, "task_data_generator",
+        db,
+        "task_data_generator",
         ("id", "generator_id", "scenario", "model_parameters", "enabled", "description"),
         (
-            f"data-generator:capacity-{count}", "data-generator",
+            f"data-generator:capacity-{count}",
+            "data-generator",
             json.dumps(scenario, separators=(",", ":")),
-            json.dumps({"models": {_MODEL: definition}, "point_models": _point_models()},
-                       separators=(",", ":")),
-            1, f"E2E {count} WTG ×500×10Hz",
+            json.dumps(
+                {"models": {_MODEL: definition}, "point_models": _point_models()},
+                separators=(",", ":"),
+            ),
+            1,
+            f"E2E {count} WTG ×500×10Hz",
         ),
     )
     # Only the capacity source is used for the DCEMS power readback. Do not
     # substitute a value in DCEMS or fake physical feedback.
-    mapping = _row(
-        db, "SELECT target_mappings FROM task_delivery WHERE id='gateway_meter_sim'"
-    )
+    mapping = _row(db, "SELECT target_mappings FROM task_delivery WHERE id='gateway_meter_sim'")
     targets = json.loads(str(mapping["target_mappings"]))
     if not isinstance(targets, list):
         raise ValueError("G1 mapping must contain a JSON list")
@@ -255,16 +326,18 @@ def _fleet(db: sqlite3.Connection, count: int) -> None:
         "max_batch_bytes=MAX(max_batch_bytes, 1048576), max_workers=64 "
         "WHERE id IN ('collector-realtime','collector-reliable')"
     )
-    db.execute(
-        "UPDATE serv_gateway SET max_active_rpcs=256 WHERE id='gateway-g2'"
-    )
-    if db.execute(
-        "SELECT COUNT(*) FROM inst_device WHERE model_id=? AND enabled=1", (_MODEL,)
-    ).fetchone()[0] != count:
+    db.execute("UPDATE serv_gateway SET max_active_rpcs=256 WHERE id='gateway-g2'")
+    if (
+        db.execute(
+            "SELECT COUNT(*) FROM inst_device WHERE model_id=? AND enabled=1", (_MODEL,)
+        ).fetchone()[0]
+        != count
+    ):
         raise ValueError("capacity WTG instance count mismatch")
-    if db.execute(
-        "SELECT COUNT(*) FROM pt_member WHERE table_name=?", (_TABLE,)
-    ).fetchone()[0] != _CHANNELS:
+    if (
+        db.execute("SELECT COUNT(*) FROM pt_member WHERE table_name=?", (_TABLE,)).fetchone()[0]
+        != _CHANNELS
+    ):
         raise ValueError("capacity WTG point-count mismatch")
 
 
@@ -283,9 +356,11 @@ def create(source: Path, output: Path, count: int) -> None:
     validate_standard_seed(source)
     with tempfile.TemporaryDirectory(prefix=".e2e-supply-", dir=output.parent) as temp:
         staging = Path(temp) / "configuration.sqlite3"
-        with sqlite3.connect(f"file:{source}?mode=ro", uri=True) as baseline:
-            with sqlite3.connect(staging) as target:
-                baseline.backup(target)
+        with (
+            sqlite3.connect(f"file:{source}?mode=ro", uri=True) as baseline,
+            sqlite3.connect(staging) as target,
+        ):
+            baseline.backup(target)
         with sqlite3.connect(staging) as db:
             db.row_factory = sqlite3.Row
             db.execute("PRAGMA foreign_keys=ON")
@@ -312,15 +387,18 @@ def create(source: Path, output: Path, count: int) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--source", type=Path,
-                        default=_ROOT / "deploy/windhub_configuration.sqlite3")
+    parser.add_argument(
+        "--source", type=Path, default=_ROOT / "deploy/windhub_configuration.sqlite3"
+    )
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--devices", type=int, required=True, choices=_COUNTS)
     options = parser.parse_args()
     create(options.source, options.output, options.devices)
-    print(f"E2E supply ready: {options.output} ({options.devices} turbines, "
-          f"{_CHANNELS if options.devices else 0} points/device, "
-          f"{'3' if options.devices == 0 else '1'} storage levels)")
+    print(
+        f"E2E supply ready: {options.output} ({options.devices} turbines, "
+        f"{_CHANNELS if options.devices else 0} points/device, "
+        f"{'3' if options.devices == 0 else '1'} storage levels)"
+    )
     return 0
 
 

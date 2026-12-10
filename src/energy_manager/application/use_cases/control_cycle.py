@@ -61,8 +61,12 @@ class ControlCycleUseCase(Generic[ResultT]):
     """Serialize control decisions without dependencies on Redis, gRPC or Proto."""
 
     def __init__(
-        self, *, engine: ControlEngine, inputs: ControlInputManager,
-        mode_signals: ModeSignalBank, commander: CommanderPort[ResultT],
+        self,
+        *,
+        engine: ControlEngine,
+        inputs: ControlInputManager,
+        mode_signals: ModeSignalBank,
+        commander: CommanderPort[ResultT],
         commands: tuple[CommandBinding, ...],
         internal_modes: tuple[InternalModeOptions, ...],
         targets: ControlTargetsUseCase,
@@ -85,8 +89,12 @@ class ControlCycleUseCase(Generic[ResultT]):
                     self._measurements[role] = sample
 
     def apply_runtime(
-        self, *, settings: EngineSettings, calculator: ControlCalculator,
-        monotonic_anchor: float, mode_signals: ModeSignalBank,
+        self,
+        *,
+        settings: EngineSettings,
+        calculator: ControlCalculator,
+        monotonic_anchor: float,
+        mode_signals: ModeSignalBank,
         internal_modes: tuple[InternalModeOptions, ...],
         commands: tuple[CommandBinding, ...],
         authorizations: tuple[ModeAuthorization, ...],
@@ -97,16 +105,21 @@ class ControlCycleUseCase(Generic[ResultT]):
         if self._dispatcher.unresolved:
             raise RuntimeError("unresolved Commander requests block configuration replacement")
         self._engine.apply_runtime(
-            settings, monotonic_anchor=monotonic_anchor,
-            calculator=calculator, control_settings_changed=True,
-            timing_changed=True, device_inputs_changed=True,
+            settings,
+            monotonic_anchor=monotonic_anchor,
+            calculator=calculator,
+            control_settings_changed=True,
+            timing_changed=True,
+            device_inputs_changed=True,
         )
         self._dispatcher.replace_bindings(commands)
         # The new generation must not inherit targets interpreted under the
         # old target kind, source or controller. Do this before releasing the
         # runner's serialized cycle boundary.
         self._targets.apply_generation(
-            routes, device_ids, authorizations,
+            routes,
+            device_ids,
+            authorizations,
             service_allowed=service_allowed,
         )
         self._signals = mode_signals
@@ -138,10 +151,7 @@ class ControlCycleUseCase(Generic[ResultT]):
         values = snapshot.values_at(now)
         for role in ("p_meas", "q_0"):
             sample = self._measurements.get(role)
-            if (
-                sample is not None and sample.valid_at(now)
-                and type(sample.value) in (int, float)
-            ):
+            if sample is not None and sample.valid_at(now) and type(sample.value) in (int, float):
                 values[role] = float(sample.value)
         if mode is Mode.PVR and self._internal.q_baseline is not None:
             values["q_0"] = self._internal.q_baseline
@@ -155,15 +165,23 @@ class ControlCycleUseCase(Generic[ResultT]):
             return None
         feedback, filtered = self._farm_feedback(selected.mode, now=now_utc)
         calculation = self._engine.tick_target(
-            channel, now_monotonic=now_mono, now_utc=now_utc,
+            channel,
+            now_monotonic=now_mono,
+            now_utc=now_utc,
             sampled_at_s=max(
-                (sample.source_timestamp for sample in self._measurements.values()
-                 if sample.valid_at(now_utc)), default=now_utc,
+                (
+                    sample.source_timestamp
+                    for sample in self._measurements.values()
+                    if sample.valid_at(now_utc)
+                ),
+                default=now_utc,
             ),
             measured=feedback,
         )
         allocation = self._engine.tick_allocation(
-            channel, now_monotonic=now_mono, now_utc=now_utc,
+            channel,
+            now_monotonic=now_mono,
+            now_utc=now_utc,
         )
         if calculation is None and allocation is None:
             return None
@@ -184,9 +202,9 @@ class ControlCycleUseCase(Generic[ResultT]):
         dispatched: DispatchReceipt | None = None
         queried: tuple[tuple[TrackedRequest, ResultT], ...] = ()
         try:
-            publish_farm = self._engine.tick_state(
-                now_monotonic=now_monotonic, now_utc=now_utc
-            ) is not None
+            publish_farm = (
+                self._engine.tick_state(now_monotonic=now_monotonic, now_utc=now_utc) is not None
+            )
         except Exception as exc:
             errors.append(("state", exc))
         try:

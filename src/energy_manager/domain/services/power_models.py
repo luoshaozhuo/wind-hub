@@ -65,9 +65,13 @@ class PhotovoltaicPowerModel:
 
     def __post_init__(self) -> None:
         values = (
-            self.p_reference, self.irradiance_reference,
-            self.temperature_reference, self.temperature_coefficient,
-            self.p_ac_limit, self.temperature_min, self.temperature_max,
+            self.p_reference,
+            self.irradiance_reference,
+            self.temperature_reference,
+            self.temperature_coefficient,
+            self.p_ac_limit,
+            self.temperature_min,
+            self.temperature_max,
         )
         if (
             not all(math.isfinite(value) for value in values)
@@ -81,7 +85,8 @@ class PhotovoltaicPowerModel:
 
     def theoretical(self, irradiance: float, module_temperature: float) -> float:
         if (
-            not math.isfinite(irradiance) or irradiance < 0
+            not math.isfinite(irradiance)
+            or irradiance < 0
             or not math.isfinite(module_temperature)
             or not self.temperature_min <= module_temperature <= self.temperature_max
         ):

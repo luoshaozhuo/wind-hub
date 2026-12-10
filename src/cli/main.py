@@ -129,6 +129,7 @@ def compose(
     config: Path | None = typer.Option(None, "--config"),
 ) -> None:
     """Operate one authorized service through the Deployment application."""
+
     def execute() -> None:
         deployment_service.validate_service_selection(action, service)
         deployment_service.operate_service(action, service, _deployment_settings(config))

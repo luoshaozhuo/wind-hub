@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from threading import RLock
-from typing import Mapping
 
 from energy_manager.application.services.fixed_slots import FixedSlotClock, SlotClaim
 
@@ -29,17 +29,13 @@ class TaskSchedule:
             "query": self.query_s,
         }
         if self.mode_target_s:
-            clocks.update({
-                f"target_{mode}": period
-                for mode, period in self.mode_target_s.items()
-            })
+            clocks.update({f"target_{mode}": period for mode, period in self.mode_target_s.items()})
         else:
             clocks.update(target_p=self.target_p_s, target_q=self.target_q_s)
         if self.mode_allocation_s:
-            clocks.update({
-                f"allocation_{mode}": period
-                for mode, period in self.mode_allocation_s.items()
-            })
+            clocks.update(
+                {f"allocation_{mode}": period for mode, period in self.mode_allocation_s.items()}
+            )
         else:
             clocks.update(
                 allocation_p=self.allocation_p_s,

@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import Enum
-from typing import Mapping
 
 
 class AllocationError(ValueError):
@@ -49,8 +49,11 @@ class AllocationUnit:
 
     def bounds(self) -> tuple[float, float]:
         values = (
-            self.measured, self.minimum, self.maximum,
-            self.lower_policy, self.upper_policy,
+            self.measured,
+            self.minimum,
+            self.maximum,
+            self.lower_policy,
+            self.upper_policy,
         )
         if not self.device_id or not all(math.isfinite(v) for v in values):
             raise AllocationError("device identity and all allocation inputs must be valid")
@@ -130,9 +133,7 @@ def _weights(
         available: list[float] = []
         for unit in units:
             if unit.available is None:
-                raise AllocationError(
-                    "available weighting requires verified available capacity"
-                )
+                raise AllocationError("available weighting requires verified available capacity")
             available.append(unit.available)
         return available
     if basis is WeightBasis.HEADROOM:
@@ -153,12 +154,11 @@ def _bounded_preference(
     """用单调二分求有界等权/比例解，优先保持设计中的分配偏好。"""
     if not any(weight > 0 for weight in weights):
         raise AllocationError("positive allocation weights required")
+
     def evaluate(multiplier: float) -> list[float]:
         return [
             _project(offset + multiplier * weight, low, high)
-            for offset, weight, (low, high) in zip(
-                offsets, weights, bounds, strict=True
-            )
+            for offset, weight, (low, high) in zip(offsets, weights, bounds, strict=True)
         ]
 
     active = [
@@ -222,12 +222,14 @@ def allocate_power(
     if len({unit.device_id for unit in units}) != len(units):
         raise AllocationError("duplicate device identity")
     if not units:
-        return AllocationResult({}, requested, fixed_contribution,
-                                requested - fixed_contribution, False)
+        return AllocationResult(
+            {}, requested, fixed_contribution, requested - fixed_contribution, False
+        )
 
     bounds = [unit.bounds() for unit in units]
-    bases = [_project(unit.measured, low, high)
-             for unit, (low, high) in zip(units, bounds, strict=True)]
+    bases = [
+        _project(unit.measured, low, high) for unit, (low, high) in zip(units, bounds, strict=True)
+    ]
     to_allocate = requested - fixed_contribution
     feasible = _project(
         to_allocate,
@@ -237,23 +239,22 @@ def allocate_power(
     delta = feasible - math.fsum(bases)
     direction = 1 if delta >= 0 else -1
     fallback = False
-    if (
-        strategy is AllocationStrategy.PROPORTIONAL_POWER
-        and (
-            weight_basis is WeightBasis.HEADROOM
-            or (
-                weight_basis is WeightBasis.MIXED
-                and mixed_weights is not None
-                and mixed_weights.get(WeightBasis.HEADROOM, 0) > 0
-            )
+    if strategy is AllocationStrategy.PROPORTIONAL_POWER and (
+        weight_basis is WeightBasis.HEADROOM
+        or (
+            weight_basis is WeightBasis.MIXED
+            and mixed_weights is not None
+            and mixed_weights.get(WeightBasis.HEADROOM, 0) > 0
         )
     ):
         raise AllocationError("headroom weight only supports incremental allocation")
     if abs(delta) <= tolerance and not redistribute_enabled:
         return AllocationResult(
             dict(zip((u.device_id for u in units), bases, strict=True)),
-            requested, fixed_contribution + math.fsum(bases),
-            requested - fixed_contribution - math.fsum(bases), False,
+            requested,
+            fixed_contribution + math.fsum(bases),
+            requested - fixed_contribution - math.fsum(bases),
+            False,
         )
 
     if strategy is AllocationStrategy.PRIORITY:
@@ -268,8 +269,10 @@ def allocate_power(
         remaining = delta
         for i in order:
             low, high = bounds[i]
-            change = min(remaining, high - values[i]) if remaining > 0 else (
-                -min(-remaining, values[i] - low)
+            change = (
+                min(remaining, high - values[i])
+                if remaining > 0
+                else (-min(-remaining, values[i] - low))
             )
             values[i] += change
             remaining -= change
@@ -286,34 +289,31 @@ def allocate_power(
         }
         offsets = bases if incremental else [0.0] * len(units)
         weights = _weights(
-            units, bases, bounds,
+            units,
+            bases,
+            bounds,
             weight_basis if proportional else WeightBasis.EQUAL,
-            direction, mixed_weights,
+            direction,
+            mixed_weights,
         )
         if proportional:
             # 零权重设备按偏好保持在可行偏移值；若其余设备无法承载目标，
             # 才以当前方向余量降级，不能留下虚假的未分配容量。
             fixed = math.fsum(
                 _project(offset, low, high)
-                for offset, weight, (low, high) in zip(
-                    offsets, weights, bounds, strict=True
-                )
+                for offset, weight, (low, high) in zip(offsets, weights, bounds, strict=True)
                 if weight == 0
             )
             accessible_min = fixed + math.fsum(
-                low for weight, (low, _) in zip(weights, bounds, strict=True)
-                if weight > 0
+                low for weight, (low, _) in zip(weights, bounds, strict=True) if weight > 0
             )
             accessible_max = fixed + math.fsum(
-                high for weight, (_, high) in zip(weights, bounds, strict=True)
-                if weight > 0
+                high for weight, (_, high) in zip(weights, bounds, strict=True) if weight > 0
             )
             if not any(w > 0 for w in weights) or not (
                 accessible_min - tolerance <= feasible <= accessible_max + tolerance
             ):
-                weights = _weights(
-                    units, bases, bounds, WeightBasis.HEADROOM, direction, None
-                )
+                weights = _weights(units, bases, bounds, WeightBasis.HEADROOM, direction, None)
                 fallback = True
         if fallback and not any(weight > 0 for weight in weights):
             # 无剩余调节量意味着当前基准即为可行目标，不执行零权重除法。

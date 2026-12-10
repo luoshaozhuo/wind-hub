@@ -44,9 +44,7 @@ def _configuration_hash(entry: dict[str, Any]) -> str:
     with grpc.insecure_channel(endpoint) as channel:
         response = config_rpc.ConfigurationServiceStub(channel).GetDatabaseInfo(
             common.Empty(),
-            metadata=(
-                ("authorization", f"Bearer {require_token(entry['token_env'])}"),
-            ),
+            metadata=(("authorization", f"Bearer {require_token(entry['token_env'])}"),),
             timeout=15,
         )
     assert response.ready and _SHA256.fullmatch(response.config_hash)
@@ -93,9 +91,9 @@ def attest(draft: dict[str, Any]) -> dict[str, Any]:
         assert isinstance(image_id, str) and _IMAGE.fullmatch(image_id)
         if role not in _EXTERNAL:
             revision = (state.get("Config") or {}).get("Labels") or {}
-            assert revision.get("org.opencontainers.image.revision") == sha, (
-                f"{role}: OCI image revision does not match the current committed source"
-            )
+            assert (
+                revision.get("org.opencontainers.image.revision") == sha
+            ), f"{role}: OCI image revision does not match the current committed source"
         entry["image_id"] = image_id
         verified[role] = entry
     result["roles"] = verified

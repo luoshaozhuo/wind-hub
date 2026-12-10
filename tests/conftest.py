@@ -10,8 +10,6 @@ Full-chain E2E cannot contain mocked participants and must provide real evidence
 
 from __future__ import annotations
 
-import asyncio
-import contextlib
 import importlib.util
 from collections.abc import AsyncGenerator, Iterator
 from pathlib import Path
@@ -182,8 +180,16 @@ def nats_service() -> Iterator[str]:
         pytest.skip("BLOCKED: real NATS requires Docker or WIND_HUB_TEST_NATS")
     container_name = f"wind-hub-test-nats-{secrets.token_hex(6)}"
     command = [
-        "docker", "run", "--detach", "--rm", "--pull=never",
-        "--publish-all", "--name", container_name, "nats:2.10", "-js",
+        "docker",
+        "run",
+        "--detach",
+        "--rm",
+        "--pull=never",
+        "--publish-all",
+        "--name",
+        container_name,
+        "nats:2.10",
+        "-js",
     ]
     launched = subprocess.run(command, capture_output=True, text=True, timeout=30, check=False)
     if launched.returncode != 0:
@@ -192,7 +198,10 @@ def nats_service() -> Iterator[str]:
     try:
         published = subprocess.run(
             ["docker", "port", container_id, "4222/tcp"],
-            capture_output=True, text=True, timeout=15, check=True,
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=True,
         )
         port = int(published.stdout.strip().splitlines()[0].rsplit(":", 1)[-1])
         deadline = time.monotonic() + 15
@@ -208,5 +217,8 @@ def nats_service() -> Iterator[str]:
     finally:
         subprocess.run(
             ["docker", "rm", "-f", container_id],
-            capture_output=True, text=True, timeout=30, check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
         )

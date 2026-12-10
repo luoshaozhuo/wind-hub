@@ -67,7 +67,7 @@ def _validate_values(db: sqlite3.Connection, table: str, values: dict[str, objec
             raise ValueError(f"{column} requires SQLite INTEGER")
         if declared == "REAL" and (
             type(value) not in (float, int)
-            or not isinstance(value, (float, int))
+            or not isinstance(value, float | int)
             or not math.isfinite(value)
         ):
             raise ValueError(f"{column} requires a finite SQLite REAL")

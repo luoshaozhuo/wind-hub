@@ -11,6 +11,7 @@ from energy_manager.bootstrap import serve
 
 _LOG = logging.getLogger(__name__)
 
+
 def main() -> int:
     logging.basicConfig(level=logging.INFO)
     try:

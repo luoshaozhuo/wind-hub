@@ -15,8 +15,10 @@ class CommandBinding:
 
     def __post_init__(self) -> None:
         if (
-            not self.device_id or self.channel not in {"p", "q"}
-            or not self.point_id or not self.expected_revision
+            not self.device_id
+            or self.channel not in {"p", "q"}
+            or not self.point_id
+            or not self.expected_revision
             or self.unit not in {"kW", "kvar"}
         ):
             raise ValueError("unverified Commander command binding")

@@ -125,7 +125,6 @@ def test_deploy_all_selects_only_services_present_in_compose(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-
     compose = tmp_path / "compose.yaml"
     compose.write_text(
         yaml.safe_dump(
@@ -222,7 +221,6 @@ def test_deploy_plan_reports_only_business_services(
 ) -> None:
     import json
 
-
     compose_file = tmp_path / "compose.yaml"
     compose_file.write_text(
         yaml.safe_dump(
@@ -274,7 +272,6 @@ def test_deploy_rejects_runtime_endpoint_drift_before_network(
     import json
     import subprocess
 
-
     compose_file = tmp_path / "compose.yaml"
     compose_file.write_text(
         yaml.safe_dump({"services": {"sink": {}}}),
@@ -319,7 +316,6 @@ def test_deploy_refuses_loopback_only_grpc_listener(
     import json
     import subprocess
     from types import SimpleNamespace
-
 
     from contracts import configuration_pb2 as config_pb
 
@@ -429,7 +425,6 @@ def _wire_gateway_fakes(
     import subprocess
     from types import SimpleNamespace
 
-
     from contracts import configuration_pb2 as config_pb
 
     def fake_compose(*_args: object, **_kwargs: object) -> subprocess.CompletedProcess[str]:
@@ -480,8 +475,6 @@ def test_deploy_rejects_duplicate_gateway_service_ids(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-
-
     bootstrap = _gateway_compose_scaffold(tmp_path)
     payload = {
         "gateway-g1": _gateway_identity("gateway-g1", "gw-shared", {"plant_control": {}}),
@@ -498,8 +491,6 @@ def test_deploy_rejects_gateway_role_crossed_industrial_networks(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-
-
     bootstrap = _gateway_compose_scaffold(tmp_path)
     payload = {
         "gateway-g1": _gateway_identity(
@@ -522,8 +513,6 @@ def test_deploy_rejects_gateway_missing_role_industrial_network(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-
-
     bootstrap = _gateway_compose_scaffold(tmp_path)
     payload = {
         "gateway-g1": _gateway_identity(
@@ -544,7 +533,6 @@ def test_deploy_accepts_distinct_gateway_roles_with_role_industrial_bindings(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-
     bootstrap = _gateway_compose_scaffold(tmp_path)
     payload = {
         "gateway-g1": _gateway_identity(

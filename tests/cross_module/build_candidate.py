@@ -28,20 +28,28 @@ def build() -> tuple[str, str]:
     """Return the immutable image ID and source SHA after a real Docker build."""
     sha = _run("git", "rev-parse", "HEAD")
     assert re.fullmatch(r"[0-9a-f]{40}", sha)
-    assert not _run("git", "status", "--porcelain"), (
-        "BLOCKED: INT image must be built from a clean committed tree"
-    )
+    assert not _run(
+        "git", "status", "--porcelain"
+    ), "BLOCKED: INT image must be built from a clean committed tree"
     tag = f"windhub-int:{sha[:12]}"
     _run(
-        "docker", "build",
-        "-f", "deploy/Dockerfile",
-        "--build-arg", f"WIND_HUB_SOURCE_SHA={sha}",
-        "-t", tag, ".",
+        "docker",
+        "build",
+        "-f",
+        "deploy/Dockerfile",
+        "--build-arg",
+        f"WIND_HUB_SOURCE_SHA={sha}",
+        "-t",
+        tag,
+        ".",
     )
     image_id = _run("docker", "image", "inspect", "--format", "{{.Id}}", tag)
     revision = _run(
-        "docker", "image", "inspect",
-        "--format", "{{index .Config.Labels \"org.opencontainers.image.revision\"}}",
+        "docker",
+        "image",
+        "inspect",
+        "--format",
+        '{{index .Config.Labels "org.opencontainers.image.revision"}}',
         tag,
     )
     assert re.fullmatch(r"sha256:[0-9a-f]{64}", image_id)

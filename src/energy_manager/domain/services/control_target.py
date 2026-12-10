@@ -30,9 +30,7 @@ class ControlEvent:
     p_agc_0: float
 
     def __post_init__(self) -> None:
-        if not self.event_id or not all(
-            math.isfinite(value) for value in (self.p_0, self.p_agc_0)
-        ):
+        if not self.event_id or not all(math.isfinite(value) for value in (self.p_0, self.p_agc_0)):
             raise TargetError("invalid control event baseline")
 
 
@@ -42,9 +40,7 @@ class EventBaselines:
     def __init__(self) -> None:
         self._active: dict[str, ControlEvent] = {}
 
-    def enter(
-        self, mode: str, event_id: str, *, p_0: float, p_agc_0: float = 0.0
-    ) -> ControlEvent:
+    def enter(self, mode: str, event_id: str, *, p_0: float, p_agc_0: float = 0.0) -> ControlEvent:
         if mode not in {"pfr", "inr"}:
             raise TargetError("event baseline only applies to PFR/INR")
         old = self._active.get(mode)
@@ -86,8 +82,7 @@ def _control(reference: float, feedback: float, law: ControlLaw, kp: float) -> f
     raise TargetError("unsupported control law or gain")
 
 
-def agc_target(*, p_agc: float, p_filt: float,
-               law: ControlLaw, kp_p: float = 1.0) -> float:
+def agc_target(*, p_agc: float, p_filt: float, law: ControlLaw, kp_p: float = 1.0) -> float:
     """AGC 输入必须是绝对功率目标，输出也是绝对目标。"""
     return _control(p_agc, p_filt, law, kp_p)
 
@@ -130,9 +125,7 @@ def pfr_target(
             raise TargetError("PFR mode 0 requires absolute target")
         reference = p_pfr
     elif pfr_target_mode == 1:
-        reference = event.p_0 + delta + (
-            k_agc_set * delta_agc if same_direction else 0.0
-        )
+        reference = event.p_0 + delta + (k_agc_set * delta_agc if same_direction else 0.0)
     elif pfr_target_mode == 2:
         if p_pfr is None:
             raise TargetError("PFR mode 2 requires absolute target")
@@ -170,8 +163,13 @@ def inr_target(
         else:
             result = event.p_0 + delta_p_inr
     elif kind is None:
-        if (df_dt_filt is None or k_j is None
-                or p_inr is not None or delta_p_inr is not None or k_j < 0):
+        if (
+            df_dt_filt is None
+            or k_j is None
+            or p_inr is not None
+            or delta_p_inr is not None
+            or k_j < 0
+        ):
             raise TargetError("invalid internally computed INR input")
         result = event.p_0 - k_j * df_dt_filt
     else:
@@ -194,25 +192,27 @@ def avc_target(
 ) -> float:
     """三种 AVC 目标生成模式互斥，不混用反馈量纲。"""
     if avc_mode == "reactive":
-        if q_avc is None or any(value is not None for value in (
-            q_0, u_ref, u_filt, k_u, p_filt, power_factor_ref, q_direction
-        )):
+        if q_avc is None or any(
+            value is not None
+            for value in (q_0, u_ref, u_filt, k_u, p_filt, power_factor_ref, q_direction)
+        ):
             raise TargetError("missing or mixed reactive target")
         result = q_avc
     elif avc_mode == "voltage":
-        if (None in (q_0, u_ref, u_filt, k_u)
-                or any(value is not None for value in (
-                    q_avc, p_filt, power_factor_ref, q_direction
-                ))):
+        if None in (q_0, u_ref, u_filt, k_u) or any(
+            value is not None for value in (q_avc, p_filt, power_factor_ref, q_direction)
+        ):
             raise TargetError("missing voltage-control input")
         assert q_0 is not None and u_ref is not None
         assert u_filt is not None and k_u is not None
         result = q_0 + k_u * (u_ref - u_filt)
     elif avc_mode == "power_factor":
-        if (p_filt is None or power_factor_ref is None or q_direction not in (-1, 1)
-                or any(value is not None for value in (
-                    q_avc, q_0, u_ref, u_filt, k_u
-                ))):
+        if (
+            p_filt is None
+            or power_factor_ref is None
+            or q_direction not in (-1, 1)
+            or any(value is not None for value in (q_avc, q_0, u_ref, u_filt, k_u))
+        ):
             raise TargetError("invalid power factor input")
         if not 0 < abs(power_factor_ref) <= 1:
             raise TargetError("power factor outside admissible range")
@@ -223,9 +223,14 @@ def avc_target(
     return result
 
 
-def pvr_target(*, q_pvr: float | None = None, q_0: float | None = None,
-               u_ref: float | None = None, u_filt: float | None = None,
-               k_qu: float | None = None) -> float:
+def pvr_target(
+    *,
+    q_pvr: float | None = None,
+    q_0: float | None = None,
+    u_ref: float | None = None,
+    u_filt: float | None = None,
+    k_qu: float | None = None,
+) -> float:
     """一次调压使用外部无功绝对目标或内部电压下垂目标。"""
     if q_pvr is not None:
         if any(value is not None for value in (q_0, u_ref, u_filt, k_qu)):

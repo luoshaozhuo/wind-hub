@@ -5,21 +5,22 @@ from __future__ import annotations
 import math
 from types import MappingProxyType
 
-from energy_manager.domain.exceptions import DeviceStateError
 from energy_manager.domain.entities.device import (
     DeviceDefinition,
     DeviceState,
 )
-from energy_manager.domain.value_objects.device import (
-    Interval,
-    Sample,
-)
-from energy_manager.domain.value_objects.device import DeviceType
+from energy_manager.domain.exceptions import DeviceStateError
 from energy_manager.domain.services.filters import FirstOrderFilter
 from energy_manager.domain.services.power_models import (
     PowerModelError,
     WindPowerCurve,
 )
+from energy_manager.domain.value_objects.device import (
+    DeviceType,
+    Interval,
+    Sample,
+)
+
 
 class DeviceStateUpdater:
     """按设备缓存最新原始样本，在状态槽产生一致快照。"""
@@ -60,7 +61,7 @@ class DeviceStateUpdater:
             sample = signals.get(role)
             key = (definition.device_id, role)
             filt = self._filters.setdefault(key, FirstOrderFilter(tau))
-            if sample is None or not sample.valid_at(now) or isinstance(sample.value, (bool, str)):
+            if sample is None or not sample.valid_at(now) or isinstance(sample.value, bool | str):
                 filt.reset()
                 continue
             previous = filt.state
@@ -78,7 +79,7 @@ class DeviceStateUpdater:
         # 可用功率优先来自有效设备报告；理论功率单独保留。
         observed_avail = signals.get("p_avail_rep")
         if observed_avail is not None and observed_avail.valid_at(now):
-            if isinstance(observed_avail.value, (bool, str)) or observed_avail.value < 0:
+            if isinstance(observed_avail.value, bool | str) or observed_avail.value < 0:
                 diagnostics.append("INVALID_AVAILABLE_POWER_REPORT")
             else:
                 signals["p_avail"] = observed_avail
@@ -87,7 +88,7 @@ class DeviceStateUpdater:
             try:
                 if isinstance(model, WindPowerCurve):
                     wind = signals.get("wind_speed")
-                    if wind is None or not wind.valid_at(now) or isinstance(wind.value, (bool, str)):
+                    if wind is None or not wind.valid_at(now) or isinstance(wind.value, bool | str):
                         raise PowerModelError("wind measurement invalid")
                     p_th = model.theoretical(float(wind.value))
                     model_timestamp = wind.source_timestamp
@@ -96,15 +97,15 @@ class DeviceStateUpdater:
                     irradiance = signals.get("irradiance")
                     temperature = signals.get("module_temperature")
                     if (
-                        irradiance is None or temperature is None
-                        or not irradiance.valid_at(now) or not temperature.valid_at(now)
-                        or isinstance(irradiance.value, (bool, str))
-                        or isinstance(temperature.value, (bool, str))
+                        irradiance is None
+                        or temperature is None
+                        or not irradiance.valid_at(now)
+                        or not temperature.valid_at(now)
+                        or isinstance(irradiance.value, bool | str)
+                        or isinstance(temperature.value, bool | str)
                     ):
                         raise PowerModelError("PV inputs invalid")
-                    p_th = model.theoretical(
-                        float(irradiance.value), float(temperature.value)
-                    )
+                    p_th = model.theoretical(float(irradiance.value), float(temperature.value))
                     model_timestamp = min(irradiance.source_timestamp, temperature.source_timestamp)
                     model_valid_for = min(irradiance.valid_for_s, temperature.valid_for_s)
                 signals["p_th"] = Sample(p_th, model_timestamp, "GOOD", model_valid_for)
@@ -113,8 +114,9 @@ class DeviceStateUpdater:
                     if isinstance(model, WindPowerCurve) and model.contains_internal_derating:
                         estimate = p_th
                     elif (
-                        gamma is not None and gamma.valid_at(now)
-                        and not isinstance(gamma.value, (bool, str))
+                        gamma is not None
+                        and gamma.valid_at(now)
+                        and not isinstance(gamma.value, bool | str)
                         and 0 <= gamma.value <= 1
                         and definition.p_rated is not None
                     ):
@@ -150,7 +152,7 @@ class DeviceStateUpdater:
                 report = signals.get(role)
                 if report is None or not report.valid_at(now):
                     continue
-                if isinstance(report.value, (bool, str)):
+                if isinstance(report.value, bool | str):
                     raise DeviceStateError(f"invalid numeric capability report: {role}")
                 bound = float(report.value)
                 current = p_bounds if channel == "p" else q_bounds
@@ -164,19 +166,21 @@ class DeviceStateUpdater:
                 else:
                     q_bounds = narrowed
             if definition.device_type.upper() in {DeviceType.TURBINE, DeviceType.PHOTOVOLTAIC} and (
-                (available := signals.get("p_avail")) is None
-                or not available.valid_at(now)
+                (available := signals.get("p_avail")) is None or not available.valid_at(now)
             ):
                 raise DeviceStateError("generation available power unverified")
             if definition.device_type == DeviceType.ENERGY_STORAGE:
                 charge = signals.get("p_ch_max")
                 discharge = signals.get("p_dis_max")
                 if (
-                    charge is None or discharge is None
-                    or not charge.valid_at(now) or not discharge.valid_at(now)
-                    or isinstance(charge.value, (bool, str))
-                    or isinstance(discharge.value, (bool, str))
-                    or charge.value < 0 or discharge.value < 0
+                    charge is None
+                    or discharge is None
+                    or not charge.valid_at(now)
+                    or not discharge.valid_at(now)
+                    or isinstance(charge.value, bool | str)
+                    or isinstance(discharge.value, bool | str)
+                    or charge.value < 0
+                    or discharge.value < 0
                 ):
                     raise DeviceStateError("storage charge/discharge permissions unverified")
                 p_bounds = p_bounds.intersect(
@@ -187,14 +191,22 @@ class DeviceStateUpdater:
             diagnostics.append(str(exc))
         # 状态与在途范围必须联合可行；不以执行已受理替代实际达到。
         if p_bounds is not None and q_bounds is not None:
-            p_possible = Interval(
-                min(p_bounds.lower, pending_p.lower),
-                max(p_bounds.upper, pending_p.upper),
-            ) if pending_p is not None else p_bounds
-            q_possible = Interval(
-                min(q_bounds.lower, pending_q.lower),
-                max(q_bounds.upper, pending_q.upper),
-            ) if pending_q is not None else q_bounds
+            p_possible = (
+                Interval(
+                    min(p_bounds.lower, pending_p.lower),
+                    max(p_bounds.upper, pending_p.upper),
+                )
+                if pending_p is not None
+                else p_bounds
+            )
+            q_possible = (
+                Interval(
+                    min(q_bounds.lower, pending_q.lower),
+                    max(q_bounds.upper, pending_q.upper),
+                )
+                if pending_q is not None
+                else q_bounds
+            )
             if not all(
                 definition.capability.contains(p, q)
                 for p in (p_possible.lower, p_possible.upper)
@@ -207,10 +219,12 @@ class DeviceStateUpdater:
             measured_p = signals.get("p_meas")
             measured_q = signals.get("q_meas")
             if (
-                measured_p is not None and measured_q is not None
-                and measured_p.valid_at(now) and measured_q.valid_at(now)
-                and not isinstance(measured_p.value, (bool, str))
-                and not isinstance(measured_q.value, (bool, str))
+                measured_p is not None
+                and measured_q is not None
+                and measured_p.valid_at(now)
+                and measured_q.valid_at(now)
+                and not isinstance(measured_p.value, bool | str)
+                and not isinstance(measured_q.value, bool | str)
                 and not definition.capability.contains(
                     float(measured_p.value), float(measured_q.value)
                 )
@@ -225,15 +239,10 @@ class DeviceStateUpdater:
             and signals["local_state_rep"].value == "REMOTE"
         )
         local = signals.get("local_state_rep")
-        locally_owned = (
-            local is not None and local.valid_at(now)
-            and local.value == "LOCAL"
-        )
+        locally_owned = local is not None and local.valid_at(now) and local.value == "LOCAL"
 
         def owner_for(channel: str) -> str:
-            external = signals.get(
-                "p_external" if channel == "p" else "q_external"
-            )
+            external = signals.get("p_external" if channel == "p" else "q_external")
             if locally_owned:
                 return "LOCAL"
             if external is not None and external.valid_at(now):

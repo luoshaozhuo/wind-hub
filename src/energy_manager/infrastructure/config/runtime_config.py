@@ -12,28 +12,35 @@ from dataclasses import dataclass
 from contracts import energy_manager_config_pb2 as cfg
 from contracts import energy_manager_pb2 as em
 from core.infrastructure.runtime_config import CurrentRuntimeConfig
-from energy_manager.application.services.control_cycle import ActiveConfig, CalculationConfig, ControlCalculator
-from energy_manager.application.use_cases.control_input import ControlInputManager
-from energy_manager.application.use_cases.internal_targets import InternalModeOptions
-from energy_manager.application.use_cases.control_targets import TargetRoute, REDIS_TARGET_ROLES
 from energy_manager.application.dto.control_input import (
     Mode,
     ModeAuthorization,
     Source,
 )
-from energy_manager.application.services.runtime_slots import TaskSchedule
-from energy_manager.domain.services.control_law import ControllerParameters, Law
-from energy_manager.domain.services.allocation_planner import AllocationSettings
-from energy_manager.domain.services.power_allocation import (
-    AllocationStrategy, WeightBasis,
+from energy_manager.application.services.control_cycle import (
+    ActiveConfig,
+    CalculationConfig,
+    ControlCalculator,
 )
-from energy_manager.domain.services.optimization import Objective
 from energy_manager.application.services.control_engine import ControlEngine, EngineSettings
 from energy_manager.application.services.mode_signals import ModeSignalBank, ModeSignalConfig
-from energy_manager.infrastructure.config.device_config import CompiledDevices, compile_devices
+from energy_manager.application.services.runtime_slots import TaskSchedule
+from energy_manager.application.use_cases.control_input import ControlInputManager
+from energy_manager.application.use_cases.control_targets import REDIS_TARGET_ROLES, TargetRoute
+from energy_manager.application.use_cases.internal_targets import InternalModeOptions
+from energy_manager.domain.services.allocation_planner import AllocationSettings
+from energy_manager.domain.services.control_law import ControllerParameters, Law
+from energy_manager.domain.services.optimization import Objective
 from energy_manager.domain.services.pfr_target_constraints import (
-    BiasKind, PfrBias, PfrRateLimits,
+    BiasKind,
+    PfrBias,
+    PfrRateLimits,
 )
+from energy_manager.domain.services.power_allocation import (
+    AllocationStrategy,
+    WeightBasis,
+)
+from energy_manager.infrastructure.config.device_config import CompiledDevices, compile_devices
 
 
 class RuntimeConfigError(ValueError):
@@ -60,7 +67,6 @@ _LAWS = {
 }
 
 
-
 @dataclass(frozen=True, slots=True)
 class PreparedRuntime:
     source: CurrentRuntimeConfig
@@ -82,13 +88,14 @@ class PreparedRuntime:
                 release_threshold=item.filter.release_threshold,
                 internal_reference_voltage_v=(
                     item.internal_reference_voltage_v
-                    if item.HasField("internal_reference_voltage_v") else None
+                    if item.HasField("internal_reference_voltage_v")
+                    else None
                 ),
             )
             for item in self.dto.control_modes
-            if item.enabled and item.mode in (
-                em.CONTROL_MODE_INR, em.CONTROL_MODE_PVR
-            ) and item.target_source == cfg.ENERGY_TARGET_SOURCE_INTERNAL
+            if item.enabled
+            and item.mode in (em.CONTROL_MODE_INR, em.CONTROL_MODE_PVR)
+            and item.target_source == cfg.ENERGY_TARGET_SOURCE_INTERNAL
         )
 
     def target_routes(self) -> tuple[TargetRoute, ...]:
@@ -112,7 +119,10 @@ class PreparedRuntime:
         return ModeSignalBank(self.signal_options)
 
     def new_engine(
-        self, inputs: ControlInputManager, *, monotonic_anchor: float,
+        self,
+        inputs: ControlInputManager,
+        *,
+        monotonic_anchor: float,
         loaded_at: float,
     ) -> ControlEngine:
         return ControlEngine(
@@ -144,10 +154,7 @@ class PreparedRuntime:
 
     def new_inputs(self) -> ControlInputManager:
         initial = self.dto.service.startup_control_policy
-        enabled = {
-            _MODES[item.mode]: item.enabled
-            for item in initial.modes if item.mode in _MODES
-        }
+        enabled = {_MODES[item.mode]: item.enabled for item in initial.modes if item.mode in _MODES}
         inputs = ControlInputManager(
             self.authorizations,
             service_allowed=self.dto.enabled,
@@ -204,8 +211,10 @@ def prepare_runtime(source: CurrentRuntimeConfig) -> PreparedRuntime:
         if mode is None or mode in configured:
             raise RuntimeConfigError("unknown or duplicate control mode")
         configured.add(mode)
-        channel = "p" if item.channel == em.CONTROL_CHANNEL_P else (
-            "q" if item.channel == em.CONTROL_CHANNEL_Q else ""
+        channel = (
+            "p"
+            if item.channel == em.CONTROL_CHANNEL_P
+            else ("q" if item.channel == em.CONTROL_CHANNEL_Q else "")
         )
         if channel != mode.channel:
             raise RuntimeConfigError("incorrect control mode channel")
@@ -229,20 +238,25 @@ def prepare_runtime(source: CurrentRuntimeConfig) -> PreparedRuntime:
                 )
             role, unit = target_role
             matches = [
-                point for point in dto.point_bindings
-                if point.scope == "FARM" and not point.device_id
-                and point.point_role == role and point.redis_key
+                point
+                for point in dto.point_bindings
+                if point.scope == "FARM"
+                and not point.device_id
+                and point.point_role == role
+                and point.redis_key
                 and not point.commander_point_id
                 and point.unit == unit
-                and point.channel in (
+                and point.channel
+                in (
                     em.CONTROL_CHANNEL_BOTH,
-                    em.CONTROL_CHANNEL_P if mode.channel == "p"
-                    else em.CONTROL_CHANNEL_Q,
+                    em.CONTROL_CHANNEL_P if mode.channel == "p" else em.CONTROL_CHANNEL_Q,
                 )
                 and point.valid_for_s > 0
             ]
             if len(matches) != 1:
-                raise RuntimeConfigError("Redis control target must have exactly one verified Farm point")
+                raise RuntimeConfigError(
+                    "Redis control target must have exactly one verified Farm point"
+                )
         if not math.isfinite(item.filter.time_constant_s) or item.filter.time_constant_s < 0:
             raise RuntimeConfigError("invalid mode signal filter")
         if source_kind is Source.INTERNAL:
@@ -309,30 +323,45 @@ def prepare_runtime(source: CurrentRuntimeConfig) -> PreparedRuntime:
                 down_10m=target_limit.down_10m_kw,
                 min_sample_interval_s=target_limit.min_sample_interval_s,
             )
-        authorizations.append(ModeAuthorization(
-            mode=mode, allowed=True, source=source_kind,
-            validity_s=item.input_validity_s,
-            target_max_age_s=item.target_max_age_s,
-        ))
-        controllers.append(CalculationConfig(
-            mode=mode, law=law, params=params,
-            pfr_target_mode=item.pfr_target_mode,
-            k_agc_set=item.k_agc_set,
-            inr_baseline_mode=item.inr_baseline_mode or "event_locked",
-            k_j=item.k_j, k_u=item.k_u, k_qu=item.k_qu,
-            q_direction=item.q_direction,
-            epsilon=item.filter.deadband,
-            pfr_bias=bias,
-            pfr_rate_limits=limits,
-        ))
+        authorizations.append(
+            ModeAuthorization(
+                mode=mode,
+                allowed=True,
+                source=source_kind,
+                validity_s=item.input_validity_s,
+                target_max_age_s=item.target_max_age_s,
+            )
+        )
+        controllers.append(
+            CalculationConfig(
+                mode=mode,
+                law=law,
+                params=params,
+                pfr_target_mode=item.pfr_target_mode,
+                k_agc_set=item.k_agc_set,
+                inr_baseline_mode=item.inr_baseline_mode or "event_locked",
+                k_j=item.k_j,
+                k_u=item.k_u,
+                k_qu=item.k_qu,
+                q_direction=item.q_direction,
+                epsilon=item.filter.deadband,
+                pfr_bias=bias,
+                pfr_rate_limits=limits,
+            )
+        )
     device_config = compile_devices(dto)
     allocation: dict[tuple[Mode, str, str], AllocationSettings] = {}
     policies: dict[tuple[Mode, str], float] = {}
     directions: dict[tuple[Mode, str], set[int]] = {}
     for policy in dto.allocation_policies:
         mode = _MODES.get(policy.control_mode)
-        channel = ("p" if policy.channel == em.CONTROL_CHANNEL_P else
-                   "q" if policy.channel == em.CONTROL_CHANNEL_Q else "")
+        channel = (
+            "p"
+            if policy.channel == em.CONTROL_CHANNEL_P
+            else "q"
+            if policy.channel == em.CONTROL_CHANNEL_Q
+            else ""
+        )
         if mode not in configured or channel != mode.channel:
             raise RuntimeConfigError("allocation policy mode/channel mismatch")
         if policy.direction not in (cfg.ENERGY_DIRECTION_UP, cfg.ENERGY_DIRECTION_DOWN):
@@ -379,10 +408,7 @@ def prepare_runtime(source: CurrentRuntimeConfig) -> PreparedRuntime:
                 if objective is Objective.MIN_ABSOLUTE_ADJUSTMENT
                 else cfg.ENERGY_OPT_SOLVER_QP
             )
-            if (
-                objective is None or opt.solver != required_solver
-                or opt.objective_weights
-            ):
+            if objective is None or opt.solver != required_solver or opt.objective_weights:
                 raise RuntimeConfigError("unverified optimizer objective or solver")
             _positive(opt.time_budget_s, "optimization time budget")
             if opt.iteration_limit == 0:
@@ -399,7 +425,9 @@ def prepare_runtime(source: CurrentRuntimeConfig) -> PreparedRuntime:
             strategy = None
         if strategy is None:
             raise RuntimeConfigError("allocation strategy/model is not registered")
-        if policy.strategy != cfg.ENERGY_ALLOCATION_OPTIMIZATION and policy.HasField("optimization"):
+        if policy.strategy != cfg.ENERGY_ALLOCATION_OPTIMIZATION and policy.HasField(
+            "optimization"
+        ):
             raise RuntimeConfigError("unexpected optimization model for basic allocation")
         try:
             basis = WeightBasis(policy.weight_mode or "equal")
@@ -418,8 +446,10 @@ def prepare_runtime(source: CurrentRuntimeConfig) -> PreparedRuntime:
                 key_basis = mapping.get(component.basis)
                 weight = component.coefficient
                 if (
-                    key_basis is None or key_basis in mixed_weights
-                    or not math.isfinite(weight) or weight < 0
+                    key_basis is None
+                    or key_basis in mixed_weights
+                    or not math.isfinite(weight)
+                    or weight < 0
                 ):
                     raise RuntimeConfigError("invalid mixed allocation weight component")
                 mixed_weights[key_basis] = weight
@@ -436,28 +466,27 @@ def prepare_runtime(source: CurrentRuntimeConfig) -> PreparedRuntime:
             mixed_weights=mixed_weights,
             optimizer_weights=(
                 {item.device_id: 1.0 for item in device_config.definitions}
-                if isinstance(strategy, Objective) else None
+                if isinstance(strategy, Objective)
+                else None
             ),
             eta=(
                 policy.optimization.target_loading_ratio
-                if isinstance(strategy, Objective)
-                and strategy is Objective.BALANCED_LOADING else None
+                if isinstance(strategy, Objective) and strategy is Objective.BALANCED_LOADING
+                else None
             ),
             iteration_limit=(
                 policy.optimization.iteration_limit
-                if isinstance(strategy, Objective) else policy.iteration_limit or 128
+                if isinstance(strategy, Objective)
+                else policy.iteration_limit or 128
             ),
             redistribute_enabled=policy.redistribute_enabled,
             adjustment_window_s=policy.cycle_s,
             time_budget_s=(
-                policy.optimization.time_budget_s
-                if isinstance(strategy, Objective) else None
+                policy.optimization.time_budget_s if isinstance(strategy, Objective) else None
             ),
         )
     for mode, channel in [(item.mode, item.mode.channel) for item in authorizations]:
-        if directions.get((mode, channel)) != {
-            cfg.ENERGY_DIRECTION_UP, cfg.ENERGY_DIRECTION_DOWN
-        }:
+        if directions.get((mode, channel)) != {cfg.ENERGY_DIRECTION_UP, cfg.ENERGY_DIRECTION_DOWN}:
             raise RuntimeConfigError("enabled control mode requires two allocation directions")
     schedule = TaskSchedule(
         state_s=_positive(service.t_state_s, "state cycle"),
@@ -466,10 +495,7 @@ def prepare_runtime(source: CurrentRuntimeConfig) -> PreparedRuntime:
         allocation_p_s=1.0,
         allocation_q_s=1.0,
         mode_target_s=cycles,
-        mode_allocation_s={
-            mode.value: period
-            for (mode, _channel), period in policies.items()
-        },
+        mode_allocation_s={mode.value: period for (mode, _channel), period in policies.items()},
         send_s=service.t_send_s,
         query_s=service.t_query_s,
     )
@@ -490,6 +516,7 @@ def prepare_runtime(source: CurrentRuntimeConfig) -> PreparedRuntime:
                 f_time_s=item.filter.time_constant_s,
                 rocof_time_s=item.filter.time_constant_s,
             )
-            for item in dto.control_modes if item.enabled
+            for item in dto.control_modes
+            if item.enabled
         ),
     )

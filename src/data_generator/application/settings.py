@@ -101,7 +101,11 @@ def _scenario(
                 if definition is None or definition["kind"] != "physical":
                     raise GeneratorError("derived telemetry requires a physical model")
                 if not isinstance(derived, dict) or set(derived) != {
-                    "gain", "offset", "amplitude", "period_seconds", "phase"
+                    "gain",
+                    "offset",
+                    "amplitude",
+                    "period_seconds",
+                    "phase",
                 }:
                     raise GeneratorError("invalid derived physical sensor declaration")
                 if any(

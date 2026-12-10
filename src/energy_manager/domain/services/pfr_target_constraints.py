@@ -54,14 +54,12 @@ class PfrRateLimits:
     min_sample_interval_s: float
 
     def __post_init__(self) -> None:
-        if not all(math.isfinite(v) and v >= 0 for v in (
-            self.up_1m, self.down_1m, self.up_10m, self.down_10m
-        )):
-            raise PfrTargetError("invalid PFR target variation limits")
-        if (
-            not math.isfinite(self.min_sample_interval_s)
-            or self.min_sample_interval_s <= 0
+        if not all(
+            math.isfinite(v) and v >= 0
+            for v in (self.up_1m, self.down_1m, self.up_10m, self.down_10m)
         ):
+            raise PfrTargetError("invalid PFR target variation limits")
+        if not math.isfinite(self.min_sample_interval_s) or self.min_sample_interval_s <= 0:
             raise PfrTargetError("invalid PFR target sample interval")
 
 
@@ -82,8 +80,10 @@ class PfrRateLimiter:
 
     def apply(self, *, target: float, source_timestamp: float) -> float:
         if (
-            not self._initialized or not self._history
-            or not math.isfinite(target) or not math.isfinite(source_timestamp)
+            not self._initialized
+            or not self._history
+            or not math.isfinite(target)
+            or not math.isfinite(source_timestamp)
         ):
             raise PfrTargetError("invalid PFR rate-limit state or target")
         last_time, last_target = self._history[-1]

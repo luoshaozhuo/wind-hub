@@ -7,8 +7,8 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Mapping
 
 from energy_manager.application.dto.control_input import Mode
 from energy_manager.domain.services.filters import FrequencyDerivative, SignalError
@@ -37,8 +37,11 @@ class ModeSignalConfig:
         if not all(
             math.isfinite(value) and value >= 0
             for value in (
-                self.p_time_s, self.q_time_s, self.u_time_s,
-                self.f_time_s, self.rocof_time_s,
+                self.p_time_s,
+                self.q_time_s,
+                self.u_time_s,
+                self.f_time_s,
+                self.rocof_time_s,
             )
         ):
             raise MeasurementError("invalid independent mode filter time constants")
@@ -54,7 +57,7 @@ class ModeSignalSnapshot:
         return {
             name: float(value.value)
             for name, value in self.signals.items()
-            if value.valid_at(now) and not isinstance(value.value, (bool, str))
+            if value.valid_at(now) and not isinstance(value.value, bool | str)
         }
 
 
@@ -69,8 +72,7 @@ class ModeSignalBank:
         self._last: dict[tuple[Mode, str], SignalValue] = {}
         self._raw: dict[tuple[Mode, str], float] = {}
         self._derivatives = {
-            config.mode: FrequencyDerivative(config.rocof_time_s)
-            for config in configs
+            config.mode: FrequencyDerivative(config.rocof_time_s) for config in configs
         }
 
     def reset(self, mode: Mode | None = None) -> None:
@@ -103,13 +105,8 @@ class ModeSignalBank:
         ):
             sample = incoming.get(role)
             key = (mode, role)
-            pipeline = self._filters.setdefault(
-                key, SignalPipeline((LowPassOperator(tau),))
-            )
-            if (
-                sample is None or not sample.valid_at(now)
-                or isinstance(sample.value, (bool, str))
-            ):
+            pipeline = self._filters.setdefault(key, SignalPipeline((LowPassOperator(tau),)))
+            if sample is None or not sample.valid_at(now) or isinstance(sample.value, bool | str):
                 pipeline.reset()
                 self._last.pop(key, None)
                 self._raw.pop(key, None)
@@ -117,16 +114,10 @@ class ModeSignalBank:
                     self._derivatives[mode].reset()
                 continue
             previous = self._last.get(key)
-            if (
-                previous is not None
-                and sample.source_timestamp < previous.source_timestamp
-            ):
+            if previous is not None and sample.source_timestamp < previous.source_timestamp:
                 # 拒绝乱序观测，不允许其清空较新有效采样的历史。
                 raise MeasurementError(f"backward source timestamp for {role}")
-            if (
-                previous is not None
-                and sample.source_timestamp == previous.source_timestamp
-            ):
+            if previous is not None and sample.source_timestamp == previous.source_timestamp:
                 if float(sample.value) != self._raw[key]:
                     raise MeasurementError(f"conflicting duplicate sample for {role}")
                 filtered = previous
@@ -156,14 +147,18 @@ class ModeSignalBank:
                     raise MeasurementError("invalid frequency derivative input") from exc
                 if derivative is not None:
                     results["df_dt_filt"] = Sample(
-                        derivative.value, sample.source_timestamp,
-                        "GOOD", sample.valid_for_s,
+                        derivative.value,
+                        sample.source_timestamp,
+                        "GOOD",
+                        sample.valid_for_s,
                     )
             elif role == "f_meas":
                 derivative = self._derivatives[mode].state
                 if derivative is not None:
                     results["df_dt_filt"] = Sample(
-                        derivative.value, derivative.source_timestamp,
-                        "GOOD", sample.valid_for_s,
+                        derivative.value,
+                        derivative.source_timestamp,
+                        "GOOD",
+                        sample.valid_for_s,
                     )
         return ModeSignalSnapshot(mode, results)

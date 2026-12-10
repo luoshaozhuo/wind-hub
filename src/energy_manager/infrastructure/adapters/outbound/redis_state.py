@@ -39,8 +39,12 @@ class RedisPoint:
 
     def __post_init__(self) -> None:
         if (
-            not self.farm_id or not self.role or not self.redis_key or not self.unit
-            or not math.isfinite(self.valid_for_s) or self.valid_for_s <= 0
+            not self.farm_id
+            or not self.role
+            or not self.redis_key
+            or not self.unit
+            or not math.isfinite(self.valid_for_s)
+            or self.valid_for_s <= 0
         ):
             raise RedisStateError("incomplete Redis point binding")
 
@@ -48,9 +52,7 @@ class RedisPoint:
 class RedisStateReader:
     """Short-lived RESP2 MGET requests with timeout, strict JSON and sample validation."""
 
-    def __init__(
-        self, endpoint: str, *, timeout_s: float, password: str | None = None
-    ) -> None:
+    def __init__(self, endpoint: str, *, timeout_s: float, password: str | None = None) -> None:
         host, sep, port = endpoint.rpartition(":")
         if not sep or not host or not port.isdecimal() or not 1 <= int(port) <= 65535:
             raise RedisStateError("Redis endpoint must be host:port")
@@ -100,9 +102,7 @@ class RedisStateReader:
             writer.close()
             await writer.wait_closed()
 
-    async def read(
-        self, bindings: tuple[RedisPoint, ...]
-    ) -> dict[tuple[str, str], Sample]:
+    async def read(self, bindings: tuple[RedisPoint, ...]) -> dict[tuple[str, str], Sample]:
         if not bindings:
             return {}
         if len(bindings) > 4096 or len({b.redis_key for b in bindings}) != len(bindings):
@@ -139,7 +139,7 @@ class RedisStateReader:
                     raw = payload["value"]
                     if type(raw) not in (float, int, bool, str):
                         raise RedisStateError("unsupported Redis sample value")
-                    if isinstance(raw, (float, int)) and not math.isfinite(raw):
+                    if isinstance(raw, float | int) and not math.isfinite(raw):
                         raise RedisStateError("nonfinite Redis sample")
                     original = datetime.fromisoformat(
                         str(payload["sample_time"]).replace("Z", "+00:00")

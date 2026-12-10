@@ -68,8 +68,6 @@ def _failure_code(result: ProtocolWriteResult) -> str:
     return "DEVICE_REJECTED"
 
 
-
-
 @dataclass(slots=True)
 class _Entry:
     command: AcceptedCommand

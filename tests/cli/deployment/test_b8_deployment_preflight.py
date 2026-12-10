@@ -124,8 +124,12 @@ def test_missing_service_id_in_resolved_compose_is_rejected(tmp_path: Path) -> N
         ),
         encoding="utf-8",
     )
-    with pytest.raises(deployment_service.DeploymentError):  # fail-closed（消息含 KeyError 面，见 P3）
-        deployment_service._configuration_ready(_deployment_settings(bootstrap), ["collector-realtime"])
+    with pytest.raises(
+        deployment_service.DeploymentError
+    ):  # fail-closed（消息含 KeyError 面，见 P3）
+        deployment_service._configuration_ready(
+            _deployment_settings(bootstrap), ["collector-realtime"]
+        )
 
 
 def test_guards_reject_input_drift_during_preflight(

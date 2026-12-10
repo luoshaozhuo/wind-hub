@@ -62,7 +62,7 @@ class WatchHub:
 
     def _validate_filter(self, topic: str, value: ProtoAny) -> Message:
         cls = self._FILTERS[topic]
-        if not value.Is(getattr(cls, "DESCRIPTOR")):
+        if not value.Is(cls.DESCRIPTOR):
             raise ValueError("Watch requires the declared strongly typed filter")
         selected = cls()
         if not value.Unpack(selected):

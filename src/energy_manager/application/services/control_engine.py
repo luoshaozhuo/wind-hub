@@ -7,10 +7,13 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from threading import RLock
-from typing import Mapping
 
+from energy_manager.application.dto.control_input import (
+    Mode,
+)
 from energy_manager.application.services.control_cycle import (
     ActiveConfig,
     AllocationCandidate,
@@ -18,11 +21,7 @@ from energy_manager.application.services.control_cycle import (
     ControlCalculator,
     CycleCoordinator,
 )
-from energy_manager.application.dto.control_input import (
-    ControlInput,
-    Mode,
-)
-from energy_manager.application.use_cases.control_input import ControlInputManager
+from energy_manager.application.services.device_state_updater import DeviceStateUpdater
 from energy_manager.application.services.joint_candidate import (
     JointCandidate,
     OutputPipeline,
@@ -31,14 +30,14 @@ from energy_manager.application.services.runtime_slots import (
     RuntimeSlots,
     TaskSchedule,
 )
-from energy_manager.domain.services.allocation_planner import (
-    AllocationSettings,
-    SpecialCommand,
-)
-from energy_manager.application.services.device_state_updater import DeviceStateUpdater
+from energy_manager.application.use_cases.control_input import ControlInputManager
 from energy_manager.domain.entities.device import (
     DeviceDefinition,
     DeviceState,
+)
+from energy_manager.domain.services.allocation_planner import (
+    AllocationSettings,
+    SpecialCommand,
 )
 from energy_manager.domain.value_objects.device import (
     Interval,
@@ -50,12 +49,27 @@ class EngineError(ValueError):
     """周期前置条件、策略映射或源状态不满足控制安全要求。"""
 
 
-_SAFETY_ROLES = frozenset({
-    "is_fault", "is_maintenance", "is_grid_connected", "local_state_rep",
-    "is_test", "p_enabled", "q_enabled", "p_external", "q_external",
-    "p_min_rep", "p_max_rep", "q_min_rep", "q_max_rep", "p_avail_rep",
-    "p_ch_max", "p_dis_max", "comm_state_rep",
-})
+_SAFETY_ROLES = frozenset(
+    {
+        "is_fault",
+        "is_maintenance",
+        "is_grid_connected",
+        "local_state_rep",
+        "is_test",
+        "p_enabled",
+        "q_enabled",
+        "p_external",
+        "q_external",
+        "p_min_rep",
+        "p_max_rep",
+        "q_min_rep",
+        "q_max_rep",
+        "p_avail_rep",
+        "p_ch_max",
+        "p_dis_max",
+        "comm_state_rep",
+    }
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -98,7 +112,8 @@ class ControlEngine:
         self._updater = DeviceStateUpdater()
         self._pending: dict[str, tuple[Interval | None, Interval | None]] = {}
         self._cycle = CycleCoordinator(
-            inputs=inputs, calculator=calculator,
+            inputs=inputs,
+            calculator=calculator,
             active_config=settings.active_config,
         )
         self._slots = RuntimeSlots(anchor=monotonic_anchor, schedule=settings.schedule)
@@ -183,13 +198,15 @@ class ControlEngine:
             snapshot = self._cycle.capture(channel, slot, now=now_utc)
             if snapshot is None:
                 return None
-            return self._cycle.calculate(
-                snapshot, measured=measured, sampled_at_s=sampled_at_s
-            )
+            return self._cycle.calculate(snapshot, measured=measured, sampled_at_s=sampled_at_s)
 
     def tick_allocation(
-        self, channel: str, *, now_monotonic: float,
-        now_utc: float, busy: bool = False,
+        self,
+        channel: str,
+        *,
+        now_monotonic: float,
+        now_utc: float,
+        busy: bool = False,
     ) -> AllocationCandidate | None:
         """独立分配槽允许复用仍有效的上一目标计算结果。"""
         if channel not in {"p", "q"}:
@@ -214,26 +231,26 @@ class ControlEngine:
             # 方向以本轮可信实测总量判定，不能用旧受理命令代替。
             measurement = 0.0
             for state in snapshot.states:
-                actual = state.numeric(
-                    "p_meas" if channel == "p" else "q_meas", now_utc
-                )
+                actual = state.numeric("p_meas" if channel == "p" else "q_meas", now_utc)
                 if actual is None:
                     raise EngineError("missing measured farm power")
                 measurement += actual
             direction = "up" if calculation.target >= measurement else "down"
-            config = self._settings.allocation.get(
-                (snapshot.selected.mode, channel, direction)
-            )
+            config = self._settings.allocation.get((snapshot.selected.mode, channel, direction))
             if config is None:
                 raise EngineError("allocation policy missing for mode/direction")
             return self._cycle.allocate(
-                snapshot, calculation,
+                snapshot,
+                calculation,
                 settings=config,
                 specials=self._settings.special_commands,
             )
 
     def tick_send(
-        self, *, now_monotonic: float, now_utc: float,
+        self,
+        *,
+        now_monotonic: float,
+        now_utc: float,
         busy: bool = False,
     ) -> EngineSendDecision | None:
         """一次发送槽返回经联合校验的候选，供第三阶段 Commander 提交。"""
@@ -248,10 +265,13 @@ class ControlEngine:
             p = self._cycle.latest_candidate("p", now=now_utc)
             q = self._cycle.latest_candidate("q", now=now_utc)
             joint = self._output_pipeline.process(
-                p_candidate=p, q_candidate=q,
-                states=states, inputs=self._inputs,
+                p_candidate=p,
+                q_candidate=q,
+                states=states,
+                inputs=self._inputs,
                 config_hash=config_hash,
-                state_revision=revision, now=now_utc,
+                state_revision=revision,
+                now=now_utc,
             )
             return EngineSendDecision(slot.index, generation, joint)
 
@@ -301,11 +321,10 @@ class ControlEngine:
         while old candidates and stale state snapshots are safely discarded.
         """
         with self._lock:
-            replacement = replace(
-                self._settings, active_config=ActiveConfig(value, applied_at)
-            )
+            replacement = replace(self._settings, active_config=ActiveConfig(value, applied_at))
             self.apply_runtime(
-                replacement, monotonic_anchor=applied_at,
+                replacement,
+                monotonic_anchor=applied_at,
                 control_settings_changed=False,
                 timing_changed=False,
                 device_inputs_changed=False,
