@@ -53,16 +53,23 @@ const metrics = [
               >{{ reachLabel[host.managementReachability] }}</el-tag
             >
             <span class="app-caption"
-              >采样 {{ new Date(host.sampledAt).toLocaleTimeString() }}</span
+              >{{ host.managementReachability === 'reachable' ? '采样' : '上次采样' }}
+              {{ new Date(host.sampledAt).toLocaleTimeString() }}</span
             >
           </div>
         </div>
       </template>
-      <div class="overview-gauges">
+      <div
+        class="overview-gauges"
+        :class="{ 'overview-gauges-stale': host.managementReachability !== 'reachable' }"
+      >
         <div v-for="[key, label] in metrics" :key="key">
           <el-progress
             type="dashboard"
             :width="88"
+            :color="
+              host.managementReachability === 'reachable' ? undefined : 'var(--app-status-disabled)'
+            "
             :percentage="host.usage[key]"
             :aria-label="label"
           >
