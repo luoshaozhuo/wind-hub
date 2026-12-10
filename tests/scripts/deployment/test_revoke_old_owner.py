@@ -91,3 +91,68 @@ async def test_kafka_refusal_prevents_tdengine_action(
             tdengine_new_user="new_writer",
             tdengine_databases=("ads_farm_a",),
         )
+
+
+@pytest.mark.asyncio
+async def test_authority_reservation_precedes_every_physical_change(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from deployment.infrastructure.owner_authority import OwnerReservation
+
+    operations: list[str] = []
+
+    class Authority:
+        async def reserve(self, **_kwargs: object) -> OwnerReservation:
+            operations.append("reserve")
+            return OwnerReservation(
+                "storage-main", "authority-01", "host-a", "host-b", "ticket-01", 24
+            )
+
+    async def physical(**_kwargs: object) -> dict[str, object]:
+        operations.append("physical")
+        return {"result": "PHYSICAL_REVOCATION_PRELIMINARY"}
+
+    monkeypatch.setattr(revoke_module, "revoke", physical)
+    result = await revoke_module.reserve_and_revoke(
+        Authority(),
+        service_id="storage-main",
+        previous_owner="host-a",
+        next_owner="host-b",
+        physical_options={},
+    )
+    assert operations == ["reserve", "physical"]
+    assert result["pending_revision"] == 24
+    assert result["activation_authorized"] is False
+
+
+@pytest.mark.asyncio
+async def test_partial_physical_failure_never_aborts_owner_reservation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from deployment.infrastructure.owner_authority import OwnerReservation
+
+    class Authority:
+        aborted = False
+
+        async def reserve(self, **_kwargs: object) -> OwnerReservation:
+            return OwnerReservation(
+                "storage-main", "authority-01", "host-a", "host-b", "ticket-01", 24
+            )
+
+        async def abort(self, _reservation: OwnerReservation) -> None:
+            self.aborted = True
+
+    async def fail(**_kwargs: object) -> None:
+        raise RuntimeError("TDengine privilege revocation is ambiguous")
+
+    authority = Authority()
+    monkeypatch.setattr(revoke_module, "revoke", fail)
+    with pytest.raises(RuntimeError, match="ambiguous"):
+        await revoke_module.reserve_and_revoke(
+            authority,
+            service_id="storage-main",
+            previous_owner="host-a",
+            next_owner="host-b",
+            physical_options={},
+        )
+    assert authority.aborted is False
