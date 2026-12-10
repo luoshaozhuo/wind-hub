@@ -1,0 +1,82 @@
+export type Runtime = 'running' | 'stopped' | 'not-installed' | 'unknown'
+export type Reachability = 'reachable' | 'unreachable' | 'not-checked'
+export type Check = { label: string; state: Reachability; detail?: string }
+export type Network = { name: string; driver: string; address?: string }
+export type Host = {
+  id: string
+  role: string
+  address: string
+  sampledAt: string
+  usage: { cpu: number; memory: number; disk: number }
+  firewall: { backend: string; rules: string }
+  listening: string[]
+  published: string[]
+  docker: Runtime
+  networks: Network[]
+}
+export type Unit = {
+  id: string
+  title: string
+  hostId: string
+  hostname: string
+  networks: Network[]
+  runtime: Runtime
+  manageable: boolean
+  info: { label: string; value: string }[]
+  health: {
+    summary: string
+    sampledAt: string
+    checks: { label: string; value: string; tone: 'success' | 'warning' | 'info' }[]
+  } | null
+}
+export type Endpoint = { id: string; title: string; peers: Check[] }
+export type Selection = { kind: 'host' | 'unit' | 'endpoint'; id: string }
+export type Log = { time: string; level: string; message: string }
+export type Lifecycle = 'install' | 'start' | 'stop'
+export type Edge = {
+  id: string
+  kind: 'data' | 'control' | 'config'
+  path: string
+  state?: Reachability
+  labelX?: number
+  labelY?: number
+}
+export type Overview = { hosts: Host[]; units: Unit[]; endpoints: Endpoint[]; edges: Edge[] }
+export const LOG_TAIL = 10
+export const lifecycleByState: Record<Runtime, Lifecycle | null> = {
+  running: 'stop',
+  stopped: 'start',
+  'not-installed': 'install',
+  unknown: null,
+}
+export const runtimeLabel: Record<Runtime, string> = {
+  running: '运行中',
+  stopped: '已停止',
+  'not-installed': '未部署',
+  unknown: '未知',
+}
+export const reachLabel: Record<Reachability, string> = {
+  reachable: '可达',
+  unreachable: '不可达',
+  'not-checked': '未检测',
+}
+export function reachCount(peers: Check[]) {
+  return peers.filter((peer) => peer.state === 'reachable').length
+}
+// Layout only. The connection and device health data come from the adapter.
+export const topologyNodes = [
+  { id: 'field', kind: 'endpoint', x: 68, y: 220 },
+  { id: 'gateway-g2', kind: 'unit', x: 226, y: 220 },
+  { id: 'collector', kind: 'unit', x: 382, y: 220 },
+  { id: 'nats', kind: 'unit', x: 535, y: 220 },
+  { id: 'sink', kind: 'unit', x: 682, y: 220 },
+  { id: 'kafka', kind: 'unit', x: 782, y: 106 },
+  { id: 'storage', kind: 'unit', x: 930, y: 106 },
+  { id: 'tdengine', kind: 'unit', x: 1070, y: 106 },
+  { id: 'redis', kind: 'unit', x: 855, y: 220 },
+  { id: 'gateway-g1', kind: 'unit', x: 855, y: 342 },
+  { id: 'dcems', kind: 'endpoint', x: 1070, y: 342 },
+  { id: 'commander', kind: 'unit', x: 480, y: 392 },
+  { id: 'energy-manager', kind: 'unit', x: 480, y: 510 },
+  { id: 'configuration', kind: 'unit', x: 382, y: 62 },
+] as const satisfies (Selection & { x: number; y: number })[]

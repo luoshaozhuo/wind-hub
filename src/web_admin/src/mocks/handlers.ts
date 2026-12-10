@@ -2,6 +2,7 @@
 // 状态机与成败判定全部在 service/state/scenarios；这里不写业务规则。
 import { http, HttpResponse } from 'msw'
 import { workbenchHandlers } from './workbench'
+import { overviewHandlers } from './overview'
 import type { components } from '../api/generated/schema'
 import { buildDefinitions, workersSeed } from './data'
 import { mockState } from './state'
@@ -75,6 +76,7 @@ function errStatus(code: string): number {
 
 export const handlers = [
   ...workbenchHandlers,
+  ...overviewHandlers,
   // -- 启动依赖：settings / definitions / devices / tasks / sinks / overview --
   http.get(`${API}/settings`, () => HttpResponse.json(mockState.settings)),
   http.put(`${API}/settings`, async ({ request }) => {

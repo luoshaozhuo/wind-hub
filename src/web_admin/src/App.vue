@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import OverviewPage from './pages/OverviewPage.vue'
+import SystemOverviewPage from './pages/SystemOverviewPage.vue'
 import DevicesPage from './pages/DevicesPage.vue'
 import PointsPage from './pages/PointsPage.vue'
 import TasksPage from './pages/TasksPage.vue'
@@ -31,6 +32,8 @@ const { connecting, apiError, retry } = useServerSnapshot()
 const { isMobile, isDesktop } = useViewport()
 const location = ref(resolveLocation(window.location.hash))
 const mobileNavOpen = ref(false)
+const diagnosticsTab = ref('debug')
+const configurationTab = ref('files')
 const lastPage: Partial<Record<WorkspaceId, PageId>> = {}
 const workspace = computed(() => location.value.workspace)
 const menu = computed(() => location.value.page)
@@ -156,7 +159,20 @@ const energySection = computed(() =>
           <template #default><el-button size="small" @click="retry">Retry</el-button></template>
         </el-alert>
         <section class="content">
-          <component :is="legacyPage" v-if="legacyPage" />
+          <SystemOverviewPage v-if="menu === 'Overview' && WORKBENCH_MOCK" />
+          <el-tabs v-else-if="menu === 'Debug' && WORKBENCH_MOCK" v-model="diagnosticsTab">
+            <el-tab-pane label="系统诊断" name="debug" lazy><DebugPage /></el-tab-pane>
+            <el-tab-pane label="系统健康" name="health" lazy><SystemHealthPage /></el-tab-pane>
+            <el-tab-pane label="运行日志" name="logs" lazy><LogsPage /></el-tab-pane>
+          </el-tabs>
+          <el-tabs v-else-if="menu === 'Config' && WORKBENCH_MOCK" v-model="configurationTab">
+            <el-tab-pane label="配置文件" name="files" lazy><ConfigPage /></el-tab-pane>
+            <el-tab-pane label="配置更新" name="reload" lazy
+              ><AdminWorkbenchPage section="reload"
+            /></el-tab-pane>
+            <el-tab-pane label="系统设置" name="settings" lazy><SettingsPage /></el-tab-pane>
+          </el-tabs>
+          <component :is="legacyPage" v-else-if="legacyPage" />
           <AdminWorkbenchPage v-else-if="adminSection" :section="adminSection" />
           <PipelinePage v-else-if="menu === 'Pipeline'" @navigate="selectMenu" />
           <StorageWorkbenchPage v-else-if="menu === 'Storage'" />

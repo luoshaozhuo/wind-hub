@@ -1,0 +1,64 @@
+// @vitest-environment node
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { setupServer } from 'msw/node'
+import { type Log, type Overview, reachCount, topologyNodes } from '../src/domain/overview'
+import { overviewHandlers } from '../src/mocks/overview'
+
+const server = setupServer(...overviewHandlers)
+beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
+afterAll(() => server.close())
+function get(path = '') {
+  return fetch('http://wind-hub-mock.test/api/v1/ui-preview/overview' + path)
+}
+function operate(id: string, action: string) {
+  return fetch('http://wind-hub-mock.test/api/v1/ui-preview/overview/operation', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id, action }),
+  })
+}
+
+describe('overview Mock API', () => {
+  it('keeps host detail separate from per-container networks and reflects mixed reachability', async () => {
+    const snapshot: Overview = await (await get()).json()
+    const host = snapshot.hosts[0]!
+    const sink = snapshot.units.find(({ id }) => id === 'sink')!
+    expect(host.firewall.backend).toBe('iptables')
+    expect(host.listening).toEqual(['22/tcp'])
+    expect(host.published).toEqual([])
+    expect(host.networks.map(({ name }) => name)).toContain('device_field')
+    expect(sink.networks.map(({ name }) => name)).toEqual(['windhub'])
+    expect(snapshot.endpoints[0]!.peers.map(({ state }) => state)).toEqual([
+      'reachable',
+      'reachable',
+      'unreachable',
+    ])
+    expect(reachCount(snapshot.endpoints[0]!.peers)).toBe(2)
+    expect(snapshot.edges.find(({ id }) => id === 'sink-kafka')?.state).toBe('not-checked')
+    expect(new Set(topologyNodes.map(({ id }) => id)).size).toBe(topologyNodes.length)
+  })
+
+  it('limits lifecycle actions by state and captures the newest ten logs independently', async () => {
+    const logs: Log[] = await (await get('/logs/sink')).json()
+    expect(logs).toHaveLength(10)
+    expect(logs.map(({ time }) => time)).toEqual(
+      logs
+        .map(({ time }) => time)
+        .sort()
+        .reverse(),
+    )
+    expect((await operate('sink', 'start')).status).toBe(409)
+    expect((await operate('sink', 'delete')).status).toBe(409)
+    expect((await operate('redis', 'stop')).status).toBe(409)
+    const afterStop: Overview = await (await operate('sink', 'stop')).json()
+    expect(afterStop.units.find(({ id }) => id === 'sink')?.runtime).toBe('stopped')
+    expect(afterStop.edges.find(({ id }) => id === 'nats-sink')?.state).toBe('not-checked')
+    expect((await operate('sink', 'stop')).status).toBe(409)
+    const updated: Log[] = await (await get('/logs/sink')).json()
+    expect(updated).toHaveLength(10)
+    expect(updated[0]?.message).toBe('已停止')
+    expect((await operate('sink', 'start')).ok).toBe(true)
+    expect((await operate('data-generator', 'start')).status).toBe(409)
+    expect((await operate('data-generator', 'install')).ok).toBe(true)
+  })
+})

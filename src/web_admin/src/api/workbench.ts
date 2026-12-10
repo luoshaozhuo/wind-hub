@@ -1,6 +1,7 @@
 // UI read models. The frozen RPCs are not part of the restored HTTP contract.
 // Only the preview adapter uses these routes; real mode never calls them.
 import { ApiError } from './client'
+import type { Lifecycle, Log, Overview } from '../domain/overview'
 import type {
   AdminOperation,
   AdminSnapshot,
@@ -40,4 +41,11 @@ export const workbenchApi = {
   samples: (filter: SampleFilter) => preview<SampleResult>('/samples', filter),
   energy: () => preview<EnergyState>('/energy'),
   energyOperation: (operation: EnergyOperation) => preview<EnergyState>('/energy', operation),
+}
+
+export const overviewApi = {
+  snapshot: () => preview<Overview>('/overview'),
+  logs: (id: string) => preview<Log[]>(`/overview/logs/${encodeURIComponent(id)}`),
+  operate: (id: string, action: Lifecycle) =>
+    preview<Overview>('/overview/operation', { id, action }),
 }
