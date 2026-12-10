@@ -104,7 +104,7 @@ def main() -> int:
     if not options.tdengine_admin_secret_env.isidentifier():
         parser.error("invalid TDengine administrator secret name")
     secret = os.environ.get(options.tdengine_admin_secret_env, "")
-    if not secret or any(ch in secret for ch in ("\\r", "\\n")):
+    if not secret or any(ch in secret for ch in ("\r", "\n")):
         parser.error("TDengine administrator secret is unavailable")
     result = asyncio.run(
         revoke(
