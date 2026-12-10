@@ -9,8 +9,8 @@ from __future__ import annotations
 import fcntl
 import hashlib
 import json
-import os
 import subprocess
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -20,7 +20,6 @@ import yaml
 from contracts import common_pb2 as common_pb
 from contracts import configuration_pb2 as configuration_pb
 from contracts import configuration_pb2_grpc as configuration_rpc
-from core.infrastructure.service_endpoint import validate_service_endpoint
 
 
 class DeploymentError(ValueError):
@@ -48,38 +47,26 @@ _BUSINESS = frozenset(
         "energy-manager",
     }
 )
-_DEFAULT_CONFIG = Path("/opt/wind-hub/deploy/cli.yaml")
+@dataclass(frozen=True, slots=True)
+class DeploymentSettings:
+    """Caller-owned configuration, independent of CLI files or framework."""
 
+    configuration_endpoint: str
+    compose_file: Path
+    project: str
+    input_files: tuple[Path, ...] = ()
 
-def _bootstrap(path: Path) -> dict[str, Any]:
-    if not path.is_file() or path.is_symlink():
-        raise ValueError("CLI bootstrap YAML does not exist or is a symlink")
-    source = yaml.safe_load(path.read_text(encoding="utf-8"))
-    if not isinstance(source, dict):
-        raise ValueError("CLI bootstrap must be a mapping")
-    if set(source) != {"schema_version", "file_version", "configuration", "docker"}:
-        raise ValueError("CLI bootstrap has unexpected fields")
-    if source["schema_version"] != "1.0.0":
-        raise ValueError("unsupported CLI bootstrap schema")
-    if not isinstance(source["file_version"], str):
-        raise ValueError("CLI file_version is required")
-    config = source["configuration"]
-    docker = source["docker"]
-    if not isinstance(config, dict) or set(config) != {"endpoint"}:
-        raise ValueError("CLI Configuration endpoint is missing")
-    validate_service_endpoint(config["endpoint"])
-    if not isinstance(docker, dict) or set(docker) != {"compose_file", "project"}:
-        raise ValueError("CLI Docker parameters must be explicit")
-    if docker["project"] != "windhub-business":
-        raise ValueError("CLI may only manage windhub-business Compose project")
-    compose = Path(docker["compose_file"])
-    if not compose.is_absolute() or compose.is_symlink() or not compose.is_file():
-        raise ValueError("CLI Compose file must be an absolute regular file")
-    return source
+    def __post_init__(self) -> None:
+        from core.infrastructure.service_endpoint import validate_service_endpoint
 
-
-def _cli_config(path: Path | None) -> dict[str, Any]:
-    return _bootstrap(path or Path(os.environ.get("WIND_HUB_CLI_BOOTSTRAP", _DEFAULT_CONFIG)))
+        validate_service_endpoint(self.configuration_endpoint)
+        if self.project != "windhub-business":
+            raise DeploymentError("only windhub-business Compose project is managed")
+        if not self.compose_file.is_absolute():
+            raise DeploymentError("Compose file must be absolute")
+        for path in (self.compose_file, *self.input_files):
+            if path.is_symlink() or not path.is_file():
+                raise DeploymentError("deployment input must be a regular file")
 
 
 def _check_sink_container_owner(service_id: str) -> None:
@@ -120,10 +107,9 @@ def _check_sink_container_owner(service_id: str) -> None:
         raise ValueError("multiple running copies of the same Sink are not permitted")
 
 
-def _configuration_ready(config: Path | None, selected: list[str]) -> str:
+def _configuration_ready(settings: DeploymentSettings, selected: list[str]) -> str:
     """Verify each selected service against live Configuration before Docker up."""
-    bootstrap = _cli_config(config)
-    command, _ = _business_compose_command(config)
+    command, _ = _business_compose_command(settings)
     try:
         resolved = subprocess.run(
             [*command, "config", "--format", "json"],
@@ -174,7 +160,7 @@ def _configuration_ready(config: Path | None, selected: list[str]) -> str:
             service_id = environment["SERVICE_ID"]
             if not isinstance(service_id, str) or not service_id.strip():
                 raise ValueError(f"business Service ID is missing for {name}")
-            if environment["CONFIGURATION_ENDPOINT"] != bootstrap["configuration"]["endpoint"]:
+            if environment["CONFIGURATION_ENDPOINT"] != settings.configuration_endpoint:
                 raise ValueError(f"Configuration endpoint mismatch for {name}")
             identities.append((service_id, roles[name], name))
         if len({item[0] for item in identities}) != len(identities):
@@ -182,7 +168,7 @@ def _configuration_ready(config: Path | None, selected: list[str]) -> str:
         for service_id, role, _name in identities:
             if role == configuration_pb.SERVICE_SINK:
                 _check_sink_container_owner(service_id)
-        with grpc.insecure_channel(bootstrap["configuration"]["endpoint"]) as channel:
+        with grpc.insecure_channel(settings.configuration_endpoint) as channel:
             stub = configuration_rpc.ConfigurationServiceStub(channel)
             info = stub.GetDatabaseInfo(common_pb.Empty(), timeout=10)
             if not info.ready or len(info.config_hash) != 64:
@@ -256,10 +242,9 @@ def _configuration_ready(config: Path | None, selected: list[str]) -> str:
         raise DeploymentError(f"business deployment preflight failed: {exc}") from exc
 
 
-def _business_compose_command(config: Path | None) -> tuple[list[str], set[str]]:
+def _business_compose_command(settings: DeploymentSettings) -> tuple[list[str], set[str]]:
     """Resolve the single authorized project and only currently defined business services."""
-    settings = _cli_config(config)
-    compose_file = Path(settings["docker"]["compose_file"])
+    compose_file = settings.compose_file
     document = yaml.safe_load(compose_file.read_text(encoding="utf-8"))
     if not isinstance(document, dict) or not isinstance(document.get("services"), dict):
         raise DeploymentError("Compose must define a services mapping")
@@ -274,7 +259,7 @@ def _business_compose_command(config: Path | None) -> tuple[list[str], set[str]]
         "docker",
         "compose",
         "-p",
-        settings["docker"]["project"],
+        settings.project,
         "-f",
         str(compose_file),
         "--env-file",
@@ -300,7 +285,7 @@ def _execute_compose(command: list[str]) -> None:
 def _guarded_business_up(
     command: list[str],
     selected: list[str],
-    config: Path | None,
+    settings: DeploymentSettings,
     *,
     action: str = "up",
 ) -> None:
@@ -311,8 +296,7 @@ def _guarded_business_up(
     """
     compose_file = Path(command[command.index("-f") + 1])
     env_file = Path(command[command.index("--env-file") + 1])
-    bootstrap_file = config or Path(os.environ.get("WIND_HUB_CLI_BOOTSTRAP", _DEFAULT_CONFIG))
-    paths = (compose_file, env_file, bootstrap_file)
+    paths = (compose_file, env_file, *settings.input_files)
 
     def fingerprints() -> tuple[tuple[int, int, str], ...]:
         result: list[tuple[int, int, str]] = []
@@ -327,11 +311,11 @@ def _guarded_business_up(
         fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
         baseline = fingerprints()
         _execute_compose([*command, "config", "--quiet"])
-        expected_hash = _configuration_ready(config, selected)
+        expected_hash = _configuration_ready(settings, selected)
         if fingerprints() != baseline:
             raise DeploymentError("deployment inputs changed during preflight")
         try:
-            endpoint = _cli_config(config)["configuration"]["endpoint"]
+            endpoint = settings.configuration_endpoint
             with grpc.insecure_channel(endpoint) as channel:
                 info = configuration_rpc.ConfigurationServiceStub(channel).GetDatabaseInfo(
                     common_pb.Empty(), timeout=10
@@ -347,22 +331,24 @@ def _guarded_business_up(
 
 
 
-def plan(config: Path | None = None) -> dict[str, Any]:
+def plan(settings: DeploymentSettings) -> dict[str, Any]:
     """Return only deployable business services from the declared Compose."""
-    _, available = _business_compose_command(config)
+    _, available = _business_compose_command(settings)
     return {"project": "windhub-business", "services": sorted(available)}
 
 
-def validate(config: Path | None = None) -> str:
+def validate(settings: DeploymentSettings) -> str:
     """Check both Compose grammar and the authoritative service DTO/Hash."""
-    command, available = _business_compose_command(config)
+    command, available = _business_compose_command(settings)
     _execute_compose([*command, "config", "--quiet"])
-    return _configuration_ready(config, sorted(available))
+    return _configuration_ready(settings, sorted(available))
 
 
-def up(names: list[str], *, all_services: bool = False, config: Path | None = None) -> None:
+def up(
+    names: list[str], *, all_services: bool = False, settings: DeploymentSettings
+) -> None:
     """Deploy selected services with the local lock and TOCTOU checks."""
-    command, available = _business_compose_command(config)
+    command, available = _business_compose_command(settings)
     selected = list(names)
     if all_services and selected:
         raise DeploymentError("--all cannot be combined with named services")
@@ -372,35 +358,35 @@ def up(names: list[str], *, all_services: bool = False, config: Path | None = No
         raise DeploymentError("name at least one service or use --all")
     if len(selected) != len(set(selected)) or set(selected) - available:
         raise DeploymentError("unknown, duplicate or disabled Compose business service")
-    _guarded_business_up(command, selected, config)
+    _guarded_business_up(command, selected, settings)
 
 
-def operate_service(action: str, service: str, config: Path | None = None) -> None:
+def operate_service(action: str, service: str, settings: DeploymentSettings) -> None:
     """Operate an authorized single business service only."""
     if action not in {"up", "stop", "start", "ps", "logs"}:
         raise DeploymentError("only up/stop/start/ps/logs are allowed")
     if service not in _BUSINESS:
         raise DeploymentError("Configuration and infrastructure are not managed")
-    command, available = _business_compose_command(config)
+    command, available = _business_compose_command(settings)
     if service not in available:
         raise DeploymentError("business service is not present in Compose")
     if action in {"up", "start"}:
-        _guarded_business_up(command, [service], config, action=action)
+        _guarded_business_up(command, [service], settings, action=action)
     elif action == "logs":
         _execute_compose([*command, "logs", "--tail", "100", "--", service])
     else:
         _execute_compose([*command, action, service])
 
 
-def status(config: Path | None = None) -> None:
+def status(settings: DeploymentSettings) -> None:
     """Inspect only the authorized business Compose project."""
-    command, _ = _business_compose_command(config)
+    command, _ = _business_compose_command(settings)
     _execute_compose([*command, "ps"])
 
 
-def down(*, confirm: bool, config: Path | None = None) -> None:
+def down(*, confirm: bool, settings: DeploymentSettings) -> None:
     """Remove business containers, retaining volumes and Configuration."""
     if not confirm:
         raise DeploymentError("deploy down requires explicit --yes")
-    command, _ = _business_compose_command(config)
+    command, _ = _business_compose_command(settings)
     _execute_compose([*command, "down"])
