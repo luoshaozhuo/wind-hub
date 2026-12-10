@@ -9,9 +9,8 @@ import pytest
 import yaml
 from typer.testing import CliRunner
 
-from cli.main import app
+from cli.main import _bootstrap, _deployment_settings, app
 from deployment import service as deployment_service
-from deployment.service import _bootstrap
 
 pytestmark = [pytest.mark.unit, pytest.mark.functional]
 RUNNER = CliRunner()
@@ -310,7 +309,7 @@ def test_deploy_rejects_runtime_endpoint_drift_before_network(
 
     monkeypatch.setattr(deployment_service.subprocess, "run", fake_compose)
     with pytest.raises(Exception, match="Configuration endpoint mismatch"):
-        deployment_service._configuration_ready(bootstrap, ["sink"])
+        deployment_service._configuration_ready(_deployment_settings(bootstrap), ["sink"])
 
 
 def test_deploy_refuses_loopback_only_grpc_listener(
@@ -386,7 +385,7 @@ def test_deploy_refuses_loopback_only_grpc_listener(
     monkeypatch.setattr(deployment_service.grpc, "insecure_channel", lambda _: Channel())
     monkeypatch.setattr(deployment_service.configuration_rpc, "ConfigurationServiceStub", Stub)
     with pytest.raises(deployment_service.DeploymentError, match="loopback gRPC bind address"):
-        deployment_service._configuration_ready(bootstrap, ["sink"])
+        deployment_service._configuration_ready(_deployment_settings(bootstrap), ["sink"])
 
 
 def _gateway_compose_scaffold(tmp_path: Path) -> Path:
@@ -492,7 +491,7 @@ def test_deploy_rejects_duplicate_gateway_service_ids(
     with pytest.raises(
         deployment_service.DeploymentError, match="G1 and G2 must use distinct Service IDs"
     ):
-        deployment_service._configuration_ready(bootstrap, ["gateway-g1"])
+        deployment_service._configuration_ready(_deployment_settings(bootstrap), ["gateway-g1"])
 
 
 def test_deploy_rejects_gateway_role_crossed_industrial_networks(
@@ -516,7 +515,7 @@ def test_deploy_rejects_gateway_role_crossed_industrial_networks(
     }
     _wire_gateway_fakes(monkeypatch, payload, {"gw-g1-main": "10.64.0.10"})
     with pytest.raises(deployment_service.DeploymentError, match="cannot attach to device_field"):
-        deployment_service._configuration_ready(bootstrap, ["gateway-g1"])
+        deployment_service._configuration_ready(_deployment_settings(bootstrap), ["gateway-g1"])
 
 
 def test_deploy_rejects_gateway_missing_role_industrial_network(
@@ -538,7 +537,7 @@ def test_deploy_rejects_gateway_missing_role_industrial_network(
     with pytest.raises(
         deployment_service.DeploymentError, match="missing device_field industrial address"
     ):
-        deployment_service._configuration_ready(bootstrap, ["gateway-g2"])
+        deployment_service._configuration_ready(_deployment_settings(bootstrap), ["gateway-g2"])
 
 
 def test_deploy_accepts_distinct_gateway_roles_with_role_industrial_bindings(
@@ -564,4 +563,4 @@ def test_deploy_accepts_distinct_gateway_roles_with_role_industrial_bindings(
         payload,
         {"gw-g1-main": "10.64.0.10", "gw-g2-main": "10.64.0.20"},
     )
-    deployment_service._configuration_ready(bootstrap, ["gateway-g1", "gateway-g2"])
+    deployment_service._configuration_ready(_deployment_settings(bootstrap), ["gateway-g1", "gateway-g2"])
