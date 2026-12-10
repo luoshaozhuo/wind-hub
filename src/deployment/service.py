@@ -20,6 +20,7 @@ import yaml
 from contracts import common_pb2 as common_pb
 from contracts import configuration_pb2 as configuration_pb
 from contracts import configuration_pb2_grpc as configuration_rpc
+from core.infrastructure.service_endpoint import validate_service_endpoint
 
 
 class DeploymentError(ValueError):
@@ -57,8 +58,6 @@ class DeploymentSettings:
     input_files: tuple[Path, ...] = ()
 
     def __post_init__(self) -> None:
-        from core.infrastructure.service_endpoint import validate_service_endpoint
-
         validate_service_endpoint(self.configuration_endpoint)
         if self.project != "windhub-business":
             raise DeploymentError("only windhub-business Compose project is managed")
