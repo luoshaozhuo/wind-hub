@@ -48,9 +48,19 @@ def _bootstrap_file(tmp_path: Path) -> Path:
     return path
 
 
+def _settings(path: Path) -> service.DeploymentSettings:
+    return service.DeploymentSettings(
+        configuration_endpoint="127.0.0.1:50051",
+        compose_file=path.parent / "compose.yaml",
+        project="windhub-business",
+        input_files=(path,),
+    )
+
+
+
 def test_plan_never_includes_configuration_or_external_services(tmp_path: Path) -> None:
     path = _bootstrap_file(tmp_path)
-    assert service.plan(path) == {
+    assert service.plan(_settings(path)) == {
         "project": "windhub-business",
         "services": ["collector-realtime", "sink"],
     }
@@ -65,7 +75,7 @@ def test_up_rejects_invalid_selection_before_any_compose(
 ) -> None:
     path = _bootstrap_file(tmp_path)
     with pytest.raises(service.DeploymentError):
-        service.up(names, all_services=all_services, config=path)
+        service.up(names, all_services=all_services, settings=_settings(path))
 
 
 def test_up_routes_only_authorized_selection_through_preflight(
@@ -74,7 +84,7 @@ def test_up_routes_only_authorized_selection_through_preflight(
     path = _bootstrap_file(tmp_path)
     accepted: list[list[str]] = []
 
-    def guarded(_command: list[str], selected: list[str], _config: Path | None) -> None:
+    def guarded(_command: list[str], selected: list[str], _settings: service.DeploymentSettings) -> None:
         accepted.append(selected)
 
     monkeypatch.setattr(service, "_guarded_business_up", guarded)
@@ -89,12 +99,12 @@ def test_single_service_start_cannot_bypass_guarded_preflight(
     called: list[tuple[list[str], str]] = []
 
     def guarded(
-        _command: list[str], selected: list[str], _config: Path | None, *, action: str
+        _command: list[str], selected: list[str], _settings: service.DeploymentSettings, *, action: str
     ) -> None:
         called.append((selected, action))
 
     monkeypatch.setattr(service, "_guarded_business_up", guarded)
-    service.operate_service("start", "sink", path)
+    service.operate_service("start", "sink", _settings(path))
     assert called == [(["sink"], "start")]
 
 
@@ -112,21 +122,27 @@ def test_down_requires_confirmation_and_never_removes_volumes(
     assert "-v" not in commands[0]
 
 
-def test_cli_preserves_deployment_exit_code(monkeypatch: pytest.MonkeyPatch) -> None:
-    def failing(_config: Path | None) -> None:
+def test_cli_preserves_deployment_exit_code(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    path = _bootstrap_file(tmp_path)
+    def failing(_settings: service.DeploymentSettings) -> None:
         raise service.DeploymentExecutionError(23)
 
     monkeypatch.setattr(service, "status", failing)
-    result = CliRunner().invoke(app, ["deploy", "status"])
+    result = CliRunner().invoke(app, ["deploy", "status", "--config", str(path)])
     assert result.exit_code == 23
 
 
-def test_cli_maps_deployment_preflight_error(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_cli_maps_deployment_preflight_error(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    path = _bootstrap_file(tmp_path)
     def failing(_config: Path | None) -> None:
         raise service.DeploymentError("configuration hash drift")
 
     monkeypatch.setattr(service, "status", failing)
-    result = CliRunner().invoke(app, ["deploy", "status"])
+    result = CliRunner().invoke(app, ["deploy", "status", "--config", str(path)])
     assert result.exit_code != 0
     assert "configuration hash drift" in result.output
 
