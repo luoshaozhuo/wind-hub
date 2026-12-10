@@ -108,6 +108,29 @@ describe('overview Mock API', () => {
     }
   })
 
+  it('streams the latest ten Mock logs without repeating records or inventing logs for a disconnected host', async () => {
+    const second = Math.ceil(Date.now() / 1000) * 1000 + 2000
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(second)
+    try {
+      const first: Log[] = await (await get('/logs/collector')).json()
+      const sameTick: Log[] = await (await get('/logs/collector')).json()
+      const offline: Log[] = await (await get('/logs/storage')).json()
+      expect(first).toHaveLength(10)
+      expect(first[0]?.message).toContain('Mock 采集速率')
+      expect(sameTick).toEqual(first)
+      clock.mockReturnValue(second + 1000)
+      const next: Log[] = await (await get('/logs/collector')).json()
+      expect(next).toHaveLength(10)
+      expect(next[0]?.id).not.toBe(first[0]?.id)
+      expect(next[1]?.id).toBe(first[0]?.id)
+      expect(new Set(next.map(({ id }) => id)).size).toBe(10)
+      expect(next[0]?.message).not.toBe(first[0]?.message)
+      expect(await (await get('/logs/storage')).json()).toEqual(offline)
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
   it('limits lifecycle actions by state and captures the newest ten logs independently', async () => {
     const logs: Log[] = await (await get('/logs/sink')).json()
     expect(logs).toHaveLength(10)

@@ -178,23 +178,25 @@ const available = (action: Lifecycle) =>
           <h3 class="app-section-title">
             Logs
             <span class="app-caption">{{
-              unitHostReachable ? '最近 10 条' : '上次可用的日志（最多 10 条）'
+              unitHostReachable ? '最近 10 条 · 每秒更新' : '上次可用的日志（最多 10 条）'
             }}</span>
           </h3>
-          <el-skeleton v-if="logPending" :rows="2" animated />
-          <el-alert
-            v-else-if="logError"
-            title="日志加载失败，关闭后重新打开可重试。"
-            type="error"
-            :closable="false"
-          />
-          <p v-else-if="!logs?.length" class="app-caption">暂无日志。</p>
-          <ol v-else class="overview-log-list app-mono" aria-label="最近日志">
-            <li v-for="(row, i) in logs" :key="i">
-              <time>{{ new Date(row.time).toLocaleTimeString() }}</time> {{ row.level }}
-              {{ row.message }}
-            </li>
-          </ol>
+          <el-skeleton v-if="logPending && !logs?.length" :rows="2" animated />
+          <template v-else>
+            <el-alert
+              v-if="logError"
+              :title="logs?.length ? '日志更新失败，正在显示上次记录。' : '暂时无法读取日志。'"
+              type="warning"
+              :closable="false"
+            />
+            <ol v-if="logs?.length" class="overview-log-list app-mono" aria-label="最近日志">
+              <li v-for="row in logs" :key="row.id">
+                <time>{{ new Date(row.time).toLocaleTimeString() }}</time> {{ row.level }}
+                {{ row.message }}
+              </li>
+            </ol>
+            <p v-else-if="!logError" class="app-caption">暂无日志。</p>
+          </template>
         </section>
       </template>
       <section v-else-if="endpoint" class="overview-endpoint">

@@ -41,7 +41,7 @@ export type Unit = {
 }
 export type Endpoint = { id: string; title: string; peers: Check[] }
 export type Selection = { kind: 'host' | 'unit' | 'endpoint'; id: string }
-export type Log = { time: string; level: string; message: string }
+export type Log = { id: string; time: string; level: string; message: string }
 export type Lifecycle = 'install' | 'start' | 'stop' | 'delete'
 export type Edge = {
   id: string

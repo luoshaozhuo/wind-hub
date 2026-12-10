@@ -63,7 +63,11 @@ export const workbenchApi = {
 export const overviewApi = {
   snapshot: (signal?: AbortSignal) =>
     preview<Overview>('/overview', undefined, { signal, timeoutMs: 6000 }),
-  logs: (id: string) => preview<Log[]>(`/overview/logs/${encodeURIComponent(id)}`),
+  logs: (id: string, signal?: AbortSignal) =>
+    preview<Log[]>(`/overview/logs/${encodeURIComponent(id)}`, undefined, {
+      signal,
+      timeoutMs: 5000,
+    }),
   operate: (id: string, action: Lifecycle) =>
     preview<Overview>('/overview/operation', { id, action }, { timeoutMs: 8000 }),
 }

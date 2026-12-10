@@ -2,6 +2,7 @@ import { http, HttpResponse } from 'msw'
 import {
   canOperateUnit,
   displayRuntime,
+  formatUnitTelemetry,
   getHostReachability,
   type Lifecycle,
   type Unit,
@@ -74,6 +75,7 @@ function simulateTelemetry(id: string, time: string): UnitTelemetry | null {
 }
 const middleware = new Set<string>(['redis', 'nats', 'kafka', 'tdengine'])
 const logEntries: Record<string, Log[]> = {}
+let logSequence = 0
 const healthChecks = new Map<string, NonNullable<Unit['health']>['checks']>()
 const recheckAt = new Map<string, number>()
 const edge = (
@@ -122,6 +124,7 @@ const snapshot: Overview = {
     if (!isMiddleware && runtime === 'running') {
       const entries = ['服务初始化', '配置已加载', '运行状态已更新', '已就绪']
       logEntries[id] = Array.from({ length: 14 }, (_, n) => ({
+        id: id + '-seed-' + n,
         time: new Date(Date.parse(hostSampleTime(host)) - n * 8000).toISOString(),
         level: 'INFO',
         message: n > 9 ? '服务启动中' : entries[n % entries.length]!,
@@ -303,6 +306,7 @@ export function mockLifecycle(id: string, action: Lifecycle): string | undefined
   }
   logEntries[id] = [
     {
+      id: id + '-operation-' + ++logSequence,
       time: new Date().toISOString(),
       level: 'INFO',
       message: {
@@ -319,11 +323,37 @@ export function mockLifecycle(id: string, action: Lifecycle): string | undefined
   }
 }
 
+function latestLogs(id: string): Log[] {
+  let rows = logEntries[id] ?? []
+  const unit = findMockUnit(id)
+  const observedAt = Math.floor(Date.now() / 1000) * 1000
+  if (
+    unit &&
+    mockUnitState(unit) === 'running' &&
+    !recheckAt.has(id) &&
+    (!rows[0] || Date.parse(rows[0].time) < observedAt)
+  ) {
+    const time = new Date(observedAt).toISOString()
+    const metric = simulateTelemetry(id, time)
+    if (metric) {
+      rows = [
+        {
+          id: id + '-sample-' + observedAt,
+          time,
+          level: 'INFO',
+          message: 'Mock ' + metric.label + ' ' + formatUnitTelemetry(metric),
+        },
+        ...rows,
+      ].slice(0, 100)
+      logEntries[id] = rows
+    }
+  }
+  return rows.slice(0, LOG_TAIL)
+}
+
 export const overviewHandlers = [
   http.get(base, () => HttpResponse.json(readSnapshot())),
-  http.get(`${base}/logs/:id`, ({ params }) =>
-    HttpResponse.json((logEntries[String(params.id)] ?? []).slice(0, LOG_TAIL)),
-  ),
+  http.get(`${base}/logs/:id`, ({ params }) => HttpResponse.json(latestLogs(String(params.id)))),
   http.post(`${base}/operation`, async ({ request }) => {
     const input = (await request.json().catch(() => null)) as {
       id?: unknown

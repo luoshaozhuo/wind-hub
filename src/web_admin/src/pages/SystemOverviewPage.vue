@@ -69,8 +69,12 @@ const logsId = computed(() => unit.value?.id ?? '')
 const logsKey = computed(() => ['workbench', 'overview-logs', logsId.value] as const)
 const logs = useQuery({
   queryKey: logsKey,
-  queryFn: ({ queryKey }) => overviewApi.logs(queryKey[2]),
+  queryFn: ({ queryKey, signal }) => overviewApi.logs(queryKey[2], signal),
   enabled: computed(() => !!logsId.value),
+  refetchInterval: computed(() =>
+    logsId.value && unitHostReachable.value ? OVERVIEW_REFRESH_MS : false,
+  ),
+  refetchIntervalInBackground: true,
   retry: false,
   staleTime: 0,
   gcTime: 0,
@@ -256,7 +260,7 @@ async function run(action: Lifecycle) {
         :unit="unit"
         :endpoint="endpoint"
         :logs="logs.data.value"
-        :log-pending="logs.isFetching.value"
+        :log-pending="logs.isPending.value"
         :log-error="logs.isError.value"
         :pending="busy"
         :operation-blocked="selectedBlocked"
