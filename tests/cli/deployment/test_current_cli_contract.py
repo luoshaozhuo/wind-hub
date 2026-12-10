@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -14,6 +16,25 @@ from deployment import service as deployment_service
 
 pytestmark = [pytest.mark.unit, pytest.mark.functional]
 RUNNER = CliRunner()
+
+
+def _fake_compose_with_empty_local_owners(
+    command: list[str],
+    *,
+    services_payload: dict[str, object],
+) -> subprocess.CompletedProcess[str]:
+    """Model Compose configuration and an empty local Docker owner inventory."""
+    if command[:2] == ["docker", "ps"] and "--all" in command:
+        return subprocess.CompletedProcess(command, 0, stdout="")
+    if command[:2] == ["docker", "compose"] and command[-3:] == [
+        "config", "--format", "json"
+    ]:
+        return subprocess.CompletedProcess(
+            command,
+            0,
+            stdout=json.dumps({"services": services_payload}),
+        )
+    raise AssertionError(f"unexpected Docker operation: {command!r}")
 
 
 @pytest.mark.parametrize(
@@ -317,8 +338,6 @@ def test_deploy_refuses_loopback_only_grpc_listener(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    import json
-    import subprocess
     from types import SimpleNamespace
 
     from contracts import configuration_pb2 as config_pb
@@ -342,18 +361,18 @@ def test_deploy_refuses_loopback_only_grpc_listener(
         encoding="utf-8",
     )
 
-    def fake_compose(*_args: object, **_kwargs: object) -> subprocess.CompletedProcess[str]:
-        payload = {
-            "services": {
+    def fake_compose(command: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        return _fake_compose_with_empty_local_owners(
+            command,
+            services_payload={
                 "sink": {
                     "environment": {
                         "SERVICE_ID": "sink-main",
                         "CONFIGURATION_ENDPOINT": "configuration:50051",
                     }
                 }
-            }
-        }
-        return subprocess.CompletedProcess([], 0, stdout=json.dumps(payload))
+            },
+        )
 
     class Channel:
         def __enter__(self) -> Channel:
@@ -429,17 +448,13 @@ def _wire_gateway_fakes(
     services_payload: dict[str, object],
     bind_by_service: dict[str, str],
 ) -> None:
-    import json
-    import subprocess
     from types import SimpleNamespace
 
     from contracts import configuration_pb2 as config_pb
 
-    def fake_compose(*_args: object, **_kwargs: object) -> subprocess.CompletedProcess[str]:
-        return subprocess.CompletedProcess(
-            [],
-            0,
-            stdout=json.dumps({"services": services_payload}),
+    def fake_compose(command: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        return _fake_compose_with_empty_local_owners(
+            command, services_payload=services_payload
         )
 
     class Channel:
