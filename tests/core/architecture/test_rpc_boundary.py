@@ -36,6 +36,8 @@ _ALLOWED_PB2_PREFIXES = (
     "industrial_gateway/main.py",
     "data_generator/main.py",
     "configuration_service/",
+    # Deployment shares an outbound Configuration RPC adapter, never a wire-facing domain.
+    "deployment/infrastructure/",
     # DTO translation and all actual transport adapters are infrastructure.
     "collector/infrastructure/",
     "commander/infrastructure/",
