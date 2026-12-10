@@ -15,7 +15,7 @@ pytestmark = [pytest.mark.module, pytest.mark.functional]
 
 ROOT = Path(__file__).resolve().parents[3]
 SEED = ROOT / "deploy" / "windhub_configuration.sqlite3"
-ALIGN = ROOT / "deploy" / "align_standard_seed.py"
+ALIGN = ROOT / "scripts" / "deployment" / "align_standard_seed.py"
 
 # align_standard_seed._RENAMES 的逆向映射（规范形态 -> 发行形态），
 # 仅用于构造迁移程序的真实输入夹具；按无碰撞顺序执行。
