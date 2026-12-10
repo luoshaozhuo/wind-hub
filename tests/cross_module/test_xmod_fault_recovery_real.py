@@ -113,9 +113,10 @@ def _fault_window(
     matched: dict[str, Any] | None = None
     batch_ids: list[str] = []
     reconciled: dict[str, Any] | None = None
+    direct: dict[str, Any] | None = None
     tolerance = segment["tolerance"]
-    threshold = float(recovery["minimum_storage_fraction"]) if persistent else None
-    if threshold is not None:
+    threshold = float(recovery["minimum_storage_fraction"]) if persistent else 0.0
+    if persistent:
         assert 0 < threshold <= 1
     # Fault-window identity is derived from accepted JetStream reliable batches,
     # not from the DG physics integrator's internal timestep cadence.
@@ -208,6 +209,7 @@ def _fault_window(
     }
     if persistent:
         assert reconciled is not None, "no accepted reliable JetStream samples in fault window"
+        assert direct is not None, "no direct TDengine reconciliation"
         assert reconciled["coverage_fraction"] >= threshold, reconciled
         assert direct["coverage_fraction"] >= threshold, direct
         evidence["persistence_reconciliation"] = reconciled
