@@ -1,7 +1,7 @@
 // App 级 Server State → Config Store 同步：Vue Query 持有全部配置/运行态
 // 查询（1s refetchInterval），结果到达时推入
 // configStore.syncFromServer；脏状态下 store 只补丁运行时字段。
-import { computed, watch } from 'vue'
+import { computed, watch, type Ref } from 'vue'
 import { useQuery } from '@tanstack/vue-query'
 import { qk } from '../api/queryKeys'
 import { fetchDefinitions, fetchSettings } from '../api/config'
@@ -13,7 +13,7 @@ import { useConfigStore } from '../stores/config'
 
 const RUNTIME_REFETCH_MS = 1000
 
-export function useServerSnapshot() {
+export function useServerSnapshot(overviewEnabled: Readonly<Ref<boolean>>) {
   const configStore = useConfigStore()
 
   const settings = useQuery({ queryKey: qk.settings, queryFn: fetchSettings })
@@ -35,6 +35,7 @@ export function useServerSnapshot() {
   })
   const overview = useQuery({
     queryKey: qk.overview,
+    enabled: overviewEnabled,
     queryFn: fetchOverview,
     refetchInterval: RUNTIME_REFETCH_MS,
   })
@@ -64,14 +65,23 @@ export function useServerSnapshot() {
     (data) => data && configStore.syncFromServer({ overview: data }),
   )
 
-  const queries = [settings, definitions, devices, tasks, sinks, overview]
+  const queries = computed(() => [
+    settings,
+    definitions,
+    devices,
+    tasks,
+    sinks,
+    ...(overviewEnabled.value ? [overview] : []),
+  ])
   // connecting / apiError 只是状态信号，不得用于卸载业务页面：
   // API 失败时业务结构仍以 Store 默认值 / 最后一次有效数据渲染。
-  const connecting = computed(() => queries.some((q) => q.isPending.value))
-  const apiError = computed(() => queries.find((q) => q.isError.value)?.error.value?.message || '')
+  const connecting = computed(() => queries.value.some((q) => q.isPending.value))
+  const apiError = computed(
+    () => queries.value.find((q) => q.isError.value)?.error.value?.message || '',
+  )
 
   function retry() {
-    for (const q of queries) void q.refetch()
+    for (const q of queries.value) void q.refetch()
   }
 
   return { connecting, apiError, retry }

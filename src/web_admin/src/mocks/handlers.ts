@@ -3,9 +3,11 @@
 import { http, HttpResponse } from 'msw'
 import { workbenchHandlers } from './workbench'
 import { overviewHandlers } from './overview'
+import { siteDiagnosticsHandlers } from './siteDiagnostics'
 import type { components } from '../api/generated/schema'
 import { buildDefinitions, workersSeed } from './data'
 import { mockState } from './state'
+import { saveSiteIdentity } from './siteIdentity'
 import {
   LATENCY,
   applyConfigText,
@@ -77,12 +79,19 @@ function errStatus(code: string): number {
 export const handlers = [
   ...workbenchHandlers,
   ...overviewHandlers,
+  ...siteDiagnosticsHandlers,
   // -- 启动依赖：settings / definitions / devices / tasks / sinks / overview --
   http.get(`${API}/settings`, () => HttpResponse.json(mockState.settings)),
   http.put(`${API}/settings`, async ({ request }) => {
     const body = await readJson<components['schemas']['SettingsRequest']>(request)
     await sleep(LATENCY.configApply)
-    return HttpResponse.json(updateSettings(body))
+    const result = updateSettings(body)
+    if (result.success)
+      saveSiteIdentity({
+        site_id: mockState.settings.site_id,
+        site_name: mockState.settings.site_name ?? '',
+      })
+    return HttpResponse.json(result)
   }),
   http.get(`${API}/definitions`, () => HttpResponse.json(buildDefinitions())),
   http.put(`${API}/admin-state`, async ({ request }) => {

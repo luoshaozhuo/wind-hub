@@ -17,8 +17,8 @@ export type ConfigRevisionDto = components['schemas']['ConfigRevisionResponse']
 // Settings
 // ---------------------------------------------------------------------------
 export const settingsSeed: SettingsDto = {
-  site_id: 'wind_farm_a',
-  site_name: '示例风场',
+  site_id: '',
+  site_name: '',
   api_enabled: true,
   api_host: '0.0.0.0',
   api_port: 8080,

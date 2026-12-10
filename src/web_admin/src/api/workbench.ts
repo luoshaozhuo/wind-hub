@@ -3,6 +3,14 @@
 import { ApiError } from './client'
 import type { Lifecycle, Log, Overview } from '../domain/overview'
 import type {
+  DiagnosticCatalog,
+  HostObservation,
+  PointObservation,
+  PortGroup,
+  PortObservation,
+  WriteObservation,
+} from '../domain/siteDiagnostics'
+import type {
   AdminOperation,
   AdminSnapshot,
   EnergyOperation,
@@ -70,4 +78,47 @@ export const overviewApi = {
     }),
   operate: (id: string, action: Lifecycle) =>
     preview<Overview>('/overview/operation', { id, action }, { timeoutMs: 8000 }),
+}
+
+export const siteDiagnosticsApi = {
+  catalog: (siteId: string, signal?: AbortSignal) =>
+    preview<DiagnosticCatalog>(diagnosticPath(siteId, 'catalog'), undefined, {
+      signal,
+      timeoutMs: 6000,
+    }),
+  hosts: (siteId: string, networks: string[], signal: AbortSignal) =>
+    preview<HostObservation[]>(
+      diagnosticPath(siteId, 'hosts'),
+      { networks },
+      { signal, timeoutMs: 8000 },
+    ),
+  ports: (siteId: string, networks: string[], group: PortGroup, signal: AbortSignal) =>
+    preview<PortObservation[]>(
+      diagnosticPath(siteId, 'ports'),
+      { networks, group },
+      { signal, timeoutMs: 8000 },
+    ),
+  read: (siteId: string, deviceId: string, tableId: string, signal: AbortSignal) =>
+    preview<PointObservation[]>(
+      diagnosticPath(siteId, 'read'),
+      { deviceId, tableId },
+      { signal, timeoutMs: 8000 },
+    ),
+  write: (
+    siteId: string,
+    deviceId: string,
+    tableId: string,
+    pointId: string,
+    value: number | boolean,
+    signal: AbortSignal,
+  ) =>
+    preview<WriteObservation>(
+      diagnosticPath(siteId, 'write'),
+      { deviceId, tableId, pointId, value },
+      { signal, timeoutMs: 8000 },
+    ),
+}
+
+function diagnosticPath(siteId: string, action: string) {
+  return '/diagnostics/' + encodeURIComponent(siteId) + '/' + action
 }
