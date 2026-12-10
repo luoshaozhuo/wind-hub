@@ -79,10 +79,16 @@ class DeploymentSettings:
         object.__setattr__(self, "_input_snapshot", _fingerprints(paths))
 
 
-def _check_sink_container_owner(service_id: str) -> None:
-    """Reject another local Docker project's active copy of the same Sink."""
+def _check_local_business_owners(selected: dict[str, str]) -> None:
+    """Reject competing or stale local Compose owners for selected Service IDs.
+
+    This is a same-Docker-daemon preflight only. It does not prove isolation
+    from an independent host, nor authorize cross-host failover.
+    """
+    if not selected:
+        return
     listed = subprocess.run(
-        ["docker", "ps", "--quiet", "--filter", "label=com.docker.compose.service=sink"],
+        ["docker", "ps", "--quiet", "--filter", "label=com.docker.compose.service"],
         check=True,
         capture_output=True,
         text=True,
@@ -98,23 +104,37 @@ def _check_sink_container_owner(service_id: str) -> None:
         text=True,
         timeout=20,
     )
-    same_project_owners = 0
+    if len(inspected.stdout.splitlines()) != len(ids):
+        raise ValueError("Docker returned incomplete local business ownership evidence")
+    selected_ids = set(selected.values())
+    found: dict[str, int] = {}
     for raw in inspected.stdout.splitlines():
         item = json.loads(raw)
-        settings = item.get("Config") or {}
-        labels = settings.get("Labels") or {}
-        env = dict(
-            entry.split("=", 1)
-            for entry in settings.get("Env") or []
-            if isinstance(entry, str) and "=" in entry
-        )
-        if env.get("SERVICE_ID") != service_id:
-            continue
-        if labels.get("com.docker.compose.project") != "windhub-business":
-            raise ValueError("another active Docker deployment already owns this Sink Service ID")
-        same_project_owners += 1
-    if same_project_owners > 1:
-        raise ValueError("multiple running copies of the same Sink are not permitted")
+        if not isinstance(item, dict):
+            raise ValueError("Docker returned invalid container ownership evidence")
+        configuration = item.get("Config")
+        if not isinstance(configuration, dict):
+            raise ValueError("Docker container configuration is missing")
+        labels = configuration.get("Labels")
+        environment = configuration.get("Env")
+        if not isinstance(labels, dict) or not isinstance(environment, list):
+            raise ValueError("Docker container labels or environment are missing")
+        if any(not isinstance(entry, str) or "=" not in entry for entry in environment):
+            raise ValueError("Docker container environment is invalid")
+        env = dict(entry.split("=", 1) for entry in environment)
+        project = labels.get("com.docker.compose.project")
+        service = labels.get("com.docker.compose.service")
+        actual_id = env.get("SERVICE_ID", "")
+        if not isinstance(project, str) or not isinstance(service, str):
+            raise ValueError("Docker container Compose identity is missing")
+        if project == "windhub-business" and service in selected:
+            if actual_id != selected[service]:
+                raise ValueError("existing local container uses a stale Service ID")
+            found[service] = found.get(service, 0) + 1
+            if found[service] > 1:
+                raise ValueError("multiple local containers own the same business service")
+        elif actual_id in selected_ids:
+            raise ValueError("another local Docker deployment owns a selected Service ID")
 
 
 def _configuration_ready(settings: DeploymentSettings, selected: list[str]) -> str:
@@ -162,9 +182,7 @@ def _configuration_ready(settings: DeploymentSettings, selected: list[str]) -> s
             identities.append((service_id, name))
         if len({item[0] for item in identities}) != len(identities):
             raise ValueError("multiple business services use the same Service ID")
-        for service_id, service_name in identities:
-            if service_name == "sink":
-                _check_sink_container_owner(service_id)
+        _check_local_business_owners({name: service_id for service_id, name in identities})
         return configuration_client.verify_runtime_configuration(
             settings.configuration_endpoint, identities, services_config, gateway_networks
         )
