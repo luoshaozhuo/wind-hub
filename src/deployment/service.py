@@ -20,10 +20,6 @@ import yaml
 from core.infrastructure.service_endpoint import validate_service_endpoint
 from deployment.infrastructure import configuration_client
 
-# Transport reference is shared with test fixtures that install a real gRPC test stub.
-configuration_rpc = configuration_client.configuration_rpc
-
-
 class DeploymentError(ValueError):
     """Refused deployment request or failed safety precondition."""
 

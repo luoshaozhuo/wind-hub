@@ -176,7 +176,7 @@ def test_deploy_all_selects_only_services_present_in_compose(
     monkeypatch.setattr(deployment_service, "_execute_compose", capture)
     monkeypatch.setattr(deployment_service, "_configuration_ready", lambda *_: "0" * 64)
     monkeypatch.setattr(deployment_service.grpc, "insecure_channel", lambda _: Channel())
-    monkeypatch.setattr(deployment_service.configuration_rpc, "ConfigurationServiceStub", Stub)
+    monkeypatch.setattr(deployment_service.configuration_client.configuration_rpc, "ConfigurationServiceStub", Stub)
     result = RUNNER.invoke(app, ["deploy", "up", "--all", "--config", str(bootstrap)])
     assert result.exit_code == 0, result.output
     assert len(recorded) == 2
@@ -379,7 +379,7 @@ def test_deploy_refuses_loopback_only_grpc_listener(
 
     monkeypatch.setattr(deployment_service.subprocess, "run", fake_compose)
     monkeypatch.setattr(deployment_service.grpc, "insecure_channel", lambda _: Channel())
-    monkeypatch.setattr(deployment_service.configuration_rpc, "ConfigurationServiceStub", Stub)
+    monkeypatch.setattr(deployment_service.configuration_client.configuration_rpc, "ConfigurationServiceStub", Stub)
     with pytest.raises(deployment_service.DeploymentError, match="loopback gRPC bind address"):
         deployment_service._configuration_ready(_deployment_settings(bootstrap), ["sink"])
 
@@ -468,7 +468,7 @@ def _wire_gateway_fakes(
 
     monkeypatch.setattr(deployment_service.subprocess, "run", fake_compose)
     monkeypatch.setattr(deployment_service.grpc, "insecure_channel", lambda _: Channel())
-    monkeypatch.setattr(deployment_service.configuration_rpc, "ConfigurationServiceStub", Stub)
+    monkeypatch.setattr(deployment_service.configuration_client.configuration_rpc, "ConfigurationServiceStub", Stub)
 
 
 def test_deploy_rejects_duplicate_gateway_service_ids(

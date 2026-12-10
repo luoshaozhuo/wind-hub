@@ -9,10 +9,11 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 import grpc
 from google.protobuf.any_pb2 import Any as ProtoAny
+from google.protobuf.descriptor import Descriptor
 from google.protobuf.message import Message
 
 from contracts import common_pb2 as common
@@ -62,7 +63,7 @@ class WatchHub:
 
     def _validate_filter(self, topic: str, value: ProtoAny) -> Message:
         cls = self._FILTERS[topic]
-        if not value.Is(cls.DESCRIPTOR):
+        if not value.Is(cast(Descriptor, cls.DESCRIPTOR)):
             raise ValueError("Watch requires the declared strongly typed filter")
         selected = cls()
         if not value.Unpack(selected):

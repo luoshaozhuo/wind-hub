@@ -436,14 +436,14 @@ def prepare_runtime(source: CurrentRuntimeConfig) -> PreparedRuntime:
         mixed_weights: dict[WeightBasis, float] | None = None
         if basis is WeightBasis.MIXED:
             mixed_weights = {}
-            mapping: dict[int, WeightBasis] = {
+            weight_mapping: dict[int, WeightBasis] = {
                 cfg.ENERGY_WEIGHT_EQUAL: WeightBasis.EQUAL,
                 cfg.ENERGY_WEIGHT_RATED: WeightBasis.RATED,
                 cfg.ENERGY_WEIGHT_AVAILABLE: WeightBasis.AVAILABLE,
                 cfg.ENERGY_WEIGHT_HEADROOM: WeightBasis.HEADROOM,
             }
             for component in policy.weight_components:
-                key_basis = mapping.get(component.basis)
+                key_basis = weight_mapping.get(int(component.basis))
                 weight = component.coefficient
                 if (
                     key_basis is None
