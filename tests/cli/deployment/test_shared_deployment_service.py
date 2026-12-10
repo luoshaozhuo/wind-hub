@@ -258,6 +258,7 @@ def _fake_local_docker(
     containers: list[tuple[str, str, str]],
     *,
     incomplete: bool = False,
+    running: bool = True,
 ) -> list[list[str]]:
     """Return real-shaped Docker ps/inspect JSON without starting containers."""
     commands: list[list[str]] = []
@@ -273,7 +274,7 @@ def _fake_local_docker(
         entries = [
             json.dumps(
                 {
-                    "State": {"Running": True},
+                    "State": {"Running": running},
                     "Config": {
                         "Labels": {
                             "com.docker.compose.project": project,
@@ -403,3 +404,29 @@ def test_configuration_preflight_checks_all_selected_local_owners(
     )
     assert service._configuration_ready(settings, ["sink", "storage"]) == "a" * 64
     assert observed == [{"sink": "sink-main", "storage": "storage-main"}]
+
+
+@pytest.mark.parametrize(
+    ("project", "business_name", "service_id", "allowed"),
+    [
+        ("another-project", "storage", "storage-main", True),
+        ("windhub-business", "storage", "old-storage-id", False),
+    ],
+)
+def test_stopped_local_containers_cannot_hide_stale_compose_identity(
+    monkeypatch: pytest.MonkeyPatch,
+    project: str,
+    business_name: str,
+    service_id: str,
+    allowed: bool,
+) -> None:
+    _fake_local_docker(
+        monkeypatch,
+        [(project, business_name, service_id)],
+        running=False,
+    )
+    if allowed:
+        service._check_local_business_owners({"storage": "storage-main"})
+    else:
+        with pytest.raises(ValueError, match="stale Service ID"):
+            service._check_local_business_owners({"storage": "storage-main"})
