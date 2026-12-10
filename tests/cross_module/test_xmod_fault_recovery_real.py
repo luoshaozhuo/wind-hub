@@ -1,0 +1,186 @@
+"""Real XMOD fault-window E/R: source remains independent of the paused outlet."""
+
+from __future__ import annotations
+
+import json
+import time
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+import grpc
+import pytest
+
+from contracts import data_generator_pb2 as dg
+from contracts import data_generator_pb2_grpc as dg_rpc
+from tests.cross_module.real_nats_observer import read_last_collector_batch
+from tests.cross_module.real_plc_contract import verify_plc_protocol
+from tests.cross_module.test_xmod_tc_001_003_real import _observe_generation
+from tests.e2e.conftest import docker_inspect, require_token
+from tests.e2e.reconcile import reconcile_persisted
+from tests.e2e.test_recovery import _docker, _recover
+from tests.e2e.test_three_exit import _matching, _redis, _storage, _tdengine, _truth
+
+pytestmark = [
+    pytest.mark.cross_module,
+    pytest.mark.reliability,
+    pytest.mark.real_service,
+    pytest.mark.docker,
+    pytest.mark.slow,
+]
+
+
+def _fault_window(
+    manifest: dict[str, Any], segment: dict[str, Any], *,
+    fault: str, persistent: bool,
+) -> dict[str, Any]:
+    role = manifest["roles"][fault]
+    container = role["container"]
+    project = role.get("project", manifest["project"])
+    docker_inspect(container, project)
+    generator = segment["generator"]
+    metadata = (("authorization", f"Bearer {require_token(generator['token_env'])}"),)
+    recovery = segment["recovery"]
+    duration = float(recovery["fault_seconds"])
+    assert 2 <= duration <= 30, "a real, bounded outage duration must be declared"
+    _observe_generation(manifest, segment, persistent=persistent)  # actual baseline
+    beginning = datetime.now(UTC)
+    started = None
+    injected_at = None
+    recovered_at = None
+    truth: list[dict[str, Any]] = []
+    with grpc.insecure_channel(generator["endpoint"]) as channel:
+        api = dg_rpc.DataGeneratorServiceStub(channel)
+        try:
+            _docker("pause", container)
+            try:
+                assert docker_inspect(container, project)["State"]["Paused"]
+                injected_at = datetime.now(UTC)
+                started = api.StartGeneration(
+                    dg.StartGenerationRequest(scenario_id=generator["scenario_id"]),
+                    metadata=metadata,
+                    timeout=20,
+                )
+                assert started.accepted and started.generation_id
+                time.sleep(duration)
+                stopped = api.StopGeneration(
+                    dg.StopGenerationRequest(generation_id=started.generation_id),
+                    metadata=metadata,
+                    timeout=20,
+                )
+                assert stopped.accepted
+                truth = [
+                    row for row in _truth(generator, started.generation_id, beginning)
+                    if row["time"] >= injected_at
+                    and row["device_id"] == segment["source_device_id"]
+                    and row["point_id"] == segment["source_point_id"]
+                ]
+                assert truth, "no real source records were produced during the outage"
+            finally:
+                _recover(container, project)
+                recovered_at = datetime.now(UTC)
+        finally:
+            if started is not None and started.accepted:
+                # Idempotent stop: cleanup must not leave an active model behind.
+                api.StopGeneration(
+                    dg.StopGenerationRequest(generation_id=started.generation_id),
+                    metadata=metadata,
+                    timeout=20,
+                )
+    inspected = docker_inspect(container, project)
+    assert inspected["State"]["Running"] and not inspected["State"]["Paused"]
+    assert injected_at is not None and recovered_at is not None
+    timeout = float(recovery["settle_seconds"])
+    assert 5 <= timeout <= 300
+    deadline = time.monotonic() + timeout
+    observed: dict[str, list[dict[str, Any]]] = {}
+    matched: dict[str, Any] | None = None
+    tolerance = segment["tolerance"]
+    while time.monotonic() < deadline:
+        batch_id, nats_rows = read_last_collector_batch(segment["nats"])
+        observed = {"nats": nats_rows}
+        if persistent:
+            observed["tdengine"] = _tdengine(segment["tdengine"])
+            observed["storage_rpc"] = _storage(
+                segment["storage"],
+                beginning - timedelta(seconds=2),
+                datetime.now(UTC) + timedelta(seconds=5),
+            )
+        else:
+            observed["redis"] = _redis(segment["redis"])
+        matched = next(
+            (
+                row for row in truth
+                if all(
+                    _matching(
+                        [row], values,
+                        seconds=float(tolerance["seconds"]),
+                        relative=float(tolerance["value_relative"]),
+                    )
+                    for values in observed.values()
+                )
+            ),
+            None,
+        )
+        if matched is not None:
+            break
+        time.sleep(2)
+    assert matched is not None, (
+        f"{fault}: no outage-window source sample reached all real endpoints after recovery"
+    )
+    evidence: dict[str, Any] = {
+        "fault": fault,
+        "run_id": manifest["run_id"],
+        "generation_id": started.generation_id,
+        "fault_start": injected_at.isoformat(),
+        "fault_recovered": recovered_at.isoformat(),
+        "source_fault_window_count": len(truth),
+        "matched_source_time": matched["time"].isoformat(),
+        "matched_source_value": matched["value"],
+        "matched_source_quality": matched["quality"],
+        "collector_jetstream_batch_id": batch_id,
+        "real_observers": {k: len(v) for k, v in observed.items()},
+        "kafka_ack_as_persistence": False,
+    }
+    if persistent:
+        threshold = float(recovery["minimum_storage_fraction"])
+        assert 0 < threshold <= 1
+        reconciled = reconcile_persisted(
+            truth,
+            observed["storage_rpc"],
+            max_time_error_seconds=float(tolerance["seconds"]),
+            relative_value_error=float(tolerance["value_relative"]),
+        )
+        assert reconciled["coverage_fraction"] >= threshold, reconciled
+        evidence["persistence_reconciliation"] = reconciled
+        evidence["minimum_storage_fraction"] = threshold
+    return evidence
+
+
+@pytest.mark.parametrize("protocol", ["modbus", "iec104", "ads"])
+@pytest.mark.int_tc("XMOD-TC-001-01")
+def test_xmod_001_nats_outage_and_source_driven_recovery(
+    int_manifest: dict[str, Any], int_segment: dict[str, Any],
+    int_evidence_dir: Path, protocol: str,
+) -> None:
+    assert int_segment["protocol"] == protocol
+    verify_plc_protocol(int_manifest, int_segment)
+    evidence = _fault_window(int_manifest, int_segment, fault="nats", persistent=False)
+    (int_evidence_dir / f"xmod-001-nats-recovery-{protocol}.json").write_text(
+        json.dumps(evidence, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+
+
+@pytest.mark.parametrize("protocol", ["modbus", "iec104", "ads"])
+@pytest.mark.parametrize("fault", ["kafka", "storage"])
+@pytest.mark.int_tc("XMOD-TC-003-01")
+def test_xmod_003_storage_backpressure_and_replay(
+    int_manifest: dict[str, Any], int_segment: dict[str, Any],
+    int_evidence_dir: Path, protocol: str, fault: str,
+) -> None:
+    assert int_segment["protocol"] == protocol
+    verify_plc_protocol(int_manifest, int_segment)
+    evidence = _fault_window(int_manifest, int_segment, fault=fault, persistent=True)
+    (int_evidence_dir / f"xmod-003-{fault}-recovery-{protocol}.json").write_text(
+        json.dumps(evidence, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
