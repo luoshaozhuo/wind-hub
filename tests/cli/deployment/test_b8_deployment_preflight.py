@@ -18,6 +18,7 @@ import typer
 import yaml
 
 from cli import main as cli_main
+from deployment import service as deployment_service
 
 pytestmark = [
     pytest.mark.module,
@@ -95,8 +96,8 @@ def test_compose_duplicate_service_ids_rejected_even_for_partial_selection(
         },
     )
     bootstrap = tmp_path / "cli.yaml"
-    with pytest.raises(typer.BadParameter, match="duplicate Service IDs"):
-        cli_main._configuration_ready(bootstrap, ["collector-realtime"])
+    with pytest.raises(deployment_service.DeploymentError, match="duplicate Service IDs"):
+        deployment_service._configuration_ready(bootstrap, ["collector-realtime"])
 
 
 def test_missing_service_id_in_resolved_compose_is_rejected(tmp_path: Path) -> None:
@@ -122,8 +123,8 @@ def test_missing_service_id_in_resolved_compose_is_rejected(tmp_path: Path) -> N
         ),
         encoding="utf-8",
     )
-    with pytest.raises(typer.BadParameter):  # fail-closed（消息含 KeyError 面，见 P3）
-        cli_main._configuration_ready(bootstrap, ["collector-realtime"])
+    with pytest.raises(deployment_service.DeploymentError):  # fail-closed（消息含 KeyError 面，见 P3）
+        deployment_service._configuration_ready(bootstrap, ["collector-realtime"])
 
 
 def test_guards_reject_input_drift_during_preflight(
@@ -139,7 +140,7 @@ def test_guards_reject_input_drift_during_preflight(
     monkeypatch.setattr(cli_main, "_execute_compose", lambda command: None)
     monkeypatch.setattr(cli_main, "_configuration_ready", drift_then_ready)
     with pytest.raises(Exception, match="inputs changed during preflight"):
-        cli_main._guarded_business_up(
+        deployment_service._guarded_business_up(
             [
                 "docker",
                 "compose",
@@ -197,10 +198,10 @@ def test_configuration_hash_recheck_rejects_midflight_changes(
         monkeypatch.setattr(config_rpc, "ConfigurationServiceStub", lambda _c: channel_stub)
         return channel
 
-    monkeypatch.setattr(cli_main.grpc, "insecure_channel", hooked_channel)
+    monkeypatch.setattr(deployment_service.grpc, "insecure_channel", hooked_channel)
     monkeypatch.setattr(cli_main, "_execute_compose", lambda command: None)
     with pytest.raises(Exception, match="changed during deployment preflight|Hash recheck"):
-        cli_main._guarded_business_up(
+        deployment_service._guarded_business_up(
             [
                 "docker",
                 "compose",
@@ -276,7 +277,7 @@ def test_up_and_start_both_pass_through_preflight(
         recorded.append(verb)
 
     monkeypatch.setattr(cli_main, "_execute_compose", capture)
-    cli_main._guarded_business_up(
+    deployment_service._guarded_business_up(
         [
             "docker",
             "compose",
