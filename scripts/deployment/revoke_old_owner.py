@@ -47,7 +47,8 @@ async def revoke(
     ):
         raise ValueError("physical revocation requires complete authoritative endpoints")
     cluster_id = await verify_kafka_bootstrap_cluster(kafka_brokers)
-    kafka = deny_old_kafka_writer(
+    kafka = await asyncio.to_thread(
+        deny_old_kafka_writer,
         kafka_acls=kafka_cli,
         admin_properties=kafka_admin_properties,
         bootstrap=kafka_brokers[0],
@@ -56,23 +57,28 @@ async def revoke(
     )
     from importlib import import_module
 
-    tdengine = import_module("taosws")
-    connection = tdengine.connect(
-        user=tdengine_admin_user,
-        password=tdengine_admin_password,
-        host=tdengine_host,
-        port=tdengine_port,
-        read_timeout="10s",
-    )
-    try:
-        td = revoke_tdengine_old_writer(
-            connection,
-            old_user=tdengine_old_user,
-            new_user=tdengine_new_user,
-            databases=tdengine_databases,
+    def revoke_tdengine() -> Any:
+        tdengine = import_module("taosws")
+        connection = tdengine.connect(
+            user=tdengine_admin_user,
+            password=tdengine_admin_password,
+            host=tdengine_host,
+            port=tdengine_port,
+            read_timeout="10s",
         )
-    finally:
-        connection.close()
+        try:
+            return revoke_tdengine_old_writer(
+                connection,
+                old_user=tdengine_old_user,
+                new_user=tdengine_new_user,
+                databases=tdengine_databases,
+            )
+        finally:
+            connection.close()
+
+    # Both native Kafka CLI and taosws calls are blocking. A failed or
+    # cancelled cutover retains its pending CAS reservation for reconciliation.
+    td = await asyncio.to_thread(revoke_tdengine)
     return {
         "result": "PHYSICAL_REVOCATION_PRELIMINARY",
         "kafka_cluster_id": cluster_id,
