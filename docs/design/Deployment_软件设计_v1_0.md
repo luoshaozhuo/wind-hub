@@ -517,7 +517,7 @@ Deployment 是可直接 import 的 Python 应用模块，CLI 只负责交互和�
 
 ## 1.7 总—分一致性检查
 
-部署源唯一、业务范围唯一、配置权威唯一、每项高风险操作均经预检；本设计覆盖原有 DEP-UR-01～09 和共享应用层 DEP-UR-10，直接依赖正式 Configuration、Common、CLI 与工业网接口，无自建独立管理 RPC。
+部署源唯一、业务范围唯一、配置权威唯一、每项高风险操作均经预检；本设计完整覆盖 DEP-UR-01～10，直接依赖正式 Configuration、Common、CLI 与工业网接口，无自建独立管理 RPC。
 
 # 2. 用例视图
 
@@ -712,7 +712,7 @@ sequenceDiagram
 
 ## 2.4 用例覆盖检查
 
-DEP-UC-001～009 与既有 DEP-TC-001～009 的 N/E/R 场景一对一保留；新增 UC-010 对共享应用入口独立验证，任何纯单元 Mock 均不得替代原有真实 Docker/Ubuntu/工业网络验收。
+DEP-UC-001～010 均有 N/E/R 场景和正式 DEP-TC-001～010 追溯；纯单元 Mock 不得替代真实 Docker/Ubuntu/工业网络验收。
 
 # 3. 逻辑视图
 
@@ -1219,7 +1219,7 @@ Configuration、Collector、Sink、Storage、Commander 和 Data Generator 的业
 | 前置条件 | 发行物及镜像版本已核验；按本场景准备隔离测试资源、可恢复旧数据和有效权限，预先记录当前状态/Hash；不满足时 BLOCKED |
 | 工况与输入 | DEP-SC-006-N/E/R； 发行包生成、镜像构建、Compose 静态解析；正常合法输入、边界值、非法输入、断连及恢复均需执行 |
 | 执行与观测 | 从仓库根构建并独立验算最终镜像与静态 Compose；异常拒绝必须可观察且记录实际输出与退出码 |
-| 验收判据 | 文件、依赖与参数契约合法，失败明确退出；异常约束：新增可执行的负向 pytest：在隔离 Docker 环境运行 `docker build -f deploy/Dockerfile deploy`，断言非零退出且失败确因根构建输入缺失；正确命令须明确 `.` 为上下文。该测试未真实收集和执行前记录为 `MISSING`，不能以 Dockerfile 静态检查冒充通过。检查正式镜像只含根源码，部署输出不能包含 deploy/src 镜像副本；恢复判据：将构建上下文恢复为仓库根目录，重新构建并核验镜像依赖和摘要，不用 deploy/src 影子副本替代 |
+| 验收判据 | 文件、依赖与参数契约合法，失败明确退出；异常约束：新增可执行的负向 pytest：在隔离 Docker 环境运行 `docker build -f deploy/Dockerfile deploy`，断言非零退出且失败确因根构建输入缺失；正确命令须明确 `.` 为上下文。该负向测试必须真实收集与执行，不能以 Dockerfile 静态检查冒充通过。检查正式镜像只含根源码，部署输出不能包含 deploy/src 镜像副本；恢复判据：将构建上下文恢复为仓库根目录，重新构建并核验镜像依赖和摘要，不用 deploy/src 影子副本替代 |
 | 证据与结果 | 镜像 SHA/digest、Compose、Service ID、配置 Hash、命令输出、运行日志、故障注入及解除时标、独立对端读回；pytest nodeid 由独立测试收集确定； |
 
 ### 10.2.7 DEP-TC-007-01（DEP-UC-007）
