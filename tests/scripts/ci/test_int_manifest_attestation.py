@@ -86,6 +86,7 @@ def test_signer_rejects_nonisolated_or_unprovisioned_inputs(
 
 
 def test_signer_refuses_stopped_real_container(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(attest_manifest, "_git_sha", lambda: "b" * 40)
     monkeypatch.setattr(
         attest_manifest,
         "docker_inspect",
