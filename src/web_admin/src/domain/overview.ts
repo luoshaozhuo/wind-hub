@@ -87,12 +87,20 @@ export const runtimeLabel: Record<Runtime, string> = {
   unknown: '未知',
 }
 export const reachLabel: Record<Reachability, string> = {
-  reachable: '可达',
-  unreachable: '不可达',
+  reachable: '正常',
+  unreachable: '异常',
   'not-checked': '未检测',
 }
+export const reachTone = {
+  reachable: 'success',
+  unreachable: 'danger',
+  'not-checked': 'info',
+} as const satisfies Record<Reachability, 'success' | 'danger' | 'info'>
 export function reachCount(peers: Check[]) {
   return peers.filter((peer) => peer.state === 'reachable').length
+}
+export function endpointCountLabel(peers: Check[]): string {
+  return reachCount(peers) + '/' + peers.length
 }
 // Layout only. The connection and device health data come from the adapter.
 export const topologyNodes = [

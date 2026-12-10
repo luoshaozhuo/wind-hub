@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import OverviewCommunicationTag from './OverviewCommunicationTag.vue'
 import OverviewRuntimeTag from './OverviewRuntimeTag.vue'
 import { useViewport } from '../../composables/useViewport'
 import {
@@ -7,8 +8,7 @@ import {
   displayRuntime,
   formatUnitTelemetry,
   type Reachability,
-  reachCount,
-  reachLabel,
+  endpointCountLabel,
   type Endpoint,
   type Host,
   type Lifecycle,
@@ -199,21 +199,20 @@ const available = (action: Lifecycle) =>
       </template>
       <section v-else-if="endpoint" class="overview-endpoint">
         <h3 class="app-section-title">
-          端点可达性
-          <el-tag effect="plain"
-            >{{ reachCount(endpoint.peers) }}/{{ endpoint.peers.length }} 可达</el-tag
+          端点通信状态
+          <el-tag
+            type="info"
+            effect="plain"
+            class="app-status-tag app-state-info overview-endpoint-count"
+            title="正常数 / 总数"
+            :aria-label="'正常数 / 总数：' + endpointCountLabel(endpoint.peers)"
+            >{{ endpointCountLabel(endpoint.peers) }}</el-tag
           >
         </h3>
         <el-table :data="endpoint.peers" size="small">
           <el-table-column prop="label" label="端点" />
-          <el-table-column label="状态">
-            <template #default="{ row }"
-              ><span class="overview-unit-note"
-                ><i :class="`state-${row.state}`" />{{
-                  reachLabel[row.state as keyof typeof reachLabel]
-                }}</span
-              ></template
-            >
+          <el-table-column label="通信状态">
+            <template #default="{ row }"><OverviewCommunicationTag :state="row.state" /></template>
           </el-table-column>
         </el-table>
       </section>

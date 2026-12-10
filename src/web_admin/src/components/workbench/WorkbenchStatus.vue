@@ -12,7 +12,7 @@ type State =
 defineProps<{ state: State }>()
 const states = {
   'not-installed': { type: 'info', label: '未部署' },
-  unreachable: { type: 'danger', label: '不可达' },
+  unreachable: { type: 'danger', label: '通信异常' },
   unknown: { type: 'info', label: '未知' },
   running: { type: 'success', label: '运行中' },
   stopped: { type: 'info', label: '已停止' },

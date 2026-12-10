@@ -6,6 +6,7 @@ import {
   type Overview,
   currentEdgeState,
   displayRuntime,
+  endpointCountLabel,
   getHostReachability,
   reachCount,
   topologyNodes,
@@ -74,6 +75,8 @@ describe('overview Mock API', () => {
       'unreachable',
     ])
     expect(reachCount(snapshot.endpoints[0]!.peers)).toBe(2)
+    expect(endpointCountLabel(snapshot.endpoints[0]!.peers)).toBe('2/3')
+    expect(endpointCountLabel([{ label: 'pending', state: 'not-checked' }])).toBe('0/1')
     expect(snapshot.edges.find(({ id }) => id === 'sink-kafka')?.state).toBe('not-checked')
     expect(new Set(topologyNodes.map(({ id }) => id)).size).toBe(topologyNodes.length)
     expect(topologyNodes.map(({ id }) => String(id))).not.toContain('configuration')

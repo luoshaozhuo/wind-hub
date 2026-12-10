@@ -3,7 +3,7 @@ import OverviewRuntimeTag from './OverviewRuntimeTag.vue'
 import {
   displayRuntime,
   formatUnitTelemetry,
-  reachCount,
+  endpointCountLabel,
   type Endpoint,
   type Reachability,
   type Unit,
@@ -25,6 +25,9 @@ defineEmits<{ select: [] }>()
     :type="selected ? 'primary' : 'default'"
     :aria-label="`${'peers' in entry ? '查看端点' : '查看模块'} ${entry.title}`"
     :aria-pressed="selected"
+    :aria-description="
+      'peers' in entry ? '正常数 / 总数：' + endpointCountLabel(entry.peers) : undefined
+    "
     plain
     @click="$emit('select')"
   >
@@ -36,8 +39,11 @@ defineEmits<{ select: [] }>()
           >{{ entry.title }}</span
         >
       </span>
-      <span v-if="'peers' in entry" class="app-body"
-        >{{ reachCount(entry.peers) }}/{{ entry.peers.length }} 可达</span
+      <span
+        v-if="'peers' in entry"
+        class="app-body overview-endpoint-count"
+        title="正常数 / 总数"
+        >{{ endpointCountLabel(entry.peers) }}</span
       >
       <template v-else>
         <span class="overview-node-status">

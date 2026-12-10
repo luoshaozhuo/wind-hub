@@ -8,6 +8,7 @@ import {
   type Overview,
   type Selection,
 } from '../../domain/overview'
+import OverviewCommunicationTag from './OverviewCommunicationTag.vue'
 import OverviewNodeCard from './OverviewNodeCard.vue'
 
 const props = defineProps<{ data: Overview; selection: Selection | null }>()
@@ -16,11 +17,7 @@ const flowTypes = [
   ['data', '数据流'],
   ['control', '控制流'],
 ] as const
-const reachStates = [
-  ['reachable', 'success'],
-  ['unreachable', 'danger'],
-  ['not-checked', 'info'],
-] as const
+const reachStates = ['reachable', 'unreachable', 'not-checked'] as const
 const sharedConfig = computed(() => props.data.units.find(({ id }) => id === 'configuration'))
 const flowEdges = computed(() =>
   props.data.edges
@@ -70,14 +67,8 @@ const nodes = computed(() =>
             </li>
           </ul>
           <ul class="overview-legend-items overview-legend-status" aria-label="链路检测状态">
-            <li v-for="[state, tone] in reachStates" :key="state">
-              <el-tag
-                class="app-status-tag"
-                :class="'app-state-' + tone"
-                :type="tone"
-                effect="light"
-                >{{ reachLabel[state] }}</el-tag
-              >
+            <li v-for="state in reachStates" :key="state">
+              <OverviewCommunicationTag :state="state" />
             </li>
           </ul>
         </div>

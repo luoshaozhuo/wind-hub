@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ArrowRight, Monitor } from '@element-plus/icons-vue'
-import { reachLabel, type Overview, type Selection } from '../../domain/overview'
+import { type Overview, type Selection } from '../../domain/overview'
+import OverviewCommunicationTag from './OverviewCommunicationTag.vue'
 import OverviewNodeCard from './OverviewNodeCard.vue'
 
 defineProps<{ data: Overview; selection: Selection | null }>()
@@ -31,27 +32,7 @@ const metrics = [
           </el-button>
           <div class="overview-host-meta app-actions">
             <span class="app-caption">{{ host.address }}</span>
-            <el-tag
-              size="small"
-              class="app-status-tag"
-              :class="
-                host.managementReachability === 'reachable'
-                  ? 'app-state-success'
-                  : host.managementReachability === 'unreachable'
-                    ? 'app-state-danger'
-                    : 'app-state-info'
-              "
-              :type="
-                host.managementReachability === 'reachable'
-                  ? 'success'
-                  : host.managementReachability === 'unreachable'
-                    ? 'danger'
-                    : 'info'
-              "
-              effect="light"
-              :aria-label="`主机通信：${reachLabel[host.managementReachability]}`"
-              >{{ reachLabel[host.managementReachability] }}</el-tag
-            >
+            <OverviewCommunicationTag :state="host.managementReachability" qualified />
             <span class="app-caption"
               >{{ host.managementReachability === 'reachable' ? '采样' : '上次采样' }}
               {{ new Date(host.sampledAt).toLocaleTimeString() }}</span
