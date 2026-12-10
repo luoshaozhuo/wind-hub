@@ -137,7 +137,7 @@ def collector_plan(response: pb.ServiceRuntimeConfigResponse) -> AcquisitionPlan
                     interval=task.interval_ms / 1000.0,
                     desired_state=("START" if task.effective_enabled and item.enabled else "STOP"),
                     mode=(
-                        "listen"
+                        ("poll" if parameters["delivery_mode"] == "reliable" else "listen")
                         if item.protocol == "iec104"
                         else "subscribe"
                         if (
