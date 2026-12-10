@@ -24,6 +24,11 @@ from contracts import common_pb2 as common
 from contracts import common_pb2_grpc as common_rpc
 from contracts import configuration_pb2 as config
 from core.application.runtime_config_model import ConfigSource
+from core.infrastructure.rpc_auth import (
+    ScopedBearerInterceptor,
+    load_role_tokens,
+    method_scopes,
+)
 from core.application.runtime_reload import (
     EffectiveConfiguration,
     RestartRequiredError,
@@ -290,12 +295,6 @@ async def _build(module: str, monkeypatch: pytest.MonkeyPatch) -> Harness:
         # Production main.py enforces Bearer scopes through ScopedBearerInterceptor,
         # not inside the servicer. Mount the same interceptor so these cases observe
         # the real authorization boundary instead of an unauthenticated bare service.
-        from core.infrastructure.rpc_auth import (
-            ScopedBearerInterceptor,
-            load_role_tokens,
-            method_scopes,
-        )
-
         monkeypatch.setenv("WIND_HUB_COLLECTOR_QUERY_TOKEN", READ_TOKEN)
         monkeypatch.setenv("WIND_HUB_COLLECTOR_CONTROL_TOKEN", CONTROL_TOKEN)
         monkeypatch.setenv("WIND_HUB_COLLECTOR_CONFIG_TOKEN", RELOAD_TOKEN)
@@ -336,6 +335,24 @@ async def _build(module: str, monkeypatch: pytest.MonkeyPatch) -> Harness:
 
     elif module == "sink":
         servicer = SinkCommonService(_StubSinkRuntime(), manager, SERVICE_IDS[module])
+        # Sink main.py registers the same production scoped interceptor as Collector.
+        monkeypatch.setenv("WIND_HUB_SINK_QUERY_TOKEN", READ_TOKEN)
+        monkeypatch.setenv("WIND_HUB_SINK_CONTROL_TOKEN", CONTROL_TOKEN)
+        monkeypatch.setenv("WIND_HUB_SINK_CONFIG_TOKEN", RELOAD_TOKEN)
+        authorization = ScopedBearerInterceptor(
+            load_role_tokens("SINK", ("query", "control", "config")),
+            method_scopes(
+                "windhub.sink.v1.SinkService",
+                {"ListDeliveries", "GetDelivery"},
+                {"StartDelivery", "StopDelivery"},
+            ),
+        )
+        interceptors.append(authorization)
+        read_meta, reload_meta = _meta(READ_TOKEN), _meta(RELOAD_TOKEN)
+
+        def revoke() -> None:
+            authorization.replace_identities({RELOAD_TOKEN: frozenset({"config"})})
+
     elif module == "storage":
         from tests.storage_service.config_factory import build_storage_config
 
@@ -625,7 +642,9 @@ async def test_concurrent_reload_while_watching(monkeypatch: pytest.MonkeyPatch)
         await _close(harness)
 
 
-@pytest.mark.parametrize("module", ["commander", "gateway", "storage", "data_generator"])
+@pytest.mark.parametrize(
+    "module", ["commander", "gateway", "storage", "data_generator", "sink"]
+)
 async def test_missing_or_wrong_credentials_are_rejected(
     module: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -673,31 +692,6 @@ async def test_revoked_credentials_end_the_watch_stream(
         )
         with pytest.raises(grpc.RpcError):
             await asyncio.wait_for(call.read(), timeout=5)
-        await channel.close()
-    finally:
-        await _close(harness)
-
-
-@pytest.mark.parametrize("module", ["sink"])
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "安全阻断：sink 模块无 Bearer 鉴权基础设施，Common GetConfig/ReloadConfig/Watch "
-        "未鉴权（冻结设计 Sink §8.11.1 要求鉴权）；移交 ChatGPT 补权限架构。"
-        "collector 侧由 tests/collector/configuration/test_rpc_authorization.py "
-        "挂生产 ScopedBearerInterceptor 验证，不再共用本 xfail。"
-    ),
-)
-async def test_common_rpcs_require_authentication(
-    module: str, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    harness = await _build(module, monkeypatch)
-    try:
-        channel = harness.channel()
-        stub = harness.stub(channel)
-        with pytest.raises(grpc.RpcError) as anonymous:
-            await stub.GetConfig(common.Empty(), timeout=5)
-        assert anonymous.value.code() == grpc.StatusCode.UNAUTHENTICATED
         await channel.close()
     finally:
         await _close(harness)
