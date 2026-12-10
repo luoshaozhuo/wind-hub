@@ -563,4 +563,6 @@ def test_deploy_accepts_distinct_gateway_roles_with_role_industrial_bindings(
         payload,
         {"gw-g1-main": "10.64.0.10", "gw-g2-main": "10.64.0.20"},
     )
-    deployment_service._configuration_ready(_deployment_settings(bootstrap), ["gateway-g1", "gateway-g2"])
+    deployment_service._configuration_ready(
+        _deployment_settings(bootstrap), ["gateway-g1", "gateway-g2"]
+    )
