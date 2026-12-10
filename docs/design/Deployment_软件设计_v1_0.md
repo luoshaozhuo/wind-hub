@@ -921,6 +921,201 @@ Deployment 不注册 CommonService；它只消费 Configuration 正式 RPC。CLI
 
 Configuration Restore 不隐式触发业务 Reload。Storage/TDengine 的恢复、归档和 Kafka Offset 责任由对应业务设计定义，Deployment 不重建历史记录。Vendor DCEMS 是不可变外部系统，合法许可缺失时标记 BLOCKED，禁止更改源码或镜像。
 
+## 8.4 实际宿主机安装与部署操作
+
+### 8.4.1 主机调查和准备
+
+目标 Ubuntu Server 24.04 LTS。先核对 CPU 架构、磁盘、物理网卡、交换机多 MAC 支持、工业协议网段及宿主路由，示例值不允许未经现场核验投入生产。
+
+```bash
+cat /etc/os-release
+uname -m
+ip -br addr
+ip route
+lsblk -f
+df -h
+```
+
+### 8.4.2 从 Ubuntu 官方系统安装 Docker Engine 与 Compose（联网）
+
+使用 Docker 官方 APT 签名源安装。已有 Docker 环境和数据时，不得自动删除或覆盖。
+
+```bash
+sudo apt-get update
+sudo apt-get install -y ca-certificates curl gnupg
+sudo install -m 0755 -d /etc/apt/keyrings
+sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+sudo chmod a+r /etc/apt/keyrings/docker.asc
+. /etc/os-release
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu ${VERSION_CODENAME} stable" | sudo tee /etc/apt/sources.list.d/docker.list
+sudo apt-get update
+sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+sudo systemctl enable --now docker
+sudo docker version
+sudo docker compose version
+```
+
+### 8.4.3 完全离线环境
+
+只有带有 `ubuntu-debs/` 完整 Docker 及 Compose .deb 依赖闭包的 Release 才可用于完全离线安装。该闭包必须在相同 Ubuntu 版本和 CPU 架构的干净系统中断网验证。第三方镜像和许可仍须现场单独提供。
+
+```bash
+sudo install -d -m 0750 /srv/wind-hub
+sudo cp -a /media/release/. /srv/wind-hub/
+cd /srv/wind-hub
+sha256sum -c checksums.sha256
+cd ubuntu-debs
+sudo apt install ./*.deb
+sudo systemctl enable --now docker
+sudo docker load -i /srv/wind-hub/images/wind-hub.tar
+```
+
+### 8.4.4 复制 Release 与校验
+
+联网部署也必须核验发布文件 SHA-256、manifest 中的镜像引用及加载后的 Docker 镜像 ID，并核对 Compose 所用镜像 ID 与发行物 manifest 完全一致；离线安装不依赖远端仓库摘要解析。已有活动 SQLite 和现场配置不得被 seed 覆盖。
+
+```bash
+sudo install -d -m 0750 /srv/wind-hub
+sudo cp -a /media/release/. /srv/wind-hub/
+cd /srv/wind-hub
+sha256sum -c checksums.sha256
+sudo docker load -i images/wind-hub.tar
+# 对照 manifest 验证加载镜像 ID，WINDHUB_IMAGE 使用对应本地唯一发行标签
+sudo cp -n deploy/env.example deploy/.env
+sudo chmod 0600 deploy/.env
+```
+
+在 `deploy/.env` 中配置固定镜像摘要、服务 ID、两个工业地址、各个不同的 Bearer Token、第三方凭据；不得把该文件提交到 Git，不得将管理员令牌记录于镜像层、运行日志或发行物 manifest。`WIND_HUB_CONFIGURATION_ADMIN_TOKEN` 为 Configuration 管理接口独立令牌，仅注入 Configuration 和 CLI；所有配置源表/View 查询、CRUD、备份及恢复需要该令牌，业务运行配置读取不需要管理员身份。缺失令牌时 Configuration 必须拒绝启动。
+
+### 8.4.5 初始化目录与网络
+
+以下 Bridge、macvlan 网段和物理网卡仅为示例，先调查存在的 Docker 网络并核验现场规划，不得重复创建或接管已有网络。
+
+```bash
+sudo docker network create -d bridge --subnet 172.28.10.0/24 windhub
+sudo docker network create -d macvlan --subnet=192.168.40.0/24 --gateway=192.168.40.1 -o parent=enp2s0 device_field
+sudo docker network create -d macvlan --subnet=192.168.50.0/24 --gateway=192.168.50.1 -o parent=enp3s0 plant_control
+sudo docker network inspect windhub device_field plant_control
+```
+
+### 8.4.6 独立启动 Configuration
+
+```bash
+cd /srv/wind-hub/deploy
+sudo docker compose --env-file .env -p windhub-config -f compose.yaml up -d --no-deps configuration
+sudo docker compose --env-file .env -p windhub-config -f compose.yaml logs --tail=100 configuration
+```
+
+SQLite 仅首次初始化；必须分别验证 `Common.GetServiceStatus`、数据库 Schema `2.1.0`、integrity/FK、当前全局 Hash 和实际配置可用性。Configuration 不由 CLI 创建、关闭或升级。
+
+随发行物的 SQLite 是默认禁用的示例/初始化配置，不保证其 `serv_*` Service ID、Task、设备及 PointTable 与现场 Compose 服务名一致。安装时必须先通过 Configuration Resource CRUD 以事务方式补齐实际 Service/Task/Device/Sink，并与 `deploy/.env` 中的各 `*_ID` 对齐；G2/G1 必须是相互独立的有效 Gateway Service，不能复用单一示例身份。各业务管理 `bind_host` 必须是受控 Docker Bridge 可访问的监听地址，不能使用示例 SQLite 中的 `127.0.0.1` 回环地址。CLI `deploy up` 对目标服务逐一执行 RuntimeConfig 预检；预检不通过不得启动。
+
+### 8.4.7 启动 internal 中间件或校验 external
+
+internal 模式下，先将 `NATS_IMAGE`、`KAFKA_IMAGE`、`REDIS_IMAGE`、`TDENGINE_IMAGE` 配置为实际验证的固定摘要，并提供有效 Kafka KRaft Cluster ID。四个第三方服务必须在独立 `windhub-infra` Project 管理。
+
+```bash
+sudo docker compose --env-file .env -p windhub-infra -f compose.yaml --profile infrastructure up -d --no-deps nats kafka redis tdengine
+```
+
+external 模式只验证连接和授权，不能启动、删除用户的外部中间件或 DCEMS。Kafka listeners、JetStream 存储及 TDengine 数据目录需要用实际镜像验证。
+
+### 8.4.8 手动启动全部业务或选择模块
+
+```bash
+sudo docker compose --env-file .env -p windhub-business -f compose.yaml config --quiet
+sudo docker compose --env-file .env -p windhub-business -f compose.yaml up -d --no-deps collector-realtime collector-reliable sink storage commander gateway-g2 gateway-g1 data-generator energy-manager
+sudo docker compose --env-file .env -p windhub-business -f compose.yaml ps
+```
+
+选择性部署仅从服务列表中删除不需要的业务服务或注释对应 Compose 段。各业务只使用 `SERVICE_ID`、`CONFIGURATION_ENDPOINT` 和必要的角色令牌/运行凭据，不读取历史业务 YAML。
+
+### 8.4.9 CLI 启动与一键部署
+
+CLI 独立运行在 `windhub-cli` Project 中，挂载 Docker Socket 以及宿主同路径的 `/srv/wind-hub`。以下命令通过统一镜像 ENTRYPOINT，执行现行 CLI 的部署操作：
+
+```bash
+sudo docker compose --env-file .env -p windhub-cli -f compose.yaml run --rm --no-deps cli deploy validate
+sudo docker compose --env-file .env -p windhub-cli -f compose.yaml run --rm --no-deps cli deploy plan
+sudo docker compose --env-file .env -p windhub-cli -f compose.yaml run --rm --no-deps cli deploy up --all
+sudo docker compose --env-file .env -p windhub-cli -f compose.yaml run --rm --no-deps cli deploy status
+```
+
+`deploy up --all` 只选择 Compose 中实际定义的业务 Service；启动前必须检查 Configuration READY 和 Compose 配置。`deploy down --yes` 仅对 `windhub-business` Project 生效，不包含 `-v`，不会清理 Configuration、基础设施和数据卷。
+
+### 8.4.10 真实验收
+
+分别检查镜像 ID、Docker Project/网络归属、Configuration 当前配置、各服务 Common Info/Status、NATS/JetStream、Kafka、Redis、TDengine、G2/G1 工业协议连接及 DCEMS 的实际控制反馈。AGC/AVC/PFR、三出口联测、异常恢复及容量必须以现行跨模块测试设计的独立真实环境证据判定，不能以容器已启动代替 PASS。
+
+### 8.4.11 EnergyManager 完整启动与复核
+
+在独立 Configuration 已就绪、有效 Service 配置已提交、Redis 和 Commander/Gateway 依赖可用后，使用与其余业务一致的 Compose/CLI 命令启动 `energy-manager`。启动不改变 Configuration 的独立生命周期，也不自动启用遥控。通过 Common `GetServiceStatus`、`GetConfig`、`GetCapabilities` 核验实际配置、依赖和接口；再经授权显式控制使能及目标设置，订阅逐设备控制数据，并核对 Commander request_id、G2 模型响应和测量反馈。无法满足前置条件须如实记录 BLOCKED/NOT_READY，不以模拟命令补齐链路。
+
+
+### 8.5.1 deploy/：唯一发布源
+
+```text
+deploy/
+├── Dockerfile
+├── compose.yaml
+├── configuration.yaml
+├── cli.yaml
+├── env.example
+├── windhub_configuration.sqlite3
+├── build_release.py
+└── USAGE.txt
+```
+
+`deploy/compose.yaml` 是唯一的 OCI Compose 部署源。Configuration 的 SQLite seed 只用于首次初始化，线上数据库位于独立持久卷，禁止因构建或升级覆盖。
+
+### 8.5.2 release/：独立部署交付物
+
+执行 `deploy/build_release.py --image <repository@sha256:digest> --destination <release-path>`，交付目录结构如下：
+
+```text
+release/
+├── deploy/
+│   ├── compose.yaml
+│   ├── configuration.yaml
+│   ├── cli.yaml
+│   ├── env.example
+│   ├── windhub_configuration.sqlite3
+│   └── USAGE.txt
+├── images/
+│   └── wind-hub.tar
+├── ubuntu-debs/                 # 通过 --ubuntu-packages 指定时包含完整依赖闭包
+├── manifest.json
+└── checksums.sha256
+```
+
+`manifest.json` 记录镜像引用及镜像 ID、文件长度和 SHA-256；`checksums.sha256` 用于不依赖 Python 的离线文件核验。没有 `ubuntu-debs/` 的发行物仅支持目标 Ubuntu 能通过可信软件源联网安装 Docker；不得声明为离线自包含安装包。NATS、Kafka、Redis、TDengine、DCEMS 的第三方镜像与授权必须由现场另行提供。
+
+### 8.5.3 安装后的运行目录
+
+```text
+/srv/wind-hub/
+├── deploy/
+│   ├── compose.yaml
+│   ├── configuration.yaml
+│   ├── cli.yaml
+│   ├── windhub_configuration.sqlite3
+│   └── .env
+├── images/
+│   └── wind-hub.tar
+├── manifest.json
+├── checksums.sha256
+└── ubuntu-debs/                 # 仅完全离线发行包
+```
+
+Configuration、Collector、Sink、Storage、Commander 和 Data Generator 的业务数据通过 Compose 各自命名卷保存；不得用旧配置 Snapshot、重复点表 YAML 代替 Configuration SQLite。
+
+
+
+
+## 8.5 发行与运行目录合同
+
+上节给出的发行目录与安装后的目录是部署操作的必备输出，不可用容器启动状态替代镜像、文件及数据卷一致性验收。
+
 # 9. 配置设计
 
 ## 9.1 Service 配置
@@ -1120,10 +1315,9 @@ Configuration Restore 不隐式触发业务 Reload。Storage/TDengine 的恢复�
 | DEP-08 | DEP-UC-001、DEP-UC-002、DEP-UC-003、DEP-UC-005、DEP-UC-006、DEP-UC-007、DEP-UC-008、DEP-UC-009 | DEP-SC-001、DEP-SC-002、DEP-SC-003、DEP-SC-005、DEP-SC-006、DEP-SC-007、DEP-SC-008、DEP-SC-009 | DEP-TC-001-01、DEP-TC-002-01、DEP-TC-003-01、DEP-TC-005-01、DEP-TC-006-01、DEP-TC-007-01、DEP-TC-008-01、DEP-TC-009-01 |
 | DEP-09 | DEP-UC-007、DEP-UC-009 | DEP-SC-007、DEP-SC-009 | DEP-TC-007-01、DEP-TC-009-01 |
 
-设计规定独立的验收判据，实际测试执行结果只允许 PASS、FAIL、BLOCKED、NOT_RUN 或有证据的 NOT_APPLICABLE；禁止因缺少真实环境而以正常路径代替异常验收。
-
-
 | DEP-UR-10 | DEP-UC-010 | DEP-SC-010-N/E/R | DEP-TC-010-01 |
+
+设计规定独立的验收判据，实际测试执行结果只允许 PASS、FAIL、BLOCKED、NOT_RUN 或有证据的 NOT_APPLICABLE；禁止因缺少真实环境而以正常路径代替异常验收。
 
 ## 10.5 验收结果与证据要求
 
