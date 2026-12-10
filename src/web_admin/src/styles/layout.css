@@ -14,7 +14,12 @@ body{margin:0;color:var(--app-text-primary);background:var(--app-bg-page)}
 .app-sidebar{
   background:var(--app-bg-surface);
   border-right:1px solid var(--app-border);
-  overflow:hidden;
+  position:sticky;
+  top:var(--app-header-height);
+  align-self:flex-start;
+  height:calc(100dvh - var(--app-header-height));
+  overflow-x:hidden;
+  overflow-y:auto;
 }
 .app-sidebar .brand{
   height:var(--app-header-height);

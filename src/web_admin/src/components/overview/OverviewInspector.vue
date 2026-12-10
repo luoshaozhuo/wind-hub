@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import OverviewRuntimeTag from './OverviewRuntimeTag.vue'
 import { useViewport } from '../../composables/useViewport'
 import {
-  lifecycleByState,
+  canOperateUnit,
   reachCount,
   reachLabel,
   type Endpoint,
@@ -29,10 +29,8 @@ const verbs = [
   ['install', '部署'],
   ['start', '启动'],
   ['stop', '停止'],
+  ['delete', '删除'],
 ] as const
-const permitted = computed(() =>
-  props.unit?.manageable ? lifecycleByState[props.unit.runtime] : null,
-)
 </script>
 
 <template>
@@ -177,15 +175,18 @@ const permitted = computed(() =>
           <el-button
             v-for="[id, label] in verbs"
             :key="id"
-            :type="id === 'stop' ? 'danger' : 'primary'"
+            :type="id === 'stop' || id === 'delete' ? 'danger' : 'primary'"
             plain
-            :disabled="pending || permitted !== id"
+            :disabled="pending || !canOperateUnit(unit, id)"
             @click="emit('operate', id)"
             >{{ label }}</el-button
           >
-          <el-button disabled>删除</el-button>
         </div>
-        <span class="app-caption">当前后端不支持单模块删除。</span>
+        <span class="app-caption">{{
+          unit.deleteSupported
+            ? 'Mock：停止后可删除实例，不清理数据。'
+            : '当前后端不支持单模块删除。'
+        }}</span>
       </div>
     </template>
   </el-drawer>

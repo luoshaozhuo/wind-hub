@@ -21,6 +21,7 @@ export type Unit = {
   networks: Network[]
   runtime: Runtime
   manageable: boolean
+  deleteSupported: boolean
   info: { label: string; value: string }[]
   health: {
     summary: string
@@ -31,7 +32,7 @@ export type Unit = {
 export type Endpoint = { id: string; title: string; peers: Check[] }
 export type Selection = { kind: 'host' | 'unit' | 'endpoint'; id: string }
 export type Log = { time: string; level: string; message: string }
-export type Lifecycle = 'install' | 'start' | 'stop'
+export type Lifecycle = 'install' | 'start' | 'stop' | 'delete'
 export type Edge = {
   id: string
   kind: 'data' | 'control' | 'config'
@@ -42,11 +43,16 @@ export type Edge = {
 }
 export type Overview = { hosts: Host[]; units: Unit[]; endpoints: Endpoint[]; edges: Edge[] }
 export const LOG_TAIL = 10
-export const lifecycleByState: Record<Runtime, Lifecycle | null> = {
+const lifecycleByState: Record<Runtime, Lifecycle | null> = {
   running: 'stop',
   stopped: 'start',
   'not-installed': 'install',
   unknown: null,
+}
+export function canOperateUnit(unit: Unit | undefined, action: Lifecycle): boolean {
+  if (!unit?.manageable) return false
+  if (action === 'delete') return unit.deleteSupported && unit.runtime === 'stopped'
+  return lifecycleByState[unit.runtime] === action
 }
 export const runtimeLabel: Record<Runtime, string> = {
   running: '运行中',

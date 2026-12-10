@@ -1,6 +1,6 @@
 import { http, HttpResponse } from 'msw'
 import {
-  lifecycleByState,
+  canOperateUnit,
   LOG_TAIL,
   type Edge,
   type Log,
@@ -88,6 +88,7 @@ const snapshot: Overview = {
       networks: attachments,
       runtime,
       manageable: !isMiddleware && id !== 'configuration',
+      deleteSupported: !isMiddleware && id !== 'configuration',
       info:
         isMiddleware || runtime === 'not-installed'
           ? []
@@ -144,12 +145,16 @@ export const overviewHandlers = [
       action?: unknown
     } | null
     const { id, action } = input ?? {}
-    if (typeof id !== 'string' || (action !== 'install' && action !== 'start' && action !== 'stop'))
+    if (
+      typeof id !== 'string' ||
+      (action !== 'install' && action !== 'start' && action !== 'stop' && action !== 'delete')
+    )
       return HttpResponse.json({ error: { message: '无效的模块操作。' } }, { status: 409 })
     const unit = snapshot.units.find((item) => item.id === id)
-    if (!unit?.manageable || lifecycleByState[unit.runtime] !== action)
+    if (!unit || !canOperateUnit(unit, action))
       return HttpResponse.json({ error: { message: '当前状态不允许此操作。' } }, { status: 409 })
-    unit.runtime = action === 'stop' ? 'stopped' : 'running'
+    unit.runtime = action === 'delete' ? 'not-installed' : action === 'stop' ? 'stopped' : 'running'
+    if (action === 'delete') unit.info = []
     if (action === 'install') {
       unit.info = [
         { label: '服务 ID', value: id },
@@ -159,14 +164,19 @@ export const overviewHandlers = [
     }
     const time = new Date().toISOString()
     unit.health =
-      action === 'stop'
+      unit.runtime !== 'running'
         ? null
         : { summary: '就绪', sampledAt: time, checks: unit.health?.checks ?? [] }
     logEntries[id] = [
       {
         time,
         level: 'INFO',
-        message: { install: '已部署并启动', start: '已启动', stop: '已停止' }[action],
+        message: {
+          install: '已部署并启动',
+          start: '已启动',
+          stop: '已停止',
+          delete: '模拟删除实例（保留数据）',
+        }[action],
       },
       ...(logEntries[id] ?? []),
     ].slice(0, 100)

@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { overviewApi } from '../api/workbench'
 import type { Lifecycle, Selection } from '../domain/overview'
-import { lifecycleByState } from '../domain/overview'
+import { canOperateUnit } from '../domain/overview'
 import HostDeployment from '../components/overview/HostDeployment.vue'
 import CommunicationMap from '../components/overview/CommunicationMap.vue'
 import OverviewInspector from '../components/overview/OverviewInspector.vue'
@@ -80,13 +80,15 @@ watch(view, (tab) => {
 
 async function run(action: Lifecycle) {
   const current = unit.value
-  if (!current?.manageable || busy.value || lifecycleByState[current.runtime] !== action) return
+  if (!current || busy.value || !canOperateUnit(current, action)) return
   const mark = selectionGeneration
   if (action !== 'start') {
     confirming.value = true
     try {
       await ElMessageBox.confirm(
-        `确认${action === 'stop' ? '停止' : '部署'} ${current.title}？仅影响 Mock 预览。`,
+        action === 'delete'
+          ? `确认删除 ${current.title} 的已停止实例？仅影响 Mock 预览，不删除数据。`
+          : `确认${action === 'stop' ? '停止' : '部署'} ${current.title}？仅影响 Mock 预览。`,
         '确认操作',
         {
           type: 'warning',
@@ -100,8 +102,7 @@ async function run(action: Lifecycle) {
       confirming.value = false
     }
   }
-  if (mark !== selectionGeneration || lifecycleByState[unit.value?.runtime ?? 'unknown'] !== action)
-    return
+  if (mark !== selectionGeneration || !canOperateUnit(unit.value, action)) return
   operation.mutate({ id: current.id, action })
 }
 </script>
