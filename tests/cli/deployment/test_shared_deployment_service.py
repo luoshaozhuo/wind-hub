@@ -7,7 +7,6 @@ real Docker/Configuration ownership is verified by the separate B8 suite.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
 
 import pytest
 import yaml
