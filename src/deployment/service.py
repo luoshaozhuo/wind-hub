@@ -88,7 +88,7 @@ def _check_local_business_owners(selected: dict[str, str]) -> None:
     if not selected:
         return
     listed = subprocess.run(
-        ["docker", "ps", "--quiet", "--filter", "label=com.docker.compose.service"],
+        ["docker", "ps", "--all", "--quiet", "--filter", "label=com.docker.compose.service"],
         check=True,
         capture_output=True,
         text=True,
@@ -113,6 +113,10 @@ def _check_local_business_owners(selected: dict[str, str]) -> None:
         if not isinstance(item, dict):
             raise ValueError("Docker returned invalid container ownership evidence")
         configuration = item.get("Config")
+        state = item.get("State")
+        if not isinstance(state, dict) or type(state.get("Running")) is not bool:
+            raise ValueError("Docker container running state is unavailable")
+        running = state["Running"]
         if not isinstance(configuration, dict):
             raise ValueError("Docker container configuration is missing")
         labels = configuration.get("Labels")
@@ -133,7 +137,7 @@ def _check_local_business_owners(selected: dict[str, str]) -> None:
             found[service] = found.get(service, 0) + 1
             if found[service] > 1:
                 raise ValueError("multiple local containers own the same business service")
-        elif actual_id in selected_ids:
+        elif running and actual_id in selected_ids:
             raise ValueError("another local Docker deployment owns a selected Service ID")
 
 

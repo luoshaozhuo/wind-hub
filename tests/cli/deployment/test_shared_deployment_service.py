@@ -273,6 +273,7 @@ def _fake_local_docker(
         entries = [
             json.dumps(
                 {
+                    "State": {"Running": True},
                     "Config": {
                         "Labels": {
                             "com.docker.compose.project": project,
