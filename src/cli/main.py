@@ -17,10 +17,10 @@ from typer import _click as click
 from typer.core import TyperGroup
 
 from cli.configuration_commands import configuration
-from deployment import service as deployment_service
 from contracts import common_pb2 as common_pb
 from contracts import common_pb2_grpc as common_rpc
 from core.infrastructure.service_endpoint import validate_service_endpoint
+from deployment import service as deployment_service
 
 app = typer.Typer(no_args_is_help=True, add_completion=False)
 services = typer.Typer(help="Inspect and manage business OCI services.")
