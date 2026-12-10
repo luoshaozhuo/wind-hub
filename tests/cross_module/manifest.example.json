@@ -1,76 +1,123 @@
 {
   "isolated": true,
-  "run_id": "int-REPLACE_REAL_UNIQUE_RUN",
-  "project": "windhub-int-business-prod",
+  "run_id": "int-REPLACE_UNIQUE_RUN",
+  "project": "windhub-int-business-REPLACE_UNIQUE_RUN",
   "source_sha": "REPLACE_ACTUAL_40_HEX_SOURCE_SHA",
   "roles": {
     "generator": {
       "container": "REPLACE_REAL_generator_CONTAINER",
-      "project": "windhub-int-business-prod",
-      "image_id": "REPLACE_REAL_SHA256_IMAGE_ID"
+      "project": "windhub-int-business-REPLACE_UNIQUE_RUN",
+      "image_id": "REPLACE_REAL_SHA256_IMAGE_ID",
+      "endpoint": "127.0.0.1:PORT",
+      "service_id": "REPLACE_REAL_GENERATOR_SERVICE_ID",
+      "token_env": "WIND_HUB_INT_GENERATOR_TOKEN",
+      "auth_required": true,
+      "reload_authorized": "REPLACE_TRUE_ONLY_AFTER_OPERATOR_APPROVAL"
     },
     "gateway_g1": {
       "container": "REPLACE_REAL_gateway_g1_CONTAINER",
-      "project": "windhub-int-business-prod",
-      "image_id": "REPLACE_REAL_SHA256_IMAGE_ID"
+      "project": "windhub-int-business-REPLACE_UNIQUE_RUN",
+      "image_id": "REPLACE_REAL_SHA256_IMAGE_ID",
+      "endpoint": "127.0.0.1:PORT",
+      "service_id": "REPLACE_REAL_GATEWAY_G1_SERVICE_ID",
+      "token_env": "WIND_HUB_INT_GATEWAY_G1_TOKEN",
+      "auth_required": true,
+      "reload_authorized": "REPLACE_TRUE_ONLY_AFTER_OPERATOR_APPROVAL"
     },
     "gateway_g2": {
       "container": "REPLACE_REAL_gateway_g2_CONTAINER",
-      "project": "windhub-int-business-prod",
+      "project": "windhub-int-business-REPLACE_UNIQUE_RUN",
       "image_id": "REPLACE_REAL_SHA256_IMAGE_ID",
-      "service_id": "REPLACE_ACTUAL_G2_SERVICE_ID"
+      "service_id": "REPLACE_ACTUAL_G2_SERVICE_ID",
+      "endpoint": "127.0.0.1:PORT",
+      "token_env": "WIND_HUB_INT_GATEWAY_G2_TOKEN",
+      "auth_required": true,
+      "reload_authorized": "REPLACE_TRUE_ONLY_AFTER_OPERATOR_APPROVAL"
     },
     "collector": {
       "container": "REPLACE_REAL_collector_CONTAINER",
-      "project": "windhub-int-business-prod",
-      "image_id": "REPLACE_REAL_SHA256_IMAGE_ID"
+      "project": "windhub-int-business-REPLACE_UNIQUE_RUN",
+      "image_id": "REPLACE_REAL_SHA256_IMAGE_ID",
+      "endpoint": "127.0.0.1:PORT",
+      "service_id": "REPLACE_REAL_COLLECTOR_SERVICE_ID",
+      "token_env": "WIND_HUB_INT_COLLECTOR_TOKEN",
+      "auth_required": true,
+      "reload_authorized": "REPLACE_TRUE_ONLY_AFTER_OPERATOR_APPROVAL"
     },
     "nats": {
       "container": "REPLACE_REAL_nats_CONTAINER",
-      "project": "windhub-int-business-prod",
+      "project": "windhub-int-infra-REPLACE_UNIQUE_RUN",
       "image_id": "REPLACE_REAL_SHA256_IMAGE_ID"
     },
     "sink": {
       "container": "REPLACE_REAL_sink_CONTAINER",
-      "project": "windhub-int-business-prod",
-      "image_id": "REPLACE_REAL_SHA256_IMAGE_ID"
+      "project": "windhub-int-business-REPLACE_UNIQUE_RUN",
+      "image_id": "REPLACE_REAL_SHA256_IMAGE_ID",
+      "endpoint": "127.0.0.1:PORT",
+      "service_id": "REPLACE_REAL_SINK_SERVICE_ID",
+      "token_env": "WIND_HUB_INT_SINK_TOKEN",
+      "auth_required": true,
+      "reload_authorized": "REPLACE_TRUE_ONLY_AFTER_OPERATOR_APPROVAL"
     },
     "redis": {
       "container": "REPLACE_REAL_redis_CONTAINER",
-      "project": "windhub-int-business-prod",
+      "project": "windhub-int-infra-REPLACE_UNIQUE_RUN",
       "image_id": "REPLACE_REAL_SHA256_IMAGE_ID"
     },
     "kafka": {
       "container": "REPLACE_REAL_kafka_CONTAINER",
-      "project": "windhub-int-business-prod",
+      "project": "windhub-int-infra-REPLACE_UNIQUE_RUN",
       "image_id": "REPLACE_REAL_SHA256_IMAGE_ID"
     },
     "storage": {
       "container": "REPLACE_REAL_storage_CONTAINER",
-      "project": "windhub-int-business-prod",
-      "image_id": "REPLACE_REAL_SHA256_IMAGE_ID"
+      "project": "windhub-int-business-REPLACE_UNIQUE_RUN",
+      "image_id": "REPLACE_REAL_SHA256_IMAGE_ID",
+      "endpoint": "127.0.0.1:PORT",
+      "service_id": "REPLACE_REAL_STORAGE_SERVICE_ID",
+      "token_env": "WIND_HUB_INT_STORAGE_TOKEN",
+      "auth_required": true,
+      "reload_authorized": "REPLACE_TRUE_ONLY_AFTER_OPERATOR_APPROVAL"
     },
     "tdengine": {
       "container": "REPLACE_REAL_tdengine_CONTAINER",
-      "project": "windhub-int-business-prod",
+      "project": "windhub-int-infra-REPLACE_UNIQUE_RUN",
       "image_id": "REPLACE_REAL_SHA256_IMAGE_ID"
     },
     "commander": {
       "container": "REPLACE_REAL_commander_CONTAINER",
-      "project": "windhub-int-business-prod",
-      "image_id": "REPLACE_REAL_SHA256_IMAGE_ID"
+      "project": "windhub-int-business-REPLACE_UNIQUE_RUN",
+      "image_id": "REPLACE_REAL_SHA256_IMAGE_ID",
+      "endpoint": "127.0.0.1:PORT",
+      "service_id": "REPLACE_REAL_COMMANDER_SERVICE_ID",
+      "token_env": "WIND_HUB_INT_COMMANDER_TOKEN",
+      "auth_required": true,
+      "reload_authorized": "REPLACE_TRUE_ONLY_AFTER_OPERATOR_APPROVAL"
     },
     "dcems": {
       "container": "REPLACE_REAL_dcems_CONTAINER",
-      "project": "windhub-int-vendor-prod",
+      "project": "windhub-int-vendor-REPLACE_UNIQUE_RUN",
       "image_id": "REPLACE_REAL_SHA256_IMAGE_ID"
     },
     "configuration": {
       "container": "REPLACE_REAL_CONFIGURATION_CONTAINER",
-      "project": "windhub-int-business-prod",
+      "project": "windhub-int-config-REPLACE_UNIQUE_RUN",
       "image_id": "REPLACE_REAL_SHA256_IMAGE_ID",
       "endpoint": "127.0.0.1:PORT",
-      "token_env": "WIND_HUB_INT_CONFIGURATION_TOKEN"
+      "token_env": "WIND_HUB_INT_CONFIGURATION_TOKEN",
+      "service_id": "REPLACE_REAL_CONFIGURATION_SERVICE_ID",
+      "auth_required": true,
+      "reload_authorized": "REPLACE_TRUE_ONLY_AFTER_OPERATOR_APPROVAL"
+    },
+    "energy_manager": {
+      "container": "REPLACE_REAL_ENERGY_MANAGER_CONTAINER",
+      "project": "windhub-int-business-REPLACE_UNIQUE_RUN",
+      "image_id": "REPLACE_ACTUAL_SHA256_IMAGE_ID",
+      "endpoint": "127.0.0.1:PORT",
+      "service_id": "REPLACE_REAL_EM_SERVICE_ID",
+      "token_env": "WIND_HUB_INT_EM_ADMIN_TOKEN",
+      "auth_required": true,
+      "reload_authorized": "REPLACE_TRUE_ONLY_AFTER_OPERATOR_APPROVAL"
     }
   },
   "segments": {
