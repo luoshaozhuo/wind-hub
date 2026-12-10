@@ -505,7 +505,7 @@ Deployment 只接收调用方传入的 `DeploymentSettings`（Configuration Endp
 
 ## 1.4 可靠性需求
 
-本机唯一 Compose 文件 `flock` 保证协作进程串行；启动前对 Compose、.env 及调用方声明的附加输入文件的设备号、inode 与 SHA-256 进行两次校验，并对 Configuration 全局 Hash 做两阶段复核。中断不得重新创建已有健康容器；启动使用 `--no-deps --no-recreate`。本机锁不能冒充跨主机 Owner Fencing。
+调用方构造 DeploymentSettings 时固定 Compose、.env 及调用方声明的附加输入文件的设备号、inode 与 SHA-256；本机 Compose 文件 `flock` 加锁后必须先核对这一基线，再完成配置 DTO/全局 Hash 预检，执行前再次核对输入文件指纹及 Configuration 全局 Hash。中断不得重新创建已有健康容器；启动使用 `--no-deps --no-recreate`。本机锁不能冒充跨主机 Owner Fencing。
 
 ## 1.5 安全需求
 
