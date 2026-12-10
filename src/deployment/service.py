@@ -48,6 +48,8 @@ _BUSINESS = frozenset(
         "energy-manager",
     }
 )
+
+
 @dataclass(frozen=True, slots=True)
 class DeploymentSettings:
     """Caller-owned configuration, independent of CLI files or framework."""
