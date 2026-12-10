@@ -30,7 +30,7 @@ const nodes = computed(() =>
   <el-card shadow="never" class="overview-communication">
     <template #header>
       <div class="overview-legend">
-        <h2 class="app-panel-title">通信图例</h2>
+        <h2 class="app-body overview-legend-title">通信图例</h2>
         <ul class="overview-legend-items" aria-label="连线类型">
           <li v-for="[kind, label] in flowTypes" :key="kind" class="app-body">
             <svg viewBox="0 0 36 12" aria-hidden="true">
