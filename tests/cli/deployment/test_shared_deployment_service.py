@@ -6,6 +6,8 @@ real Docker/Configuration ownership is verified by the separate B8 suite.
 
 from __future__ import annotations
 
+import json
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -249,3 +251,100 @@ def test_guarded_up_holds_compose_file_lock_through_docker_mutation(
     assert len(seen) == 2
     assert seen[0][-2:] == ["config", "--quiet"]
     assert seen[1][-5:] == ["up", "-d", "--no-deps", "--no-recreate", "sink"]
+
+
+def _fake_local_docker(
+    monkeypatch: pytest.MonkeyPatch,
+    containers: list[tuple[str, str, str]],
+    *,
+    incomplete: bool = False,
+) -> list[list[str]]:
+    """Return real-shaped Docker ps/inspect JSON without starting containers."""
+    commands: list[list[str]] = []
+
+    def run(command: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        commands.append(command)
+        if command[:2] == ["docker", "ps"]:
+            return subprocess.CompletedProcess(
+                command, 0, "\n".join(f"container-{i}" for i in range(len(containers))), ""
+            )
+        assert command[:2] == ["docker", "inspect"]
+        records = containers[:-1] if incomplete else containers
+        entries = [
+            json.dumps(
+                {
+                    "Config": {
+                        "Labels": {
+                            "com.docker.compose.project": project,
+                            "com.docker.compose.service": service_name,
+                        },
+                        "Env": ["SERVICE_ID=" + service_id],
+                    },
+                }
+            )
+            for project, service_name, service_id in records
+        ]
+        return subprocess.CompletedProcess(command, 0, "\n".join(entries), "")
+
+    monkeypatch.setattr(service.subprocess, "run", run)
+    return commands
+
+
+@pytest.mark.parametrize(
+    ("containers", "allowed", "message"),
+    [
+        ([], True, ""),
+        ([("windhub-business", "storage", "storage-main")], True, ""),
+        ([("windhub-business", "storage", "stale-storage")], False, "stale Service ID"),
+        ([("another-project", "storage", "storage-main")], False, "another local"),
+        ([("windhub-business", "sink", "storage-main")], False, "another local"),
+        (
+            [
+                ("windhub-business", "storage", "storage-main"),
+                ("windhub-business", "storage", "storage-main"),
+            ],
+            False,
+            "multiple local containers",
+        ),
+        ([("another-project", "sink", "other-sink")], True, ""),
+    ],
+)
+def test_local_single_instance_preflight_covers_storage_and_foreign_projects(
+    monkeypatch: pytest.MonkeyPatch,
+    containers: list[tuple[str, str, str]],
+    allowed: bool,
+    message: str,
+) -> None:
+    commands = _fake_local_docker(monkeypatch, containers)
+    selected = {"storage": "storage-main"}
+    if allowed:
+        service._check_local_business_owners(selected)
+    else:
+        with pytest.raises(ValueError, match=message):
+            service._check_local_business_owners(selected)
+    assert commands[0][:2] == ["docker", "ps"]
+    assert all(command[0] == "docker" for command in commands)
+
+
+def test_local_owner_preflight_rejects_incomplete_docker_inspection(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _fake_local_docker(
+        monkeypatch,
+        [
+            ("windhub-business", "storage", "storage-main"),
+            ("windhub-business", "sink", "sink-main"),
+        ],
+        incomplete=True,
+    )
+    with pytest.raises(ValueError, match="incomplete"):
+        service._check_local_business_owners(
+            {"storage": "storage-main", "sink": "sink-main"}
+        )
+
+
+def test_local_owner_preflight_does_not_require_cli_configuration(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _fake_local_docker(monkeypatch, [("windhub-business", "collector-realtime", "collector-a")])
+    service._check_local_business_owners({"collector-realtime": "collector-a"})
