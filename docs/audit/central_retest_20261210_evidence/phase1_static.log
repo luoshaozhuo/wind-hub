@@ -1,0 +1,131 @@
+=== ruff check ===
+deploy/build_release.py:8:1: I001 [*] Import block is un-sorted or un-formatted
+   |
+ 6 |   """
+ 7 |   
+ 8 | / from __future__ import annotations
+ 9 | | 
+10 | | import argparse
+11 | | import hashlib
+12 | | import json
+13 | | import os
+14 | | import re
+15 | | import shutil
+16 | | import sqlite3
+17 | | import subprocess
+18 | | import sys
+19 | | import tempfile
+20 | | from pathlib import Path
+21 | | 
+22 | | 
+23 | | _ROOT = Path(__file__).resolve().parents[1]
+   | |_^ I001
+24 |   _DEPLOY = _ROOT / "deploy"
+25 |   _FILES = (
+   |
+   = help: Organize imports
+
+scripts/deployment/align_dcems_seed.py:329:9: SIM117 Use a single `with` statement with multiple contexts instead of nested `with` statements
+    |
+327 |       with tempfile.TemporaryDirectory(prefix=".dcems-seed-", dir=source.parent) as temp:
+328 |           target = Path(temp) / "configuration.sqlite3"
+329 |           with sqlite3.connect(f"file:{source}?mode=ro", uri=True) as origin:
+    |  _________^
+330 | |             with sqlite3.connect(target) as output:
+    | |___________________________________________________^ SIM117
+331 |                   origin.backup(output)
+332 |           with sqlite3.connect(target) as db:
+    |
+    = help: Combine `with` statements
+
+scripts/deployment/align_standard_seed.py:158:9: SIM117 Use a single `with` statement with multiple contexts instead of nested `with` statements
+    |
+156 |       changes = 0
+157 |       try:
+158 |           with sqlite3.connect(f"file:{source}?mode=ro", uri=True) as origin:
+    |  _________^
+159 | |             with sqlite3.connect(tmp) as target:
+    | |________________________________________________^ SIM117
+160 |                   origin.backup(target)
+161 |           with sqlite3.connect(tmp) as db:
+    |
+    = help: Combine `with` statements
+
+src/deployment/service.py:7:1: I001 [*] Import block is un-sorted or un-formatted
+   |
+ 5 |   """
+ 6 |   
+ 7 | / from __future__ import annotations
+ 8 | | 
+ 9 | | import fcntl
+10 | | import hashlib
+11 | | import json
+12 | | import subprocess
+13 | | from dataclasses import dataclass, field
+14 | | from pathlib import Path
+15 | | from typing import Any
+16 | | 
+17 | | import grpc
+18 | | import yaml
+19 | | 
+20 | | from core.infrastructure.service_endpoint import validate_service_endpoint
+21 | | from deployment.infrastructure import configuration_client
+22 | | 
+23 | | class DeploymentError(ValueError):
+   | |_^ I001
+24 |       """Refused deployment request or failed safety precondition."""
+   |
+   = help: Organize imports
+
+tests/cli/deployment/test_current_cli_contract.py:179:101: E501 Line too long (116 > 100)
+    |
+177 |     monkeypatch.setattr(deployment_service, "_configuration_ready", lambda *_: "0" * 64)
+178 |     monkeypatch.setattr(deployment_service.grpc, "insecure_channel", lambda _: Channel())
+179 |     monkeypatch.setattr(deployment_service.configuration_client.configuration_rpc, "ConfigurationServiceStub", Stub)
+    |                                                                                                     ^^^^^^^^^^^^^^^^ E501
+180 |     result = RUNNER.invoke(app, ["deploy", "up", "--all", "--config", str(bootstrap)])
+181 |     assert result.exit_code == 0, result.output
+    |
+
+tests/cli/deployment/test_current_cli_contract.py:382:101: E501 Line too long (116 > 100)
+    |
+380 |     monkeypatch.setattr(deployment_service.subprocess, "run", fake_compose)
+381 |     monkeypatch.setattr(deployment_service.grpc, "insecure_channel", lambda _: Channel())
+382 |     monkeypatch.setattr(deployment_service.configuration_client.configuration_rpc, "ConfigurationServiceStub", Stub)
+    |                                                                                                     ^^^^^^^^^^^^^^^^ E501
+383 |     with pytest.raises(deployment_service.DeploymentError, match="loopback gRPC bind address"):
+384 |         deployment_service._configuration_ready(_deployment_settings(bootstrap), ["sink"])
+    |
+
+tests/cli/deployment/test_current_cli_contract.py:471:101: E501 Line too long (116 > 100)
+    |
+469 |     monkeypatch.setattr(deployment_service.subprocess, "run", fake_compose)
+470 |     monkeypatch.setattr(deployment_service.grpc, "insecure_channel", lambda _: Channel())
+471 |     monkeypatch.setattr(deployment_service.configuration_client.configuration_rpc, "ConfigurationServiceStub", Stub)
+    |                                                                                                     ^^^^^^^^^^^^^^^^ E501
+    |
+
+Found 7 errors.
+[*] 2 fixable with the `--fix` option.
+RC:1
+=== ruff format ===
+Would reformat: tests/scripts/deployment/test_deployment_scripts.py
+6 files would be reformatted, 791 files already formatted
+RC:1
+=== mypy ===
+Success: no issues found in 394 source files
+RC:0
+=== lint-imports ===
+[22mdeployment 不能依赖 CLI 或其他业务服务实现 [0m[32m[22mKEPT[0m[33m[22m[0m[22m[0m
+[22m[0m
+[22mContracts: 23 kept, 0 broken.[0m
+RC:0
+=== compileall ===
+RC:0
+=== structure ===
+Test structure PASS: 282 test files, canonical functional directories
+RC:0
+=== proto ===
+Writing mypy to contracts/data_generator_pb2_grpc.pyi
+Writing mypy to contracts/storage_service_pb2_grpc.pyi
+RC:0
