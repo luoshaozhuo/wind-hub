@@ -21,6 +21,7 @@ const cache = useQueryClient()
 const activeOperation = ref<string | null>(null)
 const refreshingForOperation = ref(false)
 const confirming = ref(false)
+const fastRecheck = ref(false)
 const uncertain = ref<Record<string, { target: Runtime; label: string }>>({})
 const resultRuntime: Record<Lifecycle, Runtime> = {
   install: 'running',
@@ -38,13 +39,22 @@ const { data, dataUpdatedAt, isFetching, isPending, error, refetch } = useQuery(
   queryKey: key,
   queryFn: ({ signal }) => overviewApi.snapshot(signal),
   retry: false,
-  refetchInterval: (query) => {
-    if (activeOperation.value || confirming.value || refreshingForOperation.value) return false
-    return query.state.data?.units.some((entry) => entry.health?.summary === '待复检')
-      ? 2500
-      : 10_000
-  },
+  refetchInterval: computed(() =>
+    activeOperation.value || confirming.value || refreshingForOperation.value
+      ? false
+      : fastRecheck.value
+        ? 2500
+        : 10_000,
+  ),
+  refetchIntervalInBackground: true,
 })
+watch(
+  data,
+  (snapshot) => {
+    fastRecheck.value = snapshot?.units.some((entry) => entry.health?.summary === '待复检') ?? false
+  },
+  { immediate: true },
+)
 const view = ref('deployment')
 const selected = ref<Selection | null>(null)
 let selectionGeneration = 0
@@ -265,8 +275,10 @@ async function run(action: Lifecycle) {
         :log-error="logs.isError.value"
         :pending="busy"
         :operation-blocked="selectedBlocked"
+        :status-refreshing="isFetching"
         @close="close()"
         @operate="run"
+        @refresh="refetch()"
       />
     </div>
   </section>

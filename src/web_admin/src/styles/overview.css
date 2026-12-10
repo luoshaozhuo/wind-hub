@@ -66,3 +66,4 @@
 .overview-footer-actions { display:flex; flex-wrap:wrap; align-items:center; gap:var(--app-space-3); margin-inline-start:auto; }
 .overview-footer-actions .overview-action-group + .overview-action-group { border-inline-start:1px solid var(--app-border); padding-inline-start:var(--app-space-3); }
 .overview-inspector-foot .el-button { margin:0; }
+.overview-inspector-heading { display:flex; align-items:center; justify-content:space-between; gap:var(--app-space-2); }

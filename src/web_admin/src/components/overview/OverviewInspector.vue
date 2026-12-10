@@ -25,10 +25,11 @@ const props = defineProps<{
   logError: boolean
   pending: boolean
   operationBlocked?: string
+  statusRefreshing: boolean
 }>()
 const unitHostReachable = computed(() => props.unitHostReachability === 'reachable')
 const { isMobile } = useViewport()
-const emit = defineEmits<{ close: []; operate: [action: Lifecycle] }>()
+const emit = defineEmits<{ close: []; operate: [action: Lifecycle]; refresh: [] }>()
 const title = computed(() => props.host?.id ?? props.unit?.title ?? props.endpoint?.title)
 const actions = [
   {
@@ -139,7 +140,12 @@ const available = (action: Lifecycle) =>
           <p class="app-caption" v-else>此模块暂无 Info 接口数据。</p>
         </section>
         <section class="inspection-section">
-          <h3 class="app-section-title"><span>03</span> Health</h3>
+          <div class="overview-inspector-heading">
+            <h3 class="app-section-title"><span>03</span> Health</h3>
+            <el-button text :loading="statusRefreshing" :disabled="pending" @click="emit('refresh')"
+              >刷新状态</el-button
+            >
+          </div>
           <p v-if="!unitHostReachable" class="app-caption">
             未确认宿主机可达，无法读取模块当前健康状态。
           </p>
