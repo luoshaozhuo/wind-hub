@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from storage_service.domain.wide_schema import WideSchema
-from storage_service.infrastructure.kafka_cluster_identity import (\n    KafkaClusterIdentityError,\n    verify_kafka_bootstrap_cluster,\n)\nfrom storage_service.infrastructure.instance_recovery_preflight import (
+from storage_service.infrastructure.instance_recovery_preflight import (
     KafkaPartitionEvidence,
     RecoveryPreflightError,
     _read_checkpoint,
@@ -162,15 +162,6 @@ async def verify_activation_admission(
         expected_group_id=kafka_group,
     )
     _, captured = _read_checkpoint(kafka_checkpoint)
-    # Observe every supplied Bootstrap node independently, rather than assuming
-    # disjoint addresses imply different clusters. This is an identity guard,
-    # NOT a physical writer fence.
-    try:
-        cluster_id = await verify_kafka_bootstrap_cluster(
-            tuple(part.strip() for part in kafka_bootstrap.split(","))
-        )
-    except KafkaClusterIdentityError as exc:
-        raise RecoveryPreflightError("Kafka cluster identity cannot be verified") from exc
 
     async def current_positions() -> None:
         observed = await observe_kafka_checkpoint(
@@ -217,7 +208,6 @@ async def verify_activation_admission(
         "result": "HISTORY_VERIFIED_OWNER_FENCE_REQUIRED",
         "restoration_authorized": False,
         "history_rows_verified": counts,
-        "kafka_cluster_id": cluster_id,
         "kafka_offsets_modified": False,
     }
 

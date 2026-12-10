@@ -997,9 +997,6 @@ async def test_activation_admission_over_real_staged_history(
     assert admission["result"] == "HISTORY_VERIFIED_OWNER_FENCE_REQUIRED"
     assert admission["restoration_authorized"] is False
     assert admission["kafka_offsets_modified"] is False
-    from storage_service.infrastructure.kafka_cluster_identity import describe_kafka_cluster
-
-    assert admission["kafka_cluster_id"] == await describe_kafka_cluster(set_["bootstrap"])
     rows = admission["history_rows_verified"]
     assert sum(rows.values()) == len(_FARMS), rows
     after_offsets = await _read_committed(set_["bootstrap"], set_["group"], set_["topic"])

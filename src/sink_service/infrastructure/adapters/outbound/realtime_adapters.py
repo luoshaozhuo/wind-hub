@@ -8,7 +8,6 @@ from __future__ import annotations
 import asyncio
 import json
 import math
-import os
 import struct
 import time
 from collections import OrderedDict
@@ -18,8 +17,6 @@ from importlib import import_module
 from typing import Any, Protocol, cast
 
 from pymodbus.datastore import ModbusServerContext
-
-from core.infrastructure.owner_epoch import OwnerEpochGuard, runtime_owner_spec
 
 from sink_service.application.delivery_point import DeliveryPoint
 from sink_service.application.realtime import BatchOutcome
@@ -346,10 +343,6 @@ class KafkaOutput:
         self._servers, self._topic = servers, topic
         self._timeout_ms = timeout_ms
         self._credential_ref = credential_ref
-        owner_spec = runtime_owner_spec(os.environ.get("SERVICE_ID", ""))
-        self._owner_guard = OwnerEpochGuard(owner_spec) if owner_spec is not None else None
-        if self._owner_guard is not None and not credential_ref:
-            raise ValueError("fenced Kafka requires per-owner revocable authenticated credentials")
         self._max_batch_size = max_batch_size
         self._linger_ms = linger_ms
         self._producer: Any = None
@@ -367,52 +360,45 @@ class KafkaOutput:
     async def open(self) -> None:
         if self._producer is not None:
             return
-        if self._owner_guard is not None:
-            await self._owner_guard.open()
-        try:
-            producer_class = import_module("aiokafka").AIOKafkaProducer
-            options: dict[str, Any] = {
-                "bootstrap_servers": self._servers,
-                "acks": "all",
-                "enable_idempotence": True,
-                "request_timeout_ms": self._timeout_ms,
-                "linger_ms": 0,
-                "max_batch_size": self._max_batch_size,
-            }
-            credential = resolve_secret(self._credential_ref)
-            if credential is not None:
-                try:
-                    secret = json.loads(credential)
-                except json.JSONDecodeError as exc:
-                    raise ValueError("Kafka Secret must contain a JSON object") from exc
-                if (
-                    not isinstance(secret, dict)
-                    or not isinstance(secret.get("username"), str)
-                    or not isinstance(secret.get("password"), str)
-                    or not secret["username"]
-                    or not secret["password"]
-                ):
-                    raise ValueError("Kafka Secret requires username and password")
-                options.update(
-                    security_protocol="SASL_SSL",
-                    sasl_mechanism="PLAIN",
-                    sasl_plain_username=secret["username"],
-                    sasl_plain_password=secret["password"],
-                )
-            producer = producer_class(**options)
+        producer_class = import_module("aiokafka").AIOKafkaProducer
+        options: dict[str, Any] = {
+            "bootstrap_servers": self._servers,
+            "acks": "all",
+            "enable_idempotence": True,
+            "request_timeout_ms": self._timeout_ms,
+            "linger_ms": 0,
+            "max_batch_size": self._max_batch_size,
+        }
+        credential = resolve_secret(self._credential_ref)
+        if credential is not None:
             try:
-                await producer.start()
-            except BaseException:
-                await producer.stop()
-                raise
-            self._partition_cache.clear()
-            producer.client.cluster.add_listener(self._invalidate_partition_cache)
-            self._producer = producer
-            self._closing = False
+                secret = json.loads(credential)
+            except json.JSONDecodeError as exc:
+                raise ValueError("Kafka Secret must contain a JSON object") from exc
+            if (
+                not isinstance(secret, dict)
+                or not isinstance(secret.get("username"), str)
+                or not isinstance(secret.get("password"), str)
+                or not secret["username"]
+                or not secret["password"]
+            ):
+                raise ValueError("Kafka Secret requires username and password")
+            options.update(
+                security_protocol="SASL_SSL",
+                sasl_mechanism="PLAIN",
+                sasl_plain_username=secret["username"],
+                sasl_plain_password=secret["password"],
+            )
+        producer = producer_class(**options)
+        try:
+            await producer.start()
         except BaseException:
-            if self._owner_guard is not None:
-                await self._owner_guard.close()
+            await producer.stop()
             raise
+        self._partition_cache.clear()
+        producer.client.cluster.add_listener(self._invalidate_partition_cache)
+        self._producer = producer
+        self._closing = False
 
     async def close(self) -> None:
         producer = self._producer
@@ -430,8 +416,6 @@ class KafkaOutput:
             self._partition_cache.clear()
             await producer.stop()
             self._producer = None
-        if self._owner_guard is not None:
-            await self._owner_guard.close()
 
     async def write_batch(self, samples: tuple[DeliveryPoint, ...]) -> BatchOutcome:
         """Reject non-v3 point-oriented writes; Kafka requires encoded device rows."""
@@ -452,8 +436,6 @@ class KafkaOutput:
         Returns:
             Confirmation and failure indexes local to this write.
         """
-        if self._owner_guard is not None:
-            await self._owner_guard.require()
         lock_started = time.perf_counter()
         lock = self._device_locks[stripe]
         await lock.acquire()
@@ -548,8 +530,6 @@ class KafkaOutput:
                 requests = queue[:]
                 queue.clear()
                 try:
-                    if self._owner_guard is not None:
-                        await self._owner_guard.require()
                     pending, error = await self._submit_group(partition, producer, requests)
                     task = asyncio.create_task(self._settle_group(requests, pending, error))
                     self._settlements.add(task)

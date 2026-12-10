@@ -22,7 +22,6 @@ from contextlib import contextmanager, suppress
 from importlib import import_module
 from typing import Any, Protocol, TypeVar, cast
 
-from core.infrastructure.owner_epoch import OwnerEpochGuard, runtime_owner_spec
 from storage_service.application.config import StorageConfig
 from storage_service.application.ingestion_contract import (
     WriteNotStartedError,
@@ -101,8 +100,6 @@ class TDengineBackend:
     def __init__(self, *, config: StorageConfig, metadata: MetadataStore) -> None:
         self._config = config
         self._metadata = metadata
-        owner_spec = runtime_owner_spec(os.environ.get("SERVICE_ID", ""))
-        self._owner_guard = OwnerEpochGuard(owner_spec) if owner_spec is not None else None
         self._driver: _TaosModule | None = None
         self._pool: queue.Queue[_TaosConnection] = queue.Queue(
             maxsize=config.tdengine.max_inflight_sql
@@ -165,8 +162,6 @@ class TDengineBackend:
         initialization uses a daemon thread; steady-state SQL remains on the
         bounded executor and keeps its existing I/O settlement rules.
         """
-        if self._owner_guard is not None:
-            await self._owner_guard.open()
         lease = _OperationLease(self._config.tdengine.ingestion.write_timeout_ms)
         result: Future[None] = Future()
 
@@ -203,8 +198,6 @@ class TDengineBackend:
         password = os.environ.get(ref)
         if not user or not password:
             raise ValueError("TDengine username or credential environment is missing")
-        if self._owner_guard is not None and user in {"root", "administrator"}:
-            raise ValueError("fenced Storage requires a dedicated revocable TDengine writer")
         return module.connect(
             user=user,
             password=password,
@@ -263,8 +256,6 @@ class TDengineBackend:
                 # 无法强行杀死驱动线程；read_timeout 使其最终退出，容量始终有界。
                 self._executor.shutdown(wait=False, cancel_futures=True)
                 self._close_executor.shutdown(wait=False, cancel_futures=True)
-            if self._owner_guard is not None:
-                await self._owner_guard.close()
 
     def _decrement_pool_size(self) -> None:
         with self._lock:
@@ -444,8 +435,6 @@ class TDengineBackend:
         device_type: str,
     ) -> None:
         """Create/verify a complete immutable wide-table family on first use."""
-        if self._owner_guard is not None:
-            await self._owner_guard.require()
         target = f"{schema.database_name(wind_farm_id)}." f"{schema.subtable_name(device_id)}"
         with self._lock:
             if target in self._wide_unknown_tables:
@@ -651,8 +640,6 @@ class TDengineBackend:
         """
         if not records:
             return
-        if self._owner_guard is not None:
-            await self._owner_guard.require()
         limits = self._config.tdengine.ingestion
         if (
             len(records) > limits.batch_max_rows
