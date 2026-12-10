@@ -155,6 +155,10 @@
           "gateway_g2": {
             "gateway_id": "REPLACE_REAL_MODBUS_GATEWAY_ID",
             "device_id": "REPLACE_REAL_modbus_DEVICE"
+          },
+          "recovery": {
+            "fault_seconds": 5,
+            "settle_seconds": 180
           }
         },
         "iec104": {
@@ -189,6 +193,10 @@
           "gateway_g2": {
             "gateway_id": "REPLACE_REAL_IEC104_GATEWAY_ID",
             "device_id": "REPLACE_REAL_iec104_DEVICE"
+          },
+          "recovery": {
+            "fault_seconds": 5,
+            "settle_seconds": 180
           }
         },
         "ads": {
@@ -223,6 +231,10 @@
           "gateway_g2": {
             "gateway_id": "REPLACE_REAL_ADS_GATEWAY_ID",
             "device_id": "REPLACE_REAL_ads_DEVICE"
+          },
+          "recovery": {
+            "fault_seconds": 5,
+            "settle_seconds": 180
           }
         }
       }
@@ -268,6 +280,11 @@
           "gateway_g2": {
             "gateway_id": "REPLACE_REAL_MODBUS_GATEWAY_ID",
             "device_id": "REPLACE_REAL_modbus_DEVICE"
+          },
+          "recovery": {
+            "fault_seconds": 5,
+            "settle_seconds": 180,
+            "minimum_storage_fraction": "REPLACE_APPROVED_COLLECTOR_COVERAGE_THRESHOLD"
           }
         },
         "iec104": {
@@ -309,6 +326,11 @@
           "gateway_g2": {
             "gateway_id": "REPLACE_REAL_IEC104_GATEWAY_ID",
             "device_id": "REPLACE_REAL_iec104_DEVICE"
+          },
+          "recovery": {
+            "fault_seconds": 5,
+            "settle_seconds": 180,
+            "minimum_storage_fraction": "REPLACE_APPROVED_COLLECTOR_COVERAGE_THRESHOLD"
           }
         },
         "ads": {
@@ -350,6 +372,11 @@
           "gateway_g2": {
             "gateway_id": "REPLACE_REAL_ADS_GATEWAY_ID",
             "device_id": "REPLACE_REAL_ads_DEVICE"
+          },
+          "recovery": {
+            "fault_seconds": 5,
+            "settle_seconds": 180,
+            "minimum_storage_fraction": "REPLACE_APPROVED_COLLECTOR_COVERAGE_THRESHOLD"
           }
         }
       }
