@@ -12,6 +12,7 @@ from typing import Any
 
 import grpc
 import typer
+import yaml
 from google.protobuf.json_format import MessageToDict
 from typer import _click as click
 from typer.core import TyperGroup
@@ -21,6 +22,49 @@ from contracts import common_pb2 as common_pb
 from contracts import common_pb2_grpc as common_rpc
 from core.infrastructure.service_endpoint import validate_service_endpoint
 from deployment import service as deployment_service
+
+_DEFAULT_CONFIG = Path("/opt/wind-hub/deploy/cli.yaml")
+
+
+def _bootstrap(path: Path) -> dict[str, Any]:
+    """Validate the CLI-owned bootstrap before passing typed deployment settings."""
+    if not path.is_file() or path.is_symlink():
+        raise ValueError("CLI bootstrap YAML does not exist or is a symlink")
+    source = yaml.safe_load(path.read_text(encoding="utf-8"))
+    if not isinstance(source, dict):
+        raise ValueError("CLI bootstrap must be a mapping")
+    if set(source) != {"schema_version", "file_version", "configuration", "docker"}:
+        raise ValueError("CLI bootstrap has unexpected fields")
+    if source["schema_version"] != "1.0.0":
+        raise ValueError("unsupported CLI bootstrap schema")
+    if not isinstance(source["file_version"], str):
+        raise ValueError("CLI file_version is required")
+    config = source["configuration"]
+    docker = source["docker"]
+    if not isinstance(config, dict) or set(config) != {"endpoint"}:
+        raise ValueError("CLI Configuration endpoint is missing")
+    validate_service_endpoint(config["endpoint"])
+    if not isinstance(docker, dict) or set(docker) != {"compose_file", "project"}:
+        raise ValueError("CLI Docker parameters must be explicit")
+    if docker["project"] != "windhub-business":
+        raise ValueError("CLI may only manage windhub-business Compose project")
+    compose = Path(docker["compose_file"])
+    if not compose.is_absolute() or compose.is_symlink() or not compose.is_file():
+        raise ValueError("CLI Compose file must be an absolute regular file")
+    return source
+
+
+def _deployment_settings(path: Path | None) -> deployment_service.DeploymentSettings:
+    """Adapt CLI-specific YAML to a UI-independent deployment input contract."""
+    source_path = path or Path(os.environ.get("WIND_HUB_CLI_BOOTSTRAP", _DEFAULT_CONFIG))
+    source = _bootstrap(source_path)
+    return deployment_service.DeploymentSettings(
+        configuration_endpoint=source["configuration"]["endpoint"],
+        compose_file=Path(source["docker"]["compose_file"]),
+        project=source["docker"]["project"],
+        input_files=(source_path,),
+    )
+
 
 app = typer.Typer(no_args_is_help=True, add_completion=False)
 services = typer.Typer(help="Inspect and manage business OCI services.")
@@ -85,7 +129,9 @@ def compose(
     config: Path | None = typer.Option(None, "--config"),
 ) -> None:
     """Operate one authorized service through the Deployment application."""
-    _deployment_call(deployment_service.operate_service, action, service, config)
+    _deployment_call(
+        lambda: deployment_service.operate_service(action, service, _deployment_settings(config))
+    )
 
 
 @deployment.command("validate")
@@ -93,7 +139,7 @@ def deploy_validate(
     config: Path | None = typer.Option(None, "--config"),
 ) -> None:
     """Validate Compose and live Configuration through shared deployment logic."""
-    _deployment_call(deployment_service.validate, config)
+    _deployment_call(lambda: deployment_service.validate(_deployment_settings(config)))
 
 
 @deployment.command("plan")
@@ -101,7 +147,7 @@ def deploy_plan(
     config: Path | None = typer.Option(None, "--config"),
 ) -> None:
     """List declared business services."""
-    plan = _deployment_call(deployment_service.plan, config)
+    plan = _deployment_call(lambda: deployment_service.plan(_deployment_settings(config)))
     print(json.dumps(plan))
 
 
@@ -113,7 +159,9 @@ def deploy_up(
 ) -> None:
     """Start requested business services using the shared safe deployment contract."""
     _deployment_call(
-        deployment_service.up, list(names or []), all_services=all_services, config=config
+        lambda: deployment_service.up(
+            list(names or []), all_services=all_services, settings=_deployment_settings(config)
+        )
     )
 
 
@@ -122,7 +170,7 @@ def deploy_status(
     config: Path | None = typer.Option(None, "--config"),
 ) -> None:
     """Inspect only business Compose services."""
-    _deployment_call(deployment_service.status, config)
+    _deployment_call(lambda: deployment_service.status(_deployment_settings(config)))
 
 
 @deployment.command("down")
@@ -131,7 +179,9 @@ def deploy_down(
     config: Path | None = typer.Option(None, "--config"),
 ) -> None:
     """Stop business project without deleting persistent data."""
-    _deployment_call(deployment_service.down, confirm=confirm, config=config)
+    _deployment_call(
+        lambda: deployment_service.down(confirm=confirm, settings=_deployment_settings(config))
+    )
 
 
 @services.command("info")
