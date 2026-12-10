@@ -18,15 +18,35 @@ _PROJECT = re.compile(r"^windhub-int-[a-z0-9-]{6,}$")
 _SHA = re.compile(r"^[a-f0-9]{40}$")
 _ROLES: dict[str, tuple[str, ...]] = {
     "XMOD-TC-001-01": (
-        "configuration", "generator", "gateway_g2", "collector", "nats", "sink", "redis"
+        "configuration",
+        "generator",
+        "gateway_g2",
+        "collector",
+        "nats",
+        "sink",
+        "redis",
     ),
     "XMOD-TC-003-01": (
-        "configuration", "generator", "gateway_g2", "collector", "nats",
-        "sink", "kafka", "storage", "tdengine"
+        "configuration",
+        "generator",
+        "gateway_g2",
+        "collector",
+        "nats",
+        "sink",
+        "kafka",
+        "storage",
+        "tdengine",
     ),
     "XMOD-TC-004-01": (
-        "configuration", "generator", "gateway_g2", "gateway_g1", "commander", "dcems",
-        "collector", "nats", "sink",
+        "configuration",
+        "generator",
+        "gateway_g2",
+        "gateway_g1",
+        "commander",
+        "dcems",
+        "collector",
+        "nats",
+        "sink",
     ),
 }
 
@@ -61,8 +81,19 @@ def int_manifest() -> dict[str, Any]:
     roles = manifest.get("roles")
     assert isinstance(roles, dict) and roles
     assert set(roles) <= {
-        "configuration", "generator", "gateway_g1", "gateway_g2", "collector", "nats",
-        "sink", "redis", "kafka", "storage", "tdengine", "commander", "dcems",
+        "configuration",
+        "generator",
+        "gateway_g1",
+        "gateway_g2",
+        "collector",
+        "nats",
+        "sink",
+        "redis",
+        "kafka",
+        "storage",
+        "tdengine",
+        "commander",
+        "dcems",
     }
     for role, entry in roles.items():
         assert isinstance(entry, dict) and entry.get("container"), role
@@ -90,15 +121,17 @@ def int_segment(int_manifest: dict[str, Any], request: pytest.FixtureRequest) ->
     for role in segment.get("additional_roles", []):
         assert role in roles, f"BLOCKED: unavailable participant {role}"
     variants = segment.get("protocols")
-    assert isinstance(variants, dict) and set(variants) >= {"modbus", "iec104", "ads"}, (
-        f"BLOCKED: {tc} requires three real PLC protocol configurations"
-    )
+    assert isinstance(variants, dict) and set(variants) >= {
+        "modbus",
+        "iec104",
+        "ads",
+    }, f"BLOCKED: {tc} requires three real PLC protocol configurations"
     protocol = getattr(getattr(request.node, "callspec", None), "params", {}).get("protocol")
     if protocol is not None:
         variants = segment.get("protocols")
-        assert isinstance(variants, dict) and protocol in variants, (
-            f"BLOCKED: no real {protocol} PLC configuration for {tc}"
-        )
+        assert (
+            isinstance(variants, dict) and protocol in variants
+        ), f"BLOCKED: no real {protocol} PLC configuration for {tc}"
         concrete = variants[protocol]
         assert isinstance(concrete, dict)
         assert concrete.get("protocol") == protocol

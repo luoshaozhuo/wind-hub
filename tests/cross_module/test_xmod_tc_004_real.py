@@ -113,8 +113,10 @@ def test_xmod_tc_004_vendor_gateway_commander_real_plc(
                 if any(
                     row["time"] >= issued_at
                     and math.isclose(
-                        row["value"], float(dcems["expected_feedback_w"]),
-                        abs_tol=2000.0, rel_tol=0.02,
+                        row["value"],
+                        float(dcems["expected_feedback_w"]),
+                        abs_tol=2000.0,
+                        rel_tol=0.02,
                     )
                     for row in feedback
                 ):

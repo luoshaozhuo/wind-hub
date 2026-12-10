@@ -41,7 +41,8 @@ def verify_plc_protocol(manifest: dict[str, Any], segment: dict[str, Any]) -> st
     assert re.fullmatch(r"[0-9a-f]{64}", response.config_hash)
     assert response.config_hash == manifest["config_hash"]
     devices = [
-        device for device in response.gateway.devices
+        device
+        for device in response.gateway.devices
         if device.device_id == g2["device_id"] and device.enabled
     ]
     assert len(devices) == 1, "BLOCKED: no enabled G2 PLC device in active Configuration"

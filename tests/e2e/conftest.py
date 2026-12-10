@@ -155,16 +155,16 @@ def live_e2e() -> dict[str, Any]:
             timeout=15,
         )
     assert info.ready, "Configuration database is not ready"
-    assert info.schema_version == configuration["schema_version"], (
-        "deployed SQLite schema differs from approved candidate"
-    )
+    assert (
+        info.schema_version == configuration["schema_version"]
+    ), "deployed SQLite schema differs from approved candidate"
     expected_hash = configuration["expected_config_hash"]
     assert isinstance(expected_hash, str) and re.fullmatch(
         r"[0-9a-f]{64}", expected_hash
     ), "manifest must pin the authoritative global config_hash"
-    assert info.config_hash == expected_hash, (
-        "deployed Configuration view hash differs from frozen candidate"
-    )
+    assert (
+        info.config_hash == expected_hash
+    ), "deployed Configuration view hash differs from frozen candidate"
     return manifest
 
 

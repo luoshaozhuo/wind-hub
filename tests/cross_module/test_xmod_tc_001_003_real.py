@@ -40,9 +40,7 @@ def _observe_generation(
     since = datetime.now(UTC)
     with grpc.insecure_channel(generator["endpoint"]) as channel:
         api = dg_rpc.DataGeneratorServiceStub(channel)
-        metadata = (
-            ("authorization", f"Bearer {require_token(generator['token_env'])}"),
-        )
+        metadata = (("authorization", f"Bearer {require_token(generator['token_env'])}"),)
         started = api.StartGeneration(
             dg.StartGenerationRequest(scenario_id=generator["scenario_id"]),
             metadata=metadata,
@@ -70,10 +68,12 @@ def _observe_generation(
                     observed["nats"] = nats_rows
                     matching = next(
                         (
-                            row for row in truth
+                            row
+                            for row in truth
                             if all(
                                 _matching(
-                                    [row], values,
+                                    [row],
+                                    values,
                                     seconds=float(tolerance["seconds"]),
                                     relative=float(tolerance["value_relative"]),
                                 )
@@ -149,9 +149,9 @@ def test_xmod_tc_001_mixed_plc_protocols_run_concurrently(
     device_ids = {variants[name]["source_device_id"] for name in protocols}
     subjects = {variants[name]["nats"]["subject"] for name in protocols}
     redis_keys = {variants[name]["redis"]["key"] for name in protocols}
-    assert len(device_ids) == len(subjects) == len(redis_keys) == 3, (
-        "mixed PLC protocols must not alias one device, NATS subject or Redis key"
-    )
+    assert (
+        len(device_ids) == len(subjects) == len(redis_keys) == 3
+    ), "mixed PLC protocols must not alias one device, NATS subject or Redis key"
     for name in protocols:
         verify_plc_protocol(int_manifest, variants[name])
     with ThreadPoolExecutor(max_workers=3) as pool:
@@ -161,9 +161,9 @@ def test_xmod_tc_001_mixed_plc_protocols_run_concurrently(
         }
         observed = {name: pending[name].result() for name in protocols}
     sample_times = [datetime.fromisoformat(item["source_time"]) for item in observed.values()]
-    assert (max(sample_times) - min(sample_times)).total_seconds() <= 30, (
-        "PLC protocols were not concurrently observed in the same sampling window"
-    )
+    assert (
+        (max(sample_times) - min(sample_times)).total_seconds() <= 30
+    ), "PLC protocols were not concurrently observed in the same sampling window"
     assert len({item["real_collector_jetstream_batch_id"] for item in observed.values()}) == 3
     (int_evidence_dir / "xmod-001-mixed-plc.json").write_text(
         json.dumps(
