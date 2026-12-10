@@ -34,6 +34,14 @@ pytestmark = [
 ]
 
 
+def _storage_time_tolerance(segment: dict[str, Any]) -> float:
+    """Storage reconciliation is stricter than DG-to-PLC sampling alignment."""
+    seconds = float(segment.get("storage_time_tolerance_seconds", 1.0))
+    if not 0 <= seconds <= 1:
+        raise ValueError("physical Storage time tolerance must be <= 1 second")
+    return seconds
+
+
 def _fault_window(
     manifest: dict[str, Any],
     segment: dict[str, Any],
@@ -116,6 +124,7 @@ def _fault_window(
     direct: dict[str, Any] | None = None
     tolerance = segment["tolerance"]
     threshold = float(recovery["minimum_storage_fraction"]) if persistent else 0.0
+    storage_time_tolerance = _storage_time_tolerance(segment) if persistent else 0.0
     if persistent:
         assert 0 < threshold <= 1
     # Fault-window identity is derived from accepted JetStream reliable batches,
@@ -166,7 +175,7 @@ def _fault_window(
             reconciled = reconcile_persisted(
                 nats_rows,
                 observed["storage_rpc"],
-                max_time_error_seconds=float(tolerance["seconds"]),
+                max_time_error_seconds=storage_time_tolerance,
                 relative_value_error=float(tolerance["value_relative"]),
             )
             # This is a physical readback, independently verified via the
@@ -176,7 +185,7 @@ def _fault_window(
             direct = reconcile_persisted(
                 nats_rows,
                 observed["tdengine"],
-                max_time_error_seconds=float(tolerance["seconds"]),
+                max_time_error_seconds=storage_time_tolerance,
                 relative_value_error=float(tolerance["value_relative"]),
             )
             if (
@@ -215,6 +224,7 @@ def _fault_window(
         evidence["persistence_reconciliation"] = reconciled
         evidence["tdengine_reconciliation"] = direct
         evidence["minimum_storage_fraction"] = threshold
+        evidence["storage_time_tolerance_seconds"] = storage_time_tolerance
     return evidence
 
 
