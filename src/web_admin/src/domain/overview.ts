@@ -1,4 +1,5 @@
 export type Runtime = 'running' | 'stopped' | 'not-installed' | 'unknown'
+export type DisplayRuntime = Runtime | 'unreachable'
 export type Reachability = 'reachable' | 'unreachable' | 'not-checked'
 export type Check = { label: string; state: Reachability; detail?: string }
 export type Network = { name: string; driver: string; address?: string }
@@ -36,6 +37,8 @@ export type Log = { time: string; level: string; message: string }
 export type Lifecycle = 'install' | 'start' | 'stop' | 'delete'
 export type Edge = {
   id: string
+  from: string
+  to: string
   kind: 'data' | 'control' | 'config'
   path: string
   state?: Reachability
@@ -43,6 +46,20 @@ export type Edge = {
   labelY?: number
 }
 export type Overview = { hosts: Host[]; units: Unit[]; endpoints: Endpoint[]; edges: Edge[] }
+export function getHostReachability(hosts: Host[], id: string | undefined): Reachability {
+  return hosts.find((host) => host.id === id)?.managementReachability ?? 'not-checked'
+}
+export function displayRuntime(runtime: Runtime, hostReachability: Reachability): DisplayRuntime {
+  if (runtime === 'not-installed' || hostReachability === 'reachable') return runtime
+  return hostReachability === 'unreachable' ? 'unreachable' : 'unknown'
+}
+export function currentEdgeState(edge: Edge, data: Overview): Edge['state'] {
+  for (const id of [edge.from, edge.to]) {
+    const unit = data.units.find((item) => item.id === id)
+    if (unit && getHostReachability(data.hosts, unit.hostId) !== 'reachable') return 'not-checked'
+  }
+  return edge.state
+}
 export const LOG_TAIL = 10
 const lifecycleByState: Record<Runtime, Lifecycle | null> = {
   running: 'stop',

@@ -68,6 +68,7 @@ const metrics = [
           v-for="unit in data.units.filter((item) => item.hostId === host.id)"
           :key="unit.id"
           :entry="unit"
+          :host-reachability="host.managementReachability"
           :selected="selection?.id === unit.id"
           @select="emit('select', { kind: 'unit', id: unit.id })"
         />

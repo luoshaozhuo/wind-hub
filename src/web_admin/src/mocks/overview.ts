@@ -37,12 +37,14 @@ const middleware = new Set<string>(['redis', 'nats', 'kafka', 'tdengine'])
 const logEntries: Record<string, Log[]> = {}
 const edge = (
   id: string,
+  from: string,
+  to: string,
   path: string,
   x: number,
   y: number,
   state: Edge['state'] = 'reachable',
   kind: Edge['kind'] = 'data',
-): Edge => ({ id, path, labelX: x, labelY: y, state, kind })
+): Edge => ({ id, from, to, path, labelX: x, labelY: y, state, kind })
 const snapshot: Overview = {
   hosts: [1, 2].map((n) => ({
     id: `host-0${n}`,
@@ -119,21 +121,74 @@ const snapshot: Overview = {
     { id: 'dcems', title: 'DCEMS', peers: [{ label: 'DCEMS', state: 'reachable' }] },
   ],
   edges: [
-    { id: 'field-g2', kind: 'data', path: 'M168 220H201' },
-    edge('g2-collector', 'M315 220H345', 330, 188),
-    edge('collector-nats', 'M455 220H486', 470, 188),
-    edge('nats-sink', 'M632 220H663', 648, 188),
-    edge('sink-kafka', 'M705 189V106H736', 705, 93, 'not-checked'),
-    edge('kafka-storage', 'M842 106H876', 859, 74),
-    edge('storage-td', 'M988 106H1015', 1001, 74),
-    edge('sink-redis', 'M747 220H816', 781, 188, 'not-checked'),
-    edge('sink-g1', 'M705 251V342H806', 754, 329),
-    edge('g1-dcems', 'M932 342H1012', 972, 328),
-    edge('dcems-g1', 'M1071 373V427H869V373', 974, 414, 'not-checked', 'control'),
-    edge('g1-commander', 'M837 373V392H548', 696, 379, 'not-checked', 'control'),
-    edge('commander-g2', 'M416 392H258V251', 331, 379, 'not-checked', 'control'),
-    edge('g2-field', 'M230 251V308H90V251', 160, 296, 'not-checked', 'control'),
-    edge('energy-commander', 'M482 479V423', 539, 453, 'reachable', 'control'),
+    {
+      id: 'field-g2',
+      from: 'field',
+      to: 'gateway-g2',
+      kind: 'data',
+      path: 'M168 220H201',
+      labelX: 184,
+      labelY: 188,
+    },
+    edge('g2-collector', 'gateway-g2', 'collector', 'M315 220H345', 330, 188),
+    edge('collector-nats', 'collector', 'nats', 'M455 220H486', 470, 188),
+    edge('nats-sink', 'nats', 'sink', 'M632 220H663', 648, 188),
+    edge('sink-kafka', 'sink', 'kafka', 'M705 189V106H736', 705, 93, 'not-checked'),
+    edge('kafka-storage', 'kafka', 'storage', 'M842 106H876', 859, 74),
+    edge('storage-td', 'storage', 'tdengine', 'M988 106H1015', 1001, 74),
+    edge('sink-redis', 'sink', 'redis', 'M747 220H816', 781, 188, 'not-checked'),
+    edge('sink-g1', 'sink', 'gateway-g1', 'M705 251V342H806', 754, 329),
+    edge('g1-dcems', 'gateway-g1', 'dcems', 'M932 342H1012', 972, 328),
+    edge(
+      'dcems-g1',
+      'dcems',
+      'gateway-g1',
+      'M1071 373V427H869V373',
+      974,
+      414,
+      'not-checked',
+      'control',
+    ),
+    edge(
+      'g1-commander',
+      'gateway-g1',
+      'commander',
+      'M837 373V392H548',
+      696,
+      379,
+      'not-checked',
+      'control',
+    ),
+    edge(
+      'commander-g2',
+      'commander',
+      'gateway-g2',
+      'M416 392H258V251',
+      331,
+      379,
+      'not-checked',
+      'control',
+    ),
+    edge(
+      'g2-field',
+      'gateway-g2',
+      'field',
+      'M230 251V308H90V251',
+      160,
+      296,
+      'not-checked',
+      'control',
+    ),
+    edge(
+      'energy-commander',
+      'energy-manager',
+      'commander',
+      'M482 479V423',
+      539,
+      453,
+      'reachable',
+      'control',
+    ),
   ],
 }
 
@@ -189,15 +244,8 @@ export const overviewHandlers = [
       ...(logEntries[id] ?? []),
     ].slice(0, 100)
     // Previous observations are no longer valid after either peer changes state.
-    const topologyIds: Record<string, string> = {
-      'gateway-g1': 'g1',
-      'gateway-g2': 'g2',
-      'energy-manager': 'energy',
-      tdengine: 'td',
-    }
-    const node = topologyIds[id] ?? id
     for (const edge of snapshot.edges) {
-      if (edge.kind !== 'config' && edge.id.split('-').includes(node)) edge.state = 'not-checked'
+      if (edge.kind !== 'config' && (edge.from === id || edge.to === id)) edge.state = 'not-checked'
     }
     return HttpResponse.json(snapshot)
   }),

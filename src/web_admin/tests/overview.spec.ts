@@ -1,7 +1,15 @@
 // @vitest-environment node
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { setupServer } from 'msw/node'
-import { type Log, type Overview, reachCount, topologyNodes } from '../src/domain/overview'
+import {
+  type Log,
+  type Overview,
+  currentEdgeState,
+  displayRuntime,
+  getHostReachability,
+  reachCount,
+  topologyNodes,
+} from '../src/domain/overview'
 import { overviewHandlers } from '../src/mocks/overview'
 
 const server = setupServer(...overviewHandlers)
@@ -29,7 +37,28 @@ describe('overview Mock API', () => {
     expect(new Date(unreachable.sampledAt).getTime()).toBeLessThan(
       new Date(host.sampledAt).getTime(),
     )
-    expect(snapshot.units.find(({ id }) => id === 'storage')?.runtime).toBe('running')
+    const storage = snapshot.units.find(({ id }) => id === 'storage')!
+    expect(storage.runtime).toBe('running')
+    expect(
+      displayRuntime(storage.runtime, getHostReachability(snapshot.hosts, storage.hostId)),
+    ).toBe('unreachable')
+    expect(displayRuntime(sink.runtime, getHostReachability(snapshot.hosts, sink.hostId))).toBe(
+      'running',
+    )
+    expect(displayRuntime('running', 'not-checked')).toBe('unknown')
+    expect(displayRuntime('not-installed', 'unreachable')).toBe('not-installed')
+    expect(
+      currentEdgeState(
+        snapshot.edges.find(({ id }) => id === 'kafka-storage')!,
+        snapshot,
+      ),
+    ).toBe('not-checked')
+    expect(
+      currentEdgeState(
+        snapshot.edges.find(({ id }) => id === 'collector-nats')!,
+        snapshot,
+      ),
+    ).toBe('reachable')
     const unavailable = await operate('storage', 'stop')
     expect(unavailable.status).toBe(409)
     expect((await unavailable.json()).error.message).toContain('宿主机')

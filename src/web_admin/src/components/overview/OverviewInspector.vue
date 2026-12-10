@@ -4,6 +4,8 @@ import OverviewRuntimeTag from './OverviewRuntimeTag.vue'
 import { useViewport } from '../../composables/useViewport'
 import {
   canOperateUnit,
+  displayRuntime,
+  type Reachability,
   reachCount,
   reachLabel,
   type Endpoint,
@@ -16,13 +18,14 @@ const props = defineProps<{
   open: boolean
   host?: Host
   unit?: Unit
-  unitHostReachable: boolean
+  unitHostReachability: Reachability
   endpoint?: Endpoint
   logs?: Log[]
   logPending: boolean
   logError: boolean
   pending: boolean
 }>()
+const unitHostReachable = computed(() => props.unitHostReachability === 'reachable')
 const { isMobile } = useViewport()
 const emit = defineEmits<{ close: []; operate: [action: Lifecycle] }>()
 const title = computed(() => props.host?.id ?? props.unit?.title ?? props.endpoint?.title)
@@ -51,13 +54,16 @@ const verbs = [
   >
     <div class="overview-inspector-context app-actions">
       <span v-if="host" class="app-caption">{{ host.address }}</span>
-      <OverviewRuntimeTag v-if="unit" :state="unit.runtime" />
+      <OverviewRuntimeTag v-if="unit" :state="displayRuntime(unit.runtime, unitHostReachability)" />
       <el-tag v-if="host || endpoint || (unit && !unit.manageable)" type="info" effect="plain"
         >只读</el-tag
       >
     </div>
     <div class="overview-inspector-body">
       <template v-if="host">
+        <p v-if="host.managementReachability !== 'reachable'" class="app-caption">
+          以下为上次成功采样。
+        </p>
         <section class="inspection-section">
           <h3 class="app-section-title"><span>01</span> Firewall</h3>
           <el-descriptions :column="1" border size="small">
@@ -79,7 +85,10 @@ const verbs = [
         <section class="inspection-section">
           <h3 class="app-section-title"><span>03</span> Docker</h3>
           <p class="app-actions">
-            <span class="app-body">Docker 引擎</span><OverviewRuntimeTag :state="host.docker" />
+            <span class="app-body">Docker 引擎</span
+            ><OverviewRuntimeTag
+              :state="displayRuntime(host.docker, host.managementReachability)"
+            />
           </p>
           <el-table :data="host.networks" size="small">
             <el-table-column prop="name" label="网络" min-width="103" />
@@ -115,7 +124,10 @@ const verbs = [
         </section>
         <section class="inspection-section">
           <h3 class="app-section-title"><span>03</span> Health</h3>
-          <el-descriptions v-if="unit.health" :column="1" border size="small">
+          <p v-if="!unitHostReachable" class="app-caption">
+            未确认宿主机可达，无法读取模块当前健康状态。
+          </p>
+          <el-descriptions v-else-if="unit.health" :column="1" border size="small">
             <el-descriptions-item label="服务健康">{{ unit.health.summary }}</el-descriptions-item>
             <el-descriptions-item
               v-for="check in unit.health.checks"
@@ -132,7 +144,12 @@ const verbs = [
           <p class="app-caption" v-else>此模块暂无 Health 接口数据。</p>
         </section>
         <section class="overview-logs">
-          <h3 class="app-section-title">Logs <span class="app-caption">最近 10 条</span></h3>
+          <h3 class="app-section-title">
+            Logs
+            <span class="app-caption">{{
+              unitHostReachable ? '最近 10 条' : '上次可用的日志（最多 10 条）'
+            }}</span>
+          </h3>
           <el-skeleton v-if="logPending" :rows="2" animated />
           <el-alert
             v-else-if="logError"

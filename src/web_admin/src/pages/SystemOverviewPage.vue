@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { overviewApi } from '../api/workbench'
 import type { Lifecycle, Selection } from '../domain/overview'
-import { canOperateUnit } from '../domain/overview'
+import { canOperateUnit, getHostReachability } from '../domain/overview'
 import HostDeployment from '../components/overview/HostDeployment.vue'
 import CommunicationMap from '../components/overview/CommunicationMap.vue'
 import OverviewInspector from '../components/overview/OverviewInspector.vue'
@@ -29,11 +29,10 @@ const unit = computed(() =>
     ? data.value?.units.find(({ id }) => id === selected.value?.id)
     : undefined,
 )
-const unitHostReachable = computed(
-  () =>
-    data.value?.hosts.find(({ id }) => id === unit.value?.hostId)?.managementReachability ===
-    'reachable',
+const unitHostReachability = computed(() =>
+  getHostReachability(data.value?.hosts ?? [], unit.value?.hostId),
 )
+const unitHostReachable = computed(() => unitHostReachability.value === 'reachable')
 const endpoint = computed(() =>
   selected.value?.kind === 'endpoint'
     ? data.value?.endpoints.find(({ id }) => id === selected.value?.id)
@@ -140,7 +139,7 @@ async function run(action: Lifecycle) {
       <OverviewInspector
         :open="!!(host || unit || endpoint)"
         :host="host"
-        :unit-host-reachable="unitHostReachable"
+        :unit-host-reachability="unitHostReachability"
         :unit="unit"
         :endpoint="endpoint"
         :logs="logs.data.value"

@@ -1,8 +1,19 @@
 <script setup lang="ts">
 import OverviewRuntimeTag from './OverviewRuntimeTag.vue'
-import { reachCount, type Endpoint, type Unit } from '../../domain/overview'
+import {
+  displayRuntime,
+  reachCount,
+  type Endpoint,
+  type Reachability,
+  type Unit,
+} from '../../domain/overview'
 
-defineProps<{ entry: Unit | Endpoint; selected: boolean; compact?: boolean }>()
+defineProps<{
+  entry: Unit | Endpoint
+  selected: boolean
+  compact?: boolean
+  hostReachability?: Reachability
+}>()
 defineEmits<{ select: [] }>()
 </script>
 
@@ -29,7 +40,9 @@ defineEmits<{ select: [] }>()
       >
       <template v-else>
         <span class="overview-node-status">
-          <OverviewRuntimeTag :state="entry.runtime" />
+          <OverviewRuntimeTag
+            :state="displayRuntime(entry.runtime, hostReachability ?? 'not-checked')"
+          />
           <span v-if="!entry.manageable" class="app-caption">只读</span>
         </span>
         <span v-if="!compact && entry.runtime !== 'not-installed'" class="app-caption app-mono"

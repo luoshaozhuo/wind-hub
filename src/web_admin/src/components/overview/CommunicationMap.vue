@@ -1,6 +1,13 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { reachLabel, topologyNodes, type Overview, type Selection } from '../../domain/overview'
+import {
+  currentEdgeState,
+  getHostReachability,
+  reachLabel,
+  topologyNodes,
+  type Overview,
+  type Selection,
+} from '../../domain/overview'
 import OverviewNodeCard from './OverviewNodeCard.vue'
 
 const props = defineProps<{ data: Overview; selection: Selection | null }>()
@@ -15,7 +22,12 @@ const reachStates = [
   ['not-checked', 'info'],
 ] as const
 const sharedConfig = computed(() => props.data.units.find(({ id }) => id === 'configuration'))
-const flowEdges = computed(() => props.data.edges.filter(({ kind }) => kind !== 'config'))
+const flowEdges = computed(() =>
+  props.data.edges
+    .filter(({ kind }) => kind !== 'config')
+    .map((edge) => ({ ...edge, state: currentEdgeState(edge, props.data) })),
+)
+const hostReachability = (hostId: string) => getHostReachability(props.data.hosts, hostId)
 const nodes = computed(() =>
   topologyNodes.flatMap((node) => {
     const entry =
@@ -37,6 +49,7 @@ const nodes = computed(() =>
         </div>
         <OverviewNodeCard
           :entry="sharedConfig"
+          :host-reachability="hostReachability(sharedConfig.hostId)"
           :selected="selection?.id === sharedConfig.id"
           compact
           @select="emit('select', { kind: 'unit', id: 'configuration' })"
@@ -102,6 +115,9 @@ const nodes = computed(() =>
             :key="node.id"
             class="overview-map-node"
             :entry="node.entry"
+            :host-reachability="
+              'hostId' in node.entry ? hostReachability(node.entry.hostId) : undefined
+            "
             :selected="selection?.id === node.id"
             compact
             :style="{
