@@ -10,6 +10,7 @@ import yaml
 from typer.testing import CliRunner
 
 from cli.main import app
+from deployment import service as deployment_service
 from deployment.service import _bootstrap
 
 pytestmark = [pytest.mark.unit, pytest.mark.functional]
@@ -126,7 +127,6 @@ def test_deploy_all_selects_only_services_present_in_compose(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from cli import main as cli_main
-from deployment import service as deployment_service
 
     compose = tmp_path / "compose.yaml"
     compose.write_text(
