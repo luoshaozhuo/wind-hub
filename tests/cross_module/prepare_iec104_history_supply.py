@@ -113,6 +113,7 @@ def main() -> int:
     # new copy. If anything fails, discard the output rather than signing it.
     # O_EXCL guarantees a concurrent invocation cannot overwrite another run.
     fd = os.open(args.output_db, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    created_draft = False
     try:
         with os.fdopen(fd, "wb") as target, args.source_db.open("rb") as source:
             shutil.copyfileobj(source, target)
@@ -123,10 +124,12 @@ def main() -> int:
                 farm_id, collector_id = augment_history_supply(database)
                 updated = rewrite_draft(draft, farm_id, collector_id)
         with args.output_draft.open("x", encoding="utf-8") as stream:
+            created_draft = True
             stream.write(json.dumps(updated, ensure_ascii=False, indent=2) + "\\n")
     except Exception:
         args.output_db.unlink(missing_ok=True)
-        args.output_draft.unlink(missing_ok=True)
+        if created_draft:
+            args.output_draft.unlink(missing_ok=True)
         raise
     print("INT_IEC104_HISTORY_PREPARED=YES")
     print(f"INT_HISTORY_DB={args.output_db}")
