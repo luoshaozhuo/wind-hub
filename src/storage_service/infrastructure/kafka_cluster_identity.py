@@ -35,9 +35,7 @@ async def describe_kafka_cluster(bootstrap: str, *, timeout_s: float = 10.0) -> 
             await admin.start()
             metadata: dict[str, Any] = await admin.describe_cluster()
     except (OSError, TimeoutError, ValueError, KafkaError) as exc:
-        raise KafkaClusterIdentityError(
-            "Kafka cluster identity could not be obtained"
-        ) from exc
+        raise KafkaClusterIdentityError("Kafka cluster identity could not be obtained") from exc
     finally:
         await admin.close()
     cluster_id = metadata.get("cluster_id")
@@ -58,7 +56,9 @@ async def verify_kafka_bootstrap_cluster(
     for endpoint in bootstrap_endpoints:
         observed = await describe_kafka_cluster(endpoint, timeout_s=timeout_s)
         if cluster_id is not None and observed != cluster_id:
-            raise KafkaClusterIdentityError("Kafka bootstrap endpoints belong to different clusters")
+            raise KafkaClusterIdentityError(
+                "Kafka bootstrap endpoints belong to different clusters"
+            )
         cluster_id = observed
     assert cluster_id is not None
     return cluster_id

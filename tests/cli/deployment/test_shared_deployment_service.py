@@ -340,9 +340,7 @@ def test_local_owner_preflight_rejects_incomplete_docker_inspection(
         incomplete=True,
     )
     with pytest.raises(ValueError, match="incomplete"):
-        service._check_local_business_owners(
-            {"storage": "storage-main", "sink": "sink-main"}
-        )
+        service._check_local_business_owners({"storage": "storage-main", "sink": "sink-main"})
 
 
 def test_local_owner_preflight_does_not_require_cli_configuration(
@@ -353,7 +351,8 @@ def test_local_owner_preflight_does_not_require_cli_configuration(
 
 
 def test_configuration_preflight_checks_all_selected_local_owners(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
 ) -> None:
     """Storage/Sink use the shared guard; Configuration authority stays separate."""
     path = _bootstrap_file(tmp_path)

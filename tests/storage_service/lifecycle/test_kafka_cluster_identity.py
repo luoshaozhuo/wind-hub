@@ -23,9 +23,7 @@ async def test_equal_cluster_identity_across_disjoint_bootstrap_endpoints(
         return "cluster-identity-01"
 
     monkeypatch.setattr(identity, "describe_kafka_cluster", describe)
-    result = await identity.verify_kafka_bootstrap_cluster(
-        ["kafka-a:9092", "kafka-b:9092"]
-    )
+    result = await identity.verify_kafka_bootstrap_cluster(["kafka-a:9092", "kafka-b:9092"])
     assert result == "cluster-identity-01"
     assert observed == ["kafka-a:9092", "kafka-b:9092"]
 
