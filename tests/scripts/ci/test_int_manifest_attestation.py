@@ -9,7 +9,7 @@ import pytest
 
 from tests.cross_module import attest_manifest
 
-pytestmark = [pytest.mark.unit, pytest.mark.safety]
+pytestmark = [pytest.mark.unit, pytest.mark.functional, pytest.mark.safety]
 
 
 def _draft() -> dict[str, Any]:
