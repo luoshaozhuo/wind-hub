@@ -46,14 +46,15 @@ def _fault_window(
     _observe_generation(manifest, segment, persistent=persistent)  # actual baseline
     beginning = datetime.now(UTC)
     started = None
+    stopped_ok = False
     injected_at = None
     recovered_at = None
     truth: list[dict[str, Any]] = []
     with grpc.insecure_channel(generator["endpoint"]) as channel:
         api = dg_rpc.DataGeneratorServiceStub(channel)
         try:
-            _docker("pause", container)
             try:
+                _docker("pause", container)
                 assert docker_inspect(container, project)["State"]["Paused"]
                 injected_at = datetime.now(UTC)
                 started = api.StartGeneration(
@@ -69,6 +70,7 @@ def _fault_window(
                     timeout=20,
                 )
                 assert stopped.accepted
+                stopped_ok = True
                 truth = [
                     row for row in _truth(generator, started.generation_id, beginning)
                     if row["time"] >= injected_at
@@ -80,8 +82,8 @@ def _fault_window(
                 _recover(container, project)
                 recovered_at = datetime.now(UTC)
         finally:
-            if started is not None and started.accepted:
-                # Idempotent stop: cleanup must not leave an active model behind.
+            if started is not None and started.accepted and not stopped_ok:
+                # A failed assertion must not leave an active simulated PLC behind.
                 api.StopGeneration(
                     dg.StopGenerationRequest(generation_id=started.generation_id),
                     metadata=metadata,
@@ -171,8 +173,17 @@ def test_xmod_001_nats_outage_and_source_driven_recovery(
     )
 
 
-@pytest.mark.parametrize("protocol", ["modbus", "iec104", "ads"])
-@pytest.mark.parametrize("fault", ["kafka", "storage"])
+@pytest.mark.parametrize(
+    ("fault", "protocol"),
+    [
+        pytest.param("kafka", "modbus", id="kafka-modbus"),
+        pytest.param("kafka", "iec104", id="kafka-iec104"),
+        pytest.param("kafka", "ads", id="kafka-ads"),
+        pytest.param("storage", "modbus", id="storage-modbus"),
+        pytest.param("storage", "iec104", id="storage-iec104"),
+        pytest.param("storage", "ads", id="storage-ads"),
+    ],
+)
 @pytest.mark.int_tc("XMOD-TC-003-01")
 def test_xmod_003_storage_backpressure_and_replay(
     int_manifest: dict[str, Any], int_segment: dict[str, Any],
