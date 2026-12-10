@@ -82,12 +82,12 @@ def verify_reliable_collector(manifest: dict[str, Any], segment: dict[str, Any])
             metadata=(("authorization", f"Bearer {token}"),),
             timeout=15,
         )
-    assert response.WhichOneof("config") == "collector", (
-        "BLOCKED: reliable Collector runtime config is unavailable"
-    )
-    assert response.config_hash == manifest["config_hash"], (
-        "BLOCKED: Collector does not use the signed Configuration version"
-    )
+    assert (
+        response.WhichOneof("config") == "collector"
+    ), "BLOCKED: reliable Collector runtime config is unavailable"
+    assert (
+        response.config_hash == manifest["config_hash"]
+    ), "BLOCKED: Collector does not use the signed Configuration version"
     dto = response.collector
     assert dto.service.service_id == collector["service_id"]
     delivery = [
@@ -95,22 +95,18 @@ def verify_reliable_collector(manifest: dict[str, Any], segment: dict[str, Any])
         for field in dto.service_parameters.fields
         if field.column == "delivery_mode" and field.value.WhichOneof("kind") == "string_value"
     ]
-    assert delivery == ["reliable"], (
-        "BLOCKED: claimed history Collector is not configured for reliable delivery"
-    )
+    assert delivery == [
+        "reliable"
+    ], "BLOCKED: claimed history Collector is not configured for reliable delivery"
     device_id = segment["source_device_id"]
-    devices = [
-        device
-        for device in dto.devices
-        if device.device_id == device_id and device.enabled
-    ]
-    assert len(devices) == 1, (
-        "BLOCKED: source device is absent from the signed reliable Collector view"
-    )
+    devices = [device for device in dto.devices if device.device_id == device_id and device.enabled]
+    assert (
+        len(devices) == 1
+    ), "BLOCKED: source device is absent from the signed reliable Collector view"
     device = devices[0]
-    assert device.protocol == segment["protocol"], (
-        "BLOCKED: Collector source device protocol differs from the real G2 protocol"
-    )
+    assert (
+        device.protocol == segment["protocol"]
+    ), "BLOCKED: Collector source device protocol differs from the real G2 protocol"
     assert any(
         task.collector_id == collector["service_id"]
         and task.device_group == device.group
@@ -118,10 +114,8 @@ def verify_reliable_collector(manifest: dict[str, Any], segment: dict[str, Any])
         and task.point_group in ("all", "")
         for task in dto.tasks
     ), "BLOCKED: no enabled complete-point reliable acquisition task for device"
-    expected_subject = (
-        f"wh.hist.batch.{dto.farm.farm_id}.{collector['service_id']}.{device_id}"
-    )
-    assert segment["nats"]["subject"] == expected_subject, (
-        "BLOCKED: manifest history subject is not owned by the reliable Collector"
-    )
+    expected_subject = f"wh.hist.batch.{dto.farm.farm_id}.{collector['service_id']}.{device_id}"
+    assert (
+        segment["nats"]["subject"] == expected_subject
+    ), "BLOCKED: manifest history subject is not owned by the reliable Collector"
     return response.config_hash

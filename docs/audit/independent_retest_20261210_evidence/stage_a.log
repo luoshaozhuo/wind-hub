@@ -1,0 +1,23 @@
+== ruff check
+No fixes available (1 hidden fix can be enabled with the `--unsafe-fixes` option).
+RC:0
+== ruff format
+RC:1
+== mypy
+Success: no issues found in 395 source files
+RC:0
+== lint-imports
+RC:0
+== compileall
+RC:0
+== structure
+Test structure PASS: 289 test files, canonical functional directories
+RC:0
+== proto
+RC:0
+== collect
+2956 tests collected in 1.44s
+RC:0
+== ledgers
+...............................................                          [100%]
+47 passed in 5.73s

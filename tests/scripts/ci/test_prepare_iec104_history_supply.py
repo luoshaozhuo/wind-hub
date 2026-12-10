@@ -87,8 +87,7 @@ def test_history_supply_adds_reliable_path_without_disabling_realtime() -> None:
             "WHERE id='int_i104_history'"
         ).fetchone() == ("collector-reliable", "simulation-listen", "reliable")
         assert db.execute(
-            "SELECT collector_id, delivery_mode FROM task_delivery "
-            "WHERE id='existing-realtime'"
+            "SELECT collector_id, delivery_mode FROM task_delivery " "WHERE id='existing-realtime'"
         ).fetchone() == ("collector-realtime", "realtime")
     draft = _draft()
     updated = rewrite_draft(draft, farm, collector)
@@ -96,9 +95,10 @@ def test_history_supply_adds_reliable_path_without_disabling_realtime() -> None:
         assert updated["segments"][tc]["protocols"]["iec104"]["nats"]["subject"] == (
             "wh.hist.batch.simulation.collector-reliable.WTG_I104_SIM"
         )
-    assert draft["segments"]["XMOD-TC-001-01"]["protocols"]["iec104"]["nats"][
-        "subject"
-    ] != updated["segments"]["XMOD-TC-001-01"]["protocols"]["iec104"]["nats"]["subject"]
+    assert (
+        draft["segments"]["XMOD-TC-001-01"]["protocols"]["iec104"]["nats"]["subject"]
+        != updated["segments"]["XMOD-TC-001-01"]["protocols"]["iec104"]["nats"]["subject"]
+    )
 
 
 def test_history_supply_rejects_reuse_and_missing_historical_route() -> None:

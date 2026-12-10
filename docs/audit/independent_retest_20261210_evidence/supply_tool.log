@@ -1,0 +1,3 @@
+INT_IEC104_HISTORY_PREPARED=YES
+INT_HISTORY_DB=/tmp/windhub-int-run-r2/config.sqlite3
+INT_HISTORY_DRAFT=/tmp/windhub-int-run-r2/int-draft.json

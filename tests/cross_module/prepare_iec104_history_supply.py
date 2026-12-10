@@ -44,11 +44,10 @@ def augment_history_supply(database: sqlite3.Connection) -> tuple[str, str]:
     ).fetchall()
     if not routes:
         raise ValueError("no enabled reliable Sink history route to clone")
-    if database.execute(
-        "SELECT 1 FROM task_collector WHERE id=?", (_HISTORY_TASK,)
-    ).fetchone() or database.execute(
-        "SELECT 1 FROM task_delivery WHERE id=?", (_HISTORY_ROUTE,)
-    ).fetchone():
+    if (
+        database.execute("SELECT 1 FROM task_collector WHERE id=?", (_HISTORY_TASK,)).fetchone()
+        or database.execute("SELECT 1 FROM task_delivery WHERE id=?", (_HISTORY_ROUTE,)).fetchone()
+    ):
         raise ValueError("IEC104 history supply already provisioned")
     database.execute(
         "INSERT INTO task_collector "
@@ -80,9 +79,7 @@ def rewrite_draft(draft: dict[str, Any], farm_id: str, collector_id: str) -> dic
         variant = result["segments"][tc]["protocols"]["iec104"]
         if variant["source_device_id"] != _DEVICE or variant["protocol"] != "iec104":
             raise ValueError(f"{tc}: IEC104 source identity mismatch")
-        variant["nats"]["subject"] = (
-            f"wh.hist.batch.{farm_id}.{collector_id}.{_DEVICE}"
-        )
+        variant["nats"]["subject"] = f"wh.hist.batch.{farm_id}.{collector_id}.{_DEVICE}"
     return result
 
 
@@ -119,10 +116,9 @@ def main() -> int:
             shutil.copyfileobj(source, target)
             target.flush()
             os.fsync(target.fileno())
-        with closing(sqlite3.connect(args.output_db)) as database:
-            with database:
-                farm_id, collector_id = augment_history_supply(database)
-                updated = rewrite_draft(draft, farm_id, collector_id)
+        with closing(sqlite3.connect(args.output_db)) as database, database:
+            farm_id, collector_id = augment_history_supply(database)
+            updated = rewrite_draft(draft, farm_id, collector_id)
         with args.output_draft.open("x", encoding="utf-8") as stream:
             created_draft = True
             stream.write(json.dumps(updated, ensure_ascii=False, indent=2) + "\\n")
