@@ -10,7 +10,7 @@ import pytest
 
 from tests.cross_module import real_nats_observer as observer
 
-pytestmark = [pytest.mark.unit, pytest.mark.functional]
+pytestmark = [pytest.mark.unit, pytest.mark.functional, pytest.mark.mock_service]
 
 
 class _JetStream:
