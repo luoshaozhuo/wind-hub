@@ -11,6 +11,7 @@ import json
 import os
 import shutil
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 
@@ -117,7 +118,7 @@ def main() -> int:
             shutil.copyfileobj(source, target)
             target.flush()
             os.fsync(target.fileno())
-        with sqlite3.connect(args.output_db) as database:
+        with closing(sqlite3.connect(args.output_db)) as database:
             with database:
                 farm_id, collector_id = augment_history_supply(database)
                 updated = rewrite_draft(draft, farm_id, collector_id)
