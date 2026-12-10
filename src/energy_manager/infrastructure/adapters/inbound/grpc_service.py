@@ -7,7 +7,7 @@ import math
 import uuid
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, cast
 
 import grpc
 from google.protobuf.any_pb2 import Any as ProtoAny
@@ -79,6 +79,7 @@ class EnergyRpc(energy_manager_pb2_grpc.EnergyManagerServiceServicer):
             if previous is not None:
                 if previous[0] != "enabled" or previous[1] != fingerprint:
                     await context.abort(grpc.StatusCode.ALREADY_EXISTS, "request_id reused with different content")
+                assert isinstance(previous[2], em.SetControlEnabledResponse)
                 return previous[2]
             if len(self._completed) >= 8192:
                 await context.abort(grpc.StatusCode.RESOURCE_EXHAUSTED, "idempotency ledger full")
@@ -167,6 +168,7 @@ class EnergyRpc(energy_manager_pb2_grpc.EnergyManagerServiceServicer):
             if previous is not None:
                 if previous[0] != "target" or previous[1] != fingerprint:
                     await context.abort(grpc.StatusCode.ALREADY_EXISTS, "request_id reused with different content")
+                assert isinstance(previous[2], em.SetControlTargetResponse)
                 return previous[2]
             if len(self._completed) >= 8192:
                 await context.abort(grpc.StatusCode.RESOURCE_EXHAUSTED, "idempotency ledger full")
@@ -219,8 +221,10 @@ class EnergyCommonRpc(common_pb2_grpc.CommonServiceServicer):
         outcome = service.manager.last_outcome
         current = service.manager.current
         reply = common.GetServiceStatusResponse(
-            health=common.RuntimeState.Name(service.state).removeprefix("RUNTIME_"),
-            runtime_state=service.state,
+            health=common.RuntimeState.Name(
+                cast(common.RuntimeState.ValueType, service.state)
+            ).removeprefix("RUNTIME_"),
+            runtime_state=cast(common.RuntimeState.ValueType, service.state),
             config_hash=current.source.config_hash,
             config_loaded_at=timestamp(current.loaded_at),
             observed_at=_processed(),
