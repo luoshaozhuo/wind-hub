@@ -8,6 +8,8 @@ import { dataSourceState } from '../domain/dataSourceState'
 import { useSystemHealth, type HealthRange } from '../composables/useSystemHealth'
 import { baseAxisLabel, baseAxisLine, baseChartOption, baseSplitLine } from '../utils/chartTheme'
 
+defineProps<{ embedded?: boolean }>()
+
 const range = ref<HealthRange>('24 h')
 const { query, data, series, risks, details, mounts } = useSystemHealth(range)
 const sourceState = computed(() =>
@@ -113,8 +115,8 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="standard-page system-health-page">
-    <div class="head">
+  <div class="standard-page system-health-page" :class="{ 'system-health-embedded': embedded }">
+    <div v-if="!embedded" class="head">
       <div>
         <h1>System Health</h1>
         <p>宿主机与 wind-hub 进程资源健康，重点关注趋势、持续退化和容量耗尽风险。</p>
@@ -124,8 +126,8 @@ onBeforeUnmount(() => {
     <section class="health-section">
       <div class="section-title">
         <div>
-          <h2>Current Risks <DataSourceBadge :state="sourceState" /></h2>
-          <p>当前最需要处理的资源风险。</p>
+          <h2 class="app-panel-title">Current Risks <DataSourceBadge :state="sourceState" /></h2>
+          <p class="app-caption">当前最需要处理的资源风险。</p>
         </div>
       </div>
       <p v-if="sourceState !== 'valid'" class="source-empty">— · 风险数据不可用</p>
@@ -144,8 +146,8 @@ onBeforeUnmount(() => {
     <section class="health-section">
       <div class="section-title trends-title">
         <div>
-          <h2>Resource Trends <DataSourceBadge :state="sourceState" /></h2>
-          <p>趋势比单个瞬时值更重要；图表来自后端监控采样历史。</p>
+          <h2 class="app-panel-title">Resource Trends <DataSourceBadge :state="sourceState" /></h2>
+          <p class="app-caption">趋势比单个瞬时值更重要；图表来自后端监控采样历史。</p>
         </div>
         <el-segmented
           v-model="range"
@@ -173,8 +175,8 @@ onBeforeUnmount(() => {
     <section class="health-section">
       <div class="section-title">
         <div>
-          <h2>Resource Details <DataSourceBadge :state="sourceState" /></h2>
-          <p>当前值用于确认风险背景，不替代趋势判断。</p>
+          <h2 class="app-panel-title">Resource Details <DataSourceBadge :state="sourceState" /></h2>
+          <p class="app-caption">当前值用于确认风险背景，不替代趋势判断。</p>
         </div>
       </div>
       <p v-if="sourceState !== 'valid'" class="source-empty">— · 资源明细不可用</p>
@@ -221,15 +223,11 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   gap: var(--app-space-4);
 }
-.section-title h2 {
-  margin: 0;
-  font-size: var(--app-font-section-title);
-  font-weight: var(--app-font-weight-semibold);
+.system-health-embedded .health-section:first-child {
+  margin-top: 0;
 }
 .section-title p {
   margin: var(--app-space-1) 0 0;
-  color: var(--app-text-muted);
-  font-size: var(--app-font-caption);
 }
 .risk-grid {
   display: grid;

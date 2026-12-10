@@ -5,6 +5,8 @@ import { useViewport } from '../composables/useViewport'
 import { fetchLogSources, fetchLogs } from '../api/monitoring'
 import { qk } from '../api/queryKeys'
 
+defineProps<{ embedded?: boolean }>()
+
 interface Entry {
   time: string
   level: 'ERROR' | 'WARN' | 'INFO'
@@ -62,7 +64,7 @@ watch([level, source, keyword, pageSize], () => {
 
 <template>
   <div class="standard-page logs-page">
-    <div class="head">
+    <div v-if="!embedded" class="head">
       <div>
         <h1>Logs</h1>
         <p>运行日志与错误查询</p>
@@ -72,7 +74,7 @@ watch([level, source, keyword, pageSize], () => {
     <el-card shadow="never">
       <div class="logs-toolbar">
         <div class="row">
-          <b>Log Stream</b>
+          <h2 class="app-panel-title">日志流</h2>
           <el-tag v-if="isLive" type="success">live</el-tag>
           <el-tag v-else type="info">history</el-tag>
         </div>

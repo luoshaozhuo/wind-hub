@@ -160,11 +160,19 @@ const energySection = computed(() =>
         </el-alert>
         <section class="content">
           <SystemOverviewPage v-if="menu === 'Overview' && WORKBENCH_MOCK" />
-          <el-tabs v-else-if="menu === 'Debug' && WORKBENCH_MOCK" v-model="diagnosticsTab">
-            <el-tab-pane label="系统诊断" name="debug" lazy><DebugPage /></el-tab-pane>
-            <el-tab-pane label="系统健康" name="health" lazy><SystemHealthPage /></el-tab-pane>
-            <el-tab-pane label="运行日志" name="logs" lazy><LogsPage /></el-tab-pane>
-          </el-tabs>
+          <section v-else-if="menu === 'Debug' && WORKBENCH_MOCK" class="diagnostics-workspace">
+            <header class="diagnostics-workspace-heading">
+              <h1 class="app-section-title">系统诊断</h1>
+              <p class="app-body">检查网络与设备协议，查看资源健康和运行日志。</p>
+            </header>
+            <el-tabs v-model="diagnosticsTab" aria-label="诊断视图">
+              <el-tab-pane label="诊断工具" name="debug" lazy><DebugPage embedded /></el-tab-pane>
+              <el-tab-pane label="系统健康" name="health" lazy
+                ><SystemHealthPage embedded
+              /></el-tab-pane>
+              <el-tab-pane label="运行日志" name="logs" lazy><LogsPage embedded /></el-tab-pane>
+            </el-tabs>
+          </section>
           <el-tabs v-else-if="menu === 'Config' && WORKBENCH_MOCK" v-model="configurationTab">
             <el-tab-pane label="配置文件" name="files" lazy><ConfigPage /></el-tab-pane>
             <el-tab-pane label="配置更新" name="reload" lazy
@@ -199,3 +207,18 @@ const energySection = computed(() =>
     <WorkspaceMenu :workspace="workspace" :active="menu" @select="selectMenu" />
   </el-drawer>
 </template>
+
+<style scoped>
+.diagnostics-workspace {
+  min-width: 0;
+  --el-color-primary: var(--app-status-info);
+}
+.diagnostics-workspace-heading {
+  display: grid;
+  gap: var(--app-space-1);
+  margin-bottom: var(--app-space-3);
+}
+.diagnostics-workspace-heading p {
+  margin: 0;
+}
+</style>

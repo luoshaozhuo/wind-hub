@@ -16,6 +16,8 @@ import { useConfigStore } from '../stores/config'
 import { DATA_TYPES, MODBUS_REGISTER_TYPES, PROTOCOLS } from '../domain/types'
 import type { DeviceInst, PointDef, Protocol } from '../domain/types'
 
+defineProps<{ embedded?: boolean }>()
+
 const configStore = useConfigStore()
 const unitSymbolOf = (unit: string) => unitSymbol(configStore, unit)
 
@@ -609,21 +611,21 @@ async function runWrite() {
 
 <template>
   <div class="diagnostics-page">
-    <div class="head">
-      <div>
-        <h1>Diagnostics</h1>
-        <p>网络连通性、IP 扫描以及协议级 Read / Write 调试。</p>
-      </div>
-    </div>
+    <header v-if="!embedded" class="diagnostics-heading">
+      <h1 class="app-section-title">系统诊断</h1>
+      <p class="app-body">网络连通性、IP 扫描以及协议级 Read / Write 调试。</p>
+    </header>
 
-    <el-tabs v-model="activeTab">
-      <el-tab-pane label="Network" name="network">
+    <el-tabs v-model="activeTab" :type="embedded ? 'card' : undefined" aria-label="诊断工具">
+      <el-tab-pane label="网络" name="network">
         <div class="workspace-grid">
           <el-card shadow="never">
-            <div class="panel-heading">
-              <h2>Network Target</h2>
-              <p>单 IP 用于 Ping / Port Probe；IP + Mask 用于网段扫描。</p>
-            </div>
+            <template #header>
+              <div class="diagnostics-heading">
+                <h2 class="app-panel-title">网络参数</h2>
+                <p class="app-caption">单 IP 用于 Ping / Port Probe；IP + Mask 用于网段扫描。</p>
+              </div>
+            </template>
 
             <el-form label-position="top">
               <el-form-item label="Target Scope">
@@ -648,7 +650,7 @@ async function runWrite() {
                       <el-input v-model="portsInput" placeholder="502, 2404, 48898" />
                       <el-button @click="resetDefaultPorts">Reset Defaults</el-button>
                     </div>
-                    <div class="field-note">
+                    <div class="app-caption">
                       默认端口与 Wind Hub ports 配置映射保持一致，可直接临时修改。
                     </div>
                   </el-form-item>
@@ -673,12 +675,17 @@ async function runWrite() {
                 </el-descriptions>
                 <div v-if="running && scanTotal" class="scan-progress">
                   <el-progress :percentage="scanPercent" />
-                  <span>{{ scanProgress }} / {{ scanTotal }} hosts</span>
+                  <span class="app-caption">{{ scanProgress }} / {{ scanTotal }} hosts</span>
                 </div>
               </template>
 
-              <div class="actions">
-                <el-button type="primary" :loading="running" @click="runNetwork">
+              <div class="diagnostics-actions app-actions">
+                <el-button
+                  type="primary"
+                  class="app-primary-action"
+                  :loading="running"
+                  @click="runNetwork"
+                >
                   {{
                     networkMode === 'subnet' ? 'Scan' : networkTool === 'ports' ? 'Probe' : 'Ping'
                   }}
@@ -688,14 +695,16 @@ async function runWrite() {
           </el-card>
 
           <el-card shadow="never">
-            <div class="panel-heading">
-              <h2>Results</h2>
-              <p>{{ networkResults.length }} result rows</p>
-            </div>
+            <template #header>
+              <div class="diagnostics-heading">
+                <h2 class="app-panel-title">诊断结果</h2>
+                <p class="app-caption">{{ networkResults.length }} 条结果</p>
+              </div>
+            </template>
             <el-table
               :data="pagedNetworkResults"
               empty-text="Run a network diagnostic"
-              height="var(--app-table-viewport-height)"
+              max-height="var(--app-table-viewport-height)"
             >
               <el-table-column
                 v-for="key in Object.keys(networkResults[0] || {})"
@@ -718,7 +727,7 @@ async function runWrite() {
         </div>
       </el-tab-pane>
 
-      <el-tab-pane label="Protocol" name="protocol">
+      <el-tab-pane label="协议" name="protocol">
         <el-card shadow="never">
           <div class="protocol-toolbar">
             <div>
@@ -755,10 +764,12 @@ async function runWrite() {
 
         <div class="protocol-layout">
           <el-card shadow="never">
-            <div class="panel-heading">
-              <h2>Target & Address</h2>
-              <p>优先复用已配置对象；Manual 模式可完全自由输入。</p>
-            </div>
+            <template #header>
+              <div class="diagnostics-heading">
+                <h2 class="app-panel-title">目标与地址</h2>
+                <p class="app-caption">优先复用已配置对象；Manual 模式可完全自由输入。</p>
+              </div>
+            </template>
             <el-form label-position="top">
               <template v-if="source === 'device'">
                 <el-form-item label="Device"
@@ -931,15 +942,22 @@ async function runWrite() {
               <el-form-item v-if="operation === 'write'" label="Write Value"
                 ><el-input v-model="writeValue"
               /></el-form-item>
-              <div class="actions">
+              <div class="diagnostics-actions app-actions">
                 <el-button
                   v-if="operation === 'read'"
                   type="primary"
+                  class="app-primary-action"
                   :loading="running"
                   @click="runRead"
                   >Read Once</el-button
                 >
-                <el-button v-else type="danger" :loading="running" @click="runWrite"
+                <el-button
+                  v-else
+                  type="danger"
+                  plain
+                  class="app-danger-outline"
+                  :loading="running"
+                  @click="runWrite"
                   >Write Once & Readback</el-button
                 >
               </div>
@@ -947,10 +965,12 @@ async function runWrite() {
           </el-card>
 
           <el-card shadow="never">
-            <div class="panel-heading">
-              <h2>Results</h2>
-              <p>{{ protocolResults.length }} result rows</p>
-            </div>
+            <template #header>
+              <div class="diagnostics-heading">
+                <h2 class="app-panel-title">诊断结果</h2>
+                <p class="app-caption">{{ protocolResults.length }} 条结果</p>
+              </div>
+            </template>
             <el-table :data="protocolResults" empty-text="Run a protocol test">
               <el-table-column
                 v-for="key in Object.keys(protocolResults[0] || {})"
@@ -975,17 +995,23 @@ async function runWrite() {
   gap: var(--app-space-4);
   align-items: start;
 }
-.panel-heading {
-  margin-bottom: var(--app-space-4);
+.diagnostics-page {
+  min-width: 0;
+  --el-color-primary: var(--app-status-info);
 }
-.panel-heading h2 {
+.diagnostics-heading {
+  display: grid;
+  gap: var(--app-space-1);
+}
+.diagnostics-page > .diagnostics-heading {
+  margin-bottom: var(--app-space-3);
+}
+.diagnostics-heading p {
   margin: 0;
-  font-size: var(--app-font-section-title);
 }
-.panel-heading p {
-  margin: var(--app-space-1) 0 0;
-  color: var(--app-text-muted);
-  font-size: var(--app-font-body);
+.workspace-grid > *,
+.protocol-layout > * {
+  min-width: 0;
 }
 .two-col {
   display: grid;
@@ -997,40 +1023,29 @@ async function runWrite() {
   align-items: center;
   gap: var(--app-space-2);
 }
-.field-note {
-  margin-top: var(--app-space-1);
-  color: var(--app-text-muted);
-  font-size: var(--app-font-label);
-}
 .scan-progress {
   display: grid;
   gap: var(--app-space-1);
   margin-top: var(--app-space-3);
 }
 .scan-progress span {
-  color: var(--app-text-muted);
-  font-size: var(--app-font-label);
   text-align: right;
 }
-.actions {
-  display: flex;
+.diagnostics-actions {
   justify-content: flex-end;
   margin-top: var(--app-space-3);
 }
 .protocol-toolbar {
   display: flex;
   align-items: flex-end;
-  gap: var(--app-space-6);
+  gap: var(--app-toolbar-gap);
   flex-wrap: wrap;
 }
 .protocol-toolbar > div {
   display: grid;
   gap: var(--app-space-2);
 }
-.protocol-toolbar span {
-  color: var(--app-text-secondary);
-  font-size: var(--app-font-label);
-}
+
 .protocol-layout {
   margin-top: var(--app-space-4);
 }
@@ -1049,10 +1064,10 @@ async function runWrite() {
     flex-direction: column;
   }
   .protocol-toolbar {
-    align-items: stretch;
+    align-items: flex-start;
     flex-direction: column;
   }
-  .actions {
+  .diagnostics-actions {
     justify-content: flex-start;
   }
 }
