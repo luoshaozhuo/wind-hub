@@ -369,47 +369,50 @@ class KafkaOutput:
             return
         if self._owner_guard is not None:
             await self._owner_guard.open()
-        producer_class = import_module("aiokafka").AIOKafkaProducer
-        options: dict[str, Any] = {
-            "bootstrap_servers": self._servers,
-            "acks": "all",
-            "enable_idempotence": True,
-            "request_timeout_ms": self._timeout_ms,
-            "linger_ms": 0,
-            "max_batch_size": self._max_batch_size,
-        }
-        credential = resolve_secret(self._credential_ref)
-        if credential is not None:
-            try:
-                secret = json.loads(credential)
-            except json.JSONDecodeError as exc:
-                raise ValueError("Kafka Secret must contain a JSON object") from exc
-            if (
-                not isinstance(secret, dict)
-                or not isinstance(secret.get("username"), str)
-                or not isinstance(secret.get("password"), str)
-                or not secret["username"]
-                or not secret["password"]
-            ):
-                raise ValueError("Kafka Secret requires username and password")
-            options.update(
-                security_protocol="SASL_SSL",
-                sasl_mechanism="PLAIN",
-                sasl_plain_username=secret["username"],
-                sasl_plain_password=secret["password"],
-            )
-        producer = producer_class(**options)
         try:
-            await producer.start()
+            producer_class = import_module("aiokafka").AIOKafkaProducer
+            options: dict[str, Any] = {
+                "bootstrap_servers": self._servers,
+                "acks": "all",
+                "enable_idempotence": True,
+                "request_timeout_ms": self._timeout_ms,
+                "linger_ms": 0,
+                "max_batch_size": self._max_batch_size,
+            }
+            credential = resolve_secret(self._credential_ref)
+            if credential is not None:
+                try:
+                    secret = json.loads(credential)
+                except json.JSONDecodeError as exc:
+                    raise ValueError("Kafka Secret must contain a JSON object") from exc
+                if (
+                    not isinstance(secret, dict)
+                    or not isinstance(secret.get("username"), str)
+                    or not isinstance(secret.get("password"), str)
+                    or not secret["username"]
+                    or not secret["password"]
+                ):
+                    raise ValueError("Kafka Secret requires username and password")
+                options.update(
+                    security_protocol="SASL_SSL",
+                    sasl_mechanism="PLAIN",
+                    sasl_plain_username=secret["username"],
+                    sasl_plain_password=secret["password"],
+                )
+            producer = producer_class(**options)
+            try:
+                await producer.start()
+            except BaseException:
+                await producer.stop()
+                raise
+            self._partition_cache.clear()
+            producer.client.cluster.add_listener(self._invalidate_partition_cache)
+            self._producer = producer
+            self._closing = False
         except BaseException:
-            await producer.stop()
             if self._owner_guard is not None:
                 await self._owner_guard.close()
             raise
-        self._partition_cache.clear()
-        producer.client.cluster.add_listener(self._invalidate_partition_cache)
-        self._producer = producer
-        self._closing = False
 
     async def close(self) -> None:
         producer = self._producer
