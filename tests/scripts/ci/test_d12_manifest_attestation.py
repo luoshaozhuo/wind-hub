@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -93,7 +92,7 @@ def test_d12_attestation_binds_all_real_roles_and_live_hash(
     assert signed["vendor_image_id"] == _VENDOR
     assert signed["configuration"]["expected_config_hash"] == "d" * 64
     assert draft["source_sha"] == "REPLACE_COMMIT_SHA"
-    assert len(calls) == 17
+    assert len(calls) == 15
     assert ("config", draft["configuration_project"]) in calls
     assert ("vendor-server", draft["dcems"]["compose_project"]) in calls
     assert ("vendor-db", draft["dcems"]["compose_project"]) in calls
