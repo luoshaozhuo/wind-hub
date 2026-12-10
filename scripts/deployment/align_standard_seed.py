@@ -101,8 +101,9 @@ def _verify(db: sqlite3.Connection) -> None:
         if farm != ("simulation",):
             raise ValueError(f"{identity} is not in simulation Farm: {farm}")
     storage_farms = set(
-        db.execute("SELECT farm_id FROM serv_storage_farm WHERE storage_id='storage-main'")
-        .fetchall()
+        db.execute(
+            "SELECT farm_id FROM serv_storage_farm WHERE storage_id='storage-main'"
+        ).fetchall()
     )
     if ("simulation",) not in storage_farms:
         raise ValueError("Storage does not serve the simulation Farm")
@@ -123,7 +124,8 @@ def _verify(db: sqlite3.Connection) -> None:
     )
     for task_table, column, identity, minimum in required_tasks:
         count = db.execute(
-            f"SELECT COUNT(*) FROM {task_table} WHERE {column}=?", (identity,),
+            f"SELECT COUNT(*) FROM {task_table} WHERE {column}=?",
+            (identity,),
         ).fetchone()[0]
         if count < minimum:
             raise ValueError(f"Missing standard {task_table} tasks for {identity}")
@@ -155,9 +157,11 @@ def align_seed(source: Path, output: Path) -> int:
     tmp = Path(name)
     changes = 0
     try:
-        with sqlite3.connect(f"file:{source}?mode=ro", uri=True) as origin:
-            with sqlite3.connect(tmp) as target:
-                origin.backup(target)
+        with (
+            sqlite3.connect(f"file:{source}?mode=ro", uri=True) as origin,
+            sqlite3.connect(tmp) as target,
+        ):
+            origin.backup(target)
         with sqlite3.connect(tmp) as db:
             db.execute("PRAGMA foreign_keys=ON")
             db.execute("BEGIN IMMEDIATE")

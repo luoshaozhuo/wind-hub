@@ -19,7 +19,6 @@ import sys
 import tempfile
 from pathlib import Path
 
-
 _ROOT = Path(__file__).resolve().parents[1]
 _DEPLOY = _ROOT / "deploy"
 _FILES = (
@@ -62,7 +61,6 @@ def _docker_image_ref(image: str) -> str:
     return resolved
 
 
-
 def _prepare_release_seed(source: Path, destination: Path) -> None:
     """Build a verified Schema 2.1 release Seed without mutating the committed source."""
     if source.is_symlink() or not source.is_file():
@@ -79,8 +77,10 @@ def _prepare_release_seed(source: Path, destination: Path) -> None:
                 sys.executable,
                 "-m",
                 "scripts.rehearse_configuration_schema",
-                "--source", str(source),
-                "--output", str(destination),
+                "--source",
+                str(source),
+                "--output",
+                str(destination),
             ],
             cwd=_ROOT,
             check=True,
@@ -98,7 +98,8 @@ def _prepare_release_seed(source: Path, destination: Path) -> None:
                 sys.executable,
                 "-m",
                 f"scripts.deployment.{command}",
-                "--source", str(destination),
+                "--source",
+                str(destination),
                 "--apply",
             ],
             cwd=_ROOT,
@@ -112,7 +113,8 @@ def _prepare_release_seed(source: Path, destination: Path) -> None:
                 sys.executable,
                 "-m",
                 f"scripts.deployment.{command}",
-                "--source", str(destination),
+                "--source",
+                str(destination),
                 "--verify",
             ],
             cwd=_ROOT,
@@ -133,7 +135,10 @@ def _prepare_release_seed(source: Path, destination: Path) -> None:
 
 
 def build_release(
-    image: str, destination: Path, *, ubuntu_packages: Path | None,
+    image: str,
+    destination: Path,
+    *,
+    ubuntu_packages: Path | None,
 ) -> Path:
     """Export one complete release tree without overwriting prior releases."""
     if _DIGEST.fullmatch(image) is None:
@@ -153,9 +158,7 @@ def build_release(
             raise ValueError("Ubuntu offline installation requires regular .deb packages")
     else:
         packages = []
-    with tempfile.TemporaryDirectory(
-        prefix=".windhub-release-", dir=absolute.parent
-    ) as temporary:
+    with tempfile.TemporaryDirectory(prefix=".windhub-release-", dir=absolute.parent) as temporary:
         stage = Path(temporary)
         deploy = stage / "deploy"
         for name in _FILES:
@@ -182,9 +185,7 @@ def build_release(
             raise RuntimeError("Docker save did not export a complete image")
         for package in packages:
             _copy_regular(package, stage / "ubuntu-debs" / package.name)
-        files = sorted(
-            file for file in stage.rglob("*") if file.is_file()
-        )
+        files = sorted(file for file in stage.rglob("*") if file.is_file())
         entries = [
             {
                 "path": file.relative_to(stage).as_posix(),
@@ -201,19 +202,20 @@ def build_release(
             "third_party_images_included": False,
             "files": entries,
         }
-        payload = json.dumps(
-            manifest, ensure_ascii=False, sort_keys=True, indent=2
-        ).encode("utf-8")
+        payload = json.dumps(manifest, ensure_ascii=False, sort_keys=True, indent=2).encode("utf-8")
         manifest_path = stage / "manifest.json"
         with manifest_path.open("xb") as target:
             target.write(payload)
             target.flush()
             os.fsync(target.fileno())
         # A portable checksum list allows verification before Docker is installed.
-        checksum_entries = [*entries, {
-            "path": "manifest.json",
-            "sha256": hashlib.sha256(payload).hexdigest(),
-        }]
+        checksum_entries = [
+            *entries,
+            {
+                "path": "manifest.json",
+                "sha256": hashlib.sha256(payload).hexdigest(),
+            },
+        ]
         checksums = stage / "checksums.sha256"
         with checksums.open("x", encoding="utf-8", newline="\n") as target:
             for entry in checksum_entries:
@@ -229,17 +231,18 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--image", required=True)
     parser.add_argument(
-        "--destination", type=Path, default=_ROOT / "release",
+        "--destination",
+        type=Path,
+        default=_ROOT / "release",
     )
     parser.add_argument(
-        "--ubuntu-packages", type=Path,
+        "--ubuntu-packages",
+        type=Path,
         help="complete pre-fetched Ubuntu Docker .deb dependency closure",
     )
     args = parser.parse_args()
     try:
-        output = build_release(
-            args.image, args.destination, ubuntu_packages=args.ubuntu_packages
-        )
+        output = build_release(args.image, args.destination, ubuntu_packages=args.ubuntu_packages)
     except (ValueError, FileExistsError, RuntimeError, OSError, subprocess.SubprocessError) as exc:
         parser.error(str(exc))
         return 2

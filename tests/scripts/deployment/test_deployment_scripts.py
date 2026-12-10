@@ -100,9 +100,7 @@ def test_release_seed_is_migrated_on_private_copy_without_modifying_source(
     output = tmp_path / "release-seed.sqlite3"
     _release_module()._prepare_release_seed(source, output)
     with sqlite3.connect(f"file:{output.resolve()}?mode=ro", uri=True) as db:
-        assert db.execute("SELECT version FROM meta_db_version").fetchall() == [
-            ("2.1.0",)
-        ]
+        assert db.execute("SELECT version FROM meta_db_version").fetchall() == [("2.1.0",)]
         assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
         assert db.execute("PRAGMA foreign_key_check").fetchall() == []
     assert hashlib.sha256(source.read_bytes()).hexdigest() == original_hash

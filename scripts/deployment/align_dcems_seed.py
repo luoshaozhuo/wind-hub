@@ -47,8 +47,7 @@ def _contract(data_path: Path) -> tuple[tuple[str, str, str, int, int, int], ...
     if any(device["serverId"] != index for index, device in enumerate(devices, 1)):
         raise ValueError("DCEMS device-to-EdgeServer binding is inconsistent")
     if data["syncdata"] or any(
-        row["groupName"] == "sync" and row["itemName"] == "redisCon"
-        for row in data["sysconfig"]
+        row["groupName"] == "sync" and row["itemName"] == "redisCon" for row in data["sysconfig"]
     ):
         raise ValueError("DCEMS must not retain a SCADA Redis business path")
 
@@ -103,16 +102,14 @@ def _verify(db: sqlite3.Connection, specs: tuple[tuple[str, str, str, int, int, 
         (_SET_ID,),
         (_SET_ID, _SET_ID),
     )
-    if db.execute(
-        "SELECT COUNT(*) FROM pt_point WHERE set_id=?", (_SET_ID,)
-    ).fetchone()[0] != len(specs):
+    if db.execute("SELECT COUNT(*) FROM pt_point WHERE set_id=?", (_SET_ID,)).fetchone()[0] != len(
+        specs
+    ):
         raise ValueError("DCEMS Modbus PointSet is incomplete or contains extra points")
     delivery = db.execute(
         "SELECT target_mappings FROM task_delivery WHERE id='gateway_meter_sim'"
     ).fetchone()
-    control = db.execute(
-        "SELECT control FROM task_gateway WHERE id='gateway:gw-g1-wtg'"
-    ).fetchone()
+    control = db.execute("SELECT control FROM task_gateway WHERE id='gateway:gw-g1-wtg'").fetchone()
     if delivery is None or control is None:
         raise ValueError("G1 task or delivery missing")
     outgoing = json.loads(delivery[0])
@@ -177,10 +174,13 @@ def _insert(
     }[table]
     record = dict(zip(columns, values, strict=True))
     where = " AND ".join(f'"{key}"=?' for key in keys)
-    if db.execute(
-        f"SELECT 1 FROM {table} WHERE {where}",
-        tuple(record[key] for key in keys),
-    ).fetchone() is not None:
+    if (
+        db.execute(
+            f"SELECT 1 FROM {table} WHERE {where}",
+            tuple(record[key] for key in keys),
+        ).fetchone()
+        is not None
+    ):
         return 0
     fields = ",".join(f'"{name}"' for name in columns)
     marks = ",".join("?" for _ in columns)
@@ -216,9 +216,7 @@ def _wire_g1(db: sqlite3.Connection) -> int:
         )
         changed += 1
 
-    row = db.execute(
-        "SELECT control FROM task_gateway WHERE id='gateway:gw-g1-wtg'"
-    ).fetchone()
+    row = db.execute("SELECT control FROM task_gateway WHERE id='gateway:gw-g1-wtg'").fetchone()
     if row is None:
         raise ValueError("standard G1 gateway task is missing")
     control = json.loads(row[0])
@@ -248,7 +246,9 @@ def _populate(
     db: sqlite3.Connection, specs: tuple[tuple[str, str, str, int, int, int], ...]
 ) -> int:
     changes = _insert(
-        db, "pt_set", ("id", "name", "description"),
+        db,
+        "pt_set",
+        ("id", "name", "description"),
         (_SET_ID, _SET_ID, "DCEMS fixed Gateway G1 Modbus contract"),
     )
     table = db.execute("SELECT protocol FROM pt_table WHERE name=?", (_TABLE_NAME,)).fetchone()
@@ -271,44 +271,73 @@ def _populate(
         ),
     )
     for name, dtype, area, addr, count, slave in specs:
-        if db.execute(
-            "SELECT 1 FROM meta_protocol_datatype WHERE protocol='modbus' AND raw_dtype=?",
-            (dtype,),
-        ).fetchone() is None:
+        if (
+            db.execute(
+                "SELECT 1 FROM meta_protocol_datatype WHERE protocol='modbus' AND raw_dtype=?",
+                (dtype,),
+            ).fetchone()
+            is None
+        ):
             raise ValueError(f"modbus raw datatype {dtype} is not declared")
-        if db.execute(
-            "SELECT 1 FROM meta_datatype WHERE dtype=?", (dtype,)
-        ).fetchone() is None:
+        if db.execute("SELECT 1 FROM meta_datatype WHERE dtype=?", (dtype,)).fetchone() is None:
             raise ValueError(f"business datatype {dtype} is not declared")
         changes += _insert(
-            db, "pt_business_point", ("name", "dtype", "unit", "description"),
+            db,
+            "pt_business_point",
+            ("name", "dtype", "unit", "description"),
             (f"dcems_{name}", dtype, "none", f"DCEMS fixed variable {name}"),
         )
         changes += _insert(
-            db, "pt_point",
-            ("name", "set_id", "protocol", "raw_dtype", "business_point_name",
-             "raw_unit", "scale", "offset", "description"),
-            (name, _SET_ID, "modbus", dtype, f"dcems_{name}",
-             "none", 1.0, 0.0, "DCEMS fixed Gateway G1 register"),
+            db,
+            "pt_point",
+            (
+                "name",
+                "set_id",
+                "protocol",
+                "raw_dtype",
+                "business_point_name",
+                "raw_unit",
+                "scale",
+                "offset",
+                "description",
+            ),
+            (
+                name,
+                _SET_ID,
+                "modbus",
+                dtype,
+                f"dcems_{name}",
+                "none",
+                1.0,
+                0.0,
+                "DCEMS fixed Gateway G1 register",
+            ),
         )
         changes += _insert(
-            db, "pt_point_ext_modbus",
+            db,
+            "pt_point_ext_modbus",
             ("point_name", "point_set_id", "register_type", "address", "count", "slave_id"),
             (name, _SET_ID, area, addr, count, slave),
         )
         changes += _insert(
-            db, "pt_point_group", ("point_name", "point_set_id", "group"),
+            db,
+            "pt_point_group",
+            ("point_name", "point_set_id", "group"),
             (name, _SET_ID, _GROUP),
         )
         changes += _insert(
-            db, "pt_member", ("table_name", "point_name", "point_set_id"),
+            db,
+            "pt_member",
+            ("table_name", "point_name", "point_set_id"),
             (_TABLE_NAME, name, _SET_ID),
         )
         # The current G1 task shares the wind-turbine simulation device model.
         # Keep the normal source point table unchanged and make its G1 overlay
         # explicitly visible until G1 gains a separately modeled virtual device.
         changes += _insert(
-            db, "pt_member", ("table_name", "point_name", "point_set_id"),
+            db,
+            "pt_member",
+            ("table_name", "point_name", "point_set_id"),
             ("modbus_wtg_sim", name, _SET_ID),
         )
     changes += _wire_g1(db)
@@ -326,9 +355,11 @@ def apply(source: Path, specs: tuple[tuple[str, str, str, int, int, int], ...]) 
     permissions = stat.S_IMODE(source.stat().st_mode)
     with tempfile.TemporaryDirectory(prefix=".dcems-seed-", dir=source.parent) as temp:
         target = Path(temp) / "configuration.sqlite3"
-        with sqlite3.connect(f"file:{source}?mode=ro", uri=True) as origin:
-            with sqlite3.connect(target) as output:
-                origin.backup(output)
+        with (
+            sqlite3.connect(f"file:{source}?mode=ro", uri=True) as origin,
+            sqlite3.connect(target) as output,
+        ):
+            origin.backup(output)
         with sqlite3.connect(target) as db:
             db.execute("PRAGMA foreign_keys=ON")
             db.execute("BEGIN IMMEDIATE")
@@ -353,7 +384,8 @@ def main() -> int:
         "--source", type=Path, default=_ROOT / "deploy/windhub_configuration.sqlite3"
     )
     parser.add_argument(
-        "--data-json", type=Path,
+        "--data-json",
+        type=Path,
         default=_ROOT / "third_party/dc-ems/app/server/data.json",
     )
     mode = parser.add_mutually_exclusive_group(required=True)
