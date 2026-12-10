@@ -38,10 +38,27 @@ def _scalar(field: pb.ScalarField) -> str | int | float | bool:
     return value
 
 
+def _iec104_monitoring(entry: pb.RuntimePoint) -> bool:
+    """Exclude IEC104 C_* control points from acquisition, not configuration."""
+    types = {
+        _scalar(field)
+        for field in entry.protocol_address_fields
+        if field.column in {"type", "type_id"}
+    }
+    if len(types) > 1:
+        raise ValueError("IEC104 point has conflicting ASDU type declarations")
+    kind = next(iter(types), None)
+    if kind is not None and not isinstance(kind, str):
+        raise ValueError("IEC104 ASDU type must be a string")
+    return kind is None or not kind.startswith("C_")
+
+
 def _points(table: pb.RuntimePointTable, selected_group: str) -> PointTable:
     points: dict[str, Point] = {}
     business_names: set[str] = set()
     for entry in table.points:
+        if table.protocol == "iec104" and not _iec104_monitoring(entry):
+            continue
         if selected_group not in ("all", "") and selected_group not in entry.point_groups:
             continue
         if entry.point_name in points:
@@ -126,14 +143,20 @@ def collector_plan(response: pb.ServiceRuntimeConfigResponse) -> AcquisitionPlan
                 device_group_ids=(DeviceGroupId(item.group),),
                 enabled=bool(item.enabled),
             )
-            if parameters["delivery_mode"] == "reliable" and len(
-                _points(point_table, task.point_group).points
-            ) != len(point_table.points):
-                raise ValueError("Reliable wide rows require the complete physical PointTable")
+            readable_table = _points(point_table, task.point_group)
+            if parameters["delivery_mode"] == "reliable":
+                expected = sum(
+                    point_table.protocol != "iec104" or _iec104_monitoring(point)
+                    for point in point_table.points
+                )
+                if len(readable_table.points) != expected:
+                    raise ValueError(
+                        "Reliable wide rows require the complete readable PointTable"
+                    )
             devices.append(
                 DevicePlan(
                     device=device,
-                    point_table=_points(point_table, task.point_group),
+                    point_table=readable_table,
                     interval=task.interval_ms / 1000.0,
                     desired_state=("START" if task.effective_enabled and item.enabled else "STOP"),
                     mode=(
@@ -153,7 +176,8 @@ def collector_plan(response: pb.ServiceRuntimeConfigResponse) -> AcquisitionPlan
                     data_types={
                         point.point_name: DataType(point.dtype).value
                         for point in point_table.points
-                        if task.point_group in ("all", "") or task.point_group in point.point_groups
+                        if (task.point_group in ("all", "") or task.point_group in point.point_groups)
+                        and (point_table.protocol != "iec104" or _iec104_monitoring(point))
                     },
                 )
             )
