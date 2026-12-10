@@ -115,6 +115,13 @@ async def reserve_and_revoke(
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--authority-nats-url", required=True)
+    parser.add_argument("--authority-nats-creds", type=Path, required=True)
+    parser.add_argument("--authority-bucket", required=True)
+    parser.add_argument("--authority-id", required=True)
+    parser.add_argument("--service-id", required=True)
+    parser.add_argument("--previous-owner", default="")
+    parser.add_argument("--next-owner", required=True)
     parser.add_argument("--kafka-broker", required=True, action="append")
     parser.add_argument("--kafka-acls", required=True, type=Path)
     parser.add_argument("--kafka-admin-properties", required=True, type=Path)
