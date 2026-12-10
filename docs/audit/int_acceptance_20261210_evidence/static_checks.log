@@ -1,0 +1,1209 @@
+=== ruff check ===
+src/energy_manager/application/services/control_cycle.py:7:1: I001 [*] Import block is un-sorted or un-formatted
+   |
+ 5 |   """
+ 6 |   
+ 7 | / from __future__ import annotations
+ 8 | | 
+ 9 | | import math
+10 | | import uuid
+11 | | from dataclasses import dataclass
+12 | | from threading import RLock
+13 | | from typing import Mapping
+14 | | 
+15 | | from energy_manager.application.dto.control_input import (
+16 | |     ControlInput,
+17 | |     Mode,
+18 | |     SelectedInput,
+19 | | )
+20 | | from energy_manager.application.use_cases.control_input import ControlInputManager
+21 | | from energy_manager.application.services.fixed_slots import SlotClaim
+22 | | from energy_manager.domain.services.allocation_planner import (
+23 | |     AllocationPlanner,
+24 | |     AllocationSettings,
+25 | |     ChannelPlan,
+26 | |     PlanningError,
+27 | |     SpecialCommand,
+28 | | )
+29 | | from energy_manager.domain.services.control_law import (
+30 | |     ControllerParameters,
+31 | |     ControllerSample,
+32 | |     Law,
+33 | |     StatefulController,
+34 | | )
+35 | | from energy_manager.domain.services.control_target import (
+36 | |     ControlLaw,
+37 | |     EventBaselines,
+38 | |     TargetKind,
+39 | |     avc_target,
+40 | |     inr_target,
+41 | |     pfr_target,
+42 | |     pvr_target,
+43 | | )
+44 | | from energy_manager.domain.entities.device import DeviceState
+45 | | from energy_manager.domain.services.pfr_target_constraints import (
+46 | |     PfrBias,
+47 | |     PfrRateLimiter,
+48 | |     PfrRateLimits,
+49 | | )
+50 | | from energy_manager.domain.services.signal_processing import (
+51 | |     DeadbandOperator,
+52 | |     SignalPipeline,
+53 | |     SignalValue,
+54 | | )
+55 | | 
+56 | | 
+57 | | class CycleError(ValueError):
+   | |_^ I001
+58 |       """周期使用了失效输入、不一致配置或不可安全分配的设备。"""
+   |
+   = help: Organize imports
+
+src/energy_manager/application/services/control_cycle.py:13:1: UP035 [*] Import from `collections.abc` instead: `Mapping`
+   |
+11 | from dataclasses import dataclass
+12 | from threading import RLock
+13 | from typing import Mapping
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^ UP035
+14 | 
+15 | from energy_manager.application.dto.control_input import (
+   |
+   = help: Import from `collections.abc`
+
+src/energy_manager/application/services/control_engine.py:7:1: I001 [*] Import block is un-sorted or un-formatted
+   |
+ 5 |   """
+ 6 |   
+ 7 | / from __future__ import annotations
+ 8 | | 
+ 9 | | import math
+10 | | from dataclasses import dataclass, replace
+11 | | from threading import RLock
+12 | | from typing import Mapping
+13 | | 
+14 | | from energy_manager.application.services.control_cycle import (
+15 | |     ActiveConfig,
+16 | |     AllocationCandidate,
+17 | |     Calculation,
+18 | |     ControlCalculator,
+19 | |     CycleCoordinator,
+20 | | )
+21 | | from energy_manager.application.dto.control_input import (
+22 | |     ControlInput,
+23 | |     Mode,
+24 | | )
+25 | | from energy_manager.application.use_cases.control_input import ControlInputManager
+26 | | from energy_manager.application.services.joint_candidate import (
+27 | |     JointCandidate,
+28 | |     OutputPipeline,
+29 | | )
+30 | | from energy_manager.application.services.runtime_slots import (
+31 | |     RuntimeSlots,
+32 | |     TaskSchedule,
+33 | | )
+34 | | from energy_manager.domain.services.allocation_planner import (
+35 | |     AllocationSettings,
+36 | |     SpecialCommand,
+37 | | )
+38 | | from energy_manager.application.services.device_state_updater import DeviceStateUpdater
+39 | | from energy_manager.domain.entities.device import (
+40 | |     DeviceDefinition,
+41 | |     DeviceState,
+42 | | )
+43 | | from energy_manager.domain.value_objects.device import (
+44 | |     Interval,
+45 | |     Sample,
+46 | | )
+47 | | 
+48 | | 
+49 | | class EngineError(ValueError):
+   | |_^ I001
+50 |       """周期前置条件、策略映射或源状态不满足控制安全要求。"""
+   |
+   = help: Organize imports
+
+src/energy_manager/application/services/control_engine.py:12:1: UP035 [*] Import from `collections.abc` instead: `Mapping`
+   |
+10 | from dataclasses import dataclass, replace
+11 | from threading import RLock
+12 | from typing import Mapping
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^ UP035
+13 | 
+14 | from energy_manager.application.services.control_cycle import (
+   |
+   = help: Import from `collections.abc`
+
+src/energy_manager/application/services/control_engine.py:22:5: F401 [*] `energy_manager.application.dto.control_input.ControlInput` imported but unused
+   |
+20 | )
+21 | from energy_manager.application.dto.control_input import (
+22 |     ControlInput,
+   |     ^^^^^^^^^^^^ F401
+23 |     Mode,
+24 | )
+   |
+   = help: Remove unused import: `energy_manager.application.dto.control_input.ControlInput`
+
+src/energy_manager/application/services/device_state_updater.py:3:1: I001 [*] Import block is un-sorted or un-formatted
+   |
+ 1 |   """应用层设备状态更新：按有效源样本构建不可变领域快照。"""
+ 2 |   
+ 3 | / from __future__ import annotations
+ 4 | | 
+ 5 | | import math
+ 6 | | from types import MappingProxyType
+ 7 | | 
+ 8 | | from energy_manager.domain.exceptions import DeviceStateError
+ 9 | | from energy_manager.domain.entities.device import (
+10 | |     DeviceDefinition,
+11 | |     DeviceState,
+12 | | )
+13 | | from energy_manager.domain.value_objects.device import (
+14 | |     Interval,
+15 | |     Sample,
+16 | | )
+17 | | from energy_manager.domain.value_objects.device import DeviceType
+18 | | from energy_manager.domain.services.filters import FirstOrderFilter
+19 | | from energy_manager.domain.services.power_models import (
+20 | |     PowerModelError,
+21 | |     WindPowerCurve,
+22 | | )
+23 | | 
+24 | | class DeviceStateUpdater:
+   | |_^ I001
+25 |       """按设备缓存最新原始样本，在状态槽产生一致快照。"""
+   |
+   = help: Organize imports
+
+src/energy_manager/application/services/device_state_updater.py:63:62: UP038 Use `X | Y` in `isinstance` call instead of `(X, Y)`
+   |
+61 |             key = (definition.device_id, role)
+62 |             filt = self._filters.setdefault(key, FirstOrderFilter(tau))
+63 |             if sample is None or not sample.valid_at(now) or isinstance(sample.value, (bool, str)):
+   |                                                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ UP038
+64 |                 filt.reset()
+65 |                 continue
+   |
+   = help: Convert to `X | Y`
+
+src/energy_manager/application/services/device_state_updater.py:81:16: UP038 Use `X | Y` in `isinstance` call instead of `(X, Y)`
+   |
+79 |         observed_avail = signals.get("p_avail_rep")
+80 |         if observed_avail is not None and observed_avail.valid_at(now):
+81 |             if isinstance(observed_avail.value, (bool, str)) or observed_avail.value < 0:
+   |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ UP038
+82 |                 diagnostics.append("INVALID_AVAILABLE_POWER_REPORT")
+83 |             else:
+   |
+   = help: Convert to `X | Y`
+
+src/energy_manager/application/services/device_state_updater.py:90:66: UP038 Use `X | Y` in `isinstance` call instead of `(X, Y)`
+   |
+88 |                 if isinstance(model, WindPowerCurve):
+89 |                     wind = signals.get("wind_speed")
+90 |                     if wind is None or not wind.valid_at(now) or isinstance(wind.value, (bool, str)):
+   |                                                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ UP038
+91 |                         raise PowerModelError("wind measurement invalid")
+92 |                     p_th = model.theoretical(float(wind.value))
+   |
+   = help: Convert to `X | Y`
+
+src/energy_manager/application/services/device_state_updater.py:90:101: E501 Line too long (101 > 100)
+   |
+88 |                 if isinstance(model, WindPowerCurve):
+89 |                     wind = signals.get("wind_speed")
+90 |                     if wind is None or not wind.valid_at(now) or isinstance(wind.value, (bool, str)):
+   |                                                                                                     ^ E501
+91 |                         raise PowerModelError("wind measurement invalid")
+92 |                     p_th = model.theoretical(float(wind.value))
+   |
+
+src/energy_manager/application/services/device_state_updater.py:101:28: UP038 Use `X | Y` in `isinstance` call instead of `(X, Y)`
+    |
+ 99 |                         irradiance is None or temperature is None
+100 |                         or not irradiance.valid_at(now) or not temperature.valid_at(now)
+101 |                         or isinstance(irradiance.value, (bool, str))
+    |                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ UP038
+102 |                         or isinstance(temperature.value, (bool, str))
+103 |                     ):
+    |
+    = help: Convert to `X | Y`
+
+src/energy_manager/application/services/device_state_updater.py:102:28: UP038 Use `X | Y` in `isinstance` call instead of `(X, Y)`
+    |
+100 |                         or not irradiance.valid_at(now) or not temperature.valid_at(now)
+101 |                         or isinstance(irradiance.value, (bool, str))
+102 |                         or isinstance(temperature.value, (bool, str))
+    |                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ UP038
+103 |                     ):
+104 |                         raise PowerModelError("PV inputs invalid")
+    |
+    = help: Convert to `X | Y`
+
+src/energy_manager/application/services/device_state_updater.py:117:33: UP038 Use `X | Y` in `isinstance` call instead of `(X, Y)`
+    |
+115 |                     elif (
+116 |                         gamma is not None and gamma.valid_at(now)
+117 |                         and not isinstance(gamma.value, (bool, str))
+    |                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ UP038
+118 |                         and 0 <= gamma.value <= 1
+119 |                         and definition.p_rated is not None
+    |
+    = help: Convert to `X | Y`
+
+src/energy_manager/application/services/device_state_updater.py:151:20: UP038 Use `X | Y` in `isinstance` call instead of `(X, Y)`
+    |
+149 |                 if report is None or not report.valid_at(now):
+150 |                     continue
+151 |                 if isinstance(report.value, (bool, str)):
+    |                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ UP038
+152 |                     raise DeviceStateError(f"invalid numeric capability report: {role}")
+153 |                 bound = float(report.value)
+    |
+    = help: Convert to `X | Y`
+
+src/energy_manager/application/services/device_state_updater.py:175:24: UP038 Use `X | Y` in `isinstance` call instead of `(X, Y)`
+    |
+173 |                     charge is None or discharge is None
+174 |                     or not charge.valid_at(now) or not discharge.valid_at(now)
+175 |                     or isinstance(charge.value, (bool, str))
+    |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ UP038
+176 |                     or isinstance(discharge.value, (bool, str))
+177 |                     or charge.value < 0 or discharge.value < 0
+    |
+    = help: Convert to `X | Y`
+
+src/energy_manager/application/services/device_state_updater.py:176:24: UP038 Use `X | Y` in `isinstance` call instead of `(X, Y)`
+    |
+174 |                     or not charge.valid_at(now) or not discharge.valid_at(now)
+175 |                     or isinstance(charge.value, (bool, str))
+176 |                     or isinstance(discharge.value, (bool, str))
+    |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ UP038
+177 |                     or charge.value < 0 or discharge.value < 0
+178 |                 ):
+    |
+    = help: Convert to `X | Y`
+
+src/energy_manager/application/services/device_state_updater.py:210:25: UP038 Use `X | Y` in `isinstance` call instead of `(X, Y)`
+    |
+208 |                 measured_p is not None and measured_q is not None
+209 |                 and measured_p.valid_at(now) and measured_q.valid_at(now)
+210 |                 and not isinstance(measured_p.value, (bool, str))
+    |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ UP038
+211 |                 and not isinstance(measured_q.value, (bool, str))
+212 |                 and not definition.capability.contains(
+    |
+    = help: Convert to `X | Y`
+
+src/energy_manager/application/services/device_state_updater.py:211:25: UP038 Use `X | Y` in `isinstance` call instead of `(X, Y)`
+    |
+209 |                 and measured_p.valid_at(now) and measured_q.valid_at(now)
+210 |                 and not isinstance(measured_p.value, (bool, str))
+211 |                 and not isinstance(measured_q.value, (bool, str))
+    |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ UP038
+212 |                 and not definition.capability.contains(
+213 |                     float(measured_p.value), float(measured_q.value)
+    |
+    = help: Convert to `X | Y`
+
+src/energy_manager/application/services/mode_signals.py:11:1: UP035 [*] Import from `collections.abc` instead: `Mapping`
+   |
+ 9 | import math
+10 | from dataclasses import dataclass
+11 | from typing import Mapping
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^ UP035
+12 | 
+13 | from energy_manager.application.dto.control_input import Mode
+   |
+   = help: Import from `collections.abc`
+
+src/energy_manager/application/services/mode_signals.py:57:44: UP038 Use `X | Y` in `isinstance` call instead of `(X, Y)`
+   |
+55 |             name: float(value.value)
+56 |             for name, value in self.signals.items()
+57 |             if value.valid_at(now) and not isinstance(value.value, (bool, str))
+   |                                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ UP038
+58 |         }
+   |
+   = help: Convert to `X | Y`
+
+src/energy_manager/application/services/mode_signals.py:111:20: UP038 Use `X | Y` in `isinstance` call instead of `(X, Y)`
+    |
+109 |             if (
+110 |                 sample is None or not sample.valid_at(now)
+111 |                 or isinstance(sample.value, (bool, str))
+    |                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ UP038
+112 |             ):
+113 |                 pipeline.reset()
+    |
+    = help: Convert to `X | Y`
+
+src/energy_manager/application/services/runtime_slots.py:8:1: UP035 [*] Import from `collections.abc` instead: `Mapping`
+   |
+ 6 | from dataclasses import dataclass, field
+ 7 | from threading import RLock
+ 8 | from typing import Mapping
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^ UP035
+ 9 | 
+10 | from energy_manager.application.services.fixed_slots import FixedSlotClock, SlotClaim
+   |
+   = help: Import from `collections.abc`
+
+src/energy_manager/application/use_cases/control_input.py:3:1: I001 [*] Import block is un-sorted or un-formatted
+   |
+ 1 |   """控制输入受理、幂等、运行授权与模式选择用例。"""
+ 2 |   
+ 3 | / from __future__ import annotations
+ 4 | | 
+ 5 | | import math
+ 6 | | from threading import RLock
+ 7 | | from typing import Mapping
+ 8 | | 
+ 9 | | from energy_manager.application.dto.control_input import (
+10 | |     ControlInput,
+11 | |     InputError,
+12 | |     Mode,
+13 | |     ModeAuthorization,
+14 | |     SelectedInput,
+15 | | )
+16 | | 
+17 | | 
+18 | | _PRIORITY: dict[str, tuple[Mode, ...]] = {
+   | |_^ I001
+19 |       "p": (Mode.INR, Mode.PFR, Mode.AGC),
+20 |       "q": (Mode.PVR, Mode.AVC),
+   |
+   = help: Organize imports
+
+src/energy_manager/application/use_cases/control_input.py:7:1: UP035 [*] Import from `collections.abc` instead: `Mapping`
+  |
+5 | import math
+6 | from threading import RLock
+7 | from typing import Mapping
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^ UP035
+8 | 
+9 | from energy_manager.application.dto.control_input import (
+  |
+  = help: Import from `collections.abc`
+
+src/energy_manager/application/use_cases/control_targets.py:7:1: I001 [*] Import block is un-sorted or un-formatted
+   |
+ 5 |   """
+ 6 |   
+ 7 | / from __future__ import annotations
+ 8 | | 
+ 9 | | import math
+10 | | from collections.abc import Mapping
+11 | | from dataclasses import dataclass
+12 | | from threading import RLock
+13 | | 
+14 | | from energy_manager.application.dto.control_input import (
+15 | |     ControlInput,
+16 | |     InputError,
+17 | |     Mode,
+18 | |     ModeAuthorization,
+19 | |     Source,
+20 | | )
+21 | | from energy_manager.application.use_cases.control_input import ControlInputManager
+22 | | from energy_manager.domain.value_objects.device import Sample
+23 | | 
+24 | | 
+25 | | # Sink Redis values contain only value, timestamp and quality. No event identity
+   | |_^ I001
+26 |   # or active/release flag is present. Event-driven modes are therefore disallowed
+27 |   # on this source until an explicit event contract exists.
+   |
+   = help: Organize imports
+
+src/energy_manager/application/use_cases/internal_targets.py:8:1: UP035 [*] Import from `collections.abc` instead: `Mapping`
+   |
+ 6 | import uuid
+ 7 | from dataclasses import dataclass
+ 8 | from typing import Mapping
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^ UP035
+ 9 | 
+10 | from energy_manager.application.dto.control_input import ControlInput, Mode, Source
+   |
+   = help: Import from `collections.abc`
+
+src/energy_manager/bootstrap.py:3:1: I001 [*] Import block is un-sorted or un-formatted
+   |
+ 1 |   """EnergyManager service resource assembly and fail-closed bootstrap."""
+ 2 |   
+ 3 | / from __future__ import annotations
+ 4 | | 
+ 5 | | import asyncio
+ 6 | | import logging
+ 7 | | import os
+ 8 | | import signal
+ 9 | | from importlib.metadata import PackageNotFoundError, version
+10 | | 
+11 | | import grpc
+12 | | 
+13 | | from contracts import common_pb2_grpc, configuration_pb2, energy_manager_pb2_grpc
+14 | | from core.infrastructure.common_runtime import ProcessIdentity
+15 | | from core.infrastructure.rpc_auth import (
+16 | |     ScopedBearerInterceptor, load_role_tokens, method_scopes,
+17 | | )
+18 | | from core.infrastructure.runtime_config import RuntimeBootstrap, get_runtime_config
+19 | | from energy_manager.infrastructure.adapters.inbound.grpc_service import EnergyCommonRpc, EnergyRpc
+20 | | from energy_manager.infrastructure.service import EnergyService
+21 | | 
+22 | | _LOG = logging.getLogger(__name__)
+   | |_^ I001
+   |
+   = help: Organize imports
+
+src/energy_manager/domain/entities/device.py:7:1: UP035 [*] Import from `collections.abc` instead: `Mapping`
+  |
+5 | import math
+6 | from dataclasses import dataclass
+7 | from typing import TYPE_CHECKING, Mapping
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ UP035
+8 | 
+9 | from energy_manager.domain.exceptions import DeviceStateError
+  |
+  = help: Import from `collections.abc`
+
+src/energy_manager/domain/entities/device.py:102:30: UP038 Use `X | Y` in `isinstance` call instead of `(X, Y)`
+    |
+100 |     def numeric(self, role: str, now: float) -> float | None:
+101 |         sample = self.signal(role, now)
+102 |         if sample is None or isinstance(sample.value, (bool, str)):
+    |                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ UP038
+103 |             return None
+104 |         return float(sample.value)
+    |
+    = help: Convert to `X | Y`
+
+src/energy_manager/domain/services/allocation_planner.py:3:1: I001 [*] Import block is un-sorted or un-formatted
+   |
+ 1 |   """特殊设备策略与普通/优化功率分配的统一领域编排。"""
+ 2 |   
+ 3 | / from __future__ import annotations
+ 4 | | 
+ 5 | | import math
+ 6 | | from dataclasses import dataclass
+ 7 | | from typing import Mapping
+ 8 | | 
+ 9 | | from energy_manager.domain.services.allocation import (
+10 | |     AllocationProblem,
+11 | |     AllocationRegistry,
+12 | |     default_allocation_registry,
+13 | |     validate_allocation,
+14 | | )
+15 | | 
+16 | | from energy_manager.domain.entities.device import DeviceState
+17 | | from energy_manager.domain.services.optimization import Objective
+18 | | from energy_manager.domain.services.power_allocation import (
+19 | |     AllocationStrategy,
+20 | |     AllocationUnit,
+21 | |     WeightBasis,
+22 | | )
+23 | | from energy_manager.domain.value_objects.device import (
+24 | |     DispatchPolicy,
+25 | |     Interval,
+26 | | )
+27 | | 
+28 | | 
+29 | | class PlanningError(ValueError):
+   | |_^ I001
+30 |       """分配的设备状态、固定贡献或策略无法证明安全。"""
+   |
+   = help: Organize imports
+
+src/energy_manager/domain/services/allocation_planner.py:7:1: UP035 [*] Import from `collections.abc` instead: `Mapping`
+  |
+5 | import math
+6 | from dataclasses import dataclass
+7 | from typing import Mapping
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^ UP035
+8 | 
+9 | from energy_manager.domain.services.allocation import (
+  |
+  = help: Import from `collections.abc`
+
+src/energy_manager/domain/services/allocation_planner.py:158:13: SIM102 Use a single `if` statement instead of nested `if` statements
+    |
+156 |                   if channel == "p" else limits.magnitude()
+157 |               )
+158 |               if channel == "p" and direction_supply is None:
+    |  _____________^
+159 | |                 if state.definition.device_type.upper() in {"ESS", "BESS", "STORAGE"}:
+    | |______________________________________________________________________________________^ SIM102
+160 |                       charge = state.numeric("p_ch_max", now)
+161 |                       discharge = state.numeric("p_dis_max", now)
+    |
+    = help: Combine `if` statements using `and`
+
+src/energy_manager/domain/services/allocation_planner.py:211:17: SIM102 Use a single `if` statement instead of nested `if` statements
+    |
+209 |                   if special is not None:
+210 |                       proposed = special.release_setpoint
+211 |                   if proposed is not None:
+    |  _________________^
+212 | |                     if (
+213 | |                         special is None or special.command_bounds is None
+214 | |                         or not special.command_bounds.contains(proposed)
+215 | |                     ):
+    | |______________________^ SIM102
+216 |                           raise PlanningError(
+217 |                               f"{ident}: release setpoint lacks verified command limits"
+    |
+    = help: Combine `if` statements using `and`
+
+src/energy_manager/domain/services/optimization.py:52:101: E501 Line too long (103 > 100)
+   |
+50 |     zero_cost = [i for i, weight in enumerate(weights) if weight == 0]
+51 |     positive = [i for i, weight in enumerate(weights) if weight > 0]
+52 |     values = [min(high, max(low, center)) for center, (low, high) in zip(centers, bounds, strict=True)]
+   |                                                                                                     ^^^ E501
+53 |     # 无目标惩罚的设备先吸收偏差，使正权重设备保持最优中心。
+54 |     residual = target - math.fsum(values)
+   |
+
+src/energy_manager/domain/services/power_allocation.py:8:1: UP035 [*] Import from `collections.abc` instead: `Mapping`
+  |
+6 | from dataclasses import dataclass
+7 | from enum import Enum
+8 | from typing import Mapping
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^ UP035
+  |
+  = help: Import from `collections.abc`
+
+src/energy_manager/domain/value_objects/device.py:58:21: UP038 Use `X | Y` in `isinstance` call instead of `(X, Y)`
+   |
+56 |             and 0 <= now - self.source_timestamp <= self.valid_for_s
+57 |             and (
+58 |                 not isinstance(self.value, (float, int))
+   |                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ UP038
+59 |                 or math.isfinite(self.value)
+60 |             )
+   |
+   = help: Convert to `X | Y`
+
+src/energy_manager/infrastructure/adapters/inbound/grpc_service.py:3:1: I001 [*] Import block is un-sorted or un-formatted
+   |
+ 1 |   """EnergyManager's nine Common and two dedicated strongly typed gRPC methods."""
+ 2 |   
+ 3 | / from __future__ import annotations
+ 4 | | 
+ 5 | | import asyncio
+ 6 | | import math
+ 7 | | import uuid
+ 8 | | from collections.abc import AsyncIterator
+ 9 | | from datetime import UTC, datetime
+10 | | from typing import Any
+11 | | 
+12 | | import grpc
+13 | | from google.protobuf.any_pb2 import Any as ProtoAny
+14 | | 
+15 | | from contracts import common_pb2 as common
+16 | | from contracts import common_pb2_grpc
+17 | | from contracts import energy_manager_pb2 as em
+18 | | from contracts import energy_manager_pb2_grpc
+19 | | from core.infrastructure.common_config import active_config, reload_config, watch_status
+20 | | from core.infrastructure.common_runtime import ProcessIdentity, timestamp
+21 | | from energy_manager.application.dto.control_input import Mode
+22 | | from energy_manager.infrastructure.service import EnergyService
+23 | | 
+24 | | _MODE_LOOKUP = {
+   | |_^ I001
+25 |       em.CONTROL_MODE_AGC: Mode.AGC,
+26 |       em.CONTROL_MODE_PFR: Mode.PFR,
+   |
+   = help: Organize imports
+
+src/energy_manager/infrastructure/adapters/inbound/grpc_service.py:7:8: F401 [*] `uuid` imported but unused
+  |
+5 | import asyncio
+6 | import math
+7 | import uuid
+  |        ^^^^ F401
+8 | from collections.abc import AsyncIterator
+9 | from datetime import UTC, datetime
+  |
+  = help: Remove unused import: `uuid`
+
+src/energy_manager/infrastructure/adapters/inbound/grpc_service.py:13:44: F401 [*] `google.protobuf.any_pb2.Any` imported but unused
+   |
+12 | import grpc
+13 | from google.protobuf.any_pb2 import Any as ProtoAny
+   |                                            ^^^^^^^^ F401
+14 | 
+15 | from contracts import common_pb2 as common
+   |
+   = help: Remove unused import: `google.protobuf.any_pb2.Any`
+
+src/energy_manager/infrastructure/adapters/inbound/grpc_service.py:49:10: UP038 Use `X | Y` in `isinstance` call instead of `(X, Y)`
+   |
+47 |     elif isinstance(exc, PermissionError):
+48 |         code = grpc.StatusCode.PERMISSION_DENIED
+49 |     elif isinstance(exc, (ValueError, TypeError)):
+   |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ UP038
+50 |         code = grpc.StatusCode.INVALID_ARGUMENT
+51 |     elif isinstance(exc, RuntimeError):
+   |
+   = help: Convert to `X | Y`
+
+src/energy_manager/infrastructure/adapters/inbound/grpc_service.py:68:101: E501 Line too long (118 > 100)
+   |
+66 |         self._runtime = runtime
+67 |         self._request_lock = asyncio.Lock()
+68 |         self._completed: dict[str, tuple[str, bytes, em.SetControlEnabledResponse | em.SetControlTargetResponse]] = {}
+   |                                                                                                     ^^^^^^^^^^^^^^^^^^ E501
+69 | 
+70 |     async def SetControlEnabled(  # noqa: N802
+   |
+
+src/energy_manager/infrastructure/adapters/inbound/grpc_service.py:81:101: E501 Line too long (115 > 100)
+   |
+79 |             if previous is not None:
+80 |                 if previous[0] != "enabled" or previous[1] != fingerprint:
+81 |                     await context.abort(grpc.StatusCode.ALREADY_EXISTS, "request_id reused with different content")
+   |                                                                                                     ^^^^^^^^^^^^^^^ E501
+82 |                 return previous[2]
+83 |             if len(self._completed) >= 8192:
+   |
+
+src/energy_manager/infrastructure/adapters/inbound/grpc_service.py:169:101: E501 Line too long (115 > 100)
+    |
+167 |             if previous is not None:
+168 |                 if previous[0] != "target" or previous[1] != fingerprint:
+169 |                     await context.abort(grpc.StatusCode.ALREADY_EXISTS, "request_id reused with different content")
+    |                                                                                                     ^^^^^^^^^^^^^^^ E501
+170 |                 return previous[2]
+171 |             if len(self._completed) >= 8192:
+    |
+
+src/energy_manager/infrastructure/adapters/inbound/grpc_service.py:266:101: E501 Line too long (101 > 100)
+    |
+264 |     ) -> common.GetMetricsResponse:
+265 |         if request.scope not in ("", "service") or request.window_ms:
+266 |             await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "unsupported metrics scope/window")
+    |                                                                                                     ^ E501
+267 |         reply = common.GetMetricsResponse()
+268 |         for name, value in self._service.metrics().items():
+    |
+
+src/energy_manager/infrastructure/adapters/inbound/observations.py:3:1: I001 [*] Import block is un-sorted or un-formatted
+   |
+ 1 |   """Serialize actual control-cycle device evidence without inventing measurements."""
+ 2 |   
+ 3 | / from __future__ import annotations
+ 4 | | 
+ 5 | | import math
+ 6 | | from datetime import UTC, datetime
+ 7 | | from typing import Mapping
+ 8 | | 
+ 9 | | from contracts import energy_manager_pb2 as em
+10 | | from energy_manager.domain.entities.device import DeviceState
+11 | | from energy_manager.domain.value_objects.device import Sample
+12 | | 
+13 | | 
+14 | | _QUALITY = {
+   | |_^ I001
+15 |       "GOOD": em.DATA_QUALITY_GOOD,
+16 |       "BAD": em.DATA_QUALITY_BAD,
+   |
+   = help: Organize imports
+
+src/energy_manager/infrastructure/adapters/inbound/observations.py:7:1: UP035 [*] Import from `collections.abc` instead: `Mapping`
+  |
+5 | import math
+6 | from datetime import UTC, datetime
+7 | from typing import Mapping
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^ UP035
+8 | 
+9 | from contracts import energy_manager_pb2 as em
+  |
+  = help: Import from `collections.abc`
+
+src/energy_manager/infrastructure/adapters/inbound/watch_hub.py:78:9: SIM102 Use a single `if` statement instead of nested `if` statements
+   |
+76 |               if selected.scope == energy.SUBSCRIPTION_SCOPE_DEVICE and not selected.device_ids:
+77 |                   raise ValueError("device subscription requires device IDs")
+78 |           if topic == "energy_manager.control_execution":
+   |  _________^
+79 | |             if not selected.farm_id:
+   | |____________________________________^ SIM102
+80 |                   raise ValueError("control execution Watch requires farm scope")
+81 |           return selected
+   |
+   = help: Combine `if` statements using `and`
+
+src/energy_manager/infrastructure/adapters/outbound/commander_client.py:7:1: I001 [*] Import block is un-sorted or un-formatted
+   |
+ 5 |   """
+ 6 |   
+ 7 | / from __future__ import annotations
+ 8 | | 
+ 9 | | import asyncio
+10 | | import math
+11 | | import json
+12 | | import sqlite3
+13 | | from pathlib import Path
+14 | | import uuid
+15 | | from datetime import UTC, datetime
+16 | | from typing import Any
+17 | | 
+18 | | import grpc
+19 | | from google.protobuf.timestamp_pb2 import Timestamp
+20 | | 
+21 | | from contracts import commander_pb2 as cmd
+22 | | from contracts import commander_pb2_grpc as cmd_grpc
+23 | | from contracts import common_pb2 as common
+24 | | from energy_manager.application.services.joint_candidate import JointCandidate
+25 | | from energy_manager.application.dto.commander import CommandBinding, TrackedRequest
+26 | | 
+27 | | 
+28 | | class CommanderAdapterError(ValueError):
+   | |_^ I001
+29 |       """Commander mapping or control preparation is incomplete."""
+   |
+   = help: Organize imports
+
+src/energy_manager/infrastructure/adapters/outbound/commander_client.py:16:20: F401 [*] `typing.Any` imported but unused
+   |
+14 | import uuid
+15 | from datetime import UTC, datetime
+16 | from typing import Any
+   |                    ^^^ F401
+17 | 
+18 | import grpc
+   |
+   = help: Remove unused import: `typing.Any`
+
+src/energy_manager/infrastructure/adapters/outbound/commander_client.py:192:101: E501 Line too long (102 > 100)
+    |
+190 |                 or point.revision != binding.expected_revision
+191 |             ):
+192 |                 raise CommanderAdapterError("Commander point is not writable under expected revision")
+    |                                                                                                     ^^ E501
+193 | 
+194 |     async def submit(
+    |
+
+src/energy_manager/infrastructure/adapters/outbound/commander_client.py:286:101: E501 Line too long (102 > 100)
+    |
+285 |     async def query(self, request_id: str) -> tuple[TrackedRequest, cmd.GetRequestResultResponse]:
+286 |         """Query the existing request result and release quarantine only at settled terminal state."""
+    |                                                                                                     ^^ E501
+287 |         stub = self._stub
+288 |         if stub is None:
+    |
+
+src/energy_manager/infrastructure/adapters/outbound/redis_state.py:142:24: UP038 Use `X | Y` in `isinstance` call instead of `(X, Y)`
+    |
+140 |                     if type(raw) not in (float, int, bool, str):
+141 |                         raise RedisStateError("unsupported Redis sample value")
+142 |                     if isinstance(raw, (float, int)) and not math.isfinite(raw):
+    |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ UP038
+143 |                         raise RedisStateError("nonfinite Redis sample")
+144 |                     original = datetime.fromisoformat(
+    |
+    = help: Convert to `X | Y`
+
+src/energy_manager/infrastructure/config/device_config.py:6:1: I001 [*] Import block is un-sorted or un-formatted
+   |
+ 4 |   """
+ 5 |   
+ 6 | / from __future__ import annotations
+ 7 | | 
+ 8 | | import math
+ 9 | | from dataclasses import dataclass
+10 | | from typing import Mapping
+11 | | 
+12 | | from contracts import energy_manager_config_pb2 as cfg
+13 | | from contracts import energy_manager_pb2 as em
+14 | | from energy_manager.domain.services.allocation_planner import SpecialCommand
+15 | | from energy_manager.domain.entities.device import DeviceDefinition
+16 | | from energy_manager.domain.value_objects.device import (
+17 | |     CapabilityKind,
+18 | |     CapabilityPolicy,
+19 | |     DeviceCapability,
+20 | |     DeviceType,
+21 | |     DispatchPolicy,
+22 | |     Interval,
+23 | | )
+24 | | from energy_manager.domain.services.power_models import (
+25 | |     PhotovoltaicPowerModel,
+26 | |     WindPowerCurve,
+27 | | )
+28 | | from energy_manager.application.dto.commander import CommandBinding
+29 | | 
+30 | | 
+31 | | class DeviceConfigError(ValueError):
+   | |_^ I001
+32 |       """The physical model or configured command route is unproven."""
+   |
+   = help: Organize imports
+
+src/energy_manager/infrastructure/config/device_config.py:10:1: UP035 [*] Import from `collections.abc` instead: `Mapping`
+   |
+ 8 | import math
+ 9 | from dataclasses import dataclass
+10 | from typing import Mapping
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^ UP035
+11 | 
+12 | from contracts import energy_manager_config_pb2 as cfg
+   |
+   = help: Import from `collections.abc`
+
+src/energy_manager/infrastructure/config/device_config.py:252:13: SIM102 Use a single `if` statement instead of nested `if` statements
+    |
+250 |               ):
+251 |                   raise DeviceConfigError("release setpoint requires verified command limits")
+252 |               if policy is DispatchPolicy.FREE or (item.sample_p and channel == "p"):
+    |  _____________^
+253 | |                 if (
+254 | |                     options.semantic == cfg.ENERGY_COMMAND_CURTAILMENT_UPPER_LIMIT
+255 | |                     and release is None
+256 | |                 ):
+    | |__________________^ SIM102
+257 |                       raise DeviceConfigError("curtailment release requires verified setpoint")
+258 |               if policy is DispatchPolicy.FIXED and options.semantic != cfg.ENERGY_COMMAND_POWER_TRACKING:
+    |
+    = help: Combine `if` statements using `and`
+
+src/energy_manager/infrastructure/config/device_config.py:258:101: E501 Line too long (104 > 100)
+    |
+256 |                 ):
+257 |                     raise DeviceConfigError("curtailment release requires verified setpoint")
+258 |             if policy is DispatchPolicy.FIXED and options.semantic != cfg.ENERGY_COMMAND_POWER_TRACKING:
+    |                                                                                                     ^^^^ E501
+259 |                 raise DeviceConfigError("fixed output requires tracking command")
+260 |             if policy is not DispatchPolicy.PARTICIPATE or item.sample_p:
+    |
+
+src/energy_manager/infrastructure/config/runtime_config.py:7:1: I001 [*] Import block is un-sorted or un-formatted
+   |
+ 5 |   """
+ 6 |   
+ 7 | / from __future__ import annotations
+ 8 | | 
+ 9 | | import math
+10 | | from dataclasses import dataclass
+11 | | 
+12 | | from contracts import energy_manager_config_pb2 as cfg
+13 | | from contracts import energy_manager_pb2 as em
+14 | | from core.infrastructure.runtime_config import CurrentRuntimeConfig
+15 | | from energy_manager.application.services.control_cycle import ActiveConfig, CalculationConfig, ControlCalculator
+16 | | from energy_manager.application.use_cases.control_input import ControlInputManager
+17 | | from energy_manager.application.use_cases.internal_targets import InternalModeOptions
+18 | | from energy_manager.application.use_cases.control_targets import TargetRoute, REDIS_TARGET_ROLES
+19 | | from energy_manager.application.dto.control_input import (
+20 | |     Mode,
+21 | |     ModeAuthorization,
+22 | |     Source,
+23 | | )
+24 | | from energy_manager.application.services.runtime_slots import TaskSchedule
+25 | | from energy_manager.domain.services.control_law import ControllerParameters, Law
+26 | | from energy_manager.domain.services.allocation_planner import AllocationSettings
+27 | | from energy_manager.domain.services.power_allocation import (
+28 | |     AllocationStrategy, WeightBasis,
+29 | | )
+30 | | from energy_manager.domain.services.optimization import Objective
+31 | | from energy_manager.application.services.control_engine import ControlEngine, EngineSettings
+32 | | from energy_manager.application.services.mode_signals import ModeSignalBank, ModeSignalConfig
+33 | | from energy_manager.infrastructure.config.device_config import CompiledDevices, compile_devices
+34 | | from energy_manager.domain.services.pfr_target_constraints import (
+35 | |     BiasKind, PfrBias, PfrRateLimits,
+36 | | )
+37 | | 
+38 | | 
+39 | | class RuntimeConfigError(ValueError):
+   | |_^ I001
+40 |       """Config is incomplete or cannot prove a safe active control route."""
+   |
+   = help: Organize imports
+
+src/energy_manager/infrastructure/config/runtime_config.py:15:101: E501 Line too long (112 > 100)
+   |
+13 | from contracts import energy_manager_pb2 as em
+14 | from core.infrastructure.runtime_config import CurrentRuntimeConfig
+15 | from energy_manager.application.services.control_cycle import ActiveConfig, CalculationConfig, ControlCalculator
+   |                                                                                                     ^^^^^^^^^^^^ E501
+16 | from energy_manager.application.use_cases.control_input import ControlInputManager
+17 | from energy_manager.application.use_cases.internal_targets import InternalModeOptions
+   |
+
+src/energy_manager/infrastructure/config/runtime_config.py:245:101: E501 Line too long (106 > 100)
+    |
+243 |             ]
+244 |             if len(matches) != 1:
+245 |                 raise RuntimeConfigError("Redis control target must have exactly one verified Farm point")
+    |                                                                                                     ^^^^^^ E501
+246 |         if not math.isfinite(item.filter.time_constant_s) or item.filter.time_constant_s < 0:
+247 |             raise RuntimeConfigError("invalid mode signal filter")
+    |
+
+src/energy_manager/infrastructure/config/runtime_config.py:401:101: E501 Line too long (101 > 100)
+    |
+399 |         if strategy is None:
+400 |             raise RuntimeConfigError("allocation strategy/model is not registered")
+401 |         if policy.strategy != cfg.ENERGY_ALLOCATION_OPTIMIZATION and policy.HasField("optimization"):
+    |                                                                                                     ^ E501
+402 |             raise RuntimeConfigError("unexpected optimization model for basic allocation")
+403 |         try:
+    |
+
+src/energy_manager/infrastructure/cycle_runner.py:7:1: I001 [*] Import block is un-sorted or un-formatted
+   |
+ 5 |   """
+ 6 |   
+ 7 | / from __future__ import annotations
+ 8 | | 
+ 9 | | import asyncio
+10 | | import time
+11 | | from collections.abc import Mapping
+12 | | from datetime import UTC, datetime
+13 | | 
+14 | | import grpc
+15 | | from google.protobuf.message import Message
+16 | | 
+17 | | from contracts import commander_pb2 as cmd
+18 | | 
+19 | | from contracts import energy_manager_pb2 as em
+20 | | from energy_manager.application.services.control_engine import ControlEngine, EngineSettings
+21 | | from energy_manager.application.use_cases.control_cycle import ControlCycleUseCase, ChannelCycle
+22 | | from energy_manager.application.use_cases.control_targets import ControlTargetsUseCase
+23 | | from energy_manager.application.use_cases.command_dispatch import DispatchReceipt
+24 | | from energy_manager.application.dto.control_input import (
+25 | |     ControlInput,
+26 | |     Mode,
+27 | |     Source,
+28 | | )
+29 | | from energy_manager.application.use_cases.control_input import ControlInputManager
+30 | | from energy_manager.application.services.mode_signals import ModeSignalBank
+31 | | from energy_manager.application.dto.commander import CommandBinding, TrackedRequest
+32 | | from energy_manager.application.ports.commander import CommanderPort
+33 | | from energy_manager.application.ports.control_stream import ControlStreamPort
+34 | | from energy_manager.application.use_cases.internal_targets import InternalModeOptions
+35 | | from energy_manager.infrastructure.config.runtime_config import PreparedRuntime
+36 | | from energy_manager.infrastructure.adapters.inbound.observations import device_state_record, fill_sample
+37 | | from energy_manager.domain.value_objects.device import Sample
+38 | | 
+39 | | 
+40 | | class RunnerError(ValueError):
+   | |_^ I001
+41 |       """Control runner cannot prove the complete configuration or sample input."""
+   |
+   = help: Organize imports
+
+src/energy_manager/infrastructure/cycle_runner.py:14:8: F401 [*] `grpc` imported but unused
+   |
+12 | from datetime import UTC, datetime
+13 | 
+14 | import grpc
+   |        ^^^^ F401
+15 | from google.protobuf.message import Message
+   |
+   = help: Remove unused import: `grpc`
+
+src/energy_manager/infrastructure/cycle_runner.py:25:5: F401 [*] `energy_manager.application.dto.control_input.ControlInput` imported but unused
+   |
+23 | from energy_manager.application.use_cases.command_dispatch import DispatchReceipt
+24 | from energy_manager.application.dto.control_input import (
+25 |     ControlInput,
+   |     ^^^^^^^^^^^^ F401
+26 |     Mode,
+27 |     Source,
+   |
+   = help: Remove unused import
+
+src/energy_manager/infrastructure/cycle_runner.py:27:5: F401 [*] `energy_manager.application.dto.control_input.Source` imported but unused
+   |
+25 |     ControlInput,
+26 |     Mode,
+27 |     Source,
+   |     ^^^^^^ F401
+28 | )
+29 | from energy_manager.application.use_cases.control_input import ControlInputManager
+   |
+   = help: Remove unused import
+
+src/energy_manager/infrastructure/cycle_runner.py:36:101: E501 Line too long (104 > 100)
+   |
+34 | from energy_manager.application.use_cases.internal_targets import InternalModeOptions
+35 | from energy_manager.infrastructure.config.runtime_config import PreparedRuntime
+36 | from energy_manager.infrastructure.adapters.inbound.observations import device_state_record, fill_sample
+   |                                                                                                     ^^^^ E501
+37 | from energy_manager.domain.value_objects.device import Sample
+   |
+
+src/energy_manager/infrastructure/cycle_runner.py:60:101: E501 Line too long (101 > 100)
+   |
+58 |         self, *, engine: ControlEngine, inputs: ControlInputManager,
+59 |         mode_signals: ModeSignalBank, watch: ControlStreamPort[Message],
+60 |         commander: CommanderPort[cmd.GetRequestResultResponse], commands: tuple[CommandBinding, ...],
+   |                                                                                                     ^ E501
+61 |         farm_id: str,
+62 |         farm_units: Mapping[str, str] | None = None,
+   |
+
+src/energy_manager/infrastructure/service.py:412:13: SIM105 Use `contextlib.suppress(asyncio.CancelledError)` instead of `try`-`except`-`pass`
+    |
+410 |           if self._poll_task is not None:
+411 |               self._poll_task.cancel()
+412 |               try:
+    |  _____________^
+413 | |                 await self._poll_task
+414 | |             except asyncio.CancelledError:
+415 | |                 pass
+    | |____________________^ SIM105
+416 |           if self._watch is not None:
+417 |               await self._watch.close()
+    |
+    = help: Replace with `contextlib.suppress(asyncio.CancelledError)`
+
+tests/cli/deployment/test_b8_deployment_preflight.py:127:94: E501 Line too long (103 > 100)
+    |
+125 |         encoding="utf-8",
+126 |     )
+127 |     with pytest.raises(deployment_service.DeploymentError):  # fail-closed（消息含 KeyError 面，见 P3）
+    |                                                                                                     ^^^ E501
+128 |         deployment_service._configuration_ready(_deployment_settings(bootstrap), ["collector-realtime"])
+    |
+
+tests/cli/deployment/test_b8_deployment_preflight.py:128:101: E501 Line too long (104 > 100)
+    |
+126 |     )
+127 |     with pytest.raises(deployment_service.DeploymentError):  # fail-closed（消息含 KeyError 面，见 P3）
+128 |         deployment_service._configuration_ready(_deployment_settings(bootstrap), ["collector-realtime"])
+    |                                                                                                     ^^^^ E501
+    |
+
+tests/cli/deployment/test_current_cli_contract.py:319:1: I001 [*] Import block is un-sorted or un-formatted
+    |
+317 |       monkeypatch: pytest.MonkeyPatch,
+318 |   ) -> None:
+319 | /     import json
+320 | |     import subprocess
+321 | |     from types import SimpleNamespace
+322 | | 
+323 | | 
+324 | |     from contracts import configuration_pb2 as config_pb
+325 | | 
+    | |_^ I001
+326 |       compose_file = tmp_path / "compose.yaml"
+327 |       compose_file.write_text(
+    |
+    = help: Organize imports
+
+tests/cli/deployment/test_current_cli_contract.py:428:1: I001 [*] Import block is un-sorted or un-formatted
+    |
+426 |       bind_by_service: dict[str, str],
+427 |   ) -> None:
+428 | /     import json
+429 | |     import subprocess
+430 | |     from types import SimpleNamespace
+431 | | 
+432 | | 
+433 | |     from contracts import configuration_pb2 as config_pb
+434 | | 
+    | |_^ I001
+435 |       def fake_compose(*_args: object, **_kwargs: object) -> subprocess.CompletedProcess[str]:
+436 |           return subprocess.CompletedProcess(
+    |
+    = help: Organize imports
+
+tests/contracts/test_six_module_common_rpc.py:10:1: I001 [*] Import block is un-sorted or un-formatted
+   |
+ 8 |   """
+ 9 |   
+10 | / from __future__ import annotations
+11 | | 
+12 | | import asyncio
+13 | | from datetime import UTC, datetime
+14 | | from typing import Any
+15 | | 
+16 | | import grpc
+17 | | import pytest
+18 | | 
+19 | | from collector.infrastructure.adapters.inbound.grpc.service import CollectorCommonService
+20 | | from commander.application.service_lifecycle import ServiceState
+21 | | from commander.infrastructure.adapters.inbound.grpc.server import _Authorized
+22 | | from commander.infrastructure.adapters.inbound.grpc.service import CommanderCommonService
+23 | | from contracts import common_pb2 as common
+24 | | from contracts import common_pb2_grpc as common_rpc
+25 | | from contracts import configuration_pb2 as config
+26 | | from core.application.runtime_config_model import ConfigSource
+27 | | from core.infrastructure.rpc_auth import (
+28 | |     ScopedBearerInterceptor,
+29 | |     load_role_tokens,
+30 | |     method_scopes,
+31 | | )
+32 | | from core.application.runtime_reload import (
+33 | |     EffectiveConfiguration,
+34 | |     RestartRequiredError,
+35 | |     RuntimeReloadManager,
+36 | | )
+37 | | from data_generator.infrastructure.adapters.inbound.grpc_auth import GeneratorAuthorization
+38 | | from data_generator.infrastructure.adapters.inbound.service import GeneratorCommonService
+39 | | from industrial_gateway.infrastructure.adapters.inbound.grpc.service import GatewayCommonService
+40 | | from sink_service.infrastructure.service import SinkCommonService
+41 | | from storage_service.application.config import StorageConfig
+42 | | from storage_service.infrastructure.adapters.inbound.grpc_server import AuthorizationPolicy
+43 | | from storage_service.infrastructure.service import StorageCommonService
+44 | | 
+45 | | pytestmark = [pytest.mark.module, pytest.mark.real_service]
+   | |_^ I001
+46 |   
+47 |   READ_TOKEN = "common-read-token-0123456789abcdef0123"
+   |
+   = help: Organize imports
+
+tests/support/prepare_control_e2e_supply.py:242:9: SIM117 Use a single `with` statement with multiple contexts instead of nested `with` statements
+    |
+240 |       with tempfile.TemporaryDirectory(prefix=".e2e-control-", dir=output.parent) as temp:
+241 |           db_path = Path(temp) / "control.sqlite3"
+242 |           with sqlite3.connect(f"file:{source}?mode=ro", uri=True) as input_db:
+    |  _________^
+243 | |             with sqlite3.connect(db_path) as new_db:
+    | |____________________________________________________^ SIM117
+244 |                   input_db.backup(new_db)
+245 |           with sqlite3.connect(db_path) as db:
+    |
+    = help: Combine `with` statements
+
+tests/support/prepare_e2e_supply.py:286:9: SIM117 Use a single `with` statement with multiple contexts instead of nested `with` statements
+    |
+284 |       with tempfile.TemporaryDirectory(prefix=".e2e-supply-", dir=output.parent) as temp:
+285 |           staging = Path(temp) / "configuration.sqlite3"
+286 |           with sqlite3.connect(f"file:{source}?mode=ro", uri=True) as baseline:
+    |  _________^
+287 | |             with sqlite3.connect(staging) as target:
+    | |____________________________________________________^ SIM117
+288 |                   baseline.backup(target)
+289 |           with sqlite3.connect(staging) as db:
+    |
+    = help: Combine `with` statements
+
+Found 74 errors.
+[*] 34 fixable with the `--fix` option (20 hidden fixes can be enabled with the `--unsafe-fixes` option).
+EXIT:1
+=== ruff format ===
+Would reformat: tests/support/prepare_control_e2e_supply.py
+Would reformat: tests/support/prepare_e2e_supply.py
+49 files would be reformatted, 720 files already formatted
+EXIT:0
+=== mypy ===
+src/windhub_entrypoint.py:60: error: Incompatible import of "run" (imported name has type "Callable[[], int]", local name has type "Callable[[list[str] | None], int]")  [assignment]
+src/windhub_entrypoint.py:62: error: Incompatible import of "run" (imported name has type "Callable[[], int]", local name has type "Callable[[list[str] | None], int]")  [assignment]
+Found 58 errors in 11 files (checked 392 source files)
+EXIT:0
+=== import-linter ===
+[22menergy manager 不得依赖其他业务进程源码 [0m[32m[22mKEPT[0m[33m[22m[0m[22m[0m
+[22menergy manager 业务层不得依赖 wire Proto [0m[32m[22mKEPT[0m[33m[22m[0m[22m[0m
+[22mdeployment 不能依赖 CLI 或其他业务服务实现 [0m[32m[22mKEPT[0m[33m[22m[0m[22m[0m
+[22m[0m
+[22mContracts: 23 kept, 0 broken.[0m
+EXIT:0
+=== compileall ===
+EXIT:0
+=== proto check ===
+Writing mypy to contracts/industrial_gateway_pb2_grpc.pyi
+Writing mypy to contracts/data_generator_pb2_grpc.pyi
+Writing mypy to contracts/storage_service_pb2_grpc.pyi
+EXIT:0

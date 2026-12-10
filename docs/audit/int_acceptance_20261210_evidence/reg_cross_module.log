@@ -1,0 +1,142 @@
+EEEEEEEEEEEEEEEEEEEEEEEEEEE......EEEEEEEEEEEEEEEEEEE                     [100%]
+==================================== ERRORS ====================================
+_ ERROR at setup of test_int11_common_nine_methods_and_watch_first_frame[configuration] _
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+_ ERROR at setup of test_int11_common_nine_methods_and_watch_first_frame[collector] _
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+_ ERROR at setup of test_int11_common_nine_methods_and_watch_first_frame[sink] _
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+_ ERROR at setup of test_int11_common_nine_methods_and_watch_first_frame[storage] _
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+_ ERROR at setup of test_int11_common_nine_methods_and_watch_first_frame[commander] _
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+_ ERROR at setup of test_int11_common_nine_methods_and_watch_first_frame[gateway_g1] _
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+_ ERROR at setup of test_int11_common_nine_methods_and_watch_first_frame[gateway_g2] _
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+_ ERROR at setup of test_int11_common_nine_methods_and_watch_first_frame[generator] _
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+_ ERROR at setup of test_int11_common_nine_methods_and_watch_first_frame[energy_manager] _
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+_ ERROR at setup of test_int11_common_rejects_unauthorized_config[configuration] _
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+__ ERROR at setup of test_int11_common_rejects_unauthorized_config[collector] __
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+____ ERROR at setup of test_int11_common_rejects_unauthorized_config[sink] _____
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+___ ERROR at setup of test_int11_common_rejects_unauthorized_config[storage] ___
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+__ ERROR at setup of test_int11_common_rejects_unauthorized_config[commander] __
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+_ ERROR at setup of test_int11_common_rejects_unauthorized_config[gateway_g1] __
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+_ ERROR at setup of test_int11_common_rejects_unauthorized_config[gateway_g2] __
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+__ ERROR at setup of test_int11_common_rejects_unauthorized_config[generator] __
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+_ ERROR at setup of test_int11_common_rejects_unauthorized_config[energy_manager] _
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+_ ERROR at setup of test_int11_common_rejects_invalid_watch_topic[configuration] _
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+__ ERROR at setup of test_int11_common_rejects_invalid_watch_topic[collector] __
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+____ ERROR at setup of test_int11_common_rejects_invalid_watch_topic[sink] _____
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+___ ERROR at setup of test_int11_common_rejects_invalid_watch_topic[storage] ___
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+__ ERROR at setup of test_int11_common_rejects_invalid_watch_topic[commander] __
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+_ ERROR at setup of test_int11_common_rejects_invalid_watch_topic[gateway_g1] __
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+_ ERROR at setup of test_int11_common_rejects_invalid_watch_topic[gateway_g2] __
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+__ ERROR at setup of test_int11_common_rejects_invalid_watch_topic[generator] __
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+_ ERROR at setup of test_int11_common_rejects_invalid_watch_topic[energy_manager] _
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+_ ERROR at setup of test_xmod_001_nats_outage_and_source_driven_recovery[modbus] _
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+_ ERROR at setup of test_xmod_001_nats_outage_and_source_driven_recovery[iec104] _
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+_ ERROR at setup of test_xmod_001_nats_outage_and_source_driven_recovery[ads] __
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+_ ERROR at setup of test_xmod_003_storage_backpressure_and_replay[kafka-modbus] _
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+_ ERROR at setup of test_xmod_003_storage_backpressure_and_replay[kafka-iec104] _
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+__ ERROR at setup of test_xmod_003_storage_backpressure_and_replay[kafka-ads] __
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+_ ERROR at setup of test_xmod_003_storage_backpressure_and_replay[storage-modbus] _
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+_ ERROR at setup of test_xmod_003_storage_backpressure_and_replay[storage-iec104] _
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+_ ERROR at setup of test_xmod_003_storage_backpressure_and_replay[storage-ads] _
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+___ ERROR at setup of test_xmod_tc_001_real_plc_collector_nats_sink[modbus] ____
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+___ ERROR at setup of test_xmod_tc_001_real_plc_collector_nats_sink[iec104] ____
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+_____ ERROR at setup of test_xmod_tc_001_real_plc_collector_nats_sink[ads] _____
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+_ ERROR at setup of test_xmod_tc_003_real_sink_kafka_storage_tdengine[modbus] __
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+_ ERROR at setup of test_xmod_tc_003_real_sink_kafka_storage_tdengine[iec104] __
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+___ ERROR at setup of test_xmod_tc_003_real_sink_kafka_storage_tdengine[ads] ___
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+___ ERROR at setup of test_xmod_tc_001_mixed_plc_protocols_run_concurrently ____
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+_ ERROR at setup of test_xmod_tc_004_vendor_gateway_commander_real_plc[modbus] _
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+_ ERROR at setup of test_xmod_tc_004_vendor_gateway_commander_real_plc[iec104] _
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+__ ERROR at setup of test_xmod_tc_004_vendor_gateway_commander_real_plc[ads] ___
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+=========================== short test summary info ============================
+ERROR tests/cross_module/common_rpc/test_common_real.py::test_int11_common_nine_methods_and_watch_first_frame[configuration]
+ERROR tests/cross_module/common_rpc/test_common_real.py::test_int11_common_nine_methods_and_watch_first_frame[collector]
+ERROR tests/cross_module/common_rpc/test_common_real.py::test_int11_common_nine_methods_and_watch_first_frame[sink]
+ERROR tests/cross_module/common_rpc/test_common_real.py::test_int11_common_nine_methods_and_watch_first_frame[storage]
+ERROR tests/cross_module/common_rpc/test_common_real.py::test_int11_common_nine_methods_and_watch_first_frame[commander]
+ERROR tests/cross_module/common_rpc/test_common_real.py::test_int11_common_nine_methods_and_watch_first_frame[gateway_g1]
+ERROR tests/cross_module/common_rpc/test_common_real.py::test_int11_common_nine_methods_and_watch_first_frame[gateway_g2]
+ERROR tests/cross_module/common_rpc/test_common_real.py::test_int11_common_nine_methods_and_watch_first_frame[generator]
+ERROR tests/cross_module/common_rpc/test_common_real.py::test_int11_common_nine_methods_and_watch_first_frame[energy_manager]
+ERROR tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_unauthorized_config[configuration]
+ERROR tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_unauthorized_config[collector]
+ERROR tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_unauthorized_config[sink]
+ERROR tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_unauthorized_config[storage]
+ERROR tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_unauthorized_config[commander]
+ERROR tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_unauthorized_config[gateway_g1]
+ERROR tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_unauthorized_config[gateway_g2]
+ERROR tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_unauthorized_config[generator]
+ERROR tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_unauthorized_config[energy_manager]
+ERROR tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_invalid_watch_topic[configuration]
+ERROR tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_invalid_watch_topic[collector]
+ERROR tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_invalid_watch_topic[sink]
+ERROR tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_invalid_watch_topic[storage]
+ERROR tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_invalid_watch_topic[commander]
+ERROR tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_invalid_watch_topic[gateway_g1]
+ERROR tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_invalid_watch_topic[gateway_g2]
+ERROR tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_invalid_watch_topic[generator]
+ERROR tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_invalid_watch_topic[energy_manager]
+ERROR tests/cross_module/test_xmod_fault_recovery_real.py::test_xmod_001_nats_outage_and_source_driven_recovery[modbus]
+ERROR tests/cross_module/test_xmod_fault_recovery_real.py::test_xmod_001_nats_outage_and_source_driven_recovery[iec104]
+ERROR tests/cross_module/test_xmod_fault_recovery_real.py::test_xmod_001_nats_outage_and_source_driven_recovery[ads]
+ERROR tests/cross_module/test_xmod_fault_recovery_real.py::test_xmod_003_storage_backpressure_and_replay[kafka-modbus]
+ERROR tests/cross_module/test_xmod_fault_recovery_real.py::test_xmod_003_storage_backpressure_and_replay[kafka-iec104]
+ERROR tests/cross_module/test_xmod_fault_recovery_real.py::test_xmod_003_storage_backpressure_and_replay[kafka-ads]
+ERROR tests/cross_module/test_xmod_fault_recovery_real.py::test_xmod_003_storage_backpressure_and_replay[storage-modbus]
+ERROR tests/cross_module/test_xmod_fault_recovery_real.py::test_xmod_003_storage_backpressure_and_replay[storage-iec104]
+ERROR tests/cross_module/test_xmod_fault_recovery_real.py::test_xmod_003_storage_backpressure_and_replay[storage-ads]
+ERROR tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_001_real_plc_collector_nats_sink[modbus]
+ERROR tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_001_real_plc_collector_nats_sink[iec104]
+ERROR tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_001_real_plc_collector_nats_sink[ads]
+ERROR tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_003_real_sink_kafka_storage_tdengine[modbus]
+ERROR tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_003_real_sink_kafka_storage_tdengine[iec104]
+ERROR tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_003_real_sink_kafka_storage_tdengine[ads]
+ERROR tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_001_mixed_plc_protocols_run_concurrently
+ERROR tests/cross_module/test_xmod_tc_004_real.py::test_xmod_tc_004_vendor_gateway_commander_real_plc[modbus]
+ERROR tests/cross_module/test_xmod_tc_004_real.py::test_xmod_tc_004_vendor_gateway_commander_real_plc[iec104]
+ERROR tests/cross_module/test_xmod_tc_004_real.py::test_xmod_tc_004_vendor_gateway_commander_real_plc[ads]
+6 passed, 46 errors in 0.44s

@@ -1,0 +1,7 @@
+# sink 真实服务供给复测（2026-12-10，受管容器 accept-nats-4222 / accept-redis-16379）
+# 命令: python3 -m pytest tests/sink_service/test_realtime_real_link.py tests/sink_service/test_p1_idempotence_and_redis_db.py -q --tb=short
+# 供给前: 2 failed（ConnectionRefusedError 127.0.0.1:16379）；供给后输出：
+................                                                                 [100%]
+16 passed in 1.17s
+# RC: 0
+# 复测后容器清理: docker rm -f accept-redis-16379 accept-nats-4222 → docker ps -a 归零

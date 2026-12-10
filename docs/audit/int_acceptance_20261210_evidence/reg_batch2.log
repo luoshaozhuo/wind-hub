@@ -1,0 +1,45 @@
+........................................................................ [  9%]
+........................................................................ [ 19%]
+........................................................................ [ 29%]
+........................................................................ [ 38%]
+........................................................................ [ 48%]
+........................................................................ [ 58%]
+........................................................................ [ 67%]
+........................................................................ [ 77%]
+........................................................................ [ 87%]
+.......................................................FFFFFFFFFF....... [ 97%]
+......................                                                   [100%]
+=================================== FAILURES ===================================
+/home/luosh/wind-hub/tests/cli/deployment/test_current_cli_contract.py:38: AssertionError: Usage: root service compose [OPTIONS] {action} {service}
+/home/luosh/wind-hub/tests/cli/deployment/test_current_cli_contract.py:38: AssertionError: Usage: root service compose [OPTIONS] {action} {service}
+/home/luosh/wind-hub/tests/cli/deployment/test_current_cli_contract.py:38: AssertionError: Usage: root service compose [OPTIONS] {action} {service}
+/home/luosh/wind-hub/tests/cli/deployment/test_current_cli_contract.py:38: AssertionError: Usage: root service compose [OPTIONS] {action} {service}
+/home/luosh/wind-hub/tests/cli/deployment/test_current_cli_contract.py:38: AssertionError: Usage: root service compose [OPTIONS] {action} {service}
+/home/luosh/wind-hub/tests/cli/deployment/test_current_cli_contract.py:38: AssertionError: Usage: root service compose [OPTIONS] {action} {service}
+/home/luosh/wind-hub/tests/cli/deployment/test_current_cli_contract.py:38: AssertionError: Usage: root service compose [OPTIONS] {action} {service}
+/home/luosh/wind-hub/tests/cli/deployment/test_current_cli_contract.py:38: AssertionError: Usage: root service compose [OPTIONS] {action} {service}
+/home/luosh/wind-hub/tests/cli/deployment/test_current_cli_contract.py:38: AssertionError: Usage: root service compose [OPTIONS] {action} {service}
+/home/luosh/wind-hub/tests/cli/deployment/test_current_cli_contract.py:38: AssertionError: Usage: root service compose [OPTIONS] {action} {service}
+=============================== warnings summary ===============================
+tests/data_generator/scenarios/test_proto_descriptor.py::test_claim_targets_contract_fields
+tests/data_generator/scenarios/test_proto_descriptor.py::test_claim_targets_contract_fields
+tests/data_generator/scenarios/test_proto_descriptor.py::test_claim_targets_contract_fields
+tests/data_generator/scenarios/test_proto_descriptor.py::test_claim_targets_contract_fields
+tests/data_generator/scenarios/test_proto_descriptor.py::test_claim_targets_contract_fields
+tests/data_generator/scenarios/test_proto_descriptor.py::test_claim_targets_contract_fields
+  /home/luosh/miniconda3/envs/wind-hub/lib/python3.11/site-packages/_pytest/python.py:157: DeprecationWarning: label() is deprecated. Use is_required() or is_repeated() instead.
+    result = testfunction(**testargs)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/cli/deployment/test_current_cli_contract.py::test_service_compose_rejects_nonbusiness_and_unsafe_actions[up-configuration]
+FAILED tests/cli/deployment/test_current_cli_contract.py::test_service_compose_rejects_nonbusiness_and_unsafe_actions[stop-configuration]
+FAILED tests/cli/deployment/test_current_cli_contract.py::test_service_compose_rejects_nonbusiness_and_unsafe_actions[start-configuration]
+FAILED tests/cli/deployment/test_current_cli_contract.py::test_service_compose_rejects_nonbusiness_and_unsafe_actions[down-configuration]
+FAILED tests/cli/deployment/test_current_cli_contract.py::test_service_compose_rejects_nonbusiness_and_unsafe_actions[up-kafka]
+FAILED tests/cli/deployment/test_current_cli_contract.py::test_service_compose_rejects_nonbusiness_and_unsafe_actions[stop-redis]
+FAILED tests/cli/deployment/test_current_cli_contract.py::test_service_compose_rejects_nonbusiness_and_unsafe_actions[up-tdengine]
+FAILED tests/cli/deployment/test_current_cli_contract.py::test_service_compose_rejects_nonbusiness_and_unsafe_actions[up-cli]
+FAILED tests/cli/deployment/test_current_cli_contract.py::test_service_compose_rejects_nonbusiness_and_unsafe_actions[down-gateway-g1]
+FAILED tests/cli/deployment/test_current_cli_contract.py::test_service_compose_rejects_nonbusiness_and_unsafe_actions[restart-gateway-g2]
+10 failed, 732 passed, 6 warnings in 72.04s (0:01:12)
