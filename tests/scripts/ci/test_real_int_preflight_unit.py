@@ -62,14 +62,21 @@ def test_history_preflight_accepts_signed_reliable_owner(monkeypatch: pytest.Mon
     assert real_plc_contract.verify_reliable_collector(manifest, segment) == "a" * 64
 
 
-@pytest.mark.parametrize("failure", ["realtime", "missing_device", "disabled_task", "wrong_subject", "stale_hash"])
+@pytest.mark.parametrize(
+    "failure", ["realtime", "missing_device", "disabled_task", "wrong_subject", "stale_hash"]
+)
 def test_history_preflight_rejects_false_claims(
     monkeypatch: pytest.MonkeyPatch, failure: str
 ) -> None:
     response = _reliable_config(points=2)
     manifest, segment = _inputs()
     if failure == "realtime":
-        next(field for field in response.collector.service_parameters.fields if field.column == "delivery_mode").value.string_value = "realtime"
+        delivery = next(
+            field
+            for field in response.collector.service_parameters.fields
+            if field.column == "delivery_mode"
+        )
+        delivery.value.string_value = "realtime"
     elif failure == "missing_device":
         response.collector.devices[0].device_id = "different-device"
     elif failure == "disabled_task":
