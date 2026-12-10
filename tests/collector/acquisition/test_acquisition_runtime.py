@@ -961,3 +961,101 @@ async def test_connection_failure_publishes_bad_cycle_without_crashing_superviso
         assert worker.last_error == "injected connection failure"
     finally:
         await worker.stop()
+
+
+class FakeIEC104HistoryDriver(FakeDriver):
+    def __init__(self, returned: tuple[str, ...]) -> None:
+        super().__init__()
+        self.returned = returned
+        self.open = True
+
+    def capabilities(self) -> frozenset[ProtocolCapability]:
+        return frozenset({
+            ProtocolCapability.READ,
+            ProtocolCapability.INTERROGATE,
+            ProtocolCapability.LISTEN,
+        })
+
+    async def interrogate(self, request: InterrogationRequest) -> tuple[ProtocolSample, ...]:
+        assert request.kind == "station" and request.common_address is None
+        self.reads += 1
+        return tuple(
+            ProtocolSample(
+                point_id=point_id,
+                value=index + 1,
+                timestamp=datetime.now(UTC),
+                protocol_metadata=(("ca", index + 1), ("ioa", 101)),
+            )
+            for index, point_id in enumerate(self.returned)
+        )
+
+
+def _iec104_history_worker(
+    returned: tuple[str, ...],
+) -> tuple[DeviceWorker, FakeIEC104HistoryDriver, FakePublisher]:
+    device, old_table, device_type, point_table_id = _device()
+    first = old_table.points["p1"]
+    table = PointTable(
+        point_table_id=point_table_id,
+        protocol=Protocol(name="iec104"),
+        points={
+            "p1": first,
+            "p2": Point(
+                point_id="p2",
+                business_point_id="bp_p2",
+                source_unit=RPM_UNIT,
+                access=PointAccess.READ,
+            ),
+        },
+    )
+    driver = FakeIEC104HistoryDriver(returned)
+    publisher = FakePublisher()
+    worker = DeviceWorker(
+        DevicePlan(
+            device, table, 1.0, "START", "poll",
+            device_type=device_type,
+            point_table_id=point_table_id,
+            task_id="task-iec104",
+            device_config_id="device-iec104-v1",
+        ),
+        cast(ProtocolPort, driver),
+        publisher,
+        timeout=0.2,
+        connect_timeout=0.2,
+        watchdog_interval=1.0,
+    )
+    return worker, driver, publisher
+
+
+@pytest.mark.asyncio
+async def test_iec104_complete_interrogation_publishes_one_ordered_history_cycle() -> None:
+    worker, driver, publisher = _iec104_history_worker(("p2", "p1"))
+    task = asyncio.create_task(worker._poll_loop(("p1", "p2")))
+    try:
+        await asyncio.sleep(0.05)
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+    assert driver.reads == 1
+    assert publisher.received
+    assert tuple(row.point_id for row in publisher.received[0][1]) == ("p1", "p2")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "returned",
+    [
+        ("p1",),
+        ("p1", "p1"),
+        ("p1", "p2", "foreign"),
+    ],
+)
+async def test_iec104_incomplete_or_ambiguous_interrogation_never_publishes_history(
+    returned: tuple[str, ...],
+) -> None:
+    worker, driver, publisher = _iec104_history_worker(returned)
+    await asyncio.wait_for(worker._poll_loop(("p1", "p2")), timeout=0.5)
+    assert driver.reads == 1
+    assert worker.actual_state == "FAULTED"
+    assert "exactly the configured readable point set" in worker.last_error
+    assert not publisher.received
