@@ -200,7 +200,7 @@ flowchart TB
     U["运维 / CLI"] --> CF["Configuration"]
     CF -.->|"类型化运行配置查询"| COL
     CF -.->|"类型化运行配置查询"| EM
-    subgraph B["业务模块集群"]
+    subgraph B["业务模块集合"]
         COL["Collector"]
         SINK["Sink"]
         ST["Storage"]

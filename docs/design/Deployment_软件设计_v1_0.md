@@ -928,7 +928,7 @@ Deployment 不注册 CommonService；它只消费 Configuration 正式 RPC。CLI
 
 ## 8.2 安全预检与 TOCTOU
 
-同一 Compose 项目中所有已声明业务 Service ID 必须全局唯一，包括本轮未选择的服务。G1/G2 不得复用 Service ID，工业 IP/网段必须按冻结配置对应。Docker 本地 Sink 身份检查仅覆盖本机，可发现同 Service ID 的其他本机项目，**不能**代替不同主机同 Kafka 集群物理归属的可信证明。
+同一 Compose 项目中所有已声明业务 Service ID 必须全局唯一，包括本轮未选择的服务。G1/G2 不得复用 Service ID，工业 IP/网段必须按冻结配置对应。Deployment 对所选全部业务服务执行 Docker 本机实例身份检查，拒绝同一 Service ID 的其他本机项目、同项目重复运行容器，以及 `--no-recreate` 沿用旧 Service ID 的情况。该检查仅覆盖当前 Docker Daemon，**不能**代替远端主机隔离证明。
 
 ## 8.3 备份、恢复与外部 DCEMS
 
@@ -1293,12 +1293,12 @@ Deployment 不拥有启动配置文件：调用方必须显式注入 DeploymentS
 
 | 分类 | 负例/恢复与必须保留的证据 |
 |---|---|
-| 安全 | 全局 Service ID 冲突；Gateway G1/G2 错绑；无权限；其他 Compose 项目同 Sink ID |
+| 安全 | 全局 Service ID 冲突；Gateway G1/G2 错绑；无权限；其他本机 Compose 项目同 Service ID；运行容器旧 Service ID |
 | 时序 | Compose/.env/Bootstrap 文件双指纹、Configuration Hash 两次校验、预检后漂移拒绝 |
 | 可靠性 | `flock` 并发串行、start/up 共享前置检查、`--no-recreate` 保留旧容器 ID |
 | 安装 | 离线发行校验、无工业硬件时明确 BLOCKED，第三方 DCEMS 只独立核验 |
 | 控制 | Redis→EM→Commander→PLC（模拟 G2+DG）；DCEMS↔G1→Commander→PLC，两路隔离 |
-| 分布式归属 | 无可信跨主机物理集群 Owner/Fencing 时系统 P0 不能裁决 PASS |
+| 跨主机扩展（不属于当前单实例验收） | 自动接管、双活或多实例启用前须另行完成所有权、分片/任务归属、物理隔离及故障注入验收；不以本机检查声称已支持 |
 
 ### 10.3.1 EnergyManager 专项工况（属于 DEP-TC-009-01）
 
@@ -1337,4 +1337,4 @@ Deployment 不拥有启动配置文件：调用方必须显式注入 DeploymentS
 
 ## 10.5 验收结果与证据要求
 
-每项测试记录独立 nodeid、工况、入参、实际 OCI/Compose 身份、Configuration `config_hash`、执行命令与退出码、环境故障和恢复结果；`PASS/FAIL/BLOCKED/NOT_RUN` 只在独立验收报告中裁决。设计书不得写入历史检查状态；跨主机归属 P0 在证据闭合前保持系统级不通过。
+每项测试记录独立 nodeid、工况、入参、实际 OCI/Compose 身份、Configuration `config_hash`、执行命令与退出码、环境故障和恢复结果；`PASS/FAIL/BLOCKED/NOT_RUN` 只在独立验收报告中裁决。设计书不得写入历史检查状态。当前单实例验收不得因尚未实现自动跨主机接管而错误标记 P0；但人工迁移未确认旧实例已停止或隔离时必须拒绝继续。未来高可用能力须另设验收边界，不得以单实例 PASS 推定主备、双活或多实例安全。
