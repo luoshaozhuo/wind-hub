@@ -140,8 +140,8 @@ def test_configuration_hash_rejects_unready_or_invalid_response(
         def get_database_info(self, _request: object, **_kwargs: object) -> object:
             return SimpleNamespace(ready=ready, config_hash=config_hash)
 
-    # Bind the generated gRPC method name without violating Python method naming.
-    setattr(Stub, "GetDatabaseInfo", Stub.get_database_info)
+    # Bind the generated gRPC method name only on this test-local stub.
+    monkeypatch.setattr(Stub, "GetDatabaseInfo", Stub.get_database_info, raising=False)
 
     monkeypatch.setattr(attest_manifest.grpc, "insecure_channel", lambda _endpoint: Channel())
     monkeypatch.setattr(attest_manifest.config_rpc, "ConfigurationServiceStub", Stub)
