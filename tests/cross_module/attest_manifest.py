@@ -1,0 +1,119 @@
+"""Sign a manually provisioned *real* isolated INT stack for independent tests.
+
+Never starts services, invents a PLC task, supplies a Vendor image/license or
+writes production data. Docker identity and Configuration Hash are read live.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import subprocess
+from pathlib import Path
+from typing import Any
+
+import grpc
+
+from contracts import common_pb2 as common
+from contracts import configuration_pb2_grpc as config_rpc
+from tests.e2e.conftest import docker_inspect, require_token
+
+_PROJECT = re.compile(r"^windhub-int-[a-z0-9-]{6,}$")
+_SHA = re.compile(r"^[a-f0-9]{40}$")
+_IMAGE = re.compile(r"^sha256:[a-f0-9]{64}$")
+
+
+def _git_sha() -> str:
+    result = subprocess.run(
+        ["git", "rev-parse", "HEAD"],
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    ).stdout.strip()
+    assert _SHA.fullmatch(result)
+    return result
+
+
+def _configuration_hash(entry: dict[str, Any]) -> str:
+    endpoint = entry["endpoint"]
+    assert endpoint.startswith(("localhost:", "127.0.0.1:"))
+    with grpc.insecure_channel(endpoint) as channel:
+        response = config_rpc.ConfigurationServiceStub(channel).GetDatabaseInfo(
+            common.Empty(),
+            metadata=(
+                ("authorization", f"Bearer {require_token(entry['token_env'])}"),
+            ),
+            timeout=15,
+        )
+    assert response.ready and _SHA256.fullmatch(response.config_hash)
+    return response.config_hash
+
+
+_SHA256 = re.compile(r"^[a-f0-9]{64}$")
+
+
+def _has_placeholders(value: object) -> bool:
+    if isinstance(value, str):
+        return "REPLACE" in value or value.endswith(":PORT") or "..." in value
+    if isinstance(value, dict):
+        return any(_has_placeholders(child) for child in value.values())
+    if isinstance(value, list):
+        return any(_has_placeholders(child) for child in value)
+    return False
+
+
+def attest(draft: dict[str, Any]) -> dict[str, Any]:
+    """Verify isolation and live identities; refuse incomplete operator inputs."""
+    assert draft.get("isolated") is True
+    run_id = draft.get("run_id")
+    assert isinstance(run_id, str) and re.fullmatch(r"int-[a-z0-9-]{12,}", run_id)
+    suffix = run_id[4:]
+    project = draft.get("project")
+    assert isinstance(project, str) and _PROJECT.fullmatch(project)
+    assert project.endswith("-" + suffix)
+    roles = draft.get("roles")
+    assert isinstance(roles, dict) and "configuration" in roles
+    result = dict(draft)
+    verified: dict[str, dict[str, Any]] = {}
+    for role, source in roles.items():
+        assert isinstance(source, dict) and source.get("container")
+        entry = dict(source)
+        owner = entry.get("project", project)
+        assert isinstance(owner, str) and _PROJECT.fullmatch(owner)
+        assert owner.endswith("-" + suffix), f"{role}: outside isolated run"
+        assert not _has_placeholders({k: v for k, v in entry.items() if k != "image_id"})
+        state = docker_inspect(entry["container"], owner)
+        assert state["State"]["Running"] is True, f"{role}: not running"
+        image_id = state["Image"]
+        assert isinstance(image_id, str) and _IMAGE.fullmatch(image_id)
+        entry["image_id"] = image_id
+        verified[role] = entry
+    result["roles"] = verified
+    result["source_sha"] = _git_sha()
+    result["config_hash"] = _configuration_hash(verified["configuration"])
+    assert not _has_placeholders(result)
+    return result
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--draft", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    if not args.draft.is_file() or args.draft.is_symlink():
+        raise ValueError("draft must be a regular operator-owned JSON file")
+    if args.output.exists() or args.output.is_symlink():
+        raise FileExistsError("refusing to overwrite signed INT manifest")
+    manifest = attest(json.loads(args.draft.read_text(encoding="utf-8")))
+    payload = (json.dumps(manifest, indent=2, ensure_ascii=False) + "\n").encode()
+    fd = os.open(args.output, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    with os.fdopen(fd, "wb") as stream:
+        stream.write(payload)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
