@@ -275,3 +275,36 @@ async def test_st_56_concurrent_notification_delivery_survives_hot_update() -> N
         assert subscription._prepared_handles == []
     finally:
         await _teardown(server, driver)
+
+
+@pytest.mark.parametrize(
+    ("configured", "expected"),
+    [(False, False), (True, True), (0, False), (1, True)],
+)
+def test_ads_route_auto_add_roundtrips_sqlite_integer(
+    configured: bool | int,
+    expected: bool,
+) -> None:
+    from core.domain import ConnectionEndpoint
+    from core.infrastructure.protocol.ads.config import parse_ads_config
+
+    parsed = parse_ads_config(
+        ConnectionEndpoint("127.0.0.1", 851),
+        {"route_auto_add": configured},
+    )
+    assert parsed.route_auto_add is expected
+
+
+@pytest.mark.parametrize("configured", [2, -1, "0", "1", 1.0, "yes"])
+def test_ads_route_auto_add_rejects_non_boolean_sqlite_values(
+    configured: object,
+) -> None:
+    from core.application.errors import ConfigError
+    from core.domain import ConnectionEndpoint
+    from core.infrastructure.protocol.ads.config import parse_ads_config
+
+    with pytest.raises(ConfigError, match="route_auto_add"):
+        parse_ads_config(
+            ConnectionEndpoint("127.0.0.1", 851),
+            {"route_auto_add": configured},
+        )

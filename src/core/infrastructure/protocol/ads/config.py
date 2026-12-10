@@ -121,9 +121,15 @@ def parse_ads_config(
     if notification_queue_capacity <= 0:
         raise ConfigError("ADS notification_queue_capacity must be > 0")
 
-    route_auto_add = options.get("route_auto_add", False)
-    if type(route_auto_add) is not bool:
-        raise ConfigError("ADS route_auto_add must be a boolean")
+    route_auto_add_value = options.get("route_auto_add", False)
+    if type(route_auto_add_value) is bool:
+        route_auto_add = route_auto_add_value
+    elif type(route_auto_add_value) is int and route_auto_add_value in (0, 1):
+        # SQLite stores boolean fields as INTEGER; only its canonical bits
+        # are accepted. Reject strings and any other non-boolean integer.
+        route_auto_add = bool(route_auto_add_value)
+    else:
+        raise ConfigError("ADS route_auto_add must be a boolean or SQLite 0/1")
 
     username = _string_option(options.get("username"), "username", default="Administrator")
     # 密码允许为空（默认未提供有效密码），不套用非空字符串校验。
