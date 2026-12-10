@@ -26,6 +26,10 @@ RUN --mount=type=cache,target=/root/.cache/pip \
 
 FROM python:3.11-slim
 
+# INT provenance is verified against the live OCI image, never inferred from a tag.
+ARG WIND_HUB_SOURCE_SHA=""
+LABEL org.opencontainers.image.revision="${WIND_HUB_SOURCE_SHA}"
+
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=0 \
