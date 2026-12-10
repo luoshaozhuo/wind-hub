@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 import subprocess
 from pathlib import Path
 
@@ -15,10 +14,10 @@ pytestmark = [pytest.mark.module, pytest.mark.functional, pytest.mark.safety]
 
 def _files(tmp_path: Path) -> tuple[Path, Path]:
     binary = tmp_path / "kafka-acls.sh"
-    binary.write_text("#!/bin/sh\\nexit 0\\n", encoding="utf-8")
+    binary.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
     binary.chmod(0o700)
     admin = tmp_path / "admin.properties"
-    admin.write_text("security.protocol=SASL_SSL\\n", encoding="utf-8")
+    admin.write_text("security.protocol=SASL_SSL\n", encoding="utf-8")
     admin.chmod(0o600)
     return binary, admin
 
