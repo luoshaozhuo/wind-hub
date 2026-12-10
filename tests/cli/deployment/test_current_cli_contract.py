@@ -489,7 +489,9 @@ def test_deploy_rejects_duplicate_gateway_service_ids(
         "gateway-g2": _gateway_identity("gateway-g2", "gw-shared", {"device_field": {}}),
     }
     _wire_gateway_fakes(monkeypatch, payload, {"gw-shared": "10.64.0.10"})
-    with pytest.raises(deployment_service.DeploymentError, match="G1 and G2 must use distinct Service IDs"):
+    with pytest.raises(
+        deployment_service.DeploymentError, match="G1 and G2 must use distinct Service IDs"
+    ):
         deployment_service._configuration_ready(bootstrap, ["gateway-g1"])
 
 
@@ -533,7 +535,9 @@ def test_deploy_rejects_gateway_missing_role_industrial_network(
         "gateway-g2": _gateway_identity("gateway-g2", "gw-g2-main", {"device_field": {}}),
     }
     _wire_gateway_fakes(monkeypatch, payload, {"gw-g2-main": "10.64.0.20"})
-    with pytest.raises(deployment_service.DeploymentError, match="missing device_field industrial address"):
+    with pytest.raises(
+        deployment_service.DeploymentError, match="missing device_field industrial address"
+    ):
         deployment_service._configuration_ready(bootstrap, ["gateway-g2"])
 
 
