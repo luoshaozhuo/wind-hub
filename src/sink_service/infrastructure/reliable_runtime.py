@@ -12,6 +12,7 @@ import base64
 import hashlib
 import json
 import logging
+import os
 import time
 from collections import deque
 from datetime import UTC, datetime
@@ -139,6 +140,7 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             servers=bootstrap,
             topic=str(ext["topic"]),
             timeout_ms=int(ext["write_timeout_ms"]),
+            credential_ref=os.getenv("WIND_HUB_SINK_KAFKA_CREDENTIAL_REF", ""),
         )
         self._kafka_target = True
         self._stop = asyncio.Event()
