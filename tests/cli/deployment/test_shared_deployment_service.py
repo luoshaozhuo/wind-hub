@@ -348,3 +348,57 @@ def test_local_owner_preflight_does_not_require_cli_configuration(
 ) -> None:
     _fake_local_docker(monkeypatch, [("windhub-business", "collector-realtime", "collector-a")])
     service._check_local_business_owners({"collector-realtime": "collector-a"})
+
+
+def test_configuration_preflight_checks_all_selected_local_owners(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+) -> None:
+    """Storage/Sink use the shared guard; Configuration authority stays separate."""
+    path = _bootstrap_file(tmp_path)
+    compose = path.parent / "compose.yaml"
+    compose.write_text(
+        yaml.safe_dump(
+            {
+                "services": {
+                    "sink": {"image": "test:image"},
+                    "storage": {"image": "test:image"},
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    settings = _settings(path)
+    config = {
+        "services": {
+            "sink": {
+                "environment": {
+                    "SERVICE_ID": "sink-main",
+                    "CONFIGURATION_ENDPOINT": settings.configuration_endpoint,
+                }
+            },
+            "storage": {
+                "environment": {
+                    "SERVICE_ID": "storage-main",
+                    "CONFIGURATION_ENDPOINT": settings.configuration_endpoint,
+                }
+            },
+        }
+    }
+    observed: list[dict[str, str]] = []
+
+    def run(command: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        assert command[-3:] == ["config", "--format", "json"]
+        return subprocess.CompletedProcess(command, 0, json.dumps(config), "")
+
+    def observe(selection: dict[str, str]) -> None:
+        observed.append(selection)
+
+    monkeypatch.setattr(service.subprocess, "run", run)
+    monkeypatch.setattr(service, "_check_local_business_owners", observe)
+    monkeypatch.setattr(
+        service.configuration_client,
+        "verify_runtime_configuration",
+        lambda *_args: "a" * 64,
+    )
+    assert service._configuration_ready(settings, ["sink", "storage"]) == "a" * 64
+    assert observed == [{"sink": "sink-main", "storage": "storage-main"}]
