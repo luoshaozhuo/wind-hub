@@ -197,3 +197,42 @@ def test_attestation_signer_writes_private_file_without_secrets(
     signed = json.loads(output.read_text(encoding="utf-8"))
     assert signed["first_party_image_id"] == _IMAGE
     assert signed["configuration"]["expected_config_hash"] == "d" * 64
+
+
+@pytest.mark.parametrize(
+    ("running", "image", "reason"),
+    [
+        (False, _IMAGE, "not running"),
+        (True, "latest", "invalid OCI image"),
+    ],
+)
+def test_image_attestation_rejects_stopped_or_unpinned_real_container(
+    monkeypatch: pytest.MonkeyPatch,
+    running: bool,
+    image: str,
+    reason: str,
+) -> None:
+    monkeypatch.setattr(
+        signer,
+        "docker_inspect",
+        lambda _name, _project: {"State": {"Running": running}, "Image": image},
+    )
+    with pytest.raises(ValueError, match=reason):
+        signer._image_identity("test-container", f"windhub-d12-business-{_SUFFIX}")
+
+
+def test_attestation_signer_rejects_symlink_draft(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+) -> None:
+    original = tmp_path / "draft.json"
+    original.write_text(json.dumps(_draft()), encoding="utf-8")
+    link = tmp_path / "linked-draft.json"
+    link.symlink_to(original)
+    output = tmp_path / "manifest.json"
+    monkeypatch.setattr(
+        "sys.argv",
+        ["attest_manifest", "--draft", str(link), "--output", str(output)],
+    )
+    with pytest.raises(ValueError, match="regular operator-owned"):
+        signer.main()
+    assert not output.exists()

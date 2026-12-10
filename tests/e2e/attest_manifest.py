@@ -130,6 +130,7 @@ def attest(draft: dict[str, Any]) -> dict[str, Any]:
     if (
         not isinstance(top_storage, dict)
         or not isinstance(generator, dict)
+        or not isinstance(services["storage"], dict)
         or top_storage.get("container") != services["storage"].get("container")
         or any(
             not isinstance(entry.get(field), str) or not entry[field]
