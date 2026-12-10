@@ -114,3 +114,84 @@ def test_signer_refuses_image_built_from_other_commit(
     monkeypatch.setattr(attest_manifest, "_git_sha", lambda: "b" * 40)
     with pytest.raises(AssertionError, match="image revision"):
         attest_manifest.attest(_draft())
+
+
+@pytest.mark.parametrize(
+    ("ready", "config_hash"),
+    [(False, "a" * 64), (True, "invalid-hash")],
+)
+def test_configuration_hash_rejects_unready_or_invalid_response(
+    monkeypatch: pytest.MonkeyPatch, ready: bool, config_hash: str
+) -> None:
+    from types import SimpleNamespace
+
+    class Channel:
+        def __enter__(self) -> Channel:
+            return self
+
+        def __exit__(self, *_args: object) -> None:
+            return None
+
+    class Stub:
+        def __init__(self, _channel: object) -> None:
+            pass
+
+        def GetDatabaseInfo(self, _request: object, **_kwargs: object) -> object:
+            return SimpleNamespace(ready=ready, config_hash=config_hash)
+
+    monkeypatch.setattr(attest_manifest.grpc, "insecure_channel", lambda _endpoint: Channel())
+    monkeypatch.setattr(attest_manifest.config_rpc, "ConfigurationServiceStub", Stub)
+    monkeypatch.setattr(attest_manifest, "require_token", lambda _name: "x" * 32)
+    with pytest.raises(AssertionError):
+        attest_manifest._configuration_hash(_draft()["roles"]["configuration"])
+
+
+def test_manifest_main_creates_private_exclusive_file(
+    tmp_path: "Path", monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import json
+    import os
+    import stat
+    import sys
+    from pathlib import Path
+
+    draft = tmp_path / "draft.json"
+    output = tmp_path / "manifest.json"
+    draft.write_text(json.dumps(_draft()), encoding="utf-8")
+    monkeypatch.setattr(attest_manifest, "attest", lambda data: data)
+    monkeypatch.setattr(
+        sys, "argv", ["attest_manifest", "--draft", str(draft), "--output", str(output)]
+    )
+    assert attest_manifest.main() == 0
+    assert stat.S_IMODE(os.stat(output).st_mode) == 0o600
+    with pytest.raises(FileExistsError):
+        attest_manifest.main()
+    symlink = tmp_path / "draft-link.json"
+    symlink.symlink_to(draft)
+    monkeypatch.setattr(
+        sys, "argv", ["attest_manifest", "--draft", str(symlink), "--output", str(tmp_path / "other.json")]
+    )
+    with pytest.raises(ValueError, match="regular"):
+        attest_manifest.main()
+    assert not (tmp_path / "other.json").exists()
+    assert Path(output).read_text(encoding="utf-8").strip().startswith("{")
+
+
+def test_manifest_main_rejects_symlink_output(
+    tmp_path: "Path", monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import json
+    import sys
+
+    draft = tmp_path / "draft.json"
+    draft.write_text(json.dumps(_draft()), encoding="utf-8")
+    actual = tmp_path / "existing.json"
+    actual.write_text("unchanged", encoding="utf-8")
+    link = tmp_path / "output.json"
+    link.symlink_to(actual)
+    monkeypatch.setattr(
+        sys, "argv", ["attest_manifest", "--draft", str(draft), "--output", str(link)]
+    )
+    with pytest.raises(FileExistsError):
+        attest_manifest.main()
+    assert actual.read_text(encoding="utf-8") == "unchanged"

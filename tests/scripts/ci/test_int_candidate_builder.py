@@ -51,3 +51,34 @@ def test_dirty_tree_cannot_be_misrepresented_as_a_pinned_image(
     with pytest.raises(AssertionError, match="clean committed tree"):
         build_candidate.build()
     assert not any(cmd[:2] == ("docker", "build") for cmd in commands)
+
+
+@pytest.mark.parametrize(
+    ("image_id", "revision", "reason"),
+    [
+        ("not-a-sha256-id", "a" * 40, "AssertionError"),
+        ("sha256:" + "b" * 64, "f" * 40, "provenance"),
+    ],
+)
+def test_builder_rejects_invalid_image_identity_or_revision(
+    monkeypatch: pytest.MonkeyPatch,
+    image_id: str,
+    revision: str,
+    reason: str,
+) -> None:
+    sha = "a" * 40
+
+    def invoke(*args: str) -> str:
+        if args[:2] == ("git", "rev-parse"):
+            return sha
+        if args[:2] == ("git", "status"):
+            return ""
+        if args[:2] == ("docker", "build"):
+            return ""
+        if args[-2:] == ("{{.Id}}", "windhub-int:" + sha[:12]):
+            return image_id
+        return revision
+
+    monkeypatch.setattr(build_candidate, "_run", invoke)
+    with pytest.raises(AssertionError, match="provenance" if reason == "provenance" else None):
+        build_candidate.build()

@@ -204,3 +204,37 @@ def test_caller_input_drift_before_deployment_lock_is_rejected(
     with pytest.raises(service.DeploymentError, match="changed after caller configuration"):
         service._guarded_business_up(command, ["sink"], settings)
     assert not invoked, "changed caller inputs must never reach Docker execution"
+
+
+def test_guarded_up_holds_compose_file_lock_through_docker_mutation(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The actual up path must retain flock across both Docker calls."""
+    import fcntl
+
+    bootstrap = _bootstrap_file(tmp_path)
+    settings = _settings(bootstrap)
+    command = [
+        "docker", "compose", "-p", settings.project,
+        "-f", str(settings.compose_file),
+        "--env-file", str(settings.compose_file.parent / ".env"),
+    ]
+    seen: list[list[str]] = []
+    monkeypatch.setattr(service, "_configuration_ready", lambda *_args: "a" * 64)
+    monkeypatch.setattr(service.configuration_client, "check_hash", lambda *_args: None)
+    with settings.compose_file.open("rb") as second_handle:
+
+        def guarded_execute(args: list[str]) -> None:
+            try:
+                fcntl.flock(second_handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                seen.append(args)
+            else:
+                fcntl.flock(second_handle.fileno(), fcntl.LOCK_UN)
+                pytest.fail("deployment executed without holding the Compose file lock")
+
+        monkeypatch.setattr(service, "_execute_compose", guarded_execute)
+        service._guarded_business_up(command, ["sink"], settings)
+    assert len(seen) == 2
+    assert seen[0][-2:] == ["config", "--quiet"]
+    assert seen[1][-5:] == ["up", "-d", "--no-deps", "--no-recreate", "sink"]
