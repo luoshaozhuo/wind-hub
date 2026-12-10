@@ -151,7 +151,7 @@ def test_partial_point_group_wide_row_is_rejected() -> None:
     response.collector.tasks[0].point_group = "subset"
     for point in response.collector.point_tables[0].points:
         point.point_groups.append("subset" if point.point_name == "p0" else "other")
-    with pytest.raises(ValueError, match="complete physical PointTable"):
+    with pytest.raises(ValueError, match="complete readable PointTable"):
         collector_plan(response)
 
 
