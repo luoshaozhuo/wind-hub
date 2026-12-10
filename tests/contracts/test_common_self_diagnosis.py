@@ -7,8 +7,8 @@ from typing import Any
 
 import pytest
 
-from contracts import common_pb2 as common
 from collector.infrastructure.adapters.inbound.grpc.service import CollectorCommonService
+from contracts import common_pb2 as common
 from data_generator.infrastructure.adapters.inbound.service import GeneratorCommonService
 from industrial_gateway.infrastructure.adapters.inbound.grpc import service as gateway_rpc
 from sink_service.infrastructure.service import SinkCommonService
@@ -32,7 +32,9 @@ async def test_collector_self_diagnosis_observes_broker_without_device_lookup() 
         _Context(),
     )
     assert {stage.stage for stage in result.stages} == {"NATS_CONNECTION", "NATS_PUBLISH"}
-    assert next(stage for stage in result.stages if stage.stage == "NATS_CONNECTION").status == "PASS"
+    assert (
+        next(stage for stage in result.stages if stage.stage == "NATS_CONNECTION").status == "PASS"
+    )
     with pytest.raises(ValueError, match="unknown diagnostic device"):
         await service.Diagnose(common.DiagnoseRequest(target_id="not-a-device"), _Context())
 
@@ -51,9 +53,7 @@ async def test_sink_self_diagnosis_uses_aggregate_scope() -> None:
         plan=SimpleNamespace(deliveries=()),
         diagnose=diagnose,
     )
-    result = await service.Diagnose(
-        common.DiagnoseRequest(target_id="sink-main"), _Context()
-    )
+    result = await service.Diagnose(common.DiagnoseRequest(target_id="sink-main"), _Context())
     assert result.overall_status == "PASS"
     assert selected == [""]
     with pytest.raises(ValueError, match="unknown Sink Delivery"):
@@ -65,9 +65,7 @@ async def test_generator_self_diagnosis_does_not_require_generation_id() -> None
     service = object.__new__(GeneratorCommonService)
     service._identity = SimpleNamespace(service_id="generator-main")
     service._runtime = SimpleNamespace(generations={})
-    result = await service.Diagnose(
-        common.DiagnoseRequest(target_id="generator-main"), _Context()
-    )
+    result = await service.Diagnose(common.DiagnoseRequest(target_id="generator-main"), _Context())
     assert result.overall_status
     with pytest.raises(ValueError, match="unknown Generator generation"):
         await service.Diagnose(common.DiagnoseRequest(target_id="unknown"), _Context())

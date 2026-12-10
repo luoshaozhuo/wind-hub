@@ -27,7 +27,8 @@ pytestmark = [pytest.mark.unit, pytest.mark.functional]
     ],
 )
 def test_gateway_resolves_ads_native_schema_scalar(
-    schema_type: str, canonical: str,
+    schema_type: str,
+    canonical: str,
 ) -> None:
     assert _gateway_scalar_type("ads", schema_type) == canonical
 

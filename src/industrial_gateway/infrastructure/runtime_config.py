@@ -31,7 +31,6 @@ from industrial_gateway.infrastructure.config.schema import (
     ServerConfig,
 )
 
-
 _ADS_SCALAR_TYPES = {
     "BOOL": "bool",
     "SINT": "int8",

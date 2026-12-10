@@ -22,9 +22,7 @@ class _JetStream:
 
     async def stream_info(self, stream: str) -> Any:
         assert stream == "WH_HISTORY"
-        return SimpleNamespace(
-            state=SimpleNamespace(first_seq=self.first, last_seq=self.last)
-        )
+        return SimpleNamespace(state=SimpleNamespace(first_seq=self.first, last_seq=self.last))
 
     async def get_msg(self, stream: str, *, seq: int) -> Any:
         assert stream == "WH_HISTORY"
@@ -88,9 +86,7 @@ async def test_fault_window_scans_every_sequence_and_retains_sample_identity(
     )
     assert js.requested == [2, 3]
     assert ids == ["batch-3"]
-    assert [(r["sample_id"], r["quality"], r["time"]) for r in rows] == [
-        ("sample-3", "GOOD", now)
-    ]
+    assert [(r["sample_id"], r["quality"], r["time"]) for r in rows] == [("sample-3", "GOOD", now)]
     assert conn.drained
 
 

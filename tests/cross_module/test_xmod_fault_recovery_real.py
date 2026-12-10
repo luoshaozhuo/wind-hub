@@ -189,9 +189,9 @@ def _fault_window(
         elif not persistent and matched is not None:
             break
         time.sleep(2)
-    assert matched is not None, (
-        f"{fault}: no outage-window source sample reached all real endpoints after recovery"
-    )
+    assert (
+        matched is not None
+    ), f"{fault}: no outage-window source sample reached all real endpoints after recovery"
     evidence: dict[str, Any] = {
         "fault": fault,
         "run_id": manifest["run_id"],
