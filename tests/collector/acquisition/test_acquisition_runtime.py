@@ -970,11 +970,13 @@ class FakeIEC104HistoryDriver(FakeDriver):
         self.open = True
 
     def capabilities(self) -> frozenset[ProtocolCapability]:
-        return frozenset({
-            ProtocolCapability.READ,
-            ProtocolCapability.INTERROGATE,
-            ProtocolCapability.LISTEN,
-        })
+        return frozenset(
+            {
+                ProtocolCapability.READ,
+                ProtocolCapability.INTERROGATE,
+                ProtocolCapability.LISTEN,
+            }
+        )
 
     async def interrogate(self, request: InterrogationRequest) -> tuple[ProtocolSample, ...]:
         assert request.kind == "station" and request.common_address is None
@@ -1012,7 +1014,11 @@ def _iec104_history_worker(
     publisher = FakePublisher()
     worker = DeviceWorker(
         DevicePlan(
-            device, table, 1.0, "START", "poll",
+            device,
+            table,
+            1.0,
+            "START",
+            "poll",
             device_type=device_type,
             point_table_id=point_table_id,
             task_id="task-iec104",
