@@ -255,7 +255,7 @@
           "source_device_id": "REPLACE_REAL_modbus_DEVICE",
           "source_point_id": "REPLACE_REAL_modbus_POINT",
           "tolerance": {
-            "seconds": 3,
+            "seconds": 1,
             "value_relative": 0.005
           },
           "settle_seconds": 120,
@@ -301,7 +301,7 @@
           "source_device_id": "REPLACE_REAL_iec104_DEVICE",
           "source_point_id": "REPLACE_REAL_iec104_POINT",
           "tolerance": {
-            "seconds": 3,
+            "seconds": 1,
             "value_relative": 0.005
           },
           "settle_seconds": 120,
@@ -347,7 +347,7 @@
           "source_device_id": "REPLACE_REAL_ads_DEVICE",
           "source_point_id": "REPLACE_REAL_ads_POINT",
           "tolerance": {
-            "seconds": 3,
+            "seconds": 1,
             "value_relative": 0.005
           },
           "settle_seconds": 120,

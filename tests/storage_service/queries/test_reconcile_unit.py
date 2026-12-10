@@ -91,3 +91,18 @@ def test_tolerance_must_be_bounded() -> None:
             max_time_error_seconds=5,
             relative_value_error=0.01,
         )
+
+
+def test_int_manifest_storage_tolerance_matches_strict_reconciliation() -> None:
+    import json
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[3]
+    manifest = json.loads(
+        (root / "tests/cross_module/manifest.example.json").read_text(encoding="utf-8")
+    )
+    segments = manifest["segments"]
+    for variant in segments["XMOD-TC-003-01"]["protocols"].values():
+        assert 0 <= variant["tolerance"]["seconds"] <= 1
+    for variant in segments["XMOD-TC-001-01"]["protocols"].values():
+        assert variant["tolerance"]["seconds"] <= 3
