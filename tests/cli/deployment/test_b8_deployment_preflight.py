@@ -14,10 +14,8 @@ import time
 from pathlib import Path
 
 import pytest
-import typer
 import yaml
 
-from cli import main as cli_main
 from deployment import service as deployment_service
 
 pytestmark = [
@@ -137,8 +135,8 @@ def test_guards_reject_input_drift_during_preflight(
         compose.write_text(compose.read_text() + "\n# drifted\n", encoding="utf-8")
         return "0" * 64
 
-    monkeypatch.setattr(cli_main, "_execute_compose", lambda command: None)
-    monkeypatch.setattr(cli_main, "_configuration_ready", drift_then_ready)
+    monkeypatch.setattr(deployment_service, "_execute_compose", lambda command: None)
+    monkeypatch.setattr(deployment_service, "_configuration_ready", drift_then_ready)
     with pytest.raises(Exception, match="inputs changed during preflight"):
         deployment_service._guarded_business_up(
             [
@@ -199,7 +197,7 @@ def test_configuration_hash_recheck_rejects_midflight_changes(
         return channel
 
     monkeypatch.setattr(deployment_service.grpc, "insecure_channel", hooked_channel)
-    monkeypatch.setattr(cli_main, "_execute_compose", lambda command: None)
+    monkeypatch.setattr(deployment_service, "_execute_compose", lambda command: None)
     with pytest.raises(Exception, match="changed during deployment preflight|Hash recheck"):
         deployment_service._guarded_business_up(
             [
@@ -270,13 +268,13 @@ def test_up_and_start_both_pass_through_preflight(
         recorded.append("preflight")
         return real_hash
 
-    monkeypatch.setattr(cli_main, "_configuration_ready", fake_ready)
+    monkeypatch.setattr(deployment_service, "_configuration_ready", fake_ready)
 
     def capture(command: list[str]) -> None:
         verb = next((item for item in command if item in ("up", "start", "--quiet")), command[-1])
         recorded.append(verb)
 
-    monkeypatch.setattr(cli_main, "_execute_compose", capture)
+    monkeypatch.setattr(deployment_service, "_execute_compose", capture)
     deployment_service._guarded_business_up(
         [
             "docker",
