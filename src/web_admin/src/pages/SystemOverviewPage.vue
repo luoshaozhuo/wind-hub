@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
-import { Refresh } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { ApiError } from '../api/client'
 import { overviewApi } from '../api/workbench'
 import {
   canOperateUnit,
   getHostReachability,
+  OVERVIEW_REFRESH_MS,
   type Lifecycle,
   type Runtime,
   type Selection,
@@ -21,7 +21,6 @@ const cache = useQueryClient()
 const activeOperation = ref<string | null>(null)
 const refreshingForOperation = ref(false)
 const confirming = ref(false)
-const fastRecheck = ref(false)
 const uncertain = ref<Record<string, { target: Runtime; label: string }>>({})
 const resultRuntime: Record<Lifecycle, Runtime> = {
   install: 'running',
@@ -35,26 +34,15 @@ const verb: Record<Lifecycle, string> = {
   stop: '停止',
   delete: '删除',
 }
-const { data, dataUpdatedAt, isFetching, isPending, error, refetch } = useQuery({
+const { data, dataUpdatedAt, isPending, error, refetch } = useQuery({
   queryKey: key,
   queryFn: ({ signal }) => overviewApi.snapshot(signal),
   retry: false,
   refetchInterval: computed(() =>
-    activeOperation.value || confirming.value || refreshingForOperation.value
-      ? false
-      : fastRecheck.value
-        ? 2500
-        : 10_000,
+    activeOperation.value || refreshingForOperation.value ? false : OVERVIEW_REFRESH_MS,
   ),
   refetchIntervalInBackground: true,
 })
-watch(
-  data,
-  (snapshot) => {
-    fastRecheck.value = snapshot?.units.some((entry) => entry.health?.summary === '待复检') ?? false
-  },
-  { immediate: true },
-)
 const view = ref('deployment')
 const selected = ref<Selection | null>(null)
 let selectionGeneration = 0
@@ -225,10 +213,7 @@ async function run(action: Lifecycle) {
       </div>
       <div class="overview-toolbar app-actions">
         <span v-if="dataUpdatedAt" class="app-caption"
-          >最近刷新 {{ new Date(dataUpdatedAt).toLocaleTimeString() }}</span
-        >
-        <el-button :icon="Refresh" :loading="isFetching" :disabled="busy" @click="refetch()"
-          >刷新</el-button
+          >每秒自动更新 · {{ new Date(dataUpdatedAt).toLocaleTimeString() }}</span
         >
       </div>
     </header>
@@ -275,10 +260,8 @@ async function run(action: Lifecycle) {
         :log-error="logs.isError.value"
         :pending="busy"
         :operation-blocked="selectedBlocked"
-        :status-refreshing="isFetching"
         @close="close()"
         @operate="run"
-        @refresh="refetch()"
       />
     </div>
   </section>

@@ -15,6 +15,13 @@ export type Host = {
   docker: Runtime
   networks: Network[]
 }
+export const OVERVIEW_REFRESH_MS = 1000
+
+export type UnitTelemetry = { label: string; value: number; unit: string; sampledAt: string }
+const telemetryFormatter = new Intl.NumberFormat('zh-CN')
+export function formatUnitTelemetry(telemetry: UnitTelemetry) {
+  return telemetryFormatter.format(telemetry.value) + ' ' + telemetry.unit
+}
 export type Unit = {
   id: string
   title: string
@@ -24,6 +31,7 @@ export type Unit = {
   runtime: Runtime
   manageable: boolean
   deleteSupported: boolean
+  telemetry: UnitTelemetry | null
   info: { label: string; value: string }[]
   health: {
     summary: string

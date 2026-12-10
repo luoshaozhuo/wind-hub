@@ -5,6 +5,7 @@ import {
   getHostReachability,
   type Lifecycle,
   type Unit,
+  type UnitTelemetry,
   LOG_TAIL,
   type Edge,
   type Log,
@@ -37,6 +38,40 @@ const modules = [
   ['energy-manager', 'EnergyManager', 2, 36],
   ['configuration', 'Configuration', 2, 37],
 ] as const
+const metricProfiles: Record<
+  string,
+  readonly [label: string, unit: string, center: number, spread: number]
+> = {
+  collector: ['采集速率', '条/s', 1240, 110],
+  sink: ['投递速率', '条/s', 1170, 90],
+  redis: ['操作速率', '次/s', 920, 70],
+  nats: ['消息速率', '条/s', 1510, 140],
+  'gateway-g2': ['接收速率', '帧/s', 168, 19],
+  'data-generator': ['生成速率', '条/s', 1280, 130],
+  storage: ['写入速率', '行/s', 290, 25],
+  tdengine: ['写入速率', '行/s', 295, 22],
+  kafka: ['消息速率', '条/s', 1180, 100],
+  'gateway-g1': ['转发速率', '帧/s', 166, 17],
+  commander: ['指令处理', '条/min', 16, 5],
+  'energy-manager': ['策略计算', '次/min', 56, 12],
+  configuration: ['配置请求', '次/min', 19, 7],
+}
+const sampleSteps = [0, 2, 4, 1, -2, -4, -1, 3, 5, 1, -3, -5] as const
+const sampleStep = (tick: number, phase = 0) =>
+  sampleSteps[(((tick + phase) % sampleSteps.length) + sampleSteps.length) % sampleSteps.length]!
+const sampleTick = (time: string) => Math.floor((Date.parse(time) - Date.parse(sampledAt)) / 1000)
+function simulateTelemetry(id: string, time: string): UnitTelemetry | null {
+  const profile = metricProfiles[id]
+  if (!profile) return null
+  const [label, unit, center, spread] = profile
+  const phase = id.length + id.charCodeAt(0)
+  return {
+    label,
+    unit,
+    value: center + Math.round((spread * sampleStep(sampleTick(time), phase)) / 5),
+    sampledAt: time,
+  }
+}
 const middleware = new Set<string>(['redis', 'nats', 'kafka', 'tdengine'])
 const logEntries: Record<string, Log[]> = {}
 const healthChecks = new Map<string, NonNullable<Unit['health']>['checks']>()
@@ -101,6 +136,7 @@ const snapshot: Overview = {
       runtime,
       manageable: !isMiddleware && id !== 'configuration',
       deleteSupported: !isMiddleware && id !== 'configuration',
+      telemetry: runtime === 'running' ? simulateTelemetry(id, hostSampleTime(host)) : null,
       info:
         isMiddleware || runtime === 'not-installed'
           ? []
@@ -212,7 +248,14 @@ function readSnapshot(): Overview {
   const now = Date.now()
   const time = new Date(now).toISOString()
   for (const host of snapshot.hosts) {
-    if (host.managementReachability === 'reachable') host.sampledAt = time
+    if (host.managementReachability !== 'reachable') continue
+    const tick = sampleTick(time)
+    host.sampledAt = time
+    host.usage = {
+      cpu: 32 + 2 * sampleStep(tick),
+      memory: 48 + sampleStep(tick, 3),
+      disk: 61 + Math.round(sampleStep(tick, 6) / 2),
+    }
   }
   for (const unit of snapshot.units) {
     if (unit.runtime !== 'running' || mockUnitState(unit) !== 'running') continue
@@ -223,6 +266,7 @@ function readSnapshot(): Overview {
     } else if (deadline === undefined && unit.health) {
       unit.health.sampledAt = time
     }
+    if (!recheckAt.has(unit.id)) unit.telemetry = simulateTelemetry(unit.id, time)
   }
   return snapshot
 }
@@ -232,6 +276,7 @@ export function mockLifecycle(id: string, action: Lifecycle): string | undefined
   if (!unit || !canOperateUnit(unit, action)) return '当前状态不允许此操作。'
   if (getHostReachability(snapshot.hosts, unit.hostId) !== 'reachable')
     return '未确认宿主机可达，暂不可操作。'
+  unit.telemetry = null
   unit.runtime = action === 'delete' ? 'not-installed' : action === 'stop' ? 'stopped' : 'running'
   if (action === 'delete') unit.info = []
   if (action === 'install') {

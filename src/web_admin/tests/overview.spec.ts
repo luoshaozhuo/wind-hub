@@ -80,6 +80,31 @@ describe('overview Mock API', () => {
     expect(snapshot.units.find(({ id }) => id === 'configuration')?.manageable).toBe(false)
   })
 
+  it('changes real Mock readings each tick and preserves samples on the unreachable host', async () => {
+    const at = Date.now() + 2000
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(at)
+    try {
+      const first: Overview = await (await get()).json()
+      clock.mockReturnValue(at + 1000)
+      const second: Overview = await (await get()).json()
+      expect(second.hosts[0]?.usage).not.toEqual(first.hosts[0]?.usage)
+      expect(second.hosts[1]).toEqual(first.hosts[1])
+      for (const id of ['collector', 'sink', 'redis', 'nats', 'gateway-g2']) {
+        const old = first.units.find((unit) => unit.id === id)
+        const current = second.units.find((unit) => unit.id === id)
+        expect(current?.runtime).toBe(old?.runtime)
+        expect(current?.telemetry?.sampledAt).not.toBe(old?.telemetry?.sampledAt)
+        expect(current?.telemetry?.value).not.toBe(old?.telemetry?.value)
+      }
+      expect(second.units.find(({ id }) => id === 'storage')?.telemetry).toEqual(
+        first.units.find(({ id }) => id === 'storage')?.telemetry,
+      )
+      expect(second.units.find(({ id }) => id === 'data-generator')?.telemetry).toBeNull()
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
   it('limits lifecycle actions by state and captures the newest ten logs independently', async () => {
     const logs: Log[] = await (await get('/logs/sink')).json()
     expect(logs).toHaveLength(10)

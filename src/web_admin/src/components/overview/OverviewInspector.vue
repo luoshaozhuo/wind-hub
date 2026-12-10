@@ -5,6 +5,7 @@ import { useViewport } from '../../composables/useViewport'
 import {
   canOperateUnit,
   displayRuntime,
+  formatUnitTelemetry,
   type Reachability,
   reachCount,
   reachLabel,
@@ -25,11 +26,10 @@ const props = defineProps<{
   logError: boolean
   pending: boolean
   operationBlocked?: string
-  statusRefreshing: boolean
 }>()
 const unitHostReachable = computed(() => props.unitHostReachability === 'reachable')
 const { isMobile } = useViewport()
-const emit = defineEmits<{ close: []; operate: [action: Lifecycle]; refresh: [] }>()
+const emit = defineEmits<{ close: []; operate: [action: Lifecycle] }>()
 const title = computed(() => props.host?.id ?? props.unit?.title ?? props.endpoint?.title)
 const actions = [
   {
@@ -142,10 +142,13 @@ const available = (action: Lifecycle) =>
         <section class="inspection-section">
           <div class="overview-inspector-heading">
             <h3 class="app-section-title"><span>03</span> Health</h3>
-            <el-button text :loading="statusRefreshing" :disabled="pending" @click="emit('refresh')"
-              >刷新状态</el-button
-            >
           </div>
+          <p v-if="unit.telemetry" class="app-body overview-live-metric">
+            <span>{{
+              unitHostReachable ? unit.telemetry.label : '上次 · ' + unit.telemetry.label
+            }}</span>
+            <span>{{ formatUnitTelemetry(unit.telemetry) }}</span>
+          </p>
           <p v-if="!unitHostReachable" class="app-caption">
             未确认宿主机可达，无法读取模块当前健康状态。
           </p>

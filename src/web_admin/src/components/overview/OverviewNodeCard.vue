@@ -2,6 +2,7 @@
 import OverviewRuntimeTag from './OverviewRuntimeTag.vue'
 import {
   displayRuntime,
+  formatUnitTelemetry,
   reachCount,
   type Endpoint,
   type Reachability,
@@ -44,6 +45,13 @@ defineEmits<{ select: [] }>()
             :state="displayRuntime(entry.runtime, hostReachability ?? 'not-checked')"
           />
           <span v-if="!entry.manageable" class="app-caption">只读</span>
+        </span>
+        <span v-if="!compact && entry.telemetry" class="overview-live-metric app-body">
+          <span class="app-caption"
+            >{{ hostReachability !== 'reachable' ? '上次 · ' : ''
+            }}{{ entry.telemetry.label }}</span
+          >
+          <span>{{ formatUnitTelemetry(entry.telemetry) }}</span>
         </span>
         <span v-if="!compact && entry.runtime !== 'not-installed'" class="app-caption app-mono"
           >{{ entry.hostname }} · {{ entry.networks[0]?.address ?? 'IP 未知' }}</span

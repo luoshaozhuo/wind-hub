@@ -43,4 +43,4 @@ npm run format:check
 
 ### 前端样式规范
 
-当前[前端编码规则 v1.1](../../ai_shared/rules/frontend.md)。页面复用 `src/styles/typography.css`、`src/styles/tokens/` 和 `src/styles/element/`，不为单页定义字号或主题。
+当前[前端编码规则 v1.2](../../ai_shared/rules/frontend.md)。页面复用 `src/styles/typography.css`、`src/styles/tokens/` 和 `src/styles/element/`，不为单页定义字号或主题。
