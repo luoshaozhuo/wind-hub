@@ -12,6 +12,7 @@ from collections.abc import Sequence
 from typing import Any
 
 from aiokafka.admin import AIOKafkaAdminClient
+from aiokafka.errors import KafkaError
 
 
 class KafkaClusterIdentityError(ValueError):
@@ -33,7 +34,7 @@ async def describe_kafka_cluster(bootstrap: str, *, timeout_s: float = 10.0) -> 
         async with asyncio.timeout(timeout_s):
             await admin.start()
             metadata: dict[str, Any] = await admin.describe_cluster()
-    except (OSError, TimeoutError, ValueError) as exc:
+    except (OSError, TimeoutError, ValueError, KafkaError) as exc:
         raise KafkaClusterIdentityError(
             "Kafka cluster identity could not be obtained"
         ) from exc
