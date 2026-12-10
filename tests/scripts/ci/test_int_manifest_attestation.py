@@ -151,7 +151,7 @@ def test_configuration_hash_rejects_unready_or_invalid_response(
 
 
 def test_manifest_main_creates_private_exclusive_file(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     import json
     import os
@@ -161,11 +161,20 @@ def test_manifest_main_creates_private_exclusive_file(
     draft = tmp_path / "draft.json"
     output = tmp_path / "manifest.json"
     draft.write_text(json.dumps(_draft()), encoding="utf-8")
-    monkeypatch.setattr(attest_manifest, "attest", lambda data: data)
+    monkeypatch.setattr(
+        attest_manifest,
+        "attest",
+        lambda data: {**data, "source_sha": "a" * 40, "config_hash": "b" * 64},
+    )
     monkeypatch.setattr(
         sys, "argv", ["attest_manifest", "--draft", str(draft), "--output", str(output)]
     )
     assert attest_manifest.main() == 0
+    signed_output = capsys.readouterr().out
+    assert "INT_MANIFEST_SIGNED=YES" in signed_output
+    assert f"INT_MANIFEST_PATH={output}" in signed_output
+    assert "INT_SOURCE_SHA=" + "a" * 40 in signed_output
+    assert "INT_CONFIG_HASH=" + "b" * 64 in signed_output
     assert stat.S_IMODE(os.stat(output).st_mode) == 0o600
     with pytest.raises(FileExistsError):
         attest_manifest.main()
