@@ -82,3 +82,35 @@ def test_unconfigured_legacy_runtime_has_no_fabricated_owner(
 ) -> None:
     monkeypatch.delenv("WIND_HUB_FENCED_OWNER", raising=False)
     assert runtime_owner_spec("storage-main") is None
+
+
+@pytest.mark.asyncio
+async def test_failed_runtime_epoch_open_does_not_retain_authority_connection(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import core.infrastructure.owner_epoch as module
+
+    class Connection:
+        closed = False
+
+        def jetstream(self) -> Connection:
+            return self
+
+        async def key_value(self, _bucket: str) -> Store:
+            return Store(owner="old-host")
+
+        async def close(self) -> None:
+            self.closed = True
+
+    connection = Connection()
+
+    class FakeNats:
+        @staticmethod
+        async def connect(**_kwargs: object) -> Connection:
+            return connection
+
+    monkeypatch.setattr(module, "import_module", lambda _name: FakeNats)
+    guard = OwnerEpochGuard(_spec())
+    with pytest.raises(OwnerEpochError, match="cannot perform physical I/O"):
+        await guard.open()
+    assert connection.closed
