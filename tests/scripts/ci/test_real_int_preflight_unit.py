@@ -44,7 +44,7 @@ def _configure_stub(monkeypatch: pytest.MonkeyPatch, response: Any) -> None:
         def __init__(self, _channel: object) -> None:
             pass
 
-        def GetServiceRuntimeConfig(self, request: Any, **kwargs: Any) -> Any:
+        def get_service_runtime_config(self, request: Any, **kwargs: Any) -> Any:
             assert request.service_id == "collector-reliable"
             assert request.service_type == real_plc_contract.cfg.SERVICE_COLLECTOR
             assert kwargs["timeout"] == 15
@@ -52,6 +52,7 @@ def _configure_stub(monkeypatch: pytest.MonkeyPatch, response: Any) -> None:
 
     monkeypatch.setenv("WIND_HUB_INT_CONFIGURATION_TOKEN", "x" * 32)
     monkeypatch.setattr(real_plc_contract.grpc, "insecure_channel", lambda _endpoint: Channel())
+    monkeypatch.setattr(Stub, "GetServiceRuntimeConfig", Stub.get_service_runtime_config, raising=False)
     monkeypatch.setattr(real_plc_contract.cfg_rpc, "ConfigurationServiceStub", Stub)
 
 
