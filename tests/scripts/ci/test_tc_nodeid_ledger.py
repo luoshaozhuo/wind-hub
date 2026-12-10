@@ -25,6 +25,12 @@ LEDGER: dict[str, tuple[str, ...]] = {
     # --- XMOD domain (cross-module segments and chains) ---
     # Real three-protocol INT entrypoints; execution remains BLOCKED without a live stack.
     "XMOD-TC-001-01": (
+        "tests/cross_module/test_xmod_fault_recovery_real.py"
+        "::test_xmod_001_nats_outage_and_source_driven_recovery[modbus]",
+        "tests/cross_module/test_xmod_fault_recovery_real.py"
+        "::test_xmod_001_nats_outage_and_source_driven_recovery[iec104]",
+        "tests/cross_module/test_xmod_fault_recovery_real.py"
+        "::test_xmod_001_nats_outage_and_source_driven_recovery[ads]",
         "tests/cross_module/test_xmod_tc_001_003_real.py"
         "::test_xmod_tc_001_real_plc_collector_nats_sink[modbus]",
         "tests/cross_module/test_xmod_tc_001_003_real.py"
@@ -35,6 +41,18 @@ LEDGER: dict[str, tuple[str, ...]] = {
         "::test_xmod_tc_001_mixed_plc_protocols_run_concurrently",
     ),
     "XMOD-TC-003-01": (
+        "tests/cross_module/test_xmod_fault_recovery_real.py"
+        "::test_xmod_003_storage_backpressure_and_replay[kafka-modbus]",
+        "tests/cross_module/test_xmod_fault_recovery_real.py"
+        "::test_xmod_003_storage_backpressure_and_replay[kafka-iec104]",
+        "tests/cross_module/test_xmod_fault_recovery_real.py"
+        "::test_xmod_003_storage_backpressure_and_replay[kafka-ads]",
+        "tests/cross_module/test_xmod_fault_recovery_real.py"
+        "::test_xmod_003_storage_backpressure_and_replay[storage-modbus]",
+        "tests/cross_module/test_xmod_fault_recovery_real.py"
+        "::test_xmod_003_storage_backpressure_and_replay[storage-iec104]",
+        "tests/cross_module/test_xmod_fault_recovery_real.py"
+        "::test_xmod_003_storage_backpressure_and_replay[storage-ads]",
         "tests/cross_module/test_xmod_tc_001_003_real.py"
         "::test_xmod_tc_003_real_sink_kafka_storage_tdengine[modbus]",
         "tests/cross_module/test_xmod_tc_001_003_real.py"
@@ -413,6 +431,7 @@ FORMAL_FILES = (
     "tests/cross_module/configuration_runtime/test_xmod_tc_002_configuration_reload.py",
     "tests/cross_module/common_rpc/test_common_real.py",
     "tests/cross_module/test_xmod_tc_001_003_real.py",
+    "tests/cross_module/test_xmod_fault_recovery_real.py",
     "tests/cross_module/test_xmod_tc_004_real.py",
     "tests/sink_service/redis/test_redis_ttl.py",
 )
