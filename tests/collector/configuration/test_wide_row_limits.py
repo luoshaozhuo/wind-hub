@@ -215,3 +215,51 @@ def test_iec104_realtime_keeps_native_listen() -> None:
             field.value.string_value = "realtime"
     plan = collector_plan(response)
     assert plan.devices[0].mode == "listen"
+
+
+
+def _iec104_mixed_monitoring_and_controls() -> config_pb.ServiceRuntimeConfigResponse:
+    response = _reliable_config(points=3)
+    response.collector.devices[0].protocol = "iec104"
+    table = response.collector.point_tables[0]
+    table.protocol = "iec104"
+    for index, (entry, kind) in enumerate(
+        zip(table.points, ("M_ME_NC_1", "M_ME_NC_1", "C_SE_NC_1"), strict=True)
+    ):
+        for column, value in (("ca", 1), ("ioa", 100 + index), ("type", kind)):
+            field = entry.protocol_address_fields.add()
+            field.column = column
+            if isinstance(value, int):
+                field.value.sint64_value = value
+            else:
+                field.value.string_value = value
+    return response
+
+
+def test_iec104_mixed_control_table_collects_only_complete_monitoring_set() -> None:
+    response = _iec104_mixed_monitoring_and_controls()
+    plan = collector_plan(response)
+    assert len(plan.devices) == 1
+    assert plan.devices[0].mode == "poll"
+    assert tuple(plan.devices[0].point_table.points) == ("p0", "p1")
+    assert set(plan.devices[0].data_types) == {"p0", "p1"}
+    assert "p2" not in plan.devices[0].point_table.points
+
+
+def test_iec104_mixed_table_rejects_missing_monitoring_point_group() -> None:
+    response = _iec104_mixed_monitoring_and_controls()
+    task = response.collector.tasks[0]
+    task.point_group = "subset"
+    response.collector.point_tables[0].points[0].point_groups.append("subset")
+    with pytest.raises(ValueError, match="complete readable PointTable"):
+        collector_plan(response)
+
+
+def test_iec104_mixed_table_realtime_excludes_control_points_too() -> None:
+    response = _iec104_mixed_monitoring_and_controls()
+    for field in response.collector.service_parameters.fields:
+        if field.column == "delivery_mode":
+            field.value.string_value = "realtime"
+    plan = collector_plan(response)
+    assert plan.devices[0].mode == "listen"
+    assert tuple(plan.devices[0].point_table.points) == ("p0", "p1")
