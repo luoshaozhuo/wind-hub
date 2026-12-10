@@ -40,7 +40,11 @@ def test_signer_uses_real_inspected_container_image_and_configuration_hash(
 
     def inspect(container: str, project: str) -> dict[str, Any]:
         inspected.append((container, project))
-        return {"State": {"Running": True}, "Image": "sha256:" + "a" * 64, "Config": {"Labels": {"org.opencontainers.image.revision": "b" * 40}}}
+        return {
+            "State": {"Running": True},
+            "Image": "sha256:" + "a" * 64,
+            "Config": {"Labels": {"org.opencontainers.image.revision": "b" * 40}},
+        }
 
     monkeypatch.setattr(attest_manifest, "docker_inspect", inspect)
     monkeypatch.setattr(attest_manifest, "_git_sha", lambda: "b" * 40)
@@ -91,4 +95,21 @@ def test_signer_refuses_stopped_real_container(monkeypatch: pytest.MonkeyPatch) 
         },
     )
     with pytest.raises(AssertionError, match="not running"):
+        attest_manifest.attest(_draft())
+
+
+def test_signer_refuses_image_built_from_other_commit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        attest_manifest,
+        "docker_inspect",
+        lambda _container, _project: {
+            "State": {"Running": True},
+            "Image": "sha256:" + "a" * 64,
+            "Config": {"Labels": {"org.opencontainers.image.revision": "d" * 40}},
+        },
+    )
+    monkeypatch.setattr(attest_manifest, "_git_sha", lambda: "b" * 40)
+    with pytest.raises(AssertionError, match="image revision"):
         attest_manifest.attest(_draft())
