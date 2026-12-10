@@ -304,16 +304,17 @@ class SinkCommonService(common_rpc.CommonServiceServicer):
         request: common.DiagnoseRequest,
         context: grpc.aio.ServicerContext[Any, Any],
     ) -> common.DiagnoseResponse:
+        target_id = "" if request.target_id == self._identity.service_id else request.target_id
         selected = [
             task
             for task in self._runtime.plan.deliveries
-            if not request.target_id or request.target_id == task.delivery_id
+            if not target_id or target_id == task.delivery_id
         ]
-        if request.target_id and not selected:
+        if target_id and not selected:
             await context.abort(grpc.StatusCode.NOT_FOUND, "unknown Sink Delivery")
         if request.timeout_ms > 60_000:
             await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "diagnostic timeout invalid")
-        evidence = await self._runtime.diagnose(request.target_id)
+        evidence = await self._runtime.diagnose(target_id)
         if request.stages:
             allowed = set(evidence)
             if any(name not in allowed for name in request.stages):

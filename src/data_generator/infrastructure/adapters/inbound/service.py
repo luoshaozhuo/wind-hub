@@ -168,11 +168,12 @@ class GeneratorCommonService(common_rpc.CommonServiceServicer):
     async def Diagnose(  # noqa: N802
         self, request: common.DiagnoseRequest, context: grpc.aio.ServicerContext[Any, Any]
     ) -> common.DiagnoseResponse:
-        if request.target_id and request.target_id not in self._runtime.generations:
+        target_id = "" if request.target_id == self._identity.service_id else request.target_id
+        if target_id and target_id not in self._runtime.generations:
             await context.abort(grpc.StatusCode.NOT_FOUND, "unknown Generator generation")
         reply = common.DiagnoseResponse(overall_status="READY")
         for task_id, item in sorted(self._runtime.generations.items()):
-            if request.target_id and request.target_id != task_id:
+            if target_id and target_id != task_id:
                 continue
             passed = item.actual_state not in {"FAILED", "UNKNOWN"}
             stage = reply.stages.add(

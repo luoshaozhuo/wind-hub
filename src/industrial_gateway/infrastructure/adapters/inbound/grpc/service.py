@@ -184,6 +184,11 @@ class GatewayCommonService(common_rpc.CommonServiceServicer):
     ) -> common.DiagnoseResponse:
         await _authorize(context, self._runtime, "diagnose")
         try:
+            if request.target_id == self._identity.service_id:
+                scoped = common.DiagnoseRequest()
+                scoped.CopyFrom(request)
+                scoped.target_id = ""
+                return await self._diagnostics.diagnose(scoped)
             return await self._diagnostics.diagnose(request)
         except KeyError:
             await context.abort(grpc.StatusCode.NOT_FOUND, "unknown Gateway diagnostic target")

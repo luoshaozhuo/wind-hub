@@ -319,8 +319,9 @@ class CollectorCommonService(common_rpc.CommonServiceServicer):
             "POINT_READ",
             "ENCODING",
         }
+        target_id = "" if request.target_id == self._service_id else request.target_id
         requested = tuple(request.stages) or (
-            ("DEVICE_HEALTH", "POINT_READ", "ENCODING") if request.target_id else ()
+            ("DEVICE_HEALTH", "POINT_READ", "ENCODING") if target_id else ()
         ) + ("NATS_CONNECTION", "NATS_PUBLISH")
         if len(requested) != len(set(requested)) or any(
             stage not in allowed for stage in requested
@@ -337,12 +338,12 @@ class CollectorCommonService(common_rpc.CommonServiceServicer):
             [
                 worker
                 for (device_id, _), worker in self._acquisition.workers.items()
-                if device_id == request.target_id
+                if device_id == target_id
             ]
-            if request.target_id
+            if target_id
             else []
         )
-        if request.target_id and not workers:
+        if target_id and not workers:
             await context.abort(grpc.StatusCode.NOT_FOUND, "unknown diagnostic device")
         if len(workers) > 1:
             await context.abort(grpc.StatusCode.FAILED_PRECONDITION, "ambiguous device ownership")
