@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-import os
+import math
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -119,8 +119,9 @@ def test_int11_common_nine_methods_and_watch_first_frame(
             assert observed.runtime_state != common.RUNTIME_STATE_UNSPECIFIED
         finally:
             stream.cancel()
-        assert isinstance(caps.rpc_names, type(caps.rpc_names))
-        assert len(metrics.metrics) >= 0 and len(events.events) >= 0
+        assert all(name for name in caps.rpc_names)
+        assert all(metric.name and math.isfinite(metric.value) for metric in metrics.metrics)
+        assert all(event.event_id for event in events.events)
         assert diag.overall_status
         if entry.get("reload_authorized") is not True:
             pytest.fail(f"BLOCKED: {role} has no approved non-mutating ReloadConfig trial")
