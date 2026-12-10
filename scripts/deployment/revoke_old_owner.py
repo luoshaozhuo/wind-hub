@@ -140,22 +140,58 @@ def main() -> int:
     secret = os.environ.get(options.tdengine_admin_secret_env, "")
     if not secret or any(ch in secret for ch in ("\r", "\n")):
         parser.error("TDengine administrator secret is unavailable")
-    result = asyncio.run(
-        revoke(
-            kafka_brokers=tuple(options.kafka_broker),
-            kafka_cli=options.kafka_acls,
-            kafka_admin_properties=options.kafka_admin_properties,
-            kafka_old_principal=options.kafka_old_principal,
-            kafka_topics=tuple(options.kafka_topic),
-            tdengine_host=options.tdengine_host,
-            tdengine_port=options.tdengine_port,
-            tdengine_admin_user=options.tdengine_admin_user,
-            tdengine_admin_password=secret,
-            tdengine_old_user=options.tdengine_old_user,
-            tdengine_new_user=options.tdengine_new_user,
-            tdengine_databases=tuple(options.tdengine_database),
+    from stat import S_IMODE
+
+    credential_path = options.authority_nats_creds
+    if (
+        credential_path.is_symlink()
+        or not credential_path.is_file()
+        or S_IMODE(credential_path.stat().st_mode) & 0o077
+    ):
+        parser.error("owner authority credentials must be a private regular file")
+
+    physical_options = {
+        "kafka_brokers": tuple(options.kafka_broker),
+        "kafka_cli": options.kafka_acls,
+        "kafka_admin_properties": options.kafka_admin_properties,
+        "kafka_old_principal": options.kafka_old_principal,
+        "kafka_topics": tuple(options.kafka_topic),
+        "tdengine_host": options.tdengine_host,
+        "tdengine_port": options.tdengine_port,
+        "tdengine_admin_user": options.tdengine_admin_user,
+        "tdengine_admin_password": secret,
+        "tdengine_old_user": options.tdengine_old_user,
+        "tdengine_new_user": options.tdengine_new_user,
+        "tdengine_databases": tuple(options.tdengine_database),
+    }
+
+    async def operate() -> dict[str, Any]:
+        import nats
+
+        client = await nats.connect(
+            servers=[options.authority_nats_url],
+            user_credentials=str(credential_path),
+            connect_timeout=10,
+            max_reconnect_attempts=0,
         )
-    )
+        try:
+            jetstream = client.jetstream()
+            stream = await jetstream.stream_info("KV_" + options.authority_bucket)
+            if stream.config.num_replicas < 3:
+                raise ValueError("owner authority requires at least three JetStream replicas")
+            store = await jetstream.key_value(options.authority_bucket)
+            authority = OwnerAuthority(store, authority_id=options.authority_id)
+            return await reserve_and_revoke(
+                authority,
+                service_id=options.service_id,
+                previous_owner=options.previous_owner,
+                next_owner=options.next_owner,
+                physical_options=physical_options,
+            )
+        finally:
+            await client.close()
+
+    result = asyncio.run(operate())
     print(json.dumps(result, sort_keys=True))
     return 0
 
