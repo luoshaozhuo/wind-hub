@@ -57,7 +57,6 @@ def _settings(path: Path) -> service.DeploymentSettings:
     )
 
 
-
 def test_plan_never_includes_configuration_or_external_services(tmp_path: Path) -> None:
     path = _bootstrap_file(tmp_path)
     assert service.plan(_settings(path)) == {
@@ -84,11 +83,13 @@ def test_up_routes_only_authorized_selection_through_preflight(
     path = _bootstrap_file(tmp_path)
     accepted: list[list[str]] = []
 
-    def guarded(_command: list[str], selected: list[str], _settings: service.DeploymentSettings) -> None:
+    def guarded(
+        _command: list[str], selected: list[str], _settings: service.DeploymentSettings
+    ) -> None:
         accepted.append(selected)
 
     monkeypatch.setattr(service, "_guarded_business_up", guarded)
-    service.up([], all_services=True, config=path)
+    service.up([], all_services=True, settings=_settings(path))
     assert accepted == [["collector-realtime", "sink"]]
 
 
@@ -99,7 +100,11 @@ def test_single_service_start_cannot_bypass_guarded_preflight(
     called: list[tuple[list[str], str]] = []
 
     def guarded(
-        _command: list[str], selected: list[str], _settings: service.DeploymentSettings, *, action: str
+        _command: list[str],
+        selected: list[str],
+        _settings: service.DeploymentSettings,
+        *,
+        action: str,
     ) -> None:
         called.append((selected, action))
 
@@ -115,9 +120,9 @@ def test_down_requires_confirmation_and_never_removes_volumes(
     commands: list[list[str]] = []
     monkeypatch.setattr(service, "_execute_compose", commands.append)
     with pytest.raises(service.DeploymentError, match="--yes"):
-        service.down(confirm=False, config=path)
+        service.down(confirm=False, settings=_settings(path))
     assert commands == []
-    service.down(confirm=True, config=path)
+    service.down(confirm=True, settings=_settings(path))
     assert commands[0][-1] == "down"
     assert "-v" not in commands[0]
 
@@ -126,6 +131,7 @@ def test_cli_preserves_deployment_exit_code(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     path = _bootstrap_file(tmp_path)
+
     def failing(_settings: service.DeploymentSettings) -> None:
         raise service.DeploymentExecutionError(23)
 
@@ -138,7 +144,7 @@ def test_cli_maps_deployment_preflight_error(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     path = _bootstrap_file(tmp_path)
-    def failing(_config: Path | None) -> None:
+    def failing(_settings: service.DeploymentSettings) -> None:
         raise service.DeploymentError("configuration hash drift")
 
     monkeypatch.setattr(service, "status", failing)
@@ -160,3 +166,16 @@ def test_shared_service_import_does_not_depend_on_cli() -> None:
         elif isinstance(node, ast.Import):
             forbidden.extend(alias.name for alias in node.names if alias.name.startswith("cli"))
     assert not forbidden
+
+
+def test_shared_deployment_settings_require_no_cli_bootstrap(tmp_path: Path) -> None:
+    """Non-CLI callers may supply only explicit settings and actual Compose files."""
+    compose = tmp_path / "compose.yaml"
+    compose.write_text("services:\n  sink:\n    image: test:image\n", encoding="utf-8")
+    (tmp_path / ".env").write_text("WINDHUB_IMAGE=test:image\n", encoding="utf-8")
+    settings = service.DeploymentSettings(
+        configuration_endpoint="127.0.0.1:50051",
+        compose_file=compose,
+        project="windhub-business",
+    )
+    assert service.plan(settings) == {"project": "windhub-business", "services": ["sink"]}
