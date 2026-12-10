@@ -703,3 +703,19 @@ async def test_real_kafka_broker_exposes_stable_cluster_identity(stack: R5Stack)
     observed = await describe_kafka_cluster(stack.kafka)
     assert observed == await verify_kafka_bootstrap_cluster([stack.kafka])
     assert len(observed) >= 8
+
+
+async def test_disjoint_bootstrap_aliases_are_one_real_kafka_cluster(stack: R5Stack) -> None:
+    """Independent endpoint spellings cannot masquerade as different physical clusters."""
+    from storage_service.infrastructure.kafka_cluster_identity import (
+        describe_kafka_cluster,
+        verify_kafka_bootstrap_cluster,
+    )
+
+    original = stack.kafka
+    if not original.startswith("127.0.0.1:"):
+        pytest.skip("NOT_RUN: test requires the isolated loopback Kafka port")
+    alias = "localhost:" + original.rsplit(":", 1)[-1]
+    observed = await verify_kafka_bootstrap_cluster([original, alias])
+    assert observed == await describe_kafka_cluster(original)
+    assert observed == await describe_kafka_cluster(alias)
