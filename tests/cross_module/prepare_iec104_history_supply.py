@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import shutil
 import sqlite3
 from pathlib import Path
@@ -109,20 +110,24 @@ def main() -> int:
     draft = json.loads(args.draft.read_text(encoding="utf-8"))
     # The input database is never opened for writing; all changes occur on a
     # new copy. If anything fails, discard the output rather than signing it.
-    shutil.copyfile(args.source_db, args.output_db)
+    # O_EXCL guarantees a concurrent invocation cannot overwrite another run.
+    fd = os.open(args.output_db, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
     try:
+        with os.fdopen(fd, "wb") as target, args.source_db.open("rb") as source:
+            shutil.copyfileobj(source, target)
+            target.flush()
+            os.fsync(target.fileno())
         with sqlite3.connect(args.output_db) as database:
             with database:
                 farm_id, collector_id = augment_history_supply(database)
                 updated = rewrite_draft(draft, farm_id, collector_id)
-        args.output_draft.write_text(
-            json.dumps(updated, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8"
-        )
-    except BaseException:
+        with args.output_draft.open("x", encoding="utf-8") as stream:
+            stream.write(json.dumps(updated, ensure_ascii=False, indent=2) + "\\n")
+    except Exception:
         args.output_db.unlink(missing_ok=True)
         args.output_draft.unlink(missing_ok=True)
         raise
-    print(f"INT_IEC104_HISTORY_PREPARED=YES")
+    print("INT_IEC104_HISTORY_PREPARED=YES")
     print(f"INT_HISTORY_DB={args.output_db}")
     print(f"INT_HISTORY_DRAFT={args.output_draft}")
     return 0
