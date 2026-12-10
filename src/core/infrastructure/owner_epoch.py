@@ -99,7 +99,11 @@ class OwnerEpochGuard:
             except Exception as exc:
                 await self.close()
                 raise OwnerEpochError("fenced owner authority unavailable") from exc
-        await self.require()
+        try:
+            await self.require()
+        except BaseException:
+            await self.close()
+            raise
 
     async def require(self) -> None:
         if self._store is None:
