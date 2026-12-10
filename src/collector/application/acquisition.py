@@ -295,8 +295,13 @@ class DeviceWorker:
         # receive valid data during start() and advance the state to RUNNING.
         self.actual_state = "STARTING"
         if mode == "poll":
-            if ProtocolCapability.READ_MANY not in caps:
-                raise ValueError("driver does not support batch polling")
+            native_batch = ProtocolCapability.READ_MANY in caps
+            iec_interrogation = (
+                self.plan.point_table.protocol.name == "iec104"
+                and ProtocolCapability.INTERROGATE in caps
+            )
+            if not (native_batch or iec_interrogation):
+                raise ValueError("driver does not support synchronized polling")
             self._poll = asyncio.create_task(self._poll_loop(point_ids))
         elif mode == "subscribe":
             if ProtocolCapability.SUBSCRIBE not in caps:
@@ -389,8 +394,24 @@ class DeviceWorker:
                     # A poll slot is a scheduling target, not the protocol I/O
                     # deadline. A slow but healthy response skips subsequent
                     # slots without forcing a reconnect or overlapping reads.
-                    received = await self._bounded(self.driver.read_many(point_ids), self.timeout)
-                    samples = tuple(received)
+                    if ProtocolCapability.READ_MANY in self.driver.capabilities():
+                        received = await self._bounded(
+                            self.driver.read_many(point_ids), self.timeout
+                        )
+                        samples = tuple(received)
+                    else:
+                        # IEC104 has no native READ_MANY. A station interrogation
+                        # completes per CA; do not merge unrelated LISTEN callbacks.
+                        received = await self._bounded(
+                            self.driver.interrogate(InterrogationRequest()), self.timeout
+                        )
+                        by_point = {sample.point_id: sample for sample in received}
+                        if len(by_point) != len(received) or set(by_point) != set(point_ids):
+                            raise ValueError(
+                                "IEC104 interrogation did not return exactly the "
+                                "configured readable point set"
+                            )
+                        samples = tuple(by_point[point_id] for point_id in point_ids)
                     validate_read_many_results(point_ids, samples)
                 # Never fill a closed cycle with data received after its deadline.
                 if time.monotonic() >= next_slot:
