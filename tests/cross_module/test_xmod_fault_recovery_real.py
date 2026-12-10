@@ -13,7 +13,11 @@ import pytest
 
 from contracts import data_generator_pb2 as dg
 from contracts import data_generator_pb2_grpc as dg_rpc
-from tests.cross_module.real_nats_observer import read_last_collector_batch
+from tests.cross_module.real_nats_observer import (
+    collector_stream_last_sequence,
+    read_collector_batches_window,
+    read_last_collector_batch,
+)
 from tests.cross_module.real_plc_contract import verify_plc_protocol
 from tests.cross_module.test_xmod_tc_001_003_real import _observe_generation
 from tests.e2e.conftest import docker_inspect, require_token
@@ -50,6 +54,8 @@ def _fault_window(
     duration = float(recovery["fault_seconds"])
     assert 2 <= duration <= 30, "a real, bounded outage duration must be declared"
     _observe_generation(manifest, segment, persistent=persistent)  # actual baseline
+    # Record the durable sequence fence while NATS is still reachable.
+    sequence_fence = collector_stream_last_sequence(segment["nats"]) if persistent else 0
     beginning = datetime.now(UTC)
     started = None
     stopped_ok = False
@@ -102,11 +108,33 @@ def _fault_window(
     timeout = float(recovery["settle_seconds"])
     assert 5 <= timeout <= 300
     deadline = time.monotonic() + timeout
+    earliest_settle = time.monotonic() + min(10.0, timeout / 2)
     observed: dict[str, list[dict[str, Any]]] = {}
     matched: dict[str, Any] | None = None
+    batch_ids: list[str] = []
+    reconciled: dict[str, Any] | None = None
     tolerance = segment["tolerance"]
+    threshold = float(recovery["minimum_storage_fraction"]) if persistent else None
+    if threshold is not None:
+        assert 0 < threshold <= 1
+    # Fault-window identity is derived from accepted JetStream reliable batches,
+    # not from the DG physics integrator's internal timestep cadence.
     while time.monotonic() < deadline:
-        batch_id, nats_rows = read_last_collector_batch(segment["nats"])
+        if persistent:
+            batch_ids, nats_rows = read_collector_batches_window(
+                segment["nats"],
+                after_sequence=sequence_fence,
+                since=injected_at,
+                until=recovered_at,
+            )
+            nats_rows = [
+                row
+                for row in nats_rows
+                if row["device_id"] == segment["source_device_id"]
+                and row["point_id"] == segment["source_point_id"]
+            ]
+        else:
+            _, nats_rows = read_last_collector_batch(segment["nats"])
         observed = {"nats": nats_rows}
         if persistent:
             observed["tdengine"] = _tdengine(segment["tdengine"])
@@ -133,37 +161,57 @@ def _fault_window(
             ),
             None,
         )
-        if matched is not None:
+        if persistent and nats_rows:
+            reconciled = reconcile_persisted(
+                nats_rows,
+                observed["storage_rpc"],
+                max_time_error_seconds=float(tolerance["seconds"]),
+                relative_value_error=float(tolerance["value_relative"]),
+            )
+            # This is a physical readback, independently verified via the
+            # Storage RPC. Also require the TDengine direct endpoint to
+            # contain each source sample; neither Kafka ACK nor PubAck
+            # establishes final persistence.
+            direct = reconcile_persisted(
+                nats_rows,
+                observed["tdengine"],
+                max_time_error_seconds=float(tolerance["seconds"]),
+                relative_value_error=float(tolerance["value_relative"]),
+            )
+            if (
+                matched is not None
+                and reconciled["coverage_fraction"] >= threshold
+                and direct["coverage_fraction"] >= threshold
+                and time.monotonic() >= earliest_settle
+            ):
+                break
+        elif not persistent and matched is not None:
             break
         time.sleep(2)
-    assert (
-        matched is not None
-    ), f"{fault}: no outage-window source sample reached all real endpoints after recovery"
+    assert matched is not None, (
+        f"{fault}: no outage-window source sample reached all real endpoints after recovery"
+    )
     evidence: dict[str, Any] = {
         "fault": fault,
         "run_id": manifest["run_id"],
         "generation_id": started.generation_id,
         "fault_start": injected_at.isoformat(),
         "fault_recovered": recovered_at.isoformat(),
-        "source_fault_window_count": len(truth),
+        "dg_physics_window_count": len(truth),
         "matched_source_time": matched["time"].isoformat(),
         "matched_source_value": matched["value"],
         "matched_source_quality": matched["quality"],
-        "collector_jetstream_batch_id": batch_id,
+        "collector_jetstream_batch_ids": batch_ids,
+        "reliable_sample_count": len(observed["nats"]) if persistent else None,
         "real_observers": {k: len(v) for k, v in observed.items()},
         "kafka_ack_as_persistence": False,
     }
     if persistent:
-        threshold = float(recovery["minimum_storage_fraction"])
-        assert 0 < threshold <= 1
-        reconciled = reconcile_persisted(
-            truth,
-            observed["storage_rpc"],
-            max_time_error_seconds=float(tolerance["seconds"]),
-            relative_value_error=float(tolerance["value_relative"]),
-        )
+        assert reconciled is not None, "no accepted reliable JetStream samples in fault window"
         assert reconciled["coverage_fraction"] >= threshold, reconciled
+        assert direct["coverage_fraction"] >= threshold, direct
         evidence["persistence_reconciliation"] = reconciled
+        evidence["tdengine_reconciliation"] = direct
         evidence["minimum_storage_fraction"] = threshold
     return evidence
 
