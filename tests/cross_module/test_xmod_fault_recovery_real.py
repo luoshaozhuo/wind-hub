@@ -37,7 +37,10 @@ def _fault_window(
     role = manifest["roles"][fault]
     container = role["container"]
     project = role.get("project", manifest["project"])
-    docker_inspect(container, project)
+    initial = docker_inspect(container, project)
+    assert initial["State"]["Running"] and not initial["State"]["Paused"], (
+        f"{fault}: refusing to alter a previously stopped or paused container"
+    )
     generator = segment["generator"]
     metadata = (("authorization", f"Bearer {require_token(generator['token_env'])}"),)
     recovery = segment["recovery"]
