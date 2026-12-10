@@ -691,3 +691,15 @@ def test_cli_rejects_newline_credentials(tmp_path: Path) -> None:
     )
     assert result.returncode == 2
     assert "credentials are unavailable" in result.stderr
+
+
+async def test_real_kafka_broker_exposes_stable_cluster_identity(stack: R5Stack) -> None:
+    """Actual Broker metadata, not a Bootstrap hostname, supplies cluster identity."""
+    from storage_service.infrastructure.kafka_cluster_identity import (
+        describe_kafka_cluster,
+        verify_kafka_bootstrap_cluster,
+    )
+
+    observed = await describe_kafka_cluster(stack.kafka)
+    assert observed == await verify_kafka_bootstrap_cluster([stack.kafka])
+    assert len(observed) >= 8
