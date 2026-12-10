@@ -15,7 +15,7 @@ import pytest
 from contracts import data_generator_pb2 as dg
 from contracts import data_generator_pb2_grpc as dg_rpc
 from tests.cross_module.real_nats_observer import read_last_collector_batch
-from tests.cross_module.real_plc_contract import verify_plc_protocol
+from tests.cross_module.real_plc_contract import verify_plc_protocol, verify_reliable_collector
 from tests.e2e.conftest import require_token
 from tests.e2e.test_three_exit import _matching, _redis, _storage, _tdengine, _truth
 
@@ -132,6 +132,7 @@ def test_xmod_tc_003_real_sink_kafka_storage_tdengine(
     """Only TDengine independent SQL AND the formal Storage RPC prove persistence."""
     assert int_segment["protocol"] == protocol
     verify_plc_protocol(int_manifest, int_segment)
+    verify_reliable_collector(int_manifest, int_segment)
     evidence = _observe_generation(int_manifest, int_segment, persistent=True)
     (int_evidence_dir / f"xmod-003-{protocol}.json").write_text(
         json.dumps(evidence, ensure_ascii=False, indent=2), encoding="utf-8"
@@ -144,6 +145,8 @@ def test_xmod_tc_001_mixed_plc_protocols_run_concurrently(
 ) -> None:
     """Three distinct real PLC protocol tasks must coexist without cross-device data."""
     variants = int_segment["protocols"]
+    for variant in variants.values():
+        verify_reliable_collector(int_manifest, variant)
     protocols = ("modbus", "iec104", "ads")
     assert set(variants) >= set(protocols)
     device_ids = {variants[name]["source_device_id"] for name in protocols}
