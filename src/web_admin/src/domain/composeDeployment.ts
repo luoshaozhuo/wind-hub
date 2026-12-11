@@ -197,28 +197,51 @@ export function exportCompose(plan: Compose) {
     dump({ ...plan.doc, [extension]: { hosts: plan.nodes } }, { lineWidth: 110 })
   )
 }
-let volatile: Compose | undefined
-export function readCompose() {
-  if (volatile) return volatile
+const storageKey = (farm: string) => (farm ? key + ':' + encodeURIComponent(farm) : key)
+const volatile = new Map<string, Compose>()
+const emptyCompose = (): Compose => ({ doc: { services: {} }, nodes: [], baseline: '' })
+export function readCompose(farm = '') {
+  const stored = volatile.get(farm)
+  if (stored) return stored
   try {
-    const data = sessionStorage.getItem(key)
+    const data = sessionStorage.getItem(storageKey(farm))
     if (data) {
-      const { yaml, baseline } = JSON.parse(data)
-      const plan = parseCompose(yaml)
+      const { yaml, baseline, emptyHosts } = JSON.parse(data)
+      const plan = yaml ? parseCompose(yaml) : emptyCompose()
+      if (!yaml && Array.isArray(emptyHosts)) {
+        const registered: RegisteredHost[] = []
+        for (const n of emptyHosts) {
+          if (
+            registered.length >= 100 ||
+            !map(n) ||
+            typeof n.hostname !== 'string' ||
+            typeof n.address !== 'string'
+          )
+            throw Error('主机分配格式无效。')
+          const host = { hostname: n.hostname, address: n.address }
+          if (candidateError(host, registered)) throw Error('主机分配格式无效。')
+          registered.push(host)
+          plan.nodes.push({ ...host, services: [] })
+        }
+      }
       if (typeof baseline === 'string') plan.baseline = baseline
       return plan
     }
   } catch {
-    /* fall back to examples */
+    /* fall back to the default for this farm */
   }
-  return sampleCompose()
+  return farm ? emptyCompose() : sampleCompose()
 }
-export function saveCompose(plan: Compose) {
-  volatile = plan
+export function saveCompose(plan: Compose, farm = '') {
+  volatile.set(farm, plan)
   try {
     sessionStorage.setItem(
-      key,
-      JSON.stringify({ yaml: exportCompose(plan), baseline: plan.baseline }),
+      storageKey(farm),
+      JSON.stringify(
+        Object.keys(definitions(plan)).length
+          ? { yaml: exportCompose(plan), baseline: plan.baseline }
+          : { emptyHosts: plan.nodes, baseline: plan.baseline },
+      ),
     )
     return true
   } catch {
@@ -294,24 +317,40 @@ export function nextMockHost(nodes: readonly RegisteredHost[]): RegisteredHost {
   return { hostname: 'host-' + String(suffix).padStart(2, '0'), address: '192.0.2.' + octet }
 }
 
-export type HostStatus = 'ready' | 'ssh' | 'offline'
+export type HostStatus = 'ready' | 'ssh' | 'engine' | 'offline'
+export function checkMockHost(node: RegisteredHost) {
+  const ping = node.address !== '192.168.10.28' && !node.address.endsWith('.250')
+  const ssh = ping && node.address !== '192.168.10.23'
+  const engine = !ssh
+    ? 'unchecked'
+    : node.address.endsWith('.249')
+      ? 'missing'
+      : node.address === '192.168.10.24' || node.address.endsWith('.248')
+        ? 'unavailable'
+        : 'ready'
+  return { ping, ssh, engine } as const
+}
 export function hostStatus(node: RegisteredHost): HostStatus {
-  return node.address === '192.168.10.23'
-    ? 'ssh'
-    : node.address === '192.168.10.28' || node.address.endsWith('.250')
-      ? 'offline'
-      : 'ready'
+  const { ping, ssh, engine } = checkMockHost(node)
+  return !ping ? 'offline' : !ssh ? 'ssh' : engine !== 'ready' ? 'engine' : 'ready'
 }
 const seed = sampleNodes()
 export const runtimeId = (role: string) => (role === 'collector-realtime' ? 'collector' : role)
 export const instanceKey = (host: string, address: string, service: string) =>
   JSON.stringify([host, address, service])
-export function projectOverview(base: Overview, plan: Compose, at: string): Overview {
+export function projectOverview(
+  base: Overview,
+  plan: Compose,
+  at: string,
+  seeded = true,
+): Overview {
   const defs = definitions(plan)
   const hosts = plan.nodes.map((n) => {
     const state = hostStatus(n)
     const observed =
-      n.hostname === 'host-01' && n.address === '192.168.10.20' ? base.hosts[0] : undefined
+      seeded && n.hostname === 'host-01' && n.address === '192.168.10.20'
+        ? base.hosts[0]
+        : undefined
     return {
       ...observed,
       id: n.hostname,
@@ -336,9 +375,12 @@ export function projectOverview(base: Overview, plan: Compose, at: string): Over
     n.services.map((service) => {
       const role = roleOf(service, defs[service]!)
       const raw = base.units.find((u) => u.id === runtimeId(role))
-      const original = seed.some(
-        (x) => x.hostname === n.hostname && x.address === n.address && x.services.includes(service),
-      )
+      const original =
+        seeded &&
+        seed.some(
+          (x) =>
+            x.hostname === n.hostname && x.address === n.address && x.services.includes(service),
+        )
       // Host-04 has an independent Mock observation source even when SSH is down.
       const available = hostStatus(n) !== 'offline'
       const id =

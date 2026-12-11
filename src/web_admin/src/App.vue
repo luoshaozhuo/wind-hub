@@ -323,7 +323,22 @@ const energySection = computed(() =>
           >
             <el-tab-pane v-for="[key, label] in taskPages" :key="key" :label="label" :name="key" />
           </el-tabs>
-          <SystemOverviewPage v-if="menu === 'Overview' && WORKBENCH_MOCK" />
+          <template v-if="menu === 'Overview' && WORKBENCH_MOCK">
+            <SystemOverviewPage
+              v-if="activeSite"
+              :key="activeSite"
+              :site-id="activeSite"
+              :seeded="activeSite === configStore.systemInfo.siteId.trim()"
+            />
+            <el-skeleton v-else-if="settingsPending" :rows="3" animated />
+            <el-card v-else shadow="never">
+              <el-empty description="尚未配置风场">
+                <el-button type="primary" class="app-primary-action" @click="openSiteConfig"
+                  >前往系统配置</el-button
+                >
+              </el-empty>
+            </el-card>
+          </template>
           <template v-else-if="siteScoped">
             <template v-if="activeSite">
               <SiteDiagnosticsPage v-if="WORKBENCH_MOCK" :key="activeSite" :site-id="activeSite" />

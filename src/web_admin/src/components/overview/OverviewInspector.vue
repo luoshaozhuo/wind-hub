@@ -28,7 +28,7 @@ const props = defineProps<{
   pending: boolean
   operationBlocked?: string
   outsidePlan?: boolean
-  hostCheck?: { ping: string; ssh: string; docker: string }
+  hostCheck?: { ping: string; ssh: string; engine: string }
 }>()
 const unitHostReachable = computed(() => props.unitHostReachability === 'reachable')
 const observation = computed(() => props.unitObservation ?? props.unitHostReachability)
@@ -84,10 +84,10 @@ const available = (action: Lifecycle) =>
     </template>
     <div class="overview-inspector-body">
       <template v-if="host">
-        <el-descriptions v-if="hostCheck" title="Mock 连通性检查" :column="1" border size="small">
+        <el-descriptions v-if="hostCheck" title="Mock 主机检查" :column="1" border size="small">
           <el-descriptions-item label="Ping">{{ hostCheck.ping }}</el-descriptions-item>
           <el-descriptions-item label="SSH">{{ hostCheck.ssh }}</el-descriptions-item>
-          <el-descriptions-item label="Docker">{{ hostCheck.docker }}</el-descriptions-item>
+          <el-descriptions-item label="容器引擎">{{ hostCheck.engine }}</el-descriptions-item>
         </el-descriptions>
         <p v-else-if="host.managementReachability !== 'reachable'" class="app-caption">
           以下为上次成功采样。
@@ -112,7 +112,7 @@ const available = (action: Lifecycle) =>
         </section>
         <section class="inspection-section">
           <h3 class="app-section-title"><span>03</span> Docker</h3>
-          <p class="app-actions">
+          <p v-if="!hostCheck" class="app-actions">
             <span class="app-body">Docker 引擎</span
             ><OverviewRuntimeTag
               :state="displayRuntime(host.docker, host.managementReachability)"

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { ApiError } from '../api/client'
@@ -17,6 +17,7 @@ import ComposeDeploymentGrid from '../components/overview/ComposeDeploymentGrid.
 import ComposeModuleLinks from '../components/overview/ComposeModuleLinks.vue'
 import {
   definitions,
+  checkMockHost,
   hostStatus,
   projectOverview,
   readCompose,
@@ -36,7 +37,9 @@ import { useAccountPreview } from '../stores/accountPreview'
 import CommunicationMap from '../components/overview/CommunicationMap.vue'
 import OverviewInspector from '../components/overview/OverviewInspector.vue'
 
-const key = ['workbench', 'overview'] as const
+const props = defineProps<{ siteId: string; seeded: boolean }>()
+const farm = props.seeded ? '' : props.siteId
+const key = ['workbench', 'overview', farm] as const
 const cache = useQueryClient()
 const activeOperation = ref<string | null>(null)
 const refreshingForOperation = ref(false)
@@ -60,7 +63,7 @@ const {
   refetch,
 } = useQuery({
   queryKey: key,
-  queryFn: ({ signal }) => overviewApi.snapshot(signal),
+  queryFn: ({ signal }) => overviewApi.snapshot(signal, farm),
   retry: false,
   refetchInterval: computed(() =>
     activeOperation.value || refreshingForOperation.value ? false : OVERVIEW_REFRESH_MS,
@@ -68,7 +71,7 @@ const {
   refetchIntervalInBackground: true,
 })
 const view = ref('deployment')
-const compose = ref(readCompose())
+const compose = ref(readCompose(farm))
 const audit = useAuditPreview()
 const account = useAccountPreview()
 const data = computed(() =>
@@ -77,6 +80,7 @@ const data = computed(() =>
         observations.value,
         compose.value,
         new Date(dataUpdatedAt.value).toISOString(),
+        props.seeded,
       )
     : undefined,
 )
@@ -89,12 +93,14 @@ const plan = computed<DeploymentPlan>(() => {
   const options = compose.value.doc['x-wind-hub-links']
   const links = Array.isArray(options)
     ? options.filter((row): row is string => typeof row === 'string')
-    : defaultDeployment().plan.links
+    : props.seeded
+      ? defaultDeployment().plan.links
+      : []
   return { roles, links: trimPlanLinks({ roles, links }) }
 })
 function storeCompose(value: Compose, action: string, target: string) {
   compose.value = value
-  const stored = saveCompose(value)
+  const stored = saveCompose(value, farm)
   audit.record({
     actor: account.current?.name ?? '演示会话',
     category: '部署',
@@ -111,8 +117,8 @@ const communicationRole = computed(() => {
   return def ? roleOf(current.hostname, def) : ''
 })
 async function addInstance(hostname: string, address: string, role: Role) {
-  const result = await overviewApi.addInstance(hostname, address, role)
-  compose.value = readCompose()
+  const result = await overviewApi.addInstance(hostname, address, role, farm)
+  compose.value = readCompose(farm)
   cache.setQueryData(key, result)
   audit.record({
     actor: account.current?.name ?? '演示会话',
@@ -125,6 +131,7 @@ async function addInstance(hostname: string, address: string, role: Role) {
 }
 const selected = ref<Selection | null>(null)
 let selectionGeneration = 0
+onBeforeUnmount(() => selectionGeneration++)
 const host = computed(() =>
   selected.value?.kind === 'host'
     ? data.value?.hosts.find(({ id }) => id === selected.value?.id)
@@ -132,11 +139,16 @@ const host = computed(() =>
 )
 const hostCheck = computed(() => {
   if (!host.value) return
-  const state = hostStatus({ hostname: host.value.id, address: host.value.address })
+  const { ping, ssh, engine } = checkMockHost({
+    hostname: host.value.id,
+    address: host.value.address,
+  })
   return {
-    ping: state === 'offline' ? '未响应' : '通过',
-    ssh: state === 'ready' ? '通过' : state === 'ssh' ? '不可用' : '未连接',
-    docker: state === 'ready' ? '可访问' : '未核验',
+    ping: ping ? '通过' : '未响应',
+    ssh: ssh ? '通过' : ping ? '不可用' : '未检查',
+    engine: { ready: '可用', missing: '未安装', unavailable: '不可用', unchecked: '未检查' }[
+      engine
+    ],
   }
 })
 const unit = computed(() =>
@@ -147,6 +159,12 @@ const unit = computed(() =>
 const unitHostReachability = computed(() =>
   getHostReachability(data.value?.hosts ?? [], unit.value?.hostId),
 )
+const unitHostBlockReason = computed(() => {
+  const host = data.value?.hosts.find((host) => host.id === unit.value?.hostId)
+  if (!host) return undefined
+  const state = hostStatus({ hostname: host.id, address: host.address })
+  return state === 'engine' ? '引擎不可用，不能控制；已观测状态仍可查看。' : undefined
+})
 const unitHostReachable = computed(() => unitHostReachability.value === 'reachable')
 const unitObservation = computed(() =>
   getHostObservation(data.value?.hosts ?? [], unit.value?.hostId),
@@ -158,10 +176,10 @@ const endpoint = computed(() =>
     : undefined,
 )
 const logsId = computed(() => unit.value?.id ?? '')
-const logsKey = computed(() => ['workbench', 'overview-logs', logsId.value] as const)
+const logsKey = computed(() => ['workbench', 'overview-logs', farm, logsId.value] as const)
 const logs = useQuery({
   queryKey: logsKey,
-  queryFn: ({ queryKey, signal }) => overviewApi.instanceLogs(queryKey[2], signal),
+  queryFn: ({ queryKey, signal }) => overviewApi.instanceLogs(queryKey[3], signal, queryKey[2]),
   enabled: computed(
     () => !!logsId.value && unitObserved.value && unit.value?.runtime !== 'unknown',
   ),
@@ -183,14 +201,14 @@ const operation = useMutation({
     address: string
     action: Exclude<Lifecycle, 'install'>
     label: string
-  }) => overviewApi.operateInstance(id, address, action),
+  }) => overviewApi.operateInstance(id, address, action, farm),
   onMutate: async ({ id }) => {
     activeOperation.value = id
     await cache.cancelQueries({ queryKey: key })
   },
   onSuccess: (result, input) => {
     if (input.action === 'delete') {
-      compose.value = readCompose()
+      compose.value = readCompose(farm)
       close()
     }
     audit.record({
@@ -203,7 +221,7 @@ const operation = useMutation({
     ElMessage.success('Mock ' + verb[input.action] + '完成')
     cache.setQueryData(key, result)
     void cache.invalidateQueries({ queryKey: ['workbench', 'admin'] })
-    void cache.invalidateQueries({ queryKey: ['workbench', 'overview-logs', input.id] })
+    void cache.invalidateQueries({ queryKey: ['workbench', 'overview-logs', farm, input.id] })
   },
   onError: (err, input) => {
     if (!(err instanceof ApiError) || err.status === 0 || err.status >= 500) {
@@ -240,7 +258,7 @@ const selectedBlocked = computed(() =>
     ? '状态暂不可刷新，恢复后才能操作。'
     : unit.value && uncertain.value[unit.value.id]
       ? '操作结果待确认，核实后才能继续。'
-      : undefined,
+      : unitHostBlockReason.value,
 )
 
 function close() {
@@ -308,6 +326,7 @@ async function run(action: Lifecycle) {
       latest.data,
       compose.value,
       new Date(latest.dataUpdatedAt).toISOString(),
+      props.seeded,
     )
     const fresh = refreshed.units.find(({ id }) => id === current.id)
     if (
@@ -371,7 +390,17 @@ async function run(action: Lifecycle) {
         </el-tab-pane>
         <el-tab-pane label="通信" name="communication" lazy>
           <div class="workbench-stack">
+            <el-card
+              v-if="
+                !data.units.some((unit) => unit.runtime !== 'not-installed') &&
+                !data.endpoints.length
+              "
+              shadow="never"
+            >
+              <el-empty description="当前风场暂无通信拓扑" />
+            </el-card>
             <CommunicationMap
+              v-else
               :data="data"
               :selection="selected"
               :compose="compose"

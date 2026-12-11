@@ -6,6 +6,7 @@ import { candidateError } from '../../domain/deploymentPlan'
 import {
   baselineStatus,
   canAdd,
+  definitions,
   pendingService,
   exportCompose,
   hostStatus,
@@ -53,9 +54,10 @@ const options = computed(() =>
   })),
 )
 const hosts = {
-  ready: { text: 'READY', tone: 'success' },
-  ssh: { text: 'SSH 不可用', tone: 'warning' },
-  offline: { text: '断开', tone: 'danger' },
+  ready: { text: 'READY', tone: 'success', hint: undefined },
+  ssh: { text: 'SSH 不可用', tone: 'warning', hint: '仅远程控制受限' },
+  engine: { text: '引擎不可用', tone: 'warning', hint: '容器引擎未安装或不可访问；仅远程控制受限' },
+  offline: { text: '断开', tone: 'danger', hint: undefined },
 } as const
 const tone = (node: Node) => hosts[hostStatus(node)]
 const units = computed(() => new Map(props.data.units.map((u) => [u.hostId + '/' + u.hostname, u])))
@@ -192,7 +194,12 @@ function selectUnit(host: Node, service: string) {
         <el-button :icon="Upload" :loading="uploading" @click="upload?.click()"
           >上传 Compose</el-button
         >
-        <el-button :icon="Download" @click="download">导出 Compose</el-button>
+        <el-button
+          :icon="Download"
+          :disabled="!Object.keys(definitions(plan)).length"
+          @click="download"
+          >导出 Compose</el-button
+        >
       </div>
     </div>
 
@@ -219,11 +226,7 @@ function selectUnit(host: Node, service: string) {
               @click="emit('select', { kind: 'host', id: node.hostname })"
               >{{ node.hostname }}</el-button
             >
-            <span
-              class="app-caption"
-              :title="
-                hostStatus(node) === 'ssh' ? '主机可通信；SSH 不可用，仅远程控制受限' : undefined
-              "
+            <span class="app-caption" :title="tone(node).hint"
               ><i class="compose-dot" :class="'is-' + tone(node).tone"></i
               >{{ tone(node).text }}</span
             >
@@ -283,7 +286,7 @@ function selectUnit(host: Node, service: string) {
         <el-form-item label="管理 IPv4"
           ><el-input v-model="ip" maxlength="15" placeholder="192.0.2.11"
         /></el-form-item>
-        <p class="app-caption">仅演示从 Web Admin 检查主机和 SSH，不发送网络请求。</p>
+        <p class="app-caption">仅演示从 Web Admin 检查主机、SSH 和容器引擎，不发送网络请求。</p>
         <el-alert v-if="hostError" :title="hostError" type="warning" :closable="false" show-icon />
         <div class="compose-footer">
           <el-button @click="hostOpen = false">取消</el-button

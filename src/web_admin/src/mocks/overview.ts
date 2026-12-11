@@ -395,23 +395,40 @@ function latestLogs(id: string): Log[] {
   return rows.slice(0, LOG_TAIL)
 }
 
-function findInstance(id: string) {
-  const observed = projectOverview(snapshot, readCompose(), new Date().toISOString())
+// Scope is carried by every request, not read from the active selector after an await.
+const farmStates = new Map<string, Record<string, Runtime>>()
+const farmOf = (value: unknown) => (typeof value === 'string' ? value : '')
+function readFarmSnapshot(farm: string, retry = false): Overview {
+  if (!farm) return readSnapshot(retry)
+  let states = farmStates.get(farm)
+  if (!states) {
+    states = {}
+    farmStates.set(farm, states)
+  }
+  return { hosts: [], units: [], endpoints: [], edges: [], mockInstanceStates: states }
+}
+function findInstance(id: string, farm: string) {
+  const observed = projectOverview(
+    readFarmSnapshot(farm),
+    readCompose(farm),
+    new Date().toISOString(),
+    !farm,
+  )
   const unit = observed.units.find((row) => row.id === id)
   const host = observed.hosts.find((row) => row.id === unit?.hostId)
   return unit && host
-    ? { unit, host, key: instanceKey(host.id, host.address, unit.hostname) }
+    ? { unit, host, key: JSON.stringify([farm, instanceKey(host.id, host.address, unit.hostname)]) }
     : undefined
 }
 
-function instanceOperation(id: string, address: string, action: Lifecycle) {
-  const target = findInstance(id)
+function instanceOperation(id: string, address: string, action: Lifecycle, farm: string) {
+  const target = findInstance(id, farm)
   if (!target || target.host.address !== address) return '模块分配已变化，请重新选择。'
   if (target.host.managementReachability !== 'reachable') return '主机未就绪，暂不可操作。'
   if (!canOperateUnit(target.unit, action)) return '当前模块状态不允许此操作。'
   const next: Runtime =
     action === 'delete' ? 'not-installed' : action === 'start' ? 'running' : 'stopped'
-  const base = findMockUnit(id)
+  const base = !farm && findMockUnit(id)
   if (base) updateSeed(base, action, next)
   else
     instanceLogs.set(
@@ -432,19 +449,25 @@ function instanceOperation(id: string, address: string, action: Lifecycle) {
       ].slice(0, LOG_TAIL),
     )
   // Canonical fixtures are synchronised through updateSeed so other Mock views keep the same state.
-  if (!base) instanceStates[target.key] = next
+  if (!base)
+    readFarmSnapshot(farm).mockInstanceStates![
+      instanceKey(target.host.id, address, target.unit.hostname)
+    ] = next
   if (action === 'delete')
-    saveCompose(removeModule(readCompose(), target.host.id, target.unit.hostname))
+    saveCompose(removeModule(readCompose(farm), target.host.id, target.unit.hostname), farm)
 }
 
 export const overviewHandlers = [
-  http.get(base, () => HttpResponse.json(readSnapshot(true))),
+  http.get(base, ({ request }) =>
+    HttpResponse.json(readFarmSnapshot(new URL(request.url).searchParams.get('farm') ?? '', true)),
+  ),
   http.get(`${base}/logs/:id`, ({ params }) => HttpResponse.json(latestLogs(String(params.id)))),
-  http.get(`${base}/instance-logs/:id`, ({ params }) => {
+  http.get(`${base}/instance-logs/:id`, ({ params, request }) => {
+    const farm = new URL(request.url).searchParams.get('farm') ?? ''
     const id = String(params.id),
-      target = findInstance(id)
+      target = findInstance(id, farm)
     if (!target) return HttpResponse.json([])
-    if (findMockUnit(id)) return HttpResponse.json(latestLogs(id))
+    if (!farm && findMockUnit(id)) return HttpResponse.json(latestLogs(id))
     const rows = instanceLogs.get(target.key) ?? []
     const second = Math.floor(Date.now() / 1000) * 1000
     if (
@@ -475,15 +498,22 @@ export const overviewHandlers = [
       hostname?: unknown
       address?: unknown
       role?: unknown
+      farm?: unknown
     } | null
     const { hostname, address, role } = input ?? {}
-    const original = readCompose()
+    const farm = farmOf(input?.farm)
+    const original = readCompose(farm)
     const host = original.nodes.find((row) => row.hostname === hostname && row.address === address)
     if (!host || hostStatus(host) !== 'ready' || !isModuleRole(role)) {
       return HttpResponse.json({ error: { message: '主机未就绪或模块不可用。' } }, { status: 409 })
     }
     try {
-      const observed = projectOverview(snapshot, original, new Date().toISOString())
+      const observed = projectOverview(
+        readFarmSnapshot(farm),
+        original,
+        new Date().toISOString(),
+        !farm,
+      )
       const pending = pendingService(original, observed.units, host.hostname, role)
       const next = pending ? original : addModule(original, host.hostname, role)
       const service =
@@ -491,18 +521,21 @@ export const overviewHandlers = [
         next.nodes
           .find((node) => node.hostname === host.hostname)!
           .services.find((name) => !host.services.includes(name))
-      const instance = projectOverview(snapshot, next, new Date().toISOString()).units.find(
-        (row) => row.hostId === host.hostname && row.hostname === service,
-      )
+      const instance = projectOverview(
+        readFarmSnapshot(farm),
+        next,
+        new Date().toISOString(),
+        !farm,
+      ).units.find((row) => row.hostId === host.hostname && row.hostname === service)
       if (!instance || instance.runtime !== 'not-installed')
         throw Error('已发现相同模块实例，不能重复安装。')
-      saveCompose(next)
-      const failure = instanceOperation(instance.id, host.address, 'install')
+      saveCompose(next, farm)
+      const failure = instanceOperation(instance.id, host.address, 'install', farm)
       if (failure) {
-        saveCompose(original)
+        saveCompose(original, farm)
         throw Error(failure)
       }
-      return HttpResponse.json(readSnapshot())
+      return HttpResponse.json(readFarmSnapshot(farm))
     } catch (error) {
       return HttpResponse.json(
         { error: { message: error instanceof Error ? error.message : '模块安装失败。' } },
@@ -515,6 +548,7 @@ export const overviewHandlers = [
       id?: unknown
       address?: unknown
       action?: unknown
+      farm?: unknown
     } | null
     const { id, address, action } = input ?? {}
     if (
@@ -523,10 +557,11 @@ export const overviewHandlers = [
       (action !== 'start' && action !== 'stop' && action !== 'delete')
     )
       return HttpResponse.json({ error: { message: '无效的模块操作。' } }, { status: 409 })
-    const failure = instanceOperation(id, address, action)
+    const farm = farmOf(input?.farm)
+    const failure = instanceOperation(id, address, action, farm)
     return failure
       ? HttpResponse.json({ error: { message: failure } }, { status: 409 })
-      : HttpResponse.json(readSnapshot())
+      : HttpResponse.json(readFarmSnapshot(farm))
   }),
   http.post(`${base}/operation`, async ({ request }) => {
     const input = (await request.json().catch(() => null)) as {

@@ -20,17 +20,17 @@ const server = setupServer(...overviewHandlers)
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
 afterAll(() => server.close())
 const url = 'http://wind-hub-mock.test/api/v1/ui-preview/overview'
-const operate = (id: string, address: string, action: Lifecycle) =>
+const operate = (id: string, address: string, action: Lifecycle, farm = '') =>
   fetch(url + '/instance-operation', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ id, address, action }),
+    body: JSON.stringify({ id, address, action, farm }),
   })
-const add = (hostname: string, address: string, role: string) =>
+const add = (hostname: string, address: string, role: string, farm = '') =>
   fetch(url + '/instance-add', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ hostname, address, role }),
+    body: JSON.stringify({ hostname, address, role, farm }),
   })
 async function runtime(id: string) {
   const base: Overview = await (await fetch(url)).json()
@@ -139,4 +139,45 @@ it('installs preassigned Data Generator through Add rather than showing a not-in
   expect((await add('host-07', '192.168.10.26', 'data-generator')).ok).toBe(true)
   expect(await runtime('data-generator')).toBe('stopped')
   expect(readCompose().nodes[6]?.services.filter((s) => s === 'data-generator')).toHaveLength(1)
+})
+
+it('blocks remote control when only the container engine fails without discarding observed modules', async () => {
+  saveCompose(sampleCompose())
+  const base: Overview = await (await fetch(url)).json()
+  const projected = projectOverview(base, readCompose(), new Date().toISOString())
+  expect(getHostObservation(projected.hosts, 'host-05')).toBe('reachable')
+  expect(getHostReachability(projected.hosts, 'host-05')).not.toBe('reachable')
+  expect(projected.units.find(({ id }) => id === 'storage')?.runtime).toBe('running')
+  expect((await operate('storage', '192.168.10.24', 'stop')).status).toBe(409)
+  expect((await add('host-05', '192.168.10.24', 'nats')).status).toBe(409)
+})
+
+it('starts a new wind farm empty and isolates identical assignments, runtime and logs across farms', async () => {
+  saveCompose(sampleCompose())
+  const farms = ['farm-a', 'farm-b']
+  const addr = '192.168.10.20'
+  const read = async (farm: string) => {
+    const result = await fetch(url + '?farm=' + farm)
+    expect(result.ok).toBe(true)
+    return projectOverview(await result.json(), readCompose(farm), new Date().toISOString(), false)
+  }
+  for (const farm of farms) {
+    expect(await read(farm)).toMatchObject({ hosts: [], units: [], endpoints: [], edges: [] })
+    const draft = readCompose(farm)
+    saveCompose({ ...draft, nodes: [{ hostname: 'host-01', address: addr, services: [] }] }, farm)
+    expect((await add('host-01', addr, 'configuration', farm)).ok).toBe(true)
+    expect((await read(farm)).units[0]?.runtime).toBe('stopped')
+  }
+  const id = 'configuration@host-01'
+  expect((await operate(id, addr, 'start', farms[0])).ok).toBe(true)
+  expect((await read(farms[0]!)).units[0]?.runtime).toBe('running')
+  expect((await read(farms[1]!)).units[0]?.runtime).toBe('stopped')
+  const logs = async (farm: string) =>
+    await (await fetch(url + '/instance-logs/' + encodeURIComponent(id) + '?farm=' + farm)).json()
+  expect(await logs(farms[0]!)).toEqual(
+    expect.arrayContaining([expect.objectContaining({ message: '已启动' })]),
+  )
+  expect(await logs(farms[1]!)).toEqual([expect.objectContaining({ message: '已安装，待启动' })])
+  expect(readCompose().nodes).toHaveLength(10)
+  expect(await runtime('configuration')).toBe('running')
 })

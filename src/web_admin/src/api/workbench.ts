@@ -68,23 +68,37 @@ export const workbenchApi = {
   energyOperation: (operation: EnergyOperation) => preview<EnergyState>('/energy', operation),
 }
 
+const farmQuery = (farm: string) => (farm ? '?farm=' + encodeURIComponent(farm) : '')
+
 export const overviewApi = {
-  snapshot: (signal?: AbortSignal) =>
-    preview<Overview>('/overview', undefined, { signal, timeoutMs: 6000 }),
+  snapshot: (signal?: AbortSignal, farm = '') =>
+    preview<Overview>('/overview' + farmQuery(farm), undefined, { signal, timeoutMs: 6000 }),
   logs: (id: string, signal?: AbortSignal) =>
     preview<Log[]>(`/overview/logs/${encodeURIComponent(id)}`, undefined, {
       signal,
       timeoutMs: 5000,
     }),
-  instanceLogs: (id: string, signal?: AbortSignal) =>
-    preview<Log[]>(`/overview/instance-logs/${encodeURIComponent(id)}`, undefined, {
-      signal,
-      timeoutMs: 5000,
-    }),
-  addInstance: (hostname: string, address: string, role: string) =>
-    preview<Overview>('/overview/instance-add', { hostname, address, role }, { timeoutMs: 8000 }),
-  operateInstance: (id: string, address: string, action: Lifecycle) =>
-    preview<Overview>('/overview/instance-operation', { id, address, action }, { timeoutMs: 8000 }),
+  instanceLogs: (id: string, signal?: AbortSignal, farm = '') =>
+    preview<Log[]>(
+      `/overview/instance-logs/${encodeURIComponent(id)}` + farmQuery(farm),
+      undefined,
+      {
+        signal,
+        timeoutMs: 5000,
+      },
+    ),
+  addInstance: (hostname: string, address: string, role: string, farm = '') =>
+    preview<Overview>(
+      '/overview/instance-add',
+      { hostname, address, role, farm },
+      { timeoutMs: 8000 },
+    ),
+  operateInstance: (id: string, address: string, action: Lifecycle, farm = '') =>
+    preview<Overview>(
+      '/overview/instance-operation',
+      { id, address, action, farm },
+      { timeoutMs: 8000 },
+    ),
   operate: (id: string, action: Lifecycle) =>
     preview<Overview>('/overview/operation', { id, action }, { timeoutMs: 8000 }),
 }

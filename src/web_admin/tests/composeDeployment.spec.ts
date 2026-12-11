@@ -3,6 +3,7 @@ import {
   addModule,
   baselineStatus,
   canAdd,
+  checkMockHost,
   exportCompose,
   hostStatus,
   nextMockHost,
@@ -73,4 +74,13 @@ it('suggests real, collision-free field values for a new Mock host', () => {
     hostname: 'host-12',
     address: '192.0.2.12',
   })
+})
+
+it('checks engine presence and usability only when SSH is available', () => {
+  const check = (address: string) => checkMockHost({ hostname: 'host', address })
+  expect(check('192.168.10.20')).toEqual({ ping: true, ssh: true, engine: 'ready' })
+  expect(check('192.168.10.23')).toEqual({ ping: true, ssh: false, engine: 'unchecked' })
+  expect(check('192.168.10.24')).toEqual({ ping: true, ssh: true, engine: 'unavailable' })
+  expect(check('192.0.2.249')).toEqual({ ping: true, ssh: true, engine: 'missing' })
+  expect(check('192.0.2.250')).toEqual({ ping: false, ssh: false, engine: 'unchecked' })
 })
