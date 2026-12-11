@@ -283,7 +283,5 @@ class PhysicalEngine:
                         + float(derived["phase"])
                     )
                 )
-            final[(device, point)] = validate_scalar(
-                _encode_iec104_physical(value, metadata), kind
-            )
+            final[(device, point)] = validate_scalar(_encode_iec104_physical(value, metadata), kind)
         return final

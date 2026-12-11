@@ -70,9 +70,7 @@ def test_other_protocol_physical_outputs_keep_original_precision() -> None:
 
 
 def test_signed_negative_point_scale_is_not_implicitly_clipped() -> None:
-    encoded = _encode_iec104_physical(
-        500.0, {"iec104_scaled": {"scale": -100.0, "offset": 0.0}}
-    )
+    encoded = _encode_iec104_physical(500.0, {"iec104_scaled": {"scale": -100.0, "offset": 0.0}})
     assert encoded == -5
 
 
@@ -124,7 +122,9 @@ def test_runtime_scenario_binds_stock_iec104_asdu_projection_from_point_table(
     make_params, make_weather_config
 ) -> None:
     power_unit = Unit(
-        unit_id="kW", symbol="kW", quantity=Quantity("active_power"),
+        unit_id="kW",
+        symbol="kW",
+        quantity=Quantity("active_power"),
         scale_to_base=1000.0,
     )
     state_unit = Unit(unit_id="none", symbol="", quantity=Quantity("dimensionless"))
@@ -225,14 +225,11 @@ def test_runtime_scenario_binds_stock_iec104_asdu_projection_from_point_table(
     )
 
 
-
 @pytest.mark.parametrize(
     ("engineering", "expected"),
     [(1_500_250.0, 1500.25), (0.0, 0.0), (-2000.0, -2.0)],
 )
-def test_iec104_float_asdu_uses_declared_source_unit(
-    engineering: float, expected: float
-) -> None:
+def test_iec104_float_asdu_uses_declared_source_unit(engineering: float, expected: float) -> None:
     assert _encode_iec104_physical(
         engineering,
         {"iec104_float": {"scale": 1000.0, "offset": 0.0}},
@@ -242,6 +239,4 @@ def test_iec104_float_asdu_uses_declared_source_unit(
 @pytest.mark.parametrize("value", [float("nan"), float("inf"), True, "5"])
 def test_iec104_float_asdu_rejects_invalid_physical_value(value: Scalar) -> None:
     with pytest.raises(GeneratorError, match="IEC104 floating measurement"):
-        _encode_iec104_physical(
-            value, {"iec104_float": {"scale": 1000.0, "offset": 0.0}}
-        )
+        _encode_iec104_physical(value, {"iec104_float": {"scale": 1000.0, "offset": 0.0}})
