@@ -7,6 +7,7 @@ export type Host = {
   id: string
   address: string
   managementReachability: Reachability
+  lastRetryAt?: string
   sampledAt: string
   usage: { cpu: number; memory: number; disk: number }
   firewall: { backend: string; rules: string }

@@ -91,7 +91,12 @@ describe('overview Mock API', () => {
       clock.mockReturnValue(at + 1000)
       const second: Overview = await (await get()).json()
       expect(second.hosts[0]?.usage).not.toEqual(first.hosts[0]?.usage)
-      expect(second.hosts[1]).toEqual(first.hosts[1])
+      const { lastRetryAt: oldRetry, ...oldHost } = first.hosts[1]!
+      const { lastRetryAt: newRetry, ...newHost } = second.hosts[1]!
+      expect(newHost).toEqual(oldHost)
+      expect(newRetry).not.toEqual(oldRetry)
+      expect(Date.parse(newRetry ?? '') - Date.parse(oldRetry ?? '')).toBe(1000)
+      expect(second.hosts[0]?.lastRetryAt).toBeUndefined()
       for (const id of ['collector', 'sink', 'redis', 'nats', 'gateway-g2']) {
         const old = first.units.find((unit) => unit.id === id)
         const current = second.units.find((unit) => unit.id === id)

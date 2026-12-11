@@ -33,10 +33,20 @@ const metrics = [
           <div class="overview-host-meta app-actions">
             <span class="app-caption">{{ host.address }}</span>
             <OverviewCommunicationTag :state="host.managementReachability" qualified />
-            <span class="app-caption"
-              >{{ host.managementReachability === 'reachable' ? '采样' : '上次采样' }}
-              {{ new Date(host.sampledAt).toLocaleTimeString() }}</span
-            >
+            <span v-if="host.managementReachability === 'unreachable'" class="app-caption">
+              重试时间
+              <time v-if="host.lastRetryAt" :datetime="host.lastRetryAt">{{
+                new Date(host.lastRetryAt).toLocaleTimeString()
+              }}</time>
+              <template v-else>—</template>
+            </span>
+            <span class="app-caption">
+              {{ host.managementReachability === 'reachable' ? '更新时间' : '最后一次更新时间' }}
+              <time v-if="host.sampledAt" :datetime="host.sampledAt">{{
+                new Date(host.sampledAt).toLocaleTimeString()
+              }}</time>
+              <template v-else>—</template>
+            </span>
           </div>
         </div>
       </template>

@@ -215,11 +215,6 @@ async function run(action: Lifecycle) {
         <h1 class="app-section-title">系统总览</h1>
         <p class="app-body">从部署或通信视图选择对象，查看详情。</p>
       </div>
-      <div class="overview-toolbar app-actions">
-        <span v-if="dataUpdatedAt" class="app-caption"
-          >每秒自动更新 · {{ new Date(dataUpdatedAt).toLocaleTimeString() }}</span
-        >
-      </div>
     </header>
     <el-alert
       v-if="error"

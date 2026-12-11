@@ -247,11 +247,14 @@ export function mockUnitState(unit: Unit) {
   return displayRuntime(unit.runtime, getHostReachability(snapshot.hosts, unit.hostId))
 }
 
-function readSnapshot(): Overview {
+function readSnapshot(recordRetry = false): Overview {
   const now = Date.now()
   const time = new Date(now).toISOString()
   for (const host of snapshot.hosts) {
-    if (host.managementReachability !== 'reachable') continue
+    if (host.managementReachability !== 'reachable') {
+      if (recordRetry && host.managementReachability === 'unreachable') host.lastRetryAt = time
+      continue
+    }
     const tick = sampleTick(time)
     host.sampledAt = time
     host.usage = {
@@ -352,7 +355,7 @@ function latestLogs(id: string): Log[] {
 }
 
 export const overviewHandlers = [
-  http.get(base, () => HttpResponse.json(readSnapshot())),
+  http.get(base, () => HttpResponse.json(readSnapshot(true))),
   http.get(`${base}/logs/:id`, ({ params }) => HttpResponse.json(latestLogs(String(params.id)))),
   http.post(`${base}/operation`, async ({ request }) => {
     const input = (await request.json().catch(() => null)) as {
