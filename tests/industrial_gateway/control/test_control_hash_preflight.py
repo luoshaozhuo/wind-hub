@@ -91,7 +91,7 @@ def test_request_result_uses_original_gateway_caller(
 
         def GetRequestResult(self, _request: Any, **kwargs: Any) -> SimpleNamespace:  # noqa: N802
             seen.append(kwargs["metadata"])
-            return SimpleNamespace(state="SUCCEEDED")
+            return SimpleNamespace(state="SUCCEEDED", request_id="g1-original-request")
 
     monkeypatch.setattr(
         test_dcems_control.commander_rpc, "CommanderServiceStub", CommanderStub
