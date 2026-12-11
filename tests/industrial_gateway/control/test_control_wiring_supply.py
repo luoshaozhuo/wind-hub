@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from scripts.deployment.align_dcems_seed import _contract, apply
-from tests.cross_module.prepare_control_wiring import provision
+from tests.cross_module.prepare_control_wiring import provision, rewrite_int_draft
 
 pytestmark = [pytest.mark.module, pytest.mark.functional, pytest.mark.mock_service]
 
@@ -272,3 +272,38 @@ def test_real_release_schema_on_disposable_copy(tmp_path: Path) -> None:
         ).fetchall()
         assert len({row[0] for row in rows}) == len(rows)
         db.rollback()
+
+
+def test_int_draft_rewrites_independent_gateway_tasks_without_changing_plc_identity() -> None:
+    variants = {}
+    for protocol, device in (
+        ("modbus", "WTG_SIM01"),
+        ("iec104", "WTG_I104_SIM"),
+        ("ads", "WTG_ADS_SIM"),
+    ):
+        variants[protocol] = {
+            "protocol": protocol,
+            "source_device_id": device,
+            "source_point_id": "actual_active_power",
+            "generator": {"device_id": device},
+            "gateway_g1": {"gateway_id": "old-placeholder", "endpoint": "127.0.0.1:50073"},
+        }
+    draft = {
+        "isolated": True,
+        "segments": {"XMOD-TC-004-01": {"protocols": variants}},
+    }
+    supplied, feedback = rewrite_int_draft(draft)
+    actual = supplied["segments"]["XMOD-TC-004-01"]["protocols"]
+    assert actual["modbus"]["gateway_g1"]["gateway_id"] == "gateway:gw-g1-wtg"
+    assert actual["ads"]["gateway_g1"]["gateway_id"] == "gateway:gw-g1-wtg-ads"
+    assert actual["iec104"]["gateway_g1"]["gateway_id"] == "gateway:gw-g1-wtg-iec104"
+    assert all(actual[name]["generator"]["device_id"] == variants[name]["generator"]["device_id"]
+               for name in variants)
+    assert all(variants[name]["gateway_g1"]["gateway_id"] == "old-placeholder"
+               for name in variants)
+    assert feedback == {"iec104": "actual_active_power", "ads": "actual_active_power"}
+
+
+def test_int_draft_rejects_wrong_physical_identity() -> None:
+    with pytest.raises(ValueError, match="three real PLC"):
+        rewrite_int_draft({"isolated": True, "segments": {}})
