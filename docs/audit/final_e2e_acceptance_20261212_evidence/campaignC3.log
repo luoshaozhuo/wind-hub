@@ -1,0 +1,64 @@
+===== TC004_MODBUS =====
+cachedir: .pytest_cache
+rootdir: /home/luosh/wind-hub
+configfile: pyproject.toml
+plugins: anyio-4.16.0, timeout-2.4.0, platformdirs-4.14.5, asyncio-0.24.0
+asyncio: mode=Mode.AUTO, default_loop_scope=None
+collecting ... collected 1 item
+
+tests/cross_module/test_xmod_tc_004_real.py::test_xmod_tc_004_vendor_gateway_commander_real_plc[modbus] FAILED [100%]
+
+=================================== FAILURES ===================================
+__________ test_xmod_tc_004_vendor_gateway_commander_real_plc[modbus] __________
+tests/cross_module/test_xmod_tc_004_real.py:94: in test_xmod_tc_004_vendor_gateway_commander_real_plc
+    request_id = _request_id(before, ingress, issued_at=issued_at)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/e2e/test_dcems_control.py:121: in _request_id
+    raise AssertionError("real DCEMS Modbus command produced no Gateway1 ingress write event")
+E   AssertionError: real DCEMS Modbus command produced no Gateway1 ingress write event
+=========================== short test summary info ============================
+FAILED tests/cross_module/test_xmod_tc_004_real.py::test_xmod_tc_004_vendor_gateway_commander_real_plc[modbus]
+============================== 1 failed in 35.61s ==============================
+===== TC004_IEC104 =====
+cachedir: .pytest_cache
+rootdir: /home/luosh/wind-hub
+configfile: pyproject.toml
+plugins: anyio-4.16.0, timeout-2.4.0, platformdirs-4.14.5, asyncio-0.24.0
+asyncio: mode=Mode.AUTO, default_loop_scope=None
+collecting ... collected 1 item
+
+tests/cross_module/test_xmod_tc_004_real.py::test_xmod_tc_004_vendor_gateway_commander_real_plc[iec104] FAILED [100%]
+
+=================================== FAILURES ===================================
+__________ test_xmod_tc_004_vendor_gateway_commander_real_plc[iec104] __________
+tests/cross_module/test_xmod_tc_004_real.py:94: in test_xmod_tc_004_vendor_gateway_commander_real_plc
+    request_id = _request_id(before, ingress, issued_at=issued_at)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/e2e/test_dcems_control.py:121: in _request_id
+    raise AssertionError("real DCEMS Modbus command produced no Gateway1 ingress write event")
+E   AssertionError: real DCEMS Modbus command produced no Gateway1 ingress write event
+=========================== short test summary info ============================
+FAILED tests/cross_module/test_xmod_tc_004_real.py::test_xmod_tc_004_vendor_gateway_commander_real_plc[iec104]
+============================== 1 failed in 35.55s ==============================
+===== TC004_ADS =====
+cachedir: .pytest_cache
+rootdir: /home/luosh/wind-hub
+configfile: pyproject.toml
+plugins: anyio-4.16.0, timeout-2.4.0, platformdirs-4.14.5, asyncio-0.24.0
+asyncio: mode=Mode.AUTO, default_loop_scope=None
+collecting ... collected 1 item
+
+tests/cross_module/test_xmod_tc_004_real.py::test_xmod_tc_004_vendor_gateway_commander_real_plc[ads] FAILED [100%]
+
+=================================== FAILURES ===================================
+___________ test_xmod_tc_004_vendor_gateway_commander_real_plc[ads] ____________
+tests/cross_module/test_xmod_tc_004_real.py:94: in test_xmod_tc_004_vendor_gateway_commander_real_plc
+    request_id = _request_id(before, ingress, issued_at=issued_at)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/e2e/test_dcems_control.py:121: in _request_id
+    raise AssertionError("real DCEMS Modbus command produced no Gateway1 ingress write event")
+E   AssertionError: real DCEMS Modbus command produced no Gateway1 ingress write event
+=========================== short test summary info ============================
+FAILED tests/cross_module/test_xmod_tc_004_real.py::test_xmod_tc_004_vendor_gateway_commander_real_plc[ads]
+============================== 1 failed in 35.53s ==============================
+===== DONE =====

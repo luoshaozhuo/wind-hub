@@ -1,0 +1,64 @@
+===== TC004_MODBUS =====
+configfile: pyproject.toml
+plugins: anyio-4.16.0, timeout-2.4.0, platformdirs-4.14.5, asyncio-0.24.0
+asyncio: mode=Mode.AUTO, default_loop_scope=None
+collecting ... collected 1 item
+
+tests/cross_module/test_xmod_tc_004_real.py::test_xmod_tc_004_vendor_gateway_commander_real_plc[modbus] FAILED [100%]
+
+=================================== FAILURES ===================================
+__________ test_xmod_tc_004_vendor_gateway_commander_real_plc[modbus] __________
+tests/cross_module/test_xmod_tc_004_real.py:63: in test_xmod_tc_004_vendor_gateway_commander_real_plc
+    assert started.accepted and started.generation_id, started
+E   AssertionError: actual_state: "REJECTED"
+E     error_code: "GATEWAY_UNAVAILABLE"
+E     message: "Gateway gateway-sim:gw-wtg-sim01 variable preflight failed: "
+E     
+E   assert (False)
+E    +  where False = actual_state: "REJECTED"\nerror_code: "GATEWAY_UNAVAILABLE"\nmessage: "Gateway gateway-sim:gw-wtg-sim01 variable preflight failed: "\n.accepted
+=========================== short test summary info ============================
+FAILED tests/cross_module/test_xmod_tc_004_real.py::test_xmod_tc_004_vendor_gateway_commander_real_plc[modbus]
+============================== 1 failed in 3.29s ===============================
+===== TC004_IEC104 =====
+configfile: pyproject.toml
+plugins: anyio-4.16.0, timeout-2.4.0, platformdirs-4.14.5, asyncio-0.24.0
+asyncio: mode=Mode.AUTO, default_loop_scope=None
+collecting ... collected 1 item
+
+tests/cross_module/test_xmod_tc_004_real.py::test_xmod_tc_004_vendor_gateway_commander_real_plc[iec104] FAILED [100%]
+
+=================================== FAILURES ===================================
+__________ test_xmod_tc_004_vendor_gateway_commander_real_plc[iec104] __________
+tests/cross_module/test_xmod_tc_004_real.py:63: in test_xmod_tc_004_vendor_gateway_commander_real_plc
+    assert started.accepted and started.generation_id, started
+E   AssertionError: actual_state: "REJECTED"
+E     error_code: "GATEWAY_UNAVAILABLE"
+E     message: "Gateway gateway-sim:gw-wtg-i104 variable preflight failed: UNAVAILABLE"
+E     
+E   assert (False)
+E    +  where False = actual_state: "REJECTED"\nerror_code: "GATEWAY_UNAVAILABLE"\nmessage: "Gateway gateway-sim:gw-wtg-i104 variable preflight failed: UNAVAILABLE"\n.accepted
+=========================== short test summary info ============================
+FAILED tests/cross_module/test_xmod_tc_004_real.py::test_xmod_tc_004_vendor_gateway_commander_real_plc[iec104]
+============================== 1 failed in 2.74s ===============================
+===== TC004_ADS =====
+configfile: pyproject.toml
+plugins: anyio-4.16.0, timeout-2.4.0, platformdirs-4.14.5, asyncio-0.24.0
+asyncio: mode=Mode.AUTO, default_loop_scope=None
+collecting ... collected 1 item
+
+tests/cross_module/test_xmod_tc_004_real.py::test_xmod_tc_004_vendor_gateway_commander_real_plc[ads] FAILED [100%]
+
+=================================== FAILURES ===================================
+___________ test_xmod_tc_004_vendor_gateway_commander_real_plc[ads] ____________
+tests/cross_module/test_xmod_tc_004_real.py:63: in test_xmod_tc_004_vendor_gateway_commander_real_plc
+    assert started.accepted and started.generation_id, started
+E   AssertionError: actual_state: "REJECTED"
+E     error_code: "GATEWAY_UNAVAILABLE"
+E     message: "Gateway gateway-sim:gw-wtg-ads variable preflight failed: UNAVAILABLE"
+E     
+E   assert (False)
+E    +  where False = actual_state: "REJECTED"\nerror_code: "GATEWAY_UNAVAILABLE"\nmessage: "Gateway gateway-sim:gw-wtg-ads variable preflight failed: UNAVAILABLE"\n.accepted
+=========================== short test summary info ============================
+FAILED tests/cross_module/test_xmod_tc_004_real.py::test_xmod_tc_004_vendor_gateway_commander_real_plc[ads]
+============================== 1 failed in 0.35s ===============================
+===== DONE =====

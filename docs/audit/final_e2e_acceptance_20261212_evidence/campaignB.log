@@ -1,0 +1,20 @@
+===== INT001_ALL =====
+
+=================================== FAILURES ===================================
+/home/luosh/wind-hub/tests/cross_module/test_xmod_tc_001_003_real.py:181: Failed: FAIL: source generation was not observed through every required real endpoint
+=========================== short test summary info ============================
+FAILED tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_001_real_plc_collector_nats_sink[ads]
+=================== 1 failed, 2 passed in 128.86s (0:02:08) ====================
+===== INT003_ALL =====
+
+tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_003_real_sink_kafka_storage_tdengine[modbus] PASSED [ 33%]
+tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_003_real_sink_kafka_storage_tdengine[ads] PASSED [ 66%]
+tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_003_real_sink_kafka_storage_tdengine[iec104] PASSED [100%]
+
+============================== 3 passed in 6.44s ===============================
+===== MIXED =====
+
+tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_001_mixed_plc_protocols_run_concurrently PASSED [100%]
+
+========================= 1 passed in 96.95s (0:01:36) =========================
+===== DONE =====
