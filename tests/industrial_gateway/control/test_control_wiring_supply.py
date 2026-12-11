@@ -178,7 +178,13 @@ def config_db() -> Iterator[sqlite3.Connection]:
             "endpoint": "commander:50052",
             "token_env": "WIND_HUB_GATEWAY_COMMANDER_TOKEN",
         },
-        "mappings": [{"variable_id": "ctrlActPow", "target_point_id": "ctrlActPow"}],
+        "mappings": [
+            {"variable_id": "ctrlActPow", "target_point_id": "ctrlActPow"},
+            {
+                "variable_id": "sim_active_power_setpoint__wtg_sim",
+                "target_point_id": "sim_active_power_setpoint__wtg_sim",
+            },
+        ],
         "simulation": {
             "endpoint": "data-generator:50061",
             "token_env": "WIND_HUB_GATEWAY_GENERATOR_TOKEN",
@@ -210,9 +216,19 @@ def config_db() -> Iterator[sqlite3.Connection]:
             "gateway_meter_sim", "sink-main", "collector-realtime",
             "simulation-listen", "all", "meter-g1", "business", "realtime",
             "periodic", 1000, 0.0, 0.0, 5000, None, None, None,
-            json.dumps([{"source_device_id": "WTG_SIM01",
-                         "source_point_id": "actual_active_power",
-                         "variable_id": "emsPowAct", "conversion": "w_to_kw"}]),
+            json.dumps([
+                {
+                    "source_device_id": "WTG_SIM01",
+                    "source_point_id": "actual_active_power",
+                    "variable_id": "emsPowAct",
+                    "conversion": "w_to_kw",
+                },
+                {
+                    "source_device_id": "WTG_SIM01",
+                    "source_point_id": "actual_active_power",
+                    "variable_id": "sim_active_power__wtg_sim",
+                },
+            ]),
             1, "G1 meter",
         ),
     )
@@ -237,6 +253,14 @@ def test_three_independent_g1_interfaces_and_real_feedback(
     assert {json.loads(row[3])["target"]["endpoint"] for row in rows} == {
         "commander:53052"
     }
+    base_control = json.loads(next(row[3] for row in rows if row[0] == "gateway:gw-g1-wtg"))
+    assert [item["variable_id"] for item in base_control["mappings"]] == ["ctrlActPow"]
+    assert base_control["mappings"][0]["target_device_id"] == "WTG_SIM01"
+    cleaned = config_db.execute(
+        "SELECT target_mappings FROM task_delivery WHERE id='gateway_meter_sim'"
+    ).fetchone()
+    assert cleaned is not None
+    assert [item["variable_id"] for item in json.loads(cleaned[0])] == ["emsPowAct"]
     assert {
         json.loads(row[3])["mappings"][0]["target_device_id"]
         for row in rows if row[0] != "gateway:gw-g1-wtg"
