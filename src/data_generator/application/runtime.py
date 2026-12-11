@@ -1,4 +1,4 @@
-"""Single active Generation with immutable source binding and safe I/O ownership."""
+"""Concurrent target-isolated Generations with safe I/O ownership."""
 
 from __future__ import annotations
 
@@ -83,8 +83,9 @@ class Runtime:
         self._history_reader = history_reader
         self.generations: dict[str, GenerationState] = {}
         self.events: deque[RuntimeEvent] = deque(maxlen=1000)
-        self._active: str | None = None
-        self._task: asyncio.Task[None] | None = None
+        self._tasks: dict[str, asyncio.Task[None]] = {}
+        self._target_owners: dict[OutputTarget, str] = {}
+        self._device_owners: dict[str, str] = {}
         self._lock = asyncio.Lock()
         self._settlement_lock = asyncio.Lock()
         self.last_targets: dict[OutputTarget, DeliveryResult] = {}
@@ -143,24 +144,29 @@ class Runtime:
         )
 
     def _reconcile_locked(self) -> None:
-        """Release all reserved keys only after safe source and native I/O settlement."""
-        if self._active is None or self._task is None or not self._task.done():
-            return
-        generation = self.generations[self._active]
-        if self._blocked(generation):
-            # A failed source remains FAILED while its Gateway ownership stays reserved.
-            generation.actual_state = (
-                "FAILED" if generation.terminal_state == "FAILED" else "STOPPING"
-            )
-            if not generation.last_error:
-                generation.last_error = "UNSETTLED_GATEWAY_OUTPUT"
-            return
-        if generation.desired_state == "STOPPED":
-            generation.actual_state = "STOPPED"
-        elif generation.terminal_state is not None:
-            generation.actual_state = generation.terminal_state
-        self._active = None
-        self._task = None
+        """Release only settled Generation reservations, retaining unsafe I/O ownership."""
+        for generation_id, task in tuple(self._tasks.items()):
+            if not task.done():
+                continue
+            generation = self.generations[generation_id]
+            if self._blocked(generation):
+                generation.actual_state = (
+                    "FAILED" if generation.terminal_state == "FAILED" else "STOPPING"
+                )
+                if not generation.last_error:
+                    generation.last_error = "UNSETTLED_GATEWAY_OUTPUT"
+                continue
+            if generation.desired_state == "STOPPED":
+                generation.actual_state = "STOPPED"
+            elif generation.terminal_state is not None:
+                generation.actual_state = generation.terminal_state
+            for mapping in generation.scenario.mappings:
+                if self._target_owners.get(mapping.target) == generation_id:
+                    self._target_owners.pop(mapping.target)
+            for device_id in generation.scenario.devices:
+                if self._device_owners.get(device_id) == generation_id:
+                    self._device_owners.pop(device_id)
+            self._tasks.pop(generation_id)
 
     async def get_generation(self, generation_id: str) -> GenerationState | None:
         """Reconcile or safely re-probe completed ownership before reporting state."""
@@ -169,9 +175,8 @@ class Runtime:
             generation = self.generations.get(generation_id)
             retry = (
                 generation is not None
-                and self._active == generation_id
-                and self._task is not None
-                and self._task.done()
+                and generation_id in self._tasks
+                and self._tasks[generation_id].done()
                 and self._blocked(generation)
             )
         if retry and generation is not None:
@@ -186,8 +191,7 @@ class Runtime:
             except (OSError, RuntimeError, ValueError) as exc:
                 self.record("WARNING", generation_id, "SETTLEMENT_ERROR", str(exc))
             async with self._lock:
-                if self._active == generation_id:
-                    self._reconcile_locked()
+                self._reconcile_locked()
         return generation
 
     async def get_input_execution(
@@ -231,7 +235,7 @@ class Runtime:
                     raise GeneratorError("request_id already used with different input")
                 return step
             if (
-                self._active != generation_id
+                generation_id not in self._tasks
                 or state.desired_state != "RUNNING"
                 or state.actual_state != "RUNNING"
                 or state.physical_engine is None
@@ -307,7 +311,7 @@ class Runtime:
         for generation_id, generation in tuple(self.generations.items()):
             if len(self.generations) < maximum:
                 break
-            if generation_id == self._active or generation.actual_state not in {
+            if generation_id in self._tasks or generation.actual_state not in {
                 "COMPLETED",
                 "FAILED",
                 "STOPPED",
@@ -328,11 +332,6 @@ class Runtime:
                 raise GeneratorError("expected_revision mismatch")
             self._reconcile_locked()
             self._prune_terminal_generations()
-            if self._active is not None:
-                active = self.generations[self._active]
-                raise GeneratorError(
-                    f"target ownership retained by Generation {active.generation_id}"
-                )
             scenario = self.settings.scenarios.get(scenario_id)
             if scenario is None:
                 raise GeneratorError("scenario not found")
@@ -342,6 +341,17 @@ class Runtime:
             targets = [item.target for item in scenario.mappings]
             if not devices or not targets or len(set(targets)) != len(targets):
                 raise GeneratorError("invalid or conflicting source target set")
+            conflicting_targets = sorted(
+                (target for target in targets if target in self._target_owners),
+                key=lambda target: (target.gateway_id, target.variable_id),
+            )
+            if conflicting_targets:
+                raise GeneratorError(
+                    f"target ownership retained: {[(t.gateway_id, t.variable_id) for t in conflicting_targets]}"
+                )
+            conflicting_devices = sorted(devices & self._device_owners.keys())
+            if conflicting_devices:
+                raise GeneratorError(f"device ownership retained: {conflicting_devices}")
             unsafe = set(scenario.gateways) & (
                 self.writer.unsafe_gateways | self.writer.unsettled_gateways
             )
@@ -356,9 +366,13 @@ class Runtime:
             )
             await self.writer.claim(scenario, state.generation_id)
             self.generations[state.generation_id] = state
-            self._active = state.generation_id
-            self._task = asyncio.create_task(self._run(state))
-            self._task.add_done_callback(
+            for target in targets:
+                self._target_owners[target] = state.generation_id
+            for device_id in devices:
+                self._device_owners[device_id] = state.generation_id
+            task = asyncio.create_task(self._run(state))
+            self._tasks[state.generation_id] = task
+            task.add_done_callback(
                 lambda _: asyncio.create_task(self._finish_when_settled(state))
             )
             self.record("INFO", state.generation_id, "STARTED", scenario_id)
@@ -385,8 +399,7 @@ class Runtime:
                 str(exc),
             )
         async with self._lock:
-            if self._active == generation.generation_id:
-                self._reconcile_locked()
+            self._reconcile_locked()
 
     async def _settle_finished(self, generation: GenerationState, timeout: float) -> bool:
         """Serialize fenced release retries after the source task has completed."""
@@ -404,11 +417,12 @@ class Runtime:
             if generation is None:
                 raise GeneratorError("generation not found")
             self._reconcile_locked()
-            if self._active != generation_id or self._task is None:
+            task = self._tasks.get(generation_id)
+            if task is None:
                 return generation
             generation.desired_state = "STOPPED"
             generation.actual_state = "STOPPING"
-            task = self._task
+
             task.cancel()
 
         timeout = float(
@@ -437,8 +451,8 @@ class Runtime:
         return generation
 
     async def shutdown(self) -> None:
-        if self._active is not None:
-            await self.stop(self._active, "")
+        for generation_id in tuple(self._tasks):
+            await self.stop(generation_id, "")
         # The adapter must retain native ownership until its own transport settles.
         settled = await self.writer.close()
         if not settled:
