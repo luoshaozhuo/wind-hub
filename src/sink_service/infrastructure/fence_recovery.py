@@ -6,6 +6,7 @@ independently fence the target and explicitly attest that no I/O is in flight.
 
 from __future__ import annotations
 
+import argparse
 import fcntl
 import hashlib
 import json
@@ -147,3 +148,38 @@ def recover_operator_active_fences(
             raise
         _audit(directory, {**common, "phase": "COMPLETED"})
         return tuple(backup for _, backup in archived)
+
+
+def main() -> None:
+    """Operator command; never invoked during normal Sink service startup."""
+    parser = argparse.ArgumentParser(
+        description=(
+            "Recover a Sink active owner only after externally fenced target I/O "
+            "has been independently verified settled."
+        )
+    )
+    parser.add_argument("--fence-dir", required=True, type=Path)
+    parser.add_argument("--service-id", required=True)
+    parser.add_argument("--role", choices=("realtime", "reliable"), required=True)
+    parser.add_argument("--token", required=True)
+    parser.add_argument("--config-hash", required=True)
+    parser.add_argument("--ticket", required=True)
+    parser.add_argument("--confirm-target-fenced", action="store_true")
+    parser.add_argument("--confirm-no-inflight-io", action="store_true")
+    args = parser.parse_args()
+    archived = recover_operator_active_fences(
+        args.fence_dir,
+        service_id=args.service_id,
+        role=args.role,
+        expected_token=args.token,
+        expected_config_hash=args.config_hash,
+        ticket=args.ticket,
+        confirm_target_fenced=args.confirm_target_fenced,
+        confirm_no_inflight_io=args.confirm_no_inflight_io,
+    )
+    for path in archived:
+        print(f"RECOVERED_ARCHIVE={path}")
+
+
+if __name__ == "__main__":
+    main()
