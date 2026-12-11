@@ -7,14 +7,15 @@ independently fence the target and explicitly attest that no I/O is in flight.
 from __future__ import annotations
 
 import fcntl
+import hashlib
 import json
 import os
 import re
 import uuid
+from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Iterator
 
 from sink_service.infrastructure.runtime import SinkRuntime
 
@@ -121,7 +122,7 @@ def recover_operator_active_fences(
             "service_id": service_id,
             "role": role,
             "config_hash": expected_config_hash,
-            "token": expected_token,
+            "token_sha256": hashlib.sha256(expected_token.encode("ascii")).hexdigest(),
             "ticket": ticket,
             "operator_uid": os.getuid(),
             "target_fenced_attested": True,
