@@ -17,37 +17,48 @@ export const benefitPages = [
   ['BenefitOptimization', '策略优化', 'CRPV 多目标权衡与运营策略优化'],
 ] as const
 
+const adminWorkspace = {
+  id: 'admin',
+  label: 'Admin',
+  sections: [
+    {
+      label: '运行与运维',
+      pages: [
+        ['Overview', '系统总览'],
+        ['Modules', '模块状态与启停'],
+        ['Deployment', '系统部署'],
+        ['Debug', '系统诊断'],
+        ...taskPages,
+        ['SystemHealth', '系统健康'],
+        ['Logs', '运行日志'],
+      ],
+    },
+    {
+      label: '系统配置',
+      pages: [
+        ['Reload', '配置更新'],
+        ['Settings', '系统设置'],
+        ['Config', '系统配置'],
+      ],
+    },
+  ],
+} as const
+
 export const workspaces = [
-  {
-    id: 'admin',
-    label: 'Admin',
-    sections: [
-      {
-        label: '运行与运维',
-        pages: [
-          ['Overview', '系统总览'],
-          ['Modules', '模块状态与启停'],
-          ['Deployment', '系统部署'],
-          ['Debug', '系统诊断'],
-          ...taskPages,
-          ['SystemHealth', '系统健康'],
-          ['Logs', '运行日志'],
-        ],
-      },
-      {
-        label: '系统配置',
-        pages: [
-          ['Reload', '配置更新'],
-          ['Settings', '系统设置'],
-          ['Config', '系统配置'],
-        ],
-      },
-    ],
-  },
   {
     id: 'monitoring',
     label: '设备监控',
     sections: [{ label: '设备监控', pages: [['DeviceMonitor', '设备监控']] }],
+  },
+  {
+    id: 'benefits',
+    label: '运行效益',
+    sections: [
+      {
+        label: '运行效益',
+        pages: benefitPages.map(([id, label]) => [id, label] as const),
+      },
+    ],
   },
   {
     id: 'energy',
@@ -77,20 +88,11 @@ export const workspaces = [
     ],
   },
   {
-    id: 'benefits',
-    label: '运营效益',
-    sections: [
-      {
-        label: '运营效益',
-        pages: benefitPages.map(([id, label]) => [id, label] as const),
-      },
-    ],
-  },
-  {
     id: 'simulation',
-    label: '仿真与建模',
-    sections: [{ label: '仿真与建模', pages: [['Simulation', '工作区总览']] }],
+    label: '数字模型',
+    sections: [{ label: '数字模型', pages: [['Simulation', '工作区总览']] }],
   },
+  adminWorkspace,
 ] as const
 
 export type Workspace = (typeof workspaces)[number]
@@ -105,7 +107,7 @@ export function resolveLocation(hash: string) {
   const [id, page] = hash.replace(/^#\/?/, '').split('/')
   const workspaceId = id === 'tasks' ? (page === 'DeviceMonitor' ? 'monitoring' : 'admin') : id
   const targetPage = id === 'tasks' && !page ? 'Pipeline' : page
-  const workspace = workspaces.find((item) => item.id === workspaceId) ?? workspaces[0]
+  const workspace = workspaces.find((item) => item.id === workspaceId) ?? adminWorkspace
   const match = workspace.sections
     .flatMap((group) => [...group.pages] as readonly (readonly [PageId, string])[])
     .find(([key]) => key === targetPage)

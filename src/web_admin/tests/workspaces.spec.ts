@@ -27,3 +27,18 @@ describe('device monitoring navigation', () => {
     ).toBe(false)
   })
 })
+
+it('orders the six primary entries without changing the landing page or existing URLs', () => {
+  expect(workspaces.map(({ label }) => label)).toEqual([
+    '设备监控',
+    '运行效益',
+    '能量管理',
+    '数据探索',
+    '数字模型',
+    'Admin',
+  ])
+  expect(resolveLocation('').workspace.id).toBe('admin')
+  expect(resolveLocation('').page).toBe('Overview')
+  expect(resolveLocation('#/simulation/Simulation').workspace.label).toBe('数字模型')
+  expect(resolveLocation('#/benefits/BenefitRisk').workspace.label).toBe('运行效益')
+})

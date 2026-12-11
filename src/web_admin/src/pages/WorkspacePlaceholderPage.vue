@@ -11,7 +11,7 @@ defineEmits<{ explore: [] }>()
       title="交互式分析方法"
       description="先建立数据查询与预览，再扩展分析工具。"
     />
-    <WorkbenchHeader v-else title="仿真与建模" description="集成化 UI 的仿真工作区入口。" />
+    <WorkbenchHeader v-else title="数字模型" description="集成化 UI 的仿真工作区入口。" />
     <div v-if="kind === 'analysis'" class="workbench-grid">
       <WorkbenchPanel title="时域" description="已支持时序样本趋势与表格预览。"
         ><el-button @click="$emit('explore')">进入数据查询</el-button></WorkbenchPanel

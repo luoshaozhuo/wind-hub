@@ -9,7 +9,7 @@ defineProps<{ title: string; description: string }>()
   <div class="workbench-stack">
     <WorkbenchHeader :title="title" :description="description" />
     <WorkbenchPanel compact title="数据接入">
-      <el-empty description="尚未接入运营效益数据" :image-size="80" />
+      <el-empty description="尚未接入运行效益数据" :image-size="80" />
     </WorkbenchPanel>
   </div>
 </template>
