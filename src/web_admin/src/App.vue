@@ -197,16 +197,21 @@ const energySection = computed(() =>
               </el-empty>
             </el-card>
           </template>
-          <el-tabs v-else-if="menu === 'Config' && WORKBENCH_MOCK" v-model="configurationTab">
-            <el-tab-pane label="配置文件" name="files" lazy><ConfigPage /></el-tab-pane>
-            <el-tab-pane label="配置更新" name="reload" lazy
-              ><AdminWorkbenchPage section="reload"
-            /></el-tab-pane>
-
-            <el-tab-pane label="系统设置" name="settings" lazy>
-              <SettingsPage v-model:wind-farm="activeSite" :wind-farms="windFarms" />
-            </el-tab-pane>
-          </el-tabs>
+          <section v-else-if="menu === 'Config' && WORKBENCH_MOCK" class="configuration-workspace">
+            <header class="configuration-heading">
+              <h1 class="app-section-title">系统配置</h1>
+              <p class="app-body">维护风场和服务设置，管理配置文件，查看模块已生效的配置。</p>
+            </header>
+            <el-tabs v-model="configurationTab" aria-label="配置视图">
+              <el-tab-pane label="配置文件" name="files" lazy><ConfigPage embedded /></el-tab-pane>
+              <el-tab-pane label="配置更新" name="reload" lazy
+                ><AdminWorkbenchPage section="reload" compact
+              /></el-tab-pane>
+              <el-tab-pane label="系统设置" name="settings" lazy>
+                <SettingsPage embedded v-model:wind-farm="activeSite" :wind-farms="windFarms" />
+              </el-tab-pane>
+            </el-tabs>
+          </section>
           <SettingsPage
             v-else-if="menu === 'Settings'"
             v-model:wind-farm="activeSite"
@@ -239,3 +244,18 @@ const energySection = computed(() =>
     <WorkspaceMenu :workspace="workspace" :active="menu" @select="selectMenu" />
   </el-drawer>
 </template>
+
+<style scoped>
+.configuration-workspace {
+  min-width: 0;
+  --el-color-primary: var(--app-status-info);
+}
+.configuration-heading {
+  display: grid;
+  gap: var(--app-space-1);
+  margin-bottom: var(--app-space-3);
+}
+.configuration-heading p {
+  margin: 0;
+}
+</style>

@@ -27,6 +27,8 @@ interface HistoryEntry {
 
 const filesStore = useConfigFilesStore()
 
+defineProps<{ embedded?: boolean }>()
+
 const section = ref<'files' | 'history'>('files')
 const file = ref('devices.yaml')
 const editorMode = ref<'edit' | 'review'>('review')
@@ -364,15 +366,24 @@ function handleAction(command: string) {
 
 <template>
   <div class="config-page">
-    <div class="head">
-      <div>
-        <h1>Configuration Files</h1>
-        <p>YAML 查询、修改、Import + Diff、单文件下载、完整配置备份与历史版本。</p>
-      </div>
+    <div class="configuration-file-toolbar">
+      <header v-if="!embedded">
+        <h1 class="app-section-title">配置文件</h1>
+        <p class="app-body">编辑、校验和备份 YAML，查看历史版本。</p>
+      </header>
+      <el-segmented
+        v-if="embedded"
+        v-model="section"
+        aria-label="配置文件视图"
+        :options="[
+          { label: '文件', value: 'files' },
+          { label: '历史记录', value: 'history' },
+        ]"
+      />
       <div class="head-actions">
-        <el-tag type="info">Revision {{ revision }}</el-tag>
+        <el-tag type="info" effect="plain" size="small">Revision {{ revision }}</el-tag>
         <el-dropdown @command="handleAction">
-          <el-button>Actions ▾</el-button>
+          <el-button size="small">文件操作</el-button>
           <template #dropdown>
             <el-dropdown-menu>
               <el-dropdown-item command="import">Import</el-dropdown-item>
@@ -384,123 +395,132 @@ function handleAction(command: string) {
       </div>
     </div>
 
-    <el-tabs v-model="section" class="config-tabs">
-      <el-tab-pane label="Files" name="files">
-        <div class="section-heading">
-          <div>
-            <h2>Configuration Workspace</h2>
-            <p>Applied → Working Copy；编辑、Changes、Validate 与 Apply 使用统一主工作区。</p>
-          </div>
-          <el-tag :type="dirtyMap[file] ? 'warning' : 'success'">{{
-            dirtyMap[file] ? 'Pending Apply' : 'Applied'
-          }}</el-tag>
+    <el-segmented
+      v-if="!embedded"
+      class="standalone-file-view"
+      v-model="section"
+      aria-label="配置文件视图"
+      :options="[
+        { label: '文件', value: 'files' },
+        { label: '历史记录', value: 'history' },
+      ]"
+    />
+    <section v-show="section === 'files'">
+      <div class="section-heading">
+        <div>
+          <h2 class="app-panel-title">YAML 编辑</h2>
+          <p class="app-caption">编辑工作副本，核对差异后再校验或应用。</p>
         </div>
+        <el-tag :type="dirtyMap[file] ? 'warning' : 'success'">{{
+          dirtyMap[file] ? 'Pending Apply' : 'Applied'
+        }}</el-tag>
+      </div>
 
-        <el-card shadow="never">
-          <div class="config-editor-layout">
-            <aside class="config-nav">
-              <span class="config-nav-title">Files</span>
-              <el-button
-                v-for="name in CONFIG_FILES"
-                :key="name"
-                text
-                class="config-nav-button"
-                :class="{ active: file === name }"
-                :disabled="applying"
-                @click="file = name"
-              >
-                {{ name }}<el-badge v-if="dirtyMap[name]" is-dot type="warning" />
-              </el-button>
-            </aside>
-
-            <main class="yaml-workspace">
-              <div class="yaml-toolbar">
-                <div class="yaml-title">
-                  <b>{{ file }}</b
-                  ><span>{{
-                    dirtyMap[file]
-                      ? 'Working copy differs from applied revision'
-                      : 'Matches applied revision'
-                  }}</span>
-                </div>
-                <el-segmented
-                  v-model="editorMode"
-                  :options="[
-                    { label: 'Edit', value: 'edit' },
-                    { label: 'Changes', value: 'review' },
-                  ]"
-                />
-              </div>
-
-              <el-input
-                v-if="editorMode === 'edit'"
-                v-model="yamlFiles[file]"
-                class="yaml-input"
-                type="textarea"
-                :rows="25"
-              />
-              <div v-else class="review-editor">
-                <div
-                  v-for="(line, index) in reviewLines"
-                  :key="index"
-                  :class="['review-line', line.type]"
-                >
-                  <span class="review-gutter">{{
-                    line.type === 'add' ? '+' : line.type === 'remove' ? '−' : ''
-                  }}</span>
-                  <code>{{ line.text || ' ' }}</code>
-                </div>
-              </div>
-
-              <div class="yaml-actions">
-                <el-button :loading="validating" :disabled="applying" @click="validate"
-                  >Validate</el-button
-                >
-                <el-button
-                  type="primary"
-                  :loading="applying"
-                  :disabled="!dirtyMap[file] || validating || applying"
-                  @click="apply"
-                  >Apply</el-button
-                >
-              </div>
-            </main>
-          </div>
-        </el-card>
-      </el-tab-pane>
-
-      <el-tab-pane label="History" name="history">
-        <div class="section-heading">
-          <div>
-            <h2>Configuration History</h2>
-            <p>
-              History 记录 Apply / Import / Restore 产生的 Revision；Create Backup 不修改 Revision。
-            </p>
-          </div>
-        </div>
-        <el-card shadow="never">
-          <el-table :data="history">
-            <el-table-column prop="revision" label="Revision" width="100" />
-            <el-table-column prop="time" label="Created At" width="180" />
-            <el-table-column prop="source" label="Source" width="110" />
-            <el-table-column prop="comment" label="Comment" min-width="220" />
-            <el-table-column prop="status" label="Status" width="110" />
-            <el-table-column label="Operation" width="140"
-              ><template #default="{ row }"
-                ><el-button
-                  link
-                  type="primary"
-                  :loading="restoring"
-                  :disabled="restoring || applying || importApplying"
-                  @click="restore(row)"
-                  >Compare / Restore</el-button
-                ></template
-              ></el-table-column
+      <el-card shadow="never">
+        <div class="config-editor-layout">
+          <aside class="config-nav">
+            <span class="config-nav-title">Files</span>
+            <el-button
+              v-for="name in CONFIG_FILES"
+              :key="name"
+              text
+              class="config-nav-button"
+              :class="{ active: file === name }"
+              :disabled="applying"
+              @click="file = name"
             >
-          </el-table>
-        </el-card>
-      </el-tab-pane>
-    </el-tabs>
+              {{ name }}<el-badge v-if="dirtyMap[name]" is-dot type="warning" />
+            </el-button>
+          </aside>
+
+          <main class="yaml-workspace">
+            <div class="yaml-toolbar">
+              <div class="yaml-title">
+                <b class="app-panel-title">{{ file }}</b
+                ><span class="app-caption">{{
+                  dirtyMap[file]
+                    ? 'Working copy differs from applied revision'
+                    : 'Matches applied revision'
+                }}</span>
+              </div>
+              <el-segmented
+                v-model="editorMode"
+                :options="[
+                  { label: 'Edit', value: 'edit' },
+                  { label: 'Changes', value: 'review' },
+                ]"
+              />
+            </div>
+
+            <el-input
+              v-if="editorMode === 'edit'"
+              v-model="yamlFiles[file]"
+              class="yaml-input"
+              type="textarea"
+              :rows="25"
+            />
+            <div v-else class="review-editor">
+              <div
+                v-for="(line, index) in reviewLines"
+                :key="index"
+                :class="['review-line', line.type]"
+              >
+                <span class="review-gutter">{{
+                  line.type === 'add' ? '+' : line.type === 'remove' ? '−' : ''
+                }}</span>
+                <code>{{ line.text || ' ' }}</code>
+              </div>
+            </div>
+
+            <div class="yaml-actions">
+              <el-button :loading="validating" :disabled="applying" @click="validate"
+                >Validate</el-button
+              >
+              <el-button
+                type="primary"
+                class="app-primary-action"
+                :loading="applying"
+                :disabled="!dirtyMap[file] || validating || applying"
+                @click="apply"
+                >Apply</el-button
+              >
+            </div>
+          </main>
+        </div>
+      </el-card>
+    </section>
+
+    <section v-show="section === 'history'">
+      <div class="section-heading">
+        <div>
+          <h2 class="app-panel-title">配置历史</h2>
+          <p class="app-caption">
+            History 记录 Apply / Import / Restore 产生的 Revision；Create Backup 不修改 Revision。
+          </p>
+        </div>
+      </div>
+      <el-card shadow="never">
+        <el-table :data="history">
+          <el-table-column prop="revision" label="Revision" width="100" />
+          <el-table-column prop="time" label="Created At" width="180" />
+          <el-table-column prop="source" label="Source" width="110" />
+          <el-table-column prop="comment" label="Comment" min-width="220" />
+          <el-table-column prop="status" label="Status" width="110" />
+          <el-table-column label="Operation" width="140"
+            ><template #default="{ row }"
+              ><el-button
+                link
+                type="primary"
+                :loading="restoring"
+                :disabled="restoring || applying || importApplying"
+                @click="restore(row)"
+                >Compare / Restore</el-button
+              ></template
+            ></el-table-column
+          >
+        </el-table>
+      </el-card>
+    </section>
 
     <el-drawer
       v-model="importOpen"
@@ -523,7 +543,7 @@ function handleAction(command: string) {
 
       <div class="drawer-section">
         <div class="drawer-section-head">
-          <h3>Validation</h3>
+          <h3 class="app-panel-title">Validation</h3>
           <el-button
             type="primary"
             :loading="importValidating"
@@ -553,7 +573,7 @@ function handleAction(command: string) {
             :closable="false"
             title="Syntax, schema and reference validation passed "
           />
-          <h3>Changes</h3>
+          <h3 class="app-panel-title">Changes</h3>
           <div class="review-editor import-review">
             <div
               v-for="(line, index) in importReviewLines"
@@ -566,7 +586,7 @@ function handleAction(command: string) {
               <code>{{ line.text || ' ' }}</code>
             </div>
           </div>
-          <h3>Impact</h3>
+          <h3 class="app-panel-title">Impact</h3>
           <el-descriptions :column="1" border>
             <el-descriptions-item label="Target">{{ importState.target }}</el-descriptions-item>
             <el-descriptions-item label="Impact">{{
@@ -581,6 +601,7 @@ function handleAction(command: string) {
           <el-button :disabled="importApplying" @click="importOpen = false">Cancel</el-button>
           <el-button
             type="primary"
+            class="app-primary-action"
             :loading="importApplying"
             :disabled="
               !importState.validated || importNoChanges || importValidating || importApplying
@@ -600,8 +621,19 @@ function handleAction(command: string) {
   align-items: center;
   gap: var(--app-space-2);
 }
-.config-tabs {
-  margin-top: var(--app-space-2);
+.configuration-file-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--app-toolbar-gap);
+  margin-bottom: var(--app-space-4);
+}
+.configuration-file-toolbar p {
+  margin: var(--app-space-1) 0 0;
+}
+.standalone-file-view {
+  margin-bottom: var(--app-space-3);
 }
 .section-heading {
   display: flex;
@@ -610,16 +642,8 @@ function handleAction(command: string) {
   gap: var(--app-space-4);
   margin-bottom: var(--app-space-3);
 }
-.section-heading h2 {
-  margin: 0;
-  font-size: var(--app-font-section-title);
-  font-weight: var(--app-font-weight-semibold);
-}
-.section-heading p,
-.yaml-title span {
+.section-heading p {
   margin: var(--app-space-1) 0 0;
-  color: var(--app-text-muted);
-  font-size: var(--app-font-caption);
 }
 .config-editor-layout {
   display: grid;
@@ -632,6 +656,7 @@ function handleAction(command: string) {
   gap: var(--app-space-1);
   padding-right: var(--app-space-3);
   border-right: 1px solid var(--app-border-soft);
+  min-width: 0;
 }
 .config-nav-title {
   padding: 0 var(--app-space-2);
@@ -645,6 +670,7 @@ function handleAction(command: string) {
   align-items: center;
   justify-content: space-between;
   width: 100%;
+  margin: 0;
   padding: var(--app-space-2);
   border: 1px solid transparent;
   border-radius: var(--app-control-radius);

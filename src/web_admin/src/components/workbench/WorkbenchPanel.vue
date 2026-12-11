@@ -1,5 +1,5 @@
 <script setup lang="ts">
-defineProps<{ title: string; description?: string }>()
+defineProps<{ title: string; description?: string; compact?: boolean }>()
 </script>
 
 <template>
@@ -7,8 +7,8 @@ defineProps<{ title: string; description?: string }>()
     <template #header>
       <div class="workbench-panel-header">
         <div>
-          <h2>{{ title }}</h2>
-          <p v-if="description" class="subtle">{{ description }}</p>
+          <h2 :class="{ 'app-panel-title': compact }">{{ title }}</h2>
+          <p v-if="description" :class="compact ? 'app-caption' : 'subtle'">{{ description }}</p>
         </div>
         <div v-if="$slots.actions" class="workbench-actions"><slot name="actions" /></div>
       </div>
@@ -16,3 +16,9 @@ defineProps<{ title: string; description?: string }>()
     <slot />
   </el-card>
 </template>
+
+<style scoped>
+.workbench-panel-header h2.app-panel-title {
+  font-size: var(--app-font-panel-title);
+}
+</style>

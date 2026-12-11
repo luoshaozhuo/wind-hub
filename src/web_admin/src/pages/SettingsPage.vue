@@ -9,9 +9,10 @@ import { useConfigStore } from '../stores/config'
 import { queryClient } from '../api/queryClient'
 import { qk } from '../api/queryKeys'
 import { WORKBENCH_MOCK } from '../api/workbench'
+import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
 import { fetchSettings, updateSettings } from '../api/config'
 
-defineProps<{ windFarms?: { id: string; name: string }[] }>()
+defineProps<{ embedded?: boolean; windFarms?: { id: string; name: string }[] }>()
 const windFarm = defineModel<string>('windFarm')
 
 const configStore = useConfigStore()
@@ -134,7 +135,7 @@ async function save() {
 
 <template>
   <div class="settings-page">
-    <div class="head">
+    <div v-if="!embedded" class="head">
       <div>
         <h1 class="app-section-title">系统设置</h1>
         <p>结构化维护实例级设置；高级 YAML 生命周期在 Configuration Files 中管理。</p>
@@ -144,12 +145,17 @@ async function save() {
       }}</el-tag>
     </div>
 
-    <el-form v-loading="loading" label-position="top">
-      <section class="settings-section">
-        <div class="settings-heading">
-          <h2>风场</h2>
-          <p>系统信息和系统诊断使用这里的风场。现有实例的风场 ID 和名称保存到 system.yaml。</p>
-        </div>
+    <el-form v-loading="loading" label-position="top" class="settings-form">
+      <WorkbenchPanel
+        compact
+        title="风场"
+        description="系统信息和系统诊断沿用当前风场。风场 ID 和名称保存到 system.yaml。"
+      >
+        <template v-if="embedded" #actions>
+          <el-tag :type="dirty ? 'warning' : 'success'" effect="light" size="small">{{
+            dirty ? '未保存' : '已保存'
+          }}</el-tag>
+        </template>
         <div class="settings-fields" v-if="windFarms?.length">
           <el-form-item label="当前风场">
             <el-select v-model="windFarm" class="app-full-width">
@@ -174,40 +180,42 @@ async function save() {
           @click="fillDemoSite"
           >填入演示风场</el-button
         >
-      </section>
+      </WorkbenchPanel>
 
-      <section class="settings-section">
-        <div class="settings-heading">
-          <h2>Global ADS</h2>
-          <p>
-            进程级 ADS 本机身份，不属于单台 Device override；设备访问凭据按设备 protocol_options
-            配置。
-          </p>
-        </div>
+      <WorkbenchPanel
+        compact
+        title="ADS 本机身份"
+        description="这里设置进程级身份；设备访问凭据仍由设备配置管理。"
+      >
         <div class="settings-fields">
           <el-form-item label="Local IP"><el-input v-model="form.adsLocalIp" /></el-form-item>
           <el-form-item label="Local AMS Net ID"
             ><el-input v-model="form.adsLocalAms"
           /></el-form-item>
         </div>
-      </section>
+      </WorkbenchPanel>
 
-      <section class="settings-section">
-        <div class="settings-heading">
-          <h2>Service</h2>
-          <p>管理接口监听地址由部署参数设置，不能通过本页修改；此处仅展示当前生效值。</p>
-        </div>
+      <WorkbenchPanel
+        compact
+        title="管理接口"
+        description="监听地址由部署参数设置，此处只显示当前生效值。"
+      >
         <div class="settings-fields">
           <el-form-item label="API Host"><el-input :model-value="apiHost" disabled /></el-form-item>
           <el-form-item label="API Port"
             ><el-input :model-value="String(apiPort)" disabled
           /></el-form-item>
         </div>
-      </section>
+      </WorkbenchPanel>
 
       <div class="settings-actions">
-        <el-button :disabled="!dirty || saving" @click="reset">Discard Changes</el-button>
-        <el-button type="primary" :loading="saving" :disabled="!dirty || saving" @click="save"
+        <el-button :disabled="!dirty || saving" @click="reset">放弃修改</el-button>
+        <el-button
+          type="primary"
+          class="app-primary-action"
+          :loading="saving"
+          :disabled="!dirty || saving"
+          @click="save"
           >保存</el-button
         >
       </div>
@@ -234,19 +242,10 @@ async function save() {
   color: var(--app-text-muted);
   margin: var(--app-space-1) 0 0;
 }
-.settings-section {
-  border-top: 1px solid var(--app-border);
+.settings-form {
   display: grid;
-  grid-template-columns: minmax(220px, 0.8fr) minmax(0, 1.6fr);
-  gap: var(--app-space-4);
-  padding: var(--app-space-4) 0;
-}
-.settings-heading h2 {
-  margin: 0;
-}
-.settings-heading p {
-  color: var(--app-text-muted);
-  margin: var(--app-space-1) 0 0;
+  gap: var(--app-card-gap);
+  min-width: 0;
 }
 .settings-fields {
   display: grid;
@@ -255,13 +254,9 @@ async function save() {
 }
 .settings-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--app-space-2);
   justify-content: flex-end;
-}
-@media (max-width: 1199px) {
-  .settings-section {
-    grid-template-columns: 1fr;
-  }
 }
 @media (max-width: 767px) {
   .settings-fields {

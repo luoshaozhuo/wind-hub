@@ -8,7 +8,7 @@ import WorkbenchConnection from '../components/workbench/WorkbenchConnection.vue
 import { useAdminWorkbench } from '../composables/useWorkbench'
 import type { AdminOperation, ModuleSummary } from '../domain/workbench'
 
-const props = defineProps<{ section: 'modules' | 'deployment' | 'reload' }>()
+const props = defineProps<{ section: 'modules' | 'deployment' | 'reload'; compact?: boolean }>()
 const { data, error, loading, operate } = useAdminWorkbench()
 const content = computed(
   () =>
@@ -56,7 +56,8 @@ function change(module: ModuleSummary, action: 'start' | 'stop' | 'reload') {
 
 <template>
   <div class="workbench-stack">
-    <WorkbenchHeader v-bind="content" />
+    <WorkbenchHeader v-if="!compact" v-bind="content" />
+    <p v-else class="app-body config-reload-description">{{ content.description }}</p>
     <WorkbenchConnection :feature="content.title" />
     <el-alert v-if="error" :title="error.message" type="error" :closable="false" show-icon />
     <template v-if="data">
@@ -101,9 +102,15 @@ function change(module: ModuleSummary, action: 'start' | 'stop' | 'reload') {
           </div>
         </div>
       </WorkbenchPanel>
-      <WorkbenchPanel v-else :title="section === 'reload' ? '配置一致性' : '服务列表'">
+      <WorkbenchPanel
+        v-else
+        :compact="compact"
+        :title="section === 'reload' ? '配置一致性' : '服务列表'"
+      >
         <template v-if="section === 'reload'" #actions>
-          <el-tag effect="plain">当前配置 {{ data.desiredConfigHash }}</el-tag>
+          <el-tag effect="plain" :size="compact ? 'small' : undefined"
+            >当前配置 {{ data.desiredConfigHash }}</el-tag
+          >
         </template>
         <el-table :data="data.modules" v-loading="loading" row-key="id">
           <el-table-column prop="name" label="模块" min-width="170" />
@@ -153,7 +160,7 @@ function change(module: ModuleSummary, action: 'start' | 'stop' | 'reload') {
           </el-table-column>
         </el-table>
       </WorkbenchPanel>
-      <WorkbenchPanel title="操作记录">
+      <WorkbenchPanel :compact="compact" title="操作记录">
         <el-empty v-if="!data.history.length" description="暂无操作记录" :image-size="48" />
         <el-timeline v-else class="workbench-timeline">
           <el-timeline-item
@@ -168,3 +175,9 @@ function change(module: ModuleSummary, action: 'start' | 'stop' | 'reload') {
     <el-skeleton v-else-if="loading" animated />
   </div>
 </template>
+
+<style scoped>
+.config-reload-description {
+  margin: 0;
+}
+</style>
