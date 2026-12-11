@@ -4,7 +4,12 @@ from __future__ import annotations
 
 import pytest
 
-from sink_service.infrastructure.worker_process import _preflight_dependencies
+from contracts import configuration_pb2 as config_pb
+from core.infrastructure.runtime_config import CurrentRuntimeConfig
+from sink_service.infrastructure.worker_process import (
+    _preflight_dependencies,
+    _preflight_kafka_topics,
+)
 from tests.sink_service.test_worker_process_ipc import _sink_config
 
 pytestmark = [pytest.mark.module, pytest.mark.reliability]
@@ -16,7 +21,18 @@ def _enabled_reliable_config() -> bytes:
     cfg.sink.targets[1].enabled = True
     cfg.sink.deliveries[1].point_group = "group-a"
     cfg.sink.deliveries[1].effective_enabled = True
+    for column, value in (
+        ("bootstrap_servers", '["127.0.0.1:19092"]'),
+        ("topic", "windhub-history"),
+    ):
+        field = cfg.sink.targets[1].target_parameters.add()
+        field.column = column
+        field.value.string_value = value
     return cfg.SerializeToString(deterministic=True)
+
+
+async def _ready_kafka(*_args: object) -> None:
+    return
 
 
 class _JetStream:
@@ -57,6 +73,9 @@ async def test_reliable_preflight_retries_missing_stream_without_target_io(
         return client
 
     monkeypatch.setattr("sink_service.infrastructure.worker_process.nats.connect", connect)
+    monkeypatch.setattr(
+        "sink_service.infrastructure.worker_process._preflight_kafka_topics", _ready_kafka
+    )
     await _preflight_dependencies(
         "reliable",
         _enabled_reliable_config(),
@@ -106,7 +125,65 @@ async def test_missing_stream_fails_before_worker_activation(
         return client
 
     monkeypatch.setattr("sink_service.infrastructure.worker_process.nats.connect", connect)
+    monkeypatch.setattr(
+        "sink_service.infrastructure.worker_process._preflight_kafka_topics", _ready_kafka
+    )
     with pytest.raises(RuntimeError, match="preflight timed out"):
         await _preflight_dependencies("reliable", _enabled_reliable_config(), "a" * 64, ())
     assert clients
     assert all(client.closed for client in clients)
+
+
+async def test_kafka_preflight_reads_topic_metadata_without_producer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from aiokafka import admin as kafka_admin
+
+    clients: list[object] = []
+
+    class _Admin:
+        def __init__(self, **kwargs: object) -> None:
+            assert kwargs["bootstrap_servers"] == ["127.0.0.1:19092"]
+            clients.append(self)
+            self.closed = False
+
+        async def start(self) -> None:
+            return
+
+        async def list_topics(self) -> list[str]:
+            return ["windhub-history"]
+
+        async def close(self) -> None:
+            self.closed = True
+
+    monkeypatch.setattr(kafka_admin, "AIOKafkaAdminClient", _Admin)
+    config = config_pb.ServiceRuntimeConfigResponse.FromString(_enabled_reliable_config())
+    source = CurrentRuntimeConfig(config_hash="a" * 64, config=config)
+    await _preflight_kafka_topics(source, ())
+    assert len(clients) == 1
+    assert all(getattr(client, "closed") for client in clients)
+
+
+async def test_kafka_preflight_rejects_missing_topic(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from aiokafka import admin as kafka_admin
+
+    class _Admin:
+        def __init__(self, **_kwargs: object) -> None:
+            return
+
+        async def start(self) -> None:
+            return
+
+        async def list_topics(self) -> list[str]:
+            return []
+
+        async def close(self) -> None:
+            return
+
+    monkeypatch.setattr(kafka_admin, "AIOKafkaAdminClient", _Admin)
+    config = config_pb.ServiceRuntimeConfigResponse.FromString(_enabled_reliable_config())
+    source = CurrentRuntimeConfig(config_hash="a" * 64, config=config)
+    with pytest.raises(RuntimeError, match="Kafka topics unavailable"):
+        await _preflight_kafka_topics(source, ())
