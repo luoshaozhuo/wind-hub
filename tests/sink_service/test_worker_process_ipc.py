@@ -139,7 +139,7 @@ def _spawn(
 ) -> tuple[Any, Connection, Any]:
     ctx = multiprocessing.get_context("spawn")
     main_pipe, child_pipe = ctx.Pipe(duplex=True)
-    # 与生产次序一致：Main 持久化 PID 激活后再放行闸门；本 IPC 套件
+    # 与生产次序一致：先验证 PREPARED，再放行已持久化 PID 的闸门；本 IPC 套件
     # 不承载归属日志（marker_paths 空则干净退出回执为空操作）。
     activation_gate = ctx.Event()
     _SPAWN_GATES.append(activation_gate)
@@ -158,8 +158,10 @@ def _spawn(
         daemon=False,
     )
     process.start()
-    activation_gate.set()
     child_pipe.close()
+    prepared = _await(main_pipe)
+    assert prepared == {"type": "PREPARED", "role": role, "generation": "a" * 64}
+    activation_gate.set()
     return process, main_pipe, ctx
 
 
