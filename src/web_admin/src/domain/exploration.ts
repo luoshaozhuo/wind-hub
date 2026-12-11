@@ -35,24 +35,16 @@ export const explorationMethods = {
 } as const
 export type Method = keyof typeof explorationMethods
 export const toolCategories = [
-  { id: 'ToolSignal', label: '时域／频域／时频域', methods: ['time', 'spectrum', 'spectrogram'] },
+  { id: 'ToolSignal', label: '时频域分析', methods: ['time', 'spectrum', 'spectrogram'] },
   { id: 'ToolStatistics', label: '概率统计', methods: ['stats'] },
   { id: 'ToolIdentification', label: '系统辨识', methods: ['identify'] },
   { id: 'ToolAssociation', label: '关联分析', methods: ['association'] },
   { id: 'ToolPredictive', label: '判别与回归', methods: ['classify', 'regress'] },
   { id: 'ToolGrouping', label: '降维聚类', methods: ['cluster'] },
-  {
-    id: 'ToolSpecialty',
-    label: '专题计算',
-    methods: ['anomaly', 'compare', 'load', 'fatigue', 'bias'],
-  },
 ] as const satisfies readonly { id: string; label: string; methods: readonly Method[] }[]
 export type AnalysisToolPage = (typeof toolCategories)[number]['id']
 export function categoryForMethod(method: Method) {
-  return (
-    toolCategories.find((category) => category.methods.some((item) => item === method)) ??
-    toolCategories[0]
-  )
+  return toolCategories.find((category) => category.methods.some((item) => item === method))
 }
 
 export type Signal = 'power' | 'load'

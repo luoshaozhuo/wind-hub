@@ -87,6 +87,16 @@ it('restricts tool routes to Data Exploration and maps topic methods to their ca
     expect(resolveLocation('#/admin/' + category.id).page).not.toBe(category.id)
   }
   expect(resolveLocation('#/analysis/AnalysisMethods').page).toBe('ToolSignal')
-  expect(categoryForMethod('association').id).toBe('ToolAssociation')
-  expect(categoryForMethod('fatigue').id).toBe('ToolSpecialty')
+  expect(categoryForMethod('association')?.id).toBe('ToolAssociation')
+  expect(toolCategories.map(({ label }) => label)).toEqual([
+    '时频域分析',
+    '概率统计',
+    '系统辨识',
+    '关联分析',
+    '判别与回归',
+    '降维聚类',
+  ])
+  expect(categoryForMethod('fatigue')).toBeUndefined()
+  expect(resolveLocation('#/analysis/ToolSpecialty').page).toBe('ToolSignal')
+  expect(resolveLocation('#/analysis/AnalysisFatigue').page).toBe('AnalysisFatigue')
 })

@@ -19,7 +19,11 @@ const adminPages = [
   },
 ] as const
 const isTask = (id: PageId) => taskPages.some(([key]) => key === id)
-const activeMenu = computed(() => (isTask(props.active) ? 'Pipeline' : props.active))
+const activeMenu = computed(() => {
+  if (isTask(props.active)) return 'Pipeline'
+  if (toolCategories.some(({ id }) => id === props.active)) return 'AnalysisMethods'
+  return props.active
+})
 const sections = computed(() =>
   props.workspace.id !== 'admin'
     ? props.workspace.sections
@@ -34,22 +38,11 @@ defineEmits<{ select: [key: PageId] }>()
 </script>
 
 <template>
-  <el-menu
-    :default-active="activeMenu"
-    :default-openeds="workspace.id === 'analysis' ? ['AnalysisMethods'] : []"
-    class="app-menu"
-    @select="$emit('select', $event)"
-  >
+  <el-menu :default-active="activeMenu" class="app-menu" @select="$emit('select', $event)">
     <el-menu-item-group v-for="section in sections" :key="section.label" :title="section.label">
-      <template v-for="[key, label] in section.pages" :key="key">
-        <el-sub-menu v-if="key === 'AnalysisMethods'" :index="key">
-          <template #title>{{ label }}</template>
-          <el-menu-item v-for="category in toolCategories" :key="category.id" :index="category.id">
-            {{ category.label }}
-          </el-menu-item>
-        </el-sub-menu>
-        <el-menu-item v-else :index="key">{{ label }}</el-menu-item>
-      </template>
+      <el-menu-item v-for="[key, label] in section.pages" :key="key" :index="key">
+        {{ label }}
+      </el-menu-item>
     </el-menu-item-group>
   </el-menu>
 </template>

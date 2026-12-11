@@ -43,16 +43,22 @@ const category = computed(() => toolCategories.find((item) => item.id === props.
 const methodsHere = computed(() => category.value?.methods ?? [method.value])
 const theme = computed(() => analysisThemes.find(([id]) => id === props.page))
 const title = computed(
-  () =>
-    theme.value?.[1] ??
-    (props.page === 'Explore' ? '数据工作台' : (category.value?.label ?? '分析工具')),
+  () => theme.value?.[1] ?? (props.page === 'Explore' ? '数据工作台' : '分析工具'),
 )
+const methodCategory = computed(() => categoryForMethod(method.value))
+function selectToolTab(value: string | number) {
+  const tab = toolCategories.find(({ id }) => id === value)
+  if (tab && tab.id !== props.page) emit('navigate', tab.id)
+}
+function openTool() {
+  emit('navigate', (methodCategory.value ?? toolCategories[0]).id)
+}
 const description = computed(
   () =>
     theme.value?.[2] ??
     (props.page === 'Explore'
       ? '预览数据、保存样本范围，再进入分析。'
-      : '分析工具 · 直接选择此类方法和参数，不必先进入业务主题。'),
+      : '选择工具类别和方法，设置参数后运行分析。'),
 )
 const parameterLabels: Partial<Record<Method, string>> = {
   spectrum: '窗长（点）',
@@ -172,9 +178,11 @@ function restore() {
   if (!saved.value) return
   selection.value = { ...saved.value.selection }
   if (!theme.value) {
+    const target = categoryForMethod(saved.value.method)
+    if (category.value && !target) return
     method.value = saved.value.method
     parameter.value = saved.value.parameter
-    if (category.value) emit('navigate', categoryForMethod(saved.value.method).id)
+    if (category.value && target) emit('navigate', target.id)
   }
 }
 
@@ -250,6 +258,14 @@ const chart = computed<EChartsOption>(() => {
 <template>
   <div class="workbench-stack">
     <WorkbenchHeader :title="title" :description="description" />
+    <el-tabs
+      v-if="category"
+      :model-value="category.id"
+      aria-label="分析工具类别"
+      @update:model-value="selectToolTab"
+    >
+      <el-tab-pane v-for="tab in toolCategories" :key="tab.id" :label="tab.label" :name="tab.id" />
+    </el-tabs>
     <template v-if="page === 'Explore'">
       <el-tabs v-model="sourceTab" aria-label="数据来源">
         <el-tab-pane label="分析样例" name="sample" />
@@ -282,9 +298,7 @@ const chart = computed<EChartsOption>(() => {
       </ExplorationDataPicker>
       <WorkbenchPanel v-if="page === 'Explore'" compact title="从哪里开始">
         <div class="workbench-actions exploration-start">
-          <el-button type="primary" @click="emit('navigate', categoryForMethod(method).id)"
-            >进入分析工具</el-button
-          >
+          <el-button type="primary" @click="openTool">进入分析工具</el-button>
           <el-button @click="emit('navigate', 'AnalysisCompare')">用这组数据做对比验证</el-button>
         </div>
         <p class="app-caption">
@@ -297,7 +311,9 @@ const chart = computed<EChartsOption>(() => {
         title="分析设置"
         :description="
           theme
-            ? '已选用主题预设；可携带当前数据及参数转到工具页。'
+            ? methodCategory
+              ? '已选用主题预设；可携带当前数据及参数转到工具页。'
+              : '已选用此主题的专属方法。'
             : '请选择方法；计算在浏览器内完成，仅用于合成样例。'
         "
       >
@@ -330,9 +346,7 @@ const chart = computed<EChartsOption>(() => {
         </el-form>
         <div class="workbench-actions exploration-start">
           <el-button type="primary" @click="run">运行分析</el-button>
-          <el-button v-if="theme" @click="emit('navigate', categoryForMethod(method).id)"
-            >带到分析工具</el-button
-          >
+          <el-button v-if="theme && methodCategory" @click="openTool">带到分析工具</el-button>
         </div>
       </WorkbenchPanel>
       <el-alert v-if="error" :title="error" type="warning" :closable="false" show-icon />

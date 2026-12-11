@@ -121,7 +121,7 @@ export function resolveLocation(hash: string) {
   const workspace = workspaces.find((item) => item.id === workspaceId) ?? adminWorkspace
   if (workspace.id === 'analysis') {
     const tool = toolCategories.find(({ id }) => id === targetPage)
-    if (tool || targetPage === 'AnalysisMethods')
+    if (tool || targetPage === 'AnalysisMethods' || targetPage === 'ToolSpecialty')
       return { workspace, page: (tool ?? toolCategories[0]).id }
   }
 

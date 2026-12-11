@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { ElMessage } from 'element-plus'
+import { Plus } from '@element-plus/icons-vue'
 import { WORKBENCH_MOCK } from '../api/workbench'
 import WorkbenchHeader from '../components/workbench/WorkbenchHeader.vue'
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
@@ -29,6 +30,12 @@ const list = computed(() => {
     [user.id, user.name, user.role].some((text) => text.toLowerCase().includes(term)),
   )
 })
+const addRow = freshUser()
+const tableRows = computed(() => [...list.value, addRow])
+function mergeAddRow({ row, columnIndex }: { row: PreviewUser; columnIndex: number }) {
+  if (row.id !== addRow.id) return
+  return columnIndex === 0 ? [1, 7] : [0, 0]
+}
 function edit(user?: PreviewUser) {
   existing.value = Boolean(user)
   draft.value = user ? { ...user } : freshUser()
@@ -75,10 +82,22 @@ async function save() {
           clearable
           class="user-search"
         />
-        <el-button type="primary" @click="edit()">新增用户</el-button>
       </template>
-      <el-table :data="list" size="small" aria-label="用户列表">
-        <el-table-column prop="name" label="姓名" min-width="120" />
+      <el-table
+        :data="tableRows"
+        row-key="id"
+        :span-method="mergeAddRow"
+        size="small"
+        aria-label="用户列表"
+      >
+        <el-table-column prop="name" label="姓名" min-width="120">
+          <template #default="{ row }">
+            <el-button v-if="row.id === addRow.id" :icon="Plus" text type="primary" @click="edit()">
+              新增用户
+            </el-button>
+            <template v-else>{{ row.name }}</template>
+          </template>
+        </el-table-column>
         <el-table-column prop="id" label="账号 ID" min-width="125" />
         <el-table-column prop="role" label="角色" min-width="95" />
         <el-table-column prop="phone" label="联系电话" min-width="125" />
@@ -96,6 +115,7 @@ async function save() {
           </template>
         </el-table-column>
       </el-table>
+      <p v-if="!list.length" class="app-caption">没有符合条件的用户。</p>
     </WorkbenchPanel>
   </div>
   <el-dialog
