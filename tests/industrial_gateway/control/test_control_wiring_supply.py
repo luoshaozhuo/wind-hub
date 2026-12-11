@@ -150,7 +150,7 @@ def config_db() -> Iterator[sqlite3.Connection]:
             "INSERT INTO pt_member VALUES ('modbus_wtg_sim',?,'dcems_g1')", (point,)
         )
         db.execute(
-            'INSERT INTO pt_point_group VALUES (?,"dcems_g1","all")', (point,)
+            "INSERT INTO pt_point_group VALUES (?,'dcems_g1','all')", (point,)
         )
     for protocol, point_set in (("ads", "ads_points"), ("iec104", "iec104_points")):
         for point in ("active_power_setpoint", "actual_active_power"):
@@ -168,7 +168,7 @@ def config_db() -> Iterator[sqlite3.Connection]:
                 (f"{protocol}_wtg_sim", point, point_set),
             )
             db.execute(
-                'INSERT INTO pt_point_group VALUES (?,?,"all")',
+                "INSERT INTO pt_point_group VALUES (?,?,'all')",
                 (point, point_set),
             )
     base = {
@@ -244,6 +244,19 @@ def test_three_independent_g1_interfaces_and_real_feedback(
     assert config_db.execute(
         "SELECT COUNT(*) FROM inst_dev_ext_modbus"
     ).fetchone()[0] == 3
+    pad = config_db.execute(
+        "SELECT e.address FROM pt_member m JOIN pt_point_ext_modbus e "
+        "ON e.point_name=m.point_name AND e.point_set_id=m.point_set_id "
+        "WHERE m.table_name='dcems_g1_interface_modbus' "
+        "AND m.point_set_id='dcems_g1_padding' ORDER BY e.address"
+    ).fetchall()
+    assert [row[0] for row in pad] == list(range(12800, 12808))
+    assert config_db.execute(
+        "SELECT COUNT(*) FROM pt_member WHERE table_name='modbus_wtg_sim'"
+    ).fetchone()[0] == 49
+    assert config_db.execute(
+        "SELECT COUNT(*) FROM pt_member WHERE table_name='dcems_g1_interface_modbus'"
+    ).fetchone()[0] == 57
     assert config_db.execute(
         "SELECT COUNT(*) FROM task_commander"
     ).fetchone()[0] == 2
