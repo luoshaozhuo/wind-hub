@@ -47,9 +47,7 @@ def config_db() -> Iterator[sqlite3.Connection]:
             "endpoint": "commander:50052",
             "token_env": "WIND_HUB_GATEWAY_COMMANDER_TOKEN",
         },
-        "mappings": [
-            {"variable_id": "ctrlActPow", "target_point_id": "ctrlActPow"}
-        ],
+        "mappings": [{"variable_id": "ctrlActPow", "target_point_id": "ctrlActPow"}],
         "simulation": {
             "endpoint": "data-generator:50061",
             "token_env": "WIND_HUB_GATEWAY_GENERATOR_TOKEN",
@@ -59,8 +57,14 @@ def config_db() -> Iterator[sqlite3.Connection]:
     db.execute(
         "INSERT INTO task_gateway VALUES (?,?,?,?,?,?,?,?)",
         (
-            "gateway:gw-g1-wtg", "gateway-g1", "WTG_SIM01", "127.0.0.1",
-            15021, json.dumps(base), 1, "G1 Modbus",
+            "gateway:gw-g1-wtg",
+            "gateway-g1",
+            "WTG_SIM01",
+            "127.0.0.1",
+            15021,
+            json.dumps(base),
+            1,
+            "G1 Modbus",
         ),
     )
     for name, device_id in (
@@ -70,12 +74,20 @@ def config_db() -> Iterator[sqlite3.Connection]:
         db.execute(
             "INSERT INTO task_gateway VALUES (?,?,?,?,?,?,?,?)",
             (
-                name, "gateway-g2", device_id, "127.0.0.1", 18000,
-                json.dumps({
-                    "enabled": False, "target": {"kind": "none"},
-                    "mappings": [],
-                }),
-                0, "G2",
+                name,
+                "gateway-g2",
+                device_id,
+                "127.0.0.1",
+                18000,
+                json.dumps(
+                    {
+                        "enabled": False,
+                        "target": {"kind": "none"},
+                        "mappings": [],
+                    }
+                ),
+                0,
+                "G2",
             ),
         )
     yield db
@@ -95,7 +107,8 @@ def test_all_dcems_listeners_are_modbus_and_route_to_distinct_plcs(
     assert {row[2] for row in rows} == {"modbus"}
     mapped = [
         json.loads(row[3])["mappings"][0]["target_device_id"]
-        for row in rows if row[0] != "gateway:gw-g1-wtg"
+        for row in rows
+        if row[0] != "gateway:gw-g1-wtg"
     ]
     assert set(mapped) == {"WTG_ADS_SIM", "WTG_I104_SIM"}
     assert config_db.execute("SELECT COUNT(*) FROM task_commander").fetchone()[0] == 2

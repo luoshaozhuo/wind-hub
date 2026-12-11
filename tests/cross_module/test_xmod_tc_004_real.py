@@ -54,9 +54,7 @@ def test_xmod_tc_004_vendor_gateway_commander_real_plc(
     ingress = int_segment["gateway_g1"]
     commander = int_segment["commander"]
     _require_active_control_hash(int_manifest["config_hash"], ingress, commander)
-    _require_modbus_g1_control_mapping(
-        ingress, generator["device_id"], dcems["control_point"]
-    )
+    _require_modbus_g1_control_mapping(ingress, generator["device_id"], dcems["control_point"])
     session = _login(dcems)
 
     with grpc.insecure_channel(generator["endpoint"]) as channel:

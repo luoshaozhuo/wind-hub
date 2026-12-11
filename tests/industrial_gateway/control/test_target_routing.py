@@ -46,9 +46,7 @@ async def test_modbus_ingress_routes_to_independent_plc_device(
             return ()
 
         def capture(self, **kwargs: Any) -> bool:
-            observed.append(
-                (kwargs["device_id"], kwargs["point_id"], kwargs["value"])
-            )
+            observed.append((kwargs["device_id"], kwargs["point_id"], kwargs["value"]))
             return True
 
         def pending_for(self, _gateway_id: str) -> int:
@@ -139,9 +137,7 @@ async def test_modbus_ingress_routes_to_independent_plc_device(
         unit_id=1,
     )
 
-    def listener(
-        _server_id: str, _resolved: Any, _store: Any, on_write: Any
-    ) -> None:
+    def listener(_server_id: str, _resolved: Any, _store: Any, on_write: Any) -> None:
         callbacks["write"] = on_write
         return None
 

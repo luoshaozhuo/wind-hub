@@ -29,9 +29,9 @@ from contracts import commander_pb2_grpc as commander_rpc
 from contracts import common_pb2 as common
 from contracts import common_pb2_grpc as common_rpc
 from contracts import configuration_pb2 as config_pb
-from contracts.scalar_codec import decode_scalar
 from contracts import data_generator_pb2 as generator
 from contracts import data_generator_pb2_grpc as generator_rpc
+from contracts.scalar_codec import decode_scalar
 from tests.e2e.conftest import docker_inspect, require_token
 from tests.e2e.test_three_exit import _dcems, _sql
 
@@ -106,10 +106,7 @@ def _events(config: dict, filter_text: str) -> list[common.Event]:
     return list(result.events)
 
 
-
-def _require_active_control_hash(
-    expected_hash: str, ingress: dict, commander_config: dict
-) -> None:
+def _require_active_control_hash(expected_hash: str, ingress: dict, commander_config: dict) -> None:
     """Reject stale Gateway/Commander instances before a real DCEMS control attempt."""
     assert len(expected_hash) == 64
     for name, config in (("gateway_g1", ingress), ("commander", commander_config)):
@@ -126,7 +123,6 @@ def _require_active_control_hash(
         )
 
 
-
 def _require_modbus_g1_control_mapping(
     ingress: dict, target_device_id: str, control_point: str
 ) -> None:
@@ -138,36 +134,32 @@ def _require_modbus_g1_control_mapping(
     dto = config_pb.GatewayRuntimeConfig()
     assert response.applied_config.Unpack(dto), "BLOCKED: G1 has no active Gateway DTO"
     tasks = [task for task in dto.tasks if task.id == ingress["gateway_id"]]
-    assert len(tasks) == 1 and tasks[0].effective_enabled, (
-        "BLOCKED: active G1 control task is missing"
-    )
+    assert (
+        len(tasks) == 1 and tasks[0].effective_enabled
+    ), "BLOCKED: active G1 control task is missing"
     task = tasks[0]
     devices = [device for device in dto.devices if device.device_id == task.device_id]
-    assert len(devices) == 1 and devices[0].protocol == "modbus", (
-        "BLOCKED: DCEMS G1 must serve Modbus independently of PLC protocol"
-    )
+    assert (
+        len(devices) == 1 and devices[0].protocol == "modbus"
+    ), "BLOCKED: DCEMS G1 must serve Modbus independently of PLC protocol"
     table = next(
         (item for item in dto.point_tables if item.table_name == devices[0].point_table_name),
         None,
     )
     assert table is not None and table.protocol == "modbus"
-    controls = {
-        field.column: decode_scalar(field.value) for field in task.control_parameters
-    }
+    controls = {field.column: decode_scalar(field.value) for field in task.control_parameters}
     settings = json.loads(controls["control"])
     matches = [
-        mapping
-        for mapping in settings["mappings"]
-        if mapping["variable_id"] == control_point
+        mapping for mapping in settings["mappings"] if mapping["variable_id"] == control_point
     ]
     assert len(matches) == 1, "BLOCKED: G1 command register has no unique mapping"
     target = matches[0]
-    assert target.get("target_device_id") or task.device_id == target_device_id, (
-        "BLOCKED: cross-protocol Commander route requires an explicit target device"
-    )
-    assert target.get("target_device_id", task.device_id) == target_device_id, (
-        "BLOCKED: G1 control mapping targets the wrong physical PLC"
-    )
+    assert (
+        target.get("target_device_id") or task.device_id == target_device_id
+    ), "BLOCKED: cross-protocol Commander route requires an explicit target device"
+    assert (
+        target.get("target_device_id", task.device_id) == target_device_id
+    ), "BLOCKED: G1 control mapping targets the wrong physical PLC"
 
 
 def _request_id(before: set[str], config: dict, *, issued_at: datetime) -> str:

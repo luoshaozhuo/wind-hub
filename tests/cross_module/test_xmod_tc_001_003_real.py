@@ -164,7 +164,8 @@ def _observe_generation(
                             )
                             redis_sample = observed["redis"][0]
                             candidates = [
-                                item for item in window_rows
+                                item
+                                for item in window_rows
                                 if item["sample_id"] == redis_sample["sample_id"]
                             ]
                             matching = next(
@@ -222,9 +223,7 @@ def _observe_generation(
                         "truth_samples": len(truth),
                         "outlet_counts": {key: len(rows) for key, rows in observed.items()},
                         "latest_redis_sample_id": (
-                            observed["redis"][0].get("sample_id")
-                            if observed.get("redis")
-                            else None
+                            observed["redis"][0].get("sample_id") if observed.get("redis") else None
                         ),
                     }
                 )

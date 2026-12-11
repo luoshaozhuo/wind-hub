@@ -226,7 +226,6 @@ def _redis(config: dict[str, Any]) -> list[dict[str, Any]]:
     ]
 
 
-
 def _storage_good_value(value: Any, quality: PointQuality) -> int | float | None:
     """Return only valid GOOD samples; absent values are legal only when not collected."""
     kind = value.WhichOneof("value")

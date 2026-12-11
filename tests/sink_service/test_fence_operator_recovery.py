@@ -126,9 +126,7 @@ def _docker_inspect_stub(
     def inspect(*args: object, **kwargs: object) -> subprocess.CompletedProcess[str]:
         command = args[0]
         assert isinstance(command, list)
-        assert command == [
-            "docker", "inspect", "--format", "{{json .}}", "a" * 64
-        ]
+        assert command == ["docker", "inspect", "--format", "{{json .}}", "a" * 64]
         return subprocess.CompletedProcess(
             command,
             0,
