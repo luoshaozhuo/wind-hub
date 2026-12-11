@@ -20,7 +20,10 @@ from sink_service.application.output_quota import OutputQuota
 from sink_service.infrastructure.adapters.outbound.kafka_pool import SharedKafkaOutput
 from sink_service.infrastructure.quota_config import worker_output_quota
 from sink_service.infrastructure.realtime_runtime import CurrentSinkRealtime
-from sink_service.infrastructure.reliable_runtime import CurrentReliableDeliveryRuntime
+from sink_service.infrastructure.reliable_runtime import (
+    CurrentReliableDeliveryRuntime,
+    _historical_readable_points,
+)
 from sink_service.infrastructure.runtime_config import RuntimeSinkPlan, sink_plan
 
 _LOG = logging.getLogger(__name__)
@@ -97,14 +100,15 @@ class SinkDataWorker:
                 table = tables.get(device.point_table_name)
                 if table is None:
                     raise ValueError("Reliable source PointTable missing")
+                full_table = _historical_readable_points(table)
                 selected = frozenset(
                     point.point_name
                     for point in table.points
-                    if task.point_group in point.point_groups
+                    if point.point_name in full_table
+                    and task.point_group in point.point_groups
                 )
                 if not selected:
                     raise ValueError("Reliable Device PointGroup is empty")
-                full_table = frozenset(point.point_name for point in table.points)
                 if selected != full_table:
                     raise ValueError(
                         "Reliable Kafka PointGroup must match the entire historical PointTable"
