@@ -20,6 +20,7 @@ import DataExplorePage from './pages/DataExplorePage.vue'
 import WorkspacePlaceholderPage from './pages/WorkspacePlaceholderPage.vue'
 import WorkspaceDock from './components/workbench/WorkspaceDock.vue'
 import WorkspaceMenu from './components/workbench/WorkspaceMenu.vue'
+import SiteDiagnosticsPage from './pages/SiteDiagnosticsPage.vue'
 import { WORKBENCH_MOCK } from './api/workbench'
 import { useConfigStore } from './stores/config'
 import { useServerSnapshot } from './composables/useServerSnapshot'
@@ -28,15 +29,33 @@ import { defaultPage, resolveLocation, workspaces } from './domain/workspaces'
 import type { PageId, WorkspaceId } from './domain/workspaces'
 
 const configStore = useConfigStore()
-const { connecting, apiError, retry } = useServerSnapshot()
 const { isMobile, isDesktop } = useViewport()
 const location = ref(resolveLocation(window.location.hash))
 const mobileNavOpen = ref(false)
-const diagnosticsTab = ref('debug')
-const configurationTab = ref('files')
+const selectedSite = ref('')
+const configurationTab = ref('settings')
 const lastPage: Partial<Record<WorkspaceId, PageId>> = {}
 const workspace = computed(() => location.value.workspace)
 const menu = computed(() => location.value.page)
+const windFarms = computed(() => {
+  const id = configStore.systemInfo.siteId.trim()
+  return id ? [{ id, name: configStore.systemInfo.siteName.trim() || id }] : []
+})
+const activeSite = computed({
+  get: () =>
+    windFarms.value.find(({ id }) => id === selectedSite.value)?.id ?? windFarms.value[0]?.id ?? '',
+  set: (id: string) => {
+    if (windFarms.value.some((site) => site.id === id)) selectedSite.value = id
+  },
+})
+const siteScoped = computed(() => menu.value === 'Overview' || menu.value === 'Debug')
+const { connecting, apiError, retry, settingsPending } = useServerSnapshot(
+  computed(() => !siteScoped.value || Boolean(activeSite.value)),
+)
+function openSiteConfig() {
+  configurationTab.value = 'settings'
+  navigate('admin', WORKBENCH_MOCK ? 'Config' : 'Settings')
+}
 const syncLocation = () => {
   location.value = resolveLocation(window.location.hash)
   lastPage[workspace.value.id] = menu.value
@@ -159,27 +178,40 @@ const energySection = computed(() =>
           <template #default><el-button size="small" @click="retry">Retry</el-button></template>
         </el-alert>
         <section class="content">
-          <SystemOverviewPage v-if="menu === 'Overview' && WORKBENCH_MOCK" />
-          <section v-else-if="menu === 'Debug' && WORKBENCH_MOCK" class="diagnostics-workspace">
-            <header class="diagnostics-workspace-heading">
-              <h1 class="app-section-title">系统诊断</h1>
-              <p class="app-body">检查网络与设备协议，查看资源健康和运行日志。</p>
-            </header>
-            <el-tabs v-model="diagnosticsTab" aria-label="诊断视图">
-              <el-tab-pane label="诊断工具" name="debug" lazy><DebugPage embedded /></el-tab-pane>
-              <el-tab-pane label="系统健康" name="health" lazy
-                ><SystemHealthPage embedded
-              /></el-tab-pane>
-              <el-tab-pane label="运行日志" name="logs" lazy><LogsPage embedded /></el-tab-pane>
-            </el-tabs>
-          </section>
+          <template v-if="siteScoped">
+            <template v-if="activeSite">
+              <SystemOverviewPage v-if="menu === 'Overview' && WORKBENCH_MOCK" :key="activeSite" />
+              <SiteDiagnosticsPage
+                v-else-if="WORKBENCH_MOCK"
+                :key="activeSite"
+                :site-id="activeSite"
+              />
+              <component :is="legacyPage" v-else-if="legacyPage" :key="activeSite" />
+            </template>
+            <el-skeleton v-else-if="settingsPending" :rows="3" animated />
+            <el-card v-else shadow="never">
+              <el-empty description="尚未配置风场">
+                <el-button type="primary" class="app-primary-action" @click="openSiteConfig"
+                  >前往系统配置</el-button
+                >
+              </el-empty>
+            </el-card>
+          </template>
           <el-tabs v-else-if="menu === 'Config' && WORKBENCH_MOCK" v-model="configurationTab">
             <el-tab-pane label="配置文件" name="files" lazy><ConfigPage /></el-tab-pane>
             <el-tab-pane label="配置更新" name="reload" lazy
               ><AdminWorkbenchPage section="reload"
             /></el-tab-pane>
-            <el-tab-pane label="系统设置" name="settings" lazy><SettingsPage /></el-tab-pane>
+
+            <el-tab-pane label="系统设置" name="settings" lazy>
+              <SettingsPage v-model:wind-farm="activeSite" :wind-farms="windFarms" />
+            </el-tab-pane>
           </el-tabs>
+          <SettingsPage
+            v-else-if="menu === 'Settings'"
+            v-model:wind-farm="activeSite"
+            :wind-farms="windFarms"
+          />
           <component :is="legacyPage" v-else-if="legacyPage" />
           <AdminWorkbenchPage v-else-if="adminSection" :section="adminSection" />
           <PipelinePage v-else-if="menu === 'Pipeline'" @navigate="selectMenu" />
@@ -207,18 +239,3 @@ const energySection = computed(() =>
     <WorkspaceMenu :workspace="workspace" :active="menu" @select="selectMenu" />
   </el-drawer>
 </template>
-
-<style scoped>
-.diagnostics-workspace {
-  min-width: 0;
-  --el-color-primary: var(--app-status-info);
-}
-.diagnostics-workspace-heading {
-  display: grid;
-  gap: var(--app-space-1);
-  margin-bottom: var(--app-space-3);
-}
-.diagnostics-workspace-heading p {
-  margin: 0;
-}
-</style>

@@ -15,6 +15,7 @@ import {
 } from './data'
 import { clearCommandOverrides } from './values'
 import { seedLogs } from './logs'
+import { savedSiteIdentity } from './siteIdentity'
 
 export type OperationDto = components['schemas']['OperationResponse']
 
@@ -92,7 +93,7 @@ function seedSinkRuntime(sinks: MockSink[]): Map<string, SinkRuntime> {
 function seedState(): MockState {
   const devices = structuredClone(devicesSeed)
   const tasks = structuredClone(tasksSeed)
-  const settings = structuredClone(settingsSeed)
+  const settings = { ...structuredClone(settingsSeed), ...savedSiteIdentity() }
   const yaml = seedYamlFiles(settings, devices, tasks)
   return {
     settings,
