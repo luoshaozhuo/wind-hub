@@ -1,4 +1,7 @@
-import { http, HttpResponse } from 'msw'
+import { delay, http, HttpResponse } from 'msw'
+import type { ConfigurationSnapshot, ConfigUpdateResult } from '../domain/projectConfig'
+import { mockDatabaseBase64, mockDatabaseSha } from './configBackupFixture'
+import { mockState } from './state'
 import { findMockUnit, mockLifecycle, mockUnitState } from './overview'
 import { analysisDevices, analysisPoints } from '../domain/workbench'
 import type {
@@ -13,7 +16,7 @@ import type {
 } from '../domain/workbench'
 
 const CURRENT_HASH = 'a83f0b2c'
-const DESIRED_HASH = 'b947d1ef'
+const DESIRED_HASH = mockDatabaseSha
 const now = () => new Date().toISOString()
 const modules: ModuleSummary[] = [
   {
@@ -129,11 +132,11 @@ function operate(operation: AdminOperation) {
     if (!module?.manageable || !unit?.manageable) return fail('该服务不能由业务模块列表操作。')
     if (operation.action === 'reload') {
       if (mockUnitState(unit) !== 'running') return fail('主机可达且模块运行中才能重载配置。', 409)
-      module.configHash = DESIRED_HASH
+      module.configHash = admin.desiredConfigHash
     } else {
       const failure = mockLifecycle(operation.id, operation.action)
       if (failure) return fail(failure, 409)
-      if (operation.action === 'start') module.configHash = DESIRED_HASH
+      if (operation.action === 'start') module.configHash = admin.desiredConfigHash
     }
     log(`${{ start: '启动', stop: '停止', reload: '重载配置' }[operation.action]} · ${module.name}`)
   } else if (operation.action === 'plan') {
@@ -280,7 +283,109 @@ function samples(filter: SampleFilter) {
 }
 
 const api = '*/api/v1/ui-preview'
+const project = api + '/project-config/:siteId'
+const backupBytes = () => Uint8Array.from(atob(mockDatabaseBase64), (char) => char.charCodeAt(0))
+
+function configService() {
+  return findMockUnit('configuration')
+}
+function configurationStatus(): ConfigurationSnapshot {
+  const service = configService()
+  // RPC accessibility is independent from reachability of the Docker management plane.
+  const connected = service?.runtime === 'running'
+  return {
+    connected,
+    softwareVersion: connected
+      ? (service?.info.find((row) => row.label === '软件版本')?.value ?? null)
+      : null,
+    databaseVersion: connected ? 1 : null,
+    configHash: connected ? admin.desiredConfigHash : null,
+    modules: admin.modules
+      .filter((module) => module.id !== 'configuration')
+      .map((module) => {
+        const unit = findMockUnit(module.id)
+        const state = unit ? mockUnitState(unit) : 'unknown'
+        return {
+          id: module.id,
+          name: module.name,
+          host: unit?.hostId ?? '—',
+          state,
+          configHash: state === 'running' ? module.configHash : null,
+          lastKnownHash: state === 'running' ? null : module.configHash,
+        }
+      }),
+  }
+}
+
+function eligibleProject(siteId: unknown) {
+  return Boolean(mockState.settings.site_id) && siteId === mockState.settings.site_id
+}
+function guardConfig(siteId: unknown, request: Request) {
+  if (!eligibleProject(siteId)) return fail('当前风场已变化，未执行操作。', 409)
+  if (request.signal.aborted) return fail('请求已取消。', 409)
+  if (configService()?.runtime !== 'running') return fail('配置服务连接异常。', 503)
+  if (request.headers.get('If-Match') !== '"' + admin.desiredConfigHash + '"')
+    return fail('配置 Hash 已变化，请核对后重试。', 409)
+}
 export const workbenchHandlers = [
+  http.get(project + '/status', ({ params }) =>
+    eligibleProject(params.siteId)
+      ? HttpResponse.json(configurationStatus())
+      : fail('请先配置当前风场。', 409),
+  ),
+  http.get(
+    project + '/backup',
+    ({ params, request }) =>
+      guardConfig(params.siteId, request) ??
+      new HttpResponse(backupBytes().buffer, {
+        headers: { 'Content-Type': 'application/x-sqlite3' },
+      }),
+  ),
+  http.post(project + '/restore', async ({ params, request }) => {
+    const denied = guardConfig(params.siteId, request)
+    if (denied) return denied
+    const expected = backupBytes()
+    const supplied = new Uint8Array(await request.arrayBuffer())
+    await delay(300)
+    const stale = guardConfig(params.siteId, request)
+    if (stale) return stale
+    if (supplied.length !== expected.length || !supplied.every((byte, i) => byte === expected[i]))
+      return fail('只接受本 Mock 预览下载的 SQLite 示例备份。未应用文件。')
+    // The fixture matches the same configuration; a restore alone never reloads a module.
+    log('恢复 Mock 配置库备份')
+    return new HttpResponse(null, { status: 204 })
+  }),
+  http.post(project + '/notify', async ({ params, request }) => {
+    await delay(450)
+    const denied = guardConfig(params.siteId, request)
+    if (denied) return denied
+    const results = admin.modules
+      .filter((module) => module.id !== 'configuration')
+      .map((module): ConfigUpdateResult => {
+        const identity = { id: module.id, name: module.name }
+        const unit = findMockUnit(module.id)
+        const state = unit ? mockUnitState(unit) : 'unknown'
+        if (state !== 'running')
+          return {
+            ...identity,
+            result: 'skipped',
+            detail:
+              state === 'unreachable'
+                ? '模块通信异常，未能通知'
+                : state === 'not-installed'
+                  ? '模块未部署'
+                  : state === 'stopped'
+                    ? '模块未运行'
+                    : '模块状态未确认',
+          }
+        if (module.configHash === admin.desiredConfigHash)
+          return { ...identity, result: 'current', detail: 'Hash 已一致' }
+        module.configHash = admin.desiredConfigHash
+        return { ...identity, result: 'updated', detail: 'Mock 模块已确认加载' }
+      })
+    log('通知所有业务模块更新配置')
+    return HttpResponse.json(results)
+  }),
   http.get(`${api}/admin`, () => HttpResponse.json(adminSnapshot())),
   http.post(`${api}/admin`, async ({ request }) =>
     operate((await request.json()) as AdminOperation),

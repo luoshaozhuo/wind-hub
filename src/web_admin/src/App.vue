@@ -11,6 +11,8 @@ import DebugPage from './pages/DebugPage.vue'
 import SystemHealthPage from './pages/SystemHealthPage.vue'
 import SettingsPage from './pages/SettingsPage.vue'
 import ConfigPage from './pages/ConfigPage.vue'
+import ProjectConfigurationPage from './pages/ProjectConfigurationPage.vue'
+import ConfigurationUpdatePage from './pages/ConfigurationUpdatePage.vue'
 import LogsPage from './pages/LogsPage.vue'
 import AdminWorkbenchPage from './pages/AdminWorkbenchPage.vue'
 import PipelinePage from './pages/PipelinePage.vue'
@@ -33,7 +35,7 @@ const { isMobile, isDesktop } = useViewport()
 const location = ref(resolveLocation(window.location.hash))
 const mobileNavOpen = ref(false)
 const selectedSite = ref('')
-const configurationTab = ref('settings')
+const configurationTab = ref('project')
 const lastPage: Partial<Record<WorkspaceId, PageId>> = {}
 const workspace = computed(() => location.value.workspace)
 const menu = computed(() => location.value.page)
@@ -53,7 +55,7 @@ const { connecting, apiError, retry, settingsPending } = useServerSnapshot(
   computed(() => !siteScoped.value || Boolean(activeSite.value)),
 )
 function openSiteConfig() {
-  configurationTab.value = 'settings'
+  configurationTab.value = 'project'
   navigate('admin', WORKBENCH_MOCK ? 'Config' : 'Settings')
 }
 const syncLocation = () => {
@@ -200,15 +202,19 @@ const energySection = computed(() =>
           <section v-else-if="menu === 'Config' && WORKBENCH_MOCK" class="configuration-workspace">
             <header class="configuration-heading">
               <h1 class="app-section-title">系统配置</h1>
-              <p class="app-body">维护风场和服务设置，管理配置文件，查看模块已生效的配置。</p>
+              <p class="app-body">查看风场设备，管理配置库与模块生效版本。</p>
             </header>
             <el-tabs v-model="configurationTab" aria-label="配置视图">
-              <el-tab-pane label="配置文件" name="files" lazy><ConfigPage embedded /></el-tab-pane>
-              <el-tab-pane label="配置更新" name="reload" lazy
-                ><AdminWorkbenchPage section="reload" compact
-              /></el-tab-pane>
-              <el-tab-pane label="系统设置" name="settings" lazy>
-                <SettingsPage embedded v-model:wind-farm="activeSite" :wind-farms="windFarms" />
+              <el-tab-pane label="项目配置" name="project" lazy>
+                <ProjectConfigurationPage v-model="activeSite" :farms="windFarms" />
+              </el-tab-pane>
+              <el-tab-pane label="配置更新" name="reload" lazy>
+                <ConfigurationUpdatePage
+                  v-if="configurationTab === 'reload'"
+                  :key="activeSite"
+                  :site-id="activeSite"
+                  :site-name="windFarms.find((farm) => farm.id === activeSite)?.name ?? activeSite"
+                />
               </el-tab-pane>
             </el-tabs>
           </section>
