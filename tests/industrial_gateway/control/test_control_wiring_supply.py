@@ -20,7 +20,7 @@ from scripts.deployment.align_dcems_seed import _contract, apply
 from sink_service.infrastructure.runtime_config import sink_plan
 from tests.cross_module.prepare_control_wiring import provision, rewrite_int_draft
 
-pytestmark = [pytest.mark.module, pytest.mark.functional, pytest.mark.mock_service]
+pytestmark = [pytest.mark.module, pytest.mark.functional]
 
 _FEEDBACK = {"iec104": "actual_active_power", "ads": "actual_active_power"}
 
