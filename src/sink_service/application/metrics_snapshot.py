@@ -63,7 +63,9 @@ class DeliveryMetricSampler:
             totals: dict[str, int] = {name: int(getattr(engine, name)) for name in self._COUNTERS}
             totals["write_success_total"] = int(engine.write_success_total)
             if reliable:
-                totals["dead_letter_total"] = int(engine.dlq_total)
+                totals["dead_letter_total"] = int(
+                    engine.dlq_total + engine.dlq_invalid_batches_total
+                )
             else:
                 totals["dropped_total"] = int(engine.dropped_total)
             history = self._samples.setdefault(delivery_id, deque())
