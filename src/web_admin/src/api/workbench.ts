@@ -6,6 +6,7 @@ import type {
   DiagnosticCatalog,
   HostProbeResult,
   HostProbeTarget,
+  SubnetProbeResult,
   PointObservation,
   WriteObservation,
 } from '../domain/siteDiagnostics'
@@ -85,8 +86,14 @@ export const siteDiagnosticsApi = {
       signal,
       timeoutMs: 6000,
     }),
-  probeHost: (siteId: string, target: HostProbeTarget, signal: AbortSignal) =>
-    preview<HostProbeResult>(diagnosticPath(siteId, 'host-probe'), target, {
+  probeNetwork: (siteId: string, network: string, signal: AbortSignal) =>
+    preview<SubnetProbeResult>(
+      diagnosticPath(siteId, 'subnet-probe'),
+      { network },
+      { signal, timeoutMs: 8000 },
+    ),
+  probePorts: (siteId: string, target: HostProbeTarget, signal: AbortSignal) =>
+    preview<HostProbeResult>(diagnosticPath(siteId, 'port-probe'), target, {
       signal,
       timeoutMs: 8000,
     }),

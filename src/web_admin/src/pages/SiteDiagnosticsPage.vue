@@ -168,7 +168,7 @@ async function write() {
       <p class="app-caption">Mock 预览：不发起真实网络探测、设备写入或 Docker 操作。</p>
     </header>
     <el-tabs v-model="tab" aria-label="诊断视图">
-      <el-tab-pane name="hosts" label="主机探测" />
+      <el-tab-pane name="hosts" label="网络探测" />
       <el-tab-pane name="protocol" label="协议测试" />
       <el-tab-pane name="logs" label="运行日志" />
     </el-tabs>
@@ -178,9 +178,9 @@ async function write() {
       v-else-if="tab === 'hosts'"
       :site-id="siteId"
       :instances="catalog.data.value?.instances ?? []"
+      :networks="catalog.data.value?.networks ?? []"
       :catalog-pending="catalog.isPending.value"
       :catalog-error="catalog.isError.value"
-      class="diagnostic-layout"
     />
     <div v-else class="diagnostic-layout">
       <el-card shadow="never">
@@ -323,7 +323,12 @@ async function write() {
             size="small"
             empty-text="点表没有可读测点"
           >
-            <el-table-column label="测点" prop="point" min-width="104" />
+            <el-table-column label="测点" min-width="125">
+              <template #default="{ row }">
+                <div>{{ row.point }}</div>
+                <div v-if="row.error" class="app-text-fault">{{ row.error }}</div>
+              </template>
+            </el-table-column>
             <el-table-column label="Raw · Hex" min-width="112">
               <template #default="{ row }"
                 ><code>{{ row.raw ?? '—' }}</code></template
@@ -338,13 +343,7 @@ async function write() {
                 {{ row.business == null ? '' : row.unit }}</template
               >
             </el-table-column>
-            <el-table-column label="结果" min-width="110">
-              <template #default="{ row }"
-                ><span :class="row.error ? 'app-text-fault' : 'app-caption'">{{
-                  row.error ?? row.dataType
-                }}</span></template
-              >
-            </el-table-column>
+            <el-table-column label="协议数据类型" prop="dataType" min-width="118" />
           </el-table>
           <p class="app-caption">字节列是 Mock 标量样本，不是现场网络报文。</p>
         </template>

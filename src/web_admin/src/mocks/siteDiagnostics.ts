@@ -1,6 +1,7 @@
 import { delay, http, HttpResponse } from 'msw'
 import {
   normalizeProbeIp,
+  subnetOf,
   type HostProbeResult,
   type PointObservation,
   type PortObservation,
@@ -12,6 +13,13 @@ import { mockState } from './state'
 import { pointBoolAt, pointValueAt } from './values'
 
 const root = '*/api/v1/ui-preview/diagnostics/:siteId'
+const configuredNetworks = [
+  '192.168.10.0/24',
+  '192.168.60.0/24',
+  '192.168.100.0/24',
+  '192.168.130.0/24',
+  '192.168.151.0/24',
+]
 const services = {
   application: [
     [22, 'SSH'],
@@ -101,12 +109,12 @@ function observation(deviceId: string, point: MockPointDef, index: number): Poin
   const { bytes, decoded } = scalar(sample, point.data_type)
   return { ...common, raw: bytes, decoded, business: engineeringValue(point, decoded) }
 }
-const status = (state: PortObservation['state']) => state
 
 export const siteDiagnosticsHandlers = [
   http.get(root + '/catalog', ({ params }) => {
     if (!currentSite(params.siteId)) return fail('请先选择已配置的电场。', 409)
     return HttpResponse.json({
+      networks: configuredNetworks,
       instances: mockState.devices.map(({ device_id, host }) => ({ id: device_id, address: host })),
       writable: Object.fromEntries(
         mockState.devices
@@ -120,7 +128,28 @@ export const siteDiagnosticsHandlers = [
       ),
     })
   }),
-  http.post(root + '/host-probe', async ({ params, request }) => {
+  http.post(root + '/subnet-probe', async ({ params, request }) => {
+    const body = (await request.json().catch(() => null)) as { network?: unknown } | null
+    await delay(350)
+    if (request.signal.aborted) return fail('请求已中止。', 409)
+    if (!currentSite(params.siteId)) return fail('风场已切换。', 409)
+    const subnet = typeof body?.network === 'string' ? subnetOf(body.network) : null
+    if (!subnet) return fail('请输入有效的 IPv4 网段。')
+    const entries = inventory().filter((entry) => subnet.contains(entry.ip))
+    const unique = new Map(
+      entries
+        .filter((entry) => entry.up)
+        .map((entry) => [entry.ip, { ip: entry.ip, hostname: entry.hostname }]),
+    )
+    return HttpResponse.json({
+      network: subnet.network,
+      hasSamples: entries.length > 0,
+      hosts: [...unique.values()].sort((a, b) =>
+        a.ip.localeCompare(b.ip, undefined, { numeric: true }),
+      ),
+    })
+  }),
+  http.post(root + '/port-probe', async ({ params, request }) => {
     const target = (await request.json().catch(() => null)) as {
       kind?: unknown
       instanceId?: unknown
@@ -142,23 +171,16 @@ export const siteDiagnosticsHandlers = [
         : null
     if (!ip) return fail('请输入有效的单个 IP，或选择配置了 IP 的设备实例。')
     const entry = inventory().find((host) => normalizeProbeIp(host.ip) === ip)
-    const ports: PortObservation[] = [
-      ...services.application.map(([port, service]) => ({
-        port,
-        description: '常用应用 · ' + service,
-      })),
-      ...services.industrial.map(([port, service]) => ({
-        port,
-        description: '工业协议 · ' + service,
-      })),
-    ]
-      .sort((a, b) => a.port - b.port)
-      .map((port) => ({
-        ...port,
-        state: status(
-          !entry?.up ? 'not-checked' : entry.ports.includes(port.port) ? 'open' : 'closed',
-        ),
-      }))
+    const descriptions = new Map<number, string>([
+      ...services.application.map(([port, name]) => [port, '常用应用 · ' + name] as const),
+      ...services.industrial.map(([port, name]) => [port, '工业协议 · ' + name] as const),
+    ])
+    const ports: PortObservation[] = entry?.up
+      ? [...new Set(entry.ports)]
+          .filter((port) => Number.isInteger(port) && port >= 1 && port <= 65535)
+          .sort((a, b) => a - b)
+          .map((port) => ({ port, description: descriptions.get(port) ?? '自定义端口' }))
+      : []
     const result: HostProbeResult = {
       ip,
       hostname: entry?.hostname ?? null,

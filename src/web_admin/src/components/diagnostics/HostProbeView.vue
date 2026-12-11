@@ -3,38 +3,35 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { siteDiagnosticsApi } from '../../api/workbench'
 import {
   normalizeProbeIp,
+  subnetOf,
   type DiagnosticInstance,
   type HostProbeResult,
   type HostProbeTarget,
-  type PortObservation,
+  type SubnetProbeResult,
 } from '../../domain/siteDiagnostics'
 
 const props = defineProps<{
   siteId: string
   instances: DiagnosticInstance[]
+  networks: string[]
   catalogPending: boolean
   catalogError: boolean
 }>()
-const mode = ref<'instance' | 'ip'>('instance')
-const instanceId = ref('')
-const address = ref('')
-const result = ref<HostProbeResult | null>(null)
-const busy = ref(false)
-const error = ref('')
-let pending: AbortController | null = null
-
-const instance = computed(() => props.instances.find((entry) => entry.id === instanceId.value))
-const addressError = computed(() =>
-  mode.value === 'ip' && address.value.trim() && !normalizeProbeIp(address.value)
-    ? '请输入有效的 IPv4 或 IPv6 地址，不含端口或网段。'
-    : '',
+const networkInput = ref('')
+const targetInput = ref('')
+const hostPage = ref(1)
+const pageSize = 12
+const start = computed(() => (hostPage.value - 1) * pageSize)
+const network = computed(() => subnetOf(networkInput.value)?.network)
+const device = computed(() =>
+  props.instances.find(({ id }) => 'instance:' + id === targetInput.value),
 )
 const target = computed<HostProbeTarget | null>(() => {
-  if (mode.value === 'instance')
-    return instance.value && normalizeProbeIp(instance.value.address)
-      ? { kind: 'instance', instanceId: instance.value.id }
+  if (device.value)
+    return normalizeProbeIp(device.value.address)
+      ? { kind: 'instance', instanceId: device.value.id }
       : null
-  const ip = normalizeProbeIp(address.value)
+  const ip = normalizeProbeIp(targetInput.value)
   return ip ? { kind: 'ip', ip } : null
 })
 const hostStates = {
@@ -42,148 +39,277 @@ const hostStates = {
   'no-response': ['无响应', 'warning'],
   'not-checked': ['未检测', 'info'],
 } as const
-const portStates = {
-  open: ['开放', 'success'],
-  closed: ['关闭', 'info'],
-  'not-checked': ['未检测', 'info'],
-} as const
 
-function reset() {
-  pending?.abort()
-  pending = null
-  busy.value = false
-  error.value = ''
-  result.value = null
-}
-watch([mode, instanceId, address, () => instance.value?.address], reset, { flush: 'sync' })
-onBeforeUnmount(reset)
+function useProbe<T>() {
+  const result = ref<T | null>(null)
+  const busy = ref(false)
+  const error = ref('')
+  let pending: AbortController | null = null
 
-async function probe() {
-  if (busy.value || !target.value) return
-  reset()
-  const request = new AbortController()
-  pending = request
-  busy.value = true
-  try {
-    const response = await siteDiagnosticsApi.probeHost(props.siteId, target.value, request.signal)
-    if (pending === request) result.value = response
-  } catch (cause) {
-    if (pending === request) error.value = cause instanceof Error ? cause.message : '探测失败。'
-  } finally {
-    if (pending === request) {
-      pending = null
-      busy.value = false
+  function reset() {
+    pending?.abort()
+    pending = null
+    busy.value = false
+    error.value = ''
+    result.value = null
+  }
+  onBeforeUnmount(reset)
+
+  async function run(job: (signal: AbortSignal) => Promise<T>) {
+    if (busy.value) return
+    reset()
+    const controller = new AbortController()
+    pending = controller
+    busy.value = true
+    try {
+      const response = await job(controller.signal)
+      if (pending === controller) result.value = response
+    } catch (cause) {
+      if (pending === controller)
+        error.value = cause instanceof Error ? cause.message : '探测失败。'
+    } finally {
+      if (pending === controller) {
+        busy.value = false
+        pending = null
+      }
     }
   }
+  return { result, busy, error, reset, run }
+}
+const {
+  result: hosts,
+  busy: discovering,
+  error: hostError,
+  reset: resetHosts,
+  run: runHosts,
+} = useProbe<SubnetProbeResult>()
+const {
+  result: ports,
+  busy: probing,
+  error: portError,
+  reset: resetPorts,
+  run: runPorts,
+} = useProbe<HostProbeResult>()
+watch(
+  networkInput,
+  () => {
+    hostPage.value = 1
+    resetHosts()
+  },
+  { flush: 'sync' },
+)
+watch([targetInput, () => device.value?.address], resetPorts, { flush: 'sync' })
+function discover() {
+  const cidr = network.value
+  if (cidr) {
+    hostPage.value = 1
+    void runHosts((signal) => siteDiagnosticsApi.probeNetwork(props.siteId, cidr, signal))
+  }
+}
+function probe() {
+  const endpoint = target.value
+  if (endpoint)
+    void runPorts((signal) => siteDiagnosticsApi.probePorts(props.siteId, endpoint, signal))
 }
 </script>
 
 <template>
-  <div class="host-probe">
+  <div class="network-probes">
     <el-card shadow="never">
-      <template #header><h2 class="app-panel-title">探测目标</h2></template>
-      <el-form label-position="top" @submit.prevent="probe">
-        <el-form-item label="目标来源">
-          <el-radio-group v-model="mode">
-            <el-radio-button value="instance">选择设备实例</el-radio-button>
-            <el-radio-button value="ip">手动输入 IP</el-radio-button>
-          </el-radio-group>
-        </el-form-item>
+      <template #header>
+        <div class="probe-heading">
+          <h2 class="app-panel-title">主机探测</h2>
+          <p class="app-caption">按网段列出有响应的主机。</p>
+        </div>
+      </template>
+      <el-form label-position="top" @submit.prevent="discover">
         <el-form-item
-          v-if="mode === 'instance'"
-          label="设备实例"
-          :error="instance && !target ? '这个实例没有有效的 IP，请检查配置。' : undefined"
+          label="IPv4 网段"
+          :error="networkInput && !network ? '请输入有效网段，例如 192.168.10.0/24。' : undefined"
         >
           <el-select
-            v-model="instanceId"
+            v-model="networkInput"
+            placeholder="选择或输入网段，如 192.168.10.0/24"
             filterable
+            allow-create
+            default-first-option
             clearable
             class="app-full-width"
-            placeholder="选择当前风场的一台设备"
             :loading="catalogPending"
-            no-data-text="当前风场没有配置设备实例"
+          >
+            <el-option v-for="cidr in networks" :key="cidr" :label="cidr" :value="cidr" />
+          </el-select>
+        </el-form-item>
+        <div class="probe-actions app-actions">
+          <span class="app-caption">手输后按 Enter 确认。</span>
+          <el-button
+            type="primary"
+            class="app-primary-action"
+            native-type="submit"
+            :disabled="!network"
+            :loading="discovering"
+            >开始主机探测</el-button
+          >
+        </div>
+      </el-form>
+      <el-alert
+        v-if="hostError"
+        class="app-mt-3"
+        type="warning"
+        :title="hostError"
+        :closable="false"
+      />
+      <el-skeleton v-else-if="discovering" class="app-mt-3" :rows="3" animated />
+      <template v-else-if="hosts">
+        <p class="app-caption">{{ hosts.network }} · {{ hosts.hosts.length }} 台有响应</p>
+        <el-table
+          :data="hosts.hosts.slice(start, start + pageSize)"
+          row-key="ip"
+          size="small"
+          :empty-text="hosts.hasSamples ? '模拟样本中没有发现有响应的主机' : 'Mock 暂无此网段样本'"
+        >
+          <el-table-column label="IP" prop="ip" min-width="125" />
+          <el-table-column label="主机名" min-width="100">
+            <template #default="{ row }">{{ row.hostname ?? '未解析' }}</template>
+          </el-table-column>
+        </el-table>
+        <div v-if="hosts.hosts.length > pageSize" class="pagination">
+          <el-pagination
+            v-model:current-page="hostPage"
+            :page-size="pageSize"
+            :total="hosts.hosts.length"
+            small
+            layout="prev, pager, next"
+          />
+        </div>
+      </template>
+    </el-card>
+    <el-card shadow="never">
+      <template #header>
+        <div class="probe-heading">
+          <h2 class="app-panel-title">端口探测</h2>
+          <p class="app-caption">按单台设备或 IP 列出检出的开放端口。</p>
+        </div>
+      </template>
+      <el-form label-position="top" @submit.prevent="probe">
+        <el-form-item
+          label="设备实例或 IP"
+          :error="
+            targetInput && !target
+              ? device
+                ? '此实例没有配置有效 IP。'
+                : '请输入一个有效的 IPv4 或 IPv6 地址。'
+              : undefined
+          "
+        >
+          <el-select
+            v-model="targetInput"
+            placeholder="选择一台设备或输入 IP"
+            filterable
+            allow-create
+            default-first-option
+            clearable
+            class="app-full-width"
+            :loading="catalogPending"
           >
             <el-option
               v-for="entry in instances"
               :key="entry.id"
               :label="entry.id + ' · ' + entry.address"
-              :value="entry.id"
+              :value="'instance:' + entry.id"
             />
           </el-select>
         </el-form-item>
-        <el-alert
-          v-if="mode === 'instance' && catalogError"
-          type="warning"
-          title="无法读取当前风场的实例。可改用手动输入 IP。"
-          :closable="false"
-        />
-        <el-form-item v-if="mode === 'ip'" label="IP 地址" :error="addressError || undefined">
-          <el-input v-model="address" placeholder="例如 192.168.10.20" clearable />
-        </el-form-item>
-        <p class="app-caption">一次检查主机响应及全部预设常用 TCP 端口，无需选择端口类型。</p>
         <div class="probe-actions app-actions">
+          <span class="app-caption">手输后按 Enter 确认。</span>
           <el-button
             type="primary"
             class="app-primary-action"
             native-type="submit"
             :disabled="!target"
-            :loading="busy"
-            >开始探测</el-button
+            :loading="probing"
+            >开始端口探测</el-button
           >
         </div>
       </el-form>
-    </el-card>
-
-    <el-card shadow="never">
-      <template #header><h2 class="app-panel-title">探测结果</h2></template>
-      <el-alert v-if="error" type="warning" :title="error" :closable="false" />
-      <el-skeleton v-else-if="busy" :rows="4" animated />
-      <template v-else-if="result">
-        <el-descriptions :column="1" border size="small">
-          <el-descriptions-item label="IP">{{ result.ip }}</el-descriptions-item>
-          <el-descriptions-item label="主机名">{{
-            result.hostname || (result.state === 'not-checked' ? '未检测' : '未解析')
-          }}</el-descriptions-item>
-          <el-descriptions-item v-if="result.instanceId" label="实例">{{
-            result.instanceId
-          }}</el-descriptions-item>
-          <el-descriptions-item label="主机响应">
-            <el-tag :type="hostStates[result.state][1]" size="small">{{
-              hostStates[result.state][0]
-            }}</el-tag>
-          </el-descriptions-item>
-        </el-descriptions>
-        <p class="app-caption" v-if="result.state === 'not-checked'">
-          Mock 没有此地址的记录，不能判断是否有响应。
+      <el-alert
+        v-if="portError"
+        class="app-mt-3"
+        type="warning"
+        :title="portError"
+        :closable="false"
+      />
+      <el-skeleton v-else-if="probing" class="app-mt-3" :rows="3" animated />
+      <template v-else-if="ports">
+        <div class="probe-summary app-actions">
+          <span class="app-panel-title">{{ ports.ip }}</span>
+          <span v-if="ports.hostname || ports.instanceId" class="app-caption">{{
+            ports.hostname ?? ports.instanceId
+          }}</span>
+          <el-tag :type="hostStates[ports.state][1]" size="small">{{
+            hostStates[ports.state][0]
+          }}</el-tag>
+        </div>
+        <p v-if="ports.state === 'not-checked'" class="app-caption">
+          Mock 暂无该 IP 的探测样本，不判断端口状态。
         </p>
-        <p class="app-caption">端口说明表示预设用途，不等于确认服务或协议可用。</p>
-        <el-table :data="result.ports" row-key="port" size="small">
-          <el-table-column label="端口" width="88">
-            <template #default="{ row }">{{ row.port }}/TCP</template>
-          </el-table-column>
-          <el-table-column label="状态" width="82">
-            <template #default="{ row }">
-              <el-tag :type="portStates[(row as PortObservation).state][1]" size="small">
-                {{ portStates[(row as PortObservation).state][0] }}
-              </el-tag>
-            </template>
-          </el-table-column>
-          <el-table-column label="说明" prop="description" min-width="146" />
-        </el-table>
+        <p v-else-if="ports.state === 'no-response'" class="app-caption">
+          未收到主机响应，端口状态未检测。
+        </p>
+        <template v-else>
+          <p class="app-caption">
+            {{ ports.ports.length }} 个开放端口。说明是端口用途，不等于确认服务可用。
+          </p>
+          <el-table :data="ports.ports" row-key="port" size="small" empty-text="未检出开放端口">
+            <el-table-column label="开放端口" width="100">
+              <template #default="{ row }">{{ row.port }}/TCP</template>
+            </el-table-column>
+            <el-table-column label="说明" prop="description" min-width="130" />
+          </el-table>
+        </template>
       </template>
-      <el-empty v-else description="选择一台设备实例，或手动输入 IP" :image-size="60" />
     </el-card>
+    <el-alert
+      v-if="catalogError"
+      class="probe-catalog-error"
+      type="warning"
+      title="暂时无法读取当前风场的可选网段和实例，仍可手动输入。"
+      :closable="false"
+    />
   </div>
 </template>
 
 <style scoped>
-.probe-actions {
-  justify-content: flex-end;
-  margin-top: var(--app-space-3);
+.network-probes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--app-card-gap);
 }
-@media (max-width: 767px) {
-  .probe-actions {
-    justify-content: flex-start;
+.network-probes > * {
+  min-width: 0;
+}
+.probe-heading {
+  display: grid;
+  gap: var(--app-space-1);
+}
+.probe-heading p {
+  margin: 0;
+}
+.probe-actions {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.probe-summary {
+  flex-wrap: wrap;
+  margin-top: var(--app-space-4);
+}
+.probe-catalog-error {
+  grid-column: 1/-1;
+}
+@media (max-width: 1199px) {
+  .network-probes {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 </style>

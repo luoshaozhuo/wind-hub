@@ -3,7 +3,6 @@ export type HostProbeTarget = { kind: 'instance'; instanceId: string } | { kind:
 export type PortObservation = {
   port: number
   description: string
-  state: 'open' | 'closed' | 'not-checked'
 }
 export type HostProbeResult = {
   ip: string
@@ -12,7 +11,13 @@ export type HostProbeResult = {
   state: 'responded' | 'no-response' | 'not-checked'
   ports: PortObservation[]
 }
+export type SubnetProbeResult = {
+  network: string
+  hasSamples: boolean
+  hosts: { ip: string; hostname: string | null }[]
+}
 export type DiagnosticCatalog = {
+  networks: string[]
   instances: DiagnosticInstance[]
   writable: Record<string, string[]>
 }
@@ -27,6 +32,35 @@ export function normalizeProbeIp(input: string): string | null {
     return new URL('http://[' + ip + ']/').hostname.slice(1, -1)
   } catch {
     return null
+  }
+}
+
+function ipv4Number(ip: string): number | null {
+  const normalized = normalizeProbeIp(ip)
+  return normalized && !normalized.includes(':')
+    ? normalized.split('.').reduce((value, part) => value * 256 + Number(part), 0)
+    : null
+}
+
+export function subnetOf(cidr: string) {
+  const [ip, prefixText, extra] = cidr.trim().split('/')
+  const value = ipv4Number(ip)
+  if (
+    extra !== undefined ||
+    !/^(?:0|[1-9]|[12]\d|3[012])$/.test(prefixText ?? '') ||
+    value === null
+  )
+    return null
+  const prefix = Number(prefixText)
+  const span = 2 ** (32 - prefix)
+  const lower = Math.floor(value / span) * span
+  const network = [24, 16, 8, 0].map((shift) => (lower >>> shift) & 255).join('.') + '/' + prefix
+  return {
+    network,
+    contains(address: string) {
+      const candidate = ipv4Number(address)
+      return candidate !== null && candidate >= lower && candidate < lower + span
+    },
   }
 }
 
