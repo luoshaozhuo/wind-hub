@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 import json
 import sqlite3
 
@@ -13,7 +14,7 @@ pytestmark = [pytest.mark.module, pytest.mark.functional, pytest.mark.mock_servi
 
 
 @pytest.fixture
-def config_db() -> sqlite3.Connection:
+def config_db() -> Iterator[sqlite3.Connection]:
     db = sqlite3.connect(":memory:")
     db.executescript(
         """
