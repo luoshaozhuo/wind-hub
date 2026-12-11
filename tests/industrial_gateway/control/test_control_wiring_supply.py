@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
 import json
 import sqlite3
+from collections.abc import Iterator
 
 import pytest
 
