@@ -170,7 +170,7 @@ def _batch() -> DataBatch:
 
     now = datetime(2026, 1, 1, tzinfo=UTC)
     return DataBatch(
-        "gen",
+        "gen-1",
         1,
         now,
         (DataPoint("GW01", "a", 1.0, now), DataPoint("GW01", "b", 2.0, now)),
