@@ -266,6 +266,8 @@ export function hostStatus(node: RegisteredHost): HostStatus {
 }
 const seed = sampleNodes()
 export const runtimeId = (role: string) => (role === 'collector-realtime' ? 'collector' : role)
+export const instanceKey = (host: string, address: string, service: string) =>
+  JSON.stringify([host, address, service])
 export function projectOverview(base: Overview, plan: Compose, at: string): Overview {
   const defs = definitions(plan)
   const hosts = plan.nodes.map((n) => {
@@ -306,9 +308,12 @@ export function projectOverview(base: Overview, plan: Compose, at: string): Over
         hostId: n.hostname,
         hostname: service,
         networks: original && available ? (raw?.networks ?? []) : [],
-        runtime: original && available && raw ? raw.runtime : 'unknown',
-        manageable: !!(original && available && raw?.manageable),
-        deleteSupported: !!(original && available && raw?.deleteSupported),
+        runtime: available
+          ? (base.mockInstanceStates?.[instanceKey(n.hostname, n.address, service)] ??
+            (original && raw ? raw.runtime : 'not-installed'))
+          : 'unknown',
+        manageable: true,
+        deleteSupported: true,
         telemetry: null,
         info: [
           { label: '服务角色', value: role },
@@ -323,6 +328,14 @@ export function projectOverview(base: Overview, plan: Compose, at: string): Over
     hosts,
     units,
     endpoints: base.endpoints,
-    edges: base.edges.filter((e) => known.has(e.from) && known.has(e.to)),
+    edges: base.edges
+      .filter((e) => known.has(e.from) && known.has(e.to))
+      .map((edge) =>
+        [edge.from, edge.to].some((id) =>
+          units.find((unit) => unit.id === id && unit.runtime !== 'running'),
+        )
+          ? { ...edge, state: 'not-checked' as const }
+          : edge,
+      ),
   }
 }

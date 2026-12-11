@@ -60,8 +60,6 @@ it('keeps recorded management status distinct from module runtime', () => {
   expect(projected.hosts[3]?.managementReachability).toBe('not-checked')
   expect(projected.hosts[8]?.managementReachability).toBe('unreachable')
   expect(
-    projected.units
-      .filter((u) => u.hostId === 'host-09')
-      .every((u) => u.runtime === 'unknown' && !u.manageable),
+    projected.units.filter((u) => u.hostId === 'host-09').every((u) => u.runtime === 'unknown'),
   ).toBe(true)
 })

@@ -42,13 +42,13 @@ const refreshingForOperation = ref(false)
 const confirming = ref(false)
 const uncertain = ref<Record<string, { target: Runtime; label: string }>>({})
 const resultRuntime: Record<Lifecycle, Runtime> = {
-  install: 'running',
+  install: 'stopped',
   start: 'running',
   stop: 'stopped',
   delete: 'not-installed',
 }
 const verb: Record<Lifecycle, string> = {
-  install: '部署并启动',
+  install: '安装',
   start: '启动',
   stop: '停止',
   delete: '删除',
@@ -181,7 +181,7 @@ const logsId = computed(() => unit.value?.id ?? '')
 const logsKey = computed(() => ['workbench', 'overview-logs', logsId.value] as const)
 const logs = useQuery({
   queryKey: logsKey,
-  queryFn: ({ queryKey, signal }) => overviewApi.logs(queryKey[2], signal),
+  queryFn: ({ queryKey, signal }) => overviewApi.instanceLogs(queryKey[2], signal),
   enabled: computed(
     () => !!logsId.value && unitHostReachable.value && unit.value?.runtime !== 'unknown',
   ),
@@ -194,15 +194,22 @@ const logs = useQuery({
   gcTime: 0,
 })
 const operation = useMutation({
-  mutationFn: ({ id, action }: { id: string; action: Lifecycle; label: string }) =>
-    overviewApi.operate(id, action),
+  mutationFn: ({
+    id,
+    address,
+    action,
+  }: {
+    id: string
+    address: string
+    action: Lifecycle
+    label: string
+  }) => overviewApi.operateInstance(id, address, action),
   onMutate: async ({ id }) => {
     activeOperation.value = id
     await cache.cancelQueries({ queryKey: key })
   },
   onSuccess: (result, input) => {
-    const runtime = result.units.find(({ id }) => id === input.id)?.runtime
-    ElMessage.success(runtime === 'running' ? 'Mock 进程已启动，健康状态待复检' : 'Mock 操作已完成')
+    ElMessage.success('Mock ' + verb[input.action] + '完成')
     cache.setQueryData(key, result)
     void cache.invalidateQueries({ queryKey: ['workbench', 'admin'] })
     void cache.invalidateQueries({ queryKey: ['workbench', 'overview-logs', input.id] })
@@ -279,10 +286,10 @@ async function run(action: Lifecycle) {
   const mark = selectionGeneration
   const label = current.hostId + ' / ' + current.hostname
   const details: Record<Lifecycle, string> = {
-    install: '部署会同时启动该实例。',
+    install: '安装后保持停止，要运行请另点启动。',
     start: '启动后会重新检查模块健康。',
     stop: '该实例会停止处理数据或命令，不会自动停止其他模块。',
-    delete: '只删除已停止的 Mock 实例，不清理数据。',
+    delete: '只删除已停止的 Mock 容器，保留部署清单和数据。',
   }
   confirming.value = true
   try {
@@ -320,7 +327,8 @@ async function run(action: Lifecycle) {
       ElMessage.warning('对象状态已变化，未执行操作。')
       return
     }
-    operation.mutate({ id: current.id, action, label })
+    const address = refreshed.hosts.find((host) => host.id === fresh.hostId)?.address
+    if (address) operation.mutate({ id: current.id, address, action, label })
   } finally {
     refreshingForOperation.value = false
   }

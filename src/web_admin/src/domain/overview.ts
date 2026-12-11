@@ -54,7 +54,13 @@ export type Edge = {
   labelX?: number
   labelY?: number
 }
-export type Overview = { hosts: Host[]; units: Unit[]; endpoints: Endpoint[]; edges: Edge[] }
+export type Overview = {
+  hosts: Host[]
+  units: Unit[]
+  endpoints: Endpoint[]
+  edges: Edge[]
+  mockInstanceStates?: Record<string, Runtime>
+}
 export function getHostReachability(hosts: Host[], id: string | undefined): Reachability {
   return hosts.find((host) => host.id === id)?.managementReachability ?? 'not-checked'
 }

@@ -15,7 +15,7 @@ import {
   type Runtime,
 } from '../domain/overview'
 
-import { readCompose, projectOverview } from '../domain/composeDeployment'
+import { readCompose, projectOverview, instanceKey } from '../domain/composeDeployment'
 import { deploymentHost, readDeployment, roleForUnit } from '../domain/deploymentPlan'
 
 const base = '*/api/v1/ui-preview/overview'
@@ -78,6 +78,8 @@ function simulateTelemetry(id: string, time: string): UnitTelemetry | null {
 }
 const middleware = new Set<string>(['redis', 'nats', 'kafka', 'tdengine'])
 const logEntries: Record<string, Log[]> = {}
+const instanceLogs = new Map<string, Log[]>()
+const instanceStates: Record<string, Runtime> = {}
 let logSequence = 0
 const healthChecks = new Map<string, NonNullable<Unit['health']>['checks']>()
 const recheckAt = new Map<string, number>()
@@ -92,6 +94,7 @@ const edge = (
   kind: Edge['kind'] = 'data',
 ): Edge => ({ id, from, to, path, labelX: x, labelY: y, state, kind })
 const snapshot: Overview = {
+  mockInstanceStates: instanceStates,
   hosts: [
     {
       id: deploymentHost.hostname,
@@ -303,8 +306,14 @@ export function mockLifecycle(id: string, action: Lifecycle): string | undefined
     return '此角色未列入当前单机部署计划。'
   if (getHostReachability(snapshot.hosts, unit.hostId) !== 'reachable')
     return '未确认宿主机可达，暂不可操作。'
+  updateSeed(unit, action)
+}
+
+function updateSeed(unit: Unit, action: Lifecycle, desired?: Runtime) {
+  const id = unit.id
   unit.telemetry = null
-  unit.runtime = action === 'delete' ? 'not-installed' : action === 'stop' ? 'stopped' : 'running'
+  unit.runtime =
+    desired ?? (action === 'delete' ? 'not-installed' : action === 'stop' ? 'stopped' : 'running')
   if (action === 'delete') unit.info = []
   if (action === 'install') {
     unit.info = [
@@ -334,7 +343,7 @@ export function mockLifecycle(id: string, action: Lifecycle): string | undefined
       time: new Date().toISOString(),
       level: 'INFO',
       message: {
-        install: '已部署并启动',
+        install: desired === 'stopped' ? '已安装，待启动' : '已部署并启动',
         start: '已启动',
         stop: '已停止',
         delete: '模拟删除实例（保留数据）',
@@ -375,9 +384,74 @@ function latestLogs(id: string): Log[] {
   return rows.slice(0, LOG_TAIL)
 }
 
+function findInstance(id: string) {
+  const observed = projectOverview(snapshot, readCompose(), new Date().toISOString())
+  const unit = observed.units.find((row) => row.id === id)
+  const host = observed.hosts.find((row) => row.id === unit?.hostId)
+  return unit && host
+    ? { unit, host, key: instanceKey(host.id, host.address, unit.hostname) }
+    : undefined
+}
+
+function instanceOperation(id: string, address: string, action: Lifecycle) {
+  const target = findInstance(id)
+  if (!target || target.host.address !== address) return '模块分配已变化，请重新选择。'
+  if (target.host.managementReachability !== 'reachable') return '主机未就绪，暂不可操作。'
+  if (!canOperateUnit(target.unit, action)) return '当前模块状态不允许此操作。'
+  const next: Runtime =
+    action === 'delete' ? 'not-installed' : action === 'start' ? 'running' : 'stopped'
+  const base = findMockUnit(id)
+  if (base) updateSeed(base, action, next)
+  else
+    instanceLogs.set(
+      target.key,
+      [
+        {
+          id: 'deployment-' + ++logSequence,
+          time: new Date().toISOString(),
+          level: 'INFO',
+          message: {
+            install: '已安装，待启动',
+            start: '已启动',
+            stop: '已停止',
+            delete: '模拟删除实例（保留数据）',
+          }[action],
+        },
+        ...(instanceLogs.get(target.key) ?? []),
+      ].slice(0, LOG_TAIL),
+    )
+  // Canonical fixtures are synchronised through updateSeed so other Mock views keep the same state.
+  if (!base) instanceStates[target.key] = next
+}
+
 export const overviewHandlers = [
   http.get(base, () => HttpResponse.json(readSnapshot(true))),
   http.get(`${base}/logs/:id`, ({ params }) => HttpResponse.json(latestLogs(String(params.id)))),
+  http.get(`${base}/instance-logs/:id`, ({ params }) => {
+    const id = String(params.id),
+      target = findInstance(id)
+    return HttpResponse.json(
+      !target ? [] : findMockUnit(id) ? latestLogs(id) : (instanceLogs.get(target.key) ?? []),
+    )
+  }),
+  http.post(`${base}/instance-operation`, async ({ request }) => {
+    const input = (await request.json().catch(() => null)) as {
+      id?: unknown
+      address?: unknown
+      action?: unknown
+    } | null
+    const { id, address, action } = input ?? {}
+    if (
+      typeof id !== 'string' ||
+      typeof address !== 'string' ||
+      (action !== 'install' && action !== 'start' && action !== 'stop' && action !== 'delete')
+    )
+      return HttpResponse.json({ error: { message: '无效的模块操作。' } }, { status: 409 })
+    const failure = instanceOperation(id, address, action)
+    return failure
+      ? HttpResponse.json({ error: { message: failure } }, { status: 409 })
+      : HttpResponse.json(readSnapshot())
+  }),
   http.post(`${base}/operation`, async ({ request }) => {
     const input = (await request.json().catch(() => null)) as {
       id?: unknown

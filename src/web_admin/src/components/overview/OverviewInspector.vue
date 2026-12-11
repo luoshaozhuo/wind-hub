@@ -41,9 +41,9 @@ const emit = defineEmits<{
 const title = computed(() => props.host?.id ?? props.unit?.title ?? props.endpoint?.title)
 const actions = [
   {
-    label: '部署与启动',
+    label: '安装与启动',
     options: [
-      ['install', '部署'],
+      ['install', '安装'],
       ['start', '启动'],
     ] as const,
   },
@@ -257,7 +257,9 @@ const available = (action: Lifecycle) =>
                   ? '运行中，仅可停止。'
                   : unit.runtime === 'stopped'
                     ? '已停止，可启动或删除 Mock 实例。'
-                    : '部署会同时启动该实例。')
+                    : unit.runtime === 'not-installed'
+                      ? '未安装，只可安装；安装后可启动。'
+                      : '状态未知，暂不可操作。')
           }}
         </p>
         <div class="overview-footer-actions">
