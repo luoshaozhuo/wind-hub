@@ -115,6 +115,16 @@ def _scenario(
                             + point.source_unit.offset_to_base
                         ),
                     }
+                elif asdu_type in {"M_ME_NC_1", "M_ME_TF_1", "C_SE_NC_1"}:
+                    if metadata["data_type"] not in {"float32", "float64"}:
+                        raise GeneratorError("IEC104 floating ASDU requires float output")
+                    metadata["iec104_float"] = {
+                        "scale": point.scale * point.source_unit.scale_to_base,
+                        "offset": (
+                            point.offset * point.source_unit.scale_to_base
+                            + point.source_unit.offset_to_base
+                        ),
+                    }
                 elif asdu_type in {"M_SP_NA_1", "M_SP_TB_1"}:
                     if metadata["data_type"] != "bool":
                         raise GeneratorError("IEC104 single-point monitoring requires bool")
