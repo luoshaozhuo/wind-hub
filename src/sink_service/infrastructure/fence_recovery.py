@@ -12,6 +12,7 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -55,6 +56,48 @@ def _audit(directory: Path, record: dict[str, object]) -> None:
             os.close(dirfd)
 
 
+
+def _verify_stopped_docker_owner(directory: Path, container_id: str) -> str:
+    """Require Docker-daemon proof of a stopped, volume-owning private-PID container."""
+    if re.fullmatch(r"[0-9a-f]{64}", container_id) is None:
+        raise ValueError("stopped Docker container requires its exact 64-hex ID")
+    completed = subprocess.run(
+        ["docker", "inspect", "--format", "{{json .}}", container_id],
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=15,
+    )
+    inspect = json.loads(completed.stdout)
+    if not isinstance(inspect, dict) or inspect.get("Id") != container_id:
+        raise RuntimeError("Docker owner identity cannot be verified")
+    state = inspect.get("State")
+    host_config = inspect.get("HostConfig")
+    if (
+        not isinstance(state, dict)
+        or state.get("Running") is not False
+        or state.get("Pid") != 0
+        or state.get("Status") not in {"exited", "dead"}
+        or not isinstance(host_config, dict)
+        or host_config.get("PidMode", "") not in {"", "private"}
+    ):
+        raise RuntimeError("Docker owner remains active or has an unsafe PID mode")
+    config = inspect.get("Config")
+    hostname = config.get("Hostname") if isinstance(config, dict) else None
+    if not isinstance(hostname, str) or not container_id.startswith(hostname.lower()):
+        raise RuntimeError("stopped Docker hostname does not identify its owner")
+    mounts = inspect.get("Mounts")
+    if not isinstance(mounts, list) or not any(
+        isinstance(item, dict)
+        and isinstance(item.get("Source"), str)
+        and Path(item["Source"]).is_dir()
+        and directory.resolve().is_relative_to(Path(item["Source"]).resolve())
+        for item in mounts
+    ):
+        raise RuntimeError("recovery directory is not on the stopped owner's mounted volume")
+    return hostname.lower()
+
+
 def recover_operator_active_fences(
     directory: Path,
     *,
@@ -65,6 +108,7 @@ def recover_operator_active_fences(
     ticket: str,
     confirm_target_fenced: bool,
     confirm_no_inflight_io: bool,
+    stopped_container_id: str | None = None,
 ) -> tuple[Path, ...]:
     """Move proven-dead active markers into an audit archive under a shared lock.
 
@@ -96,16 +140,34 @@ def recover_operator_active_fences(
             candidates.append((path, record))
         if not candidates:
             raise RuntimeError("matching Sink owner evidence not found")
+        cross_namespace = any(
+            record.get("pid_namespace") != namespace for _, record in candidates
+        )
+        stopped_hostname = ""
+        if cross_namespace:
+            if stopped_container_id is None:
+                raise RuntimeError("cross-namespace recovery requires stopped Docker owner proof")
+            stopped_hostname = _verify_stopped_docker_owner(directory, stopped_container_id)
         for path, record in candidates:
+            same_namespace = record.get("pid_namespace") == namespace
+            owner_exited = (
+                runtime._pid_has_exited(record.get("owner_pid"), record.get("owner_start"))
+                and runtime._pid_has_exited(record.get("worker_pid"), record.get("worker_start"))
+                if same_namespace
+                else (
+                    stopped_hostname != ""
+                    and record.get("container_id_prefix") == stopped_hostname
+                    and stopped_container_id is not None
+                    and stopped_container_id.startswith(stopped_hostname)
+                )
+            )
             if (
                 record.get("version") != 1
                 or record.get("phase") != "active"
                 or record.get("token") != expected_token
                 or record.get("config_hash") != expected_config_hash
                 or record.get("boot_id") != boot_id
-                or record.get("pid_namespace") != namespace
-                or not runtime._pid_has_exited(record.get("owner_pid"), record.get("owner_start"))
-                or not runtime._pid_has_exited(record.get("worker_pid"), record.get("worker_start"))
+                or not owner_exited
             ):
                 raise RuntimeError(f"Sink active owner cannot be safely reclaimed: {path.name}")
         operation = uuid.uuid4().hex
@@ -120,6 +182,12 @@ def recover_operator_active_fences(
             "operator_uid": os.getuid(),
             "target_fenced_attested": True,
             "no_inflight_io_attested": True,
+            "cross_namespace": cross_namespace,
+            "stopped_container_sha256": (
+                hashlib.sha256(stopped_container_id.encode("ascii")).hexdigest()
+                if cross_namespace and stopped_container_id is not None
+                else ""
+            ),
             "paths": [path.name for path, _ in candidates],
         }
         _audit(directory, {**common, "phase": "AUTHORIZED"})
@@ -158,6 +226,7 @@ def main() -> None:
     parser.add_argument("--ticket", required=True)
     parser.add_argument("--confirm-target-fenced", action="store_true")
     parser.add_argument("--confirm-no-inflight-io", action="store_true")
+    parser.add_argument("--stopped-container-id")
     args = parser.parse_args()
     archived = recover_operator_active_fences(
         args.fence_dir,
@@ -168,6 +237,7 @@ def main() -> None:
         ticket=args.ticket,
         confirm_target_fenced=args.confirm_target_fenced,
         confirm_no_inflight_io=args.confirm_no_inflight_io,
+        stopped_container_id=args.stopped_container_id,
     )
     for path in archived:
         print(f"RECOVERED_ARCHIVE={path}")
