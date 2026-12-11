@@ -88,7 +88,6 @@ services:
 
   sink:
     image: *windhub-image
-    hostname: sink
     command: ["serve", "sink"]
     environment:
       <<: *business-env
