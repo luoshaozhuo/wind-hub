@@ -104,12 +104,17 @@ def _prepare_g1_point_table(db: sqlite3.Connection, physical_template: str) -> s
             "INSERT INTO pt_set(id,name,description) VALUES (?,?,?)",
             (_G1_PAD_SET, _G1_PAD_SET, "DCEMS read-only FC1 block padding"),
         )
-    slave_id = _row(
-        db, "SELECT slave_id FROM inst_dev_ext_modbus WHERE device_id=?",
-        physical_template,
-    )["slave_id"]
-    if type(slave_id) is not int or not 1 <= slave_id <= 247:
-        raise ValueError("DCEMS Modbus template has invalid slave identity")
+    slaves = db.execute(
+        "SELECT DISTINCT e.slave_id FROM pt_member m JOIN pt_point_ext_modbus e "
+        "ON e.point_name=m.point_name AND e.point_set_id=m.point_set_id "
+        "WHERE m.table_name=? AND m.point_set_id='dcems_g1'",
+        (model["point_table_name"],),
+    ).fetchall()
+    if len(slaves) != 1 or type(slaves[0]["slave_id"]) is not int:
+        raise ValueError("DCEMS Vendor points require one explicit Modbus Unit ID")
+    slave_id = slaves[0]["slave_id"]
+    if not 1 <= slave_id <= 247:
+        raise ValueError("DCEMS Vendor Modbus Unit ID is outside supported range")
     for address in range(12800, 12808):
         name = f"dcems_padding_coil_{address}"
         current = db.execute(
@@ -199,10 +204,18 @@ def _clone_modbus_interface(
     template_ext = _row(
         db, "SELECT * FROM inst_dev_ext_modbus WHERE device_id=?", template_device
     )
+    vendor_slaves = db.execute(
+        "SELECT DISTINCT e.slave_id FROM pt_member m JOIN pt_point_ext_modbus e "
+        "ON e.point_name=m.point_name AND e.point_set_id=m.point_set_id "
+        "WHERE m.table_name=? AND m.point_set_id='dcems_g1'",
+        (_G1_TABLE,),
+    ).fetchall()
+    if len(vendor_slaves) != 1 or type(vendor_slaves[0]["slave_id"]) is not int:
+        raise ValueError("G1 Modbus interface has no unique Vendor Unit ID")
     ext = (
         interface_id,
-        template_ext["slave_id"],
-        template_ext["word_order"],
+        vendor_slaves[0]["slave_id"],
+        "big_endian",
         template_ext["read_merge_max_gap"],
         template_ext["read_plan_cache_size"],
     )
