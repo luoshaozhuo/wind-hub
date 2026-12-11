@@ -20,6 +20,36 @@ from data_generator.domain.model import GeneratorError, Scalar, validate_scalar
 from data_generator.domain.scenario import Scenario
 
 
+def _encode_iec104_physical(value: Scalar, metadata: Mapping[str, object]) -> Scalar:
+    """Encode SI model output using the point's native IEC104 measurement type."""
+    scaled = metadata.get("iec104_scaled")
+    if scaled is not None:
+        if not isinstance(scaled, Mapping):
+            raise GeneratorError("IEC104 scaled measurement encoding is invalid")
+        scale, offset = scaled.get("scale"), scaled.get("offset")
+        if (
+            type(value) not in (int, float)
+            or type(scale) not in (int, float)
+            or type(offset) not in (int, float)
+            or not math.isfinite(value)
+            or not math.isfinite(scale)
+            or not math.isfinite(offset)
+            or scale <= 0
+        ):
+            raise GeneratorError("IEC104 scaled measurement requires finite numeric encoding")
+        raw = (value - offset) / scale
+        if not math.isfinite(raw) or not -32768 <= raw <= 32767:
+            raise GeneratorError("IEC104 scaled measurement outside signed 16-bit range")
+        return round(raw)
+    if metadata.get("iec104_single") is True:
+        if type(value) is bool:
+            return value
+        if type(value) is int and value in (0, 1):
+            return bool(value)
+        raise GeneratorError("IEC104 single-point measurement requires boolean state")
+    return value
+
+
 class PhysicalEngine:
     """One engine per Generation; instances and random state never cross generations."""
 
@@ -245,5 +275,7 @@ class PhysicalEngine:
                         + float(derived["phase"])
                     )
                 )
-            final[(device, point)] = validate_scalar(value, kind)
+            final[(device, point)] = validate_scalar(
+                _encode_iec104_physical(value, metadata), kind
+            )
         return final
