@@ -1,0 +1,275 @@
+#0 building with "default" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 DONE 0.0s
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 2.34kB done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/python:3.11-slim
+#2 ...
+
+#3 [internal] load metadata for docker.io/library/docker:cli
+#3 DONE 2.5s
+
+#2 [internal] load metadata for docker.io/library/python:3.11-slim
+#2 DONE 2.6s
+
+#4 [internal] load .dockerignore
+#4 transferring context: 279B done
+#4 DONE 0.0s
+
+#5 [locked-requirements 1/5] FROM docker.io/library/python:3.11-slim@sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34
+#5 resolve docker.io/library/python:3.11-slim@sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34 0.0s done
+#5 DONE 0.0s
+
+#6 [docker-client 1/1] FROM docker.io/library/docker:cli@sha256:eade43d42d61395f3378ab33afb671f8f31cdc1429a525341911346348173c35
+#6 resolve docker.io/library/docker:cli@sha256:eade43d42d61395f3378ab33afb671f8f31cdc1429a525341911346348173c35 0.0s done
+#6 DONE 0.0s
+
+#7 [internal] load build context
+#7 transferring context: 33.86kB 0.0s done
+#7 DONE 0.0s
+
+#8 [stage-3 6/8] COPY --from=docker-client /usr/local/libexec/docker/cli-plugins/docker-compose /usr/local/lib/docker/cli-plugins/docker-compose
+#8 CACHED
+
+#9 [locked-requirements 5/5] RUN poetry export --only main --extras all --format requirements.txt     --output /tmp/requirements.txt
+#9 CACHED
+
+#10 [stage-3 5/8] COPY --from=docker-client /usr/local/bin/docker /usr/local/bin/docker
+#10 CACHED
+
+#11 [locked-requirements 2/5] WORKDIR /opt/wind-hub
+#11 CACHED
+
+#12 [contract-bindings 3/5] COPY scripts/generate_rpc.py ./scripts/generate_rpc.py
+#12 CACHED
+
+#13 [stage-3 4/8] COPY --from=contract-bindings /opt/wind-hub/src/contracts ./src/contracts
+#13 CACHED
+
+#14 [locked-requirements 4/5] RUN --mount=type=cache,target=/root/.cache/pip     python -m pip install poetry==2.5.1 poetry-plugin-export==1.10.1
+#14 CACHED
+
+#15 [locked-requirements 3/5] COPY pyproject.toml poetry.lock README.md ./
+#15 CACHED
+
+#16 [stage-3 3/8] COPY src ./src
+#16 CACHED
+
+#17 [contract-bindings 4/5] COPY src/contracts ./src/contracts
+#17 CACHED
+
+#18 [contract-bindings 5/5] RUN --mount=type=cache,target=/root/.cache/pip     python -m pip install grpcio-tools==1.81.1 mypy-protobuf==5.1.0     && python scripts/generate_rpc.py
+#18 CACHED
+
+#19 [stage-3 7/8] COPY --from=locked-requirements /tmp/requirements.txt /tmp/requirements.txt
+#19 CACHED
+
+#20 [stage-3 8/8] RUN --mount=type=cache,target=/root/.cache/pip     python -m pip install --require-hashes -r /tmp/requirements.txt     && rm /tmp/requirements.txt     && mkdir -p /app/bootstrap /app/data/configuration /app/data/collector         /app/data/sink /app/data/storage /app/data/commander         /app/data/data-generator /app/data/energy-manager /opt/wind-hub/deploy     && chown -R 65532:65532 /app/data
+#20 0.753 Ignoring colorama: markers 'python_version >= "3.11" and python_version < "4.0" and (platform_system == "Windows" or sys_platform == "win32")' don't match your environment
+#20 1.449 Collecting aiofiles==25.1.0 (from -r /tmp/requirements.txt (line 1))
+#20 3.121   Downloading aiofiles-25.1.0-py3-none-any.whl (14 kB)
+#20 3.396 Collecting aiohappyeyeballs==2.7.1 (from -r /tmp/requirements.txt (line 4))
+#20 3.583   Downloading aiohappyeyeballs-2.7.1-py3-none-any.whl (15 kB)
+#20 4.852 Collecting aiohttp==3.13.5 (from -r /tmp/requirements.txt (line 7))
+#20 5.012   Downloading aiohttp-3.13.5-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl (1.8 MB)
+#20 5.897      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 1.8/1.8 MB 2.2 MB/s eta 0:00:00
+#20 6.087 Collecting aiokafka==0.14.0 (from -r /tmp/requirements.txt (line 128))
+#20 6.249   Downloading aiokafka-0.14.0-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl (1.1 MB)
+#20 6.328      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 1.1/1.1 MB 13.6 MB/s eta 0:00:00
+#20 6.497 Collecting aiosignal==1.4.0 (from -r /tmp/requirements.txt (line 160))
+#20 6.656   Downloading aiosignal-1.4.0-py3-none-any.whl (7.5 kB)
+#20 6.826 Collecting annotated-doc==0.0.6 (from -r /tmp/requirements.txt (line 163))
+#20 6.984   Downloading annotated_doc-0.0.6-py3-none-any.whl (5.3 kB)
+#20 7.153 Collecting annotated-types==0.8.0 (from -r /tmp/requirements.txt (line 166))
+#20 7.312   Downloading annotated_types-0.8.0-py3-none-any.whl (13 kB)
+#20 7.490 Collecting anyio==4.15.1 (from -r /tmp/requirements.txt (line 169))
+#20 7.650   Downloading anyio-4.15.1-py3-none-any.whl (132 kB)
+#20 7.660      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 132.1/132.1 kB 17.8 MB/s eta 0:00:00
+#20 7.850 Collecting async-timeout==5.0.1 (from -r /tmp/requirements.txt (line 172))
+#20 8.009   Downloading async_timeout-5.0.1-py3-none-any.whl (6.2 kB)
+#20 8.205 Collecting asyncpg==0.31.0 (from -r /tmp/requirements.txt (line 175))
+#20 8.365   Downloading asyncpg-0.31.0-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl (3.0 MB)
+#20 8.563      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 3.0/3.0 MB 15.5 MB/s eta 0:00:00
+#20 8.742 Collecting attrs==26.1.0 (from -r /tmp/requirements.txt (line 233))
+#20 8.903   Downloading attrs-26.1.0-py3-none-any.whl (67 kB)
+#20 8.909      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 67.5/67.5 kB 25.8 MB/s eta 0:00:00
+#20 9.090 Collecting certifi==2026.7.22 (from -r /tmp/requirements.txt (line 236))
+#20 9.249   Downloading certifi-2026.7.22-py3-none-any.whl (136 kB)
+#20 9.254      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 137.0/137.0 kB 33.8 MB/s eta 0:00:00
+#20 9.433 Collecting click==8.5.1 (from -r /tmp/requirements.txt (line 239))
+#20 9.622   Downloading click-8.5.1-py3-none-any.whl (126 kB)
+#20 9.632      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 126.2/126.2 kB 23.0 MB/s eta 0:00:00
+#20 9.864 Collecting dbus-next==0.2.3 (from -r /tmp/requirements.txt (line 245))
+#20 10.03   Downloading dbus_next-0.2.3-py3-none-any.whl (57 kB)
+#20 10.04      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 57.9/57.9 kB 6.6 MB/s eta 0:00:00
+#20 10.27 Collecting fastapi==0.115.14 (from -r /tmp/requirements.txt (line 248))
+#20 10.43   Downloading fastapi-0.115.14-py3-none-any.whl (95 kB)
+#20 10.44      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 95.5/95.5 kB 27.8 MB/s eta 0:00:00
+#20 10.65 Collecting frozenlist==1.8.0 (from -r /tmp/requirements.txt (line 251))
+#20 10.81   Downloading frozenlist-1.8.0-cp311-cp311-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl (231 kB)
+#20 10.83      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 231.1/231.1 kB 17.9 MB/s eta 0:00:00
+#20 11.39 Collecting grpcio==1.84.0 (from -r /tmp/requirements.txt (line 382))
+#20 11.55   Downloading grpcio-1.84.0-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.whl (7.2 MB)
+#20 12.03      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 7.2/7.2 MB 15.0 MB/s eta 0:00:00
+#20 12.21 Collecting h11==0.16.0 (from -r /tmp/requirements.txt (line 444))
+#20 12.37   Downloading h11-0.16.0-py3-none-any.whl (37 kB)
+#20 12.60 Collecting hat-aio==0.7.13 (from -r /tmp/requirements.txt (line 447))
+#20 12.81   Downloading hat_aio-0.7.13-cp310.cp311.cp312.cp313.cp314-none-any.whl (14 kB)
+#20 13.03 Collecting hat-asn1==0.7.1 (from -r /tmp/requirements.txt (line 449))
+#20 13.19   Downloading hat_asn1-0.7.1-cp310.cp311.cp312.cp313.cp314-none-any.whl (22 kB)
+#20 13.48 Collecting hat-drivers==0.10.10 (from -r /tmp/requirements.txt (line 451))
+#20 13.69   Downloading hat_drivers-0.10.10-cp310.cp311.cp312.cp313.cp314-abi3-manylinux_2_24_x86_64.whl (303 kB)
+#20 13.71      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 304.0/304.0 kB 18.8 MB/s eta 0:00:00
+#20 13.94 Collecting hat-json==0.6.8 (from -r /tmp/requirements.txt (line 457))
+#20 14.17   Downloading hat_json-0.6.8-cp310.cp311.cp312.cp313.cp314-none-any.whl (17 kB)
+#20 14.40 Collecting hat-peg==0.5.11 (from -r /tmp/requirements.txt (line 459))
+#20 14.62   Downloading hat_peg-0.5.11-cp310.cp311.cp312.cp313.cp314-none-any.whl (10 kB)
+#20 14.85 Collecting hat-sbs==0.7.6 (from -r /tmp/requirements.txt (line 461))
+#20 15.07   Downloading hat_sbs-0.7.6-cp310.cp311.cp312.cp313.cp314-abi3-manylinux_2_24_x86_64.whl (21 kB)
+#20 15.30 Collecting hat-util==0.6.22 (from -r /tmp/requirements.txt (line 467))
+#20 15.51   Downloading hat_util-0.6.22-cp310.cp311.cp312.cp313.cp314-none-any.whl (10 kB)
+#20 15.70 Collecting httptools==0.8.0 (from -r /tmp/requirements.txt (line 469))
+#20 17.05   Downloading httptools-0.8.0-cp311-cp311-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl (464 kB)
+#20 17.08      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 464.7/464.7 kB 16.5 MB/s eta 0:00:00
+#20 17.26 Collecting idna==3.19 (from -r /tmp/requirements.txt (line 520))
+#20 17.42   Downloading idna-3.19-py3-none-any.whl (68 kB)
+#20 17.42      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 68.5/68.5 kB 30.4 MB/s eta 0:00:00
+#20 19.75 Collecting influxdb-client==1.50.0 (from -r /tmp/requirements.txt (line 523))
+#20 19.91   Downloading influxdb_client-1.50.0-py3-none-any.whl (746 kB)
+#20 19.96      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 746.3/746.3 kB 17.7 MB/s eta 0:00:00
+#20 20.13 Collecting jsonschema-specifications==2025.9.1 (from -r /tmp/requirements.txt (line 526))
+#20 20.29   Downloading jsonschema_specifications-2025.9.1-py3-none-any.whl (18 kB)
+#20 20.48 Collecting jsonschema==4.26.0 (from -r /tmp/requirements.txt (line 529))
+#20 20.64   Downloading jsonschema-4.26.0-py3-none-any.whl (90 kB)
+#20 20.65      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 90.6/90.6 kB 43.8 MB/s eta 0:00:00
+#20 20.82 Collecting markdown-it-py==4.2.0 (from -r /tmp/requirements.txt (line 532))
+#20 20.98   Downloading markdown_it_py-4.2.0-py3-none-any.whl (91 kB)
+#20 20.99      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 91.7/91.7 kB 26.0 MB/s eta 0:00:00
+#20 21.16 Collecting mdurl==0.1.2 (from -r /tmp/requirements.txt (line 535))
+#20 21.32   Downloading mdurl-0.1.2-py3-none-any.whl (10.0 kB)
+#20 21.67 Collecting multidict==6.9.1 (from -r /tmp/requirements.txt (line 538))
+#20 21.83   Downloading multidict-6.9.1-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl (320 kB)
+#20 21.86      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 320.7/320.7 kB 13.0 MB/s eta 0:00:00
+#20 22.08 Collecting nats-py==2.16.0 (from -r /tmp/requirements.txt (line 710))
+#20 22.24   Downloading nats_py-2.16.0-py3-none-any.whl (93 kB)
+#20 22.24      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 93.6/93.6 kB 28.5 MB/s eta 0:00:00
+#20 22.42 Collecting packaging==26.3 (from -r /tmp/requirements.txt (line 713))
+#20 22.58   Downloading packaging-26.3-py3-none-any.whl (129 kB)
+#20 22.58      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 130.0/130.0 kB 36.8 MB/s eta 0:00:00
+#20 22.76 Collecting prometheus-client==0.21.1 (from -r /tmp/requirements.txt (line 716))
+#20 22.93   Downloading prometheus_client-0.21.1-py3-none-any.whl (54 kB)
+#20 22.93      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 54.7/54.7 kB 15.3 MB/s eta 0:00:00
+#20 23.12 Collecting prompt-toolkit==3.0.53 (from -r /tmp/requirements.txt (line 719))
+#20 23.28   Downloading prompt_toolkit-3.0.53-py3-none-any.whl (392 kB)
+#20 23.31      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 392.3/392.3 kB 17.5 MB/s eta 0:00:00
+#20 23.52 Collecting propcache==0.5.4 (from -r /tmp/requirements.txt (line 722))
+#20 23.68   Downloading propcache-0.5.4-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl (235 kB)
+#20 23.69      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 235.4/235.4 kB 14.8 MB/s eta 0:00:00
+#20 23.97 Collecting protobuf==6.33.6 (from -r /tmp/requirements.txt (line 861))
+#20 24.13   Downloading protobuf-6.33.6-cp39-abi3-manylinux2014_x86_64.whl (323 kB)
+#20 24.15      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 323.4/323.4 kB 26.0 MB/s eta 0:00:00
+#20 24.37 Collecting pyads==3.6.0 (from -r /tmp/requirements.txt (line 872))
+#20 24.53   Downloading pyads-3.6.0-py3-none-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl (235 kB)
+#20 24.55      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 235.1/235.1 kB 24.6 MB/s eta 0:00:00
+#20 25.26 Collecting pydantic-core==2.46.5 (from -r /tmp/requirements.txt (line 882))
+#20 25.42   Downloading pydantic_core-2.46.5-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (2.1 MB)
+#20 25.51      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 2.1/2.1 MB 22.9 MB/s eta 0:00:00
+#20 25.82 Collecting pydantic==2.13.5 (from -r /tmp/requirements.txt (line 1003))
+#20 25.98   Downloading pydantic-2.13.5-py3-none-any.whl (472 kB)
+#20 26.01      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 472.6/472.6 kB 13.6 MB/s eta 0:00:00
+#20 26.19 Collecting pygments==2.21.0 (from -r /tmp/requirements.txt (line 1006))
+#20 26.35   Downloading pygments-2.21.0-py3-none-any.whl (1.3 MB)
+#20 26.45      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 1.3/1.3 MB 12.8 MB/s eta 0:00:00
+#20 26.63 Collecting pymodbus==3.15.0 (from -r /tmp/requirements.txt (line 1009))
+#20 26.80   Downloading pymodbus-3.15.0-py3-none-any.whl (167 kB)
+#20 26.81      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 167.6/167.6 kB 31.7 MB/s eta 0:00:00
+#20 26.98 Collecting pyserial==3.5 (from -r /tmp/requirements.txt (line 1012))
+#20 27.13   Downloading pyserial-3.5-py2.py3-none-any.whl (90 kB)
+#20 27.14      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 90.6/90.6 kB 28.0 MB/s eta 0:00:00
+#20 27.31 Collecting python-dateutil==2.9.0.post0 (from -r /tmp/requirements.txt (line 1015))
+#20 27.47   Downloading python_dateutil-2.9.0.post0-py2.py3-none-any.whl (229 kB)
+#20 27.50      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 229.9/229.9 kB 8.4 MB/s eta 0:00:00
+#20 27.68 Collecting python-dotenv==1.2.3 (from -r /tmp/requirements.txt (line 1018))
+#20 27.84   Downloading python_dotenv-1.2.3-py3-none-any.whl (22 kB)
+#20 28.03 Collecting pyyaml==6.0.3 (from -r /tmp/requirements.txt (line 1021))
+#20 28.19   Downloading pyyaml-6.0.3-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl (806 kB)
+#20 28.25      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 806.6/806.6 kB 13.6 MB/s eta 0:00:00
+#20 28.43 Collecting reactivex==5.1.0 (from -r /tmp/requirements.txt (line 1095))
+#20 28.59   Downloading reactivex-5.1.0-py3-none-any.whl (257 kB)
+#20 28.61      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 257.3/257.3 kB 14.5 MB/s eta 0:00:00
+#20 28.79 Collecting referencing==0.37.0 (from -r /tmp/requirements.txt (line 1098))
+#20 28.95   Downloading referencing-0.37.0-py3-none-any.whl (26 kB)
+#20 29.16 Collecting rich==13.9.4 (from -r /tmp/requirements.txt (line 1101))
+#20 29.32   Downloading rich-13.9.4-py3-none-any.whl (242 kB)
+#20 29.34      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 242.4/242.4 kB 12.4 MB/s eta 0:00:00
+#20 29.69 Collecting rpds-py==2026.9.1 (from -r /tmp/requirements.txt (line 1104))
+#20 29.84   Downloading rpds_py-2026.9.1-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (375 kB)
+#20 29.87      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 375.4/375.4 kB 19.1 MB/s eta 0:00:00
+#20 30.04 Collecting shellingham==1.5.4 (from -r /tmp/requirements.txt (line 1233))
+#20 30.20   Downloading shellingham-1.5.4-py2.py3-none-any.whl (9.8 kB)
+#20 30.37 Collecting six==1.17.0 (from -r /tmp/requirements.txt (line 1236))
+#20 30.53   Downloading six-1.17.0-py2.py3-none-any.whl (11 kB)
+#20 30.71 Collecting starlette==0.46.2 (from -r /tmp/requirements.txt (line 1239))
+#20 30.87   Downloading starlette-0.46.2-py3-none-any.whl (72 kB)
+#20 30.88      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 72.0/72.0 kB 24.7 MB/s eta 0:00:00
+#20 31.24 Collecting taos-ws-py==0.7.1 (from -r /tmp/requirements.txt (line 1242))
+#20 31.42   Downloading taos_ws_py-0.7.1-cp38-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl (4.5 MB)
+#20 31.80      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 4.5/4.5 MB 11.8 MB/s eta 0:00:00
+#20 31.98 Collecting tomli-w==1.2.0 (from -r /tmp/requirements.txt (line 1250))
+#20 32.14   Downloading tomli_w-1.2.0-py3-none-any.whl (6.7 kB)
+#20 32.33 Collecting typer==0.27.3 (from -r /tmp/requirements.txt (line 1253))
+#20 32.49   Downloading typer-0.27.3-py3-none-any.whl (123 kB)
+#20 32.50      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 123.3/123.3 kB 15.2 MB/s eta 0:00:00
+#20 32.67 Collecting typing-extensions==4.16.0 (from -r /tmp/requirements.txt (line 1256))
+#20 32.83   Downloading typing_extensions-4.16.0-py3-none-any.whl (45 kB)
+#20 32.84      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 45.6/45.6 kB 16.6 MB/s eta 0:00:00
+#20 33.02 Collecting typing-inspection==0.4.4 (from -r /tmp/requirements.txt (line 1259))
+#20 33.18   Downloading typing_inspection-0.4.4-py3-none-any.whl (14 kB)
+#20 33.36 Collecting urllib3==2.8.0 (from -r /tmp/requirements.txt (line 1262))
+#20 33.52   Downloading urllib3-2.8.0-py3-none-any.whl (135 kB)
+#20 33.53      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 135.7/135.7 kB 24.5 MB/s eta 0:00:00
+#20 33.71 Collecting uvicorn==0.32.1 (from -r /tmp/requirements.txt (line 1265))
+#20 33.90   Downloading uvicorn-0.32.1-py3-none-any.whl (63 kB)
+#20 33.91      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 63.8/63.8 kB 14.2 MB/s eta 0:00:00
+#20 34.10 Collecting uvloop==0.22.1 (from -r /tmp/requirements.txt (line 1268))
+#20 34.26   Downloading uvloop-0.22.1-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl (3.8 MB)
+#20 34.52      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 3.8/3.8 MB 14.6 MB/s eta 0:00:00
+#20 34.73 Collecting watchfiles==1.2.0 (from -r /tmp/requirements.txt (line 1318))
+#20 34.93   Downloading watchfiles-1.2.0-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (456 kB)
+#20 34.97      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 456.9/456.9 kB 14.6 MB/s eta 0:00:00
+#20 35.15 Collecting wcwidth==0.9.4 (from -r /tmp/requirements.txt (line 1426))
+#20 35.30   Downloading wcwidth-0.9.4-cp310-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl (785 kB)
+#20 35.35      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 785.9/785.9 kB 19.2 MB/s eta 0:00:00
+#20 35.69 Collecting websockets==17.1 (from -r /tmp/requirements.txt (line 1456))
+#20 35.85   Downloading websockets-17.1-cp311-cp311-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl (224 kB)
+#20 35.86      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 224.3/224.3 kB 16.8 MB/s eta 0:00:00
+#20 36.20 Collecting yarl==1.25.1 (from -r /tmp/requirements.txt (line 1605))
+#20 36.36   Downloading yarl-1.25.1-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl (117 kB)
+#20 36.37      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 117.7/117.7 kB 16.0 MB/s eta 0:00:00
+#20 36.83 Installing collected packages: pyserial, websockets, wcwidth, uvloop, urllib3, typing-extensions, tomli-w, taos-ws-py, six, shellingham, rpds-py, pyyaml, python-dotenv, pymodbus, pygments, pyads, protobuf, propcache, prometheus-client, packaging, nats-py, multidict, mdurl, idna, httptools, hat-util, hat-aio, h11, frozenlist, dbus-next, click, certifi, attrs, asyncpg, async-timeout, annotated-types, annotated-doc, aiohappyeyeballs, aiofiles, yarl, uvicorn, typing-inspection, referencing, reactivex, python-dateutil, pydantic-core, prompt-toolkit, markdown-it-py, hat-peg, grpcio, anyio, aiosignal, aiokafka, watchfiles, starlette, rich, pydantic, jsonschema-specifications, influxdb-client, aiohttp, typer, jsonschema, fastapi, hat-json, hat-sbs, hat-asn1, hat-drivers
+#20 37.68   Attempting uninstall: packaging
+#20 37.68     Found existing installation: packaging 26.4
+#20 37.68     Uninstalling packaging-26.4:
+#20 37.69       Successfully uninstalled packaging-26.4
+#20 39.74 Successfully installed aiofiles-25.1.0 aiohappyeyeballs-2.7.1 aiohttp-3.13.5 aiokafka-0.14.0 aiosignal-1.4.0 annotated-doc-0.0.6 annotated-types-0.8.0 anyio-4.15.1 async-timeout-5.0.1 asyncpg-0.31.0 attrs-26.1.0 certifi-2026.7.22 click-8.5.1 dbus-next-0.2.3 fastapi-0.115.14 frozenlist-1.8.0 grpcio-1.84.0 h11-0.16.0 hat-aio-0.7.13 hat-asn1-0.7.1 hat-drivers-0.10.10 hat-json-0.6.8 hat-peg-0.5.11 hat-sbs-0.7.6 hat-util-0.6.22 httptools-0.8.0 idna-3.19 influxdb-client-1.50.0 jsonschema-4.26.0 jsonschema-specifications-2025.9.1 markdown-it-py-4.2.0 mdurl-0.1.2 multidict-6.9.1 nats-py-2.16.0 packaging-26.3 prometheus-client-0.21.1 prompt-toolkit-3.0.53 propcache-0.5.4 protobuf-6.33.6 pyads-3.6.0 pydantic-2.13.5 pydantic-core-2.46.5 pygments-2.21.0 pymodbus-3.15.0 pyserial-3.5 python-dateutil-2.9.0.post0 python-dotenv-1.2.3 pyyaml-6.0.3 reactivex-5.1.0 referencing-0.37.0 rich-13.9.4 rpds-py-2026.9.1 shellingham-1.5.4 six-1.17.0 starlette-0.46.2 taos-ws-py-0.7.1 tomli-w-1.2.0 typer-0.27.3 typing-extensions-4.16.0 typing-inspection-0.4.4 urllib3-2.8.0 uvicorn-0.32.1 uvloop-0.22.1 watchfiles-1.2.0 wcwidth-0.9.4 websockets-17.1 yarl-1.25.1
+#20 39.74 WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv
+#20 40.64 
+#20 40.64 [notice] A new release of pip is available: 24.0 -> 26.3.1
+#20 40.64 [notice] To update, run: pip install --upgrade pip
+#20 DONE 41.6s
+
+#21 exporting to image
+#21 exporting layers
+#21 exporting layers 2.9s done
+#21 exporting manifest sha256:8418154fbd0a2a96dd8f23ad3d4f552db64d8a8f8b0e77d446f717d37b831e23 done
+#21 exporting config sha256:68dec588ec7254d4ab121eca948ce8f12befa05c9affed2f98c8fea5214cdb59 done
+#21 exporting attestation manifest sha256:ed9fb5dda07fe15b92a817fed4c97b67acdcc051312eeb7ce883d96d70f709e9 0.0s done
+#21 exporting manifest list sha256:3763472a36df920487b64d5ca632b4c9b798dde383ddbd3c0e12e9c26ed4c008 done
+#21 naming to docker.io/library/windhub-int:8871f70f5 done
+#21 unpacking to docker.io/library/windhub-int:8871f70f5
+#21 unpacking to docker.io/library/windhub-int:8871f70f5 0.7s done
+#21 DONE 3.7s

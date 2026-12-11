@@ -346,10 +346,7 @@ class GatewayOutputCoordinator:
             claim = self._claims.get(claim_key)
             names = {target.variable_id for target, _ in entries}
             if claim is None or not names <= set(claim[2]):
-                return [
-                    DeliveryResult(target, "FAILED", "LEASE_NOT_HELD")
-                    for target, _ in entries
-                ]
+                return [DeliveryResult(target, "FAILED", "LEASE_NOT_HELD") for target, _ in entries]
             if claim_key in self._lost_leases:
                 return [DeliveryResult(target, "FAILED", "LEASE_LOST") for target, _ in entries]
             if claim_key in self._uncertain_claims or gateway_id in self._unsafe:

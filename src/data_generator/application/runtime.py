@@ -347,7 +347,8 @@ class Runtime:
             )
             if conflicting_targets:
                 raise GeneratorError(
-                    f"target ownership retained: {[(t.gateway_id, t.variable_id) for t in conflicting_targets]}"
+                    f"target ownership retained: "
+                    f"{[(t.gateway_id, t.variable_id) for t in conflicting_targets]}"
                 )
             conflicting_devices = sorted(devices & self._device_owners.keys())
             if conflicting_devices:
@@ -372,9 +373,7 @@ class Runtime:
                 self._device_owners[device_id] = state.generation_id
             task = asyncio.create_task(self._run(state))
             self._tasks[state.generation_id] = task
-            task.add_done_callback(
-                lambda _: asyncio.create_task(self._finish_when_settled(state))
-            )
+            task.add_done_callback(lambda _: asyncio.create_task(self._finish_when_settled(state)))
             self.record("INFO", state.generation_id, "STARTED", scenario_id)
             return state
 

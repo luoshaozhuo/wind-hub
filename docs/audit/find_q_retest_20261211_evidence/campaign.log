@@ -1,0 +1,69 @@
+===== MIXED =====
+        assert set(variants) >= set(protocols)
+        device_ids = {variants[name]["source_device_id"] for name in protocols}
+        subjects = {variants[name]["nats"]["subject"] for name in protocols}
+        redis_keys = {variants[name]["redis"]["key"] for name in protocols}
+        assert (
+            len(device_ids) == len(subjects) == len(redis_keys) == 3
+        ), "mixed PLC protocols must not alias one device, NATS subject or Redis key"
+        for name in protocols:
+            verify_plc_protocol(int_manifest, variants[name])
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            pending = {
+                name: pool.submit(_observe_generation, int_manifest, variants[name], persistent=False)
+                for name in protocols
+            }
+            observed = {name: pending[name].result() for name in protocols}
+        sample_times = [datetime.fromisoformat(item["source_time"]) for item in observed.values()]
+>       assert (
+            (max(sample_times) - min(sample_times)).total_seconds() <= 30
+        ), "PLC protocols were not concurrently observed in the same sampling window"
+E       AssertionError: PLC protocols were not concurrently observed in the same sampling window
+E       assert 108.702253 <= 30
+E        +  where 108.702253 = <built-in method total_seconds of datetime.timedelta object at 0x73d098308240>()
+E        +    where <built-in method total_seconds of datetime.timedelta object at 0x73d098308240> = (datetime.datetime(2026, 12, 11, 4, 55, 15, 813594, tzinfo=datetime.timezone.utc) - datetime.datetime(2026, 12, 11, 4, 53, 27, 111341, tzinfo=datetime.timezone.utc)).total_seconds
+E        +      where datetime.datetime(2026, 12, 11, 4, 55, 15, 813594, tzinfo=datetime.timezone.utc) = max([datetime.datetime(2026, 12, 11, 4, 53, 27, 111341, tzinfo=datetime.timezone.utc), datetime.datetime(2026, 12, 11, 4, 53, 28, 511981, tzinfo=datetime.timezone.utc), datetime.datetime(2026, 12, 11, 4, 55, 15, 813594, tzinfo=datetime.timezone.utc)])
+E        +      and   datetime.datetime(2026, 12, 11, 4, 53, 27, 111341, tzinfo=datetime.timezone.utc) = min([datetime.datetime(2026, 12, 11, 4, 53, 27, 111341, tzinfo=datetime.timezone.utc), datetime.datetime(2026, 12, 11, 4, 53, 28, 511981, tzinfo=datetime.timezone.utc), datetime.datetime(2026, 12, 11, 4, 55, 15, 813594, tzinfo=datetime.timezone.utc)])
+
+tests/cross_module/test_xmod_tc_001_003_real.py:246: AssertionError
+=========================== short test summary info ============================
+FAILED tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_001_mixed_plc_protocols_run_concurrently
+======================== 1 failed in 100.89s (0:01:40) =========================
+===== INT003_ALL =====
+tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_003_real_sink_kafka_storage_tdengine[iec104] FAILED [ 66%]
+tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_003_real_sink_kafka_storage_tdengine[ads] FAILED [100%]
+
+=================================== FAILURES ===================================
+/home/luosh/wind-hub/tests/e2e/test_three_exit.py:99: AssertionError: {'code': 904, 'desc': 'Fail to get table info, error: Database not exist', 'timing': 567479}
+/home/luosh/wind-hub/tests/e2e/test_three_exit.py:99: AssertionError: {'code': 904, 'desc': 'Fail to get table info, error: Database not exist', 'timing': 722164}
+/home/luosh/wind-hub/tests/e2e/test_three_exit.py:99: AssertionError: {'code': 904, 'desc': 'Fail to get table info, error: Database not exist', 'timing': 842007}
+=========================== short test summary info ============================
+FAILED tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_003_real_sink_kafka_storage_tdengine[modbus]
+FAILED tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_003_real_sink_kafka_storage_tdengine[iec104]
+FAILED tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_003_real_sink_kafka_storage_tdengine[ads]
+============================== 3 failed in 6.43s ===============================
+===== LEASE_PROBE =====
+CONCURRENT_START modbus accepted=True gen=b5df8742-5293-4230-b185-e5738b6262eb msg=
+CONCURRENT_START iec104 accepted=True gen=9e2dde82-ae36-4114-8946-be741ac3d41a msg=
+CONCURRENT_START ads accepted=True gen=4479eebd-3834-4f7f-83ba-6cc6523a1c63 msg=
+RUNNING_STATE ('modbus', '', '', 'RPC:StatusCode.NOT_FOUND')
+RUNNING_STATE ('iec104', '', '', 'RPC:StatusCode.NOT_FOUND')
+RUNNING_STATE ('ads', '', '', 'RPC:StatusCode.NOT_FOUND')
+STOP_ONE ('iec104', True)
+AFTER_STOP_ONE ('modbus', '', '', 'RPC:StatusCode.NOT_FOUND')
+AFTER_STOP_ONE ('ads', '', '', 'RPC:StatusCode.NOT_FOUND')
+AFTER_STOP_ONE ('iec104', '', '', 'RPC:StatusCode.NOT_FOUND')
+DEVICE_AFTER_STOP_ONE ('modbus', 'device {\n  device_id: "WTG_SIM01"\n  protocol: "virtual"\n  generation_id: "b5df8742-5293-4230-b185-e5738b6262eb"\n  actual_state: "RUNNING"\n}\n')
+DEVICE_AFTER_STOP_ONE ('ads', 'device {\n  device_id: "WTG_ADS_SIM"\n  protocol: "virtual"\n  generation_id: "4479eebd-3834-4f7f-83ba-6cc6523a1c63"\n  actual_state: "RUNNING"\n}\n')
+RESTART ('iec104', True, '08682f3f-f236-4e44-8e94-a76581192435', '')
+COEXIST_STATE ('modbus', '', '', 'RPC:StatusCode.NOT_FOUND')
+COEXIST_STATE ('iec104', '', '', 'RPC:StatusCode.NOT_FOUND')
+COEXIST_STATE ('ads', '', '', 'RPC:StatusCode.NOT_FOUND')
+FINAL_STATE ('modbus', '', '', 'RPC:StatusCode.NOT_FOUND')
+RELEASE_VERIFY modbus False target ownership retained: [('gateway-sim:gw-bess-sim01', 'battery_current'), ('gateway-sim:gw-bess-
+FINAL_STATE ('iec104', '', '', 'RPC:StatusCode.NOT_FOUND')
+RELEASE_VERIFY iec104 False target ownership retained: [('gateway-sim:gw-wtg-i104', 'active_power'), ('gateway-sim:gw-wtg-i104',
+FINAL_STATE ('ads', '', '', 'RPC:StatusCode.NOT_FOUND')
+RELEASE_VERIFY ads False target ownership retained: [('gateway-sim:gw-wtg-ads', '.PITCH_POSITION_BLADE_1'), ('gateway-sim:gw-
+PROBE_DONE
+===== DONE =====

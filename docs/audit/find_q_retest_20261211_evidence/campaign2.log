@@ -1,0 +1,51 @@
+===== INT003_ALL =====
+configfile: pyproject.toml
+plugins: anyio-4.16.0, timeout-2.4.0, platformdirs-4.14.5, asyncio-0.24.0
+asyncio: mode=Mode.AUTO, default_loop_scope=None
+collecting ... collected 3 items
+
+tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_003_real_sink_kafka_storage_tdengine[modbus] PASSED [ 33%]
+tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_003_real_sink_kafka_storage_tdengine[iec104] PASSED [ 66%]
+tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_003_real_sink_kafka_storage_tdengine[ads] PASSED [100%]
+
+========================= 3 passed in 68.78s (0:01:08) =========================
+===== MIXED =====
+============================= test session starts ==============================
+platform linux -- Python 3.11.16, pytest-8.4.2, pluggy-1.6.0 -- /home/luosh/miniconda3/envs/wind-hub/bin/python3
+cachedir: .pytest_cache
+rootdir: /home/luosh/wind-hub
+configfile: pyproject.toml
+plugins: anyio-4.16.0, timeout-2.4.0, platformdirs-4.14.5, asyncio-0.24.0
+asyncio: mode=Mode.AUTO, default_loop_scope=None
+collecting ... collected 1 item
+
+tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_001_mixed_plc_protocols_run_concurrently PASSED [100%]
+
+============================== 1 passed in 28.74s ==============================
+===== LEASE_PROBE =====
+CONCURRENT_START modbus accepted=True gen=9d723496-4ccd-4c8c-bc58-95a9cf4eba50 msg=
+CONCURRENT_START iec104 accepted=True gen=b5bc4ffd-a202-4207-89c7-34f9c448bdb1 msg=
+CONCURRENT_START ads accepted=True gen=61ed9c78-d13b-4b6c-9af6-3eed3e0646d5 msg=
+RUNNING_STATE ('modbus', '', '', 'RPC:StatusCode.NOT_FOUND')
+RUNNING_STATE ('iec104', '', '', 'RPC:StatusCode.NOT_FOUND')
+RUNNING_STATE ('ads', '', '', 'RPC:StatusCode.NOT_FOUND')
+STOP_ONE ('iec104', True)
+AFTER_STOP_ONE ('modbus', '', '', 'RPC:StatusCode.NOT_FOUND')
+AFTER_STOP_ONE ('ads', '', '', 'RPC:StatusCode.NOT_FOUND')
+AFTER_STOP_ONE ('iec104', '', '', 'RPC:StatusCode.NOT_FOUND')
+DEVICE_AFTER_STOP_ONE ('modbus', 'device {\n  device_id: "WTG_SIM01"\n  protocol: "virtual"\n  generation_id: "9d723496-4ccd-4c8c-bc58-95a9cf4eba50"\n  actual_state: "RUNNING"\n}\n')
+DEVICE_AFTER_STOP_ONE ('ads', 'device {\n  device_id: "WTG_ADS_SIM"\n  protocol: "virtual"\n  generation_id: "61ed9c78-d13b-4b6c-9af6-3eed3e0646d5"\n  actual_state: "RUNNING"\n}\n')
+RESTART ('iec104', True, '49665fe1-6a9c-466a-9053-6d5915d588e6', '')
+DEVICE_COEXIST ('modbus', 'device {\n  device_id: "WTG_SIM01"\n  protocol: "virtual"\n  generation_id: "9d723496-4ccd-4c8c-bc58-95a9cf4eba50"\n  actual_state: "RUNNING"\n}\n')
+DEVICE_COEXIST ('ads', 'device {\n  device_id: "WTG_ADS_SIM"\n  protocol: "virtual"\n  generation_id: "61ed9c78-d13b-4b6c-9af6-3eed3e0646d5"\n  actual_state: "RUNNING"\n}\n')
+STOP_ALL ('modbus', True)
+STOP_ALL ('iec104', True)
+STOP_ALL ('ads', True)
+RELEASE_VERIFY modbus True 
+CLEAN_STOP ('modbus', True)
+RELEASE_VERIFY iec104 True 
+CLEAN_STOP ('iec104', True)
+RELEASE_VERIFY ads True 
+CLEAN_STOP ('ads', True)
+PROBE_DONE
+===== DONE =====

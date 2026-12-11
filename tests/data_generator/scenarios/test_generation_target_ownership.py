@@ -10,10 +10,10 @@ from typing import cast
 
 import pytest
 
-from data_generator.application.runtime import GenerationState, Runtime
-from data_generator.application.settings import CurrentGeneratorSettings
 from data_generator.application.ports.history import HistoryReaderPort
 from data_generator.application.ports.output import OutputPort
+from data_generator.application.runtime import GenerationState, Runtime
+from data_generator.application.settings import CurrentGeneratorSettings
 from data_generator.domain.model import GeneratorError, OutputMapping, OutputTarget
 from data_generator.domain.scenario import Scenario
 
@@ -107,9 +107,7 @@ async def test_disjoint_targets_and_devices_run_and_stop_independently() -> None
         first = await runtime.stop(generations[0].generation_id, "revision")
         assert first.actual_state == "STOPPED"
         assert len(runtime._tasks) == 2
-        assert all(
-            generation.generation_id in runtime._tasks for generation in generations[1:]
-        )
+        assert all(generation.generation_id in runtime._tasks for generation in generations[1:])
         restarted = await runtime.start("modbus", None, "revision")
         assert restarted.generation_id != first.generation_id
         assert writer.has_claims(restarted.generation_id)
