@@ -15,7 +15,7 @@ import SettingsPage from './pages/SettingsPage.vue'
 import ConfigPage from './pages/ConfigPage.vue'
 import ProjectConfigurationPage from './pages/ProjectConfigurationPage.vue'
 import OperatingBenefitsPage from './pages/OperatingBenefitsPage.vue'
-import ConfigurationUpdatePage from './pages/ConfigurationUpdatePage.vue'
+import ProjectSettingsPage from './pages/ProjectSettingsPage.vue'
 import LogsPage from './pages/LogsPage.vue'
 import AdminWorkbenchPage from './pages/AdminWorkbenchPage.vue'
 import PipelinePage from './pages/PipelinePage.vue'
@@ -359,28 +359,20 @@ const energySection = computed(() =>
               <p class="app-body">查看风场设备，管理配置库与模块生效版本。</p>
             </header>
             <el-tabs v-model="configurationTab" aria-label="配置视图">
-              <el-tab-pane label="项目配置" name="project" lazy>
-                <ProjectConfigurationPage
-                  v-if="WORKBENCH_MOCK"
+              <el-tab-pane :label="WORKBENCH_MOCK ? '项目设定' : '项目配置'" name="project" lazy>
+                <ProjectSettingsPage
+                  v-if="WORKBENCH_MOCK && configurationTab === 'project'"
                   v-model="activeSite"
                   :farms="windFarms"
+                  :base-id="configStore.systemInfo.siteId.trim()"
                 />
-                <ConfigPage v-else />
+                <ConfigPage v-else-if="!WORKBENCH_MOCK" />
               </el-tab-pane>
-              <el-tab-pane v-if="WORKBENCH_MOCK" label="配置更新" name="reload" lazy>
-                <ConfigurationUpdatePage
-                  v-if="
-                    configurationTab === 'reload' &&
-                    (!activeSite || activeSite === configStore.systemInfo.siteId.trim())
-                  "
-                  :key="activeSite"
+              <el-tab-pane v-if="WORKBENCH_MOCK" label="设备配置" name="devices" lazy>
+                <ProjectConfigurationPage
+                  v-if="configurationTab === 'devices'"
                   :site-id="activeSite"
-                  :site-name="windFarms.find((farm) => farm.id === activeSite)?.name ?? activeSite"
-                />
-                <el-empty
-                  v-else-if="configurationTab === 'reload'"
-                  description="当前风场尚未绑定配置库"
-                  :image-size="60"
+                  :site-name="windFarms.find((farm) => farm.id === activeSite)?.name ?? ''"
                 />
               </el-tab-pane>
             </el-tabs>

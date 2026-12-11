@@ -1,10 +1,14 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { Download, Plus, Upload } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
-import { candidateError } from '../../domain/deploymentPlan'
+import { databaseCheck, type ProjectDatabase } from '../../mocks/projectDatabase'
 import {
-  baselineStatus,
+  failureSample,
+  mockHostRegistration,
+  type CheckResult,
+} from '../../domain/hostRegistration'
+import {
   canAdd,
   definitions,
   pendingService,
@@ -22,6 +26,7 @@ import type { Overview, Selection } from '../../domain/overview'
 import { formatTimestamp } from '../../utils/format'
 
 const props = defineProps<{
+  database?: ProjectDatabase
   plan: Compose
   data: Overview
   refreshedAt: number
@@ -31,7 +36,7 @@ const emit = defineEmits<{
   save: [value: Compose, action: string, target: string]
   select: [value: Selection]
 }>()
-const result = computed(() => baselineStatus(props.plan))
+const result = computed(() => databaseCheck(props.database, props.plan.baseline))
 const upload = ref<HTMLInputElement>()
 const uploading = ref(false)
 const notice = ref('')
@@ -39,6 +44,23 @@ const hostOpen = ref(false)
 const hostname = ref('')
 const ip = ref('')
 const hostError = ref('')
+const checking = ref(false)
+const completed = ref(false)
+type VisibleCheck = Omit<CheckResult, 'state'> & { state: CheckResult['state'] | 'pending' }
+const checkRows = ref<VisibleCheck[]>([])
+const stateLabels = { pass: '通过', fail: '失败', skip: '跳过', pending: '检查中' }
+const stateTones = { pass: 'success', fail: 'danger', skip: 'info', pending: 'warning' } as const
+let cancelled = false
+onBeforeUnmount(() => {
+  cancelled = true
+})
+watch([hostname, ip], () => {
+  if (!checking.value) {
+    checkRows.value = []
+    hostError.value = ''
+  }
+})
+
 const moduleHost = ref('')
 const moduleOpen = ref(false)
 const moduleRole = ref<Role>()
@@ -112,22 +134,47 @@ function openHost() {
   hostname.value = defaults.hostname
   ip.value = defaults.address
   hostError.value = ''
+  checkRows.value = []
+  completed.value = false
   hostOpen.value = true
 }
-function addHost() {
+async function addHost() {
+  if (checking.value || completed.value) return
   const node = {
     hostname: hostname.value.trim().toLowerCase(),
     address: ip.value.trim(),
     services: [],
   }
-  hostError.value = candidateError(node, props.plan.nodes)
-  if (!hostError.value && props.plan.nodes.length >= 100)
-    hostError.value = '主机数量不能超过 100 台。'
-  if (hostError.value) return
-  const checked = tone(node).text
-  emit('save', { ...props.plan, nodes: [...props.plan.nodes, node] }, '添加主机', node.hostname)
-  hostOpen.value = false
-  ElMessage.info('已检查并添加：' + checked)
+  const checks = mockHostRegistration(node, props.plan.nodes)
+  checking.value = true
+  hostError.value = ''
+  checkRows.value = []
+  try {
+    for (const step of checks) {
+      if (step.state !== 'skip') {
+        checkRows.value.push({ ...step, state: 'pending', detail: '正在模拟检查…' })
+        await new Promise((resolve) => setTimeout(resolve, 330))
+        if (cancelled) return
+        checkRows.value.splice(-1, 1, step)
+      } else {
+        checkRows.value.push(step)
+      }
+    }
+    const failure = checks.find(({ state }) => state === 'fail')
+    if (failure) {
+      hostError.value = '未添加：' + failure.label + ' · ' + failure.detail + '。'
+      return
+    }
+    // The deployment plan can change while the dialog is open.
+    if (mockHostRegistration(node, props.plan.nodes).some(({ state }) => state === 'fail')) {
+      hostError.value = '未添加：部署清单已变化，请修改输入后重试。'
+      return
+    }
+    emit('save', { ...props.plan, nodes: [...props.plan.nodes, node] }, '添加主机', node.hostname)
+    completed.value = true
+  } finally {
+    if (!cancelled) checking.value = false
+  }
 }
 function openModule(node: Node) {
   moduleHost.value = node.hostname
@@ -175,11 +222,8 @@ function selectUnit(host: Node, service: string) {
           >
             <el-option v-for="img in images" :key="img" :label="img" :value="img" />
           </el-select>
-          <el-tag
-            :type="result === '通过' ? 'success' : result === '未通过' ? 'danger' : 'info'"
-            effect="plain"
-            >{{ result }}</el-tag
-          >
+          <span class="app-caption">DB Hash</span>
+          <el-tag :type="result.tone" effect="plain">{{ result.label }}</el-tag>
         </div>
       </div>
       <div class="compose-toolbar-group">
@@ -278,21 +322,62 @@ function selectUnit(host: Node, service: string) {
       >
     </div>
 
-    <el-dialog v-model="hostOpen" append-to-body title="添加主机" width="min(28rem, 94vw)">
-      <el-form label-position="top" @submit.prevent="addHost">
+    <el-dialog
+      v-model="hostOpen"
+      append-to-body
+      title="添加主机"
+      width="min(30rem, 94vw)"
+      :close-on-click-modal="!checking"
+      :close-on-press-escape="!checking"
+      :show-close="!checking"
+    >
+      <el-form label-position="top" :disabled="checking || completed" @submit.prevent="addHost">
         <el-form-item label="主机名"
           ><el-input v-model="hostname" maxlength="63" placeholder="host-11"
         /></el-form-item>
         <el-form-item label="管理 IPv4"
           ><el-input v-model="ip" maxlength="15" placeholder="192.0.2.11"
         /></el-form-item>
-        <p class="app-caption">仅演示从 Web Admin 检查主机、SSH 和容器引擎，不发送网络请求。</p>
-        <el-alert v-if="hostError" :title="hostError" type="warning" :closable="false" show-icon />
-        <div class="compose-footer">
-          <el-button @click="hostOpen = false">取消</el-button
-          ><el-button type="primary" native-type="submit">检查并添加</el-button>
-        </div>
       </el-form>
+      <div class="app-actions">
+        <span class="app-caption">Mock 检查，不发送网络请求。</span>
+        <el-button link type="primary" :disabled="checking || completed" @click="ip = failureSample"
+          >填入失败样例</el-button
+        >
+      </div>
+      <section
+        v-if="checkRows.length"
+        aria-label="检查结果"
+        aria-live="polite"
+        class="host-check-results"
+      >
+        <ol>
+          <li v-for="row in checkRows" :key="row.label">
+            <span class="check-label">{{ row.label }}</span>
+            <el-tag :type="stateTones[row.state]" size="small" effect="plain">{{
+              stateLabels[row.state]
+            }}</el-tag>
+            <span class="app-caption">{{ row.detail }}</span>
+          </li>
+        </ol>
+        <el-alert v-if="hostError" :title="hostError" type="error" :closable="false" show-icon />
+        <el-alert
+          v-else-if="completed"
+          title="检查通过，主机已添加。"
+          type="success"
+          :closable="false"
+          show-icon
+        />
+      </section>
+      <template #footer>
+        <el-button v-if="completed" type="primary" @click="hostOpen = false">完成</el-button>
+        <template v-else>
+          <el-button :disabled="checking" @click="hostOpen = false">取消</el-button>
+          <el-button type="primary" :loading="checking" @click="addHost">{{
+            checking ? '检查中' : '检查并添加'
+          }}</el-button>
+        </template>
+      </template>
     </el-dialog>
     <el-dialog
       v-model="moduleOpen"
@@ -464,5 +549,23 @@ function selectUnit(host: Node, service: string) {
 }
 .compose-footer .el-button {
   margin: 0;
+}
+.host-check-results {
+  margin-top: var(--app-space-3);
+}
+.host-check-results ol {
+  list-style: none;
+  margin: 0 0 var(--app-space-2);
+  padding: 0;
+}
+.host-check-results li {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--app-space-2);
+  padding: var(--app-space-1) 0;
+}
+.check-label {
+  min-width: max-content;
 }
 </style>

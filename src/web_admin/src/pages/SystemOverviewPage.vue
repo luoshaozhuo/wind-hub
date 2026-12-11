@@ -32,6 +32,7 @@ import {
   trimPlanLinks,
   type DeploymentPlan,
 } from '../domain/deploymentPlan'
+import { projectDatabase } from '../mocks/projectDatabase'
 import { useAuditPreview } from '../stores/auditPreview'
 import { useAccountPreview } from '../stores/accountPreview'
 import CommunicationMap from '../components/overview/CommunicationMap.vue'
@@ -381,6 +382,7 @@ async function run(action: Lifecycle) {
         <el-tab-pane label="部署" name="deployment" lazy>
           <ComposeDeploymentGrid
             :plan="compose"
+            :database="projectDatabase(siteId, seeded)"
             :data="data"
             :refreshed-at="dataUpdatedAt"
             :add-instance="addInstance"
