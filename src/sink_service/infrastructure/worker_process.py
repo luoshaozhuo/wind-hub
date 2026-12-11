@@ -513,7 +513,7 @@ async def _preflight_dependencies(
         try:
             client = await asyncio.wait_for(
                 nats.connect(
-                    servers=[f"nats://{source.broker_address}"],
+                    servers=[f"nats://{plan.broker_address}"],
                     allow_reconnect=False,
                     connect_timeout=1.0,
                 ),
