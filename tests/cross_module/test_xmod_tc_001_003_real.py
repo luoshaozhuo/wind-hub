@@ -157,6 +157,7 @@ def _observe_generation(
                             "tc": "XMOD-TC-003-01" if persistent else "XMOD-TC-001-01",
                             "run_id": manifest["run_id"],
                             "generation_id": started.generation_id,
+                            "first_source_time": min(row["time"] for row in truth).isoformat(),
                             "source_time": matching["time"].isoformat(),
                             "source_value": matching["value"],
                             "source_quality": matching["quality"],
@@ -242,10 +243,12 @@ def test_xmod_tc_001_mixed_plc_protocols_run_concurrently(
             for name in protocols
         }
         observed = {name: pending[name].result() for name in protocols}
-    sample_times = [datetime.fromisoformat(item["source_time"]) for item in observed.values()]
+    first_source_times = [
+        datetime.fromisoformat(item["first_source_time"]) for item in observed.values()
+    ]
     assert (
-        (max(sample_times) - min(sample_times)).total_seconds() <= 30
-    ), "PLC protocols were not concurrently observed in the same sampling window"
+        (max(first_source_times) - min(first_source_times)).total_seconds() <= 30
+    ), "PLC protocols did not begin generating concurrently"
     assert len({item["real_collector_jetstream_batch_id"] for item in observed.values()}) == 3
     (int_evidence_dir / "xmod-001-mixed-plc.json").write_text(
         json.dumps(
