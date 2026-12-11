@@ -455,12 +455,19 @@ class SinkRuntime:
             daemon=False,
         )
         try:
-            # O_EXCL reservation precedes spawn. The child cannot enter native
-            # I/O until Main durably binds the actual worker PID to the marker.
-            self._claim_fence(role, selected)
+            # Child preflights read-only dependencies without a physical claim.
+            # It cannot open native target I/O until Main commits its PID fence.
             process.start()
-            if process.pid is None:
-                raise RuntimeError("Sink worker did not receive an OS PID")
+            prepared = await self._wait_response(main_pipe, 20.0)
+            if (
+                prepared.get("type") != "PREPARED"
+                or prepared.get("role") != role
+                or prepared.get("generation") != selected.config_hash
+            ):
+                raise RuntimeError(f"Sink {role} preflight failed: {prepared}")
+            if not process.is_alive() or process.pid is None:
+                raise RuntimeError(f"Sink {role} preflight process exited")
+            self._claim_fence(role, selected)
             self._activate_fence(role, process.pid)
             activation_gate.set()
         except BaseException:
@@ -474,7 +481,11 @@ class SinkRuntime:
                 if process.is_alive():
                     process.kill()
                     await asyncio.to_thread(process.join, 5.0)
-            if not activation_gate.is_set() and (not spawned or not process.is_alive()):
+            if (
+                role in self._fence_owned
+                and not activation_gate.is_set()
+                and (not spawned or not process.is_alive())
+            ):
                 try:
                     self._discard_unactivated_fence(role)
                 except (OSError, ValueError, RestartRequiredError):
