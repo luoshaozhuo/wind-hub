@@ -24,6 +24,9 @@ import EnergyWorkbenchPage from './pages/EnergyWorkbenchPage.vue'
 import ExplorationWorkspacePage from './pages/ExplorationWorkspacePage.vue'
 import WorkspacePlaceholderPage from './pages/WorkspacePlaceholderPage.vue'
 import AssistantPanel from './components/workbench/AssistantPanel.vue'
+import WorkspaceAccount from './components/workbench/WorkspaceAccount.vue'
+import UserManagementPage from './pages/UserManagementPage.vue'
+import { useAccountPreview } from './stores/accountPreview'
 import WorkspaceDock from './components/workbench/WorkspaceDock.vue'
 import WorkspaceMenu from './components/workbench/WorkspaceMenu.vue'
 import SiteDiagnosticsPage from './pages/SiteDiagnosticsPage.vue'
@@ -41,6 +44,8 @@ import {
 import type { PageId, WorkspaceId } from './domain/workspaces'
 
 const configStore = useConfigStore()
+const account = useAccountPreview()
+const signedOut = computed(() => WORKBENCH_MOCK && !account.signedIn)
 const { isMobile, isDesktop } = useViewport()
 const location = ref(resolveLocation(window.location.hash))
 const mobileNavOpen = ref(false)
@@ -67,7 +72,7 @@ const activeSite = computed({
 })
 const siteScoped = computed(() => menu.value === 'Overview' || menu.value === 'Debug')
 const { connecting, apiError, retry, settingsPending } = useServerSnapshot(
-  computed(() => !siteScoped.value || Boolean(activeSite.value)),
+  computed(() => !signedOut.value && (!siteScoped.value || Boolean(activeSite.value))),
 )
 function openSiteConfig() {
   configurationTab.value = 'project'
@@ -121,6 +126,12 @@ watch(isMobile, (value) => {
   if (!value) mobileNavOpen.value = false
 })
 
+function logoutPreview() {
+  if (!mayLeaveDataPath()) return
+  mobileNavOpen.value = false
+  configurationTab.value = 'project'
+  account.setSignedIn(false)
+}
 function navigate(id: WorkspaceId, page: PageId) {
   if (page !== menu.value && !mayLeaveDataPath()) return
   const path = `#/${id}/${page}`
@@ -174,7 +185,14 @@ const energySection = computed(() =>
 </script>
 
 <template>
-  <el-container direction="vertical" class="app-shell">
+  <main v-if="signedOut" class="preview-signed-out">
+    <el-card shadow="never">
+      <el-empty description="已退出 wind-hub 演示会话">
+        <el-button type="primary" @click="account.setSignedIn(true)">重新进入演示</el-button>
+      </el-empty>
+    </el-card>
+  </main>
+  <el-container v-else direction="vertical" class="app-shell">
     <div class="workbench-top">
       <el-header class="app-header workbench-header">
         <div class="header-title">
@@ -212,21 +230,20 @@ const energySection = computed(() =>
             :label="item.label"
           />
         </el-select>
-        <el-button v-if="hasWorkspaceMenu" aria-label="打开主题菜单" @click="mobileNavOpen = true"
-          >菜单</el-button
-        >
+        <el-button aria-label="打开主题菜单" @click="mobileNavOpen = true">菜单</el-button>
       </div>
     </div>
 
     <el-container class="app-main-shell">
-      <el-aside
-        v-if="!isMobile && hasWorkspaceMenu"
-        width="var(--app-sidebar-width)"
-        class="app-sidebar"
-      >
-        <nav :aria-label="`${workspace.label}菜单`">
+      <el-aside v-if="!isMobile" width="var(--app-sidebar-width)" class="app-sidebar">
+        <nav
+          v-if="hasWorkspaceMenu"
+          class="workspace-nav-scroll"
+          :aria-label="`${workspace.label}菜单`"
+        >
           <WorkspaceMenu :workspace="workspace" :active="menu" @select="selectMenu" />
         </nav>
+        <WorkspaceAccount @logout="logoutPreview" />
       </el-aside>
       <el-main class="app-main" tabindex="0" aria-label="工作区内容">
         <el-alert
@@ -310,6 +327,7 @@ const energySection = computed(() =>
             :wind-farms="windFarms"
           />
           <component :is="legacyPage" v-else-if="legacyPage" />
+          <UserManagementPage v-else-if="menu === 'Users'" />
           <AdminWorkbenchPage v-else-if="adminSection" :section="adminSection" />
           <DeviceMonitorPage
             v-else-if="menu === 'DeviceMonitor'"
@@ -336,17 +354,50 @@ const energySection = computed(() =>
   </el-container>
 
   <el-drawer
+    v-if="!signedOut"
     v-model="mobileNavOpen"
     direction="ltr"
     size="var(--app-mobile-nav-width)"
     :title="workspace.label"
     class="mobile-nav-drawer"
   >
-    <WorkspaceMenu :workspace="workspace" :active="menu" @select="selectMenu" />
+    <div class="workspace-mobile-sidebar">
+      <nav
+        v-if="hasWorkspaceMenu"
+        class="workspace-nav-scroll"
+        :aria-label="`${workspace.label}菜单`"
+      >
+        <WorkspaceMenu :workspace="workspace" :active="menu" @select="selectMenu" />
+      </nav>
+      <WorkspaceAccount @logout="logoutPreview" />
+    </div>
   </el-drawer>
 </template>
 
 <style scoped>
+.app-sidebar,
+.workspace-mobile-sidebar {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  overflow: hidden;
+  min-height: 0;
+}
+.workspace-mobile-sidebar {
+  height: 100%;
+}
+.workspace-nav-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.preview-signed-out {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: var(--app-space-4);
+}
+
 .configuration-workspace {
   min-width: 0;
   --el-color-primary: var(--app-status-info);

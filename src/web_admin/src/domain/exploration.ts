@@ -2,8 +2,18 @@ export const analysisThemes = [
   ['AnalysisAnomaly', '异常识别', '筛出偏离正常基线的片段，回看原始信号。', 'anomaly'],
   ['AnalysisCause', '故障归因', '对照信号的先后关系，形成待核查线索。', 'association'],
   ['AnalysisCompare', '对比验证', '同一时间轴上比较两台模拟机组，定量显示差异。', 'compare'],
-  ['AnalysisLoad', '载荷谱', '从模拟载荷时序统计疲劳循环幅值。', 'load'],
-  ['AnalysisRegime', '工况归集', '从风速和功率特征中提取典型工况。', 'cluster'],
+  [
+    'AnalysisFatigue',
+    '疲劳强度',
+    '将样例应力循环与示例 S–N 曲线对照，计算当前窗口的疲劳损伤。',
+    'fatigue',
+  ],
+  [
+    'AnalysisRegime',
+    '工况归集',
+    '从风速和所选信号中提取典型工况，并查看不同工况下的载荷谱。',
+    'cluster',
+  ],
   ['AnalysisBias', '模型偏差', '检查实测样例与给定模型基线的残差。', 'bias'],
 ] as const
 
@@ -20,6 +30,7 @@ export const explorationMethods = {
   anomaly: '异常识别 · 基线标准分',
   compare: '对比验证 · 同时间轴',
   load: '载荷谱 · 雨流计数',
+  fatigue: '疲劳强度 · S–N 与 Miner 损伤',
   bias: '模型偏差 · 残差',
 } as const
 export type Method = keyof typeof explorationMethods
@@ -129,6 +140,22 @@ export function rainflow(values: number[]): { range: number; weight: number }[] 
   for (let i = 1; i < stack.length; i++)
     cycles.push({ range: Math.abs(stack[i] - stack[i - 1]), weight: 0.5 })
   return cycles
+}
+
+export function loadRegimeCycles(samples: Sample[], regime?: number) {
+  if (regime === undefined) return rainflow(samples.map((row) => row.load))
+  const blocks: number[][] = []
+  let previous: number | undefined
+  for (const row of samples) {
+    if (row.regime !== regime) {
+      previous = undefined
+      continue
+    }
+    if (previous === undefined || row.time !== previous + 1) blocks.push([])
+    blocks[blocks.length - 1].push(row.load)
+    previous = row.time
+  }
+  return blocks.flatMap(rainflow)
 }
 
 export function runAnalysis(
@@ -373,8 +400,10 @@ export function runAnalysis(
     case 'load': {
       if (selection.signal !== 'load')
         throw new Error('载荷谱需要载荷通道。请选择「塔筒载荷」，不能用功率替代。')
-      const cycles = rainflow(ys),
-        max = Math.max(1, ...cycles.map((c) => c.range))
+      const chosen = [1, 2, 3].includes(step) ? step - 1 : undefined
+      const cycles = loadRegimeCycles(samples, chosen)
+      if (!cycles.length) throw Error('所选工况没有可计数的连续载荷片段。')
+      const max = Math.max(...cycles.map((c) => c.range))
       const bins = 12,
         width = max / bins,
         counts = Array<number>(bins).fill(0)
@@ -397,7 +426,53 @@ export function runAnalysis(
         ['合计循环', metric(counts.reduce((a, b) => a + b, 0))],
         ['最大范围', metric(max, unit)],
       ]
-      result.caption = '雨流计数保留残余半循环；本页不估算寿命或 DEL。'
+      result.caption =
+        (chosen === undefined
+          ? '全部工况。'
+          : ['样例低风区。', '样例中风区。', '样例高风区。'][chosen]) +
+        '分段雨流计数保留残余半循环，不连接不连续片段；不估算寿命或 DEL。'
+      break
+    }
+    case 'fatigue': {
+      if (selection.signal !== 'load') throw Error('疲劳计算需要载荷通道，请选择「塔筒载荷」。')
+      const slope = [3, 4, 5].includes(step) ? step : 3
+      const referenceStress = 35
+      const referenceCycles = 2e6
+      const sectionModulus = 0.002
+      const cycles = rainflow(ys).filter((c) => c.range > 0)
+      if (!cycles.length) throw Error('样例中未找到可用载荷循环。')
+      const allowable = (stress: number) => referenceCycles * (referenceStress / stress) ** slope
+      const stresses = cycles.map((c) => c.range / (1000 * sectionModulus))
+      const damage = cycles.reduce((sum, c, i) => sum + c.weight / allowable(stresses[i]), 0)
+      const lower = Math.min(...stresses),
+        upper = Math.max(...stresses, referenceStress)
+      const snX = Array.from({ length: 45 }, (_, i) => lower + ((upper - lower) * i) / 44)
+      result.x = '应力范围 Δσ（MPa）'
+      result.y = 'log₁₀(可承受循环数)'
+      result.series = [
+        line(
+          '示例 S–N 曲线',
+          snX.map((s) => Math.log10(allowable(s))),
+          snX,
+        ),
+        {
+          ...line(
+            '观测循环范围',
+            stresses.map((s) => Math.log10(allowable(s))),
+            stresses,
+          ),
+          kind: 'scatter',
+        },
+      ]
+      result.metrics = [
+        ['窗口损伤 Σ(n/N)', damage.toExponential(3)],
+        ['最大应力范围', metric(Math.max(...stresses), 'MPa')],
+        ['计入循环', metric(cycles.reduce((sum, c) => sum + c.weight, 0))],
+      ]
+      result.caption =
+        '仅演示：截面模量 0.002 m³，基准 35 MPa / 2×10⁶ 循环，S–N 斜率 m = ' +
+        slope +
+        '。观测循环投影到示例曲线；不作许用应力、实际寿命或设备验收判断。'
       break
     }
     case 'bias': {

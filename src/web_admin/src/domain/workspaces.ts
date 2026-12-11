@@ -31,6 +31,7 @@ const adminWorkspace = {
         ['Deployment', '系统部署'],
         ['Debug', '系统诊断'],
         ...taskPages,
+        ['Users', '用户管理'],
         ['SystemHealth', '系统健康'],
         ['Logs', '运行日志'],
       ],
@@ -109,7 +110,12 @@ export function defaultPage(workspace: Workspace): PageId {
 export function resolveLocation(hash: string) {
   const [id, page] = hash.replace(/^#\/?/, '').split('/')
   const workspaceId = id === 'tasks' ? (page === 'DeviceMonitor' ? 'monitoring' : 'admin') : id
-  const targetPage = id === 'tasks' && !page ? 'Pipeline' : page
+  const targetPage =
+    id === 'tasks' && !page
+      ? 'Pipeline'
+      : id === 'analysis' && page === 'AnalysisLoad'
+        ? 'AnalysisRegime'
+        : page
   const workspace = workspaces.find((item) => item.id === workspaceId) ?? adminWorkspace
   const match = workspace.sections
     .flatMap((group) => [...group.pages] as readonly (readonly [PageId, string])[])

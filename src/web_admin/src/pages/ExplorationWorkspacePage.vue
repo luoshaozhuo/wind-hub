@@ -20,6 +20,7 @@ import type { PageId } from '../domain/workspaces'
 
 const props = defineProps<{ page: PageId }>()
 const emit = defineEmits<{ navigate: [page: PageId] }>()
+const regimeTab = ref<'cluster' | 'load'>('cluster')
 const sourceTab = ref<'sample' | 'history'>('sample')
 const selection = ref<Selection>({ device: 'WTG-01', signal: 'power', start: 0, length: 240 })
 const method = ref<Method>('time')
@@ -30,6 +31,7 @@ const defaults: Partial<Record<Method, number>> = {
   association: 12,
   cluster: 3,
   anomaly: 3,
+  fatigue: 3,
 }
 const parameter = ref(0)
 const saved = ref<{ selection: Selection; method: Method; parameter: number }>()
@@ -53,6 +55,8 @@ const parameterLabels: Partial<Record<Method, string>> = {
   association: '最大滞后（秒）',
   cluster: '组数',
   anomaly: '阈值（σ）',
+  load: '载荷谱工况',
+  fatigue: '示例 S–N 斜率 m',
 }
 const parameterLabel = computed(() => parameterLabels[method.value] ?? '')
 const parameterOptions = computed(() => {
@@ -68,6 +72,10 @@ const parameterOptions = computed(() => {
       return [2, 3, 4]
     case 'anomaly':
       return [2, 3, 4, 5]
+    case 'load':
+      return [0, 1, 2, 3]
+    case 'fatigue':
+      return [3, 4, 5]
     default:
       return []
   }
@@ -90,15 +98,25 @@ watch(
 watch(
   () => props.page,
   () => {
-    const configured = theme.value?.[3]
+    const configured = props.page === 'AnalysisRegime' ? regimeTab.value : theme.value?.[3]
     if (!configured) return
     setMethod(configured)
-    if (configured === 'load') selection.value.signal = 'load'
+    if (configured === 'load' || configured === 'fatigue') selection.value.signal = 'load'
     if (configured === 'bias') selection.value.signal = 'power'
   },
   { immediate: true },
 )
 
+function selectRegimeTab(value: string | number) {
+  if (value !== 'load' && value !== 'cluster') return
+  setMethod(value)
+  if (value === 'load') selection.value.signal = 'load'
+}
+function optionLabel(value: number) {
+  return method.value === 'load'
+    ? ['全部工况', '样例低风区', '样例中风区', '样例高风区'][value]
+    : String(value)
+}
 function run() {
   error.value = ''
   try {
@@ -236,6 +254,15 @@ const chart = computed<EChartsOption>(() => {
       show-icon
     />
     <template v-else-if="WORKBENCH_MOCK && (page !== 'Explore' || sourceTab === 'sample')">
+      <el-tabs
+        v-if="page === 'AnalysisRegime'"
+        v-model="regimeTab"
+        aria-label="工况归集视图"
+        @tab-change="selectRegimeTab"
+      >
+        <el-tab-pane label="工况分组" name="cluster" />
+        <el-tab-pane label="载荷谱" name="load" />
+      </el-tabs>
       <ExplorationDataPicker v-model="selection">
         <template #actions>
           <el-button v-if="saved" size="small" @click="restore">恢复已存范围</el-button>
@@ -284,7 +311,7 @@ const chart = computed<EChartsOption>(() => {
               <el-option
                 v-for="option in parameterOptions"
                 :key="option"
-                :label="String(option)"
+                :label="optionLabel(option)"
                 :value="option"
               />
             </el-select>

@@ -3,6 +3,7 @@ import {
   analysisThemes,
   explorationMethods,
   getSamples,
+  loadRegimeCycles,
   rainflow,
   runAnalysis,
 } from '../src/domain/exploration'
@@ -21,10 +22,11 @@ describe('data exploration preview', () => {
       '异常识别',
       '故障归因',
       '对比验证',
-      '载荷谱',
+      '疲劳强度',
       '工况归集',
       '模型偏差',
     ])
+    expect(resolveLocation('#/analysis/AnalysisLoad').page).toBe('AnalysisRegime')
     for (const [id] of analysisThemes) expect(resolveLocation('#/analysis/' + id).page).toBe(id)
   })
   it('keeps time aligned across devices and uses only held-out samples for model scoring', () => {
@@ -49,10 +51,30 @@ describe('data exploration preview', () => {
   })
   it('returns finite chart values for every method on eligible sample data', () => {
     for (const method of Object.keys(explorationMethods) as Method[]) {
-      const selection = method === 'load' ? { ...power, signal: 'load' as const } : power
+      const selection =
+        method === 'load' || method === 'fatigue' ? { ...power, signal: 'load' as const } : power
       const result = runAnalysis(selection, method, 0)
       expect(JSON.stringify(result)).not.toMatch(/NaN|Infinity|null/)
       expect((result.heat?.points.length ?? 0) + result.series.length).toBeGreaterThan(0)
     }
   })
+})
+
+it('does not connect disjoint operating intervals, and reports fatigue only for a load input', () => {
+  const rows = [0, 3, 80, 85].map((load, time) => ({
+    time: time < 2 ? time : time + 10,
+    load,
+    power: 0,
+    model: 0,
+    wind: 0,
+    regime: 1,
+  }))
+  expect(loadRegimeCycles(rows, 1)).toEqual([
+    { range: 3, weight: 0.5 },
+    { range: 5, weight: 0.5 },
+  ])
+  expect(() => runAnalysis(power, 'fatigue', 3)).toThrow('需要载荷通道')
+  expect(runAnalysis({ ...power, signal: 'load' }, 'fatigue', 3).metrics[0][0]).toContain(
+    '窗口损伤',
+  )
 })
