@@ -101,7 +101,7 @@ async def test_authenticated_gateway_lease_and_update(
         await writer.validate(scenario)
         await writer.claim(scenario, "generator-owner")
         now = datetime.now(UTC)
-        batch = DataBatch("generator", 1, now, (DataPoint("D01", "power", 41, now),))
+        batch = DataBatch("generator-owner", 1, now, (DataPoint("D01", "power", 41, now),))
         results = await writer.send(scenario, batch)
         assert [item.state for item in results] == ["SUCCESS"]
         assert len(gateway.update_calls) == 1
