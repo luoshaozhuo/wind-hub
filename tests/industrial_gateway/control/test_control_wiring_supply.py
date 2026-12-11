@@ -393,8 +393,18 @@ def test_real_release_schema_on_disposable_copy(tmp_path: Path) -> None:
         plan = assemble(ConfigSource(config_hash=reply.config_hash, config=reply))
         assert plan is not None
     g1 = reader.get_runtime_config(config_pb.SERVICE_GATEWAY, "gateway-g1")
-    assert len([task for task in g1.gateway.tasks if task.effective_enabled]) >= 3
-    assert len({task.device_id for task in g1.gateway.tasks}) == len(g1.gateway.tasks)
+    active = [task for task in g1.gateway.tasks if task.effective_enabled]
+    assert len(active) == 3
+    assert {task.device_id for task in active} == {
+        "DCEMS_G1_MODBUS", "DCEMS_G1_IEC104", "DCEMS_G1_ADS"
+    }
+    assert {device.protocol for device in g1.gateway.devices} == {"modbus"}
+    commander = reader.get_runtime_config(
+        config_pb.SERVICE_COMMANDER, "commander-main"
+    )
+    assert not any(
+        device.device_id.startswith("DCEMS_G1_") for device in commander.commander.devices
+    )
 
 
 def test_int_draft_rewrites_independent_gateway_tasks_without_changing_plc_identity() -> None:
