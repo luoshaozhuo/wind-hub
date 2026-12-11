@@ -10,7 +10,7 @@ from typing import cast
 
 import pytest
 
-from data_generator.application.runtime import Runtime
+from data_generator.application.runtime import GenerationState, Runtime
 from data_generator.application.settings import CurrentGeneratorSettings
 from data_generator.application.ports.history import HistoryReaderPort
 from data_generator.application.ports.output import OutputPort
@@ -54,7 +54,7 @@ class _Writer:
 
 
 class _ControlledRuntime(Runtime):
-    async def _run(self, generation):  # type: ignore[override]
+    async def _run(self, generation: GenerationState) -> None:
         generation.actual_state = "RUNNING"
         await asyncio.Event().wait()
 
