@@ -91,6 +91,7 @@
       "endpoint": "127.0.0.1:PORT",
       "service_id": "REPLACE_REAL_COMMANDER_SERVICE_ID",
       "token_env": "WIND_HUB_INT_COMMANDER_TOKEN",
+        "gateway_query_token_env": "WIND_HUB_INT_COMMANDER_GATEWAY_TOKEN",
       "auth_required": true,
       "reload_authorized": "REPLACE_TRUE_ONLY_AFTER_OPERATOR_APPROVAL"
     },
@@ -408,7 +409,8 @@
           },
           "commander": {
             "endpoint": "127.0.0.1:PORT",
-            "token_env": "WIND_HUB_INT_COMMANDER_TOKEN"
+            "token_env": "WIND_HUB_INT_COMMANDER_TOKEN",
+        "gateway_query_token_env": "WIND_HUB_INT_COMMANDER_GATEWAY_TOKEN"
           },
           "dcems": {
             "db_container": "REPLACE_REAL_VENDOR_DATABASE_CONTAINER",
@@ -460,7 +462,8 @@
           },
           "commander": {
             "endpoint": "127.0.0.1:PORT",
-            "token_env": "WIND_HUB_INT_COMMANDER_TOKEN"
+            "token_env": "WIND_HUB_INT_COMMANDER_TOKEN",
+        "gateway_query_token_env": "WIND_HUB_INT_COMMANDER_GATEWAY_TOKEN"
           },
           "dcems": {
             "db_container": "REPLACE_REAL_VENDOR_DATABASE_CONTAINER",
@@ -512,7 +515,8 @@
           },
           "commander": {
             "endpoint": "127.0.0.1:PORT",
-            "token_env": "WIND_HUB_INT_COMMANDER_TOKEN"
+            "token_env": "WIND_HUB_INT_COMMANDER_TOKEN",
+        "gateway_query_token_env": "WIND_HUB_INT_COMMANDER_GATEWAY_TOKEN"
           },
           "dcems": {
             "db_container": "REPLACE_REAL_VENDOR_DATABASE_CONTAINER",
