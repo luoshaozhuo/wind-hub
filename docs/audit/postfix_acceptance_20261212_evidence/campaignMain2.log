@@ -1,0 +1,18 @@
+===== TC004_MODBUS_RETRY =====
+/home/luosh/miniconda3/envs/wind-hub/lib/python3.11/site-packages/grpc/_channel.py:999: grpc._channel._InactiveRpcError: <_InactiveRpcError of RPC that terminated with:
+=========================== short test summary info ============================
+FAILED tests/cross_module/test_xmod_tc_004_real.py::test_xmod_tc_004_vendor_gateway_commander_real_plc[modbus]
+1 failed in 0.49s
+===== INT001_ALL =====
+FAILED tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_001_real_plc_collector_nats_sink[ads]
+FAILED tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_001_real_plc_collector_nats_sink[iec104]
+3 failed in 0.37s
+===== INT003_ALL =====
+FAILED tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_003_real_sink_kafka_storage_tdengine[ads]
+FAILED tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_003_real_sink_kafka_storage_tdengine[iec104]
+3 failed in 0.36s
+===== MIXED =====
+=========================== short test summary info ============================
+FAILED tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_001_mixed_plc_protocols_run_concurrently
+1 failed in 0.42s
+===== DONE =====

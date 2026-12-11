@@ -1,0 +1,18 @@
+===== TC004_MODBUS_RETRY =====
+/home/luosh/wind-hub/tests/e2e/test_dcems_control.py:120: AssertionError: BLOCKED: commander active config_hash differs from signed control manifest; restart the isolated service after configuration supply and re-sign
+=========================== short test summary info ============================
+FAILED tests/cross_module/test_xmod_tc_004_real.py::test_xmod_tc_004_vendor_gateway_commander_real_plc[modbus]
+1 failed in 0.28s
+===== INT001_ALL =====
+FAILED tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_001_real_plc_collector_nats_sink[ads]
+FAILED tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_001_real_plc_collector_nats_sink[iec104]
+3 failed in 0.32s
+===== INT003_ALL =====
+FAILED tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_003_real_sink_kafka_storage_tdengine[ads]
+FAILED tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_003_real_sink_kafka_storage_tdengine[iec104]
+3 failed in 0.36s
+===== MIXED =====
+=========================== short test summary info ============================
+FAILED tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_001_mixed_plc_protocols_run_concurrently
+1 failed in 0.36s
+===== DONE =====
