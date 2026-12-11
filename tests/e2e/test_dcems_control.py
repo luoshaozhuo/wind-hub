@@ -254,7 +254,10 @@ def _settled(config: dict, request_id: str) -> commander.GetRequestResultRespons
                 metadata=_metadata(config["gateway_query_token_env"]),
                 timeout=10,
             )
-            if result.state in {"SUCCEEDED", "FAILED", "UNKNOWN", "INTERRUPTED"}:
+            if result.state in {
+                "SUCCEEDED", "FAILED", "UNKNOWN", "INTERRUPTED", "NOT_SENT", "PARTIAL"
+            }:
+                assert result.request_id == request_id, "Commander request identity changed"
                 return result
             time.sleep(0.25)
     raise AssertionError("Commander did not settle protocol-originated request")
