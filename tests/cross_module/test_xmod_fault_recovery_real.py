@@ -115,6 +115,28 @@ def _fault_window(
     inspected = docker_inspect(container, project)
     assert inspected["State"]["Running"] and not inspected["State"]["Paused"]
     assert injected_at is not None and recovered_at is not None
+    if not persistent:
+        # NATS Core realtime is intentionally not a replayable history store.
+        # The outage window proves the source kept generating; after the
+        # broker recovers, start a NEW generation and verify a real sample
+        # through Collector JetStream observation and the Redis live outlet.
+        resumed = _observe_generation(manifest, segment, persistent=False)
+        resumed_at = datetime.fromisoformat(resumed["source_time"])
+        assert resumed_at >= recovered_at, "recovery evidence predates NATS restoration"
+        return {
+            "fault": fault,
+            "run_id": manifest["run_id"],
+            "outage_generation_id": started.generation_id,
+            "outage_source_count": len(truth),
+            "fault_start": injected_at.isoformat(),
+            "fault_recovered": recovered_at.isoformat(),
+            "recovery_generation_id": resumed["generation_id"],
+            "recovery_source_time": resumed["source_time"],
+            "recovery_jetstream_batch_id": resumed["real_collector_jetstream_batch_id"],
+            "recovery_observers": resumed["observers"],
+            "realtime_outage_replayed": False,
+            "verified_post_recovery_new_data": True,
+        }
     timeout = float(recovery["settle_seconds"])
     assert 5 <= timeout <= 300
     deadline = time.monotonic() + timeout
