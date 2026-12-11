@@ -35,22 +35,45 @@ def config_db() -> Iterator[sqlite3.Connection]:
         CREATE TABLE dev_group(
             "group" TEXT, farm_id TEXT, description TEXT, PRIMARY KEY(farm_id,"group")
         );
-        CREATE TABLE dev_model(id TEXT PRIMARY KEY,point_table_name TEXT);
+        CREATE TABLE pt_set(id TEXT PRIMARY KEY,name TEXT,description TEXT);
+        CREATE TABLE pt_table(name TEXT PRIMARY KEY,protocol TEXT,description TEXT);
+        CREATE TABLE pt_business_point(name TEXT PRIMARY KEY,dtype TEXT,unit TEXT,description TEXT);
+        CREATE TABLE pt_point(
+            name TEXT,set_id TEXT,protocol TEXT,raw_dtype TEXT,business_point_name TEXT,
+            raw_unit TEXT,scale REAL,offset REAL,description TEXT,
+            PRIMARY KEY(name,set_id),
+            FOREIGN KEY(set_id) REFERENCES pt_set(id)
+        );
+        CREATE TABLE pt_point_ext_modbus(
+            point_name TEXT,point_set_id TEXT,register_type TEXT,address INTEGER,
+            count INTEGER,slave_id INTEGER,PRIMARY KEY(point_name,point_set_id),
+            FOREIGN KEY(point_name,point_set_id) REFERENCES pt_point(name,set_id)
+        );
+        CREATE TABLE pt_point_group(
+            point_name TEXT,point_set_id TEXT,"group" TEXT,
+            PRIMARY KEY(point_name,point_set_id,"group"),
+            FOREIGN KEY(point_name,point_set_id) REFERENCES pt_point(name,set_id)
+        );
+        CREATE TABLE pt_member(
+            table_name TEXT,point_name TEXT,point_set_id TEXT,
+            PRIMARY KEY(table_name,point_name,point_set_id),
+            FOREIGN KEY(table_name) REFERENCES pt_table(name),
+            FOREIGN KEY(point_name,point_set_id) REFERENCES pt_point(name,set_id)
+        );
+        CREATE TABLE dev_model(
+            id TEXT PRIMARY KEY,name TEXT,device_type TEXT,point_table_name TEXT,
+            description TEXT,FOREIGN KEY(point_table_name) REFERENCES pt_table(name)
+        );
         CREATE TABLE inst_device(
             id TEXT PRIMARY KEY,name TEXT,model_id TEXT,farm_id TEXT,"group" TEXT,
             protocol TEXT,ip TEXT,port INTEGER,enabled INTEGER,description TEXT,
-            FOREIGN KEY(farm_id,"group") REFERENCES dev_group(farm_id,"group")
+            FOREIGN KEY(farm_id,"group") REFERENCES dev_group(farm_id,"group"),
+            FOREIGN KEY(model_id) REFERENCES dev_model(id)
         );
         CREATE TABLE inst_dev_ext_modbus(
             device_id TEXT PRIMARY KEY,slave_id INTEGER,word_order TEXT,
             read_merge_max_gap INTEGER,read_plan_cache_size INTEGER,
             FOREIGN KEY(device_id) REFERENCES inst_device(id)
-        );
-        CREATE TABLE pt_member(
-            table_name TEXT,point_name TEXT,point_set_id TEXT
-        );
-        CREATE TABLE pt_point_group(
-            point_name TEXT,point_set_id TEXT,"group" TEXT
         );
         CREATE TABLE serv_commander(id TEXT PRIMARY KEY,hostname TEXT,port INTEGER);
         CREATE TABLE task_gateway(
@@ -83,9 +106,16 @@ def config_db() -> Iterator[sqlite3.Connection]:
             FOREIGN KEY(sink_id) REFERENCES inst_sink(id)
         );
         INSERT INTO dev_group VALUES ('simulation-listen','farm-1','real source devices');
-        INSERT INTO dev_model VALUES ('mod','modbus_wtg_sim'),
-                                     ('ads','ads_wtg_sim'),
-                                     ('i104','iec104_wtg_sim');
+        INSERT INTO pt_set VALUES ('dcems_g1','DCEMS','vendor catalog'),
+                                  ('ads_points','ADS','source'),
+                                  ('iec104_points','IEC104','source');
+        INSERT INTO pt_table VALUES ('modbus_wtg_sim','modbus','source'),
+                                    ('ads_wtg_sim','ads','source'),
+                                    ('iec104_wtg_sim','iec104','source');
+        INSERT INTO dev_model VALUES
+            ('mod','Modbus','turbine','modbus_wtg_sim','source'),
+            ('ads','ADS','turbine','ads_wtg_sim','source'),
+            ('i104','IEC104','turbine','iec104_wtg_sim','source');
         INSERT INTO inst_device VALUES
             ('WTG_SIM01','Modbus wind turbine','mod','farm-1','simulation-listen',
              'modbus','127.0.0.1',15021,1,'source'),
@@ -94,13 +124,6 @@ def config_db() -> Iterator[sqlite3.Connection]:
             ('WTG_I104_SIM','IEC104 wind turbine','i104','farm-1','simulation-listen',
              'iec104','127.0.0.1',18003,1,'source');
         INSERT INTO inst_dev_ext_modbus VALUES ('WTG_SIM01',1,'big_endian',0,64);
-        INSERT INTO pt_member VALUES ('modbus_wtg_sim','ctrlActPow','dcems_g1'),
-                                     ('ads_wtg_sim','active_power_setpoint','simulation'),
-                                     ('iec104_wtg_sim','active_power_setpoint','simulation'),
-                                     ('ads_wtg_sim','actual_active_power','simulation'),
-                                     ('iec104_wtg_sim','actual_active_power','simulation');
-        INSERT INTO pt_point_group VALUES
-            ('actual_active_power','simulation','all');
         INSERT INTO serv_commander VALUES ('commander-main','commander',53052);
         INSERT INTO inst_sink VALUES
             ('meter-g1','gateway','gateway-g1',NULL,50073,1,'G1 meter');
@@ -108,6 +131,46 @@ def config_db() -> Iterator[sqlite3.Connection]:
             ('meter-g1','gateway:gw-g1-wtg',3000,12000,100);
         """
     )
+    vendor_points = ("emsPowAct", "ctrlActPow", *(f"vendor_{i}" for i in range(47)))
+    for index, point in enumerate(vendor_points):
+        db.execute(
+            "INSERT INTO pt_business_point VALUES (?,'float32','none','vendor')",
+            ("dcems_" + point,),
+        )
+        db.execute(
+            "INSERT INTO pt_point VALUES (?,'dcems_g1','modbus','float32',"
+            "?,'none',1,0,'vendor')",
+            (point, "dcems_" + point),
+        )
+        db.execute(
+            "INSERT INTO pt_point_ext_modbus VALUES (?,'dcems_g1','holding',?,2,1)",
+            (point, 20000 + 2 * index),
+        )
+        db.execute(
+            "INSERT INTO pt_member VALUES ('modbus_wtg_sim',?,'dcems_g1')", (point,)
+        )
+        db.execute(
+            'INSERT INTO pt_point_group VALUES (?,"dcems_g1","all")', (point,)
+        )
+    for protocol, point_set in (("ads", "ads_points"), ("iec104", "iec104_points")):
+        for point in ("active_power_setpoint", "actual_active_power"):
+            business = f"{protocol}_{point}"
+            db.execute(
+                "INSERT INTO pt_business_point VALUES (?,'float32','W','source')",
+                (business,),
+            )
+            db.execute(
+                "INSERT INTO pt_point VALUES (?,?,?,?,?,'W',1,0,'source')",
+                (point, point_set, protocol, "float32", business),
+            )
+            db.execute(
+                "INSERT INTO pt_member VALUES (?,?,?)",
+                (f"{protocol}_wtg_sim", point, point_set),
+            )
+            db.execute(
+                'INSERT INTO pt_point_group VALUES (?,?,"all")',
+                (point, point_set),
+            )
     base = {
         "enabled": True,
         "target": {
