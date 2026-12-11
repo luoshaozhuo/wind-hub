@@ -62,9 +62,9 @@ def _put_gateway(
     ).fetchone()
     if existing is not None:
         actual = tuple(existing)
-        assert actual[:4] == wanted[:4] and actual[-1] == wanted[-1], (
-            f"conflicting existing G1 task: {name}"
-        )
+        assert (
+            actual[:4] == wanted[:4] and actual[-1] == wanted[-1]
+        ), f"conflicting existing G1 task: {name}"
         assert json.loads(actual[4]) == control, f"conflicting G1 control mapping: {name}"
         return
     db.execute(
@@ -75,14 +75,11 @@ def _put_gateway(
     )
 
 
-def _put_commander(
-    db: sqlite3.Connection, *, device_id: str, gateway_task_id: str
-) -> None:
+def _put_commander(db: sqlite3.Connection, *, device_id: str, gateway_task_id: str) -> None:
     identity = f"commander-sim:{device_id}"
     wanted = (_COMMANDER_SERVICE, device_id, gateway_task_id, 1)
     existing = db.execute(
-        "SELECT commander_id,device_id,gateway_task_id,enabled "
-        "FROM task_commander WHERE id=?",
+        "SELECT commander_id,device_id,gateway_task_id,enabled " "FROM task_commander WHERE id=?",
         (identity,),
     ).fetchone()
     if existing is not None:
@@ -106,8 +103,10 @@ def provision(
     """Install and validate fixed DCEMS G1 and per-protocol G2 command routes."""
     db.row_factory = sqlite3.Row
     source = _row(
-        db, "SELECT * FROM task_gateway WHERE id=? AND gateway_id=?",
-        _G1_TEMPLATE, _G1_SERVICE,
+        db,
+        "SELECT * FROM task_gateway WHERE id=? AND gateway_id=?",
+        _G1_TEMPLATE,
+        _G1_SERVICE,
     )
     interface_device = str(source["device_id"])
     if _protocol(db, interface_device) != "modbus":
@@ -122,11 +121,13 @@ def provision(
             raise ValueError(f"physical {device_id} does not have {protocol} protocol")
         if not _has_point(db, device_id, "active_power_setpoint"):
             raise ValueError(f"{device_id} has no physical active-power control point")
-        if db.execute(
-            "SELECT 1 FROM task_gateway WHERE gateway_id=? AND listen_port=? "
-            "AND id!=?",
-            (_G1_SERVICE, port, f"gateway:gw-g1-wtg-{protocol}"),
-        ).fetchone() is not None:
+        if (
+            db.execute(
+                "SELECT 1 FROM task_gateway WHERE gateway_id=? AND listen_port=? " "AND id!=?",
+                (_G1_SERVICE, port, f"gateway:gw-g1-wtg-{protocol}"),
+            ).fetchone()
+            is not None
+        ):
             raise ValueError(f"G1 port {port} is already occupied")
         incoming = json.loads(json.dumps(control))
         incoming.pop("simulation", None)

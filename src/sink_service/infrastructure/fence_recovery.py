@@ -56,7 +56,6 @@ def _audit(directory: Path, record: dict[str, object]) -> None:
             os.close(dirfd)
 
 
-
 def _verify_stopped_docker_owner(directory: Path, container_id: str) -> str:
     """Require Docker-daemon proof of a stopped, volume-owning private-PID container."""
     if re.fullmatch(r"[0-9a-f]{64}", container_id) is None:
@@ -141,9 +140,7 @@ def recover_operator_active_fences(
             candidates.append((path, record))
         if not candidates:
             raise RuntimeError("matching Sink owner evidence not found")
-        cross_namespace = any(
-            record.get("pid_namespace") != namespace for _, record in candidates
-        )
+        cross_namespace = any(record.get("pid_namespace") != namespace for _, record in candidates)
         stopped_hostname = ""
         if cross_namespace:
             if stopped_container_id is None:
