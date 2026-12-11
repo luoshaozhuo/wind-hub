@@ -50,7 +50,7 @@ describe('business link rules', () => {
   it('rejects reverse, duplicate, incompatible and middleware connections', () => {
     expect(serviceRoutes.some((r) => r.to === 'kafka')).toBe(false)
     expect(() => serviceLinkChange(compose, plan, units, 'sink', 'gateway-g1', true)).toThrow(
-      '已存在',
+      '已经连接',
     )
     expect(() => serviceLinkChange(compose, plan, units, 'gateway-g1', 'sink', true)).toThrow(
       '不支持',
