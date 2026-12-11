@@ -26,6 +26,7 @@ from tests.e2e.test_dcems_control import (
     _login,
     _metadata,
     _request_id,
+    _require_active_control_hash,
     _settled,
 )
 from tests.e2e.test_three_exit import _dcems, _sql
@@ -51,6 +52,7 @@ def test_xmod_tc_004_vendor_gateway_commander_real_plc(
     dcems = int_segment["dcems"]
     ingress = int_segment["gateway_g1"]
     commander = int_segment["commander"]
+    _require_active_control_hash(int_manifest["config_hash"], ingress, commander)
     session = _login(dcems)
 
     with grpc.insecure_channel(generator["endpoint"]) as channel:
