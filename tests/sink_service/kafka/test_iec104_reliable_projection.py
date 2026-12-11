@@ -53,16 +53,25 @@ def _batch() -> SampleBatch:
         publish_time=stamp,
         samples=(
             SampleItem(
-                point_id="power", sample_id="power-sample",
-                value=1938, quality="good", sample_time=stamp,
+                point_id="power",
+                sample_id="power-sample",
+                value=1938,
+                quality="good",
+                sample_time=stamp,
             ),
             SampleItem(
-                point_id="running", sample_id="running-sample",
-                value=True, quality="good", sample_time=stamp,
+                point_id="running",
+                sample_id="running-sample",
+                value=True,
+                quality="good",
+                sample_time=stamp,
             ),
             SampleItem(
-                point_id="frequency", sample_id="frequency-sample",
-                value=None, quality="bad", sample_time=stamp,
+                point_id="frequency",
+                sample_id="frequency-sample",
+                value=None,
+                quality="bad",
+                sample_time=stamp,
             ),
         ),
     )
@@ -105,10 +114,13 @@ async def test_stock_mixed_iec104_gi_batch_encodes_real_kafka_wide_row() -> None
     assert record["point_table_id"] == batch.point_table_id
     assert record["device_config_id"] == batch.device_config_id
     assert {p["point_id"] for p in record["points"]} == {
-        "power", "running", "frequency"
+        "power",
+        "running",
+        "frequency",
     }
     assert "setpoint" not in {p["point_id"] for p in record["points"]}
-    assert next(p for p in record["points"] if p["point_id"] == "frequency")["quality"] == "bad"
+    frequency = next(p for p in record["points"] if p["point_id"] == "frequency")
+    assert frequency["quality"] == "bad"
 
 
 async def test_missing_monitoring_point_remains_invalid() -> None:
