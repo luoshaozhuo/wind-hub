@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from types import SimpleNamespace
+from collections.abc import Callable
 from typing import Any
 
 import pytest
 
+from industrial_gateway.application.forwarding import CommandQuery, ForwardRecord
 from industrial_gateway.application.runtime import GatewayApplicationRuntime
 from industrial_gateway.infrastructure.config.resolution import (
     ResolvedGateway,
@@ -20,7 +23,7 @@ from industrial_gateway.infrastructure.config.schema import (
     TargetMapping,
 )
 
-pytestmark = [pytest.mark.module, pytest.mark.functional]
+pytestmark = [pytest.mark.module, pytest.mark.functional, pytest.mark.mock_service]
 
 
 @pytest.mark.parametrize(
@@ -34,17 +37,69 @@ async def test_modbus_ingress_routes_to_independent_plc_device(
     callbacks: dict[str, Any] = {}
 
     class Forwarder:
+        @property
+        def pending(self) -> int:
+            return 0
+
+        @property
+        def records(self) -> tuple[ForwardRecord, ...]:
+            return ()
+
         def capture(self, **kwargs: Any) -> bool:
             observed.append(
                 (kwargs["device_id"], kwargs["point_id"], kwargs["value"])
             )
             return True
 
-    class Observability:
-        def record(self, *_args: Any) -> None:
+        def pending_for(self, _gateway_id: str) -> int:
+            return 0
+
+        async def get_command_result(self, _command_id: str) -> CommandQuery:
+            return CommandQuery(state="UNKNOWN")
+
+        async def start(self) -> None:
             pass
 
-        def event(self, *_args: Any, **_kwargs: Any) -> None:
+        async def stop(self) -> None:
+            pass
+
+    class Observability:
+        @property
+        def ready(self) -> bool:
+            return True
+
+        def record(self, _gateway_id: str, _metric: str, value: int = 1) -> None:
+            pass
+
+        def pending(self, _gateway_id: str, _count: int) -> None:
+            pass
+
+        def latency(self, _gateway_id: str, _duration_ms: float) -> None:
+            pass
+
+        def metrics(self, _scope: str, _window_ms: int) -> Any:
+            return ()
+
+        def query_events(
+            self,
+            *,
+            filter_text: str = "",
+            page_size: int = 100,
+            page_token: str = "",
+            from_time: datetime | None = None,
+            to_time: datetime | None = None,
+        ) -> Any:
+            return ()
+
+        def event(
+            self, _source: str, _message: str, *, severity: str = "INFO", error_code: str = ""
+        ) -> None:
+            pass
+
+        def start(self, _gateway_ids: Callable[[], tuple[str, ...]]) -> None:
+            pass
+
+        async def stop(self) -> None:
             pass
 
     ingress = ServerConfig(
