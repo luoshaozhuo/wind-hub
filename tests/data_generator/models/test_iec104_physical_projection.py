@@ -42,7 +42,7 @@ def test_scaled_power_obeys_declared_offset_and_even_tie_rounding() -> None:
         (float("nan"), {"iec104_scaled": {"scale": 1.0, "offset": 0.0}}),
         (float("inf"), {"iec104_scaled": {"scale": 1.0, "offset": 0.0}}),
         (2.0, {"iec104_scaled": {"scale": 0.0, "offset": 0.0}}),
-        (2.0, {"iec104_scaled": {"scale": 0.0, "offset": 0.0}}),
+        (2.0, {"iec104_scaled": {"scale": float("nan"), "offset": 0.0}}),
         (True, {"iec104_scaled": {"scale": 1.0, "offset": 0.0}}),
         ("5", {"iec104_scaled": {"scale": 1.0, "offset": 0.0}}),
     ],
@@ -120,7 +120,6 @@ def test_wtg_physical_generation_encodes_native_iec104_telemetry(
     assert state is bool(engine.last["wtg"]["running_status"])
 
 
-
 def test_runtime_scenario_binds_stock_iec104_asdu_projection_from_point_table(
     make_params, make_weather_config
 ) -> None:
@@ -128,9 +127,7 @@ def test_runtime_scenario_binds_stock_iec104_asdu_projection_from_point_table(
         unit_id="kW", symbol="kW", quantity=Quantity("active_power"),
         scale_to_base=1000.0,
     )
-    state_unit = Unit(
-        unit_id="none", symbol="", quantity=Quantity("dimensionless")
-    )
+    state_unit = Unit(unit_id="none", symbol="", quantity=Quantity("dimensionless"))
     points = {
         "active_power": Point(
             point_id="active_power",
@@ -188,12 +185,17 @@ def test_runtime_scenario_binds_stock_iec104_asdu_projection_from_point_table(
         "weather": {"site-a": make_weather_config()},
     }
     route = SimpleNamespace(
-        effective_enabled=True, device_id="wtg", gateway_hostname="127.0.0.1",
+        effective_enabled=True,
+        device_id="wtg",
+        gateway_hostname="127.0.0.1",
         gateway_port=50051,
     )
     scenario = _scenario(
-        raw, model_parameters, task_id="test-iec104",
-        shared=shared, routes={"gw": route},
+        raw,
+        model_parameters,
+        task_id="test-iec104",
+        shared=shared,
+        routes={"gw": route},
     )
     encoded = scenario.points[("wtg", "active_power")]["iec104_scaled"]
     assert encoded == {"scale": 2000.0, "offset": 1000.0}
