@@ -40,6 +40,7 @@ const configurationTab = ref('project')
 const lastPage: Partial<Record<WorkspaceId, PageId>> = {}
 const workspace = computed(() => location.value.workspace)
 const menu = computed(() => location.value.page)
+const hasWorkspaceMenu = computed(() => workspace.value.id !== 'monitoring')
 const windFarms = computed(() => {
   const id = configStore.systemInfo.siteId.trim()
   return id ? [{ id, name: configStore.systemInfo.siteName.trim() || id }] : []
@@ -159,12 +160,18 @@ const energySection = computed(() =>
             :label="item.label"
           />
         </el-select>
-        <el-button aria-label="打开主题菜单" @click="mobileNavOpen = true">菜单</el-button>
+        <el-button v-if="hasWorkspaceMenu" aria-label="打开主题菜单" @click="mobileNavOpen = true"
+          >菜单</el-button
+        >
       </div>
     </div>
 
     <el-container class="app-main-shell">
-      <el-aside v-if="!isMobile" width="var(--app-sidebar-width)" class="app-sidebar">
+      <el-aside
+        v-if="!isMobile && hasWorkspaceMenu"
+        width="var(--app-sidebar-width)"
+        class="app-sidebar"
+      >
         <nav :aria-label="`${workspace.label}菜单`">
           <WorkspaceMenu :workspace="workspace" :active="menu" @select="selectMenu" />
         </nav>

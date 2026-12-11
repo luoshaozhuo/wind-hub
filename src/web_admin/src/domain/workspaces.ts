@@ -33,7 +33,6 @@ export const workspaces = [
         pages: [
           ['Pipeline', '链路总览'],
           ['Devices', '接入设备'],
-          ['DeviceMonitor', '设备监控'],
           ['Points', '测点配置'],
           ['Tasks', '采集任务'],
           ['Sinks', '分发任务'],
@@ -42,6 +41,11 @@ export const workspaces = [
         ],
       },
     ],
+  },
+  {
+    id: 'monitoring',
+    label: '设备监控',
+    sections: [{ label: '设备监控', pages: [['DeviceMonitor', '设备监控']] }],
   },
   {
     id: 'energy',
@@ -87,7 +91,8 @@ export function defaultPage(workspace: Workspace): PageId {
 
 export function resolveLocation(hash: string) {
   const [id, page] = hash.replace(/^#\/?/, '').split('/')
-  const workspace = workspaces.find((item) => item.id === id) ?? workspaces[0]
+  const workspaceId = id === 'tasks' && page === 'DeviceMonitor' ? 'monitoring' : id
+  const workspace = workspaces.find((item) => item.id === workspaceId) ?? workspaces[0]
   const match = workspace.sections
     .flatMap((group) => [...group.pages] as readonly (readonly [PageId, string])[])
     .find(([key]) => key === page)
