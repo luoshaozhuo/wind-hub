@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useAuditAttempt } from '../composables/useAuditAttempt'
+const auditAttempt = useAuditAttempt()
 // Points 页：Point Table 浏览编排（选择/搜索/分页）与各 feature 宿主。
 // 浏览状态在 usePointTableBrowser；点编辑/删除在 usePointEditor；
 // 元数据管理与连通性测试分别为独立 feature 组件。
@@ -27,6 +29,9 @@ watch(
   },
   { immediate: true },
 )
+watch(pointTable, (id) => {
+  if (id) auditAttempt('打开点表', id, '访问', '数据治理')('成功')
+})
 const browser = usePointTableBrowser(pointTable)
 const {
   protocol,

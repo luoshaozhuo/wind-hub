@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useAuditAttempt } from '../composables/useAuditAttempt'
+const auditAttempt = useAuditAttempt()
 import { computed, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useConfigStore } from '../stores/config'
@@ -100,6 +102,7 @@ function openCreate() {
 }
 
 function openEdit(sink: SinkDef) {
+  auditAttempt('查看分发任务', sink.name, '访问', '数据治理')('成功')
   creating.value = false
   selectedName.value = sink.name
   load(sink)
@@ -217,8 +220,13 @@ function save() {
 async function verify(sink: SinkDef) {
   if (busy.value) return
   busy.value = true
+  const record = auditAttempt('验证分发任务', sink.name, '操作', '数据治理')
   try {
     await configStore.verifySink(sink)
+    record(sink.verification.state === 'passed' ? '成功' : '失败')
+  } catch (error) {
+    record('待核对')
+    throw error
   } finally {
     busy.value = false
   }
@@ -238,11 +246,15 @@ async function controlSink(sink: SinkDef, operation: SinkOperation) {
     }
   }
   busy.value = true
+  const labels = { start: '启动', stop: '停止', restart: '重启', clear: '清空' }
+  const record = auditAttempt(labels[operation] + '分发任务', sink.name, '操作', '数据治理')
   try {
     await manageSink(sink.name, operation)
+    record('成功')
     await queryClient.invalidateQueries({ queryKey: qk.sinks })
     ElMessage.success(`Sink ${sink.name}: ${operation} 已执行`)
   } catch (error) {
+    record('待核对')
     ElMessage.error(error instanceof Error ? error.message : String(error))
   } finally {
     busy.value = false

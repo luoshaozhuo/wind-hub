@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useAuditAttempt } from '../composables/useAuditAttempt'
+const auditAttempt = useAuditAttempt()
 import { computed, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useQuery } from '@tanstack/vue-query'
@@ -151,6 +153,7 @@ function openNew() {
   createDialog.value = true
 }
 function openDetail(t: TaskDef) {
+  auditAttempt('查看采集任务', t.task_id, '访问', '数据治理')('成功')
   selectedTaskId.value = t.task_id
   selectedDeviceId.value = devicesForTaskOf(t)[0]?.device_id || ''
   detailTab.value = 'Summary'
@@ -323,6 +326,12 @@ async function toggle(t: TaskDef) {
     ElMessage.warning('Task is disabled')
     return
   }
+  const record = auditAttempt(
+    t.runtime === 'RUNNING' ? '停止采集任务' : '启动采集任务',
+    t.task_id,
+    '操作',
+    '数据治理',
+  )
   taskActionPending.value = t.task_id
   try {
     if (t.runtime === 'RUNNING') {
@@ -330,6 +339,10 @@ async function toggle(t: TaskDef) {
       try {
         const row = await apiStopTask(t.task_id)
         configStore.patchTaskRuntime(t.task_id, row.runtime_state.toUpperCase())
+        record('成功')
+      } catch (error) {
+        record('待核对')
+        throw error
       } finally {
         await invalidateTaskRuntime()
       }
@@ -339,9 +352,11 @@ async function toggle(t: TaskDef) {
       try {
         const row = await apiStartTask(t.task_id)
         configStore.patchTaskRuntime(t.task_id, row.runtime_state.toUpperCase())
+        record('成功')
         await invalidateTaskRuntime()
         ElMessage.success(`Task ${t.task_id} started `)
       } catch (error) {
+        record('待核对')
         configStore.patchTaskRuntime(t.task_id, 'STOPPED')
         await invalidateTaskRuntime()
         ElMessage.error(

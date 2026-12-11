@@ -32,7 +32,7 @@ const rows = computed(() =>
 <template>
   <div class="workbench-stack">
     <WorkbenchHeader
-      title="审计数据"
+      title="操作审计"
       description="按操作者、操作对象和结果查询管理操作，与模块运行日志分开。"
     />
     <el-alert

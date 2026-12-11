@@ -4,6 +4,7 @@
 // 互斥状态为模块级单例：页面 Verify All 与 Drawer 单台 Verify 共享同一把锁。
 import { computed, ref } from 'vue'
 import { ElMessage } from 'element-plus'
+import { useAuditAttempt } from './useAuditAttempt'
 import { emptyVerification } from '../domain/devices'
 import { useConfigStore } from '../stores/config'
 import { statusTagType } from '../utils/status'
@@ -17,6 +18,7 @@ const verifyingDeviceId = ref('')
 const verifyOperationActive = computed(() => verifyAllRunning.value || !!verifyingDeviceId.value)
 
 export function useDeviceVerification() {
+  const auditAttempt = useAuditAttempt()
   function verifyOf(d: DeviceInst): DeviceVerification {
     const configStore = useConfigStore()
     if (!configStore.deviceVerification[d.device_id])
@@ -32,6 +34,12 @@ export function useDeviceVerification() {
     verifyingDeviceId.value = d.device_id
     const v = await configStore.verifyDevice(d)
     verifyingDeviceId.value = ''
+    auditAttempt(
+      '验证接入设备',
+      d.device_id,
+      '操作',
+      '数据治理',
+    )(v.state === 'success' ? '成功' : v.state === 'warning' ? '部分完成' : '失败')
     if (quiet) return
     if (v.state === 'success') ElMessage.success(`${d.device_id}: verification passed`)
     else if (v.state === 'warning')
@@ -54,6 +62,12 @@ export function useDeviceVerification() {
     verifyAllRunning.value = true
     try {
       const { failed, warning } = await configStore.verifyAllDevices(targets)
+      auditAttempt(
+        '批量验证接入设备',
+        targets.length + ' 台设备',
+        '操作',
+        '数据治理',
+      )(failed === targets.length ? '失败' : failed || warning ? '部分完成' : '成功')
       if (failed) ElMessage.error(`Verification complete: ${failed} failed, ${warning} warning`)
       else if (warning) ElMessage.warning(`Verification complete: ${warning} warning`)
       else ElMessage.success('Verification complete')

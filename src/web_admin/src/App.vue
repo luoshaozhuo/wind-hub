@@ -26,6 +26,9 @@ import ExplorationWorkspacePage from './pages/ExplorationWorkspacePage.vue'
 import WorkspacePlaceholderPage from './pages/WorkspacePlaceholderPage.vue'
 import AssistantPanel from './components/workbench/AssistantPanel.vue'
 import WorkspaceAccount from './components/workbench/WorkspaceAccount.vue'
+import DataGovernanceAudit from './pages/DataGovernanceAudit.vue'
+import { useAuditAttempt } from './composables/useAuditAttempt'
+import { useAuditPreview } from './stores/auditPreview'
 import AuditDataPage from './pages/AuditDataPage.vue'
 import UserManagementPage from './pages/UserManagementPage.vue'
 import { useAccountPreview } from './stores/accountPreview'
@@ -81,6 +84,36 @@ const lastPage: Partial<Record<WorkspaceId, PageId>> = {}
 const workspace = computed(() => location.value.workspace)
 const menu = computed(() => location.value.page)
 const inTasks = computed(() => taskPages.some(([key]) => key === menu.value))
+const audit = useAuditPreview()
+const auditAttempt = useAuditAttempt()
+const governanceSection = computed(
+  () => taskPages.find(([key]) => key === menu.value && key !== 'DataAudit')?.[1],
+)
+const governanceEdits: string[] = []
+if (WORKBENCH_MOCK) {
+  watch(
+    [governanceSection, signedOut],
+    ([section, out]) => {
+      if (section && !out) auditAttempt('打开治理视图', section, '访问', '数据治理')('成功')
+    },
+    { immediate: true },
+  )
+  configStore.$onAction(({ name, after }) => {
+    if (name === 'mutate' && governanceSection.value) {
+      const record = auditAttempt('提交配置修改', governanceSection.value, '修改', '数据治理')
+      after(() => {
+        const id = record('待核对')
+        if (id) governanceEdits.push(id)
+      })
+    }
+    if (name === 'save' && configStore.hydrated && !configStore.saving) {
+      const ids = governanceEdits.splice(0)
+      after((saved) => {
+        for (const id of ids) audit.settle(id, saved === true ? '成功' : '待核对')
+      })
+    }
+  })
+}
 const benefit = computed(() => benefitPages.find(([key]) => key === menu.value))
 const hasWorkspaceMenu = computed(() => workspace.value.id !== 'monitoring')
 const windFarms = computed(() => {
@@ -313,7 +346,7 @@ const energySection = computed(() =>
           <el-tabs
             v-if="inTasks"
             :model-value="menu"
-            aria-label="任务管理视图"
+            aria-label="数据治理视图"
             @tab-change="selectMenu($event as PageId)"
           >
             <el-tab-pane v-for="[key, label] in taskPages" :key="key" :label="label" :name="key" />
@@ -382,6 +415,7 @@ const energySection = computed(() =>
           <component :is="legacyPage" v-else-if="legacyPage" />
           <UserManagementPage v-else-if="menu === 'Users'" />
           <AuditDataPage v-else-if="menu === 'Audit'" />
+          <DataGovernanceAudit v-else-if="menu === 'DataAudit'" />
           <AdminWorkbenchPage v-else-if="adminSection" :section="adminSection" />
           <DeviceMonitorPage
             v-else-if="menu === 'DeviceMonitor'"

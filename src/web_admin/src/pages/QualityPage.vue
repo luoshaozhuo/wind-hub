@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useAuditAttempt } from '../composables/useAuditAttempt'
+const auditAttempt = useAuditAttempt()
 import * as echarts from 'echarts'
 import { InfoFilled } from '@element-plus/icons-vue'
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
@@ -86,6 +88,7 @@ const dataSource = computed(() => sourceOf(dataQuality.query))
 async function runCheck() {
   if (checking.value) return
   checking.value = true
+  const record = auditAttempt('执行数据质量检查', '数据质量', '操作', '数据治理')
   try {
     const channelResult = await runQualityCheck(toApiWindow(channelWindow.value))
     queryClient.setQueryData(qk.quality(channelWindow.value), channelResult)
@@ -94,6 +97,10 @@ async function runCheck() {
       queryClient.setQueryData(qk.quality(dataWindow.value), dataResult)
     }
     lastChecked.value = nowText()
+    record('成功')
+  } catch (error) {
+    record('失败')
+    throw error
   } finally {
     checking.value = false
   }

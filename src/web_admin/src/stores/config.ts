@@ -437,6 +437,7 @@ export const useConfigStore = defineStore('config', {
         return
       }
       this.saving = true
+      let saved = false
       try {
         const result = await replaceAdminState(
           buildAdminStatePayload(this, this.rawPointTables, this.baselinePointProjection),
@@ -444,6 +445,7 @@ export const useConfigStore = defineStore('config', {
         if (!result.success) {
           throw new Error(result.errors.join('; ') || 'Configuration apply failed')
         }
+        saved = true
         if (pointProjection(this) !== this.baselinePointProjection) {
           this.rawPointTables = markRaw(
             structuredClone(
@@ -473,6 +475,7 @@ export const useConfigStore = defineStore('config', {
           void this.save()
         }
       }
+      return saved
     },
 
     /** 保存失败后：用 query 缓存中的服务器状态强制重建编辑投影。 */

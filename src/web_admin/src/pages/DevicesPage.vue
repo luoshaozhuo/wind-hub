@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useAuditAttempt } from '../composables/useAuditAttempt'
+const auditAttempt = useAuditAttempt()
 // Devices 页：列表/筛选/分页/分组卡片编排，以及页面级批量操作
 // （Verify All、Delete All、启停）。设备详情、新建、数据、趋势、命令、
 // 验证等业务行为已拆到 components/devices 与 composables（§3 职责拆分）。
@@ -150,6 +152,7 @@ async function changeDeviceEnabled(d: DeviceInst, enabled: boolean) {
 
 // ---- 详情 Drawer：以 device_id 为 key 重建，设备切换即重置全部详情状态 ----
 function openDev(d: DeviceInst) {
+  auditAttempt('查看设备详情', d.device_id, '访问', '数据治理')('成功')
   selected.value = d
   drawer.value = true
 }

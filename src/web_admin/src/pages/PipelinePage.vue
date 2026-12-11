@@ -38,7 +38,7 @@ const stage = computed(() => stages[selected.value] ?? stages[0])
 <template>
   <div class="workbench-stack">
     <WorkbenchHeader
-      title="数据链路"
+      title="数据治理"
       description="从设备接入到分发和落库。选择一个环节查看职责并进入管理页面。"
     />
     <WorkbenchPanel

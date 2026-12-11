@@ -44,8 +44,8 @@ async function download() {
   const current = hash.value
   if (!current || !canOperate.value) return
   busy.value = 'backup'
+  const record = auditAttempt('下载配置备份', props.siteId, '访问')
   try {
-    const record = auditAttempt('下载配置备份', props.siteId)
     const blob = await projectConfigApi.backup(props.siteId, current)
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
@@ -57,6 +57,7 @@ async function download() {
     link.remove()
     window.setTimeout(() => URL.revokeObjectURL(url), 1000)
   } catch (error) {
+    record('失败')
     ElMessage.error(errorMessage(error))
     void status.refetch()
   } finally {
@@ -74,6 +75,7 @@ async function upload(event: Event) {
     return
   }
   busy.value = 'upload'
+  const record = auditAttempt('恢复配置库', props.siteId, '修改')
   try {
     try {
       await ElMessageBox.confirm(
@@ -88,13 +90,13 @@ async function upload(event: Event) {
       ElMessage.warning('配置服务状态或 Hash 已变化，请核对后再试。')
       return
     }
-    const record = auditAttempt('恢复配置库', props.siteId)
     await projectConfigApi.upload(props.siteId, current, file)
     record('成功')
     notification.value = null
     await status.refetch()
     ElMessage.success('Mock 配置库已恢复，未通知模块更新。')
   } catch (error) {
+    record('待核对')
     ElMessage.error(errorMessage(error))
     void status.refetch()
   } finally {
@@ -105,6 +107,7 @@ async function notify() {
   const current = hash.value
   if (!current || !canOperate.value) return
   busy.value = 'notify'
+  const record = auditAttempt('通知模块更新', props.siteId)
   try {
     try {
       await ElMessageBox.confirm(
@@ -119,11 +122,11 @@ async function notify() {
       ElMessage.warning('配置服务状态或 Hash 已变化，请核对后再试。')
       return
     }
-    const record = auditAttempt('通知模块更新', props.siteId)
     notification.value = await projectConfigApi.notify(props.siteId, current)
     record(notification.value.some((row) => row.result === 'skipped') ? '部分完成' : '成功')
     await status.refetch()
   } catch (error) {
+    record('待核对')
     ElMessage.error(errorMessage(error))
     void status.refetch()
   } finally {

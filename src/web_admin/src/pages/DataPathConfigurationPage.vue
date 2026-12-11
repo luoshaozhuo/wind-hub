@@ -48,16 +48,21 @@ watch(
 )
 
 async function load(signal = new AbortController().signal) {
+  const record = auditAttempt('读取数据通路', props.siteId, '访问')
   loading.value = true
   error.value = ''
   try {
     const data = await projectConfigApi.dataPath(props.siteId, signal)
     if (!signal.aborted) {
+      record('成功')
       adopt(data)
       previousHash.value = ''
     }
   } catch (cause) {
-    if (!signal.aborted) error.value = cause instanceof Error ? cause.message : '读取配置失败。'
+    if (!signal.aborted) {
+      record('失败')
+      error.value = cause instanceof Error ? cause.message : '读取配置失败。'
+    }
   } finally {
     if (!signal.aborted) loading.value = false
   }
@@ -77,7 +82,7 @@ function requestReview() {
 async function apply() {
   const base = snapshot.value
   if (!base || saving.value || !dirty.value) return
-  const record = auditAttempt('应用数据通路', props.siteId)
+  const record = auditAttempt('应用数据通路', props.siteId, '修改')
   saving.value = true
   error.value = ''
   try {

@@ -14,6 +14,7 @@ import {
 } from '../api/config'
 import { queryClient } from '../api/queryClient'
 import { CONFIG_QUERY_KEYS, qk } from '../api/queryKeys'
+import { useAuditAttempt } from '../composables/useAuditAttempt'
 import { useConfigFilesStore } from '../stores/configFiles'
 
 type ReviewLine = { type: 'same' | 'add' | 'remove'; text: string }
@@ -26,6 +27,7 @@ interface HistoryEntry {
 }
 
 const filesStore = useConfigFilesStore()
+const auditAttempt = useAuditAttempt()
 
 defineProps<{ embedded?: boolean }>()
 
@@ -49,6 +51,21 @@ const historyQuery = useQuery({ queryKey: qk.configHistory, queryFn: fetchConfig
 
 const CONFIG_FILES = computed(() =>
   (filesQuery.data.value || []).filter((f) => f.exists || !f.optional).map((f) => f.name),
+)
+watch(
+  [section, file, () => contentsQuery.isSuccess.value, () => historyQuery.isSuccess.value],
+  ([view, name, filesReady, historyReady], previous) => {
+    const [oldView, oldName, oldFilesReady, oldHistoryReady] = previous ?? []
+    if (
+      view === 'files' &&
+      filesReady &&
+      CONFIG_FILES.value.includes(name) &&
+      (oldView !== view || oldName !== name || !oldFilesReady)
+    )
+      auditAttempt('查看配置文件', name, '访问')('成功')
+    if (view === 'history' && historyReady && (oldView !== view || !oldHistoryReady))
+      auditAttempt('查看配置历史', '配置文件版本', '访问')('成功')
+  },
 )
 const yamlFiles = computed(() => filesStore.working)
 const dirtyMap = computed(() => filesStore.dirtyMap)
@@ -114,11 +131,13 @@ const applyMutation = useMutation({
     return result
   },
   onSuccess: async (result, payload) => {
+    auditAttempt('应用配置文件', payload.name, '修改')('成功')
     filesStore.markApplied(payload.name)
     await invalidateConfigState()
     ElMessage.success('Revision ' + (result.revision ?? revision.value) + ' applied')
   },
-  onError: (error) => {
+  onError: (error, payload) => {
+    auditAttempt('应用配置文件', payload.name, '修改')('待核对')
     ElMessage.error(error instanceof Error ? error.message : String(error))
   },
 })
@@ -269,11 +288,13 @@ const importApplyMutation = useMutation({
     return result
   },
   onSuccess: async (result) => {
+    auditAttempt('导入配置文件', importState.target, '修改')('成功')
     await invalidateConfigState()
     closeImport()
     ElMessage.success('Imported as revision ' + (result.revision ?? revision.value))
   },
   onError: (error) => {
+    auditAttempt('导入配置文件', importState.target, '修改')('待核对')
     ElMessage.error(error instanceof Error ? error.message : String(error))
   },
 })
@@ -306,11 +327,13 @@ const restoreMutation = useMutation({
     if (!result.success) throw new Error(result.errors.join('; ') || 'Restore failed')
     return result
   },
-  onSuccess: async (result) => {
+  onSuccess: async (result, row) => {
+    auditAttempt('回退配置文件', '版本 ' + row.revision, '修改')('成功')
     await invalidateConfigState()
     ElMessage.success('Restored as revision ' + (result.revision ?? revision.value))
   },
-  onError: (error) => {
+  onError: (error, row) => {
+    auditAttempt('回退配置文件', '版本 ' + row.revision, '修改')('待核对')
     ElMessage.error(error instanceof Error ? error.message : String(error))
   },
 })
@@ -346,14 +369,18 @@ function downloadCurrent() {
     file.value,
     new Blob([yamlFiles.value[file.value] || ''], { type: 'text/yaml;charset=utf-8' }),
   )
+  auditAttempt('下载配置文件', file.value, '访问')('成功')
 }
 async function createBackup() {
+  const record = auditAttempt('下载配置归档', '配置文件', '访问')
   try {
     const archive = await downloadConfigBackup()
     const stamp = new Date().toISOString().replace(/[-:]/g, '').replace('T', '_').slice(0, 15)
     saveBlob('wind-hub-config-backup_' + stamp + '.zip', archive)
+    record('成功')
     ElMessage.success('Configuration backup downloaded')
   } catch (error) {
+    record('失败')
     ElMessage.error(error instanceof Error ? error.message : String(error))
   }
 }

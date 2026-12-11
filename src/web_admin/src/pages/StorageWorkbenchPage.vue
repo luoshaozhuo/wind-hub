@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useAuditAttempt } from '../composables/useAuditAttempt'
+const auditAttempt = useAuditAttempt()
 import { useQuery } from '@tanstack/vue-query'
 import { WORKBENCH_MOCK, workbenchApi } from '../api/workbench'
 import WorkbenchHeader from '../components/workbench/WorkbenchHeader.vue'
@@ -11,6 +13,11 @@ const { data, error, isFetching, refetch } = useQuery({
   enabled: WORKBENCH_MOCK,
   retry: false,
 })
+async function refreshStorage() {
+  const record = auditAttempt('刷新落库状态', '落库状态', '访问', '数据治理')
+  const result = await refetch()
+  record(result.isSuccess ? '成功' : '失败')
+}
 </script>
 
 <template>
@@ -20,7 +27,7 @@ const { data, error, isFetching, refetch } = useQuery({
       description="查看 Kafka 分区进度、缓冲行数与 TDengine 已落库行数。"
     >
       <template v-if="WORKBENCH_MOCK" #actions
-        ><el-button :loading="isFetching" @click="refetch()">刷新</el-button></template
+        ><el-button :loading="isFetching" @click="refreshStorage">刷新</el-button></template
       >
     </WorkbenchHeader>
     <WorkbenchConnection feature="落库状态" />

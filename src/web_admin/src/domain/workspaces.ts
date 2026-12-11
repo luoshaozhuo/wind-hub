@@ -8,6 +8,7 @@ export const taskPages = [
   ['Sinks', '分发任务'],
   ['Storage', '落库状态'],
   ['Quality', '数据质量'],
+  ['DataAudit', '数据审计'],
 ] as const
 
 export const benefitPages = [
@@ -30,9 +31,10 @@ const adminWorkspace = {
         ['Modules', '模块状态与启停'],
         ['Deployment', '系统部署'],
         ['Debug', '系统诊断'],
-        ...taskPages,
+        ['Pipeline', '数据治理'],
+        ...taskPages.slice(1),
         ['Users', '用户管理'],
-        ['Audit', '审计数据'],
+        ['Audit', '操作审计'],
         ['SystemHealth', '系统健康'],
         ['Logs', '运行日志'],
       ],
