@@ -44,6 +44,170 @@ def _has_point(db: sqlite3.Connection, device_id: str, point_id: str) -> bool:
     return row is not None
 
 
+
+def _clone_modbus_interface(
+    db: sqlite3.Connection, template_device: str, protocol: str, port: int
+) -> str:
+    """用独立接口设备满足冻结的 UNIQUE(gateway_id,device_id)，不复制物理 PLC。"""
+    source = _row(db, "SELECT * FROM inst_device WHERE id=?", template_device)
+    if source["protocol"] != "modbus":
+        raise ValueError("G1 interface template must be Modbus")
+    interface_id = f"DCEMS_G1_{protocol.upper()}"
+    group = "dcems-g1-interface"
+    db.execute(
+        'INSERT OR IGNORE INTO dev_group("group",farm_id,description) VALUES (?,?,?)',
+        (group, source["farm_id"], "isolated DCEMS industrial interface identities"),
+    )
+    expected = (
+        interface_id,
+        f"DCEMS G1 {protocol.upper()} interface",
+        source["model_id"],
+        source["farm_id"],
+        group,
+        "modbus",
+        source["ip"],
+        port,
+        1,
+    )
+    existing = db.execute(
+        'SELECT id,name,model_id,farm_id,"group",protocol,ip,port,enabled '
+        "FROM inst_device WHERE id=?",
+        (interface_id,),
+    ).fetchone()
+    if existing is None:
+        db.execute(
+            'INSERT INTO inst_device(id,name,model_id,farm_id,"group",protocol,ip,port,'
+            'enabled,description) VALUES (?,?,?,?,?,?,?,?,?,?)',
+            (*expected, "isolated DCEMS Modbus interface (not a simulated PLC)"),
+        )
+    elif tuple(existing) != expected:
+        raise ValueError(f"conflicting DCEMS G1 interface device: {interface_id}")
+    template_ext = _row(
+        db, "SELECT * FROM inst_dev_ext_modbus WHERE device_id=?", template_device
+    )
+    ext = (
+        interface_id,
+        template_ext["slave_id"],
+        template_ext["word_order"],
+        template_ext["read_merge_max_gap"],
+        template_ext["read_plan_cache_size"],
+    )
+    present = db.execute(
+        "SELECT device_id,slave_id,word_order,read_merge_max_gap,read_plan_cache_size "
+        "FROM inst_dev_ext_modbus WHERE device_id=?",
+        (interface_id,),
+    ).fetchone()
+    if present is None:
+        db.execute(
+            "INSERT INTO inst_dev_ext_modbus "
+            "(device_id,slave_id,word_order,read_merge_max_gap,read_plan_cache_size) "
+            "VALUES (?,?,?,?,?)",
+            ext,
+        )
+    elif tuple(present) != ext:
+        raise ValueError(f"conflicting DCEMS G1 Modbus extension: {interface_id}")
+    return interface_id
+
+
+def _clone_feedback_delivery(
+    db: sqlite3.Connection,
+    *,
+    protocol: str,
+    device_id: str,
+    source_point: str,
+    gateway_task_id: str,
+) -> None:
+    """通过真实 Sink→G1 路径向对应 DCEMS 接口写入测量值，禁止直接注入。"""
+    template = _row(db, "SELECT * FROM task_delivery WHERE id='gateway_meter_sim'")
+    target = _row(db, "SELECT * FROM inst_sink WHERE id=?", template["sink_id"])
+    if (
+        target["target_type"] != "gateway"
+        or not target["enabled"]
+        or template["delivery_mode"] != "realtime"
+    ):
+        raise ValueError("DCEMS feedback requires an enabled realtime Gateway Delivery")
+    physical = _row(db, 'SELECT "group" FROM inst_device WHERE id=?', device_id)
+    if physical["group"] != template["device_group"]:
+        raise ValueError("DCEMS feedback source lies outside template Collector group")
+    if not _has_point(db, device_id, source_point):
+        raise ValueError(f"DCEMS feedback source point missing: {device_id}:{source_point}")
+    point_group = template["point_group"]
+    member = db.execute(
+        "SELECT 1 FROM inst_device d JOIN dev_model m ON m.id=d.model_id "
+        "JOIN pt_member pm ON pm.table_name=m.point_table_name "
+        "JOIN pt_point_group pg ON pg.point_name=pm.point_name "
+        "AND pg.point_set_id=pm.point_set_id "
+        "WHERE d.id=? AND pm.point_name=? AND pg.\"group\"=?",
+        (device_id, source_point, point_group),
+    ).fetchone()
+    if member is None:
+        raise ValueError("DCEMS feedback point is not in Delivery point group")
+    sink_id = f"int-dcems-g1-{protocol}"
+    task_id = f"int-dcems-meter-{protocol}"
+    sink = db.execute(
+        "SELECT target_type,hostname,ip,port,enabled FROM inst_sink WHERE id=?",
+        (sink_id,),
+    ).fetchone()
+    desired_sink = tuple(target[key] for key in ("target_type", "hostname", "ip", "port", "enabled"))
+    if sink is None:
+        db.execute(
+            "INSERT INTO inst_sink(id,target_type,hostname,ip,port,enabled,description) "
+            "SELECT ?,target_type,hostname,ip,port,enabled,? FROM inst_sink WHERE id=?",
+            (sink_id, f"isolated DCEMS {protocol} measurement outlet", target["id"]),
+        )
+    elif tuple(sink) != desired_sink:
+        raise ValueError(f"conflicting G1 Sink target: {sink_id}")
+    original = _row(
+        db, "SELECT * FROM inst_sink_ext_gateway WHERE sink_id=?", target["id"]
+    )
+    expected_ext = (
+        sink_id, gateway_task_id, original["write_timeout_ms"],
+        original["lease_ms"], original["max_batch_size"],
+    )
+    ext = db.execute(
+        "SELECT sink_id,gateway_id,write_timeout_ms,lease_ms,max_batch_size "
+        "FROM inst_sink_ext_gateway WHERE sink_id=?",
+        (sink_id,),
+    ).fetchone()
+    if ext is None:
+        db.execute(
+            "INSERT INTO inst_sink_ext_gateway "
+            "(sink_id,gateway_id,write_timeout_ms,lease_ms,max_batch_size) "
+            "VALUES (?,?,?,?,?)",
+            expected_ext,
+        )
+    elif tuple(ext) != expected_ext:
+        raise ValueError(f"conflicting G1 Sink gateway binding: {sink_id}")
+    mapping = json.dumps(
+        [{
+            "source_device_id": device_id,
+            "source_point_id": source_point,
+            "variable_id": "emsPowAct",
+            "conversion": "w_to_kw",
+        }],
+        separators=(",", ":"),
+        sort_keys=True,
+    )
+    previous = db.execute(
+        "SELECT sink_id,target_mappings FROM task_delivery WHERE id=?", (task_id,)
+    ).fetchone()
+    if previous is None:
+        db.execute(
+            "INSERT INTO task_delivery "
+            "(id,sink_service_id,collector_id,device_group,point_group,sink_id,"
+            "data_level,delivery_mode,policy,period_ms,absolute_threshold,"
+            "relative_threshold,max_age_ms,retry_base_ms,retry_max_ms,"
+            "dead_letter_subject,target_mappings,enabled,description) "
+            "SELECT ?,sink_service_id,collector_id,device_group,point_group,?,"
+            "data_level,delivery_mode,policy,period_ms,absolute_threshold,"
+            "relative_threshold,max_age_ms,retry_base_ms,retry_max_ms,"
+            "dead_letter_subject,?,enabled,? FROM task_delivery WHERE id=?",
+            (task_id, sink_id, mapping, f"isolated DCEMS {protocol} true measurement", template["id"]),
+        )
+    elif previous["sink_id"] != sink_id or json.loads(previous["target_mappings"]) != json.loads(mapping):
+        raise ValueError(f"conflicting G1 feedback Delivery: {task_id}")
+
+
 def _put_gateway(
     db: sqlite3.Connection,
     *,
@@ -99,6 +263,7 @@ def provision(
     *,
     generator_endpoint: str | None = None,
     generator_token_env: str | None = None,
+    feedback_points: dict[str, str] | None = None,
 ) -> None:
     """Install and validate fixed DCEMS G1 and per-protocol G2 command routes."""
     db.row_factory = sqlite3.Row
@@ -139,14 +304,27 @@ def provision(
                 "value_scale": 1000.0,
             }
         ]
+        gateway_task_id = f"gateway:gw-g1-wtg-{protocol}"
+        inlet_device = _clone_modbus_interface(db, interface_device, protocol, port)
         _put_gateway(
             db,
-            name=f"gateway:gw-g1-wtg-{protocol}",
-            interface_device=interface_device,
+            name=gateway_task_id,
+            interface_device=inlet_device,
             host=str(source["listen_host"]),
             port=port,
             control=incoming,
         )
+        if feedback_points is not None:
+            source_point = feedback_points.get(protocol)
+            if not source_point:
+                raise ValueError(f"missing explicit {protocol} physical feedback point")
+            _clone_feedback_delivery(
+                db,
+                protocol=protocol,
+                device_id=device_id,
+                source_point=source_point,
+                gateway_task_id=gateway_task_id,
+            )
         g2 = _row(db, "SELECT * FROM task_gateway WHERE id=?", g2_task)
         if g2["device_id"] != device_id or g2["gateway_id"] != "gateway-g2":
             raise ValueError("G2 task does not own its physical device")
@@ -185,6 +363,8 @@ def main() -> None:
     parser.add_argument("--isolated-db", type=Path, required=True)
     parser.add_argument("--generator-endpoint")
     parser.add_argument("--generator-token-env")
+    parser.add_argument("--iec104-feedback-point", required=True)
+    parser.add_argument("--ads-feedback-point", required=True)
     args = parser.parse_args()
     path = args.isolated_db
     if path.is_symlink() or not path.is_file():
@@ -200,6 +380,10 @@ def main() -> None:
                 db,
                 generator_endpoint=args.generator_endpoint,
                 generator_token_env=args.generator_token_env,
+                feedback_points={
+                    "iec104": args.iec104_feedback_point,
+                    "ads": args.ads_feedback_point,
+                },
             )
             db.commit()
         except BaseException:
