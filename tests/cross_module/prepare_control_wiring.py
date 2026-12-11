@@ -45,6 +45,120 @@ def _has_point(db: sqlite3.Connection, device_id: str, point_id: str) -> bool:
 
 
 
+
+_G1_MODEL = "dcems_g1_interface_model"
+_G1_TABLE = "dcems_g1_interface_modbus"
+_G1_PAD_SET = "dcems_g1_padding"
+
+
+def _prepare_g1_point_table(db: sqlite3.Connection, physical_template: str) -> set[str]:
+    """仅在隔离库建立 DCEMS 49 点和只读块读补位点，不污染 G2 点表。"""
+    physical = _row(
+        db, "SELECT model_id FROM inst_device WHERE id=? AND protocol='modbus'",
+        physical_template,
+    )
+    model = _row(db, "SELECT * FROM dev_model WHERE id=?", physical["model_id"])
+    vendor = db.execute(
+        "SELECT point_name,point_set_id FROM pt_member "
+        "WHERE table_name=? AND point_set_id='dcems_g1' ORDER BY point_name",
+        (model["point_table_name"],),
+    ).fetchall()
+    if len(vendor) != 49:
+        raise ValueError("G1 requires the aligned 49-point immutable DCEMS catalog")
+    known = {str(point["point_name"]) for point in vendor}
+    if not {"emsPowAct", "ctrlActPow"} <= known:
+        raise ValueError("DCEMS active-power read/write contract is incomplete")
+    table = db.execute("SELECT protocol FROM pt_table WHERE name=?", (_G1_TABLE,)).fetchone()
+    if table is None:
+        db.execute(
+            "INSERT INTO pt_table(name,protocol,description) VALUES (?,'modbus',?)",
+            (_G1_TABLE, "isolated DCEMS industrial Modbus interface"),
+        )
+    elif table["protocol"] != "modbus":
+        raise ValueError("DCEMS interface PointTable protocol drift")
+    existing_model = db.execute(
+        "SELECT device_type,point_table_name FROM dev_model WHERE id=?", (_G1_MODEL,)
+    ).fetchone()
+    if existing_model is None:
+        db.execute(
+            "INSERT INTO dev_model(id,name,device_type,point_table_name,description) "
+            "VALUES (?,?,?,?,?)",
+            (
+                _G1_MODEL, "DCEMS industrial interface",
+                model["device_type"], _G1_TABLE, "isolated logical Modbus interface",
+            ),
+        )
+    elif tuple(existing_model) != (model["device_type"], _G1_TABLE):
+        raise ValueError("DCEMS interface DeviceModel drift")
+    for point in vendor:
+        db.execute(
+            "INSERT OR IGNORE INTO pt_member(table_name,point_name,point_set_id) "
+            "VALUES (?,?,?)",
+            (_G1_TABLE, point["point_name"], point["point_set_id"]),
+        )
+    # Vendor 读取 FC1 的 12800..12807 块；正式 49 点从 12808 起。
+    # 只将缺少的线圈补位加入独立接口 PointTable，不赋予工业写权限。
+    pad = db.execute("SELECT 1 FROM pt_set WHERE id=?", (_G1_PAD_SET,)).fetchone()
+    if pad is None:
+        db.execute(
+            "INSERT INTO pt_set(id,name,description) VALUES (?,?,?)",
+            (_G1_PAD_SET, _G1_PAD_SET, "DCEMS read-only FC1 block padding"),
+        )
+    slave_id = _row(
+        db, "SELECT slave_id FROM inst_dev_ext_modbus WHERE device_id=?",
+        physical_template,
+    )["slave_id"]
+    if type(slave_id) is not int or not 1 <= slave_id <= 247:
+        raise ValueError("DCEMS Modbus template has invalid slave identity")
+    for address in range(12800, 12808):
+        name = f"dcems_padding_coil_{address}"
+        current = db.execute(
+            "SELECT p.protocol,p.raw_dtype,e.register_type,e.address,e.count,e.slave_id "
+            "FROM pt_point p JOIN pt_point_ext_modbus e "
+            "ON e.point_name=p.name AND e.point_set_id=p.set_id "
+            "WHERE p.name=? AND p.set_id=?",
+            (name, _G1_PAD_SET),
+        ).fetchone()
+        if current is not None:
+            if tuple(current) != ("modbus", "bool", "coil", address, 1, slave_id):
+                raise ValueError(f"DCEMS padding coil {address} is inconsistent")
+        else:
+            db.execute(
+                "INSERT INTO pt_business_point(name,dtype,unit,description) "
+                "VALUES (?,'bool','none',?)",
+                (name, "isolated DCEMS read-only coil padding"),
+            )
+            db.execute(
+                "INSERT INTO pt_point "
+                "(name,set_id,protocol,raw_dtype,business_point_name,raw_unit,"
+                "scale,offset,description) VALUES (?,?,'modbus','bool',?,'none',1,0,?)",
+                (name, _G1_PAD_SET, name, "DCEMS FC1 block-read padding"),
+            )
+            db.execute(
+                "INSERT INTO pt_point_ext_modbus "
+                "(point_name,point_set_id,register_type,address,count,slave_id) "
+                "VALUES (?,?,'coil',?,1,?)",
+                (name, _G1_PAD_SET, address, slave_id),
+            )
+            db.execute(
+                'INSERT INTO pt_point_group(point_name,point_set_id,"group") '
+                'VALUES (?,?,"all")',
+                (name, _G1_PAD_SET),
+            )
+        db.execute(
+            "INSERT OR IGNORE INTO pt_member(table_name,point_name,point_set_id) "
+            "VALUES (?,?,?)",
+            (_G1_TABLE, name, _G1_PAD_SET),
+        )
+    entries = db.execute(
+        "SELECT point_name,point_set_id FROM pt_member WHERE table_name=?",
+        (_G1_TABLE,),
+    ).fetchall()
+    if len(entries) != 57 or len({tuple(row) for row in entries}) != 57:
+        raise ValueError("isolated DCEMS interface must contain 49 Vendor + 8 padding points")
+    return known
+
+
 def _clone_modbus_interface(
     db: sqlite3.Connection, template_device: str, protocol: str, port: int
 ) -> str:
@@ -61,7 +175,7 @@ def _clone_modbus_interface(
     expected = (
         interface_id,
         f"DCEMS G1 {protocol.upper()} interface",
-        source["model_id"],
+        _G1_MODEL,
         source["farm_id"],
         group,
         "modbus",
@@ -281,11 +395,13 @@ def provision(
         _G1_TEMPLATE,
         _G1_SERVICE,
     )
-    interface_device = str(source["device_id"])
-    if _protocol(db, interface_device) != "modbus":
-        raise ValueError("G1 base interface must use the actual Modbus device model")
-    if not _has_point(db, interface_device, "ctrlActPow"):
-        raise ValueError("G1 49-point Modbus interface lacks ctrlActPow")
+    physical_template = "WTG_SIM01"
+    if source["device_id"] not in {physical_template, "DCEMS_G1_MODBUS"}:
+        raise ValueError("G1 base device is neither the original nor its isolated interface")
+    known = _prepare_g1_point_table(db, physical_template)
+    base_interface = _clone_modbus_interface(
+        db, physical_template, "modbus", int(source["listen_port"])
+    )
     control = json.loads(source["control"])
     if not control["enabled"] or control["target"]["kind"] != "commander":
         raise ValueError("G1 base command forwarding is not enabled")
@@ -297,9 +413,31 @@ def provision(
     # 在签发 Manifest 与启动服务前统一所有 G1 出站目标；不得继承旧端口。
     control["target"]["endpoint"] = f"{commander['hostname']}:{commander['port']}"
     control["target"]["token_env"] = "WIND_HUB_GATEWAY_COMMANDER_TOKEN"
+    control["mappings"] = [
+        {**mapping, "target_device_id": physical_template}
+        for mapping in control["mappings"]
+        if mapping["variable_id"] in known
+    ]
+    if not any(mapping["variable_id"] == "ctrlActPow" for mapping in control["mappings"]):
+        raise ValueError("DCEMS G1 base control does not bind ctrlActPow")
     db.execute(
-        "UPDATE task_gateway SET control=? WHERE id=?",
-        (json.dumps(control, separators=(",", ":"), sort_keys=True), _G1_TEMPLATE),
+        "UPDATE task_gateway SET device_id=?, control=? WHERE id=?",
+        (
+            base_interface,
+            json.dumps(control, separators=(",", ":"), sort_keys=True),
+            _G1_TEMPLATE,
+        ),
+    )
+    base_meter = _row(
+        db, "SELECT target_mappings FROM task_delivery WHERE id='gateway_meter_sim'"
+    )
+    mappings = json.loads(base_meter["target_mappings"])
+    mapped = [mapping for mapping in mappings if mapping["variable_id"] in known]
+    if not any(mapping["variable_id"] == "emsPowAct" for mapping in mapped):
+        raise ValueError("DCEMS G1 source power measurement mapping is missing")
+    db.execute(
+        "UPDATE task_delivery SET target_mappings=? WHERE id='gateway_meter_sim'",
+        (json.dumps(mapped, separators=(",", ":"), sort_keys=True),),
     )
     for protocol, device_id, g2_task, port, scenario in _G2:
         if _protocol(db, device_id) != protocol:
@@ -325,7 +463,7 @@ def provision(
             }
         ]
         gateway_task_id = f"gateway:gw-g1-wtg-{protocol}"
-        inlet_device = _clone_modbus_interface(db, interface_device, protocol, port)
+        inlet_device = _clone_modbus_interface(db, physical_template, protocol, port)
         _put_gateway(
             db,
             name=gateway_task_id,
