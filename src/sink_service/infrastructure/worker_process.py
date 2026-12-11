@@ -16,6 +16,7 @@ from typing import Any
 import nats
 
 from contracts import configuration_pb2 as configuration
+from contracts.scalar_codec import decode_scalar
 from core.configuration.semantic_archive import SemanticBindingArchive
 from core.infrastructure.runtime_config import CurrentRuntimeConfig
 from sink_service.application.metrics_snapshot import DeliveryMetricSampler
@@ -447,6 +448,44 @@ def _write_clean_exit_receipt(marker_paths: tuple[str, ...]) -> None:
         os.close(directory_fd)
 
 
+async def _preflight_kafka_topics(
+    source: CurrentRuntimeConfig,
+    stopped: tuple[str, ...],
+) -> None:
+    """Read Kafka topic metadata without creating a producer or publishing a record."""
+    from aiokafka.admin import AIOKafkaAdminClient
+
+    plan = sink_plan(source)
+    targets = {target.id: target for target in source.config.sink.targets}
+    groups: dict[tuple[str, ...], set[str]] = {}
+    for task in plan.deliveries:
+        if not task.enabled or task.mode != "reliable" or task.delivery_id in stopped:
+            continue
+        target = targets[task.sink_id]
+        params = {field.column: decode_scalar(field.value) for field in target.target_parameters}
+        addresses = json.loads(str(params["bootstrap_servers"]))
+        topic = params["topic"]
+        if (
+            not isinstance(addresses, list)
+            or not addresses
+            or any(not isinstance(address, str) or not address for address in addresses)
+            or not isinstance(topic, str)
+            or not topic
+        ):
+            raise ValueError("reliable Kafka topic preflight has invalid target settings")
+        groups.setdefault(tuple(addresses), set()).add(topic)
+    for addresses, required in groups.items():
+        admin = AIOKafkaAdminClient(bootstrap_servers=list(addresses), request_timeout_ms=2000)
+        try:
+            await asyncio.wait_for(admin.start(), timeout=3.0)
+            topics = await asyncio.wait_for(admin.list_topics(), timeout=3.0)
+            missing = required - set(topics)
+            if missing:
+                raise RuntimeError(f"Kafka topics unavailable: {sorted(missing)}")
+        finally:
+            await admin.close()
+
+
 async def _preflight_dependencies(
     role: str,
     config_bytes: bytes,
@@ -482,6 +521,10 @@ async def _preflight_dependencies(
             jetstream = client.jetstream()
             for name in required:
                 await asyncio.wait_for(jetstream.stream_info(name), timeout=2.0)
+            await asyncio.wait_for(
+                _preflight_kafka_topics(source, initially_stopped),
+                timeout=min(5.0, max(0.1, deadline - time.monotonic())),
+            )
             return
         except Exception as exc:
             # An absent stream is provisioning-not-ready, not proof of unsafe I/O.
