@@ -104,6 +104,26 @@ def _events(config: dict, filter_text: str) -> list[common.Event]:
     return list(result.events)
 
 
+
+def _require_active_control_hash(
+    expected_hash: str, ingress: dict, commander_config: dict
+) -> None:
+    """Reject stale Gateway/Commander instances before a real DCEMS control attempt."""
+    assert len(expected_hash) == 64
+    for name, config in (("gateway_g1", ingress), ("commander", commander_config)):
+        with grpc.insecure_channel(config["endpoint"]) as channel:
+            rpc = common_rpc.CommonServiceStub(channel)
+            current = rpc.GetConfig(
+                common.Empty(),
+                metadata=_metadata(config["token_env"]),
+                timeout=10,
+            )
+        assert current.config_hash == expected_hash, (
+            f"BLOCKED: {name} active config_hash differs from signed control manifest; "
+            "restart the isolated service after configuration supply and re-sign"
+        )
+
+
 def _request_id(before: set[str], config: dict, *, issued_at: datetime) -> str:
     deadline = time.monotonic() + 35
     while time.monotonic() < deadline:
@@ -233,6 +253,9 @@ def test_real_dcems_command_produces_generator_execution_and_return_feedback(
         docker_inspect(config[key]["container"], config["business_project"])
     docker_inspect(dcems["db_container"], dcems["compose_project"])
     ingress = config["gateway_g1"]
+    _require_active_control_hash(
+        config["configuration"]["expected_config_hash"], ingress, config["commander"]
+    )
     before = {event.event_id for event in _events(ingress, "protocol write event")}
     session = _login(dcems)
     command_value = float(dcems["command_value_kw"])
