@@ -14,7 +14,6 @@ import SystemHealthPage from './pages/SystemHealthPage.vue'
 import SettingsPage from './pages/SettingsPage.vue'
 import ConfigPage from './pages/ConfigPage.vue'
 import ProjectConfigurationPage from './pages/ProjectConfigurationPage.vue'
-import DataPathConfigurationPage from './pages/DataPathConfigurationPage.vue'
 import OperatingBenefitsPage from './pages/OperatingBenefitsPage.vue'
 import ConfigurationUpdatePage from './pages/ConfigurationUpdatePage.vue'
 import LogsPage from './pages/LogsPage.vue'
@@ -78,8 +77,6 @@ async function reenterPreview() {
 }
 const selectedSite = ref('')
 const configurationTab = ref('project')
-const dataPathDirty = ref(false)
-const dataPathBusy = ref(false)
 const lastPage: Partial<Record<WorkspaceId, PageId>> = {}
 const workspace = computed(() => location.value.workspace)
 const menu = computed(() => location.value.page)
@@ -135,56 +132,19 @@ function openSiteConfig() {
   configurationTab.value = 'project'
   navigate('admin', WORKBENCH_MOCK ? 'Config' : 'Settings')
 }
-function mayLeaveDataPath() {
-  if (dataPathBusy.value) return false
-  if (!dataPathDirty.value) return true
-  if (!window.confirm('数据通路有未 Apply 的更改。离开将丢弃这些更改，继续吗？')) return false
-  dataPathDirty.value = false
-  return true
-}
-function beforeConfigurationTab(next: string | number) {
-  return next === 'data-path' || configurationTab.value !== 'data-path' || mayLeaveDataPath()
-}
-function beforeUnload(event: BeforeUnloadEvent) {
-  event.preventDefault()
-  event.returnValue = ''
-}
-watch(
-  () => dataPathDirty.value || dataPathBusy.value,
-  (pending) => {
-    if (pending) window.addEventListener('beforeunload', beforeUnload)
-    else window.removeEventListener('beforeunload', beforeUnload)
-  },
-  { flush: 'sync' },
-)
-
-let lastHash = window.location.hash
 const syncLocation = () => {
   const next = resolveLocation(window.location.hash)
-  if (next.page !== menu.value && !mayLeaveDataPath()) {
-    window.history.pushState(
-      null,
-      '',
-      lastHash || window.location.pathname + window.location.search,
-    )
-    return
-  }
-  lastHash = window.location.hash
   location.value = next
   lastPage[workspace.value.id] = menu.value
   mobileNavOpen.value = false
 }
 onMounted(() => window.addEventListener('hashchange', syncLocation))
-onBeforeUnmount(() => {
-  window.removeEventListener('hashchange', syncLocation)
-  window.removeEventListener('beforeunload', beforeUnload)
-})
+onBeforeUnmount(() => window.removeEventListener('hashchange', syncLocation))
 watch(isMobile, (value) => {
   if (!value) mobileNavOpen.value = false
 })
 
 function logoutPreview() {
-  if (!mayLeaveDataPath()) return
   mobileNavOpen.value = false
   configurationTab.value = 'project'
   signInError.value = ''
@@ -192,7 +152,6 @@ function logoutPreview() {
   account.signOut()
 }
 function navigate(id: WorkspaceId, page: PageId) {
-  if (page !== menu.value && !mayLeaveDataPath()) return
   const path = `#/${id}/${page}`
   if (window.location.hash !== path) window.history.pushState(null, '', path)
   syncLocation()
@@ -375,11 +334,7 @@ const energySection = computed(() =>
               <h1 class="app-section-title">系统配置</h1>
               <p class="app-body">查看风场设备，管理配置库与模块生效版本。</p>
             </header>
-            <el-tabs
-              v-model="configurationTab"
-              :before-leave="beforeConfigurationTab"
-              aria-label="配置视图"
-            >
+            <el-tabs v-model="configurationTab" aria-label="配置视图">
               <el-tab-pane label="项目配置" name="project" lazy>
                 <ProjectConfigurationPage
                   v-if="WORKBENCH_MOCK"
@@ -387,15 +342,6 @@ const energySection = computed(() =>
                   :farms="windFarms"
                 />
                 <ConfigPage v-else />
-              </el-tab-pane>
-              <el-tab-pane label="数据通路" name="data-path" lazy>
-                <DataPathConfigurationPage
-                  v-if="configurationTab === 'data-path'"
-                  :key="activeSite"
-                  :site-id="activeSite"
-                  @dirty="dataPathDirty = $event"
-                  @busy="dataPathBusy = $event"
-                />
               </el-tab-pane>
               <el-tab-pane v-if="WORKBENCH_MOCK" label="配置更新" name="reload" lazy>
                 <ConfigurationUpdatePage
