@@ -463,7 +463,9 @@ def provision(
             }
         ]
         gateway_task_id = f"gateway:gw-g1-wtg-{protocol}"
-        inlet_device = _clone_modbus_interface(db, physical_template, protocol, str(source["listen_host"]), port)
+        inlet_device = _clone_modbus_interface(
+            db, physical_template, protocol, str(source["listen_host"]), port
+        )
         _put_gateway(
             db,
             name=gateway_task_id,
