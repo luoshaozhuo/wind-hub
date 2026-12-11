@@ -352,7 +352,6 @@ async function save() {
           :nodes-draggable="false"
           :delete-key-code="null"
           :edges-reconnectable="false"
-          :is-valid-connection="liveCheck"
           @connect="connect"
           @connect-end="endLink"
           @click-connect-end="endLink"
@@ -371,6 +370,7 @@ async function save() {
                 type="target"
                 :position="Position.Left"
                 :is-connectable="editing && port.editable && !saving"
+                :is-valid-connection="liveCheck"
                 :is-connectable-start="false"
                 :style="{ top: 32 + Number(i) * 23 + 'px' }"
                 :class="[
@@ -391,6 +391,7 @@ async function save() {
                 type="source"
                 :position="Position.Right"
                 :is-connectable="editing && port.editable && !saving"
+                :is-valid-connection="liveCheck"
                 :is-connectable-end="false"
                 :style="{ top: 32 + Number(i) * 23 + 'px' }"
                 :class="[
