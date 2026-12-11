@@ -130,6 +130,11 @@ class GatewayApplicationRuntime:
                 (
                     f"forward {record.state.value}: {record.event_id}"
                     + (f" effective_step={record.effective_step}" if record.effective_step else "")
+                    + (
+                        f" reason={record.error.replace(chr(10), ' ').replace(chr(13), ' ')[:384]}"
+                        if record.state is ForwardState.REJECTED and record.error
+                        else ""
+                    )
                 ),
                 severity=(
                     "WARNING"
