@@ -10,6 +10,13 @@ from pathlib import Path
 
 import pytest
 
+from commander.infrastructure.runtime_config import commander_plan
+from configuration_service.sqlite_repository import ConfigurationReader
+from contracts import configuration_pb2 as config_pb
+from core.application.runtime_config_model import ConfigSource
+from data_generator.infrastructure.runtime_config import generator_plan
+from industrial_gateway.infrastructure.runtime_config import build_gateway_runtime
+from sink_service.infrastructure.runtime_config import sink_plan
 from scripts.deployment.align_dcems_seed import _contract, apply
 from tests.cross_module.prepare_control_wiring import provision, rewrite_int_draft
 
@@ -271,7 +278,23 @@ def test_real_release_schema_on_disposable_copy(tmp_path: Path) -> None:
             "SELECT device_id FROM task_gateway WHERE gateway_id='gateway-g1'"
         ).fetchall()
         assert len({row[0] for row in rows}) == len(rows)
-        db.rollback()
+        db.commit()
+
+    reader = ConfigurationReader(copy)
+    specs = (
+        (config_pb.SERVICE_GATEWAY, "gateway-g1", build_gateway_runtime),
+        (config_pb.SERVICE_GATEWAY, "gateway-g2", build_gateway_runtime),
+        (config_pb.SERVICE_COMMANDER, "commander-main", commander_plan),
+        (config_pb.SERVICE_SINK, "sink-main", sink_plan),
+        (config_pb.SERVICE_DATA_GENERATOR, "data-generator", generator_plan),
+    )
+    for service_type, service_id, assemble in specs:
+        reply = reader.get_runtime_config(service_type, service_id)
+        plan = assemble(ConfigSource(config_hash=reply.config_hash, config=reply))
+        assert plan is not None
+    g1 = reader.get_runtime_config(config_pb.SERVICE_GATEWAY, "gateway-g1")
+    assert len([task for task in g1.gateway.tasks if task.effective_enabled]) >= 3
+    assert len({task.device_id for task in g1.gateway.tasks}) == len(g1.gateway.tasks)
 
 
 def test_int_draft_rewrites_independent_gateway_tasks_without_changing_plc_identity() -> None:
