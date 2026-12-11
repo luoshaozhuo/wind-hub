@@ -71,11 +71,7 @@ def recover_operator_active_fences(
     PID death only proves process termination; independent target I/O settlement
     remains the operator's responsibility. Both attestations are mandatory.
     """
-    if (
-        not confirm_target_fenced
-        or not confirm_no_inflight_io
-        or not _TICKET.fullmatch(ticket)
-    ):
+    if not confirm_target_fenced or not confirm_no_inflight_io or not _TICKET.fullmatch(ticket):
         raise ValueError("approved ticket and both I/O safety attestations are required")
     if role not in {"realtime", "reliable"} or not service_id:
         raise ValueError("invalid Sink service or role")
@@ -108,12 +104,8 @@ def recover_operator_active_fences(
                 or record.get("config_hash") != expected_config_hash
                 or record.get("boot_id") != boot_id
                 or record.get("pid_namespace") != namespace
-                or not runtime._pid_has_exited(
-                    record.get("owner_pid"), record.get("owner_start")
-                )
-                or not runtime._pid_has_exited(
-                    record.get("worker_pid"), record.get("worker_start")
-                )
+                or not runtime._pid_has_exited(record.get("owner_pid"), record.get("owner_start"))
+                or not runtime._pid_has_exited(record.get("worker_pid"), record.get("worker_start"))
             ):
                 raise RuntimeError(f"Sink active owner cannot be safely reclaimed: {path.name}")
         operation = uuid.uuid4().hex

@@ -550,9 +550,7 @@ def sink_worker_entry(
     """Wait for a durable PID-owned reservation before opening native I/O."""
     logging.basicConfig(level=logging.INFO)
     try:
-        asyncio.run(
-            _preflight_dependencies(role, config_bytes, config_hash, initially_stopped)
-        )
+        asyncio.run(_preflight_dependencies(role, config_bytes, config_hash, initially_stopped))
         _send(connection, {"type": "PREPARED", "role": role, "generation": config_hash})
         if not activation_gate.wait(timeout=30.0):
             raise RuntimeError("Sink worker activation was not durably authorized")

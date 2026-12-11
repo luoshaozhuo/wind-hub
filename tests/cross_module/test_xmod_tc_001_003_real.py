@@ -247,8 +247,8 @@ def test_xmod_tc_001_mixed_plc_protocols_run_concurrently(
         datetime.fromisoformat(item["first_source_time"]) for item in observed.values()
     ]
     assert (
-        (max(first_source_times) - min(first_source_times)).total_seconds() <= 30
-    ), "PLC protocols did not begin generating concurrently"
+        max(first_source_times) - min(first_source_times)
+    ).total_seconds() <= 30, "PLC protocols did not begin generating concurrently"
     assert len({item["real_collector_jetstream_batch_id"] for item in observed.values()}) == 3
     (int_evidence_dir / "xmod-001-mixed-plc.json").write_text(
         json.dumps(

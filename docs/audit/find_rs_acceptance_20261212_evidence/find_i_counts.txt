@@ -1,0 +1,7 @@
+STAGE dg_recording_rows=8077 (files=48)
+STAGE collector_realtime_metrics={'collector.publisher.attempted': 2639.0, 'collector.publisher.client_submitted': 2639.0, 'collector.publisher.samples_attempted': 54735.0, 'collector.publisher.samples_published': 54735.0}
+STAGE collector_reliable_metrics={'collector.publisher.attempted': 2464.0, 'collector.publisher.pubacked': 2464.0, 'collector.publisher.samples_attempted': 55264.0, 'collector.publisher.samples_pubacked': 55264.0, 'collector.publisher.samples_published': 55264.0}
+STAGE sink_history_metrics={}
+STAGE kafka_end_offsets_total=0
+STAGE tdengine_persisted_rows=0 (stables=0)
+STAGE storage_offset_metrics={'persisted_points': 0.0, 'persisted_rows': 0.0}

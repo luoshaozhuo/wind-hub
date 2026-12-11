@@ -160,7 +160,7 @@ async def test_kafka_preflight_reads_topic_metadata_without_producer(
     source = CurrentRuntimeConfig(config_hash="a" * 64, config=config)
     await _preflight_kafka_topics(source, ())
     assert len(clients) == 1
-    assert all(getattr(client, "closed") for client in clients)
+    assert all(client.closed for client in clients)
 
 
 async def test_kafka_preflight_rejects_missing_topic(
