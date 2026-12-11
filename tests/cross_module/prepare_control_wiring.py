@@ -281,6 +281,18 @@ def provision(
     control = json.loads(source["control"])
     if not control["enabled"] or control["target"]["kind"] != "commander":
         raise ValueError("G1 base command forwarding is not enabled")
+    commander = _row(
+        db, "SELECT hostname,port FROM serv_commander WHERE id=?", _COMMANDER_SERVICE
+    )
+    if not commander["hostname"] or not 1 <= commander["port"] <= 65535:
+        raise ValueError("isolated Commander management endpoint is invalid")
+    # 在签发 Manifest 与启动服务前统一所有 G1 出站目标；不得继承旧端口。
+    control["target"]["endpoint"] = f"{commander['hostname']}:{commander['port']}"
+    control["target"]["token_env"] = "WIND_HUB_GATEWAY_COMMANDER_TOKEN"
+    db.execute(
+        "UPDATE task_gateway SET control=? WHERE id=?",
+        (json.dumps(control, separators=(",", ":"), sort_keys=True), _G1_TEMPLATE),
+    )
     for protocol, device_id, g2_task, port, scenario in _G2:
         if _protocol(db, device_id) != protocol:
             raise ValueError(f"physical {device_id} does not have {protocol} protocol")
