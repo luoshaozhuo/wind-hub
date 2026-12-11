@@ -148,7 +148,9 @@ def _clone_feedback_delivery(
         "SELECT target_type,hostname,ip,port,enabled FROM inst_sink WHERE id=?",
         (sink_id,),
     ).fetchone()
-    desired_sink = tuple(target[key] for key in ("target_type", "hostname", "ip", "port", "enabled"))
+    desired_sink = tuple(
+        target[key] for key in ("target_type", "hostname", "ip", "port", "enabled")
+    )
     if sink is None:
         db.execute(
             "INSERT INTO inst_sink(id,target_type,hostname,ip,port,enabled,description) "
@@ -202,9 +204,15 @@ def _clone_feedback_delivery(
             "data_level,delivery_mode,policy,period_ms,absolute_threshold,"
             "relative_threshold,max_age_ms,retry_base_ms,retry_max_ms,"
             "dead_letter_subject,?,enabled,? FROM task_delivery WHERE id=?",
-            (task_id, sink_id, mapping, f"isolated DCEMS {protocol} true measurement", template["id"]),
+            (
+                task_id, sink_id, mapping,
+                f"isolated DCEMS {protocol} true measurement", template["id"],
+            ),
         )
-    elif previous["sink_id"] != sink_id or json.loads(previous["target_mappings"]) != json.loads(mapping):
+    elif (
+        previous["sink_id"] != sink_id
+        or json.loads(previous["target_mappings"]) != json.loads(mapping)
+    ):
         raise ValueError(f"conflicting G1 feedback Delivery: {task_id}")
 
 
