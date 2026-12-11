@@ -44,8 +44,6 @@ def _has_point(db: sqlite3.Connection, device_id: str, point_id: str) -> bool:
     return row is not None
 
 
-
-
 _G1_MODEL = "dcems_g1_interface_model"
 _G1_TABLE = "dcems_g1_interface_modbus"
 _G1_PAD_SET = "dcems_g1_padding"
@@ -54,7 +52,8 @@ _G1_PAD_SET = "dcems_g1_padding"
 def _prepare_g1_point_table(db: sqlite3.Connection, physical_template: str) -> set[str]:
     """仅在隔离库建立 DCEMS 49 点和只读块读补位点，不污染 G2 点表。"""
     physical = _row(
-        db, "SELECT model_id FROM inst_device WHERE id=? AND protocol='modbus'",
+        db,
+        "SELECT model_id FROM inst_device WHERE id=? AND protocol='modbus'",
         physical_template,
     )
     model = _row(db, "SELECT * FROM dev_model WHERE id=?", physical["model_id"])
@@ -84,16 +83,18 @@ def _prepare_g1_point_table(db: sqlite3.Connection, physical_template: str) -> s
             "INSERT INTO dev_model(id,name,device_type,point_table_name,description) "
             "VALUES (?,?,?,?,?)",
             (
-                _G1_MODEL, "DCEMS industrial interface",
-                model["device_type"], _G1_TABLE, "isolated logical Modbus interface",
+                _G1_MODEL,
+                "DCEMS industrial interface",
+                model["device_type"],
+                _G1_TABLE,
+                "isolated logical Modbus interface",
             ),
         )
     elif tuple(existing_model) != (model["device_type"], _G1_TABLE):
         raise ValueError("DCEMS interface DeviceModel drift")
     for point in vendor:
         db.execute(
-            "INSERT OR IGNORE INTO pt_member(table_name,point_name,point_set_id) "
-            "VALUES (?,?,?)",
+            "INSERT OR IGNORE INTO pt_member(table_name,point_name,point_set_id) " "VALUES (?,?,?)",
             (_G1_TABLE, point["point_name"], point["point_set_id"]),
         )
     # Vendor 读取 FC1 的 12800..12807 块；正式控制线圈位于 12808 起。
@@ -146,13 +147,11 @@ def _prepare_g1_point_table(db: sqlite3.Connection, physical_template: str) -> s
                 (name, _G1_PAD_SET, address, slave_id),
             )
             db.execute(
-                'INSERT INTO pt_point_group(point_name,point_set_id,"group") '
-                "VALUES (?,?,'all')",
+                'INSERT INTO pt_point_group(point_name,point_set_id,"group") ' "VALUES (?,?,'all')",
                 (name, _G1_PAD_SET),
             )
         db.execute(
-            "INSERT OR IGNORE INTO pt_member(table_name,point_name,point_set_id) "
-            "VALUES (?,?,?)",
+            "INSERT OR IGNORE INTO pt_member(table_name,point_name,point_set_id) " "VALUES (?,?,?)",
             (_G1_TABLE, name, _G1_PAD_SET),
         )
     entries = db.execute(
@@ -196,14 +195,12 @@ def _clone_modbus_interface(
     if existing is None:
         db.execute(
             'INSERT INTO inst_device(id,name,model_id,farm_id,"group",protocol,ip,port,'
-            'enabled,description) VALUES (?,?,?,?,?,?,?,?,?,?)',
+            "enabled,description) VALUES (?,?,?,?,?,?,?,?,?,?)",
             (*expected, "isolated DCEMS Modbus interface (not a simulated PLC)"),
         )
     elif tuple(existing) != expected:
         raise ValueError(f"conflicting DCEMS G1 interface device: {interface_id}")
-    template_ext = _row(
-        db, "SELECT * FROM inst_dev_ext_modbus WHERE device_id=?", template_device
-    )
+    template_ext = _row(db, "SELECT * FROM inst_dev_ext_modbus WHERE device_id=?", template_device)
     vendor_slaves = db.execute(
         "SELECT DISTINCT e.slave_id FROM pt_member m JOIN pt_point_ext_modbus e "
         "ON e.point_name=m.point_name AND e.point_set_id=m.point_set_id "
@@ -266,7 +263,7 @@ def _clone_feedback_delivery(
         "JOIN pt_member pm ON pm.table_name=m.point_table_name "
         "JOIN pt_point_group pg ON pg.point_name=pm.point_name "
         "AND pg.point_set_id=pm.point_set_id "
-        "WHERE d.id=? AND pm.point_name=? AND pg.\"group\"=?",
+        'WHERE d.id=? AND pm.point_name=? AND pg."group"=?',
         (device_id, source_point, point_group),
     ).fetchone()
     if member is None:
@@ -288,12 +285,13 @@ def _clone_feedback_delivery(
         )
     elif tuple(sink) != desired_sink:
         raise ValueError(f"conflicting G1 Sink target: {sink_id}")
-    original = _row(
-        db, "SELECT * FROM inst_sink_ext_gateway WHERE sink_id=?", target["id"]
-    )
+    original = _row(db, "SELECT * FROM inst_sink_ext_gateway WHERE sink_id=?", target["id"])
     expected_ext = (
-        sink_id, gateway_task_id, original["write_timeout_ms"],
-        original["lease_ms"], original["max_batch_size"],
+        sink_id,
+        gateway_task_id,
+        original["write_timeout_ms"],
+        original["lease_ms"],
+        original["max_batch_size"],
     )
     ext = db.execute(
         "SELECT sink_id,gateway_id,write_timeout_ms,lease_ms,max_batch_size "
@@ -310,12 +308,14 @@ def _clone_feedback_delivery(
     elif tuple(ext) != expected_ext:
         raise ValueError(f"conflicting G1 Sink gateway binding: {sink_id}")
     mapping = json.dumps(
-        [{
-            "source_device_id": device_id,
-            "source_point_id": source_point,
-            "variable_id": "emsPowAct",
-            "conversion": "w_to_kw",
-        }],
+        [
+            {
+                "source_device_id": device_id,
+                "source_point_id": source_point,
+                "variable_id": "emsPowAct",
+                "conversion": "w_to_kw",
+            }
+        ],
         separators=(",", ":"),
         sort_keys=True,
     )
@@ -334,13 +334,15 @@ def _clone_feedback_delivery(
             "relative_threshold,max_age_ms,retry_base_ms,retry_max_ms,"
             "dead_letter_subject,?,enabled,? FROM task_delivery WHERE id=?",
             (
-                task_id, sink_id, mapping,
-                f"isolated DCEMS {protocol} true measurement", template["id"],
+                task_id,
+                sink_id,
+                mapping,
+                f"isolated DCEMS {protocol} true measurement",
+                template["id"],
             ),
         )
-    elif (
-        previous["sink_id"] != sink_id
-        or json.loads(previous["target_mappings"]) != json.loads(mapping)
+    elif previous["sink_id"] != sink_id or json.loads(previous["target_mappings"]) != json.loads(
+        mapping
     ):
         raise ValueError(f"conflicting G1 feedback Delivery: {task_id}")
 
@@ -420,9 +422,7 @@ def provision(
     control = json.loads(source["control"])
     if not control["enabled"] or control["target"]["kind"] != "commander":
         raise ValueError("G1 base command forwarding is not enabled")
-    commander = _row(
-        db, "SELECT hostname,port FROM serv_commander WHERE id=?", _COMMANDER_SERVICE
-    )
+    commander = _row(db, "SELECT hostname,port FROM serv_commander WHERE id=?", _COMMANDER_SERVICE)
     if not commander["hostname"] or not 1 <= commander["port"] <= 65535:
         raise ValueError("isolated Commander management endpoint is invalid")
     # 在签发 Manifest 与启动服务前统一所有 G1 出站目标；不得继承旧端口。
@@ -443,9 +443,7 @@ def provision(
             _G1_TEMPLATE,
         ),
     )
-    base_meter = _row(
-        db, "SELECT target_mappings FROM task_delivery WHERE id='gateway_meter_sim'"
-    )
+    base_meter = _row(db, "SELECT target_mappings FROM task_delivery WHERE id='gateway_meter_sim'")
     mappings = json.loads(base_meter["target_mappings"])
     mapped = [mapping for mapping in mappings if mapping["variable_id"] in known]
     if not any(mapping["variable_id"] == "emsPowAct" for mapping in mapped):
@@ -533,7 +531,6 @@ def provision(
         raise ValueError("E2E control configuration failed SQLite integrity check")
 
 
-
 def rewrite_int_draft(draft: dict[str, Any]) -> tuple[dict[str, Any], dict[str, str]]:
     """同步三个真实协议段的 G1 Task 身份与各自物理反馈测点。"""
     if draft.get("isolated") is not True:
@@ -559,8 +556,7 @@ def rewrite_int_draft(draft: dict[str, Any]) -> tuple[dict[str, Any], dict[str, 
         ):
             raise ValueError(f"control draft {protocol} physical device identity is invalid")
         ingress["gateway_id"] = (
-            _G1_TEMPLATE if protocol == "modbus"
-            else f"gateway:gw-g1-wtg-{protocol}"
+            _G1_TEMPLATE if protocol == "modbus" else f"gateway:gw-g1-wtg-{protocol}"
         )
         if protocol != "modbus":
             point = variant.get("source_point_id")
@@ -593,10 +589,10 @@ def main() -> None:
         updated_draft, feedback = rewrite_int_draft(
             json.loads(args.int_draft.read_text(encoding="utf-8"))
         )
-        if (
-            args.iec104_feedback_point not in (None, feedback["iec104"])
-            or args.ads_feedback_point not in (None, feedback["ads"])
-        ):
+        if args.iec104_feedback_point not in (
+            None,
+            feedback["iec104"],
+        ) or args.ads_feedback_point not in (None, feedback["ads"]):
             raise ValueError("explicit feedback points disagree with the INT draft")
     else:
         if not args.iec104_feedback_point or not args.ads_feedback_point:

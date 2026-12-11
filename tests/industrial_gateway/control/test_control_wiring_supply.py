@@ -146,12 +146,8 @@ def config_db() -> Iterator[sqlite3.Connection]:
             "INSERT INTO pt_point_ext_modbus VALUES (?,'dcems_g1','holding',?,2,1)",
             (point, 20000 + 2 * index),
         )
-        db.execute(
-            "INSERT INTO pt_member VALUES ('modbus_wtg_sim',?,'dcems_g1')", (point,)
-        )
-        db.execute(
-            "INSERT INTO pt_point_group VALUES (?,'dcems_g1','all')", (point,)
-        )
+        db.execute("INSERT INTO pt_member VALUES ('modbus_wtg_sim',?,'dcems_g1')", (point,))
+        db.execute("INSERT INTO pt_point_group VALUES (?,'dcems_g1','all')", (point,))
     for protocol, point_set in (("ads", "ads_points"), ("iec104", "iec104_points")):
         for point in ("active_power_setpoint", "actual_active_power"):
             business = f"{protocol}_{point}"
@@ -194,8 +190,14 @@ def config_db() -> Iterator[sqlite3.Connection]:
     db.execute(
         "INSERT INTO task_gateway VALUES (?,?,?,?,?,?,?,?)",
         (
-            "gateway:gw-g1-wtg", "gateway-g1", "WTG_SIM01",
-            "127.0.0.1", 15021, json.dumps(base), 1, "G1 Modbus",
+            "gateway:gw-g1-wtg",
+            "gateway-g1",
+            "WTG_SIM01",
+            "127.0.0.1",
+            15021,
+            json.dumps(base),
+            1,
+            "G1 Modbus",
         ),
     )
     for name, device_id in (
@@ -205,31 +207,52 @@ def config_db() -> Iterator[sqlite3.Connection]:
         db.execute(
             "INSERT INTO task_gateway VALUES (?,?,?,?,?,?,?,?)",
             (
-                name, "gateway-g2", device_id, "127.0.0.1", 18000,
+                name,
+                "gateway-g2",
+                device_id,
+                "127.0.0.1",
+                18000,
                 json.dumps({"enabled": False, "target": {"kind": "none"}, "mappings": []}),
-                0, "G2",
+                0,
+                "G2",
             ),
         )
     db.execute(
         "INSERT INTO task_delivery VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (
-            "gateway_meter_sim", "sink-main", "collector-realtime",
-            "simulation-listen", "all", "meter-g1", "business", "realtime",
-            "periodic", 1000, 0.0, 0.0, 5000, None, None, None,
-            json.dumps([
-                {
-                    "source_device_id": "WTG_SIM01",
-                    "source_point_id": "actual_active_power",
-                    "variable_id": "emsPowAct",
-                    "conversion": "w_to_kw",
-                },
-                {
-                    "source_device_id": "WTG_SIM01",
-                    "source_point_id": "actual_active_power",
-                    "variable_id": "sim_active_power__wtg_sim",
-                },
-            ]),
-            1, "G1 meter",
+            "gateway_meter_sim",
+            "sink-main",
+            "collector-realtime",
+            "simulation-listen",
+            "all",
+            "meter-g1",
+            "business",
+            "realtime",
+            "periodic",
+            1000,
+            0.0,
+            0.0,
+            5000,
+            None,
+            None,
+            None,
+            json.dumps(
+                [
+                    {
+                        "source_device_id": "WTG_SIM01",
+                        "source_point_id": "actual_active_power",
+                        "variable_id": "emsPowAct",
+                        "conversion": "w_to_kw",
+                    },
+                    {
+                        "source_device_id": "WTG_SIM01",
+                        "source_point_id": "actual_active_power",
+                        "variable_id": "sim_active_power__wtg_sim",
+                    },
+                ]
+            ),
+            1,
+            "G1 meter",
         ),
     )
     try:
@@ -250,9 +273,7 @@ def test_three_independent_g1_interfaces_and_real_feedback(
     assert len(rows) == 3
     assert len({row[1] for row in rows}) == 3
     assert {row[2] for row in rows} == {"modbus"}
-    assert {json.loads(row[3])["target"]["endpoint"] for row in rows} == {
-        "commander:53052"
-    }
+    assert {json.loads(row[3])["target"]["endpoint"] for row in rows} == {"commander:53052"}
     base_control = json.loads(next(row[3] for row in rows if row[0] == "gateway:gw-g1-wtg"))
     assert [item["variable_id"] for item in base_control["mappings"]] == ["ctrlActPow"]
     assert base_control["mappings"][0]["target_device_id"] == "WTG_SIM01"
@@ -263,11 +284,10 @@ def test_three_independent_g1_interfaces_and_real_feedback(
     assert [item["variable_id"] for item in json.loads(cleaned[0])] == ["emsPowAct"]
     assert {
         json.loads(row[3])["mappings"][0]["target_device_id"]
-        for row in rows if row[0] != "gateway:gw-g1-wtg"
+        for row in rows
+        if row[0] != "gateway:gw-g1-wtg"
     } == {"WTG_ADS_SIM", "WTG_I104_SIM"}
-    assert config_db.execute(
-        "SELECT COUNT(*) FROM inst_dev_ext_modbus"
-    ).fetchone()[0] == 3
+    assert config_db.execute("SELECT COUNT(*) FROM inst_dev_ext_modbus").fetchone()[0] == 3
     pad = config_db.execute(
         "SELECT e.address FROM pt_member m JOIN pt_point_ext_modbus e "
         "ON e.point_name=m.point_name AND e.point_set_id=m.point_set_id "
@@ -275,32 +295,33 @@ def test_three_independent_g1_interfaces_and_real_feedback(
         "AND m.point_set_id='dcems_g1_padding' ORDER BY e.address"
     ).fetchall()
     assert [row[0] for row in pad] == list(range(12800, 12808))
-    assert config_db.execute(
-        "SELECT COUNT(*) FROM pt_member WHERE table_name='modbus_wtg_sim'"
-    ).fetchone()[0] == 49
-    assert config_db.execute(
-        "SELECT COUNT(*) FROM pt_member WHERE table_name='dcems_g1_interface_modbus'"
-    ).fetchone()[0] == 57
-    assert config_db.execute(
-        "SELECT COUNT(*) FROM task_commander"
-    ).fetchone()[0] == 2
+    assert (
+        config_db.execute(
+            "SELECT COUNT(*) FROM pt_member WHERE table_name='modbus_wtg_sim'"
+        ).fetchone()[0]
+        == 49
+    )
+    assert (
+        config_db.execute(
+            "SELECT COUNT(*) FROM pt_member WHERE table_name='dcems_g1_interface_modbus'"
+        ).fetchone()[0]
+        == 57
+    )
+    assert config_db.execute("SELECT COUNT(*) FROM task_commander").fetchone()[0] == 2
     delivery_rows = config_db.execute(
         "SELECT d.id,d.target_mappings,e.gateway_id FROM task_delivery d "
         "JOIN inst_sink_ext_gateway e ON d.sink_id=e.sink_id "
         "WHERE d.id LIKE 'int-dcems-meter-%'"
     ).fetchall()
     assert len(delivery_rows) == 2
-    assert {
-        json.loads(row[1])[0]["source_device_id"] for row in delivery_rows
-    } == {"WTG_ADS_SIM", "WTG_I104_SIM"}
+    assert {json.loads(row[1])[0]["source_device_id"] for row in delivery_rows} == {
+        "WTG_ADS_SIM",
+        "WTG_I104_SIM",
+    }
     assert all(row[2].startswith("gateway:gw-g1-wtg-") for row in delivery_rows)
     provision(config_db, feedback_points=_FEEDBACK)
-    assert config_db.execute(
-        "SELECT COUNT(*) FROM task_gateway"
-    ).fetchone()[0] == 5
-    assert config_db.execute(
-        "SELECT COUNT(*) FROM task_delivery"
-    ).fetchone()[0] == 3
+    assert config_db.execute("SELECT COUNT(*) FROM task_gateway").fetchone()[0] == 5
+    assert config_db.execute("SELECT COUNT(*) FROM task_delivery").fetchone()[0] == 3
     assert not config_db.execute("PRAGMA foreign_key_check").fetchall()
 
 
@@ -308,14 +329,21 @@ def test_conflicting_listen_port_fails_closed(config_db: sqlite3.Connection) -> 
     config_db.execute(
         "INSERT INTO inst_device VALUES (?,?,?,?,?,?,?,?,?,?)",
         (
-            "DCEMS_CONFLICT", "conflicting interface", "mod", "farm-1",
-            "simulation-listen", "modbus", "127.0.0.1", 15022, 1, "test",
+            "DCEMS_CONFLICT",
+            "conflicting interface",
+            "mod",
+            "farm-1",
+            "simulation-listen",
+            "modbus",
+            "127.0.0.1",
+            15022,
+            1,
+            "test",
         ),
     )
     config_db.execute(
         "INSERT INTO task_gateway VALUES (?,?,?,?,?,?,?,?)",
-        ("conflict", "gateway-g1", "DCEMS_CONFLICT",
-         "127.0.0.1", 15022, "{}", 0, ""),
+        ("conflict", "gateway-g1", "DCEMS_CONFLICT", "127.0.0.1", 15022, "{}", 0, ""),
     )
     with pytest.raises(ValueError, match="already occupied"):
         provision(config_db)
@@ -323,9 +351,7 @@ def test_conflicting_listen_port_fails_closed(config_db: sqlite3.Connection) -> 
 
 def test_missing_feedback_point_is_rejected(config_db: sqlite3.Connection) -> None:
     with pytest.raises(ValueError, match="source point missing"):
-        provision(
-            config_db, feedback_points={"iec104": "missing", "ads": "actual_active_power"}
-        )
+        provision(config_db, feedback_points={"iec104": "missing", "ads": "actual_active_power"})
 
 
 def test_control_setpoint_is_not_accepted_as_physical_feedback(
@@ -409,12 +435,12 @@ def test_real_release_schema_on_disposable_copy(tmp_path: Path) -> None:
     active = [task for task in g1.gateway.tasks if task.effective_enabled]
     assert len(active) == 3
     assert {task.device_id for task in active} == {
-        "DCEMS_G1_MODBUS", "DCEMS_G1_IEC104", "DCEMS_G1_ADS"
+        "DCEMS_G1_MODBUS",
+        "DCEMS_G1_IEC104",
+        "DCEMS_G1_ADS",
     }
     assert {device.protocol for device in g1.gateway.devices} == {"modbus"}
-    commander = reader.get_runtime_config(
-        config_pb.SERVICE_COMMANDER, "commander-main"
-    )
+    commander = reader.get_runtime_config(config_pb.SERVICE_COMMANDER, "commander-main")
     assert not any(
         device.device_id.startswith("DCEMS_G1_") for device in commander.commander.devices
     )
@@ -443,10 +469,11 @@ def test_int_draft_rewrites_independent_gateway_tasks_without_changing_plc_ident
     assert actual["modbus"]["gateway_g1"]["gateway_id"] == "gateway:gw-g1-wtg"
     assert actual["ads"]["gateway_g1"]["gateway_id"] == "gateway:gw-g1-wtg-ads"
     assert actual["iec104"]["gateway_g1"]["gateway_id"] == "gateway:gw-g1-wtg-iec104"
-    assert all(actual[name]["generator"]["device_id"] == variants[name]["generator"]["device_id"]
-               for name in variants)
-    assert all(variants[name]["gateway_g1"]["gateway_id"] == "old-placeholder"
-               for name in variants)
+    assert all(
+        actual[name]["generator"]["device_id"] == variants[name]["generator"]["device_id"]
+        for name in variants
+    )
+    assert all(variants[name]["gateway_g1"]["gateway_id"] == "old-placeholder" for name in variants)
     assert feedback == {"iec104": "actual_active_power", "ads": "actual_active_power"}
 
 

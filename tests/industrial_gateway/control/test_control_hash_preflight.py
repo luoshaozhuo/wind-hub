@@ -3,14 +3,12 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
-
-from google.protobuf.any_pb2 import Any as ProtobufAny
-
-from contracts import configuration_pb2 as config_pb
 from typing import Any
 
 import pytest
+from google.protobuf.any_pb2 import Any as ProtobufAny
 
+from contracts import configuration_pb2 as config_pb
 from tests.e2e import test_dcems_control
 
 pytestmark = [pytest.mark.module, pytest.mark.functional, pytest.mark.mock_service]
@@ -93,9 +91,7 @@ def test_request_result_uses_original_gateway_caller(
             seen.append(kwargs["metadata"])
             return SimpleNamespace(state="SUCCEEDED", request_id="g1-original-request")
 
-    monkeypatch.setattr(
-        test_dcems_control.commander_rpc, "CommanderServiceStub", CommanderStub
-    )
+    monkeypatch.setattr(test_dcems_control.commander_rpc, "CommanderServiceStub", CommanderStub)
     returned = test_dcems_control._settled(
         {
             "endpoint": "127.0.0.1:53052",
@@ -136,9 +132,7 @@ def test_gateway_caller_preflight_pins_active_commander_revision(
             return SimpleNamespace(device=SimpleNamespace(device_id="WTG_SIM01", revision=_HASH))
 
     monkeypatch.setattr(test_dcems_control.common_rpc, "CommonServiceStub", CommonStub)
-    monkeypatch.setattr(
-        test_dcems_control.commander_rpc, "CommanderServiceStub", CommanderStub
-    )
+    monkeypatch.setattr(test_dcems_control.commander_rpc, "CommanderServiceStub", CommanderStub)
     port = test_dcems_control._require_commander_gateway_query(
         {
             "endpoint": "127.0.0.1:53052",
@@ -167,6 +161,8 @@ def test_mismatched_live_control_token_pair_is_rejected(
     monkeypatch.setattr(test_dcems_control, "docker_inspect", inspect)
     with pytest.raises(AssertionError, match="tokens differ"):
         test_dcems_control._require_control_token_pair(
-            {"container": "g1"}, {"container": "commander"},
-            "windhub-int-business-fixture", "WIND_HUB_INT_GATEWAY_QUERY",
+            {"container": "g1"},
+            {"container": "commander"},
+            "windhub-int-business-fixture",
+            "WIND_HUB_INT_GATEWAY_QUERY",
         )

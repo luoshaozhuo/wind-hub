@@ -137,13 +137,11 @@ def _require_control_token_pair(
 
     def credential(state: dict, name: str) -> str:
         entries = [
-            item.split("=", 1)[1]
-            for item in state["Config"]["Env"]
-            if item.startswith(name + "=")
+            item.split("=", 1)[1] for item in state["Config"]["Env"] if item.startswith(name + "=")
         ]
-        assert len(entries) == 1 and len(entries[0]) >= 32, (
-            f"BLOCKED: isolated container credential {name} is not provisioned"
-        )
+        assert (
+            len(entries) == 1 and len(entries[0]) >= 32
+        ), f"BLOCKED: isolated container credential {name} is not provisioned"
         return entries[0]
 
     source = credential(gateway, "WIND_HUB_GATEWAY_COMMANDER_TOKEN")
@@ -154,9 +152,7 @@ def _require_control_token_pair(
     ), "BLOCKED: G1 outbound / Commander inbound / test gateway-query tokens differ"
 
 
-def _require_commander_gateway_query(
-    config: dict, device_id: str, expected_hash: str
-) -> int:
+def _require_commander_gateway_query(config: dict, device_id: str, expected_hash: str) -> int:
     """同一 Gateway 调用者查询提交结果，绝不使用 CLI 身份绕过请求隔离。"""
     credential = config.get("gateway_query_token_env")
     assert isinstance(credential, str) and credential.startswith(
@@ -165,18 +161,18 @@ def _require_commander_gateway_query(
     assert credential != config["token_env"], "BLOCKED: CLI and Gateway callers must differ"
     with grpc.insecure_channel(config["endpoint"]) as channel:
         common_client = common_rpc.CommonServiceStub(channel)
-        active = common_client.GetConfig(
-            common.Empty(), metadata=_metadata(credential), timeout=10
-        )
+        active = common_client.GetConfig(common.Empty(), metadata=_metadata(credential), timeout=10)
         current = config_pb.CommanderRuntimeConfig()
         assert active.applied_config.Unpack(current), "BLOCKED: missing Commander DTO"
         assert active.config_hash == expected_hash, "BLOCKED: stale Commander configuration"
-        device = commander_rpc.CommanderServiceStub(channel).GetDevice(
-            common.ObjectId(id=device_id), metadata=_metadata(credential), timeout=10
-        ).device
-    assert device.device_id == device_id and device.revision == expected_hash, (
-        "BLOCKED: Gateway caller cannot read the current Commander target"
-    )
+        device = (
+            commander_rpc.CommanderServiceStub(channel)
+            .GetDevice(common.ObjectId(id=device_id), metadata=_metadata(credential), timeout=10)
+            .device
+        )
+    assert (
+        device.device_id == device_id and device.revision == expected_hash
+    ), "BLOCKED: Gateway caller cannot read the current Commander target"
     assert 1 <= current.service.port <= 65535
     return int(current.service.port)
 
@@ -208,12 +204,12 @@ def _require_modbus_g1_control_mapping(
     controls = {field.column: decode_scalar(field.value) for field in task.control_parameters}
     settings = json.loads(controls["control"])
     remote = settings["target"]["endpoint"]
-    assert isinstance(remote, str) and remote.rpartition(":")[2] == str(commander_port), (
-        "BLOCKED: G1 Commander target port differs from the active Commander listener"
-    )
-    assert settings["target"]["token_env"] == "WIND_HUB_GATEWAY_COMMANDER_TOKEN", (
-        "BLOCKED: G1 control must use its dedicated Commander Gateway identity"
-    )
+    assert isinstance(remote, str) and remote.rpartition(":")[2] == str(
+        commander_port
+    ), "BLOCKED: G1 Commander target port differs from the active Commander listener"
+    assert (
+        settings["target"]["token_env"] == "WIND_HUB_GATEWAY_COMMANDER_TOKEN"
+    ), "BLOCKED: G1 control must use its dedicated Commander Gateway identity"
     matches = [
         mapping for mapping in settings["mappings"] if mapping["variable_id"] == control_point
     ]
@@ -255,7 +251,12 @@ def _settled(config: dict, request_id: str) -> commander.GetRequestResultRespons
                 timeout=10,
             )
             if result.state in {
-                "SUCCEEDED", "FAILED", "UNKNOWN", "INTERRUPTED", "NOT_SENT", "PARTIAL"
+                "SUCCEEDED",
+                "FAILED",
+                "UNKNOWN",
+                "INTERRUPTED",
+                "NOT_SENT",
+                "PARTIAL",
             }:
                 assert result.request_id == request_id, "Commander request identity changed"
                 return result

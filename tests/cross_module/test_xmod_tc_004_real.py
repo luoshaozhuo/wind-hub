@@ -27,8 +27,8 @@ from tests.e2e.test_dcems_control import (
     _metadata,
     _request_id,
     _require_active_control_hash,
-    _require_control_token_pair,
     _require_commander_gateway_query,
+    _require_control_token_pair,
     _require_modbus_g1_control_mapping,
     _settled,
 )
