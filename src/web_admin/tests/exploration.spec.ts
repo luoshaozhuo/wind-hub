@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest'
+import {
+  analysisThemes,
+  explorationMethods,
+  getSamples,
+  rainflow,
+  runAnalysis,
+} from '../src/domain/exploration'
+import type { Selection, Method } from '../src/domain/exploration'
+import { defaultPage, resolveLocation } from '../src/domain/workspaces'
+
+const power: Selection = { device: 'WTG-01', signal: 'power', start: 60, length: 240 }
+
+describe('data exploration preview', () => {
+  it('defaults to Data Workbench and keeps the independent tool and six themes at the same level', () => {
+    const ws = resolveLocation('#/analysis').workspace
+    expect(defaultPage(ws)).toBe('Explore')
+    expect(ws.sections[0].pages.map(([, label]) => label)).toEqual([
+      '数据工作台',
+      '分析工具',
+      '异常识别',
+      '故障归因',
+      '对比验证',
+      '载荷谱',
+      '工况归集',
+      '模型偏差',
+    ])
+    for (const [id] of analysisThemes) expect(resolveLocation('#/analysis/' + id).page).toBe(id)
+  })
+  it('keeps time aligned across devices and uses only held-out samples for model scoring', () => {
+    expect(getSamples(power).map((r) => r.time)).toEqual(
+      getSamples(power, 'WTG-02').map((r) => r.time),
+    )
+    const predicted = runAnalysis(power, 'identify', 0)
+    expect(predicted.series[0].data[0][0]).toBe(60 + Math.floor(240 * 0.7))
+    expect(predicted.series[1].data).toHaveLength(72)
+  })
+  it('computes a reproducible 1 Hz time-frequency map and enforces physical load input', () => {
+    const result = runAnalysis(power, 'spectrogram', 64)
+    expect(result.heat?.points.length).toBeGreaterThan(0)
+    expect(result.heat?.y).toHaveLength(33)
+    expect(result.heat?.y[32]).toBe(0.5)
+    expect(runAnalysis(power, 'spectrogram', 64)).toEqual(result)
+    expect(() => runAnalysis(power, 'load', 0)).toThrow('需要载荷通道')
+    expect(rainflow([0, 3, 0])).toEqual([
+      { range: 3, weight: 0.5 },
+      { range: 3, weight: 0.5 },
+    ])
+  })
+  it('returns finite chart values for every method on eligible sample data', () => {
+    for (const method of Object.keys(explorationMethods) as Method[]) {
+      const selection = method === 'load' ? { ...power, signal: 'load' as const } : power
+      const result = runAnalysis(selection, method, 0)
+      expect(JSON.stringify(result)).not.toMatch(/NaN|Infinity|null/)
+      expect((result.heat?.points.length ?? 0) + result.series.length).toBeGreaterThan(0)
+    }
+  })
+})

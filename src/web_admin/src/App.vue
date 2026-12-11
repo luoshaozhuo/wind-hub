@@ -21,7 +21,7 @@ import AdminWorkbenchPage from './pages/AdminWorkbenchPage.vue'
 import PipelinePage from './pages/PipelinePage.vue'
 import StorageWorkbenchPage from './pages/StorageWorkbenchPage.vue'
 import EnergyWorkbenchPage from './pages/EnergyWorkbenchPage.vue'
-import DataExplorePage from './pages/DataExplorePage.vue'
+import ExplorationWorkspacePage from './pages/ExplorationWorkspacePage.vue'
 import WorkspacePlaceholderPage from './pages/WorkspacePlaceholderPage.vue'
 import AssistantPanel from './components/workbench/AssistantPanel.vue'
 import WorkspaceDock from './components/workbench/WorkspaceDock.vue'
@@ -319,11 +319,10 @@ const energySection = computed(() =>
           <PipelinePage v-else-if="menu === 'Pipeline'" @navigate="selectMenu" />
           <StorageWorkbenchPage v-else-if="menu === 'Storage'" />
           <EnergyWorkbenchPage v-else-if="energySection" :section="energySection" />
-          <DataExplorePage v-else-if="menu === 'Explore'" />
-          <WorkspacePlaceholderPage
-            v-else-if="menu === 'AnalysisMethods'"
-            kind="analysis"
-            @explore="selectMenu('Explore')"
+          <ExplorationWorkspacePage
+            v-else-if="workspace.id === 'analysis'"
+            :page="menu"
+            @navigate="selectMenu"
           />
           <OperatingBenefitsPage
             v-else-if="benefit"

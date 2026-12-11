@@ -1,3 +1,5 @@
+import { analysisThemes } from './exploration'
+
 export const taskPages = [
   ['Pipeline', '链路总览'],
   ['Devices', '接入设备'],
@@ -81,8 +83,9 @@ export const workspaces = [
       {
         label: '交互式分析',
         pages: [
-          ['Explore', '数据查询与导出'],
-          ['AnalysisMethods', '分析方法'],
+          ['Explore', '数据工作台'],
+          ['AnalysisMethods', '分析工具'],
+          ...analysisThemes.map(([id, label]) => [id, label] as const),
         ],
       },
     ],
