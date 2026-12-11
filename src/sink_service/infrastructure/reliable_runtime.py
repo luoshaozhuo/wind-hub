@@ -57,6 +57,27 @@ def _js_name(value: Any) -> str:
     raise ValueError("unrecognized JetStream storage or retention declaration")
 
 
+def _historical_readable_points(table: pb.RuntimePointTable) -> frozenset[str]:
+    """Preserve full Table identity while excluding IEC104 command-only columns."""
+    if table.protocol != "iec104":
+        return frozenset(point.point_name for point in table.points)
+    selected: set[str] = set()
+    for point in table.points:
+        kinds = {
+            decode_scalar(field.value)
+            for field in point.protocol_address_fields
+            if field.column in {"type", "type_id"}
+        }
+        if len(kinds) > 1:
+            raise ValueError("IEC104 point has conflicting ASDU type declarations")
+        kind = next(iter(kinds), None)
+        if kind is not None and not isinstance(kind, str):
+            raise ValueError("IEC104 ASDU type must be a string")
+        if kind is None or not kind.startswith("C_"):
+            selected.add(point.point_name)
+    return frozenset(selected)
+
+
 class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
     """One serial JetStream Durable Consumer and one Kafka Device-wide ACK owner."""
 
@@ -371,6 +392,7 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             raise ValueError("source SampleBatch device identity conflicts with archive")
         # Resolve full source columns from the immutable historical PointTable,
         # not the selected Task PointGroup or the items themselves.
+        physical_points = _historical_readable_points(binding.point_table)
         point_types = {
             point.point_name: (
                 point.dtype
@@ -380,12 +402,13 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
                 ).value
             )
             for point in binding.point_table.points
+            if point.point_name in physical_points
         }
-        physical_points = frozenset(point_types)
         historical_group = frozenset(
             point.point_name
             for point in binding.point_table.points
-            if self._selector["point_group"] in point.point_groups
+            if point.point_name in physical_points
+            and self._selector["point_group"] in point.point_groups
         )
         if historical_group != physical_points:
             raise ValueError("Kafka Task PointGroup must cover the entire historical PointTable")
