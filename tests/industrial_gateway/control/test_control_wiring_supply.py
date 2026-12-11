@@ -111,3 +111,30 @@ def test_conflicting_listen_port_fails_closed(config_db: sqlite3.Connection) -> 
     )
     with pytest.raises(ValueError, match="already occupied"):
         provision(config_db)
+
+
+def test_missing_simulation_binding_requires_explicit_test_credentials(
+    config_db: sqlite3.Connection,
+) -> None:
+    row = config_db.execute(
+        "SELECT control FROM task_gateway WHERE id='gateway:gw-g1-wtg'"
+    ).fetchone()
+    assert row is not None
+    control = json.loads(row[0])
+    control.pop("simulation")
+    config_db.execute(
+        "UPDATE task_gateway SET control=? WHERE id='gateway:gw-g1-wtg'",
+        (json.dumps(control),),
+    )
+    with pytest.raises(ValueError, match="endpoint and token reference"):
+        provision(config_db)
+    provision(
+        config_db,
+        generator_endpoint="data-generator:50061",
+        generator_token_env="WIND_HUB_GATEWAY_GENERATOR_TOKEN",
+    )
+    g2 = config_db.execute(
+        "SELECT control FROM task_gateway WHERE id='gateway-sim:gw-wtg-ads'"
+    ).fetchone()
+    assert g2 is not None
+    assert json.loads(g2[0])["simulation"]["scenario_id"] == "wind-plant-ads"
