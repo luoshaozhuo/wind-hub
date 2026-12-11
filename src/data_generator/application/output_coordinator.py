@@ -48,6 +48,7 @@ class GatewayOutputCoordinator:
         self._settled_callbacks: set[str] = set()
         self._unsafe: set[str] = set()
         self._lost_leases: set[tuple[str, str]] = set()
+        self._uncertain_claims: set[tuple[str, str]] = set()
         self.rpc_durations: deque[tuple[float, str, float]] = deque(maxlen=4096)
         self.last_native_results: dict[OutputTarget, DeliveryResult] = {}
         self.native_started: dict[str, int] = defaultdict(int)
@@ -176,6 +177,7 @@ class GatewayOutputCoordinator:
                     )
                 key = (gateway_id, owner_id)
                 self._lost_leases.discard(key)
+                self._uncertain_claims.discard(key)
                 self._claims[key] = (
                     owner_id,
                     response.token,
@@ -241,13 +243,16 @@ class GatewayOutputCoordinator:
                     )
                     if not reply.accepted:
                         self._lost_leases.add(key)
+                        self._uncertain_claims.add(key)
                         self._unsafe.add(gateway_id)
                         return
                     # Read-only lease renewal is a controlled re-probe. It
                     # does not replay an earlier UNKNOWN variable update.
                     if gateway_id not in self.unsettled_gateways:
+                        self._uncertain_claims.discard(key)
                         self._unsafe.discard(gateway_id)
                 except (GatewayCallError, TimeoutError):
+                    self._uncertain_claims.add(key)
                     self._unsafe.add(gateway_id)
                     # A transient network fault can recover before lease expiry.
                     # Later renewal is fenced by the Gateway's live token.
@@ -282,11 +287,13 @@ class GatewayOutputCoordinator:
             if reply.error_code == "LEASE_LOST":
                 # Old token is definitively fenced by the Gateway.
                 self._claims.pop(key, None)
+                self._uncertain_claims.discard(key)
                 self._unsafe.discard(gateway_id)
                 return True
             self._unsafe.add(gateway_id)
             return False
         self._claims.pop(key, None)
+        self._uncertain_claims.discard(key)
         self._unsafe.discard(gateway_id)
         return True
 
@@ -345,7 +352,7 @@ class GatewayOutputCoordinator:
                 ]
             if claim_key in self._lost_leases:
                 return [DeliveryResult(target, "FAILED", "LEASE_LOST") for target, _ in entries]
-            if gateway_id in self._unsafe:
+            if claim_key in self._uncertain_claims or gateway_id in self._unsafe:
                 return [
                     DeliveryResult(target, "FAILED", "TARGET_QUARANTINED") for target, _ in entries
                 ]
@@ -395,8 +402,10 @@ class GatewayOutputCoordinator:
                     confirmed_rejection = error.status in _CLEAR_REJECTION_CODES
                     fenced = error.status == "FAILED_PRECONDITION"
                     if confirmed_rejection and not fenced:
+                        self._uncertain_claims.discard(claim_key)
                         self._unsafe.discard(gateway_id)
                     else:
+                        self._uncertain_claims.add(claim_key)
                         self._unsafe.add(gateway_id)
                     for target, _ in entries:
                         self.last_native_results[target] = DeliveryResult(
@@ -405,6 +414,7 @@ class GatewayOutputCoordinator:
                             "LEASE_LOST" if fenced else error.status,
                         )
                 except BaseException:
+                    self._uncertain_claims.add(claim_key)
                     self._unsafe.add(gateway_id)
                     for target, _ in entries:
                         self.last_native_results[target] = DeliveryResult(
@@ -416,8 +426,10 @@ class GatewayOutputCoordinator:
                     received = {item.variable_id: item for item in reply}
                     valid = len(received) == len(reply) and set(received) == expected
                     if valid:
+                        self._uncertain_claims.discard(claim_key)
                         self._unsafe.discard(gateway_id)
                     else:
+                        self._uncertain_claims.add(claim_key)
                         self._unsafe.add(gateway_id)
                     for target, _ in entries:
                         item = received.get(target.variable_id) if valid else None
@@ -444,6 +456,7 @@ class GatewayOutputCoordinator:
                 code = error.status
                 if code in _CLEAR_REJECTION_CODES:
                     if code == "FAILED_PRECONDITION":
+                        self._uncertain_claims.add(claim_key)
                         self._unsafe.add(gateway_id)
                     return [
                         DeliveryResult(
@@ -454,23 +467,28 @@ class GatewayOutputCoordinator:
                         )
                         for target, _ in entries
                     ]
+                self._uncertain_claims.add(claim_key)
                 self._unsafe.add(gateway_id)
                 return [DeliveryResult(target, "UNKNOWN", str(code)) for target, _ in entries]
             except TimeoutError:
+                self._uncertain_claims.add(claim_key)
                 self._unsafe.add(gateway_id)
                 return [DeliveryResult(target, "UNKNOWN", "RPC_TIMEOUT") for target, _ in entries]
             except asyncio.CancelledError:
+                self._uncertain_claims.add(claim_key)
                 self._unsafe.add(gateway_id)
                 raise
 
             received = {item.variable_id: item for item in response}
             if len(received) != len(response) or set(received) != expected:
+                self._uncertain_claims.add(claim_key)
                 self._unsafe.add(gateway_id)
                 return [DeliveryResult(target, "UNKNOWN", "INVALID_ACK") for target, _ in entries]
             results: list[DeliveryResult] = []
             for target, _ in entries:
                 item = received.get(target.variable_id)
                 if item is None:
+                    self._uncertain_claims.add(claim_key)
                     self._unsafe.add(gateway_id)
                     results.append(DeliveryResult(target, "UNKNOWN", "MISSING_ACK"))
                 elif item.success:
