@@ -175,3 +175,19 @@ def test_history_main_rejects_jetstream_sample_without_dg_truth() -> None:
         relative=0.005,
     )
     assert result is None
+
+
+
+def test_history_main_rejects_duplicate_physical_rows() -> None:
+    at = datetime.now(UTC)
+    truth = [_history_sample(at)]
+    collector = [{**_history_sample(at), "sample_id": "s1", "batch_id": "b1"}]
+    duplicate_rpc = [_history_sample(at), _history_sample(at)]
+    assert _find_persisted_source_match(
+        truth, collector, duplicate_rpc, [_history_sample(at)],
+        source_seconds=1, storage_seconds=1, relative=0.005,
+    ) is None
+    assert _find_persisted_source_match(
+        truth, collector, [_history_sample(at)], duplicate_rpc,
+        source_seconds=1, storage_seconds=1, relative=0.005,
+    ) is None
