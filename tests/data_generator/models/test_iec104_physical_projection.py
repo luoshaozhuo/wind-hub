@@ -154,7 +154,9 @@ def test_runtime_scenario_binds_stock_iec104_asdu_projection_from_point_table(
             devices={"wtg": SimpleNamespace(enabled=True, device_model_id="wtg-model")}
         ),
         device_models={"wtg-model": SimpleNamespace(point_table_id="pt")},
-        point_tables={"pt": SimpleNamespace(protocol=SimpleNamespace(name="iec104"), points=points)},
+        point_tables={
+            "pt": SimpleNamespace(protocol=SimpleNamespace(name="iec104"), points=points)
+        },
         business_points={
             "power": SimpleNamespace(data_type=SimpleNamespace(value="int32")),
             "running": SimpleNamespace(data_type=SimpleNamespace(value="bool")),
@@ -170,7 +172,9 @@ def test_runtime_scenario_binds_stock_iec104_asdu_projection_from_point_table(
                 "points": [{"point_id": "active_power"}, {"point_id": "device_running"}],
             }
         ],
-        "gateways": [{"device_id": "wtg", "gateway_id": "gw", "variable_mapping_policy": "point_name"}],
+        "gateways": [
+            {"device_id": "wtg", "gateway_id": "gw", "variable_mapping_policy": "point_name"}
+        ],
     }
     model_parameters = {
         "models": {
