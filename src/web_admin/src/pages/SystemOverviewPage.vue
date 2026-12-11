@@ -105,21 +105,18 @@ function storeCompose(value: Compose, action: string, target: string) {
   })
   if (!stored) ElMessage.warning('浏览器无法保留文件，本页中的更改仍可导出。')
 }
-const communicationRole = ref('')
-function editPlan() {
+const communicationRole = computed(() => {
   const current = unit.value
-  if (!current) return
+  if (!current) return ''
   const def = definitions(compose.value)[current.hostname]
-  if (def) communicationRole.value = roleOf(current.hostname, def)
-  close()
-}
+  return def ? roleOf(current.hostname, def) : ''
+})
 function updateLinks(links: string[]) {
   storeCompose(
     { ...compose.value, doc: { ...compose.value.doc, 'x-wind-hub-links': links } },
     '更新通信规划',
     communicationRole.value,
   )
-  communicationRole.value = ''
 }
 const selected = ref<Selection | null>(null)
 let selectionGeneration = 0
@@ -137,32 +134,6 @@ const hostCheck = computed(() => {
     docker: state === 'ready' ? '可访问' : '未核验',
   }
 })
-async function removeAssignment() {
-  const item = unit.value
-  if (!item || busy.value) return
-  try {
-    await ElMessageBox.confirm(
-      '从 ' + item.hostId + ' 的 Compose 分配中移除 ' + item.title + '？不会停止或删除服务。',
-      '移出部署清单',
-      { type: 'warning', confirmButtonText: '移出清单', cancelButtonText: '取消' },
-    )
-  } catch {
-    return
-  }
-  storeCompose(
-    {
-      ...compose.value,
-      nodes: compose.value.nodes.map((node) =>
-        node.hostname === item.hostId
-          ? { ...node, services: node.services.filter((name) => name !== item.hostname) }
-          : node,
-      ),
-    },
-    '移出部署清单',
-    item.hostId + ' / ' + item.hostname,
-  )
-  close()
-}
 const unit = computed(() =>
   selected.value?.kind === 'unit'
     ? data.value?.units.find(({ id }) => id === selected.value?.id)
@@ -209,6 +180,17 @@ const operation = useMutation({
     await cache.cancelQueries({ queryKey: key })
   },
   onSuccess: (result, input) => {
+    if (input.action === 'delete') {
+      compose.value = readCompose()
+      close()
+    }
+    audit.record({
+      actor: account.current?.name ?? '演示会话',
+      category: '部署',
+      action: verb[input.action],
+      target: input.label,
+      result: '成功',
+    })
     ElMessage.success('Mock ' + verb[input.action] + '完成')
     cache.setQueryData(key, result)
     void cache.invalidateQueries({ queryKey: ['workbench', 'admin'] })
@@ -289,7 +271,7 @@ async function run(action: Lifecycle) {
     install: '安装后保持停止，要运行请另点启动。',
     start: '启动后会重新检查模块健康。',
     stop: '该实例会停止处理数据或命令，不会自动停止其他模块。',
-    delete: '只删除已停止的 Mock 容器，保留部署清单和数据。',
+    delete: '移除这个主机上的模块和部署分配，保留服务定义与数据。',
   }
   confirming.value = true
   try {
@@ -384,22 +366,10 @@ async function run(action: Lifecycle) {
           </div>
         </el-tab-pane>
       </el-tabs>
-      <ComposeModuleLinks
-        v-if="communicationRole"
-        :role="communicationRole"
-        :plan="plan"
-        @close="communicationRole = ''"
-        @save="updateLinks"
-      />
       <OverviewInspector
         :open="!!(host || unit || endpoint)"
         :host="host"
         :host-check="hostCheck"
-        :can-remove-assignment="
-          !!unit &&
-          (unit.runtime === 'stopped' || unit.runtime === 'not-installed' || !unit.manageable)
-        "
-        @remove-assignment="removeAssignment"
         :unit-host-reachability="unitHostReachability"
         :unit="unit"
         :endpoint="endpoint"
@@ -408,10 +378,18 @@ async function run(action: Lifecycle) {
         :log-error="logs.isError.value"
         :pending="busy"
         :operation-blocked="selectedBlocked"
-        @edit-plan="editPlan"
         @close="close()"
         @operate="run"
-      />
+      >
+        <template v-if="communicationRole" #communication>
+          <ComposeModuleLinks
+            :key="unit?.id"
+            :role="communicationRole"
+            :plan="plan"
+            @save="updateLinks"
+          />
+        </template>
+      </OverviewInspector>
     </div>
   </section>
 </template>

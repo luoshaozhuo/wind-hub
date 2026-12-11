@@ -15,7 +15,13 @@ import {
   type Runtime,
 } from '../domain/overview'
 
-import { readCompose, projectOverview, instanceKey } from '../domain/composeDeployment'
+import {
+  readCompose,
+  projectOverview,
+  instanceKey,
+  saveCompose,
+  removeModule,
+} from '../domain/composeDeployment'
 import { deploymentHost, readDeployment, roleForUnit } from '../domain/deploymentPlan'
 
 const base = '*/api/v1/ui-preview/overview'
@@ -422,6 +428,8 @@ function instanceOperation(id: string, address: string, action: Lifecycle) {
     )
   // Canonical fixtures are synchronised through updateSeed so other Mock views keep the same state.
   if (!base) instanceStates[target.key] = next
+  if (action === 'delete')
+    saveCompose(removeModule(readCompose(), target.host.id, target.unit.hostname))
 }
 
 export const overviewHandlers = [

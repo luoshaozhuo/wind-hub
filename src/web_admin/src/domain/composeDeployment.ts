@@ -256,6 +256,17 @@ export function addModule(plan: Compose, host: string, role: Role): Compose {
   validate(next)
   return next
 }
+export function removeModule(plan: Compose, host: string, service: string): Compose {
+  return {
+    ...plan,
+    nodes: plan.nodes.map((node) =>
+      node.hostname === host
+        ? { ...node, services: node.services.filter((name) => name !== service) }
+        : node,
+    ),
+  }
+}
+
 export type HostStatus = 'ready' | 'ssh' | 'offline'
 export function hostStatus(node: RegisteredHost): HostStatus {
   return node.address === '192.168.10.23'
@@ -314,6 +325,7 @@ export function projectOverview(base: Overview, plan: Compose, at: string): Over
           : 'unknown',
         manageable: true,
         deleteSupported: true,
+        deleteUninstalled: true,
         telemetry: null,
         info: [
           { label: '服务角色', value: role },

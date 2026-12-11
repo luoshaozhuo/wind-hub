@@ -10,7 +10,7 @@ import {
   type PlanLink,
 } from '../../domain/deploymentPlan'
 const props = defineProps<{ role: string; plan: DeploymentPlan }>()
-const emit = defineEmits<{ close: []; save: [links: string[]] }>()
+const emit = defineEmits<{ save: [links: string[]] }>()
 const selected = ref([...props.plan.links])
 const rows = computed(() => {
   const all = [
@@ -34,13 +34,7 @@ function toggle(link: PlanLink, value: boolean) {
 }
 </script>
 <template>
-  <el-drawer
-    :model-value="true"
-    :title="'通信规划 · ' + role"
-    append-to-body
-    size="min(38rem, 100vw)"
-    @update:model-value="emit('close')"
-  >
+  <div class="workbench-stack">
     <p class="app-caption">连接变化只记入导出清单，不改变运行链路。固定依赖不可编辑。</p>
     <p v-if="role.startsWith('collector-')" class="app-caption">
       Collector 的上游固定为设备，输出固定走 NATS。
@@ -62,9 +56,13 @@ function toggle(link: PlanLink, value: boolean) {
         </template>
       </el-table-column>
     </el-table>
-    <template #footer
-      ><el-button @click="emit('close')">取消</el-button
-      ><el-button type="primary" @click="emit('save', selected)">保存关系</el-button></template
-    >
-  </el-drawer>
+    <div v-if="rows.some((row) => !row.fixed)" class="app-actions">
+      <el-button
+        size="small"
+        :disabled="JSON.stringify(selected) === JSON.stringify(plan.links)"
+        @click="emit('save', selected)"
+        >保存关系</el-button
+      >
+    </div>
+  </div>
 </template>

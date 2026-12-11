@@ -28,15 +28,12 @@ const props = defineProps<{
   operationBlocked?: string
   outsidePlan?: boolean
   hostCheck?: { ping: string; ssh: string; docker: string }
-  canRemoveAssignment?: boolean
 }>()
 const unitHostReachable = computed(() => props.unitHostReachability === 'reachable')
 const { isMobile } = useViewport()
 const emit = defineEmits<{
   close: []
   operate: [action: Lifecycle]
-  editPlan: [unitId: string]
-  removeAssignment: []
 }>()
 const title = computed(() => props.host?.id ?? props.unit?.title ?? props.endpoint?.title)
 const actions = [
@@ -78,24 +75,16 @@ const available = (action: Lifecycle) =>
       }
     "
   >
-    <div class="overview-inspector-context app-actions">
-      <span v-if="host" class="app-caption">{{ host.address }}</span>
-      <OverviewRuntimeTag v-if="unit" :state="displayRuntime(unit.runtime, unitHostReachability)" />
-      <el-tag v-if="host || endpoint || (unit && !unit.manageable)" type="info" effect="plain"
-        >只读</el-tag
-      >
-      <el-tag v-if="outsidePlan" type="warning" effect="plain">未列入部署计划</el-tag>
-      <el-button v-if="unit" size="small" :disabled="pending" @click="emit('editPlan', unit.id)"
-        >通信规划</el-button
-      >
-      <el-button
-        v-if="unit && canRemoveAssignment"
-        size="small"
-        :disabled="pending"
-        @click="emit('removeAssignment')"
-        >移出部署清单</el-button
-      >
-    </div>
+    <template #header="{ titleId }">
+      <div class="overview-inspector-heading">
+        <span :id="titleId" class="el-drawer__title">{{ title }}</span>
+        <OverviewRuntimeTag
+          v-if="unit"
+          :state="displayRuntime(unit.runtime, unitHostReachability)"
+        />
+        <span v-if="host" class="app-caption">{{ host.address }}</span>
+      </div>
+    </template>
     <div class="overview-inspector-body">
       <template v-if="host">
         <el-descriptions v-if="hostCheck" title="Mock 连通性检查" :column="1" border size="small">
@@ -199,6 +188,10 @@ const available = (action: Lifecycle) =>
           </el-descriptions>
           <p class="app-caption" v-else>此模块暂无 Health 接口数据。</p>
         </section>
+        <section v-if="$slots.communication" class="inspection-section">
+          <h3 class="app-section-title"><span>04</span> 通信</h3>
+          <slot name="communication" />
+        </section>
         <section class="overview-logs">
           <h3 class="app-section-title">
             Logs
@@ -258,7 +251,7 @@ const available = (action: Lifecycle) =>
                   : unit.runtime === 'stopped'
                     ? '已停止，可启动或删除 Mock 实例。'
                     : unit.runtime === 'not-installed'
-                      ? '未安装，只可安装；安装后可启动。'
+                      ? '未安装，可安装或从清单移除。'
                       : '状态未知，暂不可操作。')
           }}
         </p>

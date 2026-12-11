@@ -36,6 +36,9 @@ it('allows all four actions for middleware, and preserves independent instances 
   expect((await operate('nats', address, 'stop')).ok).toBe(true)
   expect(await runtime('nats')).toBe('stopped')
   expect((await operate('nats', address, 'delete')).ok).toBe(true)
+  expect(await runtime('nats')).toBeUndefined()
+  expect(readCompose().nodes[1]?.services).not.toContain('nats')
+  saveCompose(addModule(readCompose(), 'host-02', 'nats'))
   expect(await runtime('nats')).toBe('not-installed')
   expect((await operate('nats', address, 'start')).status).toBe(409)
   expect((await operate('nats', address, 'install')).ok).toBe(true)
@@ -62,4 +65,23 @@ it('supports Configuration but blocks operations on hosts without management acc
   expect((await operate('redis-host-09@host-09', '192.168.10.28', 'install')).status).toBe(409)
   expect(await runtime('redis-host-09@host-09')).toBe('unknown')
   expect((await operate('sink', '192.168.10.23', 'stop')).status).toBe(409)
+})
+
+it('installs and starts Collector after adding it to another READY host, and deletes that assignment', async () => {
+  const plan = sampleCompose()
+  const index = plan.nodes.findIndex((node) => node.hostname === 'host-02')
+  plan.nodes[index]!.services = plan.nodes[index]!.services.filter(
+    (name) => name !== 'collector-realtime',
+  )
+  saveCompose(addModule(plan, 'host-01', 'collector-realtime'))
+  const id = 'collector-realtime@host-01'
+  const address = '192.168.10.20'
+  expect(await runtime(id)).toBe('not-installed')
+  expect((await operate(id, address, 'install')).ok).toBe(true)
+  expect(await runtime(id)).toBe('stopped')
+  expect((await operate(id, address, 'start')).ok).toBe(true)
+  expect(await runtime(id)).toBe('running')
+  expect((await operate(id, address, 'stop')).ok).toBe(true)
+  expect((await operate(id, address, 'delete')).ok).toBe(true)
+  expect(await runtime(id)).toBeUndefined()
 })

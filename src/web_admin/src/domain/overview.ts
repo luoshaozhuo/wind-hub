@@ -32,6 +32,7 @@ export type Unit = {
   runtime: Runtime
   manageable: boolean
   deleteSupported: boolean
+  deleteUninstalled?: boolean
   telemetry: UnitTelemetry | null
   info: { label: string; value: string }[]
   health: {
@@ -84,7 +85,11 @@ const lifecycleByState: Record<Runtime, Lifecycle | null> = {
 }
 export function canOperateUnit(unit: Unit | undefined, action: Lifecycle): boolean {
   if (!unit?.manageable) return false
-  if (action === 'delete') return unit.deleteSupported && unit.runtime === 'stopped'
+  if (action === 'delete')
+    return (
+      unit.deleteSupported &&
+      (unit.runtime === 'stopped' || (unit.runtime === 'not-installed' && !!unit.deleteUninstalled))
+    )
   return lifecycleByState[unit.runtime] === action
 }
 export const runtimeLabel: Record<Runtime, string> = {
