@@ -7,9 +7,9 @@ const adminPages = [
   {
     label: '运行与运维',
     pages: [
-      ['Overview', '系统信息'],
-      ['Debug', '系统诊断'],
-      ['Config', '系统配置'],
+      ['Overview', '系统总览'],
+      ['Debug', '诊断'],
+      ['Config', '配置'],
     ],
   },
 ] as const

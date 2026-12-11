@@ -8,7 +8,6 @@ import { useMutation, useQuery } from '@tanstack/vue-query'
 import { useConfigStore } from '../stores/config'
 import { queryClient } from '../api/queryClient'
 import { qk } from '../api/queryKeys'
-import { WORKBENCH_MOCK } from '../api/workbench'
 import { fetchSettings, updateSettings } from '../api/config'
 
 const configStore = useConfigStore()
@@ -80,11 +79,6 @@ const saveMutation = useMutation({
     ElMessage.error(error instanceof Error ? error.message : String(error))
   },
 })
-function fillDemoSite() {
-  form.siteId = 'demo-wind-farm'
-  form.siteName = '示例风场'
-}
-
 const saving = computed(() => saveMutation.isPending.value)
 const loading = computed(() => settingsQuery.isPending.value)
 
@@ -109,10 +103,7 @@ async function save() {
   const adsDeviceCount = configStore.devices.filter(
     (d) => configStore.deviceModels.find((m) => m.id === d.model)?.protocol === 'ads',
   ).length
-  const adsChanged =
-    form.adsLocalIp.trim() !== (settingsQuery.data.value?.ads_local_ip ?? '') ||
-    form.adsLocalAms.trim() !== (settingsQuery.data.value?.ads_local_ams_net_id ?? '')
-  if (adsDeviceCount && adsChanged) {
+  if (adsDeviceCount) {
     try {
       await ElMessageBox.confirm(
         'ADS identity changes can affect ' +
@@ -133,7 +124,7 @@ async function save() {
   <div class="settings-page">
     <div class="head">
       <div>
-        <h1 class="app-section-title">系统设置</h1>
+        <h1>System Settings</h1>
         <p>结构化维护实例级设置；高级 YAML 生命周期在 Configuration Files 中管理。</p>
       </div>
       <el-tag :type="dirty ? 'warning' : 'success'">{{
@@ -144,20 +135,13 @@ async function save() {
     <el-form v-loading="loading" label-position="top">
       <section class="settings-section">
         <div class="settings-heading">
-          <h2>电场信息</h2>
+          <h2>Site</h2>
           <p>Wind Hub 实例对应的现场身份。Site ID / Name 同步写入 system.yaml。</p>
         </div>
         <div class="settings-fields">
-          <el-form-item label="电场 ID"><el-input v-model="form.siteId" /></el-form-item>
-          <el-form-item label="电场名称"><el-input v-model="form.siteName" /></el-form-item>
+          <el-form-item label="Site ID"><el-input v-model="form.siteId" /></el-form-item>
+          <el-form-item label="Site Name"><el-input v-model="form.siteName" /></el-form-item>
         </div>
-        <el-button
-          v-if="WORKBENCH_MOCK && !settingsQuery.data.value?.site_id"
-          size="small"
-          :disabled="loading || saving"
-          @click="fillDemoSite"
-          >填入演示电场</el-button
-        >
       </section>
 
       <section class="settings-section">
@@ -192,7 +176,7 @@ async function save() {
       <div class="settings-actions">
         <el-button :disabled="!dirty || saving" @click="reset">Discard Changes</el-button>
         <el-button type="primary" :loading="saving" :disabled="!dirty || saving" @click="save"
-          >保存</el-button
+          >Save</el-button
         >
       </div>
     </el-form>
