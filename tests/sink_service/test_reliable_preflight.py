@@ -10,6 +10,14 @@ from tests.sink_service.test_worker_process_ipc import _sink_config
 pytestmark = [pytest.mark.module, pytest.mark.reliability]
 
 
+
+def _enabled_reliable_config() -> bytes:
+    cfg = _sink_config()
+    cfg.sink.targets[1].enabled = True
+    cfg.sink.deliveries[1].point_group = "group-a"
+    return cfg.SerializeToString(deterministic=True)
+
+
 class _JetStream:
     def __init__(self, failures: int) -> None:
         self.failures = failures
@@ -48,10 +56,9 @@ async def test_reliable_preflight_retries_missing_stream_without_target_io(
         return client
 
     monkeypatch.setattr("sink_service.infrastructure.worker_process.nats.connect", connect)
-    cfg = _sink_config()
     await _preflight_dependencies(
         "reliable",
-        cfg.SerializeToString(deterministic=True),
+        _enabled_reliable_config(),
         "a" * 64,
         (),
     )
@@ -70,16 +77,15 @@ async def test_no_active_reliable_tasks_skip_network_preflight(
         raise AssertionError("network must not be touched")
 
     monkeypatch.setattr("sink_service.infrastructure.worker_process.nats.connect", forbidden)
-    cfg = _sink_config()
     await _preflight_dependencies(
         "reliable",
-        cfg.SerializeToString(deterministic=True),
+        _enabled_reliable_config(),
         "a" * 64,
         ("delivery-rel",),
     )
     await _preflight_dependencies(
         "realtime",
-        cfg.SerializeToString(deterministic=True),
+        _enabled_reliable_config(),
         "a" * 64,
         (),
     )
