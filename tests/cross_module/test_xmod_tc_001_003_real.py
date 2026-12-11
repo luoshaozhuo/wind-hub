@@ -156,7 +156,7 @@ def _observe_generation(
                         # instant. Reconcile by immutable source identity within
                         # this Generation's read-only sequence-fenced window.
                         if matching is None and observed["redis"]:
-                            batch_ids, window_rows = read_collector_batches_window(
+                            _, window_rows = read_collector_batches_window(
                                 segment["nats"],
                                 after_sequence=sequence_fence,
                                 since=since,
