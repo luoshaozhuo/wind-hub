@@ -52,10 +52,10 @@ export const workspaces = [
   },
   {
     id: 'benefits',
-    label: '运行效益',
+    label: '运营效益',
     sections: [
       {
-        label: '运行效益',
+        label: '运营效益',
         pages: benefitPages.map(([id, label]) => [id, label] as const),
       },
     ],
