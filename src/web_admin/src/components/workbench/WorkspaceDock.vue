@@ -1,5 +1,12 @@
 <script setup lang="ts">
-import { Box, Connection, DataAnalysis, Lightning, Monitor, Setting } from '@element-plus/icons-vue'
+import {
+  Box,
+  DataAnalysis,
+  Lightning,
+  Monitor,
+  Setting,
+  TrendCharts,
+} from '@element-plus/icons-vue'
 import { workspaces } from '../../domain/workspaces'
 import type { WorkspaceId } from '../../domain/workspaces'
 
@@ -8,10 +15,10 @@ defineEmits<{ select: [value: WorkspaceId] }>()
 
 const icons = {
   admin: Setting,
-  tasks: Connection,
   monitoring: Monitor,
   energy: Lightning,
   analysis: DataAnalysis,
+  benefits: TrendCharts,
   simulation: Box,
 } satisfies Record<WorkspaceId, unknown>
 

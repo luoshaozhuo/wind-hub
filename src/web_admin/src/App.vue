@@ -13,6 +13,8 @@ import SystemHealthPage from './pages/SystemHealthPage.vue'
 import SettingsPage from './pages/SettingsPage.vue'
 import ConfigPage from './pages/ConfigPage.vue'
 import ProjectConfigurationPage from './pages/ProjectConfigurationPage.vue'
+import DataPathConfigurationPage from './pages/DataPathConfigurationPage.vue'
+import OperatingBenefitsPage from './pages/OperatingBenefitsPage.vue'
 import ConfigurationUpdatePage from './pages/ConfigurationUpdatePage.vue'
 import LogsPage from './pages/LogsPage.vue'
 import AdminWorkbenchPage from './pages/AdminWorkbenchPage.vue'
@@ -28,7 +30,13 @@ import { WORKBENCH_MOCK } from './api/workbench'
 import { useConfigStore } from './stores/config'
 import { useServerSnapshot } from './composables/useServerSnapshot'
 import { useViewport } from './composables/useViewport'
-import { defaultPage, resolveLocation, workspaces } from './domain/workspaces'
+import {
+  benefitPages,
+  defaultPage,
+  resolveLocation,
+  taskPages,
+  workspaces,
+} from './domain/workspaces'
 import type { PageId, WorkspaceId } from './domain/workspaces'
 
 const configStore = useConfigStore()
@@ -37,9 +45,13 @@ const location = ref(resolveLocation(window.location.hash))
 const mobileNavOpen = ref(false)
 const selectedSite = ref('')
 const configurationTab = ref('project')
+const dataPathDirty = ref(false)
+const dataPathBusy = ref(false)
 const lastPage: Partial<Record<WorkspaceId, PageId>> = {}
 const workspace = computed(() => location.value.workspace)
 const menu = computed(() => location.value.page)
+const inTasks = computed(() => taskPages.some(([key]) => key === menu.value))
+const benefit = computed(() => benefitPages.find(([key]) => key === menu.value))
 const hasWorkspaceMenu = computed(() => workspace.value.id !== 'monitoring')
 const windFarms = computed(() => {
   const id = configStore.systemInfo.siteId.trim()
@@ -60,18 +72,56 @@ function openSiteConfig() {
   configurationTab.value = 'project'
   navigate('admin', WORKBENCH_MOCK ? 'Config' : 'Settings')
 }
+function mayLeaveDataPath() {
+  if (dataPathBusy.value) return false
+  if (!dataPathDirty.value) return true
+  if (!window.confirm('数据通路有未 Apply 的更改。离开将丢弃这些更改，继续吗？')) return false
+  dataPathDirty.value = false
+  return true
+}
+function beforeConfigurationTab(next: string | number) {
+  return next === 'data-path' || configurationTab.value !== 'data-path' || mayLeaveDataPath()
+}
+function beforeUnload(event: BeforeUnloadEvent) {
+  event.preventDefault()
+  event.returnValue = ''
+}
+watch(
+  () => dataPathDirty.value || dataPathBusy.value,
+  (pending) => {
+    if (pending) window.addEventListener('beforeunload', beforeUnload)
+    else window.removeEventListener('beforeunload', beforeUnload)
+  },
+  { flush: 'sync' },
+)
+
+let lastHash = window.location.hash
 const syncLocation = () => {
-  location.value = resolveLocation(window.location.hash)
+  const next = resolveLocation(window.location.hash)
+  if (next.page !== menu.value && !mayLeaveDataPath()) {
+    window.history.pushState(
+      null,
+      '',
+      lastHash || window.location.pathname + window.location.search,
+    )
+    return
+  }
+  lastHash = window.location.hash
+  location.value = next
   lastPage[workspace.value.id] = menu.value
   mobileNavOpen.value = false
 }
 onMounted(() => window.addEventListener('hashchange', syncLocation))
-onBeforeUnmount(() => window.removeEventListener('hashchange', syncLocation))
+onBeforeUnmount(() => {
+  window.removeEventListener('hashchange', syncLocation)
+  window.removeEventListener('beforeunload', beforeUnload)
+})
 watch(isMobile, (value) => {
   if (!value) mobileNavOpen.value = false
 })
 
 function navigate(id: WorkspaceId, page: PageId) {
+  if (page !== menu.value && !mayLeaveDataPath()) return
   const path = `#/${id}/${page}`
   if (window.location.hash !== path) window.history.pushState(null, '', path)
   syncLocation()
@@ -188,6 +238,14 @@ const energySection = computed(() =>
           <template #default><el-button size="small" @click="retry">Retry</el-button></template>
         </el-alert>
         <section class="content">
+          <el-tabs
+            v-if="inTasks"
+            :model-value="menu"
+            aria-label="任务管理视图"
+            @tab-change="selectMenu($event as PageId)"
+          >
+            <el-tab-pane v-for="[key, label] in taskPages" :key="key" :label="label" :name="key" />
+          </el-tabs>
           <template v-if="siteScoped">
             <template v-if="activeSite">
               <SystemOverviewPage v-if="menu === 'Overview' && WORKBENCH_MOCK" :key="activeSite" />
@@ -207,16 +265,34 @@ const energySection = computed(() =>
               </el-empty>
             </el-card>
           </template>
-          <section v-else-if="menu === 'Config' && WORKBENCH_MOCK" class="configuration-workspace">
+          <section v-else-if="menu === 'Config'" class="configuration-workspace">
             <header class="configuration-heading">
               <h1 class="app-section-title">系统配置</h1>
               <p class="app-body">查看风场设备，管理配置库与模块生效版本。</p>
             </header>
-            <el-tabs v-model="configurationTab" aria-label="配置视图">
+            <el-tabs
+              v-model="configurationTab"
+              :before-leave="beforeConfigurationTab"
+              aria-label="配置视图"
+            >
               <el-tab-pane label="项目配置" name="project" lazy>
-                <ProjectConfigurationPage v-model="activeSite" :farms="windFarms" />
+                <ProjectConfigurationPage
+                  v-if="WORKBENCH_MOCK"
+                  v-model="activeSite"
+                  :farms="windFarms"
+                />
+                <ConfigPage v-else />
               </el-tab-pane>
-              <el-tab-pane label="配置更新" name="reload" lazy>
+              <el-tab-pane label="数据通路" name="data-path" lazy>
+                <DataPathConfigurationPage
+                  v-if="configurationTab === 'data-path'"
+                  :key="activeSite"
+                  :site-id="activeSite"
+                  @dirty="dataPathDirty = $event"
+                  @busy="dataPathBusy = $event"
+                />
+              </el-tab-pane>
+              <el-tab-pane v-if="WORKBENCH_MOCK" label="配置更新" name="reload" lazy>
                 <ConfigurationUpdatePage
                   v-if="configurationTab === 'reload'"
                   :key="activeSite"
@@ -246,6 +322,11 @@ const energySection = computed(() =>
             v-else-if="menu === 'AnalysisMethods'"
             kind="analysis"
             @explore="selectMenu('Explore')"
+          />
+          <OperatingBenefitsPage
+            v-else-if="benefit"
+            :title="benefit[1]"
+            :description="benefit[2]"
           />
           <WorkspacePlaceholderPage v-else-if="menu === 'Simulation'" kind="simulation" />
         </section>

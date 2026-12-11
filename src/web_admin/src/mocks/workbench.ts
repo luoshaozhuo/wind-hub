@@ -1,6 +1,8 @@
 import { delay, http, HttpResponse } from 'msw'
 import type { ConfigurationSnapshot, ConfigUpdateResult } from '../domain/projectConfig'
 import { mockDatabaseBase64, mockDatabaseSha } from './configBackupFixture'
+import { applyDataPathChanges } from '../domain/dataPath'
+import { mockDataPathRecords } from './dataPath'
 import { mockState } from './state'
 import { findMockUnit, mockLifecycle, mockUnitState } from './overview'
 import { analysisDevices, analysisPoints } from '../domain/workbench'
@@ -17,6 +19,7 @@ import type {
 
 const CURRENT_HASH = 'a83f0b2c'
 const DESIRED_HASH = mockDatabaseSha
+let dataPathRecords = mockDataPathRecords
 const now = () => new Date().toISOString()
 const modules: ModuleSummary[] = [
   {
@@ -328,6 +331,34 @@ function guardConfig(siteId: unknown, request: Request) {
     return fail('配置 Hash 已变化，请核对后重试。', 409)
 }
 export const workbenchHandlers = [
+  http.get(project + '/data-path', ({ params }) => {
+    if (!eligibleProject(params.siteId)) return fail('请先配置当前风场。', 409)
+    if (!configurationStatus().connected) return fail('配置服务连接异常。', 503)
+    return HttpResponse.json({ hash: admin.desiredConfigHash, records: dataPathRecords })
+  }),
+  http.post(project + '/data-path', async ({ params, request }) => {
+    const denied = guardConfig(params.siteId, request)
+    if (denied) return denied
+    try {
+      const { changes } = (await request.json()) as {
+        changes: Parameters<typeof applyDataPathChanges>[1]
+      }
+      const draft = applyDataPathChanges(dataPathRecords, changes)
+      const digest = await crypto.subtle.digest(
+        'SHA-256',
+        new TextEncoder().encode(JSON.stringify(draft)),
+      )
+      const stale = guardConfig(params.siteId, request)
+      if (stale) return stale
+      dataPathRecords = draft
+      admin.desiredConfigHash = Array.from(new Uint8Array(digest), (byte) =>
+        byte.toString(16).padStart(2, '0'),
+      ).join('')
+      return HttpResponse.json({ hash: admin.desiredConfigHash, records: dataPathRecords })
+    } catch (error) {
+      return fail(error instanceof Error ? error.message : '配置校验失败。')
+    }
+  }),
   http.get(project + '/status', ({ params }) =>
     eligibleProject(params.siteId)
       ? HttpResponse.json(configurationStatus())
@@ -337,6 +368,9 @@ export const workbenchHandlers = [
     project + '/backup',
     ({ params, request }) =>
       guardConfig(params.siteId, request) ??
+      (admin.desiredConfigHash !== DESIRED_HASH
+        ? fail('已应用数据通路草稿；本示例不导出修改后的 SQLite。', 409)
+        : null) ??
       new HttpResponse(backupBytes().buffer, {
         headers: { 'Content-Type': 'application/x-sqlite3' },
       }),
@@ -351,7 +385,9 @@ export const workbenchHandlers = [
     if (stale) return stale
     if (supplied.length !== expected.length || !supplied.every((byte, i) => byte === expected[i]))
       return fail('只接受本 Mock 预览下载的 SQLite 示例备份。未应用文件。')
-    // The fixture matches the same configuration; a restore alone never reloads a module.
+    // The fixture represents the initial state only; restore never reloads a module.
+    dataPathRecords = mockDataPathRecords
+    admin.desiredConfigHash = DESIRED_HASH
     log('恢复 Mock 配置库备份')
     return new HttpResponse(null, { status: 204 })
   }),

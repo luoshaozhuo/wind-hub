@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { WORKBENCH_MOCK } from '../../api/workbench'
+import { taskPages } from '../../domain/workspaces'
 import type { PageId, Workspace } from '../../domain/workspaces'
 const props = defineProps<{ workspace: Workspace; active: PageId }>()
 const adminPages = [
@@ -10,17 +11,27 @@ const adminPages = [
       ['Overview', '系统信息'],
       ['Debug', '系统诊断'],
       ['Config', '系统配置'],
+      ['Pipeline', '任务管理'],
     ],
   },
 ] as const
+const isTask = (id: PageId) => taskPages.some(([key]) => key === id)
+const activeMenu = computed(() => (isTask(props.active) ? 'Pipeline' : props.active))
 const sections = computed(() =>
-  WORKBENCH_MOCK && props.workspace.id === 'admin' ? adminPages : props.workspace.sections,
+  props.workspace.id !== 'admin'
+    ? props.workspace.sections
+    : WORKBENCH_MOCK
+      ? adminPages
+      : props.workspace.sections.map((group) => ({
+          ...group,
+          pages: group.pages.filter(([id]) => id === 'Pipeline' || !isTask(id)),
+        })),
 )
 defineEmits<{ select: [key: PageId] }>()
 </script>
 
 <template>
-  <el-menu :default-active="active" class="app-menu" @select="$emit('select', $event)">
+  <el-menu :default-active="activeMenu" class="app-menu" @select="$emit('select', $event)">
     <el-menu-item-group v-for="section in sections" :key="section.label" :title="section.label">
       <el-menu-item v-for="[key, label] in section.pages" :key="key" :index="key">{{
         label

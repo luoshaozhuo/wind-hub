@@ -74,3 +74,30 @@ describe('configuration service management preview', () => {
     }
   })
 })
+
+it('applies data path drafts atomically and publishes the shared hash without reloading modules', async () => {
+  const before = await status()
+  const hash = before.configHash!
+  const getSnapshot = async () => (await request('data-path')).json()
+  const initial = await getSnapshot()
+  const apply = (changes: unknown, expected = hash) =>
+    request('data-path', {
+      method: 'POST',
+      headers: { ...match(expected), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ changes }),
+    })
+  expect(initial.hash).toBe(hash)
+  const edit = { id: 'device1', fields: { port: 1502 } }
+  expect((await apply([edit, { id: 'delivery', fields: { sink_id: 'unknown' } }])).status).toBe(400)
+  expect(await getSnapshot()).toEqual(initial)
+  const updated = await apply([edit])
+  expect(updated.status).toBe(200)
+  const next = await updated.json()
+  expect(next.hash).toMatch(/^[a-f0-9]{64}$/)
+  expect(next.hash).not.toBe(hash)
+  expect((await status()).configHash).toBe(next.hash)
+  expect((await status()).modules).toEqual(before.modules)
+  expect((await apply([edit])).status).toBe(409)
+  expect((await request('backup', { headers: match(next.hash) })).status).toBe(409)
+  expect(await getSnapshot()).toEqual(next)
+})

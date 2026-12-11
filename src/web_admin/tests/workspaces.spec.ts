@@ -18,6 +18,10 @@ describe('device monitoring navigation', () => {
     )
     const { workspace, page } = resolveLocation('#/tasks')
     expect(page).toBe('Pipeline')
+    expect(workspace.id).toBe('admin')
+    expect(resolveLocation('#/tasks/Sinks')).toEqual(resolveLocation('#/admin/Sinks'))
+    expect(resolveLocation('#/analysis').workspace.label).toBe('数据探索')
+    expect(resolveLocation('#/benefits/BenefitRisk').page).toBe('BenefitRisk')
     expect(
       workspace.sections.some(({ pages }) => pages.some(([id]) => id === 'DeviceMonitor')),
     ).toBe(false)

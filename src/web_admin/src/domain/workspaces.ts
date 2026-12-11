@@ -1,3 +1,22 @@
+export const taskPages = [
+  ['Pipeline', '链路总览'],
+  ['Devices', '接入设备'],
+  ['Points', '测点配置'],
+  ['Tasks', '采集任务'],
+  ['Sinks', '分发任务'],
+  ['Storage', '落库状态'],
+  ['Quality', '数据质量'],
+] as const
+
+export const benefitPages = [
+  ['BenefitOverview', '效益总览', '风场及设备 CRPV 综合评估'],
+  ['BenefitCost', '成本分析', '投资成本、运营成本、维护成本'],
+  ['BenefitRisk', '风险分析', '设备失效、疲劳损伤、寿命消耗'],
+  ['BenefitPerformance', '绩效分析', '发电量、可利用率、运行效率'],
+  ['BenefitValue', '价值分析', '净收益、剩余价值、全生命周期价值'],
+  ['BenefitOptimization', '策略优化', 'CRPV 多目标权衡与运营策略优化'],
+] as const
+
 export const workspaces = [
   {
     id: 'admin',
@@ -10,6 +29,7 @@ export const workspaces = [
           ['Modules', '模块状态与启停'],
           ['Deployment', '系统部署'],
           ['Debug', '系统诊断'],
+          ...taskPages,
           ['SystemHealth', '系统健康'],
           ['Logs', '运行日志'],
         ],
@@ -19,25 +39,7 @@ export const workspaces = [
         pages: [
           ['Reload', '配置更新'],
           ['Settings', '系统设置'],
-          ['Config', '配置文件'],
-        ],
-      },
-    ],
-  },
-  {
-    id: 'tasks',
-    label: '任务管理',
-    sections: [
-      {
-        label: '数据链路',
-        pages: [
-          ['Pipeline', '链路总览'],
-          ['Devices', '接入设备'],
-          ['Points', '测点配置'],
-          ['Tasks', '采集任务'],
-          ['Sinks', '分发任务'],
-          ['Storage', '落库状态'],
-          ['Quality', '数据质量'],
+          ['Config', '系统配置'],
         ],
       },
     ],
@@ -63,7 +65,7 @@ export const workspaces = [
   },
   {
     id: 'analysis',
-    label: '数据分析',
+    label: '数据探索',
     sections: [
       {
         label: '交互式分析',
@@ -71,6 +73,16 @@ export const workspaces = [
           ['Explore', '数据查询与导出'],
           ['AnalysisMethods', '分析方法'],
         ],
+      },
+    ],
+  },
+  {
+    id: 'benefits',
+    label: '运营效益',
+    sections: [
+      {
+        label: '运营效益',
+        pages: benefitPages.map(([id, label]) => [id, label] as const),
       },
     ],
   },
@@ -91,10 +103,11 @@ export function defaultPage(workspace: Workspace): PageId {
 
 export function resolveLocation(hash: string) {
   const [id, page] = hash.replace(/^#\/?/, '').split('/')
-  const workspaceId = id === 'tasks' && page === 'DeviceMonitor' ? 'monitoring' : id
+  const workspaceId = id === 'tasks' ? (page === 'DeviceMonitor' ? 'monitoring' : 'admin') : id
+  const targetPage = id === 'tasks' && !page ? 'Pipeline' : page
   const workspace = workspaces.find((item) => item.id === workspaceId) ?? workspaces[0]
   const match = workspace.sections
     .flatMap((group) => [...group.pages] as readonly (readonly [PageId, string])[])
-    .find(([key]) => key === page)
+    .find(([key]) => key === targetPage)
   return { workspace, page: match?.[0] ?? defaultPage(workspace) }
 }
