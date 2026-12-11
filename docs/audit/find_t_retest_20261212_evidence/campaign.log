@@ -1,0 +1,25 @@
+===== INT003_ALL =====
+/home/luosh/wind-hub/tests/e2e/test_three_exit.py:99: AssertionError: {'code': 9728, 'desc': 'syntax error near "none.st_pt_cda67bc42e290435060928529a7f990af_3faadcef0b20e2be where device_id = \'WTG_SIM01\' and p_sim_active_power__wtg_sim_93391d961833e080 is not null"', 'timing': 158492}
+/home/luosh/wind-hub/tests/e2e/test_three_exit.py:99: AssertionError: {'code': 9728, 'desc': 'syntax error near "none.st_pt_b134eb8b11fcb3620bd5a6a643c631cde_951f1d9f9a081bf3 where device_id = \'WTG_ADS_SIM\' and p_pitch_position_blade_1_f269ca1bb3aeaa1f is not null"', 'timing': 139927}
+/home/luosh/wind-hub/tests/e2e/test_three_exit.py:99: AssertionError: {'code': 9728, 'desc': 'syntax error near "none.st_pt_0943a7eba9dc189a2b6b05ebb18ce26ec_0c9c92d718d0be76 where device_id = \'WTG_I104_SIM\' and p_active_power_22a7498f053a296c is not null and quality in (\'\\x01\',\'\\x05\',\'\\x09\',\'\\x0d\',\'\\x11\',\'\\x15\',\'\\x19\',\'\\x1d\',\'\\x21\',\'\\x25\',\'\\x29\',\'\\x2d\',\'\\x31\',\'\\x35\',\'\\x39\',\'\\x3d\')"', 'timing': 146276}
+=========================== short test summary info ============================
+FAILED tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_003_real_sink_kafka_storage_tdengine[modbus]
+FAILED tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_003_real_sink_kafka_storage_tdengine[ads]
+FAILED tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_003_real_sink_kafka_storage_tdengine[iec104]
+============================== 3 failed in 6.40s ===============================
+===== ER_IEC104 =====
+
+=================================== FAILURES ===================================
+/home/luosh/wind-hub/tests/e2e/test_three_exit.py:99: AssertionError: {'code': 9728, 'desc': 'syntax error near "none.st_pt_0943a7eba9dc189a2b6b05ebb18ce26ec_0c9c92d718d0be76 where device_id = \'WTG_I104_SIM\' and p_active_power_22a7498f053a296c is not null and quality in (\'\\x01\',\'\\x05\',\'\\x09\',\'\\x0d\',\'\\x11\',\'\\x15\',\'\\x19\',\'\\x1d\',\'\\x21\',\'\\x25\',\'\\x29\',\'\\x2d\',\'\\x31\',\'\\x35\',\'\\x39\',\'\\x3d\')"', 'timing': 415533}
+/home/luosh/wind-hub/tests/e2e/test_three_exit.py:99: AssertionError: {'code': 9728, 'desc': 'syntax error near "none.st_pt_0943a7eba9dc189a2b6b05ebb18ce26ec_0c9c92d718d0be76 where device_id = \'WTG_I104_SIM\' and p_active_power_22a7498f053a296c is not null and quality in (\'\\x01\',\'\\x05\',\'\\x09\',\'\\x0d\',\'\\x11\',\'\\x15\',\'\\x19\',\'\\x1d\',\'\\x21\',\'\\x25\',\'\\x29\',\'\\x2d\',\'\\x31\',\'\\x35\',\'\\x39\',\'\\x3d\')"', 'timing': 142493}
+=========================== short test summary info ============================
+FAILED tests/cross_module/test_xmod_fault_recovery_real.py::test_xmod_003_storage_backpressure_and_replay[kafka-iec104]
+FAILED tests/cross_module/test_xmod_fault_recovery_real.py::test_xmod_003_storage_backpressure_and_replay[storage-iec104]
+============================== 2 failed in 4.42s ===============================
+===== MIXED_NONREG =====
+collecting ... collected 1 item
+
+tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_001_mixed_plc_protocols_run_concurrently PASSED [100%]
+
+============================== 1 passed in 4.41s ===============================
+===== DONE =====
