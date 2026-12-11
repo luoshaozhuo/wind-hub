@@ -1,9 +1,9 @@
 import { delay, http, HttpResponse } from 'msw'
-import type {
-  HostObservation,
-  PointObservation,
-  PortGroup,
-  PortObservation,
+import {
+  normalizeProbeIp,
+  type HostProbeResult,
+  type PointObservation,
+  type PortObservation,
 } from '../domain/siteDiagnostics'
 import { modelOf, pointsOfTable, unitsSeed, type MockPointDef } from './data'
 import { deviceConnected } from './scenarios'
@@ -12,13 +12,6 @@ import { mockState } from './state'
 import { pointBoolAt, pointValueAt } from './values'
 
 const root = '*/api/v1/ui-preview/diagnostics/:siteId'
-const networks = [
-  '192.168.10.0/24',
-  '192.168.60.0/24',
-  '192.168.100.0/24',
-  '192.168.130.0/24',
-  '192.168.151.0/24',
-]
 const services = {
   application: [
     [22, 'SSH'],
@@ -59,27 +52,12 @@ function inventory() {
     { ip: '192.168.10.29', hostname: null, up: true, ports: [80, 1883] },
     ...mockState.devices.map((d) => ({
       ip: d.host,
-      hostname: d.device_id,
+      hostname: null,
       up: deviceConnected(d.device_id, d.enabled),
       ports: [d.port ?? protocolPort[modelOf(d)?.protocol ?? '']],
     })),
   ]
 }
-function selectTargets(scopes: unknown) {
-  if (
-    !Array.isArray(scopes) ||
-    !scopes.length ||
-    !scopes.every((s) => typeof s === 'string' && networks.includes(s))
-  )
-    return null
-  return inventory().filter((d) =>
-    scopes.some((scope: string) => d.ip.startsWith(scope.replace(/0\/24$/, ''))),
-  )
-}
-function hostColumns({ ip, hostname }: HostObservation) {
-  return { ip, hostname }
-}
-
 function scalar(value: number | boolean, type: string) {
   const data = new DataView(new ArrayBuffer(type === 'bool' ? 1 : type.endsWith('16') ? 2 : 4))
   let decoded: number | boolean
@@ -129,7 +107,7 @@ export const siteDiagnosticsHandlers = [
   http.get(root + '/catalog', ({ params }) => {
     if (!currentSite(params.siteId)) return fail('请先选择已配置的电场。', 409)
     return HttpResponse.json({
-      networks,
+      instances: mockState.devices.map(({ device_id, host }) => ({ id: device_id, address: host })),
       writable: Object.fromEntries(
         mockState.devices
           .filter((d) => d.enabled)
@@ -142,34 +120,53 @@ export const siteDiagnosticsHandlers = [
       ),
     })
   }),
-  http.post(root + '/hosts', async ({ params, request }) => {
-    const input = (await request.json()) as { networks?: unknown }
-    await delay(400)
+  http.post(root + '/host-probe', async ({ params, request }) => {
+    const target = (await request.json().catch(() => null)) as {
+      kind?: unknown
+      instanceId?: unknown
+      ip?: unknown
+    } | null
+    await delay(450)
     if (request.signal.aborted) return fail('请求已中止。', 409)
-    if (!currentSite(params.siteId)) return fail('电场已切换。', 409)
-    const targets = selectTargets(input.networks)
-    if (!targets) return fail('请选择已配置的网段。')
-    return HttpResponse.json(targets.filter((target) => target.up).map(hostColumns))
-  }),
-  http.post(root + '/ports', async ({ params, request }) => {
-    const input = (await request.json()) as { networks?: unknown; group?: PortGroup }
-    await delay(500)
-    if (!currentSite(params.siteId)) return fail('电场已切换。', 409)
-    const targets = selectTargets(input.networks)
-    if (!targets || (input.group !== 'application' && input.group !== 'industrial'))
-      return fail('请选择网段与端口组。')
-    return HttpResponse.json(
-      targets.flatMap((target) =>
-        services[input.group!].map(([port, service]) => ({
-          ...hostColumns(target),
-          port,
-          service,
-          state: status(
-            !target.up ? 'not-checked' : target.ports.includes(port) ? 'open' : 'closed',
-          ),
-        })),
-      ),
-    )
+    if (!currentSite(params.siteId)) return fail('风场已切换。', 409)
+
+    const instance =
+      target?.kind === 'instance' && typeof target.instanceId === 'string'
+        ? findDevice(target.instanceId)
+        : undefined
+    if (target?.kind === 'instance' && !instance) return fail('当前风场没有此设备实例。', 404)
+    const ip = instance
+      ? normalizeProbeIp(instance.host)
+      : target?.kind === 'ip' && typeof target.ip === 'string'
+        ? normalizeProbeIp(target.ip)
+        : null
+    if (!ip) return fail('请输入有效的单个 IP，或选择配置了 IP 的设备实例。')
+    const entry = inventory().find((host) => normalizeProbeIp(host.ip) === ip)
+    const ports: PortObservation[] = [
+      ...services.application.map(([port, service]) => ({
+        port,
+        description: '常用应用 · ' + service,
+      })),
+      ...services.industrial.map(([port, service]) => ({
+        port,
+        description: '工业协议 · ' + service,
+      })),
+    ]
+      .sort((a, b) => a.port - b.port)
+      .map((port) => ({
+        ...port,
+        state: status(
+          !entry?.up ? 'not-checked' : entry.ports.includes(port.port) ? 'open' : 'closed',
+        ),
+      }))
+    const result: HostProbeResult = {
+      ip,
+      hostname: entry?.hostname ?? null,
+      instanceId: instance?.device_id ?? null,
+      state: !entry ? 'not-checked' : entry.up ? 'responded' : 'no-response',
+      ports,
+    }
+    return HttpResponse.json(result)
   }),
   http.post(root + '/read', async ({ params, request }) => {
     const body = (await request.json()) as { deviceId: string; tableId: string }

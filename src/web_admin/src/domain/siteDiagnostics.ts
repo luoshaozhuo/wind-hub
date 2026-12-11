@@ -1,14 +1,35 @@
-export type PortGroup = 'application' | 'industrial'
-export type HostObservation = { ip: string; hostname: string | null }
-export type PortObservation = HostObservation & {
+export type DiagnosticInstance = { id: string; address: string }
+export type HostProbeTarget = { kind: 'instance'; instanceId: string } | { kind: 'ip'; ip: string }
+export type PortObservation = {
   port: number
-  service: string
+  description: string
   state: 'open' | 'closed' | 'not-checked'
 }
+export type HostProbeResult = {
+  ip: string
+  hostname: string | null
+  instanceId: string | null
+  state: 'responded' | 'no-response' | 'not-checked'
+  ports: PortObservation[]
+}
 export type DiagnosticCatalog = {
-  networks: string[]
+  instances: DiagnosticInstance[]
   writable: Record<string, string[]>
 }
+
+export function normalizeProbeIp(input: string): string | null {
+  const ip = input.trim()
+  if (/^(?:0|[1-9]\d{0,2})(?:\.(?:0|[1-9]\d{0,2})){3}$/.test(ip))
+    return ip.split('.').every((part) => Number(part) <= 255) ? ip : null
+  if (!ip.includes(':') || !/^[0-9a-f:.]+$/i.test(ip)) return null
+  try {
+    // Parse literal IPv6 only. No DNS lookup or network activity.
+    return new URL('http://[' + ip + ']/').hostname.slice(1, -1)
+  } catch {
+    return null
+  }
+}
+
 export type PointObservation = {
   point: string
   dataType: string
@@ -24,7 +45,3 @@ export type WriteObservation = {
   message: string | null
   readback: PointObservation | null
 }
-export const portGroups = [
-  { value: 'application', label: '常用应用', ports: '22、80、443、1883、6379、9092' },
-  { value: 'industrial', label: '工业协议', ports: '502、2404、4840、44818、48898' },
-] as const

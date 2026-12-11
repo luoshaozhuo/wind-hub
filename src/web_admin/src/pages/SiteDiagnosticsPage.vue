@@ -4,25 +4,15 @@ import { ElMessageBox } from 'element-plus'
 import { useQuery } from '@tanstack/vue-query'
 import { siteDiagnosticsApi } from '../api/workbench'
 import ModuleLogView from '../components/diagnostics/ModuleLogView.vue'
+import HostProbeView from '../components/diagnostics/HostProbeView.vue'
 import { modelOf, unitSymbol } from '../domain/devices'
-import {
-  portGroups,
-  type HostObservation,
-  type PointObservation,
-  type PortGroup,
-  type PortObservation,
-  type WriteObservation,
-} from '../domain/siteDiagnostics'
+import type { PointObservation, WriteObservation } from '../domain/siteDiagnostics'
 import { pointsOfTable } from '../domain/points'
 import { useConfigStore } from '../stores/config'
 
 const props = defineProps<{ siteId: string }>()
 const store = useConfigStore()
-const tab = ref<'hosts' | 'ports' | 'protocol' | 'logs'>('hosts')
-const netScopes = ref<string[]>([])
-const group = ref<PortGroup>('application')
-const hostResults = ref<HostObservation[] | null>(null)
-const portResults = ref<PortObservation[] | null>(null)
+const tab = ref<'hosts' | 'protocol' | 'logs'>('hosts')
 const readings = ref<PointObservation[] | null>(null)
 const command = ref<WriteObservation | null>(null)
 const deviceId = ref('')
@@ -58,18 +48,8 @@ const point = computed(() => allowedPoints.value.find((p) => p.point_id === poin
 const writeValue = computed(() =>
   point.value?.data_type === 'bool' ? boolean.value : numeric.value,
 )
-const groupDetail = computed(() => portGroups.find((option) => option.value === group.value)?.ports)
-const resultCount = computed(() => {
-  if (tab.value === 'hosts') return hostResults.value?.length ?? 0
-  if (tab.value === 'ports') return portResults.value?.length ?? 0
-  return readings.value?.length ?? 0
-})
+const resultCount = computed(() => readings.value?.length ?? 0)
 const start = computed(() => (page.value - 1) * pageSize)
-const portState = {
-  open: ['开放', 'success'],
-  closed: ['关闭', 'info'],
-  'not-checked': ['未检测', 'info'],
-} as const
 const writeState = {
   confirmed_success: ['写入已确认', 'success'],
   confirmed_failure: ['写入失败', 'danger'],
@@ -82,13 +62,11 @@ function resetResult() {
   request = null
   busy.value = false
   error.value = ''
-  hostResults.value = null
-  portResults.value = null
   readings.value = null
   command.value = null
   page.value = 1
 }
-watch([tab, group, netScopes, deviceId, pointId, protocolMode], resetResult, { flush: 'sync' })
+watch([tab, deviceId, pointId, protocolMode], resetResult, { flush: 'sync' })
 watch(deviceId, () => {
   pointId.value = ''
 })
@@ -123,24 +101,6 @@ async function run<T>(task: (signal: AbortSignal) => Promise<T>, apply: (result:
       busy.value = false
     }
   }
-}
-function runNetwork() {
-  if (!netScopes.value.length) return
-  const scopes = [...netScopes.value]
-  if (tab.value === 'hosts') {
-    return run(
-      (signal) => siteDiagnosticsApi.hosts(props.siteId, scopes, signal),
-      (rows) => {
-        hostResults.value = rows
-      },
-    )
-  }
-  return run(
-    (signal) => siteDiagnosticsApi.ports(props.siteId, scopes, group.value, signal),
-    (rows) => {
-      portResults.value = rows
-    },
-  )
 }
 function read() {
   if (!device.value || !table.value || !allPoints.value.length) return
@@ -209,68 +169,25 @@ async function write() {
     </header>
     <el-tabs v-model="tab" aria-label="诊断视图">
       <el-tab-pane name="hosts" label="主机探测" />
-      <el-tab-pane name="ports" label="端口探测" />
       <el-tab-pane name="protocol" label="协议测试" />
       <el-tab-pane name="logs" label="运行日志" />
     </el-tabs>
 
     <ModuleLogView v-if="tab === 'logs'" :site-id="siteId" />
+    <HostProbeView
+      v-else-if="tab === 'hosts'"
+      :site-id="siteId"
+      :instances="catalog.data.value?.instances ?? []"
+      :catalog-pending="catalog.isPending.value"
+      :catalog-error="catalog.isError.value"
+      class="diagnostic-layout"
+    />
     <div v-else class="diagnostic-layout">
       <el-card shadow="never">
         <template #header>
-          <h2 class="app-panel-title">{{ tab === 'protocol' ? '设备与点表' : '探测范围' }}</h2>
+          <h2 class="app-panel-title">设备与点表</h2>
         </template>
-        <el-form
-          v-if="tab === 'hosts' || tab === 'ports'"
-          label-position="top"
-          @submit.prevent="runNetwork"
-        >
-          <el-form-item label="电场网段">
-            <el-select
-              v-model="netScopes"
-              multiple
-              collapse-tags
-              collapse-tags-tooltip
-              placeholder="选一个或多个网段"
-              class="app-full-width"
-              :loading="catalog.isPending.value"
-              :disabled="busy"
-            >
-              <el-option
-                v-for="scope in catalog.data.value?.networks"
-                :key="scope"
-                :label="scope"
-                :value="scope"
-              />
-            </el-select>
-          </el-form-item>
-          <el-form-item v-if="tab === 'ports'" label="端口组">
-            <el-select v-model="group" class="app-full-width" :disabled="busy">
-              <el-option
-                v-for="item in portGroups"
-                :key="item.value"
-                :label="item.label"
-                :value="item.value"
-              />
-            </el-select>
-            <span class="app-caption">TCP {{ groupDetail }}</span>
-          </el-form-item>
-          <p class="app-caption" v-if="tab === 'hosts'">
-            仅列出确认有响应的主机。名称解析失败时仍显示 IP。
-          </p>
-          <p class="app-caption" v-else>端口开放不代表应用或工业协议可用。</p>
-          <div class="diagnostic-actions app-actions">
-            <el-button
-              type="primary"
-              class="app-primary-action"
-              native-type="submit"
-              :disabled="!netScopes.length || catalog.isError.value"
-              :loading="busy"
-              >开始探测</el-button
-            >
-          </div>
-        </el-form>
-        <el-form v-else label-position="top" @submit.prevent>
+        <el-form label-position="top" @submit.prevent>
           <el-form-item label="设备">
             <el-select
               v-model="deviceId"
@@ -376,42 +293,12 @@ async function write() {
         <template #header>
           <div class="result-heading">
             <h2 class="app-panel-title">诊断结果</h2>
-            <span v-if="hostResults || portResults || readings" class="app-caption"
-              >{{ resultCount }} 条结果</span
-            >
+            <span v-if="readings" class="app-caption">{{ resultCount }} 条结果</span>
           </div>
         </template>
         <el-alert v-if="error" type="warning" :title="error" :closable="false" />
         <el-skeleton v-else-if="busy" :rows="3" animated />
-        <el-table
-          v-else-if="tab === 'hosts' && hostResults"
-          :data="hostResults.slice(start, start + pageSize)"
-          size="small"
-          empty-text="所选网段未发现有响应的主机"
-        >
-          <el-table-column label="IP" prop="ip" min-width="130" />
-          <el-table-column label="Hostname" min-width="145">
-            <template #default="{ row }">{{ row.hostname || '未解析' }}</template>
-          </el-table-column>
-        </el-table>
-        <el-table
-          v-else-if="tab === 'ports' && portResults"
-          :data="portResults.slice(start, start + pageSize)"
-          size="small"
-          empty-text="所选网段未发现探测结果"
-        >
-          <el-table-column label="IP" prop="ip" min-width="125" />
-          <el-table-column label="端口" prop="port" width="75" />
-          <el-table-column label="服务" prop="service" min-width="110" />
-          <el-table-column label="状态" width="90">
-            <template #default="{ row }"
-              ><el-tag :type="portState[row.state as PortObservation['state']][1]" size="small">{{
-                portState[row.state as PortObservation['state']][0]
-              }}</el-tag></template
-            >
-          </el-table-column>
-        </el-table>
-        <template v-else-if="tab === 'protocol' && (readings || command)">
+        <template v-else-if="readings || command">
           <template v-if="command">
             <el-descriptions :column="1" border size="small">
               <el-descriptions-item label="写入状态"
@@ -461,11 +348,7 @@ async function write() {
           </el-table>
           <p class="app-caption">字节列是 Mock 标量样本，不是现场网络报文。</p>
         </template>
-        <el-empty
-          v-else
-          :description="tab === 'protocol' ? '选择设备后执行测试' : '选择网段后开始探测'"
-          :image-size="60"
-        />
+        <el-empty v-else description="选择设备后执行测试" :image-size="60" />
         <div v-if="resultCount > pageSize" class="pagination">
           <el-pagination
             v-model:current-page="page"

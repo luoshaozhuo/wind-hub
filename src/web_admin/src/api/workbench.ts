@@ -4,10 +4,9 @@ import { ApiError } from './client'
 import type { Lifecycle, Log, Overview } from '../domain/overview'
 import type {
   DiagnosticCatalog,
-  HostObservation,
+  HostProbeResult,
+  HostProbeTarget,
   PointObservation,
-  PortGroup,
-  PortObservation,
   WriteObservation,
 } from '../domain/siteDiagnostics'
 import type {
@@ -86,18 +85,11 @@ export const siteDiagnosticsApi = {
       signal,
       timeoutMs: 6000,
     }),
-  hosts: (siteId: string, networks: string[], signal: AbortSignal) =>
-    preview<HostObservation[]>(
-      diagnosticPath(siteId, 'hosts'),
-      { networks },
-      { signal, timeoutMs: 8000 },
-    ),
-  ports: (siteId: string, networks: string[], group: PortGroup, signal: AbortSignal) =>
-    preview<PortObservation[]>(
-      diagnosticPath(siteId, 'ports'),
-      { networks, group },
-      { signal, timeoutMs: 8000 },
-    ),
+  probeHost: (siteId: string, target: HostProbeTarget, signal: AbortSignal) =>
+    preview<HostProbeResult>(diagnosticPath(siteId, 'host-probe'), target, {
+      signal,
+      timeoutMs: 8000,
+    }),
   read: (siteId: string, deviceId: string, tableId: string, signal: AbortSignal) =>
     preview<PointObservation[]>(
       diagnosticPath(siteId, 'read'),
