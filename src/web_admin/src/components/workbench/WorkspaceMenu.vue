@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { WORKBENCH_MOCK } from '../../api/workbench'
 import { toolCategories } from '../../domain/exploration'
-import { taskPages } from '../../domain/workspaces'
+import { governancePages, taskPages } from '../../domain/workspaces'
 import type { PageId, Workspace } from '../../domain/workspaces'
 const props = defineProps<{ workspace: Workspace; active: PageId }>()
 const adminPages = [
@@ -20,7 +20,13 @@ const adminPages = [
 ] as const
 const isTask = (id: PageId) => taskPages.some(([key]) => key === id)
 const activeMenu = computed(() => {
-  if (isTask(props.active)) return 'Pipeline'
+  if (
+    WORKBENCH_MOCK &&
+    (props.active === 'Devices' || props.active === 'Tasks' || props.active === 'Sinks')
+  )
+    return 'Config'
+  if (WORKBENCH_MOCK ? governancePages.some(([key]) => key === props.active) : isTask(props.active))
+    return 'Pipeline'
   if (toolCategories.some(({ id }) => id === props.active)) return 'AnalysisMethods'
   return props.active
 })
@@ -31,7 +37,9 @@ const sections = computed(() =>
       ? adminPages
       : props.workspace.sections.map((group) => ({
           ...group,
-          pages: group.pages.filter(([id]) => id === 'Pipeline' || !isTask(id)),
+          pages: group.pages.filter(
+            ([id]) => id !== 'DataLineage' && (id === 'Pipeline' || !isTask(id)),
+          ),
         })),
 )
 defineEmits<{ select: [key: PageId] }>()

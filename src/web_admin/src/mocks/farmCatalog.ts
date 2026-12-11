@@ -8,6 +8,7 @@ type Catalog = {
   farms: WindFarmOption[]
   activeId: string
   devices: Record<string, AddedDevice[]>
+  edits?: Record<string, Record<string, AddedDevice | null>>
 }
 function load(): Catalog {
   try {
@@ -73,8 +74,27 @@ export function addPreviewDevice(siteId: string, device: AddedDevice, baseDevice
 }
 export function previewDevices(siteId: string, baseId: string, base: DeviceInst[]): DeviceInst[] {
   if (!previewFarmExists(siteId, baseId)) return []
+  const edits = catalog.value.edits?.[siteId] ?? {}
   return [
     ...(siteId === baseId ? base : []),
     ...addedPreviewDevices(siteId).map((device) => ({ ...device, online: false })),
-  ]
+  ].flatMap((device) => {
+    if (!Object.prototype.hasOwnProperty.call(edits, device.device_id)) return [device]
+    const next = edits[device.device_id]
+    return next ? [{ ...next, online: false }] : []
+  })
+}
+
+export function changePreviewDevice(
+  siteId: string,
+  baseId: string,
+  base: DeviceInst[],
+  id: string,
+  value: AddedDevice | null,
+) {
+  if (!previewDevices(siteId, baseId, base).some((d) => d.device_id === id))
+    throw Error('实例不存在。')
+  if (value && value.device_id !== id) throw Error('实例编号不能修改。')
+  const edits = catalog.value.edits ?? {}
+  update({ ...catalog.value, edits: { ...edits, [siteId]: { ...edits[siteId], [id]: value } } })
 }

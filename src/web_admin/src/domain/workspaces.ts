@@ -11,6 +11,15 @@ export const taskPages = [
   ['DataAudit', '数据审计'],
 ] as const
 
+export const governancePages = [
+  ['Pipeline', '设备类型'],
+  ['Points', '测点配置'],
+  ['Storage', '数据资产'],
+  ['Quality', '数据质量'],
+  ['DataLineage', '数据血缘'],
+  ['DataAudit', '数据审计'],
+] as const
+
 export const benefitPages = [
   ['BenefitOverview', '效益总览', '风场及设备 CRPV 综合评估'],
   ['BenefitCost', '成本分析', '投资成本、运营成本、维护成本'],
@@ -33,6 +42,7 @@ const adminWorkspace = {
         ['Debug', '系统诊断'],
         ['Pipeline', '数据治理'],
         ...taskPages.slice(1),
+        ['DataLineage', '数据血缘'],
         ['Users', '用户管理'],
         ['Audit', '操作审计'],
         ['SystemHealth', '系统健康'],

@@ -1,7 +1,15 @@
 <script setup lang="ts">
 import { computed, nextTick, reactive, ref, watch } from 'vue'
-import { ElMessage } from 'element-plus'
-import { addPreviewDevice, normalizePreviewId, previewDevices } from '../mocks/farmCatalog'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import {
+  addPreviewDevice,
+  changePreviewDevice,
+  normalizePreviewId,
+  previewDevices,
+} from '../mocks/farmCatalog'
+import DeploymentServerInstances from '../components/configuration/DeploymentServerInstances.vue'
+import { tasksAffectedByDevice } from '../domain/tasks'
+import type { DeviceInst } from '../domain/types'
 import { normalizeProbeIp } from '../domain/siteDiagnostics'
 import { modelOf } from '../domain/devices'
 import { useConfigStore } from '../stores/config'
@@ -23,6 +31,8 @@ const pageSize = 20
 
 const baseId = computed(() => store.systemInfo.siteId.trim())
 const editor = ref(false)
+const category = ref<'device' | 'server'>('device')
+const original = ref<DeviceInst>()
 const draftSite = ref('')
 const error = ref('')
 const deviceDraft = reactive({ id: '', ip: '', model: '' })
@@ -32,10 +42,15 @@ const models = computed(() =>
       model.point_table && store.pointTables.some((table) => table.id === model.point_table),
   ),
 )
-function openEditor() {
+function openEditor(device?: DeviceInst) {
   error.value = ''
   draftSite.value = activeSite.value
-  Object.assign(deviceDraft, { id: '', ip: '', model: '' })
+  original.value = device
+  Object.assign(deviceDraft, {
+    id: device?.device_id ?? '',
+    ip: device?.host ?? '',
+    model: device?.model ?? '',
+  })
   editor.value = true
 }
 async function saveEditor() {
@@ -50,27 +65,63 @@ async function saveEditor() {
     const model = models.value.find(({ id }) => id === deviceDraft.model)
     if (!host || !model) throw new Error('请选择设备型号并填写有效的 IP 地址。')
     const defaultPort = model.connection_defaults.port
-    addPreviewDevice(
-      site,
-      {
-        device_id: normalizePreviewId(deviceDraft.id),
-        model: model.id,
-        device_group: '',
-        host,
-        ...(Number.isInteger(defaultPort) ? { port: Number(defaultPort) } : {}),
-        extensions: {},
-        enabled: true,
-      },
-      site === baseId.value ? store.devices : [],
-    )
+    const old = original.value
+    const next = {
+      device_id: old?.device_id ?? normalizePreviewId(deviceDraft.id),
+      model: model.id,
+      device_group: old?.device_group ?? '',
+      host,
+      ...(Number.isInteger(defaultPort) ? { port: Number(defaultPort) } : {}),
+      extensions: old?.extensions ?? {},
+      enabled: old?.enabled ?? true,
+    }
+    const seeds = site === baseId.value ? store.devices : []
+    if (old) {
+      const dependencies = site === baseId.value ? tasksAffectedByDevice(store, old) : []
+      if (dependencies.length && old.model !== next.model)
+        throw Error(
+          '采集任务 ' +
+            dependencies.map((t) => t.task_id).join('、') +
+            ' 正在引用该实例，不能更换型号。',
+        )
+      changePreviewDevice(site, baseId.value, seeds, old.device_id, next)
+    } else addPreviewDevice(site, next, seeds)
     editor.value = false
     type.value = allTypes
     await nextTick()
     page.value = Math.ceil(rows.value.length / pageSize)
-    ElMessage.success('已添加到当前风场')
+    ElMessage.success(old ? '设备实例已保存' : '已添加到当前风场')
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : '保存失败'
   }
+}
+async function remove(device: DeviceInst) {
+  const site = activeSite.value
+  const tasks = site === baseId.value ? tasksAffectedByDevice(store, device) : []
+  if (tasks.length) {
+    ElMessage.warning(
+      '不能删除：采集任务 ' + tasks.map((t) => t.task_id).join('、') + ' 正在引用此实例。',
+    )
+    return
+  }
+  try {
+    await ElMessageBox.confirm('删除设备实例 ' + device.device_id + '？', '删除设备实例', {
+      type: 'warning',
+      confirmButtonText: '删除',
+      cancelButtonText: '取消',
+    })
+  } catch {
+    return
+  }
+  if (site !== activeSite.value) return
+  changePreviewDevice(
+    site,
+    baseId.value,
+    site === baseId.value ? store.devices : [],
+    device.device_id,
+    null,
+  )
+  ElMessage.success('设备实例已删除')
 }
 const rows = computed(() =>
   previewDevices(activeSite.value, baseId.value, store.devices).map((device) => {
@@ -80,6 +131,7 @@ const rows = computed(() =>
       store.deviceGroups.find((g) => g.id === device.device_group)?.device_type ??
       ''
     return {
+      device,
       id: device.device_id,
       type: deviceType,
       typeName: store.deviceTypes.find((t) => t.id === deviceType)?.name || deviceType || '未配置',
@@ -121,13 +173,26 @@ watch(
 </script>
 
 <template>
+  <div class="app-actions" aria-label="实例类型">
+    <el-radio-group v-model="category">
+      <el-radio-button value="device">设备</el-radio-button
+      ><el-radio-button value="server">部署服务器</el-radio-button>
+    </el-radio-group>
+  </div>
+  <DeploymentServerInstances
+    v-if="category === 'server'"
+    :key="siteId"
+    :site-id="siteId"
+    :seeded="siteId === baseId && !!siteId"
+  />
   <WorkbenchPanel
+    v-else
     compact
-    title="设备配置"
+    title="设备实例"
     :description="siteName ? '当前风场：' + siteName : '按当前风场查看设备实例及其点表和协议。'"
   >
     <template #actions>
-      <el-button type="primary" :disabled="!activeSite || !models.length" @click="openEditor">
+      <el-button type="primary" :disabled="!activeSite || !models.length" @click="openEditor()">
         添加设备
       </el-button>
     </template>
@@ -189,6 +254,12 @@ watch(
         </el-table-column>
         <el-table-column label="协议" prop="protocol" min-width="90" />
         <el-table-column label="IP 地址" prop="ip" min-width="135" />
+        <el-table-column label="操作" width="128"
+          ><template #default="{ row }">
+            <el-button link type="primary" @click="openEditor(row.device)">编辑</el-button>
+            <el-button link type="danger" @click="remove(row.device)">删除</el-button>
+          </template></el-table-column
+        >
       </el-table>
       <div v-if="filtered.length > pageSize" class="pagination">
         <el-pagination
@@ -202,11 +273,19 @@ watch(
     </template>
   </WorkbenchPanel>
   <ProjectDetailsDrawer v-model="detail" />
-  <el-dialog v-model="editor" title="添加设备" width="min(440px, 94vw)">
+  <el-dialog
+    v-model="editor"
+    :title="original ? '编辑设备实例' : '添加设备'"
+    width="min(440px, 94vw)"
+  >
     <el-form label-position="top" @submit.prevent="saveEditor">
       <p class="app-caption">当前风场：{{ siteName }}</p>
       <el-form-item label="设备编号"
-        ><el-input v-model="deviceDraft.id" maxlength="64" placeholder="例如 wtg-001"
+        ><el-input
+          v-model="deviceDraft.id"
+          :disabled="!!original"
+          maxlength="64"
+          placeholder="例如 wtg-001"
       /></el-form-item>
       <el-form-item label="设备型号">
         <el-select v-model="deviceDraft.model" filterable class="app-full-width">
@@ -231,7 +310,7 @@ watch(
     </el-form>
     <template #footer>
       <el-button @click="editor = false">取消</el-button>
-      <el-button type="primary" @click="saveEditor">添加设备</el-button>
+      <el-button type="primary" @click="saveEditor">{{ original ? '保存' : '添加设备' }}</el-button>
     </template>
   </el-dialog>
 </template>

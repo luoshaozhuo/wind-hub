@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { ApiError } from '../api/client'
-import { overviewApi, WORKBENCH_MOCK } from '../api/workbench'
+import { overviewApi } from '../api/workbench'
 import {
   canOperateUnit,
   getHostReachability,
@@ -35,6 +35,7 @@ import {
 import { projectDatabase } from '../mocks/projectDatabase'
 import { useAuditPreview } from '../stores/auditPreview'
 import { useAccountPreview } from '../stores/accountPreview'
+import ServiceLinkCanvas from '../components/overview/ServiceLinkCanvas.vue'
 import CommunicationMap from '../components/overview/CommunicationMap.vue'
 import OverviewInspector from '../components/overview/OverviewInspector.vue'
 
@@ -351,7 +352,7 @@ async function run(action: Lifecycle) {
     <header class="overview-title">
       <div class="overview-title-copy">
         <h1 class="app-section-title">系统监控</h1>
-        <p class="app-body">从部署或通信视图选择对象，查看详情。</p>
+        <p class="app-body">按当前风场部署应用、查看状态或设置服务链路。</p>
       </div>
     </header>
     <el-alert
@@ -379,7 +380,7 @@ async function run(action: Lifecycle) {
     />
     <div v-if="data" class="overview-canvas">
       <el-tabs v-model="view" class="overview-tabs" aria-label="系统监控视图">
-        <el-tab-pane label="部署" name="deployment" lazy>
+        <el-tab-pane label="应用部署" name="deployment" lazy>
           <ComposeDeploymentGrid
             :plan="compose"
             :database="projectDatabase(siteId, seeded)"
@@ -390,27 +391,26 @@ async function run(action: Lifecycle) {
             @select="select"
           />
         </el-tab-pane>
-        <el-tab-pane label="通信" name="communication" lazy>
+        <el-tab-pane label="链路设置" name="communication" lazy>
           <div class="workbench-stack">
-            <el-card
-              v-if="
-                !data.units.some((unit) => unit.runtime !== 'not-installed') &&
-                !data.endpoints.length
-              "
-              shadow="never"
-            >
-              <el-empty description="当前风场暂无通信拓扑" />
-            </el-card>
-            <CommunicationMap
-              v-else
-              :data="data"
-              :selection="selected"
+            <ServiceLinkCanvas
+              v-if="view === 'communication'"
               :compose="compose"
               :plan="plan"
-              :editable="WORKBENCH_MOCK && !error"
-              @select="select"
-              @save="(value, target) => storeCompose(value, '保存通信连接', target)"
+              :units="data.units"
+              @save="(value) => storeCompose(value, '保存服务链路', siteId)"
             />
+            <details v-if="data.units.length || data.endpoints.length">
+              <summary class="app-body">查看运行连通状态</summary>
+              <CommunicationMap
+                :data="data"
+                :selection="selected"
+                :compose="compose"
+                :plan="plan"
+                :editable="false"
+                @select="select"
+              />
+            </details>
           </div>
         </el-tab-pane>
       </el-tabs>
