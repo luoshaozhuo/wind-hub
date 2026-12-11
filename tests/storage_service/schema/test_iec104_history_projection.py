@@ -82,9 +82,10 @@ async def test_storage_uses_monitoring_columns_with_full_point_table_identity(
         assert schema.point_table_id == full_table_id
         assert schema.point_ids == ("frequency", "power", "running")
         assert "setpoint" not in schema.point_ids
-        assert {
-            point.point_name for point in resolver.archive.load_device(full_device_id).point_table.points
-        } == {"frequency", "power", "running", "setpoint"}
+        retained = resolver.archive.load_device(full_device_id).point_table.points
+        assert {point.point_name for point in retained} == {
+            "frequency", "power", "running", "setpoint"
+        }
         with pytest.raises(ConfigHistoryUnavailableError, match="historical physical column"):
             await resolver.get_wide_column_metadata(
                 point_table_id=full_table_id,
