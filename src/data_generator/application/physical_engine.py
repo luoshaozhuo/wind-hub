@@ -8,6 +8,7 @@ from collections.abc import Mapping
 from data_generator.application.model.bess import BESS
 from data_generator.application.model.common import (
     get_optional_number,
+    is_real_number,
     require_mapping,
     require_number,
 )
@@ -28,9 +29,9 @@ def _encode_iec104_physical(value: Scalar, metadata: Mapping[str, object]) -> Sc
             raise GeneratorError("IEC104 scaled measurement encoding is invalid")
         scale, offset = scaled.get("scale"), scaled.get("offset")
         if (
-            type(value) not in (int, float)
-            or type(scale) not in (int, float)
-            or type(offset) not in (int, float)
+            not is_real_number(value)
+            or not is_real_number(scale)
+            or not is_real_number(offset)
             or not math.isfinite(value)
             or not math.isfinite(scale)
             or not math.isfinite(offset)
