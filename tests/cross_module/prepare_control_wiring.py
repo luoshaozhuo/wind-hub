@@ -256,6 +256,8 @@ def _clone_feedback_delivery(
     physical = _row(db, 'SELECT "group" FROM inst_device WHERE id=?', device_id)
     if physical["group"] != template["device_group"]:
         raise ValueError("DCEMS feedback source lies outside template Collector group")
+    if source_point in {"active_power_setpoint", "sim_active_power_setpoint__wtg_sim"}:
+        raise ValueError("DCEMS feedback must originate from measured power, not a setpoint")
     if not _has_point(db, device_id, source_point):
         raise ValueError(f"DCEMS feedback source point missing: {device_id}:{source_point}")
     point_group = template["point_group"]
