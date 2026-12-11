@@ -89,8 +89,8 @@ export const workspaces = [
   },
   {
     id: 'simulation',
-    label: '数字模型',
-    sections: [{ label: '数字模型', pages: [['Simulation', '工作区总览']] }],
+    label: '数字孪生',
+    sections: [{ label: '数字孪生', pages: [['Simulation', '工作区总览']] }],
   },
   adminWorkspace,
 ] as const

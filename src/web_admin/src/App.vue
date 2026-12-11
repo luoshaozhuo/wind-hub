@@ -23,6 +23,7 @@ import StorageWorkbenchPage from './pages/StorageWorkbenchPage.vue'
 import EnergyWorkbenchPage from './pages/EnergyWorkbenchPage.vue'
 import DataExplorePage from './pages/DataExplorePage.vue'
 import WorkspacePlaceholderPage from './pages/WorkspacePlaceholderPage.vue'
+import AssistantPanel from './components/workbench/AssistantPanel.vue'
 import WorkspaceDock from './components/workbench/WorkspaceDock.vue'
 import WorkspaceMenu from './components/workbench/WorkspaceMenu.vue'
 import SiteDiagnosticsPage from './pages/SiteDiagnosticsPage.vue'
@@ -198,6 +199,7 @@ const energySection = computed(() =>
                     : 'LIVE'
             }}
           </el-tag>
+          <AssistantPanel :mobile="isMobile" />
         </div>
       </el-header>
 
