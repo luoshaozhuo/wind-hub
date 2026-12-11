@@ -81,6 +81,27 @@ class DeliveryMetricSampler:
                 record(prefix + name, float(totals[name]), "count")
             extra = "dead_letter_total" if reliable else "dropped_total"
             record(prefix + extra, float(totals[extra]), "count")
+            if reliable:
+                record(
+                    prefix + "filtered_ack_batches_total",
+                    float(engine.filtered_ack_batches_total),
+                    "count",
+                )
+                record(
+                    prefix + "filtered_ack_values_total",
+                    float(engine.filtered_ack_values_total),
+                    "count",
+                )
+                record(
+                    prefix + "rejected_batches_total",
+                    float(engine.rejected_batches_total),
+                    "count",
+                )
+                record(
+                    prefix + "invalid_batch_dlq_total",
+                    float(engine.dlq_invalid_batches_total),
+                    "count",
+                )
             if covered_s > 0:
                 delivered = max(0, totals["delivered_total"] - first["delivered_total"])
                 record(
