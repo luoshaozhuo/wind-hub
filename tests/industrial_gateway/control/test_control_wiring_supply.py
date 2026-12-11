@@ -328,6 +328,19 @@ def test_missing_feedback_point_is_rejected(config_db: sqlite3.Connection) -> No
         )
 
 
+def test_control_setpoint_is_not_accepted_as_physical_feedback(
+    config_db: sqlite3.Connection,
+) -> None:
+    with pytest.raises(ValueError, match="measured power"):
+        provision(
+            config_db,
+            feedback_points={
+                "iec104": "active_power_setpoint",
+                "ads": "actual_active_power",
+            },
+        )
+
+
 def test_missing_simulation_binding_requires_explicit_test_credentials(
     config_db: sqlite3.Connection,
 ) -> None:
