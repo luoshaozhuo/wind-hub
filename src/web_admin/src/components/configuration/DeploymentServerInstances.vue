@@ -25,6 +25,11 @@ let closed = false
 onBeforeUnmount(() => {
   closed = true
 })
+function fillFailureSample() {
+  form.address = failureSample
+  steps.value = []
+  error.value = ''
+}
 function open(node?: Node) {
   previous.value = node
   Object.assign(form, node ?? nextMockHost(rows.value))
@@ -153,11 +158,7 @@ async function remove(node: Node) {
         link
         type="primary"
         :disabled="working"
-        @click="
-          form.address = failureSample
-          steps = []
-          error = ''
-        "
+        @click="fillFailureSample"
         >填入失败样例</el-button
       >
     </p>
