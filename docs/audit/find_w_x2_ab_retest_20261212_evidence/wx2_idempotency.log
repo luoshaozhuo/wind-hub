@@ -1,0 +1,20 @@
+idempotent re-run rc: 1
+  stdout: 
+  stderr: File "/home/luosh/wind-hub/tests/cross_module/prepare_control_wiring.py", line 418, in provision
+    known = _prepare_g1_point_table(db, physical_template)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/luosh/wind-hub/tests/cross_module/prepare_control_wiring.py", line 96, in _prepare_g1_point_table
+    db.execute(
+sqlite3.IntegrityError: duplicate business point in table
+logical state unchanged: True
+Traceback (most recent call last):
+  File "/home/luosh/wind-hub/docs/audit/find_w_x2_ab_retest_20261212_evidence/wx2_item7_idempotency.py", line 64, in <module>
+    draft2 = json.loads(Path(out2).read_text())
+                        ^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/luosh/miniconda3/envs/wind-hub/lib/python3.11/pathlib.py", line 1058, in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/luosh/miniconda3/envs/wind-hub/lib/python3.11/pathlib.py", line 1044, in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: '/tmp/windhub-wx2-rc01/int-draft-out2.json'

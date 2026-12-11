@@ -1,0 +1,6 @@
+missing feedback point rejected: ValueError DCEMS feedback source point missing: WTG_I104_SIM:missing
+setpoint-as-feedback rejected: ValueError DCEMS feedback must originate from measured power, not a setpoint
+missing sim binding NOT rejected: FAIL
+missing sim binding NOT rejected: FAIL
+wrong physical identity rejected: control draft modbus physical device identity is invalid
+single-shot provision on clean copy: OK

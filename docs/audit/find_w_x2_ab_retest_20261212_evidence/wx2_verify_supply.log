@@ -1,0 +1,14 @@
+[PASS] item1-g1-three-independent-modbus-interfaces: tasks=['gateway:gw-g1-wtg', 'gateway:gw-g1-wtg-ads', 'gateway:gw-g1-wtg-iec104'] devices=['DCEMS_G1_MODBUS', 'DCEMS_G1_ADS', 'DCEMS_G1_IEC104'] protocols=['modbus']
+[PASS] item1-commander-endpoint-unified: endpoints={'commander:53052'}
+[PASS] item2-g1-interface-49-plus-8-padding: vendor=49 pad_addresses=[12800, 12801, 12802, 12803, 12804, 12805, 12806, 12807] total=57
+[PASS] item3-physical-tables-not-polluted: pad_outside_interface=0 native_set_counts={('iec104', 'iec104_wtg'): 4, ('int_ads_twin', 'int_ads_twin'): 2, ('modbus_wtg_sim', 'wtg_sim'): 32}
+[PASS] item4-feedback-deliveries-wired: {'int-dcems-meter-iec104': ('WTG_I104_SIM', 'active_power', 'emsPowAct', 'gateway:gw-g1-wtg-iec104'), 'int-dcems-meter-ads': ('WTG_ADS_SIM', 'active_power', 'emsPowAct', 'gateway:gw-g1-wtg-ads')}
+[PASS] item4-modbus-meter-kept-emsPowAct: ['emsPowAct']
+[PASS] item5-commander-targets-physical-plc: ['commander-sim:PPC_SIM01', 'commander-sim:WTG_ADS_SIM', 'commander-sim:WTG_I104_SIM', 'commander-sim:WTG_SIM01']
+[PASS] item6-schema-constraints: fk=0 integrity=ok triggers=56
+[PASS] item6-runtime-dto-closure: plans=['gateway-g1:4ef96531', 'gateway-g2:4ef96531', 'commander-main:4ef96531', 'sink-main:4ef96531', 'data-generator:4ef96531'] global_hash_uniform=True
+[PASS] item6-g1-dto-three-active-interfaces: ['DCEMS_G1_ADS', 'DCEMS_G1_IEC104', 'DCEMS_G1_MODBUS']
+[PASS] item5-commander-dto-no-dcems-alias: devices=['PPC_SIM01', 'WTG_ADS_SIM', 'WTG_I104_SIM', 'WTG_SIM01']
+[PASS] item7-placeholder: see wx2_idempotency.log (executed as separate step)
+
+VERIFY_SUMMARY: PASS

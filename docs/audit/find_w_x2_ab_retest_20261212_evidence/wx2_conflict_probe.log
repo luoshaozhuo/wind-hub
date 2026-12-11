@@ -1,0 +1,18 @@
+Traceback (most recent call last):
+  File "<stdin>", line 11, in <module>
+sqlite3.IntegrityError: UNIQUE constraint failed: task_gateway.gateway_id, task_gateway.listen_host, task_gateway.listen_port
+--- probe A: listen-port conflict INSERT (schema level) ---
+UNIQUE(gateway_id,listen_host,listen_port) rejected the conflicting task row
+--- probe B: Commander route conflict ---
+Traceback (most recent call last):
+  File "<stdin>", line 15, in <module>
+sqlite3.IntegrityError: commander/gateway/device farm mismatch
+--- probe C: missing feedback point rejection ---
+Traceback (most recent call last):
+  File "<stdin>", line 13, in <module>
+  File "/home/luosh/wind-hub/tests/cross_module/prepare_control_wiring.py", line 418, in provision
+    known = _prepare_g1_point_table(db, physical_template)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/luosh/wind-hub/tests/cross_module/prepare_control_wiring.py", line 96, in _prepare_g1_point_table
+    db.execute(
+sqlite3.IntegrityError: duplicate business point in table

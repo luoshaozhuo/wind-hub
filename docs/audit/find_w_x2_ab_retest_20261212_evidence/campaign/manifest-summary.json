@@ -1,0 +1,10 @@
+{
+  "run_id": "d10-20261212-wx01",
+  "isolated": true,
+  "source_sha": "cf39a4d5b351b6d7ebb5d61b21368ae0e9d882c7",
+  "first_party_image_id": "sha256:e20f6147b77e56651e79a2a5deab3dc6213b13a00bf7f6e4a8f485ec0ce0efae",
+  "vendor_image_id": "sha256:30779cafbfc62090718db55e93c9bb857b2f7e831dad4ccc927cd8a137fe4e4e",
+  "business_project": "windhub-d12-business-20261212-wx01",
+  "configuration_project": "windhub-d12-config-20261212-wx01",
+  "config_hash": "effef634b87deb94516c6d46463529d81165b366ddfec641f7952ff8fea80506"
+}
