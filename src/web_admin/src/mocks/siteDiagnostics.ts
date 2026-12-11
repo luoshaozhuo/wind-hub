@@ -175,12 +175,15 @@ export const siteDiagnosticsHandlers = [
       ...services.application.map(([port, name]) => [port, '常用应用 · ' + name] as const),
       ...services.industrial.map(([port, name]) => [port, '工业协议 · ' + name] as const),
     ])
-    const ports: PortObservation[] = entry?.up
-      ? [...new Set(entry.ports)]
-          .filter((port) => Number.isInteger(port) && port >= 1 && port <= 65535)
-          .sort((a, b) => a - b)
-          .map((port) => ({ port, description: descriptions.get(port) ?? '自定义端口' }))
-      : []
+    const candidates = new Set([...descriptions.keys(), ...(entry?.ports ?? [])])
+    const ports: PortObservation[] = [...candidates]
+      .filter((port) => Number.isInteger(port) && port >= 1 && port <= 65535)
+      .sort((a, b) => a - b)
+      .map((port) => ({
+        port,
+        description: descriptions.get(port) ?? '自定义端口',
+        state: !entry?.up ? 'not-checked' : entry.ports.includes(port) ? 'open' : 'closed',
+      }))
     const result: HostProbeResult = {
       ip,
       hostname: entry?.hostname ?? null,

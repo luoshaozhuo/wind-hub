@@ -12,7 +12,7 @@ import { useConfigStore } from '../stores/config'
 
 const props = defineProps<{ siteId: string }>()
 const store = useConfigStore()
-const tab = ref<'hosts' | 'protocol' | 'logs'>('hosts')
+const tab = ref<'hosts' | 'ports' | 'protocol' | 'logs'>('hosts')
 const readings = ref<PointObservation[] | null>(null)
 const command = ref<WriteObservation | null>(null)
 const deviceId = ref('')
@@ -168,14 +168,16 @@ async function write() {
       <p class="app-caption">Mock 预览：不发起真实网络探测、设备写入或 Docker 操作。</p>
     </header>
     <el-tabs v-model="tab" aria-label="诊断视图">
-      <el-tab-pane name="hosts" label="网络探测" />
+      <el-tab-pane name="hosts" label="主机探测" />
+      <el-tab-pane name="ports" label="端口探测" />
       <el-tab-pane name="protocol" label="协议测试" />
       <el-tab-pane name="logs" label="运行日志" />
     </el-tabs>
 
     <ModuleLogView v-if="tab === 'logs'" :site-id="siteId" />
     <HostProbeView
-      v-else-if="tab === 'hosts'"
+      v-else-if="tab === 'hosts' || tab === 'ports'"
+      :kind="tab"
       :site-id="siteId"
       :instances="catalog.data.value?.instances ?? []"
       :networks="catalog.data.value?.networks ?? []"

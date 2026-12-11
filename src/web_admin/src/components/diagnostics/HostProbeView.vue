@@ -7,10 +7,12 @@ import {
   type DiagnosticInstance,
   type HostProbeResult,
   type HostProbeTarget,
+  type PortObservation,
   type SubnetProbeResult,
 } from '../../domain/siteDiagnostics'
 
 const props = defineProps<{
+  kind: 'hosts' | 'ports'
   siteId: string
   instances: DiagnosticInstance[]
   networks: string[]
@@ -34,6 +36,11 @@ const target = computed<HostProbeTarget | null>(() => {
   const ip = normalizeProbeIp(targetInput.value)
   return ip ? { kind: 'ip', ip } : null
 })
+const portStates = {
+  open: ['开放', 'success'],
+  closed: ['关闭', 'info'],
+  'not-checked': ['未检测', 'info'],
+} as const
 const hostStates = {
   responded: ['有响应', 'success'],
   'no-response': ['无响应', 'warning'],
@@ -115,7 +122,7 @@ function probe() {
 
 <template>
   <div class="network-probes">
-    <el-card shadow="never">
+    <el-card v-if="kind === 'hosts'" shadow="never">
       <template #header>
         <div class="probe-heading">
           <h2 class="app-panel-title">主机探测</h2>
@@ -184,11 +191,11 @@ function probe() {
         </div>
       </template>
     </el-card>
-    <el-card shadow="never">
+    <el-card v-else shadow="never">
       <template #header>
         <div class="probe-heading">
           <h2 class="app-panel-title">端口探测</h2>
-          <p class="app-caption">按单台设备或 IP 列出检出的开放端口。</p>
+          <p class="app-caption">按单台设备或 IP 检查常用及已配置端口，显示每个端口的结果。</p>
         </div>
       </template>
       <el-form label-position="top" @submit.prevent="probe">
@@ -256,17 +263,26 @@ function probe() {
         <p v-else-if="ports.state === 'no-response'" class="app-caption">
           未收到主机响应，端口状态未检测。
         </p>
-        <template v-else>
-          <p class="app-caption">
-            {{ ports.ports.length }} 个开放端口。说明是端口用途，不等于确认服务可用。
-          </p>
-          <el-table :data="ports.ports" row-key="port" size="small" empty-text="未检出开放端口">
-            <el-table-column label="开放端口" width="100">
-              <template #default="{ row }">{{ row.port }}/TCP</template>
-            </el-table-column>
-            <el-table-column label="说明" prop="description" min-width="130" />
-          </el-table>
-        </template>
+        <p class="app-caption">
+          共 {{ ports.ports.length }} 个端口 ·
+          {{
+            ports.ports.filter((port) => port.state === 'open').length
+          }}
+          个开放。说明是端口用途，不等于确认服务可用。
+        </p>
+        <el-table :data="ports.ports" row-key="port" size="small" empty-text="没有可显示的端口结果">
+          <el-table-column label="端口" width="100">
+            <template #default="{ row }">{{ row.port }}/TCP</template>
+          </el-table-column>
+          <el-table-column label="状态" width="90">
+            <template #default="{ row }">
+              <el-tag :type="portStates[(row as PortObservation).state][1]" size="small">{{
+                portStates[(row as PortObservation).state][0]
+              }}</el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="说明" prop="description" min-width="130" />
+        </el-table>
       </template>
     </el-card>
     <el-alert
@@ -282,7 +298,7 @@ function probe() {
 <style scoped>
 .network-probes {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
   gap: var(--app-card-gap);
 }
@@ -306,10 +322,5 @@ function probe() {
 }
 .probe-catalog-error {
   grid-column: 1/-1;
-}
-@media (max-width: 1199px) {
-  .network-probes {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 </style>

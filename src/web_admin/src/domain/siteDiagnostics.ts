@@ -3,6 +3,7 @@ export type HostProbeTarget = { kind: 'instance'; instanceId: string } | { kind:
 export type PortObservation = {
   port: number
   description: string
+  state: 'open' | 'closed' | 'not-checked'
 }
 export type HostProbeResult = {
   ip: string

@@ -3,21 +3,13 @@ import { ArrowRight, Monitor } from '@element-plus/icons-vue'
 import { type Overview, type Selection } from '../../domain/overview'
 import OverviewCommunicationTag from './OverviewCommunicationTag.vue'
 import OverviewNodeCard from './OverviewNodeCard.vue'
+import { formatTimestamp } from '../../utils/format'
 
 defineProps<{ data: Overview; selection: Selection | null }>()
 const emit = defineEmits<{ select: [selection: Selection] }>()
-const dateTimeFormatter = new Intl.DateTimeFormat('zh-CN', {
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-  hour: '2-digit',
-  minute: '2-digit',
-  second: '2-digit',
-  hourCycle: 'h23',
-})
 function formatHostDateTime(value: string) {
   const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? '—' : dateTimeFormatter.format(date)
+  return Number.isNaN(date.getTime()) ? '—' : formatTimestamp(date)
 }
 
 const metrics = [
