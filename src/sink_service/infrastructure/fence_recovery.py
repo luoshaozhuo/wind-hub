@@ -91,6 +91,7 @@ def _verify_stopped_docker_owner(directory: Path, container_id: str) -> str:
         isinstance(item, dict)
         and isinstance(item.get("Source"), str)
         and Path(item["Source"]).is_dir()
+        and Path(item["Source"]).resolve() != Path("/")
         and directory.resolve().is_relative_to(Path(item["Source"]).resolve())
         for item in mounts
     ):
