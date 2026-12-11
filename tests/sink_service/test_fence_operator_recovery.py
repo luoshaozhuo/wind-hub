@@ -248,3 +248,20 @@ def test_cross_namespace_proof_must_match_fence_mount(
             stopped_container_id="a" * 64,
         )
     assert path.exists()
+
+
+def test_owner_marker_records_only_verifiable_docker_hostname(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    runtime = _runtime()
+    monkeypatch.setenv("HOSTNAME", "b" * 12)
+    runtime._claim_fence("realtime", runtime.source)
+    owner = json.loads(_paths(runtime)[0].read_text(encoding="utf-8"))
+    assert owner["container_id_prefix"] == "b" * 12
+
+
+def test_deployment_must_not_override_sink_container_identity() -> None:
+    source = Path(__file__).resolve().parents[2] / "deploy" / "compose.yaml"
+    compose = source.read_text(encoding="utf-8")
+    sink_section = compose.split("\n  sink:\n", 1)[1].split("\n  storage:\n", 1)[0]
+    assert "hostname:" not in sink_section
