@@ -27,6 +27,7 @@ from tests.e2e.test_dcems_control import (
     _metadata,
     _request_id,
     _require_active_control_hash,
+    _require_control_token_pair,
     _require_commander_gateway_query,
     _require_modbus_g1_control_mapping,
     _settled,
@@ -54,6 +55,12 @@ def test_xmod_tc_004_vendor_gateway_commander_real_plc(
     dcems = int_segment["dcems"]
     ingress = int_segment["gateway_g1"]
     commander = int_segment["commander"]
+    _require_control_token_pair(
+        int_manifest["roles"]["gateway_g1"],
+        int_manifest["roles"]["commander"],
+        int_manifest["project"],
+        commander["gateway_query_token_env"],
+    )
     _require_active_control_hash(int_manifest["config_hash"], ingress, commander)
     commander_port = _require_commander_gateway_query(
         commander, generator["device_id"], int_manifest["config_hash"]
