@@ -97,7 +97,12 @@ def _put_commander(
     )
 
 
-def provision(db: sqlite3.Connection) -> None:
+def provision(
+    db: sqlite3.Connection,
+    *,
+    generator_endpoint: str | None = None,
+    generator_token_env: str | None = None,
+) -> None:
     """Install and validate fixed DCEMS G1 and per-protocol G2 command routes."""
     db.row_factory = sqlite3.Row
     source = _row(
@@ -155,7 +160,12 @@ def provision(db: sqlite3.Connection) -> None:
         ]
         simulation = json.loads(json.dumps(control.get("simulation")))
         if not isinstance(simulation, dict):
-            raise ValueError("G2 simulation credentials must be explicit in G1 template")
+            if not generator_endpoint or not generator_token_env:
+                raise ValueError("G2 simulation endpoint and token reference are required")
+            simulation = {
+                "endpoint": generator_endpoint,
+                "token_env": generator_token_env,
+            }
         simulation["scenario_id"] = scenario
         outbound["simulation"] = simulation
         db.execute(
@@ -172,6 +182,8 @@ def provision(db: sqlite3.Connection) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--isolated-db", type=Path, required=True)
+    parser.add_argument("--generator-endpoint")
+    parser.add_argument("--generator-token-env")
     args = parser.parse_args()
     path = args.isolated_db
     if path.is_symlink() or not path.is_file():
@@ -183,7 +195,11 @@ def main() -> None:
         db.execute("PRAGMA foreign_keys=ON")
         db.execute("BEGIN IMMEDIATE")
         try:
-            provision(db)
+            provision(
+                db,
+                generator_endpoint=args.generator_endpoint,
+                generator_token_env=args.generator_token_env,
+            )
             db.commit()
         except BaseException:
             db.rollback()
