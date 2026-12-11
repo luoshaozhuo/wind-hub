@@ -59,7 +59,11 @@ function initialize() {
 }
 watch(route, initialize)
 watch(
-  () => [props.focus?.id, props.initialRoute, links.value.map(({ id }) => id).join(',')],
+  [
+    () => props.focus?.id,
+    () => props.initialRoute,
+    () => links.value.map(({ id }) => id).join(','),
+  ],
   () => {
     route.value =
       links.value.find(({ id }) => id === props.initialRoute)?.id ?? links.value[0]?.id ?? ''
