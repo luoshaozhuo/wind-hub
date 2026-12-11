@@ -24,10 +24,13 @@ from data_generator.domain.scenario import Scenario
 def _encode_iec104_physical(value: Scalar, metadata: Mapping[str, object]) -> Scalar:
     """Encode SI model output using the point's native IEC104 measurement type."""
     scaled = metadata.get("iec104_scaled")
-    if scaled is not None:
-        if not isinstance(scaled, Mapping):
-            raise GeneratorError("IEC104 scaled measurement encoding is invalid")
-        scale, offset = scaled.get("scale"), scaled.get("offset")
+    floating = metadata.get("iec104_float")
+    if scaled is not None or floating is not None:
+        kind = "scaled" if scaled is not None else "floating"
+        encoding = scaled if scaled is not None else floating
+        if not isinstance(encoding, Mapping):
+            raise GeneratorError(f"IEC104 {kind} measurement encoding is invalid")
+        scale, offset = encoding.get("scale"), encoding.get("offset")
         if (
             not is_real_number(value)
             or not is_real_number(scale)
@@ -37,11 +40,15 @@ def _encode_iec104_physical(value: Scalar, metadata: Mapping[str, object]) -> Sc
             or not math.isfinite(offset)
             or scale == 0
         ):
-            raise GeneratorError("IEC104 scaled measurement requires finite numeric encoding")
+            raise GeneratorError(f"IEC104 {kind} measurement requires finite numeric encoding")
         raw = (value - offset) / scale
-        if not math.isfinite(raw) or not -32768 <= raw <= 32767:
-            raise GeneratorError("IEC104 scaled measurement outside signed 16-bit range")
-        return round(raw)
+        if not math.isfinite(raw):
+            raise GeneratorError(f"IEC104 {kind} measurement is not finite")
+        if scaled is not None:
+            if not -32768 <= raw <= 32767:
+                raise GeneratorError("IEC104 scaled measurement outside signed 16-bit range")
+            return round(raw)
+        return raw
     if metadata.get("iec104_single") is True:
         if type(value) is bool:
             return value
