@@ -162,6 +162,14 @@ def int_segment(int_manifest: dict[str, Any], request: pytest.FixtureRequest) ->
         concrete = variants[protocol]
         assert isinstance(concrete, dict)
         assert concrete.get("protocol") == protocol
+        if tc == "XMOD-TC-004-01":
+            commander = concrete.get("commander")
+            assert isinstance(commander, dict), "BLOCKED: missing Commander control target"
+            gateway_token = commander.get("gateway_query_token_env")
+            assert isinstance(gateway_token, str) and gateway_token.startswith("WIND_HUB_INT_"), (
+                "BLOCKED: missing isolated Gateway-scoped Commander query identity"
+            )
+            assert gateway_token != commander.get("token_env")
         return concrete
     return segment
 
