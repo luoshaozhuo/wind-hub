@@ -1,0 +1,117 @@
++ cd /tmp/int_e2e_20261210
++ RUN_SUFFIX=20261211-fo01
++ COMPOSE='docker compose -f compose.yaml -f override.yaml --env-file .env'
++ docker compose -f compose.yaml -f override.yaml --env-file .env -p windhub-int-config-20261211-fo01 --profile configuration down -v --remove-orphans
+ Container windhub-int-config-20261211-fo01-configuration-1 Stopping 
+ Container windhub-int-config-20261211-fo01-configuration-1 Stopped 
+ Container windhub-int-config-20261211-fo01-configuration-1 Removing 
+ Container windhub-int-config-20261211-fo01-configuration-1 Removed 
+ Volume generator-data-20261211-fo01 Removing 
+ Volume windhub-int-config-20261211-fo01_configuration-data Removing 
+ Volume generator-data-20261211-fo01 Resource is still in use 
+ Volume windhub-int-config-20261211-fo01_configuration-data Removed 
++ docker compose -f compose.yaml -f override.yaml --env-file .env -p windhub-int-infra-20261211-fo01 --profile infrastructure down -v --remove-orphans
+ Container windhub-int-infra-20261211-fo01-kafka-1 Stopping 
+ Container windhub-int-infra-20261211-fo01-redis-1 Stopping 
+ Container windhub-int-infra-20261211-fo01-tdengine-1 Stopping 
+ Container windhub-int-infra-20261211-fo01-nats-1 Stopping 
+ Container windhub-int-infra-20261211-fo01-tdengine-1 Stopped 
+ Container windhub-int-infra-20261211-fo01-tdengine-1 Removing 
+ Container windhub-int-infra-20261211-fo01-tdengine-1 Removed 
+ Container windhub-int-infra-20261211-fo01-redis-1 Stopped 
+ Container windhub-int-infra-20261211-fo01-redis-1 Removing 
+ Container windhub-int-infra-20261211-fo01-redis-1 Removed 
+ Container windhub-int-infra-20261211-fo01-nats-1 Stopped 
+ Container windhub-int-infra-20261211-fo01-nats-1 Removing 
+ Container windhub-int-infra-20261211-fo01-nats-1 Removed 
+ Container windhub-int-infra-20261211-fo01-kafka-1 Stopped 
+ Container windhub-int-infra-20261211-fo01-kafka-1 Removing 
+ Container windhub-int-infra-20261211-fo01-kafka-1 Removed 
+ Volume windhub-int-infra-20261211-fo01_redis-data Removing 
+ Volume windhub-int-infra-20261211-fo01_kafka-data Removing 
+ Volume windhub-int-infra-20261211-fo01_nats-data Removing 
+ Volume windhub-int-infra-20261211-fo01_tdengine-data Removing 
+ Volume generator-data-20261211-fo01 Removing 
+ Volume windhub-int-infra-20261211-fo01_redis-data Removed 
+ Volume windhub-int-infra-20261211-fo01_kafka-data Removed 
+ Volume windhub-int-infra-20261211-fo01_nats-data Removed 
+ Volume generator-data-20261211-fo01 Resource is still in use 
+ Volume windhub-int-infra-20261211-fo01_tdengine-data Removed 
++ docker compose -f compose.yaml -f override.yaml --env-file .env -p windhub-int-business-20261211-fo01 down -v --remove-orphans
+ Container windhub-int-business-20261211-fo01-gateway-g1-1 Stopping 
+ Container windhub-int-business-20261211-fo01-sink-1 Stopping 
+ Container windhub-int-business-20261211-fo01-collector-reliable-1 Stopping 
+ Container windhub-int-business-20261211-fo01-storage-1 Stopping 
+ Container windhub-int-business-20261211-fo01-data-generator-1 Stopping 
+ Container windhub-int-business-20261211-fo01-commander-1 Stopping 
+ Container windhub-int-business-20261211-fo01-energy-manager-1 Stopping 
+ Container windhub-int-business-20261211-fo01-collector-realtime-1 Stopping 
+ Container windhub-int-business-20261211-fo01-gateway-g2-1 Stopping 
+ Container windhub-int-business-20261211-fo01-commander-1 Stopped 
+ Container windhub-int-business-20261211-fo01-commander-1 Removing 
+ Container windhub-int-business-20261211-fo01-commander-1 Removed 
+ Container windhub-int-business-20261211-fo01-data-generator-1 Stopped 
+ Container windhub-int-business-20261211-fo01-data-generator-1 Removing 
+ Container windhub-int-business-20261211-fo01-data-generator-1 Removed 
+ Container windhub-int-business-20261211-fo01-gateway-g2-1 Stopped 
+ Container windhub-int-business-20261211-fo01-gateway-g2-1 Removing 
+ Container windhub-int-business-20261211-fo01-gateway-g2-1 Removed 
+ Container windhub-int-business-20261211-fo01-gateway-g1-1 Stopped 
+ Container windhub-int-business-20261211-fo01-gateway-g1-1 Removing 
+ Container windhub-int-business-20261211-fo01-gateway-g1-1 Removed 
+ Container windhub-int-business-20261211-fo01-energy-manager-1 Stopped 
+ Container windhub-int-business-20261211-fo01-energy-manager-1 Removing 
+ Container windhub-int-business-20261211-fo01-energy-manager-1 Removed 
+ Container windhub-int-business-20261211-fo01-storage-1 Stopped 
+ Container windhub-int-business-20261211-fo01-storage-1 Removing 
+ Container windhub-int-business-20261211-fo01-storage-1 Removed 
+ Container windhub-int-business-20261211-fo01-collector-reliable-1 Stopped 
+ Container windhub-int-business-20261211-fo01-collector-reliable-1 Removing 
+ Container windhub-int-business-20261211-fo01-collector-reliable-1 Removed 
+ Container windhub-int-business-20261211-fo01-collector-realtime-1 Stopped 
+ Container windhub-int-business-20261211-fo01-collector-realtime-1 Removing 
+ Container windhub-int-business-20261211-fo01-collector-realtime-1 Removed 
+ Container windhub-int-business-20261211-fo01-sink-1 Stopped 
+ Container windhub-int-business-20261211-fo01-sink-1 Removing 
+ Container windhub-int-business-20261211-fo01-sink-1 Removed 
+ Volume windhub-int-business-20261211-fo01_collector-reliable-data Removing 
+ Volume windhub-int-business-20261211-fo01_storage-data Removing 
+ Volume windhub-int-business-20261211-fo01_collector-data Removing 
+ Volume windhub-int-business-20261211-fo01_commander-data Removing 
+ Volume windhub-int-business-20261211-fo01_energy-manager-data Removing 
+ Volume generator-data-20261211-fo01 Removing 
+ Volume windhub-int-business-20261211-fo01_sink-data Removing 
+ Volume windhub-int-business-20261211-fo01_collector-reliable-data Removed 
+ Volume windhub-int-business-20261211-fo01_storage-data Removed 
+ Volume windhub-int-business-20261211-fo01_collector-data Removed 
+ Volume windhub-int-business-20261211-fo01_commander-data Removed 
+ Volume windhub-int-business-20261211-fo01_energy-manager-data Removed 
+ Volume generator-data-20261211-fo01 Removed 
+ Volume windhub-int-business-20261211-fo01_sink-data Removed 
++ docker network ls --format '{{.Name}}'
++ grep -F 20261211-fo01
++ xargs -r docker network rm
++ tail -5
+device_field-20261211-fo01
+plant_control-20261211-fo01
+windhub-20261211-fo01
++ echo '=== remaining run-scoped containers ==='
+=== remaining run-scoped containers ===
++ grep -F 20261211-fo01
++ docker ps -a --format '{{.Names}}'
++ echo NONE
+NONE
++ echo '=== remaining run-scoped networks ==='
+=== remaining run-scoped networks ===
++ docker network ls --format '{{.Name}}'
++ grep -F 20261211-fo01
++ echo NONE
+NONE
++ echo '=== remaining run-scoped volumes ==='
+=== remaining run-scoped volumes ===
++ docker volume ls --format '{{.Name}}'
++ grep -F 20261211-fo01
++ echo NONE
+NONE
++ echo CLEANUP_DONE
+CLEANUP_DONE

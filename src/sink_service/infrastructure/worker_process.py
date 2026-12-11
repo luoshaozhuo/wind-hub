@@ -104,8 +104,7 @@ class SinkDataWorker:
                 selected = frozenset(
                     point.point_name
                     for point in table.points
-                    if point.point_name in full_table
-                    and task.point_group in point.point_groups
+                    if point.point_name in full_table and task.point_group in point.point_groups
                 )
                 if not selected:
                     raise ValueError("Reliable Device PointGroup is empty")

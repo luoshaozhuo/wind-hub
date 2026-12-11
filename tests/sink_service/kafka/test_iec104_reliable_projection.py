@@ -78,9 +78,7 @@ def _batch() -> SampleBatch:
 
 
 def _runtime(table: pb.RuntimePointTable) -> CurrentReliableDeliveryRuntime:
-    device = pb.RuntimeDevice(
-        device_id="WTG_I104_SIM", farm_id="simulation", device_type="turbine"
-    )
+    device = pb.RuntimeDevice(device_id="WTG_I104_SIM", farm_id="simulation", device_type="turbine")
     binding = SimpleNamespace(device=device, point_table=table)
     runtime = object.__new__(CurrentReliableDeliveryRuntime)
     runtime._archive = SimpleNamespace(load=lambda *_args: binding)  # type: ignore[assignment]
@@ -93,9 +91,7 @@ def _runtime(table: pb.RuntimePointTable) -> CurrentReliableDeliveryRuntime:
 def test_monitoring_projection_excludes_control_but_retains_full_table() -> None:
     table = _table()
     original = tuple(point.point_name for point in table.points)
-    assert _historical_readable_points(table) == frozenset(
-        {"power", "running", "frequency"}
-    )
+    assert _historical_readable_points(table) == frozenset({"power", "running", "frequency"})
     assert tuple(point.point_name for point in table.points) == original
     assert "setpoint" in original
 

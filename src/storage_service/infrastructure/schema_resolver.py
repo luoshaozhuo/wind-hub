@@ -219,9 +219,9 @@ class CurrentStorageResolver:
     ) -> tuple[str, str, str, str]:
         table = self._historical_table(point_table_id)
         matches = [
-            p for p in table.points
-            if p.point_name == physical_point_id
-            and historical_point_readable(table.protocol, p)
+            p
+            for p in table.points
+            if p.point_name == physical_point_id and historical_point_readable(table.protocol, p)
         ]
         if len(matches) != 1:
             raise ConfigHistoryUnavailableError("ambiguous historical physical column")

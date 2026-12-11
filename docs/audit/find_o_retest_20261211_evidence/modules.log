@@ -1,0 +1,17 @@
+##### sink_service
+FAILED tests/sink_service/test_service_status_diagnostics.py::test_metrics_snapshot_omits_unknown_gauges_instead_of_zero
+1 failed, 280 passed in 27.30s
+##### storage_service
+.........                                                                [100%]
+397 passed, 116 skipped in 333.97s (0:05:33)
+##### collector
+ERROR tests/collector/publishing/test_metrics_nats_real_link.py::test_fixed_window_metrics_message_is_delivered_over_real_nats
+140 passed, 1 error in 17.82s
+##### core
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+561 passed, 1 warning in 33.82s
+##### data_generator
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+239 passed, 6 warnings in 1.97s
+##### scripts
+275 passed in 8.89s
