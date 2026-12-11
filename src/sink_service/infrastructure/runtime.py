@@ -286,6 +286,13 @@ class SinkRuntime:
             "boot_id": boot_id,
             "pid_namespace": namespace,
         }
+        # Docker's default hostname is the immutable container-ID prefix.
+        # Without that identity, cross-namespace recovery remains unavailable.
+        hostname = os.environ.get("HOSTNAME", "").lower()
+        if len(hostname) >= 12 and len(hostname) <= 64 and all(
+            character in "0123456789abcdef" for character in hostname
+        ):
+            marker["container_id_prefix"] = hostname
         payload = json.dumps(marker, separators=(",", ":"), sort_keys=True) + "\n"
         paths = self._fence_paths(role, source)
         claimed: list[Path] = []
