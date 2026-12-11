@@ -7,10 +7,13 @@ import contextlib
 import json
 import logging
 import os
+import time
 from dataclasses import replace
 from multiprocessing.connection import Connection
 from pathlib import Path
 from typing import Any
+
+import nats
 
 from contracts import configuration_pb2 as configuration
 from core.configuration.semantic_archive import SemanticBindingArchive
@@ -444,6 +447,52 @@ def _write_clean_exit_receipt(marker_paths: tuple[str, ...]) -> None:
         os.close(directory_fd)
 
 
+async def _preflight_dependencies(
+    role: str,
+    config_bytes: bytes,
+    config_hash: str,
+    initially_stopped: tuple[str, ...],
+) -> None:
+    """Read-only dependency discovery before any physical ownership is activated."""
+    if role != "reliable":
+        return
+    response = configuration.ServiceRuntimeConfigResponse.FromString(config_bytes)
+    source = CurrentRuntimeConfig(config_hash=config_hash, config=response)
+    plan = sink_plan(source)
+    if not any(
+        task.enabled and task.mode == "reliable" and task.delivery_id not in initially_stopped
+        for task in plan.deliveries
+    ):
+        return
+    settings = plan.service_settings
+    required = (str(settings["reliable_stream"]), str(settings["dead_letter_stream"]))
+    deadline = time.monotonic() + 15.0
+    last_error = "JetStream unavailable"
+    while time.monotonic() < deadline:
+        client = None
+        try:
+            client = await asyncio.wait_for(
+                nats.connect(
+                    servers=[f"nats://{source.broker_address}"],
+                    allow_reconnect=False,
+                    connect_timeout=1.0,
+                ),
+                timeout=2.0,
+            )
+            jetstream = client.jetstream()
+            for name in required:
+                await asyncio.wait_for(jetstream.stream_info(name), timeout=2.0)
+            return
+        except Exception as exc:
+            # An absent stream is provisioning-not-ready, not proof of unsafe I/O.
+            last_error = type(exc).__name__
+        finally:
+            if client is not None:
+                await client.close()
+        await asyncio.sleep(min(0.5, max(0.0, deadline - time.monotonic())))
+    raise RuntimeError(f"Sink reliable preflight timed out: {last_error}")
+
+
 def sink_worker_entry(
     connection: Connection,
     role: str,
@@ -456,6 +505,10 @@ def sink_worker_entry(
     """Wait for a durable PID-owned reservation before opening native I/O."""
     logging.basicConfig(level=logging.INFO)
     try:
+        asyncio.run(
+            _preflight_dependencies(role, config_bytes, config_hash, initially_stopped)
+        )
+        _send(connection, {"type": "PREPARED", "role": role, "generation": config_hash})
         if not activation_gate.wait(timeout=30.0):
             raise RuntimeError("Sink worker activation was not durably authorized")
         asyncio.run(_worker_loop(connection, role, config_bytes, config_hash, initially_stopped))
@@ -466,6 +519,7 @@ def sink_worker_entry(
             _write_clean_exit_receipt(marker_paths)
         except (OSError, RuntimeError, ValueError, IndexError):
             _LOG.error("Sink %s clean exit receipt could not be persisted", role)
+            raise
     except BaseException as exc:
         _LOG.exception("Sink %s worker stopped without confirmed clean shutdown", role)
         with contextlib.suppress(OSError, EOFError):
