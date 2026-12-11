@@ -509,6 +509,7 @@ async def _preflight_dependencies(
     last_error = "JetStream unavailable"
     while time.monotonic() < deadline:
         client = None
+        dependency = "JetStream"
         try:
             client = await asyncio.wait_for(
                 nats.connect(
@@ -521,6 +522,7 @@ async def _preflight_dependencies(
             jetstream = client.jetstream()
             for name in required:
                 await asyncio.wait_for(jetstream.stream_info(name), timeout=2.0)
+            dependency = "Kafka"
             await asyncio.wait_for(
                 _preflight_kafka_topics(source, initially_stopped),
                 timeout=min(5.0, max(0.1, deadline - time.monotonic())),
@@ -528,7 +530,7 @@ async def _preflight_dependencies(
             return
         except Exception as exc:
             # An absent stream is provisioning-not-ready, not proof of unsafe I/O.
-            last_error = type(exc).__name__
+            last_error = f"{dependency}:{type(exc).__name__}"
         finally:
             if client is not None:
                 await client.close()
