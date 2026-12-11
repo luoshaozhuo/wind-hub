@@ -191,8 +191,8 @@ class GatewayApplicationRuntime:
                                 error_code="CONTROL_SCALE_INVALID",
                             )
                             raise ValueError("scaled control value is not finite")
-                        target = resolved.variables[mapping.target_point_id]
-                        if target.data_type == "float32":
+                        target = resolved.variables.get(mapping.target_point_id)
+                        if target is not None and target.data_type == "float32":
                             try:
                                 struct.pack(">f", forwarded_value)
                             except (OverflowError, struct.error) as exc:
@@ -206,7 +206,7 @@ class GatewayApplicationRuntime:
                     accepted = forwarder.capture(
                         event_id=event_id,
                         gateway_id=server_id,
-                        device_id=resolved.settings.device_id,
+                        device_id=mapping.target_device_id or resolved.settings.device_id,
                         point_id=mapping.target_point_id,
                         value=forwarded_value,
                         revision=revision,
