@@ -15,6 +15,7 @@ def _enabled_reliable_config() -> bytes:
     cfg = _sink_config()
     cfg.sink.targets[1].enabled = True
     cfg.sink.deliveries[1].point_group = "group-a"
+    cfg.sink.deliveries[1].effective_enabled = True
     return cfg.SerializeToString(deterministic=True)
 
 
