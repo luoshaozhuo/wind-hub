@@ -24,7 +24,7 @@ from contracts import data_generator_pb2 as dg
 from contracts import data_generator_pb2_grpc as dg_rpc
 from contracts import storage_service_pb2 as storage
 from contracts import storage_service_pb2_grpc as storage_rpc
-from storage_service.domain.quality_bitmap import unpack_quality_bitmap
+from storage_service.domain.quality_bitmap import PointQuality, unpack_quality_bitmap
 from tests.e2e.conftest import docker_inspect, require_token
 
 pytestmark = [
@@ -260,7 +260,14 @@ def _storage(config: dict[str, Any], since: datetime, until: datetime) -> list[d
                 for row in group.rows:
                     qualities = unpack_quality_bitmap(row.quality, len(group.columns))
                     value = row.values[index]
-                    assert value.WhichOneof("value") in {"value_i64", "value_u64", "value_f64"}
+                    quality = qualities[index]
+                    kind = value.WhichOneof("value")
+                    if quality == PointQuality.NOT_COLLECTED:
+                        assert kind is None, "NOT_COLLECTED must not carry a numeric value"
+                        continue
+                    if quality != PointQuality.GOOD:
+                        continue
+                    assert kind in {"value_i64", "value_u64", "value_f64"}
                     evidence.append(
                         _sample(
                             getattr(value, value.WhichOneof("value")),
