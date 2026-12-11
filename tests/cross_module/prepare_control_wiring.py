@@ -96,7 +96,7 @@ def _prepare_g1_point_table(db: sqlite3.Connection, physical_template: str) -> s
             "VALUES (?,?,?)",
             (_G1_TABLE, point["point_name"], point["point_set_id"]),
         )
-    # Vendor 读取 FC1 的 12800..12807 块；正式 49 点从 12808 起。
+    # Vendor 读取 FC1 的 12800..12807 块；正式控制线圈位于 12808 起。
     # 只将缺少的线圈补位加入独立接口 PointTable，不赋予工业写权限。
     pad = db.execute("SELECT 1 FROM pt_set WHERE id=?", (_G1_PAD_SET,)).fetchone()
     if pad is None:
@@ -142,7 +142,7 @@ def _prepare_g1_point_table(db: sqlite3.Connection, physical_template: str) -> s
             )
             db.execute(
                 'INSERT INTO pt_point_group(point_name,point_set_id,"group") '
-                'VALUES (?,?,"all")',
+                "VALUES (?,?,'all')",
                 (name, _G1_PAD_SET),
             )
         db.execute(
@@ -160,7 +160,7 @@ def _prepare_g1_point_table(db: sqlite3.Connection, physical_template: str) -> s
 
 
 def _clone_modbus_interface(
-    db: sqlite3.Connection, template_device: str, protocol: str, port: int
+    db: sqlite3.Connection, template_device: str, protocol: str, host: str, port: int
 ) -> str:
     """用独立接口设备满足冻结的 UNIQUE(gateway_id,device_id)，不复制物理 PLC。"""
     source = _row(db, "SELECT * FROM inst_device WHERE id=?", template_device)
@@ -179,7 +179,7 @@ def _clone_modbus_interface(
         source["farm_id"],
         group,
         "modbus",
-        source["ip"],
+        host,
         port,
         1,
     )
@@ -400,7 +400,7 @@ def provision(
         raise ValueError("G1 base device is neither the original nor its isolated interface")
     known = _prepare_g1_point_table(db, physical_template)
     base_interface = _clone_modbus_interface(
-        db, physical_template, "modbus", int(source["listen_port"])
+        db, physical_template, "modbus", str(source["listen_host"]), int(source["listen_port"])
     )
     control = json.loads(source["control"])
     if not control["enabled"] or control["target"]["kind"] != "commander":
@@ -463,7 +463,7 @@ def provision(
             }
         ]
         gateway_task_id = f"gateway:gw-g1-wtg-{protocol}"
-        inlet_device = _clone_modbus_interface(db, physical_template, protocol, port)
+        inlet_device = _clone_modbus_interface(db, physical_template, protocol, str(source["listen_host"]), port)
         _put_gateway(
             db,
             name=gateway_task_id,
