@@ -1,43 +1,104 @@
-"""Isolated SQL supply regression: G1 stays Modbus for all three PLC protocols."""
+"""验证冻结 Gateway 唯一约束下的隔离 DCEMS 三协议供给和真实反馈。"""
 
 from __future__ import annotations
 
 import json
+import shutil
 import sqlite3
 from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 
+from scripts.deployment.align_dcems_seed import _contract, apply
 from tests.cross_module.prepare_control_wiring import provision
 
 pytestmark = [pytest.mark.module, pytest.mark.functional, pytest.mark.mock_service]
 
+_FEEDBACK = {"iec104": "actual_active_power", "ads": "actual_active_power"}
+
 
 @pytest.fixture
 def config_db() -> Iterator[sqlite3.Connection]:
+    """保留真实 task_gateway 两条 UNIQUE 及实际涉及的供给表契约。"""
     db = sqlite3.connect(":memory:")
+    db.execute("PRAGMA foreign_keys=ON")
     db.executescript(
         """
-        CREATE TABLE inst_device(id TEXT PRIMARY KEY,protocol TEXT,model_id TEXT);
+        CREATE TABLE dev_group(
+            "group" TEXT, farm_id TEXT, description TEXT, PRIMARY KEY(farm_id,"group")
+        );
         CREATE TABLE dev_model(id TEXT PRIMARY KEY,point_table_name TEXT);
-        CREATE TABLE pt_member(table_name TEXT,point_name TEXT);
+        CREATE TABLE inst_device(
+            id TEXT PRIMARY KEY,name TEXT,model_id TEXT,farm_id TEXT,"group" TEXT,
+            protocol TEXT,ip TEXT,port INTEGER,enabled INTEGER,description TEXT,
+            FOREIGN KEY(farm_id,"group") REFERENCES dev_group(farm_id,"group")
+        );
+        CREATE TABLE inst_dev_ext_modbus(
+            device_id TEXT PRIMARY KEY,slave_id INTEGER,word_order TEXT,
+            read_merge_max_gap INTEGER,read_plan_cache_size INTEGER,
+            FOREIGN KEY(device_id) REFERENCES inst_device(id)
+        );
+        CREATE TABLE pt_member(
+            table_name TEXT,point_name TEXT,point_set_id TEXT
+        );
+        CREATE TABLE pt_point_group(
+            point_name TEXT,point_set_id TEXT,"group" TEXT
+        );
+        CREATE TABLE serv_commander(id TEXT PRIMARY KEY,hostname TEXT,port INTEGER);
         CREATE TABLE task_gateway(
             id TEXT PRIMARY KEY,gateway_id TEXT,device_id TEXT,listen_host TEXT,
-            listen_port INTEGER,control TEXT,enabled INTEGER,description TEXT
+            listen_port INTEGER,control TEXT,enabled INTEGER,description TEXT,
+            UNIQUE(gateway_id,device_id),
+            UNIQUE(gateway_id,listen_host,listen_port),
+            FOREIGN KEY(device_id) REFERENCES inst_device(id)
         );
         CREATE TABLE task_commander(
             id TEXT PRIMARY KEY,commander_id TEXT,device_id TEXT,
             gateway_task_id TEXT,enabled INTEGER,description TEXT
         );
+        CREATE TABLE inst_sink(
+            id TEXT PRIMARY KEY,target_type TEXT,hostname TEXT,ip TEXT,
+            port INTEGER,enabled INTEGER,description TEXT
+        );
+        CREATE TABLE inst_sink_ext_gateway(
+            sink_id TEXT PRIMARY KEY,gateway_id TEXT,write_timeout_ms INTEGER,
+            lease_ms INTEGER,max_batch_size INTEGER,
+            FOREIGN KEY(sink_id) REFERENCES inst_sink(id)
+        );
+        CREATE TABLE task_delivery(
+            id TEXT PRIMARY KEY,sink_service_id TEXT,collector_id TEXT,
+            device_group TEXT,point_group TEXT,sink_id TEXT,data_level TEXT,
+            delivery_mode TEXT,policy TEXT,period_ms INTEGER,
+            absolute_threshold REAL,relative_threshold REAL,max_age_ms INTEGER,
+            retry_base_ms INTEGER,retry_max_ms INTEGER,dead_letter_subject TEXT,
+            target_mappings TEXT,enabled INTEGER,description TEXT,
+            FOREIGN KEY(sink_id) REFERENCES inst_sink(id)
+        );
+        INSERT INTO dev_group VALUES ('simulation-listen','farm-1','real source devices');
         INSERT INTO dev_model VALUES ('mod','modbus_wtg_sim'),
                                      ('ads','ads_wtg_sim'),
                                      ('i104','iec104_wtg_sim');
-        INSERT INTO inst_device VALUES ('WTG_SIM01','modbus','mod'),
-                                       ('WTG_ADS_SIM','ads','ads'),
-                                       ('WTG_I104_SIM','iec104','i104');
-        INSERT INTO pt_member VALUES ('modbus_wtg_sim','ctrlActPow'),
-                                    ('ads_wtg_sim','active_power_setpoint'),
-                                    ('iec104_wtg_sim','active_power_setpoint');
+        INSERT INTO inst_device VALUES
+            ('WTG_SIM01','Modbus wind turbine','mod','farm-1','simulation-listen',
+             'modbus','127.0.0.1',15021,1,'source'),
+            ('WTG_ADS_SIM','ADS wind turbine','ads','farm-1','simulation-listen',
+             'ads','127.0.0.1',18002,1,'source'),
+            ('WTG_I104_SIM','IEC104 wind turbine','i104','farm-1','simulation-listen',
+             'iec104','127.0.0.1',18003,1,'source');
+        INSERT INTO inst_dev_ext_modbus VALUES ('WTG_SIM01',1,'big_endian',0,64);
+        INSERT INTO pt_member VALUES ('modbus_wtg_sim','ctrlActPow','dcems_g1'),
+                                     ('ads_wtg_sim','active_power_setpoint','simulation'),
+                                     ('iec104_wtg_sim','active_power_setpoint','simulation'),
+                                     ('ads_wtg_sim','actual_active_power','simulation'),
+                                     ('iec104_wtg_sim','actual_active_power','simulation');
+        INSERT INTO pt_point_group VALUES
+            ('actual_active_power','simulation','all');
+        INSERT INTO serv_commander VALUES ('commander-main','commander',53052);
+        INSERT INTO inst_sink VALUES
+            ('meter-g1','gateway','gateway-g1',NULL,50073,1,'G1 meter');
+        INSERT INTO inst_sink_ext_gateway VALUES
+            ('meter-g1','gateway:gw-g1-wtg',3000,12000,100);
         """
     )
     base = {
@@ -57,14 +118,8 @@ def config_db() -> Iterator[sqlite3.Connection]:
     db.execute(
         "INSERT INTO task_gateway VALUES (?,?,?,?,?,?,?,?)",
         (
-            "gateway:gw-g1-wtg",
-            "gateway-g1",
-            "WTG_SIM01",
-            "127.0.0.1",
-            15021,
-            json.dumps(base),
-            1,
-            "G1 Modbus",
+            "gateway:gw-g1-wtg", "gateway-g1", "WTG_SIM01",
+            "127.0.0.1", 15021, json.dumps(base), 1, "G1 Modbus",
         ),
     )
     for name, device_id in (
@@ -74,56 +129,96 @@ def config_db() -> Iterator[sqlite3.Connection]:
         db.execute(
             "INSERT INTO task_gateway VALUES (?,?,?,?,?,?,?,?)",
             (
-                name,
-                "gateway-g2",
-                device_id,
-                "127.0.0.1",
-                18000,
-                json.dumps(
-                    {
-                        "enabled": False,
-                        "target": {"kind": "none"},
-                        "mappings": [],
-                    }
-                ),
-                0,
-                "G2",
+                name, "gateway-g2", device_id, "127.0.0.1", 18000,
+                json.dumps({"enabled": False, "target": {"kind": "none"}, "mappings": []}),
+                0, "G2",
             ),
         )
-    yield db
-    db.close()
+    db.execute(
+        "INSERT INTO task_delivery VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        (
+            "gateway_meter_sim", "sink-main", "collector-realtime",
+            "simulation-listen", "all", "meter-g1", "business", "realtime",
+            "periodic", 1000, 0.0, 0.0, 5000, None, None, None,
+            json.dumps([{"source_device_id": "WTG_SIM01",
+                         "source_point_id": "actual_active_power",
+                         "variable_id": "emsPowAct", "conversion": "w_to_kw"}]),
+            1, "G1 meter",
+        ),
+    )
+    try:
+        yield db
+    finally:
+        db.close()
 
 
-def test_all_dcems_listeners_are_modbus_and_route_to_distinct_plcs(
+def test_three_independent_g1_interfaces_and_real_feedback(
     config_db: sqlite3.Connection,
 ) -> None:
-    provision(config_db)
+    provision(config_db, feedback_points=_FEEDBACK)
     rows = config_db.execute(
-        "SELECT t.id,t.device_id,d.protocol,t.control "
-        "FROM task_gateway t JOIN inst_device d ON d.id=t.device_id "
+        "SELECT t.id,t.device_id,d.protocol,t.control FROM task_gateway t "
+        "JOIN inst_device d ON d.id=t.device_id "
         "WHERE t.gateway_id='gateway-g1' ORDER BY t.id"
     ).fetchall()
     assert len(rows) == 3
+    assert len({row[1] for row in rows}) == 3
     assert {row[2] for row in rows} == {"modbus"}
-    mapped = [
+    assert {json.loads(row[3])["target"]["endpoint"] for row in rows} == {
+        "commander:53052"
+    }
+    assert {
         json.loads(row[3])["mappings"][0]["target_device_id"]
-        for row in rows
-        if row[0] != "gateway:gw-g1-wtg"
-    ]
-    assert set(mapped) == {"WTG_ADS_SIM", "WTG_I104_SIM"}
-    assert config_db.execute("SELECT COUNT(*) FROM task_commander").fetchone()[0] == 2
-    provision(config_db)
-    assert config_db.execute("SELECT COUNT(*) FROM task_gateway").fetchone()[0] == 5
-    assert config_db.execute("SELECT COUNT(*) FROM task_commander").fetchone()[0] == 2
+        for row in rows if row[0] != "gateway:gw-g1-wtg"
+    } == {"WTG_ADS_SIM", "WTG_I104_SIM"}
+    assert config_db.execute(
+        "SELECT COUNT(*) FROM inst_dev_ext_modbus"
+    ).fetchone()[0] == 3
+    assert config_db.execute(
+        "SELECT COUNT(*) FROM task_commander"
+    ).fetchone()[0] == 2
+    delivery_rows = config_db.execute(
+        "SELECT d.id,d.target_mappings,e.gateway_id FROM task_delivery d "
+        "JOIN inst_sink_ext_gateway e ON d.sink_id=e.sink_id "
+        "WHERE d.id LIKE 'int-dcems-meter-%'"
+    ).fetchall()
+    assert len(delivery_rows) == 2
+    assert {
+        json.loads(row[1])[0]["source_device_id"] for row in delivery_rows
+    } == {"WTG_ADS_SIM", "WTG_I104_SIM"}
+    assert all(row[2].startswith("gateway:gw-g1-wtg-") for row in delivery_rows)
+    provision(config_db, feedback_points=_FEEDBACK)
+    assert config_db.execute(
+        "SELECT COUNT(*) FROM task_gateway"
+    ).fetchone()[0] == 5
+    assert config_db.execute(
+        "SELECT COUNT(*) FROM task_delivery"
+    ).fetchone()[0] == 3
+    assert not config_db.execute("PRAGMA foreign_key_check").fetchall()
 
 
 def test_conflicting_listen_port_fails_closed(config_db: sqlite3.Connection) -> None:
     config_db.execute(
+        "INSERT INTO inst_device VALUES (?,?,?,?,?,?,?,?,?,?)",
+        (
+            "DCEMS_CONFLICT", "conflicting interface", "mod", "farm-1",
+            "simulation-listen", "modbus", "127.0.0.1", 15022, 1, "test",
+        ),
+    )
+    config_db.execute(
         "INSERT INTO task_gateway VALUES (?,?,?,?,?,?,?,?)",
-        ("conflict", "gateway-g1", "WTG_SIM01", "127.0.0.1", 15022, "{}", 0, ""),
+        ("conflict", "gateway-g1", "DCEMS_CONFLICT",
+         "127.0.0.1", 15022, "{}", 0, ""),
     )
     with pytest.raises(ValueError, match="already occupied"):
         provision(config_db)
+
+
+def test_missing_feedback_point_is_rejected(config_db: sqlite3.Connection) -> None:
+    with pytest.raises(ValueError, match="source point missing"):
+        provision(
+            config_db, feedback_points={"iec104": "missing", "ads": "actual_active_power"}
+        )
 
 
 def test_missing_simulation_binding_requires_explicit_test_credentials(
@@ -151,3 +246,29 @@ def test_missing_simulation_binding_requires_explicit_test_credentials(
     ).fetchone()
     assert g2 is not None
     assert json.loads(g2[0])["simulation"]["scenario_id"] == "wind-plant-ads"
+
+
+def test_real_release_schema_on_disposable_copy(tmp_path: Path) -> None:
+    """真实发行 DB 的 FK/UNIQUE/触发器不得被简化夹具的 PASS 替代。"""
+    root = Path(__file__).resolve().parents[3]
+    source = root / "deploy" / "windhub_configuration.sqlite3"
+    vendor = root / "third_party" / "dc-ems" / "app" / "server" / "data.json"
+    assert source.is_file() and vendor.is_file()
+    copy = tmp_path / "configuration.sqlite3"
+    shutil.copy2(source, copy)
+    apply(copy, _contract(vendor))
+    with sqlite3.connect(copy) as db:
+        db.execute("PRAGMA foreign_keys=ON")
+        db.execute("BEGIN IMMEDIATE")
+        provision(
+            db,
+            generator_endpoint="data-generator:50061",
+            generator_token_env="WIND_HUB_GATEWAY_GENERATOR_TOKEN",
+        )
+        assert not db.execute("PRAGMA foreign_key_check").fetchall()
+        assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+        rows = db.execute(
+            "SELECT device_id FROM task_gateway WHERE gateway_id='gateway-g1'"
+        ).fetchall()
+        assert len({row[0] for row in rows}) == len(rows)
+        db.rollback()
