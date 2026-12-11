@@ -16,8 +16,8 @@ from contracts import configuration_pb2 as config_pb
 from core.application.runtime_config_model import ConfigSource
 from data_generator.infrastructure.runtime_config import generator_plan
 from industrial_gateway.infrastructure.runtime_config import build_gateway_runtime
-from sink_service.infrastructure.runtime_config import sink_plan
 from scripts.deployment.align_dcems_seed import _contract, apply
+from sink_service.infrastructure.runtime_config import sink_plan
 from tests.cross_module.prepare_control_wiring import provision, rewrite_int_draft
 
 pytestmark = [pytest.mark.module, pytest.mark.functional, pytest.mark.mock_service]
