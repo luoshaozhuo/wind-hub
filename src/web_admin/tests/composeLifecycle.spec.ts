@@ -2,7 +2,6 @@
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { setupServer } from 'msw/node'
 import {
-  addModule,
   projectOverview,
   readCompose,
   sampleCompose,
@@ -21,6 +20,12 @@ const operate = (id: string, address: string, action: Lifecycle) =>
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ id, address, action }),
   })
+const add = (hostname: string, address: string, role: string) =>
+  fetch(url + '/instance-add', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ hostname, address, role }),
+  })
 async function runtime(id: string) {
   const base: Overview = await (await fetch(url)).json()
   return projectOverview(base, readCompose(), new Date().toISOString()).units.find(
@@ -28,36 +33,26 @@ async function runtime(id: string) {
   )?.runtime
 }
 
-it('allows all four actions for middleware, and preserves independent instances and assignments', async () => {
-  saveCompose(addModule(sampleCompose(), 'host-10', 'nats'))
+it('adds and installs middleware independently, maintains distinct states and removes only the target', async () => {
+  saveCompose(sampleCompose())
   const address = '192.168.10.21'
-  expect(await runtime('nats')).toBe('running')
-  expect((await operate('nats', address, 'delete')).status).toBe(409)
-  expect((await operate('nats', address, 'stop')).ok).toBe(true)
-  expect(await runtime('nats')).toBe('stopped')
-  expect((await operate('nats', address, 'delete')).ok).toBe(true)
-  expect(await runtime('nats')).toBeUndefined()
-  expect(readCompose().nodes[1]?.services).not.toContain('nats')
-  saveCompose(addModule(readCompose(), 'host-02', 'nats'))
-  expect(await runtime('nats')).toBe('not-installed')
-  expect((await operate('nats', address, 'start')).status).toBe(409)
-  expect((await operate('nats', address, 'install')).ok).toBe(true)
-  expect(await runtime('nats')).toBe('stopped')
-  expect((await operate('nats', address, 'start')).ok).toBe(true)
-  expect(await runtime('nats')).toBe('running')
-
   const added = 'nats-host-10@host-10'
-  expect(await runtime(added)).toBe('not-installed')
-  expect((await operate(added, address, 'install')).status).toBe(409)
-  expect((await operate(added, '192.168.10.29', 'install')).ok).toBe(true)
+  expect(await runtime('nats')).toBe('running')
+  expect((await add('host-10', '192.168.10.29', 'nats')).ok).toBe(true)
   expect(await runtime(added)).toBe('stopped')
   expect(await runtime('nats')).toBe('running')
   expect(await (await fetch(url + '/instance-logs/' + encodeURIComponent(added))).json()).toEqual([
     expect.objectContaining({ message: '已安装，待启动' }),
   ])
-  expect(readCompose().nodes[9]?.services).toContain('nats-host-10')
+  expect((await operate(added, '192.168.10.29', 'start')).ok).toBe(true)
+  expect(await runtime(added)).toBe('running')
+  expect((await operate(added, '192.168.10.29', 'delete')).status).toBe(409)
+  expect((await operate(added, '192.168.10.29', 'stop')).ok).toBe(true)
+  expect((await operate(added, '192.168.10.29', 'delete')).ok).toBe(true)
+  expect(await runtime(added)).toBeUndefined()
+  expect(await runtime('nats')).toBe('running')
+  expect((await operate('nats', address, 'install')).status).toBe(409)
 })
-
 it('supports Configuration but blocks operations on hosts without management access', async () => {
   expect((await operate('configuration', '192.168.10.20', 'stop')).ok).toBe(true)
   expect(await runtime('configuration')).toBe('stopped')
@@ -73,15 +68,23 @@ it('installs and starts Collector after adding it to another READY host, and del
   plan.nodes[index]!.services = plan.nodes[index]!.services.filter(
     (name) => name !== 'collector-realtime',
   )
-  saveCompose(addModule(plan, 'host-01', 'collector-realtime'))
+  saveCompose(plan)
   const id = 'collector-realtime@host-01'
   const address = '192.168.10.20'
-  expect(await runtime(id)).toBe('not-installed')
-  expect((await operate(id, address, 'install')).ok).toBe(true)
+  expect(await runtime(id)).toBeUndefined()
+  expect((await add('host-01', address, 'collector-realtime')).ok).toBe(true)
   expect(await runtime(id)).toBe('stopped')
   expect((await operate(id, address, 'start')).ok).toBe(true)
   expect(await runtime(id)).toBe('running')
   expect((await operate(id, address, 'stop')).ok).toBe(true)
   expect((await operate(id, address, 'delete')).ok).toBe(true)
   expect(await runtime(id)).toBeUndefined()
+})
+
+it('does not create a deployment assignment when a host is unready or a role conflicts', async () => {
+  const original = sampleCompose()
+  saveCompose(original)
+  expect((await add('host-09', '192.168.10.28', 'nats')).status).toBe(409)
+  expect((await add('host-10', '192.168.10.29', 'collector-realtime')).status).toBe(409)
+  expect(readCompose().nodes).toEqual(original.nodes)
 })

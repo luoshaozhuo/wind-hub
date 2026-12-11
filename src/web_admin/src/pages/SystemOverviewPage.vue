@@ -23,6 +23,7 @@ import {
   roleOf,
   saveCompose,
   type Compose,
+  type Role,
 } from '../domain/composeDeployment'
 import {
   defaultDeployment,
@@ -41,14 +42,12 @@ const activeOperation = ref<string | null>(null)
 const refreshingForOperation = ref(false)
 const confirming = ref(false)
 const uncertain = ref<Record<string, { target: Runtime; label: string }>>({})
-const resultRuntime: Record<Lifecycle, Runtime> = {
-  install: 'stopped',
+const resultRuntime: Record<Exclude<Lifecycle, 'install'>, Runtime> = {
   start: 'running',
   stop: 'stopped',
   delete: 'not-installed',
 }
-const verb: Record<Lifecycle, string> = {
-  install: '安装',
+const verb: Record<Exclude<Lifecycle, 'install'>, string> = {
   start: '启动',
   stop: '停止',
   delete: '删除',
@@ -111,12 +110,18 @@ const communicationRole = computed(() => {
   const def = definitions(compose.value)[current.hostname]
   return def ? roleOf(current.hostname, def) : ''
 })
-function updateLinks(links: string[]) {
-  storeCompose(
-    { ...compose.value, doc: { ...compose.value.doc, 'x-wind-hub-links': links } },
-    '更新通信规划',
-    communicationRole.value,
-  )
+async function addInstance(hostname: string, address: string, role: Role) {
+  const result = await overviewApi.addInstance(hostname, address, role)
+  compose.value = readCompose()
+  cache.setQueryData(key, result)
+  audit.record({
+    actor: account.current?.name ?? '演示会话',
+    category: '部署',
+    action: '添加并安装',
+    target: hostname + ' / ' + role,
+    result: '成功',
+  })
+  ElMessage.success('模块已添加并安装，可以启动。')
 }
 const selected = ref<Selection | null>(null)
 let selectionGeneration = 0
@@ -172,7 +177,7 @@ const operation = useMutation({
   }: {
     id: string
     address: string
-    action: Lifecycle
+    action: Exclude<Lifecycle, 'install'>
     label: string
   }) => overviewApi.operateInstance(id, address, action),
   onMutate: async ({ id }) => {
@@ -256,6 +261,7 @@ watch(view, (tab) => {
 })
 
 async function run(action: Lifecycle) {
+  if (action === 'install') return
   const current = unit.value
   if (
     !current ||
@@ -267,8 +273,7 @@ async function run(action: Lifecycle) {
     return
   const mark = selectionGeneration
   const label = current.hostId + ' / ' + current.hostname
-  const details: Record<Lifecycle, string> = {
-    install: '安装后保持停止，要运行请另点启动。',
+  const details: Record<Exclude<Lifecycle, 'install'>, string> = {
     start: '启动后会重新检查模块健康。',
     stop: '该实例会停止处理数据或命令，不会自动停止其他模块。',
     delete: '移除这个主机上的模块和部署分配，保留服务定义与数据。',
@@ -355,6 +360,7 @@ async function run(action: Lifecycle) {
             :plan="compose"
             :data="data"
             :refreshed-at="dataUpdatedAt"
+            :add-instance="addInstance"
             @save="storeCompose"
             @select="select"
           />
@@ -381,13 +387,8 @@ async function run(action: Lifecycle) {
         @close="close()"
         @operate="run"
       >
-        <template v-if="communicationRole" #communication>
-          <ComposeModuleLinks
-            :key="unit?.id"
-            :role="communicationRole"
-            :plan="plan"
-            @save="updateLinks"
-          />
+        <template v-if="communicationRole && communicationRole !== 'configuration'" #communication>
+          <ComposeModuleLinks :key="unit?.id" :role="communicationRole" :plan="plan" />
         </template>
       </OverviewInspector>
     </div>

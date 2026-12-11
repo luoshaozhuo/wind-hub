@@ -81,6 +81,8 @@ export const overviewApi = {
       signal,
       timeoutMs: 5000,
     }),
+  addInstance: (hostname: string, address: string, role: string) =>
+    preview<Overview>('/overview/instance-add', { hostname, address, role }, { timeoutMs: 8000 }),
   operateInstance: (id: string, address: string, action: Lifecycle) =>
     preview<Overview>('/overview/instance-operation', { id, address, action }, { timeoutMs: 8000 }),
   operate: (id: string, action: Lifecycle) =>

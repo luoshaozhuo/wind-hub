@@ -21,6 +21,9 @@ import {
   instanceKey,
   saveCompose,
   removeModule,
+  addModule,
+  hostStatus,
+  isModuleRole,
 } from '../domain/composeDeployment'
 import { deploymentHost, readDeployment, roleForUnit } from '../domain/deploymentPlan'
 
@@ -442,6 +445,42 @@ export const overviewHandlers = [
       !target ? [] : findMockUnit(id) ? latestLogs(id) : (instanceLogs.get(target.key) ?? []),
     )
   }),
+  http.post(`${base}/instance-add`, async ({ request }) => {
+    const input = (await request.json().catch(() => null)) as {
+      hostname?: unknown
+      address?: unknown
+      role?: unknown
+    } | null
+    const { hostname, address, role } = input ?? {}
+    const original = readCompose()
+    const host = original.nodes.find((row) => row.hostname === hostname && row.address === address)
+    if (!host || hostStatus(host) !== 'ready' || !isModuleRole(role)) {
+      return HttpResponse.json({ error: { message: '主机未就绪或模块不可用。' } }, { status: 409 })
+    }
+    try {
+      const next = addModule(original, host.hostname, role)
+      const service = next.nodes
+        .find((node) => node.hostname === host.hostname)!
+        .services.find((name) => !host.services.includes(name))
+      const instance = projectOverview(snapshot, next, new Date().toISOString()).units.find(
+        (row) => row.hostId === host.hostname && row.hostname === service,
+      )
+      if (!instance || instance.runtime !== 'not-installed')
+        throw Error('已发现相同模块实例，不能重复安装。')
+      saveCompose(next)
+      const failure = instanceOperation(instance.id, host.address, 'install')
+      if (failure) {
+        saveCompose(original)
+        throw Error(failure)
+      }
+      return HttpResponse.json(readSnapshot())
+    } catch (error) {
+      return HttpResponse.json(
+        { error: { message: error instanceof Error ? error.message : '模块安装失败。' } },
+        { status: 409 },
+      )
+    }
+  }),
   http.post(`${base}/instance-operation`, async ({ request }) => {
     const input = (await request.json().catch(() => null)) as {
       id?: unknown
@@ -452,7 +491,7 @@ export const overviewHandlers = [
     if (
       typeof id !== 'string' ||
       typeof address !== 'string' ||
-      (action !== 'install' && action !== 'start' && action !== 'stop' && action !== 'delete')
+      (action !== 'start' && action !== 'stop' && action !== 'delete')
     )
       return HttpResponse.json({ error: { message: '无效的模块操作。' } }, { status: 409 })
     const failure = instanceOperation(id, address, action)

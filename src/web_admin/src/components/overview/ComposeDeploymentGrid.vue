@@ -4,7 +4,6 @@ import { Download, Plus, Upload } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { candidateError } from '../../domain/deploymentPlan'
 import {
-  addModule,
   baselineStatus,
   canAdd,
   exportCompose,
@@ -19,7 +18,12 @@ import {
 import type { Overview, Selection } from '../../domain/overview'
 import { formatTimestamp } from '../../utils/format'
 
-const props = defineProps<{ plan: Compose; data: Overview; refreshedAt: number }>()
+const props = defineProps<{
+  plan: Compose
+  data: Overview
+  refreshedAt: number
+  addInstance: (hostname: string, address: string, role: Role) => Promise<void>
+}>()
 const emit = defineEmits<{
   save: [value: Compose, action: string, target: string]
   select: [value: Selection]
@@ -36,6 +40,7 @@ const moduleHost = ref('')
 const moduleOpen = ref(false)
 const moduleRole = ref<Role>()
 const moduleError = ref('')
+const addingModule = ref(false)
 const options = computed(() =>
   roles.map(([id, label]) => ({ id, label, available: canAdd(props.plan, moduleHost.value, id) })),
 )
@@ -118,19 +123,19 @@ function openModule(node: Node) {
   moduleError.value = ''
   moduleOpen.value = true
 }
-function confirmModule() {
-  if (!moduleRole.value) return
+async function confirmModule() {
+  const role = moduleRole.value
+  const node = props.plan.nodes.find((node) => node.hostname === moduleHost.value)
+  if (!role || !node || addingModule.value) return
+  addingModule.value = true
+  moduleError.value = ''
   try {
-    const role = moduleRole.value
-    emit(
-      'save',
-      addModule(props.plan, moduleHost.value, role),
-      '添加模块',
-      moduleHost.value + ' / ' + role,
-    )
+    await props.addInstance(node.hostname, node.address, role)
     moduleOpen.value = false
   } catch (error) {
-    moduleError.value = error instanceof Error ? error.message : '无法添加模块。'
+    moduleError.value = error instanceof Error ? error.message : '无法添加并安装模块。'
+  } finally {
+    addingModule.value = false
   }
 }
 function selectUnit(host: Node, service: string) {
@@ -240,6 +245,8 @@ function selectUnit(host: Node, service: string) {
             class="compose-module compose-add"
             :icon="Plus"
             :aria-label="'为 ' + node.hostname + ' 添加模块'"
+            :disabled="tone(node).text !== 'READY'"
+            :title="tone(node).text === 'READY' ? undefined : '主机未就绪，不能添加模块'"
             @click="openModule(node)"
             >添加模块</el-button
           >
@@ -270,6 +277,9 @@ function selectUnit(host: Node, service: string) {
     </el-dialog>
     <el-dialog
       v-model="moduleOpen"
+      :close-on-click-modal="!addingModule"
+      :close-on-press-escape="!addingModule"
+      :show-close="!addingModule"
       append-to-body
       :title="'添加模块 · ' + moduleHost"
       width="min(28rem, 94vw)"
@@ -289,7 +299,7 @@ function selectUnit(host: Node, service: string) {
           </el-select>
         </el-form-item>
         <p class="app-caption">
-          wind-hub 同一角色只分配一次；中间件可以分配到不同主机。添加不启动服务。
+          wind-hub 同一角色只分配一次；中间件可以分配到不同主机。添加即安装，安装后保持停止。
         </p>
         <el-alert
           v-if="moduleError"
@@ -299,8 +309,14 @@ function selectUnit(host: Node, service: string) {
           show-icon
         />
         <div class="compose-footer">
-          <el-button @click="moduleOpen = false">取消</el-button
-          ><el-button type="primary" native-type="submit" :disabled="!moduleRole">添加</el-button>
+          <el-button @click="moduleOpen = false" :disabled="addingModule">取消</el-button
+          ><el-button
+            type="primary"
+            native-type="submit"
+            :disabled="!moduleRole"
+            :loading="addingModule"
+            >添加</el-button
+          >
         </div>
       </el-form>
     </el-dialog>

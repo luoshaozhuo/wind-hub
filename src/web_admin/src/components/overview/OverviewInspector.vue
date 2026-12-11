@@ -38,11 +38,8 @@ const emit = defineEmits<{
 const title = computed(() => props.host?.id ?? props.unit?.title ?? props.endpoint?.title)
 const actions = [
   {
-    label: '安装与启动',
-    options: [
-      ['install', '安装'],
-      ['start', '启动'],
-    ] as const,
+    label: '启动',
+    options: [['start', '启动']] as const,
   },
   {
     label: '停止与删除',
@@ -251,7 +248,7 @@ const available = (action: Lifecycle) =>
                   : unit.runtime === 'stopped'
                     ? '已停止，可启动或删除 Mock 实例。'
                     : unit.runtime === 'not-installed'
-                      ? '未安装，可安装或从清单移除。'
+                      ? '此项未安装，可删除后重新添加。'
                       : '状态未知，暂不可操作。')
           }}
         </p>

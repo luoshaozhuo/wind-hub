@@ -16,6 +16,8 @@ export const roles = [
   ['redis', 'Redis'],
   ['tdengine', 'TDengine'],
 ] as const
+export const isModuleRole = (value: unknown): value is Role =>
+  roles.some(([role]) => role === value)
 export type Role = (typeof roles)[number][0]
 export type Node = RegisteredHost & { services: string[] }
 type MapValue = Record<string, unknown>
