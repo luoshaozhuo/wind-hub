@@ -91,3 +91,22 @@ async def test_no_active_reliable_tasks_skip_network_preflight(
         (),
     )
     assert not calls
+
+
+@pytest.mark.slow
+async def test_missing_stream_fails_before_worker_activation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    stream = _JetStream(failures=10_000)
+    clients: list[_Connection] = []
+
+    async def connect(**_kwargs: object) -> _Connection:
+        client = _Connection(stream)
+        clients.append(client)
+        return client
+
+    monkeypatch.setattr("sink_service.infrastructure.worker_process.nats.connect", connect)
+    with pytest.raises(RuntimeError, match="preflight timed out"):
+        await _preflight_dependencies("reliable", _enabled_reliable_config(), "a" * 64, ())
+    assert clients
+    assert all(client.closed for client in clients)
