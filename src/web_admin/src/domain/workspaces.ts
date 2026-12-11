@@ -32,6 +32,7 @@ const adminWorkspace = {
         ['Debug', '系统诊断'],
         ...taskPages,
         ['Users', '用户管理'],
+        ['Audit', '审计数据'],
         ['SystemHealth', '系统健康'],
         ['Logs', '运行日志'],
       ],

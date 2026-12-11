@@ -25,6 +25,7 @@ import ExplorationWorkspacePage from './pages/ExplorationWorkspacePage.vue'
 import WorkspacePlaceholderPage from './pages/WorkspacePlaceholderPage.vue'
 import AssistantPanel from './components/workbench/AssistantPanel.vue'
 import WorkspaceAccount from './components/workbench/WorkspaceAccount.vue'
+import AuditDataPage from './pages/AuditDataPage.vue'
 import UserManagementPage from './pages/UserManagementPage.vue'
 import { useAccountPreview } from './stores/accountPreview'
 import WorkspaceDock from './components/workbench/WorkspaceDock.vue'
@@ -328,6 +329,7 @@ const energySection = computed(() =>
           />
           <component :is="legacyPage" v-else-if="legacyPage" />
           <UserManagementPage v-else-if="menu === 'Users'" />
+          <AuditDataPage v-else-if="menu === 'Audit'" />
           <AdminWorkbenchPage v-else-if="adminSection" :section="adminSection" />
           <DeviceMonitorPage
             v-else-if="menu === 'DeviceMonitor'"

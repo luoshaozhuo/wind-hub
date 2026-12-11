@@ -2,11 +2,13 @@
 import { computed, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useQuery } from '@tanstack/vue-query'
+import { useAuditAttempt } from '../composables/useAuditAttempt'
 import { projectConfigApi } from '../api/projectConfig'
 import type { ConfigModuleState, ConfigUpdateResult } from '../domain/projectConfig'
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
 import WorkbenchStatus from '../components/workbench/WorkbenchStatus.vue'
 
+const auditAttempt = useAuditAttempt()
 const props = defineProps<{ siteId: string; siteName: string }>()
 const status = useQuery({
   queryKey: ['project-configuration', props.siteId, 'status'],
@@ -43,6 +45,7 @@ async function download() {
   if (!current || !canOperate.value) return
   busy.value = 'backup'
   try {
+    const record = auditAttempt('下载配置备份', props.siteId)
     const blob = await projectConfigApi.backup(props.siteId, current)
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
@@ -50,6 +53,7 @@ async function download() {
     link.download = 'wind-hub-mock-' + current.slice(0, 12) + '.sqlite3'
     document.body.append(link)
     link.click()
+    record('成功')
     link.remove()
     window.setTimeout(() => URL.revokeObjectURL(url), 1000)
   } catch (error) {
@@ -84,7 +88,9 @@ async function upload(event: Event) {
       ElMessage.warning('配置服务状态或 Hash 已变化，请核对后再试。')
       return
     }
+    const record = auditAttempt('恢复配置库', props.siteId)
     await projectConfigApi.upload(props.siteId, current, file)
+    record('成功')
     notification.value = null
     await status.refetch()
     ElMessage.success('Mock 配置库已恢复，未通知模块更新。')
@@ -113,7 +119,9 @@ async function notify() {
       ElMessage.warning('配置服务状态或 Hash 已变化，请核对后再试。')
       return
     }
+    const record = auditAttempt('通知模块更新', props.siteId)
     notification.value = await projectConfigApi.notify(props.siteId, current)
+    record(notification.value.some((row) => row.result === 'skipped') ? '部分完成' : '成功')
     await status.refetch()
   } catch (error) {
     ElMessage.error(errorMessage(error))

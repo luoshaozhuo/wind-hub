@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
+import { useAuditPreview } from './auditPreview'
 import { WORKBENCH_MOCK } from '../api/workbench'
 
 export const accountRoles = ['管理员', '运维人员', '只读用户'] as const
@@ -46,6 +47,7 @@ function cleanProfile(name: string, email: string) {
   return { name, email }
 }
 export const useAccountPreview = defineStore('accountPreview', () => {
+  const audit = useAuditPreview()
   const initial = initialState()
   const users = ref(initial.users)
   const signedIn = ref(initial.signedIn)
@@ -61,7 +63,15 @@ export const useAccountPreview = defineStore('accountPreview', () => {
   }
   function changeProfile(name: string, email: string) {
     if (!WORKBENCH_MOCK || !current.value) throw Error('当前没有可编辑的演示账号。')
+    const actor = current.value.name
     Object.assign(current.value, cleanProfile(name, email))
+    audit.record({
+      actor,
+      category: '账号',
+      action: '修改个人信息',
+      target: previewUserId,
+      result: '成功',
+    })
     save()
   }
   function saveUser(user: PreviewUser, existing = false) {
@@ -79,11 +89,27 @@ export const useAccountPreview = defineStore('accountPreview', () => {
     const next = { ...user, ...cleanProfile(user.name, user.email), id }
     if (existing) users.value.splice(index, 1, next)
     else users.value.push(next)
+    audit.record({
+      actor: current.value.name,
+      category: '账号',
+      action: existing ? '编辑用户' : '新增用户',
+      target: id,
+      result: '成功',
+    })
     save()
   }
   function setSignedIn(value: boolean) {
     if (!WORKBENCH_MOCK) return
+    if (signedIn.value === value) return
+    const actor = users.value.find((user) => user.id === previewUserId)?.name ?? '演示管理员'
     signedIn.value = value
+    audit.record({
+      actor,
+      category: '账号',
+      action: value ? '进入演示会话' : '退出演示会话',
+      target: previewUserId,
+      result: '成功',
+    })
     save()
   }
   return { users, current, signedIn, changeProfile, saveUser, setSignedIn }

@@ -13,6 +13,7 @@ const adminPages = [
       ['Config', '系统配置'],
       ['Pipeline', '任务管理'],
       ['Users', '用户管理'],
+      ['Audit', '审计数据'],
     ],
   },
 ] as const

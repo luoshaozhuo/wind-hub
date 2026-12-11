@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { projectConfigApi } from '../api/projectConfig'
+import { useAuditAttempt } from '../composables/useAuditAttempt'
 import { WORKBENCH_MOCK } from '../api/workbench'
 import {
   applyDataPathChanges,
@@ -11,6 +12,7 @@ import {
 import type { DataPathCategory, DataPathRecord, DataPathSnapshot } from '../domain/dataPath'
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
 
+const auditAttempt = useAuditAttempt()
 const props = defineProps<{ siteId: string }>()
 const emit = defineEmits<{ dirty: [value: boolean]; busy: [value: boolean] }>()
 const snapshot = ref<DataPathSnapshot>()
@@ -75,14 +77,17 @@ function requestReview() {
 async function apply() {
   const base = snapshot.value
   if (!base || saving.value || !dirty.value) return
+  const record = auditAttempt('应用数据通路', props.siteId)
   saving.value = true
   error.value = ''
   try {
     const data = await projectConfigApi.applyDataPath(props.siteId, base.hash, patches.value)
+    record('成功')
     previousHash.value = base.hash
     adopt(data)
     review.value = false
   } catch (cause) {
+    record('待核对')
     error.value = cause instanceof Error ? cause.message : '提交状态未知，请核对当前配置。'
     review.value = false
   } finally {
