@@ -75,6 +75,23 @@ def attest(draft: dict[str, Any]) -> dict[str, Any]:
     assert project.endswith("-" + suffix)
     roles = draft.get("roles")
     assert isinstance(roles, dict) and "configuration" in roles
+    segments = draft.get("segments")
+    control = segments.get("XMOD-TC-004-01") if isinstance(segments, dict) else None
+    variants = control.get("protocols") if isinstance(control, dict) else None
+    if not isinstance(variants, dict) or not {"modbus", "ads", "iec104"} <= set(variants):
+        raise ValueError("INT-004 requires all three real PLC protocol configurations")
+    for protocol in ("modbus", "ads", "iec104"):
+        variant = variants[protocol]
+        entry = variant.get("commander") if isinstance(variant, dict) else None
+        if not isinstance(entry, dict):
+            raise ValueError(f"INT-004 {protocol} lacks Commander configuration")
+        query_token = entry.get("gateway_query_token_env")
+        if (
+            not isinstance(query_token, str)
+            or not query_token.startswith("WIND_HUB_INT_")
+            or query_token == entry.get("token_env")
+        ):
+            raise ValueError(f"INT-004 {protocol} lacks Gateway-scoped Commander query identity")
     result = dict(draft)
     sha = _git_sha()
     verified: dict[str, dict[str, Any]] = {}
