@@ -351,6 +351,8 @@ async def test_disjoint_generation_claims_share_gateway_without_token_overwrite(
         await writer.claim(second, "generation-b")
         assert writer.has_claims("generation-a")
         assert writer.has_claims("generation-b")
+        foreign = await writer.send(first, batch("generation-b", "device-a"))
+        assert [item.error_code for item in foreign] == ["LEASE_NOT_HELD"]
         results_a = await writer.send(first, batch("generation-a", "device-a"))
         results_b = await writer.send(second, batch("generation-b", "device-b"))
         assert [item.state for item in results_a] == ["SUCCESS"]
