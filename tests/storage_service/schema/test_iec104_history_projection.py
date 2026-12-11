@@ -44,8 +44,11 @@ def _stock_table() -> tuple[pb.RuntimeDevice, pb.RuntimePointTable]:
         ("setpoint", "float32", "C_SE_NC_1"),
     ):
         point = table.points.add(
-            point_name=name, protocol="iec104", raw_dtype=dtype,
-            dtype=dtype, business_point_name=name + "_business",
+            point_name=name,
+            protocol="iec104",
+            raw_dtype=dtype,
+            dtype=dtype,
+            business_point_name=name + "_business",
         )
         point.point_groups.append("all")
         field = point.protocol_address_fields.add()
@@ -73,9 +76,7 @@ async def test_storage_uses_monitoring_columns_with_full_point_table_identity(
         resolver = CurrentStorageResolver(tmp_path / "semantic-bindings", store)
         resolver.pin_current((device,), (table,), frozenset({"simulation"}))
         schema = await resolver.resolve_wide_schema(
-            WideIdentity(
-                "simulation", full_device_id, device.device_id, WideDataLevel.PROTOCOL
-            ),
+            WideIdentity("simulation", full_device_id, device.device_id, WideDataLevel.PROTOCOL),
             type_mapping=_type_mapping(),
             max_row_bytes=65536,
         )
@@ -84,7 +85,10 @@ async def test_storage_uses_monitoring_columns_with_full_point_table_identity(
         assert "setpoint" not in schema.point_ids
         retained = resolver.archive.load_device(full_device_id).point_table.points
         assert {point.point_name for point in retained} == {
-            "frequency", "power", "running", "setpoint"
+            "frequency",
+            "power",
+            "running",
+            "setpoint",
         }
         with pytest.raises(ConfigHistoryUnavailableError, match="historical physical column"):
             await resolver.get_wide_column_metadata(
