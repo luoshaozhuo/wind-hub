@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 from collector.application.acquisition import AcquisitionPlan, DevicePlan
 from collector.application.batch_builder import BatchBuilder
 from contracts import configuration_pb2 as pb
+from core.configuration.iec104_history import historical_point_readable
 from core.configuration.semantic_identity import (
     device_config_identity,
     point_table_identity,
@@ -39,18 +40,8 @@ def _scalar(field: pb.ScalarField) -> str | int | float | bool:
 
 
 def _iec104_monitoring(entry: pb.RuntimePoint) -> bool:
-    """Exclude IEC104 C_* control points from acquisition, not configuration."""
-    types = {
-        _scalar(field)
-        for field in entry.protocol_address_fields
-        if field.column in {"type", "type_id"}
-    }
-    if len(types) > 1:
-        raise ValueError("IEC104 point has conflicting ASDU type declarations")
-    kind = next(iter(types), None)
-    if kind is not None and not isinstance(kind, str):
-        raise ValueError("IEC104 ASDU type must be a string")
-    return kind is None or not kind.startswith("C_")
+    """Apply the shared historical monitoring-column contract."""
+    return historical_point_readable("iec104", entry)
 
 
 def _points(table: pb.RuntimePointTable, selected_group: str) -> PointTable:
