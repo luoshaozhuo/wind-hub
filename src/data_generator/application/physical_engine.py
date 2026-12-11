@@ -35,7 +35,7 @@ def _encode_iec104_physical(value: Scalar, metadata: Mapping[str, object]) -> Sc
             or not math.isfinite(value)
             or not math.isfinite(scale)
             or not math.isfinite(offset)
-            or scale <= 0
+            or scale == 0
         ):
             raise GeneratorError("IEC104 scaled measurement requires finite numeric encoding")
         raw = (value - offset) / scale
