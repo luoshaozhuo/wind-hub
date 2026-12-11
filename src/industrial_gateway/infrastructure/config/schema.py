@@ -68,13 +68,18 @@ class GrpcConfig(StrictModel):
 class TargetMapping(StrictModel):
     variable_id: str = Field(min_length=1)
     target_point_id: str = Field(min_length=1)
+    target_device_id: str | None = Field(default=None, min_length=1)
     # Convert protocol engineering units into Commander target units on forwarding.
     # The local Modbus register retains the original wire value.
     value_scale: FiniteFloat = Field(default=1.0, gt=0)
 
     @model_validator(mode="after")
     def validate_identifiers(self) -> TargetMapping:
-        if not self.variable_id.strip() or not self.target_point_id.strip():
+        if (
+            not self.variable_id.strip()
+            or not self.target_point_id.strip()
+            or (self.target_device_id is not None and not self.target_device_id.strip())
+        ):
             raise ValueError("control mapping identifiers must not be blank")
         return self
 
