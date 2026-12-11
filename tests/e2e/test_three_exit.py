@@ -210,14 +210,19 @@ def _redis(config: dict[str, Any]) -> list[dict[str, Any]]:
     assert isinstance(value, dict)
     assert value["device_id"] == config["device_id"]
     assert value["point_id"] == config["point_id"]
+    sample_id = value.get("sample_id")
+    assert isinstance(sample_id, str) and sample_id, "Redis sample identity is required"
     return [
-        _sample(
-            value["value"],
-            value["sample_time"],
-            value["quality"],
-            device_id=value["device_id"],
-            point_id=value["point_id"],
-        )
+        {
+            **_sample(
+                value["value"],
+                value["sample_time"],
+                value["quality"],
+                device_id=value["device_id"],
+                point_id=value["point_id"],
+            ),
+            "sample_id": sample_id,
+        }
     ]
 
 
