@@ -179,7 +179,7 @@ def test_cross_namespace_operator_requires_stopped_docker_witness(
 def test_stopped_owner_can_be_archived_only_with_exact_cross_namespace_proof(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    path = _orphaned_marker(monkeypatch)
+    path = _orphaned_marker()
     _docker_inspect_stub(monkeypatch)
     archived = recover_operator_active_fences(
         _fence_dir(),
@@ -208,7 +208,7 @@ def test_stopped_owner_can_be_archived_only_with_exact_cross_namespace_proof(
 def test_cross_namespace_recovery_rejects_unbound_owner_identity(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    path = _orphaned_marker(monkeypatch)
+    path = _orphaned_marker()
     record = json.loads(path.read_text(encoding="utf-8"))
     record.pop("container_id_prefix")
     path.write_text(json.dumps(record), encoding="utf-8")
