@@ -217,6 +217,19 @@ def _redis(config: dict[str, Any]) -> list[dict[str, Any]]:
     ]
 
 
+
+def _storage_good_value(value: Any, quality: PointQuality) -> int | float | None:
+    """Return only valid GOOD samples; absent values are legal only when not collected."""
+    kind = value.WhichOneof("value")
+    if quality == PointQuality.NOT_COLLECTED:
+        assert kind is None, "NOT_COLLECTED must not carry a numeric value"
+        return None
+    if quality != PointQuality.GOOD:
+        return None
+    assert kind in {"value_i64", "value_u64", "value_f64"}
+    return getattr(value, kind)
+
+
 def _storage(config: dict[str, Any], since: datetime, until: datetime) -> list[dict[str, Any]]:
     def stamp(instant: datetime) -> Timestamp:
         result = Timestamp()
@@ -259,18 +272,12 @@ def _storage(config: dict[str, Any], since: datetime, until: datetime) -> list[d
                 index = indexes[0]
                 for row in group.rows:
                     qualities = unpack_quality_bitmap(row.quality, len(group.columns))
-                    value = row.values[index]
-                    quality = qualities[index]
-                    kind = value.WhichOneof("value")
-                    if quality == PointQuality.NOT_COLLECTED:
-                        assert kind is None, "NOT_COLLECTED must not carry a numeric value"
+                    value = _storage_good_value(row.values[index], qualities[index])
+                    if value is None:
                         continue
-                    if quality != PointQuality.GOOD:
-                        continue
-                    assert kind in {"value_i64", "value_u64", "value_f64"}
                     evidence.append(
                         _sample(
-                            getattr(value, value.WhichOneof("value")),
+                            value,
                             row.sample_time.ToDatetime(tzinfo=UTC),
                             int(qualities[index]),
                             device_id=group.device_id,
