@@ -6,7 +6,7 @@ export const taskPages = [
   ['Points', '测点配置'],
   ['Tasks', '采集任务'],
   ['Sinks', '分发任务'],
-  ['Storage', '落库状态'],
+  ['Storage', '数据资产'],
   ['Quality', '数据质量'],
   ['DataAudit', '数据审计'],
 ] as const

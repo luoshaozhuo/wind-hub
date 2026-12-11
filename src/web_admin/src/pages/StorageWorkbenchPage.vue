@@ -14,7 +14,7 @@ const { data, error, isFetching, refetch } = useQuery({
   retry: false,
 })
 async function refreshStorage() {
-  const record = auditAttempt('刷新落库状态', '落库状态', '访问', '数据治理')
+  const record = auditAttempt('刷新落库状态', '数据资产', '访问', '数据治理')
   const result = await refetch()
   record(result.isSuccess ? '成功' : '失败')
 }
@@ -23,14 +23,14 @@ async function refreshStorage() {
 <template>
   <div class="workbench-stack">
     <WorkbenchHeader
-      title="落库状态"
+      title="数据资产"
       description="查看 Kafka 分区进度、缓冲行数与 TDengine 已落库行数。"
     >
       <template v-if="WORKBENCH_MOCK" #actions
         ><el-button :loading="isFetching" @click="refreshStorage">刷新</el-button></template
       >
     </WorkbenchHeader>
-    <WorkbenchConnection feature="落库状态" />
+    <WorkbenchConnection feature="数据资产" />
     <el-alert v-if="error" :title="error.message" type="error" :closable="false" show-icon />
     <template v-if="data">
       <div class="workbench-grid">

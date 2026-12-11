@@ -28,7 +28,7 @@ const stages = [
     module: 'Storage',
     transport: 'Kafka → TDengine',
     detail: '消费 Kafka 数据，批量写入 TDengine 宽表并确认 offset。可观察消费积压和阻塞。',
-    links: [['Storage', '落库状态']],
+    links: [['Storage', '数据资产']],
   },
 ] as const
 const selected = ref(0)
