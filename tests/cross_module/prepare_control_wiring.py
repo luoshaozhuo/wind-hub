@@ -370,14 +370,78 @@ def provision(
         raise ValueError("E2E control configuration failed SQLite integrity check")
 
 
+
+def rewrite_int_draft(draft: dict[str, Any]) -> tuple[dict[str, Any], dict[str, str]]:
+    """同步三个真实协议段的 G1 Task 身份与各自物理反馈测点。"""
+    if draft.get("isolated") is not True:
+        raise ValueError("only isolated INT drafts may be modified")
+    result = json.loads(json.dumps(draft))
+    segments = result.get("segments")
+    control = segments.get("XMOD-TC-004-01") if isinstance(segments, dict) else None
+    variants = control.get("protocols") if isinstance(control, dict) else None
+    if not isinstance(variants, dict) or not {"modbus", "iec104", "ads"} <= set(variants):
+        raise ValueError("control draft must contain all three real PLC protocol segments")
+    devices = {"modbus": "WTG_SIM01", "iec104": "WTG_I104_SIM", "ads": "WTG_ADS_SIM"}
+    feedback: dict[str, str] = {}
+    for protocol, device_id in devices.items():
+        variant = variants[protocol]
+        generator = variant.get("generator") if isinstance(variant, dict) else None
+        ingress = variant.get("gateway_g1") if isinstance(variant, dict) else None
+        if (
+            not isinstance(generator, dict)
+            or not isinstance(ingress, dict)
+            or generator.get("device_id") != device_id
+            or variant.get("source_device_id") != device_id
+            or variant.get("protocol") != protocol
+        ):
+            raise ValueError(f"control draft {protocol} physical device identity is invalid")
+        ingress["gateway_id"] = (
+            _G1_TEMPLATE if protocol == "modbus"
+            else f"gateway:gw-g1-wtg-{protocol}"
+        )
+        if protocol != "modbus":
+            point = variant.get("source_point_id")
+            if not isinstance(point, str) or not point.strip():
+                raise ValueError(f"control draft {protocol} has no source feedback point")
+            feedback[protocol] = point
+    return result, feedback
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--isolated-db", type=Path, required=True)
     parser.add_argument("--generator-endpoint")
     parser.add_argument("--generator-token-env")
-    parser.add_argument("--iec104-feedback-point", required=True)
-    parser.add_argument("--ads-feedback-point", required=True)
+    parser.add_argument("--iec104-feedback-point")
+    parser.add_argument("--ads-feedback-point")
+    parser.add_argument("--int-draft", type=Path)
+    parser.add_argument("--output-draft", type=Path)
     args = parser.parse_args()
+    if (args.int_draft is None) != (args.output_draft is None):
+        raise ValueError("--int-draft and --output-draft must be supplied together")
+    updated_draft: dict[str, Any] | None = None
+    if args.int_draft is not None:
+        if not args.int_draft.is_file() or args.int_draft.is_symlink():
+            raise ValueError("INT input draft must be a regular file")
+        if args.output_draft.exists() or args.output_draft.is_symlink():
+            raise FileExistsError("refusing to overwrite a previous signed/draft manifest")
+        if not args.output_draft.parent.resolve().is_relative_to(Path("/tmp")):
+            raise ValueError("INT output draft must stay inside isolated /tmp")
+        updated_draft, feedback = rewrite_int_draft(
+            json.loads(args.int_draft.read_text(encoding="utf-8"))
+        )
+        if (
+            args.iec104_feedback_point not in (None, feedback["iec104"])
+            or args.ads_feedback_point not in (None, feedback["ads"])
+        ):
+            raise ValueError("explicit feedback points disagree with the INT draft")
+    else:
+        if not args.iec104_feedback_point or not args.ads_feedback_point:
+            raise ValueError("both physical feedback points are required")
+        feedback = {
+            "iec104": args.iec104_feedback_point,
+            "ads": args.ads_feedback_point,
+        }
     path = args.isolated_db
     if path.is_symlink() or not path.is_file():
         raise ValueError("isolated SQLite must be an existing regular file")
@@ -392,15 +456,15 @@ def main() -> None:
                 db,
                 generator_endpoint=args.generator_endpoint,
                 generator_token_env=args.generator_token_env,
-                feedback_points={
-                    "iec104": args.iec104_feedback_point,
-                    "ads": args.ads_feedback_point,
-                },
+                feedback_points=feedback,
             )
             db.commit()
         except BaseException:
             db.rollback()
             raise
+    if updated_draft is not None and args.output_draft is not None:
+        with args.output_draft.open("x", encoding="utf-8") as output:
+            output.write(json.dumps(updated_draft, ensure_ascii=False, indent=2) + "\n")
     print(f"ISOLATED_CONTROL_WIRING_READY={resolved}")
 
 
