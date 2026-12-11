@@ -6,6 +6,20 @@ import OverviewNodeCard from './OverviewNodeCard.vue'
 
 defineProps<{ data: Overview; selection: Selection | null }>()
 const emit = defineEmits<{ select: [selection: Selection] }>()
+const dateTimeFormatter = new Intl.DateTimeFormat('zh-CN', {
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hourCycle: 'h23',
+})
+function formatHostDateTime(value: string) {
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? '—' : dateTimeFormatter.format(date)
+}
+
 const metrics = [
   ['cpu', 'CPU'],
   ['memory', '内存'],
@@ -36,14 +50,14 @@ const metrics = [
             <span v-if="host.managementReachability === 'unreachable'" class="app-caption">
               重试时间
               <time v-if="host.lastRetryAt" :datetime="host.lastRetryAt">{{
-                new Date(host.lastRetryAt).toLocaleTimeString()
+                formatHostDateTime(host.lastRetryAt)
               }}</time>
               <template v-else>—</template>
             </span>
             <span class="app-caption">
               {{ host.managementReachability === 'reachable' ? '更新时间' : '最后一次更新时间' }}
               <time v-if="host.sampledAt" :datetime="host.sampledAt">{{
-                new Date(host.sampledAt).toLocaleTimeString()
+                formatHostDateTime(host.sampledAt)
               }}</time>
               <template v-else>—</template>
             </span>
@@ -82,3 +96,9 @@ const metrics = [
     </el-card>
   </div>
 </template>
+
+<style scoped>
+.overview-host-meta time {
+  white-space: nowrap;
+}
+</style>
