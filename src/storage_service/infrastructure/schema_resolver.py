@@ -11,6 +11,7 @@ from typing import Any
 
 from contracts import configuration_pb2 as config_pb
 from contracts.scalar_codec import decode_scalar
+from core.configuration.iec104_history import historical_point_readable
 from core.configuration.semantic_archive import SemanticBinding, SemanticBindingArchive
 from core.configuration.semantic_identity import (
     device_config_identity,
@@ -133,6 +134,8 @@ class CurrentStorageResolver:
         points: list[PhysicalPoint] = []
         unique: set[str] = set()
         for point in binding.point_table.points:
+            if not historical_point_readable(binding.point_table.protocol, point):
+                continue
             # Kafka v3 keeps the immutable source point_id at every level.
             # BUSINESS adds business_point_id as point metadata, not as the
             # physical source column identity.
@@ -215,7 +218,11 @@ class CurrentStorageResolver:
         data_level: WideDataLevel,
     ) -> tuple[str, str, str, str]:
         table = self._historical_table(point_table_id)
-        matches = [p for p in table.points if p.point_name == physical_point_id]
+        matches = [
+            p for p in table.points
+            if p.point_name == physical_point_id
+            and historical_point_readable(table.protocol, p)
+        ]
         if len(matches) != 1:
             raise ConfigHistoryUnavailableError("ambiguous historical physical column")
         point = matches[0]
