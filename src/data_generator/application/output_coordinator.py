@@ -317,6 +317,7 @@ class GatewayOutputCoordinator:
                         scenario,
                         gateway_id,
                         entries[offset : offset + self._max_points],
+                        batch.source_id,
                     )
                 )
             return outcomes
@@ -331,20 +332,17 @@ class GatewayOutputCoordinator:
         scenario: Scenario,
         gateway_id: str,
         entries: Sequence[tuple[OutputTarget, Scalar]],
+        owner_id: str,
     ) -> list[DeliveryResult]:
         async with self._locks[gateway_id]:
+            claim_key = (gateway_id, owner_id)
+            claim = self._claims.get(claim_key)
             names = {target.variable_id for target, _ in entries}
-            owners = [
-                (key, claim)
-                for key, claim in self._claims.items()
-                if key[0] == gateway_id and names <= set(claim[2])
-            ]
-            if len(owners) != 1:
+            if claim is None or not names <= set(claim[2]):
                 return [
                     DeliveryResult(target, "FAILED", "LEASE_NOT_HELD")
                     for target, _ in entries
                 ]
-            claim_key, claim = owners[0]
             if claim_key in self._lost_leases:
                 return [DeliveryResult(target, "FAILED", "LEASE_LOST") for target, _ in entries]
             if gateway_id in self._unsafe:
