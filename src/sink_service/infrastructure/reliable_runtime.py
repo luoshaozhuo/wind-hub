@@ -27,6 +27,7 @@ from nats.js.errors import NotFoundError
 from contracts import configuration_pb2 as pb
 from contracts.sample_batch import SampleBatch, SampleItem
 from contracts.scalar_codec import decode_scalar
+from core.configuration.iec104_history import historical_point_readable
 from core.configuration.semantic_archive import SemanticBindingArchive
 from core.configuration.typed_domain import build_runtime_domain
 from core.domain import DeviceId
@@ -58,24 +59,12 @@ def _js_name(value: Any) -> str:
 
 
 def _historical_readable_points(table: pb.RuntimePointTable) -> frozenset[str]:
-    """Preserve full Table identity while excluding IEC104 command-only columns."""
-    if table.protocol != "iec104":
-        return frozenset(point.point_name for point in table.points)
-    selected: set[str] = set()
-    for point in table.points:
-        kinds = {
-            decode_scalar(field.value)
-            for field in point.protocol_address_fields
-            if field.column in {"type", "type_id"}
-        }
-        if len(kinds) > 1:
-            raise ValueError("IEC104 point has conflicting ASDU type declarations")
-        kind = next(iter(kinds), None)
-        if kind is not None and not isinstance(kind, str):
-            raise ValueError("IEC104 ASDU type must be a string")
-        if kind is None or not kind.startswith("C_"):
-            selected.add(point.point_name)
-    return frozenset(selected)
+    """Select monitorable columns; the archived full-table identity is unchanged."""
+    return frozenset(
+        point.point_name
+        for point in table.points
+        if historical_point_readable(table.protocol, point)
+    )
 
 
 class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
