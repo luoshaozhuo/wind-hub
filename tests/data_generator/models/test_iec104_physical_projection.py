@@ -177,7 +177,7 @@ def test_runtime_scenario_binds_stock_iec104_asdu_projection_from_point_table(
                 "points": [
                     {"point_id": "active_power"},
                     {"point_id": "active_power_setpoint"},
-                    {"point_id": "device_running"},
+                    {"point_id": "device_running", "variable_id": "running_status"},
                 ],
             }
         ],
