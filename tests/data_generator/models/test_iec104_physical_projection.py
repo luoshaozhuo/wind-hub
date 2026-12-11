@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 
+from core.domain import BusinessPointId, Point, PointAccess, Quantity, Unit
 from data_generator.application.physical_engine import PhysicalEngine, _encode_iec104_physical
+from data_generator.application.settings import _scenario
 from data_generator.domain.model import GeneratorError, Scalar
 from data_generator.domain.scenario import Scenario
 
@@ -114,3 +118,82 @@ def test_wtg_physical_generation_encodes_native_iec104_telemetry(
     assert raw == round(engine.last["wtg"]["active_power"] / 1000)
     assert type(state) is bool
     assert state is bool(engine.last["wtg"]["running_status"])
+
+
+
+def test_runtime_scenario_binds_stock_iec104_asdu_projection_from_point_table(
+    make_params, make_weather_config
+) -> None:
+    power_unit = Unit(
+        unit_id="kW", symbol="kW", quantity=Quantity("active_power"),
+        scale_to_base=1000.0,
+    )
+    state_unit = Unit(
+        unit_id="none", symbol="", quantity=Quantity("dimensionless")
+    )
+    points = {
+        "active_power": Point(
+            point_id="active_power",
+            business_point_id=BusinessPointId("power"),
+            source_unit=power_unit,
+            access=PointAccess.READ,
+            scale=2.0,
+            offset=1.0,
+            ext={"type": "M_ME_NB_1", "ca": 1, "ioa": 100},
+        ),
+        "device_running": Point(
+            point_id="device_running",
+            business_point_id=BusinessPointId("running"),
+            source_unit=state_unit,
+            access=PointAccess.READ,
+            ext={"type": "M_SP_NA_1", "ca": 1, "ioa": 101},
+        ),
+    }
+    shared = SimpleNamespace(
+        site=SimpleNamespace(
+            devices={"wtg": SimpleNamespace(enabled=True, device_model_id="wtg-model")}
+        ),
+        device_models={"wtg-model": SimpleNamespace(point_table_id="pt")},
+        point_tables={"pt": SimpleNamespace(protocol=SimpleNamespace(name="iec104"), points=points)},
+        business_points={
+            "power": SimpleNamespace(data_type=SimpleNamespace(value="int32")),
+            "running": SimpleNamespace(data_type=SimpleNamespace(value="bool")),
+        },
+    )
+    raw = {
+        "source": {"kind": "simulation", "interval_seconds": 0.05},
+        "version": "1.0",
+        "devices": [
+            {
+                "device_id": "wtg",
+                "model_ref": "wtg-model",
+                "points": [{"point_id": "active_power"}, {"point_id": "device_running"}],
+            }
+        ],
+        "gateways": [{"device_id": "wtg", "gateway_id": "gw", "variable_mapping_policy": "point_name"}],
+    }
+    model_parameters = {
+        "models": {
+            "wtg-model": {
+                "kind": "physical",
+                "device_kind": "wtg",
+                "parameters": make_params("turbine"),
+                "weather_ref": "site-a",
+            }
+        },
+        "weather": {"site-a": make_weather_config()},
+    }
+    route = SimpleNamespace(
+        effective_enabled=True, device_id="wtg", gateway_hostname="127.0.0.1",
+        gateway_port=50051,
+    )
+    scenario = _scenario(
+        raw, model_parameters, task_id="test-iec104",
+        shared=shared, routes={"gw": route},
+    )
+    encoded = scenario.points[("wtg", "active_power")]["iec104_scaled"]
+    assert encoded == {"scale": 2000.0, "offset": 1000.0}
+    assert scenario.points[("wtg", "device_running")]["iec104_single"] is True
+    values = PhysicalEngine(scenario).advance(0.05, 1)
+    assert type(values[("wtg", "active_power")]) is int
+    assert type(values[("wtg", "device_running")]) is bool
