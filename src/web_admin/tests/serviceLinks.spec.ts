@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { sampleCompose } from '../src/domain/composeDeployment'
+import { exportCompose, parseCompose, sampleCompose } from '../src/domain/composeDeployment'
 import { defaultDeployment, type DeploymentPlan } from '../src/domain/deploymentPlan'
-import type { Unit } from '../src/domain/overview'
-import { serviceLinkChange, serviceRoutes } from '../src/domain/serviceLinks'
+import type { Overview, Unit } from '../src/domain/overview'
+import {
+  applyServiceChanges,
+  canvasLinks,
+  serviceLinkChange,
+  servicePlan,
+  serviceRoutes,
+} from '../src/domain/serviceLinks'
 
 const compose = sampleCompose()
 const unit = (id: string, hostId: string): Unit => ({
@@ -55,4 +61,47 @@ describe('business link rules', () => {
     expect(() => serviceLinkChange(compose, plan, units, 'sink', 'kafka', true)).toThrow('不支持')
     expect(() => serviceLinkChange(compose, plan, units, 'sink', 'missing', true)).toThrow('已安装')
   })
+})
+
+it('adds an initially free on-diagram route, projects it after apply, and never resurrects a removed observed route', () => {
+  const data: Overview = {
+    hosts: [],
+    units,
+    endpoints: [{ id: 'field', title: '现场设备', peers: [] }],
+    edges: [
+      {
+        id: 'legacy-sink-g1',
+        from: 'sink',
+        to: 'gateway-g1',
+        kind: 'data',
+        path: '',
+        state: 'reachable',
+      },
+    ],
+  }
+  const next = applyServiceChanges(compose, plan, data, [
+    { source: 'commander', target: 'field', enabled: true },
+    { source: 'commander', target: 'gateway-g2', enabled: false },
+    { source: 'sink', target: 'gateway-g1', enabled: false },
+  ])
+  const roundTrip = parseCompose(exportCompose(next))
+  const configured = canvasLinks(roundTrip, servicePlan(roundTrip, true), data)
+  expect(configured).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ from: 'commander', to: 'field', state: 'not-checked' }),
+    ]),
+  )
+  expect(configured.some((link) => link.from === 'sink' && link.to === 'gateway-g1')).toBe(false)
+  expect(configured.some((link) => link.from === 'commander' && link.to === 'gateway-g2')).toBe(
+    false,
+  )
+})
+
+it('does not apply a draft that removes the only Commander target', () => {
+  const data: Overview = { hosts: [], units, endpoints: [], edges: [] }
+  expect(() =>
+    applyServiceChanges(compose, plan, data, [
+      { source: 'commander', target: 'gateway-g2', enabled: false },
+    ]),
+  ).toThrow('Commander 至少')
 })

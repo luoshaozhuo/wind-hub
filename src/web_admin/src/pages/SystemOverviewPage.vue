@@ -26,17 +26,11 @@ import {
   type Compose,
   type Role,
 } from '../domain/composeDeployment'
-import {
-  defaultDeployment,
-  deploymentRoles,
-  trimPlanLinks,
-  type DeploymentPlan,
-} from '../domain/deploymentPlan'
+import { applyServiceChanges, servicePlan } from '../domain/serviceLinks'
 import { projectDatabase } from '../mocks/projectDatabase'
 import { useAuditPreview } from '../stores/auditPreview'
 import { useAccountPreview } from '../stores/accountPreview'
 import ServiceLinkCanvas from '../components/overview/ServiceLinkCanvas.vue'
-import CommunicationMap from '../components/overview/CommunicationMap.vue'
 import OverviewInspector from '../components/overview/OverviewInspector.vue'
 
 const props = defineProps<{ siteId: string; seeded: boolean }>()
@@ -86,20 +80,29 @@ const data = computed(() =>
       )
     : undefined,
 )
-const plan = computed<DeploymentPlan>(() => {
-  const defs = definitions(compose.value)
-  const assigned = compose.value.nodes
-    .flatMap((node) => node.services)
-    .map((id) => roleOf(id, defs[id]!))
-  const roles = deploymentRoles.map(([role]) => role).filter((role) => assigned.includes(role))
-  const options = compose.value.doc['x-wind-hub-links']
-  const links = Array.isArray(options)
-    ? options.filter((row): row is string => typeof row === 'string')
-    : props.seeded
-      ? defaultDeployment().plan.links
-      : []
-  return { roles, links: trimPlanLinks({ roles, links }) }
-})
+const plan = computed(() => servicePlan(compose.value, props.seeded))
+async function applyLinks(changes: { source: string; target: string; enabled: boolean }[]) {
+  const starting = compose.value
+  const result = await refetch({ cancelRefetch: false })
+  if (!result.isSuccess || !result.data) throw Error('未能核对当前实例状态，草稿未丢失。')
+  if (compose.value !== starting) throw Error('部署清单已变化，请核对端点后重试。')
+  const scoped = projectOverview(
+    result.data,
+    starting,
+    new Date(result.dataUpdatedAt).toISOString(),
+    props.seeded,
+  )
+  const next = applyServiceChanges(starting, servicePlan(starting, props.seeded), scoped, changes)
+  if (!saveCompose(next, farm, true)) throw Error('浏览器未能保存链路。原链路仍生效，草稿已保留。')
+  compose.value = next
+  audit.record({
+    actor: account.current?.name ?? '演示会话',
+    category: '部署',
+    action: '保存并生效服务链路',
+    target: props.siteId,
+    result: '成功',
+  })
+}
 function storeCompose(value: Compose, action: string, target: string) {
   compose.value = value
   const stored = saveCompose(value, farm)
@@ -397,20 +400,10 @@ async function run(action: Lifecycle) {
               v-if="view === 'communication'"
               :compose="compose"
               :plan="plan"
-              :units="data.units"
-              @save="(value) => storeCompose(value, '保存服务链路', siteId)"
+              :data="data"
+              :apply="applyLinks"
+              @select="select"
             />
-            <details v-if="data.units.length || data.endpoints.length">
-              <summary class="app-body">查看运行连通状态</summary>
-              <CommunicationMap
-                :data="data"
-                :selection="selected"
-                :compose="compose"
-                :plan="plan"
-                :editable="false"
-                @select="select"
-              />
-            </details>
           </div>
         </el-tab-pane>
       </el-tabs>

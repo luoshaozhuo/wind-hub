@@ -232,8 +232,8 @@ export function readCompose(farm = '') {
   }
   return farm ? emptyCompose() : sampleCompose()
 }
-export function saveCompose(plan: Compose, farm = '') {
-  volatile.set(farm, plan)
+export function saveCompose(plan: Compose, farm = '', requirePersistence = false) {
+  if (!requirePersistence) volatile.set(farm, plan)
   try {
     sessionStorage.setItem(
       storageKey(farm),
@@ -243,6 +243,7 @@ export function saveCompose(plan: Compose, farm = '') {
           : { emptyHosts: plan.nodes, baseline: plan.baseline },
       ),
     )
+    if (requirePersistence) volatile.set(farm, plan)
     return true
   } catch {
     return false

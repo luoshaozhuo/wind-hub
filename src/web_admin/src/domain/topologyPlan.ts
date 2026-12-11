@@ -49,6 +49,7 @@ export function editTopologyLink(
   enabled: boolean,
   from: string,
   to: string,
+  draft = false,
 ): Compose {
   const link = editableLinks.find((entry) => entry.id === id)
   if (!link) throw Error('仅可编辑受支持的可选连接。')
@@ -79,7 +80,7 @@ export function editTopologyLink(
     bindings['g1-command'] = { from: gateway, to: command }
   } else if (enabled) bindings[id] = { from, to }
   const validation = validateDeployment({ ...plan, links })
-  if (validation.length) throw Error(validation[0])
+  if (!draft && validation.length) throw Error(validation[0])
   return {
     ...compose,
     doc: { ...compose.doc, 'x-wind-hub-links': links, [topologyPlanKey]: bindings },
