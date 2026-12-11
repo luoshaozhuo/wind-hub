@@ -269,6 +269,16 @@ export function removeModule(plan: Compose, host: string, service: string): Comp
   }
 }
 
+export function nextMockHost(nodes: readonly RegisteredHost[]): RegisteredHost {
+  const used = new Set(nodes.map((node) => node.hostname.toLowerCase()))
+  const ips = new Set(nodes.map((node) => node.address))
+  let suffix = 1
+  while (used.has('host-' + String(suffix).padStart(2, '0'))) suffix++
+  let octet = 11
+  while (ips.has('192.0.2.' + octet)) octet++
+  return { hostname: 'host-' + String(suffix).padStart(2, '0'), address: '192.0.2.' + octet }
+}
+
 export type HostStatus = 'ready' | 'ssh' | 'offline'
 export function hostStatus(node: RegisteredHost): HostStatus {
   return node.address === '192.168.10.23'
@@ -296,7 +306,9 @@ export function projectOverview(base: Overview, plan: Compose, at: string): Over
         : state === 'offline'
           ? 'unreachable'
           : 'not-checked') as 'reachable' | 'unreachable' | 'not-checked',
-      sampledAt: state === 'ready' ? at : '',
+      observationReachability: (state === 'offline' ? 'unreachable' : 'reachable') as
+        'reachable' | 'unreachable',
+      sampledAt: state !== 'offline' ? at : '',
       usage: observed?.usage ?? { cpu: 0, memory: 0, disk: 0 },
       firewall: observed?.firewall ?? { backend: '未检测', rules: '未检测' },
       listening: observed?.listening ?? [],
@@ -312,7 +324,8 @@ export function projectOverview(base: Overview, plan: Compose, at: string): Over
       const original = seed.some(
         (x) => x.hostname === n.hostname && x.address === n.address && x.services.includes(service),
       )
-      const available = hostStatus(n) === 'ready'
+      // Host-04 has an independent Mock observation source even when SSH is down.
+      const available = hostStatus(n) !== 'offline'
       const id =
         original && service !== 'redis-host-09' ? runtimeId(role) : service + '@' + n.hostname
       return {

@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import {
   currentEdgeState,
-  getHostReachability,
+  getHostObservation,
   reachLabel,
   topologyNodes,
   type Overview,
@@ -24,7 +24,7 @@ const flowEdges = computed(() =>
     .filter(({ kind }) => kind !== 'config')
     .map((edge) => ({ ...edge, state: currentEdgeState(edge, props.data) })),
 )
-const hostReachability = (hostId: string) => getHostReachability(props.data.hosts, hostId)
+const hostReachability = (hostId: string) => getHostObservation(props.data.hosts, hostId)
 const nodes = computed(() =>
   topologyNodes.flatMap((node) => {
     const entry =

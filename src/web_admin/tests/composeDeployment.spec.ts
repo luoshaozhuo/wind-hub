@@ -5,6 +5,7 @@ import {
   canAdd,
   exportCompose,
   hostStatus,
+  nextMockHost,
   parseCompose,
   projectOverview,
   sampleCompose,
@@ -62,4 +63,14 @@ it('keeps recorded management status distinct from module runtime', () => {
   expect(
     projected.units.filter((u) => u.hostId === 'host-09').every((u) => u.runtime === 'unknown'),
   ).toBe(true)
+})
+
+it('suggests real, collision-free field values for a new Mock host', () => {
+  const { nodes } = sampleCompose()
+  const first = nextMockHost(nodes)
+  expect(first).toEqual({ hostname: 'host-11', address: '192.0.2.11' })
+  expect(nextMockHost([...nodes, { ...first, services: [] }])).toEqual({
+    hostname: 'host-12',
+    address: '192.0.2.12',
+  })
 })

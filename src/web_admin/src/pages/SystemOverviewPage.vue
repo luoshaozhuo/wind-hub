@@ -7,6 +7,7 @@ import { overviewApi } from '../api/workbench'
 import {
   canOperateUnit,
   getHostReachability,
+  getHostObservation,
   OVERVIEW_REFRESH_MS,
   type Lifecycle,
   type Runtime,
@@ -148,6 +149,10 @@ const unitHostReachability = computed(() =>
   getHostReachability(data.value?.hosts ?? [], unit.value?.hostId),
 )
 const unitHostReachable = computed(() => unitHostReachability.value === 'reachable')
+const unitObservation = computed(() =>
+  getHostObservation(data.value?.hosts ?? [], unit.value?.hostId),
+)
+const unitObserved = computed(() => unitObservation.value === 'reachable')
 const endpoint = computed(() =>
   selected.value?.kind === 'endpoint'
     ? data.value?.endpoints.find(({ id }) => id === selected.value?.id)
@@ -159,10 +164,10 @@ const logs = useQuery({
   queryKey: logsKey,
   queryFn: ({ queryKey, signal }) => overviewApi.instanceLogs(queryKey[2], signal),
   enabled: computed(
-    () => !!logsId.value && unitHostReachable.value && unit.value?.runtime !== 'unknown',
+    () => !!logsId.value && unitObserved.value && unit.value?.runtime !== 'unknown',
   ),
   refetchInterval: computed(() =>
-    logsId.value && unitHostReachable.value ? OVERVIEW_REFRESH_MS : false,
+    logsId.value && unitObserved.value ? OVERVIEW_REFRESH_MS : false,
   ),
   refetchIntervalInBackground: true,
   retry: false,
@@ -249,7 +254,7 @@ async function select(selection: Selection) {
   const sameUnit = selection.kind === 'unit' && unit.value?.id === selection.id
   selected.value = selection
   await nextTick()
-  if (sameUnit && unitHostReachable.value && unit.value?.runtime !== 'unknown') void logs.refetch()
+  if (sameUnit && unitObserved.value && unit.value?.runtime !== 'unknown') void logs.refetch()
 }
 watch(view, (tab) => {
   if (
@@ -377,6 +382,7 @@ async function run(action: Lifecycle) {
         :host="host"
         :host-check="hostCheck"
         :unit-host-reachability="unitHostReachability"
+        :unit-observation="unitObservation"
         :unit="unit"
         :endpoint="endpoint"
         :logs="logs.data.value"

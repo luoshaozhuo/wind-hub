@@ -7,7 +7,13 @@ import {
   sampleCompose,
   saveCompose,
 } from '../src/domain/composeDeployment'
-import type { Lifecycle, Overview } from '../src/domain/overview'
+import {
+  currentEdgeState,
+  getHostObservation,
+  getHostReachability,
+  type Lifecycle,
+  type Overview,
+} from '../src/domain/overview'
 import { overviewHandlers } from '../src/mocks/overview'
 
 const server = setupServer(...overviewHandlers)
@@ -87,4 +93,17 @@ it('does not create a deployment assignment when a host is unready or a role con
   expect((await add('host-09', '192.168.10.28', 'nats')).status).toBe(409)
   expect((await add('host-10', '192.168.10.29', 'collector-realtime')).status).toBe(409)
   expect(readCompose().nodes).toEqual(original.nodes)
+})
+
+it('preserves independently observed Sink runtime and links when SSH management fails', async () => {
+  saveCompose(sampleCompose())
+  const base: Overview = await (await fetch(url)).json()
+  const observed = projectOverview(base, readCompose(), new Date().toISOString())
+  expect(getHostObservation(observed.hosts, 'host-04')).toBe('reachable')
+  expect(getHostReachability(observed.hosts, 'host-04')).toBe('not-checked')
+  expect(observed.units.find((unit) => unit.id === 'sink')?.runtime).toBe('running')
+  const dataFlow = observed.edges.find((edge) => edge.from === 'nats' && edge.to === 'sink')
+  expect(dataFlow).toBeDefined()
+  expect(currentEdgeState(dataFlow!, observed)).toBe('reachable')
+  expect((await operate('sink', '192.168.10.23', 'stop')).status).toBe(409)
 })

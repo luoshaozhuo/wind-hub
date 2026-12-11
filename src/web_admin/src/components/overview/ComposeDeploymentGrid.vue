@@ -9,6 +9,7 @@ import {
   exportCompose,
   hostStatus,
   images,
+  nextMockHost,
   parseCompose,
   roles,
   type Compose,
@@ -98,8 +99,9 @@ function download() {
   }
 }
 function openHost() {
-  hostname.value = ''
-  ip.value = ''
+  const defaults = nextMockHost(props.plan.nodes)
+  hostname.value = defaults.hostname
+  ip.value = defaults.address
   hostError.value = ''
   hostOpen.value = true
 }
@@ -113,9 +115,10 @@ function addHost() {
   if (!hostError.value && props.plan.nodes.length >= 100)
     hostError.value = '主机数量不能超过 100 台。'
   if (hostError.value) return
+  const checked = tone(node).text
   emit('save', { ...props.plan, nodes: [...props.plan.nodes, node] }, '添加主机', node.hostname)
   hostOpen.value = false
-  ElMessage.info('已完成 Mock 连通性检查：' + tone(node).text)
+  ElMessage.info('已检查并添加：' + checked)
 }
 function openModule(node: Node) {
   moduleHost.value = node.hostname
@@ -209,7 +212,11 @@ function selectUnit(host: Node, service: string) {
               @click="emit('select', { kind: 'host', id: node.hostname })"
               >{{ node.hostname }}</el-button
             >
-            <span class="app-caption"
+            <span
+              class="app-caption"
+              :title="
+                hostStatus(node) === 'ssh' ? '主机可通信；SSH 不可用，仅远程控制受限' : undefined
+              "
               ><i class="compose-dot" :class="'is-' + tone(node).tone"></i
               >{{ tone(node).text }}</span
             >
@@ -271,7 +278,7 @@ function selectUnit(host: Node, service: string) {
         <el-alert v-if="hostError" :title="hostError" type="warning" :closable="false" show-icon />
         <div class="compose-footer">
           <el-button @click="hostOpen = false">取消</el-button
-          ><el-button type="primary" native-type="submit">添加并检查</el-button>
+          ><el-button type="primary" native-type="submit">检查并添加</el-button>
         </div>
       </el-form>
     </el-dialog>

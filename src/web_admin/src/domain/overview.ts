@@ -7,6 +7,7 @@ export type Host = {
   id: string
   address: string
   managementReachability: Reachability
+  observationReachability?: Reachability
   lastRetryAt?: string
   sampledAt: string
   usage: { cpu: number; memory: number; disk: number }
@@ -65,6 +66,10 @@ export type Overview = {
 export function getHostReachability(hosts: Host[], id: string | undefined): Reachability {
   return hosts.find((host) => host.id === id)?.managementReachability ?? 'not-checked'
 }
+export function getHostObservation(hosts: Host[], id: string | undefined): Reachability {
+  const host = hosts.find((entry) => entry.id === id)
+  return host?.observationReachability ?? host?.managementReachability ?? 'not-checked'
+}
 export function displayRuntime(runtime: Runtime, hostReachability: Reachability): DisplayRuntime {
   if (runtime === 'not-installed' || hostReachability === 'reachable') return runtime
   return hostReachability === 'unreachable' ? 'unreachable' : 'unknown'
@@ -72,7 +77,7 @@ export function displayRuntime(runtime: Runtime, hostReachability: Reachability)
 export function currentEdgeState(edge: Edge, data: Overview): Edge['state'] {
   for (const id of [edge.from, edge.to]) {
     const unit = data.units.find((item) => item.id === id)
-    if (unit && getHostReachability(data.hosts, unit.hostId) !== 'reachable') return 'not-checked'
+    if (unit && getHostObservation(data.hosts, unit.hostId) !== 'reachable') return 'not-checked'
   }
   return edge.state
 }

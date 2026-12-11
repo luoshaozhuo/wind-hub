@@ -20,6 +20,7 @@ const props = defineProps<{
   host?: Host
   unit?: Unit
   unitHostReachability: Reachability
+  unitObservation?: Reachability
   endpoint?: Endpoint
   logs?: Log[]
   logPending: boolean
@@ -30,6 +31,8 @@ const props = defineProps<{
   hostCheck?: { ping: string; ssh: string; docker: string }
 }>()
 const unitHostReachable = computed(() => props.unitHostReachability === 'reachable')
+const observation = computed(() => props.unitObservation ?? props.unitHostReachability)
+const unitObserved = computed(() => observation.value === 'reachable')
 const { isMobile } = useViewport()
 const emit = defineEmits<{
   close: []
@@ -75,10 +78,7 @@ const available = (action: Lifecycle) =>
     <template #header="{ titleId }">
       <div class="overview-inspector-heading">
         <span :id="titleId" class="el-drawer__title">{{ title }}</span>
-        <OverviewRuntimeTag
-          v-if="unit"
-          :state="displayRuntime(unit.runtime, unitHostReachability)"
-        />
+        <OverviewRuntimeTag v-if="unit" :state="displayRuntime(unit.runtime, observation)" />
         <span v-if="host" class="app-caption">{{ host.address }}</span>
       </div>
     </template>
@@ -156,11 +156,11 @@ const available = (action: Lifecycle) =>
           </div>
           <p v-if="unit.telemetry" class="app-body overview-live-metric">
             <span>{{
-              unitHostReachable ? unit.telemetry.label : '上次 · ' + unit.telemetry.label
+              unitObserved ? unit.telemetry.label : '上次 · ' + unit.telemetry.label
             }}</span>
             <span>{{ formatUnitTelemetry(unit.telemetry) }}</span>
           </p>
-          <p v-if="!unitHostReachable" class="app-caption">
+          <p v-if="!unitObserved" class="app-caption">
             未确认宿主机可达，无法读取模块当前健康状态。
           </p>
           <el-descriptions v-else-if="unit.health" :column="1" border size="small">
@@ -193,7 +193,7 @@ const available = (action: Lifecycle) =>
           <h3 class="app-section-title">
             Logs
             <span class="app-caption">{{
-              unitHostReachable ? '最近 10 条 · 每秒更新' : '上次可用的日志（最多 10 条）'
+              unitObserved ? '最近 10 条 · 每秒更新' : '上次可用的日志（最多 10 条）'
             }}</span>
           </h3>
           <el-skeleton v-if="logPending && !logs?.length" :rows="2" animated />
@@ -240,7 +240,9 @@ const available = (action: Lifecycle) =>
           {{
             operationBlocked ??
             (!unitHostReachable
-              ? '未确认宿主机可达，暂不可操作。'
+              ? unitObserved
+                ? 'SSH 不可用，不能控制；已观测状态仍可查看。'
+                : '未确认宿主机可达，暂不可操作。'
               : !unit.deleteSupported
                 ? '当前后端不支持单模块删除。'
                 : unit.runtime === 'running'
