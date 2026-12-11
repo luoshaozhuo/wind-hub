@@ -15,7 +15,6 @@ from tests.sink_service.test_worker_process_ipc import _sink_config
 pytestmark = [pytest.mark.module, pytest.mark.reliability]
 
 
-
 def _enabled_reliable_config() -> bytes:
     cfg = _sink_config()
     cfg.sink.targets[1].enabled = True
