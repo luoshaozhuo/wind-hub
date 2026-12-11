@@ -312,3 +312,56 @@ async def test_global_inflight_saturation_causes_bounded_backpressure() -> None:
         await server_a.stop(grace=0)
         await server_b.stop(grace=0)
         await writer.close()
+
+
+async def test_disjoint_generation_claims_share_gateway_without_token_overwrite() -> None:
+    """Distinct targets on one Gateway retain separate lease tokens and release fences."""
+    from datetime import UTC, datetime
+
+    from data_generator.domain.model import OutputMapping
+
+    server, bind = await _start_service(FaultGatewayService())
+    writer = GatewayWriter(
+        timeout=1.0, max_inflight=2, gateway_token_env="WIND_HUB_TEST_DG_GATEWAY_TOKEN"
+    )
+
+    def scenario(name: str, device: str, variable: str) -> Scenario:
+        return Scenario(
+            scenario_id=name,
+            version="1",
+            description="",
+            source={"kind": "simulation", "interval_seconds": 1.0},
+            devices=(device,),
+            points={(device, "p"): {"data_type": "float32"}},
+            mappings=(OutputMapping(device, "p", OutputTarget("gw-a", variable)),),
+            gateways={"gw-a": bind},
+        )
+
+    first = scenario("first", "device-a", "GW01.a")
+    second = scenario("second", "device-b", "GW01.b")
+    now = datetime(2026, 1, 1, tzinfo=UTC)
+
+    def batch(owner: str, device: str) -> DataBatch:
+        return DataBatch(owner, 1, now, (DataPoint(device, "p", 1.0, now),))
+
+    try:
+        await writer.validate(first)
+        await writer.validate(second)
+        await writer.claim(first, "generation-a")
+        await writer.claim(second, "generation-b")
+        assert writer.has_claims("generation-a")
+        assert writer.has_claims("generation-b")
+        results_a = await writer.send(first, batch("generation-a", "device-a"))
+        results_b = await writer.send(second, batch("generation-b", "device-b"))
+        assert [item.state for item in results_a] == ["SUCCESS"]
+        assert [item.state for item in results_b] == ["SUCCESS"]
+        assert await writer.release(first, "generation-a")
+        assert not writer.has_claims("generation-a")
+        assert writer.has_claims("generation-b")
+        again = await writer.send(second, batch("generation-b", "device-b"))
+        assert [item.state for item in again] == ["SUCCESS"]
+    finally:
+        await writer.release(first, "generation-a")
+        await writer.release(second, "generation-b")
+        await server.stop(grace=0)
+        await writer.close()
