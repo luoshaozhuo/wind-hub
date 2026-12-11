@@ -103,12 +103,16 @@ def _tdengine(config: dict[str, Any]) -> list[dict[str, Any]]:
         len(row) == 5 for row in rows
     ), "TDengine SQL must return device/point/time/value/quality"
     index = int(config["quality_point_index"])
-    names = {0: "not_collected", 1: "good", 2: "bad", 3: "uncertain"}
     out = []
     for row in rows:
         bitmap = bytes.fromhex(row[4]) if isinstance(row[4], str) else bytes(row[4])
-        quality = names[(bitmap[index // 4] >> (2 * (index % 4))) & 0b11]
-        out.append(_sample(row[3], row[2], quality, device_id=row[0], point_id=row[1]))
+        quality = (bitmap[index // 4] >> (2 * (index % 4))) & 0b11
+        if quality == PointQuality.NOT_COLLECTED:
+            assert row[3] is None, "TDengine NOT_COLLECTED must not contain a value"
+            continue
+        if quality != PointQuality.GOOD:
+            continue
+        out.append(_sample(row[3], row[2], "GOOD", device_id=row[0], point_id=row[1]))
     return out
 
 
