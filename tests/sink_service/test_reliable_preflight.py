@@ -187,3 +187,28 @@ async def test_kafka_preflight_rejects_missing_topic(
     source = CurrentRuntimeConfig(config_hash="a" * 64, config=config)
     with pytest.raises(RuntimeError, match="Kafka topics unavailable"):
         await _preflight_kafka_topics(source, ())
+
+
+async def test_late_kafka_topic_is_retried_before_prepared(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    stream = _JetStream(failures=0)
+    checks = 0
+
+    async def connect(**_kwargs: object) -> _Connection:
+        return _Connection(stream)
+
+    async def kafka_check(*_args: object) -> None:
+        nonlocal checks
+        checks += 1
+        if checks == 1:
+            raise RuntimeError("Kafka topics unavailable")
+
+    monkeypatch.setattr("sink_service.infrastructure.worker_process.nats.connect", connect)
+    monkeypatch.setattr(
+        "sink_service.infrastructure.worker_process._preflight_kafka_topics",
+        kafka_check,
+    )
+    await _preflight_dependencies("reliable", _enabled_reliable_config(), "a" * 64, ())
+    assert checks == 2
+    assert stream.queries == ["WH_HIST", "WH_HIST_DLQ"] * 2
