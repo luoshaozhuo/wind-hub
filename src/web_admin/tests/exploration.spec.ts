@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   analysisThemes,
+  toolCategories,
+  categoryForMethod,
   explorationMethods,
   getSamples,
   loadRegimeCycles,
@@ -22,7 +24,7 @@ describe('data exploration preview', () => {
       '异常识别',
       '故障归因',
       '对比验证',
-      '疲劳强度',
+      '疲劳损伤',
       '工况归集',
       '模型偏差',
     ])
@@ -77,4 +79,14 @@ it('does not connect disjoint operating intervals, and reports fatigue only for 
   expect(runAnalysis({ ...power, signal: 'load' }, 'fatigue', 3).metrics[0][0]).toContain(
     '窗口损伤',
   )
+})
+
+it('restricts tool routes to Data Exploration and maps topic methods to their category', () => {
+  for (const category of toolCategories) {
+    expect(resolveLocation('#/analysis/' + category.id).page).toBe(category.id)
+    expect(resolveLocation('#/admin/' + category.id).page).not.toBe(category.id)
+  }
+  expect(resolveLocation('#/analysis/AnalysisMethods').page).toBe('ToolSignal')
+  expect(categoryForMethod('association').id).toBe('ToolAssociation')
+  expect(categoryForMethod('fatigue').id).toBe('ToolSpecialty')
 })

@@ -4,7 +4,7 @@ export const analysisThemes = [
   ['AnalysisCompare', '对比验证', '同一时间轴上比较两台模拟机组，定量显示差异。', 'compare'],
   [
     'AnalysisFatigue',
-    '疲劳强度',
+    '疲劳损伤',
     '将样例应力循环与示例 S–N 曲线对照，计算当前窗口的疲劳损伤。',
     'fatigue',
   ],
@@ -30,10 +30,31 @@ export const explorationMethods = {
   anomaly: '异常识别 · 基线标准分',
   compare: '对比验证 · 同时间轴',
   load: '载荷谱 · 雨流计数',
-  fatigue: '疲劳强度 · S–N 与 Miner 损伤',
+  fatigue: '疲劳损伤 · S–N 与 Miner 损伤',
   bias: '模型偏差 · 残差',
 } as const
 export type Method = keyof typeof explorationMethods
+export const toolCategories = [
+  { id: 'ToolSignal', label: '时域／频域／时频域', methods: ['time', 'spectrum', 'spectrogram'] },
+  { id: 'ToolStatistics', label: '概率统计', methods: ['stats'] },
+  { id: 'ToolIdentification', label: '系统辨识', methods: ['identify'] },
+  { id: 'ToolAssociation', label: '关联分析', methods: ['association'] },
+  { id: 'ToolPredictive', label: '判别与回归', methods: ['classify', 'regress'] },
+  { id: 'ToolGrouping', label: '降维聚类', methods: ['cluster'] },
+  {
+    id: 'ToolSpecialty',
+    label: '专题计算',
+    methods: ['anomaly', 'compare', 'load', 'fatigue', 'bias'],
+  },
+] as const satisfies readonly { id: string; label: string; methods: readonly Method[] }[]
+export type AnalysisToolPage = (typeof toolCategories)[number]['id']
+export function categoryForMethod(method: Method) {
+  return (
+    toolCategories.find((category) => category.methods.some((item) => item === method)) ??
+    toolCategories[0]
+  )
+}
+
 export type Signal = 'power' | 'load'
 export type Selection = {
   device: 'WTG-01' | 'WTG-02'

@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { WORKBENCH_MOCK } from '../api/workbench'
 import { auditCategories, auditResults, useAuditPreview } from '../stores/auditPreview'
+import { downloadAuditCsv } from '../utils/auditExport'
 import { formatTimestamp } from '../utils/format'
 import WorkbenchHeader from '../components/workbench/WorkbenchHeader.vue'
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
@@ -47,6 +48,11 @@ const rows = computed(() =>
       title="操作记录"
       description="「样例」用于展示；「本次预览」来自此标签页内发生的演示操作。时间为浏览器本地时间。"
     >
+      <template #actions>
+        <el-button size="small" :disabled="!filtered.length" @click="downloadAuditCsv(filtered)"
+          >导出 CSV（{{ filtered.length }} 条）</el-button
+        >
+      </template>
       <el-form class="workbench-query" label-position="top">
         <el-form-item label="搜索"
           ><el-input v-model="query" clearable placeholder="操作者 / 操作 / 对象"

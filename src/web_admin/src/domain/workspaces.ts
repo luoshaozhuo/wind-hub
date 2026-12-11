@@ -1,4 +1,4 @@
-import { analysisThemes } from './exploration'
+import { analysisThemes, toolCategories } from './exploration'
 
 export const taskPages = [
   ['Pipeline', '链路总览'],
@@ -102,7 +102,8 @@ export const workspaces = [
 
 export type Workspace = (typeof workspaces)[number]
 export type WorkspaceId = Workspace['id']
-export type PageId = Workspace['sections'][number]['pages'][number][0]
+export type PageId =
+  Workspace['sections'][number]['pages'][number][0] | (typeof toolCategories)[number]['id']
 
 export function defaultPage(workspace: Workspace): PageId {
   return workspace.sections[0].pages[0][0]
@@ -118,6 +119,12 @@ export function resolveLocation(hash: string) {
         ? 'AnalysisRegime'
         : page
   const workspace = workspaces.find((item) => item.id === workspaceId) ?? adminWorkspace
+  if (workspace.id === 'analysis') {
+    const tool = toolCategories.find(({ id }) => id === targetPage)
+    if (tool || targetPage === 'AnalysisMethods')
+      return { workspace, page: (tool ?? toolCategories[0]).id }
+  }
+
   const match = workspace.sections
     .flatMap((group) => [...group.pages] as readonly (readonly [PageId, string])[])
     .find(([key]) => key === targetPage)

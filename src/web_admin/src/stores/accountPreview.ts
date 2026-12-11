@@ -5,23 +5,32 @@ import { WORKBENCH_MOCK } from '../api/workbench'
 
 export const accountRoles = ['管理员', '运维人员', '只读用户'] as const
 export type AccountRole = (typeof accountRoles)[number]
-export type PreviewUser = {
-  id: string
-  name: string
-  email: string
-  role: AccountRole
-  enabled: boolean
-}
+export type ProfileInput = { name: string; phone: string; email: string }
+export type PreviewUser = ProfileInput & { id: string; role: AccountRole; enabled: boolean }
+type UserInput = Omit<PreviewUser, 'id'>
+type PreviewVerifier = { salt: string; digest: string }
 export const previewUserId = 'mock-admin'
 const demoUsers: PreviewUser[] = [
-  { id: previewUserId, name: '演示管理员', email: '', role: '管理员', enabled: true },
-  { id: 'mock-operator', name: '演示运维员', email: '', role: '运维人员', enabled: true },
-  { id: 'mock-viewer', name: '演示观察员', email: '', role: '只读用户', enabled: false },
+  { id: previewUserId, name: '演示管理员', phone: '', email: '', role: '管理员', enabled: true },
+  {
+    id: 'mock-operator',
+    name: '演示运维员',
+    phone: '',
+    email: '',
+    role: '运维人员',
+    enabled: true,
+  },
+  { id: 'mock-viewer', name: '演示观察员', phone: '', email: '', role: '只读用户', enabled: false },
 ]
 const key = 'wind-hub:preview-account-v1'
+
 function initialState() {
-  const defaults = { users: demoUsers.map((user) => ({ ...user })), signedIn: true }
-  if (!WORKBENCH_MOCK) return { users: [], signedIn: false }
+  const defaults = {
+    users: demoUsers.map((user) => ({ ...user })),
+    signedIn: true,
+    verifiers: {} as Record<string, PreviewVerifier>,
+  }
+  if (!WORKBENCH_MOCK) return { ...defaults, users: [], signedIn: false }
   try {
     const saved = JSON.parse(sessionStorage.getItem(key) ?? 'null')
     if (
@@ -31,40 +40,95 @@ function initialState() {
       saved.users.some(
         (user: PreviewUser) => user.id === previewUserId && user.role === '管理员' && user.enabled,
       )
-    )
-      return saved as typeof defaults
+    ) {
+      return {
+        ...defaults,
+        signedIn: saved.signedIn as boolean,
+        users: (saved.users as PreviewUser[]).map((user) => ({ ...user, phone: user.phone ?? '' })),
+        verifiers: (saved.verifiers ?? {}) as Record<string, PreviewVerifier>,
+      }
+    }
   } catch {
-    /* The demo can also run without tab storage. */
+    /* Local persistence is optional in the demo. */
   }
   return defaults
 }
-function cleanProfile(name: string, email: string) {
-  name = name.trim()
-  email = email.trim()
+function cleanProfile(input: ProfileInput): ProfileInput {
+  const name = input.name.trim(),
+    phone = input.phone.trim(),
+    email = input.email.trim()
   if (!name || name.length > 32) throw Error('请输入 1–32 个字符的姓名。')
+  if (phone && (!/^\+?[\d ()-]{7,32}$/.test(phone) || !/^\d{7,20}$/.test(phone.replace(/\D/g, ''))))
+    throw Error('联系电话格式不正确。')
   if (email && (email.length > 120 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)))
     throw Error('联系邮箱格式不正确。')
-  return { name, email }
+  return { name, phone, email }
+}
+const hex = (bytes: Uint8Array) =>
+  Array.from(bytes, (x) => x.toString(16).padStart(2, '0')).join('')
+async function derive(password: string, salt: string) {
+  if (!globalThis.crypto?.subtle) throw Error('当前环境不能处理演示密码，请使用 HTTPS 预览。')
+  const bytes = Uint8Array.from(salt.match(/../g) ?? [], (pair) => parseInt(pair, 16))
+  const material = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(password),
+    'PBKDF2',
+    false,
+    ['deriveBits'],
+  )
+  const digest = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', salt: bytes, iterations: 600_000, hash: 'SHA-256' },
+    material,
+    256,
+  )
+  return hex(new Uint8Array(digest))
+}
+async function makeVerifier(password: string): Promise<PreviewVerifier | undefined> {
+  if (!password) return undefined
+  if (password.length < 8 || password.length > 64 || !password.trim())
+    throw Error('演示密码须为 8–64 个字符，且不能全是空格。')
+  const salt = hex(crypto.getRandomValues(new Uint8Array(16)))
+  return { salt, digest: await derive(password, salt) }
 }
 export const useAccountPreview = defineStore('accountPreview', () => {
   const audit = useAuditPreview()
   const initial = initialState()
   const users = ref(initial.users)
   const signedIn = ref(initial.signedIn)
+  const verifiers = ref(initial.verifiers)
   const current = computed(() =>
     signedIn.value ? users.value.find((user) => user.id === previewUserId) : undefined,
   )
+  const passwordRequired = computed(() => Boolean(verifiers.value[previewUserId]))
   function save() {
     try {
-      sessionStorage.setItem(key, JSON.stringify({ users: users.value, signedIn: signedIn.value }))
+      sessionStorage.setItem(
+        key,
+        JSON.stringify({
+          users: users.value,
+          signedIn: signedIn.value,
+          verifiers: verifiers.value,
+        }),
+      )
     } catch {
       /* In-memory fallback. */
     }
   }
-  function changeProfile(name: string, email: string) {
+  function createId() {
+    let id: string
+    do {
+      id = 'wh-' + hex(crypto.getRandomValues(new Uint8Array(6)))
+    } while (users.value.some((row) => row.id === id))
+    return id
+  }
+  async function changeProfile(input: ProfileInput, password = '') {
     if (!WORKBENCH_MOCK || !current.value) throw Error('当前没有可编辑的演示账号。')
     const actor = current.value.name
-    Object.assign(current.value, cleanProfile(name, email))
+    const profile = cleanProfile(input)
+    const verifier = await makeVerifier(password)
+    if (!current.value) throw Error('演示会话已退出。')
+    Object.assign(current.value, profile)
+    if (verifier) verifiers.value[previewUserId] = verifier
     audit.record({
       actor,
       category: '账号',
@@ -72,35 +136,52 @@ export const useAccountPreview = defineStore('accountPreview', () => {
       target: previewUserId,
       result: '成功',
     })
+    if (verifier)
+      audit.record({
+        actor,
+        category: '账号',
+        action: '更改登录密码',
+        target: previewUserId,
+        result: '成功',
+      })
     save()
   }
-  function saveUser(user: PreviewUser, existing = false) {
+  async function saveUser(input: UserInput, existingId?: string, password = '') {
     if (!WORKBENCH_MOCK || current.value?.role !== '管理员')
       throw Error('用户管理仅在管理员演示会话中可用。')
-    const id = user.id.trim()
-    if (!/^[a-z][a-z0-9_.-]{2,31}$/i.test(id))
-      throw Error('账号需以字母开头，并使用 3–32 个字母、数字或 . _ -。')
-    if (id.toLowerCase() === previewUserId)
-      throw Error('当前用户请通过「修改个人信息」编辑，不能在此修改角色或停用。')
-    if (!accountRoles.includes(user.role)) throw Error('请选择有效角色。')
-    const index = users.value.findIndex((row) => row.id.toLowerCase() === id.toLowerCase())
-    if (existing ? index < 0 : index >= 0)
-      throw Error(existing ? '该用户已不存在。' : '该账号已存在。')
-    const next = { ...user, ...cleanProfile(user.name, user.email), id }
-    if (existing) users.value.splice(index, 1, next)
+    if (existingId === previewUserId && (input.role !== '管理员' || !input.enabled))
+      throw Error('不能在此修改当前账号的角色或停用自身。')
+    if (!accountRoles.includes(input.role)) throw Error('请选择有效角色。')
+    const id = existingId ?? createId()
+    const profile = cleanProfile(input)
+    const verifier = await makeVerifier(password)
+    if (current.value?.role !== '管理员') throw Error('演示会话已退出。')
+    const index = users.value.findIndex((row) => row.id === id)
+    if (existingId && index < 0) throw Error('该用户已不存在。')
+    const next = { ...profile, role: input.role, enabled: input.enabled, id }
+    if (index >= 0) users.value.splice(index, 1, next)
     else users.value.push(next)
+    if (verifier) verifiers.value[id] = verifier
     audit.record({
       actor: current.value.name,
       category: '账号',
-      action: existing ? '编辑用户' : '新增用户',
+      action: existingId ? '编辑用户' : '新增用户',
       target: id,
       result: '成功',
     })
+    if (verifier)
+      audit.record({
+        actor: current.value.name,
+        category: '账号',
+        action: '设置演示密码',
+        target: id,
+        result: '成功',
+      })
     save()
+    return id
   }
-  function setSignedIn(value: boolean) {
-    if (!WORKBENCH_MOCK) return
-    if (signedIn.value === value) return
+  function changeSession(value: boolean) {
+    if (!WORKBENCH_MOCK || signedIn.value === value) return
     const actor = users.value.find((user) => user.id === previewUserId)?.name ?? '演示管理员'
     signedIn.value = value
     audit.record({
@@ -112,5 +193,28 @@ export const useAccountPreview = defineStore('accountPreview', () => {
     })
     save()
   }
-  return { users, current, signedIn, changeProfile, saveUser, setSignedIn }
+  function signOut() {
+    changeSession(false)
+  }
+  async function signIn(password: string) {
+    if (!WORKBENCH_MOCK) return
+    const verifier = verifiers.value[previewUserId]
+    if (
+      verifier &&
+      (!password ||
+        password.length > 64 ||
+        (await derive(password, verifier.salt)) !== verifier.digest)
+    ) {
+      audit.record({
+        actor: previewUserId,
+        category: '账号',
+        action: '进入演示会话',
+        target: previewUserId,
+        result: '失败',
+      })
+      throw Error('演示密码不正确。')
+    }
+    changeSession(true)
+  }
+  return { users, current, signedIn, passwordRequired, changeProfile, saveUser, signOut, signIn }
 })

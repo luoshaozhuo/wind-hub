@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { ArrowDown, QuestionFilled, SwitchButton, User } from '@element-plus/icons-vue'
+import { QuestionFilled, SwitchButton, User } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { WORKBENCH_MOCK } from '../../api/workbench'
 import { useAccountPreview } from '../../stores/accountPreview'
@@ -15,7 +15,10 @@ const initial = computed(() =>
 const profileOpen = ref(false)
 const helpOpen = ref(false)
 const displayName = ref('')
+const phone = ref('')
 const email = ref('')
+const password = ref('')
+const saving = ref(false)
 const error = ref('')
 const details = computed(() => [
   ['出品方', WORKBENCH_MOCK ? 'wind-hub（演示）' : '未配置'],
@@ -28,7 +31,9 @@ async function command(value: string) {
   if (value === 'help') helpOpen.value = true
   if (value === 'profile' && account.current) {
     displayName.value = account.current.name
+    phone.value = account.current.phone
     email.value = account.current.email
+    password.value = ''
     error.value = ''
     profileOpen.value = true
   }
@@ -50,13 +55,21 @@ async function command(value: string) {
   }
 }
 
-function save() {
+async function save() {
+  if (saving.value) return
+  saving.value = true
   try {
-    account.changeProfile(displayName.value, email.value)
+    await account.changeProfile(
+      { name: displayName.value, phone: phone.value, email: email.value },
+      password.value,
+    )
+    password.value = ''
     profileOpen.value = false
     ElMessage.success('个人信息已保存')
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : '保存失败。'
+  } finally {
+    saving.value = false
   }
 }
 </script>
@@ -75,7 +88,6 @@ function save() {
           <strong :title="name">{{ name }}</strong>
           <span>{{ role }}</span>
         </span>
-        <el-icon aria-hidden="true"><ArrowDown /></el-icon>
       </button>
       <template #dropdown>
         <el-dropdown-menu>
@@ -95,15 +107,29 @@ function save() {
     </el-dropdown>
     <el-dialog v-model="profileOpen" append-to-body title="修改个人信息" width="min(28rem, 94vw)">
       <el-form label-position="top" @submit.prevent="save">
-        <el-form-item label="姓名"><el-input v-model="displayName" maxlength="32" /></el-form-item>
-        <el-form-item label="个人邮箱（可选）"
-          ><el-input v-model="email" maxlength="120" type="email"
+        <el-form-item label="账号 ID"
+          ><el-input :model-value="account.current?.id" readonly
         /></el-form-item>
         <el-form-item label="角色"><el-input :model-value="role" readonly /></el-form-item>
+        <el-form-item label="姓名"><el-input v-model="displayName" maxlength="32" /></el-form-item>
+        <el-form-item label="登录密码"
+          ><el-input
+            v-model="password"
+            type="password"
+            autocomplete="new-password"
+            maxlength="64"
+            placeholder="留空不修改，仅填写演示密码"
+        /></el-form-item>
+        <el-form-item label="联系电话"
+          ><el-input v-model="phone" type="tel" maxlength="32"
+        /></el-form-item>
+        <el-form-item label="联系邮箱"
+          ><el-input v-model="email" maxlength="120" type="email"
+        /></el-form-item>
         <el-alert v-if="error" :title="error" type="error" show-icon :closable="false" />
         <div class="workbench-actions workspace-account-actions">
           <el-button @click="profileOpen = false">取消</el-button>
-          <el-button native-type="submit" type="primary">保存</el-button>
+          <el-button native-type="submit" type="primary" :loading="saving">保存</el-button>
         </div>
       </el-form>
     </el-dialog>

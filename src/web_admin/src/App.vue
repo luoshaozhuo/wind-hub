@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Expand, Fold } from '@element-plus/icons-vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import OverviewPage from './pages/OverviewPage.vue'
 import SystemOverviewPage from './pages/SystemOverviewPage.vue'
@@ -50,6 +51,28 @@ const signedOut = computed(() => WORKBENCH_MOCK && !account.signedIn)
 const { isMobile, isDesktop } = useViewport()
 const location = ref(resolveLocation(window.location.hash))
 const mobileNavOpen = ref(false)
+const sidebarVisible = ref(true)
+const signInPassword = ref('')
+const signInError = ref('')
+const signInBusy = ref(false)
+const sidebarOpen = computed(() => (isMobile.value ? mobileNavOpen.value : sidebarVisible.value))
+function toggleSidebar() {
+  if (isMobile.value) mobileNavOpen.value = !mobileNavOpen.value
+  else sidebarVisible.value = !sidebarVisible.value
+}
+async function reenterPreview() {
+  if (signInBusy.value) return
+  signInBusy.value = true
+  signInError.value = ''
+  try {
+    await account.signIn(signInPassword.value)
+    signInPassword.value = ''
+  } catch (cause) {
+    signInError.value = cause instanceof Error ? cause.message : '无法进入演示。'
+  } finally {
+    signInBusy.value = false
+  }
+}
 const selectedSite = ref('')
 const configurationTab = ref('project')
 const dataPathDirty = ref(false)
@@ -131,7 +154,9 @@ function logoutPreview() {
   if (!mayLeaveDataPath()) return
   mobileNavOpen.value = false
   configurationTab.value = 'project'
-  account.setSignedIn(false)
+  signInError.value = ''
+  signInPassword.value = ''
+  account.signOut()
 }
 function navigate(id: WorkspaceId, page: PageId) {
   if (page !== menu.value && !mayLeaveDataPath()) return
@@ -189,7 +214,21 @@ const energySection = computed(() =>
   <main v-if="signedOut" class="preview-signed-out">
     <el-card shadow="never">
       <el-empty description="已退出 wind-hub 演示会话">
-        <el-button type="primary" @click="account.setSignedIn(true)">重新进入演示</el-button>
+        <el-form label-position="top" @submit.prevent="reenterPreview" class="preview-signin-form">
+          <el-form-item v-if="account.passwordRequired" label="演示登录密码">
+            <el-input v-model="signInPassword" type="password" autocomplete="off" maxlength="64" />
+          </el-form-item>
+          <el-alert
+            v-if="signInError"
+            type="error"
+            :title="signInError"
+            :closable="false"
+            show-icon
+          />
+          <el-button type="primary" native-type="submit" :loading="signInBusy"
+            >重新进入演示</el-button
+          >
+        </el-form>
       </el-empty>
     </el-card>
   </main>
@@ -197,6 +236,15 @@ const energySection = computed(() =>
     <div class="workbench-top">
       <el-header class="app-header workbench-header">
         <div class="header-title">
+          <el-button
+            :aria-label="sidebarOpen ? '隐藏侧栏' : '显示侧栏'"
+            :title="sidebarOpen ? '隐藏侧栏' : '显示侧栏'"
+            :aria-expanded="sidebarOpen"
+            :icon="sidebarOpen ? Fold : Expand"
+            text
+            class="sidebar-toggle"
+            @click="toggleSidebar"
+          />
           <b>wind-hub</b>
           <span v-if="isDesktop">集成化 UI</span>
         </div>
@@ -231,12 +279,16 @@ const energySection = computed(() =>
             :label="item.label"
           />
         </el-select>
-        <el-button aria-label="打开主题菜单" @click="mobileNavOpen = true">菜单</el-button>
       </div>
     </div>
 
     <el-container class="app-main-shell">
-      <el-aside v-if="!isMobile" width="var(--app-sidebar-width)" class="app-sidebar">
+      <el-aside
+        v-show="sidebarVisible"
+        v-if="!isMobile"
+        width="var(--app-sidebar-width)"
+        class="app-sidebar"
+      >
         <nav
           v-if="hasWorkspaceMenu"
           class="workspace-nav-scroll"
@@ -377,6 +429,19 @@ const energySection = computed(() =>
 </template>
 
 <style scoped>
+.workbench-header .header-title {
+  align-items: center;
+  flex-direction: row;
+  max-width: 100%;
+}
+.sidebar-toggle {
+  flex: none;
+  padding-inline: var(--app-space-2);
+}
+.preview-signin-form {
+  display: grid;
+  gap: var(--app-space-3);
+}
 .app-sidebar,
 .workspace-mobile-sidebar {
   display: flex;

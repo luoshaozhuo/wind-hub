@@ -10,6 +10,8 @@ import WorkbenchHeader from '../components/workbench/WorkbenchHeader.vue'
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
 import {
   analysisThemes,
+  categoryForMethod,
+  toolCategories,
   datasetVersion,
   explorationMethods,
   runAnalysis,
@@ -37,16 +39,20 @@ const parameter = ref(0)
 const saved = ref<{ selection: Selection; method: Method; parameter: number }>()
 const result = ref<AnalysisResult>()
 const error = ref('')
+const category = computed(() => toolCategories.find((item) => item.id === props.page))
+const methodsHere = computed(() => category.value?.methods ?? [method.value])
 const theme = computed(() => analysisThemes.find(([id]) => id === props.page))
 const title = computed(
-  () => theme.value?.[1] ?? (props.page === 'Explore' ? '数据工作台' : '分析工具'),
+  () =>
+    theme.value?.[1] ??
+    (props.page === 'Explore' ? '数据工作台' : (category.value?.label ?? '分析工具')),
 )
 const description = computed(
   () =>
     theme.value?.[2] ??
     (props.page === 'Explore'
       ? '预览数据、保存样本范围，再进入分析。'
-      : '直接选择算法和参数，不必先进入业务主题。'),
+      : '分析工具 · 直接选择此类方法和参数，不必先进入业务主题。'),
 )
 const parameterLabels: Partial<Record<Method, string>> = {
   spectrum: '窗长（点）',
@@ -99,7 +105,11 @@ watch(
   () => props.page,
   () => {
     const configured = props.page === 'AnalysisRegime' ? regimeTab.value : theme.value?.[3]
-    if (!configured) return
+    if (!configured) {
+      const target = category.value
+      if (target && !target.methods.some((id) => id === method.value)) setMethod(target.methods[0])
+      return
+    }
     setMethod(configured)
     if (configured === 'load' || configured === 'fatigue') selection.value.signal = 'load'
     if (configured === 'bias') selection.value.signal = 'power'
@@ -164,6 +174,7 @@ function restore() {
   if (!theme.value) {
     method.value = saved.value.method
     parameter.value = saved.value.parameter
+    if (category.value) emit('navigate', categoryForMethod(saved.value.method).id)
   }
 }
 
@@ -271,7 +282,7 @@ const chart = computed<EChartsOption>(() => {
       </ExplorationDataPicker>
       <WorkbenchPanel v-if="page === 'Explore'" compact title="从哪里开始">
         <div class="workbench-actions exploration-start">
-          <el-button type="primary" @click="emit('navigate', 'AnalysisMethods')"
+          <el-button type="primary" @click="emit('navigate', categoryForMethod(method).id)"
             >进入分析工具</el-button
           >
           <el-button @click="emit('navigate', 'AnalysisCompare')">用这组数据做对比验证</el-button>
@@ -299,9 +310,9 @@ const chart = computed<EChartsOption>(() => {
               @change="setMethod"
             >
               <el-option
-                v-for="(label, id) in explorationMethods"
+                v-for="id in methodsHere"
                 :key="id"
-                :label="label"
+                :label="explorationMethods[id]"
                 :value="id"
               />
             </el-select>
@@ -319,7 +330,7 @@ const chart = computed<EChartsOption>(() => {
         </el-form>
         <div class="workbench-actions exploration-start">
           <el-button type="primary" @click="run">运行分析</el-button>
-          <el-button v-if="theme" @click="emit('navigate', 'AnalysisMethods')"
+          <el-button v-if="theme" @click="emit('navigate', categoryForMethod(method).id)"
             >带到分析工具</el-button
           >
         </div>

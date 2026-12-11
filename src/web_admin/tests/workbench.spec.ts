@@ -29,7 +29,9 @@ describe('workbench navigation', () => {
     for (const workspace of workspaces) {
       for (const section of workspace.sections) {
         for (const [id] of section.pages)
-          expect(resolveLocation(`#/${workspace.id}/${id}`).page).toBe(id)
+          expect(resolveLocation(`#/${workspace.id}/${id}`).page).toBe(
+            id === 'AnalysisMethods' ? 'ToolSignal' : id,
+          )
       }
     }
   })

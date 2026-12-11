@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { WORKBENCH_MOCK } from '../../api/workbench'
+import { toolCategories } from '../../domain/exploration'
 import { taskPages } from '../../domain/workspaces'
 import type { PageId, Workspace } from '../../domain/workspaces'
 const props = defineProps<{ workspace: Workspace; active: PageId }>()
@@ -33,11 +34,22 @@ defineEmits<{ select: [key: PageId] }>()
 </script>
 
 <template>
-  <el-menu :default-active="activeMenu" class="app-menu" @select="$emit('select', $event)">
+  <el-menu
+    :default-active="activeMenu"
+    :default-openeds="workspace.id === 'analysis' ? ['AnalysisMethods'] : []"
+    class="app-menu"
+    @select="$emit('select', $event)"
+  >
     <el-menu-item-group v-for="section in sections" :key="section.label" :title="section.label">
-      <el-menu-item v-for="[key, label] in section.pages" :key="key" :index="key">{{
-        label
-      }}</el-menu-item>
+      <template v-for="[key, label] in section.pages" :key="key">
+        <el-sub-menu v-if="key === 'AnalysisMethods'" :index="key">
+          <template #title>{{ label }}</template>
+          <el-menu-item v-for="category in toolCategories" :key="category.id" :index="category.id">
+            {{ category.label }}
+          </el-menu-item>
+        </el-sub-menu>
+        <el-menu-item v-else :index="key">{{ label }}</el-menu-item>
+      </template>
     </el-menu-item-group>
   </el-menu>
 </template>

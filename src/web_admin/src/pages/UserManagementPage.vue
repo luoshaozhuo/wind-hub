@@ -12,9 +12,12 @@ const query = ref('')
 const editOpen = ref(false)
 const existing = ref(false)
 const error = ref('')
+const password = ref('')
+const saving = ref(false)
 const freshUser = (): PreviewUser => ({
   id: '',
   name: '',
+  phone: '',
   email: '',
   role: '只读用户',
   enabled: true,
@@ -27,19 +30,24 @@ const list = computed(() => {
   )
 })
 function edit(user?: PreviewUser) {
-  if (user?.id === previewUserId) return
   existing.value = Boolean(user)
   draft.value = user ? { ...user } : freshUser()
+  password.value = ''
   error.value = ''
   editOpen.value = true
 }
-function save() {
+async function save() {
+  if (saving.value) return
+  saving.value = true
   try {
-    account.saveUser(draft.value, existing.value)
+    await account.saveUser(draft.value, existing.value ? draft.value.id : undefined, password.value)
+    password.value = ''
     editOpen.value = false
     ElMessage.success('演示用户已保存')
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : '保存失败。'
+  } finally {
+    saving.value = false
   }
 }
 </script>
@@ -57,7 +65,7 @@ function save() {
       v-else
       compact
       title="用户列表"
-      description="演示账号仅在当前标签页有效，无真实权限或密码。"
+      description="仅用于当前标签页演示，不对应真实账号、权限或凭据。"
     >
       <template #actions>
         <el-input
@@ -71,8 +79,10 @@ function save() {
       </template>
       <el-table :data="list" size="small" aria-label="用户列表">
         <el-table-column prop="name" label="姓名" min-width="120" />
-        <el-table-column prop="id" label="账号" min-width="125" />
+        <el-table-column prop="id" label="账号 ID" min-width="125" />
         <el-table-column prop="role" label="角色" min-width="95" />
+        <el-table-column prop="phone" label="联系电话" min-width="125" />
+        <el-table-column prop="email" label="联系邮箱" min-width="145" show-overflow-tooltip />
         <el-table-column label="状态" width="85">
           <template #default="{ row }"
             ><el-tag :type="row.enabled ? 'success' : 'info'" effect="plain">{{
@@ -82,8 +92,7 @@ function save() {
         </el-table-column>
         <el-table-column label="操作" width="100">
           <template #default="{ row }">
-            <span v-if="row.id === previewUserId" class="app-caption">当前账号</span>
-            <el-button v-else link type="primary" @click="edit(row)">编辑</el-button>
+            <el-button link type="primary" @click="edit(row)">编辑</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -96,23 +105,40 @@ function save() {
     width="min(28rem, 94vw)"
   >
     <el-form label-position="top" @submit.prevent="save">
-      <el-form-item label="账号"
-        ><el-input v-model="draft.id" maxlength="32" :readonly="existing"
+      <el-form-item label="账号 ID"
+        ><el-input :model-value="draft.id" readonly placeholder="保存后自动生成"
       /></el-form-item>
       <el-form-item label="姓名"><el-input v-model="draft.name" maxlength="32" /></el-form-item>
-      <el-form-item label="邮箱（可选）"
+      <el-form-item label="登录密码"
+        ><el-input
+          v-model="password"
+          type="password"
+          autocomplete="new-password"
+          maxlength="64"
+          placeholder="仅填写演示密码，留空不修改"
+      /></el-form-item>
+      <el-form-item label="联系电话"
+        ><el-input v-model="draft.phone" type="tel" maxlength="32"
+      /></el-form-item>
+      <el-form-item label="联系邮箱"
         ><el-input v-model="draft.email" type="email" maxlength="120"
       /></el-form-item>
       <el-form-item label="角色">
-        <el-select v-model="draft.role" aria-label="用户角色">
+        <el-select
+          v-model="draft.role"
+          aria-label="用户角色"
+          :disabled="draft.id === previewUserId"
+        >
           <el-option v-for="role in accountRoles" :key="role" :label="role" :value="role" />
         </el-select>
       </el-form-item>
-      <el-form-item label="启用账号"><el-switch v-model="draft.enabled" /></el-form-item>
+      <el-form-item label="启用账号"
+        ><el-switch v-model="draft.enabled" :disabled="draft.id === previewUserId"
+      /></el-form-item>
       <el-alert v-if="error" :title="error" type="error" show-icon :closable="false" />
       <div class="workbench-actions user-dialog-actions">
         <el-button @click="editOpen = false">取消</el-button>
-        <el-button native-type="submit" type="primary">保存</el-button>
+        <el-button native-type="submit" type="primary" :loading="saving">保存</el-button>
       </div>
     </el-form>
   </el-dialog>
