@@ -24,6 +24,13 @@ _TOKEN = "1" * 32
 _HASH = "a" * 64
 
 
+@pytest.fixture(autouse=True)
+def _isolated_fence_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    semantics = tmp_path / "semantics"
+    semantics.mkdir()
+    monkeypatch.setenv("WIND_HUB_SINK_SEMANTICS_DIR", str(semantics))
+
+
 def _recover(*, token: str = _TOKEN, acknowledged: bool = True) -> tuple[Path, ...]:
     return recover_operator_active_fences(
         _fence_dir(),
