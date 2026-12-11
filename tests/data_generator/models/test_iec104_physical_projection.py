@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import pytest
 
-from data_generator.application.physical_engine import _encode_iec104_physical
-from data_generator.domain.model import GeneratorError
+from data_generator.application.physical_engine import PhysicalEngine, _encode_iec104_physical
+from data_generator.domain.model import GeneratorError, Scalar
+from data_generator.domain.scenario import Scenario
 
 pytestmark = [pytest.mark.module, pytest.mark.functional]
 
@@ -37,16 +38,16 @@ def test_scaled_power_obeys_declared_offset_and_even_tie_rounding() -> None:
         (float("nan"), {"iec104_scaled": {"scale": 1.0, "offset": 0.0}}),
         (float("inf"), {"iec104_scaled": {"scale": 1.0, "offset": 0.0}}),
         (2.0, {"iec104_scaled": {"scale": 0.0, "offset": 0.0}}),
-        (2.0, {"iec104_scaled": {"scale": -1.0, "offset": 0.0}}),
+        (2.0, {"iec104_scaled": {"scale": 0.0, "offset": 0.0}}),
         (True, {"iec104_scaled": {"scale": 1.0, "offset": 0.0}}),
         ("5", {"iec104_scaled": {"scale": 1.0, "offset": 0.0}}),
     ],
 )
 def test_scaled_power_rejects_unencodable_values(
-    value: object, metadata: dict[str, object]
+    value: Scalar, metadata: dict[str, object]
 ) -> None:
     with pytest.raises(GeneratorError, match="IEC104 scaled measurement"):
-        _encode_iec104_physical(value, metadata)  # type: ignore[arg-type]
+        _encode_iec104_physical(value, metadata)
 
 
 @pytest.mark.parametrize(("value", "expected"), [(0, False), (1, True), (True, True)])
@@ -55,10 +56,61 @@ def test_single_point_maps_only_declared_boolean_states(value: int | bool, expec
 
 
 @pytest.mark.parametrize("value", [-1, 2, 0.0, 1.0, "1"])
-def test_single_point_rejects_ambiguous_states(value: object) -> None:
+def test_single_point_rejects_ambiguous_states(value: Scalar) -> None:
     with pytest.raises(GeneratorError, match="boolean state"):
-        _encode_iec104_physical(value, {"iec104_single": True})  # type: ignore[arg-type]
+        _encode_iec104_physical(value, {"iec104_single": True})
 
 
 def test_other_protocol_physical_outputs_keep_original_precision() -> None:
     assert _encode_iec104_physical(1499.3, {"data_type": "float32"}) == 1499.3
+
+
+def test_signed_negative_point_scale_is_not_implicitly_clipped() -> None:
+    encoded = _encode_iec104_physical(
+        500.0, {"iec104_scaled": {"scale": -100.0, "offset": 0.0}}
+    )
+    assert encoded == -5
+
+
+def test_wtg_physical_generation_encodes_native_iec104_telemetry(
+    make_params, make_weather_config
+) -> None:
+    scenario = Scenario(
+        scenario_id="iec104-wtg",
+        version="1.0",
+        description="source-unit physical monitoring",
+        source={"kind": "simulation"},
+        devices=("wtg",),
+        points={
+            ("wtg", "active_power"): {
+                "data_type": "int32",
+                "variable_id": "active_power",
+                "iec104_scaled": {"scale": 1000.0, "offset": 0.0},
+            },
+            ("wtg", "device_running"): {
+                "data_type": "bool",
+                "variable_id": "running_status",
+                "iec104_single": True,
+            },
+        },
+        mappings=(),
+        gateways={},
+        models={
+            "wtg-model": {
+                "kind": "physical",
+                "device_kind": "wtg",
+                "parameters": make_params("turbine"),
+                "weather_ref": "site-a",
+            }
+        },
+        weather={"site-a": make_weather_config()},
+        bindings={"wtg": {"device_id": "wtg", "model_ref": "wtg-model"}},
+    )
+    engine = PhysicalEngine(scenario)
+    result = engine.advance(0.05, 1)
+    raw = result[("wtg", "active_power")]
+    state = result[("wtg", "device_running")]
+    assert type(raw) is int
+    assert raw == round(engine.last["wtg"]["active_power"] / 1000)
+    assert type(state) is bool
+    assert state is bool(engine.last["wtg"]["running_status"])
