@@ -159,7 +159,7 @@ def provision(db: sqlite3.Connection) -> None:
         simulation["scenario_id"] = scenario
         outbound["simulation"] = simulation
         db.execute(
-            "UPDATE task_gateway SET control=? WHERE id=?",
+            "UPDATE task_gateway SET control=?, enabled=1 WHERE id=?",
             (json.dumps(outbound, separators=(",", ":"), sort_keys=True), g2_task),
         )
         _put_commander(db, device_id=device_id, gateway_task_id=g2_task)
