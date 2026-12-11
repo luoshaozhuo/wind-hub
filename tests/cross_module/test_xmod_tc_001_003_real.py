@@ -77,7 +77,7 @@ def _observe_generation(
     assert generator["device_id"] == segment["source_device_id"]
     assert generator["point_id"] == segment["source_point_id"]
     since = datetime.now(UTC)
-    sequence_fence = collector_stream_last_sequence(segment["nats"]) if persistent else 0
+    sequence_fence = collector_stream_last_sequence(segment["nats"])
     with grpc.insecure_channel(generator["endpoint"]) as channel:
         api = dg_rpc.DataGeneratorServiceStub(channel)
         metadata = (("authorization", f"Bearer {require_token(generator['token_env'])}"),)
@@ -152,6 +152,43 @@ def _observe_generation(
                             ),
                             None,
                         )
+                        # Latest JetStream and latest Redis need not be the same
+                        # instant. Reconcile by immutable source identity within
+                        # this Generation's read-only sequence-fenced window.
+                        if matching is None and observed["redis"]:
+                            batch_ids, window_rows = read_collector_batches_window(
+                                segment["nats"],
+                                after_sequence=sequence_fence,
+                                since=since,
+                                until=datetime.now(UTC),
+                            )
+                            redis_sample = observed["redis"][0]
+                            candidates = [
+                                item for item in window_rows
+                                if item["sample_id"] == redis_sample["sample_id"]
+                            ]
+                            matching = next(
+                                (
+                                    source
+                                    for source in truth
+                                    if _matching(
+                                        [source],
+                                        [redis_sample],
+                                        seconds=float(tolerance["seconds"]),
+                                        relative=float(tolerance["value_relative"]),
+                                    )
+                                    and _matching(
+                                        [source],
+                                        candidates,
+                                        seconds=float(tolerance["seconds"]),
+                                        relative=float(tolerance["value_relative"]),
+                                    )
+                                ),
+                                None,
+                            )
+                            if matching is not None:
+                                batch_id = candidates[0]["batch_id"]
+                                observed["nats"] = candidates
                     if matching is not None:
                         return {
                             "tc": "XMOD-TC-003-01" if persistent else "XMOD-TC-001-01",
@@ -179,7 +216,18 @@ def _observe_generation(
                         }
                 time.sleep(2)
             pytest.fail(
-                "FAIL: source generation was not observed through every required real endpoint"
+                "FAIL: source generation was not observed through every required real endpoint; "
+                + json.dumps(
+                    {
+                        "truth_samples": len(truth),
+                        "outlet_counts": {key: len(rows) for key, rows in observed.items()},
+                        "latest_redis_sample_id": (
+                            observed["redis"][0].get("sample_id")
+                            if observed.get("redis")
+                            else None
+                        ),
+                    }
+                )
             )
         finally:
             stopped = api.StopGeneration(
