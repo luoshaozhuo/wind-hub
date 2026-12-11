@@ -10,6 +10,7 @@ Gateway2 execution-side event.
 from __future__ import annotations
 
 import base64
+import hmac
 import json
 import math
 import os
@@ -121,6 +122,36 @@ def _require_active_control_hash(expected_hash: str, ingress: dict, commander_co
             f"BLOCKED: {name} active config_hash differs from signed control manifest; "
             "restart the isolated service after configuration supply and re-sign"
         )
+
+
+def _require_control_token_pair(
+    gateway_container: dict, commander_container: dict, project: str, query_token_env: str
+) -> None:
+    """比对隔离容器中的实际成对令牌，不记录任何令牌原文。"""
+    gateway = docker_inspect(
+        gateway_container["container"], gateway_container.get("project", project)
+    )
+    commander_state = docker_inspect(
+        commander_container["container"], commander_container.get("project", project)
+    )
+
+    def credential(state: dict, name: str) -> str:
+        entries = [
+            item.split("=", 1)[1]
+            for item in state["Config"]["Env"]
+            if item.startswith(name + "=")
+        ]
+        assert len(entries) == 1 and len(entries[0]) >= 32, (
+            f"BLOCKED: isolated container credential {name} is not provisioned"
+        )
+        return entries[0]
+
+    source = credential(gateway, "WIND_HUB_GATEWAY_COMMANDER_TOKEN")
+    target = credential(commander_state, "WIND_HUB_COMMANDER_GATEWAY_TOKEN")
+    test_caller = require_token(query_token_env)
+    assert hmac.compare_digest(source, target) and hmac.compare_digest(
+        source, test_caller
+    ), "BLOCKED: G1 outbound / Commander inbound / test gateway-query tokens differ"
 
 
 def _require_commander_gateway_query(
@@ -325,6 +356,12 @@ def test_real_dcems_command_produces_generator_execution_and_return_feedback(
         docker_inspect(config[key]["container"], config["business_project"])
     docker_inspect(dcems["db_container"], dcems["compose_project"])
     ingress = config["gateway_g1"]
+    _require_control_token_pair(
+        config["gateway_g1"],
+        config["commander"],
+        config["business_project"],
+        config["commander"]["gateway_query_token_env"],
+    )
     _require_active_control_hash(
         config["configuration"]["expected_config_hash"], ingress, config["commander"]
     )
