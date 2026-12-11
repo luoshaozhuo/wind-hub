@@ -468,6 +468,8 @@ class SinkRuntime:
             if not process.is_alive() or process.pid is None:
                 raise RuntimeError(f"Sink {role} preflight process exited")
             self._claim_fence(role, selected)
+            if not process.is_alive():
+                raise RuntimeError(f"Sink {role} preflight worker exited before activation")
             self._activate_fence(role, process.pid)
             activation_gate.set()
         except BaseException:
