@@ -6,9 +6,10 @@ import {
   type PointObservation,
   type PortObservation,
 } from '../domain/siteDiagnostics'
-import { modelOf, pointsOfTable, unitsSeed, type MockPointDef } from './data'
+import { modelOf, pointsOfTable, unitsSeed, type MockDevice, type MockPointDef } from './data'
 import { deviceConnected } from './scenarios'
-import { engineeringValue, findDevice, protocolReadPoint, writeDevicePoint } from './service'
+import { configuredMockFarm, farmDeviceEntries, findFarmDevice } from './farmDevices'
+import { engineeringValue, protocolReadPoint, writeDevicePoint } from './service'
 import { mockState } from './state'
 import { pointBoolAt, pointValueAt } from './values'
 
@@ -42,9 +43,6 @@ const protocolPort: Record<string, number> = { modbus: 502, iec104: 2404, ads: 4
 function fail(message: string, status = 400) {
   return HttpResponse.json({ error: { message } }, { status })
 }
-function currentSite(id: unknown) {
-  return Boolean(mockState.settings.site_id) && mockState.settings.site_id === id
-}
 function writable(point: MockPointDef) {
   return (
     point.point_groups.includes('control') &&
@@ -53,12 +51,15 @@ function writable(point: MockPointDef) {
     ['float32', 'int32', 'int16', 'uint16', 'bool'].includes(point.data_type)
   )
 }
-function inventory() {
-  return [
+function inventory(siteId: string) {
+  const hosts = [
     { ip: '192.168.10.20', hostname: 'host-01', up: true, ports: [22, 443, 6379, 9092] },
     { ip: '192.168.10.21', hostname: 'host-02', up: false, ports: [] },
     { ip: '192.168.10.29', hostname: null, up: true, ports: [80, 1883] },
-    ...mockState.devices.map((d) => ({
+  ]
+  return [
+    ...(siteId === mockState.settings.site_id ? hosts : []),
+    ...farmDeviceEntries(siteId).map(({ device: d }) => ({
       ip: d.host,
       hostname: null,
       up: deviceConnected(d.device_id, d.enabled),
@@ -92,8 +93,9 @@ function scalar(value: number | boolean, type: string) {
     decoded,
   }
 }
-function observation(deviceId: string, point: MockPointDef, index: number): PointObservation {
-  const response = protocolReadPoint(deviceId, point.point_id)
+function observation(device: MockDevice, point: MockPointDef, index: number): PointObservation {
+  const deviceId = device.device_id
+  const response = protocolReadPoint(deviceId, point.point_id, device)
   const common = {
     point: point.point_id,
     dataType: point.data_type,
@@ -112,16 +114,25 @@ function observation(deviceId: string, point: MockPointDef, index: number): Poin
 
 export const siteDiagnosticsHandlers = [
   http.get(root + '/catalog', ({ params }) => {
-    if (!currentSite(params.siteId)) return fail('请先选择已配置的电场。', 409)
+    if (!configuredMockFarm(params.siteId)) return fail('请先选择已配置的电场。', 409)
+    const devices = farmDeviceEntries(params.siteId)
+    const networks = devices
+      .map(({ device }) => subnetOf(device.host + '/24')?.network)
+      .filter((network): network is string => Boolean(network))
     return HttpResponse.json({
-      networks: configuredNetworks,
-      instances: mockState.devices.map(({ device_id, host }) => ({ id: device_id, address: host })),
+      networks: [
+        ...new Set([
+          ...(params.siteId === mockState.settings.site_id ? configuredNetworks : []),
+          ...networks,
+        ]),
+      ],
+      instances: devices.map(({ id, device }) => ({ id, address: device.host })),
       writable: Object.fromEntries(
-        mockState.devices
-          .filter((d) => d.enabled)
-          .map((d) => [
-            d.device_id,
-            pointsOfTable(modelOf(d)?.point_table ?? '')
+        devices
+          .filter(({ device }) => device.enabled)
+          .map(({ id, device }) => [
+            id,
+            pointsOfTable(modelOf(device)?.point_table ?? '')
               .filter(writable)
               .map((p) => p.point_id),
           ]),
@@ -132,10 +143,10 @@ export const siteDiagnosticsHandlers = [
     const body = (await request.json().catch(() => null)) as { network?: unknown } | null
     await delay(350)
     if (request.signal.aborted) return fail('请求已中止。', 409)
-    if (!currentSite(params.siteId)) return fail('风场已切换。', 409)
+    if (!configuredMockFarm(params.siteId)) return fail('风场已切换。', 409)
     const subnet = typeof body?.network === 'string' ? subnetOf(body.network) : null
     if (!subnet) return fail('请输入有效的 IPv4 网段。')
-    const entries = inventory().filter((entry) => subnet.contains(entry.ip))
+    const entries = inventory(params.siteId).filter((entry) => subnet.contains(entry.ip))
     const unique = new Map(
       entries
         .filter((entry) => entry.up)
@@ -157,12 +168,13 @@ export const siteDiagnosticsHandlers = [
     } | null
     await delay(450)
     if (request.signal.aborted) return fail('请求已中止。', 409)
-    if (!currentSite(params.siteId)) return fail('风场已切换。', 409)
+    if (!configuredMockFarm(params.siteId)) return fail('风场已切换。', 409)
 
-    const instance =
+    const instanceId =
       target?.kind === 'instance' && typeof target.instanceId === 'string'
-        ? findDevice(target.instanceId)
-        : undefined
+        ? target.instanceId
+        : null
+    const instance = instanceId ? findFarmDevice(params.siteId, instanceId) : undefined
     if (target?.kind === 'instance' && !instance) return fail('当前风场没有此设备实例。', 404)
     const ip = instance
       ? normalizeProbeIp(instance.host)
@@ -170,7 +182,7 @@ export const siteDiagnosticsHandlers = [
         ? normalizeProbeIp(target.ip)
         : null
     if (!ip) return fail('请输入有效的单个 IP，或选择配置了 IP 的设备实例。')
-    const entry = inventory().find((host) => normalizeProbeIp(host.ip) === ip)
+    const entry = inventory(params.siteId).find((host) => normalizeProbeIp(host.ip) === ip)
     const descriptions = new Map<number, string>([
       ...services.application.map(([port, name]) => [port, '常用应用 · ' + name] as const),
       ...services.industrial.map(([port, name]) => [port, '工业协议 · ' + name] as const),
@@ -187,7 +199,7 @@ export const siteDiagnosticsHandlers = [
     const result: HostProbeResult = {
       ip,
       hostname: entry?.hostname ?? null,
-      instanceId: instance?.device_id ?? null,
+      instanceId,
       state: !entry ? 'not-checked' : entry.up ? 'responded' : 'no-response',
       ports,
     }
@@ -196,13 +208,11 @@ export const siteDiagnosticsHandlers = [
   http.post(root + '/read', async ({ params, request }) => {
     const body = (await request.json()) as { deviceId: string; tableId: string }
     await delay(350)
-    if (!currentSite(params.siteId)) return fail('电场已切换。', 409)
-    const device = findDevice(body.deviceId)
+    if (!configuredMockFarm(params.siteId)) return fail('电场已切换。', 409)
+    const device = findFarmDevice(params.siteId, body.deviceId)
     if (!device?.enabled || modelOf(device)?.point_table !== body.tableId)
       return fail('设备与点表不匹配。')
-    return HttpResponse.json(
-      pointsOfTable(body.tableId).map((p, i) => observation(body.deviceId, p, i)),
-    )
+    return HttpResponse.json(pointsOfTable(body.tableId).map((p, i) => observation(device, p, i)))
   }),
   http.post(root + '/write', async ({ params, request }) => {
     const body = (await request.json()) as {
@@ -213,8 +223,8 @@ export const siteDiagnosticsHandlers = [
     }
     await delay(400)
     if (request.signal.aborted) return fail('请求已中止。', 409)
-    if (!currentSite(params.siteId)) return fail('电场已切换。', 409)
-    const d = findDevice(body.deviceId)
+    if (!configuredMockFarm(params.siteId)) return fail('电场已切换。', 409)
+    const d = findFarmDevice(params.siteId, body.deviceId)
     if (!d?.enabled || modelOf(d)?.point_table !== body.tableId) return fail('设备与点表不匹配。')
     const points = pointsOfTable(body.tableId)
     const i = points.findIndex((p) => p.point_id === body.pointId)
@@ -239,15 +249,16 @@ export const siteDiagnosticsHandlers = [
       return fail('输入超出测点编码范围。')
     const encoded = scalar(raw, p.data_type)
     const result = writeDevicePoint(
-      body.deviceId,
+      d.device_id,
       body.pointId,
       engineeringValue(p, encoded.decoded),
+      d,
     )
     return HttpResponse.json({
       encoded: encoded.bytes,
       outcome: result.outcome,
       message: result.error,
-      readback: result.success ? observation(body.deviceId, p, i) : null,
+      readback: result.success ? observation(d, p, i) : null,
     })
   }),
 ]

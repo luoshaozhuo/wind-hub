@@ -233,6 +233,21 @@ export function canAdd(plan: Compose, host: string, role: Role) {
       n.services.some((s) => roleOf(s, defs[s]!) === role),
   )
 }
+export function pendingService(
+  plan: Compose,
+  units: readonly Unit[],
+  hostname: string,
+  role: Role,
+) {
+  const defs = definitions(plan)
+  return units.find(
+    (unit) =>
+      unit.hostId === hostname &&
+      unit.runtime === 'not-installed' &&
+      defs[unit.hostname] &&
+      roleOf(unit.hostname, defs[unit.hostname]!) === role,
+  )
+}
 export function addModule(plan: Compose, host: string, role: Role): Compose {
   if (!canAdd(plan, host, role)) throw Error('此模块已分配，不可重复添加。')
   if (!plan.nodes.some((n) => n.hostname === host)) throw Error('主机不存在。')

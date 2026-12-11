@@ -6,6 +6,7 @@ import { candidateError } from '../../domain/deploymentPlan'
 import {
   baselineStatus,
   canAdd,
+  pendingService,
   exportCompose,
   hostStatus,
   images,
@@ -43,7 +44,13 @@ const moduleRole = ref<Role>()
 const moduleError = ref('')
 const addingModule = ref(false)
 const options = computed(() =>
-  roles.map(([id, label]) => ({ id, label, available: canAdd(props.plan, moduleHost.value, id) })),
+  roles.map(([id, label]) => ({
+    id,
+    label,
+    available:
+      !!pendingService(props.plan, props.data.units, moduleHost.value, id) ||
+      canAdd(props.plan, moduleHost.value, id),
+  })),
 )
 const hosts = {
   ready: { text: 'READY', tone: 'success' },
@@ -225,7 +232,9 @@ function selectUnit(host: Node, service: string) {
         </template>
         <div class="compose-module-stack">
           <el-button
-            v-for="service in node.services"
+            v-for="service in node.services.filter(
+              (name) => metadata(node, name)?.runtime !== 'not-installed',
+            )"
             :key="service"
             class="compose-module"
             :aria-label="

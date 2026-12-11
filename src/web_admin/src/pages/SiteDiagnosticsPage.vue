@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/vue-query'
 import { siteDiagnosticsApi } from '../api/workbench'
 import ModuleLogView from '../components/diagnostics/ModuleLogView.vue'
 import HostProbeView from '../components/diagnostics/HostProbeView.vue'
+import { previewDevices } from '../mocks/farmCatalog'
 import { modelOf, unitSymbol } from '../domain/devices'
 import type { PointObservation, WriteObservation } from '../domain/siteDiagnostics'
 import { pointsOfTable } from '../domain/points'
@@ -34,7 +35,9 @@ const catalog = useQuery({
   retry: false,
 })
 const devices = computed(() =>
-  store.devices.filter((device) => device.enabled && modelOf(store, device)?.point_table),
+  previewDevices(props.siteId, store.systemInfo.siteId.trim(), store.devices).filter(
+    (device) => device.enabled && modelOf(store, device)?.point_table,
+  ),
 )
 const device = computed(() => devices.value.find((d) => d.device_id === deviceId.value))
 const model = computed(() => (device.value ? modelOf(store, device.value) : undefined))
@@ -174,7 +177,10 @@ async function write() {
       <el-tab-pane name="logs" label="运行日志" />
     </el-tabs>
 
-    <ModuleLogView v-if="tab === 'logs'" :site-id="siteId" />
+    <template v-if="tab === 'logs'">
+      <ModuleLogView v-if="siteId === store.systemInfo.siteId.trim()" :site-id="siteId" />
+      <el-empty v-else description="当前风场暂无模块运行日志" :image-size="60" />
+    </template>
     <HostProbeView
       v-else-if="tab === 'hosts' || tab === 'ports'"
       :kind="tab"

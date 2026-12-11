@@ -382,8 +382,8 @@ export function deviceTrend(
 export function protocolReadPoint(
   deviceId: string,
   pointId: string,
+  d = findDevice(deviceId),
 ): ProtocolReadResult | { error: { code: string; message: string } } {
-  const d = findDevice(deviceId)
   if (!d)
     return { error: { code: MOCK_ERROR_CODES.NOT_FOUND, message: `device ${deviceId} not found` } }
   const runtime = deviceRuntimeState(d.device_id, d.enabled)
@@ -437,8 +437,8 @@ export function writeDevicePoint(
   deviceId: string,
   pointId: string,
   value: number | boolean,
+  d = findDevice(deviceId)!,
 ): CommandResult {
-  const d = findDevice(deviceId)!
   const runtime = deviceRuntimeState(d.device_id, d.enabled)
   const model = modelOf(d)
   const protocol = model?.protocol ?? 'device'

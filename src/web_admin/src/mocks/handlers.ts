@@ -6,6 +6,7 @@ import { overviewHandlers } from './overview'
 import { siteDiagnosticsHandlers } from './siteDiagnostics'
 import type { components } from '../api/generated/schema'
 import { buildDefinitions, workersSeed } from './data'
+import { findFarmDevice } from './farmDevices'
 import { mockState } from './state'
 import { saveSiteIdentity } from './siteIdentity'
 import {
@@ -120,6 +121,16 @@ export const handlers = [
     return device
       ? HttpResponse.json(deviceDto(device))
       : notFound(`device ${params.deviceId} not found`)
+  }),
+  http.get(`${API}/ui-preview/farms/:farmId/devices/:deviceId/data`, ({ params, request }) => {
+    const device = findFarmDevice(String(params.farmId), String(params.deviceId))
+    if (!device) return notFound('当前风场无此设备')
+    const query = new URL(request.url).searchParams
+    const page = Math.max(1, Number(query.get('page')) || 1)
+    const pageSize = Math.max(1, Math.min(200, Number(query.get('page_size')) || 20))
+    const all = deviceDataItems(device)
+    const items = all.slice((page - 1) * pageSize, page * pageSize)
+    return HttpResponse.json({ items, page: pageMeta(all.length, page, pageSize) })
   }),
   http.get(`${API}/devices/:deviceId/data`, ({ params, request }) => {
     const device = findDevice(String(params.deviceId))

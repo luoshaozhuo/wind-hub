@@ -4,6 +4,7 @@ import {
   displayRuntime,
   formatUnitTelemetry,
   getHostReachability,
+  getHostObservation,
   type Lifecycle,
   type Unit,
   type UnitTelemetry,
@@ -24,6 +25,7 @@ import {
   addModule,
   hostStatus,
   isModuleRole,
+  pendingService,
 } from '../domain/composeDeployment'
 import { deploymentHost, readDeployment, roleForUnit } from '../domain/deploymentPlan'
 
@@ -441,9 +443,32 @@ export const overviewHandlers = [
   http.get(`${base}/instance-logs/:id`, ({ params }) => {
     const id = String(params.id),
       target = findInstance(id)
-    return HttpResponse.json(
-      !target ? [] : findMockUnit(id) ? latestLogs(id) : (instanceLogs.get(target.key) ?? []),
+    if (!target) return HttpResponse.json([])
+    if (findMockUnit(id)) return HttpResponse.json(latestLogs(id))
+    const rows = instanceLogs.get(target.key) ?? []
+    const second = Math.floor(Date.now() / 1000) * 1000
+    if (
+      target.unit.runtime !== 'running' ||
+      getHostObservation([target.host], target.host.id) !== 'reachable' ||
+      (rows[0] && Date.parse(rows[0].time) >= second)
     )
+      return HttpResponse.json(rows)
+    const time = new Date(second).toISOString()
+    const role = target.unit.info.find((row) => row.label === '服务角色')?.value ?? target.unit.id
+    const metric = simulateTelemetry(role, time)
+    const next = [
+      {
+        id: target.unit.id + '-sample-' + second,
+        time,
+        level: 'INFO',
+        message: metric
+          ? 'Mock ' + metric.label + ' ' + formatUnitTelemetry(metric)
+          : 'Mock 运行状态已更新',
+      },
+      ...rows,
+    ].slice(0, LOG_TAIL)
+    instanceLogs.set(target.key, next)
+    return HttpResponse.json(next)
   }),
   http.post(`${base}/instance-add`, async ({ request }) => {
     const input = (await request.json().catch(() => null)) as {
@@ -458,10 +483,14 @@ export const overviewHandlers = [
       return HttpResponse.json({ error: { message: '主机未就绪或模块不可用。' } }, { status: 409 })
     }
     try {
-      const next = addModule(original, host.hostname, role)
-      const service = next.nodes
-        .find((node) => node.hostname === host.hostname)!
-        .services.find((name) => !host.services.includes(name))
+      const observed = projectOverview(snapshot, original, new Date().toISOString())
+      const pending = pendingService(original, observed.units, host.hostname, role)
+      const next = pending ? original : addModule(original, host.hostname, role)
+      const service =
+        pending?.hostname ??
+        next.nodes
+          .find((node) => node.hostname === host.hostname)!
+          .services.find((name) => !host.services.includes(name))
       const instance = projectOverview(snapshot, next, new Date().toISOString()).units.find(
         (row) => row.hostId === host.hostname && row.hostname === service,
       )

@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { afterAll, beforeAll, expect, it } from 'vitest'
+import { afterAll, beforeAll, expect, it, vi } from 'vitest'
 import { setupServer } from 'msw/node'
 import {
   projectOverview,
@@ -106,4 +106,37 @@ it('preserves independently observed Sink runtime and links when SSH management 
   expect(dataFlow).toBeDefined()
   expect(currentEdgeState(dataFlow!, observed)).toBe('reachable')
   expect((await operate('sink', '192.168.10.23', 'stop')).status).toBe(409)
+})
+
+it('tails newly started Kafka per instance, without adding live log entries after stop', async () => {
+  saveCompose(sampleCompose())
+  const id = 'kafka-host-02@host-02'
+  const addr = '192.168.10.21'
+  const logs = async () =>
+    await (await fetch(url + '/instance-logs/' + encodeURIComponent(id))).json()
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 2000)
+  try {
+    expect((await add('host-02', addr, 'kafka')).ok).toBe(true)
+    expect((await operate(id, addr, 'start')).ok).toBe(true)
+    const first = await logs()
+    clock.mockReturnValue(Date.now() + 1000)
+    const second = await logs()
+    expect(second[0]?.id).not.toBe(first[0]?.id)
+    expect(second[0]?.message).toContain('Mock')
+    expect(await logs()).toEqual(second)
+    expect((await operate(id, addr, 'stop')).ok).toBe(true)
+    const stopped = await logs()
+    clock.mockReturnValue(Date.now() + 1000)
+    expect(await logs()).toEqual(stopped)
+  } finally {
+    clock.mockRestore()
+  }
+})
+
+it('installs preassigned Data Generator through Add rather than showing a not-installed card', async () => {
+  saveCompose(sampleCompose())
+  expect(readCompose().nodes[6]?.services.filter((s) => s === 'data-generator')).toHaveLength(1)
+  expect((await add('host-07', '192.168.10.26', 'data-generator')).ok).toBe(true)
+  expect(await runtime('data-generator')).toBe('stopped')
+  expect(readCompose().nodes[6]?.services.filter((s) => s === 'data-generator')).toHaveLength(1)
 })

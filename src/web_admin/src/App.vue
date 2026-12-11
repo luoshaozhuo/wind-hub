@@ -34,6 +34,7 @@ import { useAccountPreview } from './stores/accountPreview'
 import WorkspaceDock from './components/workbench/WorkspaceDock.vue'
 import WorkspaceMenu from './components/workbench/WorkspaceMenu.vue'
 import SiteDiagnosticsPage from './pages/SiteDiagnosticsPage.vue'
+import { previewFarms, selectedPreviewFarm, selectPreviewFarm } from './mocks/farmCatalog'
 import { WORKBENCH_MOCK } from './api/workbench'
 import { useConfigStore } from './stores/config'
 import { useServerSnapshot } from './composables/useServerSnapshot'
@@ -115,16 +116,28 @@ const benefit = computed(() => benefitPages.find(([key]) => key === menu.value))
 const hasWorkspaceMenu = computed(() => workspace.value.id !== 'monitoring')
 const windFarms = computed(() => {
   const id = configStore.systemInfo.siteId.trim()
-  return id ? [{ id, name: configStore.systemInfo.siteName.trim() || id }] : []
+  const base = id ? { id, name: configStore.systemInfo.siteName.trim() || id } : null
+  return WORKBENCH_MOCK ? previewFarms(base) : base ? [base] : []
 })
 const activeSite = computed({
-  get: () =>
-    windFarms.value.find(({ id }) => id === selectedSite.value)?.id ?? windFarms.value[0]?.id ?? '',
+  get: () => {
+    const selected = WORKBENCH_MOCK ? selectedPreviewFarm() : selectedSite.value
+    return windFarms.value.find(({ id }) => id === selected)?.id ?? windFarms.value[0]?.id ?? ''
+  },
   set: (id: string) => {
-    if (windFarms.value.some((site) => site.id === id)) selectedSite.value = id
+    if (!windFarms.value.some((site) => site.id === id)) return
+    if (WORKBENCH_MOCK) selectPreviewFarm(id)
+    else selectedSite.value = id
   },
 })
 const siteScoped = computed(() => menu.value === 'Debug')
+// These views currently have only a seeded dataset. Do not show it for another wind farm.
+const seededSiteView = computed(
+  () =>
+    ['benefits', 'energy', 'analysis'].includes(workspace.value.id) ||
+    (inTasks.value && menu.value !== 'DataAudit') ||
+    menu.value === 'Reload',
+)
 const { connecting, apiError, retry, settingsPending } = useServerSnapshot(
   computed(() => !signedOut.value && (!siteScoped.value || Boolean(activeSite.value))),
 )
@@ -341,10 +354,18 @@ const energySection = computed(() =>
               </el-tab-pane>
               <el-tab-pane v-if="WORKBENCH_MOCK" label="配置更新" name="reload" lazy>
                 <ConfigurationUpdatePage
-                  v-if="configurationTab === 'reload'"
+                  v-if="
+                    configurationTab === 'reload' &&
+                    (!activeSite || activeSite === configStore.systemInfo.siteId.trim())
+                  "
                   :key="activeSite"
                   :site-id="activeSite"
                   :site-name="windFarms.find((farm) => farm.id === activeSite)?.name ?? activeSite"
+                />
+                <el-empty
+                  v-else-if="configurationTab === 'reload'"
+                  description="当前风场尚未绑定配置库"
+                  :image-size="60"
                 />
               </el-tab-pane>
             </el-tabs>
@@ -353,6 +374,15 @@ const energySection = computed(() =>
             v-else-if="menu === 'Settings'"
             v-model:wind-farm="activeSite"
             :wind-farms="windFarms"
+          />
+          <el-empty
+            v-else-if="
+              WORKBENCH_MOCK &&
+              seededSiteView &&
+              (!activeSite || activeSite !== configStore.systemInfo.siteId.trim())
+            "
+            :description="activeSite ? '当前风场暂无此视图的 Mock 数据' : '请先在系统配置选择风场'"
+            :image-size="60"
           />
           <component :is="legacyPage" v-else-if="legacyPage" />
           <UserManagementPage v-else-if="menu === 'Users'" />

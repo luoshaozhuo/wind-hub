@@ -1,5 +1,13 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, reactive, ref, watch } from 'vue'
+import { ElMessage } from 'element-plus'
+import {
+  addPreviewFarm,
+  addPreviewDevice,
+  normalizePreviewId,
+  previewDevices,
+} from '../mocks/farmCatalog'
+import { normalizeProbeIp } from '../domain/siteDiagnostics'
 import { modelOf } from '../domain/devices'
 import type { WindFarmOption } from '../domain/projectConfig'
 import { useConfigStore } from '../stores/config'
@@ -19,11 +27,69 @@ const detail = ref<{ kind: 'model' | 'table'; id: string } | null>(null)
 const page = ref(1)
 const pageSize = 20
 
-const rows = computed(() => {
-  if (!activeSite.value || !props.farms.some(({ id }) => id === activeSite.value)) return []
-  // This instance serves one configured site. Do not associate its devices with a guessed site.
-  if (activeSite.value !== store.systemInfo.siteId.trim()) return []
-  return store.devices.map((device) => {
+const baseId = computed(() => store.systemInfo.siteId.trim())
+const editor = ref<'farm' | 'device' | null>(null)
+const draftSite = ref('')
+const error = ref('')
+const farmDraft = reactive({ id: '', name: '' })
+const deviceDraft = reactive({ id: '', ip: '', model: '' })
+const models = computed(() =>
+  store.deviceModels.filter(
+    (model) =>
+      model.point_table && store.pointTables.some((table) => table.id === model.point_table),
+  ),
+)
+function openEditor(kind: 'farm' | 'device') {
+  error.value = ''
+  draftSite.value = activeSite.value
+  Object.assign(farmDraft, { id: '', name: '' })
+  Object.assign(deviceDraft, { id: '', ip: '', model: '' })
+  editor.value = kind
+}
+async function saveEditor() {
+  error.value = ''
+  try {
+    if (editor.value === 'farm') {
+      const id = normalizePreviewId(farmDraft.id)
+      addPreviewFarm({ id, name: farmDraft.name.trim() }, baseId.value)
+      activeSite.value = id
+      ElMessage.success('已新增并切换当前风场')
+    } else if (editor.value === 'device') {
+      const site = draftSite.value
+      if (!site || site !== activeSite.value || !props.farms.some(({ id }) => id === site))
+        throw new Error('当前风场已切换，请重新打开添加设备。')
+      if (site === baseId.value && loadingDevices.value > 0 && !store.devices.length)
+        throw new Error('正在读取当前风场的设备编号，请稍后重试。')
+      const host = normalizeProbeIp(deviceDraft.ip.trim())
+      const model = models.value.find(({ id }) => id === deviceDraft.model)
+      if (!host || !model) throw new Error('请选择设备型号并填写有效的 IP 地址。')
+      const defaultPort = model.connection_defaults.port
+      addPreviewDevice(
+        site,
+        {
+          device_id: normalizePreviewId(deviceDraft.id),
+          model: model.id,
+          device_group: '',
+          host,
+          ...(Number.isInteger(defaultPort) ? { port: Number(defaultPort) } : {}),
+          extensions: {},
+          enabled: true,
+        },
+        site === baseId.value ? store.devices : [],
+      )
+      editor.value = null
+      type.value = allTypes
+      await nextTick()
+      page.value = Math.ceil(rows.value.length / pageSize)
+      ElMessage.success('已添加到当前风场')
+    }
+    editor.value = null
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : '保存失败'
+  }
+}
+const rows = computed(() =>
+  previewDevices(activeSite.value, baseId.value, store.devices).map((device) => {
     const model = modelOf(store, device)
     const deviceType =
       model?.device_type ??
@@ -42,8 +108,8 @@ const rows = computed(() => {
       protocol: model?.protocol?.toUpperCase() || '—',
       ip: device.host || '—',
     }
-  })
-})
+  }),
+)
 const types = computed(() =>
   Array.from(new Map(rows.value.map((row) => [row.type, row.typeName])).entries()),
 )
@@ -54,6 +120,7 @@ const paged = computed(() =>
   filtered.value.slice((page.value - 1) * pageSize, page.value * pageSize),
 )
 watch(activeSite, () => {
+  if (editor.value === 'device') editor.value = null
   type.value = allTypes
   detail.value = null
   page.value = 1
@@ -71,6 +138,16 @@ watch(
 
 <template>
   <WorkbenchPanel compact title="风场与设备" description="按当前风场查看设备实例及其点表和协议。">
+    <template #actions>
+      <el-button @click="openEditor('farm')">新增风场</el-button>
+      <el-button
+        type="primary"
+        :disabled="!activeSite || !models.length"
+        @click="openEditor('device')"
+      >
+        添加设备
+      </el-button>
+    </template>
     <el-form label-position="top" class="project-filters" @submit.prevent>
       <el-form-item label="当前风场">
         <el-select
@@ -96,16 +173,17 @@ watch(
     </el-form>
     <el-empty v-if="!activeSite" description="当前实例尚未配置风场" :image-size="60" />
     <template v-else>
+      <p class="app-caption">Mock 新增记录仅保存于本浏览器，不写入配置库。</p>
       <p class="app-caption">显示 {{ filtered.length }} / {{ rows.length }} 台设备</p>
       <el-table
         v-loading="
-          (!rows.length && loadingDevices > 0) ||
+          (activeSite === baseId && !rows.length && loadingDevices > 0) ||
           (loadingDefinitions > 0 && !store.deviceModels.length)
         "
         :data="paged"
         row-key="id"
         size="small"
-        empty-text="没有匹配的设备"
+        :empty-text="rows.length ? '没有匹配的设备' : '当前风场没有设备，可点击添加设备'"
         class="project-roster"
       >
         <el-table-column label="设备编号" prop="id" min-width="130" />
@@ -151,6 +229,59 @@ watch(
     </template>
   </WorkbenchPanel>
   <ProjectDetailsDrawer v-model="detail" />
+  <el-dialog
+    :model-value="editor !== null"
+    :title="editor === 'farm' ? '新增风场' : '添加设备'"
+    width="min(440px, 94vw)"
+    @update:model-value="
+      (open: boolean) => {
+        if (!open) editor = null
+      }
+    "
+  >
+    <el-form label-position="top" @submit.prevent="saveEditor">
+      <template v-if="editor === 'farm'">
+        <el-form-item label="风场名称"
+          ><el-input v-model="farmDraft.name" maxlength="80"
+        /></el-form-item>
+        <el-form-item label="风场 ID"
+          ><el-input v-model="farmDraft.id" maxlength="64" placeholder="例如 east-wind"
+        /></el-form-item>
+      </template>
+      <template v-else>
+        <p class="app-caption">当前风场：{{ farms.find(({ id }) => id === draftSite)?.name }}</p>
+        <el-form-item label="设备编号"
+          ><el-input v-model="deviceDraft.id" maxlength="64" placeholder="例如 wtg-001"
+        /></el-form-item>
+        <el-form-item label="设备型号">
+          <el-select v-model="deviceDraft.model" filterable class="app-full-width">
+            <el-option
+              v-for="model in models"
+              :key="model.id"
+              :value="model.id"
+              :label="model.model || model.id"
+            />
+          </el-select>
+        </el-form-item>
+        <p v-if="deviceDraft.model" class="app-caption">
+          协议和点表随型号绑定：{{
+            models.find(({ id }) => id === deviceDraft.model)?.protocol.toUpperCase()
+          }}
+          · {{ models.find(({ id }) => id === deviceDraft.model)?.point_table }}
+        </p>
+        <el-form-item label="IP 地址"
+          ><el-input v-model="deviceDraft.ip" placeholder="例如 192.0.2.10"
+        /></el-form-item>
+      </template>
+      <el-alert v-if="error" :title="error" type="error" :closable="false" show-icon />
+    </el-form>
+    <template #footer>
+      <el-button @click="editor = null">取消</el-button>
+      <el-button type="primary" @click="saveEditor">{{
+        editor === 'farm' ? '新增并切换' : '添加设备'
+      }}</el-button>
+    </template>
+  </el-dialog>
 </template>
 
 <style scoped>

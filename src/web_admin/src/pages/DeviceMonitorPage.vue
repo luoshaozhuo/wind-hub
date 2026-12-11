@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useQuery } from '@tanstack/vue-query'
-import { fetchDeviceDataPage } from '../api/devices'
+import { previewDevices } from '../mocks/farmCatalog'
+import { WORKBENCH_MOCK } from '../api/workbench'
+import { fetchDeviceDataPage, fetchPreviewFarmDeviceData } from '../api/devices'
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
 import { useConfigStore } from '../stores/config'
 import { formatTimestamp } from '../utils/format'
@@ -12,7 +14,11 @@ const deviceId = ref('')
 const page = ref(1)
 const pageSize = 20
 const devices = computed(() =>
-  props.siteId && props.siteId === store.systemInfo.siteId.trim() ? store.devices : [],
+  WORKBENCH_MOCK
+    ? previewDevices(props.siteId, store.systemInfo.siteId.trim(), store.devices)
+    : props.siteId && props.siteId === store.systemInfo.siteId.trim()
+      ? store.devices
+      : [],
 )
 const selected = computed(() => devices.value.find((device) => device.device_id === deviceId.value))
 watch(
@@ -25,7 +31,9 @@ watch(
 const data = useQuery({
   queryKey: computed(() => ['device-monitor', props.siteId, deviceId.value, page.value] as const),
   queryFn: ({ queryKey, signal }) =>
-    fetchDeviceDataPage(queryKey[2], queryKey[3], pageSize, signal),
+    WORKBENCH_MOCK
+      ? fetchPreviewFarmDeviceData(queryKey[1], queryKey[2], queryKey[3], pageSize, signal)
+      : fetchDeviceDataPage(queryKey[2], queryKey[3], pageSize, signal),
   enabled: computed(() => Boolean(selected.value)),
   refetchInterval: 2000,
   retry: false,
@@ -71,7 +79,13 @@ function shownValue(value: unknown) {
       </el-form>
       <el-empty
         v-if="!selected"
-        :description="!siteId ? '请先在系统配置选择风场' : '请选择设备实例'"
+        :description="
+          !siteId
+            ? '请先在系统配置选择风场'
+            : devices.length
+              ? '请选择设备实例'
+              : '当前风场尚未添加设备'
+        "
         :image-size="60"
       />
       <template v-else>

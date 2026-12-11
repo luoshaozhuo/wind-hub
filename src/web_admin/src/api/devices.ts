@@ -1,5 +1,5 @@
 // Devices capability：设备配置/运行时查询、即时点值、趋势、命令下发。
-import { call, client } from './client'
+import { ApiError, call, client } from './client'
 import type { components } from './generated/schema'
 
 export type DeviceDto = components['schemas']['DeviceResponse']
@@ -82,4 +82,28 @@ export function sendDeviceCommand(
       body: { point_id: pointId, value, timeout: 5 },
     }),
   )
+}
+
+/** Mock-only, farm-scoped data endpoint; does not change the production contract. */
+export async function fetchPreviewFarmDeviceData(
+  farmId: string,
+  deviceId: string,
+  page: number,
+  pageSize: number,
+  signal: AbortSignal,
+): Promise<DeviceDataPage> {
+  const response = await fetch(
+    '/api/v1/ui-preview/farms/' +
+      encodeURIComponent(farmId) +
+      '/devices/' +
+      encodeURIComponent(deviceId) +
+      '/data?' +
+      new URLSearchParams({
+        page: String(page),
+        page_size: String(pageSize),
+      }),
+    { signal },
+  )
+  if (!response.ok) throw new ApiError('无法读取当前风场的设备数据。', response.status)
+  return response.json()
 }

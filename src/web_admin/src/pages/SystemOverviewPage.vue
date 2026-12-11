@@ -3,7 +3,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { ApiError } from '../api/client'
-import { overviewApi } from '../api/workbench'
+import { overviewApi, WORKBENCH_MOCK } from '../api/workbench'
 import {
   canOperateUnit,
   getHostReachability,
@@ -15,7 +15,6 @@ import {
 } from '../domain/overview'
 import ComposeDeploymentGrid from '../components/overview/ComposeDeploymentGrid.vue'
 import ComposeModuleLinks from '../components/overview/ComposeModuleLinks.vue'
-import DeploymentPlanLinks from '../components/overview/DeploymentPlanLinks.vue'
 import {
   definitions,
   hostStatus,
@@ -372,8 +371,15 @@ async function run(action: Lifecycle) {
         </el-tab-pane>
         <el-tab-pane label="通信" name="communication" lazy>
           <div class="workbench-stack">
-            <DeploymentPlanLinks :plan="plan" />
-            <CommunicationMap :data="data" :selection="selected" @select="select" />
+            <CommunicationMap
+              :data="data"
+              :selection="selected"
+              :compose="compose"
+              :plan="plan"
+              :editable="WORKBENCH_MOCK && !error"
+              @select="select"
+              @save="(value, target) => storeCompose(value, '保存通信连接', target)"
+            />
           </div>
         </el-tab-pane>
       </el-tabs>
@@ -394,7 +400,14 @@ async function run(action: Lifecycle) {
         @operate="run"
       >
         <template v-if="communicationRole && communicationRole !== 'configuration'" #communication>
-          <ComposeModuleLinks :key="unit?.id" :role="communicationRole" :plan="plan" />
+          <ComposeModuleLinks
+            :key="unit?.id"
+            :role="communicationRole"
+            :plan="plan"
+            :compose="compose"
+            :unit="unit"
+            :units="data.units"
+          />
         </template>
       </OverviewInspector>
     </div>

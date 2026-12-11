@@ -2,15 +2,42 @@
 import { computed } from 'vue'
 import { currentPlanLinks, peerName, type DeploymentPlan } from '../../domain/deploymentPlan'
 
-const props = defineProps<{ role: string; plan: DeploymentPlan }>()
+import type { Compose } from '../../domain/composeDeployment'
+import type { Unit } from '../../domain/overview'
+import { instanceIdentity, linkBindings } from '../../domain/topologyPlan'
+
+const props = defineProps<{
+  role: string
+  plan: DeploymentPlan
+  compose: Compose
+  unit?: Unit
+  units: Unit[]
+}>()
+const bindings = computed(() => linkBindings(props.compose))
+function bindingFor(key: string) {
+  return bindings.value[key] as { from?: string; to?: string } | undefined
+}
 const rows = computed(() =>
   currentPlanLinks(props.plan)
     .filter((link) => link.from === props.role || link.to === props.role)
-    .map((link) => ({
-      ...link,
-      direction: link.to === props.role ? '上游' : '下游',
-      peer: peerName(link.to === props.role ? link.from : link.to),
-    })),
+    .flatMap((link) => {
+      const incoming = link.to === props.role
+      const binding = bindingFor(link.id)
+      const own = binding?.[incoming ? 'to' : 'from']
+      if (own && (!props.unit || own !== instanceIdentity(props.unit, props.compose))) return []
+      const peerId = incoming ? link.from : link.to
+      const key = binding?.[incoming ? 'from' : 'to']
+      const peer =
+        key &&
+        props.units.find(
+          (unit) =>
+            unit.runtime !== 'not-installed' && instanceIdentity(unit, props.compose) === key,
+        )
+      const name = peer
+        ? peer.title + ' · ' + peer.hostId + ' / ' + peer.hostname
+        : peerName(peerId) + (key && key !== peerId ? '（实例待确认）' : '')
+      return [{ ...link, direction: incoming ? '上游' : '下游', peer: name }]
+    }),
 )
 </script>
 <template>
