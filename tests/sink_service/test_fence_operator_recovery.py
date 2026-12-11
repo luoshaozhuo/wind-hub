@@ -99,7 +99,7 @@ def test_operator_recovery_requires_exact_token_and_keeps_forensic_archive() -> 
     assert all(entry["ticket"] == "INC-20261211-001" for entry in audit)
 
 
-def _orphaned_marker(monkeypatch: pytest.MonkeyPatch) -> Path:
+def _orphaned_marker() -> Path:
     runtime = _runtime()
     path = _paths(runtime)[0]
     owner_pid, owner_start = _dead_identity()
@@ -145,7 +145,7 @@ def _docker_inspect_stub(
                     "Mounts": [
                         {"Source": str(_fence_dir().parent)}
                         if mounted
-                        else {"Source": str(_fence_dir().parent.parent)}
+                        else {"Source": str(Path.cwd())}
                     ],
                 }
             ),
@@ -158,7 +158,7 @@ def _docker_inspect_stub(
 def test_cross_namespace_operator_requires_stopped_docker_witness(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    path = _orphaned_marker(monkeypatch)
+    path = _orphaned_marker()
     with pytest.raises(RuntimeError, match="stopped Docker owner proof"):
         _recover()
     assert path.exists()
@@ -216,6 +216,26 @@ def test_cross_namespace_recovery_rejects_unbound_owner_identity(
     path.write_text(json.dumps(record), encoding="utf-8")
     _docker_inspect_stub(monkeypatch)
     with pytest.raises(RuntimeError, match="cannot be safely reclaimed"):
+        recover_operator_active_fences(
+            _fence_dir(),
+            service_id=_runtime().plan.service_id,
+            role="realtime",
+            expected_token=_TOKEN,
+            expected_config_hash=_HASH,
+            ticket="INC-20261211-001",
+            confirm_target_fenced=True,
+            confirm_no_inflight_io=True,
+            stopped_container_id="a" * 64,
+        )
+    assert path.exists()
+
+
+def test_cross_namespace_proof_must_match_fence_mount(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    path = _orphaned_marker()
+    _docker_inspect_stub(monkeypatch, mounted=False)
+    with pytest.raises(RuntimeError, match="mounted volume"):
         recover_operator_active_fences(
             _fence_dir(),
             service_id=_runtime().plan.service_id,
