@@ -138,6 +138,13 @@ def test_runtime_scenario_binds_stock_iec104_asdu_projection_from_point_table(
             offset=1.0,
             ext={"type": "M_ME_NB_1", "ca": 1, "ioa": 100},
         ),
+        "active_power_setpoint": Point(
+            point_id="active_power_setpoint",
+            business_point_id=BusinessPointId("setpoint"),
+            source_unit=power_unit,
+            access=PointAccess.WRITE,
+            ext={"type": "C_SE_NC_1", "ca": 1, "ioa": 102},
+        ),
         "device_running": Point(
             point_id="device_running",
             business_point_id=BusinessPointId("running"),
@@ -156,6 +163,7 @@ def test_runtime_scenario_binds_stock_iec104_asdu_projection_from_point_table(
         },
         business_points={
             "power": SimpleNamespace(data_type=SimpleNamespace(value="int32")),
+            "setpoint": SimpleNamespace(data_type=SimpleNamespace(value="float32")),
             "running": SimpleNamespace(data_type=SimpleNamespace(value="bool")),
         },
     )
@@ -166,7 +174,11 @@ def test_runtime_scenario_binds_stock_iec104_asdu_projection_from_point_table(
             {
                 "device_id": "wtg",
                 "model_ref": "wtg-model",
-                "points": [{"point_id": "active_power"}, {"point_id": "device_running"}],
+                "points": [
+                    {"point_id": "active_power"},
+                    {"point_id": "active_power_setpoint"},
+                    {"point_id": "device_running"},
+                ],
             }
         ],
         "gateways": [
@@ -200,6 +212,36 @@ def test_runtime_scenario_binds_stock_iec104_asdu_projection_from_point_table(
     encoded = scenario.points[("wtg", "active_power")]["iec104_scaled"]
     assert encoded == {"scale": 2000.0, "offset": 1000.0}
     assert scenario.points[("wtg", "device_running")]["iec104_single"] is True
-    values = PhysicalEngine(scenario).advance(0.05, 1)
+    assert scenario.points[("wtg", "active_power_setpoint")]["iec104_float"] == {
+        "scale": 1000.0,
+        "offset": 0.0,
+    }
+    engine = PhysicalEngine(scenario)
+    values = engine.advance(0.05, 1)
     assert type(values[("wtg", "active_power")]) is int
     assert type(values[("wtg", "device_running")]) is bool
+    assert values[("wtg", "active_power_setpoint")] == pytest.approx(
+        engine.last["wtg"]["active_power_setpoint"] / 1000.0
+    )
+
+
+
+@pytest.mark.parametrize(
+    ("engineering", "expected"),
+    [(1_500_250.0, 1500.25), (0.0, 0.0), (-2000.0, -2.0)],
+)
+def test_iec104_float_asdu_uses_declared_source_unit(
+    engineering: float, expected: float
+) -> None:
+    assert _encode_iec104_physical(
+        engineering,
+        {"iec104_float": {"scale": 1000.0, "offset": 0.0}},
+    ) == pytest.approx(expected)
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), True, "5"])
+def test_iec104_float_asdu_rejects_invalid_physical_value(value: Scalar) -> None:
+    with pytest.raises(GeneratorError, match="IEC104 floating measurement"):
+        _encode_iec104_physical(
+            value, {"iec104_float": {"scale": 1000.0, "offset": 0.0}}
+        )
