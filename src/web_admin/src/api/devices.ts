@@ -21,6 +21,20 @@ export function fetchDevice(deviceId: string): Promise<DeviceDto> {
   )
 }
 
+export function fetchDeviceDataPage(
+  deviceId: string,
+  page: number,
+  pageSize: number,
+  signal?: AbortSignal,
+): Promise<DeviceDataPage> {
+  return call(
+    client.GET('/api/v1/devices/{device_id}/data', {
+      params: { path: { device_id: deviceId }, query: { page, page_size: pageSize } },
+      signal,
+    }),
+  )
+}
+
 /** 与旧实现一致：按 200/页拉齐设备全部即时点值。 */
 export async function fetchAllDeviceData(deviceId: string): Promise<DeviceDataItem[]> {
   const items: DeviceDataItem[] = []

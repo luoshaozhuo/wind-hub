@@ -299,6 +299,9 @@ export function buildDefinitions(): DefinitionsDto {
           scale: point.scale,
           offset: point.offset,
           unit: point.unit,
+          // The Mock definition has identical source/business engineering units.
+          raw_unit: point.unit,
+          business_unit: point.unit,
           description: point.description,
         },
       ]),

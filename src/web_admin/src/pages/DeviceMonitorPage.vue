@@ -1,0 +1,142 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import { useQuery } from '@tanstack/vue-query'
+import { fetchDeviceDataPage } from '../api/devices'
+import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
+import { useConfigStore } from '../stores/config'
+import { formatTimestamp } from '../utils/format'
+
+const props = defineProps<{ siteId: string }>()
+const store = useConfigStore()
+const deviceId = ref('')
+const page = ref(1)
+const pageSize = 20
+const devices = computed(() =>
+  props.siteId && props.siteId === store.systemInfo.siteId.trim() ? store.devices : [],
+)
+const selected = computed(() => devices.value.find((device) => device.device_id === deviceId.value))
+watch(
+  deviceId,
+  () => {
+    page.value = 1
+  },
+  { flush: 'sync' },
+)
+const data = useQuery({
+  queryKey: computed(() => ['device-monitor', props.siteId, deviceId.value, page.value] as const),
+  queryFn: ({ queryKey, signal }) =>
+    fetchDeviceDataPage(queryKey[2], queryKey[3], pageSize, signal),
+  enabled: computed(() => Boolean(selected.value)),
+  refetchInterval: 2000,
+  retry: false,
+})
+const rows = computed(() => data.data.value?.items ?? [])
+const total = computed(() => data.data.value?.page.total ?? 0)
+function observedAt(value?: string | null) {
+  if (!value) return '—'
+  const time = new Date(value)
+  return Number.isFinite(time.getTime()) ? formatTimestamp(time) : '—'
+}
+function shownValue(value: unknown) {
+  return typeof value === 'number' || typeof value === 'boolean' || typeof value === 'string'
+    ? String(value)
+    : '—'
+}
+</script>
+
+<template>
+  <section class="device-monitor">
+    <header class="monitor-heading">
+      <h1 class="app-section-title">设备监控</h1>
+      <p class="app-body">查看当前风场设备的最新测点、质量和源时间。此页只读。</p>
+    </header>
+    <WorkbenchPanel compact title="设备测点">
+      <el-form label-position="top" @submit.prevent>
+        <el-form-item label="设备实例">
+          <el-select
+            v-model="deviceId"
+            filterable
+            class="monitor-select"
+            placeholder="选择当前风场的一台设备"
+            :disabled="!devices.length"
+          >
+            <el-option
+              v-for="d in devices"
+              :key="d.device_id"
+              :label="d.device_id + ' · ' + d.host"
+              :value="d.device_id"
+            />
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <el-empty
+        v-if="!selected"
+        :description="!siteId ? '请先在系统配置选择风场' : '请选择设备实例'"
+        :image-size="60"
+      />
+      <template v-else>
+        <el-alert
+          v-if="data.isError.value"
+          :closable="false"
+          type="warning"
+          title="读取失败；已有结果仅供参考。"
+        />
+        <el-skeleton v-if="data.isPending.value" :rows="4" animated />
+        <el-table v-else :data="rows" row-key="point_id" size="small" empty-text="暂无测点数据">
+          <el-table-column label="Point ID" prop="point_id" min-width="120" />
+          <el-table-column label="业务点" prop="variable_name" min-width="130" />
+          <el-table-column label="最新值" min-width="90">
+            <template #default="{ row }">{{ shownValue(row.value) }}</template>
+          </el-table-column>
+          <el-table-column label="单位" min-width="78">
+            <template #default="{ row }">{{ row.unit_symbol || '—' }}</template>
+          </el-table-column>
+          <el-table-column label="质量" min-width="95">
+            <template #default="{ row }">
+              <el-tag
+                :type="
+                  row.quality?.toLowerCase() === 'good'
+                    ? 'success'
+                    : row.quality?.toLowerCase() === 'bad'
+                      ? 'danger'
+                      : 'info'
+                "
+                size="small"
+                >{{ row.quality || '未确认' }}</el-tag
+              >
+            </template>
+          </el-table-column>
+          <el-table-column label="源时间" min-width="168">
+            <template #default="{ row }">{{ observedAt(row.timestamp) }}</template>
+          </el-table-column>
+        </el-table>
+        <div v-if="total > pageSize" class="pagination">
+          <el-pagination
+            v-model:current-page="page"
+            :page-size="pageSize"
+            :total="total"
+            small
+            layout="prev, pager, next"
+          />
+        </div>
+      </template>
+    </WorkbenchPanel>
+  </section>
+</template>
+<style scoped>
+.device-monitor {
+  min-width: 0;
+  --el-color-primary: var(--app-status-info);
+}
+.monitor-heading {
+  display: grid;
+  gap: var(--app-space-1);
+  margin-bottom: var(--app-space-3);
+}
+.monitor-heading p {
+  margin: 0;
+}
+.monitor-select {
+  width: min(100%, var(--app-field-width-lg));
+}
+</style>

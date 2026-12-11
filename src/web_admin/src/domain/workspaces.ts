@@ -33,6 +33,7 @@ export const workspaces = [
         pages: [
           ['Pipeline', '链路总览'],
           ['Devices', '接入设备'],
+          ['DeviceMonitor', '设备监控'],
           ['Points', '测点配置'],
           ['Tasks', '采集任务'],
           ['Sinks', '分发任务'],

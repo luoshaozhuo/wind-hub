@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { modelOf } from '../domain/devices'
 import type { WindFarmOption } from '../domain/projectConfig'
 import { useConfigStore } from '../stores/config'
+import ProjectDetailsDrawer from '../components/configuration/ProjectDetailsDrawer.vue'
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
 import { useIsFetching } from '@tanstack/vue-query'
 import { qk } from '../api/queryKeys'
@@ -12,7 +13,9 @@ const activeSite = defineModel<string>({ required: true })
 const store = useConfigStore()
 const loadingDevices = useIsFetching({ queryKey: qk.devices })
 const loadingDefinitions = useIsFetching({ queryKey: qk.definitions })
-const type = ref('')
+const allTypes = ':all'
+const type = ref(allTypes)
+const detail = ref<{ kind: 'model' | 'table'; id: string } | null>(null)
 const page = ref(1)
 const pageSize = 20
 
@@ -31,6 +34,10 @@ const rows = computed(() => {
       type: deviceType,
       typeName: store.deviceTypes.find((t) => t.id === deviceType)?.name || deviceType || '未配置',
       model: model?.model || device.model || '—',
+      modelId: model?.id,
+      tableId: store.pointTables.some((t) => t.id === model?.point_table)
+        ? model?.point_table
+        : undefined,
       pointTable: model?.point_table || '—',
       protocol: model?.protocol?.toUpperCase() || '—',
       ip: device.host || '—',
@@ -41,13 +48,14 @@ const types = computed(() =>
   Array.from(new Map(rows.value.map((row) => [row.type, row.typeName])).entries()),
 )
 const filtered = computed(() =>
-  type.value ? rows.value.filter((row) => row.type === type.value) : rows.value,
+  type.value === allTypes ? rows.value : rows.value.filter((row) => row.type === type.value),
 )
 const paged = computed(() =>
   filtered.value.slice((page.value - 1) * pageSize, page.value * pageSize),
 )
 watch(activeSite, () => {
-  type.value = ''
+  type.value = allTypes
+  detail.value = null
   page.value = 1
 })
 watch(type, () => {
@@ -76,7 +84,7 @@ watch(
       </el-form-item>
       <el-form-item label="设备类型">
         <el-select v-model="type" class="app-full-width" :disabled="!activeSite">
-          <el-option label="全部类型" value="" />
+          <el-option label="全部" :value="allTypes" />
           <el-option
             v-for="[id, label] in types.filter((entry) => entry[0])"
             :key="id"
@@ -102,8 +110,32 @@ watch(
       >
         <el-table-column label="设备编号" prop="id" min-width="130" />
         <el-table-column label="设备类型" prop="typeName" min-width="115" />
-        <el-table-column label="设备型号" prop="model" min-width="135" />
-        <el-table-column label="绑定点表" prop="pointTable" min-width="148" />
+        <el-table-column label="设备型号" min-width="135">
+          <template #default="{ row }">
+            <el-button
+              v-if="row.modelId"
+              link
+              type="primary"
+              :aria-label="'查看设备型号 ' + row.model"
+              @click="detail = { kind: 'model', id: row.modelId }"
+              >{{ row.model }}</el-button
+            >
+            <span v-else>{{ row.model }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="绑定点表" min-width="148">
+          <template #default="{ row }">
+            <el-button
+              v-if="row.tableId"
+              link
+              type="primary"
+              :aria-label="'查看点表 ' + row.pointTable"
+              @click="detail = { kind: 'table', id: row.tableId }"
+              >{{ row.pointTable }}</el-button
+            >
+            <span v-else>{{ row.pointTable }}</span>
+          </template>
+        </el-table-column>
         <el-table-column label="协议" prop="protocol" min-width="90" />
         <el-table-column label="IP 地址" prop="ip" min-width="135" />
       </el-table>
@@ -118,6 +150,7 @@ watch(
       </div>
     </template>
   </WorkbenchPanel>
+  <ProjectDetailsDrawer v-model="detail" />
 </template>
 
 <style scoped>

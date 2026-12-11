@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import OverviewPage from './pages/OverviewPage.vue'
 import SystemOverviewPage from './pages/SystemOverviewPage.vue'
 import DevicesPage from './pages/DevicesPage.vue'
+import DeviceMonitorPage from './pages/DeviceMonitorPage.vue'
 import PointsPage from './pages/PointsPage.vue'
 import TasksPage from './pages/TasksPage.vue'
 import SinksPage from './pages/SinksPage.vue'
@@ -225,6 +226,11 @@ const energySection = computed(() =>
           />
           <component :is="legacyPage" v-else-if="legacyPage" />
           <AdminWorkbenchPage v-else-if="adminSection" :section="adminSection" />
+          <DeviceMonitorPage
+            v-else-if="menu === 'DeviceMonitor'"
+            :key="activeSite"
+            :site-id="activeSite"
+          />
           <PipelinePage v-else-if="menu === 'Pipeline'" @navigate="selectMenu" />
           <StorageWorkbenchPage v-else-if="menu === 'Storage'" />
           <EnergyWorkbenchPage v-else-if="energySection" :section="energySection" />
