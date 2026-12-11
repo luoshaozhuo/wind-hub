@@ -12,14 +12,23 @@ import {
   type Runtime,
   type Selection,
 } from '../domain/overview'
-import DeploymentPlanner from '../components/overview/DeploymentPlanner.vue'
+import ComposeDeploymentGrid from '../components/overview/ComposeDeploymentGrid.vue'
+import ComposeModuleLinks from '../components/overview/ComposeModuleLinks.vue'
 import DeploymentPlanLinks from '../components/overview/DeploymentPlanLinks.vue'
 import {
-  deploymentHost,
-  roleForUnit,
-  readDeployment,
-  saveDeployment,
-  type DeploymentDraft,
+  definitions,
+  hostStatus,
+  projectOverview,
+  readCompose,
+  roleOf,
+  saveCompose,
+  type Compose,
+} from '../domain/composeDeployment'
+import {
+  defaultDeployment,
+  deploymentRoles,
+  trimPlanLinks,
+  type DeploymentPlan,
 } from '../domain/deploymentPlan'
 import { useAuditPreview } from '../stores/auditPreview'
 import { useAccountPreview } from '../stores/accountPreview'
@@ -44,7 +53,13 @@ const verb: Record<Lifecycle, string> = {
   stop: '停止',
   delete: '删除',
 }
-const { data, dataUpdatedAt, isPending, error, refetch } = useQuery({
+const {
+  data: observations,
+  dataUpdatedAt,
+  isPending,
+  error,
+  refetch,
+} = useQuery({
   queryKey: key,
   queryFn: ({ signal }) => overviewApi.snapshot(signal),
   retry: false,
@@ -54,31 +69,57 @@ const { data, dataUpdatedAt, isPending, error, refetch } = useQuery({
   refetchIntervalInBackground: true,
 })
 const view = ref('deployment')
-const planner = ref<InstanceType<typeof DeploymentPlanner>>()
-const deployment = ref(readDeployment())
+const compose = ref(readCompose())
 const audit = useAuditPreview()
 const account = useAccountPreview()
-function updateDeployment(value: DeploymentDraft) {
-  const added = value.registered.find(
-    ({ hostname }) => !deployment.value.registered.some((host) => host.hostname === hostname),
-  )
-  deployment.value = value
-  const persisted = saveDeployment(value)
+const data = computed(() =>
+  observations.value
+    ? projectOverview(
+        observations.value,
+        compose.value,
+        new Date(dataUpdatedAt.value).toISOString(),
+      )
+    : undefined,
+)
+const plan = computed<DeploymentPlan>(() => {
+  const defs = definitions(compose.value)
+  const assigned = compose.value.nodes
+    .flatMap((node) => node.services)
+    .map((id) => roleOf(id, defs[id]!))
+  const roles = deploymentRoles.map(([role]) => role).filter((role) => assigned.includes(role))
+  const options = compose.value.doc['x-wind-hub-links']
+  const links = Array.isArray(options)
+    ? options.filter((row): row is string => typeof row === 'string')
+    : defaultDeployment().plan.links
+  return { roles, links: trimPlanLinks({ roles, links }) }
+})
+function storeCompose(value: Compose, action: string, target: string) {
+  compose.value = value
+  const stored = saveCompose(value)
   audit.record({
     actor: account.current?.name ?? '演示会话',
     category: '部署',
-    action: added ? '登记主机' : '保存部署计划',
-    target: added?.hostname ?? deploymentHost.hostname,
-    result: persisted ? '成功' : '部分完成',
+    action,
+    target,
+    result: stored ? '成功' : '部分完成',
   })
-  if (!persisted) ElMessage.warning('仅保存在当前页面，刷新后不会保留。')
-  else ElMessage.success(added ? '已登记，未分配部署模块。' : 'Mock 计划已保存，运行状态不变。')
+  if (!stored) ElMessage.warning('浏览器无法保留文件，本页中的更改仍可导出。')
 }
-async function editPlan(id: string) {
+const communicationRole = ref('')
+function editPlan() {
+  const current = unit.value
+  if (!current) return
+  const def = definitions(compose.value)[current.hostname]
+  if (def) communicationRole.value = roleOf(current.hostname, def)
   close()
-  view.value = 'deployment'
-  await nextTick()
-  planner.value?.openPlan(roleForUnit(id))
+}
+function updateLinks(links: string[]) {
+  storeCompose(
+    { ...compose.value, doc: { ...compose.value.doc, 'x-wind-hub-links': links } },
+    '更新通信规划',
+    communicationRole.value,
+  )
+  communicationRole.value = ''
 }
 const selected = ref<Selection | null>(null)
 let selectionGeneration = 0
@@ -87,6 +128,41 @@ const host = computed(() =>
     ? data.value?.hosts.find(({ id }) => id === selected.value?.id)
     : undefined,
 )
+const hostCheck = computed(() => {
+  if (!host.value) return
+  const state = hostStatus({ hostname: host.value.id, address: host.value.address })
+  return {
+    ping: state === 'offline' ? '未响应' : '通过',
+    ssh: state === 'ready' ? '通过' : state === 'ssh' ? '不可用' : '未连接',
+    docker: state === 'ready' ? '可访问' : '未核验',
+  }
+})
+async function removeAssignment() {
+  const item = unit.value
+  if (!item || busy.value) return
+  try {
+    await ElMessageBox.confirm(
+      '从 ' + item.hostId + ' 的 Compose 分配中移除 ' + item.title + '？不会停止或删除服务。',
+      '移出部署清单',
+      { type: 'warning', confirmButtonText: '移出清单', cancelButtonText: '取消' },
+    )
+  } catch {
+    return
+  }
+  storeCompose(
+    {
+      ...compose.value,
+      nodes: compose.value.nodes.map((node) =>
+        node.hostname === item.hostId
+          ? { ...node, services: node.services.filter((name) => name !== item.hostname) }
+          : node,
+      ),
+    },
+    '移出部署清单',
+    item.hostId + ' / ' + item.hostname,
+  )
+  close()
+}
 const unit = computed(() =>
   selected.value?.kind === 'unit'
     ? data.value?.units.find(({ id }) => id === selected.value?.id)
@@ -96,11 +172,6 @@ const unitHostReachability = computed(() =>
   getHostReachability(data.value?.hosts ?? [], unit.value?.hostId),
 )
 const unitHostReachable = computed(() => unitHostReachability.value === 'reachable')
-const outsidePlan = computed(
-  () =>
-    !!unit.value?.manageable &&
-    !deployment.value.plan.roles.some((role) => role === roleForUnit(unit.value!.id)),
-)
 const endpoint = computed(() =>
   selected.value?.kind === 'endpoint'
     ? data.value?.endpoints.find(({ id }) => id === selected.value?.id)
@@ -111,7 +182,9 @@ const logsKey = computed(() => ['workbench', 'overview-logs', logsId.value] as c
 const logs = useQuery({
   queryKey: logsKey,
   queryFn: ({ queryKey, signal }) => overviewApi.logs(queryKey[2], signal),
-  enabled: computed(() => !!logsId.value),
+  enabled: computed(
+    () => !!logsId.value && unitHostReachable.value && unit.value?.runtime !== 'unknown',
+  ),
   refetchInterval: computed(() =>
     logsId.value && unitHostReachable.value ? OVERVIEW_REFRESH_MS : false,
   ),
@@ -182,7 +255,7 @@ async function select(selection: Selection) {
   const sameUnit = selection.kind === 'unit' && unit.value?.id === selection.id
   selected.value = selection
   await nextTick()
-  if (sameUnit) void logs.refetch()
+  if (sameUnit && unitHostReachable.value && unit.value?.runtime !== 'unknown') void logs.refetch()
 }
 watch(view, (tab) => {
   if (
@@ -200,7 +273,6 @@ async function run(action: Lifecycle) {
     busy.value ||
     selectedBlocked.value ||
     !unitHostReachable.value ||
-    (outsidePlan.value && (action === 'install' || action === 'start')) ||
     !canOperateUnit(current, action)
   )
     return
@@ -234,10 +306,15 @@ async function run(action: Lifecycle) {
   try {
     const latest = await refetch({ cancelRefetch: false })
     if (!latest.isSuccess || !latest.data || mark !== selectionGeneration) return
-    const fresh = latest.data.units.find(({ id }) => id === current.id)
+    const refreshed = projectOverview(
+      latest.data,
+      compose.value,
+      new Date(latest.dataUpdatedAt).toISOString(),
+    )
+    const fresh = refreshed.units.find(({ id }) => id === current.id)
     if (
       !fresh ||
-      getHostReachability(latest.data.hosts, fresh.hostId) !== 'reachable' ||
+      getHostReachability(refreshed.hosts, fresh.hostId) !== 'reachable' ||
       !canOperateUnit(fresh, action)
     ) {
       ElMessage.warning('对象状态已变化，未执行操作。')
@@ -284,26 +361,37 @@ async function run(action: Lifecycle) {
     <div v-if="data" class="overview-canvas">
       <el-tabs v-model="view" class="overview-tabs" aria-label="系统监控视图">
         <el-tab-pane label="部署" name="deployment" lazy>
-          <DeploymentPlanner
-            ref="planner"
-            :model-value="deployment"
+          <ComposeDeploymentGrid
+            :plan="compose"
             :data="data"
-            :selection="selected"
-            :busy="busy"
-            @update:model-value="updateDeployment"
+            :refreshed-at="dataUpdatedAt"
+            @save="storeCompose"
             @select="select"
           />
         </el-tab-pane>
         <el-tab-pane label="通信" name="communication" lazy>
           <div class="workbench-stack">
-            <DeploymentPlanLinks :plan="deployment.plan" />
+            <DeploymentPlanLinks :plan="plan" />
             <CommunicationMap :data="data" :selection="selected" @select="select" />
           </div>
         </el-tab-pane>
       </el-tabs>
+      <ComposeModuleLinks
+        v-if="communicationRole"
+        :role="communicationRole"
+        :plan="plan"
+        @close="communicationRole = ''"
+        @save="updateLinks"
+      />
       <OverviewInspector
         :open="!!(host || unit || endpoint)"
         :host="host"
+        :host-check="hostCheck"
+        :can-remove-assignment="
+          !!unit &&
+          (unit.runtime === 'stopped' || unit.runtime === 'not-installed' || !unit.manageable)
+        "
+        @remove-assignment="removeAssignment"
         :unit-host-reachability="unitHostReachability"
         :unit="unit"
         :endpoint="endpoint"
@@ -312,7 +400,6 @@ async function run(action: Lifecycle) {
         :log-error="logs.isError.value"
         :pending="busy"
         :operation-blocked="selectedBlocked"
-        :outside-plan="outsidePlan"
         @edit-plan="editPlan"
         @close="close()"
         @operate="run"

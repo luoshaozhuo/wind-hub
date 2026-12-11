@@ -27,10 +27,17 @@ const props = defineProps<{
   pending: boolean
   operationBlocked?: string
   outsidePlan?: boolean
+  hostCheck?: { ping: string; ssh: string; docker: string }
+  canRemoveAssignment?: boolean
 }>()
 const unitHostReachable = computed(() => props.unitHostReachability === 'reachable')
 const { isMobile } = useViewport()
-const emit = defineEmits<{ close: []; operate: [action: Lifecycle]; editPlan: [unitId: string] }>()
+const emit = defineEmits<{
+  close: []
+  operate: [action: Lifecycle]
+  editPlan: [unitId: string]
+  removeAssignment: []
+}>()
 const title = computed(() => props.host?.id ?? props.unit?.title ?? props.endpoint?.title)
 const actions = [
   {
@@ -81,10 +88,22 @@ const available = (action: Lifecycle) =>
       <el-button v-if="unit" size="small" :disabled="pending" @click="emit('editPlan', unit.id)"
         >通信规划</el-button
       >
+      <el-button
+        v-if="unit && canRemoveAssignment"
+        size="small"
+        :disabled="pending"
+        @click="emit('removeAssignment')"
+        >移出部署清单</el-button
+      >
     </div>
     <div class="overview-inspector-body">
       <template v-if="host">
-        <p v-if="host.managementReachability !== 'reachable'" class="app-caption">
+        <el-descriptions v-if="hostCheck" title="Mock 连通性检查" :column="1" border size="small">
+          <el-descriptions-item label="Ping">{{ hostCheck.ping }}</el-descriptions-item>
+          <el-descriptions-item label="SSH">{{ hostCheck.ssh }}</el-descriptions-item>
+          <el-descriptions-item label="Docker">{{ hostCheck.docker }}</el-descriptions-item>
+        </el-descriptions>
+        <p v-else-if="host.managementReachability !== 'reachable'" class="app-caption">
           以下为上次成功采样。
         </p>
         <section class="inspection-section">

@@ -15,6 +15,7 @@ import {
   type Runtime,
 } from '../domain/overview'
 
+import { readCompose, projectOverview } from '../domain/composeDeployment'
 import { deploymentHost, readDeployment, roleForUnit } from '../domain/deploymentPlan'
 
 const base = '*/api/v1/ui-preview/overview'
@@ -286,7 +287,16 @@ function readSnapshot(recordRetry = false): Overview {
 export function mockLifecycle(id: string, action: Lifecycle): string | undefined {
   const unit = findMockUnit(id)
   if (!unit || !canOperateUnit(unit, action)) return '当前状态不允许此操作。'
-  if (
+  if (typeof window !== 'undefined') {
+    const observed = projectOverview(snapshot, readCompose(), new Date().toISOString())
+    if (
+      !canOperateUnit(
+        observed.units.find((row) => row.id === id),
+        action,
+      )
+    )
+      return '该服务未分配到可管理主机，或运行状态不允许此操作。'
+  } else if (
     (action === 'install' || action === 'start') &&
     !readDeployment().plan.roles.some((role) => role === roleForUnit(id))
   )

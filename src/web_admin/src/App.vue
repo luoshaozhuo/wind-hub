@@ -124,7 +124,7 @@ const activeSite = computed({
     if (windFarms.value.some((site) => site.id === id)) selectedSite.value = id
   },
 })
-const siteScoped = computed(() => menu.value === 'Overview' || menu.value === 'Debug')
+const siteScoped = computed(() => menu.value === 'Debug')
 const { connecting, apiError, retry, settingsPending } = useServerSnapshot(
   computed(() => !signedOut.value && (!siteScoped.value || Boolean(activeSite.value))),
 )
@@ -310,14 +310,10 @@ const energySection = computed(() =>
           >
             <el-tab-pane v-for="[key, label] in taskPages" :key="key" :label="label" :name="key" />
           </el-tabs>
-          <template v-if="siteScoped">
+          <SystemOverviewPage v-if="menu === 'Overview' && WORKBENCH_MOCK" />
+          <template v-else-if="siteScoped">
             <template v-if="activeSite">
-              <SystemOverviewPage v-if="menu === 'Overview' && WORKBENCH_MOCK" :key="activeSite" />
-              <SiteDiagnosticsPage
-                v-else-if="WORKBENCH_MOCK"
-                :key="activeSite"
-                :site-id="activeSite"
-              />
+              <SiteDiagnosticsPage v-if="WORKBENCH_MOCK" :key="activeSite" :site-id="activeSite" />
               <component :is="legacyPage" v-else-if="legacyPage" :key="activeSite" />
             </template>
             <el-skeleton v-else-if="settingsPending" :rows="3" animated />
