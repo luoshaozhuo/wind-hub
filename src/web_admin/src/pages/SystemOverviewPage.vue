@@ -12,7 +12,17 @@ import {
   type Runtime,
   type Selection,
 } from '../domain/overview'
-import HostDeployment from '../components/overview/HostDeployment.vue'
+import DeploymentPlanner from '../components/overview/DeploymentPlanner.vue'
+import DeploymentPlanLinks from '../components/overview/DeploymentPlanLinks.vue'
+import {
+  deploymentHost,
+  roleForUnit,
+  readDeployment,
+  saveDeployment,
+  type DeploymentDraft,
+} from '../domain/deploymentPlan'
+import { useAuditPreview } from '../stores/auditPreview'
+import { useAccountPreview } from '../stores/accountPreview'
 import CommunicationMap from '../components/overview/CommunicationMap.vue'
 import OverviewInspector from '../components/overview/OverviewInspector.vue'
 
@@ -44,6 +54,32 @@ const { data, dataUpdatedAt, isPending, error, refetch } = useQuery({
   refetchIntervalInBackground: true,
 })
 const view = ref('deployment')
+const planner = ref<InstanceType<typeof DeploymentPlanner>>()
+const deployment = ref(readDeployment())
+const audit = useAuditPreview()
+const account = useAccountPreview()
+function updateDeployment(value: DeploymentDraft) {
+  const added = value.registered.find(
+    ({ hostname }) => !deployment.value.registered.some((host) => host.hostname === hostname),
+  )
+  deployment.value = value
+  const persisted = saveDeployment(value)
+  audit.record({
+    actor: account.current?.name ?? '演示会话',
+    category: '部署',
+    action: added ? '登记主机' : '保存部署计划',
+    target: added?.hostname ?? deploymentHost.hostname,
+    result: persisted ? '成功' : '部分完成',
+  })
+  if (!persisted) ElMessage.warning('仅保存在当前页面，刷新后不会保留。')
+  else ElMessage.success(added ? '已登记，未分配部署模块。' : 'Mock 计划已保存，运行状态不变。')
+}
+async function editPlan(id: string) {
+  close()
+  view.value = 'deployment'
+  await nextTick()
+  planner.value?.openPlan(roleForUnit(id))
+}
 const selected = ref<Selection | null>(null)
 let selectionGeneration = 0
 const host = computed(() =>
@@ -60,6 +96,11 @@ const unitHostReachability = computed(() =>
   getHostReachability(data.value?.hosts ?? [], unit.value?.hostId),
 )
 const unitHostReachable = computed(() => unitHostReachability.value === 'reachable')
+const outsidePlan = computed(
+  () =>
+    !!unit.value?.manageable &&
+    !deployment.value.plan.roles.some((role) => role === roleForUnit(unit.value!.id)),
+)
 const endpoint = computed(() =>
   selected.value?.kind === 'endpoint'
     ? data.value?.endpoints.find(({ id }) => id === selected.value?.id)
@@ -159,6 +200,7 @@ async function run(action: Lifecycle) {
     busy.value ||
     selectedBlocked.value ||
     !unitHostReachable.value ||
+    (outsidePlan.value && (action === 'install' || action === 'start')) ||
     !canOperateUnit(current, action)
   )
     return
@@ -212,7 +254,7 @@ async function run(action: Lifecycle) {
   <section class="system-overview">
     <header class="overview-title">
       <div class="overview-title-copy">
-        <h1 class="app-section-title">系统总览</h1>
+        <h1 class="app-section-title">系统监控</h1>
         <p class="app-body">从部署或通信视图选择对象，查看详情。</p>
       </div>
     </header>
@@ -240,12 +282,23 @@ async function run(action: Lifecycle) {
       show-icon
     />
     <div v-if="data" class="overview-canvas">
-      <el-tabs v-model="view" class="overview-tabs" aria-label="总览视图">
+      <el-tabs v-model="view" class="overview-tabs" aria-label="系统监控视图">
         <el-tab-pane label="部署" name="deployment" lazy>
-          <HostDeployment :data="data" :selection="selected" @select="select" />
+          <DeploymentPlanner
+            ref="planner"
+            :model-value="deployment"
+            :data="data"
+            :selection="selected"
+            :busy="busy"
+            @update:model-value="updateDeployment"
+            @select="select"
+          />
         </el-tab-pane>
         <el-tab-pane label="通信" name="communication" lazy>
-          <CommunicationMap :data="data" :selection="selected" @select="select" />
+          <div class="workbench-stack">
+            <DeploymentPlanLinks :plan="deployment.plan" />
+            <CommunicationMap :data="data" :selection="selected" @select="select" />
+          </div>
         </el-tab-pane>
       </el-tabs>
       <OverviewInspector
@@ -259,6 +312,8 @@ async function run(action: Lifecycle) {
         :log-error="logs.isError.value"
         :pending="busy"
         :operation-blocked="selectedBlocked"
+        :outside-plan="outsidePlan"
+        @edit-plan="editPlan"
         @close="close()"
         @operate="run"
       />

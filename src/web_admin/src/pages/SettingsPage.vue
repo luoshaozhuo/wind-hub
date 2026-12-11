@@ -149,7 +149,7 @@ async function save() {
       <WorkbenchPanel
         compact
         title="风场"
-        description="系统信息和系统诊断沿用当前风场。风场 ID 和名称保存到 system.yaml。"
+        description="系统监控和系统诊断沿用当前风场。风场 ID 和名称保存到 system.yaml。"
       >
         <template v-if="embedded" #actions>
           <el-tag :type="dirty ? 'warning' : 'success'" effect="light" size="small">{{

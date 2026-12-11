@@ -9,7 +9,7 @@ const adminPages = [
   {
     label: '运行与运维',
     pages: [
-      ['Overview', '系统信息'],
+      ['Overview', '系统监控'],
       ['Debug', '系统诊断'],
       ['Config', '系统配置'],
       ['Pipeline', '数据治理'],

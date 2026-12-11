@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { ArrowRight, Monitor } from '@element-plus/icons-vue'
 import { type Overview, type Selection } from '../../domain/overview'
+import { roleForUnit, type DeploymentRole } from '../../domain/deploymentPlan'
 import OverviewCommunicationTag from './OverviewCommunicationTag.vue'
 import OverviewNodeCard from './OverviewNodeCard.vue'
 import { formatTimestamp } from '../../utils/format'
 
-defineProps<{ data: Overview; selection: Selection | null }>()
+defineProps<{ data: Overview; selection: Selection | null; planRoles?: DeploymentRole[] }>()
 const emit = defineEmits<{ select: [selection: Selection] }>()
 function formatHostDateTime(value: string) {
   const date = new Date(value)
@@ -54,6 +55,7 @@ const metrics = [
               <template v-else>—</template>
             </span>
           </div>
+          <slot name="host-actions" :host="host" />
         </div>
       </template>
       <div
@@ -82,6 +84,13 @@ const metrics = [
           :entry="unit"
           :host-reachability="host.managementReachability"
           :selected="selection?.id === unit.id"
+          :outside-plan="
+            !!(
+              planRoles &&
+              unit.manageable &&
+              !planRoles.some((role) => role === roleForUnit(unit.id))
+            )
+          "
           @select="emit('select', { kind: 'unit', id: unit.id })"
         />
       </div>

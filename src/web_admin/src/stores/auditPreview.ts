@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { WORKBENCH_MOCK } from '../api/workbench'
 
-export const auditCategories = ['账号', '配置', '数据治理'] as const
+export const auditCategories = ['账号', '配置', '数据治理', '部署'] as const
 export const auditResults = ['成功', '部分完成', '失败', '待核对'] as const
 export type AuditCategory = (typeof auditCategories)[number]
 export type AuditResult = (typeof auditResults)[number]

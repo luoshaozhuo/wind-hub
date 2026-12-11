@@ -339,7 +339,7 @@ const statTone = (onlineCount: number, total: number): Tone => {
   <div class="overview-page">
     <div class="head overview-head">
       <div>
-        <h1>Overview</h1>
+        <h1>系统监控</h1>
         <p>Wind Hub 运行状态、接入规模与采集健康总览</p>
       </div>
       <div class="color-legend" aria-label="状态颜色含义">

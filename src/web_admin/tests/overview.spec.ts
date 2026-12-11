@@ -29,20 +29,24 @@ function operate(id: string, action: string) {
 }
 
 describe('overview Mock API', () => {
-  it('keeps host detail separate from per-container networks and reflects mixed reachability', async () => {
+  it('keeps all running modules on one host and preserves failure propagation', async () => {
     const snapshot: Overview = await (await get()).json()
     const host = snapshot.hosts[0]!
     const sink = snapshot.units.find(({ id }) => id === 'sink')!
     expect(host.managementReachability).toBe('reachable')
-    const unreachable = snapshot.hosts.find(({ id }) => id === 'host-02')!
-    expect(unreachable.managementReachability).toBe('unreachable')
-    expect(new Date(unreachable.sampledAt).getTime()).toBeLessThan(
-      new Date(host.sampledAt).getTime(),
+    expect(snapshot.hosts).toHaveLength(1)
+    expect(new Set(snapshot.units.map((unit) => unit.hostId))).toEqual(new Set([host.id]))
+    expect(snapshot.units.find(({ id }) => id === 'collector-reliable')?.hostname).toBe(
+      'collector-reliable',
     )
+    const disconnected = {
+      ...snapshot,
+      hosts: [{ ...host, managementReachability: 'unreachable' as const }],
+    }
     const storage = snapshot.units.find(({ id }) => id === 'storage')!
     expect(storage.runtime).toBe('running')
     expect(
-      displayRuntime(storage.runtime, getHostReachability(snapshot.hosts, storage.hostId)),
+      displayRuntime(storage.runtime, getHostReachability(disconnected.hosts, storage.hostId)),
     ).toBe('unreachable')
     expect(displayRuntime(sink.runtime, getHostReachability(snapshot.hosts, sink.hostId))).toBe(
       'running',
@@ -52,7 +56,7 @@ describe('overview Mock API', () => {
     expect(
       currentEdgeState(
         snapshot.edges.find(({ id }) => id === 'kafka-storage')!,
-        snapshot,
+        disconnected,
       ),
     ).toBe('not-checked')
     expect(
@@ -61,9 +65,6 @@ describe('overview Mock API', () => {
         snapshot,
       ),
     ).toBe('reachable')
-    const unavailable = await operate('storage', 'stop')
-    expect(unavailable.status).toBe(409)
-    expect((await unavailable.json()).error.message).toContain('宿主机')
     expect(host.firewall.backend).toBe('iptables')
     expect(host.listening).toEqual(['22/tcp'])
     expect(host.published).toEqual([])
@@ -83,7 +84,7 @@ describe('overview Mock API', () => {
     expect(snapshot.units.find(({ id }) => id === 'configuration')?.manageable).toBe(false)
   })
 
-  it('changes real Mock readings each tick and preserves samples on the unreachable host', async () => {
+  it('refreshes metrics each tick on the single deployment host', async () => {
     const at = Date.now() + 2000
     const clock = vi.spyOn(Date, 'now').mockReturnValue(at)
     try {
@@ -91,35 +92,35 @@ describe('overview Mock API', () => {
       clock.mockReturnValue(at + 1000)
       const second: Overview = await (await get()).json()
       expect(second.hosts[0]?.usage).not.toEqual(first.hosts[0]?.usage)
-      const { lastRetryAt: oldRetry, ...oldHost } = first.hosts[1]!
-      const { lastRetryAt: newRetry, ...newHost } = second.hosts[1]!
-      expect(newHost).toEqual(oldHost)
-      expect(newRetry).not.toEqual(oldRetry)
-      expect(Date.parse(newRetry ?? '') - Date.parse(oldRetry ?? '')).toBe(1000)
       expect(second.hosts[0]?.lastRetryAt).toBeUndefined()
-      for (const id of ['collector', 'sink', 'redis', 'nats', 'gateway-g2']) {
+      for (const id of [
+        'collector',
+        'collector-reliable',
+        'sink',
+        'redis',
+        'nats',
+        'gateway-g2',
+        'storage',
+      ]) {
         const old = first.units.find((unit) => unit.id === id)
         const current = second.units.find((unit) => unit.id === id)
         expect(current?.runtime).toBe(old?.runtime)
         expect(current?.telemetry?.sampledAt).not.toBe(old?.telemetry?.sampledAt)
         expect(current?.telemetry?.value).not.toBe(old?.telemetry?.value)
       }
-      expect(second.units.find(({ id }) => id === 'storage')?.telemetry).toEqual(
-        first.units.find(({ id }) => id === 'storage')?.telemetry,
-      )
       expect(second.units.find(({ id }) => id === 'data-generator')?.telemetry).toBeNull()
     } finally {
       clock.mockRestore()
     }
   })
 
-  it('streams the latest ten Mock logs without repeating records or inventing logs for a disconnected host', async () => {
+  it('streams the latest ten Mock logs without repeating records or inventing logs for an undeployed module', async () => {
     const second = Math.ceil(Date.now() / 1000) * 1000 + 2000
     const clock = vi.spyOn(Date, 'now').mockReturnValue(second)
     try {
       const first: Log[] = await (await get('/logs/collector')).json()
       const sameTick: Log[] = await (await get('/logs/collector')).json()
-      const offline: Log[] = await (await get('/logs/storage')).json()
+      const offline: Log[] = await (await get('/logs/data-generator')).json()
       expect(first).toHaveLength(10)
       expect(first[0]?.message).toContain('Mock 采集速率')
       expect(sameTick).toEqual(first)
@@ -130,7 +131,7 @@ describe('overview Mock API', () => {
       expect(next[1]?.id).toBe(first[0]?.id)
       expect(new Set(next.map(({ id }) => id)).size).toBe(10)
       expect(next[0]?.message).not.toBe(first[0]?.message)
-      expect(await (await get('/logs/storage')).json()).toEqual(offline)
+      expect(await (await get('/logs/data-generator')).json()).toEqual(offline)
     } finally {
       clock.mockRestore()
     }
@@ -192,6 +193,22 @@ describe('overview Mock API', () => {
       clock.mockRestore()
     }
     expect((await operate('data-generator', 'start')).status).toBe(409)
-    expect((await operate('data-generator', 'install')).ok).toBe(true)
+    const refused = await operate('data-generator', 'install')
+    expect(refused.status).toBe(409)
+    expect((await refused.json()).error.message).toContain('未列入')
+    const { defaultDeployment, saveDeployment } = await import('../src/domain/deploymentPlan')
+    const state = defaultDeployment()
+    state.plan.roles.push('data-generator')
+    const storage = new Map<string, string>()
+    vi.stubGlobal('sessionStorage', {
+      getItem: (key: string) => storage.get(key),
+      setItem: (key: string, data: string) => storage.set(key, data),
+    })
+    try {
+      expect(saveDeployment(state)).toBe(true)
+      expect((await operate('data-generator', 'install')).ok).toBe(true)
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })

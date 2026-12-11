@@ -13,6 +13,7 @@ defineProps<{
   entry: Unit | Endpoint
   selected: boolean
   compact?: boolean
+  outsidePlan?: boolean
   hostReachability?: Reachability
 }>()
 defineEmits<{ select: [] }>()
@@ -50,7 +51,8 @@ defineEmits<{ select: [] }>()
           <OverviewRuntimeTag
             :state="displayRuntime(entry.runtime, hostReachability ?? 'not-checked')"
           />
-          <span v-if="!entry.manageable" class="app-caption">只读</span>
+          <span v-if="outsidePlan" class="app-caption">不在计划</span>
+          <span v-else-if="!entry.manageable" class="app-caption">只读</span>
         </span>
         <span v-if="!compact && entry.telemetry" class="overview-live-metric app-body">
           <span class="app-caption"

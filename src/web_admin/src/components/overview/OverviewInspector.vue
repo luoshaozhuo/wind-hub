@@ -26,10 +26,11 @@ const props = defineProps<{
   logError: boolean
   pending: boolean
   operationBlocked?: string
+  outsidePlan?: boolean
 }>()
 const unitHostReachable = computed(() => props.unitHostReachability === 'reachable')
 const { isMobile } = useViewport()
-const emit = defineEmits<{ close: []; operate: [action: Lifecycle] }>()
+const emit = defineEmits<{ close: []; operate: [action: Lifecycle]; editPlan: [unitId: string] }>()
 const title = computed(() => props.host?.id ?? props.unit?.title ?? props.endpoint?.title)
 const actions = [
   {
@@ -50,6 +51,7 @@ const actions = [
 const available = (action: Lifecycle) =>
   !props.pending &&
   !props.operationBlocked &&
+  (!props.outsidePlan || (action !== 'install' && action !== 'start')) &&
   unitHostReachable.value &&
   canOperateUnit(props.unit, action)
 </script>
@@ -74,6 +76,10 @@ const available = (action: Lifecycle) =>
       <OverviewRuntimeTag v-if="unit" :state="displayRuntime(unit.runtime, unitHostReachability)" />
       <el-tag v-if="host || endpoint || (unit && !unit.manageable)" type="info" effect="plain"
         >只读</el-tag
+      >
+      <el-tag v-if="outsidePlan" type="warning" effect="plain">未列入部署计划</el-tag>
+      <el-button v-if="unit" size="small" :disabled="pending" @click="emit('editPlan', unit.id)"
+        >通信规划</el-button
       >
     </div>
     <div class="overview-inspector-body">

@@ -15,35 +15,37 @@ import {
   type Runtime,
 } from '../domain/overview'
 
+import { deploymentHost, readDeployment, roleForUnit } from '../domain/deploymentPlan'
+
 const base = '*/api/v1/ui-preview/overview'
 const sampledAt = new Date().toISOString()
-const hostSampleTime = (host: number) =>
-  host === 1 ? sampledAt : new Date(Date.parse(sampledAt) - 40_000).toISOString()
 const networks: Network[] = [
   { name: 'windhub', driver: 'bridge', address: '172.28.10.0/24' },
   { name: 'device_field', driver: 'macvlan' },
   { name: 'plant_control', driver: 'macvlan' },
 ]
 const modules = [
-  ['collector', 'Collector', 1, 11],
-  ['sink', 'Sink', 1, 23],
-  ['redis', 'Redis', 1, 24],
-  ['nats', 'NATS / JetStream', 1, 25],
-  ['gateway-g2', 'Gateway G2', 1, 26],
-  ['data-generator', 'Data Generator', 1, 27],
-  ['storage', 'Storage', 2, 31],
-  ['tdengine', 'TDengine', 2, 32],
-  ['kafka', 'Kafka', 2, 33],
-  ['gateway-g1', 'Gateway G1', 2, 34],
-  ['commander', 'Commander', 2, 35],
-  ['energy-manager', 'EnergyManager', 2, 36],
-  ['configuration', 'Configuration', 2, 37],
+  ['collector', 'Collector · 实时', 11],
+  ['collector-reliable', 'Collector · 可靠', 12],
+  ['sink', 'Sink', 23],
+  ['redis', 'Redis', 24],
+  ['nats', 'NATS / JetStream', 25],
+  ['gateway-g2', 'Gateway G2', 26],
+  ['data-generator', 'Data Generator', 27],
+  ['storage', 'Storage', 31],
+  ['tdengine', 'TDengine', 32],
+  ['kafka', 'Kafka', 33],
+  ['gateway-g1', 'Gateway G1', 34],
+  ['commander', 'Commander', 35],
+  ['energy-manager', 'EnergyManager', 36],
+  ['configuration', 'Configuration', 37],
 ] as const
 const metricProfiles: Record<
   string,
   readonly [label: string, unit: string, center: number, spread: number]
 > = {
   collector: ['采集速率', '条/s', 1240, 110],
+  'collector-reliable': ['采集速率', '条/s', 1120, 90],
   sink: ['投递速率', '条/s', 1170, 90],
   redis: ['操作速率', '次/s', 920, 70],
   nats: ['消息速率', '条/s', 1510, 140],
@@ -89,19 +91,21 @@ const edge = (
   kind: Edge['kind'] = 'data',
 ): Edge => ({ id, from, to, path, labelX: x, labelY: y, state, kind })
 const snapshot: Overview = {
-  hosts: [1, 2].map((n) => ({
-    id: `host-0${n}`,
-    address: `192.168.10.2${n - 1}`,
-    managementReachability: n === 1 ? 'reachable' : 'unreachable',
-    sampledAt: hostSampleTime(n),
-    usage: n === 1 ? { cpu: 32, memory: 48, disk: 61 } : { cpu: 23, memory: 52, disk: 67 },
-    firewall: { backend: 'iptables', rules: '规则已加载' },
-    listening: ['22/tcp'],
-    published: [],
-    docker: 'running',
-    networks: [networks[0]!, networks[n]!],
-  })),
-  units: modules.map(([id, title, host, ip]) => {
+  hosts: [
+    {
+      id: deploymentHost.hostname,
+      address: deploymentHost.address,
+      managementReachability: 'reachable',
+      sampledAt,
+      usage: { cpu: 32, memory: 48, disk: 61 },
+      firewall: { backend: 'iptables', rules: '规则已加载' },
+      listening: ['22/tcp'],
+      published: [],
+      docker: 'running',
+      networks: [...networks],
+    },
+  ],
+  units: modules.map(([id, title, ip]) => {
     const isMiddleware = middleware.has(id)
     const runtime: Runtime = id === 'data-generator' ? 'not-installed' : 'running'
     const attachments = [{ ...networks[0]!, address: `172.28.10.${ip}` }]
@@ -115,7 +119,7 @@ const snapshot: Overview = {
             { label: 'Kafka 投递任务', value: '等待状态', tone: 'info' as const },
             { label: 'Redis 投递任务', value: '运行中', tone: 'success' as const },
           ]
-        : id === 'collector'
+        : id === 'collector' || id === 'collector-reliable'
           ? [{ label: 'NATS 发布', value: '就绪', tone: 'success' as const }]
           : id === 'gateway-g1' || id === 'gateway-g2'
             ? [{ label: '工业协议监听实例', value: '就绪', tone: 'success' as const }]
@@ -125,7 +129,7 @@ const snapshot: Overview = {
       const entries = ['服务初始化', '配置已加载', '运行状态已更新', '已就绪']
       logEntries[id] = Array.from({ length: 14 }, (_, n) => ({
         id: id + '-seed-' + n,
-        time: new Date(Date.parse(hostSampleTime(host)) - n * 8000).toISOString(),
+        time: new Date(Date.parse(sampledAt) - n * 8000).toISOString(),
         level: 'INFO',
         message: n > 9 ? '服务启动中' : entries[n % entries.length]!,
       }))
@@ -133,25 +137,25 @@ const snapshot: Overview = {
     return {
       id,
       title,
-      hostId: `host-0${host}`,
-      hostname: id,
+      hostId: deploymentHost.hostname,
+      hostname: roleForUnit(id),
       networks: attachments,
       runtime,
       manageable: !isMiddleware && id !== 'configuration',
       deleteSupported: !isMiddleware && id !== 'configuration',
-      telemetry: runtime === 'running' ? simulateTelemetry(id, hostSampleTime(host)) : null,
+      telemetry: runtime === 'running' ? simulateTelemetry(id, sampledAt) : null,
       info:
         isMiddleware || runtime === 'not-installed'
           ? []
           : [
-              { label: '服务 ID', value: id },
+              { label: '服务 ID', value: roleForUnit(id) },
               { label: '软件版本', value: '0.1.0' },
               { label: '接口版本', value: '1' },
             ],
       health:
         isMiddleware || runtime === 'not-installed'
           ? null
-          : { summary: '就绪', sampledAt: hostSampleTime(host), checks },
+          : { summary: '就绪', sampledAt: sampledAt, checks },
     }
   }),
   endpoints: [
@@ -177,6 +181,8 @@ const snapshot: Overview = {
       labelY: 188,
     },
     edge('g2-collector', 'gateway-g2', 'collector', 'M315 220H345', 330, 188),
+    edge('g2-collector-reliable', 'gateway-g2', 'collector-reliable', 'M258 189V110H336', 297, 97),
+    edge('collector-reliable-nats', 'collector-reliable', 'nats', 'M464 110H559V189', 506, 97),
     edge('collector-nats', 'collector', 'nats', 'M455 220H486', 470, 188),
     edge('nats-sink', 'nats', 'sink', 'M632 220H663', 648, 188),
     edge('sink-kafka', 'sink', 'kafka', 'M705 189V106H736', 705, 93, 'not-checked'),
@@ -280,6 +286,11 @@ function readSnapshot(recordRetry = false): Overview {
 export function mockLifecycle(id: string, action: Lifecycle): string | undefined {
   const unit = findMockUnit(id)
   if (!unit || !canOperateUnit(unit, action)) return '当前状态不允许此操作。'
+  if (
+    (action === 'install' || action === 'start') &&
+    !readDeployment().plan.roles.some((role) => role === roleForUnit(id))
+  )
+    return '此角色未列入当前单机部署计划。'
   if (getHostReachability(snapshot.hosts, unit.hostId) !== 'reachable')
     return '未确认宿主机可达，暂不可操作。'
   unit.telemetry = null
@@ -287,7 +298,7 @@ export function mockLifecycle(id: string, action: Lifecycle): string | undefined
   if (action === 'delete') unit.info = []
   if (action === 'install') {
     unit.info = [
-      { label: '服务 ID', value: id },
+      { label: '服务 ID', value: roleForUnit(id) },
       { label: '软件版本', value: '0.1.0' },
       { label: '接口版本', value: '1' },
     ]

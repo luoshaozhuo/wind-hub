@@ -27,7 +27,7 @@ const adminWorkspace = {
     {
       label: '运行与运维',
       pages: [
-        ['Overview', '系统总览'],
+        ['Overview', '系统监控'],
         ['Modules', '模块状态与启停'],
         ['Deployment', '系统部署'],
         ['Debug', '系统诊断'],

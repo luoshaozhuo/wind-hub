@@ -108,6 +108,7 @@ export const topologyNodes = [
   { id: 'field', kind: 'endpoint', x: 90, y: 220, width: 156 },
   { id: 'gateway-g2', kind: 'unit', x: 258, y: 220, width: 114 },
   { id: 'collector', kind: 'unit', x: 400, y: 220, width: 110 },
+  { id: 'collector-reliable', kind: 'unit', x: 400, y: 110, width: 128 },
   { id: 'nats', kind: 'unit', x: 559, y: 220, width: 146 },
   { id: 'sink', kind: 'unit', x: 705, y: 220, width: 84 },
   { id: 'kafka', kind: 'unit', x: 789, y: 106, width: 106 },
