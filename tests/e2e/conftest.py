@@ -94,6 +94,11 @@ def live_e2e() -> dict[str, Any]:
         endpoint = entry.get("endpoint")
         assert isinstance(endpoint, str) and endpoint.startswith(("127.0.0.1:", "localhost:"))
         assert entry.get("container"), group
+    caller_token = manifest["commander"].get("gateway_query_token_env")
+    assert isinstance(caller_token, str) and caller_token.startswith("WIND_HUB_D12_"), (
+        "BLOCKED: Gateway-scoped Commander query token is required"
+    )
+    assert caller_token != manifest["commander"]["token_env"]
     assert manifest["generator"]["device_id"] == manifest["storage"]["device_id"]
     assert manifest["generator"]["point_id"] == manifest["storage"]["point_id"]
     assert manifest["configuration"]["container"]
