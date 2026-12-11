@@ -148,6 +148,16 @@ def attest(draft: dict[str, Any]) -> dict[str, Any]:
     first_party_image: str | None = None
     roles = {role: draft.get(role) for role in _FIRST_PARTY}
     roles.update(services)
+    commander_entry = draft.get("commander")
+    if not isinstance(commander_entry, dict):
+        raise ValueError("D12 Commander is required")
+    gateway_query = commander_entry.get("gateway_query_token_env")
+    if (
+        not isinstance(gateway_query, str)
+        or not gateway_query.startswith("WIND_HUB_D12_")
+        or gateway_query == commander_entry.get("token_env")
+    ):
+        raise ValueError("D12 requires a separate Gateway-scoped Commander query credential")
     for role, entry in roles.items():
         if not isinstance(entry, dict) or not isinstance(entry.get("container"), str):
             raise ValueError(f"{role}: missing deployed container")
