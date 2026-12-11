@@ -64,7 +64,8 @@
   "commander": {
     "endpoint": "127.0.0.1:PORT",
     "container": "test-owned-commander",
-    "token_env": "WIND_HUB_D12_COMMANDER_TOKEN"
+    "token_env": "WIND_HUB_D12_COMMANDER_TOKEN",
+    "gateway_query_token_env": "WIND_HUB_D12_COMMANDER_GATEWAY_TOKEN"
   },
   "gateway_g1": {
     "endpoint": "127.0.0.1:PORT",
