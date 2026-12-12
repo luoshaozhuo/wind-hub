@@ -5,10 +5,13 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import json
+import sqlite3
 from pathlib import Path
 
 import pytest
 import yaml
+
+from scripts.deployment.align_dcems_seed import _align_control_endpoints
 
 ROOT = Path(__file__).resolve().parents[3]
 DEPLOY = ROOT / "deploy"
@@ -166,3 +169,79 @@ def test_release_seed_rejects_invalid_schema_without_publishing(
     with pytest.raises(ValueError, match="unsupported release Seed Schema"):
         _release_module()._prepare_release_seed(source, output)
     assert not output.exists()
+
+
+def _isolated_endpoint_db() -> sqlite3.Connection:
+    db = sqlite3.connect(":memory:")
+    db.executescript(
+        """
+        CREATE TABLE serv_data_generator(id TEXT PRIMARY KEY,hostname TEXT,port INTEGER);
+        CREATE TABLE serv_commander(id TEXT PRIMARY KEY,hostname TEXT,port INTEGER);
+        CREATE TABLE task_gateway(id TEXT PRIMARY KEY,control TEXT);
+        INSERT INTO serv_data_generator VALUES ('data-generator','data-generator',53061);
+        INSERT INTO serv_commander VALUES ('commander-main','commander',53052);
+        """
+    )
+    for name in (
+        "gateway:gw-g1-wtg",
+        "gateway-sim:gw-wtg-sim01",
+        "gateway-sim:gw-ppc-sim01",
+    ):
+        db.execute(
+            "INSERT INTO task_gateway(id,control) VALUES (?,?)",
+            (
+                name,
+                json.dumps(
+                    {
+                        "simulation": {"endpoint": "data-generator:50061", "scenario_id": name},
+                        "target": {"kind": "commander", "endpoint": "commander:50052"},
+                    }
+                ),
+            ),
+        )
+    db.execute(
+        "INSERT INTO task_gateway(id,control) VALUES (?,?)",
+        ("unrelated", json.dumps({"enabled": False, "target": {"kind": "none"}})),
+    )
+    return db
+
+
+def test_d10_endpoints_are_fully_aligned_and_second_pass_is_noop() -> None:
+    with _isolated_endpoint_db() as db:
+        assert _align_control_endpoints(db) == 3
+        for task_id, payload in db.execute(
+            "SELECT id,control FROM task_gateway WHERE id!='unrelated' ORDER BY id"
+        ):
+            control = json.loads(payload)
+            assert control["simulation"]["endpoint"] == "data-generator:53061", task_id
+            assert control["target"]["endpoint"] == "commander:53052", task_id
+        assert _align_control_endpoints(db) == 0
+        unrelated = db.execute(
+            "SELECT control FROM task_gateway WHERE id='unrelated'"
+        ).fetchone()
+        assert unrelated is not None
+        assert json.loads(unrelated[0]) == {
+            "enabled": False, "target": {"kind": "none"}
+        }
+
+
+def test_d10_endpoint_alignment_fails_closed_if_ppc_task_missing() -> None:
+    with _isolated_endpoint_db() as db:
+        db.execute("DELETE FROM task_gateway WHERE id='gateway-sim:gw-ppc-sim01'")
+        with pytest.raises(ValueError, match="required D10 control task is missing"):
+            _align_control_endpoints(db)
+
+
+def test_d10_endpoint_alignment_rejects_non_commander_binding() -> None:
+    with _isolated_endpoint_db() as db:
+        task_id = "gateway-sim:gw-ppc-sim01"
+        row = db.execute("SELECT control FROM task_gateway WHERE id=?", (task_id,)).fetchone()
+        assert row is not None
+        control = json.loads(row[0])
+        control["target"]["kind"] = "none"
+        db.execute(
+            "UPDATE task_gateway SET control=? WHERE id=?",
+            (json.dumps(control), task_id),
+        )
+        with pytest.raises(ValueError, match="not bound to Commander"):
+            _align_control_endpoints(db)
