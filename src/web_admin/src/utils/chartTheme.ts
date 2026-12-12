@@ -124,3 +124,7 @@ export function workbenchRangeColors() {
     },
   }
 }
+
+export function workbenchTrendLegend(textStyle: ReturnType<typeof baseChartOption>['textStyle']) {
+  return { type: 'scroll' as const, top: 0, textStyle }
+}

@@ -1,18 +1,24 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { ElMessageBox } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import type { EChartsOption } from 'echarts'
 import { useEnergyWorkbench } from '../composables/useWorkbench'
 import { WORKBENCH_MOCK } from '../api/workbench'
 import { energyModes, energyTargetLimits } from '../domain/workbench'
 import type { EnergyChannel, EnergyMode, EnergyOperation } from '../domain/workbench'
-import { formatTimestamp } from '../utils/format'
 import { workbenchTimeSeries } from '../utils/chartTheme'
 import WorkbenchHeader from '../components/workbench/WorkbenchHeader.vue'
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
 import WorkbenchConnection from '../components/workbench/WorkbenchConnection.vue'
 import WorkbenchChart from '../components/workbench/WorkbenchChart.vue'
 import EnergyFarmOverview from '../components/workbench/EnergyFarmOverview.vue'
+import EnergyFarmSummary from '../components/workbench/EnergyFarmSummary.vue'
+import EnergyTrendControls from '../components/workbench/EnergyTrendControls.vue'
+import EnergyResponseMetrics from '../components/workbench/EnergyResponseMetrics.vue'
+import EnergySingleControl from '../components/workbench/EnergySingleControl.vue'
+import { useEnergyRecording } from '../composables/useEnergyRecording'
+import { energyWindow, sampleEnergyFrame } from '../domain/energyTelemetry'
+import type { EnergyCursor, EnergyFrame, EnergyMinutes } from '../domain/energyTelemetry'
 import EnergyTurbineObservation from '../components/workbench/EnergyTurbineObservation.vue'
 
 const props = defineProps<{
@@ -23,15 +29,10 @@ const props = defineProps<{
 const { data, error, loading, operate } = useEnergyWorkbench(props.farm, props.seeded)
 const target = ref<number>()
 const targetChannel = ref<EnergyChannel>('P')
-const hours = ref<1 | 24 | 168>(1)
-const trendEnd = ref(Date.now())
+const minutes = ref<EnergyMinutes>(10)
 const manual = computed(() => data.value?.mode === 'manual')
 const targetUnit = computed(() => (targetChannel.value === 'P' ? 'kW' : 'kvar'))
 const targetLimit = computed(() => energyTargetLimits[targetChannel.value])
-const feedback = computed(() => data.value?.feedback)
-const feedbackUnit = computed(() => (feedback.value?.channel === 'P' ? 'kW' : 'kvar'))
-const feedbackLabel = { applied: '模拟已到达', limited: '受可用容量限制', blocked: '未执行' }
-const feedbackTone = { applied: 'success', limited: 'warning', blocked: 'danger' } as const
 const busy = computed(() => authorizing.value || loading.value)
 const canTarget = computed(
   () =>
@@ -63,12 +64,67 @@ watch(
   },
   { immediate: true },
 )
-watch(
-  () => data.value?.feedback?.at,
+const farmActive = computed(() => props.section === 'control' && !onDevice.value && !!data.value)
+const singleActive = computed(() => onDevice.value && !!deviceStatus.value?.communicating)
+const frameAt = (at: number): EnergyFrame =>
+  data.value ? sampleEnergyFrame(data.value.telemetry, at) : { at, farm: [], units: {} }
+const farmRecorder = useEnergyRecording(props.farm, frameAt, farmActive)
+const singleRecorder = useEnergyRecording(
+  props.farm,
   (at) => {
-    if (at) trendEnd.value = at
+    const selected = frameAt(at).units[device.value]
+    return { at, farm: [], units: selected ? { [device.value]: selected } : {} }
+  },
+  singleActive,
+  'single',
+)
+const recorder = computed(() => (onDevice.value ? singleRecorder : farmRecorder))
+const takeView = computed(() => recorder.value.recording.value || recorder.value.reviewing.value)
+const trendEnd = computed(() => {
+  const telemetry = data.value?.telemetry
+  const latest =
+    telemetry?.changes[telemetry.changes.length - 1]?.frame.at ?? telemetry?.initial.at ?? 0
+  const now = recorder.value.now.value
+  if (recorder.value.paused.value) return now
+  return now - latest <= 25_000
+    ? Math.max(latest, Math.floor(now / 1_000) * 1_000)
+    : Math.max(Math.floor(now / 60_000) * 60_000, latest + 20_000)
+})
+const frames = computed(() =>
+  takeView.value
+    ? recorder.value.frames.value
+    : data.value
+      ? energyWindow(data.value.telemetry, trendEnd.value, minutes.value)
+      : [],
+)
+const observedAt = computed(() =>
+  takeView.value && frames.value.length
+    ? frames.value[frames.value.length - 1]!.at
+    : farmRecorder.now.value,
+)
+const unitOnly = computed(() => (deviceStatus.value ? [deviceStatus.value] : []))
+watch(
+  [onDevice, singleRecorder.reviewing, singleRecorder.frames],
+  ([isSingle, reviewing, items]) => {
+    if (isSingle && reviewing && items[0]) {
+      const id = Object.keys(items[0].units)[0]
+      if (data.value?.devices.some((item) => item.id === id) && id) device.value = id
+    }
   },
 )
+const cursor = ref<EnergyCursor>()
+watch([minutes, takeView, onDevice, device], () => {
+  cursor.value = undefined
+})
+function moveCursor(id: string, at?: number) {
+  if (at !== undefined && (cursor.value?.id !== id || cursor.value.at !== at)) {
+    const index = frames.value.findIndex((frame) => frame.at === at)
+    if (index >= 0) cursor.value = { id, at, index }
+  } else if (at === undefined && cursor.value?.id === id) cursor.value = undefined
+}
+watch([trendEnd, () => data.value?.telemetry], () => {
+  if (!takeView.value) cursor.value = undefined
+})
 const copy = computed(
   () =>
     ({
@@ -118,7 +174,21 @@ async function submit(operation: EnergyOperation, label: string) {
   } finally {
     authorizing.value = false
   }
-  operate(operation)
+  operate(operation, {
+    onSuccess: (snapshot) => {
+      if (operation.action === 'set-unit-target') {
+        const unit = operation.channel === 'P' ? 'kW' : 'kvar'
+        ElMessage.success(operation.device + ' 模拟指令已受理：' + operation.target + ' ' + unit)
+      }
+      if (operation.action !== 'set-target' || !snapshot.feedback) return
+      const result = snapshot.feedback
+      const unit = result.channel === 'P' ? 'kW' : 'kvar'
+      if (result.status === 'blocked') ElMessage.warning('未执行：没有跟随全场且已授权的机组')
+      else if (result.status === 'limited')
+        ElMessage.warning('受可用容量限制，预测可达 ' + result.actual + ' ' + unit)
+      else ElMessage.success('模拟目标已受理：' + result.target + ' ' + unit)
+    },
+  })
 }
 function switchMode(mode: EnergyMode) {
   if (mode === data.value?.mode) return
@@ -190,181 +260,122 @@ function submitTarget() {
         </el-card>
       </div>
       <template v-if="section === 'control' && !onDevice">
-        <EnergyFarmOverview
-          v-model:hours="hours"
-          :end="trendEnd"
+        <EnergyFarmSummary
           :devices="data.devices"
           :measured-kw="data.measuredKw"
-          :measured-kvar="data.measuredKvar"
           :met-mast="data.metMast"
         />
-        <div class="farm-control-grid">
-          <WorkbenchPanel compact title="风场控制">
-            <template #actions>
-              <el-tag size="small" effect="plain" :type="data.enabled ? 'success' : 'info'">
-                {{ data.enabled ? '控制已启用' : '控制未启用' }}
-              </el-tag>
-              <el-button
-                size="small"
-                :loading="loading"
-                :disabled="authorizing"
-                @click="
-                  submit(
-                    { action: 'set-enabled', enabled: !data.enabled },
-                    data.enabled ? '停用风场控制' : '启用风场控制',
-                  )
-                "
-                >{{ data.enabled ? '停用控制' : '启用控制' }}</el-button
-              >
-            </template>
-            <el-form label-position="top" class="farm-control-form" @submit.prevent="submitTarget">
-              <el-form-item label="控制模式">
-                <el-select
-                  :model-value="data.mode"
-                  aria-label="全场控制模式"
-                  :disabled="busy"
-                  @update:model-value="switchMode"
+        <WorkbenchPanel compact title="风场控制与趋势">
+          <div class="farm-control-grid">
+            <section class="farm-control-side" aria-label="风场控制">
+              <div class="workbench-actions">
+                <el-tag size="small" effect="plain" :type="data.enabled ? 'success' : 'info'">
+                  {{ data.enabled ? '控制已启用' : '控制未启用' }}
+                </el-tag>
+                <el-button
+                  size="small"
+                  :loading="loading"
+                  :disabled="authorizing"
+                  @click="
+                    submit(
+                      { action: 'set-enabled', enabled: !data.enabled },
+                      data.enabled ? '停用风场控制' : '启用风场控制',
+                    )
+                  "
+                  >{{ data.enabled ? '停用控制' : '启用控制' }}</el-button
                 >
-                  <el-option
-                    v-for="item in energyModes"
-                    :key="item.id"
-                    :value="item.id"
-                    :label="item.label"
-                  />
-                </el-select>
-              </el-form-item>
-              <template v-if="manual">
-                <el-form-item label="手动通道">
-                  <el-select v-model="targetChannel" aria-label="手动通道" :disabled="busy">
-                    <el-option label="有功 · P" value="P" />
-                    <el-option label="无功 · Q" value="Q" />
+              </div>
+              <el-form
+                label-position="top"
+                class="farm-control-form"
+                @submit.prevent="submitTarget"
+              >
+                <el-form-item label="控制模式">
+                  <el-select
+                    :model-value="data.mode"
+                    aria-label="全场控制模式"
+                    :disabled="busy"
+                    @update:model-value="switchMode"
+                  >
+                    <el-option
+                      v-for="item in energyModes"
+                      :key="item.id"
+                      :value="item.id"
+                      :label="item.label"
+                    />
                   </el-select>
                 </el-form-item>
-                <el-form-item :label="'目标值（' + targetUnit + '）'">
-                  <el-input-number
-                    v-model="target"
-                    :min="targetLimit.min"
-                    :max="targetLimit.max"
-                    :controls="false"
-                    :aria-label="'手动目标值（' + targetUnit + '）'"
-                    :disabled="!data.enabled || busy"
-                  />
-                </el-form-item>
-                <el-button type="primary" native-type="submit" :disabled="!canTarget"
-                  >提交目标</el-button
-                >
-              </template>
-            </el-form>
-          </WorkbenchPanel>
-          <WorkbenchPanel compact title="最近调控反馈" class="energy-feedback">
-            <template #actions>
-              <el-tag
-                v-if="feedback"
-                size="small"
-                :type="feedbackTone[feedback.status]"
-                effect="plain"
-              >
-                {{ feedbackLabel[feedback.status] }}
-              </el-tag>
-            </template>
-            <div v-if="feedback" class="workbench-stack admin-compact-stack" role="status">
-              <dl class="energy-feedback-values">
-                <div>
-                  <dt>目标 · {{ feedback.channel }}</dt>
-                  <dd>{{ feedback.target }} {{ feedbackUnit }}</dd>
-                </div>
-                <div>
-                  <dt>模拟并网实测</dt>
-                  <dd>{{ feedback.actual }} {{ feedbackUnit }}</dd>
-                </div>
-              </dl>
-              <p class="app-caption">
-                {{
-                  feedback.status === 'blocked'
-                    ? '没有已授权且可控的机组'
-                    : '参与机组 ' + feedback.units + ' 台'
-                }}
-                · {{ formatTimestamp(new Date(feedback.at)) }}
-              </p>
-            </div>
-            <p v-else class="app-caption">尚无手动调控结果</p>
-          </WorkbenchPanel>
-        </div>
-        <EnergyTurbineObservation :devices="data.devices" :hours="hours" :end="trendEnd" />
-      </template>
-      <WorkbenchPanel
-        v-else-if="onDevice"
-        compact
-        title="单机控制授权"
-        description="按设备分别授权 P / Q 通道。EnergyManager 的目标接口不接收单机设定值。"
-      >
-        <el-form label-position="top" class="device-control-select" @submit.prevent>
-          <el-form-item label="控制设备">
-            <el-select v-model="device" aria-label="控制设备" :disabled="authorizing || loading">
-              <el-option
-                v-for="item in data.devices"
-                :key="item.id"
-                :value="item.id"
-                :label="item.id"
+                <template v-if="manual">
+                  <el-form-item label="手动通道">
+                    <el-select v-model="targetChannel" aria-label="手动通道" :disabled="busy">
+                      <el-option label="有功 · P" value="P" />
+                      <el-option label="无功 · Q" value="Q" />
+                    </el-select>
+                  </el-form-item>
+                  <el-form-item :label="'目标值（' + targetUnit + '）'">
+                    <el-input-number
+                      v-model="target"
+                      :min="targetLimit.min"
+                      :max="targetLimit.max"
+                      :controls="false"
+                      :aria-label="'手动目标值（' + targetUnit + '）'"
+                      :disabled="!data.enabled || busy"
+                    />
+                  </el-form-item>
+                  <el-button type="primary" native-type="submit" :disabled="!canTarget"
+                    >提交目标</el-button
+                  >
+                </template>
+              </el-form>
+            </section>
+            <section class="farm-trend-side" aria-label="全场并网趋势">
+              <EnergyTrendControls v-model:minutes="minutes" :controls="farmRecorder" />
+              <EnergyFarmOverview
+                :minutes="minutes"
+                :frames="frames"
+                :take="takeView"
+                :cursor="cursor"
+                @time-cursor="moveCursor('farm', $event)"
               />
-            </el-select>
-          </el-form-item>
-        </el-form>
-        <el-descriptions v-if="deviceStatus" :column="1" border size="small">
-          <el-descriptions-item label="有功实测">{{
-            deviceStatus.communicating ? deviceStatus.measuredKw + ' kW' : '—'
-          }}</el-descriptions-item>
-          <el-descriptions-item label="测量质量">{{ deviceStatus.quality }}</el-descriptions-item>
-          <el-descriptions-item
-            v-for="ch in ['P', 'Q'] as const"
-            :key="ch"
-            :label="ch === 'P' ? 'P · 有功' : 'Q · 无功'"
-          >
-            <div class="workbench-actions">
-              <el-tag
-                size="small"
-                effect="plain"
-                :type="data.enabled && deviceStatus.authorized[ch] ? 'success' : 'info'"
-              >
-                {{
-                  !deviceStatus.authorized[ch]
-                    ? '未授权'
-                    : data.enabled
-                      ? '已授权'
-                      : '已授权 · 全场停用'
-                }}
-              </el-tag>
-              <el-button
-                size="small"
-                :disabled="
-                  busy ||
-                  (!deviceStatus.authorized[ch] &&
-                    (!data.enabled || !deviceStatus.ready || !deviceStatus.communicating))
-                "
-                :aria-label="(deviceStatus.authorized[ch] ? '撤销' : '启用') + ' ' + ch + ' 授权'"
-                @click="
-                  submit(
-                    {
-                      action: 'set-device-enabled',
-                      device,
-                      channel: ch,
-                      enabled: !deviceStatus.authorized[ch],
-                    },
-                    (deviceStatus.authorized[ch] ? '撤销' : '启用') +
-                      device +
-                      ' 的 ' +
-                      ch +
-                      ' 通道授权',
-                  )
-                "
-              >
-                {{ deviceStatus.authorized[ch] ? '撤销授权' : '启用授权' }}
-              </el-button>
-            </div>
-          </el-descriptions-item>
-        </el-descriptions>
-        <p v-if="!data.enabled" class="app-caption">全场控制未启用，不能开启单机授权。</p>
-      </WorkbenchPanel>
+              <EnergyResponseMetrics
+                v-if="data.feedback"
+                :feedback="data.feedback"
+                :telemetry="data.telemetry"
+                :observed-at="observedAt"
+              />
+            </section>
+          </div>
+        </WorkbenchPanel>
+        <EnergyTurbineObservation
+          :devices="data.devices"
+          :frames="frames"
+          :cursor="cursor"
+          @time-cursor="moveCursor"
+          @clear-cursor="cursor = undefined"
+        />
+      </template>
+      <template v-else-if="onDevice">
+        <EnergySingleControl
+          v-model:device="device"
+          :devices="data.devices"
+          :enabled="data.enabled"
+          :busy="busy"
+          :device-locked="takeView"
+          @operation="submit"
+        />
+        <EnergyTurbineObservation
+          fixed
+          :devices="unitOnly"
+          :frames="frames"
+          :cursor="cursor"
+          @time-cursor="moveCursor"
+          @clear-cursor="cursor = undefined"
+        >
+          <template #actions>
+            <EnergyTrendControls v-model:minutes="minutes" :controls="singleRecorder" />
+          </template>
+        </EnergyTurbineObservation>
+      </template>
       <WorkbenchPanel
         v-else-if="section === 'results'"
         compact
@@ -410,46 +421,39 @@ function submitTarget() {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--app-space-3);
-  align-items: stretch;
 }
-@container (min-width: 43rem) {
+.farm-control-side,
+.farm-trend-side {
+  display: grid;
+  align-content: start;
+  gap: var(--app-space-3);
+  min-width: 0;
+}
+.farm-control-side {
+  padding-block-end: var(--app-space-3);
+  border-block-end: 1px solid var(--app-border-soft);
+}
+@container (min-width: 45rem) {
   .farm-control-grid {
-    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 3fr);
+  }
+  .farm-control-side {
+    padding-inline-end: var(--app-space-3);
+    padding-block-end: 0;
+    border-block-end: 0;
+    border-inline-end: 1px solid var(--app-border-soft);
   }
 }
 .farm-control-form {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--app-space-2) var(--app-space-3);
-  align-items: flex-end;
+  display: grid;
+  gap: var(--app-space-3);
+  justify-items: stretch;
 }
 .farm-control-form .el-form-item {
-  flex: 1 1 var(--app-field-width-sm);
   margin: 0;
 }
 .farm-control-form .el-select,
 .farm-control-form .el-input-number {
   width: 100%;
-}
-.energy-feedback-values {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--app-space-3);
-  margin: 0;
-}
-.energy-feedback-values dt {
-  color: var(--app-text-secondary);
-  font-size: var(--app-font-label);
-}
-.energy-feedback-values dd {
-  margin: var(--app-space-1) 0 0;
-  color: var(--app-text-primary);
-  font-size: var(--app-font-panel-title);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.device-control-select {
-  width: min(100%, var(--app-field-width-lg));
 }
 </style>

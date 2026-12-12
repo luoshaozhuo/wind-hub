@@ -9,17 +9,23 @@ import {
   baseChartOption,
   baseSplitLine,
   waveformLine,
+  workbenchTrendLegend,
 } from '../../utils/chartTheme'
+
+import type { EnergyCursor, EnergyFrame } from '../../domain/energyTelemetry'
 
 type Device = {
   id: string
   group: string
-  measuredKw: number
-  measuredKvar: number
-  nacelleWindSpeed: number
   communicating: boolean
 }
-const props = defineProps<{ devices: readonly Device[]; hours: 1 | 24 | 168; end: number }>()
+const props = defineProps<{
+  devices: readonly Device[]
+  frames: readonly EnergyFrame[]
+  cursor?: EnergyCursor
+  fixed?: boolean
+}>()
+const emit = defineEmits<{ timeCursor: [id: string, at?: number]; clearCursor: [] }>()
 const metrics = [
   { key: 'measuredKw', label: '有功', unit: 'kW' },
   { key: 'measuredKvar', label: '无功', unit: 'kvar' },
@@ -38,34 +44,18 @@ const visible = computed(() =>
   ),
 )
 const observed = computed(() => metrics.filter(({ key }) => variables.value.includes(key)))
-const times = computed(() =>
-  Array.from({ length: 61 }, (_, i) => props.end - (60 - i) * props.hours * 60_000),
-)
-const cursor = ref<{ id: string; at: number; index: number }>()
-function updateCursor(id: string, at?: number) {
-  if (at !== undefined) {
-    const index = times.value.indexOf(at)
-    if (index >= 0 && (cursor.value?.id !== id || cursor.value.at !== at))
-      cursor.value = { id, at, index }
-  } else if (cursor.value?.id === id) {
-    cursor.value = undefined
-  }
-}
-watch([selected, observed, times], () => {
-  cursor.value = undefined
-})
+watch([selected, observed], () => emit('clearCursor'))
 const options = computed(() => {
   const base = baseChartOption()
   return Object.fromEntries(
     visible.value
       .filter((d) => d.communicating)
       .map((device) => {
-        const unitIndex = props.devices.findIndex(({ id }) => id === device.id)
         const colors = observed.value.map((metric) => base.color[metrics.indexOf(metric)])
         const option: EChartsOption = {
           ...base,
           color: colors,
-          legend: { top: 0, textStyle: base.textStyle },
+          legend: workbenchTrendLegend(base.textStyle),
           grid: {
             top: 54,
             bottom: 25,
@@ -74,8 +64,11 @@ const options = computed(() => {
           },
           xAxis: {
             type: 'time',
-            min: times.value[0],
-            max: props.end,
+            min: props.frames[0]?.at,
+            max:
+              props.frames.length === 1
+                ? props.frames[0]!.at + 1000
+                : props.frames[props.frames.length - 1]?.at,
             splitNumber: 4,
             axisLabel: { ...baseAxisLabel(), hideOverlap: true },
             axisLine: baseAxisLine(),
@@ -97,15 +90,10 @@ const options = computed(() => {
             name: metric.label,
             yAxisIndex: i,
             showSymbol: false,
-            data: times.value.map((at) => {
-              const baseline = device[metric.key]
-              const phase = unitIndex + metrics.indexOf(metric)
-              const drift = Math.sin(at / 360_000 + phase) - Math.sin(props.end / 360_000 + phase)
-              return [
-                at,
-                Number((baseline + Math.max(Math.abs(baseline) * 0.075, 0.15) * drift).toFixed(2)),
-              ]
-            }),
+            data: props.frames.map(({ at, units }) => [
+              at,
+              units[device.id]?.[metrics.indexOf(metric)] ?? null,
+            ]),
             tooltip: { valueFormatter: (value) => String(value) + ' ' + metric.unit },
           })),
         }
@@ -117,8 +105,9 @@ const options = computed(() => {
 
 <template>
   <WorkbenchPanel compact title="机组观测">
+    <template v-if="$slots.actions" #actions><slot name="actions" /></template>
     <div class="observation-filters">
-      <el-select v-model="selected" aria-label="观测机组范围" filterable>
+      <el-select v-if="!fixed" v-model="selected" aria-label="观测机组范围" filterable>
         <el-option label="全场机组" value="all" />
         <el-option-group label="机组分组">
           <el-option
@@ -167,7 +156,7 @@ const options = computed(() => {
           :time-cursor="
             cursor && { at: cursor.at, index: cursor.index, source: cursor.id === d.id }
           "
-          @time-cursor="updateCursor(d.id, $event)"
+          @time-cursor="emit('timeCursor', d.id, $event)"
         />
         <el-empty v-else description="通信中断，暂无有效观测值" :image-size="56" />
       </el-card>

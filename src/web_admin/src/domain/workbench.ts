@@ -1,3 +1,4 @@
+import type { EnergyTelemetry } from './energyTelemetry'
 import type { DisplayRuntime } from './overview'
 
 export type ModuleState = DisplayRuntime | 'degraded'
@@ -92,6 +93,13 @@ export const energyModes = [
 ] as const
 export type EnergyMode = (typeof energyModes)[number]['id']
 export type EnergyChannel = 'P' | 'Q'
+export const energyUnitModes = [
+  { id: 'follow-farm', label: '跟随全场' },
+  { id: 'free', label: '自由发电' },
+  { id: 'manual', label: '手动' },
+] as const
+export type EnergyUnitMode = (typeof energyUnitModes)[number]['id']
+export const energyUnitTargetLimits = { P: { min: 0, max: 3000 }, Q: { min: -1000, max: 1000 } }
 export const energyTargetLimits = { P: { min: 0, max: 9000 }, Q: { min: -3000, max: 3000 } }
 
 export interface EnergyDevice {
@@ -99,6 +107,7 @@ export interface EnergyDevice {
   group: string
   communicating: boolean
   ready: boolean
+  generationMode: EnergyUnitMode
   reason: string
   quality: 'GOOD' | 'NOT_COLLECTED'
   authorized: Record<EnergyChannel, boolean>
@@ -125,6 +134,7 @@ export interface EnergyState {
   measuredKvar: number
   frequencyHz: number
   metMast: { windSpeed: number; direction: number; temperature: number }
+  telemetry: EnergyTelemetry
   feedback: EnergyFeedback | null
   history: { time: string; targetKw: number | null; measuredKw: number }[]
   devices: EnergyDevice[]
@@ -134,3 +144,5 @@ export type EnergyOperation =
   | { action: 'set-mode'; mode: EnergyMode }
   | { action: 'set-device-enabled'; device: string; channel: EnergyChannel; enabled: boolean }
   | { action: 'set-target'; channel: EnergyChannel; target: number }
+  | { action: 'set-unit-mode'; device: string; mode: EnergyUnitMode }
+  | { action: 'set-unit-target'; device: string; channel: EnergyChannel; target: number }

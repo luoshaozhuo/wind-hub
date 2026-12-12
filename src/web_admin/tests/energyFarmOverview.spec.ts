@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { sampleFarmTrend, summarizeFarmDevices } from '../src/domain/energyFarmOverview'
+import { summarizeFarmDevices } from '../src/domain/energyFarmOverview'
 import type { FarmOverviewDevice } from '../src/domain/energyFarmOverview'
 
 const turbine = (
@@ -37,23 +37,8 @@ describe('全场概览', () => {
     expect(result.blockedKvar).toBe(-60)
   })
 
-  it('没有在线风速时不以 0 替代缺失值，并网曲线末值与概览一致', () => {
-    const end = 1_790_000_000_000
+  it('没有在线风速时不以 0 替代缺失值', () => {
     const result = summarizeFarmDevices([turbine(1, 20, true, false)])
     expect(result.wind.every((value) => value === undefined)).toBe(true)
-    const rows = sampleFarmTrend(end, 168, [5300, -200, result.wind[2], 22.7])
-    expect(rows).toHaveLength(61)
-    expect(rows[0]!.at).toBe(end - 168 * 3_600_000)
-    expect(rows.at(-1)).toEqual({ at: end, values: [5300, -200, null, 22.7] })
-    expect(rows.every((row) => row.values[2] === null)).toBe(true)
-  })
-  it('保留不同时间范围内重叠采样点的一致读数', () => {
-    const at = 1_790_000_000_000
-    const latest = [5300, -200, 9, 22.7] as const
-    const hour = sampleFarmTrend(at, 1, latest)
-    const day = sampleFarmTrend(at, 24, latest)
-    const common = day.find((row) => row.at === at - 24 * 60_000)
-    expect(common).toBeDefined()
-    expect(hour.find((row) => row.at === common?.at)).toEqual(common)
   })
 })
