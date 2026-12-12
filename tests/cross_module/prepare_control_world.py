@@ -10,22 +10,23 @@ import json
 import sqlite3
 
 
-def supply_control_world(
-    db: sqlite3.Connection, *, gateway_ip: str = "192.168.40.10"
-) -> None:
+def supply_control_world(db: sqlite3.Connection, *, gateway_ip: str = "192.168.40.10") -> None:
     """准备独立 G2/ADS/IEC104 Twin、local 模式 DG Task 和完整测点集合。"""
     db.row_factory = sqlite3.Row
     # FIND-B residual workaround (established pattern): the schema enforces ADS
     # dtype spellings via meta_protocol_datatype while the G2/collector ADS codecs
     # accept only canonical names; a copy-local alias row keeps both consistent.
-    if db.execute(
-        "SELECT 1 FROM meta_protocol_datatype WHERE protocol='ads' AND raw_dtype='float32'"
-    ).fetchone() is None:
+    if (
+        db.execute(
+            "SELECT 1 FROM meta_protocol_datatype WHERE protocol='ads' AND raw_dtype='float32'"
+        ).fetchone()
+        is None
+    ):
         db.execute(
             "INSERT INTO meta_protocol_datatype (protocol, raw_dtype, size, description) "
             "VALUES ('ads','float32',4,'canonical float32 alias for ADS REAL (INT test supply)')"
         )
-    
+
     base = db.execute(
         "SELECT scenario, model_parameters FROM task_data_generator "
         "WHERE id='data-generator-sim:wind-plant-physical'"
@@ -37,10 +38,8 @@ def supply_control_world(
     local_model["controller_mode"] = "local"
     model_parameters["models"]["wtg_sim_local"] = local_model
     model_parameters_json = json.dumps(model_parameters, ensure_ascii=False, separators=(",", ":"))
-    wtg_source = next(
-        item for item in base_scenario["devices"] if item["device_id"] == "WTG_SIM01"
-    )
-    
+    wtg_source = next(item for item in base_scenario["devices"] if item["device_id"] == "WTG_SIM01")
+
     # The D10 release task keeps its PPC-mode plant-controller world untouched.
     # TC-004 needs a dedicated local-mode (constant-demand) turbine scenario per
     # fixture contract ("wind-plant-modbus"), because a PPC-owned setpoint rejects
@@ -94,9 +93,7 @@ def supply_control_world(
         ),
     )
     for task_id in ("gateway:gw-g1-wtg", "gateway-sim:gw-wtg-sim01"):
-        row = db.execute(
-            "SELECT control FROM task_gateway WHERE id=?", (task_id,)
-        ).fetchone()
+        row = db.execute("SELECT control FROM task_gateway WHERE id=?", (task_id,)).fetchone()
         assert row is not None, task_id
         control = json.loads(row[0])
         sim = control.setdefault("simulation", {})
@@ -106,7 +103,7 @@ def supply_control_world(
             "UPDATE task_gateway SET control=? WHERE id=?",
             (json.dumps(control, separators=(",", ":"), sort_keys=True), task_id),
         )
-    
+
     # --- twin point sets (float32 / watt; w_to_kw feedback contract requires W) ---
     # ADS keeps canonical float32 spellings (codec vocabulary) and symbol
     # addressing; IEC104 uses M_ME_NC_1/C_SE_NC_1 command semantics. Each twin gets
@@ -171,14 +168,14 @@ def supply_control_world(
                 "INSERT INTO pt_member (table_name,point_name,point_set_id) VALUES (?,?,?)",
                 (table, name, table),
             )
-    
+
     # --- physical PLC twin devices ---
     for dev_id, model_id, proto, port in (
         ("WTG_I104_SIM", "wtg_i104_twin", "iec104", 2404),
         ("WTG_ADS_SIM", "wtg_ads_twin", "ads", 48898),
     ):
         db.execute(
-            "INSERT INTO inst_device (id,name,model_id,farm_id,\"group\",protocol,ip,port,"
+            'INSERT INTO inst_device (id,name,model_id,farm_id,"group",protocol,ip,port,'
             "enabled,description) VALUES (?,?,?,'simulation','simulation',?,?,?,1,"
             "'INT test supply physical PLC twin')",
             (dev_id, dev_id, model_id, proto, gateway_ip, port),
@@ -188,7 +185,7 @@ def supply_control_world(
         "INSERT INTO inst_dev_ext_ads (device_id,target_net_id,twincat_version) "
         "VALUES ('WTG_ADS_SIM','127.0.0.1.1.5','2')"
     )
-    
+
     # --- G2 tasks (provision() rewrites their control) ---
     for task_id, dev_id, port in (
         ("gateway-sim:gw-wtg-i104", "WTG_I104_SIM", 2404),
@@ -206,7 +203,7 @@ def supply_control_world(
                 json.dumps({"enabled": False, "target": {"kind": "none"}, "mappings": []}),
             ),
         )
-    
+
     # --- DG scenarios (IDs match provision()'s simulation scenario contract) ---
     def scenario(dev_id: str, gw_id: str) -> str:
         points = [
@@ -241,8 +238,7 @@ def supply_control_world(
             ensure_ascii=False,
             separators=(",", ":"),
         )
-    
-    
+
     for task_id, dev_id, gw_id in (
         ("wind-plant-iec104", "WTG_I104_SIM", "gateway-sim:gw-wtg-i104"),
         ("wind-plant-ads", "WTG_ADS_SIM", "gateway-sim:gw-wtg-ads"),

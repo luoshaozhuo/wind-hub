@@ -46,13 +46,17 @@ def _source(*, with_mapping: bool = True, has_symbol: bool = True) -> ConfigSour
     if with_mapping:
         param = gateway.control_parameters.add()
         param.column = "control"
-        param.value.string_value = json.dumps({
-            "enabled": True,
-            "mappings": [{
-                "variable_id": "active_power_setpoint",
-                "target_point_id": "active_power_setpoint",
-            }],
-        })
+        param.value.string_value = json.dumps(
+            {
+                "enabled": True,
+                "mappings": [
+                    {
+                        "variable_id": "active_power_setpoint",
+                        "target_point_id": "active_power_setpoint",
+                    }
+                ],
+            }
+        )
     return ConfigSource(config_hash="a" * 64, config=response)
 
 
@@ -71,12 +75,8 @@ def test_ads_symbol_target_is_authorized_but_measurement_symbol_is_not() -> None
     manager = _manager()
     assert manager.point_writable("WTG_ADS", "active_power_setpoint")
     assert not manager.point_writable("WTG_ADS", "active_power")
-    assert manager.authorized(
-        CommandSpec("WTG_ADS", "active_power_setpoint", 450000.0, "a" * 64)
-    )
-    assert not manager.authorized(
-        CommandSpec("WTG_ADS", "active_power", 450000.0, "a" * 64)
-    )
+    assert manager.authorized(CommandSpec("WTG_ADS", "active_power_setpoint", 450000.0, "a" * 64))
+    assert not manager.authorized(CommandSpec("WTG_ADS", "active_power", 450000.0, "a" * 64))
     assert not manager.authorized(
         CommandSpec("WTG_ADS", "active_power_setpoint", 450000.0, "b" * 64)
     )

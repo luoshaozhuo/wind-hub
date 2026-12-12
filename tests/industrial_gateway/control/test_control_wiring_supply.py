@@ -18,9 +18,9 @@ from data_generator.infrastructure.runtime_config import generator_plan
 from industrial_gateway.infrastructure.runtime_config import build_gateway_runtime
 from scripts.deployment.align_dcems_seed import _contract, apply
 from scripts.rehearse_configuration_schema import rehearse
-from tests.cross_module.prepare_control_world import supply_control_world
 from sink_service.infrastructure.runtime_config import sink_plan
 from tests.cross_module.prepare_control_wiring import provision, rewrite_int_draft
+from tests.cross_module.prepare_control_world import supply_control_world
 
 pytestmark = [pytest.mark.module, pytest.mark.functional]
 
@@ -439,9 +439,10 @@ def test_real_release_schema_on_disposable_copy(tmp_path: Path) -> None:
         provision(db, feedback_points={"iec104": "active_power", "ads": "active_power"})
         assert not db.execute("PRAGMA foreign_key_check").fetchall()
         assert db.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
-        assert db.execute(
-            "SELECT COUNT(*) FROM sqlite_schema WHERE type='trigger'"
-        ).fetchone()[0] == 56
+        assert (
+            db.execute("SELECT COUNT(*) FROM sqlite_schema WHERE type='trigger'").fetchone()[0]
+            == 56
+        )
         db.commit()
         db.execute("BEGIN IMMEDIATE")
         provision(db, feedback_points={"iec104": "active_power", "ads": "active_power"})

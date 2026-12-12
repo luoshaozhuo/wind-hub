@@ -291,9 +291,7 @@ def test_ads_typed_snapshot_admits_symbol_write_without_weakening_other_protocol
     snapshot = build_runtime_domain(
         farm_id="farm-a",
         revision="retest-ads",
-        devices_source=(
-            _device("ads-1", table="ads-table", model="ads-model", protocol="ads"),
-        ),
+        devices_source=(_device("ads-1", table="ads-table", model="ads-model", protocol="ads"),),
         point_tables_source=(table,),
         enabled_ids=frozenset({"ads-1"}),
     )

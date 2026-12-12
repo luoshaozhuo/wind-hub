@@ -48,9 +48,7 @@ def test_complete_configuration_requires_trust_files_and_separate_recovery_role(
     monkeypatch.setenv("WIND_HUB_COMMANDER_CLI_TOKEN", "c" * 40)
     monkeypatch.setenv("WIND_HUB_COMMANDER_GATEWAY_TOKEN", "g" * 40)
     monkeypatch.delenv("WIND_HUB_COMMANDER_ENERGY_MANAGER_TOKEN", raising=False)
-    assert commander_main._recovery_settings() == (
-        values[0], *paths, values[4]
-    )
+    assert commander_main._recovery_settings() == (values[0], *paths, values[4])
     disabled = commander_main._permissions()
     assert all("recover" not in grants for _, grants in disabled.values())
     enabled = commander_main._permissions(recovery_enabled=True)
@@ -100,12 +98,14 @@ async def test_external_fencing_request_is_authenticated_and_identity_bound(
             assert (host, port) == ("authority", 443)
 
         def request(self, method: str, path: str, *, body: bytes, headers: dict[str, str]) -> None:
-            sent.append({
-                "method": method,
-                "path": path,
-                "payload": json.loads(body),
-                "authorization": headers["Authorization"],
-            })
+            sent.append(
+                {
+                    "method": method,
+                    "path": path,
+                    "payload": json.loads(body),
+                    "authorization": headers["Authorization"],
+                }
+            )
 
         def getresponse(self) -> Any:
             result = {
@@ -122,10 +122,14 @@ async def test_external_fencing_request_is_authenticated_and_identity_bound(
                 "token_id": "verified",
                 "expires_at": (datetime.now(UTC) + timedelta(minutes=1)).isoformat(),
             }
-            return type("Response", (), {
-                "status": 200,
-                "read": lambda _self, _size: json.dumps(result).encode(),
-            })()
+            return type(
+                "Response",
+                (),
+                {
+                    "status": 200,
+                    "read": lambda _self, _size: json.dumps(result).encode(),
+                },
+            )()
 
         def close(self) -> None:
             pass
@@ -140,8 +144,11 @@ async def test_external_fencing_request_is_authenticated_and_identity_bound(
         bearer_token="a" * 40,
     )
     proof = await client.verify_and_fence(
-        device_id="D01", revision="hash", caller_id="recovery_operator",
-        request_id="req-1", attestation=b"opaque",
+        device_id="D01",
+        revision="hash",
+        caller_id="recovery_operator",
+        request_id="req-1",
+        attestation=b"opaque",
     )
     assert proof.fencing_epoch == 2
     assert proof.new_instance == "instance"

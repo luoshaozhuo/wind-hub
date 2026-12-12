@@ -122,9 +122,7 @@ def test_release_seed_is_migrated_on_private_copy_without_modifying_source(
         ).fetchone()
         assert dg is not None and commander is not None
         for task_id in ("gateway:gw-g1-wtg", "gateway-sim:gw-wtg-sim01"):
-            row = db.execute(
-                "SELECT control FROM task_gateway WHERE id=?", (task_id,)
-            ).fetchone()
+            row = db.execute("SELECT control FROM task_gateway WHERE id=?", (task_id,)).fetchone()
             assert row is not None
             control = json.loads(row[0])
             assert control["simulation"]["endpoint"] == f"{dg[0]}:{dg[1]}"

@@ -44,7 +44,6 @@ def _has_point(db: sqlite3.Connection, device_id: str, point_id: str) -> bool:
     return row is not None
 
 
-
 def _ensure_point_member(
     db: sqlite3.Connection, table: str, point_name: str, point_set: str
 ) -> None:
@@ -58,7 +57,6 @@ def _ensure_point_member(
             "INSERT INTO pt_member(table_name,point_name,point_set_id) VALUES (?,?,?)",
             (table, point_name, point_set),
         )
-
 
 
 _G1_MODEL = "dcems_g1_interface_model"
@@ -110,9 +108,7 @@ def _prepare_g1_point_table(db: sqlite3.Connection, physical_template: str) -> s
     elif tuple(existing_model) != (model["device_type"], _G1_TABLE):
         raise ValueError("DCEMS interface DeviceModel drift")
     for point in vendor:
-        _ensure_point_member(
-            db, _G1_TABLE, point["point_name"], point["point_set_id"]
-        )
+        _ensure_point_member(db, _G1_TABLE, point["point_name"], point["point_set_id"])
     # Vendor 读取 FC1 的 12800..12807 块；正式控制线圈位于 12808 起。
     # 只将缺少的线圈补位加入独立接口 PointTable，不赋予工业写权限。
     pad = db.execute("SELECT 1 FROM pt_set WHERE id=?", (_G1_PAD_SET,)).fetchone()
@@ -440,9 +436,7 @@ def provision(
     control = json.loads(source["control"])
     if not control["enabled"] or control["target"]["kind"] != "commander":
         raise ValueError("G1 base command forwarding is not enabled")
-    generator = _row(
-        db, "SELECT hostname,port FROM serv_data_generator WHERE id='data-generator'"
-    )
+    generator = _row(db, "SELECT hostname,port FROM serv_data_generator WHERE id='data-generator'")
     if (
         not isinstance(generator["hostname"], str)
         or not generator["hostname"].strip()
@@ -471,10 +465,7 @@ def provision(
     ]
     if not any(mapping["variable_id"] == "ctrlActPow" for mapping in control["mappings"]):
         raise ValueError("DCEMS G1 base control does not bind ctrlActPow")
-    if (
-        source["device_id"] != base_interface
-        or json.loads(source["control"]) != control
-    ):
+    if source["device_id"] != base_interface or json.loads(source["control"]) != control:
         db.execute(
             "UPDATE task_gateway SET device_id=?, control=? WHERE id=?",
             (

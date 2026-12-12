@@ -203,14 +203,11 @@ def _insert(
     return 1
 
 
-
 def _service_endpoint(db: sqlite3.Connection, table: str, service_id: str) -> str:
     """从冻结服务记录取得 Bridge 管理端点，不读取过时的 Task 副本。"""
     if table not in {"serv_data_generator", "serv_commander"}:
         raise ValueError("invalid management service table")
-    row = db.execute(
-        f"SELECT hostname,port FROM {table} WHERE id=?", (service_id,)
-    ).fetchone()
+    row = db.execute(f"SELECT hostname,port FROM {table} WHERE id=?", (service_id,)).fetchone()
     if (
         row is None
         or not isinstance(row[0], str)
@@ -232,9 +229,7 @@ def _align_control_endpoints(db: sqlite3.Connection) -> int:
     )
     changes = 0
     for task_id, target_gateway in affected:
-        row = db.execute(
-            "SELECT control FROM task_gateway WHERE id=?", (task_id,)
-        ).fetchone()
+        row = db.execute("SELECT control FROM task_gateway WHERE id=?", (task_id,)).fetchone()
         if row is None:
             raise ValueError(f"required D10 control task is missing: {task_id}")
         control = json.loads(row[0])
