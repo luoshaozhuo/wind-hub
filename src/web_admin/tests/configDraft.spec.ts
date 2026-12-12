@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest'
 import { resolve } from 'node:path'
+import { spawnSync } from 'node:child_process'
 import { emptyDraftRows } from '../src/domain/configDraftSchema'
-import { dataTypesForProtocol, validatePointEdit } from '../src/domain/pointCatalog'
+
 import { derivePointTable, editPointTable } from '../src/domain/configCatalog'
 import { bytesOf, getFarmDraft, importFarmDraft, saveFarmDraft } from '../src/mocks/configDraft'
 
@@ -30,7 +31,8 @@ describe('isolated Mock SQLite configuration', () => {
       Uint8Array.from(bytesOf(base)).buffer,
     )
     expect(copy.rows).toEqual(base.rows)
-    expect(copy.hash).not.toBe(base.hash)
+    expect(copy.hash).toBe(base.hash)
+    expect(bytesOf(copy)).toEqual(bytesOf(base))
     const edited = await saveFarmDraft('draft-unit-test-copy', {
       ...copy.rows,
       device_types: [{ id: 'wind', name: '风电机组' }],
@@ -97,7 +99,7 @@ describe('configuration catalog and point-table drilldown', () => {
 })
 
 describe('point editor catalog from an imported SQLite file', () => {
-  it('reuses the named dictionary tables and keeps them isolated and exportable', async () => {
+  it('rejects a dictionary-only database without replacing any rows', async () => {
     const { default: initSql } = await import('sql.js')
     const { Database } = await initSql({
       locateFile: () => resolve(process.cwd(), 'node_modules/sql.js/dist/sql-wasm.wasm'),
@@ -115,42 +117,14 @@ describe('point editor catalog from an imported SQLite file', () => {
       INSERT INTO meta_protocol_datatype VALUES ('ads', 'REAL'), ('modbus', 'float32');
       INSERT INTO meta_iec104_type VALUES ('M_ME_NB_1','遥测');
     `)
-    const rows = emptyDraftRows()
-    rows.point_tables.push({ id: 'a', protocol: 'ads' })
-    const imported = await importFarmDraft(
-      'catalog-v157',
-      Uint8Array.from(db.export()).buffer,
-      rows,
-    )
+    const bytes = Uint8Array.from(db.export()).buffer
     db.close()
-    const catalog = imported.pointCatalog!
-    expect(imported.rows.point_tables[0]?.id).toBe('a')
-    expect(catalog.business[0]?.id).toBe('power')
-    expect(dataTypesForProtocol(catalog, 'ads').map(({ id }) => id)).toEqual(['REAL'])
-    expect(dataTypesForProtocol(catalog, 'modbus').map(({ id }) => id)).toEqual(['float32'])
-    expect(() =>
-      validatePointEdit({ data_type: 'REAL' }, undefined, 'ads', catalog, { symbol: 'MAIN.P' }),
-    ).toThrow('业务点')
-    expect(() =>
-      validatePointEdit({ business: 'power', data_type: 'float32' }, undefined, 'ads', catalog, {
-        symbol: 'MAIN.P',
-      }),
-    ).toThrow('数据类型')
-    expect(
-      validatePointEdit(
-        { business: 'power', data_type: 'REAL', unit: 'kw' },
-        undefined,
-        'ads',
-        catalog,
-        { symbol: 'MAIN.P' },
-      ),
-    ).toBe('{"symbol":"MAIN.P"}')
-    const resumed = await importFarmDraft(
-      'catalog-v157-roundtrip',
-      Uint8Array.from(bytesOf(imported)).buffer,
-    )
-    expect(resumed.pointCatalog).toEqual(catalog)
-    expect(getFarmDraft('catalog-never-imported')).toBeUndefined()
+    const rows = emptyDraftRows()
+    rows.point_tables.push({ id: 'old-only', protocol: 'ads' })
+    const prior = await saveFarmDraft('catalog-v157', rows)
+    await expect(importFarmDraft('catalog-v157', bytes)).rejects.toThrow('仅字典')
+    expect(getFarmDraft('catalog-v157')?.hash).toBe(prior.hash)
+    expect(getFarmDraft('catalog-v157')?.rows.point_tables[0]?.id).toBe('old-only')
   })
 
   it('updates source without overwriting local points and rejects cycles', () => {
@@ -181,4 +155,88 @@ describe('point editor catalog from an imported SQLite file', () => {
     ).toEqual(changed.points)
     expect(() => editPointTable(rows, { ...old, derived_from: 'child' }, old)).toThrow('循环')
   })
+})
+
+const release = spawnSync(
+  'git',
+  ['show', 'e4a2236685a4faa95aba5f1c4cbf8dd1fc8e9444:deploy/windhub_configuration.sqlite3'],
+  { maxBuffer: 1024 * 1024 },
+)
+
+describe('complete native SQLite restore', () => {
+  it.skipIf(release.status !== 0)(
+    'replaces all business data, preserves bytes, and edits only supported groups in place',
+    async () => {
+      const farm = 'native-v160'
+      const prior = emptyDraftRows()
+      prior.point_tables.push({ id: 'old-only', protocol: 'ads' })
+      await saveFarmDraft(farm, prior)
+      const fixture = Uint8Array.from(release.stdout)
+      const imported = await importFarmDraft(farm, fixture.buffer)
+      expect(imported.native).toBe(true)
+      expect(imported.hash).toBe('363156224ca99c15c5d7114c28ea711887ac82fa8f05c2e4700cc84fbdba8eb0')
+      expect(bytesOf(imported)).toEqual(fixture)
+      expect(imported.tables).toBe(45)
+      expect(imported.rows.device_models).toHaveLength(7)
+      expect(imported.rows.instances).toHaveLength(15)
+      expect(imported.rows.collector_tasks).toHaveLength(3)
+      expect(imported.rows.delivery_tasks).toHaveLength(3)
+      expect(imported.rows.point_tables.some(({ id }) => id === 'old-only')).toBe(false)
+      expect(imported.pointCatalog?.business).toHaveLength(449)
+      await expect(saveFarmDraft(farm, { ...imported.rows, instances: [] })).rejects.toThrow('暂仅')
+      expect(getFarmDraft(farm)?.hash).toBe(imported.hash)
+      expect(imported.nativePointGroupEdits).toBe(true)
+      await expect(
+        saveFarmDraft(farm, {
+          ...imported.rows,
+          point_groups: imported.rows.point_groups.filter(({ id }) => id !== 'all'),
+        }),
+      ).rejects.toThrow('引用')
+      expect(getFarmDraft(farm)?.hash).toBe(imported.hash)
+
+      const { default: initSql } = await import('sql.js')
+      const { Database } = await initSql({
+        locateFile: () => resolve(process.cwd(), 'node_modules/sql.js/dist/sql-wasm.wasm'),
+      })
+      const source = new Database(fixture)
+      source.run(
+        "CREATE TABLE future_extension(data TEXT); INSERT INTO future_extension VALUES ('keep');",
+      )
+      source.run(
+        `INSERT INTO pt_group("group",description) VALUES ('untouched', '  preserve original spacing  ');`,
+      )
+      const full = await importFarmDraft(farm, Uint8Array.from(source.export()).buffer)
+      const schema = (db: typeof source) =>
+        db.exec('SELECT type,name,sql FROM sqlite_schema ORDER BY type,name')[0]?.values
+      const edited = await saveFarmDraft(farm, {
+        ...full.rows,
+        point_groups: [...full.rows.point_groups, { id: 'v160-new-group', name: '新增' }],
+      })
+      const editedDb = new Database(bytesOf(edited))
+      expect(edited.native).toBe(true)
+      expect(edited.hash).not.toBe(full.hash)
+      expect(edited.rows.point_groups).toContainEqual({ id: 'v160-new-group', name: '新增' })
+      expect(editedDb.exec('SELECT data FROM future_extension')[0]?.values).toEqual([['keep']])
+      expect(edited.rows.point_groups).toContainEqual({
+        id: 'untouched',
+        name: '  preserve original spacing  ',
+      })
+      expect(schema(editedDb)).toEqual(schema(source))
+      expect(editedDb.exec('PRAGMA integrity_check')[0]?.values).toEqual([['ok']])
+      source.run(`CREATE TRIGGER future_hook AFTER INSERT ON PT_GROUP BEGIN
+        INSERT INTO future_extension VALUES ('unexpected');
+      END;`)
+      const unsafe = await importFarmDraft(farm, Uint8Array.from(source.export()).buffer)
+      expect(unsafe.nativePointGroupEdits).toBe(false)
+      await expect(
+        saveFarmDraft(farm, {
+          ...unsafe.rows,
+          point_groups: [...unsafe.rows.point_groups, { id: 'blocked', name: '不能写入' }],
+        }),
+      ).rejects.toThrow('暂仅')
+      expect(getFarmDraft(farm)?.hash).toBe(unsafe.hash)
+      source.close()
+      editedDb.close()
+    },
+  )
 })

@@ -1,9 +1,10 @@
 declare module 'sql.js' {
-  type Value = number | string | Uint8Array | null
+  export type Value = number | string | Uint8Array | null
   class Database {
     constructor(bytes?: Uint8Array)
     run(sql: string, values?: Value[]): Database
     exec(sql: string): { columns: string[]; values: Value[][] }[]
+    prepare(sql: string): { step(): boolean; free(): void }
     export(): Uint8Array
     close(): void
   }

@@ -63,11 +63,23 @@ const serverRows = computed<DraftRow[]>(() =>
 )
 const schema = computed(() => draftSchema[table.value])
 const data = computed(() => workingFarmRows(props.farm, props.base, store))
+const native = computed(() => getFarmDraft(props.farm)?.native === true)
+const editable = computed(
+  () =>
+    !native.value ||
+    (table.value === 'point_groups' && !!getFarmDraft(props.farm)?.nativePointGroupEdits),
+)
+const nativeMessage = computed(() =>
+  getFarmDraft(props.farm)?.nativePointGroupEdits
+    ? '原生配置库保留完整文件。当前仅支持编辑测点分组，其余表只读。'
+    : '此原生配置库暂为只读。可下载完整 SQLite 文件。',
+)
+
 const search = ref('')
 const shown = computed(() => {
   const q = search.value.trim().toLowerCase()
   let rows = data.value[table.value]
-  if (table.value === 'instances') rows = [...rows, ...serverRows.value]
+  if (table.value === 'instances' && !native.value) rows = [...rows, ...serverRows.value]
   if (activePointTable.value) rows = rows.filter((row) => row.table_id === activePointTable.value)
   return q
     ? rows.filter((row) => Object.values(row).some((v) => v.toLowerCase().includes(q)))
@@ -290,6 +302,7 @@ async function saveServer() {
   }
 }
 function edit(row?: DraftRow) {
+  if (!editable.value) return
   farmAtOpen.value = props.farm
   tableAtOpen.value = table.value
   original.value = row ? { ...row } : undefined
@@ -318,7 +331,7 @@ async function persist(
   row: DraftRow,
   previous?: DraftRow,
 ) {
-  if (!farm || saving.value || farm !== props.farm) return
+  if (!farm || saving.value || farm !== props.farm || !editable.value) return
   saving.value = true
   const log = record(action + '当前 DB', farm + ' / ' + draftSchema[name].label, '修改', '数据治理')
   try {
@@ -408,6 +421,7 @@ function save() {
 }
 const isReady = computed(() => props.farm !== props.base || store.hydrated)
 async function remove(row: DraftRow) {
+  if (!editable.value) return
   const farm = props.farm
   const name = table.value
   try {
@@ -465,7 +479,7 @@ async function remove(row: DraftRow) {
       </span>
     </template>
     <template #actions>
-      <el-button type="primary" plain :disabled="!farm || !isReady" @click="edit()"
+      <el-button type="primary" plain :disabled="!farm || !isReady || !editable" @click="edit()"
         >新增{{ drillPoints || isInstance ? schema.label : '' }}</el-button
       >
     </template>
@@ -494,6 +508,7 @@ async function remove(row: DraftRow) {
           class="config-draft-input"
         />
       </div>
+      <el-alert v-if="native" :title="nativeMessage" type="info" show-icon :closable="false" />
       <el-alert v-if="notice" :title="notice" type="warning" show-icon :closable="false" />
       <el-table
         :data="shown.slice((page - 1) * 20, page * 20)"
@@ -524,7 +539,7 @@ async function remove(row: DraftRow) {
             data.points.filter((p) => p.table_id === row.id).length
           }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="108" fixed="right">
+        <el-table-column v-if="editable" label="操作" width="108" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" :disabled="saving" @click="edit(row)">编辑</el-button>
             <el-button link type="danger" :disabled="saving" @click="remove(row)">删除</el-button>

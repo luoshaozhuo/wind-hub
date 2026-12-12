@@ -2,7 +2,13 @@ import { shallowRef } from 'vue'
 import type { useConfigStore } from '../stores/config'
 import { previewDevices } from './farmCatalog'
 import { legacyPointCatalog, type PointCatalog } from '../domain/pointCatalog'
-import { decodePointCatalog, readSqlitePointCatalog } from './sqlitePointCatalog'
+import { decodePointCatalog } from './sqlitePointCatalog'
+import {
+  applyNativePointGroupEdit,
+  databaseCounts,
+  readNativeFarmDatabase,
+  validateSQLite,
+} from './nativeFarmDatabase'
 import { pointsOfTable } from '../domain/points'
 import { serverModel, serverType } from '../domain/configCatalog'
 import {
@@ -26,6 +32,8 @@ export type FarmDraft = {
   rows: DraftRows
   pointCatalog?: PointCatalog
   origin?: { label: string; inputHash?: string }
+  native?: true
+  nativePointGroupEdits?: boolean
   // The exact bytes whose digest is shown and whose file can be downloaded.
   bytes: string
 }
@@ -103,6 +111,13 @@ function checkedRows(current: DraftRows): DraftRows {
   }
   return rows
 }
+async function digest(bytes: Uint8Array) {
+  return Array.from(
+    new Uint8Array(await crypto.subtle.digest('SHA-256', Uint8Array.from(bytes))),
+    (v) => v.toString(16).padStart(2, '0'),
+  ).join('')
+}
+
 export async function buildFarmDatabase(
   farm: string,
   current: DraftRows,
@@ -158,23 +173,10 @@ export async function buildFarmDatabase(
     }
     db.run('COMMIT;')
     const bytes = Uint8Array.from(db.export())
-    const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (v) =>
-      v.toString(16).padStart(2, '0'),
-    ).join('')
-    const userTables =
-      db.exec("SELECT name FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%'")[0]
-        ?.values ?? []
-    const records = userTables.reduce(
-      (sum, [name]) =>
-        sum +
-        Number(db.exec('SELECT count(*) FROM ' + quote(String(name)))[0]?.values[0]?.[0] ?? 0),
-      0,
-    )
     return {
       version,
-      hash,
-      tables: userTables.length,
-      records,
+      hash: await digest(bytes),
+      ...databaseCounts(db),
       rows,
       pointCatalog,
       bytes: toBase64(bytes),
@@ -200,7 +202,9 @@ export async function saveFarmDraft(
   locks.add(farm)
   try {
     const previous = getFarmDraft(farm)
-    const next = await buildFarmDatabase(farm, rows, version, pointCatalog)
+    const next = previous?.native
+      ? await editNativeDraft(previous, rows)
+      : await buildFarmDatabase(farm, rows, version, pointCatalog)
     next.origin = previous?.origin
     commit({ ...drafts.value, [farm]: next })
     return next
@@ -212,38 +216,73 @@ export function selectFarmDatabase(farm: string, database: FarmDraft, origin = d
   if (!farm || locks.has(farm)) throw Error('当前风场未就绪，或配置正在保存。')
   commit({ ...drafts.value, [farm]: { ...database, origin } })
 }
-export async function importFarmDraft(farm: string, bytes: ArrayBuffer, existingRows?: DraftRows) {
-  const { database } = await inspectFarmDatabase(farm, bytes, existingRows)
+async function editNativeDraft(previous: FarmDraft, rows: DraftRows): Promise<FarmDraft> {
+  if (
+    !previous.nativePointGroupEdits ||
+    draftTables.some(
+      (table) =>
+        table !== 'point_groups' &&
+        JSON.stringify(rows[table]) !== JSON.stringify(previous.rows[table]),
+    )
+  )
+    throw Error('原生 DB 暂仅支持测点分组编辑，其他业务表不会转换或覆盖。')
+  const old = new Map(previous.rows.point_groups.map((row) => [row.id, row]))
+  const editable = rows.point_groups.map((row) => {
+    const original = old.get(row.id)
+    // Keep untouched native labels/IDs exactly as they were, including whitespace or long descriptions.
+    return original && original.name === row.name ? original : normalized('point_groups', row)
+  })
+  if (JSON.stringify(editable) === JSON.stringify(previous.rows.point_groups)) return previous
+  const { Database } = await openEngine()
+  const db = new Database(bytesOf(previous))
+  try {
+    db.run('PRAGMA trusted_schema=OFF; PRAGMA query_only=ON;')
+    applyNativePointGroupEdit(db, previous.rows, { ...rows, point_groups: editable })
+    const projection = readNativeFarmDatabase(db)
+    const bytes = Uint8Array.from(db.export())
+    if (bytes.length > 1024 * 1024) throw Error('SQLite 修改后超过 1 MiB，未保存。')
+    return { ...projection, native: true, bytes: toBase64(bytes), hash: await digest(bytes) }
+  } finally {
+    db.close()
+  }
+}
+export async function importFarmDraft(farm: string, bytes: ArrayBuffer) {
+  const { database } = await inspectFarmDatabase(farm, bytes)
   selectFarmDatabase(farm, database)
   return database
 }
 
-export async function inspectFarmDatabase(
-  farm: string,
-  bytes: ArrayBuffer,
-  existingRows?: DraftRows,
-) {
-  if (bytes.byteLength > 1024 * 1024) throw Error('SQLite 文件不能超过 1 MiB。')
+export async function inspectFarmDatabase(farm: string, bytes: ArrayBuffer) {
+  const original = new Uint8Array(bytes.slice(0))
+  if (
+    original.length < 512 ||
+    original.length > 1024 * 1024 ||
+    new TextDecoder().decode(original.slice(0, 16)) !== 'SQLite format 3\x00'
+  )
+    throw Error('请选择完整、未超过 1 MiB 的 SQLite 配置库。')
   const { Database } = await openEngine()
-  const db = new Database(new Uint8Array(bytes))
+  const db = new Database(original)
   const rows = emptyDraftRows()
   let version = 'Mock 草稿'
   let legacy = false
   let pointCatalog: PointCatalog | undefined
+  let counts: { tables: number; records: number }
   try {
-    pointCatalog = readSqlitePointCatalog(db)
-    if (pointCatalog) {
-      if (!existingRows) throw Error('请从项目设定导入 WindHub 测点字典。')
-      const database = await buildFarmDatabase(
-        farm,
-        existingRows,
-        getFarmDraft(farm)?.version,
-        pointCatalog,
-      )
-      const source = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (v) =>
-        v.toString(16).padStart(2, '0'),
-      ).join('')
-      return { database, dictionaryOnly: true as const, sourceHash: source }
+    db.run('PRAGMA trusted_schema=OFF; PRAGMA query_only=ON;')
+    if (
+      db.exec(
+        "SELECT name FROM sqlite_schema WHERE name IN ('pt_business_point', 'meta_db_version') LIMIT 1",
+      )[0]?.values.length
+    ) {
+      const projection = readNativeFarmDatabase(db)
+      return {
+        database: {
+          ...projection,
+          native: true as const,
+          hash: await digest(original),
+          bytes: toBase64(original),
+        },
+      }
     }
     const schema =
       db.exec("SELECT name, type, sql FROM sqlite_schema WHERE type <> 'index'")[0]?.values ?? []
@@ -271,6 +310,8 @@ export async function inspectFarmDatabase(
       expected.some((t) => !schema.some(([n]) => n === t))
     )
       throw Error('配置库缺少必要表。')
+    validateSQLite(db)
+    counts = databaseCounts(db)
     version = meta.get('config_version')?.slice(0, 80) || version
     const savedCatalog = meta.get('point_catalog')
     if (savedCatalog) pointCatalog = decodePointCatalog(savedCatalog)
@@ -292,18 +333,18 @@ export async function inspectFarmDatabase(
   } finally {
     db.close()
   }
-  // Reconstruct a trusted schema, never execute DDL or a write against an import.
+  // Validate against a trusted schema, but do not rewrite imported file bytes.
+  const checked = await buildFarmDatabase(
+    farm,
+    legacy ? upgradeV1(rows) : rows,
+    version,
+    pointCatalog ?? legacyPointCatalog(rows),
+  )
   return {
-    database: await buildFarmDatabase(
-      farm,
-      legacy ? upgradeV1(rows) : rows,
-      version,
-      pointCatalog ?? legacyPointCatalog(rows),
-    ),
-    dictionaryOnly: false as const,
-    sourceHash: '',
+    database: { ...checked, ...counts, hash: await digest(original), bytes: toBase64(original) },
   }
 }
+
 /** Older files stored a free-text model and task group; retain their values as catalog IDs. */
 function upgradeV1(old: DraftRows): DraftRows {
   const next = {
