@@ -52,7 +52,7 @@ export function selectPreviewFarm(id: string) {
 export function addPreviewFarm(farm: WindFarmOption, baseId: string) {
   if (!validPreviewId(farm.id) || !farm.name.trim()) throw new Error('请填写有效的风场 ID 和名称。')
   if (previewFarmExists(farm.id, baseId)) throw new Error('风场 ID 已存在。')
-  update({ ...catalog.value, farms: [...catalog.value.farms, farm], activeId: farm.id })
+  update({ ...catalog.value, farms: [...catalog.value.farms, farm] })
 }
 export function addedPreviewDevices(siteId: string): AddedDevice[] {
   return Object.prototype.hasOwnProperty.call(catalog.value.devices, siteId)

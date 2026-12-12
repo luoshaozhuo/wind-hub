@@ -17,6 +17,7 @@ import ProjectConfigurationPage from './pages/ProjectConfigurationPage.vue'
 import OperatingBenefitsPage from './pages/OperatingBenefitsPage.vue'
 import DataLineagePreview from './pages/DataLineagePreview.vue'
 import WorkbenchPanel from './components/workbench/WorkbenchPanel.vue'
+import ConfigDraftEditor from './components/workbench/ConfigDraftEditor.vue'
 import ProjectSettingsPage from './pages/ProjectSettingsPage.vue'
 import LogsPage from './pages/LogsPage.vue'
 import AdminWorkbenchPage from './pages/AdminWorkbenchPage.vue'
@@ -392,48 +393,79 @@ const energySection = computed(() =>
                 <ConfigPage v-else-if="!WORKBENCH_MOCK" />
               </el-tab-pane>
               <el-tab-pane v-if="WORKBENCH_MOCK" label="设备类型" name="device-types" lazy>
-                <WorkbenchPanel
+                <ConfigDraftEditor
                   v-if="configurationTab === 'device-types'"
-                  compact
-                  title="设备类型"
-                  description="查看实例配置可引用的设备类型。部署服务器作为独立实例类型管理。"
-                >
-                  <el-table
-                    :data="[
-                      ...configStore.deviceTypes,
-                      { id: 'deployment-server', name: '部署服务器' },
-                    ]"
-                    size="small"
-                  >
-                    <el-table-column label="类型编号" prop="id" min-width="135" />
-                    <el-table-column label="类型名称" prop="name" min-width="150" />
-                  </el-table>
-                </WorkbenchPanel>
+                  :key="activeSite"
+                  :farm="activeSite"
+                  :base="configStore.systemInfo.siteId.trim()"
+                  :tables="['device_types']"
+                />
               </el-tab-pane>
               <el-tab-pane v-if="WORKBENCH_MOCK" label="测点配置" name="points" lazy>
-                <PointsPage v-if="configurationTab === 'points'" />
+                <template v-if="configurationTab === 'points'">
+                  <ConfigDraftEditor
+                    :key="activeSite"
+                    :farm="activeSite"
+                    :base="configStore.systemInfo.siteId.trim()"
+                    :tables="['points', 'point_tables', 'point_groups']"
+                  />
+                  <el-collapse v-if="activeSite === configStore.systemInfo.siteId.trim()">
+                    <el-collapse-item title="查看当前示例测点工作台（与 SQLite 草稿分开）"
+                      ><PointsPage
+                    /></el-collapse-item>
+                  </el-collapse>
+                </template>
               </el-tab-pane>
               <el-tab-pane v-if="WORKBENCH_MOCK" label="实例配置" name="devices" lazy>
-                <ProjectConfigurationPage
-                  v-if="configurationTab === 'devices'"
-                  :site-id="activeSite"
-                  :site-name="windFarms.find((farm) => farm.id === activeSite)?.name ?? ''"
-                />
+                <template v-if="configurationTab === 'devices'">
+                  <ConfigDraftEditor
+                    :key="activeSite"
+                    :farm="activeSite"
+                    :base="configStore.systemInfo.siteId.trim()"
+                    :tables="['instances']"
+                  />
+                  <el-collapse>
+                    <el-collapse-item title="当前登记实例与部署服务器">
+                      <ProjectConfigurationPage
+                        :site-id="activeSite"
+                        :site-name="windFarms.find((farm) => farm.id === activeSite)?.name ?? ''"
+                      />
+                    </el-collapse-item>
+                  </el-collapse>
+                </template>
               </el-tab-pane>
               <el-tab-pane v-if="WORKBENCH_MOCK" label="采集任务" name="collect" lazy>
                 <template v-if="configurationTab === 'collect'">
-                  <TasksPage
-                    v-if="activeSite && activeSite === configStore.systemInfo.siteId.trim()"
+                  <ConfigDraftEditor
+                    :key="activeSite"
+                    :farm="activeSite"
+                    :base="configStore.systemInfo.siteId.trim()"
+                    :tables="['collector_tasks', 'collector_routes']"
                   />
-                  <el-empty v-else description="当前风场暂无采集任务" :image-size="72" />
+                  <el-collapse
+                    v-if="activeSite && activeSite === configStore.systemInfo.siteId.trim()"
+                  >
+                    <el-collapse-item title="查看当前示例采集工作台（与 SQLite 草稿分开）"
+                      ><TasksPage
+                    /></el-collapse-item>
+                  </el-collapse>
                 </template>
               </el-tab-pane>
               <el-tab-pane v-if="WORKBENCH_MOCK" label="分发任务" name="delivery" lazy>
                 <template v-if="configurationTab === 'delivery'">
-                  <SinksPage
-                    v-if="activeSite && activeSite === configStore.systemInfo.siteId.trim()"
+                  <ConfigDraftEditor
+                    :key="activeSite"
+                    :farm="activeSite"
+                    :base="configStore.systemInfo.siteId.trim()"
+                    :tables="['delivery_tasks']"
                   />
-                  <el-empty v-else description="当前风场暂无分发任务" :image-size="72" />
+                  <el-collapse
+                    v-if="activeSite && activeSite === configStore.systemInfo.siteId.trim()"
+                  >
+                    <el-collapse-item title="查看当前示例分发工作台（与 SQLite 草稿分开）"
+                      ><SinksPage
+                    /></el-collapse-item>
+                  </el-collapse>
                 </template>
               </el-tab-pane>
             </el-tabs>

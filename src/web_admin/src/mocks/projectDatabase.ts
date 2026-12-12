@@ -1,4 +1,5 @@
 import { shallowRef } from 'vue'
+import { getFarmDraft } from './configDraft'
 import {
   mockDatabaseBase64,
   mockDatabaseSha,
@@ -6,7 +7,7 @@ import {
   mockDatabaseV2Sha,
 } from './configBackupFixture'
 
-export type ProjectDatabase = { version: string; hash: string }
+export type ProjectDatabase = { version: string; hash: string; tables?: number; records?: number }
 const fixtures = [
   { version: 'v1', hash: mockDatabaseSha, bytes: mockDatabaseBase64 },
   { version: 'v2', hash: mockDatabaseV2Sha, bytes: mockDatabaseV2Base64 },
@@ -28,11 +29,15 @@ function readBindings(): Record<string, ProjectDatabase> {
 }
 const bindings = shallowRef(readBindings())
 export function projectDatabase(siteId: string, seededSite: boolean) {
-  return (
+  const draft = getFarmDraft(siteId)
+  if (draft) return draft
+  const database =
     (Object.prototype.hasOwnProperty.call(bindings.value, siteId)
       ? bindings.value[siteId]
       : undefined) ?? (seededSite ? seeded : undefined)
-  )
+  return database
+    ? { ...database, tables: 1, records: database.version === 'v2' ? 3 : 2 }
+    : undefined
 }
 export function bindProjectDatabase(siteId: string, database: ProjectDatabase) {
   if (!siteId) return false
@@ -55,7 +60,7 @@ export async function inspectMockDatabase(bytes: ArrayBuffer): Promise<ProjectDa
     .join('')
   const fixture = fixtures.find((fixture) => fixture.hash === hash)
   if (!fixture) throw Error('无法导入：只接受本预览提供的 SQLite 样例，未更改当前风场。')
-  return { version: fixture.version, hash }
+  return { version: fixture.version, hash, tables: 1, records: fixture.version === 'v2' ? 3 : 2 }
 }
 export function mockDatabaseFile(version: string) {
   const fixture = fixtures.find((item) => item.version === version)

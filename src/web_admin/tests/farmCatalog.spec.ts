@@ -36,8 +36,9 @@ it('keeps each farm empty until populated and resolves shared IDs only within th
   const baseId = mockState.settings.site_id!
   const seed = mockState.devices.find(({ device_id }) => device_id === 'wtg-001')!
   const id = normalizePreviewId('  EAST-WIND ')
+  const active = selectedPreviewFarm()
   addPreviewFarm({ id, name: '东部风场' }, baseId)
-  expect(selectedPreviewFarm()).toBe(id)
+  expect(selectedPreviewFarm()).toBe(active)
   expect(() => addPreviewFarm({ id, name: '重复' }, baseId)).toThrow(/已存在/)
   expect(previewDevices(id, baseId, [])).toEqual([])
   const emptyCatalog = await diagnostics(id, 'catalog').then((r) => r.json())

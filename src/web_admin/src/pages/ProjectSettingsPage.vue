@@ -1,8 +1,13 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, reactive, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import type { WindFarmOption } from '../domain/projectConfig'
-import { addPreviewFarm, normalizePreviewId } from '../mocks/farmCatalog'
+import {
+  addPreviewFarm,
+  normalizePreviewId,
+  validPreviewId,
+  previewFarmExists,
+} from '../mocks/farmCatalog'
 import {
   bindProjectDatabase,
   inspectMockDatabase,
@@ -10,6 +15,16 @@ import {
   projectDatabase,
 } from '../mocks/projectDatabase'
 import { useAuditAttempt } from '../composables/useAuditAttempt'
+import {
+  bytesOf,
+  forgetFarmDraft,
+  getFarmDraft,
+  importFarmDraft,
+  saveFarmDraft,
+  workingFarmRows,
+} from '../mocks/configDraft'
+import { emptyDraftRows } from '../domain/configDraftSchema'
+import { useConfigStore } from '../stores/config'
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
 
 const props = defineProps<{ farms: WindFarmOption[]; baseId: string }>()
@@ -19,7 +34,9 @@ const database = computed(() =>
   projectDatabase(activeSite.value, activeSite.value === props.baseId && !!props.baseId),
 )
 const auditAttempt = useAuditAttempt()
-const draft = reactive({ name: '', id: '' })
+const store = useConfigStore()
+const draft = reactive({ name: '', id: '', base: '' })
+const creating = ref(false)
 const open = ref(false)
 const formError = ref('')
 const importError = ref('')
@@ -31,19 +48,34 @@ onBeforeUnmount(() => {
 })
 function createFarm() {
   formError.value = ''
-  Object.assign(draft, { name: '', id: '' })
+  Object.assign(draft, { name: '', id: '', base: '' })
   open.value = true
 }
-function saveFarm() {
+async function saveFarm() {
+  if (creating.value) return
+  creating.value = true
+  formError.value = ''
+  const id = normalizePreviewId(draft.id)
+  const name = draft.name.trim()
+  const source = draft.base
   try {
-    const id = normalizePreviewId(draft.id)
-    addPreviewFarm({ id, name: draft.name.trim() }, props.baseId)
-    activeSite.value = id
+    if (!validPreviewId(id) || !name) throw Error('请填写有效的风场 ID 和名称。')
+    if (previewFarmExists(id, props.baseId)) throw Error('风场 ID 已存在。')
+    if (source && !previewFarmExists(source, props.baseId)) throw Error('所选底稿风场不存在。')
+    if (source === props.baseId && source && !store.hydrated)
+      throw Error('示例配置正在加载，请稍后重试。')
+    await saveFarmDraft(
+      id,
+      source ? workingFarmRows(source, props.baseId, store) : emptyDraftRows(),
+    )
+    addPreviewFarm({ id, name }, props.baseId)
+    auditAttempt(source ? '从底稿新增风场' : '新增空白风场', id, '修改')('成功')
     open.value = false
-    importError.value = ''
-    ElMessage.success('已新增并切换当前风场')
+    ElMessage.success('已新增风场，当前选择未切换。')
   } catch (error) {
     formError.value = error instanceof Error ? error.message : '新增失败'
+  } finally {
+    creating.value = false
   }
 }
 async function importDatabase(event: Event) {
@@ -57,13 +89,33 @@ async function importDatabase(event: Event) {
   const record = auditAttempt('导入 Mock SQLite 配置库', target.id, '修改')
   try {
     if (!file.size || file.size > 1024 * 1024)
-      throw Error('请选择不超过 1 MiB 的 Mock SQLite 样例。')
-    const result = await inspectMockDatabase(await file.arrayBuffer())
+      throw Error('请选择不超过 1 MiB 的 Mock SQLite 文件。')
+    if (getFarmDraft(target.id)) {
+      try {
+        await ElMessageBox.confirm(
+          '导入会替换「' + target.name + '」的本地配置库草稿，不影响运行配置。',
+          '替换 SQLite 草稿',
+          {
+            type: 'warning',
+            confirmButtonText: '替换',
+            cancelButtonText: '取消',
+          },
+        )
+      } catch {
+        return
+      }
+    }
+    const bytes = await file.arrayBuffer()
     if (!mounted || activeSite.value !== target.id) return
-    const persisted = bindProjectDatabase(target.id, result)
+    const sample = await inspectMockDatabase(bytes).catch(() => undefined)
+    if (!mounted || activeSite.value !== target.id) return
+    if (sample) {
+      const persisted = bindProjectDatabase(target.id, sample)
+      if (!persisted) throw Error('浏览器无法保存样例，原草稿未删除。')
+      forgetFarmDraft(target.id)
+    } else await importFarmDraft(target.id, bytes)
     record('成功')
-    ElMessage.success('配置库已导入「' + target.name + '」，未部署或更新模块。')
-    if (!persisted) ElMessage.warning('浏览器保存受限，刷新后需重新导入。')
+    ElMessage.success('已导入「' + target.name + '」的配置库，未更新运行配置。')
   } catch (error) {
     if (!mounted || activeSite.value !== target.id) return
     record('失败')
@@ -72,13 +124,19 @@ async function importDatabase(event: Event) {
     importing.value = false
   }
 }
-function download(version: string) {
+function download(version?: string) {
+  const draft = version ? undefined : getFarmDraft(activeSite.value)
+  const bytes = draft
+    ? bytesOf(draft)
+    : mockDatabaseFile(version ?? database.value?.version ?? 'v1')
   const url = URL.createObjectURL(
-    new Blob([mockDatabaseFile(version)], { type: 'application/x-sqlite3' }),
+    new Blob([Uint8Array.from(bytes)], { type: 'application/x-sqlite3' }),
   )
   const link = document.createElement('a')
   link.href = url
-  link.download = 'wind-hub-mock-config-' + version + '.sqlite3'
+  link.download = version
+    ? 'wind-hub-mock-config-' + version + '.sqlite3'
+    : activeSite.value + '-mock-config.sqlite3'
   link.click()
   window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
@@ -88,7 +146,7 @@ function download(version: string) {
   <WorkbenchPanel compact title="风场设定" description="选择当前风场，查看并导入该风场的配置库。">
     <template #actions>
       <el-button @click="createFarm">新增风场</el-button>
-      <el-button type="primary" :disabled="!farm" :loading="importing" @click="input?.click()"
+      <el-button type="primary" plain :disabled="!farm" :loading="importing" @click="input?.click()"
         >一键导入 SQLite</el-button
       >
     </template>
@@ -114,34 +172,61 @@ function download(version: string) {
       </el-form-item>
     </el-form>
     <el-descriptions v-if="farm" :column="1" border size="small">
-      <el-descriptions-item label="风电场名称">{{ farm.name }}</el-descriptions-item>
+      <el-descriptions-item label="风场 ID">{{ farm.id }}</el-descriptions-item>
       <el-descriptions-item label="配置版本">{{
         database?.version ?? '未导入'
       }}</el-descriptions-item>
       <el-descriptions-item label="DB Hash">
         <span class="app-mono db-hash">{{ database?.hash ?? '—' }}</span>
       </el-descriptions-item>
+      <el-descriptions-item label="表数">{{ database?.tables ?? '—' }}</el-descriptions-item>
+      <el-descriptions-item label="记录数">{{ database?.records ?? '—' }}</el-descriptions-item>
     </el-descriptions>
     <el-alert v-if="importError" :title="importError" type="error" :closable="false" show-icon />
+    <p v-if="farm && database && !getFarmDraft(farm.id)" class="app-caption legacy-sample-note">
+      当前是只含元数据的原始样例；在配置页首次保存后会生成含业务表的 SQLite 草稿。
+    </p>
     <div v-if="farm" class="app-actions">
       <span class="app-caption"
         >仅限 Mock 样例，只更新当前风场的配置库记录，不覆盖设备或下发配置。</span
+      >
+      <el-button link type="primary" :disabled="!database" @click="download()"
+        >下载当前 SQLite</el-button
       >
       <el-button link type="primary" @click="download('v1')">下载样例 v1</el-button>
       <el-button link type="primary" @click="download('v2')">下载样例 v2</el-button>
     </div>
   </WorkbenchPanel>
-  <el-dialog v-model="open" title="新增风场" width="min(28rem, 94vw)">
+  <el-dialog
+    v-model="open"
+    title="新增风场"
+    width="min(28rem, 94vw)"
+    :close-on-click-modal="!creating"
+    :close-on-press-escape="!creating"
+    :show-close="!creating"
+  >
     <el-form label-position="top" @submit.prevent="saveFarm">
-      <el-form-item label="风场名称"><el-input v-model="draft.name" maxlength="80" /></el-form-item>
-      <el-form-item label="风场 ID"
-        ><el-input v-model="draft.id" maxlength="64" placeholder="例如 east-wind"
+      <el-form-item label="风场名称"
+        ><el-input v-model="draft.name" maxlength="80" aria-label="风场名称"
       /></el-form-item>
+      <el-form-item label="风场 ID"
+        ><el-input
+          v-model="draft.id"
+          maxlength="64"
+          aria-label="风场 ID"
+          placeholder="例如 east-wind"
+      /></el-form-item>
+      <el-form-item label="底稿风场（可选）">
+        <el-select v-model="draft.base" clearable aria-label="底稿风场" placeholder="从空配置开始">
+          <el-option v-for="item in farms" :key="item.id" :label="item.name" :value="item.id" />
+        </el-select>
+        <span class="app-caption">只复制配置，不复制服务器部署、运行状态或凭据。</span>
+      </el-form-item>
       <el-alert v-if="formError" :title="formError" type="error" :closable="false" show-icon />
     </el-form>
     <template #footer>
-      <el-button @click="open = false">取消</el-button>
-      <el-button type="primary" @click="saveFarm">新增并切换</el-button>
+      <el-button :disabled="creating" @click="open = false">取消</el-button>
+      <el-button type="primary" :loading="creating" @click="saveFarm">新增</el-button>
     </template>
   </el-dialog>
 </template>
@@ -154,6 +239,7 @@ function download(version: string) {
 .db-hash {
   overflow-wrap: anywhere;
 }
+.legacy-sample-note,
 .app-actions {
   margin-top: var(--app-space-3);
 }

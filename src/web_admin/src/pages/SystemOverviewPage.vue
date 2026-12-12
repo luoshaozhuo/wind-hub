@@ -14,14 +14,11 @@ import {
   type Selection,
 } from '../domain/overview'
 import ComposeDeploymentGrid from '../components/overview/ComposeDeploymentGrid.vue'
-import ComposeModuleLinks from '../components/overview/ComposeModuleLinks.vue'
 import {
-  definitions,
   checkMockHost,
   hostStatus,
   projectOverview,
   readCompose,
-  roleOf,
   saveCompose,
   type Compose,
   type Role,
@@ -111,12 +108,6 @@ function storeCompose(value: Compose, action: string, target: string) {
   })
   if (!stored) ElMessage.warning('浏览器无法保留文件，本页中的更改仍可导出。')
 }
-const communicationRole = computed(() => {
-  const current = unit.value
-  if (!current) return ''
-  const def = definitions(compose.value)[current.hostname]
-  return def ? roleOf(current.hostname, def) : ''
-})
 async function addInstance(hostname: string, address: string, role: Role) {
   const result = await overviewApi.addInstance(hostname, address, role, farm)
   compose.value = readCompose(farm)
@@ -420,18 +411,7 @@ async function run(action: Lifecycle) {
         :operation-blocked="selectedBlocked"
         @close="close()"
         @operate="run"
-      >
-        <template v-if="communicationRole && communicationRole !== 'configuration'" #communication>
-          <ComposeModuleLinks
-            :key="unit?.id"
-            :role="communicationRole"
-            :plan="plan"
-            :compose="compose"
-            :unit="unit"
-            :units="data.units"
-          />
-        </template>
-      </OverviewInspector>
+      />
     </div>
   </section>
 </template>

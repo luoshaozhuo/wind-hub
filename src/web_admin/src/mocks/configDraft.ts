@@ -1,0 +1,299 @@
+import { shallowRef } from 'vue'
+import type { useConfigStore } from '../stores/config'
+import { previewDevices } from './farmCatalog'
+import {
+  draftSchema,
+  draftTables,
+  emptyDraftRows,
+  type DraftRow,
+  type DraftRows,
+  type DraftTable,
+} from '../domain/configDraftSchema'
+
+const storageKey = 'wind-hub.mock.sqlite-draft.v1'
+const marker = 'wind-hub-web-admin-mock-draft-v1'
+const locks = new Set<string>()
+export type FarmDraft = {
+  version: string
+  hash: string
+  tables: number
+  records: number
+  rows: DraftRows
+  // The exact bytes whose digest is shown and whose file can be downloaded.
+  bytes: string
+}
+function load(): Record<string, FarmDraft> {
+  try {
+    return JSON.parse(localStorage.getItem(storageKey) ?? '{}')
+  } catch {
+    return {}
+  }
+}
+const drafts = shallowRef(load())
+export function getFarmDraft(farm: string): FarmDraft | undefined {
+  return Object.hasOwnProperty.call(drafts.value, farm) ? drafts.value[farm] : undefined
+}
+const commit = (next: Record<string, FarmDraft>) => {
+  localStorage.setItem(storageKey, JSON.stringify(next))
+  drafts.value = next
+}
+export function forgetFarmDraft(farm: string) {
+  if (!getFarmDraft(farm)) return
+  const next = { ...drafts.value }
+  delete next[farm]
+  commit(next)
+}
+const quote = (s: string) => '"' + s.replace(/"/g, '""') + '"'
+let engine: ReturnType<typeof createEngine> | undefined
+async function createEngine() {
+  const [{ default: init }, { default: wasm }] = await Promise.all([
+    import('sql.js'),
+    import('sql.js/dist/sql-wasm.wasm?url'),
+  ])
+  return init({ locateFile: () => wasm })
+}
+const openEngine = () =>
+  (engine ??= createEngine().catch((error: unknown) => {
+    engine = undefined
+    throw error
+  }))
+export const bytesOf = (draft: FarmDraft) =>
+  Uint8Array.from(atob(draft.bytes), (x) => x.charCodeAt(0))
+function toBase64(bytes: Uint8Array) {
+  let data = ''
+  for (let i = 0; i < bytes.length; i += 8192)
+    data += String.fromCharCode(...bytes.subarray(i, i + 8192))
+  return btoa(data)
+}
+function normalized(table: DraftTable, raw: DraftRow) {
+  const result: DraftRow = {}
+  for (const f of draftSchema[table].fields) {
+    const value = String(raw[f.id] ?? '').trim()
+    if (value.length > 500) throw Error(f.label + '最多 500 字。')
+    if (!value && f.required) throw Error('请填写' + f.label + '。')
+    if (value && f.options && !f.options.includes(value)) throw Error(f.label + '取值不支持。')
+    if (f.id === 'port' && value && (!/^\d+$/.test(value) || +value < 1 || +value > 65535))
+      throw Error('端口必须是 1 至 65535 的整数。')
+    if (
+      ['scale', 'offset', 'interval'].includes(f.id) &&
+      value &&
+      (!Number.isFinite(+value) || (f.id === 'interval' && +value <= 0))
+    )
+      throw Error(f.label + '必须是' + (f.id === 'interval' ? '正' : '') + '数值。')
+    result[f.id] = value
+  }
+  return result
+}
+function checkedRows(current: DraftRows): DraftRows {
+  const rows = emptyDraftRows()
+  let count = 0
+  for (const table of draftTables) {
+    const source = current[table]
+    if (!Array.isArray(source)) throw Error('配置表缺失：' + draftSchema[table].label)
+    count += source.length
+    if (count > 4500) throw Error('Mock 配置库最多 4500 条业务记录。')
+    rows[table] = source.map((row) => normalized(table, row))
+  }
+  return rows
+}
+async function build(farm: string, current: DraftRows, version: string): Promise<FarmDraft> {
+  const rows = checkedRows(current)
+  const { Database } = await openEngine()
+  const db = new Database()
+  try {
+    db.run(
+      'PRAGMA foreign_keys=ON; BEGIN; CREATE TABLE metadata(key TEXT PRIMARY KEY, value TEXT NOT NULL);',
+    )
+    for (const [key, value] of [
+      ['format', marker],
+      ['farm_id', farm],
+      ['config_version', version],
+    ])
+      db.run('INSERT INTO metadata VALUES (?,?)', [key!, value!])
+    for (const table of draftTables) {
+      const { fields, key } = draftSchema[table]
+      const ddl = fields.map(
+        (f) =>
+          quote(f.id) +
+          (f.integer ? ' INTEGER' : ' TEXT') +
+          (f.required ? ' NOT NULL' : '') +
+          (f.ref
+            ? ' REFERENCES ' + quote(f.ref) + '("id") ON DELETE RESTRICT ON UPDATE RESTRICT'
+            : ''),
+      )
+      db.run(
+        'CREATE TABLE ' +
+          quote(table) +
+          ' (' +
+          [...ddl, 'PRIMARY KEY (' + key.map(quote).join(',') + ')'].join(',') +
+          ')',
+      )
+      const params = fields.map(() => '?').join(',')
+      for (const row of rows[table])
+        db.run(
+          'INSERT INTO ' + quote(table) + ' VALUES (' + params + ')',
+          fields.map((f) => (!row[f.id] ? null : f.integer ? Number(row[f.id]) : row[f.id]!)),
+        )
+    }
+    db.run('COMMIT;')
+    const bytes = Uint8Array.from(db.export())
+    const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (v) =>
+      v.toString(16).padStart(2, '0'),
+    ).join('')
+    const userTables =
+      db.exec("SELECT name FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%'")[0]
+        ?.values ?? []
+    const records = userTables.reduce(
+      (sum, [name]) =>
+        sum +
+        Number(db.exec('SELECT count(*) FROM ' + quote(String(name)))[0]?.values[0]?.[0] ?? 0),
+      0,
+    )
+    return { version, hash, tables: userTables.length, records, rows, bytes: toBase64(bytes) }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : ''
+    if (message.includes('FOREIGN KEY'))
+      throw Error('该记录被其他配置引用，或所选引用不存在。请先检查关联。')
+    if (message.includes('UNIQUE')) throw Error('编号或关联已存在。')
+    throw error
+  } finally {
+    db.close()
+  }
+}
+export async function saveFarmDraft(farm: string, rows: DraftRows, version = 'Mock 草稿') {
+  if (!farm) throw Error('请先选择风场。')
+  if (locks.has(farm)) throw Error('正在保存该风场配置，请稍后再试。')
+  locks.add(farm)
+  try {
+    const next = await build(farm, rows, version)
+    commit({ ...drafts.value, [farm]: next })
+    return next
+  } finally {
+    locks.delete(farm)
+  }
+}
+export async function importFarmDraft(farm: string, bytes: ArrayBuffer) {
+  if (bytes.byteLength > 1024 * 1024) throw Error('SQLite 文件不能超过 1 MiB。')
+  const { Database } = await openEngine()
+  const db = new Database(new Uint8Array(bytes))
+  const rows = emptyDraftRows()
+  let version = 'Mock 草稿'
+  try {
+    const schema =
+      db.exec("SELECT name, type, sql FROM sqlite_schema WHERE type <> 'index'")[0]?.values ?? []
+    // Do not read from injected views, virtual tables or schemas with triggers.
+    if (
+      schema.length !== draftTables.length + 1 ||
+      schema.some(
+        ([name, type, sql]) =>
+          type !== 'table' ||
+          !['metadata', ...draftTables].includes(String(name)) ||
+          !/^CREATE TABLE\b/i.test(String(sql)),
+      )
+    )
+      throw Error('只接受本预览导出的配置库或提供的 SQLite 样例。')
+    const meta = new Map(
+      db.exec('SELECT key, value FROM metadata')[0]?.values as [string, string][] | undefined,
+    )
+    if (meta.get('format') !== marker) throw Error('不是本预览导出的 SQLite 配置库。')
+    version = meta.get('config_version')?.slice(0, 80) || version
+    for (const name of draftTables) {
+      const fields = draftSchema[name].fields
+      const result = db.exec(
+        'SELECT ' +
+          fields.map((f) => quote(f.id)).join(',') +
+          ' FROM ' +
+          quote(name) +
+          ' LIMIT 4501',
+      )[0]
+      rows[name] = (result?.values ?? []).map((values) =>
+        Object.fromEntries(fields.map((f, i) => [f.id, String(values[i] ?? '')])),
+      )
+    }
+  } finally {
+    db.close()
+  }
+  // Reconstruct a trusted schema, never execute DDL or a write against an import.
+  return saveFarmDraft(farm, rows, version)
+}
+export function seedDraft(
+  store: ReturnType<typeof useConfigStore>,
+  devices = store.devices,
+): DraftRows {
+  const rows = emptyDraftRows()
+  const show = (v: string | number | null | undefined) => String(v ?? '')
+  const has = (table: DraftTable, id: string) => rows[table].some((row) => row.id === id)
+  rows.device_types = store.deviceTypes.map(({ id, name }) => ({ id, name }))
+  if (!has('device_types', 'deployment-server'))
+    rows.device_types.push({ id: 'deployment-server', name: '部署服务器' })
+  rows.point_tables = store.pointTables.map(({ id, protocol }) => ({ id, protocol }))
+  rows.point_groups = store.pointGroups.map(({ id, name }) => ({ id, name }))
+  rows.points = Object.entries(store.points).flatMap(([table_id, points]) =>
+    has('point_tables', table_id)
+      ? points.map((p) => ({
+          id: p.point_id,
+          table_id,
+          business: p.variable_name,
+          data_type: p.data_type || 'float32',
+          unit: p.unit,
+          address: JSON.stringify(p.address),
+          scale: show(p.scale),
+          offset: show(p.offset),
+        }))
+      : [],
+  )
+  rows.instances = devices.flatMap((device) => {
+    const model = store.deviceModels.find((x) => x.id === device.model)
+    if (!model || !has('device_types', model.device_type)) return []
+    return [
+      {
+        id: device.device_id,
+        type_id: model.device_type,
+        model: device.model,
+        table_id: has('point_tables', model.point_table) ? model.point_table : '',
+        host: device.host,
+        port: show(device.port),
+        enabled: device.enabled ? '1' : '0',
+      },
+    ]
+  })
+  rows.delivery_tasks = store.sinks.map(({ name, type, connection, enabled }) => ({
+    id: name,
+    kind: type,
+    target: show(typeof connection.host === 'string' ? connection.host : ''),
+    enabled: enabled ? '1' : '0',
+  }))
+  rows.collector_tasks = store.tasks.map((task) => ({
+    id: task.task_id,
+    device_id: has('instances', task.device) ? task.device : '',
+    device_group: task.device_group,
+    point_group: has('point_groups', task.point_group) ? task.point_group : '',
+    interval: task.interval && task.interval > 0 ? show(task.interval) : '',
+    enabled: task.enabled ? '1' : '0',
+  }))
+  rows.collector_routes = store.tasks.flatMap((task) =>
+    [...new Set(task.sinks)]
+      .filter((id) => has('delivery_tasks', id))
+      .map((id) => ({ task_id: task.task_id, delivery_id: id })),
+  )
+  return rows
+}
+
+export function workingFarmRows(
+  farm: string,
+  base: string,
+  store: ReturnType<typeof useConfigStore>,
+): DraftRows {
+  const stored = getFarmDraft(farm)
+  if (stored) return stored.rows
+  if (!farm) return emptyDraftRows()
+  const devices = previewDevices(farm, base, store.devices)
+  if (farm === base) return seedDraft(store, devices)
+  if (!devices.length) return emptyDraftRows()
+  return {
+    ...seedDraft(store, devices),
+    collector_tasks: [],
+    collector_routes: [],
+    delivery_tasks: [],
+  }
+}
