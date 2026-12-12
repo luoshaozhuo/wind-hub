@@ -56,7 +56,9 @@ def _source(*, with_mapping: bool = True, has_symbol: bool = True) -> ConfigSour
     return ConfigSource(config_hash="a" * 64, config=response)
 
 
-def _manager(*, with_mapping: bool = True, has_symbol: bool = True) -> CurrentCommanderConfigManager:
+def _manager(
+    *, with_mapping: bool = True, has_symbol: bool = True
+) -> CurrentCommanderConfigManager:
     manager = CurrentCommanderConfigManager(
         _source(with_mapping=with_mapping, has_symbol=has_symbol),
         cast(ServiceSettings, object()),
