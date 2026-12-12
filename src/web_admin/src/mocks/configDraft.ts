@@ -25,6 +25,7 @@ export type FarmDraft = {
   records: number
   rows: DraftRows
   pointCatalog?: PointCatalog
+  origin?: { label: string; inputHash?: string }
   // The exact bytes whose digest is shown and whose file can be downloaded.
   bytes: string
 }
@@ -102,10 +103,10 @@ function checkedRows(current: DraftRows): DraftRows {
   }
   return rows
 }
-async function build(
+export async function buildFarmDatabase(
   farm: string,
   current: DraftRows,
-  version: string,
+  version = '当前 DB',
   pointCatalog?: PointCatalog,
 ): Promise<FarmDraft> {
   const rows = checkedRows(current)
@@ -191,21 +192,37 @@ async function build(
 export async function saveFarmDraft(
   farm: string,
   rows: DraftRows,
-  version = 'Mock 草稿',
+  version = getFarmDraft(farm)?.version ?? '当前 DB',
   pointCatalog = getFarmDraft(farm)?.pointCatalog,
 ) {
   if (!farm) throw Error('请先选择风场。')
   if (locks.has(farm)) throw Error('正在保存该风场配置，请稍后再试。')
   locks.add(farm)
   try {
-    const next = await build(farm, rows, version, pointCatalog)
+    const previous = getFarmDraft(farm)
+    const next = await buildFarmDatabase(farm, rows, version, pointCatalog)
+    next.origin = previous?.origin
     commit({ ...drafts.value, [farm]: next })
     return next
   } finally {
     locks.delete(farm)
   }
 }
+export function selectFarmDatabase(farm: string, database: FarmDraft, origin = database.origin) {
+  if (!farm || locks.has(farm)) throw Error('当前风场未就绪，或配置正在保存。')
+  commit({ ...drafts.value, [farm]: { ...database, origin } })
+}
 export async function importFarmDraft(farm: string, bytes: ArrayBuffer, existingRows?: DraftRows) {
+  const { database } = await inspectFarmDatabase(farm, bytes, existingRows)
+  selectFarmDatabase(farm, database)
+  return database
+}
+
+export async function inspectFarmDatabase(
+  farm: string,
+  bytes: ArrayBuffer,
+  existingRows?: DraftRows,
+) {
   if (bytes.byteLength > 1024 * 1024) throw Error('SQLite 文件不能超过 1 MiB。')
   const { Database } = await openEngine()
   const db = new Database(new Uint8Array(bytes))
@@ -217,7 +234,16 @@ export async function importFarmDraft(farm: string, bytes: ArrayBuffer, existing
     pointCatalog = readSqlitePointCatalog(db)
     if (pointCatalog) {
       if (!existingRows) throw Error('请从项目设定导入 WindHub 测点字典。')
-      return await saveFarmDraft(farm, existingRows, getFarmDraft(farm)?.version, pointCatalog)
+      const database = await buildFarmDatabase(
+        farm,
+        existingRows,
+        getFarmDraft(farm)?.version,
+        pointCatalog,
+      )
+      const source = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (v) =>
+        v.toString(16).padStart(2, '0'),
+      ).join('')
+      return { database, dictionaryOnly: true as const, sourceHash: source }
     }
     const schema =
       db.exec("SELECT name, type, sql FROM sqlite_schema WHERE type <> 'index'")[0]?.values ?? []
@@ -267,12 +293,16 @@ export async function importFarmDraft(farm: string, bytes: ArrayBuffer, existing
     db.close()
   }
   // Reconstruct a trusted schema, never execute DDL or a write against an import.
-  return saveFarmDraft(
-    farm,
-    legacy ? upgradeV1(rows) : rows,
-    version,
-    pointCatalog ?? legacyPointCatalog(rows),
-  )
+  return {
+    database: await buildFarmDatabase(
+      farm,
+      legacy ? upgradeV1(rows) : rows,
+      version,
+      pointCatalog ?? legacyPointCatalog(rows),
+    ),
+    dictionaryOnly: false as const,
+    sourceHash: '',
+  }
 }
 /** Older files stored a free-text model and task group; retain their values as catalog IDs. */
 function upgradeV1(old: DraftRows): DraftRows {

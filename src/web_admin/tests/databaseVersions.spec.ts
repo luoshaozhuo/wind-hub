@@ -1,0 +1,61 @@
+// @vitest-environment jsdom
+import { describe, expect, it } from 'vitest'
+import { emptyDraftRows } from '../src/domain/configDraftSchema'
+import type { FarmDraft } from '../src/mocks/configDraft'
+import {
+  archiveDatabase,
+  farmVersions,
+  notifyModules,
+  preserveCurrent,
+  pushVersion,
+  refreshDatabaseVersions,
+  serviceVersion,
+} from '../src/mocks/databaseVersions'
+
+const db = (hash: string): FarmDraft => ({
+  version: '当前 DB',
+  hash,
+  bytes: btoa(hash),
+  records: 0,
+  tables: 1,
+  rows: emptyDraftRows(),
+})
+const fixture = [
+  { id: 'host1/collector', host: 'host1', module: 'Collector', ready: true, reason: '已加载' },
+  { id: 'host2/gateway', host: 'host2', module: 'Gateway', ready: false, reason: '主机离线' },
+]
+describe('versioned configuration promotion', () => {
+  it('keeps edits, pushed bytes, and module confirmation distinct through restart', () => {
+    const local = db('hash-v1')
+    const v1 = archiveDatabase('east', local, 'v1', '当前')
+    local.hash = 'changed'
+    expect(v1.database.hash).toBe('hash-v1')
+    expect(() => pushVersion('east', v1.id, false)).toThrow('不可用')
+    expect(serviceVersion('east')).toBeUndefined()
+    expect(() => notifyModules('east', v1.id, true, fixture)).toThrow('尚未确认')
+    pushVersion('east', v1.id, true)
+    expect(farmVersions('east').loaded).toEqual({})
+    notifyModules('east', v1.id, true, fixture)
+    expect(farmVersions('east').loaded).toEqual({ 'host1/collector': 'hash-v1' })
+    const v2 = archiveDatabase('east', db('hash-v2'), 'v2', '当前')
+    pushVersion('east', v2.id, true)
+    refreshDatabaseVersions()
+    expect(serviceVersion('east')?.id).toBe(v2.id)
+    expect(farmVersions('east').loaded['host1/collector']).toBe(v1.id)
+    expect(farmVersions('west').loaded).toEqual({})
+    expect(() => notifyModules('east', v1.id, true, fixture)).toThrow('尚未确认')
+    expect(() => notifyModules('east', v2.id, false, fixture)).toThrow('不可用')
+    const retried = fixture.map((t) => ({ ...t, ready: true }))
+    expect(notifyModules('east', v2.id, true, retried).every((t) => t.state === 'confirmed')).toBe(
+      true,
+    )
+    expect(serviceVersion('east')?.database.bytes).toBe(btoa('hash-v2'))
+  })
+  it('protects the current DB before reselecting without updating the server version', () => {
+    const v1 = archiveDatabase('farm-switch', db('saved'), 'v1', '当前')
+    const pending = db('pending')
+    preserveCurrent('farm-switch', pending)
+    expect(farmVersions('farm-switch').versions.map((v) => v.id)).toEqual(['pending', v1.id])
+    expect(serviceVersion('farm-switch')).toBeUndefined()
+  })
+})

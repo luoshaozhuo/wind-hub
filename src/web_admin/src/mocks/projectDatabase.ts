@@ -7,7 +7,13 @@ import {
   mockDatabaseV2Sha,
 } from './configBackupFixture'
 
-export type ProjectDatabase = { version: string; hash: string; tables?: number; records?: number }
+export type ProjectDatabase = {
+  version: string
+  hash: string
+  tables?: number
+  records?: number
+  reconstructed?: boolean
+}
 const fixtures = [
   { version: 'v1', hash: mockDatabaseSha, bytes: mockDatabaseBase64 },
   { version: 'v2', hash: mockDatabaseV2Sha, bytes: mockDatabaseV2Base64 },
@@ -30,7 +36,7 @@ function readBindings(): Record<string, ProjectDatabase> {
 const bindings = shallowRef(readBindings())
 export function projectDatabase(siteId: string, seededSite: boolean) {
   const draft = getFarmDraft(siteId)
-  if (draft) return draft
+  if (draft) return { ...draft, reconstructed: true }
   const database =
     (Object.prototype.hasOwnProperty.call(bindings.value, siteId)
       ? bindings.value[siteId]
@@ -74,6 +80,8 @@ const imageHashes = new Map([
 export function databaseCheck(database: ProjectDatabase | undefined, image: string) {
   const expected = imageHashes.get(image)
   if (!database) return { label: '未导入', tone: 'info', expected } as const
+  if (database.reconstructed)
+    return { label: '无同源基准', tone: 'info', expected: undefined } as const
   if (!expected) return { label: '待校核', tone: 'info', expected } as const
   return database.hash === expected
     ? ({ label: '通过', tone: 'success', expected } as const)

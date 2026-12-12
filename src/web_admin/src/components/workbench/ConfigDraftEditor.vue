@@ -320,12 +320,7 @@ async function persist(
 ) {
   if (!farm || saving.value || farm !== props.farm) return
   saving.value = true
-  const log = record(
-    action + '配置库草稿',
-    farm + ' / ' + draftSchema[name].label,
-    '修改',
-    '数据治理',
-  )
+  const log = record(action + '当前 DB', farm + ' / ' + draftSchema[name].label, '修改', '数据治理')
   try {
     const current = data.value
     if (
@@ -390,7 +385,7 @@ async function persist(
     else next[index] = row
     await saveFarmDraft(farm, { ...current, [name]: next }, undefined, pointCatalog.value)
     log('成功')
-    ElMessage.success('已保存到当前风场 SQLite 草稿')
+    ElMessage.success('已保存到当前风场 DB')
     open.value = false
   } catch (e) {
     log('失败')
@@ -417,9 +412,7 @@ async function remove(row: DraftRow) {
   const name = table.value
   try {
     await ElMessageBox.confirm(
-      '删除「' +
-        schema.value.key.map((k) => row[k]).join(' / ') +
-        '」？仅影响当前风场的 SQLite 草稿。',
+      '删除「' + schema.value.key.map((k) => row[k]).join(' / ') + '」？仅影响当前风场的 DB。',
       '删除配置',
       {
         type: 'warning',
