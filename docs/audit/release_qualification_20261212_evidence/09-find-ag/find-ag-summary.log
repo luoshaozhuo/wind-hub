@@ -1,0 +1,6 @@
+=== fail-closed 12/12 ===
+- generated xml file: /home/luosh/wind-hub-evidence/rq-20261212-b236080c/junit/54-find-ag-fail-closed.xml -
+12 passed in 0.18s
+=== 权限拒绝面 43/43 ===
+- generated xml file: /home/luosh/wind-hub-evidence/rq-20261212-b236080c/junit/55-find-ag-permission.xml -
+43 passed in 5.98s

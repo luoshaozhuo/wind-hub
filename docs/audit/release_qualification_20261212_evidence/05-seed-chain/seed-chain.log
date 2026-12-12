@@ -1,0 +1,50 @@
+=== 原件基线 ===
+LABEL=20-seed-original-baseline
+START=2026-12-12T19:04:46+08:00
+GIT_SHA=b236080c6ea6044a620adaa612530a03180699a6
+SOURCE=/home/luosh/wind-hub/deploy/windhub_configuration.sqlite3
+SHA256=363156224ca99c15c5d7114c28ea711887ac82fa8f05c2e4700cc84fbdba8eb0
+SIZE_BYTES=475648
+EXIT_CODE=0
+integrity_check: ok
+foreign_key_check: OK
+table: meta_db_version
+all_tables: ['dev_farm', 'dev_group', 'dev_model', 'inst_broker', 'inst_dev_ext_ads', 'inst_dev_ext_iec104', 'inst_dev_ext_modbus', 'inst_device', 'inst_sink', 'inst_sink_ext_gateway', 'inst_sink_ext_kafka', 'inst_sink_ext_modbus', 'inst_sink_ext_redis', 'meta_config_revision', 'meta_datatype', 'meta_db_version', 'meta_iec104_cot', 'meta_iec104_type', 'meta_protocol', 'meta_protocol_datatype', 'meta_quantity', 'meta_unit', 'pt_business_point', 'pt_group', 'pt_member', 'pt_point', 'pt_point_ext_ads', 'pt_point_ext_iec104', 'pt_point_ext_modbus', 'pt_point_group', 'pt_set', 'pt_table', 'serv_collector', 'serv_commander', 'serv_configuration', 'serv_data_generator', 'serv_gateway', 'serv_sink', 'serv_storage', 'serv_storage_farm', 'task_collector', 'task_commander', 'task_data_generator', 'task_delivery', 'task_gateway']
+candidate: meta_db_version ['version']
+trigger_count: 56
+meta_db_version: [('1.0.0',)]
+=== 原件双 verify（预期红：Schema 1.0.0） ===
+    raise ValueError("unsupported SQLite Schema version")
+ValueError: unsupported SQLite Schema version
+--- align_standard_seed --verify 原件同因红 ---
+=== test_align_standard_seed --runxfail ===
+=========================== short test summary info ============================
+FAILED tests/configuration_service/schema/test_align_standard_seed.py::test_shipped_seed_is_canonical
+1 failed, 4 passed in 0.27s
+=== 预演 ===
+  "source_modified": false,
+  "source_tables": 45,
+  "source_triggers": 56,
+  "source_views": 17,
+  "target_schema_version": "2.1.0",
+  "target_tables": 49,
+  "target_views": 22
+}
+=== apply/verify/幂等 ===
+DCEMS Modbus catalog updated: 3 entries
+Standard Seed verified: /home/luosh/wind-hub-evidence/rq-20261212-b236080c/seed-rehearsal-jDSGwu/copy.sqlite3
+DCEMS Modbus catalog verified: 49 points
+DCEMS Modbus catalog updated: 0 entries
+hash_before/after1/after2:
+before=4e7bb0749d55c669556c1795188a2a7cf39c359612d55b976ca82a66bd5c1c8a
+after1=ebf9064a6e0dab13b7273f8984e68c9f7ef147c7efde8014594400c12b79ec3a
+after2=ebf9064a6e0dab13b7273f8984e68c9f7ef147c7efde8014594400c12b79ec3a
+=== 副本结构核查 ===
+integrity_check: ok
+foreign_key_check: OK
+meta_db_version: [('2.1.0',)]
+trigger_count: 56
+pt_business_point rows: 449
+DCEMS Modbus catalog verified: 49 points
+=== 原件哈希复核 ===
+363156224ca99c15c5d7114c28ea711887ac82fa8f05c2e4700cc84fbdba8eb0 (复核一致)

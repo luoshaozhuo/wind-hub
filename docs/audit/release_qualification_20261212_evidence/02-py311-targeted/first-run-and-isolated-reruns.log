@@ -1,0 +1,45 @@
+=== 首发摘要 ===
+=========================== short test summary info ============================
+FAILED tests/sink_service/delivery/test_realtime_fault_matrix.py::test_hung_native_write_is_quarantined_and_other_outlet_keeps_delivering
+1 failed, 461 passed, 1 deselected in 28.73s
+
+=== 首发失败原文 ===
+    
+        healthy_writer = RecordingWriter()
+        healthy = _engine(healthy_writer, policy="on_change", period_ms=30)
+    
+        await engine.start()
+        await healthy.start()
+        try:
+            assert engine.offer(_sample("s1", point="p1", value=1.0))
+            await hung.entered.wait()
+    
+            # While the native write hangs, the other outlet keeps confirming.
+            assert healthy.offer(_sample("h1", point="p1", value=2.0))
+            await _wait_for_batches(healthy_writer, 1)
+            assert healthy.delivered_total == 1
+    
+            # The budget elapses: the write is quarantined as UNKNOWN, not awaited
+            # forever, and the scheduler keeps cycling (target calls keep growing).
+            await _wait_until(lambda: engine.last_error == "TARGET_IO_UNSETTLED", timeout=4.0)
+            assert engine.running is True
+            assert engine.delivered_total == 0
+            assert hung.calls == 1  # UNKNOWN I/O: never a second native write
+            cycles_when_quarantined = counting.calls
+            await asyncio.sleep(0.1)
+>           assert counting.calls > cycles_when_quarantined
+E           assert 1 > 1
+E            +  where 1 = <tests.sink_service.delivery.test_realtime_fault_matrix.CountingTarget object at 0x759df6089d10>.calls
+
+tests/sink_service/delivery/test_realtime_fault_matrix.py:234: AssertionError
+- generated xml file: /home/luosh/wind-hub-evidence/rq-20261212-b236080c/junit/py311-targeted.xml -
+=========================== short test summary info ============================
+FAILED tests/sink_service/delivery/test_realtime_fault_matrix.py::test_hung_native_write_is_quarantined_and_other_outlet_keeps_delivering
+
+=== 隔离复跑 6 次退出码 ===
+RUN_1 EXIT=0
+RUN_2 EXIT=0
+RUN_3 EXIT=0
+RUN_4 EXIT=0
+RUN_5 EXIT=0
+RUN_6 EXIT=0
