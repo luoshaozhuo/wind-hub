@@ -519,7 +519,12 @@ const energySection = computed(() =>
             :seeded="!!activeSite && activeSite === configStore.systemInfo.siteId.trim()"
           />
           <EnergyWorkbenchPage v-else-if="energySection" :section="energySection" />
-          <DataExplorePage v-else-if="menu === 'Explore'" :key="activeSite" />
+          <DataExplorePage
+            v-else-if="menu === 'Explore'"
+            :key="activeSite"
+            :farm="activeSite"
+            :seeded="!!activeSite && activeSite === configStore.systemInfo.siteId.trim()"
+          />
           <ExplorationWorkspacePage
             v-else-if="workspace.id === 'analysis'"
             :page="menu"

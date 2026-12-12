@@ -1,3 +1,5 @@
+import { mockHistoryExport, mockHistoryPreview, type HistoryFilter } from '../domain/historyData'
+import type { TimeRange } from '../domain/sampleRange'
 import { delay, http, HttpResponse } from 'msw'
 import type { ConfigurationSnapshot, ConfigUpdateResult } from '../domain/projectConfig'
 import { mockDatabaseBase64, mockDatabaseSha } from './configBackupFixture'
@@ -431,6 +433,25 @@ export const workbenchHandlers = [
   http.post(`${api}/energy`, async ({ request }) =>
     control((await request.json()) as EnergyOperation),
   ),
+  http.post(`${api}/history/query`, async ({ request }) => {
+    try {
+      const filter = (await request.json()) as HistoryFilter
+      return HttpResponse.json(mockHistoryPreview(filter, eligibleProject(filter?.farm)))
+    } catch (error) {
+      return fail(error instanceof Error ? error.message : '查询失败。')
+    }
+  }),
+  http.post(`${api}/history/export`, async ({ request }) => {
+    try {
+      const { filter, range } = (await request.json()) as {
+        filter: HistoryFilter
+        range?: TimeRange
+      }
+      return HttpResponse.json(mockHistoryExport(filter, range, eligibleProject(filter?.farm)))
+    } catch (error) {
+      return fail(error instanceof Error ? error.message : '导出失败。')
+    }
+  }),
   http.post(`${api}/samples`, async ({ request }) =>
     samples((await request.json()) as SampleFilter),
   ),

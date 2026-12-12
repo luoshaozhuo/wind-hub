@@ -1,5 +1,7 @@
 // UI read models. The frozen RPCs are not part of the restored HTTP contract.
 // Only the preview adapter uses these routes; real mode never calls them.
+import type { HistoryExport, HistoryFilter, HistoryPreview } from '../domain/historyData'
+import type { TimeRange } from '../domain/sampleRange'
 import { ApiError } from './client'
 import type { Lifecycle, Log, Overview } from '../domain/overview'
 import type {
@@ -64,6 +66,9 @@ export const workbenchApi = {
   adminOperation: (operation: AdminOperation) => preview<AdminSnapshot>('/admin', operation),
   storage: () => preview<StorageStats>('/storage'),
   samples: (filter: SampleFilter) => preview<SampleResult>('/samples', filter),
+  queryHistory: (filter: HistoryFilter) => preview<HistoryPreview>('/history/query', filter),
+  exportHistory: (filter: HistoryFilter, range?: TimeRange) =>
+    preview<HistoryExport>('/history/export', { filter, range }),
   energy: () => preview<EnergyState>('/energy'),
   energyOperation: (operation: EnergyOperation) => preview<EnergyState>('/energy', operation),
 }

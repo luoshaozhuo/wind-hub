@@ -1,50 +1,41 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { useMutation } from '@tanstack/vue-query'
-import type { EChartsOption } from 'echarts'
+import { computed, ref, shallowRef } from 'vue'
 import { workbenchApi } from '../api/workbench'
 import { analysisDevices, analysisPoints } from '../domain/workbench'
-import type { DataLevel, SampleFilter } from '../domain/workbench'
 import {
-  rowsInTimeRange,
-  sampleExtent,
-  zoomTimeRange,
-  type TimeRange,
-  type ZoomSelection,
-} from '../domain/sampleRange'
+  maxHistoryExportRows,
+  selectedRowCount,
+  type HistoryFilter,
+  type HistoryPreview,
+} from '../domain/historyData'
+import { zoomTimeRange, type TimeRange, type ZoomSelection } from '../domain/sampleRange'
 import { useAuditAttempt } from '../composables/useAuditAttempt'
-import { downloadSampleCsv } from '../utils/sampleExport'
-import { workbenchRangeColors, workbenchTimeSeries } from '../utils/chartTheme'
+import { downloadHistoryCsv } from '../utils/historyCsv'
 import { formatTimestamp } from '../utils/format'
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
-import WorkbenchChart from '../components/workbench/WorkbenchChart.vue'
+import HistorySeriesCard from '../components/workbench/HistorySeriesCard.vue'
 
+const props = defineProps<{ farm: string; seeded: boolean }>()
 const auditAttempt = useAuditAttempt()
-const deviceId = ref<string>(analysisDevices[0])
-const pointId = ref<string>(analysisPoints[0].id)
-const level = ref<DataLevel>('business')
-const levels = { raw: '原始', protocol: '协议', business: '业务' }
+const deviceId = ref<string>(props.seeded ? analysisDevices[0] : '')
+const pointIds = ref<string[]>(props.seeded ? [analysisPoints[0].id] : [])
 const now = new Date()
 const start = ref<Date | null>(new Date(now.getTime() - 15 * 60_000))
 const end = ref<Date | null>(now)
+const result = shallowRef<HistoryPreview>()
 const range = ref<TimeRange>()
-const isNarrowed = ref(false)
-const chartView = ref<InstanceType<typeof WorkbenchChart>>()
-const showRows = ref(false)
-const rangeSliderId = 'history-viewport'
-const { data, error, isPending, mutate } = useMutation({
-  mutationFn: (filter: SampleFilter) => workbenchApi.samples(filter),
-})
-const extent = computed(() => sampleExtent(data.value?.rows ?? []))
-const hasChart = computed(
-  () =>
-    data.value?.filter.level !== 'raw' &&
-    data.value?.rows.some(({ value }) => typeof value === 'number' && Number.isFinite(value)),
+const firstCard = ref<InstanceType<typeof HistorySeriesCard>>()
+const resultRevision = ref(0)
+const querying = ref(false)
+const exporting = ref(false)
+const error = ref('')
+const time = (value: number) => formatTimestamp(new Date(value))
+const number = (value: number) => value.toLocaleString('en-US')
+const count = computed(() =>
+  result.value ? selectedRowCount(result.value.extent, result.value.series.length, range.value) : 0,
 )
-const canZoom = computed(() => !!extent.value && extent.value.to > extent.value.from)
-const selected = computed(() => data.value && rowsInTimeRange(data.value, range.value))
-const selectionBounds = computed(() => range.value ?? extent.value)
-const time = (value: number | string) => formatTimestamp(new Date(value))
+const exceeds = computed(() => count.value > maxHistoryExportRows)
+const selection = computed(() => range.value ?? result.value?.extent)
 const timeValid = computed(
   () =>
     !!start.value &&
@@ -52,95 +43,96 @@ const timeValid = computed(
     end.value.getTime() > start.value.getTime() &&
     end.value.getTime() - start.value.getTime() <= 86_400_000,
 )
-function query() {
-  if (!timeValid.value || !start.value || !end.value || isPending.value) return
-  range.value = undefined
-  isNarrowed.value = false
-  showRows.value = false
+const filter = computed<HistoryFilter | undefined>(() => {
+  if (
+    !props.seeded ||
+    !props.farm ||
+    !timeValid.value ||
+    !start.value ||
+    !end.value ||
+    !pointIds.value.length
+  )
+    return
+  return {
+    farm: props.farm,
+    deviceId: deviceId.value,
+    pointIds: [...pointIds.value],
+    startTime: start.value.toISOString(),
+    endTime: end.value.toISOString(),
+  }
+})
+const queryDirty = computed(
+  () => result.value && JSON.stringify(result.value.filter) !== JSON.stringify(filter.value),
+)
+async function query() {
+  if (!filter.value || querying.value || exporting.value) return
+  const selectedFilter = filter.value
   const record = auditAttempt(
     '查询历史测点',
-    deviceId.value + ' / ' + pointId.value,
+    selectedFilter.deviceId + ' / ' + selectedFilter.pointIds.join('、'),
     '访问',
     '数据治理',
   )
-  mutate(
-    {
-      deviceId: deviceId.value,
-      pointId: pointId.value,
-      level: level.value,
-      startTime: start.value.toISOString(),
-      endTime: end.value.toISOString(),
-    },
-    {
-      onSuccess: () => {
-        record('成功')
-      },
-      onError: () => {
-        record('失败')
-      },
-    },
-  )
+  error.value = ''
+  querying.value = true
+  try {
+    const response = await workbenchApi.queryHistory(selectedFilter)
+    range.value = undefined
+    result.value = response
+    resultRevision.value += 1
+    record('成功')
+  } catch (e) {
+    error.value = e instanceof Error ? e.message : '查询失败。'
+    record('失败')
+  } finally {
+    querying.value = false
+  }
 }
 function chooseRange(zoom: ZoomSelection) {
-  if (!extent.value) return
-  isNarrowed.value = zoom.start > 0 || zoom.end < 100
-  range.value = isNarrowed.value ? zoomTimeRange(extent.value, zoom) : undefined
+  if (!result.value?.extent) return
+  range.value =
+    zoom.start > 0 || zoom.end < 100 ? zoomTimeRange(result.value.extent, zoom) : undefined
 }
 function resetRange() {
-  chooseRange({ start: 0, end: 100 })
-  chartView.value?.resetZoom()
+  range.value = undefined
+  firstCard.value?.resetZoom()
 }
-function exportSamples() {
-  if (!selected.value?.rows.length || isPending.value) return
-  downloadSampleCsv(selected.value)
-  auditAttempt(
-    '下载历史样本 CSV',
-    selected.value.filter.deviceId + ' / ' + selected.value.filter.pointId,
+function cardRef(el: unknown, index: number) {
+  if (index === 0) firstCard.value = (el || undefined) as typeof firstCard.value
+}
+async function exportSamples() {
+  if (
+    !result.value ||
+    !count.value ||
+    exceeds.value ||
+    querying.value ||
+    exporting.value ||
+    queryDirty.value
+  )
+    return
+  const snapshot = result.value.filter
+  const selectedRange = range.value && { ...range.value }
+  const expected = count.value
+  const record = auditAttempt(
+    '下载历史测点 CSV',
+    snapshot.deviceId + ' / ' + snapshot.pointIds.join('、'),
     '下载',
     '数据治理',
-  )('成功')
-}
-const chart = computed<EChartsOption>(() => {
-  const base = workbenchTimeSeries(data.value?.unit ?? '')
-  return {
-    ...base,
-    grid: { ...base.grid, top: 26, bottom: canZoom.value ? 68 : 20 },
-    xAxis: {
-      ...base.xAxis,
-      min: canZoom.value ? extent.value?.from : undefined,
-      max: canZoom.value ? extent.value?.to : undefined,
-    },
-    dataZoom: canZoom.value
-      ? [
-          {
-            type: 'slider',
-            id: rangeSliderId,
-            xAxisIndex: 0,
-            start: 0,
-            end: 100,
-            height: 28,
-            bottom: 15,
-            filterMode: 'none',
-            showDetail: true,
-            brushSelect: false,
-            ...workbenchRangeColors(),
-          },
-        ]
-      : [],
-    series: [
-      {
-        type: 'line',
-        name: analysisPoints.find((p) => p.id === data.value?.filter.pointId)?.label ?? '样本',
-        showSymbol: (data.value?.rows.length ?? 0) <= 1,
-        data:
-          data.value?.rows.map((row) => [
-            Date.parse(row.time),
-            typeof row.value === 'number' && Number.isFinite(row.value) ? row.value : null,
-          ]) ?? [],
-      },
-    ],
+  )
+  error.value = ''
+  exporting.value = true
+  try {
+    const full = await workbenchApi.exportHistory(snapshot, selectedRange)
+    if (full.rowCount !== expected) throw Error('返回的记录数与选区不符，请重新查询后再下载。')
+    downloadHistoryCsv(full)
+    record('成功')
+  } catch (e) {
+    error.value = e instanceof Error ? e.message : '下载失败。'
+    record('失败')
+  } finally {
+    exporting.value = false
   }
-})
+}
 </script>
 
 <template>
@@ -148,27 +140,39 @@ const chart = computed<EChartsOption>(() => {
     <WorkbenchPanel
       compact
       title="查询条件"
-      description="查询时间按浏览器时区选择；CSV 保留 UTC 时间。Mock 单次最多查 24 小时。"
+      description="时间按浏览器时区选择。此预览使用模拟的时序记录，未连接真实 TDengine。"
     >
-      <el-form label-position="top" class="workbench-query" @submit.prevent="query">
+      <el-form
+        label-position="top"
+        class="workbench-query"
+        :disabled="querying || exporting"
+        @submit.prevent="query"
+      >
         <el-form-item label="设备">
-          <el-select v-model="deviceId" aria-label="设备">
-            <el-option v-for="id in analysisDevices" :key="id" :label="id" :value="id" />
+          <el-select v-model="deviceId" aria-label="设备" :disabled="!seeded">
+            <el-option
+              v-for="id in seeded ? analysisDevices : []"
+              :key="id"
+              :label="id"
+              :value="id"
+            />
           </el-select>
         </el-form-item>
         <el-form-item label="测点">
-          <el-select v-model="pointId" aria-label="测点">
+          <el-select
+            v-model="pointIds"
+            aria-label="测点"
+            multiple
+            filterable
+            clearable
+            :disabled="!seeded"
+          >
             <el-option
-              v-for="point in analysisPoints"
+              v-for="point in seeded ? analysisPoints : []"
               :key="point.id"
               :label="point.label"
               :value="point.id"
             />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="数据等级">
-          <el-select v-model="level" aria-label="数据等级">
-            <el-option v-for="(label, name) in levels" :key="name" :label="label" :value="name" />
           </el-select>
         </el-form-item>
         <el-form-item label="开始时间">
@@ -182,98 +186,80 @@ const chart = computed<EChartsOption>(() => {
             type="primary"
             class="app-primary-action"
             native-type="submit"
-            :loading="isPending"
-            :disabled="!timeValid"
+            :loading="querying"
+            :disabled="!filter"
             >查询</el-button
           >
         </div>
       </el-form>
-      <p v-if="!timeValid" class="app-caption">结束时间应晚于开始时间，且不超过 24 小时。</p>
+      <p v-if="!seeded" class="app-caption">当前风场没有模拟历史记录。</p>
+      <p v-else-if="!timeValid" class="app-caption">
+        结束时间应晚于开始时间，Mock 单次查询最多 24 小时。
+      </p>
     </WorkbenchPanel>
-    <el-alert v-if="error" :title="error.message" type="error" :closable="false" show-icon />
+    <el-alert v-if="error" :title="error" type="error" :closable="false" show-icon />
     <WorkbenchPanel
       compact
-      v-loading="isPending"
-      title="数据预览"
+      v-loading="querying"
+      title="查询结果"
       :description="
-        data
-          ? `${data.filter.deviceId} · ${data.filter.pointId} · ${levels[data.filter.level]} · 每 ${data.intervalSeconds} 秒一条 Mock 样本`
-          : '提交查询后查看返回的数据。'
+        result
+          ? result.filter.deviceId + ' · ' + result.series.length + ' 个测点'
+          : '查询后按测点显示时序预览。'
       "
     >
-      <template v-if="data?.rows.length" #actions>
-        <el-button v-if="isNarrowed" size="small" @click="resetRange">恢复全范围</el-button>
+      <template v-if="result?.rowCount" #actions>
+        <el-button v-if="range" size="small" :disabled="exporting" @click="resetRange"
+          >恢复全范围</el-button
+        >
         <el-button
           size="small"
           type="primary"
           plain
-          :disabled="!selected?.rows.length || isPending"
+          :loading="exporting"
+          :disabled="exceeds || !count || querying || queryDirty"
           @click="exportSamples"
-          >导出 CSV（{{ selected?.rows.length ?? 0 }} 条）</el-button
         >
+          下载 CSV（{{ number(count) }} 条）
+        </el-button>
       </template>
       <el-empty
-        v-if="!data?.rows.length"
-        :description="data ? '此范围没有样本' : '暂无查询结果'"
-        :image-size="68"
+        v-if="!result?.rowCount"
+        :description="result ? '此范围没有样本' : '暂无查询结果'"
+        :image-size="60"
       />
       <template v-else>
-        <p v-if="canZoom && hasChart" class="app-caption">
-          拖动图下方滑块的两端选择范围，表格和导出使用同一选区。
+        <p class="app-caption" aria-live="polite">
+          当前范围 {{ number(count) }} / {{ number(result.rowCount) }} 条
+          <template v-if="selection">
+            · {{ time(selection.from) }} 至 {{ time(selection.to) }}</template
+          >
         </p>
-        <p v-else-if="!hasChart" class="app-caption">
-          原始或非数值数据以表格展示，不生成数值趋势。
+        <p class="app-caption">
+          第一张图下方滑块控制所有测点的下载范围。图表仅用于预览，CSV
+          包含选区内全部记录（UTC），各测点合计最多 50,000 条。
         </p>
-        <WorkbenchChart
-          v-if="hasChart"
-          ref="chartView"
-          :option="chart"
-          :range-slider-id="rangeSliderId"
-          label="查询结果时序图和时间范围滑块"
-          @zoom-range="chooseRange"
+        <el-alert
+          v-if="exceeds"
+          title="超过 50,000 条，请拖动滑块缩小范围，或减少测点后重新查询。"
+          type="warning"
+          :closable="false"
+          show-icon
         />
-        <div class="app-actions range-summary" aria-live="polite">
-          <span class="app-caption">
-            选中 {{ selected?.rows.length ?? 0 }} / {{ data.rows.length }} 条
-            <template v-if="selectionBounds">
-              · {{ time(selectionBounds.from) }} 至 {{ time(selectionBounds.to) }}</template
-            >
-          </span>
-          <el-button v-if="hasChart" link type="primary" @click="showRows = !showRows">{{
-            showRows ? '收起记录' : '查看选中记录'
-          }}</el-button>
-        </div>
-        <el-table
-          v-if="!hasChart || showRows"
-          :data="selected?.rows ?? []"
-          max-height="var(--app-table-viewport-height)"
-          size="small"
-          empty-text="选区内没有样本"
-        >
-          <el-table-column label="时间" min-width="185">
-            <template #default="{ row }">{{ time(row.time) }}</template>
-          </el-table-column>
-          <el-table-column
-            prop="value"
-            :label="data.unit ? '值（' + data.unit + '）' : '值'"
-            min-width="125"
-          />
-          <el-table-column label="质量" min-width="120">
-            <template #default="{ row }"
-              ><el-tag effect="plain" :type="row.quality === 'GOOD' ? 'success' : 'warning'">{{
-                row.quality
-              }}</el-tag></template
-            >
-          </el-table-column>
-        </el-table>
+        <p v-if="queryDirty" class="app-caption">查询条件已修改，请重新查询后再下载。</p>
       </template>
     </WorkbenchPanel>
+    <div v-if="result" class="workbench-stack admin-compact-stack">
+      <HistorySeriesCard
+        v-for="(series, index) in result.series"
+        :key="resultRevision + ':' + series.pointId"
+        :ref="(el) => cardRef(el, index)"
+        :series="series"
+        :extent="result.extent"
+        :range="index ? range : undefined"
+        :controls="index === 0"
+        @zoom-range="chooseRange"
+      />
+    </div>
   </div>
 </template>
-
-<style scoped>
-.range-summary {
-  justify-content: space-between;
-  margin-block: var(--app-space-2);
-}
-</style>
