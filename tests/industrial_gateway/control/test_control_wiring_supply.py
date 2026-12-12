@@ -438,10 +438,10 @@ def test_real_release_schema_on_disposable_copy(tmp_path: Path) -> None:
         supply_control_world(db)
         provision(db, feedback_points={"iec104": "active_power", "ads": "active_power"})
         assert not db.execute("PRAGMA foreign_key_check").fetchall()
-        assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
-        assert db.execute("SELECT COUNT(*) FROM sqlite_schema WHERE type='trigger'").fetchone() == (
-            56,
-        )
+        assert db.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+        assert db.execute(
+            "SELECT COUNT(*) FROM sqlite_schema WHERE type='trigger'"
+        ).fetchone()[0] == 56
         db.commit()
         db.execute("BEGIN IMMEDIATE")
         provision(db, feedback_points={"iec104": "active_power", "ads": "active_power"})
