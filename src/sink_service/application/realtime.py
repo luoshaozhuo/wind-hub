@@ -6,6 +6,7 @@ import asyncio
 import contextlib
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
+from time import monotonic
 
 from sink_service.application.delivery_point import DeliveryPoint
 from sink_service.application.latency_window import LatencyWindow
@@ -77,7 +78,8 @@ class RealtimeEngine:
         self._absolute = absolute_threshold
         self._relative = relative_threshold
         self._preserve_upstream_sample = preserve_upstream_sample
-        self._latest: dict[tuple[str, str], DeliveryPoint] = {}
+        # 已接收样本的剩余寿命再受单调时钟约束，UTC 回拨不能延长缓存寿命。
+        self._latest: dict[tuple[str, str], tuple[DeliveryPoint, float]] = {}
         self._authorities: dict[tuple[str, str], str] = {}
         self._conflicted: set[tuple[str, str]] = set()
         self._sent: dict[tuple[str, str], DeliveryPoint] = {}
@@ -129,14 +131,13 @@ class RealtimeEngine:
     def _key(sample: DeliveryPoint) -> tuple[str, str]:
         return sample.device_id, sample.point_id
 
-    def _fresh(self, sample: DeliveryPoint, now: datetime) -> bool:
+    def _remaining_seconds(self, sample: DeliveryPoint, now: datetime) -> float:
         max_age = sample.max_staleness_ms
         if max_age is None:
-            return False
+            return 0.0
         if self._max_age_ms is not None:
             max_age = min(max_age, self._max_age_ms)
-        age_ms = (now - sample.sample_time).total_seconds() * 1000
-        return 0 <= age_ms < max_age
+        return max_age / 1000 - (now - sample.sample_time).total_seconds()
 
     def _changed(self, current: DeliveryPoint, previous: DeliveryPoint | None) -> bool:
         if previous is None or current.quality != previous.quality:
@@ -179,7 +180,10 @@ class RealtimeEngine:
             # A sample outside the declared source is not a dropped sample.
             return False
         self.received_total += 1
-        if not self._fresh(sample, now if now is not None else datetime.now(UTC)):
+        admitted_at = monotonic()
+        now = now if now is not None else datetime.now(UTC)
+        remaining = self._remaining_seconds(sample, now)
+        if sample.sample_time > now or remaining <= 0:
             self.dropped_total += 1
             return False
         key = self._key(sample)
@@ -192,7 +196,8 @@ class RealtimeEngine:
                 f"conflicting task authorities for {sample.device_id}:{sample.point_id}"
             )
             return False
-        prior = self._latest.get(key)
+        cached = self._latest.get(key)
+        prior = cached[0] if cached is not None else None
         if prior is not None and (
             sample.sample_time < prior.sample_time
             or (sample.sample_time == prior.sample_time and sample.sample_id != prior.sample_id)
@@ -209,7 +214,7 @@ class RealtimeEngine:
             confirmed = self._sent.get(key)
             if confirmed is None or confirmed.sample_id != prior.sample_id:
                 self.dropped_total += 1
-        self._latest[key] = sample
+        self._latest[key] = (sample, admitted_at + remaining)
         self._authorities[key] = sample.task_id
         if (
             self._policy != "periodic"
@@ -259,6 +264,39 @@ class RealtimeEngine:
             self.last_error = f"Realtime scheduler terminated: {exc}"
             raise
 
+    def _evict_expired(self, now: datetime, tick: float) -> None:
+        """仅清退到期值。回拨时已准入样本暂停发送，保留原有确认基准。"""
+        for key, (sample, deadline) in tuple(self._latest.items()):
+            if tick >= deadline or self._remaining_seconds(sample, now) <= 0:
+                self._expire(key, sample)
+
+    def _expire(self, key: tuple[str, str], sample: DeliveryPoint) -> None:
+        confirmed = self._sent.get(key)
+        if confirmed is None or confirmed.sample_id != sample.sample_id:
+            self.dropped_total += 1
+        self._latest.pop(key, None)
+        self._authorities.pop(key, None)
+        self._conflicted.discard(key)
+        self._sent.pop(key, None)
+        self._sent_at.pop(key, None)
+        self._confirmed_at.pop(key, None)
+        self._skipped.pop(key, None)
+
+    def _writable(self, sample: DeliveryPoint, now: datetime, tick: float) -> bool:
+        """逐批复核，前一批等待 I/O 期间可能发生覆盖、回拨或到期。"""
+        key = self._key(sample)
+        cached = self._latest.get(key)
+        if cached is None or cached[0] is not sample:
+            return False
+        if tick >= cached[1] or self._remaining_seconds(sample, now) <= 0:
+            self._expire(key, sample)
+            return False
+        if sample.sample_time > now:
+            # on_change 不能依赖下一条输入唤醒，UTC 恢复后仍需按周期重试。
+            self._retry_pending = True
+            return False
+        return True
+
     async def _schedule(self) -> None:
         """At most one serial output cycle per configured interval."""
         loop = asyncio.get_running_loop()
@@ -296,19 +334,7 @@ class RealtimeEngine:
                 next_tick += (
                     max(1, int((now_mono - next_tick) / self._interval) + 1) * self._interval
                 )
-            now = datetime.now(UTC)
-            for key, sample in tuple(self._latest.items()):
-                if not self._fresh(sample, now):
-                    confirmed = self._sent.get(key)
-                    if confirmed is None or confirmed.sample_id != sample.sample_id:
-                        self.dropped_total += 1
-                    self._latest.pop(key, None)
-                    self._authorities.pop(key, None)
-                    self._conflicted.discard(key)
-                    self._sent.pop(key, None)
-                    self._sent_at.pop(key, None)
-                    self._confirmed_at.pop(key, None)
-                    self._skipped.pop(key, None)
+            self._evict_expired(datetime.now(UTC), monotonic())
             if self._policy == "periodic" and not periodic_due:
                 continue
             if (
@@ -319,7 +345,7 @@ class RealtimeEngine:
                 continue
             items = [
                 sample
-                for key, sample in sorted(self._latest.items())
+                for key, (sample, _) in sorted(self._latest.items())
                 if (
                     self._skipped.get(key) != sample.sample_id
                     and (
@@ -335,6 +361,8 @@ class RealtimeEngine:
             ]
             self._retry_pending = False
             for index in range(0, len(items), 500):
+                now = datetime.now(UTC)
+                tick = monotonic()
                 batch = tuple(
                     replace(
                         sample,
@@ -350,7 +378,10 @@ class RealtimeEngine:
                     )
                     else sample
                     for sample in items[index : index + 500]
+                    if self._writable(sample, now, tick)
                 )
+                if not batch:
+                    continue
                 try:
                     outcome = await self._writer.write_batch(batch)
                     if not isinstance(outcome, BatchOutcome):

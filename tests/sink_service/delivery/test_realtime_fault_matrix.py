@@ -212,9 +212,9 @@ async def test_hung_native_write_is_quarantined_and_other_outlet_keeps_deliverin
     healthy_writer = RecordingWriter()
     healthy = _engine(healthy_writer, policy="on_change", period_ms=30)
 
-    await engine.start()
-    await healthy.start()
     try:
+        await engine.start()
+        await healthy.start()
         assert engine.offer(_sample("s1", point="p1", value=1.0))
         await asyncio.wait_for(hung.entered.wait(), timeout=2.0)
 
@@ -222,6 +222,13 @@ async def test_hung_native_write_is_quarantined_and_other_outlet_keeps_deliverin
         assert healthy.offer(_sample("h1", point="p1", value=2.0))
         await _wait_for_batches(healthy_writer, 1)
         assert healthy.delivered_total == 1
+
+        # 在原生 I/O 仍挂起时连续交付，不以首个成功样本代替整个窗口。
+        for number in (2, 3):
+            await asyncio.sleep(0.25)
+            assert not hung.release.is_set() and hung.calls == 1
+            assert healthy.offer(_sample(f"h{number}", point=f"p{number}", value=float(number)))
+            await _wait_until(lambda expected=number: healthy.delivered_total == expected)
 
         # The budget elapses: the write is quarantined as UNKNOWN, not awaited
         # forever, and the scheduler keeps cycling (target calls keep growing).
@@ -234,6 +241,11 @@ async def test_hung_native_write_is_quarantined_and_other_outlet_keeps_deliverin
         await _wait_until(lambda: counting.calls > cycles_when_quarantined)
         assert engine.running and engine.last_error == "TARGET_IO_UNSETTLED"
         assert hung.calls == 1
+
+        assert healthy.offer(_sample("h4", point="p4", value=4.0))
+        await _wait_until(lambda: healthy.delivered_total == 4)
+        assert [batch[0].sample_id for batch in healthy_writer.batches] == ["h1", "h2", "h3", "h4"]
+        assert hung.calls == 1 and engine.delivered_total == 0
 
         # Settle the quarantined write: its outcome is discarded (it was never
         # confirmed), the retry re-sends the sample and settles exactly once.
@@ -249,10 +261,11 @@ async def test_hung_native_write_is_quarantined_and_other_outlet_keeps_deliverin
             ("WT001", "p1", "s1")
         ]
     finally:
-        await engine.stop()
-        await healthy.stop()
         hung.release.set()
-        await target.close()
+        try:
+            await asyncio.gather(engine.stop(), healthy.stop())
+        finally:
+            await target.close()
 
 
 async def test_slow_writer_delays_its_own_cycles_but_settles_every_sample_once() -> None:
@@ -730,30 +743,33 @@ async def test_stop_releases_the_scheduler_task_and_start_restarts_without_leaks
     baseline = asyncio.all_tasks()
     writer = RecordingWriter()
     engine = _engine(writer, policy="periodic", period_ms=15)
-    await engine.start()
-    assert engine.offer(_sample("first", point="p1"))
-    await _wait_for_batches(writer, 1)
-    first_task = engine._task
-    assert first_task is not None
+    try:
+        await engine.start()
+        assert engine.offer(_sample("first", point="p1"))
+        await _wait_for_batches(writer, 1)
+        first_task = engine._task
+        assert first_task is not None
 
-    await engine.stop()
-    assert engine._task is None
-    assert first_task.done()
-    assert engine.running is False
-    # Admission is closed after STOP; an offer is not silently counted.
-    received = engine.received_total
-    assert engine.offer(_sample("after-stop", point="p2")) is False
-    assert engine.received_total == received
-    await engine.stop()  # idempotent
+        await engine.stop()
+        assert engine._task is None
+        assert first_task.done()
+        assert engine.running is False
+        # Admission is closed after STOP; an offer is not silently counted.
+        received = engine.received_total
+        assert engine.offer(_sample("after-stop", point="p2")) is False
+        assert engine.received_total == received
+        await engine.stop()  # idempotent
 
-    await engine.start()  # restart without restarting the Sink process
-    assert engine.running is True
-    assert engine._task is not first_task
-    assert engine.offer(_sample("second", point="p2"))
-    await _wait_until(lambda: engine.delivered_total >= 2)
-    await engine.stop()
-    assert engine._task is None
-    assert asyncio.all_tasks() == baseline  # no leaked scheduler tasks
+        await engine.start()  # restart without restarting the Sink process
+        assert engine.running is True
+        assert engine._task is not first_task
+        assert engine.offer(_sample("second", point="p2"))
+        await _wait_until(lambda: engine.delivered_total >= 2)
+        await engine.stop()
+        assert engine._task is None
+        assert asyncio.all_tasks() == baseline  # no leaked scheduler tasks
+    finally:
+        await engine.stop()
 
 
 @pytest.mark.deadline
@@ -765,7 +781,7 @@ async def test_stop_completes_within_the_target_budget_while_native_write_hangs(
     await engine.start()
     try:
         assert engine.offer(_sample("hang-stop", point="p1"))
-        await hung.entered.wait()
+        await asyncio.wait_for(hung.entered.wait(), timeout=2.0)
         loop = asyncio.get_running_loop()
         started = loop.time()
         await engine.stop()  # returns after the budget quarantines the write
@@ -774,6 +790,7 @@ async def test_stop_completes_within_the_target_budget_while_native_write_hangs(
         assert engine._task is None
     finally:
         hung.release.set()
+        await engine.stop()
         await target.close()
 
 

@@ -13,6 +13,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from sink_service.application import realtime
 from sink_service.application.delivery_point import DeliveryPoint
 from sink_service.application.realtime import BatchOutcome, RealtimeEngine
 
@@ -314,3 +315,128 @@ async def test_confirmed_evidence_keeps_non_dominant_device_under_fanout() -> No
     pv = [item for item in evidence if item["device_id"] == "PV_SIM01"]
     assert len(pv) == 1 and pv[0]["sample_id"] == "pv-1"
     assert all(item["device_id"] in {"PV_SIM01", "WTG_SIM01"} for item in evidence)
+
+
+def test_clock_rollback_pauses_only_admitted_samples_until_original_deadline() -> None:
+    """回拨不接纳未来输入，不延长有效期，也不丢失尚未过期的重试。"""
+    engine = _engine(RecordingWriter(), policy="on_change", max_age_ms=1000)
+    now = datetime(2026, 1, 1, tzinfo=UTC)
+    earlier = now - timedelta(seconds=3)
+    sample = _sample("a", when=now - timedelta(milliseconds=800))
+    assert not engine.offer(sample, now=earlier)
+    assert engine.offer(sample, now=now)
+    key = (sample.device_id, sample.point_id)
+    _, deadline = engine._latest[key]
+    engine._evict_expired(earlier, deadline - 0.1)
+    assert not engine._writable(sample, earlier, deadline - 0.1)
+    assert engine._retry_pending
+    assert engine._writable(sample, now, deadline - 0.05)
+    assert not engine._writable(sample, earlier, deadline)
+    engine._evict_expired(earlier, deadline)
+    engine._evict_expired(now, deadline + 1)
+    assert not engine._latest
+    assert engine.dropped_total == 2  # 未来输入拒绝一次，缓存到期一次
+    assert engine.offer(sample, now=now)
+    assert not engine._writable(sample, now + timedelta(milliseconds=200), deadline - 0.05)
+    assert not engine._latest and engine.dropped_total == 3
+
+
+class _Clock:
+    def __init__(self) -> None:
+        self.current = datetime(2026, 1, 1, tzinfo=UTC)
+
+    def now(self, tz: object) -> datetime:
+        assert tz is UTC
+        return self.current
+
+
+@pytest.fixture
+def utc_clock(monkeypatch: pytest.MonkeyPatch) -> _Clock:
+    clock = _Clock()
+    monkeypatch.setattr(realtime, "datetime", clock)
+    return clock
+
+
+async def test_rollback_preserves_confirmed_threshold_and_pending_retry(
+    monkeypatch: pytest.MonkeyPatch,
+    utc_clock: _Clock,
+) -> None:
+    """控制 UTC，保持真实调度时钟，验证回拨、恢复和不同测点隔离。"""
+    base = utc_clock.current
+    paused = asyncio.Event()
+    original = RealtimeEngine._writable
+
+    def observe(self: RealtimeEngine, sample: DeliveryPoint, now: datetime, tick: float) -> bool:
+        writable = original(self, sample, now, tick)
+        if not writable and sample.sample_id == "b" and self._retry_pending:
+            paused.set()
+        return writable
+
+    monkeypatch.setattr(RealtimeEngine, "_writable", observe)
+    entered = asyncio.Event()
+    resume = asyncio.Event()
+    recovered = asyncio.Event()
+
+    class Writer(RecordingWriter):
+        async def write_batch(self, samples: tuple[DeliveryPoint, ...]) -> BatchOutcome:
+            self.batches.append(samples)
+            if len(self.batches) == 1:
+                entered.set()
+                await resume.wait()
+                return BatchOutcome((0,), (0,), error="TARGET_IO_UNSETTLED")
+            recovered.set()
+            return BatchOutcome((0,), (0,))
+
+    writer = Writer()
+    engine = _engine(writer, policy="on_change", absolute_threshold=5.0, period_ms=20)
+    assert engine.offer(_sample("a", point="a", when=base, value=10.0))
+    assert engine.offer(_sample("b", point="b", when=base))
+    await engine.start()
+    try:
+        await asyncio.wait_for(entered.wait(), timeout=1)
+        utc_clock.current = base - timedelta(seconds=3)
+        resume.set()
+        await asyncio.wait_for(paused.wait(), timeout=1)
+        assert engine.delivered_total == 1
+        assert engine._retry_pending and len(engine._latest) == 2
+        assert len(writer.batches) == 1 and engine.dropped_total == 0
+        utc_clock.current = base + timedelta(milliseconds=100)
+        await asyncio.wait_for(recovered.wait(), timeout=1)
+        assert engine.offer(_sample("c", point="a", when=utc_clock.current, value=11.0))
+        assert not engine._wakeup.is_set()
+        assert [[s.sample_id for s in b] for b in writer.batches] == [["a", "b"], ["b"]]
+        assert engine.delivered_total == 2 and not engine._retry_pending
+    finally:
+        resume.set()
+        await engine.stop()
+
+
+async def test_second_batch_rechecks_expiry_and_replacement(utc_clock: _Clock) -> None:
+    """首批在途时，第 501 点到期、第 502 点被覆盖，旧值均不得出站。"""
+    base = utc_clock.current
+    delivered = asyncio.Event()
+
+    class Writer(RecordingWriter):
+        async def write_batch(self, samples: tuple[DeliveryPoint, ...]) -> BatchOutcome:
+            result = await super().write_batch(samples)
+            if len(self.batches) == 1:
+                utc_clock.current += timedelta(seconds=1)
+                assert engine.offer(_sample("new", point="z2", when=utc_clock.current))
+            else:
+                delivered.set()
+            return result
+
+    writer = Writer()
+    engine = _engine(writer, policy="on_change")
+    for index in range(500):
+        assert engine.offer(_sample(str(index), point=f"p{index}", when=base))
+    assert engine.offer(_sample("expired", point="z1", staleness=1000, when=base))
+    assert engine.offer(_sample("old", point="z2", when=base))
+    await engine.start()
+    try:
+        await asyncio.wait_for(delivered.wait(), timeout=1)
+        assert [len(batch) for batch in writer.batches] == [500, 1]
+        assert writer.batches[-1][0].sample_id == "new"
+        assert engine.dropped_total == 2 and engine.delivered_total == 501
+    finally:
+        await engine.stop()
