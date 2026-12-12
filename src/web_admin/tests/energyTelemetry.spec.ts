@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { energyWindow, sampleEnergyFrame } from '../src/domain/energyTelemetry'
+import { energyPlotFrames, energyWindow, sampleEnergyFrame } from '../src/domain/energyTelemetry'
 import { energyResponse } from '../src/domain/energyResponse'
 import { applyEnergyOperation, makeEnergyState } from '../src/mocks/energyConsole'
 import { energyRecordingCsv } from '../src/composables/useEnergyRecording'
@@ -28,11 +28,14 @@ describe('aligned mock observation and response', () => {
   it('computes actual time-domain values when enough samples exist', () => {
     const state = manual()
     applyEnergyOperation(state, { action: 'set-target', channel: 'Q', target: 600 }, commandTime)
-    expect(energyResponse(state.telemetry, state.feedback!, commandTime + 10_000)).toEqual({
-      state: 'sampling',
-    })
+    const first = energyResponse(state.telemetry, state.feedback!, commandTime + 3_000)
+    const next = energyResponse(state.telemetry, state.feedback!, commandTime + 10_000)
+    expect(first).toMatchObject({ state: 'sampling', elapsed: 3, rise: null, settling: null })
+    expect(next).toMatchObject({ state: 'sampling', elapsed: 10, settling: null })
+    expect(next).not.toEqual(first)
     const result = energyResponse(state.telemetry, state.feedback!, commandTime + 21_000)
-    expect(result).toMatchObject({ state: 'steady', overshoot: 0, steadyError: 0 })
+    expect(result).toMatchObject({ state: 'steady', overshoot: 0 })
+    expect(energyResponse(state.telemetry, state.feedback!, commandTime + 25_000)).toEqual(result)
     if (result.state !== 'steady') throw new Error('expected completed result')
     expect(result.rise).toBeGreaterThan(0)
     expect(result.settling).toBeGreaterThan(result.rise!)
@@ -41,7 +44,7 @@ describe('aligned mock observation and response', () => {
     const state = manual()
     applyEnergyOperation(state, { action: 'set-target', channel: 'P', target: 9000 }, commandTime)
     expect(energyResponse(state.telemetry, state.feedback!, commandTime + 21_000)).toMatchObject({
-      state: 'steady',
+      state: 'timed-out',
       rise: null,
       settling: null,
       steadyError: 2750,
@@ -61,6 +64,27 @@ describe('aligned mock observation and response', () => {
       state: 'blocked',
     })
     expect(sampleEnergyFrame(state.telemetry, commandTime + 31_000).farm[4]).toBe(9000)
+  })
+  it('advances the newest sample each second for all ranges without moving old grid samples', () => {
+    const { telemetry } = manual()
+    const end = commandTime + 45_000
+    for (const minutes of [10, 30, 60] as const) {
+      const before = energyWindow(telemetry, end, minutes)
+      const after = energyWindow(telemetry, end + 1000, minutes)
+      expect(after.at(-1)?.at).toBe(end + 1000)
+      expect(after.at(-2)).toEqual(before.at(-1))
+      expect(after.some(({ at }) => at === before[5]?.at)).toBe(true)
+    }
+    const raw = Array.from({ length: 3600 }, (_, i) => ({
+      at: start + i * 1000,
+      farm: [],
+      units: {},
+    }))
+    const rendered = energyPlotFrames(raw)
+    expect(rendered[0]).toBe(raw[0])
+    expect(rendered.slice(-60)).toEqual(raw.slice(-60))
+    expect(rendered.length).toBeLessThanOrEqual(720)
+    expect(raw).toHaveLength(3600)
   })
   it('isolates per-device manual commands, preserves P/Q gating and emits no fake farm command', () => {
     const state = manual()

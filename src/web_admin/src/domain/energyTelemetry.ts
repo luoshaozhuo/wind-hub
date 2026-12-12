@@ -172,8 +172,12 @@ export function sampleEnergyFrame(telemetry: EnergyTelemetry, at: number): Energ
 
 export function energyWindow(telemetry: EnergyTelemetry, end: number, minutes: EnergyMinutes) {
   const start = end - minutes * 60_000
-  const points = new Set(Array.from({ length: 61 }, (_, i) => start + i * minutes * 1_000))
-  for (const { frame } of telemetry.changes)
+  const points = new Set([start, end])
+  // Keep older timestamps aligned while the newest, linked samples advance every second.
+  const stride = minutes * 1000
+  for (let at = Math.ceil(start / stride) * stride; at <= end; at += stride) points.add(at)
+  for (let at = end - 60_000; at <= end; at += 1000) points.add(at)
+  for (const { frame } of telemetry.changes.slice(-32))
     if (frame.at >= start && frame.at <= end) {
       points.add(frame.at)
       if (frame.at > start) points.add(frame.at - 1)
@@ -183,4 +187,11 @@ export function energyWindow(telemetry: EnergyTelemetry, end: number, minutes: E
       }
     }
   return [...points].sort((a, b) => a - b).map((at) => sampleEnergyFrame(telemetry, at))
+}
+
+// Drawing may decimate a long take; download still reads the untouched recording.
+export function energyPlotFrames(frames: readonly EnergyFrame[]) {
+  if (frames.length <= 720) return frames
+  const stride = Math.ceil((frames.length - 60) / 660)
+  return frames.filter((_, i) => i % stride === 0 || i >= frames.length - 60)
 }

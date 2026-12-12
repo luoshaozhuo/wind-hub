@@ -12,10 +12,11 @@ import {
   workbenchTrendLegend,
 } from '../../utils/chartTheme'
 import WorkbenchChart from './WorkbenchChart.vue'
-import WorkbenchPanel from './WorkbenchPanel.vue'
+import { useTrendPreference } from '../../composables/useTrendPreference'
 
 const props = defineProps<{
   modelValue: boolean
+  farm: string
   unit?: EnergyDevice
   frames: readonly DeviceMonitorFrame[]
   busy: boolean
@@ -33,8 +34,11 @@ const metrics = [
   { key: 'windSpeed', label: '风速', unit: 'm/s' },
   { key: 'reactiveKvar', label: '无功功率', unit: 'kvar' },
 ] as const
-type Metric = (typeof metrics)[number]['key']
-const selected = ref<Metric[]>(['powerKw', 'pitchDeg', 'yawDeg', 'windSpeed'])
+const selected = useTrendPreference(
+  () => JSON.stringify([props.farm, 'device-drawer', props.unit?.id]),
+  metrics.map(({ key }) => key),
+  ['powerKw', 'pitchDeg', 'yawDeg', 'windSpeed'],
+)
 const limit = ref<number>()
 const pitch = ref<number>()
 const yaw = ref<number>()
@@ -66,12 +70,6 @@ watch(
     yaw.value = yawDeg
   },
   { immediate: true },
-)
-watch(
-  () => props.modelValue,
-  (open) => {
-    if (open) selected.value = ['powerKw', 'pitchDeg', 'yawDeg', 'windSpeed']
-  },
 )
 
 const inRange = (value: number | undefined, range: { min: number; max: number }): value is number =>
@@ -217,11 +215,13 @@ const option = computed<EChartsOption>(() => {
         }}</el-tag>
         <span v-if="blockedReason" class="app-caption">{{ blockedReason }}</span>
       </div>
-      <WorkbenchPanel compact title="机组控制" description="仅模拟操作，不下发现场。">
+      <section class="device-drawer-section" aria-labelledby="device-control-heading">
+        <h2 id="device-control-heading" class="app-panel-title">机组控制</h2>
         <div class="device-drawer-controls">
           <section class="device-command">
             <label class="app-caption" for="device-drawer-mode">发电模式</label>
             <el-select
+              size="small"
               id="device-drawer-mode"
               :model-value="unit.generationMode"
               aria-label="机组发电模式"
@@ -239,18 +239,25 @@ const option = computed<EChartsOption>(() => {
           <section class="device-command">
             <span class="app-caption">启停机</span>
             <div class="device-command-row">
-              <el-button :disabled="!canOperate || unit.monitor.running" @click="setRunning(true)"
+              <el-button
+                size="small"
+                :disabled="!canOperate || unit.monitor.running"
+                @click="setRunning(true)"
                 >启动机组</el-button
               >
-              <el-button :disabled="!canOperate || !unit.monitor.running" @click="setRunning(false)"
+              <el-button
+                size="small"
+                :disabled="!canOperate || !unit.monitor.running"
+                @click="setRunning(false)"
                 >停止机组</el-button
               >
             </div>
           </section>
-          <section class="device-command device-command-wide">
+          <section class="device-command">
             <label class="app-caption" for="device-drawer-limit">限功率（kW）</label>
             <div class="device-command-row">
               <el-input-number
+                size="small"
                 id="device-drawer-limit"
                 aria-label="机组限功率（kW）"
                 v-model="limit"
@@ -260,11 +267,13 @@ const option = computed<EChartsOption>(() => {
                 placeholder="不限"
               />
               <el-button
+                size="small"
                 :disabled="!canOperate || !inRange(limit, energyUnitTargetLimits.P)"
                 @click="setLimit(limit)"
                 >设置限功率</el-button
               >
               <el-button
+                size="small"
                 text
                 :disabled="!canOperate || unit.monitor.limitKw === null"
                 @click="setLimit(null)"
@@ -288,6 +297,7 @@ const option = computed<EChartsOption>(() => {
             </div>
             <div class="device-command-row">
               <el-input-number
+                size="small"
                 :id="'device-drawer-' + ch"
                 :aria-label="ch === 'P' ? '机组有功目标（kW）' : '机组无功目标（kvar）'"
                 v-model="targets[ch]"
@@ -296,6 +306,7 @@ const option = computed<EChartsOption>(() => {
                 :disabled="!canSetPower(ch)"
               />
               <el-button
+                size="small"
                 :disabled="!canSetPower(ch) || !inRange(targets[ch], energyUnitTargetLimits[ch])"
                 @click="setPower(ch)"
                 >{{ ch === 'P' ? '提交有功' : '提交无功' }}</el-button
@@ -306,6 +317,7 @@ const option = computed<EChartsOption>(() => {
             <label class="app-caption" for="device-drawer-pitch">桨距角（°）</label>
             <div class="device-command-row">
               <el-input-number
+                size="small"
                 id="device-drawer-pitch"
                 aria-label="机组桨距角（°）"
                 v-model="pitch"
@@ -314,6 +326,7 @@ const option = computed<EChartsOption>(() => {
                 :disabled="!canSetAngle"
               />
               <el-button
+                size="small"
                 :disabled="!canSetAngle || !inRange(pitch, deviceAngleLimits.pitch)"
                 @click="setAngle('pitch')"
                 >设定变桨</el-button
@@ -324,6 +337,7 @@ const option = computed<EChartsOption>(() => {
             <label class="app-caption" for="device-drawer-yaw">偏航角（°）</label>
             <div class="device-command-row">
               <el-input-number
+                size="small"
                 id="device-drawer-yaw"
                 aria-label="机组偏航角（°）"
                 v-model="yaw"
@@ -332,6 +346,7 @@ const option = computed<EChartsOption>(() => {
                 :disabled="!canSetAngle"
               />
               <el-button
+                size="small"
                 :disabled="!canSetAngle || !inRange(yaw, deviceAngleLimits.yaw)"
                 @click="setAngle('yaw')"
                 >设定偏航</el-button
@@ -342,10 +357,12 @@ const option = computed<EChartsOption>(() => {
             有功/无功需机组运行、手动模式及对应通道授权；变桨和偏航仅在停机且处于手动模式时可用。
           </p>
         </div>
-      </WorkbenchPanel>
-      <WorkbenchPanel compact title="实时趋势">
-        <template #actions>
+      </section>
+      <section class="device-drawer-section" aria-labelledby="device-trend-heading">
+        <header class="device-drawer-status device-trend-header">
+          <h2 id="device-trend-heading" class="app-panel-title">实时趋势</h2>
           <el-select
+            size="small"
             v-model="selected"
             multiple
             collapse-tags
@@ -360,7 +377,7 @@ const option = computed<EChartsOption>(() => {
               :label="metric.label"
             />
           </el-select>
-        </template>
+        </header>
         <el-empty
           v-if="!online || !frames.length || !selected.length"
           :description="
@@ -375,9 +392,12 @@ const option = computed<EChartsOption>(() => {
           v-else
           :option="option"
           :label="unit.id + ' 实时趋势 · 共享时间轴'"
+          :last-sample="frames[frames.length - 1]?.at"
+          :structure-key="unit.id + ':' + selected.join(',')"
+          merge-live
           class="device-trend-chart"
         />
-      </WorkbenchPanel>
+      </section>
     </div>
   </el-drawer>
 </template>
@@ -392,8 +412,8 @@ const option = computed<EChartsOption>(() => {
 }
 .device-drawer-controls {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--app-field-width-lg)), 1fr));
-  gap: var(--app-space-3);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--app-field-width-md)), 1fr));
+  gap: var(--app-space-2) var(--app-space-3);
 }
 .device-command {
   display: grid;
@@ -417,5 +437,19 @@ const option = computed<EChartsOption>(() => {
 .device-trend-chart {
   min-width: 0;
   height: var(--app-chart-height-lg);
+}
+.device-drawer-section {
+  display: grid;
+  gap: var(--app-space-2);
+  border-block-start: 1px solid var(--app-border-soft);
+  padding-block-start: var(--app-space-3);
+  min-width: 0;
+}
+.device-drawer-section h2,
+.device-command-wide {
+  margin: 0;
+}
+.device-trend-header {
+  justify-content: space-between;
 }
 </style>

@@ -17,14 +17,14 @@ const props = defineProps<{
   take: boolean
   cursor?: EnergyCursor
   monitoring?: boolean
+  preferenceScope: string
 }>()
 defineEmits<{ timeCursor: [at?: number] }>()
-const axes = ['kW', 'kvar', 'm/s', '°C'] as const
+const axes = ['kW', 'kvar', 'm/s'] as const
 const series = [
   { name: '并网有功', axis: 0, pattern: 'solid', symbol: 'circle' },
   { name: '并网无功', axis: 1, pattern: [7, 3], symbol: 'diamond' },
   { name: '机舱风速中位数', axis: 2, pattern: 'dotted', symbol: 'triangle' },
-  { name: '气温', axis: 3, pattern: [10, 3, 2, 3], symbol: 'pin' },
   { name: '有功指令', axis: 0, pattern: [13, 5], symbol: 'rect' },
   { name: '无功指令', axis: 1, pattern: [4, 3, 1, 3], symbol: 'roundRect' },
 ] as const
@@ -32,10 +32,10 @@ const label = computed(() =>
   props.monitoring
     ? '全场并网趋势：有功、无功、风速和 AGC / AVC 指令'
     : props.take
-      ? '全场并网趋势：录波，有功及无功实测与指令、机舱风速、气温'
+      ? '全场并网趋势：录波，有功及无功实测与指令、机舱风速'
       : '全场并网趋势：最近' +
         (props.minutes === 60 ? '1小时' : props.minutes + '分钟') +
-        '，有功及无功实测与指令、机舱风速、气温',
+        '，有功及无功实测与指令、机舱风速',
 )
 const option = computed<EChartsOption>(() => {
   const base = baseChartOption()
@@ -47,7 +47,7 @@ const option = computed<EChartsOption>(() => {
     ...base,
     legend: workbenchTrendLegend(base.textStyle),
     tooltip: { ...base.tooltip, confine: true },
-    grid: { top: 58, bottom: 28, left: 82, right: 84 },
+    grid: { top: 58, bottom: 28, left: 82, right: 47 },
     xAxis: {
       type: 'time',
       min: start,
@@ -56,7 +56,7 @@ const option = computed<EChartsOption>(() => {
       axisLabel: { ...text, hideOverlap: true, formatter: '{HH}:{mm}:{ss}' },
       axisPointer: { snap: true },
     },
-    yAxis: (props.monitoring ? axes.slice(0, 3) : axes).map((name, i) => ({
+    yAxis: axes.map((name, i) => ({
       type: 'value',
       name,
       scale: true,
@@ -68,8 +68,7 @@ const option = computed<EChartsOption>(() => {
       splitLine: { ...baseSplitLine(), show: i === 0 },
     })),
     series: series
-      .map((item, i) => ({ ...item, i }))
-      .filter(({ i }) => !props.monitoring || i !== 3)
+      .map((item, i) => ({ ...item, i: i >= 3 ? i + 1 : i }))
       .map(({ name, axis, pattern, symbol, i }) => ({
         ...waveformLine,
         name: props.monitoring && i >= 4 ? (i === 4 ? 'AGC 指令' : 'AVC 指令') : name,
@@ -98,6 +97,9 @@ const option = computed<EChartsOption>(() => {
     class="farm-trend-chart"
     :option="option"
     :label="label"
+    :last-sample="frames[frames.length - 1]?.at"
+    :legend-preference="preferenceScope"
+    merge-live
     link-time-cursor
     :time-cursor="cursor && { at: cursor.at, index: cursor.index, source: cursor.id === 'farm' }"
     @time-cursor="$emit('timeCursor', $event)"

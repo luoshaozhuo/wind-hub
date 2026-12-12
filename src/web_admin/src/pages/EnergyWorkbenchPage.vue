@@ -17,7 +17,7 @@ import EnergyTrendControls from '../components/workbench/EnergyTrendControls.vue
 import EnergyResponseMetrics from '../components/workbench/EnergyResponseMetrics.vue'
 import EnergySingleControl from '../components/workbench/EnergySingleControl.vue'
 import { useEnergyRecording } from '../composables/useEnergyRecording'
-import { energyWindow, sampleEnergyFrame } from '../domain/energyTelemetry'
+import { energyPlotFrames, energyWindow, sampleEnergyFrame } from '../domain/energyTelemetry'
 import type { EnergyCursor, EnergyFrame, EnergyMinutes } from '../domain/energyTelemetry'
 import EnergyTurbineObservation from '../components/workbench/EnergyTurbineObservation.vue'
 
@@ -26,7 +26,7 @@ const props = defineProps<{
   farm: string
   seeded: boolean
 }>()
-const { data, error, loading, operate } = useEnergyWorkbench(props.farm, props.seeded)
+const { data, error, loading, operate } = useEnergyWorkbench(props.farm, () => props.seeded)
 const target = ref<number>()
 const targetChannel = ref<EnergyChannel>('P')
 const minutes = ref<EnergyMinutes>(10)
@@ -81,18 +81,11 @@ const singleRecorder = useEnergyRecording(
 const recorder = computed(() => (onDevice.value ? singleRecorder : farmRecorder))
 const takeView = computed(() => recorder.value.recording.value || recorder.value.reviewing.value)
 const trendEnd = computed(() => {
-  const telemetry = data.value?.telemetry
-  const latest =
-    telemetry?.changes[telemetry.changes.length - 1]?.frame.at ?? telemetry?.initial.at ?? 0
-  const now = recorder.value.now.value
-  if (recorder.value.paused.value) return now
-  return now - latest <= 25_000
-    ? Math.max(latest, Math.floor(now / 1_000) * 1_000)
-    : Math.max(Math.floor(now / 60_000) * 60_000, latest + 20_000)
+  return Math.floor(recorder.value.now.value / 1000) * 1000
 })
 const frames = computed(() =>
   takeView.value
-    ? recorder.value.frames.value
+    ? energyPlotFrames(recorder.value.frames.value)
     : data.value
       ? energyWindow(data.value.telemetry, trendEnd.value, minutes.value)
       : [],
@@ -100,7 +93,7 @@ const frames = computed(() =>
 const observedAt = computed(() =>
   takeView.value && frames.value.length
     ? frames.value[frames.value.length - 1]!.at
-    : farmRecorder.now.value,
+    : trendEnd.value,
 )
 const unitOnly = computed(() => (deviceStatus.value ? [deviceStatus.value] : []))
 watch(
@@ -123,7 +116,9 @@ function moveCursor(id: string, at?: number) {
   } else if (at === undefined && cursor.value?.id === id) cursor.value = undefined
 }
 watch([trendEnd, () => data.value?.telemetry], () => {
-  if (!takeView.value) cursor.value = undefined
+  if (!cursor.value) return
+  const index = frames.value.findIndex(({ at }) => at === cursor.value?.at)
+  cursor.value = index < 0 ? undefined : { ...cursor.value, index }
 })
 const copy = computed(
   () =>
@@ -175,18 +170,11 @@ async function submit(operation: EnergyOperation, label: string) {
     authorizing.value = false
   }
   operate(operation, {
-    onSuccess: (snapshot) => {
+    onSuccess: () => {
       if (operation.action === 'set-unit-target') {
         const unit = operation.channel === 'P' ? 'kW' : 'kvar'
         ElMessage.success(operation.device + ' 模拟指令已受理：' + operation.target + ' ' + unit)
       }
-      if (operation.action !== 'set-target' || !snapshot.feedback) return
-      const result = snapshot.feedback
-      const unit = result.channel === 'P' ? 'kW' : 'kvar'
-      if (result.status === 'blocked') ElMessage.warning('未执行：没有跟随全场且已授权的机组')
-      else if (result.status === 'limited')
-        ElMessage.warning('受可用容量限制，预测可达 ' + result.actual + ' ' + unit)
-      else ElMessage.success('模拟目标已受理：' + result.target + ' ' + unit)
     },
   })
 }
@@ -334,12 +322,12 @@ function submitTarget() {
                 :minutes="minutes"
                 :frames="frames"
                 :take="takeView"
+                :preference-scope="JSON.stringify([farm, 'energy-farm'])"
                 :cursor="cursor"
                 @time-cursor="moveCursor('farm', $event)"
               />
               <EnergyResponseMetrics
-                v-if="data.feedback"
-                :feedback="data.feedback"
+                :feedback="data.feedback ?? undefined"
                 :telemetry="data.telemetry"
                 :observed-at="observedAt"
               />
@@ -347,6 +335,7 @@ function submitTarget() {
           </div>
         </WorkbenchPanel>
         <EnergyTurbineObservation
+          :preference-scope="JSON.stringify([farm, 'energy-observation'])"
           :devices="data.devices"
           :frames="frames"
           :cursor="cursor"
@@ -364,6 +353,7 @@ function submitTarget() {
           @operation="submit"
         />
         <EnergyTurbineObservation
+          :preference-scope="JSON.stringify([farm, 'energy-single', device])"
           fixed
           :devices="unitOnly"
           :frames="frames"

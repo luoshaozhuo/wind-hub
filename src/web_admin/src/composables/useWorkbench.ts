@@ -30,18 +30,18 @@ export function useAdminWorkbench() {
   }
 }
 
-export function useEnergyWorkbench(farm: string, seeded: boolean) {
+export function useEnergyWorkbench(farm: string, seeded: () => boolean) {
   const key = ['workbench', 'energy', farm] as const
   const cache = useQueryClient()
   const query = useQuery({
     queryKey: key,
     queryFn: () => workbenchApi.energy(farm),
-    enabled: WORKBENCH_MOCK && seeded,
+    enabled: computed(() => WORKBENCH_MOCK && seeded()),
     retry: false,
   })
   const operation = useMutation({
     mutationFn: (value: EnergyOperation) => {
-      if (!seeded) throw new Error('当前风场未接入能量管理 Mock。')
+      if (!seeded()) throw new Error('当前风场未接入能量管理 Mock。')
       return workbenchApi.energyOperation(farm, value)
     },
     onSuccess: (data) => cache.setQueryData(key, data),

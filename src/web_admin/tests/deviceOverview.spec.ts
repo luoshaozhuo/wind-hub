@@ -42,8 +42,9 @@ describe('设备总览 Mock', () => {
     })
     expect(deviceMonitorWindow(state.telemetry, 'WTG-05', at)[60]?.pitchDeg).toBeNull()
     const plant = withDemoGridRequests(energyWindow(state.telemetry, at, 10))
-    expect(plant[60]?.farm.slice(0, 3)).toEqual([4860, 315, 7.9])
-    expect(plant[60]?.farm[4]).toBeGreaterThan(0)
+    expect(plant.at(-1)?.at).toBe(at)
+    expect(plant.at(-1)?.farm.slice(0, 3)).toEqual([4860, 315, 7.9])
+    expect(plant.at(-1)?.farm[4]).toBeGreaterThan(0)
     expect(state.targetKw).toBeNull()
   })
   it('拒绝未启用与离线控制，桨距和偏航仅允许停机手动', () => {

@@ -28,7 +28,7 @@ function selectTime(value: unknown) {
       :disabled="props.controls.recording.value || props.controls.reviewing.value"
       @change="selectTime"
     />
-    <EnergyRecordingControls :controls="controls" />
+    <div class="energy-trend-operations"><EnergyRecordingControls :controls="controls" /></div>
   </div>
 </template>
 
@@ -37,6 +37,11 @@ function selectTime(value: unknown) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: space-between;
+  min-width: 0;
   gap: var(--app-space-2) var(--app-space-3);
+}
+.energy-trend-operations {
+  margin-inline-start: auto;
 }
 </style>

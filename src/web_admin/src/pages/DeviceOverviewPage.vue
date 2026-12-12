@@ -17,7 +17,7 @@ import {
 } from '../domain/deviceOverview'
 
 const props = defineProps<{ farm: string; seeded: boolean }>()
-const { data, error, loading, operate } = useEnergyWorkbench(props.farm, props.seeded)
+const { data, error, loading, operate } = useEnergyWorkbench(props.farm, () => props.seeded)
 const drawerOpen = ref(false)
 const selected = ref('')
 const confirming = ref(false)
@@ -37,13 +37,13 @@ const snapshot = computed(() =>
   data.value ? sampleEnergyFrame(data.value.telemetry, now.value) : null,
 )
 const overview = computed(() => summarizeEquipment(data.value?.devices ?? [], snapshot.value))
-const chartEnd = computed(() => Math.floor(now.value / 5000) * 5000)
+const chartEnd = computed(() => Math.floor(now.value / 1000) * 1000)
 const farmFrames = computed(() =>
   data.value ? withDemoGridRequests(energyWindow(data.value.telemetry, chartEnd.value, 10)) : [],
 )
 const deviceFrames = computed(() =>
   drawerOpen.value && device.value && data.value
-    ? deviceMonitorWindow(data.value.telemetry, device.value.id, now.value)
+    ? deviceMonitorWindow(data.value.telemetry, device.value.id, chartEnd.value)
     : [],
 )
 const gridMode = computed(() => energyModes.find(({ id }) => id === data.value?.mode)?.label ?? '—')
@@ -135,11 +135,18 @@ async function submit(operation: EnergyOperation, label: string) {
         title="全场并网趋势"
         description="最近 10 分钟 · AGC / AVC 为模拟输入"
       >
-        <EnergyFarmOverview :frames="farmFrames" :minutes="10" :take="false" monitoring />
+        <EnergyFarmOverview
+          :frames="farmFrames"
+          :minutes="10"
+          :take="false"
+          :preference-scope="JSON.stringify([farm, 'device-farm'])"
+          monitoring
+        />
       </WorkbenchPanel>
       <DeviceOverviewCards :units="data.devices" @select="openDevice" />
       <DeviceOverviewDrawer
         v-model="drawerOpen"
+        :farm="farm"
         :unit="device"
         :frames="deviceFrames"
         :busy="busy"

@@ -2,6 +2,7 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import * as echarts from 'echarts'
 import type { EChartsOption } from 'echarts'
+import { readTrendPreference, writeTrendPreference } from '../../composables/useTrendPreference'
 import type { ZoomSelection } from '../../domain/sampleRange'
 
 type TimeCursor = { at: number; index: number; source: boolean }
@@ -12,6 +13,10 @@ const props = defineProps<{
   rangeSliderId?: string
   linkTimeCursor?: boolean
   timeCursor?: TimeCursor
+  mergeLive?: boolean
+  structureKey?: string
+  legendPreference?: string
+  lastSample?: number
 }>()
 const emit = defineEmits<{
   zoomRange: [selection: ZoomSelection]
@@ -21,13 +26,40 @@ const container = ref<HTMLElement>()
 let instance: echarts.ECharts | undefined
 let observer: ResizeObserver | undefined
 
+const legendKey = () => JSON.stringify(['wind-hub/trend-legend/v1', props.legendPreference])
+function withLegend(option: EChartsOption): EChartsOption {
+  if (!props.legendPreference || !option.legend || Array.isArray(option.legend)) return option
+  const series = Array.isArray(option.series) ? option.series : [option.series]
+  const names = series
+    .map((item) => item?.name)
+    .filter((name): name is string => typeof name === 'string')
+  const chosen = readTrendPreference(legendKey(), names, names)
+  return {
+    ...option,
+    legend: {
+      ...option.legend,
+      selected: Object.fromEntries(names.map((name) => [name, chosen.includes(name)])),
+    },
+  }
+}
+
 onMounted(() => {
   if (!container.value) return
   instance = echarts.init(container.value)
-  instance.setOption(props.option)
+  instance.setOption(withLegend(props.option))
+  if (props.legendPreference)
+    instance.on('legendselectchanged', (event) => {
+      const { selected } = event as { selected: Record<string, boolean> }
+      writeTrendPreference(
+        legendKey(),
+        Object.keys(selected).filter((name) => selected[name]),
+      )
+    })
   if (props.linkTimeCursor) {
     instance.on('updateAxisPointer', (payload) => {
-      const at = (payload as AxisPointerEvent).axesInfo?.find(({ axisDim }) => axisDim === 'x')?.value
+      const at = (payload as AxisPointerEvent).axesInfo?.find(
+        ({ axisDim }) => axisDim === 'x',
+      )?.value
       emit('timeCursor', at)
     })
   }
@@ -45,10 +77,13 @@ onMounted(() => {
   }
 })
 watch(
-  [() => props.option, () => props.timeCursor],
-  ([option, cursor], [previousOption, previousCursor]) => {
+  [() => props.option, () => props.timeCursor, () => props.structureKey],
+  ([option, cursor, structure], [previousOption, previousCursor, previousStructure]) => {
     const optionChanged = option !== previousOption
-    if (optionChanged) instance?.setOption(option, { notMerge: true })
+    if (optionChanged) {
+      const merge = props.mergeLive && structure === previousStructure
+      instance?.setOption(merge ? option : withLegend(option), { notMerge: !merge })
+    }
     if (!props.linkTimeCursor) return
     if (cursor && cursor.index >= 0 && (!cursor.source || optionChanged)) {
       instance?.dispatchAction(
@@ -61,7 +96,10 @@ watch(
         { silent: true },
       )
     } else if ((!cursor || cursor.index < 0) && previousCursor) {
-      instance?.dispatchAction({ type: 'updateAxisPointer', currTrigger: 'leave' }, { silent: true })
+      instance?.dispatchAction(
+        { type: 'updateAxisPointer', currTrigger: 'leave' },
+        { silent: true },
+      )
     }
   },
 )
@@ -82,5 +120,11 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="container" class="workbench-chart" role="img" :aria-label="label" />
+  <div
+    ref="container"
+    class="workbench-chart"
+    role="img"
+    :aria-label="label"
+    :data-last-sample="lastSample"
+  />
 </template>

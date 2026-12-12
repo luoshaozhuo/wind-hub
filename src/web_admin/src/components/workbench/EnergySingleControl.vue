@@ -160,6 +160,14 @@ const interlock = computed(() => {
           <el-input-number
             v-model="drafts[channel.id]"
             :controls="false"
+            :title="
+              '允许范围 ' +
+              energyUnitTargetLimits[channel.id].min +
+              ' 至 ' +
+              energyUnitTargetLimits[channel.id].max +
+              ' ' +
+              channel.unit
+            "
             :placeholder="'目标（' + channel.unit + '）'"
             :aria-label="'单机' + channel.label + '目标（' + channel.unit + '）'"
             :disabled="!canEdit(channel.id)"
@@ -171,18 +179,6 @@ const interlock = computed(() => {
             >提交{{ channel.label }}</el-button
           >
         </div>
-        <p
-          v-if="
-            canEdit(channel.id) &&
-            drafts[channel.id] !== undefined &&
-            !validTarget(channel.id, drafts[channel.id])
-          "
-          class="app-caption"
-          role="status"
-        >
-          允许范围 {{ energyUnitTargetLimits[channel.id].min }} 至
-          {{ energyUnitTargetLimits[channel.id].max }} {{ channel.unit }}
-        </p>
       </section>
     </div>
   </WorkbenchPanel>

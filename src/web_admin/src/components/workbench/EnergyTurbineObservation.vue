@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import type { EChartsOption } from 'echarts'
+import { useTrendPreference } from '../../composables/useTrendPreference'
 import WorkbenchChart from './WorkbenchChart.vue'
 import WorkbenchPanel from './WorkbenchPanel.vue'
 import {
@@ -24,6 +25,7 @@ const props = defineProps<{
   frames: readonly EnergyFrame[]
   cursor?: EnergyCursor
   fixed?: boolean
+  preferenceScope: string
 }>()
 const emit = defineEmits<{ timeCursor: [id: string, at?: number]; clearCursor: [] }>()
 const metrics = [
@@ -31,8 +33,10 @@ const metrics = [
   { key: 'measuredKvar', label: '无功', unit: 'kvar' },
   { key: 'nacelleWindSpeed', label: '机舱风速', unit: 'm/s' },
 ] as const
-type Metric = (typeof metrics)[number]['key']
-const variables = ref<Metric[]>(metrics.map(({ key }) => key))
+const variables = useTrendPreference(
+  () => props.preferenceScope,
+  metrics.map(({ key }) => key),
+)
 const selected = ref('all')
 const groups = computed(() => [...new Set(props.devices.map(({ group }) => group))])
 const visible = computed(() =>
@@ -105,7 +109,7 @@ const options = computed(() => {
 
 <template>
   <WorkbenchPanel compact title="机组观测">
-    <template v-if="$slots.actions" #actions><slot name="actions" /></template>
+    <slot name="actions" />
     <div class="observation-filters">
       <el-select v-if="!fixed" v-model="selected" aria-label="观测机组范围" filterable>
         <el-option label="全场机组" value="all" />
@@ -152,6 +156,9 @@ const options = computed(() => {
           v-if="d.communicating && options[d.id]"
           :option="options[d.id]!"
           :label="d.id + '机组观测'"
+          :last-sample="frames[frames.length - 1]?.at"
+          :structure-key="variables.join(',')"
+          merge-live
           link-time-cursor
           :time-cursor="
             cursor && { at: cursor.at, index: cursor.index, source: cursor.id === d.id }
