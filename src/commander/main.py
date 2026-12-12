@@ -62,16 +62,15 @@ def _recovery_settings() -> tuple[str, Path, Path, Path, str] | None:
 
 def _permissions(*, recovery_enabled: bool = False) -> dict[str, tuple[str, frozenset[str]]]:
     """Bind a distinct token to each fixed Commander caller role."""
-    roles = (
+    roles: list[tuple[str, str, tuple[str, ...]]] = [
         ("cli", "WIND_HUB_COMMANDER_CLI_TOKEN", ("query", "reload")),
         ("gateway", "WIND_HUB_COMMANDER_GATEWAY_TOKEN", ("query", "control")),
         ("energy_manager", "WIND_HUB_COMMANDER_ENERGY_MANAGER_TOKEN", ("query", "control")),
-        *(
-            (("recovery_operator", "WIND_HUB_COMMANDER_RECOVERY_OPERATOR_TOKEN", ("recover",)),)
-            if recovery_enabled
-            else ()
-        ),
-    )
+    ]
+    if recovery_enabled:
+        roles.append(
+            ("recovery_operator", "WIND_HUB_COMMANDER_RECOVERY_OPERATOR_TOKEN", ("recover",))
+        )
     result: dict[str, tuple[str, frozenset[str]]] = {}
     for caller, reference, grants in roles:
         token = os.environ.get(reference, "")
