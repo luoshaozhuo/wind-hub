@@ -7,12 +7,12 @@ import { applyDataPathChanges } from '../domain/dataPath'
 import { mockDataPathRecords } from './dataPath'
 import { mockState } from './state'
 import { findMockUnit, mockLifecycle, mockUnitState } from './overview'
+import { applyEnergyOperation, makeEnergyState } from './energyConsole'
 import { analysisDevices, analysisPoints } from '../domain/workbench'
 import type {
   AdminOperation,
   AdminSnapshot,
   EnergyOperation,
-  EnergyState,
   ModuleSummary,
   SampleFilter,
   SampleResult,
@@ -170,60 +170,11 @@ function operate(operation: AdminOperation) {
   return HttpResponse.json(adminSnapshot())
 }
 
-const makeHistory = (targetKw: number, initialKw: number, end: number) =>
-  Array.from({ length: 20 }, (_, index) => ({
-    time: new Date(end + index * 1000).toISOString(),
-    targetKw,
-    measuredKw: Math.round(targetKw + (initialKw - targetKw) * Math.exp(-index / 5)),
-  }))
-const baseTime = Date.now() - 20_000
-const energy: EnergyState = {
-  enabled: false,
-  targetKw: 5200,
-  measuredKw: 4860,
-  frequencyHz: 49.98,
-  updatedAt: null,
-  progress: null,
-  history: makeHistory(5200, 4860, baseTime),
-  devices: analysisDevices.map((id, index) => ({
-    id,
-    quality: 'GOOD',
-    authorized: { P: false, Q: false },
-    allocatedKw: [1800, 1760, 1640][index]!,
-    measuredKw: [1670, 1650, 1540][index]!,
-  })),
-}
-function control(operation: EnergyOperation) {
-  if (operation.action === 'set-enabled') {
-    energy.enabled = operation.enabled
-  } else if (operation.action === 'set-device-enabled') {
-    const device = energy.devices.find(({ id }) => id === operation.device)
-    if (!device || !['P', 'Q'].includes(operation.channel) || typeof operation.enabled !== 'boolean')
-      return fail('设备、通道或授权参数无效。')
-    if (operation.enabled && !energy.enabled) return fail('全场控制关闭，不能启用单机授权。', 409)
-    device.authorized[operation.channel] = operation.enabled
-    return HttpResponse.json(energy)
-  } else if (operation.action === 'set-target') {
-    if (!energy.enabled) return fail('风场控制未启用，目标未提交。', 409)
-    if (
-      operation.mode !== 'AGC' ||
-      !Number.isFinite(operation.targetKw) ||
-      operation.targetKw < 0 ||
-      operation.targetKw > 9000
-    )
-      return fail('目标值须在 0–9000 kW。')
-    energy.targetKw = operation.targetKw
-    energy.history = makeHistory(energy.targetKw, energy.measuredKw, Date.now() - 19_000)
-    energy.measuredKw = energy.history[energy.history.length - 1]!.measuredKw
-    energy.devices = energy.devices.map((device, index) => ({
-      ...device,
-      allocatedKw: Math.round(energy.targetKw * [0.35, 0.34, 0.31][index]!),
-      measuredKw: Math.round(energy.measuredKw * [0.35, 0.34, 0.31][index]!),
-    }))
-    energy.progress = 'APPLIED'
-  }
-  energy.updatedAt = now()
-  return HttpResponse.json(energy)
+const energy = makeEnergyState()
+const energyFarm = mockState.settings.site_id
+const eligibleEnergy = (request: Request) => {
+  const farm = new URL(request.url).searchParams.get('farm')
+  return farm === energyFarm && eligibleProject(farm)
 }
 
 const storage: StorageStats = {
@@ -437,10 +388,19 @@ export const workbenchHandlers = [
     operate((await request.json()) as AdminOperation),
   ),
   http.get(`${api}/storage`, () => HttpResponse.json(storage)),
-  http.get(`${api}/energy`, () => HttpResponse.json(energy)),
-  http.post(`${api}/energy`, async ({ request }) =>
-    control((await request.json()) as EnergyOperation),
+  http.get(`${api}/energy`, ({ request }) =>
+    eligibleEnergy(request)
+      ? HttpResponse.json(energy)
+      : fail('当前风场未接入能量管理 Mock。', 404),
   ),
+  http.post(`${api}/energy`, async ({ request }) => {
+    if (!eligibleEnergy(request)) return fail('当前风场未接入能量管理 Mock。', 404)
+    const operation = (await request.json()) as EnergyOperation
+    if (request.signal.aborted || !eligibleEnergy(request))
+      return fail('请求已取消或风场已变化。', 409)
+    const error = applyEnergyOperation(energy, operation)
+    return error ? fail(error.message, error.status) : HttpResponse.json(energy)
+  }),
   http.post(`${api}/history/query`, async ({ request }) => {
     try {
       const filter = (await request.json()) as HistoryFilter

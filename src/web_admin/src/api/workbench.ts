@@ -69,8 +69,9 @@ export const workbenchApi = {
   queryHistory: (filter: HistoryFilter) => preview<HistoryPreview>('/history/query', filter),
   exportHistory: (filter: HistoryFilter, range?: TimeRange) =>
     preview<HistoryExport>('/history/export', { filter, range }),
-  energy: () => preview<EnergyState>('/energy'),
-  energyOperation: (operation: EnergyOperation) => preview<EnergyState>('/energy', operation),
+  energy: (farm: string) => preview<EnergyState>('/energy' + farmQuery(farm)),
+  energyOperation: (farm: string, operation: EnergyOperation) =>
+    preview<EnergyState>('/energy' + farmQuery(farm), operation),
 }
 
 const farmQuery = (farm: string) => (farm ? '?farm=' + encodeURIComponent(farm) : '')

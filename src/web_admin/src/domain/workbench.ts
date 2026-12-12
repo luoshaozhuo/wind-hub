@@ -83,23 +83,54 @@ export interface StorageStats {
   }[]
 }
 
+export const energyModes = [
+  { id: 'manual', label: '手动' },
+  { id: 'free', label: '自由发电' },
+  { id: 'agc-avc', label: 'AGC / AVC' },
+  { id: 'pfr', label: '一次调频' },
+  { id: 'inr', label: '惯量响应' },
+] as const
+export type EnergyMode = (typeof energyModes)[number]['id']
+export type EnergyChannel = 'P' | 'Q'
+export const energyTargetLimits = { P: { min: 0, max: 9000 }, Q: { min: -3000, max: 3000 } }
+
+export interface EnergyDevice {
+  id: string
+  group: string
+  communicating: boolean
+  ready: boolean
+  reason: string
+  quality: 'GOOD' | 'NOT_COLLECTED'
+  authorized: Record<EnergyChannel, boolean>
+  nacelleWindSpeed: number
+  allocatedKw: number | null
+  allocatedKvar: number | null
+  measuredKw: number
+  measuredKvar: number
+}
+export interface EnergyFeedback {
+  status: 'applied' | 'limited' | 'blocked'
+  channel: EnergyChannel
+  target: number
+  actual: number
+  units: number
+  at: number
+}
 export interface EnergyState {
   enabled: boolean
-  targetKw: number
+  mode: EnergyMode
+  targetKw: number | null
+  targetKvar: number | null
   measuredKw: number
+  measuredKvar: number
   frequencyHz: number
-  updatedAt: string | null
-  progress: 'PENDING' | 'ACCEPTED' | 'APPLIED' | 'FAILED' | 'UNKNOWN' | null
-  history: { time: string; targetKw: number; measuredKw: number }[]
-  devices: {
-    id: string
-    quality: 'GOOD' | 'NOT_COLLECTED'
-    authorized: { P: boolean; Q: boolean }
-    allocatedKw: number
-    measuredKw: number
-  }[]
+  metMast: { windSpeed: number; direction: number; temperature: number }
+  feedback: EnergyFeedback | null
+  history: { time: string; targetKw: number | null; measuredKw: number }[]
+  devices: EnergyDevice[]
 }
 export type EnergyOperation =
   | { action: 'set-enabled'; enabled: boolean }
-  | { action: 'set-device-enabled'; device: string; channel: 'P' | 'Q'; enabled: boolean }
-  | { action: 'set-target'; mode: 'AGC'; targetKw: number }
+  | { action: 'set-mode'; mode: EnergyMode }
+  | { action: 'set-device-enabled'; device: string; channel: EnergyChannel; enabled: boolean }
+  | { action: 'set-target'; channel: EnergyChannel; target: number }

@@ -2,6 +2,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { setupServer } from 'msw/node'
 import { workbenchHandlers } from '../src/mocks/workbench'
+import { settingsSeed } from '../src/mocks/data'
 import { resolveLocation, workspaces } from '../src/domain/workspaces'
 import type { SampleResult } from '../src/domain/workbench'
 import { sampleCsv } from '../src/utils/sampleExport'
@@ -63,30 +64,48 @@ describe('workbench Mock boundary', () => {
       'running',
     )
   })
-  it('gates AGC targets on enable and updates the effect series', async () => {
-    const target = { action: 'set-target', mode: 'AGC', targetKw: 6000 }
-    expect((await request('energy', target)).status).toBe(409)
+  const energy = 'energy?farm=' + encodeURIComponent(settingsSeed.site_id)
+  it('rejects other farms and keeps their writes from changing the seeded farm', async () => {
+    const before = await (await request(energy)).json()
+    expect((await request('energy')).status).toBe(404)
+    expect((await request('energy?farm=test-new')).status).toBe(404)
     expect(
-      (await (await request('energy', { action: 'set-enabled', enabled: true })).json()).enabled,
-    ).toBe(true)
-    const updated = await (await request('energy', target)).json()
-    expect(updated.progress).toBe('APPLIED')
-    expect(updated.history.every((item: { targetKw: number }) => item.targetKw === 6000)).toBe(true)
-    expect(updated.measuredKw).toBeGreaterThan(4860)
+      (await request('energy?farm=test-new', { action: 'set-enabled', enabled: true })).status,
+    ).toBe(404)
+    expect(await (await request(energy)).json()).toEqual(before)
   })
-  it('keeps per-device P/Q authorization separate from the farm target', async () => {
-    const auth = { action: 'set-device-enabled', device: 'WTG-01', channel: 'Q', enabled: true }
-    await request('energy', { action: 'set-enabled', enabled: false })
-    expect((await request('energy', auth)).status).toBe(409)
-    await request('energy', { action: 'set-enabled', enabled: true })
-    const before = await (await request('energy')).json()
-    const result = await (await request('energy', auth)).json()
+  it('requires enabled manual control and reflects the applied target in the effect series', async () => {
+    const target = { action: 'set-target', channel: 'P', target: 6000 }
+    expect((await request(energy, target)).status).toBe(409)
+    expect(
+      (await (await request(energy, { action: 'set-enabled', enabled: true })).json()).enabled,
+    ).toBe(true)
+    expect((await request(energy, target)).status).toBe(409)
+    await request(energy, { action: 'set-mode', mode: 'manual' })
+    const updated = await (await request(energy, target)).json()
+    expect(updated.feedback).toMatchObject({
+      status: 'applied',
+      channel: 'P',
+      target: 6000,
+      actual: 6000,
+      units: 1,
+    })
+    expect(updated.history.every((item: { targetKw: number }) => item.targetKw === 6000)).toBe(true)
+    expect(updated.measuredKw).toBe(6000)
+  })
+  it('keeps per-device P/Q authorization separate from editing a farm target', async () => {
+    const auth = { action: 'set-device-enabled', device: 'WTG-02', channel: 'Q', enabled: true }
+    await request(energy, { action: 'set-enabled', enabled: false })
+    expect((await request(energy, auth)).status).toBe(409)
+    await request(energy, { action: 'set-enabled', enabled: true })
+    const before = await (await request(energy)).json()
+    const result = await (await request(energy, auth)).json()
     expect(result.targetKw).toBe(before.targetKw)
-    expect(result.devices[0].authorized).toEqual({ P: false, Q: true })
-    expect(result.devices[1].authorized).toEqual({ P: false, Q: false })
-    expect((await request('energy', { ...auth, device: 'unknown' })).status).toBe(400)
-    await request('energy', { ...auth, enabled: false })
-    await request('energy', { action: 'set-enabled', enabled: false })
+    expect(result.devices[0].authorized).toEqual(before.devices[0].authorized)
+    expect(result.devices[1].authorized).toEqual({ P: false, Q: true })
+    expect((await request(energy, { ...auth, device: 'unknown' })).status).toBe(400)
+    await request(energy, { ...auth, enabled: false })
+    await request(energy, { action: 'set-enabled', enabled: false })
   })
   it('filters the time window, preserves raw strings, and exports the exact sample projection', async () => {
     const filter = {

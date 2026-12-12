@@ -15,7 +15,6 @@ import SettingsPage from './pages/SettingsPage.vue'
 import ConfigPage from './pages/ConfigPage.vue'
 import OperatingBenefitsPage from './pages/OperatingBenefitsPage.vue'
 import DataLineagePreview from './pages/DataLineagePreview.vue'
-import WorkbenchPanel from './components/workbench/WorkbenchPanel.vue'
 import ConfigDraftEditor from './components/workbench/ConfigDraftEditor.vue'
 import WorkbenchHeader from './components/workbench/WorkbenchHeader.vue'
 import ProjectSettingsPage from './pages/ProjectSettingsPage.vue'
@@ -529,7 +528,13 @@ const energySection = computed(() =>
             :key="activeSite"
             :farm="activeSite"
           />
-          <EnergyWorkbenchPage v-else-if="energySection" :section="energySection" />
+          <EnergyWorkbenchPage
+            v-else-if="energySection"
+            :key="'energy:' + activeSite"
+            :section="energySection"
+            :farm="activeSite"
+            :seeded="!!activeSite && activeSite === configStore.systemInfo.siteId.trim()"
+          />
           <DataExplorePage
             v-else-if="menu === 'Explore'"
             :key="activeSite"
