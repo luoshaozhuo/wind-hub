@@ -121,13 +121,23 @@ def test_release_seed_is_migrated_on_private_copy_without_modifying_source(
             "SELECT hostname,port FROM serv_commander WHERE id='commander-main'"
         ).fetchone()
         assert dg is not None and commander is not None
-        for task_id in ("gateway:gw-g1-wtg", "gateway-sim:gw-wtg-sim01"):
-            row = db.execute("SELECT control FROM task_gateway WHERE id=?", (task_id,)).fetchone()
-            assert row is not None
-            control = json.loads(row[0])
-            assert control["simulation"]["endpoint"] == f"{dg[0]}:{dg[1]}"
-            if task_id == "gateway:gw-g1-wtg":
-                assert control["target"]["endpoint"] == f"{commander[0]}:{commander[1]}"
+        expected_tasks = {
+            "gateway:gw-g1-wtg",
+            "gateway-sim:gw-wtg-sim01",
+            "gateway-sim:gw-ppc-sim01",
+        }
+        observed_tasks: set[str] = set()
+        for task_id, raw in db.execute("SELECT id,control FROM task_gateway ORDER BY id"):
+            if task_id not in expected_tasks:
+                continue
+            observed_tasks.add(task_id)
+            control = json.loads(raw)
+            assert control["simulation"]["endpoint"] == f"{dg[0]}:{dg[1]}", task_id
+            assert control["target"]["kind"] == "commander", task_id
+            assert control["target"]["endpoint"] == f"{commander[0]}:{commander[1]}", (
+                task_id
+            )
+        assert observed_tasks == expected_tasks
     assert hashlib.sha256(source.read_bytes()).hexdigest() == original_hash
     assert output.is_file()
 
