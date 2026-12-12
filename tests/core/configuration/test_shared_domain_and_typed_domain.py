@@ -11,7 +11,7 @@ import math
 import pytest
 
 from contracts import configuration_pb2 as pb
-from core.configuration.typed_domain import build_runtime_domain
+from core.configuration.typed_domain import _writable, build_runtime_domain
 from core.domain.unit import Quantity, Unit, UnitCatalog
 
 pytestmark = [pytest.mark.module, pytest.mark.functional]
@@ -256,3 +256,48 @@ def test_unit_conversion_scale_offset_and_quantity_guard() -> None:
         Unit(unit_id="y", symbol="y", quantity=q, scale_to_base=0.0)  # 零系数拒绝
     with pytest.raises(ValueError):
         Unit(unit_id="z", symbol="z", quantity=q, scale_to_base=-1.0)  # 负系数拒绝
+
+
+@pytest.mark.parametrize(
+    ("protocol", "address", "expected"),
+    [
+        ("ads", {"symbol": "MAIN.active_power_setpoint"}, True),
+        ("ads", {"symbol": "  "}, False),
+        ("ads", {"index_group": 16416, "index_offset": 8}, False),
+        ("modbus", {"register_type": "holding"}, True),
+        ("modbus", {"register_type": "input"}, False),
+        ("iec104", {"type": "C_SE_NC_1"}, True),
+        ("iec104", {"type": "M_ME_NC_1"}, False),
+    ],
+)
+def test_protocol_writable_semantics_are_explicit(
+    protocol: str, address: dict[str, object], expected: bool
+) -> None:
+    assert _writable(protocol, address) is expected
+
+
+def test_ads_typed_snapshot_admits_symbol_write_without_weakening_other_protocols() -> None:
+    point = _point(
+        "active_power_setpoint",
+        business="ads_power_setpoint",
+        protocol="ads",
+    )
+    address = point.protocol_address_fields.add()
+    address.column = "symbol"
+    address.value.string_value = "MAIN.active_power_setpoint"
+    table = _table("ads-table", (point,))
+    table.protocol = "ads"
+    snapshot = build_runtime_domain(
+        farm_id="farm-a",
+        revision="retest-ads",
+        devices_source=(
+            _device("ads-1", table="ads-table", model="ads-model", protocol="ads"),
+        ),
+        point_tables_source=(table,),
+        enabled_ids=frozenset({"ads-1"}),
+    )
+    from core.domain import PointAccess
+
+    assert snapshot.point_tables["ads-table"].points["active_power_setpoint"].access is (
+        PointAccess.READ_WRITE
+    )
