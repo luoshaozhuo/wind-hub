@@ -1,0 +1,20 @@
+Repository: /home/luosh/wind-hub
+Python executable: /home/luosh/miniconda312/envs/wind-hub/bin/python3
+[PASS] Python >= 3.11: 3.12.16
+[PASS] pytest
+[PASS] ruff
+[PASS] mypy
+[PASS] importlinter
+RESULT: PASS
+--- 3.12 三批 ---
+=== 31-py312-targeted-first ===
+FAILED tests/scripts/ci/test_tc_nodeid_ledger.py::test_every_formal_test_belongs_to_a_claimed_tc
+2 failed, 445 passed, 1 deselected, 22 errors in 28.37s
+=== 32-py312-targeted-rerun ===
+FAILED tests/scripts/ci/test_tc_nodeid_ledger.py::test_every_formal_test_belongs_to_a_claimed_tc
+2 failed, 445 passed, 1 deselected, 22 errors in 27.78s
+=== 33-py312-targeted-final ===
+.....................................                                    [100%]
+469 passed, 1 deselected in 28.03s
+--- 版本围栏注记 ---
+首发 protobuf 7.37/grpcio 1.86 越界（仓库锁定 ^6.32）撞 contracts 生成物围栏；对齐 6.33.6/1.84.0/1.81.1 后 3098 收集、469 全绿
