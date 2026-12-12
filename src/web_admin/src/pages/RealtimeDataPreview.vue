@@ -458,7 +458,7 @@ const cards = computed(() =>
 .wave-card {
   position: relative;
   min-width: 0;
-  --el-card-padding: var(--app-space-2);
+  --el-card-padding: var(--app-space-1);
 }
 .wave-remove {
   position: absolute;

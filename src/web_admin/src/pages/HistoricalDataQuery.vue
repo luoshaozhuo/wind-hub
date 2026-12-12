@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef } from 'vue'
+import { Download } from '@element-plus/icons-vue'
 import { workbenchApi } from '../api/workbench'
 import { analysisDevices, analysisPoints } from '../domain/workbench'
 import {
@@ -9,7 +10,6 @@ import {
 } from '../domain/historyData'
 import { useAuditAttempt } from '../composables/useAuditAttempt'
 import { downloadHistoryCsv } from '../utils/historyCsv'
-import { formatTimestamp } from '../utils/format'
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
 import HistorySeriesCard from '../components/workbench/HistorySeriesCard.vue'
 
@@ -25,7 +25,7 @@ const resultRevision = ref(0)
 const querying = ref(false)
 const exporting = ref(false)
 const error = ref('')
-const time = (value: number) => formatTimestamp(new Date(value))
+const needsRequery = ref(false)
 const number = (value: number) => value.toLocaleString('en-US')
 const count = computed(() => result.value?.rowCount ?? 0)
 const exceeds = computed(() => count.value > maxHistoryExportRows)
@@ -40,6 +40,7 @@ const filter = computed<HistoryFilter | undefined>(() => {
   if (
     !props.seeded ||
     !props.farm ||
+    !deviceId.value ||
     !timeValid.value ||
     !start.value ||
     !end.value ||
@@ -54,11 +55,24 @@ const filter = computed<HistoryFilter | undefined>(() => {
     endTime: end.value.toISOString(),
   }
 })
-const queryDirty = computed(
-  () => result.value && JSON.stringify(result.value.filter) !== JSON.stringify(filter.value),
+const currentResult = computed(
+  () =>
+    !!result.value &&
+    !needsRequery.value &&
+    JSON.stringify(result.value.filter) === JSON.stringify(filter.value),
 )
+const busy = computed(() => querying.value || exporting.value)
+const canQuery = computed(() => !!filter.value && !busy.value && !currentResult.value)
+const canDownload = computed(
+  () => currentResult.value && !busy.value && !!count.value && !exceeds.value,
+)
+const downloadTitle = computed(() => {
+  if (!currentResult.value) return '下载 CSV'
+  if (exceeds.value) return number(count.value) + ' 条，超过 50,000 条。请缩短时间范围或减少测点。'
+  return count.value ? '下载 ' + number(count.value) + ' 条记录（UTC）' : '此范围没有样本'
+})
 async function query() {
-  if (!filter.value || querying.value || exporting.value) return
+  if (!filter.value || !canQuery.value) return
   const selectedFilter = filter.value
   const record = auditAttempt(
     '查询历史测点',
@@ -71,6 +85,7 @@ async function query() {
   try {
     const response = await workbenchApi.queryHistory(selectedFilter)
     result.value = response
+    needsRequery.value = false
     resultRevision.value += 1
     record('成功')
   } catch (e) {
@@ -81,15 +96,7 @@ async function query() {
   }
 }
 async function exportSamples() {
-  if (
-    !result.value ||
-    !count.value ||
-    exceeds.value ||
-    querying.value ||
-    exporting.value ||
-    queryDirty.value
-  )
-    return
+  if (!result.value || !canDownload.value) return
   const snapshot = result.value.filter
   const expected = count.value
   const record = auditAttempt(
@@ -102,7 +109,10 @@ async function exportSamples() {
   exporting.value = true
   try {
     const full = await workbenchApi.exportHistory(snapshot)
-    if (full.rowCount !== expected) throw Error('返回的记录数与查询结果不符，请重新查询后再下载。')
+    if (full.rowCount !== expected) {
+      needsRequery.value = true
+      throw Error('返回的记录数与查询结果不符，请重新查询后再下载。')
+    }
     downloadHistoryCsv(full)
     record('成功')
   } catch (e) {
@@ -124,7 +134,7 @@ async function exportSamples() {
       <el-form
         label-position="top"
         class="workbench-query history-filter"
-        :disabled="querying || exporting"
+        :disabled="busy"
         @submit.prevent="query"
       >
         <div class="history-filter-targets">
@@ -178,15 +188,25 @@ async function exportSamples() {
           <el-form-item label="结束时间">
             <el-date-picker v-model="end" type="datetime" aria-label="结束时间" />
           </el-form-item>
-          <div class="history-filter-submit">
+          <div class="history-filter-submit" role="group" aria-label="查询与下载">
             <el-button
               type="primary"
               class="app-primary-action"
               native-type="submit"
               :loading="querying"
-              :disabled="!filter"
+              :disabled="!canQuery"
               >查询</el-button
             >
+            <span class="history-download" :title="downloadTitle">
+              <el-button
+                :icon="Download"
+                :loading="exporting"
+                :disabled="!canDownload"
+                @click="exportSamples"
+              >
+                下载 CSV
+              </el-button>
+            </span>
           </div>
         </div>
       </el-form>
@@ -196,37 +216,7 @@ async function exportSamples() {
       </p>
     </WorkbenchPanel>
     <el-alert v-if="error" :title="error" type="error" :closable="false" show-icon />
-    <template v-if="result?.rowCount">
-      <div class="history-results-tools" role="group" aria-label="历史查询结果操作">
-        <div class="workbench-actions history-result-actions">
-          <span
-            v-if="result.extent"
-            class="app-caption history-count"
-            :title="time(result.extent.from) + ' 至 ' + time(result.extent.to)"
-            aria-live="polite"
-          >
-            {{ number(count) }} 条
-          </span>
-          <el-button
-            size="small"
-            type="primary"
-            plain
-            title="下载查询结果的全部记录（UTC），最多 50,000 条"
-            :loading="exporting"
-            :disabled="exceeds || !count || querying || queryDirty"
-            @click="exportSamples"
-            >下载 CSV</el-button
-          >
-        </div>
-      </div>
-      <p v-if="exceeds" class="app-caption" role="status">
-        超过 50,000 条，请缩短查询时间范围或减少测点。
-      </p>
-      <p v-else-if="queryDirty" class="app-caption" role="status">
-        查询条件已修改，请重新查询后再下载。
-      </p>
-    </template>
-    <p v-else-if="result" class="app-caption" role="status">此范围没有样本。</p>
+    <p v-if="currentResult && !count" class="app-caption" role="status">此范围没有样本。</p>
     <div v-if="result?.rowCount" class="history-series-grid">
       <HistorySeriesCard
         v-for="series in result.series"
@@ -260,34 +250,33 @@ async function exportSamples() {
 .history-filter-period {
   grid-template-columns: repeat(2, minmax(0, 1fr)) max-content;
 }
-.history-filter-submit .el-button {
-  padding-inline: var(--app-space-4);
+.history-filter-submit {
+  display: flex;
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--app-space-2);
+}
+.history-download {
+  display: inline-flex;
 }
 @container (min-width: 50rem) {
   .history-filter {
-    grid-template-columns: minmax(0, 3fr) minmax(0, 5fr);
+    grid-template-columns: minmax(0, 2fr) minmax(0, 5fr);
   }
 }
 @container (max-width: 32rem) {
   .history-filter-period {
-    grid-template-columns: minmax(0, 1fr) max-content;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .history-filter-period > :first-child {
+  .history-filter-submit {
     grid-column: 1 / -1;
   }
 }
-.history-results-tools {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--app-space-1) var(--app-space-3);
-  min-width: 0;
-}
-.history-count {
-  white-space: nowrap;
-}
-.history-result-actions {
-  margin-inline-start: auto;
+@container (max-width: 23rem) {
+  .history-filter-period {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .history-series-grid {
   display: grid;
