@@ -50,6 +50,14 @@ const channels = ref<Channel[]>(
   })),
 )
 const paused = ref(false)
+const cursor = ref<{ channel: number; at: number }>()
+function moveCursor(channel: number, at?: number) {
+  if (at !== undefined) {
+    if (cursor.value?.channel !== channel || cursor.value.at !== at) cursor.value = { channel, at }
+  } else if (cursor.value?.channel === channel) {
+    cursor.value = undefined
+  }
+}
 const duration = ref<number | undefined>(1)
 const stopReason = ref<'manual' | 'elapsed'>(savedTake?.stopReason ?? 'manual')
 const recording = ref<WaveRecording | undefined>(savedTake?.recording)
@@ -108,6 +116,7 @@ function selectPoints(points: WavePoint[]) {
   )
   if (!uniquePoints.length) return
   const at = last(channels.value[0]?.samples ?? [])?.at ?? Date.now()
+  cursor.value = undefined
   channels.value = uniquePoints.map((point) => {
     const existing = channels.value.find((channel) => channel.point === point)
     if (existing) return existing
@@ -143,6 +152,7 @@ async function beginRecording() {
   const minutes = duration.value
   if (!canStart.value || !validRecordingMinutes(minutes)) return
   const at = Date.now()
+  cursor.value = undefined
   takeChannels.value = channels.value.map(({ id, point }) => ({ id, point, samples: [] }))
   recording.value = newRecording(
     device.value,
@@ -184,6 +194,7 @@ function stopTimer() {
 watch(
   device,
   () => {
+    cursor.value = undefined
     const at = Date.now()
     for (const channel of channels.value) seed(channel, at)
   },
@@ -193,6 +204,7 @@ watch(
   [() => props.active, paused, review],
   ([enabled, frozen, reviewingTake]) => {
     stopTimer()
+    cursor.value = undefined
     if (!enabled) finishRecording()
     if (!enabled || frozen || reviewingTake) return
     tick()
@@ -227,6 +239,7 @@ const cards = computed(() =>
       dataZoom: review.value ? [{ type: 'inside', filterMode: 'none', xAxisIndex: 0 }] : [],
       xAxis: {
         ...base.xAxis,
+        axisPointer: { snap: true },
         min: take ? take.startedAt : end == null ? undefined : end - waveformWindowMs,
         max: take && end === take.startedAt ? end + 1000 : end,
       },
@@ -239,68 +252,94 @@ const cards = computed(() =>
         },
       ],
     }
-    return { channel, metric, option }
+    return { channel, metric, option, samples }
   }),
 )
+const status = computed(() => {
+  if (isRecording.value) return { label: '录波中', tone: 'recording' }
+  if (review.value)
+    return {
+      label: stopReason.value === 'elapsed' ? '已到设定时长，录波自动停止' : '录波已停止',
+      tone: 'idle',
+    }
+  return !props.active || paused.value
+    ? { label: '已暂停', tone: 'idle' }
+    : { label: '采样中', tone: 'live' }
+})
+const statusTooltip = computed(() =>
+  isRecording.value && recording.value
+    ? '录波中 · 自动停止：' + formatTimestamp(new Date(recording.value.deadline))
+    : status.value.label,
+)
+const actions = computed(() => [
+  {
+    id: 'play',
+    icon: paused.value ? VideoPlay : VideoPause,
+    label: paused.value ? '继续预览' : '暂停预览',
+    disabled: locked.value,
+    run: () => {
+      paused.value = !paused.value
+    },
+  },
+  {
+    id: 'record',
+    icon: null,
+    label: isRecording.value ? '停止录波' : '开始录波',
+    disabled: !isRecording.value && !canStart.value,
+    run: () => (isRecording.value ? finishRecording() : beginRecording()),
+  },
+  {
+    id: 'download',
+    icon: Download,
+    label: '下载录波 CSV',
+    disabled: isRecording.value || !frames.value || confirming.value,
+    run: exportTake,
+  },
+  {
+    id: 'review',
+    icon: review.value ? RefreshLeft : View,
+    label: review.value ? '返回实时' : '查看上次录波',
+    disabled: confirming.value || !recording.value || isRecording.value,
+    run: () => {
+      if (review.value) returnToLive()
+      else review.value = true
+    },
+  },
+])
 </script>
 
 <template>
   <WorkbenchPanel compact title="实时波形" class="waveform-panel">
     <template #actions>
       <div class="recording-actions" role="group" aria-label="录波控制">
-        <span
-          class="recording-status app-caption"
-          role="status"
-          :class="{ 'recording-status-active': isRecording }"
-          :title="
-            isRecording && recording
-              ? '自动停止：' + formatTimestamp(new Date(recording.deadline))
-              : review && stopReason === 'elapsed'
-                ? '已到设定时长，自动停止'
-                : 'Mock 模拟信号'
-          "
+        <el-tooltip :content="statusTooltip" placement="bottom">
+          <span class="recording-status" :data-tone="status.tone" tabindex="0">
+            <span class="recording-status-label" role="status">{{ status.label }}</span>
+          </span>
+        </el-tooltip>
+        <el-tooltip
+          v-for="action in actions"
+          :key="action.id"
+          :content="action.label"
+          placement="bottom"
         >
-          {{ isRecording ? '录波中' : review ? '录波已停止' : paused ? '已暂停' : '采样中' }}
-        </span>
-        <el-button
-          text
-          :icon="paused ? VideoPlay : VideoPause"
-          :aria-label="paused ? '继续' : '暂停'"
-          :title="paused ? '继续预览' : '暂停预览'"
-          :disabled="locked"
-          @click="paused = !paused"
-        />
-        <el-button
-          text
-          class="recording-command"
-          :disabled="!isRecording && !canStart"
-          @click="isRecording ? finishRecording() : beginRecording()"
-        >
-          <span
-            class="recording-glyph"
-            :class="{ 'recording-glyph-stop': isRecording }"
-            aria-hidden="true"
-          />
-          {{ isRecording ? '停止录波' : '开始录波' }}
-        </el-button>
-        <el-button
-          text
-          :icon="Download"
-          aria-label="下载录波 CSV"
-          title="下载录波 CSV"
-          :disabled="isRecording || !frames || confirming"
-          @click="exportTake"
-        >
-          CSV
-        </el-button>
-        <el-button
-          text
-          :icon="review ? RefreshLeft : View"
-          :disabled="confirming || !recording || isRecording"
-          :aria-label="review ? '返回实时' : '查看上次录波'"
-          :title="review ? '返回实时' : '查看上次录波'"
-          @click="review ? returnToLive() : (review = true)"
-        />
+          <span class="recording-action">
+            <el-button
+              text
+              :icon="action.icon ?? undefined"
+              :aria-label="action.label"
+              :disabled="action.disabled"
+              @click="action.run"
+            >
+              <span
+                v-if="action.id === 'record'"
+                class="recording-glyph"
+                :class="{ 'recording-glyph-stop': isRecording }"
+                aria-hidden="true"
+              />
+            </el-button>
+          </span>
+        </el-tooltip>
       </div>
     </template>
     <div class="recording-controls">
@@ -350,7 +389,7 @@ const cards = computed(() =>
     </div>
     <div class="wave-cards">
       <el-card
-        v-for="{ channel, metric, option } in cards"
+        v-for="{ channel, metric, option, samples } in cards"
         :key="channel.id"
         shadow="never"
         class="wave-card"
@@ -366,7 +405,17 @@ const cards = computed(() =>
           :aria-label="'移除' + metric.label"
           @click="removeChannel(channel.point)"
         />
-        <WorkbenchChart :option="option" :label="metric.label + '实时波形'" />
+        <WorkbenchChart
+          :option="option"
+          :label="metric.label + '实时波形'"
+          link-time-cursor
+          :time-cursor="cursor && {
+            at: cursor.at,
+            index: samples.findIndex(({ at }) => at === cursor?.at),
+            source: channel.id === cursor.channel,
+          }"
+          @time-cursor="moveCursor(channel.id, $event)"
+        />
       </el-card>
       <el-button
         class="wave-add"
@@ -385,7 +434,7 @@ const cards = computed(() =>
 }
 .recording-actions {
   display: grid;
-  grid-template-columns: 5rem 2rem 6.25rem 4.25rem 2rem;
+  grid-template-columns: var(--app-control-height) repeat(4, var(--app-control-height));
   gap: var(--app-space-1);
   align-items: center;
   padding: var(--app-space-1);
@@ -393,56 +442,57 @@ const cards = computed(() =>
   border-radius: var(--app-control-radius);
   background-color: var(--app-bg-subtle);
 }
-.recording-actions .el-button {
-  width: 100%;
-  min-width: 0;
+.recording-actions .el-button,
+.recording-status {
+  width: var(--app-control-height);
   height: var(--app-control-height);
+}
+.recording-actions .el-button {
   margin: 0;
-  padding-inline: var(--app-space-1);
+  padding: 0;
+  font-size: 1rem;
+}
+.recording-action,
+.recording-status {
+  display: grid;
+  place-items: center;
 }
 .recording-status {
-  display: flex;
-  align-items: center;
-  gap: var(--app-space-1);
-  padding-inline-start: var(--app-space-1);
+  position: relative;
+  color: var(--app-text-muted);
+}
+.recording-status-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
   white-space: nowrap;
 }
 .recording-status::before,
 .recording-glyph {
   display: inline-block;
-  flex: none;
   border-radius: 50%;
   background: currentColor;
-  width: 0.4rem;
-  height: 0.4rem;
+  width: 0.5rem;
+  height: 0.5rem;
 }
 .recording-status::before {
   content: '';
 }
-.recording-status-active,
-.recording-glyph {
-  color: var(--el-color-danger);
+.recording-status[data-tone='live'] {
+  color: var(--el-color-success);
 }
-.recording-glyph {
-  width: 0.55rem;
-  height: 0.55rem;
-  margin-inline-end: var(--app-space-1);
+.recording-status[data-tone='recording'],
+.el-button:not(.is-disabled) .recording-glyph {
+  color: var(--el-color-danger);
 }
 .recording-glyph-stop {
   border-radius: 0.1rem;
 }
-.recording-command.is-disabled .recording-glyph {
-  color: inherit;
-}
-@container (max-width: 29rem) {
+@container (max-width: 22rem) {
   .waveform-panel :deep(.workbench-panel-header > .workbench-actions) {
     width: 100%;
-  }
-}
-@container (max-width: 24rem) {
-  .recording-actions {
-    width: 100%;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 .live-filters {

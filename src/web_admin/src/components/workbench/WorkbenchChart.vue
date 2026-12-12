@@ -4,8 +4,19 @@ import * as echarts from 'echarts'
 import type { EChartsOption } from 'echarts'
 import type { ZoomSelection } from '../../domain/sampleRange'
 
-const props = defineProps<{ option: EChartsOption; label: string; rangeSliderId?: string }>()
-const emit = defineEmits<{ zoomRange: [selection: ZoomSelection] }>()
+type TimeCursor = { at: number; index: number; source: boolean }
+type AxisPointerEvent = { axesInfo?: { axisDim: string; value: number }[] }
+const props = defineProps<{
+  option: EChartsOption
+  label: string
+  rangeSliderId?: string
+  linkTimeCursor?: boolean
+  timeCursor?: TimeCursor
+}>()
+const emit = defineEmits<{
+  zoomRange: [selection: ZoomSelection]
+  timeCursor: [at?: number]
+}>()
 const container = ref<HTMLElement>()
 let instance: echarts.ECharts | undefined
 let observer: ResizeObserver | undefined
@@ -14,6 +25,12 @@ onMounted(() => {
   if (!container.value) return
   instance = echarts.init(container.value)
   instance.setOption(props.option)
+  if (props.linkTimeCursor) {
+    instance.on('updateAxisPointer', (payload) => {
+      const at = (payload as AxisPointerEvent).axesInfo?.find(({ axisDim }) => axisDim === 'x')?.value
+      emit('timeCursor', at)
+    })
+  }
   instance.on('datazoom', () => {
     if (!props.rangeSliderId) return
     const zoom = instance?.getOption().dataZoom as
@@ -28,8 +45,25 @@ onMounted(() => {
   }
 })
 watch(
-  () => props.option,
-  (option) => instance?.setOption(option, { notMerge: true }),
+  [() => props.option, () => props.timeCursor],
+  ([option, cursor], [previousOption, previousCursor]) => {
+    const optionChanged = option !== previousOption
+    if (optionChanged) instance?.setOption(option, { notMerge: true })
+    if (!props.linkTimeCursor) return
+    if (cursor && cursor.index >= 0 && (!cursor.source || optionChanged)) {
+      instance?.dispatchAction(
+        {
+          type: 'updateAxisPointer',
+          seriesIndex: 0,
+          dataIndex: cursor.index,
+          axesInfo: [{ axisDim: 'x', axisIndex: 0, value: cursor.at }],
+        },
+        { silent: true },
+      )
+    } else if ((!cursor || cursor.index < 0) && previousCursor) {
+      instance?.dispatchAction({ type: 'updateAxisPointer', currTrigger: 'leave' }, { silent: true })
+    }
+  },
 )
 function resetZoom() {
   if (props.rangeSliderId)
