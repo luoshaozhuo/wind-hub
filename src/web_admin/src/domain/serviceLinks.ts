@@ -42,10 +42,18 @@ export type CanvasPeer = {
   runtime?: Unit['runtime']
   endpoint?: boolean
 }
-export function canvasPeers(data: Overview, compose: Compose): CanvasPeer[] {
+export function canvasPeers(
+  data: Overview,
+  compose: Compose,
+  includePlanned = false,
+): CanvasPeer[] {
   return [
     ...data.units
-      .filter((u) => u.runtime !== 'not-installed' && topologyRole(u, compose) !== 'configuration')
+      .filter(
+        (u) =>
+          (includePlanned || u.runtime !== 'not-installed') &&
+          topologyRole(u, compose) !== 'configuration',
+      )
       .map((u) => ({
         id: u.id,
         role: topologyRole(u, compose) as PeerId,
@@ -76,8 +84,13 @@ export type CanvasLink = {
   state: Reachability
   label: string
 }
-export function canvasLinks(compose: Compose, plan: DeploymentPlan, data: Overview): CanvasLink[] {
-  const peers = canvasPeers(data, compose)
+export function canvasLinks(
+  compose: Compose,
+  plan: DeploymentPlan,
+  data: Overview,
+  includePlanned = false,
+): CanvasLink[] {
+  const peers = canvasPeers(data, compose, includePlanned)
   const bindings = linkBindings(compose)
   const getPeer = (role: PeerId, binding?: string) => {
     const candidates = peers.filter((p) => p.role === role)
@@ -99,7 +112,12 @@ export function canvasLinks(compose: Compose, plan: DeploymentPlan, data: Overvi
     label: string,
   ) => {
     if (collect.some((link) => link.from === from && link.to === to && link.kind === kind)) return
-    const found = data.edges.find((e) => e.from === from && e.to === to && e.kind === kind)
+    const planned = peers.some(
+      (p) => (p.id === from || p.id === to) && p.runtime === 'not-installed',
+    )
+    const found = planned
+      ? undefined
+      : data.edges.find((e) => e.from === from && e.to === to && e.kind === kind)
     collect.push({
       id,
       from,
@@ -131,7 +149,7 @@ export function canvasLinks(compose: Compose, plan: DeploymentPlan, data: Overvi
     if (edge.kind === 'config') continue
     const a = peers.find((p) => p.id === edge.from),
       b = peers.find((p) => p.id === edge.to)
-    if (!a || !b) continue
+    if (!a || !b || a.runtime === 'not-installed' || b.runtime === 'not-installed') continue
     if (planLinks.some((r) => r.from === a.role && r.to === b.role && routeKind(r) === edge.kind))
       continue
     add(edge.id, edge.from, edge.to, edge.kind, false, '观测链路')

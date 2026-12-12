@@ -10,21 +10,21 @@ type Side =
   | 'return-bottom'
 
 export const linkPlacements: Record<string, [number, number]> = {
-  devices: [28, 145],
-  'gateway-g2': [28, 315],
-  'data-generator': [28, 430],
-  'collector-reliable': [225, 61],
-  'collector-realtime': [225, 177],
-  nats: [420, 119],
-  sink: [615, 119],
-  kafka: [818, 22],
-  storage: [1013, 22],
-  tdengine: [1208, 22],
-  redis: [818, 119],
-  'energy-manager': [1013, 119],
-  'gateway-g1': [818, 227],
-  dcems: [1013, 227],
-  commander: [615, 358],
+  devices: [24, 208],
+  'gateway-g2': [24, 394],
+  'data-generator': [24, 538],
+  'collector-reliable': [196, 90],
+  'collector-realtime': [196, 244],
+  nats: [368, 167],
+  sink: [540, 167],
+  kafka: [722, 28],
+  storage: [894, 28],
+  tdengine: [1066, 28],
+  redis: [722, 167],
+  'energy-manager': [894, 167],
+  'gateway-g1': [722, 306],
+  dcems: [894, 306],
+  commander: [540, 456],
 }
 
 const verticalRoutes: Record<string, [Side, Side]> = {
@@ -60,20 +60,30 @@ export function linkPath(id: string, a: Point, b: Point): string | undefined {
       return path([a, xy(a.x, lane), xy(b.x, lane), b])
     }
     case 'energy-command': {
-      const bypass = a.x + 101
+      const bypass = a.x + 84
       const lane = b.y + 23
       return path([a, xy(a.x, a.y + 12), xy(bypass, a.y + 12), xy(bypass, lane), xy(b.x, lane), b])
     }
     case 'command-devices': {
-      const lane = a.y + 38
-      const bypass = b.x - 18
-      return path([a, xy(a.x, lane), xy(bypass, lane), xy(bypass, b.y), b])
+      const lower = a.y + 27
+      const gap = a.y - 46
+      const elbow = b.x + 164
+      const outside = b.x - 17
+      return path([
+        a,
+        xy(a.x, lower),
+        xy(elbow, lower),
+        xy(elbow, gap),
+        xy(outside, gap),
+        xy(outside, b.y),
+        b,
+      ])
     }
     case 'command-g2':
-      return path([a, xy(b.x + 28, a.y), xy(b.x + 28, b.y), b])
+      return path([a, xy(b.x + 17, a.y), xy(b.x + 17, b.y), b])
     case 'g2-collector':
     case 'g2-collector-reliable':
-      return path([a, xy(a.x + 9, a.y), xy(a.x + 9, b.y), b])
+      return path([a, xy(a.x + 5, a.y), xy(a.x + 5, b.y), b])
     default:
       return undefined
   }

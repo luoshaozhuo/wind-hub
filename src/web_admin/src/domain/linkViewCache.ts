@@ -8,11 +8,14 @@ export type LinkView = {
     detail: string
     status: string
     endpoint: boolean
+    hostname: string
+    ips: string[]
+    tone: 'success' | 'warning' | 'info' | 'danger'
   }[]
   links: { id: string; from: string; to: string; kind: 'data' | 'control'; state: Reachability }[]
 }
 
-const key = (farm: string) => 'wind-hub:link-view:v1:' + JSON.stringify(farm)
+const key = (farm: string) => 'wind-hub:link-view:v2:' + JSON.stringify(farm)
 
 export function readLinkView(farm: string): LinkView | undefined {
   try {
@@ -25,10 +28,13 @@ export function readLinkView(farm: string): LinkView | undefined {
       !view.nodes.every(
         (node) =>
           node &&
-          [node.id, node.role, node.title, node.detail, node.status].every(
+          [node.id, node.role, node.title, node.detail, node.status, node.hostname].every(
             (value) => typeof value === 'string',
           ) &&
-          typeof node.endpoint === 'boolean',
+          typeof node.endpoint === 'boolean' &&
+          ['success', 'warning', 'info', 'danger'].includes(node.tone) &&
+          Array.isArray(node.ips) &&
+          node.ips.every((ip) => typeof ip === 'string'),
       )
     )
       return

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { buildLinkView } from '../src/domain/linkView'
 import { exportCompose, parseCompose, sampleCompose } from '../src/domain/composeDeployment'
 import { defaultDeployment, type DeploymentPlan } from '../src/domain/deploymentPlan'
 import type { Overview, Unit } from '../src/domain/overview'
@@ -104,4 +105,70 @@ it('does not apply a draft that removes the only Commander target', () => {
       { source: 'commander', target: 'gateway-g2', enabled: false },
     ]),
   ).toThrow('Commander 至少')
+})
+
+it('shows the planned generator on its own node without inventing an IP or claiming its link is live', () => {
+  const generator = {
+    ...unit('data-generator', 'host-07'),
+    runtime: 'not-installed' as const,
+    networks: [{ name: 'windhub', driver: 'bridge', address: '172.28.10.27' }],
+  }
+  const host: Overview['hosts'][number] = {
+    id: 'host-07',
+    address: '192.168.10.26',
+    managementReachability: 'reachable',
+    sampledAt: '2026-12-12T01:00:00Z',
+    usage: { cpu: 0, memory: 0, disk: 0 },
+    firewall: { backend: '', rules: '' },
+    listening: [],
+    published: [],
+    docker: 'running',
+    networks: [],
+  }
+  const data: Overview = {
+    hosts: [host],
+    units: [generator, unit('gateway-g2', 'host-07')],
+    endpoints: [{ id: 'field', title: '现场设备 / 仿真器', peers: [] }],
+    edges: [
+      {
+        id: 'dg-g2',
+        from: 'data-generator',
+        to: 'gateway-g2',
+        kind: 'data',
+        path: '',
+        state: 'reachable',
+      },
+    ],
+  }
+  const deployment = servicePlan(compose, true)
+  const view = buildLinkView(data, compose, deployment)
+  expect(view.nodes).toContainEqual(
+    expect.objectContaining({ id: 'field', title: '现场设备', endpoint: true }),
+  )
+  expect(view.nodes).toContainEqual(
+    expect.objectContaining({
+      id: 'data-generator',
+      detail: 'host-07',
+      hostname: 'data-generator',
+      status: '未部署',
+      ips: [],
+    }),
+  )
+  expect(view.links).toContainEqual(
+    expect.objectContaining({
+      id: 'dg-g2',
+      from: 'data-generator',
+      to: 'gateway-g2',
+      state: 'not-checked',
+    }),
+  )
+  expect(
+    buildLinkView({ ...data, units: [{ ...generator, runtime: 'running' }] }, compose, deployment)
+      .nodes,
+  ).toContainEqual(
+    expect.objectContaining({ id: 'data-generator', ips: ['172.28.10.27'], status: '运行中' }),
+  )
+  expect(
+    buildLinkView({ hosts: [], units: [], endpoints: [], edges: [] }, compose, deployment),
+  ).toEqual({ nodes: [], links: [] })
 })

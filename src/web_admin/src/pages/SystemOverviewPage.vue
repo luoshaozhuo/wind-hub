@@ -6,8 +6,6 @@ import { ApiError } from '../api/client'
 import { overviewApi } from '../api/workbench'
 import {
   canOperateUnit,
-  displayRuntime,
-  runtimeLabel,
   getHostReachability,
   getHostObservation,
   OVERVIEW_REFRESH_MS,
@@ -28,7 +26,8 @@ import {
   type Compose,
   type Role,
 } from '../domain/composeDeployment'
-import { canvasLinks, canvasPeers, servicePlan } from '../domain/serviceLinks'
+import { servicePlan } from '../domain/serviceLinks'
+import { buildLinkView } from '../domain/linkView'
 import { readLinkView, writeLinkView, type LinkView } from '../domain/linkViewCache'
 import { projectDatabase } from '../mocks/projectDatabase'
 import { useAuditPreview } from '../stores/auditPreview'
@@ -88,35 +87,7 @@ const lastLinkView = ref(readLinkView(farm))
 const currentLinkView = computed<LinkView | undefined>(() => {
   const snapshot = data.value
   if (!snapshot || error.value) return
-  return {
-    nodes: canvasPeers(snapshot, compose.value).map(({ id, role, title, detail, endpoint }) => {
-      const unit = snapshot.units.find((entry) => entry.id === id)
-      const remote = snapshot.endpoints.find((entry) => entry.id === id)
-      const runtime = unit
-        ? displayRuntime(unit.runtime, getHostObservation(snapshot.hosts, unit.hostId))
-        : undefined
-      const status =
-        runtime === 'unreachable'
-          ? '主机通信异常'
-          : runtime
-            ? runtimeLabel[runtime]
-            : remote
-              ? remote.peers.filter((peer) => peer.state === 'reachable').length +
-                '/' +
-                remote.peers.length
-              : ''
-      return { id, role, title, detail, status, endpoint: !!endpoint }
-    }),
-    links: canvasLinks(compose.value, plan.value, snapshot).map(
-      ({ id, from, to, kind, state }) => ({
-        id,
-        from,
-        to,
-        kind,
-        state,
-      }),
-    ),
-  }
+  return buildLinkView(snapshot, compose.value, plan.value)
 })
 const linkView = computed(() => currentLinkView.value ?? lastLinkView.value)
 watch(

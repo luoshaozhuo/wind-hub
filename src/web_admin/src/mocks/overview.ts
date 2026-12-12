@@ -177,7 +177,7 @@ const snapshot: Overview = {
   endpoints: [
     {
       id: 'field',
-      title: '现场设备 / 仿真器',
+      title: '现场设备',
       peers: [
         { label: 'WTG-01', state: 'reachable' },
         { label: 'WTG-02', state: 'reachable' },

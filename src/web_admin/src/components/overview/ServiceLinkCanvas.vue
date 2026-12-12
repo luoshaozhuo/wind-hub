@@ -12,6 +12,7 @@ import {
 } from '@xyflow/vue'
 import '@xyflow/vue/style.css'
 import { reachLabel, type Selection } from '../../domain/overview'
+import ServiceLinkCard from './ServiceLinkCard.vue'
 import type { LinkView } from '../../domain/linkViewCache'
 import { linkPath, linkPlacements, linkSides } from '../../domain/linkViewLayout'
 
@@ -42,7 +43,7 @@ const nodes = computed<Node[]>(() => {
       const ordinal = counts.get(node.role) ?? 0
       counts.set(node.role, ordinal + 1)
       const position = !ordinal ? linkPlacements[node.role] : undefined
-      const [x, y] = position ?? [1208, 120 + extra++ * 96]
+      const [x, y] = position ?? [1066, 167 + extra++ * 139]
       return {
         id: node.id,
         type: 'service',
@@ -111,68 +112,68 @@ function selectNode(id: string) {
         <el-tag size="small" type="danger" effect="plain">异常</el-tag>
         <el-tag size="small" type="info" effect="plain">未检测</el-tag>
       </div>
-      <div v-if="nodes.length" class="link-viewport" aria-label="业务服务链路图">
-        <VueFlow
-          :key="graphIdentity"
-          id="service-link-canvas"
-          :nodes="nodes"
-          :edges="edges"
-          fit-view
-          :fit-view-options="{ padding: 0.16 }"
-          :min-zoom="0.15"
-          :max-zoom="1.5"
-          :nodes-connectable="false"
-          :nodes-draggable="false"
-          :delete-key-code="null"
-          :edges-reconnectable="false"
-          @node-click="selectNode($event.node.id)"
-          @edge-click="selectedLink = $event.edge.id"
-        >
-          <template #edge-route="edge">
-            <BaseEdge
-              :id="edge.id"
-              :path="
-                linkPath(
-                  edge.id,
-                  { x: edge.sourceX, y: edge.sourceY },
-                  { x: edge.targetX, y: edge.targetY },
-                ) ?? getSmoothStepPath({ ...edge, borderRadius: 7, offset: 12 })[0]
-              "
-              :marker-end="edge.markerEnd"
-              :interaction-width="14"
-            />
-          </template>
-          <template #node-service="{ data }">
-            <div class="service-node">
-              <template v-for="[name, position] in ports" :key="name">
-                <Handle
-                  :id="'in-' + name"
-                  type="target"
-                  :position="position"
-                  :is-connectable="false"
-                  :class="{
-                    'offset-port': name.startsWith('inner-'),
-                    'return-port': name.startsWith('return-'),
-                  }"
-                />
-                <Handle
-                  :id="'out-' + name"
-                  type="source"
-                  :position="position"
-                  :is-connectable="false"
-                  :class="{
-                    'offset-port': name.startsWith('inner-'),
-                    'return-port': name.startsWith('return-'),
-                  }"
-                />
-              </template>
-              <strong>{{ data.title }}</strong>
-              <span
-                >{{ data.detail }}<template v-if="data.status"> · {{ data.status }}</template></span
-              >
-            </div>
-          </template>
-        </VueFlow>
+      <div v-if="nodes.length" class="link-scroll">
+        <div class="link-viewport" aria-label="业务服务链路图">
+          <VueFlow
+            :key="graphIdentity"
+            id="service-link-canvas"
+            :nodes="nodes"
+            :edges="edges"
+            fit-view
+            :fit-view-options="{ padding: 0.16 }"
+            :min-zoom="0.15"
+            :max-zoom="1.5"
+            :nodes-connectable="false"
+            :nodes-draggable="false"
+            :zoom-on-scroll="false"
+            :delete-key-code="null"
+            :edges-reconnectable="false"
+            @node-click="selectNode($event.node.id)"
+            @edge-click="selectedLink = $event.edge.id"
+          >
+            <template #edge-route="edge">
+              <BaseEdge
+                :id="edge.id"
+                :path="
+                  linkPath(
+                    edge.id,
+                    { x: edge.sourceX, y: edge.sourceY },
+                    { x: edge.targetX, y: edge.targetY },
+                  ) ?? getSmoothStepPath({ ...edge, borderRadius: 7, offset: 12 })[0]
+                "
+                :marker-end="edge.markerEnd"
+                :interaction-width="14"
+              />
+            </template>
+            <template #node-service="{ id }">
+              <div class="service-node">
+                <template v-for="[name, position] in ports" :key="name">
+                  <Handle
+                    :id="'in-' + name"
+                    type="target"
+                    :position="position"
+                    :is-connectable="false"
+                    :class="{
+                      'offset-port': name.startsWith('inner-'),
+                      'return-port': name.startsWith('return-'),
+                    }"
+                  />
+                  <Handle
+                    :id="'out-' + name"
+                    type="source"
+                    :position="position"
+                    :is-connectable="false"
+                    :class="{
+                      'offset-port': name.startsWith('inner-'),
+                      'return-port': name.startsWith('return-'),
+                    }"
+                  />
+                </template>
+                <ServiceLinkCard v-if="nodeMap.get(id)" :node="nodeMap.get(id)!" />
+              </div>
+            </template>
+          </VueFlow>
+        </div>
       </div>
       <p v-if="nodes.length" class="app-caption" role="status">
         {{ selectedText || '点击连线查看状态。' }}
@@ -186,7 +187,7 @@ function selectNode(id: string) {
           :disabled="cached"
           @click="selectNode(node.id)"
         >
-          {{ node.title }} · {{ node.detail }}
+          <ServiceLinkCard :node="node" />
         </el-button>
       </div>
     </template>
@@ -200,17 +201,22 @@ function selectNode(id: string) {
   gap: var(--app-space-3);
   padding-block-end: var(--app-space-2);
 }
-.link-viewport {
-  height: clamp(330px, 52vh, 535px);
-  padding-inline: var(--app-space-3);
-  overflow: hidden;
+.link-scroll {
+  overflow-x: auto;
   border: 1px solid var(--app-border);
   border-radius: var(--app-panel-radius);
+}
+.link-viewport {
+  min-width: 1000px;
+  height: clamp(510px, 63vh, 640px);
+  padding-inline: var(--app-space-3);
+  overflow: hidden;
   background: var(--el-bg-color);
 }
 .service-node {
-  width: 158px;
-  min-height: 74px;
+  box-sizing: border-box;
+  width: 148px;
+  height: 112px;
   display: grid;
   align-content: center;
   gap: var(--app-space-1);
@@ -220,13 +226,6 @@ function selectNode(id: string) {
   border-radius: var(--app-panel-radius);
   padding: var(--app-space-2) var(--app-space-3);
 }
-.service-node strong {
-  font-weight: var(--app-font-weight-medium);
-}
-.service-node span {
-  font-size: var(--app-font-caption);
-  color: var(--el-text-color-secondary);
-}
 .unlinked-services {
   display: flex;
   align-items: center;
@@ -235,7 +234,10 @@ function selectNode(id: string) {
   margin-block-start: var(--app-space-2);
 }
 .unlinked-services .el-button {
+  height: auto;
   margin: 0;
+  text-align: start;
+  border: 1px solid var(--app-border);
 }
 .service-node :deep(.offset-port) {
   left: 76%;
