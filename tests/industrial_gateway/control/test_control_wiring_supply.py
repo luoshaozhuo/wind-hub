@@ -457,7 +457,6 @@ def test_control_world_rejects_missing_modbus_source_without_writes(
         assert db.total_changes == prior_writes
 
 
-
 def test_real_release_schema_on_disposable_copy(tmp_path: Path) -> None:
     """真实发行 DB 的 FK/UNIQUE/触发器不得被简化夹具的 PASS 替代。"""
     root = Path(__file__).resolve().parents[3]
@@ -483,9 +482,9 @@ def test_real_release_schema_on_disposable_copy(tmp_path: Path) -> None:
             "SELECT scenario FROM task_data_generator WHERE id='wind-plant-modbus'"
         ).fetchone()
         assert local_scenario is not None
-        assert [
-            device["device_id"] for device in json.loads(local_scenario[0])["devices"]
-        ] == ["WTG_SIM01"]
+        assert [device["device_id"] for device in json.loads(local_scenario[0])["devices"]] == [
+            "WTG_SIM01"
+        ]
         provision(db, feedback_points={"iec104": "active_power", "ads": "active_power"})
         assert not db.execute("PRAGMA foreign_key_check").fetchall()
         assert db.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
