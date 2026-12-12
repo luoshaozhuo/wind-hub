@@ -214,87 +214,50 @@ def pr_gate(targets: str) -> bool:
 
 def release_gate(part: str) -> bool:
     """执行 Release Gate。"""
-    commands: dict[str, list[tuple[str, Sequence[str]]]] = {
-        "backend": [
-            ("test-structure", _python("scripts/check_test_structure.py")),
-            ("test-collection", _python_module("pytest", "tests", "--collect-only", "-q")),
-            ("ruff", _python_module("ruff", "check", "src", "tests", "scripts")),
-            (
-                "ruff-format",
-                _python_module(
-                    "ruff",
-                    "format",
-                    "--check",
-                    "src",
-                    "tests",
-                    "scripts",
-                ),
-            ),
-            ("mypy", _python_module("mypy", "src")),
-            ("import-linter", _tool("lint-imports")),
-            (
-                "backend-full",
-                _python_module(
-                    "pytest",
-                    "tests",
-                    "--ignore=tests/e2e",
-                    "-q",
-                    "-m",
-                    "functional and not hardware",
-                ),
-            ),
-            (
-                "e2e-matrix-contract",
-                _python_module(
-                    "pytest",
-                    "tests/contracts/test_d10_matrix_contract.py",
-                    "tests/contracts/test_dcems_vendor_contract.py",
-                    "tests/storage_service/queries/test_reconcile_unit.py",
-                    "-q",
-                ),
-            ),
-        ],
-    }
-    selected = commands if part == "all" else {part: commands[part]}
-    return all(_run_many(items) for items in selected.values())
-
-
-def hardware_gate() -> bool:
-    """执行真实 ADS hardware 测试。"""
-    return _run(
-        "ads-hardware",
-        _python_module(
-            "pytest",
-            "tests/core/protocol/ads",
-            "-q",
-            "-m",
-            "hardware",
+    if part not in {"all", "backend"}:
+        raise ValueError(f"unknown release part: {part}")
+    static_ok = fast_gate("backend-static", "")
+    collected = _run("test-collection", _python_module("pytest", "tests", "--collect-only", "-q"))
+    functional, _ = _run_pytest_verdict(
+        "backend-full",
+        ("tests",),
+        "functional and not hardware",
+        extra_args=("--ignore=tests/e2e",),
+        blocked_failure_prefixes=("BLOCKED:",),
+    )
+    matrix, _ = _run_pytest_verdict(
+        "e2e-matrix-contract",
+        (
+            "tests/contracts/test_d10_matrix_contract.py",
+            "tests/contracts/test_dcems_vendor_contract.py",
+            "tests/storage_service/queries/test_reconcile_unit.py",
         ),
     )
+    return static_ok and collected and functional == matrix == "PASS"
 
 
-def performance_gate(args: argparse.Namespace) -> bool:
-    """执行 SampleBatch v2 批次管线性能基线（pytest 用例，非旧版 netem Benchmark）。"""
-    command = _python_module(
-        "pytest", "tests", "-q", "-m", "performance and not hardware and not e2e"
+def hardware_gate() -> str:
+    """执行真实 ADS hardware 测试。"""
+    verdict, _ = _run_pytest_verdict(
+        "ads-hardware",
+        ("tests/core/protocol/ads",),
+        "hardware",
+        blocked_failure_prefixes=("BLOCKED:",),
     )
-    if args.output:
-        command.extend(["--junitxml", args.output])
-    return _run("performance", command)
+    return verdict
 
 
-def soak_gate(args: argparse.Namespace) -> bool:
-    """执行 v2 批次管线有界负载与资源释放可靠性测试。"""
-    command = _python_module(
-        "pytest",
-        "tests",
-        "-q",
-        "-m",
-        "reliability and not hardware and not e2e",
+def qualification_gate(args: argparse.Namespace) -> str:
+    """按测试目标运行专项检查，保留未执行项和真实依赖阻断证据。"""
+    objective = {"performance": "performance", "soak": "reliability"}[args.gate]
+    verdict, _ = _run_pytest_verdict(
+        args.gate,
+        ("tests",),
+        f"{objective} and not hardware and not e2e",
+        blocked_failure_prefixes=("BLOCKED:",),
+        output=args.output,
     )
-    if args.output:
-        command.extend(["--junitxml", args.output])
-    return _run("soak", command)
+    return verdict
 
 
 # ---------------------------------------------------------------------------
@@ -361,6 +324,7 @@ def _run_pytest_verdict(
     *,
     blocked_failure_prefixes: Sequence[str] = (),
     extra_args: Sequence[str] = (),
+    output: str | None = None,
 ) -> tuple[str, dict[str, int]]:
     """运行 pytest 并返回严格裁决与计数。"""
     with tempfile.TemporaryDirectory(prefix="ci-gate-") as tmp:
@@ -378,10 +342,16 @@ def _run_pytest_verdict(
                 counts["failures"] = 0
                 return "NOT_RUN", counts
             return "FAIL", counts
+        if output:
+            destination = Path(output)
+            if not destination.is_absolute():
+                destination = REPO_ROOT / destination
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(report, destination)
         verdict, counts = verdict_from_junit(
             report, blocked_failure_prefixes=blocked_failure_prefixes
         )
-        if completed.returncode not in (0, 1, 2) and verdict == "PASS":
+        if completed.returncode and verdict == "PASS":
             verdict = "FAIL"
         print(f"[{verdict}] {label}: {counts}", flush=True)
         return verdict, counts
@@ -774,14 +744,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     performance = subparsers.add_parser(
         "performance",
-        help="运行 tests/collector/performance 下的 v2 批次管线性能基线 pytest 用例",
+        help="运行所有适用模块的性能基线测试",
     )
     performance.add_argument(
         "--output",
-        help=(
-            "可选：JUnit XML 测试结果文件路径（透传 pytest --junitxml），"
-            "不是性能 Markdown/JSON 报告"
-        ),
+        help="可选：JUnit XML 测试结果文件路径",
     )
 
     soak = subparsers.add_parser(
@@ -790,7 +757,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     soak.add_argument(
         "--output",
-        help="可选：JUnit XML 测试结果文件路径（透传 pytest --junitxml）",
+        help="可选：JUnit XML 测试结果文件路径",
     )
 
     module = subparsers.add_parser(
@@ -831,6 +798,11 @@ def main() -> int:
     """运行指定 Gate。"""
     args = build_parser().parse_args()
 
+    if args.gate in {"hardware", "performance", "soak"}:
+        verdict = hardware_gate() if args.gate == "hardware" else qualification_gate(args)
+        print(f"\nGATE RESULT: {verdict}")
+        return 0 if verdict == "PASS" else 1
+
     if args.gate == "merge":
         passed = merge_gate(args.file_list.read_text(encoding="utf-8").splitlines())
     elif args.gate == "fast":
@@ -839,12 +811,6 @@ def main() -> int:
         passed = pr_gate(args.targets)
     elif args.gate == "release":
         passed = release_gate(args.part)
-    elif args.gate == "hardware":
-        passed = hardware_gate()
-    elif args.gate == "performance":
-        passed = performance_gate(args)
-    elif args.gate == "soak":
-        passed = soak_gate(args)
     elif args.gate == "module":
         passed = module_gate(args.module, args.part, args.record)
     elif args.gate == "system":

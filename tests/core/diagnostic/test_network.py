@@ -126,7 +126,7 @@ async def test_ping_host_returns_bool(fake_command) -> None:
 
 
 async def _echo_server() -> AsyncIterator[tuple[str, int]]:
-    server = await asyncio.start_server(lambda r, w: None, "127.0.0.1", 0)
+    server = await asyncio.start_server(lambda _reader, writer: writer.close(), "127.0.0.1", 0)
     try:
         sock = server.sockets[0]
         yield "127.0.0.1", sock.getsockname()[1]

@@ -220,3 +220,63 @@ def test_merge_gate_selects_energy_manager_and_skips_full_e2e(monkeypatch) -> No
     assert all("tests/e2e" not in command for command in joined)
     # 受影响范围执行不得只跑 functional——reliability/performance 用例同样在册。
     assert any("not e2e and not hardware" in command for command in joined)
+
+
+@pytest.mark.parametrize("gate", ["performance", "soak"])
+@pytest.mark.parametrize(
+    ("result", "code", "expected"),
+    [("", 0, "PASS"), ("<skipped/>", 0, "BLOCKED"), ("", 1, "FAIL"), ("", 2, "FAIL")],
+)
+def test_qualification_requires_completed_passing_cases(
+    gate: str,
+    result: str,
+    code: int,
+    expected: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    output = tmp_path / "out" / "report.xml"
+    args = ci_gate.build_parser().parse_args([gate, "--output", str(output)])
+    xml = f"<testsuite><testcase>{result}</testcase></testsuite>"
+
+    def run(command: list[str], **kwargs: object) -> object:
+        marker = "performance" if gate == "performance" else "reliability"
+        assert command[command.index("-m", 2) + 1] == f"{marker} and not hardware and not e2e"
+        Path(command[command.index("--junitxml") + 1]).write_text(xml, encoding="utf-8")
+        return ci_gate.subprocess.CompletedProcess(command, code)
+
+    monkeypatch.setattr(ci_gate.subprocess, "run", run)
+    assert ci_gate.qualification_gate(args) == expected
+    assert output.read_text(encoding="utf-8") == xml
+
+
+@pytest.mark.parametrize("blocked", ["backend-full", "e2e-matrix-contract", "standard-seed", None])
+def test_release_runs_all_stages_and_requires_each_to_pass(
+    blocked: str | None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    labels: list[str] = []
+
+    def run(label: str, command: list[str]) -> bool:
+        labels.append(label)
+        return label != blocked
+
+    def verdict(label: str, paths: tuple[str, ...], marker: str = "", **kwargs: object):
+        labels.append(label)
+        if label == "backend-full":
+            assert paths == ("tests",)
+            assert marker == "functional and not hardware"
+            assert kwargs["extra_args"] == ("--ignore=tests/e2e",)
+        else:
+            assert len(paths) == 3
+        return ("BLOCKED" if label == blocked else "PASS"), {}
+
+    monkeypatch.setattr(ci_gate, "_run", run)
+    monkeypatch.setattr(ci_gate, "_run_pytest_verdict", verdict)
+    assert ci_gate.release_gate("backend") is (blocked is None)
+    assert {
+        "standard-seed",
+        "dcems-seed",
+        "test-collection",
+        "backend-full",
+        "e2e-matrix-contract",
+    } <= set(labels)

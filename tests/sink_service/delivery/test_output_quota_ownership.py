@@ -164,3 +164,16 @@ async def test_non_batch_result_still_releases_permit() -> None:
 
     assert await quota.run("sink-a", generic) is marker
     assert quota.in_flight == 0
+
+
+async def test_shutdown_drains_completed_release_before_discard_callback() -> None:
+    """已完成任务的回调尚未执行时，停机不能同步空转。"""
+    quota = _quota()
+    await quota._acquire("sink-a")
+    release = asyncio.create_task(quota._release("sink-a"))
+    await release
+    quota._release_tasks.add(release)
+    release.add_done_callback(quota._release_tasks.discard)
+    await quota.require_safe_shutdown()
+    assert not quota._release_tasks
+    assert quota.in_flight == 0

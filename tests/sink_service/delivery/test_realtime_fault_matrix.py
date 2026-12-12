@@ -806,3 +806,13 @@ async def test_sustained_offers_keep_confirming_across_ticks() -> None:
         assert confirmed_ids == {f"w4-p{index:02d}" for index in range(20)}
     finally:
         await engine.stop()
+
+
+async def test_scheduler_records_failure_before_done_callbacks() -> None:
+    """直接等待调度协程，验证错误可见性不依赖完成回调的执行顺序。"""
+    engine = _engine(ExplodingLatencyWriter(), policy="periodic", period_ms=15)
+    assert engine.offer(_sample("doomed", point="p1"))
+    with pytest.raises(RuntimeError, match="latency source exploded"):
+        await asyncio.wait_for(engine._run(), timeout=2)
+    assert engine.last_error.startswith("Realtime scheduler terminated:")
+    assert "latency source exploded" in engine.last_error

@@ -30,7 +30,19 @@ def _draft() -> dict[str, Any]:
                 "project": "windhub-int-business-20261210-unique-test",
             },
         },
-        "segments": {},
+        "segments": {
+            "XMOD-TC-004-01": {
+                "protocols": {
+                    protocol: {
+                        "commander": {
+                            "token_env": "WIND_HUB_INT_COMMANDER_TOKEN",
+                            "gateway_query_token_env": "WIND_HUB_INT_GATEWAY_QUERY_TOKEN",
+                        }
+                    }
+                    for protocol in ("modbus", "ads", "iec104")
+                }
+            }
+        },
     }
 
 
@@ -209,3 +221,16 @@ def test_manifest_main_rejects_symlink_output(
     with pytest.raises(FileExistsError):
         attest_manifest.main()
     assert actual.read_text(encoding="utf-8") == "unchanged"
+
+
+@pytest.mark.parametrize("protocol", ["modbus", "ads", "iec104"])
+def test_int_control_requires_each_protocol_and_query_identity(protocol: str) -> None:
+    draft = _draft()
+    variants = draft["segments"]["XMOD-TC-004-01"]["protocols"]
+    commander = variants[protocol]["commander"]
+    commander["gateway_query_token_env"] = commander["token_env"]
+    with pytest.raises(ValueError, match=f"{protocol} lacks Gateway-scoped"):
+        attest_manifest.attest(draft)
+    del variants[protocol]
+    with pytest.raises(ValueError, match="all three real PLC protocol"):
+        attest_manifest.attest(draft)

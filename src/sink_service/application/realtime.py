@@ -252,6 +252,14 @@ class RealtimeEngine:
             self._task = None
 
     async def _run(self) -> None:
+        # 调度任务结束后，观察者可能先于完成回调读到停止状态。
+        try:
+            await self._schedule()
+        except Exception as exc:
+            self.last_error = f"Realtime scheduler terminated: {exc}"
+            raise
+
+    async def _schedule(self) -> None:
         """At most one serial output cycle per configured interval."""
         loop = asyncio.get_running_loop()
         next_tick = loop.time() + self._interval

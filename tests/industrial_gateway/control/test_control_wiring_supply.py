@@ -468,7 +468,11 @@ def test_real_release_schema_on_disposable_copy(tmp_path: Path) -> None:
     design = root / "docs/design/Configuration_Service_软件设计_v2_20.md"
     rehearsal = rehearse(source, design, copy)
     assert rehearsal["target_schema_version"] == "2.1.0"
-    apply(copy, _contract(vendor))
+    catalog = _contract(vendor)
+    apply(copy, catalog)
+    aligned_hash = hashlib.sha256(copy.read_bytes()).digest()
+    assert apply(copy, catalog) == 0
+    assert hashlib.sha256(copy.read_bytes()).digest() == aligned_hash
     with sqlite3.connect(copy) as db:
         db.execute("PRAGMA foreign_keys=ON")
         db.execute("BEGIN IMMEDIATE")

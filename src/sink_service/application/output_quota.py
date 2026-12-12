@@ -126,7 +126,10 @@ class OutputQuota:
     async def require_safe_shutdown(self) -> None:
         """Wait for accounted terminal callbacks before certifying release."""
         while self._release_tasks:
-            await asyncio.gather(*(asyncio.shield(task) for task in tuple(self._release_tasks)))
+            # 已完成的任务可能同步返回，不能依赖下一轮事件循环才执行的清理回调。
+            pending = tuple(self._release_tasks)
+            await asyncio.gather(*(asyncio.shield(task) for task in pending))
+            self._release_tasks.difference_update(pending)
         if self._quarantined_endpoints:
             raise RuntimeError("physical Sink I/O remains quarantined and unsettled")
         if self._global_active:
