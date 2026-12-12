@@ -1,0 +1,13 @@
+BUILD_RELEASE: OK
+[build-output] authoritative: DG=data-generator:53061 CMD=commander:53052
+  gateway:gw-g1-wtg: sim=data-generator:53061 OK | tgt=commander:53052 OK | retired=False
+  gateway-sim:gw-wtg-sim01: sim=data-generator:53061 OK | tgt=commander:53052 OK | retired=False
+  gateway-sim:gw-ppc-sim01: sim=data-generator:53061 OK | tgt=commander:53052 OK | retired=False
+[build-output] three-task violations: 0 | whole-seed violations: 0
+second alignment idempotent: True | bytes stable: True
+SOURCE_SEED_UNCHANGED: True
+VENDOR_UNCHANGED: True
+RESULT: PASS
+--- negative probes ---
+(a) missing PPC task: ACCEPTED (unexpected)
+(b) wrong commander binding propagated: commander:53052
