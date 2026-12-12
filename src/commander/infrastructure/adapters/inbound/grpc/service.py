@@ -37,6 +37,11 @@ class CommanderCommonService(common_rpc.CommonServiceServicer):
             contract_version="1",
         )
 
+    @property
+    def runtime_instance_id(self) -> str:
+        """与外部恢复权威证明绑定的当前进程实例身份。"""
+        return self._identity.runtime_instance_id
+
     async def GetServiceInfo(  # noqa: N802
         self, request: common.Empty, context: grpc.aio.ServicerContext[Any, Any]
     ) -> common.GetServiceInfoResponse:
