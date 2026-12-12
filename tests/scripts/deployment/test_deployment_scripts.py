@@ -137,9 +137,7 @@ def test_release_seed_is_migrated_on_private_copy_without_modifying_source(
             control = json.loads(raw)
             assert control["simulation"]["endpoint"] == f"{dg[0]}:{dg[1]}", task_id
             assert control["target"]["kind"] == "commander", task_id
-            assert control["target"]["endpoint"] == f"{commander[0]}:{commander[1]}", (
-                task_id
-            )
+            assert control["target"]["endpoint"] == f"{commander[0]}:{commander[1]}", task_id
         assert observed_tasks == expected_tasks
     assert hashlib.sha256(source.read_bytes()).hexdigest() == original_hash
     assert output.is_file()
@@ -216,13 +214,9 @@ def test_d10_endpoints_are_fully_aligned_and_second_pass_is_noop() -> None:
             assert control["simulation"]["endpoint"] == "data-generator:53061", task_id
             assert control["target"]["endpoint"] == "commander:53052", task_id
         assert _align_control_endpoints(db) == 0
-        unrelated = db.execute(
-            "SELECT control FROM task_gateway WHERE id='unrelated'"
-        ).fetchone()
+        unrelated = db.execute("SELECT control FROM task_gateway WHERE id='unrelated'").fetchone()
         assert unrelated is not None
-        assert json.loads(unrelated[0]) == {
-            "enabled": False, "target": {"kind": "none"}
-        }
+        assert json.loads(unrelated[0]) == {"enabled": False, "target": {"kind": "none"}}
 
 
 def test_d10_endpoint_alignment_fails_closed_if_ppc_task_missing() -> None:

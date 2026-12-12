@@ -132,9 +132,7 @@ def _verify(db: sqlite3.Connection, specs: tuple[tuple[str, str, str, int, int, 
     expected_dg = _service_endpoint(db, "serv_data_generator", "data-generator")
     expected_commander = _service_endpoint(db, "serv_commander", "commander-main")
     for task_id in _D10_CONTROL_TASKS:
-        row = db.execute(
-            "SELECT control FROM task_gateway WHERE id=?", (task_id,)
-        ).fetchone()
+        row = db.execute("SELECT control FROM task_gateway WHERE id=?", (task_id,)).fetchone()
         if row is None:
             raise ValueError(f"required D10 control task is missing: {task_id}")
         control = json.loads(row[0])
@@ -246,9 +244,7 @@ def _align_control_endpoints(db: sqlite3.Connection) -> int:
     commander_endpoint = _service_endpoint(db, "serv_commander", "commander-main")
     changes = 0
     for task_id in _D10_CONTROL_TASKS:
-        row = db.execute(
-            "SELECT control FROM task_gateway WHERE id=?", (task_id,)
-        ).fetchone()
+        row = db.execute("SELECT control FROM task_gateway WHERE id=?", (task_id,)).fetchone()
         if row is None:
             raise ValueError(f"required D10 control task is missing: {task_id}")
         original = json.loads(row[0])

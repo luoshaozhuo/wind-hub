@@ -303,10 +303,7 @@ def test_three_independent_g1_interfaces_and_real_feedback(
         for row in rows
         if row[0] != "gateway:gw-g1-wtg"
     } == {"WTG_ADS_SIM", "WTG_I104_SIM"}
-    assert {
-        row[0]
-        for row in config_db.execute("SELECT device_id FROM inst_dev_ext_modbus")
-    } == {
+    assert {row[0] for row in config_db.execute("SELECT device_id FROM inst_dev_ext_modbus")} == {
         "WTG_SIM01",
         "DCEMS_G1_MODBUS",
         "DCEMS_G1_ADS",
