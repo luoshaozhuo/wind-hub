@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import {
   BaseEdge,
   Handle,
   MarkerType,
   Position,
   VueFlow,
+  setupVueFlow,
+  useNodesInitialized,
   getSmoothStepPath,
   type Edge,
   type Node,
@@ -22,6 +24,10 @@ const selectedLink = ref('')
 const ports = [
   ['left', Position.Left],
   ['right', Position.Right],
+  ['left-high', Position.Left],
+  ['left-low', Position.Left],
+  ['right-high', Position.Right],
+  ['right-low', Position.Right],
   ['top', Position.Top],
   ['bottom', Position.Bottom],
   ['inner-top', Position.Top],
@@ -43,7 +49,7 @@ const nodes = computed<Node[]>(() => {
       const ordinal = counts.get(node.role) ?? 0
       counts.set(node.role, ordinal + 1)
       const position = !ordinal ? linkPlacements[node.role] : undefined
-      const [x, y] = position ?? [1066, 167 + extra++ * 139]
+      const [x, y] = position ?? [1276, 167 + extra++ * 139]
       return {
         id: node.id,
         type: 'service',
@@ -73,9 +79,35 @@ const edges = computed<Edge[]>(() =>
   })),
 )
 const graphIdentity = computed(() => JSON.stringify(props.snapshot.nodes.map(({ id }) => id)))
-watch(graphIdentity, () => {
-  selectedLink.value = ''
+const viewport = ref<HTMLElement>()
+const flow = setupVueFlow()
+const initialized = useNodesInitialized()
+const fitOptions = { padding: '22px' as const }
+let frame = 0
+function fitGraph() {
+  if (!viewport.value?.clientWidth || !viewport.value.clientHeight || !initialized.value) return
+  void flow.fitView(fitOptions)
+}
+function scheduleFit() {
+  cancelAnimationFrame(frame)
+  frame = requestAnimationFrame(fitGraph)
+}
+watch(viewport, (panel, _old, onCleanup) => {
+  if (!panel) return
+  const observer = new ResizeObserver(scheduleFit)
+  observer.observe(panel)
+  onCleanup(() => observer.disconnect())
 })
+watch(initialized, scheduleFit, { flush: 'post' })
+watch(
+  graphIdentity,
+  () => {
+    selectedLink.value = ''
+    scheduleFit()
+  },
+  { flush: 'post' },
+)
+onBeforeUnmount(() => cancelAnimationFrame(frame))
 const selectedText = computed(() => {
   const link = props.snapshot.links.find(({ id }) => id === selectedLink.value)
   if (!link) return ''
@@ -97,7 +129,10 @@ function selectNode(id: string) {
 <template>
   <el-card shadow="never">
     <template #header>
-      <h2 class="app-panel-title">服务链路</h2>
+      <div class="link-card-header">
+        <h2 class="app-panel-title">服务链路</h2>
+        <el-button v-if="nodes.length" text size="small" @click="fitGraph">适配窗口</el-button>
+      </div>
       <p v-if="cached" class="app-caption" role="status">上次观测缓存，等待当前状态更新。</p>
     </template>
     <el-empty
@@ -113,15 +148,14 @@ function selectNode(id: string) {
         <el-tag size="small" type="info" effect="plain">未检测</el-tag>
       </div>
       <div v-if="nodes.length" class="link-scroll">
-        <div class="link-viewport" aria-label="业务服务链路图">
+        <div ref="viewport" class="link-viewport" aria-label="业务服务链路图">
           <VueFlow
-            :key="graphIdentity"
             id="service-link-canvas"
             :nodes="nodes"
             :edges="edges"
             fit-view
-            :fit-view-options="{ padding: 0.16 }"
-            :min-zoom="0.15"
+            :fit-view-options="fitOptions"
+            :min-zoom="0.05"
             :max-zoom="1.5"
             :nodes-connectable="false"
             :nodes-draggable="false"
@@ -156,6 +190,8 @@ function selectNode(id: string) {
                     :class="{
                       'offset-port': name.startsWith('inner-'),
                       'return-port': name.startsWith('return-'),
+                      'high-port': name.endsWith('-high'),
+                      'low-port': name.endsWith('-low'),
                     }"
                   />
                   <Handle
@@ -166,6 +202,8 @@ function selectNode(id: string) {
                     :class="{
                       'offset-port': name.startsWith('inner-'),
                       'return-port': name.startsWith('return-'),
+                      'high-port': name.endsWith('-high'),
+                      'low-port': name.endsWith('-low'),
                     }"
                   />
                 </template>
@@ -194,6 +232,11 @@ function selectNode(id: string) {
   </el-card>
 </template>
 <style scoped>
+.link-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
 .link-legend {
   display: flex;
   align-items: center;
@@ -202,14 +245,13 @@ function selectNode(id: string) {
   padding-block-end: var(--app-space-2);
 }
 .link-scroll {
-  overflow-x: auto;
+  overflow: hidden;
   border: 1px solid var(--app-border);
   border-radius: var(--app-panel-radius);
 }
 .link-viewport {
-  min-width: 1000px;
-  height: clamp(510px, 63vh, 640px);
-  padding-inline: var(--app-space-3);
+  min-width: 0;
+  height: clamp(285px, calc(100dvh - 330px), 670px);
   overflow: hidden;
   background: var(--el-bg-color);
 }
@@ -244,6 +286,12 @@ function selectNode(id: string) {
 }
 .service-node :deep(.return-port) {
   left: 25%;
+}
+.service-node :deep(.high-port) {
+  top: 28%;
+}
+.service-node :deep(.low-port) {
+  top: 72%;
 }
 .service-node :deep(.vue-flow__handle) {
   opacity: 0;

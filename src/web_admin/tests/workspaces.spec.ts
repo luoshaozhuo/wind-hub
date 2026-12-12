@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { defaultPage, resolveLocation, workspaces } from '../src/domain/workspaces'
+import {
+  defaultPage,
+  governancePages,
+  legacyConfigurationTab,
+  resolveLocation,
+  workspaces,
+} from '../src/domain/workspaces'
 
 describe('device monitoring navigation', () => {
   it('opens the monitor directly from a top-level workspace', () => {
@@ -41,4 +47,16 @@ it('orders the six primary entries without changing the landing page or existing
   expect(resolveLocation('').page).toBe('Overview')
   expect(resolveLocation('#/simulation/Simulation').workspace.label).toBe('数字孪生')
   expect(resolveLocation('#/benefits/BenefitRisk').workspace.label).toBe('运营效益')
+})
+
+it('keeps governance observational tabs and maps both old configuration bookmarks', () => {
+  expect(governancePages.map(([id]) => id)).toEqual([
+    'Storage',
+    'Quality',
+    'DataLineage',
+    'DataAudit',
+  ])
+  expect(legacyConfigurationTab(resolveLocation('#/admin/Pipeline').page)).toBe('device-types')
+  expect(legacyConfigurationTab(resolveLocation('#/admin/Points').page)).toBe('points')
+  expect(legacyConfigurationTab(resolveLocation('#/admin/Storage').page)).toBeNull()
 })

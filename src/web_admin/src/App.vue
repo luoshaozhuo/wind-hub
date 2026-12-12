@@ -45,6 +45,7 @@ import {
   benefitPages,
   defaultPage,
   governancePages,
+  legacyConfigurationTab,
   resolveLocation,
   taskPages,
   workspaces,
@@ -80,12 +81,10 @@ async function reenterPreview() {
   }
 }
 const selectedSite = ref('')
-const oldConfigTab = (id: PageId) =>
-  id === 'Devices' ? 'devices' : id === 'Tasks' ? 'collect' : id === 'Sinks' ? 'delivery' : null
 const configurationTab = ref(
-  WORKBENCH_MOCK ? (oldConfigTab(location.value.page) ?? 'project') : 'project',
+  WORKBENCH_MOCK ? (legacyConfigurationTab(location.value.page) ?? 'project') : 'project',
 )
-if (WORKBENCH_MOCK && oldConfigTab(location.value.page))
+if (WORKBENCH_MOCK && legacyConfigurationTab(location.value.page))
   location.value = { ...location.value, page: 'Config' }
 const lastPage: Partial<Record<WorkspaceId, PageId>> = {}
 const workspace = computed(() => location.value.workspace)
@@ -94,9 +93,13 @@ const governanceTabs = WORKBENCH_MOCK ? governancePages : taskPages
 const inTasks = computed(() => governanceTabs.some(([key]) => key === menu.value))
 const audit = useAuditPreview()
 const auditAttempt = useAuditAttempt()
-const governanceSection = computed(
-  () => governanceTabs.find(([key]) => key === menu.value && key !== 'DataAudit')?.[1],
-)
+const governanceSection = computed(() => {
+  if (WORKBENCH_MOCK && menu.value === 'Config') {
+    if (configurationTab.value === 'device-types') return '设备类型'
+    if (configurationTab.value === 'points') return '测点配置'
+  }
+  return governanceTabs.find(([key]) => key === menu.value && key !== 'DataAudit')?.[1]
+})
 const governanceEdits: string[] = []
 if (WORKBENCH_MOCK) {
   watch(
@@ -157,7 +160,7 @@ function openSiteConfig() {
 }
 const syncLocation = () => {
   const next = resolveLocation(window.location.hash)
-  const tab = WORKBENCH_MOCK && oldConfigTab(next.page)
+  const tab = WORKBENCH_MOCK && legacyConfigurationTab(next.page)
   if (tab) configurationTab.value = tab
   location.value = tab ? { ...next, page: 'Config' } : next
   lastPage[workspace.value.id] = menu.value
@@ -188,7 +191,10 @@ function selectWorkspace(value: string | number | boolean) {
   navigate(target.id, lastPage[target.id] ?? defaultPage(target))
 }
 function selectMenu(page: PageId) {
-  navigate(workspace.value.id, page)
+  navigate(
+    workspace.value.id,
+    WORKBENCH_MOCK && workspace.value.id === 'admin' && page === 'Pipeline' ? 'Storage' : page,
+  )
 }
 
 const legacyPages = {
@@ -373,7 +379,7 @@ const energySection = computed(() =>
           <section v-else-if="menu === 'Config'" class="configuration-workspace">
             <header class="configuration-heading">
               <h1 class="app-section-title">系统配置</h1>
-              <p class="app-body">管理当前风场的项目、实例、采集与分发任务。</p>
+              <p class="app-body">管理当前风场的项目、设备类型、测点、实例和任务。</p>
             </header>
             <el-tabs v-model="configurationTab" aria-label="配置视图">
               <el-tab-pane :label="WORKBENCH_MOCK ? '项目设定' : '项目配置'" name="project" lazy>
@@ -384,6 +390,28 @@ const energySection = computed(() =>
                   :base-id="configStore.systemInfo.siteId.trim()"
                 />
                 <ConfigPage v-else-if="!WORKBENCH_MOCK" />
+              </el-tab-pane>
+              <el-tab-pane v-if="WORKBENCH_MOCK" label="设备类型" name="device-types" lazy>
+                <WorkbenchPanel
+                  v-if="configurationTab === 'device-types'"
+                  compact
+                  title="设备类型"
+                  description="查看实例配置可引用的设备类型。部署服务器作为独立实例类型管理。"
+                >
+                  <el-table
+                    :data="[
+                      ...configStore.deviceTypes,
+                      { id: 'deployment-server', name: '部署服务器' },
+                    ]"
+                    size="small"
+                  >
+                    <el-table-column label="类型编号" prop="id" min-width="135" />
+                    <el-table-column label="类型名称" prop="name" min-width="150" />
+                  </el-table>
+                </WorkbenchPanel>
+              </el-tab-pane>
+              <el-tab-pane v-if="WORKBENCH_MOCK" label="测点配置" name="points" lazy>
+                <PointsPage v-if="configurationTab === 'points'" />
               </el-tab-pane>
               <el-tab-pane v-if="WORKBENCH_MOCK" label="实例配置" name="devices" lazy>
                 <ProjectConfigurationPage
@@ -440,20 +468,6 @@ const energySection = computed(() =>
             :site-id="activeSite"
             :seeded="!!activeSite && activeSite === configStore.systemInfo.siteId.trim()"
           />
-          <WorkbenchPanel
-            v-else-if="WORKBENCH_MOCK && menu === 'Pipeline'"
-            compact
-            title="设备类型"
-            description="查看实例配置可引用的设备类型。部署服务器作为独立实例类型管理。"
-          >
-            <el-table
-              :data="[...configStore.deviceTypes, { id: 'deployment-server', name: '部署服务器' }]"
-              size="small"
-            >
-              <el-table-column label="类型编号" prop="id" min-width="135" />
-              <el-table-column label="类型名称" prop="name" min-width="150" />
-            </el-table>
-          </WorkbenchPanel>
           <PipelinePage v-else-if="menu === 'Pipeline'" @navigate="selectMenu" />
           <StorageWorkbenchPage v-else-if="menu === 'Storage'" />
           <EnergyWorkbenchPage v-else-if="energySection" :section="energySection" />

@@ -12,13 +12,28 @@ export const taskPages = [
 ] as const
 
 export const governancePages = [
-  ['Pipeline', '设备类型'],
-  ['Points', '测点配置'],
   ['Storage', '数据资产'],
   ['Quality', '数据质量'],
   ['DataLineage', '数据血缘'],
   ['DataAudit', '数据审计'],
 ] as const
+
+export function legacyConfigurationTab(page: string) {
+  switch (page) {
+    case 'Pipeline':
+      return 'device-types'
+    case 'Points':
+      return 'points'
+    case 'Devices':
+      return 'devices'
+    case 'Tasks':
+      return 'collect'
+    case 'Sinks':
+      return 'delivery'
+    default:
+      return null
+  }
+}
 
 export const benefitPages = [
   ['BenefitOverview', '效益总览', '风场及设备 CRPV 综合评估'],

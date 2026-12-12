@@ -2,6 +2,10 @@ type Point = { x: number; y: number }
 type Side =
   | 'left'
   | 'right'
+  | 'left-high'
+  | 'left-low'
+  | 'right-high'
+  | 'right-low'
   | 'top'
   | 'bottom'
   | 'inner-top'
@@ -13,21 +17,29 @@ export const linkPlacements: Record<string, [number, number]> = {
   devices: [24, 208],
   'gateway-g2': [24, 394],
   'data-generator': [24, 538],
-  'collector-reliable': [196, 90],
-  'collector-realtime': [196, 244],
-  nats: [368, 167],
-  sink: [540, 167],
-  kafka: [722, 28],
-  storage: [894, 28],
-  tdengine: [1066, 28],
-  redis: [722, 167],
-  'energy-manager': [894, 167],
-  'gateway-g1': [722, 306],
-  dcems: [894, 306],
-  commander: [540, 456],
+  'collector-reliable': [232, 90],
+  'collector-realtime': [232, 244],
+  nats: [440, 167],
+  sink: [648, 167],
+  kafka: [860, 28],
+  storage: [1068, 28],
+  tdengine: [1276, 28],
+  redis: [860, 167],
+  'energy-manager': [1068, 167],
+  'gateway-g1': [860, 306],
+  dcems: [1068, 306],
+  commander: [648, 456],
 }
 
 const verticalRoutes: Record<string, [Side, Side]> = {
+  'device-rt': ['right-low', 'left-high'],
+  'device-rel': ['right-high', 'left-high'],
+  'g2-collector': ['right-low', 'left-low'],
+  'g2-collector-reliable': ['right-high', 'left-low'],
+  'rt-nats': ['right', 'left-low'],
+  'rel-nats': ['right', 'left-high'],
+  'sink-kafka': ['right-high', 'left'],
+  'sink-g1': ['right-low', 'left'],
   'field-g2': ['bottom', 'top'],
   'g2-devices': ['inner-top', 'inner-bottom'],
   'g2-field': ['return-top', 'return-bottom'],
@@ -60,7 +72,7 @@ export function linkPath(id: string, a: Point, b: Point): string | undefined {
       return path([a, xy(a.x, lane), xy(b.x, lane), b])
     }
     case 'energy-command': {
-      const bypass = a.x + 84
+      const bypass = a.x + 101
       const lane = b.y + 23
       return path([a, xy(a.x, a.y + 12), xy(bypass, a.y + 12), xy(bypass, lane), xy(b.x, lane), b])
     }
@@ -81,9 +93,24 @@ export function linkPath(id: string, a: Point, b: Point): string | undefined {
     }
     case 'command-g2':
       return path([a, xy(b.x + 17, a.y), xy(b.x + 17, b.y), b])
+    case 'device-rt':
+    case 'device-rel':
     case 'g2-collector':
-    case 'g2-collector-reliable':
-      return path([a, xy(a.x + 5, a.y), xy(a.x + 5, b.y), b])
+    case 'g2-collector-reliable': {
+      const lanes = {
+        'device-rt': 39,
+        'device-rel': 45,
+        'g2-collector': 22,
+        'g2-collector-reliable': 12,
+      }
+      const lane = a.x + lanes[id]
+      return path([a, xy(lane, a.y), xy(lane, b.y), b])
+    }
+    case 'sink-kafka':
+    case 'sink-g1': {
+      const lane = a.x + (id === 'sink-kafka' ? 24 : 36)
+      return path([a, xy(lane, a.y), xy(lane, b.y), b])
+    }
     default:
       return undefined
   }
