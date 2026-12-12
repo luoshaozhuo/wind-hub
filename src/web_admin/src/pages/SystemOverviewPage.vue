@@ -6,6 +6,8 @@ import { ApiError } from '../api/client'
 import { overviewApi } from '../api/workbench'
 import {
   canOperateUnit,
+  displayRuntime,
+  runtimeLabel,
   getHostReachability,
   getHostObservation,
   OVERVIEW_REFRESH_MS,
@@ -26,7 +28,8 @@ import {
   type Compose,
   type Role,
 } from '../domain/composeDeployment'
-import { applyServiceChanges, servicePlan } from '../domain/serviceLinks'
+import { canvasLinks, canvasPeers, servicePlan } from '../domain/serviceLinks'
+import { readLinkView, writeLinkView, type LinkView } from '../domain/linkViewCache'
 import { projectDatabase } from '../mocks/projectDatabase'
 import { useAuditPreview } from '../stores/auditPreview'
 import { useAccountPreview } from '../stores/accountPreview'
@@ -81,28 +84,50 @@ const data = computed(() =>
     : undefined,
 )
 const plan = computed(() => servicePlan(compose.value, props.seeded))
-async function applyLinks(changes: { source: string; target: string; enabled: boolean }[]) {
-  const starting = compose.value
-  const result = await refetch({ cancelRefetch: false })
-  if (!result.isSuccess || !result.data) throw Error('未能核对当前实例状态，草稿未丢失。')
-  if (compose.value !== starting) throw Error('部署清单已变化，请核对端点后重试。')
-  const scoped = projectOverview(
-    result.data,
-    starting,
-    new Date(result.dataUpdatedAt).toISOString(),
-    props.seeded,
-  )
-  const next = applyServiceChanges(starting, servicePlan(starting, props.seeded), scoped, changes)
-  if (!saveCompose(next, farm, true)) throw Error('浏览器未能保存链路。原链路仍生效，草稿已保留。')
-  compose.value = next
-  audit.record({
-    actor: account.current?.name ?? '演示会话',
-    category: '部署',
-    action: '保存并生效服务链路',
-    target: props.siteId,
-    result: '成功',
-  })
-}
+const lastLinkView = ref(readLinkView(farm))
+const currentLinkView = computed<LinkView | undefined>(() => {
+  const snapshot = data.value
+  if (!snapshot || error.value) return
+  return {
+    nodes: canvasPeers(snapshot, compose.value).map(({ id, role, title, detail, endpoint }) => {
+      const unit = snapshot.units.find((entry) => entry.id === id)
+      const remote = snapshot.endpoints.find((entry) => entry.id === id)
+      const runtime = unit
+        ? displayRuntime(unit.runtime, getHostObservation(snapshot.hosts, unit.hostId))
+        : undefined
+      const status =
+        runtime === 'unreachable'
+          ? '主机通信异常'
+          : runtime
+            ? runtimeLabel[runtime]
+            : remote
+              ? remote.peers.filter((peer) => peer.state === 'reachable').length +
+                '/' +
+                remote.peers.length
+              : ''
+      return { id, role, title, detail, status, endpoint: !!endpoint }
+    }),
+    links: canvasLinks(compose.value, plan.value, snapshot).map(
+      ({ id, from, to, kind, state }) => ({
+        id,
+        from,
+        to,
+        kind,
+        state,
+      }),
+    ),
+  }
+})
+const linkView = computed(() => currentLinkView.value ?? lastLinkView.value)
+watch(
+  currentLinkView,
+  (snapshot) => {
+    if (!snapshot) return
+    lastLinkView.value = snapshot
+    writeLinkView(farm, snapshot)
+  },
+  { immediate: true },
+)
 function storeCompose(value: Compose, action: string, target: string) {
   compose.value = value
   const stored = saveCompose(value, farm)
@@ -355,7 +380,7 @@ async function run(action: Lifecycle) {
     <header class="overview-title">
       <div class="overview-title-copy">
         <h1 class="app-section-title">系统监控</h1>
-        <p class="app-body">按当前风场部署应用、查看状态或设置服务链路。</p>
+        <p class="app-body">按当前风场部署应用，查看运行状态与服务链路。</p>
       </div>
     </header>
     <el-alert
@@ -366,7 +391,7 @@ async function run(action: Lifecycle) {
       :closable="false"
       show-icon
     />
-    <el-skeleton v-else-if="isPending" animated />
+    <el-skeleton v-else-if="isPending && !linkView" animated />
     <el-alert
       v-if="Object.keys(uncertain).length"
       class="overview-operation-notice"
@@ -381,10 +406,11 @@ async function run(action: Lifecycle) {
       :closable="false"
       show-icon
     />
-    <div v-if="data" class="overview-canvas">
+    <div v-if="data || linkView" class="overview-canvas">
       <el-tabs v-model="view" class="overview-tabs" aria-label="系统监控视图">
         <el-tab-pane label="应用部署" name="deployment" lazy>
           <ComposeDeploymentGrid
+            v-if="data"
             :plan="compose"
             :database="projectDatabase(siteId, seeded)"
             :data="data"
@@ -393,21 +419,21 @@ async function run(action: Lifecycle) {
             @save="storeCompose"
             @select="select"
           />
+          <el-skeleton v-else-if="isPending" animated />
         </el-tab-pane>
         <el-tab-pane label="链路设置" name="communication" lazy>
           <div class="workbench-stack">
             <ServiceLinkCanvas
-              v-if="view === 'communication'"
-              :compose="compose"
-              :plan="plan"
-              :data="data"
-              :apply="applyLinks"
+              v-if="linkView"
+              :snapshot="linkView"
+              :cached="!currentLinkView"
               @select="select"
             />
           </div>
         </el-tab-pane>
       </el-tabs>
       <OverviewInspector
+        v-if="data"
         :open="!!(host || unit || endpoint)"
         :host="host"
         :host-check="hostCheck"
