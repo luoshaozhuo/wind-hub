@@ -1,56 +1,73 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { Handle, MarkerType, Position, VueFlow, type Edge, type Node } from '@xyflow/vue'
+import {
+  BaseEdge,
+  Handle,
+  MarkerType,
+  Position,
+  VueFlow,
+  getSmoothStepPath,
+  type Edge,
+  type Node,
+} from '@xyflow/vue'
 import '@xyflow/vue/style.css'
 import { reachLabel, type Selection } from '../../domain/overview'
 import type { LinkView } from '../../domain/linkViewCache'
+import { linkPath, linkPlacements, linkSides } from '../../domain/linkViewLayout'
 
 const props = defineProps<{ snapshot: LinkView; cached: boolean }>()
 const emit = defineEmits<{ select: [selection: Selection] }>()
 const selectedLink = ref('')
-const placements: Record<string, [number, number]> = {
-  devices: [28, 219],
-  'collector-reliable': [230, 20],
-  'collector-realtime': [230, 147],
-  'gateway-g2': [230, 381],
-  'data-generator': [28, 480],
-  nats: [432, 103],
-  sink: [634, 103],
-  kafka: [836, 20],
-  storage: [1038, 20],
-  tdengine: [1240, 20],
-  redis: [836, 163],
-  'energy-manager': [1038, 187],
-  commander: [836, 401],
-  'gateway-g1': [836, 286],
-  dcems: [1038, 331],
-}
-
+const ports = [
+  ['left', Position.Left],
+  ['right', Position.Right],
+  ['top', Position.Top],
+  ['bottom', Position.Bottom],
+  ['inner-top', Position.Top],
+  ['inner-bottom', Position.Bottom],
+  ['return-top', Position.Top],
+  ['return-bottom', Position.Bottom],
+] as const
+const connected = computed(
+  () => new Set(props.snapshot.links.flatMap(({ from, to }) => [from, to])),
+)
+const unlinked = computed(() => props.snapshot.nodes.filter(({ id }) => !connected.value.has(id)))
 const nodeMap = computed(() => new Map(props.snapshot.nodes.map((node) => [node.id, node])))
 const nodes = computed<Node[]>(() => {
   const counts = new Map<string, number>()
-  return props.snapshot.nodes.map((node, index) => {
-    const ordinal = counts.get(node.role) ?? 0
-    counts.set(node.role, ordinal + 1)
-    const [x, y] = ordinal
-      ? [1240, 225 + ordinal * 105]
-      : (placements[node.role] ?? [28 + index * 47, 600])
-    return {
-      id: node.id,
-      type: 'service',
-      position: { x, y },
-      data: node,
-    }
-  })
+  let extra = 0
+  return props.snapshot.nodes
+    .filter(({ id }) => connected.value.has(id))
+    .map((node) => {
+      const ordinal = counts.get(node.role) ?? 0
+      counts.set(node.role, ordinal + 1)
+      const position = !ordinal ? linkPlacements[node.role] : undefined
+      const [x, y] = position ?? [1208, 120 + extra++ * 96]
+      return {
+        id: node.id,
+        type: 'service',
+        position: { x, y },
+        data: node,
+      }
+    })
 })
 const edges = computed<Edge[]>(() =>
   props.snapshot.links.map((link) => ({
     id: link.id,
     source: link.from,
     target: link.to,
-    type: 'smoothstep',
+    sourceHandle: 'out-' + linkSides(link.id)[0],
+    targetHandle: 'in-' + linkSides(link.id)[1],
+    type: 'route',
     markerEnd: MarkerType.ArrowClosed,
-    label: reachLabel[link.state],
+    ariaLabel:
+      nodeMap.value.get(link.from)?.title +
+      ' → ' +
+      nodeMap.value.get(link.to)?.title +
+      ' · ' +
+      (link.kind === 'control' ? '控制流' : '数据流') +
+      ' · ' +
+      reachLabel[link.state],
     class: 'edge-' + link.state + (link.kind === 'control' ? ' edge-control' : ''),
   })),
 )
@@ -65,6 +82,8 @@ const selectedText = computed(() => {
     nodeMap.value.get(link.from)?.title +
     ' → ' +
     nodeMap.value.get(link.to)?.title +
+    ' · ' +
+    (link.kind === 'control' ? '控制流' : '数据流') +
     ' · ' +
     reachLabel[link.state]
   )
@@ -81,24 +100,25 @@ function selectNode(id: string) {
       <p v-if="cached" class="app-caption" role="status">上次观测缓存，等待当前状态更新。</p>
     </template>
     <el-empty
-      v-if="!nodes.length"
+      v-if="!snapshot.nodes.length"
       description="当前风场尚未部署可显示的业务服务"
       :image-size="72"
     />
     <template v-else>
-      <div class="link-legend app-caption" aria-label="链路图例">
+      <div v-if="nodes.length" class="link-legend app-caption" aria-label="链路图例">
         <span>实线：数据流</span><span>虚线：控制流</span>
         <el-tag size="small" type="success" effect="plain">正常</el-tag>
         <el-tag size="small" type="danger" effect="plain">异常</el-tag>
         <el-tag size="small" type="info" effect="plain">未检测</el-tag>
       </div>
-      <div class="link-viewport" aria-label="业务服务链路图">
+      <div v-if="nodes.length" class="link-viewport" aria-label="业务服务链路图">
         <VueFlow
           :key="graphIdentity"
           id="service-link-canvas"
           :nodes="nodes"
           :edges="edges"
           fit-view
+          :fit-view-options="{ padding: 0.16 }"
           :min-zoom="0.15"
           :max-zoom="1.5"
           :nodes-connectable="false"
@@ -108,10 +128,44 @@ function selectNode(id: string) {
           @node-click="selectNode($event.node.id)"
           @edge-click="selectedLink = $event.edge.id"
         >
+          <template #edge-route="edge">
+            <BaseEdge
+              :id="edge.id"
+              :path="
+                linkPath(
+                  edge.id,
+                  { x: edge.sourceX, y: edge.sourceY },
+                  { x: edge.targetX, y: edge.targetY },
+                ) ?? getSmoothStepPath({ ...edge, borderRadius: 7, offset: 12 })[0]
+              "
+              :marker-end="edge.markerEnd"
+              :interaction-width="14"
+            />
+          </template>
           <template #node-service="{ data }">
             <div class="service-node">
-              <Handle type="target" :position="Position.Left" :is-connectable="false" />
-              <Handle type="source" :position="Position.Right" :is-connectable="false" />
+              <template v-for="[name, position] in ports" :key="name">
+                <Handle
+                  :id="'in-' + name"
+                  type="target"
+                  :position="position"
+                  :is-connectable="false"
+                  :class="{
+                    'offset-port': name.startsWith('inner-'),
+                    'return-port': name.startsWith('return-'),
+                  }"
+                />
+                <Handle
+                  :id="'out-' + name"
+                  type="source"
+                  :position="position"
+                  :is-connectable="false"
+                  :class="{
+                    'offset-port': name.startsWith('inner-'),
+                    'return-port': name.startsWith('return-'),
+                  }"
+                />
+              </template>
               <strong>{{ data.title }}</strong>
               <span
                 >{{ data.detail }}<template v-if="data.status"> · {{ data.status }}</template></span
@@ -121,6 +175,18 @@ function selectNode(id: string) {
         </VueFlow>
       </div>
       <p v-if="selectedText" class="app-caption" role="status">{{ selectedText }}</p>
+      <div v-if="unlinked.length" class="unlinked-services">
+        <span class="app-caption">未显示链路的实例</span>
+        <el-button
+          v-for="node in unlinked"
+          :key="node.id"
+          text
+          :disabled="cached"
+          @click="selectNode(node.id)"
+        >
+          {{ node.title }} · {{ node.detail }}
+        </el-button>
+      </div>
     </template>
   </el-card>
 </template>
@@ -136,7 +202,7 @@ function selectNode(id: string) {
   height: clamp(330px, 52vh, 535px);
   border: 1px solid var(--app-border);
   border-radius: var(--app-panel-radius);
-  background: var(--app-bg-subtle);
+  background: var(--el-bg-color);
 }
 .service-node {
   width: 158px;
@@ -157,12 +223,31 @@ function selectNode(id: string) {
   font-size: var(--app-font-caption);
   color: var(--el-text-color-secondary);
 }
+.unlinked-services {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--app-space-2);
+  margin-block-start: var(--app-space-2);
+}
+.unlinked-services .el-button {
+  margin: 0;
+}
+.service-node :deep(.offset-port) {
+  left: 76%;
+}
+.service-node :deep(.return-port) {
+  left: 25%;
+}
 .service-node :deep(.vue-flow__handle) {
   opacity: 0;
   pointer-events: none;
 }
 .link-viewport :deep(.vue-flow__edge-path) {
   stroke-width: 2;
+}
+.link-viewport :deep(.vue-flow__edge.selected .vue-flow__edge-path) {
+  stroke-width: 3;
 }
 .link-viewport :deep(.edge-control .vue-flow__edge-path) {
   stroke-dasharray: 6 4;
