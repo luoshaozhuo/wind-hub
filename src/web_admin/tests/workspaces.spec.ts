@@ -70,6 +70,10 @@ it.each([
       ['DeviceControl', '单机控制'],
       ['DeviceFaults', '故障信息'],
       ['ProductionReports', '生产报表'],
+      ['WindSolarResources', '风光资源'],
+      ['MaintenanceOrders', '运维工单'],
+      ['ElectricalTopology', '电气拓扑'],
+      ['NetworkTopology', '网络拓扑'],
     ],
   ],
   [
