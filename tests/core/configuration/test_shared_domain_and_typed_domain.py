@@ -12,6 +12,7 @@ import pytest
 
 from contracts import configuration_pb2 as pb
 from core.configuration.typed_domain import _writable, build_runtime_domain
+from core.domain import PointAccess
 from core.domain.unit import Quantity, Unit, UnitCatalog
 
 pytestmark = [pytest.mark.module, pytest.mark.functional]
@@ -296,8 +297,6 @@ def test_ads_typed_snapshot_admits_symbol_write_without_weakening_other_protocol
         point_tables_source=(table,),
         enabled_ids=frozenset({"ads-1"}),
     )
-    from core.domain import PointAccess
-
     assert snapshot.point_tables["ads-table"].points["active_power_setpoint"].access is (
         PointAccess.READ_WRITE
     )
