@@ -39,3 +39,15 @@
   }
   .workbench-top .header-title {max-width:100%}
 }
+
+.admin-workbench-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--app-toolbar-gap);
+}
+.admin-workbench-heading-copy { display: grid; gap: var(--app-space-1); }
+.admin-workbench-heading-copy p { margin: 0; }
+.admin-compact-stack { gap: var(--app-space-3); }
+.governance-heading { margin-bottom: var(--app-space-3); }

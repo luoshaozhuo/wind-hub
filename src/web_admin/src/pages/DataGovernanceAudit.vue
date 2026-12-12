@@ -1,16 +1,21 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { WORKBENCH_MOCK } from '../api/workbench'
-import WorkbenchHeader from '../components/workbench/WorkbenchHeader.vue'
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
-import { dataAuditViews, filterDataAudit } from '../domain/dataAudit'
+import { auditActorType, dataAuditViews, filterDataAudit } from '../domain/dataAudit'
 import type { DataAuditView } from '../domain/dataAudit'
-import { auditResults, dataAuditScopes, useAuditPreview } from '../stores/auditPreview'
-import type { DataAuditScope } from '../stores/auditPreview'
+import {
+  auditResults,
+  dataAuditActors,
+  dataAuditScopes,
+  useAuditPreview,
+} from '../stores/auditPreview'
+import type { DataAuditActor, DataAuditScope } from '../stores/auditPreview'
 import { formatTimestamp } from '../utils/format'
 
 const audit = useAuditPreview()
-const view = ref<DataAuditView>('访问')
+const view = ref<DataAuditView>('all')
+const actorType = ref<DataAuditActor | 'all'>('all')
 const scope = ref<DataAuditScope | 'all'>('all')
 const outcome = ref('all')
 const query = ref('')
@@ -20,6 +25,7 @@ const size = 15
 const matches = computed(() =>
   filterDataAudit(audit.events, {
     view: view.value,
+    actorType: actorType.value,
     scope: scope.value,
     result: outcome.value,
     query: query.value,
@@ -34,7 +40,7 @@ const drawer = computed({
   },
 })
 const time = (at: string) => formatTimestamp(new Date(at))
-watch([view, scope, outcome, query], () => {
+watch([view, actorType, scope, outcome, query], () => {
   page.value = 1
 })
 watch(
@@ -46,11 +52,7 @@ watch(
 </script>
 
 <template>
-  <div class="workbench-stack">
-    <WorkbenchHeader
-      title="数据审计"
-      description="查询数据治理各视图及配置文件操作，不包含账号操作或模块运行日志。"
-    />
+  <div class="workbench-stack admin-compact-stack">
     <el-alert
       v-if="!WORKBENCH_MOCK"
       title="正式数据审计服务尚未接入"
@@ -61,11 +63,10 @@ watch(
     <WorkbenchPanel
       v-else
       compact
-      title="审计记录"
-      description="时间按浏览器本地时区显示。样例与当前预览记录分别标记，不记录配置正文或数据内容。"
+      title="数据审计"
+      description="仅记录手工或外部应用的数据访问、下载和修改。样例与本次预览分别标记，时间为浏览器本地时间。"
     >
       <div class="workbench-stack">
-        <el-segmented v-model="view" :options="dataAuditViews.slice()" aria-label="记录类型" />
         <el-form class="workbench-query" label-position="top">
           <el-form-item label="搜索">
             <el-input
@@ -74,6 +75,22 @@ watch(
               clearable
               placeholder="编号 / 操作者 / 操作 / 对象"
             />
+          </el-form-item>
+          <el-form-item label="记录类型">
+            <el-select v-model="view" aria-label="记录类型">
+              <el-option
+                v-for="item in dataAuditViews"
+                :key="item.value"
+                :label="item.label"
+                :value="item.value"
+              />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="访问方式">
+            <el-select v-model="actorType" aria-label="访问方式">
+              <el-option label="全部" value="all" />
+              <el-option v-for="item in dataAuditActors" :key="item" :label="item" :value="item" />
+            </el-select>
           </el-form-item>
           <el-form-item label="范围">
             <el-select v-model="scope" aria-label="数据审计范围">
@@ -100,7 +117,10 @@ watch(
           </el-table-column>
           <el-table-column prop="actor" label="操作者" min-width="100" />
           <el-table-column prop="scope" label="范围" width="85" />
-          <el-table-column v-if="view === 'all'" prop="kind" label="分类" width="65" />
+          <el-table-column prop="kind" label="类型" width="65" />
+          <el-table-column label="访问方式" width="85">
+            <template #default="{ row }">{{ auditActorType(row) }}</template>
+          </el-table-column>
           <el-table-column prop="action" label="操作" min-width="125" />
           <el-table-column prop="target" label="对象" min-width="120" show-overflow-tooltip />
           <el-table-column label="结果" width="90">
@@ -132,11 +152,12 @@ watch(
         />
       </div>
     </WorkbenchPanel>
-    <el-drawer v-model="drawer" title="操作追溯" size="min(30rem, 100vw)" append-to-body>
+    <el-drawer v-model="drawer" title="数据审计详情" size="min(30rem, 100vw)" append-to-body>
       <el-descriptions v-if="selected" :column="1" border size="small">
         <el-descriptions-item label="事件编号">{{ selected.id }}</el-descriptions-item>
         <el-descriptions-item label="时间">{{ time(selected.at) }}</el-descriptions-item>
         <el-descriptions-item label="操作者">{{ selected.actor }}</el-descriptions-item>
+        <el-descriptions-item label="访问方式">{{ auditActorType(selected) }}</el-descriptions-item>
         <el-descriptions-item label="范围">{{ selected.scope }}</el-descriptions-item>
         <el-descriptions-item label="分类">{{ selected.kind }}</el-descriptions-item>
         <el-descriptions-item label="操作">{{ selected.action }}</el-descriptions-item>

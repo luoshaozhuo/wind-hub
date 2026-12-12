@@ -369,10 +369,10 @@ function downloadCurrent() {
     file.value,
     new Blob([yamlFiles.value[file.value] || ''], { type: 'text/yaml;charset=utf-8' }),
   )
-  auditAttempt('下载配置文件', file.value, '访问')('成功')
+  auditAttempt('下载配置文件', file.value, '下载')('成功')
 }
 async function createBackup() {
-  const record = auditAttempt('下载配置归档', '配置文件', '访问')
+  const record = auditAttempt('下载配置归档', '配置文件', '下载')
   try {
     const archive = await downloadConfigBackup()
     const stamp = new Date().toISOString().replace(/[-:]/g, '').replace('T', '_').slice(0, 15)

@@ -44,7 +44,7 @@ async function download() {
   const current = hash.value
   if (!current || !canOperate.value) return
   busy.value = 'backup'
-  const record = auditAttempt('下载配置备份', props.siteId, '访问')
+  const record = auditAttempt('下载配置备份', props.siteId, '下载')
   try {
     const blob = await projectConfigApi.backup(props.siteId, current)
     const url = URL.createObjectURL(blob)

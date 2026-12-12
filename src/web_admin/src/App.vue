@@ -18,6 +18,7 @@ import OperatingBenefitsPage from './pages/OperatingBenefitsPage.vue'
 import DataLineagePreview from './pages/DataLineagePreview.vue'
 import WorkbenchPanel from './components/workbench/WorkbenchPanel.vue'
 import ConfigDraftEditor from './components/workbench/ConfigDraftEditor.vue'
+import WorkbenchHeader from './components/workbench/WorkbenchHeader.vue'
 import ProjectSettingsPage from './pages/ProjectSettingsPage.vue'
 import LogsPage from './pages/LogsPage.vue'
 import AdminWorkbenchPage from './pages/AdminWorkbenchPage.vue'
@@ -98,18 +99,13 @@ const governanceSection = computed(() => {
   if (WORKBENCH_MOCK && menu.value === 'Config') {
     if (configurationTab.value === 'device-types') return '设备类型'
     if (configurationTab.value === 'points') return '测点配置'
+    if (configurationTab.value === 'collect') return '采集任务'
+    if (configurationTab.value === 'delivery') return '分发任务'
   }
   return governanceTabs.find(([key]) => key === menu.value && key !== 'DataAudit')?.[1]
 })
 const governanceEdits: string[] = []
 if (WORKBENCH_MOCK) {
-  watch(
-    [governanceSection, signedOut],
-    ([section, out]) => {
-      if (section && !out) auditAttempt('打开治理视图', section, '访问', '数据治理')('成功')
-    },
-    { immediate: true },
-  )
   configStore.$onAction(({ name, after }) => {
     if (name === 'mutate' && governanceSection.value) {
       const record = auditAttempt('提交配置修改', governanceSection.value, '修改', '数据治理')
@@ -149,7 +145,8 @@ const siteScoped = computed(() => menu.value === 'Debug')
 const seededSiteView = computed(
   () =>
     ['benefits', 'energy', 'analysis'].includes(workspace.value.id) ||
-    (inTasks.value && !['Pipeline', 'Points', 'DataLineage', 'DataAudit'].includes(menu.value)) ||
+    (inTasks.value &&
+      !['Pipeline', 'Points', 'DataLineage', 'DataAudit', 'Storage'].includes(menu.value)) ||
     menu.value === 'Reload',
 )
 const { connecting, apiError, retry, settingsPending } = useServerSnapshot(
@@ -334,6 +331,13 @@ const energySection = computed(() =>
           <template #default><el-button size="small" @click="retry">Retry</el-button></template>
         </el-alert>
         <section class="content">
+          <WorkbenchHeader
+            v-if="inTasks && WORKBENCH_MOCK"
+            compact
+            class="governance-heading"
+            title="数据治理"
+            description="查看风场数据资产、质量、血缘与审计记录。"
+          />
           <el-tabs
             v-if="inTasks"
             :model-value="menu"
@@ -501,7 +505,12 @@ const energySection = computed(() =>
             :seeded="!!activeSite && activeSite === configStore.systemInfo.siteId.trim()"
           />
           <PipelinePage v-else-if="menu === 'Pipeline'" @navigate="selectMenu" />
-          <StorageWorkbenchPage v-else-if="menu === 'Storage'" />
+          <StorageWorkbenchPage
+            v-else-if="menu === 'Storage'"
+            :key="activeSite"
+            :site-id="activeSite"
+            :seeded="!!activeSite && activeSite === configStore.systemInfo.siteId.trim()"
+          />
           <EnergyWorkbenchPage v-else-if="energySection" :section="energySection" />
           <ExplorationWorkspacePage
             v-else-if="workspace.id === 'analysis'"

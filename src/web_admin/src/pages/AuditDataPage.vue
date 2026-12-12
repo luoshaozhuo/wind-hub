@@ -30,8 +30,9 @@ const rows = computed(() =>
 )
 </script>
 <template>
-  <div class="workbench-stack">
+  <div class="workbench-stack admin-compact-stack">
     <WorkbenchHeader
+      compact
       title="操作审计"
       description="按操作者、操作对象和结果查询管理操作，与模块运行日志分开。"
     />

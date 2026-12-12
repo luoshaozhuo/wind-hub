@@ -59,8 +59,8 @@ async function save() {
 }
 </script>
 <template>
-  <div class="workbench-stack">
-    <WorkbenchHeader title="用户管理" description="查看用户、角色与账号状态。" />
+  <div class="workbench-stack admin-compact-stack">
+    <WorkbenchHeader compact title="用户管理" description="查看用户、角色与账号状态。" />
     <el-alert
       v-if="!WORKBENCH_MOCK"
       title="正式账号服务尚未接入"

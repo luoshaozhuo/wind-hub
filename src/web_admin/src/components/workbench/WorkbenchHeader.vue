@@ -1,9 +1,16 @@
 <script setup lang="ts">
-defineProps<{ title: string; description?: string }>()
+defineProps<{ title: string; description?: string; compact?: boolean }>()
 </script>
 
 <template>
-  <div class="head workbench-page-head">
+  <header v-if="compact" class="admin-workbench-heading">
+    <div class="admin-workbench-heading-copy">
+      <h1 class="app-section-title">{{ title }}</h1>
+      <p v-if="description" class="app-body">{{ description }}</p>
+    </div>
+    <div v-if="$slots.actions" class="app-actions"><slot name="actions" /></div>
+  </header>
+  <div v-else class="head workbench-page-head">
     <div>
       <h1>{{ title }}</h1>
       <p v-if="description" class="subtle">{{ description }}</p>

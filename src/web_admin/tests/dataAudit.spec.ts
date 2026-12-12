@@ -49,3 +49,45 @@ it('separates access and changes, excludes account data and traces confirmed res
     }),
   ).toHaveLength(0)
 })
+
+it('filters real access, download and change records by actor, never tab visits or operational events', () => {
+  setActivePinia(createPinia())
+  const audit = useAuditPreview()
+  const base = {
+    actor: 'QA',
+    category: '数据治理',
+    scope: '数据治理',
+    target: 'test-dataset',
+    result: '成功',
+  } as const
+  audit.record({ ...base, kind: '访问', action: '打开治理视图' })
+  audit.record({ ...base, kind: '操作', action: '刷新运行状态' })
+  const download = audit.record({ ...base, kind: '下载', action: '导出数据' })
+  const access = audit.record({ ...base, kind: '访问', action: '查询测点', actorType: '外部应用' })
+  expect(
+    filterDataAudit(audit.events, {
+      view: 'all',
+      scope: 'all',
+      result: 'all',
+      query: 'test-dataset',
+    }).map(({ id }) => id),
+  ).toEqual([access, download])
+  expect(
+    filterDataAudit(audit.events, {
+      view: '下载',
+      actorType: '手工',
+      scope: 'all',
+      result: 'all',
+      query: 'test-dataset',
+    }).map(({ id }) => id),
+  ).toEqual([download])
+  expect(
+    filterDataAudit(audit.events, {
+      view: 'all',
+      actorType: '外部应用',
+      scope: 'all',
+      result: 'all',
+      query: 'test-dataset',
+    }).map(({ id }) => id),
+  ).toEqual([access])
+})

@@ -3,6 +3,8 @@ import { useAuditAttempt } from '../composables/useAuditAttempt'
 const auditAttempt = useAuditAttempt()
 import * as echarts from 'echarts'
 import { InfoFilled } from '@element-plus/icons-vue'
+import { ElTabPane, ElTabs } from 'element-plus'
+import { WORKBENCH_MOCK } from '../api/workbench'
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useIntervalFn } from '@vueuse/core'
 import { useViewport } from '../composables/useViewport'
@@ -40,7 +42,7 @@ interface QualityDrawer {
   problems: QualityProblem[]
 }
 
-const activeTab = ref<'channel' | 'data'>('channel')
+const activeTab = ref<'channel' | 'data'>(WORKBENCH_MOCK ? 'data' : 'channel')
 const channelWindow = ref<WindowRange>('24 h')
 const dataWindow = ref<WindowRange>('24 h')
 const { isMobile, isTablet } = useViewport()
@@ -73,8 +75,8 @@ const chartEl = ref<HTMLElement | null>(null)
 let chart: echarts.ECharts | null = null
 
 // 统一窗口数据源（§11–§15）：切窗口时 summary / events / metrics / dimensions / issues 全部联动。
-const channelQuality = useQuality(channelWindow)
 const dataQuality = useQuality(dataWindow)
+const channelQuality = WORKBENCH_MOCK ? dataQuality : useQuality(channelWindow)
 const sourceOf = (query: typeof channelQuality.query) =>
   dataSourceState({
     isPending: query.isPending.value,
@@ -208,13 +210,56 @@ const dimensionInfo: Record<string, { definition: string; method: string; thresh
   },
 }
 
+const qualityWindows = WORKBENCH_MOCK
+  ? [
+      { label: '1 小时', value: '1 h' },
+      { label: '24 小时', value: '24 h' },
+      { label: '7 天', value: '7 d' },
+    ]
+  : ['1 h', '24 h', '7 d']
+const metricText: Record<string, { label: string; hint: string }> = {
+  expected_points: { label: '应采测点数', hint: '所选时段内运行任务预计采集的测点数' },
+  collected_points: { label: '已采测点数', hint: '采集成功的测点数' },
+  stale_points: { label: '未及时更新的测点数', hint: '没有新鲜样本的测点数' },
+  dropped_points: { label: '丢弃测点数', hint: '交付前被丢弃的测点数' },
+}
+const dimensionsText: Record<string, string> = {
+  continuity: '连续性',
+  timeliness: '及时性',
+  completeness: '完整性',
+  validity: '有效性',
+  delivery: '交付完整性',
+}
+const statusText: Record<string, string> = {
+  ok: '正常',
+  normal: '正常',
+  healthy: '正常',
+  warning: '警告',
+  critical: '严重',
+  fault: '故障',
+  failed: '失败',
+}
+const objectText: Record<string, string> = {
+  acquisition: '采集',
+  delivery: '交付',
+  task: '任务',
+  device: '设备',
+  point: '测点',
+  sink: '分发目标',
+}
+const localized = (english: string, chinese: string) => (WORKBENCH_MOCK ? chinese : english)
+const localValue = (value: string, labels: Record<string, string>) =>
+  WORKBENCH_MOCK ? (labels[value.toLowerCase()] ?? value) : value
+const metricCopy = (metric: (typeof dataMetrics.value)[number]) =>
+  (WORKBENCH_MOCK && metricText[metric.key]) || metric
+
 function openMetric(metric: (typeof dataMetrics.value)[number]) {
   const detail = qualityMetricDetail(metric.key, dataQuality.view.value)
   resetDrawerPages()
   drawer.value = {
     kind: 'data-metric',
-    title: metric.label,
-    subtitle: `${metric.value} · ${metric.hint}`,
+    title: metricCopy(metric).label,
+    subtitle: `${metric.value} · ${metricCopy(metric).hint}`,
     distribution: [],
     tasks: detail.tasks,
     devices: detail.devices,
@@ -229,7 +274,7 @@ function openDimension(row: (typeof dimensionRows.value)[number]) {
   resetDrawerPages()
   drawer.value = {
     kind: 'dimension',
-    title: row.dimension,
+    title: WORKBENCH_MOCK ? (dimensionsText[row.key] ?? row.dimension) : row.dimension,
     subtitle: `${dataWindow.value} · ${row.metric} · ${row.detail}`,
     distribution: detail.distribution,
     tasks: [],
@@ -288,16 +333,24 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="quality-page">
-    <div class="head">
+  <div class="quality-page" :class="{ 'quality-mock': WORKBENCH_MOCK }">
+    <header v-if="WORKBENCH_MOCK" class="quality-page-heading">
+      <h1 class="app-section-title">数据质量</h1>
+      <p class="app-body">查看数据质量指标、质量维度和当前异常。</p>
+    </header>
+    <div v-else class="head">
       <div>
         <h1>Quality</h1>
         <p>采集链路质量、数据质量与异常定位</p>
       </div>
     </div>
 
-    <el-tabs v-model="activeTab">
-      <el-tab-pane label="Channel Quality" name="channel">
+    <component
+      :is="WORKBENCH_MOCK ? 'div' : ElTabs"
+      v-bind="WORKBENCH_MOCK ? {} : { modelValue: activeTab }"
+      @update:model-value="activeTab = $event"
+    >
+      <el-tab-pane v-if="!WORKBENCH_MOCK" label="Channel Quality" name="channel">
         <div class="channel-window-bar">
           <DataSourceBadge :state="channelSource" />
           <el-segmented v-model="channelWindow" :options="['1 h', '24 h', '7 d']" />
@@ -451,13 +504,29 @@ onBeforeUnmount(() => {
         </section>
       </el-tab-pane>
 
-      <el-tab-pane label="Data Quality" name="data">
+      <component
+        :is="WORKBENCH_MOCK ? 'section' : ElTabPane"
+        v-bind="WORKBENCH_MOCK ? {} : { label: 'Data Quality', name: 'data' }"
+      >
         <div class="quality-toolbar">
           <div>
-            <h2>Data Quality <DataSourceBadge :state="dataSource" /></h2>
-            <p>点击指标查看受影响的 Task / Device / Point 以及错误信息。</p>
+            <h2>
+              {{ localized('Data Quality', '质量指标') }} <DataSourceBadge :state="dataSource" />
+            </h2>
+            <p>
+              {{
+                localized(
+                  '点击指标查看受影响的 Task / Device / Point 以及错误信息。',
+                  '点击指标，查看受影响的任务、设备、测点以及错误详情。',
+                )
+              }}
+            </p>
           </div>
-          <el-segmented v-model="dataWindow" :options="['1 h', '24 h', '7 d']" />
+          <el-segmented
+            v-model="dataWindow"
+            :options="qualityWindows"
+            aria-label="数据质量时间范围"
+          />
         </div>
 
         <p v-if="dataSource !== 'valid'" class="source-empty">— · 数据质量指标不可用</p>
@@ -466,18 +535,25 @@ onBeforeUnmount(() => {
             v-for="metric in dataMetrics"
             :key="metric.key"
             shadow="never"
+            role="button"
+            tabindex="0"
             @click="openMetric(metric)"
+            @keydown.enter.prevent="openMetric(metric)"
+            @keydown.space.prevent="openMetric(metric)"
           >
-            <span>{{ metric.label }}</span
+            <span>{{ metricCopy(metric).label }}</span
             ><b>{{ metric.value }}</b
-            ><small>{{ metric.hint }}</small>
+            ><small>{{ metricCopy(metric).hint }}</small>
           </el-card>
         </div>
 
         <section class="quality-section">
           <div class="section-head">
             <div>
-              <h2>Quality Dimensions <DataSourceBadge :state="dataSource" /></h2>
+              <h2>
+                {{ localized('Quality Dimensions', '质量维度') }}
+                <DataSourceBadge :state="dataSource" />
+              </h2>
               <p>点击维度查看分布以及质量较差的对象。</p>
             </div>
           </div>
@@ -488,23 +564,40 @@ onBeforeUnmount(() => {
               :key="row.key"
               shadow="never"
               class="dimension-card"
+              role="button"
+              tabindex="0"
               @click="openDimension(row)"
+              @keydown.enter.prevent="openDimension(row)"
+              @keydown.space.prevent="openDimension(row)"
             >
               <div class="dimension-head">
                 <span class="dimension-title">
-                  <span class="dimension-name app-panel-title">{{ row.dimension }}</span>
-                  <el-tooltip placement="top" :show-after="150">
+                  <span class="dimension-name app-panel-title">{{
+                    WORKBENCH_MOCK ? (dimensionsText[row.key] ?? row.dimension) : row.dimension
+                  }}</span>
+                  <el-tooltip v-if="dimensionInfo[row.key]" placement="top" :show-after="150">
                     <template #content>
                       <div class="dimension-help">
-                        <div><b>Definition</b>：{{ dimensionInfo[row.key].definition }}</div>
-                        <div><b>Method</b>：{{ dimensionInfo[row.key].method }}</div>
-                        <div><b>Threshold</b>：{{ dimensionInfo[row.key].threshold }}</div>
+                        <div>
+                          <b>{{ localized('Definition', '定义') }}</b
+                          >：{{ dimensionInfo[row.key].definition }}
+                        </div>
+                        <div>
+                          <b>{{ localized('Method', '计算方法') }}</b
+                          >：{{ dimensionInfo[row.key].method }}
+                        </div>
+                        <div>
+                          <b>{{ localized('Threshold', '判定阈值') }}</b
+                          >：{{ dimensionInfo[row.key].threshold }}
+                        </div>
                       </div>
                     </template>
                     <el-icon class="info-icon" @click.stop><InfoFilled /></el-icon>
                   </el-tooltip>
                 </span>
-                <el-tag :type="stateType(row.status)" size="small">{{ row.status }}</el-tag>
+                <el-tag :type="stateType(row.status)" size="small">{{
+                  localValue(row.status, statusText)
+                }}</el-tag>
               </div>
               <span class="dimension-metric">{{ row.metric }}</span>
               <span class="dimension-detail">{{ row.detail }}</span>
@@ -515,37 +608,62 @@ onBeforeUnmount(() => {
         <section class="quality-section">
           <div class="section-head">
             <div>
-              <h2>Active Data Issues <DataSourceBadge :state="dataSource" /></h2>
+              <h2>
+                {{ localized('Active Data Issues', '当前数据问题') }}
+                <DataSourceBadge :state="dataSource" />
+              </h2>
               <p>当前未恢复的问题直接展示。</p>
             </div>
           </div>
           <el-card shadow="never">
             <el-table :data="dataSource === 'valid' ? activeIssues : []">
-              <el-table-column label="Level" width="90"
+              <el-table-column :label="localized('Level', '级别')" width="90"
                 ><template #default="{ row }"
-                  ><el-tag :type="stateType(row.level)">{{ row.level }}</el-tag></template
+                  ><el-tag :type="stateType(row.level)">{{
+                    localValue(row.level, statusText)
+                  }}</el-tag></template
                 ></el-table-column
               >
-              <el-table-column prop="object" label="Object" min-width="140" />
-              <el-table-column v-if="!isMobile" prop="kind" label="Type" width="90" />
-              <el-table-column prop="dimension" label="Dimension" min-width="120" />
-              <el-table-column prop="issue" label="Issue" min-width="180" />
-              <el-table-column v-if="!isTablet" prop="duration" label="Duration" width="100" />
+              <el-table-column prop="object" :label="localized('Object', '对象')" min-width="140" />
+              <el-table-column
+                v-if="!isMobile"
+                prop="kind"
+                :label="localized('Type', '类型')"
+                width="90"
+              >
+                <template #default="{ row }">{{ localValue(row.kind, objectText) }}</template>
+              </el-table-column>
+              <el-table-column
+                prop="dimension"
+                :label="localized('Dimension', '质量维度')"
+                min-width="120"
+              >
+                <template #default="{ row }">{{
+                  localValue(row.dimension, dimensionsText)
+                }}</template>
+              </el-table-column>
+              <el-table-column prop="issue" :label="localized('Issue', '问题')" min-width="180" />
+              <el-table-column
+                v-if="!isTablet"
+                prop="duration"
+                :label="localized('Duration', '持续时间')"
+                width="100"
+              />
               <el-table-column
                 prop="error"
-                label="Last Error"
+                :label="localized('Last Error', '最近错误')"
                 min-width="220"
                 show-overflow-tooltip
               />
             </el-table>
           </el-card>
         </section>
-      </el-tab-pane>
-    </el-tabs>
+      </component>
+    </component>
 
     <el-drawer
       v-model="drawerOpen"
-      :title="drawer?.title || 'Quality Detail'"
+      :title="drawer?.title || localized('Quality Detail', '数据质量详情')"
       :size="isMobile ? '100%' : 'min(var(--app-drawer-width-md), 86vw)'"
       append-to-body
     >
@@ -553,23 +671,38 @@ onBeforeUnmount(() => {
         <p class="drawer-subtitle">{{ drawer.subtitle }}</p>
 
         <section v-if="drawer.distribution.length" class="drawer-section">
-          <h3>Distribution</h3>
+          <h3>{{ localized('Distribution', '分布') }}</h3>
           <div ref="chartEl" class="distribution-chart"></div>
         </section>
 
         <section v-if="drawer.kind === 'dimension'" class="drawer-section">
-          <h3>Problem Objects</h3>
-          <el-table :data="pagedDrawerProblems" empty-text="No degraded objects">
-            <el-table-column prop="object" label="Object" min-width="160" />
-            <el-table-column prop="kind" label="Type" width="90" />
-            <el-table-column prop="metric" label="Metric" min-width="130" />
-            <el-table-column v-if="!isMobile" prop="expected" label="Expected" min-width="130" />
-            <el-table-column label="State" width="100"
+          <h3>{{ localized('Problem Objects', '问题对象') }}</h3>
+          <el-table
+            :data="pagedDrawerProblems"
+            :empty-text="localized('No degraded objects', '暂无问题对象')"
+          >
+            <el-table-column prop="object" :label="localized('Object', '对象')" min-width="160" />
+            <el-table-column prop="kind" :label="localized('Type', '类型')" width="90" />
+            <el-table-column prop="metric" :label="localized('Metric', '指标')" min-width="130" />
+            <el-table-column
+              v-if="!isMobile"
+              prop="expected"
+              :label="localized('Expected', '预期')"
+              min-width="130"
+            />
+            <el-table-column :label="localized('State', '状态')" width="100"
               ><template #default="{ row }"
-                ><el-tag :type="stateType(row.state)">{{ row.state }}</el-tag></template
+                ><el-tag :type="stateType(row.state)">{{
+                  localValue(row.state, statusText)
+                }}</el-tag></template
               ></el-table-column
             >
-            <el-table-column prop="error" label="Error" min-width="180" show-overflow-tooltip />
+            <el-table-column
+              prop="error"
+              :label="localized('Error', '错误')"
+              min-width="180"
+              show-overflow-tooltip
+            />
           </el-table>
           <div v-if="drawer.problems.length > drawerPageSizes.problems" class="pagination">
             <el-pagination
@@ -583,7 +716,7 @@ onBeforeUnmount(() => {
         </section>
 
         <section v-if="drawer.tasks.length" class="drawer-section">
-          <h3>Affected Tasks</h3>
+          <h3>{{ localized('Affected Tasks', '受影响任务') }}</h3>
           <el-table :data="pagedDrawerTasks"
             ><el-table-column
               v-for="key in Object.keys(drawer.tasks[0] || {})"
@@ -604,7 +737,7 @@ onBeforeUnmount(() => {
         </section>
 
         <section v-if="drawer.devices.length" class="drawer-section">
-          <h3>Affected Devices / Objects</h3>
+          <h3>{{ localized('Affected Devices / Objects', '受影响设备或对象') }}</h3>
           <el-table :data="pagedDrawerDevices"
             ><el-table-column
               v-for="key in Object.keys(drawer.devices[0] || {})"
@@ -625,7 +758,7 @@ onBeforeUnmount(() => {
         </section>
 
         <section v-if="drawer.errors.length" class="drawer-section">
-          <h3>Errors / Evidence</h3>
+          <h3>{{ localized('Errors / Evidence', '错误与依据') }}</h3>
           <el-table :data="pagedDrawerErrors"
             ><el-table-column
               v-for="key in Object.keys(drawer.errors[0] || {})"
@@ -650,6 +783,29 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.quality-page-heading {
+  margin-block-end: var(--app-space-3);
+}
+.quality-page-heading p {
+  margin: var(--app-space-1) 0 0;
+}
+.quality-mock .quality-toolbar {
+  margin-block-end: var(--app-space-3);
+}
+.quality-mock .quality-section {
+  margin-block-start: var(--app-space-4);
+}
+.quality-mock .metric-grid {
+  margin-block-end: var(--app-space-4);
+}
+.quality-mock .metric-grid :deep(.el-card__body),
+.quality-mock .dimension-card :deep(.el-card__body) {
+  padding: var(--app-space-3);
+}
+.quality-mock .quality-section :deep(.el-table) {
+  --el-table-row-hover-bg-color: var(--app-bg-subtle);
+}
+
 .source-empty {
   padding: var(--app-space-3);
   color: var(--app-text-muted);

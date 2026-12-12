@@ -138,6 +138,11 @@ function download(version?: string) {
     ? 'wind-hub-mock-config-' + version + '.sqlite3'
     : activeSite.value + '-mock-config.sqlite3'
   link.click()
+  auditAttempt(
+    version ? '下载 SQLite 样例' : '下载当前 SQLite 配置库',
+    version ?? activeSite.value,
+    '下载',
+  )('成功')
   window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 </script>

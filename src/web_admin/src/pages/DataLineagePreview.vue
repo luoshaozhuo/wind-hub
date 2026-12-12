@@ -1,52 +1,198 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { readCompose } from '../domain/composeDeployment'
-import { planLinks, peerName } from '../domain/deploymentPlan'
+import { plannedDataLinks, tracePoint } from '../domain/dataLineage'
+import { pointsOfTable } from '../domain/points'
+import { previewDevices } from '../mocks/farmCatalog'
 import { useConfigStore } from '../stores/config'
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
 
 const props = defineProps<{ siteId: string; seeded: boolean }>()
 const config = useConfigStore()
-const tasks = computed(() =>
-  !props.seeded
-    ? []
-    : config.tasks.map((t) => ({
-        id: t.task_id,
-        source: t.device || (t.device_group ? '设备组 ' + t.device_group : '—'),
-        points: t.point_group || '—',
-        delivery: t.sinks.join('、') || '未配置分发',
-      })),
+const devices = computed(() =>
+  previewDevices(props.siteId, config.systemInfo.siteId.trim(), config.devices),
 )
-const links = computed(() => {
-  if (!props.siteId) return []
-  const compose = readCompose(props.seeded ? '' : props.siteId)
-  const list = compose.doc['x-wind-hub-links']
-  if (!Array.isArray(list)) return []
-  return planLinks
-    .filter((l) => list.includes(l.id) && !l.label.startsWith('控制'))
-    .map((l) => ({ from: peerName(l.from), to: peerName(l.to), relation: l.label }))
+const deviceId = ref('')
+const pointId = ref('')
+const device = computed(() => devices.value.find((row) => row.device_id === deviceId.value))
+const model = computed(() => config.deviceModels.find((row) => row.id === device.value?.model))
+const points = computed(() => (model.value ? pointsOfTable(config, model.value.point_table) : []))
+
+watch(
+  [devices, () => props.siteId],
+  () => {
+    if (!devices.value.some(({ device_id }) => device_id === deviceId.value))
+      deviceId.value = devices.value[0]?.device_id ?? ''
+  },
+  { immediate: true },
+)
+watch(
+  [points, deviceId],
+  ([values], old) => {
+    if (old?.[1] !== deviceId.value || !values.some(({ point_id }) => point_id === pointId.value))
+      pointId.value = values[0]?.point_id ?? ''
+  },
+  { immediate: true },
+)
+
+const trace = computed(() => {
+  if (!device.value || !pointId.value) return
+  return tracePoint(
+    {
+      deviceModels: config.deviceModels,
+      pointTables: config.pointTables,
+      points: config.points,
+      units: config.units,
+      tasks: props.seeded ? config.tasks : [],
+      sinks: props.seeded ? config.sinks : [],
+    },
+    device.value,
+    pointId.value,
+  )
 })
+const links = computed(() =>
+  props.siteId ? plannedDataLinks(readCompose(props.seeded ? '' : props.siteId), props.seeded) : [],
+)
+const originLabel = { inherited: '继承', local: '本表定义', override: '本表覆盖' }
 </script>
+
 <template>
   <div class="workbench-stack">
     <WorkbenchPanel
       compact
-      title="采集到分发"
-      description="按当前风场的任务配置追溯设备、测点组与分发目标，不代表实际数据已到达。"
+      title="测点血缘"
+      description="按设备和测点查看来源、处理步骤与分发目标。这里读的是当前 Mock 配置，不读取未应用的 SQLite 草稿。"
     >
-      <el-table :data="tasks" size="small" empty-text="当前风场暂无采集血缘">
-        <el-table-column label="来源" prop="source" min-width="135" />
-        <el-table-column label="测点组" prop="points" min-width="110" />
-        <el-table-column label="采集任务" prop="id" min-width="135" />
-        <el-table-column label="分发目标" prop="delivery" min-width="140" />
-      </el-table>
+      <div v-if="devices.length" class="lineage-filters">
+        <div class="lineage-field">
+          <span class="app-caption">设备</span>
+          <el-select v-model="deviceId" aria-label="设备" filterable placeholder="请选择设备">
+            <el-option
+              v-for="row in devices"
+              :key="row.device_id"
+              :value="row.device_id"
+              :label="row.device_id"
+            />
+          </el-select>
+        </div>
+        <div class="lineage-field">
+          <span class="app-caption">测点</span>
+          <el-select
+            v-model="pointId"
+            aria-label="测点"
+            filterable
+            :disabled="!points.length"
+            placeholder="请选择测点"
+          >
+            <el-option
+              v-for="point in points"
+              :key="point.point_id"
+              :value="point.point_id"
+              :label="
+                point.point_id === point.variable_name
+                  ? point.point_id
+                  : point.point_id + ' · ' + point.variable_name
+              "
+            />
+          </el-select>
+        </div>
+        <el-tag type="info" effect="plain">配置路径 · 未核验交付</el-tag>
+      </div>
+
+      <el-empty
+        v-if="!trace"
+        :image-size="64"
+        :description="devices.length ? '该设备没有可追溯的测点配置' : '当前风场暂无设备血缘'"
+      />
+      <template v-else>
+        <ol class="lineage-stages">
+          <li>
+            <h3 class="app-panel-title">01 数据来源</h3>
+            <dl class="lineage-values">
+              <dt>设备</dt>
+              <dd>
+                {{ deviceId }}<span v-if="device?.host"> · {{ device.host }}</span>
+              </dd>
+              <dt>型号</dt>
+              <dd>{{ trace.model.model || trace.model.id }}</dd>
+              <dt>协议</dt>
+              <dd>{{ trace.model.protocol.toUpperCase() }}</dd>
+              <dt>点表</dt>
+              <dd>{{ trace.table.id }} · {{ originLabel[trace.origin] }}</dd>
+              <dt>原始测点</dt>
+              <dd>{{ trace.point.point_id }}</dd>
+              <dt>协议地址</dt>
+              <dd>{{ trace.route }}</dd>
+            </dl>
+          </li>
+          <li>
+            <h3 class="app-panel-title">02 协议解码</h3>
+            <dl class="lineage-values">
+              <dt>处理规则</dt>
+              <dd>按 {{ trace.model.protocol.toUpperCase() }} 地址定义读取，并按配置类型解码</dd>
+              <dt>数据类型</dt>
+              <dd>{{ trace.point.data_type }}</dd>
+            </dl>
+          </li>
+          <li>
+            <h3 class="app-panel-title">03 业务转换</h3>
+            <dl class="lineage-values">
+              <dt>算法</dt>
+              <dd>{{ trace.method.name }}</dd>
+              <dt>规则</dt>
+              <dd>{{ trace.method.description }}</dd>
+              <dt>业务点</dt>
+              <dd>{{ trace.point.variable_name || '未配置' }}</dd>
+              <dt>单位</dt>
+              <dd>{{ trace.unit || '未配置' }}</dd>
+              <dt>其他处理</dt>
+              <dd>未核验</dd>
+            </dl>
+          </li>
+          <li>
+            <h3 class="app-panel-title">04 采集与分发</h3>
+            <dl class="lineage-values">
+              <dt>所属测点组</dt>
+              <dd>{{ trace.point.point_groups.join('、') || '未分组' }}</dd>
+              <dt>匹配任务</dt>
+              <dd>{{ trace.tasks.length ? trace.tasks.length + ' 项' : '未匹配' }}</dd>
+              <dt>运行证据</dt>
+              <dd>未核验，配置不代表实际数据已送达</dd>
+            </dl>
+          </li>
+        </ol>
+        <el-table :data="trace.tasks" size="small" empty-text="没有匹配此设备及测点组的采集任务">
+          <el-table-column label="采集任务" prop="id" min-width="155" />
+          <el-table-column label="测点组" prop="group" min-width="90" />
+          <el-table-column label="周期" min-width="80">
+            <template #default="{ row }">{{
+              row.interval == null ? '未配置' : row.interval + ' s'
+            }}</template>
+          </el-table-column>
+          <el-table-column label="配置状态" prop="status" min-width="110" />
+          <el-table-column label="分发目标" min-width="205">
+            <template #default="{ row }">
+              {{
+                row.destinations
+                  .map((target: { id: string; type: string; status: string }) =>
+                    [target.id, target.type.toUpperCase(), target.status]
+                      .filter(Boolean)
+                      .join(' · '),
+                  )
+                  .join('；') || '未配置分发'
+              }}
+            </template>
+          </el-table-column>
+        </el-table>
+      </template>
     </WorkbenchPanel>
+
     <WorkbenchPanel
       compact
-      title="已配置的服务数据流"
-      description="从已保存的业务链路读取；控制流不计入数据血缘。"
+      title="服务级数据链路"
+      description="这里只显示部署中配置的服务角色关系，不代表所选测点走过每条链路。控制流和配置依赖不计入。"
     >
-      <el-table :data="links" size="small" empty-text="当前风场暂无已保存的数据连接">
+      <el-table :data="links" size="small" empty-text="当前风场暂无已配置的数据链路">
         <el-table-column label="上游" prop="from" min-width="125" />
         <el-table-column label="下游" prop="to" min-width="125" />
         <el-table-column label="关系" prop="relation" min-width="150" />
@@ -54,3 +200,47 @@ const links = computed(() => {
     </WorkbenchPanel>
   </div>
 </template>
+
+<style scoped>
+.lineage-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--app-space-3);
+  margin-block-end: var(--app-space-3);
+}
+.lineage-field {
+  display: grid;
+  gap: var(--app-space-1);
+  flex: 0 1 var(--app-field-width-lg);
+  min-width: 0;
+}
+.lineage-stages {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: var(--app-space-3);
+  margin: 0 0 var(--app-space-3);
+  padding: 0;
+  list-style: none;
+}
+.lineage-stages li {
+  padding: var(--app-space-3);
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: var(--el-border-radius-base);
+  background: var(--el-fill-color-extra-light);
+}
+.lineage-values {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--app-space-1) var(--app-space-2);
+  margin-block: var(--app-space-2) 0;
+  font-size: var(--app-font-label);
+}
+.lineage-values dt {
+  color: var(--el-text-color-secondary);
+}
+.lineage-values dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+</style>

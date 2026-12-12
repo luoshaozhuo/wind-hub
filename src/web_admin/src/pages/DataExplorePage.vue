@@ -5,6 +5,7 @@ import type { EChartsOption } from 'echarts'
 import { WORKBENCH_MOCK, workbenchApi } from '../api/workbench'
 import { analysisDevices, analysisPoints } from '../domain/workbench'
 import type { DataLevel, SampleFilter } from '../domain/workbench'
+import { useAuditAttempt } from '../composables/useAuditAttempt'
 import { downloadSampleCsv } from '../utils/sampleExport'
 import { workbenchTimeSeries } from '../utils/chartTheme'
 import WorkbenchHeader from '../components/workbench/WorkbenchHeader.vue'
@@ -12,6 +13,7 @@ import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
 import WorkbenchConnection from '../components/workbench/WorkbenchConnection.vue'
 import WorkbenchChart from '../components/workbench/WorkbenchChart.vue'
 
+const auditAttempt = useAuditAttempt()
 const deviceId = ref<string>(analysisDevices[0])
 const pointId = ref<string>(analysisPoints[0].id)
 const level = ref<DataLevel>('business')
@@ -31,6 +33,12 @@ const timeValid = computed(
 )
 function query() {
   if (!timeValid.value || !start.value || !end.value) return
+  const record = auditAttempt(
+    '查询历史测点',
+    deviceId.value + ' / ' + pointId.value,
+    '访问',
+    '数据治理',
+  )
   mutate(
     {
       deviceId: deviceId.value,
@@ -42,9 +50,21 @@ function query() {
     {
       onSuccess: (result) => {
         view.value = result.filter.level === 'raw' ? '表格' : '趋势'
+        record('成功')
       },
+      onError: () => record('失败'),
     },
   )
+}
+function exportSamples() {
+  if (!data.value?.rows.length) return
+  downloadSampleCsv(data.value)
+  auditAttempt(
+    '下载历史样本 CSV',
+    data.value.filter.deviceId + ' / ' + data.value.filter.pointId,
+    '下载',
+    '数据治理',
+  )('成功')
 }
 const chart = computed<EChartsOption>(() => ({
   ...workbenchTimeSeries(data.value?.unit ?? ''),
@@ -135,7 +155,7 @@ const chart = computed<EChartsOption>(() => ({
             v-model="view"
             :options="['趋势', '表格']"
           />
-          <el-button :disabled="isPending" @click="downloadSampleCsv(data)">导出预览 CSV</el-button>
+          <el-button :disabled="isPending" @click="exportSamples">导出预览 CSV</el-button>
         </template>
         <el-empty
           v-if="!data?.rows.length"
