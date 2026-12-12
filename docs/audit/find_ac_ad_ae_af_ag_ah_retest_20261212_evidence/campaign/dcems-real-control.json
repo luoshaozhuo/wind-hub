@@ -1,0 +1,73 @@
+{
+  "source": "DCEMS actual /api/config/setParam",
+  "dcems_device_id": "d10001",
+  "control_point": "ctrlActPow",
+  "control_value_kw": 450.0,
+  "control_entry_gateway": "gateway_g1",
+  "execution_gateway": "gateway_g2",
+  "gateway_request_id": "2ba463e2299d412ebc895488892fbd4b",
+  "commander_command_id": "d23025a9-8e5d-4daf-a617-283dda6e111e",
+  "commander_state": "SUCCEEDED",
+  "commander_outcome": "CONFIRMED_SUCCESS",
+  "dg_generation_id": "c9bea99a-c323-48a5-a0f6-4294ed842fb9",
+  "dg_effective_step": 9,
+  "feedback_count": 561,
+  "feedback_after_issued": [
+    {
+      "time": "2026-12-12T01:29:51.741000+00:00",
+      "value": 0.0,
+      "quality": "GOOD"
+    },
+    {
+      "time": "2026-12-12T01:29:52.741000+00:00",
+      "value": 1420955.9326171875,
+      "quality": "GOOD"
+    },
+    {
+      "time": "2026-12-12T01:29:53.741000+00:00",
+      "value": 1935454.4677734375,
+      "quality": "GOOD"
+    },
+    {
+      "time": "2026-12-12T01:29:54.741000+00:00",
+      "value": 2000000.0,
+      "quality": "GOOD"
+    },
+    {
+      "time": "2026-12-12T01:29:55.740000+00:00",
+      "value": 2000000.0,
+      "quality": "GOOD"
+    },
+    {
+      "time": "2026-12-12T01:29:56.741000+00:00",
+      "value": 2000000.0,
+      "quality": "GOOD"
+    },
+    {
+      "time": "2026-12-12T01:29:57.741000+00:00",
+      "value": 1747977.294921875,
+      "quality": "GOOD"
+    },
+    {
+      "time": "2026-12-12T01:29:58.741000+00:00",
+      "value": 1047361.083984375,
+      "quality": "GOOD"
+    },
+    {
+      "time": "2026-12-12T01:29:59.741000+00:00",
+      "value": 951343.3227539062,
+      "quality": "GOOD"
+    },
+    {
+      "time": "2026-12-12T01:30:03.505000+00:00",
+      "value": 644750.1831054688,
+      "quality": "GOOD"
+    },
+    {
+      "time": "2026-12-12T01:30:04.505000+00:00",
+      "value": 450363.76953125,
+      "quality": "GOOD"
+    }
+  ],
+  "web_ack_as_execution_proof": false
+}

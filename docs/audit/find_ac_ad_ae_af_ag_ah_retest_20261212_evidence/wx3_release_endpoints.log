@@ -1,0 +1,12 @@
+BUILD_RELEASE: OK
+output seed exists: True
+G1/G2->DG target: data-generator:53061 | G1->Commander target: commander:53052
+  STALE CMD: gateway-sim:gw-wtg-sim01 commander:50052
+  STALE SIM: gateway-sim:gw-ppc-sim01 data-generator:50061
+  STALE CMD: gateway-sim:gw-ppc-sim01 commander:50052
+endpoint mismatches: 3
+triggers: 56
+meta_db_version: [<sqlite3.Row object at 0x7d7f61766da0>]
+SOURCE_SEED_UNCHANGED: True
+VENDOR_UNCHANGED: True
+dcems align runs: 0 -> 0 | output seed stable: True

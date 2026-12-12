@@ -1,0 +1,13 @@
+{
+  "tc": "XMOD-TC-004-01",
+  "run_id": "int-20261212-wx03",
+  "protocol": "modbus",
+  "source": "actual DCEMS application and unique G1 Modbus write",
+  "gateway_ingress": "gateway:gw-g1-wtg",
+  "request_id": "883885f02f854dc3892af0a25214f26d",
+  "command_id": "ea711a23-8ef3-4aff-9702-67c1d34dbca3",
+  "physical_generation_id": "06eb66a8-6124-4706-b159-e19f3060add0",
+  "effective_step": 6,
+  "feedback_count": 374,
+  "protocol_ack_as_execution_proof": false
+}
