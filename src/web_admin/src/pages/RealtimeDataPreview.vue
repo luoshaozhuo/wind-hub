@@ -10,7 +10,6 @@ import { ElMessageBox } from 'element-plus'
 import {
   Download,
   Minus,
-  Finished,
   Plus,
   RefreshLeft,
   VideoPause,
@@ -249,12 +248,10 @@ const cards = computed(() =>
   <WorkbenchPanel compact title="实时波形" class="waveform-panel">
     <template #actions>
       <div class="recording-actions" role="group" aria-label="录波控制">
-        <el-tag
-          class="recording-status"
-          size="small"
-          effect="plain"
-          aria-live="polite"
-          :type="isRecording ? 'danger' : paused || review ? 'info' : 'success'"
+        <span
+          class="recording-status app-caption"
+          role="status"
+          :class="{ 'recording-status-active': isRecording }"
           :title="
             isRecording && recording
               ? '自动停止：' + formatTimestamp(new Date(recording.deadline))
@@ -264,46 +261,46 @@ const cards = computed(() =>
           "
         >
           {{ isRecording ? '录波中' : review ? '录波已停止' : paused ? '已暂停' : '采样中' }}
-        </el-tag>
+        </span>
         <el-button
-          size="small"
+          text
           :icon="paused ? VideoPlay : VideoPause"
+          :aria-label="paused ? '继续' : '暂停'"
+          :title="paused ? '继续预览' : '暂停预览'"
           :disabled="locked"
           @click="paused = !paused"
-        >
-          {{ paused ? '继续' : '暂停' }}
-        </el-button>
+        />
         <el-button
-          size="small"
-          :type="isRecording ? 'danger' : 'primary'"
-          :plain="isRecording"
-          :class="{ 'app-primary-action': !isRecording }"
-          :icon="isRecording ? Finished : VideoPlay"
+          text
+          class="recording-command"
           :disabled="!isRecording && !canStart"
           @click="isRecording ? finishRecording() : beginRecording()"
         >
+          <span
+            class="recording-glyph"
+            :class="{ 'recording-glyph-stop': isRecording }"
+            aria-hidden="true"
+          />
           {{ isRecording ? '停止录波' : '开始录波' }}
         </el-button>
         <el-button
-          size="small"
+          text
           :icon="Download"
+          aria-label="下载录波 CSV"
+          title="下载录波 CSV"
           :disabled="isRecording || !frames || confirming"
           @click="exportTake"
         >
-          下载录波 CSV
+          CSV
         </el-button>
         <el-button
-          size="small"
           text
-          class="recording-review"
-          :class="{ 'recording-review-hidden': !recording || isRecording }"
           :icon="review ? RefreshLeft : View"
           :disabled="confirming || !recording || isRecording"
-          :aria-hidden="!recording || isRecording"
+          :aria-label="review ? '返回实时' : '查看上次录波'"
+          :title="review ? '返回实时' : '查看上次录波'"
           @click="review ? returnToLive() : (review = true)"
-        >
-          {{ review ? '返回实时' : '查看上次录波' }}
-        </el-button>
+        />
       </div>
     </template>
     <div class="recording-controls">
@@ -363,8 +360,7 @@ const cards = computed(() =>
           class="wave-remove"
           size="small"
           type="danger"
-          plain
-          circle
+          text
           :icon="Minus"
           :disabled="locked"
           :aria-label="'移除' + metric.label"
@@ -389,36 +385,64 @@ const cards = computed(() =>
 }
 .recording-actions {
   display: grid;
-  grid-template-columns: 5rem 4rem 6.25rem 8.5rem 8.75rem;
+  grid-template-columns: 5rem 2rem 6.25rem 4.25rem 2rem;
   gap: var(--app-space-1);
   align-items: center;
+  padding: var(--app-space-1);
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-control-radius);
+  background-color: var(--app-bg-subtle);
 }
 .recording-actions .el-button {
   width: 100%;
   min-width: 0;
+  height: var(--app-control-height);
   margin: 0;
+  padding-inline: var(--app-space-1);
 }
 .recording-status {
-  width: 100%;
-  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-1);
+  padding-inline-start: var(--app-space-1);
+  white-space: nowrap;
 }
-.recording-review-hidden {
-  visibility: hidden;
+.recording-status::before,
+.recording-glyph {
+  display: inline-block;
+  flex: none;
+  border-radius: 50%;
+  background: currentColor;
+  width: 0.4rem;
+  height: 0.4rem;
 }
-@container (max-width: 42rem) {
+.recording-status::before {
+  content: '';
+}
+.recording-status-active,
+.recording-glyph {
+  color: var(--el-color-danger);
+}
+.recording-glyph {
+  width: 0.55rem;
+  height: 0.55rem;
+  margin-inline-end: var(--app-space-1);
+}
+.recording-glyph-stop {
+  border-radius: 0.1rem;
+}
+.recording-command.is-disabled .recording-glyph {
+  color: inherit;
+}
+@container (max-width: 29rem) {
   .waveform-panel :deep(.workbench-panel-header > .workbench-actions) {
     width: 100%;
   }
 }
-@container (max-width: 36rem) {
+@container (max-width: 24rem) {
   .recording-actions {
     width: 100%;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-@container (max-width: 23rem) {
-  .recording-actions {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 .live-filters {
