@@ -2,11 +2,15 @@
 import { describe, expect, it, vi } from 'vitest'
 import { resolve } from 'node:path'
 import { spawnSync } from 'node:child_process'
+import { selectedPreviewFarm, selectPreviewFarm } from '../src/mocks/farmCatalog'
 import { emptyDraftRows } from '../src/domain/configDraftSchema'
 
 import { derivePointTable, editPointTable } from '../src/domain/configCatalog'
 import {
+  addFarmToOpenedDatabase,
+  buildFarmDatabase,
   bytesOf,
+  canAddFarmToOpenedDatabase,
   getFarmDraft,
   importFarmDraft,
   inspectFarmDatabase,
@@ -278,6 +282,80 @@ describe('opened database determines the global farm choices', () => {
       })
       expect(next.rows.instances).toHaveLength(15)
       expect(next.farms).toEqual(farms)
+      expect(canAddFarmToOpenedDatabase()).toBe(true)
+      const added = { id: 'secondary-farm', name: '新风场' }
+      await addFarmToOpenedDatabase(added)
+      const updated = openDatabase()!
+      expect(updated.native).toBe(true)
+      expect(updated.farms).toContainEqual(added)
+      expect(updated.records).toBe(next.records + 1)
+      expect(updated.tables).toBe(next.tables)
+      expect(updated.hash).not.toBe(next.hash)
+      expect(updated.rows).toEqual(next.rows)
+      const reopened = await inspectFarmDatabase('', Uint8Array.from(bytesOf(updated)).buffer)
+      expect(reopened.database.farms).toContainEqual(added)
+      const { default: initSql } = await import('sql.js')
+      const { Database } = await initSql({
+        locateFile: () => resolve(process.cwd(), 'node_modules/sql.js/dist/sql-wasm.wasm'),
+      })
+      const unsafeDb = new Database(bytesOf(updated))
+      unsafeDb.run('CREATE TRIGGER external AFTER INSERT ON DEV_FARM BEGIN SELECT 1; END;')
+      const unsafe = await inspectFarmDatabase('', Uint8Array.from(unsafeDb.export()).buffer)
+      unsafeDb.close()
+      replaceOpenDatabase(unsafe.database)
+      expect(canAddFarmToOpenedDatabase()).toBe(false)
+      await expect(addFarmToOpenedDatabase({ id: 'blocked', name: 'no' })).rejects.toThrow('不支持')
+      expect(openDatabase()?.hash).toBe(unsafe.database.hash)
     },
   )
+})
+
+it('persists a new farm in the opened Mock SQLite without switching or copying scoped configuration', async () => {
+  const original = emptyDraftRows()
+  original.device_types.push({ id: 'wind', name: '风机' })
+  original.device_models.push({ id: 'mock', name: '风机型号', type_id: 'wind' })
+  original.instances.push({ id: 'wtg-01', type_id: 'wind', model: 'mock', enabled: '1' })
+  original.collector_tasks.push({ id: 'collect', device_id: 'wtg-01', enabled: '1' })
+  original.delivery_tasks.push({ id: 'deliver', kind: 'kafka', enabled: '1' })
+  original.collector_routes.push({ task_id: 'collect', delivery_id: 'deliver' })
+  const initial = await buildFarmDatabase('primary', original)
+  const { database } = await inspectFarmDatabase('', Uint8Array.from(bytesOf(initial)).buffer)
+  replaceOpenDatabase(database)
+  selectPreviewFarm('primary')
+  await addFarmToOpenedDatabase({ id: 'secondary', name: '二号风场' })
+  const afterAdd = openDatabase()!
+  expect(selectedPreviewFarm()).toBe('primary')
+  expect(afterAdd.hash).not.toBe(initial.hash)
+  expect(afterAdd.records).toBe(initial.records + 1)
+  expect(afterAdd.rows).toEqual(initial.rows)
+  await expect(addFarmToOpenedDatabase({ id: 'SECONDARY', name: '重复' })).rejects.toThrow('已存在')
+  expect(openDatabase()?.hash).toBe(afterAdd.hash)
+  const { database: reopened } = await inspectFarmDatabase(
+    '',
+    Uint8Array.from(bytesOf(afterAdd)).buffer,
+  )
+  expect(reopened.farms).toEqual([
+    { id: 'primary', name: 'primary' },
+    { id: 'secondary', name: '二号风场' },
+  ])
+  replaceOpenDatabase(reopened)
+  const scoped = workingFarmRows('secondary', '', {} as never)
+  expect(scoped.instances).toEqual([])
+  expect(scoped.collector_tasks).toEqual([])
+  expect(scoped.delivery_tasks).toEqual([])
+  expect(scoped.collector_routes).toEqual([])
+  scoped.instances.push({ id: 'wtg-02', type_id: 'wind', model: 'mock', enabled: '1' })
+  const edited = await saveFarmDraft('secondary', scoped)
+  expect(edited.farms).toEqual(reopened.farms)
+  expect(workingFarmRows('primary', '', {} as never).instances.map(({ id }) => id)).toEqual([
+    'wtg-01',
+  ])
+  const { database: editedReopened } = await inspectFarmDatabase(
+    '',
+    Uint8Array.from(bytesOf(edited)).buffer,
+  )
+  replaceOpenDatabase(editedReopened)
+  expect(workingFarmRows('secondary', '', {} as never).instances.map(({ id }) => id)).toEqual([
+    'wtg-02',
+  ])
 })

@@ -109,6 +109,39 @@ const path = (host: SqlValue | undefined, ip: SqlValue | undefined, port: SqlVal
     : address
 }
 
+function canInsertNativeFarm(db: Database) {
+  return (
+    normalizeSql(regularTables(db).get('dev_farm') ?? '') ===
+      'CREATE TABLE "dev_farm"(id TEXT PRIMARY KEY NOT NULL CHECK(length(trim(id))>0), name TEXT NOT NULL CHECK(length(trim(name))>0), description TEXT, enabled INTEGER NOT NULL DEFAULT 0 CHECK(enabled IN(0,1)))' &&
+    !db.exec(
+      "SELECT 1 FROM sqlite_schema WHERE type='trigger' AND lower(tbl_name)='dev_farm' LIMIT 1",
+    )[0]?.values.length &&
+    // Do not execute arbitrary index expressions/predicates during this insert.
+    !db.exec(
+      "SELECT 1 FROM sqlite_schema WHERE type='index' AND lower(tbl_name)='dev_farm' AND sql IS NOT NULL LIMIT 1",
+    )[0]?.values.length
+  )
+}
+
+export function insertNativeFarm(db: Database, farm: { id: string; name: string }) {
+  if (!canInsertNativeFarm(db)) throw Error('此原生配置库不支持安全新增风场。')
+  const duplicate = db.prepare('SELECT 1 FROM dev_farm WHERE lower(id) = lower(?)', [farm.id])
+  try {
+    if (duplicate.step()) throw Error('风场 ID 已存在。')
+  } finally {
+    duplicate.free()
+  }
+  db.run('PRAGMA query_only=OFF; PRAGMA foreign_keys=ON; BEGIN IMMEDIATE;')
+  try {
+    db.run('INSERT INTO dev_farm(id,name,enabled) VALUES (?,?,1)', [farm.id, farm.name])
+    validateSQLite(db)
+    db.run('COMMIT; PRAGMA query_only=ON;')
+  } catch (error) {
+    db.run('ROLLBACK; PRAGMA query_only=ON;')
+    throw error
+  }
+}
+
 export function readNativeFarmDatabase(db: Database) {
   const schema = regularTables(db)
   if (releaseTables.some((name) => !schema.has(name)))
@@ -300,6 +333,7 @@ export function readNativeFarmDatabase(db: Database) {
     rows,
     pointCatalog,
     nativePointGroupEdits,
+    nativeFarmInserts: canInsertNativeFarm(db),
     farms,
     scope,
     ...databaseCounts(db),

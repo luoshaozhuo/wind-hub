@@ -4,7 +4,7 @@ declare module 'sql.js' {
     constructor(bytes?: Uint8Array)
     run(sql: string, values?: Value[]): Database
     exec(sql: string): { columns: string[]; values: Value[][] }[]
-    prepare(sql: string): { step(): boolean; free(): void }
+    prepare(sql: string, params?: Value[]): { step(): boolean; free(): void }
     export(): Uint8Array
     close(): void
   }

@@ -1,12 +1,13 @@
 import { shallowRef } from 'vue'
 import type { WindFarmOption } from '../domain/projectConfig'
 import type { useConfigStore } from '../stores/config'
-import { previewDevices } from './farmCatalog'
+import { normalizePreviewId, previewDevices, validPreviewId } from './farmCatalog'
 import { legacyPointCatalog, type PointCatalog } from '../domain/pointCatalog'
 import { decodePointCatalog } from './sqlitePointCatalog'
 import {
   applyNativePointGroupEdit,
   databaseCounts,
+  insertNativeFarm,
   readNativeFarmDatabase,
   validateSQLite,
 } from './nativeFarmDatabase'
@@ -37,6 +38,8 @@ export type FarmDraft = {
   scope?: Partial<Record<DraftTable, Record<string, string>>>
   native?: true
   nativePointGroupEdits?: boolean
+  nativeFarmInserts?: boolean
+  mockFarmRegistry?: boolean
   // The exact bytes whose digest is shown and whose file can be downloaded.
   bytes: string
 }
@@ -64,11 +67,79 @@ export function replaceOpenDatabase(database: FarmDraft) {
 }
 export const reconcileDatabaseFarm = (options: WindFarmOption[], selected: string) =>
   options.some(({ id }) => id === selected) ? selected : ''
+const scopedTables = [
+  'device_groups',
+  'instances',
+  'collector_tasks',
+  'delivery_tasks',
+  'collector_routes',
+] as const
+const rowKey = (table: DraftTable, row: DraftRow) =>
+  table === 'collector_routes' ? JSON.stringify(draftSchema[table].key.map((c) => row[c])) : row.id!
+type Registry = { farms: WindFarmOption[]; scope: NonNullable<FarmDraft['scope']> }
+function mockRegistryFor(database: FarmDraft): Registry {
+  const farms = database.farms ?? []
+  if (database.mockFarmRegistry) return { farms, scope: database.scope! }
+  const owner = farms[0]?.id
+  if (!owner && scopedTables.some((table) => database.rows[table].length))
+    throw Error('当前 DB 的配置记录缺少风场归属，不能新增风场。')
+  return {
+    farms,
+    scope: Object.fromEntries(
+      scopedTables.map((table) => [
+        table,
+        Object.fromEntries(database.rows[table].map((row) => [rowKey(table, row), owner!])),
+      ]),
+    ),
+  }
+}
+function validateRegistry(registry: Registry, rows: DraftRows) {
+  const { farms, scope } = registry
+  if (!Array.isArray(farms) || !scope || farms.length > 4500) throw Error('风场目录无效。')
+  const ids = new Set<string>()
+  const displayIds = new Set<string>()
+  for (const farm of farms) {
+    if (
+      !farm ||
+      typeof farm.id !== 'string' ||
+      !farm.id.trim() ||
+      farm.id.length > 500 ||
+      typeof farm.name !== 'string' ||
+      !farm.name.trim() ||
+      farm.name.length > 500 ||
+      displayIds.has(normalizePreviewId(farm.id))
+    )
+      throw Error('风场目录无效。')
+    ids.add(farm.id)
+    displayIds.add(normalizePreviewId(farm.id))
+  }
+  for (const table of scopedTables) {
+    const ownership = scope[table]
+    if (!ownership || Object.keys(ownership).length !== rows[table].length)
+      throw Error('记录风场归属不完整。')
+    for (const row of rows[table]) {
+      const key = rowKey(table, row)
+      const farm = ownership[key]
+      if (!Object.prototype.hasOwnProperty.call(ownership, key) || !ids.has(farm ?? ''))
+        throw Error('记录风场归属不完整。')
+      for (const { id, ref } of draftSchema[table].fields) {
+        if (
+          row[id] &&
+          ref &&
+          scopedTables.some((candidate) => candidate === ref) &&
+          scope[ref]?.[row[id]] !== farm
+        )
+          throw Error('禁止引用其他风场的配置。')
+      }
+    }
+  }
+}
+
 function rowsForFarm(database: FarmDraft, farm: string): DraftRows {
   const rows = { ...database.rows }
   for (const table of draftTables) {
     const scope = database.scope?.[table]
-    if (scope) rows[table] = rows[table].filter((row) => scope[row.id!] === farm)
+    if (scope) rows[table] = rows[table].filter((row) => scope[rowKey(table, row)] === farm)
   }
   return rows
 }
@@ -152,8 +223,10 @@ export async function buildFarmDatabase(
   current: DraftRows,
   version = '当前 DB',
   pointCatalog?: PointCatalog,
+  registry?: Registry,
 ): Promise<FarmDraft> {
   const rows = checkedRows(current)
+  if (registry) validateRegistry(registry, rows)
   for (const instance of rows.instances) {
     const model = rows.device_models.find((row) => row.id === instance.model)
     if (!model || model.type_id !== instance.type_id) throw Error('设备型号必须来自所选设备类型。')
@@ -173,6 +246,8 @@ export async function buildFarmDatabase(
       ['config_version', version],
     ])
       db.run('INSERT INTO metadata VALUES (?,?)', [key!, value!])
+    if (registry)
+      db.run('INSERT INTO metadata VALUES (?,?)', ['farm_registry', JSON.stringify(registry)])
     if (pointCatalog)
       db.run('INSERT INTO metadata VALUES (?,?)', ['point_catalog', JSON.stringify(pointCatalog)])
     for (const table of draftTables) {
@@ -208,6 +283,7 @@ export async function buildFarmDatabase(
       ...databaseCounts(db),
       rows,
       pointCatalog,
+      ...(registry && { ...registry, mockFarmRegistry: true }),
       bytes: toBase64(bytes),
     }
   } catch (error) {
@@ -220,6 +296,79 @@ export async function buildFarmDatabase(
     db.close()
   }
 }
+function mergeMockFarmRows(database: FarmDraft, farm: string, rows: DraftRows) {
+  const registry = mockRegistryFor(database)
+  const merged = { ...rows }
+  const scope = { ...registry.scope }
+  for (const table of scopedTables) {
+    const previousOwners = scope[table]!
+    const otherFarms = database.rows[table].filter(
+      (row) => previousOwners[rowKey(table, row)] !== farm,
+    )
+    const preserved = new Set(otherFarms.map((row) => rowKey(table, row)))
+    if (rows[table].some((row) => preserved.has(rowKey(table, row))))
+      throw Error('编号或关联已被其他风场使用。')
+    merged[table] = [...otherFarms, ...rows[table]]
+    scope[table] = Object.fromEntries(
+      merged[table].map((row) => {
+        const key = rowKey(table, row)
+        return [key, preserved.has(key) ? previousOwners[key]! : farm]
+      }),
+    )
+  }
+  return { rows: merged, registry: { ...registry, scope } }
+}
+
+export function canAddFarmToOpenedDatabase() {
+  return !!opened.value && (!opened.value.native || opened.value.nativeFarmInserts !== false)
+}
+
+export async function addFarmToOpenedDatabase(farm: WindFarmOption): Promise<void> {
+  const previous = opened.value
+  if (!previous || !canAddFarmToOpenedDatabase()) throw Error('当前 DB 不支持新增风场。')
+  const id = normalizePreviewId(farm.id)
+  const name = farm.name.trim()
+  if (!validPreviewId(id) || !name || name.length > 500) throw Error('请填写有效的风场 ID 和名称。')
+  if (previous.farms?.some((item) => normalizePreviewId(item.id) === id))
+    throw Error('风场 ID 已存在。')
+  if (locks.has(openKey)) throw Error('正在保存当前 DB，请稍后再试。')
+  locks.add(openKey)
+  try {
+    const { Database } = await openEngine()
+    const db = new Database(bytesOf(previous))
+    try {
+      db.run('PRAGMA trusted_schema=OFF; PRAGMA query_only=ON;')
+      let projection: Partial<FarmDraft>
+      if (previous.native) {
+        insertNativeFarm(db, { id, name })
+        projection = readNativeFarmDatabase(db)
+      } else {
+        const { farms, scope } = mockRegistryFor(previous)
+        const registry = { farms: [...farms, { id, name }], scope }
+        validateRegistry(registry, previous.rows)
+        // Edit the opened SQLite directly; retain any data not projected by the editor.
+        db.run('PRAGMA query_only=OFF; PRAGMA foreign_keys=ON; BEGIN IMMEDIATE;')
+        db.run('INSERT OR REPLACE INTO metadata(key,value) VALUES (?,?)', [
+          'farm_registry',
+          JSON.stringify(registry),
+        ])
+        validateSQLite(db)
+        db.run('COMMIT; PRAGMA query_only=ON;')
+        projection = { ...registry, ...databaseCounts(db), mockFarmRegistry: true }
+      }
+      const bytes = Uint8Array.from(db.export())
+      if (bytes.length > 1024 * 1024) throw Error('SQLite 修改后超过 1 MiB，未保存。')
+      const hash = await digest(bytes)
+      if (opened.value !== previous) throw Error('当前 DB 已更换，未保存本次修改。')
+      replaceOpenDatabase({ ...previous, ...projection, hash, bytes: toBase64(bytes) })
+    } finally {
+      db.close()
+    }
+  } finally {
+    locks.delete(openKey)
+  }
+}
+
 export async function saveFarmDraft(
   farm: string,
   rows: DraftRows,
@@ -249,7 +398,18 @@ export async function saveFarmDraft(
           previous,
           opened.value ? { ...previous.rows, point_groups: rows.point_groups } : rows,
         )
-      : await buildFarmDatabase(farm, rows, version, pointCatalog)
+      : opened.value && previous
+        ? await (async () => {
+            const merged = mergeMockFarmRows(previous, farm, rows)
+            return buildFarmDatabase(
+              previous.farms?.[0]?.id ?? farm,
+              merged.rows,
+              version,
+              pointCatalog,
+              merged.registry,
+            )
+          })()
+        : await buildFarmDatabase(farm, rows, version, pointCatalog)
     next.origin = previous?.origin
     if (opened.value) {
       if (opened.value !== previous) throw Error('当前 DB 已更换，未保存本次修改。')
@@ -313,8 +473,9 @@ export async function inspectFarmDatabase(farm: string, bytes: ArrayBuffer) {
   const db = new Database(original)
   const rows = emptyDraftRows()
   let version = 'Mock 草稿'
-  let fileFarm = ''
+  let fileFarm: string
   let legacy = false
+  let registry: Registry | undefined
   let pointCatalog: PointCatalog | undefined
   let counts: { tables: number; records: number }
   try {
@@ -364,6 +525,8 @@ export async function inspectFarmDatabase(farm: string, bytes: ArrayBuffer) {
     validateSQLite(db)
     counts = databaseCounts(db)
     version = meta.get('config_version')?.slice(0, 80) || version
+    const savedRegistry = meta.get('farm_registry')
+    if (savedRegistry) registry = JSON.parse(savedRegistry) as Registry
     const savedCatalog = meta.get('point_catalog')
     if (savedCatalog) pointCatalog = decodePointCatalog(savedCatalog)
     for (const name of expected) {
@@ -390,12 +553,13 @@ export async function inspectFarmDatabase(farm: string, bytes: ArrayBuffer) {
     legacy ? upgradeV1(rows) : rows,
     version,
     pointCatalog ?? legacyPointCatalog(rows),
+    registry,
   )
   return {
     database: {
       ...checked,
       ...counts,
-      farms: fileFarm ? [{ id: fileFarm, name: fileFarm }] : [],
+      farms: registry?.farms ?? (fileFarm ? [{ id: fileFarm, name: fileFarm }] : []),
       hash: await digest(original),
       bytes: toBase64(original),
     },

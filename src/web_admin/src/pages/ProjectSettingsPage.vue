@@ -1,7 +1,15 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { Bell, Download, Plus, Promotion, RefreshRight, Upload } from '@element-plus/icons-vue'
 import type { WindFarmOption } from '../domain/projectConfig'
+import {
+  addPreviewFarm,
+  normalizePreviewId,
+  previewFarmExists,
+  validPreviewId,
+} from '../mocks/farmCatalog'
+import { emptyDraftRows } from '../domain/configDraftSchema'
 import { overviewApi } from '../api/workbench'
 import {
   readCompose,
@@ -21,6 +29,8 @@ import {
 } from '../mocks/databaseVersions'
 import { useAuditAttempt } from '../composables/useAuditAttempt'
 import {
+  addFarmToOpenedDatabase,
+  canAddFarmToOpenedDatabase,
   bytesOf,
   buildFarmDatabase,
   getFarmDraft,
@@ -31,6 +41,7 @@ import {
   seedDraft,
   type FarmDraft,
   saveFarmDraft,
+  workingFarmRows,
 } from '../mocks/configDraft'
 import { useConfigStore } from '../stores/config'
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
@@ -44,7 +55,58 @@ const pushed = computed(() => serviceVersion(activeSite.value))
 const pendingPush = computed(() => !!database.value && database.value.hash !== pushed.value?.id)
 const busy = ref(false)
 const syncing = ref(false)
-const msg = ref('')
+const creatingFarm = ref(false)
+const savingFarm = ref(false)
+const newFarm = reactive({ name: '', id: '', base: '' })
+function reportError(e: unknown, fallback: string) {
+  ElMessage({
+    message: e instanceof Error ? e.message : fallback,
+    type: 'error',
+    duration: 5000,
+    grouping: true,
+    showClose: true,
+  })
+}
+function openCreateFarm() {
+  Object.assign(newFarm, { name: '', id: '', base: '' })
+  creatingFarm.value = true
+}
+const inOpenedDatabase = computed(() => !!openDatabase())
+const allowAddFarm = computed(() => !inOpenedDatabase.value || canAddFarmToOpenedDatabase())
+async function createFarm() {
+  if (savingFarm.value || !allowAddFarm.value) return
+  savingFarm.value = true
+  const id = normalizePreviewId(newFarm.id)
+  const name = newFarm.name.trim()
+  const base = newFarm.base
+  try {
+    if (!validPreviewId(id) || !name || name.length > 80) throw Error('请填写有效的风场名称和 ID。')
+    if (props.farms.some((farm) => farm.id === id)) throw Error('风场 ID 已存在。')
+    if (openDatabase()) {
+      await addFarmToOpenedDatabase({ id, name })
+    } else {
+      if (previewFarmExists(id, props.baseId)) throw Error('风场 ID 已存在。')
+      if (base && !previewFarmExists(base, props.baseId)) throw Error('底稿风场不存在。')
+      if (base && base === props.baseId && !store.hydrated)
+        throw Error('示例配置仍在加载，请稍后重试。')
+      await saveFarmDraft(
+        id,
+        base ? workingFarmRows(base, props.baseId, store) : emptyDraftRows(),
+        undefined,
+        base ? getFarmDraft(base)?.pointCatalog : undefined,
+      )
+      addPreviewFarm({ id, name }, props.baseId)
+    }
+    auditAttempt('新增风场', id, '修改')('成功')
+    creatingFarm.value = false
+    ElMessage.success('已新增风场，当前选择未切换。')
+  } catch (e) {
+    reportError(e, '新增风场未完成。')
+  } finally {
+    savingFarm.value = false
+  }
+}
+
 const storeScope = (id: string) => (id === props.baseId ? '' : id)
 const context = ref<Overview>()
 function serviceState(value: Overview | undefined, id: string) {
@@ -145,7 +207,6 @@ async function refreshService(id = activeSite.value) {
 }
 const auditAttempt = useAuditAttempt()
 const store = useConfigStore()
-const importError = ref('')
 const importing = ref(false)
 const input = ref<HTMLInputElement>()
 let mounted = true
@@ -156,8 +217,6 @@ watch(
   activeSite,
   (id) => {
     context.value = undefined
-    importError.value = ''
-    msg.value = ''
     void refreshService(id)
   },
   { immediate: true },
@@ -169,8 +228,7 @@ watch(
     try {
       await saveFarmDraft(id, seedDraft(store), undefined)
     } catch (e) {
-      if (mounted && activeSite.value === id)
-        msg.value = e instanceof Error ? e.message : '未能载入示例 DB。'
+      if (mounted && activeSite.value === id) reportError(e, '未能载入示例 DB。')
     }
   },
   { immediate: true },
@@ -187,7 +245,6 @@ async function importDatabase(event: Event) {
   field.value = ''
   const target = activeSite.value
   if (!file || importing.value || busy.value) return
-  importError.value = ''
   importing.value = true
   const record = auditAttempt('导入 DB', target || '当前 DB', '修改')
   try {
@@ -211,7 +268,7 @@ async function importDatabase(event: Event) {
   } catch (e) {
     if (!mounted || activeSite.value !== target) return
     record('失败')
-    importError.value = e instanceof Error ? e.message : '导入失败'
+    reportError(e, '导入失败。')
   } finally {
     importing.value = false
   }
@@ -220,12 +277,10 @@ async function run(action: (id: string) => Promise<void> | void) {
   const id = activeSite.value
   if (!farm.value || busy.value || importing.value) return
   busy.value = true
-  msg.value = ''
   try {
     await action(id)
   } catch (e) {
-    if (mounted && activeSite.value === id)
-      msg.value = e instanceof Error ? e.message : '操作未完成。'
+    if (mounted && activeSite.value === id) reportError(e, '操作未完成。')
   } finally {
     busy.value = false
   }
@@ -327,71 +382,109 @@ function downloadCurrent() {
       activeSite.value || '当前 DB',
     )
 }
+const operating = computed(() => busy.value || syncing.value || importing.value)
+const canPull = computed(() => !!farm.value && configService.value.ready && !operating.value)
+const canPush = computed(() => canPull.value && pendingPush.value)
+const canNotify = computed(
+  () =>
+    canPull.value &&
+    !!pushed.value &&
+    !pendingPush.value &&
+    targets.value.length > 0 &&
+    (versionState.value.notifications?.versionId !== pushed.value.id ||
+      confirmed.value < targets.value.length),
+)
 </script>
 
 <template>
   <WorkbenchPanel compact title="风场与配置库">
-    <el-form label-position="top" @submit.prevent>
-      <el-form-item label="当前风场">
-        <el-select
-          v-model="activeSite"
-          class="farm-selector"
-          aria-label="当前风场"
-          :disabled="!farms.length || importing || busy"
-          placeholder="请选择风场"
-        >
-          <el-option v-for="item in farms" :key="item.id" :label="item.name" :value="item.id" />
-        </el-select>
-      </el-form-item>
-    </el-form>
-    <p v-if="openDatabase() && !activeSite" class="app-caption" role="status">
+    <div class="project-summary">
+      <el-form label-position="top" @submit.prevent>
+        <el-form-item label="当前风场" class="farm-field">
+          <div class="farm-controls">
+            <el-select
+              v-model="activeSite"
+              class="farm-selector"
+              aria-label="当前风场"
+              :disabled="!farms.length || importing || busy || savingFarm"
+              placeholder="请选择风场"
+            >
+              <el-option v-for="item in farms" :key="item.id" :label="item.name" :value="item.id" />
+            </el-select>
+            <el-tooltip v-if="!allowAddFarm" content="当前原生库的风场表暂不可安全修改">
+              <span><el-button :icon="Plus" disabled>新增风场</el-button></span>
+            </el-tooltip>
+            <el-button v-else :icon="Plus" :disabled="importing || busy" @click="openCreateFarm"
+              >新增风场</el-button
+            >
+          </div>
+        </el-form-item>
+      </el-form>
+      <div class="db-identity">
+        <div class="db-summary">
+          <span class="app-caption">DB Hash</span>
+          <el-tag
+            v-if="database && activeSite"
+            size="small"
+            effect="plain"
+            :type="pendingPush ? 'warning' : 'success'"
+            >{{ pendingPush ? '未推送' : '已推送' }}</el-tag
+          >
+        </div>
+        <span class="app-mono db-hash">{{ database?.hash ?? '—' }}</span>
+      </div>
+    </div>
+    <p v-if="inOpenedDatabase && !activeSite" class="app-caption" role="status">
       {{
         farms.length ? '请选择新 DB 中的风场。选定前不可推送或通知模块。' : '新 DB 没有可用风场。'
       }}
     </p>
-    <div class="db-summary">
-      <span class="app-caption">DB Hash</span>
-      <span class="app-mono db-hash">{{ database?.hash ?? '—' }}</span>
-      <el-tag
-        v-if="database && activeSite"
-        size="small"
-        effect="plain"
-        :type="pendingPush ? 'warning' : 'success'"
-        >{{ pendingPush ? '未推送' : '已推送' }}</el-tag
-      >
-    </div>
-    <div class="app-actions db-actions">
-      <el-button :disabled="busy" :loading="importing" @click="input?.click()">导入 DB</el-button>
-      <el-button
-        :disabled="!farm || !configService.ready || busy || syncing || importing"
-        @click="pull"
-        >从 Config Service 加载 DB</el-button
-      >
-      <el-button :disabled="!database || busy || importing" @click="downloadCurrent"
-        >导出 DB</el-button
-      >
-      <el-button
-        type="primary"
-        plain
-        :disabled="!farm || !pendingPush || !configService.ready || busy || syncing || importing"
-        @click="push"
-        >推送到 Config Service</el-button
-      >
-      <el-button
-        :disabled="
-          !farm ||
-          !pushed ||
-          pendingPush ||
-          !targets.length ||
-          (versionState.notifications?.versionId === pushed.id && confirmed === targets.length) ||
-          !configService.ready ||
-          busy ||
-          syncing ||
-          importing
-        "
-        @click="notify"
-        >通知模块</el-button
-      >
+    <div class="db-toolbar">
+      <div class="db-action-set" role="group" aria-label="配置文件">
+        <span class="app-caption">配置文件</span>
+        <div class="db-actions">
+          <el-button
+            size="small"
+            :icon="Upload"
+            :type="!database ? 'primary' : undefined"
+            :disabled="busy"
+            :loading="importing"
+            @click="input?.click()"
+            >导入 DB</el-button
+          >
+          <el-button size="small" :icon="RefreshRight" :disabled="!canPull" @click="pull"
+            >从 Config Service 加载 DB</el-button
+          >
+          <el-button
+            size="small"
+            :icon="Download"
+            :disabled="!database || busy || importing"
+            @click="downloadCurrent"
+            >导出 DB</el-button
+          >
+        </div>
+      </div>
+      <div class="db-action-set" role="group" aria-label="下发生效">
+        <span class="app-caption">下发生效</span>
+        <div class="db-actions">
+          <el-button
+            size="small"
+            :icon="Promotion"
+            :type="canPush && database ? 'primary' : undefined"
+            :disabled="!canPush"
+            @click="push"
+            >推送到 Config Service</el-button
+          >
+          <el-button
+            size="small"
+            :icon="Bell"
+            :type="canNotify ? 'primary' : undefined"
+            :disabled="!canNotify"
+            @click="notify"
+            >通知模块</el-button
+          >
+        </div>
+      </div>
     </div>
     <input
       ref="input"
@@ -401,22 +494,16 @@ function downloadCurrent() {
       aria-label="选择 SQLite 配置库"
       @change="importDatabase"
     />
-    <p v-if="farm && !configService.ready" class="app-caption">
+    <p v-if="farm && !configService.ready" class="app-caption service-status">
       {{ syncing ? '正在检查 Config Service' : configService.reason }}
     </p>
-    <el-alert
-      v-if="msg || importError"
-      :title="msg || importError"
-      type="warning"
-      :closable="false"
-      show-icon
-    />
-    <template v-if="activeSite">
-      <el-divider />
-      <h3 class="app-panel-title">模块当前 Hash</h3>
-      <p v-if="pushed" class="app-caption">
-        {{ publishState }} · {{ confirmed }}/{{ targets.length }} 个模块已确认
-      </p>
+    <section v-if="activeSite" class="module-section">
+      <div class="module-heading">
+        <h3 class="app-panel-title">模块当前 Hash</h3>
+        <p v-if="pushed" class="app-caption">
+          {{ publishState }} · {{ confirmed }}/{{ targets.length }} 个模块已确认
+        </p>
+      </div>
       <el-table :data="targetStatuses" size="small" empty-text="当前风场没有可通知的已部署业务模块">
         <el-table-column prop="module" label="业务模块" min-width="132" />
         <el-table-column prop="host" label="宿主机" min-width="100" />
@@ -425,28 +512,127 @@ function downloadCurrent() {
             ><span class="app-mono">{{ row.loaded }}</span></template
           >
         </el-table-column>
-        <el-table-column prop="status" label="加载结果" min-width="146" />
+        <el-table-column prop="status" label="加载结果" min-width="146">
+          <template #default="{ row }">
+            <el-tag
+              size="small"
+              effect="plain"
+              :type="
+                row.status === '已确认'
+                  ? 'success'
+                  : row.status === '待加载' || row.status === '未确认'
+                    ? 'info'
+                    : 'warning'
+              "
+              >{{ row.status }}</el-tag
+            >
+          </template>
+        </el-table-column>
       </el-table>
-    </template>
+    </section>
   </WorkbenchPanel>
+  <el-dialog
+    v-model="creatingFarm"
+    title="新增风场"
+    width="min(28rem, 94vw)"
+    :close-on-click-modal="!savingFarm"
+    :close-on-press-escape="!savingFarm"
+    :show-close="!savingFarm"
+  >
+    <el-form label-position="top" :disabled="savingFarm" @submit.prevent="createFarm">
+      <el-form-item label="风场名称" required
+        ><el-input v-model="newFarm.name" maxlength="80" aria-label="风场名称"
+      /></el-form-item>
+      <el-form-item label="风场 ID" required
+        ><el-input
+          v-model="newFarm.id"
+          maxlength="64"
+          aria-label="风场 ID"
+          placeholder="例如 east-wind"
+      /></el-form-item>
+      <el-form-item v-if="!inOpenedDatabase && farms.length" label="底稿风场（可选）">
+        <el-select
+          v-model="newFarm.base"
+          clearable
+          aria-label="底稿风场"
+          placeholder="从空配置开始"
+        >
+          <el-option v-for="item in farms" :key="item.id" :label="item.name" :value="item.id" />
+        </el-select>
+      </el-form-item>
+    </el-form>
+    <template #footer>
+      <el-button :disabled="savingFarm" @click="creatingFarm = false">取消</el-button>
+      <el-button type="primary" :loading="savingFarm" @click="createFarm">新增</el-button>
+    </template>
+  </el-dialog>
 </template>
 
 <style scoped>
+.project-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--app-field-width-lg)), 1fr));
+  column-gap: var(--app-space-4);
+  row-gap: var(--app-space-3);
+}
+.farm-field {
+  margin-block-end: 0;
+}
+.farm-controls,
+.db-summary,
+.db-actions,
+.module-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--app-space-2);
+}
+.farm-controls {
+  width: 100%;
+}
 .farm-selector {
-  width: var(--app-field-width-lg);
-  max-width: 100%;
+  flex: 1 1 var(--app-field-width-md);
+  min-width: 0;
+  max-width: var(--app-field-width-lg);
+}
+.db-identity {
+  display: grid;
+  align-content: start;
+  gap: var(--app-space-2);
+  min-width: 0;
 }
 .db-hash {
+  font-size: var(--app-font-caption);
   overflow-wrap: anywhere;
 }
-.db-summary {
+.db-toolbar {
   display: flex;
-  gap: var(--app-space-2);
   flex-wrap: wrap;
-  align-items: center;
+  column-gap: var(--app-space-4);
+  row-gap: var(--app-space-3);
+  margin-block-start: var(--app-space-4);
 }
-.db-actions {
-  margin-block: var(--app-space-3);
-  flex-wrap: wrap;
+.db-action-set {
+  display: grid;
+  gap: var(--app-space-2);
+  min-width: 0;
+}
+.db-actions > * {
+  margin-inline-start: 0;
+}
+.service-status {
+  margin-block: var(--app-space-2) 0;
+}
+.module-section {
+  border-block-start: 1px solid var(--el-border-color-lighter);
+  margin-block-start: var(--app-space-4);
+  padding-block-start: var(--app-space-3);
+}
+.module-heading {
+  justify-content: space-between;
+  margin-block-end: var(--app-space-2);
+}
+.module-heading > * {
+  margin-block: 0;
 }
 </style>
