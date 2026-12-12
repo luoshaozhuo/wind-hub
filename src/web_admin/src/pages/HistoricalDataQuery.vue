@@ -4,11 +4,9 @@ import { workbenchApi } from '../api/workbench'
 import { analysisDevices, analysisPoints } from '../domain/workbench'
 import {
   maxHistoryExportRows,
-  selectedRowCount,
   type HistoryFilter,
   type HistoryPreview,
 } from '../domain/historyData'
-import type { TimeRange } from '../domain/sampleRange'
 import { useAuditAttempt } from '../composables/useAuditAttempt'
 import { downloadHistoryCsv } from '../utils/historyCsv'
 import { formatTimestamp } from '../utils/format'
@@ -23,38 +21,14 @@ const now = new Date()
 const start = ref<Date | null>(new Date(now.getTime() - 15 * 60_000))
 const end = ref<Date | null>(now)
 const result = shallowRef<HistoryPreview>()
-const range = ref<TimeRange>()
 const resultRevision = ref(0)
 const querying = ref(false)
 const exporting = ref(false)
 const error = ref('')
 const time = (value: number) => formatTimestamp(new Date(value))
 const number = (value: number) => value.toLocaleString('en-US')
-const count = computed(() =>
-  result.value ? selectedRowCount(result.value.extent, result.value.series.length, range.value) : 0,
-)
+const count = computed(() => result.value?.rowCount ?? 0)
 const exceeds = computed(() => count.value > maxHistoryExportRows)
-const selection = computed(() => range.value ?? result.value?.extent)
-const durationSeconds = computed(() => {
-  const extent = result.value?.extent
-  return extent ? (extent.to - extent.from) / 1000 : 0
-})
-const sliderRange = computed<[number, number]>({
-  get() {
-    const extent = result.value?.extent
-    if (!extent || !range.value) return [0, durationSeconds.value]
-    return [(range.value.from - extent.from) / 1000, (range.value.to - extent.from) / 1000]
-  },
-  set([start, end]) {
-    const extent = result.value?.extent
-    if (!extent) return
-    range.value =
-      start === 0 && end === durationSeconds.value
-        ? undefined
-        : { from: extent.from + start * 1000, to: extent.from + end * 1000 }
-  },
-})
-const sliderTime = (offset: number) => time((result.value?.extent?.from ?? 0) + offset * 1000)
 const timeValid = computed(
   () =>
     !!start.value &&
@@ -96,7 +70,6 @@ async function query() {
   querying.value = true
   try {
     const response = await workbenchApi.queryHistory(selectedFilter)
-    range.value = undefined
     result.value = response
     resultRevision.value += 1
     record('成功')
@@ -118,7 +91,6 @@ async function exportSamples() {
   )
     return
   const snapshot = result.value.filter
-  const selectedRange = range.value && { ...range.value }
   const expected = count.value
   const record = auditAttempt(
     '下载历史测点 CSV',
@@ -129,8 +101,8 @@ async function exportSamples() {
   error.value = ''
   exporting.value = true
   try {
-    const full = await workbenchApi.exportHistory(snapshot, selectedRange)
-    if (full.rowCount !== expected) throw Error('返回的记录数与选区不符，请重新查询后再下载。')
+    const full = await workbenchApi.exportHistory(snapshot)
+    if (full.rowCount !== expected) throw Error('返回的记录数与查询结果不符，请重新查询后再下载。')
     downloadHistoryCsv(full)
     record('成功')
   } catch (e) {
@@ -226,35 +198,20 @@ async function exportSamples() {
     <el-alert v-if="error" :title="error" type="error" :closable="false" show-icon />
     <template v-if="result?.rowCount">
       <div class="history-results-tools" role="group" aria-label="历史查询结果操作">
-        <div v-if="durationSeconds > 0" class="history-selection">
-          <span class="app-caption">时间选区</span>
-          <el-slider
-            v-model="sliderRange"
-            range
-            :max="durationSeconds"
-            :disabled="exporting || querying"
-            :format-tooltip="sliderTime"
-            range-start-label="选择范围开始时间"
-            range-end-label="选择范围结束时间"
-          />
-        </div>
         <div class="workbench-actions history-result-actions">
           <span
-            v-if="selection"
+            v-if="result.extent"
             class="app-caption history-count"
-            :title="time(selection.from) + ' 至 ' + time(selection.to)"
+            :title="time(result.extent.from) + ' 至 ' + time(result.extent.to)"
             aria-live="polite"
           >
-            {{ number(count) }} / {{ number(result.rowCount) }} 条
+            {{ number(count) }} 条
           </span>
-          <el-button v-if="range" size="small" text :disabled="exporting" @click="range = undefined"
-            >恢复全范围</el-button
-          >
           <el-button
             size="small"
             type="primary"
             plain
-            title="下载选区内的全部记录（UTC），最多 50,000 条"
+            title="下载查询结果的全部记录（UTC），最多 50,000 条"
             :loading="exporting"
             :disabled="exceeds || !count || querying || queryDirty"
             @click="exportSamples"
@@ -263,7 +220,7 @@ async function exportSamples() {
         </div>
       </div>
       <p v-if="exceeds" class="app-caption" role="status">
-        超过 50,000 条，请缩小时间选区或减少测点。
+        超过 50,000 条，请缩短查询时间范围或减少测点。
       </p>
       <p v-else-if="queryDirty" class="app-caption" role="status">
         查询条件已修改，请重新查询后再下载。
@@ -276,7 +233,6 @@ async function exportSamples() {
         :key="resultRevision + ':' + series.pointId"
         :series="series"
         :extent="result.extent"
-        :range="range"
       />
     </div>
   </div>
@@ -327,15 +283,6 @@ async function exportSamples() {
   gap: var(--app-space-1) var(--app-space-3);
   min-width: 0;
 }
-.history-selection {
-  display: flex;
-  flex: 1 1 var(--app-field-width-md);
-  align-items: center;
-  gap: var(--app-space-2);
-  min-width: 0;
-  padding-inline-end: var(--app-space-2);
-}
-.history-selection .app-caption,
 .history-count {
   white-space: nowrap;
 }

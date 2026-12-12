@@ -19,7 +19,7 @@ const tab = ref('live')
     <WorkbenchConnection feature="实时数据和历史数据" />
     <el-tabs v-if="WORKBENCH_MOCK" v-model="tab" aria-label="数据工作台视图">
       <el-tab-pane label="实时数据" name="live" lazy>
-        <RealtimeDataPreview v-if="seeded" :active="tab === 'live'" />
+        <RealtimeDataPreview v-if="seeded" :farm="farm" :active="tab === 'live'" />
         <el-empty v-else description="当前风场没有模拟信号。" />
       </el-tab-pane>
       <el-tab-pane label="历史数据" name="history" lazy>

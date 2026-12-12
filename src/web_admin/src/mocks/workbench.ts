@@ -188,6 +188,7 @@ const energy: EnergyState = {
   devices: analysisDevices.map((id, index) => ({
     id,
     quality: 'GOOD',
+    authorized: { P: false, Q: false },
     allocatedKw: [1800, 1760, 1640][index]!,
     measuredKw: [1670, 1650, 1540][index]!,
   })),
@@ -195,6 +196,13 @@ const energy: EnergyState = {
 function control(operation: EnergyOperation) {
   if (operation.action === 'set-enabled') {
     energy.enabled = operation.enabled
+  } else if (operation.action === 'set-device-enabled') {
+    const device = energy.devices.find(({ id }) => id === operation.device)
+    if (!device || !['P', 'Q'].includes(operation.channel) || typeof operation.enabled !== 'boolean')
+      return fail('设备、通道或授权参数无效。')
+    if (operation.enabled && !energy.enabled) return fail('全场控制关闭，不能启用单机授权。', 409)
+    device.authorized[operation.channel] = operation.enabled
+    return HttpResponse.json(energy)
   } else if (operation.action === 'set-target') {
     if (!energy.enabled) return fail('风场控制未启用，目标未提交。', 409)
     if (

@@ -13,6 +13,18 @@ import WorkbenchChart from '../components/workbench/WorkbenchChart.vue'
 const props = defineProps<{ section: 'debug' | 'control' | 'results' }>()
 const { data, error, loading, operate } = useEnergyWorkbench()
 const target = ref<number>()
+const scope = ref('farm')
+const device = ref('')
+const deviceStatus = computed(() => data.value?.devices.find(({ id }) => id === device.value))
+const authorizing = ref(false)
+const onDevice = computed(() => props.section === 'control' && scope.value === 'device')
+watch(
+  () => data.value?.devices,
+  (items) => {
+    if (!items?.some(({ id }) => id === device.value)) device.value = items?.[0]?.id ?? ''
+  },
+  { immediate: true },
+)
 watch(
   () => data.value?.targetKw,
   (value) => {
@@ -29,7 +41,8 @@ const copy = computed(
       },
       control: {
         title: '控制台',
-        description: '第一版演示风场控制使能与 AGC 有功目标。操作不发送到真实设备。',
+        description:
+          '全场提交 AGC 有功目标，单机独立设置有功、无功控制授权。仅 Mock，不下发现场指令。',
       },
       results: {
         title: '效果分析',
@@ -59,6 +72,8 @@ const chart = computed<EChartsOption>(() => {
   }
 })
 async function submit(operation: EnergyOperation, label: string) {
+  if (authorizing.value || loading.value) return
+  authorizing.value = true
   try {
     await ElMessageBox.confirm(`确认${label}？仅执行 Mock。`, '确认控制操作', {
       type: 'warning',
@@ -67,6 +82,8 @@ async function submit(operation: EnergyOperation, label: string) {
     })
   } catch {
     return
+  } finally {
+    authorizing.value = false
   }
   operate(operation)
 }
@@ -85,7 +102,11 @@ function submitTarget() {
     <WorkbenchConnection feature="能量管理" />
     <el-alert v-if="error" :title="error.message" type="error" :closable="false" show-icon />
     <template v-if="data">
-      <div class="workbench-grid admin-compact-stack">
+      <el-tabs v-if="section === 'control'" v-model="scope" aria-label="控制范围">
+        <el-tab-pane label="全场控制" name="farm" />
+        <el-tab-pane label="单机控制" name="device" />
+      </el-tabs>
+      <div v-if="!onDevice" class="workbench-grid admin-compact-stack">
         <el-card shadow="never"
           ><el-statistic title="风场有功目标" :value="data.targetKw" suffix="kW"
         /></el-card>
@@ -106,10 +127,10 @@ function submitTarget() {
         /></el-card>
       </div>
       <WorkbenchPanel
-        v-if="section === 'control'"
+        v-if="section === 'control' && !onDevice"
         compact
         title="风场控制"
-        description="使能对应 SetControlEnabled；目标提交对应 SetControlTarget。"
+        description="全场使能与 AGC 有功目标独立于单机授权。"
       >
         <div class="workbench-stack admin-compact-stack">
           <div class="workbench-actions">
@@ -119,6 +140,7 @@ function submitTarget() {
             <el-button
               size="small"
               :loading="loading"
+              :disabled="authorizing"
               @click="
                 submit(
                   { action: 'set-enabled', enabled: !data.enabled },
@@ -144,7 +166,7 @@ function submitTarget() {
                 type="primary"
                 class="app-primary-action"
                 native-type="submit"
-                :disabled="!data.enabled || loading || target === undefined"
+                :disabled="!data.enabled || loading || authorizing || target === undefined"
                 >提交有功目标</el-button
               >
             </div>
@@ -159,6 +181,77 @@ function submitTarget() {
             }}</el-descriptions-item>
           </el-descriptions>
         </div>
+      </WorkbenchPanel>
+      <WorkbenchPanel
+        v-else-if="onDevice"
+        compact
+        title="单机控制授权"
+        description="按设备分别授权 P / Q 通道。EnergyManager 的目标接口不接收单机设定值。"
+      >
+        <el-form label-position="top" class="device-control-select" @submit.prevent>
+          <el-form-item label="控制设备">
+            <el-select v-model="device" aria-label="控制设备" :disabled="authorizing || loading">
+              <el-option
+                v-for="item in data.devices"
+                :key="item.id"
+                :value="item.id"
+                :label="item.id"
+              />
+            </el-select>
+          </el-form-item>
+        </el-form>
+        <el-descriptions v-if="deviceStatus" :column="1" border size="small">
+          <el-descriptions-item label="有功实测"
+            >{{ deviceStatus.measuredKw }} kW</el-descriptions-item
+          >
+          <el-descriptions-item label="测量质量">{{ deviceStatus.quality }}</el-descriptions-item>
+          <el-descriptions-item
+            v-for="ch in ['P', 'Q'] as const"
+            :key="ch"
+            :label="ch === 'P' ? 'P · 有功' : 'Q · 无功'"
+          >
+            <div class="workbench-actions">
+              <el-tag
+                size="small"
+                effect="plain"
+                :type="data.enabled && deviceStatus.authorized[ch] ? 'success' : 'info'"
+              >
+                {{
+                  !deviceStatus.authorized[ch]
+                    ? '未授权'
+                    : data.enabled
+                      ? '已授权'
+                      : '已授权 · 全场停用'
+                }}
+              </el-tag>
+              <el-button
+                size="small"
+                :disabled="
+                  loading || authorizing || (!data.enabled && !deviceStatus.authorized[ch])
+                "
+                :aria-label="(deviceStatus.authorized[ch] ? '撤销' : '启用') + ' ' + ch + ' 授权'"
+                @click="
+                  submit(
+                    {
+                      action: 'set-device-enabled',
+                      device,
+                      channel: ch,
+                      enabled: !deviceStatus.authorized[ch],
+                    },
+                    (deviceStatus.authorized[ch] ? '撤销' : '启用') +
+                      device +
+                      ' 的 ' +
+                      ch +
+                      ' 通道授权',
+                  )
+                "
+              >
+                {{ deviceStatus.authorized[ch] ? '撤销授权' : '启用授权' }}
+              </el-button>
+            </div>
+          </el-descriptions-item>
+        </el-descriptions>
+        <p v-if="!data.enabled" class="app-caption">全场控制未启用，不能开启单机授权。</p>
       </WorkbenchPanel>
       <WorkbenchPanel
         v-else-if="section === 'results'"
@@ -194,3 +287,9 @@ function submitTarget() {
     <el-skeleton v-else-if="loading" animated />
   </div>
 </template>
+
+<style scoped>
+.device-control-select {
+  width: min(100%, var(--app-field-width-lg));
+}
+</style>

@@ -94,10 +94,12 @@ export interface EnergyState {
   devices: {
     id: string
     quality: 'GOOD' | 'NOT_COLLECTED'
+    authorized: { P: boolean; Q: boolean }
     allocatedKw: number
     measuredKw: number
   }[]
 }
 export type EnergyOperation =
   | { action: 'set-enabled'; enabled: boolean }
+  | { action: 'set-device-enabled'; device: string; channel: 'P' | 'Q'; enabled: boolean }
   | { action: 'set-target'; mode: 'AGC'; targetKw: number }

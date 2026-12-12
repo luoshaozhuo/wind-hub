@@ -1,10 +1,21 @@
 <script setup lang="ts">
-import { nextTick, ref } from 'vue'
+import { nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { ChatDotRound } from '@element-plus/icons-vue'
 
 defineProps<{ mobile: boolean }>()
 
 const open = ref(false)
+const trigger = ref<HTMLElement>()
+function closeOutside(event: PointerEvent) {
+  if (!open.value) return
+  const path = event.composedPath()
+  if (trigger.value && path.includes(trigger.value)) return
+  if (path.some((node) => node instanceof Element && node.classList.contains('assistant-drawer')))
+    return
+  open.value = false
+}
+onMounted(() => document.addEventListener('pointerdown', closeOutside, true))
+onUnmounted(() => document.removeEventListener('pointerdown', closeOutside, true))
 const draft = ref('')
 const turns = ref<{ id: number; question: string; reply: string }[]>([])
 const thread = ref<HTMLElement>()
@@ -38,14 +49,16 @@ function submit(value = draft.value) {
 </script>
 
 <template>
-  <el-button
-    :icon="ChatDotRound"
-    :aria-expanded="open"
-    aria-haspopup="dialog"
-    size="small"
-    @click="open = !open"
-    >AI助理</el-button
-  >
+  <span ref="trigger">
+    <el-button
+      :icon="ChatDotRound"
+      :aria-expanded="open"
+      aria-haspopup="dialog"
+      size="small"
+      @click="open = !open"
+      >AI助理</el-button
+    >
+  </span>
   <el-drawer
     v-model="open"
     title="AI助理"

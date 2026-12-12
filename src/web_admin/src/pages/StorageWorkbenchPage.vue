@@ -3,11 +3,9 @@ import { computed, ref, watch } from 'vue'
 import type { EChartsOption } from 'echarts'
 import WorkbenchChart from '../components/workbench/WorkbenchChart.vue'
 import { baseAxisLabel, baseAxisLine, baseChartOption, baseSplitLine } from '../utils/chartTheme'
-import { useQuery } from '@tanstack/vue-query'
-import { WORKBENCH_MOCK, workbenchApi } from '../api/workbench'
+import { WORKBENCH_MOCK } from '../api/workbench'
 import { inventoryForSite, summarizeInventory } from '../mocks/dataInventory'
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
-import WorkbenchStatus from '../components/workbench/WorkbenchStatus.vue'
 import WorkbenchConnection from '../components/workbench/WorkbenchConnection.vue'
 
 const props = defineProps<{ siteId?: string; seeded?: boolean }>()
@@ -64,17 +62,6 @@ const formatBytes = (bytes: number) =>
         : bytes + ' B'
 const percentage = (n: number, total: number) => (total ? (100 * n) / total : 0)
 const share = (n: number, total: number) => percentage(n, total).toFixed(1) + '%'
-
-const storageOpen = ref<string[]>([])
-const { data, error, isFetching, refetch } = useQuery({
-  queryKey: ['workbench', 'storage'],
-  queryFn: workbenchApi.storage,
-  enabled: computed(() => enabled.value && storageOpen.value.includes('storage')),
-  retry: false,
-})
-async function refreshStorage() {
-  await refetch()
-}
 </script>
 
 <template>
@@ -225,48 +212,6 @@ async function refreshStorage() {
           small
         />
       </WorkbenchPanel>
-      <el-collapse v-model="storageOpen" aria-label="存储运行详情">
-        <el-collapse-item title="存储运行详情（Kafka / TDengine）" name="storage">
-          <WorkbenchPanel compact title="消费分区" description="这是运行状态，不计入上方数据盘点。">
-            <template #actions
-              ><el-button size="small" :loading="isFetching" @click="refreshStorage"
-                >刷新</el-button
-              ></template
-            >
-            <el-alert
-              v-if="error"
-              :title="error.message"
-              type="error"
-              :closable="false"
-              show-icon
-            />
-            <template v-else-if="data">
-              <p class="app-caption">
-                已落库 {{ number.format(data.persistedRows) }} 行 · 缓冲
-                {{ number.format(data.bufferRows) }} 行 · 写入结果未知
-                {{ number.format(data.writeUnknown) }} 行
-              </p>
-              <el-table :data="data.partitions" size="small">
-                <el-table-column prop="topic" label="Kafka Topic" min-width="164" />
-                <el-table-column prop="partition" label="分区" width="70" />
-                <el-table-column prop="lag" label="积压" width="75" />
-                <el-table-column
-                  prop="lastConfirmedOffset"
-                  label="最后确认 Offset"
-                  min-width="118"
-                />
-                <el-table-column label="状态" min-width="139">
-                  <template #default="{ row }">
-                    <WorkbenchStatus :state="row.blockReason ? 'blocked' : 'running'" />
-                    <span v-if="row.blockReason">{{ row.blockReason }}</span>
-                  </template>
-                </el-table-column>
-              </el-table>
-            </template>
-            <el-skeleton v-else-if="isFetching" animated />
-          </WorkbenchPanel>
-        </el-collapse-item>
-      </el-collapse>
     </template>
   </div>
 </template>

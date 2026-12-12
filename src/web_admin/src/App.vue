@@ -23,6 +23,7 @@ import LogsPage from './pages/LogsPage.vue'
 import AdminWorkbenchPage from './pages/AdminWorkbenchPage.vue'
 import PipelinePage from './pages/PipelinePage.vue'
 import StorageWorkbenchPage from './pages/StorageWorkbenchPage.vue'
+import EnergyParametersPage from './pages/EnergyParametersPage.vue'
 import EnergyWorkbenchPage from './pages/EnergyWorkbenchPage.vue'
 import DataExplorePage from './pages/DataExplorePage.vue'
 import ExplorationWorkspacePage from './pages/ExplorationWorkspacePage.vue'
@@ -325,10 +326,7 @@ const energySection = computed(() =>
         width="var(--app-sidebar-width)"
         class="app-sidebar"
       >
-        <nav
-          class="workspace-nav-scroll"
-          :aria-label="`${workspace.label}菜单`"
-        >
+        <nav class="workspace-nav-scroll" :aria-label="`${workspace.label}菜单`">
           <WorkspaceMenu :workspace="workspace" :active="menu" @select="selectMenu" />
         </nav>
         <WorkspaceAccount @logout="logoutPreview" />
@@ -526,6 +524,11 @@ const energySection = computed(() =>
             :site-id="activeSite"
             :seeded="!!activeSite && activeSite === configStore.systemInfo.siteId.trim()"
           />
+          <EnergyParametersPage
+            v-else-if="menu === 'EnergyParameters'"
+            :key="activeSite"
+            :farm="activeSite"
+          />
           <EnergyWorkbenchPage v-else-if="energySection" :section="energySection" />
           <DataExplorePage
             v-else-if="menu === 'Explore'"
@@ -563,10 +566,7 @@ const energySection = computed(() =>
     class="mobile-nav-drawer"
   >
     <div class="workspace-mobile-sidebar">
-      <nav
-        class="workspace-nav-scroll"
-        :aria-label="`${workspace.label}菜单`"
-      >
+      <nav class="workspace-nav-scroll" :aria-label="`${workspace.label}菜单`">
         <WorkspaceMenu :workspace="workspace" :active="menu" @select="selectMenu" />
       </nav>
       <WorkspaceAccount @logout="logoutPreview" />

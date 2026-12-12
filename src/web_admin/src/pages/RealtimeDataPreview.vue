@@ -1,8 +1,15 @@
+<script lang="ts">
+type SavedTake = { recording: WaveRecording; stopReason: 'manual' | 'elapsed'; downloaded: boolean }
+// Keep one completed take per farm in this app session; no persistence to disk.
+const savedTakes = new Map<string, SavedTake>()
+</script>
+
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { ElMessageBox } from 'element-plus'
 import {
   Download,
+  Minus,
   Finished,
   Plus,
   RefreshLeft,
@@ -33,15 +40,22 @@ import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
 import WorkbenchChart from '../components/workbench/WorkbenchChart.vue'
 
 type Channel = { id: number; point: WavePoint; samples: WaveSample[] }
-const props = defineProps<{ active: boolean }>()
-const device = ref<string>(analysisDevices[0])
-const channels = ref<Channel[]>([{ id: 1, point: analysisPoints[0].id, samples: [] }])
+const props = defineProps<{ active: boolean; farm: string }>()
+const savedTake = savedTakes.get(props.farm)
+const device = ref<string>(savedTake?.recording.device ?? analysisDevices[0])
+const channels = ref<Channel[]>(
+  (savedTake?.recording.points ?? [analysisPoints[0].id]).map((point, index) => ({
+    id: index + 1,
+    point,
+    samples: [],
+  })),
+)
 const paused = ref(false)
 const duration = ref<number | undefined>(1)
-const stopReason = ref<'manual' | 'elapsed'>('manual')
-const recording = ref<WaveRecording>()
-const review = ref(false)
-const downloaded = ref(false)
+const stopReason = ref<'manual' | 'elapsed'>(savedTake?.stopReason ?? 'manual')
+const recording = ref<WaveRecording | undefined>(savedTake?.recording)
+const review = ref(Boolean(savedTake))
+const downloaded = ref(savedTake?.downloaded ?? false)
 const confirming = ref(false)
 const locked = computed(() => reviewing.value || confirming.value)
 const reviewing = computed(() => isRecording.value || review.value)
@@ -53,10 +67,16 @@ const canStart = computed(
     !confirming.value &&
     validRecordingMinutes(duration.value),
 )
-const takeChannels = ref<Channel[]>([])
+const takeChannels = ref<Channel[]>(
+  savedTake?.recording.points.map((point, index) => ({ id: index + 1, point, samples: [] })) ?? [],
+)
+const visiblePoints = computed(() =>
+  (reviewing.value ? takeChannels.value : channels.value).map(({ point }) => point),
+)
+const canAddChannel = computed(() => !locked.value && channels.value.length < analysisPoints.length)
 const isRecording = computed(() => recording.value?.endedAt === null)
 const frames = computed(() => recording.value?.frames.length ?? 0)
-let channelId = 1
+let channelId = channels.value.length
 let timer: number | undefined
 let deadlineTimer: number | undefined
 const last = <T,>(items: T[]) => items[items.length - 1]
@@ -82,23 +102,28 @@ function tick(at = second(Date.now())) {
       channel.samples = rollingWave(channel.samples, at, channel.point, device.value)
   }
 }
+function selectPoints(points: WavePoint[]) {
+  if (locked.value || !points.length) return
+  const uniquePoints = [...new Set(points)].filter((point) =>
+    analysisPoints.some(({ id }) => id === point),
+  )
+  if (!uniquePoints.length) return
+  const at = last(channels.value[0]?.samples ?? [])?.at ?? Date.now()
+  channels.value = uniquePoints.map((point) => {
+    const existing = channels.value.find((channel) => channel.point === point)
+    if (existing) return existing
+    const channel: Channel = { id: ++channelId, point, samples: [] }
+    seed(channel, at)
+    return channel
+  })
+}
 function addChannel() {
-  if (locked.value) return
-  const point =
-    analysisPoints.find(({ id }) => !channels.value.some((channel) => channel.point === id)) ??
-    analysisPoints[channels.value.length % analysisPoints.length]!
-  const channel: Channel = { id: ++channelId, point: point.id, samples: [] }
-  seed(channel, last(channels.value[0]!.samples)?.at ?? Date.now())
-  channels.value.push(channel)
+  if (!canAddChannel.value) return
+  const next = analysisPoints.find(({ id }) => !visiblePoints.value.includes(id))
+  if (next) selectPoints([...visiblePoints.value, next.id])
 }
-function removeChannel(id: number) {
-  if (!locked.value && channels.value.length > 1)
-    channels.value = channels.value.filter((channel) => channel.id !== id)
-}
-function switchPoint(channel: Channel, point: WavePoint) {
-  if (locked.value) return
-  channel.point = point
-  seed(channel, last(channel.samples)?.at ?? Date.now())
+function removeChannel(point: WavePoint) {
+  selectPoints(visiblePoints.value.filter((selected) => selected !== point))
 }
 async function beginRecording() {
   if (!canStart.value) return
@@ -179,6 +204,13 @@ watch(
 onBeforeUnmount(() => {
   stopTimer()
   finishRecording()
+  const take = recording.value
+  if (take?.endedAt != null)
+    savedTakes.set(props.farm, {
+      recording: take,
+      stopReason: stopReason.value,
+      downloaded: downloaded.value,
+    })
 })
 
 const cards = computed(() =>
@@ -190,7 +222,7 @@ const cards = computed(() =>
       : channel.samples
     const latest = last(samples)
     const end = latest?.at
-    const base = workbenchWaveform(metric.unit)
+    const base = workbenchWaveform(metric.unit, metric.label)
     const option: EChartsOption = {
       ...base,
       dataZoom: review.value ? [{ type: 'inside', filterMode: 'none', xAxisIndex: 0 }] : [],
@@ -217,7 +249,7 @@ const cards = computed(() =>
   <WorkbenchPanel
     compact
     title="实时波形"
-    description="Mock 模拟信号 · 每秒 1 点 · 实时预览滚动 60 秒；单次录波最长 1 小时。"
+    description="Mock 模拟信号 · 每秒 1 点 · 实时预览滚动 60 秒；单次最长 1 小时。离开实时数据页会停止并保留本次录波，刷新前可下载。"
   >
     <template #actions>
       <el-tag
@@ -288,7 +320,7 @@ const cards = computed(() =>
       </el-button>
     </template>
     <div class="recording-controls">
-      <el-form label-position="top" class="device-select" @submit.prevent>
+      <el-form label-position="top" class="live-filters workbench-query" @submit.prevent>
         <el-form-item label="共享设备">
           <el-select
             :model-value="reviewing ? recording?.device : device"
@@ -311,6 +343,25 @@ const cards = computed(() =>
             :disabled="isRecording || confirming"
           />
         </el-form-item>
+        <el-form-item label="变量">
+          <el-select
+            :model-value="visiblePoints"
+            aria-label="实时变量"
+            multiple
+            filterable
+            collapse-tags
+            collapse-tags-tooltip
+            :disabled="locked"
+            @update:model-value="selectPoints"
+          >
+            <el-option
+              v-for="item in analysisPoints"
+              :key="item.id"
+              :label="item.label"
+              :value="item.id"
+            />
+          </el-select>
+        </el-form-item>
       </el-form>
       <p v-if="recording" class="app-caption" aria-live="off">
         {{
@@ -330,41 +381,24 @@ const cards = computed(() =>
     <p v-if="review" class="app-caption">可滚动缩放录波图；不影响完整 CSV。</p>
     <div class="wave-cards">
       <el-card
-        v-for="({ channel, metric, latest, option }, index) in cards"
+        v-for="{ channel, metric, latest, option } in cards"
         :key="channel.id"
         shadow="never"
+        class="wave-card"
       >
-        <template #header>
-          <div class="wave-card-header workbench-actions">
-            <h3 class="app-panel-title">通道 {{ index + 1 }}</h3>
-            <el-select
-              :model-value="channel.point"
-              :aria-label="'通道 ' + (index + 1) + ' 测点'"
-              :disabled="locked"
-              @update:model-value="switchPoint(channel, $event)"
-            >
-              <el-option
-                v-for="item in analysisPoints"
-                :key="item.id"
-                :label="item.label"
-                :value="item.id"
-              />
-            </el-select>
-            <el-button
-              v-if="!reviewing && channels.length > 1"
-              size="small"
-              text
-              :disabled="locked"
-              :aria-label="'移除通道 ' + (index + 1)"
-              @click="removeChannel(channel.id)"
-              >移除</el-button
-            >
-          </div>
-        </template>
-        <WorkbenchChart
-          :option="option"
-          :label="'通道 ' + (index + 1) + ' · ' + metric.label + '实时波形'"
+        <el-button
+          v-if="!reviewing && channels.length > 1"
+          class="wave-remove"
+          size="small"
+          type="danger"
+          plain
+          circle
+          :icon="Minus"
+          :disabled="locked"
+          :aria-label="'移除' + metric.label"
+          @click="removeChannel(channel.point)"
         />
+        <WorkbenchChart :option="option" :label="metric.label + '实时波形'" />
         <p v-if="latest" class="app-caption">
           {{ formatTimestamp(new Date(latest.at)) }} · {{ latest.value ?? '—' }} {{ metric.unit }}
         </p>
@@ -373,7 +407,7 @@ const cards = computed(() =>
         class="wave-add"
         :icon="Plus"
         aria-label="添加通道"
-        :disabled="locked"
+        :disabled="!canAddChannel"
         @click="addChannel"
       />
     </div>
@@ -382,45 +416,36 @@ const cards = computed(() =>
 
 <style scoped>
 .recording-controls {
-  display: flex;
-  align-items: flex-end;
-  flex-wrap: wrap;
-  gap: var(--app-space-3);
+  display: grid;
+  gap: var(--app-space-2);
 }
-.device-select {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--app-space-3);
-}
-.device-select .el-select {
-  width: var(--app-field-width-md);
-  max-width: 100%;
-}
-.device-select :deep(.el-form-item) {
-  margin: 0;
+.live-filters {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--app-field-width-md)), 1fr));
 }
 .wave-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--app-field-width-md)), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--app-card-min-width)), 1fr));
+  align-items: start;
   gap: var(--app-space-2);
   margin-block: var(--app-space-3);
 }
-.wave-cards > * {
+.wave-card {
+  position: relative;
   min-width: 0;
+  --el-card-padding: var(--app-space-2);
 }
-.wave-card-header .el-select {
-  width: min(100%, var(--app-field-width-md));
-}
-.wave-card-header h3,
 .app-caption {
   margin: 0;
 }
-.wave-cards :deep(.el-card__header),
-.wave-cards :deep(.el-card__body) {
-  padding: var(--app-space-2);
+.wave-remove {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: var(--app-space-2);
+  inset-inline-end: var(--app-space-2);
 }
-.wave-cards :deep(.workbench-chart) {
-  height: calc(var(--app-chart-height-sm) * 0.72);
+.wave-card :deep(.workbench-chart) {
+  height: auto;
+  aspect-ratio: 16 / 9;
 }
 .wave-add {
   justify-self: start;

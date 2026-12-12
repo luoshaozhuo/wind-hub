@@ -74,6 +74,20 @@ describe('workbench Mock boundary', () => {
     expect(updated.history.every((item: { targetKw: number }) => item.targetKw === 6000)).toBe(true)
     expect(updated.measuredKw).toBeGreaterThan(4860)
   })
+  it('keeps per-device P/Q authorization separate from the farm target', async () => {
+    const auth = { action: 'set-device-enabled', device: 'WTG-01', channel: 'Q', enabled: true }
+    await request('energy', { action: 'set-enabled', enabled: false })
+    expect((await request('energy', auth)).status).toBe(409)
+    await request('energy', { action: 'set-enabled', enabled: true })
+    const before = await (await request('energy')).json()
+    const result = await (await request('energy', auth)).json()
+    expect(result.targetKw).toBe(before.targetKw)
+    expect(result.devices[0].authorized).toEqual({ P: false, Q: true })
+    expect(result.devices[1].authorized).toEqual({ P: false, Q: false })
+    expect((await request('energy', { ...auth, device: 'unknown' })).status).toBe(400)
+    await request('energy', { ...auth, enabled: false })
+    await request('energy', { action: 'set-enabled', enabled: false })
+  })
   it('filters the time window, preserves raw strings, and exports the exact sample projection', async () => {
     const filter = {
       deviceId: 'WTG-02',
