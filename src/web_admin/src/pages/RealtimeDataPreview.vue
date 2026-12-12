@@ -240,26 +240,31 @@ const cards = computed(() =>
         },
       ],
     }
-    return { channel, metric, latest, option }
+    return { channel, metric, option }
   }),
 )
 </script>
 
 <template>
-  <WorkbenchPanel
-    compact
-    title="实时波形"
-    description="Mock 模拟信号 · 每秒 1 点 · 实时预览滚动 60 秒；单次最长 1 小时。离开实时数据页会停止并保留本次录波，刷新前可下载。"
-  >
+  <WorkbenchPanel compact title="实时波形" class="waveform-panel">
     <template #actions>
-      <el-tag
-        size="small"
-        effect="plain"
-        :type="isRecording ? 'danger' : paused || review ? 'info' : 'success'"
-      >
-        {{ isRecording ? '录波中' : review ? '录波已停止' : paused ? '已暂停' : '采样中' }}
-      </el-tag>
-      <el-button-group class="recording-actions" aria-label="录波控制">
+      <div class="recording-actions" role="group" aria-label="录波控制">
+        <el-tag
+          class="recording-status"
+          size="small"
+          effect="plain"
+          aria-live="polite"
+          :type="isRecording ? 'danger' : paused || review ? 'info' : 'success'"
+          :title="
+            isRecording && recording
+              ? '自动停止：' + formatTimestamp(new Date(recording.deadline))
+              : review && stopReason === 'elapsed'
+                ? '已到设定时长，自动停止'
+                : 'Mock 模拟信号'
+          "
+        >
+          {{ isRecording ? '录波中' : review ? '录波已停止' : paused ? '已暂停' : '采样中' }}
+        </el-tag>
         <el-button
           size="small"
           :icon="paused ? VideoPlay : VideoPause"
@@ -269,25 +274,15 @@ const cards = computed(() =>
           {{ paused ? '继续' : '暂停' }}
         </el-button>
         <el-button
-          v-if="isRecording"
           size="small"
-          type="danger"
-          plain
-          :icon="Finished"
-          @click="finishRecording()"
+          :type="isRecording ? 'danger' : 'primary'"
+          :plain="isRecording"
+          :class="{ 'app-primary-action': !isRecording }"
+          :icon="isRecording ? Finished : VideoPlay"
+          :disabled="!isRecording && !canStart"
+          @click="isRecording ? finishRecording() : beginRecording()"
         >
-          停止录波
-        </el-button>
-        <el-button
-          v-else
-          size="small"
-          type="primary"
-          class="app-primary-action"
-          :icon="VideoPlay"
-          :disabled="!canStart"
-          @click="beginRecording"
-        >
-          开始录波
+          {{ isRecording ? '停止录波' : '开始录波' }}
         </el-button>
         <el-button
           size="small"
@@ -297,27 +292,19 @@ const cards = computed(() =>
         >
           下载录波 CSV
         </el-button>
-      </el-button-group>
-      <el-button
-        v-if="review"
-        size="small"
-        text
-        :icon="RefreshLeft"
-        :disabled="confirming"
-        @click="returnToLive"
-      >
-        返回实时
-      </el-button>
-      <el-button
-        v-else-if="recording && !isRecording"
-        size="small"
-        text
-        :icon="View"
-        :disabled="confirming"
-        @click="review = true"
-      >
-        查看上次录波
-      </el-button>
+        <el-button
+          size="small"
+          text
+          class="recording-review"
+          :class="{ 'recording-review-hidden': !recording || isRecording }"
+          :icon="review ? RefreshLeft : View"
+          :disabled="confirming || !recording || isRecording"
+          :aria-hidden="!recording || isRecording"
+          @click="review ? returnToLive() : (review = true)"
+        >
+          {{ review ? '返回实时' : '查看上次录波' }}
+        </el-button>
+      </div>
     </template>
     <div class="recording-controls">
       <el-form label-position="top" class="live-filters workbench-query" @submit.prevent>
@@ -363,25 +350,10 @@ const cards = computed(() =>
           </el-select>
         </el-form-item>
       </el-form>
-      <p v-if="recording" class="app-caption" aria-live="off">
-        {{
-          isRecording
-            ? '将于 ' + formatTimestamp(new Date(recording.deadline)) + ' 自动停止'
-            : stopReason === 'elapsed'
-              ? '已到设定时长，自动停止'
-              : '录波已停止'
-        }}
-        · {{ recording.device }} · {{ frames }} 帧 / {{ recording.points.length }} 通道
-        <template v-if="frames">
-          · {{ formatTimestamp(new Date(recording.startedAt)) }} 至
-          {{ formatTimestamp(new Date(last(recording.frames)!.at)) }}</template
-        >
-      </p>
     </div>
-    <p v-if="review" class="app-caption">可滚动缩放录波图；不影响完整 CSV。</p>
     <div class="wave-cards">
       <el-card
-        v-for="{ channel, metric, latest, option } in cards"
+        v-for="{ channel, metric, option } in cards"
         :key="channel.id"
         shadow="never"
         class="wave-card"
@@ -399,9 +371,6 @@ const cards = computed(() =>
           @click="removeChannel(channel.point)"
         />
         <WorkbenchChart :option="option" :label="metric.label + '实时波形'" />
-        <p v-if="latest" class="app-caption">
-          {{ formatTimestamp(new Date(latest.at)) }} · {{ latest.value ?? '—' }} {{ metric.unit }}
-        </p>
       </el-card>
       <el-button
         class="wave-add"
@@ -415,9 +384,42 @@ const cards = computed(() =>
 </template>
 
 <style scoped>
-.recording-controls {
+.waveform-panel {
+  container-type: inline-size;
+}
+.recording-actions {
   display: grid;
-  gap: var(--app-space-2);
+  grid-template-columns: 5rem 4rem 6.25rem 8.5rem 8.75rem;
+  gap: var(--app-space-1);
+  align-items: center;
+}
+.recording-actions .el-button {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+}
+.recording-status {
+  width: 100%;
+  box-sizing: border-box;
+}
+.recording-review-hidden {
+  visibility: hidden;
+}
+@container (max-width: 42rem) {
+  .waveform-panel :deep(.workbench-panel-header > .workbench-actions) {
+    width: 100%;
+  }
+}
+@container (max-width: 36rem) {
+  .recording-actions {
+    width: 100%;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@container (max-width: 23rem) {
+  .recording-actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 .live-filters {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--app-field-width-md)), 1fr));
@@ -433,9 +435,6 @@ const cards = computed(() =>
   position: relative;
   min-width: 0;
   --el-card-padding: var(--app-space-2);
-}
-.app-caption {
-  margin: 0;
 }
 .wave-remove {
   position: absolute;
