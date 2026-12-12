@@ -44,6 +44,23 @@ def _has_point(db: sqlite3.Connection, device_id: str, point_id: str) -> bool:
     return row is not None
 
 
+
+def _ensure_point_member(
+    db: sqlite3.Connection, table: str, point_name: str, point_set: str
+) -> None:
+    """冻结触发器的 RAISE(ABORT) 不受 INSERT OR IGNORE 抑制，须先只读查重。"""
+    existing = db.execute(
+        "SELECT 1 FROM pt_member WHERE table_name=? AND point_name=? AND point_set_id=?",
+        (table, point_name, point_set),
+    ).fetchone()
+    if existing is None:
+        db.execute(
+            "INSERT INTO pt_member(table_name,point_name,point_set_id) VALUES (?,?,?)",
+            (table, point_name, point_set),
+        )
+
+
+
 _G1_MODEL = "dcems_g1_interface_model"
 _G1_TABLE = "dcems_g1_interface_modbus"
 _G1_PAD_SET = "dcems_g1_padding"
@@ -93,9 +110,8 @@ def _prepare_g1_point_table(db: sqlite3.Connection, physical_template: str) -> s
     elif tuple(existing_model) != (model["device_type"], _G1_TABLE):
         raise ValueError("DCEMS interface DeviceModel drift")
     for point in vendor:
-        db.execute(
-            "INSERT OR IGNORE INTO pt_member(table_name,point_name,point_set_id) " "VALUES (?,?,?)",
-            (_G1_TABLE, point["point_name"], point["point_set_id"]),
+        _ensure_point_member(
+            db, _G1_TABLE, point["point_name"], point["point_set_id"]
         )
     # Vendor 读取 FC1 的 12800..12807 块；正式控制线圈位于 12808 起。
     # 只将缺少的线圈补位加入独立接口 PointTable，不赋予工业写权限。
@@ -150,10 +166,7 @@ def _prepare_g1_point_table(db: sqlite3.Connection, physical_template: str) -> s
                 'INSERT INTO pt_point_group(point_name,point_set_id,"group") ' "VALUES (?,?,'all')",
                 (name, _G1_PAD_SET),
             )
-        db.execute(
-            "INSERT OR IGNORE INTO pt_member(table_name,point_name,point_set_id) " "VALUES (?,?,?)",
-            (_G1_TABLE, name, _G1_PAD_SET),
-        )
+        _ensure_point_member(db, _G1_TABLE, name, _G1_PAD_SET)
     entries = db.execute(
         "SELECT point_name,point_set_id FROM pt_member WHERE table_name=?",
         (_G1_TABLE,),
@@ -172,10 +185,15 @@ def _clone_modbus_interface(
         raise ValueError("G1 interface template must be Modbus")
     interface_id = f"DCEMS_G1_{protocol.upper()}"
     group = "dcems-g1-interface"
-    db.execute(
-        'INSERT OR IGNORE INTO dev_group("group",farm_id,description) VALUES (?,?,?)',
-        (group, source["farm_id"], "isolated DCEMS industrial interface identities"),
-    )
+    exists = db.execute(
+        'SELECT 1 FROM dev_group WHERE "group"=? AND farm_id=?',
+        (group, source["farm_id"]),
+    ).fetchone()
+    if exists is None:
+        db.execute(
+            'INSERT INTO dev_group("group",farm_id,description) VALUES (?,?,?)',
+            (group, source["farm_id"], "isolated DCEMS industrial interface identities"),
+        )
     expected = (
         interface_id,
         f"DCEMS G1 {protocol.upper()} interface",
@@ -435,23 +453,28 @@ def provision(
     ]
     if not any(mapping["variable_id"] == "ctrlActPow" for mapping in control["mappings"]):
         raise ValueError("DCEMS G1 base control does not bind ctrlActPow")
-    db.execute(
-        "UPDATE task_gateway SET device_id=?, control=? WHERE id=?",
-        (
-            base_interface,
-            json.dumps(control, separators=(",", ":"), sort_keys=True),
-            _G1_TEMPLATE,
-        ),
-    )
+    if (
+        source["device_id"] != base_interface
+        or json.loads(source["control"]) != control
+    ):
+        db.execute(
+            "UPDATE task_gateway SET device_id=?, control=? WHERE id=?",
+            (
+                base_interface,
+                json.dumps(control, separators=(",", ":"), sort_keys=True),
+                _G1_TEMPLATE,
+            ),
+        )
     base_meter = _row(db, "SELECT target_mappings FROM task_delivery WHERE id='gateway_meter_sim'")
     mappings = json.loads(base_meter["target_mappings"])
     mapped = [mapping for mapping in mappings if mapping["variable_id"] in known]
     if not any(mapping["variable_id"] == "emsPowAct" for mapping in mapped):
         raise ValueError("DCEMS G1 source power measurement mapping is missing")
-    db.execute(
-        "UPDATE task_delivery SET target_mappings=? WHERE id='gateway_meter_sim'",
-        (json.dumps(mapped, separators=(",", ":"), sort_keys=True),),
-    )
+    if mappings != mapped:
+        db.execute(
+            "UPDATE task_delivery SET target_mappings=? WHERE id='gateway_meter_sim'",
+            (json.dumps(mapped, separators=(",", ":"), sort_keys=True),),
+        )
     for protocol, device_id, g2_task, port, scenario in _G2:
         if _protocol(db, device_id) != protocol:
             raise ValueError(f"physical {device_id} does not have {protocol} protocol")
@@ -520,10 +543,11 @@ def provision(
             }
         simulation["scenario_id"] = scenario
         outbound["simulation"] = simulation
-        db.execute(
-            "UPDATE task_gateway SET control=?, enabled=1 WHERE id=?",
-            (json.dumps(outbound, separators=(",", ":"), sort_keys=True), g2_task),
-        )
+        if not g2["enabled"] or json.loads(g2["control"]) != outbound:
+            db.execute(
+                "UPDATE task_gateway SET control=?, enabled=1 WHERE id=?",
+                (json.dumps(outbound, separators=(",", ":"), sort_keys=True), g2_task),
+            )
         _put_commander(db, device_id=device_id, gateway_task_id=g2_task)
     if db.execute("PRAGMA foreign_key_check").fetchall():
         raise ValueError("E2E control configuration has invalid foreign keys")
