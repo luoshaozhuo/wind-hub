@@ -69,6 +69,8 @@ def _manager(
 
 def test_ads_symbol_target_is_authorized_but_measurement_symbol_is_not() -> None:
     manager = _manager()
+    assert manager.point_writable("WTG_ADS", "active_power_setpoint")
+    assert not manager.point_writable("WTG_ADS", "active_power")
     assert manager.authorized(
         CommandSpec("WTG_ADS", "active_power_setpoint", 450000.0, "a" * 64)
     )
