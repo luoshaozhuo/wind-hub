@@ -57,7 +57,7 @@ function shownValue(value: unknown) {
   <section class="workbench-stack admin-compact-stack">
     <WorkbenchHeader
       compact
-      title="设备状态"
+      title="设备总览"
       description="查看当前风场设备的最新测点、质量和源时间。此页只读。"
     />
     <WorkbenchPanel compact title="设备测点">

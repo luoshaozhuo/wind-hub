@@ -16,6 +16,7 @@ const props = defineProps<{
   minutes: EnergyMinutes
   take: boolean
   cursor?: EnergyCursor
+  monitoring?: boolean
 }>()
 defineEmits<{ timeCursor: [at?: number] }>()
 const axes = ['kW', 'kvar', 'm/s', '°C'] as const
@@ -28,11 +29,13 @@ const series = [
   { name: '无功指令', axis: 1, pattern: [4, 3, 1, 3], symbol: 'roundRect' },
 ] as const
 const label = computed(() =>
-  props.take
-    ? '全场并网趋势：录波，有功及无功实测与指令、机舱风速、气温'
-    : '全场并网趋势：最近' +
-      (props.minutes === 60 ? '1小时' : props.minutes + '分钟') +
-      '，有功及无功实测与指令、机舱风速、气温',
+  props.monitoring
+    ? '全场并网趋势：有功、无功、风速和 AGC / AVC 指令'
+    : props.take
+      ? '全场并网趋势：录波，有功及无功实测与指令、机舱风速、气温'
+      : '全场并网趋势：最近' +
+        (props.minutes === 60 ? '1小时' : props.minutes + '分钟') +
+        '，有功及无功实测与指令、机舱风速、气温',
 )
 const option = computed<EChartsOption>(() => {
   const base = baseChartOption()
@@ -53,7 +56,7 @@ const option = computed<EChartsOption>(() => {
       axisLabel: { ...text, hideOverlap: true, formatter: '{HH}:{mm}:{ss}' },
       axisPointer: { snap: true },
     },
-    yAxis: axes.map((name, i) => ({
+    yAxis: (props.monitoring ? axes.slice(0, 3) : axes).map((name, i) => ({
       type: 'value',
       name,
       scale: true,
@@ -64,25 +67,28 @@ const option = computed<EChartsOption>(() => {
       nameTextStyle: { ...text, color: base.color[i] },
       splitLine: { ...baseSplitLine(), show: i === 0 },
     })),
-    series: series.map(({ name, axis, pattern, symbol }, i) => ({
-      ...waveformLine,
-      name,
-      symbol,
-      yAxisIndex: axis,
-      showSymbol: true,
-      symbolSize: (_value, params) =>
-        params.dataIndex % stride === 0 || params.dataIndex === props.frames.length - 1 ? 5 : 0,
-      lineStyle: {
-        width: i >= 4 ? 2.5 : 1.5,
-        type: typeof pattern === 'string' ? pattern : [...pattern],
-      },
-      itemStyle: { color: base.color[axis] },
-      ...(i >= 4 ? { step: 'end' as const } : {}),
-      tooltip: {
-        valueFormatter: (value) => (typeof value === 'number' ? value + ' ' + axes[axis] : '—'),
-      },
-      data: props.frames.map((frame) => [frame.at, frame.farm[i] ?? null]),
-    })),
+    series: series
+      .map((item, i) => ({ ...item, i }))
+      .filter(({ i }) => !props.monitoring || i !== 3)
+      .map(({ name, axis, pattern, symbol, i }) => ({
+        ...waveformLine,
+        name: props.monitoring && i >= 4 ? (i === 4 ? 'AGC 指令' : 'AVC 指令') : name,
+        symbol,
+        yAxisIndex: axis,
+        showSymbol: true,
+        symbolSize: (_value, params) =>
+          params.dataIndex % stride === 0 || params.dataIndex === props.frames.length - 1 ? 5 : 0,
+        lineStyle: {
+          width: i >= 4 ? 2.5 : 1.5,
+          type: typeof pattern === 'string' ? pattern : [...pattern],
+        },
+        itemStyle: { color: base.color[axis] },
+        ...(i >= 4 ? { step: 'end' as const } : {}),
+        tooltip: {
+          valueFormatter: (value) => (typeof value === 'number' ? value + ' ' + axes[axis] : '—'),
+        },
+        data: props.frames.map((frame) => [frame.at, frame.farm[i] ?? null]),
+      })),
   }
 })
 </script>

@@ -45,7 +45,6 @@ export const benefitPages = [
 ] as const
 
 export const workspacePreviews = {
-  DeviceControl: ['单机控制', '查看单台设备的控制入口。', '未接入单机控制，不发送设备命令。'],
   DeviceFaults: ['故障信息', '查看当前风场的设备故障。', '尚未接入故障数据。'],
   ProductionReports: ['生产报表', '查看当前风场的生产统计。', '尚未接入生产报表。'],
   WindSolarResources: ['风光资源', '查看当前场站的风况与太阳辐照。', '尚未接入风光资源数据。'],
@@ -104,8 +103,7 @@ export const workspaces = [
       {
         label: '设备监控',
         pages: [
-          ['DeviceMonitor', '设备状态'],
-          ['DeviceControl', workspacePreviews.DeviceControl[0]],
+          ['DeviceMonitor', '设备总览'],
           ['DeviceFaults', workspacePreviews.DeviceFaults[0]],
           ['ProductionReports', workspacePreviews.ProductionReports[0]],
           ['WindSolarResources', workspacePreviews.WindSolarResources[0]],
@@ -185,7 +183,12 @@ export function defaultPage(workspace: Workspace): PageId {
 
 export function resolveLocation(hash: string) {
   const [id, page] = hash.replace(/^#\/?/, '').split('/')
-  const workspaceId = id === 'tasks' ? (page === 'DeviceMonitor' ? 'monitoring' : 'admin') : id
+  const workspaceId =
+    id === 'tasks'
+      ? ['DeviceMonitor', 'DeviceControl'].includes(page ?? '')
+        ? 'monitoring'
+        : 'admin'
+      : id
   const targetPage =
     id === 'tasks' && !page
       ? 'Pipeline'

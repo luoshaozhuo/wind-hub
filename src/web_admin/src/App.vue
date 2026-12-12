@@ -5,6 +5,7 @@ import OverviewPage from './pages/OverviewPage.vue'
 import SystemOverviewPage from './pages/SystemOverviewPage.vue'
 import DevicesPage from './pages/DevicesPage.vue'
 import DeviceMonitorPage from './pages/DeviceMonitorPage.vue'
+import DeviceOverviewPage from './pages/DeviceOverviewPage.vue'
 import PointsPage from './pages/PointsPage.vue'
 import TasksPage from './pages/TasksPage.vue'
 import SinksPage from './pages/SinksPage.vue'
@@ -505,6 +506,12 @@ const energySection = computed(() =>
           <AuditDataPage v-else-if="menu === 'Audit'" />
           <DataGovernanceAudit v-else-if="menu === 'DataAudit'" />
           <AdminWorkbenchPage v-else-if="adminSection" :section="adminSection" />
+          <DeviceOverviewPage
+            v-else-if="menu === 'DeviceMonitor' && WORKBENCH_MOCK"
+            :key="activeSite"
+            :farm="activeSite"
+            :seeded="!!activeSite && activeSite === configStore.systemInfo.siteId.trim()"
+          />
           <DeviceMonitorPage
             v-else-if="menu === 'DeviceMonitor'"
             :key="activeSite"

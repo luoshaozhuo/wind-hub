@@ -1,0 +1,190 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import WorkbenchHeader from '../components/workbench/WorkbenchHeader.vue'
+import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
+import DeviceOverviewCards from '../components/workbench/DeviceOverviewCards.vue'
+import DeviceOverviewDrawer from '../components/workbench/DeviceOverviewDrawer.vue'
+import EnergyFarmOverview from '../components/workbench/EnergyFarmOverview.vue'
+import { useEnergyWorkbench } from '../composables/useWorkbench'
+import { energyModes } from '../domain/workbench'
+import type { EnergyOperation } from '../domain/workbench'
+import { energyWindow, sampleEnergyFrame } from '../domain/energyTelemetry'
+import {
+  deviceMonitorWindow,
+  summarizeEquipment,
+  withDemoGridRequests,
+} from '../domain/deviceOverview'
+
+const props = defineProps<{ farm: string; seeded: boolean }>()
+const { data, error, loading, operate } = useEnergyWorkbench(props.farm, props.seeded)
+const drawerOpen = ref(false)
+const selected = ref('')
+const confirming = ref(false)
+const busy = computed(() => loading.value || confirming.value)
+const device = computed(() => data.value?.devices.find(({ id }) => id === selected.value))
+const now = ref(Date.now())
+let ticker: number | undefined
+onMounted(() => {
+  ticker = window.setInterval(() => {
+    now.value = Date.now()
+  }, 1000)
+})
+onBeforeUnmount(() => {
+  if (ticker !== undefined) window.clearInterval(ticker)
+})
+const snapshot = computed(() =>
+  data.value ? sampleEnergyFrame(data.value.telemetry, now.value) : null,
+)
+const overview = computed(() => summarizeEquipment(data.value?.devices ?? [], snapshot.value))
+const chartEnd = computed(() => Math.floor(now.value / 5000) * 5000)
+const farmFrames = computed(() =>
+  data.value ? withDemoGridRequests(energyWindow(data.value.telemetry, chartEnd.value, 10)) : [],
+)
+const deviceFrames = computed(() =>
+  drawerOpen.value && device.value && data.value
+    ? deviceMonitorWindow(data.value.telemetry, device.value.id, now.value)
+    : [],
+)
+const gridMode = computed(() => energyModes.find(({ id }) => id === data.value?.mode)?.label ?? '—')
+const numbers = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 1 })
+const show = (value: number | null | undefined) => (value == null ? '—' : numbers.format(value))
+function openDevice(id: string) {
+  selected.value = id
+  drawerOpen.value = true
+}
+async function submit(operation: EnergyOperation, label: string) {
+  if (busy.value || !props.seeded || !data.value) return
+  confirming.value = true
+  try {
+    await ElMessageBox.confirm(label + '？仅改变 Mock 状态，不连接设备。', '确认模拟操作', {
+      type: 'warning',
+      confirmButtonText: '确认',
+      cancelButtonText: '取消',
+    })
+  } catch {
+    return
+  } finally {
+    confirming.value = false
+  }
+  operate(operation, { onSuccess: () => ElMessage.success('模拟操作完成') })
+}
+</script>
+
+<template>
+  <section class="workbench-stack admin-compact-stack equipment-overview">
+    <WorkbenchHeader compact title="设备总览" description="仅 Mock，不下发现场指令。">
+      <template v-if="data" #actions>
+        <el-button
+          size="small"
+          :disabled="busy"
+          @click="
+            submit(
+              { action: 'set-enabled', enabled: !data.enabled },
+              data.enabled ? '停用模拟控制' : '启用模拟控制',
+            )
+          "
+          >{{ data.enabled ? '停用模拟控制' : '启用模拟控制' }}</el-button
+        >
+      </template>
+    </WorkbenchHeader>
+    <el-alert v-if="error" :title="error.message" type="error" :closable="false" />
+    <el-empty
+      v-if="!seeded"
+      :description="farm ? '当前风场暂无设备监控演示数据' : '请先在系统配置中选择风场'"
+    />
+    <template v-else-if="data">
+      <div class="equipment-metrics" aria-label="并网运行摘要">
+        <WorkbenchPanel compact title="并网控制模式">
+          <div class="app-metric">{{ gridMode }}</div>
+          <span class="app-caption">{{ data.enabled ? '模拟控制已启用' : '模拟控制未启用' }}</span>
+        </WorkbenchPanel>
+        <WorkbenchPanel compact title="并网功率">
+          <dl class="equipment-stats">
+            <div>
+              <dt>有功</dt>
+              <dd>{{ show(snapshot?.farm[0]) }} <small>kW</small></dd>
+            </div>
+            <div>
+              <dt>无功</dt>
+              <dd>{{ show(snapshot?.farm[1]) }} <small>kvar</small></dd>
+            </div>
+          </dl>
+        </WorkbenchPanel>
+        <WorkbenchPanel compact title="机组接入">
+          <dl class="equipment-stats">
+            <div>
+              <dt>并网设备</dt>
+              <dd>{{ overview.connected }} / {{ overview.total }}</dd>
+            </div>
+            <div>
+              <dt>通信正常</dt>
+              <dd>{{ overview.online }} / {{ overview.total }}</dd>
+            </div>
+          </dl>
+        </WorkbenchPanel>
+        <WorkbenchPanel compact title="全场风速">
+          <div class="app-metric">{{ show(overview.wind[2]) }} <small>m/s</small></div>
+          <div class="app-caption">
+            中位数 · P25 {{ show(overview.wind[1]) }} · P75 {{ show(overview.wind[3]) }}
+          </div>
+        </WorkbenchPanel>
+      </div>
+      <WorkbenchPanel
+        compact
+        title="全场并网趋势"
+        description="最近 10 分钟 · AGC / AVC 为模拟输入"
+      >
+        <EnergyFarmOverview :frames="farmFrames" :minutes="10" :take="false" monitoring />
+      </WorkbenchPanel>
+      <DeviceOverviewCards :units="data.devices" @select="openDevice" />
+      <DeviceOverviewDrawer
+        v-model="drawerOpen"
+        :unit="device"
+        :frames="deviceFrames"
+        :busy="busy"
+        :enabled="data.enabled"
+        @operation="submit"
+      />
+    </template>
+    <el-skeleton v-else-if="loading" :rows="5" animated />
+  </section>
+</template>
+
+<style scoped>
+.equipment-overview {
+  container-type: inline-size;
+}
+.equipment-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--app-space-3);
+}
+@container (min-width: 53rem) {
+  .equipment-metrics {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@container (max-width: 26rem) {
+  .equipment-metrics {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.equipment-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 0;
+  gap: var(--app-space-2);
+}
+.equipment-stats dt,
+small {
+  font-size: var(--app-font-caption);
+  color: var(--app-text-secondary);
+}
+.equipment-stats dd {
+  margin: var(--app-space-1) 0 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--app-text-primary);
+}
+</style>

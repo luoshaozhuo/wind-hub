@@ -9,7 +9,7 @@ export type EnergyCursor = { id: string; at: number; index: number }
 export type EnergyMinutes = 10 | 30 | 60
 type EnergyChange = {
   frame: EnergyFrame
-  channel: EnergyChannel | 'clear'
+  channel: EnergyChannel | 'clear' | 'pitch' | 'yaw'
   issued: boolean
   before?: EnergyFrame
   devices?: readonly string[]
@@ -41,7 +41,9 @@ export function energySnapshot(state: Snapshot, at: number): EnergyFrame {
     units: Object.fromEntries(
       state.devices.map((u) => [
         u.id,
-        u.communicating ? [u.measuredKw, u.measuredKvar, u.nacelleWindSpeed] : [null, null, null],
+        u.communicating
+          ? [u.measuredKw, u.measuredKvar, u.nacelleWindSpeed, u.monitor.pitchDeg, u.monitor.yawDeg]
+          : [null, null, null, null, null],
       ]),
     ),
   }
@@ -96,6 +98,8 @@ export function sampleEnergyFrame(telemetry: EnergyTelemetry, at: number): Energ
   let p: EnergyChange | undefined, q: EnergyChange | undefined
   const singleP = new Map<string, EnergyChange>()
   const singleQ = new Map<string, EnergyChange>()
+  const pitch = new Map<string, EnergyFrame>()
+  const yaw = new Map<string, EnergyFrame>()
   let pCommand = initial.farm[4] ?? null,
     qCommand = initial.farm[5] ?? null
   for (const change of telemetry.changes) {
@@ -109,9 +113,12 @@ export function sampleEnergyFrame(telemetry: EnergyTelemetry, at: number): Energ
       q = change
       if (issued) qCommand = frame.farm[5] ?? null
       for (const device of devices ?? []) singleQ.set(device, change)
-    } else {
+    } else if (channel === 'clear') {
       pCommand = null
       qCommand = null
+    } else {
+      const angles = channel === 'pitch' ? pitch : yaw
+      for (const device of devices ?? []) angles.set(device, frame)
     }
   }
   return {
@@ -150,6 +157,12 @@ export function sampleEnergyFrame(telemetry: EnergyTelemetry, at: number): Energ
                 )
               : valueAt(initial.units[id]?.[1], at, initial.at, index + 1.1, 12),
             valueAt(initial.units[id]?.[2], at, initial.at, index + 2.1, 0.5),
+            pitch.has(id)
+              ? (pitch.get(id)!.units[id]?.[3] ?? null)
+              : valueAt(initial.units[id]?.[3], at, initial.at, index + 3.1, 0.15),
+            yaw.has(id)
+              ? (yaw.get(id)!.units[id]?.[4] ?? null)
+              : valueAt(initial.units[id]?.[4], at, initial.at, index + 4.1, 1.7),
           ],
         ]
       }),

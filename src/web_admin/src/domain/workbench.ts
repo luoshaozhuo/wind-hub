@@ -1,4 +1,5 @@
 import type { EnergyTelemetry } from './energyTelemetry'
+import type { DeviceMonitorState } from './deviceOverview'
 import type { DisplayRuntime } from './overview'
 
 export type ModuleState = DisplayRuntime | 'degraded'
@@ -108,6 +109,7 @@ export interface EnergyDevice {
   communicating: boolean
   ready: boolean
   generationMode: EnergyUnitMode
+  monitor: DeviceMonitorState
   reason: string
   quality: 'GOOD' | 'NOT_COLLECTED'
   authorized: Record<EnergyChannel, boolean>
@@ -146,3 +148,6 @@ export type EnergyOperation =
   | { action: 'set-target'; channel: EnergyChannel; target: number }
   | { action: 'set-unit-mode'; device: string; mode: EnergyUnitMode }
   | { action: 'set-unit-target'; device: string; channel: EnergyChannel; target: number }
+  | { action: 'set-unit-running'; device: string; running: boolean }
+  | { action: 'set-unit-limit'; device: string; limitKw: number | null }
+  | { action: 'set-unit-angle'; device: string; axis: 'pitch' | 'yaw'; degrees: number }

@@ -1,3 +1,4 @@
+import { deviceAngleLimits } from '../domain/deviceOverview'
 import { energySnapshot, captureEnergyChange } from '../domain/energyTelemetry'
 import {
   energyModes,
@@ -30,6 +31,28 @@ export function makeEnergyState(at = Date.now()): EnergyState {
     communicating: index < 4,
     ready: index < 3,
     generationMode: 'follow-farm',
+    monitor: {
+      gridConnected: index < 4,
+      running: index < 4,
+      limitKw: index === 3 ? 800 : null,
+      yawDeg: [-5.3, 8.7, 3.2, -11.6, 0][index]!,
+      pitchDeg: [5.1, 6.3, 7.5, 13.8, 0][index]!,
+      resumeKw: sample.measuredKw,
+      resumeKvar: sample.measuredKvar,
+      alarms:
+        index === 4
+          ? [{ id: 'comms', level: 'error', message: '机组遥测中断', at: at - 58_000 }]
+          : index === 3
+            ? [
+                { id: 'limit', level: 'warning', message: '本地功率限制生效', at: at - 95_000 },
+                { id: 'local', level: 'info', message: '切换至就地控制', at: at - 7 * 60_000 },
+                { id: 'wind', level: 'warning', message: '风速信号短时波动', at: at - 24 * 60_000 },
+                { id: 'test', level: 'info', message: '班次例行检查完成', at: at - 63 * 60_000 },
+              ]
+            : index === 1
+              ? [{ id: 'gust', level: 'info', message: '阵风预警已恢复', at: at - 34 * 60_000 }]
+              : [],
+    },
     reason: index === 4 ? '遥测超时' : index === 3 ? '本地接管' : '远程就绪',
     quality: index === 4 ? 'NOT_COLLECTED' : 'GOOD',
     authorized: { P: index === 0, Q: index === 0 },
@@ -58,6 +81,7 @@ function sum(devices: readonly EnergyDevice[], key: 'measuredKw' | 'measuredKvar
     .reduce((total, unit) => total + unit[key], 0)
 }
 const bad = (message: string, status = 400) => ({ message, status })
+const unitLimit = (unit: EnergyDevice) => unit.monitor.limitKw ?? energyUnitTargetLimits.P.max
 function isChannel(value: unknown): value is EnergyChannel {
   return value === 'P' || value === 'Q'
 }
@@ -93,6 +117,54 @@ export function applyEnergyOperation(state: EnergyState, op: EnergyOperation, at
       unit.generationMode = op.mode
       return
     }
+    case 'set-unit-running':
+    case 'set-unit-limit':
+    case 'set-unit-angle': {
+      const unit = state.devices.find(({ id }) => id === op.device)
+      if (!unit) return bad('机组不存在。')
+      if (!state.enabled || !unit.communicating || !unit.ready)
+        return bad('需要启用模拟控制、通信正常且远控就绪。', 409)
+      if (op.action === 'set-unit-angle') {
+        if (op.axis !== 'pitch' && op.axis !== 'yaw') return bad('角度项无效。')
+        if (unit.monitor.running || unit.generationMode !== 'manual')
+          return bad('仅停机且处于单机手动时可调整模拟角度。', 409)
+        const { min, max } = deviceAngleLimits[op.axis]
+        if (!Number.isFinite(op.degrees) || op.degrees < min || op.degrees > max)
+          return bad('角度超出 Mock 范围。')
+        unit.monitor[op.axis === 'pitch' ? 'pitchDeg' : 'yawDeg'] = op.degrees
+        captureEnergyChange(state, at, op.axis, false, [unit.id])
+      } else if (op.action === 'set-unit-running') {
+        if (typeof op.running !== 'boolean') return bad('运行状态无效。')
+        if (op.running === unit.monitor.running) return
+        if (!op.running) {
+          unit.monitor.resumeKw = unit.measuredKw
+          unit.monitor.resumeKvar = unit.measuredKvar
+        }
+        unit.monitor.running = op.running
+        unit.monitor.gridConnected = op.running
+        unit.measuredKw = op.running ? Math.min(unitLimit(unit), unit.monitor.resumeKw) : 0
+        unit.measuredKvar = op.running ? unit.monitor.resumeKvar : 0
+        state.measuredKw = Math.round(sum(state.devices, 'measuredKw') * 10) / 10
+        state.measuredKvar = Math.round(sum(state.devices, 'measuredKvar') * 10) / 10
+        captureEnergyChange(state, at, 'P', false, [unit.id])
+        captureEnergyChange(state, at, 'Q', false, [unit.id])
+      } else {
+        if (
+          op.limitKw !== null &&
+          (!Number.isFinite(op.limitKw) ||
+            op.limitKw < 0 ||
+            op.limitKw > energyUnitTargetLimits.P.max)
+        )
+          return bad('限功率目标超出 Mock 范围。')
+        unit.monitor.limitKw = op.limitKw
+        if (unit.measuredKw > unitLimit(unit)) {
+          unit.measuredKw = unitLimit(unit)
+          state.measuredKw = Math.round(sum(state.devices, 'measuredKw') * 10) / 10
+          captureEnergyChange(state, at, 'P', false, [unit.id])
+        }
+      }
+      return
+    }
     case 'set-unit-target': {
       const unit = state.devices.find(({ id }) => id === op.device)
       if (!unit || !isChannel(op.channel)) return bad('机组或目标通道无效。')
@@ -100,13 +172,16 @@ export function applyEnergyOperation(state: EnergyState, op: EnergyOperation, at
         !state.enabled ||
         !unit.communicating ||
         !unit.ready ||
+        !unit.monitor.running ||
         unit.generationMode !== 'manual' ||
         !unit.authorized[op.channel]
       )
-        return bad('需要全场启用、机组就绪、单机手动及对应通道授权。', 409)
+        return bad('需要全场启用、机组运行、单机手动及对应通道授权。', 409)
       const { min, max } = energyUnitTargetLimits[op.channel]
       if (!Number.isFinite(op.target) || op.target < min || op.target > max)
         return bad('单机目标值超出范围。')
+      if (op.channel === 'P' && op.target > unitLimit(unit))
+        return bad('目标高于当前机组限功率值。', 409)
       const key = op.channel === 'P' ? 'measuredKw' : 'measuredKvar'
       const allocated = op.channel === 'P' ? 'allocatedKw' : 'allocatedKvar'
       unit[key] = unit[allocated] = op.target
@@ -128,6 +203,7 @@ export function applyEnergyOperation(state: EnergyState, op: EnergyOperation, at
         (unit) =>
           unit.communicating &&
           unit.ready &&
+          unit.monitor.running &&
           unit.generationMode === 'follow-farm' &&
           unit.authorized[op.channel],
       )
@@ -145,16 +221,15 @@ export function applyEnergyOperation(state: EnergyState, op: EnergyOperation, at
       }
       const fixed = before - sum(participants, key)
       const low = op.channel === 'P' ? 0 : -1000
-      const high = op.channel === 'P' ? 3000 : 1000
-      const available = Math.min(
-        high * participants.length,
-        Math.max(low * participants.length, op.target - fixed),
-      )
-      let assigned = 0
-      for (const [i, unit] of participants.entries()) {
-        const cumulative = Math.round((available * (i + 1) * 10) / participants.length) / 10
-        unit[allocatedKey] = unit[key] = Math.round((cumulative - assigned) * 10) / 10
-        assigned = cumulative
+      const cap = (unit: EnergyDevice) => (op.channel === 'P' ? unitLimit(unit) : 1000)
+      const byCapacity = [...participants].sort((a, b) => cap(a) - cap(b))
+      const totalMax = participants.reduce((sum, item) => sum + cap(item), 0)
+      let remaining = Math.min(totalMax, Math.max(low * participants.length, op.target - fixed))
+      for (const [i, unit] of byCapacity.entries()) {
+        const rounded = Math.round((remaining * 10) / (participants.length - i)) / 10
+        const next = Math.min(cap(unit), Math.max(low, rounded))
+        unit[allocatedKey] = unit[key] = next
+        remaining -= next
       }
       state[targetKey] = op.target
       state[key] = Math.round(sum(state.devices, key) * 10) / 10

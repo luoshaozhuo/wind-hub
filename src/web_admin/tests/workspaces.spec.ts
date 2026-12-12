@@ -66,8 +66,7 @@ it.each([
   [
     'monitoring',
     [
-      ['DeviceMonitor', '设备状态'],
-      ['DeviceControl', '单机控制'],
+      ['DeviceMonitor', '设备总览'],
       ['DeviceFaults', '故障信息'],
       ['ProductionReports', '生产报表'],
       ['WindSolarResources', '风光资源'],
