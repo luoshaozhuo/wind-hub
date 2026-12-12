@@ -213,7 +213,7 @@ class CommanderRpc(commander_pb2_grpc.CommanderServiceServicer):
                         data_type=business.data_type.value,
                         unit=business.standard_unit.unit_id,
                         readable=point.access in (PointAccess.READ, PointAccess.READ_WRITE),
-                        writable=point.access in (PointAccess.WRITE, PointAccess.READ_WRITE),
+                        writable=config.point_writable(request.device_id, point_id),
                         address=address,
                         revision=config.device_revision(request.device_id) or "",
                     )
