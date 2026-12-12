@@ -131,19 +131,20 @@ def _verify(db: sqlite3.Connection, specs: tuple[tuple[str, str, str, int, int, 
         raise ValueError("G1 DCEMS active-power control is not connected")
     expected_dg = _service_endpoint(db, "serv_data_generator", "data-generator")
     expected_commander = _service_endpoint(db, "serv_commander", "commander-main")
-    if incoming.get("target", {}).get("endpoint") != expected_commander:
-        raise ValueError("G1 Commander endpoint differs from the current service")
-    g2_row = db.execute(
-        "SELECT control FROM task_gateway WHERE id='gateway-sim:gw-wtg-sim01'"
-    ).fetchone()
-    if g2_row is None:
-        raise ValueError("D10 physical G2 Modbus control task is missing")
-    for task_id, active in (
-        ("gateway:gw-g1-wtg", incoming),
-        ("gateway-sim:gw-wtg-sim01", json.loads(g2_row[0])),
-    ):
-        if active.get("simulation", {}).get("endpoint") != expected_dg:
+    for task_id in _D10_CONTROL_TASKS:
+        row = db.execute(
+            "SELECT control FROM task_gateway WHERE id=?", (task_id,)
+        ).fetchone()
+        if row is None:
+            raise ValueError(f"required D10 control task is missing: {task_id}")
+        control = json.loads(row[0])
+        if not isinstance(control, dict):
+            raise ValueError(f"invalid D10 Task control: {task_id}")
+        simulation, target = _control_endpoints(control, task_id=task_id)
+        if simulation.get("endpoint") != expected_dg:
             raise ValueError(f"stale DG simulation management endpoint in {task_id}")
+        if target.get("endpoint") != expected_commander:
+            raise ValueError(f"stale Commander management endpoint in {task_id}")
     for name, dtype, area, addr, count, slave in specs:
         _same_row(
             db,
@@ -219,30 +220,45 @@ def _service_endpoint(db: sqlite3.Connection, table: str, service_id: str) -> st
     return f"{row[0]}:{row[1]}"
 
 
+_D10_CONTROL_TASKS = (
+    "gateway:gw-g1-wtg",
+    "gateway-sim:gw-wtg-sim01",
+    "gateway-sim:gw-ppc-sim01",
+)
+
+
+def _control_endpoints(
+    control: dict[str, Any], *, task_id: str
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """校验 D10 有效 Task 的两条管理边界，防止遗漏未验签引用。"""
+    simulation = control.get("simulation")
+    target = control.get("target")
+    if not isinstance(simulation, dict) or not isinstance(target, dict):
+        raise ValueError(f"D10 Task lacks control management bindings: {task_id}")
+    if target.get("kind") != "commander":
+        raise ValueError(f"D10 Task is not bound to Commander: {task_id}")
+    return simulation, target
+
+
 def _align_control_endpoints(db: sqlite3.Connection) -> int:
-    """只更新 G1 与其对应 G2 模拟控制腿；禁止将工业 PLC IP 当作 RPC 端点。"""
+    """统一发行 D10 三条控制任务的 DG 与 Commander 目标，不涉及 PLC 工业端口。"""
     dg_endpoint = _service_endpoint(db, "serv_data_generator", "data-generator")
     commander_endpoint = _service_endpoint(db, "serv_commander", "commander-main")
-    affected = (
-        ("gateway:gw-g1-wtg", False),
-        ("gateway-sim:gw-wtg-sim01", True),
-    )
     changes = 0
-    for task_id, target_gateway in affected:
-        row = db.execute("SELECT control FROM task_gateway WHERE id=?", (task_id,)).fetchone()
+    for task_id in _D10_CONTROL_TASKS:
+        row = db.execute(
+            "SELECT control FROM task_gateway WHERE id=?", (task_id,)
+        ).fetchone()
         if row is None:
             raise ValueError(f"required D10 control task is missing: {task_id}")
+        original = json.loads(row[0])
+        if not isinstance(original, dict):
+            raise ValueError(f"D10 Task control is not an object: {task_id}")
         control = json.loads(row[0])
-        simulation = control.get("simulation")
-        if not isinstance(simulation, dict):
-            raise ValueError(f"D10 control task lacks simulation binding: {task_id}")
+        simulation, target = _control_endpoints(control, task_id=task_id)
         simulation["endpoint"] = dg_endpoint
-        if not target_gateway:
-            target = control.get("target")
-            if not isinstance(target, dict) or target.get("kind") != "commander":
-                raise ValueError("D10 G1 must use an authorized Commander target")
-            target["endpoint"] = commander_endpoint
-        if control != json.loads(row[0]):
+        target["endpoint"] = commander_endpoint
+        if control != original:
             db.execute(
                 "UPDATE task_gateway SET control=? WHERE id=?",
                 (json.dumps(control, ensure_ascii=False, sort_keys=True), task_id),
