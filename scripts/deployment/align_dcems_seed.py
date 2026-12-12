@@ -133,17 +133,14 @@ def _verify(db: sqlite3.Connection, specs: tuple[tuple[str, str, str, int, int, 
     expected_commander = _service_endpoint(db, "serv_commander", "commander-main")
     if incoming.get("target", {}).get("endpoint") != expected_commander:
         raise ValueError("G1 Commander endpoint differs from the current service")
+    g2_row = db.execute(
+        "SELECT control FROM task_gateway WHERE id='gateway-sim:gw-wtg-sim01'"
+    ).fetchone()
+    if g2_row is None:
+        raise ValueError("D10 physical G2 Modbus control task is missing")
     for task_id, active in (
         ("gateway:gw-g1-wtg", incoming),
-        (
-            "gateway-sim:gw-wtg-sim01",
-            json.loads(
-                db.execute(
-                    "SELECT control FROM task_gateway WHERE id=?",
-                    ("gateway-sim:gw-wtg-sim01",),
-                ).fetchone()[0]
-            ),
-        ),
+        ("gateway-sim:gw-wtg-sim01", json.loads(g2_row[0])),
     ):
         if active.get("simulation", {}).get("endpoint") != expected_dg:
             raise ValueError(f"stale DG simulation management endpoint in {task_id}")
