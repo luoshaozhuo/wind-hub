@@ -43,6 +43,11 @@ def _writable(protocol: str, address: dict[str, Any]) -> bool:
         return address.get("register_type") in {"coil", "holding"}
     if protocol == "iec104":
         return str(address.get("type", "")).startswith("C_")
+    if protocol == "ads":
+        # ADS symbol handles support read/write; the fixed SQLite extension
+        # has no independent writable flag. A valid symbol is mandatory.
+        symbol = address.get("symbol")
+        return isinstance(symbol, str) and bool(symbol.strip())
     return False
 
 
