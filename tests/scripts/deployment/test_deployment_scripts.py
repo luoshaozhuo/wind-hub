@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import importlib.util
+import json
 from pathlib import Path
 
 import pytest
@@ -103,6 +104,22 @@ def test_release_seed_is_migrated_on_private_copy_without_modifying_source(
         assert db.execute("SELECT version FROM meta_db_version").fetchall() == [("2.1.0",)]
         assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
         assert db.execute("PRAGMA foreign_key_check").fetchall() == []
+        dg = db.execute(
+            "SELECT hostname,port FROM serv_data_generator WHERE id='data-generator'"
+        ).fetchone()
+        commander = db.execute(
+            "SELECT hostname,port FROM serv_commander WHERE id='commander-main'"
+        ).fetchone()
+        assert dg is not None and commander is not None
+        for task_id in ("gateway:gw-g1-wtg", "gateway-sim:gw-wtg-sim01"):
+            row = db.execute(
+                "SELECT control FROM task_gateway WHERE id=?", (task_id,)
+            ).fetchone()
+            assert row is not None
+            control = json.loads(row[0])
+            assert control["simulation"]["endpoint"] == f"{dg[0]}:{dg[1]}"
+            if task_id == "gateway:gw-g1-wtg":
+                assert control["target"]["endpoint"] == f"{commander[0]}:{commander[1]}"
     assert hashlib.sha256(source.read_bytes()).hexdigest() == original_hash
     assert output.is_file()
 
