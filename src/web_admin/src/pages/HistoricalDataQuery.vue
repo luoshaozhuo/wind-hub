@@ -155,63 +155,67 @@ async function exportSamples() {
         :disabled="querying || exporting"
         @submit.prevent="query"
       >
-        <el-form-item label="设备">
-          <el-select v-model="deviceId" aria-label="设备" :disabled="!seeded">
-            <el-option
-              v-for="id in seeded ? analysisDevices : []"
-              :key="id"
-              :label="id"
-              :value="id"
-            />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="测点">
-          <el-select
-            v-model="pointIds"
-            aria-label="测点"
-            multiple
-            filterable
-            clearable
-            placeholder="选择测点"
-            :disabled="!seeded"
-          >
-            <template #tag>
-              <el-tag
-                v-if="pointIds.length"
-                size="small"
-                type="info"
-                :title="
-                  analysisPoints
-                    .filter((p) => pointIds.includes(p.id))
-                    .map((p) => p.label)
-                    .join('、')
-                "
-                >已选 {{ pointIds.length }} 项</el-tag
-              >
-            </template>
-            <el-option
-              v-for="point in seeded ? analysisPoints : []"
-              :key="point.id"
-              :label="point.label"
-              :value="point.id"
-            />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="开始时间">
-          <el-date-picker v-model="start" type="datetime" aria-label="开始时间" />
-        </el-form-item>
-        <el-form-item label="结束时间">
-          <el-date-picker v-model="end" type="datetime" aria-label="结束时间" />
-        </el-form-item>
-        <div class="workbench-actions">
-          <el-button
-            type="primary"
-            class="app-primary-action"
-            native-type="submit"
-            :loading="querying"
-            :disabled="!filter"
-            >查询</el-button
-          >
+        <div class="history-filter-targets">
+          <el-form-item label="设备">
+            <el-select v-model="deviceId" aria-label="设备" :disabled="!seeded">
+              <el-option
+                v-for="id in seeded ? analysisDevices : []"
+                :key="id"
+                :label="id"
+                :value="id"
+              />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="测点">
+            <el-select
+              v-model="pointIds"
+              aria-label="测点"
+              multiple
+              filterable
+              clearable
+              placeholder="选择测点"
+              :disabled="!seeded"
+            >
+              <template #tag>
+                <el-tag
+                  v-if="pointIds.length"
+                  size="small"
+                  type="info"
+                  :title="
+                    analysisPoints
+                      .filter((p) => pointIds.includes(p.id))
+                      .map((p) => p.label)
+                      .join('、')
+                  "
+                  >已选 {{ pointIds.length }} 项</el-tag
+                >
+              </template>
+              <el-option
+                v-for="point in seeded ? analysisPoints : []"
+                :key="point.id"
+                :label="point.label"
+                :value="point.id"
+              />
+            </el-select>
+          </el-form-item>
+        </div>
+        <div class="history-filter-period">
+          <el-form-item label="开始时间">
+            <el-date-picker v-model="start" type="datetime" aria-label="开始时间" />
+          </el-form-item>
+          <el-form-item label="结束时间">
+            <el-date-picker v-model="end" type="datetime" aria-label="结束时间" />
+          </el-form-item>
+          <div class="history-filter-submit">
+            <el-button
+              type="primary"
+              class="app-primary-action"
+              native-type="submit"
+              :loading="querying"
+              :disabled="!filter"
+              >查询</el-button
+            >
+          </div>
         </div>
       </el-form>
       <p v-if="!seeded" class="app-caption">当前风场没有模拟历史记录。</p>
@@ -283,7 +287,38 @@ async function exportSamples() {
   container-type: inline-size;
 }
 .history-filter {
+  grid-template-columns: minmax(0, 1fr);
+  column-gap: var(--app-space-3);
+  row-gap: var(--app-space-2);
+}
+.history-filter-targets,
+.history-filter-period {
+  display: grid;
   align-items: end;
+  gap: var(--app-space-2) var(--app-space-3);
+  min-width: 0;
+}
+.history-filter-targets {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.history-filter-period {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) max-content;
+}
+.history-filter-submit .el-button {
+  padding-inline: var(--app-space-4);
+}
+@container (min-width: 50rem) {
+  .history-filter {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 5fr);
+  }
+}
+@container (max-width: 32rem) {
+  .history-filter-period {
+    grid-template-columns: minmax(0, 1fr) max-content;
+  }
+  .history-filter-period > :first-child {
+    grid-column: 1 / -1;
+  }
 }
 .history-results-tools {
   display: flex;
