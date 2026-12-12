@@ -76,6 +76,7 @@ def config_db() -> Iterator[sqlite3.Connection]:
             FOREIGN KEY(device_id) REFERENCES inst_device(id)
         );
         CREATE TABLE serv_commander(id TEXT PRIMARY KEY,hostname TEXT,port INTEGER);
+        CREATE TABLE serv_data_generator(id TEXT PRIMARY KEY,hostname TEXT,port INTEGER);
         CREATE TABLE task_gateway(
             id TEXT PRIMARY KEY,gateway_id TEXT,device_id TEXT,listen_host TEXT,
             listen_port INTEGER,control TEXT,enabled INTEGER,description TEXT,
@@ -125,6 +126,7 @@ def config_db() -> Iterator[sqlite3.Connection]:
              'iec104','127.0.0.1',18003,1,'source');
         INSERT INTO inst_dev_ext_modbus VALUES ('WTG_SIM01',1,'big_endian',0,64);
         INSERT INTO serv_commander VALUES ('commander-main','commander',53052);
+        INSERT INTO serv_data_generator VALUES ('data-generator','data-generator',53061);
         INSERT INTO inst_sink VALUES
             ('meter-g1','gateway','gateway-g1',NULL,50073,1,'G1 meter');
         INSERT INTO inst_sink_ext_gateway VALUES
@@ -201,6 +203,7 @@ def config_db() -> Iterator[sqlite3.Connection]:
         ),
     )
     for name, device_id, port in (
+        ("gateway-sim:gw-wtg-sim01", "WTG_SIM01", 15020),
         ("gateway-sim:gw-wtg-i104", "WTG_I104_SIM", 2404),
         ("gateway-sim:gw-wtg-ads", "WTG_ADS_SIM", 48898),
     ):
@@ -212,7 +215,18 @@ def config_db() -> Iterator[sqlite3.Connection]:
                 device_id,
                 "127.0.0.1",
                 port,
-                json.dumps({"enabled": False, "target": {"kind": "none"}, "mappings": []}),
+                json.dumps(
+                    {
+                        "enabled": False,
+                        "target": {"kind": "none"},
+                        "mappings": [],
+                        "simulation": {
+                            "endpoint": "data-generator:50061",
+                            "token_env": "WIND_HUB_GATEWAY_GENERATOR_TOKEN",
+                            "scenario_id": "wind-plant-modbus",
+                        },
+                    }
+                ),
                 0,
                 "G2",
             ),
@@ -308,6 +322,11 @@ def test_three_independent_g1_interfaces_and_real_feedback(
         == 57
     )
     assert config_db.execute("SELECT COUNT(*) FROM task_commander").fetchone()[0] == 2
+    g2_modbus = config_db.execute(
+        "SELECT control FROM task_gateway WHERE id='gateway-sim:gw-wtg-sim01'"
+    ).fetchone()
+    assert g2_modbus is not None
+    assert json.loads(g2_modbus[0])["simulation"]["endpoint"] == "data-generator:53061"
     delivery_rows = config_db.execute(
         "SELECT d.id,d.target_mappings,e.gateway_id FROM task_delivery d "
         "JOIN inst_sink_ext_gateway e ON d.sink_id=e.sink_id "
@@ -320,7 +339,7 @@ def test_three_independent_g1_interfaces_and_real_feedback(
     }
     assert all(row[2].startswith("gateway:gw-g1-wtg-") for row in delivery_rows)
     provision(config_db, feedback_points=_FEEDBACK)
-    assert config_db.execute("SELECT COUNT(*) FROM task_gateway").fetchone()[0] == 5
+    assert config_db.execute("SELECT COUNT(*) FROM task_gateway").fetchone()[0] == 6
     assert config_db.execute("SELECT COUNT(*) FROM task_delivery").fetchone()[0] == 3
     assert not config_db.execute("PRAGMA foreign_key_check").fetchall()
 
