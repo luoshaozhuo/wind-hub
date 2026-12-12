@@ -8,7 +8,7 @@ import {
   type HistoryFilter,
   type HistoryPreview,
 } from '../domain/historyData'
-import { zoomTimeRange, type TimeRange, type ZoomSelection } from '../domain/sampleRange'
+import type { TimeRange } from '../domain/sampleRange'
 import { useAuditAttempt } from '../composables/useAuditAttempt'
 import { downloadHistoryCsv } from '../utils/historyCsv'
 import { formatTimestamp } from '../utils/format'
@@ -24,7 +24,6 @@ const start = ref<Date | null>(new Date(now.getTime() - 15 * 60_000))
 const end = ref<Date | null>(now)
 const result = shallowRef<HistoryPreview>()
 const range = ref<TimeRange>()
-const firstCard = ref<InstanceType<typeof HistorySeriesCard>>()
 const resultRevision = ref(0)
 const querying = ref(false)
 const exporting = ref(false)
@@ -36,6 +35,26 @@ const count = computed(() =>
 )
 const exceeds = computed(() => count.value > maxHistoryExportRows)
 const selection = computed(() => range.value ?? result.value?.extent)
+const durationSeconds = computed(() => {
+  const extent = result.value?.extent
+  return extent ? (extent.to - extent.from) / 1000 : 0
+})
+const sliderRange = computed<[number, number]>({
+  get() {
+    const extent = result.value?.extent
+    if (!extent || !range.value) return [0, durationSeconds.value]
+    return [(range.value.from - extent.from) / 1000, (range.value.to - extent.from) / 1000]
+  },
+  set([start, end]) {
+    const extent = result.value?.extent
+    if (!extent) return
+    range.value =
+      start === 0 && end === durationSeconds.value
+        ? undefined
+        : { from: extent.from + start * 1000, to: extent.from + end * 1000 }
+  },
+})
+const sliderTime = (offset: number) => time((result.value?.extent?.from ?? 0) + offset * 1000)
 const timeValid = computed(
   () =>
     !!start.value &&
@@ -88,18 +107,6 @@ async function query() {
     querying.value = false
   }
 }
-function chooseRange(zoom: ZoomSelection) {
-  if (!result.value?.extent) return
-  range.value =
-    zoom.start > 0 || zoom.end < 100 ? zoomTimeRange(result.value.extent, zoom) : undefined
-}
-function resetRange() {
-  range.value = undefined
-  firstCard.value?.resetZoom()
-}
-function cardRef(el: unknown, index: number) {
-  if (index === 0) firstCard.value = (el || undefined) as typeof firstCard.value
-}
 async function exportSamples() {
   if (
     !result.value ||
@@ -136,7 +143,7 @@ async function exportSamples() {
 </script>
 
 <template>
-  <div class="workbench-stack admin-compact-stack">
+  <div class="workbench-stack admin-compact-stack history-query">
     <WorkbenchPanel
       compact
       title="查询条件"
@@ -144,7 +151,7 @@ async function exportSamples() {
     >
       <el-form
         label-position="top"
-        class="workbench-query"
+        class="workbench-query history-filter"
         :disabled="querying || exporting"
         @submit.prevent="query"
       >
@@ -165,8 +172,23 @@ async function exportSamples() {
             multiple
             filterable
             clearable
+            placeholder="选择测点"
             :disabled="!seeded"
           >
+            <template #tag>
+              <el-tag
+                v-if="pointIds.length"
+                size="small"
+                type="info"
+                :title="
+                  analysisPoints
+                    .filter((p) => pointIds.includes(p.id))
+                    .map((p) => p.label)
+                    .join('、')
+                "
+                >已选 {{ pointIds.length }} 项</el-tag
+              >
+            </template>
             <el-option
               v-for="point in seeded ? analysisPoints : []"
               :key="point.id"
@@ -209,7 +231,7 @@ async function exportSamples() {
       "
     >
       <template v-if="result?.rowCount" #actions>
-        <el-button v-if="range" size="small" :disabled="exporting" @click="resetRange"
+        <el-button v-if="range" size="small" :disabled="exporting" @click="range = undefined"
           >恢复全范围</el-button
         >
         <el-button
@@ -235,8 +257,20 @@ async function exportSamples() {
             · {{ time(selection.from) }} 至 {{ time(selection.to) }}</template
           >
         </p>
+        <div v-if="durationSeconds > 0" class="history-selection">
+          <span class="app-caption">共同时间范围</span>
+          <el-slider
+            v-model="sliderRange"
+            range
+            :max="durationSeconds"
+            :disabled="exporting || querying"
+            :format-tooltip="sliderTime"
+            range-start-label="选择范围开始时间"
+            range-end-label="选择范围结束时间"
+          />
+        </div>
         <p class="app-caption">
-          第一张图下方滑块控制所有测点的下载范围。图表仅用于预览，CSV
+          所有时序图与 CSV 使用同一选区。图表仅用于预览，CSV
           包含选区内全部记录（UTC），各测点合计最多 50,000 条。
         </p>
         <el-alert
@@ -249,17 +283,51 @@ async function exportSamples() {
         <p v-if="queryDirty" class="app-caption">查询条件已修改，请重新查询后再下载。</p>
       </template>
     </WorkbenchPanel>
-    <div v-if="result" class="workbench-stack admin-compact-stack">
+    <div v-if="result" class="history-series-grid">
       <HistorySeriesCard
-        v-for="(series, index) in result.series"
+        v-for="series in result.series"
         :key="resultRevision + ':' + series.pointId"
-        :ref="(el) => cardRef(el, index)"
         :series="series"
         :extent="result.extent"
-        :range="index ? range : undefined"
-        :controls="index === 0"
-        @zoom-range="chooseRange"
+        :range="range"
       />
     </div>
   </div>
 </template>
+
+<style scoped>
+.history-query {
+  container-type: inline-size;
+}
+.history-filter {
+  align-items: end;
+}
+.history-selection {
+  display: grid;
+  gap: var(--app-space-1);
+  margin: var(--app-space-2) var(--app-space-3) 0;
+}
+.history-series-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--app-space-2);
+}
+.history-series-grid > * {
+  min-width: 0;
+}
+@container (min-width: 30rem) {
+  .history-series-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container (min-width: 46rem) {
+  .history-series-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@container (min-width: 62rem) {
+  .history-series-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+</style>

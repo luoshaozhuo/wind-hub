@@ -1,7 +1,15 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { ElMessageBox } from 'element-plus'
-import { Plus } from '@element-plus/icons-vue'
+import {
+  Download,
+  Finished,
+  Plus,
+  RefreshLeft,
+  VideoPause,
+  VideoPlay,
+  View,
+} from '@element-plus/icons-vue'
 import type { EChartsOption } from 'echarts'
 import { analysisDevices, analysisPoints } from '../domain/workbench'
 import {
@@ -13,6 +21,8 @@ import {
 import {
   captureFrame,
   downloadRecording,
+  maxRecordingMinutes,
+  validRecordingMinutes,
   newRecording,
   type WavePoint,
   type WaveRecording,
@@ -27,6 +37,8 @@ const props = defineProps<{ active: boolean }>()
 const device = ref<string>(analysisDevices[0])
 const channels = ref<Channel[]>([{ id: 1, point: analysisPoints[0].id, samples: [] }])
 const paused = ref(false)
+const duration = ref<number | undefined>(1)
+const stopReason = ref<'manual' | 'elapsed'>('manual')
 const recording = ref<WaveRecording>()
 const review = ref(false)
 const downloaded = ref(false)
@@ -34,13 +46,19 @@ const confirming = ref(false)
 const locked = computed(() => reviewing.value || confirming.value)
 const reviewing = computed(() => isRecording.value || review.value)
 const canStart = computed(
-  () => props.active && !paused.value && !isRecording.value && !confirming.value,
+  () =>
+    props.active &&
+    !paused.value &&
+    !isRecording.value &&
+    !confirming.value &&
+    validRecordingMinutes(duration.value),
 )
 const takeChannels = ref<Channel[]>([])
 const isRecording = computed(() => recording.value?.endedAt === null)
 const frames = computed(() => recording.value?.frames.length ?? 0)
 let channelId = 1
 let timer: number | undefined
+let deadlineTimer: number | undefined
 const last = <T,>(items: T[]) => items[items.length - 1]
 const second = (at: number) => Math.floor(at / 1000) * 1000
 
@@ -50,6 +68,10 @@ function seed(channel: Channel, at: number) {
 function tick(at = second(Date.now())) {
   if (recording.value && isRecording.value) {
     const take = recording.value
+    if (Date.now() >= take.deadline) {
+      finishRecording('elapsed')
+      return
+    }
     captureFrame(
       take,
       at,
@@ -94,23 +116,31 @@ async function beginRecording() {
       confirming.value = false
     }
   }
-  if (!canStart.value) return
+  const minutes = duration.value
+  if (!canStart.value || !validRecordingMinutes(minutes)) return
   const at = Date.now()
   takeChannels.value = channels.value.map(({ id, point }) => ({ id, point, samples: [] }))
   recording.value = newRecording(
     device.value,
     takeChannels.value.map(({ point }) => point),
     at,
+    minutes,
   )
+  stopReason.value = 'manual'
+  deadlineTimer = window.setTimeout(() => finishRecording('elapsed'), minutes * 60_000)
   review.value = false
   downloaded.value = false
   tick(at)
 }
-function finishRecording() {
-  if (recording.value && isRecording.value) {
-    recording.value.endedAt = Date.now()
-    review.value = true
-  }
+function finishRecording(reason: 'manual' | 'elapsed' = 'manual') {
+  const take = recording.value
+  if (!take || !isRecording.value) return
+  if (deadlineTimer !== undefined) window.clearTimeout(deadlineTimer)
+  deadlineTimer = undefined
+  const now = Date.now()
+  stopReason.value = now >= take.deadline ? 'elapsed' : reason
+  take.endedAt = Math.min(now, take.deadline)
+  review.value = true
 }
 function returnToLive() {
   if (isRecording.value || confirming.value) return
@@ -193,7 +223,7 @@ const cards = computed(() =>
   <WorkbenchPanel
     compact
     title="实时波形"
-    description="Mock 模拟信号 · 每秒 1 点 · 预览滚动显示 60 秒，录波图保留全部采样。"
+    description="Mock 模拟信号 · 每秒 1 点 · 实时预览滚动 60 秒；单次录波最长 1 小时。"
   >
     <template #actions>
       <el-tag
@@ -203,34 +233,65 @@ const cards = computed(() =>
       >
         {{ isRecording ? '录波中' : review ? '录波已停止' : paused ? '已暂停' : '采样中' }}
       </el-tag>
-      <el-button size="small" plain :disabled="locked" @click="paused = !paused">{{
-        paused ? '继续' : '暂停'
-      }}</el-button>
-      <el-button v-if="isRecording" size="small" type="danger" plain @click="finishRecording"
-        >停止录波</el-button
-      >
+      <el-button-group class="recording-actions" aria-label="录波控制">
+        <el-button
+          size="small"
+          :icon="paused ? VideoPlay : VideoPause"
+          :disabled="locked"
+          @click="paused = !paused"
+        >
+          {{ paused ? '继续' : '暂停' }}
+        </el-button>
+        <el-button
+          v-if="isRecording"
+          size="small"
+          type="danger"
+          plain
+          :icon="Finished"
+          @click="finishRecording()"
+        >
+          停止录波
+        </el-button>
+        <el-button
+          v-else
+          size="small"
+          type="primary"
+          class="app-primary-action"
+          :icon="VideoPlay"
+          :disabled="!canStart"
+          @click="beginRecording"
+        >
+          开始录波
+        </el-button>
+        <el-button
+          size="small"
+          :icon="Download"
+          :disabled="isRecording || !frames || confirming"
+          @click="exportTake"
+        >
+          下载录波 CSV
+        </el-button>
+      </el-button-group>
       <el-button
-        v-else
+        v-if="review"
         size="small"
-        type="primary"
-        class="app-primary-action"
-        :disabled="!canStart"
-        @click="beginRecording"
-        >开始录波</el-button
+        text
+        :icon="RefreshLeft"
+        :disabled="confirming"
+        @click="returnToLive"
       >
-      <el-button size="small" :disabled="isRecording || !frames || confirming" @click="exportTake"
-        >下载录波 CSV</el-button
-      >
-      <el-button v-if="review" size="small" :disabled="confirming" @click="returnToLive"
-        >返回实时</el-button
-      >
+        返回实时
+      </el-button>
       <el-button
         v-else-if="recording && !isRecording"
         size="small"
+        text
+        :icon="View"
         :disabled="confirming"
         @click="review = true"
-        >查看上次录波</el-button
       >
+        查看上次录波
+      </el-button>
     </template>
     <div class="recording-controls">
       <el-form label-position="top" class="device-select" @submit.prevent>
@@ -244,10 +305,28 @@ const cards = computed(() =>
             <el-option v-for="id in analysisDevices" :key="id" :label="id" :value="id" />
           </el-select>
         </el-form-item>
+        <el-form-item label="录波时长（分钟）">
+          <el-input-number
+            v-model="duration"
+            :min="1"
+            :max="maxRecordingMinutes"
+            :step="1"
+            step-strictly
+            controls-position="right"
+            aria-label="录波时长（分钟）"
+            :disabled="isRecording || confirming"
+          />
+        </el-form-item>
       </el-form>
       <p v-if="recording" class="app-caption" aria-live="off">
-        {{ isRecording ? '设备与测点已锁定' : '录波已停止' }} · {{ recording.device }} ·
-        {{ frames }} 帧 / {{ recording.points.length }} 通道
+        {{
+          isRecording
+            ? '将于 ' + formatTimestamp(new Date(recording.deadline)) + ' 自动停止'
+            : stopReason === 'elapsed'
+              ? '已到设定时长，自动停止'
+              : '录波已停止'
+        }}
+        · {{ recording.device }} · {{ frames }} 帧 / {{ recording.points.length }} 通道
         <template v-if="frames">
           · {{ formatTimestamp(new Date(recording.startedAt)) }} 至
           {{ formatTimestamp(new Date(last(recording.frames)!.at)) }}</template
@@ -315,7 +394,13 @@ const cards = computed(() =>
   gap: var(--app-space-3);
 }
 .device-select {
-  width: min(100%, var(--app-field-width-md));
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--app-space-3);
+}
+.device-select .el-select {
+  width: var(--app-field-width-md);
+  max-width: 100%;
 }
 .device-select :deep(.el-form-item) {
   margin: 0;

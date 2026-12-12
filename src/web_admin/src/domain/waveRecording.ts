@@ -7,18 +7,35 @@ export type WaveRecording = {
   points: readonly WavePoint[]
   startedAt: number
   endedAt: number | null
+  deadline: number
   frames: Frame[]
+}
+export const maxRecordingMinutes = 60
+export function validRecordingMinutes(value: number | undefined): value is number {
+  return (
+    value !== undefined && Number.isInteger(value) && value >= 1 && value <= maxRecordingMinutes
+  )
 }
 export function newRecording(
   device: string,
   points: readonly WavePoint[],
   startedAt: number,
+  minutes = maxRecordingMinutes,
 ): WaveRecording {
-  return { device, points: [...points], startedAt, endedAt: null, frames: [] }
+  if (!validRecordingMinutes(minutes)) throw Error('录波时长必须在 1–60 分钟之间。')
+  return {
+    device,
+    points: [...points],
+    startedAt,
+    endedAt: null,
+    deadline: startedAt + minutes * 60_000,
+    frames: [],
+  }
 }
 export function captureFrame(recording: WaveRecording, at: number, values: readonly number[]) {
   if (
     recording.endedAt !== null ||
+    at >= recording.deadline ||
     at < recording.startedAt ||
     at <= (recording.frames[recording.frames.length - 1]?.at ?? -Infinity) ||
     values.length !== recording.points.length ||

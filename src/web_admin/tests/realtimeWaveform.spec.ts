@@ -1,5 +1,10 @@
 import { expect, it } from 'vitest'
-import { captureFrame, newRecording, recordingCsv } from '../src/domain/waveRecording'
+import {
+  captureFrame,
+  newRecording,
+  recordingCsv,
+  validRecordingMinutes,
+} from '../src/domain/waveRecording'
 import { rollingWave, syntheticWave } from '../src/mocks/realtimeWaveform'
 
 const t = Date.parse('2026-12-12T00:00:00Z')
@@ -49,4 +54,16 @@ it('keeps duplicate-point channels distinct and starts at the exact take time', 
   expect(recordingCsv(capture)).toContain(
     '00:00:00.438Z","WTG-02","active_power","2","kW","mock","4"',
   )
+})
+
+it('accepts a configurable duration of one to sixty minutes and rejects samples at the deadline', () => {
+  expect(validRecordingMinutes(0)).toBe(false)
+  expect(validRecordingMinutes(61)).toBe(false)
+  expect(validRecordingMinutes(60)).toBe(true)
+  expect(() => newRecording('WTG-01', ['active_power'], t, 61)).toThrow('1–60')
+  const take = newRecording('WTG-01', ['active_power'], t, 1)
+  expect(take.deadline).toBe(t + 60_000)
+  captureFrame(take, t + 59_999, [1])
+  captureFrame(take, t + 60_000, [2])
+  expect(take.frames).toEqual([{ at: t + 59_999, values: [1] }])
 })
