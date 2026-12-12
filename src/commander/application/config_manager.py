@@ -132,25 +132,30 @@ class CurrentCommanderConfigManager:
     def revision(self) -> str:
         return self._source.config_hash
 
-    def authorized(self, spec: CommandSpec) -> bool:
-        if spec.config_reference != self.revision or spec.device_id not in self._routes:
+    def point_writable(self, device_id: str, point_id: str) -> bool:
+        """反映 Commander 真正可下发的活动点位，而非单纯协议 Symbol 可写性。"""
+        if device_id not in self._routes:
             return False
-        device = self.snapshot.site.devices.get(DeviceId(spec.device_id))
+        device = self.snapshot.site.devices.get(DeviceId(device_id))
         if device is None or not device.enabled:
             return False
         model = self.snapshot.device_models[device.device_model_id]
-        point = self.snapshot.point_tables[model.point_table_id].points.get(spec.point_id)
-        if point is None or point.access not in {
-            PointAccess.WRITE,
-            PointAccess.READ_WRITE,
-        }:
-            return False
         table = self.snapshot.point_tables[model.point_table_id]
-        if (
-            table.protocol.name == "ads"
-            and spec.point_id not in self._ads_control_points.get(spec.device_id, frozenset())
+        point = table.points.get(point_id)
+        if point is None or point.access not in {PointAccess.WRITE, PointAccess.READ_WRITE}:
+            return False
+        return table.protocol.name != "ads" or point_id in self._ads_control_points.get(
+            device_id, frozenset()
+        )
+
+    def authorized(self, spec: CommandSpec) -> bool:
+        if spec.config_reference != self.revision or not self.point_writable(
+            spec.device_id, spec.point_id
         ):
             return False
+        device = self.snapshot.site.devices[DeviceId(spec.device_id)]
+        model = self.snapshot.device_models[device.device_model_id]
+        point = self.snapshot.point_tables[model.point_table_id].points[spec.point_id]
         business = self.snapshot.business_points[point.business_point_id]
         try:
             business.coerce(spec.value)
