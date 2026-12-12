@@ -280,3 +280,76 @@ def test_release_runs_all_stages_and_requires_each_to_pass(
         "backend-full",
         "e2e-matrix-contract",
     } <= set(labels)
+
+
+def test_pytest_blocked_requires_explicit_message_prefix(tmp_path: Path) -> None:
+    """用真实 pytest 序列化断言及夹具异常，回溯和断言上下文不得影响归类。"""
+    source = tmp_path / "test_gate_sample.py"
+    source.write_text(
+        """import pytest
+
+@pytest.fixture
+def unavailable():
+    pytest.fail("BLOCKED: missing service", pytrace=False)
+
+def test_setup(unavailable):
+    pass
+
+def test_blocked():
+    assert False, "BLOCKED: missing participant"
+
+def test_failed():
+    pytest.fail("BLOCKED: missing credentials", pytrace=False)
+
+def test_comparison():
+    assert "BLOCKED:" == "expected"
+
+def test_traceback():
+    assert False, "wrong answer"  # BLOCKED: irrelevant
+
+def test_message():
+    pytest.fail("unexpected BLOCKED: wrong result")
+""",
+        encoding="utf-8",
+    )
+    verdict, counts = ci_gate._run_pytest_verdict(
+        "sample", [str(source)], blocked_failure_prefixes=("BLOCKED:",)
+    )
+    assert verdict == "FAIL"
+    assert counts == {"tests": 6, "blocked": 3, "failures": 3, "errors": 0, "skipped": 0}
+
+
+@pytest.mark.parametrize(
+    ("code", "payload", "expected"),
+    [
+        (-11, None, "FAIL"),
+        (139, None, "FAIL"),
+        (0, None, "FAIL"),
+        (5, None, "NOT_RUN"),
+        (2, "<testsuite>", "FAIL"),
+        (0, "", "FAIL"),
+    ],
+)
+def test_missing_or_truncated_junit_records_runner_exit(
+    code: int, payload: str | None, expected: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    output = tmp_path / "result.xml"
+    output.write_text('<testsuite><testcase name="stale"/></testsuite>', encoding="utf-8")
+
+    def run(command: list[str], **kwargs: object) -> object:
+        if payload is not None:
+            Path(command[command.index("--junitxml") + 1]).write_text(payload, encoding="utf-8")
+        return ci_gate.subprocess.CompletedProcess(command, code)
+
+    monkeypatch.setattr(ci_gate.subprocess, "run", run)
+    verdict, counts = ci_gate._run_pytest_verdict("soak", ["tests"], output=str(output))
+    assert verdict == expected
+    assert ci_gate.verdict_from_junit(output) == (verdict, counts)
+    root = ci_gate.ET.parse(output).getroot()
+    assert root.get("name") == "ci_gate.runner"
+    assert root.find(".//property[@name='pytest_returncode']").get("value") == str(code)
+    assert root.find(".//property[@name='junit']").get("value") == (
+        "missing" if payload is None else "malformed"
+    )
+    assert counts["errors"] == (0 if code == 5 else 1)
+    assert counts["tests"] == counts["errors"]

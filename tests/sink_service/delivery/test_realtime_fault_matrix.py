@@ -216,7 +216,7 @@ async def test_hung_native_write_is_quarantined_and_other_outlet_keeps_deliverin
     await healthy.start()
     try:
         assert engine.offer(_sample("s1", point="p1", value=1.0))
-        await hung.entered.wait()
+        await asyncio.wait_for(hung.entered.wait(), timeout=2.0)
 
         # While the native write hangs, the other outlet keeps confirming.
         assert healthy.offer(_sample("h1", point="p1", value=2.0))
@@ -230,8 +230,9 @@ async def test_hung_native_write_is_quarantined_and_other_outlet_keeps_deliverin
         assert engine.delivered_total == 0
         assert hung.calls == 1  # UNKNOWN I/O: never a second native write
         cycles_when_quarantined = counting.calls
-        await asyncio.sleep(0.1)
-        assert counting.calls > cycles_when_quarantined
+        # 调度周期受事件循环负载影响，等待实际的下一次尝试。
+        await _wait_until(lambda: counting.calls > cycles_when_quarantined)
+        assert engine.running and engine.last_error == "TARGET_IO_UNSETTLED"
         assert hung.calls == 1
 
         # Settle the quarantined write: its outcome is discarded (it was never

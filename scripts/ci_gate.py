@@ -300,8 +300,17 @@ def verdict_from_junit(
                 if kind == "skipped":
                     counts["skipped"] += 1
                     continue
-                message = (outcome.get("message") or "") + (outcome.text or "")
-                if any(prefix in message for prefix in blocked_failure_prefixes):
+                # pytest 把夹具阶段和异常类型包在消息外层。回溯可能包含无关的阻断文案。
+                message = outcome.get("message", "")
+                if kind == "error":
+                    message = message.removeprefix('failed on setup with "')
+                for wrapper in ("Failed: ", "AssertionError: "):
+                    if message.startswith(wrapper):
+                        message = message.removeprefix(wrapper)
+                        break
+                if any(
+                    prefix and message.startswith(prefix) for prefix in blocked_failure_prefixes
+                ):
                     counts["blocked"] += 1
                 elif kind == "failure":
                     counts["failures"] += 1
@@ -315,6 +324,31 @@ def verdict_from_junit(
         counts["blocked"],
     )
     return verdict, counts
+
+
+def _write_runner_report(report: Path, label: str, returncode: int, reason: str) -> None:
+    """缺少可解析的 JUnit 时记录执行器结果，避免复用历史输出。"""
+    empty = returncode == 5 and reason == "missing"
+    suite = ET.Element(
+        "testsuite",
+        name="ci_gate.runner",
+        tests="0" if empty else "1",
+        errors="0" if empty else "1",
+        failures="0",
+        skipped="0",
+    )
+    properties = ET.SubElement(suite, "properties")
+    for name, value in (("gate", label), ("pytest_returncode", str(returncode)), ("junit", reason)):
+        ET.SubElement(properties, "property", name=name, value=value)
+    if not empty:
+        case = ET.SubElement(suite, "testcase", classname="ci_gate.runner", name=label)
+        ET.SubElement(
+            case,
+            "error",
+            type="PytestRunnerError",
+            message=f"pytest exit={returncode}, JUnit {reason}",
+        )
+    ET.ElementTree(suite).write(report, encoding="utf-8", xml_declaration=True)
 
 
 def _run_pytest_verdict(
@@ -336,22 +370,25 @@ def _run_pytest_verdict(
         print(f"\n==> {label}")
         print("$ " + " ".join(command), flush=True)
         completed = subprocess.run(list(command), cwd=REPO_ROOT, check=False)
-        if not report.exists():
-            counts = {"tests": 0, "failures": 1, "errors": 0, "skipped": 0, "blocked": 0}
-            if completed.returncode == 5:
-                counts["failures"] = 0
-                return "NOT_RUN", counts
-            return "FAIL", counts
+        try:
+            verdict, counts = verdict_from_junit(
+                report, blocked_failure_prefixes=blocked_failure_prefixes
+            )
+        except (FileNotFoundError, ET.ParseError) as exc:
+            reason = "missing" if isinstance(exc, FileNotFoundError) else "malformed"
+            print(f"pytest exit={completed.returncode}, JUnit {reason}: {label}", flush=True)
+            _write_runner_report(report, label, completed.returncode, reason)
+            verdict, counts = verdict_from_junit(report)
         if output:
             destination = Path(output)
             if not destination.is_absolute():
                 destination = REPO_ROOT / destination
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(report, destination)
-        verdict, counts = verdict_from_junit(
-            report, blocked_failure_prefixes=blocked_failure_prefixes
-        )
-        if completed.returncode and verdict == "PASS":
+        if completed.returncode and not (
+            (completed.returncode == 1 and counts["blocked"])
+            or (completed.returncode == 5 and verdict == "NOT_RUN")
+        ):
             verdict = "FAIL"
         print(f"[{verdict}] {label}: {counts}", flush=True)
         return verdict, counts
