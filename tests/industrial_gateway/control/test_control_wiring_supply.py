@@ -303,7 +303,15 @@ def test_three_independent_g1_interfaces_and_real_feedback(
         for row in rows
         if row[0] != "gateway:gw-g1-wtg"
     } == {"WTG_ADS_SIM", "WTG_I104_SIM"}
-    assert config_db.execute("SELECT COUNT(*) FROM inst_dev_ext_modbus").fetchone()[0] == 3
+    assert {
+        row[0]
+        for row in config_db.execute("SELECT device_id FROM inst_dev_ext_modbus")
+    } == {
+        "WTG_SIM01",
+        "DCEMS_G1_MODBUS",
+        "DCEMS_G1_ADS",
+        "DCEMS_G1_IEC104",
+    }
     pad = config_db.execute(
         "SELECT e.address FROM pt_member m JOIN pt_point_ext_modbus e "
         "ON e.point_name=m.point_name AND e.point_set_id=m.point_set_id "
@@ -401,11 +409,11 @@ def test_missing_simulation_binding_requires_explicit_test_credentials(
         "UPDATE task_gateway SET control=? WHERE id='gateway:gw-g1-wtg'",
         (json.dumps(control),),
     )
-    with pytest.raises(ValueError, match="endpoint and token reference"):
+    with pytest.raises(ValueError, match="G2 simulation token reference is required"):
         provision(config_db)
     provision(
         config_db,
-        generator_endpoint="data-generator:50061",
+        generator_endpoint="data-generator:53061",
         generator_token_env="WIND_HUB_GATEWAY_GENERATOR_TOKEN",
     )
     g2 = config_db.execute(
