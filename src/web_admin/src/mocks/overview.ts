@@ -19,6 +19,7 @@ import {
 
 import {
   readCompose,
+  sampleCompose,
   projectOverview,
   instanceKey,
   saveCompose,
@@ -480,7 +481,7 @@ function instanceOperation(id: string, address: string, action: Lifecycle, farm:
           }[action],
         },
         ...(instanceLogs.get(target.key) ?? []),
-      ].slice(0, LOG_TAIL),
+      ].slice(0, ARCHIVE_LIMIT),
     )
   // Canonical fixtures are synchronised through updateSeed so other Mock views keep the same state.
   if (!base)
@@ -491,9 +492,78 @@ function instanceOperation(id: string, address: string, action: Lifecycle, farm:
     saveCompose(removeModule(readCompose(farm), target.host.id, target.unit.hostname), farm)
 }
 
+// The archive reads previously observed records; it does not synthesize a live
+// sample on query. Baseline fixtures are anchored to the start of this preview.
+const ARCHIVE_LIMIT = 100
+const archivedExamples = [
+  [75, 'INFO', '已自动恢复，服务继续运行'],
+  [115, 'WARN', '处理延迟超过演示阈值，稍后重试'],
+  [180, 'ERROR', '演示错误：处理请求超时'],
+  [240, 'INFO', '配置已加载，服务就绪'],
+] as const
+function historicalRows(search: URLSearchParams) {
+  const farm = search.get('farm') ?? ''
+  const host = search.get('host') ?? ''
+  const unitId = search.get('unit') ?? ''
+  const level = search.get('level') ?? ''
+  const keyword = search.get('keyword')?.trim().toLocaleLowerCase() ?? ''
+  const bound = (name: string, fallback: number) => {
+    const value = search.get(name)
+    return value ? Date.parse(value) : fallback
+  }
+  const start = bound('start', -Infinity)
+  const end = bound('end', Infinity)
+  const compose = readCompose(farm)
+  const seed = farm ? [] : sampleCompose().nodes
+  const overview = projectOverview(readFarmSnapshot(farm), compose, sampledAt, !farm)
+  return overview.units
+    .filter(
+      (unit) =>
+        unit.runtime !== 'not-installed' &&
+        (!host || unit.hostId === host) &&
+        (!unitId || unit.id === unitId),
+    )
+    .flatMap((unit) => {
+      const address = overview.hosts.find((row) => row.id === unit.hostId)?.address
+      if (!address) return []
+      const key = JSON.stringify([farm, instanceKey(unit.hostId, address, unit.hostname)])
+      const observed = instanceLogs.get(key) ?? []
+      const seededUnit = seed.some(
+        (node) =>
+          node.hostname === unit.hostId &&
+          node.address === address &&
+          node.services.includes(unit.hostname),
+      )
+      const original = seededUnit ? (logEntries[unit.id] ?? []) : []
+      const examples: Log[] = seededUnit
+        ? archivedExamples.map(([minutes, level, message]) => ({
+            id: unit.id + '-archive-' + minutes,
+            time: new Date(Date.parse(sampledAt) - minutes * 60000).toISOString(),
+            level,
+            message,
+          }))
+        : []
+      return [...observed, ...original, ...examples]
+        .filter((row) => {
+          const time = Date.parse(row.time)
+          return (
+            time >= start &&
+            time <= end &&
+            (!level || row.level === level) &&
+            (!keyword || row.message.toLocaleLowerCase().includes(keyword))
+          )
+        })
+        .map((row) => ({ ...row, host: unit.hostId, module: unit.hostname }))
+    })
+    .sort((a, b) => Date.parse(b.time) - Date.parse(a.time))
+}
+
 export const overviewHandlers = [
   http.get(base, ({ request }) =>
     HttpResponse.json(readFarmSnapshot(new URL(request.url).searchParams.get('farm') ?? '', true)),
+  ),
+  http.get(`${base}/historical-logs`, ({ request }) =>
+    HttpResponse.json(historicalRows(new URL(request.url).searchParams)),
   ),
   http.get(`${base}/logs/:id`, ({ params }) => HttpResponse.json(latestLogs(String(params.id)))),
   http.get(`${base}/instance-logs/:id`, ({ params, request }) => {
@@ -509,7 +579,7 @@ export const overviewHandlers = [
       getHostObservation([target.host], target.host.id) !== 'reachable' ||
       (rows[0] && Date.parse(rows[0].time) >= second)
     )
-      return HttpResponse.json(rows)
+      return HttpResponse.json(rows.slice(0, LOG_TAIL))
     const time = new Date(second).toISOString()
     const role = target.unit.info.find((row) => row.label === '服务角色')?.value ?? target.unit.id
     const metric = simulateTelemetry(role, time)
@@ -523,9 +593,9 @@ export const overviewHandlers = [
           : 'Mock 运行状态已更新',
       },
       ...rows,
-    ].slice(0, LOG_TAIL)
+    ].slice(0, ARCHIVE_LIMIT)
     instanceLogs.set(target.key, next)
-    return HttpResponse.json(next)
+    return HttpResponse.json(next.slice(0, LOG_TAIL))
   }),
   http.post(`${base}/instance-add`, async ({ request }) => {
     const input = (await request.json().catch(() => null)) as {

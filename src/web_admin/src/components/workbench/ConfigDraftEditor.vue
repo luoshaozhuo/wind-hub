@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { ArrowLeft } from '@element-plus/icons-vue'
 import { draftSchema, type DraftRow, type DraftTable } from '../../domain/configDraftSchema'
-import { saveFarmDraft, workingFarmRows } from '../../mocks/configDraft'
+import { getFarmDraft, saveFarmDraft, workingFarmRows } from '../../mocks/configDraft'
 import { useConfigStore } from '../../stores/config'
 import { useAuditAttempt } from '../../composables/useAuditAttempt'
 import {
+  canUseSource,
   derivePointTable,
+  editPointTable,
   modelsForType,
   serverModel,
   serverType,
@@ -18,6 +21,13 @@ import {
   type CheckResult,
 } from '../../domain/hostRegistration'
 import WorkbenchPanel from './WorkbenchPanel.vue'
+import {
+  dataTypesForProtocol,
+  legacyPointCatalog,
+  readPointAddress,
+  validatePointEdit,
+} from '../../domain/pointCatalog'
+import { MODBUS_REGISTER_TYPES } from '../../domain/types'
 
 const props = defineProps<{
   farm: string
@@ -89,6 +99,48 @@ let closed = false
 onBeforeUnmount(() => {
   closed = true
 })
+const pointProtocol = computed(
+  () =>
+    data.value.point_tables.find((item) => item.id === activePointTable.value)?.protocol ??
+    'generic',
+)
+const editingPoints = computed(() => table.value === 'points')
+const pointsInEditedTable = computed(
+  () => !!original.value && data.value.points.some((p) => p.table_id === original.value?.id),
+)
+const pointCatalog = computed(() => {
+  const saved = getFarmDraft(props.farm)?.pointCatalog
+  if (saved) return saved
+  const catalog = legacyPointCatalog(data.value)
+  if (props.farm && props.farm === props.base && !getFarmDraft(props.farm)) {
+    catalog.units = Object.entries(store.units).map(([id, value]) => ({ id, label: value.name }))
+  }
+  return catalog
+})
+const addressFields = reactive<Record<string, string>>({})
+const pointSelects = ['business', 'data_type', 'unit']
+const addressInputs = computed(() => {
+  switch (pointProtocol.value) {
+    case 'modbus':
+      return [
+        { id: 'type', name: '寄存器类型', options: MODBUS_REGISTER_TYPES.map((id) => ({ id })) },
+        { id: 'address', name: '寄存器地址' },
+      ]
+    case 'ads':
+      return [
+        { id: 'symbol', name: '符号名' },
+        { id: 'index_group', name: '索引组' },
+        { id: 'index_offset', name: '索引偏移' },
+      ]
+    case 'iec104':
+      return [
+        { id: 'ioa', name: '信息体地址 (IOA)' },
+        { id: 'type', name: '类型标识', options: pointCatalog.value.iecTypes },
+      ]
+    default:
+      return []
+  }
+})
 const isInstance = computed(() => table.value === 'instances')
 const editingServer = ref<Node>()
 const steps = ref<CheckResult[]>([])
@@ -103,12 +155,34 @@ const visibleFields = computed(() =>
 const formFields = computed(() =>
   visibleFields.value.filter(
     (f) =>
-      !(f.id === 'derived_from' && original.value) &&
+      !(editingPoints.value && f.id === 'address') &&
       !(isServerForm.value && !['id', 'type_id', 'host'].includes(f.id)),
   ),
 )
 function optionsFor(f: (typeof schema.value.fields)[number]): DraftRow[] {
-  if (f.id === 'derived_from') return data.value.point_tables
+  if (f.id === 'derived_from')
+    return data.value.point_tables.filter(
+      (row) =>
+        !original.value ||
+        row.id === original.value.derived_from ||
+        (canUseSource(data.value, original.value.id!, row.id!) &&
+          (!pointsInEditedTable.value || row.protocol === original.value.protocol)),
+    )
+  if (editingPoints.value && pointSelects.includes(f.id)) {
+    const options =
+      f.id === 'business'
+        ? pointCatalog.value.business
+        : f.id === 'unit'
+          ? pointCatalog.value.units
+          : dataTypesForProtocol(pointCatalog.value, pointProtocol.value)
+    const result = options.map(({ id, ...meta }) => ({
+      id,
+      name: 'label' in meta && typeof meta.label === 'string' ? meta.label : '',
+    }))
+    const old = original.value?.[f.id]
+    if (old && !result.some(({ id }) => id === old)) result.unshift({ id: old, name: '现有配置' })
+    return result
+  }
   if (isInstance.value && f.id === 'model') return modelsForType(data.value, form.type_id ?? '')
   if (isInstance.value && f.id === 'type_id')
     return [
@@ -132,9 +206,22 @@ function fieldChange(id: string) {
   }
   if (isInstance.value && id === 'model')
     form.table_id = data.value.device_models.find((row) => row.id === form.model)?.table_id ?? ''
+  if (editingPoints.value && id === 'business') {
+    const point = pointCatalog.value.business.find((entry) => entry.id === form.business)
+    if (point?.unit && pointCatalog.value.units.some(({ id }) => id === point.unit))
+      form.unit = point.unit
+    if (
+      !form.data_type &&
+      point?.dtype &&
+      dataTypesForProtocol(pointCatalog.value, pointProtocol.value).some(
+        ({ id }) => id === point.dtype,
+      )
+    )
+      form.data_type = point.dtype
+  }
   if (id === 'derived_from') {
     const source = data.value.point_tables.find((row) => row.id === form.derived_from)
-    if (source) form.protocol = source.protocol ?? ''
+    if (source && !pointsInEditedTable.value) form.protocol = source.protocol ?? ''
   }
 }
 function display(row: DraftRow, id: string) {
@@ -213,7 +300,11 @@ function edit(row?: DraftRow) {
   steps.value = []
   for (const id of Object.keys(form)) delete form[id]
   for (const f of schema.value.fields) form[f.id] = row?.[f.id] ?? (f.id === 'enabled' ? '1' : '')
-  if (activePointTable.value) form.table_id = activePointTable.value
+  if (activePointTable.value) {
+    form.table_id = activePointTable.value
+    for (const key of Object.keys(addressFields)) delete addressFields[key]
+    Object.assign(addressFields, readPointAddress(row?.address))
+  }
   error.value = ''
   notice.value = ''
   open.value = true
@@ -257,8 +348,34 @@ async function persist(
       (action === '删除' || row.type_id !== serverType)
     )
       throw Error('该型号正在被服务器实例引用。')
+    if (name === 'points' && action !== '删除')
+      row.address = validatePointEdit(
+        row,
+        previous,
+        pointProtocol.value,
+        pointCatalog.value,
+        addressFields,
+      )
+    if (name === 'point_tables' && action === '修改' && previous) {
+      await saveFarmDraft(
+        farm,
+        editPointTable(current, row, previous),
+        undefined,
+        pointCatalog.value,
+      )
+      log('成功')
+      open.value = false
+      ElMessage.success('已保存点表')
+      return
+    }
+    if (
+      name === 'point_tables' &&
+      action === '删除' &&
+      current.point_tables.some((x) => x.derived_from === row.id)
+    )
+      throw Error('该点表仍被用作源表，请先调整关联。')
     if (name === 'point_tables' && action === '新增' && row.derived_from) {
-      await saveFarmDraft(farm, derivePointTable(current, row))
+      await saveFarmDraft(farm, derivePointTable(current, row), undefined, pointCatalog.value)
       log('成功')
       open.value = false
       openPointTable(row.id!.trim())
@@ -271,7 +388,7 @@ async function persist(
     if (action === '新增') next.push(row)
     else if (action === '删除') next.splice(index, 1)
     else next[index] = row
-    await saveFarmDraft(farm, { ...current, [name]: next })
+    await saveFarmDraft(farm, { ...current, [name]: next }, undefined, pointCatalog.value)
     log('成功')
     ElMessage.success('已保存到当前风场 SQLite 草稿')
     open.value = false
@@ -339,8 +456,22 @@ async function remove(row: DraftRow) {
 
 <template>
   <WorkbenchPanel compact :title="activePointTable ? '测点 · ' + activePointTable : schema.label">
+    <template v-if="activePointTable" #title>
+      <span class="config-draft-title">
+        <el-tooltip content="返回点表">
+          <el-button
+            :icon="ArrowLeft"
+            text
+            circle
+            size="small"
+            aria-label="返回点表"
+            @click="openPointTable('')"
+          />
+        </el-tooltip>
+        <span>测点 · {{ activePointTable }}</span>
+      </span>
+    </template>
     <template #actions>
-      <el-button v-if="activePointTable" @click="openPointTable('')">返回点表</el-button>
       <el-button type="primary" plain :disabled="!farm || !isReady" @click="edit()"
         >新增{{ drillPoints || isInstance ? schema.label : '' }}</el-button
       >
@@ -427,17 +558,36 @@ async function remove(row: DraftRow) {
     append-to-body
   >
     <el-form label-position="top" :disabled="saving" @submit.prevent="save">
-      <el-form-item v-for="f in formFields" :key="f.id" :label="f.label" :required="f.required">
+      <p v-if="editingPoints" class="app-caption">
+        {{ pointProtocol === 'generic' ? '通用点表' : pointProtocol.toUpperCase() }}
+        <template v-if="!pointCatalog.business.length">
+          · 请先在项目设定导入含测点字典的 SQLite。</template
+        >
+      </p>
+      <p v-if="table === 'point_tables' && original" class="app-caption">
+        更换源表会补入新源未重名的测点，保留本表已有测点。
+      </p>
+      <el-form-item
+        v-for="f in formFields"
+        :key="f.id"
+        :label="f.label"
+        :required="f.required || (editingPoints && f.id === 'business')"
+      >
         <el-select
-          v-if="f.ref || f.options || f.id === 'derived_from'"
+          v-if="
+            f.ref ||
+            f.options ||
+            f.id === 'derived_from' ||
+            (editingPoints && pointSelects.includes(f.id))
+          "
           v-model="form[f.id]"
           :aria-label="f.label"
           :disabled="
             (!!original && (schema.key.includes(f.id) || (isInstance && f.id === 'type_id'))) ||
-            (f.id === 'protocol' && !!form.derived_from)
+            (f.id === 'protocol' && (!!form.derived_from || pointsInEditedTable))
           "
           @change="fieldChange(f.id)"
-          :clearable="!f.required"
+          :clearable="!f.required && !(editingPoints && f.id === 'business')"
           filterable
         >
           <el-option
@@ -463,6 +613,26 @@ async function remove(row: DraftRow) {
           :disabled="!!original && schema.key.includes(f.id)"
         />
       </el-form-item>
+      <template v-if="editingPoints">
+        <el-form-item v-for="field in addressInputs" :key="field.id" :label="field.name">
+          <el-select
+            v-if="field.options"
+            v-model="addressFields[field.id]"
+            :aria-label="field.name"
+            filterable
+          >
+            <el-option
+              v-for="option in field.options"
+              :key="option.id"
+              :value="option.id"
+              :label="
+                'label' in option && option.label ? option.id + ' · ' + option.label : option.id
+              "
+            />
+          </el-select>
+          <el-input v-else v-model="addressFields[field.id]" :aria-label="field.name" />
+        </el-form-item>
+      </template>
       <el-alert v-if="error" :title="error" type="error" show-icon :closable="false" />
     </el-form>
     <template v-if="isServerForm">
@@ -490,6 +660,11 @@ async function remove(row: DraftRow) {
 </template>
 
 <style scoped>
+.config-draft-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--app-space-1);
+}
 .config-draft-toolbar {
   display: flex;
   flex-wrap: wrap;

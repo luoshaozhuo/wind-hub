@@ -2,7 +2,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { resolve } from 'node:path'
 import { emptyDraftRows } from '../src/domain/configDraftSchema'
-import { derivePointTable } from '../src/domain/configCatalog'
+import { dataTypesForProtocol, validatePointEdit } from '../src/domain/pointCatalog'
+import { derivePointTable, editPointTable } from '../src/domain/configCatalog'
 import { bytesOf, getFarmDraft, importFarmDraft, saveFarmDraft } from '../src/mocks/configDraft'
 
 vi.mock('sql.js/dist/sql-wasm.wasm?url', () => ({
@@ -92,5 +93,92 @@ describe('configuration catalog and point-table drilldown', () => {
       }),
     ).rejects.toThrow('分组')
     expect(getFarmDraft('draft-catalog-check')?.hash).toBe(valid.hash)
+  })
+})
+
+describe('point editor catalog from an imported SQLite file', () => {
+  it('reuses the named dictionary tables and keeps them isolated and exportable', async () => {
+    const { default: initSql } = await import('sql.js')
+    const { Database } = await initSql({
+      locateFile: () => resolve(process.cwd(), 'node_modules/sql.js/dist/sql-wasm.wasm'),
+    })
+    const db = new Database()
+    db.run(`
+      CREATE TABLE pt_business_point(name TEXT, description TEXT, unit TEXT, dtype TEXT);
+      CREATE TABLE meta_unit(unit TEXT, symbol TEXT);
+      CREATE TABLE meta_datatype(dtype TEXT, description TEXT);
+      CREATE TABLE meta_protocol_datatype(protocol TEXT, raw_dtype TEXT);
+      CREATE TABLE meta_iec104_type(name TEXT, description TEXT);
+      INSERT INTO pt_business_point VALUES ('power', '实际功率', 'kw', 'float32');
+      INSERT INTO meta_unit VALUES ('kw', 'kW');
+      INSERT INTO meta_datatype VALUES ('float32', '32 位浮点');
+      INSERT INTO meta_protocol_datatype VALUES ('ads', 'REAL'), ('modbus', 'float32');
+      INSERT INTO meta_iec104_type VALUES ('M_ME_NB_1','遥测');
+    `)
+    const rows = emptyDraftRows()
+    rows.point_tables.push({ id: 'a', protocol: 'ads' })
+    const imported = await importFarmDraft(
+      'catalog-v157',
+      Uint8Array.from(db.export()).buffer,
+      rows,
+    )
+    db.close()
+    const catalog = imported.pointCatalog!
+    expect(imported.rows.point_tables[0]?.id).toBe('a')
+    expect(catalog.business[0]?.id).toBe('power')
+    expect(dataTypesForProtocol(catalog, 'ads').map(({ id }) => id)).toEqual(['REAL'])
+    expect(dataTypesForProtocol(catalog, 'modbus').map(({ id }) => id)).toEqual(['float32'])
+    expect(() =>
+      validatePointEdit({ data_type: 'REAL' }, undefined, 'ads', catalog, { symbol: 'MAIN.P' }),
+    ).toThrow('业务点')
+    expect(() =>
+      validatePointEdit({ business: 'power', data_type: 'float32' }, undefined, 'ads', catalog, {
+        symbol: 'MAIN.P',
+      }),
+    ).toThrow('数据类型')
+    expect(
+      validatePointEdit(
+        { business: 'power', data_type: 'REAL', unit: 'kw' },
+        undefined,
+        'ads',
+        catalog,
+        { symbol: 'MAIN.P' },
+      ),
+    ).toBe('{"symbol":"MAIN.P"}')
+    const resumed = await importFarmDraft(
+      'catalog-v157-roundtrip',
+      Uint8Array.from(bytesOf(imported)).buffer,
+    )
+    expect(resumed.pointCatalog).toEqual(catalog)
+    expect(getFarmDraft('catalog-never-imported')).toBeUndefined()
+  })
+
+  it('updates source without overwriting local points and rejects cycles', () => {
+    const rows = emptyDraftRows()
+    const old = { id: 'target', protocol: 'ads', derived_from: 's1' }
+    rows.point_tables.push(
+      old,
+      { id: 's1', protocol: 'ads' },
+      { id: 's2', protocol: 'ads' },
+      { id: 'child', protocol: 'ads', derived_from: 'target' },
+    )
+    rows.points.push(
+      { id: 'shared', table_id: 'target', business: 'local' },
+      { id: 'shared', table_id: 's2', business: 'remote' },
+      { id: 'new', table_id: 's2', business: 'remote' },
+    )
+    const changed = editPointTable(rows, { ...old, derived_from: 's2' }, old)
+    expect(
+      changed.points
+        .filter((row) => row.table_id === 'target')
+        .map(({ id, business }) => [id, business]),
+    ).toEqual([
+      ['shared', 'local'],
+      ['new', 'remote'],
+    ])
+    expect(
+      editPointTable(changed, { ...old, derived_from: '' }, changed.point_tables[0]!).points,
+    ).toEqual(changed.points)
+    expect(() => editPointTable(rows, { ...old, derived_from: 'child' }, old)).toThrow('循环')
   })
 })

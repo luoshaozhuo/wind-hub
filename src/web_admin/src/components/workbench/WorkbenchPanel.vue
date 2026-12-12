@@ -7,7 +7,9 @@ defineProps<{ title: string; description?: string; compact?: boolean }>()
     <template #header>
       <div class="workbench-panel-header">
         <div>
-          <h2 :class="{ 'app-panel-title': compact }">{{ title }}</h2>
+          <h2 :class="{ 'app-panel-title': compact }">
+            <slot name="title">{{ title }}</slot>
+          </h2>
           <p v-if="description" :class="compact ? 'app-caption' : 'subtle'">{{ description }}</p>
         </div>
         <div v-if="$slots.actions" class="workbench-actions"><slot name="actions" /></div>

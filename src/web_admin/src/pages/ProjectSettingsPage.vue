@@ -67,6 +67,8 @@ async function saveFarm() {
     await saveFarmDraft(
       id,
       source ? workingFarmRows(source, props.baseId, store) : emptyDraftRows(),
+      undefined,
+      source ? getFarmDraft(source)?.pointCatalog : undefined,
     )
     addPreviewFarm({ id, name }, props.baseId)
     auditAttempt(source ? '从底稿新增风场' : '新增空白风场', id, '修改')('成功')
@@ -93,7 +95,9 @@ async function importDatabase(event: Event) {
     if (getFarmDraft(target.id)) {
       try {
         await ElMessageBox.confirm(
-          '导入会替换「' + target.name + '」的本地配置库草稿，不影响运行配置。',
+          '预览草稿文件会替换「' +
+            target.name +
+            '」的本地草稿；WindHub 配置库仅导入测点字典，不替换实例及任务。两者均不下发运行配置。',
           '替换 SQLite 草稿',
           {
             type: 'warning',
@@ -113,7 +117,7 @@ async function importDatabase(event: Event) {
       const persisted = bindProjectDatabase(target.id, sample)
       if (!persisted) throw Error('浏览器无法保存样例，原草稿未删除。')
       forgetFarmDraft(target.id)
-    } else await importFarmDraft(target.id, bytes)
+    } else await importFarmDraft(target.id, bytes, workingFarmRows(target.id, props.baseId, store))
     record('成功')
     ElMessage.success('已导入「' + target.name + '」的配置库，未更新运行配置。')
   } catch (error) {
@@ -189,7 +193,7 @@ function download(version?: string) {
     </el-descriptions>
     <el-alert v-if="importError" :title="importError" type="error" :closable="false" show-icon />
     <p v-if="farm && database && !getFarmDraft(farm.id)" class="app-caption legacy-sample-note">
-      当前是只含元数据的原始样例；在配置页首次保存后会生成含业务表的 SQLite 草稿。
+      原始样例仅含元数据。可导入 WindHub SQLite 以复用业务点、数据类型和单位字典。
     </p>
     <div v-if="farm" class="app-actions">
       <span class="app-caption"

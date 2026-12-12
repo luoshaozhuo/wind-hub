@@ -178,8 +178,7 @@ async function write() {
     </el-tabs>
 
     <template v-if="tab === 'logs'">
-      <ModuleLogView v-if="siteId === store.systemInfo.siteId.trim()" :site-id="siteId" />
-      <el-empty v-else description="当前风场暂无模块运行日志" :image-size="60" />
+      <ModuleLogView :site-id="siteId" :seeded="siteId === store.systemInfo.siteId.trim()" />
     </template>
     <HostProbeView
       v-else-if="tab === 'hosts' || tab === 'ports'"

@@ -87,6 +87,25 @@ export const overviewApi = {
         timeoutMs: 5000,
       },
     ),
+  historicalLogs: (
+    filters: {
+      host: string
+      unit: string
+      start?: string
+      end?: string
+      level: string
+      keyword: string
+    },
+    signal?: AbortSignal,
+    farm = '',
+  ) => {
+    const search = new URLSearchParams({ ...filters, farm })
+    return preview<(Log & { host: string; module: string })[]>(
+      '/overview/historical-logs?' + search,
+      undefined,
+      { signal, timeoutMs: 5000 },
+    )
+  },
   addInstance: (hostname: string, address: string, role: string, farm = '') =>
     preview<Overview>(
       '/overview/instance-add',

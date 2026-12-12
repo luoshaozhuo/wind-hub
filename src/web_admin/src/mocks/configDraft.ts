@@ -1,6 +1,8 @@
 import { shallowRef } from 'vue'
 import type { useConfigStore } from '../stores/config'
 import { previewDevices } from './farmCatalog'
+import { legacyPointCatalog, type PointCatalog } from '../domain/pointCatalog'
+import { decodePointCatalog, readSqlitePointCatalog } from './sqlitePointCatalog'
 import { pointsOfTable } from '../domain/points'
 import { serverModel, serverType } from '../domain/configCatalog'
 import {
@@ -22,6 +24,7 @@ export type FarmDraft = {
   tables: number
   records: number
   rows: DraftRows
+  pointCatalog?: PointCatalog
   // The exact bytes whose digest is shown and whose file can be downloaded.
   bytes: string
 }
@@ -99,7 +102,12 @@ function checkedRows(current: DraftRows): DraftRows {
   }
   return rows
 }
-async function build(farm: string, current: DraftRows, version: string): Promise<FarmDraft> {
+async function build(
+  farm: string,
+  current: DraftRows,
+  version: string,
+  pointCatalog?: PointCatalog,
+): Promise<FarmDraft> {
   const rows = checkedRows(current)
   for (const instance of rows.instances) {
     const model = rows.device_models.find((row) => row.id === instance.model)
@@ -120,6 +128,8 @@ async function build(farm: string, current: DraftRows, version: string): Promise
       ['config_version', version],
     ])
       db.run('INSERT INTO metadata VALUES (?,?)', [key!, value!])
+    if (pointCatalog)
+      db.run('INSERT INTO metadata VALUES (?,?)', ['point_catalog', JSON.stringify(pointCatalog)])
     for (const table of draftTables) {
       const { fields, key } = draftSchema[table]
       const ddl = fields.map(
@@ -159,7 +169,15 @@ async function build(farm: string, current: DraftRows, version: string): Promise
         Number(db.exec('SELECT count(*) FROM ' + quote(String(name)))[0]?.values[0]?.[0] ?? 0),
       0,
     )
-    return { version, hash, tables: userTables.length, records, rows, bytes: toBase64(bytes) }
+    return {
+      version,
+      hash,
+      tables: userTables.length,
+      records,
+      rows,
+      pointCatalog,
+      bytes: toBase64(bytes),
+    }
   } catch (error) {
     const message = error instanceof Error ? error.message : ''
     if (message.includes('FOREIGN KEY'))
@@ -170,26 +188,37 @@ async function build(farm: string, current: DraftRows, version: string): Promise
     db.close()
   }
 }
-export async function saveFarmDraft(farm: string, rows: DraftRows, version = 'Mock 草稿') {
+export async function saveFarmDraft(
+  farm: string,
+  rows: DraftRows,
+  version = 'Mock 草稿',
+  pointCatalog = getFarmDraft(farm)?.pointCatalog,
+) {
   if (!farm) throw Error('请先选择风场。')
   if (locks.has(farm)) throw Error('正在保存该风场配置，请稍后再试。')
   locks.add(farm)
   try {
-    const next = await build(farm, rows, version)
+    const next = await build(farm, rows, version, pointCatalog)
     commit({ ...drafts.value, [farm]: next })
     return next
   } finally {
     locks.delete(farm)
   }
 }
-export async function importFarmDraft(farm: string, bytes: ArrayBuffer) {
+export async function importFarmDraft(farm: string, bytes: ArrayBuffer, existingRows?: DraftRows) {
   if (bytes.byteLength > 1024 * 1024) throw Error('SQLite 文件不能超过 1 MiB。')
   const { Database } = await openEngine()
   const db = new Database(new Uint8Array(bytes))
   const rows = emptyDraftRows()
   let version = 'Mock 草稿'
   let legacy = false
+  let pointCatalog: PointCatalog | undefined
   try {
+    pointCatalog = readSqlitePointCatalog(db)
+    if (pointCatalog) {
+      if (!existingRows) throw Error('请从项目设定导入 WindHub 测点字典。')
+      return await saveFarmDraft(farm, existingRows, getFarmDraft(farm)?.version, pointCatalog)
+    }
     const schema =
       db.exec("SELECT name, type, sql FROM sqlite_schema WHERE type <> 'index'")[0]?.values ?? []
     // Do not read from injected views, virtual tables or schemas with triggers.
@@ -217,6 +246,8 @@ export async function importFarmDraft(farm: string, bytes: ArrayBuffer) {
     )
       throw Error('配置库缺少必要表。')
     version = meta.get('config_version')?.slice(0, 80) || version
+    const savedCatalog = meta.get('point_catalog')
+    if (savedCatalog) pointCatalog = decodePointCatalog(savedCatalog)
     for (const name of expected) {
       const fields = draftSchema[name].fields.filter(
         (f) => !legacy || !['derived_from', 'group_id'].includes(f.id),
@@ -236,7 +267,12 @@ export async function importFarmDraft(farm: string, bytes: ArrayBuffer) {
     db.close()
   }
   // Reconstruct a trusted schema, never execute DDL or a write against an import.
-  return saveFarmDraft(farm, legacy ? upgradeV1(rows) : rows, version)
+  return saveFarmDraft(
+    farm,
+    legacy ? upgradeV1(rows) : rows,
+    version,
+    pointCatalog ?? legacyPointCatalog(rows),
+  )
 }
 /** Older files stored a free-text model and task group; retain their values as catalog IDs. */
 function upgradeV1(old: DraftRows): DraftRows {
