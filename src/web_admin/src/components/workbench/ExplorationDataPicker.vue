@@ -4,6 +4,8 @@ import WorkbenchPanel from './WorkbenchPanel.vue'
 import { getSamples, signalUnit, windowSizes } from '../../domain/exploration'
 import type { Selection } from '../../domain/exploration'
 
+defineProps<{ rangeOnly?: boolean }>()
+
 const selection = defineModel<Selection>({ required: true })
 const showRows = ref(false)
 const rows = computed(() => getSamples(selection.value))
@@ -21,13 +23,17 @@ const shown = computed(() => rows.value.slice((page.value - 1) * 8, page.value *
 <template>
   <WorkbenchPanel
     compact
-    title="分析数据"
+    :title="rangeOnly ? '数据范围' : '分析数据'"
     description="合成数据示例 · 1 Hz 等间隔 · 时间为样例开始后的秒数"
   >
     <template #actions>
-      <el-button size="small" :aria-expanded="showRows" @click="showRows = !showRows">{{
-        showRows ? '收起预览' : '预览数据'
-      }}</el-button>
+      <el-button
+        v-if="!rangeOnly"
+        size="small"
+        :aria-expanded="showRows"
+        @click="showRows = !showRows"
+        >{{ showRows ? '收起预览' : '预览数据' }}</el-button
+      >
       <slot name="actions" />
     </template>
     <el-form class="workbench-query" label-position="top">
@@ -60,7 +66,7 @@ const shown = computed(() => rows.value.slice((page.value - 1) * 8, page.value *
         </el-select>
       </el-form-item>
     </el-form>
-    <div v-if="showRows" class="workbench-stack exploration-preview">
+    <div v-if="showRows && !rangeOnly" class="workbench-stack exploration-preview">
       <el-table :data="shown" size="small" aria-label="合成数据预览">
         <el-table-column prop="time" label="相对时间（s）" />
         <el-table-column label="风速（m/s）">

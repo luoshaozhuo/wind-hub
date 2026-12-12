@@ -1,20 +1,26 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
-import type { EChartsOption } from 'echarts'
 import { WORKBENCH_MOCK } from '../api/workbench'
 import ExplorationDataPicker from '../components/workbench/ExplorationDataPicker.vue'
-import WorkbenchChart from '../components/workbench/WorkbenchChart.vue'
+import ExplorationResult from '../components/workbench/ExplorationResult.vue'
+import AnalysisToolBoard from './AnalysisToolBoard.vue'
+import {
+  analysisDefaults,
+  downloadAnalysis,
+  parameterLabels,
+  parameterOptionsFor,
+  readAnalysisSnapshot,
+  writeAnalysisSnapshot,
+} from '../domain/analysisBoard'
 import WorkbenchHeader from '../components/workbench/WorkbenchHeader.vue'
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
 import {
   analysisThemes,
   categoryForMethod,
   toolCategories,
-  datasetVersion,
   explorationMethods,
   runAnalysis,
-  windowSizes,
 } from '../domain/exploration'
 import type { AnalysisResult, Method, Selection } from '../domain/exploration'
 import type { PageId } from '../domain/workspaces'
@@ -24,15 +30,6 @@ const emit = defineEmits<{ navigate: [page: PageId] }>()
 const regimeTab = ref<'cluster' | 'load'>('cluster')
 const selection = ref<Selection>({ device: 'WTG-01', signal: 'power', start: 0, length: 240 })
 const method = ref<Method>('time')
-const defaults: Partial<Record<Method, number>> = {
-  spectrum: 32,
-  spectrogram: 32,
-  stats: 10,
-  association: 12,
-  cluster: 3,
-  anomaly: 3,
-  fatigue: 3,
-}
 const parameter = ref(0)
 const saved = ref<{ selection: Selection; method: Method; parameter: number }>()
 const result = ref<AnalysisResult>()
@@ -42,50 +39,20 @@ const methodsHere = computed(() => category.value?.methods ?? [method.value])
 const theme = computed(() => analysisThemes.find(([id]) => id === props.page))
 const title = computed(() => theme.value?.[1] ?? '分析工具')
 const methodCategory = computed(() => categoryForMethod(method.value))
-function selectToolTab(value: string | number) {
-  const tab = toolCategories.find(({ id }) => id === value)
-  if (tab && tab.id !== props.page) emit('navigate', tab.id)
-}
 function openTool() {
+  writeAnalysisSnapshot(
+    { selection: { ...selection.value }, method: method.value, parameter: parameter.value },
+    true,
+  )
   emit('navigate', (methodCategory.value ?? toolCategories[0]).id)
 }
 const description = computed(() => theme.value?.[2] ?? '选择工具类别和方法，设置参数后运行分析。')
-const parameterLabels: Partial<Record<Method, string>> = {
-  spectrum: '窗长（点）',
-  spectrogram: '窗长（点）',
-  stats: '分箱数',
-  association: '最大滞后（秒）',
-  cluster: '组数',
-  anomaly: '阈值（σ）',
-  load: '载荷谱工况',
-  fatigue: '示例 S–N 斜率 m',
-}
 const parameterLabel = computed(() => parameterLabels[method.value] ?? '')
-const parameterOptions = computed(() => {
-  switch (method.value) {
-    case 'spectrum':
-    case 'spectrogram':
-      return [32, 64]
-    case 'stats':
-      return [6, 10, 16, 20]
-    case 'association':
-      return [6, 12, 24, 30]
-    case 'cluster':
-      return [2, 3, 4]
-    case 'anomaly':
-      return [2, 3, 4, 5]
-    case 'load':
-      return [0, 1, 2, 3]
-    case 'fatigue':
-      return [3, 4, 5]
-    default:
-      return []
-  }
-})
+const parameterOptions = computed(() => parameterOptionsFor(method.value))
 
 function setMethod(value: Method) {
   method.value = value
-  parameter.value = defaults[value] ?? 0
+  parameter.value = analysisDefaults[value] ?? 0
 }
 
 watch(
@@ -133,129 +100,25 @@ function run() {
   }
 }
 
-const storageKey = 'wind-hub:explore:' + datasetVersion
-try {
-  const snapshot = JSON.parse(sessionStorage.getItem(storageKey) ?? 'null')
-  if (
-    snapshot &&
-    ['WTG-01', 'WTG-02'].includes(snapshot.selection?.device) &&
-    ['power', 'load'].includes(snapshot.selection.signal) &&
-    [0, 30, 60].includes(snapshot.selection.start) &&
-    windowSizes.includes(snapshot.selection.length) &&
-    Object.prototype.hasOwnProperty.call(explorationMethods, snapshot.method) &&
-    Number.isFinite(snapshot.parameter)
-  )
-    saved.value = snapshot
-} catch {
-  /* Local storage is optional. */
-}
-
+saved.value = readAnalysisSnapshot()
 function save() {
   saved.value = {
     selection: { ...selection.value },
     method: method.value,
     parameter: parameter.value,
   }
-  try {
-    sessionStorage.setItem(storageKey, JSON.stringify(saved.value))
-  } catch {
-    /* Keep the selection in memory. */
-  }
+  writeAnalysisSnapshot(saved.value)
   ElMessage.success('当前样本范围已保存')
 }
-
 function restore() {
-  if (!saved.value) return
-  selection.value = { ...saved.value.selection }
-  if (!theme.value) {
-    const target = categoryForMethod(saved.value.method)
-    if (category.value && !target) return
-    method.value = saved.value.method
-    parameter.value = saved.value.parameter
-    if (category.value && target) emit('navigate', target.id)
-  }
+  if (saved.value) selection.value = { ...saved.value.selection }
 }
-
-function exportAnalysis() {
-  if (!result.value) return
-  const record = {
-    source: 'synthetic',
-    datasetVersion,
-    selection: selection.value,
-    method: method.value,
-    parameter: parameter.value,
-    result: result.value,
-  }
-  const blob = new Blob([JSON.stringify(record, null, 2)], {
-    type: 'application/json;charset=utf-8',
-  })
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = 'wind-hub-analysis-' + method.value + '.json'
-  link.click()
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
-}
-const chart = computed<EChartsOption>(() => {
-  const value = result.value
-  if (!value) return {}
-  const h = value.heat
-  const base: EChartsOption = {
-    animation: false,
-    tooltip: { trigger: 'item' },
-    grid: { left: 14, right: 25, top: 48, bottom: h ? 82 : 50, containLabel: true },
-    xAxis: {
-      type: h ? 'category' : 'value',
-      name: value.x,
-      nameLocation: 'middle',
-      nameGap: 32,
-      data: h?.x,
-      scale: true,
-    },
-    yAxis: {
-      type: h ? 'category' : 'value',
-      name: value.y,
-      data: h?.y.map((v) => Number(v.toFixed(3))),
-      scale: true,
-    },
-  }
-  if (h)
-    return {
-      ...base,
-      visualMap: {
-        min: 0,
-        max: Math.max(...h.points.map((p) => p[2]), 1),
-        orient: 'horizontal',
-        left: 'center',
-        bottom: 0,
-      },
-      series: [{ name: '相对谱幅', type: 'heatmap', data: h.points }],
-    }
-  return {
-    ...base,
-    legend: value.series.length > 1 ? { top: 0 } : undefined,
-    series: value.series.map((s) => ({
-      name: s.name,
-      type: s.kind ?? 'line',
-      data: s.data,
-      symbolSize: 7,
-      showSymbol: false,
-    })),
-  }
-})
 </script>
 
 <template>
-  <div class="workbench-stack admin-compact-stack">
+  <AnalysisToolBoard v-if="category" :key="category.id" :category-id="category.id" />
+  <div v-else class="workbench-stack admin-compact-stack">
     <WorkbenchHeader compact :title="title" :description="description" />
-    <el-tabs
-      v-if="category"
-      :model-value="category.id"
-      aria-label="分析工具类别"
-      @update:model-value="selectToolTab"
-    >
-      <el-tab-pane v-for="tab in toolCategories" :key="tab.id" :label="tab.label" :name="tab.id" />
-    </el-tabs>
     <el-alert
       v-if="!WORKBENCH_MOCK"
       title="正式分析服务尚未接入"
@@ -338,15 +201,11 @@ const chart = computed<EChartsOption>(() => {
         "
       >
         <template #actions
-          ><el-button size="small" @click="exportAnalysis">下载分析记录</el-button></template
+          ><el-button size="small" @click="downloadAnalysis(selection, method, parameter, result!)"
+            >下载分析记录</el-button
+          ></template
         >
-        <el-descriptions v-if="result.metrics.length" border :column="2" size="small">
-          <el-descriptions-item v-for="[key, value] in result.metrics" :key="key" :label="key">{{
-            value
-          }}</el-descriptions-item>
-        </el-descriptions>
-        <WorkbenchChart :option="chart" :label="explorationMethods[method] + '结果图'" />
-        <p class="app-caption">{{ result.caption }}</p>
+        <ExplorationResult :result="result" :label="explorationMethods[method] + '结果图'" />
       </WorkbenchPanel>
     </template>
   </div>
