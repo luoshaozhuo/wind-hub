@@ -38,7 +38,8 @@ def supply_control_world(db: sqlite3.Connection, *, gateway_ip: str = "192.168.4
     local_model["controller_mode"] = "local"
     model_parameters["models"]["wtg_sim_local"] = local_model
     model_parameters_json = json.dumps(model_parameters, ensure_ascii=False, separators=(",", ":"))
-    wtg_source = next(item for item in base_scenario["devices"] if item["device_id"] == "WTG_SIM01")
+    if not any(item["device_id"] == "WTG_SIM01" for item in base_scenario["devices"]):
+        raise ValueError("WTG_SIM01 is missing from the source Generator scenario")
 
     # The D10 release task keeps its PPC-mode plant-controller world untouched.
     # TC-004 needs a dedicated local-mode (constant-demand) turbine scenario per
