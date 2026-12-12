@@ -3,6 +3,14 @@ export type DisplayRuntime = Runtime | 'unreachable'
 export type Reachability = 'reachable' | 'unreachable' | 'not-checked'
 export type Check = { label: string; state: Reachability; detail?: string }
 export type Network = { name: string; driver: string; address?: string }
+export type HostResources = {
+  sampledAt: string
+  cpu: number
+  memory: number
+  disk: number
+  rxMbps: number
+  txMbps: number
+}
 export type Host = {
   id: string
   address: string
@@ -11,6 +19,7 @@ export type Host = {
   lastRetryAt?: string
   sampledAt: string
   usage: { cpu: number; memory: number; disk: number }
+  resources?: HostResources
   firewall: { backend: string; rules: string }
   listening: string[]
   published: string[]
@@ -62,6 +71,7 @@ export type Overview = {
   endpoints: Endpoint[]
   edges: Edge[]
   mockInstanceStates?: Record<string, Runtime>
+  mockHostResources?: { id: string; address: string; sample: HostResources }[]
 }
 export function getHostReachability(hosts: Host[], id: string | undefined): Reachability {
   return hosts.find((host) => host.id === id)?.managementReachability ?? 'not-checked'

@@ -17,13 +17,14 @@ import {
   type Role,
 } from '../../domain/composeDeployment'
 import type { Overview, Selection } from '../../domain/overview'
-import { formatTimestamp } from '../../utils/format'
+import { EMPTY, formatTimestamp } from '../../utils/format'
 
 const props = defineProps<{
   database?: ProjectDatabase
   plan: Compose
   data: Overview
   refreshedAt: number
+  refreshFailed: boolean
   addInstance: (hostname: string, address: string, role: Role) => Promise<void>
 }>()
 const emit = defineEmits<{
@@ -55,6 +56,18 @@ const hosts = {
   offline: { text: '断开', tone: 'danger', hint: undefined },
 } as const
 const tone = (node: Node) => hosts[hostStatus(node)]
+const resourceLabels = [
+  ['cpu', 'CPU'],
+  ['memory', '内存'],
+  ['disk', '磁盘'],
+] as const
+const resourceByHost = computed(
+  () => new Map(props.data.hosts.map((host) => [host.id, host.resources])),
+)
+const resources = (node: Node) => resourceByHost.value.get(node.hostname)
+const stale = (node: Node) => props.refreshFailed || hostStatus(node) === 'offline'
+const mbps = (value: number | undefined) => (value === undefined ? EMPTY : value.toFixed(1))
+
 const units = computed(() => new Map(props.data.units.map((u) => [u.hostId + '/' + u.hostname, u])))
 const metadata = (node: Node, service: string) => units.value.get(node.hostname + '/' + service)
 const sampleState = (node: Node, service: string) => {
@@ -217,6 +230,42 @@ function selectUnit(host: Node, service: string) {
             <span class="app-caption app-mono compose-address">{{ node.address }}</span>
           </div>
         </template>
+        <section
+          class="compose-resources"
+          :class="{ 'is-stale': stale(node) }"
+          :aria-label="node.hostname + ' 资源指标'"
+        >
+          <div class="compose-resource-gauges">
+            <div v-for="[key, label] in resourceLabels" :key="key" class="compose-resource">
+              <el-progress
+                v-if="resources(node)"
+                type="dashboard"
+                :width="54"
+                :stroke-width="4"
+                :percentage="resources(node)![key]"
+                :color="stale(node) ? 'var(--el-color-info)' : undefined"
+                :aria-label="label"
+              >
+                <span class="app-caption app-mono">{{ resources(node)![key] }}%</span>
+              </el-progress>
+              <span v-else class="compose-metric-empty app-mono">{{ EMPTY }}</span>
+              <span class="app-caption">{{ label }}</span>
+            </div>
+          </div>
+          <div class="compose-traffic app-caption">
+            <span>网络</span>
+            <span class="app-mono">接收 {{ mbps(resources(node)?.rxMbps) }}</span>
+            <span class="app-mono">发送 {{ mbps(resources(node)?.txMbps) }}</span>
+            <span v-if="resources(node)">Mbps</span>
+          </div>
+          <p v-if="!resources(node)" class="app-caption compose-sample-note">暂无采样</p>
+          <p v-else-if="stale(node)" class="app-caption compose-sample-note">
+            上次采样
+            <time :datetime="resources(node)!.sampledAt">{{
+              formatTimestamp(new Date(resources(node)!.sampledAt))
+            }}</time>
+          </p>
+        </section>
         <div class="compose-module-stack">
           <el-button
             v-for="service in node.services.filter(
@@ -345,16 +394,18 @@ function selectUnit(host: Node, service: string) {
 }
 .compose-host-grid {
   display: grid;
-  grid-template-columns: repeat(
-    auto-fit,
-    minmax(min(100%, calc(var(--app-field-width-md) + var(--app-space-4))), 1fr)
-  );
+  grid-template-columns: 1fr;
   gap: var(--app-space-3);
-  align-items: stretch;
+  align-items: start;
 }
-@media (min-width: 1320px) {
+@media (min-width: 850px) {
   .compose-host-grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1200px) {
+  .compose-host-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 .compose-host :deep(.el-card__header),
@@ -373,6 +424,44 @@ function selectUnit(host: Node, service: string) {
 .compose-address {
   margin-inline-start: auto;
   white-space: nowrap;
+}
+.compose-resources {
+  display: grid;
+  gap: var(--app-space-2);
+  padding: var(--app-space-2);
+  margin-block-end: var(--app-space-2);
+  background: var(--app-bg-subtle);
+  border-radius: var(--app-panel-radius);
+}
+.compose-resources.is-stale {
+  color: var(--el-text-color-secondary);
+}
+.compose-resource-gauges {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  text-align: center;
+}
+.compose-resource {
+  display: grid;
+  justify-items: center;
+  gap: var(--app-space-1);
+}
+.compose-metric-empty {
+  display: grid;
+  place-items: center;
+  min-height: 54px;
+  color: var(--el-text-color-secondary);
+}
+.compose-traffic {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--app-space-2);
+  padding-block-start: var(--app-space-2);
+  border-block-start: 1px solid var(--app-border);
+}
+.compose-sample-note {
+  margin: 0;
 }
 .compose-module-stack {
   display: grid;

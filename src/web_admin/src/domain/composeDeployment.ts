@@ -350,10 +350,14 @@ export function projectOverview(
     const state = hostStatus(n)
     const observed =
       seeded && n.hostname === 'host-01' && n.address === '192.168.10.20'
-        ? base.hosts[0]
+        ? base.hosts.find((host) => host.id === n.hostname && host.address === n.address)
         : undefined
+    const resources = base.mockHostResources?.find(
+      (host) => host.id === n.hostname && host.address === n.address,
+    )?.sample
     return {
       ...observed,
+      resources,
       id: n.hostname,
       address: n.address,
       managementReachability: (state === 'ready'

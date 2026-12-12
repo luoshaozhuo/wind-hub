@@ -415,6 +415,7 @@ async function run(action: Lifecycle) {
             :database="projectDatabase(siteId, seeded)"
             :data="data"
             :refreshed-at="dataUpdatedAt"
+            :refresh-failed="!!error"
             :add-instance="addInstance"
             @save="storeCompose"
             @select="select"

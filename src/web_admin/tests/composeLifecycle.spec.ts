@@ -181,3 +181,30 @@ it('starts a new wind farm empty and isolates identical assignments, runtime and
   expect(readCompose().nodes).toHaveLength(10)
   expect(await runtime('configuration')).toBe('running')
 })
+
+it('samples host resources once per second even without SSH, but never invents data for an offline host', async () => {
+  const plan = sampleCompose()
+  saveCompose(plan)
+  vi.useFakeTimers({ toFake: ['Date'] })
+  try {
+    const t = Date.now()
+    const snapshot = async () => {
+      const base: Overview = await (await fetch(url)).json()
+      return projectOverview(base, plan, new Date().toISOString()).hosts
+    }
+    const first = await snapshot()
+    vi.setSystemTime(t + 1000)
+    const second = await snapshot()
+    const sshUnavailable = second.find((host) => host.id === 'host-04')!
+    expect(sshUnavailable.managementReachability).toBe('not-checked')
+    expect(sshUnavailable.resources?.sampledAt).toBe(new Date(t + 1000).toISOString())
+    expect(sshUnavailable.resources).not.toEqual(
+      first.find((host) => host.id === 'host-04')?.resources,
+    )
+    expect(second.find((host) => host.id === 'host-09')?.resources).toBeUndefined()
+    const empty: Overview = await (await fetch(url + '?farm=resource-test-empty')).json()
+    expect(empty.hosts).toEqual([])
+  } finally {
+    vi.useRealTimers()
+  }
+})

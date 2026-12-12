@@ -6,6 +6,7 @@ import {
   getHostReachability,
   getHostObservation,
   type Lifecycle,
+  type HostResources,
   type Unit,
   type UnitTelemetry,
   LOG_TAIL,
@@ -398,14 +399,47 @@ function latestLogs(id: string): Log[] {
 // Scope is carried by every request, not read from the active selector after an await.
 const farmStates = new Map<string, Record<string, Runtime>>()
 const farmOf = (value: unknown) => (typeof value === 'string' ? value : '')
+const lastHostResources = new Map<string, HostResources>()
+
 function readFarmSnapshot(farm: string, retry = false): Overview {
-  if (!farm) return readSnapshot(retry)
+  const original = !farm ? readSnapshot(retry) : undefined
   let states = farmStates.get(farm)
   if (!states) {
     states = {}
     farmStates.set(farm, states)
   }
-  return { hosts: [], units: [], endpoints: [], edges: [], mockInstanceStates: states }
+  const current = new Date().toISOString()
+  const tick = sampleTick(current)
+  const mockHostResources = readCompose(farm).nodes.flatMap((node) => {
+    const previous = original?.hosts.find(
+      (host) => host.id === node.hostname && host.address === node.address,
+    )
+    const key = JSON.stringify([farm, node.hostname, node.address])
+    const phase = Number(node.address.slice(node.address.lastIndexOf('.') + 1))
+    if (hostStatus(node) !== 'offline') {
+      lastHostResources.set(key, {
+        sampledAt: current,
+        cpu: previous?.usage.cpu ?? 23 + (phase % 16) + 2 * sampleStep(tick, phase),
+        memory: previous?.usage.memory ?? 39 + (phase % 21) + sampleStep(tick, phase + 3),
+        disk:
+          previous?.usage.disk ?? 38 + (phase % 30) + Math.round(sampleStep(tick, phase + 6) / 2),
+        rxMbps: (64 + (phase % 45) + 5 * sampleStep(tick, phase + 1)) / 10,
+        txMbps: (36 + (phase % 32) + 3 * sampleStep(tick, phase + 7)) / 10,
+      })
+    }
+    const sample = lastHostResources.get(key)
+    return sample ? [{ id: node.hostname, address: node.address, sample }] : []
+  })
+  return original
+    ? { ...original, mockHostResources }
+    : {
+        hosts: [],
+        units: [],
+        endpoints: [],
+        edges: [],
+        mockInstanceStates: states,
+        mockHostResources,
+      }
 }
 function findInstance(id: string, farm: string) {
   const observed = projectOverview(
