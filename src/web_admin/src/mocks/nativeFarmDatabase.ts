@@ -119,7 +119,16 @@ export function readNativeFarmDatabase(db: Database) {
   validateSQLite(db)
   const pointCatalog = readSqlitePointCatalog(db)
   if (!pointCatalog) throw Error('原生配置库缺少测点字典。')
+  const farms = read(db, 'SELECT id, name FROM dev_farm WHERE enabled = 1 ORDER BY id').map(
+    ([id, name]) => ({ id: show(id), name: show(name) || show(id) }),
+  )
   const rows = emptyDraftRows()
+  const scope = {
+    device_groups: {} as Record<string, string>,
+    instances: {} as Record<string, string>,
+    collector_tasks: {} as Record<string, string>,
+    delivery_tasks: {} as Record<string, string>,
+  }
   rows.device_models = read(
     db,
     'SELECT id, name, device_type, point_table_name FROM dev_model ORDER BY id',
@@ -146,6 +155,9 @@ export function readNativeFarmDatabase(db: Database) {
   )
   const groupId = (farm: SqlValue | undefined, group: SqlValue | undefined) =>
     groupIds.get(groupKey(farm, group)) ?? show(group)
+  scope.device_groups = Object.fromEntries(
+    groups.map(([farm, group]) => [groupId(farm, group), show(farm)]),
+  )
   rows.device_groups = groups.map(([farm, group, label]) => ({
     id: groupId(farm, group),
     name: show(label) || show(group),
@@ -157,11 +169,13 @@ export function readNativeFarmDatabase(db: Database) {
   rows.point_groups = read(db, 'SELECT "group", description FROM pt_group ORDER BY "group"').map(
     ([id, description]) => ({ id: show(id), name: show(description) || show(id) }),
   )
-  rows.instances = read(
+  const devices = read(
     db,
     `SELECT d.id, d.model_id, d.farm_id, d."group", d.ip, d.port, d.enabled,
       m.device_type, m.point_table_name FROM inst_device AS d JOIN dev_model AS m ON m.id=d.model_id ORDER BY d.id`,
-  ).map(([id, model, farm, group, ip, port, enabled, type, table]) => ({
+  )
+  scope.instances = Object.fromEntries(devices.map(([id, , farm]) => [show(id), show(farm)]))
+  rows.instances = devices.map(([id, model, farm, group, ip, port, enabled, type, table]) => ({
     id: show(id),
     model: show(model),
     group_id: groupId(farm, group),
@@ -238,11 +252,13 @@ export function readNativeFarmDatabase(db: Database) {
       }
     },
   )
-  rows.collector_tasks = read(
+  const collectors = read(
     db,
     `SELECT t.id, c.farm_id, t.device_group, t.point_group, t.interval_ms, t.enabled
     FROM task_collector AS t JOIN serv_collector AS c ON c.id=t.collector_id ORDER BY t.id`,
-  ).map(([id, farm, group, pointGroup, interval, enabled]) => ({
+  )
+  scope.collector_tasks = Object.fromEntries(collectors.map(([id, farm]) => [show(id), show(farm)]))
+  rows.collector_tasks = collectors.map(([id, farm, group, pointGroup, interval, enabled]) => ({
     id: show(id),
     device_id: '',
     device_group: groupId(farm, group),
@@ -250,11 +266,15 @@ export function readNativeFarmDatabase(db: Database) {
     interval: show(interval),
     enabled: show(enabled),
   }))
-  rows.delivery_tasks = read(
+  const deliveries = read(
     db,
-    `SELECT t.id, s.target_type, s.hostname, s.ip, s.port, t.enabled
-    FROM task_delivery AS t JOIN inst_sink AS s ON s.id=t.sink_id ORDER BY t.id`,
-  ).map(([id, kind, host, ip, port, enabled]) => ({
+    `SELECT t.id, s.target_type, s.hostname, s.ip, s.port, t.enabled, svc.farm_id
+    FROM task_delivery AS t JOIN inst_sink AS s ON s.id=t.sink_id JOIN serv_sink AS svc ON svc.id=t.sink_service_id ORDER BY t.id`,
+  )
+  scope.delivery_tasks = Object.fromEntries(
+    deliveries.map(([id, , , , , , farm]) => [show(id), show(farm)]),
+  )
+  rows.delivery_tasks = deliveries.map(([id, kind, host, ip, port, enabled]) => ({
     id: show(id),
     kind: show(kind),
     target: path(host, ip, port),
@@ -275,7 +295,15 @@ export function readNativeFarmDatabase(db: Database) {
             [fk[5], fk[6]].some((action) => !['NO ACTION', 'RESTRICT'].includes(String(action))),
         ),
     )
-  return { version: '1.0.0', rows, pointCatalog, nativePointGroupEdits, ...databaseCounts(db) }
+  return {
+    version: '1.0.0',
+    rows,
+    pointCatalog,
+    nativePointGroupEdits,
+    farms,
+    scope,
+    ...databaseCounts(db),
+  }
 }
 
 export function applyNativePointGroupEdit(db: Database, previous: DraftRows, next: DraftRows) {

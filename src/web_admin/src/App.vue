@@ -38,6 +38,7 @@ import { useAccountPreview } from './stores/accountPreview'
 import WorkspaceDock from './components/workbench/WorkspaceDock.vue'
 import WorkspaceMenu from './components/workbench/WorkspaceMenu.vue'
 import SiteDiagnosticsPage from './pages/SiteDiagnosticsPage.vue'
+import { openDatabase, reconcileDatabaseFarm } from './mocks/configDraft'
 import { previewFarms, selectedPreviewFarm, selectPreviewFarm } from './mocks/farmCatalog'
 import { WORKBENCH_MOCK } from './api/workbench'
 import { useConfigStore } from './stores/config'
@@ -133,15 +134,22 @@ const hasWorkspaceMenu = computed(() => workspace.value.id !== 'monitoring')
 const windFarms = computed(() => {
   const id = configStore.systemInfo.siteId.trim()
   const base = id ? { id, name: configStore.systemInfo.siteName.trim() || id } : null
-  return WORKBENCH_MOCK ? previewFarms(base) : base ? [base] : []
+  const known = previewFarms(base)
+  const opened = WORKBENCH_MOCK ? openDatabase() : undefined
+  if (opened)
+    return (opened.farms ?? []).map((farm) =>
+      farm.name === farm.id ? (known.find((item) => item.id === farm.id) ?? farm) : farm,
+    )
+  return WORKBENCH_MOCK ? known : base ? [base] : []
 })
 const activeSite = computed({
   get: () => {
     const selected = WORKBENCH_MOCK ? selectedPreviewFarm() : selectedSite.value
+    if (WORKBENCH_MOCK && openDatabase()) return reconcileDatabaseFarm(windFarms.value, selected)
     return windFarms.value.find(({ id }) => id === selected)?.id ?? windFarms.value[0]?.id ?? ''
   },
   set: (id: string) => {
-    if (!windFarms.value.some((site) => site.id === id)) return
+    if (id && !windFarms.value.some((site) => site.id === id)) return
     if (WORKBENCH_MOCK) selectPreviewFarm(id)
     else selectedSite.value = id
   },

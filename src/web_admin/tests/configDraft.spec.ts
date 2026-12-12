@@ -5,7 +5,17 @@ import { spawnSync } from 'node:child_process'
 import { emptyDraftRows } from '../src/domain/configDraftSchema'
 
 import { derivePointTable, editPointTable } from '../src/domain/configCatalog'
-import { bytesOf, getFarmDraft, importFarmDraft, saveFarmDraft } from '../src/mocks/configDraft'
+import {
+  bytesOf,
+  getFarmDraft,
+  importFarmDraft,
+  inspectFarmDatabase,
+  openDatabase,
+  reconcileDatabaseFarm,
+  replaceOpenDatabase,
+  saveFarmDraft,
+  workingFarmRows,
+} from '../src/mocks/configDraft'
 
 vi.mock('sql.js/dist/sql-wasm.wasm?url', () => ({
   default: resolve(process.cwd(), 'node_modules/sql.js/dist/sql-wasm.wasm'),
@@ -237,6 +247,37 @@ describe('complete native SQLite restore', () => {
       expect(getFarmDraft(farm)?.hash).toBe(unsafe.hash)
       source.close()
       editedDb.close()
+    },
+  )
+})
+
+describe('opened database determines the global farm choices', () => {
+  it.skipIf(release.status !== 0)(
+    'clears absent selections, keeps a valid selection and scopes business rows',
+    async () => {
+      const { database } = await inspectFarmDatabase('', Uint8Array.from(release.stdout).buffer)
+      const farms = database.farms!
+      expect(farms.map(({ id }) => id)).toEqual(['simulation'])
+      expect(reconcileDatabaseFarm(farms, 'demo-wind-farm')).toBe('')
+      expect(reconcileDatabaseFarm(farms, farms[0]!.id)).toBe(farms[0]!.id)
+      expect(reconcileDatabaseFarm(farms, '')).toBe('')
+      replaceOpenDatabase(database)
+      expect(openDatabase()?.hash).toBe(database.hash)
+      expect(getFarmDraft('demo-wind-farm')).toBeUndefined()
+      const ids = farms.map(({ id }) =>
+        workingFarmRows(id, 'demo-wind-farm', {} as never).instances.map(({ id }) => id),
+      )
+      expect(ids.flat()).toHaveLength(5)
+      expect(new Set(ids.flat()).size).toBe(5)
+      expect(workingFarmRows('', 'demo-wind-farm', {} as never).instances).toEqual([])
+      const selected = farms[0]!.id
+      const scoped = workingFarmRows(selected, '', {} as never)
+      const next = await saveFarmDraft(selected, {
+        ...scoped,
+        point_groups: [...scoped.point_groups, { id: 'v161-new-group', name: '新增' }],
+      })
+      expect(next.rows.instances).toHaveLength(15)
+      expect(next.farms).toEqual(farms)
     },
   )
 })

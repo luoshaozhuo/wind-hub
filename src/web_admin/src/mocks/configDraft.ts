@@ -1,4 +1,5 @@
 import { shallowRef } from 'vue'
+import type { WindFarmOption } from '../domain/projectConfig'
 import type { useConfigStore } from '../stores/config'
 import { previewDevices } from './farmCatalog'
 import { legacyPointCatalog, type PointCatalog } from '../domain/pointCatalog'
@@ -32,6 +33,8 @@ export type FarmDraft = {
   rows: DraftRows
   pointCatalog?: PointCatalog
   origin?: { label: string; inputHash?: string }
+  farms?: WindFarmOption[]
+  scope?: Partial<Record<DraftTable, Record<string, string>>>
   native?: true
   nativePointGroupEdits?: boolean
   // The exact bytes whose digest is shown and whose file can be downloaded.
@@ -45,7 +48,33 @@ function load(): Record<string, FarmDraft> {
   }
 }
 const drafts = shallowRef(load())
+const openKey = 'wind-hub.mock.open-database.v1'
+function loadOpened(): FarmDraft | undefined {
+  try {
+    return JSON.parse(localStorage.getItem(openKey) ?? 'null') ?? undefined
+  } catch {
+    return undefined
+  }
+}
+const opened = shallowRef(loadOpened())
+export const openDatabase = () => opened.value
+export function replaceOpenDatabase(database: FarmDraft) {
+  localStorage.setItem(openKey, JSON.stringify(database))
+  opened.value = database
+}
+export const reconcileDatabaseFarm = (options: WindFarmOption[], selected: string) =>
+  options.some(({ id }) => id === selected) ? selected : ''
+function rowsForFarm(database: FarmDraft, farm: string): DraftRows {
+  const rows = { ...database.rows }
+  for (const table of draftTables) {
+    const scope = database.scope?.[table]
+    if (scope) rows[table] = rows[table].filter((row) => scope[row.id!] === farm)
+  }
+  return rows
+}
 export function getFarmDraft(farm: string): FarmDraft | undefined {
+  if (opened.value)
+    return opened.value.farms?.some(({ id }) => id === farm) ? opened.value : undefined
   return Object.hasOwnProperty.call(drafts.value, farm) ? drafts.value[farm] : undefined
 }
 const commit = (next: Record<string, FarmDraft>) => {
@@ -198,18 +227,38 @@ export async function saveFarmDraft(
   pointCatalog = getFarmDraft(farm)?.pointCatalog,
 ) {
   if (!farm) throw Error('请先选择风场。')
-  if (locks.has(farm)) throw Error('正在保存该风场配置，请稍后再试。')
-  locks.add(farm)
+  if (opened.value && !opened.value.farms?.some(({ id }) => id === farm))
+    throw Error('当前 DB 不包含该风场。')
+  const lock = opened.value ? openKey : farm
+  if (locks.has(lock)) throw Error('正在保存该风场配置，请稍后再试。')
+  locks.add(lock)
   try {
     const previous = getFarmDraft(farm)
+    if (
+      previous?.native &&
+      opened.value &&
+      draftTables.some(
+        (table) =>
+          table !== 'point_groups' &&
+          JSON.stringify(rows[table]) !== JSON.stringify(rowsForFarm(previous, farm)[table]),
+      )
+    )
+      throw Error('原生 DB 暂仅支持测点分组编辑。')
     const next = previous?.native
-      ? await editNativeDraft(previous, rows)
+      ? await editNativeDraft(
+          previous,
+          opened.value ? { ...previous.rows, point_groups: rows.point_groups } : rows,
+        )
       : await buildFarmDatabase(farm, rows, version, pointCatalog)
     next.origin = previous?.origin
-    commit({ ...drafts.value, [farm]: next })
+    if (opened.value) {
+      if (opened.value !== previous) throw Error('当前 DB 已更换，未保存本次修改。')
+      next.farms ??= previous?.farms
+      replaceOpenDatabase(next)
+    } else commit({ ...drafts.value, [farm]: next })
     return next
   } finally {
-    locks.delete(farm)
+    locks.delete(lock)
   }
 }
 export function selectFarmDatabase(farm: string, database: FarmDraft, origin = database.origin) {
@@ -264,6 +313,7 @@ export async function inspectFarmDatabase(farm: string, bytes: ArrayBuffer) {
   const db = new Database(original)
   const rows = emptyDraftRows()
   let version = 'Mock 草稿'
+  let fileFarm = ''
   let legacy = false
   let pointCatalog: PointCatalog | undefined
   let counts: { tables: number; records: number }
@@ -300,6 +350,7 @@ export async function inspectFarmDatabase(farm: string, bytes: ArrayBuffer) {
     const meta = new Map(
       db.exec('SELECT key, value FROM metadata')[0]?.values as [string, string][] | undefined,
     )
+    fileFarm = meta.get('farm_id') ?? ''
     legacy = meta.get('format') === oldMarker
     if (!legacy && meta.get('format') !== marker) throw Error('不是本预览导出的 SQLite 配置库。')
     const expected = legacy
@@ -341,7 +392,13 @@ export async function inspectFarmDatabase(farm: string, bytes: ArrayBuffer) {
     pointCatalog ?? legacyPointCatalog(rows),
   )
   return {
-    database: { ...checked, ...counts, hash: await digest(original), bytes: toBase64(original) },
+    database: {
+      ...checked,
+      ...counts,
+      farms: fileFarm ? [{ id: fileFarm, name: fileFarm }] : [],
+      hash: await digest(original),
+      bytes: toBase64(original),
+    },
   }
 }
 
@@ -459,6 +516,10 @@ export function workingFarmRows(
   base: string,
   store: ReturnType<typeof useConfigStore>,
 ): DraftRows {
+  if (opened.value)
+    return opened.value.farms?.some(({ id }) => id === farm)
+      ? rowsForFarm(opened.value, farm)
+      : emptyDraftRows()
   const stored = getFarmDraft(farm)
   if (stored) return Array.isArray(stored.rows.device_models) ? stored.rows : upgradeV1(stored.rows)
   if (!farm) return emptyDraftRows()

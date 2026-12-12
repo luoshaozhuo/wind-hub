@@ -25,6 +25,7 @@ type Outcome = {
 type FarmVersions = {
   versions: DatabaseVersion[]
   pushedId?: string
+  pushedDatabase?: FarmDraft
   loaded: Record<string, string>
   notifications?: { versionId: string; outcomes: Outcome[] }
 }
@@ -80,6 +81,8 @@ export function preserveCurrent(id: string, database?: FarmDraft) {
 }
 export function serviceVersion(id: string) {
   const state = farmVersions(id)
+  if (state.pushedDatabase?.hash === state.pushedId && state.pushedDatabase)
+    return { id: state.pushedDatabase.hash, database: state.pushedDatabase }
   return state.versions.find((v) => v.id === state.pushedId)
 }
 function mustBeAvailable(available: boolean) {
@@ -93,16 +96,28 @@ export function initializeMockService(
 ) {
   mustBeAvailable(available)
   if (serviceVersion(id)) return serviceVersion(id)!
-  const version = archiveDatabase(id, database, 'Config Service 初始版', '模拟线上基线')
   const state = farmVersions(id)
+  const version = { id: database.hash, database }
   commit(id, {
     ...state,
     pushedId: version.id,
+    pushedDatabase: database,
     loaded: Object.fromEntries(
       targets.filter((target) => target.ready).map((target) => [target.id, version.id]),
     ),
   })
   return version
+}
+export function pushCurrentDatabase(id: string, database: FarmDraft, available: boolean) {
+  mustBeAvailable(available)
+  const state = farmVersions(id)
+  if (state.pushedId === database.hash) return
+  commit(id, {
+    ...state,
+    pushedId: database.hash,
+    pushedDatabase: database,
+    notifications: undefined,
+  })
 }
 export function pushVersion(id: string, versionId: string, available: boolean) {
   mustBeAvailable(available)
