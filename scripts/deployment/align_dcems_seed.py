@@ -129,6 +129,24 @@ def _verify(db: sqlite3.Connection, specs: tuple[tuple[str, str, str, int, int, 
         for row in incoming.get("mappings", [])
     ):
         raise ValueError("G1 DCEMS active-power control is not connected")
+    expected_dg = _service_endpoint(db, "serv_data_generator", "data-generator")
+    expected_commander = _service_endpoint(db, "serv_commander", "commander-main")
+    if incoming.get("target", {}).get("endpoint") != expected_commander:
+        raise ValueError("G1 Commander endpoint differs from the current service")
+    for task_id, active in (
+        ("gateway:gw-g1-wtg", incoming),
+        (
+            "gateway-sim:gw-wtg-sim01",
+            json.loads(
+                db.execute(
+                    "SELECT control FROM task_gateway WHERE id=?",
+                    ("gateway-sim:gw-wtg-sim01",),
+                ).fetchone()[0]
+            ),
+        ),
+    ):
+        if active.get("simulation", {}).get("endpoint") != expected_dg:
+            raise ValueError(f"stale DG simulation management endpoint in {task_id}")
     for name, dtype, area, addr, count, slave in specs:
         _same_row(
             db,
@@ -188,6 +206,59 @@ def _insert(
     return 1
 
 
+
+def _service_endpoint(db: sqlite3.Connection, table: str, service_id: str) -> str:
+    """从冻结服务记录取得 Bridge 管理端点，不读取过时的 Task 副本。"""
+    if table not in {"serv_data_generator", "serv_commander"}:
+        raise ValueError("invalid management service table")
+    row = db.execute(
+        f"SELECT hostname,port FROM {table} WHERE id=?", (service_id,)
+    ).fetchone()
+    if (
+        row is None
+        or not isinstance(row[0], str)
+        or not row[0].strip()
+        or type(row[1]) is not int
+        or not 1 <= row[1] <= 65535
+    ):
+        raise ValueError(f"invalid current management endpoint: {service_id}")
+    return f"{row[0]}:{row[1]}"
+
+
+def _align_control_endpoints(db: sqlite3.Connection) -> int:
+    """只更新 G1 与其对应 G2 模拟控制腿；禁止将工业 PLC IP 当作 RPC 端点。"""
+    dg_endpoint = _service_endpoint(db, "serv_data_generator", "data-generator")
+    commander_endpoint = _service_endpoint(db, "serv_commander", "commander-main")
+    affected = (
+        ("gateway:gw-g1-wtg", False),
+        ("gateway-sim:gw-wtg-sim01", True),
+    )
+    changes = 0
+    for task_id, target_gateway in affected:
+        row = db.execute(
+            "SELECT control FROM task_gateway WHERE id=?", (task_id,)
+        ).fetchone()
+        if row is None:
+            raise ValueError(f"required D10 control task is missing: {task_id}")
+        control = json.loads(row[0])
+        simulation = control.get("simulation")
+        if not isinstance(simulation, dict):
+            raise ValueError(f"D10 control task lacks simulation binding: {task_id}")
+        simulation["endpoint"] = dg_endpoint
+        if not target_gateway:
+            target = control.get("target")
+            if not isinstance(target, dict) or target.get("kind") != "commander":
+                raise ValueError("D10 G1 must use an authorized Commander target")
+            target["endpoint"] = commander_endpoint
+        if control != json.loads(row[0]):
+            db.execute(
+                "UPDATE task_gateway SET control=? WHERE id=?",
+                (json.dumps(control, ensure_ascii=False, sort_keys=True), task_id),
+            )
+            changes += 1
+    return changes
+
+
 def _wire_g1(db: sqlite3.Connection) -> int:
     """将已确认的物理有功源接入 DCEMS，并保留既有 G1 控制入口。"""
     changed = 0
@@ -239,7 +310,7 @@ def _wire_g1(db: sqlite3.Connection) -> int:
             (json.dumps(control, ensure_ascii=False),),
         )
         changed += 1
-    return changed
+    return changed + _align_control_endpoints(db)
 
 
 def _populate(
