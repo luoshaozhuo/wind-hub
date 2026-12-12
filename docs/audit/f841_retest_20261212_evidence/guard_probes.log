@@ -1,0 +1,8 @@
+INVARIANT-1: no unused 'wtg_source' name bound in module:
+  'wtg_source' occurrences: 0
+INVARIANT-3/5: empty device list -> ValueError, zero writes:
+  rejected: WTG_SIM01 is missing from the source Generator scenario
+  zero writes: False
+INVARIANT-4: other-device-only -> ValueError, zero writes:
+  rejected: WTG_SIM01 is missing from the source Generator scenario
+  zero writes: False
