@@ -7,11 +7,13 @@ machine. Unknown point write permissions are denied explicitly.
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from typing import Any
 
 from commander.application.settings import ServiceSettings
 from commander.domain.command import CommandSpec
+from contracts.scalar_codec import decode_scalar
 from core.application.protocol_contract import ProtocolWrite
 from core.configuration.shared_snapshot import SharedDomainSnapshot
 from core.configuration.typed_domain import build_runtime_domain
@@ -66,6 +68,46 @@ class CurrentCommanderConfigManager:
             for route in source.config.commander.tasks
             if route.effective_enabled
         }
+        # ADS 的冻结点表只有符号地址，无单点写权限标记。
+        # 必须另外由当前 G2 控制映射限定可执行点，不能把测量点一并授权。
+        gateways = {task.id: task for task in source.config.commander.gateway_tasks}
+        devices = {device.device_id: device for device in source.config.commander.devices}
+        self._ads_control_points: dict[str, frozenset[str]] = {}
+        for device_id, route in self._routes.items():
+            device = devices.get(device_id)
+            if device is None or device.protocol != "ads":
+                continue
+            gateway = gateways.get(route.gateway_task_id)
+            if gateway is None:
+                raise ValueError("ADS Commander route lacks a Gateway control Task")
+            controls = [
+                decode_scalar(field.value)
+                for field in gateway.control_parameters
+                if field.column == "control"
+            ]
+            if len(controls) != 1 or not isinstance(controls[0], str):
+                raise ValueError("ADS Gateway control mapping is missing")
+            try:
+                config = json.loads(controls[0])
+            except json.JSONDecodeError as exc:
+                raise ValueError("ADS Gateway control mapping is malformed") from exc
+            if not isinstance(config, dict) or config.get("enabled") is not True:
+                raise ValueError("ADS Gateway control mapping is disabled")
+            mappings = config.get("mappings")
+            if (
+                not isinstance(mappings, list)
+                or not mappings
+                or any(
+                    not isinstance(mapping, dict)
+                    or not isinstance(mapping.get("target_point_id"), str)
+                    or not mapping["target_point_id"].strip()
+                    for mapping in mappings
+                )
+            ):
+                raise ValueError("ADS Gateway control targets are invalid")
+            self._ads_control_points[device_id] = frozenset(
+                mapping["target_point_id"] for mapping in mappings
+            )
 
     def start(self) -> ServiceSettings:
         if self._snapshot is not None:
@@ -102,6 +144,12 @@ class CurrentCommanderConfigManager:
             PointAccess.WRITE,
             PointAccess.READ_WRITE,
         }:
+            return False
+        table = self.snapshot.point_tables[model.point_table_id]
+        if (
+            table.protocol.name == "ads"
+            and spec.point_id not in self._ads_control_points.get(spec.device_id, frozenset())
+        ):
             return False
         business = self.snapshot.business_points[point.business_point_id]
         try:
