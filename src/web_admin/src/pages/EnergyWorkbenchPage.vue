@@ -28,11 +28,11 @@ const copy = computed(
         description: '从风场观测下钻到设备分配与反馈，区分目标、实测和数据质量。',
       },
       control: {
-        title: '能量控制台',
+        title: '控制台',
         description: '第一版演示风场控制使能与 AGC 有功目标。操作不发送到真实设备。',
       },
       results: {
-        title: '控制效果分析',
+        title: '效果分析',
         description: '对比最近一次演示中的有功目标与实测，不作为现场验收数据。',
       },
     })[props.section],

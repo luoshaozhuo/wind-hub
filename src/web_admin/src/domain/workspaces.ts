@@ -44,6 +44,24 @@ export const benefitPages = [
   ['BenefitOptimization', '策略优化', 'CRPV 多目标权衡与运营策略优化'],
 ] as const
 
+export const workspacePreviews = {
+  DeviceControl: ['单机控制', '查看单台设备的控制入口。', '未接入单机控制，不发送设备命令。'],
+  DeviceFaults: ['故障信息', '查看当前风场的设备故障。', '尚未接入故障数据。'],
+  ProductionReports: ['生产报表', '查看当前风场的生产统计。', '尚未接入生产报表。'],
+  EnergyParameters: ['控制参数', '查看能量管理的控制参数。', '尚未接入参数读取与下发。'],
+  Simulation: ['模型总览', '查看部件、整机和电场模型。', '尚未接入模型清单。'],
+  ComponentModel: ['部件建模', '管理部件级模型。', '尚未接入部件模型。'],
+  TurbineModel: ['整机建模', '管理风机整机模型。', '尚未接入整机模型。'],
+  FarmModel: ['电场建模', '管理电场级模型。', '尚未接入电场模型。'],
+  SimulationOptimization: ['仿真优化', '查看模型的仿真与优化任务。', '尚未接入仿真计算。'],
+} as const
+
+export function workspacePreview(page: PageId) {
+  return Object.prototype.hasOwnProperty.call(workspacePreviews, page)
+    ? workspacePreviews[page as keyof typeof workspacePreviews]
+    : undefined
+}
+
 const adminWorkspace = {
   id: 'admin',
   label: 'Admin',
@@ -79,7 +97,17 @@ export const workspaces = [
   {
     id: 'monitoring',
     label: '设备监控',
-    sections: [{ label: '设备监控', pages: [['DeviceMonitor', '设备监控']] }],
+    sections: [
+      {
+        label: '设备监控',
+        pages: [
+          ['DeviceMonitor', '设备状态'],
+          ['DeviceControl', workspacePreviews.DeviceControl[0]],
+          ['DeviceFaults', workspacePreviews.DeviceFaults[0]],
+          ['ProductionReports', workspacePreviews.ProductionReports[0]],
+        ],
+      },
+    ],
   },
   {
     id: 'benefits',
@@ -98,8 +126,9 @@ export const workspaces = [
       {
         label: 'EnergyManager',
         pages: [
-          ['EnergyDebug', '运行调试'],
           ['EnergyControl', '控制台'],
+          ['EnergyDebug', '运行调试'],
+          ['EnergyParameters', workspacePreviews.EnergyParameters[0]],
           ['EnergyResults', '效果分析'],
         ],
       },
@@ -122,7 +151,18 @@ export const workspaces = [
   {
     id: 'simulation',
     label: '数字孪生',
-    sections: [{ label: '数字孪生', pages: [['Simulation', '工作区总览']] }],
+    sections: [
+      {
+        label: '数字孪生',
+        pages: [
+          ['Simulation', workspacePreviews.Simulation[0]],
+          ['ComponentModel', workspacePreviews.ComponentModel[0]],
+          ['TurbineModel', workspacePreviews.TurbineModel[0]],
+          ['FarmModel', workspacePreviews.FarmModel[0]],
+          ['SimulationOptimization', workspacePreviews.SimulationOptimization[0]],
+        ],
+      },
+    ],
   },
   adminWorkspace,
 ] as const

@@ -4,6 +4,7 @@ import {
   governancePages,
   legacyConfigurationTab,
   resolveLocation,
+  workspacePreview,
   workspaces,
 } from '../src/domain/workspaces'
 
@@ -59,4 +60,48 @@ it('keeps governance observational tabs and maps both old configuration bookmark
   expect(legacyConfigurationTab(resolveLocation('#/admin/Pipeline').page)).toBe('device-types')
   expect(legacyConfigurationTab(resolveLocation('#/admin/Points').page)).toBe('points')
   expect(legacyConfigurationTab(resolveLocation('#/admin/Storage').page)).toBeNull()
+})
+
+it.each([
+  [
+    'monitoring',
+    [
+      ['DeviceMonitor', '设备状态'],
+      ['DeviceControl', '单机控制'],
+      ['DeviceFaults', '故障信息'],
+      ['ProductionReports', '生产报表'],
+    ],
+  ],
+  [
+    'energy',
+    [
+      ['EnergyControl', '控制台'],
+      ['EnergyDebug', '运行调试'],
+      ['EnergyParameters', '控制参数'],
+      ['EnergyResults', '效果分析'],
+    ],
+  ],
+  [
+    'simulation',
+    [
+      ['Simulation', '模型总览'],
+      ['ComponentModel', '部件建模'],
+      ['TurbineModel', '整机建模'],
+      ['FarmModel', '电场建模'],
+      ['SimulationOptimization', '仿真优化'],
+    ],
+  ],
+] as const)('orders %s secondary navigation and resolves each direct link', (id, pages) => {
+  const entry = resolveLocation('#/' + id)
+  expect(entry.workspace.sections.flatMap((group) => [...group.pages])).toEqual(pages)
+  expect(entry.page).toBe(pages[0][0])
+  for (const [page, title] of pages) {
+    const location = resolveLocation('#/' + id + '/' + page)
+    expect(location.page).toBe(page)
+    const preview = workspacePreview(location.page)
+    if (preview) {
+      expect(preview[0]).toBe(title)
+      expect(preview[2]).toMatch(/未接入/)
+    }
+  }
 })

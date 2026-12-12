@@ -51,6 +51,7 @@ import {
   legacyConfigurationTab,
   resolveLocation,
   taskPages,
+  workspacePreview,
   workspaces,
 } from './domain/workspaces'
 import type { PageId, WorkspaceId } from './domain/workspaces'
@@ -130,7 +131,7 @@ const workspacePageTitle = computed(
       .flatMap((section) => [...section.pages] as [PageId, string][])
       .find(([id]) => id === menu.value)?.[1] ?? '分析工具',
 )
-const hasWorkspaceMenu = computed(() => workspace.value.id !== 'monitoring')
+const preview = computed(() => workspacePreview(menu.value))
 const windFarms = computed(() => {
   const id = configStore.systemInfo.siteId.trim()
   const base = id ? { id, name: configStore.systemInfo.siteName.trim() || id } : null
@@ -158,7 +159,7 @@ const siteScoped = computed(() => menu.value === 'Debug')
 // These views currently have only a seeded dataset. Do not show it for another wind farm.
 const seededSiteView = computed(
   () =>
-    ['benefits', 'energy', 'analysis'].includes(workspace.value.id) ||
+    (['benefits', 'energy', 'analysis'].includes(workspace.value.id) && !preview.value) ||
     (inTasks.value &&
       !['Pipeline', 'Points', 'DataLineage', 'DataAudit', 'Storage'].includes(menu.value)) ||
     menu.value === 'Reload',
@@ -325,7 +326,6 @@ const energySection = computed(() =>
         class="app-sidebar"
       >
         <nav
-          v-if="hasWorkspaceMenu"
           class="workspace-nav-scroll"
           :aria-label="`${workspace.label}菜单`"
         >
@@ -543,7 +543,12 @@ const energySection = computed(() =>
             :title="benefit[1]"
             :description="benefit[2]"
           />
-          <WorkspacePlaceholderPage v-else-if="menu === 'Simulation'" kind="simulation" />
+          <WorkspacePlaceholderPage
+            v-else-if="preview"
+            :title="preview[0]"
+            :description="preview[1]"
+            :empty-message="preview[2]"
+          />
         </section>
       </el-main>
     </el-container>
@@ -559,7 +564,6 @@ const energySection = computed(() =>
   >
     <div class="workspace-mobile-sidebar">
       <nav
-        v-if="hasWorkspaceMenu"
         class="workspace-nav-scroll"
         :aria-label="`${workspace.label}菜单`"
       >
