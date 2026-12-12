@@ -40,6 +40,7 @@ export type Unit = {
   hostname: string
   networks: Network[]
   runtime: Runtime
+  mockInstallId?: string
   manageable: boolean
   deleteSupported: boolean
   deleteUninstalled?: boolean
@@ -71,6 +72,7 @@ export type Overview = {
   endpoints: Endpoint[]
   edges: Edge[]
   mockInstanceStates?: Record<string, Runtime>
+  mockInstallIds?: Record<string, string>
   mockHostResources?: { id: string; address: string; sample: HostResources }[]
 }
 export function getHostReachability(hosts: Host[], id: string | undefined): Reachability {

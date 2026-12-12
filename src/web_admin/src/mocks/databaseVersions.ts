@@ -14,6 +14,7 @@ export type DeploymentTarget = {
   host: string
   ready: boolean
   reason: string
+  runtime?: string
 }
 type Outcome = {
   id: string
@@ -140,11 +141,39 @@ export function notifyModules(
   if (!targets.length) throw Error('当前风场没有可通知的已部署业务模块。')
   const loaded = { ...state.loaded }
   const outcomes = targets.map(({ id, module, host, ready, reason }): Outcome => {
-    if (loaded[id] === versionId)
-      return { id, module, host, state: 'confirmed', reason: '此前已确认加载' }
     if (ready) loaded[id] = versionId
     return { id, module, host, state: ready ? 'confirmed' : 'unavailable', reason }
   })
   commit(id, { ...state, loaded, notifications: { versionId, outcomes } })
   return outcomes
+}
+
+// Read the process and configuration states independently. A receipt for an old
+// version is useful evidence, but is not evidence of a new notification.
+export function moduleVersionStatus(
+  target: DeploymentTarget,
+  state: FarmVersions,
+  localHash?: string,
+) {
+  const loaded = state.loaded[target.id]
+  const published = state.pushedId
+  const notified = !!published && state.notifications?.versionId === published
+  const matches = target.ready && !!published && loaded === published
+  const localPending = !!localHash && localHash !== published
+  const status = !target.ready
+    ? loaded
+      ? '仅上次确认'
+      : '未确认在线版本'
+    : matches
+      ? localPending
+        ? '沿用已发布配置'
+        : '已确认'
+      : !published
+        ? '尚无已推送版本'
+        : localPending
+          ? '未确认已发布版本'
+          : !notified
+            ? '待通知加载'
+            : '未确认加载'
+  return { ...target, loaded: loaded ?? '—', matches, status }
 }

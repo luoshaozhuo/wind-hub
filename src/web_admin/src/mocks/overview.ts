@@ -399,16 +399,27 @@ function latestLogs(id: string): Log[] {
 
 // Scope is carried by every request, not read from the active selector after an await.
 const farmStates = new Map<string, Record<string, Runtime>>()
+const farmInstallIds = new Map<string, Record<string, string>>()
+const runtimeStorageKey = (farm: string) => 'wind-hub.mock.instances.v1:' + encodeURIComponent(farm)
+function instanceRuntime(farm: string) {
+  if (!farmStates.has(farm)) {
+    let saved: { states?: Record<string, Runtime>; installs?: Record<string, string> } = {}
+    try {
+      saved = JSON.parse(sessionStorage.getItem(runtimeStorageKey(farm)) ?? '{}') ?? {}
+    } catch {
+      /* default */
+    }
+    farmStates.set(farm, saved.states ?? {})
+    farmInstallIds.set(farm, saved.installs ?? {})
+  }
+  return { states: farmStates.get(farm)!, installs: farmInstallIds.get(farm)! }
+}
 const farmOf = (value: unknown) => (typeof value === 'string' ? value : '')
 const lastHostResources = new Map<string, HostResources>()
 
 function readFarmSnapshot(farm: string, retry = false): Overview {
   const original = !farm ? readSnapshot(retry) : undefined
-  let states = farmStates.get(farm)
-  if (!states) {
-    states = {}
-    farmStates.set(farm, states)
-  }
+  const { states, installs } = instanceRuntime(farm)
   const current = new Date().toISOString()
   const tick = sampleTick(current)
   const mockHostResources = readCompose(farm).nodes.flatMap((node) => {
@@ -432,13 +443,19 @@ function readFarmSnapshot(farm: string, retry = false): Overview {
     return sample ? [{ id: node.hostname, address: node.address, sample }] : []
   })
   return original
-    ? { ...original, mockHostResources }
+    ? {
+        ...original,
+        mockHostResources,
+        mockInstallIds: installs,
+        mockInstanceStates: { ...original.mockInstanceStates, ...states },
+      }
     : {
         hosts: [],
         units: [],
         endpoints: [],
         edges: [],
         mockInstanceStates: states,
+        mockInstallIds: installs,
         mockHostResources,
       }
 }
@@ -484,10 +501,15 @@ function instanceOperation(id: string, address: string, action: Lifecycle, farm:
       ].slice(0, ARCHIVE_LIMIT),
     )
   // Canonical fixtures are synchronised through updateSeed so other Mock views keep the same state.
-  if (!base)
-    readFarmSnapshot(farm).mockInstanceStates![
-      instanceKey(target.host.id, address, target.unit.hostname)
-    ] = next
+  const { states, installs } = instanceRuntime(farm)
+  const key = instanceKey(target.host.id, address, target.unit.hostname)
+  states[key] = next
+  if (action === 'install') installs[key] = crypto.randomUUID()
+  try {
+    sessionStorage.setItem(runtimeStorageKey(farm), JSON.stringify({ states, installs }))
+  } catch {
+    /* keep the current observation in this preview session */
+  }
   if (action === 'delete')
     saveCompose(removeModule(readCompose(farm), target.host.id, target.unit.hostname), farm)
 }

@@ -334,11 +334,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="quality-page" :class="{ 'quality-mock': WORKBENCH_MOCK }">
-    <header v-if="WORKBENCH_MOCK" class="quality-page-heading">
-      <h1 class="app-section-title">数据质量</h1>
-      <p class="app-body">查看数据质量指标、质量维度和当前异常。</p>
-    </header>
-    <div v-else class="head">
+    <div v-if="!WORKBENCH_MOCK" class="head">
       <div>
         <h1>Quality</h1>
         <p>采集链路质量、数据质量与异常定位</p>
@@ -510,7 +506,7 @@ onBeforeUnmount(() => {
       >
         <div class="quality-toolbar">
           <div>
-            <h2>
+            <h2 :class="{ 'app-panel-title': WORKBENCH_MOCK }">
               {{ localized('Data Quality', '质量指标') }} <DataSourceBadge :state="dataSource" />
             </h2>
             <p>
@@ -550,7 +546,7 @@ onBeforeUnmount(() => {
         <section class="quality-section">
           <div class="section-head">
             <div>
-              <h2>
+              <h2 :class="{ 'app-panel-title': WORKBENCH_MOCK }">
                 {{ localized('Quality Dimensions', '质量维度') }}
                 <DataSourceBadge :state="dataSource" />
               </h2>
@@ -608,7 +604,7 @@ onBeforeUnmount(() => {
         <section class="quality-section">
           <div class="section-head">
             <div>
-              <h2>
+              <h2 :class="{ 'app-panel-title': WORKBENCH_MOCK }">
                 {{ localized('Active Data Issues', '当前数据问题') }}
                 <DataSourceBadge :state="dataSource" />
               </h2>
@@ -783,27 +779,59 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.quality-page-heading {
-  margin-block-end: var(--app-space-3);
+.quality-mock {
+  container-type: inline-size;
 }
-.quality-page-heading p {
-  margin: var(--app-space-1) 0 0;
+.quality-mock .quality-toolbar,
+.quality-mock .section-head {
+  gap: var(--app-space-2);
+  margin-block-end: var(--app-space-2);
 }
-.quality-mock .quality-toolbar {
-  margin-block-end: var(--app-space-3);
+.quality-mock .quality-toolbar .app-panel-title,
+.quality-mock .section-head .app-panel-title {
+  font-size: var(--app-font-panel-title);
+}
+.quality-mock .quality-toolbar p,
+.quality-mock .section-head p,
+.quality-mock .dimension-detail,
+.quality-mock .metric-grid small {
+  font-size: var(--app-font-label);
+  line-height: var(--app-line-height-compact);
 }
 .quality-mock .quality-section {
-  margin-block-start: var(--app-space-4);
+  margin-block-start: var(--app-space-3);
 }
-.quality-mock .metric-grid {
-  margin-block-end: var(--app-space-4);
+.quality-mock .metric-grid,
+.quality-mock .dimension-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--app-space-2);
+  margin-block-end: 0;
 }
 .quality-mock .metric-grid :deep(.el-card__body),
 .quality-mock .dimension-card :deep(.el-card__body) {
-  padding: var(--app-space-3);
+  gap: var(--app-space-1);
+  padding: var(--app-space-2) var(--app-space-3);
+}
+.quality-mock .dimension-head {
+  flex-wrap: wrap;
+}
+.quality-mock .metric-grid b {
+  line-height: var(--app-line-height-compact);
 }
 .quality-mock .quality-section :deep(.el-table) {
   --el-table-row-hover-bg-color: var(--app-bg-subtle);
+}
+@container (min-width: 54rem) {
+  .quality-mock .metric-grid,
+  .quality-mock .dimension-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@container (max-width: 28rem) {
+  .quality-mock .metric-grid,
+  .quality-mock .dimension-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .source-empty {

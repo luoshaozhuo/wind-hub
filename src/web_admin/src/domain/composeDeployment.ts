@@ -400,6 +400,7 @@ export function projectOverview(
           ? (base.mockInstanceStates?.[instanceKey(n.hostname, n.address, service)] ??
             (original && raw ? raw.runtime : 'not-installed'))
           : 'unknown',
+        mockInstallId: base.mockInstallIds?.[instanceKey(n.hostname, n.address, service)],
         manageable: true,
         deleteSupported: true,
         deleteUninstalled: true,

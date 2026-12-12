@@ -86,6 +86,19 @@ export function validatePointEdit(
       old?.data_type !== row.data_type)
   )
     throw Error('请选择当前协议可用的数据类型。')
+  if (protocol === 'modbus') {
+    if (!row.unit?.trim()) throw Error('请选择单位。')
+    if (!row.scale?.trim() || !Number.isFinite(Number(row.scale))) throw Error('请填写有效的比例。')
+    if (!row.offset?.trim() || !Number.isFinite(Number(row.offset)))
+      throw Error('请填写有效的偏移。')
+    const register = address.address?.trim() ?? ''
+    if (
+      !MODBUS_REGISTER_TYPES.includes(address.type ?? '') ||
+      !/^\d+$/.test(register) ||
+      Number(register) > 65535
+    )
+      throw Error('请选择寄存器类型，地址应为 0 到 65535 的整数。')
+  }
   if (row.unit && !catalog.units.some((p) => p.id === row.unit) && old?.unit !== row.unit)
     throw Error('请从配置库选择单位。')
   if (protocol === 'generic') return old?.address ?? ''
@@ -96,7 +109,7 @@ export function validatePointEdit(
   const cleaned: PointAddress = {}
   if (protocol === 'modbus') {
     cleaned.type = address.type
-    cleaned.address = unsigned(address.address, 65535)
+    cleaned.address = unsigned(address.address?.trim(), 65535)
     if (!MODBUS_REGISTER_TYPES.includes(address.type ?? '') || cleaned.address === undefined)
       throw Error('请选择寄存器类型，地址应为 0 到 65535 的整数。')
   } else if (protocol === 'ads') {

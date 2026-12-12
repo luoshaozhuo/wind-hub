@@ -31,7 +31,9 @@ export function recordingCsv(recording: WaveRecording): string {
   const cell = (value: string | number | undefined) =>
     '"' + String(value ?? '').replace(/"/g, '""') + '"'
   const rows = [
-    ['timestamp_utc', 'device_id', 'point_id', 'value', 'unit', 'source'].map(cell).join(','),
+    ['timestamp_utc', 'device_id', 'point_id', 'value', 'unit', 'source', 'channel']
+      .map(cell)
+      .join(','),
   ]
   for (const frame of recording.frames) {
     const time = new Date(frame.at).toISOString()
@@ -44,6 +46,7 @@ export function recordingCsv(recording: WaveRecording): string {
           frame.values[index],
           analysisPoints.find(({ id }) => id === point)?.unit,
           'mock',
+          index + 1,
         ]
           .map(cell)
           .join(','),

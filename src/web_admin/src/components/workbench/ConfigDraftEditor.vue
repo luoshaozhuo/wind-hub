@@ -171,6 +171,16 @@ const formFields = computed(() =>
       !(isServerForm.value && !['id', 'type_id', 'host'].includes(f.id)),
   ),
 )
+const editingModbus = computed(() => editingPoints.value && pointProtocol.value === 'modbus')
+const compactForm = computed(() => editingModbus.value || isInstance.value)
+function requiredField(f: (typeof schema.value.fields)[number]) {
+  return (
+    f.required ||
+    (editingPoints.value && f.id === 'business') ||
+    editingModbus.value ||
+    isInstance.value
+  )
+}
 function optionsFor(f: (typeof schema.value.fields)[number]): DraftRow[] {
   if (f.id === 'derived_from')
     return data.value.point_tables.filter(
@@ -410,6 +420,24 @@ async function persist(
   }
 }
 function save() {
+  if (saving.value || farmAtOpen.value !== props.farm || tableAtOpen.value !== table.value) return
+  error.value = ''
+  if (editingModbus.value || isInstance.value) {
+    const missing = [
+      ...formFields.value
+        .filter((field) => requiredField(field) && !form[field.id]?.trim())
+        .map((field) => field.label),
+      ...(editingModbus.value
+        ? addressInputs.value
+            .filter((field) => !addressFields[field.id]?.trim())
+            .map((field) => field.name)
+        : []),
+    ]
+    if (missing.length) {
+      error.value = '请填写必填项：' + missing.join('、') + '。'
+      return
+    }
+  }
   if (isServerForm.value) return saveServer()
   return persist(
     farmAtOpen.value,
@@ -575,72 +603,87 @@ async function remove(row: DraftRow) {
       <p v-if="table === 'point_tables' && original" class="app-caption">
         更换源表会补入新源未重名的测点，保留本表已有测点。
       </p>
-      <el-form-item
-        v-for="f in formFields"
-        :key="f.id"
-        :label="f.label"
-        :required="f.required || (editingPoints && f.id === 'business')"
-      >
-        <el-select
-          v-if="
-            f.ref ||
-            f.options ||
-            f.id === 'derived_from' ||
-            (editingPoints && pointSelects.includes(f.id))
-          "
-          v-model="form[f.id]"
-          :aria-label="f.label"
-          :disabled="
-            (!!original && (schema.key.includes(f.id) || (isInstance && f.id === 'type_id'))) ||
-            (f.id === 'protocol' && (!!form.derived_from || pointsInEditedTable))
-          "
-          @change="fieldChange(f.id)"
-          :clearable="!f.required && !(editingPoints && f.id === 'business')"
-          filterable
+      <div :class="{ 'config-draft-form-grid': compactForm }">
+        <el-form-item
+          v-for="f in formFields"
+          :key="f.id"
+          :label="f.label"
+          :required="requiredField(f)"
         >
-          <el-option
-            v-for="option in optionsFor(f)"
-            :key="option.id"
-            :label="
-              f.id === 'enabled'
-                ? option.id === '1'
-                  ? '启用'
-                  : '停用'
-                : option.name && option.name !== option.id
-                  ? option.name + ' · ' + option.id
-                  : option.id
-            "
-            :value="option.id ?? ''"
-          />
-        </el-select>
-        <el-input
-          v-else
-          v-model="form[f.id]"
-          :aria-label="f.label"
-          maxlength="500"
-          :disabled="!!original && schema.key.includes(f.id)"
-        />
-      </el-form-item>
-      <template v-if="editingPoints">
-        <el-form-item v-for="field in addressInputs" :key="field.id" :label="field.name">
           <el-select
-            v-if="field.options"
-            v-model="addressFields[field.id]"
-            :aria-label="field.name"
+            v-if="
+              f.ref ||
+              f.options ||
+              f.id === 'derived_from' ||
+              (editingPoints && pointSelects.includes(f.id))
+            "
+            v-model="form[f.id]"
+            :aria-label="f.label"
+            :aria-required="requiredField(f)"
+            :disabled="
+              (!!original && (schema.key.includes(f.id) || (isInstance && f.id === 'type_id'))) ||
+              (f.id === 'protocol' && (!!form.derived_from || pointsInEditedTable))
+            "
+            @change="fieldChange(f.id)"
+            :clearable="!requiredField(f)"
             filterable
           >
             <el-option
-              v-for="option in field.options"
+              v-for="option in optionsFor(f)"
               :key="option.id"
-              :value="option.id"
               :label="
-                'label' in option && option.label ? option.id + ' · ' + option.label : option.id
+                f.id === 'enabled'
+                  ? option.id === '1'
+                    ? '启用'
+                    : '停用'
+                  : option.name && option.name !== option.id
+                    ? option.name + ' · ' + option.id
+                    : option.id
               "
+              :value="option.id ?? ''"
             />
           </el-select>
-          <el-input v-else v-model="addressFields[field.id]" :aria-label="field.name" />
+          <el-input
+            v-else
+            v-model="form[f.id]"
+            :aria-label="f.label"
+            :aria-required="requiredField(f)"
+            maxlength="500"
+            :disabled="!!original && schema.key.includes(f.id)"
+          />
         </el-form-item>
-      </template>
+        <template v-if="editingPoints">
+          <el-form-item
+            v-for="field in addressInputs"
+            :key="field.id"
+            :label="field.name"
+            :required="editingModbus"
+          >
+            <el-select
+              v-if="field.options"
+              v-model="addressFields[field.id]"
+              :aria-label="field.name"
+              :aria-required="editingModbus"
+              filterable
+            >
+              <el-option
+                v-for="option in field.options"
+                :key="option.id"
+                :value="option.id"
+                :label="
+                  'label' in option && option.label ? option.id + ' · ' + option.label : option.id
+                "
+              />
+            </el-select>
+            <el-input
+              v-else
+              v-model="addressFields[field.id]"
+              :aria-label="field.name"
+              :aria-required="editingModbus"
+            />
+          </el-form-item>
+        </template>
+      </div>
       <el-alert v-if="error" :title="error" type="error" show-icon :closable="false" />
     </el-form>
     <template v-if="isServerForm">
@@ -678,6 +721,14 @@ async function remove(row: DraftRow) {
   flex-wrap: wrap;
   gap: var(--app-space-2);
   margin-block-end: var(--app-space-2);
+}
+.config-draft-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--app-field-width-md)), 1fr));
+  column-gap: var(--app-space-4);
+}
+.config-draft-form-grid > * {
+  min-width: 0;
 }
 .config-draft-input {
   width: var(--app-field-width-md);

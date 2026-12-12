@@ -6,6 +6,8 @@ import {
   archiveDatabase,
   farmVersions,
   notifyModules,
+  moduleVersionStatus,
+  pushCurrentDatabase,
   preserveCurrent,
   pushVersion,
   refreshDatabaseVersions,
@@ -57,5 +59,34 @@ describe('versioned configuration promotion', () => {
     preserveCurrent('farm-switch', pending)
     expect(farmVersions('farm-switch').versions.map((v) => v.id)).toEqual(['pending', v1.id])
     expect(serviceVersion('farm-switch')).toBeUndefined()
+  })
+  it('separates local edits, notified versions, runtime outages and replaced instances', () => {
+    const farm = 'runtime-status'
+    const collector = fixture[0]!
+    pushCurrentDatabase(farm, db('a'), true)
+    expect(moduleVersionStatus(collector, farmVersions(farm), 'a').status).toBe('待通知加载')
+    notifyModules(farm, 'a', true, [collector])
+    expect(moduleVersionStatus(collector, farmVersions(farm), 'b')).toMatchObject({
+      status: '沿用已发布配置',
+      loaded: 'a',
+      matches: true,
+    })
+    const stopped = { ...collector, ready: false, reason: '已停止' }
+    expect(notifyModules(farm, 'a', true, [stopped])[0]?.state).toBe('unavailable')
+    expect(moduleVersionStatus(stopped, farmVersions(farm), 'a')).toMatchObject({
+      status: '仅上次确认',
+      loaded: 'a',
+      matches: false,
+    })
+    pushCurrentDatabase(farm, db('b'), true)
+    expect(moduleVersionStatus(collector, farmVersions(farm), 'b')).toMatchObject({
+      status: '待通知加载',
+      loaded: 'a',
+      matches: false,
+    })
+    const replacement = { ...collector, id: collector.id + '/new-install' }
+    expect(moduleVersionStatus(replacement, farmVersions(farm), 'b').loaded).toBe('—')
+    notifyModules(farm, 'b', true, [replacement])
+    expect(moduleVersionStatus(replacement, farmVersions(farm), 'b').status).toBe('已确认')
   })
 })

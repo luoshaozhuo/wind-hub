@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Bell, Download, Plus, Promotion, RefreshRight, Upload } from '@element-plus/icons-vue'
 import type { WindFarmOption } from '../domain/projectConfig'
@@ -17,11 +17,19 @@ import {
   isModuleRole,
   roleOf,
   repeatable,
+  projectOverview,
 } from '../domain/composeDeployment'
-import { getHostObservation, type Overview } from '../domain/overview'
+import {
+  displayRuntime,
+  getHostObservation,
+  OVERVIEW_REFRESH_MS,
+  runtimeLabel,
+  type Overview,
+} from '../domain/overview'
 import {
   farmVersions,
   initializeMockService,
+  moduleVersionStatus,
   notifyModules,
   pushCurrentDatabase,
   serviceVersion,
@@ -109,24 +117,29 @@ async function createFarm() {
 
 const storeScope = (id: string) => (id === props.baseId ? '' : id)
 const context = ref<Overview>()
-function serviceState(value: Overview | undefined, id: string) {
-  if (!id || !value) return { ready: false, reason: '尚未确认服务状态' }
-  const plan = readCompose(storeScope(id))
-  const defs = definitions(plan)
-  const configs = value.units.filter(
+function configurationUnits(value: Overview | undefined, id: string) {
+  if (!value || !id) return []
+  const defs = definitions(readCompose(storeScope(id)))
+  return value.units.filter(
     (u) =>
       defs[u.hostname] &&
       roleOf(u.hostname, defs[u.hostname]) === 'configuration' &&
       u.runtime !== 'not-installed',
   )
+}
+function serviceState(value: Overview | undefined, id: string) {
+  if (!id || !value) return { ready: false, reason: '尚未确认服务状态' }
+  const configs = configurationUnits(value, id)
   if (configs.length !== 1)
-    return { ready: false, reason: configs.length ? '配置服务实例不唯一' : '未部署 Configuration' }
+    return { ready: false, reason: configs.length ? '配置服务实例不唯一' : '未部署 Config Service' }
   const unit = configs[0]!
-  if (getHostObservation(value.hosts, unit.hostId) !== 'reachable')
-    return { ready: false, reason: '配置服务所在主机不可达或未检测' }
-  return unit.runtime === 'running'
-    ? { ready: true, reason: 'Configuration 运行中（Mock）' }
-    : { ready: false, reason: 'Configuration 未运行或状态未知' }
+  const runtime = displayRuntime(unit.runtime, getHostObservation(value.hosts, unit.hostId))
+  return runtime === 'running'
+    ? { ready: true, reason: 'Config Service 运行中（Mock）' }
+    : {
+        ready: false,
+        reason: 'Config Service：' + (runtime === 'unreachable' ? '不可达' : runtimeLabel[runtime]),
+      }
 }
 function targetsFor(value: Overview | undefined, id: string): DeploymentTarget[] {
   if (!value || !id) return []
@@ -139,70 +152,87 @@ function targetsFor(value: Overview | undefined, id: string): DeploymentTarget[]
       return isModuleRole(role) && role !== 'configuration' && !repeatable(role)
     })
     .map((u) => {
-      const reachable = getHostObservation(value.hosts, u.hostId) === 'reachable'
-      const ready = reachable && u.runtime === 'running'
+      const runtime = displayRuntime(u.runtime, getHostObservation(value.hosts, u.hostId))
       const address = value.hosts.find((host) => host.id === u.hostId)?.address ?? ''
       return {
-        id: JSON.stringify([u.hostId, address, u.hostname]),
+        id: JSON.stringify([
+          u.hostId,
+          address,
+          u.hostname,
+          ...(u.mockInstallId ? [u.mockInstallId] : []),
+        ]),
         module: u.title,
         host: u.hostId,
-        ready,
-        reason: ready
-          ? '已确认加载（Mock）'
-          : reachable
-            ? '模块未运行或状态未知'
-            : '主机不可达或未检测',
+        ready: runtime === 'running',
+        reason:
+          runtime === 'running'
+            ? '已确认加载（Mock）'
+            : runtime === 'unreachable'
+              ? '不可达'
+              : runtimeLabel[runtime],
+        runtime: runtime === 'unreachable' ? '不可达' : runtimeLabel[runtime],
       }
     })
 }
 const configService = computed(() => serviceState(context.value, activeSite.value))
 const targets = computed(() => targetsFor(context.value, activeSite.value))
-const targetStatuses = computed(() =>
-  targets.value.map((target) => {
-    const oldId = versionState.value.loaded[target.id]
-    const checked = versionState.value.notifications?.outcomes.find(
-      (outcome) => outcome.id === target.id,
+const businessStatuses = computed(() =>
+  targets.value.map((target) =>
+    moduleVersionStatus(target, versionState.value, database.value?.hash),
+  ),
+)
+const targetStatuses = computed(() => [
+  ...configurationUnits(context.value, activeSite.value).map((unit) => {
+    const runtime = displayRuntime(
+      unit.runtime,
+      getHostObservation(context.value!.hosts, unit.hostId),
     )
     return {
-      ...target,
-      loaded: oldId ?? '—',
-      matches: !!pushed.value && oldId === pushed.value.id,
-      status:
-        checked?.state === 'unavailable'
-          ? checked.reason
-          : pushed.value && oldId === pushed.value.id
-            ? '已确认'
-            : pushed.value
-              ? '待加载'
-              : '未确认',
+      id: unit.id,
+      module: 'Config Service',
+      host: unit.hostId,
+      runtime: runtime === 'unreachable' ? '不可达' : runtimeLabel[runtime],
+      loaded: pushed.value?.id ?? '—',
+      status: !configService.value.ready
+        ? '未确认在线版本'
+        : pushed.value
+          ? '已接收'
+          : '无已确认版本',
     }
   }),
-)
-const confirmed = computed(() => targetStatuses.value.filter((target) => target.matches).length)
-const publishState = computed(() =>
-  pendingPush.value
-    ? '下表保留各模块上次确认的 Hash'
-    : !pushed.value
-      ? '尚未推送'
-      : versionState.value.notifications?.versionId !== pushed.value.id
-        ? '已推送，待通知'
-        : targets.value.length && confirmed.value === targets.value.length
-          ? '全部模块已确认生效'
-          : '部分模块未确认加载',
-)
-async function refreshService(id = activeSite.value) {
+  ...businessStatuses.value,
+])
+const confirmed = computed(() => businessStatuses.value.filter((target) => target.matches).length)
+const publishState = computed(() => {
+  if (!context.value) return '未取得部署状态'
+  if (!pushed.value) return '尚无已推送版本'
+  const evidence = `已发布版本：${confirmed.value}/${targets.value.length} 个业务模块确认`
+  if (pendingPush.value) return '当前 DB 未推送 · ' + evidence
+  if (
+    confirmed.value < targets.value.length &&
+    versionState.value.notifications?.versionId !== pushed.value.id
+  )
+    return '已推送，待通知 · ' + evidence
+  return evidence
+})
+let refreshSequence = 0
+async function refreshService(id = activeSite.value, background = false) {
   if (!id || !mounted) return
-  syncing.value = true
+  const sequence = ++refreshSequence
+  if (!background) syncing.value = true
   try {
-    const value = await overviewApi.snapshot(undefined, storeScope(id))
-    if (mounted && id === activeSite.value) {
+    const scope = storeScope(id)
+    const raw = await overviewApi.snapshot(undefined, scope)
+    const value = projectOverview(raw, readCompose(scope), new Date().toISOString(), !scope)
+    if (mounted && id === activeSite.value && sequence === refreshSequence) {
       context.value = value
+      return value
     }
-    return value
   } catch {
-    if (mounted && id === activeSite.value) context.value = undefined
+    if (mounted && id === activeSite.value && sequence === refreshSequence)
+      context.value = undefined
   } finally {
-    if (mounted && id === activeSite.value) syncing.value = false
+    if (mounted && id === activeSite.value && sequence === refreshSequence) syncing.value = false
   }
 }
 const auditAttempt = useAuditAttempt()
@@ -210,13 +240,28 @@ const store = useConfigStore()
 const importing = ref(false)
 const input = ref<HTMLInputElement>()
 let mounted = true
+let poll: ReturnType<typeof setInterval> | undefined
+let polling = false
+onMounted(() => {
+  poll = setInterval(async () => {
+    if (polling || syncing.value || busy.value || !activeSite.value || document.hidden) return
+    polling = true
+    try {
+      await refreshService(activeSite.value, true)
+    } finally {
+      polling = false
+    }
+  }, OVERVIEW_REFRESH_MS)
+})
 onBeforeUnmount(() => {
   mounted = false
+  if (poll) clearInterval(poll)
 })
 watch(
   activeSite,
   (id) => {
     context.value = undefined
+    syncing.value = false
     void refreshService(id)
   },
   { immediate: true },
@@ -303,11 +348,11 @@ async function pull() {
     } catch {
       return
     }
-    const availableTargets = await refreshOnline(id)
+    await refreshOnline(id)
     let version = serviceVersion(id)
     if (!version && id === props.baseId && store.hydrated) {
       const original = await buildFarmDatabase(id, seedDraft(store))
-      await refreshOnline(id)
+      const availableTargets = await refreshOnline(id)
       version = initializeMockService(id, original, true, availableTargets)
     }
     if (!version) throw Error('Config Service 尚无已确认版本，请先推送一个版本。')
@@ -391,8 +436,9 @@ const canNotify = computed(
     !!pushed.value &&
     !pendingPush.value &&
     targets.value.length > 0 &&
-    (versionState.value.notifications?.versionId !== pushed.value.id ||
-      confirmed.value < targets.value.length),
+    targets.value.some(
+      (target) => target.ready && versionState.value.loaded[target.id] !== pushed.value?.id,
+    ),
 )
 </script>
 
@@ -500,27 +546,30 @@ const canNotify = computed(
     <section v-if="activeSite" class="module-section">
       <div class="module-heading">
         <h3 class="app-panel-title">模块当前 Hash</h3>
-        <p v-if="pushed" class="app-caption">
-          {{ publishState }} · {{ confirmed }}/{{ targets.length }} 个模块已确认
-        </p>
+        <p class="app-caption">{{ publishState }}</p>
       </div>
-      <el-table :data="targetStatuses" size="small" empty-text="当前风场没有可通知的已部署业务模块">
-        <el-table-column prop="module" label="业务模块" min-width="132" />
+      <el-table
+        :data="targetStatuses"
+        size="small"
+        empty-text="当前风场没有已部署的配置服务或业务模块"
+      >
+        <el-table-column prop="module" label="模块" min-width="132" />
         <el-table-column prop="host" label="宿主机" min-width="100" />
+        <el-table-column prop="runtime" label="运行状态" min-width="90" />
         <el-table-column label="最后确认的 DB Hash" min-width="230" show-overflow-tooltip>
           <template #default="{ row }"
             ><span class="app-mono">{{ row.loaded }}</span></template
           >
         </el-table-column>
-        <el-table-column prop="status" label="加载结果" min-width="146">
+        <el-table-column prop="status" label="配置状态" min-width="146">
           <template #default="{ row }">
             <el-tag
               size="small"
               effect="plain"
               :type="
-                row.status === '已确认'
+                row.status === '已确认' || row.status === '已接收'
                   ? 'success'
-                  : row.status === '待加载' || row.status === '未确认'
+                  : row.status === '沿用已发布配置' || row.status === '待通知加载'
                     ? 'info'
                     : 'warning'
               "
