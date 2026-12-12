@@ -75,6 +75,43 @@ export function workbenchTimeSeries(unit: string) {
   }
 }
 
+/** Shared visual profile for live and historical workbench waveforms. */
+export function workbenchWaveform(unit: string, title?: string) {
+  const base = workbenchTimeSeries(unit)
+  return {
+    ...base,
+    grid: { ...base.grid, top: title ? 43 : 25, bottom: 22 },
+    ...(title
+      ? {
+          title: {
+            text: title,
+            top: 0,
+            left: 0,
+            padding: 0,
+            textStyle: {
+              ...base.textStyle,
+              fontSize: px('--app-font-label', 12),
+              fontWeight: 'normal' as const,
+            },
+          },
+        }
+      : {}),
+    xAxis: {
+      ...base.xAxis,
+      splitNumber: 3,
+      axisLabel: { ...base.xAxis.axisLabel, hideOverlap: true, formatter: '{HH}:{mm}:{ss}' },
+    },
+    yAxis: {
+      ...base.yAxis,
+      nameLocation: 'end' as const,
+      nameGap: 9,
+      nameTextStyle: base.yAxis.axisLabel,
+      splitNumber: 3,
+    },
+  }
+}
+export const waveformLine = { type: 'line' as const, connectNulls: false, lineStyle: { width: 2 } }
+
 /** Project theme for the range navigator under a shared time-series chart. */
 export function workbenchRangeColors() {
   return {

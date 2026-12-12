@@ -220,45 +220,10 @@ async function exportSamples() {
       </p>
     </WorkbenchPanel>
     <el-alert v-if="error" :title="error" type="error" :closable="false" show-icon />
-    <WorkbenchPanel
-      compact
-      v-loading="querying"
-      title="查询结果"
-      :description="
-        result
-          ? result.filter.deviceId + ' · ' + result.series.length + ' 个测点'
-          : '查询后按测点显示时序预览。'
-      "
-    >
-      <template v-if="result?.rowCount" #actions>
-        <el-button v-if="range" size="small" :disabled="exporting" @click="range = undefined"
-          >恢复全范围</el-button
-        >
-        <el-button
-          size="small"
-          type="primary"
-          plain
-          :loading="exporting"
-          :disabled="exceeds || !count || querying || queryDirty"
-          @click="exportSamples"
-        >
-          下载 CSV（{{ number(count) }} 条）
-        </el-button>
-      </template>
-      <el-empty
-        v-if="!result?.rowCount"
-        :description="result ? '此范围没有样本' : '暂无查询结果'"
-        :image-size="60"
-      />
-      <template v-else>
-        <p class="app-caption" aria-live="polite">
-          当前范围 {{ number(count) }} / {{ number(result.rowCount) }} 条
-          <template v-if="selection">
-            · {{ time(selection.from) }} 至 {{ time(selection.to) }}</template
-          >
-        </p>
+    <template v-if="result?.rowCount">
+      <div class="history-results-tools" role="group" aria-label="历史查询结果操作">
         <div v-if="durationSeconds > 0" class="history-selection">
-          <span class="app-caption">共同时间范围</span>
+          <span class="app-caption">时间选区</span>
           <el-slider
             v-model="sliderRange"
             range
@@ -269,21 +234,39 @@ async function exportSamples() {
             range-end-label="选择范围结束时间"
           />
         </div>
-        <p class="app-caption">
-          所有时序图与 CSV 使用同一选区。图表仅用于预览，CSV
-          包含选区内全部记录（UTC），各测点合计最多 50,000 条。
-        </p>
-        <el-alert
-          v-if="exceeds"
-          title="超过 50,000 条，请拖动滑块缩小范围，或减少测点后重新查询。"
-          type="warning"
-          :closable="false"
-          show-icon
-        />
-        <p v-if="queryDirty" class="app-caption">查询条件已修改，请重新查询后再下载。</p>
-      </template>
-    </WorkbenchPanel>
-    <div v-if="result" class="history-series-grid">
+        <div class="workbench-actions history-result-actions">
+          <span
+            v-if="selection"
+            class="app-caption history-count"
+            :title="time(selection.from) + ' 至 ' + time(selection.to)"
+            aria-live="polite"
+          >
+            {{ number(count) }} / {{ number(result.rowCount) }} 条
+          </span>
+          <el-button v-if="range" size="small" text :disabled="exporting" @click="range = undefined"
+            >恢复全范围</el-button
+          >
+          <el-button
+            size="small"
+            type="primary"
+            plain
+            title="下载选区内的全部记录（UTC），最多 50,000 条"
+            :loading="exporting"
+            :disabled="exceeds || !count || querying || queryDirty"
+            @click="exportSamples"
+            >下载 CSV</el-button
+          >
+        </div>
+      </div>
+      <p v-if="exceeds" class="app-caption" role="status">
+        超过 50,000 条，请缩小时间选区或减少测点。
+      </p>
+      <p v-else-if="queryDirty" class="app-caption" role="status">
+        查询条件已修改，请重新查询后再下载。
+      </p>
+    </template>
+    <p v-else-if="result" class="app-caption" role="status">此范围没有样本。</p>
+    <div v-if="result?.rowCount" class="history-series-grid">
       <HistorySeriesCard
         v-for="series in result.series"
         :key="resultRevision + ':' + series.pointId"
@@ -302,10 +285,27 @@ async function exportSamples() {
 .history-filter {
   align-items: end;
 }
+.history-results-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--app-space-1) var(--app-space-3);
+  min-width: 0;
+}
 .history-selection {
-  display: grid;
-  gap: var(--app-space-1);
-  margin: var(--app-space-2) var(--app-space-3) 0;
+  display: flex;
+  flex: 1 1 var(--app-field-width-md);
+  align-items: center;
+  gap: var(--app-space-2);
+  min-width: 0;
+  padding-inline-end: var(--app-space-2);
+}
+.history-selection .app-caption,
+.history-count {
+  white-space: nowrap;
+}
+.history-result-actions {
+  margin-inline-start: auto;
 }
 .history-series-grid {
   display: grid;

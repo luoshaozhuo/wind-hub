@@ -27,7 +27,7 @@ import {
   type WavePoint,
   type WaveRecording,
 } from '../domain/waveRecording'
-import { workbenchTimeSeries } from '../utils/chartTheme'
+import { waveformLine, workbenchWaveform } from '../utils/chartTheme'
 import { formatTimestamp } from '../utils/format'
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
 import WorkbenchChart from '../components/workbench/WorkbenchChart.vue'
@@ -190,27 +190,21 @@ const cards = computed(() =>
       : channel.samples
     const latest = last(samples)
     const end = latest?.at
-    const base = workbenchTimeSeries(metric.unit)
+    const base = workbenchWaveform(metric.unit)
     const option: EChartsOption = {
       ...base,
-      animation: false,
       dataZoom: review.value ? [{ type: 'inside', filterMode: 'none', xAxisIndex: 0 }] : [],
-      grid: { ...base.grid, top: 25, bottom: 22 },
       xAxis: {
         ...base.xAxis,
         min: take ? take.startedAt : end == null ? undefined : end - waveformWindowMs,
         max: take && end === take.startedAt ? end + 1000 : end,
-        splitNumber: 3,
-        axisLabel: { ...base.xAxis.axisLabel, hideOverlap: true, formatter: '{HH}:{mm}:{ss}' },
       },
       series: [
         {
           name: metric.label,
-          type: 'line',
+          ...waveformLine,
           data: samples.map(({ at, value }) => [at, value]),
           showSymbol: samples.length === 1,
-          connectNulls: false,
-          lineStyle: { width: 2 },
         },
       ],
     }
