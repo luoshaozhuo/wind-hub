@@ -188,7 +188,7 @@ function download(version?: string) {
     </p>
     <div v-if="farm" class="app-actions">
       <span class="app-caption"
-        >仅限 Mock 样例，只更新当前风场的配置库记录，不覆盖设备或下发配置。</span
+        >支持本预览的样例及导出文件。统计含元数据表；不会写入生产库或下发配置。</span
       >
       <el-button link type="primary" :disabled="!database" @click="download()"
         >下载当前 SQLite</el-button
