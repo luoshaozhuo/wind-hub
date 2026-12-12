@@ -174,7 +174,9 @@ function selectNode(id: string) {
           </template>
         </VueFlow>
       </div>
-      <p v-if="selectedText" class="app-caption" role="status">{{ selectedText }}</p>
+      <p v-if="nodes.length" class="app-caption" role="status">
+        {{ selectedText || '点击连线查看状态。' }}
+      </p>
       <div v-if="unlinked.length" class="unlinked-services">
         <span class="app-caption">未显示链路的实例</span>
         <el-button
@@ -200,6 +202,8 @@ function selectNode(id: string) {
 }
 .link-viewport {
   height: clamp(330px, 52vh, 535px);
+  padding-inline: var(--app-space-3);
+  overflow: hidden;
   border: 1px solid var(--app-border);
   border-radius: var(--app-panel-radius);
   background: var(--el-bg-color);
