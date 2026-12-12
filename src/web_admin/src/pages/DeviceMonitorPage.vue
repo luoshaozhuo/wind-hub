@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/vue-query'
 import { previewDevices } from '../mocks/farmCatalog'
 import { WORKBENCH_MOCK } from '../api/workbench'
 import { fetchDeviceDataPage, fetchPreviewFarmDeviceData } from '../api/devices'
+import WorkbenchHeader from '../components/workbench/WorkbenchHeader.vue'
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
 import { useConfigStore } from '../stores/config'
 import { formatTimestamp } from '../utils/format'
@@ -53,18 +54,18 @@ function shownValue(value: unknown) {
 </script>
 
 <template>
-  <section class="device-monitor">
-    <header class="monitor-heading">
-      <h1 class="app-section-title">设备监控</h1>
-      <p class="app-body">查看当前风场设备的最新测点、质量和源时间。此页只读。</p>
-    </header>
+  <section class="workbench-stack admin-compact-stack">
+    <WorkbenchHeader
+      compact
+      title="设备监控"
+      description="查看当前风场设备的最新测点、质量和源时间。此页只读。"
+    />
     <WorkbenchPanel compact title="设备测点">
-      <el-form label-position="top" @submit.prevent>
+      <el-form class="monitor-select" label-position="top" @submit.prevent>
         <el-form-item label="设备实例">
           <el-select
             v-model="deviceId"
             filterable
-            class="monitor-select"
             placeholder="选择当前风场的一台设备"
             :disabled="!devices.length"
           >
@@ -96,7 +97,14 @@ function shownValue(value: unknown) {
           title="读取失败；已有结果仅供参考。"
         />
         <el-skeleton v-if="data.isPending.value" :rows="4" animated />
-        <el-table v-else :data="rows" row-key="point_id" size="small" empty-text="暂无测点数据">
+        <el-table
+          v-else
+          :data="rows"
+          row-key="point_id"
+          size="small"
+          empty-text="暂无测点数据"
+          aria-label="设备测点"
+        >
           <el-table-column label="Point ID" prop="point_id" min-width="120" />
           <el-table-column label="业务点" prop="variable_name" min-width="130" />
           <el-table-column label="最新值" min-width="90">
@@ -115,6 +123,7 @@ function shownValue(value: unknown) {
                       ? 'danger'
                       : 'info'
                 "
+                effect="plain"
                 size="small"
                 >{{ row.quality || '未确认' }}</el-tag
               >
@@ -138,18 +147,6 @@ function shownValue(value: unknown) {
   </section>
 </template>
 <style scoped>
-.device-monitor {
-  min-width: 0;
-  --el-color-primary: var(--app-status-info);
-}
-.monitor-heading {
-  display: grid;
-  gap: var(--app-space-1);
-  margin-bottom: var(--app-space-3);
-}
-.monitor-heading p {
-  margin: 0;
-}
 .monitor-select {
   width: min(100%, var(--app-field-width-lg));
 }

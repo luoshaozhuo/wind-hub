@@ -74,3 +74,16 @@ export function workbenchTimeSeries(unit: string) {
     },
   }
 }
+
+/** Project theme for the range navigator under a shared time-series chart. */
+export function workbenchRangeColors() {
+  return {
+    backgroundColor: css('--app-bg-subtle'),
+    fillerColor: css('--el-color-primary-light-8'),
+    borderColor: css('--app-border'),
+    handleStyle: {
+      color: css('--app-bg-surface'),
+      borderColor: css('--app-action-primary'),
+    },
+  }
+}

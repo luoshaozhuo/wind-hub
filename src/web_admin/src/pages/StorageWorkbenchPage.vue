@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import type { EChartsOption } from 'echarts'
+import WorkbenchChart from '../components/workbench/WorkbenchChart.vue'
+import { baseAxisLabel, baseAxisLine, baseChartOption, baseSplitLine } from '../utils/chartTheme'
 import { useQuery } from '@tanstack/vue-query'
 import { WORKBENCH_MOCK, workbenchApi } from '../api/workbench'
 import { inventoryForSite, summarizeInventory } from '../mocks/dataInventory'
@@ -13,7 +16,25 @@ const snapshot = computed(() =>
   summarizeInventory(inventoryForSite(props.siteId ?? '', enabled.value)),
 )
 const daily = computed(() => snapshot.value.daily.slice(-7))
-const maximum = computed(() => Math.max(1, ...daily.value.map(({ records }) => records)))
+const dailyChart = computed<EChartsOption>(() => ({
+  ...baseChartOption(),
+  grid: { left: 12, right: 12, top: 24, bottom: 18, containLabel: true },
+  xAxis: {
+    type: 'category',
+    data: daily.value.map(({ date }) => date.slice(5)),
+    axisLabel: baseAxisLabel(),
+    axisLine: baseAxisLine(),
+  },
+  yAxis: { type: 'value', axisLabel: baseAxisLabel(), splitLine: baseSplitLine() },
+  series: [
+    {
+      name: '新增记录',
+      type: 'bar',
+      data: daily.value.map(({ records }) => records),
+      barMaxWidth: 36,
+    },
+  ],
+}))
 
 const search = ref('')
 const kind = ref('')
@@ -33,8 +54,6 @@ const filtered = computed(() =>
 )
 
 const number = new Intl.NumberFormat('zh-CN')
-const shortNumber = (value: number) =>
-  value < 10000 ? number.format(value) : (value / 10000).toFixed(1).replace(/\.0$/, '') + ' 万'
 const formatBytes = (bytes: number) =>
   bytes >= 1024 ** 3
     ? (bytes / 1024 ** 3).toFixed(2) + ' GiB'
@@ -105,30 +124,11 @@ async function refreshStorage() {
           title="每日新增记录"
           description="最近 7 天按落库日汇总；容量与记录数来自同一份盘点。"
         >
-          <ol class="asset-trend" aria-label="最近七天每日新增记录">
-            <li
-              v-for="day in daily"
-              :key="day.date"
-              :title="
-                day.date + ' · ' + number.format(day.records) + ' 条 · ' + formatBytes(day.bytes)
-              "
-            >
-              <div class="asset-bar-track" aria-hidden="true">
-                <div
-                  class="asset-bar"
-                  :style="{ blockSize: percentage(day.records, maximum) + '%' }"
-                >
-                  <span>{{ shortNumber(day.records) }}</span>
-                </div>
-              </div>
-              <time
-                :datetime="day.date"
-                :aria-label="day.date + '，' + number.format(day.records) + ' 条'"
-              >
-                {{ day.date.slice(5) }}
-              </time>
-            </li>
-          </ol>
+          <WorkbenchChart
+            :option="dailyChart"
+            label="最近七天每日新增记录"
+            class="asset-inventory-chart"
+          />
         </WorkbenchPanel>
         <div class="asset-shares">
           <WorkbenchPanel compact title="数据类型占比" description="按各数据层留存记录数。">
@@ -314,43 +314,8 @@ async function refreshStorage() {
   gap: var(--app-space-2);
   margin-block-end: var(--app-space-1);
 }
-.asset-trend {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  align-items: end;
-  gap: var(--app-space-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  text-align: center;
-  font-size: var(--app-font-caption);
-}
-.asset-bar-track {
-  display: flex;
-  align-items: end;
-  justify-content: center;
-  block-size: 12rem;
-  margin-block: var(--app-space-4) var(--app-space-2);
-  border-block-end: 1px solid var(--app-border);
-}
-.asset-bar {
-  position: relative;
-  inline-size: 70%;
-  max-inline-size: 2.5rem;
-  background: var(--el-color-primary-light-5);
-  border-start-start-radius: var(--el-border-radius-base);
-  border-start-end-radius: var(--el-border-radius-base);
-}
-.asset-trend li:last-child .asset-bar {
-  background: var(--el-color-primary);
-}
-.asset-bar span {
-  display: block;
-  position: absolute;
-  inset-block-end: calc(100% + var(--app-space-1));
-  inset-inline-start: 50%;
-  transform: translateX(-50%);
-  white-space: nowrap;
+.asset-inventory-chart {
+  height: var(--app-chart-height-md);
 }
 .asset-filter {
   width: var(--app-field-width-sm);

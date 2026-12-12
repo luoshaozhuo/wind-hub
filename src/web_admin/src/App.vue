@@ -25,6 +25,7 @@ import AdminWorkbenchPage from './pages/AdminWorkbenchPage.vue'
 import PipelinePage from './pages/PipelinePage.vue'
 import StorageWorkbenchPage from './pages/StorageWorkbenchPage.vue'
 import EnergyWorkbenchPage from './pages/EnergyWorkbenchPage.vue'
+import DataExplorePage from './pages/DataExplorePage.vue'
 import ExplorationWorkspacePage from './pages/ExplorationWorkspacePage.vue'
 import WorkspacePlaceholderPage from './pages/WorkspacePlaceholderPage.vue'
 import AssistantPanel from './components/workbench/AssistantPanel.vue'
@@ -123,6 +124,12 @@ if (WORKBENCH_MOCK) {
   })
 }
 const benefit = computed(() => benefitPages.find(([key]) => key === menu.value))
+const workspacePageTitle = computed(
+  () =>
+    workspace.value.sections
+      .flatMap((section) => [...section.pages] as [PageId, string][])
+      .find(([id]) => id === menu.value)?.[1] ?? '分析工具',
+)
 const hasWorkspaceMenu = computed(() => workspace.value.id !== 'monitoring')
 const windFarms = computed(() => {
   const id = configStore.systemInfo.siteId.trim()
@@ -479,15 +486,28 @@ const energySection = computed(() =>
             v-model:wind-farm="activeSite"
             :wind-farms="windFarms"
           />
-          <el-empty
+          <div
             v-else-if="
               WORKBENCH_MOCK &&
               seededSiteView &&
               (!activeSite || activeSite !== configStore.systemInfo.siteId.trim())
             "
-            :description="activeSite ? '当前风场暂无此视图的 Mock 数据' : '请先在系统配置选择风场'"
-            :image-size="60"
-          />
+            class="workbench-stack admin-compact-stack"
+          >
+            <WorkbenchHeader
+              v-if="['benefits', 'energy', 'analysis'].includes(workspace.id)"
+              compact
+              :title="workspacePageTitle"
+            />
+            <el-card shadow="never">
+              <el-empty
+                :description="
+                  activeSite ? '当前风场暂无此视图的 Mock 数据' : '请先在系统配置选择风场'
+                "
+                :image-size="60"
+              />
+            </el-card>
+          </div>
           <component :is="legacyPage" v-else-if="legacyPage" />
           <UserManagementPage v-else-if="menu === 'Users'" />
           <AuditDataPage v-else-if="menu === 'Audit'" />
@@ -512,6 +532,7 @@ const energySection = computed(() =>
             :seeded="!!activeSite && activeSite === configStore.systemInfo.siteId.trim()"
           />
           <EnergyWorkbenchPage v-else-if="energySection" :section="energySection" />
+          <DataExplorePage v-else-if="menu === 'Explore'" :key="activeSite" />
           <ExplorationWorkspacePage
             v-else-if="workspace.id === 'analysis'"
             :page="menu"

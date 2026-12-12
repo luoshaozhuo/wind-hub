@@ -80,12 +80,12 @@ function submitTarget() {
 </script>
 
 <template>
-  <div class="workbench-stack">
-    <WorkbenchHeader v-bind="copy" />
+  <div class="workbench-stack admin-compact-stack">
+    <WorkbenchHeader compact v-bind="copy" />
     <WorkbenchConnection feature="能量管理" />
     <el-alert v-if="error" :title="error.message" type="error" :closable="false" show-icon />
     <template v-if="data">
-      <div class="workbench-grid">
+      <div class="workbench-grid admin-compact-stack">
         <el-card shadow="never"
           ><el-statistic title="风场有功目标" :value="data.targetKw" suffix="kW"
         /></el-card>
@@ -107,15 +107,17 @@ function submitTarget() {
       </div>
       <WorkbenchPanel
         v-if="section === 'control'"
+        compact
         title="风场控制"
         description="使能对应 SetControlEnabled；目标提交对应 SetControlTarget。"
       >
-        <div class="workbench-stack">
+        <div class="workbench-stack admin-compact-stack">
           <div class="workbench-actions">
-            <el-tag :type="data.enabled ? 'success' : 'info'">{{
+            <el-tag size="small" effect="plain" :type="data.enabled ? 'success' : 'info'">{{
               data.enabled ? '控制已启用' : '控制未启用'
             }}</el-tag>
             <el-button
+              size="small"
               :loading="loading"
               @click="
                 submit(
@@ -127,7 +129,9 @@ function submitTarget() {
             >
           </div>
           <el-form label-position="top" class="workbench-query" @submit.prevent="submitTarget">
-            <el-form-item label="控制模式"><el-tag effect="plain">AGC · 有功</el-tag></el-form-item>
+            <el-form-item label="控制模式"
+              ><el-tag effect="plain" size="small">AGC · 有功</el-tag></el-form-item
+            >
             <el-form-item label="目标值（kW）"
               ><el-input-number
                 v-model="target"
@@ -138,13 +142,15 @@ function submitTarget() {
             <div class="workbench-actions">
               <el-button
                 type="primary"
+                class="app-primary-action"
                 native-type="submit"
                 :disabled="!data.enabled || loading || target === undefined"
                 >提交有功目标</el-button
               >
             </div>
           </el-form>
-          <el-descriptions title="最近命令结果" :column="1" border>
+          <el-descriptions :column="1" size="small" border>
+            <template #title><span class="app-panel-title">最近命令结果</span></template>
             <el-descriptions-item label="执行结果">{{
               data.progress ?? '尚未提交目标'
             }}</el-descriptions-item>
@@ -156,6 +162,7 @@ function submitTarget() {
       </WorkbenchPanel>
       <WorkbenchPanel
         v-else-if="section === 'results'"
+        compact
         title="有功目标 vs. 实测"
         description="风场级示例轨迹"
       >
@@ -163,18 +170,22 @@ function submitTarget() {
       </WorkbenchPanel>
       <WorkbenchPanel
         v-else
+        compact
         title="设备分配与反馈"
         description="设备级观测：核对分配目标、设备实测和信号质量。"
       >
-        <el-table :data="data.devices" row-key="id">
+        <el-table :data="data.devices" row-key="id" size="small" aria-label="设备分配与反馈">
           <el-table-column prop="id" label="设备" width="110" />
           <el-table-column prop="allocatedKw" label="分配目标（kW）" min-width="140" />
           <el-table-column prop="measuredKw" label="反馈有功（kW）" min-width="140" />
           <el-table-column label="质量" min-width="116"
             ><template #default="{ row }"
-              ><el-tag :type="row.quality === 'GOOD' ? 'success' : 'warning'">{{
-                row.quality
-              }}</el-tag></template
+              ><el-tag
+                size="small"
+                effect="plain"
+                :type="row.quality === 'GOOD' ? 'success' : 'warning'"
+                >{{ row.quality }}</el-tag
+              ></template
             ></el-table-column
           >
         </el-table>

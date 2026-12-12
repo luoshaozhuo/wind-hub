@@ -3,7 +3,6 @@ import { computed, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import type { EChartsOption } from 'echarts'
 import { WORKBENCH_MOCK } from '../api/workbench'
-import DataExplorePage from './DataExplorePage.vue'
 import ExplorationDataPicker from '../components/workbench/ExplorationDataPicker.vue'
 import WorkbenchChart from '../components/workbench/WorkbenchChart.vue'
 import WorkbenchHeader from '../components/workbench/WorkbenchHeader.vue'
@@ -23,7 +22,6 @@ import type { PageId } from '../domain/workspaces'
 const props = defineProps<{ page: PageId }>()
 const emit = defineEmits<{ navigate: [page: PageId] }>()
 const regimeTab = ref<'cluster' | 'load'>('cluster')
-const sourceTab = ref<'sample' | 'history'>('sample')
 const selection = ref<Selection>({ device: 'WTG-01', signal: 'power', start: 0, length: 240 })
 const method = ref<Method>('time')
 const defaults: Partial<Record<Method, number>> = {
@@ -42,9 +40,7 @@ const error = ref('')
 const category = computed(() => toolCategories.find((item) => item.id === props.page))
 const methodsHere = computed(() => category.value?.methods ?? [method.value])
 const theme = computed(() => analysisThemes.find(([id]) => id === props.page))
-const title = computed(
-  () => theme.value?.[1] ?? (props.page === 'Explore' ? '数据工作台' : '分析工具'),
-)
+const title = computed(() => theme.value?.[1] ?? '分析工具')
 const methodCategory = computed(() => categoryForMethod(method.value))
 function selectToolTab(value: string | number) {
   const tab = toolCategories.find(({ id }) => id === value)
@@ -53,13 +49,7 @@ function selectToolTab(value: string | number) {
 function openTool() {
   emit('navigate', (methodCategory.value ?? toolCategories[0]).id)
 }
-const description = computed(
-  () =>
-    theme.value?.[2] ??
-    (props.page === 'Explore'
-      ? '预览数据、保存样本范围，再进入分析。'
-      : '选择工具类别和方法，设置参数后运行分析。'),
-)
+const description = computed(() => theme.value?.[2] ?? '选择工具类别和方法，设置参数后运行分析。')
 const parameterLabels: Partial<Record<Method, string>> = {
   spectrum: '窗长（点）',
   spectrogram: '窗长（点）',
@@ -256,8 +246,8 @@ const chart = computed<EChartsOption>(() => {
 </script>
 
 <template>
-  <div class="workbench-stack">
-    <WorkbenchHeader :title="title" :description="description" />
+  <div class="workbench-stack admin-compact-stack">
+    <WorkbenchHeader compact :title="title" :description="description" />
     <el-tabs
       v-if="category"
       :model-value="category.id"
@@ -266,21 +256,14 @@ const chart = computed<EChartsOption>(() => {
     >
       <el-tab-pane v-for="tab in toolCategories" :key="tab.id" :label="tab.label" :name="tab.id" />
     </el-tabs>
-    <template v-if="page === 'Explore'">
-      <el-tabs v-model="sourceTab" aria-label="数据来源">
-        <el-tab-pane label="分析样例" name="sample" />
-        <el-tab-pane label="历史数据查询与导出" name="history" />
-      </el-tabs>
-      <DataExplorePage v-if="sourceTab === 'history'" />
-    </template>
     <el-alert
-      v-if="!WORKBENCH_MOCK && (page !== 'Explore' || sourceTab !== 'history')"
+      v-if="!WORKBENCH_MOCK"
       title="正式分析服务尚未接入"
       type="info"
       :closable="false"
       show-icon
     />
-    <template v-else-if="WORKBENCH_MOCK && (page !== 'Explore' || sourceTab === 'sample')">
+    <template v-else>
       <el-tabs
         v-if="page === 'AnalysisRegime'"
         v-model="regimeTab"
@@ -296,17 +279,7 @@ const chart = computed<EChartsOption>(() => {
           <el-button size="small" @click="save">保存数据范围</el-button>
         </template>
       </ExplorationDataPicker>
-      <WorkbenchPanel v-if="page === 'Explore'" compact title="从哪里开始">
-        <div class="workbench-actions exploration-start">
-          <el-button type="primary" @click="openTool">进入分析工具</el-button>
-          <el-button @click="emit('navigate', 'AnalysisCompare')">用这组数据做对比验证</el-button>
-        </div>
-        <p class="app-caption">
-          本页的分析样例与历史查询独立；正式 SciPy / scikit-learn 服务尚未接入。
-        </p>
-      </WorkbenchPanel>
       <WorkbenchPanel
-        v-else
         compact
         title="分析设置"
         :description="
@@ -345,7 +318,7 @@ const chart = computed<EChartsOption>(() => {
           </el-form-item>
         </el-form>
         <div class="workbench-actions exploration-start">
-          <el-button type="primary" @click="run">运行分析</el-button>
+          <el-button type="primary" class="app-primary-action" @click="run">运行分析</el-button>
           <el-button v-if="theme && methodCategory" @click="openTool">带到分析工具</el-button>
         </div>
       </WorkbenchPanel>
