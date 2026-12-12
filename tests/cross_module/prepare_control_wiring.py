@@ -440,12 +440,30 @@ def provision(
     control = json.loads(source["control"])
     if not control["enabled"] or control["target"]["kind"] != "commander":
         raise ValueError("G1 base command forwarding is not enabled")
+    generator = _row(
+        db, "SELECT hostname,port FROM serv_data_generator WHERE id='data-generator'"
+    )
+    if (
+        not isinstance(generator["hostname"], str)
+        or not generator["hostname"].strip()
+        or type(generator["port"]) is not int
+        or not 1 <= generator["port"] <= 65535
+    ):
+        raise ValueError("isolated Data Generator management endpoint is invalid")
+    authoritative_generator = f"{generator['hostname']}:{generator['port']}"
+    if generator_endpoint is not None and generator_endpoint != authoritative_generator:
+        raise ValueError("DG endpoint differs from active Configuration authority")
     commander = _row(db, "SELECT hostname,port FROM serv_commander WHERE id=?", _COMMANDER_SERVICE)
     if not commander["hostname"] or not 1 <= commander["port"] <= 65535:
         raise ValueError("isolated Commander management endpoint is invalid")
     # 在签发 Manifest 与启动服务前统一所有 G1 出站目标；不得继承旧端口。
     control["target"]["endpoint"] = f"{commander['hostname']}:{commander['port']}"
     control["target"]["token_env"] = "WIND_HUB_GATEWAY_COMMANDER_TOKEN"
+    base_simulation = control.get("simulation")
+    if base_simulation is not None:
+        if not isinstance(base_simulation, dict):
+            raise ValueError("G1 simulation configuration must be an object")
+        base_simulation["endpoint"] = authoritative_generator
     control["mappings"] = [
         {**mapping, "target_device_id": physical_template}
         for mapping in control["mappings"]
@@ -535,12 +553,10 @@ def provision(
         ]
         simulation = json.loads(json.dumps(control.get("simulation")))
         if not isinstance(simulation, dict):
-            if not generator_endpoint or not generator_token_env:
-                raise ValueError("G2 simulation endpoint and token reference are required")
-            simulation = {
-                "endpoint": generator_endpoint,
-                "token_env": generator_token_env,
-            }
+            if not generator_token_env:
+                raise ValueError("G2 simulation token reference is required")
+            simulation = {"token_env": generator_token_env}
+        simulation["endpoint"] = authoritative_generator
         simulation["scenario_id"] = scenario
         outbound["simulation"] = simulation
         if not g2["enabled"] or json.loads(g2["control"]) != outbound:
@@ -549,6 +565,24 @@ def provision(
                 (json.dumps(outbound, separators=(",", ":"), sort_keys=True), g2_task),
             )
         _put_commander(db, device_id=device_id, gateway_task_id=g2_task)
+    modbus_task = "gateway-sim:gw-wtg-sim01"
+    existing = db.execute(
+        "SELECT control,enabled FROM task_gateway "
+        "WHERE id=? AND gateway_id='gateway-g2' AND device_id='WTG_SIM01'",
+        (modbus_task,),
+    ).fetchone()
+    if existing is None:
+        raise ValueError("physical Modbus Gateway G2 task is missing")
+    modbus_control = json.loads(existing["control"])
+    configured_sim = modbus_control.get("simulation")
+    if not isinstance(configured_sim, dict):
+        raise ValueError("Modbus G2 simulation binding is required")
+    configured_sim["endpoint"] = authoritative_generator
+    if modbus_control != json.loads(existing["control"]):
+        db.execute(
+            "UPDATE task_gateway SET control=? WHERE id=?",
+            (json.dumps(modbus_control, separators=(",", ":"), sort_keys=True), modbus_task),
+        )
     if db.execute("PRAGMA foreign_key_check").fetchall():
         raise ValueError("E2E control configuration has invalid foreign keys")
     if db.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
