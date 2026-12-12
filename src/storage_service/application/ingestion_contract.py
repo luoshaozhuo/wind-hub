@@ -15,6 +15,10 @@ class WriteUnconfirmedError(RuntimeError):
     """A write has uncertain durability and cannot confirm its Kafka offset."""
 
 
+class WriteNotStartedError(WriteUnconfirmedError):
+    """The adapter proved native STMT2 execution was never entered; safe to retry."""
+
+
 @dataclass(frozen=True, slots=True)
 class KafkaRecord:
     topic: str

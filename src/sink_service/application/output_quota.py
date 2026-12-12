@@ -1,0 +1,148 @@
+"""Per-worker bounded write ownership, independent of transport adapters."""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Callable, Coroutine, Mapping
+from typing import Any, TypeVar
+
+from sink_service.application.realtime import BatchOutcome
+
+T = TypeVar("T")
+
+
+class OutputQuota:
+    """One global, per-Sink and physical-endpoint admission gate.
+
+    Native operations retain all permits until the native Task actually
+    settles, even when the caller is cancelled. Capacity shrink never cancels
+    an already admitted operation.
+    """
+
+    def __init__(
+        self,
+        *,
+        global_capacity: int,
+        sink_capacities: Mapping[str, int],
+        endpoints: Mapping[str, str],
+    ) -> None:
+        self._condition = asyncio.Condition()
+        self._global_limit = self._valid(global_capacity)
+        self._sink_limits = {key: self._valid(value) for key, value in sink_capacities.items()}
+        self._endpoints = dict(endpoints)
+        if set(self._sink_limits) != set(self._endpoints):
+            raise ValueError("physical output quota targets are incomplete")
+        self._physical_limits = self._minimum_endpoints()
+        self._global_active = 0
+        self._sink_active = {key: 0 for key in self._sink_limits}
+        self._physical_active = {key: 0 for key in self._physical_limits}
+        # A cancelled native operation has UNKNOWN external effects. Quarantine
+        # the whole endpoint, not merely the Sink ID that submitted it.
+        self._quarantined_endpoints: set[str] = set()
+        self._release_tasks: set[asyncio.Task[None]] = set()
+
+    @staticmethod
+    def _valid(value: int) -> int:
+        if type(value) is not int or not 1 <= value <= 1024:
+            raise ValueError("Sink in-flight quota must be within 1..1024")
+        return value
+
+    def _minimum_endpoints(self) -> dict[str, int]:
+        limits: dict[str, int] = {}
+        for sink_id, endpoint in self._endpoints.items():
+            limits[endpoint] = min(limits.get(endpoint, 1024), self._sink_limits[sink_id])
+        return limits
+
+    async def _acquire(self, sink_id: str) -> None:
+        if sink_id not in self._sink_limits:
+            raise ValueError("unknown output Sink quota identity")
+        endpoint = self._endpoints[sink_id]
+        async with self._condition:
+            await self._condition.wait_for(
+                lambda: (
+                    endpoint in self._quarantined_endpoints
+                    or (
+                        self._global_active < self._global_limit
+                        and self._sink_active[sink_id] < self._sink_limits[sink_id]
+                        and self._physical_active[endpoint] < self._physical_limits[endpoint]
+                    )
+                )
+            )
+            if endpoint in self._quarantined_endpoints:
+                raise RuntimeError("physical Sink endpoint has UNKNOWN native I/O")
+            self._global_active += 1
+            self._sink_active[sink_id] += 1
+            self._physical_active[endpoint] += 1
+
+    async def _notify_quarantine(self) -> None:
+        async with self._condition:
+            self._condition.notify_all()
+
+    async def _release(self, sink_id: str) -> None:
+        endpoint = self._endpoints[sink_id]
+        async with self._condition:
+            self._global_active -= 1
+            self._sink_active[sink_id] -= 1
+            self._physical_active[endpoint] -= 1
+            self._condition.notify_all()
+
+    async def run(self, sink_id: str, operation: Callable[[], Coroutine[Any, Any, T]]) -> T:
+        await self._acquire(sink_id)
+
+        async def guarded_operation() -> T:
+            # An endpoint may become unsafe while this Task was queued for
+            # scheduling after admission. Never enter native I/O in that case.
+            if self._endpoints[sink_id] in self._quarantined_endpoints:
+                raise RuntimeError("physical Sink endpoint quarantined before native I/O")
+            return await operation()
+
+        try:
+            native: asyncio.Task[T] = asyncio.create_task(guarded_operation())
+        except BaseException:
+            await self._release(sink_id)
+            raise
+
+        def settle(completed: asyncio.Task[T]) -> None:
+            # A raised native exception is not proof of a rejected write:
+            # timeout, disconnect and adapter errors may follow a remote commit.
+            # Neither cancellation nor exceptional completion may release the
+            # endpoint permit or allow another write until authoritative fencing.
+            if completed.cancelled() or completed.exception() is not None:
+                self._quarantined_endpoints.add(self._endpoints[sink_id])
+                asyncio.create_task(self._notify_quarantine())
+                return
+            outcome = completed.result()
+            if isinstance(outcome, BatchOutcome) and outcome.native_unknown:
+                self._quarantined_endpoints.add(self._endpoints[sink_id])
+                asyncio.create_task(self._notify_quarantine())
+                return
+            release = asyncio.create_task(self._release(sink_id))
+            self._release_tasks.add(release)
+            release.add_done_callback(self._release_tasks.discard)
+
+        native.add_done_callback(settle)
+        return await asyncio.shield(native)
+
+    async def require_safe_shutdown(self) -> None:
+        """Wait for accounted terminal callbacks before certifying release."""
+        while self._release_tasks:
+            await asyncio.gather(*(asyncio.shield(task) for task in tuple(self._release_tasks)))
+        if self._quarantined_endpoints:
+            raise RuntimeError("physical Sink I/O remains quarantined and unsettled")
+        if self._global_active:
+            raise RuntimeError("physical Sink permits remain in flight")
+
+    def unsettled_for_sink(self, sink_id: str) -> bool:
+        """Report native ownership shared by all Sink IDs at one endpoint."""
+        endpoint = self._endpoints.get(sink_id)
+        return endpoint is not None and (
+            endpoint in self._quarantined_endpoints or self._physical_active[endpoint] > 0
+        )
+
+    @property
+    def quarantined_endpoints(self) -> frozenset[str]:
+        return frozenset(self._quarantined_endpoints)
+
+    @property
+    def in_flight(self) -> int:
+        return self._global_active

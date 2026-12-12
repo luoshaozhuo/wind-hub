@@ -1,0 +1,23 @@
+EVIDENCE source_sha256_before=363156224ca99c15c5d7114c28ea711887ac82fa8f05c2e4700cc84fbdba8eb0
+EVIDENCE dcems_json_sha256_before=45622fbd55da53e11085e7331e8ea70b5bc7f1eb3846be0f50b5fd6935e7c7b4
+EVIDENCE source_meta_db_version=[('1.0.0',)]
+EVIDENCE source_tables=45 views=17 triggers=56
+EVIDENCE prepare_release_seed=OK
+EVIDENCE staged_meta_db_version=[('2.1.0',)]
+EVIDENCE integrity_check='ok' foreign_key_violations=0
+EVIDENCE staged_tables=49 views=22 triggers=56
+EVIDENCE table_delta_added=['serv_energy_manager', 'serv_energy_manager_device', 'serv_energy_manager_mode', 'serv_energy_manager_point', 'serv_energy_manager_policy']
+EVIDENCE table_delta_removed=['meta_config_revision']
+EVIDENCE view_delta_added=['serv_energy_manager_device_view', 'serv_energy_manager_mode_view', 'serv_energy_manager_point_view', 'serv_energy_manager_policy_view', 'serv_energy_manager_view']
+EVIDENCE view_delta_removed=[]
+EVIDENCE trigger_missing_after_migration=[]
+EVIDENCE align_standard_seed_verify_rc=0
+EVIDENCE align_dcems_seed_verify_rc=0
+EVIDENCE reject_unsupported_schema=OK (unsupported release Seed Schema: [('0.0.1',)])
+EVIDENCE reject_destination_exists=OK (refusing to overwrite a release Seed)
+EVIDENCE reject_invalid_image_ref=OK (release image must be pinned as repository@sha256:<64hex>)
+EVIDENCE no_partial_publish=OK (raised=CalledProcessError, dest_exists=False, stage_leftovers=[])
+EVIDENCE source_sha256_after=363156224ca99c15c5d7114c28ea711887ac82fa8f05c2e4700cc84fbdba8eb0
+EVIDENCE dcems_json_sha256_after=45622fbd55da53e11085e7331e8ea70b5bc7f1eb3846be0f50b5fd6935e7c7b4
+EVIDENCE sources_unmodified=YES
+B2_VERIFY_ALL=PASS

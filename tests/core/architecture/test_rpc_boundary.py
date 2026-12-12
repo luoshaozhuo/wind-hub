@@ -36,6 +36,8 @@ _ALLOWED_PB2_PREFIXES = (
     "industrial_gateway/main.py",
     "data_generator/main.py",
     "configuration_service/",
+    # Deployment shares an outbound Configuration RPC adapter, never a wire-facing domain.
+    "deployment/infrastructure/",
     # DTO translation and all actual transport adapters are infrastructure.
     "collector/infrastructure/",
     "commander/infrastructure/",
@@ -43,6 +45,9 @@ _ALLOWED_PB2_PREFIXES = (
     "storage_service/infrastructure/",
     "industrial_gateway/infrastructure/",
     "data_generator/infrastructure/",
+    "energy_manager/infrastructure/",
+    "energy_manager/bootstrap.py",
+    "energy_manager/main.py",
     # CLI is an RPC client, never a cross-imported business process.
     "cli/",
 )

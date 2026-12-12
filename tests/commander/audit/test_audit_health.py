@@ -10,7 +10,7 @@ import pytest
 
 from commander.application.audit import AuditDelivery
 
-pytestmark = pytest.mark.module
+pytestmark = [pytest.mark.module, pytest.mark.functional, pytest.mark.mock_service]
 
 
 class _Journal:

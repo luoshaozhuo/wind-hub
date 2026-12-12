@@ -37,6 +37,7 @@
   },
   "dcems": {
     "db_container": "test-owned-dcems-db",
+    "db_password_env": "WIND_HUB_D12_DCEMS_DB_PASSWORD",
     "compose_project": "windhub-d12-dcems-unique",
     "database": "REAL_DCEMS_DB",
     "user_env": "WIND_HUB_D12_DCEMS_DB_USER",
@@ -63,7 +64,8 @@
   "commander": {
     "endpoint": "127.0.0.1:PORT",
     "container": "test-owned-commander",
-    "token_env": "WIND_HUB_D12_COMMANDER_TOKEN"
+    "token_env": "WIND_HUB_D12_COMMANDER_TOKEN",
+    "gateway_query_token_env": "WIND_HUB_D12_COMMANDER_GATEWAY_TOKEN"
   },
   "gateway_g1": {
     "endpoint": "127.0.0.1:PORT",
@@ -82,7 +84,7 @@
     "container": "test-owned-configuration",
     "schema_version": "1.0.0",
     "token_env": "WIND_HUB_D12_CONFIGURATION_TOKEN",
-    "expected_revision": "REPLACE_SQLITE_CONFIG_REVISION"
+    "expected_config_hash": "REPLACE_ACTUAL_GLOBAL_CONFIG_HASH"
   },
   "infrastructure_project": "windhub-d12-infra-unique",
   "nats": {

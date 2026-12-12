@@ -25,7 +25,7 @@ from commander.infrastructure.persistence.event_repository import EventRepositor
 
 from ..seed_events import seed_accept, seed_transition
 
-pytestmark = pytest.mark.module
+pytestmark = [pytest.mark.module, pytest.mark.reliability, pytest.mark.mock_service]
 
 
 class ScriptedTransport:

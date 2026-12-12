@@ -1,0 +1,153 @@
+{
+  "isolated": true,
+  "run_id": "d10-20261212-wx01",
+  "source_sha": "cf39a4d5b351b6d7ebb5d61b21368ae0e9d882c7",
+  "first_party_image_id": "sha256:e20f6147b77e56651e79a2a5deab3dc6213b13a00bf7f6e4a8f485ec0ce0efae",
+  "vendor_image_id": "sha256:30779cafbfc62090718db55e93c9bb857b2f7e831dad4ccc927cd8a137fe4e4e",
+  "business_project": "windhub-d12-business-20261212-wx01",
+  "configuration_project": "windhub-d12-config-20261212-wx01",
+  "infrastructure_project": "windhub-d12-infra-20261212-wx01",
+  "scenarios": {
+    "E2E-01": "isolated closed-loop scenario 1 (wx01 run)",
+    "E2E-02": "isolated closed-loop scenario 2 (wx01 run)",
+    "E2E-03": "isolated closed-loop scenario 3 (wx01 run)",
+    "E2E-04": "isolated closed-loop scenario 4 (wx01 run)",
+    "E2E-05": "isolated closed-loop scenario 5 (wx01 run)",
+    "E2E-06": "isolated closed-loop scenario 6 (wx01 run)"
+  },
+  "control_cases": {
+    "CTRL-01": "authorized single-point control case 1",
+    "CTRL-02": "authorized single-point control case 2",
+    "CTRL-03": "authorized single-point control case 3",
+    "CTRL-04": "authorized single-point control case 4",
+    "CTRL-05": "authorized single-point control case 5",
+    "CTRL-06": "authorized single-point control case 6"
+  },
+  "control_safety": {
+    "CTRL-07": "fail-closed control safety case 7",
+    "CTRL-08": "fail-closed control safety case 8",
+    "CTRL-09": "fail-closed control safety case 9",
+    "CTRL-10": "fail-closed control safety case 10"
+  },
+  "generator": {
+    "endpoint": "127.0.0.1:53061",
+    "scenario_id": "wind-plant-modbus",
+    "device_id": "WTG_SIM01",
+    "point_id": "sim_active_power__wtg_sim",
+    "token_env": "WIND_HUB_D12_GENERATOR_TOKEN",
+    "inject_token_env": "WIND_HUB_D12_GENERATOR_INJECT_TOKEN",
+    "recording_dir": "/tmp/windhub-int-recordings-20261212-wx01",
+    "container": "windhub-d12-business-20261212-wx01-data-generator-1"
+  },
+  "redis": {
+    "url_env": "WIND_HUB_D12_REDIS_URL",
+    "key": "windhub:simulation:collector-realtime:WTG_SIM01:sim_active_power__wtg_sim",
+    "container": "windhub-d12-infra-20261212-wx01-redis-1",
+    "device_id": "WTG_SIM01",
+    "point_id": "sim_active_power__wtg_sim"
+  },
+  "storage": {
+    "endpoint": "127.0.0.1:51110",
+    "wind_farm_id": "simulation",
+    "device_id": "WTG_SIM01",
+    "point_id": "sim_active_power__wtg_sim",
+    "token_env": "WIND_HUB_D12_STORAGE_TOKEN",
+    "container": "windhub-d12-business-20261212-wx01-storage-1",
+    "backup_enabled": false,
+    "export_token_env": "WIND_HUB_D12_STORAGE_EXPORT_TOKEN",
+    "backup_token_env": "WIND_HUB_D12_STORAGE_BACKUP_TOKEN"
+  },
+  "tdengine": {
+    "url_env": "WIND_HUB_D12_TDENGINE_URL",
+    "auth_env": "WIND_HUB_D12_TDENGINE_BASIC",
+    "sql": "SELECT device_id, 'sim_active_power__wtg_sim' AS point_id, ts, p_sim_active_power__wtg_sim_93391d961833e080 AS sample_value, quality FROM wh_simulation_f1f604fc141a8b4c.st_pt_cda67bc42e290435060928529a7f990af_3faadcef0b20e2be WHERE device_id = 'WTG_SIM01' AND p_sim_active_power__wtg_sim_93391d961833e080 IS NOT NULL",
+    "container": "windhub-d12-infra-20261212-wx01-tdengine-1"
+  },
+  "dcems": {
+    "db_container": "windhub-int-dcems-20261212-wx01-dc-ems-db-1",
+    "db_password_env": "WIND_HUB_D12_DCEMS_DB_PASSWORD",
+    "compose_project": "windhub-int-dcems-20261212-wx01",
+    "database": "ems",
+    "user_env": "WIND_HUB_D12_DCEMS_DB_USER",
+    "sql": "SELECT 'd10001' AS device_id, 'emsPowAct' AS point_id, (tm AT TIME ZONE 'UTC') AS sample_time, ems_pow_act * 1000 AS actual_value, 'GOOD' AS quality FROM data.d_d10001 WHERE ems_pow_act IS NOT NULL",
+    "url_env": "WIND_HUB_D12_DCEMS_URL",
+    "username_env": "WIND_HUB_D12_DCEMS_WEB_USER",
+    "password_env": "WIND_HUB_D12_DCEMS_WEB_PASSWORD",
+    "device_id": "d10001",
+    "control_point": "ctrlActPow",
+    "command_value_kw": 450,
+    "expected_feedback_w": 450000,
+    "feedback_point": "emsPowAct",
+    "feedback_sql": "SELECT 'd10001' AS device_id, 'emsPowAct' AS point_id, (tm AT TIME ZONE 'UTC') AS sample_time, ems_pow_act * 1000 AS actual_value, 'GOOD' AS quality FROM data.d_d10001 WHERE ems_pow_act IS NOT NULL",
+    "source_device_id": "WTG_SIM01",
+    "source_point_id": "sim_active_power__wtg_sim",
+    "measurement_point_id": "emsPowAct",
+    "server_container": "windhub-int-dcems-20261212-wx01-dc-ems-server-1"
+  },
+  "tolerance": {
+    "seconds": 3,
+    "value_relative": 0.005,
+    "storage_seconds": 0.02
+  },
+  "commander": {
+    "endpoint": "127.0.0.1:53052",
+    "container": "windhub-d12-business-20261212-wx01-commander-1",
+    "token_env": "WIND_HUB_D12_COMMANDER_TOKEN",
+    "gateway_query_token_env": "WIND_HUB_D12_COMMANDER_GATEWAY_TOKEN"
+  },
+  "gateway_g1": {
+    "endpoint": "127.0.0.1:50073",
+    "container": "windhub-d12-business-20261212-wx01-gateway-g1-1",
+    "token_env": "WIND_HUB_D12_GATEWAY_TOKEN",
+    "gateway_id": "gateway:gw-g1-wtg"
+  },
+  "gateway_g2": {
+    "endpoint": "127.0.0.1:53073",
+    "container": "windhub-d12-business-20261212-wx01-gateway-g2-1",
+    "token_env": "WIND_HUB_D12_GATEWAY2_TOKEN",
+    "gateway_id": "gateway-g2"
+  },
+  "configuration": {
+    "endpoint": "127.0.0.1:50051",
+    "container": "windhub-d12-config-20261212-wx01-configuration-1",
+    "schema_version": "2.1.0",
+    "token_env": "WIND_HUB_D12_CONFIGURATION_TOKEN",
+    "expected_config_hash": "effef634b87deb94516c6d46463529d81165b366ddfec641f7952ff8fea80506"
+  },
+  "nats": {
+    "container": "windhub-d12-infra-20261212-wx01-nats-1"
+  },
+  "kafka": {
+    "container": "windhub-d12-infra-20261212-wx01-kafka-1"
+  },
+  "recovery": {
+    "settle_seconds": 30,
+    "max_dataloss": 0,
+    "fault_hold_seconds": 7,
+    "min_source_persisted_fraction": {
+      "nats": "0.9",
+      "kafka": "0.9",
+      "redis": "0.9",
+      "tdengine": "0.9"
+    }
+  },
+  "services": {
+    "collector-realtime": {
+      "container": "windhub-d12-business-20261212-wx01-collector-realtime-1",
+      "endpoint": "127.0.0.1:53051"
+    },
+    "collector-reliable": {
+      "container": "windhub-d12-business-20261212-wx01-collector-reliable-1",
+      "endpoint": "127.0.0.1:50054"
+    },
+    "sink": {
+      "container": "windhub-d12-business-20261212-wx01-sink-1",
+      "endpoint": "127.0.0.1:50053"
+    },
+    "storage": {
+      "container": "windhub-d12-business-20261212-wx01-storage-1",
+      "endpoint": "127.0.0.1:51110"
+    }
+  },
+  "config_hash": "effef634b87deb94516c6d46463529d81165b366ddfec641f7952ff8fea80506"
+}

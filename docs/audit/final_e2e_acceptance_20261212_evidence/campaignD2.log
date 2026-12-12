@@ -1,0 +1,16 @@
+===== ER_NATS_ALL =====
+FAILED tests/cross_module/test_xmod_fault_recovery_real.py::test_xmod_001_nats_outage_and_source_driven_recovery[modbus]
+FAILED tests/cross_module/test_xmod_fault_recovery_real.py::test_xmod_001_nats_outage_and_source_driven_recovery[ads]
+FAILED tests/cross_module/test_xmod_fault_recovery_real.py::test_xmod_001_nats_outage_and_source_driven_recovery[iec104]
+3 failed in 0.35s
+===== ER_KAFKA_STORAGE_ALL =====
+FAILED tests/cross_module/test_xmod_fault_recovery_real.py::test_xmod_003_storage_backpressure_and_replay[storage-iec104]
+FAILED tests/cross_module/test_xmod_fault_recovery_real.py::test_xmod_003_storage_backpressure_and_replay[kafka-modbus]
+FAILED tests/cross_module/test_xmod_fault_recovery_real.py::test_xmod_003_storage_backpressure_and_replay[storage-modbus]
+4 failed in 0.39s
+===== TC004_RETRY =====
+/home/luosh/wind-hub/tests/cross_module/real_plc_contract.py:42: AssertionError
+=========================== short test summary info ============================
+FAILED tests/cross_module/test_xmod_tc_004_real.py::test_xmod_tc_004_vendor_gateway_commander_real_plc[modbus]
+1 failed in 0.33s
+===== DONE =====

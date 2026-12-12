@@ -21,8 +21,44 @@ from contracts.sample_batch import (
     SampleBatch,
 )
 from core.application import ProtocolSample
+from core.application.runtime_reload import RestartRequiredError
 
 logger = logging.getLogger(__name__)
+
+
+class _ResizableBatchQueue(asyncio.Queue[SampleBatch]):
+    """A bounded async queue with a checked runtime capacity.
+
+    Admission is decided by CollectorPublisher under its admission lock and
+    never by a blocking put, so a resize only has to retune the bound: there is
+    never a producer parked in put() waiting to be woken. A private mirror of
+    the pending batches keeps Reload validation able to inspect them without
+    reaching into asyncio.Queue internals.
+    """
+
+    def __init__(self, maxsize: int = 0) -> None:
+        super().__init__(maxsize=maxsize)
+        self._pending: deque[SampleBatch] = deque()
+
+    def resize(self, capacity: int) -> None:
+        if capacity <= 0 or self.qsize() > capacity:
+            raise RestartRequiredError("queued batches exceed new Collector capacity")
+        self._maxsize = capacity
+
+    def pending(self) -> list[SampleBatch]:
+        """Return the batches still queued, in queue order."""
+        return list(self._pending)
+
+    def put_nowait(self, item: SampleBatch) -> None:
+        super().put_nowait(item)
+        self._pending.append(item)
+
+    def get_nowait(self) -> SampleBatch:
+        # asyncio.Queue.get() delegates to get_nowait(), so this covers both
+        # the blocking and the non-blocking consumer.
+        item = super().get_nowait()
+        self._pending.popleft()
+        return item
 
 
 class CollectorPublisher:
@@ -83,7 +119,8 @@ class CollectorPublisher:
         self._max_samples = max_samples_per_batch
         self._max_bytes = max_batch_bytes
         self._enqueue_timeout_s = enqueue_timeout_s
-        self._queue: asyncio.Queue[SampleBatch] = asyncio.Queue(maxsize=capacity)
+        self._queue: _ResizableBatchQueue = _ResizableBatchQueue(maxsize=capacity)
+        self._active_batch: SampleBatch | None = None
         self._admission_lock = asyncio.Lock()
         self._queue_space = asyncio.Event()
         self._connection: Client | None = None
@@ -131,6 +168,51 @@ class CollectorPublisher:
     def update_site(self, site_id: str) -> None:
         """Change the site identity for subsequent batches only."""
         self._builder.update_site(site_id)
+
+    def reconfigure(
+        self,
+        *,
+        max_staleness_ms: int,
+        capacity: int,
+        max_samples_per_batch: int,
+        max_batch_bytes: int,
+        enqueue_timeout_s: float,
+    ) -> None:
+        """Validate outstanding immutable batches before changing admission."""
+        if capacity <= 0 or max_samples_per_batch <= 0 or max_batch_bytes <= 0:
+            raise ValueError("publisher limits must be positive")
+        if not 0 < enqueue_timeout_s <= 300:
+            raise ValueError("invalid enqueue timeout")
+        if self._delivery == "realtime" and max_staleness_ms <= 0:
+            raise ValueError("realtime staleness must be positive")
+        if self._queue.qsize() > capacity:
+            raise RestartRequiredError("queued source batches exceed new capacity")
+        pending = self._queue.pending()
+        if self._active_batch is not None:
+            pending.append(self._active_batch)
+        if self._outbox is not None:
+            pending.extend(self._outbox.recover())
+            self._outbox.validate_capacity(capacity)
+        for batch in {item.batch_id: item for item in pending}.values():
+            try:
+                batch.encode(max_samples=max_samples_per_batch, max_bytes=max_batch_bytes)
+            except ValueError as exc:
+                raise RestartRequiredError(
+                    "pending immutable batch exceeds new transport limits"
+                ) from exc
+        # A synchronous, no-await commit. The event loop cannot interleave
+        # new admissions between checks and the policy replacement.
+        self._builder.reconfigure(
+            max_staleness_ms=max_staleness_ms,
+            max_samples_per_batch=max_samples_per_batch,
+            max_batch_bytes=max_batch_bytes,
+        )
+        if self._outbox is not None:
+            self._outbox.set_capacity(capacity)
+        self._queue.resize(capacity)
+        self._max_samples = max_samples_per_batch
+        self._max_bytes = max_batch_bytes
+        self._enqueue_timeout_s = enqueue_timeout_s
 
     async def start(self) -> None:
         """Launch exactly one ordered publisher loop."""
@@ -242,6 +324,23 @@ class CollectorPublisher:
                         batch.model_copy(update={"publish_time": datetime.now(UTC)})
                         for batch in batches
                     ]
+                    # The admission wait above is a real suspension point, so a
+                    # Reload may have retuned the transport bounds after these
+                    # batches were packed. Re-check before the event becomes a
+                    # durable responsibility: a batch that can no longer be
+                    # encoded must be rejected whole, never persisted and later
+                    # stranded without a PubAck.
+                    for batch in batches:
+                        try:
+                            batch.encode(max_samples=self._max_samples, max_bytes=self._max_bytes)
+                        except ValueError as exc:
+                            self.last_error = "reliable event exceeds retuned transport limits"
+                            self.not_attempted += len(batches)
+                            self.failed += 1
+                            raise RuntimeError(
+                                "reliable event exceeds retuned transport limits; "
+                                "publication not accepted"
+                            ) from exc
                     self._outbox.append(tuple(batches))
                 for batch in batches:
                     self._queue.put_nowait(batch)
@@ -349,6 +448,7 @@ class CollectorPublisher:
     async def _run(self) -> None:
         while True:
             batch = await self._queue.get()
+            self._active_batch = batch
             self._queue_space.set()
             # One source acquisition event remains one transport batch (or
             # capacity-limited fragments). Stamp once at first send attempt;
@@ -389,6 +489,16 @@ class CollectorPublisher:
                         self.not_attempted += 1
                         if self._telemetry is not None:
                             self._telemetry.increment("collector.publisher.failed")
+                            self._telemetry.event(
+                                "ERROR",
+                                "nats",
+                                "BATCH_NOT_TRANSMITTABLE",
+                                str(exc),
+                            )
+                        # A durable batch that can no longer be encoded is not
+                        # retired silently: its Outbox row is deliberately left
+                        # in place so the responsibility stays visible instead
+                        # of being reported as delivered.
                         break
                     except Exception as exc:
                         self.last_error = str(exc)
@@ -411,6 +521,7 @@ class CollectorPublisher:
                         await asyncio.sleep(delay)
                         delay = min(30.0, delay * 2)
             finally:
+                self._active_batch = None
                 self._queue.task_done()
 
     async def stop(self) -> None:
@@ -449,7 +560,14 @@ class CollectorPublisher:
             finally:
                 try:
                     await asyncio.wait_for(self._connection.close(), timeout=2)
-                except TimeoutError:
+                except TimeoutError as exc:
+                    # An unresolved transport remains owned; do not report a
+                    # clean shutdown or discard the only handle to it.
                     logger.error("Collector NATS close exceeded deadline")
-                finally:
+                    raise RuntimeError("Collector NATS connection did not close") from exc
+                else:
                     self._connection = None
+        if self._outbox is not None:
+            # Outbox is closed only after the sender has stopped and transport
+            # ownership has settled; committed unacked batches remain on disk.
+            self._outbox.close()

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+from collections.abc import Iterable
 from pathlib import Path
 from types import ModuleType
 
@@ -20,6 +21,17 @@ def _checker() -> ModuleType:
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+def _minimal_entry() -> str:
+    return "import pytest\npytestmark = [pytest.mark.module, pytest.mark.functional]\n"
+
+
+def _write_owner_entries(tests: Path, owners: Iterable[str]) -> None:
+    for owner in sorted(owners):
+        directory = tests / owner
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / f"test_{owner}_entry.py").write_text(_minimal_entry(), encoding="utf-8")
 
 
 def test_current_test_tree_has_no_legacy_folders_or_markers() -> None:
@@ -56,8 +68,26 @@ def test_accepts_functional_owner_and_scope_markers(
     tests = tmp_path / "tests"
     (tests / "collector" / "publishing").mkdir(parents=True)
     (tests / "collector" / "publishing" / "test_batch.py").write_text(
-        "import pytest\npytestmark = [pytest.mark.module, pytest.mark.functional]\n",
+        _minimal_entry(),
         encoding="utf-8",
     )
+    _write_owner_entries(tests, checker.MODULE_TEST_OWNERS - {"collector"})
     monkeypatch.setattr(checker, "TESTS", tests)
     assert checker.check_test_structure() == []
+
+
+@pytest.mark.parametrize("owner", sorted(_checker().MODULE_TEST_OWNERS))
+def test_reports_module_without_dedicated_entrypoints(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    owner: str,
+) -> None:
+    checker = _checker()
+    tests = tmp_path / "tests"
+    _write_owner_entries(tests, checker.MODULE_TEST_OWNERS)
+    for path in sorted((tests / owner).rglob("test_*.py")):
+        path.unlink()
+    monkeypatch.setattr(checker, "TESTS", tests)
+    violations = checker.check_test_structure()
+    missing = [item for item in violations if "no dedicated test entrypoints" in item]
+    assert missing == [f"module has no dedicated test entrypoints: {owner}"]

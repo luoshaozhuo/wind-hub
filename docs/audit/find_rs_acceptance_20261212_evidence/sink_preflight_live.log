@@ -1,0 +1,6 @@
+    raise RuntimeError(f"Sink reliable preflight timed out: {last_error}")
+RuntimeError: Sink reliable preflight timed out: JetStream:AttributeError
+    asyncio.run(_preflight_dependencies(role, config_bytes, config_hash, initially_stopped))
+  File "/opt/wind-hub/src/sink_service/infrastructure/worker_process.py", line 538, in _preflight_dependencies
+    raise RuntimeError(f"Sink reliable preflight timed out: {last_error}")
+RuntimeError: Sink reliable preflight timed out: JetStream:AttributeError

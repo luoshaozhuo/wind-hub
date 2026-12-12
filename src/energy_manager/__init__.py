@@ -1,0 +1,1 @@
+"""EnergyManager business process package."""

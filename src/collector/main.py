@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import asyncio
 import json
 import logging
@@ -19,9 +20,10 @@ from collector.infrastructure.adapters.inbound.grpc.service import (
     CollectorCommonService,
     CollectorRpcService,
 )
+from collector.infrastructure.adapters.outbound.metrics_publisher import CollectorMetricsPublisher
 from collector.infrastructure.adapters.outbound.publisher import CollectorPublisher
 from collector.infrastructure.runtime_config import collector_plan
-from contracts import collector_pb2_grpc, common_pb2_grpc, service_config_control_pb2_grpc
+from contracts import collector_pb2_grpc, common_pb2_grpc
 from contracts import configuration_pb2 as config_pb
 from core.application import ProtocolPort, ProtocolRegistry
 from core.application.runtime_reload import (
@@ -32,12 +34,16 @@ from core.application.runtime_reload import (
 from core.domain import Device, PointTable
 from core.infrastructure.executor import configure_default_thread_pool
 from core.infrastructure.protocol import ADSDriver, IEC104Driver, ModbusDriver
+from core.infrastructure.rpc_auth import (
+    ScopedBearerInterceptor,
+    load_role_tokens,
+    method_scopes,
+)
 from core.infrastructure.runtime_config import (
     CurrentRuntimeConfig,
     RuntimeBootstrap,
     get_runtime_config,
 )
-from core.infrastructure.runtime_control import ServiceRuntimeControl
 
 _LOG = logging.getLogger(__name__)
 
@@ -62,7 +68,33 @@ def _static_signature(source: CurrentRuntimeConfig) -> tuple[object, ...]:
     dto = source.config.collector
     base = dto.service
     params = _parameters(source)
-    params.pop("enabled", None)
+    # Permission switches are safe to hot-apply: switch_task_state recomputes
+    # per-device permission and forces a runtime STOP where the persistent
+    # enable is gone. serv_collector_view exposes farm_enabled/effective_enabled
+    # as derived columns, so they must be excluded here or a Farm/Service enable
+    # toggle would masquerade as a static change and demand a restart.
+    for hot_parameter in (
+        "enabled",
+        "farm_enabled",
+        "effective_enabled",
+        "read_timeout_s",
+        "connect_timeout_s",
+        "watchdog_interval_s",
+        "shutdown_timeout_s",
+        "health_timeout_s",
+        "max_staleness_ms",
+        "queue_capacity",
+        "max_samples_per_batch",
+        "max_batch_bytes",
+        "enqueue_timeout_s",
+        "metrics_enabled",
+        "metrics_windows_s",
+        "metrics_publish_interval_s",
+        "metrics_max_staleness_s",
+        "metrics_event_capacity",
+        "metrics_pending_capacity",
+    ):
+        params.pop(hot_parameter, None)
     return (
         base.service_id,
         base.hostname,
@@ -74,9 +106,20 @@ def _static_signature(source: CurrentRuntimeConfig) -> tuple[object, ...]:
     )
 
 
-async def serve() -> None:
-    bootstrap = RuntimeBootstrap.from_environment()
-    initial = await get_runtime_config(bootstrap, config_pb.SERVICE_COLLECTOR)
+async def serve(bootstrap: RuntimeBootstrap | None = None) -> None:
+    bootstrap = bootstrap or RuntimeBootstrap.from_environment()
+    delay = 0.5
+    while True:
+        try:
+            initial = await get_runtime_config(bootstrap, config_pb.SERVICE_COLLECTOR)
+            break
+        except (grpc.RpcError, OSError, TimeoutError) as exc:
+            # No stale/local configuration fallback. Readiness is impossible
+            # until the authoritative Configuration RPC returns a valid DTO.
+            _LOG.warning("Collector is waiting for Configuration: %s", exc)
+            await asyncio.sleep(delay)
+            delay = min(10.0, delay * 2)
+    # Invalid Configuration DTO is a deterministic error, not a DNS outage.
     plan = collector_plan(initial.config)
     config = initial.config.collector
     settings = _parameters(initial)
@@ -85,6 +128,10 @@ async def serve() -> None:
     telemetry = CollectorTelemetry(
         event_limit=int(settings["metrics_event_capacity"]),
         windows_seconds=tuple(windows),
+        enabled=bool(settings["metrics_enabled"]),
+        publish_interval_s=float(settings["metrics_publish_interval_s"]),
+        max_staleness_s=float(settings["metrics_max_staleness_s"]),
+        pending_capacity=int(settings["metrics_pending_capacity"]),
     )
     publisher = CollectorPublisher(
         servers=[f"nats://{config.broker.hostname}:{config.broker.port}"],
@@ -111,7 +158,16 @@ async def serve() -> None:
     def driver(device: Device, table: PointTable) -> ProtocolPort:
         return registry.create(device.endpoint, table, device.protocol_options)
 
-    acquisition = CollectorAcquisition(driver, publisher, telemetry=telemetry)
+    metrics_publisher = CollectorMetricsPublisher(
+        servers=[f"nats://{config.broker.hostname}:{config.broker.port}"],
+        collector_id=bootstrap.service_id,
+        site_id=config.farm.farm_id,
+        telemetry=telemetry,
+        delivery_mode=str(settings["delivery_mode"]),
+    )
+    acquisition = CollectorAcquisition(
+        driver, publisher, telemetry=telemetry, metrics_subject=metrics_publisher
+    )
     effective = EffectiveConfiguration(
         source=initial,
         resource=CollectorCandidate(initial, plan),
@@ -131,7 +187,64 @@ async def serve() -> None:
         return candidate
 
     async def activate(candidate: CollectorCandidate) -> None:
-        await acquisition.switch_task_state(candidate.plan, revision=candidate.source.config_hash)
+        values = _parameters(candidate.source)
+        windows = tuple(json.loads(values["metrics_windows_s"]))
+        # Validate resource policy while the old generation remains active.
+        # The synchronous commit callback executes after old changed Sessions
+        # settle but before the new generation is visible or allowed to sample.
+        telemetry.validate_policy(
+            event_limit=int(values["metrics_event_capacity"]),
+            windows_seconds=windows,
+            publish_interval_s=float(values["metrics_publish_interval_s"]),
+            max_staleness_s=float(values["metrics_max_staleness_s"]),
+            pending_capacity=int(values["metrics_pending_capacity"]),
+        )
+
+        def apply_runtime() -> None:
+            old = _parameters(manager.current.source)
+            try:
+                # Publish policy and telemetry change in one no-await barrier.
+                # On failure, restore both previous policies before the
+                # acquisition generation is allowed to become visible.
+                publisher.reconfigure(
+                    max_staleness_ms=int(values.get("max_staleness_ms") or 500),
+                    capacity=int(values["queue_capacity"]),
+                    max_samples_per_batch=int(values["max_samples_per_batch"]),
+                    max_batch_bytes=int(values["max_batch_bytes"]),
+                    enqueue_timeout_s=float(values["enqueue_timeout_s"]),
+                )
+                telemetry.reconfigure(
+                    enabled=bool(values["metrics_enabled"]),
+                    event_limit=int(values["metrics_event_capacity"]),
+                    windows_seconds=windows,
+                    publish_interval_s=float(values["metrics_publish_interval_s"]),
+                    max_staleness_s=float(values["metrics_max_staleness_s"]),
+                    pending_capacity=int(values["metrics_pending_capacity"]),
+                )
+            except Exception:
+                publisher.reconfigure(
+                    max_staleness_ms=int(old.get("max_staleness_ms") or 500),
+                    capacity=int(old["queue_capacity"]),
+                    max_samples_per_batch=int(old["max_samples_per_batch"]),
+                    max_batch_bytes=int(old["max_batch_bytes"]),
+                    enqueue_timeout_s=float(old["enqueue_timeout_s"]),
+                )
+                telemetry.reconfigure(
+                    enabled=bool(old["metrics_enabled"]),
+                    event_limit=int(old["metrics_event_capacity"]),
+                    windows_seconds=tuple(json.loads(old["metrics_windows_s"])),
+                    publish_interval_s=float(old["metrics_publish_interval_s"]),
+                    max_staleness_s=float(old["metrics_max_staleness_s"]),
+                    pending_capacity=int(old["metrics_pending_capacity"]),
+                )
+                raise
+            metrics_publisher.refresh()
+
+        await acquisition.switch_task_state(
+            candidate.plan,
+            revision=candidate.source.config_hash,
+            apply_runtime=apply_runtime,
+        )
 
     async def discard(_candidate: CollectorCandidate) -> None:
         return None
@@ -147,7 +260,25 @@ async def serve() -> None:
         discard=discard,
         close_old=close_old,
     )
-    server = grpc.aio.server()
+    scopes = method_scopes(
+        "windhub.collector.v1.CollectorService",
+        {
+            "ListDevices",
+            "GetDevice",
+            "ListPoints",
+            "GetPoint",
+            "ReadPoints",
+            "ListTasks",
+            "GetTask",
+            "GetPublishingStatus",
+        },
+        {"StartTask", "StopTask", "InterrogateDevice"},
+    )
+    authorizer = ScopedBearerInterceptor(
+        load_role_tokens("COLLECTOR", ("query", "control", "config")),
+        scopes,
+    )
+    server = grpc.aio.server(interceptors=[authorizer])
     common_pb2_grpc.add_CommonServiceServicer_to_server(
         CollectorCommonService(bootstrap.service_id, manager, acquisition, publisher, telemetry),
         server,
@@ -155,9 +286,6 @@ async def serve() -> None:
     collector_pb2_grpc.add_CollectorServiceServicer_to_server(
         CollectorRpcService(manager, acquisition, publisher),
         server,
-    )
-    service_config_control_pb2_grpc.add_ServiceConfigControlServicer_to_server(
-        ServiceRuntimeControl(manager), server
     )
     host = config.service.bind_host
     endpoint = f"[{host}]:{config.service.port}" if ":" in host else f"{host}:{config.service.port}"
@@ -169,26 +297,59 @@ async def serve() -> None:
         loop.add_signal_handler(signum, stopped.set)
     started_acquisition = False
     started_server = False
+    started_metrics = False
     try:
         await acquisition.start(plan, revision=initial.config_hash)
         started_acquisition = True
         if acquisition.errors:
-            raise RuntimeError(f"Collector startup could not apply plan: {acquisition.errors}")
+            _LOG.warning("Collector degraded devices: %s", acquisition.errors)
+        await metrics_publisher.start()
+        started_metrics = True
         await server.start()
         started_server = True
         _LOG.info("Collector %s listening at %s", bootstrap.service_id, endpoint)
         await stopped.wait()
     finally:
-        if started_server:
-            await server.stop(grace=5)
-        if started_acquisition:
-            await acquisition.stop()
+        try:
+            if started_server:
+                await server.stop(grace=5)
+        finally:
+            try:
+                if started_metrics:
+                    await metrics_publisher.stop()
+            finally:
+                if started_acquisition:
+                    await acquisition.stop()
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="windhub-collector")
+    parser.add_argument("--configuration-endpoint")
+    parser.add_argument("--service-id")
+    args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO)
     try:
-        asyncio.run(serve())
+        if args.configuration_endpoint is None and args.service_id is None:
+            bootstrap = RuntimeBootstrap.from_environment()
+        elif args.configuration_endpoint and args.service_id:
+            endpoint = args.configuration_endpoint
+            host, separator, port = endpoint.partition(":")
+            if (
+                args.service_id.strip() != args.service_id
+                or host != "configuration"
+                or separator != ":"
+                or not port.isascii()
+                or not port.isdecimal()
+                or not 1 <= int(port) <= 65535
+            ):
+                raise ValueError("invalid Collector runtime bootstrap arguments")
+            bootstrap = RuntimeBootstrap(
+                service_id=args.service_id,
+                configuration_endpoint=endpoint,
+            )
+        else:
+            raise ValueError("both --service-id and --configuration-endpoint are required")
+        asyncio.run(serve(bootstrap))
     except (ValueError, RuntimeError, OSError, grpc.RpcError) as exc:
         _LOG.error("Collector process stopped: %s", exc)
         return 1

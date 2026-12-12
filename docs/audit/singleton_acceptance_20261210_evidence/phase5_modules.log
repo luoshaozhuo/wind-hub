@@ -1,0 +1,45 @@
+##### collector #####
+......................................I1210 13:41:30.863051  466565 chttp2_transport.cc:1400] ipv4:127.0.0.1:34373: Got goaway [2] err=UNAVAILABLE:GOAWAY received; Error code: 2; Debug Text: Cancelling all calls {http2_error:2}
+.................................. [ 54%]
+...........................................................              [100%]
+131 passed in 18.49s
+##### RC:0 #####
+##### commander #####
+........................................................................ [ 34%]
+........................................................................ [ 68%]
+...................................................................      [100%]
+211 passed in 32.22s
+##### RC:0 #####
+##### industrial_gateway #####
+........................................................................ [ 51%]
+...................................................................      [100%]
+139 passed in 14.67s
+##### RC:0 #####
+##### data_generator #####
+tests/data_generator/scenarios/test_proto_descriptor.py::test_claim_targets_contract_fields
+  /home/luosh/miniconda3/envs/wind-hub/lib/python3.11/site-packages/_pytest/python.py:157: DeprecationWarning: label() is deprecated. Use is_required() or is_repeated() instead.
+    result = testfunction(**testargs)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+206 passed, 6 warnings in 1.95s
+##### RC:0 #####
+##### energy_manager #####
+........................................................................ [ 59%]
+....................s.............................                       [100%]
+121 passed, 1 skipped in 23.13s
+##### RC:0 #####
+##### cli #####
+=========================== short test summary info ============================
+FAILED tests/cli/deployment/test_current_cli_contract.py::test_deploy_refuses_loopback_only_grpc_listener
+FAILED tests/cli/deployment/test_current_cli_contract.py::test_deploy_rejects_gateway_role_crossed_industrial_networks
+FAILED tests/cli/deployment/test_current_cli_contract.py::test_deploy_rejects_gateway_missing_role_industrial_network
+FAILED tests/cli/deployment/test_current_cli_contract.py::test_deploy_accepts_distinct_gateway_roles_with_role_industrial_bindings
+4 failed, 64 passed in 2.01s
+##### RC:0 #####
+##### scripts #####
+........................................................................ [ 31%]
+........................................................................ [ 63%]
+........................................................................ [ 94%]
+............                                                             [100%]
+228 passed in 10.98s
+##### RC:0 #####

@@ -8,6 +8,8 @@ from storage_service.domain.quality_bitmap import (
     unpack_quality_bitmap,
 )
 
+pytestmark = [pytest.mark.unit, pytest.mark.functional]
+
 
 def test_low_bit_first_and_cross_byte_boundary() -> None:
     values = [0, 1, 2, 3, 3, 2, 1, 0, 1]

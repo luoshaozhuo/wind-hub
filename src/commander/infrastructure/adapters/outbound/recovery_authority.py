@@ -29,6 +29,7 @@ class IsolationAuthorityClient:
         client_cert: Path,
         client_key: Path,
         instance_id: str,
+        bearer_token: str,
         timeout: float = 5.0,
     ) -> None:
         target = urlparse(url)
@@ -42,6 +43,13 @@ class IsolationAuthorityClient:
             raise ValueError("recovery authority requires a trusted HTTPS endpoint")
         if not instance_id or timeout <= 0:
             raise ValueError("invalid recovery authority identity or timeout")
+        if (
+            len(bearer_token) < 32
+            or not bearer_token.isascii()
+            or any(not 33 <= ord(char) <= 126 for char in bearer_token)
+        ):
+            raise ValueError("invalid recovery authority Bearer credential")
+        self._authorization = f"Bearer {bearer_token}"
         self._host = target.hostname
         self._port = target.port or 443
         self._path = target.path or "/"
@@ -85,7 +93,10 @@ class IsolationAuthorityClient:
                     "POST",
                     self._path,
                     body=payload,
-                    headers={"Content-Type": "application/json"},
+                    headers={
+                        "Content-Type": "application/json",
+                        "Authorization": self._authorization,
+                    },
                 )
                 response = connection.getresponse()
                 # Never follow redirects: that could disclose credentials

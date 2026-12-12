@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from datetime import UTC, datetime, timedelta, timezone
 
@@ -10,9 +11,9 @@ import pytest
 from contracts.sample_batch import SampleBatch, SampleItem
 from sink_service.application.business_projection import BusinessValue
 from sink_service.infrastructure.adapters.outbound.kafka_wire import encode_kafka_wide
-from storage_service.domain.wide_record import WideRecord
+from storage_service.domain.wide_record import WideRecord, parse_wide_envelope
 
-pytestmark = [pytest.mark.module]
+pytestmark = [pytest.mark.unit, pytest.mark.functional]
 
 FARM = "farm-a"
 DEVICE = "WT001"
@@ -72,20 +73,63 @@ def _batch(value: int | float | bool | str | None, sampled: datetime) -> SampleB
     )
 
 
+def _declared_type(value: int | float | bool | str | None) -> str:
+    """历史 PointTable 声明类型必须与样本标量一致。"""
+    if type(value) is bool:
+        return "bool"
+    if type(value) is int:
+        return "int64"
+    if type(value) is float:
+        return "float64"
+    if type(value) is str:
+        return "str"
+    return "float64"
+
+
 def _encode(
     batch: SampleBatch,
     *,
     level: str = "protocol",
     projection: dict[str, BusinessValue] | None = None,
+    declared_type: str = "float64",
 ) -> bytes:
     return encode_kafka_wide(
         batch,
         batch.samples,
         device_config_id=CONFIG_ID,
-        physical_points=("p000" if level != "business" else "bp.p000",),
+        # point_id 始终是源物理点身份；BUSINESS 业务身份只进 business_point_id。
+        physical_points=("p000",),
+        point_types={"p000": declared_type},
         data_level=level,  # type: ignore[arg-type]
         business_values=projection,
     )
+
+
+def _reference_typed(value: int | float | bool | str | None) -> tuple[str | None, object]:
+    """独立于生产实现的冻结原生类型映射。"""
+    if value is None:
+        return None, None
+    if type(value) is bool:
+        return "bool", value
+    if type(value) is int:
+        return "i64", str(value)
+    if type(value) is float:
+        return "f64", value
+    return "text", value
+
+
+def _reference_record_id() -> str:
+    identity = json.dumps(
+        [3, "b-parity", "protocol", FARM, DEVICE, CONFIG_ID, POINT_TABLE],
+        ensure_ascii=False,
+        separators=(",", ":"),
+        allow_nan=False,
+    ).encode("utf-8")
+    return "rec_" + hashlib.sha256(identity).hexdigest()
+
+
+def _reference_timestamp(value: datetime) -> str:
+    return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
 
 
 @pytest.mark.parametrize("value", VALUES)
@@ -96,15 +140,33 @@ def test_wide_protocol_bytes_match_independent_reference(
 ) -> None:
     batch = _batch(value, sample_time)
     decoded = SampleBatch.decode(batch.encode(), "reliable", subject=batch.subject())
-    wire = _encode(decoded)
+    wire = _encode(decoded, declared_type=_declared_type(value))
+    value_type, wire_value = _reference_typed(value)
     expected = {
         "schema_version": 3,
+        "record_id": _reference_record_id(),
+        "batch_id": "b-parity",
         "wind_farm_id": FARM,
-        "device_config_id": CONFIG_ID,
+        "collector_id": "collector-1",
+        "task_id": "task-r9",
         "device_id": DEVICE,
+        "device_type": "wind_turbine",
+        "device_config_id": CONFIG_ID,
+        "point_table_id": POINT_TABLE,
         "data_level": "protocol",
-        "sample_time": sample_time.astimezone(UTC).isoformat().replace("+00:00", "Z"),
-        "points": {"p000": [value, 1]},
+        "sample_time": _reference_timestamp(sample_time),
+        "publish_time": _reference_timestamp(NOW),
+        "points": [
+            {
+                "point_id": "p000",
+                "sample_id": "s-parity-0",
+                "business_point_id": None,
+                "unit": None,
+                "quality": "good",
+                "value_type": value_type,
+                "value": wire_value,
+            }
+        ],
     }
     reference = json.dumps(
         expected,
@@ -117,18 +179,37 @@ def test_wide_protocol_bytes_match_independent_reference(
     assert row.values == (value,)
 
 
-def test_wide_wire_has_only_seven_authoritative_envelope_fields() -> None:
+def test_wide_wire_has_the_frozen_fourteen_member_envelope() -> None:
     payload = json.loads(_encode(_batch(1.5, TIMES[0])))
     assert list(payload) == [
         "schema_version",
+        "record_id",
+        "batch_id",
         "wind_farm_id",
-        "device_config_id",
+        "collector_id",
+        "task_id",
         "device_id",
+        "device_type",
+        "device_config_id",
+        "point_table_id",
         "data_level",
         "sample_time",
+        "publish_time",
         "points",
     ]
-    assert payload["points"] == {"p000": [1.5, 1]}
+    assert payload["schema_version"] == 3
+    assert payload["record_id"] == _reference_record_id()
+    assert payload["points"] == [
+        {
+            "point_id": "p000",
+            "sample_id": "s-parity-0",
+            "business_point_id": None,
+            "unit": None,
+            "quality": "good",
+            "value_type": "f64",
+            "value": 1.5,
+        }
+    ]
 
 
 def test_protocol_rejects_business_projection() -> None:
@@ -138,8 +219,8 @@ def test_protocol_rejects_business_projection() -> None:
 
 
 def test_raw_requires_original_bytes() -> None:
-    with pytest.raises(ValueError, match="RAW requires"):
-        _encode(_batch(1.0, TIMES[0]), level="raw")
+    with pytest.raises(ValueError, match="original bytes"):
+        _encode(_batch(1.0, TIMES[0]), level="raw", declared_type="float64")
 
 
 def test_business_requires_complete_projection() -> None:
@@ -160,9 +241,15 @@ def test_business_projection_uses_business_point_identity() -> None:
         ),
     }
     raw = _encode(batch, level="business", projection=projection)
-    record = WideRecord.from_kafka_json(raw, physical_points=("bp.p000",))
-    assert record.values == (2.5,)
-    assert record.point_ids == ("bp.p000",)
+    parsed = parse_wide_envelope(raw)
+    assert tuple(parsed.points) == ("p000",)
+    entry = parsed.points["p000"]
+    assert entry["point_id"] == "p000"
+    assert entry["business_point_id"] == "bp.p000"
+    assert entry["unit"] == "kilowatt"
+    row = WideRecord.from_kafka_json(raw, physical_points=("p000",))
+    assert row.values == (2.5,)
+    assert row.point_ids == ("p000",)
 
 
 @pytest.mark.parametrize("bad_payload", [b"not-json", b'{"schema_version":3,"points":NaN}'])

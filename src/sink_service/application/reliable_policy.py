@@ -47,10 +47,9 @@ def select_reliable(
     if not point_ids:
         raise ValueError("configured Device PointGroup is empty")
     if kafka:
-        if point_ids is not None and point_ids != frozenset(
-            item.point_id for item in batch.samples
-        ):
-            raise ValueError("Kafka wide delivery must select complete device samples")
+        # PointGroup membership for historical Kafka batches is validated
+        # against the archived PointTable at the serialization boundary.
+        # Today's PointGroup must never reject a complete old-version row.
         items = batch.samples
         key = ":".join((batch.wind_farm_id, batch.device_id)).encode("utf-8")
         # Use stable device-lock affinity regardless of Python hash randomization.

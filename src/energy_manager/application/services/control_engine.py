@@ -1,0 +1,346 @@
+"""EnergyManager 纯应用控制核心：源采纳、独立周期及待发候选。
+
+这里不注册网络服务、不读取 SQLite/Redis、不直接发送 Commander 指令。
+所有调用由未来的 Bootstrap 受管任务执行，且只按已认领的绝对时槽计算。
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Mapping
+from dataclasses import dataclass, replace
+from threading import RLock
+
+from energy_manager.application.dto.control_input import (
+    Mode,
+)
+from energy_manager.application.services.control_cycle import (
+    ActiveConfig,
+    AllocationCandidate,
+    Calculation,
+    ControlCalculator,
+    CycleCoordinator,
+)
+from energy_manager.application.services.device_state_updater import DeviceStateUpdater
+from energy_manager.application.services.joint_candidate import (
+    JointCandidate,
+    OutputPipeline,
+)
+from energy_manager.application.services.runtime_slots import (
+    RuntimeSlots,
+    TaskSchedule,
+)
+from energy_manager.application.use_cases.control_input import ControlInputManager
+from energy_manager.domain.entities.device import (
+    DeviceDefinition,
+    DeviceState,
+)
+from energy_manager.domain.services.allocation_planner import (
+    AllocationSettings,
+    SpecialCommand,
+)
+from energy_manager.domain.value_objects.device import (
+    Interval,
+    Sample,
+)
+
+
+class EngineError(ValueError):
+    """周期前置条件、策略映射或源状态不满足控制安全要求。"""
+
+
+_SAFETY_ROLES = frozenset(
+    {
+        "is_fault",
+        "is_maintenance",
+        "is_grid_connected",
+        "local_state_rep",
+        "is_test",
+        "p_enabled",
+        "q_enabled",
+        "p_external",
+        "q_external",
+        "p_min_rep",
+        "p_max_rep",
+        "q_min_rep",
+        "q_max_rep",
+        "p_avail_rep",
+        "p_ch_max",
+        "p_dis_max",
+        "comm_state_rep",
+    }
+)
+
+
+@dataclass(frozen=True, slots=True)
+class EngineSettings:
+    """完整运行期策略只读对象；由第三阶段配置适配器强类型编译。"""
+
+    active_config: ActiveConfig
+    schedule: TaskSchedule
+    devices: tuple[DeviceDefinition, ...]
+    allocation: Mapping[tuple[Mode, str, str], AllocationSettings]
+    special_commands: Mapping[tuple[str, str], SpecialCommand]
+
+
+@dataclass(frozen=True, slots=True)
+class EngineSendDecision:
+    """一个发送槽只能产生一次候选审核决策，不能视为已提交指令。"""
+
+    slot_index: int
+    generation: int
+    joint: JointCandidate | None
+
+
+class ControlEngine:
+    """独立的 P/Q 控制调度和计算；提交前调用方必须再次校验权限。"""
+
+    def __init__(
+        self,
+        *,
+        settings: EngineSettings,
+        inputs: ControlInputManager,
+        calculator: ControlCalculator,
+        monotonic_anchor: float,
+    ) -> None:
+        ids = [device.device_id for device in settings.devices]
+        if len(ids) != len(set(ids)):
+            raise EngineError("duplicate device definition")
+        self._lock = RLock()
+        self._settings = settings
+        self._inputs = inputs
+        self._updater = DeviceStateUpdater()
+        self._pending: dict[str, tuple[Interval | None, Interval | None]] = {}
+        self._cycle = CycleCoordinator(
+            inputs=inputs,
+            calculator=calculator,
+            active_config=settings.active_config,
+        )
+        self._slots = RuntimeSlots(anchor=monotonic_anchor, schedule=settings.schedule)
+        self._output_pipeline = OutputPipeline()
+
+    def ingest(self, device_id: str, role: str, sample: Sample) -> bool:
+        """只接受源时标递增样本；安全变更立即让待发候选失效。"""
+        with self._lock:
+            if device_id not in {item.device_id for item in self._settings.devices}:
+                raise EngineError("unconfigured source device")
+            changed = self._updater.ingest(device_id, role, sample)
+            if changed and role in _SAFETY_ROLES:
+                self._cycle.invalidate_candidates()
+            return changed
+
+    def invalidate_candidates(self) -> None:
+        """Fail closed after any control-cycle computation failure."""
+        with self._lock:
+            self._cycle.invalidate_candidates()
+
+    def set_pending(
+        self,
+        device_id: str,
+        *,
+        p: Interval | None,
+        q: Interval | None,
+    ) -> None:
+        """接收 Commander 在途指令及响应不确定性的可信运行区间。"""
+        with self._lock:
+            if device_id not in {item.device_id for item in self._settings.devices}:
+                raise EngineError("unknown pending-command device")
+            previous = self._pending.get(device_id)
+            if previous != (p, q):
+                self._pending[device_id] = (p, q)
+                self._cycle.invalidate_candidates()
+
+    def tick_state(self, *, now_monotonic: float, now_utc: float, busy: bool = False) -> int | None:
+        """按固定状态槽一次发布全部设备状态；逐设备异常保留诊断。"""
+        with self._lock:
+            claimed = self._slots.claim("state", now=now_monotonic, busy=busy)
+            if claimed is None:
+                return None
+            if not math.isfinite(now_utc):
+                raise EngineError("invalid UTC state time")
+            records = tuple(
+                self._updater.build(
+                    definition,
+                    now=now_utc,
+                    pending_p=self._pending.get(definition.device_id, (None, None))[0],
+                    pending_q=self._pending.get(definition.device_id, (None, None))[1],
+                )
+                for definition in self._settings.devices
+            )
+            return self._cycle.publish_states(
+                records, config_hash=self._settings.active_config.config_hash
+            )
+
+    def tick_target(
+        self,
+        channel: str,
+        *,
+        now_monotonic: float,
+        now_utc: float,
+        sampled_at_s: float,
+        measured: Mapping[str, float],
+        busy: bool = False,
+    ) -> Calculation | None:
+        """独立控制目标槽；当前有效模式由 InputManager 唯一决定。"""
+        if channel not in {"p", "q"}:
+            raise EngineError("unknown channel")
+        with self._lock:
+            selected = self._inputs.selected(channel, now=now_utc)
+            if selected is None:
+                self._cycle.invalidate_candidates()
+                return None
+            claimed = self._slots.claim(
+                f"target_{selected.mode.value}", now=now_monotonic, busy=busy
+            )
+            if claimed is None:
+                return None
+            _, slot = claimed
+            snapshot = self._cycle.capture(channel, slot, now=now_utc)
+            if snapshot is None:
+                return None
+            return self._cycle.calculate(snapshot, measured=measured, sampled_at_s=sampled_at_s)
+
+    def tick_allocation(
+        self,
+        channel: str,
+        *,
+        now_monotonic: float,
+        now_utc: float,
+        busy: bool = False,
+    ) -> AllocationCandidate | None:
+        """独立分配槽允许复用仍有效的上一目标计算结果。"""
+        if channel not in {"p", "q"}:
+            raise EngineError("unknown channel")
+        with self._lock:
+            selected = self._inputs.selected(channel, now=now_utc)
+            if selected is None:
+                self._cycle.invalidate_candidates()
+                return None
+            claimed = self._slots.claim(
+                f"allocation_{selected.mode.value}", now=now_monotonic, busy=busy
+            )
+            if claimed is None:
+                return None
+            _, slot = claimed
+            snapshot = self._cycle.capture(channel, slot, now=now_utc)
+            if snapshot is None:
+                return None
+            calculation = self._cycle.last_calculation(channel)
+            if calculation is None:
+                return None
+            # 方向以本轮可信实测总量判定，不能用旧受理命令代替。
+            measurement = 0.0
+            for state in snapshot.states:
+                actual = state.numeric("p_meas" if channel == "p" else "q_meas", now_utc)
+                if actual is None:
+                    raise EngineError("missing measured farm power")
+                measurement += actual
+            direction = "up" if calculation.target >= measurement else "down"
+            config = self._settings.allocation.get((snapshot.selected.mode, channel, direction))
+            if config is None:
+                raise EngineError("allocation policy missing for mode/direction")
+            return self._cycle.allocate(
+                snapshot,
+                calculation,
+                settings=config,
+                specials=self._settings.special_commands,
+            )
+
+    def tick_send(
+        self,
+        *,
+        now_monotonic: float,
+        now_utc: float,
+        busy: bool = False,
+    ) -> EngineSendDecision | None:
+        """一次发送槽返回经联合校验的候选，供第三阶段 Commander 提交。"""
+        with self._lock:
+            claimed = self._slots.claim("send", now=now_monotonic, busy=busy)
+            if claimed is None:
+                return None
+            generation, slot = claimed
+            config_hash, revision, states = self._cycle.current_state()
+            if revision == 0:
+                return EngineSendDecision(slot.index, generation, None)
+            p = self._cycle.latest_candidate("p", now=now_utc)
+            q = self._cycle.latest_candidate("q", now=now_utc)
+            joint = self._output_pipeline.process(
+                p_candidate=p,
+                q_candidate=q,
+                states=states,
+                inputs=self._inputs,
+                config_hash=config_hash,
+                state_revision=revision,
+                now=now_utc,
+            )
+            return EngineSendDecision(slot.index, generation, joint)
+
+    def tick_query(self, *, now_monotonic: float, busy: bool = False) -> int | None:
+        """原请求结果查询有独立固定周期；不得构造新的命令请求 ID。"""
+        with self._lock:
+            claimed = self._slots.claim("query", now=now_monotonic, busy=busy)
+            return claimed[1].index if claimed is not None else None
+
+    def apply_runtime(
+        self,
+        settings: EngineSettings,
+        *,
+        monotonic_anchor: float,
+        calculator: ControlCalculator | None = None,
+        control_settings_changed: bool = False,
+        timing_changed: bool = False,
+        device_inputs_changed: bool = False,
+    ) -> None:
+        """由已验证安全周期边界调用，原子替换内部运行策略。"""
+        ids = [device.device_id for device in settings.devices]
+        if len(set(ids)) != len(ids):
+            raise EngineError("duplicate new device identity")
+        with self._lock:
+            old_hash = self._settings.active_config.config_hash
+            if old_hash == settings.active_config.config_hash:
+                return
+            self._cycle.replace_config(
+                settings.active_config,
+                calculator=calculator,
+                controls_changed=control_settings_changed,
+            )
+            self._settings = settings
+            if device_inputs_changed:
+                self._updater = DeviceStateUpdater()
+                self._pending.clear()
+            if timing_changed:
+                self._slots.reconfigure(
+                    anchor=monotonic_anchor,
+                    schedule=settings.schedule,
+                )
+
+    def apply_global_hash(self, value: str, *, applied_at: float) -> None:
+        """Re-pin cycles after unrelated Configuration View changes.
+
+        All new cycles use the global hash; controller integrals are retained,
+        while old candidates and stale state snapshots are safely discarded.
+        """
+        with self._lock:
+            replacement = replace(self._settings, active_config=ActiveConfig(value, applied_at))
+            self.apply_runtime(
+                replacement,
+                monotonic_anchor=applied_at,
+                control_settings_changed=False,
+                timing_changed=False,
+                device_inputs_changed=False,
+            )
+
+    def current_states(self) -> tuple[DeviceState, ...]:
+        """Return the latest immutable device state snapshot for Watch."""
+        with self._lock:
+            return self._cycle.current_state()[2]
+
+    def config_hash(self) -> str:
+        """Read the active global hash through the published engine boundary."""
+        return self._cycle.current_state()[0]
+
+    def next_due(self, *, now_monotonic: float) -> float:
+        return self._slots.next_due(now=now_monotonic)
+
+    def missed_slots(self) -> Mapping[str, int]:
+        return self._slots.missed()

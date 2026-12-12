@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-import json
+import hashlib
 import threading
 import uuid
 from collections import Counter
@@ -34,6 +34,7 @@ from storage_service.infrastructure.adapters.outbound.metadata_store import Meta
 from storage_service.infrastructure.adapters.outbound.tdengine_backend import TDengineBackend
 from tests.fixtures.services.r5_stack import R5Stack, docker_available, down_stack, up_stack
 from tests.storage_service.config_factory import build_storage_config
+from tests.support.kafka_wire_v3 import build_record, encode_record, point_entry
 
 _SEMANTIC_TABLES: dict[str, configuration_pb.RuntimePointTable] = {}
 
@@ -135,6 +136,20 @@ class _Resolver:
 class _Evidence:
     def __init__(self) -> None:
         self.blocks: list[tuple[str, int, int, str, bytes]] = []
+        self.identities: dict[str, str] = {}
+
+    def reserve_kafka_records(self, records: list[tuple[str, bytes, str, int, int]]) -> int | None:
+        # 与 MetadataStore 相同的冻结语义：整批原子、边扫边记，同批内重复也会
+        # 被发现；同 record_id 不同字节返回首个冲突下标且不做任何预留。
+        staged: dict[str, str] = {}
+        for position, (record_id, payload, _topic, _partition, _offset) in enumerate(records):
+            digest = hashlib.sha256(payload).hexdigest()
+            previous = self.identities.get(record_id, staged.get(record_id))
+            if previous is not None and previous != digest:
+                return position
+            staged[record_id] = digest
+        self.identities.update(staged)
+        return None
 
     def block_partition(
         self, topic: str, partition: int, offset: int, reason: str, payload: bytes
@@ -208,10 +223,12 @@ def _schema(
         )
     point_table_id = point_table_identity(table)
     _SEMANTIC_TABLES[point_table_id] = table
+    # 冻结设计：RAW 等级保存真实原始字节（VARBINARY），其余等级为解码标量。
+    sql_type = "VARBINARY(4)" if level is WideDataLevel.RAW else "DOUBLE"
     return WideSchema.build(
         point_table_id=point_table_id,
         data_level=level,
-        points=tuple(PhysicalPoint(f"p{index:03d}", "DOUBLE") for index in range(POINT_COUNT)),
+        points=tuple(PhysicalPoint(f"p{index:03d}", sql_type) for index in range(POINT_COUNT)),
         max_row_bytes=65536,
     )
 
@@ -239,9 +256,24 @@ def _sample_time(timestamp_us: int) -> str:
     )
 
 
-def _expected_value(base: int, index: int, quality_shift: int) -> float | None:
+_QUALITY_NAMES = {
+    0: "not_collected",
+    1: "good",
+    2: "bad",
+    3: "uncertain",
+}
+
+
+def _expected_value(
+    base: int, index: int, quality_shift: int, *, level: WideDataLevel = WideDataLevel.PROTOCOL
+) -> float | bytes | None:
     quality = (index + quality_shift) % 4
-    return None if quality == int(PointQuality.NOT_COLLECTED) else base + index + 0.25
+    if quality == int(PointQuality.NOT_COLLECTED):
+        return None
+    if level is WideDataLevel.RAW:
+        # 冻结设计 §8.10.1.6：RAW 是真实原始字节，落库为 VARBINARY。
+        return (base + index).to_bytes(4, "big")
+    return base + index + 0.25
 
 
 def _record(
@@ -254,25 +286,38 @@ def _record(
     base: int,
     quality_shift: int = 0,
 ) -> KafkaRecord:
-    points: dict[str, list[float | int | None]] = {}
+    entries = []
     for index, column in enumerate(schema.columns):
-        quality = (index + quality_shift) % 4
-        points[column.point_id] = [_expected_value(base, index, quality_shift), quality]
-    payload = {
-        "schema_version": 3,
-        "wind_farm_id": farm,
-        "device_config_id": _config_id(schema),
-        "device_id": device,
-        "data_level": schema.data_level.value,
-        "sample_time": _sample_time(timestamp_us),
-        "points": points,
-    }
+        quality = _QUALITY_NAMES[(index + quality_shift) % 4]
+        value = _expected_value(base, index, quality_shift, level=schema.data_level)
+        if schema.data_level is WideDataLevel.RAW and value is not None:
+            assert isinstance(value, bytes)
+            entries.append(
+                point_entry(column.point_id, value.hex(), quality=quality, value_type="bytes")
+            )
+        else:
+            entries.append(point_entry(column.point_id, value, quality=quality))
+    payload = build_record(
+        entries,
+        # 每条 Record 携带独立源批身份；同一 record_id 的重放/冲突由测试显式共享 batch_id。
+        batch_id=f"batch-{offset}-{timestamp_us}",
+        wind_farm_id=farm,
+        collector_id="collector",
+        task_id="task",
+        device_id=device,
+        device_type=DEVICE_TYPE,
+        device_config_id=_config_id(schema),
+        point_table_id=schema.point_table_id,
+        data_level=schema.data_level.value,
+        sample_time=_sample_time(timestamp_us),
+        publish_time=_sample_time(timestamp_us),
+    )
     return KafkaRecord(
         topic="history",
         partition=7,
         offset=offset,
         key=f"{farm}:{device}".encode(),
-        value=json.dumps(payload, separators=(",", ":")).encode(),
+        value=encode_record(payload),
     )
 
 
@@ -370,7 +415,7 @@ async def _assert_full_row(
     assert len(row.points) == POINT_COUNT
     for index, (point_id, value, quality) in enumerate(row.points):
         assert point_id == schema.columns[index].point_id
-        assert value == _expected_value(base, index, quality_shift)
+        assert value == _expected_value(base, index, quality_shift, level=schema.data_level)
         assert quality == PointQuality((index + quality_shift) % 4)
 
 

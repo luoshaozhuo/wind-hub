@@ -171,10 +171,23 @@ def test_point_table_keys_must_match_points() -> None:
 
 def test_point_table_points_frozen_and_lookups() -> None:
     p1 = _point(point_id="p1", business_point_id="bp1")
-    p2 = _point(point_id="p2", business_point_id="bp1")
+    p2 = _point(point_id="p2", business_point_id="bp2")
     table = _table(points={"p1": p1, "p2": p2})
 
     assert isinstance(table.points, MappingProxyType)
     assert table.point("  p2  ") is p2
-    assert {point.point_id for point in table.points_for_business("bp1")} == {"p1", "p2"}
-    assert table.points_for_business("missing") == ()
+    # 单值业务点查询（表内 business_point_id 唯一）
+    assert table.point_for_business("bp1") is p1
+    assert table.point_for_business("bp2") is p2
+    assert table.point_for_business("missing") is None
+
+
+def test_point_table_business_point_id_unique_within_table() -> None:
+    """设计不变量：一张点表内 business_point_id 唯一（跨表仍可复用）。"""
+    with pytest.raises(ValueError, match="duplicate business_point_id"):
+        _table(
+            points={
+                "p1": _point(point_id="p1", business_point_id="bp1"),
+                "p2": _point(point_id="p2", business_point_id="bp1"),
+            }
+        )

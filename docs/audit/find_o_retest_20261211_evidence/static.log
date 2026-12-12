@@ -1,0 +1,10 @@
+== statics
+All checks passed!
+FMT_RC:1
+Success: no issues found in 396 source files
+IL_RC:0
+CC_RC:0
+Test structure PASS: 293 test files, canonical functional directories
+PROTO_RC:0
+3004 tests collected in 1.56s
+47 passed in 5.39s

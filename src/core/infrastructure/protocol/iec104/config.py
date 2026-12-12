@@ -22,6 +22,10 @@ _ALLOWED_OPTIONS = frozenset(
         "t1",
         "t2",
         "t3",
+        "t0_ms",
+        "t1_ms",
+        "t2_ms",
+        "t3_ms",
         "read_timeout",
         "command_timeout",
         "interrogation_timeout",
@@ -62,6 +66,19 @@ class IEC104Config:
     listener_queue_capacity: int = 256
 
 
+def _timeout_seconds(options: ProtocolOptions, name: str, default: float) -> float:
+    """Convert a schema *_ms integer to the driver's seconds contract."""
+    millisecond_key = f"{name}_ms"
+    if millisecond_key in options:
+        if name in options:
+            raise ConfigError(f"IEC104 cannot set both {name} and {millisecond_key}")
+        value = options[millisecond_key]
+        if type(value) is not int or value <= 0:
+            raise ConfigError(f"IEC104 {millisecond_key} must be a positive integer")
+        return value / 1000.0
+    return _positive_float(options.get(name), name, default=default)
+
+
 def parse_iec104_config(
     endpoint: ConnectionEndpoint,
     options: ProtocolOptions,
@@ -84,10 +101,10 @@ def parse_iec104_config(
     if w > k:
         raise ConfigError(f"connection '{endpoint}': IEC104 w ({w}) must not exceed k ({k})")
 
-    t0 = _positive_float(options.get("t0"), "t0", default=5.0)
-    t1 = _positive_float(options.get("t1"), "t1", default=5.0)
-    t2 = _positive_float(options.get("t2"), "t2", default=1.0)
-    t3 = _positive_float(options.get("t3"), "t3", default=10.0)
+    t0 = _timeout_seconds(options, "t0", default=5.0)
+    t1 = _timeout_seconds(options, "t1", default=5.0)
+    t2 = _timeout_seconds(options, "t2", default=1.0)
+    t3 = _timeout_seconds(options, "t3", default=10.0)
     read_timeout = _positive_float(options.get("read_timeout"), "read_timeout", default=2.0)
     command_timeout = _positive_float(
         options.get("command_timeout"), "command_timeout", default=3.0

@@ -1687,7 +1687,11 @@ flowchart TD
 
 ## 10.1 验收范围、真实依赖与正确性门禁
 
-模块内测试归 `tests/storage_service/`，跨模块和 E2E 分别归 `tests/cross_module/`、`tests/e2e/`。必须使用真实 Kafka、TDengine 3.3.6.13、Configuration 及正式 gRPC 服务端；不以 Mock 通过替代真实宽表读回、WAL 断电及 Offset 一致性证据。旧历史性能数据只作为特定源码和环境的证据，不能自动证明新版本通过。
+**模块独立验收（本章 TC 的默认且强制归属）**：真实 Storage 消费器、SQLite 身份账本、批写、备份/恢复、正式 RPC；Sink 上游可用符合冻结 Kafka JSON v3/历史身份契约的生产者替身。Kafka Broker 和 TDengine 的实际消费、Offset、宽表落盘/独立读回、数据库异常与恢复应使用真实第三方服务；Configuration 可通过符合 DTO/Hash 契约的受控配置替身驱动，Storage 自身元数据完整性不得 Mock。
+
+**系统测试责任边界**：Sink→Kafka→Storage→TDengine 的真实双模块链路归跨模块/E2E；单模块仍必须对独立构造的合法/异常 Kafka Record 进行真实 Broker 消费、身份冲突判别、事务/备份及落盘读回验证。
+
+**证据与门禁**：本模块 TC 覆盖第 1/2 章所列正常、边界、异常及恢复工况，按 `tests/storage_service/` 的 unit/module 范围执行；形成 TC→pytest nodeid、Fixture/Mock 契约、真实依赖及观测证据映射。原 TC 中出现真实上下游**业务 Service** 联调步骤或端到端读回的，按本节责任划入 `tests/cross_module/` 或 `tests/e2e/`，不作为模块 PASS 的必要前置；本模块生产逻辑、真实协议 Adapter 必测证据和资源安全判据不可裁剪。Module PASS 可进入下一模块开发，跨模块/E2E 按系统门禁单独裁决；NOT_RUN/SKIPPED/XFAIL 均不得冒充 PASS。
 
 ## 10.2 完整用例测试与验收
 
@@ -1698,7 +1702,7 @@ flowchart TD
 | 字段 | 必需工况与判据 |
 |---|---|
 | 用例及关联需求 | **STO-UC-01：初始化数据库、管理物理版本及配置**；UR-01、UR-02、UR-05 |
-| 测试范围与环境 | 真实 Storage 独立进程、Kafka、TDengine、Configuration、正式 gRPC 和可信样本源 |
+| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 Storage 独立进程、Kafka、TDengine、Configuration、正式 gRPC 和可信样本源 
 | 前置条件 | 已确定授权 Farm、完整设备/点表闭包、精确原始记录、活动 `config_hash` 与真实资源/权限 |
 | 工况与输入 | 空授权 Farm、首次写入、设备新增、PointTable 模型变化、同/异 Hash、无效跨 Farm/Schema、重启和恢复；第1章原始需求异常与第2章业务场景 的正常、边界、异常、恢复全覆盖 |
 | 执行与观测 | 从正式 Configuration DTO 加载，同一快照 Hash；真实 TDengine 建库、首个 Schema/子表、元数据归档及旧版本查验；执行显式 Reload |
@@ -1712,7 +1716,7 @@ flowchart TD
 | 字段 | 必需工况与判据 |
 |---|---|
 | 用例及关联需求 | **STO-UC-02：完整消费并可靠持久化设备宽表记录**；UR-02、UR-03 |
-| 测试范围与环境 | 真实 Storage 独立进程、Kafka、TDengine、Configuration、正式 gRPC 和可信样本源 |
+| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 Storage 独立进程、Kafka、TDengine、Configuration、正式 gRPC 和可信样本源 
 | 前置条件 | 已确定授权 Farm、完整设备/点表闭包、精确原始记录、活动 `config_hash` 与真实资源/权限 |
 | 工况与输入 | Kafka 完整设备记录 RAW/PROTOCOL/BUSINESS、质量 NULL、相同时间覆盖、重复 offset、ACK 未知、分区阻塞、重平衡及崩溃；第1章原始需求异常与第2章业务场景 的正常、边界、异常、恢复全覆盖 |
 | 执行与观测 | 真实 Sink Kafka→Storage→TDengine，以预期源记录与 TDengine SQL/Storage RPC 逐列、逐质量、逐时标对账；注入 TDengine 失联和 commit 丢失 |
@@ -1726,7 +1730,7 @@ flowchart TD
 | 字段 | 必需工况与判据 |
 |---|---|
 | 用例及关联需求 | **STO-UC-03：查询、聚合及导出真实历史数据**；UR-04、UR-02 |
-| 测试范围与环境 | 真实 Storage 独立进程、Kafka、TDengine、Configuration、正式 gRPC 和可信样本源 |
+| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 Storage 独立进程、Kafka、TDengine、Configuration、正式 gRPC 和可信样本源 
 | 前置条件 | 已确定授权 Farm、完整设备/点表闭包、精确原始记录、活动 `config_hash` 与真实资源/权限 |
 | 工况与输入 | 完整 Schema 分组、半开时间区间、质量筛选、分页游标和初始边界、COUNT/MIN/MAX/AVG、NULL、整数边界、流式 CSV/JSON、备份/恢复；第1章原始需求异常与第2章业务场景 的正常、边界、异常、恢复全覆盖 |
 | 执行与观测 | 以独立 SQL 查询和外部导出文件对账 gRPC 九项专属接口；确认权限、数据大小/时限和对象生命周期 |
@@ -1740,7 +1744,7 @@ flowchart TD
 | 字段 | 必需工况与判据 |
 |---|---|
 | 用例及关联需求 | **STO-UC-04：故障恢复、管理与容量验收**；UR-03、UR-05、UR-06 |
-| 测试范围与环境 | 真实 Storage 独立进程、Kafka、TDengine、Configuration、正式 gRPC 和可信样本源 |
+| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 Storage 独立进程、Kafka、TDengine、Configuration、正式 gRPC 和可信样本源 
 | 前置条件 | 已确定授权 Farm、完整设备/点表闭包、精确原始记录、活动 `config_hash` 与真实资源/权限 |
 | 工况与输入 | Common 九项含 Watch、Schema 与 Kafka 隔离恢复、30 台×500 点×10 Hz、持续 600s、100/300 台探索、崩溃重启；第1章原始需求异常与第2章业务场景 的正常、边界、异常、恢复全覆盖 |
 | 执行与观测 | 独立运行真实 Kafka、TDengine 3.3.6.13 和 Storage，监测 offset/lag、批次 P95/P99、资源、可靠消费；Watch 注入 Gap/取消/权限撤销 |
@@ -1784,7 +1788,11 @@ flowchart TD
 按 UC 的正常、边界、异常及恢复工况分别记录 PASS/FAIL/BLOCKED/NOT_RUN。宽表行数、Quality/RAW、时间、物理 Schema、Kafka 连续 ACK 和历史聚合均独立核验。§10.6 的 F/TD/P 验收细目按独立真实运行证据裁决，历史审计报告不能替代当前验收证据。
 
 
+**独立裁决边界**：`MODULE_DESIGN_COMPLIANCE`、`MODULE_STATIC_CHECK`、`MODULE_TEST` 和适用的本模块真实 Adapter/资源安全证据共同决定 `MODULE_ACCEPTANCE`；本模块缺陷不能用跨模块 PASS 抵消。其他业务模块或全链路环境缺失只影响相应 `CROSS_MODULE_ACCEPTANCE`/`FULL_CHAIN_E2E`，不得作为单模块不通过的唯一理由；系统生产准入另需真实跨模块及完整 E2E 通过。测试实现须提供本模块 TC→pytest nodeid、marker、Fixture 契约、真实对端及执行状态的可核查映射。
+
 ## 10.6 既有宽表功能、TDengine 与容量测试细目
+
+本节 F/TD/P 细目凡验证真实 Storage 自身 Kafka/TDengine Adapter、宽表、身份围栏、备份、性能、故障恢复者均属模块验收；涉及 Sink/Collector 等其他真实业务模块共同运行的额外链路观察归跨模块/E2E，不能用系统场景缺失阻断本模块，但不得删减 Storage 自身数据安全与持久化判据。
 
 ### 10.6.1 功能、可靠性及配置
 

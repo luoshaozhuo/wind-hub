@@ -1,0 +1,765 @@
+{
+  "isolated": true,
+  "run_id": "int-20261212-wx03",
+  "project": "windhub-int-business-20261212-wx03",
+  "roles": {
+    "configuration": {
+      "container": "windhub-int-config-20261212-wx03-configuration-1",
+      "project": "windhub-int-config-20261212-wx03",
+      "endpoint": "127.0.0.1:50051",
+      "auth_required": true,
+      "reload_authorized": false,
+      "service_id": "configuration",
+      "token_env": "WIND_HUB_INT_CONFIGURATION_TOKEN"
+    },
+    "generator": {
+      "container": "windhub-int-business-20261212-wx03-data-generator-1",
+      "project": "windhub-int-business-20261212-wx03",
+      "endpoint": "127.0.0.1:53061",
+      "auth_required": true,
+      "reload_authorized": false,
+      "service_id": "data-generator",
+      "token_env": "WIND_HUB_INT_GENERATOR_TOKEN"
+    },
+    "gateway_g2": {
+      "container": "windhub-int-business-20261212-wx03-gateway-g2-1",
+      "project": "windhub-int-business-20261212-wx03",
+      "endpoint": "127.0.0.1:53073",
+      "auth_required": true,
+      "reload_authorized": false,
+      "service_id": "gateway-g2",
+      "token_env": "WIND_HUB_INT_GENERATOR_INJECT_TOKEN"
+    },
+    "gateway_g1": {
+      "container": "windhub-int-business-20261212-wx03-gateway-g1-1",
+      "project": "windhub-int-business-20261212-wx03",
+      "endpoint": "127.0.0.1:50073",
+      "auth_required": true,
+      "reload_authorized": false,
+      "service_id": "gateway-g1",
+      "token_env": "WIND_HUB_INT_GATEWAY_G1_TOKEN"
+    },
+    "commander": {
+      "container": "windhub-int-business-20261212-wx03-commander-1",
+      "project": "windhub-int-business-20261212-wx03",
+      "endpoint": "127.0.0.1:53052",
+      "auth_required": true,
+      "reload_authorized": false,
+      "service_id": "commander-main",
+      "token_env": "WIND_HUB_INT_COMMANDER_TOKEN",
+      "gateway_query_token_env": "WIND_HUB_INT_COMMANDER_GATEWAY_TOKEN"
+    },
+    "collector": {
+      "container": "windhub-int-business-20261212-wx03-collector-reliable-1",
+      "project": "windhub-int-business-20261212-wx03",
+      "endpoint": "127.0.0.1:50054",
+      "auth_required": true,
+      "reload_authorized": false,
+      "service_id": "collector-reliable",
+      "token_env": "WIND_HUB_INT_COLLECTOR_TOKEN"
+    },
+    "nats": {
+      "container": "windhub-int-infra-20261212-wx03-nats-1",
+      "project": "windhub-int-infra-20261212-wx03"
+    },
+    "sink": {
+      "container": "windhub-int-business-20261212-wx03-sink-1",
+      "project": "windhub-int-business-20261212-wx03",
+      "endpoint": "127.0.0.1:50053",
+      "auth_required": true,
+      "reload_authorized": false,
+      "service_id": "sink-main",
+      "token_env": "WIND_HUB_INT_SINK_TOKEN"
+    },
+    "redis": {
+      "container": "windhub-int-infra-20261212-wx03-redis-1",
+      "project": "windhub-int-infra-20261212-wx03"
+    },
+    "kafka": {
+      "container": "windhub-int-infra-20261212-wx03-kafka-1",
+      "project": "windhub-int-infra-20261212-wx03"
+    },
+    "storage": {
+      "container": "windhub-int-business-20261212-wx03-storage-1",
+      "project": "windhub-int-business-20261212-wx03",
+      "endpoint": "127.0.0.1:51110",
+      "auth_required": true,
+      "reload_authorized": false,
+      "service_id": "storage-main",
+      "token_env": "WIND_HUB_INT_STORAGE_TOKEN"
+    },
+    "tdengine": {
+      "container": "windhub-int-infra-20261212-wx03-tdengine-1",
+      "project": "windhub-int-infra-20261212-wx03"
+    },
+    "dcems": {
+      "container": "windhub-int-dcems-20261212-wx03-dc-ems-server-1",
+      "project": "windhub-int-dcems-20261212-wx03"
+    }
+  },
+  "segments": {
+    "XMOD-TC-004-01": {
+      "protocols": {
+        "modbus": {
+          "protocol": "modbus",
+          "source_device_id": "WTG_SIM01",
+          "source_point_id": "sim_active_power__wtg_sim",
+          "tolerance": {
+            "seconds": 3,
+            "value_relative": 0.005
+          },
+          "settle_seconds": 120,
+          "generator": {
+            "endpoint": "127.0.0.1:53061",
+            "scenario_id": "wind-plant-modbus",
+            "device_id": "WTG_SIM01",
+            "point_id": "sim_active_power__wtg_sim",
+            "recording_dir": "/tmp/windhub-int-recordings-20261212-wx03",
+            "token_env": "WIND_HUB_INT_GENERATOR_TOKEN",
+            "inject_token_env": "WIND_HUB_INT_GENERATOR_INJECT_TOKEN"
+          },
+          "gateway_g1": {
+            "endpoint": "127.0.0.1:50073",
+            "gateway_id": "gateway:gw-g1-wtg",
+            "token_env": "WIND_HUB_INT_G1_TOKEN"
+          },
+          "commander": {
+            "endpoint": "127.0.0.1:53052",
+            "token_env": "WIND_HUB_INT_COMMANDER_TOKEN",
+            "gateway_query_token_env": "WIND_HUB_INT_COMMANDER_GATEWAY_TOKEN"
+          },
+          "dcems": {
+            "db_container": "windhub-int-dcems-20261212-wx03-dc-ems-db-1",
+            "compose_project": "windhub-int-dcems-20261212-wx03",
+            "db_password_env": "WIND_HUB_INT_DCEMS_DB_PASSWORD",
+            "database": "ems",
+            "user_env": "WIND_HUB_INT_DCEMS_DB_USER",
+            "sql": "SELECT 'd10001' AS device_id, 'emsPowAct' AS point_id, (tm AT TIME ZONE 'UTC') AS sample_time, ems_pow_act * 1000 AS actual_value, 'GOOD' AS quality FROM data.d_d10001 WHERE ems_pow_act IS NOT NULL",
+            "url_env": "WIND_HUB_INT_DCEMS_URL",
+            "username_env": "WIND_HUB_INT_DCEMS_USER",
+            "password_env": "WIND_HUB_INT_DCEMS_PASSWORD",
+            "device_id": "d10001",
+            "control_point": "ctrlActPow",
+            "command_value_kw": 450,
+            "expected_feedback_w": 450000,
+            "feedback_sql": "SELECT 'd10001' AS device_id, 'emsPowAct' AS point_id, (tm AT TIME ZONE 'UTC') AS sample_time, ems_pow_act * 1000 AS actual_value, 'GOOD' AS quality FROM data.d_d10001 WHERE ems_pow_act IS NOT NULL",
+            "source_device_id": "WTG_SIM01",
+            "source_point_id": "sim_active_power__wtg_sim",
+            "measurement_point_id": "emsPowAct"
+          },
+          "feedback_timeout_s": 90,
+          "gateway_g2": {
+            "gateway_id": "gateway-g2",
+            "device_id": "WTG_SIM01"
+          }
+        },
+        "iec104": {
+          "protocol": "iec104",
+          "source_device_id": "WTG_I104_SIM",
+          "source_point_id": "active_power",
+          "tolerance": {
+            "seconds": 3,
+            "value_relative": 0.005
+          },
+          "settle_seconds": 120,
+          "generator": {
+            "endpoint": "127.0.0.1:53061",
+            "scenario_id": "wind-plant-iec104",
+            "device_id": "WTG_I104_SIM",
+            "point_id": "active_power",
+            "recording_dir": "/tmp/windhub-int-recordings-20261212-wx03",
+            "token_env": "WIND_HUB_INT_GENERATOR_TOKEN",
+            "inject_token_env": "WIND_HUB_INT_GENERATOR_INJECT_TOKEN"
+          },
+          "gateway_g1": {
+            "endpoint": "127.0.0.1:50073",
+            "gateway_id": "gateway:gw-g1-wtg-iec104",
+            "token_env": "WIND_HUB_INT_G1_TOKEN"
+          },
+          "commander": {
+            "endpoint": "127.0.0.1:53052",
+            "token_env": "WIND_HUB_INT_COMMANDER_TOKEN",
+            "gateway_query_token_env": "WIND_HUB_INT_COMMANDER_GATEWAY_TOKEN"
+          },
+          "dcems": {
+            "db_container": "windhub-int-dcems-20261212-wx03-dc-ems-db-1",
+            "compose_project": "windhub-int-dcems-20261212-wx03",
+            "db_password_env": "WIND_HUB_INT_DCEMS_DB_PASSWORD",
+            "database": "ems",
+            "user_env": "WIND_HUB_INT_DCEMS_DB_USER",
+            "sql": "SELECT 'd10002' AS device_id, 'emsPowAct' AS point_id, (tm AT TIME ZONE 'UTC') AS sample_time, ems_pow_act * 1000 AS actual_value, 'GOOD' AS quality FROM data.d_d10002 WHERE ems_pow_act IS NOT NULL",
+            "url_env": "WIND_HUB_INT_DCEMS_URL",
+            "username_env": "WIND_HUB_INT_DCEMS_USER",
+            "password_env": "WIND_HUB_INT_DCEMS_PASSWORD",
+            "device_id": "d10002",
+            "control_point": "ctrlActPow",
+            "command_value_kw": 450,
+            "expected_feedback_w": 450000,
+            "feedback_sql": "SELECT 'd10002' AS device_id, 'emsPowAct' AS point_id, (tm AT TIME ZONE 'UTC') AS sample_time, ems_pow_act * 1000 AS actual_value, 'GOOD' AS quality FROM data.d_d10002 WHERE ems_pow_act IS NOT NULL",
+            "source_device_id": "WTG_I104_SIM",
+            "source_point_id": "active_power",
+            "measurement_point_id": "emsPowAct"
+          },
+          "feedback_timeout_s": 90,
+          "gateway_g2": {
+            "gateway_id": "gateway-g2",
+            "device_id": "WTG_I104_SIM"
+          }
+        },
+        "ads": {
+          "protocol": "ads",
+          "source_device_id": "WTG_ADS_SIM",
+          "source_point_id": "active_power",
+          "tolerance": {
+            "seconds": 3,
+            "value_relative": 0.005
+          },
+          "settle_seconds": 120,
+          "generator": {
+            "endpoint": "127.0.0.1:53061",
+            "scenario_id": "wind-plant-ads",
+            "device_id": "WTG_ADS_SIM",
+            "point_id": "active_power",
+            "recording_dir": "/tmp/windhub-int-recordings-20261212-wx03",
+            "token_env": "WIND_HUB_INT_GENERATOR_TOKEN",
+            "inject_token_env": "WIND_HUB_INT_GENERATOR_INJECT_TOKEN"
+          },
+          "gateway_g1": {
+            "endpoint": "127.0.0.1:50073",
+            "gateway_id": "gateway:gw-g1-wtg-ads",
+            "token_env": "WIND_HUB_INT_G1_TOKEN"
+          },
+          "commander": {
+            "endpoint": "127.0.0.1:53052",
+            "token_env": "WIND_HUB_INT_COMMANDER_TOKEN",
+            "gateway_query_token_env": "WIND_HUB_INT_COMMANDER_GATEWAY_TOKEN"
+          },
+          "dcems": {
+            "db_container": "windhub-int-dcems-20261212-wx03-dc-ems-db-1",
+            "compose_project": "windhub-int-dcems-20261212-wx03",
+            "db_password_env": "WIND_HUB_INT_DCEMS_DB_PASSWORD",
+            "database": "ems",
+            "user_env": "WIND_HUB_INT_DCEMS_DB_USER",
+            "sql": "SELECT 'd10003' AS device_id, 'emsPowAct' AS point_id, (tm AT TIME ZONE 'UTC') AS sample_time, ems_pow_act * 1000 AS actual_value, 'GOOD' AS quality FROM data.d_d10003 WHERE ems_pow_act IS NOT NULL",
+            "url_env": "WIND_HUB_INT_DCEMS_URL",
+            "username_env": "WIND_HUB_INT_DCEMS_USER",
+            "password_env": "WIND_HUB_INT_DCEMS_PASSWORD",
+            "device_id": "d10003",
+            "control_point": "ctrlActPow",
+            "command_value_kw": 450,
+            "expected_feedback_w": 450000,
+            "feedback_sql": "SELECT 'd10003' AS device_id, 'emsPowAct' AS point_id, (tm AT TIME ZONE 'UTC') AS sample_time, ems_pow_act * 1000 AS actual_value, 'GOOD' AS quality FROM data.d_d10003 WHERE ems_pow_act IS NOT NULL",
+            "source_device_id": "WTG_ADS_SIM",
+            "source_point_id": "active_power",
+            "measurement_point_id": "emsPowAct"
+          },
+          "feedback_timeout_s": 90,
+          "gateway_g2": {
+            "gateway_id": "gateway-g2",
+            "device_id": "WTG_ADS_SIM"
+          }
+        }
+      }
+    },
+    "XMOD-TC-001-01": {
+      "protocols": {
+        "modbus": {
+          "protocol": "modbus",
+          "source_device_id": "WTG_SIM01",
+          "source_point_id": "sim_active_power__wtg_sim",
+          "tolerance": {
+            "seconds": 3,
+            "value_relative": 0.005
+          },
+          "settle_seconds": 120,
+          "generator": {
+            "endpoint": "127.0.0.1:53061",
+            "scenario_id": "wind-plant-modbus",
+            "device_id": "WTG_SIM01",
+            "point_id": "sim_active_power__wtg_sim",
+            "recording_dir": "/tmp/windhub-int-recordings-20261212-wx03",
+            "token_env": "WIND_HUB_INT_GENERATOR_TOKEN",
+            "inject_token_env": "WIND_HUB_INT_GENERATOR_INJECT_TOKEN"
+          },
+          "gateway_g1": {
+            "endpoint": "127.0.0.1:50073",
+            "gateway_id": "gateway:gw-g1-wtg",
+            "token_env": "WIND_HUB_INT_G1_TOKEN"
+          },
+          "commander": {
+            "endpoint": "127.0.0.1:53052",
+            "token_env": "WIND_HUB_INT_COMMANDER_TOKEN",
+            "gateway_query_token_env": "WIND_HUB_INT_COMMANDER_GATEWAY_TOKEN"
+          },
+          "dcems": {
+            "db_container": "windhub-int-dcems-20261212-wx03-dc-ems-db-1",
+            "compose_project": "windhub-int-dcems-20261212-wx03",
+            "db_password_env": "WIND_HUB_INT_DCEMS_DB_PASSWORD",
+            "database": "ems",
+            "user_env": "WIND_HUB_INT_DCEMS_DB_USER",
+            "sql": "SELECT 'd10001' AS device_id, 'emsPowAct' AS point_id, (tm AT TIME ZONE 'UTC') AS sample_time, ems_pow_act * 1000 AS actual_value, 'GOOD' AS quality FROM data.d_d10001 WHERE ems_pow_act IS NOT NULL",
+            "url_env": "WIND_HUB_INT_DCEMS_URL",
+            "username_env": "WIND_HUB_INT_DCEMS_USER",
+            "password_env": "WIND_HUB_INT_DCEMS_PASSWORD",
+            "device_id": "d10001",
+            "control_point": "ctrlActPow",
+            "command_value_kw": 450,
+            "expected_feedback_w": 450000,
+            "feedback_sql": "SELECT 'd10001' AS device_id, 'emsPowAct' AS point_id, (tm AT TIME ZONE 'UTC') AS sample_time, ems_pow_act * 1000 AS actual_value, 'GOOD' AS quality FROM data.d_d10001 WHERE ems_pow_act IS NOT NULL",
+            "source_device_id": "WTG_SIM01",
+            "source_point_id": "sim_active_power__wtg_sim",
+            "measurement_point_id": "emsPowAct"
+          },
+          "feedback_timeout_s": 90,
+          "gateway_g2": {
+            "gateway_id": "gateway-g2",
+            "device_id": "WTG_SIM01"
+          },
+          "redis": {
+            "url_env": "WIND_HUB_INT_REDIS_URL",
+            "key": "windhub:simulation:collector-realtime:WTG_SIM01:sim_active_power__wtg_sim",
+            "device_id": "WTG_SIM01",
+            "point_id": "sim_active_power__wtg_sim"
+          },
+          "nats": {
+            "url_env": "WIND_HUB_INT_NATS_URL",
+            "stream": "WH_HISTORY",
+            "subject": "wh.hist.batch.simulation.collector-reliable.WTG_SIM01"
+          },
+          "recovery": {
+            "fault_seconds": 5,
+            "settle_seconds": 180,
+            "minimum_storage_fraction": "0.9"
+          },
+          "storage": {
+            "endpoint": "127.0.0.1:51110",
+            "wind_farm_id": "simulation",
+            "device_id": "WTG_SIM01",
+            "point_id": "sim_active_power__wtg_sim",
+            "token_env": "WIND_HUB_INT_STORAGE_TOKEN"
+          },
+          "tdengine": {
+            "url_env": "WIND_HUB_INT_TDENGINE_URL",
+            "auth_env": "WIND_HUB_INT_TDENGINE_BASIC",
+            "sql": "SELECT device_id, 'sim_active_power__wtg_sim' AS point_id, ts, p_sim_active_power__wtg_sim_93391d961833e080 AS sample_value, quality FROM wh_simulation_f1f604fc141a8b4c.st_pt_cda67bc42e290435060928529a7f990af_3faadcef0b20e2be WHERE device_id = 'WTG_SIM01' AND p_sim_active_power__wtg_sim_93391d961833e080 IS NOT NULL",
+            "quality_point_index": 57
+          }
+        },
+        "iec104": {
+          "protocol": "iec104",
+          "source_device_id": "WTG_I104_SIM",
+          "source_point_id": "active_power",
+          "tolerance": {
+            "seconds": 3,
+            "value_relative": 0.005
+          },
+          "settle_seconds": 120,
+          "generator": {
+            "endpoint": "127.0.0.1:53061",
+            "scenario_id": "wind-plant-iec104",
+            "device_id": "WTG_I104_SIM",
+            "point_id": "active_power",
+            "recording_dir": "/tmp/windhub-int-recordings-20261212-wx03",
+            "token_env": "WIND_HUB_INT_GENERATOR_TOKEN",
+            "inject_token_env": "WIND_HUB_INT_GENERATOR_INJECT_TOKEN"
+          },
+          "gateway_g1": {
+            "endpoint": "127.0.0.1:50073",
+            "gateway_id": "gateway:gw-g1-wtg-iec104",
+            "token_env": "WIND_HUB_INT_G1_TOKEN"
+          },
+          "commander": {
+            "endpoint": "127.0.0.1:53052",
+            "token_env": "WIND_HUB_INT_COMMANDER_TOKEN",
+            "gateway_query_token_env": "WIND_HUB_INT_COMMANDER_GATEWAY_TOKEN"
+          },
+          "dcems": {
+            "db_container": "windhub-int-dcems-20261212-wx03-dc-ems-db-1",
+            "compose_project": "windhub-int-dcems-20261212-wx03",
+            "db_password_env": "WIND_HUB_INT_DCEMS_DB_PASSWORD",
+            "database": "ems",
+            "user_env": "WIND_HUB_INT_DCEMS_DB_USER",
+            "sql": "SELECT 'd10002' AS device_id, 'emsPowAct' AS point_id, (tm AT TIME ZONE 'UTC') AS sample_time, ems_pow_act * 1000 AS actual_value, 'GOOD' AS quality FROM data.d_d10002 WHERE ems_pow_act IS NOT NULL",
+            "url_env": "WIND_HUB_INT_DCEMS_URL",
+            "username_env": "WIND_HUB_INT_DCEMS_USER",
+            "password_env": "WIND_HUB_INT_DCEMS_PASSWORD",
+            "device_id": "d10002",
+            "control_point": "ctrlActPow",
+            "command_value_kw": 450,
+            "expected_feedback_w": 450000,
+            "feedback_sql": "SELECT 'd10002' AS device_id, 'emsPowAct' AS point_id, (tm AT TIME ZONE 'UTC') AS sample_time, ems_pow_act * 1000 AS actual_value, 'GOOD' AS quality FROM data.d_d10002 WHERE ems_pow_act IS NOT NULL",
+            "source_device_id": "WTG_I104_SIM",
+            "source_point_id": "active_power",
+            "measurement_point_id": "emsPowAct"
+          },
+          "feedback_timeout_s": 90,
+          "gateway_g2": {
+            "gateway_id": "gateway-g2",
+            "device_id": "WTG_I104_SIM"
+          },
+          "redis": {
+            "url_env": "WIND_HUB_INT_REDIS_URL",
+            "key": "windhub:simulation:collector-realtime:WTG_I104_SIM:active_power",
+            "device_id": "WTG_I104_SIM",
+            "point_id": "active_power"
+          },
+          "nats": {
+            "url_env": "WIND_HUB_INT_NATS_URL",
+            "stream": "WH_HISTORY",
+            "subject": "wh.hist.batch.simulation.collector-reliable.WTG_I104_SIM"
+          },
+          "recovery": {
+            "fault_seconds": 5,
+            "settle_seconds": 180,
+            "minimum_storage_fraction": "0.9"
+          },
+          "storage": {
+            "endpoint": "127.0.0.1:51110",
+            "wind_farm_id": "simulation",
+            "device_id": "WTG_I104_SIM",
+            "point_id": "active_power",
+            "token_env": "WIND_HUB_INT_STORAGE_TOKEN"
+          },
+          "tdengine": {
+            "url_env": "WIND_HUB_INT_TDENGINE_URL",
+            "auth_env": "WIND_HUB_INT_TDENGINE_BASIC",
+            "sql": "SELECT device_id, 'active_power' AS point_id, ts, p_active_power_64f73af782085d44 AS sample_value, quality FROM wh_simulation_f1f604fc141a8b4c.st_pt_30e924dee0bfe5883dd62a6ef0634ccd9_0319ee0828d3b17f WHERE device_id = 'WTG_I104_SIM' AND p_active_power_64f73af782085d44 IS NOT NULL",
+            "quality_point_index": 0
+          }
+        },
+        "ads": {
+          "protocol": "ads",
+          "source_device_id": "WTG_ADS_SIM",
+          "source_point_id": "active_power",
+          "tolerance": {
+            "seconds": 3,
+            "value_relative": 0.005
+          },
+          "settle_seconds": 120,
+          "generator": {
+            "endpoint": "127.0.0.1:53061",
+            "scenario_id": "wind-plant-ads",
+            "device_id": "WTG_ADS_SIM",
+            "point_id": "active_power",
+            "recording_dir": "/tmp/windhub-int-recordings-20261212-wx03",
+            "token_env": "WIND_HUB_INT_GENERATOR_TOKEN",
+            "inject_token_env": "WIND_HUB_INT_GENERATOR_INJECT_TOKEN"
+          },
+          "gateway_g1": {
+            "endpoint": "127.0.0.1:50073",
+            "gateway_id": "gateway:gw-g1-wtg-ads",
+            "token_env": "WIND_HUB_INT_G1_TOKEN"
+          },
+          "commander": {
+            "endpoint": "127.0.0.1:53052",
+            "token_env": "WIND_HUB_INT_COMMANDER_TOKEN",
+            "gateway_query_token_env": "WIND_HUB_INT_COMMANDER_GATEWAY_TOKEN"
+          },
+          "dcems": {
+            "db_container": "windhub-int-dcems-20261212-wx03-dc-ems-db-1",
+            "compose_project": "windhub-int-dcems-20261212-wx03",
+            "db_password_env": "WIND_HUB_INT_DCEMS_DB_PASSWORD",
+            "database": "ems",
+            "user_env": "WIND_HUB_INT_DCEMS_DB_USER",
+            "sql": "SELECT 'd10003' AS device_id, 'emsPowAct' AS point_id, (tm AT TIME ZONE 'UTC') AS sample_time, ems_pow_act * 1000 AS actual_value, 'GOOD' AS quality FROM data.d_d10003 WHERE ems_pow_act IS NOT NULL",
+            "url_env": "WIND_HUB_INT_DCEMS_URL",
+            "username_env": "WIND_HUB_INT_DCEMS_USER",
+            "password_env": "WIND_HUB_INT_DCEMS_PASSWORD",
+            "device_id": "d10003",
+            "control_point": "ctrlActPow",
+            "command_value_kw": 450,
+            "expected_feedback_w": 450000,
+            "feedback_sql": "SELECT 'd10003' AS device_id, 'emsPowAct' AS point_id, (tm AT TIME ZONE 'UTC') AS sample_time, ems_pow_act * 1000 AS actual_value, 'GOOD' AS quality FROM data.d_d10003 WHERE ems_pow_act IS NOT NULL",
+            "source_device_id": "WTG_ADS_SIM",
+            "source_point_id": "active_power",
+            "measurement_point_id": "emsPowAct"
+          },
+          "feedback_timeout_s": 90,
+          "gateway_g2": {
+            "gateway_id": "gateway-g2",
+            "device_id": "WTG_ADS_SIM"
+          },
+          "redis": {
+            "url_env": "WIND_HUB_INT_REDIS_URL",
+            "key": "windhub:simulation:collector-realtime:WTG_ADS_SIM:active_power",
+            "device_id": "WTG_ADS_SIM",
+            "point_id": "active_power"
+          },
+          "nats": {
+            "url_env": "WIND_HUB_INT_NATS_URL",
+            "stream": "WH_HISTORY",
+            "subject": "wh.hist.batch.simulation.collector-reliable.WTG_ADS_SIM"
+          },
+          "recovery": {
+            "fault_seconds": 5,
+            "settle_seconds": 180,
+            "minimum_storage_fraction": "0.9"
+          },
+          "storage": {
+            "endpoint": "127.0.0.1:51110",
+            "wind_farm_id": "simulation",
+            "device_id": "WTG_ADS_SIM",
+            "point_id": "active_power",
+            "token_env": "WIND_HUB_INT_STORAGE_TOKEN"
+          },
+          "tdengine": {
+            "url_env": "WIND_HUB_INT_TDENGINE_URL",
+            "auth_env": "WIND_HUB_INT_TDENGINE_BASIC",
+            "sql": "SELECT device_id, 'active_power' AS point_id, ts, p_active_power_735d0ac9113ea53b AS sample_value, quality FROM wh_simulation_f1f604fc141a8b4c.st_pt_79a8cc95261cb58e694d9b9374bd69d50_8e9f0d7eef6fc776 WHERE device_id = 'WTG_ADS_SIM' AND p_active_power_735d0ac9113ea53b IS NOT NULL",
+            "quality_point_index": 0
+          }
+        }
+      }
+    },
+    "XMOD-TC-003-01": {
+      "protocols": {
+        "modbus": {
+          "protocol": "modbus",
+          "source_device_id": "WTG_SIM01",
+          "source_point_id": "sim_active_power__wtg_sim",
+          "tolerance": {
+            "seconds": 3,
+            "value_relative": 0.005
+          },
+          "settle_seconds": 120,
+          "generator": {
+            "endpoint": "127.0.0.1:53061",
+            "scenario_id": "wind-plant-modbus",
+            "device_id": "WTG_SIM01",
+            "point_id": "sim_active_power__wtg_sim",
+            "recording_dir": "/tmp/windhub-int-recordings-20261212-wx03",
+            "token_env": "WIND_HUB_INT_GENERATOR_TOKEN",
+            "inject_token_env": "WIND_HUB_INT_GENERATOR_INJECT_TOKEN"
+          },
+          "gateway_g1": {
+            "endpoint": "127.0.0.1:50073",
+            "gateway_id": "gateway:gw-g1-wtg",
+            "token_env": "WIND_HUB_INT_G1_TOKEN"
+          },
+          "commander": {
+            "endpoint": "127.0.0.1:53052",
+            "token_env": "WIND_HUB_INT_COMMANDER_TOKEN",
+            "gateway_query_token_env": "WIND_HUB_INT_COMMANDER_GATEWAY_TOKEN"
+          },
+          "dcems": {
+            "db_container": "windhub-int-dcems-20261212-wx03-dc-ems-db-1",
+            "compose_project": "windhub-int-dcems-20261212-wx03",
+            "db_password_env": "WIND_HUB_INT_DCEMS_DB_PASSWORD",
+            "database": "ems",
+            "user_env": "WIND_HUB_INT_DCEMS_DB_USER",
+            "sql": "SELECT 'd10001' AS device_id, 'emsPowAct' AS point_id, (tm AT TIME ZONE 'UTC') AS sample_time, ems_pow_act * 1000 AS actual_value, 'GOOD' AS quality FROM data.d_d10001 WHERE ems_pow_act IS NOT NULL",
+            "url_env": "WIND_HUB_INT_DCEMS_URL",
+            "username_env": "WIND_HUB_INT_DCEMS_USER",
+            "password_env": "WIND_HUB_INT_DCEMS_PASSWORD",
+            "device_id": "d10001",
+            "control_point": "ctrlActPow",
+            "command_value_kw": 450,
+            "expected_feedback_w": 450000,
+            "feedback_sql": "SELECT 'd10001' AS device_id, 'emsPowAct' AS point_id, (tm AT TIME ZONE 'UTC') AS sample_time, ems_pow_act * 1000 AS actual_value, 'GOOD' AS quality FROM data.d_d10001 WHERE ems_pow_act IS NOT NULL",
+            "source_device_id": "WTG_SIM01",
+            "source_point_id": "sim_active_power__wtg_sim",
+            "measurement_point_id": "emsPowAct"
+          },
+          "feedback_timeout_s": 90,
+          "gateway_g2": {
+            "gateway_id": "gateway-g2",
+            "device_id": "WTG_SIM01"
+          },
+          "redis": {
+            "url_env": "WIND_HUB_INT_REDIS_URL",
+            "key": "windhub:simulation:collector-realtime:WTG_SIM01:sim_active_power__wtg_sim",
+            "device_id": "WTG_SIM01",
+            "point_id": "sim_active_power__wtg_sim"
+          },
+          "nats": {
+            "url_env": "WIND_HUB_INT_NATS_URL",
+            "stream": "WH_HISTORY",
+            "subject": "wh.hist.batch.simulation.collector-reliable.WTG_SIM01"
+          },
+          "recovery": {
+            "fault_seconds": 5,
+            "settle_seconds": 180,
+            "minimum_storage_fraction": "0.9"
+          },
+          "storage": {
+            "endpoint": "127.0.0.1:51110",
+            "wind_farm_id": "simulation",
+            "device_id": "WTG_SIM01",
+            "point_id": "sim_active_power__wtg_sim",
+            "token_env": "WIND_HUB_INT_STORAGE_TOKEN"
+          },
+          "tdengine": {
+            "url_env": "WIND_HUB_INT_TDENGINE_URL",
+            "auth_env": "WIND_HUB_INT_TDENGINE_BASIC",
+            "sql": "SELECT device_id, 'sim_active_power__wtg_sim' AS point_id, ts, p_sim_active_power__wtg_sim_93391d961833e080 AS sample_value, quality FROM wh_simulation_f1f604fc141a8b4c.st_pt_cda67bc42e290435060928529a7f990af_3faadcef0b20e2be WHERE device_id = 'WTG_SIM01' AND p_sim_active_power__wtg_sim_93391d961833e080 IS NOT NULL",
+            "quality_point_index": 57
+          }
+        },
+        "iec104": {
+          "protocol": "iec104",
+          "source_device_id": "WTG_I104_SIM",
+          "source_point_id": "active_power",
+          "tolerance": {
+            "seconds": 3,
+            "value_relative": 0.005
+          },
+          "settle_seconds": 120,
+          "generator": {
+            "endpoint": "127.0.0.1:53061",
+            "scenario_id": "wind-plant-iec104",
+            "device_id": "WTG_I104_SIM",
+            "point_id": "active_power",
+            "recording_dir": "/tmp/windhub-int-recordings-20261212-wx03",
+            "token_env": "WIND_HUB_INT_GENERATOR_TOKEN",
+            "inject_token_env": "WIND_HUB_INT_GENERATOR_INJECT_TOKEN"
+          },
+          "gateway_g1": {
+            "endpoint": "127.0.0.1:50073",
+            "gateway_id": "gateway:gw-g1-wtg-iec104",
+            "token_env": "WIND_HUB_INT_G1_TOKEN"
+          },
+          "commander": {
+            "endpoint": "127.0.0.1:53052",
+            "token_env": "WIND_HUB_INT_COMMANDER_TOKEN",
+            "gateway_query_token_env": "WIND_HUB_INT_COMMANDER_GATEWAY_TOKEN"
+          },
+          "dcems": {
+            "db_container": "windhub-int-dcems-20261212-wx03-dc-ems-db-1",
+            "compose_project": "windhub-int-dcems-20261212-wx03",
+            "db_password_env": "WIND_HUB_INT_DCEMS_DB_PASSWORD",
+            "database": "ems",
+            "user_env": "WIND_HUB_INT_DCEMS_DB_USER",
+            "sql": "SELECT 'd10002' AS device_id, 'emsPowAct' AS point_id, (tm AT TIME ZONE 'UTC') AS sample_time, ems_pow_act * 1000 AS actual_value, 'GOOD' AS quality FROM data.d_d10002 WHERE ems_pow_act IS NOT NULL",
+            "url_env": "WIND_HUB_INT_DCEMS_URL",
+            "username_env": "WIND_HUB_INT_DCEMS_USER",
+            "password_env": "WIND_HUB_INT_DCEMS_PASSWORD",
+            "device_id": "d10002",
+            "control_point": "ctrlActPow",
+            "command_value_kw": 450,
+            "expected_feedback_w": 450000,
+            "feedback_sql": "SELECT 'd10002' AS device_id, 'emsPowAct' AS point_id, (tm AT TIME ZONE 'UTC') AS sample_time, ems_pow_act * 1000 AS actual_value, 'GOOD' AS quality FROM data.d_d10002 WHERE ems_pow_act IS NOT NULL",
+            "source_device_id": "WTG_I104_SIM",
+            "source_point_id": "active_power",
+            "measurement_point_id": "emsPowAct"
+          },
+          "feedback_timeout_s": 90,
+          "gateway_g2": {
+            "gateway_id": "gateway-g2",
+            "device_id": "WTG_I104_SIM"
+          },
+          "redis": {
+            "url_env": "WIND_HUB_INT_REDIS_URL",
+            "key": "windhub:simulation:collector-realtime:WTG_I104_SIM:active_power",
+            "device_id": "WTG_I104_SIM",
+            "point_id": "active_power"
+          },
+          "nats": {
+            "url_env": "WIND_HUB_INT_NATS_URL",
+            "stream": "WH_HISTORY",
+            "subject": "wh.hist.batch.simulation.collector-reliable.WTG_I104_SIM"
+          },
+          "recovery": {
+            "fault_seconds": 5,
+            "settle_seconds": 180,
+            "minimum_storage_fraction": "0.9"
+          },
+          "storage": {
+            "endpoint": "127.0.0.1:51110",
+            "wind_farm_id": "simulation",
+            "device_id": "WTG_I104_SIM",
+            "point_id": "active_power",
+            "token_env": "WIND_HUB_INT_STORAGE_TOKEN"
+          },
+          "tdengine": {
+            "url_env": "WIND_HUB_INT_TDENGINE_URL",
+            "auth_env": "WIND_HUB_INT_TDENGINE_BASIC",
+            "sql": "SELECT device_id, 'active_power' AS point_id, ts, p_active_power_64f73af782085d44 AS sample_value, quality FROM wh_simulation_f1f604fc141a8b4c.st_pt_30e924dee0bfe5883dd62a6ef0634ccd9_0319ee0828d3b17f WHERE device_id = 'WTG_I104_SIM' AND p_active_power_64f73af782085d44 IS NOT NULL",
+            "quality_point_index": 0
+          }
+        },
+        "ads": {
+          "protocol": "ads",
+          "source_device_id": "WTG_ADS_SIM",
+          "source_point_id": "active_power",
+          "tolerance": {
+            "seconds": 3,
+            "value_relative": 0.005
+          },
+          "settle_seconds": 120,
+          "generator": {
+            "endpoint": "127.0.0.1:53061",
+            "scenario_id": "wind-plant-ads",
+            "device_id": "WTG_ADS_SIM",
+            "point_id": "active_power",
+            "recording_dir": "/tmp/windhub-int-recordings-20261212-wx03",
+            "token_env": "WIND_HUB_INT_GENERATOR_TOKEN",
+            "inject_token_env": "WIND_HUB_INT_GENERATOR_INJECT_TOKEN"
+          },
+          "gateway_g1": {
+            "endpoint": "127.0.0.1:50073",
+            "gateway_id": "gateway:gw-g1-wtg-ads",
+            "token_env": "WIND_HUB_INT_G1_TOKEN"
+          },
+          "commander": {
+            "endpoint": "127.0.0.1:53052",
+            "token_env": "WIND_HUB_INT_COMMANDER_TOKEN",
+            "gateway_query_token_env": "WIND_HUB_INT_COMMANDER_GATEWAY_TOKEN"
+          },
+          "dcems": {
+            "db_container": "windhub-int-dcems-20261212-wx03-dc-ems-db-1",
+            "compose_project": "windhub-int-dcems-20261212-wx03",
+            "db_password_env": "WIND_HUB_INT_DCEMS_DB_PASSWORD",
+            "database": "ems",
+            "user_env": "WIND_HUB_INT_DCEMS_DB_USER",
+            "sql": "SELECT 'd10003' AS device_id, 'emsPowAct' AS point_id, (tm AT TIME ZONE 'UTC') AS sample_time, ems_pow_act * 1000 AS actual_value, 'GOOD' AS quality FROM data.d_d10003 WHERE ems_pow_act IS NOT NULL",
+            "url_env": "WIND_HUB_INT_DCEMS_URL",
+            "username_env": "WIND_HUB_INT_DCEMS_USER",
+            "password_env": "WIND_HUB_INT_DCEMS_PASSWORD",
+            "device_id": "d10003",
+            "control_point": "ctrlActPow",
+            "command_value_kw": 450,
+            "expected_feedback_w": 450000,
+            "feedback_sql": "SELECT 'd10003' AS device_id, 'emsPowAct' AS point_id, (tm AT TIME ZONE 'UTC') AS sample_time, ems_pow_act * 1000 AS actual_value, 'GOOD' AS quality FROM data.d_d10003 WHERE ems_pow_act IS NOT NULL",
+            "source_device_id": "WTG_ADS_SIM",
+            "source_point_id": "active_power",
+            "measurement_point_id": "emsPowAct"
+          },
+          "feedback_timeout_s": 90,
+          "gateway_g2": {
+            "gateway_id": "gateway-g2",
+            "device_id": "WTG_ADS_SIM"
+          },
+          "redis": {
+            "url_env": "WIND_HUB_INT_REDIS_URL",
+            "key": "windhub:simulation:collector-realtime:WTG_ADS_SIM:active_power",
+            "device_id": "WTG_ADS_SIM",
+            "point_id": "active_power"
+          },
+          "nats": {
+            "url_env": "WIND_HUB_INT_NATS_URL",
+            "stream": "WH_HISTORY",
+            "subject": "wh.hist.batch.simulation.collector-reliable.WTG_ADS_SIM"
+          },
+          "recovery": {
+            "fault_seconds": 5,
+            "settle_seconds": 180,
+            "minimum_storage_fraction": "0.9"
+          },
+          "storage": {
+            "endpoint": "127.0.0.1:51110",
+            "wind_farm_id": "simulation",
+            "device_id": "WTG_ADS_SIM",
+            "point_id": "active_power",
+            "token_env": "WIND_HUB_INT_STORAGE_TOKEN"
+          },
+          "tdengine": {
+            "url_env": "WIND_HUB_INT_TDENGINE_URL",
+            "auth_env": "WIND_HUB_INT_TDENGINE_BASIC",
+            "sql": "SELECT device_id, 'active_power' AS point_id, ts, p_active_power_735d0ac9113ea53b AS sample_value, quality FROM wh_simulation_f1f604fc141a8b4c.st_pt_79a8cc95261cb58e694d9b9374bd69d50_8e9f0d7eef6fc776 WHERE device_id = 'WTG_ADS_SIM' AND p_active_power_735d0ac9113ea53b IS NOT NULL",
+            "quality_point_index": 0
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,120 @@
+##### MODULE core #####
+      await asyncio.sleep(2.0)
+  GeneratorExit
+  
+  During handling of the above exception, another exception occurred:
+  
+  Traceback (most recent call last):
+    File "/home/luosh/wind-hub/tests/core/protocol/modbus/test_strict_server_fallback.py", line 147, in _handle
+      writer.close()
+    File "/home/luosh/miniconda3/envs/wind-hub/lib/python3.11/asyncio/streams.py", line 358, in close
+      return self._transport.close()
+             ^^^^^^^^^^^^^^^^^^^^^^^
+    File "/home/luosh/miniconda3/envs/wind-hub/lib/python3.11/asyncio/selector_events.py", line 864, in close
+      self._loop.call_soon(self._call_connection_lost, None)
+    File "/home/luosh/miniconda3/envs/wind-hub/lib/python3.11/asyncio/base_events.py", line 762, in call_soon
+      self._check_closed()
+    File "/home/luosh/miniconda3/envs/wind-hub/lib/python3.11/asyncio/base_events.py", line 520, in _check_closed
+      raise RuntimeError('Event loop is closed')
+  RuntimeError: Event loop is closed
+  
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+    warnings.warn(pytest.PytestUnraisableExceptionWarning(msg))
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+542 passed, 1 warning in 33.97s
+##### RC:0 #####
+##### MODULE contracts #####
+........................................................................ [ 28%]
+........................................................................ [ 56%]
+........................................................................ [ 84%]
+.........................................                                [100%]Task was destroyed but it is pending!
+task: <Task pending name='rpc_task' coro=<_schedule_rpc_coro() running at src/python/grpcio/grpc/_cython/_cygrpc/aio/server.pyx.pxi:None> wait_for=<Task finished name='HandleExceptions[/windhub.common.v1.CommonService/Watch]' coro=<<coroutine without __name__>()> result=None> cb=[set.discard()]>
+Traceback (most recent call last):
+  File "src/python/grpcio/grpc/_cython/_cygrpc/aio/server.pyx.pxi", line 812, in grpc._cython.cygrpc._schedule_rpc_coro
+GeneratorExit
+Task was destroyed but it is pending!
+task: <Task pending name='rpc_task' coro=<_schedule_rpc_coro() running at src/python/grpcio/grpc/_cython/_cygrpc/aio/server.pyx.pxi:None> wait_for=<Task finished name='HandleExceptions[/windhub.common.v1.CommonService/Watch]' coro=<<coroutine without __name__>()> result=None> cb=[set.discard()]>
+Traceback (most recent call last):
+  File "src/python/grpcio/grpc/_cython/_cygrpc/aio/server.pyx.pxi", line 812, in grpc._cython.cygrpc._schedule_rpc_coro
+GeneratorExit
+Task was destroyed but it is pending!
+task: <Task pending name='rpc_task' coro=<_schedule_rpc_coro() running at src/python/grpcio/grpc/_cython/_cygrpc/aio/server.pyx.pxi:None> wait_for=<Task finished name='HandleExceptions[/windhub.common.v1.CommonService/Watch]' coro=<<coroutine without __name__>()> result=None> cb=[set.discard()]>
+Traceback (most recent call last):
+  File "src/python/grpcio/grpc/_cython/_cygrpc/aio/server.pyx.pxi", line 812, in grpc._cython.cygrpc._schedule_rpc_coro
+GeneratorExit
+
+257 passed in 5.75s
+##### RC:0 #####
+##### MODULE configuration_service #####
+...........................................................x............ [ 96%]
+...                                                                      [100%]
+74 passed, 1 xfailed in 10.53s
+##### RC:0 #####
+##### MODULE collector #####
+........................................................................ [ 54%]
+...........................................................              [100%]
+131 passed in 20.57s
+##### RC:0 #####
+##### MODULE commander #####
+........................................................................ [ 34%]
+........................................................................ [ 68%]
+...................................................................      [100%]
+211 passed in 32.18s
+##### RC:0 #####
+##### MODULE industrial_gateway #####
+........................................................................ [ 51%]
+...................................................................      [100%]
+139 passed in 14.70s
+##### RC:0 #####
+##### MODULE data_generator #####
+........................................................................ [ 34%]
+........................................................................ [ 69%]
+..............................................................           [100%]
+=============================== warnings summary ===============================
+tests/data_generator/scenarios/test_proto_descriptor.py::test_claim_targets_contract_fields
+tests/data_generator/scenarios/test_proto_descriptor.py::test_claim_targets_contract_fields
+tests/data_generator/scenarios/test_proto_descriptor.py::test_claim_targets_contract_fields
+tests/data_generator/scenarios/test_proto_descriptor.py::test_claim_targets_contract_fields
+tests/data_generator/scenarios/test_proto_descriptor.py::test_claim_targets_contract_fields
+tests/data_generator/scenarios/test_proto_descriptor.py::test_claim_targets_contract_fields
+  /home/luosh/miniconda3/envs/wind-hub/lib/python3.11/site-packages/_pytest/python.py:157: DeprecationWarning: label() is deprecated. Use is_required() or is_repeated() instead.
+    result = testfunction(**testargs)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+206 passed, 6 warnings in 1.96s
+##### RC:0 #####
+##### MODULE energy_manager #####
+........................................................................ [ 59%]
+....................s.............................                       [100%]
+121 passed, 1 skipped in 22.75s
+##### RC:0 #####
+##### MODULE cli #####
+........................................................                 [100%]
+56 passed in 2.10s
+##### RC:0 #####
+##### MODULE sink_service #####
+........................................................................ [ 26%]
+........................................................................ [ 52%]
+........................................................................ [ 78%]
+.........................................s.................              [100%]
+274 passed, 1 skipped in 24.70s
+##### RC:0 #####
+##### MODULE storage_service #####
+.....................................................................sss [ 14%]
+ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss [ 28%]
+sssss............................................................sssssss [ 43%]
+sssssssssss............................................................. [ 57%]
+.........................sssssssssssssssss...s.......................... [ 71%]
+........................................................................ [ 86%]
+......................................................................   [100%]
+386 passed, 116 skipped in 341.90s (0:05:41)
+##### RC:0 #####
+##### MODULE scripts #####
+........................................................................ [ 31%]
+........................................................................ [ 63%]
+........................................................................ [ 94%]
+............                                                             [100%]
+228 passed in 11.17s
+##### RC:0 #####

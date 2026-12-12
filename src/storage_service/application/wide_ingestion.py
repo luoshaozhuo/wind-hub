@@ -18,6 +18,7 @@ from storage_service.application.ingestion_contract import (
     IngestionBlockedError,
     IngestResult,
     KafkaRecord,
+    WriteNotStartedError,
 )
 from storage_service.application.metrics import StorageRuntimeMetrics
 from storage_service.application.offsets import PartitionOffsets
@@ -61,6 +62,10 @@ class WideBackend(Protocol):
 
 
 class BlockedRecordEvidence(Protocol):
+    def reserve_kafka_records(
+        self, records: list[tuple[str, bytes, str, int, int]]
+    ) -> int | None: ...
+
     def block_partition(
         self, topic: str, partition: int, offset: int, reason: str, payload: bytes
     ) -> None: ...
@@ -69,6 +74,7 @@ class BlockedRecordEvidence(Protocol):
 @dataclass(frozen=True, slots=True)
 class _Validated:
     source: KafkaRecord
+    record_id: str
     row: WideRecord
     schema: WideSchema
     device_type: str
@@ -142,6 +148,10 @@ class WideIngestionService:
             schema = await self._resolver.resolve_wide_schema(
                 identity, type_mapping=self._mapping, max_row_bytes=self._max_row_bytes
             )
+        if parsed.point_table_id != schema.point_table_id:
+            raise ValueError("Kafka point_table_id differs from immutable schema")
+        if parsed.device_type != self._resolver.wide_device_type(identity):
+            raise ValueError("Kafka device_type differs from pinned Device identity")
         row = WideRecord.from_parsed(
             parsed,
             physical_points=schema.point_ids,
@@ -150,7 +160,7 @@ class WideIngestionService:
         bind_wide_row(row, schema)
         # The immutable DeviceModel type is available from the resolved binding.
         device_type = self._resolver.wide_device_type(identity)
-        return _Validated(source, row, schema, device_type)
+        return _Validated(source, parsed.record_id, row, schema, device_type)
 
     async def _flush(
         self,
@@ -164,6 +174,32 @@ class WideIngestionService:
         No offset becomes confirmed until every grouped write has returned
         successfully. A partial write therefore replays the entire prefix.
         """
+        # Reserve the entire immutable identity set in one durable transaction,
+        # outside the event loop. No SQLite fsync is run per Kafka record.
+        # These reservations never constitute a TDengine success or Offset ACK.
+        identity_batch = [
+            (
+                entry.record_id,
+                entry.source.value,
+                entry.source.topic,
+                entry.source.partition,
+                entry.source.offset,
+            )
+            for entry in pending
+        ]
+        try:
+            conflicting_index = await asyncio.to_thread(
+                self._evidence.reserve_kafka_records, identity_batch
+            )
+        except ValueError as exc:
+            self._block(pending[0].source, f"KAFKA_RECORD_ID_INVALID: {exc}")
+        if conflicting_index is not None:
+            conflict = pending[conflicting_index]
+            self._block(
+                conflict.source,
+                f"KAFKA_RECORD_ID_CONFLICT: immutable identity {conflict.record_id}",
+            )
+
         groups: dict[tuple[str, str], list[_Validated]] = {}
         for entry in pending:
             key = (entry.row.wind_farm_id, entry.schema.fingerprint)
@@ -175,6 +211,9 @@ class WideIngestionService:
             async with self._write_permits:
                 first = group[0]
                 devices: dict[str, _Validated] = {}
+                # Same record_id/different bytes was fenced durably before I/O.
+                # Different records sharing a physical device/time key follow
+                # the later offset in the same partition, as required by §8.4.
                 latest_by_device_time: dict[tuple[str, int], tuple[int, WideRecord]] = {}
                 for position, entry in enumerate(group):
                     prior = devices.setdefault(entry.row.device_id, entry)
@@ -182,10 +221,8 @@ class WideIngestionService:
                         raise TDengineSchemaConflictError(
                             "device type changed within one immutable wide batch"
                         )
-                    latest_by_device_time[(entry.row.device_id, entry.row.sample_time_us)] = (
-                        position,
-                        entry.row,
-                    )
+                    row_key = (entry.row.device_id, entry.row.sample_time_us)
+                    latest_by_device_time[row_key] = (position, entry.row)
                 for identity in devices.values():
                     await self._storage.ensure_wide_table(
                         first.schema,
@@ -212,7 +249,7 @@ class WideIngestionService:
                     error
                     for error in errors
                     if isinstance(error, RuntimeError | TimeoutError | OSError)
-                    and not isinstance(error, TDengineSchemaConflictError)
+                    and not isinstance(error, TDengineSchemaConflictError | WriteNotStartedError)
                 ),
                 None,
             )

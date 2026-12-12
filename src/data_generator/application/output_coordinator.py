@@ -47,13 +47,14 @@ class GatewayOutputCoordinator:
         self._unsettled: dict[str, asyncio.Future[Any]] = {}
         self._settled_callbacks: set[str] = set()
         self._unsafe: set[str] = set()
-        self._lost_leases: set[str] = set()
+        self._lost_leases: set[tuple[str, str]] = set()
+        self._uncertain_claims: set[tuple[str, str]] = set()
         self.rpc_durations: deque[tuple[float, str, float]] = deque(maxlen=4096)
         self.last_native_results: dict[OutputTarget, DeliveryResult] = {}
         self.native_started: dict[str, int] = defaultdict(int)
-        self._claims: dict[str, tuple[str, str, tuple[str, ...], str]] = {}
-        self._renewers: dict[str, asyncio.Task[None]] = {}
-        self._rollback_tasks: dict[str, asyncio.Task[None]] = {}
+        self._claims: dict[tuple[str, str], tuple[str, str, tuple[str, ...], str]] = {}
+        self._renewers: dict[tuple[str, str], asyncio.Task[None]] = {}
+        self._rollback_tasks: dict[tuple[str, str], asyncio.Task[None]] = {}
         self._lease_ms = min(60000, max(10000, math.ceil(timeout * 6000)))
 
     @property
@@ -139,7 +140,7 @@ class GatewayOutputCoordinator:
 
     async def claim(self, scenario: Scenario, owner_id: str) -> None:
         """Acquire all Gateway groups or roll back every acknowledged group."""
-        acquired: list[str] = []
+        acquired: list[tuple[str, str]] = []
         try:
             for gateway_id in sorted(scenario.gateways):
                 names = tuple(
@@ -174,51 +175,55 @@ class GatewayOutputCoordinator:
                     raise GeneratorError(
                         f"target ownership conflict {gateway_id}: {response.error_code}"
                     )
-                self._lost_leases.discard(gateway_id)
-                self._claims[gateway_id] = (
+                key = (gateway_id, owner_id)
+                self._lost_leases.discard(key)
+                self._uncertain_claims.discard(key)
+                self._claims[key] = (
                     owner_id,
                     response.token,
                     names,
                     endpoint,
                 )
-                acquired.append(gateway_id)
+                acquired.append(key)
                 # Start renewal immediately: acquiring later Gateway groups
                 # must not let an earlier reservation expire.
-                self._renewers[gateway_id] = asyncio.create_task(self._renew(gateway_id))
+                self._renewers[key] = asyncio.create_task(self._renew(key))
         except BaseException:
             # Cancellation cannot cancel cleanup of an already acquired lease.
             # A task owns each rollback until the Gateway proves it fenced.
-            for gateway_id in acquired:
-                self._unsafe.add(gateway_id)
-                if gateway_id not in self._rollback_tasks:
-                    task = asyncio.create_task(self._retry_failed_release(gateway_id))
-                    self._rollback_tasks[gateway_id] = task
+            for key in acquired:
+                self._unsafe.add(key[0])
+                if key not in self._rollback_tasks:
+                    task = asyncio.create_task(self._retry_failed_release(key))
+                    self._rollback_tasks[key] = task
 
                     def _forget_rollback(
-                        finished: asyncio.Task[None], name: str = gateway_id
+                        finished: asyncio.Task[None],
+                        claim_key: tuple[str, str] = key,
                     ) -> None:
-                        if self._rollback_tasks.get(name) is finished:
-                            self._rollback_tasks.pop(name)
+                        if self._rollback_tasks.get(claim_key) is finished:
+                            self._rollback_tasks.pop(claim_key)
 
                     task.add_done_callback(_forget_rollback)
             raise
 
-    async def _retry_failed_release(self, gateway_id: str) -> None:
+    async def _retry_failed_release(self, key: tuple[str, str]) -> None:
         """Independently retry an acknowledged acquisition after startup failure."""
-        while gateway_id in self._claims:
-            if gateway_id not in self.unsettled_gateways:
+        while key in self._claims:
+            if key[0] not in self.unsettled_gateways:
                 try:
-                    if await self._release_one(gateway_id):
+                    if await self._release_one(key):
                         return
                 except (GatewayCallError, TimeoutError, OSError, RuntimeError):
-                    self._unsafe.add(gateway_id)
+                    self._unsafe.add(key[0])
             await asyncio.sleep(self._timeout)
 
-    async def _renew(self, gateway_id: str) -> None:
+    async def _renew(self, key: tuple[str, str]) -> None:
+        gateway_id = key[0]
         try:
-            while gateway_id in self._claims:
+            while key in self._claims:
                 await asyncio.sleep(self._lease_ms / 3000)
-                claim = self._claims.get(gateway_id)
+                claim = self._claims.get(key)
                 if claim is None:
                     return
                 owner_id, token, names, endpoint = claim
@@ -237,14 +242,17 @@ class GatewayOutputCoordinator:
                         timeout=self._timeout,
                     )
                     if not reply.accepted:
-                        self._lost_leases.add(gateway_id)
+                        self._lost_leases.add(key)
+                        self._uncertain_claims.add(key)
                         self._unsafe.add(gateway_id)
                         return
                     # Read-only lease renewal is a controlled re-probe. It
                     # does not replay an earlier UNKNOWN variable update.
                     if gateway_id not in self.unsettled_gateways:
+                        self._uncertain_claims.discard(key)
                         self._unsafe.discard(gateway_id)
                 except (GatewayCallError, TimeoutError):
+                    self._uncertain_claims.add(key)
                     self._unsafe.add(gateway_id)
                     # A transient network fault can recover before lease expiry.
                     # Later renewal is fenced by the Gateway's live token.
@@ -252,11 +260,12 @@ class GatewayOutputCoordinator:
         except asyncio.CancelledError:
             raise
 
-    async def _release_one(self, gateway_id: str) -> bool:
-        claim = self._claims.get(gateway_id)
+    async def _release_one(self, key: tuple[str, str]) -> bool:
+        gateway_id = key[0]
+        claim = self._claims.get(key)
         if claim is None:
             return True
-        renewer = self._renewers.pop(gateway_id, None)
+        renewer = self._renewers.pop(key, None)
         if renewer is not None:
             renewer.cancel()
             await asyncio.gather(renewer, return_exceptions=True)
@@ -277,12 +286,14 @@ class GatewayOutputCoordinator:
         if not reply.accepted:
             if reply.error_code == "LEASE_LOST":
                 # Old token is definitively fenced by the Gateway.
-                self._claims.pop(gateway_id, None)
+                self._claims.pop(key, None)
+                self._uncertain_claims.discard(key)
                 self._unsafe.discard(gateway_id)
                 return True
             self._unsafe.add(gateway_id)
             return False
-        self._claims.pop(gateway_id, None)
+        self._claims.pop(key, None)
+        self._uncertain_claims.discard(key)
         self._unsafe.discard(gateway_id)
         return True
 
@@ -290,9 +301,9 @@ class GatewayOutputCoordinator:
         """Release only after source and native I/O settle; fail closed."""
         success = True
         for gateway_id in sorted(scenario.gateways):
-            claim = self._claims.get(gateway_id)
-            if claim is not None and claim[0] == owner_id:
-                success = await self._release_one(gateway_id) and success
+            key = (gateway_id, owner_id)
+            if key in self._claims:
+                success = await self._release_one(key) and success
         return success
 
     async def send(self, scenario: Scenario, batch: DataBatch) -> list[DeliveryResult]:
@@ -313,6 +324,7 @@ class GatewayOutputCoordinator:
                         scenario,
                         gateway_id,
                         entries[offset : offset + self._max_points],
+                        batch.source_id,
                     )
                 )
             return outcomes
@@ -327,17 +339,20 @@ class GatewayOutputCoordinator:
         scenario: Scenario,
         gateway_id: str,
         entries: Sequence[tuple[OutputTarget, Scalar]],
+        owner_id: str,
     ) -> list[DeliveryResult]:
         async with self._locks[gateway_id]:
-            if gateway_id in self._lost_leases:
+            claim_key = (gateway_id, owner_id)
+            claim = self._claims.get(claim_key)
+            names = {target.variable_id for target, _ in entries}
+            if claim is None or not names <= set(claim[2]):
+                return [DeliveryResult(target, "FAILED", "LEASE_NOT_HELD") for target, _ in entries]
+            if claim_key in self._lost_leases:
                 return [DeliveryResult(target, "FAILED", "LEASE_LOST") for target, _ in entries]
-            if gateway_id in self._unsafe:
+            if claim_key in self._uncertain_claims or gateway_id in self._unsafe:
                 return [
                     DeliveryResult(target, "FAILED", "TARGET_QUARANTINED") for target, _ in entries
                 ]
-            claim = self._claims.get(gateway_id)
-            if claim is None:
-                return [DeliveryResult(target, "FAILED", "LEASE_NOT_HELD") for target, _ in entries]
             prior = self._unsettled.get(gateway_id)
             if prior is not None and (
                 not prior.done() or gateway_id not in self._settled_callbacks
@@ -384,8 +399,10 @@ class GatewayOutputCoordinator:
                     confirmed_rejection = error.status in _CLEAR_REJECTION_CODES
                     fenced = error.status == "FAILED_PRECONDITION"
                     if confirmed_rejection and not fenced:
+                        self._uncertain_claims.discard(claim_key)
                         self._unsafe.discard(gateway_id)
                     else:
+                        self._uncertain_claims.add(claim_key)
                         self._unsafe.add(gateway_id)
                     for target, _ in entries:
                         self.last_native_results[target] = DeliveryResult(
@@ -394,6 +411,7 @@ class GatewayOutputCoordinator:
                             "LEASE_LOST" if fenced else error.status,
                         )
                 except BaseException:
+                    self._uncertain_claims.add(claim_key)
                     self._unsafe.add(gateway_id)
                     for target, _ in entries:
                         self.last_native_results[target] = DeliveryResult(
@@ -405,8 +423,10 @@ class GatewayOutputCoordinator:
                     received = {item.variable_id: item for item in reply}
                     valid = len(received) == len(reply) and set(received) == expected
                     if valid:
+                        self._uncertain_claims.discard(claim_key)
                         self._unsafe.discard(gateway_id)
                     else:
+                        self._uncertain_claims.add(claim_key)
                         self._unsafe.add(gateway_id)
                     for target, _ in entries:
                         item = received.get(target.variable_id) if valid else None
@@ -433,6 +453,7 @@ class GatewayOutputCoordinator:
                 code = error.status
                 if code in _CLEAR_REJECTION_CODES:
                     if code == "FAILED_PRECONDITION":
+                        self._uncertain_claims.add(claim_key)
                         self._unsafe.add(gateway_id)
                     return [
                         DeliveryResult(
@@ -443,23 +464,28 @@ class GatewayOutputCoordinator:
                         )
                         for target, _ in entries
                     ]
+                self._uncertain_claims.add(claim_key)
                 self._unsafe.add(gateway_id)
                 return [DeliveryResult(target, "UNKNOWN", str(code)) for target, _ in entries]
             except TimeoutError:
+                self._uncertain_claims.add(claim_key)
                 self._unsafe.add(gateway_id)
                 return [DeliveryResult(target, "UNKNOWN", "RPC_TIMEOUT") for target, _ in entries]
             except asyncio.CancelledError:
+                self._uncertain_claims.add(claim_key)
                 self._unsafe.add(gateway_id)
                 raise
 
             received = {item.variable_id: item for item in response}
             if len(received) != len(response) or set(received) != expected:
+                self._uncertain_claims.add(claim_key)
                 self._unsafe.add(gateway_id)
                 return [DeliveryResult(target, "UNKNOWN", "INVALID_ACK") for target, _ in entries]
             results: list[DeliveryResult] = []
             for target, _ in entries:
                 item = received.get(target.variable_id)
                 if item is None:
+                    self._uncertain_claims.add(claim_key)
                     self._unsafe.add(gateway_id)
                     results.append(DeliveryResult(target, "UNKNOWN", "MISSING_ACK"))
                 elif item.success:

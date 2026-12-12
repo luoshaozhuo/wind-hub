@@ -1,0 +1,114 @@
+wind-hub P1 全面设计审查与开发准备报告
+审查日期：2026-12-07
+仓库：luoshaozhuo/wind-hub
+冻结基线：main@e4a2236685a4faa95aba5f1c4cbf8dd1fc8e9444
+开发分支：feat/frozen-design-implementation-20261207
+审查方式：GitHub 只读设计文件、源码树、Proto 原文、模块入口、构建部署与测试目录交叉核查
+审查状态：已完成全部15份设计的目录/章节结构检查及关键契约对照；部分深层实现和数据库实际记录未经完整验证；G1不得判定为无条件PASS
+禁止修改：docs/design/、正式SQLite数据、Web Admin/Web Server、外部DCEMS源码
+
+一、基准与范围
+已核实15份设计：
+1 总体逻辑架构 v2_7（全局约束）
+2 Common接口 v1_8（九项公共RPC）
+3 Configuration Service v2_18
+4 Core v2_19
+5 EnergyManager v2_20（新模块）
+6 Collector v2_27
+7 Commander v2_26
+8 Sink Service v2_29
+9 Storage Service v2_18
+10 Industrial Gateway v2_26
+11 Data Generator v2_26
+12 CLI v2_26
+13 容器化部署 v2_14
+14 跨模块测试 v2_20
+15 软件设计模板 v1_19
+全部文件已从固定SHA检索并核对主要章节结构；各业务模块具有软件需求、用例、逻辑/进程/开发/部署视图、对外接口、专题、配置、测试验收及追溯内容；Core为宿主内库，不得强制改为独立gRPC服务。
+
+二、设计驱动的接口审查
+C01 CommonService设计恰为9项：
+GetServiceInfo、GetServiceStatus、GetCapabilities、GetMetrics、GetEvents、Diagnose、GetConfig、ReloadConfig、Watch。
+当前src/contracts/common.proto仅有前6项。差异为高优先级、全模块横切。
+GetConfig返回最后成功生效的google.protobuf.Any类型化配置及config_hash；ReloadConfig为显式安全重新加载；Watch为stream WatchFrame，包含topic、runtime_instance_id、sequence、emitted_at、config_hash，以及Any data/WatchGap。不得用旧旁路RPC替代。
+C02 当前src/contracts/service_config_control.proto定义独立ReloadConfig；src/core/infrastructure/runtime_control.py及Collector/Commander/Sink/Gateway/DG/Storage入口、CLI、生成器、测试均引用旧契约。第二阶段必须删除旧proto及生成文件，同步调整全部注册、调用、测试，不能保留兼容层。
+C03 Configuration设计proto为11项专属RPC：GetViewSchema、GetServiceRuntimeConfig、GetResource、ListResources、GetSourceResource、ListSourceResources、UpdateResources、GetDatabaseInfo、CheckDatabase、ExportDatabase、RestoreDatabase；当前仅10项，缺GetViewSchema，并缺EnergyManager类型化配置关联。
+C04 EnergyManager专用service只含SetControlEnabled、SetControlTarget两项Unary；持续观测采用Common.Watch，不新增独立Watch RPC；目标契约要求src/contracts/energy_manager.proto和energy_manager_config.proto，当前两者不存在。
+C05 已按设计第7章的规范性Proto代码块与现行文件逐字比对：collector、commander、data_generator、industrial_gateway、sink_service、storage_service六份专属proto内容完全一致，storage包仍为windhub.storage.v2。不得为了“重建”随意更改已经满足设计的字段号、包名或RPC语义。
+C06 Configuration proto与设计存在真实差异：设计新增import contracts/energy_manager_config.proto及相关字段/消息，必须以设计完整代码块为目标重建。
+C07 Common契约由Common设计第五章的多个规范性代码块组成，重建时必须完整组合；示例ExampleLookupResponse不属于Common源码。
+C08 scripts/generate_rpc.py仍列出service_config_control.proto，未列出两个EnergyManager proto，必须修正并清理旧生成物，按正式工具生成*_pb2.py、*_pb2_grpc.py及对应.pyi，不得手写生成代码。
+C09 Core本身不暴露独立服务；Core拥有协议Client和宿主公共技术能力，工业协议选型与资源所有权遵循Core设计。业务模块CommonService由宿主进程注册。
+
+三、跨模块边界与追溯
+X01 配置：Configuration通过同一SQLite事务的正式Views计算全局config_hash并提供类型化ServiceRuntimeConfig；业务模块冷启动/显式Reload获取，原子准备/生效，失败维持上次有效状态。meta_db_version为Schema用途，禁止误当业务配置版本。全局hash变化不意味着无条件重置业务控制资源。
+X02 数据：DG→G2→Collector→NATS→Sink→Redis/Kafka→Storage→TDengine，同时覆盖G1及DCEMS出口。区分SampleBatch v4、Kafka JSON v3及各层数据语义。
+X03 控制：工业客户端/DCEMS→G1→Commander→G2→DG；EnergyManager读取正式配置、Redis状态，并经Commander→Gateway下发，不能绕过Commander受理、Fencing与审计。协议ACK、命令受理、实际执行、测量反馈不能混用。
+X04 EnergyManager控制：冻结需求UR-01～UR-06，包含功率目标、P/Q分配、状态更新、控制指令下发、Common与专用RPC、周期/事件/异常/恢复；算法精度、闭锁、四区、可控能力、并发时槽和订阅背压均按v2_20实现。
+X05 部署：Configuration独立启动；所有目标业务复用统一镜像，明确G1/G2工业网络及主机名身份；EnergyManager必须加入ENTRYPOINT/Compose/CLI/Release/部署校验。
+X06 CLI：通过一套发现和代理机制调用公共及专用RPC，包含Watch流、退出与错误语义；不得保留旧Reload独立RPC捷径。
+X07 验收：跨模块测试v2_20要求XMOD-UC-001～004、E2E-UC-001～007共11个主场景；EnergyManager和DCEMS各自真实控制闭环、双控制路径授权隔离、三出口真值对账、故障、容量、长稳、部署等都必须覆盖。完整分母与专项矩阵以设计第10章为准，不以“11个主场景”替代子项验收。
+X08 各模块模块级测试依据本模块第10章的UR/UC/SC/TC及异常表，不得一UR机械对应一个测试。按总体架构规定的范围标记和目标标记组织测试；跨模块/E2E必须启动真实容器/服务，不得Mock。
+X09 以固定设计为权威，不以当前代码、测试或旧契约反向修订设计。设计争议记录并提交用户裁决。
+
+四、现有代码与测试差异
+I01 src/目录现有cli、collector、commander、configuration_service、contracts、core、data_generator、industrial_gateway、sink_service、storage_service；没有energy_manager目录。
+I02 tests/目录现有各业务模块、contracts、cross_module、e2e等；没有tests/energy_manager目录。需新增全套EM模块测试、控制闭环验证和E2E专项。
+I03 src/contracts现有9份proto（含旧service_config_control）；目标为8份原有基础/业务proto+energy_manager.proto+energy_manager_config.proto，共10份。清除旧独立Reload proto及所有生成物，重新生成绑定。
+I04 六类专属RPC规范性Proto与当前文本相同：其生产实现和测试仍必须对照全部业务规则、Common升级及安全/时序语义修订。
+I05 各模块入口已有旧ServiceConfigControl注册/引用，明确属于非局部重构；涉及Core runtime_control、六个业务入口、CLI、测试、生成脚本等。
+I06 当前deploy/compose.yaml包含已有业务角色但没有EnergyManager服务；需新增正式服务与配置，且不新增与测试用例逐一对应的Service/Instance。
+I07 现有prepare_e2e_supply.py和prepare_control_e2e_supply.py会复制源Seed并生成隔离测试库；这是正确的隔离方向，但现有扩容/特殊控制逻辑需重新审查，优先复用既有场站和实例，只在不可替代的容量/拓扑测试中新增必要记录。
+I08 当前tests/contracts中仍有test_current_rpc_surface.py和旧服务契约测试；第二阶段必须重写为新目标契约断言，禁止以旧生成代码为标准。
+I09 原有Storage Kafka/TDengine、Sink Delivery、Collector SampleBatch、Commander请求级审计等复杂功能应以新冻结业务设计逐项审查，不得因Proto文本相同而假定实现完整。
+
+五、数据库保护与配置复用专项
+D01 deploy/windhub_configuration.sqlite3在固定基线中确实存在（Git对象729ea51d06ab3d67c4deea145cad55e889149af6，大小475648字节）。
+D02 已经使用GitHub fetch_file(base64)以只读方式提取冻结SQLite字节，并独立解析SQLite B-tree页及sqlite_master，确认现有45张业务表、17个View、56个Trigger和50个索引，合计2644条表记录（不计索引）。这只是文件结构与行数的只读盘点，不等于SQLite PRAGMA integrity_check/foreign_key_check 已通过。现有库缺EnergyManager五张源表及五个View。
+D03 冻结Seed现有dev_farm 2条（farm-a、simulation）；inst_device 15条（GW01～05、TZ01～05、WTG_SIM01、PV_SIM01、BESS_SIM01、GRID_SIM01、PPC_SIM01）；inst_sink 4条、inst_broker 1条；serv_collector 3条、serv_commander 2条、serv_configuration 1条、serv_data_generator 2条、serv_gateway 2条、serv_sink 1条、serv_storage 1条；task_collector 3条、task_delivery 3条、task_gateway 6条、task_commander 2条、task_data_generator 1条。Configuration设计目标包含EnergyManager五张源表：serv_energy_manager、serv_energy_manager_mode、serv_energy_manager_policy、serv_energy_manager_device、serv_energy_manager_point，以及相应五个View。配置设计还包含完整DDL、22个View与56个Trigger的目标定义；必须先以只读连接查询既有Seed真实结构，做逐项迁移差异报告，再决定增量迁移。
+D04 强制先复制/备份Seed，再迁移隔离副本；审核现有service、instance、task、farm、point、gateway和DCEMS绑定，优先复用现成数据。不得直接清空、重新生成或以测试配置覆盖正式库。
+D05 既有align_standard_seed.py存在原子覆盖源Seed的命令，align_dcems_seed.py也有替换源文件的实现；必须限制测试/开发调用，审查默认路径及写入风险，禁止无授权对标准Seed运行会原位改变数据的命令。
+D06 测试多用例共享一套基准Service/Instance/Task；临时参数通过正式RPC/隔离事务调整。失败注入、容量及特殊拓扑测试仅在副本中按需增补，结束恢复或销毁测试副本。
+D07 数据库修改前后必须记录各表行数、已有ID集合、外键、integrity_check、View/Trigger定义、config_hash、迁移SQL和可逆备份位置；新旧差异仅来源于冻结设计必需变化。
+
+六、后续阶段确定任务
+P2：按Common/Configuration/EnergyManager设计重建10份目标proto，删除独立ServiceConfigControl，更新生成器；全仓旧引用清理；用户线下生成正式Python绑定并提交；检查服务、字段号、枚举、Any注册、stream和消息类型。
+P3：Core基础能力收敛；Configuration类型化装配/Hash/Views/Schema/原子更新；在不破坏正式Seed前提下完成经验证的增量迁移；开发EnergyManager含算法、状态、P/Q分配、Commander控制、Watch、并发、测试。
+P4：Gateway、DG、Collector、Sink、Commander、Storage、CLI、部署、跨模块和E2E测试逐项收敛；允许彻底重构，不保留过时兼容实现。必须同步检查所有调用方与配置。
+P5：Claude Code独立静态/模块/契约/真实容器/跨模块/性能/可靠性/部署验证及小修；重大修复由ChatGPT负责、Claude复测；以完整跨模块验证通过及PRODUCTION_READY为准入条件。
+
+七、阶段G1最终裁决：READY_FOR_P2（Contracts阶段）
+7.1 已完成的P1准入检查
+- main固定SHA和开发分支核实，设计文件15份完整；逐份检查标题层级、主章节、Proto段、用例与验收章节、代码围栏闭合和需求追溯入口。
+- 10份模块设计均具备第1至10章（Common、总体设计、模板作为特殊基准单独处理）；各模块均有UR/UC/TC追溯段。
+- 完成全部模块接口声明和现行Proto比对；Common 9项、Configuration 11项、EnergyManager 2项专用；其余六份规范性Proto与现有文本完全一致。
+- 检查全部主业务模块入口、核心runtime_control、Configuration服务端、CLI与生成脚本，识别现行旧Reload旁路和新接口的全局影响范围。
+- 检查src/tests/deploy完整Git树（1116个条目、未截断）；确认EnergyManager实现和专项测试缺失，部署Composer/ENTRYPOINT需新增支持。
+- 只读获取冻结SQLite二进制，解析sqlite_master和表页；记录源库45张表、17个View、56个Trigger、2,644条原始表记录，确认五张EnergyManager表与五个View缺失，已列出已有Farm/设备/业务Service/Task可复用身份。
+- 检查跨模块测试设计11个主场景（XMOD 4、E2E 7），明确所有子项、故障矩阵和三出口/双控制路径/真实容器门禁由设计第10章完整定义。
+- CLI第10章对UR-02用“UR-01～UR-03”范围表达，语义已覆盖；不可用仅搜索精确字面串误报为漏测。
+- Git compare确认冻结设计、源码、正式SQLite零变动；审查报告为独立提交。
+
+7.2 进入P2不受阻，但以下验证继续保留明确门禁
+- 生产模块的逐函数实现符合性须在P3/P4各模块动工前继续核查，不得把P1章节审查充作生产实现通过。
+- SQLite native PRAGMA integrity_check、foreign_key_check、逐字段/外键/触发器及五张新增表DDL比较，必须在P3数据库迁移之前对只读源库和隔离副本执行并留证；SQLite只读页解析不构成原生校验通过。
+- Mermaid/LaTeX实际渲染尚未运行；冻结设计不修改。发现影响实现的语义矛盾按设计裁决流程记录，不得在开发分支私自修改设计。
+- 真实基础设施、第三方协议、DCEMS和容器验证在P5进行，P1无需运行真实服务。
+- 发现新增契约级规范矛盾时，不擅自修改冻结设计，也不伪造兼容方案；整理最小冲突并请求用户决策后再推进受影响部分。
+
+7.3 P2冻结输入与作业顺序
+A. 从已核实的冻结main@e4a2236685a4faa95aba5f1c4cbf8dd1fc8e9444的15份设计中提取规范性Proto，不引用现有proto推导目标；
+B. 更新common.proto（9项RPC+全部公共消息，Any/Watch/Gap/Hash）；
+C. 新增energy_manager.proto、energy_manager_config.proto（只2项业务RPC；业务Watch数据由Common承载）；
+D. 更新configuration.proto（GetViewSchema与EnergyManager类型化DTO及关联枚举/字段）；
+E. 按设计重新建立其余6份专属Proto（保留已正确的包名、字段号、含义），复核SampleBatch v4、Kafka JSON v3及scalar_codec/sample_batch归属；
+F. 删除service_config_control.proto及其生成物和旧契约，更新scripts/generate_rpc.py与CI契约清单；
+G. 搜索全仓旧RPC生成对象、调用方、服务注册、类型引用和测试：形成P3/P4待重构清单，不得保留旧Reload桥接、兼容实现；
+H. 只提交人工可维护的目标proto/脚本；由用户线下用正式工具生成Python绑定及.pyi并提交；交接后校验生成与目标契约一致，完成G2。
+
+7.4 范围与安全规则
+- P2不触及SQLite数据库实体及内容，不调整部署Seed，不修改docs/design。
+- 当前存在的Service/Instance/Task/设备身份是优先复用的冻结配置基线；新增EnergyManager五张表和五个View仅在P3基于隔离副本的受控增量迁移执行。
+- 允许为不兼容的新契约大规模重构生产代码；禁止兼容层、废弃类、旧Schema支持与测试用例专属Service/Instance膨胀。
+- P2结束前不能称“生产可用”，G2只评审契约正确性。
+P1结论：已满足进入第二阶段的设计审查与实施准备门禁，批准P2 Contracts重建。其他阶段门禁仍独立有效。

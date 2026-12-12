@@ -6,7 +6,7 @@ import pytest
 
 from storage_service.application.offsets import PartitionOffsets
 
-pytestmark = pytest.mark.module
+pytestmark = [pytest.mark.unit, pytest.mark.functional]
 
 
 def test_only_contiguous_confirmation_advances_commit_cursor() -> None:

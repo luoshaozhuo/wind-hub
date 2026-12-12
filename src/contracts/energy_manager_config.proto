@@ -1,0 +1,293 @@
+syntax = "proto3";
+package windhub.energy_manager.v1;
+
+import "contracts/energy_manager.proto";
+
+message EnergyManagerRuntimeConfig {
+  string service_id = 1;
+  string farm_id = 2;
+  bool enabled = 3;
+  EnergyManagerServiceOptions service = 4;
+  repeated EnergyControlModeOptions control_modes = 5;
+  repeated EnergyAllocationPolicyOptions allocation_policies = 6;
+  repeated EnergyDeviceBinding device_bindings = 7;
+  repeated EnergyPointBinding point_bindings = 8;
+}
+message EnergyManagerServiceOptions {
+  string bind_host = 1;
+  uint32 port = 2;
+  string redis_endpoint = 3;
+  string commander_endpoint = 4;
+  double t_config_rpc_s = 5;
+  double t_send_s = 6;
+  double t_rpc_s = 7;
+  double t_query_s = 8;
+  uint32 batch_size = 9;
+  uint32 stream_buffer_size = 10;
+  uint32 max_subscriptions = 11;
+  double t_state_s = 12;
+  EnergyStartupControlPolicy startup_control_policy = 13;
+}
+enum EnergyTargetSource {
+  ENERGY_TARGET_SOURCE_UNSPECIFIED = 0;
+  ENERGY_TARGET_SOURCE_GRPC = 1;
+  ENERGY_TARGET_SOURCE_REDIS = 2;
+  ENERGY_TARGET_SOURCE_INTERNAL = 3;
+}
+enum EnergyControlLaw {
+  ENERGY_CONTROL_LAW_UNSPECIFIED = 0;
+  ENERGY_CONTROL_LAW_DIRECT = 1;
+  ENERGY_CONTROL_LAW_P = 2;
+  ENERGY_CONTROL_LAW_PI = 3;
+  ENERGY_CONTROL_LAW_PID = 4;
+}
+message EnergyControlLawParams {
+  double kp = 1;
+  optional double ki = 2;
+  optional double kd = 3;
+  optional double output_lower = 4;
+  optional double output_upper = 5;
+  optional double derivative_filter_time_s = 6;
+  string anti_windup_policy = 7;
+}
+// 启动许可仅收紧持久化授权；默认 false，不恢复上次运行遥控状态。
+message EnergyStartupControlPolicy {
+  bool service_enabled = 1;
+  repeated EnergyStartupModeAuthorization modes = 2;
+  repeated EnergyStartupDeviceAuthorization devices = 3;
+}
+message EnergyStartupModeAuthorization {
+  ControlMode mode = 1;
+  bool enabled = 2;
+}
+message EnergyStartupDeviceAuthorization {
+  string device_id = 1;
+  ControlChannel channel = 2;
+  bool enabled = 3;
+}
+message EnergySignalFilterOptions {
+  string filter_type = 1;
+  double time_constant_s = 2;
+  double deadband = 3;
+  double activation_threshold = 4;
+  double release_threshold = 5;
+}
+message EnergyControlModeOptions {
+  ControlMode mode = 1;
+  ControlChannel channel = 2;
+  bool enabled = 3;
+  EnergyTargetSource target_source = 4;
+  EnergyControlLaw control_law = 5;
+  EnergyControlLawParams law_params = 6;
+  EnergySignalFilterOptions filter = 7;
+  double input_validity_s = 8;
+  double target_max_age_s = 9;
+  double cycle_s = 10;
+  string target_kind = 11;
+  uint32 pfr_target_mode = 12;
+  double k_agc_set = 13;
+  string inr_baseline_mode = 14;
+  double k_j = 15;
+  double k_u = 16;
+  double k_qu = 17;
+  int32 q_direction = 18;
+  reserved 19, 20, 21;
+  reserved "target_bias_model_id", "target_rate_limit_id", "activation_model_id";
+  EnergyPfrTargetBias pfr_target_bias = 22;
+  EnergyPfrTargetRateLimit pfr_target_rate_limit = 23;
+  optional double internal_reference_voltage_v = 24; // PVR internal droop only
+}
+enum EnergyPfrBiasKind {
+  ENERGY_PFR_BIAS_UNSPECIFIED = 0;
+  ENERGY_PFR_BIAS_NONE = 1;
+  ENERGY_PFR_BIAS_ADD = 2;
+  ENERGY_PFR_BIAS_MULTIPLY = 3;
+}
+message EnergyPfrTargetBias {
+  EnergyPfrBiasKind kind = 1;
+  double value = 2;
+}
+message EnergyPfrTargetRateLimit {
+  double up_1m_kw = 1;
+  double down_1m_kw = 2;
+  double up_10m_kw = 3;
+  double down_10m_kw = 4;
+  double min_sample_interval_s = 5;
+}
+enum EnergyAllocationStrategy {
+  ENERGY_ALLOCATION_STRATEGY_UNSPECIFIED = 0;
+  ENERGY_ALLOCATION_EQUAL = 1;
+  ENERGY_ALLOCATION_PROPORTIONAL = 2;
+  ENERGY_ALLOCATION_PRIORITY = 3;
+  ENERGY_ALLOCATION_OPTIMIZATION = 4;
+}
+enum EnergyDirection {
+  ENERGY_DIRECTION_UNSPECIFIED = 0;
+  ENERGY_DIRECTION_UP = 1;
+  ENERGY_DIRECTION_DOWN = 2;
+}
+enum EnergyOptimizationObjective {
+  ENERGY_OPT_OBJECTIVE_UNSPECIFIED = 0;
+  ENERGY_OPT_MIN_ABSOLUTE_ADJUSTMENT = 1;
+  ENERGY_OPT_MIN_SQUARED_ADJUSTMENT = 2;
+  ENERGY_OPT_BALANCED_LOADING = 3;
+}
+enum EnergyOptimizationSolver {
+  ENERGY_OPT_SOLVER_UNSPECIFIED = 0;
+  ENERGY_OPT_SOLVER_LP = 1;
+  ENERGY_OPT_SOLVER_QP = 2;
+}
+message EnergyOptimizationOptions {
+  reserved 1, 2, 6;
+  reserved "objective_model_id", "solver_id", "constraint_set_id";
+  double time_budget_s = 3;
+  uint32 iteration_limit = 4;
+  repeated double objective_weights = 5;
+  EnergyOptimizationObjective objective = 7;
+  EnergyOptimizationSolver solver = 8;
+  optional double target_loading_ratio = 9;
+}
+enum EnergyWeightBasis {
+  ENERGY_WEIGHT_BASIS_UNSPECIFIED = 0;
+  ENERGY_WEIGHT_EQUAL = 1;
+  ENERGY_WEIGHT_RATED = 2;
+  ENERGY_WEIGHT_AVAILABLE = 3;
+  ENERGY_WEIGHT_HEADROOM = 4;
+}
+message EnergyBasisWeight {
+  EnergyWeightBasis basis = 1;
+  double coefficient = 2;
+}
+message EnergyAllocationPolicyOptions {
+  ControlChannel channel = 1;
+  EnergyDirection direction = 2;
+  EnergyAllocationStrategy strategy = 3;
+  string baseline_source = 4;
+  string weight_mode = 5;
+  reserved 6;
+  reserved "weight_mix";
+  string equal_mode = 7;
+  string proportional_mode = 8;
+  bool redistribute_enabled = 9;
+  double tolerance = 10;
+  uint32 iteration_limit = 11;
+  EnergyOptimizationOptions optimization = 12;
+  ControlMode control_mode = 13;
+  // UR-02 独立于 UR-01 目标计算周期；同模式/通道 UP 与 DOWN 必须一致
+  double cycle_s = 14;
+  repeated EnergyAllocationEventTrigger event_triggers = 15;
+  repeated EnergyBasisWeight weight_components = 16;
+}
+enum EnergyAllocationEventTrigger {
+  ENERGY_ALLOCATION_EVENT_TRIGGER_UNSPECIFIED = 0;
+  ENERGY_ALLOCATION_EVENT_TARGET_UPDATED = 1;
+  ENERGY_ALLOCATION_EVENT_CAPABILITY_CHANGED = 2;
+  ENERGY_ALLOCATION_EVENT_PERMISSION_CHANGED = 3;
+  ENERGY_ALLOCATION_EVENT_MODE_CHANGED = 4;
+  ENERGY_ALLOCATION_EVENT_CONFIG_APPLIED = 5;
+}
+enum EnergyCapabilityKind {
+  ENERGY_CAPABILITY_KIND_UNSPECIFIED = 0;
+  ENERGY_CAPABILITY_GUARANTEED_RECTANGLE = 1;
+  ENERGY_CAPABILITY_APPARENT_CIRCLE = 2;
+}
+enum EnergyCapabilityPolicy {
+  ENERGY_CAPABILITY_POLICY_UNSPECIFIED = 0;
+  ENERGY_CAPABILITY_POLICY_GUARANTEED_RECTANGLE = 1;
+  ENERGY_CAPABILITY_POLICY_ACTIVE_PRIORITY = 2;
+  ENERGY_CAPABILITY_POLICY_REACTIVE_PRIORITY = 3;
+  ENERGY_CAPABILITY_POLICY_RESERVED_CAPACITY = 4;
+}
+message EnergyDeviceCapabilityOptions {
+  EnergyCapabilityKind kind = 1;
+  EnergyCapabilityPolicy policy = 2;
+  double p_min_kw = 3;
+  double p_max_kw = 4;
+  double q_min_kvar = 5;
+  double q_max_kvar = 6;
+  optional double s_max_kva = 7;
+  optional double p_reserve_kw = 8;
+  optional double q_reserve_kvar = 9;
+  optional double p_rated_kw = 10;
+  optional double q_rated_kvar = 11;
+  optional double ramp_p_kw_s = 12;
+  optional double ramp_q_kvar_s = 13;
+  optional double p_fixed_kw = 14;
+  optional double q_fixed_kvar = 15;
+  double filter_p_s = 16;
+  double filter_q_s = 17;
+}
+message EnergyWindCurveKnot {
+  double wind_speed_m_s = 1;
+  double power_kw = 2;
+}
+message EnergyWindPowerModel {
+  repeated EnergyWindCurveKnot knots = 1;
+  bool contains_internal_derating = 2;
+}
+message EnergyPvPowerModel {
+  double p_reference_kw = 1;
+  double irradiance_reference_w_m2 = 2;
+  double temperature_reference_c = 3;
+  double temperature_coefficient_per_c = 4;
+  double p_ac_limit_kw = 5;
+  double temperature_min_c = 6;
+  double temperature_max_c = 7;
+}
+message EnergyPowerModelOptions {
+  oneof model {
+    EnergyWindPowerModel wind = 1;
+    EnergyPvPowerModel photovoltaic = 2;
+  }
+}
+enum EnergyCommandSemantic {
+  ENERGY_COMMAND_SEMANTIC_UNSPECIFIED = 0;
+  ENERGY_COMMAND_POWER_TRACKING = 1;
+  ENERGY_COMMAND_CURTAILMENT_UPPER_LIMIT = 2;
+}
+enum EnergyMeasurementLocation {
+  ENERGY_MEASUREMENT_LOCATION_UNSPECIFIED = 0;
+  ENERGY_MEASUREMENT_DEVICE_TERMINAL = 1;
+  ENERGY_MEASUREMENT_PLANT_PCC = 2;
+}
+message EnergyCommandChannelOptions {
+  EnergyCommandSemantic semantic = 1;
+  EnergyMeasurementLocation measurement_location = 2;
+  optional double measurement_scale = 3;
+  optional double measurement_offset = 4;
+  optional double release_setpoint = 5;
+  optional double command_lower = 6;
+  optional double command_upper = 7;
+}
+message EnergyDeviceBinding {
+  string device_id = 1;
+  string model_id = 2;
+  string farm_id = 3;
+  string dispatch_policy_p = 4;
+  string dispatch_policy_q = 5;
+  bool sample_p = 6;
+  int32 priority_p_up = 7;
+  int32 priority_p_down = 8;
+  int32 priority_q_up = 9;
+  int32 priority_q_down = 10;
+  reserved 11, 12, 13;
+  reserved "capability_model_id", "power_model_id", "command_mapping_id";
+  EnergyDeviceCapabilityOptions capability = 14;
+  EnergyPowerModelOptions power_model = 15;
+  EnergyCommandChannelOptions command_p = 16;
+  EnergyCommandChannelOptions command_q = 17;
+  string device_type = 18; // authoritative dev_model.device_type
+}
+message EnergyPointBinding {
+  string device_id = 1;
+  string point_role = 2;
+  string business_point_id = 3;
+  string redis_key = 4;
+  string commander_point_id = 5;
+  string data_type = 6;
+  string unit = 7;
+  double valid_for_s = 8;
+  string expected_commander_revision = 9;
+  string scope = 10;
+  ControlChannel channel = 11; // 与 serv_energy_manager_point.channel 一致
+}

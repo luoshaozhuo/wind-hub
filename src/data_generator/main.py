@@ -12,7 +12,7 @@ from typing import Any
 
 import grpc
 
-from contracts import common_pb2_grpc, data_generator_pb2_grpc, service_config_control_pb2_grpc
+from contracts import common_pb2_grpc, data_generator_pb2_grpc
 from contracts import configuration_pb2 as config_pb
 from core.application.runtime_reload import (
     EffectiveConfiguration,
@@ -24,7 +24,6 @@ from core.infrastructure.runtime_config import (
     RuntimeBootstrap,
     get_runtime_config,
 )
-from core.infrastructure.runtime_control import ServiceRuntimeControl
 from data_generator.application.runtime import Runtime
 from data_generator.application.settings import generator_settings
 from data_generator.infrastructure.adapters.inbound.grpc_auth import (
@@ -133,9 +132,6 @@ async def serve() -> None:
     common_pb2_grpc.add_CommonServiceServicer_to_server(
         GeneratorCommonService(runtime, manager, bootstrap.service_id),
         server,
-    )
-    service_config_control_pb2_grpc.add_ServiceConfigControlServicer_to_server(
-        ServiceRuntimeControl(manager), server
     )
     host = initial.config.data_generator.service.bind_host
     port = initial.config.data_generator.service.port

@@ -617,6 +617,7 @@ class IEC104Driver:
             if unknown:
                 raise ConfigError(f"IEC104 CA not configured in point table: {sorted(unknown)}")
             results: list[ProtocolSample] = []
+            deadline = asyncio.get_running_loop().time() + self._config.interrogation_timeout
             for ca in addresses:
                 session = self._require_session()
                 lock = self._station_locks[ca]
@@ -648,8 +649,9 @@ class IEC104Driver:
                                 is_negative_confirm=False,
                                 cause=iec104.CommandReqCause.ACTIVATION,
                             )
-                        await session.send([message])
-                        await asyncio.wait_for(future, timeout=self._config.interrogation_timeout)
+                        async with asyncio.timeout_at(deadline):
+                            await session.send([message])
+                            await future
                         results.extend(pending.samples.values())
                     except (TimeoutError, ProtocolError, asyncio.CancelledError) as exc:
                         await asyncio.shield(self._isolate(session))
@@ -683,9 +685,18 @@ class IEC104Driver:
         async with self._mapping_barrier.read():
             del interval
             self._require_session()
-            selected = frozenset(point_ids or self._by_id)
+            selected = frozenset(
+                point_ids
+                or (
+                    ident
+                    for ident, point in self._by_id.items()
+                    if point.type_id is None or point.type_id.startswith("M_")
+                )
+            )
             for point_id in selected:
-                self._point(point_id)
+                point = self._point(point_id)
+                if point.type_id is not None and not point.type_id.startswith("M_"):
+                    raise ConfigError(f"IEC104 point '{point_id}' is not a monitoring point")
             listener = _Listener(
                 self, selected, callback, queue_capacity=self._config.listener_queue_capacity
             )

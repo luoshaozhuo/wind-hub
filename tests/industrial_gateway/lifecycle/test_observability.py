@@ -26,6 +26,9 @@ NINE_METRICS = {
 }
 
 
+pytestmark = [pytest.mark.unit, pytest.mark.functional]
+
+
 async def _started(window_seconds: int = 60) -> GatewayObservability:
     obs = GatewayObservability(window_seconds=window_seconds, interval_ms=100)
     obs.start(lambda: ("gw1", "gw2"))

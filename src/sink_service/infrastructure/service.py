@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import uuid
+from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from typing import Any
 
@@ -13,6 +15,7 @@ from contracts import common_pb2_grpc as common_rpc
 from contracts import sink_service_pb2 as sink
 from contracts import sink_service_pb2_grpc as sink_rpc
 from core.application.runtime_reload import RuntimeReloadManager
+from core.infrastructure.common_config import active_config, reload_config, watch_status
 from core.infrastructure.common_runtime import ProcessIdentity, effective_status, timestamp
 from sink_service.infrastructure.runtime import SinkRuntime
 
@@ -40,8 +43,8 @@ class SinkRpcService(sink_rpc.SinkServiceServicer):
             delivery_id=item.delivery_id,
             channel=item.mode,
             sink_id=item.sink_id,
-            process_role="sink",
-            desired_state="START" if item.enabled else "STOP",
+            process_role=item.mode,
+            desired_state=self._runtime.desired_state(item.delivery_id),
             actual_state=actual,
             revision=self._runtime.plan.config_hash,
             last_error=self._runtime.last_error(item.delivery_id),
@@ -133,6 +136,7 @@ class SinkCommonService(common_rpc.CommonServiceServicer):
     ) -> None:
         self._runtime = runtime
         self._manager = manager
+        self._watch_slots = asyncio.Semaphore(8)
         self._identity = ProcessIdentity(
             service_id=service_id,
             process_role="sink",
@@ -152,10 +156,10 @@ class SinkCommonService(common_rpc.CommonServiceServicer):
         if not dto.service.enabled or not dto.farm.enabled:
             state = common.RUNTIME_DISABLED
         else:
-            state = common.RUNTIME_READY
+            state = common.RUNTIME_READY if self._runtime.ready else common.RUNTIME_DEGRADED
             for task in self._runtime.plan.deliveries:
                 actual = self._runtime.actual_state(task.delivery_id)
-                if task.enabled and actual != "RUNNING":
+                if self._runtime.desired_state(task.delivery_id) == "START" and actual != "RUNNING":
                     state = common.RUNTIME_DEGRADED
                     break
         result = effective_status(self._manager, state)
@@ -181,14 +185,24 @@ class SinkCommonService(common_rpc.CommonServiceServicer):
                 "GetMetrics",
                 "GetEvents",
                 "Diagnose",
+                "GetConfig",
                 "ReloadConfig",
+                "Watch",
                 "ListDeliveries",
                 "GetDelivery",
                 "StartDelivery",
                 "StopDelivery",
             ],
-            protocols=["nats_core", "nats_jetstream", "redis", "kafka", "gateway"],
+            protocols=[
+                "nats_core",
+                "nats_jetstream",
+                "redis",
+                "modbus_tcp",
+                "kafka",
+                "gateway",
+            ],
             features=[
+                "watch:service.status",
                 "current-configuration",
                 "typed-delivery",
                 "durable-dlq",
@@ -199,63 +213,156 @@ class SinkCommonService(common_rpc.CommonServiceServicer):
         )
 
     async def GetMetrics(  # noqa: N802
-        self, request: common.GetMetricsRequest, context: grpc.aio.ServicerContext[Any, Any]
+        self,
+        request: common.GetMetricsRequest,
+        context: grpc.aio.ServicerContext[Any, Any],
     ) -> common.GetMetricsResponse:
-        if request.window_ms:
-            await context.abort(
-                grpc.StatusCode.INVALID_ARGUMENT,
-                "Sink process counters do not support retained window metrics",
+        settings = self._runtime.plan.service_settings
+        configured_window = int(settings["metrics_window_ms"])
+        if request.window_ms not in (0, configured_window):
+            await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "unsupported Sink metrics window")
+        allowed = {"", "service"} | {
+            f"delivery:{task.delivery_id}" for task in self._runtime.plan.deliveries
+        }
+        if request.scope not in allowed:
+            await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "unknown metrics scope")
+        items = self._runtime.metrics()
+        if request.scope.startswith("delivery:"):
+            prefix = request.scope.removeprefix("delivery:")
+            items = {
+                name: metric
+                for name, metric in items.items()
+                if name.startswith(f"delivery.{prefix}.")
+            }
+        reply = common.GetMetricsResponse()
+        for name, metric in sorted(items.items()):
+            window_ms = int(metric["window_ms"])
+            if request.window_ms and window_ms not in (0, request.window_ms):
+                continue
+            entry = reply.metrics.add(
+                name=name,
+                value=float(metric["value"]),
+                unit=str(metric["unit"]),
+                window_ms=window_ms,
             )
-        values = self._runtime.realtime._ingress.counters()
-        for task_id, engine in self._runtime.reliable.items():
-            for name in (
-                "received_batches_total",
-                "acknowledged_batches_total",
-                "retry_total",
-                "dlq_total",
-                "delivered_total",
-                "failed_total",
-            ):
-                values[f"delivery.{task_id}.{name}"] = float(getattr(engine, name))
-        now = timestamp(datetime.now(UTC))
-        return common.GetMetricsResponse(
-            metrics=[
-                common.Metric(name=name, value=value, sampled_at=now)
-                for name, value in sorted(values.items())
-            ]
-        )
+            observed = datetime.fromtimestamp(float(metric["sampled_at"]), tz=UTC)
+            entry.sampled_at.CopyFrom(timestamp(observed))
+        return reply
 
     async def GetEvents(  # noqa: N802
-        self, request: common.GetEventsRequest, context: grpc.aio.ServicerContext[Any, Any]
+        self,
+        request: common.GetEventsRequest,
+        context: grpc.aio.ServicerContext[Any, Any],
     ) -> common.GetEventsResponse:
-        if request.page_token or request.page_size > 500:
+        if request.page_size > 500 or len(request.filter) > 256:
+            await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "invalid Sink event query")
+        if request.page_token and not request.page_token.isascii():
+            await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "invalid Sink event cursor")
+        try:
+            first_id = int(request.page_token) if request.page_token else 1
+        except ValueError:
+            await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "invalid Sink event cursor")
+            raise AssertionError("unreachable") from None
+        if first_id <= 0 or len(request.page_token) > 20:
+            await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "invalid Sink event cursor")
+        since = request.from_time.ToDatetime(tzinfo=UTC) if request.HasField("from_time") else None
+        until = request.to_time.ToDatetime(tzinfo=UTC) if request.HasField("to_time") else None
+        if since is not None and until is not None and since > until:
+            await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "invalid Sink event window")
+        retained = self._runtime.events()
+        if retained and request.page_token and first_id < retained[0].event_id:
             await context.abort(
-                grpc.StatusCode.INVALID_ARGUMENT,
-                "unsupported event cursor or page size",
+                grpc.StatusCode.FAILED_PRECONDITION,
+                "Sink event cursor expired from bounded journal",
             )
-        return common.GetEventsResponse()
+        found = [
+            item
+            for item in retained
+            if item.event_id >= first_id
+            and (since is None or item.occurred_at >= since)
+            and (until is None or item.occurred_at <= until)
+            and (not request.filter or request.filter in item.code or request.filter in item.detail)
+        ]
+        limit = request.page_size or 100
+        selected = found[:limit]
+        reply = common.GetEventsResponse(
+            next_page_token=str(selected[-1].event_id + 1) if len(found) > len(selected) else ""
+        )
+        for event in selected:
+            reply.events.add(
+                event_id=str(event.event_id),
+                timestamp=timestamp(event.occurred_at),
+                severity=event.severity,
+                source="sink.main",
+                error_code=event.code,
+                message=event.detail,
+            )
+        return reply
 
     async def Diagnose(  # noqa: N802
-        self, request: common.DiagnoseRequest, context: grpc.aio.ServicerContext[Any, Any]
+        self,
+        request: common.DiagnoseRequest,
+        context: grpc.aio.ServicerContext[Any, Any],
     ) -> common.DiagnoseResponse:
-        chosen = [
+        target_id = "" if request.target_id == self._identity.service_id else request.target_id
+        selected = [
             task
             for task in self._runtime.plan.deliveries
-            if not request.target_id or request.target_id == task.delivery_id
+            if not target_id or target_id == task.delivery_id
         ]
-        if request.target_id and not chosen:
+        if target_id and not selected:
             await context.abort(grpc.StatusCode.NOT_FOUND, "unknown Sink Delivery")
-        reply = common.DiagnoseResponse(overall_status="READY")
-        for task in chosen:
-            state = self._runtime.actual_state(task.delivery_id)
-            healthy = not task.enabled or state == "RUNNING"
-            entry = reply.stages.add(
-                stage=f"delivery.{task.delivery_id}",
-                status="PASS" if healthy else "FAIL",
-                error_code="" if healthy else "DELIVERY_NOT_RUNNING",
-                message=self._runtime.last_error(task.delivery_id),
+        if request.timeout_ms > 60_000:
+            await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "diagnostic timeout invalid")
+        evidence = await self._runtime.diagnose(target_id)
+        if request.stages:
+            allowed = set(evidence)
+            if any(name not in allowed for name in request.stages):
+                await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "unknown diagnostic stage")
+            evidence = {name: item for name, item in evidence.items() if name in request.stages}
+        reply = common.DiagnoseResponse(overall_status="UNKNOWN")
+        for name, observation in sorted(evidence.items()):
+            status = observation["status"]
+            item = reply.stages.add(
+                stage=name,
+                status=status,
+                message=observation["detail"],
+                source="sink.worker.read_only",
+                error_code="DEPENDENCY_UNAVAILABLE" if status == "FAIL" else "",
             )
-            entry.observed_at.CopyFrom(timestamp(datetime.now(UTC)))
-            if not healthy:
-                reply.overall_status = "DEGRADED"
+            item.observed_at.CopyFrom(timestamp(datetime.now(UTC)))
+            if status == "FAIL":
+                reply.overall_status = "FAIL"
+        if not evidence:
+            reply.limitations.append("No source or target stages were verifiably observed")
+        if any(item.status in ("UNKNOWN", "NOT_RUN") for item in reply.stages):
+            reply.limitations.append("No active target test write or Broker ACK probe was executed")
+        if reply.stages and all(item.status == "PASS" for item in reply.stages):
+            reply.overall_status = "PASS"
         return reply
+
+    async def GetConfig(  # noqa: N802
+        self, request: common.Empty, context: grpc.aio.ServicerContext[Any, Any]
+    ) -> common.GetConfigResponse:
+        return active_config(self._manager)
+
+    async def ReloadConfig(  # noqa: N802
+        self,
+        request: common.ReloadConfigRequest,
+        context: grpc.aio.ServicerContext[Any, Any],
+    ) -> common.ReloadConfigResponse:
+        return await reload_config(self._manager, request, context)
+
+    async def Watch(  # noqa: N802
+        self,
+        request: common.WatchRequest,
+        context: grpc.aio.ServicerContext[Any, Any],
+    ) -> AsyncIterator[common.WatchFrame]:
+        async for frame in watch_status(
+            request,
+            context,
+            runtime_instance_id=self._identity.runtime_instance_id,
+            read_status=self.GetServiceStatus,
+            slots=self._watch_slots,
+        ):
+            yield frame

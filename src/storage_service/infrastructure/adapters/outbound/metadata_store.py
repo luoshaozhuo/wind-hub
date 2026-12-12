@@ -18,6 +18,12 @@ from typing import BinaryIO, Literal, Self
 from core.configuration.semantic_archive import SemanticBinding
 from storage_service.domain.errors import WideTableNotCreatedError
 from storage_service.domain.tasks import TaskRecord
+from storage_service.infrastructure.identity_archive import (
+    IdentityArchiveError,
+    archive_file,
+    archived_state,
+    open_archive,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,6 +41,10 @@ class MetadataConflictError(RuntimeError):
     """Existing durable ownership or request-id arguments conflict."""
 
 
+class IdentityCapacityUnavailableError(RuntimeError):
+    """Retryable metadata-volume exhaustion; never a record identity conflict."""
+
+
 class MetadataStore:
     """One SQLite owner, fenced by an exclusive OS lock for the process lifetime."""
 
@@ -44,7 +54,11 @@ class MetadataStore:
         self._path = path
         self._lock_file: BinaryIO | None = None
         self._connection: sqlite3.Connection | None = None
+        self._archive_connection: sqlite3.Connection | None = None
+        self._archive_identity: tuple[int, int] | None = None
         self._mutex = threading.RLock()
+        self._identity_page_limit_set = False
+        self._metadata_page_limit_set = False
 
     def __enter__(self) -> Self:
         self.open()
@@ -78,6 +92,22 @@ class MetadataStore:
                 connection.execute("PRAGMA synchronous=FULL")
                 connection.execute("PRAGMA foreign_keys=ON")
                 self._create_schema(connection)
+                archive_path = archive_file(self._path)
+                archive_connection = (
+                    open_archive(archive_path) if archived_state(connection, self._path) else None
+                )
+                archive_identity: tuple[int, int] | None = None
+                if archive_connection is not None:
+                    state = os.stat(archive_path)
+                    if (
+                        state.st_nlink != 1
+                        or os.stat(archive_path.parent).st_dev == os.stat(self._path.parent).st_dev
+                    ):
+                        archive_connection.close()
+                        raise IdentityArchiveError(
+                            "archive storage is not a dedicated protected volume"
+                        )
+                    archive_identity = (state.st_dev, state.st_ino)
             except BaseException:
                 connection.close()
                 raise
@@ -86,6 +116,8 @@ class MetadataStore:
             raise
         self._lock_file = fd
         self._connection = connection
+        self._archive_connection = archive_connection
+        self._archive_identity = archive_identity
 
     @staticmethod
     def _create_schema(connection: sqlite3.Connection) -> None:
@@ -106,6 +138,13 @@ class MetadataStore:
                 closure_hash TEXT NOT NULL,
                 created_at TEXT NOT NULL,
                 state TEXT NOT NULL CHECK (state IN ('CREATING', 'READY'))
+            );
+            CREATE TABLE IF NOT EXISTS kafka_record_identities (
+                record_id TEXT PRIMARY KEY,
+                payload_sha256 TEXT NOT NULL,
+                first_topic TEXT NOT NULL,
+                first_partition INTEGER NOT NULL,
+                first_offset INTEGER NOT NULL
             );
             CREATE TABLE IF NOT EXISTS blocked_partitions (
                 topic TEXT NOT NULL,
@@ -298,6 +337,144 @@ class MetadataStore:
             )
             if cursor.rowcount != 1:
                 raise MetadataConflictError("reservation changed or disappeared")
+
+    def reserve_kafka_records(self, records: list[tuple[str, bytes, str, int, int]]) -> int | None:
+        """Atomically reserve one flush of immutable Kafka record identities.
+
+        Return the first conflicting input index without making ANY reservations from
+        this flush. An identical replay preserves its existing reservation.
+        Reservations are never TDengine completion or committed-offset evidence.
+        """
+        if not records:
+            return None
+        for record_id, payload, topic, partition, offset in records:
+            if (
+                not record_id.startswith("rec_")
+                or len(record_id) != 68
+                or not topic
+                or partition < 0
+                or offset < 0
+                or not isinstance(payload, bytes)
+            ):
+                raise ValueError("invalid immutable Kafka record ownership")
+        with self._mutex:
+            # Serialize the admission estimate with other identity writes.
+            # This is a conservative watermark, not reserved filesystem space.
+            archive = self._archive_connection
+            if archive is not None:
+                path = archive_file(self._path)
+                try:
+                    state = os.stat(path, follow_symlinks=False)
+                except OSError as exc:
+                    raise IdentityArchiveError("required identity archive disappeared") from exc
+                if (
+                    path.is_symlink()
+                    or path.parent.is_symlink()
+                    or state.st_nlink != 1
+                    or (state.st_dev, state.st_ino) != self._archive_identity
+                ):
+                    raise IdentityArchiveError("identity archive was replaced during operation")
+            disk = os.statvfs(
+                archive_file(self._path).parent if archive is not None else self._path.parent
+            )
+            free_bytes = disk.f_bavail * disk.f_frsize
+            capacity_bytes = disk.f_blocks * disk.f_frsize
+            safety_reserve = max(64 * 1024 * 1024, capacity_bytes // 20)
+            if free_bytes <= safety_reserve + len(records) * 512:
+                raise IdentityCapacityUnavailableError(
+                    "Storage Kafka identity metadata volume has exhausted its safety reserve"
+                )
+            db = self._db()
+            identity_db = archive if archive is not None else db
+            if archive is not None and not self._metadata_page_limit_set:
+                metadata_fs = os.statvfs(self._path.parent)
+                metadata_page_size = int(db.execute("PRAGMA page_size").fetchone()[0])
+                metadata_pages = int(db.execute("PRAGMA page_count").fetchone()[0])
+                metadata_limit = max(
+                    metadata_pages,
+                    min(
+                        4_294_967_294,
+                        (metadata_fs.f_blocks * metadata_fs.f_frsize // 5) // metadata_page_size,
+                    ),
+                )
+                actual_metadata = db.execute(f"PRAGMA max_page_count={metadata_limit}").fetchone()
+                if actual_metadata is None or int(actual_metadata[0]) != metadata_limit:
+                    raise IdentityCapacityUnavailableError(
+                        "Storage metadata hard page budget could not be applied"
+                    )
+                self._metadata_page_limit_set = True
+            if not self._identity_page_limit_set:
+                # Bound this SQLite database to a fraction of its backing
+                # filesystem. The limit is an emergency admission ceiling,
+                # not permission to purge replay/UNKNOWN identity evidence.
+                page_size = int(identity_db.execute("PRAGMA page_size").fetchone()[0])
+                page_count = int(identity_db.execute("PRAGMA page_count").fetchone()[0])
+                budget_pages = max(
+                    page_count,
+                    min(4_294_967_294, (capacity_bytes // 5) // page_size),
+                )
+                actual = identity_db.execute(f"PRAGMA max_page_count={budget_pages}").fetchone()
+                if actual is None or int(actual[0]) != budget_pages:
+                    raise IdentityCapacityUnavailableError(
+                        "Storage SQLite metadata hard page budget could not be applied"
+                    )
+                self._identity_page_limit_set = True
+            identity_db.execute("BEGIN IMMEDIATE")
+            try:
+                for position, (record_id, payload, topic, partition, offset) in enumerate(records):
+                    digest = hashlib.sha256(payload).hexdigest()
+                    previous = identity_db.execute(
+                        """SELECT payload_sha256 FROM kafka_record_identities
+                           WHERE record_id = ?""",
+                        (record_id,),
+                    ).fetchone()
+                    # Partial offline migrations may retain earlier records
+                    # in the main ledger. Both copies must agree.
+                    main_previous = (
+                        db.execute(
+                            """SELECT payload_sha256 FROM kafka_record_identities
+                               WHERE record_id=?""",
+                            (record_id,),
+                        ).fetchone()
+                        if archive is not None
+                        else None
+                    )
+                    if (previous is not None and previous[0] != digest) or (
+                        main_previous is not None and main_previous[0] != digest
+                    ):
+                        identity_db.execute("ROLLBACK")
+                        return position
+                    if previous is None and main_previous is None:
+                        identity_db.execute(
+                            """INSERT INTO kafka_record_identities
+                               (record_id, payload_sha256, first_topic,
+                                first_partition, first_offset)
+                               VALUES (?, ?, ?, ?, ?)""",
+                            (record_id, digest, topic, partition, offset),
+                        )
+                identity_db.execute("COMMIT")
+            except BaseException:
+                if identity_db.in_transaction:
+                    identity_db.execute("ROLLBACK")
+                raise
+            if archive is not None:
+                # The durable write itself may race with archive replacement.
+                # Fencing only before BEGIN would allow a false Kafka ACK.
+                path = archive_file(self._path)
+                try:
+                    after = os.stat(path, follow_symlinks=False)
+                except OSError as exc:
+                    raise IdentityArchiveError(
+                        "identity archive disappeared after reservation"
+                    ) from exc
+                if (
+                    path.is_symlink()
+                    or path.parent.is_symlink()
+                    or after.st_nlink != 1
+                    or (after.st_dev, after.st_ino) != self._archive_identity
+                ):
+                    raise IdentityArchiveError("identity archive changed during reservation")
+        return None
 
     def block_partition(
         self, topic: str, partition: int, offset: int, reason: str, payload: bytes
@@ -495,9 +672,13 @@ class MetadataStore:
                 parts = json.loads(identity_json)
             except (TypeError, ValueError) as exc:
                 raise MetadataConflictError("wide subtable identity is malformed") from exc
+            # Subtable identities are composed by the TDengine backend as
+            # (wind_farm_id, device_id, point_table_id, data_level, fingerprint)
+            # in both the DDL and verification paths; do not demand an arity
+            # the writer never produces.
             if (
                 not isinstance(parts, list)
-                or len(parts) != 6
+                or len(parts) != 5
                 or any(not isinstance(item, str) or not item for item in parts)
             ):
                 raise MetadataConflictError("wide subtable full identity is incomplete")
@@ -648,9 +829,15 @@ class MetadataStore:
 
     def close(self) -> None:
         with self._mutex:
+            if self._archive_connection is not None:
+                self._archive_connection.close()
+                self._archive_connection = None
+                self._archive_identity = None
             if self._connection is not None:
                 self._connection.close()
                 self._connection = None
+                self._identity_page_limit_set = False
+                self._metadata_page_limit_set = False
             fd = getattr(self, "_lock_file", None)
             if fd is not None:
                 fcntl.flock(fd.fileno(), fcntl.LOCK_UN)

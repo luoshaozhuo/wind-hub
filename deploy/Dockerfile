@@ -26,6 +26,10 @@ RUN --mount=type=cache,target=/root/.cache/pip \
 
 FROM python:3.11-slim
 
+# INT provenance is verified against the live OCI image, never inferred from a tag.
+ARG WIND_HUB_SOURCE_SHA=""
+LABEL org.opencontainers.image.revision="${WIND_HUB_SOURCE_SHA}"
+
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=0 \
@@ -46,7 +50,7 @@ RUN --mount=type=cache,target=/root/.cache/pip \
     && rm /tmp/requirements.txt \
     && mkdir -p /app/bootstrap /app/data/configuration /app/data/collector \
         /app/data/sink /app/data/storage /app/data/commander \
-        /app/data/data-generator /opt/wind-hub/deploy \
+        /app/data/data-generator /app/data/energy-manager /opt/wind-hub/deploy \
     && chown -R 65532:65532 /app/data
 
 USER 65532:65532

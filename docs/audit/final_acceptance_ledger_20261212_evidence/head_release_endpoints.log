@@ -1,0 +1,7 @@
+gateway:gw-g1-wtg: sim=data-generator:53061 tgt=commander:53052 OK
+gateway-sim:gw-wtg-sim01: sim=data-generator:53061 tgt=commander:53052 OK
+gateway-sim:gw-ppc-sim01: sim=data-generator:53061 tgt=commander:53052 OK
+align idempotent: True | bytes stable: True
+SOURCE_SEED_UNCHANGED: True
+VENDOR_UNCHANGED: True
+RESULT: PASS

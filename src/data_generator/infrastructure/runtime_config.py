@@ -110,7 +110,6 @@ def generator_plan(source: CurrentRuntimeConfig) -> GeneratorPlan:
         service_id=response.service_id,
         farm_id=dto.farm.farm_id,
         bind_address=f"{dto.service.bind_host}:{dto.service.port}",
-        config_revision=source.revision,
         config_hash=source.config_hash,
         settings=settings,
         scenarios=tuple(scenarios),

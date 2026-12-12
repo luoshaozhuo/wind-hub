@@ -19,6 +19,7 @@ from contracts import configuration_pb2_grpc as config_rpc
 pytestmark = [pytest.mark.e2e, pytest.mark.real_service]
 
 _PROJECT = re.compile(r"^windhub-d12-[a-z0-9-]{6,}$")
+_INT_PROJECT = re.compile(r"^windhub-int-[a-z0-9-]{6,}$")
 
 
 @pytest.fixture(scope="session")
@@ -93,6 +94,11 @@ def live_e2e() -> dict[str, Any]:
         endpoint = entry.get("endpoint")
         assert isinstance(endpoint, str) and endpoint.startswith(("127.0.0.1:", "localhost:"))
         assert entry.get("container"), group
+    caller_token = manifest["commander"].get("gateway_query_token_env")
+    assert isinstance(caller_token, str) and caller_token.startswith(
+        "WIND_HUB_D12_"
+    ), "BLOCKED: Gateway-scoped Commander query token is required"
+    assert caller_token != manifest["commander"]["token_env"]
     assert manifest["generator"]["device_id"] == manifest["storage"]["device_id"]
     assert manifest["generator"]["point_id"] == manifest["storage"]["point_id"]
     assert manifest["configuration"]["container"]
@@ -127,6 +133,8 @@ def live_e2e() -> dict[str, Any]:
     assert required <= set(
         services
     ), f"BLOCKED: full-chain production services missing: {sorted(required - set(services))}"
+    if manifest["storage"]["container"] != services["storage"]["container"]:
+        raise AssertionError("E2E Storage identity differs between service and data sections")
     first_party.update(services)
     for role, entry in first_party.items():
         owner_project = config_project if role == "configuration" else manifest["business_project"]
@@ -135,12 +143,21 @@ def live_e2e() -> dict[str, Any]:
             result["Image"] == digest
         ), f"{role}: OCI image id does not match immutable test candidate"
         assert result["State"]["Running"] is True, f"{role}: first-party process is not running"
+        labels = (result.get("Config") or {}).get("Labels") or {}
+        assert (
+            labels.get("org.opencontainers.image.revision") == expected_sha
+        ), f"{role}: OCI image revision does not match the pinned candidate"
     vendor = docker_inspect(
         manifest["dcems"]["server_container"],
         manifest["dcems"]["compose_project"],
     )
     assert vendor["Image"] == vendor_digest, "DCEMS vendor image mutated"
     assert vendor["State"]["Running"] is True, "DCEMS vendor server is not running"
+    vendor_database = docker_inspect(
+        manifest["dcems"]["db_container"],
+        manifest["dcems"]["compose_project"],
+    )
+    assert vendor_database["State"]["Running"] is True, "DCEMS database is not running"
     for role in ("nats", "kafka", "redis", "tdengine"):
         container = docker_inspect(manifest[role]["container"], infra_project)
         assert (
@@ -153,15 +170,22 @@ def live_e2e() -> dict[str, Any]:
             metadata=(("authorization", f"Bearer {require_token(configuration['token_env'])}"),),
             timeout=15,
         )
-    assert info.ready and info.schema_version == "1.0.0", info
-    assert info.config_revision == int(
-        configuration["expected_revision"]
-    ), "deployed SQLite revision differs from frozen D10 candidate"
+    assert info.ready, "Configuration database is not ready"
+    assert (
+        info.schema_version == configuration["schema_version"]
+    ), "deployed SQLite schema differs from approved candidate"
+    expected_hash = configuration["expected_config_hash"]
+    assert isinstance(expected_hash, str) and re.fullmatch(
+        r"[0-9a-f]{64}", expected_hash
+    ), "manifest must pin the authoritative global config_hash"
+    assert (
+        info.config_hash == expected_hash
+    ), "deployed Configuration view hash differs from frozen candidate"
     return manifest
 
 
 def require_token(env_name: str) -> str:
-    assert env_name.startswith("WIND_HUB_D12_"), env_name
+    assert env_name.startswith(("WIND_HUB_D12_", "WIND_HUB_INT_")), env_name
     token = os.environ.get(env_name, "")
     assert len(token) >= 32, f"BLOCKED: missing token environment {env_name}"
     return token
@@ -169,7 +193,7 @@ def require_token(env_name: str) -> str:
 
 def docker_inspect(container: str, project: str) -> dict[str, Any]:
     """Only act on test-owned Compose containers; no global Docker commands."""
-    assert _PROJECT.fullmatch(project)
+    assert _PROJECT.fullmatch(project) or _INT_PROJECT.fullmatch(project)
     assert container and all(char.isalnum() or char in "-_." for char in container)
     proc = subprocess.run(
         ["docker", "inspect", "--format", "{{json .}}", container],
@@ -213,7 +237,7 @@ def evidence_dir(
                 "vendor_image_id": live_e2e["vendor_image_id"],
                 "business_project": live_e2e["business_project"],
                 "configuration_project": live_e2e["configuration_project"],
-                "sqlite_revision": live_e2e["configuration"]["expected_revision"],
+                "config_hash": live_e2e["configuration"]["expected_config_hash"],
             },
             indent=2,
         ),

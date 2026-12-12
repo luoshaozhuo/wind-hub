@@ -1,0 +1,135 @@
+"""FIND-O: full historical IEC104 identity with monitoring-only GI columns."""
+
+from __future__ import annotations
+
+import json
+from datetime import UTC, datetime
+from types import SimpleNamespace
+
+import pytest
+
+from contracts import configuration_pb2 as pb
+from contracts.sample_batch import SampleBatch, SampleItem
+from sink_service.infrastructure.reliable_runtime import (
+    CurrentReliableDeliveryRuntime,
+    _historical_readable_points,
+)
+
+pytestmark = [pytest.mark.module, pytest.mark.functional]
+
+
+def _table(protocol: str = "iec104") -> pb.RuntimePointTable:
+    table = pb.RuntimePointTable(table_name="stock-mixed", protocol=protocol)
+    for name, kind, dtype in (
+        ("power", "M_ME_NB_1", "int32"),
+        ("running", "M_SP_NA_1", "bool"),
+        ("frequency", "M_ME_NC_1", "float32"),
+        ("setpoint", "C_SE_NC_1", "float32"),
+    ):
+        point = table.points.add()
+        point.point_name = name
+        point.raw_dtype = dtype
+        point.dtype = dtype
+        point.point_groups.append("all")
+        field = point.protocol_address_fields.add()
+        field.column = "type"
+        field.value.string_value = kind
+    return table
+
+
+def _batch() -> SampleBatch:
+    stamp = datetime.now(UTC)
+    return SampleBatch(
+        batch_id="find-o-source-batch",
+        mode="reliable",
+        wind_farm_id="simulation",
+        collector_id="collector-reliable",
+        task_id="int_i104_reliable",
+        device_id="WTG_I104_SIM",
+        device_type="turbine",
+        point_table_id="pt_" + "a" * 64,
+        device_config_id="dev_" + "b" * 64,
+        sample_time=stamp,
+        publish_time=stamp,
+        samples=(
+            SampleItem(
+                point_id="power",
+                sample_id="power-sample",
+                value=1938,
+                quality="good",
+                sample_time=stamp,
+            ),
+            SampleItem(
+                point_id="running",
+                sample_id="running-sample",
+                value=True,
+                quality="good",
+                sample_time=stamp,
+            ),
+            SampleItem(
+                point_id="frequency",
+                sample_id="frequency-sample",
+                value=None,
+                quality="bad",
+                sample_time=stamp,
+            ),
+        ),
+    )
+
+
+def _runtime(table: pb.RuntimePointTable) -> CurrentReliableDeliveryRuntime:
+    device = pb.RuntimeDevice(device_id="WTG_I104_SIM", farm_id="simulation", device_type="turbine")
+    binding = SimpleNamespace(device=device, point_table=table)
+    runtime = object.__new__(CurrentReliableDeliveryRuntime)
+    runtime._archive = SimpleNamespace(load=lambda *_args: binding)  # type: ignore[assignment]
+    runtime._data_level = "protocol"
+    runtime._selector = {"point_group": "all"}
+    runtime._reliable = {"max_record_bytes": 131072}
+    return runtime
+
+
+def test_monitoring_projection_excludes_control_but_retains_full_table() -> None:
+    table = _table()
+    original = tuple(point.point_name for point in table.points)
+    assert _historical_readable_points(table) == frozenset({"power", "running", "frequency"})
+    assert tuple(point.point_name for point in table.points) == original
+    assert "setpoint" in original
+
+
+def test_non_iec104_table_keeps_all_physical_columns() -> None:
+    assert _historical_readable_points(_table("modbus")) == frozenset(
+        {"power", "running", "frequency", "setpoint"}
+    )
+
+
+async def test_stock_mixed_iec104_gi_batch_encodes_real_kafka_wide_row() -> None:
+    batch = _batch()
+    payloads = await _runtime(_table())._encode_kafka_wide(batch, batch.samples)
+    assert len(payloads) == 1
+    record = json.loads(payloads[0])
+    assert record["point_table_id"] == batch.point_table_id
+    assert record["device_config_id"] == batch.device_config_id
+    assert {p["point_id"] for p in record["points"]} == {
+        "power",
+        "running",
+        "frequency",
+    }
+    assert "setpoint" not in {p["point_id"] for p in record["points"]}
+    frequency = next(p for p in record["points"] if p["point_id"] == "frequency")
+    assert frequency["quality"] == "bad"
+
+
+async def test_missing_monitoring_point_remains_invalid() -> None:
+    batch = _batch()
+    partial = batch.model_copy(update={"samples": batch.samples[:2]})
+    with pytest.raises(ValueError, match="missing historical physical columns"):
+        await _runtime(_table())._encode_kafka_wide(partial, partial.samples)
+
+
+def test_conflicting_iec104_asdu_declarations_are_rejected() -> None:
+    table = _table()
+    field = table.points[0].protocol_address_fields.add()
+    field.column = "type_id"
+    field.value.string_value = "C_SE_NC_1"
+    with pytest.raises(ValueError, match="conflicting ASDU"):
+        _historical_readable_points(table)

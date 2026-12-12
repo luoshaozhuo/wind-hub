@@ -1,0 +1,19 @@
+STEP1 rehearse: 2.1.0
+STEP2 dcems align: 2
+STEP3 supply_control_world raised: isolated real PLC world failed integrity_check
+   actual state -> integrity: ok | fk: 0
+   FIND-AI confirmed: state is valid; raise is the Row/tuple false negative
+STEP4 provision: OK
+STEP5 re-provision idempotent (logical): True
+STEP6 conflict rejected by frozen UNIQUE: UNIQUE constraint failed: task_gateway.gateway_id, task_gateway.listen_host, task_gateway.listen_port
+CHECK triggers: PASS
+CHECK fk: PASS
+CHECK integrity: PASS
+CHECK g1-3-active: PASS
+CHECK g2-twins: PASS
+CHECK dg-scenarios: PASS
+CHECK pad-only-interface: PASS
+CHECK dto-closure: PASS
+CHECK dto-interfaces: PASS
+GLOBAL_HASH: 6451274e8eb6c39fcb3e5a3c8f4c57e5ba0fadf56b93136308044a1972ab08e1
+RELEASE_UNCHANGED: True

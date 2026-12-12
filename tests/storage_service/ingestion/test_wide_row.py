@@ -1,19 +1,20 @@
 """Atomic wide-row physical binding, including RAW bytes and SQL bounds."""
 
-import json
-
 import pytest
 
 from storage_service.domain.wide_record import WideDataLevel, WideRecord
 from storage_service.domain.wide_row import bind_wide_row
 from storage_service.domain.wide_schema import PhysicalPoint, WideSchema
+from tests.support.kafka_wire_v3 import AUTO, build_record, encode_record, point_entry
 from tests.support.semantic_identity import synthetic_point_table_id
+
+pytestmark = [pytest.mark.unit, pytest.mark.functional]
 
 
 def _row(
     *,
     level: WideDataLevel,
-    points: dict[str, list[object]],
+    points: dict[str, tuple[object, str]],
     types: tuple[PhysicalPoint, ...],
 ) -> tuple[WideRecord, WideSchema]:
     columns = tuple(point.point_id for point in types)
@@ -23,16 +24,29 @@ def _row(
         points=types,
         max_row_bytes=65536,
     )
-    payload = {
-        "schema_version": 3,
-        "wind_farm_id": "farm_a",
-        "device_config_id": "device_test_v1.0.0",
-        "device_id": "wtg_001",
-        "data_level": level.value,
-        "sample_time": "2026-11-25T12:00:00Z",
-        "points": points,
-    }
-    row = WideRecord.from_kafka_json(json.dumps(payload).encode("utf-8"), physical_points=columns)
+    entries = [
+        point_entry(
+            point.point_id,
+            points[point.point_id][0],
+            quality=points[point.point_id][1],
+            # RAW 等级的非空值按冻结契约保留为小写十六进制 bytes。
+            value_type="bytes"
+            if level is WideDataLevel.RAW and points[point.point_id][0] is not None
+            else AUTO,
+        )
+        for point in types
+    ]
+    payload = build_record(
+        entries,
+        batch_id="batch-row",
+        wind_farm_id="farm_a",
+        device_config_id="device_test_v1.0.0",
+        device_id="wtg_001",
+        data_level=level.value,
+        sample_time="2026-11-25T12:00:00Z",
+        publish_time="2026-11-25T12:00:01Z",
+    )
+    row = WideRecord.from_kafka_json(encode_record(payload), physical_points=columns)
     return row, schema
 
 
@@ -45,7 +59,7 @@ def test_complete_protocol_record_binding_including_null() -> None:
     row, schema = _row(
         level=WideDataLevel.PROTOCOL,
         types=types,
-        points={"a": [8.2, 1], "b": [None, 2], "c": ["wind", 1]},
+        points={"a": (8.2, "good"), "b": (None, "bad"), "c": ("wind", "good")},
     )
     bound = bind_wide_row(row, schema)
     assert bound.values == (8.2, None, "wind")
@@ -57,7 +71,7 @@ def test_raw_hex_is_decoded_into_original_binary() -> None:
     row, schema = _row(
         level=WideDataLevel.RAW,
         types=types,
-        points={"payload": ["0102ff", 1]},
+        points={"payload": ("0102ff", "good")},
     )
     assert bind_wide_row(row, schema).values == (b"\x01\x02\xff",)
 
@@ -82,7 +96,7 @@ def test_invalid_value_fails_before_any_io(
     row, schema = _row(
         level=level,
         types=types,
-        points={"p": [value, 1]},
+        points={"p": (value, "good")},
     )
     with pytest.raises(ValueError, match=error):
         bind_wide_row(row, schema)
@@ -99,7 +113,7 @@ def test_no_lossy_integer_to_float_conversion(sql_type: str, value: int) -> None
     row, schema = _row(
         level=WideDataLevel.PROTOCOL,
         types=(PhysicalPoint("p", sql_type),),
-        points={"p": [value, 1]},
+        points={"p": (value, "good")},
     )
     with pytest.raises(ValueError, match="represented exactly"):
         bind_wide_row(row, schema)

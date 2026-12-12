@@ -1,0 +1,65 @@
+{
+  "run_id": "int-20261212-fr01",
+  "protocols": {
+    "modbus": {
+      "tc": "XMOD-TC-001-01",
+      "run_id": "int-20261212-fr01",
+      "generation_id": "63d15076-01c3-4adc-969c-21dd5e6053f7",
+      "first_source_time": "2026-12-11T06:28:02.398089+00:00",
+      "source_time": "2026-12-11T06:28:29.620722+00:00",
+      "source_value": 505530.6235283997,
+      "source_quality": "GOOD",
+      "device_id": "WTG_SIM01",
+      "point_id": "sim_active_power__wtg_sim",
+      "physical_storage_verified": false,
+      "real_collector_jetstream_batch_id": "a7103298fde24cb4831c93cbb78685cd",
+      "sample_id": null,
+      "physical_reconciliation": null,
+      "kafka_ack_is_persistence": false,
+      "observers": {
+        "redis": 1,
+        "nats": 70
+      }
+    },
+    "iec104": {
+      "tc": "XMOD-TC-001-01",
+      "run_id": "int-20261212-fr01",
+      "generation_id": "835bebba-8daa-4e68-8d14-3642ead79abc",
+      "first_source_time": "2026-12-11T06:28:02.398682+00:00",
+      "source_time": "2026-12-11T06:28:05.398667+00:00",
+      "source_value": 2000.0,
+      "source_quality": "GOOD",
+      "device_id": "WTG_I104_SIM",
+      "point_id": "active_power",
+      "physical_storage_verified": false,
+      "real_collector_jetstream_batch_id": "a26be98f2c6441cbbb9c93a017d6888b",
+      "sample_id": null,
+      "physical_reconciliation": null,
+      "kafka_ack_is_persistence": false,
+      "observers": {
+        "redis": 1,
+        "nats": 2
+      }
+    },
+    "ads": {
+      "tc": "XMOD-TC-001-01",
+      "run_id": "int-20261212-fr01",
+      "generation_id": "0b3bcb61-0945-455b-b59a-6b5d999f6696",
+      "first_source_time": "2026-12-11T06:28:02.400120+00:00",
+      "source_time": "2026-12-11T06:28:23.472516+00:00",
+      "source_value": 0.0029916149205919743,
+      "source_quality": "GOOD",
+      "device_id": "WTG_ADS_SIM",
+      "point_id": ".PITCH_POSITION_BLADE_1",
+      "physical_storage_verified": false,
+      "real_collector_jetstream_batch_id": "89bd847c267b4cf8836ca06702063383",
+      "sample_id": null,
+      "physical_reconciliation": null,
+      "kafka_ack_is_persistence": false,
+      "observers": {
+        "redis": 1,
+        "nats": 2
+      }
+    }
+  }
+}

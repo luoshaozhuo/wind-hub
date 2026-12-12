@@ -1,0 +1,26 @@
+wind-hub Collector/Sink鉴权P1阻断 — ChatGPT生产整改移交
+日期：2026-12-07
+独立复测输入：docs/audit/claude_v05_common_rpc_retest_20261207.md
+原始Claude SHA：14f484398b8bf903661b9ecac49a36b11c65dd8e
+本次ChatGPT最终源码SHA：2ee219baf0c9c581d4827094d93ed5f22ab4a61b
+工作分支：feat/frozen-design-implementation-20261207
+
+1. 本轮实现
+新增 src/core/infrastructure/rpc_auth.py：主机RPC层最小角色Bearer拦截器。身份取自启动时验证的部署环境独立令牌；每个RPC完整方法路径对应唯一query/control/config scope；拒绝缺失/重复/无效令牌、错误角色和未知方法；同步支持gRPC aio unary-unary以及unary-stream；stream建流前及每帧再次校验当前授权快照；具replace_identities可供授权撤销/轮换时原子替换。
+Collector主进程为所有Common 9项及Collector 11项专属RPC注册该interceptor；List/Get/Read/Watch/Diagnose等需query，StartTask/StopTask/InterrogateDevice需control，ReloadConfig需config。
+Sink主进程为Common 9项及Sink 4项专属RPC注册该interceptor；List/Get需query，Start/Stop需control，ReloadConfig需config。两模块均需query才能访问GetConfig/Watch。
+两模块在启动gRPC监听前必须具备三种不同强令牌；默认缺失拒绝启动，不引入弱默认/匿名回退。
+部署：deploy/compose.yaml分别向两个Collector容器、Sink及CLI传入6个环境密钥；deploy/env.example补6个空凭据占位。未经注入不能部署，不在Git文件中保存真实秘密。
+不修改冻结15份设计、10 Proto、40生成绑定、正式SQLite Seed，不新增EnergyManager生产代码，不合并main、不创建PR。
+
+2. 仍需Claude独立复测，尚不可声称V05 PASS
+ - 用真实Collector/Sink进程真实gRPC服务测试九项Common和全部专属RPC：匿名/重复Authorization/非法格式/正确query/control/config/交叉授权/未知方法拒绝、有效生效config Hash。
+ - Watch长期订阅：首帧、状态变化、令牌撤销、认证轮换、取消及订阅槽释放。replace_identities为进程内撤销注入点；若运行部署缺安全轮换接口则须明确记录限制，不能声称端到端任意时刻撤销有效。
+ - 校验Compose环境、CLI使用--token-env的角色令牌路径、业务配置状态和部署容器。原E2E重写与已有fixture对应角色元数据需要Claude统一修正。
+ - 核验服务端gRPC处理器拦截签名及流式上下文的实际行为；尤其异常时失败关闭。
+ - 静态检查与回归：python scripts/generate_rpc.py --check; python -m compileall -q src tests scripts; python -m ruff check src tests scripts; python -m ruff format --check src tests scripts; python -m mypy src; lint-imports; python scripts/check_test_structure.py; python -m pytest --collect-only -q tests; python -m pytest -q tests/core tests/configuration_service tests/contracts tests/collector tests/sink_service tests/cross_module。
+ - 若发现生产小错由Claude允许小范围修复，涉及跨模块权限架构较大调整交ChatGPT。
+ - 旧strict xfail应在真实正反授权均通过后移除；仍失败须V05_PASS=NO。
+
+3. 其余阻断未改变
+V06正式Seed仍未迁移；HASH-BOUNDARY 22→26 View待用户裁决；WATCH-GAP事件丢失语义待设计裁决；EM-CMD-ROLE、EM-STRATEGY-PARAMS、ABORTED-MAP仍待补齐。系统集成READY=NO。

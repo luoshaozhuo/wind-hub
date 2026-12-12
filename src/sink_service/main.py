@@ -11,7 +11,7 @@ from typing import Any
 
 import grpc
 
-from contracts import common_pb2_grpc, service_config_control_pb2_grpc, sink_service_pb2_grpc
+from contracts import common_pb2_grpc, sink_service_pb2_grpc
 from contracts import configuration_pb2 as config_pb
 from contracts.scalar_codec import decode_scalar
 from core.application.runtime_reload import (
@@ -19,13 +19,18 @@ from core.application.runtime_reload import (
     RestartRequiredError,
     RuntimeReloadManager,
 )
+from core.infrastructure.rpc_auth import (
+    ScopedBearerInterceptor,
+    load_role_tokens,
+    method_scopes,
+)
 from core.infrastructure.runtime_config import (
     CurrentRuntimeConfig,
     RuntimeBootstrap,
     get_runtime_config,
 )
-from core.infrastructure.runtime_control import ServiceRuntimeControl
 from sink_service.infrastructure.runtime import SinkRuntime
+from sink_service.infrastructure.runtime_config import sink_plan
 from sink_service.infrastructure.service import (
     SinkCommonService,
     SinkRpcService,
@@ -44,24 +49,53 @@ def _max_active_rpcs(fields: Iterable[config_pb.ScalarField]) -> int:
 
 async def serve() -> None:
     bootstrap = RuntimeBootstrap.from_environment()
-    source = await get_runtime_config(bootstrap, config_pb.SERVICE_SINK)
+    delay = 0.5
+    while True:
+        try:
+            source = await get_runtime_config(bootstrap, config_pb.SERVICE_SINK)
+            break
+        except (grpc.RpcError, OSError, TimeoutError) as exc:
+            _LOG.warning("Sink WAITING_CONFIG: %s", exc)
+            await asyncio.sleep(delay)
+            delay = min(10.0, delay * 2)
+    # Deterministically malformed DTO is not a temporary network outage.
     runtime = SinkRuntime(source)
 
     async def fetch() -> CurrentRuntimeConfig:
         return await get_runtime_config(bootstrap, config_pb.SERVICE_SINK)
 
-    async def prepare(candidate: CurrentRuntimeConfig) -> Any:
-        # Validate and resolve configuration without building or replacing
-        # any live Kafka/NATS/industrial target lease or ACK owner.
-        from sink_service.infrastructure.runtime_config import sink_plan
-
+    async def prepare(candidate: CurrentRuntimeConfig) -> CurrentRuntimeConfig:
+        # Complete DTO validation cannot mutate a child process or consume an
+        # ACK. An unrelated global View change needs only a hash repin.
         sink_plan(candidate)
-        raise RestartRequiredError(
-            "Sink source, target and Delivery changes require safe drain and restart"
-        )
+        old_service = runtime.source.config.sink.service
+        new_service = candidate.config.sink.service
+        if (
+            candidate.config.service_id != runtime.source.config.service_id
+            or candidate.config.sink.farm.farm_id != runtime.source.config.sink.farm.farm_id
+            or (old_service.bind_host, old_service.port)
+            != (new_service.bind_host, new_service.port)
+            or _max_active_rpcs(candidate.config.sink.service_parameters.fields)
+            != _max_active_rpcs(runtime.source.config.sink.service_parameters.fields)
+        ):
+            raise RestartRequiredError(
+                "Sink identity, Farm, management endpoint or RPC quota requires restart"
+            )
+        return candidate
 
-    async def activate(_candidate: Any) -> None:
-        raise AssertionError("Sink I/O ownership cannot be switched in-place")
+    async def activate(candidate: CurrentRuntimeConfig) -> None:
+        # After the first destructive handoff to child resources, a cancelled
+        # gRPC request must not strand the new process ownership while
+        # RuntimeReloadManager still advertises the previous global Hash.
+        transition = asyncio.create_task(runtime.apply_configuration(candidate))
+        try:
+            await asyncio.shield(transition)
+        except asyncio.CancelledError:
+            # Commit or roll back exactly once even when the caller disconnects.
+            current = asyncio.current_task()
+            if current is not None:
+                current.uncancel()
+            await transition
 
     async def discard(_candidate: Any) -> None:
         return None
@@ -82,7 +116,17 @@ async def serve() -> None:
         close_old=close_old,
     )
     sink_service = source.config.sink.service
+    scopes = method_scopes(
+        "windhub.sink.v1.SinkService",
+        {"ListDeliveries", "GetDelivery"},
+        {"StartDelivery", "StopDelivery"},
+    )
+    authorizer = ScopedBearerInterceptor(
+        load_role_tokens("SINK", ("query", "control", "config")),
+        scopes,
+    )
     grpc_server = grpc.aio.server(
+        interceptors=[authorizer],
         maximum_concurrent_rpcs=_max_active_rpcs(source.config.sink.service_parameters.fields),
         options=[
             ("grpc.max_receive_message_length", 16 * 1024 * 1024),
@@ -91,9 +135,6 @@ async def serve() -> None:
     sink_service_pb2_grpc.add_SinkServiceServicer_to_server(SinkRpcService(runtime), grpc_server)
     common_pb2_grpc.add_CommonServiceServicer_to_server(
         SinkCommonService(runtime, manager, bootstrap.service_id), grpc_server
-    )
-    service_config_control_pb2_grpc.add_ServiceConfigControlServicer_to_server(
-        ServiceRuntimeControl(manager), grpc_server
     )
     endpoint = (
         f"[{sink_service.bind_host}]:{sink_service.port}"
@@ -107,19 +148,20 @@ async def serve() -> None:
     loop = asyncio.get_running_loop()
     for signum in (signal.SIGINT, signal.SIGTERM):
         loop.add_signal_handler(signum, stopped.set)
-    running = False
     bound = False
     try:
         await runtime.start()
-        running = True
         await grpc_server.start()
         bound = True
         _LOG.info("Sink started: %s", bootstrap.service_id)
         await stopped.wait()
     finally:
-        if bound:
-            await grpc_server.stop(grace=5)
-        if running:
+        try:
+            if bound:
+                await grpc_server.stop(grace=5)
+        finally:
+            # Runtime.start() may have launched one child before raising.
+            # Always settle any owned process, even after partial startup.
             await runtime.stop()
 
 

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from typing import Any
 
@@ -10,6 +12,7 @@ import grpc
 from contracts import common_pb2 as common
 from contracts import common_pb2_grpc as common_rpc
 from core.application.runtime_reload import RuntimeReloadManager
+from core.infrastructure.common_config import active_config, reload_config, watch_status
 from core.infrastructure.common_runtime import (
     ProcessIdentity,
     effective_status,
@@ -29,6 +32,7 @@ class GeneratorCommonService(common_rpc.CommonServiceServicer):
     ) -> None:
         self._runtime = runtime
         self._manager = manager
+        self._watch_slots = asyncio.Semaphore(8)
         self._identity = ProcessIdentity(
             service_id=service_id,
             process_role="data_generator",
@@ -79,7 +83,9 @@ class GeneratorCommonService(common_rpc.CommonServiceServicer):
                 "GetMetrics",
                 "GetEvents",
                 "Diagnose",
+                "GetConfig",
                 "ReloadConfig",
+                "Watch",
                 "ListDevices",
                 "GetDevice",
                 "ListScenarios",
@@ -91,6 +97,7 @@ class GeneratorCommonService(common_rpc.CommonServiceServicer):
                 "GetInputExecution",
             ],
             features=[
+                "watch:service.status",
                 "physical-engine",
                 "random-simulation",
                 "replay",
@@ -161,11 +168,12 @@ class GeneratorCommonService(common_rpc.CommonServiceServicer):
     async def Diagnose(  # noqa: N802
         self, request: common.DiagnoseRequest, context: grpc.aio.ServicerContext[Any, Any]
     ) -> common.DiagnoseResponse:
-        if request.target_id and request.target_id not in self._runtime.generations:
+        target_id = "" if request.target_id == self._identity.service_id else request.target_id
+        if target_id and target_id not in self._runtime.generations:
             await context.abort(grpc.StatusCode.NOT_FOUND, "unknown Generator generation")
         reply = common.DiagnoseResponse(overall_status="READY")
         for task_id, item in sorted(self._runtime.generations.items()):
-            if request.target_id and request.target_id != task_id:
+            if target_id and target_id != task_id:
                 continue
             passed = item.actual_state not in {"FAILED", "UNKNOWN"}
             stage = reply.stages.add(
@@ -178,3 +186,29 @@ class GeneratorCommonService(common_rpc.CommonServiceServicer):
             if not passed:
                 reply.overall_status = "DEGRADED"
         return reply
+
+    async def GetConfig(  # noqa: N802
+        self, request: common.Empty, context: grpc.aio.ServicerContext[Any, Any]
+    ) -> common.GetConfigResponse:
+        return active_config(self._manager)
+
+    async def ReloadConfig(  # noqa: N802
+        self,
+        request: common.ReloadConfigRequest,
+        context: grpc.aio.ServicerContext[Any, Any],
+    ) -> common.ReloadConfigResponse:
+        return await reload_config(self._manager, request, context)
+
+    async def Watch(  # noqa: N802
+        self,
+        request: common.WatchRequest,
+        context: grpc.aio.ServicerContext[Any, Any],
+    ) -> AsyncIterator[common.WatchFrame]:
+        async for frame in watch_status(
+            request,
+            context,
+            runtime_instance_id=self._identity.runtime_instance_id,
+            read_status=self.GetServiceStatus,
+            slots=self._watch_slots,
+        ):
+            yield frame

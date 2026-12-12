@@ -1,0 +1,265 @@
+"""FIND-S operator recovery remains explicit, audited and fail-closed."""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from sink_service.infrastructure import fence_recovery
+from sink_service.infrastructure.fence_recovery import recover_operator_active_fences
+from tests.sink_service.test_owner_marker_matrix import (
+    _dead_identity,
+    _fence_dir,
+    _live_start,
+    _marker,
+    _paths,
+    _runtime,
+)
+
+pytestmark = [pytest.mark.module, pytest.mark.reliability]
+
+_TOKEN = "1" * 32
+_HASH = "a" * 64
+
+
+@pytest.fixture(autouse=True)
+def _isolated_fence_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    semantics = tmp_path / "semantics"
+    semantics.mkdir()
+    monkeypatch.setenv("WIND_HUB_SINK_SEMANTICS_DIR", str(semantics))
+
+
+def _recover(*, token: str = _TOKEN, acknowledged: bool = True) -> tuple[Path, ...]:
+    return recover_operator_active_fences(
+        _fence_dir(),
+        service_id=_runtime().plan.service_id,
+        role="realtime",
+        expected_token=token,
+        expected_config_hash=_HASH,
+        ticket="INC-20261211-001",
+        confirm_target_fenced=acknowledged,
+        confirm_no_inflight_io=acknowledged,
+    )
+
+
+def test_operator_cannot_clear_live_or_unattested_active_ownership() -> None:
+    runtime = _runtime()
+    path = _paths(runtime)[0]
+    worker_pid, worker_start = _dead_identity()
+    _marker(
+        path,
+        phase="active",
+        token=_TOKEN,
+        owner_pid=os.getpid(),
+        owner_start=_live_start(),
+        worker_pid=worker_pid,
+        worker_start=worker_start,
+    )
+    with pytest.raises(ValueError, match="attestations"):
+        _recover(acknowledged=False)
+    with pytest.raises(RuntimeError, match="cannot be safely reclaimed"):
+        _recover()
+    assert path.exists()
+
+
+def test_operator_recovery_requires_exact_token_and_keeps_forensic_archive() -> None:
+    runtime = _runtime()
+    path = _paths(runtime)[0]
+    owner_pid, owner_start = _dead_identity()
+    worker_pid, worker_start = _dead_identity()
+    _marker(
+        path,
+        phase="active",
+        token=_TOKEN,
+        owner_pid=owner_pid,
+        owner_start=owner_start,
+        worker_pid=worker_pid,
+        worker_start=worker_start,
+    )
+    with pytest.raises(RuntimeError, match="cannot be safely reclaimed"):
+        _recover(token="2" * 32)
+    assert path.exists()
+    archived = _recover()
+    assert len(archived) == 1
+    assert archived[0].exists()
+    assert not path.exists()
+    original = json.loads(archived[0].read_text(encoding="utf-8"))
+    assert original["token"] == _TOKEN
+    audit = [
+        json.loads(line)
+        for line in (_fence_dir() / "operator-recovery.audit.jsonl")
+        .read_text(encoding="utf-8")
+        .splitlines()
+    ]
+    assert [entry["phase"] for entry in audit] == ["AUTHORIZED", "COMPLETED"]
+    assert all(entry["ticket"] == "INC-20261211-001" for entry in audit)
+
+
+def _orphaned_marker() -> Path:
+    runtime = _runtime()
+    path = _paths(runtime)[0]
+    owner_pid, owner_start = _dead_identity()
+    worker_pid, worker_start = _dead_identity()
+    _marker(
+        path,
+        phase="active",
+        token=_TOKEN,
+        owner_pid=owner_pid,
+        owner_start=owner_start,
+        worker_pid=worker_pid,
+        worker_start=worker_start,
+        namespace="pid:[old-container]",
+    )
+    record = json.loads(path.read_text(encoding="utf-8"))
+    record["container_id_prefix"] = "a" * 12
+    path.write_text(json.dumps(record), encoding="utf-8")
+    return path
+
+
+def _docker_inspect_stub(
+    monkeypatch: pytest.MonkeyPatch, *, running: bool = False, mounted: bool = True
+) -> None:
+    def inspect(*args: object, **kwargs: object) -> subprocess.CompletedProcess[str]:
+        command = args[0]
+        assert isinstance(command, list)
+        assert command == ["docker", "inspect", "--format", "{{json .}}", "a" * 64]
+        return subprocess.CompletedProcess(
+            command,
+            0,
+            stdout=json.dumps(
+                {
+                    "Id": "a" * 64,
+                    "State": {
+                        "Running": running,
+                        "Pid": 42 if running else 0,
+                        "Status": "running" if running else "exited",
+                    },
+                    "HostConfig": {"PidMode": ""},
+                    "Config": {"Hostname": "a" * 12},
+                    "Mounts": [
+                        {"Source": str(_fence_dir().parent)}
+                        if mounted
+                        else {"Source": str(Path.cwd())}
+                    ],
+                }
+            ),
+            stderr="",
+        )
+
+    monkeypatch.setattr(fence_recovery.subprocess, "run", inspect)
+
+
+def test_cross_namespace_operator_requires_stopped_docker_witness(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    path = _orphaned_marker()
+    with pytest.raises(RuntimeError, match="stopped Docker owner proof"):
+        _recover()
+    assert path.exists()
+    _docker_inspect_stub(monkeypatch, running=True)
+    with pytest.raises(RuntimeError, match="remains active"):
+        recover_operator_active_fences(
+            _fence_dir(),
+            service_id=_runtime().plan.service_id,
+            role="realtime",
+            expected_token=_TOKEN,
+            expected_config_hash=_HASH,
+            ticket="INC-20261211-001",
+            confirm_target_fenced=True,
+            confirm_no_inflight_io=True,
+            stopped_container_id="a" * 64,
+        )
+    assert path.exists()
+
+
+def test_stopped_owner_can_be_archived_only_with_exact_cross_namespace_proof(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    path = _orphaned_marker()
+    _docker_inspect_stub(monkeypatch)
+    archived = recover_operator_active_fences(
+        _fence_dir(),
+        service_id=_runtime().plan.service_id,
+        role="realtime",
+        expected_token=_TOKEN,
+        expected_config_hash=_HASH,
+        ticket="INC-20261211-001",
+        confirm_target_fenced=True,
+        confirm_no_inflight_io=True,
+        stopped_container_id="a" * 64,
+    )
+    assert len(archived) == 1
+    assert not path.exists()
+    assert archived[0].exists()
+    audit = [
+        json.loads(line)
+        for line in (_fence_dir() / "operator-recovery.audit.jsonl")
+        .read_text(encoding="utf-8")
+        .splitlines()
+    ]
+    assert [entry["phase"] for entry in audit] == ["AUTHORIZED", "COMPLETED"]
+    assert all(entry["cross_namespace"] is True for entry in audit)
+
+
+def test_cross_namespace_recovery_rejects_unbound_owner_identity(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    path = _orphaned_marker()
+    record = json.loads(path.read_text(encoding="utf-8"))
+    record.pop("container_id_prefix")
+    path.write_text(json.dumps(record), encoding="utf-8")
+    _docker_inspect_stub(monkeypatch)
+    with pytest.raises(RuntimeError, match="cannot be safely reclaimed"):
+        recover_operator_active_fences(
+            _fence_dir(),
+            service_id=_runtime().plan.service_id,
+            role="realtime",
+            expected_token=_TOKEN,
+            expected_config_hash=_HASH,
+            ticket="INC-20261211-001",
+            confirm_target_fenced=True,
+            confirm_no_inflight_io=True,
+            stopped_container_id="a" * 64,
+        )
+    assert path.exists()
+
+
+def test_cross_namespace_proof_must_match_fence_mount(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    path = _orphaned_marker()
+    _docker_inspect_stub(monkeypatch, mounted=False)
+    with pytest.raises(RuntimeError, match="mounted volume"):
+        recover_operator_active_fences(
+            _fence_dir(),
+            service_id=_runtime().plan.service_id,
+            role="realtime",
+            expected_token=_TOKEN,
+            expected_config_hash=_HASH,
+            ticket="INC-20261211-001",
+            confirm_target_fenced=True,
+            confirm_no_inflight_io=True,
+            stopped_container_id="a" * 64,
+        )
+    assert path.exists()
+
+
+def test_owner_marker_records_only_verifiable_docker_hostname(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    runtime = _runtime()
+    monkeypatch.setenv("HOSTNAME", "b" * 12)
+    runtime._claim_fence("realtime", runtime.source)
+    owner = json.loads(_paths(runtime)[0].read_text(encoding="utf-8"))
+    assert owner["container_id_prefix"] == "b" * 12
+
+
+def test_deployment_must_not_override_sink_container_identity() -> None:
+    source = Path(__file__).resolve().parents[2] / "deploy" / "compose.yaml"
+    compose = source.read_text(encoding="utf-8")
+    sink_section = compose.split("\n  sink:\n", 1)[1].split("\n  storage:\n", 1)[0]
+    assert "hostname:" not in sink_section

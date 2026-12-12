@@ -140,6 +140,11 @@ def modbus_sink_source(
                 field("max_batch_bytes", 1_048_576),
                 field("max_pending_points", 10_000),
                 field("metrics_window_ms", 60_000),
+                # Configuration 设计 §15 DDL：max_inflight_global /
+                # max_inflight_per_sink 为必填 INTEGER（无默认），
+                # worker_output_quota 对缺失配置 fail-closed。
+                field("max_inflight_global", 8),
+                field("max_inflight_per_sink", 4),
             ],
         ),
         targets=[
@@ -157,10 +162,9 @@ def modbus_sink_source(
         devices=[device],
     )
     response = config.ServiceRuntimeConfigResponse(
-        revision=1,
         config_hash="a" * 64,
         service_type=config.SERVICE_SINK,
         service_id=SINK_ID,
         sink=sink,
     )
-    return ConfigSource(revision=1, config_hash="a" * 64, config=response)
+    return ConfigSource(config_hash="a" * 64, config=response)

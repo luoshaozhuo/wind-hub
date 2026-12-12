@@ -30,7 +30,7 @@ from sink_service.infrastructure.adapters.outbound.realtime_adapters import (
     KafkaOutput,
 )
 
-pytestmark = [pytest.mark.module, pytest.mark.reliability]
+pytestmark = [pytest.mark.module, pytest.mark.reliability, pytest.mark.mock_service]
 
 FARM = "farm-a"
 COLLECTOR = "collector-1"
@@ -188,6 +188,7 @@ def _encoded(device: str, count: int = 1) -> tuple[bytes, ...]:
                 batch.samples,
                 device_config_id=DEVICE_CONFIG,
                 physical_points=("power",),
+                point_types={"power": "float64"},
                 data_level="protocol",
             )
         )

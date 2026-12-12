@@ -24,6 +24,7 @@ from configuration_service.server import (
     ConfigurationRpcService,
 )
 from contracts import common_pb2_grpc, configuration_pb2_grpc
+from contracts import configuration_pb2 as config_pb
 
 _LOG = logging.getLogger(__name__)
 
@@ -119,38 +120,88 @@ def _sync_own_bootstrap(
                 f"UPDATE serv_configuration SET {assignments} WHERE id=?",
                 [*(changed[name] for name in pairs), service_id],
             )
-            db.execute("UPDATE meta_config_revision SET revision=revision+1 WHERE singleton=1")
             db.commit()
 
 
-def serve(bootstrap: Path) -> None:
-    root = yaml.safe_load(bootstrap.read_text(encoding="utf-8"))
+def _load_bootstrap(
+    path: Path,
+) -> tuple[dict[str, Any], config_pb.ConfigurationBootstrapConfig, tuple[object, ...]]:
+    """Validate a fresh YAML bootstrap and return only public typed fields."""
+    root = yaml.safe_load(path.read_text(encoding="utf-8"))
     settings = _required_mapping(
         root,
         "bootstrap",
         {"schema_version", "file_version", "service_id", "grpc", "database", "runtime"},
     )
     if settings["schema_version"] != 1 or settings["file_version"] != "1.0.0":
-        raise ValueError("unsupported Configuration bootstrap version")
+        raise ValueError("unsupported Configuration bootstrap format")
     service_id = settings["service_id"]
-    if not isinstance(service_id, str) or not service_id.strip():
-        raise ValueError("Configuration service_id is required")
+    if service_id != "configuration":
+        raise ValueError("Configuration service identity must be 'configuration'")
     grpc_settings = _required_mapping(settings["grpc"], "grpc", {"host", "port"})
     database = _required_mapping(
         settings["database"], "database", {"sqlite_path", "seed_path", "backup_root"}
     )
     runtime = _required_mapping(
-        settings["runtime"], "runtime", {"max_workers", "max_concurrent_queries"}
+        settings["runtime"],
+        "runtime",
+        {"max_workers", "max_concurrent_queries", "max_request_bytes", "page_size"},
     )
     host = grpc_settings["host"]
-    if not isinstance(host, str) or not host:
-        raise ValueError("invalid gRPC bind hostname")
+    if not isinstance(host, str) or not host.strip():
+        raise ValueError("Configuration bind_host is invalid")
     port = _positive_int(grpc_settings["port"], "grpc.port", 65535)
     workers = _positive_int(runtime["max_workers"], "max_workers", 256)
     concurrent = _positive_int(runtime["max_concurrent_queries"], "max_concurrent_queries", 1024)
+    request_bytes = _positive_int(
+        runtime["max_request_bytes"], "max_request_bytes", 64 * 1024 * 1024
+    )
+    page_size = _positive_int(runtime["page_size"], "page_size", 1000)
+    db_path = _absolute_path(database["sqlite_path"], "database.sqlite_path")
+    seed_path = _absolute_path(database["seed_path"], "database.seed_path")
+    backup_path = _absolute_path(database["backup_root"], "database.backup_root")
+    public = config_pb.ConfigurationBootstrapConfig(
+        service_id=service_id,
+        hostname="configuration",
+        bind_host=host,
+        port=port,
+        max_request_bytes=request_bytes,
+        max_concurrent_queries=concurrent,
+        page_size=page_size,
+        max_workers=workers,
+    )
+    immutable = (
+        service_id,
+        host,
+        port,
+        str(db_path),
+        str(seed_path),
+        str(backup_path),
+        workers,
+        concurrent,
+        request_bytes,
+    )
+    return settings, public, immutable
+
+
+def serve(bootstrap: Path) -> None:
+    settings, public, _immutable = _load_bootstrap(bootstrap)
+    service_id = public.service_id
+    host = public.bind_host
+    port = public.port
+    workers = public.max_workers
+    concurrent = public.max_concurrent_queries
+    database = settings["database"]
     sqlite_path = _absolute_path(database["sqlite_path"], "database.sqlite_path")
     seed = _absolute_path(database["seed_path"], "database.seed_path")
     backup_root = _absolute_path(database["backup_root"], "database.backup_root")
+    admin_token = os.environ.get("WIND_HUB_CONFIGURATION_ADMIN_TOKEN", "")
+    if (
+        len(admin_token) < 32
+        or not admin_token.isascii()
+        or any(not 33 <= ord(char) <= 126 for char in admin_token)
+    ):
+        raise ValueError("Configuration administrator Bearer token is required")
     _initialize_database(sqlite_path, seed)
     _sync_own_bootstrap(
         sqlite_path,
@@ -167,25 +218,26 @@ def serve(bootstrap: Path) -> None:
         worker_pool,
         maximum_concurrent_rpcs=concurrent,
         options=[
-            ("grpc.max_receive_message_length", 64 * 1024 * 1024),
-            ("grpc.max_send_message_length", 64 * 1024 * 1024),
+            ("grpc.max_receive_message_length", public.max_request_bytes),
+            ("grpc.max_send_message_length", public.max_request_bytes),
         ],
     )
-    admin_token = os.environ.get("WIND_HUB_CONFIGURATION_ADMIN_TOKEN", "")
-    if (
-        len(admin_token) < 32
-        or not admin_token.isascii()
-        or any(not 33 <= ord(char) <= 126 for char in admin_token)
-    ):
-        raise ValueError("Configuration administrator Bearer token is required")
     configuration_service = ConfigurationRpcService(sqlite_path, admin_token)
+    configuration_service.set_page_limit(public.page_size)
     configuration_pb2_grpc.add_ConfigurationServiceServicer_to_server(configuration_service, server)
-    common_pb2_grpc.add_CommonServiceServicer_to_server(
-        ConfigurationCommonService(service_id, sqlite_path, configuration_service._lock),
-        server,
+    common_service = ConfigurationCommonService(
+        service_id=service_id,
+        database=sqlite_path,
+        lock=configuration_service._lock,
+        admin_token=admin_token,
+        bootstrap_loader=lambda: _load_bootstrap(bootstrap)[1:],
+        on_page_limit=configuration_service.set_page_limit,
     )
+    configuration_service.set_status_listener(common_service.notify_status_changed)
+    common_pb2_grpc.add_CommonServiceServicer_to_server(common_service, server)
     bind = f"[{host}]:{port}" if ":" in host else f"{host}:{port}"
     if server.add_insecure_port(bind) == 0:
+        worker_pool.shutdown(wait=True)
         raise RuntimeError("Configuration gRPC bind failed")
 
     def stop_handler(_signum: int, _frame: object) -> None:

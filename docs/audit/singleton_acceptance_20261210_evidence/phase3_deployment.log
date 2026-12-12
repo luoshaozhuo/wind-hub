@@ -1,0 +1,82 @@
+.......................................................F.FFF............ [ 94%]
+....                                                                     [100%]
+=================================== FAILURES ===================================
+_______________ test_deploy_refuses_loopback_only_grpc_listener ________________
+src/deployment/service.py:189: in _configuration_ready
+    _check_local_business_owners({name: service_id for service_id, name in identities})
+src/deployment/service.py:108: in _check_local_business_owners
+    raise ValueError("Docker returned incomplete local business ownership evidence")
+E   ValueError: Docker returned incomplete local business ownership evidence
+
+The above exception was the direct cause of the following exception:
+tests/cli/deployment/test_current_cli_contract.py:392: in test_deploy_refuses_loopback_only_grpc_listener
+    deployment_service._configuration_ready(_deployment_settings(bootstrap), ["sink"])
+src/deployment/service.py:202: in _configuration_ready
+    raise DeploymentError(f"business deployment preflight failed: {exc}") from exc
+E   deployment.service.DeploymentError: business deployment preflight failed: Docker returned incomplete local business ownership evidence
+
+During handling of the above exception, another exception occurred:
+tests/cli/deployment/test_current_cli_contract.py:391: in test_deploy_refuses_loopback_only_grpc_listener
+    with pytest.raises(deployment_service.DeploymentError, match="loopback gRPC bind address"):
+E   AssertionError: Regex pattern did not match.
+E    Regex: 'loopback gRPC bind address'
+E    Input: 'business deployment preflight failed: Docker returned incomplete local business ownership evidence'
+_________ test_deploy_rejects_gateway_role_crossed_industrial_networks _________
+src/deployment/service.py:189: in _configuration_ready
+    _check_local_business_owners({name: service_id for service_id, name in identities})
+src/deployment/service.py:108: in _check_local_business_owners
+    raise ValueError("Docker returned incomplete local business ownership evidence")
+E   ValueError: Docker returned incomplete local business ownership evidence
+
+The above exception was the direct cause of the following exception:
+tests/cli/deployment/test_current_cli_contract.py:521: in test_deploy_rejects_gateway_role_crossed_industrial_networks
+    deployment_service._configuration_ready(_deployment_settings(bootstrap), ["gateway-g1"])
+src/deployment/service.py:202: in _configuration_ready
+    raise DeploymentError(f"business deployment preflight failed: {exc}") from exc
+E   deployment.service.DeploymentError: business deployment preflight failed: Docker returned incomplete local business ownership evidence
+
+During handling of the above exception, another exception occurred:
+tests/cli/deployment/test_current_cli_contract.py:520: in test_deploy_rejects_gateway_role_crossed_industrial_networks
+    with pytest.raises(deployment_service.DeploymentError, match="cannot attach to device_field"):
+E   AssertionError: Regex pattern did not match.
+E    Regex: 'cannot attach to device_field'
+E    Input: 'business deployment preflight failed: Docker returned incomplete local business ownership evidence'
+_________ test_deploy_rejects_gateway_missing_role_industrial_network __________
+src/deployment/service.py:189: in _configuration_ready
+    _check_local_business_owners({name: service_id for service_id, name in identities})
+src/deployment/service.py:108: in _check_local_business_owners
+    raise ValueError("Docker returned incomplete local business ownership evidence")
+E   ValueError: Docker returned incomplete local business ownership evidence
+
+The above exception was the direct cause of the following exception:
+tests/cli/deployment/test_current_cli_contract.py:541: in test_deploy_rejects_gateway_missing_role_industrial_network
+    deployment_service._configuration_ready(_deployment_settings(bootstrap), ["gateway-g2"])
+src/deployment/service.py:202: in _configuration_ready
+    raise DeploymentError(f"business deployment preflight failed: {exc}") from exc
+E   deployment.service.DeploymentError: business deployment preflight failed: Docker returned incomplete local business ownership evidence
+
+During handling of the above exception, another exception occurred:
+tests/cli/deployment/test_current_cli_contract.py:538: in test_deploy_rejects_gateway_missing_role_industrial_network
+    with pytest.raises(
+E   AssertionError: Regex pattern did not match.
+E    Regex: 'missing device_field industrial address'
+E    Input: 'business deployment preflight failed: Docker returned incomplete local business ownership evidence'
+___ test_deploy_accepts_distinct_gateway_roles_with_role_industrial_bindings ___
+src/deployment/service.py:189: in _configuration_ready
+    _check_local_business_owners({name: service_id for service_id, name in identities})
+src/deployment/service.py:108: in _check_local_business_owners
+    raise ValueError("Docker returned incomplete local business ownership evidence")
+E   ValueError: Docker returned incomplete local business ownership evidence
+
+The above exception was the direct cause of the following exception:
+tests/cli/deployment/test_current_cli_contract.py:566: in test_deploy_accepts_distinct_gateway_roles_with_role_industrial_bindings
+    deployment_service._configuration_ready(
+src/deployment/service.py:202: in _configuration_ready
+    raise DeploymentError(f"business deployment preflight failed: {exc}") from exc
+E   deployment.service.DeploymentError: business deployment preflight failed: Docker returned incomplete local business ownership evidence
+=========================== short test summary info ============================
+FAILED tests/cli/deployment/test_current_cli_contract.py::test_deploy_refuses_loopback_only_grpc_listener
+FAILED tests/cli/deployment/test_current_cli_contract.py::test_deploy_rejects_gateway_role_crossed_industrial_networks
+FAILED tests/cli/deployment/test_current_cli_contract.py::test_deploy_rejects_gateway_missing_role_industrial_network
+FAILED tests/cli/deployment/test_current_cli_contract.py::test_deploy_accepts_distinct_gateway_roles_with_role_industrial_bindings
+4 failed, 72 passed in 7.33s

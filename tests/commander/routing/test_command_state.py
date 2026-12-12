@@ -17,7 +17,7 @@ from commander.domain.command import (
 )
 from core.domain.sample_value import WritableScalar
 
-pytestmark = pytest.mark.module
+pytestmark = [pytest.mark.unit, pytest.mark.functional]
 
 _NOW = datetime(2026, 1, 1, tzinfo=UTC)
 _FUTURE = _NOW + timedelta(minutes=5)

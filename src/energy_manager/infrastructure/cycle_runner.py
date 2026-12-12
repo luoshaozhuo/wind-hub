@@ -1,0 +1,411 @@
+"""Bind independently scheduled EnergyManager control cycles to real I/O adapters.
+
+A runner may start only after all physical models and Commander mappings are
+validated. No cycle can initiate another cycle; stream publication is read-only.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import time
+from collections.abc import Mapping
+from datetime import UTC, datetime
+
+from google.protobuf.message import Message
+
+from contracts import commander_pb2 as cmd
+from contracts import energy_manager_pb2 as em
+from energy_manager.application.dto.commander import CommandBinding, TrackedRequest
+from energy_manager.application.dto.control_input import (
+    Mode,
+)
+from energy_manager.application.ports.commander import CommanderPort
+from energy_manager.application.ports.control_stream import ControlStreamPort
+from energy_manager.application.services.control_engine import ControlEngine, EngineSettings
+from energy_manager.application.services.mode_signals import ModeSignalBank
+from energy_manager.application.use_cases.command_dispatch import DispatchReceipt
+from energy_manager.application.use_cases.control_cycle import ChannelCycle, ControlCycleUseCase
+from energy_manager.application.use_cases.control_input import ControlInputManager
+from energy_manager.application.use_cases.control_targets import ControlTargetsUseCase
+from energy_manager.application.use_cases.internal_targets import InternalModeOptions
+from energy_manager.domain.value_objects.device import Sample
+from energy_manager.infrastructure.adapters.inbound.observations import (
+    device_state_record,
+    fill_sample,
+)
+from energy_manager.infrastructure.config.runtime_config import PreparedRuntime
+
+
+class RunnerError(ValueError):
+    """Control runner cannot prove the complete configuration or sample input."""
+
+
+_CHANNELS = {"p": em.CONTROL_CHANNEL_P, "q": em.CONTROL_CHANNEL_Q}
+_MODES = {
+    Mode.AGC: em.CONTROL_MODE_AGC,
+    Mode.PFR: em.CONTROL_MODE_PFR,
+    Mode.INR: em.CONTROL_MODE_INR,
+    Mode.AVC: em.CONTROL_MODE_AVC,
+    Mode.PVR: em.CONTROL_MODE_PVR,
+}
+
+
+class EnergyCycleRunner:
+    """Cycle orchestrator and dispatcher; one process owns exactly one runner."""
+
+    def __init__(
+        self,
+        *,
+        engine: ControlEngine,
+        inputs: ControlInputManager,
+        mode_signals: ModeSignalBank,
+        watch: ControlStreamPort[Message],
+        commander: CommanderPort[cmd.GetRequestResultResponse],
+        commands: tuple[CommandBinding, ...],
+        farm_id: str,
+        farm_units: Mapping[str, str] | None = None,
+        internal_modes: tuple[InternalModeOptions, ...] = (),
+        device_units: Mapping[tuple[str, str], str] | None = None,
+        targets: ControlTargetsUseCase,
+    ) -> None:
+        if not farm_id:
+            raise RunnerError("farm ID is required")
+        self._cycle = ControlCycleUseCase(
+            engine=engine,
+            inputs=inputs,
+            mode_signals=mode_signals,
+            commander=commander,
+            commands=commands,
+            internal_modes=internal_modes,
+            targets=targets,
+        )
+        self._watch = watch
+        self._commands = commands
+        self._farm = farm_id
+        self._farm_units = dict(farm_units or {})
+        self._device_units = dict(device_units or {})
+        self._iteration_lock = asyncio.Lock()
+        self._stop = asyncio.Event()
+        self._task: asyncio.Task[None] | None = None
+        self._errors: list[str] = []
+
+    async def ingest(self, readings: Mapping[tuple[str, str], Sample]) -> None:
+        """Do not change the cycle snapshot while command I/O is suspended."""
+        async with self._iteration_lock:
+            self._cycle.ingest(readings)
+
+    async def replace_generation(self, prepared: PreparedRuntime) -> None:
+        """Atomically replace a validated generation at the control-loop boundary."""
+        async with self._iteration_lock:
+            settings = EngineSettings(
+                active_config=prepared.active(time.time()),
+                schedule=prepared.schedule,
+                devices=prepared.device_config.definitions,
+                allocation=prepared.allocation,
+                special_commands=prepared.device_config.special_commands,
+            )
+            self._cycle.apply_runtime(
+                settings=settings,
+                monotonic_anchor=time.monotonic(),
+                calculator=prepared.new_calculator(),
+                mode_signals=prepared.new_signals(),
+                internal_modes=prepared.internal_modes(),
+                commands=prepared.device_config.commands,
+                authorizations=prepared.authorizations,
+                service_allowed=prepared.dto.enabled,
+                routes=prepared.target_routes(),
+                device_ids=frozenset(item.device_id for item in prepared.device_config.definitions),
+            )
+            self._commands = prepared.device_config.commands
+            self._farm_units = prepared.farm_units()
+            self._device_units = prepared.device_units()
+
+    async def apply_global_hash(self, new_hash: str) -> None:
+        """Repin unrelated global View changes without rebuilding control resources."""
+        async with self._iteration_lock:
+            self._cycle.apply_global_hash(new_hash, applied_at=time.time())
+
+    async def start(self) -> None:
+        if self._task is not None:
+            raise RunnerError("control runner is already active")
+        await self._cycle.verify()
+        self._task = asyncio.create_task(self._loop(), name="energy-control-cycles")
+
+    @property
+    def running(self) -> bool:
+        return self._task is not None and not self._task.done()
+
+    async def stop(self) -> None:
+        self._stop.set()
+        if self._task is not None:
+            try:
+                await self._task
+            except Exception as exc:
+                self._record_error("cycle_task_failed", exc)
+            finally:
+                self._task = None
+
+    async def _loop(self) -> None:
+        while not self._stop.is_set():
+            async with self._iteration_lock:
+                now_utc = time.time()
+                result = await self._cycle.execute(now_utc=now_utc, now_monotonic=time.monotonic())
+                for scope, exc in result.errors:
+                    self._record_error(scope, exc)
+                if result.publish_farm:
+                    try:
+                        await self._publish_farm(now_utc, result.farm_samples)
+                    except Exception as exc:
+                        self._record_error("publish_farm", exc)
+                for out in result.channels:
+                    try:
+                        await self._publish_channel(out, now_utc)
+                    except Exception as exc:
+                        self._record_error(out.channel, exc)
+                if result.dispatched is not None:
+                    try:
+                        await self._publish_dispatch(result.dispatched)
+                    except Exception as exc:
+                        self._record_error("publish_send", exc)
+                for tracked, reply in result.queried:
+                    try:
+                        await self._publish_query(tracked, reply)
+                    except Exception as exc:
+                        self._record_error("publish_query", exc)
+            due = self._cycle.next_due(time.monotonic())
+            seconds = max(0.01, min(1.0, due - time.monotonic()))
+            try:
+                await asyncio.wait_for(self._stop.wait(), timeout=seconds)
+            except TimeoutError:
+                continue
+
+    async def _publish_channel(self, out: ChannelCycle, now_utc: float) -> None:
+        channel = out.channel
+        selected = out.selected
+        calculation = out.calculation
+        candidate = out.allocation
+        if calculation is not None:
+            packet = em.EnergyControlObservation(
+                calculation=em.ControlCalculationRecord(
+                    cycle_id=calculation.cycle_id,
+                    channel=_CHANNELS[channel],
+                    selected_mode=_MODES[calculation.mode],
+                    config_hash=calculation.config_hash,
+                    state_revision=calculation.state_revision,
+                    valid=True,
+                )
+            )
+            packet.calculation.calculated_at.FromDatetime(datetime.now(UTC))
+            source_roles = {
+                "p_filt": "p_meas",
+                "q_filt": "q_meas",
+                "u_filt": "u_meas",
+                "f_filt": "f_meas",
+            }
+            for role, sample in out.filtered_inputs.items():
+                input_unit = (
+                    "Hz/s"
+                    if role == "df_dt_filt"
+                    else self._farm_units.get(source_roles.get(role, role), "")
+                )
+                item = packet.calculation.inputs.add(name=role)
+                fill_sample(item.sample, sample, unit=input_unit, now=now_utc)
+            for role in ("p_meas", "q_0"):
+                raw_sample = out.raw_inputs.get(role)
+                if raw_sample is not None and raw_sample.valid_at(now_utc):
+                    item = packet.calculation.inputs.add(name=role)
+                    fill_sample(
+                        item.sample,
+                        raw_sample,
+                        unit=self._farm_units.get(role, ""),
+                        now=now_utc,
+                    )
+            target_unit = {
+                "voltage": "V",
+                "power_factor": "1",
+                "rocof": "Hz/s",
+            }.get(selected.input.target_kind, "kW" if channel == "p" else "kvar")
+            source_input = packet.calculation.inputs.add(name="selected_target")
+            fill_sample(
+                source_input.sample,
+                Sample(
+                    selected.input.value,
+                    selected.input.timestamp,
+                    "GOOD",
+                    selected.input.expires_at - selected.input.timestamp,
+                ),
+                unit=target_unit,
+                now=now_utc,
+            )
+            if channel == "p":
+                packet.calculation.p_ctrl_kw = calculation.target
+            else:
+                packet.calculation.q_ctrl_kvar = calculation.target
+            await self._watch.publish(
+                "energy_manager.device_control",
+                packet,
+                calculation.config_hash,
+            )
+        if candidate is not None:
+            observation = em.EnergyControlObservation(
+                allocation=em.AllocationCycleRecord(
+                    cycle_id=candidate.cycle_id,
+                    channel=_CHANNELS[channel],
+                    config_hash=candidate.config_hash,
+                    state_revision=candidate.state_revision,
+                    requested_total=candidate.plan.requested,
+                    allocated_total=candidate.plan.feasible,
+                    unallocated_total=candidate.plan.unmet,
+                    total_unit="kW" if channel == "p" else "kvar",
+                    feasible=abs(candidate.plan.unmet) <= 1e-6,
+                )
+            )
+            observation.allocation.snapshot_at.FromDatetime(datetime.now(UTC))
+            for state in out.states:
+                observation.allocation.device_states.add().CopyFrom(
+                    device_state_record(
+                        state,
+                        now=now_utc,
+                        units=self._device_units,
+                    )
+                )
+            for device in candidate.plan.devices:
+                allocation_item = observation.allocation.allocations.add(
+                    device_id=device.device_id, reason=device.reason
+                )
+                if device.setpoint is not None:
+                    if channel == "p":
+                        allocation_item.p_set_kw = device.setpoint
+                    else:
+                        allocation_item.q_set_kvar = device.setpoint
+            await self._watch.publish(
+                "energy_manager.device_control",
+                observation,
+                candidate.config_hash,
+            )
+
+    def metrics(self) -> dict[str, float]:
+        return {
+            **self._cycle.metrics(),
+            "runner_recent_errors": float(len(self._errors)),
+        }
+
+    def _record_error(self, scope: str, exc: Exception) -> None:
+        self._errors.append(f"{scope}: {type(exc).__name__}: {exc}")
+        if len(self._errors) > 256:
+            del self._errors[: len(self._errors) - 256]
+
+    async def _publish_farm(self, now_utc: float, measurements: Mapping[str, Sample]) -> None:
+        """Publish only actual configured farm samples, preserving source quality."""
+        if not self._farm_units:
+            return
+        packet = em.FarmStatistics(
+            farm_id=self._farm,
+            config_hash=self._cycle.config_hash(),
+        )
+        packet.sampled_at.FromDatetime(datetime.fromtimestamp(now_utc, UTC))
+        qualities = {
+            "GOOD": em.DATA_QUALITY_GOOD,
+            "BAD": em.DATA_QUALITY_BAD,
+            "UNCERTAIN": em.DATA_QUALITY_UNCERTAIN,
+            "NOT_COLLECTED": em.DATA_QUALITY_NOT_COLLECTED,
+        }
+        for role, sample in measurements.items():
+            unit = self._farm_units.get(role)
+            if unit is None or sample.quality not in qualities:
+                continue
+            item = packet.statistics.add(name=role)
+            item.sample.unit = unit
+            item.sample.quality = qualities[sample.quality]
+            item.sample.valid = sample.valid_at(now_utc)
+            item.sample.source_timestamp.FromDatetime(
+                datetime.fromtimestamp(sample.source_timestamp, UTC)
+            )
+            value = item.sample.value
+            if type(sample.value) is bool:
+                value.bool_value = sample.value
+            elif type(sample.value) is int:
+                if sample.value < 0:
+                    value.sint64_value = sample.value
+                else:
+                    value.uint64_value = sample.value
+            elif type(sample.value) is float:
+                value.double_value = sample.value
+            elif type(sample.value) is str:
+                value.string_value = sample.value
+        await self._watch.publish(
+            "energy_manager.farm_statistics",
+            packet,
+            packet.config_hash,
+        )
+
+    async def _publish_dispatch(self, submitted: DispatchReceipt) -> None:
+        receipt = submitted.request
+        update = em.CommandExecutionUpdate(
+            request_id=receipt.request_id,
+            progress=em.COMMAND_PROGRESS_ACCEPTED
+            if receipt.accepted
+            else em.COMMAND_PROGRESS_FAILED,
+            dispatch_config_hash=submitted.config_hash,
+        )
+        update.observed_at.FromDatetime(datetime.now(UTC))
+        await self._watch.publish("energy_manager.control_execution", update, submitted.config_hash)
+
+    async def _publish_query(
+        self, tracked: TrackedRequest, result: cmd.GetRequestResultResponse
+    ) -> None:
+        update = em.CommandExecutionUpdate(
+            request_id=tracked.request_id,
+            progress=(
+                em.COMMAND_PROGRESS_APPLIED
+                if tracked.io_settled
+                and result.commands
+                and all(
+                    item.state == "SUCCEEDED" and item.outcome == "CONFIRMED_SUCCESS"
+                    for item in result.commands
+                )
+                else em.COMMAND_PROGRESS_FAILED
+                if tracked.io_settled and result.commands
+                else em.COMMAND_PROGRESS_UNKNOWN
+            ),
+        )
+        for item in result.commands:
+            matching = [
+                binding
+                for binding in self._commands
+                if binding.device_id == item.device_id and binding.point_id == item.point_id
+            ]
+            if len(matching) != 1:
+                raise RunnerError("Commander result point cannot be mapped to a unique P/Q channel")
+            child = update.items.add(
+                command_id=item.command_id,
+                device_id=item.device_id,
+                channel=_CHANNELS[matching[0].channel],
+                io_settled=item.io_settled,
+                outcome=item.outcome,
+                error_code=item.error_code,
+                message=item.message,
+                progress=(
+                    em.COMMAND_PROGRESS_APPLIED
+                    if item.io_settled
+                    and item.state == "SUCCEEDED"
+                    and item.outcome == "CONFIRMED_SUCCESS"
+                    else em.COMMAND_PROGRESS_FAILED
+                    if item.io_settled
+                    and item.state == "FAILED"
+                    and item.outcome == "CONFIRMED_FAILURE"
+                    else em.COMMAND_PROGRESS_FAILED
+                    if item.io_settled and item.outcome in {"CONFIRMED_FAILURE", "NOT_SENT"}
+                    else em.COMMAND_PROGRESS_PENDING
+                    if item.state in {"ACCEPTED", "CONNECTING", "EXECUTING"}
+                    else em.COMMAND_PROGRESS_UNKNOWN
+                ),
+            )
+            if item.HasField("updated_at"):
+                child.observed_at.CopyFrom(item.updated_at)
+        update.observed_at.FromDatetime(datetime.now(UTC))
+        await self._watch.publish(
+            "energy_manager.control_execution",
+            update,
+            self._cycle.config_hash(),
+        )

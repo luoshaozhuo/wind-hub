@@ -1,0 +1,166 @@
+"""OutputQuota 物理端点所有权矩阵（任务书 §5）。
+
+对真实 OutputQuota 逐项裁决配额所有权：确定性失败与原生 UNKNOWN 的区分、
+异常/取消/超时不提前释放、共享端点整体隔离、STOP/require_safe_shutdown
+不得绕过未决 I/O。故障注入直接落在配额契约层，不以虚构成功回调自证。
+"""
+
+from __future__ import annotations
+
+import asyncio
+
+import pytest
+
+from sink_service.application.output_quota import OutputQuota
+from sink_service.application.realtime import BatchOutcome
+
+pytestmark = [pytest.mark.module, pytest.mark.reliability]
+
+
+def _quota(
+    *, global_capacity: int = 4, sink_capacity: int = 2, shared: bool = False
+) -> OutputQuota:
+    sinks = {"sink-a": sink_capacity}
+    endpoints = {"sink-a": "redis.local:6379"}
+    if shared:
+        sinks["sink-b"] = sink_capacity
+        endpoints["sink-b"] = "redis.local:6379"
+    return OutputQuota(global_capacity=global_capacity, sink_capacities=sinks, endpoints=endpoints)
+
+
+async def _unknown_outcome() -> BatchOutcome:
+    return BatchOutcome((), (), error="lost ACK", failed_attempts=1, native_unknown=True)
+
+
+async def _deterministic_failure() -> BatchOutcome:
+    return BatchOutcome((), (), error="PERMANENT_KAFKA_RECORD_TOO_LARGE", failed_attempts=1)
+
+
+async def test_success_releases_permit() -> None:
+    quota = _quota()
+
+    async def write() -> BatchOutcome:
+        return BatchOutcome((0,), (0,), successful_attempts=1)
+
+    result = await quota.run("sink-a", write)
+    assert result.delivered == (0,)
+    assert quota.in_flight == 0
+    assert not quota.quarantined_endpoints
+    await quota.require_safe_shutdown()
+
+
+async def test_deterministic_failure_releases_permit() -> None:
+    """确定性业务拒绝（可证明未写入）必须放行配额，不得永久隔离端点。"""
+    quota = _quota()
+    outcome = await quota.run("sink-a", _deterministic_failure)
+    assert outcome.error == "PERMANENT_KAFKA_RECORD_TOO_LARGE"
+    assert not outcome.native_unknown
+    assert quota.in_flight == 0
+    assert not quota.quarantined_endpoints
+    await quota.require_safe_shutdown()
+
+
+async def test_native_unknown_quarantines_endpoint_and_retains_permit() -> None:
+    quota = _quota()
+    await quota.run("sink-a", _unknown_outcome)
+    assert "redis.local:6379" in quota.quarantined_endpoints
+    assert quota.in_flight == 1  # 未终局不释放
+    with pytest.raises(RuntimeError, match="remains quarantined"):
+        await quota.require_safe_shutdown()
+    with pytest.raises(RuntimeError, match="UNKNOWN native I/O"):
+        await quota.run("sink-a", _deterministic_failure)
+
+
+async def test_normal_return_outcome_cannot_mask_unknown() -> None:
+    """带 delivered 的正常返回若 native_unknown=True 仍须隔离（§5.9）。"""
+    quota = _quota()
+
+    async def masked() -> BatchOutcome:
+        return BatchOutcome((0,), (0,), error="?", native_unknown=True)
+
+    await quota.run("sink-a", masked)
+    assert "redis.local:6379" in quota.quarantined_endpoints
+
+
+@pytest.mark.parametrize("error", [OSError("reset"), TimeoutError("drain"), RuntimeError("x")])
+async def test_exceptional_native_completion_quarantines(error: Exception) -> None:
+    quota = _quota()
+
+    async def boom() -> BatchOutcome:
+        raise error
+
+    with pytest.raises(type(error)):
+        await quota.run("sink-a", boom)
+    assert "redis.local:6379" in quota.quarantined_endpoints
+    assert quota.in_flight == 1
+
+
+async def test_cancelled_native_task_quarantines() -> None:
+    quota = _quota()
+
+    async def cancelled_write() -> BatchOutcome:
+        raise asyncio.CancelledError
+
+    with pytest.raises(asyncio.CancelledError):
+        await quota.run("sink-a", cancelled_write)
+    assert "redis.local:6379" in quota.quarantined_endpoints
+
+
+async def test_shared_endpoint_isolates_every_sink_id() -> None:
+    """一个 Sink ID 的 UNKNOWN 冻结共享该物理端点的全部 Sink ID（§5.7）。"""
+    quota = _quota(shared=True)
+    await quota.run("sink-a", _unknown_outcome)
+    with pytest.raises(RuntimeError, match="UNKNOWN native I/O"):
+        await quota.run("sink-b", _deterministic_failure)
+    assert quota.unsettled_for_sink("sink-b")
+
+
+async def test_queued_admission_wakes_into_quarantine_not_io() -> None:
+    """准入排队期间端点被隔离：唤醒后必须拒绝，而不是进入原生 I/O。"""
+    quota = _quota(global_capacity=1, sink_capacity=1, shared=True)
+    release = asyncio.Event()
+    entered = asyncio.Event()
+
+    async def slow_unknown() -> BatchOutcome:
+        entered.set()
+        await release.wait()
+        return await _unknown_outcome()
+
+    first = asyncio.create_task(quota.run("sink-a", slow_unknown))
+    await entered.wait()
+    second = asyncio.create_task(quota.run("sink-b", _deterministic_failure))
+    await asyncio.sleep(0)
+    release.set()
+    await first
+    with pytest.raises(RuntimeError, match="UNKNOWN native I/O"):
+        await second
+
+
+async def test_require_safe_shutdown_refuses_while_in_flight() -> None:
+    quota = _quota()
+    release = asyncio.Event()
+
+    async def pending() -> BatchOutcome:
+        await release.wait()
+        return BatchOutcome((0,), (0,))
+
+    task = asyncio.create_task(quota.run("sink-a", pending))
+    await asyncio.sleep(0)
+    with pytest.raises(RuntimeError, match="permits remain in flight"):
+        await quota.require_safe_shutdown()
+    release.set()
+    await task
+    await quota.require_safe_shutdown()
+
+
+async def test_non_batch_result_still_releases_permit() -> None:
+    quota = OutputQuota(
+        global_capacity=2, sink_capacities={"sink-a": 2}, endpoints={"sink-a": "ep"}
+    )
+    marker = object()
+
+    async def generic() -> object:
+        return marker
+
+    assert await quota.run("sink-a", generic) is marker
+    assert quota.in_flight == 0

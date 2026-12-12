@@ -31,6 +31,33 @@ from industrial_gateway.infrastructure.config.schema import (
     ServerConfig,
 )
 
+_ADS_SCALAR_TYPES = {
+    "BOOL": "bool",
+    "SINT": "int8",
+    "USINT": "uint8",
+    "INT": "int16",
+    "UINT": "uint16",
+    "DINT": "int32",
+    "UDINT": "uint32",
+    "LINT": "int64",
+    "ULINT": "uint64",
+    "REAL": "float32",
+    "LREAL": "float64",
+}
+_ADS_CANONICAL_TYPES = frozenset(_ADS_SCALAR_TYPES.values())
+
+
+def _gateway_scalar_type(protocol: str, data_type: str) -> str:
+    """Resolve ADS schema's native scalar names to Gateway store/codec types."""
+    if protocol != "ads":
+        return data_type
+    if data_type in _ADS_CANONICAL_TYPES:
+        return data_type
+    normalized = _ADS_SCALAR_TYPES.get(data_type.upper())
+    if normalized is None:
+        raise ValueError(f"Gateway ADS scalar type is unsupported: {data_type}")
+    return normalized
+
 
 def _fields(fields: object) -> dict[str, Any]:
     return {
@@ -163,7 +190,7 @@ def build_gateway_runtime(
             address = _fields(point.protocol_address_fields)
             variables[point.point_name] = ResolvedVariable(
                 variable_id=point.point_name,
-                data_type=point.raw_dtype,
+                data_type=_gateway_scalar_type(device.protocol, point.raw_dtype),
                 address=address,
             )
             if device.protocol == "modbus":

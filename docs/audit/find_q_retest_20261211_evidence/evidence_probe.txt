@@ -1,0 +1,61 @@
+SINK delivery.ems_power_sim.delivered_rate_per_second=455.8333333333333
+SINK delivery.ems_power_sim.delivered_total=124584.0
+SINK delivery.ems_power_sim.dropped_total=0.0
+SINK delivery.ems_power_sim.failed_total=0.0
+SINK delivery.ems_power_sim.io_inflight=0.0
+SINK delivery.ems_power_sim.received_total=42042.0
+SINK delivery.ems_power_sim.write_latency_ms_p99=2.682137190024884
+SINK delivery.ems_power_sim.write_success_ratio=1.0
+SINK delivery.ems_power_sim_x104.delivered_rate_per_second=0.0
+SINK delivery.ems_power_sim_x104.delivered_total=228.0
+SINK delivery.ems_power_sim_x104.dropped_total=87.0
+SINK delivery.ems_power_sim_x104.failed_total=0.0
+SINK delivery.ems_power_sim_x104.io_inflight=0.0
+SINK delivery.ems_power_sim_x104.received_total=302.0
+SINK delivery.gateway_meter_sim.delivered_rate_per_second=2.933333333333333
+SINK delivery.gateway_meter_sim.delivered_total=802.0
+SINK delivery.gateway_meter_sim.dropped_total=41769.0
+SINK delivery.gateway_meter_sim.failed_total=0.0
+SINK delivery.gateway_meter_sim.io_inflight=0.0
+SINK delivery.gateway_meter_sim.received_total=42042.0
+SINK delivery.gateway_meter_sim.write_latency_ms_p99=2.8316467253100264
+SINK delivery.gateway_meter_sim.write_success_ratio=1.0
+SINK delivery.int_i104_history.backlog_messages=0.0
+SINK delivery.int_i104_history.dead_letter_total=0.0
+SINK delivery.int_i104_history.delivered_rate_per_second=1.0
+SINK delivery.int_i104_history.delivered_total=1233.0
+SINK delivery.int_i104_history.failed_total=0.0
+SINK delivery.int_i104_history.filtered_ack_batches_total=0.0
+SINK delivery.int_i104_history.filtered_ack_values_total=0.0
+SINK delivery.int_i104_history.invalid_batch_dlq_total=0.0
+SINK delivery.int_i104_history.io_inflight=0.0
+SINK delivery.int_i104_history.received_total=3699.0
+SINK delivery.int_i104_history.rejected_batches_total=0.0
+SINK delivery.int_i104_history.write_latency_ms_p99=2.0783304440876753
+SINK delivery.int_i104_history.write_success_ratio=1.0
+SINK delivery.power_history_sim.backlog_messages=0.0
+SINK delivery.power_history_sim.dead_letter_total=0.0
+SINK delivery.power_history_sim.delivered_rate_per_second=6.0
+SINK delivery.power_history_sim.delivered_total=7398.0
+SINK delivery.power_history_sim.failed_total=0.0
+SINK delivery.power_history_sim.filtered_ack_batches_total=1233.0
+SINK delivery.power_history_sim.filtered_ack_values_total=3699.0
+SINK delivery.power_history_sim.invalid_batch_dlq_total=0.0
+SINK delivery.power_history_sim.io_inflight=0.0
+SINK delivery.power_history_sim.received_total=189882.0
+SINK delivery.power_history_sim.rejected_batches_total=0.0
+SINK delivery.power_history_sim.write_latency_ms_p99=1.5228286933230053
+SINK delivery.power_history_sim.write_success_ratio=1.0
+TD_ROWS st_pt_caab0aefe715261d8236d23ab8a1c6af1_6b981fd032528885 = 1234
+TD_ROWS st_pt_c8b36a741da03a668a858f710e1e8a78b_4e28d29f31151a8d = 1234
+TD_ROWS st_pt_ae9b23592b0c395875d7cbc5ca2b7ac3a_1ee18685e78f5ce5 = 1234
+TD_ROWS st_pt_84f2606218bda8da06a360720b681cb0d_6933a4d596caca43 = 1234
+TD_ROWS st_pt_cda67bc42e290435060928529a7f990af_3faadcef0b20e2be = 1234
+TD_ROWS st_pt_b134eb8b11fcb3620bd5a6a643c631cde_951f1d9f9a081bf3 = 1234
+TD_ROWS st_pt_0943a7eba9dc189a2b6b05ebb18ce26ec_0c9c92d718d0be76 = 1234
+TD_I104_STABLE st_pt_0943a7eba9dc189a2b6b05ebb18ce26ec_0c9c92d718d0be76
+TD_I104_COLS ['ts', 'p_active_power_22a7498f053a296c', 'p_device_running_392f878a1057002e', 'p_grid_frequency_d080221b857d8d1d', 'quality', 'device_id', 'device_type', 'point_table_id', 'data_level', 'schema_fingerprint']
+TD_I104_LAST ['WTG_I104_SIM', '2026-12-11T05:15:17.532738Z', 2000, '25']
+TD_I104_LAST ['WTG_I104_SIM', '2026-12-11T05:15:16.531789Z', 2000, '25']
+TD_I104_LAST ['WTG_I104_SIM', '2026-12-11T05:15:15.531429Z', 2000, '25']
+EVIDENCE_WRITTEN /tmp/fo/evidence_probe.json

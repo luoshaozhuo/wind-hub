@@ -1,0 +1,211 @@
+"""Manifest signer is a safe operator tool, not a replacement for real INT."""
+
+from __future__ import annotations
+
+from copy import deepcopy
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from tests.cross_module import attest_manifest
+
+pytestmark = [pytest.mark.unit, pytest.mark.functional, pytest.mark.safety]
+
+
+def _draft() -> dict[str, Any]:
+    return {
+        "isolated": True,
+        "run_id": "int-20261210-unique-test",
+        "project": "windhub-int-business-20261210-unique-test",
+        "roles": {
+            "configuration": {
+                "container": "int-configuration",
+                "project": "windhub-int-config-20261210-unique-test",
+                "endpoint": "127.0.0.1:50051",
+                "token_env": "WIND_HUB_INT_CONFIGURATION_TOKEN",
+            },
+            "generator": {
+                "container": "int-generator",
+                "project": "windhub-int-business-20261210-unique-test",
+            },
+        },
+        "segments": {},
+    }
+
+
+def test_signer_uses_real_inspected_container_image_and_configuration_hash(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    inspected: list[tuple[str, str]] = []
+
+    def inspect(container: str, project: str) -> dict[str, Any]:
+        inspected.append((container, project))
+        return {
+            "State": {"Running": True},
+            "Image": "sha256:" + "a" * 64,
+            "Config": {"Labels": {"org.opencontainers.image.revision": "b" * 40}},
+        }
+
+    monkeypatch.setattr(attest_manifest, "docker_inspect", inspect)
+    monkeypatch.setattr(attest_manifest, "_git_sha", lambda: "b" * 40)
+    monkeypatch.setattr(attest_manifest, "_configuration_hash", lambda _entry: "c" * 64)
+    signed = attest_manifest.attest(_draft())
+    assert signed["source_sha"] == "b" * 40
+    assert signed["config_hash"] == "c" * 64
+    assert signed["roles"]["generator"]["image_id"] == "sha256:" + "a" * 64
+    assert len(inspected) == 2
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    [
+        lambda d: d.update(project="windhub-business"),
+        lambda d: d.update(project="windhub-int-other-unique-run"),
+        lambda d: d["roles"]["generator"].update(project="windhub-int-unsafe-other"),
+        lambda d: d["roles"]["generator"].update(container="REPLACE_DOCKER_NAME"),
+    ],
+)
+def test_signer_rejects_nonisolated_or_unprovisioned_inputs(
+    monkeypatch: pytest.MonkeyPatch, mutation: Any
+) -> None:
+    monkeypatch.setattr(
+        attest_manifest,
+        "docker_inspect",
+        lambda _container, _project: {
+            "State": {"Running": True},
+            "Image": "sha256:" + "a" * 64,
+            "Config": {"Labels": {"org.opencontainers.image.revision": "b" * 40}},
+        },
+    )
+    monkeypatch.setattr(attest_manifest, "_git_sha", lambda: "b" * 40)
+    monkeypatch.setattr(attest_manifest, "_configuration_hash", lambda _entry: "c" * 64)
+    draft = deepcopy(_draft())
+    mutation(draft)
+    with pytest.raises(AssertionError):
+        attest_manifest.attest(draft)
+
+
+def test_signer_refuses_stopped_real_container(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(attest_manifest, "_git_sha", lambda: "b" * 40)
+    monkeypatch.setattr(
+        attest_manifest,
+        "docker_inspect",
+        lambda _container, _project: {
+            "State": {"Running": False},
+            "Image": "sha256:" + "a" * 64,
+        },
+    )
+    with pytest.raises(AssertionError, match="not running"):
+        attest_manifest.attest(_draft())
+
+
+def test_signer_refuses_image_built_from_other_commit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        attest_manifest,
+        "docker_inspect",
+        lambda _container, _project: {
+            "State": {"Running": True},
+            "Image": "sha256:" + "a" * 64,
+            "Config": {"Labels": {"org.opencontainers.image.revision": "d" * 40}},
+        },
+    )
+    monkeypatch.setattr(attest_manifest, "_git_sha", lambda: "b" * 40)
+    with pytest.raises(AssertionError, match="image revision"):
+        attest_manifest.attest(_draft())
+
+
+@pytest.mark.parametrize(
+    ("ready", "config_hash"),
+    [(False, "a" * 64), (True, "invalid-hash")],
+)
+def test_configuration_hash_rejects_unready_or_invalid_response(
+    monkeypatch: pytest.MonkeyPatch, ready: bool, config_hash: str
+) -> None:
+    from types import SimpleNamespace
+
+    class Channel:
+        def __enter__(self) -> Channel:
+            return self
+
+        def __exit__(self, *_args: object) -> None:
+            return None
+
+    class Stub:
+        def __init__(self, _channel: object) -> None:
+            pass
+
+        def get_database_info(self, _request: object, **_kwargs: object) -> object:
+            return SimpleNamespace(ready=ready, config_hash=config_hash)
+
+    # Bind the generated gRPC method name only on this test-local stub.
+    monkeypatch.setattr(Stub, "GetDatabaseInfo", Stub.get_database_info, raising=False)
+
+    monkeypatch.setattr(attest_manifest.grpc, "insecure_channel", lambda _endpoint: Channel())
+    monkeypatch.setattr(attest_manifest.config_rpc, "ConfigurationServiceStub", Stub)
+    monkeypatch.setattr(attest_manifest, "require_token", lambda _name: "x" * 32)
+    with pytest.raises(AssertionError):
+        attest_manifest._configuration_hash(_draft()["roles"]["configuration"])
+
+
+def test_manifest_main_creates_private_exclusive_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import json
+    import os
+    import stat
+    import sys
+
+    draft = tmp_path / "draft.json"
+    output = tmp_path / "manifest.json"
+    draft.write_text(json.dumps(_draft()), encoding="utf-8")
+    monkeypatch.setattr(
+        attest_manifest,
+        "attest",
+        lambda data: {**data, "source_sha": "a" * 40, "config_hash": "b" * 64},
+    )
+    monkeypatch.setattr(
+        sys, "argv", ["attest_manifest", "--draft", str(draft), "--output", str(output)]
+    )
+    assert attest_manifest.main() == 0
+    signed_output = capsys.readouterr().out
+    assert "INT_MANIFEST_SIGNED=YES" in signed_output
+    assert f"INT_MANIFEST_PATH={output}" in signed_output
+    assert "INT_SOURCE_SHA=" + "a" * 40 in signed_output
+    assert "INT_CONFIG_HASH=" + "b" * 64 in signed_output
+    assert stat.S_IMODE(os.stat(output).st_mode) == 0o600
+    with pytest.raises(FileExistsError):
+        attest_manifest.main()
+    symlink = tmp_path / "draft-link.json"
+    symlink.symlink_to(draft)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["attest_manifest", "--draft", str(symlink), "--output", str(tmp_path / "other.json")],
+    )
+    with pytest.raises(ValueError, match="regular"):
+        attest_manifest.main()
+    assert not (tmp_path / "other.json").exists()
+    assert Path(output).read_text(encoding="utf-8").strip().startswith("{")
+
+
+def test_manifest_main_rejects_symlink_output(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import json
+    import sys
+
+    draft = tmp_path / "draft.json"
+    draft.write_text(json.dumps(_draft()), encoding="utf-8")
+    actual = tmp_path / "existing.json"
+    actual.write_text("unchanged", encoding="utf-8")
+    link = tmp_path / "output.json"
+    link.symlink_to(actual)
+    monkeypatch.setattr(
+        sys, "argv", ["attest_manifest", "--draft", str(draft), "--output", str(link)]
+    )
+    with pytest.raises(FileExistsError):
+        attest_manifest.main()
+    assert actual.read_text(encoding="utf-8") == "unchanged"

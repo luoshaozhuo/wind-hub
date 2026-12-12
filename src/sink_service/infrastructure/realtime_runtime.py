@@ -18,6 +18,7 @@ from contracts.scalar_codec import decode_scalar
 from core.configuration.semantic_identity import device_config_identity, point_table_identity
 from core.infrastructure.runtime_config import CurrentRuntimeConfig
 from sink_service.application.delivery_point import DeliveryPoint
+from sink_service.application.output_quota import OutputQuota
 from sink_service.application.realtime import BatchOutcome, RealtimeEngine
 from sink_service.infrastructure.adapters.inbound.nats_consumer import NatsRealtimeIngress
 from sink_service.infrastructure.adapters.outbound.gateway import GatewayOutput
@@ -25,6 +26,7 @@ from sink_service.infrastructure.adapters.outbound.realtime_adapters import (
     ModbusOutput,
     RedisOutput,
 )
+from sink_service.infrastructure.quota_config import worker_output_quota
 from sink_service.infrastructure.runtime_config import RuntimeSinkPlan, sink_plan
 
 
@@ -45,11 +47,18 @@ class _SerializedTarget:
     """限制单目标写入挂起时间；UNKNOWN 原生 I/O 结算前不得发出后续写入。"""
 
     def __init__(
-        self, writer: RedisOutput | GatewayOutput | ModbusOutput, *, timeout_ms: int
+        self,
+        writer: RedisOutput | GatewayOutput | ModbusOutput,
+        *,
+        timeout_ms: int,
+        quota: OutputQuota | None = None,
+        sink_id: str = "",
     ) -> None:
         if timeout_ms <= 0:
             raise ValueError("realtime target write timeout must be positive")
         self._writer = writer
+        self._quota = quota
+        self._sink_id = sink_id
         self._lock = asyncio.Lock()
         # Redis needs command+result round trips; native targets have their own timeout.
         self._budget = max(2.0, timeout_ms / 1000 * 4)
@@ -85,7 +94,16 @@ class _SerializedTarget:
                 # The previous UNKNOWN is not counted as a confirmed output.
                 with contextlib.suppress(Exception, asyncio.CancelledError):
                     pending.result()
-            operation = asyncio.create_task(self._writer.write_batch(samples))
+
+            async def write() -> BatchOutcome:
+                if self._quota is None:
+                    return await self._writer.write_batch(samples)
+                return await self._quota.run(
+                    self._sink_id,
+                    lambda: self._writer.write_batch(samples),
+                )
+
+            operation = asyncio.create_task(write())
             try:
                 return await asyncio.wait_for(asyncio.shield(operation), timeout=self._budget)
             except TimeoutError:
@@ -113,6 +131,7 @@ class CurrentSinkRealtime:
         self._plan: RuntimeSinkPlan = sink_plan(source)
         dto = source.config.sink
         self._targets = {target.id: target for target in dto.targets}
+        self._quota = worker_output_quota(self._plan, dto.targets, "realtime")
         self._tasks = {task.id: task for task in dto.deliveries}
         self._tables = {table.table_name: table for table in dto.point_tables}
         self._devices = {device.device_id: device for device in dto.devices}
@@ -146,6 +165,8 @@ class CurrentSinkRealtime:
         self._started = False
         self._stopped = False
         self._active_deliveries: set[str] = set()
+        self._open_targets: set[str] = set()
+        self._unsettled_targets: set[str] = set()
         self._build(enabled)
 
     def _allowed(self, device_group: str, point_group: str) -> dict[str, frozenset[str]]:
@@ -186,6 +207,7 @@ class CurrentSinkRealtime:
                 port=target.port,
                 namespace=str(data["key_prefix"]),
                 timeout_ms=int(data["write_timeout_ms"]),
+                db_index=int(data["db_index"]),
             )
         elif target.target_type == "modbus_tcp":
             if data["value_encoding"] != "float32_be":
@@ -272,7 +294,12 @@ class CurrentSinkRealtime:
             )
         else:
             raise ValueError(f"unsupported realtime target {target.target_type}")
-        managed = _SerializedTarget(writer, timeout_ms=int(data["write_timeout_ms"]))
+        managed = _SerializedTarget(
+            writer,
+            timeout_ms=int(data["write_timeout_ms"]),
+            quota=self._quota,
+            sink_id=target_id,
+        )
         self._writers[target_id] = managed
         return managed
 
@@ -300,16 +327,26 @@ class CurrentSinkRealtime:
             )
             self._engines[delivery.delivery_id] = engine
 
-    async def start(self) -> None:
+    async def start(self, initially_stopped: frozenset[str] = frozenset()) -> None:
         if self._stopped or self._started:
             raise RuntimeError("Sink realtime runtime cannot start twice")
         opened: list[_SerializedTarget] = []
         activated: list[str] = []
         try:
-            for writer in self._writers.values():
+            active = set(self._engines).difference(initially_stopped)
+            targets = {
+                item.sink_id
+                for item in self._plan.deliveries
+                if item.delivery_id in active and item.mode == "realtime"
+            }
+            for target_id in targets:
+                writer = self._writers[target_id]
                 await writer.open()
                 opened.append(writer)
+                self._open_targets.add(target_id)
             for name, engine in self._engines.items():
+                if name not in active:
+                    continue
                 await engine.start()
                 await self._ingress.add(name, engine)
                 activated.append(name)
@@ -323,6 +360,7 @@ class CurrentSinkRealtime:
                 await engine.stop()
             for writer in reversed(opened):
                 await writer.close()
+            self._open_targets.clear()
             raise
 
     async def stop(self) -> None:
@@ -341,9 +379,10 @@ class CurrentSinkRealtime:
                 await engine.stop()
             except Exception as exc:
                 errors.append(exc)
-        for writer in reversed(tuple(self._writers.values())):
+        for target_id in tuple(self._open_targets):
             try:
-                await writer.close()
+                await self._writers[target_id].close()
+                self._open_targets.discard(target_id)
             except Exception as exc:
                 errors.append(exc)
         if errors:
@@ -358,11 +397,28 @@ class CurrentSinkRealtime:
             raise LookupError("unknown or disabled realtime Delivery")
         if delivery_id in self._active_deliveries:
             return
-        await engine.start()
+        task = next(
+            item
+            for item in self._plan.deliveries
+            if item.delivery_id == delivery_id and item.mode == "realtime"
+        )
+        if task.sink_id in self._unsettled_targets:
+            raise RuntimeError("Realtime Sink target has unresolved native I/O")
+        opened_here = task.sink_id not in self._open_targets
+        if opened_here:
+            await self._writers[task.sink_id].open()
+            self._open_targets.add(task.sink_id)
         try:
+            await engine.start()
             await self._ingress.add(delivery_id, engine)
         except BaseException:
             await asyncio.shield(engine.stop())
+            if opened_here:
+                try:
+                    await asyncio.shield(self._writers[task.sink_id].close())
+                    self._open_targets.discard(task.sink_id)
+                except BaseException:
+                    self._unsettled_targets.add(task.sink_id)
             raise
         self._active_deliveries.add(delivery_id)
 
@@ -375,6 +431,23 @@ class CurrentSinkRealtime:
         await self._ingress.remove(delivery_id)
         self._active_deliveries.remove(delivery_id)
         await asyncio.shield(self._engines[delivery_id].stop())
+        task = next(
+            item
+            for item in self._plan.deliveries
+            if item.delivery_id == delivery_id and item.mode == "realtime"
+        )
+        still_needed = any(
+            item.delivery_id in self._active_deliveries and item.sink_id == task.sink_id
+            for item in self._plan.deliveries
+        )
+        if not still_needed and task.sink_id in self._open_targets:
+            try:
+                await asyncio.shield(self._writers[task.sink_id].close())
+            except BaseException:
+                self._unsettled_targets.add(task.sink_id)
+                raise
+            self._open_targets.discard(task.sink_id)
+            self._unsettled_targets.discard(task.sink_id)
 
     @property
     def status(self) -> RealtimeStatus:
@@ -392,7 +465,12 @@ class CurrentSinkRealtime:
 
     def delivery_state(self, delivery_id: str) -> str:
         """区分未启动、调度任务终止与实际 NATS 连接降级。"""
-        if delivery_id not in self._engines or delivery_id not in self._active_deliveries:
+        if delivery_id not in self._engines:
+            return "STOPPED"
+        task = next(item for item in self._plan.deliveries if item.delivery_id == delivery_id)
+        if task.sink_id in self._unsettled_targets:
+            return "DEGRADED" if delivery_id in self._active_deliveries else "STOPPING"
+        if delivery_id not in self._active_deliveries:
             return "STOPPED"
         engine = self._engines[delivery_id]
         if not engine.running:
@@ -402,4 +480,8 @@ class CurrentSinkRealtime:
     def delivery_error(self, delivery_id: str) -> str:
         """Expose delivery-loop failure evidence, not only the NATS ingress error."""
         engine = self._engines.get(delivery_id)
+        if engine is not None:
+            task = next(item for item in self._plan.deliveries if item.delivery_id == delivery_id)
+            if task.sink_id in self._unsettled_targets:
+                return "target native I/O has not safely settled"
         return (engine.last_error if engine is not None else "") or self._ingress.last_error

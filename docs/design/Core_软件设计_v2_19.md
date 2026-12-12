@@ -3883,16 +3883,11 @@ Core 是供宿主调用的**库**，独立验收不要求启动任何业务 Serv
 
 ## 10.1 测试范围与环境
 
-<p class="table-caption">表 10-1 Core 独立及集成测试范围</p>
+**模块独立验收（本章 TC 的默认且强制归属）**：Core 为宿主进程内库；纯函数与领域对象使用真实 Core 公共 API，宿主业务模块由最小可测调用器代替；协议 Driver 与资源管理使用真实 Core 实现及独立工业协议 Server/模拟设备。Core 单模块验收无需真实 Collector/Commander/Gateway/Configuration 进程，也不生成 Core 服务。
 
-| 测试范围 | 环境与证据 |
-|---|---|
-| Core 纯函数/共享对象 | Python 3.11；独立测试进程直接导入 Core 正式公开 API，无 Configuration、宿主服务、数据库或 YAML 依赖；可复算 DTO 与语义身份 |
-| Core 工业协议通信 | 固定 pyads、pymodbus、hat-drivers 的生产 Client；ADS/Modbus/IEC104 分别接入真实独立 Server；观测实际协议请求、返回、通知及资源关闭 |
-| Core 进程内资源 | 在最小宿主装配器中显式创建/关闭 Session、Watchdog、Executor 与观测设施；不生成独立 Core 服务或 Common RPC |
-| 跨模块配置协同 | 真实 Configuration + 至少一个业务宿主验证同事务 DTO/全局 `config_hash`、显式 Common.ReloadConfig 四态；**不作为 Core 单模块通过前提** |
-| 全链路 | 依据跨模块测试设计由 DG、Gateway、Collector、Sink、Storage、Commander 等真实服务运行；不以 Core 的协议单项 PASS 推定 E2E PASS |
-| 测试责任与 Marker | 实际 pytest 文件、Fixture、nodeid 及二维 Marker 由独立测试实现管理；范围采用 unit/module/cross_module/e2e，目标采用 functional/performance/reliability，辅助 hardware/real_service 不替代二维 Marker |
+**系统测试责任边界**：真实宿主模块的生产装配、与 Configuration 全局 Hash 协作和跨模块链路归联合测试；Core Driver 的实际工业协议交互与关闭仍属于 Core 模块验收。
+
+**证据与门禁**：本模块 TC 覆盖第 1/2 章所列正常、边界、异常及恢复工况，按 `tests/core/` 的 unit/module 范围执行；形成 TC→pytest nodeid、Fixture/Mock 契约、真实依赖及观测证据映射。原 TC 中出现真实上下游**业务 Service** 联调步骤或端到端读回的，按本节责任划入 `tests/cross_module/` 或 `tests/e2e/`，不作为模块 PASS 的必要前置；本模块生产逻辑、真实协议 Adapter 必测证据和资源安全判据不可裁剪。Module PASS 可进入下一模块开发，跨模块/E2E 按系统门禁单独裁决；NOT_RUN/SKIPPED/XFAIL 均不得冒充 PASS。
 
 ## 10.2 用例测试与验收
 
@@ -3905,7 +3900,7 @@ Core 是供宿主调用的**库**，独立验收不要求启动任何业务 Serv
 | 字段 | 设计与验收要求 |
 |---|---|
 | 测试用例及关联 | CORE-TC-01；CORE-UC-01、CORE-UC-04；UR-01、UR-05 |
-| 测试范围与环境 | Python 3.11，独立测试进程直接导入 Core，使用正式强类型 DTO、可复算语义身份与两组独立调用者数据；不启动 Configuration/Collector/Commander。 |
+| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：Python 3.11，独立测试进程直接导入 Core，使用正式强类型 DTO、可复算语义身份与两组独立调用者数据；不启动 Configuration/Collector/Commander。 
 | 前置条件 | 相同和变更的正式强类型 DTO、有效/非法 Hash、单位、协议、设备引用；纯 Core API 可在独立测试进程直接导入 |
 | 工况与输入 | 正常、边界、异常、恢复：合法及无效设备、点表、协议/单位引用，重复输入和并行读取，畸形或缺失全局 Hash；同内容及语义字段变更；技术子工况见表 10-3 |
 | 执行步骤 | 1）构造合法 DTO 并生成不可变领域视图；2）重复构造和跨调用方传递；3）依次注入缺失引用、量纲/协议不匹配、非法 Hash；4）并发读取并比较稳定语义身份；5）解除输入错误复测。 |
@@ -3933,7 +3928,7 @@ Core 是供宿主调用的**库**，独立验收不要求启动任何业务 Serv
 | 字段 | 设计与验收要求 |
 |---|---|
 | 测试用例及关联 | CORE-TC-02；CORE-UC-02、CORE-UC-04；UR-02、UR-04、UR-06 |
-| 测试范围与环境 | 独立 Python 测试进程直接调用 Core Client Driver；ADS 使用真实 ADS/AMS Server 或 TwinCAT，Modbus 使用独立 TCP Server，IEC104 使用独立对端；明确各协议实际能力，缺少对端记 BLOCKED。 |
+| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：独立 Python 测试进程直接调用 Core Client Driver；ADS 使用真实 ADS/AMS Server 或 TwinCAT，Modbus 使用独立 TCP Server，IEC104 使用独立对端；明确各协议实际能力，缺少对端记 BLOCKED。 
 | 前置条件 | pyads/TwinCAT 或独立 ADS 真实 Server、pymodbus 独立 Modbus Server、IEC104 独立协议栈对端，均有真实协议报文与资源观测 |
 | 工况与输入 | 正常、边界、异常、恢复：ADS Sum/Notification、Modbus FC 与缓存分组、IEC104 监听/读取/召唤及控制；能力未实现、非法地址、截止时间、部分成功、取消、并发点表更新和诊断只读；技术子工况见表 10-5 |
 | 执行步骤 | 1）分别建立三个 Client Session；2）逐协议测试读取、写入、通知、召唤和在线点表更新；3）按 ST 子表注入错误/超时/断链/并发；4）真实对端记录请求响应及未知操作；5）关闭重建 Session，核验资源回收与恢复。 |
@@ -3997,7 +3992,7 @@ Core 是供宿主调用的**库**，独立验收不要求启动任何业务 Serv
 | 字段 | 设计与验收要求 |
 |---|---|
 | 测试用例及关联 | CORE-TC-03；CORE-UC-03、CORE-UC-04；UR-03、UR-04 |
-| 测试范围与环境 | 最小宿主装配器在同一 Python 进程调用 Core 观测与资源 API；对照启用/关闭前后相同业务结果；观测后端可独立故障注入。 |
+| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：最小宿主装配器在同一 Python 进程调用 Core 观测与资源 API；对照启用/关闭前后相同业务结果；观测后端可独立故障注入。 
 | 前置条件 | 独立最小宿主与受控观测后端，可注入出口失联、重复装配和并发 Context |
 | 工况与输入 | 正常、边界、异常、恢复：Tracing/Metric/Logging 的开关、重复安装、冲突安装、四种 gRPC 流形态及慢消费、出口失败、Trace/Request-ID 跨调用关联；技术子工况见表 10-7 |
 | 执行步骤 | 1）不启用观测运行基准业务；2）安装横切设施并重复运行相同业务；3）重复/冲突装配并测试 gRPC/HTTP 关联；4）注入慢输出和后端失联；5）移除观测，检查线程及 Handler 资源。 |
@@ -4021,7 +4016,7 @@ Core 是供宿主调用的**库**，独立验收不要求启动任何业务 Serv
 | 字段 | 设计与验收要求 |
 |---|---|
 | 测试用例及关联 | CORE-TC-04；CORE-UC-02、CORE-UC-03、CORE-UC-04；UR-02、UR-03、UR-04 |
-| 测试范围与环境 | 独立 Python 进程内构造 Session、Watchdog、线程池和异步任务；按需连接独立真实工业对端，确保每个资源都有创建者。 |
+| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：独立 Python 进程内构造 Session、Watchdog、线程池和异步任务；按需连接独立真实工业对端，确保每个资源都有创建者。 
 | 前置条件 | 独立进程/Fixture 管理真实会话、线程池、Watchdog、Executor、Listener，注入可控故障和并发取消 |
 | 工况与输入 | 正常、边界、异常、恢复：重复 open/close、Watchdog 失败与退避、点表在线更新/回调并发、close 与原生 I/O 超时、更新提交前后清理失败和隔离；技术子工况见表 10-9 |
 | 执行步骤 | 1）创建并 open 资源、重复 open 检查幂等；2）并发执行读写、点表更新及通知；3）取消/超时/提交前失败/提交后清理失败；4）发起 close 并检查真实原生调用、句柄与线程；5）恢复和重建，核验映射代次及残留隔离。 |
@@ -4115,3 +4110,5 @@ Core 是供宿主调用的**库**，独立验收不要求启动任何业务 Serv
 
 Core 的独立测试应完整记录真实接口、独立工业对端或缺失原因、协议/native 依赖版本、原生资源收敛、全部异常的拒绝与恢复、测试源码/生产源码 SHA 和 pytest nodeid。区分设计覆盖、测试代码已收集、实际执行和结果通过；报告 PASS/FAIL/BLOCKED/NOT_RUN，禁止把 Fixture/Mock 协议试验当成真实互操作 PASS。所有业务控制及跨模块最终结果由宿主和对应服务独立验收，不因 Core 的技术工况通过而自动通过。
 
+
+**独立裁决边界**：`MODULE_DESIGN_COMPLIANCE`、`MODULE_STATIC_CHECK`、`MODULE_TEST` 和适用的本模块真实 Adapter/资源安全证据共同决定 `MODULE_ACCEPTANCE`；本模块缺陷不能用跨模块 PASS 抵消。其他业务模块或全链路环境缺失只影响相应 `CROSS_MODULE_ACCEPTANCE`/`FULL_CHAIN_E2E`，不得作为单模块不通过的唯一理由；系统生产准入另需真实跨模块及完整 E2E 通过。测试实现须提供本模块 TC→pytest nodeid、marker、Fixture 契约、真实对端及执行状态的可核查映射。

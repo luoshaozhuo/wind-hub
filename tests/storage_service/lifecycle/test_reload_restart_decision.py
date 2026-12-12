@@ -13,11 +13,12 @@ from storage_service import main as storage_main
 from storage_service.application.config import StorageConfig
 from storage_service.application.runtime_config import CurrentStoragePlan
 
+pytestmark = [pytest.mark.unit, pytest.mark.functional]
+
 
 def _plan() -> CurrentStoragePlan:
     return CurrentStoragePlan(
         service_id="storage-main",
-        revision=8,
         config_hash="old-hash",
         bind_address="0.0.0.0:50090",
         farms=("farm-test",),
@@ -33,9 +34,7 @@ def _plan() -> CurrentStoragePlan:
     ("change", "requires_restart"),
     [
         ("unchanged", False),
-        ("revision", False),
         ("hash", False),
-        ("revision_and_hash", False),
         ("farm", True),
         ("kafka", True),
         ("settings", True),
@@ -48,16 +47,14 @@ def test_storage_reload_restart_decision(
     change: str,
     requires_restart: bool,
 ) -> None:
-    """Revision metadata cannot force restart; operational changes must."""
+    """A global Hash movement alone must not force restart; operations must."""
     plan = _plan()
     candidate_plan = plan
     config = cast(StorageConfig, object())
     candidate_config = config
     data_root = Path("/tmp/storage")
     candidate_root = data_root
-    if change in {"revision", "revision_and_hash"}:
-        candidate_plan = replace(candidate_plan, revision=plan.revision + 1)
-    if change in {"hash", "revision_and_hash"}:
+    if change == "hash":
         candidate_plan = replace(candidate_plan, config_hash="new-hash")
     if change == "farm":
         candidate_plan = replace(candidate_plan, farms=("farm-other",))

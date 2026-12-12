@@ -1,0 +1,46 @@
+##### core #####
+  RuntimeError: Event loop is closed
+  
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+    warnings.warn(pytest.PytestUnraisableExceptionWarning(msg))
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+542 passed, 1 warning in 33.92s
+##### RC:0 #####
+##### contracts #####
+GeneratorExit
+Task was destroyed but it is pending!
+task: <Task pending name='rpc_task' coro=<_schedule_rpc_coro() running at src/python/grpcio/grpc/_cython/_cygrpc/aio/server.pyx.pxi:None> wait_for=<Task finished name='HandleExceptions[/windhub.common.v1.CommonService/Watch]' coro=<<coroutine without __name__>()> result=None> cb=[set.discard()]>
+Traceback (most recent call last):
+  File "src/python/grpcio/grpc/_cython/_cygrpc/aio/server.pyx.pxi", line 812, in grpc._cython.cygrpc._schedule_rpc_coro
+GeneratorExit
+
+257 passed in 5.50s
+##### RC:0 #####
+##### configuration_service #####
+...........................................................x............ [ 96%]
+...                                                                      [100%]
+74 passed, 1 xfailed in 10.51s
+##### RC:0 #####
+##### sink_service #####
+........................................................................ [ 26%]
+........................................................................ [ 52%]
+........................................................................ [ 78%]
+...........................................................              [100%]
+275 passed in 26.28s
+##### RC:0 #####
+##### storage_service #####
+ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss [ 28%]
+sssss............................................................sssssss [ 42%]
+sssssssssss............................................................. [ 56%]
+..........................sssssssssss........ssssss...s................. [ 70%]
+........................................................................ [ 84%]
+........................................................................ [ 98%]
+.......                                                                  [100%]
+395 passed, 116 skipped in 340.06s (0:05:40)
+##### RC:0 #####
+##### kafka_cluster_identity #####
+........                                                                 [100%]
+8 passed in 0.03s
+##### RC:0 #####

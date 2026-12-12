@@ -1,0 +1,25 @@
+===== INT003_ALL =====
+asyncio: mode=Mode.AUTO, default_loop_scope=None
+collecting ... collected 3 items
+
+tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_003_real_sink_kafka_storage_tdengine[modbus] PASSED [ 33%]
+tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_003_real_sink_kafka_storage_tdengine[ads] PASSED [ 66%]
+tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_003_real_sink_kafka_storage_tdengine[iec104] PASSED [100%]
+
+============================== 3 passed in 6.45s ===============================
+===== ER_IEC104 =====
+plugins: anyio-4.16.0, timeout-2.4.0, platformdirs-4.14.5, asyncio-0.24.0
+asyncio: mode=Mode.AUTO, default_loop_scope=None
+collecting ... collected 2 items
+
+tests/cross_module/test_xmod_fault_recovery_real.py::test_xmod_003_storage_backpressure_and_replay[kafka-iec104] PASSED [ 50%]
+tests/cross_module/test_xmod_fault_recovery_real.py::test_xmod_003_storage_backpressure_and_replay[storage-iec104] PASSED [100%]
+
+============================== 2 passed in 35.12s ==============================
+===== MIXED_NONREG =====
+collecting ... collected 1 item
+
+tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_001_mixed_plc_protocols_run_concurrently PASSED [100%]
+
+============================== 1 passed in 30.84s ==============================
+===== DONE =====

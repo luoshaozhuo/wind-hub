@@ -64,6 +64,21 @@ class CommonServiceStub:
                 request_serializer=contracts_dot_common__pb2.DiagnoseRequest.SerializeToString,
                 response_deserializer=contracts_dot_common__pb2.DiagnoseResponse.FromString,
                 _registered_method=True)
+        self.GetConfig = channel.unary_unary(
+                '/windhub.common.v1.CommonService/GetConfig',
+                request_serializer=contracts_dot_common__pb2.Empty.SerializeToString,
+                response_deserializer=contracts_dot_common__pb2.GetConfigResponse.FromString,
+                _registered_method=True)
+        self.ReloadConfig = channel.unary_unary(
+                '/windhub.common.v1.CommonService/ReloadConfig',
+                request_serializer=contracts_dot_common__pb2.ReloadConfigRequest.SerializeToString,
+                response_deserializer=contracts_dot_common__pb2.ReloadConfigResponse.FromString,
+                _registered_method=True)
+        self.Watch = channel.unary_stream(
+                '/windhub.common.v1.CommonService/Watch',
+                request_serializer=contracts_dot_common__pb2.WatchRequest.SerializeToString,
+                response_deserializer=contracts_dot_common__pb2.WatchFrame.FromString,
+                _registered_method=True)
 
 
 class CommonServiceServicer:
@@ -105,6 +120,24 @@ class CommonServiceServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def GetConfig(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def ReloadConfig(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def Watch(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
 
 def add_CommonServiceServicer_to_server(servicer, server):
     rpc_method_handlers = {
@@ -137,6 +170,21 @@ def add_CommonServiceServicer_to_server(servicer, server):
                     servicer.Diagnose,
                     request_deserializer=contracts_dot_common__pb2.DiagnoseRequest.FromString,
                     response_serializer=contracts_dot_common__pb2.DiagnoseResponse.SerializeToString,
+            ),
+            'GetConfig': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetConfig,
+                    request_deserializer=contracts_dot_common__pb2.Empty.FromString,
+                    response_serializer=contracts_dot_common__pb2.GetConfigResponse.SerializeToString,
+            ),
+            'ReloadConfig': grpc.unary_unary_rpc_method_handler(
+                    servicer.ReloadConfig,
+                    request_deserializer=contracts_dot_common__pb2.ReloadConfigRequest.FromString,
+                    response_serializer=contracts_dot_common__pb2.ReloadConfigResponse.SerializeToString,
+            ),
+            'Watch': grpc.unary_stream_rpc_method_handler(
+                    servicer.Watch,
+                    request_deserializer=contracts_dot_common__pb2.WatchRequest.FromString,
+                    response_serializer=contracts_dot_common__pb2.WatchFrame.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
@@ -301,6 +349,87 @@ class CommonService:
             '/windhub.common.v1.CommonService/Diagnose',
             contracts_dot_common__pb2.DiagnoseRequest.SerializeToString,
             contracts_dot_common__pb2.DiagnoseResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetConfig(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/windhub.common.v1.CommonService/GetConfig',
+            contracts_dot_common__pb2.Empty.SerializeToString,
+            contracts_dot_common__pb2.GetConfigResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def ReloadConfig(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/windhub.common.v1.CommonService/ReloadConfig',
+            contracts_dot_common__pb2.ReloadConfigRequest.SerializeToString,
+            contracts_dot_common__pb2.ReloadConfigResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def Watch(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_stream(
+            request,
+            target,
+            '/windhub.common.v1.CommonService/Watch',
+            contracts_dot_common__pb2.WatchRequest.SerializeToString,
+            contracts_dot_common__pb2.WatchFrame.FromString,
             options,
             channel_credentials,
             insecure,

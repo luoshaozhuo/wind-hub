@@ -54,3 +54,36 @@ async def test_iec104_health_with_active_listener_does_not_send_read(
     finally:
         await listener.close()
         await driver.close()
+
+
+def test_iec104_schema_millisecond_parameters_convert_to_seconds() -> None:
+    from core.domain import ConnectionEndpoint
+    from core.infrastructure.protocol.iec104.config import parse_iec104_config
+
+    parsed = parse_iec104_config(
+        ConnectionEndpoint("127.0.0.1", 2404),
+        {"k": 12, "w": 8, "t0_ms": 5000, "t1_ms": 6000, "t2_ms": 1000, "t3_ms": 10000},
+    )
+    assert (parsed.t0, parsed.t1, parsed.t2, parsed.t3) == (5.0, 6.0, 1.0, 10.0)
+
+
+@pytest.mark.parametrize("value", [0, -1, "5000", 5000.0, True])
+def test_iec104_schema_milliseconds_reject_invalid_types(value: object) -> None:
+    from core.application.errors import ConfigError
+    from core.domain import ConnectionEndpoint
+    from core.infrastructure.protocol.iec104.config import parse_iec104_config
+
+    with pytest.raises(ConfigError, match="t0_ms"):
+        parse_iec104_config(ConnectionEndpoint("127.0.0.1", 2404), {"t0_ms": value})
+
+
+def test_iec104_rejects_ambiguous_seconds_and_milliseconds() -> None:
+    from core.application.errors import ConfigError
+    from core.domain import ConnectionEndpoint
+    from core.infrastructure.protocol.iec104.config import parse_iec104_config
+
+    with pytest.raises(ConfigError, match="both"):
+        parse_iec104_config(
+            ConnectionEndpoint("127.0.0.1", 2404),
+            {"t0": 5.0, "t0_ms": 5000},
+        )

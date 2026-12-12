@@ -18,6 +18,7 @@ _ALLOWED_OPTIONS = frozenset(
         "max_block_bytes",
         "max_delay",
         "notification_interval",
+        "notification_interval_ms",
         "notification_trigger",
         "notification_queue_capacity",
         "route_auto_add",
@@ -100,9 +101,17 @@ def parse_ads_config(
     if max_delay < 0:
         raise ConfigError(f"connection '{endpoint}': max_delay must be >= 0")
 
-    notification_interval = _float_option(
-        options.get("notification_interval"), "notification_interval", default=0.1
-    )
+    if "notification_interval_ms" in options:
+        if "notification_interval" in options:
+            raise ConfigError("ADS notification_interval has conflicting units")
+        value_ms = options["notification_interval_ms"]
+        if type(value_ms) is not int or value_ms <= 0:
+            raise ConfigError("ADS notification_interval_ms must be a positive integer")
+        notification_interval = value_ms / 1000.0
+    else:
+        notification_interval = _float_option(
+            options.get("notification_interval"), "notification_interval", default=0.1
+        )
     if not math.isfinite(notification_interval) or notification_interval <= 0:
         raise ConfigError("ADS notification_interval must be a positive finite number")
     trigger = _string_option(
@@ -121,9 +130,15 @@ def parse_ads_config(
     if notification_queue_capacity <= 0:
         raise ConfigError("ADS notification_queue_capacity must be > 0")
 
-    route_auto_add = options.get("route_auto_add", False)
-    if type(route_auto_add) is not bool:
-        raise ConfigError("ADS route_auto_add must be a boolean")
+    route_auto_add_value = options.get("route_auto_add", False)
+    if type(route_auto_add_value) is bool:
+        route_auto_add = route_auto_add_value
+    elif type(route_auto_add_value) is int and route_auto_add_value in (0, 1):
+        # SQLite stores boolean fields as INTEGER; only its canonical bits
+        # are accepted. Reject strings and any other non-boolean integer.
+        route_auto_add = bool(route_auto_add_value)
+    else:
+        raise ConfigError("ADS route_auto_add must be a boolean or SQLite 0/1")
 
     username = _string_option(options.get("username"), "username", default="Administrator")
     # 密码允许为空（默认未提供有效密码），不套用非空字符串校验。

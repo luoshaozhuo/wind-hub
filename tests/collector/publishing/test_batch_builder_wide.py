@@ -12,6 +12,9 @@ _POINT_TABLE_ID = "pt_" + "a" * 64
 _DEVICE_CONFIG_ID = "dev_" + "b" * 64
 
 
+pytestmark = [pytest.mark.unit, pytest.mark.functional]
+
+
 def _builder(*, delivery: str = "reliable", max_samples: int = 500) -> BatchBuilder:
     return BatchBuilder(
         site_id="farm_a",

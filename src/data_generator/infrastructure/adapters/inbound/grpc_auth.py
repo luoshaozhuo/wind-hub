@@ -23,6 +23,8 @@ _READ_METHODS = frozenset(
         "GetMetrics",
         "GetEvents",
         "Diagnose",
+        "GetConfig",
+        "Watch",
     }
 )
 _LIFECYCLE_METHODS = frozenset({"StartGeneration", "StopGeneration", "ReloadConfig"})
@@ -35,7 +37,7 @@ _UPDATE_METHODS = frozenset(
 
 
 class GeneratorAuthorization(grpc.aio.ServerInterceptor):
-    """Fail closed for every unary RPC, including CommonService methods."""
+    """Fail closed for every RPC, including streaming CommonService methods."""
 
     def __init__(self, identities: dict[str, tuple[str, frozenset[str]]]) -> None:
         if not identities:
@@ -54,7 +56,8 @@ class GeneratorAuthorization(grpc.aio.ServerInterceptor):
         if handler is None:
             return None
         unary_unary = handler.unary_unary
-        if unary_unary is None:
+        unary_stream = handler.unary_stream
+        if unary_unary is None and unary_stream is None:
             return handler
         method = handler_call_details.method.rsplit("/", maxsplit=1)[-1]
         if method in _READ_METHODS:
@@ -66,10 +69,7 @@ class GeneratorAuthorization(grpc.aio.ServerInterceptor):
         else:
             required = ""
 
-        async def authorized(
-            request: Any,
-            context: grpc.aio.ServicerContext[Any, Any],
-        ) -> Any:
+        async def authorize(context: grpc.aio.ServicerContext[Any, Any]) -> None:
             if not required:
                 await context.abort(grpc.StatusCode.PERMISSION_DENIED, "unknown method")
                 raise RuntimeError("gRPC abort unexpectedly returned")
@@ -95,10 +95,39 @@ class GeneratorAuthorization(grpc.aio.ServerInterceptor):
             if required not in matched[1]:
                 await context.abort(grpc.StatusCode.PERMISSION_DENIED, "caller lacks permission")
                 raise RuntimeError("gRPC abort unexpectedly returned")
-            return await unary_unary(request, cast(grpc.ServicerContext, context))
 
-        return grpc.unary_unary_rpc_method_handler(
-            authorized,
+        if unary_unary is not None:
+
+            async def authorized(
+                request: Any,
+                context: grpc.aio.ServicerContext[Any, Any],
+            ) -> Any:
+                await authorize(context)
+                return await unary_unary(request, cast(grpc.ServicerContext, context))
+
+            return grpc.unary_unary_rpc_method_handler(
+                authorized,
+                request_deserializer=handler.request_deserializer,
+                response_serializer=handler.response_serializer,
+            )
+
+        stream = unary_stream
+        if stream is None:  # unreachable: a non-unary handler was returned above
+            return handler
+
+        async def authorized_stream(
+            request: Any,
+            context: grpc.aio.ServicerContext[Any, Any],
+        ) -> Any:
+            await authorize(context)
+            items = stream(request, cast(grpc.ServicerContext, context))
+            async for item in cast(Any, items):
+                # Recheck per emitted frame so revocation ends the stream.
+                await authorize(context)
+                yield item
+
+        return grpc.unary_stream_rpc_method_handler(
+            authorized_stream,
             request_deserializer=handler.request_deserializer,
             response_serializer=handler.response_serializer,
         )

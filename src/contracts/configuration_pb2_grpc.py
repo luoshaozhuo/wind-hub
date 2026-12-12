@@ -35,6 +35,11 @@ class ConfigurationServiceStub:
         Args:
             channel: A grpc.Channel.
         """
+        self.GetViewSchema = channel.unary_unary(
+                '/windhub.configuration.v1.ConfigurationService/GetViewSchema',
+                request_serializer=contracts_dot_configuration__pb2.GetViewSchemaRequest.SerializeToString,
+                response_deserializer=contracts_dot_configuration__pb2.GetViewSchemaResponse.FromString,
+                _registered_method=True)
         self.GetServiceRuntimeConfig = channel.unary_unary(
                 '/windhub.configuration.v1.ConfigurationService/GetServiceRuntimeConfig',
                 request_serializer=contracts_dot_configuration__pb2.GetServiceRuntimeConfigRequest.SerializeToString,
@@ -89,6 +94,12 @@ class ConfigurationServiceStub:
 
 class ConfigurationServiceServicer:
     """Missing associated documentation comment in .proto file."""
+
+    def GetViewSchema(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
 
     def GetServiceRuntimeConfig(self, request, context):
         """Missing associated documentation comment in .proto file."""
@@ -153,6 +164,11 @@ class ConfigurationServiceServicer:
 
 def add_ConfigurationServiceServicer_to_server(servicer, server):
     rpc_method_handlers = {
+            'GetViewSchema': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetViewSchema,
+                    request_deserializer=contracts_dot_configuration__pb2.GetViewSchemaRequest.FromString,
+                    response_serializer=contracts_dot_configuration__pb2.GetViewSchemaResponse.SerializeToString,
+            ),
             'GetServiceRuntimeConfig': grpc.unary_unary_rpc_method_handler(
                     servicer.GetServiceRuntimeConfig,
                     request_deserializer=contracts_dot_configuration__pb2.GetServiceRuntimeConfigRequest.FromString,
@@ -213,6 +229,33 @@ def add_ConfigurationServiceServicer_to_server(servicer, server):
  # This class is part of an EXPERIMENTAL API.
 class ConfigurationService:
     """Missing associated documentation comment in .proto file."""
+
+    @staticmethod
+    def GetViewSchema(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/windhub.configuration.v1.ConfigurationService/GetViewSchema',
+            contracts_dot_configuration__pb2.GetViewSchemaRequest.SerializeToString,
+            contracts_dot_configuration__pb2.GetViewSchemaResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
 
     @staticmethod
     def GetServiceRuntimeConfig(request,

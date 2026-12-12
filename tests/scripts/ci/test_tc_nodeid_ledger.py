@@ -3,7 +3,9 @@
 This is the automated TC ↔ nodeid reconciliation ledger. It fails whenever a
 formal test case loses its test entrypoint, or when a formal evidence file
 grows a test that no TC claims. Execution status (PASS/BLOCKED) is tracked
-elsewhere — this gate guards existence and traceability only.
+elsewhere — this gate guards existence and traceability only. A TC without
+real chain evidence must stay in DESIGN_TC_GAPS; module-scope evidence is
+never allowed to impersonate a cross-module TC claim.
 """
 
 from __future__ import annotations
@@ -21,27 +23,56 @@ ROOT = Path(__file__).resolve().parents[3]
 # TC ID -> every collected nodeid that must exist for that TC.
 LEDGER: dict[str, tuple[str, ...]] = {
     # --- XMOD domain (cross-module segments and chains) ---
+    # Real three-protocol INT entrypoints; execution remains BLOCKED without a live stack.
     "XMOD-TC-001-01": (
-        "tests/cross_module/acquisition_delivery/test_batch_nats_real_link.py"
-        "::test_realtime_preserves_one_message_per_source_cycle",
-        "tests/cross_module/acquisition_delivery/test_batch_nats_real_link.py"
-        "::test_reliable_source_puback_is_observed_in_real_jetstream",
-        "tests/cross_module/acquisition_delivery/test_batch_nats_real_link.py"
-        "::test_jetstream_message_identity_deduplicates_real_publication",
+        "tests/cross_module/test_xmod_fault_recovery_real.py"
+        "::test_xmod_001_nats_outage_and_source_driven_recovery[modbus]",
+        "tests/cross_module/test_xmod_fault_recovery_real.py"
+        "::test_xmod_001_nats_outage_and_source_driven_recovery[iec104]",
+        "tests/cross_module/test_xmod_fault_recovery_real.py"
+        "::test_xmod_001_nats_outage_and_source_driven_recovery[ads]",
+        "tests/cross_module/test_xmod_tc_001_003_real.py"
+        "::test_xmod_tc_001_real_plc_collector_nats_sink[modbus]",
+        "tests/cross_module/test_xmod_tc_001_003_real.py"
+        "::test_xmod_tc_001_real_plc_collector_nats_sink[iec104]",
+        "tests/cross_module/test_xmod_tc_001_003_real.py"
+        "::test_xmod_tc_001_real_plc_collector_nats_sink[ads]",
+        "tests/cross_module/test_xmod_tc_001_003_real.py"
+        "::test_xmod_tc_001_mixed_plc_protocols_run_concurrently",
+    ),
+    "XMOD-TC-003-01": (
+        "tests/cross_module/test_xmod_fault_recovery_real.py"
+        "::test_xmod_003_storage_backpressure_and_replay[kafka-modbus]",
+        "tests/cross_module/test_xmod_fault_recovery_real.py"
+        "::test_xmod_003_storage_backpressure_and_replay[kafka-iec104]",
+        "tests/cross_module/test_xmod_fault_recovery_real.py"
+        "::test_xmod_003_storage_backpressure_and_replay[kafka-ads]",
+        "tests/cross_module/test_xmod_fault_recovery_real.py"
+        "::test_xmod_003_storage_backpressure_and_replay[storage-modbus]",
+        "tests/cross_module/test_xmod_fault_recovery_real.py"
+        "::test_xmod_003_storage_backpressure_and_replay[storage-iec104]",
+        "tests/cross_module/test_xmod_fault_recovery_real.py"
+        "::test_xmod_003_storage_backpressure_and_replay[storage-ads]",
+        "tests/cross_module/test_xmod_tc_001_003_real.py"
+        "::test_xmod_tc_003_real_sink_kafka_storage_tdengine[modbus]",
+        "tests/cross_module/test_xmod_tc_001_003_real.py"
+        "::test_xmod_tc_003_real_sink_kafka_storage_tdengine[iec104]",
+        "tests/cross_module/test_xmod_tc_001_003_real.py"
+        "::test_xmod_tc_003_real_sink_kafka_storage_tdengine[ads]",
+    ),
+    "XMOD-TC-004-01": (
+        "tests/cross_module/test_xmod_tc_004_real.py"
+        "::test_xmod_tc_004_vendor_gateway_commander_real_plc[modbus]",
+        "tests/cross_module/test_xmod_tc_004_real.py"
+        "::test_xmod_tc_004_vendor_gateway_commander_real_plc[iec104]",
+        "tests/cross_module/test_xmod_tc_004_real.py"
+        "::test_xmod_tc_004_vendor_gateway_commander_real_plc[ads]",
     ),
     "XMOD-TC-002-01": (
         "tests/cross_module/configuration_runtime/test_xmod_tc_002_configuration_reload.py"
         "::test_configuration_mutation_activates_only_after_explicit_reload",
         "tests/cross_module/configuration_runtime/test_xmod_tc_002_configuration_reload.py"
         "::test_restart_required_error_maps_to_restart_outcome",
-    ),
-    "XMOD-TC-003-01": (
-        "tests/storage_service/ingestion/test_kafka_real.py"
-        "::test_commit_timeout_replay_restart_and_rebalance_recovery",
-    ),
-    "XMOD-TC-004-01": (
-        "tests/commander/execution/test_gateway_simulation_session.py"
-        "::test_query_rpc_errors_are_unknown_after_acceptance[StatusCode.ABORTED]",
     ),
     # --- E2E scenarios and three exits ---
     "E2E-TC-001-01": (
@@ -74,7 +105,74 @@ LEDGER: dict[str, tuple[str, ...]] = {
     ),
     "E2E-TC-001-08": (
         "tests/e2e/test_runtime_reload.py"
-        "::test_task_mutation_only_activates_after_explicit_reload_and_can_restore",
+        "::test_cross_module_reload_lifecycle_covers_all_four_states",
+    ),
+    # INT-11: actual isolated Common nine-RPC and negative-path interoperability.
+    "E2E-COMMON-01": (
+        "tests/cross_module/common_rpc/test_common_real.py"
+        "::test_int11_common_nine_methods_and_watch_first_frame[configuration]",
+        "tests/cross_module/common_rpc/test_common_real.py"
+        "::test_int11_common_nine_methods_and_watch_first_frame[collector]",
+        "tests/cross_module/common_rpc/test_common_real.py"
+        "::test_int11_common_nine_methods_and_watch_first_frame[sink]",
+        "tests/cross_module/common_rpc/test_common_real.py"
+        "::test_int11_common_nine_methods_and_watch_first_frame[storage]",
+        "tests/cross_module/common_rpc/test_common_real.py"
+        "::test_int11_common_nine_methods_and_watch_first_frame[commander]",
+        "tests/cross_module/common_rpc/test_common_real.py"
+        "::test_int11_common_nine_methods_and_watch_first_frame[gateway_g1]",
+        "tests/cross_module/common_rpc/test_common_real.py"
+        "::test_int11_common_nine_methods_and_watch_first_frame[gateway_g2]",
+        "tests/cross_module/common_rpc/test_common_real.py"
+        "::test_int11_common_nine_methods_and_watch_first_frame[generator]",
+        "tests/cross_module/common_rpc/test_common_real.py"
+        "::test_int11_common_nine_methods_and_watch_first_frame[energy_manager]",
+    ),
+    "E2E-COMMON-03": (
+        "tests/cross_module/common_rpc/test_common_real.py"
+        "::test_int11_common_rejects_unauthorized_config[configuration]",
+        "tests/cross_module/common_rpc/test_common_real.py"
+        "::test_int11_common_rejects_unauthorized_config[collector]",
+        "tests/cross_module/common_rpc/test_common_real.py"
+        "::test_int11_common_rejects_unauthorized_config[sink]",
+        "tests/cross_module/common_rpc/test_common_real.py"
+        "::test_int11_common_rejects_unauthorized_config[storage]",
+        "tests/cross_module/common_rpc/test_common_real.py"
+        "::test_int11_common_rejects_unauthorized_config[commander]",
+        "tests/cross_module/common_rpc/test_common_real.py"
+        "::test_int11_common_rejects_unauthorized_config[gateway_g1]",
+        "tests/cross_module/common_rpc/test_common_real.py"
+        "::test_int11_common_rejects_unauthorized_config[gateway_g2]",
+        "tests/cross_module/common_rpc/test_common_real.py"
+        "::test_int11_common_rejects_unauthorized_config[generator]",
+        "tests/cross_module/common_rpc/test_common_real.py"
+        "::test_int11_common_rejects_unauthorized_config[energy_manager]",
+    ),
+    # 表 7-1 跨模块公共接口及生命周期验收矩阵
+    "E2E-COMMON-02": (
+        "tests/e2e/test_runtime_reload.py"
+        "::test_cross_module_reload_lifecycle_covers_all_four_states",
+    ),
+    "E2E-COMMON-06": (
+        "tests/cross_module/common_rpc/test_common_real.py"
+        "::test_int11_common_rejects_invalid_watch_topic[configuration]",
+        "tests/cross_module/common_rpc/test_common_real.py"
+        "::test_int11_common_rejects_invalid_watch_topic[collector]",
+        "tests/cross_module/common_rpc/test_common_real.py"
+        "::test_int11_common_rejects_invalid_watch_topic[sink]",
+        "tests/cross_module/common_rpc/test_common_real.py"
+        "::test_int11_common_rejects_invalid_watch_topic[storage]",
+        "tests/cross_module/common_rpc/test_common_real.py"
+        "::test_int11_common_rejects_invalid_watch_topic[commander]",
+        "tests/cross_module/common_rpc/test_common_real.py"
+        "::test_int11_common_rejects_invalid_watch_topic[gateway_g1]",
+        "tests/cross_module/common_rpc/test_common_real.py"
+        "::test_int11_common_rejects_invalid_watch_topic[gateway_g2]",
+        "tests/cross_module/common_rpc/test_common_real.py"
+        "::test_int11_common_rejects_invalid_watch_topic[generator]",
+        "tests/cross_module/common_rpc/test_common_real.py"
+        "::test_int11_common_rejects_invalid_watch_topic[energy_manager]",
+        "tests/e2e/test_runtime_reload.py" "::test_watch_first_frame_carries_effective_status",
     ),
     "E2E-TC-001-09": (
         "tests/e2e/test_storage_levels.py"
@@ -226,7 +324,7 @@ LEDGER: dict[str, tuple[str, ...]] = {
         "::test_source_identity_conversion_and_independent_tdengine_persistence[RAW]",
     ),
     "S-2": (
-        "tests/cross_module/configuration_runtime/test_st_26_53_54_point_table_update.py"
+        "tests/core/protocol/modbus/test_st_26_53_54_point_table_update.py"
         "::test_st_53_success_result_exposes_full_contract_fields_and_generation",
     ),
     "S-3": (
@@ -252,12 +350,12 @@ LEDGER: dict[str, tuple[str, ...]] = {
         "::test_wide_history_query_pages_without_duplicate_timestamps",
     ),
     "S-8": (
-        "tests/cross_module/acquisition_delivery/test_batch_nats_real_link.py"
+        "tests/collector/publishing/test_batch_nats_real_link.py"
         "::test_jetstream_message_identity_deduplicates_real_publication",
     ),
     "S-9": (
         "tests/storage_service/replay/test_kafka_retry.py"
-        "::test_retry_uses_backoff_and_honors_max_attempts",
+        "::test_retry_backoff_growth_is_bounded_and_never_raises",
     ),
     "S-10": (
         "tests/e2e/test_three_exit.py"
@@ -305,7 +403,7 @@ LEDGER: dict[str, tuple[str, ...]] = {
     ),
     "R-9": (
         "tests/e2e/test_runtime_reload.py"
-        "::test_task_mutation_only_activates_after_explicit_reload_and_can_restore",
+        "::test_cross_module_reload_lifecycle_covers_all_four_states",
     ),
     # --- §8.3 constructed counterexamples ---
     "COUNTER-SWAP": (
@@ -331,8 +429,16 @@ FORMAL_FILES = (
     "tests/e2e/",
     "tests/cross_module/independent_observation/",
     "tests/cross_module/configuration_runtime/test_xmod_tc_002_configuration_reload.py",
+    "tests/cross_module/common_rpc/test_common_real.py",
+    "tests/cross_module/test_xmod_tc_001_003_real.py",
+    "tests/cross_module/test_xmod_fault_recovery_real.py",
+    "tests/cross_module/test_xmod_tc_004_real.py",
     "tests/sink_service/redis/test_redis_ttl.py",
 )
+
+# All XMOD-001/002/003/004 now have formal entrypoints; execution status remains
+# separately evidenced, never inferred from collection alone.
+DESIGN_TC_GAPS: frozenset[str] = frozenset()
 
 
 def _collected() -> set[str]:
@@ -367,3 +473,9 @@ def test_every_formal_test_belongs_to_a_claimed_tc() -> None:
         node for node in collected if node.startswith(FORMAL_FILES) and node not in claimed
     )
     assert not orphans, f"formal tests without a TC claim: {orphans}"
+
+
+def test_declared_gap_tcs_stay_unclaimed() -> None:
+    """缺口 TC 只能保持登记，不得被非链路测试重新冒名认领。"""
+    overlap = DESIGN_TC_GAPS & set(LEDGER)
+    assert not overlap, f"gap TCs must not be claimed until real evidence exists: {overlap}"

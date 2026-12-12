@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import time
 import uuid
 from collections import deque
@@ -27,6 +28,10 @@ class CollectorTelemetry:
         *,
         event_limit: int = 1024,
         windows_seconds: tuple[int, ...] = (60, 300, 3600),
+        enabled: bool = True,
+        publish_interval_s: float = 60.0,
+        max_staleness_s: float = 300.0,
+        pending_capacity: int = 120,
     ) -> None:
         if event_limit < 1:
             raise ValueError("event_limit must be positive")
@@ -41,6 +46,63 @@ class CollectorTelemetry:
         self._events: deque[RuntimeEvent] = deque(maxlen=event_limit)
         self._counters: dict[str, int] = {}
         self._gauges: dict[str, tuple[float, float]] = {}
+        self.enabled = enabled
+        self.publish_interval_s = publish_interval_s
+        self.max_staleness_s = max_staleness_s
+        self.pending_capacity = pending_capacity
+        self.validate_policy(
+            event_limit=event_limit,
+            windows_seconds=windows_seconds,
+            publish_interval_s=publish_interval_s,
+            max_staleness_s=max_staleness_s,
+            pending_capacity=pending_capacity,
+        )
+
+    @staticmethod
+    def validate_policy(
+        *,
+        event_limit: int,
+        windows_seconds: tuple[int, ...],
+        publish_interval_s: float,
+        max_staleness_s: float,
+        pending_capacity: int,
+    ) -> None:
+        if event_limit <= 0 or pending_capacity <= 0:
+            raise ValueError("Collector metrics capacities must be positive")
+        if not windows_seconds or any(
+            not isinstance(value, int) or value <= 0 for value in windows_seconds
+        ):
+            raise ValueError("invalid Collector metric windows")
+        if not all(
+            isinstance(value, int | float) and math.isfinite(value) and value > 0
+            for value in (publish_interval_s, max_staleness_s)
+        ):
+            raise ValueError("Collector metric publication timing must be finite and positive")
+
+    def reconfigure(
+        self,
+        *,
+        enabled: bool,
+        event_limit: int,
+        windows_seconds: tuple[int, ...],
+        publish_interval_s: float,
+        max_staleness_s: float,
+        pending_capacity: int,
+    ) -> None:
+        self.validate_policy(
+            event_limit=event_limit,
+            windows_seconds=windows_seconds,
+            publish_interval_s=publish_interval_s,
+            max_staleness_s=max_staleness_s,
+            pending_capacity=pending_capacity,
+        )
+        self._events = deque(self._events, maxlen=event_limit)
+        self.windows_seconds = frozenset(windows_seconds)
+        self._bucket_limit = max(windows_seconds) + 1
+        self.enabled = enabled
+        self.publish_interval_s = publish_interval_s
+        self.max_staleness_s = max_staleness_s
+        self.pending_capacity = pending_capacity
 
     def gauge(self, name: str, value: float) -> None:
         """Keep only measurements actually observed in the current process."""
@@ -104,6 +166,8 @@ class CollectorTelemetry:
         )
 
     def metrics(self) -> dict[str, float]:
+        if not self.enabled:
+            return {}
         now = time.monotonic()
         values = {
             "collector.uptime_seconds": max(0.0, now - self.started),
@@ -112,12 +176,14 @@ class CollectorTelemetry:
         values.update(
             (name, value)
             for name, (value, sampled) in self._gauges.items()
-            if now - sampled <= 15.0
+            if now - sampled <= self.max_staleness_s
         )
         return values
 
     def window_metrics(self, window_seconds: int) -> dict[str, float]:
         """Return actual observed window deltas; omit unobserved counters."""
+        if not self.enabled:
+            return {}
         if window_seconds not in self.windows_seconds:
             raise ValueError("unsupported metrics window")
         cutoff = int(time.monotonic()) - window_seconds

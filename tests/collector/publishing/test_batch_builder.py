@@ -10,6 +10,8 @@ import pytest
 from collector.application.batch_builder import BatchBuilder
 from core.application import ProtocolSample
 
+pytestmark = [pytest.mark.unit, pytest.mark.functional]
+
 
 def _builder(
     delivery: Literal["realtime", "reliable"] = "realtime", **overrides: int

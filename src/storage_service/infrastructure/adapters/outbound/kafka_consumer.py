@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import sqlite3
 import uuid
 from contextlib import suppress
 from dataclasses import dataclass
@@ -22,7 +23,11 @@ from storage_service.application.metrics import StorageRuntimeMetrics
 from storage_service.application.offsets import PartitionOffsets
 from storage_service.application.wide_ingestion import WideIngestionService
 from storage_service.domain.errors import TDengineSchemaConflictError
-from storage_service.infrastructure.adapters.outbound.metadata_store import MetadataStore
+from storage_service.infrastructure.adapters.outbound.metadata_store import (
+    IdentityCapacityUnavailableError,
+    MetadataConflictError,
+    MetadataStore,
+)
 
 _LOG = logging.getLogger(__name__)
 
@@ -82,6 +87,7 @@ class KafkaStorageConsumer:
         )
         self._assignments: dict[TopicPartition, _AssignedPartition] = {}
         self._retry_failures: dict[TopicPartition, int] = {}
+        self._retry_tasks: dict[TopicPartition, asyncio.Task[None]] = {}
         self._generation = 0
         self._epoch_id = uuid.uuid4().hex
         self._stop = asyncio.Event()
@@ -96,7 +102,7 @@ class KafkaStorageConsumer:
     @property
     def recovering(self) -> bool:
         """Suspend user-facing reads until every assigned replay prefix is committed."""
-        return not self._assignment_ready or bool(self._replay_targets)
+        return not self._assignment_ready or bool(self._replay_targets) or bool(self._retry_tasks)
 
     async def start(self) -> None:
         if self._consumer_closed:
@@ -111,6 +117,9 @@ class KafkaStorageConsumer:
         self._generation += 1
         for tp in revoked:
             self._retry_failures.pop(tp, None)
+            retry = self._retry_tasks.pop(tp, None)
+            if retry is not None:
+                retry.cancel()
             self._replay_targets.pop(tp, None)
             previous = self._assignments.pop(tp, None)
             if previous is not None:
@@ -162,6 +171,50 @@ class KafkaStorageConsumer:
         # Empty assignment must never advertise settled Kafka history.
         self._assignment_ready = bool(self._assignments)
 
+    async def _resume_after_backoff(
+        self,
+        tp: TopicPartition,
+        *,
+        state: _AssignedPartition,
+        generation: int,
+        cursor: int,
+        delay_ms: int,
+    ) -> None:
+        """Resume only the original Kafka generation, without blocking others."""
+        try:
+            with suppress(TimeoutError):
+                await asyncio.wait_for(self._stop.wait(), delay_ms / 1000)
+            if (
+                not self._stop.is_set()
+                and self._assignments.get(tp) is state
+                and generation == state.generation
+                and tp in self._consumer.assignment()
+                and not state.blocked
+            ):
+                # A delayed seek cannot act on a revoked/reassigned owner.
+                self._consumer.seek(tp, cursor)
+                state.offsets = PartitionOffsets(
+                    partition=tp.partition,
+                    generation=generation,
+                    next_commit_offset=cursor,
+                )
+                self._consumer.resume(tp)
+        except asyncio.CancelledError:
+            return
+        except (KafkaError, OSError, RuntimeError, ValueError) as exc:
+            # A failed seek/resume must neither commit the offset nor strand
+            # the partition in a permanently paused state without retry.
+            await self._retry_unconfirmed(
+                tp,
+                state=state,
+                generation=generation,
+                cursor=cursor,
+                error=exc,
+            )
+        finally:
+            if self._retry_tasks.get(tp) is asyncio.current_task():
+                self._retry_tasks.pop(tp, None)
+
     async def _retry_unconfirmed(
         self,
         tp: TopicPartition,
@@ -181,35 +234,44 @@ class KafkaStorageConsumer:
         failures = self._retry_failures.get(tp, 0) + 1
         self._retry_failures[tp] = failures
         _LOG.warning(
-            "Storage Kafka write/commit unconfirmed: topic=%s partition=%d attempt=%d",
+            "Storage Kafka write/commit unconfirmed: topic=%s partition=%d "
+            "attempt=%d error_type=%s",
             tp.topic,
             tp.partition,
             failures,
+            type(error).__name__,
         )
+        # Exhaustion of the configured retry-count budget never kills
+        # unrelated partitions or management RPCs. Keep retrying with a
+        # capped delay, preserving the exact uncommitted Kafka suffix.
         maximum = self._config.retry.max_attempts
-        if maximum and failures > maximum:
-            raise error
+        bounded_attempt = min(failures, maximum) if maximum else failures
         delay_ms = min(
             self._config.retry.max_ms,
-            self._config.retry.initial_ms * (2 ** min(failures - 1, 32)),
+            self._config.retry.initial_ms * (2 ** min(bounded_attempt - 1, 32)),
         )
-        with suppress(TimeoutError):
-            await asyncio.wait_for(self._stop.wait(), delay_ms / 1000)
-        if (
-            not self._stop.is_set()
-            and self._assignments.get(tp) is state
-            and generation == state.generation
-            and tp in self._consumer.assignment()
-            and not state.blocked
-        ):
-            # getmany has already advanced the local fetch position. Rewind the
-            # whole uncommitted suffix; readback deduplication makes replay safe.
-            self._consumer.seek(tp, cursor)
-            state.offsets = PartitionOffsets(
-                partition=tp.partition,
+        # A previous flush may have advanced the in-memory cursor before
+        # failing. Restore the first uncommitted offset immediately, and
+        # fence already-buffered poll groups while the partition is paused.
+        state.offsets = PartitionOffsets(
+            partition=tp.partition,
+            generation=generation,
+            next_commit_offset=cursor,
+        )
+        self._consumer.pause(tp)
+        previous = self._retry_tasks.pop(tp, None)
+        if previous is not None and previous is not asyncio.current_task():
+            previous.cancel()
+        self._retry_tasks[tp] = asyncio.create_task(
+            self._resume_after_backoff(
+                tp,
+                state=state,
                 generation=generation,
-                next_commit_offset=cursor,
-            )
+                cursor=cursor,
+                delay_ms=delay_ms,
+            ),
+            name=f"storage-partition-retry-{tp.partition}",
+        )
 
     async def _process_partition(
         self,
@@ -236,6 +298,7 @@ class KafkaStorageConsumer:
             if (
                 state is None
                 or state.blocked
+                or tp in self._retry_tasks
                 or not messages
                 or (
                     expected_owner is not None
@@ -257,6 +320,13 @@ class KafkaStorageConsumer:
             except IngestionBlockedError:
                 if self._assignments.get(tp) is not state:
                     return
+                # Earlier groups in this poll may be written but none of their
+                # Kafka offsets has committed. Keep the full original prefix.
+                state.offsets = PartitionOffsets(
+                    partition=tp.partition,
+                    generation=generation,
+                    next_commit_offset=retry_cursor,
+                )
                 state.blocked = True
                 if tp in self._consumer.assignment():
                     self._consumer.pause(tp)
@@ -279,12 +349,29 @@ class KafkaStorageConsumer:
                 )
                 if first_pending is None:
                     raise RuntimeError("schema conflict has no provable Kafka offset") from None
-                self._metadata.block_partition(
-                    tp.topic,
-                    tp.partition,
-                    pending_offset,
-                    "TDENGINE_SCHEMA_CONFLICT",
-                    first_pending.value,
+                try:
+                    self._metadata.block_partition(
+                        tp.topic,
+                        tp.partition,
+                        pending_offset,
+                        "TDENGINE_SCHEMA_CONFLICT",
+                        first_pending.value,
+                    )
+                except (sqlite3.Error, OSError, MetadataConflictError) as error:
+                    # No compatible durable block was confirmed. Keep the Kafka offset
+                    # uncommitted and retry metadata persistence after backoff.
+                    await self._retry_unconfirmed(
+                        tp,
+                        state=state,
+                        generation=generation,
+                        cursor=pending_offset,
+                        error=error,
+                    )
+                    return
+                state.offsets = PartitionOffsets(
+                    partition=tp.partition,
+                    generation=generation,
+                    next_commit_offset=retry_cursor,
                 )
                 state.blocked = True
                 if tp in self._consumer.assignment():
@@ -296,22 +383,42 @@ class KafkaStorageConsumer:
                     pending_offset,
                 )
                 return
-            except (WriteUnconfirmedError, OSError, TimeoutError) as error:
+            except (
+                WriteUnconfirmedError,
+                IdentityCapacityUnavailableError,
+                sqlite3.Error,
+                OSError,
+                TimeoutError,
+            ) as error:
+                if isinstance(error, IdentityCapacityUnavailableError):
+                    self._metrics.record_identity_capacity_pressure()
                 await self._retry_unconfirmed(
                     tp,
                     state=state,
                     generation=generation,
-                    cursor=state.offsets.next_commit_offset,
+                    cursor=retry_cursor,
                     error=error,
                 )
                 return
-            except RuntimeError:
-                # Revocation can arrive during TDengine I/O. No old generation
-                # response can be committed, but a normal revoke is not a
-                # process-wide fatal error.
+            except Exception as error:
+                # Unexpected failures must not terminate the global poller or
+                # release an unconfirmed Kafka prefix. Preserve isolation by
+                # rewinding only the affected assignment after bounded backoff.
                 if self._assignments.get(tp) is not state:
                     return
-                raise
+                _LOG.exception(
+                    "Storage unexpected partition processing failure: topic=%s partition=%d",
+                    tp.topic,
+                    tp.partition,
+                )
+                await self._retry_unconfirmed(
+                    tp,
+                    state=state,
+                    generation=generation,
+                    cursor=retry_cursor,
+                    error=error,
+                )
+                return
             if (
                 self._assignments.get(tp) is not state
                 or generation != state.generation
@@ -618,6 +725,10 @@ class KafkaStorageConsumer:
                     # Retrieve an already-finished dispatcher's exception.
                     worker.exception()
             finally:
+                for task in tuple(self._retry_tasks.values()):
+                    task.cancel()
+                await asyncio.gather(*tuple(self._retry_tasks.values()), return_exceptions=True)
+                self._retry_tasks.clear()
                 try:
                     await discard_queued()
                     await self._close_consumer()

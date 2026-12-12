@@ -1,6 +1,7 @@
-"""Ordered Kafka v3 ingestion: complete rows, last-offset-wins, safe commits."""
+"""Ordered Kafka v3 ingestion: complete rows, record-id fences, safe commits."""
 
 import asyncio
+import hashlib
 import json
 from collections.abc import Sequence
 from unittest.mock import AsyncMock, Mock
@@ -16,7 +17,16 @@ from storage_service.domain.wide_schema import PhysicalPoint, WideSchema
 from storage_service.infrastructure.adapters.outbound.tdengine_backend import (
     TDengineSchemaConflictError,
 )
+from tests.support.kafka_wire_v3 import build_record, encode_record, point_entry
 from tests.support.semantic_identity import synthetic_point_table_id
+
+_BASE_POINT_TABLE_ID = synthetic_point_table_id("point_table_wtg_v1.0.0")
+_V2_POINT_TABLE_ID = synthetic_point_table_id("point_table_wtg_v2.0.0")
+
+
+def _vary_point_table_id(device: str) -> str:
+    """与 _vary_schema_by_device 相同的按设备 schema family 派生身份。"""
+    return synthetic_point_table_id(f"{_BASE_POINT_TABLE_ID}_{device}")
 
 
 def _mapping() -> TypeMapping:
@@ -44,28 +54,40 @@ def _record(
     second: int = 0,
     device: str = "wtg001",
     device_config_id: str = "device_wtg_v1.0.0",
+    batch_id: str | None = None,
+    point_table_id: str | None = None,
 ) -> KafkaRecord:
-    payload = {
-        "schema_version": 3,
-        "wind_farm_id": "farm",
-        "device_config_id": device_config_id,
-        "device_id": device,
-        "data_level": "protocol",
-        "sample_time": f"2026-11-25T12:00:{second:02d}Z",
-        "points": {"power": [value, 1], "wind_speed": [None, 0]},
-    }
+    payload = build_record(
+        [
+            point_entry("power", value),
+            point_entry("wind_speed", None, quality="not_collected"),
+        ],
+        # 默认每个 Kafka Record 是独立源批身份；同一 record_id 的重放/冲突
+        # 由测试显式共享 batch_id 构造。
+        batch_id=batch_id if batch_id is not None else f"batch-{offset}",
+        wind_farm_id="farm",
+        collector_id="collector",
+        task_id="task",
+        device_id=device,
+        device_type="wind",
+        device_config_id=device_config_id,
+        point_table_id=point_table_id or _BASE_POINT_TABLE_ID,
+        data_level="protocol",
+        sample_time=f"2026-11-25T12:00:{second:02d}Z",
+        publish_time=f"2026-11-25T12:00:{second:02d}Z",
+    )
     return KafkaRecord(
         topic="history",
         partition=2,
         offset=offset,
         key=f"farm:{device}".encode(),
-        value=json.dumps(payload).encode(),
+        value=encode_record(payload),
     )
 
 
 def _service(*, writer_count: int = 1) -> tuple[WideIngestionService, Mock, Mock, Mock]:
     schema = WideSchema.build(
-        point_table_id=synthetic_point_table_id("point_table_wtg_v1.0.0"),
+        point_table_id=_BASE_POINT_TABLE_ID,
         data_level=WideDataLevel.PROTOCOL,
         points=(PhysicalPoint("power", "INT"), PhysicalPoint("wind_speed", "FLOAT")),
         max_row_bytes=65536,
@@ -75,6 +97,23 @@ def _service(*, writer_count: int = 1) -> tuple[WideIngestionService, Mock, Mock
     backend.insert_wide_batch = AsyncMock()
     resolver.resolve_wide_schema = AsyncMock(return_value=schema)
     resolver.wide_device_type.return_value = "wind"
+    # 与 MetadataStore 相同的冻结 record_id 内容栅栏语义。
+    identities: dict[str, str] = {}
+
+    def _reserve(records: list[tuple[str, bytes, str, int, int]]) -> int | None:
+        # 与 MetadataStore 相同的冻结语义：整批原子、边扫边记，同批内重复也会
+        # 被发现；同 record_id 不同字节返回首个冲突下标且不做任何预留。
+        staged: dict[str, str] = {}
+        for position, (record_id, payload, _topic, _partition, _offset) in enumerate(records):
+            digest = hashlib.sha256(payload).hexdigest()
+            previous = identities.get(record_id, staged.get(record_id))
+            if previous is not None and previous != digest:
+                return position
+            staged[record_id] = digest
+        identities.update(staged)
+        return None
+
+    evidence.reserve_kafka_records.side_effect = _reserve
     service = WideIngestionService(
         storage=backend,
         resolver=resolver,
@@ -90,13 +129,64 @@ def _service(*, writer_count: int = 1) -> tuple[WideIngestionService, Mock, Mock
 
 
 @pytest.mark.asyncio
-async def test_duplicate_timestamp_last_kafka_offset_wins() -> None:
+async def test_identical_duplicate_record_replays_idempotently() -> None:
+    # 冻结设计表 8-4：相同 record_id 的逐字节重放只允许安全幂等覆盖。
     service, backend, evidence, metrics = _service()
     offsets = PartitionOffsets(partition=2, generation=4, next_commit_offset=0)
     result = await service.process(
         generation=4,
         offsets=offsets,
-        records=[_record(0, value=1), _record(1, value=2), _record(2, value=3, second=1)],
+        records=[
+            _record(0, value=1, batch_id="batch-duplicate"),
+            _record(1, value=1, batch_id="batch-duplicate"),
+            _record(2, value=3, second=1, batch_id="batch-followup"),
+        ],
+    )
+    assert result.next_commit_offset == 3
+    assert result.accepted_records == 3
+    rows = backend.insert_wide_batch.await_args.args[1]
+    assert tuple(row.values[0] for row in rows) == (1, 3)
+    assert backend.insert_wide_batch.await_count == 1
+    metrics.record_wide_persisted.assert_called_once_with(rows=2, points_per_row=2)
+    evidence.block_partition.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_conflicting_duplicate_record_id_blocks_without_commit() -> None:
+    # 冻结设计表 8-4：同 record_id 不同内容属于冲突，必须阻断 Partition，
+    # 不得按后到 offset 覆盖，也不得自动另编身份。
+    service, backend, evidence, metrics = _service()
+    offsets = PartitionOffsets(partition=2, generation=4, next_commit_offset=0)
+    with pytest.raises(IngestionBlockedError):
+        await service.process(
+            generation=4,
+            offsets=offsets,
+            records=[
+                _record(0, value=1, batch_id="batch-conflict"),
+                _record(1, value=2, batch_id="batch-conflict"),
+            ],
+        )
+    assert offsets.next_commit_offset == 0
+    backend.insert_wide_batch.assert_not_awaited()
+    reason = evidence.block_partition.call_args.args[3]
+    assert reason.startswith("KAFKA_RECORD_ID_CONFLICT")
+    metrics.record_wide_persisted.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_different_record_id_same_row_key_last_kafka_offset_wins() -> None:
+    # 冻结设计 §8.4：不同 record_id 共享同一物理行主键是合法覆盖，
+    # 同 Partition 后到（较大 offset）的完整行优先；不得一律改判为冲突。
+    service, backend, evidence, metrics = _service()
+    offsets = PartitionOffsets(partition=2, generation=4, next_commit_offset=0)
+    result = await service.process(
+        generation=4,
+        offsets=offsets,
+        records=[
+            _record(0, value=1, batch_id="batch-initial"),
+            _record(1, value=2, batch_id="batch-correction"),
+            _record(2, value=3, second=1, batch_id="batch-followup"),
+        ],
     )
     assert result.next_commit_offset == 3
     assert result.accepted_records == 3
@@ -113,9 +203,9 @@ async def test_invalid_partial_record_blocks_without_offset_confirmation() -> No
     offsets = PartitionOffsets(partition=2, generation=5, next_commit_offset=0)
     record = _record(0, value=1)
     payload = json.loads(record.value)
-    del payload["points"]["wind_speed"]
+    payload["points"] = [entry for entry in payload["points"] if entry["point_id"] != "wind_speed"]
     bad = KafkaRecord(
-        record.topic, record.partition, record.offset, record.key, json.dumps(payload).encode()
+        record.topic, record.partition, record.offset, record.key, encode_record(payload)
     )
     with pytest.raises(IngestionBlockedError):
         await service.process(generation=5, offsets=offsets, records=[bad])
@@ -186,7 +276,7 @@ async def test_physical_byte_budget_splits_rows_even_when_json_is_small() -> Non
     _default, backend, evidence, metrics = _service()
     resolver = Mock()
     schema = WideSchema.build(
-        point_table_id=synthetic_point_table_id("point_table_wtg_v1.0.0"),
+        point_table_id=_BASE_POINT_TABLE_ID,
         data_level=WideDataLevel.PROTOCOL,
         points=(
             PhysicalPoint("power", "INT"),
@@ -228,7 +318,7 @@ async def test_single_physical_row_exceeding_batch_limit_blocks_offset() -> None
     _default, backend, evidence, metrics = _service()
     resolver = Mock()
     schema = WideSchema.build(
-        point_table_id=synthetic_point_table_id("point_table_wtg_v1.0.0"),
+        point_table_id=_BASE_POINT_TABLE_ID,
         data_level=WideDataLevel.PROTOCOL,
         points=(
             PhysicalPoint("power", "INT"),
@@ -268,9 +358,7 @@ def _vary_schema_by_device(service: WideIngestionService) -> None:
     async def resolve(identity: WideIdentity, **_kwargs: object) -> WideSchema:
         if identity.device_id not in schemas:
             schemas[identity.device_id] = WideSchema.build(
-                point_table_id=synthetic_point_table_id(
-                    f"{base.point_table_id}_{identity.device_id}"
-                ),
+                point_table_id=_vary_point_table_id(identity.device_id),
                 data_level=base.data_level,
                 points=(PhysicalPoint("power", "INT"), PhysicalPoint("wind_speed", "FLOAT")),
                 max_row_bytes=65536,
@@ -309,7 +397,12 @@ async def test_writer_count_bounds_parallel_group_writes(writer_count: int) -> N
             generation=11,
             offsets=offsets,
             records=[
-                _record(offset, value=offset, device=f"wtg{offset:03d}")
+                _record(
+                    offset,
+                    value=offset,
+                    device=f"wtg{offset:03d}",
+                    point_table_id=_vary_point_table_id(f"wtg{offset:03d}"),
+                )
                 for offset in range(group_count)
             ],
         )
@@ -335,7 +428,7 @@ async def test_mixed_devices_and_schemas_group_deduplicate_and_parallelize() -> 
     service, backend, _evidence, _metrics = _service(writer_count=2)
     schema_v1 = service._resolver.resolve_wide_schema.return_value
     schema_v2 = WideSchema.build(
-        point_table_id=synthetic_point_table_id("point_table_wtg_v2.0.0"),
+        point_table_id=_V2_POINT_TABLE_ID,
         data_level=WideDataLevel.PROTOCOL,
         points=(PhysicalPoint("power", "INT"), PhysicalPoint("wind_speed", "FLOAT")),
         max_row_bytes=65536,
@@ -374,7 +467,12 @@ async def test_mixed_devices_and_schemas_group_deduplicate_and_parallelize() -> 
                 _record(1, value=2),
                 _record(2, value=3, second=1),
                 _record(3, value=4, device="wtg002"),
-                _record(4, value=5, device_config_id="device_wtg_v2.0.0"),
+                _record(
+                    4,
+                    value=5,
+                    device_config_id="device_wtg_v2.0.0",
+                    point_table_id=_V2_POINT_TABLE_ID,
+                ),
             ],
         )
     )
@@ -433,7 +531,13 @@ async def test_one_failed_write_waits_for_all_started_peer_io_without_commit() -
             generation=13,
             offsets=offsets,
             records=[
-                _record(offset, value=offset, device=f"wtg{offset:03d}") for offset in range(3)
+                _record(
+                    offset,
+                    value=offset,
+                    device=f"wtg{offset:03d}",
+                    point_table_id=_vary_point_table_id(f"wtg{offset:03d}"),
+                )
+                for offset in range(3)
             ],
         )
     )
@@ -482,7 +586,13 @@ async def test_unknown_write_precedes_concurrent_schema_conflict_without_commit(
                 generation=14,
                 offsets=offsets,
                 records=[
-                    _record(offset, value=offset, device=f"wtg{offset:03d}") for offset in range(3)
+                    _record(
+                        offset,
+                        value=offset,
+                        device=f"wtg{offset:03d}",
+                        point_table_id=_vary_point_table_id(f"wtg{offset:03d}"),
+                    )
+                    for offset in range(3)
                 ],
             ),
             timeout=2,
@@ -523,7 +633,13 @@ async def test_cancellation_cleans_every_started_write_without_commit() -> None:
             generation=15,
             offsets=offsets,
             records=[
-                _record(offset, value=offset, device=f"wtg{offset:03d}") for offset in range(3)
+                _record(
+                    offset,
+                    value=offset,
+                    device=f"wtg{offset:03d}",
+                    point_table_id=_vary_point_table_id(f"wtg{offset:03d}"),
+                )
+                for offset in range(3)
             ],
         )
     )
@@ -586,7 +702,13 @@ async def test_metrics_follow_all_group_success_and_offsets_confirm_contiguously
             generation=16,
             offsets=offsets,
             records=[
-                _record(offset, value=offset, device=f"wtg{offset:03d}") for offset in range(3)
+                _record(
+                    offset,
+                    value=offset,
+                    device=f"wtg{offset:03d}",
+                    point_table_id=_vary_point_table_id(f"wtg{offset:03d}"),
+                )
+                for offset in range(3)
             ],
         )
     )

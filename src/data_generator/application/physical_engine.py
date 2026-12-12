@@ -8,6 +8,7 @@ from collections.abc import Mapping
 from data_generator.application.model.bess import BESS
 from data_generator.application.model.common import (
     get_optional_number,
+    is_real_number,
     require_mapping,
     require_number,
 )
@@ -18,6 +19,43 @@ from data_generator.application.model.turbine import Turbine
 from data_generator.application.model.weather import Weather, WeatherModel
 from data_generator.domain.model import GeneratorError, Scalar, validate_scalar
 from data_generator.domain.scenario import Scenario
+
+
+def _encode_iec104_physical(value: Scalar, metadata: Mapping[str, object]) -> Scalar:
+    """Encode SI model output using the point's native IEC104 measurement type."""
+    scaled = metadata.get("iec104_scaled")
+    floating = metadata.get("iec104_float")
+    if scaled is not None or floating is not None:
+        kind = "scaled" if scaled is not None else "floating"
+        encoding = scaled if scaled is not None else floating
+        if not isinstance(encoding, Mapping):
+            raise GeneratorError(f"IEC104 {kind} measurement encoding is invalid")
+        scale, offset = encoding.get("scale"), encoding.get("offset")
+        if (
+            not is_real_number(value)
+            or not is_real_number(scale)
+            or not is_real_number(offset)
+            or not math.isfinite(value)
+            or not math.isfinite(scale)
+            or not math.isfinite(offset)
+            or scale == 0
+        ):
+            raise GeneratorError(f"IEC104 {kind} measurement requires finite numeric encoding")
+        raw = (value - offset) / scale
+        if not math.isfinite(raw):
+            raise GeneratorError(f"IEC104 {kind} measurement is not finite")
+        if scaled is not None:
+            if not -32768 <= raw <= 32767:
+                raise GeneratorError("IEC104 scaled measurement outside signed 16-bit range")
+            return round(raw)
+        return raw
+    if metadata.get("iec104_single") is True:
+        if type(value) is bool:
+            return value
+        if type(value) is int and value in (0, 1):
+            return bool(value)
+        raise GeneratorError("IEC104 single-point measurement requires boolean state")
+    return value
 
 
 class PhysicalEngine:
@@ -245,5 +283,5 @@ class PhysicalEngine:
                         + float(derived["phase"])
                     )
                 )
-            final[(device, point)] = validate_scalar(value, kind)
+            final[(device, point)] = validate_scalar(_encode_iec104_physical(value, metadata), kind)
         return final

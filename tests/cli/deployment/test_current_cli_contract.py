@@ -2,16 +2,37 @@
 
 from __future__ import annotations
 
+import json
+import subprocess
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import yaml
 from typer.testing import CliRunner
 
-from cli.main import _bootstrap, app
+from cli.main import _bootstrap, _deployment_settings, app
+from deployment import service as deployment_service
 
-pytestmark = pytest.mark.module
+pytestmark = [pytest.mark.unit, pytest.mark.functional]
 RUNNER = CliRunner()
+
+
+def _fake_compose_with_empty_local_owners(
+    command: list[str],
+    *,
+    services_payload: dict[str, object],
+) -> subprocess.CompletedProcess[str]:
+    """Model Compose configuration and an empty local Docker owner inventory."""
+    if command[:2] == ["docker", "ps"] and "--all" in command:
+        return subprocess.CompletedProcess(command, 0, stdout="")
+    if command[:2] == ["docker", "compose"] and command[-3:] == ["config", "--format", "json"]:
+        return subprocess.CompletedProcess(
+            command,
+            0,
+            stdout=json.dumps({"services": services_payload}),
+        )
+    raise AssertionError(f"unexpected Docker operation: {command!r}")
 
 
 @pytest.mark.parametrize(
@@ -33,7 +54,7 @@ def test_service_compose_rejects_nonbusiness_and_unsafe_actions(action: str, ser
     """A rejected command must fail before loading configs or invoking Docker."""
     result = RUNNER.invoke(app, ["service", "compose", action, service])
     assert result.exit_code != 0
-    assert "are allowed" in result.output or "CLI-managed" in result.output, result.output
+    assert "are allowed" in result.output or "not managed" in result.output, result.output
 
 
 def test_service_commands_expose_only_current_lifecycle() -> None:
@@ -123,8 +144,6 @@ def test_deploy_all_selects_only_services_present_in_compose(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from cli import main as cli_main
-
     compose = tmp_path / "compose.yaml"
     compose.write_text(
         yaml.safe_dump(
@@ -159,16 +178,37 @@ def test_deploy_all_selects_only_services_present_in_compose(
     def capture(command: list[str]) -> None:
         recorded.append(command)
 
-    monkeypatch.setattr(cli_main, "_execute_compose", capture)
-    monkeypatch.setattr(cli_main, "_configuration_ready", lambda *_: None)
+    class Channel:
+        def __enter__(self) -> Channel:
+            return self
+
+        def __exit__(self, *_args: object) -> None:
+            return None
+
+    class Stub:
+        def __init__(self, _channel: object) -> None:
+            pass
+
+        def GetDatabaseInfo(self, _request: object, **_kwargs: object) -> object:
+            return SimpleNamespace(ready=True, config_hash="0" * 64)
+
+    monkeypatch.setattr(deployment_service, "_execute_compose", capture)
+    monkeypatch.setattr(deployment_service, "_configuration_ready", lambda *_: "0" * 64)
+    monkeypatch.setattr(deployment_service.grpc, "insecure_channel", lambda _: Channel())
+    monkeypatch.setattr(
+        deployment_service.configuration_client.configuration_rpc,
+        "ConfigurationServiceStub",
+        Stub,
+    )
     result = RUNNER.invoke(app, ["deploy", "up", "--all", "--config", str(bootstrap)])
     assert result.exit_code == 0, result.output
     assert len(recorded) == 2
     assert recorded[0][-2:] == ["config", "--quiet"]
-    assert recorded[1][-5:] == [
+    assert recorded[1][-6:] == [
         "up",
         "-d",
         "--no-deps",
+        "--no-recreate",
         "collector-realtime",
         "sink",
     ]
@@ -204,8 +244,6 @@ def test_deploy_plan_reports_only_business_services(
 ) -> None:
     import json
 
-    from cli import main as cli_main
-
     compose_file = tmp_path / "compose.yaml"
     compose_file.write_text(
         yaml.safe_dump(
@@ -240,7 +278,11 @@ def test_deploy_plan_reports_only_business_services(
         "services": ["sink"],
     }
     calls: list[list[str]] = []
-    monkeypatch.setattr(cli_main, "_execute_compose", calls.append)
+    monkeypatch.setattr(deployment_service, "_execute_compose", calls.append)
+    # _configuration_ready 是对真实 Docker/Configuration 的外部校验（会跑真实
+    # `docker compose config` 与 gRPC）；本用例只验证 validate 通过正式入口
+    # 发出 `config --quiet`，外部校验以契约替身隔离，与 deploy up 用例一致。
+    monkeypatch.setattr(deployment_service, "_configuration_ready", lambda *_: "0" * 64)
     validated = RUNNER.invoke(app, ["deploy", "validate", "--config", str(bootstrap)])
     assert validated.exit_code == 0, validated.output
     assert calls[0][-2:] == ["config", "--quiet"]
@@ -252,8 +294,6 @@ def test_deploy_rejects_runtime_endpoint_drift_before_network(
 ) -> None:
     import json
     import subprocess
-
-    from cli import main as cli_main
 
     compose_file = tmp_path / "compose.yaml"
     compose_file.write_text(
@@ -287,22 +327,17 @@ def test_deploy_rejects_runtime_endpoint_drift_before_network(
         }
         return subprocess.CompletedProcess([], 0, stdout=json.dumps(payload))
 
-    monkeypatch.setattr(cli_main.subprocess, "run", fake_compose)
+    monkeypatch.setattr(deployment_service.subprocess, "run", fake_compose)
     with pytest.raises(Exception, match="Configuration endpoint mismatch"):
-        cli_main._configuration_ready(bootstrap, ["sink"])
+        deployment_service._configuration_ready(_deployment_settings(bootstrap), ["sink"])
 
 
 def test_deploy_refuses_loopback_only_grpc_listener(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    import json
-    import subprocess
     from types import SimpleNamespace
 
-    import typer
-
-    from cli import main as cli_main
     from contracts import configuration_pb2 as config_pb
 
     compose_file = tmp_path / "compose.yaml"
@@ -324,18 +359,18 @@ def test_deploy_refuses_loopback_only_grpc_listener(
         encoding="utf-8",
     )
 
-    def fake_compose(*_args: object, **_kwargs: object) -> subprocess.CompletedProcess[str]:
-        payload = {
-            "services": {
+    def fake_compose(command: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        return _fake_compose_with_empty_local_owners(
+            command,
+            services_payload={
                 "sink": {
                     "environment": {
                         "SERVICE_ID": "sink-main",
                         "CONFIGURATION_ENDPOINT": "configuration:50051",
                     }
                 }
-            }
-        }
-        return subprocess.CompletedProcess([], 0, stdout=json.dumps(payload))
+            },
+        )
 
     class Channel:
         def __enter__(self) -> Channel:
@@ -349,7 +384,7 @@ def test_deploy_refuses_loopback_only_grpc_listener(
             pass
 
         def GetDatabaseInfo(self, _request: object, **_kwargs: object) -> object:
-            return SimpleNamespace(ready=True)
+            return SimpleNamespace(ready=True, config_hash="0" * 64)
 
         def GetServiceRuntimeConfig(
             self,
@@ -363,11 +398,15 @@ def test_deploy_refuses_loopback_only_grpc_listener(
             response.sink.service.bind_host = "127.0.0.1"
             return response
 
-    monkeypatch.setattr(cli_main.subprocess, "run", fake_compose)
-    monkeypatch.setattr(cli_main.grpc, "insecure_channel", lambda _: Channel())
-    monkeypatch.setattr(cli_main.configuration_rpc, "ConfigurationServiceStub", Stub)
-    with pytest.raises(typer.BadParameter, match="loopback gRPC bind address"):
-        cli_main._configuration_ready(bootstrap, ["sink"])
+    monkeypatch.setattr(deployment_service.subprocess, "run", fake_compose)
+    monkeypatch.setattr(deployment_service.grpc, "insecure_channel", lambda _: Channel())
+    monkeypatch.setattr(
+        deployment_service.configuration_client.configuration_rpc,
+        "ConfigurationServiceStub",
+        Stub,
+    )
+    with pytest.raises(deployment_service.DeploymentError, match="loopback gRPC bind address"):
+        deployment_service._configuration_ready(_deployment_settings(bootstrap), ["sink"])
 
 
 def _gateway_compose_scaffold(tmp_path: Path) -> Path:
@@ -407,21 +446,12 @@ def _wire_gateway_fakes(
     services_payload: dict[str, object],
     bind_by_service: dict[str, str],
 ) -> None:
-    import json
-    import subprocess
     from types import SimpleNamespace
 
-    import typer  # noqa: F401  (re-exported for callers asserting BadParameter)
-
-    from cli import main as cli_main
     from contracts import configuration_pb2 as config_pb
 
-    def fake_compose(*_args: object, **_kwargs: object) -> subprocess.CompletedProcess[str]:
-        return subprocess.CompletedProcess(
-            [],
-            0,
-            stdout=json.dumps({"services": services_payload}),
-        )
+    def fake_compose(command: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        return _fake_compose_with_empty_local_owners(command, services_payload=services_payload)
 
     class Channel:
         def __enter__(self) -> Channel:
@@ -435,7 +465,7 @@ def _wire_gateway_fakes(
             pass
 
         def GetDatabaseInfo(self, _request: object, **_kwargs: object) -> object:
-            return SimpleNamespace(ready=True)
+            return SimpleNamespace(ready=True, config_hash="0" * 64)
 
         def GetServiceRuntimeConfig(
             self,
@@ -455,37 +485,35 @@ def _wire_gateway_fakes(
             task.effective_enabled = True
             return response
 
-    monkeypatch.setattr(cli_main.subprocess, "run", fake_compose)
-    monkeypatch.setattr(cli_main.grpc, "insecure_channel", lambda _: Channel())
-    monkeypatch.setattr(cli_main.configuration_rpc, "ConfigurationServiceStub", Stub)
+    monkeypatch.setattr(deployment_service.subprocess, "run", fake_compose)
+    monkeypatch.setattr(deployment_service.grpc, "insecure_channel", lambda _: Channel())
+    monkeypatch.setattr(
+        deployment_service.configuration_client.configuration_rpc,
+        "ConfigurationServiceStub",
+        Stub,
+    )
 
 
 def test_deploy_rejects_duplicate_gateway_service_ids(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    import typer
-
-    from cli import main as cli_main
-
     bootstrap = _gateway_compose_scaffold(tmp_path)
     payload = {
         "gateway-g1": _gateway_identity("gateway-g1", "gw-shared", {"plant_control": {}}),
         "gateway-g2": _gateway_identity("gateway-g2", "gw-shared", {"device_field": {}}),
     }
     _wire_gateway_fakes(monkeypatch, payload, {"gw-shared": "10.64.0.10"})
-    with pytest.raises(typer.BadParameter, match="G1 and G2 must use distinct Service IDs"):
-        cli_main._configuration_ready(bootstrap, ["gateway-g1"])
+    with pytest.raises(
+        deployment_service.DeploymentError, match="G1 and G2 must use distinct Service IDs"
+    ):
+        deployment_service._configuration_ready(_deployment_settings(bootstrap), ["gateway-g1"])
 
 
 def test_deploy_rejects_gateway_role_crossed_industrial_networks(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    import typer
-
-    from cli import main as cli_main
-
     bootstrap = _gateway_compose_scaffold(tmp_path)
     payload = {
         "gateway-g1": _gateway_identity(
@@ -500,18 +528,14 @@ def test_deploy_rejects_gateway_role_crossed_industrial_networks(
         ),
     }
     _wire_gateway_fakes(monkeypatch, payload, {"gw-g1-main": "10.64.0.10"})
-    with pytest.raises(typer.BadParameter, match="cannot attach to device_field"):
-        cli_main._configuration_ready(bootstrap, ["gateway-g1"])
+    with pytest.raises(deployment_service.DeploymentError, match="cannot attach to device_field"):
+        deployment_service._configuration_ready(_deployment_settings(bootstrap), ["gateway-g1"])
 
 
 def test_deploy_rejects_gateway_missing_role_industrial_network(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    import typer
-
-    from cli import main as cli_main
-
     bootstrap = _gateway_compose_scaffold(tmp_path)
     payload = {
         "gateway-g1": _gateway_identity(
@@ -522,16 +546,16 @@ def test_deploy_rejects_gateway_missing_role_industrial_network(
         "gateway-g2": _gateway_identity("gateway-g2", "gw-g2-main", {"device_field": {}}),
     }
     _wire_gateway_fakes(monkeypatch, payload, {"gw-g2-main": "10.64.0.20"})
-    with pytest.raises(typer.BadParameter, match="missing device_field industrial address"):
-        cli_main._configuration_ready(bootstrap, ["gateway-g2"])
+    with pytest.raises(
+        deployment_service.DeploymentError, match="missing device_field industrial address"
+    ):
+        deployment_service._configuration_ready(_deployment_settings(bootstrap), ["gateway-g2"])
 
 
 def test_deploy_accepts_distinct_gateway_roles_with_role_industrial_bindings(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from cli import main as cli_main
-
     bootstrap = _gateway_compose_scaffold(tmp_path)
     payload = {
         "gateway-g1": _gateway_identity(
@@ -550,4 +574,6 @@ def test_deploy_accepts_distinct_gateway_roles_with_role_industrial_bindings(
         payload,
         {"gw-g1-main": "10.64.0.10", "gw-g2-main": "10.64.0.20"},
     )
-    cli_main._configuration_ready(bootstrap, ["gateway-g1", "gateway-g2"])
+    deployment_service._configuration_ready(
+        _deployment_settings(bootstrap), ["gateway-g1", "gateway-g2"]
+    )

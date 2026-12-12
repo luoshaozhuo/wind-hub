@@ -18,6 +18,7 @@ from datetime import UTC, datetime
 from typing import Any, cast
 
 import nats
+from google.protobuf.message import DecodeError
 from nats.aio.client import Client
 from nats.errors import TimeoutError as NatsTimeoutError
 from nats.js.api import AckPolicy, ConsumerConfig
@@ -26,9 +27,11 @@ from nats.js.errors import NotFoundError
 from contracts import configuration_pb2 as pb
 from contracts.sample_batch import SampleBatch, SampleItem
 from contracts.scalar_codec import decode_scalar
+from core.configuration.iec104_history import historical_point_readable
 from core.configuration.semantic_archive import SemanticBindingArchive
 from core.configuration.typed_domain import build_runtime_domain
 from core.domain import DeviceId
+from core.domain.protocol_types import normalize_protocol_scalar_type
 from sink_service.application.business_projection import HistoricalPointTable
 from sink_service.application.delivery_definition import DeliveryDefinition
 from sink_service.application.delivery_point import DeliveryPoint
@@ -55,6 +58,15 @@ def _js_name(value: Any) -> str:
     raise ValueError("unrecognized JetStream storage or retention declaration")
 
 
+def _historical_readable_points(table: pb.RuntimePointTable) -> frozenset[str]:
+    """Select monitorable columns; the archived full-table identity is unchanged."""
+    return frozenset(
+        point.point_name
+        for point in table.points
+        if historical_point_readable(table.protocol, point)
+    )
+
+
 class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
     """One serial JetStream Durable Consumer and one Kafka Device-wide ACK owner."""
 
@@ -79,6 +91,7 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             "wind_farm_id": source.farm_id,
             "collector_id": delivery.collector_id,
             "points_by_device": points_by_device,
+            "point_group": delivery.point_group,
         }
         # kafka_wire._require_protocol 在编码边界校验三值合法性。
         self._data_level: DataLevel = cast(DataLevel, delivery.data_level)
@@ -86,6 +99,7 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
         self._config_hash = source.config_hash
         settings = source.service_settings
         self._reliable = {
+            "max_record_bytes": min(int(settings["max_batch_bytes"]), 131072),
             "ack_wait_seconds": int(settings["ack_wait_seconds"]),
             "retry_base_ms": int(
                 delivery.options.get("retry_base_ms") or settings["retry_base_ms"]
@@ -124,8 +138,11 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             or any(not isinstance(item, str) or not item for item in bootstrap)
         ):
             raise ValueError("Kafka bootstrap_servers must contain addresses")
-        if ext.get("acks") not in ("all", None) or ext.get("enable_idempotence") is False:
-            raise ValueError("Reliable Kafka requires broker ACK=all and idempotence")
+        # Configuration ScalarFields can encode BOOLEAN as bool or 0/1 int.
+        # Both representations must fail closed for false and malformed values.
+        idempotence = ext.get("enable_idempotence")
+        if ext.get("acks") != "all" or type(idempotence) not in (bool, int) or idempotence != 1:
+            raise ValueError("Reliable Kafka requires acks=all and enable_idempotence=1")
         if ext.get("business_duplicate_policy") == "require_dedup":
             raise ValueError("Kafka cross-restart exactly-once identity is not proven")
         self._adapter = KafkaOutput(
@@ -178,6 +195,7 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
         self.dlq_invalid_batches_total = 0
         self._started_at = datetime.now(UTC)
         self._capacity_alarm = ""
+        self._starvation_alarm = ""
         self._last_capacity_check = 0.0
         self._last_backlog_progress = time.monotonic()
 
@@ -279,16 +297,47 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
 
     async def stop(self) -> None:
         self._stop.set()
+        errors: list[Exception] = []
+        task = self._task
+        if task is not None:
+            try:
+                await asyncio.shield(task)
+            except asyncio.CancelledError:
+                # External cancellation is not proof that the native Kafka
+                # Future has settled. Complete the worker's own shutdown.
+                owner = asyncio.current_task()
+                if owner is not None:
+                    owner.uncancel()
+                try:
+                    await asyncio.shield(task)
+                except asyncio.CancelledError:
+                    # The source runner itself was cancelled. It has settled
+                    # locally, but source ACK and target effects remain UNKNOWN.
+                    errors.append(RuntimeError("Reliable source task was cancelled"))
+                except Exception as exc:
+                    errors.append(exc)
+            except Exception as exc:
+                errors.append(exc)
+            finally:
+                if task.done():
+                    self._task = None
         if self._task is not None:
-            await asyncio.shield(self._task)
-            self._task = None
-        # Close the Kafka writer only after each source batch's native Future is
-        # settled. A process stop is not a successful source acknowledgement.
-        await self._adapter.close()
+            raise RuntimeError("Reliable source task remains unsettled")
+        # Never leak Producer or JetStream ownership because _run failed.
+        try:
+            await asyncio.shield(self._adapter.close())
+        except Exception as exc:
+            errors.append(exc)
         if self._client is not None:
-            await self._client.close()
-            self._client = None
-            self._subscription = None
+            try:
+                await asyncio.shield(self._client.close())
+            except Exception as exc:
+                errors.append(exc)
+            else:
+                self._client = None
+                self._subscription = None
+        if errors:
+            raise ExceptionGroup("Reliable Sink shutdown had errors", errors)
 
     async def _fetch_messages(self) -> list[ReliableMessagePort]:
         if self._subscription is None:
@@ -307,16 +356,53 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
         """One complete record, with exact historic semantic pin before Kafka write."""
         if items != batch.samples:
             raise ValueError("reliable Kafka cannot split a source device cycle")
-        binding = self._archive.load(batch.device_config_id, batch.point_table_id)
+        try:
+            binding = self._archive.load(batch.device_config_id, batch.point_table_id)
+        except (
+            FileNotFoundError,
+            IsADirectoryError,
+            NotADirectoryError,
+            PermissionError,
+            DecodeError,
+            ValueError,
+        ) as exc:
+            # The batch names an exact immutable semantic identity. Do not
+            # NAK forever on a permanently uninterpretable source record:
+            # ReliableDeliveryEngine transfers it to durable DLQ first.
+            # Only permanent deployment/config states are caught here; a
+            # transient I/O fault (EIO/EBUSY/ENOSPC) must stay on the NAK
+            # path rather than be misread as corrupt history.
+            raise ValueError("historical semantic binding is missing or invalid") from exc
         if (
             binding.device.device_id != batch.device_id
             or binding.device.device_type != batch.device_type
             or binding.device.farm_id != batch.wind_farm_id
         ):
             raise ValueError("source SampleBatch device identity conflicts with archive")
-        permitted = self._selector["points_by_device"].get(batch.device_id)
-        if permitted is None or permitted != frozenset(item.point_id for item in items):
-            raise ValueError("wide source point set differs from authorized Task PointGroup")
+        # Resolve full source columns from the immutable historical PointTable,
+        # not the selected Task PointGroup or the items themselves.
+        physical_points = _historical_readable_points(binding.point_table)
+        point_types = {
+            point.point_name: (
+                point.dtype
+                if self._data_level == "business"
+                else normalize_protocol_scalar_type(
+                    binding.point_table.protocol, point.raw_dtype
+                ).value
+            )
+            for point in binding.point_table.points
+            if point.point_name in physical_points
+        }
+        historical_group = frozenset(
+            point.point_name
+            for point in binding.point_table.points
+            if point.point_name in physical_points
+            and self._selector["point_group"] in point.point_groups
+        )
+        if historical_group != physical_points:
+            raise ValueError("Kafka Task PointGroup must cover the entire historical PointTable")
+        if frozenset(item.point_id for item in items) != physical_points:
+            raise ValueError("Kafka source batch is missing historical physical columns")
         business_values = None
         if self._data_level == "business":
             shared = build_runtime_domain(
@@ -343,27 +429,27 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
                 }
             except Exception as exc:
                 raise ValueError(f"permanent BUSINESS projection failure: {exc}") from exc
-            names = tuple(
-                sorted(
-                    (value.business_point_id for value in business_values.values()),
-                    key=lambda name: name.encode("utf-8"),
-                )
-            )
-        else:
-            names = tuple(
-                sorted(
-                    (item.point_id for item in items),
-                    key=lambda name: name.encode("utf-8"),
-                )
-            )
+        # The Kafka point_id always identifies the immutable source column.
+        # Business identity and unit travel in separate point members.
+        names = tuple(sorted(point_types, key=str.encode))
         payload = encode_kafka_wide(
             batch,
             items,
             device_config_id=batch.device_config_id,
             physical_points=names,
+            point_types=point_types,
             data_level=self._data_level,
             business_values=business_values,
         )
+        # The Kafka Producer's physical Builder has a stricter ceiling than
+        # the Collector's source NATS batch. Detect a permanently impossible
+        # atomic record BEFORE any Broker submission. The application engine
+        # transfers the complete original message to durable DLQ on ValueError.
+        if (
+            len(payload) + len(batch.wind_farm_id.encode()) + len(batch.device_id.encode()) + 65
+            > self._reliable["max_record_bytes"]
+        ):
+            raise ValueError("permanent Kafka device Record exceeds physical Builder capacity")
         return (payload,)
 
     async def _dead_letter(

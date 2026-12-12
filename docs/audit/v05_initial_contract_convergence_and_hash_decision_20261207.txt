@@ -1,0 +1,48 @@
+wind-hub Claude验收回收与 V05 第一轮生产修复记录
+日期 2026-12-07
+Claude验收 HEAD: 089c3843fb298df1d7b59f1ecdcd4cce1fd68daf
+仓库开发分支: feat/frozen-design-implementation-20261207
+
+1 独立实证与处理边界
+已读取 docs/audit/claude_energy_manager_entry_acceptance_20261207.md，接受其READY_FOR_ENERGY_MANAGER_DEVELOPMENT=YES(带约束)及INTEGRATION=NO裁决。claude报告中10Proto/40生成物、Core/Config实测及迁移预演PASS是独立验收，不能扩展为本轮修改后已重测。
+本轮不修改main、正式SQLite、冻结设计及生成Proto，不编写EnergyManager模块。
+
+2 ChatGPT已实施的V05第一轮生产修复
+- Core: src/core/infrastructure/common_config.py新增watch_status，可复用现存生效配置GetConfig、显式Reload、类型化WatchFrame。Watch采用有界8个并发订阅、逐轮重读实际服务状态，不缓存未来候选，不注册Core自身gRPC Service。
+- Collector、Commander、Sink、Storage、Gateway、Data Generator六个CommonService直接实现 GetConfig/ReloadConfig/Watch，更新GetCapabilities显示九项Common。Commander query/reload及Gateway read/lifecycle保留宿主原角色授权；订阅再次调用GetServiceStatus。
+- 六业务main.py全部删除ServiceConfigControl注册和旧pb2_grpc导入。Commander/Gateway原有单独ConfigControl子类同步删除。
+- 删除src/core/infrastructure/runtime_control.py：不留独立旧契约兼容层。
+- 截至最近提交，对六入口+六Common Adapter及CLI作远端静态文本核对，未发现旧ServiceConfigControl引用；六个Common Adapter均声明新增三项方法。
+- 原tests/e2e/test_runtime_reload.py仍含旧ServiceConfigControl及config_revision断言，由Claude按独立测试责任重写；其余相关导入/fixture需在实际全仓collect中确认。
+
+3 重要仍需真实复测
+本轮通过GitHub连接编辑生产源码，未在Python3.11环境执行compileall、ruff、mypy、pytest、真实gRPC和跨模块启动。不能声称V05彻底PASS；需要Claude独立复测并检查Common Watch鉴权(尤其无显式认证入口的模块)、限流、权限撤销、回收、event-liveness、状态时间戳与Gap正确性。
+建议命令：
+python scripts/generate_rpc.py --check
+python -m compileall -q src tests scripts
+python -m ruff check src tests scripts
+python -m ruff format --check src tests scripts
+python -m mypy src
+lint-imports
+python -m pytest --collect-only -q tests
+python -m pytest -q tests/core tests/configuration_service tests/contracts tests/cross_module
+需同步重写旧E2E测试，但不是恢复废弃Proto；真实全链验证仍依赖V06。
+
+4 HASH-BOUNDARY设计决策（待用户授权）
+Configuration frozen v2_19全局Hash仅覆盖22个正式View，实际Broker与设备协议扩展源表被RuntimeDTO直接使用，不在View里，因此修改其内容不改变Hash，影响真实Reload判断。建议最低复杂度解决：在正式Schema新增4个只读View：
+inst_broker_view
+inst_dev_ext_ads_view
+inst_dev_ext_iec104_view
+inst_dev_ext_modbus_view
+各View投影对应现有源表全部运行字段，专门用于统一Hash、合法只读查询；不增加业务源表、不改变现有EnergyManager五表五View、不修改服务间gRPC业务RPC数量。
+同时受控修订Configuration设计、相关Service设计引用、configuration.proto ViewType枚举(只追加稳定枚举编号)、生成40个绑定、View白名单/Hash/Schema/迁移脚本、数据库Seed。目标正式View共26。
+候选替代方案：把四类内容内联现有主View(减少View数但SQL复杂)，或仅扩大Hash到四个源表(违背从正式View导出的冻结规则，需改设计规则)。建议新增4View更清晰。
+在用户裁决前，不改变这些正式冻结设计/Proto/Seed，不发布Migration。
+
+5 V06安全边界
+Claude预演原生PASS：475648字节原Seed SHA256为363156224ca99c15c5d7114c28ea711887ac82fa8f05c2e4700cc84fbdba8eb0；隔离候选49表/22View/56Trigger、现有业务记录零差异。正式Seed从Schema1.0.0升级2.1.0仍需用户授权，若Hash决策新增4View则优先一次合并迁移到26View，避免重复发布。
+明确禁止直接在用户运行的正式配置卷上写迁移：仅可在版本化发行Seed的保全备份及独立测试后实施受控迁移。
+
+6 其他缺口
+EM-CMD-ROLE：自由字符串point_role与Commander可写角色的权威定义待设计协同。
+EM-STRATEGY-PARAMS、ABORTED-MAP、WATCH-REVOKE及TREE-DRIFT仍须后续处理；不能因V05第一轮代码修改而宣称全链准入。

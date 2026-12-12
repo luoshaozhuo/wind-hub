@@ -33,10 +33,19 @@ services:
     environment:
       CONFIGURATION_ENDPOINT: configuration:50051
       WIND_HUB_CONFIGURATION_ADMIN_TOKEN: ${WIND_HUB_CONFIGURATION_ADMIN_TOKEN:?}
+      WIND_HUB_COLLECTOR_QUERY_TOKEN: ${WIND_HUB_COLLECTOR_QUERY_TOKEN:?}
+      WIND_HUB_COLLECTOR_CONTROL_TOKEN: ${WIND_HUB_COLLECTOR_CONTROL_TOKEN:?}
+      WIND_HUB_COLLECTOR_CONFIG_TOKEN: ${WIND_HUB_COLLECTOR_CONFIG_TOKEN:?}
+      WIND_HUB_SINK_QUERY_TOKEN: ${WIND_HUB_SINK_QUERY_TOKEN:?}
+      WIND_HUB_SINK_CONTROL_TOKEN: ${WIND_HUB_SINK_CONTROL_TOKEN:?}
+      WIND_HUB_SINK_CONFIG_TOKEN: ${WIND_HUB_SINK_CONFIG_TOKEN:?}
       WIND_HUB_COMMANDER_CLI_TOKEN: ${WIND_HUB_COMMANDER_CLI_TOKEN-}
       WIND_HUB_GATEWAY_CLI_TOKEN: ${WIND_HUB_GATEWAY_CLI_TOKEN-}
       WIND_HUB_GENERATOR_CLI_TOKEN: ${WIND_HUB_GENERATOR_CLI_TOKEN-}
       WIND_HUB_STORAGE_CLI_TOKEN: ${WIND_HUB_STORAGE_CLI_TOKEN-}
+      WIND_HUB_ENERGY_MANAGER_QUERY_TOKEN: ${WIND_HUB_ENERGY_MANAGER_QUERY_TOKEN-}
+      WIND_HUB_ENERGY_MANAGER_CONTROL_TOKEN: ${WIND_HUB_ENERGY_MANAGER_CONTROL_TOKEN-}
+      WIND_HUB_ENERGY_MANAGER_CONFIG_TOKEN: ${WIND_HUB_ENERGY_MANAGER_CONFIG_TOKEN-}
     stdin_open: true
     tty: true
     networks: [windhub]
@@ -54,6 +63,9 @@ services:
     environment:
       <<: *business-env
       SERVICE_ID: ${COLLECTOR_RT_ID:-collector-realtime}
+      WIND_HUB_COLLECTOR_QUERY_TOKEN: ${WIND_HUB_COLLECTOR_QUERY_TOKEN:?}
+      WIND_HUB_COLLECTOR_CONTROL_TOKEN: ${WIND_HUB_COLLECTOR_CONTROL_TOKEN:?}
+      WIND_HUB_COLLECTOR_CONFIG_TOKEN: ${WIND_HUB_COLLECTOR_CONFIG_TOKEN:?}
     networks: [windhub]
     volumes:
       - collector-data:/app/data/collector
@@ -66,6 +78,9 @@ services:
     environment:
       <<: *business-env
       SERVICE_ID: ${COLLECTOR_REL_ID:-collector-reliable}
+      WIND_HUB_COLLECTOR_QUERY_TOKEN: ${WIND_HUB_COLLECTOR_QUERY_TOKEN:?}
+      WIND_HUB_COLLECTOR_CONTROL_TOKEN: ${WIND_HUB_COLLECTOR_CONTROL_TOKEN:?}
+      WIND_HUB_COLLECTOR_CONFIG_TOKEN: ${WIND_HUB_COLLECTOR_CONFIG_TOKEN:?}
     networks: [windhub]
     volumes:
       - collector-reliable-data:/app/data/collector
@@ -73,11 +88,13 @@ services:
 
   sink:
     image: *windhub-image
-    hostname: sink
     command: ["serve", "sink"]
     environment:
       <<: *business-env
       SERVICE_ID: ${SINK_ID:-sink-main}
+      WIND_HUB_SINK_QUERY_TOKEN: ${WIND_HUB_SINK_QUERY_TOKEN:?}
+      WIND_HUB_SINK_CONTROL_TOKEN: ${WIND_HUB_SINK_CONTROL_TOKEN:?}
+      WIND_HUB_SINK_CONFIG_TOKEN: ${WIND_HUB_SINK_CONFIG_TOKEN:?}
       WIND_HUB_GATEWAY_SINK_TOKEN: ${WIND_HUB_GATEWAY_SINK_TOKEN-}
     networks: [windhub]
     volumes:
@@ -109,10 +126,36 @@ services:
       SERVICE_ID: ${COMMANDER_ID:-commander-main}
       WIND_HUB_COMMANDER_CLI_TOKEN: ${WIND_HUB_COMMANDER_CLI_TOKEN-}
       WIND_HUB_COMMANDER_GATEWAY_TOKEN: ${WIND_HUB_COMMANDER_GATEWAY_TOKEN-}
+      WIND_HUB_COMMANDER_ENERGY_MANAGER_TOKEN: ${WIND_HUB_COMMANDER_ENERGY_MANAGER_TOKEN-}
       WIND_HUB_GATEWAY_COMMANDER_TOKEN: ${WIND_HUB_GATEWAY_COMMANDER_TOKEN-}
+      # No recovery authority is assumed. Operator mounts verified mTLS
+      # credentials with a private Compose override only when deployed.
+      WIND_HUB_COMMANDER_RECOVERY_AUTHORITY_URL: ${WIND_HUB_COMMANDER_RECOVERY_AUTHORITY_URL-}
+      WIND_HUB_COMMANDER_RECOVERY_CA_CERT: ${WIND_HUB_COMMANDER_RECOVERY_CA_CERT-}
+      WIND_HUB_COMMANDER_RECOVERY_CLIENT_CERT: ${WIND_HUB_COMMANDER_RECOVERY_CLIENT_CERT-}
+      WIND_HUB_COMMANDER_RECOVERY_CLIENT_KEY: ${WIND_HUB_COMMANDER_RECOVERY_CLIENT_KEY-}
+      WIND_HUB_COMMANDER_RECOVERY_AUTHORITY_TOKEN: ${WIND_HUB_COMMANDER_RECOVERY_AUTHORITY_TOKEN-}
+      WIND_HUB_COMMANDER_RECOVERY_OPERATOR_TOKEN: ${WIND_HUB_COMMANDER_RECOVERY_OPERATOR_TOKEN-}
     networks: [windhub]
     volumes:
       - commander-data:/app/data/commander
+    restart: unless-stopped
+
+  energy-manager:
+    image: *windhub-image
+    hostname: energy-manager
+    command: ["serve", "energy-manager"]
+    environment:
+      <<: *business-env
+      SERVICE_ID: ${ENERGY_MANAGER_ID:-energy-manager-main}
+      WIND_HUB_ENERGY_MANAGER_QUERY_TOKEN: ${WIND_HUB_ENERGY_MANAGER_QUERY_TOKEN:?}
+      WIND_HUB_ENERGY_MANAGER_CONTROL_TOKEN: ${WIND_HUB_ENERGY_MANAGER_CONTROL_TOKEN:?}
+      WIND_HUB_ENERGY_MANAGER_CONFIG_TOKEN: ${WIND_HUB_ENERGY_MANAGER_CONFIG_TOKEN:?}
+      WIND_HUB_COMMANDER_ENERGY_MANAGER_TOKEN: ${WIND_HUB_COMMANDER_ENERGY_MANAGER_TOKEN:?}
+      WIND_HUB_ENERGY_MANAGER_DATA_DIR: /app/data/energy-manager
+    networks: [windhub]
+    volumes:
+      - energy-manager-data:/app/data/energy-manager
     restart: unless-stopped
 
   gateway-g1:
@@ -248,3 +291,4 @@ volumes:
   commander-data:
   storage-data:
   generator-data:
+  energy-manager-data:

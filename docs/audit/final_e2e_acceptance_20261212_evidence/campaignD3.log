@@ -1,0 +1,16 @@
+===== ER_NATS_ALL =====
+=========================== short test summary info ============================
+FAILED tests/cross_module/test_xmod_fault_recovery_real.py::test_xmod_001_nats_outage_and_source_driven_recovery[ads]
+FAILED tests/cross_module/test_xmod_fault_recovery_real.py::test_xmod_001_nats_outage_and_source_driven_recovery[iec104]
+2 failed, 1 passed in 250.51s (0:04:10)
+===== ER_KAFKA_STORAGE_ALL =====
+=========================== short test summary info ============================
+FAILED tests/cross_module/test_xmod_fault_recovery_real.py::test_xmod_003_storage_backpressure_and_replay[kafka-iec104]
+FAILED tests/cross_module/test_xmod_fault_recovery_real.py::test_xmod_003_storage_backpressure_and_replay[storage-iec104]
+2 failed, 2 passed in 39.71s
+===== TC004_RETRY =====
+/home/luosh/miniconda3/envs/wind-hub/lib/python3.11/site-packages/grpc/_channel.py:999: grpc._channel._InactiveRpcError: <_InactiveRpcError of RPC that terminated with:
+=========================== short test summary info ============================
+FAILED tests/cross_module/test_xmod_tc_004_real.py::test_xmod_tc_004_vendor_gateway_commander_real_plc[modbus]
+1 failed in 0.66s
+===== DONE =====

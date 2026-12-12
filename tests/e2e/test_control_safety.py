@@ -243,7 +243,7 @@ def test_ctrl10_actual_vendor_license_database_and_server_are_live(
     assert len(token) >= 8
     # Read-only scalar query has to be supplied for the actual vendor schema.
     license_sql = _sql(live_e2e["control_safety"]["CTRL-10"]["license_sql"])
-    password = os.environ["WIND_HUB_D12_DCEMS_DB_PASSWORD"]
+    password = os.environ[dcems["db_password_env"]]
     result = subprocess.run(
         [
             "docker",

@@ -1,11 +1,7 @@
 """Shared Domain 工程单位。
 
-Unit / Quantity 是不可变值对象；单位集合由配置（units.yaml）定义并
-经 UnitCatalog 随 ConfigSnapshot 传递，不在代码中枚举。
-
-UnitCatalog 由配置（units.yaml）构造并随 ConfigSnapshot 传递，是不可变
-值对象而非全局可变 Singleton；Domain 不读取文件，目录完整性在构建时
-一次校验完成。
+Unit / Quantity 是不可变值对象，单位集合来自正式类型化运行配置。
+UnitCatalog 是非全局共享的不可变目录，Domain 不读取文件。
 """
 
 from __future__ import annotations
@@ -23,7 +19,7 @@ class Quantity:
     这里表达业务量类别，而不是纯物理量纲。例如有功、无功和视在功率
     具有相同物理量纲，但在业务语义上不可互换，因此分别建模。
 
-    具体 Quantity 集合由配置（units.yaml）定义；Domain 只固定身份
+    具体 Quantity 集合由类型化配置定义；Domain 只固定身份
     语义（字符串 ID 值对象），不枚举全部工程量。
     """
 
@@ -51,7 +47,7 @@ class Unit:
 
     base_value = value * scale_to_base + offset_to_base
 
-    unit_id 提供稳定语义身份（配置 units.yaml 的 Mapping Key），symbol
+    unit_id 提供稳定语义身份（正式配置中的稳定单位 ID），symbol
     提供工程显示符号；基准单位由 UnitCatalog 按 Quantity 集中维护，
     Unit 自身不重复声明。
     """
@@ -95,9 +91,13 @@ def convert_value(value: float, source: Unit, target: Unit) -> float:
     """
     if source.quantity != target.quantity:
         raise ValueError(f"incompatible unit quantities: {source.quantity} -> {target.quantity}")
-
+    if isinstance(value, bool) or not isfinite(value):
+        raise ValueError("unit conversion requires a finite numeric value")
     base_value = value * source.scale_to_base + source.offset_to_base
-    return (base_value - target.offset_to_base) / target.scale_to_base
+    converted = (base_value - target.offset_to_base) / target.scale_to_base
+    if not isfinite(converted):
+        raise ValueError("unit conversion result is not finite")
+    return converted
 
 
 @dataclass(frozen=True, slots=True)
@@ -114,8 +114,21 @@ class UnitCatalog:
     base_units: Mapping[str, str]
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "units", MappingProxyType(dict(self.units)))
-        object.__setattr__(self, "base_units", MappingProxyType(dict(self.base_units)))
+        units = dict(self.units)
+        bases = dict(self.base_units)
+        for key, unit in units.items():
+            if key != unit.unit_id:
+                raise ValueError("UnitCatalog key differs from Unit identity")
+        for quantity_id, base_unit_id in bases.items():
+            base_unit = units.get(base_unit_id)
+            if (
+                base_unit is None
+                or base_unit.quantity.quantity_id != quantity_id
+                or not base_unit.is_base_transform
+            ):
+                raise ValueError("UnitCatalog base Unit is missing or invalid")
+        object.__setattr__(self, "units", MappingProxyType(units))
+        object.__setattr__(self, "base_units", MappingProxyType(bases))
 
     @classmethod
     def build(

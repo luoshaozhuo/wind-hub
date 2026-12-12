@@ -202,9 +202,21 @@ def _instant_backoff(monkeypatch: pytest.MonkeyPatch, delays: list[float]) -> No
     monkeypatch.setattr(asyncio, "wait_for", wait_for)
 
 
-async def test_retry_uses_backoff_and_honors_max_attempts(
+async def _drain_retry(consumer: KafkaStorageConsumer) -> None:
+    """Run scheduled partition-resume tasks (instant backoff) to completion."""
+    pending = [task for task in consumer._retry_tasks.values() if not task.done()]
+    if pending:
+        await asyncio.gather(*pending, return_exceptions=True)
+
+
+async def test_retry_backoff_growth_is_bounded_and_never_raises(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """max_attempts 只封顶退避增长；持续故障保有界退避重试（§7.9）。
+
+    重试预算耗尽不得向调用方抛错击穿消费进程或殃及健康分区（§8.2.10）：
+    未提交前缀原样保留，延迟封顶在 max_ms 内继续重排。
+    """
     tp = TopicPartition(TOPIC, 0)
     broker = _Consumer([tp])
     ingestion = _Ingestion([WriteUnconfirmedError("unknown")] * 3)
@@ -218,13 +230,12 @@ async def test_retry_uses_backoff_and_honors_max_attempts(
     delays: list[float] = []
     _instant_backoff(monkeypatch, delays)
 
-    for _ in range(2):
+    for _ in range(3):
         await consumer._process_partition(tp, [_record(tp, 0)], asyncio.Semaphore(1))
-    with pytest.raises(WriteUnconfirmedError):
-        await consumer._process_partition(tp, [_record(tp, 0)], asyncio.Semaphore(1))
+        await _drain_retry(consumer)
 
-    assert delays == [0.5, 1.0]
-    assert broker.seeks == [(tp, 0), (tp, 0)]
+    assert delays == [0.5, 1.0, 1.0]
+    assert broker.seeks == [(tp, 0)] * 3
     assert broker.commits == []
     assert consumer._retry_failures[tp] == 3
 
@@ -247,6 +258,7 @@ async def test_unlimited_retry_is_bounded_and_success_resets_failures(
 
     for _ in range(40):
         await consumer._process_partition(tp, [_record(tp, 0)], asyncio.Semaphore(1))
+        await _drain_retry(consumer)
     assert delays[-1] == 1.0
     assert consumer._retry_failures[tp] == 40
 
@@ -268,9 +280,11 @@ async def test_commit_failure_replays_original_cursor_then_recovers(
 
     await consumer._process_partition(tp, [_record(tp, 4)], asyncio.Semaphore(1))
 
+    # 逻辑回卷立即发生；物理 seek/恢复由退避任务执行。
+    assert state.offsets.next_commit_offset == 4
+    await _drain_retry(consumer)
     assert broker.commits == [{tp: 5}]
     assert broker.seeks == [(tp, 4)]
-    assert state.offsets.next_commit_offset == 4
     assert consumer._retry_failures == {tp: 1}
 
     await consumer._process_partition(tp, [_record(tp, 4)], asyncio.Semaphore(1))
@@ -292,13 +306,14 @@ async def test_commit_timeout_replays_original_cursor(
 
     await consumer._process_partition(tp, [_record(tp, 4)], asyncio.Semaphore(1))
 
+    assert state.offsets.next_commit_offset == 4
+    await _drain_retry(consumer)
     assert broker.commits == [{tp: 5}]
     assert broker.seeks == [(tp, 4)]
-    assert state.offsets.next_commit_offset == 4
     assert consumer._retry_failures == {tp: 1}
 
 
-async def test_retry_rewinds_to_earliest_unconfirmed_not_batch_end(
+async def test_retry_rewinds_to_original_uncommitted_prefix_not_batch_end(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     tp = TopicPartition(TOPIC, 0)
@@ -327,9 +342,11 @@ async def test_retry_rewinds_to_earliest_unconfirmed_not_batch_end(
         asyncio.Semaphore(1),
     )
 
-    assert broker.seeks == [(tp, 7)]
-    assert consumer._assignments[tp].offsets.next_commit_offset == 7
-    assert consumer._assignments[tp].offsets.highest_delivered_offset == 6
+    # 部分写成功但未提交：回卷到原始未提交前缀（5），不得跳过中间
+    # Offset（§8.2.1/2）；5、6 的重放由身份幂等收口（STO-TC-006）。
+    assert consumer._assignments[tp].offsets.next_commit_offset == 5
+    await _drain_retry(consumer)
+    assert broker.seeks == [(tp, 5)]
     assert broker.commits == []
 
 
@@ -562,6 +579,71 @@ async def test_retry_rejected_by_durable_evidence_does_not_resume(
     assert state.blocked
     assert broker.seeks == []
     assert broker.resumed == []
+
+
+async def test_capacity_and_sqlite_errors_retry_without_durable_block(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """容量/SQLite 瞬态错误必须可重试：不落 DLQ、不产生持久分区阻断（§7.1~7.4）。
+
+    健康分区与管理面不受影响；恢复后原记录从原始未提交前缀重新执行。
+    """
+    import sqlite3
+
+    from storage_service.infrastructure.adapters.outbound.metadata_store import (
+        IdentityCapacityUnavailableError,
+    )
+
+    for error in (
+        IdentityCapacityUnavailableError("safety reserve exhausted"),
+        sqlite3.OperationalError("database is locked"),
+        sqlite3.DatabaseError("database or disk is full"),
+    ):
+        tp = TopicPartition(TOPIC, 0)
+        broker = _Consumer([tp])
+        metadata = _Metadata()
+        consumer = _build(monkeypatch, broker, _Ingestion([error]), metadata=metadata)
+        state = _own(consumer, tp, cursor=4)
+        _instant_backoff(monkeypatch, [])
+
+        await consumer._process_partition(tp, [_record(tp, 4)], asyncio.Semaphore(1))
+        await _drain_retry(consumer)
+
+        assert metadata.blocked == {}
+        assert not state.blocked
+        assert state.offsets.next_commit_offset == 4
+        assert broker.commits == []
+        assert broker.seeks == [(tp, 4)]
+        assert consumer._retry_failures == {tp: 1}
+
+
+async def test_capacity_pressure_is_an_observable_bounded_event(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """容量压力必须产生真实可观察事件，且 60s 窗口限流防事件风暴（§3）。"""
+    from storage_service.infrastructure.adapters.outbound.metadata_store import (
+        IdentityCapacityUnavailableError,
+    )
+
+    tp = TopicPartition(TOPIC, 0)
+    broker = _Consumer([tp])
+    ingestion = _Ingestion([IdentityCapacityUnavailableError("full")] * 3)
+    consumer = _build(monkeypatch, broker, ingestion, metadata=_Metadata())
+    _own(consumer, tp, cursor=4)
+    _instant_backoff(monkeypatch, [])
+
+    for _ in range(3):
+        await consumer._process_partition(tp, [_record(tp, 4)], asyncio.Semaphore(1))
+        await _drain_retry(consumer)
+
+    pressure = [
+        event
+        for event in consumer._metrics.events()
+        if event.error_code == "IDENTITY_CAPACITY_PRESSURE"
+    ]
+    assert pressure, "容量压力必须留下可观察事件"
+    assert len(pressure) == 1, "持续压力须限流为单事件，不得形成事件/日志风暴"
+    assert consumer._metrics.events()[-1].message, "事件必须携带可诊断消息"
 
 
 async def test_three_partition_fifo_with_cross_partition_parallelism(
@@ -1003,7 +1085,15 @@ async def test_stop_wakes_empty_cross_poll_wait_and_flushes_admitted_row(
 async def test_dispatcher_failure_releases_queued_buffer_and_closes_consumer(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A fatal processing error must not retain uncommitted prefetched rows."""
+    """调度器级致命（BaseException）不得滞留已预取的未提交行。
+
+    分区级 Exception 已按 §3.2 隔离为有界重试（见下一用例）；本用例钉住
+    真正致命路径的资源收尾：预计入账归零、消费者关闭、零提交。
+    """
+
+    class _FatalError(BaseException):
+        pass
+
     tp = TopicPartition(TOPIC, 0)
     writing = asyncio.Event()
     release = asyncio.Event()
@@ -1039,7 +1129,7 @@ async def test_dispatcher_failure_releases_queued_buffer_and_closes_consumer(
         async def process(self, **_kwargs: object) -> None:
             writing.set()
             await release.wait()
-            raise RuntimeError("injected fatal processing error")
+            raise _FatalError("injected fatal processing error")
 
     broker = _PollingConsumer()
     consumer = _build(monkeypatch, broker, _FailingIngestion())
@@ -1052,10 +1142,10 @@ async def test_dispatcher_failure_releases_queued_buffer_and_closes_consumer(
             while consumer._metrics.snapshot().buffer_rows < 3:
                 await asyncio.sleep(0)
         release.set()
-        with pytest.raises(ExceptionGroup) as raised:
+        with pytest.raises(BaseExceptionGroup) as raised:
             await asyncio.wait_for(task, timeout=2)
         assert any(
-            isinstance(exc, RuntimeError) and "injected fatal" in str(exc)
+            isinstance(exc, _FatalError) and "injected fatal" in str(exc)
             for exc in raised.value.exceptions
         )
         snapshot = consumer._metrics.snapshot()
@@ -1068,6 +1158,70 @@ async def test_dispatcher_failure_releases_queued_buffer_and_closes_consumer(
         if not task.done():
             consumer.request_stop()
             await asyncio.wait_for(asyncio.gather(task, return_exceptions=True), timeout=2)
+
+
+async def test_unexpected_partition_error_is_isolated_without_commit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """RuntimeError/ValueError 等意外异常不越过未确认 Offset、不杀死调度循环。
+
+    §3.2 验收：故障分区回卷至原始未提交前缀并暂停退避；零提交；调度器
+    与其它分区继续存活。
+    """
+    tp = TopicPartition(TOPIC, 0)
+    writing = asyncio.Event()
+    release = asyncio.Event()
+
+    class _GatedFailingIngestion:
+        async def process(self, **_kwargs: object) -> None:
+            writing.set()
+            await release.wait()
+            raise RuntimeError("injected unexpected partition error")
+
+    class _PollingConsumer(_Consumer):
+        def __init__(self) -> None:
+            super().__init__([tp])
+            self.polls = 0
+
+        async def getmany(self, **_kwargs: object) -> dict[TopicPartition, list[object]]:
+            self.polls += 1
+            if self.polls == 1:
+                return {
+                    tp: [
+                        SimpleNamespace(
+                            topic=tp.topic,
+                            partition=tp.partition,
+                            offset=0,
+                            key=None,
+                            value=b"record",
+                        )
+                    ]
+                }
+            await asyncio.sleep(0.01)
+            return {}
+
+    broker = _PollingConsumer()
+    consumer = _build(monkeypatch, broker, _GatedFailingIngestion())
+    _own(consumer, tp)
+    task = asyncio.create_task(consumer.run())
+    try:
+        await asyncio.wait_for(writing.wait(), timeout=2)
+        release.set()
+        async with asyncio.timeout(2):
+            while tp not in consumer._retry_tasks and not consumer._retry_failures.get(tp):
+                await asyncio.sleep(0)
+        assert not task.done(), "意外分区异常不得杀死全局调度循环"
+        assert broker.commits == []
+        state = consumer._assignments[tp]
+        assert state.offsets.next_commit_offset == 0
+        assert broker.paused == [tp], "故障分区立即暂停，退避期内不得消费后续记录"
+        assert broker.resumed == []
+        await asyncio.wait_for(_drain_retry(consumer), timeout=5)
+        assert broker.resumed == [tp], "退避结束后仅原分区按原游标恢复"
+    finally:
+        release.set()
+        consumer.request_stop()
+        await asyncio.wait_for(asyncio.gather(task, return_exceptions=True), timeout=2)
 
 
 async def test_normal_stop_drains_admitted_batches_before_kafka_close(

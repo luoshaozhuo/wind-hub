@@ -6,7 +6,6 @@ import asyncio
 import json
 import os
 import shlex
-import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -21,33 +20,14 @@ from typer.core import TyperGroup
 from cli.configuration_commands import configuration
 from contracts import common_pb2 as common_pb
 from contracts import common_pb2_grpc as common_rpc
-from contracts import configuration_pb2 as configuration_pb
-from contracts import configuration_pb2_grpc as configuration_rpc
 from core.infrastructure.service_endpoint import validate_service_endpoint
+from deployment import service as deployment_service
 
-app = typer.Typer(no_args_is_help=True, add_completion=False)
-services = typer.Typer(help="Inspect and manage business OCI services.")
-deployment = typer.Typer(help="Deploy or inspect the isolated business Compose project.")
-app.add_typer(configuration, name="config")
-app.add_typer(services, name="service")
-app.add_typer(deployment, name="deploy")
-
-_BUSINESS = frozenset(
-    {
-        "collector-realtime",
-        "collector-reliable",
-        "sink",
-        "storage",
-        "commander",
-        "gateway-g1",
-        "gateway-g2",
-        "data-generator",
-    }
-)
 _DEFAULT_CONFIG = Path("/opt/wind-hub/deploy/cli.yaml")
 
 
 def _bootstrap(path: Path) -> dict[str, Any]:
+    """Validate the CLI-owned bootstrap before passing typed deployment settings."""
     if not path.is_file() or path.is_symlink():
         raise ValueError("CLI bootstrap YAML does not exist or is a symlink")
     source = yaml.safe_load(path.read_text(encoding="utf-8"))
@@ -74,8 +54,34 @@ def _bootstrap(path: Path) -> dict[str, Any]:
     return source
 
 
-def _cli_config(path: Path | None) -> dict[str, Any]:
-    return _bootstrap(path or Path(os.environ.get("WIND_HUB_CLI_BOOTSTRAP", _DEFAULT_CONFIG)))
+def _deployment_settings(path: Path | None) -> deployment_service.DeploymentSettings:
+    """Adapt CLI-specific YAML to a UI-independent deployment input contract."""
+    source_path = path or Path(os.environ.get("WIND_HUB_CLI_BOOTSTRAP", _DEFAULT_CONFIG))
+    source = _bootstrap(source_path)
+    return deployment_service.DeploymentSettings(
+        configuration_endpoint=source["configuration"]["endpoint"],
+        compose_file=Path(source["docker"]["compose_file"]),
+        project=source["docker"]["project"],
+        input_files=(source_path,),
+    )
+
+
+app = typer.Typer(no_args_is_help=True, add_completion=False)
+services = typer.Typer(help="Inspect and manage business OCI services.")
+deployment = typer.Typer(help="Deploy or inspect the isolated business Compose project.")
+app.add_typer(configuration, name="config")
+app.add_typer(services, name="service")
+app.add_typer(deployment, name="deploy")
+
+
+def _deployment_call(operation: Any, *args: Any, **kwargs: Any) -> Any:
+    """Only the CLI translates domain failures to terminal exit semantics."""
+    try:
+        return operation(*args, **kwargs)
+    except deployment_service.DeploymentExecutionError as exc:
+        raise typer.Exit(code=exc.code) from exc
+    except (deployment_service.DeploymentError, OSError, ValueError) as exc:
+        raise typer.BadParameter(str(exc)) from exc
 
 
 @services.command("status")
@@ -118,207 +124,34 @@ def status(
 
 @services.command("compose")
 def compose(
-    action: str = typer.Argument(..., help="up, down, start, stop, ps, logs"),
+    action: str = typer.Argument(..., help="up, stop, start, ps, logs"),
     service: str = typer.Argument(..., help="explicit business service name"),
     config: Path | None = typer.Option(None, "--config"),
 ) -> None:
-    """Operate one business service; Configuration and infra are excluded."""
-    if action not in {"up", "stop", "start", "ps", "logs"}:
-        raise typer.BadParameter("only up/stop/start/ps/logs are allowed")
-    if service not in _BUSINESS:
-        raise typer.BadParameter("Configuration and infrastructure are not CLI-managed")
-    command, available = _business_compose_command(config)
-    if service not in available:
-        raise typer.BadParameter("business service is not present in Compose")
-    if action == "up":
-        _execute_compose([*command, "config", "--quiet"])
-        _configuration_ready(config, [service])
-        command.extend(("up", "-d", "--no-deps", service))
-    elif action == "logs":
-        command.extend(("logs", "--tail", "100", "--", service))
-    else:
-        command.extend((action, service))
-    try:
-        result = subprocess.run(
-            command,
-            check=False,
-            timeout=120,
-            stdin=subprocess.DEVNULL,
-        )
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        raise typer.BadParameter(str(exc)) from exc
-    if result.returncode:
-        raise typer.Exit(code=result.returncode)
+    """Operate one authorized service through the Deployment application."""
 
+    def execute() -> None:
+        deployment_service.validate_service_selection(action, service)
+        deployment_service.operate_service(action, service, _deployment_settings(config))
 
-def _configuration_ready(config: Path | None, selected: list[str]) -> None:
-    """Verify each selected service against live Configuration before Docker up."""
-    bootstrap = _cli_config(config)
-    command, _ = _business_compose_command(config)
-    try:
-        resolved = subprocess.run(
-            [*command, "config", "--format", "json"],
-            check=True,
-            capture_output=True,
-            text=True,
-            timeout=30,
-        )
-        services_config = json.loads(resolved.stdout)["services"]
-        if not isinstance(services_config, dict):
-            raise ValueError("resolved Compose services are invalid")
-        roles: dict[str, configuration_pb.ServiceType.ValueType] = {
-            "collector-realtime": configuration_pb.SERVICE_COLLECTOR,
-            "collector-reliable": configuration_pb.SERVICE_COLLECTOR,
-            "sink": configuration_pb.SERVICE_SINK,
-            "storage": configuration_pb.SERVICE_STORAGE,
-            "commander": configuration_pb.SERVICE_COMMANDER,
-            "gateway-g1": configuration_pb.SERVICE_GATEWAY,
-            "gateway-g2": configuration_pb.SERVICE_GATEWAY,
-            "data-generator": configuration_pb.SERVICE_DATA_GENERATOR,
-        }
-        gateway_networks = {
-            "gateway-g1": "plant_control",
-            "gateway-g2": "device_field",
-        }
-        if all(name in services_config for name in gateway_networks):
-            gateway_ids = [
-                services_config[name]["environment"]["SERVICE_ID"] for name in gateway_networks
-            ]
-            if not all(isinstance(value, str) and value.strip() for value in gateway_ids):
-                raise ValueError("Gateway Service ID is missing")
-            if len(set(gateway_ids)) != len(gateway_ids):
-                raise ValueError("G1 and G2 must use distinct Service IDs")
-        identities: list[tuple[str, configuration_pb.ServiceType.ValueType, str]] = []
-        for name in selected:
-            environment = services_config[name]["environment"]
-            service_id = environment["SERVICE_ID"]
-            if not isinstance(service_id, str) or not service_id.strip():
-                raise ValueError(f"business Service ID is missing for {name}")
-            if environment["CONFIGURATION_ENDPOINT"] != bootstrap["configuration"]["endpoint"]:
-                raise ValueError(f"Configuration endpoint mismatch for {name}")
-            identities.append((service_id, roles[name], name))
-        if len({item[0] for item in identities}) != len(identities):
-            raise ValueError("multiple business services use the same Service ID")
-        with grpc.insecure_channel(bootstrap["configuration"]["endpoint"]) as channel:
-            stub = configuration_rpc.ConfigurationServiceStub(channel)
-            if not stub.GetDatabaseInfo(common_pb.Empty(), timeout=10).ready:
-                raise ValueError("Configuration is not READY")
-            for service_id, role, service_name in identities:
-                response = stub.GetServiceRuntimeConfig(
-                    configuration_pb.GetServiceRuntimeConfigRequest(
-                        service_id=service_id,
-                        service_type=role,
-                    ),
-                    timeout=15,
-                )
-                if response.service_id != service_id or response.service_type != role:
-                    raise ValueError(f"Configuration returned a mismatched service: {service_id}")
-                branch = {
-                    configuration_pb.SERVICE_COLLECTOR: "collector",
-                    configuration_pb.SERVICE_SINK: "sink",
-                    configuration_pb.SERVICE_STORAGE: "storage",
-                    configuration_pb.SERVICE_COMMANDER: "commander",
-                    configuration_pb.SERVICE_GATEWAY: "gateway",
-                    configuration_pb.SERVICE_DATA_GENERATOR: "data_generator",
-                }[role]
-                if response.WhichOneof("config") != branch:
-                    raise ValueError(f"Configuration has no {branch} DTO for {service_id}")
-                bind_host = getattr(response, branch).service.bind_host
-                if bind_host in {"127.0.0.1", "::1", "localhost"} or not bind_host:
-                    raise ValueError(
-                        f"{service_id}: loopback gRPC bind address is unreachable from "
-                        "the Docker management bridge; provision Configuration first"
-                    )
-                if role == configuration_pb.SERVICE_GATEWAY:
-                    network_name = gateway_networks[service_name]
-                    network = (
-                        services_config[service_name].get("networks", {}).get(network_name, {})
-                    )
-                    industrial_ip = network.get("ipv4_address")
-                    opposite_network = next(
-                        value for name, value in gateway_networks.items() if name != service_name
-                    )
-                    if opposite_network in services_config[service_name].get("networks", {}):
-                        raise ValueError(
-                            f"{service_id}: Gateway role cannot attach to " f"{opposite_network}"
-                        )
-                    if not isinstance(industrial_ip, str) or not industrial_ip:
-                        raise ValueError(f"{service_id}: missing {network_name} industrial address")
-                    for task in response.gateway.tasks:
-                        if task.effective_enabled and task.listen_host != industrial_ip:
-                            raise ValueError(
-                                f"{service_id} Task {task.id} must bind {industrial_ip} "
-                                f"on {network_name}; configured {task.listen_host!r}"
-                            )
-    except (
-        grpc.RpcError,
-        OSError,
-        ValueError,
-        KeyError,
-        TypeError,
-        subprocess.SubprocessError,
-        json.JSONDecodeError,
-    ) as exc:
-        raise typer.BadParameter(f"business deployment preflight failed: {exc}") from exc
-
-
-def _business_compose_command(config: Path | None) -> tuple[list[str], set[str]]:
-    """Resolve the single authorized project and only currently defined business services."""
-    settings = _cli_config(config)
-    compose_file = Path(settings["docker"]["compose_file"])
-    document = yaml.safe_load(compose_file.read_text(encoding="utf-8"))
-    if not isinstance(document, dict) or not isinstance(document.get("services"), dict):
-        raise typer.BadParameter("Compose must define a services mapping")
-    env_file = compose_file.parent / ".env"
-    if not env_file.is_file() or env_file.is_symlink():
-        raise typer.BadParameter("business Compose requires a regular .env beside compose.yaml")
-    defined = set(document["services"])
-    available = defined & _BUSINESS
-    if not available:
-        raise typer.BadParameter("Compose has no managed business services")
-    return [
-        "docker",
-        "compose",
-        "-p",
-        settings["docker"]["project"],
-        "-f",
-        str(compose_file),
-        "--env-file",
-        str(env_file),
-    ], available
-
-
-def _execute_compose(command: list[str]) -> None:
-    """Run only an approved Compose operation and propagate its exit code."""
-    try:
-        result = subprocess.run(
-            command,
-            check=False,
-            timeout=120,
-            stdin=subprocess.DEVNULL,
-        )
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        raise typer.BadParameter(str(exc)) from exc
-    if result.returncode:
-        raise typer.Exit(code=result.returncode)
+    _deployment_call(execute)
 
 
 @deployment.command("validate")
 def deploy_validate(
     config: Path | None = typer.Option(None, "--config"),
 ) -> None:
-    """Validate the exact authoritative Compose configuration before deployment."""
-    command, _ = _business_compose_command(config)
-    _execute_compose([*command, "config", "--quiet"])
+    """Validate Compose and live Configuration through shared deployment logic."""
+    _deployment_call(lambda: deployment_service.validate(_deployment_settings(config)))
 
 
 @deployment.command("plan")
 def deploy_plan(
     config: Path | None = typer.Option(None, "--config"),
 ) -> None:
-    """List only declared business services without contacting Configuration."""
-    _, available = _business_compose_command(config)
-    print(json.dumps({"project": "windhub-business", "services": sorted(available)}))
+    """List declared business services."""
+    plan = _deployment_call(lambda: deployment_service.plan(_deployment_settings(config)))
+    print(json.dumps(plan))
 
 
 @deployment.command("up")
@@ -327,29 +160,20 @@ def deploy_up(
     all_services: bool = typer.Option(False, "--all", help="All configured business services"),
     config: Path | None = typer.Option(None, "--config"),
 ) -> None:
-    """Start only requested business services from the authoritative Compose."""
-    command, available = _business_compose_command(config)
-    selected = list(names or [])
-    if all_services and selected:
-        raise typer.BadParameter("--all cannot be combined with named services")
-    if all_services:
-        selected = sorted(available)
-    if not selected:
-        raise typer.BadParameter("name at least one service or use --all")
-    if len(selected) != len(set(selected)) or set(selected) - available:
-        raise typer.BadParameter("unknown, duplicate or disabled Compose business service")
-    _execute_compose([*command, "config", "--quiet"])
-    _configuration_ready(config, selected)
-    _execute_compose([*command, "up", "-d", "--no-deps", *selected])
+    """Start requested business services using the shared safe deployment contract."""
+    _deployment_call(
+        lambda: deployment_service.up(
+            list(names or []), all_services=all_services, settings=_deployment_settings(config)
+        )
+    )
 
 
 @deployment.command("status")
 def deploy_status(
     config: Path | None = typer.Option(None, "--config"),
 ) -> None:
-    """Inspect only the business Compose project."""
-    command, _ = _business_compose_command(config)
-    _execute_compose([*command, "ps"])
+    """Inspect only business Compose services."""
+    _deployment_call(lambda: deployment_service.status(_deployment_settings(config)))
 
 
 @deployment.command("down")
@@ -357,11 +181,10 @@ def deploy_down(
     confirm: bool = typer.Option(False, "--yes", help="Explicitly stop the business project"),
     config: Path | None = typer.Option(None, "--config"),
 ) -> None:
-    """Stop/remove business containers; never remove volumes or Configuration."""
-    if not confirm:
-        raise typer.BadParameter("deploy down requires explicit --yes")
-    command, _ = _business_compose_command(config)
-    _execute_compose([*command, "down"])
+    """Stop business project without deleting persistent data."""
+    _deployment_call(
+        lambda: deployment_service.down(confirm=confirm, settings=_deployment_settings(config))
+    )
 
 
 @services.command("info")

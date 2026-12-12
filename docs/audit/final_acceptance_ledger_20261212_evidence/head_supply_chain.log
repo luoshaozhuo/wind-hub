@@ -1,0 +1,8 @@
+rehearse: 2.1.0
+dcems align: 3
+supply_control_world: clean exit
+re-provision idempotent: True
+triggers: 56
+fk: 0 | integrity: ok
+dto-closure: True | hash: 8e8b7938ea00992a004f4a1180a2cecb867beec6a8fa7a8cfd786c82035bd004
+RELEASE_UNCHANGED: True

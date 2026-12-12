@@ -1,0 +1,163 @@
+"""Read only the exact Sink Redis keys supplied by Configuration point bindings.
+
+Sink stores one JSON object per key, including original sample_time and quality.
+No wildcard discovery, generated keys or implicit point mapping is permitted.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import math
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any
+
+from energy_manager.domain.value_objects.device import Sample
+
+
+class RedisStateError(ValueError):
+    """Redis payload does not satisfy the configured point contract."""
+
+
+def _command(*parts: str) -> bytes:
+    chunks = [f"*{len(parts)}\r\n".encode("ascii")]
+    for part in parts:
+        value = part.encode("utf-8")
+        chunks.extend((f"${len(value)}\r\n".encode("ascii"), value, b"\r\n"))
+    return b"".join(chunks)
+
+
+@dataclass(frozen=True, slots=True)
+class RedisPoint:
+    farm_id: str
+    device_id: str
+    role: str
+    redis_key: str
+    valid_for_s: float
+    unit: str
+
+    def __post_init__(self) -> None:
+        if (
+            not self.farm_id
+            or not self.role
+            or not self.redis_key
+            or not self.unit
+            or not math.isfinite(self.valid_for_s)
+            or self.valid_for_s <= 0
+        ):
+            raise RedisStateError("incomplete Redis point binding")
+
+
+class RedisStateReader:
+    """Short-lived RESP2 MGET requests with timeout, strict JSON and sample validation."""
+
+    def __init__(self, endpoint: str, *, timeout_s: float, password: str | None = None) -> None:
+        host, sep, port = endpoint.rpartition(":")
+        if not sep or not host or not port.isdecimal() or not 1 <= int(port) <= 65535:
+            raise RedisStateError("Redis endpoint must be host:port")
+        if not math.isfinite(timeout_s) or timeout_s <= 0:
+            raise RedisStateError("invalid Redis read timeout")
+        self._host, self._port, self._timeout = host, int(port), timeout_s
+        self._password = password
+
+    async def _line(self, reader: asyncio.StreamReader) -> bytes:
+        value = await asyncio.wait_for(reader.readline(), self._timeout)
+        if not value.endswith(b"\r\n"):
+            raise RedisStateError("incomplete Redis response")
+        if value.startswith(b"-"):
+            raise RedisStateError("Redis returned an error")
+        return value[:-2]
+
+    async def _bulk(self, reader: asyncio.StreamReader) -> bytes | None:
+        header = await self._line(reader)
+        if not header.startswith(b"$"):
+            raise RedisStateError("unexpected Redis bulk response")
+        length = int(header[1:])
+        if length == -1:
+            return None
+        if not 0 <= length <= 1_048_576:
+            raise RedisStateError("Redis sample too large")
+        value = await asyncio.wait_for(reader.readexactly(length + 2), self._timeout)
+        if not value.endswith(b"\r\n"):
+            raise RedisStateError("corrupt Redis bulk payload")
+        return value[:-2]
+
+    async def ping(self) -> None:
+        """Probe the real configured Redis dependency without fabricating sample health."""
+        reader, writer = await asyncio.wait_for(
+            asyncio.open_connection(self._host, self._port), self._timeout
+        )
+        try:
+            if self._password is not None:
+                writer.write(_command("AUTH", self._password))
+                await asyncio.wait_for(writer.drain(), self._timeout)
+                if await self._line(reader) != b"+OK":
+                    raise RedisStateError("Redis authentication failed")
+            writer.write(_command("PING"))
+            await asyncio.wait_for(writer.drain(), self._timeout)
+            if await self._line(reader) != b"+PONG":
+                raise RedisStateError("Redis did not acknowledge PING")
+        finally:
+            writer.close()
+            await writer.wait_closed()
+
+    async def read(self, bindings: tuple[RedisPoint, ...]) -> dict[tuple[str, str], Sample]:
+        if not bindings:
+            return {}
+        if len(bindings) > 4096 or len({b.redis_key for b in bindings}) != len(bindings):
+            raise RedisStateError("duplicate or oversized Redis point selection")
+        reader, writer = await asyncio.wait_for(
+            asyncio.open_connection(self._host, self._port), self._timeout
+        )
+        try:
+            if self._password is not None:
+                writer.write(_command("AUTH", self._password))
+                await asyncio.wait_for(writer.drain(), self._timeout)
+                if await self._line(reader) != b"+OK":
+                    raise RedisStateError("Redis authentication failed")
+            writer.write(_command("MGET", *(item.redis_key for item in bindings)))
+            await asyncio.wait_for(writer.drain(), self._timeout)
+            header = await self._line(reader)
+            if not header.startswith(b"*") or int(header[1:]) != len(bindings):
+                raise RedisStateError("Redis MGET length mismatch")
+            result: dict[tuple[str, str], Sample] = {}
+            for binding in bindings:
+                blob = await self._bulk(reader)
+                if blob is None:
+                    continue
+                try:
+                    payload: Any = json.loads(blob)
+                    if not isinstance(payload, dict):
+                        raise TypeError("Redis sample must be object")
+                    if (
+                        payload.get("wind_farm_id") != binding.farm_id
+                        or (binding.device_id and payload.get("device_id") != binding.device_id)
+                        or payload.get("point_id") != binding.redis_key.split(":")[-1]
+                    ):
+                        raise RedisStateError("Redis sample identity mismatch")
+                    raw = payload["value"]
+                    if type(raw) not in (float, int, bool, str):
+                        raise RedisStateError("unsupported Redis sample value")
+                    if isinstance(raw, float | int) and not math.isfinite(raw):
+                        raise RedisStateError("nonfinite Redis sample")
+                    original = datetime.fromisoformat(
+                        str(payload["sample_time"]).replace("Z", "+00:00")
+                    )
+                    if original.tzinfo is None:
+                        raise RedisStateError("source timestamp must be timezone-aware")
+                    quality = str(payload["quality"]).upper()
+                    result[(binding.device_id, binding.role)] = Sample(
+                        value=raw,
+                        source_timestamp=original.timestamp(),
+                        quality=quality,
+                        valid_for_s=binding.valid_for_s,
+                    )
+                except (KeyError, ValueError, TypeError, UnicodeDecodeError) as exc:
+                    raise RedisStateError(
+                        f"invalid Redis sample for {binding.device_id}/{binding.role}"
+                    ) from exc
+            return result
+        finally:
+            writer.close()
+            await writer.wait_closed()

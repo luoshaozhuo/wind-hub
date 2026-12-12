@@ -1,0 +1,341 @@
+"""Shared Deployment application: preflight, Compose ownership and lifecycle.
+
+Not a daemon, HTTP server, RPC provider or independent configuration store.
+Both CLI and future management adapters use this single implementation.
+"""
+
+from __future__ import annotations
+
+import fcntl
+import hashlib
+import json
+import subprocess
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import grpc
+import yaml
+
+from core.infrastructure.service_endpoint import validate_service_endpoint
+from deployment.infrastructure import configuration_client
+
+
+class DeploymentError(ValueError):
+    """Refused deployment request or failed safety precondition."""
+
+
+class DeploymentExecutionError(RuntimeError):
+    """Docker Compose terminated unsuccessfully with an exact exit code."""
+
+    def __init__(self, code: int) -> None:
+        super().__init__(f"Docker Compose exited with status {code}")
+        self.code = code
+
+
+_BUSINESS = frozenset(
+    {
+        "collector-realtime",
+        "collector-reliable",
+        "sink",
+        "storage",
+        "commander",
+        "gateway-g1",
+        "gateway-g2",
+        "data-generator",
+        "energy-manager",
+    }
+)
+
+
+def _fingerprints(paths: tuple[Path, ...]) -> tuple[tuple[int, int, str], ...]:
+    """Capture immutable input identity and bytes; reject symlink or missing data."""
+    result: list[tuple[int, int, str]] = []
+    for path in paths:
+        if path.is_symlink() or not path.is_file():
+            raise DeploymentError("deployment input is not a regular file")
+        stat = path.stat()
+        result.append((stat.st_dev, stat.st_ino, hashlib.sha256(path.read_bytes()).hexdigest()))
+    return tuple(result)
+
+
+@dataclass(frozen=True, slots=True)
+class DeploymentSettings:
+    """Caller-owned configuration, independent of CLI files or framework."""
+
+    configuration_endpoint: str
+    compose_file: Path
+    project: str
+    input_files: tuple[Path, ...] = ()
+    _input_snapshot: tuple[tuple[int, int, str], ...] = field(init=False, repr=False)
+
+    def __post_init__(self) -> None:
+        validate_service_endpoint(self.configuration_endpoint)
+        if self.project != "windhub-business":
+            raise DeploymentError("only windhub-business Compose project is managed")
+        if not self.compose_file.is_absolute():
+            raise DeploymentError("Compose file must be absolute")
+        paths = (self.compose_file, self.compose_file.parent / ".env", *self.input_files)
+        object.__setattr__(self, "_input_snapshot", _fingerprints(paths))
+
+
+def _check_local_business_owners(selected: dict[str, str]) -> None:
+    """Reject competing or stale local Compose owners for selected Service IDs.
+
+    This is a same-Docker-daemon preflight only. It does not prove isolation
+    from an independent host, nor authorize cross-host failover.
+    """
+    if not selected:
+        return
+    listed = subprocess.run(
+        ["docker", "ps", "--all", "--quiet", "--filter", "label=com.docker.compose.service"],
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=15,
+    )
+    ids = listed.stdout.split()
+    if not ids:
+        return
+    inspected = subprocess.run(
+        ["docker", "inspect", "--format", "{{json .}}", *ids],
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=20,
+    )
+    if len(inspected.stdout.splitlines()) != len(ids):
+        raise ValueError("Docker returned incomplete local business ownership evidence")
+    selected_ids = set(selected.values())
+    found: dict[str, int] = {}
+    for raw in inspected.stdout.splitlines():
+        item = json.loads(raw)
+        if not isinstance(item, dict):
+            raise ValueError("Docker returned invalid container ownership evidence")
+        configuration = item.get("Config")
+        state = item.get("State")
+        if not isinstance(state, dict) or type(state.get("Running")) is not bool:
+            raise ValueError("Docker container running state is unavailable")
+        running = state["Running"]
+        if not isinstance(configuration, dict):
+            raise ValueError("Docker container configuration is missing")
+        labels = configuration.get("Labels")
+        environment = configuration.get("Env")
+        if not isinstance(labels, dict) or not isinstance(environment, list):
+            raise ValueError("Docker container labels or environment are missing")
+        if any(not isinstance(entry, str) or "=" not in entry for entry in environment):
+            raise ValueError("Docker container environment is invalid")
+        env = dict(entry.split("=", 1) for entry in environment)
+        project = labels.get("com.docker.compose.project")
+        service = labels.get("com.docker.compose.service")
+        actual_id = env.get("SERVICE_ID", "")
+        if not isinstance(project, str) or not isinstance(service, str):
+            raise ValueError("Docker container Compose identity is missing")
+        if project == "windhub-business" and service in selected:
+            if actual_id != selected[service]:
+                raise ValueError("existing local container uses a stale Service ID")
+            found[service] = found.get(service, 0) + 1
+            if found[service] > 1:
+                raise ValueError("multiple local containers own the same business service")
+        elif running and actual_id in selected_ids:
+            raise ValueError("another local Docker deployment owns a selected Service ID")
+
+
+def _configuration_ready(settings: DeploymentSettings, selected: list[str]) -> str:
+    """Check the resolved Compose identities against authoritative Configuration DTOs."""
+    command, _ = _business_compose_command(settings)
+    try:
+        resolved = subprocess.run(
+            [*command, "config", "--format", "json"],
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        services_config = json.loads(resolved.stdout)["services"]
+        if not isinstance(services_config, dict):
+            raise ValueError("resolved Compose services are invalid")
+        gateway_networks = {
+            "gateway-g1": "plant_control",
+            "gateway-g2": "device_field",
+        }
+        if all(name in services_config for name in gateway_networks):
+            gateway_ids = [
+                services_config[name]["environment"]["SERVICE_ID"] for name in gateway_networks
+            ]
+            if not all(isinstance(value, str) and value.strip() for value in gateway_ids):
+                raise ValueError("Gateway Service ID is missing")
+            if len(set(gateway_ids)) != len(gateway_ids):
+                raise ValueError("G1 and G2 must use distinct Service IDs")
+        all_service_ids = [
+            services_config[name]["environment"]["SERVICE_ID"]
+            for name in sorted(set(services_config) & _BUSINESS)
+        ]
+        if any(not isinstance(value, str) or not value.strip() for value in all_service_ids):
+            raise ValueError("business Compose contains a missing Service ID")
+        if len(all_service_ids) != len(set(all_service_ids)):
+            raise ValueError("business Compose has duplicate Service IDs")
+        identities: list[tuple[str, str]] = []
+        for name in selected:
+            environment = services_config[name]["environment"]
+            service_id = environment["SERVICE_ID"]
+            if not isinstance(service_id, str) or not service_id.strip():
+                raise ValueError(f"business Service ID is missing for {name}")
+            if environment["CONFIGURATION_ENDPOINT"] != settings.configuration_endpoint:
+                raise ValueError(f"Configuration endpoint mismatch for {name}")
+            identities.append((service_id, name))
+        if len({item[0] for item in identities}) != len(identities):
+            raise ValueError("multiple business services use the same Service ID")
+        _check_local_business_owners({name: service_id for service_id, name in identities})
+        return configuration_client.verify_runtime_configuration(
+            settings.configuration_endpoint, identities, services_config, gateway_networks
+        )
+    except (
+        grpc.RpcError,
+        OSError,
+        ValueError,
+        KeyError,
+        TypeError,
+        subprocess.SubprocessError,
+        json.JSONDecodeError,
+    ) as exc:
+        raise DeploymentError(f"business deployment preflight failed: {exc}") from exc
+
+
+def _business_compose_command(settings: DeploymentSettings) -> tuple[list[str], set[str]]:
+    """Resolve the single authorized project and only currently defined business services."""
+    compose_file = settings.compose_file
+    document = yaml.safe_load(compose_file.read_text(encoding="utf-8"))
+    if not isinstance(document, dict) or not isinstance(document.get("services"), dict):
+        raise DeploymentError("Compose must define a services mapping")
+    env_file = compose_file.parent / ".env"
+    if not env_file.is_file() or env_file.is_symlink():
+        raise DeploymentError("business Compose requires a regular .env beside compose.yaml")
+    defined = set(document["services"])
+    available = defined & _BUSINESS
+    if not available:
+        raise DeploymentError("Compose has no managed business services")
+    return [
+        "docker",
+        "compose",
+        "-p",
+        settings.project,
+        "-f",
+        str(compose_file),
+        "--env-file",
+        str(env_file),
+    ], available
+
+
+def _execute_compose(command: list[str]) -> None:
+    """Run only an approved Compose operation and propagate its exit code."""
+    try:
+        result = subprocess.run(
+            command,
+            check=False,
+            timeout=120,
+            stdin=subprocess.DEVNULL,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise DeploymentError(str(exc)) from exc
+    if result.returncode:
+        raise DeploymentExecutionError(result.returncode)
+
+
+def _guarded_business_up(
+    command: list[str],
+    selected: list[str],
+    settings: DeploymentSettings,
+    *,
+    action: str = "up",
+) -> None:
+    """Serialize cooperating local CLI deploys and reject changed input files.
+
+    This guards one local Compose project, not ownership across remote Docker
+    hosts or independent Configuration domains.
+    """
+    compose_file = Path(command[command.index("-f") + 1])
+    env_file = Path(command[command.index("--env-file") + 1])
+    paths = (compose_file, env_file, *settings.input_files)
+
+    with compose_file.open("rb") as lock_file:
+        fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
+        baseline = _fingerprints(paths)
+        if baseline != settings._input_snapshot:
+            raise DeploymentError("deployment inputs changed after caller configuration")
+        _execute_compose([*command, "config", "--quiet"])
+        expected_hash = _configuration_ready(settings, selected)
+        if _fingerprints(paths) != baseline:
+            raise DeploymentError("deployment inputs changed during preflight")
+        try:
+            configuration_client.check_hash(settings.configuration_endpoint, expected_hash)
+        except (grpc.RpcError, ValueError, OSError) as exc:
+            raise DeploymentError(f"deployment Hash recheck failed: {exc}") from exc
+        if action == "start":
+            _execute_compose([*command, "start", *selected])
+        else:
+            _execute_compose([*command, "up", "-d", "--no-deps", "--no-recreate", *selected])
+
+
+def plan(settings: DeploymentSettings) -> dict[str, Any]:
+    """Return only deployable business services from the declared Compose."""
+    _, available = _business_compose_command(settings)
+    return {"project": "windhub-business", "services": sorted(available)}
+
+
+def validate(settings: DeploymentSettings) -> str:
+    """Check both Compose grammar and the authoritative service DTO/Hash."""
+    command, available = _business_compose_command(settings)
+    _execute_compose([*command, "config", "--quiet"])
+    return _configuration_ready(settings, sorted(available))
+
+
+def up(names: list[str], *, all_services: bool = False, settings: DeploymentSettings) -> None:
+    """Deploy selected services with the local lock and TOCTOU checks."""
+    command, available = _business_compose_command(settings)
+    selected = list(names)
+    if all_services and selected:
+        raise DeploymentError("--all cannot be combined with named services")
+    if all_services:
+        selected = sorted(available)
+    if not selected:
+        raise DeploymentError("name at least one service or use --all")
+    if len(selected) != len(set(selected)) or set(selected) - available:
+        raise DeploymentError("unknown, duplicate or disabled Compose business service")
+    _guarded_business_up(command, selected, settings)
+
+
+def validate_service_selection(action: str, service: str) -> None:
+    """Reject unsafe service operations before any caller configuration is loaded."""
+    if action not in {"up", "stop", "start", "ps", "logs"}:
+        raise DeploymentError("only up/stop/start/ps/logs are allowed")
+    if service not in _BUSINESS:
+        raise DeploymentError("Configuration and infrastructure are not managed")
+
+
+def operate_service(action: str, service: str, settings: DeploymentSettings) -> None:
+    """Operate an authorized single business service only."""
+    validate_service_selection(action, service)
+    command, available = _business_compose_command(settings)
+    if service not in available:
+        raise DeploymentError("business service is not present in Compose")
+    if action in {"up", "start"}:
+        _guarded_business_up(command, [service], settings, action=action)
+    elif action == "logs":
+        _execute_compose([*command, "logs", "--tail", "100", "--", service])
+    else:
+        _execute_compose([*command, action, service])
+
+
+def status(settings: DeploymentSettings) -> None:
+    """Inspect only the authorized business Compose project."""
+    command, _ = _business_compose_command(settings)
+    _execute_compose([*command, "ps"])
+
+
+def down(*, confirm: bool, settings: DeploymentSettings) -> None:
+    """Remove business containers, retaining volumes and Configuration."""
+    if not confirm:
+        raise DeploymentError("deploy down requires explicit --yes")
+    command, _ = _business_compose_command(settings)
+    _execute_compose([*command, "down"])

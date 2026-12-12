@@ -14,8 +14,10 @@ packages = [
     { include = "sink_service", from = "src" },
     { include = "commander", from = "src" },
     { include = "cli", from = "src" },
+    { include = "deployment", from = "src" },
     { include = "industrial_gateway", from = "src" },
     { include = "data_generator", from = "src" },
+    { include = "energy_manager", from = "src" },
 ]
 
 [tool.poetry.dependencies]
@@ -85,6 +87,7 @@ wind-hub-gateway = "industrial_gateway.main:main"
 wind-hub-data-generator = "data_generator.main:main"
 wind-hub-configuration-service = "configuration_service.main:main"
 wind-hub-storage-service = "storage_service.main:main"
+wind-hub-energy-manager = "energy_manager.main:main"
 
 [tool.ruff]
 line-length = 100
@@ -168,8 +171,10 @@ module = [
     "contracts.common_pb2_grpc",
     "contracts.configuration_pb2",
     "contracts.configuration_pb2_grpc",
-    "contracts.service_config_control_pb2",
-    "contracts.service_config_control_pb2_grpc",
+    "contracts.energy_manager_pb2",
+    "contracts.energy_manager_pb2_grpc",
+    "contracts.energy_manager_config_pb2",
+    "contracts.energy_manager_config_pb2_grpc",
     "contracts.collector_pb2",
     "contracts.collector_pb2_grpc",
     "contracts.commander_pb2",
@@ -201,6 +206,7 @@ markers = [
     "unit: 单函数、类或状态机的独立单元测试",
     "module: 单模块全用例、性能与可靠性",
     "cross_module: 跨模块真实协作，不宣称全链路",
+    "int_tc(id): 真实跨模块验收用例 ID，所有必要对端必须真实运行",
     "e2e: 真实源到三个业务出口及控制闭环",
     "functional: 功能与契约验收目标",
     # Auxiliary scenario/transport/authority markers only.
@@ -260,12 +266,14 @@ root_packages = [
     "collector",
     "commander",
     "cli",
+    "deployment",
     "industrial_gateway",
     "data_generator",
     "contracts",
     "sink_service",
     "configuration_service",
     "storage_service",
+    "energy_manager",
 ]
 
 
@@ -472,4 +480,56 @@ layers = [
     "sink_service.infrastructure",
     "sink_service.application",
     "sink_service.domain",
+]
+
+
+# ---- EnergyManager frozen design: one process, explicit three-layer dependency ----
+
+[[tool.importlinter.contracts]]
+name = "energy manager 三层依赖方向"
+type = "layers"
+layers = [
+    "energy_manager.infrastructure",
+    "energy_manager.application",
+    "energy_manager.domain",
+]
+
+[[tool.importlinter.contracts]]
+name = "energy manager 不得依赖其他业务进程源码"
+type = "forbidden"
+source_modules = ["energy_manager"]
+forbidden_modules = [
+    "collector",
+    "commander",
+    "cli",
+    "industrial_gateway",
+    "data_generator",
+    "sink_service",
+    "storage_service",
+    "configuration_service",
+]
+
+[[tool.importlinter.contracts]]
+name = "energy manager 业务层不得依赖 wire Proto"
+type = "forbidden"
+source_modules = [
+    "energy_manager.application",
+    "energy_manager.domain",
+]
+forbidden_modules = [
+    "contracts.common_pb2",
+    "contracts.energy_manager_pb2",
+    "contracts.energy_manager_config_pb2",
+    "contracts.commander_pb2",
+    "contracts.configuration_pb2",
+]
+
+[[tool.importlinter.contracts]]
+name = "deployment 不能依赖 CLI 或其他业务服务实现"
+type = "forbidden"
+source_modules = ["deployment"]
+forbidden_modules = [
+    "cli", "collector", "commander", "industrial_gateway",
+    "sink_service", "storage_service", "configuration_service",
+    "data_generator", "energy_manager",
 ]

@@ -10,18 +10,28 @@ from typing import Any, cast
 import grpc
 import pytest
 
-from collector.infrastructure.adapters.inbound.grpc.service import CollectorRpcService
+from collector.infrastructure.adapters.inbound.grpc.service import (
+    CollectorCommonService,
+    CollectorRpcService,
+)
 from contracts import collector_pb2 as pb
 from core.application.errors import ProtocolError
 from core.domain import PointAccess
 
-pytestmark = [pytest.mark.module, pytest.mark.asyncio]
+pytestmark = [pytest.mark.unit, pytest.mark.functional]
 
 IEC_POINT_TABLE = SimpleNamespace(
     protocol=SimpleNamespace(name="iec104"),
     points={"meas_power": SimpleNamespace(access=PointAccess.READ, point_id="meas_power")},
 )
-IEC_PLAN = SimpleNamespace(point_table=IEC_POINT_TABLE, task_id="task-iec")
+IEC_PLAN = SimpleNamespace(
+    point_table=IEC_POINT_TABLE,
+    task_id="task-iec",
+    device=SimpleNamespace(
+        device_id="iec104-1",
+        endpoint=SimpleNamespace(host="127.0.0.1", port=2404),
+    ),
+)
 
 
 class _AbortError(Exception):
@@ -60,6 +70,8 @@ class _SlowInterrogationWorker:
 class _FailingReadWorker:
     timeout = 5.0
     plan = IEC_PLAN
+    actual_state = "RUNNING"
+    applied_revision = "a" * 64
 
     def submit_read(self, point_ids: tuple[str, ...]) -> asyncio.Task[Any]:
         async def fail() -> Any:
@@ -114,3 +126,89 @@ async def test_protocol_error_maps_to_declared_grpc_status() -> None:
             cast(Any, _FakeContext()),
         )
     assert error.value.code == grpc.StatusCode.FAILED_PRECONDITION
+
+
+# Every method the Collector registers must be advertised by GetCapabilities so
+# a client can discover the real control surface (design 7.2.4, 7.3).
+_REGISTERED_RPC_NAMES = frozenset(
+    {
+        "GetServiceInfo",
+        "GetServiceStatus",
+        "GetCapabilities",
+        "GetMetrics",
+        "GetEvents",
+        "Diagnose",
+        "GetConfig",
+        "ReloadConfig",
+        "Watch",
+        "ListDevices",
+        "GetDevice",
+        "ListPoints",
+        "GetPoint",
+        "ReadPoints",
+        "ListTasks",
+        "GetTask",
+        "StartTask",
+        "StopTask",
+        "GetPublishingStatus",
+        "InterrogateDevice",
+    }
+)
+
+
+async def test_capabilities_advertise_every_registered_method() -> None:
+    from contracts import common_pb2 as common
+
+    service = CollectorCommonService(
+        "collector-svc",
+        cast(Any, None),
+        cast(Any, _Acquisition(_SlowInterrogationWorker())),
+        cast(Any, None),
+        cast(Any, None),
+    )
+    reply = await service.GetCapabilities(common.Empty(), cast(Any, _FakeContext()))
+    assert set(reply.rpc_names) == _REGISTERED_RPC_NAMES
+    assert "StartTask" in reply.rpc_names
+    assert "StopTask" in reply.rpc_names
+
+
+class _TaskManager:
+    def __init__(self) -> None:
+        self.current = SimpleNamespace(
+            source=SimpleNamespace(
+                config=SimpleNamespace(
+                    collector=SimpleNamespace(tasks=[SimpleNamespace(id="task-iec")])
+                )
+            )
+        )
+
+
+class _IntentAcquisition:
+    def __init__(self, worker: Any) -> None:
+        self.workers = {("iec104-1", "task-iec"): worker}
+
+    @staticmethod
+    def task_intent(task_id: str) -> str:
+        return "START"
+
+    @staticmethod
+    def task_revision(task_id: str) -> str:
+        return "1"
+
+
+async def test_invalid_pagination_token_is_invalid_argument() -> None:
+    """An opaque cursor the service cannot parse must not surface as UNKNOWN."""
+    worker = _FailingReadWorker()
+    rpc = CollectorRpcService(
+        cast(Any, _TaskManager()), cast(Any, _IntentAcquisition(worker)), cast(Any, None)
+    )
+    with pytest.raises(_AbortError) as devices:
+        await rpc.ListDevices(
+            pb.ListDevicesRequest(page_token="not-a-cursor"), cast(Any, _FakeContext())
+        )
+    assert devices.value.code == grpc.StatusCode.INVALID_ARGUMENT
+    with pytest.raises(_AbortError) as tasks:
+        await rpc.ListTasks(
+            pb.ListTasksRequest(page_token="not-a-cursor"), cast(Any, _FakeContext())
+        )
+    assert tasks.value.code == grpc.StatusCode.INVALID_ARGUMENT

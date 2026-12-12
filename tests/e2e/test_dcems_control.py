@@ -10,6 +10,7 @@ Gateway2 execution-side event.
 from __future__ import annotations
 
 import base64
+import hmac
 import json
 import math
 import os
@@ -28,8 +29,10 @@ from contracts import commander_pb2 as commander
 from contracts import commander_pb2_grpc as commander_rpc
 from contracts import common_pb2 as common
 from contracts import common_pb2_grpc as common_rpc
+from contracts import configuration_pb2 as config_pb
 from contracts import data_generator_pb2 as generator
 from contracts import data_generator_pb2_grpc as generator_rpc
+from contracts.scalar_codec import decode_scalar
 from tests.e2e.conftest import docker_inspect, require_token
 from tests.e2e.test_three_exit import _dcems, _sql
 
@@ -104,6 +107,122 @@ def _events(config: dict, filter_text: str) -> list[common.Event]:
     return list(result.events)
 
 
+def _require_active_control_hash(expected_hash: str, ingress: dict, commander_config: dict) -> None:
+    """Reject stale Gateway/Commander instances before a real DCEMS control attempt."""
+    assert len(expected_hash) == 64
+    for name, config in (("gateway_g1", ingress), ("commander", commander_config)):
+        with grpc.insecure_channel(config["endpoint"]) as channel:
+            rpc = common_rpc.CommonServiceStub(channel)
+            current = rpc.GetConfig(
+                common.Empty(),
+                metadata=_metadata(config["token_env"]),
+                timeout=10,
+            )
+        assert current.config_hash == expected_hash, (
+            f"BLOCKED: {name} active config_hash differs from signed control manifest; "
+            "restart the isolated service after configuration supply and re-sign"
+        )
+
+
+def _require_control_token_pair(
+    gateway_container: dict, commander_container: dict, project: str, query_token_env: str
+) -> None:
+    """比对隔离容器中的实际成对令牌，不记录任何令牌原文。"""
+    gateway = docker_inspect(
+        gateway_container["container"], gateway_container.get("project", project)
+    )
+    commander_state = docker_inspect(
+        commander_container["container"], commander_container.get("project", project)
+    )
+
+    def credential(state: dict, name: str) -> str:
+        entries = [
+            item.split("=", 1)[1] for item in state["Config"]["Env"] if item.startswith(name + "=")
+        ]
+        assert (
+            len(entries) == 1 and len(entries[0]) >= 32
+        ), f"BLOCKED: isolated container credential {name} is not provisioned"
+        return entries[0]
+
+    source = credential(gateway, "WIND_HUB_GATEWAY_COMMANDER_TOKEN")
+    target = credential(commander_state, "WIND_HUB_COMMANDER_GATEWAY_TOKEN")
+    test_caller = require_token(query_token_env)
+    assert hmac.compare_digest(source, target) and hmac.compare_digest(
+        source, test_caller
+    ), "BLOCKED: G1 outbound / Commander inbound / test gateway-query tokens differ"
+
+
+def _require_commander_gateway_query(config: dict, device_id: str, expected_hash: str) -> int:
+    """同一 Gateway 调用者查询提交结果，绝不使用 CLI 身份绕过请求隔离。"""
+    credential = config.get("gateway_query_token_env")
+    assert isinstance(credential, str) and credential.startswith(
+        ("WIND_HUB_INT_", "WIND_HUB_D12_")
+    ), "BLOCKED: gateway_query_token_env must name a dedicated isolated credential"
+    assert credential != config["token_env"], "BLOCKED: CLI and Gateway callers must differ"
+    with grpc.insecure_channel(config["endpoint"]) as channel:
+        common_client = common_rpc.CommonServiceStub(channel)
+        active = common_client.GetConfig(common.Empty(), metadata=_metadata(credential), timeout=10)
+        current = config_pb.CommanderRuntimeConfig()
+        assert active.applied_config.Unpack(current), "BLOCKED: missing Commander DTO"
+        assert active.config_hash == expected_hash, "BLOCKED: stale Commander configuration"
+        device = (
+            commander_rpc.CommanderServiceStub(channel)
+            .GetDevice(common.ObjectId(id=device_id), metadata=_metadata(credential), timeout=10)
+            .device
+        )
+    assert (
+        device.device_id == device_id and device.revision == expected_hash
+    ), "BLOCKED: Gateway caller cannot read the current Commander target"
+    assert 1 <= current.service.port <= 65535
+    return int(current.service.port)
+
+
+def _require_modbus_g1_control_mapping(
+    ingress: dict, target_device_id: str, control_point: str, *, commander_port: int
+) -> None:
+    """Verify actual G1 DTO serves Modbus and routes its command to the PLC identity."""
+    with grpc.insecure_channel(ingress["endpoint"]) as channel:
+        response = common_rpc.CommonServiceStub(channel).GetConfig(
+            common.Empty(), metadata=_metadata(ingress["token_env"]), timeout=10
+        )
+    dto = config_pb.GatewayRuntimeConfig()
+    assert response.applied_config.Unpack(dto), "BLOCKED: G1 has no active Gateway DTO"
+    tasks = [task for task in dto.tasks if task.id == ingress["gateway_id"]]
+    assert (
+        len(tasks) == 1 and tasks[0].effective_enabled
+    ), "BLOCKED: active G1 control task is missing"
+    task = tasks[0]
+    devices = [device for device in dto.devices if device.device_id == task.device_id]
+    assert (
+        len(devices) == 1 and devices[0].protocol == "modbus"
+    ), "BLOCKED: DCEMS G1 must serve Modbus independently of PLC protocol"
+    table = next(
+        (item for item in dto.point_tables if item.table_name == devices[0].point_table_name),
+        None,
+    )
+    assert table is not None and table.protocol == "modbus"
+    controls = {field.column: decode_scalar(field.value) for field in task.control_parameters}
+    settings = json.loads(controls["control"])
+    remote = settings["target"]["endpoint"]
+    assert isinstance(remote, str) and remote.rpartition(":")[2] == str(
+        commander_port
+    ), "BLOCKED: G1 Commander target port differs from the active Commander listener"
+    assert (
+        settings["target"]["token_env"] == "WIND_HUB_GATEWAY_COMMANDER_TOKEN"
+    ), "BLOCKED: G1 control must use its dedicated Commander Gateway identity"
+    matches = [
+        mapping for mapping in settings["mappings"] if mapping["variable_id"] == control_point
+    ]
+    assert len(matches) == 1, "BLOCKED: G1 command register has no unique mapping"
+    target = matches[0]
+    assert (
+        target.get("target_device_id") or task.device_id == target_device_id
+    ), "BLOCKED: cross-protocol Commander route requires an explicit target device"
+    assert (
+        target.get("target_device_id", task.device_id) == target_device_id
+    ), "BLOCKED: G1 control mapping targets the wrong physical PLC"
+
+
 def _request_id(before: set[str], config: dict, *, issued_at: datetime) -> str:
     deadline = time.monotonic() + 35
     while time.monotonic() < deadline:
@@ -128,10 +247,18 @@ def _settled(config: dict, request_id: str) -> commander.GetRequestResultRespons
         while time.monotonic() < deadline:
             result = rpc.GetRequestResult(
                 commander.GetRequestResultRequest(request_id=request_id),
-                metadata=_metadata(config["token_env"]),
+                metadata=_metadata(config["gateway_query_token_env"]),
                 timeout=10,
             )
-            if result.state in {"SUCCEEDED", "FAILED", "UNKNOWN", "INTERRUPTED"}:
+            if result.state in {
+                "SUCCEEDED",
+                "FAILED",
+                "UNKNOWN",
+                "INTERRUPTED",
+                "NOT_SENT",
+                "PARTIAL",
+            }:
+                assert result.request_id == request_id, "Commander request identity changed"
                 return result
             time.sleep(0.25)
     raise AssertionError("Commander did not settle protocol-originated request")
@@ -233,6 +360,26 @@ def test_real_dcems_command_produces_generator_execution_and_return_feedback(
         docker_inspect(config[key]["container"], config["business_project"])
     docker_inspect(dcems["db_container"], dcems["compose_project"])
     ingress = config["gateway_g1"]
+    _require_control_token_pair(
+        config["gateway_g1"],
+        config["commander"],
+        config["business_project"],
+        config["commander"]["gateway_query_token_env"],
+    )
+    _require_active_control_hash(
+        config["configuration"]["expected_config_hash"], ingress, config["commander"]
+    )
+    commander_port = _require_commander_gateway_query(
+        config["commander"],
+        config["generator"]["device_id"],
+        config["configuration"]["expected_config_hash"],
+    )
+    _require_modbus_g1_control_mapping(
+        ingress,
+        config["generator"]["device_id"],
+        dcems["control_point"],
+        commander_port=commander_port,
+    )
     before = {event.event_id for event in _events(ingress, "protocol write event")}
     session = _login(dcems)
     command_value = float(dcems["command_value_kw"])

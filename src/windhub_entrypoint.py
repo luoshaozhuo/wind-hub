@@ -12,6 +12,7 @@ _ROLES: dict[str, str] = {
     "commander": "commander.main",
     "gateway": "industrial_gateway.main",
     "data-generator": "data_generator.main",
+    "energy-manager": "energy_manager.main",
 }
 
 
@@ -45,19 +46,35 @@ def main() -> int:
         raise SystemExit(
             "business role accepts only SERVICE_ID and CONFIGURATION_ENDPOINT environment"
         )
+    # Business process entrypoints must not receive the image dispatch argv.
+    sys.argv = [f"windhub-{role}"]
     if role == "collector":
-        from collector.main import main as run
-    elif role == "commander":
-        from commander.main import main as run
-    elif role == "gateway":
-        from industrial_gateway.main import main as run
-    elif role == "data-generator":
-        from data_generator.main import main as run
-    elif role == "sink":
-        from sink_service.main import main as run
-    else:
-        from storage_service.main import main as run
-    return run()
+        from collector.main import main as run_collector
+
+        return run_collector()
+    if role == "commander":
+        from commander.main import main as run_commander
+
+        return run_commander()
+    if role == "gateway":
+        from industrial_gateway.main import main as run_gateway
+
+        return run_gateway()
+    if role == "data-generator":
+        from data_generator.main import main as run_generator
+
+        return run_generator()
+    if role == "sink":
+        from sink_service.main import main as run_sink
+
+        return run_sink()
+    if role == "energy-manager":
+        from energy_manager.main import main as run_energy
+
+        return run_energy()
+    from storage_service.main import main as run_storage
+
+    return run_storage()
 
 
 if __name__ == "__main__":

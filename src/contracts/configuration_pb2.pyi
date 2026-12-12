@@ -5,6 +5,7 @@ isort:skip_file
 
 from collections import abc as _abc
 from contracts import common_pb2 as _common_pb2
+from contracts import energy_manager_config_pb2 as _energy_manager_config_pb2
 from google.protobuf import descriptor as _descriptor
 from google.protobuf import message as _message
 from google.protobuf.internal import containers as _containers
@@ -33,6 +34,7 @@ class _ServiceTypeEnumTypeWrapper(_enum_type_wrapper._EnumTypeWrapper[_ServiceTy
     SERVICE_COMMANDER: _ServiceType.ValueType  # 4
     SERVICE_GATEWAY: _ServiceType.ValueType  # 5
     SERVICE_DATA_GENERATOR: _ServiceType.ValueType  # 6
+    SERVICE_ENERGY_MANAGER: _ServiceType.ValueType  # 7
 
 class ServiceType(_ServiceType, metaclass=_ServiceTypeEnumTypeWrapper): ...
 
@@ -43,6 +45,7 @@ SERVICE_STORAGE: ServiceType.ValueType  # 3
 SERVICE_COMMANDER: ServiceType.ValueType  # 4
 SERVICE_GATEWAY: ServiceType.ValueType  # 5
 SERVICE_DATA_GENERATOR: ServiceType.ValueType  # 6
+SERVICE_ENERGY_MANAGER: ServiceType.ValueType  # 7
 Global___ServiceType: _TypeAlias = ServiceType  # noqa: Y015
 
 class _ResourceType:
@@ -62,7 +65,6 @@ class _ResourceTypeEnumTypeWrapper(_enum_type_wrapper._EnumTypeWrapper[_Resource
     RESOURCE_INST_SINK_EXT_KAFKA: _ResourceType.ValueType  # 8
     RESOURCE_INST_SINK_EXT_MODBUS: _ResourceType.ValueType  # 9
     RESOURCE_INST_SINK_EXT_REDIS: _ResourceType.ValueType  # 10
-    RESOURCE_META_CONFIG_REVISION: _ResourceType.ValueType  # 11
     RESOURCE_META_DATATYPE: _ResourceType.ValueType  # 12
     RESOURCE_META_DB_VERSION: _ResourceType.ValueType  # 13
     RESOURCE_META_IEC104_COT: _ResourceType.ValueType  # 14
@@ -97,6 +99,11 @@ class _ResourceTypeEnumTypeWrapper(_enum_type_wrapper._EnumTypeWrapper[_Resource
     RESOURCE_TASK_DATA_GENERATOR: _ResourceType.ValueType  # 43
     RESOURCE_TASK_DELIVERY: _ResourceType.ValueType  # 44
     RESOURCE_TASK_GATEWAY: _ResourceType.ValueType  # 45
+    RESOURCE_SERV_ENERGY_MANAGER: _ResourceType.ValueType  # 46
+    RESOURCE_SERV_ENERGY_MANAGER_MODE: _ResourceType.ValueType  # 47
+    RESOURCE_SERV_ENERGY_MANAGER_POLICY: _ResourceType.ValueType  # 48
+    RESOURCE_SERV_ENERGY_MANAGER_DEVICE: _ResourceType.ValueType  # 49
+    RESOURCE_SERV_ENERGY_MANAGER_POINT: _ResourceType.ValueType  # 50
 
 class ResourceType(_ResourceType, metaclass=_ResourceTypeEnumTypeWrapper): ...
 
@@ -111,7 +118,6 @@ RESOURCE_INST_SINK_EXT_GATEWAY: ResourceType.ValueType  # 7
 RESOURCE_INST_SINK_EXT_KAFKA: ResourceType.ValueType  # 8
 RESOURCE_INST_SINK_EXT_MODBUS: ResourceType.ValueType  # 9
 RESOURCE_INST_SINK_EXT_REDIS: ResourceType.ValueType  # 10
-RESOURCE_META_CONFIG_REVISION: ResourceType.ValueType  # 11
 RESOURCE_META_DATATYPE: ResourceType.ValueType  # 12
 RESOURCE_META_DB_VERSION: ResourceType.ValueType  # 13
 RESOURCE_META_IEC104_COT: ResourceType.ValueType  # 14
@@ -146,6 +152,11 @@ RESOURCE_TASK_COMMANDER: ResourceType.ValueType  # 42
 RESOURCE_TASK_DATA_GENERATOR: ResourceType.ValueType  # 43
 RESOURCE_TASK_DELIVERY: ResourceType.ValueType  # 44
 RESOURCE_TASK_GATEWAY: ResourceType.ValueType  # 45
+RESOURCE_SERV_ENERGY_MANAGER: ResourceType.ValueType  # 46
+RESOURCE_SERV_ENERGY_MANAGER_MODE: ResourceType.ValueType  # 47
+RESOURCE_SERV_ENERGY_MANAGER_POLICY: ResourceType.ValueType  # 48
+RESOURCE_SERV_ENERGY_MANAGER_DEVICE: ResourceType.ValueType  # 49
+RESOURCE_SERV_ENERGY_MANAGER_POINT: ResourceType.ValueType  # 50
 Global___ResourceType: _TypeAlias = ResourceType  # noqa: Y015
 
 class _ViewType:
@@ -172,6 +183,11 @@ class _ViewTypeEnumTypeWrapper(_enum_type_wrapper._EnumTypeWrapper[_ViewType.Val
     VIEW_TASK_DATA_GENERATOR: _ViewType.ValueType  # 15
     VIEW_TASK_DELIVERY: _ViewType.ValueType  # 16
     VIEW_TASK_GATEWAY: _ViewType.ValueType  # 17
+    VIEW_SERV_ENERGY_MANAGER: _ViewType.ValueType  # 18
+    VIEW_SERV_ENERGY_MANAGER_MODE: _ViewType.ValueType  # 19
+    VIEW_SERV_ENERGY_MANAGER_POLICY: _ViewType.ValueType  # 20
+    VIEW_SERV_ENERGY_MANAGER_DEVICE: _ViewType.ValueType  # 21
+    VIEW_SERV_ENERGY_MANAGER_POINT: _ViewType.ValueType  # 22
 
 class ViewType(_ViewType, metaclass=_ViewTypeEnumTypeWrapper): ...
 
@@ -193,6 +209,11 @@ VIEW_TASK_COMMANDER: ViewType.ValueType  # 14
 VIEW_TASK_DATA_GENERATOR: ViewType.ValueType  # 15
 VIEW_TASK_DELIVERY: ViewType.ValueType  # 16
 VIEW_TASK_GATEWAY: ViewType.ValueType  # 17
+VIEW_SERV_ENERGY_MANAGER: ViewType.ValueType  # 18
+VIEW_SERV_ENERGY_MANAGER_MODE: ViewType.ValueType  # 19
+VIEW_SERV_ENERGY_MANAGER_POLICY: ViewType.ValueType  # 20
+VIEW_SERV_ENERGY_MANAGER_DEVICE: ViewType.ValueType  # 21
+VIEW_SERV_ENERGY_MANAGER_POINT: ViewType.ValueType  # 22
 Global___ViewType: _TypeAlias = ViewType  # noqa: Y015
 
 class _MutationAction:
@@ -242,7 +263,6 @@ Global___GetServiceRuntimeConfigRequest: _TypeAlias = GetServiceRuntimeConfigReq
 class ServiceRuntimeConfigResponse(_message.Message):
     DESCRIPTOR: _descriptor.Descriptor
 
-    REVISION_FIELD_NUMBER: _builtins.int
     CONFIG_HASH_FIELD_NUMBER: _builtins.int
     SERVICE_TYPE_FIELD_NUMBER: _builtins.int
     SERVICE_ID_FIELD_NUMBER: _builtins.int
@@ -252,7 +272,7 @@ class ServiceRuntimeConfigResponse(_message.Message):
     COMMANDER_FIELD_NUMBER: _builtins.int
     GATEWAY_FIELD_NUMBER: _builtins.int
     DATA_GENERATOR_FIELD_NUMBER: _builtins.int
-    revision: _builtins.int
+    ENERGY_MANAGER_FIELD_NUMBER: _builtins.int
     config_hash: _builtins.str
     service_type: Global___ServiceType.ValueType
     service_id: _builtins.str
@@ -268,10 +288,11 @@ class ServiceRuntimeConfigResponse(_message.Message):
     def gateway(self) -> Global___GatewayRuntimeConfig: ...
     @_builtins.property
     def data_generator(self) -> Global___DataGeneratorRuntimeConfig: ...
+    @_builtins.property
+    def energy_manager(self) -> _energy_manager_config_pb2.EnergyManagerRuntimeConfig: ...
     def __init__(
         self,
         *,
-        revision: _builtins.int = ...,
         config_hash: _builtins.str = ...,
         service_type: Global___ServiceType.ValueType = ...,
         service_id: _builtins.str = ...,
@@ -281,12 +302,13 @@ class ServiceRuntimeConfigResponse(_message.Message):
         commander: Global___CommanderRuntimeConfig | None = ...,
         gateway: Global___GatewayRuntimeConfig | None = ...,
         data_generator: Global___DataGeneratorRuntimeConfig | None = ...,
+        energy_manager: _energy_manager_config_pb2.EnergyManagerRuntimeConfig | None = ...,
     ) -> None: ...
-    _HasFieldArgType: _TypeAlias = _typing.Literal["collector", b"collector", "commander", b"commander", "config", b"config", "data_generator", b"data_generator", "gateway", b"gateway", "sink", b"sink", "storage", b"storage"]  # noqa: Y015
+    _HasFieldArgType: _TypeAlias = _typing.Literal["collector", b"collector", "commander", b"commander", "config", b"config", "data_generator", b"data_generator", "energy_manager", b"energy_manager", "gateway", b"gateway", "sink", b"sink", "storage", b"storage"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["collector", b"collector", "commander", b"commander", "config", b"config", "config_hash", b"config_hash", "data_generator", b"data_generator", "gateway", b"gateway", "revision", b"revision", "service_id", b"service_id", "service_type", b"service_type", "sink", b"sink", "storage", b"storage"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["collector", b"collector", "commander", b"commander", "config", b"config", "config_hash", b"config_hash", "data_generator", b"data_generator", "energy_manager", b"energy_manager", "gateway", b"gateway", "service_id", b"service_id", "service_type", b"service_type", "sink", b"sink", "storage", b"storage"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
-    _WhichOneofReturnType_config: _TypeAlias = _typing.Literal["collector", "sink", "storage", "commander", "gateway", "data_generator"]  # noqa: Y015
+    _WhichOneofReturnType_config: _TypeAlias = _typing.Literal["collector", "sink", "storage", "commander", "gateway", "data_generator", "energy_manager"]  # noqa: Y015
     _WhichOneofArgType_config: _TypeAlias = _typing.Literal["config", b"config"]  # noqa: Y015
     def WhichOneof(self, oneof_group: _WhichOneofArgType_config) -> _WhichOneofReturnType_config | None: ...
 
@@ -386,19 +408,16 @@ class SourceResourceResponse(_message.Message):
     DESCRIPTOR: _descriptor.Descriptor
 
     RESOURCE_FIELD_NUMBER: _builtins.int
-    REVISION_FIELD_NUMBER: _builtins.int
-    revision: _builtins.int
     @_builtins.property
     def resource(self) -> Global___ResourceRecord: ...
     def __init__(
         self,
         *,
         resource: Global___ResourceRecord | None = ...,
-        revision: _builtins.int = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _typing.Literal["resource", b"resource"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["resource", b"resource", "revision", b"revision"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["resource", b"resource"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
@@ -439,9 +458,7 @@ class ListSourceResourcesResponse(_message.Message):
 
     RESOURCES_FIELD_NUMBER: _builtins.int
     NEXT_PAGE_TOKEN_FIELD_NUMBER: _builtins.int
-    REVISION_FIELD_NUMBER: _builtins.int
     next_page_token: _builtins.str
-    revision: _builtins.int
     @_builtins.property
     def resources(self) -> _containers.RepeatedCompositeFieldContainer[Global___ResourceRecord]: ...
     def __init__(
@@ -449,11 +466,10 @@ class ListSourceResourcesResponse(_message.Message):
         *,
         resources: _abc.Iterable[Global___ResourceRecord] | None = ...,
         next_page_token: _builtins.str = ...,
-        revision: _builtins.int = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["next_page_token", b"next_page_token", "resources", b"resources", "revision", b"revision"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["next_page_token", b"next_page_token", "resources", b"resources"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
@@ -530,19 +546,16 @@ class ResourceResponse(_message.Message):
     DESCRIPTOR: _descriptor.Descriptor
 
     RESOURCE_FIELD_NUMBER: _builtins.int
-    REVISION_FIELD_NUMBER: _builtins.int
-    revision: _builtins.int
     @_builtins.property
     def resource(self) -> Global___ViewRecord: ...
     def __init__(
         self,
         *,
         resource: Global___ViewRecord | None = ...,
-        revision: _builtins.int = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _typing.Literal["resource", b"resource"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["resource", b"resource", "revision", b"revision"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["resource", b"resource"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
@@ -606,9 +619,7 @@ class ListResourcesResponse(_message.Message):
 
     RESOURCES_FIELD_NUMBER: _builtins.int
     NEXT_PAGE_TOKEN_FIELD_NUMBER: _builtins.int
-    REVISION_FIELD_NUMBER: _builtins.int
     next_page_token: _builtins.str
-    revision: _builtins.int
     @_builtins.property
     def resources(self) -> _containers.RepeatedCompositeFieldContainer[Global___ViewRecord]: ...
     def __init__(
@@ -616,11 +627,10 @@ class ListResourcesResponse(_message.Message):
         *,
         resources: _abc.Iterable[Global___ViewRecord] | None = ...,
         next_page_token: _builtins.str = ...,
-        revision: _builtins.int = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["next_page_token", b"next_page_token", "resources", b"resources", "revision", b"revision"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["next_page_token", b"next_page_token", "resources", b"resources"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
@@ -658,22 +668,19 @@ class UpdateResourcesRequest(_message.Message):
     DESCRIPTOR: _descriptor.Descriptor
 
     REQUEST_ID_FIELD_NUMBER: _builtins.int
-    EXPECTED_REVISION_FIELD_NUMBER: _builtins.int
     MUTATIONS_FIELD_NUMBER: _builtins.int
     request_id: _builtins.str
-    expected_revision: _builtins.int
     @_builtins.property
     def mutations(self) -> _containers.RepeatedCompositeFieldContainer[Global___ResourceMutation]: ...
     def __init__(
         self,
         *,
         request_id: _builtins.str = ...,
-        expected_revision: _builtins.int = ...,
         mutations: _abc.Iterable[Global___ResourceMutation] | None = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["expected_revision", b"expected_revision", "mutations", b"mutations", "request_id", b"request_id"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["mutations", b"mutations", "request_id", b"request_id"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
@@ -706,20 +713,20 @@ Global___MutationResult: _TypeAlias = MutationResult  # noqa: Y015
 class UpdateResourcesResponse(_message.Message):
     DESCRIPTOR: _descriptor.Descriptor
 
-    REVISION_FIELD_NUMBER: _builtins.int
     RESULTS_FIELD_NUMBER: _builtins.int
-    revision: _builtins.int
+    CONFIG_HASH_FIELD_NUMBER: _builtins.int
+    config_hash: _builtins.str
     @_builtins.property
     def results(self) -> _containers.RepeatedCompositeFieldContainer[Global___MutationResult]: ...
     def __init__(
         self,
         *,
-        revision: _builtins.int = ...,
         results: _abc.Iterable[Global___MutationResult] | None = ...,
+        config_hash: _builtins.str = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["results", b"results", "revision", b"revision"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["config_hash", b"config_hash", "results", b"results"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
@@ -1468,24 +1475,24 @@ class DatabaseInfo(_message.Message):
     DESCRIPTOR: _descriptor.Descriptor
 
     SCHEMA_VERSION_FIELD_NUMBER: _builtins.int
-    CONFIG_REVISION_FIELD_NUMBER: _builtins.int
     DATABASE_SIZE_BYTES_FIELD_NUMBER: _builtins.int
     READY_FIELD_NUMBER: _builtins.int
+    CONFIG_HASH_FIELD_NUMBER: _builtins.int
     schema_version: _builtins.str
-    config_revision: _builtins.int
     database_size_bytes: _builtins.int
     ready: _builtins.bool
+    config_hash: _builtins.str
     def __init__(
         self,
         *,
         schema_version: _builtins.str = ...,
-        config_revision: _builtins.int = ...,
         database_size_bytes: _builtins.int = ...,
         ready: _builtins.bool = ...,
+        config_hash: _builtins.str = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["config_revision", b"config_revision", "database_size_bytes", b"database_size_bytes", "ready", b"ready", "schema_version", b"schema_version"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["config_hash", b"config_hash", "database_size_bytes", b"database_size_bytes", "ready", b"ready", "schema_version", b"schema_version"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
@@ -1597,3 +1604,151 @@ class DatabaseRestoreResult(_message.Message):
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
 Global___DatabaseRestoreResult: _TypeAlias = DatabaseRestoreResult  # noqa: Y015
+
+@_typing.final
+class ConfigurationBootstrapConfig(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    SERVICE_ID_FIELD_NUMBER: _builtins.int
+    HOSTNAME_FIELD_NUMBER: _builtins.int
+    BIND_HOST_FIELD_NUMBER: _builtins.int
+    PORT_FIELD_NUMBER: _builtins.int
+    MAX_REQUEST_BYTES_FIELD_NUMBER: _builtins.int
+    MAX_CONCURRENT_QUERIES_FIELD_NUMBER: _builtins.int
+    PAGE_SIZE_FIELD_NUMBER: _builtins.int
+    MAX_WORKERS_FIELD_NUMBER: _builtins.int
+    service_id: _builtins.str
+    hostname: _builtins.str
+    bind_host: _builtins.str
+    port: _builtins.int
+    max_request_bytes: _builtins.int
+    max_concurrent_queries: _builtins.int
+    page_size: _builtins.int
+    max_workers: _builtins.int
+    def __init__(
+        self,
+        *,
+        service_id: _builtins.str = ...,
+        hostname: _builtins.str = ...,
+        bind_host: _builtins.str = ...,
+        port: _builtins.int = ...,
+        max_request_bytes: _builtins.int = ...,
+        max_concurrent_queries: _builtins.int = ...,
+        page_size: _builtins.int = ...,
+        max_workers: _builtins.int = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["bind_host", b"bind_host", "hostname", b"hostname", "max_concurrent_queries", b"max_concurrent_queries", "max_request_bytes", b"max_request_bytes", "max_workers", b"max_workers", "page_size", b"page_size", "port", b"port", "service_id", b"service_id"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___ConfigurationBootstrapConfig: _TypeAlias = ConfigurationBootstrapConfig  # noqa: Y015
+
+@_typing.final
+class GetViewSchemaRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    VIEW_FIELD_NUMBER: _builtins.int
+    view: Global___ViewType.ValueType
+    def __init__(
+        self,
+        *,
+        view: Global___ViewType.ValueType | None = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["_view", b"_view", "view", b"view"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["_view", b"_view", "view", b"view"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    _WhichOneofReturnType__view: _TypeAlias = _typing.Literal["view"]  # noqa: Y015
+    _WhichOneofArgType__view: _TypeAlias = _typing.Literal["_view", b"_view"]  # noqa: Y015
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__view) -> _WhichOneofReturnType__view | None: ...
+
+Global___GetViewSchemaRequest: _TypeAlias = GetViewSchemaRequest  # noqa: Y015
+
+@_typing.final
+class ViewColumnSchema(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    NAME_FIELD_NUMBER: _builtins.int
+    SQLITE_TYPE_FIELD_NUMBER: _builtins.int
+    NULLABLE_FIELD_NUMBER: _builtins.int
+    DESCRIPTION_FIELD_NUMBER: _builtins.int
+    FILTERABLE_FIELD_NUMBER: _builtins.int
+    SORTABLE_FIELD_NUMBER: _builtins.int
+    name: _builtins.str
+    sqlite_type: _builtins.str
+    nullable: _builtins.bool
+    description: _builtins.str
+    filterable: _builtins.bool
+    sortable: _builtins.bool
+    def __init__(
+        self,
+        *,
+        name: _builtins.str = ...,
+        sqlite_type: _builtins.str = ...,
+        nullable: _builtins.bool = ...,
+        description: _builtins.str = ...,
+        filterable: _builtins.bool = ...,
+        sortable: _builtins.bool = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["description", b"description", "filterable", b"filterable", "name", b"name", "nullable", b"nullable", "sortable", b"sortable", "sqlite_type", b"sqlite_type"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___ViewColumnSchema: _TypeAlias = ViewColumnSchema  # noqa: Y015
+
+@_typing.final
+class ViewSchema(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    VIEW_FIELD_NUMBER: _builtins.int
+    NAME_FIELD_NUMBER: _builtins.int
+    COLUMNS_FIELD_NUMBER: _builtins.int
+    LOGICAL_KEY_FIELDS_FIELD_NUMBER: _builtins.int
+    DESCRIPTION_FIELD_NUMBER: _builtins.int
+    view: Global___ViewType.ValueType
+    name: _builtins.str
+    description: _builtins.str
+    @_builtins.property
+    def columns(self) -> _containers.RepeatedCompositeFieldContainer[Global___ViewColumnSchema]: ...
+    @_builtins.property
+    def logical_key_fields(self) -> _containers.RepeatedScalarFieldContainer[_builtins.str]: ...
+    def __init__(
+        self,
+        *,
+        view: Global___ViewType.ValueType = ...,
+        name: _builtins.str = ...,
+        columns: _abc.Iterable[Global___ViewColumnSchema] | None = ...,
+        logical_key_fields: _abc.Iterable[_builtins.str] | None = ...,
+        description: _builtins.str = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["columns", b"columns", "description", b"description", "logical_key_fields", b"logical_key_fields", "name", b"name", "view", b"view"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___ViewSchema: _TypeAlias = ViewSchema  # noqa: Y015
+
+@_typing.final
+class GetViewSchemaResponse(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    VIEWS_FIELD_NUMBER: _builtins.int
+    @_builtins.property
+    def views(self) -> _containers.RepeatedCompositeFieldContainer[Global___ViewSchema]: ...
+    def __init__(
+        self,
+        *,
+        views: _abc.Iterable[Global___ViewSchema] | None = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["views", b"views"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___GetViewSchemaResponse: _TypeAlias = GetViewSchemaResponse  # noqa: Y015

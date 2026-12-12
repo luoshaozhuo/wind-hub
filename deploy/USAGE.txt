@@ -62,18 +62,63 @@ Configuration 启动先从 seed 创建 SQLite（仅在第一次、持久 DB 不�
 业务模块从服务 DNS configuration:50051 获取当前完整 DTO。
 不要通过 CLI 重启、删除或升级 Configuration。
 
+四 A、全模块 hostname / IP / port 与启动依赖契约
+----------------------------------------------
+以下为部署拓扑及寻址契约，不是给现场分配未经批准的静态 IP。
+1. Configuration：唯一管理网络 DNS 名称 configuration；Bootstrap grpc.host
+   是监听地址（默认 0.0.0.0），不是客户端地址；默认 TCP 50051。
+   全体业务模块与 CLI 统一使用 CONFIGURATION_ENDPOINT=configuration:50051。
+   仅允许在部署时服务端与全部客户端统一修改端口，hostname 不变；
+   禁止硬编码 Configuration IP、从业务 SQLite View 自举地址，或利用
+   bind_host / 127.0.0.1 / 容器临时 IP 代替跨容器 DNS 名称。
+2. 业务容器的 Docker hostname / 管理网络逻辑地址：
+   collector-realtime、collector-reliable、sink、storage、commander、
+   energy-manager、gateway-g1、gateway-g2、data-generator。
+   每项均在 windhub 共享 Bridge 中 DNS 解析；实际 Bridge IP 动态分配，
+   不作为跨模块配置契约。SERVICE_ID 是 Configuration 服务实例 ID，
+   与 Docker hostname 不应混为同一个字段（默认值恰好相似也不例外）。
+3. 各业务管理 gRPC 监听：bind_host / port 由 Configuration 下发的
+   serv_* 类型化 Runtime DTO 提供；不能臆造统一业务端口，客户端
+   依据对应服务实例的正式地址发现。bind_host 可以为 0.0.0.0
+   或当前容器管理接口；这不是客户端目标 IP；跨容器禁用 localhost。
+   改动端口应同步调整正式 serv_* 记录、依赖方 DTO 和受控网络策略。
+4. 工业网关 G1/G2：除 windhub Bridge 之外，G1 使用 plant_control 上
+   G1_PLANT_IP，G2 使用 device_field 上 G2_DEVICE_IP；两地址由现场
+   网络规划确定。设备工业协议目标取 inst_device.ip:port，G1/G2
+   工业监听取正式 Gateway Task DTO 的 listen_host/listen_port，
+   不得把工业 macvlan IP、管理 Bridge DNS、容器 hostname 混用。
+5. NATS/JetStream：内部 DNS nats；正式 Broker 目标由 inst_broker
+   hostname/port 决定，典型 NATS 客户端 TCP 4222，不能以服务名
+   推断所有协议端口。Kafka 内部 DNS kafka，当前 Compose 广告
+   监听 kafka:9092（Controller 9093）；Redis 为 redis，TDengine
+   为 tdengine；它们的实际服务端口、认证及可用协议必须与各自
+   正式运行 DTO / 第三方部署配置核对，不能写死至业务入口。
+6. CLI 使用单独受管容器，Configuration 使用单独 Compose Project；
+   业务服务在 windhub-business Project 中启动。各 Project 共享
+   windhub 网络且只允许一个 configuration DNS 名称；管理 gRPC 不得
+   无授权映射到公网。非容器运行须有等效受控 DNS/hosts 解析。
+7. 所有业务进程必须先校验 SERVICE_ID、CONFIGURATION_ENDPOINT，
+   再以固定 DNS 向 GetServiceRuntimeConfig(service_type,service_id)
+   读取同一事务的完整 DTO 和全局 config_hash；校验 Service/Farm/
+   Task/设备/引用关系后才装配业务资源与报告真实 READY。通信/DNS
+   暂时不可用须有界超时及退避重试，不以本地旧配置冒充有效配置；
+   确定性非法 DTO 拒绝 READY。运行中 Configuration 失联继续使用
+   最后成功生效的内存配置；只有显式 Reload 或重启获取新配置。
+   更新源表不会自动推送配置，Reload 失败必须保留旧 Hash。
+8. 每次部署核对：hostname 唯一性、DNS 解析、服务监听与发布地址、
+   DTO 内端口、G1/G2 工业 IP、现场设备路由、配置失联和服务更换 IP
+   后的恢复重连。容器 Running 和 TCP 可达不等于业务 READY。
+   尚未完成的模块启动重试和重连整改不能因为写入本规范而视为通过。
+
 五、准备基础设施与业务配置
 -----------------------
 注意：发行版 SQLite seed 是禁用状态的安全初始化数据，不是可立即运行的
 完整生产厂站配置。必须通过 Configuration 的当前 Resource CRUD 对照
 实际厂站补齐并核实 serv_* / task_* / inst_* / pt_* 的引用关系。
-发行 Seed 必须先通过标准校验（包括 Service ID、Farm、Task、外键和触发器）：
-  python deploy/align_standard_seed.py --source deploy/windhub_configuration.sqlite3 --verify
-  python deploy/align_dcems_seed.py --source deploy/windhub_configuration.sqlite3 --verify
-
-若 DCEMS 固定点表尚未写入标准 Seed，仅在隔离开发副本先执行一次：
-  python deploy/align_dcems_seed.py --source deploy/windhub_configuration.sqlite3 --apply
-再核验；必须将通过独立验证的 SQLite 实物提交 Git，不依赖部署时自动改库。
+发行 Seed 的标准 Service ID 与 DCEMS 固定点表须在发布构建阶段验证。
+`deploy/build_release.py` 调用 `scripts/deployment/` 下的 Seed 校验工具；
+发行包安装不依赖这些开发脚本，也不在现场自动修改 Seed。
+必要的 Seed 对齐只能针对隔离开发副本执行，经独立验证后更新发行源文件。
 标准 Service ID（如 gateway-g1、gateway-g2、sink-main）应已存在于
 发行 Seed；实际厂站仍需根据 Configuration 的资源 API 配置、启用相应
 Farm/Service/Task，并确认 deploy/.env 中的 *_ID 与运行 DTO 一致。跨容器访问的业务管理 gRPC bind_host
@@ -88,7 +133,7 @@ Service Type、运行 DTO、Bridge 管理监听地址及 Gateway Task 的工业 
 独立启动/配置 NATS+JetStream、Kafka、Redis、TDengine 与现场 DCEMS。
 这些服务不由 wind-hub 自有镜像替代；必须校验 Stream 存储、
 subject、Kafka topic、授权、保留期、实际工业点表和许可。
-CLI 通过配置资源 CRUD 修改 Configuration 的 SQLite，要求 expected_revision。
+CLI 通过正式 Configuration Resource CRUD 修改 SQLite；不得使用已废止的\nexpected_revision/CAS 字段代替当前接口契约。
 配置更改不会自动发布到业务容器；业务需要显式 ReloadConfig。
 
 六、按需部署业务模块
@@ -107,35 +152,7 @@ sudo docker compose --env-file .env -p windhub-cli -f compose.yaml \
 CLI 必须在受控管理员主机运行；挂载 Docker Socket 等价宿主机 root。
 CLI 只管理业务 windhub-business Compose project；Configuration 独立。
 
-八、仅限独立测试环境：三等级与多机群供给
---------------------------------------
-以下工具只生成测试运行库副本，不改发行 Seed，也不在生产数据库执行。
-
-1. 验证隔离测试 Docker daemon 后，先删除全部测试容器、确认归属的测试卷/
-   网络/数据库；无法核验安全边界时中止，不得执行全局清理。
-2. 创建非现存输出文件（仅测试侧目录）：
-   python deploy/prepare_e2e_supply.py --devices 0 --output /tmp/e2e-levels.sqlite3
-   python deploy/prepare_e2e_supply.py --devices 30 --output /tmp/e2e-30.sqlite3
-   python deploy/prepare_e2e_supply.py --devices 100 --output /tmp/e2e-100.sqlite3
-   python deploy/prepare_e2e_supply.py --devices 300 --output /tmp/e2e-300.sqlite3
-   0 台表示仅开 RAW/PROTOCOL/BUSINESS 三条可靠历史 Delivery；
-   30/100/300 台各使用一条 PROTOCOL 可靠历史 Delivery，不把三等级
-   叠加到容量分母；附加独立物理 WTG 模型，各 500 点、10 Hz，G2 端口各异。
-   该容量场景需专用 device_field 网络和充分资源，运行时实测吞吐才是真值。
-3. 十机 DCEMS 控制测试需同时创建专用配置库和 Vendor 实例数据文件：
-   python deploy/prepare_control_e2e_supply.py \\
-     --output /tmp/e2e-control.sqlite3 \\
-     --vendor-output /tmp/e2e-control-data.json
-   这会建立十台独立 DG 物理风机、十组 G1/G2/Commander/Sink 控制路由，
-   及 DCEMS d10001～d10010 的独立 Modbus 端口（gateway-g1:15021～15030）。
-   部署 DCEMS 之前设置 DEPLOY_DATA_JSON=/tmp/e2e-control-data.json，
-   由第三方部署脚本以只读挂载使用，绝不修改 Vendor 程序或镜像。
-4. 每轮重新部署都必须重建容器并使用新的空数据库；数据 JSON 首次初始化
-   不会自动覆盖已有 DCEMS 业务表。记录运行库、JSON 与镜像 SHA。
-5. 只有 NATS→Kafka→Storage→TDengine 的真实样本读回才算历史归档，
-   不得直接写 Kafka、TDengine、Redis 或强行填入 DCEMS 假数据。
-
-九、升级、备份、删除
+八、升级、备份、删除
 ------------------
 升级前执行 SQLite 数据库导出、Storage 原生数据备份、镜像摘要核对。
 按业务模块有序停止/替换并验证 Common.Status 和真实三出口数据。

@@ -1,0 +1,57 @@
+wind-hub 进入EnergyManager生产代码开发前置门禁复核
+日期 2026-12-07
+开发分支 feat/frozen-design-implementation-20261207
+代码检查基线 9510378d9ec0a34d29b28441a7acf045182a761b
+main冻结设计基线 e4a2236685a4faa95aba5f1c4cbf8dd1fc8e9444
+
+一、已决策并完成的设计准备
+1. EnergyManager保持关系型五表五View，不改为BLOB单表或双表。
+2. 受控递进：Configuration Service v2_19、EnergyManager v2_21、Industrial Gateway v2_27；其余12份冻结设计保留。最新15份仍在docs/design。
+3. Configuration设计已统一每Service主表/主View、独立明细表/必要View规则，EnergyManager主View提供farm_name/farm_enabled/effective_enabled，修复不合法的DDL代码围栏。
+4. Common九项RPC、Configuration十一项RPC、EnergyManager两项业务RPC，已由用户线下生成十个Proto的40份Python生成绑定，原始Proto字段号未变。
+5. 没有编写EnergyManager模块生产代码；新增src/configuration_service/energy_runtime.py是Configuration Service的类型化配置DTO装配器，并非EnergyManager控制进程。
+
+二、已实际提交的生产基础能力
+C01 Core ConfigSource只携带config_hash与配置DTO；RuntimeReloadManager和各现有计划对象去除废弃全局revision字段。
+C02 Core RuntimeBootstrap固定Configuration DNS hostname=configuration，允许明确合法的端口，禁止任意回退host/IP。
+C03 Core common_config.py新增宿主授权后复用的GetConfig/ReloadConfig/Watch帧纯功能，Core自身不注册CommonService或运行独立RPC。
+C04 Configuration全局Hash从正式22个业务View、列名/类型、每项SQLite值类型、NULL/BLOB在同一个只读事务确定性生成。任何必需View缺失则失败，不根据Service DTO或旧revision计算。
+C05 Configuration普通Service Runtime DTO从主/任务View读取；EnergyManager另由五个正式View、现有设备/测点权威源装配强类型EnergyManagerRuntimeConfig；校验模式/策略/设备/测点关系、单位/类型及Farm归属。
+C06 Configuration Source/View资源查询与分页token使用全局Hash，GetViewSchema实现，UpdateResources在事务内验证业务关系/计算新全局Hash。
+C07 Configuration九项Common RPC包含安全的本服务Bootstrap GetConfig/ReloadConfig与有界service.status Watch；服务端入口连接Configuration十一项专属RPC；不自行Reload下游。
+C08 Configuration使用Schema 2.1.0目标版本；启动时验证管理员Bearer，读取专用YAML并校验固定身份；新配置增加明确的max_request_bytes和page_size。
+C09 deploy四个Seed/隔离供给脚本已移除退役meta_config_revision写入；版本校验指向新Schema 2.1.0。
+C10 新增scripts/rehearse_configuration_schema.py：只读源库、严格old Schema清单、原生完整性/FK检查、临时副本DDL增量五表五View和Schema版本更新、旧业务表数据哈希/行数及既有触发器/Schema SQL定义保全、输出只新建不覆盖、只读源SHA复核。
+
+三、检查与阻断，不得伪称全绿
+V01 已执行：GitHub文件/Commit核对、五表五View的内存SQLite原生DDL可执行性、原生integrity_check和foreign_key_check（仅内存mock父表）。
+V02 NOT_RUN：针对真实部署Seed运行rehearse_configuration_schema.py；原始二进制未进入可执行容器，GitHub只读字节盘点不等价于原生PRAGMA。
+V03 NOT_RUN：本开发分支源码compileall、ruff、mypy、import-linter、pytest、正式绑定再生成比较；当前执行环境无法访问完整私有Git checkout/对应Poetry环境。
+V04 NOT_RUN：真实Configuration管理RPC、22个业务View及全局Hash、一致性/数据保护、已生效配置、Watch/Reload和类型化EnergyManager DTO真实测试。
+V05 未闭环：现有六个业务服务入口仍引用已删除ServiceConfigControl生成类，相关Common方法与CLI、测试须在后续P4全链路契约收敛时统一整改。不要恢复旧Proto或创建兼容层。
+V06 不可通过：仓库当前正式deploy/windhub_configuration.sqlite3仍为Schema1.0.0/45表/17View/56Trigger。未执行受控迁移及独立复测前，不可启动新Schema2.1.0 Configuration或声明环境可运行。
+V07 运行时安全/一致性：新Configuration端的ViewSchema派生类型、完整EnergyManager BLOB条件、Watch背压和数据一致性需Claude独立审查复测，结果未记录。
+
+四、后续验证责任
+ChatGPT负责上述实现的重大缺陷修复；用户或离线Claude Code在同一分支运行下面检查并回传实际结果，Claude负责独立静态/测试实现与小修：
+git switch feat/frozen-design-implementation-20261207
+git pull --ff-only origin feat/frozen-design-implementation-20261207
+python scripts/rehearse_configuration_schema.py --source deploy/windhub_configuration.sqlite3 --output /tmp/windhub_configuration_v2_1_0_candidate.sqlite3
+python scripts/generate_rpc.py --check
+python -m compileall -q src tests scripts
+python -m ruff check src scripts
+python -m ruff format --check src scripts
+python -m mypy src
+lint-imports
+python -m pytest -q tests/core tests/configuration_service tests/contracts
+注：现有tests/contracts和部分cross_module测试需要同步新契约；不能把旧测试失败简单标为被测代码错误，应先做设计追溯与规范测试修订，且测试修订由Claude独立负责。rehearsal输出保存在/tmp，不得覆盖正式部署Seed或运行实例；每轮执行前需选新的输出路径或删除临时副本，不能修改正式源。
+视测试环境可用情况，独立验证真实Configuration容器和隔离SQLite候选，比较两场站/十五设备及Task/Service/Point保存情况，完成配置Hash全库一致性、两种失败回滚和鉴权验证。
+
+五、当前阶段裁决
+READY_FOR_ENERGY_MANAGER_DESIGN_AND_SOURCE_CODING（带验证约束）：
+冻结业务设计、RPC线契约、五表五View物理模型及Configuration类型化DTO接口已确定，具备开展EnergyManager源代码设计与实现的明确边界。
+NOT_READY_FOR_ENERGY_MANAGER_INTEGRATION_OR_PRODUCTION：
+正式Seed未完成隔离迁移验证和受控发布，Configuration运行与CI/独立测试未验证，现有其余服务仍有旧RPC引用；不得称G3或生产准入PASS，不得启动全链路验收。真实集成前必须消除上述V01-V07未完成项。
+
+六、用户停点
+用户要求“继续直到能进入EnergyManager开发”，但本轮不应实际编写src/energy_manager，交付本门禁报告后停止在生产开发交接点。下一轮先核查GitHub最新HEAD及离线Claude验收报告；在不修改数据库、不过度设计、不保留旧兼容代码的前提下开发控制算法与服务。

@@ -2,19 +2,23 @@
 
 from __future__ import annotations
 
-import json
+import asyncio
 from pathlib import Path
 from typing import Any, cast
 from unittest.mock import Mock
 
 import pytest
 
-from storage_service.domain.errors import TDengineSchemaConflictError
+from storage_service.application.ingestion_contract import (
+    WriteNotStartedError,
+    WriteUnconfirmedError,
+)
 from storage_service.domain.wide_record import WideDataLevel, WideRecord
 from storage_service.domain.wide_schema import PhysicalPoint, WideSchema
 from storage_service.infrastructure.adapters.outbound.metadata_store import MetadataStore
 from storage_service.infrastructure.adapters.outbound.tdengine_backend import TDengineBackend
 from tests.storage_service.config_factory import build_storage_config
+from tests.support.kafka_wire_v3 import build_record, encode_record, point_entry
 
 pytestmark = pytest.mark.module
 
@@ -32,17 +36,21 @@ def _schema() -> WideSchema:
 
 
 def _record(schema: WideSchema, device: str, second: int) -> WideRecord:
-    payload = {
-        "schema_version": 3,
-        "wind_farm_id": "farm",
-        "device_config_id": "device_v1.0.0",
-        "device_id": device,
-        "data_level": "protocol",
-        "sample_time": f"2026-11-25T12:00:{second:02d}Z",
-        "points": {"power": [5, 1], "speed": [1.5, 1]},
-    }
+    payload = build_record(
+        [
+            point_entry("power", 5),
+            point_entry("speed", 1.5),
+        ],
+        batch_id=f"batch-multitable-{device}-{second:02d}",
+        wind_farm_id="farm",
+        device_config_id="device_v1.0.0",
+        device_id=device,
+        data_level="protocol",
+        sample_time=f"2026-11-25T12:00:{second:02d}Z",
+        publish_time=f"2026-11-25T12:00:{second:02d}Z",
+    )
     return WideRecord.from_kafka_json(
-        json.dumps(payload).encode(),
+        encode_record(payload),
         physical_points=tuple(column.point_id for column in schema.columns),
     )
 
@@ -119,13 +127,93 @@ async def test_unknown_multidevice_write_fences_every_table(
         assert backend._wide_unknown_tables == {
             f"{database}.{schema.subtable_name(device)}" for device in ("wtg001", "wtg002")
         }
-        with pytest.raises(TDengineSchemaConflictError, match="UNKNOWN"):
+        # UNKNOWN 表围栏不是永久 Schema 冲突：以可重试的未确认错误拒绝写入，
+        # 物理表围栏保留至可信收敛（§8.2.8）。
+        with pytest.raises(WriteUnconfirmedError, match="UNKNOWN"):
             await backend.insert_wide_batch(schema, [_record(schema, "wtg001", 1)])
     finally:
         await backend.close()
         metadata.close()
     statement.close.assert_called_once()
     connection.close.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_prestart_failure_is_retryable_and_keeps_tables_unfenced(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """可证明未进入 STMT2 的失败（write_started 未置位且线程已终结）→ 可重试。"""
+    backend, metadata, _connection, statement = await _setup(tmp_path, monkeypatch)
+    schema = _schema()
+    statement.prepare.side_effect = OSError("prepare failed before any write")
+    try:
+        with pytest.raises(WriteNotStartedError, match="not started"):
+            await backend.insert_wide_batch(schema, [_record(schema, "wtg001", 0)])
+        assert backend._wide_unknown_tables == set()
+    finally:
+        await backend.close()
+        metadata.close()
+
+
+@pytest.mark.asyncio
+async def test_timeout_without_start_event_still_fences_tables(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """事件未置位不等于没有写入：超时（原生线程可能仍在执行）一律保留围栏。"""
+    backend, metadata, _connection, _statement = await _setup(tmp_path, monkeypatch)
+    schema = _schema()
+
+    async def timed_out(_operation: object, **_kwargs: object) -> None:
+        raise TimeoutError("native thread still running")
+
+    monkeypatch.setattr(backend, "_run_bounded", timed_out)
+    try:
+        with pytest.raises(TimeoutError):
+            await backend.insert_wide_batch(schema, [_record(schema, "wtg001", 0)])
+        database = schema.database_name("farm")
+        assert backend._wide_unknown_tables == {f"{database}.{schema.subtable_name('wtg001')}"}
+    finally:
+        await backend.close()
+        metadata.close()
+
+
+@pytest.mark.asyncio
+async def test_cancellation_always_fences_even_without_start_event(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    backend, metadata, _connection, _statement = await _setup(tmp_path, monkeypatch)
+    schema = _schema()
+
+    async def cancelled(_operation: object, **_kwargs: object) -> None:
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(backend, "_run_bounded", cancelled)
+    try:
+        with pytest.raises(asyncio.CancelledError):
+            await backend.insert_wide_batch(schema, [_record(schema, "wtg001", 0)])
+        database = schema.database_name("farm")
+        assert backend._wide_unknown_tables == {f"{database}.{schema.subtable_name('wtg001')}"}
+    finally:
+        await backend.close()
+        metadata.close()
+
+
+@pytest.mark.asyncio
+async def test_valueerror_prestart_stays_conservatively_fenced(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ValueError 不入"安全重试"通道：即便预写失败也保守保留围栏（§8.1 分类）。"""
+    backend, metadata, _connection, statement = await _setup(tmp_path, monkeypatch)
+    schema = _schema()
+    statement.prepare.side_effect = ValueError("bad bind")
+    try:
+        with pytest.raises(ValueError, match="bad bind"):
+            await backend.insert_wide_batch(schema, [_record(schema, "wtg001", 0)])
+        database = schema.database_name("farm")
+        assert backend._wide_unknown_tables == {f"{database}.{schema.subtable_name('wtg001')}"}
+    finally:
+        await backend.close()
+        metadata.close()
 
 
 @pytest.mark.asyncio

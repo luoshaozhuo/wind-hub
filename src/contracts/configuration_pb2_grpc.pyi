@@ -32,6 +32,7 @@ class ConfigurationServiceStub:
     def __new__(cls, channel: _grpc.Channel) -> _Self: ...
     @_typing.overload
     def __new__(cls, channel: _aio.Channel) -> ConfigurationServiceAsyncStub: ...
+    GetViewSchema: _grpc.UnaryUnaryMultiCallable[_configuration_pb2.GetViewSchemaRequest, _configuration_pb2.GetViewSchemaResponse]
     GetServiceRuntimeConfig: _grpc.UnaryUnaryMultiCallable[_configuration_pb2.GetServiceRuntimeConfigRequest, _configuration_pb2.ServiceRuntimeConfigResponse]
     GetResource: _grpc.UnaryUnaryMultiCallable[_configuration_pb2.GetResourceRequest, _configuration_pb2.ResourceResponse]
     ListResources: _grpc.UnaryUnaryMultiCallable[_configuration_pb2.ListResourcesRequest, _configuration_pb2.ListResourcesResponse]
@@ -46,6 +47,7 @@ class ConfigurationServiceStub:
 @_typing.type_check_only
 class ConfigurationServiceAsyncStub(ConfigurationServiceStub):
     def __init__(self, channel: _aio.Channel) -> None: ...
+    GetViewSchema: _aio.UnaryUnaryMultiCallable[_configuration_pb2.GetViewSchemaRequest, _configuration_pb2.GetViewSchemaResponse]  # type: ignore[assignment]
     GetServiceRuntimeConfig: _aio.UnaryUnaryMultiCallable[_configuration_pb2.GetServiceRuntimeConfigRequest, _configuration_pb2.ServiceRuntimeConfigResponse]  # type: ignore[assignment]
     GetResource: _aio.UnaryUnaryMultiCallable[_configuration_pb2.GetResourceRequest, _configuration_pb2.ResourceResponse]  # type: ignore[assignment]
     ListResources: _aio.UnaryUnaryMultiCallable[_configuration_pb2.ListResourcesRequest, _configuration_pb2.ListResourcesResponse]  # type: ignore[assignment]
@@ -58,6 +60,13 @@ class ConfigurationServiceAsyncStub(ConfigurationServiceStub):
     RestoreDatabase: _aio.StreamUnaryMultiCallable[_configuration_pb2.DatabaseChunk, _configuration_pb2.DatabaseRestoreResult]  # type: ignore[assignment]
 
 class ConfigurationServiceServicer(metaclass=_abc_1.ABCMeta):
+    @_abc_1.abstractmethod
+    def GetViewSchema(
+        self,
+        request: _configuration_pb2.GetViewSchemaRequest,
+        context: _ServicerContext,
+    ) -> _typing.Union[_configuration_pb2.GetViewSchemaResponse, _abc.Awaitable[_configuration_pb2.GetViewSchemaResponse]]: ...
+
     @_abc_1.abstractmethod
     def GetServiceRuntimeConfig(
         self,

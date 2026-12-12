@@ -3,6 +3,7 @@ syntax = "proto3";
 package windhub.configuration.v1;
 
 import "contracts/common.proto";
+import "contracts/energy_manager_config.proto";
 
 enum ServiceType {
   SERVICE_TYPE_UNSPECIFIED = 0;
@@ -12,13 +13,14 @@ enum ServiceType {
   SERVICE_COMMANDER = 4;
   SERVICE_GATEWAY = 5;
   SERVICE_DATA_GENERATOR = 6;
+  SERVICE_ENERGY_MANAGER = 7;
 }
 message GetServiceRuntimeConfigRequest {
   ServiceType service_type = 1;
   string service_id = 2;
 }
 message ServiceRuntimeConfigResponse {
-  uint64 revision = 1;
+  reserved 1;
   string config_hash = 2;
   ServiceType service_type = 3;
   string service_id = 4;
@@ -29,6 +31,7 @@ message ServiceRuntimeConfigResponse {
     CommanderRuntimeConfig commander = 13;
     GatewayRuntimeConfig gateway = 14;
     DataGeneratorRuntimeConfig data_generator = 15;
+    windhub.energy_manager.v1.EnergyManagerRuntimeConfig energy_manager = 16;
   }
 }
 
@@ -44,7 +47,7 @@ enum ResourceType {
   RESOURCE_INST_SINK_EXT_KAFKA = 8;
   RESOURCE_INST_SINK_EXT_MODBUS = 9;
   RESOURCE_INST_SINK_EXT_REDIS = 10;
-  RESOURCE_META_CONFIG_REVISION = 11;
+  reserved 11; // obsolete RESOURCE_META_CONFIG_REVISION
   RESOURCE_META_DATATYPE = 12;
   RESOURCE_META_DB_VERSION = 13;
   RESOURCE_META_IEC104_COT = 14;
@@ -79,6 +82,11 @@ enum ResourceType {
   RESOURCE_TASK_DATA_GENERATOR = 43;
   RESOURCE_TASK_DELIVERY = 44;
   RESOURCE_TASK_GATEWAY = 45;
+  RESOURCE_SERV_ENERGY_MANAGER = 46;
+  RESOURCE_SERV_ENERGY_MANAGER_MODE = 47;
+  RESOURCE_SERV_ENERGY_MANAGER_POLICY = 48;
+  RESOURCE_SERV_ENERGY_MANAGER_DEVICE = 49;
+  RESOURCE_SERV_ENERGY_MANAGER_POINT = 50;
 }
 
 message ScalarField {
@@ -94,7 +102,7 @@ message ResourceRecord {
   repeated ScalarField fields = 2;
 }
 message GetSourceResourceRequest { ResourceKey key = 1; }
-message SourceResourceResponse { ResourceRecord resource = 1; uint64 revision = 2; }
+message SourceResourceResponse { ResourceRecord resource = 1; reserved 2; }
 message ListSourceResourcesRequest {
   ResourceType type = 1;
   repeated FieldPredicate filters = 2;
@@ -104,7 +112,7 @@ message ListSourceResourcesRequest {
 message ListSourceResourcesResponse {
   repeated ResourceRecord resources = 1;
   string next_page_token = 2;
-  uint64 revision = 3;
+  reserved 3;
 }
 enum ViewType {
   VIEW_TYPE_UNSPECIFIED = 0;
@@ -125,6 +133,11 @@ enum ViewType {
   VIEW_TASK_DATA_GENERATOR = 15;
   VIEW_TASK_DELIVERY = 16;
   VIEW_TASK_GATEWAY = 17;
+  VIEW_SERV_ENERGY_MANAGER = 18;
+  VIEW_SERV_ENERGY_MANAGER_MODE = 19;
+  VIEW_SERV_ENERGY_MANAGER_POLICY = 20;
+  VIEW_SERV_ENERGY_MANAGER_DEVICE = 21;
+  VIEW_SERV_ENERGY_MANAGER_POINT = 22;
 }
 message ViewKey {
   ViewType view = 1;
@@ -135,7 +148,7 @@ message ViewRecord {
   repeated ScalarField fields = 2;
 }
 message GetResourceRequest { ViewKey key = 1; }
-message ResourceResponse { ViewRecord resource = 1; uint64 revision = 2; }
+message ResourceResponse { ViewRecord resource = 1; reserved 2; }
 message FieldPredicate { string field_name = 1; windhub.common.v1.ScalarValue equal_to = 2; }
 message ListResourcesRequest {
   ViewType view = 1;
@@ -146,7 +159,7 @@ message ListResourcesRequest {
 message ListResourcesResponse {
   repeated ViewRecord resources = 1;
   string next_page_token = 2;
-  uint64 revision = 3;
+  reserved 3;
 }
 enum MutationAction {
   MUTATION_ACTION_UNSPECIFIED = 0;
@@ -162,13 +175,14 @@ message ResourceMutation {
 }
 message UpdateResourcesRequest {
   string request_id = 1;
-  uint64 expected_revision = 2;
+  reserved 2;
   repeated ResourceMutation mutations = 3;
 }
 message MutationResult { ResourceKey key = 1; string result = 2; }
 message UpdateResourcesResponse {
-  uint64 revision = 1;
+  reserved 1;
   repeated MutationResult results = 2;
+  string config_hash = 3;
 }
 
 message RuntimeFarm { string farm_id = 1; bool enabled = 2; }
@@ -341,9 +355,10 @@ message DataGeneratorRuntimeConfig {
 
 message DatabaseInfo {
   string schema_version = 1;
-  uint64 config_revision = 2;
+  reserved 2;
   uint64 database_size_bytes = 3;
   bool ready = 4;
+  string config_hash = 5;
 }
 message DatabaseCheckResult {
   bool integrity_ok = 1;
@@ -369,7 +384,40 @@ message DatabaseRestoreResult {
   string message = 3;
 }
 
+message ConfigurationBootstrapConfig {
+  string service_id = 1;
+  string hostname = 2;
+  string bind_host = 3;
+  uint32 port = 4;
+  uint32 max_request_bytes = 5;
+  uint32 max_concurrent_queries = 6;
+  uint32 page_size = 7;
+  uint32 max_workers = 8;
+}
+message GetViewSchemaRequest {
+  optional ViewType view = 1;
+}
+message ViewColumnSchema {
+  string name = 1;
+  string sqlite_type = 2;
+  bool nullable = 3;
+  string description = 4;
+  bool filterable = 5;
+  bool sortable = 6;
+}
+message ViewSchema {
+  ViewType view = 1;
+  string name = 2;
+  repeated ViewColumnSchema columns = 3;
+  repeated string logical_key_fields = 4;
+  string description = 5;
+}
+message GetViewSchemaResponse {
+  repeated ViewSchema views = 1;
+}
+
 service ConfigurationService {
+  rpc GetViewSchema(GetViewSchemaRequest) returns (GetViewSchemaResponse);
   rpc GetServiceRuntimeConfig(GetServiceRuntimeConfigRequest) returns (ServiceRuntimeConfigResponse);
   rpc GetResource(GetResourceRequest) returns (ResourceResponse);
   rpc ListResources(ListResourcesRequest) returns (ListResourcesResponse);

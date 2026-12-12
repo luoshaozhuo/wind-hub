@@ -1,0 +1,36 @@
+wind-hub P2 Contracts 生成绑定验收与EnergyManager数据库模型待裁决
+日期：2026-12-07
+冻结设计基线：main@e4a2236685a4faa95aba5f1c4cbf8dd1fc8e9444
+开发分支：feat/frozen-design-implementation-20261207
+用户生成绑定提交：553902e290dcff7c192e0c31b8033f6e6618963c
+本文件状态：G2 SOURCE/BINDING STRUCTURAL CHECK PASS；本地正式生成复现检查未执行；P3 EnergyManager暂停，等待数据库物理模型裁决。
+
+A. G2检查
+1. 用户推送记录：相对源码交接f97a518a2fe4c012f1cc4189d9c0890136ca9d68新增一个commit，恰为40个生成绑定文件，未夹带代码/配置/数据库/冻结设计修改。
+2. src/contracts当前含10份.proto与40个对应绑定文件，完整覆盖每份*_pb2.py、*_pb2.pyi、*_pb2_grpc.py、*_pb2_grpc.pyi；不存在service_config_control旧proto及任何旧同名生成文件。
+3. 全部10个_pb2.py均带有source: contracts/<name>.proto与AddSerializedFile序列化Descriptor；生成工具标识Protobuf Python 6.33.5、gRPC Python 1.81.1，所有生成物版本一致。
+4. 全部专属服务和Common的生成grpc Stub及方法与正式proto声明对应；9项Common RPC、11项Configuration RPC、2项EnergyManager专属RPC，及其它六个服务全部RPC对应未发现缺失。
+5. 契约源文件阶段已验证229个顶层符号，消息类型引用、导入、字段名/编号和枚举名扫描没有发现冲突；生成完成本身提供了protoc可以解析的间接证据。
+6. 本环境未实际运行python scripts/generate_rpc.py --check、mypy、ruff、pytest，也未与真实服务进行互操作，故G2只能认定设计源码及用户推送绑定的结构一致性满足；正式字节级再生成及运行验证仍为NOT_RUN，应在用户离线/Claude静态门禁中补齐。
+7. 现有业务入口仍引用已删除的ServiceConfigControl；这属于第三/四阶段必须同步修改的实现工作，不可拿恢复旧接口或增加兼容层做暂时通过。生产模块不具备运行准入。
+
+B. EnergyManager数据库设计审查及停工裁决
+冻结Configuration Service设计§8.1.15.2明确五张表：
+serv_energy_manager: Service层身份/Farm/端点/调度等字段 + startup_control_policy BLOB
+serv_energy_manager_mode: (service_id,control_mode) + 强类型options BLOB
+serv_energy_manager_policy: (service_id,control_mode,channel,direction) + 强类型options BLOB
+serv_energy_manager_device: (service_id,device_id) + 强类型options BLOB，设备引用inst_device
+serv_energy_manager_point: (service_id,scope,device_id,point_role,channel) + 强类型options BLOB
+冻结Configuration设计§8.1.17为其新增一一对应五张业务View，计正式22个View；原Seed为45表、17View、56Trigger、2644条记录，缺上述五表五View。
+方案优点：关系键、FK与唯一约束清晰，模式/策略/绑定可以细粒度更新与检查；问题：对业务模式与策略仍将配置以BLOB存储，关系拆分导致源表、View、CRUD白名单、Hash、装配、迁移及测试负担增大。不能只凭表数量判定无效，但需要按实际配置管理粒度验证必要性。
+简化候选：
+S1 单表单View：serv_energy_manager在已有Service标量字段之外保存一份完整强类型EnergyManagerRuntimeConfig的BLOB（或仅业务Profile BLOB），完全重用inst_device/pt_及Farm权威；写事务内完成Protobuf反序列化、设备/点引用闭合和权限/单位校验；全局Hash包含新增唯一View的BLOB字节。优点最简/迁移最小；缺点跨对象FK不在SQLite层，局部修改需重写整个BLOB，需严格实现校验与版本/并发语义。
+S2 两表两View：serv_energy_manager保留标量Service字段；serv_energy_manager_profile按(service_id)保存模式/策略/设备/测点的强类型Protobuf配置BLOB；写事务验证全部引用，DTO一次组装。比S1便于Service配置和业务Profile分离；同样缺少细粒度行级FK。
+S3 现有五表五View：优先关系完整性/细粒度维护，复杂度最高。只有确有独立局部修改、SQL筛选/审计以及SQLite层外键完整性硬要求时才应保留。
+上述候选是架构取舍讨论，不代表已批准变更冻结设计，也不代表自动更改已有Proto（强类型RuntimeConfig接口可保持不变）。
+特别检查：冻结§8.1.15.2中标记为sql的代码块在CREATE TABLE前混入Markdown加粗说明，不能直接作为SQL脚本无编辑执行。若按五表实施应从文档提取实际SQL建表语句并以sqlite3预验证，不能简单复制完整代码块。
+强制停止点：用户明确要求在EnergyManager开发前重新判断表/View数量。当前没有进行EnergyManager源码、Configuration数据库迁移、SQLite变更或冻结设计调整。任何数据库设计方案变更需要用户确认后明确受控解冻并重新冻结受影响文档，再开发；不得开发时私自偏离冻结设计。
+
+C. 下一步决策
+建议优先就S2（2表2View：Service + 强类型Profile）与S3（5表5View）做取舍；如EnergyManager配置整体快照小、只经Configuration原子维护，S2通常足够，不需要模式/策略/设备/测点各建物理表。若用户更重视极简且能接受FK业务校验，可选S1。正式SQL/迁移前必须做隔离DB副本及PRAGMA完整性/外键验证。
+状态：STOP_BEFORE_ENERGY_MANAGER；其他业务模块迁移亦暂未开始。

@@ -23,6 +23,10 @@ from importlib import import_module
 from typing import Any, Protocol, TypeVar, cast
 
 from storage_service.application.config import StorageConfig
+from storage_service.application.ingestion_contract import (
+    WriteNotStartedError,
+    WriteUnconfirmedError,
+)
 from storage_service.application.wide_query import WideHistoryFilter, WideHistoryRow
 from storage_service.domain.errors import TDengineSchemaConflictError, WideTableNotCreatedError
 from storage_service.domain.naming import StorageObjectNames
@@ -152,7 +156,34 @@ class TDengineBackend:
         return await self._await_bounded(future, lease)
 
     async def open(self) -> None:
-        await self._run_bounded(self._open_sync)
+        """Open the pool without keeping an unbounded native connect alive at exit.
+
+        taosws.connect can hang before its read_timeout applies. Only pool
+        initialization uses a daemon thread; steady-state SQL remains on the
+        bounded executor and keeps its existing I/O settlement rules.
+        """
+        lease = _OperationLease(self._config.tdengine.ingestion.write_timeout_ms)
+        result: Future[None] = Future()
+
+        def connect_pool() -> None:
+            if not result.set_running_or_notify_cancel():
+                return
+            try:
+                self._open_sync(lease=lease)
+            except BaseException as exc:
+                result.set_exception(exc)
+            else:
+                result.set_result(None)
+
+        with self._lock:
+            if self._closed:
+                raise RuntimeError("TDengine adapter is closed")
+            threading.Thread(
+                target=connect_pool,
+                name="storage-tdengine-initial-connect",
+                daemon=True,
+            ).start()
+        await self._await_bounded(result, lease)
 
     def _connect(self, module: _TaosModule) -> _TaosConnection:
         match = _HOST_PORT.fullmatch(self._config.tdengine.endpoint)
@@ -601,7 +632,12 @@ class TDengineBackend:
         schema: WideSchema,
         records: Sequence[WideRecord],
     ) -> None:
-        """Write a schema-family batch with one dynamic STMT2 execution."""
+        """Write a schema-family batch as sequential bounded STMT2 executions.
+
+        Native STMT2 binds at most 1000 physical rows per execution; larger
+        flushes run as ordered chunks so a replayed same-device backlog can
+        never trip the connector limit and fence a healthy partition.
+        """
         if not records:
             return
         limits = self._config.tdengine.ingestion
@@ -619,22 +655,38 @@ class TDengineBackend:
             if not names.issubset(self._verified_tables):
                 raise TDengineSchemaConflictError("wide target has not been verified")
             if names.intersection(self._wide_unknown_tables):
-                raise TDengineSchemaConflictError("prior wide I/O remains UNKNOWN")
+                # UNKNOWN is not a permanent Schema mismatch. Retain the
+                # physical table fence and retry only after verified I/O
+                # settlement; never commit this Kafka prefix.
+                raise WriteUnconfirmedError("prior wide I/O remains UNKNOWN")
             device_types = {
                 row.device_id: self._wide_device_types[
                     f"{database}.{schema.subtable_name(row.device_id)}"
                 ]
                 for row in records
             }
+        write_started = threading.Event()
         try:
-            await self._run_bounded(
-                self._insert_wide_batch_sync,
-                schema=schema,
-                records=tuple(records),
-                device_types=device_types,
-            )
-        except BaseException:
-            # Multi-table STMT2 can partially persist before returning failure.
+            for start in range(0, len(records), 1000):
+                await self._run_bounded(
+                    self._insert_wide_batch_sync,
+                    schema=schema,
+                    records=tuple(records[start : start + 1000]),
+                    device_types=device_types,
+                    write_started=write_started,
+                )
+        except BaseException as exc:
+            if (
+                isinstance(exc, Exception)
+                and not isinstance(exc, TimeoutError | TDengineSchemaConflictError | ValueError)
+                and not write_started.is_set()
+            ):
+                # A completed worker failed before entering native STMT2:
+                # its failure is retryable without any competing prior write.
+                raise WriteNotStartedError("TDengine statement execution was not started") from exc
+            # On timeout/cancellation the thread may still start its native
+            # write after this coroutine returns. Always preserve the fence,
+            # even if the event has not yet been published at observation time.
             with self._lock:
                 self._wide_unknown_tables.update(names)
             raise
@@ -684,6 +736,7 @@ class TDengineBackend:
         schema: WideSchema,
         records: Sequence[WideRecord],
         device_types: dict[str, str],
+        write_started: threading.Event,
         lease: _OperationLease,
     ) -> None:
         database = schema.database_name(records[0].wind_farm_id)
@@ -732,6 +785,10 @@ class TDengineBackend:
                     candidate.close()
                     raise
                 statement = candidate
+            # Publish this boundary to the awaiting event loop before any
+            # write can reach TDengine. A later exception is never "safe retry"
+            # without readback/settlement evidence.
+            write_started.set()
             write_wide_stmt2(
                 connection,
                 driver,

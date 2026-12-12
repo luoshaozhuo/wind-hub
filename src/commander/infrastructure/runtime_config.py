@@ -47,7 +47,6 @@ class CommanderPlan:
 
     service_id: str
     farm_id: str
-    revision: int
     config_hash: str
     bind_address: str
     settings: tuple[tuple[str, Any], ...]
@@ -137,7 +136,6 @@ def commander_plan(source: CurrentRuntimeConfig) -> CommanderPlan:
     return CommanderPlan(
         service_id=response.service_id,
         farm_id=dto.farm.farm_id,
-        revision=source.revision,
         config_hash=source.config_hash,
         bind_address=f"{dto.service.bind_host}:{dto.service.port}",
         settings=settings,

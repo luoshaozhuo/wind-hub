@@ -1,0 +1,22 @@
+== ruff check
+All checks passed!
+RC:0
+== ruff format
+RC:1
+== mypy
+Success: no issues found in 395 source files
+RC:0
+== lint
+RC:0
+== compileall
+RC:0
+== structure
+Test structure PASS: 290 test files, canonical functional directories
+RC:0
+== proto
+RC:0
+== collect
+2997 tests collected in 1.56s
+RC:0
+== ledgers
+47 passed in 5.37s

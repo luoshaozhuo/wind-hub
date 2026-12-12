@@ -1,0 +1,12 @@
+STEP1 rehearse: 2.1.0
+STEP2 dcems align: 3
+STEP3 supply_control_world: clean exit (FIND-AI regression closed)
+STEP4 provision: OK
+STEP5 re-provision idempotent (9-table logical state): True
+STEP6 conflict rejected: UNIQUE constraint failed: task_gateway.gateway_id, task_gateway.listen_host, task_gateway.listen_port
+CHECK triggers-56: PASS
+CHECK fk-clean: PASS
+CHECK integrity: PASS
+CHECK dto-closure: PASS
+GLOBAL_HASH: 8e8b7938ea00992a004f4a1180a2cecb867beec6a8fa7a8cfd786c82035bd004
+RELEASE_UNCHANGED: True

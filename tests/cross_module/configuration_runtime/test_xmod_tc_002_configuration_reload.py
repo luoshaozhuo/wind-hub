@@ -9,6 +9,8 @@ Configuration mutation only through an explicit reload.
 from __future__ import annotations
 
 import shutil
+import subprocess
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
@@ -52,10 +54,31 @@ def _field(column: str, value: Any) -> config.ScalarField:
     return config.ScalarField(column=column, value=scalar)
 
 
+def _migrated_seed(tmp_path: Path) -> Path:
+    """Schema 2.1.0 copy of the shipped seed; the shipped seed is never modified."""
+    output = tmp_path / "windhub_configuration_2_1_0.sqlite3"
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(ROOT / "scripts" / "rehearse_configuration_schema.py"),
+            "--source",
+            str(SEED),
+            "--output",
+            str(output),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    return output
+
+
 @pytest.fixture
 def configuration_endpoint(tmp_path: Path) -> Any:
     database = tmp_path / "configuration.sqlite3"
-    shutil.copyfile(SEED, database)
+    shutil.copyfile(_migrated_seed(tmp_path), database)
     executor = ThreadPoolExecutor(max_workers=4)
     server = grpc.server(executor)
     config_rpc.add_ConfigurationServiceServicer_to_server(
@@ -119,7 +142,6 @@ async def test_configuration_mutation_activates_only_after_explicit_reload(
         disabled = stub.UpdateResources(
             config.UpdateResourcesRequest(
                 request_id=f"xmod-{uuid4().hex}",
-                expected_revision=info.config_revision,
                 mutations=[
                     config.ResourceMutation(
                         action=config.MUTATION_SET_ENABLED,
@@ -137,31 +159,30 @@ async def test_configuration_mutation_activates_only_after_explicit_reload(
             metadata=admin,
             timeout=10,
         )
-        assert disabled.revision == info.config_revision + 1
+        assert disabled.config_hash != info.config_hash  # 实际内容变化必须改变全局 Hash
 
         # The mutation is persisted, but the running business resource must
         # stay untouched until an explicit reload.
-        assert manager.current.source.revision == initial.revision
+        assert manager.current.source.config_hash == initial.config_hash
         assert manager.current.resource.devices[0].desired_state == "START"
         assert applied == [] and closed == []
 
         outcome = await manager.reload()
         assert outcome.result == "APPLIED"
-        assert outcome.revision == disabled.revision
+        assert outcome.config_hash == disabled.config_hash
         assert manager.current.resource.devices[0].desired_state == "STOP"
-        assert manager.current.source.revision == disabled.revision
+        assert manager.current.source.config_hash == disabled.config_hash
         assert len(applied) == 1 and applied[0].devices[0].desired_state == "STOP"
         assert closed == [initial_plan]
 
         unchanged = await manager.reload()
         assert unchanged.result == "UNCHANGED"
-        assert unchanged.revision == disabled.revision
+        assert unchanged.config_hash == disabled.config_hash
         assert len(applied) == 1
 
         restored = stub.UpdateResources(
             config.UpdateResourcesRequest(
                 request_id=f"xmod-{uuid4().hex}",
-                expected_revision=disabled.revision,
                 mutations=[
                     config.ResourceMutation(
                         action=config.MUTATION_SET_ENABLED,
@@ -181,7 +202,7 @@ async def test_configuration_mutation_activates_only_after_explicit_reload(
         )
         round_trip = await manager.reload()
         assert round_trip.result == "APPLIED"
-        assert round_trip.revision == restored.revision
+        assert round_trip.config_hash == restored.config_hash
         assert manager.current.resource.devices[0].desired_state == "START"
     finally:
         channel.close()
@@ -214,11 +235,9 @@ async def test_restart_required_error_maps_to_restart_outcome(
     stub = config_rpc.ConfigurationServiceStub(channel)
     admin = (("authorization", f"Bearer {ADMIN_TOKEN}"),)
     try:
-        info = stub.GetDatabaseInfo(common.Empty(), metadata=admin, timeout=10)
         stub.UpdateResources(
             config.UpdateResourcesRequest(
                 request_id=f"xmod-{uuid4().hex}",
-                expected_revision=info.config_revision,
                 mutations=[
                     config.ResourceMutation(
                         action=config.MUTATION_SET_ENABLED,

@@ -1,0 +1,25 @@
+........................................................................ [  7%]
+........................................................................ [ 14%]
+........................................................................ [ 21%]
+.......................................F.F.............................. [ 29%]
+........................................................ssssssssssssssss [ 36%]
+ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss........ [ 43%]
+....................................................ssssssssssssssssss.. [ 51%]
+........................................................................ [ 58%]
+............sssssssssssssssss...s....................................... [ 65%]
+........................................................................ [ 73%]
+........................................................................ [ 80%]
+........................................................................ [ 87%]
+........................................................................ [ 95%]
+..........................F.........F.........                           [100%]
+=================================== FAILURES ===================================
+/home/luosh/miniconda3/envs/wind-hub/lib/python3.11/asyncio/selector_events.py:678: ConnectionRefusedError: [Errno 111] Connect call failed ('127.0.0.1', 16379)
+/home/luosh/miniconda3/envs/wind-hub/lib/python3.11/asyncio/selector_events.py:678: ConnectionRefusedError: [Errno 111] Connect call failed ('127.0.0.1', 16379)
+/home/luosh/wind-hub/tests/scripts/ci/test_test_structure.py:63: AssertionError: assert ['module has ..._module', ...] == []
+/home/luosh/miniconda3/envs/wind-hub/lib/python3.11/subprocess.py:571: subprocess.CalledProcessError: Command '['/home/luosh/miniconda3/envs/wind-hub/bin/python3', '-m', 'scripts.deployment.align_standard_seed', '--source', '/home/luosh/wind-hub/deploy/windhub_configuration.sqlite3', '--verify']' returned non-zero exit status 1.
+=========================== short test summary info ============================
+FAILED tests/sink_service/test_p1_idempotence_and_redis_db.py::test_redis_db_index_selects_the_configured_logical_database
+FAILED tests/sink_service/test_realtime_real_link.py::test_realtime_batch_lands_in_real_redis_through_real_nats
+FAILED tests/scripts/ci/test_test_structure.py::test_accepts_functional_owner_and_scope_markers
+FAILED tests/scripts/deployment/test_deployment_scripts.py::test_release_rejects_unpinned_image_without_docker
+4 failed, 862 passed, 116 skipped in 376.66s (0:06:16)

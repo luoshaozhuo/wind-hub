@@ -37,6 +37,9 @@ class CommonServiceStub:
     GetMetrics: _grpc.UnaryUnaryMultiCallable[_common_pb2.GetMetricsRequest, _common_pb2.GetMetricsResponse]
     GetEvents: _grpc.UnaryUnaryMultiCallable[_common_pb2.GetEventsRequest, _common_pb2.GetEventsResponse]
     Diagnose: _grpc.UnaryUnaryMultiCallable[_common_pb2.DiagnoseRequest, _common_pb2.DiagnoseResponse]
+    GetConfig: _grpc.UnaryUnaryMultiCallable[_common_pb2.Empty, _common_pb2.GetConfigResponse]
+    ReloadConfig: _grpc.UnaryUnaryMultiCallable[_common_pb2.ReloadConfigRequest, _common_pb2.ReloadConfigResponse]
+    Watch: _grpc.UnaryStreamMultiCallable[_common_pb2.WatchRequest, _common_pb2.WatchFrame]
 
 @_typing.type_check_only
 class CommonServiceAsyncStub(CommonServiceStub):
@@ -47,6 +50,9 @@ class CommonServiceAsyncStub(CommonServiceStub):
     GetMetrics: _aio.UnaryUnaryMultiCallable[_common_pb2.GetMetricsRequest, _common_pb2.GetMetricsResponse]  # type: ignore[assignment]
     GetEvents: _aio.UnaryUnaryMultiCallable[_common_pb2.GetEventsRequest, _common_pb2.GetEventsResponse]  # type: ignore[assignment]
     Diagnose: _aio.UnaryUnaryMultiCallable[_common_pb2.DiagnoseRequest, _common_pb2.DiagnoseResponse]  # type: ignore[assignment]
+    GetConfig: _aio.UnaryUnaryMultiCallable[_common_pb2.Empty, _common_pb2.GetConfigResponse]  # type: ignore[assignment]
+    ReloadConfig: _aio.UnaryUnaryMultiCallable[_common_pb2.ReloadConfigRequest, _common_pb2.ReloadConfigResponse]  # type: ignore[assignment]
+    Watch: _aio.UnaryStreamMultiCallable[_common_pb2.WatchRequest, _common_pb2.WatchFrame]  # type: ignore[assignment]
 
 class CommonServiceServicer(metaclass=_abc_1.ABCMeta):
     @_abc_1.abstractmethod
@@ -90,5 +96,26 @@ class CommonServiceServicer(metaclass=_abc_1.ABCMeta):
         request: _common_pb2.DiagnoseRequest,
         context: _ServicerContext,
     ) -> _typing.Union[_common_pb2.DiagnoseResponse, _abc.Awaitable[_common_pb2.DiagnoseResponse]]: ...
+
+    @_abc_1.abstractmethod
+    def GetConfig(
+        self,
+        request: _common_pb2.Empty,
+        context: _ServicerContext,
+    ) -> _typing.Union[_common_pb2.GetConfigResponse, _abc.Awaitable[_common_pb2.GetConfigResponse]]: ...
+
+    @_abc_1.abstractmethod
+    def ReloadConfig(
+        self,
+        request: _common_pb2.ReloadConfigRequest,
+        context: _ServicerContext,
+    ) -> _typing.Union[_common_pb2.ReloadConfigResponse, _abc.Awaitable[_common_pb2.ReloadConfigResponse]]: ...
+
+    @_abc_1.abstractmethod
+    def Watch(
+        self,
+        request: _common_pb2.WatchRequest,
+        context: _ServicerContext,
+    ) -> _typing.Union[_abc.Iterator[_common_pb2.WatchFrame], _abc.AsyncIterator[_common_pb2.WatchFrame]]: ...
 
 def add_CommonServiceServicer_to_server(servicer: CommonServiceServicer, server: _typing.Union[_grpc.Server, _aio.Server]) -> None: ...

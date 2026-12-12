@@ -1,0 +1,29 @@
+=== ruff check ===
+src/storage_service/infrastructure/kafka_cluster_identity.py:61:101: E501 Line too long (101 > 100)
+   |
+59 |         observed = await describe_kafka_cluster(endpoint, timeout_s=timeout_s)
+60 |         if cluster_id is not None and observed != cluster_id:
+61 |             raise KafkaClusterIdentityError("Kafka bootstrap endpoints belong to different clusters")
+   |                                                                                                     ^ E501
+62 |         cluster_id = observed
+63 |     assert cluster_id is not None
+   |
+
+Found 1 error.
+RC:1
+=== ruff format ===
+3 files would be reformatted, 796 files already formatted
+RC:1
+=== mypy ===
+Success: no issues found in 395 source files
+RC:0
+=== lint-imports ===
+[22mContracts: 23 kept, 0 broken.[0m
+RC:0
+=== compileall ===
+RC:0
+=== structure ===
+Test structure PASS: 283 test files, canonical functional directories
+RC:0
+=== proto ===
+RC:0

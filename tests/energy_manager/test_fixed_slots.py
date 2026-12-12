@@ -1,0 +1,47 @@
+"""固定时槽调度的不可重入与跳槽语义。"""
+
+from __future__ import annotations
+
+import pytest
+
+from energy_manager.application.services.fixed_slots import FixedSlotClock
+
+pytestmark = [pytest.mark.module, pytest.mark.functional]
+
+
+def test_absolute_slot_and_no_duplicate_claim() -> None:
+    clock = FixedSlotClock(anchor=10.0, period=0.5)
+    assert clock.claim(now=9.9, busy=False) is None
+    first = clock.claim(now=10.0, busy=False)
+    assert first is not None
+    assert first.index == 0
+    assert first.deadline == 10.5
+    assert clock.claim(now=10.1, busy=False) is None
+    assert clock.due_after(now=10.1) == 10.5
+
+
+def test_busy_and_overdue_slots_are_skipped() -> None:
+    clock = FixedSlotClock(anchor=0.0, period=1.0)
+    assert clock.claim(now=0.0, busy=False) is not None
+    assert clock.claim(now=3.1, busy=True) is None
+    assert clock.missed_slots == 3
+    assert clock.claim(now=3.5, busy=False) is None
+    result = clock.claim(now=4.0, busy=False)
+    assert result is not None
+    assert result.index == 4
+    assert result.missed_before == 0
+    assert clock.due_after(now=4.5) == 5.0
+
+
+def test_late_first_poll_only_claims_latest_slot() -> None:
+    clock = FixedSlotClock(anchor=0, period=1)
+    result = clock.claim(now=5.2, busy=False)
+    assert result is not None
+    assert result.index == 5
+    assert result.missed_before == 5
+
+
+@pytest.mark.parametrize("period", [0, -1, float("nan"), float("inf")])
+def test_reject_invalid_period(period: float) -> None:
+    with pytest.raises(ValueError):
+        FixedSlotClock(anchor=0, period=period)

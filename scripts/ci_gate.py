@@ -7,6 +7,8 @@ import json
 import shutil
 import subprocess
 import sys
+import tempfile
+import xml.etree.ElementTree as ET
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -17,8 +19,9 @@ PR_TARGETS: dict[str, tuple[str, ...]] = {
         "tests/core/protocol",
         "tests/industrial_gateway",
     ),
-    "integration-generator": ("tests/data_generator", "tests/cross_module/acquisition_delivery"),
-    "integration-gateway": ("tests/industrial_gateway", "tests/cross_module/acquisition_delivery"),
+    "integration-generator": ("tests/data_generator",),
+    "integration-gateway": ("tests/industrial_gateway",),
+    "integration-energy-manager": ("tests/energy_manager",),
     "integration-rpc": ("tests/contracts", "tests/configuration_service"),
     "integration-sinks": ("tests/sink_service",),
     "integration-storage": (
@@ -45,10 +48,32 @@ BACKEND_PREFIXES = (
     "src/windhub_entrypoint.py",
     "src/industrial_gateway/",
     "src/data_generator/",
+    "src/energy_manager/",
     "src/sink_service/",
     "src/storage_service/",
 )
 BACKEND_GLOBAL_FILES = {"pyproject.toml", "poetry.lock"}
+
+# 模块独立门禁（A）与系统生产准入门禁（B）的测试归属。
+# 业务模块各自的 unit/module 测试目录；contracts 为公共契约表面。
+MODULE_SUITES: dict[str, tuple[str, ...]] = {
+    "core": ("tests/core",),
+    "configuration_service": ("tests/configuration_service",),
+    "collector": ("tests/collector",),
+    "commander": ("tests/commander",),
+    "sink_service": ("tests/sink_service",),
+    "storage_service": ("tests/storage_service",),
+    "industrial_gateway": ("tests/industrial_gateway",),
+    "data_generator": ("tests/data_generator",),
+    "energy_manager": ("tests/energy_manager",),
+    "cli": ("tests/cli",),
+    "contracts": ("tests/contracts",),
+}
+SYSTEM_SUITES: dict[str, tuple[str, ...]] = {
+    "cross_module": ("tests/cross_module",),
+    "e2e": ("tests/e2e",),
+    "safety": ("tests",),
+}
 
 
 def _run(label: str, command: Sequence[str], *, cwd: Path = REPO_ROOT) -> bool:
@@ -106,8 +131,8 @@ def fast_gate(part: str, targets: str) -> bool:
                 ("test-structure", _python("scripts/check_test_structure.py")),
                 (
                     "standard-seed",
-                    _python(
-                        "deploy/align_standard_seed.py",
+                    _python_module(
+                        "scripts.deployment.align_standard_seed",
                         "--source",
                         "deploy/windhub_configuration.sqlite3",
                         "--verify",
@@ -115,8 +140,8 @@ def fast_gate(part: str, targets: str) -> bool:
                 ),
                 (
                     "dcems-seed",
-                    _python(
-                        "deploy/align_dcems_seed.py",
+                    _python_module(
+                        "scripts.deployment.align_dcems_seed",
                         "--source",
                         "deploy/windhub_configuration.sqlite3",
                         "--verify",
@@ -272,6 +297,239 @@ def soak_gate(args: argparse.Namespace) -> bool:
     return _run("soak", command)
 
 
+# ---------------------------------------------------------------------------
+# 模块独立门禁（A）与系统生产准入门禁（B）。
+# 裁决语义：NOT_RUN、BLOCKED、SKIPPED、XFAIL 均不得记 PASS；环境缺失
+# 如实报告 BLOCKED，不用 CI 手段掩盖。
+# ---------------------------------------------------------------------------
+
+VERDICT_VALUES = ("PASS", "FAIL", "BLOCKED", "NOT_RUN", "NOT_APPLICABLE")
+
+
+def verdict_from_counts(
+    tests: int, failures: int, errors: int, skipped: int, blocked: int = 0
+) -> str:
+    """由 JUnit 计数推导裁决；skip/xfail 计入 BLOCKED，绝不计 PASS。"""
+    if failures or errors:
+        return "FAIL"
+    if blocked or skipped:
+        return "BLOCKED"
+    if not tests:
+        return "NOT_RUN"
+    return "PASS"
+
+
+def verdict_from_junit(
+    report: Path, *, blocked_failure_prefixes: Sequence[str] = ()
+) -> tuple[str, dict[str, int]]:
+    """解析 pytest JUnit XML；带指定前缀的 failure/error 归为环境阻断。"""
+    root = ET.parse(report).getroot()
+    suites = list(root) if root.tag == "testsuites" else [root]
+    counts = {"tests": 0, "failures": 0, "errors": 0, "skipped": 0, "blocked": 0}
+    for suite in suites:
+        for case in suite.iter("testcase"):
+            counts["tests"] += 1
+            outcomes = (
+                list(case.iter("skipped")) + list(case.iter("failure")) + list(case.iter("error"))
+            )
+            for outcome in outcomes:
+                kind = outcome.tag
+                if kind == "skipped":
+                    counts["skipped"] += 1
+                    continue
+                message = (outcome.get("message") or "") + (outcome.text or "")
+                if any(prefix in message for prefix in blocked_failure_prefixes):
+                    counts["blocked"] += 1
+                elif kind == "failure":
+                    counts["failures"] += 1
+                else:
+                    counts["errors"] += 1
+    verdict = verdict_from_counts(
+        counts["tests"],
+        counts["failures"],
+        counts["errors"],
+        counts["skipped"],
+        counts["blocked"],
+    )
+    return verdict, counts
+
+
+def _run_pytest_verdict(
+    label: str,
+    paths: Sequence[str],
+    marker: str = "",
+    *,
+    blocked_failure_prefixes: Sequence[str] = (),
+    extra_args: Sequence[str] = (),
+) -> tuple[str, dict[str, int]]:
+    """运行 pytest 并返回严格裁决与计数。"""
+    with tempfile.TemporaryDirectory(prefix="ci-gate-") as tmp:
+        report = Path(tmp) / "junit.xml"
+        command = _python_module("pytest", *paths, "-q", "--junitxml", str(report))
+        if marker:
+            command.extend(["-m", marker])
+        command.extend(extra_args)
+        print(f"\n==> {label}")
+        print("$ " + " ".join(command), flush=True)
+        completed = subprocess.run(list(command), cwd=REPO_ROOT, check=False)
+        if not report.exists():
+            counts = {"tests": 0, "failures": 1, "errors": 0, "skipped": 0, "blocked": 0}
+            if completed.returncode == 5:
+                counts["failures"] = 0
+                return "NOT_RUN", counts
+            return "FAIL", counts
+        verdict, counts = verdict_from_junit(
+            report, blocked_failure_prefixes=blocked_failure_prefixes
+        )
+        if completed.returncode not in (0, 1, 2) and verdict == "PASS":
+            verdict = "FAIL"
+        print(f"[{verdict}] {label}: {counts}", flush=True)
+        return verdict, counts
+
+
+def module_acceptance(keys: dict[str, str]) -> str:
+    """A 门禁汇总：四键全部合格才允许 MODULE_ACCEPTANCE = YES。"""
+    adapter = keys.get("MODULE_ADAPTER_VERIFICATION", "NOT_RUN")
+    if (
+        keys.get("MODULE_DESIGN_COMPLIANCE") == "PASS"
+        and keys.get("MODULE_STATIC_CHECK") == "PASS"
+        and keys.get("MODULE_TEST") == "PASS"
+        and adapter in ("PASS", "NOT_APPLICABLE")
+    ):
+        return "YES"
+    return "NO"
+
+
+def module_gate(module: str, part: str, record: Path | None) -> bool:
+    """执行模块独立门禁（A）。"""
+    if module not in MODULE_SUITES:
+        print(f"unknown module: {module}; known: {', '.join(MODULE_SUITES)}", file=sys.stderr)
+        return False
+    suites = MODULE_SUITES[module]
+    keys: dict[str, str] = {}
+    parts = ("design", "static", "tests", "adapter") if part == "all" else (part,)
+
+    if "design" in parts:
+        passed = _run("module-design-structure", _python("scripts/check_test_structure.py"))
+        ledger_passed = _run(
+            "module-design-tc-ledger",
+            _python_module(
+                "pytest",
+                "tests/scripts/ci/test_module_tc_ledger.py",
+                "tests/scripts/ci/test_tc_nodeid_ledger.py",
+                "-q",
+                "-k",
+                module,
+            ),
+        )
+        keys["MODULE_DESIGN_COMPLIANCE"] = "PASS" if passed and ledger_passed else "FAIL"
+    if "static" in parts:
+        passed = _run_many(
+            [
+                ("ruff", _python_module("ruff", "check", "src", "tests", "scripts")),
+                (
+                    "ruff-format",
+                    _python_module("ruff", "format", "--check", "src", "tests", "scripts"),
+                ),
+                ("mypy", _python_module("mypy", "src")),
+                ("import-linter", _tool("lint-imports")),
+            ]
+        )
+        keys["MODULE_STATIC_CHECK"] = "PASS" if passed else "FAIL"
+    if "tests" in parts:
+        verdict, _ = _run_pytest_verdict(f"module-test[{module}]", suites, "not hardware")
+        keys["MODULE_TEST"] = verdict
+    if "adapter" in parts:
+        verdict, _ = _run_pytest_verdict(
+            f"module-adapter[{module}]", suites, "real_service and not hardware"
+        )
+        if verdict == "NOT_RUN":
+            verdict = "NOT_APPLICABLE"
+        keys["MODULE_ADAPTER_VERIFICATION"] = verdict
+
+    keys["MODULE_ACCEPTANCE"] = module_acceptance(keys)
+    print(f"\n# module gate: {module}")
+    for name in (
+        "MODULE_DESIGN_COMPLIANCE",
+        "MODULE_STATIC_CHECK",
+        "MODULE_TEST",
+        "MODULE_ADAPTER_VERIFICATION",
+        "MODULE_ACCEPTANCE",
+    ):
+        if name in keys:
+            print(f"{name} = {keys[name]}")
+    if record is not None:
+        data: dict[str, dict[str, str]] = {}
+        if record.exists():
+            data = json.loads(record.read_text(encoding="utf-8"))
+        data[module] = keys
+        record.parent.mkdir(parents=True, exist_ok=True)
+        record.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+    if part == "all":
+        return keys.get("MODULE_ACCEPTANCE") == "YES"
+    # 单部分执行只裁决该部分自身；MODULE_ACCEPTANCE 需四键齐全才可 YES。
+    return all(
+        value in ("PASS", "NOT_APPLICABLE")
+        for name, value in keys.items()
+        if name != "MODULE_ACCEPTANCE"
+    )
+
+
+def system_gate(part: str, modules_manifest: Path | None) -> bool:
+    """执行系统生产准入门禁（B）。模块 PASS 不会自动触发系统 PASS。"""
+    keys: dict[str, str] = {}
+    parts = ("cross-module", "e2e", "safety", "readiness") if part == "all" else (part,)
+
+    if "cross-module" in parts:
+        verdict, _ = _run_pytest_verdict(
+            "cross-module-test", SYSTEM_SUITES["cross_module"], "not hardware"
+        )
+        keys["CROSS_MODULE_TEST"] = verdict
+    if "e2e" in parts:
+        verdict, _ = _run_pytest_verdict(
+            "full-chain-e2e",
+            SYSTEM_SUITES["e2e"],
+            "not hardware",
+            blocked_failure_prefixes=("BLOCKED:",),
+        )
+        keys["FULL_CHAIN_E2E"] = verdict
+    if "safety" in parts:
+        verdict, _ = _run_pytest_verdict(
+            "system-safety", SYSTEM_SUITES["safety"], "safety and not hardware"
+        )
+        keys["SYSTEM_SAFETY"] = verdict
+    if "readiness" in parts:
+        data: dict[str, dict[str, str]] = {}
+        if modules_manifest is not None and modules_manifest.exists():
+            data = json.loads(modules_manifest.read_text(encoding="utf-8"))
+        accepted = bool(data) and all(
+            entry.get("MODULE_ACCEPTANCE") == "YES" for entry in data.values()
+        )
+        complete = set(data) == set(MODULE_SUITES)
+        keys["ALL_MODULES_ACCEPTED"] = "YES" if accepted and complete else "NO"
+        production_ready = (
+            keys.get("ALL_MODULES_ACCEPTED") == "YES"
+            and keys.get("CROSS_MODULE_TEST") == "PASS"
+            and keys.get("FULL_CHAIN_E2E") == "PASS"
+            and keys.get("SYSTEM_SAFETY") == "PASS"
+        )
+        keys["PRODUCTION_READINESS"] = "YES" if production_ready else "NO"
+
+    print("\n# system gate")
+    for name in (
+        "ALL_MODULES_ACCEPTED",
+        "CROSS_MODULE_TEST",
+        "FULL_CHAIN_E2E",
+        "SYSTEM_SAFETY",
+        "PRODUCTION_READINESS",
+    ):
+        if name in keys:
+            print(f"{name} = {keys[name]}")
+    return keys.get("PRODUCTION_READINESS") == "YES" or (
+        "PRODUCTION_READINESS" not in keys and all(value == "PASS" for value in keys.values())
+    )
+
+
 def _resolve_test_paths(patterns: list[str]) -> tuple[list[str], list[str]]:
     """把候选路径或 glob 解析为真实存在的测试路径。
 
@@ -346,6 +604,7 @@ def merge_gate(paths: list[str]) -> bool:
         "tests/commander",
         "tests/industrial_gateway",
         "tests/data_generator",
+        "tests/energy_manager",
         "tests/sink_service",
         "tests/configuration_service",
         "tests/scripts/deployment",
@@ -406,6 +665,8 @@ def merge_gate(paths: list[str]) -> bool:
             candidates.append("tests/industrial_gateway")
         elif p.startswith("src/data_generator/"):
             candidates.append("tests/data_generator")
+        elif p.startswith("src/energy_manager/"):
+            candidates.append("tests/energy_manager")
         elif p.startswith("src/contracts/"):
             candidates.extend(
                 [
@@ -467,8 +728,10 @@ def merge_gate(paths: list[str]) -> bool:
                     *available,
                     "--import-mode=importlib",
                     "-q",
+                    # 受影响范围全目标执行：只筛掉 e2e/hardware，
+                    # 不得按 functional 单目标漏掉 reliability/performance 用例。
                     "-m",
-                    "functional and not e2e and not hardware",
+                    "not e2e and not hardware",
                 ),
             )
         )
@@ -530,6 +793,37 @@ def build_parser() -> argparse.ArgumentParser:
         help="可选：JUnit XML 测试结果文件路径（透传 pytest --junitxml）",
     )
 
+    module = subparsers.add_parser(
+        "module",
+        help="模块独立门禁（A）：设计符合性/静态/本模块测试/真实 Adapter 证据",
+    )
+    module.add_argument("--module", choices=sorted(MODULE_SUITES), required=True)
+    module.add_argument(
+        "--part",
+        choices=("all", "design", "static", "tests", "adapter"),
+        default="all",
+    )
+    module.add_argument(
+        "--record",
+        type=Path,
+        help="可选：把裁决键写入 JSON 清单，供 system 门禁汇总 ALL_MODULES_ACCEPTED",
+    )
+
+    system = subparsers.add_parser(
+        "system",
+        help="系统生产准入门禁（B）：跨模块/全链路 E2E/安全/生产准入",
+    )
+    system.add_argument(
+        "--part",
+        choices=("all", "cross-module", "e2e", "safety", "readiness"),
+        default="all",
+    )
+    system.add_argument(
+        "--modules-manifest",
+        type=Path,
+        help="module 门禁 --record 产出的裁决清单（ALL_MODULES_ACCEPTED 依据）",
+    )
+
     return parser
 
 
@@ -551,6 +845,10 @@ def main() -> int:
         passed = performance_gate(args)
     elif args.gate == "soak":
         passed = soak_gate(args)
+    elif args.gate == "module":
+        passed = module_gate(args.module, args.part, args.record)
+    elif args.gate == "system":
+        passed = system_gate(args.part, args.modules_manifest)
     else:
         raise AssertionError(f"unhandled gate: {args.gate}")
 

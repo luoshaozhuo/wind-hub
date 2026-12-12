@@ -10,8 +10,7 @@ ConfigT = TypeVar("ConfigT")
 
 @dataclass(frozen=True, slots=True)
 class ConfigSource(Generic[ConfigT]):
-    """Keep revision/hash metadata independent of the infrastructure RPC client."""
+    """Carry only the last applied global Hash and typed configuration."""
 
-    revision: int
     config_hash: str
     config: ConfigT

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from typing import Any
 
@@ -12,8 +14,8 @@ from commander.infrastructure.adapters.inbound.grpc.server import _Authorized
 from contracts import common_pb2 as common
 from contracts import common_pb2_grpc as common_rpc
 from core.application.runtime_reload import RuntimeReloadManager
+from core.infrastructure.common_config import active_config, reload_config, watch_status
 from core.infrastructure.common_runtime import ProcessIdentity, effective_status, timestamp
-from core.infrastructure.runtime_control import ServiceRuntimeControl
 
 
 class CommanderCommonService(common_rpc.CommonServiceServicer):
@@ -27,12 +29,18 @@ class CommanderCommonService(common_rpc.CommonServiceServicer):
     ) -> None:
         self._authorization = authorization
         self._manager = manager
+        self._watch_slots = asyncio.Semaphore(8)
         self._identity = ProcessIdentity(
             service_id=service_id,
             process_role="commander",
             software_version="0.1.0",
             contract_version="1",
         )
+
+    @property
+    def runtime_instance_id(self) -> str:
+        """与外部恢复权威证明绑定的当前进程实例身份。"""
+        return self._identity.runtime_instance_id
 
     async def GetServiceInfo(  # noqa: N802
         self, request: common.Empty, context: grpc.aio.ServicerContext[Any, Any]
@@ -87,7 +95,9 @@ class CommanderCommonService(common_rpc.CommonServiceServicer):
                 "GetMetrics",
                 "GetEvents",
                 "Diagnose",
+                "GetConfig",
                 "ReloadConfig",
+                "Watch",
                 "ListDevices",
                 "GetDevice",
                 "ListPoints",
@@ -98,6 +108,7 @@ class CommanderCommonService(common_rpc.CommonServiceServicer):
                 "RecoverDeviceControl",
             ],
             features=[
+                "watch:service.status",
                 "durable-command-journal",
                 "unknown-result-fencing",
                 "current-configuration",
@@ -193,20 +204,30 @@ class CommanderCommonService(common_rpc.CommonServiceServicer):
             item.observed_at.CopyFrom(timestamp(datetime.now(UTC)))
         return result
 
-
-class CommanderConfigControl(ServiceRuntimeControl):
-    """Only an explicitly authorized CLI caller may request a configuration reload."""
-
-    def __init__(
-        self,
-        authorization: _Authorized,
-        manager: RuntimeReloadManager[Any],
-    ) -> None:
-        super().__init__(manager)
-        self._authorization = authorization
+    async def GetConfig(  # noqa: N802
+        self, request: common.Empty, context: grpc.aio.ServicerContext[Any, Any]
+    ) -> common.GetConfigResponse:
+        await self._authorization.require(context, "query")
+        return active_config(self._manager)
 
     async def ReloadConfig(  # noqa: N802
-        self, request: Any, context: grpc.aio.ServicerContext[Any, Any]
-    ) -> Any:
+        self,
+        request: common.ReloadConfigRequest,
+        context: grpc.aio.ServicerContext[Any, Any],
+    ) -> common.ReloadConfigResponse:
         await self._authorization.require(context, "reload")
-        return await super().ReloadConfig(request, context)
+        return await reload_config(self._manager, request, context)
+
+    async def Watch(  # noqa: N802
+        self,
+        request: common.WatchRequest,
+        context: grpc.aio.ServicerContext[Any, Any],
+    ) -> AsyncIterator[common.WatchFrame]:
+        async for frame in watch_status(
+            request,
+            context,
+            runtime_instance_id=self._identity.runtime_instance_id,
+            read_status=self.GetServiceStatus,
+            slots=self._watch_slots,
+        ):
+            yield frame

@@ -1,0 +1,97 @@
+ Volume windhub-int-config-20261211-fo01_configuration-data Creating 
+ Volume windhub-int-config-20261211-fo01_configuration-data Created 
+ Container windhub-int-config-20261211-fo01-configuration-1 Creating 
+ Container windhub-int-config-20261211-fo01-configuration-1 Created 
+ Container windhub-int-config-20261211-fo01-configuration-1 Starting 
+ Container windhub-int-config-20261211-fo01-configuration-1 Started 
+ Volume windhub-int-infra-20261211-fo01_redis-data Creating 
+ Volume windhub-int-infra-20261211-fo01_redis-data Created 
+ Volume windhub-int-infra-20261211-fo01_kafka-data Creating 
+ Volume windhub-int-infra-20261211-fo01_kafka-data Created 
+ Volume windhub-int-infra-20261211-fo01_nats-data Creating 
+ Volume windhub-int-infra-20261211-fo01_nats-data Created 
+ Volume windhub-int-infra-20261211-fo01_tdengine-data Creating 
+ Volume windhub-int-infra-20261211-fo01_tdengine-data Created 
+ Container windhub-int-infra-20261211-fo01-tdengine-1 Creating 
+ Container windhub-int-infra-20261211-fo01-redis-1 Creating 
+ Container windhub-int-infra-20261211-fo01-kafka-1 Creating 
+ Container windhub-int-infra-20261211-fo01-nats-1 Creating 
+ Container windhub-int-infra-20261211-fo01-kafka-1 Created 
+ Container windhub-int-infra-20261211-fo01-tdengine-1 Created 
+ Container windhub-int-infra-20261211-fo01-nats-1 Created 
+ Container windhub-int-infra-20261211-fo01-redis-1 Created 
+ Container windhub-int-infra-20261211-fo01-kafka-1 Starting 
+ Container windhub-int-infra-20261211-fo01-nats-1 Starting 
+ Container windhub-int-infra-20261211-fo01-tdengine-1 Starting 
+ Container windhub-int-infra-20261211-fo01-redis-1 Starting 
+ Container windhub-int-infra-20261211-fo01-redis-1 Started 
+ Container windhub-int-infra-20261211-fo01-kafka-1 Started 
+ Container windhub-int-infra-20261211-fo01-nats-1 Started 
+ Container windhub-int-infra-20261211-fo01-tdengine-1 Started 
+ Volume generator-data-20261211-fo01 Creating 
+ Volume generator-data-20261211-fo01 Created 
+ Volume windhub-int-business-20261211-fo01_collector-reliable-data Creating 
+ Volume windhub-int-business-20261211-fo01_collector-reliable-data Created 
+ Volume windhub-int-business-20261211-fo01_commander-data Creating 
+ Volume windhub-int-business-20261211-fo01_commander-data Created 
+ Volume windhub-int-business-20261211-fo01_storage-data Creating 
+ Volume windhub-int-business-20261211-fo01_storage-data Created 
+ Volume windhub-int-business-20261211-fo01_collector-data Creating 
+ Volume windhub-int-business-20261211-fo01_collector-data Created 
+ Volume windhub-int-business-20261211-fo01_energy-manager-data Creating 
+ Volume windhub-int-business-20261211-fo01_energy-manager-data Created 
+ Volume windhub-int-business-20261211-fo01_sink-data Creating 
+ Volume windhub-int-business-20261211-fo01_sink-data Created 
+ Container windhub-int-business-20261211-fo01-sink-1 Creating 
+ Container windhub-int-business-20261211-fo01-data-generator-1 Creating 
+ Container windhub-int-business-20261211-fo01-collector-realtime-1 Creating 
+ Container windhub-int-business-20261211-fo01-storage-1 Creating 
+ Container windhub-int-business-20261211-fo01-energy-manager-1 Creating 
+ Container windhub-int-business-20261211-fo01-collector-reliable-1 Creating 
+ Container windhub-int-business-20261211-fo01-gateway-g1-1 Creating 
+ Container windhub-int-business-20261211-fo01-gateway-g2-1 Creating 
+ Container windhub-int-business-20261211-fo01-commander-1 Creating 
+ Container windhub-int-business-20261211-fo01-gateway-g1-1 Created 
+ Container windhub-int-business-20261211-fo01-collector-realtime-1 Created 
+ Container windhub-int-business-20261211-fo01-gateway-g2-1 Created 
+ Container windhub-int-business-20261211-fo01-storage-1 Created 
+ Container windhub-int-business-20261211-fo01-collector-reliable-1 Created 
+ Container windhub-int-business-20261211-fo01-sink-1 Created 
+ Container windhub-int-business-20261211-fo01-energy-manager-1 Created 
+ Container windhub-int-business-20261211-fo01-commander-1 Created 
+ Container windhub-int-business-20261211-fo01-data-generator-1 Created 
+ Container windhub-int-business-20261211-fo01-gateway-g1-1 Starting 
+ Container windhub-int-business-20261211-fo01-storage-1 Starting 
+ Container windhub-int-business-20261211-fo01-collector-reliable-1 Starting 
+ Container windhub-int-business-20261211-fo01-collector-realtime-1 Starting 
+ Container windhub-int-business-20261211-fo01-energy-manager-1 Starting 
+ Container windhub-int-business-20261211-fo01-gateway-g2-1 Starting 
+ Container windhub-int-business-20261211-fo01-commander-1 Starting 
+ Container windhub-int-business-20261211-fo01-data-generator-1 Starting 
+ Container windhub-int-business-20261211-fo01-sink-1 Starting 
+ Container windhub-int-business-20261211-fo01-commander-1 Started 
+ Container windhub-int-business-20261211-fo01-energy-manager-1 Started 
+ Container windhub-int-business-20261211-fo01-gateway-g1-1 Started 
+ Container windhub-int-business-20261211-fo01-data-generator-1 Started 
+ Container windhub-int-business-20261211-fo01-sink-1 Started 
+ Container windhub-int-business-20261211-fo01-collector-reliable-1 Started 
+ Container windhub-int-business-20261211-fo01-storage-1 Started 
+ Container windhub-int-business-20261211-fo01-gateway-g2-1 Started 
+ Container windhub-int-business-20261211-fo01-collector-realtime-1 Started 
+STACK_UP
+windhub-int-business-20261211-fo01-collector-realtime-1	Up Less than a second
+windhub-int-business-20261211-fo01-collector-reliable-1	Up Less than a second
+windhub-int-business-20261211-fo01-commander-1	Up Less than a second
+windhub-int-business-20261211-fo01-data-generator-1	Up Less than a second
+windhub-int-business-20261211-fo01-energy-manager-1	Up Less than a second
+windhub-int-business-20261211-fo01-gateway-g1-1	Up Less than a second
+windhub-int-business-20261211-fo01-gateway-g2-1	Up Less than a second
+windhub-int-business-20261211-fo01-sink-1	Up Less than a second
+windhub-int-business-20261211-fo01-storage-1	Up Less than a second
+windhub-int-config-20261211-fo01-configuration-1	Up 9 seconds
+windhub-int-infra-20261211-fo01-kafka-1	Up 8 seconds
+windhub-int-infra-20261211-fo01-nats-1	Up 8 seconds
+windhub-int-infra-20261211-fo01-redis-1	Up 8 seconds
+windhub-int-infra-20261211-fo01-tdengine-1	Up 8 seconds
+STREAM WH_HISTORY created
+STREAM WH_DLQ created

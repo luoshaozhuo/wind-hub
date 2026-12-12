@@ -70,12 +70,16 @@ class RedisOutput:
         namespace: str,
         timeout_ms: int,
         credential_ref: str = "",
+        db_index: int = 0,
     ) -> None:
+        if type(db_index) is not int or db_index < 0:
+            raise ValueError("Redis db_index must be a nonnegative integer")
         if not namespace or any(char.isspace() for char in namespace):
             raise ValueError("invalid Redis namespace")
         self._host, self._port = host, port
         self._namespace = namespace
         self._credential_ref = credential_ref
+        self._db_index = db_index
         self._timeout = timeout_ms / 1000
         self._reader: asyncio.StreamReader | None = None
         self._writer: asyncio.StreamWriter | None = None
@@ -116,6 +120,18 @@ class RedisOutput:
                 answer = await asyncio.wait_for(reader.readline(), timeout=self._timeout)
                 if answer != b"+OK\r\n":
                     raise ConnectionError("Redis authentication failed")
+            # SELECT is per connection. Reconnect must select again; otherwise
+            # Redis silently writes to DB 0 after a transport interruption.
+            if self._db_index:
+                writer = self._writer
+                reader = self._reader
+                if writer is None or reader is None:
+                    raise ConnectionError("Redis select channel unavailable")
+                writer.write(_redis_command("SELECT", str(self._db_index)))
+                await asyncio.wait_for(writer.drain(), timeout=self._timeout)
+                selected = await asyncio.wait_for(reader.readline(), timeout=self._timeout)
+                if selected != b"+OK\r\n":
+                    raise ConnectionError("Redis SELECT failed")
         except BaseException:
             writer, self._writer = self._writer, None
             self._reader = None
@@ -165,13 +181,29 @@ class RedisOutput:
         if not samples:
             return BatchOutcome((), ())
         if len(samples) > 500:
-            raise ValueError("Redis output batch exceeds 500 points")
+            # 确定性业务拒绝：本批次从未发送，可安全重试；不得误判为
+            # 原生 UNKNOWN 而永久隔离物理端点。
+            return BatchOutcome(
+                (), (), error="Redis output batch exceeds 500 points", failed_attempts=1
+            )
         async with self._lock:
             if self._writer is None:
-                await self._connect()
+                try:
+                    await self._connect()
+                except Exception as exc:
+                    # 连接建立失败是确定性未发送（无任何命令字节离开本机）。
+                    half_open, self._writer, self._reader = self._writer, None, None
+                    if half_open is not None:
+                        half_open.close()
+                    return BatchOutcome(
+                        (),
+                        (),
+                        error=str(exc) or type(exc).__name__,
+                        failed_attempts=1,
+                    )
             writer = self._writer
             if writer is None:
-                raise ConnectionError("Redis output is disconnected")
+                return BatchOutcome((), (), error="Redis output is disconnected", failed_attempts=1)
             try:
                 keys: list[str] = []
                 arguments: list[str] = []
@@ -216,6 +248,10 @@ class RedisOutput:
                 command = _redis_command(
                     "EVAL", _REDIS_BATCH_CAS, str(len(keys)), *keys, *arguments
                 )
+            except Exception as exc:
+                # 本地编码/校验失败发生在任何字节发送之前：确定性未写入。
+                return BatchOutcome((), (), error=str(exc) or type(exc).__name__, failed_attempts=1)
+            try:
                 started = time.perf_counter()
                 writer.write(command)
                 await asyncio.wait_for(writer.drain(), timeout=self._timeout)
@@ -259,6 +295,7 @@ class RedisOutput:
                     (),
                     error=str(exc) or type(exc).__name__,
                     failed_attempts=1,
+                    native_unknown=True,
                 )
 
 
@@ -276,6 +313,7 @@ class _KafkaWrite:
     successful_attempts: int = 0
     failed_attempts: int = 0
     submit_seconds: float = 0.0
+    native_unknown: bool = False
 
 
 # Each physical Builder owns contiguous slices of one or more original writes.
@@ -561,10 +599,19 @@ class KafkaOutput:
             if members:
                 await self._submit_builder(producer, partition, builder, members, pending)
         except Exception as exc:
-            error = f"Kafka batch not queued: {exc}"
+            error = (
+                "PERMANENT_KAFKA_RECORD_TOO_LARGE"
+                if isinstance(exc, ValueError)
+                and str(exc) == "Kafka record exceeds configured batch capacity"
+                else f"Kafka batch not queued: {exc}"
+            )
             for request in requests:
                 self._partition_cache.pop(request.key, None)
                 request.submit_seconds = time.perf_counter() - request.enqueued_at
+                if error != "PERMANENT_KAFKA_RECORD_TOO_LARGE":
+                    # A failed submission can be uncertain after the broker
+                    # accepted bytes but before the client obtained a Future.
+                    request.native_unknown = True
         return pending, error
 
     @staticmethod
@@ -584,9 +631,17 @@ class KafkaOutput:
                     await confirmation
                 except Exception as exc:
                     members[0][0].failed_attempts += 1
+                    deterministic_size = type(exc).__name__ in (
+                        "RecordTooLargeError",
+                        "MessageSizeTooLargeError",
+                    )
                     for request, begin, end in members:
+                        if not deterministic_size:
+                            request.native_unknown = True
                         request.failures.append(
-                            f"Kafka batch [{begin}, {end}) not confirmed: {exc}"
+                            "PERMANENT_KAFKA_RECORD_TOO_LARGE"
+                            if deterministic_size
+                            else f"Kafka batch [{begin}, {end}) not confirmed: {exc}"
                         )
                 else:
                     members[0][0].successful_attempts += 1
@@ -614,6 +669,7 @@ class KafkaOutput:
                             request.submit_seconds,
                             max(0.0, now - request.enqueued_at - request.submit_seconds),
                         ),
+                        native_unknown=request.native_unknown,
                     )
                 )
         finally:

@@ -1,0 +1,64 @@
+===== TC004_MODBUS =====
+
+=================================== FAILURES ===================================
+__________ test_xmod_tc_004_vendor_gateway_commander_real_plc[modbus] __________
+tests/cross_module/test_xmod_tc_004_real.py:84: in test_xmod_tc_004_vendor_gateway_commander_real_plc
+    before = {event.event_id for event in _events(ingress, "protocol write event")}
+                                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/e2e/test_dcems_control.py:101: in _events
+    metadata=_metadata(config["token_env"]),
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/e2e/test_dcems_control.py:45: in _metadata
+    return (("authorization", f"Bearer {require_token(token_env)}"),)
+                                        ^^^^^^^^^^^^^^^^^^^^^^^^
+tests/e2e/conftest.py:185: in require_token
+    assert len(token) >= 32, f"BLOCKED: missing token environment {env_name}"
+E   AssertionError: BLOCKED: missing token environment WIND_HUB_INT_GATEWAY_G1_TOKEN
+E   assert 0 >= 32
+E    +  where 0 = len('')
+=========================== short test summary info ============================
+FAILED tests/cross_module/test_xmod_tc_004_real.py::test_xmod_tc_004_vendor_gateway_commander_real_plc[modbus]
+============================== 1 failed in 0.55s ===============================
+===== TC004_IEC104 =====
+
+=================================== FAILURES ===================================
+__________ test_xmod_tc_004_vendor_gateway_commander_real_plc[iec104] __________
+tests/cross_module/test_xmod_tc_004_real.py:84: in test_xmod_tc_004_vendor_gateway_commander_real_plc
+    before = {event.event_id for event in _events(ingress, "protocol write event")}
+                                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/e2e/test_dcems_control.py:101: in _events
+    metadata=_metadata(config["token_env"]),
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/e2e/test_dcems_control.py:45: in _metadata
+    return (("authorization", f"Bearer {require_token(token_env)}"),)
+                                        ^^^^^^^^^^^^^^^^^^^^^^^^
+tests/e2e/conftest.py:185: in require_token
+    assert len(token) >= 32, f"BLOCKED: missing token environment {env_name}"
+E   AssertionError: BLOCKED: missing token environment WIND_HUB_INT_GATEWAY_G1_TOKEN
+E   assert 0 >= 32
+E    +  where 0 = len('')
+=========================== short test summary info ============================
+FAILED tests/cross_module/test_xmod_tc_004_real.py::test_xmod_tc_004_vendor_gateway_commander_real_plc[iec104]
+============================== 1 failed in 0.48s ===============================
+===== TC004_ADS =====
+
+=================================== FAILURES ===================================
+___________ test_xmod_tc_004_vendor_gateway_commander_real_plc[ads] ____________
+tests/cross_module/test_xmod_tc_004_real.py:84: in test_xmod_tc_004_vendor_gateway_commander_real_plc
+    before = {event.event_id for event in _events(ingress, "protocol write event")}
+                                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/e2e/test_dcems_control.py:101: in _events
+    metadata=_metadata(config["token_env"]),
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/e2e/test_dcems_control.py:45: in _metadata
+    return (("authorization", f"Bearer {require_token(token_env)}"),)
+                                        ^^^^^^^^^^^^^^^^^^^^^^^^
+tests/e2e/conftest.py:185: in require_token
+    assert len(token) >= 32, f"BLOCKED: missing token environment {env_name}"
+E   AssertionError: BLOCKED: missing token environment WIND_HUB_INT_GATEWAY_G1_TOKEN
+E   assert 0 >= 32
+E    +  where 0 = len('')
+=========================== short test summary info ============================
+FAILED tests/cross_module/test_xmod_tc_004_real.py::test_xmod_tc_004_vendor_gateway_commander_real_plc[ads]
+============================== 1 failed in 0.52s ===============================
+===== DONE =====

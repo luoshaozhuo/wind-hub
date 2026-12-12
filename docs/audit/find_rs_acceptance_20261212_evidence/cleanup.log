@@ -1,0 +1,117 @@
++ cd /tmp/fq2
++ RUN_SUFFIX=20261212-fr01
++ COMPOSE='docker compose -f compose.yaml -f override.yaml --env-file .env'
++ docker compose -f compose.yaml -f override.yaml --env-file .env -p windhub-int-config-20261212-fr01 --profile configuration down -v --remove-orphans
+ Container windhub-int-config-20261212-fr01-configuration-1 Stopping 
+ Container windhub-int-config-20261212-fr01-configuration-1 Stopped 
+ Container windhub-int-config-20261212-fr01-configuration-1 Removing 
+ Container windhub-int-config-20261212-fr01-configuration-1 Removed 
+ Volume windhub-int-config-20261212-fr01_configuration-data Removing 
+ Volume generator-data-20261212-fr01 Removing 
+ Volume windhub-int-config-20261212-fr01_configuration-data Removed 
+ Volume generator-data-20261212-fr01 Resource is still in use 
++ docker compose -f compose.yaml -f override.yaml --env-file .env -p windhub-int-infra-20261212-fr01 --profile infrastructure down -v --remove-orphans
+ Container windhub-int-infra-20261212-fr01-redis-1 Stopping 
+ Container windhub-int-infra-20261212-fr01-nats-1 Stopping 
+ Container windhub-int-infra-20261212-fr01-kafka-1 Stopping 
+ Container windhub-int-infra-20261212-fr01-tdengine-1 Stopping 
+ Container windhub-int-infra-20261212-fr01-tdengine-1 Stopped 
+ Container windhub-int-infra-20261212-fr01-tdengine-1 Removing 
+ Container windhub-int-infra-20261212-fr01-tdengine-1 Removed 
+ Container windhub-int-infra-20261212-fr01-nats-1 Stopped 
+ Container windhub-int-infra-20261212-fr01-nats-1 Removing 
+ Container windhub-int-infra-20261212-fr01-nats-1 Removed 
+ Container windhub-int-infra-20261212-fr01-redis-1 Stopped 
+ Container windhub-int-infra-20261212-fr01-redis-1 Removing 
+ Container windhub-int-infra-20261212-fr01-redis-1 Removed 
+ Container windhub-int-infra-20261212-fr01-kafka-1 Stopped 
+ Container windhub-int-infra-20261212-fr01-kafka-1 Removing 
+ Container windhub-int-infra-20261212-fr01-kafka-1 Removed 
+ Volume windhub-int-infra-20261212-fr01_tdengine-data Removing 
+ Volume generator-data-20261212-fr01 Removing 
+ Volume windhub-int-infra-20261212-fr01_nats-data Removing 
+ Volume windhub-int-infra-20261212-fr01_kafka-data Removing 
+ Volume windhub-int-infra-20261212-fr01_redis-data Removing 
+ Volume windhub-int-infra-20261212-fr01_tdengine-data Removed 
+ Volume windhub-int-infra-20261212-fr01_nats-data Removed 
+ Volume generator-data-20261212-fr01 Resource is still in use 
+ Volume windhub-int-infra-20261212-fr01_kafka-data Removed 
+ Volume windhub-int-infra-20261212-fr01_redis-data Removed 
++ docker compose -f compose.yaml -f override.yaml --env-file .env -p windhub-int-business-20261212-fr01 down -v --remove-orphans
+ Container windhub-int-business-20261212-fr01-data-generator-1 Stopping 
+ Container windhub-int-business-20261212-fr01-collector-reliable-1 Stopping 
+ Container windhub-int-business-20261212-fr01-sink-1 Stopping 
+ Container windhub-int-business-20261212-fr01-collector-realtime-1 Stopping 
+ Container windhub-int-business-20261212-fr01-commander-1 Stopping 
+ Container windhub-int-business-20261212-fr01-storage-1 Stopping 
+ Container windhub-int-business-20261212-fr01-gateway-g2-1 Stopping 
+ Container windhub-int-business-20261212-fr01-gateway-g1-1 Stopping 
+ Container windhub-int-business-20261212-fr01-energy-manager-1 Stopping 
+ Container windhub-int-business-20261212-fr01-data-generator-1 Stopped 
+ Container windhub-int-business-20261212-fr01-data-generator-1 Removing 
+ Container windhub-int-business-20261212-fr01-data-generator-1 Removed 
+ Container windhub-int-business-20261212-fr01-commander-1 Stopped 
+ Container windhub-int-business-20261212-fr01-commander-1 Removing 
+ Container windhub-int-business-20261212-fr01-commander-1 Removed 
+ Container windhub-int-business-20261212-fr01-gateway-g1-1 Stopped 
+ Container windhub-int-business-20261212-fr01-gateway-g1-1 Removing 
+ Container windhub-int-business-20261212-fr01-gateway-g1-1 Removed 
+ Container windhub-int-business-20261212-fr01-gateway-g2-1 Stopped 
+ Container windhub-int-business-20261212-fr01-gateway-g2-1 Removing 
+ Container windhub-int-business-20261212-fr01-gateway-g2-1 Removed 
+ Container windhub-int-business-20261212-fr01-energy-manager-1 Stopped 
+ Container windhub-int-business-20261212-fr01-energy-manager-1 Removing 
+ Container windhub-int-business-20261212-fr01-energy-manager-1 Removed 
+ Container windhub-int-business-20261212-fr01-storage-1 Stopped 
+ Container windhub-int-business-20261212-fr01-storage-1 Removing 
+ Container windhub-int-business-20261212-fr01-storage-1 Removed 
+ Container windhub-int-business-20261212-fr01-sink-1 Stopped 
+ Container windhub-int-business-20261212-fr01-sink-1 Removing 
+ Container windhub-int-business-20261212-fr01-sink-1 Removed 
+ Container windhub-int-business-20261212-fr01-collector-reliable-1 Stopped 
+ Container windhub-int-business-20261212-fr01-collector-reliable-1 Removing 
+ Container windhub-int-business-20261212-fr01-collector-realtime-1 Stopped 
+ Container windhub-int-business-20261212-fr01-collector-realtime-1 Removing 
+ Container windhub-int-business-20261212-fr01-collector-reliable-1 Removed 
+ Container windhub-int-business-20261212-fr01-collector-realtime-1 Removed 
+ Volume generator-data-20261212-fr01 Removing 
+ Volume windhub-int-business-20261212-fr01_storage-data Removing 
+ Volume windhub-int-business-20261212-fr01_energy-manager-data Removing 
+ Volume windhub-int-business-20261212-fr01_sink-data Removing 
+ Volume windhub-int-business-20261212-fr01_collector-data Removing 
+ Volume windhub-int-business-20261212-fr01_commander-data Removing 
+ Volume windhub-int-business-20261212-fr01_collector-reliable-data Removing 
+ Volume generator-data-20261212-fr01 Removed 
+ Volume windhub-int-business-20261212-fr01_storage-data Removed 
+ Volume windhub-int-business-20261212-fr01_energy-manager-data Removed 
+ Volume windhub-int-business-20261212-fr01_sink-data Removed 
+ Volume windhub-int-business-20261212-fr01_collector-data Removed 
+ Volume windhub-int-business-20261212-fr01_commander-data Removed 
+ Volume windhub-int-business-20261212-fr01_collector-reliable-data Removed 
++ docker network ls --format '{{.Name}}'
++ grep -F 20261212-fr01
++ xargs -r docker network rm
++ tail -5
+device_field-20261212-fr01
+plant_control-20261212-fr01
+windhub-20261212-fr01
++ echo '=== remaining run-scoped containers ==='
+=== remaining run-scoped containers ===
++ docker ps -a --format '{{.Names}}'
++ grep -F 20261212-fr01
++ echo NONE
+NONE
++ echo '=== remaining run-scoped networks ==='
+=== remaining run-scoped networks ===
++ docker network ls --format '{{.Name}}'
++ grep -F 20261212-fr01
++ echo NONE
+NONE
++ echo '=== remaining run-scoped volumes ==='
+=== remaining run-scoped volumes ===
++ docker volume ls --format '{{.Name}}'
++ grep -F 20261212-fr01
++ echo NONE
+NONE
++ echo CLEANUP_DONE
+CLEANUP_DONE

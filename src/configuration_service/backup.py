@@ -6,10 +6,14 @@ import hashlib
 import os
 import sqlite3
 import tempfile
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import AbstractContextManager, closing
 from pathlib import Path
 
+from configuration_service.mutations import (
+    _validate_cross_resource_contracts,
+    _validate_point_identity,
+)
 from contracts import configuration_pb2 as pb
 
 _BLOCK_SIZE = 1024 * 1024
@@ -40,14 +44,18 @@ def _check_db(path: Path) -> None:
         if db.execute("PRAGMA foreign_key_check").fetchone() is not None:
             raise ValueError("SQLite foreign key check failed")
         versions = db.execute("SELECT version FROM meta_db_version").fetchall()
-        if versions != [("1.0.0",)]:
-            raise ValueError("SQLite schema version must be uniquely 1.0.0")
+        if versions != [("2.1.0",)]:
+            raise ValueError("SQLite schema version must be uniquely 2.1.0")
         tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         if not _required_tables().issubset(tables):
             raise ValueError("SQLite Configuration source schema is incomplete")
         views = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='view'")}
         if not _required_views().issubset(views):
             raise ValueError("SQLite Configuration read-only View schema is incomplete")
+        # A restored database is a new authoritative configuration domain.
+        # Referential FKs alone cannot prove cross-Service physical ownership.
+        _validate_point_identity(db)
+        _validate_cross_resource_contracts(db)
 
 
 class DatabaseTransfer:
@@ -76,14 +84,16 @@ class DatabaseTransfer:
                 header=pb.DatabaseFileHeader(
                     total_size_bytes=total,
                     sha256_hex=digest.hexdigest(),
-                    schema_version="1.0.0",
+                    schema_version="2.1.0",
                 )
             )
             with target.open("rb") as stream:
                 while block := stream.read(_BLOCK_SIZE):
                     yield pb.DatabaseChunk(data=block)
 
-    def restore(self, stream: Iterable[pb.DatabaseChunk]) -> pb.DatabaseRestoreResult:
+    def restore(
+        self, stream: Iterable[pb.DatabaseChunk], *, on_restored: Callable[[], None] | None = None
+    ) -> pb.DatabaseRestoreResult:
         self._database.parent.mkdir(parents=True, exist_ok=True)
         temporary_path: Path | None = None
         try:
@@ -101,7 +111,7 @@ class DatabaseTransfer:
                     raise ValueError("RestoreDatabase requires a first header chunk")
                 specification = header.header
                 if (
-                    specification.schema_version != "1.0.0"
+                    specification.schema_version != "2.1.0"
                     or not 0 < specification.total_size_bytes <= _MAX_RESTORE_BYTES
                     or len(specification.sha256_hex) != 64
                 ):
@@ -127,17 +137,45 @@ class DatabaseTransfer:
                 os.fsync(temporary.fileno())
             _check_db(temporary_path)
             with self._lock:
-                # Existing WAL must be checkpointed before atomic replacement.
-                with closing(sqlite3.connect(self._database)) as current:
-                    current.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-                    current.execute("PRAGMA journal_mode=DELETE")
-                os.replace(temporary_path, self._database)
-                temporary_path = None
-                for suffix in ("-wal", "-shm"):
-                    Path(str(self._database) + suffix).unlink(missing_ok=True)
+                # Keep the previously valid database available for rollback
+                # until the replacement has been reopened and verified.
+                if self._database.is_symlink():
+                    raise ValueError("Configuration database must not be a symlink")
+                rollback_path: Path | None = None
+                replaced = False
+                try:
+                    with closing(sqlite3.connect(self._database)) as current:
+                        checkpoint = current.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
+                        if checkpoint is None or checkpoint[0] != 0:
+                            raise sqlite3.OperationalError("database WAL checkpoint is busy")
+                        current.execute("PRAGMA journal_mode=DELETE")
+                    with tempfile.NamedTemporaryFile(
+                        prefix=".configuration-rollback-",
+                        suffix=".sqlite3",
+                        dir=self._database.parent,
+                        delete=False,
+                    ) as rollback:
+                        rollback_path = Path(rollback.name)
+                    rollback_path.unlink()
+                    os.link(self._database, rollback_path)
+                    os.replace(temporary_path, self._database)
+                    temporary_path = None
+                    replaced = True
+                    _check_db(self._database)
+                    if on_restored is not None:
+                        on_restored()
+                except Exception:
+                    if replaced and rollback_path is not None:
+                        os.replace(rollback_path, self._database)
+                        rollback_path = None
+                        _check_db(self._database)
+                    raise
+                finally:
+                    if rollback_path is not None:
+                        rollback_path.unlink(missing_ok=True)
             return pb.DatabaseRestoreResult(
                 restored=True,
-                schema_version="1.0.0",
+                schema_version="2.1.0",
                 message="database restored; business Service reload remains explicit",
             )
         finally:

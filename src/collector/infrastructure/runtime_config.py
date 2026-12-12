@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from datetime import UTC, datetime
 
 from collector.application.acquisition import AcquisitionPlan, DevicePlan
+from collector.application.batch_builder import BatchBuilder
 from contracts import configuration_pb2 as pb
+from core.configuration.iec104_history import historical_point_readable
 from core.configuration.semantic_identity import (
     device_config_identity,
     point_table_identity,
@@ -36,10 +39,17 @@ def _scalar(field: pb.ScalarField) -> str | int | float | bool:
     return value
 
 
+def _iec104_monitoring(entry: pb.RuntimePoint) -> bool:
+    """Apply the shared historical monitoring-column contract."""
+    return historical_point_readable("iec104", entry)
+
+
 def _points(table: pb.RuntimePointTable, selected_group: str) -> PointTable:
     points: dict[str, Point] = {}
     business_names: set[str] = set()
     for entry in table.points:
+        if table.protocol == "iec104" and not _iec104_monitoring(entry):
+            continue
         if selected_group not in ("all", "") and selected_group not in entry.point_groups:
             continue
         if entry.point_name in points:
@@ -90,7 +100,11 @@ def collector_plan(response: pb.ServiceRuntimeConfigResponse) -> AcquisitionPlan
         raise ValueError("enabled Collector requires an enabled NATS Broker")
     tables = {table.table_name: table for table in config.point_tables}
     tasks = defaultdict(list)
+    task_ids: set[str] = set()
     for task in config.tasks:
+        if task.id in task_ids:
+            raise ValueError("duplicate Collector Task identity")
+        task_ids.add(task.id)
         if task.collector_id != config.service.service_id:
             raise ValueError("Collector Task references a different Service")
         if task.interval_ms <= 0:
@@ -120,20 +134,22 @@ def collector_plan(response: pb.ServiceRuntimeConfigResponse) -> AcquisitionPlan
                 device_group_ids=(DeviceGroupId(item.group),),
                 enabled=bool(item.enabled),
             )
-            if (
-                parameters["delivery_mode"] == "reliable"
-                and task.effective_enabled
-                and len(_points(point_table, task.point_group).points) != len(point_table.points)
-            ):
-                raise ValueError("Reliable wide rows require the complete physical PointTable")
+            readable_table = _points(point_table, task.point_group)
+            if parameters["delivery_mode"] == "reliable":
+                expected = sum(
+                    point_table.protocol != "iec104" or _iec104_monitoring(point)
+                    for point in point_table.points
+                )
+                if len(readable_table.points) != expected:
+                    raise ValueError("Reliable wide rows require the complete readable PointTable")
             devices.append(
                 DevicePlan(
                     device=device,
-                    point_table=_points(point_table, task.point_group),
+                    point_table=readable_table,
                     interval=task.interval_ms / 1000.0,
                     desired_state=("START" if task.effective_enabled and item.enabled else "STOP"),
                     mode=(
-                        "listen"
+                        ("poll" if parameters["delivery_mode"] == "reliable" else "listen")
                         if item.protocol == "iec104"
                         else "subscribe"
                         if (
@@ -149,22 +165,57 @@ def collector_plan(response: pb.ServiceRuntimeConfigResponse) -> AcquisitionPlan
                     data_types={
                         point.point_name: DataType(point.dtype).value
                         for point in point_table.points
-                        if task.point_group in ("all", "") or task.point_group in point.point_groups
+                        if (
+                            task.point_group in ("all", "")
+                            or task.point_group in point.point_groups
+                        )
+                        and (point_table.protocol != "iec104" or _iec104_monitoring(point))
                     },
                 )
             )
-    reliable_active = [plan for plan in devices if plan.desired_state == "START"]
-    if parameters["delivery_mode"] == "reliable":
-        keys = [str(plan.device.device_id) for plan in reliable_active]
-        if len(keys) != len(set(keys)):
-            raise ValueError("Reliable Collector cannot split one Device across Tasks")
-    if parameters["delivery_mode"] == "reliable" and any(
-        plan.mode != "poll" and plan.desired_state == "START" for plan in devices
-    ):
+    # A device has one acquisition owner regardless of delivery mode or
+    # current enabled flags. Disabling a conflicting Task cannot make the
+    # same immutable device identity safe to reuse later.
+    keys = [str(item.device.device_id) for item in devices]
+    if len(keys) != len(set(keys)):
+        raise ValueError("Collector cannot assign one Device to multiple Tasks")
+    if parameters["delivery_mode"] == "reliable" and any(plan.mode != "poll" for plan in devices):
         raise ValueError(
             "Reliable Collector requires synchronized polling; "
             "subscribe/listen tasks must use realtime"
         )
+    if parameters["delivery_mode"] == "reliable":
+        builder = BatchBuilder(
+            site_id=config.farm.farm_id,
+            collector_id=config.service.service_id,
+            delivery="reliable",
+            max_staleness_ms=int(parameters.get("max_staleness_ms", 500)),
+            max_samples_per_batch=int(parameters["max_samples_per_batch"]),
+            max_batch_bytes=int(parameters["max_batch_bytes"]),
+        )
+        # Check every configured worker, including STOP: a later StartTask
+        # must not activate an impossible wide-row plan. Encode an actual
+        # all-NOT_COLLECTED row with the exact immutable identities to
+        # establish a minimum byte requirement. Variable payloads remain
+        # subject to the live all-or-nothing BatchBuilder guard.
+        at = datetime.now(UTC)
+        for planned in devices:
+            try:
+                builder.pack(
+                    str(planned.device.device_id),
+                    (),
+                    device_type=planned.device_type,
+                    point_table_id=planned.point_table_id,
+                    task_id=planned.task_id,
+                    device_config_id=planned.device_config_id,
+                    sample_time=at,
+                    expected_point_ids=tuple(planned.point_table.points),
+                )
+            except ValueError as exc:
+                raise ValueError(
+                    f"Reliable wide row for {planned.device.device_id} cannot fit "
+                    "the configured sample/byte limits"
+                ) from exc
     return AcquisitionPlan(
         site_id=config.farm.farm_id,
         devices=tuple(devices),
@@ -172,4 +223,5 @@ def collector_plan(response: pb.ServiceRuntimeConfigResponse) -> AcquisitionPlan
         connect_timeout=float(parameters["connect_timeout_s"]),
         watchdog_interval=float(parameters["watchdog_interval_s"]),
         shutdown_timeout=float(parameters["shutdown_timeout_s"]),
+        health_timeout=float(parameters["health_timeout_s"]),
     )

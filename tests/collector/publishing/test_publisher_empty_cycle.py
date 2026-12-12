@@ -4,11 +4,16 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
+import pytest
+
 from collector.infrastructure.adapters.outbound.publisher import CollectorPublisher
 
 # 合成语义身份：线协议只接受内容哈希 ID，不使用已退役的版本字符串。
 _POINT_TABLE_ID = "pt_" + "a" * 64
 _DEVICE_CONFIG_ID = "dev_" + "b" * 64
+
+
+pytestmark = [pytest.mark.module, pytest.mark.functional, pytest.mark.mock_service]
 
 
 class _Connection:

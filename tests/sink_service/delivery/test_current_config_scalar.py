@@ -8,7 +8,7 @@ from contracts import common_pb2 as common
 from contracts import configuration_pb2 as config
 from sink_service.main import _max_active_rpcs
 
-pytestmark = pytest.mark.module
+pytestmark = [pytest.mark.module, pytest.mark.functional]
 
 
 def _field(value: common.ScalarValue) -> config.ScalarField:

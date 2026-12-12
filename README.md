@@ -69,19 +69,19 @@ docker compose --env-file .env -p windhub-business -f compose.yaml up -d --no-de
 docker compose --env-file .env -p windhub-cli -f compose.yaml run --rm --no-deps cli --help
 ```
 
-上列命令是部署顺序示例，不代表默认 Seed 已启用全部 Service/Task 或现场网络已就绪。完整环境安装、网络、密钥、资源核验、备份与恢复参见 `deploy/USAGE.txt` 和 `docs/design/wind-hub_容器化部署系统设计_v2_14.md`。
+上列命令是部署顺序示例，不代表默认 Seed 已启用全部 Service/Task 或现场网络已就绪。完整环境安装、网络、密钥、资源核验、备份与恢复参见 `deploy/USAGE.txt` 和 `docs/design/Deployment_软件设计_v1_0.md`。
 
 标准 Seed 的只读验证：
 
 ```bash
-python deploy/align_standard_seed.py --source deploy/windhub_configuration.sqlite3 --verify
+python -m scripts.deployment.align_standard_seed --source deploy/windhub_configuration.sqlite3 --verify
 ```
 
 Seed 修订只允许在隔离开发分支、经过事务性检查后执行；不得用默认样例覆盖已有运行数据库。
 
 ## 测试体系
 
-正式测试规范以 `docs/design/wind-hub_总体逻辑架构设计_v2_7.md` 第 6 章为准，跨模块场景以 `docs/design/wind-hub_跨模块测试设计_v2_20.md` 为准。
+正式测试规范以 `docs/design/wind-hub_总体逻辑架构设计_v2_7.md` 第 6 章为准，跨模块场景以 `docs/design/wind-hub_跨模块测试设计_v2_21.md` 为准。
 
 测试按模块业务能力、`tests/cross_module/`、`tests/e2e/`、`tests/scripts/`、共享 Fixture 与 support 归属。每个 pytest 实例恰有一个范围 marker（`unit`、`module`、`cross_module`、`e2e`）及一个目标 marker（`functional`、`performance`、`reliability`）；协议、真实服务、硬件与环境要求为辅助标记。禁止 `tests/current_*/`、`tests/src/` 和按旧测试层级划分的目录。
 

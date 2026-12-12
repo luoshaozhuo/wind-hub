@@ -1,0 +1,22 @@
+===== TC004_modbus =====
+F                                                                        [100%]
+=================================== FAILURES ===================================
+/home/luosh/wind-hub/tests/e2e/test_dcems_control.py:179: AssertionError: real DCEMS Modbus command produced no Gateway1 ingress write event
+=========================== short test summary info ============================
+FAILED tests/cross_module/test_xmod_tc_004_real.py::test_xmod_tc_004_vendor_gateway_commander_real_plc[modbus]
+1 failed in 35.60s
+===== TC004_iec104 =====
+F                                                                        [100%]
+=================================== FAILURES ===================================
+/home/luosh/wind-hub/tests/e2e/test_dcems_control.py:157: AssertionError: BLOCKED: cross-protocol Commander route requires an explicit target device
+=========================== short test summary info ============================
+FAILED tests/cross_module/test_xmod_tc_004_real.py::test_xmod_tc_004_vendor_gateway_commander_real_plc[iec104]
+1 failed in 0.30s
+===== TC004_ads =====
+F                                                                        [100%]
+=================================== FAILURES ===================================
+/home/luosh/wind-hub/tests/e2e/test_dcems_control.py:157: AssertionError: BLOCKED: cross-protocol Commander route requires an explicit target device
+=========================== short test summary info ============================
+FAILED tests/cross_module/test_xmod_tc_004_real.py::test_xmod_tc_004_vendor_gateway_commander_real_plc[ads]
+1 failed in 0.26s
+===== DONE =====

@@ -1,0 +1,13 @@
+===== ER_NATS_ALL =====
+ERROR: not found: /home/luosh/wind-hub/tests/cross_module/test_xmod_fault_recovery_real.py::test_xmod_001_nats_outage_recovery[iec104]
+(no match in any of [<Module test_xmod_fault_recovery_real.py>])
+
+
+no tests ran in 0.06s
+===== ER_KAFKA_STORAGE_ALL =====
+FAILED tests/cross_module/test_xmod_fault_recovery_real.py::test_xmod_003_storage_backpressure_and_replay[kafka-iec104]
+FAILED tests/cross_module/test_xmod_fault_recovery_real.py::test_xmod_003_storage_backpressure_and_replay[storage-iec104]
+FAILED tests/cross_module/test_xmod_fault_recovery_real.py::test_xmod_003_storage_backpressure_and_replay[kafka-modbus]
+FAILED tests/cross_module/test_xmod_fault_recovery_real.py::test_xmod_003_storage_backpressure_and_replay[storage-modbus]
+4 failed in 364.11s (0:06:04)
+===== DONE =====

@@ -1,0 +1,82 @@
+===== MAIN SUITE =====
+tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_003_real_sink_kafka_storage_tdengine[modbus] PASSED [ 57%]
+tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_003_real_sink_kafka_storage_tdengine[iec104] FAILED [ 71%]
+tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_003_real_sink_kafka_storage_tdengine[ads] PASSED [ 85%]
+tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_001_mixed_plc_protocols_run_concurrently FAILED [100%]
+
+=================================== FAILURES ===================================
+/home/luosh/wind-hub/tests/cross_module/test_xmod_tc_001_003_real.py:101: Failed: FAIL: source generation was not observed through every required real endpoint
+/home/luosh/wind-hub/tests/cross_module/test_xmod_tc_001_003_real.py:101: Failed: FAIL: source generation was not observed through every required real endpoint
+/home/luosh/wind-hub/tests/cross_module/test_xmod_tc_001_003_real.py:49: assert (False)
+=========================== short test summary info ============================
+FAILED tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_001_real_plc_collector_nats_sink[iec104]
+FAILED tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_003_real_sink_kafka_storage_tdengine[iec104]
+FAILED tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_001_mixed_plc_protocols_run_concurrently
+=================== 3 failed, 4 passed in 413.07s (0:06:53) ====================
+===== FAULT RECOVERY E/R =====
+/home/luosh/wind-hub/tests/cross_module/test_xmod_tc_001_003_real.py:101: Failed: FAIL: source generation was not observed through every required real endpoint
+/home/luosh/wind-hub/tests/cross_module/test_xmod_fault_recovery_real.py:139: AssertionError: kafka: no outage-window source sample reached all real endpoints after recovery
+/home/luosh/wind-hub/tests/cross_module/test_xmod_fault_recovery_real.py:139: AssertionError: storage: no outage-window source sample reached all real endpoints after recovery
+/home/luosh/wind-hub/tests/cross_module/test_xmod_tc_001_003_real.py:101: Failed: FAIL: source generation was not observed through every required real endpoint
+/home/luosh/wind-hub/tests/cross_module/test_xmod_fault_recovery_real.py:165: AssertionError: {'coverage_fraction': 0.05, 'duplicate_persisted': 0, 'matched': 5, 'missing': 95, ...}
+=========================== short test summary info ============================
+FAILED tests/cross_module/test_xmod_fault_recovery_real.py::test_xmod_001_nats_outage_and_source_driven_recovery[modbus]
+FAILED tests/cross_module/test_xmod_fault_recovery_real.py::test_xmod_001_nats_outage_and_source_driven_recovery[iec104]
+FAILED tests/cross_module/test_xmod_fault_recovery_real.py::test_xmod_001_nats_outage_and_source_driven_recovery[ads]
+FAILED tests/cross_module/test_xmod_fault_recovery_real.py::test_xmod_003_storage_backpressure_and_replay[kafka-modbus]
+FAILED tests/cross_module/test_xmod_fault_recovery_real.py::test_xmod_003_storage_backpressure_and_replay[kafka-iec104]
+FAILED tests/cross_module/test_xmod_fault_recovery_real.py::test_xmod_003_storage_backpressure_and_replay[kafka-ads]
+FAILED tests/cross_module/test_xmod_fault_recovery_real.py::test_xmod_003_storage_backpressure_and_replay[storage-modbus]
+FAILED tests/cross_module/test_xmod_fault_recovery_real.py::test_xmod_003_storage_backpressure_and_replay[storage-iec104]
+FAILED tests/cross_module/test_xmod_fault_recovery_real.py::test_xmod_003_storage_backpressure_and_replay[storage-ads]
+======================== 9 failed in 1324.27s (0:22:04) ========================
+===== TC-004 (vendor) =====
+__ ERROR at setup of test_xmod_tc_004_vendor_gateway_commander_real_plc[ads] ___
+E   AssertionError: BLOCKED: missing real INT participants for XMOD-TC-004-01: ['dcems']
+    assert not {'dcems'}
+=========================== short test summary info ============================
+ERROR tests/cross_module/test_xmod_tc_004_real.py::test_xmod_tc_004_vendor_gateway_commander_real_plc[modbus]
+ERROR tests/cross_module/test_xmod_tc_004_real.py::test_xmod_tc_004_vendor_gateway_commander_real_plc[iec104]
+ERROR tests/cross_module/test_xmod_tc_004_real.py::test_xmod_tc_004_vendor_gateway_commander_real_plc[ads]
+============================== 3 errors in 0.21s ===============================
+===== INT-11 COMMON RPC =====
+tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_unauthorized_config[gateway_g2] PASSED [ 59%]
+tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_unauthorized_config[generator] PASSED [ 62%]
+tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_unauthorized_config[energy_manager] FAILED [ 66%]
+tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_invalid_watch_topic[configuration] PASSED [ 70%]
+tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_invalid_watch_topic[collector] PASSED [ 74%]
+tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_invalid_watch_topic[sink] PASSED [ 77%]
+tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_invalid_watch_topic[storage] PASSED [ 81%]
+tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_invalid_watch_topic[commander] PASSED [ 85%]
+tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_invalid_watch_topic[gateway_g1] PASSED [ 88%]
+tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_invalid_watch_topic[gateway_g2] PASSED [ 92%]
+tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_invalid_watch_topic[generator] PASSED [ 96%]
+tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_invalid_watch_topic[energy_manager] FAILED [100%]
+
+=================================== FAILURES ===================================
+/home/luosh/miniconda3/envs/wind-hub/lib/python3.11/site-packages/grpc/_channel.py:999: grpc._channel._InactiveRpcError: <_InactiveRpcError of RPC that terminated with:
+/home/luosh/miniconda3/envs/wind-hub/lib/python3.11/site-packages/grpc/_channel.py:999: grpc._channel._InactiveRpcError: <_InactiveRpcError of RPC that terminated with:
+/home/luosh/miniconda3/envs/wind-hub/lib/python3.11/site-packages/grpc/_channel.py:999: grpc._channel._InactiveRpcError: <_InactiveRpcError of RPC that terminated with:
+/home/luosh/miniconda3/envs/wind-hub/lib/python3.11/site-packages/grpc/_channel.py:999: grpc._channel._InactiveRpcError: <_InactiveRpcError of RPC that terminated with:
+/home/luosh/miniconda3/envs/wind-hub/lib/python3.11/site-packages/grpc/_channel.py:999: grpc._channel._InactiveRpcError: <_InactiveRpcError of RPC that terminated with:
+/home/luosh/wind-hub/tests/cross_module/common_rpc/test_common_real.py:53: AssertionError: BLOCKED: real CommonService role missing: energy_manager
+/home/luosh/wind-hub/tests/cross_module/common_rpc/test_common_real.py:53: AssertionError: BLOCKED: real CommonService role missing: energy_manager
+/home/luosh/wind-hub/tests/cross_module/common_rpc/test_common_real.py:53: AssertionError: BLOCKED: real CommonService role missing: energy_manager
+=========================== short test summary info ============================
+FAILED tests/cross_module/common_rpc/test_common_real.py::test_int11_common_nine_methods_and_watch_first_frame[collector]
+FAILED tests/cross_module/common_rpc/test_common_real.py::test_int11_common_nine_methods_and_watch_first_frame[sink]
+FAILED tests/cross_module/common_rpc/test_common_real.py::test_int11_common_nine_methods_and_watch_first_frame[gateway_g1]
+FAILED tests/cross_module/common_rpc/test_common_real.py::test_int11_common_nine_methods_and_watch_first_frame[gateway_g2]
+FAILED tests/cross_module/common_rpc/test_common_real.py::test_int11_common_nine_methods_and_watch_first_frame[generator]
+FAILED tests/cross_module/common_rpc/test_common_real.py::test_int11_common_nine_methods_and_watch_first_frame[energy_manager]
+FAILED tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_unauthorized_config[energy_manager]
+FAILED tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_invalid_watch_topic[energy_manager]
+========================= 8 failed, 19 passed in 0.45s =========================
+===== INT-002 REGRESSION =====
+......                                                                   [100%]
+6 passed in 0.38s
+===== D12 ATTEMPT =====
+D12_REFUSED: ValueError: D12 manifest lacks required actual business services
+===== E2E COLLECTION =====
+49 tests collected in 0.15s
+===== CAMPAIGN_DONE =====

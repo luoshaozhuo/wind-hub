@@ -7,6 +7,7 @@ from pathlib import Path
 from threading import RLock
 
 from contracts.sample_batch import SampleBatch
+from core.application.runtime_reload import RestartRequiredError
 
 
 class ReliableOutbox:
@@ -44,6 +45,18 @@ class ReliableOutbox:
                     raise RuntimeError("Reliable outbox source identity mismatch")
                 batches.append(batch)
             return tuple(batches)
+
+    def validate_capacity(self, capacity: int) -> None:
+        if capacity <= 0:
+            raise ValueError("outbox capacity must be positive")
+        with self._lock:
+            count = int(self._db.execute("SELECT COUNT(*) FROM pending").fetchone()[0])
+            if count > capacity:
+                raise RestartRequiredError("durable pending batches exceed new capacity")
+
+    def set_capacity(self, capacity: int) -> None:
+        self.validate_capacity(capacity)
+        self._capacity = capacity
 
     def append(self, batches: tuple[SampleBatch, ...]) -> None:
         """Atomically admit a whole acquisition event, or none."""

@@ -57,7 +57,8 @@ def test_oem_device_control_addresses_have_not_drifted() -> None:
         assert int(address) == offset, name
         assert {"0": "coil", "4": "holding"}[group] == area, name
         assert item["dataType"] == data_type, name
-        assert item["highBit"] == 1, name
+        # OEM holding-register words use highBit=0; command coils use highBit=1.
+        assert item["highBit"] == (0 if area == "holding" else 1), name
 
 
 def test_factory_agc_avc_pfr_inputs_are_not_device_write_registers() -> None:

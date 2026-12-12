@@ -38,7 +38,7 @@ jobs:
           python scripts/check_test_structure.py
           python -m pytest --collect-only -q tests
       - name: Standard SQLite Seed identity
-        run: python deploy/align_standard_seed.py --source deploy/windhub_configuration.sqlite3 --verify
+        run: python -m scripts.deployment.align_standard_seed --source deploy/windhub_configuration.sqlite3 --verify
       - name: Ruff lint
         run: python -m ruff check src tests scripts
       - name: Ruff format

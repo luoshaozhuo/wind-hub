@@ -13,11 +13,11 @@ import json
 import os
 import re
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
-
 
 _ROOT = Path(__file__).resolve().parents[1]
 _DEPLOY = _ROOT / "deploy"
@@ -61,24 +61,88 @@ def _docker_image_ref(image: str) -> str:
     return resolved
 
 
+def _prepare_release_seed(source: Path, destination: Path) -> None:
+    """Build a verified Schema 2.1 release Seed without mutating the committed source."""
+    if source.is_symlink() or not source.is_file():
+        raise ValueError("release Seed must be a regular source file")
+    source_digest = _file_digest(source)
+    if destination.exists() or destination.is_symlink():
+        raise FileExistsError("refusing to overwrite a release Seed")
+
+    with sqlite3.connect(f"file:{source.resolve()}?mode=ro", uri=True) as db:
+        versions = db.execute("SELECT version FROM meta_db_version").fetchall()
+    if versions == [("1.0.0",)]:
+        subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "scripts.rehearse_configuration_schema",
+                "--source",
+                str(source),
+                "--output",
+                str(destination),
+            ],
+            cwd=_ROOT,
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+    elif versions == [("2.1.0",)]:
+        _copy_regular(source, destination)
+    else:
+        raise ValueError(f"unsupported release Seed Schema: {versions!r}")
+    for command in ("align_standard_seed", "align_dcems_seed"):
+        subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                f"scripts.deployment.{command}",
+                "--source",
+                str(destination),
+                "--apply",
+            ],
+            cwd=_ROOT,
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                f"scripts.deployment.{command}",
+                "--source",
+                str(destination),
+                "--verify",
+            ],
+            cwd=_ROOT,
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+    if _file_digest(source) != source_digest:
+        raise ValueError("release source Seed changed during packaging")
+    with sqlite3.connect(f"file:{destination.resolve()}?mode=ro", uri=True) as db:
+        if db.execute("SELECT version FROM meta_db_version").fetchall() != [("2.1.0",)]:
+            raise ValueError("release Seed Schema version differs from 2.1.0")
+        if db.execute("PRAGMA integrity_check").fetchone() != ("ok",):
+            raise ValueError("release Seed failed SQLite integrity validation")
+        if db.execute("PRAGMA foreign_key_check").fetchall():
+            raise ValueError("release Seed has foreign-key violations")
+
+
 def build_release(
-    image: str, destination: Path, *, ubuntu_packages: Path | None,
+    image: str,
+    destination: Path,
+    *,
+    ubuntu_packages: Path | None,
 ) -> Path:
     """Export one complete release tree without overwriting prior releases."""
-    subprocess.run(
-        [
-            sys.executable, str(_DEPLOY / "align_standard_seed.py"),
-            "--source", str(_DEPLOY / "windhub_configuration.sqlite3"), "--verify",
-        ],
-        check=True, capture_output=True, text=True, timeout=30,
-    )
-    subprocess.run(
-        [
-            sys.executable, str(_DEPLOY / "align_dcems_seed.py"),
-            "--source", str(_DEPLOY / "windhub_configuration.sqlite3"), "--verify",
-        ],
-        check=True, capture_output=True, text=True, timeout=30,
-    )
+    if _DIGEST.fullmatch(image) is None:
+        raise ValueError("release image must be pinned as repository@sha256:<64hex>")
     resolved = _docker_image_ref(image)
     absolute = destination.absolute()
     if absolute.exists() or absolute.is_symlink():
@@ -94,13 +158,16 @@ def build_release(
             raise ValueError("Ubuntu offline installation requires regular .deb packages")
     else:
         packages = []
-    with tempfile.TemporaryDirectory(
-        prefix=".windhub-release-", dir=absolute.parent
-    ) as temporary:
+    with tempfile.TemporaryDirectory(prefix=".windhub-release-", dir=absolute.parent) as temporary:
         stage = Path(temporary)
         deploy = stage / "deploy"
         for name in _FILES:
-            _copy_regular(_DEPLOY / name, deploy / name)
+            if name != "windhub_configuration.sqlite3":
+                _copy_regular(_DEPLOY / name, deploy / name)
+        _prepare_release_seed(
+            _DEPLOY / "windhub_configuration.sqlite3",
+            deploy / "windhub_configuration.sqlite3",
+        )
         if not shutil.which("docker"):
             raise RuntimeError("Docker CLI must be installed on the release builder")
         archive = stage / "images" / "wind-hub.tar"
@@ -118,9 +185,7 @@ def build_release(
             raise RuntimeError("Docker save did not export a complete image")
         for package in packages:
             _copy_regular(package, stage / "ubuntu-debs" / package.name)
-        files = sorted(
-            file for file in stage.rglob("*") if file.is_file()
-        )
+        files = sorted(file for file in stage.rglob("*") if file.is_file())
         entries = [
             {
                 "path": file.relative_to(stage).as_posix(),
@@ -137,19 +202,20 @@ def build_release(
             "third_party_images_included": False,
             "files": entries,
         }
-        payload = json.dumps(
-            manifest, ensure_ascii=False, sort_keys=True, indent=2
-        ).encode("utf-8")
+        payload = json.dumps(manifest, ensure_ascii=False, sort_keys=True, indent=2).encode("utf-8")
         manifest_path = stage / "manifest.json"
         with manifest_path.open("xb") as target:
             target.write(payload)
             target.flush()
             os.fsync(target.fileno())
         # A portable checksum list allows verification before Docker is installed.
-        checksum_entries = [*entries, {
-            "path": "manifest.json",
-            "sha256": hashlib.sha256(payload).hexdigest(),
-        }]
+        checksum_entries = [
+            *entries,
+            {
+                "path": "manifest.json",
+                "sha256": hashlib.sha256(payload).hexdigest(),
+            },
+        ]
         checksums = stage / "checksums.sha256"
         with checksums.open("x", encoding="utf-8", newline="\n") as target:
             for entry in checksum_entries:
@@ -165,17 +231,18 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--image", required=True)
     parser.add_argument(
-        "--destination", type=Path, default=_ROOT / "release",
+        "--destination",
+        type=Path,
+        default=_ROOT / "release",
     )
     parser.add_argument(
-        "--ubuntu-packages", type=Path,
+        "--ubuntu-packages",
+        type=Path,
         help="complete pre-fetched Ubuntu Docker .deb dependency closure",
     )
     args = parser.parse_args()
     try:
-        output = build_release(
-            args.image, args.destination, ubuntu_packages=args.ubuntu_packages
-        )
+        output = build_release(args.image, args.destination, ubuntu_packages=args.ubuntu_packages)
     except (ValueError, FileExistsError, RuntimeError, OSError, subprocess.SubprocessError) as exc:
         parser.error(str(exc))
         return 2

@@ -1,6 +1,8 @@
-"""48 个 RPC 的 Service Descriptor 矩阵：6 个 Service 各含 6/11/8/4/10/9 个 Unary。
+"""51 个 RPC 的 Service Descriptor 矩阵：6 个 Service 各含 9/11/8/4/10/9 个方法。
 
-D10 收敛后 CommonService 不含配置 Snapshot 接口（Contracts 设计 v1_53）。
+D10 收敛后 CommonService 不含配置 Snapshot 接口（Contracts 设计 v1_53）；
+Common 契约 v1_8 后 CommonService 增加 GetConfig/ReloadConfig/Watch，其中
+Watch 为服务端流，其余均为 Unary。
 """
 
 from __future__ import annotations
@@ -35,6 +37,9 @@ EXPECTED: dict[ModuleType, tuple[str, str, list[tuple[str, str, str]]]] = {
             ("GetMetrics", f"{C}GetMetricsRequest", f"{C}GetMetricsResponse"),
             ("GetEvents", f"{C}GetEventsRequest", f"{C}GetEventsResponse"),
             ("Diagnose", f"{C}DiagnoseRequest", f"{C}DiagnoseResponse"),
+            ("GetConfig", f"{C}Empty", f"{C}GetConfigResponse"),
+            ("ReloadConfig", f"{C}ReloadConfigRequest", f"{C}ReloadConfigResponse"),
+            ("Watch", f"{C}WatchRequest", f"{C}WatchFrame"),
         ],
     ),
     collector_pb2: (
@@ -263,9 +268,9 @@ def test_each_proto_declares_exactly_one_service_with_expected_package() -> None
         assert set(descriptor.services_by_name) == {service_name}
 
 
-def test_rpc_total_is_48() -> None:
-    assert sum(len(rpcs) for _, _, rpcs in EXPECTED.values()) == 48
-    assert len(_all_methods()) == 48
+def test_rpc_total_is_51() -> None:
+    assert sum(len(rpcs) for _, _, rpcs in EXPECTED.values()) == 51
+    assert len(_all_methods()) == 51
 
 
 def test_data_generator_rpc_count_is_nine() -> None:
@@ -339,9 +344,9 @@ def test_rpc_name_io_types_and_unary(method: MethodDescriptor) -> None:
     input_name, output_name = EXPECTED_RPCS[method.full_name]
     assert method.input_type.full_name == input_name
     assert method.output_type.full_name == output_name
-    # 48 个接口全部为 Unary，无 streaming。
+    # 除 Common.Watch（服务端流）外均为 Unary；任何 RPC 都不得是客户端流。
     assert method.client_streaming is False
-    assert method.server_streaming is False
+    assert method.server_streaming is (method.name == "Watch")
 
 
 def test_service_names_match_design() -> None:

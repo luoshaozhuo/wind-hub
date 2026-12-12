@@ -1,0 +1,71 @@
+................F....................................................... [  7%]
+........................................................................ [ 14%]
+........................................................................ [ 21%]
+........................................................................ [ 28%]
+........................................................................ [ 36%]
+........................................................................ [ 43%]
+........................................................................ [ 50%]
+...........................................................F............ [ 57%]
+........................................................................ [ 65%]
+........................................................................ [ 72%]
+........................................................................ [ 79%]
+..................................................................x..... [ 86%]
+........................................................................ [ 93%]
+.............................Fs.............................             [100%]/home/luosh/miniconda3/envs/wind-hub/lib/python3.11/site-packages/_pytest/unraisableexception.py:67: PytestUnraisableExceptionWarning: Exception ignored in: <function Server.__del__ at 0x76cab0b84ae0>
+
+Traceback (most recent call last):
+  File "/home/luosh/miniconda3/envs/wind-hub/lib/python3.11/site-packages/grpc/aio/_server.py", line 219, in __del__
+    cygrpc.schedule_coro_threadsafe(
+  File "src/python/grpcio/grpc/_cython/_cygrpc/aio/common.pyx.pxi", line 121, in grpc._cython.cygrpc.schedule_coro_threadsafe
+  File "src/python/grpcio/grpc/_cython/_cygrpc/aio/common.pyx.pxi", line 113, in grpc._cython.cygrpc.schedule_coro_threadsafe
+  File "/home/luosh/miniconda3/envs/wind-hub/lib/python3.11/asyncio/base_events.py", line 435, in create_task
+    self._check_closed()
+  File "/home/luosh/miniconda3/envs/wind-hub/lib/python3.11/asyncio/base_events.py", line 520, in _check_closed
+    raise RuntimeError('Event loop is closed')
+RuntimeError: Event loop is closed
+
+Enable tracemalloc to get traceback where the object was allocated.
+See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+  warnings.warn(pytest.PytestUnraisableExceptionWarning(msg))
+/home/luosh/miniconda3/envs/wind-hub/lib/python3.11/site-packages/_pytest/unraisableexception.py:83: RuntimeWarning: coroutine 'AioServer.shutdown' was never awaited
+  del errors, meta, hook_error
+
+=================================== FAILURES ===================================
+/home/luosh/wind-hub/tests/core/architecture/test_rpc_boundary.py:98: AssertionError: assert ['deployment/service.py'] == []
+/home/luosh/wind-hub/tests/contracts/test_dcems_vendor_contract.py:60: AssertionError: ctrlActPow
+/home/luosh/miniconda3/envs/wind-hub/lib/python3.11/site-packages/grpc/_common.py:179: RuntimeError: Failed to bind to address 127.0.0.1:53217; set GRPC_VERBOSITY=debug environment variable to see detailed error message.
+=============================== warnings summary ===============================
+tests/core/protocol/modbus/test_strict_server_fallback.py::test_twenty_persistent_rejections_send_merged_request_only_once
+  /home/luosh/miniconda3/envs/wind-hub/lib/python3.11/site-packages/_pytest/unraisableexception.py:67: PytestUnraisableExceptionWarning: Exception ignored in: <coroutine object _WireServer._handle at 0x76caac996da0>
+  
+  Traceback (most recent call last):
+    File "/home/luosh/wind-hub/tests/core/protocol/modbus/test_strict_server_fallback.py", line 120, in _handle
+      await asyncio.sleep(2.0)
+  GeneratorExit
+  
+  During handling of the above exception, another exception occurred:
+  
+  Traceback (most recent call last):
+    File "/home/luosh/wind-hub/tests/core/protocol/modbus/test_strict_server_fallback.py", line 147, in _handle
+      writer.close()
+    File "/home/luosh/miniconda3/envs/wind-hub/lib/python3.11/asyncio/streams.py", line 358, in close
+      return self._transport.close()
+             ^^^^^^^^^^^^^^^^^^^^^^^
+    File "/home/luosh/miniconda3/envs/wind-hub/lib/python3.11/asyncio/selector_events.py", line 864, in close
+      self._loop.call_soon(self._call_connection_lost, None)
+    File "/home/luosh/miniconda3/envs/wind-hub/lib/python3.11/asyncio/base_events.py", line 762, in call_soon
+      self._check_closed()
+    File "/home/luosh/miniconda3/envs/wind-hub/lib/python3.11/asyncio/base_events.py", line 520, in _check_closed
+      raise RuntimeError('Event loop is closed')
+  RuntimeError: Event loop is closed
+  
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+    warnings.warn(pytest.PytestUnraisableExceptionWarning(msg))
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/core/architecture/test_rpc_boundary.py::test_pb2_only_in_allowed_zones
+FAILED tests/contracts/test_dcems_vendor_contract.py::test_oem_device_control_addresses_have_not_drifted
+FAILED tests/energy_manager/test_runtime_service.py::test_real_grpc_control_watch_and_scope_separation
+3 failed, 991 passed, 1 skipped, 1 xfailed, 1 warning in 65.63s (0:01:05)

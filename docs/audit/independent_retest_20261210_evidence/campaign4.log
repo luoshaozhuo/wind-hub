@@ -1,0 +1,27 @@
+===== MAIN =====
+FAILED tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_001_real_plc_collector_nats_sink[iec104]
+FAILED tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_003_real_sink_kafka_storage_tdengine[modbus]
+FAILED tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_003_real_sink_kafka_storage_tdengine[iec104]
+FAILED tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_003_real_sink_kafka_storage_tdengine[ads]
+FAILED tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_001_mixed_plc_protocols_run_concurrently
+5 failed, 2 passed in 546.41s (0:09:06)
+===== ER =====
+/home/luosh/wind-hub/tests/cross_module/test_xmod_tc_001_003_real.py:101: Failed: FAIL: source generation was not observed through every required real endpoint
+=========================== short test summary info ============================
+FAILED tests/cross_module/test_xmod_fault_recovery_real.py::test_xmod_001_nats_outage_and_source_driven_recovery[modbus]
+FAILED tests/cross_module/test_xmod_fault_recovery_real.py::test_xmod_001_nats_outage_and_source_driven_recovery[iec104]
+FAILED tests/cross_module/test_xmod_fault_recovery_real.py::test_xmod_001_nats_outage_and_source_driven_recovery[ads]
+FAILED tests/cross_module/test_xmod_fault_recovery_real.py::test_xmod_003_storage_backpressure_and_replay[kafka-iec104]
+FAILED tests/cross_module/test_xmod_fault_recovery_real.py::test_xmod_003_storage_backpressure_and_replay[storage-iec104]
+5 failed, 4 passed in 884.23s (0:14:44)
+===== TC004 =====
+ERROR tests/cross_module/test_xmod_tc_004_real.py::test_xmod_tc_004_vendor_gateway_commander_real_plc[ads]
+3 errors in 0.24s
+===== INT11 =====
+FAILED tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_invalid_watch_topic[commander]
+FAILED tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_invalid_watch_topic[gateway_g1]
+FAILED tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_invalid_watch_topic[energy_manager]
+12 failed, 15 passed in 0.48s
+===== INT002 =====
+6 passed in 0.39s
+===== DONE =====

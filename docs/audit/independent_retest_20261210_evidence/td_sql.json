@@ -1,0 +1,14 @@
+{
+  "modbus": {
+    "sql": "SELECT device_id, 'sim_active_power__wtg_sim' AS point_id, ts, p_sim_active_power__wtg_sim_93391d961833e080 AS sample_value, quality FROM wh_simulation_f1f604fc141a8b4c.st_pt_cda67bc42e290435060928529a7f990af_3faadcef0b20e2be WHERE device_id = 'WTG_SIM01' AND p_sim_active_power__wtg_sim_93391d961833e080 IS NOT NULL",
+    "quality_point_index": 57
+  },
+  "iec104": {
+    "sql": "SELECT device_id, 'active_power' AS point_id, ts, p_active_power_22a7498f053a296c AS sample_value, quality FROM wh_simulation_f1f604fc141a8b4c.st_pt_0943a7eba9dc189a2b6b05ebb18ce26ec_815093fcae463a8b WHERE device_id = 'WTG_I104_SIM' AND p_active_power_22a7498f053a296c IS NOT NULL",
+    "quality_point_index": 0
+  },
+  "ads": {
+    "sql": "SELECT device_id, '.PITCH_POSITION_BLADE_1' AS point_id, ts, p_pitch_position_blade_1_f269ca1bb3aeaa1f AS sample_value, quality FROM wh_simulation_f1f604fc141a8b4c.st_pt_b134eb8b11fcb3620bd5a6a643c631cde_951f1d9f9a081bf3 WHERE device_id = 'WTG_ADS_SIM' AND p_pitch_position_blade_1_f269ca1bb3aeaa1f IS NOT NULL",
+    "quality_point_index": 0
+  }
+}

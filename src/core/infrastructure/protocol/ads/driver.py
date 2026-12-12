@@ -84,6 +84,8 @@ class ADSDriver:
         self._pending_table_updates = 0
         self._configured_points: dict[str, ADSPoint] = {}
         self._points: dict[str, ADSPoint] = {}
+        self._readable: frozenset[str] = frozenset()
+        self._writable: frozenset[str] = frozenset()
         self._install_point_table(point_table)
         self._point_table = point_table
         self._active_version: int | None = None
@@ -141,6 +143,16 @@ class ADSDriver:
         mapped = {point.point_id: parse_ads_point(point) for point in point_table.points.values()}
         self._configured_points = mapped
         self._points = mapped
+        self._readable = frozenset(
+            point.point_id
+            for point in point_table.points.values()
+            if point.access in (PointAccess.READ, PointAccess.READ_WRITE)
+        )
+        self._writable = frozenset(
+            point.point_id
+            for point in point_table.points.values()
+            if point.access in (PointAccess.WRITE, PointAccess.READ_WRITE)
+        )
 
     async def update_point_table(
         self, point_table: PointTable, *, timeout: float
@@ -207,10 +219,24 @@ class ADSDriver:
                         except (ConfigError, ValueError) as exc:
                             return result(PointTableUpdateStatus.VALIDATION_FAILED, str(exc))
 
+                        next_readable = frozenset(
+                            item.point_id
+                            for item in point_table.points.values()
+                            if item.access in (PointAccess.READ, PointAccess.READ_WRITE)
+                        )
+                        next_writable = frozenset(
+                            item.point_id
+                            for item in point_table.points.values()
+                            if item.access in (PointAccess.WRITE, PointAccess.READ_WRITE)
+                        )
                         changed = frozenset(
                             point_id
                             for point_id in self._configured_points.keys() | configured.keys()
-                            if self._configured_points.get(point_id) != configured.get(point_id)
+                            if (
+                                self._configured_points.get(point_id) != configured.get(point_id)
+                                or (point_id in self._readable) != (point_id in next_readable)
+                                or (point_id in self._writable) != (point_id in next_writable)
+                            )
                         )
                         unverified = tuple(
                             sorted(
@@ -263,7 +289,9 @@ class ADSDriver:
                             for subscription in affected:
                                 selected = tuple(
                                     resolved[point_id]
-                                    for point_id in sorted(subscription.point_ids & resolved.keys())
+                                    for point_id in sorted(
+                                        subscription.point_ids & resolved.keys() & next_readable
+                                    )
                                 )
                                 prepared.append(
                                     (subscription, await subscription.prepare_update(selected))
@@ -298,6 +326,8 @@ class ADSDriver:
                                 locked.append(subscription)
                             self._configured_points = configured
                             self._points = resolved
+                            self._readable = next_readable
+                            self._writable = next_writable
                             self._point_table = point_table
                             self._active_version = (self._active_version or 0) + 1
                             applied = True
@@ -538,6 +568,8 @@ class ADSDriver:
         async with self._mapping_barrier.read():
             session = self._require_session()
             point = self._mapped((point_id,))[0]
+            if point_id not in self._readable:
+                raise ConfigError(f"ADS point '{point_id}' is not readable")
             # index_group/index_offset: PLC 点地址；plc_datatype: 读取字节数。
             raw = await session.execute(
                 operation="read",
@@ -574,6 +606,8 @@ class ADSDriver:
                 return ()
             session = self._require_session()
             mapped = self._mapped(point_ids)
+            if any(point_id not in self._readable for point_id in point_ids):
+                raise ConfigError("ADS read_many contains a write-only point")
             values: list[tuple[Any, Quality, bytes | None]] = []
             limit = self._config.max_subs_per_sum
             for start in range(0, len(mapped), limit):
@@ -627,6 +661,12 @@ class ADSDriver:
         async with self._mapping_barrier.read():
             session = self._require_session()
             point = self._mapped((write.point,))[0]
+            if write.point not in self._writable:
+                return ProtocolWriteResult(
+                    write.point,
+                    WriteOutcome.CONFIRMED_FAILURE,
+                    "ADS point is not writable",
+                )
             try:
                 value = _coerce_write_value(write.value, point.data_type)
                 raw = _encode_value(value, point)
@@ -658,6 +698,13 @@ class ADSDriver:
             results: list[ProtocolWriteResult | None] = [None] * len(writes)
             prepared: list[tuple[int, ADSPoint, bytes]] = []
             for index, (write, point) in enumerate(zip(writes, mapped, strict=True)):
+                if write.point not in self._writable:
+                    results[index] = ProtocolWriteResult(
+                        write.point,
+                        WriteOutcome.CONFIRMED_FAILURE,
+                        "ADS point is not writable",
+                    )
+                    continue
                 try:
                     value = _coerce_write_value(write.value, point.data_type)
                     prepared.append((index, point, _encode_value(value, point)))
@@ -721,7 +768,14 @@ class ADSDriver:
         if self._pending_table_updates:
             raise ProtocolError("ADS subscription creation is blocked during point table update")
         session = self._require_session()
-        mapped = self._mapped(point_ids or tuple(self._points))
+        selected = tuple(
+            point_ids or (point_id for point_id in self._points if point_id in self._readable)
+        )
+        mapped = self._mapped(selected)
+        if not mapped:
+            raise ConfigError("ADS subscription requires configured readable points")
+        if any(point_id not in self._readable for point_id in selected):
+            raise ConfigError("ADS subscription contains a write-only point")
         subscription = ADSSubscription(
             session,
             mapped,

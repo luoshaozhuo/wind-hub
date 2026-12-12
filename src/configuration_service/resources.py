@@ -1,7 +1,8 @@
 """Read-only Configuration source resources and predefined SQLite views.
 
 All SQL identifiers originate from the fixed Protobuf enums and SQLite schema,
-never from unchecked client text. Paging tokens bind revision, type and filters.
+never from unchecked client text. Paging tokens bind the global View Hash,
+resource type and filters.
 """
 
 from __future__ import annotations
@@ -14,7 +15,9 @@ import secrets
 import sqlite3
 from contextlib import closing
 from pathlib import Path
+from typing import cast
 
+from configuration_service.view_snapshot import global_config_hash
 from contracts import configuration_pb2 as pb
 
 
@@ -25,8 +28,8 @@ def _source_table(value: pb.ResourceType.ValueType) -> str:
     return name.removeprefix("RESOURCE_").lower()
 
 
-def _view_name(value: pb.ViewType.ValueType) -> str:
-    name = pb.ViewType.Name(value)
+def _view_name(value: int) -> str:
+    name = pb.ViewType.Name(cast("pb.ViewType.ValueType", value))
     if not name.startswith("VIEW_") or name == "VIEW_TYPE_UNSPECIFIED":
         raise ValueError("unknown view type")
     return name.removeprefix("VIEW_").lower() + "_view"
@@ -46,7 +49,19 @@ def _decode_scalar(field: pb.ScalarField) -> object:
 
 def _scalar(record: pb.ScalarField, name: str, value: object) -> None:
     record.column = name
-    if name == "enabled" and type(value) is int and value in (0, 1):
+    if (
+        name
+        in {
+            "enabled",
+            "farm_enabled",
+            "service_enabled",
+            "effective_enabled",
+            "accept_new_data",
+            "storage_enabled",
+        }
+        and type(value) is int
+        and value in (0, 1)
+    ):
         record.value.bool_value = bool(value)
     elif isinstance(value, int):
         if value < 0:
@@ -75,11 +90,19 @@ def _keys(db: sqlite3.Connection, table: str) -> list[str]:
     return [row["name"] for row in sorted(info, key=lambda item: item["pk"]) if row["pk"]]
 
 
-def _revision(db: sqlite3.Connection) -> int:
-    row = db.execute("SELECT revision FROM meta_config_revision WHERE singleton=1").fetchone()
-    if row is None:
-        raise ValueError("Configuration revision is missing")
-    return int(row["revision"])
+_VIEW_KEYS: dict[str, tuple[str, ...]] = {
+    "dev_farm_view": ("farm_id",),
+    "inst_sink_view": ("sink_id",),
+    "pt_table_view": ("table_name", "point_name", "point_set_id"),
+    "serv_storage_farm_view": ("storage_id", "farm_id"),
+    "serv_energy_manager_mode_view": ("service_id", "control_mode"),
+    "serv_energy_manager_policy_view": ("service_id", "control_mode", "channel", "direction"),
+    "serv_energy_manager_device_view": ("service_id", "device_id"),
+}
+
+
+def _logical_keys(view: str) -> tuple[str, ...]:
+    return _VIEW_KEYS.get(view, ("id",))
 
 
 def _predicates(
@@ -110,6 +133,12 @@ class ResourceReader:
     def __init__(self, database: Path) -> None:
         self._database = database
         self._cursor_key = secrets.token_bytes(32)
+        self._page_limit = 1000
+
+    def set_page_limit(self, value: int) -> None:
+        if not 1 <= value <= 1000:
+            raise ValueError("page limit must be in 1..1000")
+        self._page_limit = value
 
     def invalidate_after_restore(self) -> None:
         self._cursor_key = secrets.token_bytes(32)
@@ -119,16 +148,16 @@ class ResourceReader:
         db.row_factory = sqlite3.Row
         return db
 
-    def _token(self, *, table: str, filters: str, revision: int, offset: int) -> str:
+    def _token(self, *, table: str, filters: str, config_hash: str, offset: int) -> str:
         payload = json.dumps(
-            {"table": table, "filters": filters, "revision": revision, "offset": offset},
+            {"table": table, "filters": filters, "config_hash": config_hash, "offset": offset},
             sort_keys=True,
             separators=(",", ":"),
         ).encode("utf-8")
         digest = hmac.new(self._cursor_key, payload, hashlib.sha256).digest()
         return base64.urlsafe_b64encode(payload + digest).decode("ascii")
 
-    def _offset(self, token: str, *, table: str, filters: str, revision: int) -> int:
+    def _offset(self, token: str, *, table: str, filters: str, config_hash: str) -> int:
         if not token:
             return 0
         if len(token) > 4096:
@@ -145,7 +174,7 @@ class ResourceReader:
             if (
                 decoded["table"] != table
                 or decoded["filters"] != filters
-                or decoded["revision"] != revision
+                or decoded["config_hash"] != config_hash
                 or type(decoded["offset"]) is not int
                 or decoded["offset"] < 0
             ):
@@ -165,7 +194,7 @@ class ResourceReader:
             row = db.execute(f"SELECT * FROM {_quote(table)}{where}", params).fetchone()
             if row is None:
                 raise LookupError("source resource does not exist")
-            result = pb.SourceResourceResponse(revision=_revision(db))
+            result = pb.SourceResourceResponse()
             result.resource.type = key.type
             for name in sorted(row.keys()):
                 if row[name] is not None:
@@ -174,20 +203,15 @@ class ResourceReader:
 
     def get_view(self, key: pb.ViewKey) -> pb.ResourceResponse:
         table = _view_name(key.view)
-        required = {
-            "dev_farm_view": ["farm_id"],
-            "inst_sink_view": ["sink_id"],
-            "pt_table_view": ["table_name", "point_name", "point_set_id"],
-            "serv_storage_farm_view": ["storage_id", "farm_id"],
-        }.get(table, ["id"])
-        with self._connect() as db:
+        required = list(_logical_keys(table))
+        with closing(self._connect()) as db:
             db.execute("BEGIN")
             columns = _columns(db, table)
             where, params = _predicates(columns, list(key.key_fields), required_keys=required)
             row = db.execute(f"SELECT * FROM {_quote(table)}{where}", params).fetchone()
             if row is None:
                 raise LookupError("configuration view record does not exist")
-            result = pb.ResourceResponse(revision=_revision(db))
+            result = pb.ResourceResponse()
             result.resource.view = key.view
             for name in sorted(row.keys()):
                 if row[name] is not None:
@@ -201,25 +225,27 @@ class ResourceReader:
         fields: list[pb.ScalarField],
         page_size: int,
         page_token: str,
-    ) -> tuple[list[sqlite3.Row], str, int]:
-        if not 1 <= page_size <= 1000:
-            raise ValueError("page_size must be in 1..1000")
-        with self._connect() as db:
+    ) -> tuple[list[sqlite3.Row], str]:
+        if not 1 <= page_size <= self._page_limit:
+            raise ValueError("page_size exceeds configured page limit")
+        with closing(self._connect()) as db:
             db.execute("BEGIN")
             columns = _columns(db, table)
             where, params = _predicates(columns, fields)
-            revision = _revision(db)
-            filter_identity = hashlib.sha256(
-                json.dumps(
-                    sorted((field.column, _decode_scalar(field)) for field in fields),
-                    separators=(",", ":"),
-                    default=str,
-                ).encode("utf-8")
-            ).hexdigest()
-            offset = self._offset(
-                page_token, table=table, filters=filter_identity, revision=revision
+            config_hash = global_config_hash(db)
+            # Preserve the exact ScalarValue wire type when binding a cursor
+            # to filters; JSON stringification can conflate distinct values.
+            filter_payload = b"".join(
+                len(encoded).to_bytes(4, "big") + encoded
+                for encoded in sorted(
+                    field.SerializeToString(deterministic=True) for field in fields
+                )
             )
-            keys = _keys(db, table) or columns
+            filter_identity = hashlib.sha256(filter_payload).hexdigest()
+            offset = self._offset(
+                page_token, table=table, filters=filter_identity, config_hash=config_hash
+            )
+            keys = list(_logical_keys(table)) if table.endswith("_view") else _keys(db, table)
             order = ", ".join(_quote(name) for name in keys)
             rows = list(
                 db.execute(
@@ -232,26 +258,26 @@ class ResourceReader:
             self._token(
                 table=table,
                 filters=filter_identity,
-                revision=revision,
+                config_hash=config_hash,
                 offset=offset + page_size,
             )
             if more
             else ""
         )
-        return rows[:page_size], next_token, revision
+        return rows[:page_size], next_token
 
     def list_source(self, request: pb.ListSourceResourcesRequest) -> pb.ListSourceResourcesResponse:
         table = _source_table(request.type)
         fields = [
             pb.ScalarField(column=item.field_name, value=item.equal_to) for item in request.filters
         ]
-        rows, token, revision = self._list(
+        rows, token = self._list(
             table=table,
             fields=fields,
             page_size=request.page_size or 100,
             page_token=request.page_token,
         )
-        reply = pb.ListSourceResourcesResponse(revision=revision, next_page_token=token)
+        reply = pb.ListSourceResourcesResponse(next_page_token=token)
         for row in rows:
             record = reply.resources.add(type=request.type)
             for name in sorted(row.keys()):
@@ -264,16 +290,53 @@ class ResourceReader:
         fields = [
             pb.ScalarField(column=item.field_name, value=item.equal_to) for item in request.filters
         ]
-        rows, token, revision = self._list(
+        rows, token = self._list(
             table=table,
             fields=fields,
             page_size=request.page_size or 100,
             page_token=request.page_token,
         )
-        reply = pb.ListResourcesResponse(revision=revision, next_page_token=token)
+        reply = pb.ListResourcesResponse(next_page_token=token)
         for row in rows:
             record = reply.resources.add(view=request.view)
             for name in sorted(row.keys()):
                 if row[name] is not None:
                     _scalar(record.fields.add(), name, row[name])
         return reply
+
+    def view_schema(self, request: pb.GetViewSchemaRequest) -> pb.GetViewSchemaResponse:
+        """Describe only the official View allowlist; never inspect client SQL."""
+        names = (
+            [_view_name(request.view)]
+            if request.HasField("view")
+            else sorted(
+                _view_name(value.number)
+                for value in pb.ViewType.DESCRIPTOR.values
+                if value.number > 0
+            )
+        )
+        response = pb.GetViewSchemaResponse()
+        with closing(self._connect()) as db:
+            db.execute("BEGIN")
+            for name in names:
+                columns = list(db.execute(f"PRAGMA table_xinfo({_quote(name)})"))
+                if not columns:
+                    raise LookupError(f"Configuration View not found: {name}")
+                enum = pb.ViewType.Value("VIEW_" + name.removesuffix("_view").upper())
+                schema = response.views.add(view=enum, name=name)
+                keys = _logical_keys(name)
+                fields = {str(column["name"]) for column in columns if column["hidden"] == 0}
+                if not set(keys).issubset(fields):
+                    raise ValueError(f"View logical key missing: {name}")
+                schema.logical_key_fields.extend(keys)
+                for column in columns:
+                    if column["hidden"] != 0:
+                        continue
+                    schema.columns.add(
+                        name=str(column["name"]),
+                        sqlite_type=str(column["type"]),
+                        nullable=not bool(column["notnull"]),
+                        filterable=True,
+                        sortable=str(column["name"]) in keys,
+                    )
+        return response

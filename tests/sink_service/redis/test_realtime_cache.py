@@ -27,7 +27,7 @@ from sink_service.application.delivery_point import DeliveryPoint
 from sink_service.application.realtime import BatchOutcome, RealtimeEngine
 from sink_service.infrastructure.adapters.inbound.nats_consumer import NatsRealtimeIngress
 
-pytestmark = [pytest.mark.module, pytest.mark.performance]
+pytestmark = [pytest.mark.unit, pytest.mark.functional, pytest.mark.mock_service]
 
 FARM = "farm-a"
 COLLECTOR = "collector-1"

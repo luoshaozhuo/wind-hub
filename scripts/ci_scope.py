@@ -15,6 +15,7 @@ BACKEND_PREFIXES = (
     "src/cli/",
     "src/industrial_gateway/",
     "src/data_generator/",
+    "src/energy_manager/",
     "src/storage_service/",
     "src/sink_service/",
 )
@@ -38,6 +39,7 @@ PR_TARGET_ORDER = (
     "integration-protocol",
     "integration-generator",
     "integration-gateway",
+    "integration-energy-manager",
     "integration-rpc",
     "integration-sinks",
     "integration-storage",
@@ -70,6 +72,9 @@ def _backend_pr_targets(path: str) -> set[str]:
         "tests/data_generator/",
     ):
         targets.add("integration-generator")
+
+    if _starts(path, "src/energy_manager/", "tests/energy_manager/"):
+        targets.add("integration-energy-manager")
 
     if _starts(path, "src/industrial_gateway/", "tests/industrial_gateway/"):
         targets.add("integration-gateway")
@@ -149,8 +154,42 @@ def _backend_pr_targets(path: str) -> set[str]:
     return targets
 
 
+_OBJECTIVE_MARKERS = frozenset({"functional", "performance", "reliability"})
+
+
+def _declared_objectives(path: str) -> set[str]:
+    """AST 扫描测试文件里显式声明的目标 marker，不执行测试。"""
+    source = Path(path)
+    if not source.is_file():
+        return set()
+    import ast
+
+    try:
+        tree = ast.parse(source.read_text(encoding="utf-8"), filename=path)
+    except (OSError, SyntaxError):
+        return set()
+    found: set[str] = set()
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.Attribute)
+            and isinstance(node.value, ast.Attribute)
+            and isinstance(node.value.value, ast.Name)
+            and node.value.value.id == "pytest"
+            and node.value.attr == "mark"
+            and node.attr in _OBJECTIVE_MARKERS
+        ):
+            found.add(node.attr)
+    return found
+
+
 def _backend_fast_tests(paths: list[str]) -> tuple[bool, set[str]]:
-    """Select the functional goal by default; opt in other goals explicitly."""
+    """Select test goals from declared markers and layout, never narrower.
+
+    A changed test file selects every goal its own markers declare plus the
+    layout-derived default, so reliability/performance cases in a mixed file
+    are never dropped.  Shared fixtures, helpers and conftest may influence
+    any goal and therefore select all of them.
+    """
     static_required = False
     goals: set[str] = set()
     for path in paths:
@@ -163,12 +202,19 @@ def _backend_fast_tests(paths: list[str]) -> tuple[bool, set[str]]:
             goals.add("functional")
         elif path.startswith("tests/") and path.endswith(".py"):
             static_required = True
+            if path.startswith(("tests/fixtures/", "tests/support/")) or not Path(
+                path
+            ).name.startswith("test_"):
+                goals.update(_OBJECTIVE_MARKERS)
+                continue
+            # functional 恒选（文件内可能有未显式标注的用例）；
+            # 显式声明的目标与目录推断目标并集，禁止窄于实际声明。
+            goals.add("functional")
+            goals.update(_declared_objectives(path))
             if "/performance/" in path:
                 goals.add("performance")
-            elif "/reliability/" in path:
+            if "/reliability/" in path:
                 goals.add("reliability")
-            elif not path.startswith(("tests/fixtures/", "tests/support/")):
-                goals.add("functional")
     return static_required, goals
 
 

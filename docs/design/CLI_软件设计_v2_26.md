@@ -2146,7 +2146,11 @@ CLI 启动仅加载必要的引导参数，帮助及本地探测不依赖 Config
 
 ## 10.1 测试范围与环境
 
-真实 CLI 入口、受管 Docker/Compose、必要的 Configuration/目标业务 Service 和授权诊断环境。单模块、跨模块和 E2E 按真实运行边界判定；要求真实工业协议时使用独立对端，完整端到端不允许 Mock/Fake/Stub 代替设备及链路。按总体设计的二维 Marker 记录实际范围和测试目标，不在设计书列测试函数/文件。
+**模块独立验收（本章 TC 的默认且强制归属）**：真实 CLI 命令入口、参数解析、鉴权判定及部署命令构造；受管 Docker/Compose 的本地操作语义使用受控隔离环境验证；Configuration、Sink、Collector 等外部服务可用符合正式 gRPC 契约的替身，不要求同时启动全部业务服务。涉及实际进程、容器生命周期与资源竞争的 CLI 自身职责，应以真实受管容器及独立观察验证。
+
+**系统测试责任边界**：CLI 与 Configuration/具体业务模块之间的实际部署联动、跨多独立配置域/跨主机协调及完整系统交付，由专门的真实跨模块/部署验收承担；CLI 自身预检 TOCTOU、失效安全和权限不得转移责任。
+
+**证据与门禁**：本模块 TC 覆盖第 1/2 章所列正常、边界、异常及恢复工况，按 `tests/cli/` 的 unit/module 范围执行；形成 TC→pytest nodeid、Fixture/Mock 契约、真实依赖及观测证据映射。原 TC 中出现真实上下游**业务 Service** 联调步骤或端到端读回的，按本节责任划入 `tests/cross_module/` 或 `tests/e2e/`，不作为模块 PASS 的必要前置；本模块生产逻辑、真实协议 Adapter 必测证据和资源安全判据不可裁剪。Module PASS 可进入下一模块开发，跨模块/E2E 按系统门禁单独裁决；NOT_RUN/SKIPPED/XFAIL 均不得冒充 PASS。
 
 ## 10.2 用例测试与验收
 
@@ -2159,7 +2163,7 @@ CLI 启动仅加载必要的引导参数，帮助及本地探测不依赖 Config
 | 字段 | 测试设计与可判定条件 |
 |---|---|
 | 测试用例及关联需求 | **TC-01 / UC-01：进入 CLI 并执行命令**；UR-01、UR-04 |
-| 测试范围与环境 | 真实 CLI 入口、受管 Docker/Compose、必要的 Configuration/目标业务 Service 和授权诊断环境；适用时分别在 `module`/`cross_module`/`e2e` 进行实际边界验证 |
+| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 CLI 入口、受管 Docker/Compose、必要的 Configuration/目标业务 Service 和授权诊断环境；适用时分别在 `module`/`cross_module`/`e2e` 进行实际边界验证 
 | 前置条件 | 命令与用户输入确定、CLI 身份和目标已解析；由第1章及第9章的合法性规则准备真实输入 |
 | 场景及工况输入 | 正常、边界：Shell/argv/help、合法与非法参数、未授权目标、取消与重复执行；异常：覆盖 UR01-E01、UR01-E02、UR01-E03、UR04-E01、UR04-E02、UR04-E03、UR04-E04、UR04-E05（其触发与恢复条件以第1章/第2章为准）；恢复：解除注入后重新执行本用例完整流程 |
 | 执行步骤与观测 | 1）运行 help、交互 Shell 和单次合法命令，比较输出语义；2）输入未知命令、非法参数及无授权身份，核查非零退出码与远端非法写入计数为零；3）取消进行中的远端调用，查 Channel 和子任务关闭；4）修复输入后再次调用，核对 Shell 可继续运行。 |
@@ -2173,7 +2177,7 @@ CLI 启动仅加载必要的引导参数，帮助及本地探测不依赖 Config
 | 字段 | 测试设计与可判定条件 |
 |---|---|
 | 测试用例及关联需求 | **TC-02 / UC-02：管理业务容器与服务配置**；UR-01～UR-03 |
-| 测试范围与环境 | 真实 CLI 入口、受管 Docker/Compose、必要的 Configuration/目标业务 Service 和授权诊断环境；适用时分别在 `module`/`cross_module`/`e2e` 进行实际边界验证 |
+| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 CLI 入口、受管 Docker/Compose、必要的 Configuration/目标业务 Service 和授权诊断环境；适用时分别在 `module`/`cross_module`/`e2e` 进行实际边界验证 
 | 前置条件 | 命令与用户输入确定、CLI 身份和目标已解析；由第1章及第9章的合法性规则准备真实输入 |
 | 场景及工况输入 | 正常、边界：运行中/已停止/不存在容器，指定目标与 --all；配置备份/恢复、坏库、部分失败、Reload；`configuration` DNS 不可达、服务重建更换 IP、重新解析恢复；异常：覆盖 UR01-E01、UR01-E02、UR01-E03、UR02-E01、UR02-E02、UR02-E03、UR02-E04、UR03-E01、UR03-E02、UR03-E03（其触发与恢复条件以第1章/第2章为准）；恢复：解除注入后重新执行本用例完整流程 |
 | 执行步骤与观测 | 1）准备 A running、B exited、C absent，依次使用交互式、指定服务及 --all 差量部署；2）核对前后容器 ID、状态及真实业务 READY，确认 A 未重建；3）备份/恢复合法 SQLite，分别查 Configuration Hash 和目标服务 GetConfig，确认没有自动 Reload；4）注入坏库、权限不足、Docker 错误、部分成功，核对原库及非受管服务无变化；5）故障解除后显式 Reload 并核对四态及实际 Hash。 |
@@ -2187,7 +2191,7 @@ CLI 启动仅加载必要的引导参数，帮助及本地探测不依赖 Config
 | 字段 | 测试设计与可判定条件 |
 |---|---|
 | 测试用例及关联需求 | **TC-03 / UC-03：查询真实 RPC 方法及参数**；UR-04 |
-| 测试范围与环境 | 真实 CLI 入口、受管 Docker/Compose、必要的 Configuration/目标业务 Service 和授权诊断环境；适用时分别在 `module`/`cross_module`/`e2e` 进行实际边界验证 |
+| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 CLI 入口、受管 Docker/Compose、必要的 Configuration/目标业务 Service 和授权诊断环境；适用时分别在 `module`/`cross_module`/`e2e` 进行实际边界验证 
 | 前置条件 | 命令与用户输入确定、CLI 身份和目标已解析；由第1章及第9章的合法性规则准备真实输入 |
 | 场景及工况输入 | 正常、边界：合法 Descriptor/Reflection、缺失说明、方法同名、接口未注册；异常：覆盖 UR04-E01、UR04-E02、UR04-E03、UR04-E04、UR04-E05（其触发与恢复条件以第1章/第2章为准）；恢复：解除注入后重新执行本用例完整流程 |
 | 执行步骤与观测 | 1）对真实服务查询 interfaces，收集实际方法/请求响应/流模式；2）对缺失说明元数据验证 NOT_DOCUMENTED；3）关闭 Reflection 后测试匹配与不匹配的本地正式 Descriptor，区分 LOCAL_CONTRACT 与 DISCOVERY_UNAVAILABLE；4）注入同名方法，确认 AMBIGUOUS_METHOD，再用完整名查询；5）恢复后与远端已注册 Descriptor 对比。 |
@@ -2201,7 +2205,7 @@ CLI 启动仅加载必要的引导参数，帮助及本地探测不依赖 Config
 | 字段 | 测试设计与可判定条件 |
 |---|---|
 | 测试用例及关联需求 | **TC-04 / UC-04：代理调用模块专属 RPC**；UR-04 |
-| 测试范围与环境 | 真实 CLI 入口、受管 Docker/Compose、必要的 Configuration/目标业务 Service 和授权诊断环境；适用时分别在 `module`/`cross_module`/`e2e` 进行实际边界验证 |
+| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 CLI 入口、受管 Docker/Compose、必要的 Configuration/目标业务 Service 和授权诊断环境；适用时分别在 `module`/`cross_module`/`e2e` 进行实际边界验证 
 | 前置条件 | 命令与用户输入确定、CLI 身份和目标已解析；由第1章及第9章的合法性规则准备真实输入 |
 | 场景及工况输入 | 正常、边界：Collector/Commander/Gateway/Sink/Storage/DG/EnergyManager 已注册方法及拒绝、断流、UNKNOWN；异常：覆盖 UR04-E01、UR04-E02、UR04-E03、UR04-E04、UR04-E05（其触发与恢复条件以第1章/第2章为准）；恢复：解除注入后重新执行本用例完整流程 |
 | 执行步骤与观测 | 1）对已注册的 Collector、Commander、Gateway、Sink/Storage、Generator 和 EnergyManager 专属 RPC 使用相同 call 入口；2）分别输入合法 Protobuf JSON/request-file 并核对服务端原始业务响应；3）对 Commander 区分 accepted 与终局；4）注入非法 Any/oneof、无权、写后断流和部分成功，确保不自动重发 UNKNOWN；5）恢复后显式查询或重新授权调用核验终态。 |
@@ -2215,7 +2219,7 @@ CLI 启动仅加载必要的引导参数，帮助及本地探测不依赖 Config
 | 字段 | 测试设计与可判定条件 |
 |---|---|
 | 测试用例及关联需求 | **TC-05 / UC-05：通过同一机制调用 Common RPC**；UR-03、UR-04 |
-| 测试范围与环境 | 真实 CLI 入口、受管 Docker/Compose、必要的 Configuration/目标业务 Service 和授权诊断环境；适用时分别在 `module`/`cross_module`/`e2e` 进行实际边界验证 |
+| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 CLI 入口、受管 Docker/Compose、必要的 Configuration/目标业务 Service 和授权诊断环境；适用时分别在 `module`/`cross_module`/`e2e` 进行实际边界验证 
 | 前置条件 | 命令与用户输入确定、CLI 身份和目标已解析；由第1章及第9章的合法性规则准备真实输入 |
 | 场景及工况输入 | 正常、边界：Common 九项含 Watch Server Streaming；不同模块的真实实现、错误和权限；异常：覆盖 UR03-E01、UR03-E02、UR03-E03、UR04-E01、UR04-E02、UR04-E03、UR04-E04、UR04-E05（其触发与恢复条件以第1章/第2章为准）；恢复：解除注入后重新执行本用例完整流程 |
 | 执行步骤与观测 | 1）在真实服务上经 call 执行九项 Common RPC，核查模块自身能力及结果；2）比较 service 别名和 call 的请求、认证及异常；3）验证 GetConfig 为实际生效 Hash 与 Reload 的四态；4）注入服务失联、权限不足、错误参数和未实现能力，检查不伪造成功；5）修复后复测。 |
@@ -2229,7 +2233,7 @@ CLI 启动仅加载必要的引导参数，帮助及本地探测不依赖 Config
 | 字段 | 测试设计与可判定条件 |
 |---|---|
 | 测试用例及关联需求 | **TC-06 / UC-06：受限本地网络探测**；UR-05 |
-| 测试范围与环境 | 真实 CLI 入口、受管 Docker/Compose、必要的 Configuration/目标业务 Service 和授权诊断环境；适用时分别在 `module`/`cross_module`/`e2e` 进行实际边界验证 |
+| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 CLI 入口、受管 Docker/Compose、必要的 Configuration/目标业务 Service 和授权诊断环境；适用时分别在 `module`/`cross_module`/`e2e` 进行实际边界验证 
 | 前置条件 | 命令与用户输入确定、CLI 身份和目标已解析；由第1章及第9章的合法性规则准备真实输入 |
 | 场景及工况输入 | 正常、边界：授权网络范围内端口/网段探测、超时、取消、越权；异常：覆盖 UR05-E01、UR05-E02、UR05-E03（其触发与恢复条件以第1章/第2章为准）；恢复：解除注入后重新执行本用例完整流程 |
 | 执行步骤与观测 | 1）限定受控网络授权 CIDR/端口，分别执行单端口和有限网段探测；2）配置可连接、拒绝、丢包的端点并核对返回证据；3）输入越权范围、非法 CIDR、超限并发，核查零越界流量；4）Ctrl+C 后确认 Socket/Task 收敛；5）恢复合法网络或授权后复测。 |
@@ -2243,7 +2247,7 @@ CLI 启动仅加载必要的引导参数，帮助及本地探测不依赖 Config
 | 字段 | 测试设计与可判定条件 |
 |---|---|
 | 测试用例及关联需求 | **TC-07 / UC-07：持续接收 Watch 流并退出**；UR-01、UR-04 |
-| 测试范围与环境 | 真实 CLI 入口、受管 Docker/Compose、必要的 Configuration/目标业务 Service 和授权诊断环境；适用时分别在 `module`/`cross_module`/`e2e` 进行实际边界验证 |
+| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 CLI 入口、受管 Docker/Compose、必要的 Configuration/目标业务 Service 和授权诊断环境；适用时分别在 `module`/`cross_module`/`e2e` 进行实际边界验证 
 | 前置条件 | 命令与用户输入确定、CLI 身份和目标已解析；由第1章及第9章的合法性规则准备真实输入 |
 | 场景及工况输入 | 正常、边界：service.status 初始/变化、业务 Topic、Gap、慢消费者、断流和 Ctrl+C；异常：覆盖 UR01-E01、UR01-E02、UR01-E03、UR04-E01、UR04-E02、UR04-E03、UR04-E04、UR04-E05（其触发与恢复条件以第1章/第2章为准）；恢复：解除注入后重新执行本用例完整流程 |
 | 执行步骤与观测 | 1）用 call 与 service 订阅真实 service.status 和业务 Topic，记录帧序号、时间与 Payload；2）注入慢消费和 GAP，确保 Gap 保真且不填造数据；3）注入非法 Filter、远端重启及断流；4）Ctrl+C 取消并检查 Channel/任务关闭；5）恢复服务后人工重新订阅核对状态。 |
@@ -2279,3 +2283,5 @@ CLI 启动仅加载必要的引导参数，帮助及本地探测不依赖 Config
 ## 10.5 验收结果与证据要求
 
 设计映射、测试源码是否实现、实际收集/执行、结果通过分别记录；必须保留工况、真实输入/输出、故障注入/解除时刻、源码 SHA、服务/协议对端版本、活动 `config_hash`、异常和恢复的外部证据。采用 `PASS`、`FAIL`、`BLOCKED`、`NOT_RUN` 及有依据的 `NOT_APPLICABLE`。任一强制安全/正确性约束失败不得 PASS；缺少真实依赖/设备的互操作不能用 Mock 冒充通过。性能能力探索结果与已经满足外部硬性 SLA 是不同结论。
+
+**独立裁决边界**：`MODULE_DESIGN_COMPLIANCE`、`MODULE_STATIC_CHECK`、`MODULE_TEST` 和适用的本模块真实 Adapter/资源安全证据共同决定 `MODULE_ACCEPTANCE`；本模块缺陷不能用跨模块 PASS 抵消。其他业务模块或全链路环境缺失只影响相应 `CROSS_MODULE_ACCEPTANCE`/`FULL_CHAIN_E2E`，不得作为单模块不通过的唯一理由；系统生产准入另需真实跨模块及完整 E2E 通过。测试实现须提供本模块 TC→pytest nodeid、marker、Fixture 契约、真实对端及执行状态的可核查映射。

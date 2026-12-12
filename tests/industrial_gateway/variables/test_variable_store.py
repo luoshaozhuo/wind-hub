@@ -18,7 +18,7 @@ from industrial_gateway.application.variable_store import (
     validate_value,
 )
 
-pytestmark = pytest.mark.module
+pytestmark = [pytest.mark.unit, pytest.mark.functional]
 
 
 async def test_uninitialized_variable_reads_none_at_version_zero() -> None:

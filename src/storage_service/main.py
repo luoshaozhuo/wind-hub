@@ -6,13 +6,14 @@ import asyncio
 import logging
 import os
 import signal
+from contextlib import suppress
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
 import grpc
 
-from contracts import common_pb2_grpc, service_config_control_pb2_grpc, storage_service_pb2_grpc
+from contracts import common_pb2_grpc, storage_service_pb2_grpc
 from contracts import configuration_pb2 as config_pb
 from core.application.runtime_reload import (
     EffectiveConfiguration,
@@ -24,7 +25,6 @@ from core.infrastructure.runtime_config import (
     RuntimeBootstrap,
     get_runtime_config,
 )
-from core.infrastructure.runtime_control import ServiceRuntimeControl
 from storage_service.application.config import StorageConfig
 from storage_service.application.config_adapter import current_storage_config
 from storage_service.application.metrics import StorageRuntimeMetrics
@@ -34,7 +34,10 @@ from storage_service.application.wide_aggregate import WideAggregationService
 from storage_service.application.wide_group_query import WideGroupedHistoryService
 from storage_service.application.wide_ingestion import WideIngestionService
 from storage_service.application.wide_query import WideCursorCodec, WideHistoryQueryService
-from storage_service.infrastructure.adapters.inbound.grpc_server import StorageServicer
+from storage_service.infrastructure.adapters.inbound.grpc_server import (
+    AuthorizationPolicy,
+    StorageServicer,
+)
 from storage_service.infrastructure.adapters.outbound.kafka_consumer import KafkaStorageConsumer
 from storage_service.infrastructure.adapters.outbound.metadata_store import MetadataStore
 from storage_service.infrastructure.adapters.outbound.tdengine_backend import TDengineBackend
@@ -51,11 +54,10 @@ def _reload_requires_restart(
     plan: CurrentStoragePlan,
     data_root: Path,
 ) -> bool:
-    """Compare operational settings, ignoring revision/hash-only changes."""
+    """Compare operational settings, ignoring global Hash-only changes."""
     candidate_config, candidate_plan, candidate_root = current_storage_config(candidate)
     normalized = replace(
         candidate_plan,
-        revision=plan.revision,
         config_hash=plan.config_hash,
     )
     return candidate_config != config or normalized != plan or candidate_root != data_root
@@ -66,6 +68,21 @@ async def serve() -> None:
     initial = await get_runtime_config(bootstrap, config_pb.SERVICE_STORAGE)
     config, plan, data_root = current_storage_config(initial)
     data_root.mkdir(parents=True, exist_ok=True, mode=0o700)
+    # An offline restore is published only after the whole file set is
+    # durable. Never open a partially installed identity/semantic history.
+    recovery_state = data_root / "recovery_state"
+    if recovery_state.is_symlink():
+        raise RuntimeError("Storage recovery state is untrusted")
+    if recovery_state.exists():
+        if recovery_state.read_bytes() != b"READY\n":
+            raise RuntimeError("Storage recovery data root is not published")
+        endpoint = data_root / "recovery_target_endpoint"
+        if (
+            endpoint.is_symlink()
+            or not endpoint.is_file()
+            or endpoint.read_text(encoding="utf-8") != config.tdengine.endpoint
+        ):
+            raise RuntimeError("Storage restored data root targets a different TDengine")
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
     for signum in (signal.SIGTERM, signal.SIGINT):
@@ -81,7 +98,27 @@ async def serve() -> None:
         )
         metrics = StorageRuntimeMetrics()
         backend = TDengineBackend(config=config, metadata=metadata)
-        await backend.open()
+        # SIGTERM may arrive while the native connector is opening its pool.
+        # No consumers or gRPC listeners exist yet: cancel the open lease and
+        # close the adapter rather than waiting to enter the runtime drain path.
+        opening = asyncio.create_task(backend.open())
+        stopping = asyncio.create_task(stop.wait())
+        opened = False
+        try:
+            completed, _ = await asyncio.wait(
+                {opening, stopping}, return_when=asyncio.FIRST_COMPLETED
+            )
+            if stopping in completed:
+                opening.cancel()
+                with suppress(asyncio.CancelledError):
+                    await opening
+                return
+            await opening
+            opened = True
+        finally:
+            stopping.cancel()
+            if not opened:
+                await backend.close()
         try:
 
             async def refresh_semantics() -> bool:
@@ -218,19 +255,22 @@ async def serve() -> None:
                 server,
             )
             common_pb2_grpc.add_CommonServiceServicer_to_server(
-                StorageCommonService(bootstrap.service_id, manager, consumer, metrics),
+                StorageCommonService(
+                    bootstrap.service_id,
+                    manager,
+                    consumer,
+                    metrics,
+                    AuthorizationPolicy(config),
+                ),
                 server,
             )
-            service_config_control_pb2_grpc.add_ServiceConfigControlServicer_to_server(
-                ServiceRuntimeControl(manager), server
-            )
             host = config.grpc.listen_host
-            endpoint = (
+            bind_endpoint = (
                 f"[{host}]:{config.grpc.listen_port}"
                 if ":" in host
                 else f"{host}:{config.grpc.listen_port}"
             )
-            if server.add_insecure_port(endpoint) == 0:
+            if server.add_insecure_port(bind_endpoint) == 0:
                 raise RuntimeError("Storage management gRPC bind failed")
             await consumer.start()
             server_started = False

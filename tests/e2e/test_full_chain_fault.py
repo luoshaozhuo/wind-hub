@@ -30,7 +30,6 @@ from tests.e2e.test_three_exit import (
 pytestmark = [
     pytest.mark.e2e,
     pytest.mark.reliability,
-    pytest.mark.e2e,
     pytest.mark.real_service,
     pytest.mark.docker,
     pytest.mark.slow,

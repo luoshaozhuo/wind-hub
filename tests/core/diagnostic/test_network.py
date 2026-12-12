@@ -224,9 +224,12 @@ async def test_scan_concurrency_is_bounded(echo_endpoint, monkeypatch) -> None:
         return await real_probe(h, port, timeout=timeout)
 
     monkeypatch.setattr(network, "tcp_probe", counted_probe)
-    await network.scan_ports(host, [open_port] * 8, timeout=1.0, concurrency=2)
+    # 8 个互不相同的端口（scan_ports 对重复端口去重，重复端口会让
+    # peak<=2 变成永真断言）；peak==2 证明并发确实发生且受约束。
+    ports = [open_port, *range(45000, 45007)]
+    await network.scan_ports(host, ports, timeout=1.0, concurrency=2)
 
-    assert peak <= 2
+    assert peak == 2
 
 
 @pytest.mark.parametrize(

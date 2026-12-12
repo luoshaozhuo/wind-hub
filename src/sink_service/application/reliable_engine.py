@@ -35,6 +35,7 @@ class ReliableDeliveryEngine:
     _data_level: str
     _active_io: bool
     _capacity_alarm: str
+    _starvation_alarm: str
     _last_capacity_check: float
     _last_backlog_progress: float
     _last_backlog_output: float
@@ -295,6 +296,23 @@ class ReliableDeliveryEngine:
                 self.quota_physical_seconds_total += physical_s
                 self.quota_native_seconds_total += native_s
                 self.quota_timed_writes_total += 1
+            if (
+                self._kafka_target
+                and not outcome.delivered
+                and not outcome.settled
+                and outcome.error
+                and all(
+                    part == "PERMANENT_KAFKA_RECORD_TOO_LARGE" for part in outcome.error.split("; ")
+                )
+            ):
+                # Only deterministic local Builder/broker size rejection
+                # qualifies for permanent transfer. An unconfirmed native
+                # submission remains UNKNOWN and must never be DLQ-ACKed.
+                await self._dlq_with_heartbeat(
+                    message, "permanent Kafka Record exceeds Broker/Builder capacity"
+                )
+                self.rejected_batches_total += 1
+                return True
             decision = classify_settlement(outcome, chunk_length, kafka=self._kafka_target)
             # Preserve only target-confirmed identities. Publish to diagnostics
             # after the corresponding source ACK, never on an uncertain write.
@@ -330,6 +348,25 @@ class ReliableDeliveryEngine:
                 break
         return not unresolved
 
+    def _check_replay_starvation(self, now: float) -> None:
+        """Expose sustained backlog without treating an unknown gauge as zero."""
+        pending = self._backlog
+        threshold = self._reliable["replay_starvation_alarm_seconds"]
+        stale = (
+            pending is not None and pending > 0 and now - self._last_backlog_progress >= threshold
+        )
+        if stale and not self._starvation_alarm:
+            self._starvation_alarm = (
+                "REPLAY_STARVATION: durable source backlog made no ACK progress"
+            )
+            logger.warning(
+                "Reliable Delivery %s: replay backlog has no progress for %d seconds",
+                self._definition.delivery_id,
+                threshold,
+            )
+        elif not stale:
+            self._starvation_alarm = ""
+
     async def _run(self) -> None:
         """Process one durable source batch at a time; never ACK partial results."""
         config = self._reliable
@@ -338,6 +375,7 @@ class ReliableDeliveryEngine:
         backoff = base_backoff
         while not self._stop.is_set():
             now = time.monotonic()
+            self._check_replay_starvation(now)
             if now - self._last_capacity_check >= 10:
                 self._last_capacity_check = now
                 await self._check_capacity()

@@ -1,0 +1,64 @@
+===== INT001_ALL =====
+asyncio: mode=Mode.AUTO, default_loop_scope=None
+collecting ... collected 3 items
+
+tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_001_real_plc_collector_nats_sink[modbus] PASSED [ 33%]
+tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_001_real_plc_collector_nats_sink[iec104] PASSED [ 66%]
+tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_001_real_plc_collector_nats_sink[ads] PASSED [100%]
+
+============================== 3 passed in 38.86s ==============================
+===== MIXED_X5 =====
+--- MIXED ROUND 1 ---
+collecting ... collected 1 item
+
+tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_001_mixed_plc_protocols_run_concurrently PASSED [100%]
+
+============================== 1 passed in 24.68s ==============================
+MIXED_ROUND_1_DURATION=29s
+--- MIXED ROUND 2 ---
+collecting ... collected 1 item
+
+tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_001_mixed_plc_protocols_run_concurrently PASSED [100%]
+
+============================== 1 passed in 20.68s ==============================
+MIXED_ROUND_2_DURATION=24s
+--- MIXED ROUND 3 ---
+collecting ... collected 1 item
+
+tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_001_mixed_plc_protocols_run_concurrently PASSED [100%]
+
+============================== 1 passed in 24.71s ==============================
+MIXED_ROUND_3_DURATION=25s
+--- MIXED ROUND 4 ---
+collecting ... collected 1 item
+
+tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_001_mixed_plc_protocols_run_concurrently PASSED [100%]
+
+============================== 1 passed in 22.68s ==============================
+MIXED_ROUND_4_DURATION=26s
+--- MIXED ROUND 5 ---
+collecting ... collected 1 item
+
+tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_001_mixed_plc_protocols_run_concurrently PASSED [100%]
+
+============================== 1 passed in 24.71s ==============================
+MIXED_ROUND_5_DURATION=29s
+===== INT003_ALL =====
+
+=================================== FAILURES ===================================
+/home/luosh/wind-hub/tests/e2e/test_three_exit.py:99: AssertionError: {'code': 904, 'desc': 'Fail to get table info, error: Database not exist', 'timing': 651350}
+/home/luosh/wind-hub/tests/e2e/test_three_exit.py:99: AssertionError: {'code': 904, 'desc': 'Fail to get table info, error: Database not exist', 'timing': 618837}
+/home/luosh/wind-hub/tests/e2e/test_three_exit.py:99: AssertionError: {'code': 904, 'desc': 'Fail to get table info, error: Database not exist', 'timing': 520951}
+=========================== short test summary info ============================
+FAILED tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_003_real_sink_kafka_storage_tdengine[modbus]
+FAILED tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_003_real_sink_kafka_storage_tdengine[iec104]
+FAILED tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_003_real_sink_kafka_storage_tdengine[ads]
+============================== 3 failed in 6.39s ===============================
+===== ER_HISTORY_IEC104 =====
+=================================== FAILURES ===================================
+/home/luosh/wind-hub/tests/e2e/test_three_exit.py:99: AssertionError: {'code': 904, 'desc': 'Fail to get table info, error: Database not exist', 'timing': 558200}
+=========================== short test summary info ============================
+FAILED tests/cross_module/test_xmod_fault_recovery_real.py::test_xmod_003_storage_backpressure_and_replay[kafka-iec104]
+============================== 1 failed in 2.37s ===============================
+===== TOTAL_DURATION=184s =====
+===== DONE =====

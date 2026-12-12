@@ -6,13 +6,15 @@ nor reads service YAML, previous revisions, or local snapshots.
 
 from __future__ import annotations
 
-import hashlib
 import sqlite3
 from contextlib import closing
 from pathlib import Path
 
 from google.protobuf.internal.containers import RepeatedCompositeFieldContainer
 
+from configuration_service.energy_runtime import assemble_energy_manager
+from configuration_service.sink_ownership import validate_sink_ownership
+from configuration_service.view_snapshot import global_config_hash
 from contracts import configuration_pb2 as pb
 
 _SERVICE_TABLES = {
@@ -22,6 +24,7 @@ _SERVICE_TABLES = {
     pb.SERVICE_COMMANDER: ("serv_commander", "commander"),
     pb.SERVICE_GATEWAY: ("serv_gateway", "gateway"),
     pb.SERVICE_DATA_GENERATOR: ("serv_data_generator", "data_generator"),
+    pb.SERVICE_ENERGY_MANAGER: ("serv_energy_manager", "energy_manager"),
 }
 _TASK_TABLES = {
     pb.SERVICE_COLLECTOR: ("task_collector", "collector_id"),
@@ -258,11 +261,12 @@ def _assemble(
     db: sqlite3.Connection, service_type: pb.ServiceType.ValueType, service_id: str
 ) -> pb.ServiceRuntimeConfigResponse:
     table, branch = _SERVICE_TABLES[service_type]
-    service = _one(db, f'SELECT * FROM "{table}" WHERE id=?', service_id)
-    revision = _one(db, "SELECT revision FROM meta_config_revision WHERE singleton=1")["revision"]
-    response = pb.ServiceRuntimeConfigResponse(
-        revision=revision, service_type=service_type, service_id=service_id
-    )
+    service = _one(db, f'SELECT * FROM "{table}_view" WHERE id=?', service_id)
+    response = pb.ServiceRuntimeConfigResponse(service_type=service_type, service_id=service_id)
+    if service_type == pb.SERVICE_ENERGY_MANAGER:
+        response.energy_manager.CopyFrom(assemble_energy_manager(db, service_id))
+        response.config_hash = global_config_hash(db)
+        return response
     config = getattr(response, branch)
     _base(config.service, service)
     _parameters(config.service_parameters, table, service)
@@ -296,7 +300,7 @@ def _assemble(
         _farm(db, service["farm_id"], config.farm)
         tasks = _rows(
             db,
-            f'SELECT * FROM "{_TASK_TABLES[service_type][0]}" '
+            f'SELECT * FROM "{_TASK_TABLES[service_type][0]}_view" '
             f'WHERE "{_TASK_TABLES[service_type][1]}"=? ORDER BY id',
             service_id,
         )
@@ -474,12 +478,7 @@ def _assemble(
         for device in devices:
             _device(db, device, config.devices.add())
         _point_tables(db, devices, config.point_tables)
-    # The global revision is deliberately excluded from the Service hash.
-    snapshot = pb.ServiceRuntimeConfigResponse(service_type=service_type, service_id=service_id)
-    getattr(snapshot, branch).CopyFrom(config)
-    response.config_hash = hashlib.sha256(
-        snapshot.SerializeToString(deterministic=True)
-    ).hexdigest()
+    response.config_hash = global_config_hash(db)
     return response
 
 
@@ -501,8 +500,10 @@ class ConfigurationReader:
             db.execute("PRAGMA foreign_keys=ON")
             db.execute("BEGIN")
             version = _one(db, "SELECT version FROM meta_db_version")["version"]
-            if version != "1.0.0":
+            if version != "2.1.0":
                 raise ValueError("unsupported Configuration SQLite schema version")
+            if service_type == pb.SERVICE_SINK:
+                validate_sink_ownership(db)
             response = _assemble(db, service_type, service_id)
             db.commit()
             return response

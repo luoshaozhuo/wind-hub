@@ -18,6 +18,7 @@ OWNERS = frozenset(
         "cross_module",
         "data_generator",
         "e2e",
+        "energy_manager",
         "fixtures",
         "industrial_gateway",
         "sink_service",
@@ -27,6 +28,34 @@ OWNERS = frozenset(
         "support",
     }
 )
+MODULE_TEST_OWNERS = frozenset(
+    {
+        "core",
+        "configuration_service",
+        "collector",
+        "sink_service",
+        "storage_service",
+        "commander",
+        "industrial_gateway",
+        "data_generator",
+        "energy_manager",
+        "cli",
+        "contracts",
+        "cross_module",
+        "e2e",
+        "scripts",
+    }
+)
+RETIRED_TEST_REFERENCES = (
+    "deploy/align_standard_seed.py",
+    "deploy/align_dcems_seed.py",
+    "deploy/prepare_e2e_supply.py",
+    "deploy/prepare_control_e2e_supply.py",
+    "from deployment.service import _bootstrap",
+    "deployment_service._cli_config(",
+    "deployment_service._bootstrap(",
+)
+
 ROOT_ARTIFACTS = frozenset(
     {
         ".d10_e2e_manifest.json",
@@ -94,6 +123,9 @@ def check_test_structure() -> list[str]:
     for name in sorted(ROOT_ARTIFACTS):
         if (ROOT / name).exists():
             violations.append(f"obsolete root artifact: {name}")
+    for owner in sorted(MODULE_TEST_OWNERS):
+        if not list((TESTS / owner).rglob("test_*.py")):
+            violations.append(f"module has no dedicated test entrypoints: {owner}")
     for path in sorted(TESTS.rglob("*")):
         relative = path.relative_to(TESTS)
         parts = relative.parts
@@ -115,7 +147,11 @@ def check_test_structure() -> list[str]:
         }:
             violations.append(f"unexpected test owner: {relative}")
         if path.suffix == ".py":
-            module = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+            source = path.read_text(encoding="utf-8")
+            for forbidden in RETIRED_TEST_REFERENCES:
+                if forbidden in source:
+                    violations.append(f"retired reference {forbidden}: {relative}")
+            module = ast.parse(source, filename=str(path))
             for node in ast.walk(module):
                 imports: list[str] = []
                 if isinstance(node, ast.Import):

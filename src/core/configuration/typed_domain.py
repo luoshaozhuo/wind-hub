@@ -43,6 +43,11 @@ def _writable(protocol: str, address: dict[str, Any]) -> bool:
         return address.get("register_type") in {"coil", "holding"}
     if protocol == "iec104":
         return str(address.get("type", "")).startswith("C_")
+    if protocol == "ads":
+        # ADS symbol handles support read/write; the fixed SQLite extension
+        # has no independent writable flag. A valid symbol is mandatory.
+        symbol = address.get("symbol")
+        return isinstance(symbol, str) and bool(symbol.strip())
     return False
 
 
@@ -75,11 +80,15 @@ def build_runtime_domain(
     business: dict[BusinessPointId, BusinessPoint] = {}
     tables: dict[PointTableId, PointTable] = {}
     for table in point_tables_source:
+        if table.protocol not in {"ads", "modbus", "iec104"}:
+            raise ValueError("unsupported PointTable protocol")
         identity = PointTableId(table.table_name)
         if identity in tables:
             raise ValueError("duplicate PointTable")
         points: dict[str, Point] = {}
         for point in table.points:
+            if point.protocol != table.protocol:
+                raise ValueError("Point protocol differs from enclosing PointTable")
             if point.point_name in points:
                 raise ValueError("duplicate point identity in PointTable")
             raw_unit = _unit(
@@ -139,6 +148,11 @@ def build_runtime_domain(
         type_id = DeviceTypeId(item.device_type)
         types.setdefault(type_id, DeviceType(type_id, item.device_type))
         model_id = DeviceModelId(item.model_id)
+        point_table = tables.get(PointTableId(item.point_table_name))
+        if point_table is None:
+            raise ValueError("DeviceModel PointTable was not supplied")
+        if item.protocol != point_table.protocol.name:
+            raise ValueError("Device protocol differs from referenced PointTable")
         model = DeviceModel(
             device_model_id=model_id,
             device_type_id=type_id,
@@ -147,8 +161,6 @@ def build_runtime_domain(
         if model_id in models and models[model_id] != model:
             raise ValueError("conflicting DeviceModel reference")
         models[model_id] = model
-        if model.point_table_id not in tables:
-            raise ValueError("DeviceModel PointTable was not supplied")
         group_id = DeviceGroupId(item.group)
         groups.setdefault(group_id, DeviceGroup(group_id, item.group))
         devices[DeviceId(item.device_id)] = Device(
@@ -159,11 +171,18 @@ def build_runtime_domain(
             device_group_ids=(group_id,),
             enabled=bool(item.enabled and item.device_id in enabled_ids),
         )
-    base_units = {
-        unit.quantity.quantity_id: unit.unit_id
-        for unit in unit_index.values()
-        if unit.is_base_transform
-    }
+    if not enabled_ids.issubset(devices):
+        raise ValueError("enabled device ID not supplied by this Farm closure")
+    base_units: dict[str, str] = {}
+    for unit in unit_index.values():
+        if not unit.is_base_transform:
+            continue
+        quantity_id = unit.quantity.quantity_id
+        prior_base = base_units.setdefault(quantity_id, unit.unit_id)
+        if prior_base != unit.unit_id:
+            raise ValueError("conflicting base units for the same Quantity")
+    # RuntimePoint transports referenced units only; absent base units are not synthesized.
+    catalog = UnitCatalog(units=unit_index, base_units=base_units)
     return SharedDomainSnapshot(
         site=Site(
             site_id=farm_id,
@@ -174,7 +193,7 @@ def build_runtime_domain(
         device_models=models,
         device_groups=groups,
         point_tables=tables,
-        units=UnitCatalog(units=unit_index, base_units=base_units),
+        units=catalog,
         business_points=business,
         revision=revision,
     )

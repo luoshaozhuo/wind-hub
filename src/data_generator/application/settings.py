@@ -96,12 +96,49 @@ def _scenario(
                 "data_type": shared.business_points[point.business_point_id].data_type.value,
                 "variable_id": name,
             }
+            # IEC104 scaled monitoring carries a signed 16-bit *raw* count.
+            # Physical models provide SI-valued engineering results; preserve
+            # the existing PointTable unit/scale contract at this boundary.
+            asdu_type = (
+                point.ext.get("type_id", point.ext.get("type"))
+                if table.protocol.name == "iec104"
+                else None
+            )
+            if definition is not None and definition["kind"] == "physical":
+                if asdu_type in {"M_ME_NB_1", "M_ME_TE_1"}:
+                    if metadata["data_type"] not in {"int16", "int32", "int64"}:
+                        raise GeneratorError("IEC104 scaled monitoring requires signed integer")
+                    metadata["iec104_scaled"] = {
+                        "scale": point.scale * point.source_unit.scale_to_base,
+                        "offset": (
+                            point.offset * point.source_unit.scale_to_base
+                            + point.source_unit.offset_to_base
+                        ),
+                    }
+                elif asdu_type in {"M_ME_NC_1", "M_ME_TF_1", "C_SE_NC_1"}:
+                    if metadata["data_type"] not in {"float32", "float64"}:
+                        raise GeneratorError("IEC104 floating ASDU requires float output")
+                    metadata["iec104_float"] = {
+                        "scale": point.scale * point.source_unit.scale_to_base,
+                        "offset": (
+                            point.offset * point.source_unit.scale_to_base
+                            + point.source_unit.offset_to_base
+                        ),
+                    }
+                elif asdu_type in {"M_SP_NA_1", "M_SP_TB_1"}:
+                    if metadata["data_type"] != "bool":
+                        raise GeneratorError("IEC104 single-point monitoring requires bool")
+                    metadata["iec104_single"] = True
             derived = template.get("derived")
             if derived is not None:
                 if definition is None or definition["kind"] != "physical":
                     raise GeneratorError("derived telemetry requires a physical model")
                 if not isinstance(derived, dict) or set(derived) != {
-                    "gain", "offset", "amplitude", "period_seconds", "phase"
+                    "gain",
+                    "offset",
+                    "amplitude",
+                    "period_seconds",
+                    "phase",
                 }:
                     raise GeneratorError("invalid derived physical sensor declaration")
                 if any(

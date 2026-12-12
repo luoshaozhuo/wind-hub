@@ -16,7 +16,8 @@ from contracts import common_pb2
 from core.application.errors import ConfigError
 
 pytestmark = [
-    pytest.mark.module,
+    pytest.mark.unit,
+    pytest.mark.functional,
     pytest.mark.security,
 ]
 

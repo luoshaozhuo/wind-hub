@@ -1,0 +1,6 @@
+== /app/data/sink/fences/8aacb84cedc3b0acd75fc5b315495e7d544a8e5ad18abefbbeba821937a21710.owner
+{"boot_id":"660d808d-16a0-4581-9d76-8d6a774dc964","config_hash":"45b5035b6ed4d7e59b4c6daad5b4ce18af6877dea7f99ae35ac1b587efa06fe2","owner_pid":1,"owner_start":"7692136","phase":"active","pid_namespace":"pid:[4026533394]","role":"realtime","service_id":"sink-main","token":"ee34f6ac2a0f49ac9e398839e971b369","version":1,"worker_pid":47,"worker_start":"7692235"}
+
+== /app/data/sink/fences/e1b0f9fb8bc5edeba2166d8239985203400b86144e41b1a28e5cce76c759de46.owner
+{"boot_id":"660d808d-16a0-4581-9d76-8d6a774dc964","config_hash":"45b5035b6ed4d7e59b4c6daad5b4ce18af6877dea7f99ae35ac1b587efa06fe2","owner_pid":1,"owner_start":"7692136","phase":"active","pid_namespace":"pid:[4026533394]","role":"realtime","service_id":"sink-main","token":"ee34f6ac2a0f49ac9e398839e971b369","version":1,"worker_pid":47,"worker_start":"7692235"}
+

@@ -24,7 +24,7 @@ from contracts import data_generator_pb2 as dg
 from contracts import data_generator_pb2_grpc as dg_rpc
 from contracts import storage_service_pb2 as storage
 from contracts import storage_service_pb2_grpc as storage_rpc
-from storage_service.domain.quality_bitmap import unpack_quality_bitmap
+from storage_service.domain.quality_bitmap import PointQuality, unpack_quality_bitmap
 from tests.e2e.conftest import docker_inspect, require_token
 
 pytestmark = [
@@ -103,18 +103,24 @@ def _tdengine(config: dict[str, Any]) -> list[dict[str, Any]]:
         len(row) == 5 for row in rows
     ), "TDengine SQL must return device/point/time/value/quality"
     index = int(config["quality_point_index"])
-    names = {0: "not_collected", 1: "good", 2: "bad", 3: "uncertain"}
     out = []
     for row in rows:
         bitmap = bytes.fromhex(row[4]) if isinstance(row[4], str) else bytes(row[4])
-        quality = names[(bitmap[index // 4] >> (2 * (index % 4))) & 0b11]
-        out.append(_sample(row[3], row[2], quality, device_id=row[0], point_id=row[1]))
+        quality = (bitmap[index // 4] >> (2 * (index % 4))) & 0b11
+        if quality == PointQuality.NOT_COLLECTED:
+            assert row[3] is None, "TDengine NOT_COLLECTED must not contain a value"
+            continue
+        if quality != PointQuality.GOOD:
+            continue
+        out.append(_sample(row[3], row[2], "GOOD", device_id=row[0], point_id=row[1]))
     return out
 
 
 def _dcems(config: dict[str, Any]) -> list[dict[str, Any]]:
     docker_inspect(config["db_container"], config["compose_project"])
-    password = os.environ.get("WIND_HUB_D12_DCEMS_DB_PASSWORD", "")
+    password_env = config["db_password_env"]
+    assert password_env.startswith(("WIND_HUB_D12_", "WIND_HUB_INT_"))
+    password = os.environ.get(password_env, "")
     assert password, "BLOCKED: missing isolated DCEMS database credential"
     environment = {**os.environ, "PGPASSWORD": password}
     result = subprocess.run(
@@ -204,15 +210,32 @@ def _redis(config: dict[str, Any]) -> list[dict[str, Any]]:
     assert isinstance(value, dict)
     assert value["device_id"] == config["device_id"]
     assert value["point_id"] == config["point_id"]
+    sample_id = value.get("sample_id")
+    assert isinstance(sample_id, str) and sample_id, "Redis sample identity is required"
     return [
-        _sample(
-            value["value"],
-            value["sample_time"],
-            value["quality"],
-            device_id=value["device_id"],
-            point_id=value["point_id"],
-        )
+        {
+            **_sample(
+                value["value"],
+                value["sample_time"],
+                value["quality"],
+                device_id=value["device_id"],
+                point_id=value["point_id"],
+            ),
+            "sample_id": sample_id,
+        }
     ]
+
+
+def _storage_good_value(value: Any, quality: PointQuality) -> int | float | None:
+    """Return only valid GOOD samples; absent values are legal only when not collected."""
+    kind = value.WhichOneof("value")
+    if quality == PointQuality.NOT_COLLECTED:
+        assert kind is None, "NOT_COLLECTED must not carry a numeric value"
+        return None
+    if quality != PointQuality.GOOD:
+        return None
+    assert kind in {"value_i64", "value_u64", "value_f64"}
+    return getattr(value, kind)
 
 
 def _storage(config: dict[str, Any], since: datetime, until: datetime) -> list[dict[str, Any]]:
@@ -257,11 +280,12 @@ def _storage(config: dict[str, Any], since: datetime, until: datetime) -> list[d
                 index = indexes[0]
                 for row in group.rows:
                     qualities = unpack_quality_bitmap(row.quality, len(group.columns))
-                    value = row.values[index]
-                    assert value.WhichOneof("value") in {"value_i64", "value_u64", "value_f64"}
+                    value = _storage_good_value(row.values[index], qualities[index])
+                    if value is None:
+                        continue
                     evidence.append(
                         _sample(
-                            getattr(value, value.WhichOneof("value")),
+                            value,
                             row.sample_time.ToDatetime(tzinfo=UTC),
                             int(qualities[index]),
                             device_id=group.device_id,

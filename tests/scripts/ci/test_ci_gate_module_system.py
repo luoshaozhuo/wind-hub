@@ -1,0 +1,222 @@
+"""CI 门禁分层（模块独立 A / 系统生产准入 B）与选择器自身守卫。
+
+任务要求：模块变更不得被无关完整 E2E 环境阻断；必要的模块测试不得漏选；
+NOT_RUN/BLOCKED/SKIPPED/XFAIL 不得计 PASS。本文件只测门禁/选择器逻辑本身，
+不运行真实模块测试或外部服务。
+"""
+
+from __future__ import annotations
+
+import importlib.util
+from pathlib import Path
+from types import ModuleType
+
+import pytest
+
+pytestmark = [pytest.mark.unit, pytest.mark.functional]
+
+ROOT = Path(__file__).resolve().parents[3]
+
+
+def _load(name: str, path: Path) -> ModuleType:
+    spec = importlib.util.spec_from_file_location(name, path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+ci_gate = _load("wind_hub_ci_gate", ROOT / "scripts" / "ci_gate.py")
+ci_scope = _load("wind_hub_ci_scope", ROOT / "scripts" / "ci_scope.py")
+
+
+# ---------------------------------------------------------------------------
+# 裁决语义：skip/xfail/BLOCKED 绝不计 PASS
+# ---------------------------------------------------------------------------
+
+
+def test_skip_and_xfail_never_count_as_pass() -> None:
+    assert ci_gate.verdict_from_counts(10, 0, 0, 0) == "PASS"
+    assert ci_gate.verdict_from_counts(10, 0, 0, 1) == "BLOCKED"
+    assert ci_gate.verdict_from_counts(10, 0, 1, 0) == "FAIL"
+    assert ci_gate.verdict_from_counts(10, 1, 0, 3) == "FAIL"
+    assert ci_gate.verdict_from_counts(0, 0, 0, 0) == "NOT_RUN"
+
+
+def test_junit_blocked_prefix_separates_environment_blocks(tmp_path: Path) -> None:
+    report = tmp_path / "junit.xml"
+    report.write_text(
+        """<?xml version="1.0" encoding="utf-8"?>
+<testsuites>
+  <testsuite name="suite" tests="3" failures="2" errors="0" skipped="0">
+    <testcase classname="t" name="a"><failure message="BLOCKED: set WIND_HUB_D12_MANIFEST"/>
+    </testcase>
+    <testcase classname="t" name="b"><failure message="real assertion loss"/></testcase>
+    <testcase classname="t" name="c"/>
+  </testsuite>
+</testsuites>
+""",
+        encoding="utf-8",
+    )
+    verdict, counts = ci_gate.verdict_from_junit(report, blocked_failure_prefixes=("BLOCKED:",))
+    assert counts["blocked"] == 1
+    assert counts["failures"] == 1
+    assert verdict == "FAIL"
+
+    only_blocked = tmp_path / "blocked.xml"
+    only_blocked.write_text(
+        """<?xml version="1.0" encoding="utf-8"?>
+<testsuites>
+  <testsuite name="suite" tests="1" failures="1" errors="0" skipped="0">
+    <testcase classname="t" name="a"><failure message="BLOCKED: live stack manifest missing"/>
+    </testcase>
+  </testsuite>
+</testsuites>
+""",
+        encoding="utf-8",
+    )
+    verdict, _ = ci_gate.verdict_from_junit(only_blocked, blocked_failure_prefixes=("BLOCKED:",))
+    assert verdict == "BLOCKED"
+
+
+def test_junit_skips_are_reported_blocked(tmp_path: Path) -> None:
+    report = tmp_path / "junit.xml"
+    report.write_text(
+        """<?xml version="1.0" encoding="utf-8"?>
+<testsuites>
+  <testsuite name="suite" tests="2" failures="0" errors="0" skipped="1">
+    <testcase classname="t" name="a"/>
+    <testcase classname="t" name="b"><skipped message="[xfail] known gap"/></testcase>
+  </testsuite>
+</testsuites>
+""",
+        encoding="utf-8",
+    )
+    verdict, counts = ci_gate.verdict_from_junit(report)
+    assert counts["skipped"] == 1
+    assert verdict == "BLOCKED"
+
+
+# ---------------------------------------------------------------------------
+# A 门禁汇总：四键齐全才允许 MODULE_ACCEPTANCE = YES
+# ---------------------------------------------------------------------------
+
+
+def _keys(**overrides: str) -> dict[str, str]:
+    keys = {
+        "MODULE_DESIGN_COMPLIANCE": "PASS",
+        "MODULE_STATIC_CHECK": "PASS",
+        "MODULE_TEST": "PASS",
+        "MODULE_ADAPTER_VERIFICATION": "PASS",
+    }
+    keys.update(overrides)
+    return keys
+
+
+def test_module_acceptance_allows_no_real_adapter_modules() -> None:
+    assert ci_gate.module_acceptance(_keys(MODULE_ADAPTER_VERIFICATION="NOT_APPLICABLE")) == "YES"
+
+
+def test_module_acceptance_never_yes_with_unverified_parts() -> None:
+    for override in (
+        {"MODULE_TEST": "BLOCKED"},
+        {"MODULE_TEST": "NOT_RUN"},
+        {"MODULE_STATIC_CHECK": "FAIL"},
+        {"MODULE_DESIGN_COMPLIANCE": "FAIL"},
+        {"MODULE_ADAPTER_VERIFICATION": "NOT_RUN"},
+        {"MODULE_ADAPTER_VERIFICATION": "BLOCKED"},
+    ):
+        assert ci_gate.module_acceptance(_keys(**override)) == "NO", override
+
+
+def test_every_module_has_a_suite_mapping() -> None:
+    expected = {
+        "core",
+        "configuration_service",
+        "collector",
+        "commander",
+        "sink_service",
+        "storage_service",
+        "industrial_gateway",
+        "data_generator",
+        "energy_manager",
+        "cli",
+        "contracts",
+    }
+    assert set(ci_gate.MODULE_SUITES) == expected
+    for module, suites in ci_gate.MODULE_SUITES.items():
+        for suite in suites:
+            assert Path(suite).is_dir(), f"{module}: missing suite {suite}"
+
+
+# ---------------------------------------------------------------------------
+# 选择器：模块变更不被无关 E2E 阻断；必要模块测试不漏选
+# ---------------------------------------------------------------------------
+
+
+def _selected_test_paths(pr_targets: str) -> set[str]:
+    paths: set[str] = set()
+    for target in filter(None, pr_targets.split(",")):
+        paths.update(ci_gate.PR_TARGETS[target])
+    return paths
+
+
+def test_module_change_selects_module_suites_but_never_full_e2e() -> None:
+    result = ci_scope.classify(["src/collector/application/acquisition.py"])
+    assert result["backend_pr_required"] == "true"
+    selected = _selected_test_paths(result["backend_pr_targets"])
+    assert any(path.startswith("tests/collector") for path in selected)
+    assert all(not path.startswith("tests/e2e/") for path in selected)
+
+
+def test_energy_manager_change_selects_its_own_suite() -> None:
+    result = ci_scope.classify(["src/energy_manager/application/services/control_engine.py"])
+    assert "integration-energy-manager" in result["backend_pr_targets"]
+    assert ci_gate.PR_TARGETS["integration-energy-manager"] == ("tests/energy_manager",)
+
+
+def test_pr_target_tables_stay_aligned() -> None:
+    produced = set(ci_scope.PR_TARGET_ORDER)
+    assert produced <= set(ci_gate.PR_TARGETS), produced - set(ci_gate.PR_TARGETS)
+    for name in ci_scope.PR_TARGET_ORDER:
+        assert all(Path(path).exists() for path in ci_gate.PR_TARGETS[name]), name
+
+
+def test_changed_test_file_selects_declared_objectives_without_underselection() -> None:
+    _, goals = ci_scope._backend_fast_tests(["tests/sink_service/delivery/test_output_policy.py"])
+    assert {"functional", "reliability"} <= goals
+    _, goals = ci_scope._backend_fast_tests(
+        ["tests/collector/performance/test_batch_throughput.py"]
+    )
+    assert {"functional", "performance"} <= goals
+
+
+def test_shared_fixtures_and_helpers_select_all_objectives() -> None:
+    for path in (
+        "tests/support/wait.py",
+        "tests/conftest.py",
+        "tests/fixtures/services/compose.py",
+    ):
+        _, goals = ci_scope._backend_fast_tests([path])
+        assert goals == {"functional", "performance", "reliability"}, path
+
+
+def test_merge_gate_selects_energy_manager_and_skips_full_e2e(monkeypatch) -> None:
+    captured: list[list[str]] = []
+
+    def fake_run_many(commands) -> bool:
+        captured.extend(command for _, command in commands)
+        return True
+
+    monkeypatch.setattr(ci_gate, "_run_many", fake_run_many)
+    monkeypatch.setattr(ci_gate, "_run", lambda *a, **k: True)
+    monkeypatch.setattr(ci_gate, "_resolve_test_paths", lambda paths: (paths, []))
+    passed = ci_gate.merge_gate(["src/energy_manager/application/services/control_engine.py"])
+    assert passed
+    pytest_commands = [command for command in captured if "pytest" in command]
+    assert pytest_commands, captured
+    joined = [" ".join(command) for command in pytest_commands]
+    assert any("tests/energy_manager" in command for command in joined)
+    assert all("tests/e2e" not in command for command in joined)
+    # 受影响范围执行不得只跑 functional——reliability/performance 用例同样在册。
+    assert any("not e2e and not hardware" in command for command in joined)
