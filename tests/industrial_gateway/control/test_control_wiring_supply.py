@@ -200,9 +200,9 @@ def config_db() -> Iterator[sqlite3.Connection]:
             "G1 Modbus",
         ),
     )
-    for name, device_id in (
-        ("gateway-sim:gw-wtg-i104", "WTG_I104_SIM"),
-        ("gateway-sim:gw-wtg-ads", "WTG_ADS_SIM"),
+    for name, device_id, port in (
+        ("gateway-sim:gw-wtg-i104", "WTG_I104_SIM", 2404),
+        ("gateway-sim:gw-wtg-ads", "WTG_ADS_SIM", 48898),
     ):
         db.execute(
             "INSERT INTO task_gateway VALUES (?,?,?,?,?,?,?,?)",
@@ -211,7 +211,7 @@ def config_db() -> Iterator[sqlite3.Connection]:
                 "gateway-g2",
                 device_id,
                 "127.0.0.1",
-                18000,
+                port,
                 json.dumps({"enabled": False, "target": {"kind": "none"}, "mappings": []}),
                 0,
                 "G2",
