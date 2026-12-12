@@ -62,7 +62,10 @@ def supply_control_world(
                             "weather_ref": "site-a",
                             "model_ref": "wtg_sim_local",
                             "points": [
-                                {"point_id": "sim_active_power__wtg_sim", "variable_id": "active_power"},
+                                {
+                                    "point_id": "sim_active_power__wtg_sim",
+                                    "variable_id": "active_power",
+                                },
                                 {
                                     "point_id": "sim_active_power_setpoint__wtg_sim",
                                     "variable_id": "active_power_setpoint",
@@ -76,7 +79,9 @@ def supply_control_world(
                             "gateway_id": "gateway-sim:gw-wtg-sim01",
                             "variable_mapping": {
                                 "sim_active_power__wtg_sim": "sim_active_power__wtg_sim",
-                                "sim_active_power_setpoint__wtg_sim": "sim_active_power_setpoint__wtg_sim",
+                                "sim_active_power_setpoint__wtg_sim": (
+                                    "sim_active_power_setpoint__wtg_sim"
+                                ),
                             },
                         }
                     ],
