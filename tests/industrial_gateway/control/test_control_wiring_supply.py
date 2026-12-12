@@ -420,6 +420,50 @@ def test_missing_simulation_binding_requires_explicit_test_credentials(
     assert json.loads(g2[0])["simulation"]["scenario_id"] == "wind-plant-ads"
 
 
+
+@pytest.mark.parametrize(
+    "source_device_ids",
+    [(), ("WTG_ADS_SIM",)],
+)
+def test_control_world_rejects_missing_modbus_source_without_writes(
+    source_device_ids: tuple[str, ...],
+) -> None:
+    """源码缺少 WTG_SIM01 时在创建隔离 Generator Task 前明确拒绝。"""
+    with sqlite3.connect(":memory:") as db:
+        db.executescript(
+            """
+            CREATE TABLE meta_protocol_datatype(
+                protocol TEXT, raw_dtype TEXT, size INTEGER, description TEXT
+            );
+            CREATE TABLE task_data_generator(
+                id TEXT PRIMARY KEY, scenario TEXT, model_parameters TEXT
+            );
+            INSERT INTO meta_protocol_datatype
+                VALUES ('ads', 'float32', 4, 'fixture');
+            """
+        )
+        db.execute(
+            "INSERT INTO task_data_generator(id,scenario,model_parameters) VALUES (?,?,?)",
+            (
+                "data-generator-sim:wind-plant-physical",
+                json.dumps(
+                    {"devices": [{"device_id": device_id} for device_id in source_device_ids]}
+                ),
+                json.dumps(
+                    {"models": {"wtg_sim_physical": {"controller_mode": "ppc"}}}
+                ),
+            ),
+        )
+        prior_writes = db.total_changes
+        with pytest.raises(
+            ValueError,
+            match="WTG_SIM01 is missing from the source Generator scenario",
+        ):
+            supply_control_world(db)
+        assert db.total_changes == prior_writes
+
+
+
 def test_real_release_schema_on_disposable_copy(tmp_path: Path) -> None:
     """真实发行 DB 的 FK/UNIQUE/触发器不得被简化夹具的 PASS 替代。"""
     root = Path(__file__).resolve().parents[3]
@@ -441,6 +485,14 @@ def test_real_release_schema_on_disposable_copy(tmp_path: Path) -> None:
         db.rollback()
         db.execute("BEGIN IMMEDIATE")
         supply_control_world(db)
+        local_scenario = db.execute(
+            "SELECT scenario FROM task_data_generator WHERE id='wind-plant-modbus'"
+        ).fetchone()
+        assert local_scenario is not None
+        assert [
+            device["device_id"]
+            for device in json.loads(local_scenario[0])["devices"]
+        ] == ["WTG_SIM01"]
         provision(db, feedback_points={"iec104": "active_power", "ads": "active_power"})
         assert not db.execute("PRAGMA foreign_key_check").fetchall()
         assert db.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
