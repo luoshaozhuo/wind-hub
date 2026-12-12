@@ -420,11 +420,7 @@ def test_missing_simulation_binding_requires_explicit_test_credentials(
     assert json.loads(g2[0])["simulation"]["scenario_id"] == "wind-plant-ads"
 
 
-
-@pytest.mark.parametrize(
-    "source_device_ids",
-    [(), ("WTG_ADS_SIM",)],
-)
+@pytest.mark.parametrize("source_device_ids", ((), ("WTG_ADS_SIM",)))
 def test_control_world_rejects_missing_modbus_source_without_writes(
     source_device_ids: tuple[str, ...],
 ) -> None:
@@ -449,9 +445,7 @@ def test_control_world_rejects_missing_modbus_source_without_writes(
                 json.dumps(
                     {"devices": [{"device_id": device_id} for device_id in source_device_ids]}
                 ),
-                json.dumps(
-                    {"models": {"wtg_sim_physical": {"controller_mode": "ppc"}}}
-                ),
+                json.dumps({"models": {"wtg_sim_physical": {"controller_mode": "ppc"}}}),
             ),
         )
         prior_writes = db.total_changes
@@ -490,8 +484,7 @@ def test_real_release_schema_on_disposable_copy(tmp_path: Path) -> None:
         ).fetchone()
         assert local_scenario is not None
         assert [
-            device["device_id"]
-            for device in json.loads(local_scenario[0])["devices"]
+            device["device_id"] for device in json.loads(local_scenario[0])["devices"]
         ] == ["WTG_SIM01"]
         provision(db, feedback_points={"iec104": "active_power", "ads": "active_power"})
         assert not db.execute("PRAGMA foreign_key_check").fetchall()
