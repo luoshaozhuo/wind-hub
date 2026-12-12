@@ -1,6 +1,8 @@
 import { shallowRef } from 'vue'
 import type { useConfigStore } from '../stores/config'
 import { previewDevices } from './farmCatalog'
+import { pointsOfTable } from '../domain/points'
+import { serverModel, serverType } from '../domain/configCatalog'
 import {
   draftSchema,
   draftTables,
@@ -11,7 +13,8 @@ import {
 } from '../domain/configDraftSchema'
 
 const storageKey = 'wind-hub.mock.sqlite-draft.v1'
-const marker = 'wind-hub-web-admin-mock-draft-v1'
+const oldMarker = 'wind-hub-web-admin-mock-draft-v1'
+const marker = 'wind-hub-web-admin-mock-draft-v2'
 const locks = new Set<string>()
 export type FarmDraft = {
   version: string
@@ -98,6 +101,13 @@ function checkedRows(current: DraftRows): DraftRows {
 }
 async function build(farm: string, current: DraftRows, version: string): Promise<FarmDraft> {
   const rows = checkedRows(current)
+  for (const instance of rows.instances) {
+    const model = rows.device_models.find((row) => row.id === instance.model)
+    if (!model || model.type_id !== instance.type_id) throw Error('设备型号必须来自所选设备类型。')
+    const group = rows.device_groups.find((row) => row.id === instance.group_id)
+    if (group?.type_id && group.type_id !== instance.type_id)
+      throw Error('设备分组与实例类型不一致。')
+  }
   const { Database } = await openEngine()
   const db = new Database()
   try {
@@ -178,12 +188,13 @@ export async function importFarmDraft(farm: string, bytes: ArrayBuffer) {
   const db = new Database(new Uint8Array(bytes))
   const rows = emptyDraftRows()
   let version = 'Mock 草稿'
+  let legacy = false
   try {
     const schema =
       db.exec("SELECT name, type, sql FROM sqlite_schema WHERE type <> 'index'")[0]?.values ?? []
     // Do not read from injected views, virtual tables or schemas with triggers.
     if (
-      schema.length !== draftTables.length + 1 ||
+      schema.length > draftTables.length + 1 ||
       schema.some(
         ([name, type, sql]) =>
           type !== 'table' ||
@@ -195,10 +206,21 @@ export async function importFarmDraft(farm: string, bytes: ArrayBuffer) {
     const meta = new Map(
       db.exec('SELECT key, value FROM metadata')[0]?.values as [string, string][] | undefined,
     )
-    if (meta.get('format') !== marker) throw Error('不是本预览导出的 SQLite 配置库。')
+    legacy = meta.get('format') === oldMarker
+    if (!legacy && meta.get('format') !== marker) throw Error('不是本预览导出的 SQLite 配置库。')
+    const expected = legacy
+      ? draftTables.filter((t) => t !== 'device_models' && t !== 'device_groups')
+      : draftTables
+    if (
+      schema.length !== expected.length + 1 ||
+      expected.some((t) => !schema.some(([n]) => n === t))
+    )
+      throw Error('配置库缺少必要表。')
     version = meta.get('config_version')?.slice(0, 80) || version
-    for (const name of draftTables) {
-      const fields = draftSchema[name].fields
+    for (const name of expected) {
+      const fields = draftSchema[name].fields.filter(
+        (f) => !legacy || !['derived_from', 'group_id'].includes(f.id),
+      )
       const result = db.exec(
         'SELECT ' +
           fields.map((f) => quote(f.id)).join(',') +
@@ -214,8 +236,37 @@ export async function importFarmDraft(farm: string, bytes: ArrayBuffer) {
     db.close()
   }
   // Reconstruct a trusted schema, never execute DDL or a write against an import.
-  return saveFarmDraft(farm, rows, version)
+  return saveFarmDraft(farm, legacy ? upgradeV1(rows) : rows, version)
 }
+/** Older files stored a free-text model and task group; retain their values as catalog IDs. */
+function upgradeV1(old: DraftRows): DraftRows {
+  const next = {
+    ...emptyDraftRows(),
+    ...old,
+    device_models: [] as DraftRow[],
+    device_groups: [] as DraftRow[],
+  }
+  const used = new Map<string, string>()
+  next.instances = (next.instances ?? []).map((row) => {
+    const model = row.model || 'legacy-model'
+    let id = model
+    while (used.has(id) && used.get(id) !== row.type_id) id += '-' + (row.type_id || 'legacy')
+    if (!used.has(id)) {
+      used.set(id, row.type_id!)
+      next.device_models.push({
+        id,
+        name: model,
+        type_id: row.type_id!,
+        table_id: row.table_id || '',
+      })
+    }
+    return { ...row, model: id }
+  })
+  for (const id of new Set(next.collector_tasks.map((row) => row.device_group).filter(Boolean)))
+    next.device_groups.push({ id: id!, name: id! })
+  return next
+}
+
 export function seedDraft(
   store: ReturnType<typeof useConfigStore>,
   devices = store.devices,
@@ -224,23 +275,39 @@ export function seedDraft(
   const show = (v: string | number | null | undefined) => String(v ?? '')
   const has = (table: DraftTable, id: string) => rows[table].some((row) => row.id === id)
   rows.device_types = store.deviceTypes.map(({ id, name }) => ({ id, name }))
-  if (!has('device_types', 'deployment-server'))
-    rows.device_types.push({ id: 'deployment-server', name: '部署服务器' })
-  rows.point_tables = store.pointTables.map(({ id, protocol }) => ({ id, protocol }))
+  if (!has('device_types', serverType)) rows.device_types.push({ id: serverType, name: '服务器' })
+  rows.point_tables = store.pointTables.map(({ id, protocol, extends: parent }) => ({
+    id,
+    protocol,
+    derived_from: parent ?? '',
+  }))
   rows.point_groups = store.pointGroups.map(({ id, name }) => ({ id, name }))
-  rows.points = Object.entries(store.points).flatMap(([table_id, points]) =>
-    has('point_tables', table_id)
-      ? points.map((p) => ({
-          id: p.point_id,
-          table_id,
-          business: p.variable_name,
-          data_type: p.data_type || 'float32',
-          unit: p.unit,
-          address: JSON.stringify(p.address),
-          scale: show(p.scale),
-          offset: show(p.offset),
-        }))
-      : [],
+  rows.device_groups = store.deviceGroups.map(({ id, device_type }) => ({
+    id,
+    name: id,
+    type_id: has('device_types', device_type) ? device_type : '',
+  }))
+  rows.device_models = store.deviceModels
+    .filter((m) => has('device_types', m.device_type))
+    .map((m) => ({
+      id: m.id,
+      name: m.model || m.id,
+      type_id: m.device_type,
+      table_id: has('point_tables', m.point_table) ? m.point_table : '',
+    }))
+  if (!has('device_models', serverModel))
+    rows.device_models.push({ id: serverModel, name: '通用服务器', type_id: serverType })
+  rows.points = rows.point_tables.flatMap(({ id: table_id }) =>
+    pointsOfTable(store, table_id!).map((p) => ({
+      id: p.point_id,
+      table_id: table_id!,
+      business: p.variable_name,
+      data_type: p.data_type || 'float32',
+      unit: p.unit,
+      address: JSON.stringify(p.address),
+      scale: show(p.scale),
+      offset: show(p.offset),
+    })),
   )
   rows.instances = devices.flatMap((device) => {
     const model = store.deviceModels.find((x) => x.id === device.model)
@@ -250,6 +317,7 @@ export function seedDraft(
         id: device.device_id,
         type_id: model.device_type,
         model: device.model,
+        group_id: has('device_groups', device.device_group) ? device.device_group : '',
         table_id: has('point_tables', model.point_table) ? model.point_table : '',
         host: device.host,
         port: show(device.port),
@@ -266,7 +334,7 @@ export function seedDraft(
   rows.collector_tasks = store.tasks.map((task) => ({
     id: task.task_id,
     device_id: has('instances', task.device) ? task.device : '',
-    device_group: task.device_group,
+    device_group: has('device_groups', task.device_group) ? task.device_group : '',
     point_group: has('point_groups', task.point_group) ? task.point_group : '',
     interval: task.interval && task.interval > 0 ? show(task.interval) : '',
     enabled: task.enabled ? '1' : '0',
@@ -285,7 +353,7 @@ export function workingFarmRows(
   store: ReturnType<typeof useConfigStore>,
 ): DraftRows {
   const stored = getFarmDraft(farm)
-  if (stored) return stored.rows
+  if (stored) return Array.isArray(stored.rows.device_models) ? stored.rows : upgradeV1(stored.rows)
   if (!farm) return emptyDraftRows()
   const devices = previewDevices(farm, base, store.devices)
   if (farm === base) return seedDraft(store, devices)

@@ -25,6 +25,8 @@ const enabled: Field = {
 }
 export type DraftTable =
   | 'device_types'
+  | 'device_models'
+  | 'device_groups'
   | 'point_tables'
   | 'point_groups'
   | 'points'
@@ -43,6 +45,7 @@ export const draftSchema: Record<DraftTable, Table> = {
     key: ['id'],
     fields: [
       id('点表编号'),
+      field('derived_from', '来源点表'),
       {
         id: 'protocol',
         label: '协议',
@@ -52,9 +55,28 @@ export const draftSchema: Record<DraftTable, Table> = {
     ],
   },
   point_groups: {
-    label: '测点组',
+    label: '测点分组',
     key: ['id'],
-    fields: [id('测点组编号'), field('name', '测点组名称', true)],
+    fields: [id('分组编号'), field('name', '分组名称', true)],
+  },
+  device_models: {
+    label: '设备型号',
+    key: ['id'],
+    fields: [
+      id('型号编号'),
+      field('name', '型号名称', true),
+      ref('type_id', '设备类型', 'device_types', true),
+      ref('table_id', '默认点表', 'point_tables'),
+    ],
+  },
+  device_groups: {
+    label: '设备分组',
+    key: ['id'],
+    fields: [
+      id('分组编号'),
+      field('name', '分组名称', true),
+      ref('type_id', '设备类型', 'device_types'),
+    ],
   },
   points: {
     label: '测点',
@@ -76,7 +98,8 @@ export const draftSchema: Record<DraftTable, Table> = {
     fields: [
       id('设备编号'),
       ref('type_id', '设备类型', 'device_types', true),
-      field('model', '设备型号', true),
+      ref('model', '设备型号', 'device_models', true),
+      ref('group_id', '设备分组', 'device_groups'),
       ref('table_id', '点表', 'point_tables'),
       field('host', 'IP / 主机名'),
       field('port', '端口'),
@@ -94,8 +117,8 @@ export const draftSchema: Record<DraftTable, Table> = {
     fields: [
       id('任务编号'),
       ref('device_id', '设备实例', 'instances'),
-      field('device_group', '设备组'),
-      ref('point_group', '测点组', 'point_groups'),
+      ref('device_group', '设备分组', 'device_groups'),
+      ref('point_group', '测点分组', 'point_groups'),
       field('interval', '采集周期'),
       enabled,
     ],

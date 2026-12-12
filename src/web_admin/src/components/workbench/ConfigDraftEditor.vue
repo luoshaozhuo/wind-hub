@@ -1,13 +1,30 @@
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { draftSchema, type DraftRow, type DraftTable } from '../../domain/configDraftSchema'
-import { getFarmDraft, saveFarmDraft, workingFarmRows } from '../../mocks/configDraft'
+import { saveFarmDraft, workingFarmRows } from '../../mocks/configDraft'
 import { useConfigStore } from '../../stores/config'
 import { useAuditAttempt } from '../../composables/useAuditAttempt'
+import {
+  derivePointTable,
+  modelsForType,
+  serverModel,
+  serverType,
+} from '../../domain/configCatalog'
+import { nextMockHost, readCompose, saveCompose, type Node } from '../../domain/composeDeployment'
+import {
+  failureSample,
+  mockHostRegistration,
+  type CheckResult,
+} from '../../domain/hostRegistration'
 import WorkbenchPanel from './WorkbenchPanel.vue'
 
-const props = defineProps<{ farm: string; base: string; tables: DraftTable[] }>()
+const props = defineProps<{
+  farm: string
+  base: string
+  tables: DraftTable[]
+  drillPoints?: boolean
+}>()
 const store = useConfigStore()
 const record = useAuditAttempt()
 const table = ref<DraftTable>(props.tables[0]!)
@@ -17,16 +34,34 @@ watch(
     if (first) table.value = first
   },
 )
+const activePointTable = ref('')
+function openPointTable(id: string) {
+  activePointTable.value = id
+  table.value = id ? 'points' : 'point_tables'
+  resetFilter()
+}
+const scope = computed(() => (props.farm === props.base ? '' : props.farm))
+const serverNodes = ref<Node[]>(props.farm ? readCompose(scope.value).nodes : [])
+const serverRows = computed<DraftRow[]>(() =>
+  serverNodes.value.map((node) => ({
+    id: node.hostname,
+    type_id: serverType,
+    model: serverModel,
+    host: node.address,
+    enabled: '1',
+  })),
+)
 const schema = computed(() => draftSchema[table.value])
 const data = computed(() => workingFarmRows(props.farm, props.base, store))
 const search = ref('')
 const shown = computed(() => {
   const q = search.value.trim().toLowerCase()
+  let rows = data.value[table.value]
+  if (table.value === 'instances') rows = [...rows, ...serverRows.value]
+  if (activePointTable.value) rows = rows.filter((row) => row.table_id === activePointTable.value)
   return q
-    ? data.value[table.value].filter((r) =>
-        Object.values(r).some((v) => v.toLowerCase().includes(q)),
-      )
-    : data.value[table.value]
+    ? rows.filter((row) => Object.values(row).some((v) => v.toLowerCase().includes(q)))
+    : rows
 })
 const page = ref(1)
 watch([search, table, () => props.farm], () => {
@@ -50,12 +85,135 @@ const original = ref<DraftRow>()
 const form = reactive<DraftRow>({})
 const farmAtOpen = ref('')
 const tableAtOpen = ref<DraftTable>(table.value)
+let closed = false
+onBeforeUnmount(() => {
+  closed = true
+})
+const isInstance = computed(() => table.value === 'instances')
+const editingServer = ref<Node>()
+const steps = ref<CheckResult[]>([])
+const inProgress = ref('')
+const isServerForm = computed(() => isInstance.value && form.type_id === serverType)
+const visibleFields = computed(() =>
+  schema.value.fields.filter(
+    (f) =>
+      !(isInstance.value && f.id === 'port') && !(activePointTable.value && f.id === 'table_id'),
+  ),
+)
+const formFields = computed(() =>
+  visibleFields.value.filter(
+    (f) =>
+      !(f.id === 'derived_from' && original.value) &&
+      !(isServerForm.value && !['id', 'type_id', 'host'].includes(f.id)),
+  ),
+)
+function optionsFor(f: (typeof schema.value.fields)[number]): DraftRow[] {
+  if (f.id === 'derived_from') return data.value.point_tables
+  if (isInstance.value && f.id === 'model') return modelsForType(data.value, form.type_id ?? '')
+  if (isInstance.value && f.id === 'type_id')
+    return [
+      ...data.value.device_types.filter((row) => row.id !== serverType),
+      ...(original.value && !editingServer.value ? [] : [{ id: serverType, name: '服务器' }]),
+    ]
+  if (isInstance.value && f.id === 'group_id')
+    return data.value.device_groups.filter((row) => !row.type_id || row.type_id === form.type_id)
+  return f.ref ? data.value[f.ref] : (f.options ?? []).map((id) => ({ id }))
+}
+function fieldChange(id: string) {
+  if (isInstance.value && id === 'type_id') {
+    form.model = ''
+    form.table_id = ''
+    form.group_id = ''
+    if (form.type_id === serverType && !original.value) {
+      const next = nextMockHost(readCompose(scope.value).nodes)
+      form.id ||= next.hostname
+      form.host ||= next.address
+    }
+  }
+  if (isInstance.value && id === 'model')
+    form.table_id = data.value.device_models.find((row) => row.id === form.model)?.table_id ?? ''
+  if (id === 'derived_from') {
+    const source = data.value.point_tables.find((row) => row.id === form.derived_from)
+    if (source) form.protocol = source.protocol ?? ''
+  }
+}
+function display(row: DraftRow, id: string) {
+  if (id === 'enabled') return row[id] === '1' ? '启用' : '停用'
+  if (isInstance.value && id === 'type_id')
+    return row[id] === serverType
+      ? '服务器'
+      : (data.value.device_types.find((item) => item.id === row[id])?.name ?? row[id])
+  if (isInstance.value && id === 'model')
+    return row.type_id === serverType
+      ? '通用服务器'
+      : (data.value.device_models.find((item) => item.id === row[id])?.name ?? row[id])
+  return row[id] || '—'
+}
+function saveServerNodes(nodes: Node[]) {
+  if (!saveCompose({ ...readCompose(scope.value), nodes }, scope.value, true))
+    throw Error('保存服务器失败，原登记未更改。')
+  serverNodes.value = nodes
+}
+async function saveServer() {
+  if (saving.value || props.farm !== farmAtOpen.value) return
+  saving.value = true
+  error.value = ''
+  steps.value = []
+  const old = editingServer.value
+  const plan = readCompose(scope.value)
+  const current = old && plan.nodes.find((n) => n.hostname === old.hostname)
+  const others = plan.nodes.filter((n) => n.hostname !== old?.hostname)
+  const node = {
+    hostname: (form.id ?? '').trim().toLowerCase(),
+    address: (form.host ?? '').trim(),
+    services: current?.services ?? [],
+  }
+  try {
+    if (old && !current) throw Error('该服务器已变化，请重新打开。')
+    if (
+      node.services.length &&
+      (node.hostname !== current?.hostname || node.address !== current?.address)
+    )
+      throw Error('该服务器已分配应用，请先移除应用再修改主机名或地址。')
+    if (data.value.instances.some((row) => row.id === node.hostname))
+      throw Error('设备编号已存在。')
+    for (const step of mockHostRegistration(node, others)) {
+      if (step.state !== 'skip') {
+        inProgress.value = step.label
+        await new Promise((resolve) => setTimeout(resolve, 260))
+      }
+      if (closed) return
+      steps.value.push(step)
+    }
+    const failure = steps.value.find((step) => step.state === 'fail')
+    if (failure) throw Error('未保存：' + failure.label + ' · ' + failure.detail)
+    saveServerNodes(old ? plan.nodes.map((n) => (n === current ? node : n)) : [...others, node])
+    record(
+      old ? '编辑部署服务器' : '登记部署服务器',
+      props.farm + ' / ' + node.hostname,
+      '修改',
+    )('成功')
+    open.value = false
+    ElMessage.success('服务器已保存，可在系统监控部署应用。')
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : '服务器未保存。'
+  } finally {
+    saving.value = false
+    inProgress.value = ''
+  }
+}
 function edit(row?: DraftRow) {
   farmAtOpen.value = props.farm
   tableAtOpen.value = table.value
   original.value = row ? { ...row } : undefined
+  editingServer.value =
+    row && isInstance.value && row.type_id === serverType
+      ? serverNodes.value.find((node) => node.hostname === row.id)
+      : undefined
+  steps.value = []
   for (const id of Object.keys(form)) delete form[id]
   for (const f of schema.value.fields) form[f.id] = row?.[f.id] ?? (f.id === 'enabled' ? '1' : '')
+  if (activePointTable.value) form.table_id = activePointTable.value
   error.value = ''
   notice.value = ''
   open.value = true
@@ -78,7 +236,35 @@ async function persist(
     '数据治理',
   )
   try {
-    const current = getFarmDraft(farm)?.rows ?? data.value
+    const current = data.value
+    if (
+      name === 'instances' &&
+      action !== '删除' &&
+      serverNodes.value.some((n) => n.hostname === row.id?.trim())
+    )
+      throw Error('设备编号已存在。')
+    if (
+      name === 'device_types' &&
+      action === '删除' &&
+      row.id === serverType &&
+      serverNodes.value.length
+    )
+      throw Error('该类型正在被服务器实例引用。')
+    if (
+      name === 'device_models' &&
+      row.id === serverModel &&
+      serverNodes.value.length &&
+      (action === '删除' || row.type_id !== serverType)
+    )
+      throw Error('该型号正在被服务器实例引用。')
+    if (name === 'point_tables' && action === '新增' && row.derived_from) {
+      await saveFarmDraft(farm, derivePointTable(current, row))
+      log('成功')
+      open.value = false
+      openPointTable(row.id!.trim())
+      ElMessage.success('已派生点表并复制来源测点')
+      return
+    }
     const index = previous ? current[name].findIndex((x) => idEquals(name, x, previous)) : -1
     if (previous && index < 0) throw Error('该记录已变化，请重新打开。')
     const next = [...current[name]]
@@ -99,6 +285,7 @@ async function persist(
   }
 }
 function save() {
+  if (isServerForm.value) return saveServer()
   return persist(
     farmAtOpen.value,
     tableAtOpen.value,
@@ -126,18 +313,37 @@ async function remove(row: DraftRow) {
   } catch {
     return
   }
+  if (name === 'instances' && row.type_id === serverType) {
+    if (closed) return
+    const nodes = readCompose(scope.value).nodes
+    const target = nodes.find((n) => n.hostname === row.id)
+    if (!target) {
+      await persist(farm, name, '删除', row, row)
+      return
+    }
+    if (target.services.length) {
+      notice.value = '仍有部署分配，请先移除 ' + target.services.join('、')
+      return
+    }
+    try {
+      saveServerNodes(nodes.filter((n) => n !== target))
+      record('删除部署服务器', farm + ' / ' + target.hostname, '修改')('成功')
+    } catch (e) {
+      notice.value = e instanceof Error ? e.message : '服务器未删除。'
+    }
+    return
+  }
   await persist(farm, name, '删除', row, row)
 }
 </script>
 
 <template>
-  <WorkbenchPanel
-    compact
-    :title="schema.label"
-    description="编辑当前风场的 SQLite 草稿。保存后可在「项目设定」下载，不会更新运行配置。"
-  >
+  <WorkbenchPanel compact :title="activePointTable ? '测点 · ' + activePointTable : schema.label">
     <template #actions>
-      <el-button type="primary" plain :disabled="!farm || !isReady" @click="edit()">新增</el-button>
+      <el-button v-if="activePointTable" @click="openPointTable('')">返回点表</el-button>
+      <el-button type="primary" plain :disabled="!farm || !isReady" @click="edit()"
+        >新增{{ drillPoints || isInstance ? schema.label : '' }}</el-button
+      >
     </template>
     <el-empty v-if="!farm" description="请先在项目设定选择风场。" :image-size="60" />
     <template v-else>
@@ -171,15 +377,27 @@ async function remove(row: DraftRow) {
         :empty-text="isReady ? '暂无记录' : '正在读取示例配置'"
       >
         <el-table-column
-          v-for="f in schema.fields"
+          v-for="f in visibleFields"
           :key="f.id"
           :label="f.label"
           :prop="f.id"
           min-width="94"
           show-overflow-tooltip
         >
+          <template #default="{ row }">
+            <el-button
+              v-if="drillPoints && table === 'point_tables' && f.id === 'id'"
+              link
+              type="primary"
+              @click="openPointTable(row.id)"
+              >{{ row.id }}</el-button
+            >
+            <template v-else>{{ display(row, f.id) }}</template>
+          </template>
+        </el-table-column>
+        <el-table-column v-if="drillPoints && table === 'point_tables'" label="测点数" width="88">
           <template #default="{ row }">{{
-            f.id === 'enabled' ? (row[f.id] === '1' ? '启用' : '停用') : row[f.id] || '—'
+            data.points.filter((p) => p.table_id === row.id).length
           }}</template>
         </el-table-column>
         <el-table-column label="操作" width="108" fixed="right">
@@ -208,21 +426,33 @@ async function remove(row: DraftRow) {
     :show-close="!saving"
     append-to-body
   >
-    <el-form label-position="top" @submit.prevent="save">
-      <el-form-item v-for="f in schema.fields" :key="f.id" :label="f.label" :required="f.required">
+    <el-form label-position="top" :disabled="saving" @submit.prevent="save">
+      <el-form-item v-for="f in formFields" :key="f.id" :label="f.label" :required="f.required">
         <el-select
-          v-if="f.ref || f.options"
+          v-if="f.ref || f.options || f.id === 'derived_from'"
           v-model="form[f.id]"
           :aria-label="f.label"
-          :disabled="!!original && schema.key.includes(f.id)"
+          :disabled="
+            (!!original && (schema.key.includes(f.id) || (isInstance && f.id === 'type_id'))) ||
+            (f.id === 'protocol' && !!form.derived_from)
+          "
+          @change="fieldChange(f.id)"
           :clearable="!f.required"
           filterable
         >
           <el-option
-            v-for="value in f.ref ? data[f.ref].map((row) => row.id ?? '') : f.options"
-            :key="value"
-            :label="f.id === 'enabled' ? (value === '1' ? '启用' : '停用') : value"
-            :value="value"
+            v-for="option in optionsFor(f)"
+            :key="option.id"
+            :label="
+              f.id === 'enabled'
+                ? option.id === '1'
+                  ? '启用'
+                  : '停用'
+                : option.name && option.name !== option.id
+                  ? option.name + ' · ' + option.id
+                  : option.id
+            "
+            :value="option.id ?? ''"
           />
         </el-select>
         <el-input
@@ -235,9 +465,26 @@ async function remove(row: DraftRow) {
       </el-form-item>
       <el-alert v-if="error" :title="error" type="error" show-icon :closable="false" />
     </el-form>
+    <template v-if="isServerForm">
+      <el-button link type="primary" :disabled="saving" @click="form.host = failureSample"
+        >填入失败样例</el-button
+      >
+      <p v-if="inProgress" role="status">正在检查：{{ inProgress }}</p>
+      <el-table v-if="steps.length" size="small" :data="steps" aria-label="服务器检查结果">
+        <el-table-column prop="label" label="检查项" width="100" />
+        <el-table-column label="结果" width="88">
+          <template #default="{ row }">{{
+            row.state === 'pass' ? '通过' : row.state === 'fail' ? '未通过' : '跳过'
+          }}</template>
+        </el-table-column>
+        <el-table-column prop="detail" label="说明" />
+      </el-table>
+    </template>
     <template #footer>
       <el-button :disabled="saving" @click="open = false">取消</el-button>
-      <el-button type="primary" :loading="saving" @click="save">保存</el-button>
+      <el-button type="primary" :loading="saving" @click="save">{{
+        isServerForm ? '检查并保存' : '保存'
+      }}</el-button>
     </template>
   </el-dialog>
 </template>

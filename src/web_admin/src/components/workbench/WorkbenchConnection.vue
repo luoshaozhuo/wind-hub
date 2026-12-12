@@ -5,12 +5,9 @@ defineProps<{ feature: string }>()
 
 <template>
   <el-alert
-    :title="
-      WORKBENCH_MOCK
-        ? 'Mock 环境：操作仅影响当前演示，不连接真实系统。'
-        : `${feature}尚未接入本版本的 Web API。`
-    "
-    :type="WORKBENCH_MOCK ? 'info' : 'warning'"
+    v-if="!WORKBENCH_MOCK"
+    :title="`${feature}尚未接入本版本的 Web API。`"
+    type="warning"
     :closable="false"
     show-icon
   />
