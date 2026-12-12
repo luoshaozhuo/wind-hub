@@ -22,7 +22,7 @@ import {
 
 const props = defineProps<{ categoryId: AnalysisToolPage }>()
 type Category = (typeof toolCategories)[number]
-type Card = { id: number; category: Category; method: Method; parameter?: number; wide: boolean }
+type Card = { id: number; category: Category; method: Method; parameter?: number }
 const transfer = WORKBENCH_MOCK ? readAnalysisSnapshot(true) : undefined
 const saved = ref(WORKBENCH_MOCK ? readAnalysisSnapshot() : undefined)
 const selection = ref<Selection>(
@@ -38,7 +38,6 @@ function add(categoryId: AnalysisToolPage, method?: Method, parameter?: number) 
       category,
       method: method && category.methods.some((m) => m === method) ? method : category.methods[0],
       parameter,
-      wide: false,
     })
 }
 add(props.categoryId, transfer?.method, transfer?.parameter)
@@ -127,20 +126,18 @@ const preview = computed<EChartsOption>(() => ({
       <section class="workbench-stack admin-compact-stack" aria-label="工具卡">
         <header>
           <h2 class="app-section-title">工具卡</h2>
-          <p class="app-caption">每张卡独立设置和运行，结果图可拖动右下角调整高度。</p>
+          <p class="app-caption">拖动卡片右下角，自由调整宽高。</p>
         </header>
         <div class="analysis-deck">
           <AnalysisToolCard
             v-for="card in cards"
             :key="card.id"
-            :class="{ 'analysis-wide': card.wide }"
             :title="card.category.label"
             :methods="card.category.methods"
             :initial-method="card.method"
             :initial-parameter="card.parameter"
             :selection="selection"
             @remove="remove(card.id)"
-            @width="card.wide = $event"
           />
           <el-dropdown
             trigger="click"
@@ -169,27 +166,28 @@ const preview = computed<EChartsOption>(() => ({
 .analysis-board {
   container-type: inline-size;
 }
-.analysis-source,
-.analysis-deck {
+.analysis-source {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--app-space-3);
 }
 .analysis-deck {
-  align-items: start;
+  --analysis-card-width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--app-space-3);
 }
 .analysis-source :deep(.workbench-query) {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--app-field-width-sm)), 1fr));
   gap: 0 var(--app-space-3);
-}
-.analysis-wide {
-  grid-column: 1 / -1;
 }
 .analysis-preview-chart {
   height: var(--app-chart-height-sm);
 }
 .analysis-add {
   display: flex;
+  width: var(--analysis-card-width);
   min-width: 0;
 }
 .analysis-add .el-button {
@@ -202,7 +200,7 @@ const preview = computed<EChartsOption>(() => ({
     grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
   }
   .analysis-deck {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    --analysis-card-width: calc((100% - var(--app-space-3)) / 2);
   }
 }
 </style>

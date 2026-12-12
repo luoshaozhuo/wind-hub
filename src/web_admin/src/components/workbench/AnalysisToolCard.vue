@@ -19,17 +19,12 @@ const props = defineProps<{
   initialParameter?: number
   selection: Selection
 }>()
-defineEmits<{ remove: []; width: [wide: boolean] }>()
-const width = ref('half')
+defineEmits<{ remove: [] }>()
 const method = ref(props.initialMethod)
 const parameter = ref(props.initialParameter ?? analysisDefaults[method.value] ?? 0)
 const options = computed(() => parameterOptionsFor(method.value))
 const result = ref<AnalysisResult>()
 const error = ref('')
-const widths = [
-  { label: '半宽', value: 'half' },
-  { label: '通栏', value: 'full' },
-]
 watch(
   method,
   (value) => {
@@ -59,15 +54,8 @@ function download() {
 }
 </script>
 <template>
-  <WorkbenchPanel compact :title="title">
+  <WorkbenchPanel compact :title="title" class="analysis-tool-card">
     <template #actions>
-      <el-segmented
-        v-model="width"
-        size="small"
-        :options="widths"
-        :aria-label="title + '宽度'"
-        @change="$emit('width', $event === 'full')"
-      />
       <el-button
         type="danger"
         text
@@ -78,7 +66,7 @@ function download() {
         @click="$emit('remove')"
       />
     </template>
-    <div class="workbench-stack">
+    <div class="workbench-stack tool-content">
       <el-form label-position="top" @submit.prevent="run">
         <div class="workbench-query tool-form">
           <el-form-item label="方法">
@@ -114,12 +102,39 @@ function download() {
         v-if="result"
         :result="result"
         :label="explorationMethods[method] + '结果图'"
-        resizable
+        class="tool-result"
       />
     </div>
   </WorkbenchPanel>
 </template>
 <style scoped>
+.analysis-tool-card {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: var(--analysis-card-width, 100%);
+  min-width: min(100%, var(--app-card-min-width));
+  max-width: 100%;
+  min-height: 12rem;
+  overflow: auto;
+  resize: both;
+}
+.analysis-tool-card :deep(.el-card__header) {
+  flex: none;
+}
+.analysis-tool-card :deep(.el-card__body),
+.tool-content,
+.tool-result {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+.tool-result :deep(.workbench-chart) {
+  flex: 1 0 var(--app-chart-height-sm);
+}
+
 .tool-form {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--app-field-width-sm)), 1fr));
   gap: 0 var(--app-space-2);

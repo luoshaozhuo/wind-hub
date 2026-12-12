@@ -4,7 +4,7 @@ import type { EChartsOption } from 'echarts'
 import type { AnalysisResult } from '../../domain/exploration'
 import WorkbenchChart from './WorkbenchChart.vue'
 import { baseChartOption, baseAxisLabel, baseSplitLine } from '../../utils/chartTheme'
-const props = defineProps<{ result: AnalysisResult; label: string; resizable?: boolean }>()
+const props = defineProps<{ result: AnalysisResult; label: string }>()
 const chart = computed<EChartsOption>(() => {
   const value = props.result
   if (!value) return {}
@@ -64,15 +64,7 @@ const chart = computed<EChartsOption>(() => {
         value
       }}</el-descriptions-item>
     </el-descriptions>
-    <WorkbenchChart :option="chart" :label="label" :class="{ 'analysis-resize': resizable }" />
+    <WorkbenchChart :option="chart" :label="label" />
     <p class="app-caption">{{ result.caption }}</p>
   </div>
 </template>
-<style scoped>
-.analysis-resize {
-  resize: vertical;
-  overflow: hidden;
-  min-height: var(--app-chart-height-sm);
-  max-height: 80vh;
-}
-</style>
