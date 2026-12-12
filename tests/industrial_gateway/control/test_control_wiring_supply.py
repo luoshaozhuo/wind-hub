@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
-import shutil
 import sqlite3
 from collections.abc import Iterator
 from pathlib import Path
@@ -17,6 +17,8 @@ from core.application.runtime_config_model import ConfigSource
 from data_generator.infrastructure.runtime_config import generator_plan
 from industrial_gateway.infrastructure.runtime_config import build_gateway_runtime
 from scripts.deployment.align_dcems_seed import _contract, apply
+from scripts.rehearse_configuration_schema import rehearse
+from tests.cross_module.prepare_control_world import supply_control_world
 from sink_service.infrastructure.runtime_config import sink_plan
 from tests.cross_module.prepare_control_wiring import provision, rewrite_int_draft
 
@@ -419,25 +421,32 @@ def test_real_release_schema_on_disposable_copy(tmp_path: Path) -> None:
     source = root / "deploy" / "windhub_configuration.sqlite3"
     vendor = root / "third_party" / "dc-ems" / "app" / "server" / "data.json"
     assert source.is_file() and vendor.is_file()
-    copy = tmp_path / "configuration.sqlite3"
-    shutil.copy2(source, copy)
+    frozen_hash = hashlib.sha256(source.read_bytes()).hexdigest()
+    copy = tmp_path / "configuration-2.1.0.sqlite3"
+    design = root / "docs/design/Configuration_Service_软件设计_v2_20.md"
+    rehearsal = rehearse(source, design, copy)
+    assert rehearsal["target_schema_version"] == "2.1.0"
     apply(copy, _contract(vendor))
     with sqlite3.connect(copy) as db:
         db.execute("PRAGMA foreign_keys=ON")
         db.execute("BEGIN IMMEDIATE")
-        provision(
-            db,
-            generator_endpoint="data-generator:50061",
-            generator_token_env="WIND_HUB_GATEWAY_GENERATOR_TOKEN",
-        )
+        # 发行 Seed 本身不含 ADS/IEC104 twin，必须明确先创建隔离世界。
+        with pytest.raises(ValueError, match="missing isolated control configuration"):
+            provision(db)
+        db.rollback()
+        db.execute("BEGIN IMMEDIATE")
+        supply_control_world(db)
+        provision(db, feedback_points={"iec104": "active_power", "ads": "active_power"})
         assert not db.execute("PRAGMA foreign_key_check").fetchall()
         assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
-        rows = db.execute(
-            "SELECT device_id FROM task_gateway WHERE gateway_id='gateway-g1'"
-        ).fetchall()
-        assert len({row[0] for row in rows}) == len(rows)
+        assert db.execute("SELECT COUNT(*) FROM sqlite_schema WHERE type='trigger'").fetchone() == (
+            56,
+        )
         db.commit()
-
+        db.execute("BEGIN IMMEDIATE")
+        provision(db, feedback_points={"iec104": "active_power", "ads": "active_power"})
+        db.commit()
+    assert hashlib.sha256(source.read_bytes()).hexdigest() == frozen_hash
     reader = ConfigurationReader(copy)
     specs = (
         (config_pb.SERVICE_GATEWAY, "gateway-g1", build_gateway_runtime),
