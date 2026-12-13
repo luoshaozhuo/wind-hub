@@ -11,6 +11,7 @@ import {
 import { useAuditAttempt } from '../composables/useAuditAttempt'
 import { downloadHistoryCsv } from '../utils/historyCsv'
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
+import TurbineColumnSelect from '../components/workbench/TurbineColumnSelect.vue'
 import TurbineTrendGrid from '../components/workbench/TurbineTrendGrid.vue'
 import TurbineMultiAxisTrend from '../components/workbench/TurbineMultiAxisTrend.vue'
 import TurbineScopeSelect from '../components/workbench/TurbineScopeSelect.vue'
@@ -160,6 +161,7 @@ async function exportSamples() {
     exporting.value = false
   }
 }
+const columns = ref(2)
 </script>
 
 <template>
@@ -239,6 +241,9 @@ async function exportSamples() {
               </el-button>
             </span>
           </div>
+          <el-form-item label="每行机组数" class="trend-column-field">
+            <TurbineColumnSelect v-model="columns" />
+          </el-form-item>
         </div>
       </el-form>
       <p v-if="!seeded" class="app-caption">当前风场没有模拟历史记录。</p>
@@ -248,7 +253,7 @@ async function exportSamples() {
     </WorkbenchPanel>
     <el-alert v-if="error" :title="error" type="error" :closable="false" show-icon />
     <p v-if="currentResult && !count" class="app-caption" role="status">此范围没有样本。</p>
-    <TurbineTrendGrid>
+    <TurbineTrendGrid :columns="columns">
       <TurbineMultiAxisTrend
         v-for="[id, series] in plots"
         :key="id"
@@ -283,7 +288,7 @@ async function exportSamples() {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .history-filter-period {
-  grid-template-columns: repeat(2, minmax(0, 1fr)) max-content;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) max-content max-content;
 }
 .history-filter-submit {
   display: flex;
@@ -295,17 +300,17 @@ async function exportSamples() {
 .history-download {
   display: inline-flex;
 }
-@container (min-width: 50rem) {
+@container (min-width: 63rem) {
   .history-filter {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 5fr);
+    grid-template-columns: minmax(0, 2fr) minmax(0, 6fr);
   }
 }
-@container (max-width: 32rem) {
+@container (max-width: 40rem) {
   .history-filter-period {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .history-filter-submit {
-    grid-column: 1 / -1;
+    justify-content: flex-start;
   }
 }
 @container (max-width: 23rem) {

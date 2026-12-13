@@ -1,19 +1,9 @@
 <script setup lang="ts">
-import { ref } from 'vue'
-const columns = ref(2)
+defineProps<{ columns: number }>()
 </script>
 
 <template>
   <section class="turbine-trend-grid">
-    <div class="turbine-trend-tools">
-      <span class="app-caption">每行机组数</span>
-      <el-segmented
-        v-model="columns"
-        size="small"
-        aria-label="每行机组数"
-        :options="[1, 2, 3, 4]"
-      />
-    </div>
     <div class="turbine-trend-layout" :data-columns="columns"><slot /></div>
   </section>
 </template>
@@ -22,13 +12,6 @@ const columns = ref(2)
 .turbine-trend-grid {
   container-type: inline-size;
   min-width: 0;
-}
-.turbine-trend-tools {
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-  gap: var(--app-space-2);
-  margin-block-end: var(--app-space-2);
 }
 .turbine-trend-layout {
   display: grid;

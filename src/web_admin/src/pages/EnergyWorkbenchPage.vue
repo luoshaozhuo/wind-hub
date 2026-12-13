@@ -23,6 +23,10 @@ import { energyPlotFrames, energyWindow, sampleEnergyFrame } from '../domain/ene
 import type { EnergyCursor, EnergyFrame, EnergyMinutes } from '../domain/energyTelemetry'
 import EnergyTurbineObservation from '../components/workbench/EnergyTurbineObservation.vue'
 
+import EnergyVariableSelect from '../components/workbench/EnergyVariableSelect.vue'
+import { useTrendPreference } from '../composables/useTrendPreference'
+import { energyUnitSignalKeys } from '../domain/energyUnitSignals'
+
 const props = defineProps<{
   section: 'debug' | 'control' | 'results'
   farm: string
@@ -128,6 +132,10 @@ const display = (value: number | null | undefined, unit: string, width = 0) =>
   formatMeasurement(value, width) + (isFiniteNumber(value) ? ' ' + unit : '')
 const activeAlarms = computed(
   () => deviceStatus.value?.monitor.alarms.filter(({ level }) => level !== 'info') ?? [],
+)
+const singleSignals = useTrendPreference(
+  () => JSON.stringify([props.farm, 'energy-single-variables', device.value]),
+  energyUnitSignalKeys,
 )
 const unitOnly = computed(() => (deviceStatus.value ? [deviceStatus.value] : []))
 watch(
@@ -402,6 +410,10 @@ function submitTarget() {
                 @operation="submit"
               >
                 <template #summary>
+                  <div class="single-variable-field">
+                    <span class="app-caption">观测变量</span>
+                    <EnergyVariableSelect v-model="singleSignals" label="单机观测变量" />
+                  </div>
                   <dl class="single-summary" aria-label="单机当前状态">
                     <div>
                       <dt class="app-caption">机组型号</dt>
@@ -472,6 +484,7 @@ function submitTarget() {
                 :preference-scope="JSON.stringify([farm, 'energy-single', device])"
                 fixed
                 :devices="unitOnly"
+                :variables="singleSignals"
                 :frames="frames"
                 :cursor="cursor"
                 @time-cursor="moveCursor"
@@ -575,6 +588,10 @@ function submitTarget() {
   align-items: center;
   gap: var(--app-space-1);
   font-size: var(--app-font-label);
+}
+.single-variable-field {
+  display: grid;
+  gap: var(--app-space-1);
 }
 .single-summary {
   margin: var(--app-space-2) 0;

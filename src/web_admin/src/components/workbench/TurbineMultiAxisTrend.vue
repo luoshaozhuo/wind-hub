@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { EChartsOption } from 'echarts'
+import type { EChartsOption, LineSeriesOption } from 'echarts'
 import { useTrendPreference } from '../../composables/useTrendPreference'
+import { observedTrendMax } from '../../domain/energyAxisRange'
 import { analysisPoints } from '../../domain/workbench'
 import type { TurbineTrendSeries } from '../../domain/turbineScope'
 import type { TimeRange } from '../../domain/sampleRange'
@@ -27,7 +28,9 @@ const props = defineProps<{
   legendItems?: readonly { id: string; label: string }[]
   omitTitle?: boolean
   expanded?: boolean
-  axisRanges?: Readonly<Record<string, { min: number; max: number }>>
+  axisRanges?: Readonly<Partial<Record<string, { min: number; max: number }>>>
+  ratedKw?: number
+  showMaximum?: boolean
   cursor?: { at: number; source: string }
 }>()
 defineEmits<{ timeCursor: [at?: number] }>()
@@ -122,10 +125,28 @@ const option = computed<EChartsOption>(() => {
         props.axisRanges?.[axisKey(metric)],
       ),
     ),
-    series: props.series.map((metric) => {
+    series: props.series.map((metric): LineSeriesOption => {
       const { pointId, unit, data, dashed } = metric
       const color = seriesColor(pointId)
       const axisIndex = renderedAxes.value.findIndex((axis) => axisKey(axis) === axisKey(metric))
+      const visible = !hidden.value.includes(pointId)
+      const maximum =
+        visible && props.showMaximum ? observedTrendMax(data, props.extent) : undefined
+      const rated =
+        visible &&
+        axisKey(metric) === 'measuredKw' &&
+        shown.value.find((item) => axisKey(item) === 'measuredKw') === metric &&
+        typeof props.ratedKw === 'number' &&
+        Number.isFinite(props.ratedKw) &&
+        props.ratedKw > 0
+          ? props.ratedKw
+          : undefined
+      const references = [
+        ...(rated === undefined
+          ? []
+          : [{ name: '额定', yAxis: rated, lineStyle: { color: text.color } }]),
+        ...(maximum === undefined ? [] : [{ name: '最大', yAxis: maximum }]),
+      ]
       return {
         ...waveformLine,
         id: pointId,
@@ -139,7 +160,14 @@ const option = computed<EChartsOption>(() => {
         },
         ...(dashed ? { step: 'end' as const } : {}),
         showSymbol: data.length === 1,
-        data: hidden.value.includes(pointId) ? [] : [...data],
+        data: visible ? [...data] : [],
+        markLine: {
+          silent: true,
+          symbol: 'none',
+          lineStyle: { type: 'dotted', color, opacity: 0.8 },
+          label: { formatter: '{b} {c}', color: text.color, position: 'insideEndTop' },
+          data: references,
+        },
         tooltip: {
           valueFormatter: (v: unknown) => (typeof v === 'number' ? v + ' ' + unit : '—'),
         },
@@ -193,6 +221,7 @@ const cursorBinding = computed(
   border-radius: var(--app-control-radius);
   min-width: 0;
   overflow: hidden;
+  background: var(--app-bg-surface);
 }
 .multi-axis-turbine .workbench-chart {
   height: var(--trend-lanes-height);

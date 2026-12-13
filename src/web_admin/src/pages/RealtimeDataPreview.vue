@@ -2,6 +2,7 @@
 type SavedTake = { recording: WaveRecording; stopReason: 'manual' | 'elapsed'; downloaded: boolean }
 // Keep one completed take per farm in this app session; no persistence to disk.
 const savedTakes = new Map<string, SavedTake>()
+const columns = ref(2)
 </script>
 
 <script setup lang="ts">
@@ -25,6 +26,7 @@ import EnergyTrendControls from '../components/workbench/EnergyTrendControls.vue
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
 import TurbineScopeSelect from '../components/workbench/TurbineScopeSelect.vue'
 import TurbineMultiAxisTrend from '../components/workbench/TurbineMultiAxisTrend.vue'
+import TurbineColumnSelect from '../components/workbench/TurbineColumnSelect.vue'
 import TurbineTrendGrid from '../components/workbench/TurbineTrendGrid.vue'
 const props = defineProps<{ active: boolean; farm: string }>()
 const savedTake = savedTakes.get(props.farm)
@@ -272,9 +274,12 @@ const controls: TrendRecordingControls = {
             />
           </el-select>
         </el-form-item>
+        <el-form-item label="每行机组数" class="trend-column-field">
+          <TurbineColumnSelect v-model="columns" />
+        </el-form-item>
       </el-form>
     </div>
-    <TurbineTrendGrid>
+    <TurbineTrendGrid :columns="columns">
       <TurbineMultiAxisTrend
         v-for="{ id, series } in cards"
         :key="id"
@@ -296,6 +301,9 @@ const controls: TrendRecordingControls = {
 }
 .recording-controls {
   margin-block-start: var(--app-space-3);
+}
+.trend-column-field {
+  justify-self: end;
 }
 .live-filters {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--app-field-width-md)), 1fr));

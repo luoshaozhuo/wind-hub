@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, useId } from 'vue'
 import type { HostResources } from '../../domain/overview'
 import { formatMeasurement } from '../../utils/format'
 
@@ -10,21 +10,17 @@ const rings = [
   { key: 'memory', label: '内存', radius: 19, color: 'var(--app-trend-2)' },
   { key: 'disk', label: '磁盘', radius: 12, color: 'var(--app-trend-3)' },
 ] as const
+const gradientId = useId()
 const traces = computed(() => {
   const samples = props.resources?.trend ?? []
   const end = props.resources ? Date.parse(props.resources.sampledAt) : NaN
   if (samples.length < 2 || !Number.isFinite(end)) return []
   return (['cpu', 'memory'] as const).map((measure, row) => {
-    const values = samples.map((sample) => sample[measure])
-    const low = Math.min(...values)
-    const high = Math.max(...values)
-    const middle = (low + high) / 2
-    const span = Math.max(16, high - low) + 4
     const path = samples
       .map((sample, i) => {
         const before = samples[i - 1]
         const x = 100 + (sample.at - end) / 6000
-        const y = 13 + row * 26 - ((sample[measure] - middle) / span) * 26
+        const y = 24 + row * 26 - (Math.min(100, Math.max(0, sample[measure])) / 100) * 22
         return (
           (!before || sample.at - before.at > 25_000 ? 'M' : 'L') +
           x.toFixed(2) +
@@ -33,7 +29,7 @@ const traces = computed(() => {
         )
       })
       .join(' ')
-    return { path, color: rings[row]!.color }
+    return { path, row, color: rings[row]!.color }
   })
 })
 </script>
@@ -72,7 +68,27 @@ const traces = computed(() => {
       :aria-label="stale ? 'CPU 与内存最近一次可用的 10 分钟趋势' : 'CPU 与内存最近 10 分钟趋势'"
     >
       <title>CPU 与内存 · 10 分钟</title>
-      <path v-for="{ path, color } in traces" :key="color" :d="path" :stroke="color" />
+      <defs>
+        <linearGradient
+          v-for="{ row, color } in traces"
+          :id="gradientId + '-' + row"
+          :key="row"
+          gradientUnits="userSpaceOnUse"
+          x1="0"
+          x2="0"
+          :y1="24 + row * 26"
+          :y2="2 + row * 26"
+        >
+          <stop offset="0%" :stop-color="color" stop-opacity="0.38" />
+          <stop offset="100%" :stop-color="color" />
+        </linearGradient>
+      </defs>
+      <path
+        v-for="{ path, row } in traces"
+        :key="row"
+        :d="path"
+        :stroke="'url(#' + gradientId + '-' + row + ')'"
+      />
     </svg>
   </div>
 </template>

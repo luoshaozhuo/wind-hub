@@ -24,3 +24,14 @@ export const unitSignals = [
   { key: 'limit', point: 'active_power_limit', label: '有功上限', unit: 'kW', dashed: true },
   { key: 'running', point: 'running_state', label: '运行状态', unit: '0/1', dashed: true },
 ] as const
+
+export type EnergyUnitSignal = (typeof unitSignals)[number]['key']
+export const energyUnitSignalKeys = unitSignals.map(({ key }) => key)
+export const defaultFleetSignals = [
+  'measuredKw',
+  'measuredKvar',
+  'nacelleWindSpeed',
+  'pitch',
+  'commandP',
+  'commandQ',
+] as const satisfies readonly EnergyUnitSignal[]
