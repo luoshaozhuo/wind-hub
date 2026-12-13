@@ -11,7 +11,8 @@ import {
 import { useAuditAttempt } from '../composables/useAuditAttempt'
 import { downloadHistoryCsv } from '../utils/historyCsv'
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
-import TurbineColumnSelect from '../components/workbench/TurbineColumnSelect.vue'
+import TurbinePlotOptions from '../components/workbench/TurbinePlotOptions.vue'
+import type { TrendLaneHeight } from '../utils/chartTheme'
 import TurbineTrendGrid from '../components/workbench/TurbineTrendGrid.vue'
 import TurbineMultiAxisTrend from '../components/workbench/TurbineMultiAxisTrend.vue'
 import TurbineScopeSelect from '../components/workbench/TurbineScopeSelect.vue'
@@ -162,15 +163,12 @@ async function exportSamples() {
   }
 }
 const columns = ref(2)
+const laneHeight = ref<TrendLaneHeight>('standard')
 </script>
 
 <template>
-  <div class="workbench-stack admin-compact-stack history-query">
-    <WorkbenchPanel
-      compact
-      title="查询条件"
-      description="时间按浏览器时区选择。此预览使用模拟的时序记录，未连接真实 TDengine。"
-    >
+  <WorkbenchPanel compact title="历史数据" hide-header class="history-query">
+    <div class="history-query-body">
       <el-form
         label-position="top"
         size="default"
@@ -239,35 +237,44 @@ const columns = ref(2)
             </el-button>
           </span>
         </div>
-        <el-form-item label="每行机组数" class="trend-column-field">
-          <TurbineColumnSelect v-model="columns" size="default" />
-        </el-form-item>
+        <div class="history-plot-field">
+          <TurbinePlotOptions v-model:columns="columns" v-model:lane-height="laneHeight" />
+        </div>
       </el-form>
       <p v-if="!seeded" class="app-caption">当前风场没有模拟历史记录。</p>
       <p v-else-if="!timeValid" class="app-caption">
         结束时间应晚于开始时间，Mock 单次查询最多 24 小时。
       </p>
-    </WorkbenchPanel>
-    <el-alert v-if="error" :title="error" type="error" :closable="false" show-icon />
-    <p v-if="currentResult && !count" class="app-caption" role="status">此范围没有样本。</p>
-    <TurbineTrendGrid :columns="columns" spacious>
-      <TurbineMultiAxisTrend
-        v-for="[id, series] in plots"
-        :key="id"
-        :device="id"
-        :series="series"
-        :extent="result?.extent"
-        :preference="farm + ':history'"
-        :cursor="cursor"
-        @time-cursor="moveCursor(id, $event)"
-      />
-    </TurbineTrendGrid>
-  </div>
+      <el-alert v-if="error" :title="error" type="error" :closable="false" show-icon />
+      <p v-if="currentResult && !count" class="app-caption" role="status">此范围没有样本。</p>
+      <TurbineTrendGrid v-if="plots.length" :columns="columns" spacious>
+        <TurbineMultiAxisTrend
+          v-for="[id, series] in plots"
+          :key="id"
+          :device="id"
+          :series="series"
+          :extent="result?.extent"
+          :lane-height="laneHeight"
+          :preference="farm + ':history'"
+          :cursor="cursor"
+          @time-cursor="moveCursor(id, $event)"
+        />
+      </TurbineTrendGrid>
+    </div>
+  </WorkbenchPanel>
 </template>
 
 <style scoped>
 .history-query {
   container-type: inline-size;
+}
+.history-query-body {
+  display: grid;
+  gap: var(--app-space-3);
+  min-width: 0;
+}
+.history-query-body > p {
+  margin: 0;
 }
 .history-filter {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -288,7 +295,7 @@ const columns = ref(2)
 .history-download {
   display: inline-flex;
 }
-.trend-column-field {
+.history-plot-field {
   justify-self: end;
 }
 @container (min-width: 49rem) {
@@ -296,7 +303,7 @@ const columns = ref(2)
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
   .history-filter-submit,
-  .trend-column-field {
+  .history-plot-field {
     grid-column: span 2;
   }
 }
@@ -308,7 +315,7 @@ const columns = ref(2)
       repeat(2, max-content);
   }
   .history-filter-submit,
-  .trend-column-field {
+  .history-plot-field {
     grid-column: auto;
   }
 }
@@ -316,7 +323,7 @@ const columns = ref(2)
   .history-filter {
     grid-template-columns: minmax(0, 1fr);
   }
-  .trend-column-field {
+  .history-plot-field {
     justify-self: start;
   }
 }

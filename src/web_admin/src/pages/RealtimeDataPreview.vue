@@ -23,6 +23,7 @@ import type { TrendRecordingControls } from '../composables/useEnergyRecording'
 import type { EnergyMinutes } from '../domain/energyTelemetry'
 import EnergyTrendControls from '../components/workbench/EnergyTrendControls.vue'
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
+import LiveVariableSelect from '../components/workbench/LiveVariableSelect.vue'
 import TurbineScopeSelect from '../components/workbench/TurbineScopeSelect.vue'
 import TurbineMultiAxisTrend from '../components/workbench/TurbineMultiAxisTrend.vue'
 import TurbineObservationToolbar from '../components/workbench/TurbineObservationToolbar.vue'
@@ -290,25 +291,11 @@ const controls: TrendRecordingControls = {
           />
         </template>
         <template #variables>
-          <el-select
+          <LiveVariableSelect
             :model-value="visiblePoints"
-            aria-label="实时变量"
-            placeholder="采集变量"
-            multiple
-            filterable
-            collapse-tags
-            collapse-tags-tooltip
             :disabled="locked"
             @update:model-value="selectPoints"
-          >
-            <template #prefix><span class="app-caption">采集变量</span></template>
-            <el-option
-              v-for="item in analysisPoints"
-              :key="item.id"
-              :label="item.label"
-              :value="item.id"
-            />
-          </el-select>
+          />
         </template>
       </TurbineObservationToolbar>
     </div>
