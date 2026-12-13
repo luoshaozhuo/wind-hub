@@ -5,7 +5,7 @@ import type { WavePoint } from '../../domain/waveRecording'
 import { visibleTagCount } from '../../utils/visibleTagCount'
 
 const props = defineProps<{ disabled?: boolean }>()
-const selected = defineModel<WavePoint[]>({ required: true })
+const selected = defineModel<readonly WavePoint[]>({ required: true })
 const root = ref<HTMLElement>()
 const rail = ref<HTMLElement>()
 const maxTags = ref(1)
@@ -15,7 +15,7 @@ const labels = computed(() =>
 let observer: ResizeObserver | undefined
 function measure() {
   if (!root.value?.clientWidth || !rail.value) return
-  const [prefix = 0, counter = 0, ...tags] = [...rail.value.children].map(
+  const [prefix = 0, counter = 0, ...tags] = Array.from(rail.value.children).map(
     (element) => element.getBoundingClientRect().width,
   )
   // Leave room for the select's two paddings, chevron and gaps, and its filter input.

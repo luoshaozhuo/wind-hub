@@ -98,7 +98,7 @@ function tick(at = second(Date.now())) {
     )
   } else if (!review.value) liveAt.value = at
 }
-function selectPoints(values: WavePoint[]) {
+function selectPoints(values: readonly WavePoint[]) {
   if (locked.value) return
   points.value = analysisPoints.map(({ id }) => id).filter((id) => values.includes(id))
 }
