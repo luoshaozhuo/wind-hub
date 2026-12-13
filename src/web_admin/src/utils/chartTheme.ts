@@ -128,3 +128,37 @@ export function workbenchRangeColors() {
 export function workbenchTrendLegend(textStyle: ReturnType<typeof baseChartOption>['textStyle']) {
   return { type: 'scroll' as const, top: 0, textStyle }
 }
+
+/** Categorical colors for workbench trends, separate from status semantics. */
+export function workbenchTrendPalette() {
+  return Array.from({ length: 6 }, (_, i) => css('--app-trend-' + (i + 1)))
+}
+
+/** Fade the stroke along Y, without filling the area below a measurement. */
+export function verticalTrendStroke(color: string) {
+  return {
+    type: 'linear' as const,
+    x: 0,
+    y: 0,
+    x2: 0,
+    y2: 1,
+    colorStops: [
+      { offset: 0, color },
+      { offset: 1, color: /^#[\da-f]{6}$/i.test(color) ? color + '99' : color },
+    ],
+  }
+}
+
+export function waveformTrendStroke(
+  color: string,
+  samples: ReadonlyArray<readonly (number | null)[]>,
+) {
+  let first: number | undefined
+  for (const [, value] of samples) {
+    if (value == null || !Number.isFinite(value)) continue
+    if (first === undefined) first = value
+    else if (value !== first) return verticalTrendStroke(color)
+  }
+  // A perfectly flat line has zero gradient height and needs a solid stroke.
+  return color
+}

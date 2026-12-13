@@ -11,7 +11,10 @@ import {
   baseAxisLine,
   baseChartOption,
   baseSplitLine,
+  verticalTrendStroke,
   waveformLine,
+  waveformTrendStroke,
+  workbenchTrendPalette,
   workbenchTrendLegend,
 } from '../../utils/chartTheme'
 
@@ -53,6 +56,7 @@ const observed = computed(() => metrics.filter(({ key }) => variables.value.incl
 watch([selected, observed], () => emit('clearCursor'))
 const options = computed(() => {
   const base = baseChartOption()
+  const palette = workbenchTrendPalette()
   const compact = !props.fixed
   const bounds = energyUnitAxisRanges(
     props.frames,
@@ -63,7 +67,7 @@ const options = computed(() => {
     visible.value
       .filter((d) => d.communicating)
       .map((device) => {
-        const colors = observed.value.map((metric) => base.color[metrics.indexOf(metric)])
+        const colors = observed.value.map((metric) => palette[metrics.indexOf(metric)]!)
         const option: EChartsOption = {
           ...base,
           color: colors,
@@ -112,6 +116,7 @@ const options = computed(() => {
             position: i === 0 ? 'left' : 'right',
             offset: i === 2 ? (compact ? 32 : 46) : 0,
             ...bounds[metrics.indexOf(metric)],
+            axisLine: { show: true, lineStyle: { color: verticalTrendStroke(colors[i]!) } },
             nameTextStyle: { ...baseAxisLabel(), color: colors[i] },
             axisLabel: {
               ...text,
@@ -125,17 +130,25 @@ const options = computed(() => {
             splitLine: { ...baseSplitLine(), show: i === 0 },
             scale: true,
           })),
-          series: observed.value.map((metric, i) => ({
-            ...waveformLine,
-            name: metric.label,
-            yAxisIndex: i,
-            showSymbol: false,
-            data: props.frames.map(({ at, units }) => [
+          series: observed.value.map((metric, i) => {
+            const data = props.frames.map(({ at, units }) => [
               at,
               units[device.id]?.[metrics.indexOf(metric)] ?? null,
-            ]),
-            tooltip: { valueFormatter: (value) => String(value) + ' ' + metric.unit },
-          })),
+            ])
+            return {
+              ...waveformLine,
+              name: metric.label,
+              yAxisIndex: i,
+              itemStyle: { color: colors[i] },
+              lineStyle: {
+                ...waveformLine.lineStyle,
+                color: waveformTrendStroke(colors[i]!, data),
+              },
+              showSymbol: false,
+              data,
+              tooltip: { valueFormatter: (value) => String(value) + ' ' + metric.unit },
+            }
+          }),
         }
         return [device.id, option]
       }),

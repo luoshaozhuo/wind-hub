@@ -5,7 +5,15 @@ import { useTrendPreference } from '../../composables/useTrendPreference'
 import { analysisPoints } from '../../domain/workbench'
 import type { TurbineTrendSeries } from '../../domain/turbineScope'
 import type { TimeRange } from '../../domain/sampleRange'
-import { baseAxisLabel, baseChartOption, baseSplitLine, waveformLine } from '../../utils/chartTheme'
+import {
+  baseAxisLabel,
+  baseChartOption,
+  baseSplitLine,
+  verticalTrendStroke,
+  waveformLine,
+  waveformTrendStroke,
+  workbenchTrendPalette,
+} from '../../utils/chartTheme'
 import WorkbenchChart from './WorkbenchChart.vue'
 
 const props = defineProps<{
@@ -28,6 +36,8 @@ const hidden = useTrendPreference<string>(
 )
 const shown = computed(() => props.series.filter(({ pointId }) => !hidden.value.includes(pointId)))
 const titleFor = (pointId: string) => metrics.find(({ id }) => id === pointId)?.label ?? pointId
+const palette = workbenchTrendPalette()
+const seriesColor = (id: string) => palette[metrics.findIndex((metric) => metric.id === id)]!
 function toggle(point: string) {
   hidden.value = hidden.value.includes(point)
     ? hidden.value.filter((id) => id !== point)
@@ -93,14 +103,20 @@ const option = computed<EChartsOption>(() => {
       scale: true,
       name: metric?.unit,
       nameGap: 3,
-      nameTextStyle: text,
+      nameTextStyle: { ...text, color: seriesColor(metric!.axisGroup ?? metric!.pointId) },
+      axisLine: {
+        show: true,
+        lineStyle: {
+          color: verticalTrendStroke(seriesColor(metric!.axisGroup ?? metric!.pointId)),
+        },
+      },
       splitNumber: 2,
       axisLabel: { ...text, hideOverlap: true },
       splitLine: baseSplitLine(),
     })),
     series: grids.flatMap((items, i) =>
-      items.map(({ pointId, unit, data, axisGroup, dashed }) => {
-        const color = base.color[metrics.findIndex(({ id }) => id === (axisGroup ?? pointId))]
+      items.map(({ pointId, unit, data, dashed }) => {
+        const color = seriesColor(pointId)
         return {
           ...waveformLine,
           id: pointId,
@@ -109,7 +125,7 @@ const option = computed<EChartsOption>(() => {
           yAxisIndex: i,
           itemStyle: { color },
           lineStyle: {
-            color,
+            color: waveformTrendStroke(color, data),
             width: dashed ? 2 : 1.5,
             type: dashed ? ('dashed' as const) : ('solid' as const),
           },
@@ -153,6 +169,7 @@ const cursorBinding = computed(
         :checked="!hidden.includes(pointId)"
         @change="toggle(pointId)"
       >
+        <span class="trend-key" :style="{ color: seriesColor(pointId) }" aria-hidden="true" />
         {{ titleFor(pointId) }}
       </el-check-tag>
     </div>
@@ -185,6 +202,13 @@ const cursorBinding = computed(
 }
 .stacked-legend .el-check-tag {
   font-size: var(--app-font-caption);
+}
+.trend-key {
+  display: inline-block;
+  inline-size: var(--app-space-2);
+  margin-inline-end: var(--app-space-1);
+  border-block-start: 2px solid currentColor;
+  vertical-align: middle;
 }
 .stacked-turbine .workbench-chart {
   height: var(--stacked-plot-height);

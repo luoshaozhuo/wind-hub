@@ -18,6 +18,7 @@ import {
 } from '../../domain/composeDeployment'
 import type { Overview, Selection } from '../../domain/overview'
 import { EMPTY, formatTimestamp } from '../../utils/format'
+import HostResourceRings from './HostResourceRings.vue'
 
 const props = defineProps<{
   database?: ProjectDatabase
@@ -56,11 +57,6 @@ const hosts = {
   offline: { text: '断开', tone: 'danger', hint: undefined },
 } as const
 const tone = (node: Node) => hosts[hostStatus(node)]
-const resourceLabels = [
-  ['cpu', 'CPU'],
-  ['memory', '内存'],
-  ['disk', '磁盘'],
-] as const
 const resourceByHost = computed(
   () => new Map(props.data.hosts.map((host) => [host.id, host.resources])),
 )
@@ -235,23 +231,7 @@ function selectUnit(host: Node, service: string) {
           :class="{ 'is-stale': stale(node) }"
           :aria-label="node.hostname + ' 资源指标'"
         >
-          <div class="compose-resource-gauges">
-            <div v-for="[key, label] in resourceLabels" :key="key" class="compose-resource">
-              <el-progress
-                v-if="resources(node)"
-                type="dashboard"
-                :width="54"
-                :stroke-width="4"
-                :percentage="resources(node)![key]"
-                :color="stale(node) ? 'var(--el-color-info)' : undefined"
-                :aria-label="label"
-              >
-                <span class="app-caption app-mono">{{ resources(node)![key] }}%</span>
-              </el-progress>
-              <span v-else class="compose-metric-empty app-mono">{{ EMPTY }}</span>
-              <span class="app-caption">{{ label }}</span>
-            </div>
-          </div>
+          <HostResourceRings :resources="resources(node)" :stale="stale(node)" />
           <div class="compose-traffic app-caption">
             <span>网络</span>
             <span class="app-mono">接收 {{ mbps(resources(node)?.rxMbps) }}</span>
@@ -434,22 +414,6 @@ function selectUnit(host: Node, service: string) {
   border-radius: var(--app-panel-radius);
 }
 .compose-resources.is-stale {
-  color: var(--el-text-color-secondary);
-}
-.compose-resource-gauges {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  text-align: center;
-}
-.compose-resource {
-  display: grid;
-  justify-items: center;
-  gap: var(--app-space-1);
-}
-.compose-metric-empty {
-  display: grid;
-  place-items: center;
-  min-height: 54px;
   color: var(--el-text-color-secondary);
 }
 .compose-traffic {

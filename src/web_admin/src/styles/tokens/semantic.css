@@ -16,6 +16,12 @@
   --app-status-warning:#b26a00;
   --app-status-fault:#c23a3a;
   --app-status-disabled:#7b8492;
+  --app-trend-1:#2563a6;
+  --app-trend-2:#08776c;
+  --app-trend-3:#925516;
+  --app-trend-4:#7250bb;
+  --app-trend-5:#b43e70;
+  --app-trend-6:#546477;
 
   --app-content-max-width:1800px;
   --app-header-height:64px;

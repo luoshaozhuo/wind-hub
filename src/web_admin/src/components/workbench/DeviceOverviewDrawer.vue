@@ -8,7 +8,10 @@ import {
   baseAxisLabel,
   baseChartOption,
   baseSplitLine,
+  verticalTrendStroke,
   waveformLine,
+  waveformTrendStroke,
+  workbenchTrendPalette,
   workbenchTrendLegend,
 } from '../../utils/chartTheme'
 import WorkbenchChart from './WorkbenchChart.vue'
@@ -137,10 +140,11 @@ function setAngle(axis: 'pitch' | 'yaw') {
 
 const option = computed<EChartsOption>(() => {
   const base = baseChartOption()
+  const palette = workbenchTrendPalette()
   const axes = activeMetrics.value
   const start = props.frames[0]?.at
   const end = props.frames[props.frames.length - 1]?.at
-  const colors = metrics.map((_, i) => base.color[i % base.color.length])
+  const colors = palette
   const text = baseAxisLabel()
   return {
     ...base,
@@ -161,7 +165,7 @@ const option = computed<EChartsOption>(() => {
       axisPointer: { snap: true },
     },
     yAxis: axes.map(({ key, label, unit }, i) => {
-      const color = colors[metrics.findIndex((metric) => metric.key === key)]
+      const color = colors[metrics.findIndex((metric) => metric.key === key)]!
       return {
         type: 'value',
         name: unit,
@@ -170,6 +174,7 @@ const option = computed<EChartsOption>(() => {
         position: i % 2 ? 'right' : 'left',
         offset: Math.floor(i / 2) * 41,
         axisLabel: { ...text, color, hideOverlap: true },
+        axisLine: { show: true, lineStyle: { color: verticalTrendStroke(color) } },
         nameTextStyle: { ...text, color },
         splitLine: { ...baseSplitLine(), show: i === 0 },
         axisPointer: { show: false },
@@ -178,17 +183,21 @@ const option = computed<EChartsOption>(() => {
     }),
     series: axes.map(({ key, label, unit }, i) => {
       const index = metrics.findIndex((metric) => metric.key === key)
+      const data = props.frames.map((frame) => [frame.at, frame[key] ?? null])
       return {
         ...waveformLine,
         name: label,
         yAxisIndex: i,
         showSymbol: false,
         itemStyle: { color: colors[index] },
-        lineStyle: { type: index % 3 === 0 ? 'solid' : index % 3 === 1 ? 'dashed' : 'dotted' },
+        lineStyle: {
+          color: waveformTrendStroke(colors[index]!, data),
+          type: index % 3 === 0 ? 'solid' : index % 3 === 1 ? 'dashed' : 'dotted',
+        },
         tooltip: {
           valueFormatter: (value) => (typeof value === 'number' ? value + ' ' + unit : '—'),
         },
-        data: props.frames.map((frame) => [frame.at, frame[key] ?? null]),
+        data,
       }
     }),
   }
