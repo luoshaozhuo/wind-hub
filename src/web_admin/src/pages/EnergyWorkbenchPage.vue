@@ -118,7 +118,7 @@ const frames = computed(() =>
 const sampleTimeFormat = new Intl.DateTimeFormat('zh-CN', { timeStyle: 'medium', hourCycle: 'h23' })
 const liveTrendHint = computed(() => {
   if (recorder.value.paused.value || takeView.value || !frames.value.length) return undefined
-  const at = frames.value.at(-1)?.at
+  const at = frames.value[frames.value.length - 1]?.at
   return at === undefined ? undefined : '采样中 · 最新样本 ' + sampleTimeFormat.format(at)
 })
 const observedAt = computed(() =>
