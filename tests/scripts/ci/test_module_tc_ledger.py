@@ -125,6 +125,8 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
             "::test_initialization_publishes_valid_complete_seed",
             "tests/configuration_service/schema/test_current_seed_initialization.py"
             "::test_invalid_seed_never_exposes_partial_live_database",
+            "tests/configuration_service/schema/test_current_seed_initialization.py"
+            "::test_startup_rejects_legacy_database_without_migration",
             "tests/configuration_service/resources/test_current_sqlite_grpc.py"
             "::test_shipped_database_info_and_check_via_real_rpc",
             "tests/configuration_service/resources/test_current_sqlite_grpc.py"
@@ -595,10 +597,6 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
         ),
         "CFG-TC-01/reload-four-states": (
             "Reload 四态仅 UNCHANGED，APPLIED/FAILED/RESTART_REQUIRED 出口缺（CFG-UR01-E03）"
-        ),
-        "CFG-TC-01/UR04-E01-version-gate": (
-            "坏库/版本不兼容（1.0.0 vs 2.1.0）启动拒绝且不自行迁移零覆盖；"
-            "发行 Seed 仍 Schema 1.0.0（strict xfail 阻断中）"
         ),
         "CFG-TC-02/get-view-schema": "GetViewSchema 全目录零调用（CFG-UR02-E04）",
         "CFG-TC-02/hash-recompute-and-views": (

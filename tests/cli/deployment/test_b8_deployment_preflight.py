@@ -18,6 +18,7 @@ import yaml
 
 from cli.main import _deployment_settings
 from deployment import service as deployment_service
+from tests.fixtures.services.compose import docker_available
 
 pytestmark = [
     pytest.mark.module,
@@ -165,6 +166,7 @@ def test_configuration_hash_recheck_rejects_midflight_changes(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, config_endpoint: str
 ) -> None:
     """DTO 读取期间全局 Hash 变化必须拒绝部署（§4 Hash TOCTOU）。"""
+    assert docker_available(), "BLOCKED: 部署预检需要查询真实 Docker daemon"
     compose, bootstrap = _compose(
         tmp_path, {"collector-realtime": "collector-realtime"}, config_endpoint
     )
@@ -304,6 +306,7 @@ def test_up_and_start_both_pass_through_preflight(
 
 def test_no_recreate_preserves_running_container_identity() -> None:
     """真实 Docker：--no-recreate 保留运行容器原 ID（§4 差量启动）。"""
+    assert docker_available(), "BLOCKED: 容器身份核验要求 Docker daemon"
     name = f"b8-norecreate-{int(time.time())}"
     try:
         subprocess.run(

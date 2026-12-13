@@ -130,15 +130,17 @@ def rehearse(source: Path, design: Path, output: Path | None) -> dict[str, objec
         old_tables = _schema(original, "table")
         old_views = _schema(original, "view")
         old_triggers = _schema(original, "trigger")
-        if (
-            old_tables != (required_tables - _NEW_TABLES) | {"meta_config_revision"}
-            or old_views != required_views - _NEW_VIEWS
-            or len(old_triggers) != 56
-        ):
-            raise ValueError("seed Schema differs from the frozen migration baseline")
         versions = original.execute("SELECT version FROM meta_db_version").fetchall()
-        if versions != [("1.0.0",)]:
+        upgrade = versions == [("1.0.0",)]
+        if not upgrade and versions != [(_SCHEMA_VERSION,)]:
             raise ValueError("unexpected existing SQLite Schema version")
+        expected_tables = required_tables
+        expected_views = required_views
+        if upgrade:
+            expected_tables = (required_tables - _NEW_TABLES) | {"meta_config_revision"}
+            expected_views = required_views - _NEW_VIEWS
+        if old_tables != expected_tables or old_views != expected_views or len(old_triggers) != 56:
+            raise ValueError("seed Schema differs from the frozen migration baseline")
         preserved = _inventory(original)
         old_definitions = _definitions(original)
 
@@ -149,17 +151,18 @@ def rehearse(source: Path, design: Path, output: Path | None) -> dict[str, objec
                 target.execute("PRAGMA foreign_keys=ON")
                 target.execute("BEGIN IMMEDIATE")
                 try:
-                    _execute_statements(target, table_sql)
-                    _execute_statements(target, view_sql)
-                    # meta_db_version is definition-bound to the target Schema:
-                    # replace the 1.0.0 CHECK bound with the frozen 2.1.0 DDL.
-                    target.execute("DROP TABLE meta_config_revision")
-                    target.execute("DROP TABLE meta_db_version")
-                    target.execute(meta_version_sql)
-                    target.execute(
-                        "INSERT INTO meta_db_version (version) VALUES (?)",
-                        (_SCHEMA_VERSION,),
-                    )
+                    if upgrade:
+                        _execute_statements(target, table_sql)
+                        _execute_statements(target, view_sql)
+                        # meta_db_version is definition-bound to the target Schema:
+                        # replace the 1.0.0 CHECK bound with the frozen 2.1.0 DDL.
+                        target.execute("DROP TABLE meta_config_revision")
+                        target.execute("DROP TABLE meta_db_version")
+                        target.execute(meta_version_sql)
+                        target.execute(
+                            "INSERT INTO meta_db_version (version) VALUES (?)",
+                            (_SCHEMA_VERSION,),
+                        )
                     _check(target)
                     if _schema(target, "table") != required_tables:
                         raise ValueError("migrated table inventory is incomplete")
@@ -218,7 +221,7 @@ def rehearse(source: Path, design: Path, output: Path | None) -> dict[str, objec
                 "source_tables": len(old_tables),
                 "source_views": len(old_views),
                 "source_triggers": len(old_triggers),
-                "preserved_business_tables": len(preserved) - 2,
+                "preserved_business_tables": len(preserved.keys() - sanctioned),
                 "target_tables": len(required_tables),
                 "target_views": len(required_views),
                 "target_schema_version": _SCHEMA_VERSION,

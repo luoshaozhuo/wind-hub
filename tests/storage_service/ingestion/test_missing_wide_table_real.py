@@ -69,7 +69,7 @@ class RealWideEnvironment:
 
 @pytest.fixture(scope="module")
 def stack() -> Iterator[R5Stack]:
-    assert docker_available(), "真实宽表集成测试要求 Docker daemon"
+    assert docker_available(), "BLOCKED: 真实宽表集成测试要求 Docker daemon"
     value = up_stack()
     try:
         version = value.tdengine_sql("SELECT SERVER_VERSION()")

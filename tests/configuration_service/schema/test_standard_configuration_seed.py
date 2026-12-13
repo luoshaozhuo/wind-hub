@@ -14,7 +14,11 @@ _ROOT = Path(__file__).resolve().parents[3]
 _SEED = _ROOT / "deploy" / "windhub_configuration.sqlite3"
 _SOURCE_TABLES = (
     "meta_db_version",
-    "meta_config_revision",
+    "serv_energy_manager",
+    "serv_energy_manager_mode",
+    "serv_energy_manager_policy",
+    "serv_energy_manager_device",
+    "serv_energy_manager_point",
     "pt_table",
     "dev_farm",
     "dev_model",
@@ -50,7 +54,8 @@ def test_release_and_test_share_one_sqlite_schema() -> None:
         }
         assert not set(_SOURCE_TABLES).difference(source_tables)
         version = connection.execute("SELECT version FROM meta_db_version").fetchall()
-        assert version == [("1.0.0",)]
+        assert version == [("2.1.0",)]
+        assert "meta_config_revision" not in source_tables
         point_columns = {row[1] for row in connection.execute("PRAGMA table_info(pt_table)")}
         assert "name" in point_columns
         assert "version" not in point_columns

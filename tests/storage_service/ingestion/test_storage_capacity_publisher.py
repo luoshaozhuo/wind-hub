@@ -18,7 +18,7 @@ from aiokafka.admin import AIOKafkaAdminClient, NewTopic
 
 from storage_service.domain.quality_bitmap import unpack_quality_bitmap
 from storage_service.domain.wide_record import WideDataLevel, WideRecord
-from tests.fixtures.services.r5_stack import R5Stack, down_stack, up_stack
+from tests.fixtures.services.r5_stack import R5Stack, docker_available, down_stack, up_stack
 from tests.support.kafka_wire_v3 import wire_record_id
 from tests.support.semantic_identity import synthetic_device_config_id, synthetic_point_table_id
 
@@ -57,6 +57,7 @@ def _nearest_rank_ms(values: list[float], percentile: float) -> float:
 @pytest.fixture
 async def kafka_stack() -> AsyncIterator[tuple[R5Stack, str]]:
     """每次档位使用独立 R5Stack 和唯一 topic，结束后销毁 Kafka 数据及整个栈。"""
+    assert docker_available(), "BLOCKED: Kafka 容量验收要求 Docker daemon"
     stack = up_stack()
     topic = f"{_TOPIC}.publisher.{uuid.uuid4().hex}"
     admin = AIOKafkaAdminClient(bootstrap_servers=stack.kafka)

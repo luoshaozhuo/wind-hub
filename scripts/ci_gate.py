@@ -327,7 +327,7 @@ def verdict_from_junit(
 
 
 def _write_runner_report(report: Path, label: str, returncode: int, reason: str) -> None:
-    """缺少可解析的 JUnit 时记录执行器结果，避免复用历史输出。"""
+    """JUnit 缺失、损坏或与退出码冲突时记录执行器结果。"""
     empty = returncode == 5 and reason == "missing"
     suite = ET.Element(
         "testsuite",
@@ -348,7 +348,14 @@ def _write_runner_report(report: Path, label: str, returncode: int, reason: str)
             type="PytestRunnerError",
             message=f"pytest exit={returncode}, JUnit {reason}",
         )
-    ET.ElementTree(suite).write(report, encoding="utf-8", xml_declaration=True)
+    if reason == "exit_mismatch":
+        original = ET.parse(report).getroot()
+        root = ET.Element("testsuites")
+        root.extend(list(original) if original.tag == "testsuites" else [original])
+        root.append(suite)
+    else:
+        root = suite
+    ET.ElementTree(root).write(report, encoding="utf-8", xml_declaration=True)
 
 
 def _run_pytest_verdict(
@@ -379,17 +386,24 @@ def _run_pytest_verdict(
             print(f"pytest exit={completed.returncode}, JUnit {reason}: {label}", flush=True)
             _write_runner_report(report, label, completed.returncode, reason)
             verdict, counts = verdict_from_junit(report)
+        if (
+            completed.returncode
+            and verdict != "FAIL"
+            and not (
+                (completed.returncode == 1 and counts["blocked"])
+                or (completed.returncode == 5 and verdict == "NOT_RUN")
+            )
+        ):
+            _write_runner_report(report, label, completed.returncode, "exit_mismatch")
+            verdict, counts = verdict_from_junit(
+                report, blocked_failure_prefixes=blocked_failure_prefixes
+            )
         if output:
             destination = Path(output)
             if not destination.is_absolute():
                 destination = REPO_ROOT / destination
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(report, destination)
-        if completed.returncode and not (
-            (completed.returncode == 1 and counts["blocked"])
-            or (completed.returncode == 5 and verdict == "NOT_RUN")
-        ):
-            verdict = "FAIL"
         print(f"[{verdict}] {label}: {counts}", flush=True)
         return verdict, counts
 

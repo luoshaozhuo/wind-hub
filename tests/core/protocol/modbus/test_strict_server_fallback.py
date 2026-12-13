@@ -83,17 +83,29 @@ class _WireServer:
         self.requests: list[tuple[int, int, int]] = []
         self.port = 0
         self._server: asyncio.AbstractServer | None = None
+        self._clients: dict[asyncio.StreamWriter, asyncio.Task[None]] = {}
+
+    def _accept(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        if self._server is None:
+            writer.close()
+            return
+        self._clients[writer] = asyncio.create_task(self._handle(reader, writer))
 
     async def __aenter__(self) -> _WireServer:
         self.port = free_port()
-        self._server = await asyncio.start_server(self._handle, "127.0.0.1", self.port)
+        self._server = await asyncio.start_server(self._accept, "127.0.0.1", self.port)
         return self
 
     async def __aexit__(self, *_: object) -> None:
         server, self._server = self._server, None
         if server is not None:
             server.close()
+            # 监听套接字关闭后，已接入的超时处理任务仍可能在等待。
+            for writer in self._clients:
+                writer.close()
             await server.wait_closed()
+            await asyncio.gather(*self._clients.values())
+            self._clients.clear()
 
     def _exception_code(self, function: int, start: int, quantity: int) -> int | None:
         if self.mode == "code1":
@@ -145,6 +157,8 @@ class _WireServer:
             pass
         finally:
             writer.close()
+            with contextlib.suppress(ConnectionError):
+                await writer.wait_closed()
 
 
 @contextlib.asynccontextmanager
@@ -269,8 +283,11 @@ async def test_timeout_does_not_retry_gap() -> None:
             with pytest.raises(ProtocolConnectionError):
                 await driver.read_many(["first", "second"])
             assert server.requests == [(3, 0, 7)]
+            clients = tuple(server._clients.items())
+            assert clients
         finally:
             await driver.close()
+    assert all(writer.is_closing() and task.done() for writer, task in clients)
 
 
 @pytest.mark.asyncio

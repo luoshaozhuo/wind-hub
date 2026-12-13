@@ -237,7 +237,9 @@ def test_qualification_requires_completed_passing_cases(
 ) -> None:
     output = tmp_path / "out" / "report.xml"
     args = ci_gate.build_parser().parse_args([gate, "--output", str(output)])
-    xml = f"<testsuite><testcase>{result}</testcase></testsuite>"
+    xml = f'<testsuite><testcase name="original">{result}</testcase></testsuite>'
+    if gate == "soak":
+        xml = f"<testsuites>{xml}</testsuites>"
 
     def run(command: list[str], **kwargs: object) -> object:
         marker = "performance" if gate == "performance" else "reliability"
@@ -247,7 +249,16 @@ def test_qualification_requires_completed_passing_cases(
 
     monkeypatch.setattr(ci_gate.subprocess, "run", run)
     assert ci_gate.qualification_gate(args) == expected
-    assert output.read_text(encoding="utf-8") == xml
+    if code:
+        verdict, counts = ci_gate.verdict_from_junit(output)
+        assert verdict == expected
+        assert counts["tests"] == 2 and counts["errors"] == 1
+        root = ci_gate.ET.parse(output).getroot()
+        assert root.find(".//testcase[@name='original']") is not None
+        assert root.find(".//property[@name='pytest_returncode']").get("value") == str(code)
+        assert root.find(".//property[@name='junit']").get("value") == "exit_mismatch"
+    else:
+        assert output.read_text(encoding="utf-8") == xml
 
 
 @pytest.mark.parametrize("blocked", ["backend-full", "e2e-matrix-contract", "standard-seed", None])
