@@ -90,7 +90,7 @@ const overlays = defineModel<string[]>('overlays')
   }
 }
 .observation-tools.is-single {
-  grid-template-columns: minmax(0, var(--app-field-width-md)) max-content;
+  grid-template-columns: minmax(0, var(--app-field-width-lg)) max-content;
   margin-block-end: 0;
 }
 </style>
