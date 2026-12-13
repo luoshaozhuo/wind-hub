@@ -3,35 +3,52 @@ import { computed, ref } from 'vue'
 import { Compass, DataLine, Lightning, WindPower } from '@element-plus/icons-vue'
 import WorkbenchPanel from './WorkbenchPanel.vue'
 import { summarizeFarmDevices } from '../../domain/energyFarmOverview'
-import type { FarmOverviewDevice } from '../../domain/energyFarmOverview'
+import type { EnergyDevice } from '../../domain/workbench'
 
 const props = defineProps<{
-  devices: readonly FarmOverviewDevice[]
-  measuredKw: number
+  devices: readonly EnergyDevice[]
+  controlDevices: readonly string[]
+  locked: boolean
+  busy: boolean
+  measuredKw: number | null
   metMast: { windSpeed: number; direction: number; temperature: number }
 }>()
 const summary = computed(() => summarizeFarmDevices(props.devices))
-const detail = ref<'all' | 'online' | 'ready' | 'blocked'>()
-const selected = computed({
-  get: () => detail.value !== undefined,
-  set: (open: boolean) => {
-    if (!open) detail.value = undefined
-  },
-})
-const scopeLabels = {
-  all: '全部机组',
-  online: '通信正常机组',
-  ready: '可控机组',
-  blocked: '不可控机组',
-}
-const detailRows = computed(() =>
-  detail.value === undefined || detail.value === 'all'
-    ? props.devices
-    : summary.value[detail.value],
+const emit = defineEmits<{ save: [ids: string[], done: () => void] }>()
+const opened = ref(false)
+const group = ref('all')
+const draft = ref<string[]>([])
+const groups = computed(() => [...new Set(props.devices.map(({ group }) => group))])
+const rows = computed(() =>
+  props.devices.filter((unit) => group.value === 'all' || unit.group === group.value),
 )
+const ratedKw = computed(() => props.devices.reduce((sum, unit) => sum + unit.ratedKw, 0))
+const changed = computed(
+  () =>
+    draft.value.length !== props.controlDevices.length ||
+    draft.value.some((id) => !props.controlDevices.includes(id)),
+)
+const editable = computed(() => !props.locked && !props.busy)
+function open() {
+  draft.value = [...props.controlDevices]
+  group.value = 'all'
+  opened.value = true
+}
+function set(ids: string[], include: boolean) {
+  if (!editable.value) return
+  draft.value = include
+    ? [...new Set([...draft.value, ...ids])]
+    : draft.value.filter((id) => !ids.includes(id))
+}
+function save() {
+  if (editable.value && changed.value)
+    emit('save', [...draft.value], () => {
+      opened.value = false
+    })
+}
 const number = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 1 })
-const fmt = (value?: number) =>
-  value !== undefined && Number.isFinite(value) ? number.format(value) : '—'
+const fmt = (value?: number | null) =>
+  value != null && Number.isFinite(value) ? number.format(value) : '—'
 const deg = computed(() => {
   const value = props.metMast.direction
   if (!Number.isFinite(value)) return '—'
@@ -46,63 +63,38 @@ const statsLabels = [
   ['P75', '上四分位数', 3],
   ['最大', '最大值', 4],
 ] as const
-const boxStyle = computed(() => {
-  const [min, low, middle, high, max] = summary.value.wind
-  const pos = (value?: number) =>
-    value === undefined || min === undefined || max === undefined || max === min
-      ? 50
-      : ((value - min) / (max - min)) * 100
-  return {
-    '--wind-low': pos(low) + '%',
-    '--wind-high': pos(high) + '%',
-    '--wind-middle': pos(middle) + '%',
-  }
-})
 </script>
 
 <template>
   <section class="farm-summary" aria-label="全场运行概览">
     <div class="farm-kpis">
-      <WorkbenchPanel compact title="机组状态" class="farm-kpi-card">
+      <WorkbenchPanel compact title="机组状态" class="farm-kpi-card farm-engagement-card">
         <template #title
           ><el-icon><WindPower /></el-icon>机组状态</template
         >
+        <button
+          type="button"
+          class="farm-engagement-hit"
+          aria-label="查看机组状态与投入"
+          @click="open"
+        />
         <div class="farm-leading">
-          <span>
-            <el-button link aria-label="查看通信正常机组" @click="detail = 'online'">
-              <span class="app-metric">{{ summary.online.length }}</span>
-            </el-button>
-            <span class="app-caption"> / </span>
-            <el-button link aria-label="查看全部机组" @click="detail = 'all'">
-              <span class="app-metric">{{ devices.length }}</span>
-            </el-button>
-          </span>
+          <span
+            ><b class="app-metric">{{ summary.online.length }}</b
+            ><span class="app-caption"> / {{ devices.length }}</span></span
+          >
           <span class="app-caption">通信正常 / 全部机组</span>
         </div>
-        <div class="farm-status-list">
-          <el-button
-            link
-            type="success"
-            aria-label="查看可控机组"
-            title="通信正常且远程就绪；P / Q 授权另计"
-            @click="detail = 'ready'"
-          >
-            可控 <strong>{{ summary.ready.length }}</strong>
-          </el-button>
-          <el-button
-            link
-            type="warning"
-            aria-label="查看不可控机组"
-            title="通信正常但当前不可控的机组"
-            @click="detail = 'blocked'"
-          >
-            不可控 <strong>{{ summary.blocked.length }}</strong>
-          </el-button>
-        </div>
+        <dl class="farm-secondary">
+          <div>
+            <dt class="app-caption">可控 / 已选投入</dt>
+            <dd>{{ summary.ready.length }} / {{ controlDevices.length }}</dd>
+          </div>
+        </dl>
       </WorkbenchPanel>
-      <WorkbenchPanel compact title="功率分布" class="farm-kpi-card">
+      <WorkbenchPanel compact title="并网功率" class="farm-kpi-card">
         <template #title
-          ><el-icon><Lightning /></el-icon>功率分布</template
+          ><el-icon><Lightning /></el-icon>并网功率</template
         >
         <div class="farm-leading">
           <span
@@ -111,13 +103,17 @@ const boxStyle = computed(() => {
           >
           <span class="app-caption">可控有功 / 并网总有功</span>
         </div>
-        <dl class="farm-secondary">
+        <dl class="farm-secondary farm-power-detail">
           <div>
             <dt class="app-caption">可控无功 / 不可控无功</dt>
             <dd>
               {{ fmt(summary.readyKvar) }} / {{ fmt(summary.blockedKvar) }}
               <small class="app-caption">kvar</small>
             </dd>
+          </div>
+          <div>
+            <dt class="app-caption">全场额定容量</dt>
+            <dd>{{ fmt(ratedKw / 1000) }} <small class="app-caption">MW</small></dd>
           </div>
         </dl>
       </WorkbenchPanel>
@@ -131,14 +127,6 @@ const boxStyle = computed(() => {
             <small class="app-caption">m/s</small></span
           >
           <span class="app-caption">中位数</span>
-        </div>
-        <div
-          v-if="summary.wind[2] !== undefined"
-          class="farm-wind-spread"
-          :style="boxStyle"
-          aria-hidden="true"
-        >
-          <span /><i />
         </div>
         <dl class="farm-quartiles">
           <div v-for="[key, title, i] in statsLabels" :key="key" :title="title">
@@ -171,43 +159,84 @@ const boxStyle = computed(() => {
       </WorkbenchPanel>
     </div>
     <el-drawer
-      v-model="selected"
-      :title="detail ? scopeLabels[detail] : '机组状态'"
-      size="min(100%, var(--app-drawer-width-sm))"
+      v-model="opened"
+      title="机组状态与投入"
+      size="min(100%, var(--app-drawer-width-md))"
       append-to-body
       destroy-on-close
     >
-      <el-table
-        :data="detailRows"
-        aria-label="机组状态明细"
-        size="small"
-        empty-text="无符合条件的机组"
-      >
-        <el-table-column prop="id" label="机组" min-width="92" />
-        <el-table-column prop="group" label="分组" min-width="86" />
-        <el-table-column label="通信 / 能力" min-width="130">
-          <template #default="{ row }">
-            <el-tag
-              :type="!row.communicating ? 'info' : row.ready ? 'success' : 'warning'"
+      <div class="farm-engagement-toolbar">
+        <el-select v-model="group" size="small" aria-label="控制机组分组">
+          <el-option label="全部分组" value="all" />
+          <el-option v-for="id in groups" :key="id" :label="id" :value="id" />
+        </el-select>
+        <el-button
+          size="small"
+          :disabled="!editable || !rows.length"
+          @click="
+            set(
+              rows.map(({ id }) => id),
+              true,
+            )
+          "
+          >选中当前组</el-button
+        >
+        <el-button
+          size="small"
+          :disabled="!editable || !rows.length"
+          @click="
+            set(
+              rows.map(({ id }) => id),
+              false,
+            )
+          "
+          >取消当前组</el-button
+        >
+        <span class="app-caption">{{
+          locked ? '退出全场自动投入后可更改' : '已选 ' + draft.length + ' 台'
+        }}</span>
+      </div>
+      <el-table :data="rows" row-key="id" aria-label="机组状态明细" size="small">
+        <el-table-column prop="id" label="机组" min-width="90" />
+        <el-table-column prop="group" label="分组" min-width="66" />
+        <el-table-column prop="model" label="型号" min-width="115" />
+        <el-table-column label="额定功率" min-width="100">
+          <template #default="{ row }">{{ fmt(row.ratedKw) }} kW</template>
+        </el-table-column>
+        <el-table-column label="通信状态" min-width="95">
+          <template #default="{ row }"
+            ><el-tag size="small" :type="row.communicating ? 'success' : 'info'" effect="plain">{{
+              row.communicating ? '正常' : '中断'
+            }}</el-tag></template
+          >
+        </el-table-column>
+        <el-table-column label="可控状态" min-width="95">
+          <template #default="{ row }"
+            ><el-tag
+              size="small"
+              :type="row.communicating && row.ready ? 'success' : 'info'"
               effect="plain"
-            >
-              {{ !row.communicating ? '通信中断' : row.ready ? '可控' : '在线不可控' }}
-            </el-tag>
-          </template>
+              >{{ row.communicating && row.ready ? '可控' : '不可控' }}</el-tag
+            ></template
+          >
         </el-table-column>
-        <el-table-column label="P / Q 授权" min-width="114">
-          <template #default="{ row }">{{
-            row.communicating
-              ? (row.authorized.P ? '开' : '关') + ' / ' + (row.authorized.Q ? '开' : '关')
-              : '—'
-          }}</template>
-        </el-table-column>
-        <el-table-column label="状态说明" min-width="144">
-          <template #default="{ row }">{{
-            row.reason || (row.communicating && row.ready ? '运行正常' : '—')
-          }}</template>
+        <el-table-column label="投入控制" min-width="88" align="center">
+          <template #default="{ row }"
+            ><el-switch
+              size="small"
+              :aria-label="row.id + ' 投入控制'"
+              :model-value="draft.includes(row.id)"
+              :disabled="!editable"
+              @change="set([row.id], $event === true)"
+          /></template>
         </el-table-column>
       </el-table>
+      <template #footer>
+        <el-button size="small" :disabled="busy" @click="opened = false">取消</el-button>
+        <el-button size="small" type="primary" :disabled="!changed || !editable" @click="save"
+          >保存</el-button
+        >
+      </template>
     </el-drawer>
   </section>
 </template>
@@ -238,31 +267,42 @@ const boxStyle = computed(() => {
   gap: var(--app-space-1);
   align-items: baseline;
 }
-.farm-leading .el-button {
-  padding: 0;
-  vertical-align: baseline;
+.farm-engagement-card {
+  position: relative;
 }
-.farm-leading .el-button:hover .app-metric {
-  color: var(--app-action-primary);
+.farm-engagement-hit {
+  position: absolute;
+  inset: 0;
+  outline-offset: calc(-1 * var(--app-space-1));
+  border: 0;
+  background: transparent;
+  cursor: pointer;
 }
-.farm-status-list,
+.farm-engagement-card:has(.farm-engagement-hit:hover) {
+  border-color: var(--app-action-primary);
+}
+.farm-engagement-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--app-space-2);
+  margin-block-end: var(--app-space-3);
+}
+.farm-engagement-toolbar .el-select {
+  width: var(--app-field-width-sm);
+}
+.farm-engagement-toolbar .el-button {
+  margin: 0;
+}
 .farm-secondary {
   border-block-start: 1px solid var(--app-border-soft);
   margin-block: var(--app-space-2) 0;
   padding-block-start: var(--app-space-2);
 }
-.farm-status-list {
+.farm-power-detail {
   display: flex;
-  align-items: baseline;
   flex-wrap: wrap;
   gap: var(--app-space-1) var(--app-space-3);
-}
-.farm-status-list .el-button {
-  margin: 0;
-  padding: 0;
-}
-.farm-status-list strong {
-  margin-inline-start: var(--app-space-1);
 }
 .farm-mast,
 .farm-quartiles {
@@ -285,31 +325,6 @@ const boxStyle = computed(() => {
 .farm-summary dd,
 .farm-summary .app-metric {
   font-variant-numeric: tabular-nums;
-}
-.farm-wind-spread {
-  position: relative;
-  margin-block: var(--app-space-3) var(--app-space-2);
-  border-block-start: 1px solid var(--app-border);
-  height: var(--app-space-1);
-}
-.farm-wind-spread span,
-.farm-wind-spread i {
-  position: absolute;
-  background: var(--app-action-primary);
-}
-.farm-wind-spread span {
-  inset-inline-start: var(--wind-low);
-  inset-inline-end: calc(100% - var(--wind-high));
-  inset-block-start: calc(-1 * var(--app-space-1) / 2);
-  height: var(--app-space-1);
-  border-radius: var(--app-radius-pill);
-  background: var(--el-color-primary-light-5);
-}
-.farm-wind-spread i {
-  inset-inline-start: var(--wind-middle);
-  inset-block-start: calc(-1 * var(--app-space-1));
-  width: var(--app-accent-height);
-  height: calc(2 * var(--app-space-1));
 }
 @container (max-width: 53rem) {
   .farm-kpis {

@@ -1,7 +1,7 @@
 import { deviceAngleLimits } from '../domain/deviceOverview'
 import { energySnapshot, captureEnergyChange } from '../domain/energyTelemetry'
 import {
-  energyModes,
+  energyStrategies,
   energyTargetLimits,
   energyUnitModes,
   energyUnitTargetLimits,
@@ -28,6 +28,8 @@ export function makeEnergyState(at = Date.now()): EnergyState {
   ].map<EnergyDevice>((sample, index) => ({
     ...sample,
     id: 'WTG-0' + (index + 1),
+    model: 'Mock WTG-3.0',
+    ratedKw: 3000,
     communicating: index < 4,
     ready: index < 3,
     generationMode: 'follow-farm',
@@ -61,7 +63,9 @@ export function makeEnergyState(at = Date.now()): EnergyState {
   }))
   const state = {
     enabled: false,
-    mode: 'free' as const,
+    automatic: false,
+    strategies: { agc: false, avc: false, pfr: false, inr: false },
+    controlDevices: devices.filter(({ ready }) => ready).map(({ id }) => id),
     targetKw: null,
     targetKvar: null,
     measuredKw: sum(devices, 'measuredKw'),
@@ -90,14 +94,27 @@ export function applyEnergyOperation(state: EnergyState, op: EnergyOperation, at
   switch (op?.action) {
     case 'set-enabled':
       if (typeof op.enabled !== 'boolean') return bad('控制使能参数无效。')
-      if (state.enabled && !op.enabled && state.mode === 'manual')
-        captureEnergyChange(state, at, 'clear')
       state.enabled = op.enabled
       return
-    case 'set-mode':
-      if (!energyModes.some(({ id }) => id === op.mode)) return bad('控制模式无效。')
-      if (state.mode === 'manual' && op.mode !== 'manual') captureEnergyChange(state, at, 'clear')
-      state.mode = op.mode
+    case 'set-automatic':
+      if (typeof op.enabled !== 'boolean') return bad('自动投入参数无效。')
+      if (op.enabled && !state.controlDevices.length) return bad('请先选择控制机组。', 409)
+      if (op.enabled && !state.automatic) captureEnergyChange(state, at, 'clear')
+      state.automatic = op.enabled
+      return
+    case 'set-strategy':
+      if (!energyStrategies.some(({ id }) => id === op.strategy) || typeof op.enabled !== 'boolean')
+        return bad('控制策略参数无效。')
+      state.strategies[op.strategy] = op.enabled
+      return
+    case 'set-control-devices':
+      if (state.automatic) return bad('退出自动投入后才能修改控制机组。', 409)
+      if (
+        !Array.isArray(op.devices) ||
+        op.devices.some((id) => !state.devices.some((unit) => unit.id === id))
+      )
+        return bad('控制机组清单无效。')
+      state.controlDevices = [...new Set(op.devices)]
       return
     case 'set-device-enabled': {
       const unit = state.devices.find(({ id }) => id === op.device)
@@ -190,8 +207,7 @@ export function applyEnergyOperation(state: EnergyState, op: EnergyOperation, at
       return
     }
     case 'set-target': {
-      if (!state.enabled || state.mode !== 'manual')
-        return bad('仅在全场控制已启用且处于手动模式时允许提交目标。', 409)
+      if (state.automatic) return bad('退出全场自动投入后才能提交手工目标。', 409)
       if (!isChannel(op.channel)) return bad('目标通道无效。')
       const { min, max } = energyTargetLimits[op.channel]
       if (!Number.isFinite(op.target) || op.target < min || op.target > max)
@@ -201,6 +217,7 @@ export function applyEnergyOperation(state: EnergyState, op: EnergyOperation, at
       const allocatedKey = op.channel === 'P' ? 'allocatedKw' : 'allocatedKvar'
       const participants = state.devices.filter(
         (unit) =>
+          state.controlDevices.includes(unit.id) &&
           unit.communicating &&
           unit.ready &&
           unit.monitor.running &&

@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, onScopeDispose, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { EChartsOption } from 'echarts'
 import { useEnergyWorkbench } from '../composables/useWorkbench'
 import { WORKBENCH_MOCK } from '../api/workbench'
-import { energyModes, energyTargetLimits } from '../domain/workbench'
-import type { EnergyChannel, EnergyMode, EnergyOperation } from '../domain/workbench'
+import { energyStrategies, energyTargetLimits } from '../domain/workbench'
+import type { EnergyChannel, EnergyOperation } from '../domain/workbench'
 import { workbenchTimeSeries } from '../utils/chartTheme'
 import WorkbenchHeader from '../components/workbench/WorkbenchHeader.vue'
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
@@ -30,13 +30,30 @@ const { data, error, loading, operate } = useEnergyWorkbench(props.farm, () => p
 const target = ref<number>()
 const targetChannel = ref<EnergyChannel>('P')
 const minutes = ref<EnergyMinutes>(10)
-const manual = computed(() => data.value?.mode === 'manual')
+const manual = computed(() => data.value?.automatic === false)
 const targetUnit = computed(() => (targetChannel.value === 'P' ? 'kW' : 'kvar'))
 const targetLimit = computed(() => energyTargetLimits[targetChannel.value])
 const busy = computed(() => authorizing.value || loading.value)
+const liveNow = ref(Date.now())
+let liveTicker: number | undefined
+onMounted(() => {
+  liveTicker = window.setInterval(() => {
+    liveNow.value = Date.now()
+  }, 1000)
+})
+onScopeDispose(() => {
+  if (liveTicker !== undefined) window.clearInterval(liveTicker)
+})
+const liveSample = computed(() => frameAt(Math.floor(liveNow.value / 1000) * 1000))
+const liveDevices = computed(() =>
+  (data.value?.devices ?? []).map((unit) => {
+    const [p, q, wind] = liveSample.value.units[unit.id] ?? []
+    return { ...unit, measuredKw: p ?? NaN, measuredKvar: q ?? NaN, nacelleWindSpeed: wind ?? NaN }
+  }),
+)
 const canTarget = computed(
   () =>
-    !!data.value?.enabled &&
+    !!data.value?.controlDevices.length &&
     manual.value &&
     !busy.value &&
     target.value !== undefined &&
@@ -94,6 +111,16 @@ const observedAt = computed(() =>
   takeView.value && frames.value.length
     ? frames.value[frames.value.length - 1]!.at
     : trendEnd.value,
+)
+const selectedSample = computed(() => liveSample.value.units[device.value] ?? [])
+const canSwitchSingle = computed(() => onDevice.value && !!data.value && !busy.value)
+const isFiniteNumber = (value: number | null | undefined): value is number =>
+  typeof value === 'number' && Number.isFinite(value)
+const metricNumber = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 1 })
+const display = (value: number | null | undefined, unit: string) =>
+  isFiniteNumber(value) ? metricNumber.format(value) + ' ' + unit : '—'
+const activeAlarms = computed(
+  () => deviceStatus.value?.monitor.alarms.filter(({ level }) => level !== 'info') ?? [],
 )
 const unitOnly = computed(() => (deviceStatus.value ? [deviceStatus.value] : []))
 watch(
@@ -155,7 +182,7 @@ const chart = computed<EChartsOption>(() => {
     ],
   }
 })
-async function submit(operation: EnergyOperation, label: string) {
+async function submit(operation: EnergyOperation, label: string, done?: () => void) {
   if (authorizing.value || loading.value) return
   authorizing.value = true
   try {
@@ -171,6 +198,7 @@ async function submit(operation: EnergyOperation, label: string) {
   }
   operate(operation, {
     onSuccess: () => {
+      done?.()
       if (operation.action === 'set-unit-target') {
         const unit = operation.channel === 'P' ? 'kW' : 'kvar'
         ElMessage.success(operation.device + ' 模拟指令已受理：' + operation.target + ' ' + unit)
@@ -178,10 +206,15 @@ async function submit(operation: EnergyOperation, label: string) {
     },
   })
 }
-function switchMode(mode: EnergyMode) {
-  if (mode === data.value?.mode) return
-  const entry = energyModes.find(({ id }) => id === mode)
-  if (entry) void submit({ action: 'set-mode', mode }, '切换到' + entry.label + '模式')
+function changeAutomatic(enabled: unknown) {
+  if (typeof enabled !== 'boolean' || enabled === data.value?.automatic) return
+  void submit(
+    { action: 'set-automatic', enabled },
+    enabled ? '投入全场自动控制' : '退出全场自动控制',
+  )
+}
+function saveDevices(devices: string[], done: () => void) {
+  void submit({ action: 'set-control-devices', devices }, '保存控制机组', done)
 }
 function submitTarget() {
   const value = target.value
@@ -226,7 +259,10 @@ function submitTarget() {
           </div>
         </el-card>
         <el-card shadow="never"
-          ><el-statistic title="风场实测有功" :value="data.measuredKw" suffix="kW"
+          ><el-statistic
+            title="风场实测有功"
+            :value="liveSample.farm[0] ?? data.measuredKw"
+            suffix="kW"
         /></el-card>
         <el-card shadow="never"
           ><el-statistic
@@ -238,7 +274,7 @@ function submitTarget() {
           /><el-statistic
             v-else-if="data.targetKw !== null"
             title="有功跟踪偏差"
-            :value="Math.abs(data.targetKw - data.measuredKw)"
+            :value="Math.abs(data.targetKw - (liveSample.farm[0] ?? data.measuredKw))"
             suffix="kW"
           />
           <div v-else>
@@ -249,71 +285,76 @@ function submitTarget() {
       </div>
       <template v-if="section === 'control' && !onDevice">
         <EnergyFarmSummary
-          :devices="data.devices"
-          :measured-kw="data.measuredKw"
+          :devices="liveDevices"
+          :measured-kw="liveSample.farm[0] ?? null"
+          :control-devices="data.controlDevices"
+          :locked="data.automatic"
+          :busy="busy"
+          @save="saveDevices"
           :met-mast="data.metMast"
         />
         <WorkbenchPanel compact title="风场控制与趋势">
           <div class="farm-control-grid">
             <section class="farm-control-side" aria-label="风场控制">
-              <div class="workbench-actions">
-                <el-tag size="small" effect="plain" :type="data.enabled ? 'success' : 'info'">
-                  {{ data.enabled ? '控制已启用' : '控制未启用' }}
-                </el-tag>
-                <el-button
-                  size="small"
-                  :loading="loading"
-                  :disabled="authorizing"
-                  @click="
-                    submit(
-                      { action: 'set-enabled', enabled: !data.enabled },
-                      data.enabled ? '停用风场控制' : '启用风场控制',
-                    )
-                  "
-                  >{{ data.enabled ? '停用控制' : '启用控制' }}</el-button
+              <div class="farm-switches" aria-label="全场控制开关">
+                <label class="farm-switch-row">
+                  <strong title="仅控制模拟策略投入；退出后才能手工设定">投入</strong>
+                  <el-switch
+                    :model-value="data.automatic"
+                    aria-label="全场自动投入"
+                    :disabled="busy || !data.controlDevices.length"
+                    @change="changeAutomatic"
+                  />
+                </label>
+                <label
+                  v-for="strategy in energyStrategies"
+                  :key="strategy.id"
+                  class="farm-switch-row"
                 >
+                  <span>{{ strategy.label }}</span>
+                  <el-switch
+                    size="small"
+                    :aria-label="'开启' + strategy.label"
+                    :model-value="data.strategies[strategy.id]"
+                    :disabled="busy"
+                    @change="
+                      submit(
+                        { action: 'set-strategy', strategy: strategy.id, enabled: $event === true },
+                        ($event ? '开启' : '关闭') + strategy.label,
+                      )
+                    "
+                  />
+                </label>
               </div>
               <el-form
                 label-position="top"
                 class="farm-control-form"
                 @submit.prevent="submitTarget"
+                aria-label="全场手工设定"
               >
-                <el-form-item label="控制模式">
+                <el-form-item label="手动通道">
                   <el-select
-                    :model-value="data.mode"
-                    aria-label="全场控制模式"
-                    :disabled="busy"
-                    @update:model-value="switchMode"
+                    v-model="targetChannel"
+                    aria-label="手动通道"
+                    :disabled="!manual || busy"
                   >
-                    <el-option
-                      v-for="item in energyModes"
-                      :key="item.id"
-                      :value="item.id"
-                      :label="item.label"
-                    />
+                    <el-option label="有功 · P" value="P" />
+                    <el-option label="无功 · Q" value="Q" />
                   </el-select>
                 </el-form-item>
-                <template v-if="manual">
-                  <el-form-item label="手动通道">
-                    <el-select v-model="targetChannel" aria-label="手动通道" :disabled="busy">
-                      <el-option label="有功 · P" value="P" />
-                      <el-option label="无功 · Q" value="Q" />
-                    </el-select>
-                  </el-form-item>
-                  <el-form-item :label="'目标值（' + targetUnit + '）'">
-                    <el-input-number
-                      v-model="target"
-                      :min="targetLimit.min"
-                      :max="targetLimit.max"
-                      :controls="false"
-                      :aria-label="'手动目标值（' + targetUnit + '）'"
-                      :disabled="!data.enabled || busy"
-                    />
-                  </el-form-item>
-                  <el-button type="primary" native-type="submit" :disabled="!canTarget"
-                    >提交目标</el-button
-                  >
-                </template>
+                <el-form-item :label="'目标值（' + targetUnit + '）'">
+                  <el-input-number
+                    v-model="target"
+                    :min="targetLimit.min"
+                    :max="targetLimit.max"
+                    :controls="false"
+                    :aria-label="'手动目标值（' + targetUnit + '）'"
+                    :disabled="!manual || busy || !data.controlDevices.length"
+                  />
+                </el-form-item>
+                <el-button type="primary" native-type="submit" :disabled="!canTarget"
+                  >提交目标</el-button
+                >
               </el-form>
             </section>
             <section class="farm-trend-side" aria-label="全场并网趋势">
@@ -344,27 +385,91 @@ function submitTarget() {
         />
       </template>
       <template v-else-if="onDevice">
-        <EnergySingleControl
-          v-model:device="device"
-          :devices="data.devices"
-          :enabled="data.enabled"
-          :busy="busy"
-          :device-locked="takeView"
-          @operation="submit"
-        />
-        <EnergyTurbineObservation
-          :preference-scope="JSON.stringify([farm, 'energy-single', device])"
-          fixed
-          :devices="unitOnly"
-          :frames="frames"
-          :cursor="cursor"
-          @time-cursor="moveCursor"
-          @clear-cursor="cursor = undefined"
-        >
+        <WorkbenchPanel compact title="机组信息">
           <template #actions>
-            <EnergyTrendControls v-model:minutes="minutes" :controls="singleRecorder" />
+            <el-button
+              size="small"
+              :disabled="!canSwitchSingle"
+              @click="
+                submit(
+                  { action: 'set-enabled', enabled: !data.enabled },
+                  data.enabled ? '停用单机模拟操作' : '启用单机模拟操作',
+                )
+              "
+              >{{ data.enabled ? '停用单机模拟操作' : '启用单机模拟操作' }}</el-button
+            >
           </template>
-        </EnergyTurbineObservation>
+          <dl class="single-summary" aria-label="单机当前状态">
+            <div>
+              <dt class="app-caption">机组 / 运行状态</dt>
+              <dd>
+                {{ deviceStatus?.id || '—' }} ·
+                {{
+                  !deviceStatus?.communicating
+                    ? '通信中断'
+                    : deviceStatus.monitor.running
+                      ? '运行中'
+                      : '停机'
+                }}
+              </dd>
+            </div>
+            <div>
+              <dt class="app-caption">有功 / 无功</dt>
+              <dd>
+                {{ display(selectedSample[0], 'kW') }} / {{ display(selectedSample[1], 'kvar') }}
+              </dd>
+            </div>
+            <div>
+              <dt class="app-caption">限电模式</dt>
+              <dd>
+                {{
+                  !deviceStatus?.communicating
+                    ? '—'
+                    : deviceStatus.monitor.limitKw === null
+                      ? '不限功率'
+                      : '限功率 · ' + display(deviceStatus.monitor.limitKw, 'kW')
+                }}
+              </dd>
+            </div>
+            <div>
+              <dt class="app-caption">故障 / 告警</dt>
+              <dd :title="activeAlarms.map(({ message }) => message).join('；')">
+                {{ activeAlarms[0]?.message ?? (deviceStatus?.communicating ? '无' : '未知') }}
+              </dd>
+            </div>
+            <div>
+              <dt class="app-caption">机舱实时风速</dt>
+              <dd>{{ display(selectedSample[2], 'm/s') }}</dd>
+            </div>
+          </dl>
+        </WorkbenchPanel>
+        <WorkbenchPanel compact title="单机控制与趋势">
+          <div class="farm-control-grid">
+            <div class="farm-control-side">
+              <EnergySingleControl
+                v-model:device="device"
+                :devices="data.devices"
+                :sample="selectedSample"
+                :enabled="data.enabled"
+                :busy="busy"
+                :device-locked="takeView"
+                @operation="submit"
+              />
+            </div>
+            <section class="farm-trend-side" aria-label="单机趋势">
+              <EnergyTrendControls v-model:minutes="minutes" :controls="singleRecorder" />
+              <EnergyTurbineObservation
+                :preference-scope="JSON.stringify([farm, 'energy-single', device])"
+                fixed
+                :devices="unitOnly"
+                :frames="frames"
+                :cursor="cursor"
+                @time-cursor="moveCursor"
+                @clear-cursor="cursor = undefined"
+              />
+            </section>
+          </div>
+        </WorkbenchPanel>
       </template>
       <WorkbenchPanel
         v-else-if="section === 'results'"
@@ -384,7 +489,9 @@ function submitTarget() {
           <el-table-column prop="id" label="设备" width="110" />
           <el-table-column prop="allocatedKw" label="分配目标（kW）" min-width="140" />
           <el-table-column label="反馈有功（kW）" min-width="140">
-            <template #default="{ row }">{{ row.communicating ? row.measuredKw : '—' }}</template>
+            <template #default="{ row }">{{
+              row.communicating ? display(liveSample.units[row.id]?.[0], 'kW') : '—'
+            }}</template>
           </el-table-column>
           <el-table-column label="质量" min-width="116"
             ><template #default="{ row }"
@@ -445,5 +552,30 @@ function submitTarget() {
 .farm-control-form .el-select,
 .farm-control-form .el-input-number {
   width: 100%;
+}
+.farm-switches {
+  display: grid;
+  gap: var(--app-space-1);
+  padding-block-end: var(--app-space-2);
+  border-block-end: 1px solid var(--app-border-soft);
+}
+.farm-switch-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--app-space-1);
+  font-size: var(--app-font-label);
+}
+.single-summary {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--app-field-width-sm)), 1fr));
+  gap: var(--app-space-2) var(--app-space-3);
+}
+.single-summary dd {
+  margin: var(--app-space-1) 0 0;
+  font-size: var(--app-font-label);
+  font-weight: var(--app-font-weight-medium);
+  font-variant-numeric: tabular-nums;
 }
 </style>

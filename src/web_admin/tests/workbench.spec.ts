@@ -74,14 +74,14 @@ describe('workbench Mock boundary', () => {
     ).toBe(404)
     expect(await (await request(energy)).json()).toEqual(before)
   })
-  it('requires enabled manual control and reflects the applied target in the effect series', async () => {
+  it('interlocks automatic engagement with manual farm targets', async () => {
     const target = { action: 'set-target', channel: 'P', target: 6000 }
+    expect((await request(energy, { action: 'set-automatic', enabled: true })).status).toBe(200)
     expect((await request(energy, target)).status).toBe(409)
     expect(
-      (await (await request(energy, { action: 'set-enabled', enabled: true })).json()).enabled,
-    ).toBe(true)
-    expect((await request(energy, target)).status).toBe(409)
-    await request(energy, { action: 'set-mode', mode: 'manual' })
+      (await request(energy, { action: 'set-control-devices', devices: ['WTG-01'] })).status,
+    ).toBe(409)
+    await request(energy, { action: 'set-automatic', enabled: false })
     const updated = await (await request(energy, target)).json()
     expect(updated.feedback).toMatchObject({
       status: 'applied',

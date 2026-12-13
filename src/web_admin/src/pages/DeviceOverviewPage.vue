@@ -7,7 +7,7 @@ import DeviceOverviewCards from '../components/workbench/DeviceOverviewCards.vue
 import DeviceOverviewDrawer from '../components/workbench/DeviceOverviewDrawer.vue'
 import EnergyFarmOverview from '../components/workbench/EnergyFarmOverview.vue'
 import { useEnergyWorkbench } from '../composables/useWorkbench'
-import { energyModes } from '../domain/workbench'
+import { energyStrategies } from '../domain/workbench'
 import type { EnergyOperation } from '../domain/workbench'
 import { energyWindow, sampleEnergyFrame } from '../domain/energyTelemetry'
 import {
@@ -46,7 +46,16 @@ const deviceFrames = computed(() =>
     ? deviceMonitorWindow(data.value.telemetry, device.value.id, chartEnd.value)
     : [],
 )
-const gridMode = computed(() => energyModes.find(({ id }) => id === data.value?.mode)?.label ?? '—')
+const gridMode = computed(() => {
+  if (!data.value) return '—'
+  if (!data.value.automatic) return '手动'
+  return (
+    energyStrategies
+      .filter(({ id }) => data.value?.strategies[id])
+      .map(({ label }) => label)
+      .join(' / ') || '自动投入'
+  )
+})
 const numbers = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 1 })
 const show = (value: number | null | undefined) => (value == null ? '—' : numbers.format(value))
 function openDevice(id: string) {
@@ -97,7 +106,9 @@ async function submit(operation: EnergyOperation, label: string) {
       <div class="equipment-metrics" aria-label="并网运行摘要">
         <WorkbenchPanel compact title="并网控制模式">
           <div class="app-metric">{{ gridMode }}</div>
-          <span class="app-caption">{{ data.enabled ? '模拟控制已启用' : '模拟控制未启用' }}</span>
+          <span class="app-caption">{{
+            data.enabled ? '单机模拟操作已启用' : '单机模拟操作未启用'
+          }}</span>
         </WorkbenchPanel>
         <WorkbenchPanel compact title="并网功率">
           <dl class="equipment-stats">

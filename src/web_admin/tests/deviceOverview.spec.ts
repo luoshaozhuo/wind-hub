@@ -85,7 +85,6 @@ describe('设备总览 Mock', () => {
     expect(applyEnergyOperation(state, power, at + 6000)?.status).toBe(409)
     expect(applyEnergyOperation(state, { ...power, target: 800 }, at + 7000)).toBeUndefined()
     applyEnergyOperation(state, { action: 'set-unit-mode', device, mode: 'follow-farm' }, at + 8000)
-    applyEnergyOperation(state, { action: 'set-mode', mode: 'manual' }, at + 9000)
     applyEnergyOperation(state, { action: 'set-target', channel: 'P', target: 6000 }, at + 10_000)
     expect(state.feedback).toMatchObject({ status: 'limited', actual: 4150 })
   })

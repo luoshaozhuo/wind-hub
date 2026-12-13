@@ -93,6 +93,13 @@ export const energyModes = [
   { id: 'inr', label: '惯量响应' },
 ] as const
 export type EnergyMode = (typeof energyModes)[number]['id']
+export const energyStrategies = [
+  { id: 'agc', label: 'AGC' },
+  { id: 'avc', label: 'AVC' },
+  { id: 'pfr', label: '一次调频' },
+  { id: 'inr', label: '惯量响应' },
+] as const
+export type EnergyStrategy = (typeof energyStrategies)[number]['id']
 export type EnergyChannel = 'P' | 'Q'
 export const energyUnitModes = [
   { id: 'follow-farm', label: '跟随全场' },
@@ -106,6 +113,8 @@ export const energyTargetLimits = { P: { min: 0, max: 9000 }, Q: { min: -3000, m
 export interface EnergyDevice {
   id: string
   group: string
+  model: string
+  ratedKw: number
   communicating: boolean
   ready: boolean
   generationMode: EnergyUnitMode
@@ -129,7 +138,9 @@ export interface EnergyFeedback {
 }
 export interface EnergyState {
   enabled: boolean
-  mode: EnergyMode
+  automatic: boolean
+  strategies: Record<EnergyStrategy, boolean>
+  controlDevices: string[]
   targetKw: number | null
   targetKvar: number | null
   measuredKw: number
@@ -143,7 +154,9 @@ export interface EnergyState {
 }
 export type EnergyOperation =
   | { action: 'set-enabled'; enabled: boolean }
-  | { action: 'set-mode'; mode: EnergyMode }
+  | { action: 'set-automatic'; enabled: boolean }
+  | { action: 'set-strategy'; strategy: EnergyStrategy; enabled: boolean }
+  | { action: 'set-control-devices'; devices: string[] }
   | { action: 'set-device-enabled'; device: string; channel: EnergyChannel; enabled: boolean }
   | { action: 'set-target'; channel: EnergyChannel; target: number }
   | { action: 'set-unit-mode'; device: string; mode: EnergyUnitMode }

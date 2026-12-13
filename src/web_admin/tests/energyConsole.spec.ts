@@ -1,27 +1,62 @@
 import { describe, expect, it } from 'vitest'
 import { applyEnergyOperation, makeEnergyState } from '../src/mocks/energyConsole'
-import { energyModes } from '../src/domain/workbench'
+import { energyStrategies } from '../src/domain/workbench'
 
 const at = 1_700_000_000_000
 const manualState = () => {
   const state = makeEnergyState(at)
   applyEnergyOperation(state, { action: 'set-enabled', enabled: true })
-  applyEnergyOperation(state, { action: 'set-mode', mode: 'manual' })
   return state
 }
 
 describe('energy console Mock control', () => {
-  it('allows switching modes but rejects targets outside enabled manual mode', () => {
+  it('keeps automatic strategies independent and never reissues a hand setpoint on transitions', () => {
     const state = makeEnergyState(at)
-    const operation = { action: 'set-target', channel: 'P', target: 5000 } as const
-    expect(applyEnergyOperation(state, operation)?.status).toBe(409)
-    applyEnergyOperation(state, { action: 'set-enabled', enabled: true })
-    for (const { id } of energyModes.filter(({ id }) => id !== 'manual')) {
-      expect(applyEnergyOperation(state, { action: 'set-mode', mode: id })).toBeUndefined()
-      expect(applyEnergyOperation(state, operation)?.status).toBe(409)
+    const step = { action: 'set-target', channel: 'P', target: 5000 } as const
+    for (const { id } of energyStrategies) {
+      expect(
+        applyEnergyOperation(state, { action: 'set-strategy', strategy: id, enabled: true }, at),
+      ).toBeUndefined()
     }
+    expect(state.strategies).toEqual({ agc: true, avc: true, pfr: true, inr: true })
+    applyEnergyOperation(state, { action: 'set-strategy', strategy: 'avc', enabled: false }, at)
+    applyEnergyOperation(state, { action: 'set-automatic', enabled: true }, at)
+    expect(applyEnergyOperation(state, step, at + 1000)?.status).toBe(409)
     expect(state.feedback).toBeNull()
     expect(state.measuredKw).toBe(4860)
+    applyEnergyOperation(state, { action: 'set-automatic', enabled: false }, at + 2000)
+    expect(state.strategies).toEqual({ agc: true, avc: false, pfr: true, inr: true })
+    expect(state.enabled).toBe(false)
+    expect(applyEnergyOperation(state, step, at + 3000)).toBeUndefined()
+    const feedback = state.feedback
+    applyEnergyOperation(state, { action: 'set-automatic', enabled: true }, at + 4000)
+    applyEnergyOperation(state, { action: 'set-automatic', enabled: false }, at + 5000)
+    expect(state.feedback).toBe(feedback)
+    expect(
+      state.telemetry.changes
+        .filter(({ issued }) => issued && state.targetKw === 5000)
+        .filter(({ channel }) => channel === 'P'),
+    ).toHaveLength(1)
+  })
+  it('limits dispatch to selected eligible turbines and rejects a scope change while engaged', () => {
+    const state = makeEnergyState(at)
+    const choose = (devices: string[]) =>
+      applyEnergyOperation(state, { action: 'set-control-devices', devices }, at)
+    expect(choose(['foreign'])?.status).toBe(400)
+    expect(choose(['WTG-02', 'WTG-04', 'WTG-05'])).toBeUndefined()
+    applyEnergyOperation(state, { action: 'set-target', channel: 'Q', target: 100 }, at)
+    expect(state.feedback).toMatchObject({ status: 'blocked', units: 0 })
+    applyEnergyOperation(state, { action: 'set-automatic', enabled: true }, at + 1000)
+    expect(choose(['WTG-01'])?.status).toBe(409)
+    applyEnergyOperation(state, { action: 'set-automatic', enabled: false }, at + 2000)
+    choose([])
+    expect(
+      applyEnergyOperation(state, { action: 'set-automatic', enabled: true }, at + 3000)?.status,
+    ).toBe(409)
+    choose(['WTG-01', 'WTG-01'])
+    expect(state.controlDevices).toEqual(['WTG-01'])
+    applyEnergyOperation(state, { action: 'set-target', channel: 'Q', target: 150 }, at + 4000)
+    expect(state.feedback).toMatchObject({ status: 'applied', units: 1, actual: 150 })
   })
   it('reports the P target and preserves unparticipating measurements', () => {
     const state = manualState()

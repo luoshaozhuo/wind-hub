@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import type { EChartsOption } from 'echarts'
 import { useTrendPreference } from '../../composables/useTrendPreference'
 import WorkbenchChart from './WorkbenchChart.vue'
+import { ElCard } from 'element-plus'
 import WorkbenchPanel from './WorkbenchPanel.vue'
 import {
   baseAxisLabel,
@@ -108,7 +109,10 @@ const options = computed(() => {
 </script>
 
 <template>
-  <WorkbenchPanel compact title="机组观测">
+  <component
+    :is="fixed ? 'section' : WorkbenchPanel"
+    v-bind="fixed ? { 'aria-label': '机组观测' } : { compact: true, title: '机组观测' }"
+  >
     <slot name="actions" />
     <div class="observation-filters">
       <el-select v-if="!fixed" v-model="selected" aria-label="观测机组范围" filterable>
@@ -146,8 +150,13 @@ const options = computed(() => {
       :description="observed.length ? '没有匹配机组' : '请选择观测变量'"
       :image-size="56"
     />
-    <div v-else class="observation-cards">
-      <el-card v-for="d in visible" :key="d.id" shadow="never">
+    <div v-else class="observation-cards" :class="{ 'observation-fixed': fixed }">
+      <component
+        :is="fixed ? 'div' : ElCard"
+        v-for="d in visible"
+        :key="d.id"
+        :shadow="fixed ? undefined : 'never'"
+      >
         <div class="observation-card-heading">
           <h3 class="app-panel-title">{{ d.id }}</h3>
           <span class="app-caption">{{ d.group }}</span>
@@ -166,9 +175,9 @@ const options = computed(() => {
           @time-cursor="emit('timeCursor', d.id, $event)"
         />
         <el-empty v-else description="通信中断，暂无有效观测值" :image-size="56" />
-      </el-card>
+      </component>
     </div>
-  </WorkbenchPanel>
+  </component>
 </template>
 
 <style scoped>
@@ -183,6 +192,9 @@ const options = computed(() => {
 }
 .observation-cards {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 25rem), 1fr));
+}
+.observation-fixed .workbench-chart {
+  height: var(--app-chart-height-lg);
 }
 .observation-card-heading {
   display: flex;

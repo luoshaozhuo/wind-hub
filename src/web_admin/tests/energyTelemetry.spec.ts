@@ -8,7 +8,6 @@ const commandTime = start + 30_000
 function manual() {
   const state = makeEnergyState(start)
   applyEnergyOperation(state, { action: 'set-enabled', enabled: true }, start)
-  applyEnergyOperation(state, { action: 'set-mode', mode: 'manual' }, start)
   return state
 }
 describe('aligned mock observation and response', () => {

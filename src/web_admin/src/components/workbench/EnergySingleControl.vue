@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import WorkbenchPanel from './WorkbenchPanel.vue'
 import { energyUnitModes, energyUnitTargetLimits } from '../../domain/workbench'
 import type { EnergyChannel, EnergyDevice, EnergyOperation } from '../../domain/workbench'
 
 const props = defineProps<{
   devices: readonly EnergyDevice[]
+  sample: readonly (number | null)[]
   device: string
   enabled: boolean
   busy: boolean
@@ -57,7 +57,13 @@ function toggleAuthorization(channel: EnergyChannel) {
   )
 }
 function canEdit(channel: EnergyChannel) {
-  return !props.busy && ready.value && manual.value && !!unit.value?.authorized[channel]
+  return (
+    !props.busy &&
+    ready.value &&
+    manual.value &&
+    !!unit.value?.monitor.running &&
+    !!unit.value.authorized[channel]
+  )
 }
 function validTarget(channel: EnergyChannel, value: number | undefined): value is number {
   const { min, max } = energyUnitTargetLimits[channel]
@@ -76,20 +82,15 @@ const interlock = computed(() => {
   if (!unit.value) return ''
   if (!unit.value.communicating) return '机组通信中断'
   if (!unit.value.ready) return unit.value.reason || '机组不可控'
-  if (!props.enabled) return '请先启用全场控制'
+  if (!props.enabled) return '单机模拟操作未启用'
   if (!manual.value) return '切换到手动模式后可提交单机目标'
   return ''
 })
 </script>
 
 <template>
-  <WorkbenchPanel compact title="单机控制">
-    <template v-if="unit" #actions>
-      <el-tag size="small" effect="plain" :type="unit.communicating ? 'success' : 'info'">
-        {{ unit.communicating ? '测量质量：' + unit.quality : '通信中断' }}
-      </el-tag>
-    </template>
-    <el-form class="energy-unit-selectors" label-position="top" @submit.prevent>
+  <section class="energy-unit-controls" aria-label="单机控制">
+    <el-form size="small" class="energy-unit-selectors" label-position="top" @submit.prevent>
       <el-form-item label="控制机组">
         <el-select
           :model-value="device"
@@ -116,7 +117,7 @@ const interlock = computed(() => {
         </el-select>
       </el-form-item>
     </el-form>
-    <p v-if="interlock" class="app-caption energy-unit-interlock" role="status">{{ interlock }}</p>
+    <p class="app-caption energy-unit-interlock" role="status">{{ interlock || '\u00a0' }}</p>
     <div v-if="unit" class="energy-unit-channels">
       <section
         v-for="channel in channels"
@@ -142,7 +143,11 @@ const interlock = computed(() => {
           <div>
             <dt class="app-caption">实测</dt>
             <dd class="app-metric">
-              {{ unit.communicating ? unit[channel.measured] + ' ' + channel.unit : '—' }}
+              {{
+                unit.communicating && sample[channel.id === 'P' ? 0 : 1] != null
+                  ? sample[channel.id === 'P' ? 0 : 1] + ' ' + channel.unit
+                  : '—'
+              }}
             </dd>
           </div>
           <div>
@@ -158,6 +163,7 @@ const interlock = computed(() => {
         </dl>
         <div class="energy-unit-command">
           <el-input-number
+            size="small"
             v-model="drafts[channel.id]"
             :controls="false"
             :title="
@@ -173,6 +179,7 @@ const interlock = computed(() => {
             :disabled="!canEdit(channel.id)"
           />
           <el-button
+            size="small"
             type="primary"
             :disabled="!canEdit(channel.id) || !validTarget(channel.id, drafts[channel.id])"
             @click="send(channel)"
@@ -181,7 +188,7 @@ const interlock = computed(() => {
         </div>
       </section>
     </div>
-  </WorkbenchPanel>
+  </section>
 </template>
 
 <style scoped>
@@ -202,9 +209,8 @@ const interlock = computed(() => {
 }
 .energy-unit-channel {
   min-width: 0;
-  padding: var(--app-space-3);
-  border: 1px solid var(--app-border);
-  border-radius: var(--app-control-radius);
+  padding-block-start: var(--app-space-2);
+  border-block-start: 1px solid var(--app-border-soft);
 }
 .energy-unit-channel-head,
 .energy-unit-command {
