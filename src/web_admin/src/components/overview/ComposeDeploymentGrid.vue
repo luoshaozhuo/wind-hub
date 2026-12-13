@@ -18,6 +18,7 @@ import {
 } from '../../domain/composeDeployment'
 import type { Overview, Selection } from '../../domain/overview'
 import { EMPTY, formatTimestamp } from '../../utils/format'
+import GridColumnSelect from '../workbench/TurbineColumnSelect.vue'
 import HostResourceRings from './HostResourceRings.vue'
 
 const props = defineProps<{
@@ -33,6 +34,7 @@ const emit = defineEmits<{
   select: [value: Selection]
 }>()
 const result = computed(() => databaseCheck(props.database, props.plan.baseline))
+const hostColumns = ref(3)
 const upload = ref<HTMLInputElement>()
 const uploading = ref(false)
 const notice = ref('')
@@ -193,6 +195,10 @@ function selectUnit(host: Node, service: string) {
           @click="download"
           >导出 Compose</el-button
         >
+        <div class="compose-host-columns">
+          <span class="app-caption">每行服务器数</span>
+          <GridColumnSelect v-model="hostColumns" size="default" label="每行服务器数" />
+        </div>
       </div>
     </div>
 
@@ -208,7 +214,7 @@ function selectUnit(host: Node, service: string) {
       >
     </div>
 
-    <div class="compose-host-grid">
+    <div class="compose-host-grid" :data-columns="hostColumns">
       <el-card v-for="node in plan.nodes" :key="node.hostname" shadow="never" class="compose-host">
         <template #header>
           <div class="compose-host-header">
@@ -339,6 +345,9 @@ function selectUnit(host: Node, service: string) {
 </template>
 
 <style scoped>
+.compose-deployment {
+  container-type: inline-size;
+}
 .compose-toolbar,
 .compose-legend,
 .compose-host-header {
@@ -366,6 +375,12 @@ function selectUnit(host: Node, service: string) {
 .compose-module-stack .el-button {
   margin: 0;
 }
+.compose-host-columns {
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-2);
+  white-space: nowrap;
+}
 .compose-mode {
   width: var(--app-field-width-sm);
 }
@@ -378,14 +393,19 @@ function selectUnit(host: Node, service: string) {
   gap: var(--app-space-3);
   align-items: start;
 }
-@media (min-width: 850px) {
-  .compose-host-grid {
+@container (min-width: 34rem) {
+  .compose-host-grid:not([data-columns='1']) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
-@media (min-width: 1200px) {
-  .compose-host-grid {
+@container (min-width: 52rem) {
+  .compose-host-grid:is([data-columns='3'], [data-columns='4']) {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@container (min-width: 65rem) {
+  .compose-host-grid[data-columns='4'] {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 .compose-host :deep(.el-card__header),

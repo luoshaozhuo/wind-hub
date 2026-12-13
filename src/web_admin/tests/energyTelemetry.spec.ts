@@ -11,6 +11,28 @@ function manual() {
   return state
 }
 describe('aligned mock observation and response', () => {
+  it('provides distinguishable one-second idle turbine values from the same sample source', () => {
+    const { telemetry } = makeEnergyState(start)
+    const samples = Array.from({ length: 18 }, (_, i) =>
+      sampleEnergyFrame(telemetry, start + 1000 * i),
+    )
+    expect(samples[0]?.units['WTG-01']?.slice(0, 3)).toEqual(
+      telemetry.initial.units['WTG-01']?.slice(0, 3),
+    )
+    for (const [index, resolution, span] of [
+      [0, 1, 15],
+      [1, 1, 2],
+      [2, 10, 0.1],
+    ] as const) {
+      const values = samples.map((sample) => sample.units['WTG-01']![index]!)
+      expect(new Set(values.map((v) => Math.round(v * resolution))).size).toBeGreaterThan(2)
+      expect(Math.max(...values) - Math.min(...values)).toBeGreaterThan(span)
+    }
+    expect(
+      samples.every(({ units }) => units['WTG-01']?.slice(5, 7).every((v) => v === null)),
+    ).toBe(true)
+    expect(samples.every(({ units }) => units['WTG-05']?.every((v) => v === null))).toBe(true)
+  })
   it('preserves earlier values and appends the actual command and timed measured response', () => {
     const state = manual()
     const prior = sampleEnergyFrame(state.telemetry, start - 60_000)

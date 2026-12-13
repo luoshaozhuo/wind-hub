@@ -88,11 +88,16 @@ function valueAt(
   anchor: number,
   phase: number,
   amplitude: number,
+  shortAmplitude = 0,
 ) {
   if (value == null) return null
   const wave = (t: number) =>
     Math.sin(t / 450_000 + phase) * 0.71 + Math.sin(t / 181_000 + phase) * 0.29
-  return Number((value + amplitude * (wave(at) - wave(anchor))).toFixed(2))
+  const shortWave = (t: number) =>
+    0.72 * Math.sin(t / 5_300 + phase) + 0.28 * Math.sin(t / 1_900 + 2 * phase)
+  const drift =
+    shortAmplitude === 0 || value === 0 ? 0 : shortAmplitude * (shortWave(at) - shortWave(anchor))
+  return Number((value + amplitude * (wave(at) - wave(anchor)) + drift).toFixed(2))
 }
 
 function response(
@@ -176,15 +181,15 @@ export function sampleEnergyFrame(telemetry: EnergyTelemetry, at: number): Energ
                   unitP.frame.units[id]?.[0],
                   at - unitP.frame.at,
                 )
-              : valueAt(initial.units[id]?.[0], at, initial.at, index + 0.1, 78),
+              : valueAt(initial.units[id]?.[0], at, initial.at, index + 0.1, 78, 28),
             unitQ
               ? response(
                   unitQ.before?.units[id]?.[1],
                   unitQ.frame.units[id]?.[1],
                   at - unitQ.frame.at,
                 )
-              : valueAt(initial.units[id]?.[1], at, initial.at, index + 1.1, 12),
-            valueAt(initial.units[id]?.[2], at, initial.at, index + 2.1, 0.5),
+              : valueAt(initial.units[id]?.[1], at, initial.at, index + 1.1, 12, 5),
+            valueAt(initial.units[id]?.[2], at, initial.at, index + 2.1, 0.5, 0.18),
             pitch.has(id)
               ? (pitch.get(id)!.units[id]?.[3] ?? null)
               : valueAt(initial.units[id]?.[3], at, initial.at, index + 3.1, 0.15),

@@ -113,6 +113,12 @@ const frames = computed(() =>
       ? energyWindow(data.value.telemetry, trendEnd.value, minutes.value)
       : [],
 )
+const sampleTimeFormat = new Intl.DateTimeFormat('zh-CN', { timeStyle: 'medium', hourCycle: 'h23' })
+const liveTrendHint = computed(() => {
+  if (recorder.value.paused.value || takeView.value || !frames.value.length) return undefined
+  const at = frames.value.at(-1)?.at
+  return at === undefined ? undefined : '采样中 · 最新样本 ' + sampleTimeFormat.format(at)
+})
 const observedAt = computed(() =>
   takeView.value && frames.value.length
     ? frames.value[frames.value.length - 1]!.at
@@ -370,7 +376,11 @@ function submitTarget() {
               </el-form>
             </section>
             <section class="farm-trend-side" aria-label="全场并网趋势">
-              <EnergyTrendControls v-model:minutes="minutes" :controls="farmRecorder" />
+              <EnergyTrendControls
+                v-model:minutes="minutes"
+                :controls="farmRecorder"
+                :status-hint="liveTrendHint"
+              />
               <EnergyFarmOverview
                 :minutes="minutes"
                 :frames="frames"
@@ -473,7 +483,11 @@ function submitTarget() {
               </EnergySingleControl>
             </div>
             <section class="farm-trend-side" aria-label="单机趋势">
-              <EnergyTrendControls v-model:minutes="minutes" :controls="singleRecorder" />
+              <EnergyTrendControls
+                v-model:minutes="minutes"
+                :controls="singleRecorder"
+                :status-hint="liveTrendHint"
+              />
               <EnergyResponseMetrics
                 :device="device"
                 :feedback="singleFeedback"
