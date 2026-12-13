@@ -36,6 +36,12 @@ from contracts import energy_manager_config_pb2 as config_pb
 from contracts import energy_manager_pb2 as energy_pb
 from contracts import energy_manager_pb2_grpc as energy_rpc
 from core.infrastructure.runtime_config import RuntimeBootstrap
+from energy_manager.application.dto.commander import CommandBinding
+from energy_manager.application.services.joint_candidate import JointCandidate, JointSetpoint
+from energy_manager.infrastructure.adapters.outbound.commander_client import (
+    CommanderAdapterError,
+    CommanderClient,
+)
 from tests.configuration_service.runtime_config.test_energy_manager_assembly import (
     DEVICE_ID,
     FARM_ID,
@@ -161,6 +167,8 @@ class _CommanderDouble(cmd_grpc.CommanderServiceServicer):
         self.devices: dict[str, cmd.Device] = {}
         self.points: dict[str, list[common.PointMetadata]] = {}
         self.submitted = asyncio.Event()
+        self.result: cmd.GetRequestResultResponse | None = None
+        self.drop_receipt = False
         self.queries: asyncio.Queue[str] = asyncio.Queue()
 
     def install_device(self) -> None:
@@ -195,7 +203,14 @@ class _CommanderDouble(cmd_grpc.CommanderServiceServicer):
     ) -> cmd.SubmitCommandsResponse:
         self.submissions.append(request)
         self.submitted.set()
-        return cmd.SubmitCommandsResponse(request_id=request.request_id, accepted=True)
+        if self.drop_receipt:
+            await context.abort(grpc.StatusCode.UNAVAILABLE, "receipt lost")
+        return cmd.SubmitCommandsResponse(
+            request_id=request.request_id,
+            accepted=True,
+            state="ACCEPTED",
+            command_ids=[f"{request.request_id}-{i}" for i in range(len(request.commands))],
+        )
 
     async def GetRequestResult(  # noqa: N802
         self, request: cmd.GetRequestResultRequest, context: grpc.aio.ServicerContext
@@ -203,8 +218,21 @@ class _CommanderDouble(cmd_grpc.CommanderServiceServicer):
         if not any(item.request_id == request.request_id for item in self.submissions):
             await context.abort(grpc.StatusCode.NOT_FOUND, "unknown request")
         self.queries.put_nowait(request.request_id)
+        if self.result is not None:
+            return self.result
+        batch = next(item for item in self.submissions if item.request_id == request.request_id)
         return cmd.GetRequestResultResponse(
             request_id=request.request_id,
+            commands=[
+                cmd.GetCommandResultResponse(
+                    command_id=f"{request.request_id}-{i}",
+                    device_id=item.device_id,
+                    point_id=item.point_id,
+                    state="EXECUTING",
+                )
+                for i, item in enumerate(batch.commands)
+            ],
+            state="EXECUTING",
             io_settled=False,
         )
 
@@ -653,6 +681,15 @@ async def test_remote_enable_and_target_with_valid_measurements(
             target.target_timestamp.FromDatetime(now)
             target.expires_at.FromDatetime(now + timedelta(seconds=5))
             ack = await stub.SetControlTarget(target, metadata=_meta(CONTROL_TOKEN), timeout=3)
+            assert ack.request_id == target.request_id and ack.HasField("processed_at")
+            replay = await stub.SetControlTarget(target, metadata=_meta(CONTROL_TOKEN), timeout=3)
+            assert replay == ack
+            conflict = energy_pb.SetControlTargetRequest()
+            conflict.CopyFrom(target)
+            conflict.target.p_agc_kw = 900.0
+            with pytest.raises(grpc.RpcError) as reused:
+                await stub.SetControlTarget(conflict, metadata=_meta(CONTROL_TOKEN), timeout=3)
+            assert reused.value.code() == grpc.StatusCode.ALREADY_EXISTS
             assert ack.accepted and ack.target_valid and ack.accepted_target == target.target
             await asyncio.wait_for(commander.submitted.wait(), timeout=8)
             (batch,) = commander.submissions
@@ -736,3 +773,203 @@ def test_authoritative_projected_device_type_is_accepted_by_em(tmp_path: Path) -
     response = reader.get_runtime_config(config.SERVICE_ENERGY_MANAGER, SERVICE_ID)
     assert response.energy_manager.device_bindings[0].device_type == "turbine"
     prepare_runtime(ConfigSource(config_hash="a" * 64, config=response))
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("lost_receipt", [False, True])
+async def test_unknown_batch_survives_restart_until_complete_settlement(
+    tmp_path: Path, lost_receipt: bool
+) -> None:
+    """双通道共用一台设备，重启后只查询原批次，缺项或结果矛盾不得解锁。"""
+    stack = _Stack()
+    stack._commander_port = _free_port()
+    server = stack.commander
+    server.install_device()
+    server.points[DEVICE_ID].append(
+        common.PointMetadata(point_id="q", writable=True, unit="kvar", revision="revision-1")
+    )
+    server.drop_receipt = lost_receipt
+    bindings = (
+        CommandBinding(DEVICE_ID, "p", "commander-point-p", "revision-1", "kW"),
+        CommandBinding(DEVICE_ID, "q", "q", "revision-1", "kvar"),
+    )
+    now = datetime.now(UTC).timestamp()
+    joint = JointCandidate(
+        config_hash="a" * 64,
+        state_revision=1,
+        p_cycle_id="p1",
+        q_cycle_id="q1",
+        expires_at=now + 60,
+        setpoints=(JointSetpoint(DEVICE_ID, 800.0, 0.0, 800.0, 0.0),),
+    )
+
+    def new_client() -> CommanderClient:
+        return CommanderClient(
+            f"127.0.0.1:{stack._commander_port}",
+            token=COMMANDER_TOKEN,
+            timeout_s=3,
+            journal_path=tmp_path / "pending.sqlite3",
+        )
+
+    client = new_client()
+    await stack.start_commander()
+    try:
+        await client.open()
+        if lost_receipt:
+            with pytest.raises(grpc.RpcError) as dropped:
+                await client.submit(joint, bindings, now_utc=now, request_id="original")
+            assert dropped.value.code() == grpc.StatusCode.UNAVAILABLE
+        else:
+            receipt = await client.submit(joint, bindings, now_utc=now, request_id="original")
+            assert receipt.accepted and not receipt.io_settled
+        (batch,) = server.submissions
+        assert batch.request_id == "original" and len(batch.commands) == 2
+        result = cmd.GetRequestResultResponse(
+            request_id="original", state="UNKNOWN", io_settled=True
+        )
+        server.result = result
+        for i, item in enumerate(batch.commands):
+            result.commands.add(
+                command_id=f"original-{i}",
+                device_id=item.device_id,
+                point_id=item.point_id,
+                state="UNKNOWN",
+                outcome="UNKNOWN",
+                io_settled=True,
+            )
+
+        async def check_pending() -> None:
+            ((tracked, _),) = await client.poll_unresolved()
+            assert await asyncio.wait_for(server.queries.get(), timeout=3) == "original"
+            assert tracked.request_id == "original" and tracked.cycle_ids == ("p1", "q1")
+            assert tracked.progress == result.state and not tracked.io_settled
+            assert client.unresolved == {"original"}
+            with pytest.raises(CommanderAdapterError, match="unresolved"):
+                await client.submit(
+                    joint, bindings, now_utc=datetime.now(UTC).timestamp(), request_id="other"
+                )
+            assert len(server.submissions) == 1
+
+        async def reject_incomplete() -> None:
+            with pytest.raises(CommanderAdapterError, match="batch identity mismatch"):
+                await client.poll_unresolved()
+            assert server.queries.get_nowait() == "original"
+            assert client.unresolved == {"original"} and len(server.submissions) == 1
+
+        if not lost_receipt:
+            result.commands[1].command_id = "unexpected"
+            await reject_incomplete()
+            result.commands[1].command_id = "original-1"
+        await check_pending()
+        await client.close()
+        client = new_client()
+        await client.open()
+        await check_pending()
+        for item in result.commands:
+            item.state = "SUCCEEDED"
+            item.outcome = "CONFIRMED_SUCCESS"
+        result.state = "SUCCEEDED"
+        second = result.commands.pop()
+        await reject_incomplete()
+        result.commands.append(second)
+        second = result.commands[1]
+        second.io_settled = False
+        await check_pending()
+        second.io_settled = True
+        result.io_settled = False
+        await check_pending()
+        result.io_settled = True
+        result.state = "UNKNOWN"
+        await check_pending()
+        result.state = "SUCCEEDED"
+        second.point_id = result.commands[0].point_id
+        await reject_incomplete()
+        second.point_id = "q"
+        second.command_id = "original-0"
+        await reject_incomplete()
+        second.command_id = "foreign"
+        await reject_incomplete()
+        second.command_id = "original-1"
+        second.state = "FAILED"
+        second.outcome = "CONFIRMED_FAILURE"
+        await check_pending()
+        if lost_receipt:
+            second.state = "SUCCEEDED"
+            second.outcome = "CONFIRMED_SUCCESS"
+        else:
+            result.state = "PARTIAL"
+        ((tracked, _),) = await client.poll_unresolved()
+        assert tracked.io_settled and tracked.progress == result.state
+        assert not client.unresolved and len(server.submissions) == 1
+        await client.close()
+        client = new_client()
+        await client.open()
+        assert not client.unresolved and await client.poll_unresolved() == ()
+    finally:
+        await client.close()
+        await stack.stop_commander()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("state", "outcome", "aggregate"),
+    [
+        ("FAILED", "CONFIRMED_FAILURE", "FAILED"),
+        ("EXPIRED", "NOT_SENT", "NOT_SENT"),
+    ],
+)
+async def test_legacy_pending_request_keeps_fence_until_verified(
+    tmp_path: Path, state: str, outcome: str, aggregate: str
+) -> None:
+    """旧日志只含设备序列，首次完整查询后固定命令和点位，重启不丢失。"""
+    path = tmp_path / "pending.sqlite3"
+    with contextlib.closing(sqlite3.connect(path)) as db, db:
+        db.execute(
+            "CREATE TABLE pending(request_id TEXT PRIMARY KEY NOT NULL,"
+            "cycle_ids TEXT NOT NULL,command_devices TEXT NOT NULL,"
+            "accepted INTEGER NOT NULL,progress TEXT NOT NULL)"
+        )
+        db.execute(
+            "INSERT INTO pending VALUES(?,?,?,?,?)",
+            ("legacy", '["cycle"]', json.dumps([DEVICE_ID]), 1, "UNKNOWN"),
+        )
+    stack = _Stack()
+    stack._commander_port = _free_port()
+    server = stack.commander
+    server.submissions.append(cmd.SubmitCommandsRequest(request_id="legacy"))
+    result = cmd.GetRequestResultResponse(request_id="legacy", state="UNKNOWN")
+    item = result.commands.add(
+        command_id="old", device_id=DEVICE_ID, point_id="p", state="UNKNOWN", outcome="UNKNOWN"
+    )
+    server.result = result
+    await stack.start_commander()
+    try:
+        for restart in (False, True):
+            client = CommanderClient(
+                f"127.0.0.1:{stack._commander_port}",
+                token=COMMANDER_TOKEN,
+                timeout_s=3,
+                journal_path=path,
+            )
+            try:
+                await client.open()
+                assert client.unresolved == {"legacy"}
+                if not restart:
+                    ((tracked, _),) = await client.poll_unresolved()
+                    assert tracked.accepted and not tracked.io_settled
+                    continue
+                result.state = aggregate
+                result.io_settled = True
+                item.state, item.outcome, item.io_settled = state, outcome, True
+                item.point_id = "q"
+                with pytest.raises(CommanderAdapterError, match="batch identity mismatch"):
+                    await client.poll_unresolved()
+                assert client.unresolved == {"legacy"}
+                item.point_id = "p"
+                ((tracked, _),) = await client.poll_unresolved()
+                assert tracked.io_settled and tracked.progress == aggregate
+                assert not client.unresolved and len(server.submissions) == 1
+            finally:
+                await client.close()
+    finally:
+        await stack.stop_commander()

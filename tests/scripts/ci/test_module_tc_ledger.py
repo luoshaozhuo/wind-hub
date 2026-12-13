@@ -519,6 +519,10 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
             "::test_incomplete_physical_model_fails_closed",
             "tests/energy_manager/test_runtime_service.py"
             "::test_dependency_outage_is_visible_and_shutdown_converges",
+            "tests/energy_manager/test_runtime_service.py"
+            "::test_unknown_batch_survives_restart_until_complete_settlement[False]",
+            "tests/energy_manager/test_runtime_service.py"
+            "::test_unknown_batch_survives_restart_until_complete_settlement[True]",
             "tests/energy_manager/test_fixed_slots.py::test_busy_and_overdue_slots_are_skipped",
         ),
     },
@@ -771,8 +775,6 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
             "无关 Service 不清"
             "滤波积分、RESTART_REQUIRED、配置服务不可用中的在途周期均无测试"
         ),
-        "EM-TC-05/unknown-request-id": "UNKNOWN 保留原 request_id、不自动重发 UNKNOWN 写缺",
-        "EM-TC-05/unclear-settled-commands": "未结清命令语义缺",
     },
     "cli": {
         "CLI-TC-01/safety-cancel-consistency": (

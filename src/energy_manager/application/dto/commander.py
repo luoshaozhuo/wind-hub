@@ -32,3 +32,5 @@ class TrackedRequest:
     accepted: bool
     progress: str
     io_settled: bool
+    point_ids: tuple[str, ...]
+    command_ids: tuple[str, ...]

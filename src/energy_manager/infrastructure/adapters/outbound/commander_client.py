@@ -12,6 +12,7 @@ import math
 import sqlite3
 import uuid
 from collections.abc import Awaitable
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TypeVar, cast
@@ -35,6 +36,34 @@ async def _rpc_reply(call: _Reply) -> _Reply:
 
 class CommanderAdapterError(ValueError):
     """Commander mapping or control preparation is incomplete."""
+
+
+def _is_settled(result: cmd.GetRequestResultResponse) -> bool:
+    """逐条核对终态和执行结果，再核对批次汇总。未知结果不能解除隔离。"""
+    expected = {
+        "SUCCEEDED": "CONFIRMED_SUCCESS",
+        "FAILED": "CONFIRMED_FAILURE",
+        "INTERRUPTED": "NOT_SENT",
+        "EXPIRED": "NOT_SENT",
+        "CANCELLED": "NOT_SENT",
+    }
+    if (
+        not result.io_settled
+        or not result.commands
+        or any(
+            not item.io_settled or expected.get(item.state) != item.outcome
+            for item in result.commands
+        )
+    ):
+        return False
+    outcomes = {item.outcome for item in result.commands}
+    if outcomes == {"CONFIRMED_SUCCESS"}:
+        return result.state == "SUCCEEDED"
+    if outcomes == {"NOT_SENT"}:
+        return result.state == "NOT_SENT"
+    if "CONFIRMED_SUCCESS" in outcomes:
+        return result.state == "PARTIAL"
+    return result.state == "FAILED"
 
 
 class CommanderClient:
@@ -68,20 +97,30 @@ class CommanderClient:
         try:
             if new:
                 journal.execute(
-                    "INSERT INTO pending(request_id,cycle_ids,command_devices,accepted,progress)"
-                    " VALUES(?,?,?,?,?)",
+                    "INSERT INTO pending(request_id,cycle_ids,command_devices,accepted,progress,"
+                    "point_ids,command_ids)"
+                    " VALUES(?,?,?,?,?,?,?)",
                     (
                         tracked.request_id,
                         json.dumps(tracked.cycle_ids),
                         json.dumps(tracked.command_devices),
                         int(tracked.accepted),
                         tracked.progress,
+                        json.dumps(tracked.point_ids),
+                        json.dumps(tracked.command_ids),
                     ),
                 )
             else:
                 journal.execute(
-                    "UPDATE pending SET accepted=?,progress=? WHERE request_id=?",
-                    (int(tracked.accepted), tracked.progress, tracked.request_id),
+                    "UPDATE pending SET accepted=?,progress=?,point_ids=?,command_ids=? "
+                    "WHERE request_id=?",
+                    (
+                        int(tracked.accepted),
+                        tracked.progress,
+                        json.dumps(tracked.point_ids),
+                        json.dumps(tracked.command_ids),
+                        tracked.request_id,
+                    ),
                 )
         except sqlite3.Error as exc:
             raise CommanderAdapterError("cannot durably journal Commander request") from exc
@@ -111,8 +150,14 @@ class CommanderClient:
                 "cycle_ids TEXT NOT NULL,"
                 "command_devices TEXT NOT NULL,"
                 "accepted INTEGER NOT NULL,"
-                "progress TEXT NOT NULL)"
+                "progress TEXT NOT NULL,point_ids TEXT,command_ids TEXT)"
             )
+            # 旧日志只有设备序列。加列时保留全部未结请求，绝不清表。
+            columns = {row["name"] for row in journal.execute("PRAGMA table_info(pending)")}
+            if "point_ids" not in columns:
+                journal.execute("ALTER TABLE pending ADD COLUMN point_ids TEXT")
+            if "command_ids" not in columns:
+                journal.execute("ALTER TABLE pending ADD COLUMN command_ids TEXT")
             self._journal = journal
             for row in journal.execute("SELECT * FROM pending"):
                 ident = str(row["request_id"])
@@ -120,12 +165,28 @@ class CommanderClient:
                     raise CommanderAdapterError("corrupt Commander journal identity")
                 cycles = tuple(json.loads(row["cycle_ids"]))
                 devices = tuple(json.loads(row["command_devices"]))
-                if not all(isinstance(x, str) for x in (*cycles, *devices)):
+                points = tuple(json.loads(row["point_ids"])) if row["point_ids"] is not None else ()
+                commands = (
+                    tuple(json.loads(row["command_ids"])) if row["command_ids"] is not None else ()
+                )
+                if (
+                    not devices
+                    or not all(
+                        isinstance(x, str) and x for x in (*cycles, *devices, *points, *commands)
+                    )
+                    or (row["point_ids"] is not None and len(points) != len(devices))
+                    or (
+                        commands
+                        and (len(commands) != len(devices) or len(set(commands)) != len(commands))
+                    )
+                ):
                     raise CommanderAdapterError("corrupt Commander journal payload")
                 self._tracked[ident] = TrackedRequest(
                     request_id=ident,
                     cycle_ids=cycles,
                     command_devices=devices,
+                    point_ids=points,
+                    command_ids=commands,
                     accepted=bool(row["accepted"]),
                     progress=str(row["progress"]),
                     io_settled=False,
@@ -266,6 +327,8 @@ class CommanderClient:
                 request_id=request_key,
                 cycle_ids=tuple(x for x in (joint.p_cycle_id, joint.q_cycle_id) if x is not None),
                 command_devices=tuple(touched),
+                point_ids=tuple(item.point_id for item in request.commands),
+                command_ids=(),
                 accepted=False,
                 progress="UNKNOWN",
                 io_settled=False,
@@ -283,14 +346,12 @@ class CommanderClient:
         if receipt.request_id != request_key:
             raise CommanderAdapterError("Commander receipt request identity mismatch")
         progress = "ACCEPTED" if receipt.accepted else "REJECTED"
-        tracked = TrackedRequest(
-            request_id=request_key,
-            cycle_ids=self._tracked[request_key].cycle_ids,
-            command_devices=tuple(touched),
-            accepted=receipt.accepted,
-            progress=progress,
-            io_settled=False,
-        )
+        ids = tuple(receipt.command_ids)
+        if receipt.accepted and (
+            len(ids) != len(touched) or not all(ids) or len(set(ids)) != len(ids)
+        ):
+            raise CommanderAdapterError("invalid Commander receipt command identities")
+        tracked = replace(pending, accepted=receipt.accepted, progress=progress, command_ids=ids)
         async with self._lock:
             if receipt.accepted:
                 self._persist(tracked)
@@ -318,32 +379,26 @@ class CommanderClient:
         )
         if result.request_id != request_id:
             raise CommanderAdapterError("Commander result identity mismatch")
-        expected = {
-            "SUCCEEDED": "CONFIRMED_SUCCESS",
-            "FAILED": "CONFIRMED_FAILURE",
-            "UNKNOWN": "UNKNOWN",
-            "INTERRUPTED": "NOT_SENT",
-            "EXPIRED": "NOT_SENT",
-            "CANCELLED": "NOT_SENT",
-        }
-        terminal = bool(result.commands) and all(
-            item.state in expected and item.outcome == expected[item.state]
-            for item in result.commands
-        )
-        # Physical I/O settle is independent of command success. UNKNOWN is
-        # not released merely because a transport request returned.
-        settled = (
-            result.io_settled
-            and terminal
-            and all(item.io_settled and item.outcome != "UNKNOWN" for item in result.commands)
-        )
-        current = TrackedRequest(
-            request_id=request_id,
-            cycle_ids=previous.cycle_ids,
-            command_devices=previous.command_devices,
-            accepted=previous.accepted,
+        ids = tuple(item.command_id for item in result.commands)
+        points = tuple(item.point_id for item in result.commands)
+        devices = tuple(item.device_id for item in result.commands)
+        if (
+            devices != previous.command_devices
+            or len(set(zip(devices, points, strict=True))) != len(points)
+            or not all(ids)
+            or len(set(ids)) != len(ids)
+            or not all(points)
+            or (previous.point_ids and points != previous.point_ids)
+            or (previous.command_ids and ids != previous.command_ids)
+        ):
+            raise CommanderAdapterError("Commander result batch identity mismatch")
+        settled = _is_settled(result)
+        current = replace(
+            previous,
             progress=result.state or "UNKNOWN",
             io_settled=settled,
+            point_ids=points,
+            command_ids=ids,
         )
         async with self._lock:
             if settled:
