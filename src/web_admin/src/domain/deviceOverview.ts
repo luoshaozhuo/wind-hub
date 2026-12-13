@@ -23,6 +23,12 @@ export function latestOutstandingEvents(units: readonly EnergyDevice[]) {
     alarms: events.filter((event) => event.level === 'warning' && event.acknowledgedAt === null),
   }
 }
+type DeviceSensorSeed = {
+  rotorRpm: number
+  coolantC: number
+  vibrationMs2: number
+  phase: number
+}
 export type DeviceMonitorState = {
   gridConnected: boolean
   running: boolean
@@ -30,6 +36,8 @@ export type DeviceMonitorState = {
   yawDeg: number
   pitchDeg: number
   alarms: DeviceMonitorAlarm[]
+  powerCurve?: readonly (readonly [windMs: number, powerKw: number])[]
+  sensorSeed?: DeviceSensorSeed
   resumeKw: number
   resumeKvar: number
 }
@@ -40,6 +48,54 @@ export type DeviceMonitorFrame = {
   pitchDeg: number | null
   yawDeg: number | null
   windSpeed: number | null
+  blade2Deg: number | null
+  blade3Deg: number | null
+  rotorRpm: number | null
+  coolantC: number | null
+  vibrationMs2: number | null
+}
+
+/** Interpolate only within the supplied curve and never substitute a measured or rated value. */
+export function theoreticalDevicePower(
+  wind: number | null | undefined,
+  curve: DeviceMonitorState['powerCurve'],
+): number | null {
+  if (wind == null || !Number.isFinite(wind) || !curve?.length) return null
+  const first = curve[0]!
+  const last = curve[curve.length - 1]!
+  if (
+    wind < first[0] ||
+    wind > last[0] ||
+    curve.some(
+      ([v, p], i) =>
+        !Number.isFinite(v) || !Number.isFinite(p) || p < 0 || (i > 0 && v <= curve[i - 1]![0]),
+    )
+  )
+    return null
+  for (const [i, next] of curve.entries()) {
+    if (wind === next[0]) return next[1]
+    if (i > 0 && wind < next[0]) {
+      const prev = curve[i - 1]!
+      return prev[1] + ((wind - prev[0]) / (next[0] - prev[0])) * (next[1] - prev[1])
+    }
+  }
+  return null
+}
+
+export function deviceTileSnapshot(unit: EnergyDevice, frame?: EnergyFrame | null) {
+  const sample = unit.communicating && unit.quality === 'GOOD' ? frame?.units[unit.id] : undefined
+  const { faults, alarms } = latestOutstandingEvents([unit])
+  return {
+    status: !unit.communicating
+      ? ('offline' as const)
+      : unit.monitor.running
+        ? ('running' as const)
+        : ('stopped' as const),
+    event: faults[0] ?? alarms[0],
+    actual: sample?.[0] ?? null,
+    limit: unit.communicating ? unit.monitor.limitKw : undefined,
+    theoretical: theoreticalDevicePower(sample?.[2], unit.monitor.powerCurve),
+  }
 }
 
 export const deviceAngleLimits = { pitch: { min: 0, max: 90 }, yaw: { min: -180, max: 180 } }
@@ -59,17 +115,34 @@ export function deviceMonitorWindow(
   telemetry: EnergyTelemetry,
   id: string,
   end: number,
+  device?: EnergyDevice,
 ): DeviceMonitorFrame[] {
   return Array.from({ length: 61 }, (_, i) => {
     const at = end - (60 - i) * 1000
-    const unit = sampleEnergyFrame(telemetry, at).units[id]
+    const available = !device || (device.communicating && device.quality === 'GOOD')
+    const unit = available ? sampleEnergyFrame(telemetry, at).units[id] : undefined
+    const seed = available && unit?.[2] != null ? device?.monitor.sensorSeed : undefined
+    const running = unit?.[9] === 1
+    const pitch = unit?.[3] ?? null
+    const elapsed = (at - telemetry.initial.at) / 1000
+    const wave = (period: number, phase = 0) =>
+      Math.sin((elapsed / period) * Math.PI * 2 + (seed?.phase ?? 0) + phase)
+    const blade = (offset: number, phase: number) =>
+      seed && pitch != null
+        ? Math.max(0, Math.min(90, pitch + offset + 0.08 * wave(11, phase)))
+        : null
     return {
       at,
       powerKw: unit?.[0] ?? null,
       reactiveKvar: unit?.[1] ?? null,
       windSpeed: unit?.[2] ?? null,
-      pitchDeg: unit?.[3] ?? null,
+      pitchDeg: pitch,
       yawDeg: unit?.[4] ?? null,
+      blade2Deg: blade(0.2, 1),
+      blade3Deg: blade(-0.15, 2),
+      rotorRpm: seed ? (running ? seed.rotorRpm + 0.35 * wave(17) : 0) : null,
+      coolantC: seed ? seed.coolantC + 1.1 * wave(90) : null,
+      vibrationMs2: seed ? (running ? seed.vibrationMs2 + 0.14 * wave(13) : 0.04) : null,
     }
   })
 }

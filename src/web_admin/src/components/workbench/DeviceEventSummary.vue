@@ -91,6 +91,7 @@ const stamp = (at: number) => formatTimestamp(new Date(at))
   gap: var(--app-space-1);
 }
 .event-title {
+  gap: var(--app-space-2);
   line-height: var(--app-line-height-compact);
 }
 .event-more {
@@ -98,11 +99,16 @@ const stamp = (at: number) => formatTimestamp(new Date(at))
   color: var(--app-text-secondary);
 }
 .event-indicator {
+  box-sizing: content-box;
   flex: none;
+  padding: var(--app-space-1);
   color: var(--app-status-warning);
+  background: var(--el-color-warning-light-9);
+  border-radius: var(--app-control-radius);
 }
 [data-kind='faults'] .event-indicator {
   color: var(--app-status-fault);
+  background: var(--el-color-danger-light-9);
 }
 .event-open {
   position: absolute;

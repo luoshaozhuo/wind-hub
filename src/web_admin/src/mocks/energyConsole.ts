@@ -18,6 +18,18 @@ function trajectory(at: number, start: number, end: number, targetKw: number | n
   }))
 }
 
+// Illustrative 3 MW turbine curve for the seeded wind farm; not an OEM or dispatch curve.
+const demoPowerCurve = [
+  [0, 0],
+  [3, 0],
+  [5, 240],
+  [7, 720],
+  [9, 1770],
+  [11, 2760],
+  [12, 3000],
+  [25, 3000],
+] as const
+
 export function makeEnergyState(at = Date.now()): EnergyState {
   const devices = [
     { measuredKw: 1610, measuredKvar: 105, nacelleWindSpeed: 8.9, group: 'A01' },
@@ -39,6 +51,16 @@ export function makeEnergyState(at = Date.now()): EnergyState {
       limitKw: index === 3 ? 800 : null,
       yawDeg: [-5.3, 8.7, 3.2, -11.6, 0][index]!,
       pitchDeg: [5.1, 6.3, 7.5, 13.8, 0][index]!,
+      powerCurve: demoPowerCurve,
+      sensorSeed:
+        index < 4
+          ? {
+              rotorRpm: 11.2 - 0.8 * index,
+              coolantC: 34 + 1.5 * index,
+              vibrationMs2: 0.55 + 0.16 * index,
+              phase: index * 0.7,
+            }
+          : undefined,
       resumeKw: sample.measuredKw,
       resumeKvar: sample.measuredKvar,
       alarms:

@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { resolveLocation } from '../src/domain/workspaces'
 import {
   deviceMonitorWindow,
+  deviceTileSnapshot,
+  theoreticalDevicePower,
   latestOutstandingEvents,
   summarizeEquipment,
   withDemoGridRequests,
@@ -33,7 +35,7 @@ describe('设备总览 Mock', () => {
     })
     const frames = deviceMonitorWindow(state.telemetry, device, at)
     expect(frames).toHaveLength(61)
-    expect(frames[60]).toEqual({
+    expect(frames[60]).toMatchObject({
       at,
       powerKw: 1610,
       reactiveKvar: 105,
@@ -84,6 +86,75 @@ describe('设备总览 Mock', () => {
     expect(alarms[1]?.device).toBe(offline.id)
     expect(offline.monitor.alarms).toEqual(before)
     expect(latestOutstandingEvents([])).toEqual({ faults: [], alarms: [] })
+  })
+  it('宫格区分停机与失联，并独立显示理论、实测与限功率', () => {
+    const state = start()
+    const sample = sampleEnergyFrame(state.telemetry, at)
+    const online = state.devices[0]!
+    const limited = state.devices[3]!
+    const offline = state.devices[4]!
+    expect(deviceTileSnapshot(online, sample)).toMatchObject({
+      actual: 1610,
+      limit: null,
+      status: 'running',
+    })
+    expect(deviceTileSnapshot(online, sample).theoretical).toBeCloseTo(1717.5)
+    expect(deviceTileSnapshot(limited, sample)).toMatchObject({
+      limit: 800,
+      event: { level: 'warning', id: 'limit' },
+    })
+    expect(deviceTileSnapshot(offline, sample)).toMatchObject({
+      actual: null,
+      limit: undefined,
+      theoretical: null,
+      status: 'offline',
+      event: { level: 'error', id: 'comms' },
+    })
+    const stoptime = at + 1000
+    applyEnergyOperation(state, { action: 'set-unit-running', device, running: false }, stoptime)
+    expect(
+      deviceTileSnapshot(online, sampleEnergyFrame(state.telemetry, stoptime + 21_000)),
+    ).toMatchObject({ actual: 0, status: 'stopped' })
+    expect(deviceTileSnapshot(online).theoretical).toBeNull()
+    expect(theoreticalDevicePower(8, undefined)).toBeNull()
+    expect(
+      theoreticalDevicePower(8, [
+        [0, 0],
+        [7, 100],
+      ]),
+    ).toBeNull()
+    expect(
+      theoreticalDevicePower(8, [
+        [9, 200],
+        [7, 100],
+      ]),
+    ).toBeNull()
+  })
+  it('机组明细与趋势使用同一套示例感知读数，失联或无模型时留空', () => {
+    const state = start()
+    const running = state.devices[0]!
+    const onlineFrames = deviceMonitorWindow(state.telemetry, device, at, running)
+    const latest = onlineFrames.at(-1)!
+    expect(latest.rotorRpm).toBeCloseTo(11.2)
+    expect(latest.coolantC).toBeCloseTo(34)
+    expect(latest.vibrationMs2).toBeGreaterThan(0)
+    expect(latest.blade2Deg).toBeGreaterThan(latest.pitchDeg!)
+    expect(latest.blade3Deg).toBeLessThan(latest.pitchDeg!)
+    expect(onlineFrames[0]?.rotorRpm).not.toBe(latest.rotorRpm)
+    expect(deviceMonitorWindow(state.telemetry, device, at).at(-1)?.rotorRpm).toBeNull()
+    const offline = state.devices[4]!
+    expect(deviceMonitorWindow(state.telemetry, offline.id, at, offline).at(-1)).toMatchObject({
+      rotorRpm: null,
+      coolantC: null,
+      vibrationMs2: null,
+      blade2Deg: null,
+      blade3Deg: null,
+      windSpeed: null,
+    })
+    applyEnergyOperation(state, { action: 'set-unit-running', device, running: false }, at + 1000)
+    expect(deviceMonitorWindow(state.telemetry, device, at + 1000, running).at(-1)?.rotorRpm).toBe(
+      0,
+    )
   })
   it('不依赖页首使能，拒绝离线控制且桨距和偏航仅允许停机手动', () => {
     const state = start()

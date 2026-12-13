@@ -3,7 +3,13 @@ import { computed, ref, watch } from 'vue'
 import type { EChartsOption } from 'echarts'
 import { energyUnitModes, energyUnitTargetLimits } from '../../domain/workbench'
 import type { EnergyDevice, EnergyOperation } from '../../domain/workbench'
-import { deviceAngleLimits, type DeviceMonitorFrame } from '../../domain/deviceOverview'
+import {
+  deviceAngleLimits,
+  deviceTileSnapshot,
+  type DeviceMonitorFrame,
+} from '../../domain/deviceOverview'
+import type { EnergyFrame } from '../../domain/energyTelemetry'
+import { formatMeasurement } from '../../utils/format'
 import {
   baseChartOption,
   waveformLine,
@@ -21,6 +27,7 @@ const props = defineProps<{
   farm: string
   unit?: EnergyDevice
   frames: readonly DeviceMonitorFrame[]
+  liveFrame?: EnergyFrame | null
   busy: boolean
   authorizationEnabled: boolean
 }>()
@@ -31,10 +38,15 @@ const emit = defineEmits<{
 
 const metrics = [
   { key: 'powerKw', label: '有功功率', unit: 'kW' },
-  { key: 'pitchDeg', label: '桨距角', unit: '°' },
+  { key: 'pitchDeg', label: '叶片 1 桨距角', unit: '°' },
   { key: 'yawDeg', label: '偏航角', unit: '°' },
   { key: 'windSpeed', label: '风速', unit: 'm/s' },
   { key: 'reactiveKvar', label: '无功功率', unit: 'kvar' },
+  { key: 'blade2Deg', label: '叶片 2 桨距角', unit: '°' },
+  { key: 'blade3Deg', label: '叶片 3 桨距角', unit: '°' },
+  { key: 'rotorRpm', label: '叶轮转速', unit: 'rpm' },
+  { key: 'coolantC', label: '变流器冷却水温', unit: '°C' },
+  { key: 'vibrationMs2', label: '机舱振动加速度', unit: 'm/s²' },
 ] as const
 const selected = useTrendPreference(
   () => JSON.stringify([props.farm, 'device-drawer', props.unit?.id]),
@@ -49,6 +61,40 @@ const online = computed(() => props.unit?.communicating === true)
 const canOperate = computed(() => !props.busy && online.value && !!props.unit?.ready)
 const manual = computed(() => props.unit?.generationMode === 'manual')
 const activeMetrics = computed(() => metrics.filter(({ key }) => selected.value.includes(key)))
+const unitReading = computed(() => props.unit && deviceTileSnapshot(props.unit, props.liveFrame))
+const latest = computed(() => props.frames[props.frames.length - 1])
+const summaryReadings = computed<{ label: string; value: string; unit?: string }[]>(() => {
+  const unit = props.unit
+  if (!unit) return []
+  const live = unitReading.value
+  const current = latest.value
+  const mode = energyUnitModes.find(({ id }) => id === unit.generationMode)?.label
+  const reading = (label: string, value: number | null | undefined, unit: string) => ({
+    label,
+    value: formatMeasurement(value),
+    unit: value == null ? undefined : unit,
+  })
+  return [
+    { label: '机组型号', value: unit.model },
+    { label: '分组', value: unit.group },
+    reading('额定功率', unit.ratedKw, 'kW'),
+    { label: '控制模式', value: online.value ? (mode ?? '—') : '—' },
+    reading('实测有功', live?.actual, 'kW'),
+    reading('实测无功', current?.reactiveKvar, 'kvar'),
+    live?.limit === null
+      ? { label: '限功率', value: '不限' }
+      : reading('限功率', live?.limit, 'kW'),
+    reading('理论有功（估算）', live?.theoretical, 'kW'),
+    reading('机舱风速', current?.windSpeed, 'm/s'),
+    reading('叶轮转速', current?.rotorRpm, 'rpm'),
+    reading('偏航角', current?.yawDeg, '°'),
+    reading('叶片 1 桨距角', current?.pitchDeg, '°'),
+    reading('叶片 2 桨距角', current?.blade2Deg, '°'),
+    reading('叶片 3 桨距角', current?.blade3Deg, '°'),
+    reading('变流器冷却水温', current?.coolantC, '°C'),
+    reading('机舱振动加速度', current?.vibrationMs2, 'm/s²'),
+  ]
+})
 const blockedReason = computed(() => {
   if (!online.value) return '通信中断，操作不可用'
   if (!props.unit?.ready) return '机组未就绪，操作不可用'
@@ -139,12 +185,15 @@ function setAngle(axis: 'pitch' | 'yaw') {
 
 const lanePlotHeight = 58
 const laneGap = 32
+const chartTop = computed(() =>
+  activeMetrics.value.length <= 4 ? 35 : activeMetrics.value.length <= 7 ? 67 : 90,
+)
 const chartHeight = computed(
-  () => 59 + Math.max(1, activeMetrics.value.length) * (lanePlotHeight + laneGap),
+  () => chartTop.value + 24 + Math.max(1, activeMetrics.value.length) * (lanePlotHeight + laneGap),
 )
 const option = computed<EChartsOption>(() => {
   const base = baseChartOption()
-  const palette = workbenchTrendPalette()
+  const palette = workbenchTrendPalette(metrics.length)
   const axes = activeMetrics.value
   const start = props.frames[0]?.at
   const end = props.frames[props.frames.length - 1]?.at
@@ -159,7 +208,7 @@ const option = computed<EChartsOption>(() => {
     legend: workbenchTrendLegend(base.textStyle),
     tooltip: workbenchLaneTooltip(activeSeries.map(({ unit }) => unit)),
     ...workbenchTrendLanes(activeSeries, {
-      top: 35,
+      top: chartTop.value,
       laneGap,
       height: chartHeight.value,
       from: start,
@@ -199,17 +248,43 @@ const option = computed<EChartsOption>(() => {
     @update:model-value="emit('update:modelValue', $event)"
   >
     <div v-if="unit" class="workbench-stack device-drawer">
-      <div class="device-drawer-status">
-        <el-tag :type="online ? 'success' : 'warning'" effect="plain">
-          {{ online ? '通信正常' : '通信中断' }}
-        </el-tag>
-        <el-tag type="info" effect="plain">{{
-          online ? (unit.monitor.running ? '运行中' : '已停机') : '状态未知'
-        }}</el-tag>
-        <span v-if="blockedReason" class="app-caption">{{ blockedReason }}</span>
-      </div>
+      <section
+        class="device-drawer-section device-info-section"
+        aria-labelledby="device-info-heading"
+      >
+        <header class="device-drawer-status device-trend-header">
+          <h2 id="device-info-heading" class="app-panel-title">机组信息</h2>
+          <div class="device-drawer-status">
+            <el-tag size="small" :type="online ? 'success' : 'danger'" effect="plain">
+              {{ online ? '通信正常' : '通信中断' }}
+            </el-tag>
+            <el-tag size="small" type="info" effect="plain">
+              {{ online ? (unit.monitor.running ? '运行中' : '已停机') : '状态未知' }}
+            </el-tag>
+            <el-tag
+              v-if="unitReading?.event"
+              size="small"
+              :type="unitReading.event.level === 'error' ? 'danger' : 'warning'"
+              effect="plain"
+              >{{ unitReading.event.message }}{{ online ? '' : '（末次）' }}</el-tag
+            >
+            <span v-else class="app-caption">{{ online ? '无未恢复故障' : '故障状态未知' }}</span>
+          </div>
+        </header>
+        <dl class="device-info-grid">
+          <div v-for="reading in summaryReadings" :key="reading.label">
+            <dt>{{ reading.label }}</dt>
+            <dd>
+              {{ reading.value }} <small v-if="reading.unit">{{ reading.unit }}</small>
+            </dd>
+          </div>
+        </dl>
+      </section>
       <section class="device-drawer-section" aria-labelledby="device-control-heading">
-        <h2 id="device-control-heading" class="app-panel-title">机组控制</h2>
+        <div class="device-drawer-status device-trend-header">
+          <h2 id="device-control-heading" class="app-panel-title">机组控制</h2>
+          <span v-if="blockedReason" class="app-caption">{{ blockedReason }}</span>
+        </div>
         <div class="device-drawer-controls">
           <section class="device-command">
             <label class="app-caption" for="device-drawer-mode">发电模式</label>
@@ -403,6 +478,31 @@ const option = computed<EChartsOption>(() => {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--app-space-2);
+}
+.device-drawer-section.device-info-section {
+  border-block-start: 0;
+  padding-block-start: 0;
+}
+.device-info-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: var(--app-space-2) var(--app-space-3);
+  margin: 0;
+  padding: var(--app-space-3);
+  border-radius: var(--app-control-radius);
+  background: var(--app-bg-subtle);
+}
+.device-info-grid dt,
+.device-info-grid small {
+  color: var(--app-text-secondary);
+  font-size: var(--app-font-caption);
+}
+.device-info-grid dd {
+  margin: var(--app-space-1) 0 0;
+  color: var(--app-text-primary);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--app-font-body);
+  font-weight: var(--app-font-weight-semibold);
 }
 .device-drawer-controls {
   display: grid;

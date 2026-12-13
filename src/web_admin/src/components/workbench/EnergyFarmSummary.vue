@@ -67,7 +67,12 @@ const statsLabels = [
 <template>
   <section class="farm-summary" aria-label="全场运行概览">
     <div class="farm-kpis">
-      <WorkbenchPanel compact title="机组状态" class="farm-kpi-card farm-engagement-card">
+      <WorkbenchPanel
+        compact
+        title="机组状态"
+        body-class="farm-kpi-body"
+        class="farm-kpi-card farm-engagement-card"
+      >
         <template #title
           ><el-icon><WindPower /></el-icon>机组状态</template
         >
@@ -91,7 +96,7 @@ const statsLabels = [
           </div>
         </dl>
       </WorkbenchPanel>
-      <WorkbenchPanel compact title="并网功率" class="farm-kpi-card">
+      <WorkbenchPanel compact title="并网功率" body-class="farm-kpi-body" class="farm-kpi-card">
         <template #title
           ><el-icon><Lightning /></el-icon>并网功率</template
         >
@@ -117,7 +122,7 @@ const statsLabels = [
           </div>
         </dl>
       </WorkbenchPanel>
-      <WorkbenchPanel compact title="纳入控制机组" class="farm-kpi-card">
+      <WorkbenchPanel compact title="纳入控制机组" body-class="farm-kpi-body" class="farm-kpi-card">
         <template #title
           ><el-icon><Operation /></el-icon>纳入控制机组</template
         >
@@ -144,7 +149,7 @@ const statsLabels = [
           </div>
         </dl>
       </WorkbenchPanel>
-      <WorkbenchPanel compact title="机舱风速" class="farm-kpi-card">
+      <WorkbenchPanel compact title="机舱风速" body-class="farm-kpi-body" class="farm-kpi-card">
         <template #title
           ><el-icon><DataLine /></el-icon>机舱风速</template
         >
@@ -162,7 +167,7 @@ const statsLabels = [
           </div>
         </dl>
       </WorkbenchPanel>
-      <WorkbenchPanel compact title="测风塔" class="farm-kpi-card">
+      <WorkbenchPanel compact title="测风塔" body-class="farm-kpi-body" class="farm-kpi-card">
         <template #title
           ><el-icon><Compass /></el-icon>测风塔</template
         >
@@ -279,7 +284,17 @@ const statsLabels = [
   gap: var(--app-space-3);
 }
 .farm-kpi-card {
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  row-gap: 0;
   min-width: 0;
+}
+.farm-kpi-card :deep(.farm-kpi-body) {
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+  row-gap: 0;
 }
 .farm-kpi-card :deep(.app-panel-title) {
   display: flex;
@@ -296,6 +311,7 @@ const statsLabels = [
   display: grid;
   gap: var(--app-space-1);
   align-items: baseline;
+  align-content: start;
 }
 .farm-engagement-card {
   position: relative;

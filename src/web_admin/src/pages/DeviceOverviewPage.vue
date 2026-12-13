@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { Grid, Lightning, Odometer, WindPower } from '@element-plus/icons-vue'
 import WorkbenchHeader from '../components/workbench/WorkbenchHeader.vue'
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
 import DeviceEventSummary from '../components/workbench/DeviceEventSummary.vue'
+import DeviceStatusGrid from '../components/workbench/DeviceStatusGrid.vue'
 import DeviceOverviewCards from '../components/workbench/DeviceOverviewCards.vue'
 import DeviceOverviewDrawer from '../components/workbench/DeviceOverviewDrawer.vue'
 import TurbineMultiAxisTrend from '../components/workbench/TurbineMultiAxisTrend.vue'
@@ -69,6 +71,25 @@ const farmFrames = computed(() =>
     ? withDemoGridRequests(energyWindow(data.value.telemetry, chartEnd.value, minutes.value))
     : [],
 )
+const onlinePercent = computed(() =>
+  overview.value.total ? (overview.value.online / overview.value.total) * 100 : 0,
+)
+const recentPowerPath = computed(() => {
+  const end = chartEnd.value
+  const from = end - 60_000
+  const samples = farmFrames.value.filter(({ at, farm }) => at >= from && Number.isFinite(farm[0]))
+  if (samples.length < 2) return ''
+  const values = samples.map(({ farm }) => farm[0]!)
+  const low = Math.min(...values)
+  const span = Math.max(...values) - low
+  return samples
+    .map(({ at, farm }, i) => {
+      const x = 1 + ((at - from) / 60_000) * 98
+      const y = span ? 15 - ((farm[0]! - low) / span) * 12 : 9
+      return (i === 0 ? 'M' : 'L') + x.toFixed(2) + ' ' + y.toFixed(2)
+    })
+    .join(' ')
+})
 const trendSeries = computed((): TurbineTrendSeries[] =>
   trendLabels.map((metric) => ({
     pointId: metric.id,
@@ -80,7 +101,7 @@ const trendSeries = computed((): TurbineTrendSeries[] =>
 )
 const deviceFrames = computed(() =>
   drawerOpen.value && device.value && data.value
-    ? deviceMonitorWindow(data.value.telemetry, device.value.id, chartEnd.value)
+    ? deviceMonitorWindow(data.value.telemetry, device.value.id, chartEnd.value, device.value)
     : [],
 )
 const gridMode = computed(() => {
@@ -131,6 +152,12 @@ async function submit(operation: EnergyOperation, label: string) {
     <template v-else-if="data">
       <div class="equipment-metrics" aria-label="全场状态摘要">
         <WorkbenchPanel compact title="并网运行" class="equipment-kpi-card">
+          <template #title>
+            <span class="equipment-summary-title">
+              <el-icon class="equipment-summary-icon" aria-hidden="true"><Odometer /></el-icon>
+              并网运行
+            </span>
+          </template>
           <template #actions>
             <div class="equipment-mode">
               <span class="app-caption">控制模式</span>
@@ -146,26 +173,61 @@ async function submit(operation: EnergyOperation, label: string) {
           </template>
           <dl class="equipment-kpis">
             <div class="equipment-kpi">
-              <dt>并网功率</dt>
+              <dt>
+                <el-icon aria-hidden="true"><Lightning /></el-icon> 并网功率
+              </dt>
               <dd>
-                <span>有功</span> <strong>{{ show(snapshot?.farm[0]) }}</strong> <small>kW</small>
+                <span>有功</span>
+                <strong class="equipment-number">{{ show(snapshot?.farm[0]) }}</strong>
+                <small>kW</small>
               </dd>
               <dd>
                 <span>无功</span> <strong>{{ show(snapshot?.farm[1]) }}</strong> <small>kvar</small>
               </dd>
+              <dd v-if="recentPowerPath" class="equipment-mini">
+                <svg
+                  viewBox="0 0 100 16"
+                  preserveAspectRatio="none"
+                  role="img"
+                  aria-label="最近一分钟并网有功趋势"
+                >
+                  <title>最近一分钟并网有功趋势</title>
+                  <path
+                    :d="recentPowerPath"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.4"
+                    vector-effect="non-scaling-stroke"
+                  />
+                </svg>
+              </dd>
             </div>
             <div class="equipment-kpi">
-              <dt>机组接入</dt>
+              <dt>
+                <el-icon aria-hidden="true"><Grid /></el-icon> 机组接入
+              </dt>
               <dd>
                 <span>并网设备</span>
-                <strong>{{ overview.connected }} / {{ overview.total }}</strong>
+                <strong class="equipment-number"
+                  >{{ overview.connected }} / {{ overview.total }}</strong
+                >
               </dd>
               <dd>
                 <span>通信正常</span> <strong>{{ overview.online }} / {{ overview.total }}</strong>
               </dd>
+              <dd v-if="overview.total" class="equipment-mini">
+                <el-progress
+                  :percentage="onlinePercent"
+                  :show-text="false"
+                  :stroke-width="4"
+                  aria-label="通信正常机组比例"
+                />
+              </dd>
             </div>
             <div class="equipment-kpi">
-              <dt>全场风速中位数</dt>
+              <dt>
+                <el-icon aria-hidden="true"><WindPower /></el-icon> 全场风速中位数
+              </dt>
               <dd class="equipment-wind">
                 <strong>{{ show(overview.wind[2]) }}</strong> <small>m/s</small>
               </dd>
@@ -179,31 +241,38 @@ async function submit(operation: EnergyOperation, label: string) {
         <DeviceEventSummary kind="faults" :events="outstanding.faults" />
         <DeviceEventSummary kind="alarms" :events="outstanding.alarms" />
       </div>
-      <WorkbenchPanel compact title="全场并网趋势">
-        <template #actions>
-          <el-segmented
-            v-model="minutes"
-            size="small"
-            :options="periods"
-            aria-label="并网趋势时长"
+      <div class="equipment-live-row">
+        <WorkbenchPanel compact title="全场并网趋势">
+          <template #actions>
+            <el-segmented
+              v-model="minutes"
+              size="small"
+              :options="periods"
+              aria-label="并网趋势时长"
+            />
+          </template>
+          <TurbineMultiAxisTrend
+            device="全场"
+            :preference="farm + ':overview-trend'"
+            :series="trendSeries"
+            :extent="trendExtent"
+            :legend-items="trendLabels"
+            chart-label="全场并网趋势 · 共享时间轴"
+            omit-title
           />
-        </template>
-        <TurbineMultiAxisTrend
-          device="全场"
-          :preference="farm + ':overview-trend'"
-          :series="trendSeries"
-          :extent="trendExtent"
-          :legend-items="trendLabels"
-          chart-label="全场并网趋势 · 共享时间轴"
-          omit-title
-        />
-      </WorkbenchPanel>
+        </WorkbenchPanel>
+        <WorkbenchPanel compact title="机组实时状态">
+          <template #actions><span class="app-caption">理论有功 · 曲线估算</span></template>
+          <DeviceStatusGrid :units="data.devices" :frame="snapshot" @select="openDevice" />
+        </WorkbenchPanel>
+      </div>
       <DeviceOverviewCards :units="data.devices" @select="openDevice" />
       <DeviceOverviewDrawer
         v-model="drawerOpen"
         :farm="farm"
         :unit="device"
         :frames="deviceFrames"
+        :live-frame="snapshot"
         :busy="busy"
         :authorization-enabled="data.enabled"
         @operation="submit"
@@ -217,6 +286,19 @@ async function submit(operation: EnergyOperation, label: string) {
 .equipment-overview {
   container-type: inline-size;
 }
+.equipment-live-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--app-space-3);
+}
+.equipment-live-row > * {
+  min-width: 0;
+}
+@container (min-width: 55rem) {
+  .equipment-live-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 .equipment-metrics {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -225,6 +307,19 @@ async function submit(operation: EnergyOperation, label: string) {
 .equipment-kpi-card {
   grid-column: 1 / -1;
   min-width: 0;
+}
+.equipment-summary-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--app-space-2);
+}
+.equipment-summary-icon {
+  box-sizing: content-box;
+  flex: none;
+  padding: var(--app-space-1);
+  color: var(--app-status-info);
+  background: var(--el-color-primary-light-9);
+  border-radius: var(--app-control-radius);
 }
 .equipment-mode {
   display: flex;
@@ -255,10 +350,17 @@ async function submit(operation: EnergyOperation, label: string) {
   border-inline-start: 1px solid var(--app-border-soft);
 }
 .equipment-kpi dt {
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-1);
   margin-block-end: var(--app-space-2);
   color: var(--app-text-secondary);
   font-size: var(--app-font-label);
   font-weight: var(--app-font-weight-medium);
+}
+.equipment-kpi dt .el-icon {
+  flex: none;
+  color: var(--app-status-info);
 }
 .equipment-kpi dd {
   margin: 0;
@@ -276,6 +378,18 @@ async function submit(operation: EnergyOperation, label: string) {
   color: var(--app-text-secondary);
   font-size: var(--app-font-caption);
 }
+.equipment-mini {
+  display: grid;
+  align-items: center;
+  height: var(--app-space-4);
+  color: var(--app-trend-1);
+}
+.equipment-mini svg {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+}
+.equipment-number,
 .equipment-wind > strong {
   font-size: var(--app-font-section-title);
   font-weight: var(--app-font-weight-semibold);
@@ -289,7 +403,7 @@ async function submit(operation: EnergyOperation, label: string) {
 .equipment-quartiles span {
   white-space: nowrap;
 }
-@container (min-width: 66rem) {
+@container (min-width: 54rem) {
   .equipment-metrics {
     grid-template-columns: minmax(0, 2.15fr) repeat(2, minmax(0, 1fr));
   }
