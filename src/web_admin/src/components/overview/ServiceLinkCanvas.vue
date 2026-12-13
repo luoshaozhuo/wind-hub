@@ -52,6 +52,7 @@ const nodes = computed<Node[]>((previous) => {
       return {
         id: node.id,
         type: 'service',
+        data: {},
         position: { x, y },
       }
     })
