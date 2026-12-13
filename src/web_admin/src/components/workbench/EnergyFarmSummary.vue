@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { Compass, DataLine, Lightning, WindPower } from '@element-plus/icons-vue'
+import { Compass, DataLine, Lightning, Operation, WindPower } from '@element-plus/icons-vue'
 import WorkbenchPanel from './WorkbenchPanel.vue'
-import { summarizeFarmDevices } from '../../domain/energyFarmOverview'
+import { summarizeControlScope, summarizeFarmDevices } from '../../domain/energyFarmOverview'
 import type { EnergyDevice } from '../../domain/workbench'
 
 const props = defineProps<{
@@ -14,6 +14,7 @@ const props = defineProps<{
   metMast: { windSpeed: number; direction: number; temperature: number }
 }>()
 const summary = computed(() => summarizeFarmDevices(props.devices))
+const scope = computed(() => summarizeControlScope(props.devices, props.controlDevices))
 const emit = defineEmits<{ save: [ids: string[], done: () => void] }>()
 const opened = ref(false)
 const group = ref('all')
@@ -117,9 +118,38 @@ const statsLabels = [
           </div>
         </dl>
       </WorkbenchPanel>
-      <WorkbenchPanel compact title="机舱平均风速" class="farm-kpi-card">
+      <WorkbenchPanel compact title="纳入控制机组" class="farm-kpi-card">
         <template #title
-          ><el-icon><DataLine /></el-icon>机舱平均风速</template
+          ><el-icon><Operation /></el-icon>纳入控制机组</template
+        >
+        <div class="farm-leading">
+          <span :title="scope.activeKw === null ? '有机组缺少实时有功读数，无法汇总' : undefined"
+            ><b class="app-metric">{{ fmt(scope.activeKw) }}</b>
+            <small class="app-caption">kW</small></span
+          >
+          <span class="app-caption">实时总有功 · {{ scope.count }} 台</span>
+        </div>
+        <dl class="farm-secondary farm-power-detail">
+          <div>
+            <dt class="app-caption">实时总无功</dt>
+            <dd
+              :title="scope.reactiveKvar === null ? '有机组缺少实时无功读数，无法汇总' : undefined"
+            >
+              {{ fmt(scope.reactiveKvar) }} <small class="app-caption">kvar</small>
+            </dd>
+          </div>
+          <div>
+            <dt class="app-caption">总额定容量</dt>
+            <dd>
+              {{ fmt(scope.ratedKw === null ? null : scope.ratedKw / 1000) }}
+              <small class="app-caption">MW</small>
+            </dd>
+          </div>
+        </dl>
+      </WorkbenchPanel>
+      <WorkbenchPanel compact title="机舱风速" class="farm-kpi-card">
+        <template #title
+          ><el-icon><DataLine /></el-icon>机舱风速</template
         >
         <div class="farm-leading">
           <span
@@ -128,7 +158,7 @@ const statsLabels = [
           >
           <span class="app-caption">中位数</span>
         </div>
-        <dl class="farm-quartiles">
+        <dl class="farm-secondary farm-quartiles">
           <div v-for="[key, title, i] in statsLabels" :key="key" :title="title">
             <dt class="app-caption">{{ key }}</dt>
             <dd>{{ fmt(summary.wind[i]) }}</dd>
@@ -248,7 +278,7 @@ const statsLabels = [
 }
 .farm-kpis {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: var(--app-space-3);
 }
 .farm-kpi-card {
@@ -314,7 +344,6 @@ const statsLabels = [
 }
 .farm-quartiles {
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  margin: var(--app-space-1) 0 0;
 }
 .farm-summary dd {
   margin: 0;
@@ -327,6 +356,11 @@ const statsLabels = [
   font-variant-numeric: tabular-nums;
 }
 @container (max-width: 53rem) {
+  .farm-kpis {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@container (max-width: 42rem) {
   .farm-kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

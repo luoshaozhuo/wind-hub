@@ -41,3 +41,31 @@ export function summarizeFarmDevices(devices: readonly FarmOverviewDevice[]) {
     wind: [quantile(0), quantile(0.25), quantile(0.5), quantile(0.75), quantile(1)] as const,
   }
 }
+
+type ControlScopeDevice = Pick<
+  FarmOverviewDevice,
+  'id' | 'communicating' | 'measuredKw' | 'measuredKvar'
+> & { ratedKw: number; quality: 'GOOD' | 'NOT_COLLECTED' }
+
+export function summarizeControlScope(
+  devices: readonly ControlScopeDevice[],
+  ids: readonly string[],
+) {
+  const scope = new Set(ids)
+  const members = devices.filter(({ id }) => scope.has(id))
+  function total(field: 'measuredKw' | 'measuredKvar') {
+    const sampled = members.filter(
+      (unit) => unit.communicating && unit.quality === 'GOOD' && Number.isFinite(unit[field]),
+    )
+    return sampled.length === members.length && members.length === scope.size
+      ? sampled.reduce((sum, unit) => sum + unit[field], 0)
+      : null
+  }
+  return {
+    count: scope.size,
+    activeKw: total('measuredKw'),
+    reactiveKvar: total('measuredKvar'),
+    ratedKw:
+      members.length === scope.size ? members.reduce((sum, unit) => sum + unit.ratedKw, 0) : null,
+  }
+}
