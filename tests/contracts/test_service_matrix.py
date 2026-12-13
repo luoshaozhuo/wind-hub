@@ -1,8 +1,8 @@
-"""51 个 RPC 的 Service Descriptor 矩阵：6 个 Service 各含 9/11/8/4/10/9 个方法。
+"""73 个 RPC 的 Service Descriptor 矩阵，覆盖全部九个服务。
 
 D10 收敛后 CommonService 不含配置 Snapshot 接口（Contracts 设计 v1_53）；
 Common 契约 v1_8 后 CommonService 增加 GetConfig/ReloadConfig/Watch，其中
-Watch 为服务端流，其余均为 Unary。
+Watch 和 ExportDatabase 为服务端流，RestoreDatabase 为客户端流。
 """
 
 from __future__ import annotations
@@ -16,9 +16,12 @@ from contracts import (
     collector_pb2,
     commander_pb2,
     common_pb2,
+    configuration_pb2,
     data_generator_pb2,
+    energy_manager_pb2,
     industrial_gateway_pb2,
     sink_service_pb2,
+    storage_service_pb2,
 )
 
 pytestmark = pytest.mark.module
@@ -27,6 +30,126 @@ C = "windhub.common.v1."
 
 # package, service, [(rpc, 输入全名, 输出全名)]
 EXPECTED: dict[ModuleType, tuple[str, str, list[tuple[str, str, str]]]] = {
+    configuration_pb2: (
+        "windhub.configuration.v1",
+        "ConfigurationService",
+        [
+            (
+                "GetViewSchema",
+                "windhub.configuration.v1.GetViewSchemaRequest",
+                "windhub.configuration.v1.GetViewSchemaResponse",
+            ),
+            (
+                "GetServiceRuntimeConfig",
+                "windhub.configuration.v1.GetServiceRuntimeConfigRequest",
+                "windhub.configuration.v1.ServiceRuntimeConfigResponse",
+            ),
+            (
+                "GetResource",
+                "windhub.configuration.v1.GetResourceRequest",
+                "windhub.configuration.v1.ResourceResponse",
+            ),
+            (
+                "ListResources",
+                "windhub.configuration.v1.ListResourcesRequest",
+                "windhub.configuration.v1.ListResourcesResponse",
+            ),
+            (
+                "GetSourceResource",
+                "windhub.configuration.v1.GetSourceResourceRequest",
+                "windhub.configuration.v1.SourceResourceResponse",
+            ),
+            (
+                "ListSourceResources",
+                "windhub.configuration.v1.ListSourceResourcesRequest",
+                "windhub.configuration.v1.ListSourceResourcesResponse",
+            ),
+            (
+                "UpdateResources",
+                "windhub.configuration.v1.UpdateResourcesRequest",
+                "windhub.configuration.v1.UpdateResourcesResponse",
+            ),
+            ("GetDatabaseInfo", "windhub.common.v1.Empty", "windhub.configuration.v1.DatabaseInfo"),
+            (
+                "CheckDatabase",
+                "windhub.common.v1.Empty",
+                "windhub.configuration.v1.DatabaseCheckResult",
+            ),
+            ("ExportDatabase", "windhub.common.v1.Empty", "windhub.configuration.v1.DatabaseChunk"),
+            (
+                "RestoreDatabase",
+                "windhub.configuration.v1.DatabaseChunk",
+                "windhub.configuration.v1.DatabaseRestoreResult",
+            ),
+        ],
+    ),
+    energy_manager_pb2: (
+        "windhub.energy_manager.v1",
+        "EnergyManagerService",
+        [
+            (
+                "SetControlEnabled",
+                "windhub.energy_manager.v1.SetControlEnabledRequest",
+                "windhub.energy_manager.v1.SetControlEnabledResponse",
+            ),
+            (
+                "SetControlTarget",
+                "windhub.energy_manager.v1.SetControlTargetRequest",
+                "windhub.energy_manager.v1.SetControlTargetResponse",
+            ),
+        ],
+    ),
+    storage_service_pb2: (
+        "windhub.storage.v2",
+        "StorageService",
+        [
+            (
+                "QuerySamples",
+                "windhub.storage.v2.QuerySamplesRequest",
+                "windhub.storage.v2.QuerySamplesResponse",
+            ),
+            (
+                "QueryAggregates",
+                "windhub.storage.v2.QueryAggregatesRequest",
+                "windhub.storage.v2.QueryAggregatesResponse",
+            ),
+            (
+                "CreateExport",
+                "windhub.storage.v2.CreateExportRequest",
+                "windhub.storage.v2.StorageTask",
+            ),
+            (
+                "GetExportTask",
+                "windhub.storage.v2.GetStorageTaskRequest",
+                "windhub.storage.v2.StorageTask",
+            ),
+            (
+                "CreateBackup",
+                "windhub.storage.v2.CreateBackupRequest",
+                "windhub.storage.v2.StorageTask",
+            ),
+            (
+                "GetBackupTask",
+                "windhub.storage.v2.GetStorageTaskRequest",
+                "windhub.storage.v2.StorageTask",
+            ),
+            (
+                "GetStorageStats",
+                "windhub.storage.v2.GetStorageStatsRequest",
+                "windhub.storage.v2.GetStorageStatsResponse",
+            ),
+            (
+                "ListBlockedPartitions",
+                "windhub.storage.v2.ListBlockedPartitionsRequest",
+                "windhub.storage.v2.ListBlockedPartitionsResponse",
+            ),
+            (
+                "RetryBlockedPartition",
+                "windhub.storage.v2.RetryBlockedPartitionRequest",
+                "windhub.storage.v2.RetryBlockedPartitionResponse",
+            ),
+        ],
+    ),
     common_pb2: (
         "windhub.common.v1",
         "CommonService",
@@ -268,9 +391,9 @@ def test_each_proto_declares_exactly_one_service_with_expected_package() -> None
         assert set(descriptor.services_by_name) == {service_name}
 
 
-def test_rpc_total_is_51() -> None:
-    assert sum(len(rpcs) for _, _, rpcs in EXPECTED.values()) == 51
-    assert len(_all_methods()) == 51
+def test_rpc_total_is_73() -> None:
+    assert sum(len(rpcs) for _, _, rpcs in EXPECTED.values()) == 73
+    assert len(_all_methods()) == 73
 
 
 def test_data_generator_rpc_count_is_nine() -> None:
@@ -340,19 +463,21 @@ def test_commander_request_id_field_numbers_frozen() -> None:
     _all_methods(),
     ids=lambda method: method.full_name,
 )
-def test_rpc_name_io_types_and_unary(method: MethodDescriptor) -> None:
+def test_rpc_name_io_types_and_streaming(method: MethodDescriptor) -> None:
     input_name, output_name = EXPECTED_RPCS[method.full_name]
     assert method.input_type.full_name == input_name
     assert method.output_type.full_name == output_name
-    # 除 Common.Watch（服务端流）外均为 Unary；任何 RPC 都不得是客户端流。
-    assert method.client_streaming is False
-    assert method.server_streaming is (method.name == "Watch")
+    assert method.client_streaming is (method.name == "RestoreDatabase")
+    assert method.server_streaming is (method.name in {"Watch", "ExportDatabase"})
 
 
 def test_service_names_match_design() -> None:
     actual = {next(iter(module.DESCRIPTOR.services_by_name)) for module in EXPECTED}
     assert actual == {
+        "ConfigurationService",
         "CommonService",
+        "EnergyManagerService",
+        "StorageService",
         "CollectorService",
         "CommanderService",
         "SinkService",

@@ -35,7 +35,7 @@ def _mappings() -> tuple[RegisterMapping, ...]:
 
 
 class _Env:
-    def __init__(self) -> None:
+    def __init__(self, *, allow_trip: bool = False) -> None:
         self.port = free_port()
         self.capture = WriteCapture()
         self.store = VariableStore(
@@ -56,7 +56,8 @@ class _Env:
             mappings=_mappings(),
             store=self.store,
             on_write=self.capture,
-            allowed_writes=frozenset({"setpoint", "counter", "status_word", "run_flag"}),
+            allowed_writes=frozenset({"setpoint", "counter", "status_word", "run_flag"})
+            | ({"trip_flag"} if allow_trip else set()),
         )
 
     async def start(self) -> None:
@@ -261,3 +262,23 @@ async def test_exception_response_shape(env: _Env) -> None:
             assert response.exception_code in {1, 2}
     finally:
         client.close()
+
+
+@pytest.mark.asyncio
+async def test_repeated_multi_writes_emit_per_point_events() -> None:
+    endpoint = _Env(allow_trip=True)
+    await endpoint.start()
+    try:
+        client = await _connect(endpoint)
+        try:
+            for _ in range(2):
+                _check(await client.write_coils(0, [True, False], device_id=UNIT))
+                _check(await client.write_registers(0, [0x4000, 0, 0, 1], device_id=UNIT))
+            assert (
+                endpoint.capture.events
+                == [("run_flag", True), ("trip_flag", False), ("setpoint", 2.0), ("counter", 1)] * 2
+            )
+        finally:
+            client.close()
+    finally:
+        await endpoint.stop()

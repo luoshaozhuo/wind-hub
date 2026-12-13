@@ -12,43 +12,11 @@ from typing import Any
 
 import pytest
 
+from tests.cross_module.requirements import REQUIRED_ROLES
 from tests.e2e.conftest import docker_inspect
 
 _PROJECT = re.compile(r"^windhub-int-[a-z0-9-]{6,}$")
 _SHA = re.compile(r"^[a-f0-9]{40}$")
-_ROLES: dict[str, tuple[str, ...]] = {
-    "XMOD-TC-001-01": (
-        "configuration",
-        "generator",
-        "gateway_g2",
-        "collector",
-        "nats",
-        "sink",
-        "redis",
-    ),
-    "XMOD-TC-003-01": (
-        "configuration",
-        "generator",
-        "gateway_g2",
-        "collector",
-        "nats",
-        "sink",
-        "kafka",
-        "storage",
-        "tdengine",
-    ),
-    "XMOD-TC-004-01": (
-        "configuration",
-        "generator",
-        "gateway_g2",
-        "gateway_g1",
-        "commander",
-        "dcems",
-        "collector",
-        "nats",
-        "sink",
-    ),
-}
 
 
 @pytest.fixture(scope="session")
@@ -138,9 +106,9 @@ def int_segment(int_manifest: dict[str, Any], request: pytest.FixtureRequest) ->
     marker = request.node.get_closest_marker("int_tc")
     assert marker is not None and len(marker.args) == 1
     tc = marker.args[0]
-    assert tc in _ROLES
+    assert tc in REQUIRED_ROLES
     roles = int_manifest["roles"]
-    missing = set(_ROLES[tc]) - set(roles)
+    missing = set(REQUIRED_ROLES[tc]) - set(roles)
     assert not missing, f"BLOCKED: missing real INT participants for {tc}: {sorted(missing)}"
     # A Segment may specify more stringent participants, but may not remove essentials.
     segment = int_manifest.get("segments", {}).get(tc)

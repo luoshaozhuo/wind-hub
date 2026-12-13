@@ -212,10 +212,13 @@ def pr_gate(targets: str) -> bool:
     )
 
 
-def release_gate(part: str) -> bool:
+def release_gate(part: str, evidence_dir: Path | None = None) -> bool:
     """执行 Release Gate。"""
     if part not in {"all", "backend"}:
         raise ValueError(f"unknown release part: {part}")
+    if evidence_dir is not None:
+        # 不覆盖首发证据；同一候选的复测也必须另建目录。
+        evidence_dir.mkdir(parents=True, exist_ok=False)
     static_ok = fast_gate("backend-static", "")
     collected = _run("test-collection", _python_module("pytest", "tests", "--collect-only", "-q"))
     functional, _ = _run_pytest_verdict(
@@ -223,6 +226,7 @@ def release_gate(part: str) -> bool:
         ("tests",),
         "functional and not hardware",
         extra_args=("--ignore=tests/e2e",),
+        output=str(evidence_dir / "backend-full.xml") if evidence_dir else None,
         blocked_failure_prefixes=("BLOCKED:",),
     )
     matrix, _ = _run_pytest_verdict(
@@ -232,6 +236,7 @@ def release_gate(part: str) -> bool:
             "tests/contracts/test_dcems_vendor_contract.py",
             "tests/storage_service/queries/test_reconcile_unit.py",
         ),
+        output=str(evidence_dir / "e2e-matrix-contract.xml") if evidence_dir else None,
     )
     return static_ok and collected and functional == matrix == "PASS"
 
@@ -421,11 +426,36 @@ def module_acceptance(keys: dict[str, str]) -> str:
     return "NO"
 
 
+def _clean_revision() -> str:
+    """拒绝将未提交的测试或产品改动归入已有候选 SHA。"""
+    if subprocess.check_output(["git", "status", "--porcelain"], cwd=REPO_ROOT, timeout=10):
+        raise ValueError("candidate evidence requires a clean worktree")
+    return subprocess.check_output(
+        ["git", "rev-parse", "HEAD"], cwd=REPO_ROOT, timeout=10, text=True
+    ).strip()
+
+
+def _modules_accepted(data: dict[str, dict[str, str]], sha: str) -> bool:
+    """同一候选的四项原始裁决与汇总必须同时成立。"""
+    return (
+        isinstance(data, dict)
+        and set(data) == set(MODULE_SUITES)
+        and all(
+            isinstance(entry, dict)
+            and entry.get("SOURCE_SHA") == sha
+            and entry.get("MODULE_ACCEPTANCE") == "YES"
+            and module_acceptance(entry) == "YES"
+            for entry in data.values()
+        )
+    )
+
+
 def module_gate(module: str, part: str, record: Path | None) -> bool:
     """执行模块独立门禁（A）。"""
     if module not in MODULE_SUITES:
         print(f"unknown module: {module}; known: {', '.join(MODULE_SUITES)}", file=sys.stderr)
         return False
+    source = _clean_revision() if record is not None else None
     suites = MODULE_SUITES[module]
     keys: dict[str, str] = {}
     parts = ("design", "static", "tests", "adapter") if part == "all" else (part,)
@@ -443,7 +473,13 @@ def module_gate(module: str, part: str, record: Path | None) -> bool:
                 module,
             ),
         )
-        keys["MODULE_DESIGN_COMPLIANCE"] = "PASS" if passed and ledger_passed else "FAIL"
+        # 台账结构合法只能证明缺口有登记，不能据此声称设计全覆盖。
+        complete = _run(
+            "module-coverage", _python("tests/scripts/ci/test_module_tc_ledger.py", module)
+        )
+        keys["MODULE_DESIGN_COMPLIANCE"] = (
+            "FAIL" if not (passed and ledger_passed) else "PASS" if complete else "BLOCKED"
+        )
     if "static" in parts:
         passed = _run_many(
             [
@@ -464,8 +500,6 @@ def module_gate(module: str, part: str, record: Path | None) -> bool:
         verdict, _ = _run_pytest_verdict(
             f"module-adapter[{module}]", suites, "real_service and not hardware"
         )
-        if verdict == "NOT_RUN":
-            verdict = "NOT_APPLICABLE"
         keys["MODULE_ADAPTER_VERIFICATION"] = verdict
 
     keys["MODULE_ACCEPTANCE"] = module_acceptance(keys)
@@ -483,7 +517,9 @@ def module_gate(module: str, part: str, record: Path | None) -> bool:
         data: dict[str, dict[str, str]] = {}
         if record.exists():
             data = json.loads(record.read_text(encoding="utf-8"))
-        data[module] = keys
+        if not source or source != _clean_revision():
+            raise ValueError("module source changed during verification")
+        data[module] = {**keys, "SOURCE_SHA": source}
         record.parent.mkdir(parents=True, exist_ok=True)
         record.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
     if part == "all":
@@ -501,9 +537,13 @@ def system_gate(part: str, modules_manifest: Path | None) -> bool:
     keys: dict[str, str] = {}
     parts = ("cross-module", "e2e", "safety", "readiness") if part == "all" else (part,)
 
+    source = _clean_revision() if "readiness" in parts and modules_manifest else None
     if "cross-module" in parts:
         verdict, _ = _run_pytest_verdict(
-            "cross-module-test", SYSTEM_SUITES["cross_module"], "not hardware"
+            "cross-module-test",
+            SYSTEM_SUITES["cross_module"],
+            "not hardware",
+            blocked_failure_prefixes=("BLOCKED:",),
         )
         keys["CROSS_MODULE_TEST"] = verdict
     if "e2e" in parts:
@@ -523,11 +563,8 @@ def system_gate(part: str, modules_manifest: Path | None) -> bool:
         data: dict[str, dict[str, str]] = {}
         if modules_manifest is not None and modules_manifest.exists():
             data = json.loads(modules_manifest.read_text(encoding="utf-8"))
-        accepted = bool(data) and all(
-            entry.get("MODULE_ACCEPTANCE") == "YES" for entry in data.values()
-        )
-        complete = set(data) == set(MODULE_SUITES)
-        keys["ALL_MODULES_ACCEPTED"] = "YES" if accepted and complete else "NO"
+        accepted = bool(source and source == _clean_revision() and _modules_accepted(data, source))
+        keys["ALL_MODULES_ACCEPTED"] = "YES" if accepted else "NO"
         production_ready = (
             keys.get("ALL_MODULES_ACCEPTED") == "YES"
             and keys.get("CROSS_MODULE_TEST") == "PASS"
@@ -791,6 +828,8 @@ def build_parser() -> argparse.ArgumentParser:
     release = subparsers.add_parser("release")
     release.add_argument("--part", choices=("all", "backend"), default="all")
 
+    release.add_argument("--evidence-dir", type=Path, help="新建目录保留两个阶段的 JUnit 原件")
+
     subparsers.add_parser("hardware")
 
     performance = subparsers.add_parser(
@@ -865,7 +904,7 @@ def main() -> int:
     elif args.gate == "pr":
         passed = pr_gate(args.targets)
     elif args.gate == "release":
-        passed = release_gate(args.part)
+        passed = release_gate(args.part, args.evidence_dir)
     elif args.gate == "module":
         passed = module_gate(args.module, args.part, args.record)
     elif args.gate == "system":

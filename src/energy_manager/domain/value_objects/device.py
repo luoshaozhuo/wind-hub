@@ -99,7 +99,7 @@ class DeviceCapability:
         if not self.p_physical.contains(p) or not self.q_physical.contains(q):
             return False
         return self.kind is CapabilityKind.GUARANTEED_RECTANGLE or (
-            self.s_max is not None and p * p + q * q <= self.s_max * self.s_max
+            self.s_max is not None and math.hypot(p, q) <= self.s_max
         )
 
     def rectangle(

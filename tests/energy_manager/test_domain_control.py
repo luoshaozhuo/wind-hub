@@ -6,6 +6,13 @@ import math
 
 import pytest
 
+from energy_manager.domain.services.control_law import (
+    ControllerError,
+    ControllerParameters,
+    ControllerSample,
+    Law,
+    StatefulController,
+)
 from energy_manager.domain.services.control_target import (
     ControlEvent,
     ControlLaw,
@@ -197,3 +204,45 @@ def test_pfr_does_not_mix_disabled_agc() -> None:
         pfr_target_mode=1,
     )
     assert result == 115
+
+
+def test_pi_pid_anti_windup() -> None:
+    for sign in (1, -1):
+        for policy, expected_integral in (("conditional", 0), ("clamp", 2)):
+            pi = StatefulController(
+                Law.PI,
+                ControllerParameters(
+                    kp=1, ki=1, output_lower=-5, output_upper=5, anti_windup_policy=policy
+                ),
+            )
+            first = pi.update(ControllerSample(sign * 3, 0, 0))
+            assert first.integral == 0 and first.value == sign * 3
+            saturated = pi.update(ControllerSample(sign * 3, 0, 1))
+            assert saturated.saturated and saturated.integral == sign * expected_integral
+            assert saturated.value == sign * (3 + expected_integral)
+            reverse = pi.update(ControllerSample(-sign, 0, 2))
+            assert reverse.integral == sign * (expected_integral - 1)
+            assert reverse.value == sign * (expected_integral - 2)
+    pid = StatefulController(
+        Law.PID, ControllerParameters(kp=1, ki=1, kd=2, derivative_filter_time_s=1)
+    )
+    pid.update(ControllerSample(10, 0, 0))
+    second = pid.update(ControllerSample(10, 2, 1))
+    assert (second.derivative, second.integral, second.value) == (-1, 8, 16)
+    with pytest.raises(ControllerError, match="not increasing"):
+        pid.update(ControllerSample(99, 99, 1))
+    third = pid.update(ControllerSample(2, 2, 2))
+    assert (third.derivative, third.integral, third.value) == (-0.5, 8, 9)
+    pid.reset()
+    assert pid.update(ControllerSample(2, 2, 0)).value == 2
+
+
+def test_integral_overflow_cannot_be_hidden_by_output_limit() -> None:
+    for policy in ("conditional", "clamp"):
+        pi = StatefulController(
+            Law.PI, ControllerParameters(kp=0, ki=1, output_upper=5, anti_windup_policy=policy)
+        )
+        pi.update(ControllerSample(0, 0, 0))
+        with pytest.raises(ControllerError, match="overflow"):
+            pi.update(ControllerSample(1e308, 0, 2))
+        assert pi.update(ControllerSample(1, 0, 1)).integral == 1

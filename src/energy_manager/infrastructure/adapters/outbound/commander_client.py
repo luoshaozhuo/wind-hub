@@ -38,6 +38,14 @@ class CommanderAdapterError(ValueError):
     """Commander mapping or control preparation is incomplete."""
 
 
+def _identities(raw: str) -> tuple[str, ...]:
+    """日志只接受字符串数组，不能把 JSON 字符串或对象拆成身份序列。"""
+    values = json.loads(raw)
+    if not isinstance(values, list) or not all(isinstance(x, str) and x.strip() for x in values):
+        raise CommanderAdapterError("invalid Commander journal identities")
+    return tuple(values)
+
+
 def _is_settled(result: cmd.GetRequestResultResponse) -> bool:
     """逐条核对终态和执行结果，再核对批次汇总。未知结果不能解除隔离。"""
     expected = {
@@ -111,7 +119,7 @@ class CommanderClient:
                     ),
                 )
             else:
-                journal.execute(
+                updated = journal.execute(
                     "UPDATE pending SET accepted=?,progress=?,point_ids=?,command_ids=? "
                     "WHERE request_id=?",
                     (
@@ -122,6 +130,8 @@ class CommanderClient:
                         tracked.request_id,
                     ),
                 )
+                if updated.rowcount != 1:
+                    raise CommanderAdapterError("missing pending Commander request")
         except sqlite3.Error as exc:
             raise CommanderAdapterError("cannot durably journal Commander request") from exc
 
@@ -129,7 +139,9 @@ class CommanderClient:
         if self._journal is None:
             raise CommanderAdapterError("durable journal is unavailable")
         try:
-            self._journal.execute("DELETE FROM pending WHERE request_id=?", (request_id,))
+            deleted = self._journal.execute("DELETE FROM pending WHERE request_id=?", (request_id,))
+            if deleted.rowcount != 1:
+                raise CommanderAdapterError("missing pending Commander request")
         except sqlite3.Error as exc:
             raise CommanderAdapterError("unable to settle durable Commander request") from exc
 
@@ -138,6 +150,8 @@ class CommanderClient:
             return
         if self._journal_path is None:
             raise CommanderAdapterError("persistent Commander request journal is required")
+        journal = None
+        restored: dict[str, TrackedRequest] = {}
         try:
             self._journal_path.parent.mkdir(parents=True, exist_ok=True)
             journal = sqlite3.connect(self._journal_path, isolation_level=None, timeout=2.0)
@@ -158,22 +172,19 @@ class CommanderClient:
                 journal.execute("ALTER TABLE pending ADD COLUMN point_ids TEXT")
             if "command_ids" not in columns:
                 journal.execute("ALTER TABLE pending ADD COLUMN command_ids TEXT")
-            self._journal = journal
             for row in journal.execute("SELECT * FROM pending"):
                 ident = str(row["request_id"])
-                if not ident or ident in self._tracked:
+                if not ident or ident in restored:
                     raise CommanderAdapterError("corrupt Commander journal identity")
-                cycles = tuple(json.loads(row["cycle_ids"]))
-                devices = tuple(json.loads(row["command_devices"]))
-                points = tuple(json.loads(row["point_ids"])) if row["point_ids"] is not None else ()
-                commands = (
-                    tuple(json.loads(row["command_ids"])) if row["command_ids"] is not None else ()
-                )
+                cycles = _identities(row["cycle_ids"])
+                devices = _identities(row["command_devices"])
+                points = _identities(row["point_ids"]) if row["point_ids"] is not None else ()
+                commands = _identities(row["command_ids"]) if row["command_ids"] is not None else ()
                 if (
                     not devices
-                    or not all(
-                        isinstance(x, str) and x for x in (*cycles, *devices, *points, *commands)
-                    )
+                    or row["accepted"] not in (0, 1)
+                    or (commands and not points)
+                    or (points and len(set(zip(devices, points, strict=False))) != len(devices))
                     or (row["point_ids"] is not None and len(points) != len(devices))
                     or (
                         commands
@@ -181,7 +192,7 @@ class CommanderClient:
                     )
                 ):
                     raise CommanderAdapterError("corrupt Commander journal payload")
-                self._tracked[ident] = TrackedRequest(
+                restored[ident] = TrackedRequest(
                     request_id=ident,
                     cycle_ids=cycles,
                     command_devices=devices,
@@ -191,9 +202,13 @@ class CommanderClient:
                     progress=str(row["progress"]),
                     io_settled=False,
                 )
-                self._unresolved.add(ident)
         except (OSError, sqlite3.Error, ValueError, TypeError) as exc:
+            if journal is not None:
+                journal.close()
             raise CommanderAdapterError("failed to restore durable Commander journal") from exc
+        self._journal = journal
+        self._tracked.update(restored)
+        self._unresolved = set(restored)
         self._channel = grpc.aio.insecure_channel(self._endpoint)
         self._stub = cmd_grpc.CommanderServiceStub(self._channel)
 
@@ -284,7 +299,11 @@ class CommanderClient:
         stub = self._stub
         if stub is None:
             raise CommanderAdapterError("Commander is not connected")
-        if not math.isfinite(now_utc) or now_utc >= joint.expires_at:
+        if (
+            not math.isfinite(now_utc)
+            or not math.isfinite(joint.expires_at)
+            or now_utc >= joint.expires_at
+        ):
             raise CommanderAdapterError("joint candidate expired")
         # Verify every current Commander revision and PointMetadata before
         # building a new write: startup verification is not a perpetual grant.
@@ -292,8 +311,8 @@ class CommanderClient:
         index = {(item.device_id, item.channel): item for item in bindings}
         if len(index) != len(bindings):
             raise CommanderAdapterError("duplicate Commander point mapping")
-        request_key = request_id or uuid.uuid4().hex
-        if not request_key:
+        request_key = uuid.uuid4().hex if request_id is None else request_id
+        if not request_key.strip():
             raise CommanderAdapterError("missing Commander request identity")
         request = cmd.SubmitCommandsRequest(request_id=request_key)
         deadline = Timestamp()
@@ -319,6 +338,11 @@ class CommanderClient:
         if not request.commands:
             raise CommanderAdapterError("empty batch cannot be submitted")
 
+        if len({(item.device_id, item.point_id) for item in request.commands}) != len(
+            request.commands
+        ):
+            raise CommanderAdapterError("duplicate Commander command target")
+
         async with self._lock:
             if request_key in self._tracked or self._unresolved:
                 raise CommanderAdapterError("unresolved or duplicate Commander request")
@@ -336,23 +360,21 @@ class CommanderClient:
             self._persist(pending, new=True)
             self._unresolved.add(request_key)
             self._tracked[request_key] = pending
-        try:
+            # 串行处理提交回执和查询，避免迟到的受理回执覆盖已结算的查询。
             receipt = await _rpc_reply(
                 stub.SubmitCommands(request, timeout=self._timeout, metadata=self._metadata)
             )
-        except (grpc.RpcError, TimeoutError, asyncio.CancelledError):
-            # Caller queries the SAME request_id; never blindly retry SubmitCommands.
-            raise
-        if receipt.request_id != request_key:
-            raise CommanderAdapterError("Commander receipt request identity mismatch")
-        progress = "ACCEPTED" if receipt.accepted else "REJECTED"
-        ids = tuple(receipt.command_ids)
-        if receipt.accepted and (
-            len(ids) != len(touched) or not all(ids) or len(set(ids)) != len(ids)
-        ):
-            raise CommanderAdapterError("invalid Commander receipt command identities")
-        tracked = replace(pending, accepted=receipt.accepted, progress=progress, command_ids=ids)
-        async with self._lock:
+            if receipt.request_id != request_key:
+                raise CommanderAdapterError("Commander receipt request identity mismatch")
+            progress = "ACCEPTED" if receipt.accepted else "REJECTED"
+            ids = tuple(receipt.command_ids)
+            if receipt.accepted and (
+                len(ids) != len(touched) or not all(ids) or len(set(ids)) != len(ids)
+            ):
+                raise CommanderAdapterError("invalid Commander receipt command identities")
+            tracked = replace(
+                pending, accepted=receipt.accepted, progress=progress, command_ids=ids
+            )
             if receipt.accepted:
                 self._persist(tracked)
             else:
@@ -364,43 +386,43 @@ class CommanderClient:
     async def query(self, request_id: str) -> tuple[TrackedRequest, cmd.GetRequestResultResponse]:
         """Query the existing request result and release quarantine only at settled
         terminal state."""
-        stub = self._stub
-        if stub is None:
-            raise CommanderAdapterError("Commander is not connected")
-        previous = self._tracked.get(request_id)
-        if previous is None:
-            raise CommanderAdapterError("unknown Commander request identity")
-        result = await _rpc_reply(
-            stub.GetRequestResult(
-                cmd.GetRequestResultRequest(request_id=request_id),
-                timeout=self._timeout,
-                metadata=self._metadata,
-            )
-        )
-        if result.request_id != request_id:
-            raise CommanderAdapterError("Commander result identity mismatch")
-        ids = tuple(item.command_id for item in result.commands)
-        points = tuple(item.point_id for item in result.commands)
-        devices = tuple(item.device_id for item in result.commands)
-        if (
-            devices != previous.command_devices
-            or len(set(zip(devices, points, strict=True))) != len(points)
-            or not all(ids)
-            or len(set(ids)) != len(ids)
-            or not all(points)
-            or (previous.point_ids and points != previous.point_ids)
-            or (previous.command_ids and ids != previous.command_ids)
-        ):
-            raise CommanderAdapterError("Commander result batch identity mismatch")
-        settled = _is_settled(result)
-        current = replace(
-            previous,
-            progress=result.state or "UNKNOWN",
-            io_settled=settled,
-            point_ids=points,
-            command_ids=ids,
-        )
         async with self._lock:
+            stub = self._stub
+            if stub is None:
+                raise CommanderAdapterError("Commander is not connected")
+            previous = self._tracked.get(request_id)
+            if previous is None or request_id not in self._unresolved:
+                raise CommanderAdapterError("unknown Commander request identity")
+            result = await _rpc_reply(
+                stub.GetRequestResult(
+                    cmd.GetRequestResultRequest(request_id=request_id),
+                    timeout=self._timeout,
+                    metadata=self._metadata,
+                )
+            )
+            if result.request_id != request_id:
+                raise CommanderAdapterError("Commander result identity mismatch")
+            ids = tuple(item.command_id for item in result.commands)
+            points = tuple(item.point_id for item in result.commands)
+            devices = tuple(item.device_id for item in result.commands)
+            if (
+                devices != previous.command_devices
+                or len(set(zip(devices, points, strict=True))) != len(points)
+                or not all(ids)
+                or len(set(ids)) != len(ids)
+                or not all(points)
+                or (previous.point_ids and points != previous.point_ids)
+                or (previous.command_ids and ids != previous.command_ids)
+            ):
+                raise CommanderAdapterError("Commander result batch identity mismatch")
+            settled = _is_settled(result)
+            current = replace(
+                previous,
+                progress=result.state or "UNKNOWN",
+                io_settled=settled,
+                point_ids=points,
+                command_ids=ids,
+            )
             if settled:
                 self._settle(request_id)
                 self._unresolved.discard(request_id)

@@ -364,3 +364,40 @@ def test_missing_or_truncated_junit_records_runner_exit(
     )
     assert counts["errors"] == (0 if code == 5 else 1)
     assert counts["tests"] == counts["errors"]
+
+
+def test_release_preserves_both_junit_stages(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = tmp_path / "first"
+    monkeypatch.setattr(ci_gate, "fast_gate", lambda *args: True)
+    monkeypatch.setattr(ci_gate, "_run", lambda *args: True)
+
+    def run(label, *args, **kwargs):
+        Path(kwargs["output"]).write_text(label, encoding="utf-8")
+        return ("BLOCKED" if label == "backend-full" else "PASS"), {}
+
+    monkeypatch.setattr(ci_gate, "_run_pytest_verdict", run)
+    assert not ci_gate.release_gate("backend", target)
+    with pytest.raises(FileExistsError):
+        ci_gate.release_gate("backend", target)
+    for label in ("backend-full", "e2e-matrix-contract"):
+        assert (target / f"{label}.xml").read_text(encoding="utf-8") == label
+
+
+def test_readiness_recomputes_each_module_for_same_candidate() -> None:
+    sha = "a" * 40
+    data = {
+        name: {**_keys(), "SOURCE_SHA": sha, "MODULE_ACCEPTANCE": "YES"}
+        for name in ci_gate.MODULE_SUITES
+    }
+    assert ci_gate._modules_accepted(data, sha)
+    assert not ci_gate._modules_accepted(data, "b" * 40)
+    for bad in (
+        {"MODULE_ACCEPTANCE": "YES"},
+        {**data["core"], "MODULE_TEST": "BLOCKED"},
+        {**data["core"], "SOURCE_SHA": "b" * 40},
+    ):
+        assert not ci_gate._modules_accepted({**data, "core": bad}, sha)
+    del data["core"]
+    assert not ci_gate._modules_accepted(data, sha)

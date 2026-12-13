@@ -5,8 +5,10 @@ from __future__ import annotations
 import hashlib
 import json
 import shutil
+import sqlite3
 from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -15,6 +17,7 @@ import pytest
 from typer.testing import CliRunner
 
 from cli.main import app
+from configuration_service.main import _load_bootstrap
 from configuration_service.server import (
     ConfigurationCommonService,
     ConfigurationRpcService,
@@ -108,23 +111,15 @@ def live_configuration(
     server = grpc.server(executor)
     owner = ConfigurationRpcService(database, ADMIN_TOKEN)
     config_rpc.add_ConfigurationServiceServicer_to_server(owner, server)
-    bootstrap = config.ConfigurationBootstrapConfig(
-        service_id="configuration",
-        hostname="configuration",
-        bind_host="127.0.0.1",
-        port=0,
-        max_request_bytes=4 * 1024 * 1024,
-        max_concurrent_queries=8,
-        page_size=100,
-        max_workers=2,
-    )
+    bootstrap = tmp_path / "bootstrap.yaml"
+    shutil.copyfile(SEED.with_name("configuration.yaml"), bootstrap)
     common_rpc.add_CommonServiceServicer_to_server(
         ConfigurationCommonService(
             service_id="configuration",
             database=database,
             lock=owner._lock,
             admin_token=ADMIN_TOKEN,
-            bootstrap_loader=lambda: (bootstrap, ("immutable-bootstrap",)),
+            bootstrap_loader=lambda: _load_bootstrap(bootstrap)[1:],
             on_page_limit=owner.set_page_limit,
         ),
         server,
@@ -626,3 +621,133 @@ def test_common_reload_requires_request_id_and_admin(
         assert topic.value.code() == grpc.StatusCode.INVALID_ARGUMENT
     finally:
         raw.close()
+
+
+def test_all_view_schemas_over_grpc(live_configuration: LiveConfiguration) -> None:
+    configuration, _, _ = live_configuration
+    catalog = configuration.GetViewSchema(config.GetViewSchemaRequest(), timeout=10)
+    expected = {v.number for v in config.ViewType.DESCRIPTOR.values if v.number > 0}
+    assert len(catalog.views) == len(expected)
+    assert {v.view for v in catalog.views} == expected
+    assert len({v.name for v in catalog.views}) == len(expected)
+    for view in catalog.views:
+        single = configuration.GetViewSchema(
+            config.GetViewSchemaRequest(view=view.view), timeout=10
+        )
+        assert list(single.views) == [view]
+        assert view.name == config.ViewType.Name(view.view).removeprefix("VIEW_").lower() + "_view"
+        columns = {column.name for column in view.columns}
+        assert columns and len(columns) == len(view.columns)
+        assert view.logical_key_fields and set(view.logical_key_fields) <= columns
+        assert {c.name for c in view.columns if c.sortable} == set(view.logical_key_fields)
+    with pytest.raises(grpc.RpcError) as error:
+        configuration.GetViewSchema(config.GetViewSchemaRequest(view=0), timeout=10)
+    assert error.value.code() == grpc.StatusCode.INVALID_ARGUMENT
+
+
+def test_bootstrap_reload_keeps_last_valid_config(
+    live_configuration: LiveConfiguration, tmp_path: Path
+) -> None:
+    _, _, endpoint = live_configuration
+    path = tmp_path / "bootstrap.yaml"
+    original = path.read_text(encoding="utf-8")
+    changed = original.replace("page_size: 1000", "page_size: 73")
+    with grpc.insecure_channel(endpoint) as channel:
+        admin = common_rpc.CommonServiceStub(
+            grpc.intercept_channel(channel, _AttachBearer(ADMIN_TOKEN))
+        )
+        before = admin.GetConfig(common.Empty(), timeout=5)
+        for n, (text, expected) in enumerate(
+            (
+                (changed, common.RELOAD_APPLIED),
+                (changed, common.RELOAD_UNCHANGED),
+                ("secret-test-value: [", common.RELOAD_FAILED),
+                (
+                    original.replace("service_id: configuration", "service_id: invalid"),
+                    common.RELOAD_FAILED,
+                ),
+                (original.replace("port: 50051", "port: 50052"), common.RELOAD_RESTART_REQUIRED),
+            )
+        ):
+            path.write_text(text, encoding="utf-8")
+            result = admin.ReloadConfig(
+                common.ReloadConfigRequest(request_id=f"reload-{n}"), timeout=5
+            )
+            assert result.result == expected and "secret-test-value" not in result.message
+            current = admin.GetConfig(common.Empty(), timeout=5)
+            assert current.config_hash == result.config_hash == before.config_hash
+            active = config.ConfigurationBootstrapConfig()
+            assert current.applied_config.Unpack(active)
+            assert active.page_size == 73 and active.port == 50051
+            if n == 0:
+                applied = current
+            else:
+                assert current == applied
+
+
+def test_concurrent_mutation_replay_and_lock_conflict(
+    live_configuration: LiveConfiguration, tmp_path: Path
+) -> None:
+    configuration, _, _ = live_configuration
+    request = config.UpdateResourcesRequest(request_id="same-transaction")
+    create = request.mutations.add(action=config.MUTATION_CREATE)
+    create.key.type = create.record.type = config.RESOURCE_PT_GROUP
+    create.key.key_fields.add(column="group").value.string_value = "concurrent-group"
+    create.record.fields.add(column="description").value.string_value = "first"
+
+    def submit():
+        return configuration.UpdateResources(request, timeout=12)
+
+    before = configuration.GetDatabaseInfo(common.Empty(), timeout=5)
+    with closing(sqlite3.connect(tmp_path / "configuration.sqlite3")) as database:
+        database.execute("BEGIN IMMEDIATE")
+        with pytest.raises(grpc.RpcError) as locked:
+            submit()
+        assert locked.value.code() == grpc.StatusCode.UNAVAILABLE
+        database.rollback()
+    assert (
+        configuration.GetDatabaseInfo(common.Empty(), timeout=5).config_hash == before.config_hash
+    )
+    with ThreadPoolExecutor(max_workers=4) as executor:
+        futures = [executor.submit(submit) for _ in range(4)]
+        replies = [future.result(timeout=15) for future in futures]
+    assert replies[0].results[0].result == "CREATED"
+    assert all(reply == replies[0] for reply in replies)
+    create.record.fields[0].value.string_value = "conflict"
+    with pytest.raises(grpc.RpcError) as conflict:
+        submit()
+    assert conflict.value.code() == grpc.StatusCode.INVALID_ARGUMENT
+    assert (
+        configuration.GetDatabaseInfo(common.Empty(), timeout=5).config_hash
+        == replies[0].config_hash
+    )
+    read = configuration.GetSourceResource(
+        config.GetSourceResourceRequest(key=create.key), timeout=5
+    )
+    assert {f.column: f.value.string_value for f in read.resource.fields}["description"] == "first"
+
+
+def test_cli_contract_matches_live_configuration(
+    live_configuration: LiveConfiguration, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    configuration, _, endpoint = live_configuration
+    monkeypatch.setenv(
+        "WIND_HUB_CLI_SERVICE_TARGETS",
+        json.dumps(
+            {
+                "configuration": {
+                    "endpoint": endpoint,
+                    "auth_token_ref": "WIND_HUB_CONFIGURATION_ADMIN_TOKEN",
+                    "rpc_timeout": 5,
+                }
+            }
+        ),
+    )
+    runner = CliRunner()
+    info = configuration.GetDatabaseInfo(common.Empty(), timeout=5)
+    for method in ("GetConfig", "GetDatabaseInfo"):
+        result = runner.invoke(app, ["call", "configuration", method])
+        assert result.exit_code == 0, result.output
+        assert ADMIN_TOKEN not in result.output
+        (reply,) = [json.loads(line) for line in result.output.splitlines() if line.startswith("{")]
+        assert reply["config_hash"] == info.config_hash

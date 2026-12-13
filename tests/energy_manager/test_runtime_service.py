@@ -18,6 +18,7 @@ import socket
 import sqlite3
 import subprocess
 import sys
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -169,6 +170,7 @@ class _CommanderDouble(cmd_grpc.CommanderServiceServicer):
         self.submitted = asyncio.Event()
         self.result: cmd.GetRequestResultResponse | None = None
         self.drop_receipt = False
+        self.receipt_gate: asyncio.Event | None = None
         self.queries: asyncio.Queue[str] = asyncio.Queue()
 
     def install_device(self) -> None:
@@ -203,6 +205,8 @@ class _CommanderDouble(cmd_grpc.CommanderServiceServicer):
     ) -> cmd.SubmitCommandsResponse:
         self.submissions.append(request)
         self.submitted.set()
+        if self.receipt_gate is not None:
+            await self.receipt_gate.wait()
         if self.drop_receipt:
             await context.abort(grpc.StatusCode.UNAVAILABLE, "receipt lost")
         return cmd.SubmitCommandsResponse(
@@ -972,4 +976,172 @@ async def test_legacy_pending_request_keeps_fence_until_verified(
             finally:
                 await client.close()
     finally:
+        await stack.stop_commander()
+
+
+async def _submit_in_child(port: int, path: Path) -> None:
+    """在独立进程中提交，父进程在服务端已收到请求、客户端尚未收到回执时终止它。"""
+    client = CommanderClient(
+        f"127.0.0.1:{port}", token=COMMANDER_TOKEN, timeout_s=30, journal_path=path
+    )
+    await client.open()
+    now = datetime.now(UTC).timestamp()
+    joint = JointCandidate(
+        "a" * 64, 1, "cycle", None, now + 60, (JointSetpoint(DEVICE_ID, 800, None, 800, 0),)
+    )
+    binding = CommandBinding(DEVICE_ID, "p", "commander-point-p", "revision-1", "kW")
+    await client.submit(joint, (binding,), now_utc=now, request_id="crash")
+
+
+@pytest.mark.asyncio
+async def test_process_death_before_receipt(tmp_path: Path) -> None:
+    stack = _Stack()
+    stack._commander_port = _free_port()
+    server = stack.commander
+    server.install_device()
+    server.receipt_gate = asyncio.Event()
+    path = tmp_path / "request.sqlite3"
+    client = CommanderClient(
+        f"127.0.0.1:{stack._commander_port}", token=COMMANDER_TOKEN, timeout_s=3, journal_path=path
+    )
+    await stack.start_commander()
+    try:
+        child = await asyncio.create_subprocess_exec(
+            sys.executable,
+            "-c",
+            "import sys,asyncio,pathlib; sys.path.insert(0,'src'); "
+            "from tests.energy_manager.test_runtime_service import _submit_in_child; "
+            "asyncio.run(_submit_in_child(int(sys.argv[1]),pathlib.Path(sys.argv[2])))",
+            str(stack._commander_port),
+            str(path),
+            cwd=ROOT,
+        )
+        try:
+            await asyncio.wait_for(server.submitted.wait(), timeout=15)
+            assert child.returncode is None
+        finally:
+            if child.returncode is None:
+                child.kill()
+            await asyncio.wait_for(child.wait(), timeout=5)
+        assert child.returncode != 0
+        server.receipt_gate.set()
+        await client.open()
+        assert client.unresolved == {"crash"}
+        result = cmd.GetRequestResultResponse(
+            request_id="crash", state="SUCCEEDED", io_settled=True
+        )
+        command = result.commands.add(
+            command_id="crash-0",
+            device_id=DEVICE_ID,
+            point_id="other",
+            state="SUCCEEDED",
+            outcome="CONFIRMED_SUCCESS",
+            io_settled=True,
+        )
+        server.result = result
+        with pytest.raises(CommanderAdapterError, match="batch identity"):
+            await client.poll_unresolved()
+        assert client.unresolved == {"crash"}
+        command.point_id = "commander-point-p"
+        result.state = command.state = command.outcome = "UNKNOWN"
+        ((pending, _),) = await client.poll_unresolved()
+        assert not pending.io_settled and pending.cycle_ids == ("cycle",)
+        await client.close()
+        await client.open()
+        result.state = command.state = "SUCCEEDED"
+        command.outcome = "CONFIRMED_SUCCESS"
+        command.command_id = "foreign"
+        with pytest.raises(CommanderAdapterError, match="batch identity"):
+            await client.poll_unresolved()
+        command.command_id = "crash-0"
+        ((settled, _),) = await client.poll_unresolved()
+        assert settled.io_settled and not client.unresolved
+        assert len(server.submissions) == 1
+        await client.close()
+        await client.open()
+        assert not client.unresolved
+    finally:
+        server.receipt_gate.set()
+        await client.close()
+        await stack.stop_commander()
+
+
+@pytest.mark.asyncio
+async def test_corrupt_journal_restore_is_atomic(tmp_path: Path) -> None:
+    path = tmp_path / "pending.sqlite3"
+    client = CommanderClient("127.0.0.1:1", token=COMMANDER_TOKEN, timeout_s=1, journal_path=path)
+    await client.open()
+    await client.close()
+    with contextlib.closing(sqlite3.connect(path)) as db, db:
+        for ident, devices in (("good", '["d"]'), ("bad", '"d"')):
+            db.execute(
+                "INSERT INTO pending VALUES(?,?,?,?,?,?,?)",
+                (ident, '["cycle"]', devices, 0, "UNKNOWN", '["p"]', "[]"),
+            )
+    with pytest.raises(CommanderAdapterError, match="failed to restore"):
+        await client.open()
+    assert not client.unresolved
+    with contextlib.closing(sqlite3.connect(path)) as db, db:
+        assert db.execute("SELECT COUNT(*) FROM pending").fetchone()[0] == 2
+        db.execute("UPDATE pending SET command_devices=? WHERE request_id='bad'", ('["d"]',))
+    await client.open()
+    try:
+        assert client.unresolved == {"good", "bad"}
+    finally:
+        await client.close()
+
+
+@pytest.mark.asyncio
+async def test_query_cannot_overtake_command_receipt(tmp_path: Path) -> None:
+    stack = _Stack()
+    stack._commander_port = _free_port()
+    server = stack.commander
+    server.install_device()
+    server.receipt_gate = asyncio.Event()
+    client = CommanderClient(
+        f"127.0.0.1:{stack._commander_port}",
+        token=COMMANDER_TOKEN,
+        timeout_s=5,
+        journal_path=tmp_path / "requests.sqlite3",
+    )
+    await stack.start_commander()
+    try:
+        await client.open()
+        now = datetime.now(UTC).timestamp()
+        joint = JointCandidate(
+            "a" * 64, 1, "cycle", None, now + 60, (JointSetpoint(DEVICE_ID, 800, None, 800, 0),)
+        )
+        binding = CommandBinding(DEVICE_ID, "p", "commander-point-p", "revision-1", "kW")
+        with pytest.raises(CommanderAdapterError, match="duplicate Commander command target"):
+            await client.submit(
+                replace(joint, setpoints=joint.setpoints * 2), (binding,), now_utc=now
+            )
+        assert not server.submissions
+        async with asyncio.TaskGroup() as jobs:
+            sent = jobs.create_task(
+                client.submit(joint, (binding,), now_utc=now, request_id="race")
+            )
+            await asyncio.wait_for(server.submitted.wait(), timeout=3)
+            server.result = cmd.GetRequestResultResponse(
+                request_id="race", state="SUCCEEDED", io_settled=True
+            )
+            server.result.commands.add(
+                command_id="race-0",
+                device_id=DEVICE_ID,
+                point_id="commander-point-p",
+                state="SUCCEEDED",
+                outcome="CONFIRMED_SUCCESS",
+                io_settled=True,
+            )
+            query = jobs.create_task(client.poll_unresolved())
+            with pytest.raises(TimeoutError):
+                await asyncio.wait_for(server.queries.get(), timeout=0.15)
+            server.receipt_gate.set()
+        assert sent.result().accepted
+        ((result, _),) = query.result()
+        assert result.io_settled and result.accepted and not client.unresolved
+        assert len(server.submissions) == 1
+    finally:
+        server.receipt_gate.set()
+        await client.close()
         await stack.stop_commander()

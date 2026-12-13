@@ -234,3 +234,18 @@ def test_int_control_requires_each_protocol_and_query_identity(protocol: str) ->
     del variants[protocol]
     with pytest.raises(ValueError, match="all three real PLC protocol"):
         attest_manifest.attest(draft)
+
+
+def test_preflight_collects_all_missing_segments_without_disclosing_secrets(tmp_path, monkeypatch):
+    from tests.support.qualification_preflight import manifest_issues
+
+    name = "WIND_HUB_INT_MANIFEST"
+    path = tmp_path / "candidate.json"
+    monkeypatch.setenv(name, str(path))
+    path.write_text('{"isolated":true,"source_sha":"private-value","roles":[]}', encoding="utf-8")
+    issues = manifest_issues(name, "b" * 40)
+    assert any("SHA mismatch" in item for item in issues)
+    for segment in ("001", "003", "004"):
+        for protocol in ("modbus", "ads", "iec104"):
+            assert f"XMOD-TC-{segment}-01: missing {protocol}" in issues
+    assert "private-value" not in str(issues)

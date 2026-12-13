@@ -7,9 +7,13 @@
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 
 import pytest
 
+from energy_manager.application.services.control_cycle import AllocationCandidate
+from energy_manager.application.services.joint_candidate import JointSafetyError, OutputPipeline
+from energy_manager.application.use_cases.control_input import ControlInputManager
 from energy_manager.domain.entities.device import (
     DeviceDefinition,
     DeviceState,
@@ -20,6 +24,8 @@ from energy_manager.domain.services.allocation import (
 from energy_manager.domain.services.allocation_planner import (
     AllocationPlanner,
     AllocationSettings,
+    ChannelPlan,
+    PlannedDevice,
     PlanningError,
 )
 from energy_manager.domain.services.optimization import (
@@ -627,3 +633,48 @@ def test_p0_plan_result_passes_unified_validation_end_to_end() -> None:
     # 全场功率平衡：参与设定值合计 == feasible
     assert sum(plan.setpoints().values()) == pytest.approx(plan.feasible, abs=1e-5)
     assert plan.feasible + plan.unmet == pytest.approx(80.0, abs=1e-5)
+
+
+def test_joint_transition_checks_inflight_corners_and_candidate_identity() -> None:
+    capability = DeviceCapability(
+        CapabilityKind.APPARENT_CIRCLE, Interval(0, 10), Interval(-10, 10), 10
+    )
+    definition = replace(
+        _definition("d", p_hi=10), capability=capability, capability_policy="apparent_circle"
+    )
+    state = _state(definition, measured=3, bounds=Interval(0, 10))
+    state = replace(
+        state,
+        q_bounds=Interval(-10, 10),
+        signals={**state.signals, "q_meas": Sample(6, NOW, "GOOD", 30)},
+    )
+    inputs = ControlInputManager((), service_allowed=True)
+    inputs.set_device_enabled("d", "p", True)
+    item = PlannedDevice("d", "p", True, 8, 8, "allocated")
+    plan = ChannelPlan("p", 8, 8, 0, (item,), ())
+    candidate = AllocationCandidate("p1", "cycle", "a" * 64, 1, "p", 1, NOW, NOW + 1, plan)
+
+    def process(p, device):
+        return OutputPipeline().process(
+            p_candidate=p,
+            q_candidate=None,
+            states=(device,),
+            inputs=inputs,
+            config_hash="a" * 64,
+            state_revision=1,
+            now=NOW,
+        )
+
+    joint = process(candidate, state)
+    assert joint is not None and joint.setpoints[0].q_witness == 6
+    with pytest.raises(JointSafetyError, match="unsafe joint"):
+        process(candidate, replace(state, pending_q=Interval(6, 7)))
+    with pytest.raises(JointSafetyError, match="duplicate"):
+        process(replace(candidate, plan=replace(plan, devices=(item, item))), state)
+    for bad in (math.nan, math.inf, NOW):
+        with pytest.raises(JointSafetyError, match="expired"):
+            process(replace(candidate, expires_at=bad), state)
+    huge = DeviceCapability(
+        CapabilityKind.APPARENT_CIRCLE, Interval(0, 1e300), Interval(0, 1e300), 1e300
+    )
+    assert not huge.contains(9e299, 9e299)

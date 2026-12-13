@@ -299,3 +299,38 @@ async def test_subscription_registered_after_a_revoke_sweep_is_still_revoked() -
         await asyncio.wait_for(first, timeout=1.0)
     assert rejected.value.code == grpc.StatusCode.PERMISSION_DENIED
     await stream.aclose()
+
+
+@pytest.mark.asyncio
+async def test_slow_subscription_reports_exact_gap_then_retained_cycles() -> None:
+    hub = WatchHub(runtime_instance_id="bounded", queue_size=2, max_subscribers=1)
+    topic = "energy_manager.device_control"
+    request = _request(
+        topic,
+        energy.DeviceControlWatchFilter(
+            scope=energy.SUBSCRIPTION_SCOPE_DEVICE,
+            device_ids=["dev-a"],
+            include_inputs=True,
+            include_output=True,
+        ),
+    )
+    stream, first = await _open_stream(hub, request, _Context(), frozenset({"dev-a"}))
+    try:
+        await hub.publish(topic, _allocation("dev-a"), "a" * 64)
+        assert (await asyncio.wait_for(first, timeout=2)).sequence == 1
+        async with asyncio.timeout(2):
+            for index in range(10):
+                payload = _allocation("dev-a")
+                payload.allocation.cycle_id = f"cycle-{index}"
+                await hub.publish(topic, payload, "b" * 64)
+        gap = await _first_frame(stream)
+        assert gap.sequence == 2 and gap.gap.count_known and gap.gap.lost_count == 8
+        for seq in (3, 4):
+            frame = await _first_frame(stream)
+            decoded = energy.EnergyControlObservation()
+            assert frame.sequence == seq and frame.config_hash == "b" * 64
+            assert frame.data.Unpack(decoded)
+            assert decoded.allocation.cycle_id == f"cycle-{seq+5}"
+    finally:
+        await stream.aclose()
+    assert not hub._listeners[topic] and not hub._losses

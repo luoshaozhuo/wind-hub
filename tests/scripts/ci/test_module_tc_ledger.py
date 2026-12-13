@@ -80,11 +80,11 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
     # 通信与诊断；TC-03 横切观测非侵入；TC-04 并发/重连/更新/退出收敛 ---
     "core": {
         "CORE-TC-01": (
+            "tests/core/configuration/test_runtime_hash.py::test_configuration_hash_is_authoritative",
             "tests/core/configuration/test_shared_domain_and_typed_domain.py"
             "::test_runtime_domain_builds_reference_closure",
             "tests/core/configuration/test_shared_domain_and_typed_domain.py"
             "::test_conflicting_canonical_unit_metadata_rejected",
-            "tests/core/domain/test_device.py::test_device_identity_trimmed_and_name_blank_normalized",
             "tests/core/domain/test_point.py::test_point_table_keys_must_match_points",
             "tests/core/domain/test_protocol_types.py::test_reject_unrecognized_protocol_types[modbus-REAL]",
             "tests/core/domain/test_unit_conversion.py::test_rpm_converts_to_radians_per_second",
@@ -121,8 +121,7 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
     # 当前完整类型化业务配置；TC-03 原子维护配置资源；TC-04 检查/备份/恢复 ---
     "configuration_service": {
         "CFG-TC-01": (
-            "tests/configuration_service/schema/test_current_seed_initialization.py"
-            "::test_initialization_publishes_valid_complete_seed",
+            "tests/configuration_service/resources/test_current_sqlite_grpc.py::test_bootstrap_reload_keeps_last_valid_config",
             "tests/configuration_service/schema/test_current_seed_initialization.py"
             "::test_invalid_seed_never_exposes_partial_live_database",
             "tests/configuration_service/schema/test_current_seed_initialization.py"
@@ -135,6 +134,7 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
             "::test_common_get_config_reload_watch_bootstrap_semantics",
         ),
         "CFG-TC-02": (
+            "tests/configuration_service/resources/test_current_sqlite_grpc.py::test_all_view_schemas_over_grpc",
             "tests/configuration_service/resources/test_current_sqlite_grpc.py"
             "::test_source_resource_crud_and_hash_evolution_over_actual_grpc",
             "tests/configuration_service/resources/test_current_sqlite_grpc.py"
@@ -147,6 +147,7 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
             "::test_valid_service_assembles_full_typed_snapshot",
         ),
         "CFG-TC-03": (
+            "tests/configuration_service/resources/test_current_sqlite_grpc.py::test_concurrent_mutation_replay_and_lock_conflict",
             "tests/configuration_service/resources/test_current_sqlite_grpc.py"
             "::test_update_resources_is_all_or_nothing_over_actual_grpc",
             "tests/configuration_service/resources/test_restore_mutation_safety.py"
@@ -282,6 +283,7 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
             "::test_lease_expiry_rejects_writes_and_reacquire_rebuilds_the_outlet",
         ),
         "SINK-TC-02": (
+            "tests/sink_service/delivery/test_jetstream_dlq_real.py::test_durable_redelivery_retains_one_complete_dlq_batch",
             "tests/sink_service/kafka/test_kafka_wide.py::test_one_device_record_with_complete_points",
             "tests/sink_service/kafka/test_kafka_wire_parity.py"
             "::test_wide_wire_has_the_frozen_fourteen_member_envelope",
@@ -420,8 +422,7 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
             "::test_batch_preflight_blocks_all_values_before_mutation",
         ),
         "GW-TC-02": (
-            "tests/industrial_gateway/variables/test_forwarder.py"
-            "::test_accepted_same_value_twice_with_distinct_command_ids",
+            "tests/industrial_gateway/modbus/test_modbus_server_interop.py::test_repeated_multi_writes_emit_per_point_events",
             "tests/industrial_gateway/variables/test_forwarder.py"
             "::test_rejected_is_distinct_from_unknown_and_not_retried",
             "tests/industrial_gateway/variables/test_forwarder.py"
@@ -462,6 +463,7 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
             "::test_logical_timeout_is_unknown_and_quarantines_gateway",
         ),
         "DG-TC-02": (
+            "tests/data_generator/replay/test_replay_schedule.py::test_unsorted_and_empty_replay_preserves_source_events",
             "tests/data_generator/replay/test_history_reader.py"
             "::test_shipped_demo_csv_reads_three_records_in_order",
             "tests/data_generator/replay/test_history_reader.py"
@@ -486,11 +488,11 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
     # TC-03 控制数据监视；TC-04 配置变更与安全生效；TC-05 启动/关闭/故障恢复 ---
     "energy_manager": {
         "EM-TC-01": (
+            "tests/energy_manager/test_domain_control.py::test_pi_pid_anti_windup",
             "tests/energy_manager/test_allocation_algorithms.py"
             "::test_design_example_equal_increment_matches_frozen_numbers",
             "tests/energy_manager/test_allocation_algorithms.py"
             "::test_design_example_smoothing_residual_and_redispatch",
-            "tests/energy_manager/test_domain_control.py::test_pfr_compatibility_modes_distinct",
             "tests/energy_manager/test_optimization_objectives.py"
             "::test_min_squared_adjustment_matches_water_level_solution",
             "tests/energy_manager/test_p0_regressions.py"
@@ -513,6 +515,7 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
             "::test_revoke_releases_listener_resources_on_stream_end",
         ),
         "EM-TC-05": (
+            "tests/energy_manager/test_runtime_service.py::test_process_death_before_receipt",
             "tests/energy_manager/test_runtime_service.py"
             "::test_configuration_unavailable_then_recovery_assembles",
             "tests/energy_manager/test_runtime_service.py"
@@ -523,11 +526,10 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
             "::test_unknown_batch_survives_restart_until_complete_settlement[False]",
             "tests/energy_manager/test_runtime_service.py"
             "::test_unknown_batch_survives_restart_until_complete_settlement[True]",
-            "tests/energy_manager/test_fixed_slots.py::test_busy_and_overdue_slots_are_skipped",
         ),
     },
     # --- cli：CLI-TC-01 进入 CLI 并执行命令；TC-02 管理业务容器与服务配置；
-    # TC-03～07 见 GAPS ---
+    # TC-03～07 剩余工况见 GAPS ---
     "cli": {
         "CLI-TC-01": (
             "tests/cli/deployment/test_cli_interactive.py::test_single_command_help_is_available",
@@ -547,6 +549,10 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
             "tests/cli/deployment/test_current_cli_contract.py"
             "::test_restore_rejects_symlink_backup_before_rpc",
         ),
+        "CLI-TC-03": ("tests/cli/deployment/test_rpc_commands.py::test_interfaces",),
+        "CLI-TC-04": ("tests/cli/deployment/test_rpc_commands.py::test_submit_once",),
+        "CLI-TC-05": ("tests/cli/deployment/test_rpc_commands.py::test_common_call",),
+        "CLI-TC-07": ("tests/cli/deployment/test_rpc_commands.py::test_watch_gap",),
     },
     # --- contracts：COMMON-TC-01 服务发现/指标/事件/诊断；TC-02 生效配置查询与
     # 安全加载；TC-03 Watch 订阅与状态交叉验证 ---
@@ -554,13 +560,14 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
         "COMMON-TC-01": (
             "tests/contracts/test_six_module_common_rpc.py"
             "::test_registration_exposes_all_nine_common_rpcs[collector]",
-            "tests/contracts/test_service_matrix.py::test_rpc_total_is_51",
+            "tests/contracts/test_service_matrix.py::test_rpc_total_is_73",
             "tests/contracts/test_service_matrix.py"
-            "::test_rpc_name_io_types_and_unary[windhub.common.v1.CommonService.GetMetrics]",
+            "::test_rpc_name_io_types_and_streaming[windhub.common.v1.CommonService.GetMetrics]",
             "tests/contracts/test_message_semantics.py"
             "::test_diagnose_response_expresses_stage_evidence_time_source_limits",
         ),
         "COMMON-TC-02": (
+            "tests/contracts/test_service_matrix.py::test_rpc_total_is_73",
             "tests/contracts/test_six_module_common_rpc.py"
             "::test_get_config_is_typed_and_agrees_with_status[collector]",
             "tests/contracts/test_six_module_common_rpc.py"
@@ -587,9 +594,6 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
 # 全缺的 TC 用纯 TC ID 作键；PARTIAL 用可读子集标识，与 LEDGER 的纯 TC 键天然不冲突。
 MODULE_TC_GAPS: dict[str, dict[str, str]] = {
     "core": {
-        "CORE-TC-01/ST-05-global-hash": (
-            "缺失/畸形全局 config_hash 的分类拒绝与「不自行补 Hash」（ST-05/CORE-UR01-E02）无测试"
-        ),
         "CORE-TC-03/http-correlation": (
             "ST-60 的 HTTP 侧 Request-ID/Trace 关联无测试（gRPC 四流已覆盖）"
         ),
@@ -601,10 +605,6 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
         "CFG-TC-01/bootstrap-validation": (
             "_load_bootstrap 非 configuration hostname 拒绝、DNS 故障不回退硬编码 IP 零测试"
         ),
-        "CFG-TC-01/reload-four-states": (
-            "Reload 四态仅 UNCHANGED，APPLIED/FAILED/RESTART_REQUIRED 出口缺（CFG-UR01-E03）"
-        ),
-        "CFG-TC-02/get-view-schema": "GetViewSchema 全目录零调用（CFG-UR02-E04）",
         "CFG-TC-02/hash-recompute-and-views": (
             "Hash 独立复算、22 业务 View 同事务一致、并发修改下查询一致性未测"
         ),
@@ -614,8 +614,6 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
         "CFG-TC-02/EM-model-matrix": (
             "EM 工况缺能力圆域、风机曲线、光伏模型、LP/QP 目标与权重、PFR 偏置/限速"
         ),
-        "CFG-TC-03/write-lock-concurrency": "写锁冲突/并发写（CFG-UR03-E01）零覆盖",
-        "CFG-TC-03/request-id-replay": "UpdateResources request_id 重放幂等零覆盖",
         "CFG-TC-03/legacy-em-blob": "非规范/旧式 EM options BLOB 拒绝未测",
         "CFG-TC-03/ownership-alias-gap": (
             "跨目标 hostname/IP 别名不检出、Kafka Topic 不入归属键两个 known_gap 现状未消"
@@ -679,11 +677,11 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
         "SINK-TC-01/redis-quality-coverage": (
             "Redis 非实时路径坏质量/过期不伪造有效值未专门测；real_link 仅 1 值 1 键 happy path"
         ),
-        "SINK-TC-02/jetstream-durable": "真实 JetStream Durable 消费链路零测试",
+        "SINK-TC-02/jetstream-durable": "已登记 Durable 重投与 ACK，仍缺完整 Engine 消费",
         "SINK-TC-02/kafka-acks-all": (
             "真实 Kafka broker acks=all ACK 证据缺（kafka/ 全部 fake producer）"
         ),
-        "SINK-TC-02/dlq-persist": "DLQ 写入/持久化验证完全缺失",
+        "SINK-TC-02/dlq-persist": "已登记真实分片重投与独立读回，仍缺 Broker 重启后恢复验证",
         "SINK-TC-02/consume-not-tdengine": "「消费者成功≠TDengine 入库」判定缺失",
         "SINK-TC-03/reload-states": (
             "同 Hash UNCHANGED、可安全切换 APPLIED、失败保留旧活动配置与 Hash 全缺"
@@ -732,10 +730,7 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
         ),
         "GW-TC-01/partial-update-rpc": "逐点部分失败的 gRPC 层 RPC 语义缺（应用层已有）",
         "GW-TC-02/protocol-to-commander-chain": ("协议写→写事件→Commander 提交整链集成无 nodeid"),
-        "GW-TC-02/fc15-16-per-point": "FC15/16 逐点非原子转发缺（仅混合批整拒）",
-        "GW-TC-02/protocol-repeat-write-events": (
-            "同值连续两写协议层两个写入事件缺（仅 forwarder 层两事件）"
-        ),
+        "GW-TC-02/fc15-16-per-point": "FC15/16 逐点捕获及同值重写已测，至 Commander 非原子转发仍缺",
         "GW-TC-03/reload-states": (
             "同 Hash UNCHANGED、无关 View 不重建、FAILED/RESTART_REQUIRED、Reload 后旧 Lease 失效、"
             "旧事件不重发全缺"
@@ -750,9 +745,6 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
     "data_generator": {
         "DG-TC-01/scale-workloads": "30/100/300 台规模工况无测试",
         "DG-TC-01/ack-not-consumption": ("「Gateway ACK 不代替下游真实消费」显式判定无"),
-        "DG-TC-02/replay-semantics": (
-            "CSV 非单调时间、空源、来源/回放时标不互充、「相同值不合并事件」未断言"
-        ),
         "DG-TC-03/lifecycle-suite": (
             "配置/任务/生命周期主体缺失：同 Hash 不重建、非法候选不动模型、RESTART_REQUIRED、"
             "积分态中变更、租约失效、STOP 不复活均无 nodeid（仅配置派生有代表）"
@@ -762,13 +754,12 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
         ),
     },
     "energy_manager": {
-        "EM-TC-01/pi-pid-control-law": ("PI/PID 控制律（条件积分/抗饱和/输出反算）全库无测"),
         "EM-TC-01/pq-joint-feasibility": (
-            "P/Q 共同可行域、输出平滑后联合再校核与 3 kW 残差过程断言缺（q_bounds 恒 None）"
+            "圆域与在途区间已测，输出平滑后联合再校核与 3 kW 残差过程仍缺"
         ),
         "EM-TC-01/fast-mode-limit": "快速模式响应限值缺",
         "EM-TC-03/backpressure-gap-association": (
-            "慢消费背压不阻塞控制、Gap 保真、逐周期输入/中间量/P-Q/执行结果关联、UNKNOWN 不伪成功缺"
+            "已测慢消费精确 Gap，仍缺完整周期输入/中间量/P-Q/执行结果关联"
         ),
         "EM-TC-04": (
             "配置变更与安全生效全缺：原子 Hash 切换、失败保留旧 Hash、版本混算防护、"
@@ -786,17 +777,11 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
             "逐模块 Hash/READY 报告"
             "须真实受管容器验证，现全部为 mock 替身"
         ),
-        "CLI-TC-03": (
-            "查询真实 RPC 方法及参数零测试：Descriptor/Reflection、NOT_DOCUMENTED、"
-            "LOCAL_CONTRACT vs DISCOVERY_UNAVAILABLE、AMBIGUOUS_METHOD"
-        ),
-        "CLI-TC-04": (
-            "代理调用模块专属 RPC 零测试：统一 call 透传、accepted vs 终局、"
-            "不自动重发 UNKNOWN、非法 Any/oneof"
-        ),
-        "CLI-TC-05": ("Common 九项调用零测试：含 Watch、GetConfig 实际 Hash、Reload 四态"),
+        "CLI-TC-03/remaining": "本地 Descriptor 已测，远端 Reflection 尚缺",
+        "CLI-TC-04/remaining": "已测单次受理、断连及非法输入，仍缺真实 Commander 联调",
+        "CLI-TC-05/remaining": "已测 Common 查询，仍缺跨模块九项与重载四态",
         "CLI-TC-06": ("受限本地网络探测零测试：授权 CIDR/端口只读、越权零流量、Ctrl+C 收敛"),
-        "CLI-TC-07": ("Watch 流代理零测试：帧序号/Gap 保真、消费零副作用、退出无悬挂"),
+        "CLI-TC-07/remaining": "已测序列与 Gap，仍缺慢消费者和中断进程收敛",
     },
     "contracts": {
         "COMMON-TC-01/metrics-events-semantics": (
@@ -804,9 +789,6 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
         ),
         "COMMON-TC-01/diagnose-behavior": (
             "Diagnose 分段行为与只读零写是模块行为判据，contracts 仅消息面可表达性"
-        ),
-        "COMMON-TC-02/three-service-io-matrix": (
-            "Configuration/EnergyManager/Storage 三服务 IO 类型/流式矩阵缺（矩阵仅 6 服务 51 RPC）"
         ),
         "COMMON-TC-03/extended-watch-runtime": (
             "Gap 保真、慢消费、订阅超限的扩展运行时行为与各模块 Watch 出口归模块/跨模块域，"
@@ -819,6 +801,7 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
 MODULE_TC_FILES: dict[str, dict[str, tuple[str, ...]]] = {
     "core": {
         "CORE-TC-01": (
+            "tests/core/configuration/test_runtime_hash.py",
             "tests/core/configuration/test_shared_domain_and_typed_domain.py",
             "tests/core/domain/test_device.py",
             "tests/core/domain/test_point.py",
@@ -921,6 +904,7 @@ MODULE_TC_FILES: dict[str, dict[str, tuple[str, ...]]] = {
             "tests/sink_service/delivery/test_realtime_outlet_faults.py",
         ),
         "SINK-TC-02": (
+            "tests/sink_service/delivery/test_jetstream_dlq_real.py",
             "tests/sink_service/kafka/test_kafka_wide.py",
             "tests/sink_service/kafka/test_kafka_wire_parity.py",
             "tests/sink_service/delivery/test_capacity_audit_shutdown.py",
@@ -1033,6 +1017,10 @@ MODULE_TC_FILES: dict[str, dict[str, tuple[str, ...]]] = {
     "cli": {
         "CLI-TC-01": ("tests/cli/deployment/test_cli_interactive.py",),
         "CLI-TC-02": ("tests/cli/deployment/test_current_cli_contract.py",),
+        "CLI-TC-03": ("tests/cli/deployment/test_rpc_commands.py",),
+        "CLI-TC-04": ("tests/cli/deployment/test_rpc_commands.py",),
+        "CLI-TC-05": ("tests/cli/deployment/test_rpc_commands.py",),
+        "CLI-TC-07": ("tests/cli/deployment/test_rpc_commands.py",),
     },
     "contracts": {
         "COMMON-TC-01": (
@@ -1134,3 +1122,17 @@ def test_every_module_has_complete_tc_registry(module: str) -> None:
     assert not stray_file_keys, f"{module}: FILES keys outside formal TCs: {stray_file_keys}"
     empty_file_sets = sorted(key for key, files in file_matrix.items() if not files)
     assert not empty_file_sets, f"{module}: FILES entries without any file: {empty_file_sets}"
+
+
+if __name__ == "__main__":
+    # 独立于 pytest 的台账结构检查，仅对当前候选列出未覆盖工况。
+    modules = sys.argv[1:] or list(EXPECTED_MODULES)
+    missing = [
+        (module, key, detail)
+        for module in modules
+        for key, detail in MODULE_TC_GAPS[module].items()
+    ]
+    for module, key, detail in missing:
+        print(f"BLOCKED: {module} {key}: {detail}")
+    print(f"OPEN_COVERAGE_ITEMS={len(missing)}")
+    raise SystemExit(int(bool(missing)))
