@@ -21,6 +21,7 @@ writers only at the ``BatchWriter`` port boundary:
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -198,7 +199,9 @@ async def _wait_until(condition: object, *, timeout: float = 2.0) -> None:
 # --- Scenario 1: hung and slow writers -------------------------------------
 
 
-async def test_hung_native_write_is_quarantined_and_other_outlet_keeps_delivering() -> None:
+async def test_hung_native_write_is_quarantined_and_other_outlet_keeps_delivering(
+    sample_utc: Callable[[], datetime],
+) -> None:
     """A hung target write is bounded by the target budget, never blocks forever.
 
     Regression for the P1 root cause: pre-fix the engine awaited the native
@@ -215,11 +218,13 @@ async def test_hung_native_write_is_quarantined_and_other_outlet_keeps_deliverin
     try:
         await engine.start()
         await healthy.start()
-        assert engine.offer(_sample("s1", point="p1", value=1.0))
+        tick = asyncio.get_running_loop().time()
+        start = sample_utc()
+        assert engine.offer(_sample("s1", when=start, point="p1", value=1.0))
         await asyncio.wait_for(hung.entered.wait(), timeout=2.0)
 
         # While the native write hangs, the other outlet keeps confirming.
-        assert healthy.offer(_sample("h1", point="p1", value=2.0))
+        assert healthy.offer(_sample("h1", when=sample_utc(), point="p1", value=2.0))
         await _wait_for_batches(healthy_writer, 1)
         assert healthy.delivered_total == 1
 
@@ -227,7 +232,9 @@ async def test_hung_native_write_is_quarantined_and_other_outlet_keeps_deliverin
         for number in (2, 3):
             await asyncio.sleep(0.25)
             assert not hung.release.is_set() and hung.calls == 1
-            assert healthy.offer(_sample(f"h{number}", point=f"p{number}", value=float(number)))
+            assert healthy.offer(
+                _sample(f"h{number}", when=sample_utc(), point=f"p{number}", value=float(number))
+            )
             await _wait_until(lambda expected=number: healthy.delivered_total == expected)
 
         # The budget elapses: the write is quarantined as UNKNOWN, not awaited
@@ -238,11 +245,21 @@ async def test_hung_native_write_is_quarantined_and_other_outlet_keeps_deliverin
         assert hung.calls == 1  # UNKNOWN I/O: never a second native write
         cycles_when_quarantined = counting.calls
         # 调度周期受事件循环负载影响，等待实际的下一次尝试。
-        await _wait_until(lambda: counting.calls > cycles_when_quarantined)
+        try:
+            await _wait_until(lambda: counting.calls > cycles_when_quarantined)
+        except AssertionError as exc:
+            raise AssertionError(
+                f"retry stalled: calls={counting.calls}, native={hung.calls}, "
+                f"pending={engine._retry_pending}, cached={len(engine._latest)}, "
+                f"dropped={engine.dropped_total}, running={engine.running}, "
+                f"error={engine.last_error}, "
+                f"loop_elapsed={asyncio.get_running_loop().time() - tick}, "
+                f"utc_elapsed={(sample_utc() - start).total_seconds()}"
+            ) from exc
         assert engine.running and engine.last_error == "TARGET_IO_UNSETTLED"
         assert hung.calls == 1
 
-        assert healthy.offer(_sample("h4", point="p4", value=4.0))
+        assert healthy.offer(_sample("h4", when=sample_utc(), point="p4", value=4.0))
         await _wait_until(lambda: healthy.delivered_total == 4)
         assert [batch[0].sample_id for batch in healthy_writer.batches] == ["h1", "h2", "h3", "h4"]
         assert hung.calls == 1 and engine.delivered_total == 0
@@ -834,3 +851,33 @@ async def test_scheduler_records_failure_before_done_callbacks() -> None:
         await asyncio.wait_for(engine._run(), timeout=2)
     assert engine.last_error.startswith("Realtime scheduler terminated:")
     assert "latency source exploded" in engine.last_error
+
+
+async def test_expired_hung_write_never_retries_stale_data_or_loses_replacement() -> None:
+    """真实时钟下让首样本在隔离前过期，待结算期间只能重试新值。"""
+    hung = HangingWriter()
+    target = _SerializedTarget(hung, timeout_ms=100)
+    counting = CountingTarget(target)
+    engine = _engine(counting, policy="on_change", period_ms=30)
+    await engine.start()
+    try:
+        assert engine.offer(_sample("expired", staleness=1000))
+        await asyncio.wait_for(hung.entered.wait(), timeout=2)
+        await _wait_until(lambda: engine.last_error == "TARGET_IO_UNSETTLED", timeout=4)
+        await _wait_until(lambda: engine.dropped_total == 1)
+        assert not engine._latest and not engine._retry_pending
+        assert engine.running and counting.calls == hung.calls == 1
+        assert engine.offer(_sample("fresh", value=2.0))
+        await _wait_until(lambda: counting.calls >= 3)
+        assert hung.calls == 1 and engine.delivered_total == 0
+        hung.release.set()
+        await _wait_until(lambda: engine.delivered_total == 1)
+        assert hung.calls == 2 and engine.write_success_total == 1
+        assert engine.dropped_total == 1 and not engine.last_error
+        assert [item["sample_id"] for item in engine.confirmed_samples] == ["fresh"]
+    finally:
+        hung.release.set()
+        try:
+            await engine.stop()
+        finally:
+            await target.close()

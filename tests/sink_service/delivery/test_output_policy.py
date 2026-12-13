@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -194,7 +195,9 @@ async def test_periodic_policy_emits_even_without_value_change() -> None:
     assert engine.delivered_total >= 1
 
 
-async def test_on_change_policy_stays_idle_below_threshold() -> None:
+async def test_on_change_policy_stays_idle_below_threshold(
+    sample_utc: Callable[[], datetime],
+) -> None:
     writer = RecordingWriter()
     engine = _engine(
         writer,
@@ -205,16 +208,16 @@ async def test_on_change_policy_stays_idle_below_threshold() -> None:
     )
     await engine.start()
     try:
-        engine.offer(_sample("a", value=10.0))
+        assert engine.offer(_sample("a", when=sample_utc(), value=10.0))
         await asyncio.sleep(0.08)
         writes_after_first = len(writer.batches)
         assert writes_after_first >= 1
         # A sub-threshold update must not trigger an additional output.
-        engine.offer(_sample("b", value=11.0))
+        assert engine.offer(_sample("b", when=sample_utc(), value=11.0))
         await asyncio.sleep(0.08)
         assert len(writer.batches) == writes_after_first
         # A change at/above the absolute threshold wakes the scheduler immediately.
-        engine.offer(_sample("c", value=20.0))
+        assert engine.offer(_sample("c", when=sample_utc(), value=20.0))
         await asyncio.sleep(0.08)
         assert len(writer.batches) > writes_after_first
     finally:
