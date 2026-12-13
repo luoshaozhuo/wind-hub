@@ -95,3 +95,38 @@ it('keeps nearby adaptive tick labels distinct above one thousand', () => {
   const label = yAxis[0]!.axisLabel.formatter
   expect([label(1570), label(1580), label(1590)]).toEqual(['1,570', '1,580', '1,590'])
 })
+
+it('applies each height per visible Y axis without duplicating a shared command lane or changing time', async () => {
+  const series: TurbineTrendSeries[] = [
+    { pointId: 'p', unit: 'kW', data: [[1000, 900]] },
+    { pointId: 'command', axisGroup: 'p', unit: 'kW', data: [[1000, 910]] },
+    { pointId: 'q', unit: 'kvar', data: [[1000, 300]] },
+  ]
+  const chart = shallowMount(TurbineMultiAxisTrend, {
+    props: {
+      device: 'WTG-01',
+      preference: 'lane-height-test',
+      series,
+      legendItems: series.map(({ pointId }) => ({ id: pointId, label: pointId })),
+      extent: { from: 0, to: 2000 },
+      laneHeight: 'standard',
+    },
+  })
+  const plot = chart.getComponent(WorkbenchChart)
+  for (const [laneHeight, height] of [
+    ['compact', 40],
+    ['standard', 52],
+    ['tall', 76],
+  ] as const) {
+    await chart.setProps({ laneHeight })
+    expect(plot.props('option').grid).toMatchObject([{ height }, { height }])
+    expect(plot.props('option').xAxis).toMatchObject([
+      { min: 0, max: 2000 },
+      { min: 0, max: 2000 },
+    ])
+  }
+  plot.vm.$emit('legendChange', { p: true, command: true, q: false })
+  await nextTick()
+  expect(plot.props('option').grid).toMatchObject([{ height: 76 }])
+  localStorage.clear()
+})

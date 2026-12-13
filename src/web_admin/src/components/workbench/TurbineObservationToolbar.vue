@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { Setting } from '@element-plus/icons-vue'
 import type { TrendAxisMode } from '../../domain/trendAxisPolicy'
+import type { TrendLaneHeight } from '../../utils/chartTheme'
 import TurbineColumnSelect from './TurbineColumnSelect.vue'
 
 defineProps<{ ratedAvailable?: boolean; fixedExpands?: boolean }>()
 const columns = defineModel<number>('columns')
+const laneHeight = defineModel<TrendLaneHeight>('laneHeight')
 const mode = defineModel<TrendAxisMode>('mode', { required: true })
 const shared = defineModel<boolean>('shared')
 const overlays = defineModel<string[]>('overlays')
@@ -52,6 +54,19 @@ const overlays = defineModel<string[]>('overlays')
         <div v-if="columns !== undefined" class="observation-option-line">
           <span class="app-caption">每行图数</span>
           <TurbineColumnSelect v-model="columns" label="每行图数" />
+        </div>
+        <div v-if="laneHeight !== undefined" class="observation-option-line">
+          <span class="app-caption">子图高度</span>
+          <el-segmented
+            v-model="laneHeight"
+            size="small"
+            aria-label="子图高度"
+            :options="[
+              { label: '紧凑', value: 'compact' },
+              { label: '标准', value: 'standard' },
+              { label: '加高', value: 'tall' },
+            ]"
+          />
         </div>
         <el-checkbox-group v-if="overlays !== undefined" v-model="overlays" aria-label="参考线">
           <el-checkbox v-if="ratedAvailable" value="rated" size="small">额定功率</el-checkbox>

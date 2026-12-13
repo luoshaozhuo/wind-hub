@@ -27,6 +27,7 @@ import TurbineScopeSelect from '../components/workbench/TurbineScopeSelect.vue'
 import TurbineMultiAxisTrend from '../components/workbench/TurbineMultiAxisTrend.vue'
 import TurbineObservationToolbar from '../components/workbench/TurbineObservationToolbar.vue'
 import { applyTrendAxisPolicy, trendAxisExtents } from '../domain/trendAxisPolicy'
+import type { TrendLaneHeight } from '../utils/chartTheme'
 import type { TrendAxisMode } from '../domain/trendAxisPolicy'
 import TurbineTrendGrid from '../components/workbench/TurbineTrendGrid.vue'
 const props = defineProps<{ active: boolean; farm: string }>()
@@ -43,6 +44,7 @@ function moveCursor(source: string, at?: number) {
   } else if (cursor.value?.source === source) cursor.value = undefined
 }
 const columns = ref(2)
+const laneHeight = ref<TrendLaneHeight>('standard')
 const mode = ref<TrendAxisMode>('adaptive')
 const shared = ref(false)
 const overlays = ref<string[]>([])
@@ -276,6 +278,7 @@ const controls: TrendRecordingControls = {
       <TurbineObservationToolbar
         v-model:columns="columns"
         v-model:mode="mode"
+        v-model:lane-height="laneHeight"
         v-model:shared="shared"
         v-model:overlays="overlays"
       >
@@ -317,6 +320,7 @@ const controls: TrendRecordingControls = {
         :series="series"
         :extent="extent"
         :axis-ranges="axisRanges[id]"
+        :lane-height="laneHeight"
         :show-maximum="overlays.includes('maximum')"
         :preference="farm + ':live'"
         :zoom="review"

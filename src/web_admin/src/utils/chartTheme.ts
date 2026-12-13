@@ -152,6 +152,9 @@ export function verticalTrendStroke(color: string) {
   }
 }
 
+export const trendLaneHeights = { compact: 70, standard: 82, tall: 106 } as const
+export type TrendLaneHeight = keyof typeof trendLaneHeights
+
 type TrendLane = { unit: string; color: string; min?: number; max?: number }
 
 /** Separate Y lanes in one canvas, with matching time domains and one visible time ruler. */

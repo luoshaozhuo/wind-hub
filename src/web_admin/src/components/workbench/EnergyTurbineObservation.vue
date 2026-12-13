@@ -10,6 +10,7 @@ import type { EnergyUnitSignal } from '../../domain/energyUnitSignals'
 import EnergyVariableSelect from './EnergyVariableSelect.vue'
 import TurbineObservationToolbar from './TurbineObservationToolbar.vue'
 import { applyTrendAxisPolicy, trendAxisExtents } from '../../domain/trendAxisPolicy'
+import type { TrendLaneHeight } from '../../utils/chartTheme'
 import type { TrendAxisMode } from '../../domain/trendAxisPolicy'
 import { energyUnitAxisRanges } from '../../domain/energyAxisRange'
 import type { TurbineTrendSeries } from '../../domain/turbineScope'
@@ -42,6 +43,7 @@ const fleetSignals = useTrendPreference(
   defaultFleetSignals,
 )
 const columns = ref(2)
+const laneHeight = ref<TrendLaneHeight>('standard')
 const mode = ref<TrendAxisMode>('fixed')
 const shared = ref(true)
 const overlays = useTrendPreference(
@@ -141,6 +143,7 @@ const axisRanges = computed(() => {
       v-if="!fixed"
       v-model:columns="columns"
       v-model:mode="mode"
+      v-model:lane-height="laneHeight"
       v-model:shared="shared"
       v-model:overlays="overlays"
       rated-available
@@ -182,6 +185,7 @@ const axisRanges = computed(() => {
           :chart-label="d.id + '机组观测'"
           :extent="range"
           :axis-ranges="axisRanges[d.id]"
+          :lane-height="fixed ? undefined : laneHeight"
           :rated-kw="!fixed && overlays.includes('rated') ? d.ratedKw : undefined"
           :show-maximum="!fixed && overlays.includes('maximum')"
           :omit-title="fixed"

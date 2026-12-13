@@ -11,6 +11,8 @@ import {
   baseAxisLabel,
   baseChartOption,
   waveformLine,
+  trendLaneHeights,
+  type TrendLaneHeight,
   workbenchTrendLanes,
   workbenchTrendLegend,
   workbenchLaneTooltip,
@@ -29,6 +31,7 @@ const props = defineProps<{
   chartLabel?: string
   legendItems?: readonly { id: string; label: string }[]
   omitTitle?: boolean
+  laneHeight?: TrendLaneHeight
   axisRanges?: Readonly<Partial<Record<string, { min: number; max: number }>>>
   ratedKw?: number
   showMaximum?: boolean
@@ -67,9 +70,11 @@ const renderedAxes = computed(() =>
   axes.value.filter((axis) => visibleAxes.value.has(axisKey(axis))),
 )
 const chartTop = 45
-const chartHeight = computed(
-  () => chartTop + 24 + Math.max(1, axes.value.length) * (props.omitTitle ? 86 : 82),
-)
+const chartHeight = computed(() => {
+  const laneCount = props.laneHeight ? renderedAxes.value.length : axes.value.length
+  const pitch = props.laneHeight ? trendLaneHeights[props.laneHeight] : props.omitTitle ? 86 : 82
+  return chartTop + 24 + Math.max(1, laneCount) * pitch
+})
 const option = computed<EChartsOption>(() => {
   const base = baseChartOption()
   const text = baseAxisLabel()
