@@ -43,12 +43,32 @@ export function makeEnergyState(at = Date.now()): EnergyState {
       resumeKvar: sample.measuredKvar,
       alarms:
         index === 4
-          ? [{ id: 'comms', level: 'error', message: '机组遥测中断', at: at - 58_000 }]
+          ? [
+              {
+                id: 'comms',
+                level: 'error',
+                message: '机组遥测中断',
+                at: at - 58_000,
+                recoveredAt: null,
+              },
+            ]
           : index === 3
             ? [
-                { id: 'limit', level: 'warning', message: '本地功率限制生效', at: at - 95_000 },
+                {
+                  id: 'limit',
+                  level: 'warning',
+                  message: '本地功率限制生效',
+                  at: at - 95_000,
+                  acknowledgedAt: null,
+                },
                 { id: 'local', level: 'info', message: '切换至就地控制', at: at - 7 * 60_000 },
-                { id: 'wind', level: 'warning', message: '风速信号短时波动', at: at - 24 * 60_000 },
+                {
+                  id: 'wind',
+                  level: 'warning',
+                  message: '风速信号短时波动',
+                  at: at - 24 * 60_000,
+                  acknowledgedAt: null,
+                },
                 { id: 'test', level: 'info', message: '班次例行检查完成', at: at - 63 * 60_000 },
               ]
             : index === 1
@@ -139,8 +159,7 @@ export function applyEnergyOperation(state: EnergyState, op: EnergyOperation, at
       const unit = state.devices.find(({ id }) => id === op.device)
       if (!unit || !energyUnitModes.some(({ id }) => id === op.mode))
         return bad('机组或发电模式无效。')
-      if (!state.enabled || !unit.communicating || !unit.ready)
-        return bad('全场未启用或机组不可控，不能切换发电模式。', 409)
+      if (!unit.communicating || !unit.ready) return bad('机组不可控，不能切换发电模式。', 409)
       unit.generationMode = op.mode
       return
     }
@@ -149,8 +168,7 @@ export function applyEnergyOperation(state: EnergyState, op: EnergyOperation, at
     case 'set-unit-angle': {
       const unit = state.devices.find(({ id }) => id === op.device)
       if (!unit) return bad('机组不存在。')
-      if (!state.enabled || !unit.communicating || !unit.ready)
-        return bad('需要启用模拟控制、通信正常且远控就绪。', 409)
+      if (!unit.communicating || !unit.ready) return bad('需要通信正常且远控就绪。', 409)
       if (op.action === 'set-unit-angle') {
         if (op.axis !== 'pitch' && op.axis !== 'yaw') return bad('角度项无效。')
         if (unit.monitor.running || unit.generationMode !== 'manual')

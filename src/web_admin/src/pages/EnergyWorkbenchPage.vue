@@ -178,7 +178,7 @@ const copy = computed(
         title: '运行调试',
         description: '从风场观测下钻到设备分配与反馈，区分目标、实测和数据质量。',
       },
-      control: { title: '控制台', description: '仅 Mock，不下发现场指令。' },
+      control: { title: '控制台' },
       results: {
         title: '效果分析',
         description: '对比最近一次演示中的有功目标与实测，不作为现场验收数据。',

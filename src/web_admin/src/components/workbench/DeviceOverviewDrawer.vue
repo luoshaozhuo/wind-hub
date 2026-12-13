@@ -22,7 +22,7 @@ const props = defineProps<{
   unit?: EnergyDevice
   frames: readonly DeviceMonitorFrame[]
   busy: boolean
-  enabled: boolean
+  authorizationEnabled: boolean
 }>()
 const emit = defineEmits<{
   'update:modelValue': [open: boolean]
@@ -46,15 +46,12 @@ const pitch = ref<number>()
 const yaw = ref<number>()
 const targets = ref<{ P?: number; Q?: number }>({})
 const online = computed(() => props.unit?.communicating === true)
-const canOperate = computed(
-  () => props.enabled && !props.busy && online.value && !!props.unit?.ready,
-)
+const canOperate = computed(() => !props.busy && online.value && !!props.unit?.ready)
 const manual = computed(() => props.unit?.generationMode === 'manual')
 const activeMetrics = computed(() => metrics.filter(({ key }) => selected.value.includes(key)))
 const blockedReason = computed(() => {
   if (!online.value) return '通信中断，操作不可用'
   if (!props.unit?.ready) return '机组未就绪，操作不可用'
-  if (!props.enabled) return '全场未启用，操作不可用'
   return ''
 })
 
@@ -107,8 +104,11 @@ const canSetPower = (channel: 'P' | 'Q') =>
   manual.value &&
   !!props.unit?.monitor.running &&
   !!props.unit.authorized[channel]
+const canAuthorize = (channel: 'P' | 'Q') =>
+  canOperate.value &&
+  (manual.value || props.authorizationEnabled || !!props.unit?.authorized[channel])
 function toggleAuthorization(channel: 'P' | 'Q') {
-  if (props.unit)
+  if (props.unit && canAuthorize(channel))
     request(
       {
         action: 'set-device-enabled',
@@ -137,7 +137,11 @@ function setAngle(axis: 'pitch' | 'yaw') {
     )
 }
 
-const chartHeight = computed(() => 59 + Math.max(1, activeMetrics.value.length) * 76)
+const lanePlotHeight = 58
+const laneGap = 32
+const chartHeight = computed(
+  () => 59 + Math.max(1, activeMetrics.value.length) * (lanePlotHeight + laneGap),
+)
 const option = computed<EChartsOption>(() => {
   const base = baseChartOption()
   const palette = workbenchTrendPalette()
@@ -156,6 +160,7 @@ const option = computed<EChartsOption>(() => {
     tooltip: workbenchLaneTooltip(activeSeries.map(({ unit }) => unit)),
     ...workbenchTrendLanes(activeSeries, {
       top: 35,
+      laneGap,
       height: chartHeight.value,
       from: start,
       to: end === start && end !== undefined ? end + 1000 : end,
@@ -195,7 +200,6 @@ const option = computed<EChartsOption>(() => {
   >
     <div v-if="unit" class="workbench-stack device-drawer">
       <div class="device-drawer-status">
-        <el-tag type="info" effect="plain">Mock 模拟</el-tag>
         <el-tag :type="online ? 'success' : 'warning'" effect="plain">
           {{ online ? '通信正常' : '通信中断' }}
         </el-tag>
@@ -278,7 +282,7 @@ const option = computed<EChartsOption>(() => {
               <el-button
                 size="small"
                 link
-                :disabled="!canOperate"
+                :disabled="!canAuthorize(ch)"
                 :aria-label="(unit.authorized[ch] ? '撤销 ' : '启用 ') + ch + ' 授权'"
                 @click="toggleAuthorization(ch)"
                 >{{ unit.authorized[ch] ? '已授权' : '未授权' }}</el-button

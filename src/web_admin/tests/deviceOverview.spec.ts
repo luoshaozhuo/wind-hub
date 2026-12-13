@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { resolveLocation } from '../src/domain/workspaces'
 import {
   deviceMonitorWindow,
+  latestOutstandingEvents,
   summarizeEquipment,
   withDemoGridRequests,
 } from '../src/domain/deviceOverview'
@@ -47,11 +48,44 @@ describe('设备总览 Mock', () => {
     expect(plant.at(-1)?.farm[4]).toBeGreaterThan(0)
     expect(state.targetKw).toBeNull()
   })
-  it('拒绝未启用与离线控制，桨距和偏航仅允许停机手动', () => {
+  it('全场按各自状态筛选，包含离线机组并分别保留最新十条', () => {
+    const { devices } = start()
+    const offline = devices[4]!
+    for (let n = 0; n < 12; n++) {
+      const unit = n % 2 ? devices[0]! : offline
+      unit.monitor.alarms.push(
+        { id: 'f-' + n, level: 'error', message: '故障', at: at + n, recoveredAt: null },
+        { id: 'w-' + n, level: 'warning', message: '告警', at: at + n, acknowledgedAt: null },
+      )
+    }
+    devices[0]!.monitor.alarms.push(
+      { id: 'recovered', level: 'error', message: '已恢复', at: at + 12, recoveredAt: at + 20 },
+      {
+        id: 'acknowledged',
+        level: 'warning',
+        message: '已确认',
+        at: at + 13,
+        acknowledgedAt: at + 20,
+      },
+      { id: 'notice', level: 'info', message: '提示', at: at + 14 },
+    )
+    const before = [...offline.monitor.alarms]
+    const { faults, alarms } = latestOutstandingEvents(devices)
+    expect(faults.map(({ id }) => id)).toEqual(
+      Array.from({ length: 10 }, (_, n) => 'f-' + (11 - n)),
+    )
+    expect(alarms.map(({ id }) => id)).toEqual(
+      Array.from({ length: 10 }, (_, n) => 'w-' + (11 - n)),
+    )
+    expect(faults[1]?.device).toBe(offline.id)
+    expect(alarms[1]?.device).toBe(offline.id)
+    expect(offline.monitor.alarms).toEqual(before)
+    expect(latestOutstandingEvents([])).toEqual({ faults: [], alarms: [] })
+  })
+  it('不依赖页首使能，拒绝离线控制且桨距和偏航仅允许停机手动', () => {
     const state = start()
     const angle = { action: 'set-unit-angle', device, axis: 'pitch', degrees: 12 } as const
     expect(applyEnergyOperation(state, angle, at + 1000)?.status).toBe(409)
-    applyEnergyOperation(state, { action: 'set-enabled', enabled: true }, at + 1000)
     expect(
       applyEnergyOperation(
         state,
@@ -59,7 +93,10 @@ describe('设备总览 Mock', () => {
         at + 2000,
       )?.status,
     ).toBe(409)
-    applyEnergyOperation(state, { action: 'set-unit-mode', device, mode: 'manual' }, at + 2000)
+    expect(state.enabled).toBe(false)
+    expect(
+      applyEnergyOperation(state, { action: 'set-unit-mode', device, mode: 'manual' }, at + 2000),
+    ).toBeUndefined()
     expect(applyEnergyOperation(state, angle, at + 3000)?.status).toBe(409)
     applyEnergyOperation(state, { action: 'set-unit-running', device, running: false }, at + 3000)
     expect(summarizeEquipment(state.devices).connected).toBe(3)
@@ -76,7 +113,6 @@ describe('设备总览 Mock', () => {
   })
   it('限功率约束启机恢复、单机目标与场站分配', () => {
     const state = start()
-    applyEnergyOperation(state, { action: 'set-enabled', enabled: true }, at + 1000)
     applyEnergyOperation(state, { action: 'set-unit-running', device, running: false }, at + 1000)
     applyEnergyOperation(state, { action: 'set-unit-limit', device, limitKw: 900 }, at + 2000)
     applyEnergyOperation(state, { action: 'set-unit-mode', device, mode: 'manual' }, at + 3000)

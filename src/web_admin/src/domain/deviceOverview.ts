@@ -4,9 +4,28 @@ import type { EnergyDevice } from './workbench'
 
 export type DeviceMonitorAlarm = {
   id: string
-  level: 'warning' | 'error' | 'info'
   message: string
   at: number
+} & (
+  | { level: 'error'; recoveredAt: number | null }
+  | { level: 'warning'; acknowledgedAt: number | null }
+  | { level: 'info' }
+)
+export type DeviceMonitorEvent = DeviceMonitorAlarm & { device: string }
+
+export function latestOutstandingEvents(units: readonly EnergyDevice[]) {
+  const events = units
+    .flatMap(({ id: device, monitor }) => monitor.alarms.map((alarm) => ({ ...alarm, device })))
+    .filter(({ at }) => Number.isFinite(at))
+    .sort((left, right) => right.at - left.at)
+  return {
+    faults: events
+      .filter((event) => event.level === 'error' && event.recoveredAt === null)
+      .slice(0, 10),
+    alarms: events
+      .filter((event) => event.level === 'warning' && event.acknowledgedAt === null)
+      .slice(0, 10),
+  }
 }
 export type DeviceMonitorState = {
   gridConnected: boolean

@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import WorkbenchHeader from '../components/workbench/WorkbenchHeader.vue'
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
+import DeviceEventSummary from '../components/workbench/DeviceEventSummary.vue'
 import DeviceOverviewCards from '../components/workbench/DeviceOverviewCards.vue'
 import DeviceOverviewDrawer from '../components/workbench/DeviceOverviewDrawer.vue'
 import TurbineMultiAxisTrend from '../components/workbench/TurbineMultiAxisTrend.vue'
@@ -17,6 +18,7 @@ import {
 } from '../domain/energyTelemetry'
 import {
   deviceMonitorWindow,
+  latestOutstandingEvents,
   summarizeEquipment,
   withDemoGridRequests,
 } from '../domain/deviceOverview'
@@ -42,6 +44,7 @@ const snapshot = computed(() =>
   data.value ? sampleEnergyFrame(data.value.telemetry, now.value) : null,
 )
 const overview = computed(() => summarizeEquipment(data.value?.devices ?? [], snapshot.value))
+const outstanding = computed(() => latestOutstandingEvents(data.value?.devices ?? []))
 const chartEnd = computed(() => Math.floor(now.value / 1000) * 1000)
 const minutes = ref<EnergyOverviewMinutes>(30)
 const periods = [
@@ -116,33 +119,16 @@ async function submit(operation: EnergyOperation, label: string) {
 
 <template>
   <section class="workbench-stack admin-compact-stack equipment-overview">
-    <WorkbenchHeader compact title="设备总览" description="仅 Mock，不下发现场指令。">
-      <template v-if="data" #actions>
-        <el-button
-          size="small"
-          :disabled="busy"
-          @click="
-            submit(
-              { action: 'set-enabled', enabled: !data.enabled },
-              data.enabled ? '停用模拟控制' : '启用模拟控制',
-            )
-          "
-          >{{ data.enabled ? '停用模拟控制' : '启用模拟控制' }}</el-button
-        >
-      </template>
-    </WorkbenchHeader>
+    <WorkbenchHeader compact title="设备总览" />
     <el-alert v-if="error" :title="error.message" type="error" :closable="false" />
     <el-empty
       v-if="!seeded"
       :description="farm ? '当前风场暂无设备监控演示数据' : '请先在系统配置中选择风场'"
     />
     <template v-else-if="data">
-      <div class="equipment-metrics" aria-label="并网运行摘要">
+      <div class="equipment-metrics" aria-label="全场状态摘要">
         <WorkbenchPanel compact title="并网控制模式">
           <div class="app-metric">{{ gridMode }}</div>
-          <span class="app-caption">{{
-            data.enabled ? '单机模拟操作已启用' : '单机模拟操作未启用'
-          }}</span>
         </WorkbenchPanel>
         <WorkbenchPanel compact title="并网功率">
           <dl class="equipment-stats">
@@ -174,8 +160,10 @@ async function submit(operation: EnergyOperation, label: string) {
             中位数 · P25 {{ show(overview.wind[1]) }} · P75 {{ show(overview.wind[3]) }}
           </div>
         </WorkbenchPanel>
+        <DeviceEventSummary class="equipment-events" kind="faults" :events="outstanding.faults" />
+        <DeviceEventSummary class="equipment-events" kind="alarms" :events="outstanding.alarms" />
       </div>
-      <WorkbenchPanel compact title="全场并网趋势" description="AGC / AVC 为模拟输入">
+      <WorkbenchPanel compact title="全场并网趋势">
         <template #actions>
           <el-segmented
             v-model="minutes"
@@ -201,7 +189,7 @@ async function submit(operation: EnergyOperation, label: string) {
         :unit="device"
         :frames="deviceFrames"
         :busy="busy"
-        :enabled="data.enabled"
+        :authorization-enabled="data.enabled"
         @operation="submit"
       />
     </template>
@@ -221,6 +209,19 @@ async function submit(operation: EnergyOperation, label: string) {
 @container (min-width: 53rem) {
   .equipment-metrics {
     grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@container (min-width: 53rem) and (max-width: 65.999rem) {
+  .equipment-events {
+    grid-column: span 2;
+  }
+}
+@container (min-width: 66rem) {
+  .equipment-metrics {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 1.15fr) repeat(
+        2,
+        minmax(0, 1.8fr)
+      );
   }
 }
 @container (max-width: 26rem) {
