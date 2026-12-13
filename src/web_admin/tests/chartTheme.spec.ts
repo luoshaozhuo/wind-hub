@@ -1,8 +1,9 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import HostResourceRings from '../src/components/overview/HostResourceRings.vue'
-import { waveformTrendStroke, workbenchTrendPalette } from '../src/utils/chartTheme'
+import { workbenchYGradient, workbenchTrendPalette } from '../src/utils/chartTheme'
 import { readFileSync } from 'node:fs'
+import { init } from 'echarts'
 
 const tokens = readFileSync('src/styles/tokens/semantic.css', 'utf8')
 
@@ -36,38 +37,45 @@ describe('compact host metrics and trend colors', () => {
     ])
   })
 
-  it('uses distinct token colors and keeps constant/empty signals on a solid stroke', () => {
+  it('maps higher Y values to darker colors even if they appear out of time order', () => {
     const style = document.createElement('style')
     style.id = 'trend-test-tokens'
     style.textContent = tokens
     document.head.append(style)
     const palette = workbenchTrendPalette()
-    expect(palette.every((color) => /^#[0-9a-f]{6}$/i.test(color))).toBe(true)
     expect(new Set(palette).size).toBe(6)
     const color = palette[0]!
-    expect(
-      waveformTrendStroke(color, [
-        [1, null],
-        [2, 900],
-        [3, 900],
-      ]),
-    ).toBe(color)
-    expect(waveformTrendStroke(color, [])).toBe(color)
-    expect(
-      waveformTrendStroke(color, [
-        [1, null],
-        [2, 900],
-        [3, 875],
-      ]),
-    ).toMatchObject({
-      x: 0,
-      y: 0,
-      x2: 0,
-      y2: 1,
-      colorStops: [
-        { offset: 0, color },
-        { offset: 1, color: color + '99' },
-      ],
-    })
+    const data = [
+      [1000, 900],
+      [2000, 0],
+      [3000, 450],
+    ]
+    const visual = workbenchYGradient(0, color, data)
+    expect(visual).toMatchObject({ seriesIndex: 0, dimension: 1, min: 0, max: 900 })
+    const measureFallback = vi
+      .spyOn(HTMLCanvasElement.prototype, 'getContext')
+      .mockReturnValue(null)
+    const chart = init(null, undefined, { renderer: 'svg', ssr: true, width: 360, height: 240 })
+    try {
+      chart.setOption({
+        visualMap: [visual],
+        xAxis: { type: 'time' },
+        yAxis: {},
+        series: [{ type: 'line', data, showSymbol: false, itemStyle: { color } }],
+      })
+      const shade = (dataIndex: number) => {
+        const style = chart.getVisual({ seriesIndex: 0, dataIndex }, 'color')
+        return style
+          .match(/\d+/g)
+          .slice(0, 3)
+          .reduce((a: number, b: string) => a + Number(b), 0)
+      }
+      expect(shade(0)).toBeLessThan(shade(2))
+      expect(shade(2)).toBeLessThan(shade(1))
+      expect(chart.renderToSVGString()).toContain('linearGradient')
+    } finally {
+      chart.dispose()
+      measureFallback.mockRestore()
+    }
   })
 })

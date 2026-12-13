@@ -5,8 +5,8 @@ import TurbineMultiAxisTrend from '../src/components/workbench/TurbineMultiAxisT
 import WorkbenchChart from '../src/components/workbench/WorkbenchChart.vue'
 import type { TurbineTrendSeries } from '../src/domain/turbineScope'
 
-describe('one plot with shared time and separate value axes', () => {
-  it('overlays series, shares compatible axes, and keeps the grid fixed during legend changes', async () => {
+describe('stacked lanes with shared time', () => {
+  it('aligns rows, shares compatible axes, and keeps chart height stable during legend changes', async () => {
     const series: TurbineTrendSeries[] = [
       { pointId: 'p', unit: 'kW', data: [[1000, 900]] },
       { pointId: 'q', unit: 'kvar', data: [[1000, 300]] },
@@ -30,28 +30,44 @@ describe('one plot with shared time and separate value axes', () => {
     })
     const getOption = () => chart.getComponent(WorkbenchChart).props('option')
     const full = getOption()
-    expect(Array.isArray(full.grid)).toBe(false)
-    expect(full.xAxis).toMatchObject({ type: 'time', min: 0, max: 2000 })
+    expect(full.grid).toMatchObject([
+      { top: 40, left: 47 },
+      { top: 110, left: 47 },
+      { top: 180, left: 47 },
+    ])
+    expect(full.xAxis).toMatchObject([
+      { type: 'time', min: 0, max: 2000, axisLabel: { show: false } },
+      { type: 'time', min: 0, max: 2000, axisLabel: { show: false } },
+      { type: 'time', min: 0, max: 2000, axisLabel: { show: true } },
+    ])
     expect(full.yAxis).toMatchObject([
-      { show: true, position: 'left', offset: 0, name: 'kW' },
-      { show: true, position: 'right', offset: 0, name: 'kvar' },
-      { show: true, position: 'left', offset: 38, name: 'm/s' },
+      { gridIndex: 0, name: 'kW' },
+      { gridIndex: 1, name: 'kvar' },
+      { gridIndex: 2, name: 'm/s' },
     ])
     expect(full.series).toMatchObject([
       { id: 'p', xAxisIndex: 0, yAxisIndex: 0 },
-      { id: 'q', xAxisIndex: 0, yAxisIndex: 1 },
-      { id: 'wind', xAxisIndex: 0, yAxisIndex: 2 },
+      { id: 'q', xAxisIndex: 1, yAxisIndex: 1 },
+      { id: 'wind', xAxisIndex: 2, yAxisIndex: 2 },
       { id: 'agc', xAxisIndex: 0, yAxisIndex: 0, lineStyle: { type: 'dashed' } },
     ])
+    expect(full.visualMap).toMatchObject([
+      { seriesIndex: 0, dimension: 1, min: 900, max: 910 },
+      { seriesIndex: 1, dimension: 1 },
+      { seriesIndex: 2, dimension: 1 },
+      { seriesIndex: 3, dimension: 1, min: 900, max: 910 },
+    ])
+    const plot = chart.getComponent(WorkbenchChart).element
+    const fullStyle = plot.getAttribute('style')
     const [p, , , agc] = chart.findAll('button')
     await p!.trigger('click')
-    expect(getOption().yAxis).toMatchObject([{ show: true }, { show: true }, { show: true }])
+    expect(getOption().yAxis).toMatchObject([{ name: 'kW' }, { name: 'kvar' }, { name: 'm/s' }])
     await agc!.trigger('click')
-    expect(getOption().yAxis).toMatchObject([{ show: false }, { show: true }, { show: true }])
-    expect(getOption().grid).toEqual(full.grid)
+    expect(getOption().yAxis).toMatchObject([{ name: 'kvar' }, { name: 'm/s' }])
+    expect(plot.getAttribute('style')).toBe(fullStyle)
     expect(getOption().series).toMatchObject([
-      { id: 'q', yAxisIndex: 1 },
-      { id: 'wind', yAxisIndex: 2 },
+      { id: 'q', yAxisIndex: 0 },
+      { id: 'wind', yAxisIndex: 1 },
     ])
     localStorage.clear()
   })

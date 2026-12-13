@@ -1,22 +1,11 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import type { EChartsOption } from 'echarts'
 import { useTrendPreference } from '../../composables/useTrendPreference'
-import WorkbenchChart from './WorkbenchChart.vue'
 import { energyUnitAxisRanges } from '../../domain/energyAxisRange'
+import type { TurbineTrendSeries } from '../../domain/turbineScope'
 import WorkbenchPanel from './WorkbenchPanel.vue'
 import TurbineTrendGrid from './TurbineTrendGrid.vue'
-import {
-  baseAxisLabel,
-  baseAxisLine,
-  baseChartOption,
-  baseSplitLine,
-  verticalTrendStroke,
-  waveformLine,
-  waveformTrendStroke,
-  workbenchTrendPalette,
-  workbenchTrendLegend,
-} from '../../utils/chartTheme'
+import TurbineMultiAxisTrend from './TurbineMultiAxisTrend.vue'
 
 import type { EnergyCursor, EnergyFrame } from '../../domain/energyTelemetry'
 
@@ -54,106 +43,37 @@ const visible = computed(() =>
 )
 const observed = computed(() => metrics.filter(({ key }) => variables.value.includes(key)))
 watch([selected, observed], () => emit('clearCursor'))
-const options = computed(() => {
-  const base = baseChartOption()
-  const palette = workbenchTrendPalette()
-  const compact = !props.fixed
+const legendItems = metrics.map(({ key, label }) => ({ id: key, label }))
+const range = computed(() => {
+  const from = props.frames[0]?.at
+  const end = props.frames[props.frames.length - 1]?.at
+  if (from === undefined || end === undefined) return null
+  return { from, to: from === end ? end + 1000 : end }
+})
+const axisRanges = computed(() => {
   const bounds = energyUnitAxisRanges(
     props.frames,
     props.devices.map(({ id }) => id),
   )
-  const text = baseAxisLabel()
-  return Object.fromEntries(
-    visible.value
-      .filter((d) => d.communicating)
-      .map((device) => {
-        const colors = observed.value.map((metric) => palette[metrics.indexOf(metric)]!)
-        const option: EChartsOption = {
-          ...base,
-          color: colors,
-          title: {
-            text: device.id,
-            left: 'center',
-            top: 2,
-            textStyle: { ...base.textStyle, fontWeight: 'normal' },
-          },
-          legend: compact ? { show: false } : workbenchTrendLegend(base.textStyle),
-
-          grid: {
-            top: compact ? 40 : 68,
-            bottom: 25,
-            left: compact ? 33 : 44,
-            right:
-              observed.value.length === 3
-                ? compact
-                  ? 67
-                  : 94
-                : observed.value.length === 2
-                  ? compact
-                    ? 38
-                    : 48
-                  : 17,
-          },
-          xAxis: {
-            type: 'time',
-            min: props.frames[0]?.at,
-            max:
-              props.frames.length === 1
-                ? props.frames[0]!.at + 1000
-                : props.frames[props.frames.length - 1]?.at,
-            splitNumber: compact ? 2 : 4,
-            axisLabel: {
-              ...text,
-              hideOverlap: true,
-              formatter: compact ? '{HH}:{mm}' : '{HH}:{mm}:{ss}',
-            },
-            axisLine: baseAxisLine(),
-            axisPointer: { snap: true },
-          },
-          yAxis: observed.value.map((metric, i) => ({
-            type: 'value',
-            name: metric.unit,
-            position: i === 0 ? 'left' : 'right',
-            offset: i === 2 ? (compact ? 32 : 46) : 0,
-            ...bounds[metrics.indexOf(metric)],
-            axisLine: { show: true, lineStyle: { color: verticalTrendStroke(colors[i]!) } },
-            nameTextStyle: { ...baseAxisLabel(), color: colors[i] },
-            axisLabel: {
-              ...text,
-              color: colors[i],
-              hideOverlap: true,
-              formatter: compact
-                ? (value: number) => (Math.abs(value) >= 1000 ? value / 1000 + 'k' : String(value))
-                : undefined,
-            },
-            splitNumber: 3,
-            splitLine: { ...baseSplitLine(), show: i === 0 },
-            scale: true,
-          })),
-          series: observed.value.map((metric, i) => {
-            const data = props.frames.map(({ at, units }) => [
-              at,
-              units[device.id]?.[metrics.indexOf(metric)] ?? null,
-            ])
-            return {
-              ...waveformLine,
-              name: metric.label,
-              yAxisIndex: i,
-              itemStyle: { color: colors[i] },
-              lineStyle: {
-                ...waveformLine.lineStyle,
-                color: waveformTrendStroke(colors[i]!, data),
-              },
-              showSymbol: false,
-              data,
-              tooltip: { valueFormatter: (value) => String(value) + ' ' + metric.unit },
-            }
-          }),
-        }
-        return [device.id, option]
-      }),
-  )
+  return Object.fromEntries(metrics.map(({ key }, i) => [key, bounds[i]!]))
 })
+const series = computed(() =>
+  Object.fromEntries(
+    visible.value
+      .filter((device) => device.communicating)
+      .map(({ id }) => [
+        id,
+        observed.value.map((metric): TurbineTrendSeries => ({
+          pointId: metric.key,
+          unit: metric.unit,
+          data: props.frames.map(({ at, units }) => [
+            at,
+            units[id]?.[metrics.indexOf(metric)] ?? null,
+          ]),
+        })),
+      ]),
+  ),
+)
 </script>
 
 <template>
@@ -205,17 +125,17 @@ const options = computed(() => {
       :class="{ 'observation-fixed': fixed }"
     >
       <div v-for="d in visible" :key="d.id" class="observation-card">
-        <WorkbenchChart
-          v-if="d.communicating && options[d.id]"
-          :option="options[d.id]!"
-          :label="d.id + '机组观测'"
-          :last-sample="frames[frames.length - 1]?.at"
-          :structure-key="variables.join(',')"
-          merge-live
-          link-time-cursor
-          :time-cursor="
-            cursor && { at: cursor.at, index: cursor.index, source: cursor.id === d.id }
-          "
+        <TurbineMultiAxisTrend
+          v-if="d.communicating && series[d.id]"
+          :device="d.id"
+          :preference="preferenceScope + ':legend'"
+          :series="series[d.id]!"
+          :legend-items="legendItems"
+          :chart-label="d.id + '机组观测'"
+          :extent="range"
+          :axis-ranges="axisRanges"
+          :expanded="fixed"
+          :cursor="cursor && { at: cursor.at, source: cursor.id }"
           @time-cursor="emit('timeCursor', d.id, $event)"
         />
         <div v-else class="observation-offline">
@@ -240,14 +160,11 @@ const options = computed(() => {
 }
 .observation-card {
   min-width: 0;
-  border: 1px solid var(--app-border-soft);
-  border-radius: var(--app-control-radius);
 }
-.observation-card .workbench-chart,
 .observation-offline {
   height: var(--app-chart-height-sm);
-}
-.observation-offline {
+  border: 1px solid var(--app-border-soft);
+  border-radius: var(--app-control-radius);
   display: grid;
   place-content: center;
   justify-items: center;
@@ -256,7 +173,6 @@ const options = computed(() => {
 .observation-fixed .observation-card {
   border: 0;
 }
-.observation-fixed .workbench-chart,
 .observation-fixed .observation-offline {
   height: var(--app-chart-height-lg);
 }

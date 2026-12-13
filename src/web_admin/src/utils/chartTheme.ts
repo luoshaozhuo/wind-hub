@@ -1,3 +1,5 @@
+import type { TooltipComponentOption } from 'echarts'
+
 // ECharts 共享基础主题：字体、字号、文本/轴线/分割线颜色与序列色板全部从
 // Application Token / Element Plus CSS 变量读取，页面不再各自硬编码。
 // 只提供公共属性（textStyle / tooltip 排版 / 轴线样式 / 色板）；
@@ -149,16 +151,163 @@ export function verticalTrendStroke(color: string) {
   }
 }
 
-export function waveformTrendStroke(
+type TrendLane = { unit: string; color: string; min?: number; max?: number }
+
+/** Separate Y lanes in one canvas, with matching time domains and one visible time ruler. */
+export function workbenchTrendLanes(
+  lanes: readonly TrendLane[],
+  frame: {
+    top: number
+    height: number
+    from?: number
+    to?: number
+    format?: string
+    splitNumber?: number
+  },
+) {
+  const bottom = 24
+  const pitch = (frame.height - frame.top - bottom) / Math.max(1, lanes.length)
+  const text = baseAxisLabel()
+  const axisFormat = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 })
+  return {
+    axisPointer: { link: [{ xAxisIndex: 'all' as const }] },
+    grid: lanes.map((_, i) => ({
+      left: 47,
+      right: 18,
+      top: frame.top + pitch * i,
+      height: pitch - 18,
+    })),
+    xAxis: lanes.map((_, i) => ({
+      gridIndex: i,
+      type: 'time' as const,
+      min: frame.from,
+      max: frame.to,
+      splitNumber: frame.splitNumber ?? 3,
+      axisPointer: { snap: true },
+      axisLabel: {
+        ...text,
+        show: i === lanes.length - 1,
+        hideOverlap: true,
+        formatter: frame.format ?? '{HH}:{mm}:{ss}',
+      },
+      axisTick: { show: i === lanes.length - 1 },
+      axisLine: { ...baseAxisLine(), show: i === lanes.length - 1, onZero: false },
+    })),
+    yAxis: lanes.map(({ unit, color, min, max }, i) => ({
+      gridIndex: i,
+      type: 'value' as const,
+      name: unit,
+      nameGap: 3,
+      min,
+      max,
+      scale: true,
+      splitNumber: 2,
+      nameTextStyle: { ...text, color },
+      axisLabel: {
+        ...text,
+        color,
+        hideOverlap: true,
+        formatter: (v: number) => axisFormat.format(v),
+      },
+      axisLine: { show: true, onZero: false, lineStyle: { color: verticalTrendStroke(color) } },
+      splitLine: baseSplitLine(),
+    })),
+  }
+}
+
+/** Styled after ECharts line-gradient: column 1 is the measured value, not the timestamp. */
+export function workbenchYGradient(
+  seriesIndex: number,
   color: string,
   samples: ReadonlyArray<readonly (number | null)[]>,
+  range?: { min: number; max: number },
 ) {
-  let first: number | undefined
-  for (const [, value] of samples) {
-    if (value == null || !Number.isFinite(value)) continue
-    if (first === undefined) first = value
-    else if (value !== first) return verticalTrendStroke(color)
+  let min = range?.min ?? Infinity
+  let max = range?.max ?? -Infinity
+  if (!range) {
+    for (const [, value] of samples) {
+      if (value == null || !Number.isFinite(value)) continue
+      min = Math.min(min, value)
+      max = Math.max(max, value)
+    }
   }
-  // A perfectly flat line has zero gradient height and needs a solid stroke.
-  return color
+  if (!Number.isFinite(min) || !Number.isFinite(max)) [min, max] = [0, 1]
+  else if (min === max) {
+    const padding = Math.max(1, Math.abs(min) * 0.02)
+    min -= padding
+    max += padding
+  }
+  const light = /^#[\da-f]{6}$/i.test(color)
+    ? '#' +
+      (color.slice(1).match(/../g) ?? [])
+        .map((hex) =>
+          Math.round(parseInt(hex, 16) * 0.47 + 255 * 0.53)
+            .toString(16)
+            .padStart(2, '0'),
+        )
+        .join('')
+    : color
+  return {
+    show: false,
+    type: 'continuous' as const,
+    seriesIndex,
+    dimension: 1,
+    min,
+    max,
+    inRange: { color: [light, color] },
+  }
+}
+
+const tooltipTime = new Intl.DateTimeFormat('zh-CN', {
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hourCycle: 'h23',
+})
+const tooltipNumber = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 })
+const tooltipText = (value: string) =>
+  value.replace(
+    /[&<>"']/g,
+    (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]!,
+  )
+
+/** Show one timestamp for the linked axis rows rather than repeating it per lane. */
+export function workbenchLaneTooltip(unitsBySeries: readonly string[]): TooltipComponentOption {
+  return {
+    ...baseChartOption().tooltip,
+    renderMode: 'html',
+    confine: true,
+    axisPointer: { type: 'line' },
+    formatter(params) {
+      const rows = (Array.isArray(params) ? [...params] : [params]).sort(
+        (a, b) => (a.seriesIndex ?? 0) - (b.seriesIndex ?? 0),
+      )
+      const first = rows[0]?.value
+      const at = Array.isArray(first) ? first[0] : undefined
+      return [
+        typeof at === 'number' && Number.isFinite(at) ? tooltipTime.format(at) : '',
+        ...rows.map((row) => {
+          const value = Array.isArray(row.value) ? row.value[1] : undefined
+          const label = tooltipText(row.seriesName || '')
+          const unit = tooltipText(unitsBySeries[row.seriesIndex ?? -1] ?? '')
+          const formatted =
+            typeof value === 'number' && Number.isFinite(value)
+              ? tooltipNumber.format(value) + ' ' + unit
+              : '—'
+          return (
+            (typeof row.marker === 'string' ? row.marker : '') +
+            label +
+            ' &nbsp; <strong>' +
+            formatted +
+            '</strong>'
+          )
+        }),
+      ]
+        .filter(Boolean)
+        .join('<br>')
+    },
+  }
 }

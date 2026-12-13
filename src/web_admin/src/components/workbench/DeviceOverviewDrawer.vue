@@ -5,13 +5,12 @@ import { energyUnitModes, energyUnitTargetLimits } from '../../domain/workbench'
 import type { EnergyDevice, EnergyOperation } from '../../domain/workbench'
 import { deviceAngleLimits, type DeviceMonitorFrame } from '../../domain/deviceOverview'
 import {
-  baseAxisLabel,
   baseChartOption,
-  baseSplitLine,
-  verticalTrendStroke,
   waveformLine,
-  waveformTrendStroke,
   workbenchTrendPalette,
+  workbenchTrendLanes,
+  workbenchLaneTooltip,
+  workbenchYGradient,
   workbenchTrendLegend,
 } from '../../utils/chartTheme'
 import WorkbenchChart from './WorkbenchChart.vue'
@@ -138,6 +137,7 @@ function setAngle(axis: 'pitch' | 'yaw') {
     )
 }
 
+const chartHeight = computed(() => 59 + Math.max(1, activeMetrics.value.length) * 76)
 const option = computed<EChartsOption>(() => {
   const base = baseChartOption()
   const palette = workbenchTrendPalette()
@@ -145,53 +145,33 @@ const option = computed<EChartsOption>(() => {
   const start = props.frames[0]?.at
   const end = props.frames[props.frames.length - 1]?.at
   const colors = palette
-  const text = baseAxisLabel()
+  const activeSeries = axes.map((metric) => ({
+    ...metric,
+    color: colors[metrics.findIndex(({ key }) => key === metric.key)]!,
+    data: props.frames.map((frame) => [frame.at, frame[metric.key] ?? null]),
+  }))
   return {
     ...base,
     legend: workbenchTrendLegend(base.textStyle),
-    tooltip: { ...base.tooltip, confine: true },
-    grid: {
-      top: 50,
-      bottom: 31,
-      left: axes.length >= 3 ? 81 : 43,
-      right: axes.length >= 5 ? 124 : axes.length >= 4 ? 81 : 43,
-    },
-    xAxis: {
-      type: 'time',
-      min: start,
-      max: end === start && end !== undefined ? end + 1000 : end,
-      splitNumber: 4,
-      axisLabel: { ...text, hideOverlap: true, formatter: '{HH}:{mm}:{ss}' },
-      axisPointer: { snap: true },
-    },
-    yAxis: axes.map(({ key, label, unit }, i) => {
-      const color = colors[metrics.findIndex((metric) => metric.key === key)]!
-      return {
-        type: 'value',
-        name: unit,
-        scale: true,
-        splitNumber: 4,
-        position: i % 2 ? 'right' : 'left',
-        offset: Math.floor(i / 2) * 41,
-        axisLabel: { ...text, color, hideOverlap: true },
-        axisLine: { show: true, lineStyle: { color: verticalTrendStroke(color) } },
-        nameTextStyle: { ...text, color },
-        splitLine: { ...baseSplitLine(), show: i === 0 },
-        axisPointer: { show: false },
-        nameGap: label.length ? 12 : undefined,
-      }
+    tooltip: workbenchLaneTooltip(activeSeries.map(({ unit }) => unit)),
+    ...workbenchTrendLanes(activeSeries, {
+      top: 35,
+      height: chartHeight.value,
+      from: start,
+      to: end === start && end !== undefined ? end + 1000 : end,
+      format: '{HH}:{mm}',
     }),
-    series: axes.map(({ key, label, unit }, i) => {
+    visualMap: activeSeries.map(({ color, data }, i) => workbenchYGradient(i, color, data)),
+    series: activeSeries.map(({ key, label, unit, color, data }, i) => {
       const index = metrics.findIndex((metric) => metric.key === key)
-      const data = props.frames.map((frame) => [frame.at, frame[key] ?? null])
       return {
         ...waveformLine,
         name: label,
+        xAxisIndex: i,
         yAxisIndex: i,
         showSymbol: false,
-        itemStyle: { color: colors[index] },
+        itemStyle: { color },
         lineStyle: {
-          color: waveformTrendStroke(colors[index]!, data),
           type: index % 3 === 0 ? 'solid' : index % 3 === 1 ? 'dashed' : 'dotted',
         },
         tooltip: {
@@ -400,6 +380,7 @@ const option = computed<EChartsOption>(() => {
         <WorkbenchChart
           v-else
           :option="option"
+          :style="{ '--trend-lanes-height': chartHeight + 'px' }"
           :label="unit.id + ' 实时趋势 · 共享时间轴'"
           :last-sample="frames[frames.length - 1]?.at"
           :structure-key="unit.id + ':' + selected.join(',')"
@@ -445,7 +426,7 @@ const option = computed<EChartsOption>(() => {
 }
 .device-trend-chart {
   min-width: 0;
-  height: var(--app-chart-height-lg);
+  height: var(--trend-lanes-height);
 }
 .device-drawer-section {
   display: grid;

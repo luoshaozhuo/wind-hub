@@ -7,13 +7,12 @@ import type { TurbineTrendSeries } from '../../domain/turbineScope'
 import type { TimeRange } from '../../domain/sampleRange'
 import {
   baseAxisLabel,
-  baseAxisLine,
   baseChartOption,
-  baseSplitLine,
-  verticalTrendStroke,
   waveformLine,
-  waveformTrendStroke,
+  workbenchTrendLanes,
+  workbenchLaneTooltip,
   workbenchTrendPalette,
+  workbenchYGradient,
 } from '../../utils/chartTheme'
 import WorkbenchChart from './WorkbenchChart.vue'
 
@@ -26,6 +25,8 @@ const props = defineProps<{
   chartLabel?: string
   legendItems?: readonly { id: string; label: string }[]
   omitTitle?: boolean
+  expanded?: boolean
+  axisRanges?: Readonly<Record<string, { min: number; max: number }>>
   cursor?: { at: number; source: string }
 }>()
 defineEmits<{ timeCursor: [at?: number] }>()
@@ -49,12 +50,20 @@ const axes = computed(() => [
   ...new Map(props.series.map((series) => [axisKey(series), series])).values(),
 ])
 const visibleAxes = computed(() => new Set(shown.value.map(axisKey)))
-const axisSpacing = 38
-const axisLabel = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 })
+const renderedAxes = computed(() =>
+  axes.value.filter((axis) => visibleAxes.value.has(axisKey(axis))),
+)
+const chartTop = computed(() => (props.omitTitle ? 17 : 40))
+const chartHeight = computed(
+  () =>
+    chartTop.value +
+    24 +
+    Math.max(1, axes.value.length) * (props.expanded || props.omitTitle ? 91 : 70),
+)
 const option = computed<EChartsOption>(() => {
   const base = baseChartOption()
   const text = baseAxisLabel()
-  const axisCount = axes.value.length
+  const axisCount = renderedAxes.value.length
   const day = props.extent && props.extent.to - props.extent.from > 3_600_000
   return {
     ...base,
@@ -66,68 +75,50 @@ const option = computed<EChartsOption>(() => {
           top: 3,
           textStyle: { ...base.textStyle, fontWeight: 'normal' },
         },
-    tooltip: { ...base.tooltip, trigger: 'axis', confine: true, axisPointer: { type: 'line' } },
+    tooltip: workbenchLaneTooltip(shown.value.map(({ unit }) => unit)),
     ...(props.zoom && axisCount
-      ? { dataZoom: [{ type: 'inside', filterMode: 'none', xAxisIndex: 0 }] }
+      ? {
+          dataZoom: [
+            { type: 'inside', filterMode: 'none', xAxisIndex: renderedAxes.value.map((_, i) => i) },
+          ],
+        }
       : {}),
-    grid: {
-      top: props.omitTitle ? 27 : 46,
-      bottom: 26,
-      left: 43 + Math.floor(Math.max(0, axisCount - 1) / 2) * axisSpacing,
-      right: axisCount > 1 ? 43 + Math.floor((axisCount - 2) / 2) * axisSpacing : 13,
-    },
-    xAxis: {
-      type: 'time',
-      min: props.extent?.from,
-      max: props.extent?.to,
-      splitNumber: 3,
-      axisLine: { ...baseAxisLine(), onZero: false },
-      axisPointer: { snap: true },
-      axisLabel: {
-        ...text,
-        hideOverlap: true,
-        formatter: day ? '{MM}-{dd} {HH}:{mm}' : '{HH}:{mm}:{ss}',
+    ...workbenchTrendLanes(
+      renderedAxes.value.map((axis) => ({
+        unit: axis.unit,
+        color: seriesColor(axisKey(axis)),
+        ...props.axisRanges?.[axisKey(axis)],
+      })),
+      {
+        top: chartTop.value,
+        height: chartHeight.value,
+        from: props.extent?.from,
+        to: props.extent?.to,
+        format: day ? '{MM}-{dd} {HH}:{mm}' : '{HH}:{mm}',
       },
-    },
-    yAxis: axes.value.map((metric, i) => {
-      const id = axisKey(metric)
-      const color = seriesColor(id)
-      return {
-        show: visibleAxes.value.has(id),
-        type: 'value',
-        scale: true,
-        position: i % 2 ? 'right' : 'left',
-        offset: Math.floor(i / 2) * axisSpacing,
-        name: metric.unit,
-        nameGap: 10,
-        nameTextStyle: { ...text, color },
-        axisLine: {
-          show: true,
-          onZero: false,
-          lineStyle: { color: verticalTrendStroke(color) },
-        },
-        splitNumber: 3,
-        axisLabel: {
-          ...text,
-          color,
-          hideOverlap: true,
-          formatter: (v: number) => axisLabel.format(v),
-        },
-        splitLine: { ...baseSplitLine(), show: id === visibleAxes.value.values().next().value },
-      }
-    }),
+    ),
+    visualMap: shown.value.map((metric, i) =>
+      workbenchYGradient(
+        i,
+        seriesColor(metric.pointId),
+        shown.value
+          .filter((item) => axisKey(item) === axisKey(metric))
+          .flatMap((item) => item.data),
+        props.axisRanges?.[axisKey(metric)],
+      ),
+    ),
     series: shown.value.map((metric) => {
       const { pointId, unit, data, dashed } = metric
       const color = seriesColor(pointId)
+      const axisIndex = renderedAxes.value.findIndex((axis) => axisKey(axis) === axisKey(metric))
       return {
         ...waveformLine,
         id: pointId,
         name: titleFor(pointId),
-        xAxisIndex: 0,
-        yAxisIndex: axes.value.findIndex((axis) => axisKey(axis) === axisKey(metric)),
+        xAxisIndex: axisIndex,
+        yAxisIndex: axisIndex,
         itemStyle: { color },
         lineStyle: {
-          color: waveformTrendStroke(color, data),
           width: dashed ? 2 : 1.5,
           type: dashed ? ('dashed' as const) : ('solid' as const),
         },
@@ -182,7 +173,7 @@ const cursorBinding = computed(
     <WorkbenchChart
       :option="option"
       :label="chartLabel ?? device + ' · 共享时间轴趋势'"
-      :class="{ 'turbine-trend-wide': omitTitle }"
+      :style="{ '--trend-lanes-height': chartHeight + 'px' }"
       :last-sample="extent?.to"
       :structure-key="shown.map(({ pointId }) => pointId).join(',') + ':' + zoom"
       :time-cursor="cursorBinding"
@@ -217,12 +208,9 @@ const cursorBinding = computed(
   vertical-align: middle;
 }
 .multi-axis-turbine .workbench-chart {
-  height: var(--app-chart-height-sm);
+  height: var(--trend-lanes-height);
 }
 .trend-key.is-dashed {
   border-block-start-style: dashed;
-}
-.multi-axis-turbine .turbine-trend-wide {
-  height: var(--app-chart-height-md);
 }
 </style>
