@@ -3,6 +3,7 @@ import { resolveLocation } from '../src/domain/workspaces'
 import {
   deviceMonitorWindow,
   deviceTileSnapshot,
+  heatmapDeviceStatus,
   theoreticalDevicePower,
   latestOutstandingEvents,
   summarizeEquipment,
@@ -129,6 +130,26 @@ describe('设备总览 Mock', () => {
         [7, 100],
       ]),
     ).toBeNull()
+  })
+  it('热图优先呈现失联和未恢复故障，不抹掉末次事件', () => {
+    const state = start()
+    const snapshot = sampleEnergyFrame(state.telemetry, at)
+    const heat = (index: number) =>
+      heatmapDeviceStatus(deviceTileSnapshot(state.devices[index]!, snapshot))
+    expect([heat(0), heat(3), heat(4)]).toEqual(['running', 'warning', 'offline'])
+    state.devices[0]!.monitor.running = false
+    expect(heat(0)).toBe('stopped')
+    state.devices[0]!.monitor.alarms.push({
+      id: 'fault',
+      at,
+      level: 'error',
+      message: '故障',
+      recoveredAt: null,
+    })
+    expect(heat(0)).toBe('fault')
+    state.devices[0]!.communicating = false
+    expect(heat(0)).toBe('offline')
+    expect(deviceTileSnapshot(state.devices[0]!, snapshot).event?.id).toBe('fault')
   })
   it('机组明细与趋势使用同一套示例感知读数，失联或无模型时留空', () => {
     const state = start()

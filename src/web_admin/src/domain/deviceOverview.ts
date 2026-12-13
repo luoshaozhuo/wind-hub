@@ -98,6 +98,15 @@ export function deviceTileSnapshot(unit: EnergyDevice, frame?: EnergyFrame | nul
   }
 }
 
+export function heatmapDeviceStatus(
+  tile: ReturnType<typeof deviceTileSnapshot>,
+): 'running' | 'stopped' | 'offline' | 'warning' | 'fault' {
+  if (tile.status === 'offline') return 'offline'
+  if (tile.event?.level === 'error') return 'fault'
+  if (tile.event?.level === 'warning') return 'warning'
+  return tile.status
+}
+
 export const deviceAngleLimits = { pitch: { min: 0, max: 90 }, yaw: { min: -180, max: 180 } }
 export const summarizeEquipment = (units: readonly EnergyDevice[], frame?: EnergyFrame | null) => ({
   online: units.filter((u) => u.communicating).length,

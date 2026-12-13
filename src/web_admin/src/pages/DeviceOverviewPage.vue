@@ -71,25 +71,6 @@ const farmFrames = computed(() =>
     ? withDemoGridRequests(energyWindow(data.value.telemetry, chartEnd.value, minutes.value))
     : [],
 )
-const onlinePercent = computed(() =>
-  overview.value.total ? (overview.value.online / overview.value.total) * 100 : 0,
-)
-const recentPowerPath = computed(() => {
-  const end = chartEnd.value
-  const from = end - 60_000
-  const samples = farmFrames.value.filter(({ at, farm }) => at >= from && Number.isFinite(farm[0]))
-  if (samples.length < 2) return ''
-  const values = samples.map(({ farm }) => farm[0]!)
-  const low = Math.min(...values)
-  const span = Math.max(...values) - low
-  return samples
-    .map(({ at, farm }, i) => {
-      const x = 1 + ((at - from) / 60_000) * 98
-      const y = span ? 15 - ((farm[0]! - low) / span) * 12 : 9
-      return (i === 0 ? 'M' : 'L') + x.toFixed(2) + ' ' + y.toFixed(2)
-    })
-    .join(' ')
-})
 const trendSeries = computed((): TurbineTrendSeries[] =>
   trendLabels.map((metric) => ({
     pointId: metric.id,
@@ -184,23 +165,6 @@ async function submit(operation: EnergyOperation, label: string) {
               <dd>
                 <span>无功</span> <strong>{{ show(snapshot?.farm[1]) }}</strong> <small>kvar</small>
               </dd>
-              <dd v-if="recentPowerPath" class="equipment-mini">
-                <svg
-                  viewBox="0 0 100 16"
-                  preserveAspectRatio="none"
-                  role="img"
-                  aria-label="最近一分钟并网有功趋势"
-                >
-                  <title>最近一分钟并网有功趋势</title>
-                  <path
-                    :d="recentPowerPath"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="1.4"
-                    vector-effect="non-scaling-stroke"
-                  />
-                </svg>
-              </dd>
             </div>
             <div class="equipment-kpi">
               <dt>
@@ -214,14 +178,6 @@ async function submit(operation: EnergyOperation, label: string) {
               </dd>
               <dd>
                 <span>通信正常</span> <strong>{{ overview.online }} / {{ overview.total }}</strong>
-              </dd>
-              <dd v-if="overview.total" class="equipment-mini">
-                <el-progress
-                  :percentage="onlinePercent"
-                  :show-text="false"
-                  :stroke-width="4"
-                  aria-label="通信正常机组比例"
-                />
               </dd>
             </div>
             <div class="equipment-kpi">
@@ -262,7 +218,9 @@ async function submit(operation: EnergyOperation, label: string) {
           />
         </WorkbenchPanel>
         <WorkbenchPanel compact title="机组实时状态">
-          <template #actions><span class="app-caption">理论有功 · 曲线估算</span></template>
+          <template #actions
+            ><span class="app-caption">全场 {{ data.devices.length }} 台</span></template
+          >
           <DeviceStatusGrid :units="data.devices" :frame="snapshot" @select="openDevice" />
         </WorkbenchPanel>
       </div>
@@ -377,17 +335,6 @@ async function submit(operation: EnergyOperation, label: string) {
 .equipment-kpi small {
   color: var(--app-text-secondary);
   font-size: var(--app-font-caption);
-}
-.equipment-mini {
-  display: grid;
-  align-items: center;
-  height: var(--app-space-4);
-  color: var(--app-trend-1);
-}
-.equipment-mini svg {
-  width: 100%;
-  height: 100%;
-  min-width: 0;
 }
 .equipment-number,
 .equipment-wind > strong {
