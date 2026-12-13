@@ -521,6 +521,14 @@ async def test_reload_four_states_are_reported_accurately(
         assert restart.result == common.RELOAD_RESTART_REQUIRED
         assert restart.config_hash == "b" * 64
 
+        # 同时从正式查询和状态出口核对旧代，防止仅应答携带正确 Hash。
+        active = await stub.GetConfig(common.Empty(), metadata=harness.read_meta, timeout=5)
+        status = await stub.GetServiceStatus(common.Empty(), metadata=harness.read_meta, timeout=5)
+        assert active.config_hash == status.config_hash == applied.config_hash
+        typed = BRANCH_TYPES[module][2]()
+        assert active.applied_config.Unpack(typed)
+        assert typed.service.service_id == SERVICE_IDS[module]
+
         with pytest.raises(grpc.RpcError) as invalid:
             await stub.ReloadConfig(
                 common.ReloadConfigRequest(request_id=""), metadata=harness.reload_meta, timeout=5

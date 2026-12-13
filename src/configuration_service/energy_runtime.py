@@ -100,16 +100,23 @@ def _capability(binding: config_pb.EnergyDeviceBinding) -> None:
         if cast(Message, c).HasField(name):
             _finite(getattr(c, name), name)
     if c.kind == config_pb.ENERGY_CAPABILITY_APPARENT_CIRCLE:
-        if (
-            c.p_min_kw * c.p_min_kw > c.s_max_kva * c.s_max_kva
-            and c.p_max_kw * c.p_max_kw > c.s_max_kva * c.s_max_kva
-        ):
-            raise ValueError("physical active interval outside apparent capacity")
-        if c.policy == config_pb.ENERGY_CAPABILITY_POLICY_RESERVED_CAPACITY:
+        # 优先通道保留完整区间，另一通道至少要有一个可行点。
+        p_near = max(0.0, c.p_min_kw, -c.p_max_kw)
+        q_near = max(0.0, c.q_min_kvar, -c.q_max_kvar)
+        if c.policy == config_pb.ENERGY_CAPABILITY_POLICY_ACTIVE_PRIORITY:
+            p_required, q_required = max(abs(c.p_min_kw), abs(c.p_max_kw)), q_near
+        elif c.policy == config_pb.ENERGY_CAPABILITY_POLICY_REACTIVE_PRIORITY:
+            p_required, q_required = p_near, max(abs(c.q_min_kvar), abs(c.q_max_kvar))
+        elif c.policy == config_pb.ENERGY_CAPABILITY_POLICY_RESERVED_CAPACITY:
             if not c.HasField("p_reserve_kw") or not c.HasField("q_reserve_kvar"):
                 raise ValueError("reservation requires both P and Q")
-            if math.hypot(c.p_reserve_kw, c.q_reserve_kvar) > c.s_max_kva:
-                raise ValueError("physical reservation exceeds apparent capacity")
+            p_required, q_required = c.p_reserve_kw, c.q_reserve_kvar
+            if p_required < p_near or q_required < q_near:
+                raise ValueError("reservation does not intersect physical intervals")
+        else:
+            raise ValueError("circle requires a compatible projection policy")
+        if math.hypot(p_required, q_required) > c.s_max_kva:
+            raise ValueError("joint projection exceeds apparent capacity")
 
 
 def _power_model(binding: config_pb.EnergyDeviceBinding) -> None:
@@ -121,11 +128,15 @@ def _power_model(binding: config_pb.EnergyDeviceBinding) -> None:
         knots = binding.power_model.wind.knots
         if len(knots) < 2:
             raise ValueError("wind power curve has too few knots")
-        speed = -1.0
+        speed = -math.inf
         for knot in knots:
             _finite(knot.wind_speed_m_s, "wind speed")
             _finite(knot.power_kw, "wind power")
-            if knot.wind_speed_m_s <= speed or knot.power_kw < 0:
+            if (
+                knot.wind_speed_m_s < 0
+                or knot.wind_speed_m_s <= speed
+                or knot.power_kw < 0
+            ):
                 raise ValueError("wind knots must be increasing and nonnegative")
             speed = knot.wind_speed_m_s
     elif model == "photovoltaic":
@@ -179,6 +190,76 @@ def _command_options(binding: config_pb.EnergyDeviceBinding) -> None:
             _finite(configured.measurement_offset, "measurement_offset")
             if configured.measurement_scale == 0:
                 raise ValueError("zero measurement transformation scale")
+
+
+def _pfr_options(mode: config_pb.EnergyControlModeOptions) -> None:
+    """在发布配置前拒绝模式错配和不可计算的调频参数。"""
+    if mode.HasField("pfr_target_bias"):
+        bias = mode.pfr_target_bias
+        if mode.mode != energy_pb.CONTROL_MODE_PFR or bias.kind not in (
+            config_pb.ENERGY_PFR_BIAS_NONE,
+            config_pb.ENERGY_PFR_BIAS_ADD,
+            config_pb.ENERGY_PFR_BIAS_MULTIPLY,
+        ):
+            raise ValueError("invalid PFR bias mode")
+        _finite(bias.value, "PFR bias")
+        if bias.kind == config_pb.ENERGY_PFR_BIAS_NONE and bias.value != 0:
+            raise ValueError("disabled PFR bias must be zero")
+    if mode.HasField("pfr_target_rate_limit"):
+        if mode.mode != energy_pb.CONTROL_MODE_PFR:
+            raise ValueError("PFR rate limit on incompatible mode")
+        limits = mode.pfr_target_rate_limit
+        _finite(limits.min_sample_interval_s, "PFR sample interval", positive=True)
+        for value in (limits.up_1m_kw, limits.down_1m_kw, limits.up_10m_kw, limits.down_10m_kw):
+            _finite(value, "PFR rate limit")
+            if value < 0:
+                raise ValueError("negative PFR rate limit")
+
+
+def _allocation_options(policy: config_pb.EnergyAllocationPolicyOptions) -> None:
+    """校验目标和求解器的组合，避免向运行服务发布无法装载的策略。"""
+    if policy.strategy == config_pb.ENERGY_ALLOCATION_OPTIMIZATION:
+        opt = policy.optimization
+        solvers = {
+            config_pb.ENERGY_OPT_MIN_ABSOLUTE_ADJUSTMENT: config_pb.ENERGY_OPT_SOLVER_LP,
+            config_pb.ENERGY_OPT_MIN_SQUARED_ADJUSTMENT: config_pb.ENERGY_OPT_SOLVER_QP,
+            config_pb.ENERGY_OPT_BALANCED_LOADING: config_pb.ENERGY_OPT_SOLVER_QP,
+        }
+        if solvers.get(opt.objective) != opt.solver or opt.objective_weights:
+            raise ValueError("invalid optimization objective, solver or weights")
+        _finite(opt.time_budget_s, "optimization time budget", positive=True)
+        if not opt.iteration_limit:
+            raise ValueError("optimization iteration limit required")
+        balanced = opt.objective == config_pb.ENERGY_OPT_BALANCED_LOADING
+        if balanced != opt.HasField("target_loading_ratio"):
+            raise ValueError("optimization target ratio does not match objective")
+        if balanced:
+            _finite(opt.target_loading_ratio, "target loading ratio")
+    elif policy.HasField("optimization"):
+        raise ValueError("unexpected optimization model")
+    if policy.weight_mode not in ("", "equal", "rated", "available", "headroom", "mixed"):
+        raise ValueError("invalid allocation weight mode")
+    if policy.weight_mode != "mixed":
+        if policy.weight_components:
+            raise ValueError("unexpected allocation weight components")
+        return
+    bases: set[int] = set()
+    for part in policy.weight_components:
+        if (
+            part.basis not in (
+                config_pb.ENERGY_WEIGHT_EQUAL,
+                config_pb.ENERGY_WEIGHT_RATED,
+                config_pb.ENERGY_WEIGHT_AVAILABLE,
+                config_pb.ENERGY_WEIGHT_HEADROOM,
+            )
+            or part.basis in bases
+            or not math.isfinite(part.coefficient)
+            or not 0 <= part.coefficient <= 1 + 1e-9
+        ):
+            raise ValueError("invalid mixed allocation weight")
+        bases.add(part.basis)
+    if not math.isclose(math.fsum(p.coefficient for p in policy.weight_components), 1.0):
+        raise ValueError("mixed allocation weights must sum to one")
 
 
 def _mode_key(mode: int) -> str:
@@ -255,6 +336,7 @@ def assemble_energy_manager(
             raise ValueError("EnergyManager mode key differs from typed payload")
         if mode_option.channel == energy_pb.CONTROL_CHANNEL_UNSPECIFIED:
             raise ValueError("EnergyManager mode channel is unspecified")
+        _pfr_options(mode_option)
         if mode_option.enabled:
             if mode_option.target_source == config_pb.ENERGY_TARGET_SOURCE_INTERNAL:
                 if (
@@ -316,6 +398,7 @@ def assemble_energy_manager(
             raise ValueError("EnergyManager policy keys or references are invalid")
         if policy.strategy == config_pb.ENERGY_ALLOCATION_STRATEGY_UNSPECIFIED:
             raise ValueError("EnergyManager allocation strategy is unspecified")
+        _allocation_options(policy)
         _positive(policy.cycle_s, "allocation cycle")
         pair = (mode, channel)
         known_cycle = policy_cycles.get(pair)

@@ -848,11 +848,13 @@ async def test_full_offline_recovery_chain_a_to_e(
         # 重启同一 Configuration 服务以读取新参数。
         config_service.stop()
         config_service = _ConfigService(chain.tmp_path / "configuration.sqlite3")
+        restart_started = time.monotonic()
         new_process = _start_storage(
             config_port=config_service.port,
             grpc_port=grpc_port,
             log_path=tmp_path / "recovered-storage.log",
         )
+        first_unavailable: float | None = None
         replay_seen_unavailable = False
         try:
             _wait_serving(new_process)
@@ -871,6 +873,8 @@ async def test_full_offline_recovery_chain_a_to_e(
                     point_table_id=chain.table_id,
                 )
                 if category == "unavailable":
+                    if first_unavailable is None:
+                        first_unavailable = time.monotonic()
                     replay_seen_unavailable = True
                 elif category == "error":
                     raise AssertionError(f"query failed during replay: {payload}")
@@ -912,6 +916,17 @@ async def test_full_offline_recovery_chain_a_to_e(
             ]
             assert len(ts_rows) == 1, f"同 ts 不得产生多行: {len(ts_rows)}"
             assert float(ts_rows[0][1]["p0"]) == 1600.0, ts_rows
+            verified = time.monotonic()
+            assert first_unavailable is not None
+            # 窗口仅覆盖冷启动、重放隔离和首个正确读回，不含离线制备时间。
+            print(
+                "STORAGE_REPLAY_MEASURED",
+                {
+                    "start_to_unavailable_s": first_unavailable - restart_started,
+                    "unavailable_to_verified_s": verified - first_unavailable,
+                    "start_to_verified_s": verified - restart_started,
+                },
+            )
             # 积压独立 ts 行数（1000 条 burst）。
             assert len(rows) == 3001, len(rows)
 

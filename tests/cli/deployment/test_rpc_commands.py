@@ -1,13 +1,14 @@
 """使用隔离回环 gRPC 对端证明 CLI 的身份与单次调用边界。"""
 
 import json
+import threading
 from concurrent.futures import ThreadPoolExecutor
 
 import grpc
 import pytest
 from typer.testing import CliRunner
 
-from cli.main import app
+from cli.main import _run_shell_command, app
 from cli.rpc_commands import _select
 from contracts import collector_pb2, commander_pb2, commander_pb2_grpc, common_pb2, common_pb2_grpc
 
@@ -17,6 +18,7 @@ TOKEN = "cli-test-" + "x" * 32
 
 class _Peer(common_pb2_grpc.CommonServiceServicer, commander_pb2_grpc.CommanderServiceServicer):
     def __init__(self):
+        self.closed = threading.Event()
         self.calls = []
         self.identity = "cmd"
         self.version = "1"
@@ -42,6 +44,11 @@ class _Peer(common_pb2_grpc.CommonServiceServicer, commander_pb2_grpc.CommanderS
         )
 
     def Watch(self, request, context):  # noqa: N802
+        if request.topic == "cancel":
+            context.add_callback(self.closed.set)
+            yield common_pb2.WatchFrame(topic=request.topic, sequence=1)
+            self.closed.wait(5)
+            return
         yield common_pb2.WatchFrame(topic=request.topic, sequence=1)
         yield common_pb2.WatchFrame(
             topic=request.topic, sequence=4, gap=common_pb2.WatchGap(lost_count=2, count_known=True)
@@ -141,4 +148,30 @@ def test_watch_gap(peer):
     frames = _invoke("call", "cmd", "Watch", "--request", '{"topic":"service.status"}')
     assert [frame["sequence"] for frame in frames] == ["1", "4"]
     assert frames[1]["gap"]["lost_count"] == "2" and frames[1]["gap"]["count_known"]
+    assert not peer.calls
+
+
+def test_shell_and_single_call_share_authorization_and_request(peer, monkeypatch, capsys):
+    request = '{"requestId":"same"}'
+    command = f"call cmd SubmitCommands --request '{request}'"
+    _invoke("call", "cmd", "SubmitCommands", "--request", request)
+    assert _run_shell_command(command)
+    assert len(peer.calls) == 2 and peer.calls[0] == peer.calls[1]
+    monkeypatch.setenv("CLI_TEST_TOKEN", "z" * 40)
+    _invoke("call", "cmd", "SubmitCommands", "--request", request, code=2)
+    assert _run_shell_command(command)
+    captured = capsys.readouterr()
+    assert "status 2" in captured.err
+    assert TOKEN not in captured.out + captured.err
+    assert len(peer.calls) == 2
+
+
+def test_keyboard_interrupt_cancels_watch_at_peer(peer, monkeypatch):
+    def interrupt(message, options):
+        assert message.sequence == 1
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr("cli.rpc_commands._output", interrupt)
+    _invoke("call", "cmd", "Watch", "--request", '{"topic":"cancel"}', code=130)
+    assert peer.closed.wait(3)
     assert not peer.calls

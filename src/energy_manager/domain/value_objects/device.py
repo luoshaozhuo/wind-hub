@@ -135,7 +135,7 @@ class DeviceCapability:
                 p_reserve is None
                 or q_reserve is None
                 or not all(math.isfinite(x) and x >= 0 for x in (p_reserve, q_reserve))
-                or p_reserve * p_reserve + q_reserve * q_reserve > s * s
+                or math.hypot(p_reserve, q_reserve) > s
             ):
                 raise DeviceStateError("invalid simultaneous capacity reservation")
             p = p.intersect(Interval(-p_reserve, p_reserve))

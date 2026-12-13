@@ -338,3 +338,18 @@ def test_solver_failure_and_timeout_never_pretend_optimum() -> None:
     )
     with pytest.raises(ValueError, match="time budget"):
         slow.solve(budget)  # 超时必须显式失败
+
+
+def test_three_kw_residual_requires_new_feasible_allocation() -> None:
+    a = _unit("A", 32, 0, 32)
+    b = _unit("B", 45, 0, 45)
+    before = _solve((a, b), 90, Objective.MIN_SQUARED_ADJUSTMENT, (1, 1), fixed=10)
+    assert before.feasible == pytest.approx(87)
+    assert before.residual == pytest.approx(3)
+    assert before.values == pytest.approx({"A": 32, "B": 45})
+    after = _solve(
+        (a, _unit("B", 45, 0, 48)), 90, Objective.MIN_SQUARED_ADJUSTMENT, (1, 1), fixed=10
+    )
+    assert after.values == pytest.approx({"A": 32, "B": 48})
+    assert after.residual == pytest.approx(0, abs=TOL)
+    assert after.feasible == pytest.approx(90)

@@ -144,3 +144,29 @@ def test_generated_values_are_finite() -> None:
     with pytest.raises(GeneratorError, match="float32 overflow"):
         generate_values(1, 1, points)
     assert math.isfinite(float(static_value({**TABLE, "data_type": "float64"}, {"x": 1.0})))
+
+
+@pytest.mark.parametrize("devices", [30, 100, 300])
+def test_fleet_model_keeps_inputs_local_across_steps(devices: int) -> None:
+    points = {}
+    for index in range(devices):
+        device = f"wtg-{index}"
+        speed = index / devices
+        points[device, "power"] = {
+            "data_type": "float64",
+            "model": {
+                "kind": "static",
+                "function": "linear_table",
+                "input_point": "speed",
+                "values": [[0.0, 0.0], [1.0, 500.0]],
+            },
+        }
+        points[device, "speed"] = {
+            "data_type": "float64",
+            "model": {"kind": "random", "minimum": speed, "maximum": speed},
+        }
+    for step in range(1, 4):
+        observed = generate_values(1, step, points)
+        assert observed.keys() == points.keys()
+        for index in range(devices):
+            assert observed[f"wtg-{index}", "power"] == pytest.approx(500 * index / devices)

@@ -751,3 +751,43 @@ def test_cli_contract_matches_live_configuration(
         assert ADMIN_TOKEN not in result.output
         (reply,) = [json.loads(line) for line in result.output.splitlines() if line.startswith("{")]
         assert reply["config_hash"] == info.config_hash
+
+
+@pytest.mark.parametrize("identity", ["collector", "127.0.0.1", "configuration.other"])
+def test_bootstrap_rejects_foreign_identity(tmp_path: Path, identity: str) -> None:
+    path = tmp_path / "bootstrap.yaml"
+    seed = SEED.with_name("configuration.yaml").read_text(encoding="utf-8")
+    path.write_text(seed.replace("service_id: configuration", f"service_id: {identity}"))
+    with pytest.raises(ValueError, match="identity"):
+        _load_bootstrap(path)
+
+
+def test_runtime_dtos_match_the_same_database_revision(
+    live_configuration: LiveConfiguration,
+) -> None:
+    configuration, _, _ = live_configuration
+    revision = configuration.GetDatabaseInfo(common.Empty(), timeout=10).config_hash
+    assert len(revision) == 64
+    for service_id, kind, branch in (
+        ("collector-realtime", config.SERVICE_COLLECTOR, "collector"),
+        ("commander-main", config.SERVICE_COMMANDER, "commander"),
+        ("sink-main", config.SERVICE_SINK, "sink"),
+        ("storage-main", config.SERVICE_STORAGE, "storage"),
+        ("gateway-g1", config.SERVICE_GATEWAY, "gateway"),
+        ("data-generator", config.SERVICE_DATA_GENERATOR, "data_generator"),
+    ):
+        response = configuration.GetServiceRuntimeConfig(
+            config.GetServiceRuntimeConfigRequest(service_id=service_id, service_type=kind),
+            timeout=10,
+        )
+        assert response.config_hash == revision
+        assert response.service_type == kind
+        assert response.service_id == service_id
+        assert response.HasField(branch)
+        dto = getattr(response, branch)
+        assert dto.service.service_id == service_id
+        assert dto.service.enabled
+        if branch == "storage":
+            assert any(farm.enabled and farm.farm_id for farm in dto.farms)
+        else:
+            assert dto.farm.enabled and dto.farm.farm_id

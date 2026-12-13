@@ -1,5 +1,6 @@
 """Exact wide-query cursors are signed, schema-scoped and order stable."""
 
+from dataclasses import replace
 from unittest.mock import AsyncMock
 
 import pytest
@@ -109,3 +110,23 @@ async def test_wide_query_rejects_backend_row_from_other_version_field() -> None
     service = WideHistoryQueryService(backend=backend, codec=WideCursorCodec(b"x" * 32))
     with pytest.raises(RuntimeError, match="invalid column"):
         await service.query(schema=_schema(), filter_=_filter(), device_type="wind")
+
+
+@pytest.mark.asyncio
+async def test_range_limit_and_farm_cursor_rejected_before_io() -> None:
+    backend = AsyncMock()
+    codec = WideCursorCodec(b"x" * 32)
+    service = WideHistoryQueryService(backend=backend, codec=codec, max_range_days=1)
+    original = _filter()
+    excessive = replace(original, end_time_us=original.start_time_us + 86_400_000_001)
+    with pytest.raises(ValueError, match="range exceeds"):
+        await service.query(schema=_schema(), filter_=excessive, device_type="wind")
+    token = codec.encode(original, _schema(), last_us=10, horizon_us=999)
+    with pytest.raises(ValueError, match="unauthorized"):
+        await service.query(
+            schema=_schema(),
+            filter_=replace(original, wind_farm_id="another-farm"),
+            device_type="wind",
+            page_token=token,
+        )
+    backend.fetch_wide_history.assert_not_awaited()

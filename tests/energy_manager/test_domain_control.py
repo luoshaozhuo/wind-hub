@@ -246,3 +246,26 @@ def test_integral_overflow_cannot_be_hidden_by_output_limit() -> None:
         with pytest.raises(ControllerError, match="overflow"):
             pi.update(ControllerSample(1e308, 0, 2))
         assert pi.update(ControllerSample(1, 0, 1)).integral == 1
+
+
+def test_pfr_replay_uses_original_input_and_both_time_windows() -> None:
+    from energy_manager.domain.services.pfr_target_constraints import (
+        PfrRateLimiter,
+        PfrRateLimits,
+        PfrTargetError,
+    )
+
+    limiter = PfrRateLimiter(PfrRateLimits(10, 5, 15, 8, 0.1))
+    limiter.initialize(baseline=100, source_timestamp=0)
+    assert limiter.apply(target=140, source_timestamp=1) == 110
+    assert limiter.apply(target=140, source_timestamp=1) == 110
+    with pytest.raises(PfrTargetError):
+        limiter.apply(target=110, source_timestamp=1)
+    with pytest.raises(PfrTargetError):
+        limiter.apply(target=140, source_timestamp=1.01)
+    assert limiter.apply(target=140, source_timestamp=60) == 110
+    assert limiter.apply(target=140, source_timestamp=61) == 115
+    assert limiter.apply(target=0, source_timestamp=62) == 110
+    limiter.initialize(baseline=200, source_timestamp=70)
+    assert limiter.apply(target=0, source_timestamp=71) == 195
+    assert limiter.apply(target=0, source_timestamp=132) == 192

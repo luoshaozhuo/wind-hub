@@ -1192,3 +1192,62 @@ async def test_query_cannot_overtake_command_receipt(tmp_path: Path) -> None:
         server.receipt_gate.set()
         await client.close()
         await stack.stop_commander()
+
+
+@pytest.mark.asyncio
+async def test_reload_preserves_active_generation_across_rejected_candidates(
+    env_tokens: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    stack = _Stack()
+    stack._commander_port = _free_port()
+    database = _seeded_database(
+        env_tokens,
+        bind_port=stack.em_port,
+        redis_port=stack.redis.port,
+        cmd_port=stack._commander_port,
+    )
+    async with contextlib.AsyncExitStack() as cleanup:
+        await stack.redis.start()
+        cleanup.push_async_callback(stack.redis.stop)
+        await stack.start_commander()
+        cleanup.push_async_callback(stack.stop_commander)
+        await stack.start_config(database)
+        cleanup.push_async_callback(stack.stop_config)
+        await _run_serve(monkeypatch, stack)
+        cleanup.push_async_callback(_stop_serve, stack)
+        assert await _wait_serving(stack)
+        channel = await cleanup.enter_async_context(stack.channel())
+        stub = common_rpc.CommonServiceStub(channel)
+
+        async def active() -> common.GetConfigResponse:
+            return await stub.GetConfig(common.Empty(), metadata=_meta(QUERY_TOKEN), timeout=5)
+
+        async def reload_and_check(label: str, expected: int, digest: str) -> None:
+            reply = await stub.ReloadConfig(
+                common.ReloadConfigRequest(request_id=label),
+                metadata=_meta(CONFIG_TOKEN),
+                timeout=15,
+            )
+            assert reply.result == expected, reply
+            status = await stub.GetServiceStatus(common.Empty(), metadata=_meta(QUERY_TOKEN), timeout=5)
+            assert reply.config_hash == digest == status.config_hash == (await active()).config_hash
+
+        old = await active()
+        await reload_and_check("same", common.RELOAD_UNCHANGED, old.config_hash)
+        with contextlib.closing(sqlite3.connect(database)) as db:
+            with db:
+                db.execute("UPDATE inst_sink SET description='unrelated-change' WHERE id='ems_redis'")
+            observed = ConfigurationReader(database).get_runtime_config(
+                config.SERVICE_ENERGY_MANAGER, SERVICE_ID
+            )
+            assert observed.config_hash != old.config_hash
+            await reload_and_check("global", common.RELOAD_APPLIED, observed.config_hash)
+            assert (await active()).applied_config == old.applied_config
+            with db:
+                db.execute("UPDATE serv_energy_manager SET port=? WHERE id=?", (_free_port(), SERVICE_ID))
+            await reload_and_check("port", common.RELOAD_RESTART_REQUIRED, observed.config_hash)
+            with db:
+                db.execute("UPDATE serv_energy_manager_mode SET options=X'FF' WHERE service_id=?", (SERVICE_ID,))
+            await reload_and_check("invalid", common.RELOAD_FAILED, observed.config_hash)
+        assert (await active()).applied_config == old.applied_config
+        assert not stack.commander.submissions

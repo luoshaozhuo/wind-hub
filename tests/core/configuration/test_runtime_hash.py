@@ -38,3 +38,33 @@ async def test_configuration_hash_is_authoritative() -> None:
             assert loaded.config_hash == valid and loaded.config == response
     finally:
         await server.stop(0)
+
+
+@pytest.mark.parametrize("role", ["collector", "commander", "sink", "gateway", "generator"])
+@pytest.mark.asyncio
+async def test_bootstrap_rejects_alias_and_does_not_fallback_on_dns_failure(
+    monkeypatch: pytest.MonkeyPatch, role: str
+) -> None:
+    kinds = {
+        "collector": pb.SERVICE_COLLECTOR,
+        "commander": pb.SERVICE_COMMANDER,
+        "sink": pb.SERVICE_SINK,
+        "gateway": pb.SERVICE_GATEWAY,
+        "generator": pb.SERVICE_DATA_GENERATOR,
+    }
+    monkeypatch.setenv("SERVICE_ID", role)
+    for host in ("127.0.0.1", "configuration.invalid", "localhost"):
+        monkeypatch.setenv("CONFIGURATION_ENDPOINT", f"{host}:50051")
+        with pytest.raises(ValueError, match="configuration:<port>"):
+            RuntimeBootstrap.from_environment()
+    monkeypatch.setenv("CONFIGURATION_ENDPOINT", "configuration:50051")
+    attempted = []
+
+    def unavailable(endpoint, **options):
+        attempted.append(endpoint)
+        raise OSError("DNS unavailable")
+
+    monkeypatch.setattr(grpc.aio, "insecure_channel", unavailable)
+    with pytest.raises(OSError, match="DNS unavailable"):
+        await get_runtime_config(RuntimeBootstrap.from_environment(), kinds[role])
+    assert attempted == ["configuration:50051"]

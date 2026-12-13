@@ -593,207 +593,251 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
     },
 }
 
-# 模块 → TC（或 "TC/工况子集"）→ 缺口一句描述（依据逐模块审查表 MISSING/PARTIAL）。
-# 全缺的 TC 用纯 TC ID 作键；PARTIAL 用可读子集标识，与 LEDGER 的纯 TC 键天然不冲突。
+# 保留集中验收 74 个原始工况标识。V 已定位验证入口，P 仍有缺项，E 需隔离联测。
+# 三类均为 OPEN。仅在独立复测证据与候选 SHA 对齐后才可逐项核销。
 MODULE_TC_GAPS: dict[str, dict[str, str]] = {
     "core": {
         "CORE-TC-03/http-correlation": (
-            "ST-60 的 HTTP 侧 Request-ID/Trace 关联无测试（gRPC 四流已覆盖）"
+            "P HTTP 并发关联、异常恢复见 test_http_context，尚缺 OpenTelemetry 父 Span 传播。"
         ),
         "CORE-TC-04/ST-27-watchdog-cache": (
-            "Watchdog 重连后不调用 update_point_table、静态缓存保留（ST-27）无显式测试"
+            "V test_watchdog_reconnect_preserves_modbus_read_plan 检查独立会话、静态读计划和点表代次。"
         ),
     },
     "configuration_service": {
         "CFG-TC-01/bootstrap-validation": (
-            "_load_bootstrap 非 configuration hostname 拒绝、DNS 故障不回退硬编码 IP 零测试"
+            "V test_bootstrap_rejects_foreign_identity 与 test_bootstrap_rejects_alias_and_does_not_fallback_on_dns_failure 覆盖身份、地址和建连失败。"
         ),
         "CFG-TC-02/hash-recompute-and-views": (
-            "Hash 独立复算、22 业务 View 同事务一致、并发修改下查询一致性未测"
+            "V test_snapshot_consistency 独立复算正式 View 全集，并在 DTO 组装后、Hash 计算前提交 WAL 写事务。"
         ),
         "CFG-TC-02/runtime-config-positive-dto": (
-            "GetServiceRuntimeConfig 正向 DTO（EM 外五类服务）无 RPC 级测试"
+            "V test_runtime_dtos_match_the_same_database_revision 逐类核对实际 gRPC、身份、分支及 Hash。"
         ),
         "CFG-TC-02/EM-model-matrix": (
-            "EM 工况缺能力圆域、风机曲线、光伏模型、LP/QP 目标与权重、PFR 偏置/限速"
+            "V test_energy_manager_assembly 新增圆域、风光模型、优化器权重和 PFR 边界。需复核与运行时一致性。"
         ),
-        "CFG-TC-03/legacy-em-blob": "非规范/旧式 EM options BLOB 拒绝未测",
+        "CFG-TC-03/legacy-em-blob": (
+            "V test_mode_rejects_unknown_or_duplicate_wire_fields 覆盖未知字段和重复序列化。"
+        ),
         "CFG-TC-03/ownership-alias-gap": (
-            "跨目标 hostname/IP 别名不检出、Kafka Topic 不入归属键两个 known_gap 现状未消"
+            "P 物理端点共享额度不可按 Topic 拆分。跨目标无可信映射的 hostname/IP 别名仍未识别。"
         ),
         "CFG-TC-04/restore-effect": (
-            "「Restore 不直接令业务模块生效」仅提示文本断言，无副作用面验证"
+            "V test_xmod_tc_002_configuration_reload 对照 Restore 前后活动资源、Hash 和显式 Reload。"
         ),
     },
     "collector": {
         "COL-TC-01/protocol-readback-reconcile": (
-            "真实协议读回与 SampleBatch 逐点对账、设备/质量/时间对源保真缺"
-            "（无协议 Server 采集链路）"
+            "P test_collector_hot_reload_real_protocol 独立读寄存器核对值、原始字节、身份、质量和时标，仍需对账 NATS SampleBatch。"
         ),
         "COL-TC-02/reload-remaining-states": (
-            "正式 ReloadConfig 出口 FAILED/RESTART_REQUIRED 缺"
-            "（APPLIED/UNCHANGED 已由真实 Modbus 对端覆盖）"
+            "V test_reload_four_states_are_reported_accurately[collector] 走正式 RPC 和受控配置源，实际 Modbus 会话切换另验。"
         ),
         "COL-TC-02/common-rpc-surface": (
-            "Common 九项与专属十一项逐项行为仅 scope/capabilities 部分覆盖"
+            "P Common 查询和控制鉴权已有用例，仍需逐一执行专属十一项及核对副作用。"
         ),
-        "COL-TC-03/diagnose-egress": "Diagnose 分段证据（网络/协议/读取/发布）与只读零写证明缺",
-        "COL-TC-03/watch-egress": "Watch 强类型/首帧/Gap/取消出口行为缺",
-        "COL-TC-03/metrics-egress": "GetMetrics/GetEvents 经正式 gRPC 出口缺",
-        "COL-TC-04/cold-start-not-ready": "无有效配置冷启动不 READY 缺",
+        "COL-TC-03/diagnose-egress": (
+            "P test_telemetry_cursor_and_diagnosis_do_not_mutate_intent 核对 NATS 分段和任务意图，设备读与编码及写计数待联测。"
+        ),
+        "COL-TC-03/watch-egress": (
+            "P test_watch_first_frame_change_and_illegal_requests 已有强类型和取消，仍缺 Collector 慢消费 Gap。"
+        ),
+        "COL-TC-03/metrics-egress": (
+            "V test_telemetry_cursor_and_diagnosis_do_not_mutate_intent 核对单位、窗口、游标快照及过滤条件绑定。"
+        ),
+        "COL-TC-04/cold-start-not-ready": (
+            "V test_no_business_server_before_configuration[collector] 观察配置中断重试与取消，禁止提前建服。"
+        ),
         "COL-TC-04/sigterm-drain": (
-            "SIGTERM 在途采集收敛、NATS drain 与原生 I/O 收敛缺（仅 publisher.stop 级）"
+            "E SIGTERM 在途采集、NATS drain 和原生 I/O 须在独立进程注入并核对退出证据。"
         ),
-        "COL-TC-04/UR07-E01-E02": "服务级启动/关闭/恢复异常（UR07-E01/E02）缺",
+        "COL-TC-04/UR07-E01-E02": (
+            "P 冷启动重试已补，仍需恢复后服务可用性和故障关闭记录。"
+        ),
     },
     "commander": {
-        "CMD-TC-01/cold-start-not-ready": ("无合法配置/未确认控制权冷启动不 READY 服务级缺"),
-        "CMD-TC-01/late-write": "真实 Gateway/DG 延迟写与 Commander 进程重启待联测",
+        "CMD-TC-01/cold-start-not-ready": (
+            "P test_unavailable_startup 核对配置不可达，未确认控制权的运行态仍需验证。"
+        ),
+        "CMD-TC-01/late-write": (
+            "E F-08 需独立 Gateway、DG、Commander 进程及迟到写真实对账。"
+        ),
         "CMD-TC-01/sigterm-native-io": (
-            "SIGTERM 协议写进行中的真实原生 I/O 清理仅 FakeSession 记账"
+            "E SIGTERM 在途写须独立协议对端、进程与原生 I/O 退出证据。"
         ),
         "CMD-TC-02/real-protocol-write-proof": (
-            "独立 ADS/Modbus/IEC104 对端真实写次数与 FIFO 证明缺（FakeSession 替身自证）"
+            "E 需以独立软件对端核对三协议写次数、顺序及重复请求零新增写。"
         ),
         "CMD-TC-02/audit-jetstream-ack": (
-            "真实 JetStream 审计 ACK/重复投递缺（ScriptedTransport 替身）"
+            "V test_commander_audit_replay_has_one_persisted_event 跨连接重投、独立读回及错误 PubAck 拒绝。"
         ),
-        "CMD-TC-02/writer-exclusion": "隔离软件对端旧实例写入排除与单写者联测缺",
+        "CMD-TC-02/writer-exclusion": (
+            "E 实例交替期间须证明旧写排除及单写者独占。"
+        ),
         "CMD-TC-03/query-rpc-surface": (
-            "分页设备/可写点、结果查询除 UNKNOWN 外各态、"
-            "GetConfig/GetServiceStatus 活动 Hash、"
-            "Watch 首帧/Gap/取消、查询前后工业写计数为零等查询面基本全缺"
+            "P test_commander_query_pages_match_cli_without_command_submission 核对分页、可写点、修订，结果各态和工业写计数仍缺。"
         ),
         "CMD-TC-04": (
-            "安全更新配置确认生效整体缺失：四态 ReloadConfig、活动 Hash 更新、"
-            "旧命令不被新点表重解释、"
-            "失败保留旧态/RESTART_REQUIRED、在途 FIFO 与 Reload 竞争均无测试"
+            "P Common 四态已有受控配置源测试，仍缺真实点表切换、FIFO 竞争和旧命令解释。"
         ),
     },
     "sink_service": {
         "SINK-TC-01/RE-02-gateway-real-g1": (
-            "Gateway 出口无真实 G1 ClaimTargets lease 证据（FakeGateway 硬编码 accepted=True）"
+            "P test_sink_gateway_leases 使用正式 Sink 和 Gateway RPC 及受控监听器，独立 G1 进程仍需验证。"
         ),
-        "SINK-TC-01/update-variables-no-commander": ("UpdateVariables 不转发 Commander 判据零测试"),
+        "SINK-TC-01/update-variables-no-commander": (
+            "V test_sink_lease_partial_update_and_stale_generation 捕获误转发并核对写事件队列。"
+        ),
         "SINK-TC-01/redis-quality-coverage": (
-            "Redis 非实时路径坏质量/过期不伪造有效值未专门测；real_link 仅 1 值 1 键 happy path"
+            "P test_redis_ttl 新增坏质量和不确定质量读回，仍缺非实时调度入口。"
         ),
-        "SINK-TC-02/jetstream-durable": "已登记 Durable 重投与 ACK，仍缺完整 Engine 消费",
+        "SINK-TC-02/jetstream-durable": (
+            "P 已有 Durable 重投与 ACK 及分片，完整 Engine 消费仍缺。"
+        ),
         "SINK-TC-02/kafka-acks-all": (
-            "真实 Kafka broker acks=all ACK 证据缺（kafka/ 全部 fake producer）"
+            "P test_kafka_storage_commit 覆盖真实 KafkaOutput 确认，单副本不能证明多副本故障下 ISR 行为。"
         ),
-        "SINK-TC-02/dlq-persist": "已登记真实分片重投与独立读回，仍缺 Broker 重启后恢复验证",
-        "SINK-TC-02/consume-not-tdengine": "「消费者成功≠TDengine 入库」判定缺失",
+        "SINK-TC-02/dlq-persist": (
+            "V test_dead_letter_survives_dedicated_broker_restart 独占容器重启后核对分片、摘要、源 ACK。"
+        ),
+        "SINK-TC-02/consume-not-tdengine": (
+            "V test_kafka_storage_commit 暂停原生 DML，分别核对生产确认和消费位点。"
+        ),
         "SINK-TC-03/reload-states": (
-            "同 Hash UNCHANGED、可安全切换 APPLIED、失败保留旧活动配置与 Hash 全缺"
+            "P Common 四态和活动 Hash 已登记，仍缺真实交付资源切换与旧代关闭。"
         ),
-        "SINK-TC-03/UR07-E01-E02": ("SINK-UR07-E01 无配置不 READY、E02 停止时未知交付幂等恢复全缺"),
-        "SINK-TC-03/watchdog-stop": "STOP 不被 Watchdog 复活仅 Engine 层证据，非 Watchdog 层",
+        "SINK-TC-03/UR07-E01-E02": (
+            "P test_unavailable_startup 核对无配置重试，未知交付重启后幂等恢复仍缺。"
+        ),
+        "SINK-TC-03/watchdog-stop": (
+            "P Engine 调度停止有证据，Watchdog 周期内 STOP 持久性仍缺。"
+        ),
     },
     "storage_service": {
         "STO-TC-001-01/combined-chain": (
-            "缺真实 Broker 消费→WideIngestion→TDengine 落盘→offset 与物理行逐一对账的组合用例"
-            "（现三段分离）"
+            "V test_kafka_storage_commit 在 DML 前阻断，恢复后对账 Kafka 提交位点、SQL 行数及每行 500 个点。"
         ),
-        "STO-TC-002-01/cold-repin-readback": "冷启动重 pin 后旧数据真实读回仅部分覆盖",
-        "STO-TC-003-01/kafka-ack-link": "真实 Kafka ACK 环节缺失（组合缺口同 001）",
+        "STO-TC-002-01/cold-repin-readback": (
+            "P 离线恢复链可重读历史值，冷启动重 pin 仍需逐版本旧行对照。"
+        ),
+        "STO-TC-003-01/kafka-ack-link": (
+            "V test_kafka_storage_commit 串联 KafkaOutput、KafkaStorageConsumer、WideIngestion 与 TDengine。"
+        ),
         "STO-TC-004-01/window-and-export-job": (
-            "超大时间窗口拒绝（max_range_days）与导出受理≠完成（job 生命周期）缺"
+            "P test_range_limit_and_farm_cursor_rejected_before_io 已补时间窗；导出受理、终态和失败清理仍缺。"
         ),
         "STO-TC-004-01/sql-grpc-reconcile": (
-            "独立 SQL 与 gRPC 分页/导出结果一一对应的模块级对账缺"
+            "E 真实 SQL 与正式 gRPC 跨页、导出文件仍需按全字段和行序对账。"
         ),
         "STO-TC-005-01/sql-reference": (
-            "COUNT/MIN/MAX/AVG 与独立高精度 SQL 参考对算、非数值聚合拒绝分支缺"
+            "P test_wide_aggregate 增补 SQLite 四种聚合独立参考和布尔拒绝，仍需 TDengine 高精度对账。"
         ),
-        "STO-TC-006-01/backup-restore": "备份/恢复全部用例缺（UC-03/F17 工况明列）",
-        "STO-TC-006-01/recovery-time-baseline": "恢复用时实测基线（注入-检测-恢复时标）缺",
+        "STO-TC-006-01/backup-restore": (
+            "V test_full_offline_recovery_chain_a_to_e 和 test_instance_ledger_backup 已存在，须真实 taosdump、隔离卷与目标库。"
+        ),
+        "STO-TC-006-01/recovery-time-baseline": (
+            "P 已记录重启到隔离及正确读回，仍缺故障注入至检测、完整离线恢复耗时。"
+        ),
         "STO-TC-007-01/p3-workload": (
-            "Kafka→Storage 30×500×10Hz（P3）持续吞吐/积压有界/不提前 ACK 整体工况缺"
-            "（现仅裸库 probe 与发布器侧）"
+            "P test_formal_600s_capacity_30x500x10hz 已有真实负载，须核对持续速率、积压与提交边界。"
         ),
         "STO-TC-008-01/read-isolation": (
-            "「查询 farm-a 不可见 farm-b 行」显式读隔离断言缺（仅写路径分库证据）"
+            "V test_kafka_storage_commit 用相同设备及时标、不同场值独立读回，并拒绝跨场游标。"
         ),
         "STO-TC-009-01/hash-resource-consistency": (
-            "Reload 实际执行后活动 config_hash 与运行资源一致核对、"
-            "失败保留旧活动配置/在途代际（F16）缺"
+            "P Common 四态及 restart 决策已有，真实资源与在途代际一致性仍缺。"
         ),
-        "STO-TC-010-01/recovery-time": "恢复用时实测缺",
+        "STO-TC-010-01/recovery-time": (
+            "V test_commit_timeout_replay_restart_and_rebalance_recovery 增补真实 Broker 停止到后续位点提交计时。"
+        ),
         "STO-TC-011-01/performance-distribution": (
-            "分页/导出/聚合 P50/P95/P99 与超时取消有界占用整体缺失"
+            "P test_wide_active_query_metrics 增补排队取消和超时回收，仍缺真实分页、聚合、导出分位数。"
         ),
     },
     "industrial_gateway": {
         "GW-TC-01/grpc-inbound-chain": (
-            "ClaimTargets/UpdateVariables 入站 gRPC 全链零测试（零 Commander 调用、不撕裂读、"
-            "Server STOP 下更新、旧 token 拒）"
+            "P test_sink_gateway_leases 覆盖 STOP 下租约和失效令牌及零写事件，尚缺并发读一致性证据。"
         ),
-        "GW-TC-01/partial-update-rpc": "逐点部分失败的 gRPC 层 RPC 语义缺（应用层已有）",
-        "GW-TC-02/protocol-to-commander-chain": ("协议写→写事件→Commander 提交整链集成无 nodeid"),
-        "GW-TC-02/fc15-16-per-point": "FC15/16 逐点捕获及同值重写已测，至 Commander 非原子转发仍缺",
+        "GW-TC-01/partial-update-rpc": (
+            "V test_sink_lease_partial_update_and_stale_generation 逐点错误保留成功项。"
+        ),
+        "GW-TC-02/protocol-to-commander-chain": (
+            "E 已有 Modbus 路由与写事件，仍须真实 Commander 提交和结果对账。"
+        ),
+        "GW-TC-02/fc15-16-per-point": (
+            "P test_repeated_multi_writes_emit_per_point_events 已有 FC15/16 同值重写，缺逐点非原子转发结果。"
+        ),
         "GW-TC-03/reload-states": (
-            "同 Hash UNCHANGED、无关 View 不重建、FAILED/RESTART_REQUIRED、Reload 后旧 Lease 失效、"
-            "旧事件不重发全缺"
+            "P 已有 Common 四态，真实 Reload 后租约失效、未变 View 复用与旧事件不重发仍待验。"
         ),
         "GW-TC-03/process-watchdog": (
-            "真实进程启停/看门狗/重启后租约不可复用/配置 churn 缺（仅状态机层）"
+            "E 独立进程重启、看门狗、配置连续变化下旧租约拒绝仍需实测。"
         ),
         "GW-TC-04/rpc-watch-diagnose": (
-            "Common 九项+网关十项 RPC 行为、Watch 首帧/Gap/取消、诊断零现场写全缺"
+            "P Common 查询和注入 RPC 已有，仍缺专属十项全覆盖、慢消费及诊断零写。"
         ),
     },
     "data_generator": {
-        "DG-TC-01/scale-workloads": "30/100/300 台规模工况无测试",
-        "DG-TC-01/ack-not-consumption": ("「Gateway ACK 不代替下游真实消费」显式判定无"),
+        "DG-TC-01/scale-workloads": (
+            "P test_fleet_model_keeps_inputs_local_across_steps 覆盖 30/100/300 台模型计算，未证明整链吞吐。"
+        ),
+        "DG-TC-01/ack-not-consumption": (
+            "E Gateway ACK 与下游观测须按同一源序列分别记录，不接受中间 ACK 代替下游。"
+        ),
         "DG-TC-03/lifecycle-suite": (
-            "配置/任务/生命周期主体缺失：同 Hash 不重建、非法候选不动模型、RESTART_REQUIRED、"
-            "积分态中变更、租约失效、STOP 不复活均无 nodeid（仅配置派生有代表）"
+            "P Common 四态及启动失败已有，模型积分态、租约失效和 STOP 不复活仍缺。"
         ),
         "DG-TC-04/watch-and-zero-side-effect": (
-            "Watch service.status 首帧/变化/Gap/取消、慢客户端、权限撤销、诊断/指标零副作用无"
+            "P Common 首帧变化、取消、撤权已有，仍需慢客户端和诊断前后模型状态对照。"
         ),
     },
     "energy_manager": {
         "EM-TC-01/pq-joint-feasibility": (
-            "圆域与在途区间已测，输出平滑后联合再校核与 3 kW 残差过程仍缺"
+            "P 已补 87→90 kW 余量重分配；现有联合校核不含独立输出平滑器，仍需整周期联验。"
         ),
-        "EM-TC-01/fast-mode-limit": "快速模式响应限值缺",
+        "EM-TC-01/fast-mode-limit": (
+            "P 已补 PFR 一分钟、十分钟变化量及同源重放；独立快速模式时延限值仍需实测。"
+        ),
         "EM-TC-03/backpressure-gap-association": (
-            "已测慢消费精确 Gap，仍缺完整周期输入/中间量/P-Q/执行结果关联"
+            "P test_watch_revoke 增补周期、输入、中间量、P/Q、执行结果关联和 Gap，仍需完整运行时周期来源。"
         ),
         "EM-TC-04": (
-            "配置变更与安全生效全缺：原子 Hash 切换、失败保留旧 Hash、版本混算防护、"
-            "无关 Service 不清"
-            "滤波积分、RESTART_REQUIRED、配置服务不可用中的在途周期均无测试"
+            "P test_reload_preserves_active_generation_across_rejected_candidates 核对四态、旧配置与 Hash，仍需在途和滤波积分延续。"
         ),
     },
     "cli": {
         "CLI-TC-01/safety-cancel-consistency": (
-            "未授权拒绝非零退出且零远端写、Ctrl+C Channel/子任务收敛、"
-            "单次与 Shell 同命令语义一致对比缺"
+            "V test_rpc_commands 增补鉴权失败零提交、Shell 一致性和中断后对端取消。"
         ),
         "CLI-TC-02/real-container-lifecycle": (
-            "差量启停不重建已运行容器、DNS 换 IP 重解析、Restore 不自动 Reload、"
-            "逐模块 Hash/READY 报告"
-            "须真实受管容器验证，现全部为 mock 替身"
+            "E 受管容器真实身份、DNS 换址、Restore 与活动配置隔离须在部署环境验证。"
         ),
-        "CLI-TC-03/remaining": "本地 Descriptor 已测，远端 Reflection 尚缺",
-        "CLI-TC-04/remaining": "已测单次受理、断连及非法输入，仍缺真实 Commander 联调",
-        "CLI-TC-05/remaining": "已测 Common 查询，仍缺跨模块九项与重载四态",
-        "CLI-TC-06": ("受限本地网络探测零测试：授权 CIDR/端口只读、越权零流量、Ctrl+C 收敛"),
-        "CLI-TC-07/remaining": "已测序列与 Gap，仍缺慢消费者和中断进程收敛",
+        "CLI-TC-03/remaining": (
+            "P 当前 CLI 只支持本地正式描述与能力声明，远端 Reflection 未实现，不能算通过。"
+        ),
+        "CLI-TC-04/remaining": (
+            "P 已补真实 Commander 查询，仍需在授权软件环境联调单次提交与断线零重发。"
+        ),
+        "CLI-TC-05/remaining": (
+            "P CLI Common 查询与 Common 直连四态分别已有，仍缺 CLI 跨模块九项及四态完整调用。"
+        ),
+        "CLI-TC-06": (
+            "P 缺受限探测入口和范围授权、越权零流量及取消验证。"
+        ),
+        "CLI-TC-07/remaining": (
+            "P 已补中断后远端流清理，仍缺独立进程慢消费资源界限。"
+        ),
     },
     "contracts": {
         "COMMON-TC-01/metrics-events-semantics": (
-            "GetMetrics/GetEvents 响应语义（单位/窗口/游标/无伪造零表达面）断言缺"
+            "V test_metrics_absence_is_distinct_from_a_measured_zero_and_event_cursor 覆盖缺失、零值、单位、窗口及游标。"
         ),
         "COMMON-TC-01/diagnose-behavior": (
-            "Diagnose 分段行为与只读零写是模块行为判据，contracts 仅消息面可表达性"
+            "P Collector 已补 NATS 分段，全部模块只读诊断副作用仍须分别举证。"
         ),
         "COMMON-TC-03/extended-watch-runtime": (
-            "Gap 保真、慢消费、订阅超限的扩展运行时行为与各模块 Watch 出口归模块/跨模块域，"
-            "本目录消息面不顶替"
+            "P test_six_module_common_rpc 与 test_watch_revoke 已有超限和精确 Gap，扩展主题仍需逐模块核验。"
         ),
     },
 }
@@ -818,11 +862,13 @@ MODULE_TC_FILES: dict[str, dict[str, tuple[str, ...]]] = {
             "tests/core/protocol/iec104/test_st_47_iec104_interrogation.py",
         ),
         "CORE-TC-03": (
+            "tests/core/lifecycle/test_http_context.py",
             "tests/core/lifecycle/test_st_30_observability_assembly.py",
             "tests/core/lifecycle/test_observability_registry.py",
             "tests/core/lifecycle/test_grpc_correlation.py",
         ),
         "CORE-TC-04": (
+            "tests/collector/configuration/test_collector_hot_reload_real_protocol.py",
             "tests/core/lifecycle/test_watchdog.py",
             "tests/core/lifecycle/test_executor.py",
             "tests/core/lifecycle/test_runtime_reload.py",
@@ -831,10 +877,12 @@ MODULE_TC_FILES: dict[str, dict[str, tuple[str, ...]]] = {
     },
     "configuration_service": {
         "CFG-TC-01": (
+            "tests/core/configuration/test_runtime_hash.py",
             "tests/configuration_service/schema/test_current_seed_initialization.py",
             "tests/configuration_service/resources/test_current_sqlite_grpc.py",
         ),
         "CFG-TC-02": (
+            "tests/configuration_service/runtime_config/test_snapshot_consistency.py",
             "tests/configuration_service/resources/test_current_sqlite_grpc.py",
             "tests/configuration_service/runtime_config/test_energy_manager_assembly.py",
         ),
@@ -845,6 +893,7 @@ MODULE_TC_FILES: dict[str, dict[str, tuple[str, ...]]] = {
             "tests/configuration_service/resources/test_sink_gateway_task_identity.py",
         ),
         "CFG-TC-04": (
+            "tests/cross_module/configuration_runtime/test_xmod_tc_002_configuration_reload.py",
             "tests/configuration_service/resources/test_current_sqlite_grpc.py",
             "tests/configuration_service/resources/test_restore_concurrency.py",
             "tests/configuration_service/resources/test_restore_mutation_safety.py",
@@ -872,6 +921,7 @@ MODULE_TC_FILES: dict[str, dict[str, tuple[str, ...]]] = {
             "tests/collector/publishing/test_publisher_sample_evidence.py",
         ),
         "COL-TC-04": (
+            "tests/cross_module/configuration_runtime/test_unavailable_startup.py",
             "tests/collector/acquisition/test_acquisition_runtime.py",
             "tests/collector/acquisition/test_switch_task_state.py",
             "tests/collector/publishing/test_reliable_outbox.py",
@@ -880,6 +930,7 @@ MODULE_TC_FILES: dict[str, dict[str, tuple[str, ...]]] = {
     },
     "commander": {
         "CMD-TC-01": (
+            "tests/cross_module/configuration_runtime/test_unavailable_startup.py",
             "tests/commander/audit/test_event_repository.py",
             "tests/commander/audit/test_persistence_service_health.py",
             "tests/commander/execution/test_r1f1_control_safety.py",
@@ -887,18 +938,21 @@ MODULE_TC_FILES: dict[str, dict[str, tuple[str, ...]]] = {
             "tests/commander/execution/test_gateway_simulation_session.py",
         ),
         "CMD-TC-02": (
+            "tests/commander/audit/test_real_jetstream.py",
             "tests/commander/admission/test_request_idempotency_real_sqlite.py",
             "tests/commander/execution/test_queued_executor.py",
             "tests/commander/audit/test_sqlite_writer_concurrency.py",
             "tests/commander/audit/test_audit_delivery.py",
         ),
         "CMD-TC-03": (
+            "tests/cross_module/common_rpc/test_common_real.py",
             "tests/commander/execution/test_unknown_settlement.py",
             "tests/commander/admission/test_auth.py",
         ),
     },
     "sink_service": {
         "SINK-TC-01": (
+            "tests/cross_module/test_sink_gateway_leases.py",
             "tests/sink_service/test_realtime_real_link.py",
             "tests/sink_service/redis/test_redis_ttl.py",
             "tests/sink_service/modbus/test_modbus_output.py",
@@ -906,6 +960,7 @@ MODULE_TC_FILES: dict[str, dict[str, tuple[str, ...]]] = {
             "tests/sink_service/delivery/test_realtime_outlet_faults.py",
         ),
         "SINK-TC-02": (
+            "tests/cross_module/test_kafka_storage_commit.py",
             "tests/sink_service/delivery/test_jetstream_dlq_real.py",
             "tests/sink_service/kafka/test_kafka_wide.py",
             "tests/sink_service/kafka/test_kafka_wire_parity.py",
@@ -913,6 +968,7 @@ MODULE_TC_FILES: dict[str, dict[str, tuple[str, ...]]] = {
             "tests/sink_service/test_history_error_classification.py",
         ),
         "SINK-TC-03": (
+            "tests/cross_module/configuration_runtime/test_unavailable_startup.py",
             "tests/sink_service/test_worker_process_ipc.py",
             "tests/sink_service/modbus/test_modbus_target_wiring.py",
             "tests/sink_service/delivery/test_current_config_scalar.py",
@@ -920,6 +976,7 @@ MODULE_TC_FILES: dict[str, dict[str, tuple[str, ...]]] = {
     },
     "storage_service": {
         "STO-TC-001-01": (
+            "tests/cross_module/test_kafka_storage_commit.py",
             "tests/storage_service/ingestion/test_wide_record.py",
             "tests/storage_service/ingestion/test_record_identity_fence.py",
             "tests/storage_service/ingestion/test_wide_ingestion.py",
@@ -931,7 +988,8 @@ MODULE_TC_FILES: dict[str, dict[str, tuple[str, ...]]] = {
             "tests/storage_service/schema/test_wide_ddl.py",
             "tests/storage_service/ingestion/test_missing_wide_table_real.py",
         ),
-        "STO-TC-003-01": ("tests/storage_service/ingestion/test_backend_multitable_real.py",),
+        "STO-TC-003-01": (
+            "tests/cross_module/test_kafka_storage_commit.py","tests/storage_service/ingestion/test_backend_multitable_real.py",),
         "STO-TC-004-01": (
             "tests/storage_service/queries/test_wide_query_service.py",
             "tests/storage_service/quality/test_wide_quality_filter.py",
@@ -943,15 +1001,18 @@ MODULE_TC_FILES: dict[str, dict[str, tuple[str, ...]]] = {
             "tests/storage_service/queries/test_d5_explicit_quality_aggregate.py",
         ),
         "STO-TC-006-01": (
+            "tests/storage_service/lifecycle/test_offline_recovery_chain_real.py",
             "tests/storage_service/replay/test_replay_visibility.py",
             "tests/storage_service/replay/test_kafka_replay_gate.py",
             "tests/storage_service/replay/test_kafka_retry.py",
         ),
         "STO-TC-007-01": (
+            "tests/storage_service/lifecycle/test_offline_recovery_chain_real.py",
             "tests/storage_service/ingestion/test_storage_capacity_publisher.py",
             "tests/storage_service/ingestion/test_tdengine_wide_probe.py",
         ),
-        "STO-TC-008-01": ("tests/storage_service/ingestion/test_backend_multitable_real.py",),
+        "STO-TC-008-01": (
+            "tests/cross_module/test_kafka_storage_commit.py","tests/storage_service/ingestion/test_backend_multitable_real.py",),
         "STO-TC-009-01": ("tests/storage_service/lifecycle/test_reload_restart_decision.py",),
         "STO-TC-010-01": (
             "tests/storage_service/replay/test_partition_offsets.py",
@@ -962,6 +1023,7 @@ MODULE_TC_FILES: dict[str, dict[str, tuple[str, ...]]] = {
     },
     "industrial_gateway": {
         "GW-TC-01": (
+            "tests/cross_module/test_sink_gateway_leases.py",
             "tests/industrial_gateway/modbus/test_modbus_server_interop.py",
             "tests/industrial_gateway/ads/test_ads_server_interop.py",
             "tests/industrial_gateway/iec104/test_iec104_server_interop.py",
@@ -1020,7 +1082,8 @@ MODULE_TC_FILES: dict[str, dict[str, tuple[str, ...]]] = {
         "CLI-TC-01": ("tests/cli/deployment/test_cli_interactive.py",),
         "CLI-TC-02": ("tests/cli/deployment/test_current_cli_contract.py",),
         "CLI-TC-03": ("tests/cli/deployment/test_rpc_commands.py",),
-        "CLI-TC-04": ("tests/cli/deployment/test_rpc_commands.py",),
+        "CLI-TC-04": (
+            "tests/cross_module/common_rpc/test_common_real.py","tests/cli/deployment/test_rpc_commands.py",),
         "CLI-TC-05": ("tests/cli/deployment/test_rpc_commands.py",),
         "CLI-TC-07": ("tests/cli/deployment/test_rpc_commands.py",),
     },

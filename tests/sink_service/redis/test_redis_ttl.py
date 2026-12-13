@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
@@ -159,3 +160,17 @@ async def test_duplicate_confirms_while_identity_conflict_is_settled(
         assert conflict.settled == (0,)
         assert "conflicts" in conflict.error
         assert await chain.value() == 1.0
+
+
+@pytest.mark.parametrize("quality", ["bad", "uncertain"])
+async def test_redis_preserves_non_good_quality(redis_service: str, quality: str) -> None:
+    async with _Chain(redis_service) as chain:
+        sample = replace(_sample(sample_time=datetime.now(UTC)), quality=quality)
+        receipt = await chain.writer.write_batch((sample,))
+        assert receipt.delivered == (0,)
+        raw = await chain.reader.get(chain.key())
+        assert raw is not None
+        stored = json.loads(raw)
+        assert stored["quality"] == quality
+        assert stored["sample_id"] == sample.sample_id
+        assert stored["value"] == sample.value

@@ -322,6 +322,11 @@ async def test_slow_subscription_reports_exact_gap_then_retained_cycles() -> Non
             for index in range(10):
                 payload = _allocation("dev-a")
                 payload.allocation.cycle_id = f"cycle-{index}"
+                payload.allocation.config_hash = "b" * 64
+                payload.allocation.state_revision = index + 1
+                output = payload.allocation.allocations[0]
+                output.p_set_kw = 100 + index
+                output.q_set_kvar = -index
                 await hub.publish(topic, payload, "b" * 64)
         gap = await _first_frame(stream)
         assert gap.sequence == 2 and gap.gap.count_known and gap.gap.lost_count == 8
@@ -331,6 +336,66 @@ async def test_slow_subscription_reports_exact_gap_then_retained_cycles() -> Non
             assert frame.sequence == seq and frame.config_hash == "b" * 64
             assert frame.data.Unpack(decoded)
             assert decoded.allocation.cycle_id == f"cycle-{seq+5}"
+            assert decoded.allocation.config_hash == frame.config_hash
+            assert decoded.allocation.state_revision == seq + 6
+            assert decoded.allocation.device_states[0].device_id == "dev-a"
+            output = decoded.allocation.allocations[0]
+            assert output.device_id == "dev-a"
+            assert (output.p_set_kw, output.q_set_kvar) == (105 + seq, -seq - 5)
     finally:
         await stream.aclose()
     assert not hub._listeners[topic] and not hub._losses
+
+
+@pytest.mark.asyncio
+async def test_calculation_allocation_and_execution_keep_cycle_identity() -> None:
+    hub = WatchHub(runtime_instance_id="cycle", queue_size=4, max_subscribers=2)
+    topic = "energy_manager.device_control"
+    execution = "energy_manager.control_execution"
+    selected = energy.DeviceControlWatchFilter(
+        scope=energy.SUBSCRIPTION_SCOPE_FARM,
+        include_inputs=True,
+        include_intermediate=True,
+        include_output=True,
+    )
+    commands = energy.ControlExecutionWatchFilter(farm_id="farm-a", device_ids=["dev-a"])
+    observed, first = await _open_stream(hub, _request(topic, selected), _Context(), frozenset({"dev-a"}))
+    results, receipt = await _open_stream(
+        hub, _request(execution, commands), _Context(), frozenset({"dev-a"})
+    )
+    try:
+        digest = "c" * 64
+        calculation = energy.EnergyControlObservation()
+        calc = calculation.calculation
+        calc.cycle_id = "cycle-1"
+        calc.config_hash = digest
+        calc.state_revision = 12
+        calc.channel = energy.CONTROL_CHANNEL_P
+        calc.inputs.add(name="p_meas").sample.value.double_value = 80
+        calc.intermediate_values.add(name="error").sample.value.double_value = 10
+        calc.p_ctrl_kw = 90
+        allocation = _allocation("dev-a")
+        allocation.allocation.state_revision = 12
+        allocation.allocation.config_hash = digest
+        allocation.allocation.allocations[0].p_set_kw = 90
+        allocation.allocation.allocations[0].q_set_kvar = -5
+        update = energy.CommandExecutionUpdate(
+            cycle_id="cycle-1", request_id="req-1", dispatch_config_hash=digest
+        )
+        update.items.add(device_id="dev-a", command_id="cmd-1", outcome="UNKNOWN", io_settled=False)
+        await hub.publish(topic, calculation, digest)
+        await hub.publish(topic, allocation, digest)
+        await hub.publish(execution, update, digest)
+        frames = [await asyncio.wait_for(first, 2), await _first_frame(observed), await asyncio.wait_for(receipt, 2)]
+        for frame, expected in zip(frames, (calculation, allocation, update), strict=True):
+            assert frame.config_hash == digest
+            decoded = type(expected)()
+            assert frame.data.Unpack(decoded)
+            assert decoded == expected
+    finally:
+        for task in (first, receipt):
+            task.cancel()
+        await asyncio.gather(first, receipt, return_exceptions=True)
+        await observed.aclose()
+        await results.aclose()
+    assert not any(hub._listeners.values())

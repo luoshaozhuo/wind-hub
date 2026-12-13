@@ -179,3 +179,76 @@ def test_int11_common_rejects_invalid_watch_topic(int_manifest: dict[str, Any], 
             assert denied.value.code() == grpc.StatusCode.INVALID_ARGUMENT
         finally:
             stream.cancel()
+
+
+def test_commander_query_pages_match_cli_without_command_submission(
+    int_manifest: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """只使用已签发的 Commander 查询身份，逐页核对 CLI 与直接 RPC。"""
+    from typer.testing import CliRunner
+
+    from cli.main import app
+    from contracts import commander_pb2 as command
+    from contracts import commander_pb2_grpc as command_rpc
+
+    entry = _entry(int_manifest, "commander")
+    metadata = _metadata(entry)
+    service_id = entry["service_id"]
+    target = {
+        "endpoint": entry["endpoint"],
+        "auth_token_ref": entry["token_env"],
+        "rpc_timeout": 10,
+    }
+    monkeypatch.setenv("WIND_HUB_CLI_SERVICE_TARGETS", json.dumps({service_id: target}))
+    with grpc.insecure_channel(entry["endpoint"]) as channel:
+        stub = command_rpc.CommanderServiceStub(channel)
+        devices: set[str] = set()
+        tokens: set[str] = set()
+        cursor = ""
+        writable = 0
+        while True:
+            assert cursor not in tokens
+            tokens.add(cursor)
+            page = stub.ListDevices(
+                command.ListDevicesRequest(page_size=1, page_token=cursor),
+                metadata=metadata,
+                timeout=10,
+            )
+            assert len(page.devices) == 1
+            device = page.devices[0]
+            assert device.device_id and device.device_id not in devices
+            devices.add(device.device_id)
+            actual = stub.GetDevice(common.ObjectId(id=device.device_id), metadata=metadata, timeout=10)
+            assert actual.device == device
+            result = CliRunner().invoke(
+                app, ["call", service_id, "GetDevice", "--request", json.dumps({"id": device.device_id})]
+            )
+            assert result.exit_code == 0
+            data = json.loads(next(line for line in result.output.splitlines() if line.startswith("{")))
+            assert data["device"]["device_id"] == device.device_id
+            assert data["device"]["revision"] == device.revision
+            points: set[str] = set()
+            point_tokens: set[str] = set()
+            token = ""
+            while True:
+                assert token not in point_tokens
+                point_tokens.add(token)
+                subset = stub.ListPoints(
+                    command.ListPointsRequest(device_id=device.device_id, page_size=32, page_token=token),
+                    metadata=metadata,
+                    timeout=10,
+                )
+                assert len(subset.points) <= 32
+                for point in subset.points:
+                    assert point.point_id and point.point_id not in points
+                    assert point.revision == device.revision
+                    writable += int(point.writable)
+                    points.add(point.point_id)
+                token = subset.next_page_token
+                if not token:
+                    break
+            assert points
+            cursor = page.next_page_token
+            if not cursor:
+                break
+        assert devices and writable > 0

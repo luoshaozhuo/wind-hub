@@ -499,3 +499,24 @@ def test_gateway_claim_targets_wire_roundtrip() -> None:
         ).lease_token
         == "new-token"
     )
+
+
+def test_metrics_absence_is_distinct_from_a_measured_zero_and_event_cursor() -> None:
+    empty = common_pb2.GetMetricsResponse()
+    measured = common_pb2.GetMetricsResponse()
+    item = measured.metrics.add(name="writes", unit="events", value=0.0, window_ms=1200)
+    item.sampled_at.FromMilliseconds(123456)
+    decoded = common_pb2.GetMetricsResponse.FromString(measured.SerializeToString())
+    assert not empty.metrics
+    assert len(decoded.metrics) == 1
+    metric = decoded.metrics[0]
+    assert (metric.name, metric.value, metric.unit, metric.window_ms) == ("writes", 0, "events", 1200)
+    assert metric.sampled_at.ToMilliseconds() == 123456
+    events = common_pb2.GetEventsResponse(next_page_token="opaque/+==")
+    events.events.add(event_id="ev-1", source="collector").timestamp.CopyFrom(metric.sampled_at)
+    page = common_pb2.GetEventsResponse.FromString(events.SerializeToString())
+    assert page.events[0].timestamp == metric.sampled_at
+    assert page.events[0].event_id == "ev-1"
+    request = common_pb2.GetEventsRequest(page_token=page.next_page_token, page_size=1)
+    assert request.page_token == "opaque/+=="
+    assert not common_pb2.GetEventsResponse().next_page_token
