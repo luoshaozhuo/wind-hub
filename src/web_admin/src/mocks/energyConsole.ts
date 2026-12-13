@@ -175,6 +175,7 @@ export function applyEnergyOperation(state: EnergyState, op: EnergyOperation, at
         state.measuredKvar = Math.round(sum(state.devices, 'measuredKvar') * 10) / 10
         captureEnergyChange(state, at, 'P', false, [unit.id])
         captureEnergyChange(state, at, 'Q', false, [unit.id])
+        captureEnergyChange(state, at, 'condition', false, [unit.id])
       } else {
         if (
           op.limitKw !== null &&
@@ -184,6 +185,7 @@ export function applyEnergyOperation(state: EnergyState, op: EnergyOperation, at
         )
           return bad('限功率目标超出 Mock 范围。')
         unit.monitor.limitKw = op.limitKw
+        captureEnergyChange(state, at, 'condition', false, [unit.id])
         if (unit.measuredKw > unitLimit(unit)) {
           unit.measuredKw = unitLimit(unit)
           state.measuredKw = Math.round(sum(state.devices, 'measuredKw') * 10) / 10
@@ -212,7 +214,7 @@ export function applyEnergyOperation(state: EnergyState, op: EnergyOperation, at
       const allocated = op.channel === 'P' ? 'allocatedKw' : 'allocatedKvar'
       unit[key] = unit[allocated] = op.target
       state[key] = Math.round(sum(state.devices, key) * 10) / 10
-      captureEnergyChange(state, at, op.channel, false, [unit.id])
+      captureEnergyChange(state, at, op.channel, false, [unit.id], op.target)
       return
     }
     case 'set-target': {

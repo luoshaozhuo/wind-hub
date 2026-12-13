@@ -10,16 +10,17 @@ export type EnergyMinutes = 10 | 30 | 60
 export type EnergyOverviewMinutes = EnergyMinutes | 1440
 type EnergyChange = {
   frame: EnergyFrame
-  channel: EnergyChannel | 'clear' | 'pitch' | 'yaw'
+  channel: EnergyChannel | 'clear' | 'pitch' | 'yaw' | 'condition'
   issued: boolean
   before?: EnergyFrame
   devices?: readonly string[]
+  manualUnitTarget?: number
 }
 export const energyResponseSeconds = 20
 export type EnergyTelemetry = { initial: EnergyFrame; changes: EnergyChange[] }
 type Snapshot = Pick<
   EnergyState,
-  'measuredKw' | 'measuredKvar' | 'devices' | 'metMast' | 'targetKw' | 'targetKvar'
+  'measuredKw' | 'measuredKvar' | 'devices' | 'metMast' | 'frequencyHz' | 'targetKw' | 'targetKvar'
 >
 
 export function energySnapshot(state: Snapshot, at: number): EnergyFrame {
@@ -43,8 +44,19 @@ export function energySnapshot(state: Snapshot, at: number): EnergyFrame {
       state.devices.map((u) => [
         u.id,
         u.communicating
-          ? [u.measuredKw, u.measuredKvar, u.nacelleWindSpeed, u.monitor.pitchDeg, u.monitor.yawDeg]
-          : [null, null, null, null, null],
+          ? [
+              u.measuredKw,
+              u.measuredKvar,
+              u.nacelleWindSpeed,
+              u.monitor.pitchDeg,
+              u.monitor.yawDeg,
+              u.allocatedKw,
+              u.allocatedKvar,
+              state.frequencyHz,
+              u.monitor.limitKw ?? u.ratedKw,
+              Number(u.monitor.running),
+            ]
+          : [null, null, null, null, null, null, null, null, null, null],
       ]),
     ),
   }
@@ -56,6 +68,7 @@ export function captureEnergyChange(
   channel: EnergyChange['channel'],
   issued = true,
   devices?: readonly string[],
+  manualUnitTarget?: number,
 ) {
   const frame = energySnapshot(state, at)
   state.telemetry.changes.push({
@@ -63,6 +76,7 @@ export function captureEnergyChange(
     issued,
     before: channel === 'clear' ? undefined : sampleEnergyFrame(state.telemetry, at),
     devices,
+    manualUnitTarget,
     frame:
       channel === 'clear' ? { ...frame, farm: [...frame.farm.slice(0, 4), null, null] } : frame,
   })
@@ -99,6 +113,9 @@ export function sampleEnergyFrame(telemetry: EnergyTelemetry, at: number): Energ
   let p: EnergyChange | undefined, q: EnergyChange | undefined
   const singleP = new Map<string, EnergyChange>()
   const singleQ = new Map<string, EnergyChange>()
+  const commandsP = new Map<string, number | null>()
+  const commandsQ = new Map<string, number | null>()
+  const conditions = new Map<string, EnergyFrame>()
   const pitch = new Map<string, EnergyFrame>()
   const yaw = new Map<string, EnergyFrame>()
   let pCommand = initial.farm[4] ?? null,
@@ -109,14 +126,24 @@ export function sampleEnergyFrame(telemetry: EnergyTelemetry, at: number): Energ
     if (channel === 'P') {
       p = change
       if (issued) pCommand = frame.farm[4] ?? null
-      for (const device of devices ?? []) singleP.set(device, change)
+      for (const device of devices ?? []) {
+        singleP.set(device, change)
+        if (issued || change.manualUnitTarget !== undefined)
+          commandsP.set(device, frame.units[device]?.[5] ?? null)
+      }
     } else if (channel === 'Q') {
       q = change
       if (issued) qCommand = frame.farm[5] ?? null
-      for (const device of devices ?? []) singleQ.set(device, change)
+      for (const device of devices ?? []) {
+        singleQ.set(device, change)
+        if (issued || change.manualUnitTarget !== undefined)
+          commandsQ.set(device, frame.units[device]?.[6] ?? null)
+      }
     } else if (channel === 'clear') {
       pCommand = null
       qCommand = null
+    } else if (channel === 'condition') {
+      for (const device of devices ?? []) conditions.set(device, frame)
     } else {
       const angles = channel === 'pitch' ? pitch : yaw
       for (const device of devices ?? []) angles.set(device, frame)
@@ -164,6 +191,11 @@ export function sampleEnergyFrame(telemetry: EnergyTelemetry, at: number): Energ
             yaw.has(id)
               ? (yaw.get(id)!.units[id]?.[4] ?? null)
               : valueAt(initial.units[id]?.[4], at, initial.at, index + 4.1, 1.7),
+            commandsP.get(id) ?? null,
+            commandsQ.get(id) ?? null,
+            valueAt(initial.units[id]?.[7], at, initial.at, 1.4, 0.035),
+            (conditions.get(id) ?? initial).units[id]?.[8] ?? null,
+            (conditions.get(id) ?? initial).units[id]?.[9] ?? null,
           ],
         ]
       }),

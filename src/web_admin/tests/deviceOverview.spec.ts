@@ -68,8 +68,10 @@ describe('设备总览 Mock', () => {
     expect(
       applyEnergyOperation(state, { ...angle, axis: 'yaw', degrees: -14 }, at + 5000),
     ).toBeUndefined()
-    expect(sampleEnergyFrame(state.telemetry, at + 5000).units[device]?.slice(3)).toEqual([12, -14])
-    expect(sampleEnergyFrame(state.telemetry, at).units[device]?.slice(3)).toEqual([5.1, -5.3])
+    expect(sampleEnergyFrame(state.telemetry, at + 5000).units[device]?.slice(3, 5)).toEqual([
+      12, -14,
+    ])
+    expect(sampleEnergyFrame(state.telemetry, at).units[device]?.slice(3, 5)).toEqual([5.1, -5.3])
     expect(applyEnergyOperation(state, { ...angle, degrees: 91 }, at + 6000)?.status).toBe(400)
   })
   it('限功率约束启机恢复、单机目标与场站分配', () => {

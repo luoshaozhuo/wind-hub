@@ -38,7 +38,7 @@ const hidden = useTrendPreference<string>(
 )
 const shown = computed(() => props.series.filter(({ pointId }) => !hidden.value.includes(pointId)))
 const titleFor = (pointId: string) => metrics.find(({ id }) => id === pointId)?.label ?? pointId
-const palette = workbenchTrendPalette()
+const palette = workbenchTrendPalette(Math.max(6, metrics.length))
 const seriesColor = (id: string) => palette[metrics.findIndex((metric) => metric.id === id)]!
 function toggle(point: string) {
   hidden.value = hidden.value.includes(point)

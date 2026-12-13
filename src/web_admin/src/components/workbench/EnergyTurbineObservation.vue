@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { useTrendPreference } from '../../composables/useTrendPreference'
+import { unitSignals } from '../../domain/energyUnitSignals'
 import { energyUnitAxisRanges } from '../../domain/energyAxisRange'
 import type { TurbineTrendSeries } from '../../domain/turbineScope'
 import WorkbenchPanel from './WorkbenchPanel.vue'
@@ -22,15 +22,7 @@ const props = defineProps<{
   preferenceScope: string
 }>()
 const emit = defineEmits<{ timeCursor: [id: string, at?: number]; clearCursor: [] }>()
-const metrics = [
-  { key: 'measuredKw', label: '有功', unit: 'kW' },
-  { key: 'measuredKvar', label: '无功', unit: 'kvar' },
-  { key: 'nacelleWindSpeed', label: '机舱风速', unit: 'm/s' },
-] as const
-const variables = useTrendPreference(
-  () => props.preferenceScope,
-  metrics.map(({ key }) => key),
-)
+const metrics = props.fixed ? unitSignals : unitSignals.slice(0, 3)
 const selected = ref('all')
 const groups = computed(() => [...new Set(props.devices.map(({ group }) => group))])
 const visible = computed(() =>
@@ -41,8 +33,7 @@ const visible = computed(() =>
       selected.value === 'unit:' + id,
   ),
 )
-const observed = computed(() => metrics.filter(({ key }) => variables.value.includes(key)))
-watch([selected, observed], () => emit('clearCursor'))
+watch(selected, () => emit('clearCursor'))
 const legendItems = metrics.map(({ key, label }) => ({ id: key, label }))
 const range = computed(() => {
   const from = props.frames[0]?.at
@@ -55,7 +46,7 @@ const axisRanges = computed(() => {
     props.frames,
     props.devices.map(({ id }) => id),
   )
-  return Object.fromEntries(metrics.map(({ key }, i) => [key, bounds[i]!]))
+  return Object.fromEntries(unitSignals.slice(0, 3).map(({ key }, i) => [key, bounds[i]!]))
 })
 const series = computed(() =>
   Object.fromEntries(
@@ -63,9 +54,11 @@ const series = computed(() =>
       .filter((device) => device.communicating)
       .map(({ id }) => [
         id,
-        observed.value.map((metric): TurbineTrendSeries => ({
+        metrics.map((metric): TurbineTrendSeries => ({
           pointId: metric.key,
           unit: metric.unit,
+          ...('axisGroup' in metric ? { axisGroup: metric.axisGroup } : {}),
+          ...('dashed' in metric ? { dashed: metric.dashed } : {}),
           data: props.frames.map(({ at, units }) => [
             at,
             units[id]?.[metrics.indexOf(metric)] ?? null,
@@ -79,11 +72,13 @@ const series = computed(() =>
 <template>
   <component
     :is="fixed ? 'section' : WorkbenchPanel"
-    v-bind="fixed ? { 'aria-label': '机组观测' } : { compact: true, title: '机组观测' }"
+    v-bind="
+      fixed ? { 'aria-label': '机组观测' } : { compact: true, title: '机组观测', hideHeader: true }
+    "
     class="observation-section"
   >
     <slot name="actions" />
-    <div class="observation-filters">
+    <div v-if="!fixed" class="observation-filters">
       <el-select v-if="!fixed" v-model="selected" aria-label="观测机组范围" filterable>
         <el-option label="全场机组" value="all" />
         <el-option-group label="机组分组">
@@ -98,27 +93,8 @@ const series = computed(() =>
           <el-option v-for="d in devices" :key="d.id" :label="d.id" :value="'unit:' + d.id" />
         </el-option-group>
       </el-select>
-      <el-select
-        v-model="variables"
-        multiple
-        collapse-tags
-        collapse-tags-tooltip
-        aria-label="观测变量"
-        placeholder="选择观测变量"
-      >
-        <el-option
-          v-for="metric in metrics"
-          :key="metric.key"
-          :label="metric.label"
-          :value="metric.key"
-        />
-      </el-select>
     </div>
-    <el-empty
-      v-if="!observed.length || !visible.length"
-      :description="observed.length ? '没有匹配机组' : '请选择观测变量'"
-      :image-size="56"
-    />
+    <el-empty v-if="!visible.length" description="没有匹配机组" :image-size="56" />
     <component
       v-else
       :is="fixed ? 'div' : TurbineTrendGrid"
@@ -135,6 +111,7 @@ const series = computed(() =>
           :extent="range"
           :axis-ranges="axisRanges"
           :expanded="fixed"
+          :omit-title="fixed"
           :cursor="cursor && { at: cursor.at, source: cursor.id }"
           @time-cursor="emit('timeCursor', d.id, $event)"
         />
@@ -170,7 +147,7 @@ const series = computed(() =>
   justify-items: center;
   gap: var(--app-space-2);
 }
-.observation-fixed .observation-card {
+.observation-fixed :deep(.multi-axis-turbine) {
   border: 0;
 }
 .observation-fixed .observation-offline {

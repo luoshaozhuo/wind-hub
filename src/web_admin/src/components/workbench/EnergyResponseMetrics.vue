@@ -7,11 +7,14 @@ import { energyResponse } from '../../domain/energyResponse'
 const props = defineProps<{
   feedback?: EnergyFeedback
   reviewing?: boolean
+  device?: string
   telemetry: EnergyTelemetry
   observedAt: number
 }>()
 const response = computed(() =>
-  props.feedback ? energyResponse(props.telemetry, props.feedback, props.observedAt) : null,
+  props.feedback
+    ? energyResponse(props.telemetry, props.feedback, props.observedAt, props.device)
+    : null,
 )
 const unit = computed(() => (props.feedback?.channel === 'Q' ? 'kvar' : 'kW'))
 const status = computed(() => {

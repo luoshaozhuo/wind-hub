@@ -132,8 +132,8 @@ export function workbenchTrendLegend(textStyle: ReturnType<typeof baseChartOptio
 }
 
 /** Categorical colors for workbench trends, separate from status semantics. */
-export function workbenchTrendPalette() {
-  return Array.from({ length: 6 }, (_, i) => css('--app-trend-' + (i + 1)))
+export function workbenchTrendPalette(count = 6) {
+  return Array.from({ length: count }, (_, i) => css('--app-trend-' + (i + 1)))
 }
 
 /** Fade the stroke along Y, without filling the area below a measurement. */
@@ -169,6 +169,7 @@ export function workbenchTrendLanes(
   const pitch = (frame.height - frame.top - bottom) / Math.max(1, lanes.length)
   const text = baseAxisLabel()
   const axisFormat = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 })
+  const precise = new Intl.NumberFormat('en', { maximumFractionDigits: 3 })
   return {
     axisPointer: { link: [{ xAxisIndex: 'all' as const }] },
     grid: lanes.map((_, i) => ({
@@ -207,7 +208,7 @@ export function workbenchTrendLanes(
         ...text,
         color,
         hideOverlap: true,
-        formatter: (v: number) => axisFormat.format(v),
+        formatter: (v: number) => (Math.abs(v) >= 1000 ? axisFormat : precise).format(v),
       },
       axisLine: { show: true, onZero: false, lineStyle: { color: verticalTrendStroke(color) } },
       splitLine: baseSplitLine(),

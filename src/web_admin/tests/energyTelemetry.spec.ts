@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { energyPlotFrames, energyWindow, sampleEnergyFrame } from '../src/domain/energyTelemetry'
-import { energyResponse } from '../src/domain/energyResponse'
+import { energyResponse, latestUnitFeedback } from '../src/domain/energyResponse'
 import { applyEnergyOperation, makeEnergyState } from '../src/mocks/energyConsole'
 import { energyRecordingCsv } from '../src/composables/useEnergyRecording'
 const start = 1_790_000_000_000
@@ -147,5 +147,60 @@ describe('aligned mock observation and response', () => {
     expect(csv).toContain('"WTG-01"')
     expect(csv).not.toContain('"WTG-02"')
     expect(csv).not.toContain('"farm",""')
+  })
+})
+
+describe('单机控制台观测和阶跃', () => {
+  it('只关联所选机组的受理指令，保留原样本，实时计算上升或下降响应', () => {
+    const state = makeEnergyState(start)
+    const device = 'WTG-01'
+    const other = 'WTG-02'
+    applyEnergyOperation(state, { action: 'set-unit-engaged', device, engaged: false }, start)
+    applyEnergyOperation(
+      state,
+      { action: 'set-unit-engaged', device: other, engaged: false },
+      start,
+    )
+    const before = sampleEnergyFrame(state.telemetry, commandTime - 1)
+    applyEnergyOperation(
+      state,
+      { action: 'set-device-enabled', device: other, channel: 'P', enabled: true },
+      start,
+    )
+    const p = { action: 'set-unit-target', device, channel: 'P', target: 1050 } as const
+    expect(applyEnergyOperation(state, p, commandTime)).toBeUndefined()
+    expect(applyEnergyOperation(state, { ...p, device: other }, commandTime + 2000)).toBeUndefined()
+    expect(state.feedback).toBeNull()
+    expect(sampleEnergyFrame(state.telemetry, commandTime - 1)).toEqual(before)
+    expect(before.units[device]?.slice(5, 7)).toEqual([null, null])
+    const first = sampleEnergyFrame(state.telemetry, commandTime)
+    expect(first.units[device]?.[5]).toBe(1050)
+    expect(first.units[device]?.[0]).toBeGreaterThan(1050)
+    expect(first.units[other]?.[5]).toBeNull()
+    expect(first.farm[4]).toBeNull()
+    expect(first.units[device]).toHaveLength(10)
+    const feedback = latestUnitFeedback(state.telemetry, device, commandTime + 20_000)!
+    expect(feedback).toMatchObject({ target: 1050, channel: 'P', at: commandTime })
+    expect(energyResponse(state.telemetry, feedback, commandTime + 4000, device)).toMatchObject({
+      state: 'sampling',
+      elapsed: 4,
+    })
+    expect(energyResponse(state.telemetry, feedback, commandTime + 20_000, device)).toMatchObject({
+      state: 'steady',
+      overshoot: 0,
+      settling: 15,
+    })
+    expect(latestUnitFeedback(state.telemetry, 'WTG-05', commandTime + 20_000)).toBeUndefined()
+    const q = { ...p, channel: 'Q', target: -55 } as const
+    expect(applyEnergyOperation(state, q, commandTime + 21_000)).toBeUndefined()
+    const next = sampleEnergyFrame(state.telemetry, commandTime + 22_000)
+    expect(next.units[device]?.slice(5, 7)).toEqual([1050, -55])
+    expect(latestUnitFeedback(state.telemetry, device, commandTime + 22_000)?.channel).toBe('Q')
+    const csv = energyRecordingCsv('demo', [
+      { ...next, farm: [], units: { [device]: next.units[device]! } },
+    ])
+    expect(csv).toContain('"active_power_command","1050","kW","mock"')
+    expect(csv).toContain('"reactive_power_command","-55","kvar","mock"')
+    expect(csv.split('\r\n')).toHaveLength(11)
   })
 })

@@ -1,10 +1,10 @@
 <script setup lang="ts">
-defineProps<{ title: string; description?: string; compact?: boolean }>()
+defineProps<{ title: string; description?: string; compact?: boolean; hideHeader?: boolean }>()
 </script>
 
 <template>
   <el-card shadow="never" class="workbench-panel">
-    <template #header>
+    <template v-if="!hideHeader" #header>
       <div class="workbench-panel-header">
         <div>
           <h2 :class="{ 'app-panel-title': compact }">

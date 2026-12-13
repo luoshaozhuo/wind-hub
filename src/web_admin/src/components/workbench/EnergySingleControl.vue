@@ -109,17 +109,18 @@ const interlock = computed(() => {
           <el-option v-for="item in devices" :key="item.id" :label="item.id" :value="item.id" />
         </el-select>
       </el-form-item>
-      <div class="unit-engagement-row">
-        <label class="app-caption" for="unit-engagement">投入</label>
-        <el-switch
-          id="unit-engagement"
-          aria-label="单机投入"
-          :model-value="!!unit && !manual"
-          :disabled="busy || !ready"
-          @change="toggleEngagement"
-        />
-      </div>
     </el-form>
+    <slot name="summary" />
+    <div class="unit-engagement-row">
+      <label class="app-caption" for="unit-engagement">投入</label>
+      <el-switch
+        id="unit-engagement"
+        aria-label="单机投入"
+        :model-value="!!unit && !manual"
+        :disabled="busy || !ready"
+        @change="toggleEngagement"
+      />
+    </div>
     <p class="app-caption energy-unit-interlock" role="status">{{ interlock || '\u00a0' }}</p>
     <div v-if="unit" class="energy-unit-channels">
       <section

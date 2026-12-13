@@ -3,6 +3,7 @@ import type { Ref } from 'vue'
 import { ElMessageBox } from 'element-plus'
 import { validRecordingMinutes } from '../domain/waveRecording'
 
+import { unitSignals } from '../domain/energyUnitSignals'
 import type { EnergyFrame } from '../domain/energyTelemetry'
 export type { EnergyFrame } from '../domain/energyTelemetry'
 
@@ -18,6 +19,7 @@ const farmMetrics = [
   ['active_power_command', 'kW'],
   ['reactive_power_command', 'kvar'],
 ] as const
+const unitMetrics = unitSignals.map(({ point, unit }) => [point, unit] as const)
 const emptyFrames: EnergyFrame[] = []
 type Take = { frames: EnergyFrame[]; started: number; ends: number; downloaded: boolean }
 const saved = new Map<string, Take>()
@@ -42,7 +44,7 @@ export function energyRecordingCsv(farm: string, frames: readonly EnergyFrame[])
       )
     if (frame.farm.length) add('farm', '', frame.farm, farmMetrics)
     for (const [id, values] of Object.entries(frame.units))
-      add('turbine', id, values, commonMetrics)
+      add('turbine', id, values, frame.farm.length ? commonMetrics : unitMetrics)
   }
   return '\uFEFF' + lines.join('\r\n')
 }

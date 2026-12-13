@@ -6,32 +6,38 @@ export function energyResponse(
   telemetry: EnergyTelemetry,
   feedback: EnergyFeedback,
   observedAt: number,
+  device?: string,
 ) {
   if (observedAt < feedback.at) return { state: 'not-available' } as const
   if (feedback.status === 'blocked') return { state: 'blocked' } as const
   const command = telemetry.changes.find(
-    ({ channel, issued, frame }) =>
-      issued && channel === feedback.channel && frame.at === feedback.at,
+    ({ channel, issued, frame, manualUnitTarget, devices }) =>
+      channel === feedback.channel &&
+      frame.at === feedback.at &&
+      (device ? manualUnitTarget !== undefined && devices?.includes(device) : issued),
   )
   const index = feedback.channel === 'P' ? 0 : 1
-  const start = command?.before?.farm[index]
+  const reading = (frame?: ReturnType<typeof sampleEnergyFrame>) =>
+    device ? frame?.units[device]?.[index] : frame?.farm[index]
+  const start = reading(command?.before)
   if (start == null) return { state: 'not-available' } as const
   const available = Math.max(
     0,
     Math.min(energyResponseSeconds, Math.floor((observedAt - feedback.at) / 1000)),
   )
   const interruption = telemetry.changes.find(
-    ({ channel, frame }) =>
+    ({ channel, frame, devices }) =>
       frame.at > feedback.at &&
       frame.at <= feedback.at + available * 1000 &&
-      (channel === 'clear' || channel === feedback.channel),
+      (device
+        ? channel === feedback.channel && devices?.includes(device)
+        : channel === 'clear' || channel === feedback.channel),
   )
   const usable = interruption
     ? Math.ceil((interruption.frame.at - feedback.at) / 1000) - 1
     : available
-  const values = Array.from(
-    { length: usable + 1 },
-    (_, i) => sampleEnergyFrame(telemetry, feedback.at + i * 1000).farm[index],
+  const values = Array.from({ length: usable + 1 }, (_, i) =>
+    reading(sampleEnergyFrame(telemetry, feedback.at + i * 1000)),
   )
   if (values.some((value) => value == null)) return { state: 'not-available' } as const
   const full = values as number[]
@@ -72,4 +78,28 @@ export function energyResponse(
     steadyError,
     elapsed: samples.length - 1,
   } as const
+}
+
+export function latestUnitFeedback(
+  telemetry: EnergyTelemetry,
+  device: string,
+  observedAt: number,
+): EnergyFeedback | undefined {
+  for (let i = telemetry.changes.length - 1; i >= 0; i--) {
+    const { channel, frame, manualUnitTarget, devices } = telemetry.changes[i]!
+    if (
+      manualUnitTarget !== undefined &&
+      frame.at <= observedAt &&
+      (channel === 'P' || channel === 'Q') &&
+      devices?.includes(device)
+    )
+      return {
+        status: 'applied',
+        target: manualUnitTarget,
+        actual: manualUnitTarget,
+        units: 1,
+        at: frame.at,
+        channel,
+      }
+  }
 }

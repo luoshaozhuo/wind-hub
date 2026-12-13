@@ -24,11 +24,11 @@ const props = defineProps<{
 defineEmits<{ timeCursor: [at?: number] }>()
 const axes = ['kW', 'kvar', 'm/s'] as const
 const series = [
-  { name: '并网有功', axis: 0, pattern: 'solid', symbol: 'circle' },
-  { name: '并网无功', axis: 1, pattern: [7, 3], symbol: 'diamond' },
-  { name: '机舱风速中位数', axis: 2, pattern: 'dotted', symbol: 'triangle' },
-  { name: '有功指令', axis: 0, pattern: [13, 5], symbol: 'rect' },
-  { name: '无功指令', axis: 1, pattern: [4, 3, 1, 3], symbol: 'roundRect' },
+  { name: '并网有功', axis: 0, pattern: 'solid' },
+  { name: '并网无功', axis: 1, pattern: [7, 3] },
+  { name: '机舱风速中位数', axis: 2, pattern: 'dotted' },
+  { name: '有功指令', axis: 0, pattern: [13, 5] },
+  { name: '无功指令', axis: 1, pattern: [4, 3, 1, 3] },
 ] as const
 const label = computed(() =>
   props.monitoring
@@ -45,7 +45,6 @@ const option = computed<EChartsOption>(() => {
   const palette = workbenchTrendPalette()
   const start = props.frames[0]?.at
   const end = props.frames[props.frames.length - 1]?.at
-  const stride = Math.max(1, Math.ceil(props.frames.length / 13))
   const metrics = series.map((item, i) => {
     const index = i >= 3 ? i + 1 : i
     return {
@@ -77,16 +76,14 @@ const option = computed<EChartsOption>(() => {
         metrics.filter((m) => m.axis === axis).flatMap((m) => m.data),
       ),
     ),
-    series: metrics.map(({ name, axis, pattern, symbol, color, index: i, data }) => {
+    series: metrics.map(({ name, axis, pattern, color, index: i, data }) => {
       return {
         ...waveformLine,
         name: props.monitoring && i >= 4 ? (i === 4 ? 'AGC 指令' : 'AVC 指令') : name,
-        symbol,
+        symbol: 'none',
         xAxisIndex: axis,
         yAxisIndex: axis,
-        showSymbol: true,
-        symbolSize: (_value, params) =>
-          params.dataIndex % stride === 0 || params.dataIndex === props.frames.length - 1 ? 5 : 0,
+        showSymbol: false,
         lineStyle: {
           width: i >= 4 ? 2.5 : 1.5,
           type: typeof pattern === 'string' ? pattern : [...pattern],

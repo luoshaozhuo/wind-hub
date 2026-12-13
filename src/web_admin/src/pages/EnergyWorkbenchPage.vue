@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onScopeDispose, ref, watch } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessageBox } from 'element-plus'
 import type { EChartsOption } from 'echarts'
 import { useEnergyWorkbench } from '../composables/useWorkbench'
 import { WORKBENCH_MOCK } from '../api/workbench'
@@ -14,6 +14,7 @@ import WorkbenchChart from '../components/workbench/WorkbenchChart.vue'
 import EnergyFarmOverview from '../components/workbench/EnergyFarmOverview.vue'
 import EnergyFarmSummary from '../components/workbench/EnergyFarmSummary.vue'
 import EnergyTrendControls from '../components/workbench/EnergyTrendControls.vue'
+import { latestUnitFeedback } from '../domain/energyResponse'
 import EnergyResponseMetrics from '../components/workbench/EnergyResponseMetrics.vue'
 import EnergySingleControl from '../components/workbench/EnergySingleControl.vue'
 import { useEnergyRecording } from '../composables/useEnergyRecording'
@@ -114,6 +115,11 @@ const observedAt = computed(() =>
       ? trendEnd.value
       : liveNow.value,
 )
+const singleFeedback = computed(() =>
+  data.value && !singleRecorder.reviewing.value
+    ? latestUnitFeedback(data.value.telemetry, device.value, observedAt.value)
+    : undefined,
+)
 const selectedSample = computed(() => liveSample.value.units[device.value] ?? [])
 const isFiniteNumber = (value: number | null | undefined): value is number =>
   typeof value === 'number' && Number.isFinite(value)
@@ -201,10 +207,6 @@ async function submit(operation: EnergyOperation, label: string, done?: () => vo
     onSuccess: () => {
       liveNow.value = Date.now()
       done?.()
-      if (operation.action === 'set-unit-target') {
-        const unit = operation.channel === 'P' ? 'kW' : 'kvar'
-        ElMessage.success(operation.device + ' 模拟指令已受理：' + operation.target + ' ' + unit)
-      }
     },
   })
 }
@@ -388,52 +390,7 @@ function submitTarget() {
         />
       </template>
       <template v-else-if="onDevice">
-        <WorkbenchPanel compact title="机组信息">
-          <dl class="single-summary" aria-label="单机当前状态">
-            <div>
-              <dt class="app-caption">机组 / 运行状态</dt>
-              <dd>
-                {{ deviceStatus?.id || '—' }} ·
-                {{
-                  !deviceStatus?.communicating
-                    ? '通信中断'
-                    : deviceStatus.monitor.running
-                      ? '运行中'
-                      : '停机'
-                }}
-              </dd>
-            </div>
-            <div>
-              <dt class="app-caption">有功 / 无功</dt>
-              <dd>
-                {{ display(selectedSample[0], 'kW') }} / {{ display(selectedSample[1], 'kvar') }}
-              </dd>
-            </div>
-            <div>
-              <dt class="app-caption">限电模式</dt>
-              <dd>
-                {{
-                  !deviceStatus?.communicating
-                    ? '—'
-                    : deviceStatus.monitor.limitKw === null
-                      ? '不限功率'
-                      : '限功率 · ' + display(deviceStatus.monitor.limitKw, 'kW')
-                }}
-              </dd>
-            </div>
-            <div>
-              <dt class="app-caption">故障 / 告警</dt>
-              <dd :title="activeAlarms.map(({ message }) => message).join('；')">
-                {{ activeAlarms[0]?.message ?? (deviceStatus?.communicating ? '无' : '未知') }}
-              </dd>
-            </div>
-            <div>
-              <dt class="app-caption">机舱实时风速</dt>
-              <dd>{{ display(selectedSample[2], 'm/s') }}</dd>
-            </div>
-          </dl>
-        </WorkbenchPanel>
-        <WorkbenchPanel compact title="单机控制与趋势">
+        <WorkbenchPanel compact title="单机控制与趋势" hide-header>
           <div class="farm-control-grid">
             <div class="farm-control-side">
               <EnergySingleControl
@@ -443,10 +400,74 @@ function submitTarget() {
                 :busy="busy"
                 :device-locked="takeView"
                 @operation="submit"
-              />
+              >
+                <template #summary>
+                  <dl class="single-summary" aria-label="单机当前状态">
+                    <div>
+                      <dt class="app-caption">机组型号</dt>
+                      <dd>{{ deviceStatus?.model || '—' }}</dd>
+                    </div>
+                    <div>
+                      <dt class="app-caption">额定功率</dt>
+                      <dd>{{ display(deviceStatus?.ratedKw, 'kW') }}</dd>
+                    </div>
+                    <div>
+                      <dt class="app-caption">机组 / 运行状态</dt>
+                      <dd>
+                        {{ deviceStatus?.id || '—' }} ·
+                        {{
+                          !deviceStatus?.communicating
+                            ? '通信中断'
+                            : deviceStatus.monitor.running
+                              ? '运行中'
+                              : '停机'
+                        }}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt class="app-caption">有功 / 无功</dt>
+                      <dd>
+                        {{ display(selectedSample[0], 'kW') }} /
+                        {{ display(selectedSample[1], 'kvar') }}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt class="app-caption">限电模式</dt>
+                      <dd>
+                        {{
+                          !deviceStatus?.communicating
+                            ? '—'
+                            : deviceStatus.monitor.limitKw === null
+                              ? '不限功率'
+                              : '限功率 · ' + display(deviceStatus.monitor.limitKw, 'kW')
+                        }}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt class="app-caption">故障 / 告警</dt>
+                      <dd :title="activeAlarms.map(({ message }) => message).join('；')">
+                        {{
+                          activeAlarms[0]?.message ?? (deviceStatus?.communicating ? '无' : '未知')
+                        }}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt class="app-caption">机舱实时风速</dt>
+                      <dd>{{ display(selectedSample[2], 'm/s') }}</dd>
+                    </div>
+                  </dl>
+                </template>
+              </EnergySingleControl>
             </div>
             <section class="farm-trend-side" aria-label="单机趋势">
               <EnergyTrendControls v-model:minutes="minutes" :controls="singleRecorder" />
+              <EnergyResponseMetrics
+                :device="device"
+                :feedback="singleFeedback"
+                :reviewing="singleRecorder.reviewing.value"
+                :telemetry="data.telemetry"
+                :observed-at="observedAt"
+              />
               <EnergyTurbineObservation
                 :preference-scope="JSON.stringify([farm, 'energy-single', device])"
                 fixed
@@ -556,9 +577,11 @@ function submitTarget() {
   font-size: var(--app-font-label);
 }
 .single-summary {
-  margin: 0;
+  margin: var(--app-space-2) 0;
+  padding-block: var(--app-space-2);
+  border-block: 1px solid var(--app-border-soft);
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--app-field-width-sm)), 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--app-space-2) var(--app-space-3);
 }
 .single-summary dd {
