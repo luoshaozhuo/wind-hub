@@ -18,7 +18,7 @@ import {
 } from '../../domain/composeDeployment'
 import type { Overview, Selection } from '../../domain/overview'
 import { EMPTY, formatTimestamp } from '../../utils/format'
-import GridColumnSelect from '../workbench/TurbineColumnSelect.vue'
+import TurbinePlotOptions from '../workbench/TurbinePlotOptions.vue'
 import HostResourceRings from './HostResourceRings.vue'
 
 const props = defineProps<{
@@ -178,6 +178,7 @@ function selectUnit(host: Node, service: string) {
         </div>
       </div>
       <div class="compose-toolbar-group">
+        <TurbinePlotOptions v-model:columns="hostColumns" column-label="每行服务器数" />
         <input
           ref="upload"
           type="file"
@@ -195,10 +196,6 @@ function selectUnit(host: Node, service: string) {
           @click="download"
           >导出 Compose</el-button
         >
-        <div class="compose-host-columns">
-          <span class="app-caption">每行服务器数</span>
-          <GridColumnSelect v-model="hostColumns" size="default" label="每行服务器数" />
-        </div>
       </div>
     </div>
 
@@ -374,12 +371,6 @@ function selectUnit(host: Node, service: string) {
 .compose-toolbar-group .el-button,
 .compose-module-stack .el-button {
   margin: 0;
-}
-.compose-host-columns {
-  display: flex;
-  align-items: center;
-  gap: var(--app-space-2);
-  white-space: nowrap;
 }
 .compose-mode {
   width: var(--app-field-width-sm);

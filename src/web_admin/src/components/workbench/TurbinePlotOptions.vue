@@ -4,7 +4,15 @@ import type { TrendAxisMode } from '../../domain/trendAxisPolicy'
 import type { TrendLaneHeight } from '../../utils/chartTheme'
 import TurbineColumnSelect from './TurbineColumnSelect.vue'
 
-defineProps<{ ratedAvailable?: boolean; fixedExpands?: boolean; withShared?: boolean }>()
+withDefaults(
+  defineProps<{
+    ratedAvailable?: boolean
+    fixedExpands?: boolean
+    withShared?: boolean
+    columnLabel?: string
+  }>(),
+  { columnLabel: '每行图数' },
+)
 const columns = defineModel<number>('columns')
 const laneHeight = defineModel<TrendLaneHeight>('laneHeight')
 const mode = defineModel<TrendAxisMode>('mode')
@@ -44,8 +52,8 @@ const overlays = defineModel<string[]>('overlays')
         <el-switch v-model="shared" size="small" aria-label="全部图统一量程" />
       </div>
       <div v-if="columns !== undefined" class="observation-option-line">
-        <span class="app-caption">每行图数</span>
-        <TurbineColumnSelect v-model="columns" label="每行图数" />
+        <span class="app-caption">{{ columnLabel }}</span>
+        <TurbineColumnSelect v-model="columns" :label="columnLabel" />
       </div>
       <div v-if="laneHeight !== undefined" class="observation-option-line">
         <span class="app-caption">子图高度</span>
