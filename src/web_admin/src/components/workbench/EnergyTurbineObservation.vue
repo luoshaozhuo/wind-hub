@@ -31,6 +31,7 @@ const props = defineProps<{
   scaleFrames?: readonly EnergyFrame[]
   cursor?: EnergyCursor
   fixed?: boolean
+  singleAxisMode?: TrendAxisMode
   variables?: readonly EnergyUnitSignal[]
   preferenceScope: string
 }>()
@@ -91,7 +92,7 @@ const toSeries = (frames: readonly EnergyFrame[]) =>
 const series = computed(() => toSeries(props.frames))
 const axisRanges = computed(() => {
   const online = visible.value.filter((device) => device.communicating)
-  if (props.fixed) {
+  if (props.fixed && props.singleAxisMode === 'fixed') {
     return Object.fromEntries(
       online.map((device) => [
         device.id,
@@ -109,7 +110,8 @@ const axisRanges = computed(() => {
       return [device.id, built]
     }),
   )
-  if (mode.value === 'fixed') return applyTrendAxisPolicy({}, presets, mode.value, shared.value)
+  const policy = props.fixed ? (props.singleAxisMode ?? 'adaptive') : mode.value
+  if (policy === 'fixed') return applyTrendAxisPolicy({}, presets, policy, shared.value)
   const source =
     props.scaleFrames === undefined || props.scaleFrames.length === props.frames.length
       ? series.value
@@ -120,8 +122,8 @@ const axisRanges = computed(() => {
       range.value,
     ),
     presets,
-    mode.value,
-    shared.value,
+    policy,
+    !props.fixed && shared.value,
   )
 })
 </script>
@@ -182,7 +184,6 @@ const axisRanges = computed(() => {
           :axis-ranges="axisRanges[d.id]"
           :rated-kw="!fixed && overlays.includes('rated') ? d.ratedKw : undefined"
           :show-maximum="!fixed && overlays.includes('maximum')"
-          :expanded="fixed"
           :omit-title="fixed"
           :cursor="cursor && { at: cursor.at, source: cursor.id }"
           @time-cursor="emit('timeCursor', d.id, $event)"

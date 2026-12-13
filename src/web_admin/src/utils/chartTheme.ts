@@ -165,6 +165,7 @@ export function workbenchTrendLanes(
     format?: string
     splitNumber?: number
     laneGap?: number
+    axisInset?: number
   },
 ) {
   const bottom = 24
@@ -175,7 +176,7 @@ export function workbenchTrendLanes(
   return {
     axisPointer: { link: [{ xAxisIndex: 'all' as const }] },
     grid: lanes.map((_, i) => ({
-      left: 47,
+      left: 47 + (frame.axisInset ?? 0),
       right: 18,
       top: frame.top + pitch * i,
       height: pitch - (frame.laneGap ?? 18),
@@ -198,6 +199,7 @@ export function workbenchTrendLanes(
     })),
     yAxis: lanes.map(({ unit, color, min, max }, i) => ({
       gridIndex: i,
+      offset: frame.axisInset,
       type: 'value' as const,
       name: unit,
       nameGap: frame.laneGap ? 8 : 3,

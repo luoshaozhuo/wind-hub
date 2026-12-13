@@ -27,9 +27,9 @@ describe('stacked lanes with shared time', () => {
     const getOption = () => chart.getComponent(WorkbenchChart).props('option')
     const full = getOption()
     expect(full.grid).toMatchObject([
-      { top: 45, left: 47, height: 52 },
-      { top: 127, left: 47 },
-      { top: 209, left: 47 },
+      { top: 45, left: 54, height: 52 },
+      { top: 127, left: 54 },
+      { top: 209, left: 54 },
     ])
     expect(full.xAxis).toMatchObject([
       { type: 'time', min: 0, max: 2000, axisLabel: { show: false } },
@@ -37,12 +37,12 @@ describe('stacked lanes with shared time', () => {
       { type: 'time', min: 0, max: 2000, axisLabel: { show: true } },
     ])
     expect(full.yAxis).toMatchObject([
-      { gridIndex: 0, name: 'kW', nameGap: 8 },
+      { gridIndex: 0, name: 'kW', nameGap: 8, offset: 7 },
       { gridIndex: 1, name: 'kvar' },
       { gridIndex: 2, name: 'm/s' },
     ])
     expect(full.series).toMatchObject([
-      { id: 'p', xAxisIndex: 0, yAxisIndex: 0 },
+      { id: 'p', xAxisIndex: 0, yAxisIndex: 0, clip: true },
       { id: 'q', xAxisIndex: 1, yAxisIndex: 1 },
       { id: 'wind', xAxisIndex: 2, yAxisIndex: 2 },
       { id: 'agc', xAxisIndex: 0, yAxisIndex: 0, lineStyle: { type: 'dashed' } },

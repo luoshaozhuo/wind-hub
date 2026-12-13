@@ -23,6 +23,8 @@ import { energyPlotFrames, energyWindow, sampleEnergyFrame } from '../domain/ene
 import type { EnergyCursor, EnergyFrame, EnergyMinutes } from '../domain/energyTelemetry'
 import EnergyTurbineObservation from '../components/workbench/EnergyTurbineObservation.vue'
 
+import TurbineObservationToolbar from '../components/workbench/TurbineObservationToolbar.vue'
+import type { TrendAxisMode } from '../domain/trendAxisPolicy'
 import EnergyVariableSelect from '../components/workbench/EnergyVariableSelect.vue'
 import { useTrendPreference } from '../composables/useTrendPreference'
 import { energyUnitSignalKeys } from '../domain/energyUnitSignals'
@@ -139,6 +141,7 @@ const display = (value: number | null | undefined, unit: string, width = 0) =>
 const activeAlarms = computed(
   () => deviceStatus.value?.monitor.alarms.filter(({ level }) => level !== 'info') ?? [],
 )
+const singleAxisMode = ref<TrendAxisMode>('adaptive')
 const singleSignals = useTrendPreference(
   () => JSON.stringify([props.farm, 'energy-single-variables', device.value]),
   energyUnitSignalKeys,
@@ -421,10 +424,6 @@ function submitTarget() {
                 @operation="submit"
               >
                 <template #summary>
-                  <div class="single-variable-field">
-                    <span class="app-caption">观测变量</span>
-                    <EnergyVariableSelect v-model="singleSignals" label="单机观测变量" />
-                  </div>
                   <dl class="single-summary" aria-label="单机当前状态">
                     <div>
                       <dt class="app-caption">机组型号</dt>
@@ -495,9 +494,15 @@ function submitTarget() {
                 :telemetry="data.telemetry"
                 :observed-at="observedAt"
               />
+              <TurbineObservationToolbar v-model:mode="singleAxisMode" fixed-expands>
+                <template #variables>
+                  <EnergyVariableSelect v-model="singleSignals" label="观测变量" show-label />
+                </template>
+              </TurbineObservationToolbar>
               <EnergyTurbineObservation
                 :preference-scope="JSON.stringify([farm, 'energy-single', device])"
                 fixed
+                :single-axis-mode="singleAxisMode"
                 :devices="unitOnly"
                 :variables="singleSignals"
                 :frames="frames"
@@ -604,10 +609,6 @@ function submitTarget() {
   align-items: center;
   gap: var(--app-space-1);
   font-size: var(--app-font-label);
-}
-.single-variable-field {
-  display: grid;
-  gap: var(--app-space-1);
 }
 .single-summary {
   margin: var(--app-space-2) 0;

@@ -29,7 +29,6 @@ const props = defineProps<{
   chartLabel?: string
   legendItems?: readonly { id: string; label: string }[]
   omitTitle?: boolean
-  expanded?: boolean
   axisRanges?: Readonly<Partial<Record<string, { min: number; max: number }>>>
   ratedKw?: number
   showMaximum?: boolean
@@ -69,8 +68,7 @@ const renderedAxes = computed(() =>
 )
 const chartTop = 45
 const chartHeight = computed(
-  () =>
-    chartTop + 24 + Math.max(1, axes.value.length) * (props.expanded || props.omitTitle ? 103 : 82),
+  () => chartTop + 24 + Math.max(1, axes.value.length) * (props.omitTitle ? 86 : 82),
 )
 const option = computed<EChartsOption>(() => {
   const base = baseChartOption()
@@ -117,6 +115,7 @@ const option = computed<EChartsOption>(() => {
         top: chartTop,
         height: chartHeight.value,
         laneGap: 30,
+        axisInset: 7,
         from: props.extent?.from,
         to: props.extent?.to,
         format: day ? '{MM}-{dd} {HH}:{mm}' : '{HH}:{mm}',
@@ -156,6 +155,7 @@ const option = computed<EChartsOption>(() => {
       ]
       return {
         ...waveformLine,
+        clip: true,
         id: pointId,
         name: titleFor(pointId),
         xAxisIndex: Math.max(0, axisIndex),
