@@ -500,6 +500,8 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
         "EM-TC-02": (
             "tests/energy_manager/test_runtime_service.py"
             "::test_real_grpc_control_watch_and_scope_separation",
+            "tests/energy_manager/test_runtime_service.py"
+            "::test_remote_enable_and_target_with_valid_measurements",
         ),
         "EM-TC-03": (
             "tests/energy_manager/test_watch_isolation.py"
@@ -761,8 +763,6 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
             "P/Q 共同可行域、输出平滑后联合再校核与 3 kW 残差过程断言缺（q_bounds 恒 None）"
         ),
         "EM-TC-01/fast-mode-limit": "快速模式响应限值缺",
-        "EM-TC-02/remote-enable-skip": ("使能/遥调在有效测量下完整生效为 skip=NOT_RUN，无执行证据"),
-        "EM-TC-02/acceptance-not-execution": "「受理≠现场执行」区分断言缺",
         "EM-TC-03/backpressure-gap-association": (
             "慢消费背压不阻塞控制、Gap 保真、逐周期输入/中间量/P-Q/执行结果关联、UNKNOWN 不伪成功缺"
         ),
@@ -771,10 +771,7 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
             "无关 Service 不清"
             "滤波积分、RESTART_REQUIRED、配置服务不可用中的在途周期均无测试"
         ),
-        "EM-TC-05/unknown-request-id": (
-            "UNKNOWN 保留原 request_id、不自动重发 UNKNOWN 写缺"
-            "（Commander 替身恒 accepted/settled）"
-        ),
+        "EM-TC-05/unknown-request-id": "UNKNOWN 保留原 request_id、不自动重发 UNKNOWN 写缺",
         "EM-TC-05/unclear-settled-commands": "未结清命令语义缺",
     },
     "cli": {

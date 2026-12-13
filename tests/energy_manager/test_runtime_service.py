@@ -15,8 +15,10 @@ import asyncio
 import contextlib
 import json
 import socket
+import sqlite3
 import subprocess
 import sys
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -35,7 +37,7 @@ from contracts import energy_manager_pb2 as energy_pb
 from contracts import energy_manager_pb2_grpc as energy_rpc
 from core.infrastructure.runtime_config import RuntimeBootstrap
 from tests.configuration_service.runtime_config.test_energy_manager_assembly import (
-    BUSINESS_POINT,
+    DEVICE_ID,
     FARM_ID,
     MODEL_ID,
     SERVICE_ID,
@@ -64,8 +66,23 @@ def _meta(token: str) -> tuple[tuple[str, str], ...]:
     return (("authorization", f"Bearer {token}"),)
 
 
+# 与 Redis 键绑定的电场反馈、设备实测、能力和控制权限。无现场设备。
+_READINGS = {
+    "p_meas": (500.0, "kW"),
+    "q_meas": (0.0, "kvar"),
+    "p_avail_rep": (1500.0, "kW"),
+    "is_fault": (False, "1"),
+    "is_maintenance": (False, "1"),
+    "is_grid_connected": (True, "1"),
+    "is_test": (False, "1"),
+    "local_state_rep": ("REMOTE", "1"),
+    "p_enabled": (True, "1"),
+    "p_external": (False, "1"),
+}
+
+
 class _RespDouble:
-    """Minimal Redis RESP stand-in: PING/AUTH acknowledged, MGET returns nil."""
+    """按绑定键提供当前时刻的 RESP 测量。"""
 
     def __init__(self) -> None:
         self.serving = False
@@ -106,7 +123,7 @@ class _RespDouble:
                 elif command == b"MGET":
                     writer.write(f"*{len(args) - 1}\r\n".encode())
                     for key in args[1:]:
-                        payload = self.sample("WTG_SIM01", key.decode(), 0.5)
+                        payload = self.sample(key.decode())
                         writer.write(
                             b"$" + str(len(payload)).encode() + b"\r\n" + payload + b"\r\n"
                         )
@@ -117,15 +134,21 @@ class _RespDouble:
             return
         finally:
             writer.close()
+            with contextlib.suppress(ConnectionError):
+                await writer.wait_closed()
 
-    def sample(self, device_id: str, key: str, value: float) -> bytes:
+    def sample(self, key: str) -> bytes:
+        _, owner, role = key.split(":")
+        device_id = "" if owner == FARM_ID else owner
+        value, _ = _READINGS[role]
         return json.dumps(
             {
+                "wind_farm_id": FARM_ID,
                 "device_id": device_id,
-                "point_id": key.split(":")[-1],
+                "point_id": role,
                 "value": value,
                 "quality": "GOOD",
-                "sample_time": "2026-12-07T00:00:00+00:00",
+                "sample_time": datetime.now(UTC).isoformat(),
             }
         ).encode()
 
@@ -136,7 +159,18 @@ class _CommanderDouble(cmd_grpc.CommanderServiceServicer):
     def __init__(self) -> None:
         self.submissions: list[cmd.SubmitCommandsRequest] = []
         self.devices: dict[str, cmd.Device] = {}
-        self.points: dict[str, list[cmd.Point]] = {}
+        self.points: dict[str, list[common.PointMetadata]] = {}
+        self.submitted = asyncio.Event()
+        self.queries: asyncio.Queue[str] = asyncio.Queue()
+
+    def install_device(self) -> None:
+        """提供可核验的设备和有功指令点。"""
+        self.devices[DEVICE_ID] = cmd.Device(device_id=DEVICE_ID, revision="revision-1")
+        self.points[DEVICE_ID] = [
+            common.PointMetadata(
+                point_id="commander-point-p", writable=True, unit="kW", revision="revision-1"
+            )
+        ]
 
     async def ListDevices(  # noqa: N802
         self, request: cmd.ListDevicesRequest, context: grpc.aio.ServicerContext
@@ -144,7 +178,7 @@ class _CommanderDouble(cmd_grpc.CommanderServiceServicer):
         return cmd.ListDevicesResponse(devices=list(self.devices.values()))
 
     async def GetDevice(  # noqa: N802
-        self, request: cmd.ObjectId, context: grpc.aio.ServicerContext
+        self, request: common.ObjectId, context: grpc.aio.ServicerContext
     ) -> cmd.GetDeviceResponse:
         device = self.devices.get(request.id)
         if device is None:
@@ -160,14 +194,18 @@ class _CommanderDouble(cmd_grpc.CommanderServiceServicer):
         self, request: cmd.SubmitCommandsRequest, context: grpc.aio.ServicerContext
     ) -> cmd.SubmitCommandsResponse:
         self.submissions.append(request)
+        self.submitted.set()
         return cmd.SubmitCommandsResponse(request_id=request.request_id, accepted=True)
 
     async def GetRequestResult(  # noqa: N802
         self, request: cmd.GetRequestResultRequest, context: grpc.aio.ServicerContext
     ) -> cmd.GetRequestResultResponse:
+        if not any(item.request_id == request.request_id for item in self.submissions):
+            await context.abort(grpc.StatusCode.NOT_FOUND, "unknown request")
+        self.queries.put_nowait(request.request_id)
         return cmd.GetRequestResultResponse(
             request_id=request.request_id,
-            io_settled=True,
+            io_settled=False,
         )
 
 
@@ -240,7 +278,7 @@ def _seeded_database(tmp_path: Path, *, bind_port: int, redis_port: int, cmd_por
         timeout=60,
     )
     assert result.returncode == 0, result.stderr
-    db = __import__("sqlite3").connect(seed)
+    db = sqlite3.connect(seed)
     try:
         db.execute("PRAGMA foreign_keys=ON")
         db.execute("BEGIN IMMEDIATE")
@@ -257,54 +295,47 @@ def _seeded_database(tmp_path: Path, *, bind_port: int, redis_port: int, cmd_por
             ),
         )
         db.execute("DELETE FROM serv_energy_manager_point WHERE id='em-point-1'")
-        read = config_pb.EnergyPointBinding(
-            device_id="WTG_SIM01",
-            point_role="p_meas",
-            business_point_id=BUSINESS_POINT,
-            data_type="float32",
-            unit="degree",
-            scope="DEVICE",
-            valid_for_s=30.0,
-            channel=energy_pb.CONTROL_CHANNEL_P,
-            redis_key="em:WTG_SIM01:p_meas",
+        mode = config_pb.EnergyControlModeOptions.FromString(
+            db.execute(
+                "SELECT options FROM serv_energy_manager_mode WHERE service_id=?", (SERVICE_ID,)
+            ).fetchone()[0]
         )
-        avail = config_pb.EnergyPointBinding(
-            device_id="WTG_SIM01",
-            point_role="p_avail_rep",
-            scope="DEVICE",
-            unit="kW",
-            valid_for_s=30.0,
-            channel=energy_pb.CONTROL_CHANNEL_P,
-            redis_key="em:WTG_SIM01:p_avail_rep",
-        )
+        mode.target_kind = "absolute"
+        mode.law_params.kp = 1.0
         db.execute(
-            "INSERT INTO serv_energy_manager_point "
-            "(id,service_id,scope,device_id,point_role,channel,options) "
-            "VALUES (?,?,?,?,?,?,?)",
-            (
-                "em-point-1",
-                SERVICE_ID,
-                "DEVICE",
-                "WTG_SIM01",
-                "p_meas",
-                "P",
-                read.SerializeToString(deterministic=True),
-            ),
+            "UPDATE serv_energy_manager_mode SET options=? WHERE service_id=?",
+            (mode.SerializeToString(), SERVICE_ID),
         )
-        db.execute(
-            "INSERT INTO serv_energy_manager_point "
-            "(id,service_id,scope,device_id,point_role,channel,options) "
-            "VALUES (?,?,?,?,?,?,?)",
-            (
-                "em-point-3",
-                SERVICE_ID,
-                "DEVICE",
-                "WTG_SIM01",
-                "p_avail_rep",
-                "P",
-                avail.SerializeToString(deterministic=True),
-            ),
-        )
+        for owner, roles in ((FARM_ID, ("p_meas",)), (DEVICE_ID, tuple(_READINGS))):
+            scope = "FARM" if owner == FARM_ID else "DEVICE"
+            device = None if scope == "FARM" else owner
+            for role in roles:
+                channel = "Q" if role == "q_meas" else "P"
+                point = config_pb.EnergyPointBinding(
+                    device_id=device or "",
+                    point_role=role,
+                    scope=scope,
+                    unit=_READINGS[role][1],
+                    valid_for_s=30.0,
+                    channel=energy_pb.CONTROL_CHANNEL_Q
+                    if channel == "Q"
+                    else energy_pb.CONTROL_CHANNEL_P,
+                    redis_key=f"em:{owner}:{role}",
+                )
+                db.execute(
+                    "INSERT INTO serv_energy_manager_point "
+                    "(id,service_id,scope,device_id,point_role,channel,options) "
+                    "VALUES (?,?,?,?,?,?,?)",
+                    (
+                        point.redis_key,
+                        SERVICE_ID,
+                        scope,
+                        device,
+                        role,
+                        channel,
+                        point.SerializeToString(),
+                    ),
+                )
         db.commit()
     finally:
         db.close()
@@ -394,8 +425,8 @@ async def _wait_serving(stack: _Stack, timeout: float = 15.0) -> bool:
     return False
 
 
-async def _wait_ready(stack: _Stack, timeout: float = 12.0) -> str:
-    """Poll real status until the service reports a control-eligible state."""
+async def _wait_health(stack: _Stack, expected: str, timeout: float = 12.0) -> str:
+    """等待真实服务报告预期健康状态。"""
     channel = stack.channel()
     stub = common_rpc.CommonServiceStub(channel)
     deadline = asyncio.get_event_loop().time() + timeout
@@ -406,7 +437,7 @@ async def _wait_ready(stack: _Stack, timeout: float = 12.0) -> str:
                 common.Empty(), metadata=_meta(QUERY_TOKEN), timeout=2
             )
             health = status.health
-            if health in {"READY", "DISABLED"}:
+            if health == expected:
                 await channel.close()
                 return health
         except (TimeoutError, grpc.RpcError, OSError):
@@ -497,7 +528,7 @@ async def test_real_grpc_control_watch_and_scope_separation(
     await stack.start_config(database)
     await _run_serve(monkeypatch, stack)
     assert await _wait_serving(stack)
-    health = await _wait_ready(stack, timeout=6.0)
+    assert await _wait_health(stack, "DEGRADED", timeout=6) == "DEGRADED"
 
     channel = stack.channel()
     common_stub = common_rpc.CommonServiceStub(channel)
@@ -529,30 +560,22 @@ async def test_real_grpc_control_watch_and_scope_separation(
         )
     assert wrong_scope.value.code() == grpc.StatusCode.PERMISSION_DENIED
 
-    # 未就绪拒控 fail-closed（UR-06-E01）：生产按 runtime.state != RUNTIME_READY
-    # 拒绝 enabled=True。本用例的栈必须先收敛到 control-eligible（_wait_ready
-    # 已断言），因此拒绝分支只在未收敛时适用——此处显式钉死状态，不再让关键
-    # 断言悬挂在不可达条件后；未就绪状态下的拒控+零下发专项用例另行登记。
-    if health not in {"READY", "DISABLED"}:
-        with pytest.raises(grpc.RpcError) as not_ready:
-            await control_stub.SetControlEnabled(
-                energy_pb.SetControlEnabledRequest(
-                    request_id="r2",
-                    scope=energy_pb.CONTROL_SCOPE_SERVICE,
-                    enabled=True,
-                ),
-                metadata=_meta(CONTROL_TOKEN),
-                timeout=5,
-            )
-        assert not_ready.value.code() == grpc.StatusCode.FAILED_PRECONDITION
-        await asyncio.sleep(0.5)
-        assert (
-            stack.commander.submissions == []
-        ), "control-refused state must never dispatch to Commander"
-    else:
-        # 收敛态下 enabled=True 可受理（业务受理≠现场执行）；
-        # 未就绪态拒控路径的专项覆盖见模块台账 EM-TC-05 缺口登记。
-        assert health in {"READY", "DISABLED"}
+    # Commander 缺少设备映射，必须拒绝使能且不得下发。
+    with pytest.raises(grpc.RpcError) as not_ready:
+        await control_stub.SetControlEnabled(
+            energy_pb.SetControlEnabledRequest(
+                request_id="r2",
+                scope=energy_pb.CONTROL_SCOPE_SERVICE,
+                enabled=True,
+            ),
+            metadata=_meta(CONTROL_TOKEN),
+            timeout=5,
+        )
+    assert not_ready.value.code() == grpc.StatusCode.FAILED_PRECONDITION
+    await asyncio.sleep(0.5)
+    assert (
+        stack.commander.submissions == []
+    ), "control-refused state must never dispatch to Commander"
 
     await channel.close()
     await _stop_serve(stack)
@@ -561,19 +584,101 @@ async def test_real_grpc_control_watch_and_scope_separation(
     await stack.redis.stop()
 
 
-@pytest.mark.skip(
-    reason=(
-        "NOT_RUN：遥控受理/遥调生效/循环下发路径需要更完整的测量替身"
-        "（引擎派生信号 p_avail 推导与单位语义），遗留测试夹具工作；"
-        "鉴权拒绝与未就绪 fail-closed 已在上例实证"
-    ),
-)
 @pytest.mark.asyncio
 async def test_remote_enable_and_target_with_valid_measurements(
     env_tokens: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """遥控受理、遥调生效并在有效测量下启动控制循环（NOT_RUN）。"""
-    raise AssertionError("unreachable until the measurement stand-in is completed")
+    """真实 gRPC 使能和 AGC 调度，Commander 替身受理但不提供现场结算。"""
+    stack = _Stack()
+    stack._commander_port = _free_port()
+    database = _seeded_database(
+        env_tokens,
+        bind_port=stack.em_port,
+        redis_port=stack.redis.port,
+        cmd_port=stack._commander_port,
+    )
+    commander = stack.commander
+    commander.install_device()
+    try:
+        await stack.redis.start()
+        await stack.start_commander()
+        await stack.start_config(database)
+        await _run_serve(monkeypatch, stack)
+        assert await _wait_serving(stack)
+        assert await _wait_health(stack, "READY", timeout=6) == "READY"
+        async with stack.channel() as channel:
+            stub = energy_rpc.EnergyManagerServiceStub(channel)
+            for request in (
+                energy_pb.SetControlEnabledRequest(
+                    request_id="service",
+                    scope=energy_pb.CONTROL_SCOPE_SERVICE,
+                    enabled=True,
+                ),
+                energy_pb.SetControlEnabledRequest(
+                    request_id="mode",
+                    scope=energy_pb.CONTROL_SCOPE_MODE,
+                    enabled=True,
+                    control_mode=energy_pb.CONTROL_MODE_AGC,
+                ),
+                energy_pb.SetControlEnabledRequest(
+                    request_id="device",
+                    scope=energy_pb.CONTROL_SCOPE_DEVICE,
+                    enabled=True,
+                    device_id=DEVICE_ID,
+                    channel=energy_pb.CONTROL_CHANNEL_P,
+                ),
+            ):
+                result = await stub.SetControlEnabled(
+                    request, metadata=_meta(CONTROL_TOKEN), timeout=3
+                )
+                assert result.accepted and result.effective_enabled
+                assert result.request_id == request.request_id
+            assert not commander.submissions
+            target = energy_pb.SetControlTargetRequest(
+                request_id="target",
+                control_mode=energy_pb.CONTROL_MODE_AGC,
+                target=energy_pb.ControlTarget(p_agc_kw=800.0),
+            )
+            now = datetime.now(UTC)
+            expired = energy_pb.SetControlTargetRequest(
+                request_id="expired", control_mode=target.control_mode, target=target.target
+            )
+            expired.target_timestamp.FromDatetime(now - timedelta(seconds=2))
+            expired.expires_at.FromDatetime(now - timedelta(seconds=1))
+            with pytest.raises(grpc.RpcError) as rejected:
+                await stub.SetControlTarget(expired, metadata=_meta(CONTROL_TOKEN), timeout=3)
+            assert rejected.value.code() == grpc.StatusCode.INVALID_ARGUMENT
+            assert not commander.submissions
+            now = datetime.now(UTC)
+            target.target_timestamp.FromDatetime(now)
+            target.expires_at.FromDatetime(now + timedelta(seconds=5))
+            ack = await stub.SetControlTarget(target, metadata=_meta(CONTROL_TOKEN), timeout=3)
+            assert ack.accepted and ack.target_valid and ack.accepted_target == target.target
+            await asyncio.wait_for(commander.submitted.wait(), timeout=8)
+            (batch,) = commander.submissions
+            (command,) = batch.commands
+            assert batch.request_id
+            assert command.device_id == DEVICE_ID
+            assert command.point_id == "commander-point-p"
+            assert command.expected_revision == "revision-1"
+            runtime = (
+                ConfigurationReader(database)
+                .get_runtime_config(config.SERVICE_ENERGY_MANAGER, SERVICE_ID)
+                .energy_manager
+            )
+            assert {policy.tolerance for policy in runtime.allocation_policies} == {0.5}
+            assert abs(command.value.double_value - target.target.p_agc_kw) <= 0.5
+            # 受理后 I/O 仍未结算，跨轮查询原请求，不能另发命令。
+            for _ in range(2):
+                assert (
+                    await asyncio.wait_for(commander.queries.get(), timeout=4) == batch.request_id
+                )
+            assert len(commander.submissions) == 1
+    finally:
+        await _stop_serve(stack)
+        await stack.stop_config()
+        await stack.stop_commander()
+        await stack.redis.stop()
 
 
 @pytest.mark.asyncio
@@ -589,6 +694,7 @@ async def test_dependency_outage_is_visible_and_shutdown_converges(
         redis_port=stack.redis.port,
         cmd_port=stack._commander_port,
     )
+    stack.commander.install_device()
     await stack.redis.start()
     await stack.start_commander()
     await stack.start_config(database)
@@ -596,24 +702,11 @@ async def test_dependency_outage_is_visible_and_shutdown_converges(
     assert await _wait_serving(stack)
 
     channel = stack.channel()
-    common_stub = common_rpc.CommonServiceStub(channel)
-
+    assert await _wait_health(stack, "READY", timeout=6) == "READY"
     await stack.stop_commander()
-    await asyncio.sleep(2.5)  # 超过一轮依赖巡检
-    status = await common_stub.GetServiceStatus(
-        common.Empty(), metadata=_meta(QUERY_TOKEN), timeout=5
-    )
-    commander_health = [d.health for d in status.dependencies if d.dependency_type or d.name]
-    assert (
-        any(h != "READY" for h in commander_health) or status.health != "READY"
-    ), "Commander outage must be visible in real status"
-
+    assert await _wait_health(stack, "DEGRADED", timeout=8) == "DEGRADED"
     await stack.start_commander()
-    await asyncio.sleep(2.5)
-    recovered = await common_stub.GetServiceStatus(
-        common.Empty(), metadata=_meta(QUERY_TOKEN), timeout=5
-    )
-    assert recovered.health in {"READY", "DEGRADED"}
+    assert await _wait_health(stack, "READY", timeout=8) == "READY"
 
     # 受控停机：取消 serve() 后 gRPC 端口关闭、后台巡检任务退出。
     await _stop_serve(stack)
