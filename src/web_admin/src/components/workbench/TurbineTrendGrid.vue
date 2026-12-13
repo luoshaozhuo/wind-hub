@@ -1,9 +1,9 @@
 <script setup lang="ts">
-defineProps<{ columns: number }>()
+defineProps<{ columns: number; spacious?: boolean }>()
 </script>
 
 <template>
-  <section class="turbine-trend-grid">
+  <section class="turbine-trend-grid" :class="{ spacious }">
     <div class="turbine-trend-layout" :data-columns="columns"><slot /></div>
   </section>
 </template>
@@ -18,6 +18,9 @@ defineProps<{ columns: number }>()
   grid-template-columns: repeat(var(--columns, 1), minmax(0, 1fr));
   gap: var(--app-space-3);
   align-items: start;
+}
+.spacious .turbine-trend-layout {
+  gap: var(--app-space-4);
 }
 @container (min-width: 31rem) {
   .turbine-trend-layout:not([data-columns='1']) {

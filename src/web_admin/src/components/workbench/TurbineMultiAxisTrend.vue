@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import type { EChartsOption, LineSeriesOption } from 'echarts'
 import { useTrendPreference } from '../../composables/useTrendPreference'
+import { trendAxisKey as axisKey } from '../../domain/trendAxisPolicy'
 import { observedTrendMax } from '../../domain/energyAxisRange'
 import { analysisPoints } from '../../domain/workbench'
 import type { TurbineTrendSeries } from '../../domain/turbineScope'
@@ -42,6 +43,11 @@ const hidden = useTrendPreference<string>(
   [],
 )
 const shown = computed(() => props.series.filter(({ pointId }) => !hidden.value.includes(pointId)))
+const scaleKey = computed(() =>
+  Object.keys(props.axisRanges ?? {})
+    .sort()
+    .join(','),
+)
 const titleFor = (pointId: string) => metrics.find(({ id }) => id === pointId)?.label ?? pointId
 const palette = workbenchTrendPalette(Math.max(6, metrics.length))
 const seriesColor = (id: string) => palette[metrics.findIndex((metric) => metric.id === id)]!
@@ -54,7 +60,6 @@ function changeLegend(selection: Record<string, boolean>) {
       .map(({ pointId }) => pointId),
   ]
 }
-const axisKey = ({ axisGroup, pointId }: TurbineTrendSeries) => axisGroup ?? pointId
 const axes = computed(() => [
   ...new Map(props.series.map((series) => [axisKey(series), series])).values(),
 ])
@@ -65,7 +70,7 @@ const renderedAxes = computed(() =>
 const chartTop = 45
 const chartHeight = computed(
   () =>
-    chartTop + 24 + Math.max(1, axes.value.length) * (props.expanded || props.omitTitle ? 91 : 70),
+    chartTop + 24 + Math.max(1, axes.value.length) * (props.expanded || props.omitTitle ? 103 : 82),
 )
 const option = computed<EChartsOption>(() => {
   const base = baseChartOption()
@@ -111,6 +116,7 @@ const option = computed<EChartsOption>(() => {
       {
         top: chartTop,
         height: chartHeight.value,
+        laneGap: 30,
         from: props.extent?.from,
         to: props.extent?.to,
         format: day ? '{MM}-{dd} {HH}:{mm}' : '{HH}:{mm}',
@@ -211,7 +217,7 @@ const cursorBinding = computed(
       :label="chartLabel ?? device + ' · 共享时间轴趋势'"
       :style="{ '--trend-lanes-height': chartHeight + 'px' }"
       :last-sample="extent?.to"
-      :structure-key="shown.map(({ pointId }) => pointId).join(',') + ':' + zoom"
+      :structure-key="shown.map(({ pointId }) => pointId).join(',') + ':' + zoom + ':' + scaleKey"
       :time-cursor="cursorBinding"
       merge-live
       link-time-cursor

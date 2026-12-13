@@ -2,7 +2,6 @@
 type SavedTake = { recording: WaveRecording; stopReason: 'manual' | 'elapsed'; downloaded: boolean }
 // Keep one completed take per farm in this app session; no persistence to disk.
 const savedTakes = new Map<string, SavedTake>()
-const columns = ref(2)
 </script>
 
 <script setup lang="ts">
@@ -26,7 +25,9 @@ import EnergyTrendControls from '../components/workbench/EnergyTrendControls.vue
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
 import TurbineScopeSelect from '../components/workbench/TurbineScopeSelect.vue'
 import TurbineMultiAxisTrend from '../components/workbench/TurbineMultiAxisTrend.vue'
-import TurbineColumnSelect from '../components/workbench/TurbineColumnSelect.vue'
+import TurbineObservationToolbar from '../components/workbench/TurbineObservationToolbar.vue'
+import { applyTrendAxisPolicy, trendAxisExtents } from '../domain/trendAxisPolicy'
+import type { TrendAxisMode } from '../domain/trendAxisPolicy'
 import TurbineTrendGrid from '../components/workbench/TurbineTrendGrid.vue'
 const props = defineProps<{ active: boolean; farm: string }>()
 const savedTake = savedTakes.get(props.farm)
@@ -40,6 +41,15 @@ function moveCursor(source: string, at?: number) {
   if (at !== undefined) {
     if (cursor.value?.source !== source || cursor.value.at !== at) cursor.value = { source, at }
   } else if (cursor.value?.source === source) cursor.value = undefined
+}
+const columns = ref(2)
+const mode = ref<TrendAxisMode>('adaptive')
+const shared = ref(false)
+const overlays = ref<string[]>([])
+const fixedPresets = {
+  active_power: { min: 0, max: 3000 },
+  reactive_power: { min: -1000, max: 1000 },
+  grid_frequency: { min: 45, max: 55 },
 }
 const duration = ref<number | undefined>(1)
 const displayMinutes = ref<EnergyMinutes>(10)
@@ -182,12 +192,15 @@ const extent = computed(() => {
   }
 })
 const sampleTimes = computed(() => liveWaveTimes(liveAt.value, displayMinutes.value))
-const cards = computed(() => {
+const buildCards = (fullResolution: boolean) => {
   const take = reviewing.value ? recording.value : undefined
   const ids = take ? (take.devices ?? [take.device]) : workbenchScopeDevices(scope.value)
   const current = visiblePoints.value
   const stride = take ? Math.max(1, Math.ceil(take.frames.length / 700)) : 1
-  const drawable = take?.frames.filter((_, i) => i % stride === 0 || i >= take.frames.length - 60)
+  const drawable =
+    fullResolution || stride === 1
+      ? take?.frames
+      : take?.frames.filter((_, i) => i % stride === 0 || i >= take.frames.length - 60)
   return ids.map((id, deviceIndex) => ({
     id,
     series: current.map((pointId, pointIndex): TurbineTrendSeries => {
@@ -201,6 +214,19 @@ const cards = computed(() => {
       return { pointId, unit, data }
     }),
   }))
+}
+const cards = computed(() => buildCards(false))
+const axisRanges = computed(() => {
+  const presets = Object.fromEntries(cards.value.map(({ id }) => [id, fixedPresets]))
+  if (mode.value === 'fixed') return applyTrendAxisPolicy({}, presets, mode.value, shared.value)
+  const source =
+    reviewing.value && (recording.value?.frames.length ?? 0) > 700 ? buildCards(true) : cards.value
+  return applyTrendAxisPolicy(
+    trendAxisExtents(source, extent.value),
+    presets,
+    mode.value,
+    shared.value,
+  )
 })
 const status = computed(() => {
   if (isRecording.value) return { label: '录波中', tone: 'recording' }
@@ -247,18 +273,24 @@ const controls: TrendRecordingControls = {
       :status-hint="statusTooltip"
     />
     <div class="recording-controls">
-      <el-form label-position="top" class="live-filters workbench-query" @submit.prevent>
-        <el-form-item label="机组或分组">
+      <TurbineObservationToolbar
+        v-model:columns="columns"
+        v-model:mode="mode"
+        v-model:shared="shared"
+        v-model:overlays="overlays"
+      >
+        <template #scope>
           <TurbineScopeSelect
             :model-value="reviewing ? recording?.device : scope"
             :disabled="locked"
             @update:model-value="scope = $event"
           />
-        </el-form-item>
-        <el-form-item label="采集变量">
+        </template>
+        <template #variables>
           <el-select
             :model-value="visiblePoints"
             aria-label="实时变量"
+            placeholder="采集变量"
             multiple
             filterable
             collapse-tags
@@ -266,6 +298,7 @@ const controls: TrendRecordingControls = {
             :disabled="locked"
             @update:model-value="selectPoints"
           >
+            <template #prefix><span class="app-caption">采集变量</span></template>
             <el-option
               v-for="item in analysisPoints"
               :key="item.id"
@@ -273,11 +306,8 @@ const controls: TrendRecordingControls = {
               :value="item.id"
             />
           </el-select>
-        </el-form-item>
-        <el-form-item label="每行机组数" class="trend-column-field">
-          <TurbineColumnSelect v-model="columns" />
-        </el-form-item>
-      </el-form>
+        </template>
+      </TurbineObservationToolbar>
     </div>
     <TurbineTrendGrid :columns="columns">
       <TurbineMultiAxisTrend
@@ -286,6 +316,8 @@ const controls: TrendRecordingControls = {
         :device="id"
         :series="series"
         :extent="extent"
+        :axis-ranges="axisRanges[id]"
+        :show-maximum="overlays.includes('maximum')"
         :preference="farm + ':live'"
         :zoom="review"
         :cursor="cursor"
@@ -301,11 +333,5 @@ const controls: TrendRecordingControls = {
 }
 .recording-controls {
   margin-block-start: var(--app-space-3);
-}
-.trend-column-field {
-  justify-self: end;
-}
-.live-filters {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--app-field-width-md)), 1fr));
 }
 </style>

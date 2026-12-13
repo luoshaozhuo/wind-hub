@@ -253,7 +253,7 @@ const columns = ref(2)
     </WorkbenchPanel>
     <el-alert v-if="error" :title="error" type="error" :closable="false" show-icon />
     <p v-if="currentResult && !count" class="app-caption" role="status">此范围没有样本。</p>
-    <TurbineTrendGrid :columns="columns">
+    <TurbineTrendGrid :columns="columns" spacious>
       <TurbineMultiAxisTrend
         v-for="[id, series] in plots"
         :key="id"

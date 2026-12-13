@@ -8,7 +8,9 @@ import {
 import { useTrendPreference } from '../../composables/useTrendPreference'
 import type { EnergyUnitSignal } from '../../domain/energyUnitSignals'
 import EnergyVariableSelect from './EnergyVariableSelect.vue'
-import TurbineColumnSelect from './TurbineColumnSelect.vue'
+import TurbineObservationToolbar from './TurbineObservationToolbar.vue'
+import { applyTrendAxisPolicy, trendAxisExtents } from '../../domain/trendAxisPolicy'
+import type { TrendAxisMode } from '../../domain/trendAxisPolicy'
 import { energyUnitAxisRanges } from '../../domain/energyAxisRange'
 import type { TurbineTrendSeries } from '../../domain/turbineScope'
 import WorkbenchPanel from './WorkbenchPanel.vue'
@@ -26,6 +28,7 @@ type Device = {
 const props = defineProps<{
   devices: readonly Device[]
   frames: readonly EnergyFrame[]
+  scaleFrames?: readonly EnergyFrame[]
   cursor?: EnergyCursor
   fixed?: boolean
   variables?: readonly EnergyUnitSignal[]
@@ -38,9 +41,11 @@ const fleetSignals = useTrendPreference(
   defaultFleetSignals,
 )
 const columns = ref(2)
+const mode = ref<TrendAxisMode>('fixed')
+const shared = ref(true)
 const overlays = useTrendPreference(
   () => props.preferenceScope + ':overlays',
-  ['rated', 'maximum'] as const,
+  ['rated', 'maximum'],
   [],
 )
 const signals = computed(() => props.variables ?? fleetSignals.value)
@@ -62,14 +67,7 @@ const range = computed(() => {
   if (from === undefined || end === undefined) return null
   return { from, to: from === end ? end + 1000 : end }
 })
-const axisRanges = computed(() =>
-  energyUnitAxisRanges(
-    props.frames,
-    visible.value.filter((device) => device.communicating),
-    signals.value,
-  ),
-)
-const series = computed(() =>
+const toSeries = (frames: readonly EnergyFrame[]) =>
   Object.fromEntries(
     visible.value
       .filter((device) => device.communicating)
@@ -84,13 +82,48 @@ const series = computed(() =>
                   unit: metric.unit,
                   ...('axisGroup' in metric ? { axisGroup: metric.axisGroup } : {}),
                   ...('dashed' in metric ? { dashed: metric.dashed } : {}),
-                  data: props.frames.map(({ at, units }) => [at, units[id]?.[index] ?? null]),
+                  data: frames.map(({ at, units }) => [at, units[id]?.[index] ?? null]),
                 },
               ],
         ),
       ]),
-  ),
-)
+  )
+const series = computed(() => toSeries(props.frames))
+const axisRanges = computed(() => {
+  const online = visible.value.filter((device) => device.communicating)
+  if (props.fixed) {
+    return Object.fromEntries(
+      online.map((device) => [
+        device.id,
+        energyUnitAxisRanges(props.scaleFrames ?? props.frames, [device], signals.value),
+      ]),
+    )
+  }
+  // Use each machine's own rating for its preset before comparing to other machines.
+  const presets = Object.fromEntries(
+    online.map((device) => {
+      const built = energyUnitAxisRanges([], [device], signals.value)
+      if (built.measuredKvar) built.measuredKvar.min = -built.measuredKvar.max
+      if (built.yaw) built.yaw = { min: -180, max: 180 }
+      if (built.frequency) built.frequency = { min: 45, max: 55 }
+      return [device.id, built]
+    }),
+  )
+  if (mode.value === 'fixed') return applyTrendAxisPolicy({}, presets, mode.value, shared.value)
+  const source =
+    props.scaleFrames === undefined || props.scaleFrames.length === props.frames.length
+      ? series.value
+      : toSeries(props.scaleFrames)
+  return applyTrendAxisPolicy(
+    trendAxisExtents(
+      online.map(({ id }) => ({ id, series: source[id] ?? [] })),
+      range.value,
+    ),
+    presets,
+    mode.value,
+    shared.value,
+  )
+})
 </script>
 
 <template>
@@ -102,36 +135,34 @@ const series = computed(() =>
     class="observation-section"
   >
     <slot name="actions" />
-    <div v-if="!fixed" class="observation-filters">
-      <el-select v-model="selected" aria-label="观测机组范围" filterable>
-        <el-option label="全场机组" value="all" />
-        <el-option-group label="机组分组">
-          <el-option
-            v-for="group in groups"
-            :key="group"
-            :label="group"
-            :value="'group:' + group"
-          />
-        </el-option-group>
-        <el-option-group label="机组号">
-          <el-option v-for="d in devices" :key="d.id" :label="d.id" :value="'unit:' + d.id" />
-        </el-option-group>
-      </el-select>
-      <EnergyVariableSelect v-model="fleetSignals" label="观测变量" show-label />
-      <el-select
-        v-model="overlays"
-        aria-label="额外选项"
-        placeholder="额外选项"
-        multiple
-        collapse-tags
-      >
-        <el-option label="显示额定功率" value="rated" />
-        <el-option label="显示窗口最大值" value="maximum" />
-      </el-select>
-      <div class="observation-columns">
-        <span class="app-caption">每行机组数</span><TurbineColumnSelect v-model="columns" />
-      </div>
-    </div>
+    <TurbineObservationToolbar
+      v-if="!fixed"
+      v-model:columns="columns"
+      v-model:mode="mode"
+      v-model:shared="shared"
+      v-model:overlays="overlays"
+      rated-available
+    >
+      <template #scope>
+        <el-select v-model="selected" aria-label="观测机组范围" filterable>
+          <el-option label="全场机组" value="all" />
+          <el-option-group label="机组分组">
+            <el-option
+              v-for="group in groups"
+              :key="group"
+              :label="group"
+              :value="'group:' + group"
+            />
+          </el-option-group>
+          <el-option-group label="机组号">
+            <el-option v-for="d in devices" :key="d.id" :label="d.id" :value="'unit:' + d.id" />
+          </el-option-group>
+        </el-select>
+      </template>
+      <template #variables>
+        <EnergyVariableSelect v-model="fleetSignals" label="观测变量" show-label />
+      </template>
+    </TurbineObservationToolbar>
     <el-empty v-if="!visible.length" description="没有匹配机组" :image-size="56" />
     <component
       v-else-if="signals.length"
@@ -148,7 +179,7 @@ const series = computed(() =>
           :legend-items="legendItems"
           :chart-label="d.id + '机组观测'"
           :extent="range"
-          :axis-ranges="axisRanges"
+          :axis-ranges="axisRanges[d.id]"
           :rated-kw="!fixed && overlays.includes('rated') ? d.ratedKw : undefined"
           :show-maximum="!fixed && overlays.includes('maximum')"
           :expanded="fixed"
@@ -167,24 +198,6 @@ const series = computed(() =>
 </template>
 
 <style scoped>
-.observation-filters {
-  display: grid;
-  gap: var(--app-space-3);
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--app-field-width-md)), 1fr));
-  margin-bottom: var(--app-space-3);
-}
-.observation-columns {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--app-space-2);
-  white-space: nowrap;
-}
-@container (min-width: 52rem) {
-  .observation-filters {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr) max-content;
-  }
-}
 .observation-section {
   container-type: inline-size;
   min-width: 0;

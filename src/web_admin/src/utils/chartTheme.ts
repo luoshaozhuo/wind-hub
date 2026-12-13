@@ -164,6 +164,7 @@ export function workbenchTrendLanes(
     to?: number
     format?: string
     splitNumber?: number
+    laneGap?: number
   },
 ) {
   const bottom = 24
@@ -177,7 +178,7 @@ export function workbenchTrendLanes(
       left: 47,
       right: 18,
       top: frame.top + pitch * i,
-      height: pitch - 18,
+      height: pitch - (frame.laneGap ?? 18),
     })),
     xAxis: lanes.map((_, i) => ({
       gridIndex: i,
@@ -199,7 +200,7 @@ export function workbenchTrendLanes(
       gridIndex: i,
       type: 'value' as const,
       name: unit,
-      nameGap: 3,
+      nameGap: frame.laneGap ? 8 : 3,
       min,
       max,
       scale: true,

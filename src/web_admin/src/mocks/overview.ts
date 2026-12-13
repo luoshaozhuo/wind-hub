@@ -1,4 +1,5 @@
 import { http, HttpResponse } from 'msw'
+import { demoHostTrend, hostTrendWindowMs, hostTrendSampleMs } from './hostLoadTrend'
 import {
   canOperateUnit,
   displayRuntime,
@@ -421,8 +422,6 @@ const hostTrendHistory = new Map<string, HostLoadSample[]>()
 const demoHosts = new Set(
   sampleCompose().nodes.map(({ hostname, address }) => hostname + '/' + address),
 )
-const trendWindowMs = 10 * 60_000
-const trendSampleMs = 10_000
 
 function readFarmSnapshot(farm: string, retry = false): Overview {
   const original = !farm ? readSnapshot(retry) : undefined
@@ -450,17 +449,17 @@ function readFarmSnapshot(farm: string, retry = false): Overview {
         }
       }
       const latest = load(at)
-      let history = hostTrendHistory.get(key)
-      if (!history) {
-        history =
-          !farm && demoHosts.has(node.hostname + '/' + node.address)
-            ? Array.from({ length: 60 }, (_, i) => load(at - (60 - i) * trendSampleMs))
-            : []
+      const seededHost = !farm && demoHosts.has(node.hostname + '/' + node.address)
+      let history: HostLoadSample[]
+      if (seededHost) history = demoHostTrend(at, load)
+      else {
+        history = (hostTrendHistory.get(key) ?? []).filter(
+          (point) => point.at >= at - hostTrendWindowMs,
+        )
+        const last = history[history.length - 1]
+        if (!last || at - last.at >= hostTrendSampleMs) history.push(latest)
+        hostTrendHistory.set(key, history)
       }
-      history = history.filter((point) => point.at >= at - trendWindowMs)
-      const last = history[history.length - 1]
-      if (!last || at - last.at >= trendSampleMs) history.push(latest)
-      hostTrendHistory.set(key, history)
       lastHostResources.set(key, {
         sampledAt: current,
         cpu: latest.cpu,

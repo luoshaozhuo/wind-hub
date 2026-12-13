@@ -121,6 +121,11 @@ const statsLabels = [
         <template #title
           ><el-icon><Operation /></el-icon>纳入控制机组</template
         >
+        <template #actions>
+          <span class="app-caption app-reading farm-rated" title="纳入控制机组总额定容量">
+            {{ scope.ratedKw === null ? '额定 —' : '额定 ' + fmt(scope.ratedKw / 1000, 4) + ' MW' }}
+          </span>
+        </template>
         <div class="farm-leading">
           <span :title="scope.activeKw === null ? '有机组缺少实时有功读数，无法汇总' : undefined"
             ><b class="app-metric">{{ fmt(scope.activeKw, 7) }}</b>
@@ -135,13 +140,6 @@ const statsLabels = [
               :title="scope.reactiveKvar === null ? '有机组缺少实时无功读数，无法汇总' : undefined"
             >
               {{ fmt(scope.reactiveKvar, 5) }} <small class="app-caption">kvar</small>
-            </dd>
-          </div>
-          <div>
-            <dt class="app-caption">总额定容量</dt>
-            <dd>
-              {{ fmt(scope.ratedKw === null ? null : scope.ratedKw / 1000) }}
-              <small class="app-caption">MW</small>
             </dd>
           </div>
         </dl>
