@@ -3,6 +3,7 @@ import { shallowMount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 import TurbineMultiAxisTrend from '../src/components/workbench/TurbineMultiAxisTrend.vue'
 import WorkbenchChart from '../src/components/workbench/WorkbenchChart.vue'
+import { workbenchTrendLanes } from '../src/utils/chartTheme'
 import type { TurbineTrendSeries } from '../src/domain/turbineScope'
 
 describe('stacked lanes with shared time', () => {
@@ -83,4 +84,14 @@ describe('stacked lanes with shared time', () => {
     expect(getOption().xAxis).toMatchObject({ show: false })
     localStorage.clear()
   })
+})
+
+it('keeps nearby adaptive tick labels distinct above one thousand', () => {
+  const { yAxis } = workbenchTrendLanes([{ unit: 'kW', color: '#2563a6', min: 1561, max: 1620 }], {
+    top: 45,
+    height: 151,
+    laneGap: 30,
+  })
+  const label = yAxis[0]!.axisLabel.formatter
+  expect([label(1570), label(1580), label(1590)]).toEqual(['1,570', '1,580', '1,590'])
 })

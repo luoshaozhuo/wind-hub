@@ -210,7 +210,11 @@ export function workbenchTrendLanes(
         ...text,
         color,
         hideOverlap: true,
-        formatter: (v: number) => (Math.abs(v) >= 1000 ? axisFormat : precise).format(v),
+        formatter: (v: number) => {
+          const compact =
+            Math.abs(v) >= 1000 && (min === undefined || max === undefined || max - min >= 1000)
+          return (compact ? axisFormat : precise).format(v)
+        },
       },
       axisLine: { show: true, onZero: false, lineStyle: { color: verticalTrendStroke(color) } },
       splitLine: baseSplitLine(),
