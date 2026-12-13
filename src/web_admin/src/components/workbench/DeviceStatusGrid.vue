@@ -4,15 +4,24 @@ import {
   CircleCheckFilled,
   CircleCloseFilled,
   Connection,
+  VideoPlay,
   VideoPause,
   WarningFilled,
 } from '@element-plus/icons-vue'
-import { deviceTileSnapshot, heatmapDeviceStatus } from '../../domain/deviceOverview'
+import {
+  deviceMonitorReading,
+  deviceTileSnapshot,
+  heatmapDeviceStatus,
+} from '../../domain/deviceOverview'
 import type { EnergyFrame } from '../../domain/energyTelemetry'
 import type { EnergyDevice } from '../../domain/workbench'
 import { formatMeasurement } from '../../utils/format'
 
-const props = defineProps<{ units: readonly EnergyDevice[]; frame?: EnergyFrame | null }>()
+const props = defineProps<{
+  units: readonly EnergyDevice[]
+  frame?: EnergyFrame | null
+  initialAt?: number
+}>()
 const emit = defineEmits<{ select: [id: string] }>()
 const systems = {
   running: { label: '运行', status: '运行中', icon: CircleCheckFilled },
@@ -24,7 +33,13 @@ const systems = {
 const tiles = computed(() =>
   props.units.map((unit) => {
     const tile = deviceTileSnapshot(unit, props.frame)
-    return { id: unit.id, ...tile, heat: heatmapDeviceStatus(tile) }
+    const { windSpeed, rotorRpm } = deviceMonitorReading(
+      props.frame,
+      unit.id,
+      props.initialAt,
+      unit,
+    )
+    return { id: unit.id, ...tile, windSpeed, rotorRpm, heat: heatmapDeviceStatus(tile) }
   }),
 )
 type Tile = (typeof tiles.value)[number]
@@ -48,6 +63,14 @@ function select(id: string) {
   emit('select', id)
 }
 const kw = (n: number | null | undefined) => (n == null ? '—' : formatMeasurement(n) + ' kW')
+const megawatts = new Intl.NumberFormat('zh-CN', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+})
+const mw = (n: number | null) =>
+  n == null || !Number.isFinite(n) ? '—' : megawatts.format(n / 1000)
+const observation = (value: number | null, unit: string) =>
+  value == null ? '—' : formatMeasurement(value) + ' ' + unit
 const limitLabel = (tile: Tile) => (tile.limit === null ? '不限' : kw(tile.limit))
 const operationLabel = (tile: Tile) => systems[tile.status].status
 const eventLabel = (tile: Tile) => {
@@ -57,7 +80,7 @@ const eventLabel = (tile: Tile) => {
   return prefix + kind + '：' + tile.event.message
 }
 const describe = (tile: Tile) =>
-  `${tile.id}，${operationLabel(tile)}，${eventLabel(tile)}，实测有功 ${kw(tile.actual)}，限功率 ${limitLabel(tile)}，理论有功估算 ${kw(tile.theoretical)}`
+  `${tile.id}，${operationLabel(tile)}，${eventLabel(tile)}，实测有功 ${kw(tile.actual)}，限功率 ${limitLabel(tile)}，理论有功估算 ${kw(tile.theoretical)}，机舱风速 ${observation(tile.windSpeed, 'm/s')}，叶轮转速 ${observation(tile.rotorRpm, 'rpm')}`
 </script>
 
 <template>
@@ -69,7 +92,14 @@ const describe = (tile: Tile) =>
         ><strong>{{ counts[key] }}</strong>
       </li>
     </ul>
-    <ul class="device-status-grid" aria-label="全场机组状态热图">
+    <div id="device-heat-reading-key" class="heat-reading-key app-caption">
+      <span>有功 MW</span><span>风速 m/s</span><span>叶轮 rpm</span>
+    </div>
+    <ul
+      class="device-status-grid"
+      aria-label="全场机组状态热图"
+      aria-describedby="device-heat-reading-key"
+    >
       <li v-for="tile in tiles" :key="tile.id">
         <button
           type="button"
@@ -84,8 +114,30 @@ const describe = (tile: Tile) =>
           @keydown.esc.stop="hideTile(tile.id)"
           @click="select(tile.id)"
         >
-          <el-icon aria-hidden="true"><component :is="systems[tile.heat].icon" /></el-icon>
-          <span class="heat-device-id">{{ tile.id }}</span>
+          <span class="heat-tile-head">
+            <span class="heat-device-id">{{ tile.id }}</span>
+            <span class="heat-tile-icons" aria-hidden="true">
+              <el-icon v-if="tile.heat === 'offline'"><Connection /></el-icon>
+              <template v-else>
+                <el-icon class="heat-operation-icon" :data-operation="tile.status">
+                  <VideoPlay v-if="tile.status === 'running'" />
+                  <VideoPause v-else />
+                </el-icon>
+                <el-icon v-if="tile.heat === 'fault' || tile.heat === 'warning'">
+                  <component :is="systems[tile.heat].icon" />
+                </el-icon>
+              </template>
+            </span>
+          </span>
+          <strong class="heat-power" aria-hidden="true">{{ mw(tile.actual) }}</strong>
+          <span class="heat-minor" aria-hidden="true">
+            <span :title="observation(tile.windSpeed, 'm/s')">{{
+              formatMeasurement(tile.windSpeed)
+            }}</span>
+            <span :title="observation(tile.rotorRpm, 'rpm')">{{
+              formatMeasurement(tile.rotorRpm)
+            }}</span>
+          </span>
         </button>
       </li>
     </ul>
@@ -107,6 +159,10 @@ const describe = (tile: Tile) =>
             <dd>{{ limitLabel(active) }}</dd>
             <dt>理论有功（估算）</dt>
             <dd>{{ kw(active.theoretical) }}</dd>
+            <dt>机舱风速</dt>
+            <dd>{{ observation(active.windSpeed, 'm/s') }}</dd>
+            <dt>叶轮转速</dt>
+            <dd>{{ observation(active.rotorRpm, 'rpm') }}</dd>
           </dl>
         </div>
       </template>
@@ -140,11 +196,20 @@ const describe = (tile: Tile) =>
   font-weight: var(--app-font-weight-semibold);
   font-variant-numeric: tabular-nums;
 }
+.heat-reading-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--app-space-1) var(--app-space-2);
+  margin-block-end: var(--app-space-2);
+}
 .device-status-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 2.7rem), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 4.3rem), 1fr));
+  align-content: start;
   gap: var(--app-space-1);
-  max-block-size: 21rem;
+  flex: 1 1 0;
+  min-block-size: var(--app-space-8);
+  max-block-size: var(--device-heat-max-height, var(--app-chart-height-lg));
   overflow: auto;
 }
 .device-status-grid > li {
@@ -152,13 +217,12 @@ const describe = (tile: Tile) =>
 }
 .device-status-tile {
   display: grid;
-  place-content: center;
-  justify-items: center;
-  gap: 1px;
+  align-content: center;
+  gap: 2px;
   width: 100%;
   min-width: 0;
-  block-size: calc(var(--app-space-6) + var(--app-space-1));
-  padding: 0;
+  min-block-size: calc(var(--app-space-8) + var(--app-space-4));
+  padding: var(--app-space-1);
   color: var(--app-text-primary);
   background: var(--heat-bg);
   border: 1px solid var(--heat-border);
@@ -177,6 +241,25 @@ const describe = (tile: Tile) =>
 .device-status-tile .el-icon,
 .heat-legend-item .el-icon {
   color: var(--heat-ink);
+}
+.heat-tile-head,
+.heat-tile-icons {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+.heat-tile-head {
+  justify-content: space-between;
+}
+.heat-tile-icons {
+  flex: none;
+}
+.heat-tile-icons .heat-operation-icon[data-operation='running'] {
+  color: var(--app-status-healthy);
+}
+.heat-tile-icons .heat-operation-icon[data-operation='stopped'] {
+  color: var(--app-status-info);
 }
 .heat-device-id {
   display: block;
@@ -211,6 +294,22 @@ const describe = (tile: Tile) =>
   --heat-ink: var(--app-text-secondary);
   --heat-bg: var(--app-bg-subtle);
   --heat-border: var(--app-border);
+}
+.heat-power {
+  color: var(--app-text-primary);
+  text-align: start;
+  font-size: var(--app-font-body);
+  font-weight: var(--app-font-weight-semibold);
+}
+.heat-minor {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px;
+  text-align: start;
+  color: var(--app-text-regular);
+}
+.heat-minor > :last-child {
+  text-align: end;
 }
 .heat-detail {
   display: grid;

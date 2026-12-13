@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { resolveLocation } from '../src/domain/workspaces'
 import {
+  deviceMonitorReading,
   deviceMonitorWindow,
   deviceTileSnapshot,
   heatmapDeviceStatus,
@@ -176,6 +177,24 @@ describe('设备总览 Mock', () => {
     expect(deviceMonitorWindow(state.telemetry, device, at + 1000, running).at(-1)?.rotorRpm).toBe(
       0,
     )
+  })
+  it('热图直播读数与抽屉最后一个样本一致', () => {
+    const state = start()
+    const unit = state.devices[0]!
+    const end = at + 91_000
+    const frame = sampleEnergyFrame(state.telemetry, end)
+    const head = deviceMonitorReading(frame, device, state.telemetry.initial.at, unit)
+    const drawer = deviceMonitorWindow(state.telemetry, device, end, unit).at(-1)
+    expect(drawer).toEqual({ at: end, ...head })
+    expect(head.powerKw).toBe(deviceTileSnapshot(unit, frame).actual)
+    expect(head.windSpeed).not.toBeNull()
+    expect(head.rotorRpm).not.toBeNull()
+    const offline = { ...unit, communicating: false }
+    expect(deviceMonitorReading(frame, device, state.telemetry.initial.at, offline)).toMatchObject({
+      powerKw: null,
+      windSpeed: null,
+      rotorRpm: null,
+    })
   })
   it('不依赖页首使能，拒绝离线控制且桨距和偏航仅允许停机手动', () => {
     const state = start()

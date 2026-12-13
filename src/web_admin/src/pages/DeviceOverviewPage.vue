@@ -1,12 +1,11 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Grid, Lightning, Odometer, WindPower } from '@element-plus/icons-vue'
+import { Grid, Lightning, MapLocation, Odometer, WindPower } from '@element-plus/icons-vue'
 import WorkbenchHeader from '../components/workbench/WorkbenchHeader.vue'
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
 import DeviceEventSummary from '../components/workbench/DeviceEventSummary.vue'
 import DeviceStatusGrid from '../components/workbench/DeviceStatusGrid.vue'
-import DeviceOverviewCards from '../components/workbench/DeviceOverviewCards.vue'
 import DeviceOverviewDrawer from '../components/workbench/DeviceOverviewDrawer.vue'
 import TurbineMultiAxisTrend from '../components/workbench/TurbineMultiAxisTrend.vue'
 import type { TurbineTrendSeries } from '../domain/turbineScope'
@@ -42,12 +41,30 @@ onMounted(() => {
 onBeforeUnmount(() => {
   if (ticker !== undefined) window.clearInterval(ticker)
 })
+const chartEnd = computed(() => Math.floor(now.value / 1000) * 1000)
 const snapshot = computed(() =>
-  data.value ? sampleEnergyFrame(data.value.telemetry, now.value) : null,
+  data.value ? sampleEnergyFrame(data.value.telemetry, chartEnd.value) : null,
+)
+const chartSlot = ref<HTMLElement>()
+const chartViewportHeight = ref<number>()
+watch(
+  chartSlot,
+  (element, _, cleanup) => {
+    if (!element) return
+    const measure = () => {
+      const height = Math.floor(element.clientHeight) - 2
+      chartViewportHeight.value = height > 0 ? height : undefined
+    }
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    cleanup(() => observer.disconnect())
+  },
+  { flush: 'post' },
 )
 const overview = computed(() => summarizeEquipment(data.value?.devices ?? [], snapshot.value))
 const outstanding = computed(() => latestOutstandingEvents(data.value?.devices ?? []))
-const chartEnd = computed(() => Math.floor(now.value / 1000) * 1000)
 const minutes = ref<EnergyOverviewMinutes>(30)
 const periods = [
   { value: 10, label: '10 分钟' },
@@ -124,107 +141,137 @@ async function submit(operation: EnergyOperation, label: string) {
 
 <template>
   <section class="workbench-stack admin-compact-stack equipment-overview">
-    <WorkbenchHeader compact title="设备总览" />
-    <el-alert v-if="error" :title="error.message" type="error" :closable="false" />
-    <el-empty
-      v-if="!seeded"
-      :description="farm ? '当前风场暂无设备监控演示数据' : '请先在系统配置中选择风场'"
-    />
-    <template v-else-if="data">
-      <div class="equipment-metrics" aria-label="全场状态摘要">
-        <WorkbenchPanel compact title="并网运行" class="equipment-kpi-card">
-          <template #title>
-            <span class="equipment-summary-title">
-              <el-icon class="equipment-summary-icon" aria-hidden="true"><Odometer /></el-icon>
-              并网运行
-            </span>
-          </template>
-          <template #actions>
-            <div class="equipment-mode">
-              <span class="app-caption">控制模式</span>
-              <el-tag
-                size="small"
-                effect="plain"
-                :type="data.automatic ? 'primary' : 'info'"
-                class="equipment-mode-state"
-              >
-                {{ gridMode }}
-              </el-tag>
-            </div>
-          </template>
-          <dl class="equipment-kpis">
-            <div class="equipment-kpi">
-              <dt>
-                <el-icon aria-hidden="true"><Lightning /></el-icon> 并网功率
-              </dt>
-              <dd>
-                <span>有功</span>
-                <strong class="equipment-number">{{ show(snapshot?.farm[0]) }}</strong>
-                <small>kW</small>
-              </dd>
-              <dd>
-                <span>无功</span> <strong>{{ show(snapshot?.farm[1]) }}</strong> <small>kvar</small>
-              </dd>
-            </div>
-            <div class="equipment-kpi">
-              <dt>
-                <el-icon aria-hidden="true"><Grid /></el-icon> 机组接入
-              </dt>
-              <dd>
-                <span>并网设备</span>
-                <strong class="equipment-number"
-                  >{{ overview.connected }} / {{ overview.total }}</strong
+    <div class="equipment-stage" :class="{ 'equipment-stage-ready': seeded && data }">
+      <WorkbenchHeader compact title="设备总览" />
+      <el-alert v-if="error" :title="error.message" type="error" :closable="false" />
+      <el-empty
+        v-if="!seeded"
+        :description="farm ? '当前风场暂无设备监控演示数据' : '请先在系统配置中选择风场'"
+      />
+      <template v-else-if="data">
+        <div class="equipment-metrics" aria-label="全场状态摘要">
+          <WorkbenchPanel compact title="并网运行" class="equipment-kpi-card">
+            <template #title>
+              <span class="equipment-summary-title">
+                <el-icon class="equipment-summary-icon" aria-hidden="true"><Odometer /></el-icon>
+                并网运行
+              </span>
+            </template>
+            <template #actions>
+              <div class="equipment-mode">
+                <span class="app-caption">控制模式</span>
+                <el-tag
+                  size="small"
+                  effect="plain"
+                  :type="data.automatic ? 'primary' : 'info'"
+                  class="equipment-mode-state"
                 >
-              </dd>
-              <dd>
-                <span>通信正常</span> <strong>{{ overview.online }} / {{ overview.total }}</strong>
-              </dd>
-            </div>
-            <div class="equipment-kpi">
-              <dt>
-                <el-icon aria-hidden="true"><WindPower /></el-icon> 全场风速中位数
-              </dt>
-              <dd class="equipment-wind">
-                <strong>{{ show(overview.wind[2]) }}</strong> <small>m/s</small>
-              </dd>
-              <dd class="equipment-quartiles">
-                <span>P25 {{ show(overview.wind[1]) }}</span>
-                <span>P75 {{ show(overview.wind[3]) }}</span>
-              </dd>
-            </div>
-          </dl>
-        </WorkbenchPanel>
-        <DeviceEventSummary kind="faults" :events="outstanding.faults" />
-        <DeviceEventSummary kind="alarms" :events="outstanding.alarms" />
-      </div>
-      <div class="equipment-live-row">
-        <WorkbenchPanel compact title="全场并网趋势">
-          <template #actions>
-            <el-segmented
-              v-model="minutes"
-              size="small"
-              :options="periods"
-              aria-label="并网趋势时长"
-            />
-          </template>
-          <TurbineMultiAxisTrend
-            device="全场"
-            :preference="farm + ':overview-trend'"
-            :series="trendSeries"
-            :extent="trendExtent"
-            :legend-items="trendLabels"
-            chart-label="全场并网趋势 · 共享时间轴"
-            omit-title
-          />
-        </WorkbenchPanel>
-        <WorkbenchPanel compact title="机组实时状态">
-          <template #actions
-            ><span class="app-caption">全场 {{ data.devices.length }} 台</span></template
+                  {{ gridMode }}
+                </el-tag>
+              </div>
+            </template>
+            <dl class="equipment-kpis">
+              <div class="equipment-kpi">
+                <dt>
+                  <el-icon aria-hidden="true"><Lightning /></el-icon> 并网功率
+                </dt>
+                <dd>
+                  <span>有功</span>
+                  <strong class="equipment-number">{{ show(snapshot?.farm[0]) }}</strong>
+                  <small>kW</small>
+                </dd>
+                <dd>
+                  <span>无功</span> <strong>{{ show(snapshot?.farm[1]) }}</strong>
+                  <small>kvar</small>
+                </dd>
+              </div>
+              <div class="equipment-kpi">
+                <dt>
+                  <el-icon aria-hidden="true"><Grid /></el-icon> 机组接入
+                </dt>
+                <dd>
+                  <span>并网设备</span>
+                  <strong class="equipment-number"
+                    >{{ overview.connected }} / {{ overview.total }}</strong
+                  >
+                </dd>
+                <dd>
+                  <span>通信正常</span>
+                  <strong>{{ overview.online }} / {{ overview.total }}</strong>
+                </dd>
+              </div>
+              <div class="equipment-kpi">
+                <dt>
+                  <el-icon aria-hidden="true"><WindPower /></el-icon> 全场风速中位数
+                </dt>
+                <dd class="equipment-wind">
+                  <strong>{{ show(overview.wind[2]) }}</strong> <small>m/s</small>
+                </dd>
+                <dd class="equipment-quartiles">
+                  <span>P25 {{ show(overview.wind[1]) }}</span>
+                  <span>P75 {{ show(overview.wind[3]) }}</span>
+                </dd>
+              </div>
+            </dl>
+          </WorkbenchPanel>
+          <DeviceEventSummary :faults="outstanding.faults" :alarms="outstanding.alarms" />
+        </div>
+        <div class="equipment-live-row">
+          <WorkbenchPanel
+            compact
+            title="全场并网趋势"
+            class="equipment-live-card"
+            body-class="equipment-live-body"
           >
-          <DeviceStatusGrid :units="data.devices" :frame="snapshot" @select="openDevice" />
-        </WorkbenchPanel>
-      </div>
-      <DeviceOverviewCards :units="data.devices" @select="openDevice" />
+            <template #actions>
+              <el-segmented
+                v-model="minutes"
+                size="small"
+                :options="periods"
+                aria-label="并网趋势时长"
+              />
+            </template>
+            <div ref="chartSlot" class="equipment-chart-slot">
+              <TurbineMultiAxisTrend
+                class="equipment-chart-fit"
+                :viewport-height="chartViewportHeight"
+                device="全场"
+                :preference="farm + ':overview-trend'"
+                :series="trendSeries"
+                :extent="trendExtent"
+                :legend-items="trendLabels"
+                chart-label="全场并网趋势 · 共享时间轴"
+                omit-title
+              />
+            </div>
+          </WorkbenchPanel>
+          <WorkbenchPanel
+            compact
+            title="机组实时状态"
+            class="equipment-live-card"
+            body-class="equipment-live-body"
+          >
+            <template #actions
+              ><span class="app-caption">全场 {{ data.devices.length }} 台</span></template
+            >
+            <DeviceStatusGrid
+              :units="data.devices"
+              :frame="snapshot"
+              :initial-at="data.telemetry.initial.at"
+              @select="openDevice"
+            />
+          </WorkbenchPanel>
+        </div>
+      </template>
+      <el-skeleton v-else-if="loading" :rows="5" animated />
+    </div>
+    <template v-if="seeded && data">
+      <WorkbenchPanel compact title="3D 机位图" class="equipment-map-panel">
+        <div class="equipment-map-placeholder">
+          <el-icon aria-hidden="true"><MapLocation /></el-icon>
+          <span>待接入机位坐标</span>
+        </div>
+      </WorkbenchPanel>
       <DeviceOverviewDrawer
         v-model="drawerOpen"
         :farm="farm"
@@ -236,13 +283,55 @@ async function submit(operation: EnergyOperation, label: string) {
         @operation="submit"
       />
     </template>
-    <el-skeleton v-else-if="loading" :rows="5" animated />
   </section>
 </template>
 
 <style scoped>
 .equipment-overview {
   container-type: inline-size;
+}
+.equipment-stage {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-3);
+  min-width: 0;
+}
+.equipment-stage-ready .equipment-live-row {
+  flex: 1 0 auto;
+}
+.equipment-live-card {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.equipment-live-card :deep(.equipment-live-body) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.equipment-chart-slot {
+  position: relative;
+  flex: 1;
+  min-block-size: var(--app-chart-height-lg);
+}
+.equipment-chart-fit {
+  position: absolute;
+  inset: 0;
+}
+.equipment-map-placeholder {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--app-space-2);
+  min-block-size: var(--app-chart-height-md);
+  border: 1px dashed var(--app-border);
+  border-radius: var(--app-control-radius);
+  color: var(--app-text-secondary);
+  background: var(--app-bg-subtle);
+}
+.equipment-map-placeholder .el-icon {
+  font-size: var(--app-font-metric);
 }
 .equipment-live-row {
   display: grid;
@@ -253,6 +342,11 @@ async function submit(operation: EnergyOperation, label: string) {
   min-width: 0;
 }
 @container (min-width: 55rem) {
+  .equipment-stage-ready {
+    min-block-size: calc(
+      100dvh - var(--app-header-height) - var(--app-page-padding) - var(--app-space-3)
+    );
+  }
   .equipment-live-row {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -263,7 +357,6 @@ async function submit(operation: EnergyOperation, label: string) {
   gap: var(--app-space-3);
 }
 .equipment-kpi-card {
-  grid-column: 1 / -1;
   min-width: 0;
 }
 .equipment-summary-title {
@@ -350,15 +443,7 @@ async function submit(operation: EnergyOperation, label: string) {
 .equipment-quartiles span {
   white-space: nowrap;
 }
-@container (min-width: 54rem) {
-  .equipment-metrics {
-    grid-template-columns: minmax(0, 2.15fr) repeat(2, minmax(0, 1fr));
-  }
-  .equipment-kpi-card {
-    grid-column: auto;
-  }
-}
-@container (max-width: 35rem) {
+@container (max-width: 50rem) {
   .equipment-metrics {
     grid-template-columns: minmax(0, 1fr);
   }

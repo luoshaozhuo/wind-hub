@@ -1,60 +1,102 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { ArrowRight, CircleCloseFilled, WarningFilled } from '@element-plus/icons-vue'
+import { computed, ref, shallowRef } from 'vue'
+import { Bell, CircleCloseFilled, WarningFilled } from '@element-plus/icons-vue'
 import type { DeviceMonitorEvent } from '../../domain/deviceOverview'
 import { formatTimestamp } from '../../utils/format'
 import WorkbenchPanel from './WorkbenchPanel.vue'
 
 const props = defineProps<{
-  kind: 'faults' | 'alarms'
-  events: readonly DeviceMonitorEvent[]
+  faults: readonly DeviceMonitorEvent[]
+  alarms: readonly DeviceMonitorEvent[]
 }>()
+const groups = [
+  {
+    key: 'faults',
+    label: '未恢复故障',
+    empty: '暂无未恢复故障',
+    color: 'danger',
+    icon: CircleCloseFilled,
+  },
+  {
+    key: 'alarms',
+    label: '未确认告警',
+    empty: '暂无未确认告警',
+    color: 'warning',
+    icon: WarningFilled,
+  },
+] as const
+type Group = (typeof groups)[number]
 const opened = ref(false)
-const title = computed(() => (props.kind === 'faults' ? '全场未恢复故障' : '全场未确认告警'))
-const empty = computed(() => (props.kind === 'faults' ? '暂无未恢复故障' : '暂无未确认告警'))
-const preview = computed(() => props.events.slice(0, 2))
+const selected = shallowRef<Group>(groups[0])
+const events = computed(() => props[selected.value.key])
+const title = computed(() => '全场' + selected.value.label)
+function open(group: Group) {
+  selected.value = group
+  opened.value = true
+}
 const stamp = (at: number) => formatTimestamp(new Date(at))
 </script>
 
 <template>
-  <div class="event-tile" :data-kind="kind">
-    <WorkbenchPanel compact :title="title" class="event-summary">
+  <div class="event-tile">
+    <WorkbenchPanel
+      compact
+      title="故障与告警"
+      class="event-summary"
+      body-class="event-summary-body"
+    >
       <template #title>
-        <span class="event-title">
-          <el-icon v-if="events.length" class="event-indicator" aria-hidden="true">
-            <CircleCloseFilled v-if="kind === 'faults'" />
-            <WarningFilled v-else />
-          </el-icon>
-          {{ title }}
-        </span>
+        <span class="event-title"
+          ><el-icon aria-hidden="true"><Bell /></el-icon>故障与告警</span
+        >
       </template>
       <template #actions>
-        <span class="event-more" aria-hidden="true">
-          <el-badge
-            :value="String(events.length)"
-            :type="events.length ? (kind === 'faults' ? 'danger' : 'warning') : 'info'"
-          />
-          <el-icon><ArrowRight /></el-icon>
-        </span>
+        <button
+          v-for="group in groups"
+          :key="group.key"
+          type="button"
+          class="event-count"
+          :data-kind="group.key"
+          :aria-label="'查看全部' + group.label + '，共 ' + props[group.key].length + ' 条'"
+          aria-haspopup="dialog"
+          @click="open(group)"
+        >
+          <el-badge :value="String(props[group.key].length)" :type="group.color" />
+        </button>
       </template>
-      <ol v-if="preview.length" class="event-list" :aria-label="title + '，最新两条'">
-        <li v-for="event in preview" :key="event.device + ':' + event.id" class="event-row">
-          <strong>{{ event.device }}</strong>
-          <span>{{ event.message }}</span>
-          <time class="app-caption" :datetime="new Date(event.at).toISOString()">
-            {{ stamp(event.at) }}
-          </time>
-        </li>
-      </ol>
-      <p v-else class="app-caption event-empty">{{ empty }}</p>
+      <div v-for="group in groups" :key="group.key" class="event-track" :data-kind="group.key">
+        <span class="event-kind"
+          ><el-icon aria-hidden="true"><component :is="group.icon" /></el-icon
+          >{{ group.label }}</span
+        >
+        <ol
+          v-if="props[group.key].length"
+          class="event-rail"
+          :aria-label="group.label + '，横向滚动查看'"
+          tabindex="0"
+        >
+          <li v-for="event in props[group.key]" :key="event.device + ':' + event.id">
+            <button
+              type="button"
+              class="event-rail-item"
+              aria-haspopup="dialog"
+              @click="open(group)"
+            >
+              <strong>{{ event.device }}</strong>
+              <span>{{ event.message }}</span>
+              <time
+                class="app-caption"
+                :datetime="new Date(event.at).toISOString()"
+                :title="stamp(event.at)"
+              >
+                {{ stamp(event.at).slice(11) }}
+              </time>
+            </button>
+          </li>
+        </ol>
+        <span v-else class="app-caption">{{ group.empty }}</span>
+      </div>
     </WorkbenchPanel>
-    <button
-      type="button"
-      class="event-open"
-      :aria-label="'查看全部' + title + '，共 ' + events.length + ' 条'"
-      aria-haspopup="dialog"
-      @click="opened = true"
-    />
     <el-drawer
       v-model="opened"
       :title="title"
@@ -71,66 +113,112 @@ const stamp = (at: number) => formatTimestamp(new Date(at))
           </time>
         </li>
       </ol>
-      <el-empty v-else :description="empty" />
+      <el-empty v-else :description="selected.empty" />
     </el-drawer>
   </div>
 </template>
 
 <style scoped>
 .event-tile {
-  position: relative;
   min-width: 0;
 }
 .event-summary {
   height: 100%;
 }
 .event-title,
-.event-more {
+.event-kind,
+.event-rail-item {
   display: inline-flex;
   align-items: center;
-  gap: var(--app-space-1);
-}
-.event-title {
   gap: var(--app-space-2);
-  line-height: var(--app-line-height-compact);
 }
-.event-more {
-  white-space: nowrap;
-  color: var(--app-text-secondary);
-}
-.event-indicator {
+.event-title > .el-icon,
+.event-kind > .el-icon {
   box-sizing: content-box;
-  flex: none;
   padding: var(--app-space-1);
-  color: var(--app-status-warning);
-  background: var(--el-color-warning-light-9);
   border-radius: var(--app-control-radius);
 }
-[data-kind='faults'] .event-indicator {
-  color: var(--app-status-fault);
-  background: var(--el-color-danger-light-9);
+.event-title > .el-icon {
+  color: var(--app-status-info);
+  background: var(--el-color-primary-light-9);
 }
-.event-open {
-  position: absolute;
-  inset: 0;
-  width: 100%;
+[data-kind='faults'] {
+  --event-color: var(--app-status-fault);
+  --event-background: var(--el-color-danger-light-9);
+}
+[data-kind='alarms'] {
+  --event-color: var(--app-status-warning);
+  --event-background: var(--el-color-warning-light-9);
+}
+.event-kind {
+  color: var(--event-color);
+  white-space: nowrap;
+  font-size: var(--app-font-label);
+  font-weight: var(--app-font-weight-semibold);
+}
+.event-kind > .el-icon {
+  background: var(--event-background);
+}
+.event-count {
+  display: grid;
+  place-items: center;
   padding: 0;
   border: 0;
-  border-radius: var(--app-card-radius);
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.event-tile :deep(.event-summary-body) {
+  display: grid;
+  gap: var(--app-space-2);
+}
+.event-track {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: center;
+  gap: var(--app-space-2);
+  min-width: 0;
+}
+.event-track + .event-track {
+  padding-block-start: var(--app-space-2);
+  border-block-start: 1px solid var(--app-border-soft);
+}
+.event-rail {
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-2);
+  overflow-x: auto;
+  scrollbar-width: thin;
+  white-space: nowrap;
+  min-width: 0;
+  margin: 0;
+  padding: 1px;
+  list-style: none;
+}
+.event-rail li + li {
+  padding-inline-start: var(--app-space-2);
+  border-inline-start: 1px solid var(--app-border-soft);
+}
+.event-rail-item {
+  min-width: max-content;
+  padding: var(--app-space-1);
+  border: 0;
+  border-radius: var(--app-control-radius);
+  color: var(--app-text-primary);
   background: transparent;
   cursor: pointer;
 }
-.event-open:focus-visible {
-  outline: 2px solid var(--app-action-primary);
-  outline-offset: -2px;
+.event-rail-item:hover {
+  background: var(--app-bg-subtle);
 }
-.event-tile:hover .event-summary,
-.event-tile:focus-within .event-summary {
-  --el-card-border-color: var(--app-action-primary);
+.event-rail-item,
+.event-row {
+  font-size: var(--app-font-body);
+  line-height: var(--app-line-height-compact);
 }
-.event-tile:hover .event-more,
-.event-tile:focus-within .event-more {
-  color: var(--app-action-primary);
+.event-rail-item time,
+.event-row time {
+  font-variant-numeric: tabular-nums;
 }
 .event-list {
   margin: 0;
@@ -140,34 +228,16 @@ const stamp = (at: number) => formatTimestamp(new Date(at))
 .event-row {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
-  column-gap: var(--app-space-2);
+  gap: 0 var(--app-space-2);
   align-items: baseline;
-  padding-block: var(--app-space-1);
+  padding-block: var(--app-space-3);
   color: var(--app-text-primary);
-  font-size: var(--app-font-body);
-  line-height: var(--app-line-height-compact);
   overflow-wrap: anywhere;
 }
 .event-row + .event-row {
   border-block-start: 1px solid var(--app-border-soft);
 }
-.event-row:first-child {
-  padding-block-start: 0;
-}
-.event-row:last-child {
-  padding-block-end: 0;
-}
-.event-row strong {
-  font-weight: var(--app-font-weight-semibold);
-}
 .event-row time {
   grid-column: 2;
-  font-variant-numeric: tabular-nums;
-}
-.event-detail .event-row {
-  padding-block: var(--app-space-3);
-}
-.event-empty {
-  margin: 0;
 }
 </style>

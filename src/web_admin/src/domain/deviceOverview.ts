@@ -120,6 +120,39 @@ export const summarizeEquipment = (units: readonly EnergyDevice[], frame?: Energ
   ).wind,
 })
 
+/** Sample the same observation for the matrix and the drawer; absent telemetry is not a zero. */
+export function deviceMonitorReading(
+  sample: EnergyFrame | null | undefined,
+  id: string,
+  initialAt?: number,
+  device?: EnergyDevice,
+): Omit<DeviceMonitorFrame, 'at'> {
+  const available = !device || (device.communicating && device.quality === 'GOOD')
+  const unit = available ? sample?.units[id] : undefined
+  const seed = unit?.[2] != null && initialAt !== undefined ? device?.monitor.sensorSeed : undefined
+  const running = unit?.[9] === 1
+  const pitch = unit?.[3] ?? null
+  const elapsed = ((sample?.at ?? 0) - (initialAt ?? 0)) / 1000
+  const wave = (period: number, phase = 0) =>
+    Math.sin((elapsed / period) * Math.PI * 2 + (seed?.phase ?? 0) + phase)
+  const blade = (offset: number, phase: number) =>
+    seed && pitch != null
+      ? Math.max(0, Math.min(90, pitch + offset + 0.08 * wave(11, phase)))
+      : null
+  return {
+    powerKw: unit?.[0] ?? null,
+    reactiveKvar: unit?.[1] ?? null,
+    windSpeed: unit?.[2] ?? null,
+    pitchDeg: pitch,
+    yawDeg: unit?.[4] ?? null,
+    blade2Deg: blade(0.2, 1),
+    blade3Deg: blade(-0.15, 2),
+    rotorRpm: seed ? (running ? seed.rotorRpm + 0.35 * wave(17) : 0) : null,
+    coolantC: seed ? seed.coolantC + 1.1 * wave(90) : null,
+    vibrationMs2: seed ? (running ? seed.vibrationMs2 + 0.14 * wave(13) : 0.04) : null,
+  }
+}
+
 export function deviceMonitorWindow(
   telemetry: EnergyTelemetry,
   id: string,
@@ -128,31 +161,11 @@ export function deviceMonitorWindow(
 ): DeviceMonitorFrame[] {
   return Array.from({ length: 61 }, (_, i) => {
     const at = end - (60 - i) * 1000
-    const available = !device || (device.communicating && device.quality === 'GOOD')
-    const unit = available ? sampleEnergyFrame(telemetry, at).units[id] : undefined
-    const seed = available && unit?.[2] != null ? device?.monitor.sensorSeed : undefined
-    const running = unit?.[9] === 1
-    const pitch = unit?.[3] ?? null
-    const elapsed = (at - telemetry.initial.at) / 1000
-    const wave = (period: number, phase = 0) =>
-      Math.sin((elapsed / period) * Math.PI * 2 + (seed?.phase ?? 0) + phase)
-    const blade = (offset: number, phase: number) =>
-      seed && pitch != null
-        ? Math.max(0, Math.min(90, pitch + offset + 0.08 * wave(11, phase)))
+    const sample =
+      !device || (device.communicating && device.quality === 'GOOD')
+        ? sampleEnergyFrame(telemetry, at)
         : null
-    return {
-      at,
-      powerKw: unit?.[0] ?? null,
-      reactiveKvar: unit?.[1] ?? null,
-      windSpeed: unit?.[2] ?? null,
-      pitchDeg: pitch,
-      yawDeg: unit?.[4] ?? null,
-      blade2Deg: blade(0.2, 1),
-      blade3Deg: blade(-0.15, 2),
-      rotorRpm: seed ? (running ? seed.rotorRpm + 0.35 * wave(17) : 0) : null,
-      coolantC: seed ? seed.coolantC + 1.1 * wave(90) : null,
-      vibrationMs2: seed ? (running ? seed.vibrationMs2 + 0.14 * wave(13) : 0.04) : null,
-    }
+    return { at, ...deviceMonitorReading(sample, id, telemetry.initial.at, device) }
   })
 }
 

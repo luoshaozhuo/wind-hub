@@ -10,7 +10,7 @@ import {
   type DeviceMonitorFrame,
 } from '../../domain/deviceOverview'
 import type { EnergyFrame } from '../../domain/energyTelemetry'
-import { formatMeasurement } from '../../utils/format'
+import { formatMeasurement, formatTimestamp } from '../../utils/format'
 import {
   baseChartOption,
   waveformLine,
@@ -64,6 +64,10 @@ const manual = computed(() => props.unit?.generationMode === 'manual')
 const activeMetrics = computed(() => metrics.filter(({ key }) => selected.value.includes(key)))
 const unitReading = computed(() => props.unit && deviceTileSnapshot(props.unit, props.liveFrame))
 const latest = computed(() => props.frames[props.frames.length - 1])
+const recentUnitAlarms = computed(() =>
+  [...(props.unit?.monitor.alarms ?? [])].sort((a, b) => b.at - a.at).slice(0, 3),
+)
+const alarmLevels = { error: '故障', warning: '告警', info: '提示' } as const
 const summaryReadings = computed<{ label: string; value: string; unit?: string }[]>(() => {
   const unit = props.unit
   if (!unit) return []
@@ -280,6 +284,30 @@ const option = computed<EChartsOption>(() => {
             </dd>
           </div>
         </dl>
+        <details v-if="recentUnitAlarms.length" class="device-info-alarms">
+          <summary>{{ online ? '最近告警' : '历史告警' }}（{{ recentUnitAlarms.length }}）</summary>
+          <ul>
+            <li v-for="alarm in recentUnitAlarms" :key="alarm.id">
+              <el-tag
+                size="small"
+                effect="plain"
+                :type="
+                  alarm.level === 'error'
+                    ? 'danger'
+                    : alarm.level === 'warning'
+                      ? 'warning'
+                      : 'info'
+                "
+              >
+                {{ alarmLevels[alarm.level] }}
+              </el-tag>
+              <span>{{ alarm.message }}</span>
+              <time class="app-caption" :datetime="new Date(alarm.at).toISOString()">{{
+                formatTimestamp(new Date(alarm.at))
+              }}</time>
+            </li>
+          </ul>
+        </details>
       </section>
       <section class="device-drawer-section" aria-labelledby="device-control-heading">
         <div class="device-drawer-status device-trend-header">
@@ -542,6 +570,26 @@ const option = computed<EChartsOption>(() => {
   font-variant-numeric: tabular-nums;
   font-size: var(--app-font-body);
   font-weight: var(--app-font-weight-semibold);
+}
+.device-info-alarms {
+  color: var(--app-text-regular);
+  font-size: var(--app-font-body);
+}
+.device-info-alarms summary {
+  width: fit-content;
+  cursor: pointer;
+}
+.device-info-alarms ul {
+  margin: var(--app-space-1) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.device-info-alarms li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--app-space-1) var(--app-space-2);
+  padding-block: var(--app-space-1);
 }
 .device-control-board {
   display: grid;

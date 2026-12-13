@@ -31,6 +31,7 @@ const props = defineProps<{
   chartLabel?: string
   legendItems?: readonly { id: string; label: string }[]
   omitTitle?: boolean
+  viewportHeight?: number
   laneHeight?: TrendLaneHeight
   axisRanges?: Readonly<Partial<Record<string, { min: number; max: number }>>>
   ratedKw?: number
@@ -73,7 +74,7 @@ const chartTop = 45
 const chartHeight = computed(() => {
   const laneCount = props.laneHeight ? renderedAxes.value.length : axes.value.length
   const pitch = props.laneHeight ? trendLaneHeights[props.laneHeight] : props.omitTitle ? 86 : 82
-  return chartTop + 24 + Math.max(1, laneCount) * pitch
+  return props.viewportHeight ?? chartTop + 24 + Math.max(1, laneCount) * pitch
 })
 const option = computed<EChartsOption>(() => {
   const base = baseChartOption()
