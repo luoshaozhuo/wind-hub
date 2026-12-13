@@ -110,10 +110,11 @@ const frames = computed(() =>
 const observedAt = computed(() =>
   takeView.value && frames.value.length
     ? frames.value[frames.value.length - 1]!.at
-    : trendEnd.value,
+    : recorder.value.paused.value
+      ? trendEnd.value
+      : liveNow.value,
 )
 const selectedSample = computed(() => liveSample.value.units[device.value] ?? [])
-const canSwitchSingle = computed(() => onDevice.value && !!data.value && !busy.value)
 const isFiniteNumber = (value: number | null | undefined): value is number =>
   typeof value === 'number' && Number.isFinite(value)
 const metricNumber = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 1 })
@@ -198,6 +199,7 @@ async function submit(operation: EnergyOperation, label: string, done?: () => vo
   }
   operate(operation, {
     onSuccess: () => {
+      liveNow.value = Date.now()
       done?.()
       if (operation.action === 'set-unit-target') {
         const unit = operation.channel === 'P' ? 'kW' : 'kvar'
@@ -368,7 +370,8 @@ function submitTarget() {
                 @time-cursor="moveCursor('farm', $event)"
               />
               <EnergyResponseMetrics
-                :feedback="data.feedback ?? undefined"
+                :feedback="farmRecorder.reviewing.value ? undefined : (data.feedback ?? undefined)"
+                :reviewing="farmRecorder.reviewing.value"
                 :telemetry="data.telemetry"
                 :observed-at="observedAt"
               />
@@ -386,19 +389,6 @@ function submitTarget() {
       </template>
       <template v-else-if="onDevice">
         <WorkbenchPanel compact title="机组信息">
-          <template #actions>
-            <el-button
-              size="small"
-              :disabled="!canSwitchSingle"
-              @click="
-                submit(
-                  { action: 'set-enabled', enabled: !data.enabled },
-                  data.enabled ? '停用单机模拟操作' : '启用单机模拟操作',
-                )
-              "
-              >{{ data.enabled ? '停用单机模拟操作' : '启用单机模拟操作' }}</el-button
-            >
-          </template>
           <dl class="single-summary" aria-label="单机当前状态">
             <div>
               <dt class="app-caption">机组 / 运行状态</dt>
@@ -450,7 +440,6 @@ function submitTarget() {
                 v-model:device="device"
                 :devices="data.devices"
                 :sample="selectedSample"
-                :enabled="data.enabled"
                 :busy="busy"
                 :device-locked="takeView"
                 @operation="submit"

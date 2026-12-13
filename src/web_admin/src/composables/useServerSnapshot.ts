@@ -43,6 +43,7 @@ export function useServerSnapshot(overviewEnabled: Readonly<Ref<boolean>>) {
   watch(
     () => settings.data.value,
     (data) => data && configStore.syncFromServer({ settings: data }),
+    { immediate: true },
   )
   watch(
     () => definitions.data.value,

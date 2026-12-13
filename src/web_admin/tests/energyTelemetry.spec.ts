@@ -39,15 +39,29 @@ describe('aligned mock observation and response', () => {
     expect(result.rise).toBeGreaterThan(0)
     expect(result.settling).toBeGreaterThan(result.rise!)
   })
+  it('counts through a constrained downward response without calling the requested target achieved', () => {
+    const state = manual()
+    applyEnergyOperation(state, { action: 'set-target', channel: 'P', target: 3000 }, commandTime)
+    expect(state.feedback).toMatchObject({ status: 'limited', actual: 3250 })
+    const get = (seconds: number) =>
+      energyResponse(state.telemetry, state.feedback!, commandTime + seconds * 1000)
+    expect(get(-1)).toEqual({ state: 'not-available' })
+    expect(get(3)).toMatchObject({ state: 'sampling', elapsed: 3, riseElapsed: expect.any(Number) })
+    expect(get(10)).toMatchObject({ state: 'sampling', elapsed: 10, rise: expect.any(Number) })
+    const end = get(21)
+    expect(end).toMatchObject({ state: 'steady', elapsed: 15, settling: 15, overshoot: 0 })
+    if (!('steadyError' in end)) throw new Error('missing error')
+    expect(end.steadyError).toBeLessThan(-249)
+    expect(get(30)).toEqual(end)
+  })
   it('limited or blocked operations cannot be reported as accurately tracking the target', () => {
     const state = manual()
     applyEnergyOperation(state, { action: 'set-target', channel: 'P', target: 9000 }, commandTime)
-    expect(energyResponse(state.telemetry, state.feedback!, commandTime + 21_000)).toMatchObject({
-      state: 'timed-out',
-      rise: null,
-      settling: null,
-      steadyError: 2750,
-    })
+    const limited = energyResponse(state.telemetry, state.feedback!, commandTime + 21_000)
+    expect(limited).toMatchObject({ state: 'steady' })
+    if (!('steadyError' in limited)) throw new Error('missing limited-step error')
+    expect(limited.steadyError).toBeGreaterThanOrEqual(2750)
+    expect(limited.steadyError).toBeLessThan(2770)
     applyEnergyOperation(state, {
       action: 'set-device-enabled',
       device: 'WTG-01',

@@ -7,6 +7,7 @@ export function energyResponse(
   feedback: EnergyFeedback,
   observedAt: number,
 ) {
+  if (observedAt < feedback.at) return { state: 'not-available' } as const
   if (feedback.status === 'blocked') return { state: 'blocked' } as const
   const command = telemetry.changes.find(
     ({ channel, issued, frame }) =>
@@ -34,19 +35,21 @@ export function energyResponse(
   )
   if (values.some((value) => value == null)) return { state: 'not-available' } as const
   const full = values as number[]
-  const target = feedback.target
-  const step = target - start
-  if (Math.abs(step) < 0.1) return { state: 'not-available' } as const
+  // A limited command can still have a measurable transition to its attainable output.
+  const endpoint = feedback.status === 'limited' ? feedback.actual : feedback.target
+  const step = endpoint - start
+  if (Math.abs(step) < 0.1)
+    return { state: 'no-step', steadyError: feedback.target - full[full.length - 1]! } as const
   const tolerance = Math.abs(step) * 0.02
   // At least three seconds in band (four consecutive observations).
   const settlingIndex = full.findIndex(
     (_, i) =>
       i + 3 < full.length &&
-      full.slice(i, i + 4).every((value) => Math.abs(value - target) <= tolerance),
+      full.slice(i, i + 4).every((value) => Math.abs(value - endpoint) <= tolerance),
   )
   if (interruption && settlingIndex < 0) return { state: 'not-available' } as const
   const samples = settlingIndex < 0 ? full : full.slice(0, settlingIndex + 4)
-  const steadyError = target - samples[samples.length - 1]!
+  const steadyError = feedback.target - samples[samples.length - 1]!
   function crossing(threshold: number) {
     const normalized = samples.map((value) => (value - start!) / step)
     const n = normalized.findIndex((value) => value >= threshold)
@@ -57,14 +60,15 @@ export function energyResponse(
   }
   const t10 = crossing(0.1),
     t90 = crossing(0.9)
-  const overshoot = Math.max(0, ...samples.map((value) => (value - target) / step)) * 100
+  const overshoot = Math.max(0, ...samples.map((value) => (value - endpoint) / step)) * 100
   const state =
     settlingIndex >= 0 ? 'steady' : available >= energyResponseSeconds ? 'timed-out' : 'sampling'
   return {
     state,
     rise: t10 === null || t90 === null ? null : t90 - t10,
     overshoot,
-    settling: settlingIndex < 0 ? null : settlingIndex,
+    settling: settlingIndex < 0 ? null : settlingIndex + 3,
+    riseElapsed: t10 === null ? null : (t90 ?? samples.length - 1) - t10,
     steadyError,
     elapsed: samples.length - 1,
   } as const

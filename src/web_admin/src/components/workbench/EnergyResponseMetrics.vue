@@ -6,6 +6,7 @@ import { energyResponse } from '../../domain/energyResponse'
 
 const props = defineProps<{
   feedback?: EnergyFeedback
+  reviewing?: boolean
   telemetry: EnergyTelemetry
   observedAt: number
 }>()
@@ -19,20 +20,32 @@ const status = computed(() => {
     case 'sampling':
       return '观测中 · ' + value.elapsed + ' s'
     case 'steady':
-      return '已稳定'
+      return props.feedback?.status === 'limited' ? '容量受限，出力已稳定' : '已稳定'
     case 'timed-out':
       return props.feedback?.status === 'limited' ? '容量受限，未稳定' : '观察期内未稳定'
+    case 'no-step':
+      return props.feedback?.status === 'limited' ? '容量受限，出力无阶跃' : '未发生阶跃'
     case 'blocked':
       return '未执行'
     case 'not-available':
       return '无完整响应'
     default:
-      return '等待手动指令'
+      return props.reviewing ? '录波未关联阶跃统计' : '等待手动指令'
   }
 })
 const fmt = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 1 })
 const display = (value: number | null | undefined, suffix: string) =>
   value == null ? '—' : fmt.format(value) + suffix
+const settling = computed(() => {
+  const result = response.value
+  if (!result || !('elapsed' in result)) return '—'
+  if (result.state === 'sampling') return display(result.elapsed, ' s') + ' · 计时中'
+  if (result.state === 'timed-out') return display(result.elapsed, ' s') + ' · 未稳定'
+  return display(result.settling, ' s')
+})
+const error = computed(() =>
+  response.value && 'steadyError' in response.value ? response.value.steadyError : null,
+)
 const measured = computed(() =>
   response.value && 'rise' in response.value ? response.value : null,
 )
@@ -47,20 +60,32 @@ const measured = computed(() =>
     </p>
     <dl>
       <div>
-        <dt title="指令阶跃 10% 至 90% 的过渡时间">上升时间</dt>
-        <dd>{{ display(measured?.rise, ' s') }}</dd>
+        <dt title="按阶跃方向计算 10% 到 90%，同样适用于下降；容量受限时参考可达出力">
+          10–90% 响应时间
+        </dt>
+        <dd>
+          {{
+            measured?.state === 'sampling' &&
+            measured.rise === null &&
+            measured.riseElapsed !== null
+              ? display(measured.riseElapsed, ' s') + ' · 计时中'
+              : display(measured?.rise, ' s')
+          }}
+        </dd>
       </div>
       <div>
         <dt>超调量</dt>
         <dd>{{ display(measured?.overshoot, '%') }}</dd>
       </div>
       <div>
-        <dt title="首次进入目标误差带 ±2%，并连续保持至少 3 秒">稳定时间</dt>
-        <dd>{{ display(measured?.settling, ' s') }}</dd>
+        <dt title="计时直到出力进入阶跃幅值 ±2% 的稳定带并连续保持 3 秒；容量受限时以可达出力为准">
+          稳定时间
+        </dt>
+        <dd>{{ settling }}</dd>
       </div>
       <div>
-        <dt title="观测过程中显示当前误差；结束后保留最后的误差">稳态误差</dt>
-        <dd>{{ display(measured?.steadyError, ' ' + unit) }}</dd>
+        <dt title="请求目标减实测；观测中实时更新，结束后保留最后的误差">稳态误差</dt>
+        <dd>{{ display(error, ' ' + unit) }}</dd>
       </div>
     </dl>
   </div>

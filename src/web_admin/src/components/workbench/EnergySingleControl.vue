@@ -1,13 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { energyUnitModes, energyUnitTargetLimits } from '../../domain/workbench'
+import { energyUnitTargetLimits } from '../../domain/workbench'
 import type { EnergyChannel, EnergyDevice, EnergyOperation } from '../../domain/workbench'
 
 const props = defineProps<{
   devices: readonly EnergyDevice[]
   sample: readonly (number | null)[]
   device: string
-  enabled: boolean
   busy: boolean
   deviceLocked?: boolean
 }>()
@@ -16,12 +15,12 @@ const emit = defineEmits<{
   operation: [value: EnergyOperation, label: string]
 }>()
 const channels = [
-  { id: 'P', label: '有功', unit: 'kW', measured: 'measuredKw', allocated: 'allocatedKw' },
-  { id: 'Q', label: '无功', unit: 'kvar', measured: 'measuredKvar', allocated: 'allocatedKvar' },
+  { id: 'P', label: '有功', unit: 'kW', allocated: 'allocatedKw' },
+  { id: 'Q', label: '无功', unit: 'kvar', allocated: 'allocatedKvar' },
 ] as const
 type Channel = (typeof channels)[number]
 const unit = computed(() => props.devices.find(({ id }) => id === props.device))
-const ready = computed(() => props.enabled && !!unit.value?.communicating && !!unit.value.ready)
+const ready = computed(() => !!unit.value?.communicating && !!unit.value.ready)
 const manual = computed(() => unit.value?.generationMode === 'manual')
 const drafts = ref<Partial<Record<EnergyChannel, number>>>({})
 watch(
@@ -35,21 +34,30 @@ function chooseDevice(value: unknown) {
   const entry = props.devices.find(({ id }) => id === value)
   if (!props.busy && !props.deviceLocked && entry) emit('update:device', entry.id)
 }
-function chooseMode(value: unknown) {
-  const next = energyUnitModes.find(({ id }) => id === value)
-  if (!unit.value || props.busy || !ready.value || !next || next.id === unit.value.generationMode)
+function toggleEngagement(value: unknown) {
+  const current = unit.value
+  if (
+    !current ||
+    props.busy ||
+    !ready.value ||
+    typeof value !== 'boolean' ||
+    value === !manual.value
+  )
     return
   emit(
     'operation',
-    { action: 'set-unit-mode', device: unit.value.id, mode: next.id },
-    '将 ' + unit.value.id + ' 的发电模式切换为' + next.label,
+    { action: 'set-unit-engaged', device: current.id, engaged: value },
+    current.id + (value ? ' 投入控制' : ' 退出投入'),
   )
 }
+const measurement = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 1 })
+const power = (value: number | null | undefined, unit: string) =>
+  value == null || !Number.isFinite(value) ? '—' : measurement.format(value) + ' ' + unit
 function toggleAuthorization(channel: EnergyChannel) {
   const active = unit.value
   if (!active || props.busy) return
   const turnOn = !active.authorized[channel]
-  if (turnOn && !ready.value) return
+  if (turnOn && (!ready.value || !manual.value)) return
   emit(
     'operation',
     { action: 'set-device-enabled', device: active.id, channel, enabled: turnOn },
@@ -82,8 +90,8 @@ const interlock = computed(() => {
   if (!unit.value) return ''
   if (!unit.value.communicating) return '机组通信中断'
   if (!unit.value.ready) return unit.value.reason || '机组不可控'
-  if (!props.enabled) return '单机模拟操作未启用'
-  if (!manual.value) return '切换到手动模式后可提交单机目标'
+  if (!manual.value) return '退出投入后可手工设定'
+  if (!unit.value.monitor.running) return '机组停机，不能提交功率'
   return ''
 })
 </script>
@@ -101,21 +109,16 @@ const interlock = computed(() => {
           <el-option v-for="item in devices" :key="item.id" :label="item.id" :value="item.id" />
         </el-select>
       </el-form-item>
-      <el-form-item label="发电模式">
-        <el-select
-          :model-value="unit?.generationMode"
-          aria-label="单机发电模式"
+      <div class="unit-engagement-row">
+        <label class="app-caption" for="unit-engagement">投入</label>
+        <el-switch
+          id="unit-engagement"
+          aria-label="单机投入"
+          :model-value="!!unit && !manual"
           :disabled="busy || !ready"
-          @update:model-value="chooseMode"
-        >
-          <el-option
-            v-for="item in energyUnitModes"
-            :key="item.id"
-            :label="item.label"
-            :value="item.id"
-          />
-        </el-select>
-      </el-form-item>
+          @change="toggleEngagement"
+        />
+      </div>
     </el-form>
     <p class="app-caption energy-unit-interlock" role="status">{{ interlock || '\u00a0' }}</p>
     <div v-if="unit" class="energy-unit-channels">
@@ -131,7 +134,7 @@ const interlock = computed(() => {
             link
             size="small"
             :type="unit.authorized[channel.id] ? 'info' : 'primary'"
-            :disabled="busy || (!unit.authorized[channel.id] && !ready)"
+            :disabled="busy || (!unit.authorized[channel.id] && (!ready || !manual))"
             :aria-label="
               (unit.authorized[channel.id] ? '撤销' : '启用') + ' ' + channel.id + ' 授权'
             "
@@ -142,23 +145,15 @@ const interlock = computed(() => {
         <dl class="energy-unit-measurement">
           <div>
             <dt class="app-caption">实测</dt>
-            <dd class="app-metric">
+            <dd>
               {{
-                unit.communicating && sample[channel.id === 'P' ? 0 : 1] != null
-                  ? sample[channel.id === 'P' ? 0 : 1] + ' ' + channel.unit
-                  : '—'
+                power(unit.communicating ? sample[channel.id === 'P' ? 0 : 1] : null, channel.unit)
               }}
             </dd>
           </div>
           <div>
             <dt class="app-caption">最近设定</dt>
-            <dd>
-              {{
-                unit[channel.allocated] === null
-                  ? '—'
-                  : unit[channel.allocated] + ' ' + channel.unit
-              }}
-            </dd>
+            <dd>{{ power(unit[channel.allocated], channel.unit) }}</dd>
           </div>
         </dl>
         <div class="energy-unit-command">
@@ -224,7 +219,7 @@ const interlock = computed(() => {
 }
 .energy-unit-measurement {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--app-space-2);
   margin-block: var(--app-space-2) var(--app-space-3);
 }
@@ -235,5 +230,17 @@ const interlock = computed(() => {
 .energy-unit-command .el-input-number {
   flex: 1 1 var(--app-field-width-sm);
   min-width: 0;
+}
+.unit-engagement-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.energy-unit-measurement dd {
+  margin-block: var(--app-space-1) 0;
+  color: var(--app-text-primary);
+  font-size: var(--app-font-label);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 </style>

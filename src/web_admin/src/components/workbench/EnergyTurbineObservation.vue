@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 import type { EChartsOption } from 'echarts'
 import { useTrendPreference } from '../../composables/useTrendPreference'
 import WorkbenchChart from './WorkbenchChart.vue'
-import { ElCard } from 'element-plus'
+import { energyUnitAxisRanges } from '../../domain/energyAxisRange'
 import WorkbenchPanel from './WorkbenchPanel.vue'
 import {
   baseAxisLabel,
@@ -52,6 +52,12 @@ const observed = computed(() => metrics.filter(({ key }) => variables.value.incl
 watch([selected, observed], () => emit('clearCursor'))
 const options = computed(() => {
   const base = baseChartOption()
+  const compact = !props.fixed
+  const bounds = energyUnitAxisRanges(
+    props.frames,
+    props.devices.map(({ id }) => id),
+  )
+  const text = baseAxisLabel()
   return Object.fromEntries(
     visible.value
       .filter((d) => d.communicating)
@@ -60,12 +66,28 @@ const options = computed(() => {
         const option: EChartsOption = {
           ...base,
           color: colors,
-          legend: workbenchTrendLegend(base.textStyle),
+          title: {
+            text: device.id,
+            left: 'center',
+            top: 2,
+            textStyle: { ...base.textStyle, fontWeight: 'normal' },
+          },
+          legend: compact ? { show: false } : workbenchTrendLegend(base.textStyle),
+
           grid: {
-            top: 54,
+            top: compact ? 40 : 68,
             bottom: 25,
-            left: 44,
-            right: observed.value.length === 3 ? 94 : observed.value.length === 2 ? 48 : 17,
+            left: compact ? 33 : 44,
+            right:
+              observed.value.length === 3
+                ? compact
+                  ? 67
+                  : 94
+                : observed.value.length === 2
+                  ? compact
+                    ? 38
+                    : 48
+                  : 17,
           },
           xAxis: {
             type: 'time',
@@ -74,8 +96,12 @@ const options = computed(() => {
               props.frames.length === 1
                 ? props.frames[0]!.at + 1000
                 : props.frames[props.frames.length - 1]?.at,
-            splitNumber: 4,
-            axisLabel: { ...baseAxisLabel(), hideOverlap: true },
+            splitNumber: compact ? 2 : 4,
+            axisLabel: {
+              ...text,
+              hideOverlap: true,
+              formatter: compact ? '{HH}:{mm}' : '{HH}:{mm}:{ss}',
+            },
             axisLine: baseAxisLine(),
             axisPointer: { snap: true },
           },
@@ -83,9 +109,17 @@ const options = computed(() => {
             type: 'value',
             name: metric.unit,
             position: i === 0 ? 'left' : 'right',
-            offset: i === 2 ? 46 : 0,
+            offset: i === 2 ? (compact ? 32 : 46) : 0,
+            ...bounds[metrics.indexOf(metric)],
             nameTextStyle: { ...baseAxisLabel(), color: colors[i] },
-            axisLabel: { ...baseAxisLabel(), color: colors[i] },
+            axisLabel: {
+              ...text,
+              color: colors[i],
+              hideOverlap: true,
+              formatter: compact
+                ? (value: number) => (Math.abs(value) >= 1000 ? value / 1000 + 'k' : String(value))
+                : undefined,
+            },
             splitNumber: 3,
             splitLine: { ...baseSplitLine(), show: i === 0 },
             scale: true,
@@ -112,6 +146,7 @@ const options = computed(() => {
   <component
     :is="fixed ? 'section' : WorkbenchPanel"
     v-bind="fixed ? { 'aria-label': '机组观测' } : { compact: true, title: '机组观测' }"
+    class="observation-section"
   >
     <slot name="actions" />
     <div class="observation-filters">
@@ -151,16 +186,7 @@ const options = computed(() => {
       :image-size="56"
     />
     <div v-else class="observation-cards" :class="{ 'observation-fixed': fixed }">
-      <component
-        :is="fixed ? 'div' : ElCard"
-        v-for="d in visible"
-        :key="d.id"
-        :shadow="fixed ? undefined : 'never'"
-      >
-        <div class="observation-card-heading">
-          <h3 class="app-panel-title">{{ d.id }}</h3>
-          <span class="app-caption">{{ d.group }}</span>
-        </div>
+      <div v-for="d in visible" :key="d.id" class="observation-card">
         <WorkbenchChart
           v-if="d.communicating && options[d.id]"
           :option="options[d.id]!"
@@ -174,8 +200,11 @@ const options = computed(() => {
           "
           @time-cursor="emit('timeCursor', d.id, $event)"
         />
-        <el-empty v-else description="通信中断，暂无有效观测值" :image-size="56" />
-      </component>
+        <div v-else class="observation-offline">
+          <span class="app-panel-title">{{ d.id }}</span>
+          <span class="app-caption">通信中断，暂无有效观测值</span>
+        </div>
+      </div>
     </div>
   </component>
 </template>
@@ -190,19 +219,48 @@ const options = computed(() => {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--app-field-width-md)), 1fr));
   margin-bottom: var(--app-space-3);
 }
-.observation-cards {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 25rem), 1fr));
+.observation-section {
+  container-type: inline-size;
+  min-width: 0;
 }
-.observation-fixed .workbench-chart {
+.observation-cards {
+  grid-template-columns: minmax(0, 1fr);
+}
+.observation-card {
+  min-width: 0;
+  border: 1px solid var(--app-border-soft);
+  border-radius: var(--app-control-radius);
+}
+.observation-card .workbench-chart,
+.observation-offline {
+  height: var(--app-chart-height-sm);
+}
+.observation-offline {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--app-space-2);
+}
+.observation-fixed .observation-card {
+  border: 0;
+}
+.observation-fixed .workbench-chart,
+.observation-fixed .observation-offline {
   height: var(--app-chart-height-lg);
 }
-.observation-card-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: var(--app-space-2);
+@container (min-width: 31rem) {
+  .observation-cards:not(.observation-fixed) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
-.observation-card-heading h3 {
-  margin: 0;
+@container (min-width: 46rem) {
+  .observation-cards:not(.observation-fixed) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@container (min-width: 60rem) {
+  .observation-cards:not(.observation-fixed) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 </style>

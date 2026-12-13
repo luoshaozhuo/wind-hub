@@ -159,6 +159,7 @@ export type EnergyOperation =
   | { action: 'set-control-devices'; devices: string[] }
   | { action: 'set-device-enabled'; device: string; channel: EnergyChannel; enabled: boolean }
   | { action: 'set-target'; channel: EnergyChannel; target: number }
+  | { action: 'set-unit-engaged'; device: string; engaged: boolean }
   | { action: 'set-unit-mode'; device: string; mode: EnergyUnitMode }
   | { action: 'set-unit-target'; device: string; channel: EnergyChannel; target: number }
   | { action: 'set-unit-running'; device: string; running: boolean }

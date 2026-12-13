@@ -58,6 +58,22 @@ describe('energy console Mock control', () => {
     applyEnergyOperation(state, { action: 'set-target', channel: 'Q', target: 150 }, at + 4000)
     expect(state.feedback).toMatchObject({ status: 'applied', units: 1, actual: 150 })
   })
+  it('uses explicit unit disengagement for manual P/Q without a global button', () => {
+    const state = makeEnergyState(at)
+    const set = { action: 'set-unit-target', device: 'WTG-01', channel: 'P', target: 1250 } as const
+    const change = (device: string, engaged: boolean) =>
+      applyEnergyOperation(state, { action: 'set-unit-engaged', device, engaged }, at)
+    expect(state.enabled).toBe(false)
+    expect(applyEnergyOperation(state, set, at)?.status).toBe(409)
+    expect(change('WTG-05', false)?.status).toBe(409)
+    expect(change('WTG-01', false)).toBeUndefined()
+    expect(state.telemetry.changes).toHaveLength(0)
+    expect(applyEnergyOperation(state, set, at)).toBeUndefined()
+    expect(state.devices[0]?.allocatedKw).toBe(1250)
+    expect(change('WTG-01', true)).toBeUndefined()
+    expect(applyEnergyOperation(state, { ...set, channel: 'Q' }, at)?.status).toBe(409)
+    expect(state.telemetry.changes).toHaveLength(1)
+  })
   it('reports the P target and preserves unparticipating measurements', () => {
     const state = manualState()
     applyEnergyOperation(state, { action: 'set-target', channel: 'P', target: 5200 }, at)

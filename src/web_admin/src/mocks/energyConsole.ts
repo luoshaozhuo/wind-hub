@@ -120,9 +120,19 @@ export function applyEnergyOperation(state: EnergyState, op: EnergyOperation, at
       const unit = state.devices.find(({ id }) => id === op.device)
       if (!unit || !isChannel(op.channel) || typeof op.enabled !== 'boolean')
         return bad('机组、通道或授权参数无效。')
-      if (op.enabled && (!state.enabled || !unit.communicating || !unit.ready))
-        return bad('全场未启用或机组不可控，不能新增授权。', 409)
+      if (
+        op.enabled &&
+        ((!state.enabled && unit.generationMode !== 'manual') || !unit.communicating || !unit.ready)
+      )
+        return bad('机组不可控或尚未退出投入，不能新增授权。', 409)
       unit.authorized[op.channel] = op.enabled
+      return
+    }
+    case 'set-unit-engaged': {
+      const unit = state.devices.find(({ id }) => id === op.device)
+      if (!unit || typeof op.engaged !== 'boolean') return bad('机组或投入参数无效。')
+      if (!unit.communicating || !unit.ready) return bad('机组不可控，不能切换投入。', 409)
+      unit.generationMode = op.engaged ? 'follow-farm' : 'manual'
       return
     }
     case 'set-unit-mode': {
@@ -186,14 +196,13 @@ export function applyEnergyOperation(state: EnergyState, op: EnergyOperation, at
       const unit = state.devices.find(({ id }) => id === op.device)
       if (!unit || !isChannel(op.channel)) return bad('机组或目标通道无效。')
       if (
-        !state.enabled ||
         !unit.communicating ||
         !unit.ready ||
         !unit.monitor.running ||
         unit.generationMode !== 'manual' ||
         !unit.authorized[op.channel]
       )
-        return bad('需要全场启用、机组运行、单机手动及对应通道授权。', 409)
+        return bad('需要机组就绪、运行、退出投入及对应通道授权。', 409)
       const { min, max } = energyUnitTargetLimits[op.channel]
       if (!Number.isFinite(op.target) || op.target < min || op.target > max)
         return bad('单机目标值超出范围。')

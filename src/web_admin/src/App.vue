@@ -364,13 +364,13 @@ const energySection = computed(() =>
             />
           </el-tabs>
           <template v-if="menu === 'Overview' && WORKBENCH_MOCK">
+            <el-skeleton v-if="settingsPending" :rows="3" animated />
             <SystemOverviewPage
-              v-if="activeSite"
-              :key="activeSite"
+              v-else-if="activeSite"
+              :key="JSON.stringify([activeSite, configStore.systemInfo.siteId.trim()])"
               :site-id="activeSite"
               :seeded="activeSite === configStore.systemInfo.siteId.trim()"
             />
-            <el-skeleton v-else-if="settingsPending" :rows="3" animated />
             <el-card v-else shadow="never">
               <el-empty description="尚未配置风场">
                 <el-button type="primary" class="app-primary-action" @click="openSiteConfig"
