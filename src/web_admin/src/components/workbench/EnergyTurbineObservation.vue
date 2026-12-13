@@ -117,7 +117,7 @@ const series = computed(() =>
           <el-option v-for="d in devices" :key="d.id" :label="d.id" :value="'unit:' + d.id" />
         </el-option-group>
       </el-select>
-      <EnergyVariableSelect v-model="fleetSignals" label="观测变量" />
+      <EnergyVariableSelect v-model="fleetSignals" label="观测变量" show-label />
       <el-select
         v-model="overlays"
         aria-label="额外选项"

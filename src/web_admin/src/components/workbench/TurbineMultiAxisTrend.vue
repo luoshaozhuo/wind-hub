@@ -16,6 +16,7 @@ import {
   workbenchTrendPalette,
   workbenchYGradient,
 } from '../../utils/chartTheme'
+import { formatMeasurement } from '../../utils/format'
 import WorkbenchChart from './WorkbenchChart.vue'
 
 const props = defineProps<{
@@ -165,7 +166,12 @@ const option = computed<EChartsOption>(() => {
           silent: true,
           symbol: 'none',
           lineStyle: { type: 'dotted', color, opacity: 0.8 },
-          label: { formatter: '{b} {c}', color: text.color, position: 'insideEndTop' },
+          label: {
+            formatter: ({ name, value }) =>
+              name + ' ' + (typeof value === 'number' ? formatMeasurement(value, 7) : '—'),
+            color: text.color,
+            position: 'insideEndTop',
+          },
           data: references,
         },
         tooltip: {
