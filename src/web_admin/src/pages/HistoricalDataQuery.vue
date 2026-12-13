@@ -173,78 +173,75 @@ const columns = ref(2)
     >
       <el-form
         label-position="top"
+        size="default"
         class="workbench-query history-filter"
         :disabled="busy"
         @submit.prevent="query"
       >
-        <div class="history-filter-targets">
-          <el-form-item label="机组或分组">
-            <TurbineScopeSelect v-model="scope" :disabled="!seeded || busy" />
-          </el-form-item>
-          <el-form-item label="测点">
-            <el-select
-              v-model="pointIds"
-              aria-label="测点"
-              multiple
-              filterable
-              clearable
-              placeholder="选择测点"
-              :disabled="!seeded"
-            >
-              <template #tag>
-                <el-tag
-                  v-if="pointIds.length"
-                  size="small"
-                  type="info"
-                  :title="
-                    analysisPoints
-                      .filter((p) => pointIds.includes(p.id))
-                      .map((p) => p.label)
-                      .join('、')
-                  "
-                  >已选 {{ pointIds.length }} 项</el-tag
-                >
-              </template>
-              <el-option
-                v-for="point in seeded ? analysisPoints : []"
-                :key="point.id"
-                :label="point.label"
-                :value="point.id"
-              />
-            </el-select>
-          </el-form-item>
-        </div>
-        <div class="history-filter-period">
-          <el-form-item label="开始时间">
-            <el-date-picker v-model="start" type="datetime" aria-label="开始时间" />
-          </el-form-item>
-          <el-form-item label="结束时间">
-            <el-date-picker v-model="end" type="datetime" aria-label="结束时间" />
-          </el-form-item>
-          <div class="history-filter-submit" role="group" aria-label="查询与下载">
-            <el-button
-              type="primary"
-              class="app-primary-action"
-              native-type="submit"
-              :loading="querying"
-              :disabled="!canQuery"
-              >查询</el-button
-            >
-            <span class="history-download" :title="downloadTitle">
-              <el-button
-                :icon="Download"
-                :loading="exporting"
-                :disabled="!canDownload"
-                @click="exportSamples"
+        <el-form-item label="机组或分组">
+          <TurbineScopeSelect v-model="scope" :disabled="!seeded || busy" />
+        </el-form-item>
+        <el-form-item label="测点">
+          <el-select
+            v-model="pointIds"
+            aria-label="测点"
+            multiple
+            filterable
+            clearable
+            placeholder="选择测点"
+            :disabled="!seeded"
+          >
+            <template #tag>
+              <el-tag
+                v-if="pointIds.length"
+                size="small"
+                type="info"
+                :title="
+                  analysisPoints
+                    .filter((p) => pointIds.includes(p.id))
+                    .map((p) => p.label)
+                    .join('、')
+                "
+                >已选 {{ pointIds.length }} 项</el-tag
               >
-                下载 CSV
-              </el-button>
-            </span>
-          </div>
-          <el-form-item label="每行机组数" class="trend-column-field">
-            <TurbineColumnSelect v-model="columns" />
-          </el-form-item>
+            </template>
+            <el-option
+              v-for="point in seeded ? analysisPoints : []"
+              :key="point.id"
+              :label="point.label"
+              :value="point.id"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="开始时间">
+          <el-date-picker v-model="start" type="datetime" aria-label="开始时间" />
+        </el-form-item>
+        <el-form-item label="结束时间">
+          <el-date-picker v-model="end" type="datetime" aria-label="结束时间" />
+        </el-form-item>
+        <div class="history-filter-submit" role="group" aria-label="查询与下载">
+          <el-button
+            type="primary"
+            class="app-primary-action"
+            native-type="submit"
+            :loading="querying"
+            :disabled="!canQuery"
+            >查询</el-button
+          >
+          <span class="history-download" :title="downloadTitle">
+            <el-button
+              :icon="Download"
+              :loading="exporting"
+              :disabled="!canDownload"
+              @click="exportSamples"
+            >
+              下载 CSV
+            </el-button>
+          </span>
         </div>
+        <el-form-item label="每行机组数" class="trend-column-field">
+          <TurbineColumnSelect v-model="columns" size="default" />
+        </el-form-item>
       </el-form>
       <p v-if="!seeded" class="app-caption">当前风场没有模拟历史记录。</p>
       <p v-else-if="!timeValid" class="app-caption">
@@ -273,49 +270,54 @@ const columns = ref(2)
   container-type: inline-size;
 }
 .history-filter {
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   column-gap: var(--app-space-3);
   row-gap: var(--app-space-2);
-}
-.history-filter-targets,
-.history-filter-period {
-  display: grid;
   align-items: end;
-  gap: var(--app-space-2) var(--app-space-3);
-  min-width: 0;
 }
-.history-filter-targets {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-.history-filter-period {
-  grid-template-columns: repeat(2, minmax(0, 1fr)) max-content max-content;
+.history-filter > * {
+  min-inline-size: 0;
 }
 .history-filter-submit {
   display: flex;
-  flex-wrap: nowrap;
-  justify-content: flex-end;
   align-items: center;
+  flex-wrap: nowrap;
   gap: var(--app-space-2);
+  min-block-size: var(--app-control-height);
 }
 .history-download {
   display: inline-flex;
 }
-@container (min-width: 63rem) {
+.trend-column-field {
+  justify-self: end;
+}
+@container (min-width: 49rem) {
   .history-filter {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 6fr);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .history-filter-submit,
+  .trend-column-field {
+    grid-column: span 2;
   }
 }
-@container (max-width: 40rem) {
-  .history-filter-period {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+@container (min-width: 64rem) {
+  .history-filter {
+    grid-template-columns:
+      repeat(2, minmax(0, 1fr))
+      repeat(2, minmax(0, 1.25fr))
+      repeat(2, max-content);
   }
-  .history-filter-submit {
-    justify-content: flex-start;
+  .history-filter-submit,
+  .trend-column-field {
+    grid-column: auto;
   }
 }
-@container (max-width: 23rem) {
-  .history-filter-period {
+@container (max-width: 25rem) {
+  .history-filter {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .trend-column-field {
+    justify-self: start;
   }
 }
 </style>
