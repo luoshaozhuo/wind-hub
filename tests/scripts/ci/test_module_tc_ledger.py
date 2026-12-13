@@ -242,7 +242,9 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
             "tests/commander/execution/test_r1f1_control_safety.py"
             "::test_close_during_durable_admission_terminalizes_accepted_commands",
             "tests/commander/audit/test_recovery_repository.py"
-            "::test_recovery_block_survives_unknown_restart_cleanup_and_successful_decision",
+            "::test_unknown_retained_until_settlement_and_audit",
+            "tests/commander/execution/test_gateway_simulation_session.py"
+            "::test_kill_during_gateway_write_and_reconcile",
         ),
         "CMD-TC-02": (
             "tests/commander/admission/test_request_idempotency_real_sqlite.py"
@@ -413,7 +415,8 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
             "::test_read_write_areas_and_batch",
             "tests/industrial_gateway/modbus/test_modbus_server_interop.py"
             "::test_write_authorization_is_enforced",
-            "tests/industrial_gateway/ads/test_ads_server_interop.py::test_symbol_and_handle_read_write",
+            "tests/industrial_gateway/ads/test_ads_server_interop.py"
+            "::test_ads_independent_process_wire_and_reconnect",
             "tests/industrial_gateway/iec104/test_iec104_server_interop.py"
             "::test_gi_reports_quality_until_genuine_value",
             "tests/industrial_gateway/variables/test_variable_store.py"
@@ -560,14 +563,14 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
         "COMMON-TC-01": (
             "tests/contracts/test_six_module_common_rpc.py"
             "::test_registration_exposes_all_nine_common_rpcs[collector]",
-            "tests/contracts/test_service_matrix.py::test_rpc_total_is_73",
+            "tests/contracts/test_service_matrix.py::test_rpc_total_is_72",
             "tests/contracts/test_service_matrix.py"
             "::test_rpc_name_io_types_and_streaming[windhub.common.v1.CommonService.GetMetrics]",
             "tests/contracts/test_message_semantics.py"
             "::test_diagnose_response_expresses_stage_evidence_time_source_limits",
         ),
         "COMMON-TC-02": (
-            "tests/contracts/test_service_matrix.py::test_rpc_total_is_73",
+            "tests/contracts/test_service_matrix.py::test_rpc_total_is_72",
             "tests/contracts/test_six_module_common_rpc.py"
             "::test_get_config_is_typed_and_agrees_with_status[collector]",
             "tests/contracts/test_six_module_common_rpc.py"
@@ -645,9 +648,7 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
     },
     "commander": {
         "CMD-TC-01/cold-start-not-ready": ("无合法配置/未确认控制权冷启动不 READY 服务级缺"),
-        "CMD-TC-01/recover-control-entry": (
-            "RecoverDeviceControl 独立证明方完整流程仅账本侧，服务入口链缺"
-        ),
+        "CMD-TC-01/late-write": "真实 Gateway/DG 延迟写与 Commander 进程重启待联测",
         "CMD-TC-01/sigterm-native-io": (
             "SIGTERM 协议写进行中的真实原生 I/O 清理仅 FakeSession 记账"
         ),
@@ -657,9 +658,9 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
         "CMD-TC-02/audit-jetstream-ack": (
             "真实 JetStream 审计 ACK/重复投递缺（ScriptedTransport 替身）"
         ),
-        "CMD-TC-02/fencing-field-side": "现场侧 fencing 缺（账本侧 token/epoch 有证据）",
+        "CMD-TC-02/writer-exclusion": "隔离软件对端旧实例写入排除与单写者联测缺",
         "CMD-TC-03/query-rpc-surface": (
-            "分页设备/可写点、GetCommandResult/GetRequestResult 全态、"
+            "分页设备/可写点、结果查询除 UNKNOWN 外各态、"
             "GetConfig/GetServiceStatus 活动 Hash、"
             "Watch 首帧/Gap/取消、查询前后工业写计数为零等查询面基本全缺"
         ),
@@ -883,6 +884,7 @@ MODULE_TC_FILES: dict[str, dict[str, tuple[str, ...]]] = {
             "tests/commander/audit/test_persistence_service_health.py",
             "tests/commander/execution/test_r1f1_control_safety.py",
             "tests/commander/audit/test_recovery_repository.py",
+            "tests/commander/execution/test_gateway_simulation_session.py",
         ),
         "CMD-TC-02": (
             "tests/commander/admission/test_request_idempotency_real_sqlite.py",

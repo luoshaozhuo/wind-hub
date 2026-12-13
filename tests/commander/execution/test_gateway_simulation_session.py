@@ -10,20 +10,34 @@
 
 from __future__ import annotations
 
+import asyncio
+import multiprocessing
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import grpc
 import pytest
 
+from commander.application.control import CommandControl
+from commander.application.metrics import CommandMetrics
+from commander.application.persistence import BufferedJournal, PersistenceWorker
+from commander.application.queued_executor import QueuedExecutor
 from commander.application.settings import SimulationGatewayTarget
 from commander.domain.command import AcceptedCommand, CommandSpec
+from commander.infrastructure.adapters.inbound.grpc.server import CommanderRpc, _Authorized
 from commander.infrastructure.adapters.outbound.gateway import GatewaySimulationSession
+from commander.infrastructure.persistence.event_repository import EventRepository
+from contracts import commander_pb2 as cmd
+from contracts import commander_pb2_grpc as cmd_rpc
 from contracts import common_pb2 as common
 from contracts import industrial_gateway_pb2 as gw
 from contracts import industrial_gateway_pb2_grpc as gw_rpc
 from core.application.protocol_contract import WriteOutcome
+from tests.commander.component_helpers import prepare_write
 from tests.support.gateway import reserve_port
 
 pytestmark = [pytest.mark.module, pytest.mark.real_service]
@@ -380,3 +394,172 @@ async def test_raw_writes_are_refused(tmp_path: Path) -> None:
     finally:
         await session.close()
         await server.stop(1.0)
+
+
+async def test_settlement_query_never_reexecutes(tmp_path: Path) -> None:
+    service = ScriptedGatewayService(
+        evidence=[
+            gw.SimulationCommandResponse(
+                request_id="other", accepted=True, state="APPLIED", execution_id="x"
+            ),
+            gw.SimulationCommandResponse(request_id="old", accepted=True, state="PENDING"),
+            gw.SimulationCommandResponse(request_id="old", accepted=False, state="UNKNOWN"),
+            gw.SimulationCommandResponse(request_id="old", accepted=True, state="APPLIED"),
+            gw.SimulationCommandResponse(
+                request_id="old", accepted=True, state="APPLIED", execution_id="x"
+            ),
+            gw.SimulationCommandResponse(request_id="old", accepted=False, state="REJECTED"),
+        ]
+    )
+    session, peer, server = await _start(tmp_path, service)
+    try:
+        assert [await session.write_settled("old") for _ in range(6)] == [False] * 4 + [True, True]
+        assert [q.request_id for q in peer.query_calls] == ["old"] * 6
+        assert not peer.execute_calls
+    finally:
+        await session.close()
+        await server.stop(None)
+
+
+@asynccontextmanager
+async def _dispatcher(path: Path, target: SimulationGatewayTarget):
+    loop = asyncio.get_running_loop()
+    with ThreadPoolExecutor(max_workers=1) as writer:
+        journal = await loop.run_in_executor(writer, EventRepository, path)
+        await loop.run_in_executor(writer, journal.recover)
+        blocked = await loop.run_in_executor(writer, journal.recovery_blocked_devices)
+        sequence = await loop.run_in_executor(writer, journal.latest_receive_seq)
+        buffer = BufferedJournal(initial_sequence=sequence)
+        worker = PersistenceWorker(buffer, journal, writer)
+        worker.start()
+        control = CommandControl(journal, writer, buffer)
+        executor = QueuedExecutor(
+            control,
+            lambda device: GatewaySimulationSession(device, target),
+            lambda spec: spec.device_id == DEVICE_ID,
+            prepare_write,
+            initially_blocked=blocked,
+            write_timeout=15,
+        )
+        try:
+            yield executor, control
+        finally:
+            await executor.close()
+            assert await worker.stop(5)
+            await loop.run_in_executor(writer, journal.close)
+
+
+def _run_until_killed(path: Path, target: SimulationGatewayTarget) -> None:
+    async def run() -> None:
+        async with _dispatcher(path, target) as (executor, _):
+            await executor.accept(
+                [_command("old", ttl_seconds=20).spec], caller_id="em", request_id="old"
+            )
+            await asyncio.Event().wait()
+
+    asyncio.run(run())
+
+
+async def _verify_recovered_rpc(
+    executor: QueuedExecutor, control: CommandControl, ident: str, settled: bool
+) -> None:
+    """只读 RPC 不得重发或将已收敛的未知结果改判为成功。"""
+    service = SimpleNamespace(executor=executor, control=control, metrics=CommandMetrics())
+    roles = {key: (key, frozenset({"query"})) for key in ("em", "other")}
+    server = grpc.aio.server()
+    cmd_rpc.add_CommanderServiceServicer_to_server(
+        CommanderRpc(_Authorized(service, roles)), server
+    )
+    port = server.add_insecure_port("127.0.0.1:0")
+    await server.start()
+    try:
+        async with grpc.aio.insecure_channel(f"127.0.0.1:{port}") as channel:
+            client = cmd_rpc.CommanderServiceStub(channel)
+            metadata = (("authorization", "Bearer em"),)
+            one = await client.GetCommandResult(
+                cmd.GetCommandResultRequest(command_id=ident), metadata=metadata, timeout=3
+            )
+            request = cmd.GetRequestResultRequest(request_id="old")
+            batch = await client.GetRequestResult(request, metadata=metadata, timeout=3)
+            assert list(batch.commands) == [one]
+            assert batch.request_id == "old" and one.command_id == ident
+            assert batch.io_settled == one.io_settled == settled
+            assert batch.state == one.state == one.outcome == "UNKNOWN"
+            with pytest.raises(grpc.aio.AioRpcError) as denied:
+                await client.GetRequestResult(
+                    request, metadata=(("authorization", "Bearer other"),), timeout=3
+                )
+            assert denied.value.code() == grpc.StatusCode.NOT_FOUND
+            legacy = channel.unary_unary(
+                "/windhub.commander.v1.CommanderService/RecoverDeviceControl"
+            )
+            with pytest.raises(grpc.aio.AioRpcError) as retired:
+                await legacy(b"", metadata=metadata, timeout=3)
+            assert retired.value.code() == grpc.StatusCode.UNIMPLEMENTED
+    finally:
+        await server.stop(None)
+
+
+async def test_kill_during_gateway_write_and_reconcile(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """实际强杀执行器子进程，脚本化 gRPC 对端记录新旧命令次数。"""
+
+    class DelayedGateway(ScriptedGatewayService):
+        async def ExecuteSimulationCommand(self, request, context):  # noqa: N802
+            reply = await super().ExecuteSimulationCommand(request, context)
+            if len(self.execute_calls) == 1:
+                received.set()
+                await asyncio.Event().wait()
+            return reply
+
+    received = asyncio.Event()
+    peer = DelayedGateway(execute_state="APPLIED")
+    session, _, server = await _start(tmp_path, peer)
+    target = session._target
+    await session.close()
+    monkeypatch.setenv(target.token_env, "test-" + "a" * 40)
+    path = tmp_path / "interrupted.db"
+    process = multiprocessing.get_context("spawn").Process(
+        target=_run_until_killed, args=(path, target)
+    )
+    process.start()
+    try:
+        await asyncio.wait_for(received.wait(), 10)
+        process.kill()
+        await asyncio.to_thread(process.join, 5)
+        assert process.exitcode is not None and process.exitcode < 0
+        (old,) = peer.execute_calls
+        peer._evidence.append(
+            gw.SimulationCommandResponse(
+                request_id=old.request_id, accepted=True, state="PENDING", execution_id="exec-1"
+            )
+        )
+        async with _dispatcher(path, target) as (executor, control):
+            assert not await executor.isolate_device(DEVICE_ID)
+            await _verify_recovered_rpc(executor, control, old.request_id, False)
+            with pytest.raises(RuntimeError, match="device unavailable"):
+                await executor.accept([_command("next").spec], caller_id="em", request_id="next")
+            assert len(peer.execute_calls) == 1
+            executor.check_blocked_devices()
+            async with asyncio.timeout(5):
+                while executor.blocked_devices():
+                    await asyncio.sleep(0.01)
+            assert [q.request_id for q in peer.query_calls] == [old.request_id] * 2
+            (new,) = await executor.accept(
+                [_command("next").spec], caller_id="em", request_id="next"
+            )
+            assert (await executor.wait(new.command_id)).state.value == "SUCCEEDED"
+            assert new.command_id != old.request_id
+            assert [c.request_id for c in peer.execute_calls] == [old.request_id, new.command_id]
+        async with _dispatcher(path, target) as (executor, control):
+            assert not executor.blocked_devices()
+            assert await control.has_settlement(old.request_id)
+            await _verify_recovered_rpc(executor, control, old.request_id, True)
+            assert (await control.get_command(old.request_id)).state.value == "UNKNOWN"
+            assert len(peer.execute_calls) == 2
+    finally:
+        if process.is_alive():
+            process.kill()
+            await asyncio.to_thread(process.join, 5)
+        await server.stop(None)

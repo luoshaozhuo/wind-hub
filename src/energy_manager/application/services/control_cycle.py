@@ -502,6 +502,14 @@ class CycleCoordinator:
         with self._lock:
             return self._config.config_hash, self._revision, self._states
 
+    def require_new_cycle(self) -> None:
+        """解除旧写隔离后，旧快照和计算结果不能供新的分配槽使用。"""
+        with self._lock:
+            self._states = ()
+            self._revision += 1
+            self._last_calculation.clear()
+            self._latest_candidates.clear()
+
     def invalidate_candidates(self) -> None:
         """安全相关源状态变化时立即阻断尚未提交的计算结果。"""
         with self._lock:

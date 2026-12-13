@@ -175,7 +175,9 @@ class _CommanderDouble(cmd_grpc.CommanderServiceServicer):
 
     def install_device(self) -> None:
         """提供可核验的设备和有功指令点。"""
-        self.devices[DEVICE_ID] = cmd.Device(device_id=DEVICE_ID, revision="revision-1")
+        self.devices[DEVICE_ID] = cmd.Device(
+            device_id=DEVICE_ID, revision="revision-1", availability="CONFIGURED"
+        )
         self.points[DEVICE_ID] = [
             common.PointMetadata(
                 point_id="commander-point-p", writable=True, unit="kW", revision="revision-1"
@@ -715,6 +717,44 @@ async def test_remote_enable_and_target_with_valid_measurements(
                     await asyncio.wait_for(commander.queries.get(), timeout=4) == batch.request_id
                 )
             assert len(commander.submissions) == 1
+            # 原目标到期后再给出新目标，分开核验旧目标失效与新周期准入。
+            commander.submitted.clear()
+            commander.result = cmd.GetRequestResultResponse(
+                request_id=batch.request_id,
+                state="UNKNOWN",
+                io_settled=False,
+                commands=[
+                    cmd.GetCommandResultResponse(
+                        command_id=f"{batch.request_id}-0",
+                        device_id=command.device_id,
+                        point_id=command.point_id,
+                        state="UNKNOWN",
+                        outcome="UNKNOWN",
+                        io_settled=False,
+                    )
+                ],
+            )
+            assert await asyncio.wait_for(commander.queries.get(), 4) == batch.request_id
+            assert len(commander.submissions) == 1
+            commander.result.io_settled = True
+            commander.result.commands[0].io_settled = True
+            assert await asyncio.wait_for(commander.queries.get(), 4) == batch.request_id
+            assert datetime.now(UTC) >= target.expires_at.ToDatetime(tzinfo=UTC)
+            assert len(commander.submissions) == 1
+            fresh = energy_pb.SetControlTargetRequest()
+            fresh.CopyFrom(target)
+            fresh.request_id = "fresh-target"
+            fresh.target.p_agc_kw = 900.0
+            now = datetime.now(UTC)
+            fresh.target_timestamp.FromDatetime(now)
+            fresh.expires_at.FromDatetime(now + timedelta(seconds=5))
+            updated = await stub.SetControlTarget(fresh, metadata=_meta(CONTROL_TOKEN), timeout=3)
+            assert updated.accepted
+            await asyncio.wait_for(commander.submitted.wait(), 6)
+            previous, replacement = commander.submissions
+            assert previous == batch and replacement.request_id != batch.request_id
+            assert len(replacement.commands) == 1
+            assert abs(replacement.commands[0].value.double_value - 900.0) <= 0.5
     finally:
         await _stop_serve(stack)
         await stack.stop_config()
@@ -819,6 +859,12 @@ async def test_unknown_batch_survives_restart_until_complete_settlement(
     await stack.start_commander()
     try:
         await client.open()
+        for status in ("BLOCKED", "DISABLED", ""):
+            server.devices[DEVICE_ID].availability = status
+            with pytest.raises(CommanderAdapterError, match="availability"):
+                await client.submit(joint, bindings, now_utc=now, request_id="blocked")
+            assert not client.unresolved and not server.submissions
+        server.devices[DEVICE_ID].availability = "CONFIGURED"
         if lost_receipt:
             with pytest.raises(grpc.RpcError) as dropped:
                 await client.submit(joint, bindings, now_utc=now, request_id="original")
@@ -829,7 +875,7 @@ async def test_unknown_batch_survives_restart_until_complete_settlement(
         (batch,) = server.submissions
         assert batch.request_id == "original" and len(batch.commands) == 2
         result = cmd.GetRequestResultResponse(
-            request_id="original", state="UNKNOWN", io_settled=True
+            request_id="original", state="UNKNOWN", io_settled=False
         )
         server.result = result
         for i, item in enumerate(batch.commands):
@@ -869,6 +915,7 @@ async def test_unknown_batch_survives_restart_until_complete_settlement(
         client = new_client()
         await client.open()
         await check_pending()
+        result.io_settled = True
         for item in result.commands:
             item.state = "SUCCEEDED"
             item.outcome = "CONFIRMED_SUCCESS"
@@ -1044,18 +1091,18 @@ async def test_process_death_before_receipt(tmp_path: Path) -> None:
         assert client.unresolved == {"crash"}
         command.point_id = "commander-point-p"
         result.state = command.state = command.outcome = "UNKNOWN"
+        command.io_settled = False
         ((pending, _),) = await client.poll_unresolved()
         assert not pending.io_settled and pending.cycle_ids == ("cycle",)
         await client.close()
         await client.open()
-        result.state = command.state = "SUCCEEDED"
-        command.outcome = "CONFIRMED_SUCCESS"
+        command.io_settled = True
         command.command_id = "foreign"
         with pytest.raises(CommanderAdapterError, match="batch identity"):
             await client.poll_unresolved()
         command.command_id = "crash-0"
         ((settled, _),) = await client.poll_unresolved()
-        assert settled.io_settled and not client.unresolved
+        assert settled.io_settled and settled.progress == "UNKNOWN" and not client.unresolved
         assert len(server.submissions) == 1
         await client.close()
         await client.open()

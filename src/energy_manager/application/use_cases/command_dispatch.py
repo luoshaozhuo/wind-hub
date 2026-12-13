@@ -88,4 +88,7 @@ class CommandDispatchUseCase(Generic[ResultT]):
         async with self._query_lock:
             if self._engine.tick_query(now_monotonic=now_monotonic) is None:
                 return ()
-            return await self._commander.poll_unresolved()
+            records = await self._commander.poll_unresolved()
+            if any(item.io_settled and item.progress == "UNKNOWN" for item, _ in records):
+                self._engine.require_new_cycle()
+            return records

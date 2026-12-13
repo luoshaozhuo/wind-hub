@@ -365,7 +365,7 @@ class EnergyCycleRunner:
                     for item in result.commands
                 )
                 else em.COMMAND_PROGRESS_FAILED
-                if tracked.io_settled and result.commands
+                if tracked.io_settled and result.commands and result.state != "UNKNOWN"
                 else em.COMMAND_PROGRESS_UNKNOWN
             ),
         )

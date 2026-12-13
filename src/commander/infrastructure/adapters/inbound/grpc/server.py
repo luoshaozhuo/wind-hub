@@ -17,7 +17,6 @@ from commander.domain.command import (
     CommandResult,
     CommandSpec,
 )
-from commander.infrastructure.adapters.outbound.recovery_authority import IsolationAuthorityClient
 from contracts import commander_pb2, commander_pb2_grpc, common_pb2
 from core.application.errors import ConfigError
 from core.domain import DeviceId, PointAccess
@@ -128,17 +127,15 @@ class _Authorized:
 
 
 class CommanderRpc(commander_pb2_grpc.CommanderServiceServicer):
-    def __init__(
-        self, boundary: _Authorized, authority: IsolationAuthorityClient | None = None
-    ) -> None:
+    def __init__(self, boundary: _Authorized) -> None:
         self._boundary = boundary
-        self._authority = authority
         self._submission = CommanderSubmission(boundary.service)
 
     def _devices(self) -> list[commander_pb2.Device]:
         config = self._boundary.service.config_manager
         snapshot = config.snapshot
         devices: list[commander_pb2.Device] = []
+        blocked = self._boundary.service.health().blocked_devices
         for device_id, device in sorted(snapshot.site.devices.items()):
             model = snapshot.device_models[device.device_model_id]
             table = snapshot.point_tables[model.point_table_id]
@@ -148,7 +145,11 @@ class CommanderRpc(commander_pb2_grpc.CommanderServiceServicer):
                     protocol=table.protocol.name,
                     endpoint=f"{device.endpoint.host}:{device.endpoint.port}",
                     revision=config.device_revision(str(device_id)) or "",
-                    availability="DISABLED" if not device.enabled else "CONFIGURED",
+                    availability="DISABLED"
+                    if not device.enabled
+                    else "BLOCKED"
+                    if str(device_id) in blocked
+                    else "CONFIGURED",
                 )
             )
         return devices
@@ -238,10 +239,12 @@ class CommanderRpc(commander_pb2_grpc.CommanderServiceServicer):
             expires_at=expires,
         )
 
-    def _command_result(self, result: CommandResult) -> Any:
+    async def _command_result(self, result: CommandResult) -> Any:
         settled = self._boundary.service.executor.io_settled(
             result.command.command_id, result.state, result.error_code
         )
+        if not settled and result.state.value == "UNKNOWN":
+            settled = await self._boundary.service.control.has_settlement(result.command.command_id)
         return commander_pb2.GetCommandResultResponse(
             command_id=result.command.command_id,
             state=result.state.value,
@@ -296,44 +299,6 @@ class CommanderRpc(commander_pb2_grpc.CommanderServiceServicer):
         finally:
             self._boundary.service.metrics.accept_latency((perf_counter() - started) * 1000)
 
-    async def RecoverDeviceControl(self, request: Any, context: Any) -> Any:
-        caller = await self._boundary.require(context, "recover")
-        if (
-            not request.device_id.strip()
-            or not request.expected_revision.strip()
-            or not request.request_id.strip()
-            or not request.isolation_attestation
-            or len(request.isolation_attestation) > 65536
-            or len(request.request_id.encode("utf-8")) > 128
-        ):
-            await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "recovery fields are required")
-        try:
-            decision_id, digest = await self._boundary.service.recover_device_control(
-                authority=self._authority,
-                caller_id=caller,
-                device_id=request.device_id,
-                expected_revision=request.expected_revision,
-                request_id=request.request_id,
-                attestation=request.isolation_attestation,
-            )
-            return commander_pb2.RecoverDeviceControlResponse(
-                device_id=request.device_id,
-                state="UNBLOCKED",
-                decision_id=decision_id,
-                evidence_digest=digest,
-            )
-        except Exception as exc:
-            # Never leak opaque attestation or remote TLS/HTTP error bodies.
-            if isinstance(exc, FileExistsError):
-                code = grpc.StatusCode.ALREADY_EXISTS
-            elif isinstance(exc, ValueError):
-                code = grpc.StatusCode.INVALID_ARGUMENT
-            elif isinstance(exc, TimeoutError):
-                code = grpc.StatusCode.DEADLINE_EXCEEDED
-            else:
-                code = grpc.StatusCode.FAILED_PRECONDITION
-            await context.abort(code, "trusted recovery verification or commit failed")
-
     async def GetRequestResult(self, request: Any, context: Any) -> Any:
         started = perf_counter()
         caller = await self._boundary.require(context, "query")
@@ -343,7 +308,7 @@ class CommanderRpc(commander_pb2_grpc.CommanderServiceServicer):
             results = await self._boundary.service.control.get_request(request.request_id, caller)
             if not results:
                 raise KeyError(request.request_id)
-            children = [self._command_result(item) for item in results]
+            children = [await self._command_result(item) for item in results]
             updated = max(
                 item.updated_at or item.completed_at or item.command.received_at for item in results
             )
@@ -368,7 +333,7 @@ class CommanderRpc(commander_pb2_grpc.CommanderServiceServicer):
             result = await self._boundary.service.control.get_command(request.command_id)
             if result is None or result.command.caller_id != caller:
                 raise KeyError(request.command_id)
-            return self._command_result(result)
+            return await self._command_result(result)
         except Exception as exc:
             await self._boundary.invalid(context, exc)
         finally:

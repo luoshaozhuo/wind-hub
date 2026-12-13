@@ -203,3 +203,20 @@ def test_scalar_value_unset_and_bytes_rejected() -> None:
         _scalar(common_pb2.ScalarValue())
     with pytest.raises(ValueError):  # noqa: PT011
         _scalar(common_pb2.ScalarValue(bytes_value=b"\x00"))
+
+
+def test_production_roles_cannot_manually_release_devices(monkeypatch: pytest.MonkeyPatch) -> None:
+    from commander.main import _permissions
+
+    monkeypatch.setenv("WIND_HUB_COMMANDER_CLI_TOKEN", "c" * 40)
+    monkeypatch.setenv("WIND_HUB_COMMANDER_GATEWAY_TOKEN", "g" * 40)
+    monkeypatch.setenv("WIND_HUB_COMMANDER_ENERGY_MANAGER_TOKEN", "e" * 40)
+    monkeypatch.setenv("WIND_HUB_COMMANDER_RECOVERY_OPERATOR_TOKEN", "r" * 40)
+    assert _permissions() == {
+        "c" * 40: ("cli", frozenset({"query", "reload"})),
+        "g" * 40: ("gateway", frozenset({"query", "control"})),
+        "e" * 40: ("energy_manager", frozenset({"query", "control"})),
+    }
+    monkeypatch.setenv("WIND_HUB_COMMANDER_ENERGY_MANAGER_TOKEN", "g" * 40)
+    with pytest.raises(ValueError, match="unique"):
+        _permissions()

@@ -61,15 +61,8 @@ def test_release_inputs_match_shipped_compose_and_configuration() -> None:
     assert "configuration" in document["services"]["configuration"]["profiles"]
     assert "management" in document["services"]["cli"]["profiles"]
     commander_env = document["services"]["commander"]["environment"]
-    for name in (
-        "WIND_HUB_COMMANDER_RECOVERY_AUTHORITY_URL",
-        "WIND_HUB_COMMANDER_RECOVERY_CA_CERT",
-        "WIND_HUB_COMMANDER_RECOVERY_CLIENT_CERT",
-        "WIND_HUB_COMMANDER_RECOVERY_CLIENT_KEY",
-        "WIND_HUB_COMMANDER_RECOVERY_AUTHORITY_TOKEN",
-        "WIND_HUB_COMMANDER_RECOVERY_OPERATOR_TOKEN",
-    ):
-        assert commander_env[name] == "${" + name + "-}"
+    assert not any(name.startswith("WIND_HUB_COMMANDER_RECOVERY_") for name in commander_env)
+    assert "WIND_HUB_COMMANDER_RECOVERY_" not in (DEPLOY / "env.example").read_text()
 
 
 def test_configuration_sqlite_seed_and_cli_endpoint_are_consistent() -> None:

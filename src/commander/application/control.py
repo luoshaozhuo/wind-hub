@@ -140,5 +140,16 @@ class CommandControl:
             return self._buffer.get_request_cached(request_id, caller_id) or cached
         return await self._run(self._repository.get_request, request_id, caller_id)
 
+    async def pending_unknown(self, device_id: str) -> tuple[str, ...]:
+        return await self._run(self._repository.unknown_commands_for_device, device_id)
+
+    async def has_settlement(self, command_id: str) -> bool:
+        return await self._run(self._repository.has_settlement, command_id)
+
+    async def commit_settlement(self, device_id: str, command_ids: tuple[str, ...]) -> None:
+        # 终态先落盘，避免迟到的写后日志再次建立已经解除的阻断。
+        await asyncio.wait_for(self._buffer.wait_persisted(command_ids), self._accept_timeout)
+        await self._run(self._repository.commit_settlement, device_id, command_ids)
+
     async def recover(self) -> tuple[str, ...]:
         return await self._run(self._repository.recover)

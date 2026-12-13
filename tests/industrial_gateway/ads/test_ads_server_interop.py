@@ -10,7 +10,10 @@ from __future__ import annotations
 
 import asyncio
 import ctypes
+import multiprocessing
+import os
 import threading
+from multiprocessing.connection import Connection
 
 import pyads
 import pytest
@@ -290,3 +293,72 @@ async def test_device_info_state_concurrency_and_reconnect(env: _Env) -> None:
         await asyncio.to_thread(final)
     finally:
         await env.server.stop()
+
+
+def _serve_ads_process(pipe: Connection) -> None:
+    """独立进程承载生产 ADS 监听器，只通过管道交换就绪和写入计数。"""
+
+    async def run() -> None:
+        instance = _Env()
+        await instance.start()
+        try:
+            pipe.send(os.getpid())
+            if await asyncio.to_thread(pipe.recv) == "stop":
+                pipe.send(instance.capture.events)
+        finally:
+            await instance.stop()
+            pipe.close()
+
+    asyncio.run(run())
+
+
+@pytest.mark.real_service
+def test_ads_independent_process_wire_and_reconnect() -> None:
+    """实际 AMS/TCP 注册、值变更、注销、重连和独立对端写入核对。"""
+    context = multiprocessing.get_context("spawn")
+    parent, child = context.Pipe()
+    process = context.Process(target=_serve_ads_process, args=(child,))
+    process.start()
+    child.close()
+    ready = threading.Event()
+    values: list[float] = []
+
+    def changed(notification: object, data: object) -> None:
+        header = ctypes.cast(notification, ctypes.POINTER(_NoteHeader)).contents
+        if header.cbSampleSize == 4:
+            value = ctypes.c_float.from_address(ctypes.addressof(header) + 16).value
+            values.append(value)
+            if value == 12.5:
+                ready.set()
+
+    try:
+        assert parent.poll(10) and parent.recv() == process.pid != os.getpid()
+        with pyads.Connection(_NET_ID, _AMS_PORT, ip_address=_HOST) as conn:
+            conn.write_by_name("MAIN.setpoint", 1.25, pyads.PLCTYPE_REAL)
+            handles = conn.add_device_notification(
+                "MAIN.setpoint",
+                pyads.NotificationAttrib(4, trans_mode=pyads.ADSTRANS_SERVERONCHA),
+                changed,
+            )
+            try:
+                conn.write_by_name("MAIN.setpoint", 12.5, pyads.PLCTYPE_REAL)
+                assert ready.wait(5) and values[-1] == 12.5
+            finally:
+                conn.del_device_notification(*handles)
+            conn.write_by_name("MAIN.setpoint", 25.0, pyads.PLCTYPE_REAL)
+        with pyads.Connection(_NET_ID, _AMS_PORT, ip_address=_HOST) as reconnected:
+            assert reconnected.read_by_name("MAIN.setpoint", pyads.PLCTYPE_REAL) == 25.0
+        parent.send("stop")
+        assert parent.poll(5)
+        assert parent.recv() == [("setpoint", value) for value in (1.25, 12.5, 25.0)]
+        assert 25.0 not in values
+        process.join(5)
+        assert process.exitcode == 0
+    finally:
+        parent.close()
+        if process.is_alive():
+            process.terminate()
+            process.join(5)
+        if process.is_alive():
+            process.kill()
+            process.join(5)

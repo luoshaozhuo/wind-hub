@@ -105,7 +105,6 @@ class CommanderCommonService(common_rpc.CommonServiceServicer):
                 "SubmitCommands",
                 "GetRequestResult",
                 "GetCommandResult",
-                "RecoverDeviceControl",
             ],
             features=[
                 "watch:service.status",

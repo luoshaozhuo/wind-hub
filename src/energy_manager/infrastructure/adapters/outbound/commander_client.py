@@ -47,8 +47,9 @@ def _identities(raw: str) -> tuple[str, ...]:
 
 
 def _is_settled(result: cmd.GetRequestResultResponse) -> bool:
-    """逐条核对终态和执行结果，再核对批次汇总。未知结果不能解除隔离。"""
+    """逐条核对终态和执行结果，再核对批次汇总。写入收敛与执行结果独立。"""
     expected = {
+        "UNKNOWN": "UNKNOWN",
         "SUCCEEDED": "CONFIRMED_SUCCESS",
         "FAILED": "CONFIRMED_FAILURE",
         "INTERRUPTED": "NOT_SENT",
@@ -65,6 +66,8 @@ def _is_settled(result: cmd.GetRequestResultResponse) -> bool:
     ):
         return False
     outcomes = {item.outcome for item in result.commands}
+    if "UNKNOWN" in outcomes:
+        return result.state == "UNKNOWN"
     if outcomes == {"CONFIRMED_SUCCESS"}:
         return result.state == "SUCCEEDED"
     if outcomes == {"NOT_SENT"}:
@@ -248,6 +251,11 @@ class CommanderClient:
                     metadata=self._metadata,
                 )
             )
+            if (
+                device.device.device_id != binding.device_id
+                or device.device.availability != "CONFIGURED"
+            ):
+                raise CommanderAdapterError("Commander device identity or availability mismatch")
             if device.device.revision != binding.expected_revision:
                 raise CommanderAdapterError("Commander device revision differs from applied config")
             token = ""

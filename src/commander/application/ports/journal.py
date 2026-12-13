@@ -28,25 +28,9 @@ class JournalPort(Protocol):
 
     def recover(self) -> tuple[str, ...]: ...
 
-    def latest_recovery_epoch(self, device_id: str) -> int: ...
+    def commit_settlement(self, device_id: str, command_ids: tuple[str, ...]) -> None: ...
 
-    def recovery_decision(
-        self, caller_id: str, request_id: str
-    ) -> tuple[str, str, str, str, int, str] | None: ...
-
-    def commit_recovery(
-        self,
-        *,
-        caller_id: str,
-        request_id: str,
-        device_id: str,
-        revision: str,
-        evidence_digest: str,
-        token_id: str,
-        fencing_epoch: int,
-        old_instance: str,
-        new_instance: str,
-    ) -> str: ...
+    def has_settlement(self, command_id: str) -> bool: ...
 
     def latest_receive_seq(self) -> int: ...
 

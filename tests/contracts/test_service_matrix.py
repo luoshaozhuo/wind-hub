@@ -1,4 +1,4 @@
-"""73 个 RPC 的 Service Descriptor 矩阵，覆盖全部九个服务。
+"""72 个 RPC 的 Service Descriptor 矩阵，覆盖全部九个服务。
 
 D10 收敛后 CommonService 不含配置 Snapshot 接口（Contracts 设计 v1_53）；
 Common 契约 v1_8 后 CommonService 增加 GetConfig/ReloadConfig/Watch，其中
@@ -219,11 +219,6 @@ EXPECTED: dict[ModuleType, tuple[str, str, list[tuple[str, str, str]]]] = {
         "CommanderService",
         [
             (
-                "RecoverDeviceControl",
-                "windhub.commander.v1.RecoverDeviceControlRequest",
-                "windhub.commander.v1.RecoverDeviceControlResponse",
-            ),
-            (
                 "ListDevices",
                 "windhub.commander.v1.ListDevicesRequest",
                 "windhub.commander.v1.ListDevicesResponse",
@@ -391,9 +386,9 @@ def test_each_proto_declares_exactly_one_service_with_expected_package() -> None
         assert set(descriptor.services_by_name) == {service_name}
 
 
-def test_rpc_total_is_73() -> None:
-    assert sum(len(rpcs) for _, _, rpcs in EXPECTED.values()) == 73
-    assert len(_all_methods()) == 73
+def test_rpc_total_is_72() -> None:
+    assert sum(len(rpcs) for _, _, rpcs in EXPECTED.values()) == 72
+    assert len(_all_methods()) == 72
 
 
 def test_data_generator_rpc_count_is_nine() -> None:
@@ -417,37 +412,26 @@ def test_input_execution_message_field_numbers_frozen() -> None:
     assert response.fields_by_name["effective_step"].type == FieldDescriptor.TYPE_UINT64
 
 
-def test_commander_rpc_count_is_eight() -> None:
+def test_commander_rpc_count_is_seven() -> None:
     _, _, rpcs = EXPECTED[commander_pb2]
-    assert len(rpcs) == 8
+    assert len(rpcs) == 7
 
 
 def test_commander_message_and_field_counts() -> None:
-    # Contracts v1_28：新增恢复请求/响应各 4 字段，旧消息与字段保持不变。
+    # Commander v2_27 保留原七项 RPC 的消息及字段编号。
     messages = commander_pb2.DESCRIPTOR.message_types_by_name
-    assert len(messages) == 17
-    assert sum(len(message.fields) for message in messages.values()) == 66
+    assert len(messages) == 15
+    assert sum(len(message.fields) for message in messages.values()) == 58
 
 
-def test_commander_recovery_message_contract() -> None:
-    messages = commander_pb2.DESCRIPTOR.message_types_by_name
-    request = messages["RecoverDeviceControlRequest"]
-    response = messages["RecoverDeviceControlResponse"]
-    assert [field.name for field in request.fields] == [
-        "device_id",
-        "expected_revision",
-        "request_id",
-        "isolation_attestation",
-    ]
-    assert [field.number for field in request.fields] == [1, 2, 3, 4]
-    assert request.fields_by_name["isolation_attestation"].type == FieldDescriptor.TYPE_BYTES
-    assert [field.name for field in response.fields] == [
-        "device_id",
-        "state",
-        "decision_id",
-        "evidence_digest",
-    ]
-    assert [field.number for field in response.fields] == [1, 2, 3, 4]
+def test_commander_has_no_manual_release_contract() -> None:
+    descriptor = commander_pb2.DESCRIPTOR
+    methods = descriptor.services_by_name["CommanderService"].methods_by_name
+    assert len(methods) == 7
+    assert "RecoverDeviceControl" not in methods
+    assert not any(
+        name.startswith("RecoverDeviceControl") for name in descriptor.message_types_by_name
+    )
 
 
 def test_commander_request_id_field_numbers_frozen() -> None:

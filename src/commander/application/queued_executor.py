@@ -55,6 +55,13 @@ class AuthorizedWriteSession(Protocol):
     async def write_authorized(self, command: AcceptedCommand) -> ProtocolWriteResult: ...
 
 
+@runtime_checkable
+class SettlementSession(Protocol):
+    """只读查询旧命令是否仍可能执行。"""
+
+    async def write_settled(self, command_id: str) -> bool: ...
+
+
 SessionFactory = Callable[[str], WriteSession]
 
 logger = logging.getLogger(__name__)
@@ -98,8 +105,7 @@ class QueuedExecutor:
 
     A timeout detaches only the caller, never the native task. The device stays
     blocked after ambiguous I/O, while global capacity is released only when
-    the native task actually settles. Operators must isolate blocked devices
-    before a new session can be installed.
+    the native task actually settles. A new session requires durable isolation.
     """
 
     def __init__(
@@ -159,10 +165,13 @@ class QueuedExecutor:
         self._native_by_device: dict[str, set[asyncio.Task[Any]]] = defaultdict(set)
         self._isolation_tasks: dict[str, asyncio.Task[None]] = {}
         self._retained_permits: dict[str, int] = defaultdict(int)
+        self._closing_connections: dict[str, str] = {}
         self._pending_unknown: dict[str, set[str]] = defaultdict(set)
         self._settled_unknown: set[str] = set()
         self._settled_unknown_order: deque[str] = deque()
         self._auto_recovery: set[asyncio.Task[bool]] = set()
+        self._reconciling: dict[str, asyncio.Task[bool]] = {}
+        self._review_queue: deque[str] = deque()
         self._closed = False
         self._fatal = False
         self._storage_admission_open = True
@@ -402,6 +411,11 @@ class QueuedExecutor:
 
     def io_settled(self, command_id: str, state: CommandState, error_code: str | None) -> bool:
         """Use positive isolation evidence for uncertain write/connect I/O."""
+        if state is CommandState.INTERRUPTED and error_code in {
+            "CONNECT_TIMEOUT",
+            "CONNECT_FAILED",
+        }:
+            return command_id not in self._closing_connections.values()
         if state is CommandState.UNKNOWN or error_code in {"CONNECT_TIMEOUT", "CONNECT_FAILED"}:
             return command_id in self._settled_unknown
         return state in (
@@ -496,11 +510,7 @@ class QueuedExecutor:
         await self._control.complete(
             command_id,
             state,
-            outcome=(
-                CommandOutcome.CONFIRMED_FAILURE
-                if state is CommandState.FAILED
-                else CommandOutcome.NOT_SENT
-            ),
+            outcome=CommandOutcome.NOT_SENT,
             error_code=code,
         )
 
@@ -511,13 +521,15 @@ class QueuedExecutor:
             await self._terminate_queued(entry, CommandState.INTERRUPTED, "SERVICE_STOPPING")
             return False
         if entry.command.spec.device_id in self._reloading:
-            await self._terminate_queued(entry, CommandState.FAILED, "CONFIG_RELOADING")
+            await self._terminate_queued(entry, CommandState.INTERRUPTED, "CONFIG_RELOADING")
             return False
         if queued and entry.deadline <= time.monotonic():
             await self._terminate_queued(entry, CommandState.EXPIRED, "QUEUE_TIMEOUT")
             return False
         if not self._authorize(entry.command.spec):
-            await self._terminate_queued(entry, CommandState.FAILED, "CONFIG_CHANGED_OR_REVOKED")
+            await self._terminate_queued(
+                entry, CommandState.INTERRUPTED, "CONFIG_CHANGED_OR_REVOKED"
+            )
             return False
         expires = entry.command.spec.expires_at
         if expires is not None and expires <= datetime.now(UTC):
@@ -570,7 +582,7 @@ class QueuedExecutor:
         if not await self._check_before_write(entry, queued=True):
             return
         if device_id in self._blocked:
-            await self._terminate_queued(entry, CommandState.FAILED, "DEVICE_BLOCKED")
+            await self._terminate_queued(entry, CommandState.INTERRUPTED, "DEVICE_BLOCKED")
             return
 
         # Only the FIFO head competes for a global connection/write permit.
@@ -590,7 +602,9 @@ class QueuedExecutor:
                 try:
                     session = self._factory(device_id)
                 except Exception:
-                    await self._unsent(command_id, CommandState.FAILED, "SESSION_FACTORY_FAILED")
+                    await self._unsent(
+                        command_id, CommandState.INTERRUPTED, "SESSION_FACTORY_FAILED"
+                    )
                     return
                 self._sessions[device_id] = session
             if not session.is_open():
@@ -914,37 +928,29 @@ class QueuedExecutor:
         try:
             await asyncio.wait_for(asyncio.shield(task), timeout=timeout)
         except (TimeoutError, asyncio.CancelledError):
-            self._pending_unknown[device_id].add(command_id)
+            # 连接任务没有写权限。写入确定未开始，但仍持有连接资源。
+            self._closing_connections[device_id] = command_id
             self._block_late(device_id, task)
-            await self._unknown(command_id, "CONNECT_TIMEOUT")
+            await self._unsent(command_id, CommandState.INTERRUPTED, "CONNECT_TIMEOUT")
             return False, False
         except Exception:
-            await self._unsent(command_id, CommandState.FAILED, "CONNECT_FAILED")
+            self._closing_connections[device_id] = command_id
+            await self._unsent(command_id, CommandState.INTERRUPTED, "CONNECT_FAILED")
             session = self._sessions[device_id]
             closing = asyncio.create_task(session.close())
             try:
                 await asyncio.wait_for(asyncio.shield(closing), timeout=self._connect_timeout)
-            except TimeoutError:
-                self._pending_unknown[device_id].add(command_id)
+            except (TimeoutError, asyncio.CancelledError):
                 self._block_late(device_id, closing)
                 return False, False
             except Exception:
-                self._pending_unknown[device_id].add(command_id)
                 self._blocked.add(device_id)
                 self._retain_gate(device_id)
                 return False, False
             self._sessions.pop(device_id, None)
-            self._record_io_settled(command_id)
+            self._closing_connections.pop(device_id, None)
             return False, True
         return True, True
-
-    async def _unknown(self, command_id: str, error_code: str) -> None:
-        await self._control.complete(
-            command_id,
-            CommandState.UNKNOWN,
-            outcome=CommandOutcome.UNKNOWN,
-            error_code=error_code,
-        )
 
     def _retain_gate(self, device_id: str) -> None:
         """Transfer the current permit into retained ownership until isolation."""
@@ -986,60 +992,83 @@ class QueuedExecutor:
 
         task.add_done_callback(settled)
 
-    def register_recovered_unknown(self, device_id: str, command_ids: tuple[str, ...]) -> None:
-        """Stage historical UNKNOWN settlement, never change business outcomes."""
-        if device_id not in self._recovered_blocked or device_id not in self._blocked:
-            raise RuntimeError("external fencing required before UNKNOWN reconciliation")
-        self._pending_unknown[device_id].update(command_ids)
-
-    def release_recovered_device(self, device_id: str) -> None:
-        """Only call after external fencing and durable recovery audit commit."""
-        if (
-            self._closed
-            or self._fatal
-            or device_id not in self._recovered_blocked
-            or device_id not in self._blocked
-            or self._native_by_device[device_id]
-            or self._sessions.get(device_id) is not None
-            or self._queues.get(device_id)
-        ):
-            raise RuntimeError("recovered device is not safe to release")
-        self._recovered_blocked.remove(device_id)
-        self._blocked.remove(device_id)
-        # The external fence and durable recovery decision, not a business ACK,
-        # prove historical unknown native I/O cannot still be executing.
-        self._confirm_unknown_settled(device_id)
+    def check_blocked_devices(self) -> None:
+        """由看门狗安排有界只读复核，避免单台失联拖慢健康检查。"""
+        if not self._review_queue:
+            self._review_queue.extend(sorted(self._blocked))
+        while self._review_queue and len(self._auto_recovery) < 8:
+            device_id = self._review_queue.popleft()
+            if device_id not in self._reconciling and (
+                device_id in self._recovered_blocked
+                or device_id in self._closing_connections
+                or self._pending_unknown.get(device_id)
+            ):
+                self._schedule_auto_isolation(device_id)
 
     async def isolate_device(self, device_id: str) -> bool:
-        """Clear blocking only after native work settles and physical close succeeds."""
-        if (
-            device_id not in self._blocked
-            or device_id in self._recovered_blocked
-            or self._native_by_device[device_id]
-        ):
-            return False
-        existing = self._isolation_tasks.get(device_id)
-        if existing is None:
-            session = self._sessions.get(device_id)
-            if session is None:
-                # A recovered command has no local transport to close. Absence
-                # of a session is not evidence that the previous process and
-                # the field device have safely settled; keep the device blocked.
+        """同一设备的并发复核共享一个任务，调用方取消不能中断提交。"""
+        task = self._reconciling.get(device_id)
+        if task is None:
+            if device_id not in self._blocked or self._native_by_device[device_id] or self._fatal:
                 return False
-            existing = asyncio.create_task(session.close())
-            self._isolation_tasks[device_id] = existing
+            task = asyncio.create_task(self._review_device(device_id))
+            self._reconciling[device_id] = task
+        return await asyncio.shield(task)
+
+    async def _review_device(self, device_id: str) -> bool:
         try:
-            await asyncio.shield(existing)
-        except asyncio.CancelledError:
-            return False
+            return await self._settle_device(device_id)
         except Exception:
-            self._isolation_tasks.pop(device_id, None)
-            self._blocked.add(device_id)
+            logger.warning("Commander write settlement unavailable", extra={"device_id": device_id})
             return False
-        self._isolation_tasks.pop(device_id, None)
-        self._sessions.pop(device_id, None)
+        finally:
+            self._reconciling.pop(device_id, None)
+
+    async def _settle_device(self, device_id: str) -> bool:
+        recovered = device_id in self._recovered_blocked
+        if recovered:
+            if self._queues.get(device_id) or self._closed:
+                return False
+            ids = await self._control.pending_unknown(device_id)
+            if not ids:
+                return False
+            self._pending_unknown[device_id].update(ids)
+        pending = tuple(self._pending_unknown.get(device_id, ()))
+        session = self._sessions.get(device_id)
+        if session is not None:
+            closing = self._isolation_tasks.get(device_id)
+            if closing is None:
+                closing = asyncio.create_task(session.close())
+                self._isolation_tasks[device_id] = closing
+            try:
+                await asyncio.shield(closing)
+            finally:
+                if closing.done():
+                    self._isolation_tasks.pop(device_id, None)
+            self._sessions.pop(device_id, None)
+            self._release_retained(device_id)
+            self._closing_connections.pop(device_id, None)
+        elif not recovered and not pending:
+            return False
+
+        if pending:
+            if recovered or isinstance(session, AuthorizedWriteSession):
+                # 关闭本地 gRPC 通道不能取消已进入对端队列的写入。
+                self._recovered_blocked.add(device_id)
+                probe = self._factory(device_id)
+                if not isinstance(probe, SettlementSession):
+                    return False
+                try:
+                    await probe.connect()
+                    for command_id in pending:
+                        if not await probe.write_settled(command_id):
+                            return False
+                finally:
+                    await probe.close()
+            await self._control.commit_settlement(device_id, pending)
+
+        self._recovered_blocked.discard(device_id)
         self._blocked.discard(device_id)
-        self._release_retained(device_id)
         self._confirm_unknown_settled(device_id)
         return True
 
@@ -1100,6 +1129,9 @@ class QueuedExecutor:
                 for device_id, worker in self._workers.items():
                     if worker is task:
                         self._blocked.add(device_id)
+        reviews = self._auto_recovery.union(self._reconciling.values())
+        if reviews:
+            await asyncio.wait(reviews, timeout=grace_seconds)
         for device_id, idle in tuple(self._idle_tasks.items()):
             if device_id not in self._idle_closing:
                 idle.cancel()
