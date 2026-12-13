@@ -19,12 +19,8 @@ export function latestOutstandingEvents(units: readonly EnergyDevice[]) {
     .filter(({ at }) => Number.isFinite(at))
     .sort((left, right) => right.at - left.at)
   return {
-    faults: events
-      .filter((event) => event.level === 'error' && event.recoveredAt === null)
-      .slice(0, 10),
-    alarms: events
-      .filter((event) => event.level === 'warning' && event.acknowledgedAt === null)
-      .slice(0, 10),
+    faults: events.filter((event) => event.level === 'error' && event.recoveredAt === null),
+    alarms: events.filter((event) => event.level === 'warning' && event.acknowledgedAt === null),
   }
 }
 export type DeviceMonitorState = {

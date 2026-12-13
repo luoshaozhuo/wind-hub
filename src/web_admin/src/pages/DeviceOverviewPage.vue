@@ -93,7 +93,10 @@ const gridMode = computed(() => {
       .join(' / ') || '自动投入'
   )
 })
-const numbers = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 1 })
+const numbers = new Intl.NumberFormat('zh-CN', {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+})
 const show = (value: number | null | undefined) => (value == null ? '—' : numbers.format(value))
 function openDevice(id: string) {
   selected.value = id
@@ -127,41 +130,54 @@ async function submit(operation: EnergyOperation, label: string) {
     />
     <template v-else-if="data">
       <div class="equipment-metrics" aria-label="全场状态摘要">
-        <WorkbenchPanel compact title="并网控制模式">
-          <div class="app-metric">{{ gridMode }}</div>
-        </WorkbenchPanel>
-        <WorkbenchPanel compact title="并网功率">
-          <dl class="equipment-stats">
-            <div>
-              <dt>有功</dt>
-              <dd>{{ show(snapshot?.farm[0]) }} <small>kW</small></dd>
+        <WorkbenchPanel compact title="并网运行" class="equipment-kpi-card">
+          <template #actions>
+            <div class="equipment-mode">
+              <span class="app-caption">控制模式</span>
+              <el-tag
+                size="small"
+                effect="plain"
+                :type="data.automatic ? 'primary' : 'info'"
+                class="equipment-mode-state"
+              >
+                {{ gridMode }}
+              </el-tag>
             </div>
-            <div>
-              <dt>无功</dt>
-              <dd>{{ show(snapshot?.farm[1]) }} <small>kvar</small></dd>
+          </template>
+          <dl class="equipment-kpis">
+            <div class="equipment-kpi">
+              <dt>并网功率</dt>
+              <dd>
+                <span>有功</span> <strong>{{ show(snapshot?.farm[0]) }}</strong> <small>kW</small>
+              </dd>
+              <dd>
+                <span>无功</span> <strong>{{ show(snapshot?.farm[1]) }}</strong> <small>kvar</small>
+              </dd>
+            </div>
+            <div class="equipment-kpi">
+              <dt>机组接入</dt>
+              <dd>
+                <span>并网设备</span>
+                <strong>{{ overview.connected }} / {{ overview.total }}</strong>
+              </dd>
+              <dd>
+                <span>通信正常</span> <strong>{{ overview.online }} / {{ overview.total }}</strong>
+              </dd>
+            </div>
+            <div class="equipment-kpi">
+              <dt>全场风速中位数</dt>
+              <dd class="equipment-wind">
+                <strong>{{ show(overview.wind[2]) }}</strong> <small>m/s</small>
+              </dd>
+              <dd class="equipment-quartiles">
+                <span>P25 {{ show(overview.wind[1]) }}</span>
+                <span>P75 {{ show(overview.wind[3]) }}</span>
+              </dd>
             </div>
           </dl>
         </WorkbenchPanel>
-        <WorkbenchPanel compact title="机组接入">
-          <dl class="equipment-stats">
-            <div>
-              <dt>并网设备</dt>
-              <dd>{{ overview.connected }} / {{ overview.total }}</dd>
-            </div>
-            <div>
-              <dt>通信正常</dt>
-              <dd>{{ overview.online }} / {{ overview.total }}</dd>
-            </div>
-          </dl>
-        </WorkbenchPanel>
-        <WorkbenchPanel compact title="全场风速">
-          <div class="app-metric">{{ show(overview.wind[2]) }} <small>m/s</small></div>
-          <div class="app-caption">
-            中位数 · P25 {{ show(overview.wind[1]) }} · P75 {{ show(overview.wind[3]) }}
-          </div>
-        </WorkbenchPanel>
-        <DeviceEventSummary class="equipment-events" kind="faults" :events="outstanding.faults" />
-        <DeviceEventSummary class="equipment-events" kind="alarms" :events="outstanding.alarms" />
+        <DeviceEventSummary kind="faults" :events="outstanding.faults" />
+        <DeviceEventSummary kind="alarms" :events="outstanding.alarms" />
       </div>
       <WorkbenchPanel compact title="全场并网趋势">
         <template #actions>
@@ -206,44 +222,94 @@ async function submit(operation: EnergyOperation, label: string) {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--app-space-3);
 }
-@container (min-width: 53rem) {
-  .equipment-metrics {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
+.equipment-kpi-card {
+  grid-column: 1 / -1;
+  min-width: 0;
 }
-@container (min-width: 53rem) and (max-width: 65.999rem) {
-  .equipment-events {
-    grid-column: span 2;
-  }
+.equipment-mode {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--app-space-1) var(--app-space-2);
+}
+.equipment-mode-state {
+  max-width: 100%;
+  height: auto;
+  min-height: var(--el-component-size-small);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.equipment-kpis {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 1fr);
+  margin: 0;
+  border-radius: var(--app-control-radius);
+  background: var(--app-bg-subtle);
+}
+.equipment-kpi {
+  min-width: 0;
+  padding: var(--app-space-2) var(--app-space-3);
+  font-variant-numeric: tabular-nums;
+}
+.equipment-kpi + .equipment-kpi {
+  border-inline-start: 1px solid var(--app-border-soft);
+}
+.equipment-kpi dt {
+  margin-block-end: var(--app-space-2);
+  color: var(--app-text-secondary);
+  font-size: var(--app-font-label);
+  font-weight: var(--app-font-weight-medium);
+}
+.equipment-kpi dd {
+  margin: 0;
+  color: var(--app-text-primary);
+  font-size: var(--app-font-body);
+}
+.equipment-kpi dd + dd {
+  margin-block-start: var(--app-space-1);
+}
+.equipment-kpi dd strong {
+  font-weight: var(--app-font-weight-semibold);
+}
+.equipment-kpi dd > span,
+.equipment-kpi small {
+  color: var(--app-text-secondary);
+  font-size: var(--app-font-caption);
+}
+.equipment-wind > strong {
+  font-size: var(--app-font-section-title);
+  font-weight: var(--app-font-weight-semibold);
+  overflow-wrap: anywhere;
+}
+.equipment-quartiles {
+  display: flex;
+  gap: 0 var(--app-space-2);
+  flex-wrap: wrap;
+}
+.equipment-quartiles span {
+  white-space: nowrap;
 }
 @container (min-width: 66rem) {
   .equipment-metrics {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 1.15fr) repeat(
-        2,
-        minmax(0, 1.8fr)
-      );
+    grid-template-columns: minmax(0, 2.15fr) repeat(2, minmax(0, 1fr));
+  }
+  .equipment-kpi-card {
+    grid-column: auto;
   }
 }
-@container (max-width: 26rem) {
+@container (max-width: 35rem) {
   .equipment-metrics {
     grid-template-columns: minmax(0, 1fr);
   }
 }
-.equipment-stats {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  margin: 0;
-  gap: var(--app-space-2);
-}
-.equipment-stats dt,
-small {
-  font-size: var(--app-font-caption);
-  color: var(--app-text-secondary);
-}
-.equipment-stats dd {
-  margin: var(--app-space-1) 0 0;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  color: var(--app-text-primary);
+@container (max-width: 25rem) {
+  .equipment-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .equipment-kpi:last-child {
+    grid-column: 1 / -1;
+    border-inline-start: 0;
+    border-block-start: 1px solid var(--app-border-soft);
+  }
 }
 </style>

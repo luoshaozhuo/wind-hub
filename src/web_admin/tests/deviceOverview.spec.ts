@@ -48,7 +48,7 @@ describe('设备总览 Mock', () => {
     expect(plant.at(-1)?.farm[4]).toBeGreaterThan(0)
     expect(state.targetKw).toBeNull()
   })
-  it('全场按各自状态筛选，包含离线机组并分别保留最新十条', () => {
+  it('全场按各自状态筛选，包含离线机组并保留全部未结事件', () => {
     const { devices } = start()
     const offline = devices[4]!
     for (let n = 0; n < 12; n++) {
@@ -71,12 +71,15 @@ describe('设备总览 Mock', () => {
     )
     const before = [...offline.monitor.alarms]
     const { faults, alarms } = latestOutstandingEvents(devices)
-    expect(faults.map(({ id }) => id)).toEqual(
-      Array.from({ length: 10 }, (_, n) => 'f-' + (11 - n)),
-    )
-    expect(alarms.map(({ id }) => id)).toEqual(
-      Array.from({ length: 10 }, (_, n) => 'w-' + (11 - n)),
-    )
+    expect(faults.map(({ id }) => id)).toEqual([
+      ...Array.from({ length: 12 }, (_, n) => 'f-' + (11 - n)),
+      'comms',
+    ])
+    expect(alarms.map(({ id }) => id)).toEqual([
+      ...Array.from({ length: 12 }, (_, n) => 'w-' + (11 - n)),
+      'limit',
+      'wind',
+    ])
     expect(faults[1]?.device).toBe(offline.id)
     expect(alarms[1]?.device).toBe(offline.id)
     expect(offline.monitor.alarms).toEqual(before)
