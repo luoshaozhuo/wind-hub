@@ -29,12 +29,39 @@ describe('compact host metrics and trend colors', () => {
         sampledAt: '2026-12-13T00:00:00Z',
       },
     })
-    expect(ring.findAll('dd').map((value) => value.text())).toEqual(['34%', '48%', '62%'])
+    expect(ring.findAll('dd').map((value) => value.text())).toEqual(['34.0%', '48.0%', '62.0%'])
     expect(ring.findAll('.arc').map((arc) => arc.attributes('stroke-dasharray'))).toEqual([
       '34 100',
       '48 100',
       '62 100',
     ])
+  })
+
+  it('renders only CPU and memory spark paths, without joining an unavailable interval', () => {
+    const at = 60_000
+    const ring = mount(HostResourceRings, {
+      props: {
+        stale: true,
+        resources: {
+          sampledAt: new Date(at).toISOString(),
+          cpu: 34,
+          memory: 48,
+          disk: 61,
+          rxMbps: 0,
+          txMbps: 0,
+          trend: [
+            { at: 0, cpu: 36, memory: 47 },
+            { at: 10_000, cpu: 29, memory: 50 },
+            { at, cpu: 34, memory: 48 },
+          ],
+        },
+      },
+    })
+    const plot = ring.get('.host-load-trends')
+    expect(plot.attributes('aria-label')).toContain('最近一次可用')
+    expect(plot.findAll('path')).toHaveLength(2)
+    expect(plot.find('path').attributes('d')).toMatch(/^M.* L.* M/)
+    expect(plot.find('text').exists()).toBe(false)
   })
 
   it('maps higher Y values to darker colors even if they appear out of time order', () => {

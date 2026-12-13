@@ -1,4 +1,5 @@
 import type { TooltipComponentOption } from 'echarts'
+import { formatMeasurement } from './format'
 
 // ECharts 共享基础主题：字体、字号、文本/轴线/分割线颜色与序列色板全部从
 // Application Token / Element Plus CSS 变量读取，页面不再各自硬编码。
@@ -268,7 +269,6 @@ const tooltipTime = new Intl.DateTimeFormat('zh-CN', {
   second: '2-digit',
   hourCycle: 'h23',
 })
-const tooltipNumber = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 })
 const tooltipText = (value: string) =>
   value.replace(
     /[&<>"']/g,
@@ -296,7 +296,7 @@ export function workbenchLaneTooltip(unitsBySeries: readonly string[]): TooltipC
           const unit = tooltipText(unitsBySeries[row.seriesIndex ?? -1] ?? '')
           const formatted =
             typeof value === 'number' && Number.isFinite(value)
-              ? tooltipNumber.format(value) + ' ' + unit
+              ? formatMeasurement(value, 7) + ' ' + unit
               : '—'
           return (
             (typeof row.marker === 'string' ? row.marker : '') +

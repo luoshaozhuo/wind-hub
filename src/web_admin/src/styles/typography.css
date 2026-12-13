@@ -62,3 +62,7 @@ body,button,input,textarea,select{font-family:var(--app-font-family)}
   line-height:var(--app-line-height-tight);
   font-weight:var(--app-font-weight-semibold);
 }
+
+.app-reading {
+  font-variant-numeric: tabular-nums;
+}

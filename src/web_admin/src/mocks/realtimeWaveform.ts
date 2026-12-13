@@ -37,3 +37,15 @@ export function rollingWave(
     retained.push({ at: last + 1000, value: null })
   return [...retained, make(now)]
 }
+
+/** Bounded live-render timeline; keep native 1 Hz at the live edge. Not used for recorded data. */
+export function liveWaveTimes(at: number, minutes: 10 | 30 | 60): number[] {
+  const end = Math.floor(at / 1000) * 1000
+  const start = end - minutes * 60_000
+  const stride = Math.ceil((minutes * 60) / 540) * 1000
+  const times = [start]
+  for (let t = Math.ceil((start + 1) / stride) * stride; t < end - 60_000; t += stride)
+    times.push(t)
+  for (let t = end - 60_000; t <= end; t += 1000) times.push(t)
+  return times
+}

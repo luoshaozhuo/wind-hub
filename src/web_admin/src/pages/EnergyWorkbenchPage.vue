@@ -6,6 +6,7 @@ import { useEnergyWorkbench } from '../composables/useWorkbench'
 import { WORKBENCH_MOCK } from '../api/workbench'
 import { energyStrategies, energyTargetLimits } from '../domain/workbench'
 import type { EnergyChannel, EnergyOperation } from '../domain/workbench'
+import { formatMeasurement } from '../utils/format'
 import { workbenchTimeSeries } from '../utils/chartTheme'
 import WorkbenchHeader from '../components/workbench/WorkbenchHeader.vue'
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
@@ -123,9 +124,8 @@ const singleFeedback = computed(() =>
 const selectedSample = computed(() => liveSample.value.units[device.value] ?? [])
 const isFiniteNumber = (value: number | null | undefined): value is number =>
   typeof value === 'number' && Number.isFinite(value)
-const metricNumber = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 1 })
-const display = (value: number | null | undefined, unit: string) =>
-  isFiniteNumber(value) ? metricNumber.format(value) + ' ' + unit : '—'
+const display = (value: number | null | undefined, unit: string, width = 0) =>
+  formatMeasurement(value, width) + (isFiniteNumber(value) ? ' ' + unit : '')
 const activeAlarms = computed(
   () => deviceStatus.value?.monitor.alarms.filter(({ level }) => level !== 'info') ?? [],
 )
@@ -409,7 +409,7 @@ function submitTarget() {
                     </div>
                     <div>
                       <dt class="app-caption">额定功率</dt>
-                      <dd>{{ display(deviceStatus?.ratedKw, 'kW') }}</dd>
+                      <dd>{{ display(deviceStatus?.ratedKw, 'kW', 7) }}</dd>
                     </div>
                     <div>
                       <dt class="app-caption">机组 / 运行状态</dt>
@@ -424,11 +424,11 @@ function submitTarget() {
                         }}
                       </dd>
                     </div>
-                    <div>
+                    <div class="single-summary-power">
                       <dt class="app-caption">有功 / 无功</dt>
                       <dd>
-                        {{ display(selectedSample[0], 'kW') }} /
-                        {{ display(selectedSample[1], 'kvar') }}
+                        {{ display(selectedSample[0], 'kW', 7) }} /
+                        {{ display(selectedSample[1], 'kvar', 6) }}
                       </dd>
                     </div>
                     <div>
@@ -453,7 +453,7 @@ function submitTarget() {
                     </div>
                     <div>
                       <dt class="app-caption">机舱实时风速</dt>
-                      <dd>{{ display(selectedSample[2], 'm/s') }}</dd>
+                      <dd>{{ display(selectedSample[2], 'm/s', 4) }}</dd>
                     </div>
                   </dl>
                 </template>
@@ -583,6 +583,9 @@ function submitTarget() {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--app-space-2) var(--app-space-3);
+}
+.single-summary-power {
+  grid-column: 1 / -1;
 }
 .single-summary dd {
   margin: var(--app-space-1) 0 0;

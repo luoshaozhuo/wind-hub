@@ -218,3 +218,6 @@ export function useEnergyRecording(
     download,
   }
 }
+
+/** Shared toolbar contract; each dashboard owns its capture and export implementation. */
+export type TrendRecordingControls = Omit<ReturnType<typeof useEnergyRecording>, 'frames' | 'now'>

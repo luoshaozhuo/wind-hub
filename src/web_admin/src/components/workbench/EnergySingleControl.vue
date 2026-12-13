@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { formatMeasurement } from '../../utils/format'
 import { energyUnitTargetLimits } from '../../domain/workbench'
 import type { EnergyChannel, EnergyDevice, EnergyOperation } from '../../domain/workbench'
 
@@ -50,9 +51,9 @@ function toggleEngagement(value: unknown) {
     current.id + (value ? ' 投入控制' : ' 退出投入'),
   )
 }
-const measurement = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 1 })
 const power = (value: number | null | undefined, unit: string) =>
-  value == null || !Number.isFinite(value) ? '—' : measurement.format(value) + ' ' + unit
+  formatMeasurement(value, unit === 'kW' ? 7 : 6) +
+  (value == null || !Number.isFinite(value) ? '' : ' ' + unit)
 function toggleAuthorization(channel: EnergyChannel) {
   const active = unit.value
   if (!active || props.busy) return

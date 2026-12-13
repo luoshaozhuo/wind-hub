@@ -28,3 +28,15 @@ export function orEmpty(v: string | number | null | undefined): string | number 
 export function formatPercent(v: number | null | undefined): string {
   return typeof v === 'number' && Number.isFinite(v) ? `${v.toFixed(1)}%` : EMPTY
 }
+
+const measurement = new Intl.NumberFormat('zh-CN', {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+})
+
+/** UI readout only; figure spaces reserve the width of missing leading digits. */
+export function formatMeasurement(value: number | null | undefined, width = 0): string {
+  const text =
+    typeof value === 'number' && Number.isFinite(value) ? measurement.format(value) : EMPTY
+  return text.padStart(width, '\u2007')
+}

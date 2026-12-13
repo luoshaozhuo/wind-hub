@@ -7,6 +7,7 @@ import {
   getHostObservation,
   type Lifecycle,
   type HostResources,
+  type HostLoadSample,
   type Unit,
   type UnitTelemetry,
   LOG_TAIL,
@@ -416,6 +417,12 @@ function instanceRuntime(farm: string) {
 }
 const farmOf = (value: unknown) => (typeof value === 'string' ? value : '')
 const lastHostResources = new Map<string, HostResources>()
+const hostTrendHistory = new Map<string, HostLoadSample[]>()
+const demoHosts = new Set(
+  sampleCompose().nodes.map(({ hostname, address }) => hostname + '/' + address),
+)
+const trendWindowMs = 10 * 60_000
+const trendSampleMs = 10_000
 
 function readFarmSnapshot(farm: string, retry = false): Overview {
   const original = !farm ? readSnapshot(retry) : undefined
@@ -429,14 +436,40 @@ function readFarmSnapshot(farm: string, retry = false): Overview {
     const key = JSON.stringify([farm, node.hostname, node.address])
     const phase = Number(node.address.slice(node.address.lastIndexOf('.') + 1))
     if (hostStatus(node) !== 'offline') {
+      const at = Date.parse(current)
+      const load = (t: number): HostLoadSample => {
+        const step = sampleTick(new Date(t).toISOString())
+        return {
+          at: t,
+          cpu: previous
+            ? 32 + 2 * sampleStep(step)
+            : 23 + (phase % 16) + 2 * sampleStep(step, phase),
+          memory: previous
+            ? 48 + sampleStep(step, 3)
+            : 39 + (phase % 21) + sampleStep(step, phase + 3),
+        }
+      }
+      const latest = load(at)
+      let history = hostTrendHistory.get(key)
+      if (!history) {
+        history =
+          !farm && demoHosts.has(node.hostname + '/' + node.address)
+            ? Array.from({ length: 60 }, (_, i) => load(at - (60 - i) * trendSampleMs))
+            : []
+      }
+      history = history.filter((point) => point.at >= at - trendWindowMs)
+      const last = history[history.length - 1]
+      if (!last || at - last.at >= trendSampleMs) history.push(latest)
+      hostTrendHistory.set(key, history)
       lastHostResources.set(key, {
         sampledAt: current,
-        cpu: previous?.usage.cpu ?? 23 + (phase % 16) + 2 * sampleStep(tick, phase),
-        memory: previous?.usage.memory ?? 39 + (phase % 21) + sampleStep(tick, phase + 3),
+        cpu: latest.cpu,
+        memory: latest.memory,
         disk:
           previous?.usage.disk ?? 38 + (phase % 30) + Math.round(sampleStep(tick, phase + 6) / 2),
         rxMbps: (64 + (phase % 45) + 5 * sampleStep(tick, phase + 1)) / 10,
         txMbps: (36 + (phase % 32) + 3 * sampleStep(tick, phase + 7)) / 10,
+        trend: history[history.length - 1]?.at === at ? history : [...history, latest],
       })
     }
     const sample = lastHostResources.get(key)

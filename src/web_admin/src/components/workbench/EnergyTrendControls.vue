@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import EnergyRecordingControls from './EnergyRecordingControls.vue'
 import type { EnergyMinutes } from '../../domain/energyTelemetry'
-import type { useEnergyRecording } from '../../composables/useEnergyRecording'
+import type { TrendRecordingControls } from '../../composables/useEnergyRecording'
 
 const props = defineProps<{
   minutes: EnergyMinutes
-  controls: ReturnType<typeof useEnergyRecording>
+  statusHint?: string
+  controls: TrendRecordingControls
 }>()
 const emit = defineEmits<{ 'update:minutes': [value: EnergyMinutes] }>()
 const ranges = [
@@ -21,14 +22,16 @@ function selectTime(value: unknown) {
 <template>
   <div class="energy-trend-tools">
     <el-segmented
-      aria-label="趋势时间范围"
+      aria-label="显示时长"
       size="small"
       :options="ranges"
       :model-value="minutes"
       :disabled="props.controls.recording.value || props.controls.reviewing.value"
       @change="selectTime"
     />
-    <div class="energy-trend-operations"><EnergyRecordingControls :controls="controls" /></div>
+    <div class="energy-trend-operations">
+      <EnergyRecordingControls :controls="controls" :status-hint="statusHint" />
+    </div>
   </div>
 </template>
 

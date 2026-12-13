@@ -3,7 +3,9 @@ export type DisplayRuntime = Runtime | 'unreachable'
 export type Reachability = 'reachable' | 'unreachable' | 'not-checked'
 export type Check = { label: string; state: Reachability; detail?: string }
 export type Network = { name: string; driver: string; address?: string }
+export type HostLoadSample = { at: number; cpu: number; memory: number }
 export type HostResources = {
+  trend?: readonly HostLoadSample[]
   sampledAt: string
   cpu: number
   memory: number

@@ -7,20 +7,21 @@ const savedTakes = new Map<string, SavedTake>()
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { ElMessageBox } from 'element-plus'
-import { Download, RefreshLeft, VideoPause, VideoPlay, View } from '@element-plus/icons-vue'
 import { analysisDevices, analysisPoints } from '../domain/workbench'
-import { rollingWave, syntheticWave, waveformWindowMs } from '../mocks/realtimeWaveform'
+import { liveWaveTimes, syntheticWave } from '../mocks/realtimeWaveform'
 import { workbenchScopeDevices, type TurbineTrendSeries } from '../domain/turbineScope'
 import {
   captureFrame,
   downloadRecording,
-  maxRecordingMinutes,
   validRecordingMinutes,
   newRecording,
   type WavePoint,
   type WaveRecording,
 } from '../domain/waveRecording'
 import { formatTimestamp } from '../utils/format'
+import type { TrendRecordingControls } from '../composables/useEnergyRecording'
+import type { EnergyMinutes } from '../domain/energyTelemetry'
+import EnergyTrendControls from '../components/workbench/EnergyTrendControls.vue'
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
 import TurbineScopeSelect from '../components/workbench/TurbineScopeSelect.vue'
 import TurbineMultiAxisTrend from '../components/workbench/TurbineMultiAxisTrend.vue'
@@ -28,7 +29,9 @@ import TurbineTrendGrid from '../components/workbench/TurbineTrendGrid.vue'
 const props = defineProps<{ active: boolean; farm: string }>()
 const savedTake = savedTakes.get(props.farm)
 const scope = ref<string>(savedTake?.recording.device ?? analysisDevices[0])
-const points = ref<WavePoint[]>([...(savedTake?.recording.points ?? [analysisPoints[0].id])])
+const points = ref<WavePoint[]>([
+  ...(savedTake?.recording.points ?? analysisPoints.map(({ id }) => id)),
+])
 const paused = ref(false)
 const cursor = ref<{ source: string; at: number }>()
 function moveCursor(source: string, at?: number) {
@@ -37,6 +40,7 @@ function moveCursor(source: string, at?: number) {
   } else if (cursor.value?.source === source) cursor.value = undefined
 }
 const duration = ref<number | undefined>(1)
+const displayMinutes = ref<EnergyMinutes>(10)
 const stopReason = ref<'manual' | 'elapsed'>(savedTake?.stopReason ?? 'manual')
 const recording = ref<WaveRecording | undefined>(savedTake?.recording)
 const review = ref(Boolean(savedTake))
@@ -140,7 +144,7 @@ function stopTimer() {
   if (timer != null) window.clearInterval(timer)
   timer = undefined
 }
-watch([scope, points], () => {
+watch([scope, points, displayMinutes], () => {
   cursor.value = undefined
 })
 watch(
@@ -169,12 +173,13 @@ onBeforeUnmount(() => {
 
 const extent = computed(() => {
   const take = reviewing.value ? recording.value : undefined
-  if (!take) return { from: liveAt.value - waveformWindowMs, to: liveAt.value }
+  if (!take) return { from: liveAt.value - displayMinutes.value * 60_000, to: liveAt.value }
   return {
     from: take.startedAt,
     to: Math.max(take.startedAt + 1000, take.frames[take.frames.length - 1]?.at ?? take.startedAt),
   }
 })
+const sampleTimes = computed(() => liveWaveTimes(liveAt.value, displayMinutes.value))
 const cards = computed(() => {
   const take = reviewing.value ? recording.value : undefined
   const ids = take ? (take.devices ?? [take.device]) : workbenchScopeDevices(scope.value)
@@ -190,7 +195,7 @@ const cards = computed(() => {
             at,
             values[deviceIndex * current.length + pointIndex] ?? null,
           ])
-        : rollingWave([], liveAt.value, pointId, id, true).map(({ at, value }) => [at, value])
+        : sampleTimes.value.map((at) => [at, syntheticWave(at, pointId, id)])
       return { pointId, unit, data }
     }),
   }))
@@ -211,77 +216,34 @@ const statusTooltip = computed(() =>
     ? '录波中 · 自动停止：' + formatTimestamp(new Date(recording.value.deadline))
     : status.value.label,
 )
-const actions = computed(() => [
-  {
-    id: 'play',
-    icon: paused.value ? VideoPlay : VideoPause,
-    label: paused.value ? '继续预览' : '暂停预览',
-    disabled: locked.value,
-    run: () => {
-      paused.value = !paused.value
-    },
+const controls: TrendRecordingControls = {
+  minutes: duration,
+  recording: isRecording,
+  reviewing: review,
+  paused,
+  confirming,
+  canStart,
+  hasFrames: computed(() => frames.value > 0),
+  start: beginRecording,
+  stop: () => finishRecording(),
+  togglePause: () => {
+    if (!locked.value) paused.value = !paused.value
   },
-  {
-    id: 'record',
-    icon: null,
-    label: isRecording.value ? '停止录波' : '开始录波',
-    disabled: !isRecording.value && !canStart.value,
-    run: () => (isRecording.value ? finishRecording() : beginRecording()),
+  download: exportTake,
+  toggleReview: () => {
+    if (review.value) returnToLive()
+    else review.value = true
   },
-  {
-    id: 'download',
-    icon: Download,
-    label: '下载录波 CSV',
-    disabled: isRecording.value || !frames.value || confirming.value,
-    run: exportTake,
-  },
-  {
-    id: 'review',
-    icon: review.value ? RefreshLeft : View,
-    label: review.value ? '返回实时' : '查看上次录波',
-    disabled: confirming.value || !recording.value || isRecording.value,
-    run: () => {
-      if (review.value) returnToLive()
-      else review.value = true
-    },
-  },
-])
+}
 </script>
 
 <template>
-  <WorkbenchPanel compact title="实时波形" class="waveform-panel">
-    <template #actions>
-      <div class="recording-actions" role="group" aria-label="录波控制">
-        <el-tooltip :content="statusTooltip" placement="bottom">
-          <span class="recording-status" :data-tone="status.tone" tabindex="0">
-            <span class="recording-status-label" role="status">{{ status.label }}</span>
-          </span>
-        </el-tooltip>
-        <el-tooltip
-          v-for="action in actions"
-          :key="action.id"
-          :content="action.label"
-          placement="bottom"
-        >
-          <span class="recording-action">
-            <el-button
-              text
-              :icon="action.icon ?? undefined"
-              :aria-label="action.label"
-              :disabled="action.disabled"
-              @click="action.run"
-            >
-              <span
-                v-if="action.id === 'record'"
-                class="recording-glyph"
-                :class="{ 'recording-glyph-stop': isRecording }"
-                aria-hidden="true"
-              />
-            </el-button>
-          </span>
-        </el-tooltip>
-      </div>
-    </template>
+  <WorkbenchPanel compact title="实时波形" hide-header class="waveform-panel">
+    <EnergyTrendControls
+      v-model:minutes="displayMinutes"
+      :controls="controls"
+      :status-hint="statusTooltip"
+    />
     <div class="recording-controls">
       <el-form label-position="top" class="live-filters workbench-query" @submit.prevent>
         <el-form-item label="机组或分组">
@@ -291,19 +253,7 @@ const actions = computed(() => [
             @update:model-value="scope = $event"
           />
         </el-form-item>
-        <el-form-item label="录波时长（分钟）">
-          <el-input-number
-            v-model="duration"
-            :min="1"
-            :max="maxRecordingMinutes"
-            :step="1"
-            step-strictly
-            controls-position="right"
-            aria-label="录波时长（分钟）"
-            :disabled="isRecording || confirming"
-          />
-        </el-form-item>
-        <el-form-item label="变量">
+        <el-form-item label="采集变量">
           <el-select
             :model-value="visiblePoints"
             aria-label="实时变量"
@@ -344,68 +294,8 @@ const actions = computed(() => [
 .waveform-panel {
   container-type: inline-size;
 }
-.recording-actions {
-  display: grid;
-  grid-template-columns: var(--app-control-height) repeat(4, var(--app-control-height));
-  gap: var(--app-space-1);
-  align-items: center;
-  padding: var(--app-space-1);
-  border: 1px solid var(--app-border);
-  border-radius: var(--app-control-radius);
-  background-color: var(--app-bg-subtle);
-}
-.recording-actions .el-button,
-.recording-status {
-  width: var(--app-control-height);
-  height: var(--app-control-height);
-}
-.recording-actions .el-button {
-  margin: 0;
-  padding: 0;
-  font-size: 1rem;
-}
-.recording-action,
-.recording-status {
-  display: grid;
-  place-items: center;
-}
-.recording-status {
-  position: relative;
-  color: var(--app-text-muted);
-}
-.recording-status-label {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-.recording-status::before,
-.recording-glyph {
-  display: inline-block;
-  border-radius: 50%;
-  background: currentColor;
-  width: 0.5rem;
-  height: 0.5rem;
-}
-.recording-status::before {
-  content: '';
-}
-.recording-status[data-tone='live'] {
-  color: var(--el-color-success);
-}
-.recording-status[data-tone='recording'],
-.el-button:not(.is-disabled) .recording-glyph {
-  color: var(--el-color-danger);
-}
-.recording-glyph-stop {
-  border-radius: 0.1rem;
-}
-@container (max-width: 22rem) {
-  .waveform-panel :deep(.workbench-panel-header > .workbench-actions) {
-    width: 100%;
-  }
+.recording-controls {
+  margin-block-start: var(--app-space-3);
 }
 .live-filters {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--app-field-width-md)), 1fr));

@@ -1,4 +1,4 @@
-import { defineComponent } from 'vue'
+import { nextTick } from 'vue'
 import { shallowMount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 import TurbineMultiAxisTrend from '../src/components/workbench/TurbineMultiAxisTrend.vue'
@@ -13,10 +13,6 @@ describe('stacked lanes with shared time', () => {
       { pointId: 'wind', unit: 'm/s', data: [[1000, 8]] },
       { pointId: 'agc', axisGroup: 'p', dashed: true, unit: 'kW', data: [[1000, 910]] },
     ]
-    const tag = defineComponent({
-      emits: ['change'],
-      template: '<button @click="$emit(\'change\')"><slot /></button>',
-    })
     const chart = shallowMount(TurbineMultiAxisTrend, {
       props: {
         device: 'WTG-01',
@@ -26,14 +22,13 @@ describe('stacked lanes with shared time', () => {
         zoom: true,
         legendItems: series.map(({ pointId }) => ({ id: pointId, label: pointId })),
       },
-      global: { stubs: { ElCheckTag: tag } },
     })
     const getOption = () => chart.getComponent(WorkbenchChart).props('option')
     const full = getOption()
     expect(full.grid).toMatchObject([
-      { top: 40, left: 47 },
-      { top: 110, left: 47 },
-      { top: 180, left: 47 },
+      { top: 45, left: 47 },
+      { top: 115, left: 47 },
+      { top: 185, left: 47 },
     ])
     expect(full.xAxis).toMatchObject([
       { type: 'time', min: 0, max: 2000, axisLabel: { show: false } },
@@ -59,16 +54,33 @@ describe('stacked lanes with shared time', () => {
     ])
     const plot = chart.getComponent(WorkbenchChart).element
     const fullStyle = plot.getAttribute('style')
-    const [p, , , agc] = chart.findAll('button')
-    await p!.trigger('click')
+    expect(full.title).toMatchObject({ left: 10, top: 7, text: 'WTG-01' })
+    expect(full.legend).toMatchObject({ type: 'scroll', selected: { p: true, agc: true } })
+    chart
+      .getComponent(WorkbenchChart)
+      .vm.$emit('legendChange', { p: false, agc: true, q: true, wind: true })
+    await nextTick()
     expect(getOption().yAxis).toMatchObject([{ name: 'kW' }, { name: 'kvar' }, { name: 'm/s' }])
-    await agc!.trigger('click')
+    chart
+      .getComponent(WorkbenchChart)
+      .vm.$emit('legendChange', { p: false, agc: false, q: true, wind: true })
+    await nextTick()
     expect(getOption().yAxis).toMatchObject([{ name: 'kvar' }, { name: 'm/s' }])
     expect(plot.getAttribute('style')).toBe(fullStyle)
     expect(getOption().series).toMatchObject([
+      { id: 'p', data: [] },
       { id: 'q', yAxisIndex: 0 },
       { id: 'wind', yAxisIndex: 1 },
+      { id: 'agc', data: [] },
     ])
+    chart
+      .getComponent(WorkbenchChart)
+      .vm.$emit('legendChange', { p: false, agc: false, q: false, wind: false })
+    await nextTick()
+    expect(getOption().legend).toMatchObject({
+      selected: { p: false, agc: false, q: false, wind: false },
+    })
+    expect(getOption().xAxis).toMatchObject({ show: false })
     localStorage.clear()
   })
 })

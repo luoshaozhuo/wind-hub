@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { Download, RefreshLeft, VideoPause, VideoPlay, View } from '@element-plus/icons-vue'
-import type { useEnergyRecording } from '../../composables/useEnergyRecording'
+import type { TrendRecordingControls } from '../../composables/useEnergyRecording'
 import { maxRecordingMinutes } from '../../domain/waveRecording'
 
-const props = defineProps<{ controls: ReturnType<typeof useEnergyRecording> }>()
+const props = defineProps<{ controls: TrendRecordingControls; statusHint?: string }>()
 const { minutes, recording, reviewing, hasFrames, paused, confirming, canStart } = props.controls
 const tone = computed(() =>
   recording.value ? 'recording' : paused.value || reviewing.value ? 'idle' : 'live',
@@ -57,7 +57,7 @@ const actions = computed(() => [
       </span>
     </el-tooltip>
     <div class="energy-recording-actions">
-      <el-tooltip :content="status" placement="bottom">
+      <el-tooltip :content="statusHint ?? status" placement="bottom">
         <span class="energy-recording-status" :data-tone="tone" tabindex="0">
           <span class="energy-recording-status-label" role="status">{{ status }}</span>
         </span>

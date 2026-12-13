@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { Compass, DataLine, Lightning, Operation, WindPower } from '@element-plus/icons-vue'
+import { formatMeasurement as fmt } from '../../utils/format'
 import WorkbenchPanel from './WorkbenchPanel.vue'
 import { summarizeControlScope, summarizeFarmDevices } from '../../domain/energyFarmOverview'
 import type { EnergyDevice } from '../../domain/workbench'
@@ -47,9 +48,6 @@ function save() {
       opened.value = false
     })
 }
-const number = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 1 })
-const fmt = (value?: number | null) =>
-  value != null && Number.isFinite(value) ? number.format(value) : '—'
 const deg = computed(() => {
   const value = props.metMast.direction
   if (!Number.isFinite(value)) return '—'
@@ -97,10 +95,15 @@ const statsLabels = [
         <template #title
           ><el-icon><Lightning /></el-icon>并网功率</template
         >
+        <template #actions>
+          <span class="app-caption app-reading farm-rated" title="全场额定容量">
+            额定 {{ fmt(ratedKw / 1000, 4) }} MW
+          </span>
+        </template>
         <div class="farm-leading">
           <span
-            ><b class="app-metric">{{ fmt(summary.readyKw) }}</b>
-            <span class="app-caption">/ {{ fmt(measuredKw) }} kW</span></span
+            ><b class="app-metric">{{ fmt(summary.readyKw, 7) }}</b>
+            <span class="app-caption">/ {{ fmt(measuredKw, 7) }} kW</span></span
           >
           <span class="app-caption">可控有功 / 并网总有功</span>
         </div>
@@ -108,13 +111,9 @@ const statsLabels = [
           <div>
             <dt class="app-caption">可控无功 / 不可控无功</dt>
             <dd>
-              {{ fmt(summary.readyKvar) }} / {{ fmt(summary.blockedKvar) }}
+              {{ fmt(summary.readyKvar, 5) }} / {{ fmt(summary.blockedKvar, 5) }}
               <small class="app-caption">kvar</small>
             </dd>
-          </div>
-          <div>
-            <dt class="app-caption">全场额定容量</dt>
-            <dd>{{ fmt(ratedKw / 1000) }} <small class="app-caption">MW</small></dd>
           </div>
         </dl>
       </WorkbenchPanel>
@@ -124,7 +123,7 @@ const statsLabels = [
         >
         <div class="farm-leading">
           <span :title="scope.activeKw === null ? '有机组缺少实时有功读数，无法汇总' : undefined"
-            ><b class="app-metric">{{ fmt(scope.activeKw) }}</b>
+            ><b class="app-metric">{{ fmt(scope.activeKw, 7) }}</b>
             <small class="app-caption">kW</small></span
           >
           <span class="app-caption">实时总有功 · {{ scope.count }} 台</span>
@@ -135,7 +134,7 @@ const statsLabels = [
             <dd
               :title="scope.reactiveKvar === null ? '有机组缺少实时无功读数，无法汇总' : undefined"
             >
-              {{ fmt(scope.reactiveKvar) }} <small class="app-caption">kvar</small>
+              {{ fmt(scope.reactiveKvar, 5) }} <small class="app-caption">kvar</small>
             </dd>
           </div>
           <div>
@@ -153,10 +152,10 @@ const statsLabels = [
         >
         <div class="farm-leading">
           <span
-            ><b class="app-metric">{{ fmt(summary.wind[2]) }}</b>
+            ><b class="app-metric">{{ fmt(summary.wind[2], 4) }}</b>
             <small class="app-caption">m/s</small></span
           >
-          <span class="app-caption">中位数</span>
+          <span class="app-caption" title="统计有有效读数的全场机组">全场机组中位数</span>
         </div>
         <dl class="farm-secondary farm-quartiles">
           <div v-for="[key, title, i] in statsLabels" :key="key" :title="title">
@@ -171,7 +170,7 @@ const statsLabels = [
         >
         <div class="farm-leading">
           <span
-            ><b class="app-metric">{{ fmt(metMast.windSpeed) }}</b>
+            ><b class="app-metric">{{ fmt(metMast.windSpeed, 4) }}</b>
             <small class="app-caption">m/s</small></span
           >
           <span class="app-caption">平均风速</span>
@@ -292,6 +291,9 @@ const statsLabels = [
 .farm-kpi-card :deep(.app-panel-title .el-icon) {
   color: var(--app-text-secondary);
 }
+.farm-rated {
+  white-space: nowrap;
+}
 .farm-leading {
   display: grid;
   gap: var(--app-space-1);
@@ -352,10 +354,11 @@ const statsLabels = [
   font-weight: var(--app-font-weight-medium);
 }
 .farm-summary dd,
-.farm-summary .app-metric {
+.farm-summary .app-metric,
+.farm-summary .farm-leading {
   font-variant-numeric: tabular-nums;
 }
-@container (max-width: 53rem) {
+@container (max-width: 59rem) {
   .farm-kpis {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }

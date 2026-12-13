@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { formatMeasurement } from '../../utils/format'
 import type { EnergyTelemetry } from '../../domain/energyTelemetry'
 import type { EnergyFeedback } from '../../domain/workbench'
 import { energyResponse } from '../../domain/energyResponse'
@@ -36,9 +37,8 @@ const status = computed(() => {
       return props.reviewing ? '录波未关联阶跃统计' : '等待手动指令'
   }
 })
-const fmt = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 1 })
 const display = (value: number | null | undefined, suffix: string) =>
-  value == null ? '—' : fmt.format(value) + suffix
+  formatMeasurement(value, 5) + (value == null ? '' : suffix)
 const settling = computed(() => {
   const result = response.value
   if (!result || !('elapsed' in result)) return '—'
@@ -57,8 +57,8 @@ const measured = computed(() =>
   <div class="energy-response" aria-label="手动调控时域特征">
     <p class="app-caption">
       <span v-if="feedback"
-        >{{ feedback.channel === 'P' ? '有功' : '无功' }}阶跃 · 目标 {{ feedback.target }}
-        {{ unit }} · </span
+        >{{ feedback.channel === 'P' ? '有功' : '无功' }}阶跃 · 目标
+        {{ formatMeasurement(feedback.target) }} {{ unit }} · </span
       ><span v-else>手动阶跃 · </span>{{ status }}
     </p>
     <dl>

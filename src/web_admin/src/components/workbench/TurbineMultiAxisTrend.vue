@@ -10,6 +10,7 @@ import {
   baseChartOption,
   waveformLine,
   workbenchTrendLanes,
+  workbenchTrendLegend,
   workbenchLaneTooltip,
   workbenchTrendPalette,
   workbenchYGradient,
@@ -40,10 +41,14 @@ const shown = computed(() => props.series.filter(({ pointId }) => !hidden.value.
 const titleFor = (pointId: string) => metrics.find(({ id }) => id === pointId)?.label ?? pointId
 const palette = workbenchTrendPalette(Math.max(6, metrics.length))
 const seriesColor = (id: string) => palette[metrics.findIndex((metric) => metric.id === id)]!
-function toggle(point: string) {
-  hidden.value = hidden.value.includes(point)
-    ? hidden.value.filter((id) => id !== point)
-    : [...hidden.value, point]
+function changeLegend(selection: Record<string, boolean>) {
+  const current = new Set(props.series.map(({ pointId }) => pointId))
+  hidden.value = [
+    ...hidden.value.filter((id) => !current.has(id)),
+    ...props.series
+      .filter(({ pointId }) => selection[titleFor(pointId)] === false)
+      .map(({ pointId }) => pointId),
+  ]
 }
 const axisKey = ({ axisGroup, pointId }: TurbineTrendSeries) => axisGroup ?? pointId
 const axes = computed(() => [
@@ -53,12 +58,10 @@ const visibleAxes = computed(() => new Set(shown.value.map(axisKey)))
 const renderedAxes = computed(() =>
   axes.value.filter((axis) => visibleAxes.value.has(axisKey(axis))),
 )
-const chartTop = computed(() => (props.omitTitle ? 17 : 40))
+const chartTop = 45
 const chartHeight = computed(
   () =>
-    chartTop.value +
-    24 +
-    Math.max(1, axes.value.length) * (props.expanded || props.omitTitle ? 91 : 70),
+    chartTop + 24 + Math.max(1, axes.value.length) * (props.expanded || props.omitTitle ? 91 : 70),
 )
 const option = computed<EChartsOption>(() => {
   const base = baseChartOption()
@@ -71,11 +74,23 @@ const option = computed<EChartsOption>(() => {
       ? undefined
       : {
           text: props.device,
-          left: 'center',
-          top: 3,
+          left: 10,
+          top: 7,
           textStyle: { ...base.textStyle, fontWeight: 'normal' },
         },
-    tooltip: workbenchLaneTooltip(shown.value.map(({ unit }) => unit)),
+    legend: {
+      ...workbenchTrendLegend({ ...base.textStyle, fontSize: text.fontSize }),
+      left: props.omitTitle ? 12 : 75,
+      right: 10,
+      top: 7,
+      itemWidth: 15,
+      itemHeight: 8,
+      itemGap: 8,
+      selected: Object.fromEntries(
+        props.series.map(({ pointId }) => [titleFor(pointId), !hidden.value.includes(pointId)]),
+      ),
+    },
+    tooltip: workbenchLaneTooltip(props.series.map(({ unit }) => unit)),
     ...(props.zoom && axisCount
       ? {
           dataZoom: [
@@ -84,20 +99,20 @@ const option = computed<EChartsOption>(() => {
         }
       : {}),
     ...workbenchTrendLanes(
-      renderedAxes.value.map((axis) => ({
+      (axisCount ? renderedAxes.value : axes.value.slice(0, 1)).map((axis) => ({
         unit: axis.unit,
         color: seriesColor(axisKey(axis)),
         ...props.axisRanges?.[axisKey(axis)],
       })),
       {
-        top: chartTop.value,
+        top: chartTop,
         height: chartHeight.value,
         from: props.extent?.from,
         to: props.extent?.to,
         format: day ? '{MM}-{dd} {HH}:{mm}' : '{HH}:{mm}',
       },
     ),
-    visualMap: shown.value.map((metric, i) =>
+    visualMap: props.series.map((metric, i) =>
       workbenchYGradient(
         i,
         seriesColor(metric.pointId),
@@ -107,7 +122,7 @@ const option = computed<EChartsOption>(() => {
         props.axisRanges?.[axisKey(metric)],
       ),
     ),
-    series: shown.value.map((metric) => {
+    series: props.series.map((metric) => {
       const { pointId, unit, data, dashed } = metric
       const color = seriesColor(pointId)
       const axisIndex = renderedAxes.value.findIndex((axis) => axisKey(axis) === axisKey(metric))
@@ -115,8 +130,8 @@ const option = computed<EChartsOption>(() => {
         ...waveformLine,
         id: pointId,
         name: titleFor(pointId),
-        xAxisIndex: axisIndex,
-        yAxisIndex: axisIndex,
+        xAxisIndex: Math.max(0, axisIndex),
+        yAxisIndex: Math.max(0, axisIndex),
         itemStyle: { color },
         lineStyle: {
           width: dashed ? 2 : 1.5,
@@ -124,7 +139,7 @@ const option = computed<EChartsOption>(() => {
         },
         ...(dashed ? { step: 'end' as const } : {}),
         showSymbol: data.length === 1,
-        data: [...data],
+        data: hidden.value.includes(pointId) ? [] : [...data],
         tooltip: {
           valueFormatter: (v: unknown) => (typeof v === 'number' ? v + ' ' + unit : '—'),
         },
@@ -132,6 +147,8 @@ const option = computed<EChartsOption>(() => {
     }),
     ...(!shown.value.length
       ? {
+          xAxis: { show: false, type: 'time' },
+          yAxis: { show: false, type: 'value' },
           graphic: {
             type: 'text',
             top: 'middle',
@@ -148,28 +165,13 @@ const cursorBinding = computed(
       at: props.cursor.at,
       index: shown.value[0]?.data.findIndex(([at]) => at === props.cursor?.at) ?? -1,
       source: props.cursor.source === props.device,
+      seriesIndex: props.series.findIndex(({ pointId }) => pointId === shown.value[0]?.pointId),
     },
 )
 </script>
 
 <template>
   <article class="multi-axis-turbine">
-    <div class="multi-axis-legend" role="group" :aria-label="device + '图例'">
-      <el-check-tag
-        v-for="{ pointId, dashed } in series"
-        :key="pointId"
-        :checked="!hidden.includes(pointId)"
-        @change="toggle(pointId)"
-      >
-        <span
-          class="trend-key"
-          :class="{ 'is-dashed': dashed }"
-          :style="{ color: seriesColor(pointId) }"
-          aria-hidden="true"
-        />
-        {{ titleFor(pointId) }}
-      </el-check-tag>
-    </div>
     <WorkbenchChart
       :option="option"
       :label="chartLabel ?? device + ' · 共享时间轴趋势'"
@@ -179,6 +181,7 @@ const cursorBinding = computed(
       :time-cursor="cursorBinding"
       merge-live
       link-time-cursor
+      @legend-change="changeLegend"
       @time-cursor="$emit('timeCursor', $event)"
     />
   </article>
@@ -191,26 +194,7 @@ const cursorBinding = computed(
   min-width: 0;
   overflow: hidden;
 }
-.multi-axis-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--app-space-1);
-  padding: var(--app-space-2);
-}
-.multi-axis-legend .el-check-tag {
-  font-size: var(--app-font-caption);
-}
-.trend-key {
-  display: inline-block;
-  inline-size: var(--app-space-2);
-  margin-inline-end: var(--app-space-1);
-  border-block-start: 2px solid currentColor;
-  vertical-align: middle;
-}
 .multi-axis-turbine .workbench-chart {
   height: var(--trend-lanes-height);
-}
-.trend-key.is-dashed {
-  border-block-start-style: dashed;
 }
 </style>

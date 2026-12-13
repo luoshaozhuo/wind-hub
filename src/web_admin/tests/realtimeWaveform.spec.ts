@@ -5,7 +5,7 @@ import {
   recordingCsv,
   validRecordingMinutes,
 } from '../src/domain/waveRecording'
-import { rollingWave, syntheticWave } from '../src/mocks/realtimeWaveform'
+import { liveWaveTimes, rollingWave, syntheticWave } from '../src/mocks/realtimeWaveform'
 
 const t = Date.parse('2026-12-12T00:00:00Z')
 it('keeps a bounded one-second window, never duplicates a sample, and preserves gaps', () => {
@@ -80,4 +80,15 @@ it('captures all device-variable pairs in a single group waveform without mixing
   expect(csv).toContain('"WTG-01","reactive_power","22"')
   expect(csv).toContain('"WTG-02","active_power","210"')
   expect(csv.split('\r\n')).toHaveLength(5)
+})
+
+it('sets independent live windows sharing a bounded timeline with a native one-second edge', () => {
+  for (const minutes of [10, 30, 60] as const) {
+    const times = liveWaveTimes(t, minutes)
+    expect(times[0]).toBe(t - minutes * 60_000)
+    expect(times[times.length - 1]).toBe(t)
+    expect(times.length).toBeLessThanOrEqual(602)
+    expect(times.slice(-61)).toEqual(Array.from({ length: 61 }, (_, i) => t - (60 - i) * 1000))
+    expect(new Set(times).size).toBe(times.length)
+  }
 })

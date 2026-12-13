@@ -5,7 +5,7 @@ import type { EChartsOption } from 'echarts'
 import { readTrendPreference, writeTrendPreference } from '../../composables/useTrendPreference'
 import type { ZoomSelection } from '../../domain/sampleRange'
 
-type TimeCursor = { at: number; index: number; source: boolean }
+type TimeCursor = { at: number; index: number; source: boolean; seriesIndex?: number }
 type AxisPointerEvent = { axesInfo?: { axisDim: string; value: number }[] }
 const props = defineProps<{
   option: EChartsOption
@@ -21,24 +21,31 @@ const props = defineProps<{
 const emit = defineEmits<{
   zoomRange: [selection: ZoomSelection]
   timeCursor: [at?: number]
+  legendChange: [selected: Record<string, boolean>]
 }>()
 const container = ref<HTMLElement>()
 let instance: echarts.ECharts | undefined
 let observer: ResizeObserver | undefined
+let legendScroll = 0
 
 const legendKey = () => JSON.stringify(['wind-hub/trend-legend/v1', props.legendPreference])
 function withLegend(option: EChartsOption): EChartsOption {
-  if (!props.legendPreference || !option.legend || Array.isArray(option.legend)) return option
+  if (!option.legend || Array.isArray(option.legend)) return option
   const series = Array.isArray(option.series) ? option.series : [option.series]
   const names = series
     .map((item) => item?.name)
     .filter((name): name is string => typeof name === 'string')
-  const chosen = readTrendPreference(legendKey(), names, names)
+  const chosen = props.legendPreference ? readTrendPreference(legendKey(), names, names) : undefined
   return {
     ...option,
     legend: {
       ...option.legend,
-      selected: Object.fromEntries(names.map((name) => [name, chosen.includes(name)])),
+      ...(option.legend.type === 'scroll'
+        ? { scrollDataIndex: Math.min(legendScroll, Math.max(0, names.length - 1)) }
+        : {}),
+      ...(chosen
+        ? { selected: Object.fromEntries(names.map((name) => [name, chosen.includes(name)])) }
+        : {}),
     },
   }
 }
@@ -47,14 +54,19 @@ onMounted(() => {
   if (!container.value) return
   instance = echarts.init(container.value)
   instance.setOption(withLegend(props.option))
-  if (props.legendPreference)
-    instance.on('legendselectchanged', (event) => {
-      const { selected } = event as { selected: Record<string, boolean> }
+  instance.on('legendscroll', (event) => {
+    const { scrollDataIndex } = event as { scrollDataIndex?: number }
+    if (scrollDataIndex !== undefined) legendScroll = scrollDataIndex
+  })
+  instance.on('legendselectchanged', (event) => {
+    const { selected } = event as { selected: Record<string, boolean> }
+    if (props.legendPreference)
       writeTrendPreference(
         legendKey(),
         Object.keys(selected).filter((name) => selected[name]),
       )
-    })
+    emit('legendChange', selected)
+  })
   if (props.linkTimeCursor) {
     instance.on('updateAxisPointer', (payload) => {
       const at = (payload as AxisPointerEvent).axesInfo?.find(
@@ -89,7 +101,7 @@ watch(
       instance?.dispatchAction(
         {
           type: 'updateAxisPointer',
-          seriesIndex: 0,
+          seriesIndex: cursor.seriesIndex ?? 0,
           dataIndex: cursor.index,
           axesInfo: [{ axisDim: 'x', axisIndex: 0, value: cursor.at }],
         },
