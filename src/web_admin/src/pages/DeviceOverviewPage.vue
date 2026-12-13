@@ -5,7 +5,7 @@ import WorkbenchHeader from '../components/workbench/WorkbenchHeader.vue'
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
 import DeviceOverviewCards from '../components/workbench/DeviceOverviewCards.vue'
 import DeviceOverviewDrawer from '../components/workbench/DeviceOverviewDrawer.vue'
-import TurbineStackedTrend from '../components/workbench/TurbineStackedTrend.vue'
+import TurbineMultiAxisTrend from '../components/workbench/TurbineMultiAxisTrend.vue'
 import type { TurbineTrendSeries } from '../domain/turbineScope'
 import { useEnergyWorkbench } from '../composables/useWorkbench'
 import { energyStrategies } from '../domain/workbench'
@@ -184,7 +184,7 @@ async function submit(operation: EnergyOperation, label: string) {
             aria-label="并网趋势时长"
           />
         </template>
-        <TurbineStackedTrend
+        <TurbineMultiAxisTrend
           device="全场"
           :preference="farm + ':overview-trend'"
           :series="trendSeries"

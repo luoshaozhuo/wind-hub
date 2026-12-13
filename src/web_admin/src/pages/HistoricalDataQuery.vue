@@ -12,7 +12,7 @@ import { useAuditAttempt } from '../composables/useAuditAttempt'
 import { downloadHistoryCsv } from '../utils/historyCsv'
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
 import TurbineTrendGrid from '../components/workbench/TurbineTrendGrid.vue'
-import TurbineStackedTrend from '../components/workbench/TurbineStackedTrend.vue'
+import TurbineMultiAxisTrend from '../components/workbench/TurbineMultiAxisTrend.vue'
 import TurbineScopeSelect from '../components/workbench/TurbineScopeSelect.vue'
 import { workbenchScopeDevices, type TurbineTrendSeries } from '../domain/turbineScope'
 
@@ -249,7 +249,7 @@ async function exportSamples() {
     <el-alert v-if="error" :title="error" type="error" :closable="false" show-icon />
     <p v-if="currentResult && !count" class="app-caption" role="status">此范围没有样本。</p>
     <TurbineTrendGrid>
-      <TurbineStackedTrend
+      <TurbineMultiAxisTrend
         v-for="[id, series] in plots"
         :key="id"
         :device="id"

@@ -7,6 +7,7 @@ import type { TurbineTrendSeries } from '../../domain/turbineScope'
 import type { TimeRange } from '../../domain/sampleRange'
 import {
   baseAxisLabel,
+  baseAxisLine,
   baseChartOption,
   baseSplitLine,
   verticalTrendStroke,
@@ -43,23 +44,17 @@ function toggle(point: string) {
     ? hidden.value.filter((id) => id !== point)
     : [...hidden.value, point]
 }
-const rows = computed(() => {
-  const groups = new Map<string, TurbineTrendSeries[]>()
-  for (const metric of shown.value) {
-    const key = metric.axisGroup ?? metric.pointId
-    groups.set(key, [...(groups.get(key) ?? []), metric])
-  }
-  const order = [...new Set(props.series.map(({ axisGroup, pointId }) => axisGroup ?? pointId))]
-  return order.flatMap((id) => (groups.has(id) ? [groups.get(id)!] : []))
-})
-const rowHeight = 92
-const chartHeight = computed(
-  () => (props.omitTitle ? 5 : 32) + Math.max(1, rows.value.length) * rowHeight + 22,
-)
+const axisKey = ({ axisGroup, pointId }: TurbineTrendSeries) => axisGroup ?? pointId
+const axes = computed(() => [
+  ...new Map(props.series.map((series) => [axisKey(series), series])).values(),
+])
+const visibleAxes = computed(() => new Set(shown.value.map(axisKey)))
+const axisSpacing = 38
+const axisLabel = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 })
 const option = computed<EChartsOption>(() => {
   const base = baseChartOption()
   const text = baseAxisLabel()
-  const grids = rows.value
+  const axisCount = axes.value.length
   const day = props.extent && props.extent.to - props.extent.from > 3_600_000
   return {
     ...base,
@@ -72,73 +67,79 @@ const option = computed<EChartsOption>(() => {
           textStyle: { ...base.textStyle, fontWeight: 'normal' },
         },
     tooltip: { ...base.tooltip, trigger: 'axis', confine: true, axisPointer: { type: 'line' } },
-    axisPointer: { link: [{ xAxisIndex: 'all' }] },
-    ...(props.zoom && grids.length
-      ? { dataZoom: [{ type: 'inside', filterMode: 'none', xAxisIndex: grids.map((_, i) => i) }] }
+    ...(props.zoom && axisCount
+      ? { dataZoom: [{ type: 'inside', filterMode: 'none', xAxisIndex: 0 }] }
       : {}),
-    grid: grids.map((_, i) => ({
-      top: (props.omitTitle ? 15 : 35) + i * rowHeight,
-      height: rowHeight - 23,
-      left: 48,
-      right: 16,
-    })),
-    xAxis: grids.map((_, i) => ({
-      gridIndex: i,
+    grid: {
+      top: props.omitTitle ? 27 : 46,
+      bottom: 26,
+      left: 43 + Math.floor(Math.max(0, axisCount - 1) / 2) * axisSpacing,
+      right: axisCount > 1 ? 43 + Math.floor((axisCount - 2) / 2) * axisSpacing : 13,
+    },
+    xAxis: {
       type: 'time',
       min: props.extent?.from,
       max: props.extent?.to,
       splitNumber: 3,
+      axisLine: { ...baseAxisLine(), onZero: false },
       axisPointer: { snap: true },
       axisLabel: {
         ...text,
-        show: i === grids.length - 1,
         hideOverlap: true,
         formatter: day ? '{MM}-{dd} {HH}:{mm}' : '{HH}:{mm}:{ss}',
       },
-      axisTick: { show: i === grids.length - 1 },
-    })),
-    yAxis: grids.map(([metric], i) => ({
-      gridIndex: i,
-      type: 'value',
-      scale: true,
-      name: metric?.unit,
-      nameGap: 3,
-      nameTextStyle: { ...text, color: seriesColor(metric!.axisGroup ?? metric!.pointId) },
-      axisLine: {
-        show: true,
-        lineStyle: {
-          color: verticalTrendStroke(seriesColor(metric!.axisGroup ?? metric!.pointId)),
+    },
+    yAxis: axes.value.map((metric, i) => {
+      const id = axisKey(metric)
+      const color = seriesColor(id)
+      return {
+        show: visibleAxes.value.has(id),
+        type: 'value',
+        scale: true,
+        position: i % 2 ? 'right' : 'left',
+        offset: Math.floor(i / 2) * axisSpacing,
+        name: metric.unit,
+        nameGap: 10,
+        nameTextStyle: { ...text, color },
+        axisLine: {
+          show: true,
+          onZero: false,
+          lineStyle: { color: verticalTrendStroke(color) },
         },
-      },
-      splitNumber: 2,
-      axisLabel: { ...text, hideOverlap: true },
-      splitLine: baseSplitLine(),
-    })),
-    series: grids.flatMap((items, i) =>
-      items.map(({ pointId, unit, data, dashed }) => {
-        const color = seriesColor(pointId)
-        return {
-          ...waveformLine,
-          id: pointId,
-          name: titleFor(pointId),
-          xAxisIndex: i,
-          yAxisIndex: i,
-          itemStyle: { color },
-          lineStyle: {
-            color: waveformTrendStroke(color, data),
-            width: dashed ? 2 : 1.5,
-            type: dashed ? ('dashed' as const) : ('solid' as const),
-          },
-          ...(dashed ? { step: 'end' as const } : {}),
-          showSymbol: data.length === 1,
-          data: [...data],
-          tooltip: {
-            valueFormatter: (v: unknown) => (typeof v === 'number' ? v + ' ' + unit : '—'),
-          },
-        }
-      }),
-    ),
-    ...(!grids.length
+        splitNumber: 3,
+        axisLabel: {
+          ...text,
+          color,
+          hideOverlap: true,
+          formatter: (v: number) => axisLabel.format(v),
+        },
+        splitLine: { ...baseSplitLine(), show: id === visibleAxes.value.values().next().value },
+      }
+    }),
+    series: shown.value.map((metric) => {
+      const { pointId, unit, data, dashed } = metric
+      const color = seriesColor(pointId)
+      return {
+        ...waveformLine,
+        id: pointId,
+        name: titleFor(pointId),
+        xAxisIndex: 0,
+        yAxisIndex: axes.value.findIndex((axis) => axisKey(axis) === axisKey(metric)),
+        itemStyle: { color },
+        lineStyle: {
+          color: waveformTrendStroke(color, data),
+          width: dashed ? 2 : 1.5,
+          type: dashed ? ('dashed' as const) : ('solid' as const),
+        },
+        ...(dashed ? { step: 'end' as const } : {}),
+        showSymbol: data.length === 1,
+        data: [...data],
+        tooltip: {
+          valueFormatter: (v: unknown) => (typeof v === 'number' ? v + ' ' + unit : '—'),
+        },
+      }
+    }),
+    ...(!shown.value.length
       ? {
           graphic: {
             type: 'text',
@@ -161,22 +162,27 @@ const cursorBinding = computed(
 </script>
 
 <template>
-  <article class="stacked-turbine">
-    <div class="stacked-legend" role="group" :aria-label="device + '图例'">
+  <article class="multi-axis-turbine">
+    <div class="multi-axis-legend" role="group" :aria-label="device + '图例'">
       <el-check-tag
-        v-for="{ pointId } in series"
+        v-for="{ pointId, dashed } in series"
         :key="pointId"
         :checked="!hidden.includes(pointId)"
         @change="toggle(pointId)"
       >
-        <span class="trend-key" :style="{ color: seriesColor(pointId) }" aria-hidden="true" />
+        <span
+          class="trend-key"
+          :class="{ 'is-dashed': dashed }"
+          :style="{ color: seriesColor(pointId) }"
+          aria-hidden="true"
+        />
         {{ titleFor(pointId) }}
       </el-check-tag>
     </div>
     <WorkbenchChart
       :option="option"
       :label="chartLabel ?? device + ' · 共享时间轴趋势'"
-      :style="{ '--stacked-plot-height': chartHeight + 'px' }"
+      :class="{ 'turbine-trend-wide': omitTitle }"
       :last-sample="extent?.to"
       :structure-key="shown.map(({ pointId }) => pointId).join(',') + ':' + zoom"
       :time-cursor="cursorBinding"
@@ -188,19 +194,19 @@ const cursorBinding = computed(
 </template>
 
 <style scoped>
-.stacked-turbine {
+.multi-axis-turbine {
   border: 1px solid var(--app-border-soft);
   border-radius: var(--app-control-radius);
   min-width: 0;
   overflow: hidden;
 }
-.stacked-legend {
+.multi-axis-legend {
   display: flex;
   flex-wrap: wrap;
   gap: var(--app-space-1);
   padding: var(--app-space-2);
 }
-.stacked-legend .el-check-tag {
+.multi-axis-legend .el-check-tag {
   font-size: var(--app-font-caption);
 }
 .trend-key {
@@ -210,7 +216,13 @@ const cursorBinding = computed(
   border-block-start: 2px solid currentColor;
   vertical-align: middle;
 }
-.stacked-turbine .workbench-chart {
-  height: var(--stacked-plot-height);
+.multi-axis-turbine .workbench-chart {
+  height: var(--app-chart-height-sm);
+}
+.trend-key.is-dashed {
+  border-block-start-style: dashed;
+}
+.multi-axis-turbine .turbine-trend-wide {
+  height: var(--app-chart-height-md);
 }
 </style>

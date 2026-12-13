@@ -23,7 +23,7 @@ import {
 import { formatTimestamp } from '../utils/format'
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
 import TurbineScopeSelect from '../components/workbench/TurbineScopeSelect.vue'
-import TurbineStackedTrend from '../components/workbench/TurbineStackedTrend.vue'
+import TurbineMultiAxisTrend from '../components/workbench/TurbineMultiAxisTrend.vue'
 import TurbineTrendGrid from '../components/workbench/TurbineTrendGrid.vue'
 const props = defineProps<{ active: boolean; farm: string }>()
 const savedTake = savedTakes.get(props.farm)
@@ -325,7 +325,7 @@ const actions = computed(() => [
       </el-form>
     </div>
     <TurbineTrendGrid>
-      <TurbineStackedTrend
+      <TurbineMultiAxisTrend
         v-for="{ id, series } in cards"
         :key="id"
         :device="id"
