@@ -7,6 +7,7 @@ export type EnergyFrame = {
 }
 export type EnergyCursor = { id: string; at: number; index: number }
 export type EnergyMinutes = 10 | 30 | 60
+export type EnergyOverviewMinutes = EnergyMinutes | 1440
 type EnergyChange = {
   frame: EnergyFrame
   channel: EnergyChannel | 'clear' | 'pitch' | 'yaw'
@@ -170,11 +171,15 @@ export function sampleEnergyFrame(telemetry: EnergyTelemetry, at: number): Energ
   }
 }
 
-export function energyWindow(telemetry: EnergyTelemetry, end: number, minutes: EnergyMinutes) {
+export function energyWindow(
+  telemetry: EnergyTelemetry,
+  end: number,
+  minutes: EnergyOverviewMinutes,
+) {
   const start = end - minutes * 60_000
   const points = new Set([start, end])
   // Keep older timestamps aligned while the newest, linked samples advance every second.
-  const stride = minutes * 1000
+  const stride = minutes === 1440 ? 360_000 : minutes * 1000
   for (let at = Math.ceil(start / stride) * stride; at <= end; at += stride) points.add(at)
   for (let at = end - 60_000; at <= end; at += 1000) points.add(at)
   for (const { frame } of telemetry.changes.slice(-32))

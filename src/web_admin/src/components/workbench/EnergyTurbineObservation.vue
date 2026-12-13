@@ -5,6 +5,7 @@ import { useTrendPreference } from '../../composables/useTrendPreference'
 import WorkbenchChart from './WorkbenchChart.vue'
 import { energyUnitAxisRanges } from '../../domain/energyAxisRange'
 import WorkbenchPanel from './WorkbenchPanel.vue'
+import TurbineTrendGrid from './TurbineTrendGrid.vue'
 import {
   baseAxisLabel,
   baseAxisLine,
@@ -185,7 +186,11 @@ const options = computed(() => {
       :description="observed.length ? '没有匹配机组' : '请选择观测变量'"
       :image-size="56"
     />
-    <div v-else class="observation-cards" :class="{ 'observation-fixed': fixed }">
+    <component
+      v-else
+      :is="fixed ? 'div' : TurbineTrendGrid"
+      :class="{ 'observation-fixed': fixed }"
+    >
       <div v-for="d in visible" :key="d.id" class="observation-card">
         <WorkbenchChart
           v-if="d.communicating && options[d.id]"
@@ -205,26 +210,20 @@ const options = computed(() => {
           <span class="app-caption">通信中断，暂无有效观测值</span>
         </div>
       </div>
-    </div>
+    </component>
   </component>
 </template>
 
 <style scoped>
-.observation-filters,
-.observation-cards {
+.observation-filters {
   display: grid;
   gap: var(--app-space-3);
-}
-.observation-filters {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--app-field-width-md)), 1fr));
   margin-bottom: var(--app-space-3);
 }
 .observation-section {
   container-type: inline-size;
   min-width: 0;
-}
-.observation-cards {
-  grid-template-columns: minmax(0, 1fr);
 }
 .observation-card {
   min-width: 0;
@@ -247,20 +246,5 @@ const options = computed(() => {
 .observation-fixed .workbench-chart,
 .observation-fixed .observation-offline {
   height: var(--app-chart-height-lg);
-}
-@container (min-width: 31rem) {
-  .observation-cards:not(.observation-fixed) {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-@container (min-width: 46rem) {
-  .observation-cards:not(.observation-fixed) {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-@container (min-width: 60rem) {
-  .observation-cards:not(.observation-fixed) {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
 }
 </style>

@@ -99,6 +99,15 @@ describe('aligned mock observation and response', () => {
     expect(rendered.length).toBeLessThanOrEqual(720)
     expect(raw).toHaveLength(3600)
   })
+  it('covers a day in the overview without expanding to one point per second', () => {
+    const { telemetry } = manual()
+    const end = commandTime + 70_000
+    const frames = energyWindow(telemetry, end, 1440)
+    expect(frames[0]?.at).toBe(end - 86_400_000)
+    expect(frames[frames.length - 1]?.at).toBe(end)
+    expect(frames.length).toBeLessThan(400)
+    expect(energyWindow(telemetry, end + 1000, 1440).at(-2)).toEqual(frames.at(-1))
+  })
   it('isolates per-device manual commands, preserves P/Q gating and emits no fake farm command', () => {
     const state = manual()
     const target = {

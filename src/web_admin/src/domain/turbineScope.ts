@@ -18,5 +18,7 @@ export function workbenchScopeDevices(scope: string): readonly string[] {
 export type TurbineTrendSeries = {
   pointId: string
   unit: string
+  axisGroup?: string
+  dashed?: boolean
   data: readonly [number, number | null][]
 }

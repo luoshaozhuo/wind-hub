@@ -5,11 +5,16 @@ import WorkbenchHeader from '../components/workbench/WorkbenchHeader.vue'
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
 import DeviceOverviewCards from '../components/workbench/DeviceOverviewCards.vue'
 import DeviceOverviewDrawer from '../components/workbench/DeviceOverviewDrawer.vue'
-import EnergyFarmOverview from '../components/workbench/EnergyFarmOverview.vue'
+import TurbineStackedTrend from '../components/workbench/TurbineStackedTrend.vue'
+import type { TurbineTrendSeries } from '../domain/turbineScope'
 import { useEnergyWorkbench } from '../composables/useWorkbench'
 import { energyStrategies } from '../domain/workbench'
 import type { EnergyOperation } from '../domain/workbench'
-import { energyWindow, sampleEnergyFrame } from '../domain/energyTelemetry'
+import {
+  energyWindow,
+  sampleEnergyFrame,
+  type EnergyOverviewMinutes,
+} from '../domain/energyTelemetry'
 import {
   deviceMonitorWindow,
   summarizeEquipment,
@@ -38,8 +43,37 @@ const snapshot = computed(() =>
 )
 const overview = computed(() => summarizeEquipment(data.value?.devices ?? [], snapshot.value))
 const chartEnd = computed(() => Math.floor(now.value / 1000) * 1000)
+const minutes = ref<EnergyOverviewMinutes>(30)
+const periods = [
+  { value: 10, label: '10 分钟' },
+  { value: 30, label: '30 分钟' },
+  { value: 60, label: '1 小时' },
+  { value: 1440, label: '24 小时' },
+]
+const trendLabels = [
+  { id: 'gridP', label: '并网有功', unit: 'kW', index: 0 },
+  { id: 'gridQ', label: '并网无功', unit: 'kvar', index: 1 },
+  { id: 'wind', label: '机舱风速中位数', unit: 'm/s', index: 2 },
+  { id: 'agc', label: 'AGC 指令', unit: 'kW', index: 4, axisGroup: 'gridP', dashed: true },
+  { id: 'avc', label: 'AVC 指令', unit: 'kvar', index: 5, axisGroup: 'gridQ', dashed: true },
+]
+const trendExtent = computed(() => ({
+  from: chartEnd.value - minutes.value * 60_000,
+  to: chartEnd.value,
+}))
 const farmFrames = computed(() =>
-  data.value ? withDemoGridRequests(energyWindow(data.value.telemetry, chartEnd.value, 10)) : [],
+  data.value
+    ? withDemoGridRequests(energyWindow(data.value.telemetry, chartEnd.value, minutes.value))
+    : [],
+)
+const trendSeries = computed((): TurbineTrendSeries[] =>
+  trendLabels.map((metric) => ({
+    pointId: metric.id,
+    unit: metric.unit,
+    axisGroup: metric.axisGroup ?? metric.id,
+    dashed: metric.dashed,
+    data: farmFrames.value.map(({ at, farm }) => [at, farm[metric.index] ?? null]),
+  })),
 )
 const deviceFrames = computed(() =>
   drawerOpen.value && device.value && data.value
@@ -141,17 +175,23 @@ async function submit(operation: EnergyOperation, label: string) {
           </div>
         </WorkbenchPanel>
       </div>
-      <WorkbenchPanel
-        compact
-        title="全场并网趋势"
-        description="最近 10 分钟 · AGC / AVC 为模拟输入"
-      >
-        <EnergyFarmOverview
-          :frames="farmFrames"
-          :minutes="10"
-          :take="false"
-          :preference-scope="JSON.stringify([farm, 'device-farm'])"
-          monitoring
+      <WorkbenchPanel compact title="全场并网趋势" description="AGC / AVC 为模拟输入">
+        <template #actions>
+          <el-segmented
+            v-model="minutes"
+            size="small"
+            :options="periods"
+            aria-label="并网趋势时长"
+          />
+        </template>
+        <TurbineStackedTrend
+          device="全场"
+          :preference="farm + ':overview-trend'"
+          :series="trendSeries"
+          :extent="trendExtent"
+          :legend-items="trendLabels"
+          chart-label="全场并网趋势 · 共享时间轴"
+          omit-title
         />
       </WorkbenchPanel>
       <DeviceOverviewCards :units="data.devices" @select="openDevice" />
