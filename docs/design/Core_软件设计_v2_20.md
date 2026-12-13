@@ -1,6 +1,6 @@
 <h1 class="title">Core 软件设计</h1>
 
-<p class="subtitle">v2_19 · 20261207 · Core 软件设计</p>
+<p class="subtitle">v2_20 · 20261213 · Core 软件设计</p>
 
 <style>
 body {
@@ -3928,8 +3928,8 @@ Core 是供宿主调用的**库**，独立验收不要求启动任何业务 Serv
 | 字段 | 设计与验收要求 |
 |---|---|
 | 测试用例及关联 | CORE-TC-02；CORE-UC-02、CORE-UC-04；UR-02、UR-04、UR-06 |
-| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：独立 Python 测试进程直接调用 Core Client Driver；ADS 使用真实 ADS/AMS Server 或 TwinCAT，Modbus 使用独立 TCP Server，IEC104 使用独立对端；明确各协议实际能力，缺少对端记 BLOCKED。 
-| 前置条件 | pyads/TwinCAT 或独立 ADS 真实 Server、pymodbus 独立 Modbus Server、IEC104 独立协议栈对端，均有真实协议报文与资源观测 |
+| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：独立 Python 测试进程直接调用 Core Client Driver；ADS 使用独立运行的 ADS/AMS 服务进程，不要求 TwinCAT PLC 实机，Modbus 使用独立 TCP Server，IEC104 使用独立对端；明确各协议实际能力，缺少对端记 BLOCKED。 |
+| 前置条件 | 独立 ADS/AMS 服务进程与实际客户端通过网络通信，按能力验证读写、通知注册与取消、断线重连，保留双方记录和报文、pymodbus 独立 Modbus Server、IEC104 独立协议栈对端，均有真实协议报文与资源观测 |
 | 工况与输入 | 正常、边界、异常、恢复：ADS Sum/Notification、Modbus FC 与缓存分组、IEC104 监听/读取/召唤及控制；能力未实现、非法地址、截止时间、部分成功、取消、并发点表更新和诊断只读；技术子工况见表 10-5 |
 | 执行步骤 | 1）分别建立三个 Client Session；2）逐协议测试读取、写入、通知、召唤和在线点表更新；3）按 ST 子表注入错误/超时/断链/并发；4）真实对端记录请求响应及未知操作；5）关闭重建 Session，核验资源回收与恢复。 |
 | 执行与观测 | 独立调用 Core 接口，记录输入/输出、线协议实际交互（适用时）、错误、句柄、资源状态与关闭时标；对照相同操作的业务可见行为 |

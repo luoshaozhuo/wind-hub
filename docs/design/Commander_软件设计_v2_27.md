@@ -1,6 +1,6 @@
 <h1 class="title">Commander 软件设计</h1>
 
-<p class="subtitle">v2_26 · 20261207 · Commander 软件设计</p>
+<p class="subtitle">v2_27 · 20261213 · Commander 软件设计</p>
 
 <style>
 body {
@@ -278,7 +278,7 @@ pre code {
   - 7.2 专用接口契约
     - 7.2.1 CommonService：全部接口实现
     - 7.2.2 CommanderService：全部接口实现
-    - 7.2.3 恢复 RPC 的可信隔离准入
+    - 7.2.3 历史请求查询与新命令准入
   - 7.3 公共接口实现和错误映射
     - 7.3.1 传输错误、认证与测试要求
   - 7.4 关键接口时序
@@ -303,8 +303,8 @@ pre code {
     - 8.5.4 故障和运行状态
   - 8.6 安全、可观测性与运行指标
     - 8.6.1 身份认证、授权与安全边界
-      - 8.6.1.1 崩溃恢复设备的证据型解除（规范性）
-      - 8.6.1.2 独立控制权证明方接入及持久化裁决
+      - 8.6.1.1 异常退出后的命令归档
+      - 8.6.1.2 设备恢复写入的条件
     - 8.6.2 审计、日志与事件
     - 8.6.3 运行指标、窗口及失效语义
     - 8.6.4 链路诊断、健康与证据边界
@@ -771,7 +771,7 @@ Configuration 独占 SQLite 持久化当前资源；Commander 仅获取完整类
 
 #### 1.1.7.4 关键约束
 
-新控制不得越过未收敛旧命令、未知执行结果或失效 Fencing；设备删除需先完成安全隔离，不得将配置提交成功等同于实际控制路由已经生效。
+新控制不得越过未收敛的旧写操作或失效 Fencing；设备删除需先完成安全隔离，不得将配置提交成功等同于实际控制路由已经生效。
 
 #### 1.1.7.5 可配置参数
 
@@ -854,7 +854,7 @@ flowchart TD
 
 ## 1.2 功能需求
 
-Commander 的冻结目标接口为 CommonService 全部九项（含 GetConfig、ReloadConfig、Watch）和 CommanderService 全部八项；不设独立 Reload Service。正式 Proto/Stub 差异列为待编码收敛项；全部字段、身份和错误语义以 Common 接口设计及本模块专用契约为准。
+Commander 的冻结目标接口为 CommonService 全部九项（含 GetConfig、ReloadConfig、Watch）和 CommanderService 全部七项；不设独立 Reload Service。正式 Proto/Stub 差异列为待编码收敛项；全部字段、身份和错误语义以 Common 接口设计及本模块专用契约为准。
 
 
 <p class="table-caption">表 1-23 功能需求</p>
@@ -938,7 +938,7 @@ Commander 的冻结目标接口为 CommonService 全部九项（含 GetConfig、
 
 | 编号 | 需求 | 可验证要求 | 来源原始需求 |
 |---|---|---|---|
-| SR-01 | 请求身份与授权 | 内部 gRPC 不启用 TLS；从服务端校验的受控访问令牌身份映射 caller_id，并按 Commander 已生效的正式授权策略对 control/query/reload/recover 权限授权；认证失败与权限不足分别返回 UNAUTHENTICATED、PERMISSION_DENIED；不得信任自报 caller_id；控制前复核设备、点位、数据类型、目标值及有效期约束 | UR-02、UR-03、UR-07 |
+| SR-01 | 请求身份与授权 | 内部 gRPC 不启用 TLS；从服务端校验的受控访问令牌身份映射 caller_id，并按 Commander 已生效的正式授权策略对 control/query/reload 权限授权；认证失败与权限不足分别返回 UNAUTHENTICATED、PERMISSION_DENIED；不得信任自报 caller_id；控制前复核设备、点位、数据类型、目标值及有效期约束 | UR-02、UR-03、UR-07 |
 | SR-02 | 设备写入保护 | 只允许向生效配置声明可写的测点写入；同设备 FIFO、批量调用及热重载不得产生冲突现场操作 | UR-02、UR-03、UR-06、UR-07 |
 | SR-03 | 不确定执行的安全策略 | 状态未知时不自动重试可能已发送的写入；底层 I/O 未安全结束或隔离前不得释放冲突资源 | UR-01、UR-02、UR-03 |
 | SR-04 | 控制实例唯一性 | 启动、重启及异常恢复期间，不能在现场控制权不确定时接受可能冲突的写入 | UR-01 |
@@ -1034,7 +1034,7 @@ flowchart TB
 |---|---|
 | 触发 | 冷启动、SIGTERM、崩溃后受控重启 |
 | 主流程 | Configuration 获取同事务 DTO/Hash → 装配宿主 Core、SQLite/Outbox → 核对旧控制权与现场责任 → 进入真实运行状态 → 停机受控收敛 |
-| 异常恢复 | 无合法配置/原生 I/O UNKNOWN/缺可信隔离证明不 READY；禁止自动重发写操作 |
+| 异常恢复 | 无合法配置或无法确认实例独占时不 READY。旧写入未收敛的设备保持 BLOCKED，旧命令不重发 |
 | 追溯 | UR-01、05、07、08；CMD-SC-001/006/007/008；CMD-TC-01 |
 
 ### 2.2.2 UC-02 安全受理、执行与审计设备指令
@@ -1045,7 +1045,7 @@ flowchart TB
 |---|---|
 | 触发 | 授权 SubmitCommand/SubmitCommands |
 | 主流程 | 鉴权、点表/范围/截止时刻校验 → request_id 幂等持久受理 → 设备级 FIFO/Fencing → Core Driver 写入 → 依据真实设备回执及回读裁决状态并审计 |
-| 异常恢复 | 重复同请求不重写；批部分结果逐项回报；原生写 UNKNOWN 时阻断冲突控制，凭独立可信证明才能解除 |
+| 异常恢复 | 相同请求只返回原记录，部分结果逐项回报。旧写入收敛后允许独立的新请求，历史 UNKNOWN 不改判成功 |
 | 追溯 | UR-02、03、04、05、08；CMD-SC-002/008；CMD-TC-02 |
 
 ### 2.2.3 UC-03 查询设备、变量、命令及服务状态
@@ -1944,8 +1944,7 @@ src/commander/
 ├── application/
 │   ├── ports/
 │   │   ├── __init__.py
-│   │   ├── journal.py
-│   │   └── recovery.py
+│   │   └── journal.py
 │   ├── __init__.py
 │   ├── audit.py
 │   ├── config_manager.py
@@ -1971,8 +1970,7 @@ src/commander/
 │   │   │   ├── __init__.py
 │   │   │   ├── audit_publisher.py
 │   │   │   ├── gateway.py
-│   │   │   ├── nats_audit.py
-│   │   │   └── recovery_authority.py
+│   │   │   └── nats_audit.py
 │   │   └── __init__.py
 │   ├── persistence/
 │   │   ├── __init__.py
@@ -2189,21 +2187,7 @@ message GetRequestResultResponse {
   google.protobuf.Timestamp updated_at = 4;
   bool io_settled = 5;
 }
-// Recovery authority is external to this service; an unattested request must fail closed.
-message RecoverDeviceControlRequest {
-  string device_id = 1;
-  string expected_revision = 2;
-  string request_id = 3;
-  bytes isolation_attestation = 4;
-}
-message RecoverDeviceControlResponse {
-  string device_id = 1;
-  string state = 2;
-  string decision_id = 3;
-  string evidence_digest = 4;
-}
 service CommanderService {
-  rpc RecoverDeviceControl(RecoverDeviceControlRequest) returns (RecoverDeviceControlResponse);
   rpc ListDevices(ListDevicesRequest) returns (ListDevicesResponse);
   rpc GetDevice(windhub.common.v1.ObjectId) returns (GetDeviceResponse);
   rpc ListPoints(ListPointsRequest) returns (ListPointsResponse);
@@ -2214,7 +2198,7 @@ service CommanderService {
 }
 ```
 
-<p class="table-caption">表 7-1 Commander 专用 RPC 字段及约束（66 项）</p>
+<p class="table-caption">表 7-1 Commander 专用 RPC 字段及约束（58 项）</p>
 
 | 接口/消息 | 字段（编号） | 类型 | 单位 | 合法值与判定 | 错误及副作用 |
 |---|---|---|---|---|---|
@@ -2256,7 +2240,7 @@ service CommanderService {
 | `GetCommandResultResponse` | `device_id` (6) | `string` | — | 非空、属于当前有效配置的受权设备，禁止跨 Farm/来源串用 | 对象非法/权限不足明确拒绝；查询不触发工业写入 |
 | `GetCommandResultResponse` | `point_id` (7) | `string` | — | 非空且必须属于该设备允许的控制测点；禁止以业务点名越权 | 对象非法/权限不足明确拒绝；查询不触发工业写入 |
 | `GetCommandResultResponse` | `updated_at` (8) | `google.protobuf.Timestamp` | UTC | 最后持久化状态变化的 UTC 时刻，不得伪造设备反馈时刻 | 对象非法/权限不足明确拒绝；查询不触发工业写入 |
-| `GetCommandResultResponse` | `io_settled` (9) | `bool` | — | 独立表示原生设备 I/O 已可信终结；false 即使收到 gRPC 响应也不得解除隔离；proto3 无 optional 时不通过字段默认 false 判断是否提供 | 对象非法/权限不足明确拒绝；查询不触发工业写入 |
+| `GetCommandResultResponse` | `io_settled` (9) | `bool` | — | 原生写操作已结束或已可靠隔离，不再可能迟到写入。可与 UNKNOWN 并存，缺省按 false 保护 | 对象非法/权限不足明确拒绝；查询不触发工业写入 |
 | `CommandItem` | `device_id` (1) | `string` | — | 非空、属于当前有效配置的受权设备，禁止跨 Farm/来源串用 | 不能混淆受理、设备确认和物理完成，结果必须可追溯 |
 | `CommandItem` | `point_id` (2) | `string` | — | 非空且必须属于该设备允许的控制测点；禁止以业务点名越权 | 不能混淆受理、设备确认和物理完成，结果必须可追溯 |
 | `CommandItem` | `value` (3) | `windhub.common.v1.ScalarValue` | — | 必须设置 Common.ScalarValue oneof，数值/类型/单位/上下限符合目标测点契约 | 不能混淆受理、设备确认和物理完成，结果必须可追溯 |
@@ -2275,15 +2259,7 @@ service CommanderService {
 | `GetRequestResultResponse` | `state` (2) | `string` | — | 整个请求的汇总状态，不能因部分子命令成功判全部 APPLIED | 对象非法/权限不足明确拒绝；查询不触发工业写入 |
 | `GetRequestResultResponse` | `commands` (3) | `repeated GetCommandResultResponse` | — | 有序逐子命令查询结果；必须与原受理批次的命令数量、顺序与身份一致；列表数量有上限，不能按不可信数据扩容 | 对象非法/权限不足明确拒绝；查询不触发工业写入 |
 | `GetRequestResultResponse` | `updated_at` (4) | `google.protobuf.Timestamp` | UTC | 最后持久化状态变化的 UTC 时刻，不得伪造设备反馈时刻 | 对象非法/权限不足明确拒绝；查询不触发工业写入 |
-| `GetRequestResultResponse` | `io_settled` (5) | `bool` | — | 独立表示原生设备 I/O 已可信终结；false 即使收到 gRPC 响应也不得解除隔离；proto3 无 optional 时不通过字段默认 false 判断是否提供 | 对象非法/权限不足明确拒绝；查询不触发工业写入 |
-| `RecoverDeviceControlRequest` | `device_id` (1) | `string` | — | 非空、属于当前有效配置的受权设备，禁止跨 Farm/来源串用 | 不满足认证/修订/控制安全时拒绝且无写入；已持久受理后的 UNKNOWN 不得盲重发 |
-| `RecoverDeviceControlRequest` | `expected_revision` (2) | `string` | — | 本命令控制领域并发前置标识，必须与当前设备/点对象匹配；不等于配置 Hash | 不满足认证/修订/控制安全时拒绝且无写入；已持久受理后的 UNKNOWN 不得盲重发 |
-| `RecoverDeviceControlRequest` | `request_id` (3) | `string` | — | 运维恢复操作自身的稳定请求 ID；与设备命令 request_id 分开，必须持久去重 | 不满足认证/修订/控制安全时拒绝且无写入；已持久受理后的 UNKNOWN 不得盲重发 |
-| `RecoverDeviceControlRequest` | `isolation_attestation` (4) | `bytes` | — | 非空且受大小限制的外部可信隔离证明；必须验证签名、有效期、设备、执行范围、撤销与重放 | 不满足认证/修订/控制安全时拒绝且无写入；已持久受理后的 UNKNOWN 不得盲重发 |
-| `RecoverDeviceControlResponse` | `device_id` (1) | `string` | — | 非空、属于当前有效配置的受权设备，禁止跨 Farm/来源串用 | 不满足认证/修订/控制安全时拒绝且无写入；已持久受理后的 UNKNOWN 不得盲重发 |
-| `RecoverDeviceControlResponse` | `state` (2) | `string` | — | 仅在独立可信隔离与持久恢复裁决通过后表示 UNBLOCKED，否则保持阻断 | 不满足认证/修订/控制安全时拒绝且无写入；已持久受理后的 UNKNOWN 不得盲重发 |
-| `RecoverDeviceControlResponse` | `decision_id` (3) | `string` | — | 隔离恢复持久化裁决 ID，未授权或证据不可信不可生成可成功消费的 ID | 不满足认证/修订/控制安全时拒绝且无写入；已持久受理后的 UNKNOWN 不得盲重发 |
-| `RecoverDeviceControlResponse` | `evidence_digest` (4) | `string` | — | 已验证隔离证明与审计记录绑定的不可混淆摘要，不泄露原始敏感证明 | 不满足认证/修订/控制安全时拒绝且无写入；已持久受理后的 UNKNOWN 不得盲重发 |
+| `GetRequestResultResponse` | `io_settled` (5) | `bool` | — | 完整非空批次中所有命令均已收敛才为 true。缺项、身份不符或任一未收敛均不得释放冲突写入 | 对象非法/权限不足明确拒绝；查询不触发工业写入 |
 
 
 
@@ -2325,13 +2301,14 @@ service CommanderService {
 | `GetCommandResult` | `GetCommandResultRequest` → `GetCommandResultResponse` | 按 `command_id` 查询状态、结果、错误、目标信息、`updated_at/io_settled`；`UNKNOWN` 与 `io_settled` 必须独立表达；不访问现场 PLC |
 | `SubmitCommands` | `SubmitCommandsRequest` → `SubmitCommandsResponse` | 有序多点控制，原子持久受理、逐点 I/O，按请求 ID 幂等 |
 | `GetRequestResult` | `GetRequestResultRequest` → `GetRequestResultResponse` | 按可信调用方和 request_id 查询有序子命令结果 |
-| `RecoverDeviceControl` | `RecoverDeviceControlRequest` → `RecoverDeviceControlResponse` | 仅授权运维提交可信隔离证明，验证、持久裁决与审计后才可解除指定设备阻断；无独立证明方时拒绝 |
 
 `ScalarValue` 的 `oneof kind` 只允许 `bool/sint64/uint64/double/string/bytes` 六种具体分支；未设置分支属于缺少控制值，须拒绝。数值类型、量程及目标点版本约束仍由 Configuration 共享有效配置与 Commander 业务校验共同保障。`expires_at` 是绝对时间，`expected_revision` 仅为控制领域对象的业务并发前置标识，不是 Configuration 配置版本，也不得替代 request_id 去重键；比较对象由正式业务契约确定，提交前须一致验证并绑定控制对象身份。
 
-### 7.2.3 恢复 RPC 的可信隔离准入
+### 7.2.3 历史请求查询与新命令准入
 
-`RecoverDeviceControl` 的请求/响应以正式 Proto 为准；只有受信外部隔离证明、持续 Fencing 且实际安全部署配置均通过校验时才可恢复。缺失任何证明应拒绝并维持 BLOCKED；客户端自述、当前进程无 Session 或 Bearer 不足以证明旧 I/O 结束。公共与专用 RPC 分别以 Common v1_8 及 Commander 专属契约为准；不保留旧配置控制兼容 RPC。生产实现应遵守 Proto/CLI、独立证明方 HTTPS/Bearer 鉴权 Client、SQLite 恢复裁决与审计 Outbox，以及受控 BLOCKED 解除流程。实际部署证明方的持续 fencing 和旧现场 I/O 隔离尚未完成真实生产验收，F1-GAP-02 不得据此判 PASS。
+按原调用身份和 `request_id` 查询历史记录。同键同内容仅返回原受理记录，同键异内容拒绝。查询、重连及重启均不得触发旧写入。新请求按 §8.6.1.2 独立准入。
+
+本版撤销 `RecoverDeviceControl` 及其专用消息、权限、CLI 入口和外部证明服务依赖。协议、生成代码、服务注册、调用方及部署配置须同步切换，旧方法不再注册，调用返回 `UNIMPLEMENTED`。保留其余消息字段编号及历史审计，不以旧授权记录开放设备。
 
 ## 7.3 公共接口实现和错误映射
 
@@ -2364,14 +2341,14 @@ Commander 依冻结 Common v1_8 实现九项公共 RPC；所有返回值来自�
 | UR-04 请求查询 | `GetRequestResult` | request_id 查询单点或批次全部结果，支持提交响应丢失场景 |
 | 公共配置/状态 | CommonService 九项 RPC | GetConfig/ReloadConfig/Watch 由 Common v1_8 定义，不建立独立配置控制服务 |
 | 审计 | Commander Outbox + GetEvents | 不把审计发布确认等同实际控制成功 |
-| UR-01 恢复阻断 | `RecoverDeviceControl` | 仅凭外部独立可信隔离和持久审计才允许设备 UNBLOCKED |
+| UR-01 异常恢复 | `GetRequestResult`、`GetCommandResult` | 查询不触发控制，设备写入条件由 Commander 在本地复核 |
 
 以上接口的目标契约以本设计第 7 章、正式 Commander Proto 及 Common v1_8 为准。Commander 代码是否符合完整语义，应由独立系统测试逐项裁决。
 
 ### 7.3.1 传输错误、认证与测试要求
 
-- Common 的只读查询/订阅采用 query 权限，ReloadConfig 采用独立配置管理权限；`SubmitCommand/SubmitCommands` 采用 control 权限；`RecoverDeviceControl` 单独采用 recover 权限；ReloadConfig 由管理调用方授权。
-- 共十七项 RPC（CommonService 九项、CommanderService 八项）必须分别通过 Descriptor、服务注册、授权、期限、故障语义和调用方检查。Configuration UpdateResources 不采用已删除的配置级 revision CAS；Commander 的设备控制 expected_revision 属独立业务并发契约，Common.ReloadConfig 与上述两种操作相互独立。
+- Common 的只读查询/订阅采用 query 权限，ReloadConfig 采用独立配置管理权限；`SubmitCommand/SubmitCommands` 采用 control 权限；ReloadConfig 由管理调用方授权。
+- 共十六项 RPC（CommonService 九项、CommanderService 七项）必须分别通过 Descriptor、服务注册、授权、期限、故障语义和调用方检查。Configuration UpdateResources 不采用已删除的配置级 revision CAS；Commander 的设备控制 expected_revision 属独立业务并发契约，Common.ReloadConfig 与上述两种操作相互独立。
 - 请求级 UNKNOWN、持久受理和 `io_settled` 不能由传输 ACK 代替；不得继续引用已退役的配置快照或配置广播测试。
 
 ## 7.4 关键接口时序
@@ -2435,7 +2412,7 @@ sequenceDiagram
 
 ## 7.6 正式契约、控制安全和验收
 
-目标正式协议包括 CommanderService 八项、CommonService 九项，不设独立 ServiceConfigControl。单点/批量控制在持久化受理后返回稳定请求标识；同一可信 caller + request_id 同内容重试不重复现场写入，不同内容拒绝。设备级 FIFO、跨设备并行、I/O UNKNOWN 及请求级结果查询保持第 6、10 章安全约束。当前配置由 Configuration Service 提供，不通过共享源闭包、Deployment 文件、NATS 配置广播或历史候选快照加载。真实控制与配置生效须分别验收。
+目标正式协议包括 CommanderService 七项、CommonService 九项，不设独立 ServiceConfigControl。单点/批量控制在持久化受理后返回稳定请求标识；同一可信 caller + request_id 同内容重试不重复现场写入，不同内容拒绝。设备级 FIFO、跨设备并行、I/O UNKNOWN 及请求级结果查询保持第 6、10 章安全约束。当前配置由 Configuration Service 提供，不通过共享源闭包、Deployment 文件、NATS 配置广播或历史候选快照加载。真实控制与配置生效须分别验收。
 
 ## 7.7 对外接口与 Contracts
 
@@ -2453,7 +2430,6 @@ sequenceDiagram
 | `SubmitCommands` | 批次 request_id、repeated CommandItem | 全批受理与逐项命令身份 | 批内验证、设备内 FIFO、跨设备不得宣称物理原子 |
 | `GetCommandResult` | command_id | 逐条协议执行状态、错误、UNKNOWN | 不能由客户端超时推定实际执行未发生 |
 | `GetRequestResult` | request_id | 请求受理、逐项及在途执行结果 | 重放只能按稳定 request_id 幂等查询/裁决 |
-| `RecoverDeviceControl` | 设备、授权恢复申请、既有隔离证据 | 受控解除闭锁的可审计结果 | 没有可信 I/O 终结/Fencing 证据不能继续新控制 |
 | 审计事件 | event_id、request_id、command_id、实际状态与时间 | 已落盘记录、JetStream PubAck、最终消费各有独立事实 | 审计出口不可用时不能改变已执行指令的历史事实 |
 
 公共九项 gRPC 的字段号统一依据冻结 Common v1_8；本模块完整专用 Wire 字段基线位于 §7.2（表 7-1）。本章不将命令 ACCEPTED、协议执行和实际物理达标合并为同一成功状态。
@@ -2514,8 +2490,6 @@ SQLite 需持久保存 request_id、可信 caller_id、规范化指纹、command
 
 已落盘但尚未发布的审计事件继续由 JetStream Outbox 补发；尚未落盘的事件明确不保证恢复。物理设备会话、I/O 资源所有权和旧进程隔离规则继续按第 4 章执行。
 
-已落盘但尚未发布的审计事件继续由 JetStream Outbox 补发；尚未落盘的事件明确不保证恢复。物理设备会话、I/O 资源所有权和旧进程隔离服从本模块进程资源所有权规则。
-
 ## 8.5 外部适配与集成契约
 
 ### 8.5.1 外部依赖与适配能力
@@ -2550,60 +2524,27 @@ Config 冷启动不可用则进程不 READY；运行中断联时保留已生效�
 
 内部 gRPC 不启用 TLS，并强制业务操作令牌授权；以服务端验证的访问令牌身份映射 `caller_id` 并检查 `control/query/reload` 权限。未认证返回 `UNAUTHENTICATED`，已认证无权限返回 `PERMISSION_DENIED`；客户端 metadata 中的身份、`operator_id` 或 `trace_id` 不能替代可信身份。设备/点表控制需通过当前已生效白名单、类型、范围及修订校验；对失效权限的排队命令在写前复核。跨主机不能仅凭 SQLite 文件锁证明控制权独占；无法确认旧活动实例及在途 I/O 已安全隔离时，新实例不得开放控制写入。
 
-#### 8.6.1.1 崩溃恢复设备的证据型解除（规范性）
+#### 8.6.1.1 异常退出后的命令归档
 
-恢复期间由 SQLite 裁决为 UNKNOWN 的设备进入 `BLOCKED`；只要旧实例的现场 I/O 安全结束或可信隔离未得到**独立、可验证的正面证据**，该状态不得自动清除。进程内无 Session、TCP 断连、Task 取消、RPC 超时、单纯重新加载配置、操作员声明均不能单独作为解除证据。
+重启先恢复受理身份、幂等记录、逐项结果、设备阻断状态及审计 Outbox。已有可信终态原样保留。未终结项仅在持久证据确认未启动写入时记为 `NOT_SENT`，否则保留 `UNKNOWN`。不得根据日志缺项推断未发送。批次逐项处理，不补发缺项，不尝试撤回或反向抵消已经发出的命令。允许重投未确认的审计事件，禁止从审计记录生成控制请求。
 
-**对外接口**：新增 CommanderService.`RecoverDeviceControl`（规范字段见 §7.2）。请求包含 `device_id`、`expected_revision`、`request_id`、`isolation_attestation`。调用方必须通过 Bearer 鉴权 匹配已配置的专用 `recover` 权限（出厂仅 maintenance 身份具有）。客户端提供的证据仅作为待验证材料，不是可信事实。
+#### 8.6.1.2 设备恢复写入的条件
 
-**证据权威和验证责任**：部署层可信隔离证明方是独立于 Commander 进程的安全边界；其信任根、签名算法、允许的颁发者与撤销/轮换规则由部署安全配置提供，不得由普通客户端或 Commander 自行签发。必须验证签名、颁发者、目标设备和实例绑定、全局配置 Hash、独占控制权代次（单调 fencing epoch）、前任实例身份、后继实例身份、颁发与截止时间、唯一 token ID、撤销状态，以及证明所依据的现场 I/O 收敛/隔离事实。签名有效但不能证明旧现场 I/O 无后续冲突的材料仍必须拒绝。现场只读状态校验是辅助证据，不能代替隔离与 fencing 保证。
+`outcome` 描述旧命令的执行结果，`io_settled` 描述旧写操作能否再影响设备。两者独立。运行中由设备会话管理器核实原生任务及关联写队列已结束。异常退出后还须核实旧实例已退出或丧失写能力，并依据协议对端的会话终止和队列处理语义确认旧写不会迟到。单独的超时、断连、进程重启、一次读回或人工确认均不足以解除阻断。
 
-**事务与并发**：同一设备的恢复互斥；验证期间设备始终 BLOCKED。核实权威来源的状态未被撤销且独占权归属当前实例后，在同一受控提交边界持久化请求指纹、证据摘要（不记录密钥及原始敏感材料）、调用方、设备/修订、epoch、判定与审计 Outbox；落盘成功且再次确认隔离证据有效后才解除阻断。提交/核验/审计任何一步失败，不得解除。使用 `request_id` 保证调用方作用域内幂等；同 ID 不同内容拒绝、重复请求不能重复解除或重复记录成功。恢复后的旧命令结果仍为 UNKNOWN，**不自动重发现场写入，也不把 UNKNOWN 改成 SUCCEEDED**。
-
-**失败和默认行为**：未配置独立可信证明方、未配置可验证信任根、缺少权威 fencing/隔离保证、超时、证据过期、撤销、设备/版本/实例不匹配、存储或审计不可用时均拒绝并保持 BLOCKED/DEGRADED。只有所有阻断设备解除且其余健康条件满足时，现有 Watchdog 才能将服务提升为 READY。不能以软件默认参数、`force` 或运维文本声明放行。
-
-**实现边界**：证明方应通过明确的 Infrastructure Port 验证外部部署/现场安全事实；在实际权威证明方、部署配置及真实验收就绪前，生产恢复接口必须 fail-closed，不能把示例签名或 Mock 接线宣称为生产能力。
+在启动、会话状态变化或收到终结证据时复核，不要求另建控制权证明服务。无法保证实例独占时禁止开放控制。仅个别设备无法确认时保持该设备 `BLOCKED`，报告 `DEGRADED` 及原因，其他独立设备可继续工作。原生资源未释放前仍计入资源限额。收敛事实和审计事件在同一事务提交后才释放对应写入限制，持久化失败维持阻断。旧结果仍可为 `UNKNOWN`。新命令须使用新请求 ID，并重新检查权限、配置修订、有效期及设备 FIFO。
 
 ```mermaid
-%%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart TD
-    A["恢复 UNKNOWN：设备 BLOCKED"] --> B["已授权运维请求 RecoverDeviceControl"]
-    B --> C{"Bearer 鉴权 权限与设备修订合法？"}
-    C -->|否| R["拒绝，保持 BLOCKED"]
-    C -->|是| D["外部证明方：验签、epoch、旧 I/O 隔离"]
-    D --> E{"权威证明仍有效？"}
-    E -->|否| R
-    E -->|是| F["现场只读核对与防重放检查"]
-    F --> G{"检查通过？"}
-    G -->|否| R
-    G -->|是| H["持久化裁决及审计 Outbox"]
-    H --> I{"落盘且隔离再次确认？"}
-    I -->|否| R
-    I -->|是| J["解除本设备 BLOCKED"]
-    J --> K["Watchdog 重新评估 READY"]
+ A["恢复历史记录，禁止重发"] --> B{"实例独占且该设备旧写已收敛？"}
+ B -->|否| C["保持阻断并报告原因"]
+ C -->|获得新的终结证据| B
+ B -->|是| D{"收敛记录与审计事务已提交？"}
+ D -->|否| C
+ D -->|是| E["保留旧结果，仅接受重新校验的新请求"]
 ```
 
-<p class="figure-caption">图 8-1 崩溃恢复的可信隔离解除流程</p>
-
-#### 8.6.1.2 独立控制权证明方接入及持久化裁决
-
-Commander 通过 `application.recovery.RecoveryAuthority` Port 接入独立部署的隔离证明方，Infrastructure 使用 HTTPS（独立可信端，按隔离证明需求校验签名）、独立受控信任根与服务器 hostname 校验、单目标 POST（禁止重定向）通信。认证的远端负责在响应前**实际完成并持续执行**旧实例隔离、旧 I/O 收敛和控制权代次 fencing，Commander 不以证书本身或客户端输入的布尔值证明现场安全。部署方必须保证已失去控制权的旧实例无法重新发出现场写入；无法提供该保证的现场通信协议/部署方式不得启用可信恢复成功路径。
-
-最新正式 Configuration 设计的 `CommanderRuntimeConfig` 未定义 `security.recovery`、`url`、`instance_id`、`trust_key_ref` 或 `timeout_seconds` 专用字段，因此**不得假定可信隔离恢复配置由 Configuration 提供**。尚无独立、已冻结且真实可验证的安全部署/类型化配置契约时，所有 `RecoverDeviceControl` 必须拒绝并维持 BLOCKED。后续启用须同步修订 Configuration DTO、部署设计和测试；可信证明方信任根来自受控安全部署，不得直接信任数据库内的任意 URL 或客户端自述。以下验证规则是未来启用的安全准入要求，不代表现阶段该恢复能力可用。证明方接口为 HTTPS POST，路径由 `url` 指定，请求 JSON 至少包含 `device_id`、`config_hash`、`caller_id`、`request_id`、`new_instance` 和 Base64 编码的 `attestation`；返回 JSON 必须包含同名身份字段以及 `old_instance`、`token_id`、正整数 `fencing_epoch`、带时区 `expires_at`、`isolated=true` 与 `fencing_enforced=true`。TLS 通道仅负责验证远端身份，返回的隔离保证必须有独立的实际 fencing 机制支撑。
-
-Commander 对响应进行身份、设备修订、时效、epoch 和 token 约束检查，在 SQLite `recovery_decisions` 表中以 `caller_id+request_id` 持久幂等、`token_id` 唯一及设备 epoch 单调性保存 `decision_id`、证据 SHA-256 摘要、旧/新实例与裁决，并在同一事务建立 `RECOVERY_FENCE_COMMITTED` 审计 Outbox。事务成功后必须再次向独立证明方确认未撤销、当前控制权归属、设备身份与 epoch 未倒退，且审计 Worker 正常运行、证据未过期，才解除当前进程的恢复设备 BLOCKED。拒绝或落盘失败均不解除。该审计事件证明 fencing 裁决已持久化，不等于本地状态必然解除成功；进程在提交与解除之间崩溃时重新进入 BLOCKED，需再次核实外部控制权。JetStream 审计异步发布、ACK 后确认，原始证据不写入审计。
-
-SQLite 维护独立的 `recovery_blocks` 设备阻断登记，UNKNOWN 进入该表后不随普通 `command_events` 保留期清理而丢失；由已验证的恢复调用仅解除当前进程阻断，不因既往成功记录在后续新进程启动时默认放行。部署的真实证明方须在后续进程接管时重新建立独占控制权，不能依赖历史恢复事务代替当前 fencing。
-
-每次服务重启须从历史 UNKNOWN 恢复设备阻断，不因先前已有恢复裁决而直接 READY。持久化的旧控制请求仍为 UNKNOWN，不得自动重发。证明方不可用、撤销/轮换无法核实或旧实例现场写入无法真正 fencing 的场景属于 fail-closed，不具备生产成功恢复验收条件。
-
-**实施与验收边界**：上述定义的是 Commander 消费外部权威的接口，并非 wind-hub 已实现部署层 fencing 系统。生产准出必须包含独立证明方的真实部署、隔离语义、设备现场 I/O 实证及故障演练；仅由本地测试伪装一个返回成功 JSON 的 HTTP Server 不足以证明真实隔离。
-
-**审计可观测性**：`recovery_decisions` 的未发布事件须计入服务审计积压与最老未发布时间，使用 JetStream 既有 Outbox ACK 重试，不得因普通命令事件持续产生而永久饿死。恢复请求的签名/撤销核验与物理 fencing 由可信部署方提供并接受独立安全验收，Commander 不提供通用强制解除开关。
-
-**同请求 fencing 续期幂等规则**：对于已提交但尚未解除 BLOCKED 的恢复请求，同一认证调用方、相同 request_id、设备、全局配置 Hash、证据摘要与 token 所对应的外部证明若仅将 fencing epoch 合法提高，不是业务请求内容变更；SQLite 保留首次 `decision_id`、原始 epoch 与不可变审计 Outbox，允许在最新设备 epoch 未超过该原始裁决的前提下重复确认并解除。不得重复写成功事件或修改历史审计。同一请求若证据、设备、修订或 token 变化，必须拒绝为幂等冲突；epoch 倒退或另一决策已提交更高 epoch，必须拒绝旧请求。恢复后仍须二次验证未撤销的当前控制权，不能因幂等命中跳过证明方核验。
-
-**恢复安全复核规则**：证明方的 `revoked` 必须明确为 `false`；未报告、为 `true` 或类型不正确均拒绝。持久化恢复裁决查询在幂等返回前也必须检查设备最新 fencing epoch，不得复用低于最新 epoch 的历史授权。COMMIT 后重新查询外部证明方，核对相同设备、修订、旧/新实例、token 与 epoch 不倒退、时效及未撤销状态；两次核验可以包含同一控制权下的 epoch 增长，不要求时间戳字节完全一致。恢复入口、事务前及解除前均要求 `AuditDelivery.operational`，已停止的审计 Worker 必须拒绝恢复；单纯 JetStream 暂断但 Outbox 正常运行不等同于 Worker 停止。
+<p class="figure-caption">图 8-1 异常退出后的设备写入准入流程</p>
 
 ### 8.6.2 审计、日志与事件
 
@@ -2723,7 +2664,7 @@ CLI 通过 `RestoreDatabase` 安全替换完整运行 SQLite 后，另行调用 
 
 ### 9.3.2 安全授权、设备拒绝码与恢复
 
-控制请求必须绑定已授权身份、准确设备和点表、目标协议地址及幂等键。设备明确拒绝应保留原生结构化拒绝身份并区分 `INPUT_REJECTED`、执行故障和结果 UNKNOWN。设备 BLOCKED 状态的解除需受可信隔离证明与受控恢复流程约束，单凭客户端自述或 Commander 自身新进程状态不能解锁。
+控制请求必须绑定已授权身份、准确设备和点表、目标协议地址及幂等键。设备明确拒绝应保留原生结构化拒绝身份并区分 `INPUT_REJECTED`、执行故障和结果 UNKNOWN。设备恢复写入遵守 §8.6.1.2。
 
 ### 9.3.3 审计与持久状态
 
@@ -2731,7 +2672,7 @@ CLI 通过 `RestoreDatabase` 安全替换完整运行 SQLite 后，另行调用 
 
 ### 9.3.4 配置与控制验收
 
-测试必须覆盖合法/非法 RuntimeConfig、跨 Farm 引用、CAS 冲突、显式 Reload、旧配置保留、重启、超时、设备原生拒绝、UNKNOWN 与可信隔离恢复；真实执行证据需来自协议写入及设备回读，而非单独 RPC 受理回执。
+测试必须覆盖合法/非法 RuntimeConfig、跨 Farm 引用、CAS 冲突、显式 Reload、旧配置保留、重启、超时、设备原生拒绝、UNKNOWN 与设备写入恢复；真实执行证据需来自协议写入及设备回读，而非单独 RPC 受理回执。
 
 # 10. 测试与验收
 
@@ -2758,8 +2699,8 @@ CLI 通过 `RestoreDatabase` 安全替换完整运行 SQLite 后，另行调用 
 | 用例及关联需求 | **CMD-UC-01：管理生命周期与在途责任**；UR-01～UR-03、UR-05～UR-08；关联业务场景：CMD-SC-001、CMD-SC-006、CMD-SC-007、CMD-SC-008 |
 | 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 Commander、SQLite/JetStream、Configuration 与独立工业协议对端；按需要选真实单模块、跨模块或完整 E2E 边界 
 | 前置条件 | 以第 1 章合法输入、第 9 章已生效配置和本用例所需的真实权限/设备状态为基准；记录当前 `config_hash` |
-| 工况与输入 | 正常、边界：正常/异常启动、非法配置、故障关闭、旧 I/O 未结束、崩溃重启、可信隔离；异常：CMD-UR01-E07、CMD-UR01-E08、CMD-UR01-E03、CMD-UR01-E04、CMD-UR01-E05、CMD-UR01-E06、CMD-UR01-E01、CMD-UR01-E02，采用第1/2章的原始触发条件；恢复：排除故障后从正式入口重试完整业务流程 |
-| 执行步骤 | 1）在独立 Commander 进程分别执行合法配置冷启动、无 Configuration 启动和旧账本带 UNKNOWN 的冷启动，分别核验进程状态和设备 BLOCKED；2）在实际工业协议写进行中发出 SIGTERM/强制终止，检查原生 I/O 清理证据、SQLite 请求/命令审计与审计 Outbox；3）恢复进程，重取正式 DTO 和全局 Hash，核对旧受理身份不丢且旧 UNKNOWN 不自动写；4）通过外部独立证明方核实旧实例失去控制权后才调用 RecoverDeviceControl，验证非法证明拒绝和合法解除。 |
+| 工况与输入 | 正常、边界：正常/异常启动、非法配置、故障关闭、旧 I/O 未结束、崩溃重启、旧写入收敛；异常：CMD-UR01-E07、CMD-UR01-E08、CMD-UR01-E03、CMD-UR01-E04、CMD-UR01-E05、CMD-UR01-E06、CMD-UR01-E01、CMD-UR01-E02，采用第1/2章的原始触发条件；恢复：排除故障后从正式入口重试完整业务流程 |
+| 执行步骤 | 1）在独立 Commander 进程分别执行合法配置冷启动、无 Configuration 启动和旧账本带 UNKNOWN 的冷启动，分别核验进程状态和设备 BLOCKED；2）在实际工业协议写进行中发出 SIGTERM/强制终止，检查原生 I/O 清理证据、SQLite 请求/命令审计与审计 Outbox；3）恢复进程，重取正式 DTO 和全局 Hash，核对旧受理身份不丢且旧 UNKNOWN 不自动写；4）在隔离测试对端延迟处理旧写入，验证重启后冲突写被拒绝，未受影响的设备可独立执行。确认旧写收敛后发送新请求，对照协议帧、审计及查询结果验证旧命令零重发、新命令只写一次，历史 UNKNOWN 不被改判成功。 |
 | 执行与观测 | 从独立进程启动、停止、异常终止及重启 Commander；在协议写执行中触发关闭/故障，记录 Configuration 读取、READY/DEGRADED/BLOCKED 转换、设备会话/底层 I/O 是否真实结束和 SQLite/Outbox 遗留责任。 |
 | 验收判据 | 无合法配置或未确认控制权不 READY；旧控制 UNKNOWN 不自动重发；日志/审计/Session 清理事实完整；全部关联 UR 异常必须有确定拒绝、无非法副作用和适当恢复证据，不得以正常路径通过替代异常覆盖 |
 | 证据与结果 | caller/request_id、命令/执行历史、SQLite 审计、协议实际回执与现场独立读回；故障注入及解除时刻、真实服务/协议版本、测试工况、源码 SHA、实际记录；独立执行记录 |
@@ -2773,10 +2714,10 @@ CLI 通过 `RestoreDatabase` 安全替换完整运行 SQLite 后，另行调用 
 | 用例及关联需求 | **CMD-UC-02：安全受理执行及审计设备指令**；UR-02～UR-05、UR-08；关联业务场景：CMD-SC-002、CMD-SC-008 |
 | 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 Commander、SQLite/JetStream、Configuration 与独立工业协议对端；按需要选真实单模块、跨模块或完整 E2E 边界 
 | 前置条件 | 以第 1 章合法输入、第 9 章已生效配置和本用例所需的真实权限/设备状态为基准；记录当前 `config_hash` |
-| 工况与输入 | 正常、边界：单点/批量真实控制、caller/request_id 幂等、Fencing、设备 FIFO、超时/负确认/UNKNOWN、可信恢复、Outbox 重投；异常：CMD-UR01-E07、CMD-UR01-E08、CMD-UR02-E01、CMD-UR02-E02、CMD-UR03-E01、CMD-UR03-E02、CMD-UR04-E01、CMD-UR04-E02、CMD-UR08-E03、CMD-UR08-E04、CMD-UR08-E01、CMD-UR08-E02，采用第1/2章的原始触发条件；恢复：排除故障后从正式入口重试完整业务流程 |
-| 执行步骤 | 1）使用正式 CommanderService SubmitCommand/SubmitCommands 发送合法单点和批量控制到独立 ADS、Modbus、IEC104 对端；2）对照现场设备协议帧与读回，核验 FIFO、跨设备并行、command_id/request_id 身份和逐项终态；3）重复同一 caller+request_id（相同内容和冲突内容）并测真实现场写入次数；4）注入过期、越权、队列满、原生 I/O 取消/超时及设备拒绝，保持 UNKNOWN/Fencing 不重发；5）注入 SQLite 受理事务和审计 Outbox 故障、NATS ACK 丢失，核验可恢复审计与控制不重复执行；6）故障解除后按权威状态查询与可信恢复入口收敛。 |
+| 工况与输入 | 正常、边界：单点/批量真实控制、caller/request_id 幂等、Fencing、设备 FIFO、超时/负确认/UNKNOWN、写入恢复、Outbox 重投；异常：CMD-UR01-E07、CMD-UR01-E08、CMD-UR02-E01、CMD-UR02-E02、CMD-UR03-E01、CMD-UR03-E02、CMD-UR04-E01、CMD-UR04-E02、CMD-UR08-E03、CMD-UR08-E04、CMD-UR08-E01、CMD-UR08-E02，采用第1/2章的原始触发条件；恢复：排除故障后从正式入口重试完整业务流程 |
+| 执行步骤 | 1）使用正式 CommanderService SubmitCommand/SubmitCommands 发送合法单点和批量控制到独立 ADS、Modbus、IEC104 对端；2）对照现场设备协议帧与读回，核验 FIFO、跨设备并行、command_id/request_id 身份和逐项终态；3）重复同一 caller+request_id（相同内容和冲突内容）并测真实现场写入次数；4）注入过期、越权、队列满、原生 I/O 取消/超时及设备拒绝，保持 UNKNOWN/Fencing 不重发；5）注入 SQLite 受理事务和审计 Outbox 故障、NATS ACK 丢失，核验可恢复审计与控制不重复执行；6）故障解除后按权威状态查询与设备写入准入条件恢复。 |
 | 执行与观测 | 真实调用 SubmitCommand(s) 与 GetCommandResult/GetRequestResult；采用独立协议对端检验 caller/request_id 指纹、设备 FIFO、Fencing、实际写入次数、受理事务、逐项 UNKNOWN 与 SQLite/JetStream 事件归属。 |
-| 验收判据 | 持久受理与协议执行/物理反馈分离；同 ID 不重复写、顺序正确；未获独立隔离证明不得解除 BLOCKED；全部关联 UR 异常必须有确定拒绝、无非法副作用和适当恢复证据，不得以正常路径通过替代异常覆盖 |
+| 验收判据 | 持久受理与协议执行/物理反馈分离；同 ID 不重复写、顺序正确；旧实例仍可写或存在迟到写入风险时不得解除 BLOCKED；全部关联 UR 异常必须有确定拒绝、无非法副作用和适当恢复证据，不得以正常路径通过替代异常覆盖 |
 | 证据与结果 | caller/request_id、命令/执行历史、SQLite 审计、协议实际回执与现场独立读回；故障注入及解除时刻、真实服务/协议版本、测试工况、源码 SHA、实际记录；独立执行记录 |
 
 ### 10.2.3 TC-03 查询设备/变量/命令及服务状态
@@ -2839,7 +2780,7 @@ CLI 通过 `RestoreDatabase` 安全替换完整运行 SQLite 后，另行调用 
 | 异常来源 | 运行场景 | TC | 恢复/禁止行为 |
 |---|---|---|---|
 | UR-01 冷启动、关闭、重启、旧 I/O 未终结 | SC-001/006/007/008 | TC-01 | 不自动重发旧写；证明控制权已转移后恢复 |
-| UR-02/03 控制参数、幂等键、Fencing、批量部分完成 | SC-002 | TC-02 | 重复请求零重复写，设备阻塞需可信解封 |
+| UR-02/03 控制参数、幂等键、Fencing、批量部分完成 | SC-002 | TC-02 | 重复请求零重复写，旧写入收敛前阻断冲突控制 |
 | UR-04 查询空结果、已过期请求、UNKNOWN | SC-002/003 | TC-02/03 | 返回真实状态或 NOT_FOUND，不猜成功 |
 | UR-05/06 Common、设备/点表查询及授权异常 | SC-003/004 | TC-03 | 鉴权拒绝及零现场控制副作用 |
 | UR-07 非法 DTO、Reload 竞争、静态资源变更 | SC-005/007 | TC-04 | 旧活动配置不变，需重启明确反馈 |

@@ -1,6 +1,6 @@
 <h1 class="title">wind-hub 总体逻辑架构设计</h1>
 
-<p class="subtitle">v2_7 · 20261207 · 总体逻辑架构设计</p>
+<p class="subtitle">v2_8 · 20261213 · 总体逻辑架构设计</p>
 
 <style>
 body {
@@ -622,6 +622,10 @@ flowchart TD
 `MEASURED` 表示测量有效且已报告能力，不等于生产目标合格。`BLOCKED`、`NOT_RUN`、跳过和无有效证据均不能计入 PASS。验收分母来源于设计需求及适用场景，不能由现有测试文件反向裁减。
 
 完整 E2E 遵守 `NO_MOCK_FULL_CHAIN`：真实 Data Generator/G2、Collector、NATS、Sink、Redis/G1/Kafka、Storage、TDengine 及适用的 DCEMS、EnergyManager、Commander 控制分支必须由真实服务与通信构成。以同一源事件关联真实末端、控制执行与设备/模型反馈，禁止直接向中间件注入代替业务链路，也禁止以协议客户端模拟 DCEMS 后声称 Vendor 全链路通过。
+
+软件生产资格要求真实 ADS/AMS 软件通信。独立运行的 ADS 服务进程可作为协议对端，不要求 TwinCAT PLC 实机。硬件兼容性验证单列，未执行时注明不适用于本轮软件资格，不计为通过。不得据此免除真实 INT、D12 和适用的全链路验证。
+
+Commander 异常恢复以旧命令零重发、旧写收敛前禁止冲突控制、收敛后按当前条件受理新请求为验收目标。不再要求部署专用外部控制权证明服务。实例独占、权限、设备隔离及审计仍须实测。上述范围自本版生效，不改写历史结果。
 
 ## 6.7 自动一致性门禁
 
