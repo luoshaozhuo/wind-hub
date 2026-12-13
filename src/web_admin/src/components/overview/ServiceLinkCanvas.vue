@@ -1,13 +1,12 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import {
   BaseEdge,
+  Controls,
   Handle,
   MarkerType,
   Position,
   VueFlow,
-  setupVueFlow,
-  useNodesInitialized,
   getSmoothStepPath,
   type Edge,
   type Node,
@@ -40,10 +39,10 @@ const connected = computed(
 )
 const unlinked = computed(() => props.snapshot.nodes.filter(({ id }) => !connected.value.has(id)))
 const nodeMap = computed(() => new Map(props.snapshot.nodes.map((node) => [node.id, node])))
-const nodes = computed<Node[]>(() => {
+const nodes = computed<Node[]>((previous) => {
   const counts = new Map<string, number>()
   let extra = 0
-  return props.snapshot.nodes
+  const next = props.snapshot.nodes
     .filter(({ id }) => connected.value.has(id))
     .map((node) => {
       const ordinal = counts.get(node.role) ?? 0
@@ -54,9 +53,19 @@ const nodes = computed<Node[]>(() => {
         id: node.id,
         type: 'service',
         position: { x, y },
-        data: node,
       }
     })
+  return previous?.length === next.length &&
+    next.every((node, i) => {
+      const old = previous[i]!
+      return (
+        old.id === node.id &&
+        old.position.x === node.position.x &&
+        old.position.y === node.position.y
+      )
+    })
+    ? previous
+    : next
 })
 const edges = computed<Edge[]>(() =>
   props.snapshot.links.map((link) => ({
@@ -79,35 +88,15 @@ const edges = computed<Edge[]>(() =>
   })),
 )
 const graphIdentity = computed(() => JSON.stringify(props.snapshot.nodes.map(({ id }) => id)))
-const viewport = ref<HTMLElement>()
-const flow = setupVueFlow()
-const initialized = useNodesInitialized()
 const fitOptions = { padding: '22px' as const }
-let frame = 0
-function fitGraph() {
-  if (!viewport.value?.clientWidth || !viewport.value.clientHeight || !initialized.value) return
-  void flow.fitView(fitOptions)
+const controlLabels = {
+  'controls.zoomIn.ariaLabel': '放大',
+  'controls.zoomOut.ariaLabel': '缩小',
+  'controls.fitView.ariaLabel': '适配视图',
 }
-function scheduleFit() {
-  cancelAnimationFrame(frame)
-  frame = requestAnimationFrame(fitGraph)
-}
-watch(viewport, (panel, _old, onCleanup) => {
-  if (!panel) return
-  const observer = new ResizeObserver(scheduleFit)
-  observer.observe(panel)
-  onCleanup(() => observer.disconnect())
+watch(graphIdentity, () => {
+  selectedLink.value = ''
 })
-watch(initialized, scheduleFit, { flush: 'post' })
-watch(
-  graphIdentity,
-  () => {
-    selectedLink.value = ''
-    scheduleFit()
-  },
-  { flush: 'post' },
-)
-onBeforeUnmount(() => cancelAnimationFrame(frame))
 const selectedText = computed(() => {
   const link = props.snapshot.links.find(({ id }) => id === selectedLink.value)
   if (!link) return ''
@@ -131,7 +120,6 @@ function selectNode(id: string) {
     <template #header>
       <div class="link-card-header">
         <h2 class="app-panel-title">服务链路</h2>
-        <el-button v-if="nodes.length" text size="small" @click="fitGraph">适配窗口</el-button>
       </div>
       <p v-if="cached" class="app-caption" role="status">上次观测缓存，等待当前状态更新。</p>
     </template>
@@ -148,13 +136,14 @@ function selectNode(id: string) {
         <el-tag size="small" type="info" effect="plain">未检测</el-tag>
       </div>
       <div v-if="nodes.length" class="link-scroll">
-        <div ref="viewport" class="link-viewport" aria-label="业务服务链路图">
+        <div class="link-viewport" aria-label="业务服务链路图">
           <VueFlow
             id="service-link-canvas"
             :nodes="nodes"
             :edges="edges"
             fit-view
             :fit-view-options="fitOptions"
+            :aria-label-config="controlLabels"
             :min-zoom="0.05"
             :max-zoom="1.5"
             :nodes-connectable="false"
@@ -165,6 +154,13 @@ function selectNode(id: string) {
             @node-click="selectNode($event.node.id)"
             @edge-click="selectedLink = $event.edge.id"
           >
+            <Controls
+              position="top-left"
+              orientation="horizontal"
+              aria-label="链路图视图控件"
+              :show-interactive="false"
+              :fit-view-options="fitOptions"
+            />
             <template #edge-route="edge">
               <BaseEdge
                 :id="edge.id"
