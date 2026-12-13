@@ -79,8 +79,8 @@ it.each([
     'energy',
     [
       ['EnergyControl', '控制台'],
-      ['EnergyDebug', '运行调试'],
       ['EnergyParameters', '控制参数'],
+      ['EnergyDebug', '运行调试'],
       ['EnergyResults', '效果分析'],
     ],
   ],
