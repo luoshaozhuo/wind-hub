@@ -7,23 +7,10 @@ const savedTakes = new Map<string, SavedTake>()
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { ElMessageBox } from 'element-plus'
-import {
-  Download,
-  Minus,
-  Plus,
-  RefreshLeft,
-  VideoPause,
-  VideoPlay,
-  View,
-} from '@element-plus/icons-vue'
-import type { EChartsOption } from 'echarts'
+import { Download, RefreshLeft, VideoPause, VideoPlay, View } from '@element-plus/icons-vue'
 import { analysisDevices, analysisPoints } from '../domain/workbench'
-import {
-  rollingWave,
-  syntheticWave,
-  waveformWindowMs,
-  type WaveSample,
-} from '../mocks/realtimeWaveform'
+import { rollingWave, syntheticWave, waveformWindowMs } from '../mocks/realtimeWaveform'
+import { workbenchScopeDevices, type TurbineTrendSeries } from '../domain/turbineScope'
 import {
   captureFrame,
   downloadRecording,
@@ -33,30 +20,21 @@ import {
   type WavePoint,
   type WaveRecording,
 } from '../domain/waveRecording'
-import { waveformLine, workbenchWaveform } from '../utils/chartTheme'
 import { formatTimestamp } from '../utils/format'
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
-import WorkbenchChart from '../components/workbench/WorkbenchChart.vue'
-
-type Channel = { id: number; point: WavePoint; samples: WaveSample[] }
+import TurbineScopeSelect from '../components/workbench/TurbineScopeSelect.vue'
+import TurbineStackedTrend from '../components/workbench/TurbineStackedTrend.vue'
+import TurbineTrendGrid from '../components/workbench/TurbineTrendGrid.vue'
 const props = defineProps<{ active: boolean; farm: string }>()
 const savedTake = savedTakes.get(props.farm)
-const device = ref<string>(savedTake?.recording.device ?? analysisDevices[0])
-const channels = ref<Channel[]>(
-  (savedTake?.recording.points ?? [analysisPoints[0].id]).map((point, index) => ({
-    id: index + 1,
-    point,
-    samples: [],
-  })),
-)
+const scope = ref<string>(savedTake?.recording.device ?? analysisDevices[0])
+const points = ref<WavePoint[]>([...(savedTake?.recording.points ?? [analysisPoints[0].id])])
 const paused = ref(false)
-const cursor = ref<{ channel: number; at: number }>()
-function moveCursor(channel: number, at?: number) {
+const cursor = ref<{ source: string; at: number }>()
+function moveCursor(source: string, at?: number) {
   if (at !== undefined) {
-    if (cursor.value?.channel !== channel || cursor.value.at !== at) cursor.value = { channel, at }
-  } else if (cursor.value?.channel === channel) {
-    cursor.value = undefined
-  }
+    if (cursor.value?.source !== source || cursor.value.at !== at) cursor.value = { source, at }
+  } else if (cursor.value?.source === source) cursor.value = undefined
 }
 const duration = ref<number | undefined>(1)
 const stopReason = ref<'manual' | 'elapsed'>(savedTake?.stopReason ?? 'manual')
@@ -72,26 +50,19 @@ const canStart = computed(
     !paused.value &&
     !isRecording.value &&
     !confirming.value &&
+    workbenchScopeDevices(scope.value).length > 0 &&
+    points.value.length > 0 &&
     validRecordingMinutes(duration.value),
 )
-const takeChannels = ref<Channel[]>(
-  savedTake?.recording.points.map((point, index) => ({ id: index + 1, point, samples: [] })) ?? [],
-)
 const visiblePoints = computed(() =>
-  (reviewing.value ? takeChannels.value : channels.value).map(({ point }) => point),
+  reviewing.value ? (recording.value?.points ?? []) : points.value,
 )
-const canAddChannel = computed(() => !locked.value && channels.value.length < analysisPoints.length)
 const isRecording = computed(() => recording.value?.endedAt === null)
 const frames = computed(() => recording.value?.frames.length ?? 0)
-let channelId = channels.value.length
 let timer: number | undefined
 let deadlineTimer: number | undefined
-const last = <T,>(items: T[]) => items[items.length - 1]
 const second = (at: number) => Math.floor(at / 1000) * 1000
-
-function seed(channel: Channel, at: number) {
-  channel.samples = rollingWave([], at, channel.point, device.value, true)
-}
+const liveAt = ref(second(Date.now()))
 function tick(at = second(Date.now())) {
   if (recording.value && isRecording.value) {
     const take = recording.value
@@ -102,36 +73,15 @@ function tick(at = second(Date.now())) {
     captureFrame(
       take,
       at,
-      take.points.map((point) => syntheticWave(at, point, take.device)),
+      (take.devices ?? [take.device]).flatMap((id) =>
+        take.points.map((point) => syntheticWave(at, point, id)),
+      ),
     )
-  } else if (!review.value) {
-    for (const channel of channels.value)
-      channel.samples = rollingWave(channel.samples, at, channel.point, device.value)
-  }
+  } else if (!review.value) liveAt.value = at
 }
-function selectPoints(points: WavePoint[]) {
-  if (locked.value || !points.length) return
-  const uniquePoints = [...new Set(points)].filter((point) =>
-    analysisPoints.some(({ id }) => id === point),
-  )
-  if (!uniquePoints.length) return
-  const at = last(channels.value[0]?.samples ?? [])?.at ?? Date.now()
-  cursor.value = undefined
-  channels.value = uniquePoints.map((point) => {
-    const existing = channels.value.find((channel) => channel.point === point)
-    if (existing) return existing
-    const channel: Channel = { id: ++channelId, point, samples: [] }
-    seed(channel, at)
-    return channel
-  })
-}
-function addChannel() {
-  if (!canAddChannel.value) return
-  const next = analysisPoints.find(({ id }) => !visiblePoints.value.includes(id))
-  if (next) selectPoints([...visiblePoints.value, next.id])
-}
-function removeChannel(point: WavePoint) {
-  selectPoints(visiblePoints.value.filter((selected) => selected !== point))
+function selectPoints(values: WavePoint[]) {
+  if (locked.value) return
+  points.value = analysisPoints.map(({ id }) => id).filter((id) => values.includes(id))
 }
 async function beginRecording() {
   if (!canStart.value) return
@@ -153,12 +103,12 @@ async function beginRecording() {
   if (!canStart.value || !validRecordingMinutes(minutes)) return
   const at = Date.now()
   cursor.value = undefined
-  takeChannels.value = channels.value.map(({ id, point }) => ({ id, point, samples: [] }))
   recording.value = newRecording(
-    device.value,
-    takeChannels.value.map(({ point }) => point),
+    scope.value,
+    points.value,
     at,
     minutes,
+    workbenchScopeDevices(scope.value),
   )
   stopReason.value = 'manual'
   deadlineTimer = window.setTimeout(() => finishRecording('elapsed'), minutes * 60_000)
@@ -179,8 +129,7 @@ function finishRecording(reason: 'manual' | 'elapsed' = 'manual') {
 function returnToLive() {
   if (isRecording.value || confirming.value) return
   review.value = false
-  const at = Date.now()
-  for (const channel of channels.value) seed(channel, at)
+  liveAt.value = second(Date.now())
 }
 function exportTake() {
   if (!recording.value || isRecording.value || !frames.value || confirming.value) return
@@ -191,15 +140,9 @@ function stopTimer() {
   if (timer != null) window.clearInterval(timer)
   timer = undefined
 }
-watch(
-  device,
-  () => {
-    cursor.value = undefined
-    const at = Date.now()
-    for (const channel of channels.value) seed(channel, at)
-  },
-  { immediate: true },
-)
+watch([scope, points], () => {
+  cursor.value = undefined
+})
 watch(
   [() => props.active, paused, review],
   ([enabled, frozen, reviewingTake]) => {
@@ -224,37 +167,34 @@ onBeforeUnmount(() => {
     })
 })
 
-const cards = computed(() =>
-  (reviewing.value ? takeChannels.value : channels.value).map((channel, index) => {
-    const metric = analysisPoints.find(({ id }) => id === channel.point) ?? analysisPoints[0]
-    const take = reviewing.value ? recording.value : undefined
-    const samples = take
-      ? take.frames.map(({ at, values }) => ({ at, value: values[index] ?? null }))
-      : channel.samples
-    const latest = last(samples)
-    const end = latest?.at
-    const base = workbenchWaveform(metric.unit, metric.label)
-    const option: EChartsOption = {
-      ...base,
-      dataZoom: review.value ? [{ type: 'inside', filterMode: 'none', xAxisIndex: 0 }] : [],
-      xAxis: {
-        ...base.xAxis,
-        axisPointer: { snap: true },
-        min: take ? take.startedAt : end == null ? undefined : end - waveformWindowMs,
-        max: take && end === take.startedAt ? end + 1000 : end,
-      },
-      series: [
-        {
-          name: metric.label,
-          ...waveformLine,
-          data: samples.map(({ at, value }) => [at, value]),
-          showSymbol: samples.length === 1,
-        },
-      ],
-    }
-    return { channel, metric, option, samples }
-  }),
-)
+const extent = computed(() => {
+  const take = reviewing.value ? recording.value : undefined
+  if (!take) return { from: liveAt.value - waveformWindowMs, to: liveAt.value }
+  return {
+    from: take.startedAt,
+    to: Math.max(take.startedAt + 1000, take.frames[take.frames.length - 1]?.at ?? take.startedAt),
+  }
+})
+const cards = computed(() => {
+  const take = reviewing.value ? recording.value : undefined
+  const ids = take ? (take.devices ?? [take.device]) : workbenchScopeDevices(scope.value)
+  const current = visiblePoints.value
+  const stride = take ? Math.max(1, Math.ceil(take.frames.length / 700)) : 1
+  const drawable = take?.frames.filter((_, i) => i % stride === 0 || i >= take.frames.length - 60)
+  return ids.map((id, deviceIndex) => ({
+    id,
+    series: current.map((pointId, pointIndex): TurbineTrendSeries => {
+      const unit = analysisPoints.find(({ id }) => id === pointId)?.unit ?? ''
+      const data: [number, number | null][] = drawable
+        ? drawable.map(({ at, values }) => [
+            at,
+            values[deviceIndex * current.length + pointIndex] ?? null,
+          ])
+        : rollingWave([], liveAt.value, pointId, id, true).map(({ at, value }) => [at, value])
+      return { pointId, unit, data }
+    }),
+  }))
+})
 const status = computed(() => {
   if (isRecording.value) return { label: '录波中', tone: 'recording' }
   if (review.value)
@@ -344,15 +284,12 @@ const actions = computed(() => [
     </template>
     <div class="recording-controls">
       <el-form label-position="top" class="live-filters workbench-query" @submit.prevent>
-        <el-form-item label="共享设备">
-          <el-select
-            :model-value="reviewing ? recording?.device : device"
-            aria-label="实时设备"
+        <el-form-item label="机组或分组">
+          <TurbineScopeSelect
+            :model-value="reviewing ? recording?.device : scope"
             :disabled="locked"
-            @update:model-value="device = $event"
-          >
-            <el-option v-for="id in analysisDevices" :key="id" :label="id" :value="id" />
-          </el-select>
+            @update:model-value="scope = $event"
+          />
         </el-form-item>
         <el-form-item label="录波时长（分钟）">
           <el-input-number
@@ -387,44 +324,19 @@ const actions = computed(() => [
         </el-form-item>
       </el-form>
     </div>
-    <div class="wave-cards">
-      <el-card
-        v-for="{ channel, metric, option, samples } in cards"
-        :key="channel.id"
-        shadow="never"
-        class="wave-card"
-      >
-        <el-button
-          v-if="!reviewing && channels.length > 1"
-          class="wave-remove"
-          size="small"
-          type="danger"
-          text
-          :icon="Minus"
-          :disabled="locked"
-          :aria-label="'移除' + metric.label"
-          @click="removeChannel(channel.point)"
-        />
-        <WorkbenchChart
-          :option="option"
-          :label="metric.label + '实时波形'"
-          link-time-cursor
-          :time-cursor="cursor && {
-            at: cursor.at,
-            index: samples.findIndex(({ at }) => at === cursor?.at),
-            source: channel.id === cursor.channel,
-          }"
-          @time-cursor="moveCursor(channel.id, $event)"
-        />
-      </el-card>
-      <el-button
-        class="wave-add"
-        :icon="Plus"
-        aria-label="添加通道"
-        :disabled="!canAddChannel"
-        @click="addChannel"
+    <TurbineTrendGrid>
+      <TurbineStackedTrend
+        v-for="{ id, series } in cards"
+        :key="id"
+        :device="id"
+        :series="series"
+        :extent="extent"
+        :preference="farm + ':live'"
+        :zoom="review"
+        :cursor="cursor"
+        @time-cursor="moveCursor(id, $event)"
       />
-    </div>
+    </TurbineTrendGrid>
   </WorkbenchPanel>
 </template>
 
@@ -497,34 +409,5 @@ const actions = computed(() => [
 }
 .live-filters {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--app-field-width-md)), 1fr));
-}
-.wave-cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--app-card-min-width)), 1fr));
-  align-items: start;
-  gap: var(--app-space-2);
-  margin-block: var(--app-space-3);
-}
-.wave-card {
-  position: relative;
-  min-width: 0;
-  --el-card-padding: var(--app-space-1);
-}
-.wave-remove {
-  position: absolute;
-  z-index: 1;
-  inset-block-start: var(--app-space-2);
-  inset-inline-end: var(--app-space-2);
-}
-.wave-card :deep(.workbench-chart) {
-  height: auto;
-  aspect-ratio: 16 / 9;
-}
-.wave-add {
-  justify-self: start;
-  width: calc(var(--app-control-height) * 2);
-  height: calc(var(--app-control-height) * 2);
-  aspect-ratio: 1;
-  margin: 0;
 }
 </style>

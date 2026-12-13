@@ -4,6 +4,7 @@ export type WavePoint = (typeof analysisPoints)[number]['id']
 type Frame = { at: number; values: readonly number[] }
 export type WaveRecording = {
   device: string
+  devices?: readonly string[]
   points: readonly WavePoint[]
   startedAt: number
   endedAt: number | null
@@ -21,10 +22,12 @@ export function newRecording(
   points: readonly WavePoint[],
   startedAt: number,
   minutes = maxRecordingMinutes,
+  devices?: readonly string[],
 ): WaveRecording {
   if (!validRecordingMinutes(minutes)) throw Error('录波时长必须在 1–60 分钟之间。')
   return {
     device,
+    ...(devices ? { devices: [...devices] } : {}),
     points: [...points],
     startedAt,
     endedAt: null,
@@ -38,7 +41,7 @@ export function captureFrame(recording: WaveRecording, at: number, values: reado
     at >= recording.deadline ||
     at < recording.startedAt ||
     at <= (recording.frames[recording.frames.length - 1]?.at ?? -Infinity) ||
-    values.length !== recording.points.length ||
+    values.length !== recording.points.length * (recording.devices?.length ?? 1) ||
     values.some((value) => !Number.isFinite(value))
   )
     return
@@ -54,21 +57,25 @@ export function recordingCsv(recording: WaveRecording): string {
   ]
   for (const frame of recording.frames) {
     const time = new Date(frame.at).toISOString()
-    recording.points.forEach((point, index) =>
-      rows.push(
-        [
-          time,
-          recording.device,
-          point,
-          frame.values[index],
-          analysisPoints.find(({ id }) => id === point)?.unit,
-          'mock',
-          index + 1,
-        ]
-          .map(cell)
-          .join(','),
-      ),
-    )
+    const devices = recording.devices ?? [recording.device]
+    devices.forEach((id, deviceIndex) => {
+      recording.points.forEach((point, index) => {
+        const channel = deviceIndex * recording.points.length + index
+        rows.push(
+          [
+            time,
+            id,
+            point,
+            frame.values[channel],
+            analysisPoints.find(({ id }) => id === point)?.unit,
+            'mock',
+            channel + 1,
+          ]
+            .map(cell)
+            .join(','),
+        )
+      })
+    })
   }
   return '\uFEFF' + rows.join('\r\n')
 }
@@ -81,7 +88,7 @@ export function downloadRecording(recording: WaveRecording) {
   link.href = url
   link.download =
     'wind-hub-mock-wave-' +
-    recording.device +
+    recording.device.replace(/[^\w-]+/g, '-') +
     '-' +
     new Date(recording.startedAt).toISOString().replace(/[:.]/g, '-') +
     '.csv'

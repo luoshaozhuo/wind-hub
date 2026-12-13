@@ -14,7 +14,7 @@ export function historyCsv(result: HistoryExport) {
       const row = series.rows[i]
       if (row)
         lines.push(
-          [row.time, result.filter.deviceId, series.pointId, row.value, series.unit, row.quality]
+          [row.time, series.deviceId, series.pointId, row.value, series.unit, row.quality]
             .map(cell)
             .join(','),
         )
@@ -29,7 +29,8 @@ export function downloadHistoryCsv(result: HistoryExport) {
   )
   const link = document.createElement('a')
   link.href = url
-  link.download = 'wind-hub-history-' + result.filter.deviceId + '.csv'
+  link.download =
+    'wind-hub-history-' + (result.filter.deviceIds ?? [result.filter.deviceId]).join('_') + '.csv'
   link.click()
   window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }

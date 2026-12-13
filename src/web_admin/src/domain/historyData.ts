@@ -1,4 +1,5 @@
-import { analysisDevices, analysisPoints, type Sample } from './workbench'
+import { analysisPoints, type Sample } from './workbench'
+import { workbenchTurbines } from './turbineScope'
 import type { TimeRange } from './sampleRange'
 
 export const maxHistoryExportRows = 50_000
@@ -8,12 +9,13 @@ const previewCardSize = 240
 export type HistoryFilter = {
   farm: string
   deviceId: string
+  deviceIds?: string[]
   pointIds: string[]
   startTime: string
   endTime: string
 }
 
-export type HistorySeries = { pointId: string; unit: string; rows: Sample[] }
+export type HistorySeries = { deviceId: string; pointId: string; unit: string; rows: Sample[] }
 export type HistoryPreview = {
   filter: HistoryFilter
   extent: TimeRange | null
@@ -26,12 +28,20 @@ export type HistoryExport = {
   series: HistorySeries[]
 }
 
+function targetDevices(filter: HistoryFilter) {
+  return filter.deviceIds ?? [filter.deviceId]
+}
+
 function validate(filter: HistoryFilter) {
   if (
     !filter ||
     typeof filter.farm !== 'string' ||
     !filter.farm ||
-    !analysisDevices.some((id) => id === filter.deviceId) ||
+    !Array.isArray(targetDevices(filter)) ||
+    !targetDevices(filter).length ||
+    targetDevices(filter)[0] !== filter.deviceId ||
+    new Set(targetDevices(filter)).size !== targetDevices(filter).length ||
+    !targetDevices(filter).every((device) => workbenchTurbines.some((id) => id === device)) ||
     !Array.isArray(filter.pointIds) ||
     !filter.pointIds.length ||
     new Set(filter.pointIds).size !== filter.pointIds.length ||
@@ -75,31 +85,34 @@ function previewIndices(count: number) {
   )
 }
 function makeSeries(filter: HistoryFilter, extent: TimeRange | null, indices: number[]) {
-  const deviceIndex = analysisDevices.findIndex((id) => id === filter.deviceId)
-  return filter.pointIds.map((pointId): HistorySeries => {
-    const point = analysisPoints.find((p) => p.id === pointId)!
-    return {
-      pointId,
-      unit: point.unit,
-      rows: extent
-        ? indices.map((i) => {
-            const time = extent.from + i * second
-            const wave = Math.sin(time / 33_000 + deviceIndex)
-            const value =
-              pointId === 'active_power'
-                ? 1720 + wave * 85 + 45 * deviceIndex
-                : pointId === 'reactive_power'
-                  ? 60 + wave * 16
-                  : 50 + wave * 0.08
-            return {
-              time: new Date(time).toISOString(),
-              value: Number(value.toFixed(2)),
-              quality: (time / second) % 23 === 0 ? 'UNCERTAIN' : 'GOOD',
-            }
-          })
-        : [],
-    }
-  })
+  return targetDevices(filter).flatMap((deviceId) =>
+    filter.pointIds.map((pointId): HistorySeries => {
+      const deviceIndex = workbenchTurbines.findIndex((id) => id === deviceId)
+      const point = analysisPoints.find((p) => p.id === pointId)!
+      return {
+        deviceId,
+        pointId,
+        unit: point.unit,
+        rows: extent
+          ? indices.map((i) => {
+              const time = extent.from + i * second
+              const wave = Math.sin(time / 33_000 + deviceIndex)
+              const value =
+                pointId === 'active_power'
+                  ? 1720 + wave * 85 + 45 * deviceIndex
+                  : pointId === 'reactive_power'
+                    ? 60 + wave * 16
+                    : 50 + wave * 0.08
+              return {
+                time: new Date(time).toISOString(),
+                value: Number(value.toFixed(2)),
+                quality: (time / second) % 23 === 0 ? 'UNCERTAIN' : 'GOOD',
+              }
+            })
+          : [],
+      }
+    }),
+  )
 }
 
 /** Preview-only fixture, never used as the source of downloaded rows. */
@@ -110,7 +123,7 @@ export function mockHistoryPreview(filter: HistoryFilter, hasHistory: boolean): 
   return {
     filter,
     extent: available,
-    rowCount: count * filter.pointIds.length,
+    rowCount: count * filter.pointIds.length * targetDevices(filter).length,
     series: makeSeries(filter, available, previewIndices(count)),
   }
 }
@@ -123,7 +136,7 @@ export function mockHistoryExport(
   const extent = validate(filter)
   const selected = selectedExtent(hasHistory ? extent : null, range)
   const perPoint = samplesIn(selected)
-  const rowCount = perPoint * filter.pointIds.length
+  const rowCount = perPoint * filter.pointIds.length * targetDevices(filter).length
   if (rowCount > maxHistoryExportRows) throw Error('本次超过 50,000 条，请缩小时间范围或减少测点。')
   return {
     filter,

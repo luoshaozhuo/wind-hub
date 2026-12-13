@@ -67,3 +67,17 @@ it('accepts a configurable duration of one to sixty minutes and rejects samples 
   captureFrame(take, t + 60_000, [2])
   expect(take.frames).toEqual([{ at: t + 59_999, values: [1] }])
 })
+
+it('captures all device-variable pairs in a single group waveform without mixing CSV identities', () => {
+  const take = newRecording('group:A01', ['active_power', 'reactive_power'], 1000, 2, [
+    'WTG-01',
+    'WTG-02',
+  ])
+  captureFrame(take, 1000, [100, 20])
+  expect(take.frames).toHaveLength(0)
+  captureFrame(take, 1000, [110, 22, 210, 32])
+  const csv = recordingCsv(take)
+  expect(csv).toContain('"WTG-01","reactive_power","22"')
+  expect(csv).toContain('"WTG-02","active_power","210"')
+  expect(csv.split('\r\n')).toHaveLength(5)
+})

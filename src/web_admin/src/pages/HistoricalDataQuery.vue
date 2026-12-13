@@ -11,17 +11,20 @@ import {
 import { useAuditAttempt } from '../composables/useAuditAttempt'
 import { downloadHistoryCsv } from '../utils/historyCsv'
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
-import HistorySeriesCard from '../components/workbench/HistorySeriesCard.vue'
+import TurbineTrendGrid from '../components/workbench/TurbineTrendGrid.vue'
+import TurbineStackedTrend from '../components/workbench/TurbineStackedTrend.vue'
+import TurbineScopeSelect from '../components/workbench/TurbineScopeSelect.vue'
+import { workbenchScopeDevices, type TurbineTrendSeries } from '../domain/turbineScope'
 
 const props = defineProps<{ farm: string; seeded: boolean }>()
 const auditAttempt = useAuditAttempt()
-const deviceId = ref<string>(props.seeded ? analysisDevices[0] : '')
+const scope = ref<string>(props.seeded ? analysisDevices[0] : '')
 const pointIds = ref<string[]>(props.seeded ? [analysisPoints[0].id] : [])
 const now = new Date()
 const start = ref<Date | null>(new Date(now.getTime() - 15 * 60_000))
 const end = ref<Date | null>(now)
 const result = shallowRef<HistoryPreview>()
-const resultRevision = ref(0)
+const cursor = ref<{ source: string; at: number }>()
 const querying = ref(false)
 const exporting = ref(false)
 const error = ref('')
@@ -36,11 +39,33 @@ const timeValid = computed(
     end.value.getTime() > start.value.getTime() &&
     end.value.getTime() - start.value.getTime() <= 86_400_000,
 )
+const plots = computed(() => {
+  const charts = new Map<string, TurbineTrendSeries[]>()
+  for (const { deviceId, pointId, unit, rows } of result.value?.series ?? []) {
+    const items = charts.get(deviceId) ?? []
+    items.push({
+      pointId,
+      unit,
+      data: rows.map(({ time, value }) => [
+        Date.parse(time),
+        typeof value === 'number' ? value : null,
+      ]),
+    })
+    charts.set(deviceId, items)
+  }
+  return [...charts]
+})
+function moveCursor(source: string, at?: number) {
+  if (at !== undefined) {
+    if (cursor.value?.at !== at || cursor.value.source !== source) cursor.value = { source, at }
+  } else if (cursor.value?.source === source) cursor.value = undefined
+}
 const filter = computed<HistoryFilter | undefined>(() => {
+  const ids = workbenchScopeDevices(scope.value)
   if (
     !props.seeded ||
     !props.farm ||
-    !deviceId.value ||
+    !ids[0] ||
     !timeValid.value ||
     !start.value ||
     !end.value ||
@@ -49,7 +74,8 @@ const filter = computed<HistoryFilter | undefined>(() => {
     return
   return {
     farm: props.farm,
-    deviceId: deviceId.value,
+    deviceId: ids[0],
+    ...(ids.length > 1 ? { deviceIds: [...ids] } : {}),
     pointIds: [...pointIds.value],
     startTime: start.value.toISOString(),
     endTime: end.value.toISOString(),
@@ -76,7 +102,9 @@ async function query() {
   const selectedFilter = filter.value
   const record = auditAttempt(
     '查询历史测点',
-    selectedFilter.deviceId + ' / ' + selectedFilter.pointIds.join('、'),
+    (selectedFilter.deviceIds ?? [selectedFilter.deviceId]).join('、') +
+      ' / ' +
+      selectedFilter.pointIds.join('、'),
     '访问',
     '数据治理',
   )
@@ -86,7 +114,7 @@ async function query() {
     const response = await workbenchApi.queryHistory(selectedFilter)
     result.value = response
     needsRequery.value = false
-    resultRevision.value += 1
+    cursor.value = undefined
     record('成功')
   } catch (e) {
     error.value = e instanceof Error ? e.message : '查询失败。'
@@ -101,7 +129,7 @@ async function exportSamples() {
   const expected = count.value
   const record = auditAttempt(
     '下载历史测点 CSV',
-    snapshot.deviceId + ' / ' + snapshot.pointIds.join('、'),
+    (snapshot.deviceIds ?? [snapshot.deviceId]).join('、') + ' / ' + snapshot.pointIds.join('、'),
     '下载',
     '数据治理',
   )
@@ -109,9 +137,19 @@ async function exportSamples() {
   exporting.value = true
   try {
     const full = await workbenchApi.exportHistory(snapshot)
-    if (full.rowCount !== expected) {
+    const expectedKeys = (snapshot.deviceIds ?? [snapshot.deviceId]).flatMap((id) =>
+      snapshot.pointIds.map((point) => id + ':' + point),
+    )
+    const keys = new Set(full.series.map(({ deviceId, pointId }) => deviceId + ':' + pointId))
+    if (
+      full.rowCount !== expected ||
+      JSON.stringify(full.filter) !== JSON.stringify(snapshot) ||
+      keys.size !== expectedKeys.length ||
+      full.series.length !== expectedKeys.length ||
+      expectedKeys.some((key) => !keys.has(key))
+    ) {
       needsRequery.value = true
-      throw Error('返回的记录数与查询结果不符，请重新查询后再下载。')
+      throw Error('返回的范围或记录数与查询结果不符，请重新查询后再下载。')
     }
     downloadHistoryCsv(full)
     record('成功')
@@ -138,15 +176,8 @@ async function exportSamples() {
         @submit.prevent="query"
       >
         <div class="history-filter-targets">
-          <el-form-item label="设备">
-            <el-select v-model="deviceId" aria-label="设备" :disabled="!seeded">
-              <el-option
-                v-for="id in seeded ? analysisDevices : []"
-                :key="id"
-                :label="id"
-                :value="id"
-              />
-            </el-select>
+          <el-form-item label="机组或分组">
+            <TurbineScopeSelect v-model="scope" :disabled="!seeded || busy" />
           </el-form-item>
           <el-form-item label="测点">
             <el-select
@@ -217,14 +248,18 @@ async function exportSamples() {
     </WorkbenchPanel>
     <el-alert v-if="error" :title="error" type="error" :closable="false" show-icon />
     <p v-if="currentResult && !count" class="app-caption" role="status">此范围没有样本。</p>
-    <div v-if="result?.rowCount" class="history-series-grid">
-      <HistorySeriesCard
-        v-for="series in result.series"
-        :key="resultRevision + ':' + series.pointId"
+    <TurbineTrendGrid>
+      <TurbineStackedTrend
+        v-for="[id, series] in plots"
+        :key="id"
+        :device="id"
         :series="series"
-        :extent="result.extent"
+        :extent="result?.extent"
+        :preference="farm + ':history'"
+        :cursor="cursor"
+        @time-cursor="moveCursor(id, $event)"
       />
-    </div>
+    </TurbineTrendGrid>
   </div>
 </template>
 
@@ -276,29 +311,6 @@ async function exportSamples() {
 @container (max-width: 23rem) {
   .history-filter-period {
     grid-template-columns: minmax(0, 1fr);
-  }
-}
-.history-series-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--app-space-2);
-}
-.history-series-grid > * {
-  min-width: 0;
-}
-@container (min-width: 30rem) {
-  .history-series-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-@container (min-width: 46rem) {
-  .history-series-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-@container (min-width: 62rem) {
-  .history-series-grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 </style>

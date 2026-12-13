@@ -46,3 +46,21 @@ describe('multi-point history selection and download', () => {
     expect(() => historyCsv(mockHistoryExport(filter(500), undefined, false))).toThrow('无记录')
   })
 })
+
+it('queries and exports one series per device and variable under a single group cap', () => {
+  const devices = ['WTG-01', 'WTG-02']
+  const group = { ...filter(4), deviceIds: devices }
+  const preview = mockHistoryPreview(group, true)
+  expect(preview.rowCount).toBe(16)
+  expect(preview.series.map(({ deviceId }) => deviceId)).toEqual([
+    'WTG-01',
+    'WTG-01',
+    'WTG-02',
+    'WTG-02',
+  ])
+  const csv = historyCsv(mockHistoryExport(group, undefined, true))
+  for (const id of devices) expect(csv.split('"' + id + '"')).toHaveLength(9)
+  expect(() =>
+    mockHistoryExport({ ...filter(12501), deviceIds: devices }, undefined, true),
+  ).toThrow('50,000')
+})
