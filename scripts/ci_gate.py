@@ -849,6 +849,10 @@ def main() -> int:
     """运行指定 Gate。"""
     args = build_parser().parse_args()
 
+    if sys.version_info[:2] != (3, 12):
+        print("BLOCKED: Python 3.12.x required", file=sys.stderr)
+        return 2
+
     if args.gate in {"hardware", "performance", "soak"}:
         verdict = hardware_gate() if args.gate == "hardware" else qualification_gate(args)
         print(f"\nGATE RESULT: {verdict}")

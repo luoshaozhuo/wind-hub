@@ -40,13 +40,12 @@ def check_environment() -> int:
         print("RESULT: FAIL")
         return 2
 
-    passed = True
-    if sys.version_info < (3, 11):  # noqa: UP036  # 预检可能运行在低于最低版本的解释器上
-        print(f"[FAIL] Python >= 3.11: {sys.version}")
-        passed = False
-    else:
-        print(f"[PASS] Python >= 3.11: {sys.version.split()[0]}")
+    if sys.version_info[:2] != (3, 12):
+        print(f"[FAIL] Python 3.12.x required: {sys.version}")
+        return 2
+    print(f"[PASS] Python 3.12.x: {sys.version.split()[0]}")
 
+    passed = True
     # 轻量检查仅确认包存在，不重复启动 pytest/mypy/ruff 等工具进程。
     for module in ("pytest", "ruff", "mypy", "importlinter"):
         available = importlib.util.find_spec(module) is not None
@@ -99,6 +98,9 @@ def main() -> int:
 
     if args.command == "env":
         return check_environment()
+    if sys.version_info[:2] != (3, 12):
+        print("Python 3.12.x required", file=sys.stderr)
+        return 2
     if args.command == "resolve":
         print(resolve_executable(args.kind))
         return 0

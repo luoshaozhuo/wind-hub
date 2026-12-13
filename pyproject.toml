@@ -21,7 +21,7 @@ packages = [
 ]
 
 [tool.poetry.dependencies]
-python = "^3.11"
+python = ">=3.12,<3.13"
 pydantic = "^2.0"
 pyyaml = "^6.0"
 typer = "^0.27"
@@ -91,7 +91,7 @@ wind-hub-energy-manager = "energy_manager.main:main"
 
 [tool.ruff]
 line-length = 100
-target-version = "py311"
+target-version = "py312"
 # protobuf 生成的 *_pb2*.py 及其 mypy-protobuf 生成的 .pyi stub
 # 不属于手写源码，不做风格约束。
 extend-exclude = ["*_pb2.py", "*_pb2_grpc.py", "*_pb2.pyi", "*_pb2_grpc.pyi"]
@@ -130,7 +130,7 @@ extend-immutable-calls = [
 
 [tool.mypy]
 strict = true
-python_version = "3.11"
+python_version = "3.12"
 
 # protobuf 生成的 *_pb2*.py 不是手写源码；类型信息由配套的
 # .pyi stub（mypy-protobuf 生成）提供，生成文件本身不做严格检查。

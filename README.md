@@ -42,10 +42,10 @@ flowchart LR
 
 ## 开发环境
 
-推荐 Ubuntu/WSL、Python 3.11 和 Poetry。仓库依赖由 `pyproject.toml`、`poetry.lock` 确定。
+后端仅支持 Python 3.12.x，推荐使用 Ubuntu/WSL 和 Poetry。仓库依赖由 `pyproject.toml`、`poetry.lock` 确定。
 
 ```bash
-conda create -n wind-hub python=3.11
+conda create -n wind-hub python=3.12
 conda activate wind-hub
 poetry install --with dev --all-extras
 python3 scripts/dev.py env

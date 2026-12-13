@@ -5,9 +5,8 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 from datetime import datetime
-from typing import TypeAlias
 
-Scalar: TypeAlias = bool | int | float | str | bytes
+Scalar = bool | int | float | str | bytes
 
 
 class GeneratorError(ValueError):

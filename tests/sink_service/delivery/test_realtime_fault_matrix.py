@@ -26,6 +26,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from sink_service.application import realtime
 from sink_service.application.delivery_point import DeliveryPoint
 from sink_service.application.realtime import BatchOutcome, RealtimeEngine
 from sink_service.infrastructure.realtime_runtime import CurrentSinkRealtime, _SerializedTarget
@@ -173,10 +174,15 @@ class CountingTarget:
 
     def __init__(self, inner: _SerializedTarget) -> None:
         self.inner = inner
-        self.calls = 0
+        self.sample_ids: list[str] = []
+
+    @property
+    def calls(self) -> int:
+        return len(self.sample_ids)
 
     async def write_batch(self, samples: tuple[DeliveryPoint, ...]) -> BatchOutcome:
-        self.calls += 1
+        assert len(samples) == 1
+        self.sample_ids.append(samples[0].sample_id)
         return await self.inner.write_batch(samples)
 
 
@@ -207,6 +213,35 @@ async def test_hung_native_write_is_quarantined_and_other_outlet_keeps_deliverin
     Regression for the P1 root cause: pre-fix the engine awaited the native
     write without a bound, so Redis and G1 both stalled until a Sink restart.
     """
+    await _exercise_hung_write(sample_utc)
+
+
+async def test_hung_native_write_forward_step_requires_fresh_retry(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """强制前跳跨过原样本寿命，必须清退旧值且仅确认替代值。"""
+    offset = timedelta()
+    base = datetime.now(UTC)
+    loop = asyncio.get_running_loop()
+    origin = loop.time()
+
+    class Clock:
+        @staticmethod
+        def now(tz: object = UTC) -> datetime:
+            assert tz is UTC
+            return base + timedelta(seconds=loop.time() - origin) + offset
+
+    def jump() -> None:
+        nonlocal offset
+        offset = timedelta(seconds=4)
+
+    monkeypatch.setattr(realtime, "datetime", Clock)
+    await _exercise_hung_write(Clock.now, jump)
+
+
+async def _exercise_hung_write(
+    sample_utc: Callable[[], datetime], jump: Callable[[], None] | None = None
+) -> None:
     hung = HangingWriter()
     target = _SerializedTarget(hung, timeout_ms=100)  # budget = 2.0 s floor
     counting = CountingTarget(target)
@@ -237,6 +272,9 @@ async def test_hung_native_write_is_quarantined_and_other_outlet_keeps_deliverin
             )
             await _wait_until(lambda expected=number: healthy.delivered_total == expected)
 
+        if jump is not None:
+            jump()
+
         # The budget elapses: the write is quarantined as UNKNOWN, not awaited
         # forever, and the scheduler keeps cycling (target calls keep growing).
         await _wait_until(lambda: engine.last_error == "TARGET_IO_UNSETTLED", timeout=4.0)
@@ -246,7 +284,24 @@ async def test_hung_native_write_is_quarantined_and_other_outlet_keeps_deliverin
         cycles_when_quarantined = counting.calls
         # 调度周期受事件循环负载影响，等待实际的下一次尝试。
         try:
-            await _wait_until(lambda: counting.calls > cycles_when_quarantined)
+            await _wait_until(
+                lambda: counting.calls > cycles_when_quarantined or engine.dropped_total > 0
+            )
+            expired = engine.dropped_total > 0
+            if jump is not None:
+                assert expired
+            expected_id = "s1"
+            if expired:
+                # 只接受已跨过 TTL 的时钟台阶。调度停顿、提前丢弃均应失败。
+                elapsed = asyncio.get_running_loop().time() - tick
+                assert elapsed < 5 <= (sample_utc() - start).total_seconds()
+                assert engine.dropped_total == 1 and not engine._latest
+                assert not engine._retry_pending and engine.delivered_total == 0
+                expected_id = "replacement"
+                assert engine.offer(_sample(expected_id, when=sample_utc(), point="p1", value=2.0))
+                # 新值首次尝试后还必须发生周期重试，不能仅凭 offer 唤醒通过。
+                await _wait_until(lambda: counting.calls >= cycles_when_quarantined + 2)
+            assert counting.calls > cycles_when_quarantined
         except AssertionError as exc:
             raise AssertionError(
                 f"retry stalled: calls={counting.calls}, native={hung.calls}, "
@@ -270,12 +325,15 @@ async def test_hung_native_write_is_quarantined_and_other_outlet_keeps_deliverin
         await _wait_until(lambda: engine.delivered_total == 1)
         assert hung.calls == 2
         assert engine.write_success_total == 1
-        assert engine.dropped_total == 0
+        assert engine.dropped_total == int(expired)
+        if jump is not None:
+            assert counting.sample_ids.count("s1") == 1
+        assert counting.sample_ids[-2:] == [expected_id, expected_id]
         assert engine.failed_total == 0
         assert engine.last_error == ""
         evidence = engine.confirmed_samples
         assert [(item["device_id"], item["point_id"], item["sample_id"]) for item in evidence] == [
-            ("WT001", "p1", "s1")
+            ("WT001", "p1", expected_id)
         ]
     finally:
         hung.release.set()

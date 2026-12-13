@@ -10,7 +10,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import Generic, Literal, Never, Protocol, TypeAlias
+from typing import Generic, Literal, Never, Protocol
 
 from typing_extensions import TypeVar
 
@@ -156,7 +156,7 @@ class ProtocolCapability(StrEnum):
     INTERROGATE = "interrogate"
 
 
-TimestampSource: TypeAlias = Literal["device", "local"]
+TimestampSource = Literal["device", "local"]
 """样本时间戳来源。
 
 - ``device``：协议原生时间戳（如 IEC104 CP56Time2a），表示对端设备的
