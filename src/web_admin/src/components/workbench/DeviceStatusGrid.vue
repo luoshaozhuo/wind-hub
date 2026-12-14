@@ -6,7 +6,6 @@ import {
   CircleCheckFilled,
   CircleCloseFilled,
   Connection,
-  Lightning,
   Monitor,
   Odometer,
   Operation,
@@ -25,6 +24,7 @@ import {
 import type { EnergyFrame } from '../../domain/energyTelemetry'
 import type { EnergyDevice } from '../../domain/workbench'
 import { formatMeasurement } from '../../utils/format'
+import GenerationBoltIcon from './GenerationBoltIcon.vue'
 import GridPlugIcon from './GridPlugIcon.vue'
 import WorkbenchPanel from './WorkbenchPanel.vue'
 
@@ -103,17 +103,20 @@ function onPointerDown() {
   hold()
 }
 const holdUntil = ref(0)
-const perPage = 9
-const pages = computed(() => Math.max(1, Math.ceil(members.value.length / perPage)))
+const perPage = computed(() => (columns.value === 4 ? 12 : 9))
+const pages = computed(() => Math.max(1, Math.ceil(members.value.length / perPage.value)))
 const visible = computed(() =>
-  members.value.slice(page.value * perPage, (page.value + 1) * perPage),
+  members.value.slice(page.value * perPage.value, (page.value + 1) * perPage.value),
 )
 watch(
   viewport,
   (element, _, cleanup) => {
     if (!element) return
     const measure = () => {
-      columns.value = element.clientWidth >= 420 ? 3 : element.clientWidth >= 285 ? 2 : 1
+      const width = element.clientWidth
+      const firstVisible = page.value * perPage.value
+      columns.value = width >= 560 ? 4 : width >= 420 ? 3 : width >= 285 ? 2 : 1
+      page.value = Math.floor(firstVisible / perPage.value)
     }
     measure()
     if (typeof ResizeObserver === 'undefined') return
@@ -167,7 +170,7 @@ const indicatorLegend = [
   ...deviceControlModes.map(({ id, label }) => ({ key: id, label, icon: modeIcons[id] })),
   { key: 'connected', label: '并网', icon: GridPlugIcon },
   { key: 'stopped', label: '停机', icon: SwitchButton },
-  { key: 'generating', label: '发电', icon: Lightning },
+  { key: 'generating', label: '发电', icon: GenerationBoltIcon },
   { key: 'limited', label: '限功率', icon: Odometer },
   { key: 'fault', label: '故障数', icon: CircleCloseFilled },
   { key: 'alarm', label: '告警数', icon: WarningFilled },
@@ -284,7 +287,7 @@ function signals(unit: EnergyDevice, rec: ReturnType<typeof deviceMonitorReading
                     role="img"
                     aria-label="发电"
                   >
-                    <el-icon aria-hidden="true"><Lightning /></el-icon>
+                    <el-icon aria-hidden="true"><GenerationBoltIcon /></el-icon>
                   </span>
                   <span
                     v-else
@@ -417,7 +420,8 @@ function signals(unit: EnergyDevice, rec: ReturnType<typeof deviceMonitorReading
   overflow: auto;
   scrollbar-width: thin;
 }
-.heat-viewport[data-columns='3'] {
+.heat-viewport[data-columns='3'],
+.heat-viewport[data-columns='4'] {
   flex: 1 0 auto;
   min-block-size: max-content;
   max-block-size: none;

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import DeviceStatusGrid from '../src/components/workbench/DeviceStatusGrid.vue'
+import GenerationBoltIcon from '../src/components/workbench/GenerationBoltIcon.vue'
 import { makeEnergyState } from '../src/mocks/energyConsole'
 import { makeOverviewDemoFleet, extendOverviewDemoFrame } from '../src/mocks/deviceOverviewFleet'
 import { latestOutstandingEvents, deviceMonitorReading } from '../src/domain/deviceOverview'
@@ -16,7 +17,7 @@ const mountGrid = () => {
     props: { units: [...demo.devices, ...state.devices].reverse(), frame, initialAt: at },
     global: {
       stubs: {
-        ElIcon: true,
+        ElIcon: { template: '<i><slot /></i>' },
         ElButton: { template: '<button><slot /></button>' },
         ElCard: { template: '<section><header><slot name="header" /></header><slot /></section>' },
       },
@@ -25,6 +26,8 @@ const mountGrid = () => {
 }
 afterEach(() => {
   vi.useRealTimers()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
 })
 
 describe('设备总览机组轮播', () => {
@@ -151,6 +154,38 @@ describe('设备总览机组轮播', () => {
     expect(labels('GEN').filter((label) => /故障|告警/.test(label))).toEqual(['未确认告警 1 条'])
     expect(labels('OFF')).toEqual([])
     expect(grid.get('header [aria-label="全场机组统计"]').text()).toContain('失联1')
+    grid.unmount()
+  })
+
+  it('宽屏显示四列十二台，缩窄后恢复三列九台', async () => {
+    let width = 573
+    let measure = () => {}
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => width)
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: () => void) {
+          measure = callback
+        }
+        observe() {}
+        disconnect() {}
+      },
+    )
+    const grid = mountGrid()
+    await grid.vm.$nextTick()
+    const viewport = grid.get('.heat-viewport')
+    expect(viewport.attributes('data-columns')).toBe('4')
+    expect(viewport.findAll('.device-status-tile')).toHaveLength(12)
+    expect(grid.get('[aria-label="当前页"]').text()).toBe('1 / 3')
+    const generationLegend = grid.findAll('.heat-legend li').find((item) => item.text() === '发电')
+    expect(generationLegend?.findComponent(GenerationBoltIcon).exists()).toBe(true)
+    expect(grid.get('[aria-label="发电"]').findComponent(GenerationBoltIcon).exists()).toBe(true)
+    width = 475
+    measure()
+    await grid.vm.$nextTick()
+    expect(viewport.attributes('data-columns')).toBe('3')
+    expect(viewport.findAll('.device-status-tile')).toHaveLength(9)
+    expect(grid.get('[aria-label="当前页"]').text()).toBe('1 / 4')
     grid.unmount()
   })
 
