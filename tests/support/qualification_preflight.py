@@ -9,10 +9,12 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from tests.cross_module.requirements import REQUIRED_ROLES
+from tests.cross_module.requirements import REQUIRED_ROLES, segment_issues
+
+_INT_SCOPES = {f"int-{tc.split('-')[2]}": tc for tc in REQUIRED_ROLES}
 
 
-def manifest_issues(name: str, sha: str) -> list[str]:
+def manifest_issues(name: str, sha: str, *, segment: str | None = None) -> list[str]:
     """按当前检出版本检查清单，绝不打印清单值或凭据。"""
     location = os.environ.get(name)
     if not location:
@@ -30,18 +32,8 @@ def manifest_issues(name: str, sha: str) -> list[str]:
     if data.get("source_sha") != sha:
         errors.append(f"{name}: source SHA mismatch")
     if name == "WIND_HUB_INT_MANIFEST":
-        roles = data.get("roles")
-        segments = data.get("segments")
-        for tc, required in REQUIRED_ROLES.items():
-            for role in required:
-                if not isinstance(roles, dict) or not isinstance(roles.get(role), dict):
-                    errors.append(f"{tc}: missing {role}")
-            segment = segments.get(tc) if isinstance(segments, dict) else None
-            protocols = segment.get("protocols") if isinstance(segment, dict) else None
-            for protocol in ("modbus", "ads", "iec104"):
-                variant = protocols.get(protocol) if isinstance(protocols, dict) else None
-                if not isinstance(variant, dict) or variant.get("protocol") != protocol:
-                    errors.append(f"{tc}: missing {protocol}")
+        selected = (segment,) if segment else tuple(REQUIRED_ROLES)
+        errors.extend(segment_issues(data.get("roles"), data.get("segments"), selected))
     return errors
 
 
@@ -59,18 +51,23 @@ def mount_issues() -> list[str]:
     return []
 
 
-def _system_issues(sha: str) -> list[str]:
+def _system_issues(scope: str, sha: str) -> list[str]:
     issues: list[str] = []
-    for name in ("WIND_HUB_INT_MANIFEST", "WIND_HUB_D12_MANIFEST"):
-        issues.extend(manifest_issues(name, sha))
-    root = os.environ.get("WIND_HUB_INT_EVIDENCE_DIR", "")
-    if (
-        not root.startswith("/tmp/windhub-int-evidence-")
-        or Path(root).parent != Path("/tmp")
-        or Path(root).is_symlink()
-        or Path(root).exists()
-    ):
-        issues.append("WIND_HUB_INT_EVIDENCE_DIR requires a fresh isolated /tmp path")
+    for suite in ("int", "d12"):
+        if scope not in ("all", "system", suite) and not (suite == "int" and scope in _INT_SCOPES):
+            continue
+        prefix = f"WIND_HUB_{suite.upper()}"
+        issues.extend(manifest_issues(f"{prefix}_MANIFEST", sha, segment=_INT_SCOPES.get(scope)))
+        key = f"{prefix}_EVIDENCE_DIR"
+        root = os.environ.get(key, "")
+        path = Path(root)
+        if (
+            not root.startswith(f"/tmp/windhub-{suite}-evidence-")
+            or path.parent != Path("/tmp")
+            or path.is_symlink()
+            or path.exists()
+        ):
+            issues.append(f"{key} requires a fresh isolated /tmp path")
     return issues
 
 
@@ -115,8 +112,8 @@ def input_issues(scope: str, sha: str) -> list[str]:
                 subprocess.run(command, capture_output=True, check=True, timeout=15)
             except (OSError, subprocess.SubprocessError):
                 issues.append("unavailable: " + " ".join(command))
-    if scope in ("all", "system"):
-        issues.extend(_system_issues(sha))
+    if scope in ("all", "system", "int", "d12", *_INT_SCOPES):
+        issues.extend(_system_issues(scope, sha))
     if scope in ("all", "wide"):
         issues.extend(_wide_issues())
     return issues
@@ -125,7 +122,9 @@ def input_issues(scope: str, sha: str) -> list[str]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--scope", choices=("all", "compose", "recovery", "p3", "wide", "system"), default="all"
+        "--scope",
+        choices=("all", "compose", "recovery", "p3", "wide", "system", "int", "d12", *_INT_SCOPES),
+        default="all",
     )
     scope = parser.parse_args().scope
     sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True, timeout=10).strip()

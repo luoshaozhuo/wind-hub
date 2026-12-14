@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from copy import deepcopy
 from pathlib import Path
 from typing import Any
@@ -9,6 +10,7 @@ from typing import Any
 import pytest
 
 from tests.cross_module import attest_manifest
+from tests.cross_module.requirements import DATA_SEGMENTS, REQUIRED_ROLES
 
 pytestmark = [pytest.mark.unit, pytest.mark.functional, pytest.mark.safety]
 
@@ -165,7 +167,6 @@ def test_configuration_hash_rejects_unready_or_invalid_response(
 def test_manifest_main_creates_private_exclusive_file(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    import json
     import os
     import stat
     import sys
@@ -176,7 +177,7 @@ def test_manifest_main_creates_private_exclusive_file(
     monkeypatch.setattr(
         attest_manifest,
         "attest",
-        lambda data: {**data, "source_sha": "a" * 40, "config_hash": "b" * 64},
+        lambda data, *, data_only: {**data, "source_sha": "a" * 40, "config_hash": "b" * 64},
     )
     monkeypatch.setattr(
         sys, "argv", ["attest_manifest", "--draft", str(draft), "--output", str(output)]
@@ -206,7 +207,6 @@ def test_manifest_main_creates_private_exclusive_file(
 def test_manifest_main_rejects_symlink_output(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import json
     import sys
 
     draft = tmp_path / "draft.json"
@@ -298,3 +298,71 @@ def test_mount_guard_rejects_shared_or_unverifiable_namespace(
 
     monkeypatch.setattr(Path, "read_text", denied)
     assert mount_issues()
+
+
+@pytest.mark.parametrize("tc", DATA_SEGMENTS)
+def test_data_only_signature_and_scope_isolation(
+    tc: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from tests.support import qualification_preflight as preflight
+
+    draft = _draft()
+    draft["segments"] = {
+        tc: {"protocols": {p: {"protocol": p} for p in ("modbus", "ads", "iec104")}}
+    }
+    for role in REQUIRED_ROLES[tc]:
+        draft["roles"].setdefault(role, {"container": f"int-{role}"})
+    with pytest.raises(ValueError, match="INT-004"):
+        attest_manifest.attest(draft)
+    partial = deepcopy(draft)
+    del partial["roles"]["sink"]
+    with pytest.raises(ValueError, match="missing sink"):
+        attest_manifest.attest(partial, data_only=True)
+    partial = deepcopy(draft)
+    del partial["segments"][tc]["protocols"]["ads"]
+    with pytest.raises(ValueError, match="missing ads"):
+        attest_manifest.attest(partial, data_only=True)
+
+    sha = "b" * 40
+    monkeypatch.setattr(attest_manifest, "_git_sha", lambda: sha)
+    monkeypatch.setattr(attest_manifest, "_configuration_hash", lambda _: "c" * 64)
+    state = {
+        "Image": "sha256:" + "a" * 64,
+        "State": {"Running": True},
+        "Config": {"Labels": {"org.opencontainers.image.revision": sha}},
+    }
+    monkeypatch.setattr(attest_manifest, "docker_inspect", lambda *_: state)
+    draft_path = tmp_path / "draft.json"
+    draft_path.write_text(json.dumps(draft), encoding="utf-8")
+    path = tmp_path / "data.json"
+    monkeypatch.setattr(
+        "sys.argv",
+        ["attest_manifest", "--data-only", "--draft", str(draft_path), "--output", str(path)],
+    )
+    assert attest_manifest.main() == 0
+    output = capsys.readouterr().out
+    assert "INT_DATA_MANIFEST_SIGNED=YES" in output
+    assert "INT_MANIFEST_SIGNED=YES" not in output
+    signed = json.loads(path.read_text(encoding="utf-8"))
+    assert set(signed["segments"]) == {tc}
+    assert set(signed["roles"]) == set(REQUIRED_ROLES[tc])
+    monkeypatch.setenv("WIND_HUB_INT_MANIFEST", str(path))
+    monkeypatch.setenv("WIND_HUB_INT_EVIDENCE_DIR", f"/tmp/windhub-int-evidence-{tmp_path.name}")
+    monkeypatch.delenv("WIND_HUB_D12_MANIFEST", raising=False)
+    monkeypatch.delenv("WIND_HUB_D12_EVIDENCE_DIR", raising=False)
+    monkeypatch.setattr(preflight.shutil, "which", lambda _: None)
+    scope = "int-" + tc.split("-")[2]
+    assert preflight.input_issues(scope, sha) == ["missing tool: docker"]
+    for other in ("int", "int-004", "system"):
+        assert "XMOD-TC-004-01: missing dcems" in preflight.input_issues(other, sha)
+    d12 = preflight.input_issues("d12", sha)
+    assert "WIND_HUB_D12_MANIFEST" in d12
+    assert any("WIND_HUB_D12_EVIDENCE_DIR" in issue for issue in d12)
+    assert not any("INT" in issue or "XMOD" in issue for issue in d12)
+
+
+def test_data_only_rejects_control_and_empty_selection() -> None:
+    draft = _draft()
+    for segments in (draft["segments"], {}, {"unknown": {}}):
+        with pytest.raises(ValueError, match="data-only"):
+            attest_manifest.attest({**draft, "segments": segments}, data_only=True)
