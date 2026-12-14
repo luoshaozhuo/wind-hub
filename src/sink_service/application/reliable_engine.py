@@ -367,6 +367,14 @@ class ReliableDeliveryEngine:
         elif not stale:
             self._starvation_alarm = ""
 
+    @staticmethod
+    async def _return_unstarted(message: ReliableMessagePort) -> None:
+        """停机时归还已拉取但尚未交付的消息，失败时保留 Broker 的超时重投。"""
+        try:
+            await message.retry(delay=0)
+        except Exception:
+            logger.warning("Unable to return unstarted source message on stop", exc_info=True)
+
     async def _run(self) -> None:
         """Process one durable source batch at a time; never ACK partial results."""
         config = self._reliable
@@ -394,8 +402,10 @@ class ReliableDeliveryEngine:
             if messages:
                 self.reliable_source_fetch_seconds_total += time.monotonic() - fetch_started
                 self.reliable_source_fetch_operations_total += len(messages)
-            for message in messages:
+            for index, message in enumerate(messages):
                 if self._stop.is_set():
+                    for pending in messages[index:]:
+                        await self._return_unstarted(pending)
                     return
                 metadata = message.metadata
                 self._backlog = metadata.num_pending + 1
@@ -440,6 +450,8 @@ class ReliableDeliveryEngine:
                         await self._retry_pause(delay)
                     self._last_backlog_output = asyncio.get_running_loop().time()
                 if self._stop.is_set():
+                    for pending in messages[index:]:
+                        await self._return_unstarted(pending)
                     return
                 try:
                     # Message headers do not establish Delivery ownership.

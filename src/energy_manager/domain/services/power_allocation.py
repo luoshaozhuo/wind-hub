@@ -155,6 +155,10 @@ def _bounded_preference(
     if not any(weight > 0 for weight in weights):
         raise AllocationError("positive allocation weights required")
 
+    # 仅一个参与者时，可行目标本身就是唯一解，二分容差会产生虚假缺额。
+    if len(bounds) == 1:
+        return [_project(target, *bounds[0])]
+
     def evaluate(multiplier: float) -> list[float]:
         return [
             _project(offset + multiplier * weight, low, high)

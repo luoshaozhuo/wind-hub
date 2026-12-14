@@ -58,6 +58,8 @@ LEDGER: dict[str, tuple[str, ...]] = {
         "::test_reload_replaces_only_changed_view_and_fences_its_lease",
     ),
     "SINK-TC-03": (
+        "tests/sink_service/delivery/test_jetstream_dlq_real.py"
+        "::test_restart_after_lost_dlq_confirmation_is_idempotent",
         "tests/cross_module/configuration_runtime/test_unavailable_startup.py"
         "::test_configuration_recovery_serves_pinned_hash_until_sigterm[sink_service]",
         "tests/sink_service/delivery/test_jetstream_dlq_real.py"
@@ -110,6 +112,8 @@ LEDGER: dict[str, tuple[str, ...]] = {
         "::test_configuration_recovery_serves_pinned_hash_until_sigterm[collector]",
     ),
     "SINK-TC-02": (
+        "tests/sink_service/delivery/test_jetstream_dlq_real.py"
+        "::test_restart_after_lost_dlq_confirmation_is_idempotent",
         "tests/cross_module/test_kafka_storage_commit.py"
         "::test_kafka_all_requires_full_isr_and_recovers",
         "tests/sink_service/delivery/test_jetstream_dlq_real.py"

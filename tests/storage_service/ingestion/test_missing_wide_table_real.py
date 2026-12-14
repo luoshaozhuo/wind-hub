@@ -32,6 +32,7 @@ from storage_service.domain.wide_record import WideDataLevel, WideIdentity, Wide
 from storage_service.domain.wide_schema import PhysicalPoint, WideSchema
 from storage_service.infrastructure.adapters.outbound.metadata_store import MetadataStore
 from storage_service.infrastructure.adapters.outbound.tdengine_backend import TDengineBackend
+from storage_service.infrastructure.schema_resolver import CurrentStorageResolver
 from tests.fixtures.services.r5_stack import (
     R5Stack,
     docker_available,
@@ -123,13 +124,9 @@ async def real_wide(
         point_table_name=point_table.table_name,
         device_type=DEVICE_TYPE,
     )
-    metadata.register_semantic_binding(
-        SemanticBinding(
-            device=device,
-            point_table=point_table,
-            device_config_id=device_config_identity(device, point_table),
-            point_table_id=point_table_identity(point_table),
-        )
+    # 同一 PointTable 的全部历史设备均须保留磁盘归档，避免仅登记元数据。
+    CurrentStorageResolver(tmp_path / "bindings", metadata).pin_current(
+        (device,), (point_table,), frozenset({farm})
     )
     backend = TDengineBackend(config=config, metadata=metadata)
     now_us = time.time_ns() // 1000
@@ -422,6 +419,7 @@ async def test_sql_rpc_export_repin_and_latency_distribution(
     import hashlib
     import json
     import math
+    from dataclasses import replace
     from types import SimpleNamespace
     from unittest.mock import Mock
 
@@ -430,12 +428,14 @@ async def test_sql_rpc_export_repin_and_latency_distribution(
 
     from contracts import storage_service_pb2 as pb
     from contracts import storage_service_pb2_grpc as rpc
+    from core.infrastructure.runtime_config import CurrentRuntimeConfig, RuntimeBootstrap
+    from storage_service import main as storage_main
     from storage_service.application.config import AuthConfig, CallerPermission
     from storage_service.application.metrics import StorageRuntimeMetrics
+    from storage_service.application.runtime_config import CurrentStoragePlan
     from storage_service.application.tasks import AsyncStorageTasks
     from storage_service.domain.quality_bitmap import unpack_quality_bitmap
     from storage_service.infrastructure.adapters.inbound.grpc_server import StorageServicer
-    from storage_service.infrastructure.schema_resolver import CurrentStorageResolver
 
     env = real_wide
     device = configuration_pb.RuntimeDevice(
@@ -507,6 +507,45 @@ async def test_sql_rpc_export_repin_and_latency_distribution(
             "export": env.config.export.model_copy(update={"root": root}),
         }
     )
+    for _, _, identity, table_id in env.metadata.list_device_bindings():
+        assert resolver.archive.load(identity, table_id).point_table == env.point_table
+
+    def source(digest, table):
+        dto = configuration_pb.ServiceRuntimeConfigResponse(
+            service_id="storage", service_type=configuration_pb.SERVICE_STORAGE, config_hash=digest,
+        )
+        dto.storage.devices.add().CopyFrom(device)
+        dto.storage.point_tables.add().CopyFrom(table)
+        return CurrentRuntimeConfig(config_hash=digest, config=dto)
+
+    initial = source("a" * 64, env.point_table)
+    revised = configuration_pb.RuntimePointTable()
+    revised.CopyFrom(env.point_table)
+    revised.points[0].business_point_name = "new_power"
+    rotated = source("b" * 64, revised)
+    candidate = source("c" * 64, revised)
+    queue = iter((candidate, rotated, rotated))
+    plan = CurrentStoragePlan(
+        service_id="storage", config_hash=initial.config_hash,
+        bind_address="127.0.0.1:50090", farms=(env.farm,), kafka_servers=(env.stack.kafka,),
+        kafka_topic="samples", kafka_group="readback", tdengine_endpoint=env.stack.tdengine_rest,
+        settings={},
+    )
+
+    async def fetch(bootstrap, service_type):
+        assert bootstrap.service_id == "storage" and service_type == configuration_pb.SERVICE_STORAGE
+        return next(queue)
+
+    def decode(item):
+        endpoint = "127.0.0.1:1" if item is candidate else plan.tdengine_endpoint
+        decoded = replace(plan, config_hash=item.config_hash, tdengine_endpoint=endpoint)
+        return config, decoded, tmp_path
+
+    monkeypatch.setattr(storage_main, "get_runtime_config", fetch)
+    monkeypatch.setattr(storage_main, "current_storage_config", decode)
+    manager = storage_main._reload_manager(
+        RuntimeBootstrap("storage", "configuration:50051"), initial, config, plan, tmp_path, resolver
+    )
     aggregation = WideAggregationService(history=env.history, secret=b"a" * 32)
     grouped = WideGroupedHistoryService(
         history=env.history,
@@ -577,10 +616,20 @@ async def test_sql_rpc_export_repin_and_latency_distribution(
                     cursor = page.next_page_token
                     assert page.complete == (index == 4) == (not cursor)
                     if run == index == 0:
-                        revised = configuration_pb.RuntimePointTable()
-                        revised.CopyFrom(env.point_table)
-                        revised.points[0].business_point_name = "new_power"
-                        resolver.pin_current((device,), (revised,), farms)
+                        before = env.metadata.list_device_bindings()
+                        rejected = await manager.reload()
+                        assert rejected.result == "RESTART_REQUIRED"
+                        assert rejected.config_hash == initial.config_hash
+                        assert manager.current.resource is initial
+                        assert env.metadata.list_device_bindings() == before
+                        applied = await manager.reload()
+                        assert applied.result == "APPLIED"
+                        assert applied.config_hash == rotated.config_hash
+                        assert manager.current.resource is rotated
+                        assert (await manager.reload()).result == "UNCHANGED"
+                        new_id = device_config_identity(device, revised)
+                        assert resolver.archive.load_device(new_id).point_table == revised
+                        assert len(env.metadata.list_device_bindings()) == len(before) + 1
                         assert device_config_identity(device, revised) != config_id
                         assert (
                             resolver.archive.load_device(config_id).point_table == env.point_table

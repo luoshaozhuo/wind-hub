@@ -63,6 +63,61 @@ def _reload_requires_restart(
     return candidate_config != config or normalized != plan or candidate_root != data_root
 
 
+def _reload_manager(
+    bootstrap: RuntimeBootstrap,
+    initial: CurrentRuntimeConfig,
+    config: StorageConfig,
+    plan: CurrentStoragePlan,
+    data_root: Path,
+    resolver: CurrentStorageResolver,
+) -> RuntimeReloadManager[CurrentRuntimeConfig]:
+    """在线仅追加语义绑定，物理连接及存储目录变化须重启。"""
+
+    async def fetch() -> CurrentRuntimeConfig:
+        return await get_runtime_config(bootstrap, config_pb.SERVICE_STORAGE)
+
+    async def prepare(candidate: CurrentRuntimeConfig) -> CurrentRuntimeConfig:
+        if _reload_requires_restart(candidate, config, plan, data_root):
+            raise RestartRequiredError(
+                "Storage consumer, TDengine, Farm, or service settings changed"
+            )
+        resolver.validate_current(
+            candidate.config.storage.devices,
+            candidate.config.storage.point_tables,
+            frozenset(plan.farms),
+        )
+        return candidate
+
+    async def activate(candidate: CurrentRuntimeConfig) -> None:
+        # Only additive immutable semantic pins are safe to apply live.
+        # Existing Kafka partitions and TDengine statements remain owned
+        # by this process; old identity bindings are never replaced.
+        resolver.pin_current(
+            candidate.config.storage.devices,
+            candidate.config.storage.point_tables,
+            frozenset(plan.farms),
+        )
+
+    async def discard(_candidate: CurrentRuntimeConfig) -> None:
+        return None
+
+    async def close_old(_previous: CurrentRuntimeConfig) -> None:
+        return None
+
+    return RuntimeReloadManager(
+        EffectiveConfiguration(
+            source=initial,
+            resource=initial,
+            loaded_at=datetime.now(UTC),
+        ),
+        fetch=fetch,
+        prepare=prepare,
+        activate=activate,
+        discard=discard,
+        close_old=close_old,
+    )
+
+
 async def serve() -> None:
     bootstrap = RuntimeBootstrap.from_environment()
     initial = await get_runtime_config(bootstrap, config_pb.SERVICE_STORAGE)
@@ -188,49 +243,7 @@ async def serve() -> None:
                 ),
             )
 
-            async def fetch() -> CurrentRuntimeConfig:
-                return await get_runtime_config(bootstrap, config_pb.SERVICE_STORAGE)
-
-            async def prepare(candidate: CurrentRuntimeConfig) -> CurrentRuntimeConfig:
-                if _reload_requires_restart(candidate, config, plan, data_root):
-                    raise RestartRequiredError(
-                        "Storage consumer, TDengine, Farm, or service settings changed"
-                    )
-                resolver.validate_current(
-                    candidate.config.storage.devices,
-                    candidate.config.storage.point_tables,
-                    frozenset(plan.farms),
-                )
-                return candidate
-
-            async def activate(candidate: CurrentRuntimeConfig) -> None:
-                # Only additive immutable semantic pins are safe to apply live.
-                # Existing Kafka partitions and TDengine statements remain owned
-                # by this process; old identity bindings are never replaced.
-                resolver.pin_current(
-                    candidate.config.storage.devices,
-                    candidate.config.storage.point_tables,
-                    frozenset(plan.farms),
-                )
-
-            async def discard(_candidate: CurrentRuntimeConfig) -> None:
-                return None
-
-            async def close_old(_previous: CurrentRuntimeConfig) -> None:
-                return None
-
-            manager: RuntimeReloadManager[CurrentRuntimeConfig] = RuntimeReloadManager(
-                EffectiveConfiguration(
-                    source=initial,
-                    resource=initial,
-                    loaded_at=datetime.now(UTC),
-                ),
-                fetch=fetch,
-                prepare=prepare,
-                activate=activate,
-                discard=discard,
-                close_old=close_old,
-            )
+            manager = _reload_manager(bootstrap, initial, config, plan, data_root, resolver)
             server = grpc.aio.server(
                 maximum_concurrent_rpcs=config.grpc.max_active_rpcs,
                 options=[

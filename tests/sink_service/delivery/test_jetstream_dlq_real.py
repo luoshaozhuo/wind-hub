@@ -123,6 +123,40 @@ async def _exercise_dead_letter(
 @pytest.mark.asyncio
 async def test_engine_restarts_after_blocked_dlq_without_early_ack(nats_service: str) -> None:
     """真实 Durable 在 DLQ 不可用时重投，换代后由 Engine 完成持久化和 ACK。"""
+    await _restart_delivery(nats_service, lose_confirmation=False)
+
+
+@pytest.mark.asyncio
+async def test_restart_after_lost_dlq_confirmation_is_idempotent(nats_service, monkeypatch) -> None:
+    """Broker 已经接受死信但发布方丢失确认，重启后同一消息只落一份。"""
+    from nats.js.client import JetStreamContext
+
+    publish = JetStreamContext.publish
+    receipts = []
+
+    async def lose_first_receipt(self, subject, *args, **kwargs):
+        ack = await publish(self, subject, *args, **kwargs)
+        if subject.startswith("DLQ_"):
+            receipts.append((kwargs["headers"]["Nats-Msg-Id"], ack.seq, bool(ack.duplicate)))
+            if len(receipts) == 1:
+                raise TimeoutError("DLQ acknowledgment lost after persistence")
+        return ack
+
+    monkeypatch.setattr(JetStreamContext, "publish", lose_first_receipt)
+    await _restart_delivery(nats_service, lose_confirmation=True)
+    first, replay = receipts
+    assert first[:2] == replay[:2] and first[2] is False and replay[2] is True
+
+
+async def _restart_delivery(nats_service: str, *, lose_confirmation: bool) -> None:
+    class StopDuringRedelivery(CurrentReliableDeliveryRuntime):
+        async def _fetch_messages(self):
+            messages = await super()._fetch_messages()
+            if messages and self.retry_total:
+                # 真正收到第二次投递时触发停机，确定性覆盖 fetch 与 STOP 的竞态。
+                self._stop.set()
+            return messages
+
     suffix = uuid4().hex
     source, dlq = f"SRC_{suffix}", f"DLQ_{suffix}"
     client = await nats.connect(nats_service, max_reconnect_attempts=0)
@@ -133,13 +167,14 @@ async def test_engine_restarts_after_blocked_dlq_without_early_ack(nats_service:
         cleanup.push_async_callback(js.delete_stream, source)
         await js.publish(source, b"broken-sample")
         for attempt in (1, 2):
-            if attempt == 2:
+            if attempt == (1 if lose_confirmation else 2):
                 await js.add_stream(
                     name=dlq, subjects=[dlq], storage=StorageType.FILE, discard=DiscardPolicy.NEW
                 )
                 cleanup.push_async_callback(js.delete_stream, dlq)
             sub = await js.pull_subscribe(source, durable="delivery", stream=source)
-            engine = object.__new__(CurrentReliableDeliveryRuntime)
+            runtime_type = StopDuringRedelivery if attempt == 1 else CurrentReliableDeliveryRuntime
+            engine = object.__new__(runtime_type)
             engine._client = client
             engine._subscription = sub
             engine._definition = DeliveryDefinition("delivery", "sink", "reliable", "START")
@@ -173,18 +208,30 @@ async def test_engine_restarts_after_blocked_dlq_without_early_ack(nats_service:
                             await worker
                             pytest.fail("Engine terminated before settlement")
                         await asyncio.sleep(0.01)
+                if attempt == 1:
+                    await asyncio.wait_for(asyncio.shield(worker), 3)
+                    assert engine.reliable_source_fetch_operations_total == 2
+                    assert engine.received_batches_total == 1
                 info = await js.consumer_info(source, "delivery")
                 assert info.ack_floor.stream_seq == attempt - 1
                 assert engine.rejected_batches_total == 1
                 if attempt == 1:
                     assert engine.last_error.startswith("DLQ_BLOCKED:")
                     assert engine.retry_total == 1 and engine.acknowledged_batches_total == 0
+                    if lose_confirmation:
+                        assert "lost after persistence" in engine.last_error
+                        assert (await js.stream_info(dlq)).state.messages == 1
                 else:
-                    assert (
-                        engine.dlq_invalid_batches_total == engine.acknowledged_batches_total == 1
-                    )
+                    assert engine.acknowledged_batches_total == 1
+                    assert engine.dlq_invalid_batches_total == (0 if lose_confirmation else 1)
                     assert info.num_ack_pending == info.num_pending == 0
                     assert (await js.stream_info(dlq)).state.messages == 1
+            except TimeoutError as exc:
+                state = await js.consumer_info(source, "delivery")
+                raise AssertionError(
+                    f"attempt={attempt}, received={engine.received_batches_total}, "
+                    f"pending={state.num_ack_pending}, error={engine.last_error}"
+                ) from exc
             finally:
                 engine._stop.set()
                 try:

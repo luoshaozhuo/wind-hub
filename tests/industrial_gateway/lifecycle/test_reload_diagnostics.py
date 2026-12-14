@@ -146,6 +146,39 @@ async def test_reload_replaces_only_changed_view_and_fences_its_lease(
                 await client.StartGateway(operation, **options)
             assert stale.value.code() == grpc.StatusCode.ABORTED
             assert current.read("power") == snapshot and tuple(runtime.write_events) == history
+            # 连续换代，包括回到原先的监听端口。旧租约不得因配置回退而复活。
+            retired = [leases["g1"]]
+            for generation, next_port in enumerate((port, replacement.settings.listen_port, port), 1):
+                previous = runtime.instances["g1"]
+                claim = await runtime.claim_targets(
+                    ClaimRequest("g1", "sink", "user", ("power",), "ACQUIRE", lease_ms=60000)
+                )
+                assert claim.accepted and claim.lease_token not in retired
+                retired.append(claim.lease_token)
+                await runtime.update_variables(
+                    "g1", [("power", generation)], claim.lease_token, "user"
+                )
+                retained = previous.store.read("power")
+                changed = _view(next_port)
+                changed.settings.read_stale_after_ms = 5000 + generation
+                next_config = SimpleNamespace(
+                    service=service, revision=f"{generation:064x}",
+                    servers={"g1": changed, "g2": views["g2"]},
+                )
+                results, restart = await runtime.reconfigure(next_config)
+                assert not restart
+                assert {r.object_id: r.status for r in results} == {
+                    "g1": "APPLIED", "g2": "UNCHANGED"
+                }
+                assert runtime.instances["g2"] is second
+                assert runtime.instances["g1"] is not previous
+                for token in retired:
+                    with pytest.raises(LeaseError, match="LEASE_LOST"):
+                        await runtime.update_variables("g1", [("power", 99)], token, "user")
+                assert runtime.instances["g1"].store.read("power") == retained
+                await runtime.update_variables("g2", [("power", generation)], leases["g2"], "user")
+                assert second.store.read("power").value == generation
+                assert tuple(runtime.write_events) == history
     finally:
         await server.stop(0)
         await runtime.stop()

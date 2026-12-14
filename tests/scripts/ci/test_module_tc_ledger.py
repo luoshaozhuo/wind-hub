@@ -283,6 +283,10 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
             "::test_blocked_recovered_device_rejects_new_control_until_released",
             "tests/commander/admission/test_auth.py::test_scalar_value_unset_and_bytes_rejected",
         ),
+        "CMD-TC-04": (
+            "tests/commander/admission/test_ads_control_authorization.py"
+            "::test_route_change_requires_restart_and_preserves_original_command",
+        ),
     },
     # --- sink_service：SINK-TC-01 实时派发 Redis/Modbus/Gateway；TC-02 可靠
     # 历史交付/确认/故障恢复；TC-03 配置与 Delivery 生命周期；TC-04 指标与诊断 ---
@@ -647,23 +651,16 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
     },
 }
 
-# 第十一至十六轮分别核销 19、2、8、1、4、7 项，保留 33 项。
+# 第十一至十六轮累计核销 41 项，第十七、十八轮合并验收核销 13 项，保留 20 项。
 # 第十三轮逐键证据见 docs/audit/round13_acceptance_20261214_evidence/00-meta/adjudication53.md。
 # 第十四轮只核销诊断分段行为，未授权的 NATS_PUBLISH 仍为 NOT_RUN。
 # P 待补齐或独立验证，E 待外部供给。
 MODULE_TC_GAPS: dict[str, dict[str, str]] = {
     "core": {},
-    "configuration_service": {
-        "CFG-TC-03/ownership-alias-gap": (
-            "P 已补显式主机绑定、IP 等价与跨端口别名，未绑定名称不推测解析结果。"
-        ),
-    },
+    "configuration_service": {},
     "collector": {
         "COL-TC-04/sigterm-drain": (
             "E SIGTERM 在途采集、NATS drain 和原生 I/O 须在独立进程注入并核对退出证据。"
-        ),
-        "COL-TC-04/UR07-E01-E02": (
-            "P 已补两次配置失败后子进程启动、活动 Hash、恢复日志及正常 SIGTERM。"
         ),
     },
     "commander": {
@@ -675,27 +672,19 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
             "E 需以独立软件对端核对三协议写次数、顺序及重复请求零新增写。"
         ),
         "CMD-TC-02/writer-exclusion": ("E 实例交替期间须证明旧写排除及单写者独占。"),
-        "CMD-TC-04": ("P 已补在途 FIFO、点表变更须重启和旧命令重放，协议对端受控。"),
     },
     "sink_service": {
-        "SINK-TC-01/RE-02-gateway-real-g1": (
-            "P 已补独立 G1、正式租约、更新与 Modbus 读回，待实测。"
-        ),
         "SINK-TC-02/jetstream-durable": (
-            "P 已补真实 Durable 和 Engine 在 DLQ 不可用时的重启重投及确认顺序。"
-        ),
-        "SINK-TC-02/kafka-acks-all": (
-            "E 已补三副本 ISR 降级和恢复、确认时序和消费对账，待隔离 Docker 实测。"
+            "P 已补停机时未处理消息退回，待验证 DLQ 阻断后重投和确认顺序。"
         ),
         "SINK-TC-03/UR07-E01-E02": (
-            "P 已补配置恢复及 DLQ 重投，需独立核对未知交付的幂等恢复范围。"
+            "P 已补 DLQ 持久化后确认丢失跨代重投，需核对未知交付范围。"
         ),
     },
     "storage_service": {
         "STO-TC-004-01/sql-grpc-reconcile": (
-            "E 已补 TDengine SQL、回环 gRPC 分页、JSON 完整性与逐行对账，待实测。"
+            "E 已补夹具历史归档，待验证 SQL、gRPC 和导出完整逐行对账。"
         ),
-        "STO-TC-005-01/sql-reference": ("P 已补真实 TDengine 四种聚合及非整数参考值，待对账。"),
         "STO-TC-006-01/backup-restore": (
             "E test_full_offline_recovery_chain_a_to_e 和 test_instance_ledger_backup 已存在，"
             "须真实 taosdump、隔离卷与目标库。"
@@ -707,7 +696,7 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
             "E test_formal_600s_capacity_30x500x10hz 已有真实负载，须核对持续速率、积压与提交边界。"
         ),
         "STO-TC-009-01/hash-resource-consistency": (
-            "P 已补翻页中追加新语义版本及旧版本读回，仍须核对真实资源切换范围。"
+            "P 已补在途翻页时端点变更拒绝、语义换代和旧版查询连续性。"
         ),
         "STO-TC-011-01/performance-distribution": (
             "P 已补真实分页、聚合和导出分位数采集，待实测，不推定 SLA。"
@@ -718,28 +707,21 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
             "E 已有 Modbus 路由与写事件，仍须真实 Commander 提交和结果对账。"
         ),
         "GW-TC-03/process-watchdog": (
-            "E 已补进程重启、监听器恢复与旧租约拒绝，配置连续变化仍须独立核验。"
-        ),
-        "GW-TC-04/rpc-watch-diagnose": (
-            "P test_sink_lease_partial_update_and_stale_generation 含四项拒绝路径，"
-            "已补仿真受理、重放、查询与单次提交，待独立复测。"
+            "E 已补连续换代和原端口复用后的旧租约隔离，待独立验证。"
         ),
     },
     "data_generator": {
-        "DG-TC-01/scale-workloads": ("P 已补 30/100/300 台运行时负载，受控输出端不证明下游吞吐。"),
         "DG-TC-01/ack-not-consumption": (
             "E Gateway ACK 与下游观测须按同一源序列分别记录，不接受中间 ACK 代替下游。"
         ),
-        "DG-TC-03/lifecycle-suite": ("P 已补模型积分态隔离、租约失效、STOP 与显式重启。"),
     },
     "energy_manager": {
-        "EM-TC-01/pq-joint-feasibility": ("P 已补联合周期、在途及滤波积分延续，需核对完整可行域。"),
-        "EM-TC-01/fast-mode-limit": ("P 已补 PFR、INR 首步和计算时延分布，未推定端到端时限。"),
-        "EM-TC-03/backpressure-gap-association": (
-            "P test_watch_revoke 增补周期、输入、中间量、P/Q、执行结果关联和 Gap，"
-            "已补参考值、死区处理与下发查询关联，待独立复测。"
+        "EM-TC-01/pq-joint-feasibility": (
+            "P 已修复单参与者二分残差，需复测联合周期与可行域。"
         ),
-        "EM-TC-04": ("P 已补在途、滤波与积分跨 Hash 延续和不安全变更拒绝。"),
+        "EM-TC-04": (
+            "P 待复测跨 Hash 在途、滤波、积分延续及不安全状态拒绝。"
+        ),
     },
     "cli": {
         "CLI-TC-02/real-container-lifecycle": (
@@ -747,14 +729,7 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
         ),
         "CLI-TC-06": ("P 已补单端点取消、撤权和恢复，网段及工业端口批量检查未实现。"),
     },
-    "contracts": {
-        "COMMON-TC-01/diagnose-behavior": (
-            "P 已补 Commander、Storage、Sink 只读调用序列，待独立复测。"
-        ),
-        "COMMON-TC-03/extended-watch-runtime": (
-            "P 已补六模块 Watch 能力与越界拒绝、EM 场站快照过滤，待核对声明范围。"
-        ),
-    },
+    "contracts": {},
 }
 
 # 模块 → TC → 覆盖文件（文件级覆盖矩阵；每文件须贡献 ≥1 个收集 nodeid）。
@@ -871,6 +846,9 @@ MODULE_TC_FILES: dict[str, dict[str, tuple[str, ...]]] = {
             "tests/cross_module/common_rpc/test_common_real.py",
             "tests/commander/execution/test_unknown_settlement.py",
             "tests/commander/admission/test_auth.py",
+        ),
+        "CMD-TC-04": (
+            "tests/commander/admission/test_ads_control_authorization.py",
         ),
     },
     "sink_service": {
