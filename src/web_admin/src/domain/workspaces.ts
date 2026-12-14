@@ -51,6 +51,7 @@ export const workspacePreviews = {
   MaintenanceOrders: ['运维工单', '查看设备巡检、检修和故障处理工单。', '尚未接入运维工单数据。'],
   ElectricalTopology: ['电气拓扑', '查看当前场站的电气连接关系。', '尚未接入电气拓扑数据。'],
   NetworkTopology: ['网络拓扑', '查看当前场站的设备和网络连接关系。', '尚未接入现场网络拓扑数据。'],
+  DigitalFarm: ['数字风场', '查看当前风场的机位与场区。', '尚未接入机位和地形数据。'],
   Simulation: ['模型总览', '查看部件、整机和电场模型。', '尚未接入模型清单。'],
   ComponentModel: ['部件建模', '管理部件级模型。', '尚未接入部件模型。'],
   TurbineModel: ['整机建模', '管理风机整机模型。', '尚未接入整机模型。'],
@@ -160,6 +161,7 @@ export const workspaces = [
       {
         label: '数字孪生',
         pages: [
+          ['DigitalFarm', workspacePreviews.DigitalFarm[0]],
           ['Simulation', workspacePreviews.Simulation[0]],
           ['ComponentModel', workspacePreviews.ComponentModel[0]],
           ['TurbineModel', workspacePreviews.TurbineModel[0]],

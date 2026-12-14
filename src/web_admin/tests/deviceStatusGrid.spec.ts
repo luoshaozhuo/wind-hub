@@ -32,7 +32,11 @@ describe('设备总览机组轮播', () => {
         .map((node) => node.text())
         .slice(0, 2),
     ).toEqual(['WTG-06', 'WTG-13'])
+    expect(grid.findAll('.device-status-tile')).toHaveLength(9)
     expect(grid.get('.device-status-tile').attributes('data-heat')).toBe('fault')
+    expect(grid.get('.device-status-tile').findAll('.heat-indicator')).toHaveLength(5)
+    expect(grid.get('.device-status-tile').findAll('.heat-reading')).toHaveLength(7)
+    expect(grid.get('.device-status-tile [aria-label="未恢复故障 2 条"]').exists()).toBe(true)
     expect(grid.get('.device-status-tile').text()).toContain('kvar')
     expect(grid.get('.device-status-tile').text()).toContain('m/s')
     expect(grid.find('[role="tooltip"]').exists()).toBe(false)
@@ -41,7 +45,7 @@ describe('设备总览机组轮播', () => {
     grid.unmount()
   })
 
-  it('5 秒循环、手动切换后完整停留 30 秒，暂停和抽屉打开时不翻页', async () => {
+  it('5 秒循环、手动切换后完整停留 30 秒，悬停和抽屉打开时不翻页', async () => {
     vi.useFakeTimers()
     const grid = mountGrid()
     const current = () => grid.get('[aria-label="当前页"]').text().split(' / ')[0]
@@ -56,18 +60,24 @@ describe('设备总览机组轮播', () => {
     expect(current()).toBe('1')
     await vi.advanceTimersByTimeAsync(1)
     expect(current()).toBe('2')
-    await click('暂停自动轮播')
+    expect(grid.find('[aria-label="暂停自动轮播"]').exists()).toBe(false)
+    await grid.get('.device-status-board').trigger('pointerenter', { pointerType: 'mouse' })
     await vi.advanceTimersByTimeAsync(35_000)
     expect(current()).toBe('2')
     await click('下一页机组')
     expect(current()).toBe('3')
-    await click('开始自动轮播')
+    await grid.get('.device-status-board').trigger('pointerleave', { pointerType: 'mouse' })
     await grid.setProps({ suspended: true })
     await vi.advanceTimersByTimeAsync(10_000)
     expect(current()).toBe('3')
     await grid.setProps({ suspended: false })
     await vi.advanceTimersByTimeAsync(5000)
+    expect(current()).toBe('3')
+    await vi.advanceTimersByTimeAsync(15_000)
     expect(current()).toBe('4')
+    expect(grid.findAll('.device-status-tile')).toHaveLength(5)
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(current()).toBe('1')
     grid.unmount()
   })
 

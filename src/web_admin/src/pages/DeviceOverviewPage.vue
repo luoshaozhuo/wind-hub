@@ -206,12 +206,17 @@ async function submit(operation: EnergyOperation, label: string) {
                 </dt>
                 <dd>
                   <span>有功</span>
-                  <strong class="equipment-number">{{ show(snapshot?.farm[0]) }}</strong>
-                  <small>kW</small>
+                  <span class="equipment-value"
+                    ><strong class="equipment-number">{{ show(snapshot?.farm[0]) }}</strong
+                    ><small>kW</small></span
+                  >
                 </dd>
                 <dd>
-                  <span>无功</span> <strong>{{ show(snapshot?.farm[1]) }}</strong>
-                  <small>kvar</small>
+                  <span>无功</span>
+                  <span class="equipment-value"
+                    ><strong>{{ show(snapshot?.farm[1]) }}</strong
+                    ><small>kvar</small></span
+                  >
                 </dd>
               </div>
               <div class="equipment-kpi">
@@ -237,8 +242,12 @@ async function submit(operation: EnergyOperation, label: string) {
                   <strong>{{ show(overview.wind[2]) }}</strong> <small>m/s</small>
                 </dd>
                 <dd class="equipment-quartiles">
-                  <span>P25 {{ show(overview.wind[1]) }}</span>
-                  <span>P75 {{ show(overview.wind[3]) }}</span>
+                  <span class="equipment-value"
+                    ><span>P25</span><strong>{{ show(overview.wind[1]) }}</strong></span
+                  >
+                  <span class="equipment-value"
+                    ><span>P75</span><strong>{{ show(overview.wind[3]) }}</strong></span
+                  >
                 </dd>
               </div>
             </dl>
@@ -422,6 +431,13 @@ async function submit(operation: EnergyOperation, label: string) {
   flex: none;
   color: var(--app-status-info);
 }
+.equipment-kpi dd,
+.equipment-value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--app-space-1);
+}
 .equipment-kpi dd {
   margin: 0;
   color: var(--app-text-primary);
@@ -431,6 +447,7 @@ async function submit(operation: EnergyOperation, label: string) {
   margin-block-start: var(--app-space-1);
 }
 .equipment-kpi dd strong {
+  color: var(--app-text-primary);
   font-weight: var(--app-font-weight-semibold);
 }
 .equipment-kpi dd > span,
@@ -444,10 +461,8 @@ async function submit(operation: EnergyOperation, label: string) {
   font-weight: var(--app-font-weight-semibold);
   overflow-wrap: anywhere;
 }
-.equipment-quartiles {
-  display: flex;
-  gap: 0 var(--app-space-2);
-  flex-wrap: wrap;
+.equipment-kpi .equipment-quartiles {
+  column-gap: var(--app-space-2);
 }
 .equipment-quartiles span {
   white-space: nowrap;

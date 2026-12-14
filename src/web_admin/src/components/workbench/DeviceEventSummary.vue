@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef } from 'vue'
-import { ArrowRight, Bell, CircleCloseFilled, WarningFilled } from '@element-plus/icons-vue'
+import { computed, ref, shallowRef, onMounted, onBeforeUnmount, nextTick, watch } from 'vue'
+import { Bell, CircleCloseFilled, WarningFilled } from '@element-plus/icons-vue'
 import type { DeviceMonitorEvent } from '../../domain/deviceOverview'
 import { formatTimestamp } from '../../utils/format'
 import WorkbenchPanel from './WorkbenchPanel.vue'
@@ -34,15 +34,33 @@ function open(group: Group) {
   selected.value = group
   opened.value = true
 }
-function advanceRail(event: MouseEvent) {
-  const rail = (event.currentTarget as HTMLElement).parentElement?.querySelector('.event-rail')
-  if (!rail) return
-  const last = rail.scrollWidth - rail.clientWidth
-  const next =
-    rail.scrollLeft >= last - 2 ? 0 : Math.min(last, rail.scrollLeft + rail.clientWidth * 0.85)
-  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  rail.scrollTo({ left: next, behavior: reduceMotion ? 'auto' : 'smooth' })
+const marquee = ref<Partial<Record<Group['key'], number>>>({})
+const railRoot = ref<HTMLElement>()
+let observer: ResizeObserver | undefined
+function measureRails() {
+  if (!railRoot.value) return
+  for (const { key } of groups) {
+    const frame = railRoot.value.querySelector<HTMLElement>('[data-rail="' + key + '"]')
+    const track = frame?.querySelector<HTMLElement>('.event-cycle')
+    const width = track?.offsetWidth ?? 0
+    marquee.value[key] = frame && width > frame.clientWidth + 1 ? Math.max(12, width / 42) : 0
+  }
 }
+function observeRails() {
+  observer?.disconnect()
+  railRoot.value
+    ?.querySelectorAll('[data-rail], .event-cycle:not([aria-hidden])')
+    .forEach((el) => observer?.observe(el))
+  measureRails()
+}
+onMounted(() => {
+  if (typeof ResizeObserver !== 'undefined') observer = new ResizeObserver(measureRails)
+  observeRails()
+})
+onBeforeUnmount(() => observer?.disconnect())
+watch([() => props.faults.length, () => props.alarms.length], () => {
+  void nextTick(observeRails)
+})
 const stamp = (at: number) => formatTimestamp(new Date(at))
 </script>
 
@@ -73,44 +91,48 @@ const stamp = (at: number) => formatTimestamp(new Date(at))
           <el-badge :value="String(props[group.key].length)" :type="group.color" />
         </button>
       </template>
-      <div v-for="group in groups" :key="group.key" class="event-track" :data-kind="group.key">
-        <span class="event-kind"
-          ><el-icon aria-hidden="true"><component :is="group.icon" /></el-icon
-          >{{ group.label }}</span
-        >
-        <ol
-          v-if="props[group.key].length"
-          class="event-rail"
-          :aria-label="group.label + '，横向滚动查看'"
-          tabindex="0"
-        >
-          <li v-for="event in props[group.key]" :key="event.device + ':' + event.id">
-            <button
-              type="button"
-              class="event-rail-item"
-              aria-haspopup="dialog"
-              @click="open(group)"
+      <div ref="railRoot" class="event-tracks">
+        <div v-for="group in groups" :key="group.key" class="event-track" :data-kind="group.key">
+          <span class="event-kind">
+            <el-icon aria-hidden="true"><component :is="group.icon" /></el-icon>{{ group.label }}
+          </span>
+          <button
+            type="button"
+            class="event-rail"
+            :data-rail="group.key"
+            :aria-label="'展开' + group.label + '，共 ' + props[group.key].length + ' 条'"
+            aria-haspopup="dialog"
+            @click="open(group)"
+          >
+            <span
+              v-if="props[group.key].length"
+              class="event-marquee"
+              :class="{ 'event-marquee-moving': marquee[group.key] }"
+              :style="{ '--event-duration': (marquee[group.key] ?? 0) + 's' }"
+              aria-hidden="true"
             >
-              <strong>{{ event.device }}</strong>
-              <span>{{ event.message }}</span>
-              <time
-                class="app-caption"
-                :datetime="new Date(event.at).toISOString()"
-                :title="stamp(event.at)"
+              <span
+                v-for="cycle in marquee[group.key] ? 2 : 1"
+                :key="cycle"
+                class="event-cycle"
+                :aria-hidden="cycle === 2 ? 'true' : undefined"
               >
-                {{ stamp(event.at).slice(11) }}
-              </time>
-            </button>
-          </li>
-        </ol>
-        <span v-else class="app-caption">{{ group.empty }}</span>
-        <el-button
-          v-if="props[group.key].length > 2"
-          size="small"
-          :icon="ArrowRight"
-          :aria-label="'横向滚动' + group.label"
-          @click="advanceRail"
-        />
+                <span
+                  v-for="event in props[group.key]"
+                  :key="event.device + ':' + event.id"
+                  class="event-rail-item"
+                >
+                  <strong>{{ event.device }}</strong>
+                  <span>{{ event.message }}</span>
+                  <time class="app-caption" :datetime="new Date(event.at).toISOString()">{{
+                    stamp(event.at).slice(11)
+                  }}</time>
+                </span>
+              </span>
+            </span>
+            <span v-else class="app-caption">{{ group.empty }}</span>
+          </button>
+        </div>
       </div>
     </WorkbenchPanel>
     <el-drawer
@@ -184,13 +206,13 @@ const stamp = (at: number) => formatTimestamp(new Date(at))
   color: inherit;
   cursor: pointer;
 }
-.event-tile :deep(.event-summary-body) {
+.event-tracks {
   display: grid;
   gap: var(--app-space-2);
 }
 .event-track {
   display: grid;
-  grid-template-columns: max-content minmax(0, 1fr) auto;
+  grid-template-columns: max-content minmax(0, 1fr);
   align-items: center;
   gap: var(--app-space-2);
   min-width: 0;
@@ -200,32 +222,54 @@ const stamp = (at: number) => formatTimestamp(new Date(at))
   border-block-start: 1px solid var(--app-border-soft);
 }
 .event-rail {
-  display: flex;
-  align-items: center;
-  gap: var(--app-space-2);
-  overflow-x: auto;
-  scrollbar-width: thin;
-  white-space: nowrap;
+  display: block;
+  box-sizing: border-box;
+  overflow: hidden;
   min-width: 0;
-  margin: 0;
-  padding: 1px;
-  list-style: none;
+  width: 100%;
+  min-height: var(--el-component-size-small);
+  padding: 0;
+  border: 0;
+  color: var(--app-text-primary);
+  background: transparent;
+  text-align: start;
+  white-space: nowrap;
+  cursor: pointer;
 }
-.event-rail li + li {
-  padding-inline-start: var(--app-space-2);
-  border-inline-start: 1px solid var(--app-border-soft);
+.event-rail:focus-visible {
+  outline: 1px solid var(--app-action-primary);
+  outline-offset: -1px;
+}
+.event-marquee,
+.event-cycle {
+  display: inline-flex;
+  align-items: center;
+  width: max-content;
+}
+.event-cycle {
+  flex: none;
+  padding-inline-end: var(--app-space-2);
 }
 .event-rail-item {
   min-width: max-content;
-  padding: var(--app-space-1);
-  border: 0;
-  border-radius: var(--app-control-radius);
-  color: var(--app-text-primary);
-  background: transparent;
-  cursor: pointer;
+  padding: var(--app-space-1) var(--app-space-2);
+  border-inline-end: 1px solid var(--app-border-soft);
 }
-.event-rail-item:hover {
-  background: var(--app-bg-subtle);
+.event-marquee-moving {
+  animation: event-marquee var(--event-duration) linear infinite;
+}
+.event-rail:is(:hover, :focus-visible) .event-marquee-moving {
+  animation-play-state: paused;
+}
+@keyframes event-marquee {
+  to {
+    transform: translateX(-50%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .event-marquee-moving {
+    animation: none;
+  }
 }
 .event-rail-item,
 .event-row {

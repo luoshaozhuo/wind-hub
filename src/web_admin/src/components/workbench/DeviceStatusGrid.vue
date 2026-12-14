@@ -1,19 +1,25 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   ArrowLeft,
   ArrowRight,
   CircleCheckFilled,
   CircleCloseFilled,
   Connection,
-  VideoPlay,
-  VideoPause,
+  Link,
+  Location,
+  Monitor,
+  Odometer,
+  SwitchButton,
   WarningFilled,
 } from '@element-plus/icons-vue'
 import {
+  deviceControlMode,
+  deviceControlModes,
   deviceMonitorReading,
   deviceTileSnapshot,
   heatmapDeviceStatus,
+  latestOutstandingEvents,
 } from '../../domain/deviceOverview'
 import type { EnergyFrame } from '../../domain/energyTelemetry'
 import type { EnergyDevice } from '../../domain/workbench'
@@ -41,8 +47,9 @@ const members = computed(() =>
       const heat = heatmapDeviceStatus(tile)
       const category: (typeof order)[number] =
         heat === 'running' || heat === 'stopped' ? 'normal' : heat
-      const state = categories.find(({ key }) => key === category)!
-      return { unit, heat, category, state, status: tile.status, event: tile.event }
+      const events = latestOutstandingEvents([unit])
+      const mode = deviceControlMode(unit)
+      return { unit, category, mode, faults: events.faults.length, alarms: events.alarms.length }
     })
     .sort(
       (a, b) =>
@@ -58,23 +65,33 @@ const counts = computed(() => {
 const viewport = ref<HTMLElement>()
 const columns = ref(2)
 const page = ref(0)
-const auto = ref(true)
+const hovered = ref(false)
+const reducedMotion = ref(false)
+let preference: MediaQueryList | undefined
+const syncMotion = () => {
+  reducedMotion.value = preference?.matches ?? false
+}
+onMounted(() => {
+  preference = window.matchMedia?.('(prefers-reduced-motion: reduce)')
+  syncMotion()
+  preference?.addEventListener('change', syncMotion)
+})
+onBeforeUnmount(() => preference?.removeEventListener('change', syncMotion))
+function pauseOnHover(event: PointerEvent) {
+  if (event.pointerType !== 'touch') hovered.value = true
+}
 const holdUntil = ref(0)
-const perPage = computed(() => columns.value * 2)
-const pages = computed(() => Math.max(1, Math.ceil(members.value.length / perPage.value)))
+const perPage = 9
+const pages = computed(() => Math.max(1, Math.ceil(members.value.length / perPage)))
 const visible = computed(() =>
-  members.value.slice(page.value * perPage.value, (page.value + 1) * perPage.value),
+  members.value.slice(page.value * perPage, (page.value + 1) * perPage),
 )
 watch(
   viewport,
   (element, _, cleanup) => {
     if (!element) return
     const measure = () => {
-      const next = element.clientWidth >= 540 ? 3 : element.clientWidth >= 350 ? 2 : 1
-      if (next === columns.value) return
-      const first = page.value * perPage.value
-      columns.value = next
-      page.value = Math.min(pages.value - 1, Math.floor(first / perPage.value))
+      columns.value = element.clientWidth >= 420 ? 3 : element.clientWidth >= 285 ? 2 : 1
     }
     measure()
     if (typeof ResizeObserver === 'undefined') return
@@ -92,10 +109,6 @@ function go(delta: number, manual: boolean) {
   page.value = (page.value + delta + pages.value) % pages.value
   if (viewport.value) viewport.value.scrollTop = 0
 }
-function toggleAuto() {
-  auto.value = !auto.value
-  holdUntil.value = 0
-}
 function select(id: string) {
   holdUntil.value = Date.now() + 30_000
   emit('select', id)
@@ -103,43 +116,48 @@ function select(id: string) {
 function hold() {
   holdUntil.value = Date.now() + 30_000
 }
-watch([auto, holdUntil, pages, page, () => props.suspended], (_, __, cleanup) => {
-  if (page.value >= pages.value) {
-    page.value = pages.value - 1
-    return
-  }
-  if (!auto.value || pages.value < 2 || props.suspended) return
-  const remaining = holdUntil.value - Date.now()
-  const delay = remaining > 0 ? remaining : 5000
-  const timer = window.setTimeout(() => go(1, false), delay)
-  cleanup(() => window.clearTimeout(timer))
-})
+watch(
+  [hovered, reducedMotion, holdUntil, pages, page, () => props.suspended],
+  (_, __, cleanup) => {
+    if (page.value >= pages.value) {
+      page.value = pages.value - 1
+      return
+    }
+    if (hovered.value || reducedMotion.value || pages.value < 2 || props.suspended) return
+    const remaining = holdUntil.value - Date.now()
+    const delay = remaining > 0 ? remaining : 5000
+    const timer = window.setTimeout(() => go(1, false), delay)
+    cleanup(() => window.clearTimeout(timer))
+  },
+  { immediate: true },
+)
 
 type Member = (typeof members.value)[number]
-const readout = (n: number | null | undefined, unit: string) =>
-  n == null || !Number.isFinite(n) ? '—' : formatMeasurement(n) + ' ' + unit
-function signals(member: Member) {
-  const { unit } = member
-  const tile = deviceTileSnapshot(unit, props.frame)
+const modeIcons = { local: Location, 'follow-farm': Connection, central: Monitor }
+const modeLabel = (member: Member) => deviceControlModes.find(({ id }) => id === member.mode)?.label
+const readout = (n: number | null | undefined) =>
+  n == null || !Number.isFinite(n) ? '—' : formatMeasurement(n)
+function signals({ unit }: Member) {
   const rec = deviceMonitorReading(props.frame, unit.id, props.initialAt, unit)
   return [
-    ['有功', readout(tile.actual == null ? null : tile.actual / 1000, 'MW')],
-    ['无功', readout(rec.reactiveKvar, 'kvar')],
-    ['机舱风速', readout(rec.windSpeed, 'm/s')],
-    ['叶轮转速', readout(rec.rotorRpm, 'rpm')],
-    [
-      '限功率',
-      tile.limit === null ? '不限' : readout(tile.limit == null ? null : tile.limit / 1000, 'MW'),
-    ],
-    ['理论有功', readout(tile.theoretical == null ? null : tile.theoretical / 1000, 'MW')],
-    ['偏航角', readout(rec.yawDeg, '°')],
-    ['桨距角', readout(rec.pitchDeg, '°')],
+    ['额定', 'MW', readout(unit.ratedKw / 1000)],
+    ['有功', 'MW', readout(rec.powerKw == null ? null : rec.powerKw / 1000)],
+    ['无功', 'kvar', readout(rec.reactiveKvar)],
+    ['转速', 'rpm', readout(rec.rotorRpm)],
+    ['风速', 'm/s', readout(rec.windSpeed)],
+    ['桨距', '°', readout(rec.pitchDeg)],
+    ['偏航', '°', readout(rec.yawDeg)],
   ]
 }
 </script>
 
 <template>
-  <template v-if="members.length">
+  <div
+    v-if="members.length"
+    class="device-status-board"
+    @pointerenter="pauseOnHover"
+    @pointerleave="hovered = false"
+  >
     <div class="heat-toolbar">
       <ul class="heat-legend" aria-label="机组分类">
         <li v-for="category in categories" :key="category.key" :data-heat="category.key">
@@ -152,18 +170,12 @@ function signals(member: Member) {
         <el-button :icon="ArrowLeft" size="small" aria-label="上一页机组" @click="go(-1, true)" />
         <span class="app-caption" aria-label="当前页">{{ page + 1 }} / {{ pages }}</span>
         <el-button :icon="ArrowRight" size="small" aria-label="下一页机组" @click="go(1, true)" />
-        <el-button
-          :icon="auto ? VideoPause : VideoPlay"
-          size="small"
-          :aria-label="auto ? '暂停自动轮播' : '开始自动轮播'"
-          @click="toggleAuto"
-          >{{ auto ? '暂停' : '播放' }}</el-button
-        >
       </div>
     </div>
     <div
       ref="viewport"
       class="heat-viewport"
+      :data-columns="columns"
       role="region"
       aria-label="全场机组状态窗口"
       tabindex="0"
@@ -177,53 +189,107 @@ function signals(member: Member) {
           <button
             type="button"
             class="device-status-tile"
-            :data-heat="tile.heat"
+            :data-heat="tile.category"
             aria-haspopup="dialog"
             @focus="hold"
             @click="select(tile.unit.id)"
           >
             <span class="heat-tile-head">
               <strong class="heat-device-id">{{ tile.unit.id }}</strong>
-              <span class="heat-state">
-                <el-icon aria-hidden="true">
-                  <component :is="tile.state.icon" />
-                </el-icon>
-                {{ tile.state.label }}
-                <span v-if="tile.status !== 'offline'" class="heat-operation">
-                  · {{ tile.status === 'running' ? '运行' : '停机' }}
+              <span class="heat-indicators">
+                <span
+                  class="heat-indicator"
+                  role="img"
+                  :aria-label="'控制模式：' + (tile.unit.communicating ? modeLabel(tile) : '未知')"
+                >
+                  <el-icon aria-hidden="true"
+                    ><component :is="tile.unit.communicating ? modeIcons[tile.mode] : SwitchButton"
+                  /></el-icon>
+                </span>
+                <span
+                  class="heat-indicator"
+                  role="img"
+                  :data-active="tile.unit.communicating && tile.unit.monitor.gridConnected"
+                  :aria-label="
+                    tile.unit.communicating
+                      ? tile.unit.monitor.gridConnected
+                        ? '已并网'
+                        : '未并网'
+                      : '并网状态未知'
+                  "
+                >
+                  <el-icon aria-hidden="true"><Link /></el-icon>
+                </span>
+                <span
+                  class="heat-indicator"
+                  role="img"
+                  :data-active="tile.unit.communicating && tile.unit.monitor.limitKw != null"
+                  :aria-label="
+                    tile.unit.communicating
+                      ? tile.unit.monitor.limitKw == null
+                        ? '不限功率'
+                        : '限功率'
+                      : '限功率状态未知'
+                  "
+                >
+                  <el-icon aria-hidden="true"><Odometer /></el-icon>
+                </span>
+                <span
+                  class="heat-indicator heat-indicator-fault"
+                  :data-active="tile.faults > 0"
+                  role="img"
+                  :aria-label="
+                    (tile.unit.communicating ? '' : '末次') + '未恢复故障 ' + tile.faults + ' 条'
+                  "
+                >
+                  <el-icon aria-hidden="true"><CircleCloseFilled /></el-icon
+                  ><span aria-hidden="true">{{ tile.faults }}</span>
+                </span>
+                <span
+                  class="heat-indicator heat-indicator-alarm"
+                  :data-active="tile.alarms > 0"
+                  role="img"
+                  :aria-label="
+                    (tile.unit.communicating ? '' : '末次') + '未确认告警 ' + tile.alarms + ' 条'
+                  "
+                >
+                  <el-icon aria-hidden="true"><WarningFilled /></el-icon
+                  ><span aria-hidden="true">{{ tile.alarms }}</span>
                 </span>
               </span>
             </span>
             <span class="heat-readings">
-              <span v-for="[label, value] in signals(tile)" :key="label" class="heat-reading">
-                <span>{{ label }}</span
-                ><strong>{{ value }}</strong>
+              <span v-for="[label, unit, value] in signals(tile)" :key="label" class="heat-reading">
+                <span class="heat-reading-label"
+                  ><span>{{ label }}</span
+                  ><small>{{ unit }}</small></span
+                >
+                <strong>{{ value }}</strong>
               </span>
-            </span>
-            <span v-if="tile.event || tile.status === 'offline'" class="heat-event">
-              {{
-                tile.status === 'offline'
-                  ? tile.event
-                    ? '末次：' + tile.event.message
-                    : '通信中断'
-                  : tile.event?.message
-              }}
             </span>
           </button>
         </li>
       </ul>
     </div>
-  </template>
+  </div>
   <p v-else class="app-caption">当前风场暂无机组</p>
 </template>
 
 <style scoped>
+.device-status-board {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
 .heat-toolbar,
 .heat-legend,
 .heat-legend li,
 .heat-controls,
 .heat-tile-head,
-.heat-state {
+.heat-indicators {
   display: flex;
   align-items: center;
   gap: var(--app-space-1);
@@ -265,6 +331,11 @@ function signals(member: Member) {
   overflow: auto;
   scrollbar-width: thin;
 }
+.heat-viewport[data-columns='3'] {
+  flex: 1 0 auto;
+  min-block-size: max-content;
+  max-block-size: none;
+}
 .device-status-grid {
   display: grid;
   grid-template-columns: repeat(var(--heat-columns), minmax(0, 1fr));
@@ -296,31 +367,48 @@ function signals(member: Member) {
   outline: 1px solid var(--app-action-primary);
   outline-offset: -1px;
 }
-.heat-legend .el-icon,
-.heat-state,
-.heat-event {
+.heat-legend .el-icon {
   color: var(--heat-ink);
 }
 .heat-tile-head {
-  flex-wrap: wrap;
   justify-content: space-between;
   padding-block-end: var(--app-space-1);
   border-block-end: 1px solid var(--heat-border);
+  min-width: 0;
 }
 .heat-device-id {
   font-family: ui-monospace, monospace;
   white-space: nowrap;
 }
-.heat-state {
-  white-space: nowrap;
+.heat-indicators {
+  gap: calc(var(--app-space-1) / 2);
+  min-width: 0;
+  justify-content: end;
 }
-.heat-operation {
+.heat-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
   color: var(--app-text-regular);
+  font-variant-numeric: tabular-nums;
+}
+.heat-indicator[data-active='true'] {
+  color: var(--app-status-info);
+}
+.heat-indicator[data-active='false'] {
+  color: var(--app-text-secondary);
+  opacity: 0.62;
+}
+.heat-indicator-fault[data-active='true'] {
+  color: var(--app-status-fault);
+}
+.heat-indicator-alarm[data-active='true'] {
+  color: var(--app-status-warning);
 }
 .heat-readings {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  column-gap: var(--app-space-2);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: var(--app-space-1);
   row-gap: calc(var(--app-space-1) / 2);
 }
 .heat-reading {
@@ -332,9 +420,16 @@ function signals(member: Member) {
   color: var(--app-text-primary);
   font-weight: var(--app-font-weight-semibold);
 }
-.heat-event {
-  overflow-wrap: anywhere;
+.heat-reading-label {
+  display: flex;
+  align-items: baseline;
+  gap: 2px;
+  white-space: nowrap;
 }
+.heat-reading-label small {
+  font-size: 0.9em;
+}
+
 [data-heat='running'],
 [data-heat='normal'] {
   --heat-ink: var(--app-status-healthy);

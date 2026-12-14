@@ -87,6 +87,7 @@ it.each([
   [
     'simulation',
     [
+      ['DigitalFarm', '数字风场'],
       ['Simulation', '模型总览'],
       ['ComponentModel', '部件建模'],
       ['TurbineModel', '整机建模'],
