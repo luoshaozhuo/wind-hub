@@ -677,9 +677,7 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
         "SINK-TC-02/jetstream-durable": (
             "P 已补停机时未处理消息退回，待验证 DLQ 阻断后重投和确认顺序。"
         ),
-        "SINK-TC-03/UR07-E01-E02": (
-            "P 已补 DLQ 持久化后确认丢失跨代重投，需核对未知交付范围。"
-        ),
+        "SINK-TC-03/UR07-E01-E02": ("P 已补 DLQ 持久化后确认丢失跨代重投，需核对未知交付范围。"),
     },
     "storage_service": {
         "STO-TC-004-01/sql-grpc-reconcile": (
@@ -706,9 +704,7 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
         "GW-TC-02/protocol-to-commander-chain": (
             "E 已有 Modbus 路由与写事件，仍须真实 Commander 提交和结果对账。"
         ),
-        "GW-TC-03/process-watchdog": (
-            "E 已补连续换代和原端口复用后的旧租约隔离，待独立验证。"
-        ),
+        "GW-TC-03/process-watchdog": ("E 已补连续换代和原端口复用后的旧租约隔离，待独立验证。"),
     },
     "data_generator": {
         "DG-TC-01/ack-not-consumption": (
@@ -716,12 +712,8 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
         ),
     },
     "energy_manager": {
-        "EM-TC-01/pq-joint-feasibility": (
-            "P 已修复单参与者二分残差，需复测联合周期与可行域。"
-        ),
-        "EM-TC-04": (
-            "P 待复测跨 Hash 在途、滤波、积分延续及不安全状态拒绝。"
-        ),
+        "EM-TC-01/pq-joint-feasibility": ("P 已修复单参与者二分残差，需复测联合周期与可行域。"),
+        "EM-TC-04": ("P 待复测跨 Hash 在途、滤波、积分延续及不安全状态拒绝。"),
     },
     "cli": {
         "CLI-TC-02/real-container-lifecycle": (
@@ -847,9 +839,7 @@ MODULE_TC_FILES: dict[str, dict[str, tuple[str, ...]]] = {
             "tests/commander/execution/test_unknown_settlement.py",
             "tests/commander/admission/test_auth.py",
         ),
-        "CMD-TC-04": (
-            "tests/commander/admission/test_ads_control_authorization.py",
-        ),
+        "CMD-TC-04": ("tests/commander/admission/test_ads_control_authorization.py",),
     },
     "sink_service": {
         "SINK-TC-01": (

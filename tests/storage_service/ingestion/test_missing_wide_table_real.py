@@ -512,7 +512,9 @@ async def test_sql_rpc_export_repin_and_latency_distribution(
 
     def source(digest, table):
         dto = configuration_pb.ServiceRuntimeConfigResponse(
-            service_id="storage", service_type=configuration_pb.SERVICE_STORAGE, config_hash=digest,
+            service_id="storage",
+            service_type=configuration_pb.SERVICE_STORAGE,
+            config_hash=digest,
         )
         dto.storage.devices.add().CopyFrom(device)
         dto.storage.point_tables.add().CopyFrom(table)
@@ -526,14 +528,21 @@ async def test_sql_rpc_export_repin_and_latency_distribution(
     candidate = source("c" * 64, revised)
     queue = iter((candidate, rotated, rotated))
     plan = CurrentStoragePlan(
-        service_id="storage", config_hash=initial.config_hash,
-        bind_address="127.0.0.1:50090", farms=(env.farm,), kafka_servers=(env.stack.kafka,),
-        kafka_topic="samples", kafka_group="readback", tdengine_endpoint=env.stack.tdengine_rest,
+        service_id="storage",
+        config_hash=initial.config_hash,
+        bind_address="127.0.0.1:50090",
+        farms=(env.farm,),
+        kafka_servers=(env.stack.kafka,),
+        kafka_topic="samples",
+        kafka_group="readback",
+        tdengine_endpoint=env.stack.tdengine_rest,
         settings={},
     )
 
     async def fetch(bootstrap, service_type):
-        assert bootstrap.service_id == "storage" and service_type == configuration_pb.SERVICE_STORAGE
+        assert (
+            bootstrap.service_id == "storage" and service_type == configuration_pb.SERVICE_STORAGE
+        )
         return next(queue)
 
     def decode(item):
@@ -544,7 +553,12 @@ async def test_sql_rpc_export_repin_and_latency_distribution(
     monkeypatch.setattr(storage_main, "get_runtime_config", fetch)
     monkeypatch.setattr(storage_main, "current_storage_config", decode)
     manager = storage_main._reload_manager(
-        RuntimeBootstrap("storage", "configuration:50051"), initial, config, plan, tmp_path, resolver
+        RuntimeBootstrap("storage", "configuration:50051"),
+        initial,
+        config,
+        plan,
+        tmp_path,
+        resolver,
     )
     aggregation = WideAggregationService(history=env.history, secret=b"a" * 32)
     grouped = WideGroupedHistoryService(
