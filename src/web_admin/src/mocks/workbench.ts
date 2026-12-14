@@ -7,7 +7,7 @@ import { applyDataPathChanges } from '../domain/dataPath'
 import { mockDataPathRecords } from './dataPath'
 import { mockState } from './state'
 import { findMockUnit, mockLifecycle, mockUnitState } from './overview'
-import { applyEnergyOperation, makeEnergyState } from './energyConsole'
+import { applyEnergyOperation, makeEnergyState, settleEnergyRestarts } from './energyConsole'
 import { analysisDevices, analysisPoints } from '../domain/workbench'
 import type {
   AdminOperation,
@@ -388,11 +388,11 @@ export const workbenchHandlers = [
     operate((await request.json()) as AdminOperation),
   ),
   http.get(`${api}/storage`, () => HttpResponse.json(storage)),
-  http.get(`${api}/energy`, ({ request }) =>
-    eligibleEnergy(request)
-      ? HttpResponse.json(energy)
-      : fail('当前风场未接入能量管理 Mock。', 404),
-  ),
+  http.get(`${api}/energy`, ({ request }) => {
+    if (!eligibleEnergy(request)) return fail('当前风场未接入能量管理 Mock。', 404)
+    settleEnergyRestarts(energy)
+    return HttpResponse.json(energy)
+  }),
   http.post(`${api}/energy`, async ({ request }) => {
     if (!eligibleEnergy(request)) return fail('当前风场未接入能量管理 Mock。', 404)
     const operation = (await request.json()) as EnergyOperation

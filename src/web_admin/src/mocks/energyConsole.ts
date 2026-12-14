@@ -1,4 +1,4 @@
-import { deviceAngleLimits } from '../domain/deviceOverview'
+import { deviceAngleLimits, deviceControlModes } from '../domain/deviceOverview'
 import { energySnapshot, captureEnergyChange } from '../domain/energyTelemetry'
 import {
   energyStrategies,
@@ -46,6 +46,7 @@ export function makeEnergyState(at = Date.now()): EnergyState {
     ready: index < 3,
     generationMode: 'follow-farm',
     monitor: {
+      localControl: index === 3,
       gridConnected: index < 4,
       running: index < 4,
       limitKw: index === 3 ? 800 : null,
@@ -132,7 +133,39 @@ function isChannel(value: unknown): value is EnergyChannel {
   return value === 'P' || value === 'Q'
 }
 
+const remoteAvailable = (unit: EnergyDevice) =>
+  unit.communicating && unit.ready && !unit.monitor.localControl && unit.monitor.restartAt == null
+
+function setRunning(state: EnergyState, unit: EnergyDevice, running: boolean, at: number) {
+  if (running === unit.monitor.running) return
+  if (!running) {
+    unit.monitor.resumeKw = unit.measuredKw
+    unit.monitor.resumeKvar = unit.measuredKvar
+  }
+  unit.monitor.running = running
+  unit.monitor.gridConnected = running
+  unit.measuredKw = running ? Math.min(unitLimit(unit), unit.monitor.resumeKw) : 0
+  unit.measuredKvar = running ? unit.monitor.resumeKvar : 0
+  state.measuredKw = Math.round(sum(state.devices, 'measuredKw') * 10) / 10
+  state.measuredKvar = Math.round(sum(state.devices, 'measuredKvar') * 10) / 10
+  captureEnergyChange(state, at, 'P', false, [unit.id])
+  captureEnergyChange(state, at, 'Q', false, [unit.id])
+  captureEnergyChange(state, at, 'condition', false, [unit.id])
+}
+
+export function settleEnergyRestarts(state: EnergyState, now = Date.now()) {
+  const due = state.devices
+    .filter((unit) => unit.monitor.restartAt != null && unit.monitor.restartAt <= now)
+    .sort((a, b) => a.monitor.restartAt! - b.monitor.restartAt!)
+  for (const unit of due) {
+    const at = unit.monitor.restartAt!
+    delete unit.monitor.restartAt
+    if (remoteAvailable(unit)) setRunning(state, unit, true, at)
+  }
+}
+
 export function applyEnergyOperation(state: EnergyState, op: EnergyOperation, at = Date.now()) {
+  settleEnergyRestarts(state, at)
   switch (op?.action) {
     case 'set-enabled':
       if (typeof op.enabled !== 'boolean') return bad('控制使能参数无效。')
@@ -164,7 +197,7 @@ export function applyEnergyOperation(state: EnergyState, op: EnergyOperation, at
         return bad('机组、通道或授权参数无效。')
       if (
         op.enabled &&
-        ((!state.enabled && unit.generationMode !== 'manual') || !unit.communicating || !unit.ready)
+        ((!state.enabled && unit.generationMode !== 'manual') || !remoteAvailable(unit))
       )
         return bad('机组不可控或尚未退出投入，不能新增授权。', 409)
       unit.authorized[op.channel] = op.enabled
@@ -173,7 +206,7 @@ export function applyEnergyOperation(state: EnergyState, op: EnergyOperation, at
     case 'set-unit-engaged': {
       const unit = state.devices.find(({ id }) => id === op.device)
       if (!unit || typeof op.engaged !== 'boolean') return bad('机组或投入参数无效。')
-      if (!unit.communicating || !unit.ready) return bad('机组不可控，不能切换投入。', 409)
+      if (!remoteAvailable(unit)) return bad('机组不可控，不能切换投入。', 409)
       unit.generationMode = op.engaged ? 'follow-farm' : 'manual'
       return
     }
@@ -181,8 +214,26 @@ export function applyEnergyOperation(state: EnergyState, op: EnergyOperation, at
       const unit = state.devices.find(({ id }) => id === op.device)
       if (!unit || !energyUnitModes.some(({ id }) => id === op.mode))
         return bad('机组或发电模式无效。')
-      if (!unit.communicating || !unit.ready) return bad('机组不可控，不能切换发电模式。', 409)
+      if (!remoteAvailable(unit)) return bad('机组不可控，不能切换发电模式。', 409)
       unit.generationMode = op.mode
+      return
+    }
+    case 'set-device-control-mode': {
+      const unit = state.devices.find(({ id }) => id === op.device)
+      if (!unit || !deviceControlModes.some(({ id }) => id === op.mode))
+        return bad('机组或控制模式无效。')
+      if (!unit.communicating || !unit.ready || unit.monitor.restartAt != null)
+        return bad('机组未就绪，不能切换模拟控制模式。', 409)
+      unit.monitor.localControl = op.mode === 'local'
+      unit.generationMode = op.mode === 'follow-farm' ? 'follow-farm' : 'manual'
+      return
+    }
+    case 'restart-unit': {
+      const unit = state.devices.find(({ id }) => id === op.device)
+      if (!unit || !remoteAvailable(unit) || !unit.monitor.running)
+        return bad('仅运行中且远控就绪的机组可模拟重启。', 409)
+      setRunning(state, unit, false, at)
+      unit.monitor.restartAt = at + 5000
       return
     }
     case 'set-unit-running':
@@ -190,7 +241,7 @@ export function applyEnergyOperation(state: EnergyState, op: EnergyOperation, at
     case 'set-unit-angle': {
       const unit = state.devices.find(({ id }) => id === op.device)
       if (!unit) return bad('机组不存在。')
-      if (!unit.communicating || !unit.ready) return bad('需要通信正常且远控就绪。', 409)
+      if (!remoteAvailable(unit)) return bad('需要通信正常且远控就绪。', 409)
       if (op.action === 'set-unit-angle') {
         if (op.axis !== 'pitch' && op.axis !== 'yaw') return bad('角度项无效。')
         if (unit.monitor.running || unit.generationMode !== 'manual')
@@ -202,20 +253,7 @@ export function applyEnergyOperation(state: EnergyState, op: EnergyOperation, at
         captureEnergyChange(state, at, op.axis, false, [unit.id])
       } else if (op.action === 'set-unit-running') {
         if (typeof op.running !== 'boolean') return bad('运行状态无效。')
-        if (op.running === unit.monitor.running) return
-        if (!op.running) {
-          unit.monitor.resumeKw = unit.measuredKw
-          unit.monitor.resumeKvar = unit.measuredKvar
-        }
-        unit.monitor.running = op.running
-        unit.monitor.gridConnected = op.running
-        unit.measuredKw = op.running ? Math.min(unitLimit(unit), unit.monitor.resumeKw) : 0
-        unit.measuredKvar = op.running ? unit.monitor.resumeKvar : 0
-        state.measuredKw = Math.round(sum(state.devices, 'measuredKw') * 10) / 10
-        state.measuredKvar = Math.round(sum(state.devices, 'measuredKvar') * 10) / 10
-        captureEnergyChange(state, at, 'P', false, [unit.id])
-        captureEnergyChange(state, at, 'Q', false, [unit.id])
-        captureEnergyChange(state, at, 'condition', false, [unit.id])
+        setRunning(state, unit, op.running, at)
       } else {
         if (
           op.limitKw !== null &&
@@ -238,8 +276,7 @@ export function applyEnergyOperation(state: EnergyState, op: EnergyOperation, at
       const unit = state.devices.find(({ id }) => id === op.device)
       if (!unit || !isChannel(op.channel)) return bad('机组或目标通道无效。')
       if (
-        !unit.communicating ||
-        !unit.ready ||
+        !remoteAvailable(unit) ||
         !unit.monitor.running ||
         unit.generationMode !== 'manual' ||
         !unit.authorized[op.channel]
@@ -269,8 +306,7 @@ export function applyEnergyOperation(state: EnergyState, op: EnergyOperation, at
       const participants = state.devices.filter(
         (unit) =>
           state.controlDevices.includes(unit.id) &&
-          unit.communicating &&
-          unit.ready &&
+          remoteAvailable(unit) &&
           unit.monitor.running &&
           unit.generationMode === 'follow-farm' &&
           unit.authorized[op.channel],

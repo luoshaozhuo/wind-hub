@@ -29,7 +29,19 @@ type DeviceSensorSeed = {
   vibrationMs2: number
   phase: number
 }
+export const deviceControlModes = [
+  { id: 'local', label: '就地控制' },
+  { id: 'follow-farm', label: '跟随全场' },
+  { id: 'central', label: '中央监控' },
+] as const
+export type DeviceControlMode = (typeof deviceControlModes)[number]['id']
+export function deviceControlMode(unit: EnergyDevice): DeviceControlMode {
+  if (unit.monitor.localControl) return 'local'
+  return unit.generationMode === 'follow-farm' ? 'follow-farm' : 'central'
+}
 export type DeviceMonitorState = {
+  localControl?: boolean
+  restartAt?: number
   gridConnected: boolean
   running: boolean
   limitKw: number | null

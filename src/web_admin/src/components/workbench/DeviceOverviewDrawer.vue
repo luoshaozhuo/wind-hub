@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import type { EChartsOption } from 'echarts'
-import { Compass, Lightning, SwitchButton } from '@element-plus/icons-vue'
-import { energyUnitModes, energyUnitTargetLimits } from '../../domain/workbench'
+import { energyUnitTargetLimits } from '../../domain/workbench'
 import type { EnergyDevice, EnergyOperation } from '../../domain/workbench'
 import {
   deviceAngleLimits,
+  deviceControlMode,
+  deviceControlModes,
   deviceTileSnapshot,
   type DeviceMonitorFrame,
 } from '../../domain/deviceOverview'
@@ -30,7 +31,6 @@ const props = defineProps<{
   frames: readonly DeviceMonitorFrame[]
   liveFrame?: EnergyFrame | null
   busy: boolean
-  authorizationEnabled: boolean
 }>()
 const emit = defineEmits<{
   'update:modelValue': [open: boolean]
@@ -55,12 +55,18 @@ const selected = useTrendPreference(
   ['powerKw', 'pitchDeg', 'yawDeg', 'windSpeed'],
 )
 const limit = ref<number>()
-const pitch = ref<number>()
-const yaw = ref<number>()
-const targets = ref<{ P?: number; Q?: number }>({})
+const axes = [
+  { key: 'pitch', label: '桨距角' },
+  { key: 'yaw', label: '偏航角' },
+] as const
+const angles = ref<{ pitch?: number; yaw?: number }>({})
 const online = computed(() => props.unit?.communicating === true)
-const canOperate = computed(() => !props.busy && online.value && !!props.unit?.ready)
-const manual = computed(() => props.unit?.generationMode === 'manual')
+const restarting = computed(() => props.unit?.monitor.restartAt != null)
+const mode = computed(() => (props.unit ? deviceControlMode(props.unit) : undefined))
+const canSwitchMode = computed(
+  () => !props.busy && online.value && !!props.unit?.ready && !restarting.value,
+)
+const canOperate = computed(() => canSwitchMode.value && mode.value !== 'local')
 const activeMetrics = computed(() => metrics.filter(({ key }) => selected.value.includes(key)))
 const unitReading = computed(() => props.unit && deviceTileSnapshot(props.unit, props.liveFrame))
 const latest = computed(() => props.frames[props.frames.length - 1])
@@ -73,7 +79,7 @@ const summaryReadings = computed<{ label: string; value: string; unit?: string }
   if (!unit) return []
   const live = unitReading.value
   const current = latest.value
-  const mode = energyUnitModes.find(({ id }) => id === unit.generationMode)?.label
+  const modeLabel = deviceControlModes.find(({ id }) => id === mode.value)?.label
   const reading = (label: string, value: number | null | undefined, unit: string) => ({
     label,
     value: formatMeasurement(value),
@@ -83,7 +89,7 @@ const summaryReadings = computed<{ label: string; value: string; unit?: string }
     { label: '机组型号', value: unit.model },
     { label: '分组', value: unit.group },
     reading('额定功率', unit.ratedKw, 'kW'),
-    { label: '控制模式', value: online.value ? (mode ?? '—') : '—' },
+    { label: '控制模式', value: online.value ? (modeLabel ?? '—') : '—' },
     reading('实测有功', live?.actual, 'kW'),
     reading('实测无功', current?.reactiveKvar, 'kvar'),
     live?.limit === null
@@ -102,7 +108,9 @@ const summaryReadings = computed<{ label: string; value: string; unit?: string }
 })
 const blockedReason = computed(() => {
   if (!online.value) return '通信中断，操作不可用'
-  if (!props.unit?.ready) return '机组未就绪，操作不可用'
+  if (restarting.value) return '重启中'
+  if (!props.unit?.ready) return '机组未就绪'
+  if (mode.value === 'local') return '就地控制，远程操作已锁定'
   return ''
 })
 
@@ -113,11 +121,9 @@ watch(
     () => props.unit?.monitor.pitchDeg,
     () => props.unit?.monitor.yawDeg,
   ],
-  ([, limitKw, pitchDeg, yawDeg], previous) => {
-    if (!previous || previous[0] !== props.unit?.id) targets.value = {}
+  ([, limitKw, pitchDeg, yawDeg]) => {
     limit.value = limitKw ?? undefined
-    pitch.value = pitchDeg
-    yaw.value = yawDeg
+    angles.value = { pitch: pitchDeg, yaw: yawDeg }
   },
   { immediate: true },
 )
@@ -129,12 +135,17 @@ function request(operation: EnergyOperation, message: string) {
   if (canOperate.value && props.unit) emit('operation', operation, props.unit.id + '：' + message)
 }
 function setMode(value: unknown) {
-  const mode = energyUnitModes.find(({ id }) => id === value)
-  if (props.unit && mode && mode.id !== props.unit.generationMode)
-    request(
-      { action: 'set-unit-mode', device: props.unit.id, mode: mode.id },
-      '切换至' + mode.label,
+  const next = deviceControlModes.find(({ id }) => id === value)
+  if (canSwitchMode.value && props.unit && next && next.id !== mode.value)
+    emit(
+      'operation',
+      { action: 'set-device-control-mode', device: props.unit.id, mode: next.id },
+      props.unit.id + '：切换至' + next.label,
     )
+}
+function restart() {
+  if (props.unit?.monitor.running)
+    request({ action: 'restart-unit', device: props.unit.id }, '重启机组')
 }
 function setRunning(running: boolean) {
   if (props.unit)
@@ -150,37 +161,11 @@ function setLimit(limitKw: number | null | undefined) {
       limitKw === null ? '解除限功率' : '限功率 ' + limitKw + ' kW',
     )
 }
-const canSetPower = (channel: 'P' | 'Q') =>
-  canOperate.value &&
-  manual.value &&
-  !!props.unit?.monitor.running &&
-  !!props.unit.authorized[channel]
-const canAuthorize = (channel: 'P' | 'Q') =>
-  canOperate.value &&
-  (manual.value || props.authorizationEnabled || !!props.unit?.authorized[channel])
-function toggleAuthorization(channel: 'P' | 'Q') {
-  if (props.unit && canAuthorize(channel))
-    request(
-      {
-        action: 'set-device-enabled',
-        device: props.unit.id,
-        channel,
-        enabled: !props.unit.authorized[channel],
-      },
-      (props.unit.authorized[channel] ? '撤销 ' : '启用 ') + channel + ' 通道授权',
-    )
-}
-function setPower(channel: 'P' | 'Q') {
-  const target = targets.value[channel]
-  if (props.unit && canSetPower(channel) && inRange(target, energyUnitTargetLimits[channel]))
-    request(
-      { action: 'set-unit-target', device: props.unit.id, channel, target },
-      (channel === 'P' ? '有功 ' : '无功 ') + target + (channel === 'P' ? ' kW' : ' kvar'),
-    )
-}
-const canSetAngle = computed(() => canOperate.value && manual.value && !props.unit?.monitor.running)
+const canSetAngle = computed(
+  () => canOperate.value && mode.value === 'central' && !props.unit?.monitor.running,
+)
 function setAngle(axis: 'pitch' | 'yaw') {
-  const degrees = axis === 'pitch' ? pitch.value : yaw.value
+  const degrees = angles.value[axis]
   if (props.unit && canSetAngle.value && inRange(degrees, deviceAngleLimits[axis]))
     request(
       { action: 'set-unit-angle', device: props.unit.id, axis, degrees },
@@ -188,8 +173,8 @@ function setAngle(axis: 'pitch' | 'yaw') {
     )
 }
 
-const lanePlotHeight = 58
-const laneGap = 32
+const lanePlotHeight = 44
+const laneGap = 25
 const chartTop = computed(() =>
   activeMetrics.value.length <= 4 ? 35 : activeMetrics.value.length <= 7 ? 67 : 90,
 )
@@ -264,7 +249,15 @@ const option = computed<EChartsOption>(() => {
               {{ online ? '通信正常' : '通信中断' }}
             </el-tag>
             <el-tag size="small" type="info" effect="plain">
-              {{ online ? (unit.monitor.running ? '运行中' : '已停机') : '状态未知' }}
+              {{
+                online
+                  ? restarting
+                    ? '重启中'
+                    : unit.monitor.running
+                      ? '运行中'
+                      : '已停机'
+                  : '状态未知'
+              }}
             </el-tag>
             <el-tag
               v-if="unitReading?.event"
@@ -309,231 +302,160 @@ const option = computed<EChartsOption>(() => {
           </ul>
         </details>
       </section>
-      <section class="device-drawer-section" aria-labelledby="device-control-heading">
-        <div class="device-drawer-status device-trend-header">
-          <h2 id="device-control-heading" class="app-panel-title">机组控制</h2>
-          <span v-if="blockedReason" class="app-caption">{{ blockedReason }}</span>
-        </div>
-        <div class="device-control-board">
-          <section
-            class="device-control-group device-control-operation"
-            aria-labelledby="device-operation-group"
-          >
-            <header class="device-control-group-head">
-              <h3 id="device-operation-group">
-                <el-icon aria-hidden="true"><SwitchButton /></el-icon>运行
-              </h3>
-            </header>
-            <div class="device-control-fields">
-              <section class="device-command">
-                <label class="app-caption" for="device-drawer-mode">发电模式</label>
-                <el-select
-                  size="small"
-                  id="device-drawer-mode"
-                  :model-value="unit.generationMode"
-                  aria-label="机组发电模式"
-                  :disabled="!canOperate"
-                  @update:model-value="setMode"
-                >
-                  <el-option
-                    v-for="mode in energyUnitModes"
-                    :key="mode.id"
-                    :value="mode.id"
-                    :label="mode.label"
-                  />
-                </el-select>
-              </section>
-              <section class="device-command">
-                <span class="app-caption">启停机</span>
-                <div class="device-command-row">
-                  <el-button
-                    size="small"
-                    type="primary"
-                    plain
-                    :disabled="!canOperate || unit.monitor.running"
-                    @click="setRunning(true)"
-                    >启动机组</el-button
-                  >
-                  <el-button
-                    size="small"
-                    type="danger"
-                    plain
-                    :disabled="!canOperate || !unit.monitor.running"
-                    @click="setRunning(false)"
-                    >停止机组</el-button
-                  >
-                </div>
-              </section>
-              <section class="device-command">
-                <label class="app-caption" for="device-drawer-limit">限功率（kW）</label>
-                <div class="device-command-row">
-                  <el-input-number
-                    size="small"
-                    id="device-drawer-limit"
-                    aria-label="机组限功率（kW）"
-                    v-model="limit"
-                    :controls="false"
-                    v-bind="energyUnitTargetLimits.P"
-                    :disabled="!canOperate"
-                    placeholder="不限"
-                  />
-                  <el-button
-                    size="small"
-                    :disabled="!canOperate || !inRange(limit, energyUnitTargetLimits.P)"
-                    @click="setLimit(limit)"
-                    >设置限功率</el-button
-                  >
-                  <el-button
-                    size="small"
-                    text
-                    :disabled="!canOperate || unit.monitor.limitKw === null"
-                    @click="setLimit(null)"
-                    >解除限功率</el-button
-                  >
-                </div>
-              </section>
+      <div class="device-drawer-lower">
+        <section
+          class="device-drawer-section device-control-section"
+          aria-labelledby="device-control-heading"
+        >
+          <header class="device-drawer-status device-trend-header">
+            <h2 id="device-control-heading" class="app-panel-title">机组控制</h2>
+            <span v-if="blockedReason" class="app-caption" role="status">{{ blockedReason }}</span>
+          </header>
+          <div class="device-control-fields">
+            <div class="device-command">
+              <label class="app-caption" for="device-drawer-mode">控制模式</label>
+              <el-select
+                size="small"
+                id="device-drawer-mode"
+                :model-value="mode"
+                aria-label="机组控制模式"
+                :disabled="!canSwitchMode"
+                @update:model-value="setMode"
+              >
+                <el-option
+                  v-for="item in deviceControlModes"
+                  :key="item.id"
+                  :value="item.id"
+                  :label="item.label"
+                />
+              </el-select>
             </div>
-          </section>
-          <div class="device-control-pair">
-            <section class="device-control-group" aria-labelledby="device-power-group">
-              <header class="device-control-group-head">
-                <h3 id="device-power-group">
-                  <el-icon aria-hidden="true"><Lightning /></el-icon>功率目标
-                </h3>
-                <span class="app-caption">需手动且运行</span>
-              </header>
-              <div class="device-control-fields">
-                <section v-for="ch in ['P', 'Q'] as const" :key="ch" class="device-command">
-                  <div class="device-command-caption">
-                    <label class="app-caption" :for="'device-drawer-' + ch">{{
-                      ch === 'P' ? '有功目标（kW）' : '无功目标（kvar）'
-                    }}</label>
-                    <el-button
-                      size="small"
-                      link
-                      :type="unit.authorized[ch] ? 'success' : 'info'"
-                      :disabled="!canAuthorize(ch)"
-                      :aria-label="(unit.authorized[ch] ? '撤销 ' : '启用 ') + ch + ' 授权'"
-                      @click="toggleAuthorization(ch)"
-                      >{{ unit.authorized[ch] ? '已授权' : '未授权' }}</el-button
-                    >
-                  </div>
-                  <div class="device-command-row">
-                    <el-input-number
-                      size="small"
-                      :id="'device-drawer-' + ch"
-                      :aria-label="ch === 'P' ? '机组有功目标（kW）' : '机组无功目标（kvar）'"
-                      v-model="targets[ch]"
-                      :controls="false"
-                      v-bind="energyUnitTargetLimits[ch]"
-                      :disabled="!canSetPower(ch)"
-                    />
-                    <el-button
-                      size="small"
-                      :disabled="
-                        !canSetPower(ch) || !inRange(targets[ch], energyUnitTargetLimits[ch])
-                      "
-                      @click="setPower(ch)"
-                      >{{ ch === 'P' ? '提交有功' : '提交无功' }}</el-button
-                    >
-                  </div>
-                </section>
+            <div class="device-command">
+              <span class="app-caption">启停与重启</span>
+              <div class="device-command-row">
+                <el-button
+                  size="small"
+                  type="primary"
+                  plain
+                  :disabled="!canOperate || unit.monitor.running"
+                  @click="setRunning(true)"
+                  >启动</el-button
+                >
+                <el-button
+                  size="small"
+                  type="danger"
+                  plain
+                  :disabled="!canOperate || !unit.monitor.running"
+                  @click="setRunning(false)"
+                  >停机</el-button
+                >
+                <el-button
+                  size="small"
+                  :disabled="!canOperate || !unit.monitor.running"
+                  @click="restart"
+                  >重启</el-button
+                >
               </div>
-            </section>
-            <section class="device-control-group" aria-labelledby="device-attitude-group">
-              <header class="device-control-group-head">
-                <h3 id="device-attitude-group">
-                  <el-icon aria-hidden="true"><Compass /></el-icon>姿态设定
-                </h3>
-                <span class="app-caption">需手动且停机</span>
-              </header>
-              <div class="device-control-fields">
-                <section class="device-command">
-                  <label class="app-caption" for="device-drawer-pitch">桨距角（°）</label>
-                  <div class="device-command-row">
-                    <el-input-number
-                      size="small"
-                      id="device-drawer-pitch"
-                      aria-label="机组桨距角（°）"
-                      v-model="pitch"
-                      :controls="false"
-                      v-bind="deviceAngleLimits.pitch"
-                      :disabled="!canSetAngle"
-                    />
-                    <el-button
-                      size="small"
-                      :disabled="!canSetAngle || !inRange(pitch, deviceAngleLimits.pitch)"
-                      @click="setAngle('pitch')"
-                      >设定变桨</el-button
-                    >
-                  </div>
-                </section>
-                <section class="device-command">
-                  <label class="app-caption" for="device-drawer-yaw">偏航角（°）</label>
-                  <div class="device-command-row">
-                    <el-input-number
-                      size="small"
-                      id="device-drawer-yaw"
-                      aria-label="机组偏航角（°）"
-                      v-model="yaw"
-                      :controls="false"
-                      v-bind="deviceAngleLimits.yaw"
-                      :disabled="!canSetAngle"
-                    />
-                    <el-button
-                      size="small"
-                      :disabled="!canSetAngle || !inRange(yaw, deviceAngleLimits.yaw)"
-                      @click="setAngle('yaw')"
-                      >设定偏航</el-button
-                    >
-                  </div>
-                </section>
+            </div>
+            <div class="device-command">
+              <label class="app-caption" for="device-drawer-limit">限功率（kW）</label>
+              <div class="device-command-row">
+                <el-input-number
+                  size="small"
+                  id="device-drawer-limit"
+                  aria-label="机组限功率（kW）"
+                  v-model="limit"
+                  :controls="false"
+                  v-bind="energyUnitTargetLimits.P"
+                  :disabled="!canOperate"
+                  placeholder="不限"
+                />
+                <el-button
+                  size="small"
+                  :disabled="!canOperate || !inRange(limit, energyUnitTargetLimits.P)"
+                  aria-label="设置限功率"
+                  @click="setLimit(limit)"
+                  >设定</el-button
+                >
+                <el-button
+                  size="small"
+                  :disabled="!canOperate || unit.monitor.limitKw === null"
+                  aria-label="解除限功率"
+                  @click="setLimit(null)"
+                  >解除</el-button
+                >
               </div>
-            </section>
+            </div>
+            <div v-for="axis in axes" :key="axis.key" class="device-command">
+              <label class="app-caption" :for="'device-drawer-' + axis.key"
+                >{{ axis.label }}（°）</label
+              >
+              <div class="device-command-row">
+                <el-input-number
+                  size="small"
+                  :id="'device-drawer-' + axis.key"
+                  :aria-label="'机组' + axis.label + '（°）'"
+                  v-model="angles[axis.key]"
+                  :controls="false"
+                  v-bind="deviceAngleLimits[axis.key]"
+                  :disabled="!canSetAngle"
+                />
+                <el-button
+                  size="small"
+                  :aria-label="'设定' + axis.label"
+                  :disabled="
+                    !canSetAngle || !inRange(angles[axis.key], deviceAngleLimits[axis.key])
+                  "
+                  @click="setAngle(axis.key)"
+                  >设定</el-button
+                >
+              </div>
+            </div>
+            <p class="device-angle-rule">桨距和偏航仅在中央监控、停机时可设定。</p>
           </div>
-        </div>
-      </section>
-      <section class="device-drawer-section" aria-labelledby="device-trend-heading">
-        <header class="device-drawer-status device-trend-header">
-          <h2 id="device-trend-heading" class="app-panel-title">实时趋势</h2>
-          <el-select
-            size="small"
-            v-model="selected"
-            multiple
-            collapse-tags
-            collapse-tags-tooltip
-            aria-label="机组趋势变量"
-            class="device-trend-select"
-          >
-            <el-option
-              v-for="metric in metrics"
-              :key="metric.key"
-              :value="metric.key"
-              :label="metric.label"
-            />
-          </el-select>
-        </header>
-        <el-empty
-          v-if="!online || !frames.length || !selected.length"
-          :description="
-            !online
-              ? '通信中断，暂无有效实时数据'
-              : !selected.length
-                ? '请选择观测变量'
-                : '等待实时数据'
-          "
-        />
-        <WorkbenchChart
-          v-else
-          :option="option"
-          :style="{ '--trend-lanes-height': chartHeight + 'px' }"
-          :label="unit.id + ' 实时趋势 · 共享时间轴'"
-          :last-sample="frames[frames.length - 1]?.at"
-          :structure-key="unit.id + ':' + selected.join(',')"
-          merge-live
-          class="device-trend-chart"
-        />
-      </section>
+        </section>
+        <section class="device-drawer-section" aria-labelledby="device-trend-heading">
+          <header class="device-drawer-status device-trend-header">
+            <h2 id="device-trend-heading" class="app-panel-title">实时趋势</h2>
+            <el-select
+              size="small"
+              v-model="selected"
+              multiple
+              collapse-tags
+              collapse-tags-tooltip
+              aria-label="机组趋势变量"
+              class="device-trend-select"
+            >
+              <el-option
+                v-for="metric in metrics"
+                :key="metric.key"
+                :value="metric.key"
+                :label="metric.label"
+              />
+            </el-select>
+          </header>
+          <el-empty
+            v-if="!online || !frames.length || !selected.length"
+            :description="
+              !online
+                ? '通信中断，暂无有效实时数据'
+                : !selected.length
+                  ? '请选择观测变量'
+                  : '等待实时数据'
+            "
+          />
+          <WorkbenchChart
+            v-else
+            :option="option"
+            :style="{ '--trend-lanes-height': chartHeight + 'px' }"
+            :label="unit.id + ' 实时趋势 · 共享时间轴'"
+            :last-sample="frames[frames.length - 1]?.at"
+            :structure-key="unit.id + ':' + selected.join(',')"
+            merge-live
+            class="device-trend-chart"
+          />
+        </section>
+      </div>
     </div>
   </el-drawer>
 </template>
@@ -552,7 +474,7 @@ const option = computed<EChartsOption>(() => {
 }
 .device-info-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 6rem), 1fr));
   gap: var(--app-space-2) var(--app-space-3);
   margin: 0;
   padding: var(--app-space-3);
@@ -565,7 +487,7 @@ const option = computed<EChartsOption>(() => {
   font-size: var(--app-font-caption);
 }
 .device-info-grid dd {
-  margin: var(--app-space-1) 0 0;
+  margin: 0;
   color: var(--app-text-primary);
   font-variant-numeric: tabular-nums;
   font-size: var(--app-font-body);
@@ -591,78 +513,49 @@ const option = computed<EChartsOption>(() => {
   gap: var(--app-space-1) var(--app-space-2);
   padding-block: var(--app-space-1);
 }
-.device-control-board {
-  display: grid;
-  gap: var(--app-space-2);
+.device-drawer {
   container-type: inline-size;
 }
-.device-control-group {
+.device-drawer-lower {
   display: grid;
-  align-content: start;
-  min-width: 0;
-  border: 1px solid var(--app-border-soft);
-  border-radius: var(--app-panel-radius);
-  background: var(--app-bg-surface);
-}
-.device-control-group-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--app-space-2);
-  padding: var(--app-space-2) var(--app-space-3);
-  background: var(--app-bg-subtle);
-  border-block-end: 1px solid var(--app-border-soft);
-  border-start-start-radius: inherit;
-  border-start-end-radius: inherit;
-}
-.device-control-group-head h3 {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--app-space-1);
-  margin: 0;
-  font-size: var(--app-font-body);
-  font-weight: var(--app-font-weight-semibold);
-}
-.device-control-group-head .el-icon {
-  color: var(--app-status-info);
+  align-items: start;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--app-space-3);
 }
 .device-control-fields {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
-  gap: var(--app-space-2) var(--app-space-3);
-  padding: var(--app-space-2) var(--app-space-3) var(--app-space-3);
-}
-.device-control-pair {
-  display: grid;
   gap: var(--app-space-2);
+  align-content: start;
+  padding: var(--app-space-3);
+  border: 1px solid var(--app-border-soft);
+  border-radius: var(--app-control-radius);
+  background: var(--app-bg-subtle);
 }
 .device-command {
   display: grid;
-  align-content: start;
   gap: var(--app-space-1);
   min-width: 0;
-}
-.device-command-caption {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--app-space-1);
-  min-block-size: var(--app-space-4);
 }
 .device-command-row .el-button {
   margin-inline-start: 0;
 }
 .device-command-row .el-input-number {
-  flex: 1 1 4.5rem;
+  flex: 1 1 4rem;
   width: var(--app-control-width-short);
   min-width: 0;
 }
-@container (min-width: 45rem) {
-  .device-control-pair {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+.device-control-fields .device-angle-rule {
+  margin: 0;
+  color: var(--app-text-secondary);
+  font-size: var(--app-font-caption);
+}
+@container (min-width: 41rem) {
+  .device-drawer-lower {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
   }
-  .device-control-operation .device-control-fields {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.5fr);
+  .device-drawer-lower > :last-child {
+    border-inline-start: 1px solid var(--app-border-soft);
+    padding-inline-start: var(--app-space-3);
   }
 }
 .device-trend-select {

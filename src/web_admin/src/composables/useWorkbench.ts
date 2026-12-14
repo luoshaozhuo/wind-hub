@@ -36,6 +36,9 @@ export function useEnergyWorkbench(farm: string, seeded: () => boolean) {
   const query = useQuery({
     queryKey: key,
     queryFn: () => workbenchApi.energy(farm),
+    refetchInterval: (query) =>
+      query.state.data?.devices.some((unit) => unit.monitor.restartAt != null) ? 1000 : false,
+    refetchIntervalInBackground: true,
     enabled: computed(() => WORKBENCH_MOCK && seeded()),
     retry: false,
   })

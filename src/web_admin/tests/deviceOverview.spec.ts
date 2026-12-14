@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { resolveLocation } from '../src/domain/workspaces'
 import {
+  deviceControlMode,
   deviceMonitorReading,
   deviceMonitorWindow,
   deviceTileSnapshot,
@@ -11,7 +12,11 @@ import {
   withDemoGridRequests,
 } from '../src/domain/deviceOverview'
 import { energyWindow, sampleEnergyFrame } from '../src/domain/energyTelemetry'
-import { applyEnergyOperation, makeEnergyState } from '../src/mocks/energyConsole'
+import {
+  applyEnergyOperation,
+  makeEnergyState,
+  settleEnergyRestarts,
+} from '../src/mocks/energyConsole'
 
 const at = 1_790_000_000_000
 const device = 'WTG-01'
@@ -239,5 +244,75 @@ describe('设备总览 Mock', () => {
     applyEnergyOperation(state, { action: 'set-unit-mode', device, mode: 'follow-farm' }, at + 8000)
     applyEnergyOperation(state, { action: 'set-target', channel: 'P', target: 6000 }, at + 10_000)
     expect(state.feedback).toMatchObject({ status: 'limited', actual: 4150 })
+  })
+})
+
+describe('设备总览三种控制模式与模拟重启', () => {
+  it('模式切换不发指令，就地锁定远程操作，中央监控保留停机姿态联锁', () => {
+    const state = start()
+    const unit = state.devices[0]!
+    expect(deviceControlMode(unit)).toBe('follow-farm')
+    expect(
+      applyEnergyOperation(state, { action: 'set-device-control-mode', device, mode: 'local' }, at),
+    ).toBeUndefined()
+    expect(deviceControlMode(unit)).toBe('local')
+    expect(state.telemetry.changes).toHaveLength(0)
+    expect(
+      applyEnergyOperation(state, { action: 'set-unit-running', device, running: false }, at)
+        ?.status,
+    ).toBe(409)
+    expect(applyEnergyOperation(state, { action: 'restart-unit', device }, at)?.status).toBe(409)
+    expect(
+      applyEnergyOperation(
+        state,
+        { action: 'set-device-control-mode', device, mode: 'central' },
+        at,
+      ),
+    ).toBeUndefined()
+    expect(deviceControlMode(unit)).toBe('central')
+    expect(
+      applyEnergyOperation(
+        state,
+        { action: 'set-unit-angle', device, axis: 'pitch', degrees: 12 },
+        at,
+      )?.status,
+    ).toBe(409)
+    expect(
+      applyEnergyOperation(state, { action: 'set-unit-running', device, running: false }, at),
+    ).toBeUndefined()
+    expect(
+      applyEnergyOperation(
+        state,
+        { action: 'set-unit-angle', device, axis: 'pitch', degrees: 12 },
+        at,
+      ),
+    ).toBeUndefined()
+    expect(unit.monitor.pitchDeg).toBe(12)
+  })
+  it('运行机组重启经过停机和恢复；期间不接受重复重启；失联不自动复起', () => {
+    const state = start()
+    const unit = state.devices[0]!
+    expect(applyEnergyOperation(state, { action: 'restart-unit', device }, at)).toBeUndefined()
+    expect(unit.monitor).toMatchObject({
+      running: false,
+      gridConnected: false,
+      restartAt: at + 5000,
+    })
+    expect(applyEnergyOperation(state, { action: 'restart-unit', device }, at + 1000)?.status).toBe(
+      409,
+    )
+    settleEnergyRestarts(state, at + 4999)
+    expect(unit.monitor.running).toBe(false)
+    settleEnergyRestarts(state, at + 5000)
+    expect(unit.monitor).toMatchObject({ running: true, gridConnected: true })
+    expect(unit.monitor.restartAt).toBeUndefined()
+    expect(unit.measuredKw).toBe(1610)
+    expect(
+      applyEnergyOperation(state, { action: 'restart-unit', device }, at + 6000),
+    ).toBeUndefined()
+    unit.communicating = false
+    settleEnergyRestarts(state, at + 11_000)
+    expect(unit.monitor.running).toBe(false)
+    expect(unit.monitor.restartAt).toBeUndefined()
   })
 })

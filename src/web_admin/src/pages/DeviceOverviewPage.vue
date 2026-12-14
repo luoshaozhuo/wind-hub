@@ -161,7 +161,10 @@ async function submit(operation: EnergyOperation, label: string) {
   } finally {
     confirming.value = false
   }
-  operate(operation, { onSuccess: () => ElMessage.success('模拟操作完成') })
+  operate(operation, {
+    onSuccess: () =>
+      ElMessage.success(operation.action === 'restart-unit' ? '模拟重启已开始' : '模拟操作完成'),
+  })
 }
 </script>
 
@@ -300,7 +303,6 @@ async function submit(operation: EnergyOperation, label: string) {
         :frames="deviceFrames"
         :live-frame="snapshot"
         :busy="busy"
-        :authorization-enabled="data.enabled"
         @operation="submit"
       />
     </template>
