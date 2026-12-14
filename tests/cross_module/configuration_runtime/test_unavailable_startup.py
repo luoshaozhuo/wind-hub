@@ -13,10 +13,20 @@ pytestmark = [pytest.mark.cross_module, pytest.mark.reliability, pytest.mark.moc
 
 
 @pytest.mark.parametrize(
-    "module", ["collector", "sink_service", "commander", "data_generator", "industrial_gateway", "storage_service"]
+    "module",
+    [
+        "collector",
+        "sink_service",
+        "commander",
+        "data_generator",
+        "industrial_gateway",
+        "storage_service",
+    ],
 )
 @pytest.mark.asyncio
-async def test_no_business_server_before_configuration(module: str, monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_no_business_server_before_configuration(
+    module: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
     implementation = import_module(f"{module}.main")
     attempts: asyncio.Queue[str] = asyncio.Queue()
 

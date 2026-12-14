@@ -132,11 +132,7 @@ def _power_model(binding: config_pb.EnergyDeviceBinding) -> None:
         for knot in knots:
             _finite(knot.wind_speed_m_s, "wind speed")
             _finite(knot.power_kw, "wind power")
-            if (
-                knot.wind_speed_m_s < 0
-                or knot.wind_speed_m_s <= speed
-                or knot.power_kw < 0
-            ):
+            if knot.wind_speed_m_s < 0 or knot.wind_speed_m_s <= speed or knot.power_kw < 0:
                 raise ValueError("wind knots must be increasing and nonnegative")
             speed = knot.wind_speed_m_s
     elif model == "photovoltaic":
@@ -246,7 +242,8 @@ def _allocation_options(policy: config_pb.EnergyAllocationPolicyOptions) -> None
     bases: set[int] = set()
     for part in policy.weight_components:
         if (
-            part.basis not in (
+            part.basis
+            not in (
                 config_pb.ENERGY_WEIGHT_EQUAL,
                 config_pb.ENERGY_WEIGHT_RATED,
                 config_pb.ENERGY_WEIGHT_AVAILABLE,

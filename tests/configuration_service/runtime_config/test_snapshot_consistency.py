@@ -32,9 +32,7 @@ def _cell(value: object) -> bytes:
 
 
 def _reference(db: sqlite3.Connection) -> str:
-    names = sorted(
-        name[5:].lower() + "_view" for name, code in pb.ViewType.items() if code > 0
-    )
+    names = sorted(name[5:].lower() + "_view" for name, code in pb.ViewType.items() if code > 0)
     document = bytearray(_frame(b"windhub.configuration.views.v1"))
     for name in names:
         columns = db.execute(f'PRAGMA table_info("{name}")').fetchall()
@@ -63,7 +61,9 @@ def test_concurrent_commit_does_not_mix_view_hash_and_runtime_dto(
     with closing(sqlite3.connect(migrated_seed)) as writer:
         assert writer.execute("PRAGMA journal_mode=WAL").fetchone()[0] == "wal"
         before = _reference(writer)
-        port = writer.execute("SELECT port FROM serv_collector WHERE id=?", (service,)).fetchone()[0]
+        port = writer.execute("SELECT port FROM serv_collector WHERE id=?", (service,)).fetchone()[
+            0
+        ]
 
         def commit_before_hash(snapshot: sqlite3.Connection) -> str:
             assert snapshot.in_transaction

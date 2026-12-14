@@ -26,7 +26,9 @@ class _Forwarder:
 
 
 @pytest.mark.asyncio
-async def test_sink_lease_partial_update_and_stale_generation(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_sink_lease_partial_update_and_stale_generation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     token = "test-only-sink-" + "x" * 32
     key = "WIND_HUB_GATEWAY_SINK_TOKEN"
     monkeypatch.setenv(key, token)

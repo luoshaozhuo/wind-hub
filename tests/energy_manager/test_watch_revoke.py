@@ -359,7 +359,9 @@ async def test_calculation_allocation_and_execution_keep_cycle_identity() -> Non
         include_output=True,
     )
     commands = energy.ControlExecutionWatchFilter(farm_id="farm-a", device_ids=["dev-a"])
-    observed, first = await _open_stream(hub, _request(topic, selected), _Context(), frozenset({"dev-a"}))
+    observed, first = await _open_stream(
+        hub, _request(topic, selected), _Context(), frozenset({"dev-a"})
+    )
     results, receipt = await _open_stream(
         hub, _request(execution, commands), _Context(), frozenset({"dev-a"})
     )
@@ -386,7 +388,11 @@ async def test_calculation_allocation_and_execution_keep_cycle_identity() -> Non
         await hub.publish(topic, calculation, digest)
         await hub.publish(topic, allocation, digest)
         await hub.publish(execution, update, digest)
-        frames = [await asyncio.wait_for(first, 2), await _first_frame(observed), await asyncio.wait_for(receipt, 2)]
+        frames = [
+            await asyncio.wait_for(first, 2),
+            await _first_frame(observed),
+            await asyncio.wait_for(receipt, 2),
+        ]
         for frame, expected in zip(frames, (calculation, allocation, update), strict=True):
             assert frame.config_hash == digest
             decoded = type(expected)()

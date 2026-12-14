@@ -91,7 +91,9 @@ async def _exercise_dead_letter(
             await client.close()
             await asyncio.to_thread(restart.stop_container, "nats")
             await asyncio.to_thread(restart.start_container, "nats")
-        observer = await nats.connect(nats_service, max_reconnect_attempts=10, reconnect_time_wait=0.5)
+        observer = await nats.connect(
+            nats_service, max_reconnect_attempts=10, reconnect_time_wait=0.5
+        )
         cleanup.push_async_callback(observer.close)
         reader = observer.jetstream()
         async with asyncio.timeout(15):

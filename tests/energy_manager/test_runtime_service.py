@@ -1229,14 +1229,18 @@ async def test_reload_preserves_active_generation_across_rejected_candidates(
                 timeout=15,
             )
             assert reply.result == expected, reply
-            status = await stub.GetServiceStatus(common.Empty(), metadata=_meta(QUERY_TOKEN), timeout=5)
+            status = await stub.GetServiceStatus(
+                common.Empty(), metadata=_meta(QUERY_TOKEN), timeout=5
+            )
             assert reply.config_hash == digest == status.config_hash == (await active()).config_hash
 
         old = await active()
         await reload_and_check("same", common.RELOAD_UNCHANGED, old.config_hash)
         with contextlib.closing(sqlite3.connect(database)) as db:
             with db:
-                db.execute("UPDATE inst_sink SET description='unrelated-change' WHERE id='ems_redis'")
+                db.execute(
+                    "UPDATE inst_sink SET description='unrelated-change' WHERE id='ems_redis'"
+                )
             observed = ConfigurationReader(database).get_runtime_config(
                 config.SERVICE_ENERGY_MANAGER, SERVICE_ID
             )
@@ -1244,10 +1248,15 @@ async def test_reload_preserves_active_generation_across_rejected_candidates(
             await reload_and_check("global", common.RELOAD_APPLIED, observed.config_hash)
             assert (await active()).applied_config == old.applied_config
             with db:
-                db.execute("UPDATE serv_energy_manager SET port=? WHERE id=?", (_free_port(), SERVICE_ID))
+                db.execute(
+                    "UPDATE serv_energy_manager SET port=? WHERE id=?", (_free_port(), SERVICE_ID)
+                )
             await reload_and_check("port", common.RELOAD_RESTART_REQUIRED, observed.config_hash)
             with db:
-                db.execute("UPDATE serv_energy_manager_mode SET options=X'FF' WHERE service_id=?", (SERVICE_ID,))
+                db.execute(
+                    "UPDATE serv_energy_manager_mode SET options=X'FF' WHERE service_id=?",
+                    (SERVICE_ID,),
+                )
             await reload_and_check("invalid", common.RELOAD_FAILED, observed.config_hash)
         assert (await active()).applied_config == old.applied_config
         assert not stack.commander.submissions

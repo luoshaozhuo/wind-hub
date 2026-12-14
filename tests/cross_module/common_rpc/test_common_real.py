@@ -218,13 +218,24 @@ def test_commander_query_pages_match_cli_without_command_submission(
             device = page.devices[0]
             assert device.device_id and device.device_id not in devices
             devices.add(device.device_id)
-            actual = stub.GetDevice(common.ObjectId(id=device.device_id), metadata=metadata, timeout=10)
+            actual = stub.GetDevice(
+                common.ObjectId(id=device.device_id), metadata=metadata, timeout=10
+            )
             assert actual.device == device
             result = CliRunner().invoke(
-                app, ["call", service_id, "GetDevice", "--request", json.dumps({"id": device.device_id})]
+                app,
+                [
+                    "call",
+                    service_id,
+                    "GetDevice",
+                    "--request",
+                    json.dumps({"id": device.device_id}),
+                ],
             )
             assert result.exit_code == 0
-            data = json.loads(next(line for line in result.output.splitlines() if line.startswith("{")))
+            data = json.loads(
+                next(line for line in result.output.splitlines() if line.startswith("{"))
+            )
             assert data["device"]["device_id"] == device.device_id
             assert data["device"]["revision"] == device.revision
             points: set[str] = set()
@@ -234,7 +245,9 @@ def test_commander_query_pages_match_cli_without_command_submission(
                 assert token not in point_tokens
                 point_tokens.add(token)
                 subset = stub.ListPoints(
-                    command.ListPointsRequest(device_id=device.device_id, page_size=32, page_token=token),
+                    command.ListPointsRequest(
+                        device_id=device.device_id, page_size=32, page_token=token
+                    ),
                     metadata=metadata,
                     timeout=10,
                 )

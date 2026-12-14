@@ -444,14 +444,14 @@ async def test_integer_aggregate_matches_independent_sql(operation: str) -> None
     with closing(sqlite3.connect(":memory:")) as db:
         db.execute("CREATE TABLE samples(t INTEGER, value INTEGER, good INTEGER)")
         db.executemany("INSERT INTO samples VALUES (?,?,?)", samples)
-        expected = db.execute(
-            f"SELECT {operation}(value) FROM samples WHERE good=1"
-        ).fetchone()[0]
+        expected = db.execute(f"SELECT {operation}(value) FROM samples WHERE good=1").fetchone()[0]
     history = Mock()
     history.query = AsyncMock(
         return_value=WideHistoryPage(
             rows=tuple(
-                WideHistoryRow(t, (("status", v, PointQuality.GOOD if q == 1 else PointQuality.BAD),))
+                WideHistoryRow(
+                    t, (("status", v, PointQuality.GOOD if q == 1 else PointQuality.BAD),)
+                )
                 for t, v, q in samples
             ),
             next_page_token="",

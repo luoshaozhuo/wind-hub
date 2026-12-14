@@ -18,13 +18,17 @@ from storage_service.infrastructure.adapters.outbound.kafka_consumer import Kafk
 from tests.fixtures.services.r5_stack import R5Stack
 from tests.storage_service.ingestion.test_backend_multitable_real import (
     SAMPLE_TIME_US,
-    _DriverProbe,
-    _StatementProbe,
     _assert_full_row,
+    _DriverProbe,
     _environment,
     _record,
     _schema,
+    _StatementProbe,
+)
+from tests.storage_service.ingestion.test_backend_multitable_real import (
     driver as driver,
+)
+from tests.storage_service.ingestion.test_backend_multitable_real import (
     stack as stack,
 )
 from tests.storage_service.ingestion.test_kafka_real import _wait_offset
@@ -40,7 +44,10 @@ pytestmark = [
 
 @pytest.mark.asyncio
 async def test_sink_ack_precedes_storage_commit_and_physical_readback(
-    stack: R5Stack, driver: _DriverProbe, tmp_path: Path, record_property
+    stack: R5Stack,  # noqa: F811  # pytest 夹具经模块级导入注册，参数注入同名
+    driver: _DriverProbe,  # noqa: F811  # 同上：夹具注册导入与参数注入同名
+    tmp_path: Path,
+    record_property,
 ) -> None:
     suffix = uuid4().hex
     topic = f"history-{suffix}"
@@ -75,7 +82,9 @@ async def test_sink_ack_precedes_storage_commit_and_physical_readback(
         runner = None
         try:
             await admin.start()
-            await admin.create_topics([NewTopic(name=topic, num_partitions=1, replication_factor=1)])
+            await admin.create_topics(
+                [NewTopic(name=topic, num_partitions=1, replication_factor=1)]
+            )
             await producer.open()
             for offset, farm in enumerate(farms):
                 record = _record(

@@ -79,11 +79,7 @@ class PfrRateLimiter:
         self._last_input = baseline
 
     def apply(self, *, target: float, source_timestamp: float) -> float:
-        if (
-            not self._history
-            or not math.isfinite(target)
-            or not math.isfinite(source_timestamp)
-        ):
+        if not self._history or not math.isfinite(target) or not math.isfinite(source_timestamp):
             raise PfrTargetError("invalid PFR rate-limit state or target")
         last_time, last_target = self._history[-1]
         # 同一源样本以原始目标判重，限幅后的输出只用于后续变化量计算。

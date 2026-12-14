@@ -684,8 +684,6 @@ def test_joint_transition_checks_inflight_corners_and_candidate_identity() -> No
 def test_large_reservations_are_checked_before_interval_clipping() -> None:
     from energy_manager.domain.exceptions import DeviceStateError
 
-    model = DeviceCapability(
-        CapabilityKind.APPARENT_CIRCLE, Interval(0, 1), Interval(0, 1), 1e300
-    )
+    model = DeviceCapability(CapabilityKind.APPARENT_CIRCLE, Interval(0, 1), Interval(0, 1), 1e300)
     with pytest.raises(DeviceStateError, match="reservation"):
         model.rectangle(CapabilityPolicy.RESERVED_CAPACITY, p_reserve=9e299, q_reserve=9e299)
