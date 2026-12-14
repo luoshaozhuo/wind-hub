@@ -172,7 +172,11 @@ async def test_native_write_order_and_request_replay(control, protocol):
                 (command,) = await executor.accept([spec], **request)
                 result = await wait_for_result(executor, command, timeout=10)
                 assert result.state is CommandState.SUCCEEDED, (
-                    protocol, index, result.error_code, result.error_message, await read()
+                    protocol,
+                    index,
+                    result.error_code,
+                    result.error_message,
+                    await read(),
                 )
                 (again,) = await executor.accept([spec], **request)
                 assert again.command_id == command.command_id
