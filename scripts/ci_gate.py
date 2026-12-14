@@ -186,9 +186,7 @@ def fast_gate(part: str, targets: str) -> bool:
         checks = [
             (
                 target,
-                _python_module(
-                    "pytest", "tests", "-q", "-m", f"{target} and {DEVELOPMENT_MARKER}"
-                ),
+                _python_module("pytest", "tests", "-q", "-m", f"{target} and {DEVELOPMENT_MARKER}"),
             )
             for target in dict.fromkeys(selected)
         ]
