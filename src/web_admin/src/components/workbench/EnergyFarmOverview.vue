@@ -98,6 +98,17 @@ const option = computed<EChartsOption>(() => {
     }),
   }
 })
+const cursorPoints = computed(() => {
+  const frame = props.cursor && props.frames.find(({ at }) => at === props.cursor?.at)
+  if (!frame) return []
+  const palette = workbenchTrendPalette()
+  return series.flatMap(({ axis }, i) => {
+    const value = frame.farm[i >= 3 ? i + 1 : i]
+    return typeof value === 'number' && Number.isFinite(value)
+      ? [{ at: frame.at, value, axis, seriesIndex: i, color: palette[i]! }]
+      : []
+  })
+})
 </script>
 
 <template>
@@ -106,6 +117,7 @@ const option = computed<EChartsOption>(() => {
     :option="option"
     :style="{ '--trend-lanes-height': chartHeight + 'px' }"
     :label="label"
+    :cursor-points="cursorPoints"
     :last-sample="frames[frames.length - 1]?.at"
     :legend-preference="preferenceScope"
     merge-live

@@ -1,3 +1,6 @@
+import { shallowMount } from '@vue/test-utils'
+import EnergyFarmOverview from '../src/components/workbench/EnergyFarmOverview.vue'
+import WorkbenchChart from '../src/components/workbench/WorkbenchChart.vue'
 import { describe, expect, it } from 'vitest'
 import { summarizeControlScope, summarizeFarmDevices } from '../src/domain/energyFarmOverview'
 import type { FarmOverviewDevice } from '../src/domain/energyFarmOverview'
@@ -40,6 +43,39 @@ describe('全场概览', () => {
   it('没有在线风速时不以 0 替代缺失值', () => {
     const result = summarizeFarmDevices([turbine(1, 20, true, false)])
     expect(result.wind.every((value) => value === undefined)).toBe(true)
+  })
+})
+
+describe('全场趋势联动取点', () => {
+  it('随联动游标显示有效点，清除游标后不保留圆圈', async () => {
+    const chart = shallowMount(EnergyFarmOverview, {
+      props: {
+        frames: [{ at: 1000, farm: [4700, 250, 7.2, null, null, null], units: {} }],
+        minutes: 10,
+        take: false,
+        preferenceScope: 'farm-cursor-test',
+        cursor: { at: 1000, index: 0, id: 'WTG-01' },
+      },
+    })
+    const plot = chart.getComponent(WorkbenchChart)
+    expect(plot.props('linkTimeCursor')).toBe(true)
+    expect(plot.props('timeCursor')).toEqual({ at: 1000, index: 0, source: false })
+    expect(plot.props('option').series).toMatchObject(
+      [4700, 250, 7.2, null, null].map((value) => ({
+        symbol: 'none',
+        showSymbol: false,
+        connectNulls: false,
+        data: [[1000, value]],
+      })),
+    )
+    expect(plot.props('cursorPoints')).toMatchObject([
+      { at: 1000, value: 4700, axis: 0 },
+      { at: 1000, value: 250, axis: 1 },
+      { at: 1000, value: 7.2, axis: 2 },
+    ])
+    await chart.setProps({ cursor: undefined })
+    expect(plot.props('cursorPoints')).toEqual([])
+    chart.unmount()
   })
 })
 
