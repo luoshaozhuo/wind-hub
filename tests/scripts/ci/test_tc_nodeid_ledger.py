@@ -28,8 +28,7 @@ LEDGER: dict[str, tuple[str, ...]] = {
         "::test_commander_query_pages_match_cli_without_command_submission",
     ),
     "SINK-TC-01": (
-        "tests/sink_service/redis/test_redis_ttl.py"
-        "::test_redis_preserves_non_good_quality[bad]",
+        "tests/sink_service/redis/test_redis_ttl.py" "::test_redis_preserves_non_good_quality[bad]",
         "tests/sink_service/redis/test_redis_ttl.py"
         "::test_redis_preserves_non_good_quality[uncertain]",
     ),
