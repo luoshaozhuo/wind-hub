@@ -139,17 +139,17 @@ def _require_control_token_pair(
         entries = [
             item.split("=", 1)[1] for item in state["Config"]["Env"] if item.startswith(name + "=")
         ]
-        assert (
-            len(entries) == 1 and len(entries[0]) >= 32
-        ), f"BLOCKED: isolated container credential {name} is not provisioned"
+        assert len(entries) == 1 and len(entries[0]) >= 32, (
+            f"BLOCKED: isolated container credential {name} is not provisioned"
+        )
         return entries[0]
 
     source = credential(gateway, "WIND_HUB_GATEWAY_COMMANDER_TOKEN")
     target = credential(commander_state, "WIND_HUB_COMMANDER_GATEWAY_TOKEN")
     test_caller = require_token(query_token_env)
-    assert hmac.compare_digest(source, target) and hmac.compare_digest(
-        source, test_caller
-    ), "BLOCKED: G1 outbound / Commander inbound / test gateway-query tokens differ"
+    assert hmac.compare_digest(source, target) and hmac.compare_digest(source, test_caller), (
+        "BLOCKED: G1 outbound / Commander inbound / test gateway-query tokens differ"
+    )
 
 
 def _require_commander_gateway_query(config: dict, device_id: str, expected_hash: str) -> int:
@@ -170,9 +170,9 @@ def _require_commander_gateway_query(config: dict, device_id: str, expected_hash
             .GetDevice(common.ObjectId(id=device_id), metadata=_metadata(credential), timeout=10)
             .device
         )
-    assert (
-        device.device_id == device_id and device.revision == expected_hash
-    ), "BLOCKED: Gateway caller cannot read the current Commander target"
+    assert device.device_id == device_id and device.revision == expected_hash, (
+        "BLOCKED: Gateway caller cannot read the current Commander target"
+    )
     assert 1 <= current.service.port <= 65535
     return int(current.service.port)
 
@@ -188,14 +188,14 @@ def _require_modbus_g1_control_mapping(
     dto = config_pb.GatewayRuntimeConfig()
     assert response.applied_config.Unpack(dto), "BLOCKED: G1 has no active Gateway DTO"
     tasks = [task for task in dto.tasks if task.id == ingress["gateway_id"]]
-    assert (
-        len(tasks) == 1 and tasks[0].effective_enabled
-    ), "BLOCKED: active G1 control task is missing"
+    assert len(tasks) == 1 and tasks[0].effective_enabled, (
+        "BLOCKED: active G1 control task is missing"
+    )
     task = tasks[0]
     devices = [device for device in dto.devices if device.device_id == task.device_id]
-    assert (
-        len(devices) == 1 and devices[0].protocol == "modbus"
-    ), "BLOCKED: DCEMS G1 must serve Modbus independently of PLC protocol"
+    assert len(devices) == 1 and devices[0].protocol == "modbus", (
+        "BLOCKED: DCEMS G1 must serve Modbus independently of PLC protocol"
+    )
     table = next(
         (item for item in dto.point_tables if item.table_name == devices[0].point_table_name),
         None,
@@ -204,23 +204,23 @@ def _require_modbus_g1_control_mapping(
     controls = {field.column: decode_scalar(field.value) for field in task.control_parameters}
     settings = json.loads(controls["control"])
     remote = settings["target"]["endpoint"]
-    assert isinstance(remote, str) and remote.rpartition(":")[2] == str(
-        commander_port
-    ), "BLOCKED: G1 Commander target port differs from the active Commander listener"
-    assert (
-        settings["target"]["token_env"] == "WIND_HUB_GATEWAY_COMMANDER_TOKEN"
-    ), "BLOCKED: G1 control must use its dedicated Commander Gateway identity"
+    assert isinstance(remote, str) and remote.rpartition(":")[2] == str(commander_port), (
+        "BLOCKED: G1 Commander target port differs from the active Commander listener"
+    )
+    assert settings["target"]["token_env"] == "WIND_HUB_GATEWAY_COMMANDER_TOKEN", (
+        "BLOCKED: G1 control must use its dedicated Commander Gateway identity"
+    )
     matches = [
         mapping for mapping in settings["mappings"] if mapping["variable_id"] == control_point
     ]
     assert len(matches) == 1, "BLOCKED: G1 command register has no unique mapping"
     target = matches[0]
-    assert (
-        target.get("target_device_id") or task.device_id == target_device_id
-    ), "BLOCKED: cross-protocol Commander route requires an explicit target device"
-    assert (
-        target.get("target_device_id", task.device_id) == target_device_id
-    ), "BLOCKED: G1 control mapping targets the wrong physical PLC"
+    assert target.get("target_device_id") or task.device_id == target_device_id, (
+        "BLOCKED: cross-protocol Commander route requires an explicit target device"
+    )
+    assert target.get("target_device_id", task.device_id) == target_device_id, (
+        "BLOCKED: G1 control mapping targets the wrong physical PLC"
+    )
 
 
 def _request_id(before: set[str], config: dict, *, issued_at: datetime) -> str:
@@ -241,15 +241,29 @@ def _request_id(before: set[str], config: dict, *, issued_at: datetime) -> str:
 
 
 def _settled(config: dict, request_id: str) -> commander.GetRequestResultResponse:
-    with grpc.insecure_channel(config["endpoint"]) as channel:
+    return _query_settled(config["endpoint"], request_id, config["gateway_query_token_env"])
+
+
+def _query_settled(
+    endpoint: str, request_id: str, token_env: str
+) -> commander.GetRequestResultResponse:
+    """按原提交者身份查结算结果，绝不重新提交命令。"""
+    with grpc.insecure_channel(endpoint) as channel:
         rpc = commander_rpc.CommanderServiceStub(channel)
         deadline = time.monotonic() + 35
         while time.monotonic() < deadline:
-            result = rpc.GetRequestResult(
-                commander.GetRequestResultRequest(request_id=request_id),
-                metadata=_metadata(config["gateway_query_token_env"]),
-                timeout=10,
-            )
+            # Gateway 事件可能先于 Commander 持久化。仅重查原请求，禁止重发控制。
+            try:
+                result = rpc.GetRequestResult(
+                    commander.GetRequestResultRequest(request_id=request_id),
+                    metadata=_metadata(token_env),
+                    timeout=min(10, max(0.01, deadline - time.monotonic())),
+                )
+            except grpc.RpcError as exc:
+                if exc.code() != grpc.StatusCode.NOT_FOUND or time.monotonic() >= deadline:
+                    raise
+                time.sleep(0.25)
+                continue
             if result.state in {
                 "SUCCEEDED",
                 "FAILED",

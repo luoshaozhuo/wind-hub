@@ -22,6 +22,7 @@ from tests.e2e.test_three_exit import (
     _dcems,
     _matching,
     _redis,
+    _RedisWindow,
     _storage,
     _tdengine,
     _truth,
@@ -47,11 +48,11 @@ def _storage_stats(config: dict[str, Any]) -> storage.GetStorageStatsResponse:
 
 
 def _outlets(
-    config: dict[str, Any], start: datetime, end: datetime
+    config: dict[str, Any], start: datetime, end: datetime, window: _RedisWindow | None = None
 ) -> dict[str, list[dict[str, Any]]]:
     return {
         "dcems": _dcems(config["dcems"]),
-        "redis": _redis(config["redis"]),
+        "redis": window.observe(config["redis"]) if window else _redis(config["redis"]),
         "tdengine": _tdengine(config["tdengine"]),
         "storage_rpc": _storage(config["storage"], start, end),
     }
@@ -67,7 +68,7 @@ def _one_source_at_every_exit(
     return next(
         (
             source
-            for source in truth
+            for source in reversed(truth)
             if all(
                 _matching([source], observed, seconds=seconds, relative=relative)
                 for observed in outlets.values()
@@ -102,16 +103,19 @@ def test_fault_recovers_every_final_exit_without_replacing_source(
         )
         assert started.accepted and started.generation_id, started
         try:
+            window = _RedisWindow(beginning)
             baseline_deadline = time.monotonic() + 90
             while time.monotonic() < baseline_deadline:
                 baseline = _truth(source, started.generation_id, beginning)
-                if baseline and _one_source_at_every_exit(
+                if not baseline:
+                    time.sleep(0.2)
+                    continue
+                if _one_source_at_every_exit(
                     baseline,
-                    _outlets(config, beginning, beginning + timedelta(minutes=5)),
+                    _outlets(config, beginning, beginning + timedelta(minutes=5), window),
                     config["tolerance"],
                 ):
                     break
-                time.sleep(2)
             else:
                 pytest.fail(f"baseline three-outlet chain not ready before {fault} injection")
 
@@ -127,6 +131,7 @@ def test_fault_recovers_every_final_exit_without_replacing_source(
                 _recover(container, project)
 
             recovered_at = datetime.now(UTC)
+            window = _RedisWindow(recovered_at)
             deadline = time.monotonic() + 150
             observed: dict[str, list[dict[str, Any]]] = {}
             matched: dict[str, Any] | None = None
@@ -135,6 +140,7 @@ def test_fault_recovers_every_final_exit_without_replacing_source(
                     config,
                     injected_at - timedelta(seconds=1),
                     recovered_at + timedelta(minutes=5),
+                    window,
                 )
                 truth = [
                     item
@@ -145,9 +151,9 @@ def test_fault_recovers_every_final_exit_without_replacing_source(
                 if matched:
                     break
                 time.sleep(2)
-            assert (
-                matched is not None
-            ), f"{fault}: no single post-fault source sample reached all independent outlets"
+            assert matched is not None, (
+                f"{fault}: no single post-fault source sample reached all independent outlets"
+            )
             deadline = time.monotonic() + 120
             after = _storage_stats(storage_cfg)
             while (after.buffer_rows or sum(p.lag for p in after.partitions)) and (

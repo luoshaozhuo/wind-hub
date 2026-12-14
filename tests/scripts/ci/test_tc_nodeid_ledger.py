@@ -109,7 +109,7 @@ LEDGER: dict[str, tuple[str, ...]] = {
     "SINK-TC-01": (
         "tests/cross_module/test_sink_gateway_leases.py"
         "::test_independent_g1_watchdog_and_previous_process_lease",
-        "tests/sink_service/redis/test_redis_ttl.py" "::test_redis_preserves_non_good_quality[bad]",
+        "tests/sink_service/redis/test_redis_ttl.py::test_redis_preserves_non_good_quality[bad]",
         "tests/sink_service/redis/test_redis_ttl.py"
         "::test_redis_preserves_non_good_quality[uncertain]",
     ),
@@ -351,7 +351,7 @@ LEDGER: dict[str, tuple[str, ...]] = {
         "::test_int11_common_rejects_invalid_watch_topic[generator]",
         "tests/cross_module/common_rpc/test_common_real.py"
         "::test_int11_common_rejects_invalid_watch_topic[energy_manager]",
-        "tests/e2e/test_runtime_reload.py" "::test_watch_first_frame_carries_effective_status",
+        "tests/e2e/test_runtime_reload.py::test_watch_first_frame_carries_effective_status",
     ),
     "E2E-TC-001-09": (
         "tests/e2e/test_storage_levels.py"
@@ -374,7 +374,7 @@ LEDGER: dict[str, tuple[str, ...]] = {
         "::test_storage_duplicates_cannot_inflate_coverage",
     ),
     "E2E-TC-001-12": (
-        "tests/e2e/test_storage_operations.py" "::test_storage_export_has_real_completed_artifact",
+        "tests/e2e/test_storage_operations.py::test_storage_export_has_real_completed_artifact",
     ),
     "E2E-TC-001-13": (
         "tests/e2e/test_storage_operations.py"
@@ -410,8 +410,7 @@ LEDGER: dict[str, tuple[str, ...]] = {
         "::test_ctrl07_concurrent_dcems_issuance_obeys_fencing_and_identity",
     ),
     "E2E-TC-002-08": (
-        "tests/e2e/test_control_safety.py"
-        "::test_ctrl08_paused_gateway_cannot_apply_stale_oem_write",
+        "tests/e2e/test_control_safety.py::test_ctrl08_paused_gateway_cannot_apply_stale_oem_write",
     ),
     "E2E-TC-002-09": (
         "tests/e2e/test_control_safety.py"
@@ -488,7 +487,7 @@ LEDGER: dict[str, tuple[str, ...]] = {
         "::test_real_business_outage_does_not_make_stale_three_exit_data_new[dcems_server]",
     ),
     "E2E-TC-005-05": (
-        "tests/e2e/test_recovery.py" "::test_configuration_disconnect_and_recovery_is_independent",
+        "tests/e2e/test_recovery.py::test_configuration_disconnect_and_recovery_is_independent",
     ),
     "E2E-TC-005-06": (
         "tests/e2e/test_recovery.py::test_infrastructure_fault_is_confined_and_recoverable[nats]",
@@ -496,6 +495,10 @@ LEDGER: dict[str, tuple[str, ...]] = {
         "tests/e2e/test_recovery.py::test_infrastructure_fault_is_confined_and_recoverable[redis]",
         "tests/e2e/test_recovery.py"
         "::test_infrastructure_fault_is_confined_and_recoverable[tdengine]",
+    ),
+    "E2E-TC-006-01": (
+        "tests/e2e/test_energy_manager_loop.py"
+        "::test_energy_manager_agc_reaches_generator_and_returns",
     ),
     # --- Storage/Redis specialty items (测设 §7.3 / §7.4) ---
     "S-1": (
@@ -577,8 +580,7 @@ LEDGER: dict[str, tuple[str, ...]] = {
         "::test_physical_scenario_reaches_all_three_actual_outlets[E2E-06]",
     ),
     "R-8": (
-        "tests/e2e/test_recovery.py"
-        "::test_infrastructure_fault_is_confined_and_recoverable[redis]",
+        "tests/e2e/test_recovery.py::test_infrastructure_fault_is_confined_and_recoverable[redis]",
     ),
     "R-9": (
         "tests/e2e/test_runtime_reload.py"
