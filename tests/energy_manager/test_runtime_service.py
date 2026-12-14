@@ -1453,3 +1453,60 @@ async def test_reload_preserves_active_generation_across_rejected_candidates(
             await reload_and_check("invalid", common.RELOAD_FAILED, observed.config_hash)
         assert (await active()).applied_config == old.applied_config
         assert not stack.commander.submissions
+
+
+@pytest.mark.asyncio
+async def test_declared_watch_farm_snapshot_is_filtered_and_scoped(env_tokens, monkeypatch) -> None:
+    """核实扩展 Topic 清单、真实场站快照、跨场站拒绝与零控制提交。"""
+    stack = _Stack()
+    stack._commander_port = _free_port()
+    database = _seeded_database(
+        env_tokens, bind_port=stack.em_port, redis_port=stack.redis.port, cmd_port=stack._commander_port,
+    )
+    stack.commander.install_device()
+    try:
+        await stack.redis.start()
+        await stack.start_commander()
+        await stack.start_config(database)
+        await _run_serve(monkeypatch, stack)
+        assert await _wait_serving(stack)
+        assert await _wait_health(stack, "READY", timeout=6) == "READY"
+        async with stack.channel() as channel:
+            stub = common_rpc.CommonServiceStub(channel)
+            options = {"metadata": _meta(QUERY_TOKEN), "timeout": 8}
+            caps = await stub.GetCapabilities(common.Empty(), **options)
+            assert {f for f in caps.features if f.startswith("watch:")} == {
+                "watch:service.status", "watch:energy_manager.farm_statistics",
+                "watch:energy_manager.device_control", "watch:energy_manager.control_execution",
+            }
+            active = await stub.GetConfig(common.Empty(), **options)
+            request = common.WatchRequest(topic="energy_manager.farm_statistics")
+            request.filter.Pack(energy_pb.FarmStatisticsWatchFilter(farm_id="other-farm"))
+            with pytest.raises(grpc.aio.AioRpcError) as denied:
+                await stub.Watch(request, **options).read()
+            assert denied.value.code() == grpc.StatusCode.PERMISSION_DENIED
+            request.filter.Pack(energy_pb.FarmStatisticsWatchFilter(farm_id=FARM_ID, fields=["p_meas"]))
+            stream = stub.Watch(request, **options)
+            try:
+                async with asyncio.timeout(7):
+                    while True:
+                        frame = await stream.read()
+                        snapshot = energy_pb.FarmStatistics()
+                        assert frame.data.Unpack(snapshot)
+                        assert snapshot.config_hash == frame.config_hash == active.config_hash
+                        assert snapshot.farm_id == FARM_ID and snapshot.HasField("sampled_at")
+                        if snapshot.statistics:
+                            break
+                (entry,) = snapshot.statistics
+                assert entry.name == "p_meas" and entry.sample.unit == "kW"
+                assert entry.sample.valid and entry.sample.quality == energy_pb.DATA_QUALITY_GOOD
+                assert entry.sample.value.double_value == 500.0
+                assert entry.sample.HasField("source_timestamp")
+                assert not stack.commander.submissions
+            finally:
+                stream.cancel()
+    finally:
+        await _stop_serve(stack)
+        await stack.stop_config()
+        await stack.stop_commander()
+        await stack.redis.stop()

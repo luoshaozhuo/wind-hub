@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from contextlib import suppress
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import NoReturn
@@ -19,7 +20,7 @@ from industrial_gateway.infrastructure.observability import GatewayObservability
 from sink_service.application.delivery_point import DeliveryPoint
 from sink_service.infrastructure.adapters.outbound.gateway import GatewayOutput
 
-pytestmark = [pytest.mark.cross_module, pytest.mark.functional, pytest.mark.mock_service]
+pytestmark = [pytest.mark.cross_module, pytest.mark.functional]
 
 
 class _Forwarder:
@@ -27,6 +28,7 @@ class _Forwarder:
         raise AssertionError("注入不应生成控制命令")
 
 
+@pytest.mark.mock_service
 @pytest.mark.asyncio
 async def test_sink_lease_partial_update_and_stale_generation(
     monkeypatch: pytest.MonkeyPatch,
@@ -200,3 +202,127 @@ async def test_sink_lease_partial_update_and_stale_generation(
         assert not runtime.write_events
     finally:
         await server.stop(0)
+
+
+def _gateway_child(pipe, token_env: str, revision: str) -> None:
+    """只在独立子进程的回环地址上启动真实 Gateway 和 Modbus 监听器。"""
+    from tests.industrial_gateway.lifecycle.test_reload_diagnostics import _listener, _view
+    from tests.support.process import free_port
+
+    async def run() -> None:
+        caller = SimpleNamespace(caller_id="sink", token_env=token_env, permissions=("inject", "read"))
+        service = SimpleNamespace(security=SimpleNamespace(callers=[caller]), grpc=None, metrics=None)
+        view = _view(free_port())
+        view.settings.desired_state = "START"
+        view.settings.read_stale_after_ms = None
+        view.settings.listen_host = "127.0.0.1"
+        runtime = GatewayApplicationRuntime(
+            SimpleNamespace(service=service, servers={"g1": view}, revision=revision),
+            build_listener=_listener,
+            build_forwarder=lambda *args: pytest.fail("unexpected command forwarding"),
+            observability=GatewayObservability(window_seconds=60, interval_ms=1000),
+        )
+        service_rpc = grpc.aio.server()
+        rpc.add_IndustrialGatewayServiceServicer_to_server(GatewayGrpcService(runtime), service_rpc)
+        port = service_rpc.add_insecure_port("127.0.0.1:0")
+        try:
+            await runtime.start()
+            await service_rpc.start()
+            instance = runtime.instances["g1"]
+            assert instance.protocol_server.is_serving
+            pipe.send((port, view.settings.listen_port))
+            while True:
+                if not pipe.poll():
+                    await asyncio.sleep(0.02)
+                    continue
+                action = pipe.recv()
+                if action == "stop":
+                    break
+                assert action == "interrupt"
+                await instance.protocol_server.stop()
+                assert not instance.protocol_server.is_serving
+                async with asyncio.timeout(12):
+                    while not instance.protocol_server.is_serving:
+                        await asyncio.sleep(0.05)
+                pipe.send(instance.lifecycle.status.restart_count)
+            assert not runtime.write_events
+        finally:
+            await service_rpc.stop(0)
+            await runtime.stop()
+            pipe.close()
+
+    asyncio.run(run())
+
+
+@pytest.mark.real_service
+@pytest.mark.asyncio
+async def test_independent_g1_watchdog_and_previous_process_lease(monkeypatch) -> None:
+    """两个隔离 G1 代际，正式 Sink 注入后以独立 Modbus 客户端读回。"""
+    import multiprocessing
+    from uuid import uuid4
+
+    from pymodbus.client import AsyncModbusTcpClient
+
+    key = "WIND_HUB_GATEWAY_SINK_TOKEN"
+    token = uuid4().hex + uuid4().hex
+    monkeypatch.setenv(key, token)
+    context = multiprocessing.get_context("spawn")
+    stale = None
+    for version, value in (("a", 41), ("b", 52)):
+        parent, child = context.Pipe()
+        process = context.Process(target=_gateway_child, args=(child, key, version * 64))
+        process.start()
+        child.close()
+        try:
+            assert await asyncio.to_thread(parent.poll, 20)
+            port, listener = parent.recv()
+            endpoint = f"127.0.0.1:{port}"
+            output = GatewayOutput(
+                endpoint=endpoint, gateway_id="g1", owner_id=f"sink-{version}",
+                mappings={("wtg", "p"): ("power",)}, timeout_ms=3000,
+                lease_ms=60000, max_batch_size=10,
+            )
+            await output.open()
+            try:
+                if stale is not None:
+                    async with grpc.aio.insecure_channel(endpoint) as channel:
+                        rpc_client = rpc.IndustrialGatewayServiceStub(channel)
+                        with pytest.raises(grpc.aio.AioRpcError) as denied:
+                            await rpc_client.UpdateVariables(
+                                stale, metadata=(("authorization", f"Bearer {token}"),), timeout=5,
+                            )
+                        assert denied.value.code() == grpc.StatusCode.FAILED_PRECONDITION
+                now = datetime.now(UTC)
+                point = DeliveryPoint(
+                    wind_farm_id="farm", collector_id="col", task_id="task", device_type="wind",
+                    device_id="wtg", point_table_id="table", batch_id=version, point_id="p",
+                    sample_id=version, value=value, quality="good", sample_time=now,
+                    publish_time=now, receive_time=now, max_staleness_ms=30000,
+                )
+                assert (await output.write_batch((point,))).delivered == (0,)
+                stale = pb.UpdateVariablesRequest(gateway_id="g1", lease_token=output._lease_token)
+                stale.values.add(variable_id="power").value.uint64_value = 99
+                for restart in (False, True):
+                    if restart:
+                        parent.send("interrupt")
+                        assert await asyncio.to_thread(parent.poll, 15)
+                        assert parent.recv() >= 1
+                    client = AsyncModbusTcpClient("127.0.0.1", port=listener, timeout=3)
+                    try:
+                        assert await client.connect()
+                        result = await client.read_holding_registers(0, count=1, device_id=7)
+                        assert not result.isError() and result.registers == [value]
+                    finally:
+                        client.close()
+            finally:
+                await output.close()
+        finally:
+            if process.is_alive():
+                with suppress(BrokenPipeError):
+                    parent.send("stop")
+            parent.close()
+            await asyncio.to_thread(process.join, 10)
+            if process.is_alive():
+                process.kill()
+                process.join()
+            assert process.exitcode == 0

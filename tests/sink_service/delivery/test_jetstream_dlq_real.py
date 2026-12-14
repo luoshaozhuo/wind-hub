@@ -4,6 +4,7 @@ import asyncio
 import base64
 import hashlib
 import json
+import time
 from contextlib import AsyncExitStack
 from uuid import uuid4
 
@@ -117,3 +118,70 @@ async def _exercise_dead_letter(
             b"".join(base64.b64decode(part["payload_base64"], validate=True) for part in parts)
             == payload
         )
+
+
+@pytest.mark.asyncio
+async def test_engine_restarts_after_blocked_dlq_without_early_ack(nats_service: str) -> None:
+    """真实 Durable 在 DLQ 不可用时重投，换代后由 Engine 完成持久化和 ACK。"""
+    suffix = uuid4().hex
+    source, dlq = f"SRC_{suffix}", f"DLQ_{suffix}"
+    client = await nats.connect(nats_service, max_reconnect_attempts=0)
+    js = client.jetstream()
+    async with AsyncExitStack() as cleanup:
+        cleanup.push_async_callback(client.close)
+        await js.add_stream(name=source, subjects=[source], storage=StorageType.FILE)
+        cleanup.push_async_callback(js.delete_stream, source)
+        await js.publish(source, b"broken-sample")
+        for attempt in (1, 2):
+            if attempt == 2:
+                await js.add_stream(
+                    name=dlq, subjects=[dlq], storage=StorageType.FILE, discard=DiscardPolicy.NEW
+                )
+                cleanup.push_async_callback(js.delete_stream, dlq)
+            sub = await js.pull_subscribe(source, durable="delivery", stream=source)
+            engine = object.__new__(CurrentReliableDeliveryRuntime)
+            engine._client = client
+            engine._subscription = sub
+            engine._definition = DeliveryDefinition("delivery", "sink", "reliable", "START")
+            engine._config_hash = "b" * 64
+            engine._nats = {
+                "dead_letter_stream": dlq, "dead_letter_subject": dlq,
+                "max_samples_per_batch": 100, "max_batch_bytes": 100000,
+            }
+            engine._reliable = {
+                "retry_base_ms": 500, "retry_max_ms": 500, "ack_wait_seconds": 10,
+                "replay_starvation_alarm_seconds": 60,
+            }
+            engine._stop = asyncio.Event()
+            engine._backlog = None
+            engine._last_capacity_check = engine._last_backlog_progress = time.monotonic()
+            engine._starvation_alarm = engine.last_error = ""
+            engine.reliable_source_fetch_seconds_total = 0.0
+            engine.reliable_source_fetch_operations_total = 0
+            engine.received_batches_total = engine.rejected_batches_total = 0
+            engine.dlq_invalid_batches_total = engine.acknowledged_batches_total = 0
+            engine.retry_total = 0
+            worker = asyncio.create_task(engine._run())
+            try:
+                async with asyncio.timeout(9):
+                    while not (engine.retry_total or engine.acknowledged_batches_total):
+                        if worker.done():
+                            await worker
+                            pytest.fail("Engine terminated before settlement")
+                        await asyncio.sleep(0.01)
+                info = await js.consumer_info(source, "delivery")
+                assert info.ack_floor.stream_seq == attempt - 1
+                assert engine.rejected_batches_total == 1
+                if attempt == 1:
+                    assert engine.last_error.startswith("DLQ_BLOCKED:")
+                    assert engine.retry_total == 1 and engine.acknowledged_batches_total == 0
+                else:
+                    assert engine.dlq_invalid_batches_total == engine.acknowledged_batches_total == 1
+                    assert info.num_ack_pending == info.num_pending == 0
+                    assert (await js.stream_info(dlq)).state.messages == 1
+            finally:
+                engine._stop.set()
+                try:
+                    await asyncio.wait_for(worker, 3)
+                finally:
+                    await sub.unsubscribe()

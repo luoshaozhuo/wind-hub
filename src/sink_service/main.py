@@ -50,12 +50,14 @@ def _max_active_rpcs(fields: Iterable[config_pb.ScalarField]) -> int:
 async def serve() -> None:
     bootstrap = RuntimeBootstrap.from_environment()
     delay = 0.5
+    failures = 0
     while True:
         try:
             source = await get_runtime_config(bootstrap, config_pb.SERVICE_SINK)
             break
         except (grpc.RpcError, OSError, TimeoutError) as exc:
             _LOG.warning("Sink WAITING_CONFIG: %s", exc)
+            failures += 1
             await asyncio.sleep(delay)
             delay = min(10.0, delay * 2)
     # Deterministically malformed DTO is not a temporary network outage.
@@ -154,6 +156,14 @@ async def serve() -> None:
         await grpc_server.start()
         bound = True
         _LOG.info("Sink started: %s", bootstrap.service_id)
+        if failures:
+            _LOG.info(
+                "%s CONFIGURATION_RECOVERED service=%s failures=%d config_hash=%s",
+                "Sink",
+                bootstrap.service_id,
+                failures,
+                source.config_hash,
+            )
         await stopped.wait()
     finally:
         try:

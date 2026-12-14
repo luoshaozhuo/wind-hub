@@ -474,7 +474,10 @@ async def test_registration_exposes_all_nine_common_rpcs(
             "Watch",
         ):
             assert name in capabilities.rpc_names
-        assert "watch:service.status" in capabilities.features
+        # Common §5.5.2 的业务 Topic 是示例，逐项核实实际声明的能力。
+        assert [v for v in capabilities.features if v.startswith("watch:")] == [
+            "watch:service.status"
+        ]
         await channel.close()
     finally:
         await _close(harness)
@@ -580,6 +583,14 @@ async def test_watch_first_frame_change_and_illegal_requests(
             await call.read()
             call.cancel()
         assert unknown_topic.value.code() == grpc.StatusCode.INVALID_ARGUMENT
+
+        with pytest.raises(grpc.RpcError) as foreign:
+            stream = stub.Watch(
+                common.WatchRequest(topic="energy_manager.device_control"),
+                metadata=harness.read_meta, timeout=5,
+            )
+            await stream.read()
+        assert foreign.value.code() == grpc.StatusCode.INVALID_ARGUMENT
 
         request = common.WatchRequest(topic="service.status")
         request.filter.Pack(common.Empty())

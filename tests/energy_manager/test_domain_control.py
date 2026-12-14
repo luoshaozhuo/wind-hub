@@ -269,3 +269,29 @@ def test_pfr_replay_uses_original_input_and_both_time_windows() -> None:
     limiter.initialize(baseline=200, source_timestamp=70)
     assert limiter.apply(target=0, source_timestamp=71) == 195
     assert limiter.apply(target=0, source_timestamp=132) == 192
+
+
+@pytest.mark.parametrize("name", ["pfr", "inr"])
+def test_fast_mode_first_step_and_calculation_latency(name, record_property) -> None:
+    """阶跃在首个有效样本生效，单独记录目标计算耗时，不推断现场响应时间。"""
+    from time import perf_counter_ns
+
+    from energy_manager.application.dto.control_input import ControlInput, Mode, SelectedInput, Source
+    from energy_manager.application.services.control_cycle import CalculationConfig, ControlCalculator
+
+    mode = Mode(name)
+    calculator = ControlCalculator((CalculationConfig(mode, Law.DIRECT, ControllerParameters(1.0)),))
+    elapsed = []
+    for tick in range(200):
+        now = 100.0 + 0.01 * tick
+        requested = 125.0 if tick % 2 == 0 else 75.0
+        selected = SelectedInput(
+            "p", mode, ControlInput(mode, Source.GRPC, "absolute", requested, now, now + 1, "evt", True),
+        )
+        start = perf_counter_ns()
+        result = calculator.compute(selected, measured={"p_filt": 100.0}, sampled_at_s=now)
+        elapsed.append(perf_counter_ns() - start)
+        assert result.reference == result.deadband_target == result.output == requested
+    elapsed.sort()
+    for percentile in (50, 95, 99, 100):
+        record_property(f"{name}_compute_p{percentile}_us", elapsed[2 * percentile - 1] / 1000)

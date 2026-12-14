@@ -14,7 +14,13 @@ from data_generator.application.ports.history import HistoryReaderPort
 from data_generator.application.ports.output import OutputPort
 from data_generator.application.runtime import GenerationState, Runtime
 from data_generator.application.settings import CurrentGeneratorSettings
-from data_generator.domain.model import GeneratorError, OutputMapping, OutputTarget
+from data_generator.domain.model import (
+    DataBatch,
+    DeliveryResult,
+    GeneratorError,
+    OutputMapping,
+    OutputTarget,
+)
 from data_generator.domain.scenario import Scenario
 
 pytestmark = [pytest.mark.module, pytest.mark.functional]
@@ -163,4 +169,78 @@ async def test_unsettled_generation_keeps_target_and_device_ownership() -> None:
         assert second.generation_id != first.generation_id
     finally:
         writer.allow_settle = True
+        await runtime.shutdown()
+
+
+class _FleetWriter(_Writer):
+    def __init__(self) -> None:
+        super().__init__()
+        self.batches: asyncio.Queue[DataBatch] = asyncio.Queue()
+        self.lose_lease = False
+
+    async def send(self, scenario: Scenario, batch: DataBatch) -> list[DeliveryResult]:
+        assert self.has_claims(batch.source_id)
+        self.batches.put_nowait(batch)
+        if self.lose_lease:
+            return [DeliveryResult(m.target, "FAILED", "LEASE_LOST") for m in scenario.mappings]
+        return [DeliveryResult(m.target, "SUCCESS") for m in scenario.mappings]
+
+
+@pytest.mark.parametrize("count", [30, 100, 300])
+async def test_fleet_runtime_stops_on_lost_lease_and_requires_explicit_restart(
+    count: int, record_property,
+) -> None:
+    """真实调度到输出端口，独立核对每步原始数据，端口回执仅作为交付证据。"""
+    devices = tuple(f"wtg-{i}" for i in range(count))
+    scenario = Scenario(
+        scenario_id="fleet",
+        version="1",
+        description="",
+        source={"kind": "simulation", "interval_seconds": 0.05},
+        devices=devices,
+        points={
+            (name, "p"): {
+                "data_type": "float64",
+                "model": {"kind": "random", "minimum": float(i), "maximum": float(i)},
+            }
+            for i, name in enumerate(devices)
+        },
+        mappings=tuple(OutputMapping(name, "p", OutputTarget("g1", name)) for name in devices),
+        gateways={"g1": "test"},
+    )
+    writer = _FleetWriter()
+    settings = _runtime(scenario)[0].settings
+    runtime = Runtime(settings, cast(OutputPort, writer), history_reader=cast(HistoryReaderPort, None))
+    try:
+        async with asyncio.timeout(15):
+            began = asyncio.get_running_loop().time()
+            generation = await runtime.start("fleet", None, "revision")
+            previous = 0
+            for _ in range(5):
+                batch = await writer.batches.get()
+                assert batch.source_id == generation.generation_id and batch.sequence > previous
+                previous = batch.sequence
+                assert len(batch.points) == count
+                assert {(v.device_id, v.point_id): v.value for v in batch.points} == {
+                    (name, "p"): float(i) for i, name in enumerate(devices)
+                }
+            elapsed = asyncio.get_running_loop().time() - began
+            record_property("source_points_per_second", 5 * count / elapsed)
+            assert runtime.counters["confirmed"] == 5 * count
+            writer.lose_lease = True
+            await writer.batches.get()
+            while writer.has_claims(generation.generation_id):
+                await asyncio.sleep(0.01)
+            assert generation.terminal_state == "FAILED"
+            assert "lease lost" in generation.last_error
+            assert runtime.counters["failed"] == count
+            writer.lose_lease = False
+            restarted = await runtime.start("fleet", None, "revision")
+            assert restarted.generation_id != generation.generation_id
+            assert (await writer.batches.get()).source_id == restarted.generation_id
+            await runtime.stop(restarted.generation_id, "revision")
+            assert restarted.actual_state == "STOPPED" and not writer.claims
+            await asyncio.sleep(0.15)
+            assert writer.batches.empty() and not runtime._tasks
+    finally:
         await runtime.shutdown()

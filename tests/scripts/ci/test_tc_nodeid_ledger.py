@@ -38,6 +38,8 @@ LEDGER: dict[str, tuple[str, ...]] = {
         "::test_cli_receipt_loss_and_result_queries_never_resubmit",
     ),
     "GW-TC-03": (
+        "tests/cross_module/test_sink_gateway_leases.py"
+        "::test_independent_g1_watchdog_and_previous_process_lease",
         "tests/industrial_gateway/lifecycle/test_reload_diagnostics.py"
         "::test_reload_replaces_only_changed_view_and_fences_its_lease",
     ),
@@ -56,10 +58,16 @@ LEDGER: dict[str, tuple[str, ...]] = {
         "::test_reload_replaces_only_changed_view_and_fences_its_lease",
     ),
     "SINK-TC-03": (
+        "tests/cross_module/configuration_runtime/test_unavailable_startup.py"
+        "::test_configuration_recovery_serves_pinned_hash_until_sigterm[sink_service]",
+        "tests/sink_service/delivery/test_jetstream_dlq_real.py"
+        "::test_engine_restarts_after_blocked_dlq_without_early_ack",
         "tests/sink_service/test_realtime_real_link.py"
         "::test_supervised_stop_reload_and_diagnose_preserve_delivery_ownership",
     ),
     "EM-TC-03": (
+        "tests/energy_manager/test_runtime_service.py"
+        "::test_declared_watch_farm_snapshot_is_filtered_and_scoped",
         "tests/energy_manager/test_watch_revoke.py"
         "::test_registration_failure_releases_watch_capacity",
         "tests/energy_manager/test_watch_revoke.py"
@@ -68,6 +76,8 @@ LEDGER: dict[str, tuple[str, ...]] = {
         "::test_remote_enable_and_target_with_valid_measurements",
     ),
     "CLI-TC-06": (
+        "tests/cli/deployment/test_network_commands.py"
+        "::test_cancelled_local_diagnostic_releases_resources_and_rechecks_grant",
         "tests/cli/deployment/test_network_commands.py::test_unauthorized_targets_never_open_a_socket",
         "tests/cli/deployment/test_network_commands.py::test_authorized_loopback_connect_then_refusal",
         "tests/cli/deployment/test_network_commands.py::test_timeout_cancels_pending_connector",
@@ -79,9 +89,81 @@ LEDGER: dict[str, tuple[str, ...]] = {
         "::test_commander_query_pages_match_cli_without_command_submission",
     ),
     "SINK-TC-01": (
+        "tests/cross_module/test_sink_gateway_leases.py"
+        "::test_independent_g1_watchdog_and_previous_process_lease",
         "tests/sink_service/redis/test_redis_ttl.py" "::test_redis_preserves_non_good_quality[bad]",
         "tests/sink_service/redis/test_redis_ttl.py"
         "::test_redis_preserves_non_good_quality[uncertain]",
+    ),
+    "CMD-TC-04": (
+        "tests/commander/admission/test_ads_control_authorization.py"
+        "::test_route_change_requires_restart_and_preserves_original_command",
+    ),
+    "CFG-TC-03": (
+        "tests/configuration_service/resources/test_sink_physical_ownership.py"
+        "::test_unmapped_name_has_no_invented_ip_identity",
+        "tests/configuration_service/resources/test_sink_physical_ownership.py"
+        "::test_equivalent_physical_addresses_conflict_across_owners",
+    ),
+    "COL-TC-04": (
+        "tests/cross_module/configuration_runtime/test_unavailable_startup.py"
+        "::test_configuration_recovery_serves_pinned_hash_until_sigterm[collector]",
+    ),
+    "SINK-TC-02": (
+        "tests/cross_module/test_kafka_storage_commit.py"
+        "::test_kafka_all_requires_full_isr_and_recovers",
+        "tests/sink_service/delivery/test_jetstream_dlq_real.py"
+        "::test_engine_restarts_after_blocked_dlq_without_early_ack",
+    ),
+    "DG-TC-03": (
+        "tests/data_generator/models/test_iec104_physical_projection.py"
+        "::test_physical_generation_state_does_not_cross_stop",
+        "tests/data_generator/scenarios/test_generation_target_ownership.py"
+        "::test_fleet_runtime_stops_on_lost_lease_and_requires_explicit_restart[30]",
+        "tests/data_generator/scenarios/test_generation_target_ownership.py"
+        "::test_fleet_runtime_stops_on_lost_lease_and_requires_explicit_restart[100]",
+        "tests/data_generator/scenarios/test_generation_target_ownership.py"
+        "::test_fleet_runtime_stops_on_lost_lease_and_requires_explicit_restart[300]",
+    ),
+    "DG-TC-01": (
+        "tests/data_generator/scenarios/test_generation_target_ownership.py"
+        "::test_fleet_runtime_stops_on_lost_lease_and_requires_explicit_restart[30]",
+        "tests/data_generator/scenarios/test_generation_target_ownership.py"
+        "::test_fleet_runtime_stops_on_lost_lease_and_requires_explicit_restart[100]",
+        "tests/data_generator/scenarios/test_generation_target_ownership.py"
+        "::test_fleet_runtime_stops_on_lost_lease_and_requires_explicit_restart[300]",
+    ),
+    "EM-TC-01": (
+        "tests/energy_manager/test_domain_control.py"
+        "::test_fast_mode_first_step_and_calculation_latency[pfr]",
+        "tests/energy_manager/test_domain_control.py"
+        "::test_fast_mode_first_step_and_calculation_latency[inr]",
+        "tests/energy_manager/test_p0_regressions.py"
+        "::test_joint_cycle_preserves_pending_filter_and_integral_across_hash_change",
+    ),
+    "EM-TC-04": (
+        "tests/energy_manager/test_p0_regressions.py"
+        "::test_joint_cycle_preserves_pending_filter_and_integral_across_hash_change",
+    ),
+    "COMMON-TC-03": (
+        "tests/energy_manager/test_runtime_service.py"
+        "::test_declared_watch_farm_snapshot_is_filtered_and_scoped",
+    ),
+    "STO-TC-004-01": (
+        "tests/storage_service/ingestion/test_missing_wide_table_real.py"
+        "::test_sql_rpc_export_repin_and_latency_distribution",
+    ),
+    "STO-TC-005-01": (
+        "tests/storage_service/ingestion/test_missing_wide_table_real.py"
+        "::test_sql_rpc_export_repin_and_latency_distribution",
+    ),
+    "STO-TC-009-01": (
+        "tests/storage_service/ingestion/test_missing_wide_table_real.py"
+        "::test_sql_rpc_export_repin_and_latency_distribution",
+    ),
+    "STO-TC-011-01": (
+        "tests/storage_service/ingestion/test_missing_wide_table_real.py"
+        "::test_sql_rpc_export_repin_and_latency_distribution",
     ),
     # --- XMOD domain (cross-module segments and chains) ---
     # Real three-protocol INT entrypoints; execution remains BLOCKED without a live stack.

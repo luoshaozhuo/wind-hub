@@ -98,3 +98,37 @@ def test_timeout_cancels_pending_connector(policy: Path, monkeypatch: pytest.Mon
     assert result.exit_code == 3
     assert json.loads(result.stdout)["findings"][0]["code"] == "TCP_CONNECT_TIMEOUT"
     assert released == [True]
+
+
+def test_cancelled_local_diagnostic_releases_resources_and_rechecks_grant(
+    policy: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """模拟用户中止，验证退出码、资源释放和再次执行时重新鉴权。"""
+    grant = f"{os.geteuid()} 127.0.0.1 12345"
+    policy.write_text(grant, encoding="ascii")
+    policy.chmod(0o600)
+    finished = []
+
+    async def interrupt(*args, **kwargs):
+        try:
+            raise KeyboardInterrupt
+        finally:
+            finished.append(True)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(network_commands, "tcp_probe", interrupt)
+        assert _invoke().exit_code == 130
+        policy.write_text("", encoding="ascii")
+        assert _invoke().exit_code == 2
+        assert finished == [True]
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        port = str(listener.getsockname()[1])
+        listener.listen(1)
+        policy.write_text(f"{os.geteuid()} 127.0.0.1 {port}", encoding="ascii")
+        assert _invoke(port=port).exit_code == 0
+        listener.settimeout(3)
+        connection, _ = listener.accept()
+        with connection:
+            connection.settimeout(3)
+            assert connection.recv(1) == b""

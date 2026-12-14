@@ -322,3 +322,53 @@ async def test_diagnose_preserves_physical_generation(
                 assert snapshot() == before
     finally:
         await server.stop(0)
+
+
+@pytest.mark.asyncio
+async def test_physical_generation_state_does_not_cross_stop(
+    make_params, make_weather_config, tmp_path,
+) -> None:
+    """运行真实风机积分器，停止和再启动之间不得共享引擎、步号或输入队列。"""
+    import asyncio
+    from copy import deepcopy
+    from dataclasses import replace
+
+    from data_generator.application.runtime import Runtime
+    from data_generator.application.settings import CurrentGeneratorSettings
+    from data_generator.domain.model import OutputMapping, OutputTarget
+    from tests.data_generator.scenarios.test_generation_target_ownership import _FleetWriter
+
+    scenario = replace(
+        _turbine_scenario(make_params, make_weather_config),
+        source={"kind": "simulation", "interval_seconds": 0.05},
+        mappings=(OutputMapping("wtg", "active_power", OutputTarget("g1", "power")),),
+        gateways={"g1": "test"},
+    )
+    settings = CurrentGeneratorSettings({}, {scenario.scenario_id: scenario}, "r1", None, tmp_path)
+    writer = _FleetWriter()
+    runtime = Runtime(settings, writer, history_reader=None)
+    try:
+        async with asyncio.timeout(12):
+            first = await runtime.start(scenario.scenario_id, None, "r1")
+            for _ in range(3):
+                batch = await writer.batches.get()
+                assert first.completed_step == batch.sequence
+                assert first.physical_engine is not None
+                assert batch.source_id == first.generation_id
+            await runtime.stop(first.generation_id, "r1")
+            assert first.actual_state == "STOPPED" and not writer.claims
+            frozen = deepcopy(first.physical_engine.last)
+            step = first.completed_step
+            with pytest.raises(GeneratorError, match="revision"):
+                await runtime.start(scenario.scenario_id, None, "stale")
+            assert not writer.claims
+            new = await runtime.start(scenario.scenario_id, None, "r1")
+            new_batch = await writer.batches.get()
+            assert new_batch.source_id == new.generation_id != first.generation_id
+            assert new.physical_engine is not None and new.physical_engine is not first.physical_engine
+            assert new.completed_step == new_batch.sequence
+            assert not new.pending_inputs and not new.request_history
+            assert first.completed_step == step and first.physical_engine.last == frozen
+            assert first.desired_state == first.actual_state == "STOPPED"
+    finally:
+        await runtime.shutdown()

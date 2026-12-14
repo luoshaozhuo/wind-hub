@@ -81,7 +81,7 @@ def _definition(
             p_physical=Interval(p_lo, p_hi),
             q_physical=Interval(-10.0, 10.0),
         ),
-        capability_policy="guaranteed_rectangle",
+        capability_policy=CapabilityPolicy.GUARANTEED_RECTANGLE,
         dispatch_p=DispatchPolicy(policy),
         dispatch_q=DispatchPolicy.READ_ONLY,
         p_lo=p_lo,
@@ -687,3 +687,81 @@ def test_large_reservations_are_checked_before_interval_clipping() -> None:
     model = DeviceCapability(CapabilityKind.APPARENT_CIRCLE, Interval(0, 1), Interval(0, 1), 1e300)
     with pytest.raises(DeviceStateError, match="reservation"):
         model.rectangle(CapabilityPolicy.RESERVED_CAPACITY, p_reserve=9e299, q_reserve=9e299)
+
+
+def test_joint_cycle_preserves_pending_filter_and_integral_across_hash_change() -> None:
+    """同一设备完整 P/Q 双槽，配置仅换 Hash 时保留在途区间、积分和滤波状态。"""
+    from energy_manager.application.dto.control_input import ControlInput, Mode, ModeAuthorization, Source
+    from energy_manager.application.services.control_cycle import (
+        ActiveConfig, CalculationConfig, ControlCalculator,
+    )
+    from energy_manager.application.services.control_engine import ControlEngine, EngineSettings
+    from energy_manager.application.services.runtime_slots import TaskSchedule
+    from energy_manager.domain.services.control_law import ControllerParameters, Law
+
+    modes = (Mode.AGC, Mode.AVC)
+    inputs = ControlInputManager(
+        tuple(ModeAuthorization(m, True, Source.GRPC, 30, 30) for m in modes),
+        service_allowed=True, startup_service_enabled=True, startup_modes=dict.fromkeys(modes, True),
+    )
+    for mode, kind, value in ((Mode.AGC, "absolute", 25.0), (Mode.AVC, "reactive", -4.0)):
+        inputs.set_device_enabled("wtg", mode.channel, True)
+        inputs.accept(ControlInput(mode, Source.GRPC, kind, value, NOW, NOW + 20), now=NOW)
+    periods = {m.value: 1.0 for m in modes}
+    schedule = TaskSchedule(1, 1, 1, 1, 1, 1, 1, periods, periods)
+    definition = replace(_definition("wtg"), dispatch_q=DispatchPolicy.PARTICIPATE, t_p_filt=1.0)
+    policies = {
+        (m, m.channel, direction): AllocationSettings(AllocationStrategy.EQUAL_POWER, 0.01)
+        for m in modes for direction in ("up", "down")
+    }
+    engine = ControlEngine(
+        settings=EngineSettings(ActiveConfig("a" * 64, NOW), schedule, (definition,), policies, {}),
+        inputs=inputs,
+        calculator=ControlCalculator((
+            CalculationConfig(Mode.AGC, Law.PI, ControllerParameters(kp=1.0, ki=0.2)),
+            CalculationConfig(Mode.AVC, Law.DIRECT, ControllerParameters(kp=1.0)),
+        )),
+        monotonic_anchor=0,
+    )
+    for role, sample in _state(definition).signals.items():
+        engine.ingest("wtg", role, sample)
+    for role, value in (("p_avail_rep", 50.0), ("q_meas", 0.0), ("q_enabled", True), ("q_external", False)):
+        engine.ingest("wtg", role, Sample(value, NOW, "GOOD", 30))
+    engine.set_pending("wtg", p=Interval(19, 23), q=Interval(-2, 1))
+    for tick, digest in enumerate(("a" * 64, "b" * 64)):
+        now = NOW + tick
+        if tick:
+            engine.apply_global_hash(digest, applied_at=now)
+            assert not engine.current_states()
+            assert engine.ingest("wtg", "p_meas", Sample(24.0, now, "GOOD", 30))
+        assert engine.tick_state(now_monotonic=tick, now_utc=now)
+        (state,) = engine.current_states()
+        assert state.pending_p == Interval(19, 23) and state.pending_q == Interval(-2, 1)
+        if tick:
+            assert 20 < state.signals["p_filt"].value < 24
+        cycles = []
+        for channel in ("p", "q"):
+            calculated = engine.tick_target(
+                channel, now_monotonic=tick, now_utc=now, sampled_at_s=now,
+                measured={"p_filt": 20.0, "q_filt": 0.0},
+            )
+            assert calculated is not None and calculated.config_hash == digest
+            expected = 25.0 + tick if channel == "p" else -4.0
+            assert calculated.target == pytest.approx(expected)
+            allocated = engine.tick_allocation(channel, now_monotonic=tick, now_utc=now)
+            assert allocated is not None and allocated.control_cycle_id == calculated.cycle_id
+            assert allocated.plan.unmet == pytest.approx(0)
+            cycles.append(allocated.cycle_id)
+        sent = engine.tick_send(now_monotonic=tick, now_utc=now)
+        assert sent is not None and sent.joint is not None
+        joint = sent.joint
+        assert joint.config_hash == digest and [joint.p_cycle_id, joint.q_cycle_id] == cycles
+        (setting,) = joint.setpoints
+        assert (setting.p_set, setting.q_set) == pytest.approx((25 + tick, -4))
+        assert state.safe_pair(setting.p_set, setting.q_set, now)
+        assert engine.tick_send(now_monotonic=tick, now_utc=now) is None
+    engine.set_pending("wtg", p=Interval(19, 51), q=None)
+    engine.tick_state(now_monotonic=2, now_utc=NOW + 2)
+    assert "UNSAFE_PQ_TRANSITION" in engine.current_states()[0].diagnostics
+    denied = engine.tick_send(now_monotonic=2, now_utc=NOW + 2)
+    assert denied is not None and denied.joint is None

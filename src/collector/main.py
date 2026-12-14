@@ -109,6 +109,7 @@ def _static_signature(source: CurrentRuntimeConfig) -> tuple[object, ...]:
 async def serve(bootstrap: RuntimeBootstrap | None = None) -> None:
     bootstrap = bootstrap or RuntimeBootstrap.from_environment()
     delay = 0.5
+    failures = 0
     while True:
         try:
             initial = await get_runtime_config(bootstrap, config_pb.SERVICE_COLLECTOR)
@@ -117,6 +118,7 @@ async def serve(bootstrap: RuntimeBootstrap | None = None) -> None:
             # No stale/local configuration fallback. Readiness is impossible
             # until the authoritative Configuration RPC returns a valid DTO.
             _LOG.warning("Collector is waiting for Configuration: %s", exc)
+            failures += 1
             await asyncio.sleep(delay)
             delay = min(10.0, delay * 2)
     # Invalid Configuration DTO is a deterministic error, not a DNS outage.
@@ -308,6 +310,14 @@ async def serve(bootstrap: RuntimeBootstrap | None = None) -> None:
         await server.start()
         started_server = True
         _LOG.info("Collector %s listening at %s", bootstrap.service_id, endpoint)
+        if failures:
+            _LOG.info(
+                "%s CONFIGURATION_RECOVERED service=%s failures=%d config_hash=%s",
+                "Collector",
+                bootstrap.service_id,
+                failures,
+                initial.config_hash,
+            )
         await stopped.wait()
     finally:
         try:
