@@ -12,9 +12,14 @@ const mountGrid = () => {
   const demo = makeOverviewDemoFleet(at)
   const frame = extendOverviewDemoFrame(sampleEnergyFrame(state.telemetry, at), demo)
   return mount(DeviceStatusGrid, {
+    attachTo: document.body,
     props: { units: [...demo.devices, ...state.devices].reverse(), frame, initialAt: at },
     global: {
-      stubs: { ElIcon: true, ElButton: { template: '<button><slot /></button>' } },
+      stubs: {
+        ElIcon: true,
+        ElButton: { template: '<button><slot /></button>' },
+        ElCard: { template: '<section><header><slot name="header" /></header><slot /></section>' },
+      },
     },
   })
 }
@@ -67,17 +72,31 @@ describe('设备总览机组轮播', () => {
         unit('WTG-04', false, true, 500),
       ],
     })
+    const summary = grid.get('header [aria-label="全场机组统计"]')
+    expect(summary.findAll('li').map((entry) => entry.text())).toEqual([
+      '故障0',
+      '告警0',
+      '失联1',
+      '正常3',
+      '并网2',
+      '限功率1',
+      '全场4台',
+    ])
     const legend = grid.get('[aria-label="卡片状态图标"]')
     expect(legend.findAll('li').map((entry) => entry.text())).toEqual([
       '就地控制',
       '跟随全场',
       '中央监控',
-      '模式未知',
-      '并网2',
-      '限功率1',
+      '并网',
+      '限功率',
       '故障数',
       '告警数',
     ])
+    expect(grid.get('[aria-label="限功率"]').attributes('data-active')).toBe('true')
+    expect(grid.get('[aria-label="不限功率"]').attributes('data-active')).toBe('false')
+    const offline = grid.get('.device-status-tile[data-heat="offline"]')
+    expect(offline.find('[aria-label^="控制模式"]').exists()).toBe(false)
+    expect(offline.get('[aria-label="限功率状态未知"]').attributes('data-active')).toBe('false')
     expect(grid.get('.heat-tile-head').find('.heat-readings').exists()).toBe(false)
     grid.unmount()
   })
@@ -115,6 +134,31 @@ describe('设备总览机组轮播', () => {
     expect(grid.findAll('.device-status-tile')).toHaveLength(5)
     await vi.advanceTimersByTimeAsync(5000)
     expect(current()).toBe('1')
+    grid.unmount()
+  })
+
+  it('键盘焦点留在机组卡时不翻页，离开后继续自动播放', async () => {
+    vi.useFakeTimers()
+    const grid = mountGrid()
+    const page = () => grid.get('[aria-label="当前页"]').text()
+    const tile = grid.get<HTMLButtonElement>('.device-status-tile')
+    tile.element.focus()
+    await tile.trigger('keydown', { key: 'Tab' })
+    await vi.advanceTimersByTimeAsync(35_000)
+    expect(page()).toBe('1 / 4')
+    expect(document.activeElement).toBe(tile.element)
+    await tile.trigger('click')
+    expect(grid.emitted('select')).toEqual([['WTG-06']])
+    const next = grid.get<HTMLButtonElement>('button[aria-label="下一页机组"]')
+    next.element.focus()
+    await next.trigger('keydown', { key: 'Enter' })
+    await next.trigger('click')
+    expect(page()).toBe('2 / 4')
+    await vi.advanceTimersByTimeAsync(35_000)
+    expect(page()).toBe('2 / 4')
+    next.element.blur()
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(page()).toBe('3 / 4')
     grid.unmount()
   })
 

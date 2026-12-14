@@ -6,11 +6,11 @@ import {
   CircleCheckFilled,
   CircleCloseFilled,
   Connection,
-  Link,
-  Location,
+  Lightning,
   Monitor,
   Odometer,
-  SwitchButton,
+  Operation,
+  Share,
   WarningFilled,
 } from '@element-plus/icons-vue'
 import {
@@ -24,6 +24,7 @@ import {
 import type { EnergyFrame } from '../../domain/energyTelemetry'
 import type { EnergyDevice } from '../../domain/workbench'
 import { formatMeasurement } from '../../utils/format'
+import WorkbenchPanel from './WorkbenchPanel.vue'
 
 const props = defineProps<{
   units: readonly EnergyDevice[]
@@ -71,6 +72,7 @@ const viewport = ref<HTMLElement>()
 const columns = ref(2)
 const page = ref(0)
 const hovered = ref(false)
+const keyboardFocused = ref(false)
 const reducedMotion = ref(false)
 let preference: MediaQueryList | undefined
 const syncMotion = () => {
@@ -84,6 +86,19 @@ onMounted(() => {
 onBeforeUnmount(() => preference?.removeEventListener('change', syncMotion))
 function pauseOnHover(event: PointerEvent) {
   if (event.pointerType !== 'touch') hovered.value = true
+}
+function onFocusIn(event: FocusEvent) {
+  keyboardFocused.value = event.target instanceof Element && event.target.matches(':focus-visible')
+}
+function onFocusOut(event: FocusEvent) {
+  const next = event.relatedTarget
+  if (!(next instanceof Node) || !(event.currentTarget as HTMLElement).contains(next)) {
+    keyboardFocused.value = false
+  }
+}
+function onPointerDown() {
+  keyboardFocused.value = false
+  hold()
 }
 const holdUntil = ref(0)
 const perPage = 9
@@ -122,13 +137,20 @@ function hold() {
   holdUntil.value = Date.now() + 30_000
 }
 watch(
-  [hovered, reducedMotion, holdUntil, pages, page, () => props.suspended],
+  [hovered, keyboardFocused, reducedMotion, holdUntil, pages, page, () => props.suspended],
   (_, __, cleanup) => {
     if (page.value >= pages.value) {
       page.value = pages.value - 1
       return
     }
-    if (hovered.value || reducedMotion.value || pages.value < 2 || props.suspended) return
+    if (
+      hovered.value ||
+      keyboardFocused.value ||
+      reducedMotion.value ||
+      pages.value < 2 ||
+      props.suspended
+    )
+      return
     const remaining = holdUntil.value - Date.now()
     const delay = remaining > 0 ? remaining : 5000
     const timer = window.setTimeout(() => go(1, false), delay)
@@ -138,15 +160,14 @@ watch(
 )
 
 type Member = (typeof members.value)[number]
-const modeIcons = { local: Location, 'follow-farm': Connection, central: Monitor }
-const indicatorLegend = computed(() => [
+const modeIcons = { local: Operation, 'follow-farm': Share, central: Monitor }
+const indicatorLegend = [
   ...deviceControlModes.map(({ id, label }) => ({ key: id, label, icon: modeIcons[id] })),
-  { key: 'unknown', label: '模式未知', icon: SwitchButton },
-  { key: 'connected', label: '并网', icon: Link, count: counts.value.connected },
-  { key: 'limited', label: '限功率', icon: Odometer, count: counts.value.limited },
+  { key: 'connected', label: '并网', icon: Lightning },
+  { key: 'limited', label: '限功率', icon: Odometer },
   { key: 'fault', label: '故障数', icon: CircleCloseFilled },
   { key: 'alarm', label: '告警数', icon: WarningFilled },
-])
+]
 const modeLabel = (member: Member) => deviceControlModes.find(({ id }) => id === member.mode)?.label
 const readout = (n: number | null | undefined) =>
   n == null || !Number.isFinite(n) ? '—' : formatMeasurement(n)
@@ -165,134 +186,165 @@ function signals({ unit }: Member) {
 </script>
 
 <template>
-  <div
-    v-if="members.length"
-    class="device-status-board"
-    @pointerenter="pauseOnHover"
-    @pointerleave="hovered = false"
-  >
-    <div class="heat-toolbar">
-      <ul class="heat-legend" aria-label="机组分类">
+  <WorkbenchPanel compact title="机组实时状态" body-class="equipment-live-body">
+    <template #actions>
+      <ul class="heat-legend heat-summary" aria-label="全场机组统计">
         <li v-for="category in categories" :key="category.key" :data-heat="category.key">
           <el-icon aria-hidden="true"><component :is="category.icon" /></el-icon>
           <span>{{ category.label }}</span
           ><strong>{{ counts[category.key] }}</strong>
         </li>
-      </ul>
-      <div v-if="pages > 1" class="heat-controls" aria-label="机组轮播">
-        <el-button :icon="ArrowLeft" size="small" aria-label="上一页机组" @click="go(-1, true)" />
-        <span class="app-caption" aria-label="当前页">{{ page + 1 }} / {{ pages }}</span>
-        <el-button :icon="ArrowRight" size="small" aria-label="下一页机组" @click="go(1, true)" />
-      </div>
-    </div>
-    <ul class="heat-legend heat-icon-legend" aria-label="卡片状态图标">
-      <li v-for="indicator in indicatorLegend" :key="indicator.key" :data-indicator="indicator.key">
-        <el-icon aria-hidden="true"><component :is="indicator.icon" /></el-icon>
-        <span>{{ indicator.label }}</span>
-        <strong v-if="indicator.count != null">{{ indicator.count }}</strong>
-      </li>
-    </ul>
-    <div
-      ref="viewport"
-      class="heat-viewport"
-      :data-columns="columns"
-      role="region"
-      aria-label="全场机组状态窗口"
-      tabindex="0"
-      @wheel.passive="hold"
-      @pointerdown="hold"
-      @keydown.left.self.prevent="go(-1, true)"
-      @keydown.right.self.prevent="go(1, true)"
-    >
-      <ul :key="page" class="device-status-grid" :style="{ '--heat-columns': columns }">
-        <li v-for="tile in visible" :key="tile.unit.id">
-          <button
-            type="button"
-            class="device-status-tile"
-            :data-heat="tile.category"
-            aria-haspopup="dialog"
-            @focus="hold"
-            @click="select(tile.unit.id)"
-          >
-            <span class="heat-tile-head">
-              <strong class="heat-device-id">{{ tile.unit.id }}</strong>
-              <span class="heat-indicators">
-                <span
-                  class="heat-indicator"
-                  role="img"
-                  :aria-label="'控制模式：' + (tile.unit.communicating ? modeLabel(tile) : '未知')"
-                >
-                  <el-icon aria-hidden="true"
-                    ><component :is="tile.unit.communicating ? modeIcons[tile.mode] : SwitchButton"
-                  /></el-icon>
-                </span>
-                <span
-                  class="heat-indicator"
-                  role="img"
-                  :data-active="tile.unit.communicating && tile.unit.monitor.gridConnected"
-                  :aria-label="
-                    tile.unit.communicating
-                      ? tile.unit.monitor.gridConnected
-                        ? '已并网'
-                        : '未并网'
-                      : '并网状态未知'
-                  "
-                >
-                  <el-icon aria-hidden="true"><Link /></el-icon>
-                </span>
-                <span
-                  class="heat-indicator"
-                  role="img"
-                  :data-active="tile.unit.communicating && tile.unit.monitor.limitKw != null"
-                  :aria-label="
-                    tile.unit.communicating
-                      ? tile.unit.monitor.limitKw == null
-                        ? '不限功率'
-                        : '限功率'
-                      : '限功率状态未知'
-                  "
-                >
-                  <el-icon aria-hidden="true"><Odometer /></el-icon>
-                </span>
-                <span
-                  class="heat-indicator heat-indicator-fault"
-                  :data-active="tile.faults > 0"
-                  role="img"
-                  :aria-label="
-                    (tile.unit.communicating ? '' : '末次') + '未恢复故障 ' + tile.faults + ' 条'
-                  "
-                >
-                  <el-icon aria-hidden="true"><CircleCloseFilled /></el-icon
-                  ><span aria-hidden="true">{{ tile.faults }}</span>
-                </span>
-                <span
-                  class="heat-indicator heat-indicator-alarm"
-                  :data-active="tile.alarms > 0"
-                  role="img"
-                  :aria-label="
-                    (tile.unit.communicating ? '' : '末次') + '未确认告警 ' + tile.alarms + ' 条'
-                  "
-                >
-                  <el-icon aria-hidden="true"><WarningFilled /></el-icon
-                  ><span aria-hidden="true">{{ tile.alarms }}</span>
-                </span>
-              </span>
-            </span>
-            <span class="heat-readings">
-              <span v-for="[label, unit, value] in signals(tile)" :key="label" class="heat-reading">
-                <span class="heat-reading-label"
-                  ><span>{{ label }}</span
-                  ><small>{{ unit }}</small></span
-                >
-                <strong>{{ value }}</strong>
-              </span>
-            </span>
-          </button>
+        <li data-indicator="connected">
+          <el-icon aria-hidden="true"><Lightning /></el-icon>
+          <span>并网</span><strong>{{ counts.connected }}</strong>
+        </li>
+        <li data-indicator="limited">
+          <el-icon aria-hidden="true"><Odometer /></el-icon>
+          <span>限功率</span><strong>{{ counts.limited }}</strong>
+        </li>
+        <li>
+          <span>全场</span><strong>{{ units.length }}</strong
+          ><span>台</span>
         </li>
       </ul>
+    </template>
+    <div
+      v-if="members.length"
+      class="device-status-board"
+      @pointerenter="pauseOnHover"
+      @pointerleave="hovered = false"
+      @pointerdown="onPointerDown"
+      @focusin="onFocusIn"
+      @focusout="onFocusOut"
+      @keydown="keyboardFocused = true"
+    >
+      <div class="heat-toolbar">
+        <ul class="heat-legend heat-icon-legend" aria-label="卡片状态图标">
+          <li
+            v-for="indicator in indicatorLegend"
+            :key="indicator.key"
+            :data-indicator="indicator.key"
+          >
+            <span
+              v-if="indicator.key === 'limited'"
+              class="heat-indicator heat-indicator-limit"
+              data-active="true"
+            >
+              <el-icon aria-hidden="true"><Odometer /></el-icon>
+            </span>
+            <el-icon v-else aria-hidden="true"><component :is="indicator.icon" /></el-icon>
+            <span>{{ indicator.label }}</span>
+          </li>
+        </ul>
+        <div v-if="pages > 1" class="heat-controls" aria-label="机组轮播">
+          <el-button :icon="ArrowLeft" size="small" aria-label="上一页机组" @click="go(-1, true)" />
+          <span class="app-caption" aria-label="当前页">{{ page + 1 }} / {{ pages }}</span>
+          <el-button :icon="ArrowRight" size="small" aria-label="下一页机组" @click="go(1, true)" />
+        </div>
+      </div>
+      <div
+        ref="viewport"
+        class="heat-viewport"
+        :data-columns="columns"
+        role="region"
+        aria-label="全场机组状态窗口"
+        tabindex="0"
+        @wheel.passive="hold"
+        @keydown.left.self.prevent="go(-1, true)"
+        @keydown.right.self.prevent="go(1, true)"
+      >
+        <ul :key="page" class="device-status-grid" :style="{ '--heat-columns': columns }">
+          <li v-for="tile in visible" :key="tile.unit.id">
+            <button
+              type="button"
+              class="device-status-tile"
+              :data-heat="tile.category"
+              aria-haspopup="dialog"
+              @click="select(tile.unit.id)"
+            >
+              <span class="heat-tile-head">
+                <strong class="heat-device-id">{{ tile.unit.id }}</strong>
+                <span class="heat-indicators">
+                  <span
+                    v-if="tile.unit.communicating"
+                    class="heat-indicator"
+                    role="img"
+                    :aria-label="'控制模式：' + modeLabel(tile)"
+                  >
+                    <el-icon aria-hidden="true"><component :is="modeIcons[tile.mode]" /></el-icon>
+                  </span>
+                  <span
+                    class="heat-indicator"
+                    role="img"
+                    :data-active="tile.unit.communicating && tile.unit.monitor.gridConnected"
+                    :aria-label="
+                      tile.unit.communicating
+                        ? tile.unit.monitor.gridConnected
+                          ? '已并网'
+                          : '未并网'
+                        : '并网状态未知'
+                    "
+                  >
+                    <el-icon aria-hidden="true"><Lightning /></el-icon>
+                  </span>
+                  <span
+                    class="heat-indicator heat-indicator-limit"
+                    role="img"
+                    :data-active="tile.unit.communicating && tile.unit.monitor.limitKw != null"
+                    :aria-label="
+                      tile.unit.communicating
+                        ? tile.unit.monitor.limitKw == null
+                          ? '不限功率'
+                          : '限功率'
+                        : '限功率状态未知'
+                    "
+                  >
+                    <el-icon aria-hidden="true"><Odometer /></el-icon>
+                  </span>
+                  <span
+                    class="heat-indicator heat-indicator-fault"
+                    :data-active="tile.faults > 0"
+                    role="img"
+                    :aria-label="
+                      (tile.unit.communicating ? '' : '末次') + '未恢复故障 ' + tile.faults + ' 条'
+                    "
+                  >
+                    <el-icon aria-hidden="true"><CircleCloseFilled /></el-icon
+                    ><span aria-hidden="true">{{ tile.faults }}</span>
+                  </span>
+                  <span
+                    class="heat-indicator heat-indicator-alarm"
+                    :data-active="tile.alarms > 0"
+                    role="img"
+                    :aria-label="
+                      (tile.unit.communicating ? '' : '末次') + '未确认告警 ' + tile.alarms + ' 条'
+                    "
+                  >
+                    <el-icon aria-hidden="true"><WarningFilled /></el-icon
+                    ><span aria-hidden="true">{{ tile.alarms }}</span>
+                  </span>
+                </span>
+              </span>
+              <span class="heat-readings">
+                <span
+                  v-for="[label, unit, value] in signals(tile)"
+                  :key="label"
+                  class="heat-reading"
+                >
+                  <span class="heat-reading-label"
+                    ><span>{{ label }}</span
+                    ><small>{{ unit }}</small></span
+                  >
+                  <strong>{{ value }}</strong>
+                </span>
+              </span>
+            </button>
+          </li>
+        </ul>
+      </div>
     </div>
-  </div>
-  <p v-else class="app-caption">当前风场暂无机组</p>
+    <p v-else class="app-caption">当前风场暂无机组</p>
+  </WorkbenchPanel>
 </template>
 
 <style scoped>
@@ -332,14 +384,22 @@ function signals({ unit }: Member) {
   color: var(--app-text-secondary);
   font-size: var(--app-font-caption);
 }
-.heat-icon-legend {
-  margin-block-end: var(--app-space-2);
+.heat-summary {
+  justify-content: flex-end;
+  margin-inline-start: auto;
+}
+.heat-summary li {
+  white-space: nowrap;
+}
+.heat-controls {
+  margin-inline-start: auto;
 }
 .heat-icon-legend li {
   white-space: nowrap;
   --heat-ink: var(--app-text-regular);
 }
-.heat-icon-legend :is([data-indicator='connected'], [data-indicator='limited']) {
+:is(.heat-icon-legend, .heat-summary)
+  :is([data-indicator='connected'], [data-indicator='limited']) {
   --heat-ink: var(--app-status-info);
 }
 .heat-icon-legend [data-indicator='fault'] {
@@ -402,7 +462,7 @@ function signals({ unit }: Member) {
   outline: 1px solid var(--app-action-primary);
   outline-offset: -1px;
 }
-.heat-legend .el-icon {
+.heat-legend li > .el-icon {
   color: var(--heat-ink);
 }
 .heat-tile-head {
@@ -433,6 +493,20 @@ function signals({ unit }: Member) {
 .heat-indicator[data-active='false'] {
   color: var(--app-text-secondary);
   opacity: 0.62;
+}
+.heat-indicator-limit[data-active] {
+  justify-content: center;
+  inline-size: 1.3em;
+  block-size: 1.3em;
+  border-radius: var(--app-control-radius);
+  color: var(--app-text-primary);
+  opacity: 1;
+  background: var(--app-bg-surface);
+  box-shadow: inset 0 0 0 1px var(--app-border);
+}
+.heat-indicator-limit[data-active='true'] {
+  background: var(--el-color-warning-light-3);
+  box-shadow: none;
 }
 .heat-indicator-fault[data-active='true'] {
   color: var(--app-status-fault);

@@ -283,23 +283,14 @@ async function submit(operation: EnergyOperation, label: string) {
               />
             </div>
           </WorkbenchPanel>
-          <WorkbenchPanel
-            compact
-            title="机组实时状态"
+          <DeviceStatusGrid
             class="equipment-live-card"
-            body-class="equipment-live-body"
-          >
-            <template #actions
-              ><span class="app-caption">全场 {{ units.length }} 台</span></template
-            >
-            <DeviceStatusGrid
-              :units="units"
-              :suspended="drawerOpen"
-              :frame="snapshot"
-              :initial-at="data.telemetry.initial.at"
-              @select="openDevice"
-            />
-          </WorkbenchPanel>
+            :units="units"
+            :suspended="drawerOpen"
+            :frame="snapshot"
+            :initial-at="data.telemetry.initial.at"
+            @select="openDevice"
+          />
         </div>
       </template>
       <el-skeleton v-else-if="loading" :rows="5" animated />
