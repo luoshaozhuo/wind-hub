@@ -49,12 +49,10 @@ def _reflection_types() -> tuple[type[Message], type[Message]]:
 _REQUEST, _RESPONSE = _reflection_types()
 
 
-def _query(
-    channel: grpc.Channel, version: str, options: dict[str, Any], **fields: str
-) -> Any:
+def _query(channel: grpc.Channel, version: str, options: dict[str, Any], **fields: str) -> Any:
     """每次请求使用独立双向流，避免服务端省略同一流已发送的依赖文件。"""
     path = f"/grpc.reflection.{version}.ServerReflection/ServerReflectionInfo"
-    rpc = channel.stream_stream(path)
+    rpc: grpc.StreamStreamMultiCallable[bytes, bytes] = channel.stream_stream(path)
     request: Any = _REQUEST
     replies = rpc(iter([request(**fields).SerializeToString()]), **options)
     try:

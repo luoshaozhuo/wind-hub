@@ -808,12 +808,8 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
         "CLI-TC-04/remaining": (
             "P 已补真实 Commander 查询，仍需在授权软件环境联调单次提交与断线零重发。"
         ),
-        "CLI-TC-05/remaining": (
-            "P CLI 六模块四态和 DG 九项待独立复测，其他模块九项仍须逐一对账。"
-        ),
-        "CLI-TC-06": (
-            "P CLI v2_26 §10.2.6 要求受限探测，缺授权入口与越权零流量、取消验证。"
-        ),
+        "CLI-TC-05/remaining": ("P CLI 六模块四态和 DG 九项待独立复测，其他模块九项仍须逐一对账。"),
+        "CLI-TC-06": ("P CLI v2_26 §10.2.6 要求受限探测，缺授权入口与越权零流量、取消验证。"),
         "CLI-TC-07/remaining": ("P 已补中断后远端流清理，仍缺独立进程慢消费资源界限。"),
     },
     "contracts": {
