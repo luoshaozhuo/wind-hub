@@ -4,6 +4,16 @@ import { Download, RefreshLeft, VideoPause, VideoPlay, View } from '@element-plu
 import type { TrendRecordingControls } from '../../composables/useEnergyRecording'
 import { maxRecordingMinutes } from '../../domain/waveRecording'
 
+const hintOptions = {
+  placement: 'bottom',
+  effect: 'light',
+  popperClass: 'recording-toolbar-hint',
+  transition: 'recording-hint-instant',
+  showAfter: 140,
+  hideAfter: 0,
+  enterable: false,
+} as const
+
 const props = defineProps<{ controls: TrendRecordingControls; statusHint?: string }>()
 const { minutes, recording, reviewing, hasFrames, paused, confirming, canStart } = props.controls
 const tone = computed(() =>
@@ -41,7 +51,7 @@ const actions = computed(() => [
 
 <template>
   <div class="energy-recording" role="group" aria-label="趋势录波">
-    <el-tooltip content="录波时长（分钟）" placement="bottom">
+    <el-tooltip v-bind="hintOptions" content="录波时长（分钟）">
       <span class="energy-recording-duration">
         <el-input-number
           v-model="minutes"
@@ -57,7 +67,7 @@ const actions = computed(() => [
       </span>
     </el-tooltip>
     <div class="energy-recording-actions">
-      <el-tooltip :content="statusHint ?? status" placement="bottom">
+      <el-tooltip v-bind="hintOptions" :content="statusHint ?? status">
         <span class="energy-recording-status" :data-tone="tone" tabindex="0">
           <span class="energy-recording-status-label" role="status">{{ status }}</span>
         </span>
@@ -65,8 +75,8 @@ const actions = computed(() => [
       <el-tooltip
         v-for="(action, i) in actions"
         :key="i"
+        v-bind="hintOptions"
         :content="action.label"
-        placement="bottom"
       >
         <span class="energy-recording-action">
           <el-button
@@ -90,6 +100,16 @@ const actions = computed(() => [
 </template>
 
 <style scoped>
+:global(.el-popper.is-light.recording-toolbar-hint) {
+  --el-popper-bg-color-light: var(--app-bg-surface);
+  --el-border-color-light: var(--app-border);
+  color: var(--app-text-primary);
+  box-shadow: var(--el-box-shadow-light);
+}
+:global(.recording-toolbar-hint.recording-hint-instant-leave-active) {
+  visibility: hidden;
+}
+
 .energy-recording,
 .energy-recording-duration,
 .energy-recording-actions {
