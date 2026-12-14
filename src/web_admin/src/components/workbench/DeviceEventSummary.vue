@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef } from 'vue'
-import { Bell, CircleCloseFilled, WarningFilled } from '@element-plus/icons-vue'
+import { ArrowRight, Bell, CircleCloseFilled, WarningFilled } from '@element-plus/icons-vue'
 import type { DeviceMonitorEvent } from '../../domain/deviceOverview'
 import { formatTimestamp } from '../../utils/format'
 import WorkbenchPanel from './WorkbenchPanel.vue'
@@ -33,6 +33,15 @@ const title = computed(() => '全场' + selected.value.label)
 function open(group: Group) {
   selected.value = group
   opened.value = true
+}
+function advanceRail(event: MouseEvent) {
+  const rail = (event.currentTarget as HTMLElement).parentElement?.querySelector('.event-rail')
+  if (!rail) return
+  const last = rail.scrollWidth - rail.clientWidth
+  const next =
+    rail.scrollLeft >= last - 2 ? 0 : Math.min(last, rail.scrollLeft + rail.clientWidth * 0.85)
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  rail.scrollTo({ left: next, behavior: reduceMotion ? 'auto' : 'smooth' })
 }
 const stamp = (at: number) => formatTimestamp(new Date(at))
 </script>
@@ -95,6 +104,13 @@ const stamp = (at: number) => formatTimestamp(new Date(at))
           </li>
         </ol>
         <span v-else class="app-caption">{{ group.empty }}</span>
+        <el-button
+          v-if="props[group.key].length > 2"
+          size="small"
+          :icon="ArrowRight"
+          :aria-label="'横向滚动' + group.label"
+          @click="advanceRail"
+        />
       </div>
     </WorkbenchPanel>
     <el-drawer
@@ -174,7 +190,7 @@ const stamp = (at: number) => formatTimestamp(new Date(at))
 }
 .event-track {
   display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
+  grid-template-columns: max-content minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--app-space-2);
   min-width: 0;

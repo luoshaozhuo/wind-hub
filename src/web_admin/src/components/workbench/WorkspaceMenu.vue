@@ -47,10 +47,23 @@ defineEmits<{ select: [key: PageId] }>()
 
 <template>
   <el-menu :default-active="activeMenu" class="app-menu" @select="$emit('select', $event)">
-    <el-menu-item-group v-for="section in sections" :key="section.label" :title="section.label">
+    <el-menu-item-group v-for="section in sections" :key="section.label">
+      <template #title>
+        <h2 v-if="workspace.id === 'simulation'" class="workspace-menu-heading">数字风场</h2>
+        <template v-else>{{ section.label }}</template>
+      </template>
       <el-menu-item v-for="[key, label] in section.pages" :key="key" :index="key">
         {{ label }}
       </el-menu-item>
     </el-menu-item-group>
   </el-menu>
 </template>
+
+<style scoped>
+.workspace-menu-heading {
+  margin: 0;
+  color: var(--app-text-primary);
+  font-size: var(--app-font-body);
+  font-weight: var(--app-font-weight-semibold);
+}
+</style>

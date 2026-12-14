@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Grid, Lightning, MapLocation, Odometer, WindPower } from '@element-plus/icons-vue'
+import { Grid, Lightning, Odometer, WindPower } from '@element-plus/icons-vue'
+import { WORKBENCH_MOCK } from '../api/workbench'
+import { extendOverviewDemoFrame, makeOverviewDemoFleet } from '../mocks/deviceOverviewFleet'
 import WorkbenchHeader from '../components/workbench/WorkbenchHeader.vue'
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
 import DeviceEventSummary from '../components/workbench/DeviceEventSummary.vue'
@@ -30,7 +32,17 @@ const drawerOpen = ref(false)
 const selected = ref('')
 const confirming = ref(false)
 const busy = computed(() => loading.value || confirming.value)
-const device = computed(() => data.value?.devices.find(({ id }) => id === selected.value))
+const initialAt = computed(() => data.value?.telemetry.initial.at)
+const demoFleet = computed(() =>
+  WORKBENCH_MOCK && props.seeded && initialAt.value != null
+    ? makeOverviewDemoFleet(initialAt.value)
+    : null,
+)
+const units = computed(() => [...(data.value?.devices ?? []), ...(demoFleet.value?.devices ?? [])])
+const device = computed(() => units.value.find(({ id }) => id === selected.value))
+const isDemoExtension = computed(() =>
+  demoFleet.value?.devices.some(({ id }) => id === selected.value),
+)
 const now = ref(Date.now())
 let ticker: number | undefined
 onMounted(() => {
@@ -43,7 +55,12 @@ onBeforeUnmount(() => {
 })
 const chartEnd = computed(() => Math.floor(now.value / 1000) * 1000)
 const snapshot = computed(() =>
-  data.value ? sampleEnergyFrame(data.value.telemetry, chartEnd.value) : null,
+  data.value
+    ? extendOverviewDemoFrame(
+        sampleEnergyFrame(data.value.telemetry, chartEnd.value),
+        demoFleet.value,
+      )
+    : null,
 )
 const chartSlot = ref<HTMLElement>()
 const chartViewportHeight = ref<number>()
@@ -63,8 +80,8 @@ watch(
   },
   { flush: 'post' },
 )
-const overview = computed(() => summarizeEquipment(data.value?.devices ?? [], snapshot.value))
-const outstanding = computed(() => latestOutstandingEvents(data.value?.devices ?? []))
+const overview = computed(() => summarizeEquipment(units.value, snapshot.value))
+const outstanding = computed(() => latestOutstandingEvents(units.value))
 const minutes = ref<EnergyOverviewMinutes>(30)
 const periods = [
   { value: 10, label: '10 分钟' },
@@ -85,7 +102,11 @@ const trendExtent = computed(() => ({
 }))
 const farmFrames = computed(() =>
   data.value
-    ? withDemoGridRequests(energyWindow(data.value.telemetry, chartEnd.value, minutes.value))
+    ? withDemoGridRequests(
+        energyWindow(data.value.telemetry, chartEnd.value, minutes.value).map((frame) =>
+          extendOverviewDemoFrame(frame, demoFleet.value),
+        ),
+      )
     : [],
 )
 const trendSeries = computed((): TurbineTrendSeries[] =>
@@ -99,7 +120,12 @@ const trendSeries = computed((): TurbineTrendSeries[] =>
 )
 const deviceFrames = computed(() =>
   drawerOpen.value && device.value && data.value
-    ? deviceMonitorWindow(data.value.telemetry, device.value.id, chartEnd.value, device.value)
+    ? deviceMonitorWindow(
+        isDemoExtension.value && demoFleet.value ? demoFleet.value.telemetry : data.value.telemetry,
+        device.value.id,
+        chartEnd.value,
+        device.value,
+      )
     : [],
 )
 const gridMode = computed(() => {
@@ -122,7 +148,7 @@ function openDevice(id: string) {
   drawerOpen.value = true
 }
 async function submit(operation: EnergyOperation, label: string) {
-  if (busy.value || !props.seeded || !data.value) return
+  if (busy.value || !props.seeded || !data.value || isDemoExtension.value) return
   confirming.value = true
   try {
     await ElMessageBox.confirm(label + '？仅改变 Mock 状态，不连接设备。', '确认模拟操作', {
@@ -252,10 +278,11 @@ async function submit(operation: EnergyOperation, label: string) {
             body-class="equipment-live-body"
           >
             <template #actions
-              ><span class="app-caption">全场 {{ data.devices.length }} 台</span></template
+              ><span class="app-caption">全场 {{ units.length }} 台</span></template
             >
             <DeviceStatusGrid
-              :units="data.devices"
+              :units="units"
+              :suspended="drawerOpen"
               :frame="snapshot"
               :initial-at="data.telemetry.initial.at"
               @select="openDevice"
@@ -266,12 +293,6 @@ async function submit(operation: EnergyOperation, label: string) {
       <el-skeleton v-else-if="loading" :rows="5" animated />
     </div>
     <template v-if="seeded && data">
-      <WorkbenchPanel compact title="3D 机位图" class="equipment-map-panel">
-        <div class="equipment-map-placeholder">
-          <el-icon aria-hidden="true"><MapLocation /></el-icon>
-          <span>待接入机位坐标</span>
-        </div>
-      </WorkbenchPanel>
       <DeviceOverviewDrawer
         v-model="drawerOpen"
         :farm="farm"
@@ -318,20 +339,6 @@ async function submit(operation: EnergyOperation, label: string) {
 .equipment-chart-fit {
   position: absolute;
   inset: 0;
-}
-.equipment-map-placeholder {
-  display: grid;
-  place-content: center;
-  justify-items: center;
-  gap: var(--app-space-2);
-  min-block-size: var(--app-chart-height-md);
-  border: 1px dashed var(--app-border);
-  border-radius: var(--app-control-radius);
-  color: var(--app-text-secondary);
-  background: var(--app-bg-subtle);
-}
-.equipment-map-placeholder .el-icon {
-  font-size: var(--app-font-metric);
 }
 .equipment-live-row {
   display: grid;
