@@ -8,6 +8,8 @@ import {
   heatmapDeviceStatus,
   theoreticalDevicePower,
   latestOutstandingEvents,
+  recentDeviceEvents,
+  deviceControlReachable,
   summarizeEquipment,
   withDemoGridRequests,
 } from '../src/domain/deviceOverview'
@@ -17,6 +19,8 @@ import {
   makeEnergyState,
   settleEnergyRestarts,
 } from '../src/mocks/energyConsole'
+
+import { makeOverviewDemoFleet } from '../src/mocks/deviceOverviewFleet'
 
 const at = 1_790_000_000_000
 const device = 'WTG-01'
@@ -314,5 +318,107 @@ describe('设备总览三种控制模式与模拟重启', () => {
     settleEnergyRestarts(state, at + 11_000)
     expect(unit.monitor.running).toBe(false)
     expect(unit.monitor.restartAt).toBeUndefined()
+  })
+})
+
+describe('设备总览可控与告警确认', () => {
+  it('故障在线机组可执行监控操作，失联、就地和调度授权仍独立', () => {
+    const state = makeOverviewDemoFleet(at)
+    const unit = state.devices[0]!
+    expect(unit.ready).toBe(false)
+    expect(unit.monitor.alarms.some((e) => e.level === 'error' && e.recoveredAt == null)).toBe(true)
+    expect(deviceControlReachable(unit)).toBe(true)
+    expect(
+      applyEnergyOperation(
+        state,
+        { action: 'set-device-control-mode', device: unit.id, mode: 'central' },
+        at,
+      ),
+    ).toBeUndefined()
+    expect(
+      applyEnergyOperation(
+        state,
+        { action: 'set-unit-running', device: unit.id, running: true },
+        at + 1000,
+      ),
+    ).toBeUndefined()
+    expect(unit.monitor.running).toBe(true)
+    expect(unit.measuredKw).toBeGreaterThan(0)
+    expect(
+      applyEnergyOperation(
+        state,
+        { action: 'set-unit-target', device: unit.id, channel: 'P', target: 250 },
+        at + 2000,
+      )?.status,
+    ).toBe(409)
+    expect(
+      applyEnergyOperation(state, { action: 'restart-unit', device: unit.id }, at + 3000),
+    ).toBeUndefined()
+    settleEnergyRestarts(state, at + 8000)
+    expect(unit.monitor.running).toBe(true)
+    expect(
+      applyEnergyOperation(
+        state,
+        { action: 'set-device-control-mode', device: unit.id, mode: 'local' },
+        at + 9000,
+      ),
+    ).toBeUndefined()
+    expect(
+      applyEnergyOperation(
+        state,
+        { action: 'set-unit-running', device: unit.id, running: false },
+        at + 10_000,
+      )?.status,
+    ).toBe(409)
+    const offline = state.devices.find(({ communicating }) => !communicating)!
+    expect(deviceControlReachable(offline)).toBe(false)
+    expect(
+      applyEnergyOperation(
+        state,
+        { action: 'set-device-control-mode', device: offline.id, mode: 'central' },
+        at,
+      )?.status,
+    ).toBe(409)
+  })
+
+  it('单机故障与告警各取 10 条；只确认指定告警，历史与其他机组相同 ID 不受影响', () => {
+    const state = makeOverviewDemoFleet(at)
+    const unit = state.devices[0]!
+    const recent = recentDeviceEvents(unit.monitor.alarms)
+    expect(recent.faults.map(({ id }) => id)).toEqual([
+      'demo-fault-0',
+      'demo-fault-1',
+      ...Array.from({ length: 8 }, (_, i) => 'history-fault-' + i),
+    ])
+    expect(recent.alarms.map(({ id }) => id)).toEqual(
+      Array.from({ length: 10 }, (_, i) => 'history-warning-' + i),
+    )
+    const before = latestOutstandingEvents(state.devices)
+    const event = before.alarms[0]!
+    const action = {
+      action: 'acknowledge-device-alarm',
+      device: event.device,
+      eventId: event.id,
+      at: event.at,
+    } as const
+    expect(applyEnergyOperation(state, { ...action, at: event.at + 1 }, at)?.status).toBe(404)
+    expect(applyEnergyOperation(state, action, at + 1000)).toBeUndefined()
+    expect(applyEnergyOperation(state, action, at + 2000)).toBeUndefined()
+    const after = latestOutstandingEvents(state.devices)
+    expect(after.faults).toEqual(before.faults)
+    expect(after.alarms).toEqual(before.alarms.slice(1))
+    const alarmUnit = state.devices.find(({ id }) => id === event.device)!
+    expect(recentDeviceEvents(alarmUnit.monitor.alarms).alarms[0]).toMatchObject({
+      id: event.id,
+      acknowledgedAt: at + 1000,
+    })
+    const fault = before.faults[0]!
+    expect(
+      applyEnergyOperation(
+        state,
+        { ...action, device: fault.device, eventId: fault.id, at: fault.at },
+        at,
+      )?.status,
+    ).toBe(404)
   })
 })

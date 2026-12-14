@@ -8,7 +8,9 @@ import WorkbenchPanel from './WorkbenchPanel.vue'
 const props = defineProps<{
   faults: readonly DeviceMonitorEvent[]
   alarms: readonly DeviceMonitorEvent[]
+  busy?: boolean
 }>()
+const emit = defineEmits<{ acknowledge: [event: DeviceMonitorEvent] }>()
 const groups = [
   {
     key: 'faults',
@@ -119,7 +121,7 @@ const stamp = (at: number) => formatTimestamp(new Date(at))
               >
                 <span
                   v-for="event in props[group.key]"
-                  :key="event.device + ':' + event.id"
+                  :key="event.device + ':' + event.id + ':' + event.at"
                   class="event-rail-item"
                 >
                   <strong>{{ event.device }}</strong>
@@ -143,12 +145,25 @@ const stamp = (at: number) => formatTimestamp(new Date(at))
       destroy-on-close
     >
       <ol v-if="events.length" class="event-list event-detail" :aria-label="title + '，全部'">
-        <li v-for="event in events" :key="event.device + ':' + event.id" class="event-row">
+        <li
+          v-for="event in events"
+          :key="event.device + ':' + event.id + ':' + event.at"
+          class="event-row"
+        >
           <strong>{{ event.device }}</strong>
           <span>{{ event.message }}</span>
           <time class="app-caption" :datetime="new Date(event.at).toISOString()">
             {{ stamp(event.at) }}
           </time>
+          <el-button
+            v-if="selected.key === 'alarms'"
+            class="event-ack"
+            size="small"
+            :disabled="busy"
+            :aria-label="'确认告警 ' + event.device + ' ' + event.message + ' ' + stamp(event.at)"
+            @click="emit('acknowledge', event)"
+            >确认</el-button
+          >
         </li>
       </ol>
       <el-empty v-else :description="selected.empty" />
@@ -287,7 +302,7 @@ const stamp = (at: number) => formatTimestamp(new Date(at))
 }
 .event-row {
   display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
+  grid-template-columns: max-content minmax(0, 1fr) auto;
   gap: 0 var(--app-space-2);
   align-items: baseline;
   padding-block: var(--app-space-3);
@@ -299,5 +314,10 @@ const stamp = (at: number) => formatTimestamp(new Date(at))
 }
 .event-row time {
   grid-column: 2;
+}
+.event-ack {
+  grid-column: 3;
+  grid-row: 1 / span 2;
+  align-self: center;
 }
 </style>

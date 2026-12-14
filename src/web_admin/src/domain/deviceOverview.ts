@@ -23,6 +23,28 @@ export function latestOutstandingEvents(units: readonly EnergyDevice[]) {
     alarms: events.filter((event) => event.level === 'warning' && event.acknowledgedAt === null),
   }
 }
+export function recentDeviceEvents(events: readonly DeviceMonitorAlarm[]) {
+  const sorted = events.filter(({ at }) => Number.isFinite(at)).sort((a, b) => b.at - a.at)
+  return {
+    faults: sorted
+      .filter(
+        (event): event is Extract<DeviceMonitorAlarm, { level: 'error' }> =>
+          event.level === 'error',
+      )
+      .slice(0, 10),
+    alarms: sorted
+      .filter(
+        (event): event is Extract<DeviceMonitorAlarm, { level: 'warning' }> =>
+          event.level === 'warning',
+      )
+      .slice(0, 10),
+  }
+}
+
+export function deviceControlReachable(unit: EnergyDevice | undefined) {
+  return unit?.communicating === true && unit.monitor.restartAt == null
+}
+
 type DeviceSensorSeed = {
   rotorRpm: number
   coolantC: number

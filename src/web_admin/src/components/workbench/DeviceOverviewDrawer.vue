@@ -6,6 +6,8 @@ import type { EnergyDevice, EnergyOperation } from '../../domain/workbench'
 import {
   deviceAngleLimits,
   deviceControlMode,
+  deviceControlReachable,
+  recentDeviceEvents,
   deviceControlModes,
   deviceTileSnapshot,
   type DeviceMonitorFrame,
@@ -63,17 +65,16 @@ const angles = ref<{ pitch?: number; yaw?: number }>({})
 const online = computed(() => props.unit?.communicating === true)
 const restarting = computed(() => props.unit?.monitor.restartAt != null)
 const mode = computed(() => (props.unit ? deviceControlMode(props.unit) : undefined))
-const canSwitchMode = computed(
-  () => !props.busy && online.value && !!props.unit?.ready && !restarting.value,
-)
+const canSwitchMode = computed(() => !props.busy && deviceControlReachable(props.unit))
 const canOperate = computed(() => canSwitchMode.value && mode.value !== 'local')
 const activeMetrics = computed(() => metrics.filter(({ key }) => selected.value.includes(key)))
 const unitReading = computed(() => props.unit && deviceTileSnapshot(props.unit, props.liveFrame))
 const latest = computed(() => props.frames[props.frames.length - 1])
-const recentUnitAlarms = computed(() =>
-  [...(props.unit?.monitor.alarms ?? [])].sort((a, b) => b.at - a.at).slice(0, 3),
-)
-const alarmLevels = { error: '故障', warning: '告警', info: '提示' } as const
+const recentEvents = computed(() => recentDeviceEvents(props.unit?.monitor.alarms ?? []))
+const eventGroups = [
+  { key: 'alarms', label: '最近告警', empty: '暂无告警记录' },
+  { key: 'faults', label: '最新故障', empty: '暂无故障记录' },
+] as const
 const summaryReadings = computed<{ label: string; value: string; unit?: string }[]>(() => {
   const unit = props.unit
   if (!unit) return []
@@ -109,7 +110,6 @@ const summaryReadings = computed<{ label: string; value: string; unit?: string }
 const blockedReason = computed(() => {
   if (!online.value) return '通信中断，操作不可用'
   if (restarting.value) return '重启中'
-  if (!props.unit?.ready) return '机组未就绪'
   if (mode.value === 'local') return '就地控制，远程操作已锁定'
   return ''
 })
@@ -266,7 +266,9 @@ const option = computed<EChartsOption>(() => {
               effect="plain"
               >{{ unitReading.event.message }}{{ online ? '' : '（末次）' }}</el-tag
             >
-            <span v-else class="app-caption">{{ online ? '无未恢复故障' : '故障状态未知' }}</span>
+            <span v-else class="app-caption">{{
+              online ? '无未恢复故障及未确认告警' : '故障状态未知'
+            }}</span>
           </div>
         </header>
         <dl class="device-info-grid">
@@ -277,30 +279,35 @@ const option = computed<EChartsOption>(() => {
             </dd>
           </div>
         </dl>
-        <details v-if="recentUnitAlarms.length" class="device-info-alarms">
-          <summary>{{ online ? '最近告警' : '历史告警' }}（{{ recentUnitAlarms.length }}）</summary>
-          <ul>
-            <li v-for="alarm in recentUnitAlarms" :key="alarm.id">
-              <el-tag
-                size="small"
-                effect="plain"
-                :type="
-                  alarm.level === 'error'
-                    ? 'danger'
-                    : alarm.level === 'warning'
-                      ? 'warning'
-                      : 'info'
-                "
-              >
-                {{ alarmLevels[alarm.level] }}
-              </el-tag>
-              <span>{{ alarm.message }}</span>
-              <time class="app-caption" :datetime="new Date(alarm.at).toISOString()">{{
-                formatTimestamp(new Date(alarm.at))
-              }}</time>
-            </li>
-          </ul>
-        </details>
+        <div class="device-event-history" :key="unit.id">
+          <details v-for="group in eventGroups" :key="group.key" class="device-info-alarms">
+            <summary>{{ group.label }}（{{ recentEvents[group.key].length }}）</summary>
+            <ul v-if="recentEvents[group.key].length">
+              <li v-for="event in recentEvents[group.key]" :key="event.id + ':' + event.at">
+                <el-tag
+                  size="small"
+                  effect="plain"
+                  :type="event.level === 'error' ? 'danger' : 'warning'"
+                >
+                  {{
+                    event.level === 'error'
+                      ? event.recoveredAt == null
+                        ? '未恢复'
+                        : '已恢复'
+                      : event.acknowledgedAt == null
+                        ? '未确认'
+                        : '已确认'
+                  }}
+                </el-tag>
+                <span>{{ event.message }}</span>
+                <time class="app-caption" :datetime="new Date(event.at).toISOString()">{{
+                  formatTimestamp(new Date(event.at))
+                }}</time>
+              </li>
+            </ul>
+            <p v-else class="app-caption">{{ group.empty }}</p>
+          </details>
+        </div>
       </section>
       <div class="device-drawer-lower">
         <section
@@ -493,6 +500,11 @@ const option = computed<EChartsOption>(() => {
   font-size: var(--app-font-body);
   font-weight: var(--app-font-weight-semibold);
 }
+.device-event-history {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--app-space-3);
+}
 .device-info-alarms {
   color: var(--app-text-regular);
   font-size: var(--app-font-body);
@@ -502,6 +514,8 @@ const option = computed<EChartsOption>(() => {
   cursor: pointer;
 }
 .device-info-alarms ul {
+  max-block-size: 11rem;
+  overflow: auto;
   margin: var(--app-space-1) 0 0;
   padding: 0;
   list-style: none;

@@ -250,7 +250,7 @@ describe('设备总览机组轮播', () => {
     grid.unmount()
   })
 
-  it('额外机组只读、故障告警均可溢出，失联读数仍为空', () => {
+  it('额外机组不参与全场调度、故障告警均可溢出，失联读数仍为空', () => {
     const base = makeEnergyState(at)
     const demo = makeOverviewDemoFleet(at)
     const frame = extendOverviewDemoFrame(base.telemetry.initial, demo)

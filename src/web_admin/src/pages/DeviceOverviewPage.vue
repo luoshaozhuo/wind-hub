@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Grid, Lightning, Odometer, WindPower } from '@element-plus/icons-vue'
 import { WORKBENCH_MOCK } from '../api/workbench'
-import { extendOverviewDemoFrame, makeOverviewDemoFleet } from '../mocks/deviceOverviewFleet'
+import { applyEnergyOperation, settleEnergyRestarts } from '../mocks/energyConsole'
+import { extendOverviewDemoFrame, overviewDemoFleetForSession } from '../mocks/deviceOverviewFleet'
 import WorkbenchHeader from '../components/workbench/WorkbenchHeader.vue'
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
 import DeviceEventSummary from '../components/workbench/DeviceEventSummary.vue'
@@ -22,6 +23,7 @@ import {
 import {
   deviceMonitorWindow,
   latestOutstandingEvents,
+  type DeviceMonitorEvent,
   summarizeEquipment,
   withDemoGridRequests,
 } from '../domain/deviceOverview'
@@ -35,7 +37,7 @@ const busy = computed(() => loading.value || confirming.value)
 const initialAt = computed(() => data.value?.telemetry.initial.at)
 const demoFleet = computed(() =>
   WORKBENCH_MOCK && props.seeded && initialAt.value != null
-    ? makeOverviewDemoFleet(initialAt.value)
+    ? reactive(overviewDemoFleetForSession(props.farm, initialAt.value))
     : null,
 )
 const units = computed(() => [...(data.value?.devices ?? []), ...(demoFleet.value?.devices ?? [])])
@@ -47,7 +49,9 @@ const now = ref(Date.now())
 let ticker: number | undefined
 onMounted(() => {
   ticker = window.setInterval(() => {
-    now.value = Date.now()
+    const at = Date.now()
+    if (demoFleet.value) settleEnergyRestarts(demoFleet.value, at)
+    now.value = at
   }, 1000)
 })
 onBeforeUnmount(() => {
@@ -148,7 +152,8 @@ function openDevice(id: string) {
   drawerOpen.value = true
 }
 async function submit(operation: EnergyOperation, label: string) {
-  if (busy.value || !props.seeded || !data.value || isDemoExtension.value) return
+  if (busy.value || !WORKBENCH_MOCK || !props.seeded || !data.value) return
+  const farm = props.farm
   confirming.value = true
   try {
     await ElMessageBox.confirm(label + '？仅改变 Mock 状态，不连接设备。', '确认模拟操作', {
@@ -161,9 +166,37 @@ async function submit(operation: EnergyOperation, label: string) {
   } finally {
     confirming.value = false
   }
-  operate(operation, {
-    onSuccess: () =>
-      ElMessage.success(operation.action === 'restart-unit' ? '模拟重启已开始' : '模拟操作完成'),
+  if (props.farm !== farm || !props.seeded || !data.value || !('device' in operation)) return
+  const unit = units.value.find(({ id }) => id === operation.device)
+  if (!unit?.communicating) return
+  runDeviceOperation(operation)
+}
+function runDeviceOperation(operation: Extract<EnergyOperation, { device: string }>) {
+  const onSuccess = () =>
+    ElMessage.success(
+      operation.action === 'restart-unit'
+        ? '模拟重启已开始'
+        : operation.action === 'acknowledge-device-alarm'
+          ? '已确认告警'
+          : '模拟操作完成',
+    )
+  const demo = demoFleet.value
+  if (demo?.devices.some(({ id }) => id === operation.device)) {
+    const failure = applyEnergyOperation(demo, operation)
+    if (failure) ElMessage.error(failure.message)
+    else onSuccess()
+  } else {
+    operate(operation, { onSuccess })
+  }
+}
+function acknowledgeAlarm(event: DeviceMonitorEvent) {
+  if (busy.value || !WORKBENCH_MOCK || !props.seeded || !data.value || event.level !== 'warning')
+    return
+  runDeviceOperation({
+    action: 'acknowledge-device-alarm',
+    device: event.device,
+    eventId: event.id,
+    at: event.at,
   })
 }
 </script>
@@ -252,7 +285,12 @@ async function submit(operation: EnergyOperation, label: string) {
               </div>
             </dl>
           </WorkbenchPanel>
-          <DeviceEventSummary :faults="outstanding.faults" :alarms="outstanding.alarms" />
+          <DeviceEventSummary
+            :faults="outstanding.faults"
+            :alarms="outstanding.alarms"
+            :busy="busy"
+            @acknowledge="acknowledgeAlarm"
+          />
         </div>
         <div class="equipment-live-row">
           <WorkbenchPanel

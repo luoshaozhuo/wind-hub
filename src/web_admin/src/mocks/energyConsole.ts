@@ -1,4 +1,8 @@
-import { deviceAngleLimits, deviceControlModes } from '../domain/deviceOverview'
+import {
+  deviceAngleLimits,
+  deviceControlModes,
+  deviceControlReachable,
+} from '../domain/deviceOverview'
 import { energySnapshot, captureEnergyChange } from '../domain/energyTelemetry'
 import {
   energyStrategies,
@@ -133,8 +137,9 @@ function isChannel(value: unknown): value is EnergyChannel {
   return value === 'P' || value === 'Q'
 }
 
-const remoteAvailable = (unit: EnergyDevice) =>
-  unit.communicating && unit.ready && !unit.monitor.localControl && unit.monitor.restartAt == null
+const monitorRemoteAvailable = (unit: EnergyDevice) =>
+  deviceControlReachable(unit) && !unit.monitor.localControl
+const remoteAvailable = (unit: EnergyDevice) => unit.ready && monitorRemoteAvailable(unit)
 
 function setRunning(state: EnergyState, unit: EnergyDevice, running: boolean, at: number) {
   if (running === unit.monitor.running) return
@@ -160,7 +165,7 @@ export function settleEnergyRestarts(state: EnergyState, now = Date.now()) {
   for (const unit of due) {
     const at = unit.monitor.restartAt!
     delete unit.monitor.restartAt
-    if (remoteAvailable(unit)) setRunning(state, unit, true, at)
+    if (monitorRemoteAvailable(unit)) setRunning(state, unit, true, at)
   }
 }
 
@@ -218,19 +223,25 @@ export function applyEnergyOperation(state: EnergyState, op: EnergyOperation, at
       unit.generationMode = op.mode
       return
     }
+    case 'acknowledge-device-alarm': {
+      const unit = state.devices.find(({ id }) => id === op.device)
+      const event = unit?.monitor.alarms.find(({ id, at }) => id === op.eventId && at === op.at)
+      if (event?.level !== 'warning') return bad('未找到对应告警。', 404)
+      event.acknowledgedAt ??= Math.max(event.at, at)
+      return
+    }
     case 'set-device-control-mode': {
       const unit = state.devices.find(({ id }) => id === op.device)
       if (!unit || !deviceControlModes.some(({ id }) => id === op.mode))
         return bad('机组或控制模式无效。')
-      if (!unit.communicating || !unit.ready || unit.monitor.restartAt != null)
-        return bad('机组未就绪，不能切换模拟控制模式。', 409)
+      if (!deviceControlReachable(unit)) return bad('机组失联或正在重启，不能切换控制模式。', 409)
       unit.monitor.localControl = op.mode === 'local'
       unit.generationMode = op.mode === 'follow-farm' ? 'follow-farm' : 'manual'
       return
     }
     case 'restart-unit': {
       const unit = state.devices.find(({ id }) => id === op.device)
-      if (!unit || !remoteAvailable(unit) || !unit.monitor.running)
+      if (!unit || !monitorRemoteAvailable(unit) || !unit.monitor.running)
         return bad('仅运行中且远控就绪的机组可模拟重启。', 409)
       setRunning(state, unit, false, at)
       unit.monitor.restartAt = at + 5000
@@ -241,7 +252,7 @@ export function applyEnergyOperation(state: EnergyState, op: EnergyOperation, at
     case 'set-unit-angle': {
       const unit = state.devices.find(({ id }) => id === op.device)
       if (!unit) return bad('机组不存在。')
-      if (!remoteAvailable(unit)) return bad('需要通信正常且远控就绪。', 409)
+      if (!monitorRemoteAvailable(unit)) return bad('需要通信正常且可远程操作。', 409)
       if (op.action === 'set-unit-angle') {
         if (op.axis !== 'pitch' && op.axis !== 'yaw') return bad('角度项无效。')
         if (unit.monitor.running || unit.generationMode !== 'manual')
