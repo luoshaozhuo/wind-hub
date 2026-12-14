@@ -20,7 +20,7 @@ from tests.e2e.test_full_chain_fault import (
     _storage_stats,
 )
 from tests.e2e.test_recovery import _docker, _recover
-from tests.e2e.test_three_exit import _truth
+from tests.e2e.test_three_exit import _RedisWindow, _truth
 
 pytestmark = [
     pytest.mark.e2e,
@@ -71,16 +71,19 @@ def test_real_business_outage_does_not_make_stale_three_exit_data_new(
         )
         assert started.accepted and started.generation_id
         try:
+            window = _RedisWindow(begun)
             ready_deadline = time.monotonic() + 100
             while time.monotonic() < ready_deadline:
                 truth = _truth(source, started.generation_id, begun)
-                if truth and _one_source_at_every_exit(
+                if not truth:
+                    time.sleep(0.2)
+                    continue
+                if _one_source_at_every_exit(
                     truth,
-                    _outlets(manifest, begun, begun + timedelta(minutes=5)),
+                    _outlets(manifest, begun, begun + timedelta(minutes=5), window),
                     manifest["tolerance"],
                 ):
                     break
-                time.sleep(2)
             else:
                 pytest.fail(f"baseline FL-DCEMS/Redis/TD not ready before {role} fault")
 
@@ -94,6 +97,7 @@ def test_real_business_outage_does_not_make_stale_three_exit_data_new(
             finally:
                 _recover(container, project)
             recovered_at = datetime.now(UTC)
+            window = _RedisWindow(recovered_at)
 
             proof: dict[str, Any] | None = None
             independent: dict[str, list[dict[str, Any]]] = {}
@@ -108,18 +112,19 @@ def test_real_business_outage_does_not_make_stale_three_exit_data_new(
                     manifest,
                     injected_at - timedelta(seconds=2),
                     recovered_at + timedelta(minutes=5),
+                    window,
                 )
                 proof = _one_source_at_every_exit(truth_after, independent, manifest["tolerance"])
                 if proof is not None:
                     break
                 time.sleep(2)
-            assert (
-                proof is not None
-            ), f"{role}: no common NEW physical DG sample confirmed after recovery"
+            assert proof is not None, (
+                f"{role}: no common NEW physical DG sample confirmed after recovery"
+            )
             after_stats = _storage_stats(manifest["storage"])
-            assert (
-                after_stats.persisted_points_total > before_stats.persisted_points_total
-            ), "Kafka ack alone must not count as TDengine durability"
+            assert after_stats.persisted_points_total > before_stats.persisted_points_total, (
+                "Kafka ack alone must not count as TDengine durability"
+            )
             assert not any(item.block_reason for item in after_stats.partitions)
             (evidence_dir / f"business-fault-{role}.json").write_text(
                 json.dumps(

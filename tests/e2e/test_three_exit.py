@@ -99,9 +99,9 @@ def _tdengine(config: dict[str, Any]) -> list[dict[str, Any]]:
     assert payload.get("status") == "succ" or payload.get("code") == 0, payload
     rows = payload["data"]
     assert isinstance(rows, list)
-    assert all(
-        len(row) == 5 for row in rows
-    ), "TDengine SQL must return device/point/time/value/quality"
+    assert all(len(row) == 5 for row in rows), (
+        "TDengine SQL must return device/point/time/value/quality"
+    )
     index = int(config["quality_point_index"])
     out = []
     for row in rows:
@@ -150,9 +150,9 @@ def _dcems(config: dict[str, Any]) -> list[dict[str, Any]]:
         env=environment,
     )
     rows = [line.split("\t") for line in result.stdout.splitlines() if line]
-    assert all(
-        len(row) == 5 for row in rows
-    ), "DCEMS SQL must return device/point/time/value/quality"
+    assert all(len(row) == 5 for row in rows), (
+        "DCEMS SQL must return device/point/time/value/quality"
+    )
     assert all(
         row[0] == config["device_id"] and row[1] == config["measurement_point_id"] for row in rows
     ), "DCEMS industrial device/point identity mismatch"
@@ -198,9 +198,9 @@ def _sync_redis_get(host: str, port: int, key: str) -> bytes | None:
 
 def _redis(config: dict[str, Any]) -> list[dict[str, Any]]:
     address = os.environ[config["url_env"]]
-    assert address.startswith("redis://127.0.0.1:") or address.startswith(
-        "redis://localhost:"
-    ), "live Redis endpoint must be isolated on loopback"
+    assert address.startswith("redis://127.0.0.1:") or address.startswith("redis://localhost:"), (
+        "live Redis endpoint must be isolated on loopback"
+    )
     host_port = address.removeprefix("redis://").rstrip("/")
     host, _, port_text = host_port.rpartition(":")
     raw = _sync_redis_get(host, int(port_text), config["key"])
@@ -224,6 +224,24 @@ def _redis(config: dict[str, Any]) -> list[dict[str, Any]]:
             "sample_id": sample_id,
         }
     ]
+
+
+class _RedisWindow:
+    """在一个取证阶段保留实际读到的短 TTL 样本，按源标识去重。"""
+
+    def __init__(self, since: datetime) -> None:
+        self.since = since
+        self.samples: dict[str, dict[str, Any]] = {}
+
+    def observe(self, config: dict[str, Any]) -> list[dict[str, Any]]:
+        for index in range(6):
+            if index:
+                time.sleep(0.1)
+            for row in _redis(config):
+                if row["time"] >= self.since:
+                    previous = self.samples.setdefault(row["sample_id"], row)
+                    assert previous == row, "Redis sample identity changed within generation"
+        return list(self.samples.values())
 
 
 def _storage_good_value(value: Any, quality: PointQuality) -> int | float | None:
@@ -310,7 +328,9 @@ def _truth(config: dict[str, Any], generation_id: str, since: datetime) -> list[
         filename_matches = generation_id in file.name
         if not filename_matches and file.stat().st_mtime < since.timestamp():
             continue
-        for line in file.read_text(encoding="utf-8").splitlines():
+        # 读取追加中的 JSONL，只消费已提交的完整行。下次轮询会重新读取末行。
+        complete, _, _ = file.read_bytes().rpartition(b"\n")
+        for line in complete.splitlines():
             if not line.strip():
                 continue
             record = json.loads(line)
@@ -384,23 +404,26 @@ def test_one_generation_reaches_dcems_redis_and_persisted_tdengine(
 
             since_query = since - timedelta(seconds=5)
             until_query = since + timedelta(minutes=5)
+            window = _RedisWindow(since)
             final: dict[str, list[dict[str, Any]]] = {}
             deadline = time.monotonic() + 120
             while time.monotonic() < deadline:
                 final = {
-                    "redis": _redis(settings["redis"]),
+                    "redis": window.observe(settings["redis"]),
                     "tdengine": _tdengine(settings["tdengine"]),
                     "storage_rpc": _storage(settings["storage"], since_query, until_query),
                     "dcems": _dcems(settings["dcems"]),
                 }
+                truth = _truth(generator, generation_id, since)
                 # Every outlet must match one and the SAME immutable DG
                 # source sample. Matching four unrelated source rows is not
                 # evidence of a coherent three-exit generation.
                 common_truth = next(
                     (
                         sample
-                        for sample in truth
-                        if all(
+                        for sample in reversed(truth)
+                        if sample["time"] >= since
+                        and all(
                             _matching(
                                 [sample],
                                 observed,
@@ -414,7 +437,6 @@ def test_one_generation_reaches_dcems_redis_and_persisted_tdengine(
                 )
                 if common_truth is not None:
                     break
-                time.sleep(2)
             else:
                 pytest.fail(
                     "FAIL: same source generation was not observed in all three "

@@ -137,9 +137,37 @@ def test_ctrl07_concurrent_dcems_issuance_obeys_fencing_and_identity(
         for command in outcome.commands
         if command.state == "SUCCEEDED" and command.outcome == "CONFIRMED_SUCCESS"
     ]
-    assert len(applied_commands) <= int(
-        case["max_applied"]
-    ), "concurrent same-device control escaped arbitration/fencing"
+    # 失败也须保存两次实际请求及 DG 执行步，区分先后执行和同一步重复执行。
+    records: list[dict[str, Any]] = []
+    proof = evidence_dir / "ctrl07-execution.json"
+    for command in applied_commands:
+        records.append(
+            {
+                "command_id": command.command_id,
+                "device_id": command.device_id,
+                "point_id": command.point_id,
+                "settled": command.io_settled,
+                "updated_at": command.updated_at.ToJsonString(),
+            }
+        )
+    proof.write_text(
+        json.dumps({"requests": requests, "commands": records}, indent=2), encoding="utf-8"
+    )
+    if len(applied_commands) > int(case["max_applied"]):
+        with grpc.insecure_channel(config["generator"]["endpoint"]) as channel:
+            rpc = dg_rpc.DataGeneratorServiceStub(channel)
+            for record in records:
+                result = _await_applied(
+                    rpc, running_generation, record["command_id"], _inject_env(config["generator"])
+                )
+                record["effective_step"] = result.effective_step
+                proof.write_text(
+                    json.dumps({"requests": requests, "commands": records}, indent=2),
+                    encoding="utf-8",
+                )
+    assert len(applied_commands) <= int(case["max_applied"]), (
+        "concurrent same-device control escaped arbitration/fencing"
+    )
     assert applied_commands, "both actual DCEMS commands failed without recovery"
     assert all(command.io_settled for command in applied_commands)
 
@@ -192,14 +220,20 @@ def test_ctrl08_paused_gateway_cannot_apply_stale_oem_write(
     try:
         _docker("pause", container)
         assert docker_inspect(container, project)["State"]["Paused"]
-        _write(dcems, token, case["point"], float(case["value"]))
+        timed_out = False
+        try:
+            _write(dcems, token, case["point"], float(case["value"]))
+        except TimeoutError:
+            # 不重发不确定写入，仍执行恢复后陈旧命令检查。
+            timed_out = True
         time.sleep(int(case["outage_hold_seconds"]))
     finally:
         _recover(container, project)
     time.sleep(int(case["stale_expiration_seconds"]))
-    assert (
-        _new_requests(gateway, prior, issued_at) == []
-    ), "stale command replayed into the restored industrial control ingress"
+    assert _new_requests(gateway, prior, issued_at) == [], (
+        "stale command replayed into the restored industrial control ingress"
+    )
+    assert not timed_out, "DCEMS timed out: stale ingress check alone cannot prove delivery"
 
 
 def test_ctrl09_command_receipt_cannot_claim_unexecuted_physical_input(
