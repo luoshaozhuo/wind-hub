@@ -647,7 +647,7 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
     },
 }
 
-# 第十一至十五轮分别核销 19、2、8、1、4 项，保留 40 项。
+# 第十一至十六轮分别核销 19、2、8、1、4、7 项，保留 33 项。
 # 第十三轮逐键证据见 docs/audit/round13_acceptance_20261214_evidence/00-meta/adjudication53.md。
 # 第十四轮只核销诊断分段行为，未授权的 NATS_PUBLISH 仍为 NOT_RUN。
 # P 待补齐或独立验证，E 待外部供给。
@@ -665,9 +665,6 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
         "COL-TC-04/UR07-E01-E02": ("P 冷启动重试已补，仍需恢复后服务可用性和故障关闭记录。"),
     },
     "commander": {
-        "CMD-TC-01/cold-start-not-ready": (
-            "P test_unavailable_startup 核对配置不可达，未确认控制权的启动与监督状态待验证。"
-        ),
         "CMD-TC-01/late-write": ("E F-08 需独立 Gateway、DG、Commander 进程及迟到写真实对账。"),
         "CMD-TC-01/sigterm-native-io": (
             "E SIGTERM 在途写须独立协议对端、进程与原生 I/O 退出证据。"
@@ -676,10 +673,6 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
             "E 需以独立软件对端核对三协议写次数、顺序及重复请求零新增写。"
         ),
         "CMD-TC-02/writer-exclusion": ("E 实例交替期间须证明旧写排除及单写者独占。"),
-        "CMD-TC-03/query-rpc-surface": (
-            "P test_commander_query_pages_match_cli_without_command_submission 核对分页、可写点、"
-            "修订，结果各态与受控写计数待复测，真实协议写另验。"
-        ),
         "CMD-TC-04": ("P Common 四态已有受控配置源测试，仍缺真实点表切换、FIFO 竞争和旧命令解释。"),
     },
     "sink_service": {
@@ -694,20 +687,11 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
             "E test_kafka_storage_commit 覆盖真实 KafkaOutput 确认，"
             "单副本不能证明多副本故障下 ISR 行为。"
         ),
-        "SINK-TC-03/reload-states": (
-            "P Common 四态和活动 Hash 已登记，双进程交付切换与旧代关闭待复测。"
-        ),
         "SINK-TC-03/UR07-E01-E02": (
             "P test_unavailable_startup 核对无配置重试，未知交付重启后幂等恢复仍缺。"
         ),
-        "SINK-TC-03/watchdog-stop": (
-            "P Engine 调度停止有证据，跨监督周期和换代 STOP 持久性待复测。"
-        ),
     },
     "storage_service": {
-        "STO-TC-002-01/cold-repin-readback": (
-            "P 已补双版本重 pin 及两次冷启动隔离读回，待独立实测。"
-        ),
         "STO-TC-004-01/sql-grpc-reconcile": (
             "E 真实 SQL 与正式 gRPC 跨页、导出文件仍需按全字段和行序对账。"
         ),
@@ -737,11 +721,10 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
         "GW-TC-02/protocol-to-commander-chain": (
             "E 已有 Modbus 路由与写事件，仍须真实 Commander 提交和结果对账。"
         ),
-        "GW-TC-03/reload-states": ("P 已有 Common 四态，运行时换代后租约、View 与旧事件待复测。"),
         "GW-TC-03/process-watchdog": ("E 独立进程重启、看门狗、配置连续变化下旧租约拒绝仍需实测。"),
         "GW-TC-04/rpc-watch-diagnose": (
             "P test_sink_lease_partial_update_and_stale_generation 含四项拒绝路径，"
-            "启停与诊断零写待复测，仿真命令成功路径仍需核证。"
+            "已补仿真受理、重放、查询与单次提交，待独立复测。"
         ),
     },
     "data_generator": {
@@ -765,7 +748,7 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
         ),
         "EM-TC-03/backpressure-gap-association": (
             "P test_watch_revoke 增补周期、输入、中间量、P/Q、执行结果关联和 Gap，"
-            "已补实际下发与查询关联，计算中间量仍需核证。"
+            "已补参考值、死区处理与下发查询关联，待独立复测。"
         ),
         "EM-TC-04": (
             "P test_reload_preserves_active_generation_across_rejected_candidates 核对四态、"
@@ -776,14 +759,13 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
         "CLI-TC-02/real-container-lifecycle": (
             "E 受管容器真实身份、DNS 换址、Restore 与活动配置隔离须在部署环境验证。"
         ),
-        "CLI-TC-04/remaining": ("P 已补真实 Commander 查询，隔离 RPC 单次提交与断线零重发待复测。"),
         "CLI-TC-06": (
             "P test_network_commands 验证单端点授权与拒绝，网段和工业端口批量检查未实现。"
         ),
     },
     "contracts": {
         "COMMON-TC-01/diagnose-behavior": (
-            "P 已补 Sink 与 Gateway 诊断对照，其余模块仍需逐项核证。"
+            "P 已补 Commander、Storage、Sink 只读调用序列，待独立复测。"
         ),
         "COMMON-TC-03/extended-watch-runtime": (
             "P test_six_module_common_rpc 与 test_watch_revoke 已有超限和精确 Gap，"

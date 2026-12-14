@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
+from unittest.mock import AsyncMock
 
 import grpc
 import pytest
@@ -11,6 +13,8 @@ from pymodbus.client import AsyncModbusTcpClient
 
 from contracts import common_pb2 as common
 from contracts import common_pb2_grpc as common_rpc
+from contracts import data_generator_pb2_grpc as dg_rpc
+from contracts import industrial_gateway_pb2 as gateway
 from contracts import industrial_gateway_pb2_grpc as rpc
 from industrial_gateway.application.runtime import GatewayApplicationRuntime
 from industrial_gateway.application.variable_leases import ClaimRequest, LeaseError
@@ -19,6 +23,15 @@ from industrial_gateway.infrastructure.adapters.inbound.grpc.service import Gate
 from industrial_gateway.infrastructure.adapters.inbound.modbus.codec import RegisterMapping
 from industrial_gateway.infrastructure.adapters.inbound.modbus.server import DeviceModbusServer
 from industrial_gateway.infrastructure.observability import GatewayObservability
+from tests.industrial_gateway.lifecycle.test_generator_rpc_client import (
+    DEVICE_ID,
+    GENERATION_ID,
+    POINT_ID,
+    SCENARIO_ID,
+    TOKEN,
+    TOKEN_ENV,
+    ScriptedGeneratorService,
+)
 from tests.support.process import free_port
 
 pytestmark = [
@@ -46,7 +59,7 @@ def _listener(name: str, view: Any, store: Any, callback: Any) -> DeviceModbusSe
         host="127.0.0.1",
         port=view.settings.listen_port,
         unit_id=7,
-        mappings=(RegisterMapping("wtg", "power", "holding", 0, "uint16"),),
+        mappings=(RegisterMapping(view.settings.device_id, "power", "holding", 0, "uint16"),),
         store=store,
         on_write=callback,
         allowed_writes=frozenset({"power"}),
@@ -135,4 +148,88 @@ async def test_reload_replaces_only_changed_view_and_fences_its_lease(
             assert current.read("power") == snapshot and tuple(runtime.write_events) == history
     finally:
         await server.stop(0)
+        await runtime.stop()
+
+
+async def test_simulation_command_replay_and_execution_evidence(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """经两个回环 RPC 核对一次提交、重放与独立的执行证据。"""
+    caller = SimpleNamespace(
+        caller_id="commander",
+        token_env="WIND_HUB_TEST_SIMULATION_CALLER",
+        permissions=("simulation_execute",),
+    )
+    token = "commander-" + "c" * 40
+    monkeypatch.setenv(caller.token_env, token)
+    monkeypatch.setenv(TOKEN_ENV, TOKEN)
+    generator = ScriptedGeneratorService(evidence_state="PENDING")
+    upstream = grpc.aio.server()
+    dg_rpc.add_DataGeneratorServiceServicer_to_server(generator, upstream)
+    address = f"127.0.0.1:{upstream.add_insecure_port('127.0.0.1:0')}"
+    view = _view(free_port())
+    view.settings.device_id = DEVICE_ID
+    view.settings.control = SimpleNamespace(
+        enabled=True,
+        mappings=(SimpleNamespace(target_point_id=POINT_ID),),
+        simulation=SimpleNamespace(endpoint=address, token_env=TOKEN_ENV, scenario_id=SCENARIO_ID),
+    )
+    config = SimpleNamespace(
+        service=SimpleNamespace(security=SimpleNamespace(callers=[caller])),
+        revision="a" * 64,
+        servers={"g1": view},
+    )
+    forwarder = AsyncMock()
+    runtime = GatewayApplicationRuntime(
+        config,
+        build_listener=_listener,
+        build_forwarder=lambda *args: forwarder,
+        observability=GatewayObservability(window_seconds=60, interval_ms=1000),
+    )
+    server = grpc.aio.server()
+    rpc.add_IndustrialGatewayServiceServicer_to_server(GatewayGrpcService(runtime), server)
+    endpoint = f"127.0.0.1:{server.add_insecure_port('127.0.0.1:0')}"
+    options = {"metadata": (("authorization", f"Bearer {token}"),), "timeout": 5}
+    request = gateway.SimulationCommandRequest(
+        gateway_id="g1",
+        device_id=DEVICE_ID,
+        point_id=POINT_ID,
+        request_id="sim-1",
+        expected_revision=config.revision,
+        value=common.ScalarValue(double_value=1500.0),
+    )
+    query = gateway.SimulationExecutionQuery(gateway_id="g1", request_id=request.request_id)
+    await upstream.start()
+    try:
+        await runtime.start()
+        await runtime.start_server("g1")
+        await server.start()
+        async with grpc.aio.insecure_channel(endpoint) as channel:
+            client = rpc.IndustrialGatewayServiceStub(channel)
+            request.expires_at.FromDatetime(datetime.now(UTC) + timedelta(seconds=15))
+            accepted = await client.ExecuteSimulationCommand(request, **options)
+            assert accepted.accepted and accepted.state == "ACCEPTED"
+            assert accepted.request_id == request.request_id and accepted.execution_id
+            assert accepted.effective_step == 12 and not generator.execution_calls
+            assert await client.ExecuteSimulationCommand(request, **options) == accepted
+            for state in ("PENDING", "APPLIED"):
+                generator.evidence_state = state
+                result = await client.GetSimulationExecutionResult(query, **options)
+                assert result.accepted and result.state == state
+                assert result.execution_id == accepted.execution_id
+                assert result.request_id == request.request_id and result.effective_step == 12
+            (update,) = generator.update_calls
+            assert update.device_id == DEVICE_ID and update.generation_id == GENERATION_ID
+            assert update.request_id == request.request_id
+            (point,) = update.values
+            assert point.point_id == POINT_ID and point.value == request.value
+            assert [(q.generation_id, q.request_id) for q in generator.execution_calls] == [
+                (GENERATION_ID, request.request_id),
+                (GENERATION_ID, request.request_id),
+            ]
+            assert not runtime.write_events
+            forwarder.capture.assert_not_called()
+    finally:
+        await server.stop(0)
+        await upstream.stop(0)
         await runtime.stop()

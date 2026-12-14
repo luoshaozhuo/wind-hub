@@ -266,6 +266,22 @@ class EnergyCycleRunner:
                 unit=target_unit,
                 now=now_utc,
             )
+            for name, value in (
+                ("reference", calculation.controller.reference),
+                ("deadband_target", calculation.controller.deadband_target),
+            ):
+                intermediate = packet.calculation.intermediate_values.add(name=name)
+                fill_sample(
+                    intermediate.sample,
+                    Sample(
+                        value,
+                        calculation.calculated_at,
+                        "GOOD",
+                        calculation.expires_at - calculation.calculated_at,
+                    ),
+                    unit="kW" if channel == "p" else "kvar",
+                    now=now_utc,
+                )
             if channel == "p":
                 packet.calculation.p_ctrl_kw = calculation.target
             else:

@@ -659,12 +659,13 @@ async def test_remote_enable_and_target_with_valid_measurements(
             )
             observations = common_stub.Watch(selected, metadata=_meta(QUERY_TOKEN))
             executions = common_stub.Watch(results, metadata=_meta(QUERY_TOKEN))
-            await asyncio.wait_for(
-                asyncio.gather(
-                    observations.wait_for_connection(), executions.wait_for_connection()
-                ),
+            headers = await asyncio.wait_for(
+                asyncio.gather(observations.initial_metadata(), executions.initial_metadata()),
                 timeout=5,
             )
+            for metadata in headers:
+                assert metadata["watch-ready"] == "1"
+            assert not commander.submissions
             for request in (
                 energy_pb.SetControlEnabledRequest(
                     request_id="service",
@@ -746,7 +747,7 @@ async def test_remote_enable_and_target_with_valid_measurements(
                 assert accepted_item.command_id == f"{batch.request_id}-0"
                 assert accepted_item.channel == energy_pb.CONTROL_CHANNEL_P
                 assert accepted_item.device_id == DEVICE_ID
-                observed_input = False
+                observed_input = None
                 while True:
                     frame = await observations.read()
                     record = energy_pb.EnergyControlObservation()
@@ -756,16 +757,28 @@ async def test_remote_enable_and_target_with_valid_measurements(
                         assert calc.cycle_id and calc.config_hash == receipt.dispatch_config_hash
                         inputs = {v.name: v.sample for v in calc.inputs}
                         if inputs["selected_target"].value.double_value == 800.0:
-                            observed_input = True
+                            assert calc.valid and calc.channel == energy_pb.CONTROL_CHANNEL_P
+                            assert inputs["p_meas"].value.double_value == 500.0
+                            intermediate = {v.name: v.sample for v in calc.intermediate_values}
+                            for name in ("reference", "deadband_target"):
+                                sample = intermediate[name]
+                                assert sample.valid and sample.unit == "kW"
+                                assert sample.value.double_value == 800.0
+                            assert calc.HasField("p_ctrl_kw") and not calc.HasField("q_ctrl_kvar")
+                            observed_input = calc
                         continue
                     allocation = record.allocation
                     if allocation.cycle_id == receipt.cycle_id:
+                        assert observed_input is not None
+                        assert allocation.channel == observed_input.channel
+                        # 分配槽允许复用前一个控制槽的目标，但不能回退设备状态。
+                        assert allocation.state_revision >= observed_input.state_revision
+                        assert allocation.requested_total == observed_input.p_ctrl_kw
                         assert allocation.config_hash == receipt.dispatch_config_hash
                         (setting,) = allocation.allocations
                         assert setting.device_id == DEVICE_ID
                         assert setting.p_set_kw == command.value.double_value
                         break
-                assert observed_input
                 follow_up = energy_pb.CommandExecutionUpdate()
                 assert (await executions.read()).data.Unpack(follow_up)
                 assert follow_up.request_id == batch.request_id

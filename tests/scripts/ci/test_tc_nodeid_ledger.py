@@ -41,7 +41,17 @@ LEDGER: dict[str, tuple[str, ...]] = {
         "tests/industrial_gateway/lifecycle/test_reload_diagnostics.py"
         "::test_reload_replaces_only_changed_view_and_fences_its_lease",
     ),
+    "COMMON-TC-01": (
+        "tests/contracts/test_six_module_common_rpc.py"
+        "::test_diagnose_uses_only_read_operations[commander]",
+        "tests/contracts/test_six_module_common_rpc.py"
+        "::test_diagnose_uses_only_read_operations[storage]",
+        "tests/contracts/test_six_module_common_rpc.py"
+        "::test_diagnose_uses_only_read_operations[sink]",
+    ),
     "GW-TC-04": (
+        "tests/industrial_gateway/lifecycle/test_reload_diagnostics.py"
+        "::test_simulation_command_replay_and_execution_evidence",
         "tests/industrial_gateway/lifecycle/test_reload_diagnostics.py"
         "::test_reload_replaces_only_changed_view_and_fences_its_lease",
     ),
@@ -50,6 +60,10 @@ LEDGER: dict[str, tuple[str, ...]] = {
         "::test_supervised_stop_reload_and_diagnose_preserve_delivery_ownership",
     ),
     "EM-TC-03": (
+        "tests/energy_manager/test_watch_revoke.py"
+        "::test_registration_failure_releases_watch_capacity",
+        "tests/energy_manager/test_watch_revoke.py"
+        "::test_avc_deadband_allocation_and_settled_execution",
         "tests/energy_manager/test_runtime_service.py"
         "::test_remote_enable_and_target_with_valid_measurements",
     ),

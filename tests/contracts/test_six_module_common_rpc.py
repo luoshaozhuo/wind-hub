@@ -13,6 +13,7 @@ import asyncio
 import json
 from datetime import UTC, datetime
 from typing import Any
+from unittest.mock import AsyncMock, Mock, PropertyMock, call
 
 import grpc
 import pytest
@@ -289,7 +290,9 @@ def _meta(token: str) -> tuple[tuple[str, str], ...]:
     return (("authorization", f"Bearer {token}"),)
 
 
-async def _build(module: str, monkeypatch: pytest.MonkeyPatch) -> Harness:
+async def _build(
+    module: str, monkeypatch: pytest.MonkeyPatch, *, diagnostic_port: Any = None
+) -> Harness:
     control = _FetchControl(module, "a" * 64)
     manager = await _build_manager(control)
     read_meta: tuple[tuple[str, str], ...] | None = None
@@ -337,7 +340,10 @@ async def _build(module: str, monkeypatch: pytest.MonkeyPatch) -> Harness:
             RELOAD_TOKEN: ("cli-admin", frozenset({"query", "reload"})),
         }
         servicer = CommanderCommonService(
-            _Authorized(service=_StubCommanderService(), permissions=permissions),
+            _Authorized(
+                service=diagnostic_port if diagnostic_port is not None else _StubCommanderService(),
+                permissions=permissions,
+            ),
             manager,
             SERVICE_IDS[module],
         )
@@ -347,7 +353,11 @@ async def _build(module: str, monkeypatch: pytest.MonkeyPatch) -> Harness:
             permissions[READ_TOKEN] = ("cli-read", frozenset())
 
     elif module == "sink":
-        servicer = SinkCommonService(_StubSinkRuntime(), manager, SERVICE_IDS[module])
+        servicer = SinkCommonService(
+            diagnostic_port if diagnostic_port is not None else _StubSinkRuntime(),
+            manager,
+            SERVICE_IDS[module],
+        )
         # Sink main.py registers the same production scoped interceptor as Collector.
         monkeypatch.setenv("WIND_HUB_SINK_QUERY_TOKEN", READ_TOKEN)
         monkeypatch.setenv("WIND_HUB_SINK_CONTROL_TOKEN", CONTROL_TOKEN)
@@ -389,7 +399,7 @@ async def _build(module: str, monkeypatch: pytest.MonkeyPatch) -> Harness:
         servicer = StorageCommonService(
             SERVICE_IDS[module],
             manager,
-            _StubConsumer(),
+            diagnostic_port if diagnostic_port is not None else _StubConsumer(),
             StorageRuntimeMetrics(),
             AuthorizationPolicy(StorageConfig.model_validate(values)),
         )
@@ -850,5 +860,65 @@ async def test_slow_status_reader_converges_without_fabricated_gap(
                 assert harness.control.activations == hashes
             finally:
                 resumed.cancel()
+    finally:
+        await _close(harness)
+
+
+@pytest.mark.parametrize("module", ["commander", "storage", "sink"])
+async def test_diagnose_uses_only_read_operations(
+    module: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """通过正式 RPC 核对完整依赖调用序列，禁止提交、重放、交付启停和配置换代。"""
+    recovering = PropertyMock(return_value=True)
+    if module == "commander":
+        port = Mock(spec_set=_StubCommanderService())
+        port.health.return_value = _StubCommanderHealth()
+        expected = {
+            "command_journal": "PASS",
+            "audit_publisher": "PASS",
+            "control_dispatcher": "PASS",
+            "persistence": "PASS",
+        }
+        overall = "READY"
+    elif module == "storage":
+        port = Mock(spec_set=_StubConsumer())
+        type(port).recovering = recovering
+        expected = {"kafka_commit_and_replay": "RECOVERING"}
+        overall = "DEGRADED"
+    else:
+        port = Mock(spec_set=_StubSinkRuntime())
+        port.plan = _StubSinkRuntime.plan
+        port.diagnose = AsyncMock(
+            return_value={
+                "source_nats": {"status": "PASS", "detail": "connected"},
+                "target": {"status": "NOT_RUN", "detail": "no probe write"},
+            }
+        )
+        expected = {"source_nats": "PASS", "target": "NOT_RUN"}
+        overall = "UNKNOWN"
+    harness = await _build(module, monkeypatch, diagnostic_port=port)
+    try:
+        async with harness.channel() as channel:
+            stub = harness.stub(channel)
+            options = {"metadata": harness.read_meta, "timeout": 5}
+            before = await stub.GetConfig(common.Empty(), **options)
+            activations = tuple(harness.control.activations)
+            report = await stub.Diagnose(common.DiagnoseRequest(), **options)
+            assert report.overall_status == overall
+            assert len(report.stages) == len(expected)
+            assert {s.stage: s.status for s in report.stages} == expected
+            assert all(s.HasField("observed_at") for s in report.stages)
+            if module == "commander":
+                assert port.mock_calls == [call.health()]
+            elif module == "storage":
+                assert recovering.mock_calls == [call()]
+                assert not port.mock_calls
+            else:
+                assert port.mock_calls == [call.diagnose("")]
+                port.diagnose.assert_awaited_once_with("")
+                assert report.limitations
+                assert all(s.source == "sink.worker.read_only" for s in report.stages)
+            assert await stub.GetConfig(common.Empty(), **options) == before
+            assert tuple(harness.control.activations) == activations
     finally:
         await _close(harness)
