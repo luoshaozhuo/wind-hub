@@ -145,11 +145,15 @@ async def test_engine_restarts_after_blocked_dlq_without_early_ack(nats_service:
             engine._definition = DeliveryDefinition("delivery", "sink", "reliable", "START")
             engine._config_hash = "b" * 64
             engine._nats = {
-                "dead_letter_stream": dlq, "dead_letter_subject": dlq,
-                "max_samples_per_batch": 100, "max_batch_bytes": 100000,
+                "dead_letter_stream": dlq,
+                "dead_letter_subject": dlq,
+                "max_samples_per_batch": 100,
+                "max_batch_bytes": 100000,
             }
             engine._reliable = {
-                "retry_base_ms": 500, "retry_max_ms": 500, "ack_wait_seconds": 10,
+                "retry_base_ms": 500,
+                "retry_max_ms": 500,
+                "ack_wait_seconds": 10,
                 "replay_starvation_alarm_seconds": 60,
             }
             engine._stop = asyncio.Event()
@@ -176,7 +180,9 @@ async def test_engine_restarts_after_blocked_dlq_without_early_ack(nats_service:
                     assert engine.last_error.startswith("DLQ_BLOCKED:")
                     assert engine.retry_total == 1 and engine.acknowledged_batches_total == 0
                 else:
-                    assert engine.dlq_invalid_batches_total == engine.acknowledged_batches_total == 1
+                    assert (
+                        engine.dlq_invalid_batches_total == engine.acknowledged_batches_total == 1
+                    )
                     assert info.num_ack_pending == info.num_pending == 0
                     assert (await js.stream_info(dlq)).state.messages == 1
             finally:

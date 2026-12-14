@@ -184,8 +184,13 @@ def test_unmapped_name_has_no_invented_ip_identity() -> None:
     _sink(db, target_id="redis-2", kind="redis", service="sink-b", ip="10.0.0.5")
     validate_sink_ownership(db)
     _sink(
-        db, target_id="inventory", kind="redis", service="sink-a",
-        hostname="REDIS.local.", ip="10.0.0.5", port=6380,
+        db,
+        target_id="inventory",
+        kind="redis",
+        service="sink-a",
+        hostname="REDIS.local.",
+        ip="10.0.0.5",
+        port=6380,
     )
     with pytest.raises(ValueError, match="multiple Service owners"):
         validate_sink_ownership(db)
@@ -245,12 +250,15 @@ def test_equivalent_physical_addresses_conflict_across_owners() -> None:
 
     db = _db()
     try:
-        _sink(db, target_id="k1", kind="kafka", service="sink-a", brokers='["[::ffff:10.0.0.5]:9092"]')
+        brokers = '["[::ffff:10.0.0.5]:9092"]'
+        _sink(db, target_id="k1", kind="kafka", service="sink-a", brokers=brokers)
         _sink(db, target_id="k2", kind="kafka", service="sink-b", brokers='["10.0.0.5:9092"]')
         with pytest.raises(ValueError, match="multiple Service owners"):
             validate_sink_ownership(db)
-        db.execute("UPDATE inst_sink_ext_kafka SET bootstrap_servers=? WHERE sink_id='k1'",
-                   ('["[::1:9092"]',))
+        db.execute(
+            "UPDATE inst_sink_ext_kafka SET bootstrap_servers=? WHERE sink_id='k1'",
+            ('["[::1:9092"]',),
+        )
         with pytest.raises(ValueError, match="invalid brokers"):
             validate_sink_ownership(db)
     finally:

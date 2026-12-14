@@ -515,7 +515,9 @@ async def test_avc_deadband_allocation_and_settled_execution() -> None:
     redacted.include_intermediate = False
     hidden = _selector(hub, topic, redacted)
     results = _selector(
-        hub, "energy_manager.control_execution", energy.ControlExecutionWatchFilter(farm_id="farm-a")
+        hub,
+        "energy_manager.control_execution",
+        energy.ControlExecutionWatchFilter(farm_id="farm-a"),
     )
     engine = Mock()
     engine.config_hash.return_value = digest
@@ -531,8 +533,13 @@ async def test_avc_deadband_allocation_and_settled_execution() -> None:
         targets=Mock(),
     )
     cycle = ChannelCycle(
-        "q", snapshot.selected, calculation, allocation,
-        {"q_filt": Sample(-5.0, NOW, "GOOD", 30)}, {}, snapshot.states,
+        "q",
+        snapshot.selected,
+        calculation,
+        allocation,
+        {"q_filt": Sample(-5.0, NOW, "GOOD", 30)},
+        {},
+        snapshot.states,
     )
     await runner._publish_channel(cycle, NOW)
     observed = energy.EnergyControlObservation()
@@ -561,14 +568,24 @@ async def test_avc_deadband_allocation_and_settled_execution() -> None:
     (point,) = plan.allocations
     assert point.device_id == "dev-a" and point.q_set_kvar == -5.0
     tracked = TrackedRequest(
-        request_id="req-q", cycle_ids=(plan.cycle_id,), command_devices=("dev-a",),
-        accepted=True, progress="APPLIED", io_settled=True, point_ids=("set-q",),
-        command_ids=("cmd-q",), dispatch_config_hash=digest,
+        request_id="req-q",
+        cycle_ids=(plan.cycle_id,),
+        command_devices=("dev-a",),
+        accepted=True,
+        progress="APPLIED",
+        io_settled=True,
+        point_ids=("set-q",),
+        command_ids=("cmd-q",),
+        dispatch_config_hash=digest,
     )
     response = cmd.GetRequestResultResponse(request_id="req-q", state="SUCCEEDED", io_settled=True)
     response.commands.add(
-        command_id="cmd-q", device_id="dev-a", point_id="set-q", state="SUCCEEDED",
-        outcome="CONFIRMED_SUCCESS", io_settled=True,
+        command_id="cmd-q",
+        device_id="dev-a",
+        point_id="set-q",
+        state="SUCCEEDED",
+        outcome="CONFIRMED_SUCCESS",
+        io_settled=True,
     )
     await runner._publish_query(tracked, response)
     update = energy.CommandExecutionUpdate()

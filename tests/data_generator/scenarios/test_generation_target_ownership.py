@@ -188,7 +188,8 @@ class _FleetWriter(_Writer):
 
 @pytest.mark.parametrize("count", [30, 100, 300])
 async def test_fleet_runtime_stops_on_lost_lease_and_requires_explicit_restart(
-    count: int, record_property,
+    count: int,
+    record_property,
 ) -> None:
     """真实调度到输出端口，独立核对每步原始数据，端口回执仅作为交付证据。"""
     devices = tuple(f"wtg-{i}" for i in range(count))
@@ -210,7 +211,9 @@ async def test_fleet_runtime_stops_on_lost_lease_and_requires_explicit_restart(
     )
     writer = _FleetWriter()
     settings = _runtime(scenario)[0].settings
-    runtime = Runtime(settings, cast(OutputPort, writer), history_reader=cast(HistoryReaderPort, None))
+    runtime = Runtime(
+        settings, cast(OutputPort, writer), history_reader=cast(HistoryReaderPort, None)
+    )
     try:
         async with asyncio.timeout(15):
             began = asyncio.get_running_loop().time()

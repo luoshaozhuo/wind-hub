@@ -675,9 +675,7 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
             "E 需以独立软件对端核对三协议写次数、顺序及重复请求零新增写。"
         ),
         "CMD-TC-02/writer-exclusion": ("E 实例交替期间须证明旧写排除及单写者独占。"),
-        "CMD-TC-04": (
-            "P 已补在途 FIFO、点表变更须重启和旧命令重放，协议对端受控。"
-        ),
+        "CMD-TC-04": ("P 已补在途 FIFO、点表变更须重启和旧命令重放，协议对端受控。"),
     },
     "sink_service": {
         "SINK-TC-01/RE-02-gateway-real-g1": (
@@ -697,9 +695,7 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
         "STO-TC-004-01/sql-grpc-reconcile": (
             "E 已补 TDengine SQL、回环 gRPC 分页、JSON 完整性与逐行对账，待实测。"
         ),
-        "STO-TC-005-01/sql-reference": (
-            "P 已补真实 TDengine 四种聚合及非整数参考值，待对账。"
-        ),
+        "STO-TC-005-01/sql-reference": ("P 已补真实 TDengine 四种聚合及非整数参考值，待对账。"),
         "STO-TC-006-01/backup-restore": (
             "E test_full_offline_recovery_chain_a_to_e 和 test_instance_ledger_backup 已存在，"
             "须真实 taosdump、隔离卷与目标库。"
@@ -730,38 +726,26 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
         ),
     },
     "data_generator": {
-        "DG-TC-01/scale-workloads": (
-            "P 已补 30/100/300 台运行时负载，受控输出端不证明下游吞吐。"
-        ),
+        "DG-TC-01/scale-workloads": ("P 已补 30/100/300 台运行时负载，受控输出端不证明下游吞吐。"),
         "DG-TC-01/ack-not-consumption": (
             "E Gateway ACK 与下游观测须按同一源序列分别记录，不接受中间 ACK 代替下游。"
         ),
-        "DG-TC-03/lifecycle-suite": (
-            "P 已补模型积分态隔离、租约失效、STOP 与显式重启。"
-        ),
+        "DG-TC-03/lifecycle-suite": ("P 已补模型积分态隔离、租约失效、STOP 与显式重启。"),
     },
     "energy_manager": {
-        "EM-TC-01/pq-joint-feasibility": (
-            "P 已补联合周期、在途及滤波积分延续，需核对完整可行域。"
-        ),
-        "EM-TC-01/fast-mode-limit": (
-            "P 已补 PFR、INR 首步和计算时延分布，未推定端到端时限。"
-        ),
+        "EM-TC-01/pq-joint-feasibility": ("P 已补联合周期、在途及滤波积分延续，需核对完整可行域。"),
+        "EM-TC-01/fast-mode-limit": ("P 已补 PFR、INR 首步和计算时延分布，未推定端到端时限。"),
         "EM-TC-03/backpressure-gap-association": (
             "P test_watch_revoke 增补周期、输入、中间量、P/Q、执行结果关联和 Gap，"
             "已补参考值、死区处理与下发查询关联，待独立复测。"
         ),
-        "EM-TC-04": (
-            "P 已补在途、滤波与积分跨 Hash 延续和不安全变更拒绝。"
-        ),
+        "EM-TC-04": ("P 已补在途、滤波与积分跨 Hash 延续和不安全变更拒绝。"),
     },
     "cli": {
         "CLI-TC-02/real-container-lifecycle": (
             "E 受管容器真实身份、DNS 换址、Restore 与活动配置隔离须在部署环境验证。"
         ),
-        "CLI-TC-06": (
-            "P 已补单端点取消、撤权和恢复，网段及工业端口批量检查未实现。"
-        ),
+        "CLI-TC-06": ("P 已补单端点取消、撤权和恢复，网段及工业端口批量检查未实现。"),
     },
     "contracts": {
         "COMMON-TC-01/diagnose-behavior": (

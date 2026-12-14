@@ -326,7 +326,9 @@ async def test_diagnose_preserves_physical_generation(
 
 @pytest.mark.asyncio
 async def test_physical_generation_state_does_not_cross_stop(
-    make_params, make_weather_config, tmp_path,
+    make_params,
+    make_weather_config,
+    tmp_path,
 ) -> None:
     """运行真实风机积分器，停止和再启动之间不得共享引擎、步号或输入队列。"""
     import asyncio
@@ -365,7 +367,9 @@ async def test_physical_generation_state_does_not_cross_stop(
             new = await runtime.start(scenario.scenario_id, None, "r1")
             new_batch = await writer.batches.get()
             assert new_batch.source_id == new.generation_id != first.generation_id
-            assert new.physical_engine is not None and new.physical_engine is not first.physical_engine
+            assert (
+                new.physical_engine is not None and new.physical_engine is not first.physical_engine
+            )
             assert new.completed_step == new_batch.sequence
             assert not new.pending_inputs and not new.request_history
             assert first.completed_step == step and first.physical_engine.last == frozen

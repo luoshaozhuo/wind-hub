@@ -175,13 +175,23 @@ async def test_kafka_all_requires_full_isr_and_recovers(tmp_path: Path) -> None:
 
     async def compose(*args: str, check: bool = True):
         return await asyncio.to_thread(
-            subprocess.run, ["docker", "compose", "-p", project, "-f", str(spec), *args],
-            check=check, capture_output=True, text=True, timeout=150,
+            subprocess.run,
+            ["docker", "compose", "-p", project, "-f", str(spec), *args],
+            check=check,
+            capture_output=True,
+            text=True,
+            timeout=150,
         )
 
     command = (
-        "exec", "-T", "k1", "/opt/kafka/bin/kafka-topics.sh",
-        "--bootstrap-server", "k1:9092", "--topic", topic,
+        "exec",
+        "-T",
+        "k1",
+        "/opt/kafka/bin/kafka-topics.sh",
+        "--bootstrap-server",
+        "k1:9092",
+        "--topic",
+        topic,
     )
 
     async def wait_isr(expected: set[int]) -> int:
@@ -202,8 +212,16 @@ async def test_kafka_all_requires_full_isr_and_recovers(tmp_path: Path) -> None:
         deadline = time.monotonic() + 120
         while True:
             created = await compose(
-                *command, "--create", "--if-not-exists", "--partitions", "1",
-                "--replication-factor", "3", "--config", "min.insync.replicas=3", check=False,
+                *command,
+                "--create",
+                "--if-not-exists",
+                "--partitions",
+                "1",
+                "--replication-factor",
+                "3",
+                "--config",
+                "min.insync.replicas=3",
+                check=False,
             )
             if not created.returncode:
                 break

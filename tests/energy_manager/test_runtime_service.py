@@ -1461,7 +1461,10 @@ async def test_declared_watch_farm_snapshot_is_filtered_and_scoped(env_tokens, m
     stack = _Stack()
     stack._commander_port = _free_port()
     database = _seeded_database(
-        env_tokens, bind_port=stack.em_port, redis_port=stack.redis.port, cmd_port=stack._commander_port,
+        env_tokens,
+        bind_port=stack.em_port,
+        redis_port=stack.redis.port,
+        cmd_port=stack._commander_port,
     )
     stack.commander.install_device()
     try:
@@ -1476,8 +1479,10 @@ async def test_declared_watch_farm_snapshot_is_filtered_and_scoped(env_tokens, m
             options = {"metadata": _meta(QUERY_TOKEN), "timeout": 8}
             caps = await stub.GetCapabilities(common.Empty(), **options)
             assert {f for f in caps.features if f.startswith("watch:")} == {
-                "watch:service.status", "watch:energy_manager.farm_statistics",
-                "watch:energy_manager.device_control", "watch:energy_manager.control_execution",
+                "watch:service.status",
+                "watch:energy_manager.farm_statistics",
+                "watch:energy_manager.device_control",
+                "watch:energy_manager.control_execution",
             }
             active = await stub.GetConfig(common.Empty(), **options)
             request = common.WatchRequest(topic="energy_manager.farm_statistics")
@@ -1485,7 +1490,9 @@ async def test_declared_watch_farm_snapshot_is_filtered_and_scoped(env_tokens, m
             with pytest.raises(grpc.aio.AioRpcError) as denied:
                 await stub.Watch(request, **options).read()
             assert denied.value.code() == grpc.StatusCode.PERMISSION_DENIED
-            request.filter.Pack(energy_pb.FarmStatisticsWatchFilter(farm_id=FARM_ID, fields=["p_meas"]))
+            request.filter.Pack(
+                energy_pb.FarmStatisticsWatchFilter(farm_id=FARM_ID, fields=["p_meas"])
+            )
             stream = stub.Watch(request, **options)
             try:
                 async with asyncio.timeout(7):

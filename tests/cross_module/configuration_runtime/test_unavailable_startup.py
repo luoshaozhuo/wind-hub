@@ -69,7 +69,10 @@ async def test_no_business_server_before_configuration(
 @pytest.mark.asyncio
 @pytest.mark.real_service
 async def test_configuration_recovery_serves_pinned_hash_until_sigterm(
-    module, tmp_path, nats_service, redis_service,
+    module,
+    tmp_path,
+    nats_service,
+    redis_service,
 ) -> None:
     """子进程使用正式 serve，配置对端先拒绝两次，再提供隔离的有效 DTO。"""
     import os
@@ -147,8 +150,15 @@ asyncio.run(import_module(sys.argv[1] + ".main").serve())
     try:
         with log.open("wb") as output:
             child = await asyncio.create_subprocess_exec(
-                sys.executable, "-c", program, module, response.service_id, f"127.0.0.1:{port}",
-                env=env, stdout=output, stderr=asyncio.subprocess.STDOUT,
+                sys.executable,
+                "-c",
+                program,
+                module,
+                response.service_id,
+                f"127.0.0.1:{port}",
+                env=env,
+                stdout=output,
+                stderr=asyncio.subprocess.STDOUT,
             )
             await asyncio.wait_for(waiting.wait(), 15)
             with pytest.raises(ConnectionRefusedError):
@@ -165,7 +175,9 @@ asyncio.run(import_module(sys.argv[1] + ".main").serve())
             assert attempts == [response.service_id] * 3
             child.terminate()
             assert await asyncio.wait_for(child.wait(), 25) == 0
-            lines = [line for line in log.read_text().splitlines() if "CONFIGURATION_RECOVERED" in line]
+            lines = [
+                line for line in log.read_text().splitlines() if "CONFIGURATION_RECOVERED" in line
+            ]
             assert len(lines) == 1 and "failures=2" in lines[0]
             assert response.service_id in lines[0] and response.config_hash in lines[0]
     finally:

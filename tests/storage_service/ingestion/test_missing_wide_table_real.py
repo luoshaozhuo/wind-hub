@@ -412,7 +412,10 @@ async def test_replay_unavailable_rejects_absent_table_for_plain_and_quality(
 
 
 async def test_sql_rpc_export_repin_and_latency_distribution(
-    real_wide: RealWideEnvironment, tmp_path: Path, monkeypatch, record_property,
+    real_wide: RealWideEnvironment,
+    tmp_path: Path,
+    monkeypatch,
+    record_property,
 ) -> None:
     """独立 SQL、回环 gRPC、归档文件逐行对账，翻页期间追加语义版本。"""
     import asyncio
@@ -436,8 +439,12 @@ async def test_sql_rpc_export_repin_and_latency_distribution(
 
     env = real_wide
     device = configuration_pb.RuntimeDevice(
-        device_id="wtg-readback", farm_id=env.farm, protocol=env.point_table.protocol,
-        point_table_name=env.point_table.table_name, device_type=DEVICE_TYPE, enabled=True,
+        device_id="wtg-readback",
+        farm_id=env.farm,
+        protocol=env.point_table.protocol,
+        point_table_name=env.point_table.table_name,
+        device_type=DEVICE_TYPE,
+        enabled=True,
     )
     device_id = device.device_id
     config_id = device_config_identity(device, env.point_table)
@@ -452,25 +459,36 @@ async def test_sql_rpc_export_repin_and_latency_distribution(
         env.schema,
         [
             WideRecord(
-                wind_farm_id=env.farm, device_config_id=config_id, device_id=device_id,
-                data_level=WideDataLevel.PROTOCOL, sample_time_us=stamp,
-                point_ids=(POINT_ID,), values=(value,),
+                wind_farm_id=env.farm,
+                device_config_id=config_id,
+                device_id=device_id,
+                data_level=WideDataLevel.PROTOCOL,
+                sample_time_us=stamp,
+                point_ids=(POINT_ID,),
+                values=(value,),
                 quality_bitmap=pack_quality_bitmap([int(PointQuality.GOOD)]),
-            ) for stamp, value in expected
+            )
+            for stamp, value in expected
         ],
     )
     column = env.schema.columns[0].column_name
     table = env.physical_name(device_id)
     host, port = env.stack.tdengine_rest.rsplit(":", 1)
     connection = taosws.connect(
-        user="root", password="taosdata", host=host, port=int(port), read_timeout="10s",
+        user="root",
+        password="taosdata",
+        host=host,
+        port=int(port),
+        read_timeout="10s",
     )
     try:
         rows = connection.query(f"SELECT CAST(ts AS BIGINT), {column} FROM {table} ORDER BY ts")
         assert [(int(stamp), float(value)) for stamp, value in rows] == expected
-        (reference,) = list(connection.query(
-            f"SELECT COUNT(*), MIN({column}), MAX({column}), AVG({column}) FROM {table}"
-        ))
+        (reference,) = list(
+            connection.query(
+                f"SELECT COUNT(*), MIN({column}), MAX({column}), AVG({column}) FROM {table}"
+            )
+        )
         assert list(map(float, reference)) == [33, delta, 4 + delta, 2 + delta]
     finally:
         connection.close()
@@ -479,27 +497,46 @@ async def test_sql_rpc_export_repin_and_latency_distribution(
     token = uuid.uuid4().hex + uuid.uuid4().hex
     monkeypatch.setenv("WIND_HUB_TEST_STORAGE_READER", token)
     caller = CallerPermission(
-        token_env="WIND_HUB_TEST_STORAGE_READER", permissions=["storage.read", "storage.export"],
+        token_env="WIND_HUB_TEST_STORAGE_READER",
+        permissions=["storage.read", "storage.export"],
         wind_farms=[env.farm],
     )
-    config = env.config.model_copy(update={
-        "auth": AuthConfig(callers=[caller]), "export": env.config.export.model_copy(update={"root": root}),
-    })
+    config = env.config.model_copy(
+        update={
+            "auth": AuthConfig(callers=[caller]),
+            "export": env.config.export.model_copy(update={"root": root}),
+        }
+    )
     aggregation = WideAggregationService(history=env.history, secret=b"a" * 32)
     grouped = WideGroupedHistoryService(
-        history=env.history, aggregation=aggregation, resolver=resolver,
-        type_mapping=config.tdengine.type_mapping, cursor_secret=b"c" * 32,
+        history=env.history,
+        aggregation=aggregation,
+        resolver=resolver,
+        type_mapping=config.tdengine.type_mapping,
+        cursor_secret=b"c" * 32,
     )
-    jobs = AsyncStorageTasks(config=config, metadata=env.metadata, grouped_history=grouped, backup=Mock())
+    jobs = AsyncStorageTasks(
+        config=config, metadata=env.metadata, grouped_history=grouped, backup=Mock()
+    )
     service = StorageServicer(
-        config=config, metadata=env.metadata, wide_query=env.history, wide_aggregation=aggregation,
-        grouped_query=grouped, jobs=jobs, point_tables=resolver,
-        consumer=SimpleNamespace(recovering=False), cursor_secret=b"k" * 32,
-        config_status=lambda: "READY", metrics=StorageRuntimeMetrics(),
+        config=config,
+        metadata=env.metadata,
+        wide_query=env.history,
+        wide_aggregation=aggregation,
+        grouped_query=grouped,
+        jobs=jobs,
+        point_tables=resolver,
+        consumer=SimpleNamespace(recovering=False),
+        cursor_secret=b"k" * 32,
+        config_status=lambda: "READY",
+        metrics=StorageRuntimeMetrics(),
     )
     selector = pb.StorageFilter(
-        wind_farm_id=env.farm, device_ids=[device_id], device_type=DEVICE_TYPE,
-        point_table_id=env.schema.point_table_id, data_level=pb.STORAGE_DATA_LEVEL_PROTOCOL,
+        wind_farm_id=env.farm,
+        device_ids=[device_id],
+        device_type=DEVICE_TYPE,
+        point_table_id=env.schema.point_table_id,
+        data_level=pb.STORAGE_DATA_LEVEL_PROTOCOL,
         point_ids=[POINT_ID],
     )
     selector.start_time.FromMicroseconds(base)
@@ -519,14 +556,17 @@ async def test_sql_rpc_export_repin_and_latency_distribution(
                 for index in range(5):
                     began = time.perf_counter()
                     page = await client.QuerySamples(
-                        pb.QuerySamplesRequest(filter=selector, page_size=8, page_token=cursor), **options
+                        pb.QuerySamplesRequest(filter=selector, page_size=8, page_token=cursor),
+                        **options,
                     )
                     timings["page"].append(time.perf_counter() - began)
                     (group,) = page.groups
                     assert group.device_id == device_id and group.wind_farm_id == env.farm
                     assert group.point_table_id == env.schema.point_table_id
                     assert group.schema_fingerprint == env.schema.fingerprint
-                    assert group.device_type == DEVICE_TYPE and group.data_level == selector.data_level
+                    assert (
+                        group.device_type == DEVICE_TYPE and group.data_level == selector.data_level
+                    )
                     (field,) = group.columns
                     assert field.point_id == POINT_ID and field.physical_name == column
                     for row in group.rows:
@@ -542,18 +582,29 @@ async def test_sql_rpc_export_repin_and_latency_distribution(
                         revised.points[0].business_point_name = "new_power"
                         resolver.pin_current((device,), (revised,), farms)
                         assert device_config_identity(device, revised) != config_id
-                        assert resolver.archive.load_device(config_id).point_table == env.point_table
+                        assert (
+                            resolver.archive.load_device(config_id).point_table == env.point_table
+                        )
                 assert captured == expected
                 for operation, target in zip(
-                    (pb.STORAGE_AGGREGATION_COUNT, pb.STORAGE_AGGREGATION_MIN,
-                     pb.STORAGE_AGGREGATION_MAX, pb.STORAGE_AGGREGATION_AVG),
-                    reference, strict=True,
+                    (
+                        pb.STORAGE_AGGREGATION_COUNT,
+                        pb.STORAGE_AGGREGATION_MIN,
+                        pb.STORAGE_AGGREGATION_MAX,
+                        pb.STORAGE_AGGREGATION_AVG,
+                    ),
+                    reference,
+                    strict=True,
                 ):
                     began = time.perf_counter()
                     result = await client.QueryAggregates(
                         pb.QueryAggregatesRequest(
-                            filter=selector, aggregation=operation, window_ms=1000, page_size=8,
-                        ), **options
+                            filter=selector,
+                            aggregation=operation,
+                            window_ms=1000,
+                            page_size=8,
+                        ),
+                        **options,
                     )
                     timings["aggregate"].append(time.perf_counter() - began)
                     assert result.complete and not result.next_page_token
@@ -564,19 +615,29 @@ async def test_sql_rpc_export_repin_and_latency_distribution(
                     assert kind and getattr(item.result, kind) == float(target)
                 began = time.perf_counter()
                 task = await client.CreateExport(
-                    pb.CreateExportRequest(request_id=uuid.uuid4().hex, filter=selector, export_format="json"),
+                    pb.CreateExportRequest(
+                        request_id=uuid.uuid4().hex, filter=selector, export_format="json"
+                    ),
                     **options,
                 )
                 async with asyncio.timeout(20):
-                    while task.state in (pb.STORAGE_TASK_STATE_QUEUED, pb.STORAGE_TASK_STATE_RUNNING):
+                    while task.state in (
+                        pb.STORAGE_TASK_STATE_QUEUED,
+                        pb.STORAGE_TASK_STATE_RUNNING,
+                    ):
                         await asyncio.sleep(0.01)
-                        task = await client.GetExportTask(pb.GetStorageTaskRequest(task_id=task.task_id), **options)
+                        task = await client.GetExportTask(
+                            pb.GetStorageTaskRequest(task_id=task.task_id), **options
+                        )
                 timings["export"].append(time.perf_counter() - began)
                 assert task.state == pb.STORAGE_TASK_STATE_SUCCEEDED and task.integrity_verified
                 path = Path(task.artifact_path)
                 assert path.parent == root and path.name == task.artifact_id
                 content = path.read_bytes()
-                assert len(content) == task.size_bytes and hashlib.sha256(content).hexdigest() == task.sha256
+                assert (
+                    len(content) == task.size_bytes
+                    and hashlib.sha256(content).hexdigest() == task.sha256
+                )
                 (exported,) = json.loads(content)["groups"]
                 assert exported["device_config_id"] == config_id
                 assert exported["schema_fingerprint"] == env.schema.fingerprint

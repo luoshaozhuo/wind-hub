@@ -691,9 +691,16 @@ def test_large_reservations_are_checked_before_interval_clipping() -> None:
 
 def test_joint_cycle_preserves_pending_filter_and_integral_across_hash_change() -> None:
     """同一设备完整 P/Q 双槽，配置仅换 Hash 时保留在途区间、积分和滤波状态。"""
-    from energy_manager.application.dto.control_input import ControlInput, Mode, ModeAuthorization, Source
+    from energy_manager.application.dto.control_input import (
+        ControlInput,
+        Mode,
+        ModeAuthorization,
+        Source,
+    )
     from energy_manager.application.services.control_cycle import (
-        ActiveConfig, CalculationConfig, ControlCalculator,
+        ActiveConfig,
+        CalculationConfig,
+        ControlCalculator,
     )
     from energy_manager.application.services.control_engine import ControlEngine, EngineSettings
     from energy_manager.application.services.runtime_slots import TaskSchedule
@@ -702,7 +709,9 @@ def test_joint_cycle_preserves_pending_filter_and_integral_across_hash_change() 
     modes = (Mode.AGC, Mode.AVC)
     inputs = ControlInputManager(
         tuple(ModeAuthorization(m, True, Source.GRPC, 30, 30) for m in modes),
-        service_allowed=True, startup_service_enabled=True, startup_modes=dict.fromkeys(modes, True),
+        service_allowed=True,
+        startup_service_enabled=True,
+        startup_modes=dict.fromkeys(modes, True),
     )
     for mode, kind, value in ((Mode.AGC, "absolute", 25.0), (Mode.AVC, "reactive", -4.0)):
         inputs.set_device_enabled("wtg", mode.channel, True)
@@ -712,20 +721,28 @@ def test_joint_cycle_preserves_pending_filter_and_integral_across_hash_change() 
     definition = replace(_definition("wtg"), dispatch_q=DispatchPolicy.PARTICIPATE, t_p_filt=1.0)
     policies = {
         (m, m.channel, direction): AllocationSettings(AllocationStrategy.EQUAL_POWER, 0.01)
-        for m in modes for direction in ("up", "down")
+        for m in modes
+        for direction in ("up", "down")
     }
     engine = ControlEngine(
         settings=EngineSettings(ActiveConfig("a" * 64, NOW), schedule, (definition,), policies, {}),
         inputs=inputs,
-        calculator=ControlCalculator((
-            CalculationConfig(Mode.AGC, Law.PI, ControllerParameters(kp=1.0, ki=0.2)),
-            CalculationConfig(Mode.AVC, Law.DIRECT, ControllerParameters(kp=1.0)),
-        )),
+        calculator=ControlCalculator(
+            (
+                CalculationConfig(Mode.AGC, Law.PI, ControllerParameters(kp=1.0, ki=0.2)),
+                CalculationConfig(Mode.AVC, Law.DIRECT, ControllerParameters(kp=1.0)),
+            )
+        ),
         monotonic_anchor=0,
     )
     for role, sample in _state(definition).signals.items():
         engine.ingest("wtg", role, sample)
-    for role, value in (("p_avail_rep", 50.0), ("q_meas", 0.0), ("q_enabled", True), ("q_external", False)):
+    for role, value in (
+        ("p_avail_rep", 50.0),
+        ("q_meas", 0.0),
+        ("q_enabled", True),
+        ("q_external", False),
+    ):
         engine.ingest("wtg", role, Sample(value, NOW, "GOOD", 30))
     engine.set_pending("wtg", p=Interval(19, 23), q=Interval(-2, 1))
     for tick, digest in enumerate(("a" * 64, "b" * 64)):
@@ -742,7 +759,10 @@ def test_joint_cycle_preserves_pending_filter_and_integral_across_hash_change() 
         cycles = []
         for channel in ("p", "q"):
             calculated = engine.tick_target(
-                channel, now_monotonic=tick, now_utc=now, sampled_at_s=now,
+                channel,
+                now_monotonic=tick,
+                now_utc=now,
+                sampled_at_s=now,
                 measured={"p_filt": 20.0, "q_filt": 0.0},
             )
             assert calculated is not None and calculated.config_hash == digest

@@ -101,7 +101,8 @@ def test_timeout_cancels_pending_connector(policy: Path, monkeypatch: pytest.Mon
 
 
 def test_cancelled_local_diagnostic_releases_resources_and_rechecks_grant(
-    policy: Path, monkeypatch: pytest.MonkeyPatch,
+    policy: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """模拟用户中止，验证退出码、资源释放和再次执行时重新鉴权。"""
     grant = f"{os.geteuid()} 127.0.0.1 12345"

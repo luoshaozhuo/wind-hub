@@ -210,8 +210,12 @@ def _gateway_child(pipe, token_env: str, revision: str) -> None:
     from tests.support.process import free_port
 
     async def run() -> None:
-        caller = SimpleNamespace(caller_id="sink", token_env=token_env, permissions=("inject", "read"))
-        service = SimpleNamespace(security=SimpleNamespace(callers=[caller]), grpc=None, metrics=None)
+        caller = SimpleNamespace(
+            caller_id="sink", token_env=token_env, permissions=("inject", "read")
+        )
+        service = SimpleNamespace(
+            security=SimpleNamespace(callers=[caller]), grpc=None, metrics=None
+        )
         view = _view(free_port())
         view.settings.desired_state = "START"
         view.settings.read_stale_after_ms = None
@@ -278,9 +282,13 @@ async def test_independent_g1_watchdog_and_previous_process_lease(monkeypatch) -
             port, listener = parent.recv()
             endpoint = f"127.0.0.1:{port}"
             output = GatewayOutput(
-                endpoint=endpoint, gateway_id="g1", owner_id=f"sink-{version}",
-                mappings={("wtg", "p"): ("power",)}, timeout_ms=3000,
-                lease_ms=60000, max_batch_size=10,
+                endpoint=endpoint,
+                gateway_id="g1",
+                owner_id=f"sink-{version}",
+                mappings={("wtg", "p"): ("power",)},
+                timeout_ms=3000,
+                lease_ms=60000,
+                max_batch_size=10,
             )
             await output.open()
             try:
@@ -289,15 +297,28 @@ async def test_independent_g1_watchdog_and_previous_process_lease(monkeypatch) -
                         rpc_client = rpc.IndustrialGatewayServiceStub(channel)
                         with pytest.raises(grpc.aio.AioRpcError) as denied:
                             await rpc_client.UpdateVariables(
-                                stale, metadata=(("authorization", f"Bearer {token}"),), timeout=5,
+                                stale,
+                                metadata=(("authorization", f"Bearer {token}"),),
+                                timeout=5,
                             )
                         assert denied.value.code() == grpc.StatusCode.FAILED_PRECONDITION
                 now = datetime.now(UTC)
                 point = DeliveryPoint(
-                    wind_farm_id="farm", collector_id="col", task_id="task", device_type="wind",
-                    device_id="wtg", point_table_id="table", batch_id=version, point_id="p",
-                    sample_id=version, value=value, quality="good", sample_time=now,
-                    publish_time=now, receive_time=now, max_staleness_ms=30000,
+                    wind_farm_id="farm",
+                    collector_id="col",
+                    task_id="task",
+                    device_type="wind",
+                    device_id="wtg",
+                    point_table_id="table",
+                    batch_id=version,
+                    point_id="p",
+                    sample_id=version,
+                    value=value,
+                    quality="good",
+                    sample_time=now,
+                    publish_time=now,
+                    receive_time=now,
+                    max_staleness_ms=30000,
                 )
                 assert (await output.write_batch((point,))).delivered == (0,)
                 stale = pb.UpdateVariablesRequest(gateway_id="g1", lease_token=output._lease_token)

@@ -134,7 +134,11 @@ async def test_route_change_requires_restart_and_preserves_original_command(cont
 
     session = Paused()
     executor = QueuedExecutor(
-        control, lambda _: session, old.authorized, old.prepare_write, write_timeout=5,
+        control,
+        lambda _: session,
+        old.authorized,
+        old.prepare_write,
+        write_timeout=5,
     )
     try:
         accepted = await executor.accept([spec], caller_id="operator", request_id="before")

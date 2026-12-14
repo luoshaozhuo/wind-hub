@@ -587,7 +587,8 @@ async def test_watch_first_frame_change_and_illegal_requests(
         with pytest.raises(grpc.RpcError) as foreign:
             stream = stub.Watch(
                 common.WatchRequest(topic="energy_manager.device_control"),
-                metadata=harness.read_meta, timeout=5,
+                metadata=harness.read_meta,
+                timeout=5,
             )
             await stream.read()
         assert foreign.value.code() == grpc.StatusCode.INVALID_ARGUMENT
