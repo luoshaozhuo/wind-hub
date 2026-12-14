@@ -39,7 +39,7 @@ describe('设备总览机组轮播', () => {
     ).toEqual(['WTG-06', 'WTG-13'])
     expect(grid.findAll('.device-status-tile')).toHaveLength(9)
     expect(grid.get('.device-status-tile').attributes('data-heat')).toBe('fault')
-    expect(grid.get('.device-status-tile').findAll('.heat-indicator')).toHaveLength(5)
+    expect(grid.get('.device-status-tile').findAll('.heat-indicator')).toHaveLength(4)
     expect(grid.get('.device-status-tile').findAll('.heat-reading')).toHaveLength(7)
     expect(grid.get('.device-status-tile [aria-label="未恢复故障 2 条"]').exists()).toBe(true)
     expect(grid.get('.device-status-tile').text()).toContain('kvar')
@@ -97,63 +97,60 @@ describe('设备总览机组轮播', () => {
     expect(grid.get('[aria-label="限功率"]').attributes('data-active')).toBe('true')
     expect(grid.get('[aria-label="不限功率"]').attributes('data-active')).toBe('false')
     const offline = grid.get('.device-status-tile[data-heat="offline"]')
-    expect(offline.find('[aria-label^="控制模式"]').exists()).toBe(false)
-    expect(offline.get('[aria-label="限功率状态未知"]').attributes('data-active')).toBe('false')
+    expect(offline.findAll('.heat-indicator')).toHaveLength(0)
     expect(grid.get('.heat-tile-head').find('.heat-readings').exists()).toBe(false)
     grid.unmount()
   })
 
-  it('仅在线并网显示并网图标，只有已停机或实际发电才显示对应运行图标', async () => {
+  it('并网与运行状态独立，零事件与失联均不显示对应指示灯', async () => {
     const grid = mountGrid()
     const state = makeEnergyState(at)
     const seed = state.devices[0]!
-    const frame = sampleEnergyFrame(state.telemetry, at)
     const makeUnit = (
       id: string,
       communicating: boolean,
       gridConnected: boolean,
       running: boolean,
+      alarms: typeof seed.monitor.alarms = [],
     ) => ({
       ...seed,
       id,
       communicating,
-      monitor: { ...seed.monitor, gridConnected, running, alarms: [] },
+      monitor: { ...seed.monitor, gridConnected, running, alarms },
     })
-    const units = [
-      makeUnit('STOP', true, false, false),
-      makeUnit('GEN', true, true, true),
-      makeUnit('SPIN', true, false, true),
-      makeUnit('LINK', true, true, true),
-      makeUnit('OFF', false, true, false),
-    ]
-    const sample = frame.units[seed.id]!
     await grid.setProps({
-      units,
-      frame: {
-        ...frame,
-        units: {
-          STOP: [0, ...sample.slice(1)] as typeof sample,
-          GEN: [1000, ...sample.slice(1)] as typeof sample,
-          SPIN: [1000, ...sample.slice(1)] as typeof sample,
-          LINK: [0, ...sample.slice(1)] as typeof sample,
-          OFF: sample,
-        },
-      },
+      units: [
+        makeUnit('STOP', true, false, false),
+        makeUnit('GEN', true, true, true, [
+          { id: 'alarm', level: 'warning', message: '告警', at, acknowledgedAt: null },
+        ]),
+        makeUnit('ISLAND', true, false, true),
+        makeUnit('LINK', true, true, false),
+        makeUnit('OFF', false, true, true, [
+          { id: 'fault', level: 'error', message: '故障', at, recoveredAt: null },
+          { id: 'alarm', level: 'warning', message: '告警', at, acknowledgedAt: null },
+        ]),
+      ],
+      frame: null,
     })
-    const statuses = (id: string) =>
+    const labels = (id: string) =>
       grid
         .findAll('.device-status-tile')
         .find((tile) => tile.get('.heat-device-id').text() === id)!
-        .findAll('[role="img"]')
+        .findAll('.heat-indicator')
         .map((icon) => icon.attributes('aria-label'))
-        .filter((label) =>
-          ['已并网', '未并网', '并网状态未知', '停机', '发电'].includes(label ?? ''),
-        )
+    const statuses = (id: string) =>
+      labels(id).filter((label) =>
+        ['已并网', '未并网', '并网状态未知', '停机', '发电'].includes(label ?? ''),
+      )
     expect(statuses('STOP')).toEqual(['停机'])
     expect(statuses('GEN')).toEqual(['已并网', '发电'])
-    expect(statuses('SPIN')).toEqual([])
-    expect(statuses('LINK')).toEqual(['已并网'])
-    expect(statuses('OFF')).toEqual([])
+    expect(statuses('ISLAND')).toEqual(['发电'])
+    expect(statuses('LINK')).toEqual(['已并网', '停机'])
+    expect(labels('STOP').some((label) => /故障|告警/.test(label))).toBe(false)
+    expect(labels('GEN').filter((label) => /故障|告警/.test(label))).toEqual(['未确认告警 1 条'])
+    expect(labels('OFF')).toEqual([])
+    expect(grid.get('header [aria-label="全场机组统计"]').text()).toContain('失联1')
     grid.unmount()
   })
 

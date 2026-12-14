@@ -5,6 +5,7 @@ import {
   ArrowRight,
   CircleCheckFilled,
   CircleCloseFilled,
+  Cloudy,
   Connection,
   Lightning,
   Monitor,
@@ -12,7 +13,6 @@ import {
   Operation,
   Share,
   SwitchButton,
-  VideoPlay,
   WarningFilled,
 } from '@element-plus/icons-vue'
 import {
@@ -165,9 +165,9 @@ type Member = (typeof members.value)[number]
 const modeIcons = { local: Operation, 'follow-farm': Share, central: Monitor }
 const indicatorLegend = [
   ...deviceControlModes.map(({ id, label }) => ({ key: id, label, icon: modeIcons[id] })),
-  { key: 'connected', label: '并网', icon: Lightning },
+  { key: 'connected', label: '并网', icon: Cloudy },
   { key: 'stopped', label: '停机', icon: SwitchButton },
-  { key: 'generating', label: '发电', icon: VideoPlay },
+  { key: 'generating', label: '发电', icon: Lightning },
   { key: 'limited', label: '限功率', icon: Odometer },
   { key: 'fault', label: '故障数', icon: CircleCloseFilled },
   { key: 'alarm', label: '告警数', icon: WarningFilled },
@@ -176,19 +176,10 @@ const modeLabel = (member: Member) => deviceControlModes.find(({ id }) => id ===
 const readout = (n: number | null | undefined) =>
   n == null || !Number.isFinite(n) ? '—' : formatMeasurement(n)
 const tiles = computed(() =>
-  visible.value.map((tile) => {
-    const { unit } = tile
-    const readings = deviceMonitorReading(props.frame, unit.id, props.initialAt, unit)
-    const gridConnected = unit.communicating && unit.monitor.gridConnected
-    const stopped = unit.communicating && !unit.monitor.running
-    const generating =
-      gridConnected &&
-      unit.monitor.running &&
-      readings.powerKw != null &&
-      Number.isFinite(readings.powerKw) &&
-      readings.powerKw > 0
-    return { ...tile, gridConnected, stopped, generating, readings }
-  }),
+  visible.value.map((tile) => ({
+    ...tile,
+    readings: deviceMonitorReading(props.frame, tile.unit.id, props.initialAt, tile.unit),
+  })),
 )
 function signals(unit: EnergyDevice, rec: ReturnType<typeof deviceMonitorReading>) {
   return [
@@ -213,7 +204,7 @@ function signals(unit: EnergyDevice, rec: ReturnType<typeof deviceMonitorReading
           ><strong>{{ counts[category.key] }}</strong>
         </li>
         <li data-indicator="connected">
-          <el-icon aria-hidden="true"><Lightning /></el-icon>
+          <el-icon aria-hidden="true"><Cloudy /></el-icon>
           <span>并网</span><strong>{{ counts.connected }}</strong>
         </li>
         <li data-indicator="limited">
@@ -271,9 +262,8 @@ function signals(unit: EnergyDevice, rec: ReturnType<typeof deviceMonitorReading
             >
               <span class="heat-tile-head">
                 <strong class="heat-device-id">{{ tile.unit.id }}</strong>
-                <span class="heat-indicators">
+                <span v-if="tile.unit.communicating" class="heat-indicators">
                   <span
-                    v-if="tile.unit.communicating"
                     class="heat-indicator"
                     role="img"
                     :aria-label="'控制模式：' + modeLabel(tile)"
@@ -281,16 +271,23 @@ function signals(unit: EnergyDevice, rec: ReturnType<typeof deviceMonitorReading
                     <el-icon aria-hidden="true"><component :is="modeIcons[tile.mode]" /></el-icon>
                   </span>
                   <span
-                    v-if="tile.gridConnected"
-                    class="heat-indicator"
+                    v-if="tile.unit.monitor.gridConnected"
+                    class="heat-indicator heat-indicator-grid"
                     role="img"
-                    data-active="true"
                     aria-label="已并网"
+                  >
+                    <el-icon aria-hidden="true"><Cloudy /></el-icon>
+                  </span>
+                  <span
+                    v-if="tile.unit.monitor.running"
+                    class="heat-indicator heat-indicator-generating"
+                    role="img"
+                    aria-label="发电"
                   >
                     <el-icon aria-hidden="true"><Lightning /></el-icon>
                   </span>
                   <span
-                    v-if="tile.stopped"
+                    v-else
                     class="heat-indicator heat-indicator-stopped"
                     role="img"
                     aria-label="停机"
@@ -298,45 +295,27 @@ function signals(unit: EnergyDevice, rec: ReturnType<typeof deviceMonitorReading
                     <el-icon aria-hidden="true"><SwitchButton /></el-icon>
                   </span>
                   <span
-                    v-else-if="tile.generating"
-                    class="heat-indicator heat-indicator-generating"
-                    role="img"
-                    aria-label="发电"
-                  >
-                    <el-icon aria-hidden="true"><VideoPlay /></el-icon>
-                  </span>
-                  <span
                     class="heat-indicator heat-indicator-limit"
                     role="img"
-                    :data-active="tile.unit.communicating && tile.unit.monitor.limitKw != null"
-                    :aria-label="
-                      tile.unit.communicating
-                        ? tile.unit.monitor.limitKw == null
-                          ? '不限功率'
-                          : '限功率'
-                        : '限功率状态未知'
-                    "
+                    :data-active="tile.unit.monitor.limitKw != null"
+                    :aria-label="tile.unit.monitor.limitKw == null ? '不限功率' : '限功率'"
                   >
                     <el-icon aria-hidden="true"><Odometer /></el-icon>
                   </span>
                   <span
+                    v-if="tile.faults > 0"
                     class="heat-indicator heat-indicator-fault"
-                    :data-active="tile.faults > 0"
                     role="img"
-                    :aria-label="
-                      (tile.unit.communicating ? '' : '末次') + '未恢复故障 ' + tile.faults + ' 条'
-                    "
+                    :aria-label="'未恢复故障 ' + tile.faults + ' 条'"
                   >
                     <el-icon aria-hidden="true"><CircleCloseFilled /></el-icon
                     ><span aria-hidden="true">{{ tile.faults }}</span>
                   </span>
                   <span
+                    v-if="tile.alarms > 0"
                     class="heat-indicator heat-indicator-alarm"
-                    :data-active="tile.alarms > 0"
                     role="img"
-                    :aria-label="
-                      (tile.unit.communicating ? '' : '末次') + '未确认告警 ' + tile.alarms + ' 条'
-                    "
+                    :aria-label="'未确认告警 ' + tile.alarms + ' 条'"
                   >
                     <el-icon aria-hidden="true"><WarningFilled /></el-icon
                     ><span aria-hidden="true">{{ tile.alarms }}</span>
@@ -498,26 +477,25 @@ function signals(unit: EnergyDevice, rec: ReturnType<typeof deviceMonitorReading
   color: var(--app-text-regular);
   font-variant-numeric: tabular-nums;
 }
-.heat-indicator[data-active='true'] {
-  color: var(--app-status-info);
-}
-.heat-indicator[data-active='false'] {
-  color: var(--app-text-secondary);
-  opacity: 0.62;
-}
 .heat-indicator-stopped {
   color: var(--app-text-secondary);
 }
 .heat-indicator-generating {
-  color: var(--app-status-healthy);
+  color: var(--app-status-info);
 }
-.heat-indicator-limit[data-active] {
+.heat-indicator-grid,
+.heat-indicator-limit {
   justify-content: center;
   inline-size: 1.3em;
   block-size: 1.3em;
   border-radius: var(--app-control-radius);
+}
+.heat-indicator-grid {
+  color: var(--app-status-healthy);
+  background: var(--el-color-success-light-7);
+}
+.heat-indicator-limit {
   color: var(--app-text-primary);
-  opacity: 1;
   background: var(--app-bg-surface);
   box-shadow: inset 0 0 0 1px var(--app-border);
 }
@@ -525,10 +503,10 @@ function signals(unit: EnergyDevice, rec: ReturnType<typeof deviceMonitorReading
   background: var(--el-color-warning-light-3);
   box-shadow: none;
 }
-.heat-indicator-fault[data-active='true'] {
+.heat-indicator-fault {
   color: var(--app-status-fault);
 }
-.heat-indicator-alarm[data-active='true'] {
+.heat-indicator-alarm {
   color: var(--app-status-warning);
 }
 .heat-readings {
