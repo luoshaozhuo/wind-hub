@@ -11,6 +11,8 @@ import {
   Odometer,
   Operation,
   Share,
+  SwitchButton,
+  VideoPlay,
   WarningFilled,
 } from '@element-plus/icons-vue'
 import {
@@ -164,6 +166,8 @@ const modeIcons = { local: Operation, 'follow-farm': Share, central: Monitor }
 const indicatorLegend = [
   ...deviceControlModes.map(({ id, label }) => ({ key: id, label, icon: modeIcons[id] })),
   { key: 'connected', label: '并网', icon: Lightning },
+  { key: 'stopped', label: '停机', icon: SwitchButton },
+  { key: 'generating', label: '发电', icon: VideoPlay },
   { key: 'limited', label: '限功率', icon: Odometer },
   { key: 'fault', label: '故障数', icon: CircleCloseFilled },
   { key: 'alarm', label: '告警数', icon: WarningFilled },
@@ -171,8 +175,22 @@ const indicatorLegend = [
 const modeLabel = (member: Member) => deviceControlModes.find(({ id }) => id === member.mode)?.label
 const readout = (n: number | null | undefined) =>
   n == null || !Number.isFinite(n) ? '—' : formatMeasurement(n)
-function signals({ unit }: Member) {
-  const rec = deviceMonitorReading(props.frame, unit.id, props.initialAt, unit)
+const tiles = computed(() =>
+  visible.value.map((tile) => {
+    const { unit } = tile
+    const readings = deviceMonitorReading(props.frame, unit.id, props.initialAt, unit)
+    const gridConnected = unit.communicating && unit.monitor.gridConnected
+    const stopped = unit.communicating && !unit.monitor.running
+    const generating =
+      gridConnected &&
+      unit.monitor.running &&
+      readings.powerKw != null &&
+      Number.isFinite(readings.powerKw) &&
+      readings.powerKw > 0
+    return { ...tile, gridConnected, stopped, generating, readings }
+  }),
+)
+function signals(unit: EnergyDevice, rec: ReturnType<typeof deviceMonitorReading>) {
   return [
     ['额定', 'MW', readout(unit.ratedKw / 1000)],
     ['有功', 'MW', readout(rec.powerKw == null ? null : rec.powerKw / 1000)],
@@ -243,7 +261,7 @@ function signals({ unit }: Member) {
         @keydown.right.self.prevent="go(1, true)"
       >
         <ul :key="page" class="device-status-grid" :style="{ '--heat-columns': columns }">
-          <li v-for="tile in visible" :key="tile.unit.id">
+          <li v-for="tile in tiles" :key="tile.unit.id">
             <button
               type="button"
               class="device-status-tile"
@@ -263,18 +281,29 @@ function signals({ unit }: Member) {
                     <el-icon aria-hidden="true"><component :is="modeIcons[tile.mode]" /></el-icon>
                   </span>
                   <span
+                    v-if="tile.gridConnected"
                     class="heat-indicator"
                     role="img"
-                    :data-active="tile.unit.communicating && tile.unit.monitor.gridConnected"
-                    :aria-label="
-                      tile.unit.communicating
-                        ? tile.unit.monitor.gridConnected
-                          ? '已并网'
-                          : '未并网'
-                        : '并网状态未知'
-                    "
+                    data-active="true"
+                    aria-label="已并网"
                   >
                     <el-icon aria-hidden="true"><Lightning /></el-icon>
+                  </span>
+                  <span
+                    v-if="tile.stopped"
+                    class="heat-indicator heat-indicator-stopped"
+                    role="img"
+                    aria-label="停机"
+                  >
+                    <el-icon aria-hidden="true"><SwitchButton /></el-icon>
+                  </span>
+                  <span
+                    v-else-if="tile.generating"
+                    class="heat-indicator heat-indicator-generating"
+                    role="img"
+                    aria-label="发电"
+                  >
+                    <el-icon aria-hidden="true"><VideoPlay /></el-icon>
                   </span>
                   <span
                     class="heat-indicator heat-indicator-limit"
@@ -316,7 +345,7 @@ function signals({ unit }: Member) {
               </span>
               <span class="heat-readings">
                 <span
-                  v-for="[label, unit, value] in signals(tile)"
+                  v-for="[label, unit, value] in signals(tile.unit, tile.readings)"
                   :key="label"
                   class="heat-reading"
                 >
@@ -475,6 +504,12 @@ function signals({ unit }: Member) {
 .heat-indicator[data-active='false'] {
   color: var(--app-text-secondary);
   opacity: 0.62;
+}
+.heat-indicator-stopped {
+  color: var(--app-text-secondary);
+}
+.heat-indicator-generating {
+  color: var(--app-status-healthy);
 }
 .heat-indicator-limit[data-active] {
   justify-content: center;
