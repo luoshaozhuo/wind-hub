@@ -468,7 +468,8 @@ async def _verify_collector_rpc(
             assert all(item.HasField("value") for item in values.samples)
             tasks = await stub.ListTasks(col.ListTasksRequest(), **query)
             original = (await stub.GetTask(common.ObjectId(id=task), **query)).task
-            assert original.desired_state == "START" and tasks.tasks[0].revision == original.revision
+            assert original.desired_state == "START"
+            assert tasks.tasks[0].revision == original.revision
             await _wait_until(lambda: publisher.published >= 1)
             status = await stub.GetPublishingStatus(col.GetPublishingStatusRequest(), **query)
             assert status.channels[0].nats_connected and status.channels[0].published == 1
