@@ -190,3 +190,26 @@ async def test_stop_reports_persistence_queue_when_drain_times_out(tmp_path: Pat
         assert service.health().state is ServiceState.FAILED
     finally:
         await _shutdown_leaked_resources(service)
+
+
+async def test_cold_native_route_stays_unready_without_authority(tmp_path: Path) -> None:
+    """已装配且设备配置许可，仍须独立核对启动时的原生控制权。"""
+    service = _service(tmp_path)
+    manager = service._injected_configuration_manager
+    manager.snapshot.site.devices["WT01"] = SimpleNamespace(enabled=True)
+    service.enable_startup_fencing()
+    await service.start()
+    try:
+        assert service.startup_native_devices() == (("WT01", "persistence-fixture"),)
+        spec = CommandSpec("WT01", "setpoint_power", 1.0, "persistence-fixture")
+        assert manager.authorized(spec)
+        for phase in ("startup", "watchdog"):
+            if phase == "watchdog":
+                await _wait_state(service, ServiceState.DEGRADED)
+            assert not service.health().ready
+            with pytest.raises(PermissionError, match="not authorized"):
+                await service.executor.accept([spec], caller_id="op", request_id=phase)
+            assert not await service.control.get_request(phase, "op")
+            assert service.executor.in_flight_native() == 0
+    finally:
+        assert await service.stop() == frozenset()

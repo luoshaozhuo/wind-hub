@@ -27,6 +27,7 @@ class CommandBinding:
 @dataclass(frozen=True, slots=True)
 class TrackedRequest:
     request_id: str
+    # 双通道按 P、Q 排列，单通道仅保留实际候选的周期。
     cycle_ids: tuple[str, ...]
     command_devices: tuple[str, ...]
     accepted: bool
@@ -34,3 +35,14 @@ class TrackedRequest:
     io_settled: bool
     point_ids: tuple[str, ...]
     command_ids: tuple[str, ...]
+    dispatch_config_hash: str
+
+    def cycle_for(self, channel: str) -> str:
+        """按原始候选周期归属，旧记录缺失时不推测当前周期。"""
+        if channel not in {"p", "q"}:
+            raise ValueError("unsupported control channel")
+        if len(self.cycle_ids) == 1:
+            return self.cycle_ids[0]
+        if len(self.cycle_ids) == 2:
+            return self.cycle_ids[0 if channel == "p" else 1]
+        return ""

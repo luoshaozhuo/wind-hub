@@ -223,3 +223,100 @@ async def test_realtime_batch_lands_in_real_redis_through_real_nats(
         await client.close()
         await redis.close()
         await runtime.stop()
+
+
+async def test_supervised_stop_reload_and_diagnose_preserve_delivery_ownership(
+    redis_service: str, nats_service: str, tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """用实际双子进程、NATS 和 Redis 观察 STOP、重载及显式恢复。"""
+    from sink_service.infrastructure.runtime import SinkRuntime
+
+    directory = tmp_path / "semantics"
+    directory.mkdir()
+    monkeypatch.setenv("WIND_HUB_SINK_SEMANTICS_DIR", str(directory))
+    prefix = f"rt-{uuid4().hex}"
+    subject = "wh.rt.batch.farm-a.collector-rt.device-1"
+    delivery = "delivery-rt"
+
+    def source(version: str):
+        config = _config(redis_service, nats_service)
+        config.config_hash = version * 64
+        for field in config.sink.targets[0].target_parameters:
+            if field.column == "key_prefix":
+                field.value.string_value = f"{prefix}-{version}"
+        return ConfigSource(config_hash=config.config_hash, config=config)
+
+    def key(version: str) -> str:
+        return f"{prefix}-{version}:farm-a:collector-rt:device-1:p1"
+
+    runtime = SinkRuntime(source("a"))
+
+    async def wait_state(state: str) -> None:
+        async with asyncio.timeout(15):
+            while runtime.actual_state(delivery) != state:
+                await asyncio.sleep(0.05)
+
+    async def publish(value: float) -> None:
+        batch = _batch(runtime.source.config)
+        item = batch.samples[0].model_copy(update={"sample_id": uuid4().hex, "value": value})
+        updated = batch.model_copy(update={"batch_id": uuid4().hex, "samples": (item,)})
+        await client.publish(subject, updated.encode())
+        await client.flush()
+
+    async def require_value(version: str, value: float) -> None:
+        async with asyncio.timeout(8):
+            while True:
+                raw = await redis.get(key(version))
+                if raw is not None and json.loads(raw)["value"] == value:
+                    return
+                await asyncio.sleep(0.05)
+
+    async with RedisTestClient(redis_service) as redis:
+        client = await nats.connect(servers=[nats_service])
+        try:
+            await runtime.start()
+            await wait_state("RUNNING")
+            assert set(runtime._children) == {"realtime", "reliable"}
+            previous = tuple(runtime._children.values())
+            old_pids = {child.process.pid for child in previous}
+            await publish(41.0)
+            await require_value("a", 41.0)
+            original = await redis.get(key("a"))
+            report = await runtime.diagnose(delivery)
+            assert report["source_nats"]["status"] == "PASS"
+            assert report[f"delivery.{delivery}"]["status"] == "NOT_RUN"
+            assert await redis.get(key("a")) == original
+            assert await runtime.set_delivery(delivery, start=False) == "STOPPED"
+            await wait_state("STOPPED")
+            await publish(51.0)
+            # 等待两次真实监督轮询刷新状态，避免固定延时掩盖监控任务死亡。
+            child = runtime._children["realtime"]
+            async with asyncio.timeout(8):
+                for _ in range(2):
+                    before = child.status
+                    while child.status is before:
+                        await asyncio.sleep(0.05)
+                    assert runtime.desired_state(delivery) == "STOP"
+                    assert child.status[delivery]["state"] == "STOPPED"
+            assert await redis.get(key("a")) == original
+            await runtime.apply_configuration(source("b"))
+            assert runtime.plan.config_hash == "b" * 64
+            assert all(child.connection.closed for child in previous)
+            assert set(runtime._children) == {"realtime", "reliable"}
+            assert old_pids.isdisjoint(child.process.pid for child in runtime._children.values())
+            assert all(child.generation == "b" * 64 for child in runtime._children.values())
+            await wait_state("STOPPED")
+            assert runtime.desired_state(delivery) == "STOP"
+            assert await redis.get(key("b")) is None
+            await runtime.set_delivery(delivery, start=True)
+            await wait_state("RUNNING")
+            await publish(61.0)
+            await require_value("b", 61.0)
+            assert await redis.get(key("a")) == original
+        finally:
+            try:
+                await runtime.stop()
+            finally:
+                await client.close()
+                for version in ("a", "b"):
+                    await redis.delete(key(version))

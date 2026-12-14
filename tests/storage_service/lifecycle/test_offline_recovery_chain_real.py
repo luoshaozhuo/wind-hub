@@ -61,6 +61,7 @@ from storage_service.infrastructure.instance_recovery_preflight import (
     write_kafka_checkpoint,
 )
 from storage_service.infrastructure.instance_recovery_stage import stage_recovery
+from storage_service.infrastructure.schema_resolver import CurrentStorageResolver
 from tests.fixtures.services import r5_stack
 from tests.fixtures.services.r5_stack import R5Stack
 from tests.storage_service.config_factory import build_storage_config
@@ -998,34 +999,63 @@ async def test_full_offline_recovery_chain_a_to_e(
             shutdown_rc = new_process.stop()
         assert shutdown_rc == 0
 
-        # ---- 正常启动不清除不可变历史绑定；重启后归档仍可用 ----
-        assert (data_root / "semantic-bindings" / f"{chain.config_id}.binding").is_file()
-        restarted = _start_storage(
-            config_port=config_service.port,
-            grpc_port=grpc_port,
-            log_path=tmp_path / "recovered-storage-2.log",
+        # 同设备、同表名、同时间戳，不同点表语义和数值。只在实例退出后追加绑定。
+        directory = data_root / "semantic-bindings"
+        original = directory / f"{chain.config_id}.binding"
+        frozen = original.read_bytes()
+        revised = _point_table(chain.suffix)
+        revised.points[0].business_point_name = "revised_active_power"
+        revised_id = point_table_identity(revised)
+        revised_config = device_config_identity(chain.device, revised)
+        assert revised_id != chain.table_id and revised_config != chain.config_id
+        with MetadataStore(data_root / "storage_metadata.sqlite3") as store:
+            resolver = CurrentStorageResolver(directory, store)
+            resolver.pin_current((chain.device,), (revised,), frozenset({_FARM}))
+            assert resolver.archive.load_device(revised_config).point_table == revised
+            assert original.read_bytes() == frozen
+
+        revised_record = _wire_record(
+            table=revised,
+            device=chain.device,
+            device_config_id=revised_config,
+            batch_id=f"revision-two-{chain.suffix}",
+            offset=3004,
+            values=(2300.0, 31.0, 32.0),
         )
-        try:
-            _wait_serving(restarted)
-            category, page = "unavailable", None
-            deadline = time.monotonic() + 60
-            while time.monotonic() < deadline:
-                category, page = _query_samples(
-                    restarted,
-                    device_id=chain.device.device_id,
-                    point_ids=("p0", "p1", "p2"),
-                    start_us=start_us,
-                    end_us=end_us,
-                    point_table_id=chain.table_id,
-                )
-                if category == "ok":
-                    break
-                await asyncio.sleep(0.3)
-            assert category == "ok"
-            assert list(page) == rows
-            assert dict(page) == expected
-        finally:
-            assert restarted.stop() == 0
+        await _produce(stack.kafka, chain.topic, [revised_record])
+        revised_rows = [(base_us, {"p0": 2300.0, "p1": 31.0, "p2": 32.0})]
+        for number in (2, 3):
+            restarted = _start_storage(
+                config_port=config_service.port,
+                grpc_port=grpc_port,
+                log_path=tmp_path / f"recovered-storage-{number}.log",
+            )
+            try:
+                _wait_serving(restarted)
+                deadline = time.monotonic() + 60
+                while await _read_committed(stack.kafka, chain.group, chain.topic) != 3005:
+                    assert time.monotonic() < deadline, "revised record not committed"
+                    await asyncio.sleep(0.3)
+                for table_id, reference in ((chain.table_id, rows), (revised_id, revised_rows)):
+                    deadline = time.monotonic() + 60
+                    while True:
+                        category, page = _query_samples(
+                            restarted,
+                            device_id=chain.device.device_id,
+                            point_ids=("p0", "p1", "p2"),
+                            start_us=start_us,
+                            end_us=end_us,
+                            point_table_id=table_id,
+                        )
+                        if category == "ok":
+                            break
+                        assert category in {"starting", "unavailable"}, page
+                        assert time.monotonic() < deadline, table_id
+                        await asyncio.sleep(0.3)
+                    assert list(page) == reference, table_id
+                assert original.read_bytes() == frozen
+            finally:
+                assert restarted.stop() == 0
     finally:
         config_service.stop()
 

@@ -109,8 +109,8 @@ class CommanderClient:
             if new:
                 journal.execute(
                     "INSERT INTO pending(request_id,cycle_ids,command_devices,accepted,progress,"
-                    "point_ids,command_ids)"
-                    " VALUES(?,?,?,?,?,?,?)",
+                    "point_ids,command_ids,dispatch_config_hash)"
+                    " VALUES(?,?,?,?,?,?,?,?)",
                     (
                         tracked.request_id,
                         json.dumps(tracked.cycle_ids),
@@ -119,6 +119,7 @@ class CommanderClient:
                         tracked.progress,
                         json.dumps(tracked.point_ids),
                         json.dumps(tracked.command_ids),
+                        tracked.dispatch_config_hash,
                     ),
                 )
             else:
@@ -167,7 +168,7 @@ class CommanderClient:
                 "cycle_ids TEXT NOT NULL,"
                 "command_devices TEXT NOT NULL,"
                 "accepted INTEGER NOT NULL,"
-                "progress TEXT NOT NULL,point_ids TEXT,command_ids TEXT)"
+                "progress TEXT NOT NULL,point_ids TEXT,command_ids TEXT,dispatch_config_hash TEXT)"
             )
             # 旧日志只有设备序列。加列时保留全部未结请求，绝不清表。
             columns = {row["name"] for row in journal.execute("PRAGMA table_info(pending)")}
@@ -175,11 +176,18 @@ class CommanderClient:
                 journal.execute("ALTER TABLE pending ADD COLUMN point_ids TEXT")
             if "command_ids" not in columns:
                 journal.execute("ALTER TABLE pending ADD COLUMN command_ids TEXT")
+            if "dispatch_config_hash" not in columns:
+                journal.execute("ALTER TABLE pending ADD COLUMN dispatch_config_hash TEXT")
             for row in journal.execute("SELECT * FROM pending"):
                 ident = str(row["request_id"])
                 if not ident or ident in restored:
                     raise CommanderAdapterError("corrupt Commander journal identity")
                 cycles = _identities(row["cycle_ids"])
+                dispatch_hash = row["dispatch_config_hash"]
+                if dispatch_hash is not None and (
+                    not isinstance(dispatch_hash, str) or not dispatch_hash.strip()
+                ):
+                    raise CommanderAdapterError("invalid dispatch configuration hash")
                 devices = _identities(row["command_devices"])
                 points = _identities(row["point_ids"]) if row["point_ids"] is not None else ()
                 commands = _identities(row["command_ids"]) if row["command_ids"] is not None else ()
@@ -198,6 +206,7 @@ class CommanderClient:
                 restored[ident] = TrackedRequest(
                     request_id=ident,
                     cycle_ids=cycles,
+                    dispatch_config_hash=dispatch_hash or "",
                     command_devices=devices,
                     point_ids=points,
                     command_ids=commands,
@@ -359,6 +368,7 @@ class CommanderClient:
                 request_id=request_key,
                 cycle_ids=tuple(x for x in (joint.p_cycle_id, joint.q_cycle_id) if x is not None),
                 command_devices=tuple(touched),
+                dispatch_config_hash=joint.config_hash,
                 point_ids=tuple(item.point_id for item in request.commands),
                 command_ids=(),
                 accepted=False,

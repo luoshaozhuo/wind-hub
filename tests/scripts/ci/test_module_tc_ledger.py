@@ -159,8 +159,6 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
             "::test_configuration_rejects_nonexistent_runtime_identity_via_real_rpc",
             "tests/configuration_service/runtime_config/test_energy_manager_assembly.py"
             "::test_valid_service_assembles_full_typed_snapshot",
-            "tests/energy_manager/test_runtime_service.py"
-            "::test_published_optimizer_and_pfr_match_runtime",
         ),
         "CFG-TC-03": (
             "tests/configuration_service/resources/test_current_sqlite_grpc.py::test_concurrent_mu"
@@ -207,8 +205,6 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
             "::test_jetstream_message_identity_deduplicates_real_publication",
         ),
         "COL-TC-02": (
-            "tests/collector/configuration/test_iec104_rpc.py"
-            "::test_authorized_interrogation_returns_exact_station_samples",
             "tests/collector/configuration/test_collector_hot_reload_real_protocol.py"
             "::test_point_table_change_is_applied_against_a_real_modbus_peer",
             "tests/collector/configuration/test_collector_hot_reload_real_protocol.py"
@@ -354,6 +350,8 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
             "::test_commit_timeout_replay_restart_and_rebalance_recovery",
         ),
         "STO-TC-002-01": (
+            "tests/storage_service/lifecycle/test_offline_recovery_chain_real.py"
+            "::test_full_offline_recovery_chain_a_to_e",
             "tests/storage_service/schema/test_semantic_repin.py"
             "::test_repin_retains_old_and_new_semantic_device_versions",
             "tests/storage_service/schema/test_wide_schema.py"
@@ -456,8 +454,6 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
             "::test_batch_preflight_blocks_all_values_before_mutation",
         ),
         "GW-TC-02": (
-            "tests/industrial_gateway/variables/test_forwarder.py"
-            "::test_fc15_fc16_forward_each_point_independently",
             "tests/industrial_gateway/modbus/test_modbus_server_interop.py::test_repeated_multi_wr"
             "ites_emit_per_point_events",
             "tests/industrial_gateway/variables/test_forwarder.py"
@@ -651,26 +647,18 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
     },
 }
 
-# 第十一至十四轮分别核销 19、2、8、1 项，保留 44 项。
+# 第十一至十五轮分别核销 19、2、8、1、4 项，保留 40 项。
 # 第十三轮逐键证据见 docs/audit/round13_acceptance_20261214_evidence/00-meta/adjudication53.md。
 # 第十四轮只核销诊断分段行为，未授权的 NATS_PUBLISH 仍为 NOT_RUN。
 # P 待补齐或独立验证，E 待外部供给。
 MODULE_TC_GAPS: dict[str, dict[str, str]] = {
     "core": {},
     "configuration_service": {
-        "CFG-TC-02/EM-model-matrix": (
-            "P test_energy_manager_assembly 新增圆域、风光模型、优化器权重和 PFR 边界。"
-            "物理模型双向边界已复测，优化器和 PFR 运行时对账待复测。"
-        ),
         "CFG-TC-03/ownership-alias-gap": (
             "P 物理端点共享额度不可按 Topic 拆分。跨目标无可信映射的 hostname/IP 别名仍未识别。"
         ),
     },
     "collector": {
-        "COL-TC-02/common-rpc-surface": (
-            "P test_real_modbus_registers_match_nats_sample_batch 十一项待复测，"
-            "IEC104 总召成功及权限隔离待复测。"
-        ),
         "COL-TC-04/sigterm-drain": (
             "E SIGTERM 在途采集、NATS drain 和原生 I/O 须在独立进程注入并核对退出证据。"
         ),
@@ -678,7 +666,7 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
     },
     "commander": {
         "CMD-TC-01/cold-start-not-ready": (
-            "P test_unavailable_startup 核对配置不可达，未确认控制权的运行态仍需验证。"
+            "P test_unavailable_startup 核对配置不可达，未确认控制权的启动与监督状态待验证。"
         ),
         "CMD-TC-01/late-write": ("E F-08 需独立 Gateway、DG、Commander 进程及迟到写真实对账。"),
         "CMD-TC-01/sigterm-native-io": (
@@ -690,7 +678,7 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
         "CMD-TC-02/writer-exclusion": ("E 实例交替期间须证明旧写排除及单写者独占。"),
         "CMD-TC-03/query-rpc-surface": (
             "P test_commander_query_pages_match_cli_without_command_submission 核对分页、可写点、"
-            "修订，结果各态和工业写计数仍缺。"
+            "修订，结果各态与受控写计数待复测，真实协议写另验。"
         ),
         "CMD-TC-04": ("P Common 四态已有受控配置源测试，仍缺真实点表切换、FIFO 竞争和旧命令解释。"),
     },
@@ -707,16 +695,16 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
             "单副本不能证明多副本故障下 ISR 行为。"
         ),
         "SINK-TC-03/reload-states": (
-            "P Common 四态和活动 Hash 已登记，仍缺真实交付资源切换与旧代关闭。"
+            "P Common 四态和活动 Hash 已登记，双进程交付切换与旧代关闭待复测。"
         ),
         "SINK-TC-03/UR07-E01-E02": (
             "P test_unavailable_startup 核对无配置重试，未知交付重启后幂等恢复仍缺。"
         ),
-        "SINK-TC-03/watchdog-stop": ("P Engine 调度停止有证据，Watchdog 周期内 STOP 持久性仍缺。"),
+        "SINK-TC-03/watchdog-stop": ("P Engine 调度停止有证据，跨监督周期和换代 STOP 持久性待复测。"),
     },
     "storage_service": {
         "STO-TC-002-01/cold-repin-readback": (
-            "P 已补单版本冷启动 3001 行三列对照，仍需多版本重 pin 实证。"
+            "P 已补双版本重 pin 及两次冷启动隔离读回，待独立实测。"
         ),
         "STO-TC-004-01/sql-grpc-reconcile": (
             "E 真实 SQL 与正式 gRPC 跨页、导出文件仍需按全字段和行序对账。"
@@ -730,7 +718,7 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
             "须真实 taosdump、隔离卷与目标库。"
         ),
         "STO-TC-006-01/recovery-time-baseline": (
-            "P 已补复制中断检测及计划停机至完整读回分段计时，待隔离实测。"
+            "E 已补复制中断检测及计划停机至完整读回分段计时，待隔离实测。"
         ),
         "STO-TC-007-01/p3-workload": (
             "E test_formal_600s_capacity_30x500x10hz 已有真实负载，须核对持续速率、积压与提交边界。"
@@ -747,17 +735,13 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
         "GW-TC-02/protocol-to-commander-chain": (
             "E 已有 Modbus 路由与写事件，仍须真实 Commander 提交和结果对账。"
         ),
-        "GW-TC-02/fc15-16-per-point": (
-            "P test_repeated_multi_writes_emit_per_point_events 已有 FC15/16 同值重写，"
-            "逐点非原子转发结果待复测。"
-        ),
         "GW-TC-03/reload-states": (
-            "P 已有 Common 四态，真实 Reload 后租约失效、未变 View 复用与旧事件不重发仍待验。"
+            "P 已有 Common 四态，运行时换代后租约、View 与旧事件待复测。"
         ),
         "GW-TC-03/process-watchdog": ("E 独立进程重启、看门狗、配置连续变化下旧租约拒绝仍需实测。"),
         "GW-TC-04/rpc-watch-diagnose": (
             "P test_sink_lease_partial_update_and_stale_generation 含四项拒绝路径，"
-            "授权成功路径与诊断零写仍需核证。"
+            "启停与诊断零写待复测，仿真命令成功路径仍需核证。"
         ),
     },
     "data_generator": {
@@ -771,10 +755,6 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
         "DG-TC-03/lifecycle-suite": (
             "P Common 四态及启动失败已有，模型积分态、租约失效和 STOP 不复活仍缺。"
         ),
-        "DG-TC-04/watch-and-zero-side-effect": (
-            "P test_slow_status_reader_converges_without_fabricated_gap 待核证，"
-            "诊断前后模型状态对照待复测。"
-        ),
     },
     "energy_manager": {
         "EM-TC-01/pq-joint-feasibility": (
@@ -785,7 +765,7 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
         ),
         "EM-TC-03/backpressure-gap-association": (
             "P test_watch_revoke 增补周期、输入、中间量、P/Q、执行结果关联和 Gap，"
-            "仍需完整运行时周期来源。"
+            "已补实际下发与查询关联，计算中间量仍需核证。"
         ),
         "EM-TC-04": (
             "P test_reload_preserves_active_generation_across_rejected_candidates 核对四态、"
@@ -797,7 +777,7 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
             "E 受管容器真实身份、DNS 换址、Restore 与活动配置隔离须在部署环境验证。"
         ),
         "CLI-TC-04/remaining": (
-            "P 已补真实 Commander 查询，仍需在授权软件环境联调单次提交与断线零重发。"
+            "P 已补真实 Commander 查询，隔离 RPC 单次提交与断线零重发待复测。"
         ),
         "CLI-TC-06": (
             "P test_network_commands 验证单端点授权与拒绝，网段和工业端口批量检查未实现。"
@@ -805,7 +785,7 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
     },
     "contracts": {
         "COMMON-TC-01/diagnose-behavior": (
-            "P Collector 已补 NATS 分段，全部模块只读诊断副作用仍须分别举证。"
+            "P 已补 Sink 与 Gateway 诊断对照，其余模块仍需逐项核证。"
         ),
         "COMMON-TC-03/extended-watch-runtime": (
             "P test_six_module_common_rpc 与 test_watch_revoke 已有超限和精确 Gap，"
@@ -924,6 +904,7 @@ MODULE_TC_FILES: dict[str, dict[str, tuple[str, ...]]] = {
             "tests/commander/audit/test_audit_delivery.py",
         ),
         "CMD-TC-03": (
+            "tests/commander/execution/test_cli_receipt.py",
             "tests/cross_module/common_rpc/test_common_real.py",
             "tests/commander/execution/test_unknown_settlement.py",
             "tests/commander/admission/test_auth.py",
@@ -947,6 +928,7 @@ MODULE_TC_FILES: dict[str, dict[str, tuple[str, ...]]] = {
             "tests/sink_service/test_history_error_classification.py",
         ),
         "SINK-TC-03": (
+            "tests/sink_service/test_realtime_real_link.py",
             "tests/cross_module/configuration_runtime/test_unavailable_startup.py",
             "tests/sink_service/test_worker_process_ipc.py",
             "tests/sink_service/modbus/test_modbus_target_wiring.py",
@@ -962,6 +944,7 @@ MODULE_TC_FILES: dict[str, dict[str, tuple[str, ...]]] = {
             "tests/storage_service/ingestion/test_kafka_real.py",
         ),
         "STO-TC-002-01": (
+            "tests/storage_service/lifecycle/test_offline_recovery_chain_real.py",
             "tests/storage_service/schema/test_semantic_repin.py",
             "tests/storage_service/schema/test_wide_schema.py",
             "tests/storage_service/schema/test_wide_ddl.py",
@@ -1020,10 +1003,12 @@ MODULE_TC_FILES: dict[str, dict[str, tuple[str, ...]]] = {
             "tests/industrial_gateway/iec104/test_iec104_server_interop.py",
         ),
         "GW-TC-03": (
+            "tests/industrial_gateway/lifecycle/test_reload_diagnostics.py",
             "tests/industrial_gateway/lifecycle/test_server_lifecycle.py",
             "tests/industrial_gateway/control/test_token_security_schema.py",
         ),
         "GW-TC-04": (
+            "tests/industrial_gateway/lifecycle/test_reload_diagnostics.py",
             "tests/industrial_gateway/lifecycle/test_observability.py",
             "tests/cross_module/test_sink_gateway_leases.py",
             "tests/contracts/test_six_module_common_rpc.py",
@@ -1059,6 +1044,7 @@ MODULE_TC_FILES: dict[str, dict[str, tuple[str, ...]]] = {
         ),
         "EM-TC-02": ("tests/energy_manager/test_runtime_service.py",),
         "EM-TC-03": (
+            "tests/energy_manager/test_runtime_service.py",
             "tests/energy_manager/test_watch_isolation.py",
             "tests/energy_manager/test_watch_revoke.py",
         ),
@@ -1072,6 +1058,7 @@ MODULE_TC_FILES: dict[str, dict[str, tuple[str, ...]]] = {
         "CLI-TC-02": ("tests/cli/deployment/test_current_cli_contract.py",),
         "CLI-TC-03": ("tests/cli/deployment/test_rpc_commands.py",),
         "CLI-TC-04": (
+            "tests/commander/execution/test_cli_receipt.py",
             "tests/cross_module/common_rpc/test_common_real.py",
             "tests/cli/deployment/test_rpc_commands.py",
         ),

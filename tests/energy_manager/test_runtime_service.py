@@ -43,6 +43,7 @@ from energy_manager.infrastructure.adapters.outbound.commander_client import (
     CommanderAdapterError,
     CommanderClient,
 )
+from energy_manager.infrastructure.cycle_runner import _execution_frames
 from tests.configuration_service.runtime_config.test_energy_manager_assembly import (
     DEVICE_ID,
     FARM_ID,
@@ -642,6 +643,26 @@ async def test_remote_enable_and_target_with_valid_measurements(
         assert await _wait_health(stack, "READY", timeout=6) == "READY"
         async with stack.channel() as channel:
             stub = energy_rpc.EnergyManagerServiceStub(channel)
+            common_stub = common_rpc.CommonServiceStub(channel)
+            selected = common.WatchRequest(topic="energy_manager.device_control")
+            selected.filter.Pack(
+                energy_pb.DeviceControlWatchFilter(
+                    scope=energy_pb.SUBSCRIPTION_SCOPE_FARM,
+                    include_inputs=True,
+                    include_output=True,
+                    include_intermediate=True,
+                )
+            )
+            results = common.WatchRequest(topic="energy_manager.control_execution")
+            results.filter.Pack(
+                energy_pb.ControlExecutionWatchFilter(farm_id=FARM_ID, device_ids=[DEVICE_ID])
+            )
+            observations = common_stub.Watch(selected, metadata=_meta(QUERY_TOKEN))
+            executions = common_stub.Watch(results, metadata=_meta(QUERY_TOKEN))
+            await asyncio.wait_for(
+                asyncio.gather(observations.wait_for_connection(), executions.wait_for_connection()),
+                timeout=5,
+            )
             for request in (
                 energy_pb.SetControlEnabledRequest(
                     request_id="service",
@@ -711,6 +732,49 @@ async def test_remote_enable_and_target_with_valid_measurements(
             )
             assert {policy.tolerance for policy in runtime.allocation_policies} == {0.5}
             assert abs(command.value.double_value - target.target.p_agc_kw) <= 0.5
+            # 用实际运行时帧关联原分配、下发和查询，不能用当前周期代替。
+            async with asyncio.timeout(6):
+                receipt = energy_pb.CommandExecutionUpdate()
+                first = await executions.read()
+                assert first.data.Unpack(receipt)
+                assert receipt.progress == energy_pb.COMMAND_PROGRESS_ACCEPTED
+                assert receipt.request_id == batch.request_id and receipt.cycle_id
+                assert receipt.dispatch_config_hash == first.config_hash and first.config_hash
+                (accepted_item,) = receipt.items
+                assert accepted_item.command_id == f"{batch.request_id}-0"
+                assert accepted_item.channel == energy_pb.CONTROL_CHANNEL_P
+                assert accepted_item.device_id == DEVICE_ID
+                observed_input = False
+                while True:
+                    frame = await observations.read()
+                    record = energy_pb.EnergyControlObservation()
+                    assert frame.data.Unpack(record)
+                    if record.HasField("calculation"):
+                        calc = record.calculation
+                        assert calc.cycle_id and calc.config_hash == receipt.dispatch_config_hash
+                        inputs = {v.name: v.sample for v in calc.inputs}
+                        if inputs["selected_target"].value.double_value == 800.0:
+                            observed_input = True
+                        continue
+                    allocation = record.allocation
+                    if allocation.cycle_id == receipt.cycle_id:
+                        assert allocation.config_hash == receipt.dispatch_config_hash
+                        (setting,) = allocation.allocations
+                        assert setting.device_id == DEVICE_ID
+                        assert setting.p_set_kw == command.value.double_value
+                        break
+                assert observed_input
+                follow_up = energy_pb.CommandExecutionUpdate()
+                assert (await executions.read()).data.Unpack(follow_up)
+                assert follow_up.request_id == batch.request_id
+                assert follow_up.cycle_id == receipt.cycle_id
+                assert follow_up.dispatch_config_hash == receipt.dispatch_config_hash
+                (pending_item,) = follow_up.items
+                assert pending_item.command_id == accepted_item.command_id
+                assert pending_item.progress == energy_pb.COMMAND_PROGRESS_PENDING
+                assert not pending_item.io_settled
+            observations.cancel()
+            executions.cancel()
             # 受理后 I/O 仍未结算，跨轮查询原请求，不能另发命令。
             for _ in range(2):
                 assert (
@@ -982,6 +1046,28 @@ async def test_unknown_batch_survives_restart_until_complete_settlement(
             ((tracked, _),) = await client.poll_unresolved()
             assert await asyncio.wait_for(server.queries.get(), timeout=3) == "original"
             assert tracked.request_id == "original" and tracked.cycle_ids == ("p1", "q1")
+            assert tracked.dispatch_config_hash == joint.config_hash
+            assert tracked.cycle_for("p") == "p1" and tracked.cycle_for("q") == "q1"
+            packet = energy_pb.CommandExecutionUpdate(
+                request_id=tracked.request_id, dispatch_config_hash=tracked.dispatch_config_hash
+            )
+            for channel, command_id in zip(
+                (energy_pb.CONTROL_CHANNEL_P, energy_pb.CONTROL_CHANNEL_Q),
+                tracked.command_ids,
+                strict=True,
+            ):
+                packet.items.add(command_id=command_id, channel=channel, device_id=DEVICE_ID)
+            active, reactive = _execution_frames(tracked, packet)
+            assert active.cycle_id == "p1" and reactive.cycle_id == "q1"
+            assert list(active.items) == [packet.items[0]]
+            assert list(reactive.items) == [packet.items[1]]
+            assert active.request_id == reactive.request_id == "original"
+            assert active.dispatch_config_hash == reactive.dispatch_config_hash == joint.config_hash
+            packet.ClearField("items")
+            packet.progress = energy_pb.COMMAND_PROGRESS_FAILED
+            rejected = _execution_frames(tracked, packet)
+            assert [frame.cycle_id for frame in rejected] == ["p1", "q1"]
+            assert all(not frame.items for frame in rejected)
             assert tracked.progress == result.state and not tracked.io_settled
             assert client.unresolved == {"original"}
             with pytest.raises(CommanderAdapterError, match="unresolved"):
@@ -1098,6 +1184,7 @@ async def test_legacy_pending_request_keeps_fence_until_verified(
                 if not restart:
                     ((tracked, _),) = await client.poll_unresolved()
                     assert tracked.accepted and not tracked.io_settled
+                    assert tracked.dispatch_config_hash == ""
                     continue
                 result.state = aggregate
                 result.io_settled = True
@@ -1212,7 +1299,8 @@ async def test_corrupt_journal_restore_is_atomic(tmp_path: Path) -> None:
     with contextlib.closing(sqlite3.connect(path)) as db, db:
         for ident, devices in (("good", '["d"]'), ("bad", '"d"')):
             db.execute(
-                "INSERT INTO pending VALUES(?,?,?,?,?,?,?)",
+                "INSERT INTO pending(request_id,cycle_ids,command_devices,accepted,progress,"
+                "point_ids,command_ids) VALUES(?,?,?,?,?,?,?)",
                 (ident, '["cycle"]', devices, 0, "UNKNOWN", '["p"]', "[]"),
             )
     with pytest.raises(CommanderAdapterError, match="failed to restore"):

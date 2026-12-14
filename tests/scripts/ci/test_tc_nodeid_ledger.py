@@ -17,12 +17,50 @@ pytestmark = [pytest.mark.module, pytest.mark.functional]
 # TC ID -> every collected nodeid that must exist for that TC.
 LEDGER: dict[str, tuple[str, ...]] = {
     # Supplementary module evidence in formal files, separate from full-chain claims.
+    "CFG-TC-02": (
+        "tests/energy_manager/test_runtime_service.py"
+        "::test_published_optimizer_and_pfr_match_runtime",
+    ),
+    "COL-TC-02": (
+        "tests/collector/configuration/test_iec104_rpc.py"
+        "::test_authorized_interrogation_returns_exact_station_samples",
+    ),
+    "GW-TC-02": (
+        "tests/industrial_gateway/variables/test_forwarder.py"
+        "::test_fc15_fc16_forward_each_point_independently",
+    ),
+    "CMD-TC-01": (
+        "tests/commander/audit/test_persistence_service_health.py"
+        "::test_cold_native_route_stays_unready_without_authority",
+    ),
+    "CLI-TC-04": (
+        "tests/commander/execution/test_cli_receipt.py"
+        "::test_cli_receipt_loss_and_result_queries_never_resubmit",
+    ),
+    "GW-TC-03": (
+        "tests/industrial_gateway/lifecycle/test_reload_diagnostics.py"
+        "::test_reload_replaces_only_changed_view_and_fences_its_lease",
+    ),
+    "GW-TC-04": (
+        "tests/industrial_gateway/lifecycle/test_reload_diagnostics.py"
+        "::test_reload_replaces_only_changed_view_and_fences_its_lease",
+    ),
+    "SINK-TC-03": (
+        "tests/sink_service/test_realtime_real_link.py"
+        "::test_supervised_stop_reload_and_diagnose_preserve_delivery_ownership",
+    ),
+    "EM-TC-03": (
+        "tests/energy_manager/test_runtime_service.py"
+        "::test_remote_enable_and_target_with_valid_measurements",
+    ),
     "CLI-TC-06": (
         "tests/cli/deployment/test_network_commands.py::test_unauthorized_targets_never_open_a_socket",
         "tests/cli/deployment/test_network_commands.py::test_authorized_loopback_connect_then_refusal",
         "tests/cli/deployment/test_network_commands.py::test_timeout_cancels_pending_connector",
     ),
     "CMD-TC-03": (
+        "tests/commander/execution/test_cli_receipt.py"
+        "::test_cli_receipt_loss_and_result_queries_never_resubmit",
         "tests/cross_module/common_rpc/test_common_real.py"
         "::test_commander_query_pages_match_cli_without_command_submission",
     ),
