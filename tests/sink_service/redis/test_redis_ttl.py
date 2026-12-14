@@ -146,13 +146,32 @@ async def test_older_sample_cannot_roll_back_the_value(redis_service: str) -> No
 
 
 async def test_duplicate_confirms_while_identity_conflict_is_settled(
-    redis_service: str,
+    redis_service: str, monkeypatch,
 ) -> None:
     async with _Chain(redis_service) as chain:
         base = datetime.now(UTC)
-        await chain.writer.write_batch((_sample(sample_time=base, value=1.0),))
+        receive = chain.writer._integer_array
+
+        async def lost_ack(count):
+            await receive(count)
+            raise TimeoutError("Redis reply lost after CAS")
+
+        with monkeypatch.context() as patch:
+            patch.setattr(chain.writer, "_integer_array", lost_ack)
+            unknown = await chain.writer.write_batch((_sample(sample_time=base, value=1.0),))
+        assert unknown.native_unknown and not unknown.delivered and not unknown.settled
+        assert "reply lost after CAS" in unknown.error
+        original = await chain.reader.get(chain.key())
+        assert original is not None and await chain.value() == 1.0
+        await chain.writer.close()
+        host, port = parse_address(redis_service)
+        chain.writer = RedisOutput(
+            host=host, port=port, namespace=chain.namespace, timeout_ms=2000
+        )
+        await chain.writer.open()
         duplicate = await chain.writer.write_batch((_sample(sample_time=base, value=1.0),))
         assert duplicate.delivered == (0,)
+        assert await chain.reader.get(chain.key()) == original
         conflict = await chain.writer.write_batch(
             (_sample(sample_time=base, value=9.0, sample_id="different"),)
         )

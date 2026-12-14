@@ -48,6 +48,7 @@ async def test_sink_ack_precedes_storage_commit_and_physical_readback(
     driver: _DriverProbe,  # noqa: F811  # 同上：夹具注册导入与参数注入同名
     tmp_path: Path,
     record_property,
+    monkeypatch,
 ) -> None:
     suffix = uuid4().hex
     topic = f"history-{suffix}"
@@ -86,6 +87,7 @@ async def test_sink_ack_precedes_storage_commit_and_physical_readback(
                 [NewTopic(name=topic, num_partitions=1, replication_factor=1)]
             )
             await producer.open()
+            original = []
             for offset, farm in enumerate(farms):
                 record = _record(
                     schema,
@@ -96,6 +98,7 @@ async def test_sink_ack_precedes_storage_commit_and_physical_readback(
                     base=10000 + 1000 * offset,
                 )
                 assert record.key and record.value
+                original.append((record.key, record.value))
                 ack = await producer.write_encoded_batch(
                     (record.value,), key=record.key, stripe=crc32(record.key) % 128
                 )
@@ -111,6 +114,35 @@ async def test_sink_ack_precedes_storage_commit_and_physical_readback(
             release.set()
             await _wait_offset(admin, group, partition, 2)
             record_property("resume_to_commit_s", time.monotonic() - resumed)
+            # 对第三次发送，在 Broker 实际确认后丢弃确认，验证未知结果跨生产者恢复。
+            send = producer._producer.send_batch
+
+            async def lost_ack(*args, **kwargs):
+                confirmation = await send(*args, **kwargs)
+                await confirmation
+                missing = asyncio.get_running_loop().create_future()
+                missing.set_exception(TimeoutError("confirmation lost after append"))
+                return missing
+
+            key, payload = original[0]
+            with monkeypatch.context() as patch:
+                patch.setattr(producer._producer, "send_batch", lost_ack)
+                uncertain = await producer.write_encoded_batch(
+                    (payload,), key=key, stripe=crc32(key) % 128
+                )
+            assert uncertain.native_unknown and not uncertain.delivered and not uncertain.settled
+            assert "confirmation lost after append" in uncertain.error
+            await _wait_offset(admin, group, partition, 3)
+            # 允许跨生产者产生重复记录，只按消费位点和 TDengine 最终行核实下游幂等性。
+            await producer.close()
+            producer = KafkaOutput(servers=[stack.kafka], topic=topic, timeout_ms=15000)
+            await producer.open()
+            for key, payload in original:
+                replay = await producer.write_encoded_batch(
+                    (payload,), key=key, stripe=crc32(key) % 128
+                )
+                assert replay.delivered == (0,) and not replay.error
+            await _wait_offset(admin, group, partition, 5)
             for offset, farm in enumerate(farms):
                 table = f"{schema.database_name(farm)}.{schema.subtable_name('wtg001')}"
                 rows = stack.tdengine_sql(f"SELECT COUNT(*) FROM {table}")["data"]

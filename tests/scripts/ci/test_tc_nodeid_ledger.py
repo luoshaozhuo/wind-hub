@@ -26,10 +26,18 @@ LEDGER: dict[str, tuple[str, ...]] = {
         "::test_authorized_interrogation_returns_exact_station_samples",
     ),
     "GW-TC-02": (
+        "tests/commander/execution/test_protocol_process.py"
+        "::test_gateway_modbus_to_commander_and_independent_readback",
         "tests/industrial_gateway/variables/test_forwarder.py"
         "::test_fc15_fc16_forward_each_point_independently",
     ),
     "CMD-TC-01": (
+        "tests/commander/execution/test_protocol_process.py"
+        "::test_sigterm_inflight_and_exclusive_writer_handoff",
+        "tests/commander/execution/test_protocol_process.py"
+        "::test_late_native_write_after_kill_cannot_be_replayed",
+        "tests/data_generator/models/test_late_command_process.py"
+        "::test_commander_kill_before_physical_step",
         "tests/commander/audit/test_persistence_service_health.py"
         "::test_cold_native_route_stays_unready_without_authority",
     ),
@@ -58,6 +66,12 @@ LEDGER: dict[str, tuple[str, ...]] = {
         "::test_reload_replaces_only_changed_view_and_fences_its_lease",
     ),
     "SINK-TC-03": (
+        "tests/cross_module/test_kafka_storage_commit.py"
+        "::test_sink_ack_precedes_storage_commit_and_physical_readback",
+        "tests/sink_service/redis/test_redis_ttl.py"
+        "::test_duplicate_confirms_while_identity_conflict_is_settled",
+        "tests/sink_service/modbus/test_modbus_output.py"
+        "::test_rebuild_unknown_image_after_output_restart",
         "tests/sink_service/delivery/test_jetstream_dlq_real.py"
         "::test_restart_after_lost_dlq_confirmation_is_idempotent",
         "tests/cross_module/configuration_runtime/test_unavailable_startup.py"
@@ -108,6 +122,10 @@ LEDGER: dict[str, tuple[str, ...]] = {
         "::test_equivalent_physical_addresses_conflict_across_owners",
     ),
     "COL-TC-04": (
+        "tests/collector/configuration/test_collector_hot_reload_real_protocol.py"
+        "::test_sigterm_drains_admitted_modbus_cycle",
+        "tests/collector/configuration/test_collector_hot_reload_real_protocol.py"
+        "::test_sigterm_with_unanswered_native_read",
         "tests/cross_module/configuration_runtime/test_unavailable_startup.py"
         "::test_configuration_recovery_serves_pinned_hash_until_sigterm[collector]",
     ),
@@ -130,6 +148,8 @@ LEDGER: dict[str, tuple[str, ...]] = {
         "::test_fleet_runtime_stops_on_lost_lease_and_requires_explicit_restart[300]",
     ),
     "DG-TC-01": (
+        "tests/cross_module/test_sink_gateway_leases.py"
+        "::test_generator_ack_and_independent_modbus_observation",
         "tests/data_generator/scenarios/test_generation_target_ownership.py"
         "::test_fleet_runtime_stops_on_lost_lease_and_requires_explicit_restart[30]",
         "tests/data_generator/scenarios/test_generation_target_ownership.py"
@@ -168,6 +188,16 @@ LEDGER: dict[str, tuple[str, ...]] = {
     "STO-TC-011-01": (
         "tests/storage_service/ingestion/test_missing_wide_table_real.py"
         "::test_sql_rpc_export_repin_and_latency_distribution",
+    ),
+    "CMD-TC-02": (
+        "tests/commander/execution/test_protocol_process.py"
+        "::test_sigterm_inflight_and_exclusive_writer_handoff",
+        "tests/commander/execution/test_protocol_process.py"
+        "::test_native_write_order_and_request_replay[modbus]",
+        "tests/commander/execution/test_protocol_process.py"
+        "::test_native_write_order_and_request_replay[ads]",
+        "tests/commander/execution/test_protocol_process.py"
+        "::test_native_write_order_and_request_replay[iec104]",
     ),
     # --- XMOD domain (cross-module segments and chains) ---
     # Real three-protocol INT entrypoints; execution remains BLOCKED without a live stack.

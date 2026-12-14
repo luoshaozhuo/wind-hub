@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import multiprocessing
 from contextlib import suppress
 from datetime import UTC, datetime
 from types import SimpleNamespace
@@ -217,6 +218,7 @@ def _gateway_child(pipe, token_env: str, revision: str) -> None:
             security=SimpleNamespace(callers=[caller]), grpc=None, metrics=None
         )
         view = _view(free_port())
+        view.variables["power"].address = {}
         view.settings.desired_state = "START"
         view.settings.read_stale_after_ms = None
         view.settings.listen_host = "127.0.0.1"
@@ -262,7 +264,6 @@ def _gateway_child(pipe, token_env: str, revision: str) -> None:
 @pytest.mark.asyncio
 async def test_independent_g1_watchdog_and_previous_process_lease(monkeypatch) -> None:
     """两个隔离 G1 代际，正式 Sink 注入后以独立 Modbus 客户端读回。"""
-    import multiprocessing
     from uuid import uuid4
 
     from pymodbus.client import AsyncModbusTcpClient
@@ -347,3 +348,65 @@ async def test_independent_g1_watchdog_and_previous_process_lease(monkeypatch) -
                 process.kill()
                 process.join()
             assert process.exitcode == 0
+
+
+@pytest.mark.real_service
+async def test_generator_ack_and_independent_modbus_observation(monkeypatch):
+    from uuid import uuid4
+
+    from pymodbus.client import AsyncModbusTcpClient
+
+    from data_generator.domain.model import DataBatch, DataPoint, OutputMapping, OutputTarget
+    from data_generator.domain.scenario import Scenario
+    from data_generator.infrastructure.adapters.outbound.gateway import GatewayWriter
+
+    key = "WIND_HUB_TEST_DG_G1"
+    monkeypatch.setenv(key, uuid4().hex + uuid4().hex)
+    context = multiprocessing.get_context("spawn")
+    parent, child = context.Pipe()
+    process = context.Process(target=_gateway_child, args=(child, key, "d" * 64))
+    process.start()
+    child.close()
+    try:
+        assert await asyncio.to_thread(parent.poll, 20)
+        port, listener = parent.recv()
+        scenario = Scenario(
+            scenario_id="dg-proof", version="1", description="independent G1 observation",
+            source={}, devices=("wtg",), points={("wtg", "power"): {"data_type": "uint16"}},
+            mappings=(OutputMapping("wtg", "power", OutputTarget("g1", "power")),),
+            gateways={"g1": f"127.0.0.1:{port}"},
+        )
+        writer = GatewayWriter(timeout=3, gateway_token_env=key)
+        observer = AsyncModbusTcpClient("127.0.0.1", port=listener, timeout=3)
+        accepted, observed = [], []
+        try:
+            await writer.validate(scenario)
+            await writer.claim(scenario, "owner")
+            assert await observer.connect()
+            for seq in (1, 2, 3):
+                now = datetime.now(UTC)
+                point = DataPoint("wtg", "power", 100 + seq, now)
+                batch = DataBatch("owner", seq, now, (point,))
+                (ack,) = await writer.send(scenario, batch)
+                assert ack.state == "SUCCESS"
+                accepted.append(seq)
+                assert seq not in observed
+                result = await observer.read_holding_registers(0, count=1, device_id=7)
+                assert not result.isError() and len(result.registers) == 1
+                observed.append(result.registers[0] - 100)
+                assert observed == accepted
+            assert accepted == observed == [1, 2, 3]
+            assert await writer.release(scenario, "owner")
+        finally:
+            observer.close()
+            assert await writer.close()
+    finally:
+        if process.is_alive():
+            with suppress(BrokenPipeError):
+                parent.send("stop")
+        parent.close()
+        await asyncio.to_thread(process.join, 10)
+        if process.is_alive():
+            process.kill()
+            await asyncio.to_thread(process.join)
+        assert process.exitcode == 0

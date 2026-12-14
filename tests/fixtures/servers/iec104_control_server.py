@@ -13,6 +13,7 @@ c104 注册回调时校验精确类型注解，本文件刻意不使用
 
 import asyncio
 import logging
+from collections import deque
 from typing import Any
 
 import c104
@@ -52,6 +53,7 @@ class IEC104ControlServer:
         self._server: c104.Server | None = None
         self._station: c104.Station | None = None
         self._last_control: dict[str, Any] = {}
+        self.control_history: deque[tuple[str, int, object]] = deque(maxlen=256)
 
     @property
     def port(self) -> int:
@@ -110,6 +112,7 @@ class IEC104ControlServer:
     ) -> c104.ResponseState:
         """记录命令并按 ``reject_ioas`` 返回肯定/否定确认（c104 线程）。"""
         self._last_control[point.type.name] = point.io_address
+        self.control_history.append((point.type.name, point.io_address, point.value))
         if point.io_address in self._reject_ioas:
             return c104.ResponseState.FAILURE
         loop = self._loop

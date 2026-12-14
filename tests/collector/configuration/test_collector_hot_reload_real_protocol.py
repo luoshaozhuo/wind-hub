@@ -309,12 +309,7 @@ async def test_watchdog_reconnect_preserves_modbus_read_plan(
         await driver.close()
 
 
-@pytest.mark.docker
-@pytest.mark.asyncio
-async def test_real_modbus_registers_match_nats_sample_batch(
-    modbus_server: ModbusMockServer, nats_service: str
-) -> None:
-    """从正式 DTO 构建采集计划，经独立 NATS 订阅核对同一轮源数据。"""
+def _wire_plan(port: int):
     response = pb.ServiceRuntimeConfigResponse(service_type=pb.SERVICE_COLLECTOR)
     config = response.collector
     config.service.service_id = "collector-proof"
@@ -354,7 +349,7 @@ async def test_real_modbus_registers_match_nats_sample_batch(
         model_id="model_component_v1",
         protocol=table.protocol,
         ip="127.0.0.1",
-        port=modbus_server.port,
+        port=port,
         enabled=True,
         device_type="turbine",
         point_table_name=table.table_name,
@@ -375,6 +370,16 @@ async def test_real_modbus_registers_match_nats_sample_batch(
         )
         return cast(ProtocolPort, driver)
 
+    return response, config, table, device, task, factory
+
+
+@pytest.mark.docker
+@pytest.mark.asyncio
+async def test_real_modbus_registers_match_nats_sample_batch(
+    modbus_server: ModbusMockServer, nats_service: str
+) -> None:
+    """从正式 DTO 构建采集计划，经独立 NATS 订阅核对同一轮源数据。"""
+    response, config, table, device, task, factory = _wire_plan(modbus_server.port)
     publisher = CollectorPublisher(
         servers=[nats_service],
         site_id=config.farm.farm_id,
@@ -520,3 +525,136 @@ async def _verify_collector_rpc(
             assert runtime.task_revision(task) == started.revision != stopped.revision
     finally:
         await server.stop(0)
+
+
+def _collector_process(port, url, pipe, *, reading=False):
+    import signal
+
+    async def run():
+        stopped = asyncio.Event()
+        asyncio.get_running_loop().add_signal_handler(signal.SIGTERM, stopped.set)
+        response, config, _, _, _, factory = _wire_plan(port)
+
+        class PausedPublisher(CollectorPublisher):
+            async def _send(self, batch):
+                pipe.send(batch.batch_id)
+                await asyncio.wait_for(stopped.wait(), 10)
+                await super()._send(batch)
+
+        publisher = PausedPublisher(
+            servers=[url], site_id=config.farm.farm_id,
+            collector_id=config.service.service_id, delivery="realtime",
+        )
+        runtime = CollectorAcquisition(factory, publisher)
+        await runtime.start(collector_plan(response), revision="r1")
+        try:
+            await asyncio.wait_for(stopped.wait(), 15)
+            if reading:
+                pipe.send("stopping")
+        finally:
+            await runtime.stop()
+        assert not runtime._workers and not runtime._stopping
+        assert publisher._connection is None and publisher._task is None
+        pipe.send((publisher.published, publisher.published_samples, publisher.dropped))
+
+    asyncio.run(run())
+
+
+@pytest.mark.docker
+async def test_sigterm_drains_admitted_modbus_cycle(modbus_server, nats_service):
+    import multiprocessing
+
+    context = multiprocessing.get_context("spawn")
+    parent, child = context.Pipe()
+    proc = context.Process(target=_collector_process, args=(modbus_server.port, nats_service, child))
+    client = await nats.connect(servers=[nats_service])
+    subject = "wh.rt.batch.farm-proof.collector-proof.device-proof"
+    try:
+        subscription = await client.subscribe(subject)
+        await client.flush()
+        proc.start()
+        child.close()
+        assert await asyncio.to_thread(parent.poll, 20)
+        batch_id = parent.recv()
+        assert subscription.pending_msgs == 0
+        proc.terminate()
+        msg = await subscription.next_msg(timeout=8)
+        batch = SampleBatch.decode(msg.data, "realtime", subject=subject)
+        assert batch.batch_id == batch_id
+        assert [item.point_id for item in batch.samples] == ["speed", "power"]
+        assert await asyncio.to_thread(parent.poll, 10)
+        assert parent.recv() == (1, 2, 0)
+        await asyncio.to_thread(proc.join, 10)
+        assert proc.exitcode == 0
+        await client.flush()
+        assert subscription.pending_msgs == 0 and modbus_server.write_count == 0
+    finally:
+        if proc.is_alive():
+            proc.kill()
+            await asyncio.to_thread(proc.join, 5)
+        parent.close()
+        child.close()
+        await client.close()
+
+
+@pytest.mark.docker
+async def test_sigterm_with_unanswered_native_read(modbus_server, nats_service):
+    import multiprocessing
+
+    reached = asyncio.Event()
+    release = asyncio.Event()
+    completed = asyncio.get_running_loop().create_future()
+
+    async def relay(reader, writer):
+        upstream = None
+        try:
+            peer, upstream = await asyncio.open_connection("127.0.0.1", modbus_server.port)
+            request = await reader.readexactly(12)
+            assert request[7] == 3
+            upstream.write(request)
+            await upstream.drain()
+            header = await peer.readexactly(6)
+            response = header + await peer.readexactly(int.from_bytes(header[4:6], "big"))
+            reached.set()
+            await release.wait()
+            writer.write(response)
+            await writer.drain()
+            assert await reader.read(1) == b""
+            completed.set_result(True)
+        except Exception as exc:
+            if not completed.done():
+                completed.set_exception(exc)
+        finally:
+            if upstream is not None:
+                upstream.close()
+            writer.close()
+
+    listener = await asyncio.start_server(relay, "127.0.0.1", 0)
+    context = multiprocessing.get_context("spawn")
+    parent, child = context.Pipe()
+    process = context.Process(
+        target=_collector_process, args=(listener.sockets[0].getsockname()[1], nats_service, child),
+        kwargs={"reading": True},
+    )
+    try:
+        process.start()
+        child.close()
+        await asyncio.wait_for(reached.wait(), 15)
+        process.terminate()
+        assert await asyncio.to_thread(parent.poll, 2) and parent.recv() == "stopping"
+        assert process.is_alive()
+        release.set()
+        assert await asyncio.wait_for(completed, 5)
+        assert await asyncio.to_thread(parent.poll, 5)
+        assert parent.recv() == (0, 0, 0)
+        await asyncio.to_thread(process.join, 8)
+        assert process.exitcode == 0 and modbus_server.write_count == 0
+    finally:
+        release.set()
+        listener.close()
+        await listener.wait_closed()
+        if process.is_alive():
+            process.kill()
+            await asyncio.to_thread(process.join, 5)
+        parent.close()
+        child.close()

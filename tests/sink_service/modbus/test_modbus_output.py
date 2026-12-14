@@ -41,8 +41,8 @@ def _words(value: float) -> tuple[int, int]:
 class _Link:
     """One real ModbusOutput server plus one real connected client."""
 
-    def __init__(self) -> None:
-        self.port = free_port()
+    def __init__(self, port: int | None = None) -> None:
+        self.port = port or free_port()
         self.output = ModbusOutput(
             host="127.0.0.1",
             port=self.port,
@@ -121,6 +121,25 @@ async def test_realtime_updates_replace_earlier_values() -> None:
         outcome = await link.output.write_batch((later,))
         assert outcome.delivered == (0,)
         assert await link.read(VALUE_START, 2) == list(_words(-2.75))
+
+
+async def test_rebuild_unknown_image_after_output_restart() -> None:
+    """新实例须重新建立只读镜像。确认丢失后只接受同一身份和内容。"""
+    original = sample("p1", 7.5, sample_id="restart", max_staleness_ms=30000)
+    async with _Link() as old:
+        await old.output.write_batch((original,))
+        assert await old.read(VALUE_START, 2) == list(_words(7.5))
+    async with _Link(old.port) as fresh:
+        blank = await fresh.client.read_holding_registers(VALUE_START, count=2, device_id=UNIT)
+        assert blank.isError()
+        for _ in range(2):
+            replay = await fresh.output.write_batch((original,))
+            assert replay.delivered == replay.settled == (0,)
+            assert await fresh.read(VALUE_START, 2) == list(_words(7.5))
+        conflict = sample("p1", 8.0, sample_id="different", sample_time=original.sample_time)
+        rejected = await fresh.output.write_batch((conflict,))
+        assert not rejected.delivered and rejected.settled == (0,)
+        assert await fresh.read(VALUE_START, 2) == list(_words(7.5))
 
 
 async def test_duplicate_confirms_only_while_image_is_readable() -> None:
