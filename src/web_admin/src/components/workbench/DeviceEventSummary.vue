@@ -125,7 +125,7 @@ const stamp = (at: number) => formatTimestamp(new Date(at))
                   <strong>{{ event.device }}</strong>
                   <span>{{ event.message }}</span>
                   <time class="app-caption" :datetime="new Date(event.at).toISOString()">{{
-                    stamp(event.at).slice(11)
+                    stamp(event.at)
                   }}</time>
                 </span>
               </span>

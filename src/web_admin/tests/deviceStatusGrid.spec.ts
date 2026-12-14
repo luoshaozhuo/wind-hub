@@ -45,6 +45,43 @@ describe('设备总览机组轮播', () => {
     grid.unmount()
   })
 
+  it('卡片图标全部有图例，汇总不把失联机组算作并网或限功率', async () => {
+    const grid = mountGrid()
+    const [seed] = makeEnergyState(at).devices
+    const unit = (
+      id: string,
+      communicating: boolean,
+      gridConnected: boolean,
+      limitKw: number | null,
+    ) => ({
+      ...seed,
+      id,
+      communicating,
+      monitor: { ...seed.monitor, gridConnected, limitKw },
+    })
+    await grid.setProps({
+      units: [
+        unit('WTG-01', true, true, 1000),
+        unit('WTG-02', true, true, null),
+        unit('WTG-03', true, false, null),
+        unit('WTG-04', false, true, 500),
+      ],
+    })
+    const legend = grid.get('[aria-label="卡片状态图标"]')
+    expect(legend.findAll('li').map((entry) => entry.text())).toEqual([
+      '就地控制',
+      '跟随全场',
+      '中央监控',
+      '模式未知',
+      '并网2',
+      '限功率1',
+      '故障数',
+      '告警数',
+    ])
+    expect(grid.get('.heat-tile-head').find('.heat-readings').exists()).toBe(false)
+    grid.unmount()
+  })
+
   it('5 秒循环、手动切换后完整停留 30 秒，悬停和抽屉打开时不翻页', async () => {
     vi.useFakeTimers()
     const grid = mountGrid()

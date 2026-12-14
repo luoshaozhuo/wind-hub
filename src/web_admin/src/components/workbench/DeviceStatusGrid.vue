@@ -57,8 +57,13 @@ const members = computed(() =>
     ),
 )
 const counts = computed(() => {
-  const result = { fault: 0, warning: 0, offline: 0, normal: 0 }
-  for (const tile of members.value) result[tile.category]++
+  const result = { fault: 0, warning: 0, offline: 0, normal: 0, connected: 0, limited: 0 }
+  for (const { category, unit } of members.value) {
+    result[category]++
+    if (!unit.communicating) continue
+    if (unit.monitor.gridConnected) result.connected++
+    if (unit.monitor.limitKw != null) result.limited++
+  }
   return result
 })
 
@@ -134,6 +139,14 @@ watch(
 
 type Member = (typeof members.value)[number]
 const modeIcons = { local: Location, 'follow-farm': Connection, central: Monitor }
+const indicatorLegend = computed(() => [
+  ...deviceControlModes.map(({ id, label }) => ({ key: id, label, icon: modeIcons[id] })),
+  { key: 'unknown', label: '模式未知', icon: SwitchButton },
+  { key: 'connected', label: '并网', icon: Link, count: counts.value.connected },
+  { key: 'limited', label: '限功率', icon: Odometer, count: counts.value.limited },
+  { key: 'fault', label: '故障数', icon: CircleCloseFilled },
+  { key: 'alarm', label: '告警数', icon: WarningFilled },
+])
 const modeLabel = (member: Member) => deviceControlModes.find(({ id }) => id === member.mode)?.label
 const readout = (n: number | null | undefined) =>
   n == null || !Number.isFinite(n) ? '—' : formatMeasurement(n)
@@ -172,6 +185,13 @@ function signals({ unit }: Member) {
         <el-button :icon="ArrowRight" size="small" aria-label="下一页机组" @click="go(1, true)" />
       </div>
     </div>
+    <ul class="heat-legend heat-icon-legend" aria-label="卡片状态图标">
+      <li v-for="indicator in indicatorLegend" :key="indicator.key" :data-indicator="indicator.key">
+        <el-icon aria-hidden="true"><component :is="indicator.icon" /></el-icon>
+        <span>{{ indicator.label }}</span>
+        <strong v-if="indicator.count != null">{{ indicator.count }}</strong>
+      </li>
+    </ul>
     <div
       ref="viewport"
       class="heat-viewport"
@@ -312,6 +332,22 @@ function signals({ unit }: Member) {
   color: var(--app-text-secondary);
   font-size: var(--app-font-caption);
 }
+.heat-icon-legend {
+  margin-block-end: var(--app-space-2);
+}
+.heat-icon-legend li {
+  white-space: nowrap;
+  --heat-ink: var(--app-text-regular);
+}
+.heat-icon-legend :is([data-indicator='connected'], [data-indicator='limited']) {
+  --heat-ink: var(--app-status-info);
+}
+.heat-icon-legend [data-indicator='fault'] {
+  --heat-ink: var(--app-status-fault);
+}
+.heat-icon-legend [data-indicator='alarm'] {
+  --heat-ink: var(--app-status-warning);
+}
 .heat-legend strong,
 .heat-controls,
 .heat-readings {
@@ -346,15 +382,14 @@ function signals({ unit }: Member) {
 }
 .device-status-tile {
   display: grid;
-  align-content: start;
-  gap: var(--app-space-1);
+  grid-template-rows: auto 1fr;
   box-sizing: border-box;
   width: 100%;
   min-height: 100%;
-  padding: var(--app-space-2);
+  padding: 0;
   color: var(--app-text-primary);
-  background: var(--heat-bg);
-  border: 1px solid var(--heat-border);
+  background: var(--app-bg-surface);
+  border: 1px solid var(--app-border);
   border-radius: var(--app-control-radius);
   text-align: start;
   font: inherit;
@@ -372,8 +407,8 @@ function signals({ unit }: Member) {
 }
 .heat-tile-head {
   justify-content: space-between;
-  padding-block-end: var(--app-space-1);
-  border-block-end: 1px solid var(--heat-border);
+  padding: var(--app-space-2) var(--app-space-2) var(--app-space-1);
+  border-block-end: 1px solid var(--app-border-soft);
   min-width: 0;
 }
 .heat-device-id {
@@ -408,6 +443,11 @@ function signals({ unit }: Member) {
 .heat-readings {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-content: start;
+  padding: var(--app-space-1) var(--app-space-2) var(--app-space-2);
+  background: var(--heat-bg);
+  border-end-start-radius: calc(var(--app-control-radius) - 1px);
+  border-end-end-radius: calc(var(--app-control-radius) - 1px);
   column-gap: var(--app-space-1);
   row-gap: calc(var(--app-space-1) / 2);
 }
@@ -434,26 +474,21 @@ function signals({ unit }: Member) {
 [data-heat='normal'] {
   --heat-ink: var(--app-status-healthy);
   --heat-bg: var(--el-color-success-light-9);
-  --heat-border: var(--el-color-success-light-7);
 }
 [data-heat='stopped'] {
   --heat-ink: var(--app-status-info);
   --heat-bg: var(--el-color-primary-light-9);
-  --heat-border: var(--el-color-primary-light-7);
 }
 [data-heat='warning'] {
   --heat-ink: var(--app-status-warning);
   --heat-bg: var(--el-color-warning-light-9);
-  --heat-border: var(--el-color-warning-light-7);
 }
 [data-heat='fault'] {
   --heat-ink: var(--app-status-fault);
   --heat-bg: var(--el-color-danger-light-9);
-  --heat-border: var(--el-color-danger-light-7);
 }
 [data-heat='offline'] {
   --heat-ink: var(--app-text-secondary);
   --heat-bg: var(--app-bg-subtle);
-  --heat-border: var(--app-border);
 }
 </style>
