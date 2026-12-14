@@ -88,7 +88,8 @@ async def test_authorized_interrogation_returns_exact_station_samples() -> None:
             reply = await stub.InterrogateDevice(
                 request, metadata=(("authorization", f"Bearer {control}"),), timeout=10
             )
-            assert reply.status == "SUCCESS" and not reply.missing_point_ids and not reply.error_code
+            assert reply.status == "SUCCESS"
+            assert not reply.missing_point_ids and not reply.error_code
             assert [sample.point_id for sample in reply.samples] == ["frequency", "power"]
             assert [sample.value.double_value for sample in reply.samples] == [50.0, 1500.5]
             for sample in reply.samples:

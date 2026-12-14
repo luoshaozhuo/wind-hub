@@ -834,7 +834,9 @@ def test_published_optimizer_and_pfr_match_runtime(tmp_path: Path) -> None:
     )
     dto = response.energy_manager
     source = ConfigSource(config_hash="a" * 64, config=response)
-    policy = next(p for p in dto.allocation_policies if p.direction == config_pb.ENERGY_DIRECTION_UP)
+    policy = next(
+        p for p in dto.allocation_policies if p.direction == config_pb.ENERGY_DIRECTION_UP
+    )
     policy.strategy = config_pb.ENERGY_ALLOCATION_OPTIMIZATION
     policy.ClearField("equal_mode")
     policy.weight_mode = "mixed"
