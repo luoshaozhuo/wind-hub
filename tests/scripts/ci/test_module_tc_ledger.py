@@ -589,6 +589,8 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
             "tests/cli/deployment/test_cli_interactive.py::test_interactive_exit[exit]",
         ),
         "CLI-TC-02": (
+            "tests/cli/deployment/test_b8_deployment_preflight.py"
+            "::test_no_recreate_preserves_running_container_identity",
             "tests/cross_module/test_cli_configuration_lifecycle.py"
             "::test_restore_preserves_active_hash_until_reload",
             "tests/cli/deployment/test_current_cli_contract.py"
@@ -669,22 +671,11 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
     "collector": {},
     "commander": {},
     "sink_service": {},
-    "storage_service": {
-        "STO-TC-006-01/backup-restore": (
-            "E test_full_offline_recovery_chain_a_to_e 和 test_instance_ledger_backup 已存在，"
-            "须真实 taosdump、隔离卷与目标库。"
-        ),
-        "STO-TC-006-01/recovery-time-baseline": (
-            "E 已补复制中断检测及计划停机至完整读回分段计时，待隔离实测。"
-        ),
-    },
+    "storage_service": {},
     "industrial_gateway": {},
     "data_generator": {},
     "energy_manager": {},
     "cli": {
-        "CLI-TC-02/real-container-lifecycle": (
-            "P 待复核配置恢复与活动 Hash 隔离，真实业务 READY 和 DNS 换址须联合验证。"
-        ),
         "CLI-TC-06": ("P 已补单端点取消、撤权和恢复，网段及工业端口批量检查未实现。"),
     },
     "contracts": {},
@@ -968,6 +959,7 @@ MODULE_TC_FILES: dict[str, dict[str, tuple[str, ...]]] = {
     "cli": {
         "CLI-TC-01": ("tests/cli/deployment/test_cli_interactive.py",),
         "CLI-TC-02": (
+            "tests/cli/deployment/test_b8_deployment_preflight.py",
             "tests/cli/deployment/test_current_cli_contract.py",
             "tests/cross_module/test_cli_configuration_lifecycle.py",
         ),
