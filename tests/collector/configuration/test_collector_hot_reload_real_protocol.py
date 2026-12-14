@@ -13,8 +13,10 @@ import asyncio
 import struct
 from collections.abc import AsyncIterator
 from datetime import datetime
+from types import SimpleNamespace
 from typing import Any, cast
 
+import grpc
 import nats
 import pytest
 
@@ -23,8 +25,16 @@ from collector.application.acquisition import (
     CollectorAcquisition,
     DevicePlan,
 )
+from collector.application.telemetry import CollectorTelemetry
+from collector.infrastructure.adapters.inbound.grpc.service import (
+    CollectorCommonService,
+    CollectorRpcService,
+)
 from collector.infrastructure.adapters.outbound.publisher import CollectorPublisher
 from collector.infrastructure.runtime_config import collector_plan
+from contracts import collector_pb2 as col
+from contracts import collector_pb2_grpc, common_pb2_grpc
+from contracts import common_pb2 as common
 from contracts import configuration_pb2 as pb
 from contracts.sample_batch import SampleBatch
 from core.application import ConnectionHealth, ProtocolPort, ProtocolSample, WatchdogUseCase
@@ -33,6 +43,7 @@ from core.domain import ConnectionEndpoint, Device, DeviceId, Point, PointAccess
 from core.domain.identities import BusinessPointId, PointTableId
 from core.domain.value_objects import Protocol
 from core.infrastructure.protocol.modbus.driver import ModbusDriver
+from core.infrastructure.rpc_auth import ScopedBearerInterceptor, method_scopes
 from tests.fixtures.servers.modbus_server import ModbusMockServer
 from tests.support.process import free_port
 from tests.support.units import NONE_UNIT
@@ -353,7 +364,7 @@ async def test_real_modbus_registers_match_nats_sample_batch(
         collector_id=config.service.service_id,
         device_group=device.group,
         point_group="all",
-        interval_ms=100,
+        interval_ms=60000,
         enabled=True,
         effective_enabled=True,
     )
@@ -391,8 +402,109 @@ async def test_real_modbus_registers_match_nats_sample_batch(
                 assert sample.value == pytest.approx(struct.unpack(">f", payload)[0])
                 assert sample.quality == "good" and sample.sample_time == batch.sample_time
                 assert sample.source_time is not None and sample.source_time == sample.receive_time
+            await _verify_collector_rpc(response, runtime, publisher)
             assert modbus_server.write_count == 0
         finally:
             await runtime.stop()
     finally:
         await client.close()
+
+
+async def _verify_collector_rpc(
+    response: pb.ServiceRuntimeConfigResponse,
+    runtime: CollectorAcquisition,
+    publisher: CollectorPublisher,
+) -> None:
+    """复用真实采集会话，隔离只读诊断与任务控制，禁止诊断触发额外发布。"""
+    service = col.DESCRIPTOR.services_by_name["CollectorService"]
+    controls = {"StopTask", "StartTask", "InterrogateDevice"}
+    queries = {method.name for method in service.methods} - controls
+    query_token, control_token = "q" * 40, "c" * 40
+    guard = ScopedBearerInterceptor(
+        {query_token: frozenset({"query"}), control_token: frozenset({"control"})},
+        method_scopes(service.full_name, queries, controls),
+    )
+    server = grpc.aio.server(interceptors=[guard])
+    manager: Any = SimpleNamespace(current=SimpleNamespace(source=SimpleNamespace(config=response)))
+    collector_pb2_grpc.add_CollectorServiceServicer_to_server(
+        CollectorRpcService(manager, runtime, publisher), server
+    )
+    common_pb2_grpc.add_CommonServiceServicer_to_server(
+        CollectorCommonService(
+            response.collector.service.service_id, manager, runtime, publisher, CollectorTelemetry()
+        ),
+        server,
+    )
+    port = server.add_insecure_port("127.0.0.1:0")
+    await server.start()
+    try:
+        async with grpc.aio.insecure_channel(f"127.0.0.1:{port}") as channel:
+            stub = collector_pb2_grpc.CollectorServiceStub(channel)
+            query: dict[str, Any] = {
+                "metadata": (("authorization", f"Bearer {query_token}"),),
+                "timeout": 5,
+            }
+            control: dict[str, Any] = {
+                "metadata": (("authorization", f"Bearer {control_token}"),),
+                "timeout": 5,
+            }
+            device = response.collector.devices[0].device_id
+            task = response.collector.tasks[0].id
+            devices = await stub.ListDevices(col.ListDevicesRequest(), **query)
+            detail = await stub.GetDevice(col.DeviceQuery(device_id=device), **query)
+            assert [item.device_id for item in devices.devices] == [device]
+            assert detail.device.task_id == task and detail.device.protocol == "modbus"
+            points = await stub.ListPoints(col.ListPointsRequest(device_id=device), **query)
+            assert {item.point_id for item in points.points} == {"power", "speed"}
+            for item in points.points:
+                point = await stub.GetPoint(
+                    col.PointQuery(device_id=device, point_id=item.point_id), **query
+                )
+                assert point.point == item and item.readable and not item.writable
+            values = await stub.ReadPoints(
+                col.ReadPointsRequest(device_id=device, point_ids=["speed", "power"]), **query
+            )
+            assert [item.point_id for item in values.samples] == ["speed", "power"]
+            assert all(item.HasField("value") for item in values.samples)
+            tasks = await stub.ListTasks(col.ListTasksRequest(), **query)
+            original = (await stub.GetTask(common.ObjectId(id=task), **query)).task
+            assert original.desired_state == "START" and tasks.tasks[0].revision == original.revision
+            await _wait_until(lambda: publisher.published >= 1)
+            status = await stub.GetPublishingStatus(col.GetPublishingStatusRequest(), **query)
+            assert status.channels[0].nats_connected and status.channels[0].published == 1
+            before = publisher.attempted
+            diag = await common_pb2_grpc.CommonServiceStub(channel).Diagnose(
+                common.DiagnoseRequest(
+                    target_id=device, stages=["DEVICE_HEALTH", "POINT_READ", "ENCODING"]
+                ),
+                **query,
+            )
+            assert [(stage.stage, stage.status) for stage in diag.stages] == [
+                ("DEVICE_HEALTH", "PASS"),
+                ("POINT_READ", "PASS"),
+                ("ENCODING", "PASS"),
+            ]
+            assert publisher.attempted == before
+            with pytest.raises(grpc.aio.AioRpcError) as wrong_protocol:
+                await stub.InterrogateDevice(
+                    col.InterrogateDeviceRequest(device_id=device), **control
+                )
+            assert wrong_protocol.value.code() == grpc.StatusCode.INVALID_ARGUMENT
+            stop = common.OperationRequest(id=task, expected_revision=original.revision)
+            with pytest.raises(grpc.aio.AioRpcError) as denied:
+                await stub.StopTask(stop, **query)
+            assert denied.value.code() == grpc.StatusCode.PERMISSION_DENIED
+            assert runtime.task_revision(task) == original.revision
+            stopped = await stub.StopTask(stop, **control)
+            assert stopped.accepted and runtime.task_intent(task) == "STOP"
+            with pytest.raises(grpc.aio.AioRpcError) as stale:
+                await stub.StartTask(stop, **control)
+            assert stale.value.code() == grpc.StatusCode.ABORTED
+            assert runtime.task_intent(task) == "STOP"
+            started = await stub.StartTask(
+                common.OperationRequest(id=task, expected_revision=stopped.revision), **control
+            )
+            assert started.accepted and runtime.task_intent(task) == "START"
+            assert runtime.task_revision(task) == started.revision != stopped.revision
+    finally:
+        await server.stop(0)

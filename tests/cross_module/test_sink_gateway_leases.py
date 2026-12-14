@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import NoReturn
@@ -9,6 +10,7 @@ from typing import NoReturn
 import grpc
 import pytest
 
+from contracts import common_pb2 as common
 from contracts import industrial_gateway_pb2 as pb
 from contracts import industrial_gateway_pb2_grpc as rpc
 from industrial_gateway.application.runtime import GatewayApplicationRuntime
@@ -32,12 +34,19 @@ async def test_sink_lease_partial_update_and_stale_generation(
     token = "test-only-sink-" + "x" * 32
     key = "WIND_HUB_GATEWAY_SINK_TOKEN"
     monkeypatch.setenv(key, token)
-    caller = SimpleNamespace(caller_id="sink", token_env=key, permissions=("inject",))
+    caller = SimpleNamespace(caller_id="sink", token_env=key, permissions=("inject", "read"))
     security = SimpleNamespace(callers=[caller])
     settings = SimpleNamespace(
-        desired_state="STOP", device_id="wtg", control=SimpleNamespace(enabled=True)
+        desired_state="STOP",
+        device_id="wtg",
+        read_stale_after_ms=None,
+        listen_host="127.0.0.1",
+        listen_port=0,
+        control=SimpleNamespace(enabled=True),
     )
-    variables = {name: SimpleNamespace(data_type="float32") for name in ("power", "speed")}
+    variables = {
+        name: SimpleNamespace(data_type="float32", address={}) for name in ("power", "speed")
+    }
     config = SimpleNamespace(
         service=SimpleNamespace(security=security),
         servers={"g1": SimpleNamespace(settings=settings, variables=variables)},
@@ -102,6 +111,84 @@ async def test_sink_lease_partial_update_and_stale_generation(
                 assert store.read("speed").value is None
                 snapshot = store.read("power")
                 assert snapshot.value == 42.5
+
+                options = {"metadata": metadata, "timeout": 5}
+                listed = await client.ListGateways(pb.ListGatewaysRequest(), **options)
+                detail = await client.GetGateway(common.ObjectId(id="g1"), **options)
+                assert list(listed.gateways) == [detail.gateway]
+                assert detail.gateway.revision == config.revision
+                page = await client.ListVariables(
+                    pb.ListVariablesRequest(gateway_id="g1", page_size=1), **options
+                )
+                assert [v.variable_id for v in page.variables] == ["power"]
+                assert page.next_page_token
+                tail = await client.ListVariables(
+                    pb.ListVariablesRequest(gateway_id="g1", page_token=page.next_page_token),
+                    **options,
+                )
+                assert [v.variable_id for v in tail.variables] == ["speed"]
+                assert not tail.next_page_token
+                operation = common.OperationRequest(id="g1", expected_revision=config.revision)
+                for method, command in (
+                    (client.StartGateway, operation),
+                    (client.StopGateway, operation),
+                    (client.ExecuteSimulationCommand, pb.SimulationCommandRequest(gateway_id="g1")),
+                    (
+                        client.GetSimulationExecutionResult,
+                        pb.SimulationExecutionQuery(gateway_id="g1"),
+                    ),
+                ):
+                    with pytest.raises(grpc.aio.AioRpcError) as denied:
+                        await method(command, **options)
+                    assert denied.value.code() == grpc.StatusCode.PERMISSION_DENIED
+                unchanged = await client.GetGateway(common.ObjectId(id="g1"), **options)
+                assert unchanged == detail
+                assert store.read("power") == snapshot and not runtime.write_events
+
+                # 多点更新允许部分成功。并发读只校验同一变量的版本与时间戳。
+                query = pb.ReadVariablesRequest(gateway_id="g1", variable_ids=["power", "power"])
+                first_read = asyncio.Event()
+                first_write = asyncio.Event()
+                observed = asyncio.Event()
+
+                async def writer() -> None:
+                    await first_read.wait()
+                    for number in range(1, 25):
+                        update = pb.UpdateVariablesRequest(
+                            gateway_id="g1", lease_token=output._lease_token
+                        )
+                        update.values.add(variable_id="power").value.double_value = 42.5 + number
+                        ack = await client.UpdateVariables(update, metadata=metadata, timeout=5)
+                        assert ack.results[0].success
+                        if number == 1:
+                            first_write.set()
+                            await observed.wait()
+
+                async def reader() -> None:
+                    previous = 42.5
+                    while True:
+                        page = await client.ReadVariables(query, metadata=metadata, timeout=5)
+                        left, right = page.values
+                        assert left == right and left.quality == "GOOD"
+                        assert left.HasField("sample_timestamp")
+                        value = left.value.double_value
+                        assert previous <= value <= 66.5 and (value - 42.5).is_integer()
+                        if not first_read.is_set():
+                            assert value == 42.5
+                            first_read.set()
+                            await first_write.wait()
+                        elif not observed.is_set():
+                            assert value == 43.5
+                            observed.set()
+                        if value == 66.5:
+                            return
+                        previous = value
+
+                async with asyncio.timeout(8), asyncio.TaskGroup() as group:
+                    group.create_task(writer())
+                    group.create_task(reader())
+                snapshot = store.read("power")
+                assert snapshot.value == 66.5
         finally:
             await output.close()
         async with grpc.aio.insecure_channel(endpoint) as channel:

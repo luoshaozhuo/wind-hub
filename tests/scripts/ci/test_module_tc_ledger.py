@@ -369,6 +369,10 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
             "::test_execute_timeout_fences_all_tables_without_offset_and_cleans_connection",
         ),
         "STO-TC-004-01": (
+            "tests/storage_service/queries/test_wide_export.py"
+            "::test_export_job_durable_terminal_state_and_cleanup[False]",
+            "tests/storage_service/queries/test_wide_export.py"
+            "::test_export_job_durable_terminal_state_and_cleanup[True]",
             "tests/storage_service/queries/test_wide_query_service.py"
             "::test_wide_history_query_pages_without_duplicate_timestamps",
             "tests/storage_service/quality/test_wide_quality_filter.py"
@@ -594,7 +598,11 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
             "tests/contracts/test_six_module_common_rpc.py"
             "::test_cli_common_active_hash_and_authorized_reload[sink]",
         ),
-        "CLI-TC-07": ("tests/cli/deployment/test_rpc_commands.py::test_watch_gap",),
+        "CLI-TC-07": (
+            "tests/cli/deployment/test_rpc_commands.py::test_watch_gap",
+            "tests/cli/deployment/test_rpc_commands.py"
+            "::test_watch_slow_cli_process_interrupt_and_explicit_recovery",
+        ),
     },
     # --- contracts：COMMON-TC-01 服务发现/指标/事件/诊断；TC-02 生效配置查询与
     # 安全加载；TC-03 Watch 订阅与状态交叉验证 ---
@@ -632,21 +640,18 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
     },
 }
 
-# 第十一轮逐项裁决见 docs/audit/claude_round11_retest_20261214.md §2。
-# 仅核销原始 74 项中有独立实跑证据的 19 项。其余 P 待补齐或验证，E 待外部供给。
+# 第十一轮核销 19 项，第十二轮再核销 HTTP 父 Span 与 CLI Reflection。
+# 原始键和证据见 docs/audit/claude_round12_acceptance_20261214.md §4。
+# P 待补齐或独立验证，E 待外部供给。
 MODULE_TC_GAPS: dict[str, dict[str, str]] = {
-    "core": {
-        "CORE-TC-03/http-correlation": (
-            "P HTTP 并发关联和异常恢复已覆盖，父 Span 传播待 tracing 环境复测。"
-        ),
-    },
+    "core": {},
     "configuration_service": {
         "CFG-TC-02/EM-model-matrix": (
             "P test_energy_manager_assembly 新增圆域、风光模型、优化器权重和 PFR 边界。"
-            "物理模型双向边界待复测，优化器和 PFR 仍需运行时对账。"
+            "物理模型双向边界已复测，优化器和 PFR 仍需运行时对账。"
         ),
         "CFG-TC-03/legacy-em-blob": (
-            "P 五类 BLOB 的旧文本、截断、未知字段拒绝及回滚后重装配待复测。"
+            "P test_legacy_blob_never_replaces_typed_snapshot 五类拒绝与回滚待核证。"
         ),
         "CFG-TC-03/ownership-alias-gap": (
             "P 物理端点共享额度不可按 Topic 拆分。跨目标无可信映射的 hostname/IP 别名仍未识别。"
@@ -654,19 +659,18 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
     },
     "collector": {
         "COL-TC-01/protocol-readback-reconcile": (
-            "P test_collector_hot_reload_real_protocol 独立读寄存器核对值、原始字节、身份、"
-            "质量和时标，NATS SampleBatch 对账待复测。"
+            "P test_real_modbus_registers_match_nats_sample_batch 寄存器与 NATS 对账待核证。"
         ),
         "COL-TC-02/common-rpc-surface": (
-            "P Common 查询和控制鉴权已有用例，仍需逐一执行专属十一项及核对副作用。"
+            "P test_real_modbus_registers_match_nats_sample_batch 十一项待复测，"
+            "InterrogateDevice 在 Modbus 上仅验证拒绝。"
         ),
         "COL-TC-03/diagnose-egress": (
-            "P test_telemetry_cursor_and_diagnosis_do_not_mutate_intent 核对 NATS 分段和任务意图，"
-            "设备读与编码及写计数待联测。"
+            "P test_real_modbus_registers_match_nats_sample_batch 设备诊断、编码与零写待核证。"
         ),
         "COL-TC-03/watch-egress": (
             "P test_watch_first_frame_change_and_illegal_requests 已有强类型和取消，"
-            "仍缺 Collector 慢消费 Gap。"
+            "test_slow_status_reader_converges_without_fabricated_gap 待核证。"
         ),
         "COL-TC-04/sigterm-drain": (
             "E SIGTERM 在途采集、NATS drain 和原生 I/O 须在独立进程注入并核对退出证据。"
@@ -697,7 +701,7 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
             "独立 G1 进程仍需验证。"
         ),
         "SINK-TC-01/redis-quality-coverage": (
-            "P 真实 NATS 非实时消息误投、Redis 零写和合法恢复待复测。"
+            "P test_realtime_batch_lands_in_real_redis_through_real_nats 误投零写待核证。"
         ),
         "SINK-TC-02/jetstream-durable": (
             "P 已有 Durable 重投与 ACK 及分片，完整 Engine 消费仍缺。"
@@ -720,7 +724,7 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
         ),
         "STO-TC-004-01/window-and-export-job": (
             "P test_range_limit_and_farm_cursor_rejected_before_io 已补时间窗；导出受理、"
-            "终态和失败清理仍缺。"
+            "终态和失败清理见 test_export_job_durable_terminal_state_and_cleanup，待复测。"
         ),
         "STO-TC-004-01/sql-grpc-reconcile": (
             "E 真实 SQL 与正式 gRPC 跨页、导出文件仍需按全字段和行序对账。"
@@ -750,7 +754,7 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
     "industrial_gateway": {
         "GW-TC-01/grpc-inbound-chain": (
             "P test_sink_gateway_leases 覆盖 STOP 下租约和失效令牌及零写事件，"
-            "尚缺并发读一致性证据。"
+            "并发读一致性待复测。"
         ),
         "GW-TC-02/protocol-to-commander-chain": (
             "E 已有 Modbus 路由与写事件，仍须真实 Commander 提交和结果对账。"
@@ -764,7 +768,8 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
         ),
         "GW-TC-03/process-watchdog": ("E 独立进程重启、看门狗、配置连续变化下旧租约拒绝仍需实测。"),
         "GW-TC-04/rpc-watch-diagnose": (
-            "P Common 查询和注入 RPC 已有，仍缺专属十项全覆盖、慢消费及诊断零写。"
+            "P test_sink_lease_partial_update_and_stale_generation 含四项拒绝路径，"
+            "授权成功路径与诊断零写仍需核证。"
         ),
     },
     "data_generator": {
@@ -779,7 +784,8 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
             "P Common 四态及启动失败已有，模型积分态、租约失效和 STOP 不复活仍缺。"
         ),
         "DG-TC-04/watch-and-zero-side-effect": (
-            "P Common 首帧变化、取消、撤权已有，仍需慢客户端和诊断前后模型状态对照。"
+            "P test_slow_status_reader_converges_without_fabricated_gap 待核证，"
+            "诊断前后模型状态仍需对照。"
         ),
     },
     "energy_manager": {
@@ -802,15 +808,18 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
         "CLI-TC-02/real-container-lifecycle": (
             "E 受管容器真实身份、DNS 换址、Restore 与活动配置隔离须在部署环境验证。"
         ),
-        "CLI-TC-03/remaining": (
-            "P 远端 Reflection 与本地回退已编码，待独立验证服务筛选、契约冲突及拒绝语义。"
-        ),
         "CLI-TC-04/remaining": (
             "P 已补真实 Commander 查询，仍需在授权软件环境联调单次提交与断线零重发。"
         ),
-        "CLI-TC-05/remaining": ("P CLI 六模块四态和 DG 九项待独立复测，其他模块九项仍须逐一对账。"),
-        "CLI-TC-06": ("P CLI v2_26 §10.2.6 要求受限探测，缺授权入口与越权零流量、取消验证。"),
-        "CLI-TC-07/remaining": ("P 已补中断后远端流清理，仍缺独立进程慢消费资源界限。"),
+        "CLI-TC-05/remaining": (
+            "P test_cli_common_active_hash_and_authorized_reload 六模块九项及四态待复测。"
+        ),
+        "CLI-TC-06": (
+            "P test_network_commands 验证单端点授权与拒绝，网段和工业端口批量检查未实现。"
+        ),
+        "CLI-TC-07/remaining": (
+            "P test_watch_slow_cli_process_interrupt_and_explicit_recovery 待复测。"
+        ),
     },
     "contracts": {
         "COMMON-TC-01/diagnose-behavior": (
@@ -872,6 +881,7 @@ MODULE_TC_FILES: dict[str, dict[str, tuple[str, ...]]] = {
             "tests/configuration_service/resources/test_restore_mutation_safety.py",
             "tests/configuration_service/resources/test_sink_physical_ownership.py",
             "tests/configuration_service/resources/test_sink_gateway_task_identity.py",
+            "tests/configuration_service/runtime_config/test_energy_manager_assembly.py",
         ),
         "CFG-TC-04": (
             "tests/cross_module/configuration_runtime/test_xmod_tc_002_configuration_reload.py",
@@ -901,6 +911,9 @@ MODULE_TC_FILES: dict[str, dict[str, tuple[str, ...]]] = {
             "tests/collector/acquisition/test_metrics_emitter.py",
             "tests/collector/publishing/test_metrics_nats_real_link.py",
             "tests/collector/publishing/test_publisher_sample_evidence.py",
+            "tests/collector/configuration/test_collector_hot_reload_real_protocol.py",
+            "tests/collector/configuration/test_rpc_authorization.py",
+            "tests/contracts/test_six_module_common_rpc.py",
         ),
         "COL-TC-04": (
             "tests/cross_module/configuration_runtime/test_unavailable_startup.py",
@@ -1026,7 +1039,11 @@ MODULE_TC_FILES: dict[str, dict[str, tuple[str, ...]]] = {
             "tests/industrial_gateway/lifecycle/test_server_lifecycle.py",
             "tests/industrial_gateway/control/test_token_security_schema.py",
         ),
-        "GW-TC-04": ("tests/industrial_gateway/lifecycle/test_observability.py",),
+        "GW-TC-04": (
+            "tests/industrial_gateway/lifecycle/test_observability.py",
+            "tests/cross_module/test_sink_gateway_leases.py",
+            "tests/contracts/test_six_module_common_rpc.py",
+        ),
     },
     "data_generator": {
         "DG-TC-01": (
@@ -1044,6 +1061,7 @@ MODULE_TC_FILES: dict[str, dict[str, tuple[str, ...]]] = {
         "DG-TC-04": (
             "tests/data_generator/models/test_metrics.py",
             "tests/data_generator/scenarios/test_proto_descriptor.py",
+            "tests/contracts/test_six_module_common_rpc.py",
         ),
     },
     "energy_manager": {
@@ -1076,6 +1094,7 @@ MODULE_TC_FILES: dict[str, dict[str, tuple[str, ...]]] = {
             "tests/cli/deployment/test_rpc_commands.py",
             "tests/contracts/test_six_module_common_rpc.py",
         ),
+        "CLI-TC-06": ("tests/cli/deployment/test_network_commands.py",),
         "CLI-TC-07": ("tests/cli/deployment/test_rpc_commands.py",),
     },
     "contracts": {

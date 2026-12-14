@@ -18,6 +18,7 @@ from typer import _click as click
 from typer.core import TyperGroup
 
 from cli.configuration_commands import configuration
+from cli.network_commands import net
 from cli.rpc_commands import rpc
 from contracts import common_pb2 as common_pb
 from contracts import common_pb2_grpc as common_rpc
@@ -71,6 +72,7 @@ app = typer.Typer(no_args_is_help=True, add_completion=False)
 services = typer.Typer(help="Inspect and manage business OCI services.")
 deployment = typer.Typer(help="Deploy or inspect the isolated business Compose project.")
 app.add_typer(rpc)
+app.add_typer(net, name="net")
 app.add_typer(configuration, name="config")
 app.add_typer(services, name="service")
 app.add_typer(deployment, name="deploy")

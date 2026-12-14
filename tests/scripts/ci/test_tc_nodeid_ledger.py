@@ -23,6 +23,11 @@ ROOT = Path(__file__).resolve().parents[3]
 # TC ID -> every collected nodeid that must exist for that TC.
 LEDGER: dict[str, tuple[str, ...]] = {
     # Supplementary module evidence in formal files, separate from full-chain claims.
+    "CLI-TC-06": (
+        "tests/cli/deployment/test_network_commands.py::test_unauthorized_targets_never_open_a_socket",
+        "tests/cli/deployment/test_network_commands.py::test_authorized_loopback_connect_then_refusal",
+        "tests/cli/deployment/test_network_commands.py::test_timeout_cancels_pending_connector",
+    ),
     "CMD-TC-03": (
         "tests/cross_module/common_rpc/test_common_real.py"
         "::test_commander_query_pages_match_cli_without_command_submission",
@@ -436,6 +441,7 @@ LEDGER: dict[str, tuple[str, ...]] = {
 
 # Formal evidence files: every collected test inside these must be claimed.
 FORMAL_FILES = (
+    "tests/cli/deployment/test_network_commands.py",
     "tests/e2e/",
     "tests/cross_module/independent_observation/",
     "tests/cross_module/configuration_runtime/test_xmod_tc_002_configuration_reload.py",

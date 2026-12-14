@@ -2,6 +2,9 @@
 
 import json
 import os
+import signal
+import subprocess
+import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor
 
@@ -31,6 +34,9 @@ def _field(number, data):
 class _Peer(common_pb2_grpc.CommonServiceServicer, commander_pb2_grpc.CommanderServiceServicer):
     def __init__(self):
         self.closed = threading.Event()
+        self.streaming = threading.Event()
+        self.sent = 0
+        self.watches = []
         self.calls = []
         self.identity = "cmd"
         self.echo = TOKEN
@@ -85,6 +91,32 @@ class _Peer(common_pb2_grpc.CommonServiceServicer, commander_pb2_grpc.CommanderS
         )
 
     def Watch(self, request, context):  # noqa: N802
+        self.watches.append(request.topic)
+        if request.topic == "slow":
+            context.add_callback(self.closed.set)
+            frame = common_pb2.WatchFrame(topic=request.topic, sequence=1)
+            frame.emitted_at.GetCurrentTime()
+            frame.data.Pack(common_pb2.GetServiceStatusResponse(config_hash="a" * 64))
+            yield frame
+            yield common_pb2.WatchFrame(
+                topic=request.topic,
+                sequence=4,
+                gap=common_pb2.WatchGap(lost_count=2, count_known=True),
+            )
+            # 不消费 stdout 时，阻塞必须传递至独立进程对端，不能吞帧后无限缓存。
+            frame.data.Pack(common_pb2.GetServiceStatusResponse(config_hash="b" * 65536))
+            for sequence in range(5, 2053):
+                if not context.is_active():
+                    return
+                frame.sequence = sequence
+                self.sent += 1
+                if self.sent == 4:
+                    self.streaming.set()
+                yield frame
+            return
+        if request.topic == "disconnect":
+            yield common_pb2.WatchFrame(topic=request.topic, sequence=1)
+            context.abort(grpc.StatusCode.UNAVAILABLE, TOKEN)
         if request.topic == "cancel":
             context.add_callback(self.closed.set)
             yield common_pb2.WatchFrame(topic=request.topic, sequence=1)
@@ -273,3 +305,46 @@ def test_discovery_and_call_credentials_are_separate_and_redacted(peer, monkeypa
     monkeypatch.delenv("CLI_TEST_TOKEN")
     _invoke("call", "cmd", "SubmitCommands", code=2)
     assert len(peer.calls) == 1
+
+
+def test_watch_slow_cli_process_interrupt_and_explicit_recovery(peer):
+    """独立进程真实管道背压，SIGINT 后检查远端取消、断流零重订与手工恢复。"""
+    command = [
+        sys.executable,
+        "-u",
+        "-m",
+        "cli",
+        "call",
+        "cmd",
+        "Watch",
+        "--request",
+        '{"topic":"slow"}',
+    ]
+    with subprocess.Popen(
+        command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE
+    ) as child:
+        try:
+            assert peer.streaming.wait(15)
+            assert not peer.closed.wait(0.5)
+            assert child.poll() is None and 4 <= peer.sent < 2048
+            child.send_signal(signal.SIGINT)
+            stdout, stderr = child.communicate(timeout=10)
+            assert child.returncode == 130, stderr[-500:]
+            assert TOKEN.encode() not in stdout + stderr
+            assert peer.closed.wait(3)
+            first, gap = (json.loads(line) for line in stdout.splitlines()[:2])
+            assert first["sequence"] == "1" and first["emitted_at"]
+            assert first["data"]["config_hash"] == "a" * 64
+            assert gap["sequence"] == "4" and gap["gap"]["lost_count"] == "2"
+            assert "data" not in gap
+        finally:
+            if child.poll() is None:
+                child.kill()
+                child.wait(timeout=5)
+    (last,) = _invoke("call", "cmd", "Watch", "--request", '{"topic":"disconnect"}', code=3)
+    assert last["sequence"] == "1"
+    assert peer.watches == ["slow", "disconnect"]
+    frames = _invoke("call", "cmd", "Watch", "--request", '{"topic":"service.status"}')
+    assert [item["sequence"] for item in frames] == ["1", "4"]
+    assert peer.watches == ["slow", "disconnect", "service.status"]
+    assert not peer.calls

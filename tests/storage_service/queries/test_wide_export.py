@@ -1,6 +1,8 @@
 """Grouped CSV/JSON export preserves semantic schema identity and quality."""
 
+import asyncio
 import csv
+import hashlib
 import io
 import json
 import zipfile
@@ -10,6 +12,7 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
+from storage_service.application.tasks import AsyncStorageTasks
 from storage_service.application.wide_group_export import (
     WideExportQuotaExceededError,
     export_grouped_wide_history,
@@ -23,6 +26,11 @@ from storage_service.application.wide_query import WideHistoryRow
 from storage_service.domain.quality_bitmap import PointQuality
 from storage_service.domain.wide_record import WideDataLevel, WideIdentity
 from storage_service.domain.wide_schema import PhysicalPoint, WideSchema
+from storage_service.infrastructure.adapters.outbound.metadata_store import (
+    MetadataConflictError,
+    MetadataStore,
+)
+from tests.storage_service.config_factory import build_storage_config
 from tests.support.semantic_identity import synthetic_point_table_id
 
 
@@ -307,3 +315,70 @@ async def test_grouped_export_replay_gate_blocks_final_artifact(
             max_bytes=1_000_000,
         )
     assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("fail", [False, True])
+async def test_export_job_durable_terminal_state_and_cleanup(tmp_path: Path, fail: bool) -> None:
+    """控制分页返回时机，独立检查 SQLite 状态、重复请求、文件发布与关闭后读回。"""
+    root = tmp_path / "exports"
+    root.mkdir(mode=0o700)
+    database = tmp_path / "meta" / "storage.sqlite"
+    base = build_storage_config()
+    export = base.export.model_copy(update={"root": root})
+    config = base.model_copy(update={"export": export})
+    history = _history()
+    started = asyncio.Event()
+    release = asyncio.Event()
+
+    async def page(*args, **kwargs):
+        started.set()
+        await release.wait()
+        if fail:
+            raise RuntimeError("history unavailable")
+        return GroupedWidePage(groups=(_group(),), complete=True, next_page_token="")
+
+    history.query.side_effect = page
+    with MetadataStore(database) as store:
+        jobs = AsyncStorageTasks(
+            config=config, metadata=store, grouped_history=history, backup=Mock()
+        )
+
+        async def submit(fmt: str = "json"):
+            return await jobs.create_grouped_export(
+                request_id="job-01", selector=_selector(), export_format=fmt, owner_id="reader"
+            )
+
+        try:
+            async with asyncio.timeout(10):
+                queued = await submit()
+                assert queued.state == "QUEUED"
+                await started.wait()
+                task_id = queued.task_id
+                assert jobs.active_exports == 1
+                assert jobs.get_export(task_id, owner_id="other") is None
+                running = await submit()
+                assert running.task_id == task_id and running.state == "RUNNING"
+                with pytest.raises(MetadataConflictError):
+                    await submit("csv")
+                release.set()
+                while jobs.active_exports:
+                    await asyncio.sleep(0.01)
+                final = await submit()
+                assert final.task_id == task_id and final.finished_at
+                assert history.query.await_count == 1
+                if fail:
+                    assert final.state == "FAILED"
+                    assert final.error_code == "GROUPED_WIDE_EXPORT_FAILED"
+                    assert not final.artifact_id and not list(root.iterdir())
+                else:
+                    assert final.state == "SUCCEEDED"
+                    assert list(root.iterdir()) == [root / final.artifact_id]
+                    payload = (root / final.artifact_id).read_bytes()
+                    assert len(payload) == final.size_bytes
+                    assert hashlib.sha256(payload).hexdigest() == final.sha256
+        finally:
+            release.set()
+            await jobs.close()
+    with MetadataStore(database) as reopened:
+        assert reopened.get_task(task_id, kind="EXPORT", owner_id="reader") == final
