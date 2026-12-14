@@ -124,9 +124,9 @@ def attest(draft: dict[str, Any], *, data_only: bool = False) -> dict[str, Any]:
         assert isinstance(image_id, str) and _IMAGE.fullmatch(image_id)
         if role not in _EXTERNAL:
             revision = (state.get("Config") or {}).get("Labels") or {}
-            assert revision.get("org.opencontainers.image.revision") == sha, (
-                f"{role}: OCI image revision does not match the current committed source"
-            )
+            assert (
+                revision.get("org.opencontainers.image.revision") == sha
+            ), f"{role}: OCI image revision does not match the current committed source"
         entry["image_id"] = image_id
         verified[role] = entry
     result["roles"] = verified
