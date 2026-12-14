@@ -220,19 +220,8 @@ function signals({ unit }: Member) {
     >
       <div class="heat-toolbar">
         <ul class="heat-legend heat-icon-legend" aria-label="卡片状态图标">
-          <li
-            v-for="indicator in indicatorLegend"
-            :key="indicator.key"
-            :data-indicator="indicator.key"
-          >
-            <span
-              v-if="indicator.key === 'limited'"
-              class="heat-indicator heat-indicator-limit"
-              data-active="true"
-            >
-              <el-icon aria-hidden="true"><Odometer /></el-icon>
-            </span>
-            <el-icon v-else aria-hidden="true"><component :is="indicator.icon" /></el-icon>
+          <li v-for="indicator in indicatorLegend" :key="indicator.key">
+            <el-icon aria-hidden="true"><component :is="indicator.icon" /></el-icon>
             <span>{{ indicator.label }}</span>
           </li>
         </ul>
@@ -398,15 +387,8 @@ function signals({ unit }: Member) {
   white-space: nowrap;
   --heat-ink: var(--app-text-regular);
 }
-:is(.heat-icon-legend, .heat-summary)
-  :is([data-indicator='connected'], [data-indicator='limited']) {
+.heat-summary :is([data-indicator='connected'], [data-indicator='limited']) {
   --heat-ink: var(--app-status-info);
-}
-.heat-icon-legend [data-indicator='fault'] {
-  --heat-ink: var(--app-status-fault);
-}
-.heat-icon-legend [data-indicator='alarm'] {
-  --heat-ink: var(--app-status-warning);
 }
 .heat-legend strong,
 .heat-controls,
