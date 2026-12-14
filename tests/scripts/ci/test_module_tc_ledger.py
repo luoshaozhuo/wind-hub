@@ -412,6 +412,8 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
             "::test_commit_timeout_replays_original_cursor",
         ),
         "STO-TC-007-01": (
+            "tests/storage_service/lifecycle/test_offline_recovery_chain_real.py"
+            "::test_formal_600s_capacity_30x500x10hz",
             "tests/storage_service/ingestion/test_storage_capacity_publisher.py"
             "::test_storage_capacity_publisher",
             "tests/storage_service/ingestion/test_tdengine_wide_probe.py"
@@ -587,6 +589,8 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
             "tests/cli/deployment/test_cli_interactive.py::test_interactive_exit[exit]",
         ),
         "CLI-TC-02": (
+            "tests/cross_module/test_cli_configuration_lifecycle.py"
+            "::test_restore_preserves_active_hash_until_reload",
             "tests/cli/deployment/test_current_cli_contract.py"
             "::test_service_compose_rejects_nonbusiness_and_unsafe_actions[up-configuration]",
             "tests/cli/deployment/test_current_cli_contract.py"
@@ -673,16 +677,13 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
         "STO-TC-006-01/recovery-time-baseline": (
             "E 已补复制中断检测及计划停机至完整读回分段计时，待隔离实测。"
         ),
-        "STO-TC-007-01/p3-workload": (
-            "E test_formal_600s_capacity_30x500x10hz 已有真实负载，须核对持续速率、积压与提交边界。"
-        ),
     },
     "industrial_gateway": {},
     "data_generator": {},
     "energy_manager": {},
     "cli": {
         "CLI-TC-02/real-container-lifecycle": (
-            "E 受管容器真实身份、DNS 换址、Restore 与活动配置隔离须在部署环境验证。"
+            "P 待复核配置恢复与活动 Hash 隔离，真实业务 READY 和 DNS 换址须联合验证。"
         ),
         "CLI-TC-06": ("P 已补单端点取消、撤权和恢复，网段及工业端口批量检查未实现。"),
     },
@@ -966,7 +967,10 @@ MODULE_TC_FILES: dict[str, dict[str, tuple[str, ...]]] = {
     },
     "cli": {
         "CLI-TC-01": ("tests/cli/deployment/test_cli_interactive.py",),
-        "CLI-TC-02": ("tests/cli/deployment/test_current_cli_contract.py",),
+        "CLI-TC-02": (
+            "tests/cli/deployment/test_current_cli_contract.py",
+            "tests/cross_module/test_cli_configuration_lifecycle.py",
+        ),
         "CLI-TC-03": ("tests/cli/deployment/test_rpc_commands.py",),
         "CLI-TC-04": (
             "tests/commander/execution/test_cli_receipt.py",
