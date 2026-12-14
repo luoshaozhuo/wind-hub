@@ -22,6 +22,17 @@ ROOT = Path(__file__).resolve().parents[3]
 
 # TC ID -> every collected nodeid that must exist for that TC.
 LEDGER: dict[str, tuple[str, ...]] = {
+    # Supplementary module evidence in formal files, separate from full-chain claims.
+    "CMD-TC-03": (
+        "tests/cross_module/common_rpc/test_common_real.py"
+        "::test_commander_query_pages_match_cli_without_command_submission",
+    ),
+    "SINK-TC-01": (
+        "tests/sink_service/redis/test_redis_ttl.py"
+        "::test_redis_preserves_non_good_quality[bad]",
+        "tests/sink_service/redis/test_redis_ttl.py"
+        "::test_redis_preserves_non_good_quality[uncertain]",
+    ),
     # --- XMOD domain (cross-module segments and chains) ---
     # Real three-protocol INT entrypoints; execution remains BLOCKED without a live stack.
     "XMOD-TC-001-01": (
