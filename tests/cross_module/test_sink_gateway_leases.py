@@ -371,8 +371,12 @@ async def test_generator_ack_and_independent_modbus_observation(monkeypatch):
         assert await asyncio.to_thread(parent.poll, 20)
         port, listener = parent.recv()
         scenario = Scenario(
-            scenario_id="dg-proof", version="1", description="independent G1 observation",
-            source={}, devices=("wtg",), points={("wtg", "power"): {"data_type": "uint16"}},
+            scenario_id="dg-proof",
+            version="1",
+            description="independent G1 observation",
+            source={},
+            devices=("wtg",),
+            points={("wtg", "power"): {"data_type": "uint16"}},
             mappings=(OutputMapping("wtg", "power", OutputTarget("g1", "power")),),
             gateways={"g1": f"127.0.0.1:{port}"},
         )

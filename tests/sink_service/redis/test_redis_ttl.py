@@ -146,7 +146,8 @@ async def test_older_sample_cannot_roll_back_the_value(redis_service: str) -> No
 
 
 async def test_duplicate_confirms_while_identity_conflict_is_settled(
-    redis_service: str, monkeypatch,
+    redis_service: str,
+    monkeypatch,
 ) -> None:
     async with _Chain(redis_service) as chain:
         base = datetime.now(UTC)
@@ -165,9 +166,7 @@ async def test_duplicate_confirms_while_identity_conflict_is_settled(
         assert original is not None and await chain.value() == 1.0
         await chain.writer.close()
         host, port = parse_address(redis_service)
-        chain.writer = RedisOutput(
-            host=host, port=port, namespace=chain.namespace, timeout_ms=2000
-        )
+        chain.writer = RedisOutput(host=host, port=port, namespace=chain.namespace, timeout_ms=2000)
         await chain.writer.open()
         duplicate = await chain.writer.write_batch((_sample(sample_time=base, value=1.0),))
         assert duplicate.delivered == (0,)

@@ -671,15 +671,11 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
         "CMD-TC-01/late-write": (
             "P 已补原生迟到写和独立 Gateway、DG、Commander 进程物理步恢复，待实测。"
         ),
-        "CMD-TC-01/sigterm-native-io": (
-            "P 已补阻塞 Modbus 写期间 SIGTERM、进程退出及同库交接。"
-        ),
+        "CMD-TC-01/sigterm-native-io": ("P 已补阻塞 Modbus 写期间 SIGTERM、进程退出及同库交接。"),
         "CMD-TC-02/real-protocol-write-proof": (
             "P 三种独立软件对端核对命令顺序及幂等请求写次数，待实测。"
         ),
-        "CMD-TC-02/writer-exclusion": (
-            "P 已补同库并发持有拒绝与退出后接管，需复核独占范围。"
-        ),
+        "CMD-TC-02/writer-exclusion": ("P 已补同库并发持有拒绝与退出后接管，需复核独占范围。"),
     },
     "sink_service": {
         "SINK-TC-03/UR07-E01-E02": (
@@ -987,9 +983,7 @@ MODULE_TC_FILES: dict[str, dict[str, tuple[str, ...]]] = {
             "tests/energy_manager/test_watch_isolation.py",
             "tests/energy_manager/test_watch_revoke.py",
         ),
-        "EM-TC-04": (
-            "tests/energy_manager/test_p0_regressions.py",
-        ),
+        "EM-TC-04": ("tests/energy_manager/test_p0_regressions.py",),
         "EM-TC-05": (
             "tests/energy_manager/test_runtime_service.py",
             "tests/energy_manager/test_fixed_slots.py",

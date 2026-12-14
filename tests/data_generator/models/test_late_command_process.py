@@ -77,22 +77,35 @@ def _generator(pipe, root, params, weather):
 
         pending = asyncio.Event()
         scenario = Scenario(
-            scenario_id=_SCENARIO, version="1", description="F08",
+            scenario_id=_SCENARIO,
+            version="1",
+            description="F08",
             source={"kind": "simulation", "interval_seconds": 0.1},
             devices=(DEVICE_ID,),
-            points={(DEVICE_ID, POINT_ID): {
-                "variable_id": "active_power_setpoint", "data_type": "float64",
-            }},
+            points={
+                (DEVICE_ID, POINT_ID): {
+                    "variable_id": "active_power_setpoint",
+                    "data_type": "float64",
+                }
+            },
             mappings=(OutputMapping(DEVICE_ID, POINT_ID, OutputTarget("g1", "power")),),
             gateways={"g1": "test"},
-            models={"model": {
-                "kind": "physical", "device_kind": "wtg", "parameters": params,
-                "weather_ref": "site-a",
-            }},
+            models={
+                "model": {
+                    "kind": "physical",
+                    "device_kind": "wtg",
+                    "parameters": params,
+                    "weather_ref": "site-a",
+                }
+            },
             weather={"site-a": weather},
             bindings={DEVICE_ID: {"device_id": DEVICE_ID, "model_ref": "model"}},
         )
-        caller = {"caller_id": "gateway", "token_env": _DG_TOKEN, "permissions": ["variables_update"]}
+        caller = {
+            "caller_id": "gateway",
+            "token_env": _DG_TOKEN,
+            "permissions": ["variables_update"],
+        }
         settings = CurrentGeneratorSettings(
             {"security": {"callers": [caller]}}, {_SCENARIO: scenario}, "r1", None, root
         )
@@ -132,21 +145,29 @@ def _gateway(pipe, dg_port):
         view.settings.device_id = DEVICE_ID
         view.settings.listen_host = "127.0.0.1"
         view.settings.control = SimpleNamespace(
-            enabled=True, mappings=(SimpleNamespace(target_point_id=POINT_ID),),
+            enabled=True,
+            mappings=(SimpleNamespace(target_point_id=POINT_ID),),
             simulation=SimpleNamespace(
-                endpoint=f"127.0.0.1:{dg_port}", token_env=_DG_TOKEN, scenario_id=_SCENARIO,
+                endpoint=f"127.0.0.1:{dg_port}",
+                token_env=_DG_TOKEN,
+                scenario_id=_SCENARIO,
             ),
         )
         config = SimpleNamespace(
             service=SimpleNamespace(security=SimpleNamespace(callers=[caller])),
-            revision="a" * 64, servers={GATEWAY_ID: view},
+            revision="a" * 64,
+            servers={GATEWAY_ID: view},
         )
         runtime = GatewayApplicationRuntime(
-            config, build_listener=_listener, build_forwarder=lambda *args: AsyncMock(),
+            config,
+            build_listener=_listener,
+            build_forwarder=lambda *args: AsyncMock(),
             observability=GatewayObservability(window_seconds=60, interval_ms=1000),
         )
         server = grpc.aio.server()
-        gateway_rpc.add_IndustrialGatewayServiceServicer_to_server(GatewayGrpcService(runtime), server)
+        gateway_rpc.add_IndustrialGatewayServiceServicer_to_server(
+            GatewayGrpcService(runtime), server
+        )
         port = server.add_insecure_port("127.0.0.1:0")
         try:
             await runtime.start()
@@ -188,7 +209,9 @@ async def test_commander_kill_before_physical_step(
         generator = launch(_generator, tmp_path, make_params("turbine"), make_weather_config())
         gateway = launch(_gateway, await receive(generator))
         target = SimulationGatewayTarget(
-            gateway_id=GATEWAY_ID, endpoint=f"127.0.0.1:{await receive(gateway)}", token_env=_GW_TOKEN
+            gateway_id=GATEWAY_ID,
+            endpoint=f"127.0.0.1:{await receive(gateway)}",
+            token_env=_GW_TOKEN,
         )
         path = tmp_path / "commander.sqlite3"
         commander = context.Process(target=_run_until_killed, args=(path, target))

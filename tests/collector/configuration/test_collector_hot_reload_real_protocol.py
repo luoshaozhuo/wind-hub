@@ -542,8 +542,10 @@ def _collector_process(port, url, pipe, *, reading=False):
                 await super()._send(batch)
 
         publisher = PausedPublisher(
-            servers=[url], site_id=config.farm.farm_id,
-            collector_id=config.service.service_id, delivery="realtime",
+            servers=[url],
+            site_id=config.farm.farm_id,
+            collector_id=config.service.service_id,
+            delivery="realtime",
         )
         runtime = CollectorAcquisition(factory, publisher)
         await runtime.start(collector_plan(response), revision="r1")
@@ -566,7 +568,8 @@ async def test_sigterm_drains_admitted_modbus_cycle(modbus_server, nats_service)
 
     context = multiprocessing.get_context("spawn")
     parent, child = context.Pipe()
-    proc = context.Process(target=_collector_process, args=(modbus_server.port, nats_service, child))
+    args = (modbus_server.port, nats_service, child)
+    proc = context.Process(target=_collector_process, args=args)
     client = await nats.connect(servers=[nats_service])
     subject = "wh.rt.batch.farm-proof.collector-proof.device-proof"
     try:
@@ -633,7 +636,8 @@ async def test_sigterm_with_unanswered_native_read(modbus_server, nats_service):
     context = multiprocessing.get_context("spawn")
     parent, child = context.Pipe()
     process = context.Process(
-        target=_collector_process, args=(listener.sockets[0].getsockname()[1], nats_service, child),
+        target=_collector_process,
+        args=(listener.sockets[0].getsockname()[1], nats_service, child),
         kwargs={"reading": True},
     )
     try:

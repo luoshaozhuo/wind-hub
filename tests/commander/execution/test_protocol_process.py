@@ -65,10 +65,17 @@ def _peer_process(protocol, pipe, entered, release):
             from tests.fixtures.servers.ads_virtual import EndpointPlan, _ADSVirtualServer
 
             port = 48898
-            server = _ADSVirtualServer(EndpointPlan(
-                device_id="WT01", protocol="ads", host="127.0.0.38", port=port,
-                options={}, points=(_ads_point(),), data_types={"power": DataType.FLOAT32},
-            ))
+            server = _ADSVirtualServer(
+                EndpointPlan(
+                    device_id="WT01",
+                    protocol="ads",
+                    host="127.0.0.38",
+                    port=port,
+                    options={},
+                    points=(_ads_point(),),
+                    data_types={"power": DataType.FLOAT32},
+                )
+            )
         await server.start()
         try:
             if protocol == "ads":
@@ -140,7 +147,8 @@ async def test_native_write_order_and_request_replay(control, protocol):
             from tests.core.protocol.conftest import make_table
 
             driver = ADSDriver(
-                ConnectionEndpoint("127.0.0.38", 851), make_table("ads", _ads_point()),
+                ConnectionEndpoint("127.0.0.38", 851),
+                make_table("ads", _ads_point()),
                 {"target_net_id": "127.0.0.38.1.1"},
             )
             await ADSDriver.initialize_local(ADSLocalConfig("127.0.0.1.1.1", "127.0.0.1"))
@@ -150,8 +158,10 @@ async def test_native_write_order_and_request_replay(control, protocol):
         else:
             driver, point = modbus_driver(port), "command"
         executor = QueuedExecutor(
-            control, lambda _: driver, lambda spec: spec.device_id == "WT01"
-            and spec.point_id == point, prepare_write,
+            control,
+            lambda _: driver,
+            lambda spec: spec.device_id == "WT01" and spec.point_id == point,
+            prepare_write,
         )
         try:
             values = (True, False) if protocol == "iec104" else (21.5, 13.25)
@@ -197,8 +207,12 @@ def _writer_process(path, pipe, port):
             control = CommandControl(journal, writer, buffer)
             blocked = await loop.run_in_executor(writer, journal.recovery_blocked_devices)
             executor = QueuedExecutor(
-                control, lambda _: modbus_driver(port, timeout=10), lambda _: True,
-                prepare_write, write_timeout=12, initially_blocked=blocked,
+                control,
+                lambda _: modbus_driver(port, timeout=10),
+                lambda _: True,
+                prepare_write,
+                write_timeout=12,
+                initially_blocked=blocked,
             )
             try:
                 pipe.send("owner")
@@ -330,12 +344,16 @@ async def test_gateway_modbus_to_commander_and_independent_readback(control, mon
         driver = modbus_driver(port)
         revision = "a" * 64
         executor = QueuedExecutor(
-            control, lambda _: driver,
-            lambda spec: spec.device_id == "WT01" and spec.point_id == "command"
-            and spec.config_reference == revision, prepare_write,
+            control,
+            lambda _: driver,
+            lambda spec: spec.device_id == "WT01"
+            and spec.point_id == "command"
+            and spec.config_reference == revision,
+            prepare_write,
         )
         device = SimpleNamespace(
-            device_model_id="model", enabled=True,
+            device_model_id="model",
+            enabled=True,
             endpoint=SimpleNamespace(host="127.0.0.1", port=port),
         )
         snapshot = SimpleNamespace(
@@ -344,7 +362,9 @@ async def test_gateway_modbus_to_commander_and_independent_readback(control, mon
             point_tables={"table": SimpleNamespace(protocol=SimpleNamespace(name="MODBUS"))},
         )
         service = SimpleNamespace(
-            executor=executor, control=control, metrics=CommandMetrics(),
+            executor=executor,
+            control=control,
+            metrics=CommandMetrics(),
             config_manager=SimpleNamespace(snapshot=snapshot, device_revision=lambda _: revision),
             health=lambda: SimpleNamespace(blocked_devices=()),
         )
@@ -355,24 +375,37 @@ async def test_gateway_modbus_to_commander_and_independent_readback(control, mon
         server = grpc.aio.server()
         rpc.add_CommanderServiceServicer_to_server(CommanderRpc(boundary), server)
         grpc_port = server.add_insecure_port("127.0.0.1:0")
-        forwarder = CommandForwarder(ControlTarget(
-            kind="commander", endpoint=f"127.0.0.1:{grpc_port}", token_env=key,
-            queue_capacity=16, max_inflight=1, request_timeout_ms=5000,
-        ))
+        forwarder = CommandForwarder(
+            ControlTarget(
+                kind="commander",
+                endpoint=f"127.0.0.1:{grpc_port}",
+                token_env=key,
+                queue_capacity=16,
+                max_inflight=1,
+                request_timeout_ms=5000,
+            )
+        )
         events = []
 
         async def capture(point, value):
             events.append((point, value))
             assert forwarder.capture(
-                event_id="wire-1", gateway_id="g1", device_id="WT01", point_id=point,
-                value=value, revision="g1-v1",
+                event_id="wire-1",
+                gateway_id="g1",
+                device_id="WT01",
+                point_id=point,
+                value=value,
+                revision="g1-v1",
             )
 
         entry = free_port()
         gateway = DeviceModbusServer(
-            host="127.0.0.1", port=entry, unit_id=7,
+            host="127.0.0.1",
+            port=entry,
+            unit_id=7,
             mappings=(RegisterMapping("WT01", "command", "holding", 0, "uint16"),),
-            store=VariableStore({"command": "uint16"}), on_write=capture,
+            store=VariableStore({"command": "uint16"}),
+            on_write=capture,
             allowed_writes=frozenset({"command"}),
         )
         client = AsyncModbusTcpClient("127.0.0.1", port=entry, timeout=5)
