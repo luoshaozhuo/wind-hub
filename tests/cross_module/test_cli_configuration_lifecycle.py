@@ -13,13 +13,14 @@ from typing import Any
 
 import grpc
 import pytest
+from typer.testing import CliRunner
+
 from cli.main import app
 from configuration_service.server import ConfigurationRpcService
 from contracts import common_pb2 as common
 from contracts import common_pb2_grpc as business
 from contracts import configuration_pb2 as config
 from contracts import configuration_pb2_grpc as configuration
-from typer.testing import CliRunner
 
 pytestmark = [pytest.mark.cross_module, pytest.mark.functional]
 _SEED = Path(__file__).resolve().parents[2] / "deploy" / "windhub_configuration.sqlite3"
