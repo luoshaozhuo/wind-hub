@@ -66,6 +66,8 @@ LEDGER: dict[str, tuple[str, ...]] = {
         "::test_reload_replaces_only_changed_view_and_fences_its_lease",
     ),
     "SINK-TC-03": (
+        "tests/sink_service/modbus/test_modbus_output.py"
+        "::test_mixed_batch_preserves_confirmed_and_rejected_indexes",
         "tests/cross_module/test_kafka_storage_commit.py"
         "::test_sink_ack_precedes_storage_commit_and_physical_readback",
         "tests/sink_service/redis/test_redis_ttl.py"

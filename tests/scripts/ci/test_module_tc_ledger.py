@@ -655,31 +655,22 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
     },
 }
 
-# 第十一至十六轮累计核销 41 项，第十七至十九轮核销 13、7 项，保留 13 项。
+# 第十一至十六轮累计核销 41 项，第十七至二十轮核销 13、7、6 项，保留 7 项。
 # 第十三轮逐键证据见 docs/audit/round13_acceptance_20261214_evidence/00-meta/adjudication53.md。
 # 第十四轮只核销诊断分段行为，未授权的 NATS_PUBLISH 仍为 NOT_RUN。
 # P 待补齐或独立验证，E 待外部供给。
 MODULE_TC_GAPS: dict[str, dict[str, str]] = {
     "core": {},
     "configuration_service": {},
-    "collector": {
-        "COL-TC-04/sigterm-drain": (
-            "P 独立进程在途 Modbus 读和待发 NATS 批次分别注入 SIGTERM，待实测。"
-        ),
-    },
+    "collector": {},
     "commander": {
-        "CMD-TC-01/late-write": (
-            "P 已补原生迟到写和独立 Gateway、DG、Commander 进程物理步恢复，待实测。"
-        ),
-        "CMD-TC-01/sigterm-native-io": ("P 已补阻塞 Modbus 写期间 SIGTERM、进程退出及同库交接。"),
         "CMD-TC-02/real-protocol-write-proof": (
-            "P 三种独立软件对端核对命令顺序及幂等请求写次数，待实测。"
+            "P Modbus、ADS 软件对端已通过，IEC104 待复测同点连续命令与重放。"
         ),
-        "CMD-TC-02/writer-exclusion": ("P 已补同库并发持有拒绝与退出后接管，需复核独占范围。"),
     },
     "sink_service": {
         "SINK-TC-03/UR07-E01-E02": (
-            "P 已补 Kafka、Redis 确认丢失和 Modbus 镜像重建，分别核对幂等边界。"
+            "P Kafka、Redis 已通过，Modbus 待复测重启后身份冲突及混合批次结算。"
         ),
     },
     "storage_service": {
@@ -694,16 +685,8 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
             "E test_formal_600s_capacity_30x500x10hz 已有真实负载，须核对持续速率、积压与提交边界。"
         ),
     },
-    "industrial_gateway": {
-        "GW-TC-02/protocol-to-commander-chain": (
-            "P 已补 Modbus、转发器、Commander RPC 与独立软件对端写入对账。"
-        ),
-    },
-    "data_generator": {
-        "DG-TC-01/ack-not-consumption": (
-            "P 已补 DG 正式输出、独立 G1 和 Modbus 顺序读回，待核对观测范围。"
-        ),
-    },
+    "industrial_gateway": {},
+    "data_generator": {},
     "energy_manager": {},
     "cli": {
         "CLI-TC-02/real-container-lifecycle": (

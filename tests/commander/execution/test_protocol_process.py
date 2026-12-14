@@ -171,12 +171,22 @@ async def test_native_write_order_and_request_replay(control, protocol):
                 request = {"caller_id": "operator", "request_id": f"wire-{index}"}
                 (command,) = await executor.accept([spec], **request)
                 result = await wait_for_result(executor, command, timeout=10)
-                assert result.state is CommandState.SUCCEEDED
+                assert result.state is CommandState.SUCCEEDED, (
+                    protocol, index, result.error_code, result.error_message, await read()
+                )
                 (again,) = await executor.accept([spec], **request)
                 assert again.command_id == command.command_id
                 expected.append(("C_SC_NA_1", 1001, value) if protocol == "iec104" else value)
                 assert await read() == expected
-                if protocol != "iec104":
+                if protocol == "iec104":
+                    # ACT_CON 已确认受理。同一 CA/IOA 须等匹配的 ACT_TERM 才能复用。
+                    # 保留重放检查，既不重发，也不清除驱动的在途保护。
+                    async with asyncio.timeout(3):
+                        while (1, 1001) in driver._unsettled_controls:
+                            assert driver.is_open()
+                            await asyncio.sleep(0.01)
+                    assert driver.is_open()
+                else:
                     assert (await driver.read_one(point)).value == value
         finally:
             try:

@@ -706,6 +706,7 @@ class _RegisterImage:
         expiration_times: dict[int, float] = {}
         delivered: list[int] = []
         settled: list[int] = []
+        permanent: list[int] = []
         errors: list[str] = []
         for offset, sample in enumerate(samples):
             key = (
@@ -718,7 +719,7 @@ class _RegisterImage:
             if index is None:
                 errors.append(f"Modbus point not mapped: {key}")
                 continue
-            prior = self._last.get(index)
+            prior = confirmed_versions.get(index, self._last.get(index))
             if prior is not None:
                 old_time, old_id = prior
                 if sample.sample_time < old_time:
@@ -728,11 +729,15 @@ class _RegisterImage:
                 if sample.sample_time == old_time and sample.sample_id == old_id:
                     # A duplicate is confirmed only while the register image
                     # is still readable. Never count an expired image as output.
-                    if datetime.now(UTC).timestamp() < self._expires.get(index, 0.0):
+                    expires = expiration_times.get(index, self._expires.get(index, 0.0))
+                    if datetime.now(UTC).timestamp() < expires:
                         delivered.append(offset)
                     settled.append(offset)
                     continue
                 if sample.sample_time == old_time:
+                    # 同一时标的身份冲突可确定拒绝。保留原镜像，不把冲突记为交付。
+                    settled.append(offset)
+                    permanent.append(offset)
                     errors.append(f"Modbus conflicting identity for sample time: {key}")
                     continue
             if sample.quality not in {"good", "bad", "uncertain"}:
@@ -778,7 +783,12 @@ class _RegisterImage:
         self._last.update(confirmed_versions)
         self._expires.update(expiration_times)
         confirmed = tuple(delivered)
-        return BatchOutcome(delivered=confirmed, settled=tuple(settled), error="; ".join(errors))
+        return BatchOutcome(
+            delivered=confirmed,
+            settled=tuple(settled),
+            permanent=tuple(permanent),
+            error="; ".join(errors),
+        )
 
     def read(self, address: int, count: int) -> list[int] | None:
         if count <= 0 or not (
@@ -899,10 +909,8 @@ class ModbusOutput:
         result = self._image.update(samples)
         if not result.delivered:
             return result
-        return BatchOutcome(
-            delivered=result.delivered,
-            settled=result.settled,
-            error=result.error,
+        return replace(
+            result,
             successful_attempts=1,
             successful_latencies_ms=((time.perf_counter() - started) * 1000,),
         )
