@@ -631,7 +631,9 @@ async def _prepare_chain(
             assert time.monotonic() < deadline, "old instance did not consume record0"
             await asyncio.sleep(0.5)
     finally:
+        shutdown_started = time.monotonic()
         drain_rc = old_process.stop()
+        drained = time.monotonic()
     assert drain_rc == 0, "旧实例必须干净退出（无未处理故障）"
     # 停机后没有残余写入任务：行集在停机后保持稳定。
     import taosws
@@ -763,6 +765,9 @@ async def _prepare_chain(
     )
     assert staged["result"] == "STAGED_NOT_ACTIVATED"
     return _Chain(
+        shutdown_started=shutdown_started,
+        drained=drained,
+        staged_at=time.monotonic(),
         suffix=suffix,
         topic=topic,
         group=group,
@@ -818,6 +823,7 @@ async def test_full_offline_recovery_chain_a_to_e(
             tdengine_password="taosdata",
             runtime_tdengine_endpoint=f"{target.host}:{target.port}",
         )
+        installed_at = time.monotonic()
         assert result["result"] == "OFFLINE_FILES_READY"
         assert result["service_started"] is False
         assert result["kafka_offsets_modified"] is False
@@ -916,19 +922,29 @@ async def test_full_offline_recovery_chain_a_to_e(
             ]
             assert len(ts_rows) == 1, f"同 ts 不得产生多行: {len(ts_rows)}"
             assert float(ts_rows[0][1]["p0"]) == 1600.0, ts_rows
+            base_us = _iso_us("2026-12-09 10:00:00.000000")
+            expected = {base_us: {"p0": 1600.0, "p1": 1.0, "p2": 2.0}}
+            for index in range(3000):
+                expected[base_us + 1000 + index] = {"p0": float(index), "p1": 0.5, "p2": 0.25}
+            assert len(rows) == len(expected) and dict(rows) == expected
             verified = time.monotonic()
             assert first_unavailable is not None
-            # 窗口仅覆盖冷启动、重放隔离和首个正确读回，不含离线制备时间。
+            # 计划停机至完整读回含测试造数，不能代替非计划故障检测时间。
+            assert chain.shutdown_started <= chain.drained <= chain.staged_at <= installed_at
+            assert installed_at <= restart_started <= first_unavailable <= verified
             print(
                 "STORAGE_REPLAY_MEASURED",
                 {
+                    "shutdown_to_drain_s": chain.drained - chain.shutdown_started,
+                    "drain_to_staged_s": chain.staged_at - chain.drained,
+                    "staged_to_installed_s": installed_at - chain.staged_at,
+                    "installed_to_start_s": restart_started - installed_at,
+                    "shutdown_to_verified_s": verified - chain.shutdown_started,
                     "start_to_unavailable_s": first_unavailable - restart_started,
                     "unavailable_to_verified_s": verified - first_unavailable,
                     "start_to_verified_s": verified - restart_started,
                 },
             )
-            # 积压独立 ts 行数（1000 条 burst）。
-            assert len(rows) == 3001, len(rows)
 
             # 同内容重复消费幂等：重发 off1 同 record_id/内容。
             replay_copy = _wire_record(
@@ -997,7 +1013,7 @@ async def test_full_offline_recovery_chain_a_to_e(
                 category, page = _query_samples(
                     restarted,
                     device_id=chain.device.device_id,
-                    point_ids=("p0",),
+                    point_ids=("p0", "p1", "p2"),
                     start_us=start_us,
                     end_us=end_us,
                     point_table_id=chain.table_id,
@@ -1006,13 +1022,8 @@ async def test_full_offline_recovery_chain_a_to_e(
                     break
                 await asyncio.sleep(0.3)
             assert category == "ok"
-            values = {
-                point_id: value
-                for ts, row_values in page
-                if abs(ts - _iso_us("2026-12-09 10:00:00.000000")) <= 1
-                for point_id, value in row_values.items()
-            }
-            assert float(values["p0"]) == 1600.0
+            assert list(page) == rows
+            assert dict(page) == expected
         finally:
             assert restarted.stop() == 0
     finally:
@@ -1116,13 +1127,22 @@ async def test_install_fault_matrix_never_publishes_partial_history(
     # 1. 复制中断（首个复制即失败）。
     import storage_service.infrastructure.instance_recovery_install as module
 
+    injected_at: float | None = None
+
     def broken_copy(source: Any, destination: Any, *args: Any, **kwargs: Any) -> None:
+        nonlocal injected_at
+        injected_at = time.monotonic()
         raise OSError("injected copy interruption")
 
     real_copy = module.shutil.copyfileobj
     module.shutil.copyfileobj = broken_copy  # type: ignore[assignment]
     try:
-        root = await attempt("copy-interrupt")
+        root = fresh_root("copy-interrupt")
+        with pytest.raises(OSError, match="injected copy interruption"):
+            await install_offline_recovery(data_root=root, **base_kwargs)
+        detected_at = time.monotonic()
+        assert injected_at is not None and detected_at >= injected_at
+        print("STORAGE_COPY_FAULT_MEASURED", {"injection_to_error_s": detected_at - injected_at})
     finally:
         module.shutil.copyfileobj = real_copy  # type: ignore[assignment]
     assert (root / "recovery_state").read_bytes() == b"PREPARING\n"

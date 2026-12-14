@@ -819,6 +819,94 @@ def test_authoritative_projected_device_type_is_accepted_by_em(tmp_path: Path) -
     prepare_runtime(ConfigSource(config_hash="a" * 64, config=response))
 
 
+def test_published_optimizer_and_pfr_match_runtime(tmp_path: Path) -> None:
+    """从真实配置快照派生边界输入，同时核对发布拒绝和运行时解析结果。"""
+    from configuration_service.energy_runtime import _allocation_options, _pfr_options
+    from core.application.runtime_config_model import ConfigSource
+    from energy_manager.domain.services.optimization import Objective
+    from energy_manager.domain.services.pfr_target_constraints import PfrRateLimits
+    from energy_manager.domain.services.power_allocation import WeightBasis
+    from energy_manager.infrastructure.config.runtime_config import prepare_runtime
+
+    database = _seeded_database(tmp_path, bind_port=1, redis_port=1, cmd_port=1)
+    response = ConfigurationReader(database).get_runtime_config(
+        config.SERVICE_ENERGY_MANAGER, SERVICE_ID
+    )
+    dto = response.energy_manager
+    source = ConfigSource(config_hash="a" * 64, config=response)
+    policy = next(p for p in dto.allocation_policies if p.direction == config_pb.ENERGY_DIRECTION_UP)
+    policy.strategy = config_pb.ENERGY_ALLOCATION_OPTIMIZATION
+    policy.ClearField("equal_mode")
+    policy.weight_mode = "mixed"
+    policy.weight_components.add(basis=config_pb.ENERGY_WEIGHT_RATED, coefficient=0.6)
+    policy.weight_components.add(basis=config_pb.ENERGY_WEIGHT_HEADROOM, coefficient=0.4)
+    opt = policy.optimization
+    opt.time_budget_s = 0.1
+    opt.iteration_limit = 100
+    lp, qp = config_pb.ENERGY_OPT_SOLVER_LP, config_pb.ENERGY_OPT_SOLVER_QP
+
+    def reject_policy() -> None:
+        with pytest.raises(ValueError):
+            _allocation_options(policy)
+        with pytest.raises(ValueError):
+            prepare_runtime(source)
+
+    for objective, solver, expected in (
+        (config_pb.ENERGY_OPT_MIN_ABSOLUTE_ADJUSTMENT, lp, Objective.MIN_ABSOLUTE_ADJUSTMENT),
+        (config_pb.ENERGY_OPT_MIN_SQUARED_ADJUSTMENT, qp, Objective.MIN_SQUARED_ADJUSTMENT),
+        (config_pb.ENERGY_OPT_BALANCED_LOADING, qp, Objective.BALANCED_LOADING),
+    ):
+        opt.objective, opt.solver = objective, solver
+        if expected is Objective.BALANCED_LOADING:
+            opt.target_loading_ratio = 0.75
+        _allocation_options(policy)
+        runtime = prepare_runtime(source)
+        settings = runtime.allocation[(runtime.control_options[0].mode, "p", "up")]
+        assert settings.strategy is expected
+        assert settings.mixed_weights == {WeightBasis.RATED: 0.6, WeightBasis.HEADROOM: 0.4}
+        assert settings.iteration_limit == 100 and settings.time_budget_s == 0.1
+        assert settings.eta == (0.75 if expected is Objective.BALANCED_LOADING else None)
+        opt.solver = lp if solver == qp else qp
+        reject_policy()
+        opt.solver = solver
+        opt.objective_weights.append(1)
+        reject_policy()
+        opt.ClearField("objective_weights")
+    policy.weight_components[1].coefficient = 0.3
+    reject_policy()
+    policy.weight_components[1].coefficient = 0.4
+
+    mode = dto.control_modes[0]
+    mode.mode = energy_pb.CONTROL_MODE_PFR
+    for direction in dto.allocation_policies:
+        direction.control_mode = mode.mode
+    mode.pfr_target_bias.kind = config_pb.ENERGY_PFR_BIAS_ADD
+    mode.pfr_target_bias.value = -2
+    limits = mode.pfr_target_rate_limit
+    limits.min_sample_interval_s = 1
+    limits.up_1m_kw, limits.down_1m_kw = 100, 90
+    limits.up_10m_kw, limits.down_10m_kw = 300, 280
+    _pfr_options(mode)
+    controller = prepare_runtime(source).control_options[0]
+    assert controller.pfr_bias is not None and controller.pfr_bias.apply(100) == 98
+    assert controller.pfr_rate_limits == PfrRateLimits(100, 90, 300, 280, 1)
+
+    def reject_mode() -> None:
+        with pytest.raises(ValueError):
+            _pfr_options(mode)
+        with pytest.raises(ValueError):
+            prepare_runtime(source)
+
+    limits.down_10m_kw = -1
+    reject_mode()
+    limits.down_10m_kw = 280
+    limits.min_sample_interval_s = 0
+    reject_mode()
+    limits.min_sample_interval_s = 1
+    mode.pfr_target_bias.kind = config_pb.ENERGY_PFR_BIAS_NONE
+    reject_mode()
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize("lost_receipt", [False, True])
 async def test_unknown_batch_survives_restart_until_complete_settlement(

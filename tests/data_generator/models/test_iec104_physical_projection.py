@@ -74,10 +74,8 @@ def test_signed_negative_point_scale_is_not_implicitly_clipped() -> None:
     assert encoded == -5
 
 
-def test_wtg_physical_generation_encodes_native_iec104_telemetry(
-    make_params, make_weather_config
-) -> None:
-    scenario = Scenario(
+def _turbine_scenario(make_params, make_weather_config) -> Scenario:
+    return Scenario(
         scenario_id="iec104-wtg",
         version="1.0",
         description="source-unit physical monitoring",
@@ -108,6 +106,12 @@ def test_wtg_physical_generation_encodes_native_iec104_telemetry(
         weather={"site-a": make_weather_config()},
         bindings={"wtg": {"device_id": "wtg", "model_ref": "wtg-model"}},
     )
+
+
+def test_wtg_physical_generation_encodes_native_iec104_telemetry(
+    make_params, make_weather_config
+) -> None:
+    scenario = _turbine_scenario(make_params, make_weather_config)
     engine = PhysicalEngine(scenario)
     result = engine.advance(0.05, 1)
     raw = result[("wtg", "active_power")]
@@ -240,3 +244,81 @@ def test_iec104_float_asdu_uses_declared_source_unit(engineering: float, expecte
 def test_iec104_float_asdu_rejects_invalid_physical_value(value: Scalar) -> None:
     with pytest.raises(GeneratorError, match="IEC104 floating measurement"):
         _encode_iec104_physical(value, {"iec104_float": {"scale": 1000.0, "offset": 0.0}})
+
+
+@pytest.mark.asyncio
+async def test_diagnose_preserves_physical_generation(
+    make_params, make_weather_config, tmp_path
+) -> None:
+    """对照健康、故障和未知目标诊断前后的风机模型与运行状态。"""
+    from copy import deepcopy
+    from typing import Any
+
+    import grpc
+
+    from contracts import common_pb2 as common
+    from contracts import common_pb2_grpc as rpc
+    from data_generator.application.runtime import GenerationState, Runtime
+    from data_generator.application.settings import CurrentGeneratorSettings
+    from data_generator.infrastructure.adapters.inbound.service import GeneratorCommonService
+
+    scenario = _turbine_scenario(make_params, make_weather_config)
+    engine = PhysicalEngine(scenario)
+    engine.advance(0.05, 1)
+    settings = CurrentGeneratorSettings({}, {scenario.scenario_id: scenario}, "r1", None, tmp_path)
+    unused: Any = object()
+    runtime = Runtime(settings, unused, history_reader=unused)
+    state = GenerationState(
+        "g1",
+        scenario,
+        settings,
+        actual_state="RUNNING",
+        physical_engine=engine,
+        current_step=1,
+        completed_step=1,
+    )
+    runtime.generations["g1"] = state
+
+    def snapshot() -> tuple[Any, ...]:
+        return deepcopy(
+            (
+                engine.last,
+                engine.inputs,
+                state.current_step,
+                state.completed_step,
+                state.desired_state,
+                state.actual_state,
+                state.pending_inputs,
+                state.request_history,
+                runtime.counters,
+                runtime.last_targets,
+                list(runtime.events),
+            )
+        )
+
+    server = grpc.aio.server()
+    rpc.add_CommonServiceServicer_to_server(GeneratorCommonService(runtime, unused, "dg"), server)
+    port = server.add_insecure_port("127.0.0.1:0")
+    await server.start()
+    try:
+        async with grpc.aio.insecure_channel(f"127.0.0.1:{port}") as channel:
+            stub = rpc.CommonServiceStub(channel)
+            for actual, overall, status in (
+                ("RUNNING", "READY", "PASS"),
+                ("FAILED", "DEGRADED", "FAIL"),
+            ):
+                state.actual_state = actual
+                before = snapshot()
+                for target in ("dg", "g1"):
+                    reply = await stub.Diagnose(common.DiagnoseRequest(target_id=target), timeout=3)
+                    assert reply.overall_status == overall
+                    assert [(s.stage, s.status) for s in reply.stages] == [("g1", status)]
+                    assert reply.stages[0].HasField("observed_at")
+                    assert snapshot() == before
+                with pytest.raises(grpc.aio.AioRpcError) as unknown:
+                    await stub.Diagnose(common.DiagnoseRequest(target_id="absent"), timeout=3)
+                assert unknown.value.code() == grpc.StatusCode.NOT_FOUND
+                assert runtime.generations["g1"] is state and state.physical_engine is engine
+                assert snapshot() == before
+    finally:
+        await server.stop(0)
