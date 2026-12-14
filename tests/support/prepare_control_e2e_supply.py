@@ -92,9 +92,11 @@ def _database(db: sqlite3.Connection) -> None:
     }
 
     # The old G1 15021 listener must not race the new DCEMS first turbine.
-    # UNIQUE(gateway_id,listen_host,listen_port) 不受 enabled 影响：旧演示行
-    # 必须整行退出，才能把 gateway-g1:15021 槽位让给 d10001 首台风机。
-    db.execute("DELETE FROM task_gateway WHERE id=?", (g1["id"],))
+    # UNIQUE(gateway_id,listen_host,listen_port) 不受 enabled 影响：旧行改绑
+    # 空闲端口让出 15021 槽位，同时保留行本身以免孤儿化 sink 扩展引用。
+    db.execute(
+        "UPDATE task_gateway SET enabled=0, listen_port=15099 WHERE id=?", (g1["id"],)
+    )
     db.execute("UPDATE task_delivery SET enabled=0 WHERE id=?", (delivery["id"],))
     for index in range(1, _COUNT + 1):
         device_id = f"WTG_CTRL{index:03d}"
