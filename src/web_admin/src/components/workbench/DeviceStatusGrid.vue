@@ -5,7 +5,6 @@ import {
   ArrowRight,
   CircleCheckFilled,
   CircleCloseFilled,
-  Cloudy,
   Connection,
   Lightning,
   Monitor,
@@ -26,6 +25,7 @@ import {
 import type { EnergyFrame } from '../../domain/energyTelemetry'
 import type { EnergyDevice } from '../../domain/workbench'
 import { formatMeasurement } from '../../utils/format'
+import GridPlugIcon from './GridPlugIcon.vue'
 import WorkbenchPanel from './WorkbenchPanel.vue'
 
 const props = defineProps<{
@@ -165,7 +165,7 @@ type Member = (typeof members.value)[number]
 const modeIcons = { local: Operation, 'follow-farm': Share, central: Monitor }
 const indicatorLegend = [
   ...deviceControlModes.map(({ id, label }) => ({ key: id, label, icon: modeIcons[id] })),
-  { key: 'connected', label: '并网', icon: Cloudy },
+  { key: 'connected', label: '并网', icon: GridPlugIcon },
   { key: 'stopped', label: '停机', icon: SwitchButton },
   { key: 'generating', label: '发电', icon: Lightning },
   { key: 'limited', label: '限功率', icon: Odometer },
@@ -204,7 +204,7 @@ function signals(unit: EnergyDevice, rec: ReturnType<typeof deviceMonitorReading
           ><strong>{{ counts[category.key] }}</strong>
         </li>
         <li data-indicator="connected">
-          <el-icon aria-hidden="true"><Cloudy /></el-icon>
+          <el-icon aria-hidden="true"><GridPlugIcon /></el-icon>
           <span>并网</span><strong>{{ counts.connected }}</strong>
         </li>
         <li data-indicator="limited">
@@ -276,7 +276,7 @@ function signals(unit: EnergyDevice, rec: ReturnType<typeof deviceMonitorReading
                     role="img"
                     aria-label="已并网"
                   >
-                    <el-icon aria-hidden="true"><Cloudy /></el-icon>
+                    <el-icon aria-hidden="true"><GridPlugIcon /></el-icon>
                   </span>
                   <span
                     v-if="tile.unit.monitor.running"
@@ -482,8 +482,10 @@ function signals(unit: EnergyDevice, rec: ReturnType<typeof deviceMonitorReading
 }
 .heat-indicator-generating {
   color: var(--app-status-info);
+  background: var(--el-color-primary-light-7);
 }
 .heat-indicator-grid,
+.heat-indicator-generating,
 .heat-indicator-limit {
   justify-content: center;
   inline-size: 1.3em;
