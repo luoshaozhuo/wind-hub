@@ -10,8 +10,8 @@ from __future__ import annotations
 
 import fcntl
 import subprocess
-import time
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 import yaml
@@ -304,66 +304,70 @@ def test_up_and_start_both_pass_through_preflight(
     assert recorded[2] == action, f"最终动作须为 {action}: {recorded}"
 
 
-def test_no_recreate_preserves_running_container_identity() -> None:
-    """真实 Docker：--no-recreate 保留运行容器原 ID（§4 差量启动）。"""
+def test_no_recreate_preserves_running_container_identity(tmp_path: Path) -> None:
+    """同一隔离 Compose 项目内实测运行、已退出、缺失三种状态及重复部署。"""
     assert docker_available(), "BLOCKED: 容器身份核验要求 Docker daemon"
-    name = f"b8-norecreate-{int(time.time())}"
-    try:
-        subprocess.run(
-            ["docker", "run", "-d", "--name", name, "-e", "VERSION=1", "redis:7-alpine"],
-            capture_output=True,
-            timeout=120,
-            check=True,
-        )
-        before = subprocess.run(
-            ["docker", "inspect", "-f", "{{.Id}} {{.Config.Env}}", name],
-            capture_output=True,
-            text=True,
-            check=True,
+    project = f"windhub-b8nr-{uuid4().hex}"
+    compose = tmp_path / "compose.yaml"
+    env = tmp_path / ".env"
+    env.write_text("", encoding="utf-8")
+    command = ["docker", "compose", "-f", str(compose), "--env-file", str(env), "-p", project]
+
+    def configure(version: str) -> None:
+        services = {
+            name: {
+                "image": "redis:7-alpine",
+                "environment": {"VERSION": version},
+                "healthcheck": {
+                    "test": ["CMD", "redis-cli", "ping"],
+                    "interval": "1s",
+                    "timeout": "2s",
+                    "retries": 30,
+                },
+            }
+            for name in ("running", "stopped", "absent")
+        }
+        compose.write_text(yaml.safe_dump({"services": services}), encoding="utf-8")
+
+    def run(*args: str) -> str:
+        return subprocess.run(
+            [*command, *args], capture_output=True, text=True, check=True, timeout=180
         ).stdout.strip()
-        # 模拟配置变化后 --no-recreate up：容器保持原 ID 与原 env。
-        compose_dir = Path("/tmp") / f"b8-norecreate-{int(time.time())}"
-        compose_dir.mkdir()
-        (compose_dir / "compose.yaml").write_text(
-            yaml.safe_dump(
-                {"services": {name: {"image": "redis:7-alpine", "environment": {"VERSION": "2"}}}}
-            ),
-            encoding="utf-8",
-        )
-        (compose_dir / ".env").write_text(
-            "WINDHUB_IMAGE=example@sha256:" + "a" * 64 + "\n", encoding="utf-8"
-        )
-        subprocess.run(
-            [
-                "docker",
-                "compose",
-                "-f",
-                str(compose_dir / "compose.yaml"),
-                "--env-file",
-                str(compose_dir / ".env"),
-                "-p",
-                "windhub-b8nr",
+
+    def identity(name: str) -> str:
+        container = run("ps", "--all", "--quiet", name)
+        assert container and len(container.splitlines()) == 1
+        return container
+
+    def verify_running(name: str, expected: str) -> None:
+        assert run("exec", "-T", name, "printenv", "VERSION") == expected
+        assert run("exec", "-T", name, "redis-cli", "ping") == "PONG"
+
+    configure("1")
+    try:
+        run("up", "-d", "--wait", "running", "stopped")
+        run("stop", "stopped")
+        original = {name: identity(name) for name in ("running", "stopped")}
+        exited = run("ps", "--all", "--status", "exited", "--quiet", "stopped")
+        assert exited == original["stopped"]
+        assert not run("ps", "--all", "--quiet", "absent")
+        configure("2")
+        for _ in range(2):
+            run(
                 "up",
                 "-d",
+                "--wait",
                 "--no-deps",
                 "--no-recreate",
-                name,
-            ],
-            capture_output=True,
-            text=True,
-            timeout=180,
-        )
-        after = subprocess.run(
-            ["docker", "inspect", "-f", "{{.Id}} {{.Config.Env}}", name],
-            capture_output=True,
-            text=True,
-            check=True,
-        ).stdout.strip()
-        assert before == after, f"no-recreate 不得重建运行容器: {before} != {after}"
+                "running",
+                "stopped",
+                "absent",
+            )
+            for name, container in original.items():
+                assert identity(name) == container
+            verify_running("running", "1")
+            verify_running("stopped", "1")
+            verify_running("absent", "2")
+            original["absent"] = identity("absent")
     finally:
-        subprocess.run(["docker", "rm", "-f", name], capture_output=True, timeout=60)
-        subprocess.run(
-            ["docker", "compose", "-p", "windhub-b8nr", "down", "-v"],
-            capture_output=True,
-            timeout=120,
-        )
+        run("down", "-v", "--remove-orphans")

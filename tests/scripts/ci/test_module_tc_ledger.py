@@ -655,7 +655,7 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
     },
 }
 
-# 第十一至十六轮累计核销 41 项，第十七至二十轮核销 13、7、6 项，保留 7 项。
+# 第十一至十六轮累计核销 41 项，第十七至二十一轮核销 13、7、6、2 项，保留 5 项。
 # 第十三轮逐键证据见 docs/audit/round13_acceptance_20261214_evidence/00-meta/adjudication53.md。
 # 第十四轮只核销诊断分段行为，未授权的 NATS_PUBLISH 仍为 NOT_RUN。
 # P 待补齐或独立验证，E 待外部供给。
@@ -663,16 +663,8 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
     "core": {},
     "configuration_service": {},
     "collector": {},
-    "commander": {
-        "CMD-TC-02/real-protocol-write-proof": (
-            "P Modbus、ADS 软件对端已通过，IEC104 待复测同点连续命令与重放。"
-        ),
-    },
-    "sink_service": {
-        "SINK-TC-03/UR07-E01-E02": (
-            "P Kafka、Redis 已通过，Modbus 待复测重启后身份冲突及混合批次结算。"
-        ),
-    },
+    "commander": {},
+    "sink_service": {},
     "storage_service": {
         "STO-TC-006-01/backup-restore": (
             "E test_full_offline_recovery_chain_a_to_e 和 test_instance_ledger_backup 已存在，"

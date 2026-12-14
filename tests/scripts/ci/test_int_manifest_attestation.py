@@ -249,3 +249,52 @@ def test_preflight_collects_all_missing_segments_without_disclosing_secrets(tmp_
         for protocol in ("modbus", "ads", "iec104"):
             assert f"XMOD-TC-{segment}-01: missing {protocol}" in issues
     assert "private-value" not in str(issues)
+
+
+def test_qualification_scopes_separate_r5_from_external_probe(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from tests.support import qualification_preflight as preflight
+
+    monkeypatch.setattr(preflight.shutil, "which", lambda name: None)
+    monkeypatch.setattr(preflight, "mount_issues", lambda: ["mount isolation unavailable"])
+    monkeypatch.delenv("WIND_HUB_INT_MANIFEST", raising=False)
+    monkeypatch.delenv("WIND_HUB_D12_MANIFEST", raising=False)
+    monkeypatch.delenv("WIND_HUB_TEST_TDENGINE_ENDPOINT", raising=False)
+    monkeypatch.setenv("WIND_HUB_TEST_TDENGINE_PASSWORD", "private-value")
+    sha = "c" * 40
+    compose = preflight.input_issues("compose", sha)
+    assert compose == ["missing tool: docker"]
+    p3 = preflight.input_issues("p3", sha)
+    assert "mount isolation unavailable" in p3
+    assert "missing tool: taosdump" not in p3
+    assert not any("WIND_HUB" in issue for issue in p3)
+    recovery = preflight.input_issues("recovery", sha)
+    assert set(recovery) == {*p3, "missing tool: taosdump"}
+    wide = preflight.input_issues("wide", sha)
+    assert "WIND_HUB_TEST_TDENGINE_ENDPOINT" in wide
+    system = preflight.input_issues("system", sha)
+    assert {"WIND_HUB_INT_MANIFEST", "WIND_HUB_D12_MANIFEST"} <= set(system)
+    combined = preflight.input_issues("all", sha)
+    assert set(combined) == set(recovery + wide + system)
+    assert "private-value" not in str(combined)
+
+
+def test_mount_guard_rejects_shared_or_unverifiable_namespace(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from tests.support.qualification_preflight import mount_issues
+
+    monkeypatch.setattr(Path, "samefile", lambda *_: True)
+    assert mount_issues()
+    monkeypatch.setattr(Path, "samefile", lambda *_: False)
+    monkeypatch.setattr(Path, "read_text", lambda *_: "1 2 0:1 / / rw shared:7 - tmpfs tmpfs rw")
+    assert mount_issues()
+    monkeypatch.setattr(Path, "read_text", lambda *_: "1 2 0:1 / / rw - tmpfs tmpfs rw")
+    assert not mount_issues()
+
+    def denied(*args: object) -> str:
+        raise PermissionError
+
+    monkeypatch.setattr(Path, "read_text", denied)
+    assert mount_issues()
