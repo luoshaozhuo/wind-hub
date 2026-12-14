@@ -700,7 +700,9 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
         "SINK-TC-03/UR07-E01-E02": (
             "P test_unavailable_startup 核对无配置重试，未知交付重启后幂等恢复仍缺。"
         ),
-        "SINK-TC-03/watchdog-stop": ("P Engine 调度停止有证据，跨监督周期和换代 STOP 持久性待复测。"),
+        "SINK-TC-03/watchdog-stop": (
+            "P Engine 调度停止有证据，跨监督周期和换代 STOP 持久性待复测。"
+        ),
     },
     "storage_service": {
         "STO-TC-002-01/cold-repin-readback": (
@@ -735,9 +737,7 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
         "GW-TC-02/protocol-to-commander-chain": (
             "E 已有 Modbus 路由与写事件，仍须真实 Commander 提交和结果对账。"
         ),
-        "GW-TC-03/reload-states": (
-            "P 已有 Common 四态，运行时换代后租约、View 与旧事件待复测。"
-        ),
+        "GW-TC-03/reload-states": ("P 已有 Common 四态，运行时换代后租约、View 与旧事件待复测。"),
         "GW-TC-03/process-watchdog": ("E 独立进程重启、看门狗、配置连续变化下旧租约拒绝仍需实测。"),
         "GW-TC-04/rpc-watch-diagnose": (
             "P test_sink_lease_partial_update_and_stale_generation 含四项拒绝路径，"
@@ -776,9 +776,7 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
         "CLI-TC-02/real-container-lifecycle": (
             "E 受管容器真实身份、DNS 换址、Restore 与活动配置隔离须在部署环境验证。"
         ),
-        "CLI-TC-04/remaining": (
-            "P 已补真实 Commander 查询，隔离 RPC 单次提交与断线零重发待复测。"
-        ),
+        "CLI-TC-04/remaining": ("P 已补真实 Commander 查询，隔离 RPC 单次提交与断线零重发待复测。"),
         "CLI-TC-06": (
             "P test_network_commands 验证单端点授权与拒绝，网段和工业端口批量检查未实现。"
         ),

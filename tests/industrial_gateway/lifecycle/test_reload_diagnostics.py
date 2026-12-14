@@ -21,7 +21,12 @@ from industrial_gateway.infrastructure.adapters.inbound.modbus.server import Dev
 from industrial_gateway.infrastructure.observability import GatewayObservability
 from tests.support.process import free_port
 
-pytestmark = [pytest.mark.module, pytest.mark.functional, pytest.mark.modbus, pytest.mark.real_service]
+pytestmark = [
+    pytest.mark.module,
+    pytest.mark.functional,
+    pytest.mark.modbus,
+    pytest.mark.real_service,
+]
 
 
 def _view(port: int) -> SimpleNamespace:

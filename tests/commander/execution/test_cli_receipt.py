@@ -83,7 +83,8 @@ async def test_cli_receipt_loss_and_result_queries_never_resubmit(control, monke
         assert result.exit_code == code, (result.output, result.exception)
         assert token not in result.output
         if code == 0:
-            reply = next(json.loads(row) for row in result.output.splitlines() if row.startswith("{"))
+            rows = (row for row in result.output.splitlines() if row.startswith("{"))
+            reply = next(json.loads(row) for row in rows)
             assert reply["accepted"] and reply["request_id"] == name
             assert len(reply["command_ids"]) == 1
 

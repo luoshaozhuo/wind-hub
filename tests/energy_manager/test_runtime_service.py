@@ -660,7 +660,9 @@ async def test_remote_enable_and_target_with_valid_measurements(
             observations = common_stub.Watch(selected, metadata=_meta(QUERY_TOKEN))
             executions = common_stub.Watch(results, metadata=_meta(QUERY_TOKEN))
             await asyncio.wait_for(
-                asyncio.gather(observations.wait_for_connection(), executions.wait_for_connection()),
+                asyncio.gather(
+                    observations.wait_for_connection(), executions.wait_for_connection()
+                ),
                 timeout=5,
             )
             for request in (
