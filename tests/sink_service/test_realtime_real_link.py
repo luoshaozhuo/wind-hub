@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import json
 from datetime import UTC, datetime
+from uuid import uuid4
 
 import nats
 import pytest
@@ -171,6 +172,10 @@ async def test_realtime_batch_lands_in_real_redis_through_real_nats(
 ) -> None:
     """真实 NATS Core 发布的 SampleBatch 必须落到真实 Redis 的正确键上。"""
     config = _config(redis_service, nats_service)
+    prefix = f"rt-{uuid4().hex}"
+    for parameter in config.sink.targets[0].target_parameters:
+        if parameter.column == "key_prefix":
+            parameter.value.string_value = prefix
     runtime = CurrentSinkRealtime(ConfigSource(config_hash="a" * 64, config=config))
     await runtime.start(frozenset())
     redis = RedisTestClient(redis_service)
@@ -179,10 +184,32 @@ async def test_realtime_batch_lands_in_real_redis_through_real_nats(
     try:
         batch = _batch(config)
         subject = "wh.rt.batch.farm-a.collector-rt.device-1"
+        key = f"{prefix}:farm-a:collector-rt:device-1:p1"
+        assert await redis.get(key) is None
+        history = batch.model_copy(
+            update={
+                "mode": "reliable",
+                "batch_id": "misrouted-history",
+                "samples": (
+                    batch.samples[0].model_copy(
+                        update={"sample_id": "old", "max_staleness_ms": None, "value": 91.0}
+                    ),
+                ),
+            }
+        )
+        payload_bytes = history.encode()
+        assert SampleBatch.decode(payload_bytes, mode="reliable") == history
+        await client.publish(subject, payload_bytes)
+        await client.flush()
+        async with asyncio.timeout(5):
+            while not runtime.delivery_error("delivery-rt"):
+                await asyncio.sleep(0.02)
+        assert "batch mode differs" in runtime.delivery_error("delivery-rt")
+        assert runtime._ingress.routed_values_total == 0
+        assert await redis.get(key) is None
         await client.publish(subject, batch.encode())
         await client.flush()
 
-        key = "wind-hub:farm-a:collector-rt:device-1:p1"
         found = None
         for _ in range(100):
             found = await redis.get(key)

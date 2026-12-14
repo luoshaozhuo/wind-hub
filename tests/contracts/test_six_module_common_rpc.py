@@ -10,12 +10,16 @@ are lightweight stubs; no gRPC boundary is mocked.
 from __future__ import annotations
 
 import asyncio
+import json
 from datetime import UTC, datetime
 from typing import Any
 
 import grpc
 import pytest
+from typer.testing import CliRunner
 
+from cli import rpc_commands
+from cli.main import app
 from collector.infrastructure.adapters.inbound.grpc.service import CollectorCommonService
 from commander.application.service_lifecycle import ServiceState
 from commander.infrastructure.adapters.inbound.grpc.server import _Authorized
@@ -170,6 +174,8 @@ class _StubGatewayRuntime:
 
 
 class _StubDgRuntime:
+    counters = {"cycles": 7}
+    events: tuple[Any, ...] = ()
     generations: dict[str, Any] = {}
 
 
@@ -699,5 +705,78 @@ async def test_revoked_credentials_end_the_watch_stream(
         with pytest.raises(grpc.RpcError):
             await asyncio.wait_for(call.read(), timeout=5)
         await channel.close()
+    finally:
+        await _close(harness)
+
+
+@pytest.mark.parametrize("module", MODULES)
+async def test_cli_common_active_hash_and_authorized_reload(
+    module: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """经真实 CLI 和六种服务核对活动代次，独立角色凭据不可越权。"""
+    harness = await _build(module, monkeypatch)
+    service_id = SERVICE_IDS[module]
+    target = {
+        "endpoint": f"127.0.0.1:{harness.port}",
+        "auth_token_ref": "TEST_COMMON_CLI_TOKEN",
+        "rpc_timeout": 5,
+    }
+    monkeypatch.setenv("TEST_COMMON_CLI_QUERY", READ_TOKEN)
+    if module in {"collector", "sink"}:
+        target["query_token_ref"] = "TEST_COMMON_CLI_QUERY"
+    monkeypatch.setenv("WIND_HUB_CLI_SERVICE_TARGETS", json.dumps({service_id: target}))
+
+    async def invoke(
+        method: str, *, token: str = READ_TOKEN, code: int = 0, **request: str
+    ) -> dict[str, Any]:
+        monkeypatch.setenv("TEST_COMMON_CLI_TOKEN", token)
+        args = ["call", service_id, method, "--request", json.dumps(request)]
+        result = await asyncio.to_thread(CliRunner().invoke, app, args)
+        assert token not in result.output and READ_TOKEN not in result.output
+        assert result.exit_code == code, (result.output, result.exception)
+        if code == 2:
+            assert "PERMISSION_DENIED" in result.output
+            return {}
+        (line,) = [line for line in result.output.splitlines() if line.startswith("{")]
+        return dict(json.loads(line))
+
+    try:
+        assert (await invoke("GetServiceInfo"))["service_id"] == service_id
+        assert "ReloadConfig" in (await invoke("GetCapabilities"))["rpc_names"]
+        assert (await invoke("GetServiceStatus"))["config_hash"] == "a" * 64
+        assert (await invoke("GetConfig"))["config_hash"] == "a" * 64
+        if module == "data_generator":
+            assert (await invoke("GetMetrics"))["metrics"][0]["value"] == 7
+            assert (await invoke("GetEvents"))["events"] == []
+            assert (await invoke("Diagnose"))["overall_status"] == "READY"
+            emit = rpc_commands._output
+
+            def interrupt(frame: Any, tokens: tuple[str, ...]) -> None:
+                emit(frame, tokens)
+                raise KeyboardInterrupt
+
+            with monkeypatch.context() as patch:
+                patch.setattr(rpc_commands, "_output", interrupt)
+                frame = await invoke("Watch", topic="service.status", code=130)
+            assert frame["config_hash"] == "a" * 64
+            assert frame["topic"] == "service.status"
+        if module in {"collector", "sink"}:
+            # 发现成功不能让只读身份获得配置权限。
+            await invoke("ReloadConfig", request_id="read-only", code=2)
+            assert not harness.control.activations
+        for mode, candidate, expected, active in (
+            ("normal", "a", "RELOAD_UNCHANGED", "a"),
+            ("normal", "b", "RELOAD_APPLIED", "b"),
+            ("fail", "c", "RELOAD_FAILED", "b"),
+            ("restart", "c", "RELOAD_RESTART_REQUIRED", "b"),
+        ):
+            harness.control.mode = mode
+            harness.control.rehash(candidate * 64)
+            reply = await invoke("ReloadConfig", token=RELOAD_TOKEN, request_id=expected)
+            assert reply["result"] == expected
+            assert reply["config_hash"] == active * 64
+            assert (await invoke("GetConfig"))["config_hash"] == active * 64
+            assert (await invoke("GetServiceStatus"))["config_hash"] == active * 64
+        assert harness.control.activations == ["b" * 64]
     finally:
         await _close(harness)

@@ -577,9 +577,23 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
             "tests/cli/deployment/test_current_cli_contract.py"
             "::test_restore_rejects_symlink_backup_before_rpc",
         ),
-        "CLI-TC-03": ("tests/cli/deployment/test_rpc_commands.py::test_interfaces",),
+        "CLI-TC-03": (
+            "tests/cli/deployment/test_rpc_commands.py::test_interfaces",
+            "tests/cli/deployment/test_rpc_commands.py"
+            "::test_registered_contract_and_failed_discovery_never_submit[v1]",
+            "tests/cli/deployment/test_rpc_commands.py"
+            "::test_registered_contract_and_failed_discovery_never_submit[v1alpha]",
+        ),
         "CLI-TC-04": ("tests/cli/deployment/test_rpc_commands.py::test_submit_once",),
-        "CLI-TC-05": ("tests/cli/deployment/test_rpc_commands.py::test_common_call",),
+        "CLI-TC-05": (
+            "tests/cli/deployment/test_rpc_commands.py::test_common_call",
+            "tests/contracts/test_six_module_common_rpc.py"
+            "::test_cli_common_active_hash_and_authorized_reload[data_generator]",
+            "tests/contracts/test_six_module_common_rpc.py"
+            "::test_cli_common_active_hash_and_authorized_reload[collector]",
+            "tests/contracts/test_six_module_common_rpc.py"
+            "::test_cli_common_active_hash_and_authorized_reload[sink]",
+        ),
         "CLI-TC-07": ("tests/cli/deployment/test_rpc_commands.py::test_watch_gap",),
     },
     # --- contracts：COMMON-TC-01 服务发现/指标/事件/诊断；TC-02 生效配置查询与
@@ -618,54 +632,30 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
     },
 }
 
-# 保留集中验收 74 个原始工况标识。V 已定位验证入口，P 仍有缺项，E 需隔离联测。
-# 三类均为 OPEN。仅在独立复测证据与候选 SHA 对齐后才可逐项核销。
+# 第十一轮逐项裁决见 docs/audit/claude_round11_retest_20261214.md §2。
+# 仅核销原始 74 项中有独立实跑证据的 19 项。其余 P 待补齐或验证，E 待外部供给。
 MODULE_TC_GAPS: dict[str, dict[str, str]] = {
     "core": {
         "CORE-TC-03/http-correlation": (
-            "P HTTP 并发关联、异常恢复见 test_http_context，尚缺 OpenTelemetry 父 Span 传播。"
-        ),
-        "CORE-TC-04/ST-27-watchdog-cache": (
-            "V test_watchdog_reconnect_preserves_modbus_read_plan 检查独立会话、"
-            "静态读计划和点表代次。"
+            "P HTTP 并发关联和异常恢复已覆盖，父 Span 传播待 tracing 环境复测。"
         ),
     },
     "configuration_service": {
-        "CFG-TC-01/bootstrap-validation": (
-            "V test_bootstrap_rejects_foreign_identity 与 test_bootstrap_rejects_alias_and_does_no"
-            "t_fallback_on_dns_failure 覆盖身份、地址和建连失败。"
-        ),
-        "CFG-TC-02/hash-recompute-and-views": (
-            "V test_snapshot_consistency 独立复算正式 View 全集，并在 DTO 组装后、"
-            "Hash 计算前提交 WAL 写事务。"
-        ),
-        "CFG-TC-02/runtime-config-positive-dto": (
-            "V test_runtime_dtos_match_the_same_database_revision 逐类核对实际 gRPC、身份、"
-            "分支及 Hash。"
-        ),
         "CFG-TC-02/EM-model-matrix": (
-            "V test_energy_manager_assembly 新增圆域、风光模型、优化器权重和 PFR 边界。"
-            "需复核与运行时一致性。"
+            "P test_energy_manager_assembly 新增圆域、风光模型、优化器权重和 PFR 边界。"
+            "物理模型双向边界待复测，优化器和 PFR 仍需运行时对账。"
         ),
         "CFG-TC-03/legacy-em-blob": (
-            "V test_mode_rejects_unknown_or_duplicate_wire_fields 覆盖未知字段和重复序列化。"
+            "P 五类 BLOB 的旧文本、截断、未知字段拒绝及回滚后重装配待复测。"
         ),
         "CFG-TC-03/ownership-alias-gap": (
             "P 物理端点共享额度不可按 Topic 拆分。跨目标无可信映射的 hostname/IP 别名仍未识别。"
-        ),
-        "CFG-TC-04/restore-effect": (
-            "V test_xmod_tc_002_configuration_reload 对照 Restore 前后活动资源、"
-            "Hash 和显式 Reload。"
         ),
     },
     "collector": {
         "COL-TC-01/protocol-readback-reconcile": (
             "P test_collector_hot_reload_real_protocol 独立读寄存器核对值、原始字节、身份、"
-            "质量和时标，仍需对账 NATS SampleBatch。"
-        ),
-        "COL-TC-02/reload-remaining-states": (
-            "V test_reload_four_states_are_reported_accurately[collector] 走正式 RPC 和受控配置源"
-            "，实际 Modbus 会话切换另验。"
+            "质量和时标，NATS SampleBatch 对账待复测。"
         ),
         "COL-TC-02/common-rpc-surface": (
             "P Common 查询和控制鉴权已有用例，仍需逐一执行专属十一项及核对副作用。"
@@ -677,14 +667,6 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
         "COL-TC-03/watch-egress": (
             "P test_watch_first_frame_change_and_illegal_requests 已有强类型和取消，"
             "仍缺 Collector 慢消费 Gap。"
-        ),
-        "COL-TC-03/metrics-egress": (
-            "V test_telemetry_cursor_and_diagnosis_do_not_mutate_intent 核对单位、窗口、"
-            "游标快照及过滤条件绑定。"
-        ),
-        "COL-TC-04/cold-start-not-ready": (
-            "V test_no_business_server_before_configuration[collector] 观察配置中断重试与取消，"
-            "禁止提前建服。"
         ),
         "COL-TC-04/sigterm-drain": (
             "E SIGTERM 在途采集、NATS drain 和原生 I/O 须在独立进程注入并核对退出证据。"
@@ -702,10 +684,6 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
         "CMD-TC-02/real-protocol-write-proof": (
             "E 需以独立软件对端核对三协议写次数、顺序及重复请求零新增写。"
         ),
-        "CMD-TC-02/audit-jetstream-ack": (
-            "V test_commander_audit_replay_has_one_persisted_event 跨连接重投、"
-            "独立读回及错误 PubAck 拒绝。"
-        ),
         "CMD-TC-02/writer-exclusion": ("E 实例交替期间须证明旧写排除及单写者独占。"),
         "CMD-TC-03/query-rpc-surface": (
             "P test_commander_query_pages_match_cli_without_command_submission 核对分页、可写点、"
@@ -718,25 +696,15 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
             "P test_sink_gateway_leases 使用正式 Sink 和 Gateway RPC 及受控监听器，"
             "独立 G1 进程仍需验证。"
         ),
-        "SINK-TC-01/update-variables-no-commander": (
-            "V test_sink_lease_partial_update_and_stale_generation 捕获误转发并核对写事件队列。"
-        ),
         "SINK-TC-01/redis-quality-coverage": (
-            "P test_redis_ttl 新增坏质量和不确定质量读回，仍缺非实时调度入口。"
+            "P 真实 NATS 非实时消息误投、Redis 零写和合法恢复待复测。"
         ),
         "SINK-TC-02/jetstream-durable": (
             "P 已有 Durable 重投与 ACK 及分片，完整 Engine 消费仍缺。"
         ),
         "SINK-TC-02/kafka-acks-all": (
-            "P test_kafka_storage_commit 覆盖真实 KafkaOutput 确认，"
+            "E test_kafka_storage_commit 覆盖真实 KafkaOutput 确认，"
             "单副本不能证明多副本故障下 ISR 行为。"
-        ),
-        "SINK-TC-02/dlq-persist": (
-            "V test_dead_letter_survives_dedicated_broker_restart 独占容器重启后核对分片、摘要、"
-            "源 ACK。"
-        ),
-        "SINK-TC-02/consume-not-tdengine": (
-            "V test_kafka_storage_commit 暂停原生 DML，分别核对生产确认和消费位点。"
         ),
         "SINK-TC-03/reload-states": (
             "P Common 四态和活动 Hash 已登记，仍缺真实交付资源切换与旧代关闭。"
@@ -747,16 +715,8 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
         "SINK-TC-03/watchdog-stop": ("P Engine 调度停止有证据，Watchdog 周期内 STOP 持久性仍缺。"),
     },
     "storage_service": {
-        "STO-TC-001-01/combined-chain": (
-            "V test_kafka_storage_commit 在 DML 前阻断，恢复后对账 Kafka 提交位点、"
-            "SQL 行数及每行 500 个点。"
-        ),
         "STO-TC-002-01/cold-repin-readback": (
             "P 离线恢复链可重读历史值，冷启动重 pin 仍需逐版本旧行对照。"
-        ),
-        "STO-TC-003-01/kafka-ack-link": (
-            "V test_kafka_storage_commit 串联 KafkaOutput、KafkaStorageConsumer、"
-            "WideIngestion 与 TDengine。"
         ),
         "STO-TC-004-01/window-and-export-job": (
             "P test_range_limit_and_farm_cursor_rejected_before_io 已补时间窗；导出受理、"
@@ -770,24 +730,17 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
             "仍需 TDengine 高精度对账。"
         ),
         "STO-TC-006-01/backup-restore": (
-            "V test_full_offline_recovery_chain_a_to_e 和 test_instance_ledger_backup 已存在，"
+            "E test_full_offline_recovery_chain_a_to_e 和 test_instance_ledger_backup 已存在，"
             "须真实 taosdump、隔离卷与目标库。"
         ),
         "STO-TC-006-01/recovery-time-baseline": (
             "P 已记录重启到隔离及正确读回，仍缺故障注入至检测、完整离线恢复耗时。"
         ),
         "STO-TC-007-01/p3-workload": (
-            "P test_formal_600s_capacity_30x500x10hz 已有真实负载，须核对持续速率、积压与提交边界。"
-        ),
-        "STO-TC-008-01/read-isolation": (
-            "V test_kafka_storage_commit 用相同设备及时标、不同场值独立读回，并拒绝跨场游标。"
+            "E test_formal_600s_capacity_30x500x10hz 已有真实负载，须核对持续速率、积压与提交边界。"
         ),
         "STO-TC-009-01/hash-resource-consistency": (
             "P Common 四态及 restart 决策已有，真实资源与在途代际一致性仍缺。"
-        ),
-        "STO-TC-010-01/recovery-time": (
-            "V test_commit_timeout_replay_restart_and_rebalance_recovery 增补真实 Broker 停止到后"
-            "续位点提交计时。"
         ),
         "STO-TC-011-01/performance-distribution": (
             "P test_wide_active_query_metrics 增补排队取消和超时回收，仍缺真实分页、聚合、"
@@ -798,9 +751,6 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
         "GW-TC-01/grpc-inbound-chain": (
             "P test_sink_gateway_leases 覆盖 STOP 下租约和失效令牌及零写事件，"
             "尚缺并发读一致性证据。"
-        ),
-        "GW-TC-01/partial-update-rpc": (
-            "V test_sink_lease_partial_update_and_stale_generation 逐点错误保留成功项。"
         ),
         "GW-TC-02/protocol-to-commander-chain": (
             "E 已有 Modbus 路由与写事件，仍须真实 Commander 提交和结果对账。"
@@ -849,29 +799,24 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
         ),
     },
     "cli": {
-        "CLI-TC-01/safety-cancel-consistency": (
-            "V test_rpc_commands 增补鉴权失败零提交、Shell 一致性和中断后对端取消。"
-        ),
         "CLI-TC-02/real-container-lifecycle": (
             "E 受管容器真实身份、DNS 换址、Restore 与活动配置隔离须在部署环境验证。"
         ),
         "CLI-TC-03/remaining": (
-            "P 当前 CLI 只支持本地正式描述与能力声明，远端 Reflection 未实现，不能算通过。"
+            "P 远端 Reflection 与本地回退已编码，待独立验证服务筛选、契约冲突及拒绝语义。"
         ),
         "CLI-TC-04/remaining": (
             "P 已补真实 Commander 查询，仍需在授权软件环境联调单次提交与断线零重发。"
         ),
         "CLI-TC-05/remaining": (
-            "P CLI Common 查询与 Common 直连四态分别已有，仍缺 CLI 跨模块九项及四态完整调用。"
+            "P CLI 六模块四态和 DG 九项待独立复测，其他模块九项仍须逐一对账。"
         ),
-        "CLI-TC-06": ("P 缺受限探测入口和范围授权、越权零流量及取消验证。"),
+        "CLI-TC-06": (
+            "P CLI v2_26 §10.2.6 要求受限探测，缺授权入口与越权零流量、取消验证。"
+        ),
         "CLI-TC-07/remaining": ("P 已补中断后远端流清理，仍缺独立进程慢消费资源界限。"),
     },
     "contracts": {
-        "COMMON-TC-01/metrics-events-semantics": (
-            "V test_metrics_absence_is_distinct_from_a_measured_zero_and_event_cursor 覆盖缺失、"
-            "零值、单位、窗口及游标。"
-        ),
         "COMMON-TC-01/diagnose-behavior": (
             "P Collector 已补 NATS 分段，全部模块只读诊断副作用仍须分别举证。"
         ),
@@ -941,6 +886,7 @@ MODULE_TC_FILES: dict[str, dict[str, tuple[str, ...]]] = {
     },
     "collector": {
         "COL-TC-01": (
+            "tests/collector/configuration/test_collector_hot_reload_real_protocol.py",
             "tests/collector/acquisition/test_acquisition_runtime.py",
             "tests/collector/publishing/test_batch_builder.py",
             "tests/collector/publishing/test_publisher.py",
@@ -1130,7 +1076,10 @@ MODULE_TC_FILES: dict[str, dict[str, tuple[str, ...]]] = {
             "tests/cross_module/common_rpc/test_common_real.py",
             "tests/cli/deployment/test_rpc_commands.py",
         ),
-        "CLI-TC-05": ("tests/cli/deployment/test_rpc_commands.py",),
+        "CLI-TC-05": (
+            "tests/cli/deployment/test_rpc_commands.py",
+            "tests/contracts/test_six_module_common_rpc.py",
+        ),
         "CLI-TC-07": ("tests/cli/deployment/test_rpc_commands.py",),
     },
     "contracts": {

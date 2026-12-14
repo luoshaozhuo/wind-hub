@@ -1,6 +1,7 @@
 """使用隔离回环 gRPC 对端证明 CLI 的身份与单次调用边界。"""
 
 import json
+import os
 import threading
 from concurrent.futures import ThreadPoolExecutor
 
@@ -16,12 +17,51 @@ pytestmark = [pytest.mark.module, pytest.mark.functional, pytest.mark.mock_servi
 TOKEN = "cli-test-" + "x" * 32
 
 
+def _field(number, data):
+    """独立编码标准 Reflection 长度前缀字段，不复用 CLI 动态描述。"""
+    size = len(data)
+    prefix = bytearray([(number << 3) | 2])
+    while size >= 128:
+        prefix.append(128 | (size & 127))
+        size >>= 7
+    prefix.append(size)
+    return bytes(prefix) + data
+
+
 class _Peer(common_pb2_grpc.CommonServiceServicer, commander_pb2_grpc.CommanderServiceServicer):
     def __init__(self):
         self.closed = threading.Event()
         self.calls = []
         self.identity = "cmd"
+        self.echo = TOKEN
+        self.authorization = []
         self.version = "1"
+
+    def reflect(self, requests, context):
+        if dict(context.invocation_metadata()).get("authorization") != f"Bearer {TOKEN}":
+            context.abort(grpc.StatusCode.UNAUTHENTICATED, TOKEN)
+        if self.discovery == "denied":
+            context.abort(grpc.StatusCode.PERMISSION_DENIED, TOKEN)
+        files = [common_pb2.DESCRIPTOR]
+        if self.discovery != "common":
+            files.append(commander_pb2.DESCRIPTOR)
+        registry = {
+            service.full_name.encode(): file.serialized_pb
+            for file in files
+            for service in file.services_by_name.values()
+        }
+        for query in requests:
+            if query == _field(7, b""):
+                yield _field(6, b"".join(_field(1, _field(1, name)) for name in registry))
+                continue
+            for name, data in registry.items():
+                if query == _field(4, name):
+                    if self.discovery == "drift":
+                        data = data.replace(b"SubmitCommands", b"SubmitCommandX")
+                    yield _field(4, _field(1, data))
+                    break
+            else:
+                context.abort(grpc.StatusCode.INVALID_ARGUMENT, "unknown query")
 
     def GetServiceInfo(self, request, context):  # noqa: N802
         if dict(context.invocation_metadata()).get("authorization") != f"Bearer {TOKEN}":
@@ -36,11 +76,12 @@ class _Peer(common_pb2_grpc.CommonServiceServicer, commander_pb2_grpc.CommanderS
         )
 
     def SubmitCommands(self, request, context):  # noqa: N802
+        self.authorization.append(dict(context.invocation_metadata()).get("authorization"))
         self.calls.append(request)
         if request.request_id == "lost":
             context.abort(grpc.StatusCode.UNAVAILABLE, TOKEN)
         return commander_pb2.SubmitCommandsResponse(
-            request_id=request.request_id, accepted=True, state="ACCEPTED", message=TOKEN
+            request_id=request.request_id, accepted=True, state="ACCEPTED", message=self.echo
         )
 
     def Watch(self, request, context):  # noqa: N802
@@ -56,12 +97,23 @@ class _Peer(common_pb2_grpc.CommonServiceServicer, commander_pb2_grpc.CommanderS
 
 
 @pytest.fixture
-def peer(monkeypatch):
+def peer(monkeypatch, request):
     target = _Peer()
     with ThreadPoolExecutor(max_workers=3) as executor:
         server = grpc.server(executor)
         common_pb2_grpc.add_CommonServiceServicer_to_server(target, server)
         commander_pb2_grpc.add_CommanderServiceServicer_to_server(target, server)
+        if hasattr(request, "param"):
+            target.discovery = "both"
+            handler = grpc.stream_stream_rpc_method_handler(target.reflect)
+            server.add_generic_rpc_handlers(
+                (
+                    grpc.method_handlers_generic_handler(
+                        f"grpc.reflection.{request.param}.ServerReflection",
+                        {"ServerReflectionInfo": handler},
+                    ),
+                )
+            )
         port = server.add_insecure_port("127.0.0.1:0")
         monkeypatch.setenv("CLI_TEST_TOKEN", TOKEN)
         monkeypatch.setenv(
@@ -175,3 +227,49 @@ def test_keyboard_interrupt_cancels_watch_at_peer(peer, monkeypatch):
     _invoke("call", "cmd", "Watch", "--request", '{"topic":"cancel"}', code=130)
     assert peer.closed.wait(3)
     assert not peer.calls
+
+
+@pytest.mark.parametrize("peer", ["v1", "v1alpha"], indirect=True)
+def test_registered_contract_and_failed_discovery_never_submit(peer):
+    peer.discovery = "common"
+    (catalog,) = _invoke("interfaces", "cmd")
+    assert catalog["source"] == "REMOTE_REFLECTION"
+    assert catalog["reflection"] == "AVAILABLE"
+    assert {item["method"].split("/")[-1] for item in catalog["methods"]} == {
+        method.name
+        for service in common_pb2.DESCRIPTOR.services_by_name.values()
+        for method in service.methods
+    }
+    for state, error in (
+        ("common", "METHOD_NOT_FOUND"),
+        ("denied", "PERMISSION_DENIED"),
+        ("drift", "SERVICE_ID_OR_CONTRACT_MISMATCH"),
+    ):
+        peer.discovery = state
+        result = CliRunner().invoke(app, ["call", "cmd", "SubmitCommands"])
+        assert result.exit_code == 2 and error in result.output
+        assert TOKEN not in result.output and not peer.calls
+    peer.discovery = "both"
+    (catalog,) = _invoke("interfaces", "cmd", "SubmitCommands")
+    (method,) = catalog["methods"]
+    assert method["advertised"] and method["function"] == "NOT_DOCUMENTED"
+    assert method["input"]["type"] == commander_pb2.SubmitCommandsRequest.DESCRIPTOR.full_name
+    assert method["output"]["type"] == commander_pb2.SubmitCommandsResponse.DESCRIPTOR.full_name
+    assert not method["client_streaming"] and not method["server_streaming"]
+    _invoke("call", "cmd", "SubmitCommands", "--request", '{"requestId":"recovered"}')
+    assert [request.request_id for request in peer.calls] == ["recovered"]
+
+
+def test_discovery_and_call_credentials_are_separate_and_redacted(peer, monkeypatch):
+    target = json.loads(os.environ["WIND_HUB_CLI_SERVICE_TARGETS"])
+    action = "test-action-" + "a" * 36
+    target["cmd"].update(query_token_ref="CLI_TEST_TOKEN", auth_token_ref="CLI_ACTION")
+    monkeypatch.setenv("WIND_HUB_CLI_SERVICE_TARGETS", json.dumps(target))
+    monkeypatch.setenv("CLI_ACTION", action)
+    peer.echo = f"{TOKEN} {action}"
+    (reply,) = _invoke("call", "cmd", "SubmitCommands")
+    assert reply["message"] == "[REDACTED] [REDACTED]"
+    assert peer.authorization == [f"Bearer {action}"]
+    monkeypatch.delenv("CLI_TEST_TOKEN")
+    _invoke("call", "cmd", "SubmitCommands", code=2)
+    assert len(peer.calls) == 1

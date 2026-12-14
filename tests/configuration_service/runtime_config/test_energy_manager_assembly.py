@@ -615,3 +615,93 @@ def test_solver_and_weight_contract(
     policy.weight_components[1].coefficient = 0.3
     with pytest.raises(ValueError, match="sum to one"):
         assemble()
+
+
+@pytest.mark.parametrize(
+    ("table", "column", "key"),
+    [
+        ("serv_energy_manager", "startup_control_policy", "id"),
+        ("serv_energy_manager_mode", "options", "service_id"),
+        ("serv_energy_manager_device", "options", "service_id"),
+        ("serv_energy_manager_point", "options", "service_id"),
+        ("serv_energy_manager_policy", "options", "service_id"),
+    ],
+)
+def test_legacy_blob_never_replaces_typed_snapshot(
+    seeded_db: sqlite3.Connection, table: str, column: str, key: str
+) -> None:
+    """所有 BLOB 入口分别注入旧文本、截断消息和未知字段，回滚后重新装配。"""
+    expected = assemble_energy_manager(seeded_db, SERVICE_ID)
+    for invalid in (b'{"mode":"AGC"}', b"\x80", b"\xf8\x7f\x01"):
+        seeded_db.execute("SAVEPOINT invalid_options")
+        try:
+            cursor = seeded_db.execute(
+                f"UPDATE {table} SET {column}=? WHERE {key}=?", (invalid, SERVICE_ID)
+            )
+            assert cursor.rowcount > 0
+            with pytest.raises(ValueError, match="invalid EnergyManager typed|noncanonical"):
+                assemble_energy_manager(seeded_db, SERVICE_ID)
+        finally:
+            seeded_db.execute("ROLLBACK TO invalid_options")
+            seeded_db.execute("RELEASE invalid_options")
+        assert assemble_energy_manager(seeded_db, SERVICE_ID) == expected
+
+
+def test_publication_and_runtime_agree_on_physical_models() -> None:
+    """同一 DTO 分别送入发布校验器和运行时模型构造器，双向检查边界。"""
+    from configuration_service.energy_runtime import _capability as validate_capability
+    from configuration_service.energy_runtime import _power_model
+    from energy_manager.infrastructure.config.device_config import _definition
+
+    binding = config_pb.EnergyDeviceBinding.FromString(_device_options())
+    binding.device_type = "TURBINE"
+    capability = binding.capability
+
+    def compare(accepted: bool) -> None:
+        if accepted:
+            validate_capability(binding)
+            _power_model(binding)
+            assert _definition(binding).device_id == DEVICE_ID
+        else:
+            with pytest.raises(ValueError):
+                validate_capability(binding)
+                _power_model(binding)
+            with pytest.raises(ValueError):
+                _definition(binding)
+
+    compare(True)
+    capability.kind = config_pb.ENERGY_CAPABILITY_APPARENT_CIRCLE
+    capability.s_max_kva = 1000
+    capability.policy = config_pb.ENERGY_CAPABILITY_POLICY_ACTIVE_PRIORITY
+    capability.p_max_kw = 800
+    capability.q_min_kvar, capability.q_max_kvar = 600, 900
+    compare(True)
+    capability.q_min_kvar = 601
+    compare(False)
+    capability.policy = config_pb.ENERGY_CAPABILITY_POLICY_REACTIVE_PRIORITY
+    capability.q_min_kvar, capability.q_max_kvar = -600, 600
+    capability.p_min_kw = 800
+    compare(True)
+    capability.q_max_kvar = 601
+    compare(False)
+    capability.policy = config_pb.ENERGY_CAPABILITY_POLICY_RESERVED_CAPACITY
+    capability.p_reserve_kw, capability.q_reserve_kvar = 800, 600
+    compare(True)
+    capability.p_reserve_kw = 799
+    compare(False)
+    capability.CopyFrom(_capability())
+    wind = binding.power_model.wind
+    wind.knots.add(wind_speed_m_s=0, power_kw=0)
+    wind.knots.add(wind_speed_m_s=8, power_kw=650)
+    compare(True)
+    wind.knots[1].wind_speed_m_s = 0
+    compare(False)
+    binding.device_type = "PHOTOVOLTAIC"
+    pv = binding.power_model.photovoltaic
+    pv.p_reference_kw = pv.p_ac_limit_kw = 500
+    pv.irradiance_reference_w_m2 = 1000
+    pv.temperature_min_c, pv.temperature_max_c = -20, 70
+    pv.temperature_reference_c = 25
+    compare(True)
+    pv.temperature_reference_c = 71
+    compare(False)

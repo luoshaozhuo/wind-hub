@@ -15,6 +15,7 @@ from collections.abc import AsyncIterator
 from datetime import datetime
 from typing import Any, cast
 
+import nats
 import pytest
 
 from collector.application.acquisition import (
@@ -22,7 +23,12 @@ from collector.application.acquisition import (
     CollectorAcquisition,
     DevicePlan,
 )
+from collector.infrastructure.adapters.outbound.publisher import CollectorPublisher
+from collector.infrastructure.runtime_config import collector_plan
+from contracts import configuration_pb2 as pb
+from contracts.sample_batch import SampleBatch
 from core.application import ConnectionHealth, ProtocolPort, ProtocolSample, WatchdogUseCase
+from core.configuration.semantic_identity import device_config_identity, point_table_identity
 from core.domain import ConnectionEndpoint, Device, DeviceId, Point, PointAccess, PointTable
 from core.domain.identities import BusinessPointId, PointTableId
 from core.domain.value_objects import Protocol
@@ -290,3 +296,103 @@ async def test_watchdog_reconnect_preserves_modbus_read_plan(
         assert (await driver.read_many(keys))[0].value == original[0].value
     finally:
         await driver.close()
+
+
+@pytest.mark.docker
+@pytest.mark.asyncio
+async def test_real_modbus_registers_match_nats_sample_batch(
+    modbus_server: ModbusMockServer, nats_service: str
+) -> None:
+    """从正式 DTO 构建采集计划，经独立 NATS 订阅核对同一轮源数据。"""
+    response = pb.ServiceRuntimeConfigResponse(service_type=pb.SERVICE_COLLECTOR)
+    config = response.collector
+    config.service.service_id = "collector-proof"
+    config.service.farm_id = config.farm.farm_id = "farm-proof"
+    config.service.enabled = config.farm.enabled = config.broker.enabled = True
+    fields = config.service_parameters.fields
+    fields.add(column="delivery_mode").value.string_value = "realtime"
+    for column in (
+        "connect_timeout_s",
+        "read_timeout_s",
+        "watchdog_interval_s",
+        "health_timeout_s",
+        "shutdown_timeout_s",
+    ):
+        fields.add(column=column).value.double_value = 3.0
+    table = config.point_tables.add(table_name="pt_registers_v1", protocol="modbus")
+    for name, address in (("speed", 100), ("power", 102)):
+        point = table.points.add(
+            point_name=name,
+            business_point_name=name,
+            protocol="modbus",
+            raw_dtype="float32",
+            dtype="float32",
+            raw_unit="none",
+            raw_quantity="dimensionless",
+            raw_scale_to_base=1.0,
+            scale=1.0,
+        )
+        mapping = point.protocol_address_fields
+        mapping.add(column="address").value.sint64_value = address
+        mapping.add(column="register_type").value.string_value = "holding"
+        mapping.add(column="slave_id").value.sint64_value = 1
+    device = config.devices.add(
+        device_id="device-proof",
+        farm_id=config.farm.farm_id,
+        group="group-proof",
+        model_id="model_component_v1",
+        protocol=table.protocol,
+        ip="127.0.0.1",
+        port=modbus_server.port,
+        enabled=True,
+        device_type="turbine",
+        point_table_name=table.table_name,
+    )
+    task = config.tasks.add(
+        id="task-proof",
+        collector_id=config.service.service_id,
+        device_group=device.group,
+        point_group="all",
+        interval_ms=100,
+        enabled=True,
+        effective_enabled=True,
+    )
+
+    def factory(candidate: Device, selected: PointTable) -> ProtocolPort:
+        driver = ModbusDriver(
+            candidate.endpoint, selected, {"word_order": "big_endian", "timeout": 2.0}
+        )
+        return cast(ProtocolPort, driver)
+
+    publisher = CollectorPublisher(
+        servers=[nats_service],
+        site_id=config.farm.farm_id,
+        collector_id=config.service.service_id,
+        delivery="realtime",
+    )
+    runtime = CollectorAcquisition(factory, publisher)
+    client = await nats.connect(servers=[nats_service])
+    try:
+        subject = "wh.rt.batch.farm-proof.collector-proof.device-proof"
+        subscription = await client.subscribe(subject)
+        await client.flush()
+        await runtime.start(collector_plan(response), revision="r1")
+        try:
+            message = await subscription.next_msg(timeout=10)
+            batch = SampleBatch.decode(message.data, "realtime", subject=subject)
+            assert batch.point_table_id == point_table_identity(table)
+            assert batch.device_config_id == device_config_identity(device, table)
+            assert batch.task_id == task.id and batch.device_id == device.device_id
+            assert [item.point_id for item in batch.samples] == ["speed", "power"]
+            words = await modbus_server.read_holding(1, 100, 4)
+            for index, sample in enumerate(batch.samples):
+                payload = struct.pack(">HH", *words[2 * index : 2 * index + 2])
+                assert sample.raw_payload_hex == payload.hex()
+                assert sample.value == pytest.approx(struct.unpack(">f", payload)[0])
+                assert sample.quality == "good" and sample.sample_time == batch.sample_time
+                assert sample.source_time is not None and sample.source_time == sample.receive_time
+            assert modbus_server.write_count == 0
+        finally:
+            await runtime.stop()
+    finally:
+        await client.close()
