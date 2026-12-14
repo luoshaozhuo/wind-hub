@@ -42,7 +42,7 @@ describe('设备总览机组轮播', () => {
     ).toEqual(['WTG-06', 'WTG-13'])
     expect(grid.findAll('.device-status-tile')).toHaveLength(9)
     expect(grid.get('.device-status-tile').attributes('data-heat')).toBe('fault')
-    expect(grid.get('.device-status-tile').findAll('.heat-indicator')).toHaveLength(4)
+    expect(grid.get('.device-status-tile').findAll('.heat-indicator')).toHaveLength(3)
     expect(grid.get('.device-status-tile').findAll('.heat-reading')).toHaveLength(7)
     expect(grid.get('.device-status-tile [aria-label="未恢复故障 2 条"]').exists()).toBe(true)
     expect(grid.get('.device-status-tile').text()).toContain('kvar')
@@ -69,7 +69,7 @@ describe('设备总览机组轮播', () => {
     })
     await grid.setProps({
       units: [
-        unit('WTG-01', true, true, 1000),
+        unit('WTG-01', true, true, 0),
         unit('WTG-02', true, true, null),
         unit('WTG-03', true, false, null),
         unit('WTG-04', false, true, 500),
@@ -97,8 +97,10 @@ describe('设备总览机组轮播', () => {
       '故障数',
       '告警数',
     ])
-    expect(grid.get('[aria-label="限功率"]').attributes('data-active')).toBe('true')
-    expect(grid.get('[aria-label="不限功率"]').attributes('data-active')).toBe('false')
+    const limitLamps = grid.findAll('.device-status-tile .heat-indicator-limit')
+    expect(limitLamps).toHaveLength(1)
+    expect(limitLamps[0]?.attributes('aria-label')).toBe('限功率')
+    expect(grid.find('[aria-label="不限功率"]').exists()).toBe(false)
     const offline = grid.get('.device-status-tile[data-heat="offline"]')
     expect(offline.findAll('.heat-indicator')).toHaveLength(0)
     expect(grid.get('.heat-tile-head').find('.heat-readings').exists()).toBe(false)

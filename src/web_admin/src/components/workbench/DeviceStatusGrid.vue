@@ -298,10 +298,10 @@ function signals(unit: EnergyDevice, rec: ReturnType<typeof deviceMonitorReading
                     <el-icon aria-hidden="true"><SwitchButton /></el-icon>
                   </span>
                   <span
+                    v-if="tile.unit.monitor.limitKw != null"
                     class="heat-indicator heat-indicator-limit"
                     role="img"
-                    :data-active="tile.unit.monitor.limitKw != null"
-                    :aria-label="tile.unit.monitor.limitKw == null ? '不限功率' : '限功率'"
+                    aria-label="限功率"
                   >
                     <el-icon aria-hidden="true"><Odometer /></el-icon>
                   </span>
@@ -502,12 +502,7 @@ function signals(unit: EnergyDevice, rec: ReturnType<typeof deviceMonitorReading
 }
 .heat-indicator-limit {
   color: var(--app-text-primary);
-  background: var(--app-bg-surface);
-  box-shadow: inset 0 0 0 1px var(--app-border);
-}
-.heat-indicator-limit[data-active='true'] {
   background: var(--el-color-warning-light-3);
-  box-shadow: none;
 }
 .heat-indicator-fault {
   color: var(--app-status-fault);
