@@ -1706,8 +1706,7 @@ async def test_formal_600s_capacity_30x500x10hz(
         first, last = samples[1], samples[-3]  # 60 s 到 540 s
         elapsed = last["t"] - first["t"]
         rates = {
-            key: (last[key] - first[key]) / elapsed
-            for key in ("persisted", "backlog", "buffer")
+            key: (last[key] - first[key]) / elapsed for key in ("persisted", "backlog", "buffer")
         }
         # 按固定窗口内实际获得 Kafka 确认的周期计数，避免 RPC 采样抖动改变分母。
         steady_cycles = sum(60.0 <= instant < 540.0 for instant in ack_times)
