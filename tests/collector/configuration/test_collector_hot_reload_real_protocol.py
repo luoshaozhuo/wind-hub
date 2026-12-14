@@ -474,16 +474,27 @@ async def _verify_collector_rpc(
             status = await stub.GetPublishingStatus(col.GetPublishingStatusRequest(), **query)
             assert status.channels[0].nats_connected and status.channels[0].published == 1
             before = publisher.attempted
-            diag = await common_pb2_grpc.CommonServiceStub(channel).Diagnose(
-                common.DiagnoseRequest(
-                    target_id=device, stages=["DEVICE_HEALTH", "POINT_READ", "ENCODING"]
-                ),
-                **query,
+            diagnostics = common_pb2_grpc.CommonServiceStub(channel)
+            selected = ["DEVICE_HEALTH", "POINT_READ", "ENCODING"]
+            partial = await diagnostics.Diagnose(
+                common.DiagnoseRequest(target_id=device, stages=selected), **query
             )
+            assert partial.overall_status == "PASS" and not partial.limitations
+            expected = [(name, "PASS") for name in selected]
+            assert [(stage.stage, stage.status) for stage in partial.stages] == expected
+            diag = await diagnostics.Diagnose(common.DiagnoseRequest(target_id=device), **query)
             assert [(stage.stage, stage.status) for stage in diag.stages] == [
-                ("DEVICE_HEALTH", "PASS"),
-                ("POINT_READ", "PASS"),
-                ("ENCODING", "PASS"),
+                *expected,
+                ("NATS_CONNECTION", "PASS"),
+                ("NATS_PUBLISH", "NOT_RUN"),
+            ]
+            assert diag.overall_status == "UNKNOWN"
+            assert all(
+                stage.source == "collector" and stage.HasField("observed_at")
+                for stage in diag.stages
+            )
+            assert list(diag.limitations) == [
+                "NATS_PUBLISH: no authorized isolated diagnostic Subject is configured"
             ]
             assert publisher.attempted == before
             with pytest.raises(grpc.aio.AioRpcError) as wrong_protocol:

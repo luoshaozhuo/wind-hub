@@ -14,6 +14,14 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
+# 真实 INT 在系统及发布验收执行，开发验证仍保留可独立运行的跨模块用例。
+DEVELOPMENT_MARKER = "not e2e and not hardware and not requires_int_manifest"
+RELEASE_MATRIX = (
+    "tests/contracts/test_d10_matrix_contract.py",
+    "tests/contracts/test_dcems_vendor_contract.py",
+    "tests/storage_service/queries/test_reconcile_unit.py",
+)
+
 PR_TARGETS: dict[str, tuple[str, ...]] = {
     "integration-protocol": (
         "tests/core/protocol",
@@ -179,10 +187,10 @@ def fast_gate(part: str, targets: str) -> bool:
             (
                 target,
                 _python_module(
-                    "pytest", "tests", "-q", "-m", f"{target} and not e2e and not hardware"
+                    "pytest", "tests", "-q", "-m", f"{target} and {DEVELOPMENT_MARKER}"
                 ),
             )
-            for target in selected
+            for target in dict.fromkeys(selected)
         ]
         return _run_many(checks)
 
@@ -205,7 +213,10 @@ def pr_gate(targets: str) -> bool:
     for target in selected:
         paths.extend(PR_TARGETS[target])
 
-    unique_paths = list(dict.fromkeys(paths))
+    unique_paths, missing = _resolve_test_paths(paths)
+    if missing:
+        print(f"missing PR test paths: {missing}", file=sys.stderr)
+        return False
     return _run(
         "targeted-pr",
         _python_module("pytest", *unique_paths, "-q"),
@@ -225,17 +236,13 @@ def release_gate(part: str, evidence_dir: Path | None = None) -> bool:
         "backend-full",
         ("tests",),
         "functional and not hardware",
-        extra_args=("--ignore=tests/e2e",),
+        extra_args=("--ignore=tests/e2e", *(f"--ignore={path}" for path in RELEASE_MATRIX)),
         output=str(evidence_dir / "backend-full.xml") if evidence_dir else None,
         blocked_failure_prefixes=("BLOCKED:",),
     )
     matrix, _ = _run_pytest_verdict(
         "e2e-matrix-contract",
-        (
-            "tests/contracts/test_d10_matrix_contract.py",
-            "tests/contracts/test_dcems_vendor_contract.py",
-            "tests/storage_service/queries/test_reconcile_unit.py",
-        ),
+        RELEASE_MATRIX,
         output=str(evidence_dir / "e2e-matrix-contract.xml") if evidence_dir else None,
     )
     return static_ok and collected and functional == matrix == "PASS"
@@ -786,10 +793,10 @@ def merge_gate(paths: list[str]) -> bool:
                     *available,
                     "--import-mode=importlib",
                     "-q",
-                    # 受影响范围全目标执行：只筛掉 e2e/hardware，
+                    # 受影响范围执行全部开发目标，
                     # 不得按 functional 单目标漏掉 reliability/performance 用例。
                     "-m",
-                    "not e2e and not hardware",
+                    DEVELOPMENT_MARKER,
                 ),
             )
         )

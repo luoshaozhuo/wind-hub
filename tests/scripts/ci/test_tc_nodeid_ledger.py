@@ -10,15 +10,9 @@ never allowed to impersonate a cross-module TC claim.
 
 from __future__ import annotations
 
-import subprocess
-import sys
-from pathlib import Path
-
 import pytest
 
 pytestmark = [pytest.mark.module, pytest.mark.functional]
-
-ROOT = Path(__file__).resolve().parents[3]
 
 # TC ID -> every collected nodeid that must exist for that TC.
 LEDGER: dict[str, tuple[str, ...]] = {
@@ -457,24 +451,7 @@ FORMAL_FILES = (
 DESIGN_TC_GAPS: frozenset[str] = frozenset()
 
 
-def _collected() -> set[str]:
-    result = subprocess.run(
-        [sys.executable, "-m", "pytest", "tests", "--collect-only", "-q"],
-        cwd=ROOT,
-        capture_output=True,
-        text=True,
-        check=True,
-        timeout=120,
-    )
-    return {
-        line.strip()
-        for line in result.stdout.splitlines()
-        if line.startswith("tests/") and "::" in line
-    }
-
-
-def test_every_formal_tc_keeps_its_collected_entrypoints() -> None:
-    collected = _collected()
+def test_every_formal_tc_keeps_its_collected_entrypoints(collected: set[str]) -> None:
     missing = {
         tc: [node for node in nodes if node not in collected] for tc, nodes in LEDGER.items()
     }
@@ -482,8 +459,7 @@ def test_every_formal_tc_keeps_its_collected_entrypoints() -> None:
     assert not missing, f"TC entrypoints drifted from the pytest tree: {missing}"
 
 
-def test_every_formal_test_belongs_to_a_claimed_tc() -> None:
-    collected = _collected()
+def test_every_formal_test_belongs_to_a_claimed_tc(collected: set[str]) -> None:
     claimed = {node for nodes in LEDGER.values() for node in nodes}
     orphans = sorted(
         node for node in collected if node.startswith(FORMAL_FILES) and node not in claimed

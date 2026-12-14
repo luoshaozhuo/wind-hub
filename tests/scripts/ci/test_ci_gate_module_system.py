@@ -219,7 +219,38 @@ def test_merge_gate_selects_energy_manager_and_skips_full_e2e(monkeypatch) -> No
     assert any("tests/energy_manager" in command for command in joined)
     assert all("tests/e2e" not in command for command in joined)
     # 受影响范围执行不得只跑 functional——reliability/performance 用例同样在册。
-    assert any("not e2e and not hardware" in command for command in joined)
+    assert "not e2e and not hardware and not requires_int_manifest" in pytest_commands[0]
+
+
+def test_fast_deduplicates_targets_and_keeps_local_cross_module(monkeypatch) -> None:
+    commands = []
+
+    def capture(checks) -> bool:
+        commands.extend(checks)
+        return True
+
+    monkeypatch.setattr(ci_gate, "_run_many", capture)
+    assert ci_gate.fast_gate("backend-tests", "functional,functional,reliability")
+    assert [label for label, _ in commands] == ["functional", "reliability"]
+    for label, command in commands:
+        assert command[-1] == f"{label} and not e2e and not hardware and not requires_int_manifest"
+
+
+def test_pr_keeps_contract_directory_when_matrix_is_requested(monkeypatch) -> None:
+    commands = []
+
+    def capture(label, command) -> bool:
+        commands.append(command)
+        return True
+
+    monkeypatch.setattr(ci_gate, "_run", capture)
+    assert ci_gate.pr_gate("integration-rpc,system-e2e")
+    assert "tests/contracts" in commands[0]
+    assert "tests/configuration_service" in commands[0]
+    assert not any(arg.startswith("tests/contracts/") for arg in commands[0])
+    monkeypatch.setitem(ci_gate.PR_TARGETS, "missing", ("tests/missing_ci_test.py",))
+    assert not ci_gate.pr_gate("integration-rpc,missing")
+    assert len(commands) == 1
 
 
 @pytest.mark.parametrize("gate", ["performance", "soak"])
@@ -276,9 +307,19 @@ def test_release_runs_all_stages_and_requires_each_to_pass(
         if label == "backend-full":
             assert paths == ("tests",)
             assert marker == "functional and not hardware"
-            assert kwargs["extra_args"] == ("--ignore=tests/e2e",)
+            assert kwargs["extra_args"] == (
+                "--ignore=tests/e2e",
+                "--ignore=tests/contracts/test_d10_matrix_contract.py",
+                "--ignore=tests/contracts/test_dcems_vendor_contract.py",
+                "--ignore=tests/storage_service/queries/test_reconcile_unit.py",
+            )
         else:
-            assert len(paths) == 3
+            assert not marker
+            assert paths == (
+                "tests/contracts/test_d10_matrix_contract.py",
+                "tests/contracts/test_dcems_vendor_contract.py",
+                "tests/storage_service/queries/test_reconcile_unit.py",
+            )
         return ("BLOCKED" if label == blocked else "PASS"), {}
 
     monkeypatch.setattr(ci_gate, "_run", run)
