@@ -105,13 +105,12 @@ export const graphById = Object.fromEntries(graph.map((item) => [item[0], item])
 export const nodeTitle = (id: PanelId) => (id === 'global' ? '全局参数' : graphById[id][1])
 export const isEditable = (id: PanelId) =>
   id === 'global' || !['outside', 'fixed'].includes(graphById[id][2])
-export type FlowTone = 'p' | 'q' | 'feedback' | 'shared' | 'external'
+export type NodeTone = 'p' | 'q' | 'shared' | 'neutral'
 const feedbackNodes: readonly NodeId[] = ['redis', 'devices', 'collector', 'sink', 'tracking']
-export function nodeTone(id: NodeId): FlowTone {
+export function nodeTone(id: NodeId): NodeTone {
   if (id.startsWith('p-')) return 'p'
   if (id.startsWith('q-')) return 'q'
-  if (feedbackNodes.includes(id)) return 'feedback'
-  return graphById[id][2] === 'outside' ? 'external' : 'shared'
+  return feedbackNodes.includes(id) || graphById[id][2] === 'outside' ? 'neutral' : 'shared'
 }
 
 export const stepDescriptions: Partial<Record<PanelId, string>> = {
