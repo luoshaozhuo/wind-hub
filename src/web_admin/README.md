@@ -44,3 +44,9 @@ npm run format:check
 ### 前端样式规范
 
 当前[前端编码规则](../../ai_shared/rules/frontend.md)。页面复用 `src/styles/typography.css`、`src/styles/tokens/` 和 `src/styles/element/`，不为单页定义字号或主题。
+
+### 在 Admin 从零创建原生 SQLite
+
+在「基本配置 → 项目设定 → 原生配置库」新建或打开草稿。Schema 2.1.0 对应仓库发布版 Config Service（参考提交 `314163eb`），Schema 1.0.0 对应此 Web Admin 分支的配套 Config Service；不能只改版本号。空模板来自仓库原生 DDL 和版本对应的发布迁移，保留系统字典与 `configuration` 自身记录，不保留示例风场、业务点、设备、服务实例或任务。Compose 的部署配置独立维护。
+
+在项目设定添加风场；数据字典维护物理量、单位、业务点；测点配置维护点表、测点集、定义、归属与分组；设备相关页维护型号、分组和实例。系统监控的服务配置维护原生服务绑定，任务配置编辑同库五类任务。成功保存到浏览器草稿后回项目设定校验并导出。这个静态 Mock 不下发、不能替代模块专用配置验证，也不会访问生产服务。原有 Mock 草稿不因切换而覆盖。

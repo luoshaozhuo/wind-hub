@@ -1,0 +1,471 @@
+import type { Database, Value } from 'sql.js'
+import { allowed, childKey, childTables, readonlyTables, type Table } from './catalog'
+import resourceContracts from './contracts.json'
+import template10 from './template-1.0.0.sql?raw'
+import template21 from './template-2.1.0.sql?raw'
+
+export type Version = '1.0.0' | '2.1.0'
+export type Row = Record<string, Value>
+export type Input = Record<string, string | null>
+export type Column = {
+  name: string
+  type: string
+  required: boolean
+  defaultSql: string | null
+  key: number
+  reference?: [string, string]
+}
+export type Snapshot = {
+  hash: string
+  version: Version
+  bytes: Uint8Array<ArrayBuffer>
+  farms: { id: string; name: string }[]
+}
+const templates = { '1.0.0': template10, '2.1.0': template21 }
+const quote = (x: string) => '"' + x.replace(/"/g, '""') + '"'
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+let engine: ReturnType<typeof init> | undefined
+async function init() {
+  const [{ default: sql }, { default: wasm }] = await Promise.all([
+    import('sql.js'),
+    import('sql.js/dist/sql-wasm.wasm?url'),
+  ])
+  return sql({ locateFile: () => wasm })
+}
+const getEngine = () =>
+  (engine ??= init().catch((error) => {
+    engine = undefined
+    throw error
+  }))
+function query(db: Database, sql: string, args: Value[] = []) {
+  if (!args.length) return db.exec(sql)[0]?.values ?? []
+  const statement = db.prepare(sql, args)
+  try {
+    const result: Value[][] = []
+    while (statement.step()) result.push(statement.get())
+    return result
+  } finally {
+    statement.free()
+  }
+}
+function rows(db: Database, sql: string, args: Value[] = []) {
+  // Obtain column names through SQLite's parser even when a result happens to be empty.
+  const statement = db.prepare(sql, args)
+  try {
+    const names = statement.getColumnNames()
+    const result: Row[] = []
+    while (statement.step())
+      result.push(Object.fromEntries(statement.get().map((v, i) => [names[i]!, v])))
+    return result
+  } finally {
+    statement.free()
+  }
+}
+const schema = (db: Database) =>
+  query(
+    db,
+    "SELECT type, name, tbl_name, sql FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*' ORDER BY type,name",
+  )
+function versionOf(db: Database): Version {
+  const value = query(db, 'SELECT version FROM meta_db_version')
+  if (same(value, [['2.1.0']])) return '2.1.0'
+  if (same(value, [['1.0.0']])) return '1.0.0'
+  throw Error('此文件不是受支持的 WindHub 配置库（1.0.0 / 2.1.0）。')
+}
+function basicIntegrity(db: Database) {
+  if (!same(query(db, 'PRAGMA quick_check(1)'), [['ok']])) throw Error('SQLite 完整性检查失败。')
+  if (query(db, 'PRAGMA foreign_key_check').length) throw Error('存在无效引用，请先补齐关联记录。')
+  if (!same(query(db, 'SELECT id FROM serv_configuration ORDER BY id'), [['configuration']]))
+    throw Error('配置库必须包含唯一的 configuration 自身记录。')
+}
+function validateResourceContracts(db: Database) {
+  for (const [message, sql] of resourceContracts) {
+    const bad = query(db, sql!)[0]?.[0]
+    if (bad !== undefined) throw Error(message + '：' + String(bad))
+  }
+  for (const [table, field, key] of [
+    ['inst_device', 'protocol', 'id'],
+    ['inst_sink', 'target_type', 'id'],
+  ] as const) {
+    const extensions = childTables[table]!
+    const ownerKey = Object.keys(childKey[table]!)[0]!
+    for (const [type, ext] of Object.entries(extensions)) {
+      const bad = query(
+        db,
+        `SELECT p.${key} FROM ${table} p LEFT JOIN ${ext} e ON e.${ownerKey}=p.${key}
+        WHERE (p.${field}=? AND e.${ownerKey} IS NULL) OR (p.${field}<>? AND e.${ownerKey} IS NOT NULL) LIMIT 1`,
+        [type, type],
+      )[0]?.[0]
+      if (bad !== undefined) throw Error('协议扩展与主记录不一致：' + String(bad))
+    }
+  }
+  if (versionOf(db) === '2.1.0') {
+    const owners = new Map<string, string>()
+    const targets = query(
+      db,
+      `SELECT t.sink_service_id, i.target_type, i.hostname, i.ip, i.port, k.bootstrap_servers
+      FROM task_delivery t JOIN serv_sink s ON s.id=t.sink_service_id JOIN inst_sink i ON i.id=t.sink_id
+      LEFT JOIN inst_sink_ext_kafka k ON k.sink_id=i.id WHERE t.enabled=1 AND s.enabled=1 AND i.enabled=1`,
+    )
+    for (const [service, kind, host, ip, port, brokers] of targets) {
+      let endpoints: string[]
+      if (kind === 'kafka') {
+        const values: unknown = JSON.parse(String(brokers))
+        if (
+          !Array.isArray(values) ||
+          !values.length ||
+          values.some((v) => typeof v !== 'string' || !v.trim())
+        )
+          throw Error('Kafka 输出缺少有效的 Broker 列表。')
+        endpoints = values.map((v) => v.trim().toLowerCase())
+      } else
+        endpoints = [host, ip]
+          .filter((v) => typeof v === 'string' && v.trim())
+          .map((v) => String(v).trim().toLowerCase() + ':' + port)
+      for (const endpoint of endpoints) {
+        const key = String(kind) + ':' + endpoint
+        const owner = owners.get(key)
+        if (owner && owner !== service) throw Error('同一输出地址分配给多个分发服务：' + endpoint)
+        owners.set(key, String(service))
+      }
+    }
+  }
+}
+export async function validateForExport(file: Snapshot) {
+  await openConfig(file.bytes)
+  return withDb(file, (db) => validateResourceContracts(db))
+}
+async function snapshot(db: Database, version: Version): Promise<Snapshot> {
+  const farms = query(db, 'SELECT id, name FROM dev_farm ORDER BY id').map(([id, name]) => ({
+    id: String(id),
+    name: String(name),
+  }))
+  const bytes = Uint8Array.from(db.export())
+  if (bytes.length > 16 * 1024 * 1024) throw Error('草稿超过 16 MiB，原有配置库未被替换。')
+  const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (x) =>
+    x.toString(16).padStart(2, '0'),
+  ).join('')
+  return { hash, bytes, version, farms }
+}
+export async function newConfig(version: Version) {
+  const { Database } = await getEngine()
+  const db = new Database()
+  try {
+    db.run(templates[version])
+    basicIntegrity(db)
+    return await snapshot(db, version)
+  } finally {
+    db.close()
+  }
+}
+export async function openConfig(bytes: Uint8Array<ArrayBuffer>) {
+  if (
+    bytes.length > 16 * 1024 * 1024 ||
+    new TextDecoder().decode(bytes.slice(0, 16)) !== 'SQLite format 3\0'
+  )
+    throw Error('请选择不超过 16 MiB 的完整 SQLite 文件。')
+  const { Database } = await getEngine(),
+    db = new Database(bytes)
+  try {
+    db.run('PRAGMA trusted_schema=OFF;PRAGMA query_only=ON')
+    const tableDefinition = query(
+      db,
+      "SELECT type,sql FROM sqlite_schema WHERE name='meta_db_version'",
+    )
+    if (
+      tableDefinition[0]?.[0] !== 'table' ||
+      !/^CREATE TABLE\b/i.test(String(tableDefinition[0]?.[1]))
+    )
+      throw Error('缺少有效的配置库版本表。')
+    const version = versionOf(db),
+      template = new Database()
+    try {
+      template.run(templates[version])
+      if (!same(schema(db), schema(template)))
+        throw Error('结构与当前版本模板不一致，未替换原生草稿。')
+    } finally {
+      template.close()
+    }
+    basicIntegrity(db)
+    const result = await snapshot(db, version)
+    const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (x) =>
+      x.toString(16).padStart(2, '0'),
+    ).join('')
+    return { ...result, bytes, hash }
+  } finally {
+    db.close()
+  }
+}
+async function withDb<T>(file: Snapshot, action: (db: Database) => T | Promise<T>) {
+  const { Database } = await getEngine(),
+    db = new Database(file.bytes)
+  try {
+    return await action(db)
+  } finally {
+    db.close()
+  }
+}
+export function tableColumns(db: Database, table: Table): Column[] {
+  if (!allowed(table)) throw Error('不支持的配置表。')
+  const links = query(db, 'PRAGMA foreign_key_list(' + quote(table) + ')')
+  const groups = new Map<Value, number>()
+  links.forEach(([id]) => groups.set(id!, (groups.get(id!) ?? 0) + 1))
+  const refs = Object.fromEntries(
+    links
+      .filter(([id, , t, , key]) => groups.get(id!) === 1 && t && key)
+      .map(([, , t, col, key]) => [String(col), [String(t), String(key)] as [string, string]]),
+  )
+  return query(db, 'PRAGMA table_info(' + quote(table) + ')').map(
+    ([, name, type, required, def, key]) => ({
+      name: String(name),
+      type: String(type),
+      required: required === 1 || Number(key) > 0,
+      defaultSql: def === null ? null : String(def),
+      key: Number(key),
+      reference: refs[String(name)],
+    }),
+  )
+}
+const parents: Partial<Record<Table, [string, string]>> = {
+  task_collector: ['serv_collector', 'collector_id'],
+  task_delivery: ['serv_sink', 'sink_service_id'],
+  task_gateway: ['serv_gateway', 'gateway_id'],
+  task_commander: ['serv_commander', 'commander_id'],
+  task_data_generator: ['serv_data_generator', 'generator_id'],
+  serv_energy_manager_mode: ['serv_energy_manager', 'service_id'],
+  serv_energy_manager_policy: ['serv_energy_manager', 'service_id'],
+  serv_energy_manager_device: ['serv_energy_manager', 'service_id'],
+  serv_energy_manager_point: ['serv_energy_manager', 'service_id'],
+}
+export async function getTable(
+  file: Snapshot,
+  table: Table,
+  farm: string,
+  search: string,
+  page: number,
+) {
+  return withDb(file, (db) => {
+    const columns = tableColumns(db, table),
+      scope = parents[table],
+      filters: string[] = [],
+      args: Value[] = []
+    if (!columns.length) throw Error('当前 SQLite 版本不包含此表。')
+    if (columns.some((c) => c.name === 'farm_id')) {
+      filters.push('farm_id=?')
+      args.push(farm)
+    } else if (scope) {
+      filters.push(quote(scope[1]) + ' IN (SELECT id FROM ' + quote(scope[0]) + ' WHERE farm_id=?)')
+      args.push(farm)
+    }
+    if (search) {
+      const pat = '%' + search.replace(/[\\%_]/g, (x) => '\\' + x) + '%'
+      const cols = columns.filter((c) => c.type !== 'BLOB')
+      if (cols.length) {
+        filters.push(
+          '(' +
+            cols.map((c) => 'CAST(' + quote(c.name) + " AS TEXT) LIKE ? ESCAPE '\\'").join(' OR ') +
+            ')',
+        )
+        args.push(...cols.map(() => pat))
+      }
+    }
+    const where = filters.length ? ' WHERE ' + filters.join(' AND ') : '',
+      from = ' FROM ' + quote(table) + where
+    const total = Number(query(db, 'SELECT count(*)' + from, args)[0]?.[0])
+    const sorted = columns.filter((c) => c.key).sort((a, b) => a.key - b.key)
+    const data = rows(
+      db,
+      'SELECT *' +
+        from +
+        (sorted.length ? ' ORDER BY ' + sorted.map((c) => quote(c.name)).join(',') : '') +
+        ' LIMIT 40 OFFSET ?',
+      [...args, Math.max(page - 1, 0) * 40],
+    )
+    return { columns, data, total, scoped: !!scope || columns.some((c) => c.name === 'farm_id') }
+  })
+}
+export function valueText(value: Value | undefined) {
+  if (value instanceof Uint8Array)
+    return Array.from(value, (b) => b.toString(16).padStart(2, '0')).join('')
+  return value === null || value === undefined ? '' : String(value)
+}
+function encode(col: Column, value: string | null): Value {
+  if (value === null || value.trim() === '') return null
+  if (col.type === 'INTEGER' || col.type === 'REAL') {
+    const n = Number(value)
+    if (!Number.isFinite(n) || (col.type === 'INTEGER' && !Number.isSafeInteger(n)))
+      throw Error(col.name + ' 的数字格式不正确。')
+    return n
+  }
+  if (col.type === 'BLOB') {
+    if (!/^(?:[0-9a-fA-F]{2})+$/.test(value)) throw Error(col.name + ' 必须为十六进制二进制数据。')
+    return Uint8Array.from(value.match(/../g)!, (b) => parseInt(b, 16))
+  }
+  return value
+}
+function keyWhere(cols: Column[], input: Input) {
+  const keys = cols.filter((c) => c.key)
+  if (!keys.length) throw Error('缺少记录主键。')
+  return {
+    where: keys.map((c) => quote(c.name) + ' IS ?').join(' AND '),
+    args: keys.map((c) => encode(c, input[c.name] ?? null)),
+  }
+}
+function updateRow(db: Database, table: Table, input: Input, current?: Input) {
+  const cols = tableColumns(db, table)
+  const chosen = cols.filter(
+    (c) =>
+      Object.prototype.hasOwnProperty.call(input, c.name) &&
+      (!current || !c.key) &&
+      (current || input[c.name] !== '' || c.defaultSql === null),
+  )
+  const args = chosen.map((c) => encode(c, input[c.name] ?? null))
+  chosen.forEach((c, i) => {
+    if (c.required && args[i] === null) throw Error(c.name + ' 为必填项。')
+  })
+  if (current) {
+    if (!chosen.length) return
+    const match = keyWhere(cols, current)
+    db.run(
+      'UPDATE ' +
+        quote(table) +
+        ' SET ' +
+        chosen.map((c) => quote(c.name) + '=?').join(',') +
+        ' WHERE ' +
+        match.where,
+      [...args, ...match.args],
+    )
+  } else {
+    db.run(
+      chosen.length
+        ? 'INSERT INTO ' +
+            quote(table) +
+            ' (' +
+            chosen.map((c) => quote(c.name)).join(',') +
+            ') VALUES (' +
+            chosen.map(() => '?').join(',') +
+            ')'
+        : 'INSERT INTO ' + quote(table) + ' DEFAULT VALUES',
+      args,
+    )
+  }
+}
+function selectedChild(table: Table, input: Input) {
+  return childTables[table]?.[input['protocol'] ?? input['target_type'] ?? '']
+}
+function childIdentity(table: Table, input: Input) {
+  return Object.fromEntries(
+    Object.entries(childKey[table] ?? {}).map(([k, v]) => [k, input[v] ?? null]),
+  )
+}
+export async function related(file: Snapshot, table: Table, input: Input, carried: boolean) {
+  return withDb(file, (db) => {
+    const child = selectedChild(table, input)
+    if (!child) return undefined
+    const keys = childIdentity(table, input),
+      columns = tableColumns(db, child)
+    const match = keyWhere(columns, keys)
+    const previous = carried
+      ? rows(db, 'SELECT * FROM ' + quote(child) + ' WHERE ' + match.where, match.args)[0]
+      : undefined
+    return {
+      table: child,
+      columns: columns.filter((c) => !Object.prototype.hasOwnProperty.call(keys, c.name)),
+      previous,
+    }
+  })
+}
+export async function getOptions(file: Snapshot, refs: [string, string][], farm: string) {
+  return withDb(file, (db) =>
+    Object.fromEntries(
+      refs
+        .filter(([table]) => allowed(table))
+        .map(([table, key]) => {
+          const cols = tableColumns(db, table as Table)
+          if (!cols.some((c) => c.name === key)) return [table + '.' + key, []]
+          const filtered = farm && cols.some((c) => c.name === 'farm_id')
+          return [
+            table + '.' + key,
+            query(
+              db,
+              'SELECT DISTINCT ' +
+                quote(key) +
+                ' FROM ' +
+                quote(table) +
+                (filtered ? ' WHERE farm_id=?' : '') +
+                ' ORDER BY ' +
+                quote(key) +
+                ' LIMIT 3000',
+              filtered ? [farm] : [],
+            ).map((row) => valueText(row[0])),
+          ]
+        }),
+    ),
+  )
+}
+export type Edit = {
+  table: Table
+  input: Input
+  current?: Input
+  child?: Input
+  baseUnit?: Input
+  remove?: boolean
+}
+export async function editConfig(file: Snapshot, edit: Edit) {
+  const { table, input, current } = edit
+  if (
+    !allowed(table) ||
+    readonlyTables.has(table) ||
+    Object.values(childTables).some((x) => Object.values(x).includes(table))
+  )
+    throw Error('此表不可独立编辑。')
+  return withDb(file, async (db) => {
+    db.run('PRAGMA foreign_keys=ON;BEGIN')
+    const child = selectedChild(table, current ?? input),
+      keys = childIdentity(table, current ?? input)
+    try {
+      if (edit.remove && current) {
+        if (child) {
+          const match = keyWhere(tableColumns(db, child), keys)
+          db.run('DELETE FROM ' + quote(child) + ' WHERE ' + match.where, match.args)
+        }
+        const match = keyWhere(tableColumns(db, table), current)
+        db.run('DELETE FROM ' + quote(table) + ' WHERE ' + match.where, match.args)
+      } else {
+        const constrainedKey = table === 'inst_sink' ? 'target_type' : 'protocol'
+        if (current && childTables[table] && input[constrainedKey] !== current[constrainedKey])
+          throw Error('已有记录不能直接切换协议或输出类型。')
+        updateRow(db, table, input, current)
+        if (child) {
+          if (!edit.child) throw Error('请填写对应协议或输出类型的扩展配置。')
+          const childMatch = keyWhere(tableColumns(db, child), keys)
+          const existing =
+            query(
+              db,
+              'SELECT 1 FROM ' + quote(child) + ' WHERE ' + childMatch.where,
+              childMatch.args,
+            ).length !== 0
+          updateRow(db, child, { ...edit.child, ...keys }, existing ? keys : undefined)
+        }
+        if (table === 'meta_quantity' && !current && edit.baseUnit)
+          updateRow(db, 'meta_unit', {
+            ...edit.baseUnit,
+            unit: input['base_unit'] ?? null,
+            quantity: input['name'] ?? null,
+          })
+      }
+      basicIntegrity(db)
+      if (file.version === '1.0.0')
+        db.run('UPDATE meta_config_revision SET revision=revision+1 WHERE singleton=1')
+      db.run('COMMIT')
+      return await snapshot(db, file.version)
+    } catch (error) {
+      try {
+        db.run('ROLLBACK')
+      } catch {
+        /* already rolled back by SQLite */
+      }
+      throw error
+    }
+  })
+}

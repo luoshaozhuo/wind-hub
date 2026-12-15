@@ -1,0 +1,82 @@
+<script setup lang="ts">
+import { fieldTitles } from './catalog'
+import type { Input, Column } from './database'
+defineProps<{
+  columns: Column[]
+  values: Input
+  options: Record<string, string[]>
+  editing?: boolean
+  locked?: string[]
+  free?: string[]
+}>()
+const choices: Record<string, string[]> = {
+  target_type: ['kafka', 'redis', 'gateway', 'modbus_tcp'],
+  protocol: ['ads', 'iec104', 'modbus'],
+  data_level: ['raw', 'protocol', 'business'],
+  delivery_mode: ['realtime', 'reliable'],
+  policy: ['periodic', 'on_change', 'change_with_heartbeat'],
+}
+const longFields = new Set([
+  'description',
+  'target_mappings',
+  'scenario',
+  'model_parameters',
+  'control',
+  'type_mapping',
+])
+</script>
+<template>
+  <div class="native-field-grid">
+    <el-form-item
+      v-for="c in columns"
+      :key="c.name"
+      :label="fieldTitles[c.name] ?? c.name"
+      :required="c.required && c.defaultSql === null"
+    >
+      <el-select
+        v-if="c.name === 'enabled'"
+        v-model="values[c.name]"
+        :aria-label="fieldTitles[c.name]"
+        clearable
+        :placeholder="c.defaultSql === '1' ? '默认启用' : '默认停用'"
+        ><el-option value="1" label="启用" /><el-option value="0" label="停用"
+      /></el-select>
+      <el-select-v2
+        v-else-if="
+          !free?.includes(c.name) &&
+          ((c.reference && options[c.reference.join('.')]) || choices[c.name])
+        "
+        v-model="values[c.name]"
+        :aria-label="fieldTitles[c.name] ?? c.name"
+        :options="
+          ((c.reference && options[c.reference.join('.')]) || choices[c.name] || []).map((v) => ({
+            value: v,
+            label: v,
+          }))
+        "
+        filterable
+        clearable
+        :disabled="(editing && c.key > 0) || locked?.includes(c.name)"
+      />
+      <el-input
+        v-else
+        v-model="values[c.name]"
+        :aria-label="fieldTitles[c.name] ?? c.name"
+        :type="longFields.has(c.name) || c.type === 'BLOB' ? 'textarea' : 'text'"
+        :disabled="(editing && c.key > 0) || locked?.includes(c.name)"
+        :placeholder="c.type === 'BLOB' ? '十六进制' : (c.defaultSql ?? undefined)"
+      />
+    </el-form-item>
+  </div>
+</template>
+<style scoped>
+.native-field-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(215px, 100%), 1fr));
+  gap: 0 0.9rem;
+}
+.native-field-grid :deep(.el-select),
+.native-field-grid :deep(.el-select-v2) {
+  width: 100%;
+}
+</style>

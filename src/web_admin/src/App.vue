@@ -2,6 +2,16 @@
 import { Expand, Fold } from '@element-plus/icons-vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import OverviewPage from './pages/OverviewPage.vue'
+import ProjectNativeConfig from './native-config/ProjectNativeConfig.vue'
+import NativeConfigTable from './native-config/NativeConfigTable.vue'
+import { dictionaries, points as nativePoints, taskTable } from './native-config/catalog'
+import {
+  initializeNative,
+  nativeDraft,
+  nativeFarm,
+  nativeMode,
+  selectNativeFarm,
+} from './native-config/store'
 import SystemOverviewPage from './pages/SystemOverviewPage.vue'
 import DevicesPage from './pages/DevicesPage.vue'
 import DeviceMonitorPage from './pages/DeviceMonitorPage.vue'
@@ -60,6 +70,8 @@ import {
 import type { PageId, TaskConfigTab, WorkspaceId } from './domain/workspaces'
 
 const configStore = useConfigStore()
+if (WORKBENCH_MOCK) void initializeNative()
+const nativeActive = computed(() => WORKBENCH_MOCK && nativeMode.value && !!nativeDraft.value)
 const account = useAccountPreview()
 const signedOut = computed(() => WORKBENCH_MOCK && !account.signedIn)
 const { isMobile, isDesktop } = useViewport()
@@ -137,6 +149,7 @@ const workspacePageTitle = computed(
 )
 const preview = computed(() => workspacePreview(menu.value))
 const windFarms = computed(() => {
+  if (nativeActive.value) return nativeDraft.value?.farms ?? []
   const id = configStore.systemInfo.siteId.trim()
   const base = id ? { id, name: configStore.systemInfo.siteName.trim() || id } : null
   const known = previewFarms(base)
@@ -149,12 +162,17 @@ const windFarms = computed(() => {
 })
 const activeSite = computed({
   get: () => {
+    if (nativeActive.value) return nativeFarm.value
     const selected = WORKBENCH_MOCK ? selectedPreviewFarm() : selectedSite.value
     if (WORKBENCH_MOCK && openDatabase()) return reconcileDatabaseFarm(windFarms.value, selected)
     return windFarms.value.find(({ id }) => id === selected)?.id ?? windFarms.value[0]?.id ?? ''
   },
   set: (id: string) => {
     if (id && !windFarms.value.some((site) => site.id === id)) return
+    if (nativeActive.value) {
+      selectNativeFarm(id)
+      return
+    }
     if (WORKBENCH_MOCK) selectPreviewFarm(id)
     else selectedSite.value = id
   },
@@ -376,10 +394,12 @@ const energySection = computed(() =>
           <template v-if="menu === 'Overview' && WORKBENCH_MOCK">
             <el-skeleton v-if="settingsPending" :rows="3" animated />
             <SystemOverviewPage
-              v-else-if="activeSite"
-              :key="JSON.stringify([activeSite, configStore.systemInfo.siteId.trim()])"
+              v-else-if="activeSite || nativeActive"
+              :key="
+                JSON.stringify([activeSite, configStore.systemInfo.siteId.trim(), nativeActive])
+              "
               :site-id="activeSite"
-              :seeded="activeSite === configStore.systemInfo.siteId.trim()"
+              :seeded="!nativeActive && activeSite === configStore.systemInfo.siteId.trim()"
             />
             <el-card v-else shadow="never">
               <el-empty description="尚未配置风场">
@@ -412,17 +432,56 @@ const energySection = computed(() =>
             </header>
             <el-tabs v-model="configurationTab" aria-label="配置视图">
               <el-tab-pane :label="WORKBENCH_MOCK ? '项目设定' : '项目配置'" name="project" lazy>
-                <ProjectSettingsPage
+                <div
                   v-if="WORKBENCH_MOCK && configurationTab === 'project'"
+                  class="native-project-stack"
+                >
+                  <ProjectNativeConfig />
+                  <template v-if="nativeActive">
+                    <el-select
+                      v-model="activeSite"
+                      aria-label="当前风场"
+                      placeholder="请选择原生库风场"
+                      style="max-width: 340px"
+                    >
+                      <el-option
+                        v-for="farm in windFarms"
+                        :key="farm.id"
+                        :label="farm.name"
+                        :value="farm.id"
+                      />
+                    </el-select>
+                    <NativeConfigTable :tables="['dev_farm']" />
+                  </template>
+                </div>
+                <ProjectSettingsPage
+                  v-if="WORKBENCH_MOCK && !nativeActive && configurationTab === 'project'"
                   v-model="activeSite"
                   :farms="windFarms"
                   :base-id="configStore.systemInfo.siteId.trim()"
                 />
                 <ConfigPage v-else-if="!WORKBENCH_MOCK" />
               </el-tab-pane>
+              <el-tab-pane v-if="WORKBENCH_MOCK" label="数据字典" name="dictionary" lazy>
+                <NativeConfigTable
+                  v-if="nativeActive && configurationTab === 'dictionary'"
+                  :tables="dictionaries"
+                />
+                <el-empty
+                  v-else
+                  description="先到项目设定打开或新建原生配置库，维护业务点、单位和物理量。"
+                  :image-size="52"
+                >
+                  <el-button type="primary" plain @click="openSiteConfig">前往项目设定</el-button>
+                </el-empty>
+              </el-tab-pane>
               <el-tab-pane v-if="WORKBENCH_MOCK" label="类型与分组" name="device-types" lazy>
+                <NativeConfigTable
+                  v-if="nativeActive && configurationTab === 'device-types'"
+                  :tables="['dev_model', 'dev_group']"
+                />
                 <ConfigDraftEditor
-                  v-if="configurationTab === 'device-types'"
+                  v-else-if="configurationTab === 'device-types'"
                   :key="activeSite"
                   :farm="activeSite"
                   :base="configStore.systemInfo.siteId.trim()"
@@ -430,7 +489,11 @@ const energySection = computed(() =>
                 />
               </el-tab-pane>
               <el-tab-pane v-if="WORKBENCH_MOCK" label="测点配置" name="points" lazy>
-                <template v-if="configurationTab === 'points'">
+                <NativeConfigTable
+                  v-if="nativeActive && configurationTab === 'points'"
+                  :tables="nativePoints"
+                />
+                <template v-else-if="configurationTab === 'points'">
                   <ConfigDraftEditor
                     :key="activeSite"
                     :farm="activeSite"
@@ -441,7 +504,11 @@ const energySection = computed(() =>
                 </template>
               </el-tab-pane>
               <el-tab-pane v-if="WORKBENCH_MOCK" label="设备实例" name="devices" lazy>
-                <template v-if="configurationTab === 'devices'">
+                <NativeConfigTable
+                  v-if="nativeActive && configurationTab === 'devices'"
+                  :tables="['inst_device']"
+                />
+                <template v-else-if="configurationTab === 'devices'">
                   <ConfigDraftEditor
                     :key="activeSite"
                     :farm="activeSite"
@@ -461,7 +528,11 @@ const energySection = computed(() =>
             </header>
             <el-tabs :model-value="taskTab" aria-label="任务配置视图" @tab-change="selectTaskTab">
               <el-tab-pane label="采集任务" name="collect" lazy>
-                <template v-if="taskTab === 'collect'">
+                <NativeConfigTable
+                  v-if="nativeActive && taskTab === 'collect'"
+                  :tables="[taskTable.collect]"
+                />
+                <template v-else-if="taskTab === 'collect'">
                   <ConfigDraftEditor
                     :key="activeSite"
                     :farm="activeSite"
@@ -478,7 +549,11 @@ const energySection = computed(() =>
                 </template>
               </el-tab-pane>
               <el-tab-pane label="分发任务" name="delivery" lazy>
-                <template v-if="taskTab === 'delivery'">
+                <NativeConfigTable
+                  v-if="nativeActive && taskTab === 'delivery'"
+                  :tables="[taskTable.delivery]"
+                />
+                <template v-else-if="taskTab === 'delivery'">
                   <ConfigDraftEditor
                     :key="activeSite"
                     :farm="activeSite"
@@ -501,8 +576,17 @@ const energySection = computed(() =>
                 :name="key"
                 lazy
               >
+                <NativeConfigTable
+                  v-if="
+                    nativeActive &&
+                    taskTab === key &&
+                    taskTab !== 'collect' &&
+                    taskTab !== 'delivery'
+                  "
+                  :tables="[taskTable[taskTab]]"
+                />
                 <NativeTaskPreview
-                  v-if="taskTab === key && taskTab !== 'collect' && taskTab !== 'delivery'"
+                  v-else-if="taskTab === key && taskTab !== 'collect' && taskTab !== 'delivery'"
                   :farm="activeSite"
                   :kind="taskTab"
                 />
@@ -658,6 +742,11 @@ const energySection = computed(() =>
   padding: var(--app-space-4);
 }
 
+.native-project-stack {
+  display: grid;
+  gap: 0.8rem;
+  margin-bottom: 0.8rem;
+}
 .configuration-workspace {
   min-width: 0;
   --el-color-primary: var(--app-status-info);

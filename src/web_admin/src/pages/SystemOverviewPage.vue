@@ -13,6 +13,9 @@ import {
   type Runtime,
   type Selection,
 } from '../domain/overview'
+import NativeConfigTable from '../native-config/NativeConfigTable.vue'
+import { services } from '../native-config/catalog'
+import { nativeDraft, nativeMode } from '../native-config/store'
 import ComposeDeploymentGrid from '../components/overview/ComposeDeploymentGrid.vue'
 import {
   checkMockHost,
@@ -65,7 +68,7 @@ const {
   ),
   refetchIntervalInBackground: true,
 })
-const view = ref('deployment')
+const view = ref(nativeMode.value && !props.siteId ? 'services' : 'deployment')
 const compose = ref(readCompose(farm))
 const audit = useAuditPreview()
 const account = useAccountPreview()
@@ -368,7 +371,7 @@ async function run(action: Lifecycle) {
       :closable="false"
       show-icon
     />
-    <div v-if="data || linkView" class="overview-canvas">
+    <div v-if="data || linkView || (nativeMode && nativeDraft)" class="overview-canvas">
       <el-tabs v-model="view" class="overview-tabs" aria-label="系统监控视图">
         <el-tab-pane label="应用部署" name="deployment" lazy>
           <ComposeDeploymentGrid
@@ -393,6 +396,17 @@ async function run(action: Lifecycle) {
               @select="select"
             />
           </div>
+        </el-tab-pane>
+        <el-tab-pane label="服务配置" name="services" lazy>
+          <NativeConfigTable
+            v-if="view === 'services' && nativeMode && nativeDraft"
+            :tables="services"
+          />
+          <el-empty
+            v-else
+            description="在基本配置打开原生配置库后，可编辑服务实例、消息代理与输出目标。"
+            :image-size="56"
+          />
         </el-tab-pane>
       </el-tabs>
       <OverviewInspector
