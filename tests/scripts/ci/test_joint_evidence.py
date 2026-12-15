@@ -424,7 +424,8 @@ def test_grid_phases_require_same_step_and_current_generation(tmp_path: Path) ->
     example = Path(__file__).resolve().parents[2] / "e2e/manifest.example.json"
     cases = json.loads(example.read_text())["control_cases"]
     source = {"recording_dir": str(tmp_path)}
-    now = datetime.now(UTC)
+    # 文件系统 mtime 可能略落后于 wall clock；留出余量避免新鲜度检查误跳过。
+    now = datetime.now(UTC) - timedelta(seconds=1)
     for case_id in ("CTRL-05", "CTRL-06"):
         previous = 50.0
         case = cases[case_id]
