@@ -9,6 +9,8 @@ import {
   isEditable,
   materialize,
   modeOptions,
+  nodeTone,
+  stepDescriptions,
   type Context,
 } from '../src/domain/energyParameterFlow'
 
@@ -29,6 +31,22 @@ describe('EM control parameter Mock configuration', () => {
       expect(isEditable(node)).toBe(false)
     expect(modeOptions('p-controller')).toEqual(['AGC', 'PFR', 'INR'])
     expect(modeOptions('q-controller')).toEqual(['AVC', 'PVR'])
+  })
+  it('distinguishes channel color from editing permissions and explains every actionable node', () => {
+    expect(nodeTone('p-arb')).toBe('p')
+    expect(isEditable('p-arb')).toBe(false)
+    expect(nodeTone('p-controller')).toBe('p')
+    expect(isEditable('p-controller')).toBe(true)
+    expect(nodeTone('q-arb')).toBe('q')
+    expect(nodeTone('joint')).toBe('shared')
+    expect(nodeTone('signal')).toBe('shared')
+    expect(nodeTone('tracking')).toBe('feedback')
+    expect(nodeTone('collector')).toBe('feedback')
+    expect(isEditable('collector')).toBe(false)
+    expect(nodeTone('commander')).toBe('external')
+    for (const [id, , lane] of graph)
+      if (lane !== 'outside') expect(stepDescriptions[id], id).toBeTruthy()
+    expect(stepDescriptions.global).toBeTruthy()
   })
   it('uses separate mode, device, and upper/lower draft contexts', () => {
     const up: Context = { id: 'p-allocation', mode: 'AGC', direction: 'up' }

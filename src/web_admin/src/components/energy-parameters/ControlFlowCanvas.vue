@@ -13,7 +13,14 @@ import {
 } from '@xyflow/vue'
 import { FullScreen, Setting, Lock } from '@element-plus/icons-vue'
 import '@xyflow/vue/style.css'
-import { graph, graphById, isEditable, type NodeId } from '../../domain/energyParameterFlow'
+import {
+  graph,
+  graphById,
+  isEditable,
+  nodeTone,
+  type FlowTone,
+  type NodeId,
+} from '../../domain/energyParameterFlow'
 
 defineProps<{
   dirty: Set<string>
@@ -39,11 +46,10 @@ const ports = [
   ['top-right', Position.Top],
 ] as const
 type Port = (typeof ports)[number][0]
-type Flow = 'data' | 'p' | 'q' | 'command' | 'feedback' | 'tracking'
 const route = (
   source: NodeId,
   target: NodeId,
-  flow: Flow = 'data',
+  flow: FlowTone = 'shared',
   from: Port = 'right',
   to: Port = 'left',
 ): Edge => ({
@@ -53,8 +59,8 @@ const route = (
   sourceHandle: 'out-' + from,
   targetHandle: 'in-' + to,
   type: 'process',
-  markerEnd: MarkerType.ArrowClosed,
-  class: 'flow-' + flow,
+  markerEnd: { type: MarkerType.ArrowClosed, color: 'var(--flow-' + flow + ')' },
+  class: 'flow-' + flow + (target === 'tracking' ? ' flow-tracking' : ''),
   ariaLabel: graphById[source][1] + ' → ' + graphById[target][1],
 })
 const edges = [
@@ -64,7 +70,7 @@ const edges = [
   route('state', 'available'),
   route('available', 'capability'),
   route('scheduler', 'input'),
-  route('signal', 'internal', 'data', 'bottom', 'top'),
+  route('signal', 'internal', 'shared', 'bottom', 'top'),
   route('input', 'p-arb', 'p', 'top-right', 'left-upper'),
   route('internal', 'p-arb', 'p', 'right', 'left-lower'),
   route('input', 'q-arb', 'q', 'bottom-right', 'left-lower'),
@@ -79,14 +85,14 @@ const edges = [
   route('capability', 'q-allocation', 'q', 'top-right', 'top-right'),
   route('p-allocation', 'joint', 'p', 'right', 'left-upper'),
   route('q-allocation', 'joint', 'q', 'right', 'left-lower'),
-  route('joint', 'safety', 'command'),
-  route('safety', 'commands', 'command'),
-  route('commands', 'commander', 'command'),
-  route('commander', 'devices', 'command', 'bottom', 'top'),
+  route('joint', 'safety', 'shared'),
+  route('safety', 'commands', 'shared'),
+  route('commands', 'commander', 'shared'),
+  route('commander', 'devices', 'shared', 'bottom', 'top'),
   route('devices', 'collector', 'feedback', 'left', 'right'),
   route('collector', 'sink', 'feedback', 'left', 'right'),
   route('sink', 'redis', 'feedback', 'left', 'left'),
-  route('commander', 'tracking', 'tracking', 'top', 'bottom'),
+  route('commander', 'tracking', 'feedback', 'top', 'bottom'),
 ]
 function path(edge: {
   id: string
@@ -158,10 +164,15 @@ onBeforeUnmount(() => {
     <header class="control-flow-header">
       <div class="flow-legends" aria-label="流程图图例">
         <strong>EM 控制闭环</strong>
-        <span data-key="p"><i />有功 P</span><span data-key="q"><i />无功 Q</span>
-        <span data-key="feedback"><i />采样反馈</span>
+        <span class="tone-p"><i />有功 P</span>
+        <span class="tone-q"><i />无功 Q</span>
+        <span class="tone-feedback"><i />反馈</span>
+        <span class="tone-shared"><i />共享</span>
         <span
-          ><el-icon><Lock /></el-icon> 固定／外部</span
+          ><el-icon><Setting /></el-icon> 可配置</span
+        >
+        <span
+          ><el-icon><Lock /></el-icon> 只读</span
         >
       </div>
       <el-button text :icon="FullScreen" :aria-label="buttonLabel" @click="toggleFull">{{
@@ -201,7 +212,11 @@ onBeforeUnmount(() => {
           <BaseEdge :id="edge.id" :path="path(edge)" :marker-end="edge.markerEnd" />
         </template>
         <template #node-control-stage="{ id }">
-          <div class="stage-node" :data-lane="graphById[id as NodeId][2]">
+          <div
+            class="stage-node"
+            :class="'tone-' + nodeTone(id as NodeId)"
+            :data-access="isEditable(id as NodeId) ? 'editable' : graphById[id as NodeId][2]"
+          >
             <template v-for="[port, position] in ports" :key="port">
               <Handle
                 :id="'in-' + port"
@@ -228,8 +243,10 @@ onBeforeUnmount(() => {
             >
               <span class="stage-title">
                 <strong>{{ graphById[id as NodeId][1] }}</strong>
-                <el-icon v-if="isEditable(id as NodeId)" aria-label="设置"><Setting /></el-icon>
-                <el-icon v-else aria-label="固定规则"><Lock /></el-icon>
+                <el-icon v-if="isEditable(id as NodeId)" class="stage-tool" aria-label="可配置"
+                  ><Setting
+                /></el-icon>
+                <el-icon v-else aria-label="固定规则，只读"><Lock /></el-icon>
               </span>
               <span class="stage-meta">{{
                 summaries[id as NodeId]?.[0] ?? graphById[id as NodeId][5]
@@ -260,6 +277,11 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .control-flow {
+  --flow-p: var(--el-color-primary);
+  --flow-q: var(--el-color-warning);
+  --flow-feedback: var(--el-color-success);
+  --flow-shared: #8060b1;
+  --flow-external: var(--el-color-info);
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   min-width: 0;
@@ -301,17 +323,24 @@ onBeforeUnmount(() => {
   height: 2px;
   background: var(--flow-tone, var(--el-color-info));
 }
-[data-key='p'],
+.tone-p,
 .control-flow-viewport :deep(.flow-p) {
-  --flow-tone: var(--el-color-primary);
+  --flow-tone: var(--flow-p);
 }
-[data-key='q'],
+.tone-q,
 .control-flow-viewport :deep(.flow-q) {
-  --flow-tone: var(--el-color-warning);
+  --flow-tone: var(--flow-q);
 }
-[data-key='feedback'],
+.tone-feedback,
 .control-flow-viewport :deep(.flow-feedback) {
-  --flow-tone: var(--el-color-success);
+  --flow-tone: var(--flow-feedback);
+}
+.tone-shared,
+.control-flow-viewport :deep(.flow-shared) {
+  --flow-tone: var(--flow-shared);
+}
+.tone-external {
+  --flow-tone: var(--flow-external);
 }
 .control-flow-viewport {
   min-width: 0;
@@ -330,20 +359,16 @@ onBeforeUnmount(() => {
   box-sizing: border-box;
   width: 136px;
   height: 79px;
-  border: 1px solid var(--app-border);
-  border-inline-start: 3px solid var(--node-tone, var(--app-border));
+  border: 2px solid var(--flow-tone);
   border-radius: var(--app-panel-radius);
-  background: var(--el-bg-color);
-}
-.stage-node[data-lane='outside'] {
   background: var(--app-bg-subtle);
+}
+.stage-node[data-access='editable'] {
+  background: color-mix(in srgb, var(--flow-tone) 15%, var(--el-bg-color));
+  border-inline-start-width: 4px;
+}
+.stage-node[data-access='outside'] {
   color: var(--el-text-color-secondary);
-}
-.stage-node[data-lane='p'] {
-  --node-tone: var(--el-color-primary);
-}
-.stage-node[data-lane='q'] {
-  --node-tone: var(--el-color-warning);
 }
 .stage-body {
   position: relative;
@@ -365,10 +390,10 @@ button.stage-body {
 }
 button.stage-body:hover,
 button.stage-body:focus-visible {
-  outline: 1px solid var(--el-color-primary);
+  outline: 1px solid var(--flow-tone);
   outline-offset: 1px;
   cursor: pointer;
-  background: var(--el-color-primary-light-9);
+  background: color-mix(in srgb, var(--flow-tone) 20%, var(--el-bg-color));
 }
 .stage-title {
   display: flex;
@@ -384,6 +409,14 @@ button.stage-body:focus-visible {
 .stage-title .el-icon {
   color: var(--el-text-color-secondary);
   font-size: 13px;
+}
+.stage-title .stage-tool {
+  background: var(--flow-tone);
+  color: white;
+  flex: none;
+  width: 17px;
+  height: 17px;
+  border-radius: var(--app-control-radius);
 }
 .stage-meta,
 .stage-detail {
@@ -430,10 +463,7 @@ button.stage-body:focus-visible {
 }
 .control-flow-viewport :deep(.vue-flow__edge-path) {
   stroke: var(--flow-tone, var(--el-color-info));
-  stroke-width: 2;
-}
-.control-flow-viewport :deep(.flow-command) {
-  --flow-tone: var(--el-text-color-secondary);
+  stroke-width: 2.6;
 }
 .control-flow-viewport :deep(.flow-tracking .vue-flow__edge-path) {
   stroke-dasharray: 6 4;

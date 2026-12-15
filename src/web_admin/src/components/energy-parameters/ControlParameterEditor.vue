@@ -19,6 +19,7 @@ import {
   modeOptions,
   nodeTitle,
   parameterFields,
+  stepDescriptions,
   type Binding,
   type Context,
   type Direction,
@@ -193,252 +194,282 @@ defineExpose({
 </script>
 
 <template>
-  <div v-if="!editable" class="editor-readonly">
-    <el-tag size="small" type="info" effect="plain">固定规则 · 只读</el-tag>
-    <ul>
+  <section class="editor-intro" aria-label="步骤说明">
+    <h3 class="app-panel-title">步骤说明</h3>
+    <p class="app-body">{{ stepDescriptions[id] }}</p>
+    <ul v-if="fixedRules[id]">
       <li v-for="rule in fixedRules[id]" :key="rule">{{ rule }}</li>
     </ul>
-  </div>
-  <div v-else class="editor-stack">
-    <template v-if="id === 'global'">
-      <el-segmented
-        v-model="scope"
-        :options="[
-          { value: 'service', label: '服务与时序' },
-          { value: 'mode', label: '模式使能' },
-          { value: 'device', label: '设备通道' },
-        ]"
-        aria-label="全局参数分类"
-      />
-    </template>
-    <div v-if="modeChoices.length && context.mode" class="editor-mode">
-      <el-segmented v-model="selectedMode" :options="modeChoices" aria-label="控制模式" />
-      <span class="app-caption">{{ modeNames[selectedMode] }}</span>
+  </section>
+  <section class="editor-stack" aria-label="配置参数">
+    <div class="editor-config-head">
+      <h3 class="app-panel-title">配置参数</h3>
+      <el-tag v-if="!editable" size="small" type="info" effect="plain">固定规则 · 只读</el-tag>
     </div>
-    <div v-if="isAllocation(id)" class="editor-mode">
-      <el-segmented
-        v-model="direction"
-        :options="[
-          { label: '上调', value: 'up' },
-          { label: '下调', value: 'down' },
-          { label: '公共参数', value: 'common' },
-        ]"
-        aria-label="分配方向"
-      />
-      <span class="app-caption">按模式分别配置上、下调；公共参数两方向共用。</span>
-    </div>
-    <template v-if="tableVisible">
-      <section class="editor-device" aria-label="设备批量配置">
-        <div class="editor-section-head">
-          <h3 class="app-panel-title">设备批量配置</h3>
-          <el-button :disabled="!selectedRows.some((row) => row !== device)" @click="batchCopy"
-            >将 {{ device }} 配置复制给所选设备</el-button
-          >
-        </div>
-        <el-table :data="tableRows" row-key="id" size="small" @selection-change="pickRows">
-          <el-table-column type="selection" reserve-selection width="38" />
-          <el-table-column label="设备" width="96">
-            <template #default="{ row }"
-              ><el-button
-                link
-                :type="row.id === device ? 'primary' : 'info'"
-                @click="device = row.id"
-                >{{ row.id }}</el-button
-              ></template
+    <p v-if="!editable" class="app-caption">本步骤无可配置参数。</p>
+    <template v-else>
+      <template v-if="id === 'global'">
+        <el-segmented
+          v-model="scope"
+          :options="[
+            { value: 'service', label: '服务与时序' },
+            { value: 'mode', label: '模式使能' },
+            { value: 'device', label: '设备通道' },
+          ]"
+          aria-label="全局参数分类"
+        />
+      </template>
+      <div v-if="modeChoices.length && context.mode" class="editor-mode">
+        <el-segmented v-model="selectedMode" :options="modeChoices" aria-label="控制模式" />
+        <span class="app-caption">{{ modeNames[selectedMode] }}</span>
+      </div>
+      <div v-if="isAllocation(id)" class="editor-mode">
+        <el-segmented
+          v-model="direction"
+          :options="[
+            { label: '上调', value: 'up' },
+            { label: '下调', value: 'down' },
+            { label: '公共参数', value: 'common' },
+          ]"
+          aria-label="分配方向"
+        />
+        <span class="app-caption">按模式分别配置上、下调；公共参数两方向共用。</span>
+      </div>
+      <template v-if="tableVisible">
+        <section class="editor-device" aria-label="设备批量配置">
+          <div class="editor-section-head">
+            <h3 class="app-panel-title">设备批量配置</h3>
+            <el-button :disabled="!selectedRows.some((row) => row !== device)" @click="batchCopy"
+              >将 {{ device }} 配置复制给所选设备</el-button
             >
+          </div>
+          <el-table :data="tableRows" row-key="id" size="small" @selection-change="pickRows">
+            <el-table-column type="selection" reserve-selection width="38" />
+            <el-table-column label="设备" width="96">
+              <template #default="{ row }"
+                ><el-button
+                  link
+                  :type="row.id === device ? 'primary' : 'info'"
+                  @click="device = row.id"
+                  >{{ row.id }}</el-button
+                ></template
+              >
+            </el-table-column>
+            <el-table-column
+              v-for="spec in tableSpecs"
+              :key="spec.key"
+              :label="spec.label + (spec.unit ? ' (' + spec.unit + ')' : '')"
+              :min-width="spec.options ? 130 : 100"
+            >
+              <template #default="{ row }">
+                <ParameterField
+                  compact
+                  :spec="spec"
+                  :value="row.group.values[spec.key]"
+                  @update="setValue(spec.key, $event, { ...context, device: row.id })"
+                />
+              </template>
+            </el-table-column>
+          </el-table>
+          <div class="editor-section-head editor-scope-label">
+            <strong>{{ device }} · 详细参数</strong>
+            <span v-if="id === 'commands'" class="app-caption"
+              >复制保留各设备原有的 Commander 测点映射。</span
+            >
+          </div>
+        </section>
+      </template>
+      <div v-if="algorithm.length" class="algorithm-fields">
+        <ParameterField
+          v-for="f in algorithm"
+          :key="f.key"
+          :spec="f"
+          :value="current.values[f.key]"
+          @update="setValue(f.key, $event)"
+        />
+      </div>
+      <el-form v-if="parameters.length" class="editor-grid" @submit.prevent>
+        <ParameterField
+          v-for="f in parameters"
+          :key="f.key"
+          :spec="f"
+          :value="current.values[f.key]"
+          @update="setValue(f.key, $event)"
+        />
+      </el-form>
+      <section v-if="current.bindings" aria-label="测点绑定表">
+        <div class="editor-section-head">
+          <h3 class="app-panel-title">全场与设备测点</h3>
+          <el-button :icon="Plus" @click="addBinding">添加测点</el-button>
+        </div>
+        <el-table :data="current.bindings" row-key="id" size="small">
+          <el-table-column label="范围" width="77">
+            <template #default="{ row, $index }"
+              ><el-select
+                :model-value="row.scope"
+                aria-label="测点范围"
+                @update:model-value="updateBinding($index, 'scope', $event)"
+              >
+                <el-option label="全场" value="全场" /><el-option
+                  label="设备"
+                  value="设备"
+                /> </el-select
+            ></template>
           </el-table-column>
           <el-table-column
-            v-for="spec in tableSpecs"
-            :key="spec.key"
-            :label="spec.label + (spec.unit ? ' (' + spec.unit + ')' : '')"
-            :min-width="spec.options ? 130 : 100"
+            v-for="[field, label, width] in [
+              ['signal', '测点', 92],
+              ['point', '业务点映射', 138],
+              ['redis', 'Redis Key', 135],
+              ['unit', '单位', 62],
+            ] as const"
+            :key="field"
+            :label="label"
+            :min-width="width"
           >
-            <template #default="{ row }">
-              <ParameterField
-                compact
-                :spec="spec"
-                :value="row.group.values[spec.key]"
-                @update="setValue(spec.key, $event, { ...context, device: row.id })"
-              />
-            </template>
+            <template #default="{ row, $index }"
+              ><el-input
+                :model-value="row[field]"
+                :aria-label="label"
+                @update:model-value="updateBinding($index, field, $event)"
+            /></template>
           </el-table-column>
+          <el-table-column label="有效期 (s)" width="83"
+            ><template #default="{ row, $index }"
+              ><el-input-number
+                :model-value="row.ttl"
+                :controls="false"
+                aria-label="有效期（s）"
+                @update:model-value="updateBinding($index, 'ttl', $event ?? NaN)" /></template
+          ></el-table-column>
+          <el-table-column label="" width="50"
+            ><template #default="{ $index }"
+              ><el-button
+                text
+                :icon="Delete"
+                aria-label="移除测点"
+                @click="
+                  put({ bindings: current.bindings?.filter((_, i) => i !== $index) })
+                " /></template
+          ></el-table-column>
         </el-table>
-        <div class="editor-section-head editor-scope-label">
-          <strong>{{ device }} · 详细参数</strong>
-          <span v-if="id === 'commands'" class="app-caption"
-            >复制保留各设备原有的 Commander 测点映射。</span
-          >
-        </div>
       </section>
-    </template>
-    <div v-if="algorithm.length" class="algorithm-fields">
-      <ParameterField
-        v-for="f in algorithm"
-        :key="f.key"
-        :spec="f"
-        :value="current.values[f.key]"
-        @update="setValue(f.key, $event)"
-      />
-    </div>
-    <el-form v-if="parameters.length" class="editor-grid" @submit.prevent>
-      <ParameterField
-        v-for="f in parameters"
-        :key="f.key"
-        :spec="f"
-        :value="current.values[f.key]"
-        @update="setValue(f.key, $event)"
-      />
-    </el-form>
-    <section v-if="current.bindings" aria-label="测点绑定表">
-      <div class="editor-section-head">
-        <h3 class="app-panel-title">全场与设备测点</h3>
-        <el-button :icon="Plus" @click="addBinding">添加测点</el-button>
-      </div>
-      <el-table :data="current.bindings" row-key="id" size="small">
-        <el-table-column label="范围" width="77">
-          <template #default="{ row, $index }"
-            ><el-select
-              :model-value="row.scope"
-              aria-label="测点范围"
-              @update:model-value="updateBinding($index, 'scope', $event)"
-            >
-              <el-option label="全场" value="全场" /><el-option
-                label="设备"
-                value="设备"
-              /> </el-select
-          ></template>
-        </el-table-column>
-        <el-table-column
-          v-for="[field, label, width] in [
-            ['signal', '测点', 92],
-            ['point', '业务点映射', 138],
-            ['redis', 'Redis Key', 135],
-            ['unit', '单位', 62],
-          ] as const"
-          :key="field"
-          :label="label"
-          :min-width="width"
-        >
-          <template #default="{ row, $index }"
-            ><el-input
-              :model-value="row[field]"
-              :aria-label="label"
-              @update:model-value="updateBinding($index, field, $event)"
-          /></template>
-        </el-table-column>
-        <el-table-column label="有效期 (s)" width="83"
-          ><template #default="{ row, $index }"
-            ><el-input-number
-              :model-value="row.ttl"
-              :controls="false"
-              aria-label="有效期（s）"
-              @update:model-value="updateBinding($index, 'ttl', $event ?? NaN)" /></template
-        ></el-table-column>
-        <el-table-column label="" width="50"
-          ><template #default="{ $index }"
-            ><el-button
-              text
-              :icon="Delete"
-              aria-label="移除测点"
-              @click="
-                put({ bindings: current.bindings?.filter((_, i) => i !== $index) })
-              " /></template
-        ></el-table-column>
-      </el-table>
-    </section>
-    <section v-if="current.curve" aria-label="风机功率曲线编辑">
-      <div class="editor-section-head">
-        <h3 class="app-panel-title">风机功率曲线</h3>
-        <el-button :icon="Plus" @click="addKnot">添加曲线点</el-button>
-      </div>
-      <ParameterPreview kind="wind" :group="current" @move="moveKnot" />
-      <el-table :data="current.curve" size="small">
-        <el-table-column label="风速 (m/s)"
-          ><template #default="{ row, $index }"
-            ><el-input-number
-              :model-value="row.wind"
-              :controls="false"
-              :aria-label="'风速点 ' + ($index + 1)"
-              @update:model-value="curveCell($index, 'wind', $event)" /></template
-        ></el-table-column>
-        <el-table-column label="功率 (kW)"
-          ><template #default="{ row, $index }"
-            ><el-input-number
-              :model-value="row.power"
-              :controls="false"
-              :aria-label="'功率点 ' + ($index + 1)"
-              @update:model-value="curveCell($index, 'power', $event)" /></template
-        ></el-table-column>
-        <el-table-column width="54"
-          ><template #default="{ $index }"
-            ><el-button
-              text
-              :icon="Delete"
-              aria-label="移除曲线点"
-              @click="put({ curve: current.curve?.filter((_, i) => i !== $index) })" /></template
-        ></el-table-column>
-      </el-table>
-      <p class="app-caption">
-        按风速从小到大输入，0～80 m/s；功率单位为 kW。可在表内输入，也可拖动曲线点。
+      <section v-if="current.curve" aria-label="风机功率曲线编辑">
+        <div class="editor-section-head">
+          <h3 class="app-panel-title">风机功率曲线</h3>
+          <el-button :icon="Plus" @click="addKnot">添加曲线点</el-button>
+        </div>
+        <ParameterPreview kind="wind" :group="current" @move="moveKnot" />
+        <el-table :data="current.curve" size="small">
+          <el-table-column label="风速 (m/s)"
+            ><template #default="{ row, $index }"
+              ><el-input-number
+                :model-value="row.wind"
+                :controls="false"
+                :aria-label="'风速点 ' + ($index + 1)"
+                @update:model-value="curveCell($index, 'wind', $event)" /></template
+          ></el-table-column>
+          <el-table-column label="功率 (kW)"
+            ><template #default="{ row, $index }"
+              ><el-input-number
+                :model-value="row.power"
+                :controls="false"
+                :aria-label="'功率点 ' + ($index + 1)"
+                @update:model-value="curveCell($index, 'power', $event)" /></template
+          ></el-table-column>
+          <el-table-column width="54"
+            ><template #default="{ $index }"
+              ><el-button
+                text
+                :icon="Delete"
+                aria-label="移除曲线点"
+                @click="put({ curve: current.curve?.filter((_, i) => i !== $index) })" /></template
+          ></el-table-column>
+        </el-table>
+        <p class="app-caption">
+          按风速从小到大输入，0～80 m/s；功率单位为 kW。可在表内输入，也可拖动曲线点。
+        </p>
+      </section>
+      <section v-if="id === 'capability'">
+        <div class="editor-section-head">
+          <h3 class="app-panel-title">P/Q 能力曲线</h3>
+          <span class="app-caption">按当前容量、上下限和预留实时预览</span>
+        </div>
+        <ParameterPreview kind="capability" :group="current" />
+      </section>
+      <section v-if="current.order" aria-label="设备优先级排序">
+        <div class="editor-section-head">
+          <h3 class="app-panel-title">设备优先级</h3>
+          <span class="app-caption">拖拽排序，也可使用上下按钮</span>
+        </div>
+        <ol class="ranking">
+          <li
+            v-for="(item, index) in current.order"
+            :key="item"
+            draggable="true"
+            @dragstart="startDrag($event, index, item)"
+            @dragover.prevent
+            @drop.prevent="finishDrag(index)"
+            @dragend="dragFrom = -1"
+          >
+            <el-icon><Rank /></el-icon><span>{{ index + 1 }}. {{ item }}</span>
+            <div>
+              <el-button
+                text
+                :icon="ArrowUp"
+                :disabled="index === 0"
+                :aria-label="'上移 ' + item"
+                @click="reorder(index, index - 1)"
+              /><el-button
+                text
+                :icon="ArrowDown"
+                :disabled="index === current.order.length - 1"
+                :aria-label="'下移 ' + item"
+                @click="reorder(index, index + 1)"
+              />
+            </div>
+          </li>
+        </ol>
+      </section>
+      <section v-if="id === 'tracking'">
+        <h3 class="app-panel-title">执行状态说明</h3>
+        <dl class="status-explainer">
+          <template v-for="[k, v] in statusRows" :key="k"
+            ><dt>{{ k }}</dt>
+            <dd>{{ v }}</dd></template
+          >
+        </dl>
+      </section>
+      <p v-if="focusedError || errors.length" class="editor-error" role="alert">
+        {{ focusedError || errors[0] }}
       </p>
-    </section>
-    <section v-if="id === 'capability'">
-      <div class="editor-section-head">
-        <h3 class="app-panel-title">P/Q 能力曲线</h3>
-        <span class="app-caption">按当前容量、上下限和预留实时预览</span>
-      </div>
-      <ParameterPreview kind="capability" :group="current" />
-    </section>
-    <section v-if="current.order" aria-label="设备优先级排序">
-      <div class="editor-section-head">
-        <h3 class="app-panel-title">设备优先级</h3>
-        <span class="app-caption">拖拽排序，也可使用上下按钮</span>
-      </div>
-      <ol class="ranking">
-        <li
-          v-for="(item, index) in current.order"
-          :key="item"
-          draggable="true"
-          @dragstart="startDrag($event, index, item)"
-          @dragover.prevent
-          @drop.prevent="finishDrag(index)"
-          @dragend="dragFrom = -1"
-        >
-          <el-icon><Rank /></el-icon><span>{{ index + 1 }}. {{ item }}</span>
-          <div>
-            <el-button
-              text
-              :icon="ArrowUp"
-              :disabled="index === 0"
-              :aria-label="'上移 ' + item"
-              @click="reorder(index, index - 1)"
-            /><el-button
-              text
-              :icon="ArrowDown"
-              :disabled="index === current.order.length - 1"
-              :aria-label="'下移 ' + item"
-              @click="reorder(index, index + 1)"
-            />
-          </div>
-        </li>
-      </ol>
-    </section>
-    <section v-if="id === 'tracking'">
-      <h3 class="app-panel-title">执行状态说明</h3>
-      <dl class="status-explainer">
-        <template v-for="[k, v] in statusRows" :key="k"
-          ><dt>{{ k }}</dt>
-          <dd>{{ v }}</dd></template
-        >
-      </dl>
-    </section>
-    <p v-if="focusedError || errors.length" class="editor-error" role="alert">
-      {{ focusedError || errors[0] }}
-    </p>
-  </div>
+    </template>
+  </section>
 </template>
 
 <style scoped>
+.editor-intro {
+  margin-block-end: var(--app-space-4);
+  padding: var(--app-space-3);
+  border: 1px solid var(--app-border-soft);
+  border-radius: var(--app-panel-radius);
+  background: var(--app-bg-subtle);
+}
+.editor-intro p,
+.editor-intro ul {
+  margin-block: var(--app-space-2) 0;
+}
+.editor-intro li + li {
+  margin-block-start: var(--app-space-1);
+}
+.editor-config-head {
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-2);
+}
+.editor-config-head + p {
+  margin-block: 0;
+}
 .editor-stack {
   display: grid;
   gap: var(--app-space-4);
@@ -475,9 +506,6 @@ defineExpose({
 }
 .editor-stack :deep(.el-table .el-input-number) {
   width: 100%;
-}
-.editor-readonly li {
-  margin-block: var(--app-space-2);
 }
 .editor-error {
   color: var(--el-color-danger);

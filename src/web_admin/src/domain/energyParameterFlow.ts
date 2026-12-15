@@ -105,6 +105,41 @@ export const graphById = Object.fromEntries(graph.map((item) => [item[0], item])
 export const nodeTitle = (id: PanelId) => (id === 'global' ? '全局参数' : graphById[id][1])
 export const isEditable = (id: PanelId) =>
   id === 'global' || !['outside', 'fixed'].includes(graphById[id][2])
+export type FlowTone = 'p' | 'q' | 'feedback' | 'shared' | 'external'
+const feedbackNodes: readonly NodeId[] = ['redis', 'devices', 'collector', 'sink', 'tracking']
+export function nodeTone(id: NodeId): FlowTone {
+  if (id.startsWith('p-')) return 'p'
+  if (id.startsWith('q-')) return 'q'
+  if (feedbackNodes.includes(id)) return 'feedback'
+  return graphById[id][2] === 'outside' ? 'external' : 'shared'
+}
+
+export const stepDescriptions: Partial<Record<PanelId, string>> = {
+  global:
+    '设置 EM 服务的启动策略、各模式与设备通道的使能，以及时序和资源容量。修改只存为 Mock 草稿，不影响运行控制。',
+  binding: '将 Redis 中的全场和设备业务测点绑定到 EM 输入，统一点位、单位和有效期。',
+  signal: '对采样做低通滤波和死区处理，并从频率样本估计频率变化率（RoCoF），供后续控制计算使用。',
+  state:
+    '按设备和 P/Q 通道评估是否参与分配。可设为只读、自由运行、固定出力或参与分配，并指定样机。',
+  available: '计算设备当前可用功率。可直接采用设备上报值，也可按风机功率曲线或光伏模型估算。',
+  capability:
+    '根据铭牌容量、P/Q 上下限和爬坡速度计算设备调节边界。预览反映当前选择的能力模型和预留约束。',
+  input: '接收调度目标或选择内部生成，按模式解释目标类型，并拒绝超出有效期或最大时龄的目标。',
+  internal: '从现场频率变化率或电压偏差判断是否进入惯量响应或一次调压，并按退出阈值结束响应。',
+  'p-arb': '从已使能且目标有效的有功模式中，按固定优先级选择当前模式。',
+  'q-arb': '从已使能且目标有效的无功模式中，按固定优先级选择当前模式。',
+  'p-target': '按 AGC、一次调频或惯量响应计算场站有功目标，结果送入有功控制器。',
+  'q-target': '按 AVC 或一次调压计算场站无功目标，结果送入无功控制器。',
+  'p-controller': '根据有功目标和反馈生成待分配的有功调节量，可直接跟随或使用 P、PI、PID 控制。',
+  'q-controller': '根据无功目标和反馈生成待分配的无功调节量，可直接跟随或使用 P、PI、PID 控制。',
+  'p-allocation': '将场站有功调节量分配到可参与的设备，各模式可分别设置上调和下调策略。',
+  'q-allocation': '将场站无功调节量分配到可参与的设备，各模式可分别设置上调和下调策略。',
+  joint: '用同一设备的 P/Q 能力边界联合检查有功和无功分配候选。',
+  safety: '在指令生成前检查控制权限、设备状态、配置约束和候选指令的有效性。',
+  commands: '把通过校验的分配结果转换成 Commander 业务测点指令，并区分功率跟踪和限功率语义。',
+  tracking: '从 Commander 查询每条指令的执行结果。查询超时表示结果尚未确认，不等同于执行失败。',
+}
+
 export const modeOptions = (id: PanelId): readonly Mode[] =>
   id.startsWith('p-')
     ? PA
