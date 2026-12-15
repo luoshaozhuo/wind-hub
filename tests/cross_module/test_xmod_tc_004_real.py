@@ -66,7 +66,11 @@ def test_xmod_tc_004_vendor_gateway_commander_real_plc(
         commander, generator["device_id"], int_manifest["config_hash"]
     )
     _require_modbus_g1_control_mapping(
-        ingress, generator["device_id"], dcems["control_point"], commander_port=commander_port
+        ingress,
+        generator["device_id"],
+        dcems["control_point"],
+        commander_port=commander_port,
+        expected_hash=int_manifest["config_hash"],
     )
     session = _login(dcems)
 
