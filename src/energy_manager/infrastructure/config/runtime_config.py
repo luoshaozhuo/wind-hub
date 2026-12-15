@@ -40,6 +40,7 @@ from energy_manager.domain.services.power_allocation import (
     AllocationStrategy,
     WeightBasis,
 )
+from energy_manager.infrastructure.business_units import control_unit
 from energy_manager.infrastructure.config.device_config import CompiledDevices, compile_devices
 
 
@@ -140,14 +141,14 @@ class PreparedRuntime:
 
     def farm_units(self) -> dict[str, str]:
         return {
-            point.point_role: point.unit
+            point.point_role: control_unit(point.unit)
             for point in self.dto.point_bindings
             if point.scope == "FARM" and point.redis_key
         }
 
     def device_units(self) -> dict[tuple[str, str], str]:
         return {
-            (point.device_id, point.point_role): point.unit
+            (point.device_id, point.point_role): control_unit(point.unit)
             for point in self.dto.point_bindings
             if point.scope == "DEVICE" and point.redis_key
         }
@@ -245,7 +246,7 @@ def prepare_runtime(source: CurrentRuntimeConfig) -> PreparedRuntime:
                 and point.point_role == role
                 and point.redis_key
                 and not point.commander_point_id
-                and point.unit == unit
+                and control_unit(point.unit) == unit
                 and point.channel
                 in (
                     em.CONTROL_CHANNEL_BOTH,

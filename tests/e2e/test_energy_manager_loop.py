@@ -36,6 +36,9 @@ def _power(spec: dict[str, Any], since: datetime, expected: float | None = None)
         for row in _redis(spec):
             if row["time"] < since:
                 continue
+            assert row["data_level"] == "business" and row["business_point_id"]
+            factor = {"watt": 0.001, "kilowatt": 1.0, "megawatt": 1000.0}
+            row["value"] *= factor[row["unit"]]
             if expected is None or abs(row["value"] - expected) <= float(spec["tolerance_kw"]):
                 return row
         time.sleep(0.1)

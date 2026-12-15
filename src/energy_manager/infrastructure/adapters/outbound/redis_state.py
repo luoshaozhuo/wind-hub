@@ -14,6 +14,7 @@ from datetime import datetime
 from typing import Any
 
 from energy_manager.domain.value_objects.device import Sample
+from energy_manager.infrastructure.business_units import business_number, control_unit
 
 
 class RedisStateError(ValueError):
@@ -28,6 +29,28 @@ def _command(*parts: str) -> bytes:
     return b"".join(chunks)
 
 
+_CONTROL_UNITS = {
+    **dict.fromkeys(
+        (
+            "p_meas",
+            "p_fb",
+            "p_avail_rep",
+            "p_min_rep",
+            "p_max_rep",
+            "p_ch_max",
+            "p_dis_max",
+            "p_agc",
+        ),
+        "kW",
+    ),
+    **dict.fromkeys(("q_meas", "q_fb", "q_min_rep", "q_max_rep", "q_avc"), "kvar"),
+    "u_meas": "V",
+    "u_ref": "V",
+    "f_meas": "Hz",
+    "rocof": "Hz/s",
+}
+
+
 @dataclass(frozen=True, slots=True)
 class RedisPoint:
     farm_id: str
@@ -36,6 +59,33 @@ class RedisPoint:
     redis_key: str
     valid_for_s: float
     unit: str
+    business_point_id: str = ""
+
+    def business_value(self, payload: dict[str, Any]) -> float | bool | str:
+        """拒绝旧协议值、业务点错配和跨物理量输入。"""
+        identity = payload.get("business_point_id")
+        unit = payload.get("unit")
+        if (
+            payload.get("data_level") != "business"
+            or not isinstance(identity, str)
+            or not identity.strip()
+            or (self.business_point_id and self.business_point_id != identity)
+            or not isinstance(unit, str)
+            or not unit
+            or control_unit(unit) != control_unit(self.unit)
+        ):
+            raise RedisStateError("invalid Sink business binding")
+        value = payload["value"]
+        target = control_unit(self.unit)
+        if target in {"kW", "kvar", "V", "Hz", "Hz/s"}:
+            if type(value) not in (int, float):
+                raise RedisStateError("numeric business measurement required")
+            return business_number(value, unit, target)
+        if not isinstance(value, float | int | str):
+            raise RedisStateError("unsupported Redis sample value")
+        if isinstance(value, float | int) and not math.isfinite(value):
+            raise RedisStateError("nonfinite Redis sample")
+        return value
 
     def __post_init__(self) -> None:
         if (
@@ -43,6 +93,9 @@ class RedisPoint:
             or not self.role
             or not self.redis_key
             or not self.unit
+            or (
+                self.role in _CONTROL_UNITS and control_unit(self.unit) != _CONTROL_UNITS[self.role]
+            )
             or not math.isfinite(self.valid_for_s)
             or self.valid_for_s <= 0
         ):
@@ -136,11 +189,7 @@ class RedisStateReader:
                         or payload.get("point_id") != binding.redis_key.split(":")[-1]
                     ):
                         raise RedisStateError("Redis sample identity mismatch")
-                    raw = payload["value"]
-                    if type(raw) not in (float, int, bool, str):
-                        raise RedisStateError("unsupported Redis sample value")
-                    if isinstance(raw, float | int) and not math.isfinite(raw):
-                        raise RedisStateError("nonfinite Redis sample")
+                    raw = binding.business_value(payload)
                     original = datetime.fromisoformat(
                         str(payload["sample_time"]).replace("Z", "+00:00")
                     )
@@ -153,7 +202,7 @@ class RedisStateReader:
                         quality=quality,
                         valid_for_s=binding.valid_for_s,
                     )
-                except (KeyError, ValueError, TypeError, UnicodeDecodeError) as exc:
+                except (KeyError, ValueError, TypeError, OverflowError, UnicodeDecodeError) as exc:
                     raise RedisStateError(
                         f"invalid Redis sample for {binding.device_id}/{binding.role}"
                     ) from exc

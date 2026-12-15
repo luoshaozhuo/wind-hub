@@ -107,7 +107,7 @@ def _sink_config(service_id: str = "sink-main") -> config_pb.ServiceRuntimeConfi
     realtime.sink_service_id = service_id
     realtime.sink_id = "redis-main"
     realtime.device_group = "group-a"
-    realtime.data_level = "raw"
+    realtime.data_level = "protocol"
     realtime.delivery_mode = "realtime"
     realtime.enabled = True
     for column, value in (("policy", "periodic"), ("period_ms", 1000)):

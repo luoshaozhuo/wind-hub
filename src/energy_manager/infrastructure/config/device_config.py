@@ -29,6 +29,7 @@ from energy_manager.domain.value_objects.device import (
     DispatchPolicy,
     Interval,
 )
+from energy_manager.infrastructure.business_units import control_unit
 
 
 class DeviceConfigError(ValueError):
@@ -233,7 +234,7 @@ def compile_devices(dto: cfg.EnergyManagerRuntimeConfig) -> CompiledDevices:
             if len(matching) != 1:
                 raise DeviceConfigError("nonunique P/Q Commander binding")
             point = matching[0]
-            if point.unit != unit or not point.expected_commander_revision:
+            if control_unit(point.unit) != unit or not point.expected_commander_revision:
                 raise DeviceConfigError("unverified Commander point unit or revision")
             commands.append(
                 CommandBinding(

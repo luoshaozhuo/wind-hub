@@ -8,12 +8,10 @@ import math
 import struct
 from collections.abc import Mapping
 from datetime import UTC, datetime
-from typing import Literal, cast
+from typing import cast
 
-from contracts.sample_batch import SampleBatch, SampleItem
-from sink_service.application.business_projection import BusinessValue
+from sink_service.application.delivery_point import DeliveryCycle
 
-DataLevel = Literal["raw", "protocol", "business"]
 _QUALITY = {"not_collected", "good", "bad", "uncertain"}
 
 
@@ -85,18 +83,16 @@ def _typed_value(value: object, declared_type: str) -> tuple[str | None, object]
 
 
 def encode_kafka_wide(
-    batch: SampleBatch,
-    items: tuple[SampleItem, ...],
+    cycle: DeliveryCycle,
     *,
     device_config_id: str,
     physical_points: tuple[str, ...],
     point_types: Mapping[str, str],
-    data_level: DataLevel,
-    business_values: Mapping[str, BusinessValue] | None = None,
 ) -> bytes:
     """One immutable device-cycle record; always retain original point IDs."""
-    if data_level not in ("raw", "protocol", "business"):
-        raise ValueError("unknown Kafka data level")
+    batch = cycle.batch
+    items = batch.samples
+    data_level = cycle.data_level
     if device_config_id != batch.device_config_id or not device_config_id:
         raise ValueError("source device configuration identity mismatch")
     encode_kafka_wide_key(batch.wind_farm_id, batch.device_id)
@@ -104,7 +100,7 @@ def encode_kafka_wide(
         not items
         or not physical_points
         or len(set(physical_points)) != len(physical_points)
-        or items != batch.samples
+        or set(cycle.values) != set(physical_points)
     ):
         raise ValueError("Kafka requires one entire immutable device source batch")
     by_point = {item.point_id: item for item in items}
@@ -116,42 +112,17 @@ def encode_kafka_wide(
         raise ValueError("Kafka point set incomplete or duplicated")
     if any(item.sample_time != batch.sample_time for item in items):
         raise ValueError("Kafka source samples have inconsistent timestamps")
-    if data_level == "business":
-        if business_values is None or set(business_values) != {item.sample_id for item in items}:
-            raise ValueError("BUSINESS requires complete historical projection")
-    elif business_values is not None:
-        raise ValueError("RAW/PROTOCOL cannot include business projections")
-
     points: list[dict[str, object]] = []
     for point_id in sorted(physical_points, key=lambda name: name.encode()):
         sample = by_point[point_id]
         if sample.quality not in _QUALITY:
             raise ValueError("unsupported Kafka quality")
         missing = sample.quality == "not_collected"
-        business_point_id: str | None = None
-        unit: str | None = None
-        value: object = sample.value
-        if data_level == "raw":
-            if not missing:
-                value = sample.raw_payload_hex
-                if value is not None and (
-                    len(value) % 2 or not value or any(c not in "0123456789abcdef" for c in value)
-                ):
-                    raise ValueError("RAW requires canonical original bytes")
-                if sample.quality == "good" and value is None:
-                    raise ValueError("RAW good quality lacks original bytes")
-            else:
-                value = None
+        projection = cycle.values[point_id]
+        value: object = projection.value
+        if projection.binary:
             value_type = "bytes" if value is not None else None
         else:
-            if data_level == "business":
-                assert business_values is not None
-                projection = business_values[sample.sample_id]
-                business_point_id = projection.business_point_id
-                unit = projection.unit
-                if not business_point_id or not unit:
-                    raise ValueError("BUSINESS requires an identity and standard unit")
-                value = projection.value
             value_type, value = _typed_value(value, point_types[point_id])
         if missing:
             if value is not None:
@@ -161,8 +132,8 @@ def encode_kafka_wide(
             {
                 "point_id": point_id,
                 "sample_id": None if missing else sample.sample_id,
-                "business_point_id": business_point_id,
-                "unit": unit,
+                "business_point_id": projection.business_point_id,
+                "unit": projection.unit,
                 "quality": sample.quality,
                 "value_type": value_type,
                 "value": value,

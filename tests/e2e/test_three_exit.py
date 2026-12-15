@@ -99,9 +99,9 @@ def _tdengine(config: dict[str, Any]) -> list[dict[str, Any]]:
     assert payload.get("status") == "succ" or payload.get("code") == 0, payload
     rows = payload["data"]
     assert isinstance(rows, list)
-    assert all(len(row) == 5 for row in rows), (
-        "TDengine SQL must return device/point/time/value/quality"
-    )
+    assert all(
+        len(row) == 5 for row in rows
+    ), "TDengine SQL must return device/point/time/value/quality"
     index = int(config["quality_point_index"])
     out = []
     for row in rows:
@@ -150,9 +150,9 @@ def _dcems(config: dict[str, Any]) -> list[dict[str, Any]]:
         env=environment,
     )
     rows = [line.split("\t") for line in result.stdout.splitlines() if line]
-    assert all(len(row) == 5 for row in rows), (
-        "DCEMS SQL must return device/point/time/value/quality"
-    )
+    assert all(
+        len(row) == 5 for row in rows
+    ), "DCEMS SQL must return device/point/time/value/quality"
     assert all(
         row[0] == config["device_id"] and row[1] == config["measurement_point_id"] for row in rows
     ), "DCEMS industrial device/point identity mismatch"
@@ -198,9 +198,9 @@ def _sync_redis_get(host: str, port: int, key: str) -> bytes | None:
 
 def _redis(config: dict[str, Any]) -> list[dict[str, Any]]:
     address = os.environ[config["url_env"]]
-    assert address.startswith("redis://127.0.0.1:") or address.startswith("redis://localhost:"), (
-        "live Redis endpoint must be isolated on loopback"
-    )
+    assert address.startswith("redis://127.0.0.1:") or address.startswith(
+        "redis://localhost:"
+    ), "live Redis endpoint must be isolated on loopback"
     host_port = address.removeprefix("redis://").rstrip("/")
     host, _, port_text = host_port.rpartition(":")
     raw = _sync_redis_get(host, int(port_text), config["key"])
@@ -222,6 +222,9 @@ def _redis(config: dict[str, Any]) -> list[dict[str, Any]]:
                 point_id=value["point_id"],
             ),
             "sample_id": sample_id,
+            "data_level": value.get("data_level"),
+            "business_point_id": value.get("business_point_id"),
+            "unit": value.get("unit"),
         }
     ]
 

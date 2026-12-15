@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 import pytest
 
 from contracts.sample_batch import SampleBatch, SampleItem
+from sink_service.application.delivery_point import project_cycle
 from sink_service.infrastructure.adapters.outbound.kafka_wire import encode_kafka_wide
 from storage_service.domain.wide_record import WideRecord
 
@@ -68,12 +69,10 @@ def _point_type(value: object) -> str:
 
 def _encoded(batch: SampleBatch) -> bytes:
     return encode_kafka_wide(
-        batch,
-        batch.samples,
+        project_cycle(batch, batch.samples, "protocol"),
         device_config_id=DEVICE_CONFIG,
         physical_points=tuple(item.point_id for item in batch.samples),
         point_types={item.point_id: _point_type(item.value) for item in batch.samples},
-        data_level="protocol",
     )
 
 
@@ -105,12 +104,10 @@ def test_subset_is_rejected_instead_of_emitting_partial_history() -> None:
     batch = _batch(3)
     with pytest.raises(ValueError, match="immutable device source batch"):
         encode_kafka_wide(
-            batch,
-            batch.samples[:2],
+            project_cycle(batch, batch.samples[:2], "protocol"),
             device_config_id=DEVICE_CONFIG,
             physical_points=tuple(item.point_id for item in batch.samples),
             point_types={item.point_id: "float64" for item in batch.samples},
-            data_level="protocol",
         )
 
 
@@ -118,12 +115,10 @@ def test_empty_device_row_is_rejected() -> None:
     batch = _batch(3)
     with pytest.raises(ValueError, match="immutable device source batch"):
         encode_kafka_wide(
-            batch,
-            (),
+            project_cycle(batch, (), "protocol"),
             device_config_id=DEVICE_CONFIG,
             physical_points=(),
             point_types={},
-            data_level="protocol",
         )
 
 

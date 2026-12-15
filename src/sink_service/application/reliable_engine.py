@@ -12,7 +12,7 @@ from typing import Any, cast
 
 from contracts.sample_batch import SampleBatch, SampleItem
 from sink_service.application.delivery_definition import DeliveryDefinition
-from sink_service.application.delivery_point import DeliveryPoint
+from sink_service.application.delivery_point import DeliveryPoint, original_payload
 from sink_service.application.latency_window import LatencyWindow
 from sink_service.application.ports.reliable import ReliableMessagePort
 from sink_service.application.realtime import BatchOutcome
@@ -221,17 +221,9 @@ class ReliableDeliveryEngine:
         # point cannot create an accepted prefix or an infinite redelivery loop.
         if self._kafka_target and self._data_level == "raw":
             for item in selected:
-                if item.quality == "not_collected" or (
-                    item.quality == "bad" and item.value is None and item.raw_payload_hex is None
-                ):
-                    continue
-                raw = item.raw_payload_hex
-                if (
-                    not isinstance(raw, str)
-                    or not 2 <= len(raw) <= 4096
-                    or len(raw) % 2 != 0
-                    or any(char not in "0123456789abcdef" for char in raw)
-                ):
+                try:
+                    original_payload(item)
+                except ValueError:
                     await self._dlq_with_heartbeat(
                         message,
                         f"RAW source payload absent or invalid: {item.point_id}",

@@ -43,7 +43,9 @@ _REDIS_BATCH_CAS = (
     "local old=cjson.decode(cur);"
     "if old.sample_time>ARGV[base+2] then code=0;"
     "elseif old.sample_time==ARGV[base+2] then "
-    "if old.sample_id==ARGV[base+3] then code=2;else code=-1;end;"
+    "if old.sample_id==ARGV[base+3] and "
+    "old.data_level==cjson.decode(ARGV[base+1]).data_level "
+    "then code=2;else code=-1;end;"
     "end;end;"
     "if code==1 and ARGV[base+4]~='' then "
     "if tonumber(ARGV[base+4])<=now then code=0;end;"
@@ -228,6 +230,10 @@ class RedisOutput:
                         "device_id": sample.device_id,
                         "point_id": sample.point_id,
                         "sample_id": sample.sample_id,
+                        "point_table_id": sample.point_table_id,
+                        "data_level": sample.data_level,
+                        "business_point_id": sample.business_point_id,
+                        "unit": sample.unit,
                         "value": sample.value,
                         "quality": sample.quality,
                         "sample_time": timestamp,

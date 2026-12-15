@@ -101,7 +101,7 @@ def _config(redis_address: str, nats_url: str) -> config_pb.ServiceRuntimeConfig
     delivery.sink_id = "redis-main"
     delivery.device_group = "group-a"
     delivery.point_group = "all"
-    delivery.data_level = "raw"
+    delivery.data_level = "protocol"
     delivery.delivery_mode = "realtime"
     delivery.enabled = True
     delivery.effective_enabled = True
@@ -118,6 +118,10 @@ def _config(redis_address: str, nats_url: str) -> config_pb.ServiceRuntimeConfig
     device.farm_id = "farm-a"
     device.group = "group-a"
     device.enabled = True
+    device.device_type = "turbine"
+    device.model_id = "model-1"
+    device.ip = "127.0.0.1"
+    device.port = 502
     device.protocol = "modbus"
     device.point_table_name = "pt-1"
 
@@ -129,9 +133,16 @@ def _config(redis_address: str, nats_url: str) -> config_pb.ServiceRuntimeConfig
     point.business_point_name = "bp1"
     point.dtype = "float64"
     point.raw_unit = "watt"
-    point.raw_quantity = "power"
+    point.protocol = "modbus"
+    point.raw_dtype = "float64"
+    point.raw_unit_symbol = "W"
+    point.business_unit = "kilowatt"
+    point.business_unit_symbol = "kW"
+    point.business_scale_to_base = 1000.0
+    point.business_quantity = point.raw_quantity = "active_power"
     point.raw_scale_to_base = 1.0
-    point.scale = 1.0
+    point.scale = 2.0
+    point.offset = 16.0
     point.point_groups.append("all")
     return response
 
@@ -157,6 +168,7 @@ def _batch(response: config_pb.ServiceRuntimeConfigResponse) -> SampleBatch:
                 point_id="p1",
                 sample_id="s-real-link",
                 value=42.0,
+                raw_payload_hex="4045000000000000",
                 quality="good",
                 sample_time=now,
                 source_time=now,
@@ -166,12 +178,17 @@ def _batch(response: config_pb.ServiceRuntimeConfigResponse) -> SampleBatch:
     )
 
 
+@pytest.mark.parametrize(
+    ("level", "expected"),
+    [("protocol", 42.0), ("business", 0.1), ("raw", "4045000000000000")],
+)
 @pytest.mark.asyncio
 async def test_realtime_batch_lands_in_real_redis_through_real_nats(
-    redis_service: str, nats_service: str
+    redis_service: str, nats_service: str, level: str, expected: str | float
 ) -> None:
     """真实 NATS Core 发布的 SampleBatch 必须落到真实 Redis 的正确键上。"""
     config = _config(redis_service, nats_service)
+    config.sink.deliveries[0].data_level = level
     prefix = f"rt-{uuid4().hex}"
     for parameter in config.sink.targets[0].target_parameters:
         if parameter.column == "key_prefix":
@@ -218,7 +235,11 @@ async def test_realtime_batch_lands_in_real_redis_through_real_nats(
             await asyncio.sleep(0.05)
         assert found is not None, f"realtime sample never reached real Redis key {key}"
         payload = json.loads(found)
-        assert payload["value"] == 42.0
+        assert payload["data_level"] == level
+        assert payload["value"] == expected
+        assert payload["point_id"] == "p1"
+        assert payload["business_point_id"] == ("bp1" if level == "business" else None)
+        assert payload["unit"] == ("kilowatt" if level == "business" else None)
     finally:
         await client.close()
         await redis.close()

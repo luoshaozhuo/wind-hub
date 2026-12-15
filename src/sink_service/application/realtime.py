@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from time import monotonic
 
-from sink_service.application.delivery_point import DeliveryPoint
+from sink_service.application.business_projection import HistoricalPointTable
+from sink_service.application.delivery_point import DeliveryPoint, project_value, target_value
 from sink_service.application.latency_window import LatencyWindow
 from sink_service.application.ports.output import BatchWriter
 
@@ -57,6 +59,9 @@ class RealtimeEngine:
         max_age_ms: int | None,
         absolute_threshold: float,
         relative_threshold: float,
+        data_level: str = "protocol",
+        tables: Mapping[str, HistoricalPointTable] | None = None,
+        mappings: Mapping[tuple[str, str], tuple[tuple[str, str], ...]] | None = None,
         preserve_upstream_sample: bool = False,
         metrics_window_ms: int = 60000,
     ) -> None:
@@ -66,6 +71,13 @@ class RealtimeEngine:
             raise ValueError("invalid realtime interval or point capacity")
         if not absolute_threshold >= 0 or not relative_threshold >= 0:
             raise ValueError("negative change threshold")
+        if data_level not in {"protocol", "raw", "business"}:
+            raise ValueError("unknown realtime Delivery level")
+        if data_level == "business" and not tables:
+            raise ValueError("business Delivery requires pinned PointTables")
+        self._mappings = dict(mappings or {})
+        self._level = data_level
+        self._tables = dict(tables or {})
         self._writer = writer
         self._wind_farm_id = wind_farm_id
         self._collector_id = collector_id
@@ -162,6 +174,35 @@ class RealtimeEngine:
             not self._points or point_id in self._points
         )
 
+    def _project(self, sample: DeliveryPoint) -> DeliveryPoint:
+        """每个 Delivery 单独投影，阈值和缓存始终使用出口语义。"""
+        if sample.data_level != "protocol":
+            raise ValueError("expected unprojected protocol sample")
+        business = None
+        if self._level == "business":
+            table = self._tables.get(sample.point_table_id)
+            if table is None:
+                raise ValueError("unbound business PointTable")
+            business = table.project(sample.point_id, sample.value)
+        result = project_value(sample, self._level, business)
+        targets = self._mappings.get((sample.device_id, sample.point_id), ())
+        if self._level == "protocol" and not targets:
+            return sample
+        mapped: tuple[tuple[str, float | int | bool | str], ...] = ()
+        if targets and result.value is not None:
+            mapped = tuple(
+                (variable, target_value(result.value, conversion, result.unit))
+                for variable, conversion in targets
+            )
+        return replace(
+            sample,
+            target_values=mapped,
+            value=result.value,
+            data_level=self._level,
+            unit=result.unit,
+            business_point_id=result.business_point_id,
+        )
+
     def offer(
         self,
         sample: DeliveryPoint,
@@ -185,6 +226,12 @@ class RealtimeEngine:
         remaining = self._remaining_seconds(sample, now)
         if sample.sample_time > now or remaining <= 0:
             self.dropped_total += 1
+            return False
+        try:
+            sample = self._project(sample)
+        except ValueError as exc:
+            self.dropped_total += 1
+            self.last_error = str(exc)
             return False
         key = self._key(sample)
         authority = self._authorities.get(key)

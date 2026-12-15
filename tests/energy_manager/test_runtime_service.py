@@ -148,12 +148,18 @@ class _RespDouble:
     def sample(self, key: str) -> bytes:
         _, owner, role = key.split(":")
         device_id = "" if owner == FARM_ID else owner
-        value, _ = _READINGS[role]
+        value, unit = _READINGS[role]
+        if unit == "kW":
+            assert isinstance(value, float)
+            value, unit = value * 1000, "watt"
         return json.dumps(
             {
                 "wind_farm_id": FARM_ID,
                 "device_id": device_id,
                 "point_id": role,
+                "data_level": "business",
+                "business_point_id": role,
+                "unit": unit,
                 "value": value,
                 "quality": "GOOD",
                 "sample_time": datetime.now(UTC).isoformat(),
@@ -181,7 +187,7 @@ class _CommanderDouble(cmd_grpc.CommanderServiceServicer):
         )
         self.points[DEVICE_ID] = [
             common.PointMetadata(
-                point_id="commander-point-p", writable=True, unit="kW", revision="revision-1"
+                point_id="commander-point-p", writable=True, unit="watt", revision="revision-1"
             )
         ]
 
@@ -734,7 +740,7 @@ async def test_remote_enable_and_target_with_valid_measurements(
                 .energy_manager
             )
             assert {policy.tolerance for policy in runtime.allocation_policies} == {0.5}
-            assert abs(command.value.double_value - target.target.p_agc_kw) <= 0.5
+            assert abs(command.value.double_value / 1000 - target.target.p_agc_kw) <= 0.5
             # 用实际运行时帧关联原分配、下发和查询，不能用当前周期代替。
             async with asyncio.timeout(6):
                 receipt = energy_pb.CommandExecutionUpdate()
@@ -777,7 +783,7 @@ async def test_remote_enable_and_target_with_valid_measurements(
                         assert allocation.config_hash == receipt.dispatch_config_hash
                         (setting,) = allocation.allocations
                         assert setting.device_id == DEVICE_ID
-                        assert setting.p_set_kw == command.value.double_value
+                        assert setting.p_set_kw == command.value.double_value / 1000
                         break
                 follow_up = energy_pb.CommandExecutionUpdate()
                 assert (await executions.read()).data.Unpack(follow_up)
@@ -833,7 +839,7 @@ async def test_remote_enable_and_target_with_valid_measurements(
             previous, replacement = commander.submissions
             assert previous == batch and replacement.request_id != batch.request_id
             assert len(replacement.commands) == 1
-            assert abs(replacement.commands[0].value.double_value - 900.0) <= 0.5
+            assert abs(replacement.commands[0].value.double_value / 1000 - 900.0) <= 0.5
     finally:
         await _stop_serve(stack)
         await stack.stop_config()

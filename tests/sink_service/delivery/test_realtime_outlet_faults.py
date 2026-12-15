@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+from dataclasses import replace
 from datetime import UTC, datetime
 
 import grpc
@@ -266,8 +267,15 @@ class FakeGateway(gateway_rpc.IndustrialGatewayServiceServicer):
         )
 
 
+def _mapped(identity: str, value: float, targets: tuple[str, ...] = ("v1",)) -> DeliveryPoint:
+    return replace(
+        _sample(identity, value=value),
+        target_values=tuple((variable, value) for variable in targets),
+    )
+
+
 async def _gateway_chain(
-    *, lease_ms: int = 6000, mappings: dict[tuple[str, str], tuple[str, ...]] | None = None
+    *, lease_ms: int = 6000, targets: tuple[str, ...] = ("v1",)
 ) -> tuple[GatewayOutput, FakeGateway, grpc.aio.Server, int]:
     peer = FakeGateway()
     server = grpc.aio.server()
@@ -279,7 +287,7 @@ async def _gateway_chain(
         endpoint=f"127.0.0.1:{port}",
         gateway_id="gw1",
         owner_id="sink-main",
-        mappings=mappings or {("wtg-1", "p1"): ("v1",)},
+        variable_ids=targets,
         timeout_ms=300,
         lease_ms=lease_ms,
         max_batch_size=10,
@@ -296,13 +304,13 @@ async def test_gateway_transport_failure_fails_closed_without_blind_retry() -> N
     await output.open()
     try:
         peer.update_mode = "abort"  # the G1 link drops mid-flight
-        outcome = await output.write_batch((_sample("g1", value=42.0),))
+        outcome = await output.write_batch((_mapped("g1", value=42.0),))
         assert outcome.delivered == ()
         assert outcome.error == "GATEWAY_UPDATE_UNKNOWN"
         assert output._unhealthy is True
 
         # Fail closed: no blind retry of a write whose side effects are unknown.
-        again = await output.write_batch((_sample("g2", value=43.0),))
+        again = await output.write_batch((_mapped("g2", value=43.0),))
         assert again.delivered == ()
         assert again.settled == ()
         assert again.error == "GATEWAY_LEASE_UNAVAILABLE"
@@ -318,7 +326,7 @@ async def test_gateway_write_timeout_marks_the_lease_unhealthy() -> None:
     await output.open()
     try:
         peer.update_mode = "hang"  # G1 stops answering within the write timeout
-        outcome = await output.write_batch((_sample("g1", value=42.0),))
+        outcome = await output.write_batch((_mapped("g1", value=42.0),))
         assert outcome.delivered == ()
         assert outcome.settled == ()
         assert outcome.error == "GATEWAY_UPDATE_UNKNOWN"
@@ -333,7 +341,7 @@ async def test_gateway_result_mismatch_fences_the_lease() -> None:
     await output.open()
     try:
         peer.update_mode = "mismatch"  # replies reference variables we never sent
-        outcome = await output.write_batch((_sample("g1", value=42.0),))
+        outcome = await output.write_batch((_mapped("g1", value=42.0),))
         assert outcome.delivered == ()
         assert outcome.error == "GATEWAY_RESULT_MISMATCH"
         assert output._unhealthy is True
@@ -343,12 +351,12 @@ async def test_gateway_result_mismatch_fences_the_lease() -> None:
 
 
 async def test_gateway_partial_failure_settles_without_confirming_the_sample() -> None:
-    mappings = {("wtg-1", "p1"): ("v1", "v2")}
-    output, peer, server, _port = await _gateway_chain(mappings=mappings)
+    targets = ("v1", "v2")
+    output, peer, server, _port = await _gateway_chain(targets=targets)
     await output.open()
     try:
         peer.fail_variables = {"v2"}
-        outcome = await output.write_batch((_sample("g1", value=42.0),))
+        outcome = await output.write_batch((_mapped("g1", 42.0, targets),))
         # One variable landed, one failed: the sample is settled but never
         # confirmed as delivered, and the failure is counted.
         assert outcome.delivered == ()
@@ -367,7 +375,7 @@ async def test_lease_expiry_rejects_writes_and_reacquire_rebuilds_the_outlet() -
     output, peer, server, _port = await _gateway_chain(lease_ms=60)  # renew every 20 ms
     await output.open()
     try:
-        confirmed = await output.write_batch((_sample("g1", value=42.0),))
+        confirmed = await output.write_batch((_mapped("g1", value=42.0),))
         assert confirmed.delivered == (0,)
 
         # The Gateway-side lease expires: renewal is rejected and the outlet
@@ -375,7 +383,7 @@ async def test_lease_expiry_rejects_writes_and_reacquire_rebuilds_the_outlet() -
         peer.renew_accept = False
         await _wait_until(lambda: output._unhealthy)
         assert output._lease_token == ""
-        rejected = await output.write_batch((_sample("g2", value=43.0),))
+        rejected = await output.write_batch((_mapped("g2", value=43.0),))
         assert rejected.delivered == ()
         assert rejected.settled == ()
         assert rejected.error == "GATEWAY_LEASE_UNAVAILABLE"
@@ -385,7 +393,7 @@ async def test_lease_expiry_rejects_writes_and_reacquire_rebuilds_the_outlet() -
         await output.close()
         peer.renew_accept = True
         await output.open()
-        revived = await output.write_batch((_sample("g3", value=44.0),))
+        revived = await output.write_batch((_mapped("g3", value=44.0),))
         assert revived.delivered == (0,)
         acquires = [call for call in peer.lease_calls if call.action == "ACQUIRE"]
         assert len(acquires) == 2

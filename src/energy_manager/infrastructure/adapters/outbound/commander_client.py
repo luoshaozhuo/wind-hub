@@ -25,6 +25,7 @@ from contracts import commander_pb2_grpc as cmd_grpc
 from contracts import common_pb2 as common
 from energy_manager.application.dto.commander import CommandBinding, TrackedRequest
 from energy_manager.application.services.joint_candidate import JointCandidate
+from energy_manager.infrastructure.business_units import business_number, control_unit
 
 _Reply = TypeVar("_Reply")
 
@@ -249,6 +250,12 @@ class CommanderClient:
 
     async def verify(self, bindings: tuple[CommandBinding, ...]) -> None:
         """Use Commander authoritative point metadata and current revision."""
+        await self._verified_units(bindings)
+
+    async def _verified_units(
+        self, bindings: tuple[CommandBinding, ...]
+    ) -> dict[CommandBinding, str]:
+        units: dict[CommandBinding, str] = {}
         stub = self._stub
         if stub is None:
             raise CommanderAdapterError("Commander is not connected")
@@ -297,12 +304,15 @@ class CommanderClient:
             if (
                 point is None
                 or not point.writable
-                or point.unit != binding.unit
+                or control_unit(point.unit) != binding.unit
                 or point.revision != binding.expected_revision
             ):
                 raise CommanderAdapterError(
                     "Commander point is not writable under expected revision"
                 )
+
+            units[binding] = point.unit
+        return units
 
     async def submit(
         self,
@@ -324,7 +334,7 @@ class CommanderClient:
             raise CommanderAdapterError("joint candidate expired")
         # Verify every current Commander revision and PointMetadata before
         # building a new write: startup verification is not a perpetual grant.
-        await self.verify(bindings)
+        units = await self._verified_units(bindings)
         index = {(item.device_id, item.channel): item for item in bindings}
         if len(index) != len(bindings):
             raise CommanderAdapterError("duplicate Commander point mapping")
@@ -350,7 +360,12 @@ class CommanderClient:
                     expected_revision=binding.expected_revision,
                     expires_at=deadline,
                 )
-                command.value.double_value = value
+                try:
+                    command.value.double_value = business_number(
+                        value, binding.unit, units[binding]
+                    )
+                except ValueError as exc:
+                    raise CommanderAdapterError("invalid Commander business value") from exc
                 touched.append(item.device_id)
         if not request.commands:
             raise CommanderAdapterError("empty batch cannot be submitted")

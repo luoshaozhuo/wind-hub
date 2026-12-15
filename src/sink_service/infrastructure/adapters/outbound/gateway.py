@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import math
 import os
 from time import perf_counter
 
@@ -18,9 +17,6 @@ from sink_service.application.realtime import BatchOutcome
 
 logger = logging.getLogger(__name__)
 
-SourceKey = tuple[str, str]
-TargetMap = dict[SourceKey, tuple[str, ...]]
-
 
 class GatewayOutput:
     """One authenticated Gateway lease owner shared across realtime Deliveries."""
@@ -31,8 +27,7 @@ class GatewayOutput:
         endpoint: str,
         gateway_id: str,
         owner_id: str,
-        mappings: TargetMap,
-        conversions: dict[str, str] | None = None,
+        variable_ids: tuple[str, ...],
         timeout_ms: int,
         lease_ms: int,
         max_batch_size: int,
@@ -40,11 +35,8 @@ class GatewayOutput:
         self._endpoint = endpoint
         self._gateway_id = gateway_id
         self._owner_id = owner_id
-        self._mappings = mappings
-        self._conversions = conversions or {}
-        self._variable_ids = tuple(
-            sorted({value for values in mappings.values() for value in values})
-        )
+        self._variable_ids = variable_ids
+        self._claimed = frozenset(variable_ids)
         self._timeout = timeout_ms / 1000
         self._lease_ms = lease_ms
         self._max_batch = max_batch_size
@@ -155,26 +147,6 @@ class GatewayOutput:
         if channel is not None:
             await channel.close()
 
-    def _target_value(
-        self, variable_id: str, value: float | int | bool | str | bytes
-    ) -> float | int | bool | str | bytes:
-        conversion = self._conversions.get(variable_id)
-        if conversion is None:
-            return value
-        if conversion == "int01_to_bool":
-            if type(value) is not int or value not in (0, 1):
-                raise ValueError("int01_to_bool requires integer 0 or 1")
-            return bool(value)
-        if conversion == "w_to_kw":
-            # bool is an int subclass; exclude it like a strict type() check.
-            if isinstance(value, bool) or not isinstance(value, int | float):
-                raise ValueError("w_to_kw requires a numeric power measurement")
-            converted = value / 1000.0
-            if not math.isfinite(converted):
-                raise ValueError("w_to_kw result must be finite")
-            return converted
-        raise ValueError(f"unsupported Gateway target conversion: {conversion}")
-
     async def write_batch(self, samples: tuple[DeliveryPoint, ...]) -> BatchOutcome:
         if not self._opened_once:
             return BatchOutcome(delivered=(), settled=(), error="GATEWAY_LEASE_UNAVAILABLE")
@@ -195,26 +167,13 @@ class GatewayOutput:
         updates: list[gateway.VariableUpdate] = []
         expected: dict[str, int] = {}
         excluded: set[int] = set()
-        rejected: set[int] = set()
         for index, sample in enumerate(samples):
-            targets = self._mappings.get((sample.device_id, sample.point_id))
-            if not targets or sample.value is None:
+            if not sample.target_values:
                 excluded.add(index)
                 continue
-            try:
-                converted = [
-                    (variable_id, self._target_value(variable_id, sample.value))
-                    for variable_id in targets
-                ]
-            except ValueError:
-                rejected.add(index)
-                logger.warning(
-                    "Rejected invalid Gateway mapping conversion for %s:%s",
-                    sample.device_id,
-                    sample.point_id,
-                )
-                continue
-            for variable_id, value in converted:
+            for variable_id, value in sample.target_values:
+                if variable_id not in self._claimed or variable_id in expected:
+                    return BatchOutcome((), (), error="GATEWAY_INVALID_TARGET")
                 updates.append(
                     gateway.VariableUpdate(
                         variable_id=variable_id,
@@ -230,9 +189,7 @@ class GatewayOutput:
             # sources are intentionally filtered, not target-side failures.
             return BatchOutcome(
                 delivered=(),
-                settled=tuple(sorted(excluded | rejected)),
-                error="GATEWAY_CONVERSION_INVALID" if rejected else "",
-                permanent=tuple(sorted(rejected)),
+                settled=tuple(sorted(excluded)),
             )
         started = perf_counter()
         try:
@@ -265,9 +222,9 @@ class GatewayOutput:
                 )
             (succeeded if result.success else failed).add(result.variable_id)
         delivered: list[int] = []
-        settled: set[int] = set(excluded | rejected)
+        settled: set[int] = set(excluded)
         for index, sample in enumerate(samples):
-            targets = self._mappings.get((sample.device_id, sample.point_id), ())
+            targets = tuple(name for name, _ in sample.target_values)
             if targets and all(target in succeeded for target in targets):
                 delivered.append(index)
                 settled.add(index)
@@ -277,14 +234,7 @@ class GatewayOutput:
         return BatchOutcome(
             delivered=tuple(delivered),
             settled=tuple(sorted(settled)),
-            error=(
-                "GATEWAY_CONVERSION_INVALID"
-                if rejected
-                else "GATEWAY_PARTIAL"
-                if len(delivered) != len(samples) - len(excluded)
-                else ""
-            ),
-            permanent=tuple(sorted(rejected)),
+            error=("GATEWAY_PARTIAL" if len(delivered) != len(samples) - len(excluded) else ""),
             successful_attempts=1 if succeeded else 0,
             failed_attempts=1 if failed else 0,
             successful_latencies_ms=(elapsed_ms,) if succeeded else (),

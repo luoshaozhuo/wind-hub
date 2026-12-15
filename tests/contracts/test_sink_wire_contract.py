@@ -10,6 +10,7 @@ from collector.application.batch_builder import BatchBuilder
 from contracts.sample_batch import SampleBatch, SampleItem
 from core.application.protocol_contract import ProtocolSample
 from sink_service.application.business_projection import BusinessValue
+from sink_service.application.delivery_point import project_cycle
 from sink_service.infrastructure.adapters.outbound.kafka_wire import encode_kafka_wide
 from storage_service.domain.wide_record import WideDataLevel, WideRecord, parse_wide_envelope
 from storage_service.domain.wide_row import bind_wide_row
@@ -57,14 +58,11 @@ def _wire(
     projection: dict[str, BusinessValue] | None = None,
 ) -> bytes:
     return encode_kafka_wide(
-        batch,
-        items,
+        project_cycle(batch, items, level, projection),
         device_config_id=_DEVICE_ID,
         # point_id 保持源物理点身份；BUSINESS 业务身份只进 business_point_id。
         physical_points=(_POINT,),
         point_types={_POINT: "float64"},
-        data_level=level,  # type: ignore[arg-type]
-        business_values=projection,
     )
 
 
