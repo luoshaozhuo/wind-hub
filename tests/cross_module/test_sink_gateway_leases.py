@@ -68,7 +68,7 @@ async def test_sink_lease_partial_update_and_stale_generation(
         endpoint=endpoint,
         gateway_id="g1",
         owner_id="sink-generation-1",
-        mappings={("wtg", "p"): ("power",), ("wtg", "s"): ("speed",)},
+        variable_ids=("power", "speed"),
         timeout_ms=3000,
         lease_ms=10000,
         max_batch_size=10,
@@ -95,6 +95,7 @@ async def test_sink_lease_partial_update_and_stale_generation(
                 publish_time=now,
                 receive_time=now,
                 max_staleness_ms=30000,
+                target_values=(("power", 41.5),),
             )
             receipt = await output.write_batch((point,))
             assert receipt.delivered == (0,)
@@ -286,7 +287,7 @@ async def test_independent_g1_watchdog_and_previous_process_lease(monkeypatch) -
                 endpoint=endpoint,
                 gateway_id="g1",
                 owner_id=f"sink-{version}",
-                mappings={("wtg", "p"): ("power",)},
+                variable_ids=("power",),
                 timeout_ms=3000,
                 lease_ms=60000,
                 max_batch_size=10,
@@ -320,6 +321,7 @@ async def test_independent_g1_watchdog_and_previous_process_lease(monkeypatch) -
                     publish_time=now,
                     receive_time=now,
                     max_staleness_ms=30000,
+                    target_values=(("power", value),),
                 )
                 assert (await output.write_batch((point,))).delivered == (0,)
                 stale = pb.UpdateVariablesRequest(gateway_id="g1", lease_token=output._lease_token)

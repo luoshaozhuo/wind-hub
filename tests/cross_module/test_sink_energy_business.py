@@ -16,7 +16,7 @@ from sink_service.infrastructure.realtime_runtime import CurrentSinkRealtime
 from tests.sink_service.test_realtime_real_link import _batch, _config
 
 pytestmark = [
-    pytest.mark.module,
+    pytest.mark.cross_module,
     pytest.mark.functional,
     pytest.mark.redis,
     pytest.mark.real_service,

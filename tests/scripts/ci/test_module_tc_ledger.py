@@ -293,7 +293,7 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
     "sink_service": {
         "SINK-TC-01": (
             "tests/sink_service/test_realtime_real_link.py"
-            "::test_realtime_batch_lands_in_real_redis_through_real_nats",
+            "::test_realtime_batch_lands_in_real_redis_through_real_nats[business-0.1]",
             "tests/sink_service/redis/test_redis_ttl.py"
             "::test_older_sample_cannot_roll_back_the_value",
             "tests/sink_service/modbus/test_modbus_output.py"
