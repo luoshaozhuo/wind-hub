@@ -208,7 +208,7 @@ function acknowledgeAlarm(event: DeviceMonitorEvent) {
       <el-alert v-if="error" :title="error.message" type="error" :closable="false" />
       <el-empty
         v-if="!seeded"
-        :description="farm ? '当前风场暂无设备监控演示数据' : '请先在系统配置中选择风场'"
+        :description="farm ? '当前风场暂无设备监控演示数据' : '请先在基本配置中选择风场'"
       />
       <template v-else-if="data">
         <div class="equipment-metrics" aria-label="全场状态摘要">

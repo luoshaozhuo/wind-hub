@@ -2,29 +2,11 @@
 import { computed } from 'vue'
 import { WORKBENCH_MOCK } from '../../api/workbench'
 import { toolCategories } from '../../domain/exploration'
-import { governancePages, taskPages } from '../../domain/workspaces'
+import { adminPreviewMenu, governancePages, taskPages } from '../../domain/workspaces'
 import type { PageId, Workspace } from '../../domain/workspaces'
 const props = defineProps<{ workspace: Workspace; active: PageId }>()
-const adminPages = [
-  {
-    label: '运行与运维',
-    pages: [
-      ['Overview', '系统监控'],
-      ['Debug', '系统诊断'],
-      ['Config', '系统配置'],
-      ['Pipeline', '数据治理'],
-      ['Users', '用户管理'],
-      ['Audit', '操作审计'],
-    ],
-  },
-] as const
 const isTask = (id: PageId) => taskPages.some(([key]) => key === id)
 const activeMenu = computed(() => {
-  if (
-    WORKBENCH_MOCK &&
-    (props.active === 'Devices' || props.active === 'Tasks' || props.active === 'Sinks')
-  )
-    return 'Config'
   if (WORKBENCH_MOCK ? governancePages.some(([key]) => key === props.active) : isTask(props.active))
     return 'Pipeline'
   if (toolCategories.some(({ id }) => id === props.active)) return 'AnalysisMethods'
@@ -34,7 +16,7 @@ const sections = computed(() =>
   props.workspace.id !== 'admin'
     ? props.workspace.sections
     : WORKBENCH_MOCK
-      ? adminPages
+      ? adminPreviewMenu
       : props.workspace.sections.map((group) => ({
           ...group,
           pages: group.pages.filter(

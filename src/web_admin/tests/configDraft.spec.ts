@@ -15,6 +15,7 @@ import {
   importFarmDraft,
   inspectFarmDatabase,
   openDatabase,
+  previewNativeTasks,
   reconcileDatabaseFarm,
   replaceOpenDatabase,
   saveFarmDraft,
@@ -178,6 +179,24 @@ const release = spawnSync(
 )
 
 describe('complete native SQLite restore', () => {
+  it.skipIf(release.status !== 0)(
+    'reads gateway, command and generation tasks by service farm without modifying bytes',
+    async () => {
+      const fixture = Uint8Array.from(release.stdout)
+      const { database } = await inspectFarmDatabase('simulation', fixture.buffer)
+      for (const [kind, count] of [
+        ['gateway', 6],
+        ['commander', 2],
+        ['generator', 1],
+      ] as const) {
+        const rows = await previewNativeTasks(database, 'simulation', kind)
+        expect(rows).toHaveLength(count)
+        expect(rows.every((row) => row.id && row.service && row.detail)).toBe(true)
+        expect(await previewNativeTasks(database, 'unknown', kind)).toEqual([])
+      }
+      expect(bytesOf(database)).toEqual(fixture)
+    },
+  )
   it.skipIf(release.status !== 0)(
     'replaces all business data, preserves bytes, and edits only supported groups in place',
     async () => {

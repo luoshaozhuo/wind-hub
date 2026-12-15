@@ -9,6 +9,8 @@ import {
   databaseCounts,
   insertNativeFarm,
   readNativeFarmDatabase,
+  readNativeTasks,
+  type NativeTaskKind,
   validateSQLite,
 } from './nativeFarmDatabase'
 import { pointsOfTable } from '../domain/points'
@@ -174,6 +176,17 @@ const openEngine = () =>
   }))
 export const bytesOf = (draft: FarmDraft) =>
   Uint8Array.from(atob(draft.bytes), (x) => x.charCodeAt(0))
+export async function previewNativeTasks(draft: FarmDraft, farm: string, kind: NativeTaskKind) {
+  if (!draft.native || !draft.farms?.some(({ id }) => id === farm)) return []
+  const { Database } = await openEngine()
+  const db = new Database(bytesOf(draft))
+  try {
+    db.run('PRAGMA trusted_schema=OFF; PRAGMA query_only=ON;')
+    return readNativeTasks(db, farm, kind)
+  } finally {
+    db.close()
+  }
+}
 function toBase64(bytes: Uint8Array) {
   let data = ''
   for (let i = 0; i < bytes.length; i += 8192)

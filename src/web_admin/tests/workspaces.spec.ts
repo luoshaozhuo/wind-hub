@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
+  adminPreviewMenu,
   defaultPage,
   governancePages,
   legacyConfigurationTab,
+  resolveAdminPreviewLocation,
   resolveLocation,
+  taskConfigTabs,
   workspacePreview,
   workspaces,
 } from '../src/domain/workspaces'
@@ -108,4 +111,39 @@ it.each([
       expect(preview[2]).toMatch(/未接入/)
     }
   }
+})
+
+it('splits basic and task configuration in the Admin preview without breaking bookmarks', () => {
+  expect(adminPreviewMenu[0].pages.map(([, label]) => label)).toEqual([
+    '系统监控',
+    '基本配置',
+    '任务配置',
+    '系统诊断',
+    '数据治理',
+    '用户管理',
+    '操作审计',
+  ])
+  expect(resolveAdminPreviewLocation('#/admin/Points')).toMatchObject({
+    page: 'Config',
+    configurationTab: 'points',
+  })
+  expect(resolveAdminPreviewLocation('#/admin/Tasks')).toMatchObject({
+    page: 'TaskConfig',
+    taskTab: 'collect',
+  })
+  expect(resolveAdminPreviewLocation('#/tasks/Sinks')).toMatchObject({
+    page: 'TaskConfig',
+    taskTab: 'delivery',
+  })
+  expect(resolveLocation('#/admin/Sinks').page).toBe('Sinks')
+  for (const [id] of taskConfigTabs) {
+    expect(resolveAdminPreviewLocation('#/admin/TaskConfig/' + id)).toMatchObject({
+      page: 'TaskConfig',
+      taskTab: id,
+    })
+  }
+  expect(resolveAdminPreviewLocation('#/admin/TaskConfig/invalid')).toMatchObject({
+    page: 'TaskConfig',
+    taskTab: 'collect',
+  })
 })

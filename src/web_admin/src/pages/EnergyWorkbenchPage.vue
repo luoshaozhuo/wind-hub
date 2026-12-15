@@ -259,7 +259,7 @@ function submitTarget() {
     <el-alert v-if="error" :title="error.message" type="error" :closable="false" show-icon />
     <el-empty
       v-if="WORKBENCH_MOCK && !seeded"
-      :description="farm ? '当前风场未接入能量管理 Mock' : '请先在系统配置中选择风场'"
+      :description="farm ? '当前风场未接入能量管理 Mock' : '请先在基本配置中选择风场'"
     />
     <template v-else-if="data">
       <el-tabs v-if="section === 'control'" v-model="scope" aria-label="控制范围">

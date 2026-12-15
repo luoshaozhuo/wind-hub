@@ -290,7 +290,7 @@ function selectUnit(host: Node, service: string) {
     </div>
     <el-empty
       v-if="!plan.nodes.length"
-      description="当前风场没有部署服务器，请先到系统配置 → 实例配置登记。"
+      description="当前风场没有部署服务器，请先到基本配置 → 设备实例登记。"
       :image-size="72"
     />
     <el-dialog

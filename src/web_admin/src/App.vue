@@ -16,6 +16,7 @@ import SettingsPage from './pages/SettingsPage.vue'
 import ConfigPage from './pages/ConfigPage.vue'
 import OperatingBenefitsPage from './pages/OperatingBenefitsPage.vue'
 import DataLineagePreview from './pages/DataLineagePreview.vue'
+import NativeTaskPreview from './components/workbench/NativeTaskPreview.vue'
 import ConfigDraftEditor from './components/workbench/ConfigDraftEditor.vue'
 import WorkbenchHeader from './components/workbench/WorkbenchHeader.vue'
 import ProjectSettingsPage from './pages/ProjectSettingsPage.vue'
@@ -49,19 +50,24 @@ import {
   benefitPages,
   defaultPage,
   governancePages,
-  legacyConfigurationTab,
+  resolveAdminPreviewLocation,
   resolveLocation,
+  taskConfigTabs,
   taskPages,
   workspacePreview,
   workspaces,
 } from './domain/workspaces'
-import type { PageId, WorkspaceId } from './domain/workspaces'
+import type { PageId, TaskConfigTab, WorkspaceId } from './domain/workspaces'
 
 const configStore = useConfigStore()
 const account = useAccountPreview()
 const signedOut = computed(() => WORKBENCH_MOCK && !account.signedIn)
 const { isMobile, isDesktop } = useViewport()
-const location = ref(resolveLocation(window.location.hash))
+const readLocation = (): ReturnType<typeof resolveAdminPreviewLocation> =>
+  WORKBENCH_MOCK
+    ? resolveAdminPreviewLocation(window.location.hash)
+    : resolveLocation(window.location.hash)
+const location = ref(readLocation())
 const mobileNavOpen = ref(false)
 const sidebarVisible = ref(true)
 const signInPassword = ref('')
@@ -86,11 +92,8 @@ async function reenterPreview() {
   }
 }
 const selectedSite = ref('')
-const configurationTab = ref(
-  WORKBENCH_MOCK ? (legacyConfigurationTab(location.value.page) ?? 'project') : 'project',
-)
-if (WORKBENCH_MOCK && legacyConfigurationTab(location.value.page))
-  location.value = { ...location.value, page: 'Config' }
+const configurationTab = ref(location.value.configurationTab ?? 'project')
+const taskTab = computed(() => location.value.taskTab ?? 'collect')
 const lastPage: Partial<Record<WorkspaceId, PageId>> = {}
 const workspace = computed(() => location.value.workspace)
 const menu = computed(() => location.value.page)
@@ -102,9 +105,9 @@ const governanceSection = computed(() => {
   if (WORKBENCH_MOCK && menu.value === 'Config') {
     if (configurationTab.value === 'device-types') return '设备类型'
     if (configurationTab.value === 'points') return '测点配置'
-    if (configurationTab.value === 'collect') return '采集任务'
-    if (configurationTab.value === 'delivery') return '分发任务'
   }
+  if (WORKBENCH_MOCK && menu.value === 'TaskConfig')
+    return taskConfigTabs.find(([key]) => key === taskTab.value)?.[1]
   return governanceTabs.find(([key]) => key === menu.value && key !== 'DataAudit')?.[1]
 })
 const governanceEdits: string[] = []
@@ -173,10 +176,9 @@ function openSiteConfig() {
   navigate('admin', WORKBENCH_MOCK ? 'Config' : 'Settings')
 }
 const syncLocation = () => {
-  const next = resolveLocation(window.location.hash)
-  const tab = WORKBENCH_MOCK && legacyConfigurationTab(next.page)
-  if (tab) configurationTab.value = tab
-  location.value = tab ? { ...next, page: 'Config' } : next
+  const next = readLocation()
+  if (next.configurationTab) configurationTab.value = next.configurationTab
+  location.value = next
   lastPage[workspace.value.id] = menu.value
   mobileNavOpen.value = false
 }
@@ -193,10 +195,18 @@ function logoutPreview() {
   signInPassword.value = ''
   account.signOut()
 }
-function navigate(id: WorkspaceId, page: PageId) {
-  const path = `#/${id}/${page}`
+const lastTaskTab = ref<TaskConfigTab>(taskTab.value)
+watch(taskTab, (tab) => {
+  if (menu.value === 'TaskConfig') lastTaskTab.value = tab
+})
+function navigate(id: WorkspaceId, page: PageId, tab: TaskConfigTab = lastTaskTab.value) {
+  const path = `#/${id}/${page}${page === 'TaskConfig' ? '/' + tab : ''}`
   if (window.location.hash !== path) window.history.pushState(null, '', path)
   syncLocation()
+}
+function selectTaskTab(value: string | number) {
+  const tab = taskConfigTabs.find(([key]) => key === value)?.[0]
+  if (tab) navigate('admin', 'TaskConfig', tab)
 }
 function selectWorkspace(value: string | number | boolean) {
   const target = workspaces.find(({ id }) => id === value)
@@ -373,9 +383,9 @@ const energySection = computed(() =>
             />
             <el-card v-else shadow="never">
               <el-empty description="尚未配置风场">
-                <el-button type="primary" class="app-primary-action" @click="openSiteConfig"
-                  >前往系统配置</el-button
-                >
+                <el-button type="primary" class="app-primary-action" @click="openSiteConfig">{{
+                  WORKBENCH_MOCK ? '前往基本配置' : '前往系统配置'
+                }}</el-button>
               </el-empty>
             </el-card>
           </template>
@@ -387,16 +397,18 @@ const energySection = computed(() =>
             <el-skeleton v-else-if="settingsPending" :rows="3" animated />
             <el-card v-else shadow="never">
               <el-empty description="尚未配置风场">
-                <el-button type="primary" class="app-primary-action" @click="openSiteConfig"
-                  >前往系统配置</el-button
-                >
+                <el-button type="primary" class="app-primary-action" @click="openSiteConfig">{{
+                  WORKBENCH_MOCK ? '前往基本配置' : '前往系统配置'
+                }}</el-button>
               </el-empty>
             </el-card>
           </template>
           <section v-else-if="menu === 'Config'" class="configuration-workspace">
             <header class="configuration-heading">
-              <h1 class="app-section-title">系统配置</h1>
-              <p class="app-body">管理当前风场的项目、类型与分组、测点、实例和任务。</p>
+              <h1 class="app-section-title">{{ WORKBENCH_MOCK ? '基本配置' : '系统配置' }}</h1>
+              <p v-if="WORKBENCH_MOCK" class="app-body">
+                管理当前风场的项目、类型与分组、测点和设备实例。
+              </p>
             </header>
             <el-tabs v-model="configurationTab" aria-label="配置视图">
               <el-tab-pane :label="WORKBENCH_MOCK ? '项目设定' : '项目配置'" name="project" lazy>
@@ -428,7 +440,7 @@ const energySection = computed(() =>
                   />
                 </template>
               </el-tab-pane>
-              <el-tab-pane v-if="WORKBENCH_MOCK" label="实例配置" name="devices" lazy>
+              <el-tab-pane v-if="WORKBENCH_MOCK" label="设备实例" name="devices" lazy>
                 <template v-if="configurationTab === 'devices'">
                   <ConfigDraftEditor
                     :key="activeSite"
@@ -438,8 +450,18 @@ const energySection = computed(() =>
                   />
                 </template>
               </el-tab-pane>
-              <el-tab-pane v-if="WORKBENCH_MOCK" label="采集任务" name="collect" lazy>
-                <template v-if="configurationTab === 'collect'">
+            </el-tabs>
+          </section>
+          <section
+            v-else-if="WORKBENCH_MOCK && menu === 'TaskConfig'"
+            class="configuration-workspace"
+          >
+            <header class="configuration-heading">
+              <h1 class="app-section-title">任务配置</h1>
+            </header>
+            <el-tabs :model-value="taskTab" aria-label="任务配置视图" @tab-change="selectTaskTab">
+              <el-tab-pane label="采集任务" name="collect" lazy>
+                <template v-if="taskTab === 'collect'">
                   <ConfigDraftEditor
                     :key="activeSite"
                     :farm="activeSite"
@@ -455,8 +477,8 @@ const energySection = computed(() =>
                   </el-collapse>
                 </template>
               </el-tab-pane>
-              <el-tab-pane v-if="WORKBENCH_MOCK" label="分发任务" name="delivery" lazy>
-                <template v-if="configurationTab === 'delivery'">
+              <el-tab-pane label="分发任务" name="delivery" lazy>
+                <template v-if="taskTab === 'delivery'">
                   <ConfigDraftEditor
                     :key="activeSite"
                     :farm="activeSite"
@@ -471,6 +493,19 @@ const energySection = computed(() =>
                     /></el-collapse-item>
                   </el-collapse>
                 </template>
+              </el-tab-pane>
+              <el-tab-pane
+                v-for="[key, label] in taskConfigTabs.slice(2)"
+                :key="key"
+                :label="label"
+                :name="key"
+                lazy
+              >
+                <NativeTaskPreview
+                  v-if="taskTab === key && taskTab !== 'collect' && taskTab !== 'delivery'"
+                  :farm="activeSite"
+                  :kind="taskTab"
+                />
               </el-tab-pane>
             </el-tabs>
           </section>
@@ -495,7 +530,7 @@ const energySection = computed(() =>
             <el-card shadow="never">
               <el-empty
                 :description="
-                  activeSite ? '当前风场暂无此视图的 Mock 数据' : '请先在系统配置选择风场'
+                  activeSite ? '当前风场暂无此视图的 Mock 数据' : '请先在基本配置选择风场'
                 "
                 :image-size="60"
               />

@@ -145,7 +145,7 @@ function pendingGroup(k: string) {
       </template>
     </WorkbenchHeader>
     <WorkbenchConnection v-if="!WORKBENCH_MOCK" feature="控制参数" />
-    <el-empty v-else-if="!farm" description="请先在系统配置中选择风场" />
+    <el-empty v-else-if="!farm" description="请先在基本配置中选择风场" />
     <ControlFlowCanvas
       v-else
       :dirty="dirty"

@@ -26,13 +26,56 @@ export function legacyConfigurationTab(page: string) {
       return 'points'
     case 'Devices':
       return 'devices'
-    case 'Tasks':
-      return 'collect'
-    case 'Sinks':
-      return 'delivery'
     default:
       return null
   }
+}
+
+export const adminPreviewMenu = [
+  {
+    label: '运行与运维',
+    pages: [
+      ['Overview', '系统监控'],
+      ['Config', '基本配置'],
+      ['TaskConfig', '任务配置'],
+      ['Debug', '系统诊断'],
+      ['Pipeline', '数据治理'],
+      ['Users', '用户管理'],
+      ['Audit', '操作审计'],
+    ],
+  },
+] as const
+
+export const taskConfigTabs = [
+  ['collect', '采集任务'],
+  ['delivery', '分发任务'],
+  ['gateway', '网关任务'],
+  ['commander', '指令任务'],
+  ['generator', '数据生成任务'],
+] as const
+
+export type TaskConfigTab = (typeof taskConfigTabs)[number][0]
+
+export function resolveAdminPreviewLocation(hash: string): ReturnType<typeof resolveLocation> & {
+  configurationTab?: NonNullable<ReturnType<typeof legacyConfigurationTab>>
+  taskTab?: TaskConfigTab
+} {
+  const next = resolveLocation(hash)
+  const [, , tab] = hash.replace(/^#\/?/, '').split('/')
+  if (next.workspace.id === 'admin') {
+    if (next.page === 'Tasks' || next.page === 'Sinks' || next.page === 'TaskConfig') {
+      const taskTab =
+        next.page === 'Tasks'
+          ? 'collect'
+          : next.page === 'Sinks'
+            ? 'delivery'
+            : (taskConfigTabs.find(([key]) => key === tab)?.[0] ?? 'collect')
+      return { ...next, page: 'TaskConfig' as const, taskTab }
+    }
+    const configurationTab = legacyConfigurationTab(next.page)
+    if (configurationTab) return { ...next, page: 'Config' as const, configurationTab }
+  }
+  return next
 }
 
 export const benefitPages = [
@@ -177,13 +220,15 @@ export const workspaces = [
 export type Workspace = (typeof workspaces)[number]
 export type WorkspaceId = Workspace['id']
 export type PageId =
-  Workspace['sections'][number]['pages'][number][0] | (typeof toolCategories)[number]['id']
+  | Workspace['sections'][number]['pages'][number][0]
+  | (typeof toolCategories)[number]['id']
+  | 'TaskConfig'
 
 export function defaultPage(workspace: Workspace): PageId {
   return workspace.sections[0].pages[0][0]
 }
 
-export function resolveLocation(hash: string) {
+export function resolveLocation(hash: string): { workspace: Workspace; page: PageId } {
   const [id, page] = hash.replace(/^#\/?/, '').split('/')
   const workspaceId =
     id === 'tasks'
@@ -203,6 +248,9 @@ export function resolveLocation(hash: string) {
     if (tool || targetPage === 'AnalysisMethods' || targetPage === 'ToolSpecialty')
       return { workspace, page: (tool ?? toolCategories[0]).id }
   }
+
+  if (workspace.id === 'admin' && targetPage === 'TaskConfig')
+    return { workspace, page: targetPage }
 
   const match = workspace.sections
     .flatMap((group) => [...group.pages] as readonly (readonly [PageId, string])[])

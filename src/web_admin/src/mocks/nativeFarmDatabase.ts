@@ -60,6 +60,59 @@ const show = (value: SqlValue | undefined): string => {
     throw Error('原生配置字段超出预览支持范围。')
   return String(value ?? '')
 }
+const nativeTasks = {
+  gateway: {
+    table: 'task_gateway',
+    service: 'serv_gateway',
+    key: 'gateway_id',
+    detail: 't.device_id',
+    binding:
+      "CASE WHEN t.listen_host IS NOT NULL AND t.listen_port IS NOT NULL THEN t.listen_host || ':' || t.listen_port END",
+  },
+  commander: {
+    table: 'task_commander',
+    service: 'serv_commander',
+    key: 'commander_id',
+    detail: 't.device_id',
+    binding: 't.gateway_task_id',
+  },
+  generator: {
+    table: 'task_data_generator',
+    service: 'serv_data_generator',
+    key: 'generator_id',
+    detail: 't.description',
+    binding: 'NULL',
+  },
+} as const
+
+export type NativeTaskKind = keyof typeof nativeTasks
+
+export function readNativeTasks(db: Database, farm: string, kind: NativeTaskKind) {
+  const { table, service, key, detail, binding } = nativeTasks[kind]
+  const schema = regularTables(db)
+  if (!schema.has(table) || !schema.has(service)) throw Error('当前配置库缺少任务数据表。')
+  const statement = db.prepare(
+    `SELECT t.id, t.${key}, ${detail}, ${binding}, t.enabled
+      FROM ${table} t JOIN ${service} s ON s.id = t.${key}
+      WHERE s.farm_id = ? ORDER BY t.id LIMIT 4501`,
+    [farm],
+  )
+  const rows: SqlValue[][] = []
+  try {
+    while (statement.step()) rows.push(statement.get())
+  } finally {
+    statement.free()
+  }
+  if (rows.length > 4500) throw Error('当前任务表超出预览容量。')
+  return rows.map(([id, serviceId, detail, binding, enabled]) => ({
+    id: show(id),
+    service: show(serviceId),
+    detail: show(detail),
+    binding: show(binding),
+    enabled: enabled === 1,
+  }))
+}
+
 const normalizeSql = (sql: string) => sql.replace(/\s+/g, ' ').trim()
 
 function regularTables(db: Database) {

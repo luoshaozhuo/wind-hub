@@ -73,7 +73,7 @@ const share = (n: number, total: number) => percentage(n, total).toFixed(1) + '%
     <WorkbenchConnection v-if="!WORKBENCH_MOCK" feature="数据资产" />
     <el-empty
       v-else-if="!enabled"
-      :description="siteId ? '当前风场暂无已登记数据资产' : '请先在系统配置选择风场'"
+      :description="siteId ? '当前风场暂无已登记数据资产' : '请先在基本配置选择风场'"
       :image-size="72"
     />
     <template v-else>
