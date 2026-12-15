@@ -1,438 +1,224 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { ArrowLeft, ArrowRight } from '@element-plus/icons-vue'
+import { Document, Setting, Switch } from '@element-plus/icons-vue'
 import WorkbenchHeader from '../components/workbench/WorkbenchHeader.vue'
-import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
 import WorkbenchConnection from '../components/workbench/WorkbenchConnection.vue'
+import ControlFlowCanvas from '../components/energy-parameters/ControlFlowCanvas.vue'
+import ControlParameterEditor from '../components/energy-parameters/ControlParameterEditor.vue'
 import { WORKBENCH_MOCK } from '../api/workbench'
 import {
-  channel,
-  controlStages,
-  demoDevices,
-  draftError,
-  fields,
-  modes,
-  normalizedDraft,
-} from '../domain/energyOptions'
-import type { Draft, Mode, Stage } from '../domain/energyOptions'
+  changed,
+  contextFrom,
+  contextKey,
+  demoFleet,
+  graph,
+  groupChanges,
+  isAllocation,
+  isDeviceScoped,
+  isEditable,
+  materialize,
+  modeOptions,
+  nodeTitle,
+  parameterFields,
+  type Context,
+  type Groups,
+  type NodeId,
+  type PanelId,
+} from '../domain/energyParameterFlow'
 
 const props = defineProps<{ farm: string }>()
-const stage = ref<Stage>('input')
-const mode = ref<Mode>('AGC')
-const detail = ref(false)
-const expanded = ref<Stage | ''>('input')
-const modeLabels: Record<Mode, string> = {
-  AGC: '自动发电控制',
-  AVC: '自动电压控制',
-  PFR: '一次调频',
-  INR: '惯量响应',
-  PVR: '一次调压',
-}
-function openMode(value: Mode) {
-  mode.value = value
-  stage.value = 'input'
-  expanded.value = 'input'
-  detail.value = true
-}
-function expand(value: unknown) {
-  if (value === '') {
-    expanded.value = ''
-    return
-  }
-  const next = controlStages.find(([key]) => key === value)?.[0]
-  if (next) {
-    expanded.value = next
-    stage.value = next
-  }
-}
-const device = ref(demoDevices[0]!)
-const direction = ref('up')
-const deviceChannel = computed(() => channel(mode.value))
-const startupScope = ref('service')
-const storeKey = 'windhub.energy-parameters.v1:' + props.farm
-function readDrafts(): Record<string, Draft> {
-  if (!WORKBENCH_MOCK) return {}
+const storageKey = 'windhub.energy-parameter-flow.v1:' + props.farm
+function readDraft(): Groups {
+  if (!WORKBENCH_MOCK || !props.farm) return {}
   try {
-    const parsed = JSON.parse(localStorage.getItem(storeKey) ?? '{}')
-    return typeof parsed === 'object' && parsed && !Array.isArray(parsed) ? parsed : {}
+    const data = JSON.parse(localStorage.getItem(storageKey) ?? '{}')
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return {}
+    return Object.fromEntries(
+      Object.entries(data).filter(
+        ([key, group]) =>
+          (key.startsWith('global:') ||
+            graph.some(([id]) => key.startsWith(id + ':') && isEditable(id))) &&
+          group &&
+          typeof group === 'object' &&
+          'values' in group,
+      ),
+    ) as Groups
   } catch {
     return {}
   }
 }
-const saved = ref(readDrafts())
-const contexts = ref<Record<string, Draft>>({})
-const draft = ref<Draft>({})
-const deviceScoped = computed(
-  () =>
-    stage.value === 'capability' ||
-    stage.value === 'dispatch' ||
-    (stage.value === 'startup' && startupScope.value === 'device'),
+const saved = ref<Groups>(readDraft())
+const pending = ref<Groups>({})
+const groups = computed(() => ({ ...saved.value, ...pending.value }))
+const selections = ref<PanelId | 'compare'>('global')
+const drawer = ref(false)
+const editor = ref<InstanceType<typeof ControlParameterEditor>>()
+const displayTitle = computed(() =>
+  selections.value === 'compare' ? '变更对比' : nodeTitle(selections.value),
 )
-const selectedChannel = deviceChannel
-const groupKey = computed(() => {
-  switch (stage.value) {
-    case 'allocation':
-      return [stage.value, mode.value, direction.value].join(':')
-    case 'capability':
-      return [stage.value, device.value].join(':')
-    case 'dispatch':
-      return [stage.value, device.value, deviceChannel.value].join(':')
-    case 'startup':
-      return [
-        'startup',
-        startupScope.value,
-        startupScope.value === 'mode'
-          ? mode.value
-          : startupScope.value === 'device'
-            ? device.value + ':' + deviceChannel.value
-            : 'all',
-      ].join(':')
-    default:
-      return [stage.value, mode.value].join(':')
+const changes = computed(() => groupChanges(groups.value))
+const dirty = computed(() => new Set(Object.keys(pending.value).map((k) => contextFrom(k).id)))
+const modified = computed(() => new Set(changes.value.map((row) => row.node)))
+const summaries = computed<Partial<Record<NodeId, [string, string]>>>(() => {
+  const result: Partial<Record<NodeId, [string, string]>> = {}
+  for (const [id, , , , , label, defaultDetail] of graph) {
+    if (!isEditable(id)) continue
+    const changedContext = Object.keys(groups.value)
+      .map(contextFrom)
+      .find((c) => c.id === id)
+    const c: Context = changedContext ?? {
+      id,
+      mode: modeOptions(id)[0],
+      direction: isAllocation(id) ? 'up' : undefined,
+      device: isDeviceScoped(id) ? demoFleet[0] : undefined,
+    }
+    const g = groups.value[contextKey(c)] ?? materialize(c)
+    const specs = parameterFields(c, g.values)
+    const algorithm = specs.find((f) => f.algorithm)
+    const active = algorithm?.options?.find(([k]) => k === g.values[algorithm.key])?.[1] ?? label
+    const numeric = specs.find((f) => typeof f.initial === 'number')
+    const detail = numeric
+      ? numeric.label + ' ' + String(g.values[numeric.key]) + ' ' + (numeric.unit ?? '')
+      : g.order
+        ? g.order.length + ' 台 · 先 ' + g.order[0]
+        : g.bindings
+          ? g.bindings.length + ' 个业务测点'
+          : g.curve
+            ? g.curve.length + ' 个曲线节点'
+            : defaultDetail
+    const scope = [
+      c.mode,
+      c.direction === 'up' ? '上调' : c.direction === 'down' ? '下调' : undefined,
+    ]
+      .filter(Boolean)
+      .join(' · ')
+    result[id] = [scope ? scope + ' · ' + active : active, detail.trim()]
   }
+  return result
 })
-const visibleFields = computed(() =>
-  fields(stage.value, mode.value, draft.value, selectedChannel.value).filter(({ key }) => {
-    if (stage.value === 'input') return key !== 'modeEnabled'
-    if (stage.value !== 'startup') return true
-    if (startupScope.value === 'mode') return key === 'modeStartup'
-    if (startupScope.value === 'device') return key === 'deviceStartup'
-    return key !== 'modeStartup' && key !== 'deviceStartup'
-  }),
-)
-function withAllocationCycle(raw: Draft) {
-  if (stage.value !== 'allocation') return raw
-  return {
-    ...raw,
-    allocationCycle:
-      raw.allocationCycle ??
-      saved.value['allocation:' + mode.value + ':' + (direction.value === 'up' ? 'down' : 'up')]
-        ?.allocationCycle,
+function open(id: PanelId | 'compare') {
+  selections.value = id
+  drawer.value = true
+}
+function stage(update: Groups) {
+  const next = { ...pending.value }
+  for (const [key, g] of Object.entries(update)) {
+    const base = saved.value[key]
+    if (changed(g, base, contextFrom(key))) next[key] = g
+    else delete next[key]
   }
-}
-watch(
-  groupKey,
-  (key, old) => {
-    if (old) contexts.value[old] = draft.value
-    draft.value =
-      contexts.value[key] ??
-      normalizedDraft(
-        stage.value,
-        mode.value,
-        withAllocationCycle(saved.value[key] ?? {}),
-        selectedChannel.value,
-      )
-  },
-  { immediate: true },
-)
-function update(key: string, value: Draft[string]) {
-  const next = { ...draft.value, [key]: value }
-  if (visibleFields.value.find((f) => f.key === key)?.options || typeof value === 'boolean') {
-    draft.value = normalizedDraft(stage.value, mode.value, next, selectedChannel.value)
-  } else draft.value = next
-}
-const error = computed(
-  () =>
-    draftError(stage.value, mode.value, draft.value, selectedChannel.value) ||
-    (stage.value === 'calculation' &&
-    mode.value === 'PFR' &&
-    draft.value.pfrTargetMode !== '1' &&
-    saved.value['input:PFR']?.targetKind === 'increment'
-      ? 'PFR 合成模式 0 和 2 要求绝对有功目标。'
-      : '') ||
-    (stage.value === 'input' &&
-    mode.value === 'PFR' &&
-    draft.value.targetKind === 'increment' &&
-    ['0', '2'].includes(String(saved.value['calculation:PFR']?.pfrTargetMode))
-      ? '当前 PFR 合成模式不接受有功增量。'
-      : ''),
-)
-function reset() {
-  draft.value = normalizedDraft(
-    stage.value,
-    mode.value,
-    withAllocationCycle(saved.value[groupKey.value] ?? {}),
-    selectedChannel.value,
-  )
-}
-function persist(next: Record<string, Draft>, message: string) {
-  try {
-    localStorage.setItem(storeKey, JSON.stringify(next))
-    saved.value = next
-    ElMessage.success(message)
-    return true
-  } catch {
-    ElMessage.error('无法保存预览参数')
-    return false
-  }
-}
-function setModeEnabled(value: Mode, enabled: boolean) {
-  if (!WORKBENCH_MOCK || !props.farm) return
-  const key = 'input:' + value
-  persist(
-    { ...saved.value, [key]: { ...saved.value[key], modeEnabled: enabled } },
-    enabled ? value + ' 已启用（仅预览）' : value + ' 已停用（仅预览）',
-  )
+  pending.value = next
+  drawer.value = false
 }
 function save() {
-  if (!WORKBENCH_MOCK || error.value) return
-  const key = groupKey.value
-  const next = {
-    ...saved.value,
-    [key]: {
-      ...(stage.value === 'input' ? { modeEnabled: saved.value[key]?.modeEnabled ?? false } : {}),
-      ...Object.fromEntries(visibleFields.value.map((f) => [f.key, draft.value[f.key]])),
-    },
+  if (!WORKBENCH_MOCK || !props.farm || !Object.keys(pending.value).length) return
+  try {
+    const next: Groups = {}
+    for (const [key, g] of Object.entries(groups.value))
+      if (changed(g, undefined, contextFrom(key))) next[key] = g
+    localStorage.setItem(storageKey, JSON.stringify(next))
+    saved.value = next
+    pending.value = {}
+    ElMessage.success('已保存当前风场的 Mock 草稿')
+  } catch {
+    ElMessage.error('草稿未保存：浏览器存储不可用')
   }
-  const opposite = 'allocation:' + mode.value + ':' + (direction.value === 'up' ? 'down' : 'up')
-  if (stage.value === 'allocation')
-    next[opposite] = { ...next[opposite], allocationCycle: draft.value.allocationCycle }
-  if (!persist(next, '预览参数已保存')) return
-  if (stage.value === 'allocation' && contexts.value[opposite])
-    contexts.value[opposite] = {
-      ...contexts.value[opposite],
-      allocationCycle: draft.value.allocationCycle,
-    }
+}
+function pendingGroup(k: string) {
+  return Object.prototype.hasOwnProperty.call(pending.value, k)
 }
 </script>
 
 <template>
   <section class="workbench-stack admin-compact-stack">
-    <WorkbenchHeader v-if="!detail" compact title="控制参数" />
+    <WorkbenchHeader compact title="控制参数">
+      <template v-if="WORKBENCH_MOCK && farm" #actions>
+        <el-tag size="small" type="info" effect="plain">Mock 配置</el-tag>
+        <el-button :icon="Setting" @click="open('global')"
+          >全局参数<span v-if="dirty.has('global')" class="toolbar-dot" aria-label="未保存"
+        /></el-button>
+        <el-button :icon="Switch" @click="open('compare')">变更对比</el-button>
+        <el-button type="primary" :icon="Document" :disabled="!dirty.size" @click="save"
+          >保存草稿<span v-if="dirty.size" class="toolbar-number">{{ dirty.size }}</span></el-button
+        >
+      </template>
+    </WorkbenchHeader>
     <WorkbenchConnection v-if="!WORKBENCH_MOCK" feature="控制参数" />
     <el-empty v-else-if="!farm" description="请先在系统配置中选择风场" />
-    <WorkbenchPanel
-      v-else-if="!detail"
-      compact
-      title="控制功能"
-      description="启用和参数仅保存在当前风场的浏览器预览中，不影响运行控制。"
+    <ControlFlowCanvas
+      v-else
+      :dirty="dirty"
+      :modified="modified"
+      :summaries="summaries"
+      @open="open"
+    />
+    <el-drawer
+      v-if="WORKBENCH_MOCK && farm"
+      v-model="drawer"
+      append-to-body
+      destroy-on-close
+      :title="displayTitle"
+      size="min(760px, 100vw)"
+      class="control-parameter-drawer"
     >
-      <ul class="energy-modes">
-        <li v-for="item in modes" :key="item" class="energy-mode">
-          <button
-            type="button"
-            class="energy-mode-entry"
-            :aria-label="item + ' ' + modeLabels[item] + '参数'"
-            @click="openMode(item)"
+      <template v-if="selections === 'compare'">
+        <p class="app-caption compare-note">
+          对比 Mock 初始配置与当前草稿。未保存项须在页面右上角保存，才会在刷新后保留。
+        </p>
+        <el-empty v-if="!changes.length" description="草稿与初始配置相同" :image-size="72" />
+        <el-table v-else :data="changes" size="small" aria-label="参数变更对比">
+          <el-table-column prop="context" label="配置位置" min-width="140" />
+          <el-table-column prop="field" label="参数" min-width="105" />
+          <el-table-column prop="before" label="初始值" min-width="110" />
+          <el-table-column prop="after" label="草稿值" min-width="110" />
+          <el-table-column label="状态" width="84">
+            <template #default="{ row }"
+              ><el-tag
+                :type="pendingGroup(row.key) ? 'warning' : 'info'"
+                effect="plain"
+                size="small"
+                >{{ pendingGroup(row.key) ? '未保存' : '已保存' }}</el-tag
+              ></template
+            >
+          </el-table-column>
+        </el-table>
+      </template>
+      <ControlParameterEditor
+        v-else-if="drawer"
+        :key="selections"
+        ref="editor"
+        :id="selections"
+        :groups="groups"
+        @stage="stage"
+        @cancel="drawer = false"
+      />
+      <template #footer>
+        <template v-if="selections !== 'compare' && isEditable(selections)">
+          <el-button @click="drawer = false">取消</el-button>
+          <el-button type="primary" :disabled="!editor?.canSave" @click="editor?.save()"
+            >保存草稿</el-button
           >
-            <strong>{{ item }}</strong>
-            <span>{{ modeLabels[item] }}</span>
-            <el-icon><ArrowRight /></el-icon>
-          </button>
-          <el-switch
-            :model-value="saved['input:' + item]?.modeEnabled === true"
-            :aria-label="'启用' + item + '预览配置'"
-            @update:model-value="setModeEnabled(item, $event === true)"
-          />
-        </li>
-      </ul>
-    </WorkbenchPanel>
-    <template v-else>
-      <header class="energy-detail-header">
-        <el-button
-          text
-          :icon="ArrowLeft"
-          aria-label="返回控制功能"
-          title="返回控制功能"
-          @click="detail = false"
-        />
-        <h1 class="app-section-title">{{ mode }} · {{ modeLabels[mode] }}</h1>
-        <el-tag size="small" type="info" effect="plain">
-          {{ channel(mode) === 'P' ? '有功 · P' : '无功 · Q' }}
-        </el-tag>
-      </header>
-      <el-collapse
-        :model-value="expanded"
-        class="energy-chain"
-        accordion
-        aria-label="控制参数链路"
-        @change="expand"
-      >
-        <el-collapse-item
-          v-for="([id, label, description], index) in controlStages"
-          :key="id"
-          :name="id"
-        >
-          <template #title>
-            <span class="energy-stage-number">{{ String(index + 1).padStart(2, '0') }}</span>
-            <span>{{ label }}</span>
-          </template>
-          <template v-if="expanded === id">
-            <p class="app-caption energy-stage-description">{{ description }}</p>
-            <el-form label-position="top" @submit.prevent="save">
-              <div class="energy-scope">
-                <el-form-item v-if="stage === 'startup'" label="许可范围">
-                  <el-select v-model="startupScope" aria-label="许可范围">
-                    <el-option value="service" label="服务" /><el-option
-                      value="mode"
-                      label="模式"
-                    /><el-option value="device" label="设备" />
-                  </el-select>
-                </el-form-item>
-                <el-form-item v-if="deviceScoped" label="设备">
-                  <el-select v-model="device" aria-label="设备">
-                    <el-option
-                      v-for="item in demoDevices"
-                      :key="item"
-                      :value="item"
-                      :label="item"
-                    />
-                  </el-select>
-                </el-form-item>
-                <el-form-item v-if="stage === 'allocation'" label="分配方向">
-                  <el-select v-model="direction" aria-label="分配方向">
-                    <el-option value="up" label="上调" /><el-option value="down" label="下调" />
-                  </el-select>
-                </el-form-item>
-              </div>
-              <div class="energy-field-grid">
-                <el-form-item v-for="f in visibleFields" :key="f.key" :label="f.label">
-                  <el-select
-                    v-if="f.options"
-                    :model-value="String(draft[f.key] ?? '')"
-                    :aria-label="f.label"
-                    @update:model-value="update(f.key, $event)"
-                  >
-                    <el-option
-                      v-for="[value, label] in f.options"
-                      :key="value"
-                      :value="value"
-                      :label="label"
-                    />
-                  </el-select>
-                  <el-switch
-                    v-else-if="typeof f.initial === 'boolean'"
-                    :model-value="Boolean(draft[f.key])"
-                    :aria-label="f.label"
-                    @update:model-value="update(f.key, $event)"
-                  />
-                  <el-input
-                    v-else-if="typeof f.initial === 'string'"
-                    :model-value="String(draft[f.key] ?? '')"
-                    :aria-label="f.label"
-                    @update:model-value="update(f.key, $event)"
-                  />
-                  <el-input-number
-                    v-else
-                    :model-value="
-                      typeof draft[f.key] === 'number' ? Number(draft[f.key]) : undefined
-                    "
-                    :controls="false"
-                    :step="f.integer ? 1 : 0.01"
-                    :aria-label="f.label"
-                    placeholder="未设置"
-                    @update:model-value="update(f.key, $event)"
-                  />
-                </el-form-item>
-              </div>
-              <p v-if="error" class="app-caption" role="alert">{{ error }}</p>
-              <div class="energy-actions">
-                <el-button @click="reset">恢复已保存</el-button>
-                <el-button type="primary" native-type="submit" :disabled="!!error"
-                  >保存预览参数</el-button
-                >
-              </div>
-            </el-form>
-          </template>
-        </el-collapse-item>
-      </el-collapse>
-    </template>
+        </template>
+        <el-button v-else @click="drawer = false">关闭</el-button>
+      </template>
+    </el-drawer>
   </section>
 </template>
+
 <style scoped>
-.energy-modes {
-  display: grid;
-  padding: 0;
-  margin: 0;
-  list-style: none;
+.toolbar-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  margin-inline-start: var(--app-space-1);
+  background: var(--el-color-warning);
 }
-.energy-mode {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--app-space-3);
-  border-block-end: 1px solid var(--app-border-soft);
-  padding-inline-end: var(--app-space-2);
-}
-.energy-mode:last-child {
-  border-block-end: 0;
-}
-.energy-mode-entry {
-  display: grid;
-  grid-template-columns: 3rem minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--app-space-2);
-  min-height: calc(var(--app-control-height) + var(--app-space-3));
-  padding: var(--app-space-2);
-  border: 0;
-  border-radius: var(--app-control-radius);
-  text-align: start;
-  background: transparent;
-  font: inherit;
-  color: var(--app-text-regular);
-  cursor: pointer;
-}
-.energy-mode-entry strong {
-  color: var(--app-text-primary);
-}
-.energy-mode-entry:hover,
-.energy-mode-entry:focus-visible {
-  background: var(--app-bg-subtle);
-  color: var(--el-color-primary);
-}
-.energy-detail-header {
-  display: flex;
-  align-items: center;
-  gap: var(--app-space-2);
-}
-.energy-chain {
-  display: grid;
-  gap: var(--app-space-2);
-  border: 0;
-}
-.energy-chain :deep(.el-collapse-item) {
-  overflow: hidden;
-  border: 1px solid var(--app-border);
-  border-radius: var(--app-control-radius);
-  background: var(--app-bg-surface);
-}
-.energy-chain :deep(.el-collapse-item__header),
-.energy-chain :deep(.el-collapse-item__content) {
-  padding-inline: var(--app-space-3);
-}
-.energy-chain :deep(.el-collapse-item__header) {
-  font-size: var(--app-font-panel-title);
-  font-weight: 600;
-}
-.energy-chain :deep(.el-collapse-item__header:not(.is-active)),
-.energy-chain :deep(.el-collapse-item__wrap) {
-  border-block-end: 0;
-}
-.energy-stage-number {
-  margin-inline-end: var(--app-space-2);
-  color: var(--app-text-muted);
+.toolbar-number {
+  margin-inline-start: var(--app-space-1);
   font-variant-numeric: tabular-nums;
 }
-.energy-stage-description {
-  margin-block: var(--app-space-2) var(--app-space-3);
-}
-
-.energy-scope,
-.energy-field-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--app-field-width-md)), 1fr));
-  gap: 0 var(--app-space-3);
-}
-.energy-scope:not(:empty) {
-  margin-block-end: var(--app-space-3);
-  border-block-end: 1px solid var(--app-border);
-}
-.energy-field-grid .el-input-number {
-  width: 100%;
-}
-.energy-actions {
-  display: flex;
-  justify-content: flex-end;
+.compare-note {
+  margin-block-start: 0;
 }
 </style>
