@@ -12,6 +12,7 @@ from typing import Any
 from configuration_service.energy_runtime import assemble_energy_manager
 from contracts import energy_manager_config_pb2 as cfg
 from contracts import energy_manager_pb2 as em
+from energy_manager.infrastructure.business_units import control_unit
 
 _SERVICE = "energy-manager-main"
 _UNITS = {
@@ -138,6 +139,7 @@ def _install(db: sqlite3.Connection, plan: dict[str, Any]) -> None:
         "INSERT INTO serv_energy_manager_device(service_id,device_id,options) VALUES (?,?,?)",
         (_SERVICE, device, binding.SerializeToString()),
     )
+    keys: set[str] = set()
     for key in ["farm_p_meas", *_UNITS, "p_set"]:
         scope = "FARM" if key == "farm_p_meas" else "DEVICE"
         role = "p_meas" if scope == "FARM" else key
@@ -158,6 +160,20 @@ def _install(db: sqlite3.Connection, plan: dict[str, Any]) -> None:
         else:
             point.valid_for_s = 5
             point.redis_key = entry["redis_key"]
+            point.business_point_id = entry["business_point_id"]
+            if not point.business_point_id.strip():
+                raise ValueError(f"{key}: missing business point identity")
+            source = db.execute(
+                "SELECT dtype, unit FROM pt_business_point WHERE name=?",
+                (point.business_point_id,),
+            ).fetchone()
+            if not source or control_unit(source["unit"]) != point.unit:
+                raise ValueError(f"{key}: unknown business point or unit mismatch")
+            point.unit = source["unit"]
+            point.data_type = source["dtype"]
+            if point.redis_key in keys:
+                raise ValueError(f"{key}: duplicate Sink Redis key")
+            keys.add(point.redis_key)
             if not point.redis_key.strip():
                 raise ValueError(f"{key}: missing Sink Redis key")
         db.execute(

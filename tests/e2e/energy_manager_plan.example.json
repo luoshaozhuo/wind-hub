@@ -5,52 +5,63 @@
   "points": {
     "farm_p_meas": {
       "unit": "kW",
-      "redis_key": "REPLACE_SINK_KEY_farm_p_meas"
+      "redis_key": "REPLACE_SINK_KEY_farm_p_meas",
+      "business_point_id": "REPLACE_BUSINESS_POINT_farm_p_meas"
     },
     "p_meas": {
       "unit": "kW",
-      "redis_key": "REPLACE_SINK_KEY_p_meas"
+      "redis_key": "REPLACE_SINK_KEY_p_meas",
+      "business_point_id": "REPLACE_BUSINESS_POINT_p_meas"
     },
     "q_meas": {
       "unit": "kvar",
-      "redis_key": "REPLACE_SINK_KEY_q_meas"
+      "redis_key": "REPLACE_SINK_KEY_q_meas",
+      "business_point_id": "REPLACE_BUSINESS_POINT_q_meas"
     },
     "p_avail_rep": {
       "unit": "kW",
-      "redis_key": "REPLACE_SINK_KEY_p_avail_rep"
+      "redis_key": "REPLACE_SINK_KEY_p_avail_rep",
+      "business_point_id": "REPLACE_BUSINESS_POINT_p_avail_rep"
     },
     "is_fault": {
       "unit": "1",
-      "redis_key": "REPLACE_SINK_KEY_is_fault"
+      "redis_key": "REPLACE_SINK_KEY_is_fault",
+      "business_point_id": "REPLACE_BUSINESS_POINT_is_fault"
     },
     "is_maintenance": {
       "unit": "1",
-      "redis_key": "REPLACE_SINK_KEY_is_maintenance"
+      "redis_key": "REPLACE_SINK_KEY_is_maintenance",
+      "business_point_id": "REPLACE_BUSINESS_POINT_is_maintenance"
     },
     "is_grid_connected": {
       "unit": "1",
-      "redis_key": "REPLACE_SINK_KEY_is_grid_connected"
+      "redis_key": "REPLACE_SINK_KEY_is_grid_connected",
+      "business_point_id": "REPLACE_BUSINESS_POINT_is_grid_connected"
     },
     "is_test": {
       "unit": "1",
-      "redis_key": "REPLACE_SINK_KEY_is_test"
+      "redis_key": "REPLACE_SINK_KEY_is_test",
+      "business_point_id": "REPLACE_BUSINESS_POINT_is_test"
     },
     "local_state_rep": {
       "unit": "1",
-      "redis_key": "REPLACE_SINK_KEY_local_state_rep"
+      "redis_key": "REPLACE_SINK_KEY_local_state_rep",
+      "business_point_id": "REPLACE_BUSINESS_POINT_local_state_rep"
     },
     "p_enabled": {
       "unit": "1",
-      "redis_key": "REPLACE_SINK_KEY_p_enabled"
+      "redis_key": "REPLACE_SINK_KEY_p_enabled",
+      "business_point_id": "REPLACE_BUSINESS_POINT_p_enabled"
     },
     "p_external": {
       "unit": "1",
-      "redis_key": "REPLACE_SINK_KEY_p_external"
+      "redis_key": "REPLACE_SINK_KEY_p_external",
+      "business_point_id": "REPLACE_BUSINESS_POINT_p_external"
     },
     "p_set": {
       "unit": "kW",
       "point_id": "REPLACE_COMMANDER_POINT",
-      "revision": "REPLACE_LIVE_REVISION"
+      "revision": "@config_hash"
     }
   }
 }

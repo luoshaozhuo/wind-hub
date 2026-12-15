@@ -118,6 +118,7 @@
       "power": {
         "device_id": "REPLACE_SIM_DEVICE",
         "point_id": "REPLACE_REAL_ACTIVE_POWER_POINT",
+        "business_point_id": "REPLACE_ACTIVE_POWER_BUSINESS_POINT",
         "key": "REPLACE_SINK_KEY",
         "unit": "kW",
         "url_env": "WIND_HUB_D12_REDIS_URL",

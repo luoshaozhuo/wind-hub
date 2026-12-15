@@ -266,6 +266,10 @@ def _assemble(
     if service_type == pb.SERVICE_ENERGY_MANAGER:
         response.energy_manager.CopyFrom(assemble_energy_manager(db, service_id))
         response.config_hash = global_config_hash(db)
+        # Commander 使用同一快照的全局 Hash。将其写回参与哈希的点表会形成自引用。
+        for point in response.energy_manager.point_bindings:
+            if point.commander_point_id and point.expected_commander_revision == "@config_hash":
+                point.expected_commander_revision = response.config_hash
         return response
     config = getattr(response, branch)
     _base(config.service, service)

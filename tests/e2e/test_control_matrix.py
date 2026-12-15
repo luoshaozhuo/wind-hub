@@ -99,24 +99,8 @@ def _disturbance(
             timeout=10,
         )
         assert accepted.accepted and accepted.request_id == request_id, accepted
-        deadline = time.monotonic() + 20
-        while time.monotonic() < deadline:
-            execution = stub.GetInputExecution(
-                dg.GetInputExecutionRequest(
-                    generation_id=generation_id,
-                    request_id=request_id,
-                ),
-                metadata=_metadata(token_env),
-                timeout=10,
-            )
-            if execution.state == "APPLIED":
-                assert execution.effective_step > 0
-                receipts.append(request_id)
-                break
-            assert execution.state == "PENDING", execution
-            time.sleep(0.2)
-        else:
-            raise AssertionError("DG did not apply the isolated frequency/physical stimulus")
+        _await_applied(stub, generation_id, request_id, token_env)
+        receipts.append(request_id)
     return receipts
 
 
@@ -143,15 +127,21 @@ def _feedback(
                 "source_device_id": measurement["source_device_id"],
                 "source_point_id": measurement["source_point_id"],
             }
-            rows = [
-                row
-                for row in _dcems(query)
-                if row["time"] >= issued_at
-                and float(measurement["lower"]) <= row["value"] <= float(measurement["upper"])
-            ]
+            by_time: dict[datetime, dict[str, Any]] = {}
+            for row in _dcems(query):
+                stamp = row["time"]
+                if stamp < issued_at:
+                    continue
+                prior = by_time.setdefault(stamp, row)
+                assert prior["value"] == row["value"], "conflicting feedback"
+            rows = [by_time[stamp] for stamp in sorted(by_time)]
             required = int(measurement["min_samples"])
             assert required >= 3
-            if len(rows) < required:
+            rows = rows[-required:]
+            if len(rows) < required or any(
+                not float(measurement["lower"]) <= row["value"] <= float(measurement["upper"])
+                for row in rows
+            ):
                 matched = False
             else:
                 last.append(
@@ -197,10 +187,15 @@ def test_oem_control_physical_response_and_recovery_matrix(
         assert len(phases) >= 3, "frequency/ROCOF scenario needs both directions and recovery"
         assert all(phase["source"] == "dg_disturbance" for phase in phases)
     if case_id in {"CTRL-03", "CTRL-04"}:
-        assert all(
-            len({item["dcems_device_id"] for item in phase["measurements"]}) >= 10
-            for phase in phases
-        ), "AGC/AVC must independently observe at least ten physical devices"
+        for phase in phases:
+            measurements = phase["measurements"]
+            assert len(measurements) >= 10
+            for field in ("dcems_device_id", "source_device_id"):
+                identities = {item[field] for item in measurements}
+                assert all(identities) and len(identities) == len(measurements), (
+                    "AGC/AVC requires one measurement per independent device",
+                    field,
+                )
         assert all("total_bounds" in phase for phase in phases)
     dcems = live_e2e["dcems"]
     for role in ("generator", "gateway_g2", "commander"):

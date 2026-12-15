@@ -16,6 +16,7 @@ import pytest
 from contracts import common_pb2 as common
 from contracts import common_pb2_grpc as common_rpc
 from contracts import data_generator_pb2_grpc as dg_rpc
+from contracts import energy_manager_config_pb2 as cfg
 from contracts import energy_manager_pb2 as em
 from contracts import energy_manager_pb2_grpc as em_rpc
 from tests.e2e.test_dcems_control import (
@@ -30,13 +31,23 @@ __all__ = ["running_generation"]
 pytestmark = [pytest.mark.e2e, pytest.mark.functional, pytest.mark.real_service, pytest.mark.docker]
 
 
+def _target_lifetime(dto: cfg.EnergyManagerRuntimeConfig) -> timedelta:
+    (mode,) = [m for m in dto.control_modes if m.enabled and m.mode == em.CONTROL_MODE_AGC]
+    assert mode.target_source == cfg.ENERGY_TARGET_SOURCE_GRPC
+    assert math.isfinite(mode.input_validity_s) and mode.input_validity_s > 0
+    return timedelta(seconds=min(9.0, mode.input_validity_s))
+
+
 def _power(spec: dict[str, Any], since: datetime, expected: float | None = None) -> dict[str, Any]:
     deadline = time.monotonic() + 45
     while time.monotonic() < deadline:
         for row in _redis(spec):
             if row["time"] < since:
                 continue
-            assert row["data_level"] == "business" and row["business_point_id"]
+            assert (
+                row["data_level"] == "business"
+                and row["business_point_id"] == spec["business_point_id"]
+            )
             factor = {"watt": 0.001, "kilowatt": 1.0, "megawatt": 1000.0}
             row["value"] *= factor[row["unit"]]
             if expected is None or abs(row["value"] - expected) <= float(spec["tolerance_kw"]):
@@ -56,6 +67,7 @@ def test_energy_manager_agc_reaches_generator_and_returns(
     device = source["device_id"]
     assert spec["exclusive_simulation"] is True
     assert power["device_id"] == device and power["unit"] == "kW"
+    assert power["business_point_id"].strip()
     assert power["key"].endswith(":" + power["point_id"])
     target = float(spec["target_kw"])
     tolerance = float(power["tolerance_kw"])
@@ -75,6 +87,16 @@ def test_energy_manager_agc_reaches_generator_and_returns(
         service = common_rpc.CommonServiceStub(channel)
         live = service.GetConfig(common.Empty(), metadata=query, timeout=5)
         assert live.config_hash == config["configuration"]["expected_config_hash"]
+        dto = cfg.EnergyManagerRuntimeConfig()
+        assert live.applied_config.Unpack(dto) and dto.farm_id == spec["farm_id"]
+        lifetime = _target_lifetime(dto)
+        (measured,) = [
+            point
+            for point in dto.point_bindings
+            if point.device_id == device and point.point_role == "p_meas"
+        ]
+        assert measured.redis_key == power["key"]
+        assert measured.business_point_id == power["business_point_id"]
         deadline = time.monotonic() + 30
         while time.monotonic() < deadline:
             status = service.GetServiceStatus(common.Empty(), metadata=query, timeout=5)
@@ -136,7 +158,7 @@ def test_energy_manager_agc_reaches_generator_and_returns(
             order.request_id = str(uuid4())
             issued = datetime.now(UTC)
             order.target_timestamp.FromDatetime(issued)
-            order.expires_at.FromDatetime(issued + timedelta(seconds=9))
+            order.expires_at.FromDatetime(issued + lifetime)
             ack = api.SetControlTarget(order, metadata=auth, timeout=5)
             assert ack.accepted and ack.target_valid and ack.request_id == order.request_id
             assert ack.accepted_target == order.target

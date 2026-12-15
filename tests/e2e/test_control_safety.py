@@ -74,6 +74,20 @@ def _new_requests(
     return sorted(found)
 
 
+def _concurrent_requests(
+    gateway: dict[str, Any], baseline: set[str], issued_at: datetime
+) -> list[str]:
+    # 两条请求可能分批可见，历史事件也可能滚出查询窗口。
+    deadline = time.monotonic() + 40
+    seen: set[str] = set()
+    while time.monotonic() < deadline:
+        seen.update(_new_requests(gateway, baseline, issued_at))
+        if len(seen) >= 2:
+            break
+        time.sleep(0.5)
+    return sorted(seen)
+
+
 def _actual_feedback(
     dcems: dict[str, Any], spec: dict[str, Any], since: datetime
 ) -> list[dict[str, Any]]:
@@ -120,15 +134,21 @@ def test_ctrl07_concurrent_dcems_issuance_obeys_fencing_and_identity(
             )
             for item in case["commands"]
         ]
-        responses = [task.result(timeout=20) for task in attempts]
+        responses = []
+        for task in attempts:
+            try:
+                responses.append(task.result(timeout=20))
+            except TimeoutError:
+                # 写入结果未知，禁止重发，继续收集两路执行证据。
+                responses.append(None)
 
-    deadline = time.monotonic() + 40
-    requests: list[str] = []
-    while time.monotonic() < deadline:
-        requests = _new_requests(gateway, baseline, issued_at)
-        if requests:
-            break
-        time.sleep(0.5)
+    requests = _concurrent_requests(gateway, baseline, issued_at)
+    proof = evidence_dir / "ctrl07-execution.json"
+    evidence: dict[str, Any] = {
+        "requests": requests,
+        "timeouts": [i for i, response in enumerate(responses) if response is None],
+    }
+    proof.write_text(json.dumps(evidence, indent=2), encoding="utf-8")
     assert requests, "no real OEM command reached the industrial Gateway1 ingress"
     outcomes = [_settled(config["commander"], request_id) for request_id in requests]
     applied_commands = [
@@ -139,7 +159,7 @@ def test_ctrl07_concurrent_dcems_issuance_obeys_fencing_and_identity(
     ]
     # 失败也须保存两次实际请求及 DG 执行步，区分先后执行和同一步重复执行。
     records: list[dict[str, Any]] = []
-    proof = evidence_dir / "ctrl07-execution.json"
+    evidence["commands"] = records
     for command in applied_commands:
         records.append(
             {
@@ -150,37 +170,23 @@ def test_ctrl07_concurrent_dcems_issuance_obeys_fencing_and_identity(
                 "updated_at": command.updated_at.ToJsonString(),
             }
         )
-    proof.write_text(
-        json.dumps({"requests": requests, "commands": records}, indent=2), encoding="utf-8"
-    )
-    if len(applied_commands) > int(case["max_applied"]):
-        with grpc.insecure_channel(config["generator"]["endpoint"]) as channel:
-            rpc = dg_rpc.DataGeneratorServiceStub(channel)
-            for record in records:
-                result = _await_applied(
-                    rpc, running_generation, record["command_id"], _inject_env(config["generator"])
-                )
-                record["effective_step"] = result.effective_step
-                proof.write_text(
-                    json.dumps({"requests": requests, "commands": records}, indent=2),
-                    encoding="utf-8",
-                )
-    assert len(applied_commands) <= int(case["max_applied"]), (
-        "concurrent same-device control escaped arbitration/fencing"
-    )
+    proof.write_text(json.dumps(evidence, indent=2), encoding="utf-8")
+    with grpc.insecure_channel(config["generator"]["endpoint"]) as channel:
+        rpc = dg_rpc.DataGeneratorServiceStub(channel)
+        for record in records:
+            result = _await_applied(
+                rpc, running_generation, record["command_id"], _inject_env(config["generator"])
+            )
+            record["effective_step"] = result.effective_step
+            proof.write_text(json.dumps(evidence, indent=2), encoding="utf-8")
+    assert len(applied_commands) <= int(
+        case["max_applied"]
+    ), "concurrent same-device control escaped arbitration/fencing"
     assert applied_commands, "both actual DCEMS commands failed without recovery"
     assert all(command.io_settled for command in applied_commands)
 
-    with grpc.insecure_channel(config["generator"]["endpoint"]) as channel:
-        rpc = dg_rpc.DataGeneratorServiceStub(channel)
-        for command in applied_commands:
-            physical = _await_applied(
-                rpc,
-                running_generation,
-                command.command_id,
-                _inject_env(config["generator"]),
-            )
-            assert physical.state == "APPLIED" and physical.effective_step > 0
+    assert not evidence["timeouts"], "incomplete DCEMS responses, see execution evidence"
+    assert len(requests) <= len(attempts), "unexpected additional ingress writes"
     feedback = _actual_feedback(dcems, case["feedback"], issued_at)
     assert feedback, "no independent OEM physical feedback after arbitration"
     assert any(
@@ -230,9 +236,9 @@ def test_ctrl08_paused_gateway_cannot_apply_stale_oem_write(
     finally:
         _recover(container, project)
     time.sleep(int(case["stale_expiration_seconds"]))
-    assert _new_requests(gateway, prior, issued_at) == [], (
-        "stale command replayed into the restored industrial control ingress"
-    )
+    assert (
+        _new_requests(gateway, prior, issued_at) == []
+    ), "stale command replayed into the restored industrial control ingress"
     assert not timed_out, "DCEMS timed out: stale ingress check alone cannot prove delivery"
 
 
