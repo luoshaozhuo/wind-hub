@@ -112,7 +112,9 @@ def test_xmod_tc_004_vendor_gateway_commander_real_plc(
                 body={"param": {f"{dcems['device_id']}_{dcems['control_point']}": target}},
             )
             assert reply.get("code") == "200", reply
-            request_id = _request_id(before, ingress, issued_at=issued_at)
+            request_id = _request_id(
+                before, ingress, issued_at=issued_at, point=dcems["control_point"]
+            )
             settled = _settled(commander, request_id)
             assert settled.state == "SUCCEEDED" and settled.io_settled, settled
             assert len(settled.commands) == 1
