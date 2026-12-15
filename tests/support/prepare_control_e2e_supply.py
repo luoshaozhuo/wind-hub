@@ -1,7 +1,7 @@
 """为十机 AGC/AVC 真实联测生成隔离配置和 DCEMS 实例模板。
 
-只复制设备实例、G1/G2 Task、Commander Route 与 Sink Target，不复制
-点表定义。所有风机均采用相同 Modbus 寄存器契约；每台独立模型状态。
+复用点表定义，派生十台独立风机链路并对齐采集周期。
+外部控制和内部 PPC 分场景串行运行。
 源 Seed 和 Vendor 默认 data.json 始终保持不变。
 """
 
@@ -46,8 +46,10 @@ def _object(value: object) -> dict[str, Any]:
     return result
 
 
-def _database(db: sqlite3.Connection) -> None:
+def _database(db: sqlite3.Connection, *, reactive_unit: str | None = None) -> None:
     """以既有一机可工作实例为权威来源，派生十套真实链路。"""
+    if reactive_unit not in (None, "var", "kvar"):
+        raise ValueError("unknown DCEMS reactive unit")
     model = _get(db, "inst_device", "id", "WTG_SIM01")
     device_ext = _get(db, "inst_dev_ext_modbus", "device_id", "WTG_SIM01")
     g1 = _get(db, "task_gateway", "id", "gateway:gw-g1-wtg")
@@ -91,6 +93,15 @@ def _database(db: sqlite3.Connection) -> None:
         "gateways": [],
     }
 
+    # 实时和可靠链按同一物理周期取样，不用抽稀后的样本作持久化分母。
+    for collector in ("collector-realtime", "collector-reliable"):
+        changed = db.execute(
+            "UPDATE task_collector SET interval_ms=? WHERE collector_id=? AND enabled=1 "
+            "AND device_group='simulation' AND point_group='all'",
+            (round(scenario["source"]["interval_seconds"] * 1000), collector),
+        )
+        if changed.rowcount != 1:
+            raise ValueError("control supply requires a unique simulation collector task")
     # The old G1 15021 listener must not race the new DCEMS first turbine.
     # UNIQUE(gateway_id,listen_host,listen_port) 不受 enabled 影响：旧行改绑
     # 空闲端口让出 15021 槽位，同时保留行本身以免孤儿化 sink 扩展引用。
@@ -125,6 +136,13 @@ def _database(db: sqlite3.Connection) -> None:
         if not simulation.get("enabled"):
             raise ValueError("reference G2 simulation control not configured")
         simulation["simulation"]["scenario_id"] = _SCENARIO
+        if reactive_unit:
+            simulation["mappings"].append(
+                {
+                    "variable_id": "sim_reactive_power_setpoint__wtg_sim",
+                    "target_point_id": "sim_reactive_power_setpoint__wtg_sim",
+                }
+            )
         source_g2["control"] = json.dumps(simulation, separators=(",", ":"))
         _add(db, "task_gateway", source_g2)
 
@@ -135,7 +153,16 @@ def _database(db: sqlite3.Connection) -> None:
             listen_port=_G1_PORT + index - 1,
             description="Independent DCEMS G1 Modbus control and feedback",
         )
-        source_g1["control"] = json.dumps(_object(source_g1["control"]), separators=(",", ":"))
+        command_map = _object(source_g1["control"])
+        if reactive_unit:
+            command_map["mappings"].append(
+                {
+                    "variable_id": "ctrlReActPow",
+                    "target_point_id": "sim_reactive_power_setpoint__wtg_sim",
+                    "value_scale": 1000.0 if reactive_unit == "kvar" else 1.0,
+                }
+            )
+        source_g1["control"] = json.dumps(command_map, separators=(",", ":"))
         _add(db, "task_gateway", source_g1)
 
         command = dict(cmd)
@@ -160,17 +187,24 @@ def _database(db: sqlite3.Connection) -> None:
             sink_id=sink_id,
             description="Physical WTG power into its unique G1 Modbus registers",
         )
-        route["target_mappings"] = json.dumps(
-            [
+        mappings = [
+            {
+                "source_device_id": device_id,
+                "source_point_id": "sim_active_power__wtg_sim",
+                "variable_id": "emsPowAct",
+                "conversion": "w_to_kw",
+            }
+        ]
+        if reactive_unit:
+            mappings.append(
                 {
                     "source_device_id": device_id,
-                    "source_point_id": "sim_active_power__wtg_sim",
-                    "variable_id": "emsPowAct",
-                    "conversion": "w_to_kw",
+                    "source_point_id": "sim_reactive_power__wtg_sim",
+                    "variable_id": "emsPowReact",
+                    "conversion": "var_to_kvar" if reactive_unit == "kvar" else "",
                 }
-            ],
-            separators=(",", ":"),
-        )
+            )
+        route["target_mappings"] = json.dumps(mappings, separators=(",", ":"))
         _add(db, "task_delivery", route)
 
         device = copy.deepcopy(wtg_source)
@@ -184,16 +218,35 @@ def _database(db: sqlite3.Connection) -> None:
             }
         )
 
-    task = dict(base)
-    task.update(
-        id=_SCENARIO,
-        scenario=json.dumps(scenario, separators=(",", ":")),
-        model_parameters=json.dumps(
-            {"models": {"wtg_sim_physical": physical}}, separators=(",", ":")
-        ),
-        description="Ten-device independent physical DCEMS control supply",
-    )
-    _add(db, "task_data_generator", task)
+    # 两个场景不得并发占用同一批 G2。DCEMS 场景由各机组接收真实外部命令。
+    # 独立 PPC 场景只验证场站模型，不能替代 DCEMS 控制资格。
+    participants = [x["device_id"] for x in scenario["devices"]]
+    definitions = {"wtg_sim_physical": physical}
+    for source_id, task_id in (("GRID_SIM01", _SCENARIO), ("PPC_SIM01", "data-generator:plant-10")):
+        (source,) = [x for x in baseline["devices"] if x["device_id"] == source_id]
+        (gateway,) = [x for x in baseline["gateways"] if x["device_id"] == source_id]
+        scenario["devices"].append(source)
+        scenario["gateways"].append(gateway)
+        ref = source["model_ref"]
+        definitions[ref] = copy.deepcopy(models[ref])
+        if source_id == "PPC_SIM01":
+            physical["controller_mode"] = "ppc"
+            for entry in scenario["devices"]:
+                if entry["device_id"] in participants:
+                    entry["controller_mode"] = "ppc"
+            definitions[ref]["parameters"].update(
+                participating_device_ids=participants,
+                allocation_weights=dict.fromkeys(participants, 1.0),
+            )
+            scenario["description"] = "Independent ten-turbine PPC and grid model"
+        task = dict(base)
+        task.update(
+            id=task_id,
+            scenario=json.dumps(scenario, separators=(",", ":")),
+            model_parameters=json.dumps({"models": definitions}, separators=(",", ":")),
+            description=scenario["description"],
+        )
+        _add(db, "task_data_generator", task)
     db.execute("UPDATE serv_data_generator SET output_max_inflight=32 WHERE id='data-generator'")
     db.execute(
         "UPDATE serv_gateway SET max_active_rpcs=128 WHERE id IN ('gateway-g1','gateway-g2')"
@@ -208,7 +261,7 @@ def _database(db: sqlite3.Connection) -> None:
 
 
 def _vendor_data(source: Path) -> dict[str, Any]:
-    data = json.loads(source.read_text(encoding="utf-8"))
+    data = _object(source.read_text(encoding="utf-8"))
     devices = data["devices"]
     servers = data["edgeServers"]
     if len(devices) != 1 or len(servers) != 1 or len(data["edgeaddrset"]) != 49:
@@ -243,7 +296,14 @@ def _vendor_data(source: Path) -> dict[str, Any]:
     return result
 
 
-def create(source: Path, output: Path, vendor_source: Path, vendor_output: Path) -> None:
+def create(
+    source: Path,
+    output: Path,
+    vendor_source: Path,
+    vendor_output: Path,
+    *,
+    reactive_unit: str | None = None,
+) -> None:
     """一次生成全套隔离测试供给，不写入默认 Seed 或 Vendor 原文件。"""
     source, vendor_source = source.resolve(strict=True), vendor_source.resolve(strict=True)
     output, vendor_output = output.absolute(), vendor_output.absolute()
@@ -266,7 +326,7 @@ def create(source: Path, output: Path, vendor_source: Path, vendor_output: Path)
             db.execute("PRAGMA foreign_keys=ON")
             db.execute("BEGIN IMMEDIATE")
             try:
-                _database(db)
+                _database(db, reactive_unit=reactive_unit)
                 if db.execute("PRAGMA foreign_key_check").fetchall():
                     raise ValueError("test control configuration has FK violations")
                 db.commit()
@@ -304,8 +364,19 @@ def main() -> None:
     )
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--vendor-output", type=Path, required=True)
+    parser.add_argument(
+        "--reactive-unit",
+        choices=("var", "kvar"),
+        help="仅在确认 DCEMS 无功设定和反馈使用相同单位时指定",
+    )
     args = parser.parse_args()
-    create(args.source, args.output, args.vendor_source, args.vendor_output)
+    create(
+        args.source,
+        args.output,
+        args.vendor_source,
+        args.vendor_output,
+        reactive_unit=args.reactive_unit,
+    )
     print(
         f"Isolated control E2E supply: {_COUNT} physical WTG, "
         f"{_COUNT} G1/G2/Commander routes and DCEMS units"

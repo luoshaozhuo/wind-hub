@@ -98,3 +98,10 @@ def test_explicit_target_conversion_does_not_rescale_kilowatts() -> None:
     assert target_value(1, "int01_to_bool", "none") is True
     with pytest.raises(ValueError, match="watt business point"):
         target_value(0.1, "w_to_kw", "kilowatt")
+
+
+def test_reactive_conversion_rejects_unit_drift() -> None:
+    assert target_value(-2500, "var_to_kvar", "var") == -2.5
+    for unit in ("kvar", "watt"):
+        with pytest.raises(ValueError, match="var business point"):
+            target_value(1, "var_to_kvar", unit)

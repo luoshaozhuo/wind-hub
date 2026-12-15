@@ -416,3 +416,72 @@ def test_paused_generator_timeout_still_checks_receipt(
     send.assert_called_once()
     settle.assert_called_once_with(config["commander"], "r")
     recover.assert_called_once_with("generator", "test")
+
+
+def test_grid_phases_require_same_step_and_current_generation(tmp_path: Path) -> None:
+    from tests.e2e.test_control_matrix import _grid_proof
+
+    example = Path(__file__).resolve().parents[2] / "e2e/manifest.example.json"
+    cases = json.loads(example.read_text())["control_cases"]
+    source = {"recording_dir": str(tmp_path)}
+    now = datetime.now(UTC)
+    for case_id in ("CTRL-05", "CTRL-06"):
+        previous = 50.0
+        case = cases[case_id]
+        for phase in case["phases"]:
+            phase["feedback_timeout_s"] = 0.2
+            hz = phase["input_updates"][0]["value"]
+            rate = (hz - previous) / 0.1
+
+            def record(stamp: datetime, rocof: float, hz: float = hz) -> str:
+                return (
+                    json.dumps(
+                        {
+                            "generation_id": "current",
+                            "produced_at": stamp.isoformat(),
+                            "points": [
+                                {
+                                    "device_id": "GRID_SIM01",
+                                    "point_id": "grid_frequency_2",
+                                    "value": hz,
+                                },
+                                {
+                                    "device_id": "GRID_SIM01",
+                                    "point_id": "frequency_rocof",
+                                    "value": rocof,
+                                },
+                            ],
+                        }
+                    )
+                    + "\n"
+                )
+
+            (tmp_path / "record.jsonl").write_text(
+                record(now, rate) + record(now + timedelta(milliseconds=100), 0)
+            )
+            proof = _grid_proof(source, "current", now, case, phase)
+            assert proof["hz"] == hz
+            assert proof["rocof_hz_s"] == (0 if phase["phase_kind"] == "recovery" else rate)
+            previous = hz
+
+
+def test_recovery_rejects_pre_recovery_sample(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tests.e2e import test_full_chain_fault as fault
+
+    now = datetime.now(UTC)
+    sample = {"device_id": "wtg", "point_id": "p", "time": now, "value": 1.0, "quality": "GOOD"}
+    stale = {**sample, "time": now - timedelta(milliseconds=1)}
+    config = {"generator": {}, "tolerance": {"seconds": 1, "value_relative": 0.01}}
+    monkeypatch.setattr(fault, "_truth", lambda *_: [stale, sample])
+    rows = {key: [sample] for key in ("dcems", "redis", "storage_rpc", "tdengine")}
+    rows["dcems"] = [stale]
+    monkeypatch.setattr(fault, "_outlets", lambda *_: rows)
+    diagnostic = tmp_path / "recovery.json"
+    with pytest.raises(pytest.fail.Exception, match="No common fresh"):
+        fault._wait_common(config, "current", now, 0.1, diagnostic)
+    assert json.loads(diagnostic.read_text())["outlets"]["dcems"]["fresh"] == 0
+    rows["dcems"].append(sample)
+    matched, _ = fault._wait_common(config, "current", now, 1, diagnostic)
+    assert matched == sample

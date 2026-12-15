@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import time
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -15,12 +15,10 @@ from contracts import data_generator_pb2 as dg
 from contracts import data_generator_pb2_grpc as dg_rpc
 from tests.e2e.conftest import docker_inspect, require_token
 from tests.e2e.test_full_chain_fault import (
-    _one_source_at_every_exit,
-    _outlets,
     _storage_stats,
+    _wait_common,
 )
 from tests.e2e.test_recovery import _docker, _recover
-from tests.e2e.test_three_exit import _RedisWindow, _truth
 
 pytestmark = [
     pytest.mark.e2e,
@@ -71,22 +69,9 @@ def test_real_business_outage_does_not_make_stale_three_exit_data_new(
         )
         assert started.accepted and started.generation_id
         try:
-            window = _RedisWindow(begun)
-            ready_deadline = time.monotonic() + 100
-            while time.monotonic() < ready_deadline:
-                truth = _truth(source, started.generation_id, begun)
-                if not truth:
-                    time.sleep(0.2)
-                    continue
-                if _one_source_at_every_exit(
-                    truth,
-                    _outlets(manifest, begun, begun + timedelta(minutes=5), window),
-                    manifest["tolerance"],
-                ):
-                    break
-            else:
-                pytest.fail(f"baseline FL-DCEMS/Redis/TD not ready before {role} fault")
-
+            _wait_common(
+                manifest, started.generation_id, begun, 100, evidence_dir / f"{role}-baseline.json"
+            )
             held_seconds = int(manifest["recovery"]["fault_hold_seconds"])
             assert 5 <= held_seconds <= 30
             injected_at = datetime.now(UTC)
@@ -97,30 +82,13 @@ def test_real_business_outage_does_not_make_stale_three_exit_data_new(
             finally:
                 _recover(container, project)
             recovered_at = datetime.now(UTC)
-            window = _RedisWindow(recovered_at)
-
-            proof: dict[str, Any] | None = None
-            independent: dict[str, list[dict[str, Any]]] = {}
-            deadline = time.monotonic() + 180
-            while time.monotonic() < deadline:
-                truth_after = [
-                    item
-                    for item in _truth(source, started.generation_id, begun)
-                    if item["time"] >= recovered_at
-                ]
-                independent = _outlets(
-                    manifest,
-                    injected_at - timedelta(seconds=2),
-                    recovered_at + timedelta(minutes=5),
-                    window,
-                )
-                proof = _one_source_at_every_exit(truth_after, independent, manifest["tolerance"])
-                if proof is not None:
-                    break
-                time.sleep(2)
-            assert (
-                proof is not None
-            ), f"{role}: no common NEW physical DG sample confirmed after recovery"
+            proof, independent = _wait_common(
+                manifest,
+                started.generation_id,
+                recovered_at,
+                180,
+                evidence_dir / f"{role}-recovery.json",
+            )
             after_stats = _storage_stats(manifest["storage"])
             assert (
                 after_stats.persisted_points_total > before_stats.persisted_points_total

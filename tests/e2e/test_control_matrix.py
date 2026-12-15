@@ -35,7 +35,7 @@ from tests.e2e.test_dcems_control import (
     _verify_route,
     running_generation,
 )
-from tests.e2e.test_three_exit import _dcems, _sql
+from tests.e2e.test_three_exit import _dcems, _sql, _truth
 
 # running_generation 是跨模块 pytest fixture：导入即在本模块注册，供参数注入。
 __all__ = ["running_generation"]
@@ -104,6 +104,56 @@ def _disturbance(
         _await_applied(stub, generation_id, request_id, token_env)
         receipts.append(request_id)
     return receipts
+
+
+def _grid_proof(
+    generator: dict[str, Any],
+    generation_id: str,
+    issued_at: datetime,
+    case: dict[str, Any],
+    phase: dict[str, Any],
+) -> dict[str, Any]:
+    """用同一物理步的频率与变化率证明扰动，不能用注入请求值充当实测。"""
+    (update,) = phase["input_updates"]
+    assert update["point_id"] in {"grid_frequency_input", "sim_grid_frequency_input"}
+    grid = {**generator, "device_id": update["device_id"]}
+    target = float(update["value"])
+    nominal = float(case["nominal_hz"])
+    frequency_case = case["id"] == "CTRL-05"
+    limit = float(case["deadband_hz" if frequency_case else "threshold_hz_s"])
+    assert 0 < limit < math.inf and 0 < nominal < math.inf and 0 < target < math.inf
+    kind = phase["phase_kind"]
+    deadline = time.monotonic() + float(phase["feedback_timeout_s"])
+    while time.monotonic() < deadline:
+        rates = {
+            r["time"]: r["value"]
+            for r in _truth({**grid, "point_id": "frequency_rocof"}, generation_id, issued_at)
+            if r["time"] >= issued_at
+        }
+        for row in _truth({**grid, "point_id": "grid_frequency_2"}, generation_id, issued_at):
+            hz, stamp = row["value"], row["time"]
+            if stamp not in rates or not math.isclose(hz, target, abs_tol=1e-5):
+                continue
+            rate = rates[stamp]
+            delta = hz - nominal
+            if {
+                "deadband": abs(delta) < limit,
+                "low_frequency": delta < -limit,
+                "high_frequency": delta > limit,
+                "boundary": math.isclose(abs(delta), limit, abs_tol=1e-5),
+                "rising_rocof": rate > limit,
+                "falling_rocof": rate < -limit,
+                "threshold": math.isclose(abs(rate), limit, abs_tol=1e-5),
+                "recovery": abs(delta) < 1e-5 and abs(rate) < 1e-5,
+            }[kind]:
+                return {
+                    "device": grid["device_id"],
+                    "time": stamp.isoformat(),
+                    "hz": hz,
+                    "rocof_hz_s": rate,
+                }
+        time.sleep(0.5)
+    raise AssertionError(f"No measured GRID response for {kind}")
 
 
 def _feedback(
@@ -189,7 +239,9 @@ def test_oem_control_physical_response_and_recovery_matrix(
         assert len(phases) >= 3, "frequency/ROCOF scenario needs both directions and recovery"
         assert all(phase["source"] == "dg_disturbance" for phase in phases)
     if case_id in {"CTRL-03", "CTRL-04"}:
+        participants = None
         for phase in phases:
+            assert phase["source"] == "dcems_web"
             measurements = phase["measurements"]
             assert len(measurements) >= 10
             for field in ("dcems_device_id", "source_device_id"):
@@ -198,6 +250,10 @@ def test_oem_control_physical_response_and_recovery_matrix(
                     "AGC/AVC requires one measurement per independent device",
                     field,
                 )
+            pairs = {(item["dcems_device_id"], item["source_device_id"]) for item in measurements}
+            if participants is None:
+                participants = pairs
+            assert pairs == participants, "farm membership changed between phases"
         assert all("total_bounds" in phase for phase in phases)
     dcems = live_e2e["dcems"]
     for role in ("generator", "gateway_g2", "commander"):
@@ -220,6 +276,7 @@ def test_oem_control_physical_response_and_recovery_matrix(
             previous = {event.event_id for event in _events(ingress, "protocol write event")}
             issued_at = datetime.now(UTC)
             disturbance_ids: list[str] = []
+            grid_proof = None
             if method == "dcems_web":
                 assert phase["control_point"] and math.isfinite(float(phase["control_value"]))
                 response = _api(
@@ -244,6 +301,11 @@ def test_oem_control_physical_response_and_recovery_matrix(
                     _inject_env(generator),
                 )
 
+                if case_id in {"CTRL-05", "CTRL-06"}:
+                    grid_proof = _grid_proof(generator, running_generation, issued_at, case, phase)
+                    (evidence_dir / f"{case_id}-{phase_index}-grid.json").write_text(
+                        json.dumps(grid_proof, indent=2), encoding="utf-8"
+                    )
             request_id = _request_id(
                 previous, ingress, issued_at=issued_at, point=phase["control_point"]
             )
@@ -318,6 +380,7 @@ def test_oem_control_physical_response_and_recovery_matrix(
                     "gateway_request_id": request_id,
                     "commander_ids": [i.command_id for i in result.commands],
                     "stimulus_request_ids": disturbance_ids,
+                    "grid": grid_proof,
                     "feedback": measurement,
                 }
             )

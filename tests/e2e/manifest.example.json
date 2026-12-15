@@ -1323,6 +1323,8 @@
     "CTRL-05": {
       "id": "CTRL-05",
       "description": "PFR frequency deadband high low and recovery",
+      "nominal_hz": 50.0,
+      "deadband_hz": 0.05,
       "phases": [
         {
           "source": "dg_disturbance",
@@ -1331,9 +1333,9 @@
           "control_value": 100,
           "input_updates": [
             {
-              "device_id": "REPLACE_WITH_MODEL_DEVICE",
-              "point_id": "REPLACE_WITH_GRID_FREQUENCY_OR_ROCOF",
-              "value": 49.5
+              "device_id": "GRID_SIM01",
+              "point_id": "grid_frequency_input",
+              "value": 50.0
             }
           ],
           "feedback_timeout_s": 60,
@@ -1359,9 +1361,9 @@
           "control_value": 0,
           "input_updates": [
             {
-              "device_id": "REPLACE_WITH_MODEL_DEVICE",
-              "point_id": "REPLACE_WITH_GRID_FREQUENCY_OR_ROCOF",
-              "value": 50
+              "device_id": "GRID_SIM01",
+              "point_id": "grid_frequency_input",
+              "value": 49.8
             }
           ],
           "feedback_timeout_s": 60,
@@ -1390,9 +1392,9 @@
           "control_value": 0,
           "input_updates": [
             {
-              "device_id": "REPLACE_WITH_MODEL_DEVICE",
-              "point_id": "REPLACE_WITH_GRID_FREQUENCY_OR_ROCOF",
-              "value": 50
+              "device_id": "GRID_SIM01",
+              "point_id": "grid_frequency_input",
+              "value": 50.2
             }
           ],
           "feedback_timeout_s": 60,
@@ -1421,9 +1423,9 @@
           "control_value": 0,
           "input_updates": [
             {
-              "device_id": "REPLACE_WITH_MODEL_DEVICE",
-              "point_id": "REPLACE_WITH_GRID_FREQUENCY_OR_ROCOF",
-              "value": 50
+              "device_id": "GRID_SIM01",
+              "point_id": "grid_frequency_input",
+              "value": 50.05
             }
           ],
           "feedback_timeout_s": 60,
@@ -1452,9 +1454,9 @@
           "control_value": 0,
           "input_updates": [
             {
-              "device_id": "REPLACE_WITH_MODEL_DEVICE",
-              "point_id": "REPLACE_WITH_GRID_FREQUENCY_OR_ROCOF",
-              "value": 50
+              "device_id": "GRID_SIM01",
+              "point_id": "grid_frequency_input",
+              "value": 50.0
             }
           ],
           "feedback_timeout_s": 60,
@@ -1481,6 +1483,8 @@
     "CTRL-06": {
       "id": "CTRL-06",
       "description": "inertia ROCOF positive negative threshold recovery",
+      "nominal_hz": 50.0,
+      "threshold_hz_s": 0.5,
       "phases": [
         {
           "source": "dg_disturbance",
@@ -1489,9 +1493,9 @@
           "control_value": 100,
           "input_updates": [
             {
-              "device_id": "REPLACE_WITH_MODEL_DEVICE",
-              "point_id": "REPLACE_WITH_GRID_FREQUENCY_OR_ROCOF",
-              "value": 49.5
+              "device_id": "GRID_SIM01",
+              "point_id": "grid_frequency_input",
+              "value": 50.2
             }
           ],
           "feedback_timeout_s": 60,
@@ -1517,9 +1521,9 @@
           "control_value": 0,
           "input_updates": [
             {
-              "device_id": "REPLACE_WITH_MODEL_DEVICE",
-              "point_id": "REPLACE_WITH_GRID_FREQUENCY_OR_ROCOF",
-              "value": 50
+              "device_id": "GRID_SIM01",
+              "point_id": "grid_frequency_input",
+              "value": 49.8
             }
           ],
           "feedback_timeout_s": 60,
@@ -1548,9 +1552,9 @@
           "control_value": 0,
           "input_updates": [
             {
-              "device_id": "REPLACE_WITH_MODEL_DEVICE",
-              "point_id": "REPLACE_WITH_GRID_FREQUENCY_OR_ROCOF",
-              "value": 50
+              "device_id": "GRID_SIM01",
+              "point_id": "grid_frequency_input",
+              "value": 49.85
             }
           ],
           "feedback_timeout_s": 60,
@@ -1579,9 +1583,9 @@
           "control_value": 0,
           "input_updates": [
             {
-              "device_id": "REPLACE_WITH_MODEL_DEVICE",
-              "point_id": "REPLACE_WITH_GRID_FREQUENCY_OR_ROCOF",
-              "value": 50
+              "device_id": "GRID_SIM01",
+              "point_id": "grid_frequency_input",
+              "value": 50.0
             }
           ],
           "feedback_timeout_s": 60,

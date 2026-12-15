@@ -158,10 +158,12 @@ def target_value(value: Scalar, conversion: str, unit: str | None) -> Scalar:
         if type(value) is not int or value not in (0, 1):
             raise ValueError("int01_to_bool requires integer 0 or 1")
         return bool(value)
-    if conversion == "w_to_kw":
-        if unit not in {None, "watt", "W"}:
+    if conversion in {"w_to_kw", "var_to_kvar"}:
+        if conversion == "w_to_kw" and unit not in {None, "watt", "W"}:
             raise ValueError("w_to_kw requires a watt business point")
+        if conversion == "var_to_kvar" and unit not in {None, "var"}:
+            raise ValueError("var_to_kvar requires a var business point")
         if isinstance(value, bool) or not isinstance(value, int | float) or not isfinite(value):
-            raise ValueError("w_to_kw requires a finite power measurement")
+            raise ValueError(f"{conversion} requires a finite power measurement")
         return value / 1000.0
     raise ValueError(f"unsupported target conversion: {conversion}")

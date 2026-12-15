@@ -21,7 +21,6 @@ from tests.e2e.test_recovery import _docker, _recover
 from tests.e2e.test_three_exit import (
     _dcems,
     _matching,
-    _redis,
     _RedisWindow,
     _storage,
     _tdengine,
@@ -48,11 +47,11 @@ def _storage_stats(config: dict[str, Any]) -> storage.GetStorageStatsResponse:
 
 
 def _outlets(
-    config: dict[str, Any], start: datetime, end: datetime, window: _RedisWindow | None = None
+    config: dict[str, Any], start: datetime, end: datetime, window: _RedisWindow
 ) -> dict[str, list[dict[str, Any]]]:
     return {
         "dcems": _dcems(config["dcems"]),
-        "redis": window.observe(config["redis"]) if window else _redis(config["redis"]),
+        "redis": window.observe(config["redis"]),
         "tdengine": _tdengine(config["tdengine"]),
         "storage_rpc": _storage(config["storage"], start, end),
     }
@@ -76,6 +75,54 @@ def _one_source_at_every_exit(
         ),
         None,
     )
+
+
+def _wait_common(
+    config: dict[str, Any],
+    generation_id: str,
+    since: datetime,
+    timeout: float,
+    diagnostic: Path,
+) -> tuple[dict[str, Any], dict[str, list[dict[str, Any]]]]:
+    """同一阶段内等待四条读回路径，保留各出口的新鲜样本数和匹配情况。"""
+    window = _RedisWindow(since)
+    deadline = time.monotonic() + timeout
+    tolerance = config["tolerance"]
+    truth: list[dict[str, Any]] = []
+    observed: dict[str, list[dict[str, Any]]] = {}
+    while time.monotonic() < deadline:
+        truth = [r for r in _truth(config["generator"], generation_id, since) if r["time"] >= since]
+        if not truth:
+            time.sleep(0.2)
+            continue
+        observed = {
+            key: [r for r in rows if r["time"] >= since]
+            for key, rows in _outlets(config, since, since + timedelta(minutes=5), window).items()
+        }
+        assert observed.keys() == {"dcems", "redis", "tdengine", "storage_rpc"}
+        matched = _one_source_at_every_exit(truth, observed, tolerance)
+        if matched:
+            return matched, observed
+        time.sleep(0.5)
+    details = {
+        "generation_id": generation_id,
+        "since": since.isoformat(),
+        "source_count": len(truth),
+        "outlets": {
+            name: {
+                "fresh": len(rows),
+                "any_match": _matching(
+                    truth,
+                    rows,
+                    seconds=float(tolerance["seconds"]),
+                    relative=float(tolerance["value_relative"]),
+                ),
+            }
+            for name, rows in observed.items()
+        },
+    }
+    diagnostic.write_text(json.dumps(details, indent=2), encoding="utf-8")
+    pytest.fail(f"No common fresh source sample: {details}")
 
 
 @pytest.mark.parametrize("fault", ["nats", "kafka", "redis", "tdengine"])
@@ -103,21 +150,13 @@ def test_fault_recovers_every_final_exit_without_replacing_source(
         )
         assert started.accepted and started.generation_id, started
         try:
-            window = _RedisWindow(beginning)
-            baseline_deadline = time.monotonic() + 90
-            while time.monotonic() < baseline_deadline:
-                baseline = _truth(source, started.generation_id, beginning)
-                if not baseline:
-                    time.sleep(0.2)
-                    continue
-                if _one_source_at_every_exit(
-                    baseline,
-                    _outlets(config, beginning, beginning + timedelta(minutes=5), window),
-                    config["tolerance"],
-                ):
-                    break
-            else:
-                pytest.fail(f"baseline three-outlet chain not ready before {fault} injection")
+            _wait_common(
+                config,
+                started.generation_id,
+                beginning,
+                90,
+                evidence_dir / f"{fault}-baseline.json",
+            )
 
             container = config[fault]["container"]
             project = config["infrastructure_project"]
@@ -131,59 +170,44 @@ def test_fault_recovers_every_final_exit_without_replacing_source(
                 _recover(container, project)
 
             recovered_at = datetime.now(UTC)
-            window = _RedisWindow(recovered_at)
-            deadline = time.monotonic() + 150
-            observed: dict[str, list[dict[str, Any]]] = {}
-            matched: dict[str, Any] | None = None
-            while time.monotonic() < deadline:
-                observed = _outlets(
-                    config,
-                    injected_at - timedelta(seconds=1),
-                    recovered_at + timedelta(minutes=5),
-                    window,
-                )
-                truth = [
-                    item
-                    for item in _truth(source, started.generation_id, beginning)
-                    if item["time"] >= injected_at
-                ]
-                matched = _one_source_at_every_exit(truth, observed, config["tolerance"])
-                if matched:
-                    break
-                time.sleep(2)
-            assert (
-                matched is not None
-            ), f"{fault}: no single post-fault source sample reached all independent outlets"
-            deadline = time.monotonic() + 120
-            after = _storage_stats(storage_cfg)
-            while (after.buffer_rows or sum(p.lag for p in after.partitions)) and (
-                time.monotonic() < deadline
-            ):
-                time.sleep(2)
-                after = _storage_stats(storage_cfg)
-            assert not after.buffer_rows
-            assert not any(p.lag or p.block_reason for p in after.partitions)
-            assert after.persisted_points_total >= before.persisted_points_total
+            matched, observed = _wait_common(
+                config,
+                started.generation_id,
+                recovered_at,
+                150,
+                evidence_dir / f"{fault}-recovery.json",
+            )
             source_during_fault = [
                 item
                 for item in _truth(source, started.generation_id, beginning)
                 if injected_at <= item["time"] <= recovered_at
             ]
             assert source_during_fault, "physical Generator produced no fault-window truth"
-            durable = _storage(
-                storage_cfg,
-                injected_at - timedelta(seconds=2),
-                recovered_at + timedelta(minutes=2),
-            )
-            reconciliation = reconcile_persisted(
-                source_during_fault,
-                durable,
-                max_time_error_seconds=float(config["tolerance"]["storage_seconds"]),
-                relative_value_error=float(config["tolerance"]["value_relative"]),
-            )
             threshold = float(config["recovery"]["min_source_persisted_fraction"][fault])
             assert 0 <= threshold <= 1
-            assert reconciliation["coverage_fraction"] >= threshold, reconciliation
+            # 空缓冲可能早于上游重放。固定故障窗口和分母，等待持久化追平。
+            deadline = time.monotonic() + 120
+            while True:
+                after = _storage_stats(storage_cfg)
+                durable = _storage(
+                    storage_cfg,
+                    injected_at - timedelta(seconds=2),
+                    recovered_at + timedelta(seconds=2),
+                )
+                reconciliation = reconcile_persisted(
+                    source_during_fault,
+                    durable,
+                    max_time_error_seconds=float(config["tolerance"]["storage_seconds"]),
+                    relative_value_error=float(config["tolerance"]["value_relative"]),
+                )
+                drained = not after.buffer_rows and not any(
+                    p.lag or p.block_reason for p in after.partitions
+                )
+                if (
+                    drained and reconciliation["coverage_fraction"] >= threshold
+                ) or time.monotonic() >= deadline:
+                    break
+                time.sleep(2)
             (evidence_dir / f"full-chain-fault-{fault}.json").write_text(
                 json.dumps(
                     {
@@ -210,6 +234,9 @@ def test_fault_recovers_every_final_exit_without_replacing_source(
                 ),
                 encoding="utf-8",
             )
+            assert drained
+            assert after.persisted_points_total >= before.persisted_points_total
+            assert reconciliation["coverage_fraction"] >= threshold, reconciliation
         finally:
             stopped = api.StopGeneration(
                 dg.StopGenerationRequest(generation_id=started.generation_id),

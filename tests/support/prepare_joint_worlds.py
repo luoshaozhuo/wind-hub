@@ -1,0 +1,56 @@
+"""从同一发行种子分别构建 INT、EM 和 D12 的隔离供给，不启动服务。"""
+
+import argparse
+import json
+import sqlite3
+from pathlib import Path
+
+from scripts.deployment.align_dcems_seed import _contract, apply
+from scripts.rehearse_configuration_schema import rehearse
+from tests.cross_module.prepare_control_wiring import provision
+from tests.cross_module.prepare_control_world import supply_control_world
+from tests.e2e.provision_energy_manager import provision as provision_em
+from tests.support.prepare_control_e2e_supply import create
+
+
+def prepare(output: Path, *, reactive_unit: str | None = None) -> None:
+    root = Path(__file__).resolve().parents[2]
+    seed = root / "deploy/windhub_configuration.sqlite3"
+    vendor = root / "third_party/dc-ems/app/server/data.json"
+    output.mkdir(mode=0o700)
+    for name in ("int", "em", "d12"):
+        (output / name).mkdir(mode=0o700)
+    target = output / "int/configuration.sqlite3"
+    rehearse(seed, root / "docs/design/Configuration_Service_软件设计_v2_20.md", target)
+    apply(target, _contract(vendor))
+    with sqlite3.connect(target) as db:
+        db.execute("PRAGMA foreign_keys=ON")
+        db.execute("BEGIN IMMEDIATE")
+        supply_control_world(db)
+        provision(db, feedback_points={"iec104": "active_power", "ads": "active_power"})
+        if (
+            db.execute("PRAGMA foreign_key_check").fetchone()
+            or db.execute("PRAGMA integrity_check").fetchone()[0] != "ok"
+        ):
+            raise ValueError("invalid isolated INT configuration")
+    plan = json.loads(
+        (root / "tests/e2e/energy_manager_plan.example.json").read_text(encoding="utf-8")
+    )
+    provision_em(seed, output / "em/configuration.sqlite3", plan)
+    create(
+        seed,
+        output / "d12/configuration.sqlite3",
+        vendor,
+        output / "d12/data.json",
+        reactive_unit=reactive_unit,
+    )
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument(
+        "--reactive-unit", choices=("var", "kvar"), help="仅在已核实 DCEMS 无功单位后指定"
+    )
+    args = parser.parse_args()
+    prepare(args.output, reactive_unit=args.reactive_unit)

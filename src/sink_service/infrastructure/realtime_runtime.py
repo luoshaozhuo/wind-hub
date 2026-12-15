@@ -278,7 +278,7 @@ class CurrentSinkRealtime:
                     if not variable_id:
                         raise ValueError("Gateway target variable name is empty")
                     conversion = item.get("conversion", "")
-                    if conversion not in ("", "int01_to_bool", "w_to_kw"):
+                    if conversion not in ("", "int01_to_bool", "w_to_kw", "var_to_kvar"):
                         raise ValueError("unsupported Gateway target conversion")
                     mappings.setdefault(source_key, []).append((variable_id, conversion))
                     all_targets.append(variable_id)
