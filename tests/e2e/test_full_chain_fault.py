@@ -151,9 +151,9 @@ def test_fault_recovers_every_final_exit_without_replacing_source(
                 if matched:
                     break
                 time.sleep(2)
-            assert matched is not None, (
-                f"{fault}: no single post-fault source sample reached all independent outlets"
-            )
+            assert (
+                matched is not None
+            ), f"{fault}: no single post-fault source sample reached all independent outlets"
             deadline = time.monotonic() + 120
             after = _storage_stats(storage_cfg)
             while (after.buffer_rows or sum(p.lag for p in after.partitions)) and (

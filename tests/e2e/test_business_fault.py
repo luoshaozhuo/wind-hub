@@ -118,13 +118,13 @@ def test_real_business_outage_does_not_make_stale_three_exit_data_new(
                 if proof is not None:
                     break
                 time.sleep(2)
-            assert proof is not None, (
-                f"{role}: no common NEW physical DG sample confirmed after recovery"
-            )
+            assert (
+                proof is not None
+            ), f"{role}: no common NEW physical DG sample confirmed after recovery"
             after_stats = _storage_stats(manifest["storage"])
-            assert after_stats.persisted_points_total > before_stats.persisted_points_total, (
-                "Kafka ack alone must not count as TDengine durability"
-            )
+            assert (
+                after_stats.persisted_points_total > before_stats.persisted_points_total
+            ), "Kafka ack alone must not count as TDengine durability"
             assert not any(item.block_reason for item in after_stats.partitions)
             (evidence_dir / f"business-fault-{role}.json").write_text(
                 json.dumps(
