@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import math
 import struct
@@ -162,7 +163,10 @@ class GatewayApplicationRuntime:
         async def record_write(variable_id: str, value: Scalar) -> None:
             event_id = uuid4().hex
             self.observability.record(server_id, "client_writes_total")
-            self.observability.event(server_id, f"protocol write event {event_id}")
+            # 同一任务可有多个写入点。保留请求标识，不在事件中暴露控制值。
+            self.observability.event(
+                server_id, f"variable={json.dumps(variable_id)} protocol write event {event_id}"
+            )
             self.write_events.append(
                 ProtocolWriteEvent(
                     event_id=event_id,

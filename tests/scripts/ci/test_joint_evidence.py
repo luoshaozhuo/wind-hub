@@ -256,7 +256,178 @@ def test_concurrent_receipts_survive_separate_event_pages(monkeypatch: pytest.Mo
     from tests.e2e import test_control_safety as safety
 
     pages = Mock(side_effect=[["first"], ["first"], ["second"]])
+    monkeypatch.setattr(safety, "_events", lambda *_: [])
     monkeypatch.setattr(safety, "_new_requests", pages)
     monkeypatch.setattr(safety.time, "sleep", lambda _: None)
-    assert safety._concurrent_requests({}, set(), datetime.now(UTC)) == ["first", "second"]
+    assert safety._concurrent_requests({"gateway_id": "g"}, set(), datetime.now(UTC), "p") == [
+        "first",
+        "second",
+    ]
     assert pages.call_count == 3
+
+
+def test_gateway_event_pages_and_route(monkeypatch: pytest.MonkeyPatch) -> None:
+    from unittest.mock import Mock
+
+    from contracts import commander_pb2 as command
+    from contracts import common_pb2 as common
+    from tests.e2e import test_dcems_control as dc
+
+    now = datetime.now(UTC)
+
+    def write(task: str, point: str, request: str) -> common.Event:
+        event = common.Event(
+            event_id=f"event-{request}",
+            source=task,
+            message=f"variable={json.dumps(point)} protocol write event {request}",
+        )
+        event.timestamp.FromDatetime(now)
+        return event
+
+    unrelated = write("g2", "P", "other")
+    old = write("g1", "P", "old")
+    old.timestamp.FromDatetime(now - timedelta(seconds=1))
+    seen = write("g1", "P", "seen")
+    hit = write("g1", "P", "target")
+    pages = [
+        common.GetEventsResponse(
+            events=[unrelated, old, seen, write("g1", "Q", "q")], next_page_token="4"
+        ),
+        common.GetEventsResponse(events=[hit]),
+    ]
+    calls = []
+
+    def query(request, **kwargs):
+        calls.append((request.page_token, request.to_time.ToJsonString()))
+        return pages.pop(0)
+
+    stub = Mock()
+    stub.GetEvents.side_effect = query
+    monkeypatch.setattr(dc.common_rpc, "CommonServiceStub", lambda _: stub)
+    env = "WIND_HUB_D12_EVENT_TOKEN"
+    monkeypatch.setenv(env, "z" * 32)
+    gateway = {"gateway_id": "g1", "endpoint": "localhost:1", "token_env": env}
+    assert dc._request_id({seen.event_id}, gateway, issued_at=now, point="P") == "target"
+    assert calls == [("", calls[0][1]), ("4", calls[0][1])]
+    pages.extend([common.GetEventsResponse(events=[hit, seen])])
+    with pytest.raises(AssertionError, match="ambiguous"):
+        dc._request_id(set(), gateway, issued_at=now, point="P")
+    hit.message = "protocol write event legacy"
+    with pytest.raises(AssertionError, match="unscoped"):
+        dc._new_requests([hit], "g1", "P", set(), now)
+    result = command.GetRequestResultResponse()
+    result.commands.add(device_id="turbine", point_id="p_set")
+    dc._verify_route(result, ("turbine", "p_set"))
+    with pytest.raises(AssertionError, match="target differs"):
+        dc._verify_route(result, ("turbine", "q_set"))
+
+
+@pytest.mark.parametrize("scenario", ["unrelated", "target", "lost", "timeout"])
+def test_outage_observation_needs_continuous_scoped_history(
+    scenario: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from unittest.mock import Mock
+
+    from contracts import common_pb2 as common
+    from tests.e2e import test_control_safety as safety
+
+    config = {
+        "control_safety": {
+            "CTRL-08": {
+                "point": "P",
+                "value": 50,
+                "outage_hold_seconds": 1,
+                "stale_expiration_seconds": 1,
+            }
+        },
+        "gateway_g1": {"container": "g", "gateway_id": "task"},
+        "dcems": {},
+        "business_project": "test",
+    }
+    anchor = common.Event(event_id="anchor")
+    writes = [
+        common.Event(
+            event_id=str(i), source="another", message=f'variable="P" protocol write event req{i}'
+        )
+        for i in range(162)
+    ]
+    writes.append(
+        common.Event(event_id="q", source="task", message='variable="Q" protocol write event q')
+    )
+    if scenario == "target":
+        writes.append(
+            common.Event(event_id="p", source="task", message='variable="P" protocol write event p')
+        )
+    for event in writes:
+        event.timestamp.FromDatetime(datetime.now(UTC) + timedelta(seconds=1))
+    after = writes if scenario == "lost" else [*writes, anchor]
+    recover = Mock()
+    send = Mock(
+        return_value={"code": "200"}, side_effect=TimeoutError if scenario == "timeout" else None
+    )
+    monkeypatch.setattr(safety, "_events", Mock(side_effect=[[anchor], after]))
+    monkeypatch.setattr(safety, "_route", lambda *_: ("wtg", "p_set"))
+    monkeypatch.setattr(safety, "_write", send)
+    monkeypatch.setattr(safety, "_recover", recover)
+    monkeypatch.setattr(safety, "_docker", Mock())
+    monkeypatch.setattr(safety, "_login", Mock())
+    monkeypatch.setattr(safety, "docker_inspect", lambda *_: {"State": {"Paused": True}})
+    monkeypatch.setattr(safety.time, "sleep", lambda _: None)
+    check = safety.test_ctrl08_paused_gateway_cannot_apply_stale_oem_write
+    if scenario == "unrelated":
+        check(config, "generation", tmp_path)
+    else:
+        reason = {
+            "target": "post-outage write",
+            "lost": "incomplete G1 history",
+            "timeout": "not acknowledged",
+        }
+        with pytest.raises(AssertionError, match=reason[scenario]):
+            check(config, "generation", tmp_path)
+    proof = json.loads((tmp_path / "ctrl08-ingress.json").read_text())
+    assert proof["target_request_ids"] == (["p"] if scenario == "target" else [])
+    send.assert_called_once()
+    recover.assert_called_once_with("g", "test")
+
+
+@pytest.mark.parametrize("confirmed", [True, False])
+def test_paused_generator_timeout_still_checks_receipt(
+    confirmed: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from unittest.mock import Mock
+
+    from contracts import commander_pb2 as cmd
+    from tests.e2e import test_control_safety as safety
+
+    config = {
+        "control_safety": {"CTRL-09": {"point": "P", "value": 50}},
+        "gateway_g1": {"gateway_id": "task"},
+        "generator": {"container": "generator"},
+        "dcems": {},
+        "business_project": "test",
+    }
+    result = cmd.GetRequestResultResponse(request_id="r", state="UNKNOWN")
+    result.commands.add(
+        device_id="wtg", point_id="p_set", outcome="CONFIRMED_SUCCESS" if confirmed else "UNKNOWN"
+    )
+    recover = Mock()
+    send = Mock(side_effect=TimeoutError)
+    settle = Mock(return_value=result)
+    config["commander"] = {"endpoint": "isolated"}
+    monkeypatch.setattr(safety, "_events", Mock(return_value=[]))
+    monkeypatch.setattr(safety, "_route", lambda *_: ("wtg", "p_set"))
+    monkeypatch.setattr(safety, "_write", send)
+    monkeypatch.setattr(safety, "_request_id", Mock(return_value="r"))
+    monkeypatch.setattr(safety, "_settled", settle)
+    monkeypatch.setattr(safety, "_recover", recover)
+    monkeypatch.setattr(safety, "_docker", Mock())
+    monkeypatch.setattr(safety, "_login", Mock())
+    monkeypatch.setattr(safety, "docker_inspect", lambda *_: {"State": {"Paused": True}})
+    reason = "unexecuted physical command" if confirmed else "timed out"
+    with pytest.raises(AssertionError, match=reason):
+        safety.test_ctrl09_command_receipt_cannot_claim_unexecuted_physical_input(
+            config, "generation"
+        )
+    send.assert_called_once()
+    settle.assert_called_once_with(config["commander"], "r")
+    recover.assert_called_once_with("generator", "test")

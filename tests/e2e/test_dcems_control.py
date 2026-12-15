@@ -97,14 +97,22 @@ def _login(config: dict) -> str:
 
 
 def _events(config: dict, filter_text: str) -> list[common.Event]:
+    """固定查询上界，避免轮询期间新增事件推动分页偏移。"""
+    request = common.GetEventsRequest(page_size=500, filter=filter_text)
+    request.to_time.FromDatetime(datetime.now(UTC))
+    events: list[common.Event] = []
+    tokens: set[str] = set()
     with grpc.insecure_channel(config["endpoint"]) as channel:
         rpc = common_rpc.CommonServiceStub(channel)
-        result = rpc.GetEvents(
-            common.GetEventsRequest(page_size=200, filter=filter_text),
-            metadata=_metadata(config["token_env"]),
-            timeout=10,
-        )
-    return list(result.events)
+        while True:
+            result = rpc.GetEvents(request, metadata=_metadata(config["token_env"]), timeout=10)
+            events.extend(result.events)
+            token = result.next_page_token
+            if not token:
+                return events
+            assert token not in tokens and len(tokens) < 32, "G1 event pagination did not converge"
+            tokens.add(token)
+            request.page_token = token
 
 
 def _require_active_control_hash(expected_hash: str, ingress: dict, commander_config: dict) -> None:
@@ -178,13 +186,19 @@ def _require_commander_gateway_query(config: dict, device_id: str, expected_hash
 
 
 def _require_modbus_g1_control_mapping(
-    ingress: dict, target_device_id: str, control_point: str, *, commander_port: int
-) -> None:
+    ingress: dict,
+    target_device_id: str,
+    control_point: str,
+    *,
+    commander_port: int,
+    expected_hash: str,
+) -> tuple[str, str]:
     """Verify actual G1 DTO serves Modbus and routes its command to the PLC identity."""
     with grpc.insecure_channel(ingress["endpoint"]) as channel:
         response = common_rpc.CommonServiceStub(channel).GetConfig(
             common.Empty(), metadata=_metadata(ingress["token_env"]), timeout=10
         )
+    assert response.config_hash == expected_hash, "G1 active configuration changed"
     dto = config_pb.GatewayRuntimeConfig()
     assert response.applied_config.Unpack(dto), "BLOCKED: G1 has no active Gateway DTO"
     tasks = [task for task in dto.tasks if task.id == ingress["gateway_id"]]
@@ -203,6 +217,7 @@ def _require_modbus_g1_control_mapping(
     assert table is not None and table.protocol == "modbus"
     controls = {field.column: decode_scalar(field.value) for field in task.control_parameters}
     settings = json.loads(controls["control"])
+    assert settings["enabled"] is True, "G1 forwarding disabled"
     remote = settings["target"]["endpoint"]
     assert isinstance(remote, str) and remote.rpartition(":")[2] == str(
         commander_port
@@ -216,28 +231,60 @@ def _require_modbus_g1_control_mapping(
     assert len(matches) == 1, "BLOCKED: G1 command register has no unique mapping"
     target = matches[0]
     assert (
-        target.get("target_device_id") or task.device_id == target_device_id
-    ), "BLOCKED: cross-protocol Commander route requires an explicit target device"
-    assert (
-        target.get("target_device_id", task.device_id) == target_device_id
-    ), "BLOCKED: G1 control mapping targets the wrong physical PLC"
+        target.get("target_device_id") or task.device_id
+    ) == target_device_id, "BLOCKED: G1 control mapping targets the wrong physical PLC"
+    assert target["target_point_id"]
+    return target_device_id, target["target_point_id"]
 
 
-def _request_id(before: set[str], config: dict, *, issued_at: datetime) -> str:
+def _route(config: dict, point: str) -> tuple[str, str]:
+    expected = config["configuration"]["expected_config_hash"]
+    device = config["generator"]["device_id"]
+    port = _require_commander_gateway_query(config["commander"], device, expected)
+    return _require_modbus_g1_control_mapping(
+        config["gateway_g1"], device, point, commander_port=port, expected_hash=expected
+    )
+
+
+def _verify_route(result: commander.GetRequestResultResponse, route: tuple[str, str]) -> None:
+    assert len(result.commands) == 1, "expected exactly one command per Gateway write"
+    item = result.commands[0]
+    assert (item.device_id, item.point_id) == route, "Commander target differs from G1 mapping"
+
+
+def _new_requests(
+    events: list[common.Event], gateway_id: str, point: str, before: set[str], since: datetime
+) -> list[str]:
+    """只关联同一 G1 任务和变量。缺少来源的旧证据不能用于证明零写入。"""
+    assert gateway_id and point
+    marker = " protocol write event "
+    ids: set[str] = set()
+    for event in events:
+        if event.event_id in before or "protocol write event " not in event.message:
+            continue
+        assert event.source and event.HasField("timestamp"), "incomplete G1 write identity"
+        if event.source != gateway_id or event.timestamp.ToDatetime(tzinfo=UTC) < since:
+            continue
+        variable, sep, request_id = event.message.rpartition(marker)
+        assert sep and variable.startswith("variable=") and request_id, "unscoped G1 write"
+        name = json.loads(variable.removeprefix("variable="))
+        assert isinstance(name, str) and name, "missing G1 variable"
+        if name == point:
+            ids.add(request_id)
+    return sorted(ids)
+
+
+def _request_id(before: set[str], config: dict, *, issued_at: datetime, point: str) -> str:
     deadline = time.monotonic() + 35
     while time.monotonic() < deadline:
-        for event in _events(config, "protocol write event"):
-            if (
-                event.event_id not in before
-                and event.HasField("timestamp")
-                and event.timestamp.ToDatetime(tzinfo=UTC) >= issued_at
-                and "protocol write event " in event.message
-            ):
-                request_id = event.message.split("protocol write event ", 1)[1].strip()
-                assert request_id, "protocol write event lacks Commander request identity"
-                return request_id
+        found = _new_requests(
+            _events(config, "protocol write event"), config["gateway_id"], point, before, issued_at
+        )
+        if found:
+            assert len(found) == 1, f"ambiguous G1 writes for {point}: {found}"
+            return found[0]
         time.sleep(0.25)
-    raise AssertionError("real DCEMS Modbus command produced no Gateway1 ingress write event")
+    raise AssertionError(f"no G1 write for {config['gateway_id']}/{point}")
 
 
 def _settled(config: dict, request_id: str) -> commander.GetRequestResultResponse:
@@ -251,6 +298,7 @@ def _query_settled(
     with grpc.insecure_channel(endpoint) as channel:
         rpc = commander_rpc.CommanderServiceStub(channel)
         deadline = time.monotonic() + 35
+        last_state = "NOT_FOUND"
         while time.monotonic() < deadline:
             # Gateway 事件可能先于 Commander 持久化。仅重查原请求，禁止重发控制。
             try:
@@ -260,10 +308,13 @@ def _query_settled(
                     timeout=min(10, max(0.01, deadline - time.monotonic())),
                 )
             except grpc.RpcError as exc:
-                if exc.code() != grpc.StatusCode.NOT_FOUND or time.monotonic() >= deadline:
+                if exc.code() != grpc.StatusCode.NOT_FOUND:
                     raise
+                last_state = "NOT_FOUND"
                 time.sleep(0.25)
                 continue
+            assert result.request_id == request_id, "Commander request identity changed"
+            last_state = result.state
             if result.state in {
                 "SUCCEEDED",
                 "FAILED",
@@ -272,10 +323,9 @@ def _query_settled(
                 "NOT_SENT",
                 "PARTIAL",
             }:
-                assert result.request_id == request_id, "Commander request identity changed"
                 return result
             time.sleep(0.25)
-    raise AssertionError("Commander did not settle protocol-originated request")
+    raise AssertionError(f"Commander request {request_id} did not settle, last state={last_state}")
 
 
 def _await_applied(
@@ -371,17 +421,7 @@ def test_real_dcems_command_produces_generator_execution_and_return_feedback(
     _require_active_control_hash(
         config["configuration"]["expected_config_hash"], ingress, config["commander"]
     )
-    commander_port = _require_commander_gateway_query(
-        config["commander"],
-        config["generator"]["device_id"],
-        config["configuration"]["expected_config_hash"],
-    )
-    _require_modbus_g1_control_mapping(
-        ingress,
-        config["generator"]["device_id"],
-        dcems["control_point"],
-        commander_port=commander_port,
-    )
+    route = _route(config, dcems["control_point"])
     before = {event.event_id for event in _events(ingress, "protocol write event")}
     session = _login(dcems)
     command_value = float(dcems["command_value_kw"])
@@ -396,8 +436,9 @@ def test_real_dcems_command_produces_generator_execution_and_return_feedback(
         body={"param": {f"{dcems['device_id']}_{dcems['control_point']}": command_value}},
     )
     assert result.get("code") == "200", "DCEMS rejected control input"
-    request_id = _request_id(before, ingress, issued_at=issued_at)
+    request_id = _request_id(before, ingress, issued_at=issued_at, point=dcems["control_point"])
     settled = _settled(config["commander"], request_id)
+    _verify_route(settled, route)
     assert settled.request_id == request_id
     assert settled.state == "SUCCEEDED" and settled.io_settled, settled
     assert len(settled.commands) == 1

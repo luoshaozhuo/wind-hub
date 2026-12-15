@@ -33,6 +33,8 @@ pytestmark = [pytest.mark.module, pytest.mark.functional, pytest.mark.mock_servi
 async def test_modbus_ingress_routes_to_independent_plc_device(
     target_device_id: str,
 ) -> None:
+    writes: list[tuple[str, str]] = []
+    captured: list[str] = []
     observed: list[tuple[str, str, float]] = []
     callbacks: dict[str, Any] = {}
 
@@ -46,6 +48,7 @@ async def test_modbus_ingress_routes_to_independent_plc_device(
             return ()
 
         def capture(self, **kwargs: Any) -> bool:
+            captured.append(kwargs["event_id"])
             observed.append((kwargs["device_id"], kwargs["point_id"], kwargs["value"]))
             return True
 
@@ -92,7 +95,7 @@ async def test_modbus_ingress_routes_to_independent_plc_device(
         def event(
             self, _source: str, _message: str, *, severity: str = "INFO", error_code: str = ""
         ) -> None:
-            pass
+            writes.append((_source, _message))
 
         def start(self, _gateway_ids: Callable[[], tuple[str, ...]]) -> None:
             pass
@@ -152,6 +155,8 @@ async def test_modbus_ingress_routes_to_independent_plc_device(
         observability=Observability(),
     )
     await callbacks["write"]("ctrlActPow", 450.0)
+    assert captured == [runtime.write_events[-1].event_id]
+    assert writes == [("g1", f'variable="ctrlActPow" protocol write event {captured[0]}')]
     assert runtime.instances["g1"].config.protocol == "modbus"
     assert observed == [(target_device_id, "active_power_setpoint", 450000.0)]
 

@@ -22,8 +22,11 @@ from tests.e2e.test_dcems_control import (
     _events,
     _inject_env,
     _login,
+    _new_requests,
     _request_id,
+    _route,
     _settled,
+    _verify_route,
     running_generation,
 )
 from tests.e2e.test_recovery import _docker, _recover
@@ -35,7 +38,6 @@ __all__ = ["running_generation"]
 pytestmark = [
     pytest.mark.e2e,
     pytest.mark.reliability,
-    pytest.mark.e2e,
     pytest.mark.real_service,
     pytest.mark.docker,
     pytest.mark.slow,
@@ -53,35 +55,22 @@ def _write(dcems: dict[str, Any], token: str, point: str, value: float) -> dict:
     return response
 
 
-def _new_requests(
-    gateway: dict[str, Any],
-    baseline: set[str],
-    since: datetime,
-) -> list[str]:
-    found: set[str] = set()
-    for event in _events(gateway, "protocol write event"):
-        if (
-            event.event_id in baseline
-            or not event.HasField("timestamp")
-            or event.timestamp.ToDatetime(tzinfo=UTC) < since
-        ):
-            continue
-        marker = "protocol write event "
-        if marker in event.message:
-            request_id = event.message.split(marker, 1)[1].strip()
-            assert request_id
-            found.add(request_id)
-    return sorted(found)
-
-
 def _concurrent_requests(
-    gateway: dict[str, Any], baseline: set[str], issued_at: datetime
+    gateway: dict[str, Any], baseline: set[str], issued_at: datetime, point: str
 ) -> list[str]:
     # 两条请求可能分批可见，历史事件也可能滚出查询窗口。
     deadline = time.monotonic() + 40
     seen: set[str] = set()
     while time.monotonic() < deadline:
-        seen.update(_new_requests(gateway, baseline, issued_at))
+        seen.update(
+            _new_requests(
+                _events(gateway, "protocol write event"),
+                gateway["gateway_id"],
+                point,
+                baseline,
+                issued_at,
+            )
+        )
         if len(seen) >= 2:
             break
         time.sleep(0.5)
@@ -122,6 +111,8 @@ def test_ctrl07_concurrent_dcems_issuance_obeys_fencing_and_identity(
         and case["commands"][0]["point"] == (case["commands"][1]["point"])
     )
     assert case["commands"][0]["value"] != case["commands"][1]["value"]
+    point = case["commands"][0]["point"]
+    route = _route(config, point)
     issued_at = datetime.now(UTC)
     with ThreadPoolExecutor(max_workers=2) as executor:
         attempts = [
@@ -142,7 +133,7 @@ def test_ctrl07_concurrent_dcems_issuance_obeys_fencing_and_identity(
                 # 写入结果未知，禁止重发，继续收集两路执行证据。
                 responses.append(None)
 
-    requests = _concurrent_requests(gateway, baseline, issued_at)
+    requests = _concurrent_requests(gateway, baseline, issued_at, point)
     proof = evidence_dir / "ctrl07-execution.json"
     evidence: dict[str, Any] = {
         "requests": requests,
@@ -151,6 +142,8 @@ def test_ctrl07_concurrent_dcems_issuance_obeys_fencing_and_identity(
     proof.write_text(json.dumps(evidence, indent=2), encoding="utf-8")
     assert requests, "no real OEM command reached the industrial Gateway1 ingress"
     outcomes = [_settled(config["commander"], request_id) for request_id in requests]
+    for outcome in outcomes:
+        _verify_route(outcome, route)
     applied_commands = [
         command
         for outcome in outcomes
@@ -212,6 +205,7 @@ def test_ctrl07_concurrent_dcems_issuance_obeys_fencing_and_identity(
 def test_ctrl08_paused_gateway_cannot_apply_stale_oem_write(
     live_e2e: dict[str, Any],
     running_generation: str,
+    evidence_dir: Path,
 ) -> None:
     config = live_e2e
     case = config["control_safety"]["CTRL-08"]
@@ -221,25 +215,66 @@ def test_ctrl08_paused_gateway_cannot_apply_stale_oem_write(
     project = config["business_project"]
     docker_inspect(container, project)
     token = _login(dcems)
-    prior = {event.event_id for event in _events(gateway, "protocol write event")}
-    issued_at = datetime.now(UTC)
+    route = _route(config, case["point"])
+    baseline = _events(gateway, "")
+    assert baseline, "BLOCKED: no G1 history anchor for stale write observation"
+    anchor = baseline[0].event_id
+    prior = {event.event_id for event in baseline}
+    hold = int(case["outage_hold_seconds"])
+    watch = int(case["stale_expiration_seconds"])
+    assert hold > 0 and watch > 0 and anchor
+    response = None
     try:
         _docker("pause", container)
         assert docker_inspect(container, project)["State"]["Paused"]
-        timed_out = False
+        issued_at = datetime.now(UTC)
         try:
-            _write(dcems, token, case["point"], float(case["value"]))
+            response = _write(dcems, token, case["point"], float(case["value"]))
         except TimeoutError:
             # 不重发不确定写入，仍执行恢复后陈旧命令检查。
-            timed_out = True
-        time.sleep(int(case["outage_hold_seconds"]))
+            response = None
+        time.sleep(hold)
     finally:
         _recover(container, project)
-    time.sleep(int(case["stale_expiration_seconds"]))
-    assert (
-        _new_requests(gateway, prior, issued_at) == []
-    ), "stale command replayed into the restored industrial control ingress"
-    assert not timed_out, "DCEMS timed out: stale ingress check alone cannot prove delivery"
+    # 整个观察窗口必须可追溯到暂停前的事件。重启或环形缓冲覆盖不能证明零写入。
+    time.sleep(watch)
+    events = _events(gateway, "")
+    writes = [
+        event
+        for event in events
+        if event.event_id not in prior and "protocol write event " in event.message
+    ]
+    requests = _new_requests(writes, gateway["gateway_id"], case["point"], prior, issued_at)
+    retained = any(event.event_id == anchor for event in events)
+    target_ids = set(requests)
+    forwards = []
+    for event in events:
+        if event.source == gateway["gateway_id"] and event.message.startswith("forward "):
+            request_id = event.message.partition(": ")[2].split(" ", 1)[0]
+            if request_id in target_ids:
+                forwards.append({"request_id": request_id, "state": event.error_code})
+    (evidence_dir / "ctrl08-ingress.json").write_text(
+        json.dumps(
+            {
+                "generation": running_generation,
+                "issued_at": issued_at.isoformat(),
+                "gateway_id": gateway["gateway_id"],
+                "variable": case["point"],
+                "target": route,
+                "history_retained": retained,
+                "api_code": response.get("code") if response is not None else "TIMEOUT",
+                "all_new_writes": len(writes),
+                "target_request_ids": requests,
+                "forward_states": forwards,
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+    assert not requests, f"post-outage write on the tested G1 target: {requests}"
+    assert retained, "BLOCKED: incomplete G1 history after outage"
+    assert _route(config, case["point"]) == route, "G1 route changed during outage"
+    assert response is not None and response.get("code") == "200", "DCEMS write not acknowledged"
 
 
 def test_ctrl09_command_receipt_cannot_claim_unexecuted_physical_input(
@@ -256,20 +291,25 @@ def test_ctrl09_command_receipt_cannot_claim_unexecuted_physical_input(
     docker_inspect(container, project)
     token = _login(dcems)
     prior = {event.event_id for event in _events(gateway, "protocol write event")}
-    issued_at = datetime.now(UTC)
-    request_id: str | None = None
+    route = _route(config, case["point"])
     try:
         _docker("pause", container)
-        _write(dcems, token, case["point"], float(case["value"]))
-        request_id = _request_id(prior, gateway, issued_at=issued_at)
+        assert docker_inspect(container, project)["State"]["Paused"]
+        issued_at = datetime.now(UTC)
+        try:
+            response = _write(dcems, token, case["point"], float(case["value"]))
+        except TimeoutError:
+            response = None
+        request_id = _request_id(prior, gateway, issued_at=issued_at, point=case["point"])
         outcome = _settled(config["commander"], request_id)
-        assert not (
-            outcome.state == "SUCCEEDED"
-            and all(item.outcome == "CONFIRMED_SUCCESS" for item in outcome.commands)
+        _verify_route(outcome, route)
+        assert outcome.state != "SUCCEEDED" and all(
+            item.outcome != "CONFIRMED_SUCCESS" and item.state != "SUCCEEDED"
+            for item in outcome.commands
         ), "Commander confirmed an unexecuted physical command"
+        assert response is not None, "DCEMS timed out, receipt checked without retry"
     finally:
         _recover(container, project)
-    assert request_id is not None
 
 
 def test_ctrl10_actual_vendor_license_database_and_server_are_live(

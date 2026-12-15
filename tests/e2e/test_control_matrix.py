@@ -30,7 +30,9 @@ from tests.e2e.test_dcems_control import (
     _login,
     _metadata,
     _request_id,
+    _route,
     _settled,
+    _verify_route,
     running_generation,
 )
 from tests.e2e.test_three_exit import _dcems, _sql
@@ -214,6 +216,7 @@ def test_oem_control_physical_response_and_recovery_matrix(
         for phase_index, phase in enumerate(phases):
             method = phase["source"]
             assert method in {"dcems_web", "dg_disturbance"}
+            route = _route(live_e2e, phase["control_point"])
             previous = {event.event_id for event in _events(ingress, "protocol write event")}
             issued_at = datetime.now(UTC)
             disturbance_ids: list[str] = []
@@ -241,8 +244,11 @@ def test_oem_control_physical_response_and_recovery_matrix(
                     _inject_env(generator),
                 )
 
-            request_id = _request_id(previous, ingress, issued_at=issued_at)
+            request_id = _request_id(
+                previous, ingress, issued_at=issued_at, point=phase["control_point"]
+            )
             result = _settled(live_e2e["commander"], request_id)
+            _verify_route(result, route)
             assert result.request_id == request_id
             assert result.io_settled and result.state == "SUCCEEDED", result
             assert result.commands, result
