@@ -2,9 +2,14 @@
 import { computed } from 'vue'
 import { WORKBENCH_MOCK } from '../../api/workbench'
 import { toolCategories } from '../../domain/exploration'
-import { adminPreviewMenu, governancePages, taskPages } from '../../domain/workspaces'
+import {
+  adminPreviewMenu,
+  governancePages,
+  previewPageAvailable,
+  taskPages,
+} from '../../domain/workspaces'
 import type { PageId, Workspace } from '../../domain/workspaces'
-const props = defineProps<{ workspace: Workspace; active: PageId }>()
+const props = defineProps<{ workspace: Workspace; active: PageId; farmLocked?: boolean }>()
 const isTask = (id: PageId) => taskPages.some(([key]) => key === id)
 const activeMenu = computed(() => {
   if (WORKBENCH_MOCK ? governancePages.some(([key]) => key === props.active) : isTask(props.active))
@@ -30,7 +35,12 @@ defineEmits<{ select: [key: PageId] }>()
 <template>
   <el-menu :default-active="activeMenu" class="app-menu" @select="$emit('select', $event)">
     <el-menu-item-group v-for="section in sections" :key="section.label" :title="section.label">
-      <el-menu-item v-for="[key, label] in section.pages" :key="key" :index="key">
+      <el-menu-item
+        v-for="[key, label] in section.pages"
+        :key="key"
+        :index="key"
+        :disabled="!previewPageAvailable(workspace.id, key, !farmLocked)"
+      >
         {{ label }}
       </el-menu-item>
     </el-menu-item-group>

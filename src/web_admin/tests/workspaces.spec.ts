@@ -6,6 +6,7 @@ import {
   legacyConfigurationTab,
   resolveAdminPreviewLocation,
   resolveLocation,
+  previewRoute,
   taskConfigTabs,
   workspacePreview,
   workspaces,
@@ -146,4 +147,26 @@ it('splits basic and task configuration in the Admin preview without breaking bo
     page: 'TaskConfig',
     taskTab: 'collect',
   })
+})
+
+it('allows only bootstrap and site-independent admin routes before a farm is chosen', () => {
+  for (const page of ['Config', 'Debug', 'Users', 'Audit']) {
+    const route = previewRoute('#/admin/' + page, false)
+    expect(route.redirect).toBe(false)
+    expect(route.target.page).toBe(page)
+  }
+  for (const hash of [
+    '',
+    '#/admin/Overview',
+    '#/admin/Tasks',
+    '#/admin/Storage',
+    '#/monitoring/DeviceMonitor',
+    '#/energy/EnergyControl',
+    '#/analysis/Explore',
+    '#/benefits/BenefitOverview',
+    '#/simulation/DigitalFarm',
+  ]) {
+    expect(previewRoute(hash, false)).toMatchObject({ redirect: true, target: { page: 'Config' } })
+    expect(previewRoute(hash, true).redirect).toBe(false)
+  }
 })

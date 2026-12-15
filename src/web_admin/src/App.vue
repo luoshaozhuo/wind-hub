@@ -2,7 +2,6 @@
 import { Expand, Fold } from '@element-plus/icons-vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import OverviewPage from './pages/OverviewPage.vue'
-import ProjectNativeConfig from './native-config/ProjectNativeConfig.vue'
 import NativeConfigTable from './native-config/NativeConfigTable.vue'
 import { dictionaries, points as nativePoints, taskTable } from './native-config/catalog'
 import {
@@ -10,6 +9,7 @@ import {
   nativeDraft,
   nativeFarm,
   nativeMode,
+  nativeReady,
   selectNativeFarm,
 } from './native-config/store'
 import SystemOverviewPage from './pages/SystemOverviewPage.vue'
@@ -50,7 +50,7 @@ import { useAccountPreview } from './stores/accountPreview'
 import WorkspaceDock from './components/workbench/WorkspaceDock.vue'
 import WorkspaceMenu from './components/workbench/WorkspaceMenu.vue'
 import SiteDiagnosticsPage from './pages/SiteDiagnosticsPage.vue'
-import { openDatabase, reconcileDatabaseFarm } from './mocks/configDraft'
+import { openDatabase } from './mocks/configDraft'
 import { previewFarms, selectedPreviewFarm, selectPreviewFarm } from './mocks/farmCatalog'
 import { WORKBENCH_MOCK } from './api/workbench'
 import { useConfigStore } from './stores/config'
@@ -60,6 +60,8 @@ import {
   benefitPages,
   defaultPage,
   governancePages,
+  previewPageAvailable,
+  previewRoute,
   resolveAdminPreviewLocation,
   resolveLocation,
   taskConfigTabs,
@@ -158,13 +160,12 @@ const windFarms = computed(() => {
     return (opened.farms ?? []).map((farm) =>
       farm.name === farm.id ? (known.find((item) => item.id === farm.id) ?? farm) : farm,
     )
-  return WORKBENCH_MOCK ? known : base ? [base] : []
+  return WORKBENCH_MOCK ? [] : base ? [base] : []
 })
 const activeSite = computed({
   get: () => {
     if (nativeActive.value) return nativeFarm.value
     const selected = WORKBENCH_MOCK ? selectedPreviewFarm() : selectedSite.value
-    if (WORKBENCH_MOCK && openDatabase()) return reconcileDatabaseFarm(windFarms.value, selected)
     return windFarms.value.find(({ id }) => id === selected)?.id ?? windFarms.value[0]?.id ?? ''
   },
   set: (id: string) => {
@@ -177,6 +178,8 @@ const activeSite = computed({
     else selectedSite.value = id
   },
 })
+const farmLocked = computed(() => WORKBENCH_MOCK && !activeSite.value)
+const waitingForFarm = computed(() => WORKBENCH_MOCK && !nativeReady.value)
 const siteScoped = computed(() => menu.value === 'Debug')
 // These views currently have only a seeded dataset. Do not show it for another wind farm.
 const seededSiteView = computed(
@@ -194,13 +197,27 @@ function openSiteConfig() {
   navigate('admin', WORKBENCH_MOCK ? 'Config' : 'Settings')
 }
 const syncLocation = () => {
-  const next = readLocation()
-  if (next.configurationTab) configurationTab.value = next.configurationTab
+  const guarded =
+    WORKBENCH_MOCK && nativeReady.value
+      ? previewRoute(window.location.hash, !farmLocked.value)
+      : undefined
+  const next = guarded?.target ?? readLocation()
+  if (guarded?.redirect) window.history.replaceState(null, '', '#/admin/Config')
+  if (farmLocked.value) configurationTab.value = 'project'
+  else if (next.configurationTab) configurationTab.value = next.configurationTab
   location.value = next
   lastPage[workspace.value.id] = menu.value
   mobileNavOpen.value = false
 }
 onMounted(() => window.addEventListener('hashchange', syncLocation))
+watch(
+  [waitingForFarm, farmLocked],
+  () => {
+    if (!waitingForFarm.value) syncLocation()
+  },
+  { immediate: true },
+)
+
 onBeforeUnmount(() => window.removeEventListener('hashchange', syncLocation))
 watch(isMobile, (value) => {
   if (!value) mobileNavOpen.value = false
@@ -228,11 +245,13 @@ function selectTaskTab(value: string | number) {
 }
 function selectWorkspace(value: string | number | boolean) {
   const target = workspaces.find(({ id }) => id === value)
-  if (!target || target.id === workspace.value.id) return
+  if (!target || target.id === workspace.value.id || (farmLocked.value && target.id !== 'admin'))
+    return
   lastPage[workspace.value.id] = menu.value
   navigate(target.id, lastPage[target.id] ?? defaultPage(target))
 }
 function selectMenu(page: PageId) {
+  if (!previewPageAvailable(workspace.value.id, page, !farmLocked.value)) return
   navigate(
     workspace.value.id,
     WORKBENCH_MOCK && workspace.value.id === 'admin' && page === 'Pipeline' ? 'Storage' : page,
@@ -313,7 +332,12 @@ const energySection = computed(() =>
           <b>wind-hub</b>
           <span v-if="isDesktop">集成化 UI</span>
         </div>
-        <WorkspaceDock v-if="!isMobile" :active="workspace.id" @select="selectWorkspace" />
+        <WorkspaceDock
+          v-if="!isMobile"
+          :active="workspace.id"
+          :farm-locked="farmLocked"
+          @select="selectWorkspace"
+        />
         <div class="workbench-header-status">
           <el-tag v-if="WORKBENCH_MOCK" type="info" effect="plain">MOCK 预览</el-tag>
           <el-tag v-else type="success">{{ configStore.systemInfo.runtimeStatus }}</el-tag>
@@ -342,6 +366,7 @@ const energySection = computed(() =>
             :key="item.id"
             :value="item.id"
             :label="item.label"
+            :disabled="farmLocked && item.id !== 'admin'"
           />
         </el-select>
       </div>
@@ -355,7 +380,12 @@ const energySection = computed(() =>
         class="app-sidebar"
       >
         <nav class="workspace-nav-scroll" :aria-label="`${workspace.label}菜单`">
-          <WorkspaceMenu :workspace="workspace" :active="menu" @select="selectMenu" />
+          <WorkspaceMenu
+            :workspace="workspace"
+            :active="menu"
+            :farm-locked="farmLocked"
+            @select="selectMenu"
+          />
         </nav>
         <WorkspaceAccount @logout="logoutPreview" />
       </el-aside>
@@ -370,7 +400,8 @@ const energySection = computed(() =>
         >
           <template #default><el-button size="small" @click="retry">Retry</el-button></template>
         </el-alert>
-        <section class="content">
+        <el-skeleton v-if="waitingForFarm" :rows="3" animated />
+        <section v-else class="content">
           <WorkbenchHeader
             v-if="inTasks && WORKBENCH_MOCK"
             compact
@@ -409,17 +440,19 @@ const energySection = computed(() =>
               </el-empty>
             </el-card>
           </template>
+          <SiteDiagnosticsPage
+            v-else-if="siteScoped && WORKBENCH_MOCK"
+            :key="activeSite"
+            :site-id="activeSite"
+          />
           <template v-else-if="siteScoped">
-            <template v-if="activeSite">
-              <SiteDiagnosticsPage v-if="WORKBENCH_MOCK" :key="activeSite" :site-id="activeSite" />
-              <component :is="legacyPage" v-else-if="legacyPage" :key="activeSite" />
-            </template>
+            <component :is="legacyPage" v-if="activeSite && legacyPage" :key="activeSite" />
             <el-skeleton v-else-if="settingsPending" :rows="3" animated />
             <el-card v-else shadow="never">
               <el-empty description="尚未配置风场">
-                <el-button type="primary" class="app-primary-action" @click="openSiteConfig">{{
-                  WORKBENCH_MOCK ? '前往基本配置' : '前往系统配置'
-                }}</el-button>
+                <el-button type="primary" class="app-primary-action" @click="openSiteConfig"
+                  >前往系统配置</el-button
+                >
               </el-empty>
             </el-card>
           </template>
@@ -432,37 +465,21 @@ const energySection = computed(() =>
             </header>
             <el-tabs v-model="configurationTab" aria-label="配置视图">
               <el-tab-pane :label="WORKBENCH_MOCK ? '项目设定' : '项目配置'" name="project" lazy>
-                <div
-                  v-if="WORKBENCH_MOCK && configurationTab === 'project'"
-                  class="native-project-stack"
-                >
-                  <ProjectNativeConfig />
-                  <template v-if="nativeActive">
-                    <el-select
-                      v-model="activeSite"
-                      aria-label="当前风场"
-                      placeholder="请选择原生库风场"
-                      style="max-width: 340px"
-                    >
-                      <el-option
-                        v-for="farm in windFarms"
-                        :key="farm.id"
-                        :label="farm.name"
-                        :value="farm.id"
-                      />
-                    </el-select>
-                    <NativeConfigTable :tables="['dev_farm']" />
-                  </template>
-                </div>
                 <ProjectSettingsPage
-                  v-if="WORKBENCH_MOCK && !nativeActive && configurationTab === 'project'"
+                  v-if="WORKBENCH_MOCK && configurationTab === 'project'"
                   v-model="activeSite"
                   :farms="windFarms"
                   :base-id="configStore.systemInfo.siteId.trim()"
                 />
                 <ConfigPage v-else-if="!WORKBENCH_MOCK" />
               </el-tab-pane>
-              <el-tab-pane v-if="WORKBENCH_MOCK" label="数据字典" name="dictionary" lazy>
+              <el-tab-pane
+                v-if="WORKBENCH_MOCK"
+                label="数据字典"
+                name="dictionary"
+                :disabled="farmLocked"
+                lazy
+              >
                 <NativeConfigTable
                   v-if="nativeActive && configurationTab === 'dictionary'"
                   :tables="dictionaries"
@@ -475,7 +492,13 @@ const energySection = computed(() =>
                   <el-button type="primary" plain @click="openSiteConfig">前往项目设定</el-button>
                 </el-empty>
               </el-tab-pane>
-              <el-tab-pane v-if="WORKBENCH_MOCK" label="类型与分组" name="device-types" lazy>
+              <el-tab-pane
+                v-if="WORKBENCH_MOCK"
+                label="类型与分组"
+                name="device-types"
+                :disabled="farmLocked"
+                lazy
+              >
                 <NativeConfigTable
                   v-if="nativeActive && configurationTab === 'device-types'"
                   :tables="['dev_model', 'dev_group']"
@@ -488,7 +511,13 @@ const energySection = computed(() =>
                   :tables="['device_types', 'device_models', 'point_groups', 'device_groups']"
                 />
               </el-tab-pane>
-              <el-tab-pane v-if="WORKBENCH_MOCK" label="测点配置" name="points" lazy>
+              <el-tab-pane
+                v-if="WORKBENCH_MOCK"
+                label="测点配置"
+                name="points"
+                :disabled="farmLocked"
+                lazy
+              >
                 <NativeConfigTable
                   v-if="nativeActive && configurationTab === 'points'"
                   :tables="nativePoints"
@@ -503,7 +532,13 @@ const energySection = computed(() =>
                   />
                 </template>
               </el-tab-pane>
-              <el-tab-pane v-if="WORKBENCH_MOCK" label="设备实例" name="devices" lazy>
+              <el-tab-pane
+                v-if="WORKBENCH_MOCK"
+                label="设备实例"
+                name="devices"
+                :disabled="farmLocked"
+                lazy
+              >
                 <NativeConfigTable
                   v-if="nativeActive && configurationTab === 'devices'"
                   :tables="['inst_device']"
@@ -698,7 +733,12 @@ const energySection = computed(() =>
   >
     <div class="workspace-mobile-sidebar">
       <nav class="workspace-nav-scroll" :aria-label="`${workspace.label}菜单`">
-        <WorkspaceMenu :workspace="workspace" :active="menu" @select="selectMenu" />
+        <WorkspaceMenu
+          :workspace="workspace"
+          :active="menu"
+          :farm-locked="farmLocked"
+          @select="selectMenu"
+        />
       </nav>
       <WorkspaceAccount @logout="logoutPreview" />
     </div>
@@ -742,11 +782,6 @@ const energySection = computed(() =>
   padding: var(--app-space-4);
 }
 
-.native-project-stack {
-  display: grid;
-  gap: 0.8rem;
-  margin-bottom: 0.8rem;
-}
 .configuration-workspace {
   min-width: 0;
   --el-color-primary: var(--app-status-info);

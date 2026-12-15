@@ -135,11 +135,16 @@ export async function validateForExport(file: Snapshot) {
   await openConfig(file.bytes)
   return withDb(file, (db) => validateResourceContracts(db))
 }
+function enabledFarms(db: Database) {
+  return query(db, 'SELECT id,name FROM dev_farm WHERE enabled=1 ORDER BY id').map(
+    ([id, name]) => ({ id: String(id), name: String(name) }),
+  )
+}
+export async function refreshEnabledFarms(file: Snapshot) {
+  return { ...file, farms: await withDb(file, (db) => enabledFarms(db)) }
+}
 async function snapshot(db: Database, version: Version): Promise<Snapshot> {
-  const farms = query(db, 'SELECT id, name FROM dev_farm ORDER BY id').map(([id, name]) => ({
-    id: String(id),
-    name: String(name),
-  }))
+  const farms = enabledFarms(db)
   const bytes = Uint8Array.from(db.export())
   if (bytes.length > 16 * 1024 * 1024) throw Error('草稿超过 16 MiB，原有配置库未被替换。')
   const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (x) =>

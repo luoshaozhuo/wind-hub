@@ -80,3 +80,6 @@ export type WriteObservation = {
   message: string | null
   readback: PointObservation | null
 }
+
+/** Isolated preview scope for manual IP-only diagnostics before any farm is selected. */
+export const manualProbeScope = '~manual'

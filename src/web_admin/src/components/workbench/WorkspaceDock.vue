@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import {
   Box,
   DataAnalysis,
@@ -10,7 +11,7 @@ import {
 import { workspaces } from '../../domain/workspaces'
 import type { WorkspaceId } from '../../domain/workspaces'
 
-defineProps<{ active: WorkspaceId }>()
+const props = defineProps<{ active: WorkspaceId; farmLocked?: boolean }>()
 defineEmits<{ select: [value: WorkspaceId] }>()
 
 const icons = {
@@ -22,7 +23,14 @@ const icons = {
   simulation: Box,
 } satisfies Record<WorkspaceId, unknown>
 
-const options = workspaces.map(({ id, label }) => ({ value: id, label, icon: icons[id] }))
+const options = computed(() =>
+  workspaces.map(({ id, label }) => ({
+    value: id,
+    label,
+    icon: icons[id],
+    disabled: props.farmLocked && id !== 'admin',
+  })),
+)
 </script>
 
 <template>

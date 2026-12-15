@@ -1,6 +1,7 @@
 import { delay, http, HttpResponse } from 'msw'
 import {
   normalizeProbeIp,
+  manualProbeScope,
   subnetOf,
   type HostProbeResult,
   type PointObservation,
@@ -143,10 +144,13 @@ export const siteDiagnosticsHandlers = [
     const body = (await request.json().catch(() => null)) as { network?: unknown } | null
     await delay(350)
     if (request.signal.aborted) return fail('请求已中止。', 409)
-    if (!configuredMockFarm(params.siteId)) return fail('风场已切换。', 409)
+    if (params.siteId !== manualProbeScope && !configuredMockFarm(params.siteId))
+      return fail('风场已切换。', 409)
     const subnet = typeof body?.network === 'string' ? subnetOf(body.network) : null
     if (!subnet) return fail('请输入有效的 IPv4 网段。')
-    const entries = inventory(params.siteId).filter((entry) => subnet.contains(entry.ip))
+    const entries = (params.siteId === manualProbeScope ? [] : inventory(params.siteId)).filter(
+      (entry) => subnet.contains(entry.ip),
+    )
     const unique = new Map(
       entries
         .filter((entry) => entry.up)
@@ -168,13 +172,17 @@ export const siteDiagnosticsHandlers = [
     } | null
     await delay(450)
     if (request.signal.aborted) return fail('请求已中止。', 409)
-    if (!configuredMockFarm(params.siteId)) return fail('风场已切换。', 409)
+    if (params.siteId !== manualProbeScope && !configuredMockFarm(params.siteId))
+      return fail('风场已切换。', 409)
 
     const instanceId =
       target?.kind === 'instance' && typeof target.instanceId === 'string'
         ? target.instanceId
         : null
-    const instance = instanceId ? findFarmDevice(params.siteId, instanceId) : undefined
+    const instance =
+      instanceId && params.siteId !== manualProbeScope
+        ? findFarmDevice(params.siteId, instanceId)
+        : undefined
     if (target?.kind === 'instance' && !instance) return fail('当前风场没有此设备实例。', 404)
     const ip = instance
       ? normalizeProbeIp(instance.host)
@@ -182,7 +190,9 @@ export const siteDiagnosticsHandlers = [
         ? normalizeProbeIp(target.ip)
         : null
     if (!ip) return fail('请输入有效的单个 IP，或选择配置了 IP 的设备实例。')
-    const entry = inventory(params.siteId).find((host) => normalizeProbeIp(host.ip) === ip)
+    const entry = (params.siteId === manualProbeScope ? [] : inventory(params.siteId)).find(
+      (host) => normalizeProbeIp(host.ip) === ip,
+    )
     const descriptions = new Map<number, string>([
       ...services.application.map(([port, name]) => [port, '常用应用 · ' + name] as const),
       ...services.industrial.map(([port, name]) => [port, '工业协议 · ' + name] as const),

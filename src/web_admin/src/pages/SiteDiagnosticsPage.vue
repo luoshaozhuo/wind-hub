@@ -11,6 +11,8 @@ import type { PointObservation, WriteObservation } from '../domain/siteDiagnosti
 import { pointsOfTable } from '../domain/points'
 import { useConfigStore } from '../stores/config'
 
+import { manualProbeScope } from '../domain/siteDiagnostics'
+
 const props = defineProps<{ siteId: string }>()
 const store = useConfigStore()
 const tab = ref<'hosts' | 'ports' | 'protocol' | 'logs'>('hosts')
@@ -32,6 +34,7 @@ let generation = 0
 const catalog = useQuery({
   queryKey: ['diagnostics', props.siteId, 'catalog'],
   queryFn: ({ signal }) => siteDiagnosticsApi.catalog(props.siteId, signal),
+  enabled: !!props.siteId,
   retry: false,
 })
 const devices = computed(() =>
@@ -177,16 +180,21 @@ async function write() {
       <el-tab-pane name="logs" label="运行日志" />
     </el-tabs>
 
-    <template v-if="tab === 'logs'">
+    <el-empty
+      v-if="!siteId && (tab === 'logs' || tab === 'protocol')"
+      description="此诊断项需要先选择风场"
+      :image-size="52"
+    />
+    <template v-else-if="tab === 'logs'">
       <ModuleLogView :site-id="siteId" :seeded="siteId === store.systemInfo.siteId.trim()" />
     </template>
     <HostProbeView
       v-else-if="tab === 'hosts' || tab === 'ports'"
       :kind="tab"
-      :site-id="siteId"
+      :site-id="siteId || manualProbeScope"
       :instances="catalog.data.value?.instances ?? []"
       :networks="catalog.data.value?.networks ?? []"
-      :catalog-pending="catalog.isPending.value"
+      :catalog-pending="!!siteId && catalog.isPending.value"
       :catalog-error="catalog.isError.value"
     />
     <div v-else class="diagnostic-layout">

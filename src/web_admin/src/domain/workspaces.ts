@@ -224,6 +224,17 @@ export type PageId =
   | (typeof toolCategories)[number]['id']
   | 'TaskConfig'
 
+const workspaceBeforeFarm = new Set<PageId>(['Config', 'Debug', 'Users', 'Audit'])
+export function previewPageAvailable(workspace: WorkspaceId, page: PageId, hasFarm: boolean) {
+  return hasFarm || (workspace === 'admin' && workspaceBeforeFarm.has(page))
+}
+export function previewRoute(hash: string, hasFarm: boolean) {
+  const next = resolveAdminPreviewLocation(hash)
+  if (!previewPageAvailable(next.workspace.id, next.page, hasFarm))
+    return { target: resolveAdminPreviewLocation('#/admin/Config'), redirect: true }
+  return { target: next, redirect: false }
+}
+
 export function defaultPage(workspace: Workspace): PageId {
   return workspace.sections[0].pages[0][0]
 }

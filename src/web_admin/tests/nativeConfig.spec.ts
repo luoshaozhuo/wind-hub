@@ -221,3 +221,18 @@ describe('authorable native SQLite', () => {
     },
   )
 })
+
+it('lists only enabled farms in database order without deleting disabled records', async () => {
+  let file = await newConfig('2.1.0')
+  for (const [id, enabled] of [
+    ['b_active', '1'],
+    ['a_disabled', '0'],
+    ['a_active', '1'],
+  ] as const) {
+    file = await editConfig(file, { table: 'dev_farm', input: { id, name: id, enabled } })
+  }
+  const reopened = await openConfig(file.bytes)
+  expect(reopened.farms.map((farm) => farm.id)).toEqual(['a_active', 'b_active'])
+  expect((await getTable(reopened, 'dev_farm', '', '', 1)).total).toBe(3)
+  expect(reopened.hash).toBe(file.hash)
+})

@@ -1,5 +1,5 @@
 import { ref, shallowRef } from 'vue'
-import type { Snapshot } from './database'
+import { refreshEnabledFarms, type Snapshot } from './database'
 
 export const nativeDraft = shallowRef<Snapshot>()
 export const nativeMode = ref(false)
@@ -52,7 +52,7 @@ async function reloadNative() {
     req.onsuccess = () => resolve(req.result)
     req.onerror = () => reject(req.error)
   })
-  activate(file)
+  activate(file ? await refreshEnabledFarms(file) : undefined)
 }
 export async function initializeNative() {
   if (initialized) return

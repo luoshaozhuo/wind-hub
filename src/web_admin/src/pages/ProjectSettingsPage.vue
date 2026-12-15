@@ -3,13 +3,22 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Bell, Download, Plus, Promotion, RefreshRight, Upload } from '@element-plus/icons-vue'
 import type { WindFarmOption } from '../domain/projectConfig'
+import { normalizePreviewId, validPreviewId } from '../mocks/farmCatalog'
 import {
-  addPreviewFarm,
-  normalizePreviewId,
-  previewFarmExists,
-  validPreviewId,
-} from '../mocks/farmCatalog'
-import { emptyDraftRows } from '../domain/configDraftSchema'
+  editConfig,
+  newConfig,
+  openConfig,
+  validateForExport,
+  type Snapshot,
+  type Version,
+} from '../native-config/database'
+import {
+  nativeDraft,
+  nativeReady,
+  nativeMode,
+  persistNative,
+  toggleNativeMode,
+} from '../native-config/store'
 import { overviewApi } from '../api/workbench'
 import {
   readCompose,
@@ -44,12 +53,9 @@ import {
   getFarmDraft,
   inspectFarmDatabase,
   openDatabase,
-  reconcileDatabaseFarm,
   replaceOpenDatabase,
   seedDraft,
   type FarmDraft,
-  saveFarmDraft,
-  workingFarmRows,
 } from '../mocks/configDraft'
 import { useConfigStore } from '../stores/config'
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
@@ -57,7 +63,11 @@ import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
 const props = defineProps<{ farms: WindFarmOption[]; baseId: string }>()
 const activeSite = defineModel<string>({ required: true })
 const farm = computed(() => props.farms.find(({ id }) => id === activeSite.value))
-const database = computed(() => openDatabase() ?? getFarmDraft(activeSite.value))
+const native = computed(() => (nativeMode.value ? nativeDraft.value : undefined))
+const database = computed(() => native.value ?? openDatabase())
+const currentEditable = computed(
+  () => !!native.value || (!!openDatabase() && canAddFarmToOpenedDatabase()),
+)
 const versionState = computed(() => farmVersions(activeSite.value))
 const pushed = computed(() => serviceVersion(activeSite.value))
 const pendingPush = computed(() => !!database.value && database.value.hash !== pushed.value?.id)
@@ -65,7 +75,12 @@ const busy = ref(false)
 const syncing = ref(false)
 const creatingFarm = ref(false)
 const savingFarm = ref(false)
-const newFarm = reactive({ name: '', id: '', base: '' })
+const newFarm = reactive<{
+  name: string
+  id: string
+  basis: 'current' | 'blank'
+  version: Version
+}>({ name: '', id: '', basis: 'blank', version: '2.1.0' })
 function reportError(e: unknown, fallback: string) {
   ElMessage({
     message: e instanceof Error ? e.message : fallback,
@@ -76,38 +91,71 @@ function reportError(e: unknown, fallback: string) {
   })
 }
 function openCreateFarm() {
-  Object.assign(newFarm, { name: '', id: '', base: '' })
+  Object.assign(newFarm, {
+    name: '',
+    id: '',
+    basis: currentEditable.value ? 'current' : 'blank',
+    version: native.value?.version ?? '2.1.0',
+  })
   creatingFarm.value = true
 }
-const inOpenedDatabase = computed(() => !!openDatabase())
-const allowAddFarm = computed(() => !inOpenedDatabase.value || canAddFarmToOpenedDatabase())
+async function confirmReplacement(title: string, message: string) {
+  try {
+    await ElMessageBox.confirm(message, title, {
+      type: 'warning',
+      confirmButtonText: '继续',
+      cancelButtonText: '取消',
+    })
+    return true
+  } catch {
+    return false
+  }
+}
+async function useNative(next: Snapshot, expected: string | undefined) {
+  await persistNative(next, expected)
+  toggleNativeMode(true)
+}
 async function createFarm() {
-  if (savingFarm.value || !allowAddFarm.value) return
+  if (savingFarm.value || !nativeReady.value) return
   savingFarm.value = true
   const id = normalizePreviewId(newFarm.id)
   const name = newFarm.name.trim()
-  const base = newFarm.base
+  const previous = database.value
+  const priorNativeHash = nativeDraft.value?.hash
+  const oldSite = activeSite.value
   try {
     if (!validPreviewId(id) || !name || name.length > 80) throw Error('请填写有效的风场名称和 ID。')
-    if (props.farms.some((farm) => farm.id === id)) throw Error('风场 ID 已存在。')
-    if (openDatabase()) {
-      await addFarmToOpenedDatabase({ id, name })
+    if (newFarm.basis === 'current') {
+      if (!currentEditable.value) throw Error('请先导入可编辑的配置库。')
+      if (props.farms.some((farm) => farm.id === id)) throw Error('风场 ID 已存在。')
+      if (native.value) {
+        const next = await editConfig(native.value, {
+          table: 'dev_farm',
+          input: { id, name, enabled: '1' },
+        })
+        await useNative(next, priorNativeHash)
+      } else {
+        await addFarmToOpenedDatabase({ id, name })
+      }
     } else {
-      if (previewFarmExists(id, props.baseId)) throw Error('风场 ID 已存在。')
-      if (base && !previewFarmExists(base, props.baseId)) throw Error('底稿风场不存在。')
-      if (base && base === props.baseId && !store.hydrated)
-        throw Error('示例配置仍在加载，请稍后重试。')
-      await saveFarmDraft(
-        id,
-        base ? workingFarmRows(base, props.baseId, store) : emptyDraftRows(),
-        undefined,
-        base ? getFarmDraft(base)?.pointCatalog : undefined,
+      if (
+        previous &&
+        !(await confirmReplacement(
+          '切换到空白配置库',
+          '新库不会继承旧库记录，创建后将作为当前 DB。如需保留当前文件，请先导出。',
+        ))
       )
-      addPreviewFarm({ id, name }, props.baseId)
+        return
+      if (database.value?.hash !== previous?.hash) throw Error('当前 DB 已变化，请重新确认。')
+      const blank = await newConfig(newFarm.version)
+      const next = await editConfig(blank, { table: 'dev_farm', input: { id, name, enabled: '1' } })
+      if (database.value?.hash !== previous?.hash) throw Error('当前 DB 已变化，未替换。')
+      await useNative(next, priorNativeHash)
     }
+    if (!oldSite || newFarm.basis === 'blank') activeSite.value = id
     auditAttempt('新增风场', id, '修改')('成功')
     creatingFarm.value = false
-    ElMessage.success('已新增风场，当前选择未切换。')
+    ElMessage.success('已新增风场。')
   } catch (e) {
     reportError(e, '新增风场未完成。')
   } finally {
@@ -266,52 +314,61 @@ watch(
   },
   { immediate: true },
 )
-watch(
-  [activeSite, () => store.hydrated],
-  async ([id, hydrated]) => {
-    if (!id || id !== props.baseId || !hydrated || getFarmDraft(id) || busy.value) return
-    try {
-      await saveFarmDraft(id, seedDraft(store), undefined)
-    } catch (e) {
-      if (mounted && activeSite.value === id) reportError(e, '未能载入示例 DB。')
-    }
-  },
-  { immediate: true },
-)
 function chooseCurrent(expected: string, next: FarmDraft, source: string) {
   if (!mounted || activeSite.value !== expected) throw Error('当前风场已切换。')
-  const selection = reconcileDatabaseFarm(next.farms ?? [], expected)
   replaceOpenDatabase({ ...next, origin: { label: source } })
-  activeSite.value = selection
+  toggleNativeMode(false)
+  activeSite.value = next.farms?.[0]?.id ?? ''
 }
 async function importDatabase(event: Event) {
   const field = event.target as HTMLInputElement
   const file = field.files?.[0]
   field.value = ''
   const target = activeSite.value
-  if (!file || importing.value || busy.value) return
+  if (!file || importing.value || busy.value || savingFarm.value || !nativeReady.value) return
   importing.value = true
+  const previous = database.value
+  const priorNativeHash = nativeDraft.value?.hash
   const record = auditAttempt('导入 DB', target || '当前 DB', '修改')
   try {
-    if (!file.size || file.size > 1024 * 1024) throw Error('请选择不超过 1 MiB 的 SQLite 文件。')
-    const imported = await inspectFarmDatabase(target, await file.arrayBuffer())
-    if (!mounted || activeSite.value !== target) return
-    if (database.value && database.value.hash !== imported.database.hash) {
+    if (!file.size || file.size > 16 * 1024 * 1024)
+      throw Error('请选择不超过 16 MiB 的 SQLite 配置库。')
+    const bytes = new Uint8Array(await file.arrayBuffer())
+    let imported: Snapshot | undefined
+    let legacy: FarmDraft | undefined
+    try {
+      imported = await openConfig(bytes)
+    } catch (nativeError) {
       try {
-        await ElMessageBox.confirm(
-          '上传的 SQLite 将完整替换当前 DB；不会推送或通知模块。如果新库没有当前风场，需要重新选择。如需保留现有 DB，请先导出。',
-          '确认整库替换',
-          { type: 'warning', confirmButtonText: '替换', cancelButtonText: '取消' },
-        )
-      } catch {
-        return
+        legacy = (await inspectFarmDatabase(target, bytes.buffer)).database
+      } catch (legacyError) {
+        // Preserve the real error for native schemas (including a newer/invalid schema).
+        throw legacyError instanceof Error && /原生配置库|原生配置表/.test(legacyError.message)
+          ? nativeError
+          : legacyError
       }
     }
-    chooseCurrent(target, imported.database, '上传 SQLite')
+    if (!mounted || activeSite.value !== target) return
+    const hash = imported?.hash ?? legacy?.hash
+    if (
+      previous &&
+      previous.hash !== hash &&
+      !(await confirmReplacement(
+        '确认整库替换',
+        '上传后将完整替换当前 DB，不会推送或通知模块。如需保留当前文件，请先导出。',
+      ))
+    )
+      return
+    if (!mounted || activeSite.value !== target || database.value?.hash !== previous?.hash)
+      throw Error('当前 DB 或风场已变化，未导入。')
+    if (imported) {
+      await useNative(imported, priorNativeHash)
+      activeSite.value = imported.farms[0]?.id ?? ''
+    } else if (legacy) chooseCurrent(target, legacy, '上传 SQLite')
     record('成功')
     ElMessage.success('当前 DB 已整库替换，未推送。')
   } catch (e) {
-    if (!mounted || activeSite.value !== target) return
+    if (!mounted) return
     record('失败')
     reportError(e, '导入失败。')
   } finally {
@@ -419,16 +476,26 @@ function download(bytes: Uint8Array, filename: string, title: string) {
   auditAttempt('下载 SQLite', title, '下载')('成功')
   window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
-function downloadCurrent() {
-  if (database.value)
-    download(
-      bytesOf(database.value),
-      (activeSite.value || 'wind-hub') + '-current',
-      activeSite.value || '当前 DB',
-    )
+async function downloadCurrent() {
+  const file = database.value
+  if (!file || busy.value) return
+  busy.value = true
+  try {
+    if ('version' in file && 'bytes' in file && typeof file.bytes !== 'string') {
+      await validateForExport(file as Snapshot)
+      download(file.bytes, (activeSite.value || 'wind-hub') + '-current', '当前 DB')
+    } else
+      download(bytesOf(file as FarmDraft), (activeSite.value || 'wind-hub') + '-current', '当前 DB')
+  } catch (e) {
+    reportError(e, '导出失败。')
+  } finally {
+    busy.value = false
+  }
 }
 const operating = computed(() => busy.value || syncing.value || importing.value)
-const canPull = computed(() => !!farm.value && configService.value.ready && !operating.value)
+const canPull = computed(
+  () => !native.value && !!farm.value && configService.value.ready && !operating.value,
+)
 const canPush = computed(() => canPull.value && pendingPush.value)
 const canNotify = computed(
   () =>
@@ -457,10 +524,10 @@ const canNotify = computed(
             >
               <el-option v-for="item in farms" :key="item.id" :label="item.name" :value="item.id" />
             </el-select>
-            <el-tooltip v-if="!allowAddFarm" content="当前原生库的风场表暂不可安全修改">
-              <span><el-button :icon="Plus" disabled>新增风场</el-button></span>
-            </el-tooltip>
-            <el-button v-else :icon="Plus" :disabled="importing || busy" @click="openCreateFarm"
+            <el-button
+              :icon="Plus"
+              :disabled="!nativeReady || importing || busy"
+              @click="openCreateFarm"
               >新增风场</el-button
             >
           </div>
@@ -480,9 +547,11 @@ const canNotify = computed(
         <span class="app-mono db-hash">{{ database?.hash ?? '—' }}</span>
       </div>
     </div>
-    <p v-if="inOpenedDatabase && !activeSite" class="app-caption" role="status">
+    <p v-if="!activeSite" class="app-caption" role="status">
       {{
-        farms.length ? '请选择新 DB 中的风场。选定前不可推送或通知模块。' : '新 DB 没有可用风场。'
+        database
+          ? '当前 DB 没有启用的风场，请先新增风场。'
+          : '请导入 DB，或新增风场并创建空白数据库。'
       }}
     </p>
     <div class="db-toolbar">
@@ -493,7 +562,7 @@ const canNotify = computed(
             size="small"
             :icon="Upload"
             :type="!database ? 'primary' : undefined"
-            :disabled="busy"
+            :disabled="!nativeReady || busy || savingFarm"
             :loading="importing"
             @click="input?.click()"
             >导入 DB</el-button
@@ -599,14 +668,16 @@ const canNotify = computed(
           aria-label="风场 ID"
           placeholder="例如 east-wind"
       /></el-form-item>
-      <el-form-item v-if="!inOpenedDatabase && farms.length" label="底稿风场（可选）">
-        <el-select
-          v-model="newFarm.base"
-          clearable
-          aria-label="底稿风场"
-          placeholder="从空配置开始"
-        >
-          <el-option v-for="item in farms" :key="item.id" :label="item.name" :value="item.id" />
+      <el-form-item label="数据库" required>
+        <el-radio-group v-model="newFarm.basis" aria-label="数据库来源">
+          <el-radio value="current" :disabled="!currentEditable">基于当前数据库</el-radio>
+          <el-radio value="blank">新建空白数据库</el-radio>
+        </el-radio-group>
+      </el-form-item>
+      <el-form-item v-if="newFarm.basis === 'blank'" label="配置库版本">
+        <el-select v-model="newFarm.version" aria-label="配置库版本">
+          <el-option label="2.1.0 · 发布版 Config Service" value="2.1.0" />
+          <el-option label="1.0.0 · Web Admin 分支" value="1.0.0" />
         </el-select>
       </el-form-item>
     </el-form>
