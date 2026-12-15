@@ -27,11 +27,13 @@ defineProps<{
   summaries: Partial<Record<NodeId, [string, string]>>
 }>()
 const emit = defineEmits<{ open: [id: NodeId] }>()
+const columnPitch = 164
+const stageWidth = 136
 const nodes: Node[] = graph.map(([id, , , x, y]) => ({
   id,
   type: 'control-stage',
   data: {},
-  position: { x: x * 164, y },
+  position: { x: x * columnPitch, y },
 }))
 const ports = [
   ['left', Position.Left],
@@ -109,8 +111,11 @@ function path(edge: {
     return `M ${x} ${y} H ${aisle + 8} Q ${aisle} ${y} ${aisle} ${y - 8} V ${b + 8} Q ${aisle} ${b} ${aisle + 8} ${b} H ${a}`
   }
   if (id === 'capability:q-allocation') {
-    const aisle = a + 59
-    return `M ${x} ${y} V ${y - 23} H ${aisle} V ${b - 14} H ${a} V ${b}`
+    // Turn in the gap between the allocation and joint arbitration columns, not inside the joint card.
+    const allocationRight = graphById['q-allocation'][3] * columnPitch + stageWidth
+    const arbitrationLeft = graphById.joint[3] * columnPitch
+    const aisle = (allocationRight + arbitrationLeft) / 2
+    return `M ${x} ${y} V ${y - 23} H ${aisle} V ${b - 22} H ${a} V ${b}`
   }
   if (id === 'input:p-arb') return `M ${x} ${y} V ${b} H ${a}`
   if (id === 'input:q-arb') return `M ${x} ${y} V ${b} H ${a}`
@@ -159,7 +164,12 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="control-flow" :class="{ 'is-full': full }" aria-label="EM 控制闭环">
+  <section
+    class="control-flow"
+    :class="{ 'is-full': full }"
+    :style="{ '--flow-node-width': stageWidth + 'px' }"
+    aria-label="EM 控制闭环"
+  >
     <header class="control-flow-header">
       <div class="flow-legends" aria-label="流程图图例">
         <strong>EM 控制闭环</strong>
@@ -330,7 +340,7 @@ onBeforeUnmount(() => {
 .stage-node {
   position: relative;
   box-sizing: border-box;
-  width: 136px;
+  width: var(--flow-node-width);
   height: 79px;
   border: 1px solid var(--app-border);
   border-radius: var(--app-panel-radius);
