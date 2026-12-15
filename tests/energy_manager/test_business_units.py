@@ -47,3 +47,21 @@ def test_reject_nonbusiness_or_mismatched_readings(change: dict[str, object]) ->
     }
     with pytest.raises(RedisStateError):
         point.business_value({**payload, **change})
+
+
+def test_remote_control_requires_explicit_boolean_binding() -> None:
+    name = "device_remote_control_enabled"
+    point = RedisPoint("farm", "d", "local_state_rep", "key", 5, "none", name)
+    payload = {"data_level": "business", "unit": "none", "business_point_id": name, "value": True}
+    assert point.business_value(payload) == "REMOTE"
+    assert point.business_value(dict(payload, value=False)) == "LOCAL"
+    for value in (0, 1, "REMOTE", "true", None, 1.0):
+        with pytest.raises(RedisStateError):
+            point.business_value(dict(payload, value=value))
+    with pytest.raises(RedisStateError):
+        RedisPoint("farm", "d", "local_state_rep", "key", 5, "none").business_value(payload)
+    with pytest.raises(RedisStateError):
+        point.business_value(dict(payload, business_point_id="device_ready"))
+    assert (
+        RedisPoint("farm", "d", "is_fault", "key", 5, "none", name).business_value(payload) is True
+    )

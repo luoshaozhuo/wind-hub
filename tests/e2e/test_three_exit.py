@@ -196,7 +196,7 @@ def _sync_redis_get(host: str, port: int, key: str) -> bytes | None:
         return remainder[:length]
 
 
-def _redis(config: dict[str, Any]) -> list[dict[str, Any]]:
+def _redis_payload(config: dict[str, Any]) -> dict[str, Any] | None:
     address = os.environ[config["url_env"]]
     assert address.startswith("redis://127.0.0.1:") or address.startswith(
         "redis://localhost:"
@@ -205,13 +205,20 @@ def _redis(config: dict[str, Any]) -> list[dict[str, Any]]:
     host, _, port_text = host_port.rpartition(":")
     raw = _sync_redis_get(host, int(port_text), config["key"])
     if not raw:
-        return []
+        return None
     value = json.loads(raw)
     assert isinstance(value, dict)
     assert value["device_id"] == config["device_id"]
     assert value["point_id"] == config["point_id"]
     sample_id = value.get("sample_id")
     assert isinstance(sample_id, str) and sample_id, "Redis sample identity is required"
+    return value
+
+
+def _redis(config: dict[str, Any]) -> list[dict[str, Any]]:
+    value = _redis_payload(config)
+    if value is None:
+        return []
     return [
         {
             **_sample(
@@ -221,7 +228,7 @@ def _redis(config: dict[str, Any]) -> list[dict[str, Any]]:
                 device_id=value["device_id"],
                 point_id=value["point_id"],
             ),
-            "sample_id": sample_id,
+            "sample_id": value["sample_id"],
             "data_level": value.get("data_level"),
             "business_point_id": value.get("business_point_id"),
             "unit": value.get("unit"),

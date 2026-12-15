@@ -16,7 +16,7 @@ from contracts import configuration_pb2 as pb
 from core.application.runtime_config_model import ConfigSource
 from energy_manager.infrastructure.config.runtime_config import prepare_runtime
 from tests.e2e import test_three_exit as exits
-from tests.e2e.provision_energy_manager import _UNITS, provision
+from tests.e2e.provision_energy_manager import provision
 from tests.e2e.test_energy_manager_loop import _target_lifetime
 
 pytestmark = [pytest.mark.unit, pytest.mark.functional]
@@ -26,27 +26,11 @@ def test_em_supply_is_atomic_and_validates_units(tmp_path: Path) -> None:
     seed = Path(__file__).resolve().parents[3] / "deploy" / "windhub_configuration.sqlite3"
     original = seed.read_bytes()
     output = tmp_path / "copy.db"
-    # 这里只检查 DTO 组装，状态占位点不能作为实际控制许可。
-    identities = {
-        "p_meas": "sim_active_power",
-        "q_meas": "sim_reactive_power",
-        "p_avail_rep": "sim_available_power",
-    }
-    points = {
-        role: {
-            "unit": unit,
-            "redis_key": "isolated:" + role,
-            "business_point_id": identities.get(role, "sim_running_status"),
-        }
-        for role, unit in _UNITS.items()
-    }
-    points["farm_p_meas"] = {
-        "unit": "kW",
-        "redis_key": "isolated:farm",
-        "business_point_id": "sim_plant_active_power",
-    }
-    points["p_set"] = {"unit": "W", "revision": "r1", "point_id": "test-set"}
-    plan = {"device_id": "WTG_SIM01", "rated_kw": 2000, "q_limit_kvar": 500, "points": points}
+    example = Path(__file__).resolve().parents[2] / "e2e" / "energy_manager_plan.example.json"
+    plan = json.loads(example.read_text(encoding="utf-8"))
+    points = plan["points"]
+    points["p_set"]["unit"] = "W"
+    points["p_set"]["revision"] = "r1"
     with pytest.raises(ValueError, match="unit mismatch"):
         provision(seed, output, plan)
     assert not output.exists()
@@ -77,10 +61,11 @@ def test_em_supply_is_atomic_and_validates_units(tmp_path: Path) -> None:
     assert revision(output)[0] == "r1"
     bound = tmp_path / "bound.db"
     points["p_set"]["revision"] = "@config_hash"
+    farm_key = points["farm_p_meas"]["redis_key"]
     points["farm_p_meas"]["redis_key"] = points["p_meas"]["redis_key"]
     with pytest.raises(ValueError, match="duplicate Sink"):
         provision(seed, bound, plan)
-    points["farm_p_meas"]["redis_key"] = "isolated:farm"
+    points["farm_p_meas"]["redis_key"] = farm_key
     provision(seed, bound, plan)
     expected, first = revision(bound)
     assert first and expected == first

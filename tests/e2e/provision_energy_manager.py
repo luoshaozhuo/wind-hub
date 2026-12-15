@@ -29,6 +29,100 @@ _UNITS = {
 }
 
 
+_STATUS = {
+    "is_fault": ("fault_active", "device_fault_active"),
+    "is_maintenance": ("maintenance_mode", "device_maintenance_mode"),
+    "is_grid_connected": ("grid_connected", "sim_wtg_grid_connected"),
+    "is_test": ("test_mode", "sim_wtg_test_mode"),
+    "local_state_rep": ("remote_control_enabled", "device_remote_control_enabled"),
+    "p_enabled": ("active_control_enabled", "sim_wtg_active_control_enabled"),
+    "p_external": ("external_active_control", "sim_wtg_external_active_control"),
+}
+
+
+def _single_wtg_grid(db: sqlite3.Connection, plan: dict[str, Any]) -> None:
+    """仅改隔离副本。保留电网独立计量，移除会覆盖 EM 设定值的 PPC。"""
+    device = plan["device_id"]
+    if device != "WTG_SIM01":
+        raise ValueError("single_wtg_grid requires WTG_SIM01")
+    delivery = db.execute(
+        "SELECT d.collector_id,x.key_prefix FROM task_delivery d "
+        "JOIN inst_sink_ext_redis x ON x.sink_id=d.sink_id "
+        "WHERE d.id='ems_power_sim' AND d.enabled=1 AND d.data_level='business' "
+        "AND d.device_group='simulation' AND d.point_group='all'"
+    ).fetchone()
+    if not delivery:
+        raise ValueError("missing business Redis delivery for simulation")
+    prefix = f"{delivery['key_prefix']}:simulation:{delivery['collector_id']}"
+    task = "data-generator-sim:wind-plant-physical"
+    row = db.execute(
+        "SELECT scenario,model_parameters FROM task_data_generator WHERE id=? AND enabled=1",
+        (task,),
+    ).fetchone()
+    if not row:
+        raise ValueError("missing physical generator task")
+    scenario, params = map(json.loads, row)
+    pair = {device, "GRID_SIM01"}
+    for section in ("devices", "gateways"):
+        selected = [x for x in scenario[section] if x["device_id"] in pair]
+        if len(selected) != 2 or {x["device_id"] for x in selected} != pair:
+            raise ValueError(f"missing or duplicate {section} in physical scenario")
+        scenario[section] = selected
+    (turbine,) = [x for x in scenario["devices"] if x["device_id"] == device]
+    (route,) = [x for x in scenario["gateways"] if x["device_id"] == device]
+    models = params["models"]
+    params["models"] = {x["model_ref"]: models[x["model_ref"]] for x in scenario["devices"]}
+    model = models[turbine["model_ref"]]
+    if (
+        model["device_kind"] != "wtg"
+        or model["parameters"]["rated_power_w"] != plan["rated_kw"] * 1000
+    ):
+        raise ValueError("turbine rating mismatch")
+    model["controller_mode"] = turbine["controller_mode"] = "local"
+    for address, (role, (variable, business)) in enumerate(_STATUS.items()):
+        name = "em_wtg_" + role
+        entry = plan["points"][role]
+        if (
+            entry["business_point_id"] != business
+            or entry["redis_key"] != f"{prefix}:{device}:{name}"
+        ):
+            raise ValueError(f"{role}: invalid simulator status binding")
+        if business.startswith("sim_wtg_"):
+            db.execute(
+                "INSERT INTO pt_business_point(name,dtype,unit,description) "
+                "VALUES (?,'bool','none',?)",
+                (business, variable),
+            )
+        db.execute(
+            "INSERT INTO pt_point(name,set_id,protocol,raw_dtype,"
+            "business_point_name,raw_unit,scale,offset,description) "
+            "VALUES (?,'wtg_sim','modbus','bool',?,'none',1,0,?)",
+            (name, business, variable),
+        )
+        db.execute(
+            "INSERT INTO pt_point_ext_modbus(point_name,point_set_id,"
+            "register_type,address,count,slave_id) "
+            "VALUES (?,'wtg_sim','discrete_input',?,1,1)",
+            (name, address),
+        )
+        db.execute(
+            "INSERT INTO pt_point_group(point_name,point_set_id,[group]) "
+            "VALUES (?,'wtg_sim','all')",
+            (name,),
+        )
+        db.execute(
+            "INSERT INTO pt_member(table_name,point_name,point_set_id) "
+            "VALUES ('modbus_wtg_sim',?,'wtg_sim')",
+            (name,),
+        )
+        turbine["points"].append({"point_id": name, "variable_id": variable})
+        route["variable_mapping"][name] = name
+    db.execute(
+        "UPDATE task_data_generator SET scenario=?, model_parameters=? WHERE id=?",
+        (json.dumps(scenario), json.dumps(params), task),
+    )
+
+
 def _install(db: sqlite3.Connection, plan: dict[str, Any]) -> None:
     device = plan["device_id"]
     if any("REPLACE" in str(value) for value in plan.values()):
@@ -45,6 +139,10 @@ def _install(db: sqlite3.Connection, plan: dict[str, Any]) -> None:
     ).fetchone()
     if not row or db.execute("SELECT 1 FROM serv_energy_manager").fetchone():
         raise ValueError("requires an unconfigured EM and an enabled Commander simulation device")
+    if plan.get("scenario") == "single_wtg_grid":
+        _single_wtg_grid(db, plan)
+    elif "scenario" in plan:
+        raise ValueError("unsupported simulation scenario")
     farm, model, host, port = row
     db.execute(
         "INSERT INTO serv_energy_manager "
@@ -169,6 +267,8 @@ def _install(db: sqlite3.Connection, plan: dict[str, Any]) -> None:
             ).fetchone()
             if not source or control_unit(source["unit"]) != point.unit:
                 raise ValueError(f"{key}: unknown business point or unit mismatch")
+            if role in _STATUS and source["dtype"] != "bool":
+                raise ValueError(f"{key}: expected a boolean simulator state")
             point.unit = source["unit"]
             point.data_type = source["dtype"]
             if point.redis_key in keys:

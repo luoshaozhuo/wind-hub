@@ -15,6 +15,7 @@ import pytest
 
 from contracts import common_pb2 as common
 from contracts import common_pb2_grpc as common_rpc
+from contracts import data_generator_pb2 as generator
 from contracts import data_generator_pb2_grpc as dg_rpc
 from contracts import energy_manager_config_pb2 as cfg
 from contracts import energy_manager_pb2 as em
@@ -25,7 +26,7 @@ from tests.e2e.test_dcems_control import (
     _query_settled,
     running_generation,
 )
-from tests.e2e.test_three_exit import _metadata, _redis
+from tests.e2e.test_three_exit import _metadata, _redis, _redis_payload, _timestamp
 
 __all__ = ["running_generation"]
 pytestmark = [pytest.mark.e2e, pytest.mark.functional, pytest.mark.real_service, pytest.mark.docker]
@@ -56,6 +57,75 @@ def _power(spec: dict[str, Any], since: datetime, expected: float | None = None)
     raise AssertionError("no fresh in-tolerance active power feedback from Sink")
 
 
+def _switch_remote(
+    dto: cfg.EnergyManagerRuntimeConfig,
+    source: dict[str, Any],
+    power: dict[str, Any],
+    generation: str,
+) -> dict[str, Any]:
+    """仅通过 DG 授权输入切换仿真机组，分别读取切换前后的 Sink 业务样本。"""
+    device = source["device_id"]
+    (binding,) = [
+        p for p in dto.point_bindings if p.device_id == device and p.point_role == "local_state_rep"
+    ]
+    assert (
+        binding.business_point_id == "device_remote_control_enabled" and binding.data_type == "bool"
+    )
+    key = binding.redis_key
+    point = {
+        "url_env": power["url_env"],
+        "device_id": device,
+        "key": key,
+        "point_id": key.rsplit(":", 1)[-1],
+    }
+
+    def observe(expected: bool) -> str:
+        since = datetime.now(UTC)
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline:
+            row = _redis_payload(point)
+            if row and _timestamp(row["sample_time"]) >= since:
+                assert row["wind_farm_id"] == dto.farm_id
+                assert row["business_point_id"] == binding.business_point_id
+                assert row["unit"] == binding.unit and row["data_level"] == "business"
+                assert row["quality"] in ("GOOD", "good", 1, "1")
+                assert type(row["value"]) is bool
+                if row["value"] is expected:
+                    return str(row["sample_id"])
+            time.sleep(0.1)
+        raise AssertionError(f"missing fresh remote-control status {expected}")
+
+    local_id = observe(False)
+    request_id = str(uuid4())
+    env = _inject_env(source)
+    with grpc.insecure_channel(source["endpoint"]) as channel:
+        api = dg_rpc.DataGeneratorServiceStub(channel)
+        reply = api.UpdateVariables(
+            generator.UpdateVariablesRequest(
+                generation_id=generation,
+                device_id=device,
+                request_id=request_id,
+                values=[
+                    generator.VariableUpdate(
+                        point_id="remote_control_enabled", value=common.ScalarValue(sint64_value=1)
+                    )
+                ],
+            ),
+            metadata=_metadata(env),
+            timeout=10,
+        )
+        assert reply.accepted and reply.request_id == request_id
+        applied = _await_applied(api, generation, request_id, env)
+    remote_id = observe(True)
+    assert remote_id != local_id
+    return {
+        "local_sample": local_id,
+        "remote_sample": remote_id,
+        "step": applied.effective_step,
+        "request_id": request_id,
+    }
+
+
 def test_energy_manager_agc_reaches_generator_and_returns(
     live_e2e: dict[str, Any], running_generation: str, evidence_dir: Path
 ) -> None:
@@ -80,8 +150,6 @@ def test_energy_manager_agc_reaches_generator_and_returns(
     query = _metadata(spec["query_token_env"])
     if auth == query:
         pytest.fail("separate EM control and query identities required")
-    before = _power(power, datetime.now(UTC))
-    assert abs(before["value"] - target) > 2 * tolerance, "target must exercise a physical step"
     with grpc.insecure_channel(spec["endpoint"]) as channel:
         api = em_rpc.EnergyManagerServiceStub(channel)
         service = common_rpc.CommonServiceStub(channel)
@@ -97,6 +165,9 @@ def test_energy_manager_agc_reaches_generator_and_returns(
         ]
         assert measured.redis_key == power["key"]
         assert measured.business_point_id == power["business_point_id"]
+        remote = _switch_remote(dto, source, power, running_generation)
+        before = _power(power, datetime.now(UTC))
+        assert abs(before["value"] - target) > 2 * tolerance, "target must exercise a physical step"
         deadline = time.monotonic() + 30
         while time.monotonic() < deadline:
             status = service.GetServiceStatus(common.Empty(), metadata=query, timeout=5)
@@ -235,6 +306,7 @@ def test_energy_manager_agc_reaches_generator_and_returns(
                         "command_id": item.command_id,
                         "step": applied.effective_step,
                         "device_id": device,
+                        "remote_control": remote,
                         "target_kw": target,
                         "allocated_kw": setting.p_set_kw,
                         "before": before,

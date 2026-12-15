@@ -77,6 +77,10 @@ class RedisPoint:
             raise RedisStateError("invalid Sink business binding")
         value = payload["value"]
         target = control_unit(self.unit)
+        if self.role == "local_state_rep" and identity == "device_remote_control_enabled":
+            if self.business_point_id != identity or target != "1" or type(value) is not bool:
+                raise RedisStateError("invalid remote-control status binding")
+            return "REMOTE" if value else "LOCAL"
         if target in {"kW", "kvar", "V", "Hz", "Hz/s"}:
             if type(value) not in (int, float):
                 raise RedisStateError("numeric business measurement required")
