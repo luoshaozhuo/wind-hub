@@ -100,6 +100,9 @@ function basicIntegrity(db: Database) {
 }
 const modelProtocolRule = '设备协议与型号点表不一致'
 const deliveryCollectorRule = '分发任务缺少对应设备分组的采集任务'
+const deliveryModeRule = '分发模式与输出类型不匹配'
+const deliveryGatewayRule = '网关输出与分发任务不在同一风场'
+
 const relationshipRules = [
   {
     message: modelProtocolRule,
@@ -110,6 +113,16 @@ const relationshipRules = [
     message: deliveryCollectorRule,
     recordTable: 'task_delivery',
     watched: ['task_delivery', 'task_collector'],
+  },
+  {
+    message: deliveryModeRule,
+    recordTable: 'task_delivery',
+    watched: ['task_delivery', 'inst_sink'],
+  },
+  {
+    message: deliveryGatewayRule,
+    recordTable: 'task_delivery',
+    watched: ['task_delivery', 'inst_sink', 'task_gateway', 'serv_gateway', 'serv_sink'],
   },
 ] as const
 const relationshipSql = new Map(
@@ -569,6 +582,24 @@ export async function getDeliveryCollectorPairs(file: Snapshot, farm: string) {
         'ORDER BY t.collector_id, t.device_group',
       [farm],
     ).map(([collector, group]) => ({ collector: String(collector), group: String(group) })),
+  )
+}
+export function getDeliveryOutputs(file: Snapshot, farm: string) {
+  return withDb(file, (db) =>
+    query(
+      db,
+      `SELECT i.id, i.target_type, g.farm_id
+      FROM inst_sink i
+      LEFT JOIN inst_sink_ext_gateway e ON e.sink_id=i.id
+      LEFT JOIN task_gateway t ON t.id=e.gateway_id
+      LEFT JOIN serv_gateway g ON g.id=t.gateway_id
+      WHERE i.target_type<>'gateway' OR g.farm_id=?
+      ORDER BY i.id`,
+      [farm],
+    ).map(
+      ([id, kind]) =>
+        ({ id: String(id), mode: kind === 'kafka' ? 'reliable' : 'realtime' }) as const,
+    ),
   )
 }
 export async function getOptions(

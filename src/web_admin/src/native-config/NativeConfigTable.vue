@@ -24,6 +24,7 @@ import {
   pointAttached,
   getDeviceModelChoices,
   getDeliveryCollectorPairs,
+  getDeliveryOutputs,
   type PointIdentity,
   getTable,
   related,
@@ -107,6 +108,12 @@ const memberChoices = computed(() =>
 )
 const deviceModels = ref<Awaited<ReturnType<typeof getDeviceModelChoices>>>([])
 const deliveryPairs = ref<Awaited<ReturnType<typeof getDeliveryCollectorPairs>>>([])
+const deliveryOutputs = ref<Awaited<ReturnType<typeof getDeliveryOutputs>>>([])
+const outputChoices = computed(() =>
+  deliveryOutputs.value
+    .filter((output) => output.mode === form.value.delivery_mode)
+    .map((output) => output.id),
+)
 const groupManuallySet = ref(false)
 const collectorGroups = computed(() =>
   deliveryPairs.value.filter((p) => p.collector === form.value.collector_id).map((p) => p.group),
@@ -121,6 +128,7 @@ const fieldOptions = computed(() => {
   if (editingTable.value === 'task_delivery') {
     fields['serv_collector.id'] = [...new Set(deliveryPairs.value.map((p) => p.collector))]
     fields['dev_group.group'] = collectorGroups.value
+    fields['inst_sink.id'] = outputChoices.value
   }
   return fields
 })
@@ -143,6 +151,10 @@ const relationshipIssue = computed(() => {
     ) {
       return '请选择已有采集任务的采集服务和设备分组。'
     }
+    if (!form.value.delivery_mode) return '请先选择传输模式。'
+    if (!outputChoices.value.length) return '当前风场没有与传输模式匹配的输出目标。'
+    if (form.value.sink_id && !outputChoices.value.includes(form.value.sink_id))
+      return '当前输出目标不匹配，请选择与传输模式和风场匹配的输出目标。'
   }
   return ''
 })
@@ -318,6 +330,7 @@ function start(row?: Row) {
   options.value = {}
   deviceModels.value = []
   deliveryPairs.value = []
+  deliveryOutputs.value = []
   groupManuallySet.value = false
   conflict.value = ''
   editingCols.value = cols.value
@@ -346,15 +359,17 @@ watch(
       const refs = [...columns, ...(child?.columns ?? [])].flatMap((c) =>
         c.reference ? [c.reference] : [],
       )
-      const [next, models, pairs] = await Promise.all([
+      const [next, models, pairs, outputs] = await Promise.all([
         getOptions(draft, refs, editFarm.value, form.value['protocol'] ?? undefined),
         t === 'inst_device' ? getDeviceModelChoices(draft) : [],
         t === 'task_delivery' ? getDeliveryCollectorPairs(draft, editFarm.value) : [],
+        t === 'task_delivery' ? getDeliveryOutputs(draft, editFarm.value) : [],
       ])
       if (active) {
         options.value = next
         deviceModels.value = models
         deliveryPairs.value = pairs
+        deliveryOutputs.value = outputs
       }
     } catch (e) {
       if (active) conflict.value = e instanceof Error ? e.message : String(e)

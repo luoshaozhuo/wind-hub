@@ -22,6 +22,7 @@ import { nativeDraft } from '../../native-config/store'
 import NativeConfigTable from '../../native-config/NativeConfigTable.vue'
 import ConfigDraftEditor from './ConfigDraftEditor.vue'
 import NativeTaskPreview from './NativeTaskPreview.vue'
+import TaskOutputCatalog from './TaskOutputCatalog.vue'
 import TasksPage from '../../pages/TasksPage.vue'
 import SinksPage from '../../pages/SinksPage.vue'
 
@@ -38,21 +39,49 @@ const metadata: Record<
   commander: { title: '指令任务', details: '绑定设备及指令通道', icon: Promotion, x: 1, y: 365 },
   gateway: { title: '网关任务', details: '配置网关与设备绑定', icon: Aim, x: 2, y: 365 },
 }
-type Endpoint = { title: string; details: string; icon: Component; x: number; y: number }
+type EndpointKey = 'outputs' | 'target'
+type Endpoint = {
+  title: string
+  details: string
+  icon: Component
+  x: number
+  y: number
+  key?: EndpointKey
+}
 const endpoints: Endpoint[] = [
   { title: '现场设备 / 模拟源', details: '原始测点与接入协议', icon: WindPower, x: 0, y: 209 },
   { title: '消息代理', details: '采集到分发的中转', icon: Share, x: 2, y: 209 },
-  { title: '输出目标', details: 'Redis、Kafka、网关或 Modbus', icon: Monitor, x: 4, y: 209 },
-  { title: '目标设备', details: '执行通道（按实际绑定）', icon: WindPower, x: 3, y: 365 },
+  {
+    key: 'outputs',
+    title: '输出目标',
+    details: 'Sink 实例 · Redis、Kafka 等',
+    icon: Monitor,
+    x: 4,
+    y: 209,
+  },
+  { key: 'target', title: '目标设备', details: '当前风场设备实例', icon: WindPower, x: 3, y: 365 },
 ]
 const tasks = Object.keys(metadata) as TaskConfigTab[]
+const endpoint = ref<EndpointKey>()
+const endpointInfo = computed(() =>
+  endpoints.find((item) => item.key && item.key === endpoint.value),
+)
 const drawerOpen = computed({
-  get: () => !!props.task,
+  get: () => !!(endpoint.value || props.task),
   set: (isOpen: boolean) => {
-    if (!isOpen) emit('choose')
+    if (isOpen) return
+    endpoint.value = undefined
+    if (props.task) emit('choose')
   },
 })
-const selection = computed(() => props.task ?? '')
+function chooseTask(task: TaskConfigTab) {
+  endpoint.value = undefined
+  emit('choose', task)
+}
+watch([() => props.task, () => props.farm, () => props.native], () => {
+  endpoint.value = undefined
+})
+const selection = computed(() => endpoint.value ?? props.task ?? '')
 const dataReady = useDrawerContent(drawerOpen, selection)
 const runtimeOpen = ref(false)
 watch([selection, () => props.farm, () => props.native], () => {
@@ -180,18 +209,34 @@ function lit(kind: TaskConfigTab) {
         </svg>
         <span class="lane-label data-label">数据采集与分发</span>
         <span class="lane-label control-label">指令通道 · 按配置绑定</span>
-        <div
-          v-for="item in endpoints"
-          :key="item.title"
-          :style="cardStyle(item.x, item.y)"
-          class="flow-node endpoint admin-diagram-node"
-        >
-          <el-icon><component :is="item.icon" /></el-icon>
-          <div>
-            <strong>{{ item.title }}</strong>
-            <p>{{ item.details }}</p>
+        <template v-for="item in endpoints" :key="item.title">
+          <button
+            v-if="item.key"
+            type="button"
+            class="flow-node task admin-diagram-node"
+            :class="{ control: item.key === 'target' }"
+            :style="cardStyle(item.x, item.y)"
+            :aria-label="'配置' + item.title"
+            @click="endpoint = item.key"
+          >
+            <el-icon><component :is="item.icon" /></el-icon>
+            <div>
+              <strong>{{ item.title }}</strong>
+              <p>{{ item.details }}</p>
+            </div>
+          </button>
+          <div
+            v-else
+            :style="cardStyle(item.x, item.y)"
+            class="flow-node endpoint admin-diagram-node"
+          >
+            <el-icon><component :is="item.icon" /></el-icon>
+            <div>
+              <strong>{{ item.title }}</strong>
+              <p>{{ item.details }}</p>
+            </div>
           </div>
-        </div>
+        </template>
         <button
           v-for="id in tasks"
           :key="id"
@@ -200,7 +245,7 @@ function lit(kind: TaskConfigTab) {
           :class="{ lit: lit(id), control: id === 'gateway' || id === 'commander' }"
           :style="cardStyle(metadata[id].x, metadata[id].y)"
           :aria-label="'配置' + metadata[id].title"
-          @click="emit('choose', id)"
+          @click="chooseTask(id)"
         >
           <el-icon><component :is="metadata[id].icon" /></el-icon>
           <div>
@@ -216,10 +261,39 @@ function lit(kind: TaskConfigTab) {
     v-model="drawerOpen"
     append-to-body
     modal-class="config-fast-drawer"
-    :title="task ? metadata[task].title : '任务配置'"
+    :title="endpointInfo?.title ?? (task ? metadata[task].title : '任务配置')"
     size="min(1040px, 100vw)"
   >
-    <template v-if="task">
+    <template v-if="endpoint">
+      <div class="app-caption drawer-intro">
+        <template v-if="endpoint === 'outputs'">
+          在这里维护 Sink 实例和协议参数；发送范围在<el-button
+            link
+            type="primary"
+            @click="chooseTask('delivery')"
+            >分发任务</el-button
+          >里选择。
+        </template>
+        <template v-else>
+          在这里维护当前风场的设备实例；在<el-button
+            link
+            type="primary"
+            @click="chooseTask('commander')"
+            >指令任务</el-button
+          >里绑定目标设备和执行通道。
+        </template>
+      </div>
+      <el-skeleton v-if="!dataReady" :rows="4" animated />
+      <NativeConfigTable
+        v-else-if="native"
+        :key="endpoint"
+        :tables="endpoint === 'outputs' ? ['inst_sink'] : ['inst_device']"
+        guided
+      />
+      <TaskOutputCatalog v-else-if="endpoint === 'outputs'" :farm="farm" :base="base" />
+      <ConfigDraftEditor v-else :farm="farm" :base="base" :tables="['instances']" guided />
+    </template>
+    <template v-else-if="task">
       <p class="app-caption drawer-intro">{{ metadata[task].details }}</p>
       <el-skeleton v-if="!dataReady" :rows="4" animated />
       <template v-else>

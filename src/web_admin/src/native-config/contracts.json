@@ -13,7 +13,7 @@
   ],
   [
     "网关输出与分发任务不在同一风场",
-    "SELECT t.id FROM task_delivery t\n            JOIN serv_sink s ON s.id=t.sink_service_id\n            JOIN inst_sink i ON i.id=t.sink_id\n            JOIN inst_sink_ext_gateway e ON e.sink_id=i.id\n            LEFT JOIN task_gateway gt ON gt.id=e.gateway_id\n            LEFT JOIN serv_gateway g ON g.id=gt.gateway_id\n            WHERE gt.id IS NULL OR g.id IS NULL OR s.farm_id<>g.farm_id LIMIT 1"
+    "SELECT t.id FROM task_delivery t\n            JOIN serv_sink s ON s.id=t.sink_service_id\n            JOIN inst_sink i ON i.id=t.sink_id\n            LEFT JOIN inst_sink_ext_gateway e ON e.sink_id=i.id\n            LEFT JOIN task_gateway gt ON gt.id=e.gateway_id\n            LEFT JOIN serv_gateway g ON g.id=gt.gateway_id\n            WHERE i.target_type='gateway' AND (gt.id IS NULL OR g.id IS NULL OR s.farm_id<>g.farm_id) LIMIT 1"
   ],
   [
     "分发模式与采集服务不一致",

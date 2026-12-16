@@ -8,6 +8,7 @@ import {
   getOptions,
   getDeviceModelChoices,
   getDeliveryCollectorPairs,
+  getDeliveryOutputs,
   newConfig,
   openConfig,
   validateForExport,
@@ -265,6 +266,147 @@ describe('authorable native SQLite', () => {
         listen_port: '1502',
         control: '{"enabled":false,"target":{"kind":"none"},"mappings":[]}',
       })
+      await write('dev_farm', { id: 'other_farm', name: 'Other Farm', enabled: '1' })
+      await write('dev_group', { group: 'qa_devices', farm_id: 'other_farm' })
+      await write(
+        'inst_device',
+        {
+          ...device,
+          id: 'qa_other_device',
+          farm_id: 'other_farm',
+          ip: '192.0.2.11',
+        },
+        { child: { slave_id: '1' } },
+      )
+      await write('serv_gateway', {
+        ...defaults.serv_gateway,
+        ...common,
+        id: 'qa_other_gateway',
+        name: 'Other Gateway',
+        farm_id: 'other_farm',
+        hostname: 'other-gateway',
+        port: '50055',
+      })
+      await write('task_gateway', {
+        id: 'qa_other_gateway_task',
+        gateway_id: 'qa_other_gateway',
+        name: 'Other Gateway',
+        device_id: 'qa_other_device',
+        listen_host: '192.0.2.21',
+        listen_port: '1502',
+        control: '{"enabled":false,"target":{"kind":"none"},"mappings":[]}',
+      })
+      const localGateway = {
+        id: 'qa_local_output',
+        target_type: 'gateway',
+        hostname: 'gateway-local',
+        port: '1502',
+        enabled: '0',
+      }
+      await write('inst_sink', localGateway, { child: { gateway_id: 'qa_gateway_task' } })
+      await write(
+        'inst_sink',
+        { ...localGateway, id: 'qa_other_output', hostname: 'gateway-other' },
+        { child: { gateway_id: 'qa_other_gateway_task' } },
+      )
+      await write(
+        'inst_sink',
+        { id: 'qa_kafka', target_type: 'kafka', hostname: 'kafka', port: '9092', enabled: '0' },
+        {
+          child: { bootstrap_servers: '["kafka:9092"]', topic: 'qa-demo' },
+        },
+      )
+      const choices = await getDeliveryOutputs(file, 'qa_farm')
+      expect(choices).toContainEqual({ id: 'qa_target', mode: 'realtime' })
+      expect(choices).toContainEqual({ id: 'qa_local_output', mode: 'realtime' })
+      expect(choices).toContainEqual({ id: 'qa_kafka', mode: 'reliable' })
+      expect(choices.some(({ id }) => id === 'qa_other_output')).toBe(false)
+      expect(await getDeliveryOutputs(file, 'other_farm')).toContainEqual({
+        id: 'qa_other_output',
+        mode: 'realtime',
+      })
+      const failedBinding = file.hash
+      await expect(
+        editConfig(file, {
+          table: 'task_delivery',
+          input: { ...delivery, id: 'qa_bad_gateway', sink_id: 'qa_other_output', enabled: '0' },
+        }),
+      ).rejects.toThrow('网关输出与分发任务不在同一风场')
+      await expect(
+        editConfig(file, {
+          table: 'task_delivery',
+          input: { ...delivery, id: 'qa_bad_kafka', sink_id: 'qa_kafka', enabled: '0' },
+        }),
+      ).rejects.toThrow('分发模式与输出类型不匹配')
+      expect(file.hash).toBe(failedBinding)
+      await write('task_delivery', {
+        ...delivery,
+        id: 'qa_valid_gateway',
+        sink_id: 'qa_local_output',
+        enabled: '0',
+      })
+      const beforeRetarget = file.hash
+      await expect(
+        editConfig(file, {
+          table: 'inst_sink',
+          input: localGateway,
+          current: localGateway,
+          child: { gateway_id: 'qa_other_gateway_task' },
+        }),
+      ).rejects.toThrow('网关输出与分发任务不在同一风场')
+      expect(file.hash).toBe(beforeRetarget)
+      await write('serv_collector', {
+        ...defaults.serv_collector,
+        ...common,
+        id: 'qa_reliable_collector',
+        max_staleness_ms: null,
+        name: 'Reliable Collector',
+        hostname: 'collector-reliable',
+        port: '50054',
+        delivery_mode: 'reliable',
+        metrics_windows_s: '[60,300,3600]',
+      })
+      await write('task_collector', {
+        ...collect,
+        id: 'qa_reliable_collect',
+        collector_id: 'qa_reliable_collector',
+        max_staleness_ms: null,
+        name: 'Reliable Collector',
+        enabled: '0',
+      })
+      const reliable = {
+        ...delivery,
+        id: 'qa_reliable_delivery',
+        collector_id: 'qa_reliable_collector',
+        max_staleness_ms: null,
+        name: 'Reliable Collector',
+        delivery_mode: 'reliable',
+        policy: null,
+        period_ms: null,
+        enabled: '0',
+      }
+      const beforeReliable = file.hash
+      await expect(editConfig(file, { table: 'task_delivery', input: reliable })).rejects.toThrow(
+        '分发模式与输出类型不匹配',
+      )
+      expect(file.hash).toBe(beforeReliable)
+      await write('task_delivery', { ...reliable, sink_id: 'qa_kafka' })
+      // The exact invalid imported row is repairable; unrelated saves are not blocked.
+      const staleDb = new sql.Database(file.bytes)
+      staleDb.run("UPDATE task_delivery SET sink_id='qa_target' WHERE id='qa_reliable_delivery'")
+      const stale = await openConfig(staleDb.export())
+      staleDb.close()
+      const unchangedOther = await editConfig(stale, {
+        table: 'dev_group',
+        input: { group: 'repair-proof', farm_id: 'qa_farm' },
+      })
+      const repairedDelivery = await editConfig(unchangedOther, {
+        table: 'task_delivery',
+        current: reliable,
+        input: { ...reliable, sink_id: 'qa_kafka' },
+      })
+      await validateForExport(repairedDelivery)
+
       await write('serv_commander', {
         ...defaults.serv_commander,
         ...common,
@@ -303,7 +445,9 @@ describe('authorable native SQLite', () => {
         ['task_commander', 'qa_command'],
         ['task_data_generator', 'qa_generation'],
       ] as const) {
-        expect((await getTable(file, table, 'qa_farm', '', 1)).data[0]?.id).toBe(id)
+        expect(
+          (await getTable(file, table, 'qa_farm', '', 1)).data.some((row) => row.id === id),
+        ).toBe(true)
         expect((await getTable(file, table, 'not-qa', '', 1)).total).toBe(0)
       }
       const result = await getTable(file, 'task_collector', 'qa_farm', 'qa_collect', 1)
