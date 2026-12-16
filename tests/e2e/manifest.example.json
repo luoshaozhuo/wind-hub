@@ -473,8 +473,8 @@
         {
           "source": "dcems_web",
           "dcems_device_id": "REPLACE_WITH_ACTUAL_DEVICE",
-          "control_point": "REPLACE_WITH_VENDOR_POINT",
-          "control_value": 0,
+          "control_point": "ctrlActPow",
+          "control_value": 4500,
           "input_updates": [],
           "feedback_timeout_s": 60,
           "measurements": [
@@ -491,8 +491,8 @@
           ],
           "phase_kind": "limit",
           "response_point_id": "REPLACE_WITH_MODEL_OUTPUT",
-          "expected_direction": "LIMITED",
-          "maximum_delta": "REPLACE_APPROVED_LIMIT"
+          "expected_direction": "REJECT_RANGE",
+          "rejection_watch_s": 30
         }
       ]
     },
@@ -1627,6 +1627,7 @@
   },
   "control_safety": {
     "CTRL-07": {
+      "feedback_timeout_s": 60,
       "commands": [
         {
           "point": "REPLACE_SAME_TARGET_POINT",

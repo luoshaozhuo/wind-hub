@@ -187,6 +187,60 @@ def _actual_feedback(
     return [row for row in rows if row["time"] >= since]
 
 
+def _physical_writes(
+    records: list[dict[str, Any]],
+    audit: list[dict[str, Any]],
+    commands: list[dict[str, Any]],
+    samples: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """逐条核对 kW 入口、Commander 业务值 W 以及独立录制的对应 DG 步。"""
+    observed = []
+    for record in sorted(records, key=lambda item: item["effective_step"]):
+        (event,) = [
+            e for e in audit if e["command_id"] == record["command_id"] and e["state"] == "ACCEPTED"
+        ]
+        step = record["effective_step"]
+        hits = [row for row in samples if row["sequence"] == step]
+        assert len(hits) == 1, "missing or ambiguous DG setpoint"
+        sample = hits[0]
+        assert sample["value"] == float(event["requested_value"]), "wrong physical setpoint"
+        observed.append(
+            {
+                "command_id": record["command_id"],
+                "step": step,
+                "time": sample["time"],
+                "watts": sample["value"],
+            }
+        )
+    assert sorted(r["watts"] for r in observed) == sorted(
+        float(c["value"]) * 1000 for c in commands
+    )
+    return observed
+
+
+def _wait_feedback(
+    dcems: dict[str, Any], case: dict[str, Any], since: datetime, deadline: float, path: Path
+) -> list[dict[str, Any]]:
+    """回采可能晚于两次快速写入，只认末条物理执行之后的独立反馈。"""
+    samples: dict[datetime, dict[str, Any]] = {}
+    while time.monotonic() < deadline:
+        for item in _actual_feedback(dcems, case["feedback"], since):
+            if item["time"] <= since:
+                continue
+            prior = samples.setdefault(item["time"], item)
+            assert prior["value"] == item["value"], "conflicting OEM feedback"
+        rows = [samples[t] for t in sorted(samples)]
+        path.write_text(json.dumps(rows, default=str), encoding="utf-8")
+        if time.monotonic() >= deadline:
+            break
+        if rows and float(case["expected_lower"]) <= rows[-1]["value"] <= float(
+            case["expected_upper"]
+        ):
+            return rows
+        time.sleep(min(0.5, max(0, deadline - time.monotonic())))
+    raise AssertionError("no in-range independent OEM feedback after final DG execution")
+
+
 def test_ctrl07_concurrent_dcems_issuance_obeys_fencing_and_identity(
     live_e2e: dict[str, Any],
     evidence_dir: Path,
@@ -206,8 +260,17 @@ def test_ctrl07_concurrent_dcems_issuance_obeys_fencing_and_identity(
         and case["commands"][0]["point"] == (case["commands"][1]["point"])
     )
     assert case["commands"][0]["value"] != case["commands"][1]["value"]
+    timeout = float(case["feedback_timeout_s"])
+    assert 0 < timeout < float("inf") and float(case["expected_lower"]) <= float(
+        case["expected_upper"]
+    )
     point = case["commands"][0]["point"]
+    assert point == "ctrlActPow" and case["feedback"]["dcems_point_id"] == "emsPowAct"
+    assert case["feedback"]["dcems_device_id"] == dcems["device_id"]
     route = _route(config, point)
+    assert case["feedback"]["source_device_id"] == route[0]
+    assert case["feedback"]["source_point_id"] == "sim_active_power__wtg_sim"
+    end = time.monotonic() + timeout
     issued_at = datetime.now(UTC)
     with ThreadPoolExecutor(max_workers=2) as executor:
         attempts = [
@@ -280,6 +343,7 @@ def test_ctrl07_concurrent_dcems_issuance_obeys_fencing_and_identity(
             result = _await_applied(
                 rpc, running_generation, record["command_id"], _inject_env(config["generator"])
             )
+            assert result.state == "APPLIED" and result.effective_step > 0
             record["effective_step"] = result.effective_step
             proof.write_text(json.dumps(evidence, indent=2), encoding="utf-8")
     steps = [record["effective_step"] for record in records]
@@ -306,11 +370,22 @@ def test_ctrl07_concurrent_dcems_issuance_obeys_fencing_and_identity(
 
     assert not evidence["timeouts"], "incomplete DCEMS responses, see execution evidence"
     assert all(r is not None and str(r.get("code")) == "200" for r in responses)
-    feedback = _actual_feedback(dcems, case["feedback"], issued_at)
-    assert feedback, "no independent OEM physical feedback after arbitration"
-    assert any(
-        float(case["expected_lower"]) <= item["value"] <= float(case["expected_upper"])
-        for item in feedback
+    while True:
+        samples = _truth(
+            {**config["generator"], "device_id": route[0], "point_id": route[1]},
+            running_generation,
+            issued_at,
+            with_sequence=True,
+        )
+        if set(steps) <= {r["sequence"] for r in samples}:
+            break
+        assert time.monotonic() < end, "missing DG execution steps"
+        time.sleep(0.2)
+    physical = _physical_writes(records, audit, case["commands"], samples)
+    evidence["physical_writes"] = physical
+    proof.write_text(json.dumps(evidence, default=str, indent=2), encoding="utf-8")
+    feedback = _wait_feedback(
+        dcems, case, physical[-1]["time"], end, evidence_dir / "ctrl07-feedback.json"
     )
     (evidence_dir / "ctrl07-fencing.json").write_text(
         json.dumps(

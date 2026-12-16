@@ -894,3 +894,135 @@ def test_physical_skew_does_not_mask_delivery_loss(tmp_path: Path) -> None:
     target["batch"][2][3] = [{**item, "sample_id": "changed"}]
     save("target.json", target)
     assert check()["js_to_kafka"] == "FAIL"
+
+
+def test_range_rejection_is_specific_to_the_real_entry() -> None:
+    from tests.e2e.test_control_matrix import _range_watch, _verify_range_rejection
+
+    case = json.loads((Path(__file__).parents[2] / "e2e/manifest.example.json").read_text())[
+        "control_cases"
+    ]["CTRL-01"]
+    phase = case["phases"][-1]
+    assert _range_watch(case["id"], phase) == 30
+    for change in (
+        {"control_value": 450},
+        {"control_point": "ctrlReActPow"},
+        {"rejection_watch_s": 0},
+    ):
+        with pytest.raises(AssertionError):
+            _range_watch(case["id"], {**phase, **change})
+    refusal = {"code": "400", "msg": "有功设定值超出范围: 0-2000.0"}
+    _verify_range_rejection(refusal)
+    for change in ({"code": "200"}, {"msg": "unauthorized"}, {"code": "500"}):
+        with pytest.raises(AssertionError):
+            _verify_range_rejection({**refusal, **change})
+
+
+def test_command_steps_need_independent_setpoints() -> None:
+    from tests.e2e.test_control_safety import _physical_writes
+
+    now = datetime.now(UTC)
+    records = [{"command_id": "a", "effective_step": 5}, {"command_id": "b", "effective_step": 7}]
+    audit = [
+        {"command_id": name, "state": "ACCEPTED", "requested_value": v}
+        for name, v in (("a", "100000"), ("b", "250000"))
+    ]
+    commands = [{"value": 250}, {"value": 100}]
+    rows = [
+        {"sequence": 5, "time": now, "value": 100000},
+        {"sequence": 7, "time": now + timedelta(milliseconds=200), "value": 250000},
+    ]
+    assert [r["watts"] for r in _physical_writes(records[::-1], audit, commands, rows)] == [
+        100000,
+        250000,
+    ]
+    for invalid in (rows[1:], rows + rows, [{**rows[0], "value": 250000}, rows[1]]):
+        with pytest.raises(AssertionError):
+            _physical_writes(records, audit, commands, invalid)
+
+
+def test_delayed_feedback_rejects_stale_and_late_results(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from tests.e2e import test_control_safety as safety
+
+    now = datetime.now(UTC)
+    clock = [0.0]
+
+    def advance(seconds: float) -> None:
+        clock[0] += seconds
+
+    monkeypatch.setattr(safety.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(safety.time, "sleep", advance)
+    case = {"feedback": {}, "expected_lower": 200, "expected_upper": 300}
+    sample = {"time": now + timedelta(seconds=2), "value": 250}
+    pages = iter(
+        [
+            [],
+            [dict(sample, time=now)],
+            [dict(sample, time=now + timedelta(seconds=1), value=600)],
+            [sample],
+        ]
+    )
+    monkeypatch.setattr(safety, "_actual_feedback", lambda *_: next(pages))
+    path = tmp_path / "feedback.json"
+    assert safety._wait_feedback({}, case, now, 4, path)[-1] == sample
+
+    def late(*args: object) -> list[dict[str, Any]]:
+        advance(10)
+        return [sample]
+
+    monkeypatch.setattr(safety, "_actual_feedback", late)
+    with pytest.raises(AssertionError, match="no in-range"):
+        safety._wait_feedback({}, case, now, 4, path)
+
+
+def test_float32_diagnosis_excludes_ambiguous_values() -> None:
+    from tests.e2e.reconcile import _float32_timing
+
+    row = {"quality": "GOOD", "time": datetime.now(UTC), "value": 450000.001}
+    other = {**row, "time": row["time"] + timedelta(milliseconds=38), "value": 450000.0}
+    result = _float32_timing([row], [other], 0.02)
+    assert result["outside_tolerance"] == 1 and result["median_delta_ms"] == 38
+    assert _float32_timing([row, row], [other], 0.02)["unique_pairs"] == 0
+    assert _float32_timing([row], [other, other], 0.02)["unique_pairs"] == 0
+
+
+def test_steady_wind_isolated_tracking(tmp_path: Path) -> None:
+    from data_generator.application.model.turbine import Turbine
+    from data_generator.application.model.weather import WeatherModel
+    from tests.support.prepare_control_e2e_supply import create
+
+    root = Path(__file__).resolve().parents[3]
+    db_path = tmp_path / "control.db"
+    create(
+        root / "deploy/windhub_configuration.sqlite3",
+        db_path,
+        root / "third_party/dc-ems/app/server/data.json",
+        tmp_path / "data.json",
+        reactive_unit="kvar",
+        steady_wind=True,
+    )
+    with closing(sqlite3.connect(db_path)) as db:
+        scenario, models = db.execute(
+            "SELECT scenario, model_parameters FROM task_data_generator "
+            "WHERE id='data-generator:control-10'"
+        ).fetchone()
+        (plant,) = db.execute(
+            "SELECT scenario FROM task_data_generator WHERE id='data-generator:plant-10'"
+        ).fetchone()
+    assert json.loads(plant)["weather"]["site-a"]["wind"]["turbulence_intensity"] > 0
+    site = json.loads(scenario)["weather"]["site-a"]
+    assert site["wind"]["turbulence_intensity"] == 0
+    weather = WeatherModel("site-a", site)
+    turbine = Turbine(json.loads(models)["models"]["wtg_sim_physical"]["parameters"])
+    for step in range(1, 901):
+        target = 2000000 if step < 5 else 450000
+        out = turbine.advance(
+            0.1,
+            weather.advance(0.1, step * 0.1),
+            {"control_mode": 1, "active_power_setpoint": target},
+            690,
+        )
+        if step >= 300:
+            assert 405000 <= out["active_power"] <= 495000

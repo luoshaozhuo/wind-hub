@@ -50,7 +50,9 @@ def _object(value: object) -> dict[str, Any]:
     return result
 
 
-def _database(db: sqlite3.Connection, *, reactive_unit: str | None = None) -> None:
+def _database(
+    db: sqlite3.Connection, *, reactive_unit: str | None = None, steady_wind: bool = False
+) -> None:
     """以既有一机可工作实例为权威来源，派生十套真实链路。"""
     if reactive_unit not in (None, "var", "kvar"):
         raise ValueError("unknown DCEMS reactive unit")
@@ -96,6 +98,13 @@ def _database(db: sqlite3.Connection, *, reactive_unit: str | None = None) -> No
         "devices": [],
         "gateways": [],
     }
+
+    if steady_wind:
+        # 仅改变隔离十机场景的风况，不触碰种子、控制器或风机模型。
+        scenario["weather"] = copy.deepcopy(baseline["weather"])
+        wind = scenario["weather"]["site-a"]["wind"]
+        wind.update(wind_speed_mean=10.0, turbulence_intensity=0.0, wind_direction=0.0)
+        scenario["description"] += " (steady 10 m/s)"
 
     # 实时和可靠链按同一物理周期取样，不用抽稀后的样本作持久化分母。
     for collector in ("collector-realtime", "collector-reliable"):
@@ -248,6 +257,7 @@ def _database(db: sqlite3.Connection, *, reactive_unit: str | None = None) -> No
         ref = source["model_ref"]
         definitions[ref] = copy.deepcopy(models[ref])
         if source_id == "PPC_SIM01":
+            scenario["weather"] = baseline["weather"]
             physical["controller_mode"] = "ppc"
             for entry in scenario["devices"]:
                 if entry["device_id"] in participants:
@@ -321,6 +331,7 @@ def create(
     vendor_output: Path,
     *,
     reactive_unit: str | None = None,
+    steady_wind: bool = False,
 ) -> None:
     """一次生成全套隔离测试供给，不写入默认 Seed 或 Vendor 原文件。"""
     source, vendor_source = source.resolve(strict=True), vendor_source.resolve(strict=True)
@@ -344,7 +355,7 @@ def create(
             db.execute("PRAGMA foreign_keys=ON")
             db.execute("BEGIN IMMEDIATE")
             try:
-                _database(db, reactive_unit=reactive_unit)
+                _database(db, reactive_unit=reactive_unit, steady_wind=steady_wind)
                 if db.execute("PRAGMA foreign_key_check").fetchall():
                     raise ValueError("test control configuration has FK violations")
                 db.commit()
@@ -387,6 +398,9 @@ def main() -> None:
         choices=("var", "kvar"),
         help="仅在确认 DCEMS 无功设定和反馈使用相同单位时指定",
     )
+    parser.add_argument(
+        "--steady-wind", action="store_true", help="仅用于十机恒风控制跟踪，默认保留原湍流"
+    )
     args = parser.parse_args()
     create(
         args.source,
@@ -394,6 +408,7 @@ def main() -> None:
         args.vendor_source,
         args.vendor_output,
         reactive_unit=args.reactive_unit,
+        steady_wind=args.steady_wind,
     )
     print(
         f"Isolated control E2E supply: {_COUNT} physical WTG, "

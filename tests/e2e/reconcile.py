@@ -14,6 +14,7 @@ from collections import Counter
 from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
+from statistics import median
 from typing import Any
 
 
@@ -112,6 +113,36 @@ def reconcile_persisted(
     }
 
 
+def _float32_timing(
+    truth: list[dict[str, Any]], accepted: list[dict[str, Any]], limit: float
+) -> dict[str, Any]:
+    """单设备单点 Modbus 诊断。只配对双方均唯一的寄存器值，不能替代时标验收。"""
+
+    def index(rows: list[dict[str, Any]]) -> dict[bytes, list[datetime]]:
+        stamps: dict[bytes, list[datetime]] = {}
+        for row in rows:
+            if row["quality"] == "GOOD":
+                stamps.setdefault(struct.pack(">f", row["value"]), []).append(row["time"])
+        return stamps
+
+    source = index(truth)
+    received = index(accepted)
+    differences = sorted(
+        (received[key][0] - times[0]).total_seconds()
+        for key, times in source.items()
+        if len(times) == 1 and len(received.get(key, [])) == 1
+    )
+    return {
+        "unique_pairs": len(differences),
+        "outside_tolerance": sum(abs(d) > limit for d in differences),
+        "min_delta_ms": differences[0] * 1000 if differences else None,
+        "max_delta_ms": differences[-1] * 1000 if differences else None,
+        "median_delta_ms": median(differences) * 1000 if differences else None,
+        "unpaired_dg": len(truth) - len(differences),
+        "unpaired_accepted": len(accepted) - len(differences),
+    }
+
+
 def reconcile_fault_evidence(
     directory: Path, *, max_time_error_seconds: float, relative_value_error: float
 ) -> dict[str, Any]:
@@ -173,6 +204,7 @@ def reconcile_fault_evidence(
         max_time_error_seconds=max_time_error_seconds,
         relative_value_error=relative_value_error,
     )
+    physical["float32_timing"] = _float32_timing(rows["dg"], accepted, max_time_error_seconds)
     outputs = {}
     for group in ("td", "rpc"):
         if not accepted:

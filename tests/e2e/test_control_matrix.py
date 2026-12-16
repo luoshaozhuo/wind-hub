@@ -10,7 +10,7 @@ import json
 import math
 import os
 import time
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -22,6 +22,7 @@ from contracts import common_pb2 as common
 from contracts import data_generator_pb2 as dg
 from contracts import data_generator_pb2_grpc as dg_rpc
 from tests.e2e.conftest import docker_inspect
+from tests.e2e.test_control_safety import _unchanged_target
 from tests.e2e.test_dcems_control import (
     _api,
     _await_applied,
@@ -30,6 +31,7 @@ from tests.e2e.test_dcems_control import (
     _inject_env,
     _login,
     _metadata,
+    _new_requests,
     _request_id,
     _route,
     _settled,
@@ -159,7 +161,7 @@ def _grid_proof(
 
 def _response_channels(case_id: str, phase: dict[str, Any]) -> list[dict[str, Any]]:
     """方向比较使用指定响应点，其他点仍逐项核验。"""
-    rows = phase["measurements"]
+    rows: list[dict[str, Any]] = phase["measurements"]
     if case_id != "CTRL-01" or (len(rows) == 1 and "response_point_id" not in phase):
         return rows
     point = phase.get("response_point_id")
@@ -262,6 +264,21 @@ def _feedback(
     )
 
 
+def _range_watch(case_id: str, phase: dict[str, Any]) -> float:
+    """拒绝试验只适用于已核实的 DCEMS 单机有功上限。"""
+    assert case_id == "CTRL-01" and phase["phase_kind"] == "limit"
+    assert phase["source"] == "dcems_web" and phase["control_point"] == "ctrlActPow"
+    assert phase["control_value"] == 4500
+    duration = float(phase["rejection_watch_s"])
+    assert 30 <= duration < math.inf
+    return duration
+
+
+def _verify_range_rejection(response: dict[str, Any]) -> None:
+    assert str(response.get("code")) == "400", "expected Vendor business rejection"
+    assert response.get("msg") == "有功设定值超出范围: 0-2000.0", "unrelated Vendor error"
+
+
 def _response_limit(phase: dict[str, Any]) -> float:
     """只使用本阶段已批准的判据，阈值未签发时不得发令。"""
     fields = {
@@ -275,7 +292,8 @@ def _response_limit(phase: dict[str, Any]) -> float:
     key = fields[direction]
     value = phase.get(key)
     assert (
-        type(value) in (int, float)
+        isinstance(value, int | float)
+        and not isinstance(value, bool)
         and math.isfinite(value)
         and (value > 0 if key == "minimum_delta" else value >= 0)
     ), f"BLOCKED: missing or invalid {key}"
@@ -418,7 +436,14 @@ def test_oem_control_physical_response_and_recovery_matrix(
     )
     assert not missing, f"BLOCKED: {missing}"
     assert phases[0]["expected_direction"] == "BASELINE"
-    limits = {index: _response_limit(phase) for index, phase in enumerate(phases) if index}
+    limits = {}
+    for index, phase in enumerate(phases):
+        if phase["expected_direction"] == "REJECT_RANGE":
+            _range_watch(case_id, phase)
+            assert index > 0 and phase["dcems_device_id"] == phases[0]["dcems_device_id"]
+            assert phase["control_point"] == phases[0]["control_point"]
+        elif index:
+            limits[index] = _response_limit(phase)
     baselines: dict[tuple[tuple[str, str, str, str], ...], float] = {}
 
     with grpc.insecure_channel(generator["endpoint"]) as channel:
@@ -450,6 +475,9 @@ def test_oem_control_physical_response_and_recovery_matrix(
             route = _route(live_e2e, phase["control_point"])
             assert routes[phase["control_point"]] == route, "G1 route changed during control matrix"
             previous = {event.event_id for event in _events(ingress, "protocol write event")}
+            rejecting = phase["expected_direction"] == "REJECT_RANGE"
+            if rejecting:
+                assert previous, "BLOCKED: missing G1 history anchor"
             issued_at = datetime.now(UTC)
             disturbance_ids: list[str] = []
             grid_proof = None
@@ -467,6 +495,45 @@ def test_oem_control_physical_response_and_recovery_matrix(
                         }
                     },
                 )
+                if rejecting:
+                    _verify_range_rejection(response)
+                    watch = _range_watch(case_id, phase)
+                    # 多留一次录制刷新时间，必须取到覆盖整个观察期的物理步。
+                    time.sleep(watch + 1)
+                    after = _events(ingress, "protocol write event")
+                    retained = bool(previous.intersection(e.event_id for e in after))
+                    requests = _new_requests(
+                        after, ingress["gateway_id"], phase["control_point"], previous, issued_at
+                    )
+                    rows = _truth(
+                        {**generator, "device_id": route[0], "point_id": route[1]},
+                        running_generation,
+                        issued_at,
+                        with_sequence=True,
+                    )
+                    steps = sorted((row["sequence"], row["time"], row["value"]) for row in rows)
+                    rejection = {
+                        "phase": phase_index,
+                        "phase_kind": "limit",
+                        "issued_at": issued_at.isoformat(),
+                        "generation": running_generation,
+                        "route": route,
+                        "value_kw": phase["control_value"],
+                        "code": response["code"],
+                        "message": response["msg"],
+                        "history_retained": retained,
+                        "target_requests": requests,
+                        "steps": steps,
+                        "downstream_limiting": "NOT_RUN",
+                    }
+                    (evidence_dir / "CTRL-01-rejection.json").write_text(
+                        json.dumps(rejection, default=str), encoding="utf-8"
+                    )
+                    assert not requests, "rejected command reached G1"
+                    assert retained, "BLOCKED: incomplete G1 history"
+                    _unchanged_target(steps, issued_at, issued_at + timedelta(seconds=watch))
+                    evidence.append({**rejection, "steps": len(steps)})
+                    continue
                 assert response.get("code") == "200", response
             else:
                 assert phase["input_updates"]
