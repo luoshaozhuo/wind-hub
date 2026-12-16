@@ -1,5 +1,11 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import {
+  applyTableView,
+  facetOptions,
+  type TableFilters,
+  type TableSort,
+} from '../domain/tableControls'
 import { graphFieldTitle } from './catalog'
 import { valueText } from './database'
 import type { CatalogView } from './compatibleCatalog'
@@ -10,12 +16,14 @@ const props = defineProps<{
 const selected = ref('')
 const query = ref('')
 const page = ref(1)
+const filters = ref<TableFilters>({})
+const sort = ref<TableSort>()
 const size = 12
 const active = computed(() => props.views.find((v) => v.key === selected.value) ?? props.views[0])
 const table = computed(() =>
   active.value?.key === 'used_iec104_type' ? 'meta_iec104_type' : (active.value?.key ?? ''),
 )
-const matches = computed(() => {
+const searchRows = computed(() => {
   const term = query.value.trim().toLowerCase()
   return (active.value?.rows ?? []).filter(
     (r) =>
@@ -23,7 +31,37 @@ const matches = computed(() => {
       (active.value?.fields ?? []).some((key) => valueText(r[key]).toLowerCase().includes(term)),
   )
 })
+const display = (row: CatalogView['rows'][number], key: string) =>
+  key === 'enabled' && row[key] !== undefined
+    ? Number(row[key]) === 1
+      ? '启用'
+      : '停用'
+    : valueText(row[key])
+const matches = computed(() => applyTableView(searchRows.value, display, filters.value, sort.value))
+const facets = computed(() =>
+  Object.fromEntries(
+    (active.value?.fields ?? []).map((key) => [
+      key,
+      facetOptions((active.value?.rows ?? []).map((row) => display(row, key))),
+    ]),
+  ),
+)
+function changeFilter(next: TableFilters) {
+  filters.value = { ...filters.value, ...next }
+  page.value = 1
+}
+function changeSort(next: TableSort) {
+  sort.value = next
+  page.value = 1
+}
 const slice = computed(() => matches.value.slice((page.value - 1) * size, page.value * size))
+watch(
+  () => active.value?.key,
+  () => {
+    filters.value = {}
+    sort.value = undefined
+  },
+)
 watch([() => active.value?.key, query], () => {
   page.value = 1
 })
@@ -62,6 +100,8 @@ const source = computed(
       v-loading="referenceStatus === 'loading' && active?.source === 'unavailable'"
       :key="active?.key"
       :data="slice"
+      @filter-change="changeFilter"
+      @sort-change="changeSort"
       :empty-text="
         active?.source === 'unavailable'
           ? referenceStatus === 'unavailable'
@@ -76,17 +116,15 @@ const source = computed(
         v-for="key in active?.fields ?? []"
         :key="key"
         :label="graphFieldTitle(table, key)"
+        :prop="key"
+        :column-key="key"
+        :filters="facets[key]"
+        sortable="custom"
         :width="key === 'code' ? 80 : undefined"
         :min-width="key === 'description' ? 200 : key === 'name' ? 180 : 100"
         show-overflow-tooltip
       >
-        <template #default="{ row }">{{
-          key === 'enabled' && row[key] !== undefined
-            ? Number(row[key]) === 1
-              ? '启用'
-              : '停用'
-            : valueText(row[key]) || '—'
-        }}</template>
+        <template #default="{ row }">{{ display(row, key) || '—' }}</template>
       </el-table-column>
     </el-table>
     <div v-if="active?.source !== 'unavailable'" class="catalog-foot">

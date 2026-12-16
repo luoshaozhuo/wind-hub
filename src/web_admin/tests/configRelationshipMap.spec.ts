@@ -11,6 +11,8 @@ import {
   editConfig,
   getConfigCounts,
   getMembership,
+  getPointGroups,
+  getTableFacets,
   getOptions,
   getTable,
   newConfig,
@@ -81,7 +83,13 @@ describe('configuration relationship map', () => {
       )
     expect(status('business', { meta_datatype: 1, meta_unit: 1 }).missing).toEqual([])
     expect(
-      status('points', { meta_datatype: 1, meta_unit: 1, pt_business_point: 1, pt_set: 1 }).missing,
+      status('points', {
+        meta_datatype: 1,
+        meta_unit: 1,
+        pt_group: 1,
+        pt_business_point: 1,
+        pt_set: 1,
+      }).missing,
     ).toEqual(['standards'])
     expect(
       status('points', {
@@ -90,6 +98,7 @@ describe('configuration relationship map', () => {
         pt_business_point: 1,
         pt_set: 1,
         meta_protocol_datatype: 1,
+        pt_group: 1,
       }).missing,
     ).toEqual([])
     expect(status('tables', {}).missing).toEqual(['points'])
@@ -108,8 +117,8 @@ describe('configuration relationship map', () => {
     const units = pick('units')
     const copied = entityStatus(units, { meta_quantity: 80, meta_unit: 269 })
     const blank = entityStatus(units, {})
-    expect(entityBadge(units, copied, normal)).toBe('ready')
-    expect(entityBadge(units, blank, normal)).toBe('empty')
+    expect(entityBadge(units, copied, normal)).toBe('builtin')
+    expect(entityBadge(units, blank, normal)).toBe('readonly')
     expect(
       entityBadge(units, blank, {
         ...normal,
@@ -144,10 +153,11 @@ describe('configuration relationship map', () => {
         entities.find((node) => node.id === id)!,
         totals,
       )
-    expect(status('units').count).toBe(349)
+    expect(status('units').count).toBe(269)
+    expect(status('quantities').count).toBe(80)
     expect(status('business').count).toBe(449)
     expect(status('sets').state).toBe('empty')
-    expect(status('points')).toMatchObject({ state: 'blocked', missing: ['sets'] })
+    expect(status('points')).toMatchObject({ state: 'blocked', missing: ['sets', 'pointGroups'] })
     expect(status('tables')).toMatchObject({ state: 'blocked', missing: ['points'] })
     totals.pt_table = 1
     totals.dev_model = 1
@@ -156,6 +166,8 @@ describe('configuration relationship map', () => {
     expect(status('models')).toMatchObject({ state: 'blocked', missing: ['tables'] })
     expect(status('devices')).toMatchObject({ state: 'blocked', missing: ['models'] })
     totals.pt_set = 1
+    expect(status('points').state).toBe('blocked')
+    totals.pt_group = 1
     expect(status('points').state).toBe('empty')
     expect(status('tables').state).toBe('blocked')
     totals.pt_point = 1
@@ -163,21 +175,35 @@ describe('configuration relationship map', () => {
     expect(status('tables').state).toBe('ready')
     expect(status('models').state).toBe('ready')
     expect(status('devices').state).toBe('empty')
-    expect(status('pointGroups').state).toBe('empty')
+    expect(status('pointGroups').state).toBe('ready')
   })
 
-  it('includes only connected configuration entities and preserves optional memberships', () => {
-    expect(entities).toHaveLength(10)
+  it('includes only connected configuration entities and makes groups upstream of points', () => {
+    expect(entities).toHaveLength(11)
     expect(entities.flatMap((node) => node.tables)).not.toContain('inst_broker')
     expect(entities.flatMap((node) => node.tables)).not.toContain('inst_sink')
-    expect(
-      links.filter((edge) => edge.kind === 'optional').map(({ from, to }) => [from, to]),
-    ).toEqual([['points', 'pointGroups']])
+    expect(links).toContainEqual({ from: 'pointGroups', to: 'points' })
     const index = new Map(entities.map((node) => [node.id, node]))
     const connected = new Set(links.flatMap(({ from, to }) => [from, to]))
     expect([...connected].sort()).toEqual(entities.map((node) => node.id).sort())
-    for (const edge of links.filter((edge) => !edge.kind))
+    for (const edge of links)
       expect(index.get(edge.to)?.needs?.[edge.from]?.length).toBeGreaterThan(0)
+  })
+
+  it('filters and numerically sorts across the entire protocol table before paginating', async () => {
+    const file = await newReleaseConfig()
+    const facets = await getTableFacets(file, 'meta_protocol_datatype', '', ['protocol'])
+    expect(facets.protocol).toContain('modbus')
+    const args = {
+      filters: { protocol: ['ads'] },
+      sort: { prop: 'size', order: 'descending' as const },
+    }
+    const first = await getTable(file, 'meta_protocol_datatype', '', '', 1, 2, args)
+    const second = await getTable(file, 'meta_protocol_datatype', '', '', 2, 2, args)
+    expect(first.total).toBe(15)
+    expect(second.total).toBe(first.total)
+    expect([...first.data, ...second.data].map((row) => row.protocol)).toEqual(Array(4).fill('ads'))
+    expect([...first.data, ...second.data].map((row) => row.size)).toEqual([8, 8, 8, 8])
   })
 
   it.each(['1.0.0', '2.1.0'] as const)(
@@ -263,7 +289,24 @@ describe('configuration relationship map', () => {
       }
       await write({ table: 'pt_set', input: { id: 'set_a', name: 'A' } })
       await write({ table: 'pt_set', input: { id: 'set_b', name: 'B' } })
-      await write({ table: 'pt_point', input: point, child })
+      await write({ table: 'pt_group', input: { group: 'qa_primary' } })
+      await write({ table: 'pt_group', input: { group: 'qa_other' } })
+      await write({
+        table: 'pt_point',
+        input: point,
+        child,
+        pointGroups: ['qa_primary', 'qa_other'],
+      })
+      expect((await getPointGroups(file, point)).selected).toEqual(['qa_other', 'qa_primary'])
+      await write({
+        table: 'pt_point',
+        input: point,
+        current: point,
+        child,
+        pointGroups: ['qa_primary'],
+      })
+      expect((await getPointGroups(file, point)).selected).toEqual(['qa_primary'])
+
       await write({
         table: 'pt_point',
         input: { ...point, set_id: 'set_b', business_point_name: 'reading_b' },

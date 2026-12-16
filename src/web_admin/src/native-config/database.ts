@@ -1,3 +1,4 @@
+import type { TableView } from '../domain/tableControls'
 import type { Database, Value } from 'sql.js'
 import {
   allowed,
@@ -307,6 +308,39 @@ const parents: Partial<Record<Table, [string, string]>> = {
   serv_energy_manager_device: ['serv_energy_manager', 'service_id'],
   serv_energy_manager_point: ['serv_energy_manager', 'service_id'],
 }
+function tableScope(columns: Column[], table: Table, farm: string) {
+  const scope = parents[table]
+  const filters: string[] = []
+  const args: Value[] = []
+  if (columns.some((c) => c.name === 'farm_id')) {
+    filters.push('farm_id=?')
+    args.push(farm)
+  } else if (scope) {
+    filters.push(quote(scope[1]) + ' IN (SELECT id FROM ' + quote(scope[0]) + ' WHERE farm_id=?)')
+    args.push(farm)
+  }
+  return { filters, args }
+}
+
+const facetValue = (name: string) => 'COALESCE(CAST(' + quote(name) + " AS TEXT), '')"
+
+export function getTableFacets(file: Snapshot, table: Table, farm: string, fields: string[]) {
+  return withDb(file, (db) => {
+    const columns = tableColumns(db, table)
+    const { filters, args } = tableScope(columns, table, farm)
+    const from = ' FROM ' + quote(table) + (filters.length ? ' WHERE ' + filters.join(' AND ') : '')
+    return Object.fromEntries(
+      fields
+        .filter((field) => columns.some((c) => c.name === field && c.type !== 'BLOB'))
+        .map((field) => [
+          field,
+          query(db, 'SELECT DISTINCT ' + facetValue(field) + from, args).map(([value]) =>
+            String(value),
+          ),
+        ]),
+    )
+  })
+}
 export async function getTable(
   file: Snapshot,
   table: Table,
@@ -314,19 +348,17 @@ export async function getTable(
   search: string,
   page: number,
   pageSize = 40,
+  view: TableView = {},
 ) {
   return withDb(file, (db) => {
-    const columns = tableColumns(db, table),
-      scope = parents[table],
-      filters: string[] = [],
-      args: Value[] = []
+    const columns = tableColumns(db, table)
     if (!columns.length) throw Error('当前 SQLite 版本不包含此表。')
-    if (columns.some((c) => c.name === 'farm_id')) {
-      filters.push('farm_id=?')
-      args.push(farm)
-    } else if (scope) {
-      filters.push(quote(scope[1]) + ' IN (SELECT id FROM ' + quote(scope[0]) + ' WHERE farm_id=?)')
-      args.push(farm)
+    const { filters, args } = tableScope(columns, table, farm)
+    const scoped = filters.length > 0
+    for (const [field, values] of Object.entries(view.filters ?? {})) {
+      if (!values.length || !columns.some((c) => c.name === field && c.type !== 'BLOB')) continue
+      filters.push(facetValue(field) + ' IN (SELECT value FROM json_each(?))')
+      args.push(JSON.stringify(values))
     }
     if (search) {
       const pat = '%' + search.replace(/[\\%_]/g, (x) => '\\' + x) + '%'
@@ -348,16 +380,22 @@ export async function getTable(
       table === 'meta_iec104_type' || table === 'meta_iec104_cot'
         ? ['code']
         : sorted.map((c) => c.name)
+    const order = sort.map(quote)
+    const custom = view.sort
+    if (custom?.order && columns.some((c) => c.name === custom.prop)) {
+      const column = quote(custom.prop)
+      order.unshift(column + (custom.order === 'descending' ? ' DESC' : ' ASC'))
+    }
     const limit = Math.min(100, Math.max(1, Math.trunc(pageSize)))
     const data = rows(
       db,
       'SELECT *' +
         from +
-        (sort.length ? ' ORDER BY ' + sort.map(quote).join(',') : '') +
+        (order.length ? ' ORDER BY ' + order.join(',') : '') +
         ' LIMIT ? OFFSET ?',
       [...args, limit, Math.max(page - 1, 0) * limit],
     )
-    return { columns, data, total, scoped: !!scope || columns.some((c) => c.name === 'farm_id') }
+    return { columns, data, total, scoped }
   })
 }
 export type GraphDictionaryData = Partial<Record<GraphDictionaryTable, Row[]>>
@@ -578,9 +616,9 @@ export type Edit = {
   input: Input
   current?: Input
   child?: Input
-  baseUnit?: Input
   modelFarm?: string
   members?: PointIdentity[]
+  pointGroups?: string[]
   remove?: boolean
 }
 export async function editConfig(file: Snapshot, edit: Edit) {
@@ -633,12 +671,8 @@ export async function editConfig(file: Snapshot, edit: Edit) {
           )
         if (edit.members && (table === 'pt_table' || table === 'pt_group'))
           saveMembers(db, table, current ?? input, edit.members)
-        if (table === 'meta_quantity' && !current && edit.baseUnit)
-          updateRow(db, 'meta_unit', {
-            ...edit.baseUnit,
-            unit: input['base_unit'] ?? null,
-            quantity: input['name'] ?? null,
-          })
+        if (table === 'pt_point' && edit.pointGroups)
+          savePointGroups(db, current ?? input, edit.pointGroups)
       }
       if (Number(query(db, 'SELECT total_changes()')[0]?.[0]) === before) {
         db.run('ROLLBACK')
@@ -721,6 +755,39 @@ export function getMembership(file: Snapshot, table: OwnerTable, row: Input, car
       value: JSON.stringify([name, set]),
       label: String(name) + ' · ' + String(label) + ' (' + String(set) + ')',
       protocol: String(protocol),
+    })),
+  }))
+}
+function storedPointGroups(db: Database, row: Input): string[] {
+  return query(
+    db,
+    'SELECT "group" FROM pt_point_group WHERE point_name=? AND point_set_id=? ORDER BY "group"',
+    [row.name ?? '', row.set_id ?? ''],
+  ).map(([name]) => String(name))
+}
+function savePointGroups(db: Database, row: Input, groups: readonly string[]) {
+  const before = new Set(storedPointGroups(db, row))
+  const after = new Set(groups)
+  const point = [row.name ?? '', row.set_id ?? '']
+  for (const group of before)
+    if (!after.has(group))
+      db.run('DELETE FROM pt_point_group WHERE point_name=? AND point_set_id=? AND "group"=?', [
+        ...point,
+        group,
+      ])
+  for (const group of after)
+    if (!before.has(group))
+      db.run('INSERT INTO pt_point_group (point_name, point_set_id, "group") VALUES (?, ?, ?)', [
+        ...point,
+        group,
+      ])
+}
+export function getPointGroups(file: Snapshot, point?: Input) {
+  return withDb(file, (db) => ({
+    selected: point ? storedPointGroups(db, point) : [],
+    options: query(db, 'SELECT "group" FROM pt_group ORDER BY "group"').map(([group]) => ({
+      label: String(group),
+      value: String(group),
     })),
   }))
 }

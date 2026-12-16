@@ -24,11 +24,23 @@ export const entities: readonly Entity[] = [
   },
   {
     id: 'units',
-    title: '物理量与单位',
-    detail: '工程单位及换算规则',
-    tables: ['meta_quantity', 'meta_unit'],
+    title: '单位',
+    detail: '工程单位及换算规则，仅供查阅',
+    diagramDetail: '工程单位及换算规则',
+    tables: ['meta_unit'],
     x: 0,
     y: 126,
+    builtin: true,
+  },
+  {
+    id: 'quantities',
+    title: '物理量',
+    detail: '定义物理量并选用已有基准单位',
+    diagramDetail: '使用已有基准单位',
+    tables: ['meta_quantity'],
+    x: 246,
+    y: 8,
+    needs: { units: ['meta_unit'] },
   },
   {
     id: 'business',
@@ -57,6 +69,7 @@ export const entities: readonly Entity[] = [
     needs: {
       business: ['pt_business_point'],
       sets: ['pt_set'],
+      pointGroups: ['pt_group'],
       standards: ['meta_protocol_datatype'],
       units: ['meta_unit'],
     },
@@ -73,10 +86,11 @@ export const entities: readonly Entity[] = [
   {
     id: 'pointGroups',
     title: '测点分组',
-    detail: '为任务选择一组测点',
+    detail: '先定义分组，再由测点选择归属',
+    diagramDetail: '先定义分组供测点归集',
     tables: ['pt_group'],
-    x: 738,
-    y: 214,
+    x: 246,
+    y: 362,
   },
   {
     id: 'models',
@@ -105,16 +119,17 @@ export const entities: readonly Entity[] = [
     needs: { models: ['dev_model'], groups: ['dev_group'] },
   },
 ]
-export type Link = { from: string; to: string; kind?: 'optional'; route?: number }
+export type Link = { from: string; to: string; route?: number }
 export const links: readonly Link[] = [
   { from: 'standards', to: 'business' },
   { from: 'units', to: 'business' },
+  { from: 'units', to: 'quantities' },
   { from: 'business', to: 'points' },
   { from: 'units', to: 'points', route: 220 },
   { from: 'sets', to: 'points' },
-  { from: 'standards', to: 'points', route: 15 },
+  { from: 'standards', to: 'points', route: -24 },
   { from: 'points', to: 'tables' },
-  { from: 'points', to: 'pointGroups', kind: 'optional' },
+  { from: 'pointGroups', to: 'points' },
   { from: 'tables', to: 'models' },
   { from: 'models', to: 'devices' },
   { from: 'groups', to: 'devices' },

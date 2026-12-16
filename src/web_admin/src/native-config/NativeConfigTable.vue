@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { facetOptions, type TableFilters, type TableSort } from '../domain/tableControls'
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
 import { modelGroupName, modelTypes } from './configMap'
 import serviceDefaults from './defaults.json'
@@ -18,6 +19,8 @@ import {
   editConfig,
   getOptions,
   getMembership,
+  getPointGroups,
+  getTableFacets,
   pointAttached,
   getDeviceModelChoices,
   getDeliveryCollectorPairs,
@@ -52,7 +55,6 @@ const error = ref(''),
 const current = ref<Input>(),
   form = ref<Input>({}),
   extra = ref<Input>({}),
-  baseUnit = ref<Input>({}),
   options = ref<Record<string, string[]>>({})
 const children = ref<Awaited<ReturnType<typeof related>>>()
 const editingCols = ref<Column[]>([]),
@@ -60,12 +62,43 @@ const editingCols = ref<Column[]>([]),
   editingVersion = ref<typeof nativeDraft.value>()
 const memberOptions = ref<{ label: string; value: string; protocol: string }[]>([])
 const members = ref<string[]>([])
+const pointGroups = ref<string[]>([])
+const pointGroupsReady = ref(false)
+const pointGroupChoices = ref<{ label: string; value: string }[]>([])
+const columnFilters = ref<TableFilters>({})
+const columnSort = ref<TableSort>()
+const facetValues = ref<Record<string, string[]>>({})
+const facets = computed(() =>
+  Object.fromEntries(
+    Object.entries(facetValues.value).map(([key, values]) => [
+      key,
+      facetOptions(values, (v) =>
+        key === 'enabled' && v
+          ? v === '1'
+            ? '启用'
+            : '停用'
+          : key === 'device_type'
+            ? (modelTypes[v] ?? v)
+            : v,
+      ),
+    ]),
+  ),
+)
+function filterColumns(next: TableFilters) {
+  columnFilters.value = { ...columnFilters.value, ...next }
+  page.value = 1
+}
+function sortColumns(next: TableSort) {
+  columnSort.value = next
+  page.value = 1
+}
+
 const loadingForm = ref(false)
 const loadingMembers = ref(false)
 const attached = ref(false)
 const editFarm = ref('')
 const membership = computed(
-  () => editingTable.value === 'pt_table' || editingTable.value === 'pt_group',
+  () => editingTable.value === 'pt_table' || (!props.guided && editingTable.value === 'pt_group'),
 )
 const memberChoices = computed(() =>
   memberOptions.value.filter(
@@ -92,7 +125,11 @@ const fieldOptions = computed(() => {
   return fields
 })
 const relationshipIssue = computed(() => {
-  if (loadingForm.value) return ''
+  if (loadingForm.value || loadingMembers.value) return ''
+  if (props.guided && editingTable.value === 'pt_point') {
+    if (!pointGroupsReady.value) return '未能读取测点分组。'
+    if (!current.value && !pointGroups.value.length) return '请选择一个已有测点分组。'
+  }
   if (editingTable.value === 'inst_device' && form.value.model_id) {
     const model = deviceModels.value.find((m) => m.id === form.value.model_id)
     if (!model || model.protocol !== form.value.protocol) return '请选择与设备协议匹配的型号。'
@@ -185,20 +222,17 @@ const titles = computed(() => {
   return (first.length ? first : cols.value).slice(0, 8)
 })
 const defaults: Partial<Record<Table, Input>> = serviceDefaults
-const newQuantity = computed(() => editingTable.value === 'meta_quantity' && !current.value)
-const unitFields: Column[] = [
-  { name: 'symbol', required: true, type: 'TEXT', defaultSql: null, key: 0 },
-  { name: 'scale_to_base', required: true, type: 'REAL', defaultSql: null, key: 0 },
-  { name: 'offset_to_base', required: true, type: 'REAL', defaultSql: null, key: 0 },
-]
 watch(table, () => {
   page.value = 1
   search.value = ''
   opened.value = false
+  columnFilters.value = {}
+  columnSort.value = undefined
+  facetValues.value = {}
 })
 watch(
-  [nativeDraft, table, nativeFarm, search, page],
-  async ([draft, t, f, s, p], _, onCleanup) => {
+  [nativeDraft, table, nativeFarm, search, page, columnFilters, columnSort],
+  async ([draft, t, f, s, p, filters, sort], _, onCleanup) => {
     let active = true
     onCleanup(() => {
       active = false
@@ -207,7 +241,7 @@ watch(
     loading.value = true
     error.value = ''
     try {
-      const result = await getTable(draft, t, f, s, p, pageSize.value)
+      const result = await getTable(draft, t, f, s, p, pageSize.value, { filters, sort })
       if (active) {
         cols.value = result.columns
         data.value = result.data
@@ -224,6 +258,25 @@ watch(
   },
   { immediate: true },
 )
+const facetFields = computed(() => titles.value.map((field) => field.name).join(','))
+watch(
+  [nativeDraft, table, nativeFarm, facetFields],
+  async ([file, t, farm, fields], _, onCleanup) => {
+    if (!file || !t || !fields) return
+    let active = true
+    onCleanup(() => {
+      active = false
+    })
+    try {
+      const values = await getTableFacets(file, t, farm, fields.split(','))
+      if (active) facetValues.value = values
+    } catch (cause) {
+      if (active) error.value = cause instanceof Error ? cause.message : String(cause)
+    }
+  },
+  { immediate: true },
+)
+
 const getInput = (input: Row) =>
   Object.fromEntries(
     Object.entries(input).map(([key, v]) => [key, v === null ? null : valueText(v)]),
@@ -253,13 +306,14 @@ function start(row?: Row) {
       )
   editFarm.value = nativeFarm.value
   loadingForm.value = true
-  loadingMembers.value =
-    props.guided === true && ['pt_table', 'pt_group', 'pt_point'].includes(table.value)
+  loadingMembers.value = props.guided === true && ['pt_table', 'pt_point'].includes(table.value)
   attached.value = false
   memberOptions.value = []
   members.value = []
   extra.value = {}
-  baseUnit.value = { scale_to_base: '1', offset_to_base: '0' }
+  pointGroupsReady.value = false
+  pointGroups.value = []
+  pointGroupChoices.value = []
   children.value = undefined
   options.value = {}
   deviceModels.value = []
@@ -316,15 +370,23 @@ watch([opened, editingTable, editingVersion], async ([open, t, draft], _, onClea
     active = false
   })
   try {
-    if (t === 'pt_table' || t === 'pt_group') {
+    if (t === 'pt_table') {
       const result = await getMembership(draft, t, form.value, !!current.value)
       if (active) {
         memberOptions.value = result.options
         members.value = result.selected
       }
-    } else if (t === 'pt_point' && current.value) {
-      const locked = await pointAttached(draft, current.value)
-      if (active) attached.value = locked
+    } else if (t === 'pt_point') {
+      const [groups, locked] = await Promise.all([
+        getPointGroups(draft, current.value),
+        current.value ? pointAttached(draft, current.value) : false,
+      ])
+      if (active) {
+        attached.value = locked
+        pointGroups.value = groups.selected
+        pointGroupChoices.value = groups.options
+        pointGroupsReady.value = true
+      }
     }
   } catch (e) {
     if (active) conflict.value = e instanceof Error ? e.message : String(e)
@@ -363,7 +425,7 @@ async function save() {
       input: form.value,
       current: current.value,
       child: children.value ? extra.value : undefined,
-      baseUnit: newQuantity.value ? baseUnit.value : undefined,
+      pointGroups: props.guided && t === 'pt_point' ? pointGroups.value : undefined,
       modelFarm: props.guided && t === 'dev_model' ? editFarm.value : undefined,
       members:
         props.guided && membership.value
@@ -438,11 +500,22 @@ async function remove(row: Row) {
     <el-alert v-if="error" :title="error" :closable="false" type="error" />
     <el-empty v-else-if="needsFarm" description="请在基本配置先创建并选择风场" :image-size="56" />
     <template v-else>
-      <el-table v-loading="loading" :data="data" empty-text="暂无记录">
+      <el-table
+        v-loading="loading"
+        :key="table"
+        :data="data"
+        empty-text="暂无记录"
+        @sort-change="sortColumns"
+        @filter-change="filterColumns"
+      >
         <el-table-column
           v-for="c in titles"
           :key="c.name"
           :label="graphFieldTitle(table, c.name)"
+          :prop="c.name"
+          :column-key="c.name"
+          sortable="custom"
+          :filters="facets[c.name]"
           :width="c.name === 'code' ? 80 : undefined"
           :min-width="c.name === 'description' ? 180 : 104"
           show-overflow-tooltip
@@ -505,7 +578,6 @@ async function remove(row: Row) {
           :options="fieldOptions"
           @field-change="onFieldChange"
           :editing="!!current"
-          :free="newQuantity ? ['base_unit'] : []"
           :locked="[
             'farm_id',
             ...(editingTable === 'inst_device' ? ['protocol'] : []),
@@ -547,10 +619,24 @@ async function remove(row: Row) {
             "
           />
         </el-form-item>
-        <template v-if="newQuantity">
-          <el-divider content-position="left">同时建立基准单位</el-divider>
-          <NativeConfigFields :columns="unitFields" :values="baseUnit" :options="{}" />
-        </template>
+        <el-form-item
+          v-if="guided && editingTable === 'pt_point'"
+          label="所属测点分组"
+          :required="!current"
+        >
+          <el-select-v2
+            v-model="pointGroups"
+            :options="pointGroupChoices"
+            :disabled="loadingMembers"
+            multiple
+            filterable
+            collapse-tags
+            collapse-tags-tooltip
+            aria-label="所属测点分组"
+            placeholder="选择已有测点分组"
+            style="width: 100%"
+          />
+        </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="opened = false">取消</el-button>

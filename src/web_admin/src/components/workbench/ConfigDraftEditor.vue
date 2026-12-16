@@ -27,6 +27,12 @@ import {
   readPointAddress,
   validatePointEdit,
 } from '../../domain/pointCatalog'
+import {
+  applyTableView,
+  facetOptions,
+  type TableFilters,
+  type TableSort,
+} from '../../domain/tableControls'
 import { MODBUS_REGISTER_TYPES } from '../../domain/types'
 
 const props = defineProps<{
@@ -89,7 +95,7 @@ const nativeMessage = computed(() =>
 )
 
 const search = ref('')
-const shown = computed(() => {
+const searchRows = computed(() => {
   const q = search.value.trim().toLowerCase()
   let rows = data.value[table.value]
   if (table.value === 'instances' && !native.value) rows = [...rows, ...serverRows.value]
@@ -98,7 +104,36 @@ const shown = computed(() => {
     ? rows.filter((row) => Object.values(row).some((v) => v.toLowerCase().includes(q)))
     : rows
 })
+const columnFilters = ref<TableFilters>({})
+const columnSort = ref<TableSort>()
+const shown = computed(() =>
+  applyTableView(searchRows.value, cellValue, columnFilters.value, columnSort.value),
+)
+function cellValue(row: DraftRow, key: string) {
+  if (key === '__pointCount')
+    return String(data.value.points.filter((point) => point.table_id === row.id).length)
+  return String(display(row, key) ?? '')
+}
+const facets = computed(() => {
+  const fields = visibleFields.value.map((field) => field.id)
+  if (props.drillPoints && table.value === 'point_tables') fields.push('__pointCount')
+  return Object.fromEntries(
+    fields.map((key) => [key, facetOptions(searchRows.value.map((row) => cellValue(row, key)))]),
+  )
+})
+function changeFilter(next: TableFilters) {
+  columnFilters.value = { ...columnFilters.value, ...next }
+  page.value = 1
+}
+function changeSort(next: TableSort) {
+  columnSort.value = next
+  page.value = 1
+}
 const page = ref(1)
+watch([table, () => props.farm], () => {
+  columnFilters.value = {}
+  columnSort.value = undefined
+})
 watch([search, table, () => props.farm], () => {
   page.value = 1
 })
@@ -561,7 +596,10 @@ async function remove(row: DraftRow) {
       <el-alert v-if="native" :title="nativeMessage" type="info" show-icon :closable="false" />
       <el-alert v-if="notice" :title="notice" type="warning" show-icon :closable="false" />
       <el-table
+        :key="table + ':' + farm"
         :data="shown.slice((page - 1) * 20, page * 20)"
+        @filter-change="changeFilter"
+        @sort-change="changeSort"
         size="small"
         :empty-text="isReady ? '暂无记录' : '正在读取示例配置'"
       >
@@ -570,6 +608,9 @@ async function remove(row: DraftRow) {
           :key="f.id"
           :label="f.label"
           :prop="f.id"
+          :column-key="f.id"
+          :filters="facets[f.id]"
+          sortable="custom"
           min-width="94"
           show-overflow-tooltip
         >
@@ -584,7 +625,15 @@ async function remove(row: DraftRow) {
             <template v-else>{{ display(row, f.id) }}</template>
           </template>
         </el-table-column>
-        <el-table-column v-if="drillPoints && table === 'point_tables'" label="测点数" width="88">
+        <el-table-column
+          v-if="drillPoints && table === 'point_tables'"
+          label="测点数"
+          prop="__pointCount"
+          column-key="__pointCount"
+          sortable="custom"
+          :filters="facets.__pointCount"
+          width="105"
+        >
           <template #default="{ row }">{{
             data.points.filter((p) => p.table_id === row.id).length
           }}</template>

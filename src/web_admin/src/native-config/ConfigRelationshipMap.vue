@@ -159,7 +159,7 @@ const lockedNodes = computed<Readonly<Record<string, string | undefined>>>(() =>
   return { sets: '兼容配置不单独维护测点集，可到点表查看测点。' }
 })
 const referenceStatus = ref<'loading' | 'unavailable' | ''>('')
-const readonlyCompatibility = new Set(['standards', 'units', 'sets'])
+const readonlyCompatibility = new Set(['standards', 'units', 'quantities', 'sets'])
 const bundledCounts: Partial<Record<string, number>> = releasePreset.seed_rows
 const badges = computed(() =>
   Object.fromEntries(
@@ -170,7 +170,7 @@ const badges = computed(() =>
         loading: inLoad.value,
         builtInReference:
           !props.native &&
-          ['standards', 'units'].includes(node.id) &&
+          ['standards', 'units', 'quantities'].includes(node.id) &&
           referenceStatus.value !== 'unavailable' &&
           node.tables.some(
             (key) => compatible.value?.counts[key] === undefined && !!bundledCounts[key],
@@ -196,7 +196,7 @@ watch([contentReady, selected, () => props.native], async ([ready, id, native]) 
   if (
     !ready ||
     native ||
-    !['standards', 'units'].includes(id) ||
+    !['standards', 'units', 'quantities'].includes(id) ||
     Object.keys(releaseDictionary.value).length ||
     referenceStatus.value === 'loading'
   )
@@ -393,16 +393,6 @@ function edgePath(edge: Parameters<typeof getSmoothStepPath>[0] & { id: string }
   >
     <template v-if="drawerOpen && activeEntity">
       <p class="entity-summary">{{ activeEntity.detail }}</p>
-      <p v-if="native && selected === 'pointGroups' && !totals.pt_point" class="app-caption">
-        可以先建立测点分组，创建
-        <el-button
-          link
-          type="primary"
-          :disabled="nodeUnavailable('points')"
-          @click="openNode('points')"
-          >测点</el-button
-        >后再回来选择成员。
-      </p>
       <p v-if="native && selected === 'groups' && !totals.dev_model" class="app-caption">
         新增<el-button
           link
@@ -433,7 +423,9 @@ function edgePath(edge: Parameters<typeof getSmoothStepPath>[0] & { id: string }
         v-else-if="compatibleViews"
         :key="activeEntity.id"
         :views="compatibleViews"
-        :reference-status="['standards', 'units'].includes(selected) ? referenceStatus : ''"
+        :reference-status="
+          ['standards', 'units', 'quantities'].includes(selected) ? referenceStatus : ''
+        "
       />
     </template>
   </el-drawer>

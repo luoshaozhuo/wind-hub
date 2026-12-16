@@ -6,12 +6,13 @@
 |---|---|---|
 | 项目设定（图外） | dev_farm、meta_db_version | Hash 由实际文件计算 |
 | 数据类型与 IEC 104 | meta_datatype、meta_protocol_datatype、meta_iec104_type、meta_iec104_cot | 协议为代码绑定的固定枚举，不单设 meta_protocol 编辑/查看项。原始类型四个字段独立，IEC 分 Code/Name/说明 |
-| 物理量与单位 | meta_quantity、meta_unit | name/base_unit；unit/symbol/quantity/scale_to_base/offset_to_base；基准单位和物理量双向依赖，由创建物理量表单一并创建 |
+| 单位 | meta_unit | unit/symbol/quantity/scale_to_base/offset_to_base；只读 |
+| 物理量 | meta_quantity | name/base_unit；基准单位引用已有单位 |
 | 业务点 | pt_business_point | name/dtype/unit/description；只要求实际用到的数据类型表和单位表 |
 | 测点集 | pt_set | id/name/description；兼容旧 Mock 不冒充当前 DB 有独立测点集 |
 | 测点 | pt_point | 复合身份 name + set_id；业务点、原始单位、原始协议类型及换算；三种 pt_point_ext_* 在测点内 |
 | 点表 | pt_table | 先配置测点才可进入点表；pt_member 在点表内选同协议测点，不单设关系节点 |
-| 测点分组 | pt_group | pt_point_group 在分组内选测点；不要求先有成员才能建组 |
+| 测点分组 | pt_group | 先定义分组；在测点内维护所属分组，以 pt_point_group 保存关系 |
 | 设备型号 | dev_model | 必选点表；原生模式建立/复用当前风场机型分组 |
 | 设备分组 | dev_group | farm_id + group；独立可建，不要求先有型号 |
 | 设备实例 | inst_device | 型号、风场及该场分组；三种 inst_dev_ext_* 在实例表单。实例协议须与型号点表相同 |

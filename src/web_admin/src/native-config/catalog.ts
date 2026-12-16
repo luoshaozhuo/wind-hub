@@ -50,6 +50,7 @@ export const configTables = {
 } as const
 export type Table = keyof typeof configTables
 export const readonlyTables = new Set<Table>([
+  'meta_unit',
   'meta_datatype',
   'meta_protocol',
   'meta_protocol_datatype',

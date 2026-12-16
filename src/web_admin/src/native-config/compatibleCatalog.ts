@@ -17,7 +17,6 @@ const standards = [
   'meta_iec104_type',
   'meta_iec104_cot',
 ] as const
-const units = ['meta_quantity', 'meta_unit'] as const
 
 export function compatibleCatalog(
   rows: DraftRows,
@@ -85,7 +84,8 @@ export function compatibleCatalog(
       : view('inst_sink')
   const byEntity: Record<string, CatalogView[]> = {
     standards: [...standards.map(dictionary), ...usedIec],
-    units: units.map(dictionary),
+    units: [dictionary('meta_unit')],
+    quantities: [dictionary('meta_quantity')],
     business: [
       current.pt_business_point === undefined
         ? view('pt_business_point', observedBusiness, saved ? 'current' : 'observed')

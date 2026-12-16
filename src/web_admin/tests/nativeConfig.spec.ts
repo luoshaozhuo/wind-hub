@@ -46,12 +46,12 @@ describe('authorable native SQLite', () => {
         file = await editConfig(file, { table, input, ...extra })
       }
       await write('dev_farm', { id: 'qa_farm', name: 'QA Farm', enabled: '1' })
-      await write(
-        'meta_quantity',
-        { name: 'qa_signal', base_unit: 'qa_unit' },
-        { baseUnit: { symbol: 'qu', scale_to_base: '1', offset_to_base: '0' } },
-      )
-      await write('pt_business_point', { name: 'qa_point', unit: 'qa_unit', dtype: 'float32' })
+      const baselineUnit = String((await getTable(file, 'meta_unit', '', '', 1)).data[0]!.unit)
+      await write('meta_quantity', { name: 'qa_signal', base_unit: baselineUnit })
+      await expect(
+        editConfig(file, { table: 'meta_unit', input: { unit: 'qa_unit' } }),
+      ).rejects.toThrow('不可独立编辑')
+      await write('pt_business_point', { name: 'qa_point', unit: baselineUnit, dtype: 'float32' })
       await write('pt_set', { id: 'qa_set', name: 'QA Point Set' })
       await write('pt_table', { name: 'qa_table', protocol: 'modbus' })
       await write(
@@ -62,7 +62,7 @@ describe('authorable native SQLite', () => {
           protocol: 'modbus',
           raw_dtype: 'float32',
           business_point_name: 'qa_point',
-          raw_unit: 'qa_unit',
+          raw_unit: baselineUnit,
           scale: '1',
           offset: '0',
         },
@@ -309,7 +309,7 @@ describe('authorable native SQLite', () => {
       const result = await getTable(file, 'task_collector', 'qa_farm', 'qa_collect', 1)
       expect(result.data[0]?.id).toBe('qa_collect')
       const options = await getOptions(file, [['meta_unit', 'unit']], 'qa_farm')
-      expect(options['meta_unit.unit']).toContain('qa_unit')
+      expect(options['meta_unit.unit']).toContain(baselineUnit)
       await validateForExport(file)
       const reopened = await openConfig(file.bytes)
       expect(reopened.hash).toBe(file.hash)
