@@ -10,6 +10,7 @@ export type Entity = {
   y: number
   needs?: Readonly<Record<string, readonly Table[]>>
   builtin?: boolean
+  externalCount?: 'deploymentServers'
 }
 export const entities: readonly Entity[] = [
   {
@@ -128,6 +129,25 @@ export const entities: readonly Entity[] = [
     x: 1230,
     y: 272,
   },
+  {
+    id: 'brokers',
+    title: 'Broker 实例',
+    detail: '登记消息代理，供服务和任务引用。',
+    diagramDetail: '消息代理与接入参数',
+    tables: ['inst_broker'],
+    x: 1230,
+    y: 20,
+  },
+  {
+    id: 'servers',
+    title: '服务器实例',
+    detail: '登记当前风场的部署服务器，与系统监控共用。',
+    diagramDetail: '系统监控共用的部署主机',
+    tables: [],
+    externalCount: 'deploymentServers',
+    x: 1230,
+    y: 398,
+  },
 ]
 export type Link = { from: string; to: string; route?: number }
 export const links: readonly Link[] = [
@@ -159,7 +179,9 @@ const entityById = new Map(entities.map((node) => [node.id, node]))
 type EntityStatus = { count: number; missing: string[]; state: 'blocked' | 'ready' | 'empty' }
 
 export function entityStatus(node: Entity, totals: Record<string, number>): EntityStatus {
-  const count = node.tables.reduce((n, table) => n + (totals[table] ?? 0), 0)
+  const count = node.externalCount
+    ? (totals[node.externalCount] ?? 0)
+    : node.tables.reduce((n, table) => n + (totals[table] ?? 0), 0)
   const missing = Object.entries(node.needs ?? {})
     .filter(([id, tables]) => {
       if (tables.some((table) => !totals[table])) return true

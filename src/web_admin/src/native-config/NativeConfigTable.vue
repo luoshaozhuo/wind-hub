@@ -29,7 +29,6 @@ import {
   getMembership,
   getPointGroups,
   getTableFacets,
-  pointAttached,
   getDeviceModelChoices,
   getDeliveryCollectorPairs,
   getDeliveryOutputs,
@@ -110,7 +109,6 @@ function sortColumns(next: TableSort) {
 
 const loadingForm = ref(false)
 const loadingMembers = ref(false)
-const attached = ref(false)
 const editFarm = ref('')
 const membership = computed(
   () => editingTable.value === 'pt_table' || (!props.guided && editingTable.value === 'pt_group'),
@@ -372,7 +370,6 @@ function start(row?: Row, trigger?: EventTarget | null) {
   editFarm.value = nativeFarm.value
   loadingForm.value = true
   loadingMembers.value = props.guided === true && ['pt_table', 'pt_point'].includes(table.value)
-  attached.value = false
   memberOptions.value = []
   members.value = []
   extra.value = {}
@@ -448,12 +445,8 @@ watch([opened, editingTable, editingVersion], async ([open, t, draft], _, onClea
         members.value = result.selected
       }
     } else if (t === 'pt_point') {
-      const [groups, locked] = await Promise.all([
-        getPointGroups(draft, current.value),
-        current.value ? pointAttached(draft, current.value) : false,
-      ])
+      const groups = await getPointGroups(draft, current.value)
       if (active) {
-        attached.value = locked
         pointGroups.value = groups.selected
         pointGroupChoices.value = groups.options
         pointGroupsReady.value = true
@@ -675,13 +668,6 @@ async function remove(row: Row) {
           form.id ? modelGroupName(form.id) : '机型 · 型号编号'
         }}」分组。
       </p>
-      <p v-if="guided && editingTable === 'pt_point' && current" class="app-caption">
-        {{
-          attached
-            ? '该测点已被点表使用，定义和协议地址不可直接更改。'
-            : '测点定义不可直接更改；尚未加入点表，可更改协议地址。'
-        }}
-      </p>
       <NativeConfigFields
         :table="editingTable"
         :columns="editingCols"
@@ -690,15 +676,12 @@ async function remove(row: Row) {
         :options="fieldOptions"
         :unit-symbols="unitSymbols"
         @field-change="onFieldChange"
-        :editing="!!current"
+        :editing="!!current && editingTable !== 'pt_point'"
         :locked="[
           'farm_id',
           ...(editingTable === 'inst_device' ? ['protocol'] : []),
           ...(editingTable === 'task_delivery' && !form.collector_id ? ['device_group'] : []),
           ...(guided && editingTable === 'inst_broker' ? ['type'] : []),
-          ...(guided && editingTable === 'pt_point' && current
-            ? editingCols.map((c) => c.name)
-            : []),
           ...(editingTable && current && childTables[editingTable]
             ? ['protocol', 'target_type']
             : []),
@@ -709,7 +692,6 @@ async function remove(row: Row) {
         <NativeConfigFields
           :table="children.table"
           :columns="children.columns"
-          :locked="attached ? children.columns.map((c) => c.name) : []"
           :values="extra"
           :options="options"
           :editing="!!current"

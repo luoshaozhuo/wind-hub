@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, reactive, ref } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElDialog, ElMessage, ElMessageBox } from 'element-plus'
+import NativeEditorShell from '../../native-config/NativeEditorShell.vue'
 import WorkbenchPanel from '../workbench/WorkbenchPanel.vue'
 import { nextMockHost, readCompose, saveCompose, type Node } from '../../domain/composeDeployment'
 import {
@@ -10,7 +11,8 @@ import {
 } from '../../domain/hostRegistration'
 import { useAuditAttempt } from '../../composables/useAuditAttempt'
 
-const props = defineProps<{ siteId: string; seeded: boolean }>()
+const props = defineProps<{ siteId: string; seeded: boolean; inDrawer?: boolean }>()
+const emit = defineEmits<{ updated: [] }>()
 const key = computed(() => (props.seeded ? '' : props.siteId))
 const rows = ref(readCompose(key.value).nodes)
 const visible = ref(false),
@@ -41,6 +43,7 @@ function store(nodes: Node[]) {
   const scope = key.value
   const ok = saveCompose({ ...readCompose(scope), nodes }, scope)
   rows.value = nodes
+  emit('updated')
   if (!ok) ElMessage.warning('浏览器保存受限，刷新后需重新配置。')
 }
 async function save() {
@@ -113,6 +116,7 @@ async function remove(node: Node) {
 </script>
 <template>
   <WorkbenchPanel
+    v-show="!inDrawer || !visible"
     compact
     title="部署服务器"
     description="服务器由实例配置登记，应用在系统监控部署。"
@@ -136,13 +140,20 @@ async function remove(node: Node) {
       >
     </el-table>
   </WorkbenchPanel>
-  <el-dialog
+  <component
+    :is="inDrawer ? NativeEditorShell : ElDialog"
     v-model="visible"
     :title="previous ? '编辑服务器' : '添加服务器'"
-    width="min(30rem,94vw)"
-    :show-close="!working"
-    :close-on-click-modal="!working"
-    :close-on-press-escape="!working"
+    v-bind="
+      inDrawer
+        ? { inline: true, busy: working }
+        : {
+            width: 'min(30rem,94vw)',
+            showClose: !working,
+            closeOnClickModal: !working,
+            closeOnPressEscape: !working,
+          }
+    "
   >
     <el-form label-position="top" :disabled="working" @submit.prevent="save">
       <el-form-item label="主机名"
@@ -174,8 +185,8 @@ async function remove(node: Node) {
     </ul>
     <el-alert v-if="error" :title="error" type="error" :closable="false" />
     <template #footer
-      ><el-button :disabled="working" @click="visible = false">取消</el-button
+      ><el-button v-if="!inDrawer" :disabled="working" @click="visible = false">取消</el-button
       ><el-button type="primary" :loading="working" @click="save">检查并保存</el-button></template
     >
-  </el-dialog>
+  </component>
 </template>

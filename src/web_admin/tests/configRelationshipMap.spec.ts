@@ -192,9 +192,18 @@ describe('configuration relationship map', () => {
     expect(status('pointGroups').state).toBe('ready')
   })
 
-  it('keeps only Sink independent and makes groups upstream of points', () => {
-    expect(entities).toHaveLength(12)
-    expect(entities.flatMap((node) => node.tables)).not.toContain('inst_broker')
+  it('keeps deployment resources independent and makes groups upstream of points', () => {
+    expect(entities).toHaveLength(14)
+    expect(entities.find((node) => node.id === 'brokers')).toMatchObject({
+      tables: ['inst_broker'],
+    })
+    const servers = entities.find((node) => node.id === 'servers')!
+    expect(servers.tables).toEqual([])
+    expect(entityStatus(servers, { deploymentServers: 2 })).toEqual({
+      count: 2,
+      state: 'ready',
+      missing: [],
+    })
     expect(entities.find((node) => node.id === 'outputs')).toMatchObject({ tables: ['inst_sink'] })
     expect(links).toContainEqual({ from: 'pointGroups', to: 'points' })
     expect(links).toContainEqual({ from: 'quantities', to: 'units' })
@@ -203,7 +212,7 @@ describe('configuration relationship map', () => {
     const connected = new Set(links.flatMap(({ from, to }) => [from, to]))
     expect([...connected].sort()).toEqual(
       entities
-        .filter((node) => node.id !== 'outputs')
+        .filter((node) => !['outputs', 'brokers', 'servers'].includes(node.id))
         .map((node) => node.id)
         .sort(),
     )
@@ -355,14 +364,16 @@ describe('configuration relationship map', () => {
       expect((await getMembership(file, 'pt_table', input, true)).selected).toEqual([
         '["same_identifier","set_a"]',
       ])
-      await expect(
-        editConfig(file, {
-          table: 'pt_point',
-          input: point,
-          current: point,
-          child: { ...child, address: '10' },
-        }),
-      ).rejects.toThrow()
+      await write({
+        table: 'pt_point',
+        input: point,
+        current: point,
+        child: { ...child, address: '10' },
+      })
+      expect((await related(file, 'pt_point', point, true))?.previous?.address).toBe(10)
+      expect((await getMembership(file, 'pt_table', input, true)).selected).toEqual([
+        '["same_identifier","set_a"]',
+      ])
       await write({
         table: 'pt_group',
         input: { group: 'collection' },

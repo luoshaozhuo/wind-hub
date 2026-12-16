@@ -13,6 +13,8 @@ import {
 } from '@xyflow/vue'
 import { Connection, Lock, Remove } from '@element-plus/icons-vue'
 import '@xyflow/vue/style.css'
+import DeploymentServerInstances from '../components/configuration/DeploymentServerInstances.vue'
+import { readCompose } from '../domain/composeDeployment'
 import { useConfigStore } from '../stores/config'
 import { getFarmDraft, workingFarmRows } from '../mocks/configDraft'
 import type { DraftTable } from '../domain/configDraftSchema'
@@ -33,6 +35,14 @@ import { nativeDraft } from './store'
 
 const props = defineProps<{ farm: string; base: string; native: boolean; initial?: string }>()
 const store = useConfigStore()
+const seededServers = computed(() => !props.native && props.farm === props.base)
+const serverCount = ref(0)
+function refreshServers() {
+  serverCount.value = props.farm
+    ? readCompose(seededServers.value ? '' : props.farm).nodes.length
+    : 0
+}
+watch([() => props.farm, seededServers], refreshServers, { immediate: true })
 const selected = ref('')
 const drawerOpen = ref(false)
 const contentReady = useDrawerContent(drawerOpen, selected)
@@ -91,6 +101,7 @@ watch(
           'meta_unit',
           'pt_business_point',
           'inst_sink',
+          'inst_broker',
         ],
       )
       if (active) actualDictionary.value = { hash: file.hash, data }
@@ -101,9 +112,10 @@ watch(
   },
   { immediate: true },
 )
-const totals = computed(() => {
+const totals = computed<Record<string, number>>(() => {
   const old = oldRows.value
-  if (!old) return scopeReady.value ? counts.value : {}
+  if (!old)
+    return { ...(scopeReady.value ? counts.value : {}), deploymentServers: serverCount.value }
   return {
     ...compatible.value?.counts,
     pt_point: old.points.length,
@@ -112,6 +124,7 @@ const totals = computed(() => {
     dev_model: old.device_models.length,
     dev_group: old.device_groups.length,
     inst_device: old.instances.length,
+    deploymentServers: serverCount.value,
   }
 })
 const statuses = computed(() =>
@@ -160,7 +173,14 @@ const lockedNodes = computed<Readonly<Record<string, string | undefined>>>(() =>
   return { sets: '兼容配置不单独维护测点集，可到点表查看测点。' }
 })
 const referenceStatus = ref<'loading' | 'unavailable' | ''>('')
-const readonlyCompatibility = new Set(['standards', 'units', 'quantities', 'sets', 'outputs'])
+const readonlyCompatibility = new Set([
+  'standards',
+  'units',
+  'quantities',
+  'sets',
+  'outputs',
+  'brokers',
+])
 const bundledCounts: Partial<Record<string, number>> = releasePreset.seed_rows
 const badges = computed(() =>
   Object.fromEntries(
@@ -212,6 +232,7 @@ watch([contentReady, selected, () => props.native], async ([ready, id, native]) 
 })
 function openNode(id: string) {
   if (!byId[id] || nodeUnavailable(id)) return
+  if (id === 'servers') refreshServers()
   selected.value = id
   drawerOpen.value = true
 }
@@ -407,8 +428,18 @@ function edgePath(edge: Parameters<typeof getSmoothStepPath>[0] & { id: string }
     :title="activeEntity?.title ?? '配置'"
   >
     <template v-if="drawerOpen && activeEntity">
-      <p v-if="!native || !contentReady" class="entity-summary">{{ activeEntity.detail }}</p>
+      <p v-if="(!native && selected !== 'servers') || !contentReady" class="entity-summary">
+        {{ activeEntity.detail }}
+      </p>
       <el-skeleton v-if="!contentReady" :rows="3" animated />
+      <DeploymentServerInstances
+        v-else-if="selected === 'servers'"
+        :key="farm"
+        :site-id="farm"
+        :seeded="seededServers"
+        in-drawer
+        @updated="refreshServers"
+      />
       <NativeConfigTable
         v-else-if="native"
         :key="activeEntity.id"

@@ -548,6 +548,60 @@ function childIdentity(table: Table, input: Input) {
     Object.entries(childKey[table] ?? {}).map(([k, v]) => [k, input[v] ?? null]),
   )
 }
+const rowInput = (row: Row): Input =>
+  Object.fromEntries(
+    Object.entries(row).map(([key, value]) => [key, value === null ? null : valueText(value)]),
+  )
+
+// The release schema disallows in-place changes to points and referenced protocol
+// extensions. Replace the complete definition and reattach its links within the
+// caller's transaction so every original trigger and foreign-key check still runs.
+function replacePoint(db: Database, current: Input, input: Input, address?: Input): Input {
+  const pointCols = tableColumns(db, 'pt_point')
+  const match = keyWhere(pointCols, current)
+  const oldPoint = rows(db, 'SELECT * FROM pt_point WHERE ' + match.where, match.args)[0]
+  if (!oldPoint) throw Error('测点已不存在，请重新打开。')
+  const original = rowInput(oldPoint)
+  const next = { ...original, ...input }
+  if (next.protocol !== original.protocol) throw Error('已有记录不能直接切换协议。')
+  const child = selectedChild('pt_point', original)
+  if (!child || !address) throw Error('请填写对应协议的地址配置。')
+  const oldKeys = childIdentity('pt_point', original)
+  const linkedWhere = ' WHERE point_name IS ? AND point_set_id IS ?'
+  const linkedArgs = [oldKeys.point_name ?? null, oldKeys.point_set_id ?? null]
+  const childMatch = keyWhere(tableColumns(db, child), oldKeys)
+  const oldChild = rows(
+    db,
+    'SELECT * FROM ' + quote(child) + ' WHERE ' + childMatch.where,
+    childMatch.args,
+  )[0]
+  const newKeys = childIdentity('pt_point', next)
+  const nextChild = { ...(oldChild ? rowInput(oldChild) : {}), ...address, ...newKeys }
+  const changed = (cols: Column[], values: Input, old: Row) =>
+    cols.some(
+      (col) =>
+        Object.prototype.hasOwnProperty.call(values, col.name) &&
+        !same(encode(col, values[col.name] ?? null), old[col.name]),
+    )
+  if (
+    oldChild &&
+    !changed(pointCols, next, oldPoint) &&
+    !changed(tableColumns(db, child), nextChild, oldChild)
+  )
+    return next
+  const restore = (['pt_member', 'pt_point_group'] as const).map((table) => ({
+    table,
+    records: rows(db, 'SELECT * FROM ' + quote(table) + linkedWhere, linkedArgs),
+  }))
+  for (const { table } of restore) db.run('DELETE FROM ' + quote(table) + linkedWhere, linkedArgs)
+  db.run('DELETE FROM ' + quote(child) + ' WHERE ' + childMatch.where, childMatch.args)
+  db.run('DELETE FROM pt_point WHERE ' + match.where, match.args)
+  updateRow(db, 'pt_point', next)
+  updateRow(db, child, nextChild)
+  for (const { table, records } of restore)
+    for (const record of records) updateRow(db, table, { ...rowInput(record), ...newKeys })
+  return next
+}
 export async function related(file: Snapshot, table: Table, input: Input, carried: boolean) {
   return withDb(file, (db) => {
     const child = selectedChild(table, input)
@@ -672,13 +726,13 @@ export async function editConfig(file: Snapshot, edit: Edit) {
   return withDb(file, async (db) => {
     db.run('PRAGMA foreign_keys=ON;BEGIN')
     const child = selectedChild(table, current ?? input),
-      keys = childIdentity(table, current ?? input)
+      oldKeys = childIdentity(table, current ?? input)
     const before = Number(query(db, 'SELECT total_changes()')[0]?.[0])
     try {
       const relationships = watchedRelationships(db, table)
       if (edit.remove && current) {
         if (child) {
-          const match = keyWhere(tableColumns(db, child), keys)
+          const match = keyWhere(tableColumns(db, child), oldKeys)
           db.run('DELETE FROM ' + quote(child) + ' WHERE ' + match.where, match.args)
         }
         if (table === 'pt_table' || table === 'pt_group') saveMembers(db, table, current, [])
@@ -688,17 +742,21 @@ export async function editConfig(file: Snapshot, edit: Edit) {
         const constrainedKey = table === 'inst_sink' ? 'target_type' : 'protocol'
         if (current && childTables[table] && input[constrainedKey] !== current[constrainedKey])
           throw Error('已有记录不能直接切换协议或输出类型。')
-        updateRow(db, table, input, current)
-        if (child) {
-          if (!edit.child) throw Error('请填写对应协议或输出类型的扩展配置。')
-          const childMatch = keyWhere(tableColumns(db, child), keys)
-          const existing =
-            query(
-              db,
-              'SELECT 1 FROM ' + quote(child) + ' WHERE ' + childMatch.where,
-              childMatch.args,
-            ).length !== 0
-          updateRow(db, child, { ...edit.child, ...keys }, existing ? keys : undefined)
+        const nextPoint =
+          table === 'pt_point' && current ? replacePoint(db, current, input, edit.child) : undefined
+        if (!nextPoint) {
+          updateRow(db, table, input, current)
+          if (child) {
+            if (!edit.child) throw Error('请填写对应协议或输出类型的扩展配置。')
+            const childMatch = keyWhere(tableColumns(db, child), oldKeys)
+            const existing =
+              query(
+                db,
+                'SELECT 1 FROM ' + quote(child) + ' WHERE ' + childMatch.where,
+                childMatch.args,
+              ).length !== 0
+            updateRow(db, child, { ...edit.child, ...oldKeys }, existing ? oldKeys : undefined)
+          }
         }
         if (table === 'dev_model' && !current && edit.modelFarm)
           db.run(
@@ -712,7 +770,7 @@ export async function editConfig(file: Snapshot, edit: Edit) {
         if (edit.members && (table === 'pt_table' || table === 'pt_group'))
           saveMembers(db, table, current ?? input, edit.members)
         if (table === 'pt_point' && edit.pointGroups)
-          savePointGroups(db, current ?? input, edit.pointGroups)
+          savePointGroups(db, nextPoint ?? current ?? input, edit.pointGroups)
       }
       if (Number(query(db, 'SELECT total_changes()')[0]?.[0]) === before) {
         db.run('ROLLBACK')

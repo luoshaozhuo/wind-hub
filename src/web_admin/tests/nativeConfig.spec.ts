@@ -11,6 +11,7 @@ import {
   getDeliveryOutputs,
   newConfig,
   openConfig,
+  related,
   validateForExport,
   type Edit,
   type Version,
@@ -85,6 +86,55 @@ describe('authorable native SQLite', () => {
         point_set_id: 'qa_set',
         group: 'qa_points',
       })
+      const priorPoint = { name: 'qa_raw', set_id: 'qa_set', protocol: 'modbus' }
+      const changedPoint = {
+        name: 'qa_raw_renamed',
+        set_id: 'qa_set_moved',
+        protocol: 'modbus',
+        scale: '2',
+      }
+      const changedAddress = { register_type: 'input', address: '19', count: '2', slave_id: '1' }
+      await write('pt_set', { id: 'qa_set_moved', name: 'Updated set' })
+      await write('pt_point', changedPoint, { current: priorPoint, child: changedAddress })
+      expect((await getTable(file, 'pt_point', '', 'qa_raw_renamed', 1)).data[0]).toMatchObject({
+        name: 'qa_raw_renamed',
+        set_id: 'qa_set_moved',
+        scale: 2,
+        business_point_name: 'qa_point',
+      })
+      expect((await getTable(file, 'pt_member', '', '', 1)).data).toContainEqual(
+        expect.objectContaining({
+          table_name: 'qa_table',
+          point_name: 'qa_raw_renamed',
+          point_set_id: 'qa_set_moved',
+        }),
+      )
+      expect((await getTable(file, 'pt_point_group', '', '', 1)).data).toContainEqual(
+        expect.objectContaining({
+          group: 'qa_points',
+          point_name: 'qa_raw_renamed',
+          point_set_id: 'qa_set_moved',
+        }),
+      )
+      const updatedExtension = await related(file, 'pt_point', changedPoint, true)
+      expect(updatedExtension?.previous?.address).toBe(19)
+      expect(
+        await editConfig(file, {
+          table: 'pt_point',
+          current: changedPoint,
+          input: changedPoint,
+          child: changedAddress,
+        }),
+      ).toBe(file)
+      await expect(
+        editConfig(file, {
+          table: 'pt_point',
+          current: changedPoint,
+          input: { ...changedPoint, set_id: 'not_present' },
+          child: changedAddress,
+        }),
+      ).rejects.toThrow()
+      expect((await getTable(file, 'pt_point', '', 'qa_raw_renamed', 1)).total).toBe(1)
       await write('dev_model', {
         id: 'qa_model',
         name: 'QA Model',
