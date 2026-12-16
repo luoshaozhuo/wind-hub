@@ -161,7 +161,6 @@ const drawEdges: Edge[] = links.map((link) => {
     style: {
       stroke: color,
       strokeWidth: 1.5,
-      strokeDasharray: link.kind === 'optional' ? '5 4' : undefined,
     },
     selectable: false,
     focusable: false,
@@ -395,11 +394,6 @@ function edgePath(edge: Parameters<typeof getSmoothStepPath>[0] & { id: string }
         </template>
       </VueFlow>
     </div>
-    <div class="map-foot" aria-label="连线图例">
-      <span><i class="edge-key" aria-hidden="true" />实线：必需引用</span>
-      <span><i class="edge-key dashed" aria-hidden="true" />虚线：可选测点成员</span>
-      <span>箭头指向引用方</span>
-    </div>
   </el-card>
   <el-drawer
     v-model="drawerOpen"
@@ -482,14 +476,12 @@ function edgePath(edge: Parameters<typeof getSmoothStepPath>[0] & { id: string }
 .map-title,
 .map-legend,
 .map-legend > span,
-.map-foot,
 .node-heading,
 .node-status {
   display: flex;
   align-items: center;
 }
-.map-head,
-.map-foot {
+.map-head {
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
@@ -650,25 +642,6 @@ function edgePath(edge: Parameters<typeof getSmoothStepPath>[0] & { id: string }
 .map-handle {
   opacity: 0;
   pointer-events: none;
-}
-.map-foot {
-  justify-content: flex-start;
-  gap: 8px 18px;
-  margin-top: 9px;
-  color: var(--el-text-color-secondary);
-  font-size: 12px;
-}
-.map-foot span {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.edge-key {
-  width: 20px;
-  border-top: 2px solid var(--el-text-color-placeholder);
-}
-.edge-key.dashed {
-  border-top-style: dashed;
 }
 .entity-summary {
   margin-top: 0;

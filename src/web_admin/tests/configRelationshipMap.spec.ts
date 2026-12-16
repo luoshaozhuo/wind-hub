@@ -144,7 +144,7 @@ describe('configuration relationship map', () => {
     expect(status('sets')).toMatchObject({ badge: 'ready', canOpen: false })
   })
 
-  it('includes only connected configuration entities and reserves dashed links for optional members', () => {
+  it('includes only connected configuration entities and preserves optional memberships', () => {
     expect(entities).toHaveLength(10)
     expect(entities.flatMap((node) => node.tables)).not.toContain('inst_broker')
     expect(entities.flatMap((node) => node.tables)).not.toContain('inst_sink')
