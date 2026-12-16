@@ -10,6 +10,7 @@ import {
   validateForExport,
 } from '../src/native-config/database'
 import { serveReleaseFixture } from './releaseFixture'
+import { loadStartupDatabase } from '../src/native-config/startupDatabase'
 import metadata from '../release-baseline/default_db.manifest.json'
 
 vi.mock('sql.js/dist/sql-wasm.wasm?url', () => ({
@@ -51,6 +52,57 @@ it('ships a valid optional demo library and keeps the mandatory blank baseline s
     expect(
       (await getConfigCounts(blank, ['pt_point', 'inst_device', 'task_collector'], '')).inst_device,
     ).toBe(0)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it('opens the first available farm in the shipped preset on a clean start', async () => {
+  const bytes = Uint8Array.from(readFileSync(resolve('release-baseline/default_db.sqlite3')))
+  const fetcher = vi.fn(async () => new Response(bytes))
+  vi.stubGlobal('fetch', fetcher)
+  try {
+    const initial = await loadStartupDatabase(() => false, true)
+    expect(initial?.farms[0]?.id).toBe(metadata.farm_id)
+    expect(fetcher).toHaveBeenCalledWith(
+      expect.stringContaining('config-presets/default_db.sqlite3'),
+    )
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it('opens the original library with an empty farm list when the release has no preset', async () => {
+  const fetcher = serveReleaseFixture()
+  try {
+    const initial = await loadStartupDatabase(() => false, false)
+    expect(initial?.farms).toEqual([])
+    expect(initial?.hash).toBe(metadata.base_sha256)
+    expect(fetcher).toHaveBeenCalledTimes(1)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it('does not fetch or replace an already-open library, including an import during startup', async () => {
+  const fetcher = serveReleaseFixture()
+  try {
+    expect(await loadStartupDatabase(() => true, false)).toBeUndefined()
+    expect(fetcher).not.toHaveBeenCalled()
+    const opened = vi.fn().mockReturnValueOnce(false).mockReturnValue(true)
+    expect(await loadStartupDatabase(opened, false)).toBeUndefined()
+    expect(fetcher).toHaveBeenCalledTimes(1)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it('reports a damaged included preset rather than silently creating a blank library', async () => {
+  const fetcher = vi.fn(async () => new Response(new Uint8Array(10)))
+  vi.stubGlobal('fetch', fetcher)
+  try {
+    await expect(loadStartupDatabase(() => false, true)).rejects.toThrow('预设 DB 校验失败')
+    expect(fetcher).toHaveBeenCalledTimes(1)
   } finally {
     vi.unstubAllGlobals()
   }

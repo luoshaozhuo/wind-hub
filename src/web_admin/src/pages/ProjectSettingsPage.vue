@@ -13,6 +13,7 @@ import {
 } from '../native-config/database'
 import {
   nativeDraft,
+  nativeError,
   nativeReady,
   nativeMode,
   persistNative,
@@ -393,7 +394,7 @@ async function loadExample() {
     if (!mounted || database.value?.hash !== previous?.hash || activeSite.value !== previousFarm)
       throw Error('当前 DB 或风场已变化，未载入示例。')
     await useNative(sample, priorNativeHash)
-    activeSite.value = defaultPreset.farm_id
+    activeSite.value = sample.farms[0]?.id ?? ''
     auditAttempt('载入预设 DB', defaultPreset.name, '修改')('成功')
     ElMessage.success('已载入离线示例，未推送。')
   } catch (error) {
@@ -638,6 +639,7 @@ const canNotify = computed(
         </div>
       </div>
     </div>
+    <el-alert v-if="nativeError && !database" :title="nativeError" type="error" :closable="false" />
     <p v-if="activeSite === defaultPreset.farm_id" class="app-caption">
       离线示例配置。设备、服务和任务默认停用，不连接现场。
     </p>

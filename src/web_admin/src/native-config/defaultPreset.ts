@@ -8,8 +8,8 @@ export const hasDefaultPreset =
   typeof __WINDHUB_DEFAULT_DB_INCLUDED__ !== 'undefined' && __WINDHUB_DEFAULT_DB_INCLUDED__
 export const defaultPreset = manifest
 
-export async function loadDefaultPreset() {
-  if (!hasDefaultPreset) throw Error('当前发布包未包含预设 DB。')
+export async function loadDefaultPreset(included = hasDefaultPreset) {
+  if (!included) throw Error('当前发布包未包含预设 DB。')
   const response = await fetch(import.meta.env.BASE_URL + 'config-presets/default_db.sqlite3')
   if (!response.ok) throw Error('无法读取预设 DB。当前 DB 未更改。')
   const bytes = new Uint8Array(await response.arrayBuffer())
@@ -25,8 +25,7 @@ export async function loadDefaultPreset() {
   const file = await openConfig(bytes)
   if (
     file.version !== manifest.schema_version ||
-    file.farms.length !== 1 ||
-    file.farms[0]?.id !== manifest.farm_id
+    !file.farms.some(({ id }) => id === manifest.farm_id)
   )
     throw Error('预设 DB 与发布清单不一致。当前 DB 未更改。')
   return file
