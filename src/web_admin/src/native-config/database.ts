@@ -602,6 +602,15 @@ export function getDeliveryOutputs(file: Snapshot, farm: string) {
     ),
   )
 }
+export function getUnitSymbols(file: Snapshot) {
+  return withDb(file, (db) =>
+    Object.fromEntries(
+      query(db, 'SELECT unit, symbol FROM meta_unit ORDER BY unit')
+        .filter(([, symbol]) => typeof symbol === 'string' && !!symbol.trim())
+        .map(([unit, symbol]) => [String(unit), String(symbol)]),
+    ),
+  )
+}
 export async function getOptions(
   file: Snapshot,
   refs: [string, string][],

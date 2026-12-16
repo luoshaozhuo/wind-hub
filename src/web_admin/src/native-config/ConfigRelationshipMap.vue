@@ -143,8 +143,8 @@ const drawEdges: Edge[] = links.map((link) => {
     source: link.from,
     target: link.to,
     type: 'dependency',
-    sourceHandle: 'out',
-    targetHandle: 'in',
+    sourceHandle: id === 'units:business' ? 'up' : 'out',
+    targetHandle: id === 'units:business' ? 'below' : 'in',
     markerEnd: { type: MarkerType.ArrowClosed, color, width: 15, height: 15 },
     style: {
       stroke: color,
@@ -348,6 +348,20 @@ function edgePath(edge: Parameters<typeof getSmoothStepPath>[0] & { id: string }
         <template #node-entity="{ id }">
           <Handle id="in" type="target" :position="Position.Left" class="map-handle" />
           <Handle id="out" type="source" :position="Position.Right" class="map-handle" />
+          <Handle
+            v-if="id === 'units'"
+            id="up"
+            type="source"
+            :position="Position.Top"
+            class="map-handle"
+          />
+          <Handle
+            v-if="id === 'business'"
+            id="below"
+            type="target"
+            :position="Position.Bottom"
+            class="map-handle"
+          />
           <button
             type="button"
             class="map-node admin-diagram-node nodrag nopan"
@@ -408,6 +422,7 @@ function edgePath(edge: Parameters<typeof getSmoothStepPath>[0] & { id: string }
         v-else-if="native"
         :key="activeEntity.id"
         :tables="activeEntity.tables"
+        in-drawer
         guided
         :blocked="!scopeReady || !!currentStatus?.missing.length"
       />

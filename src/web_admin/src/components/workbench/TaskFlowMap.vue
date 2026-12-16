@@ -288,6 +288,7 @@ function lit(kind: TaskConfigTab) {
         v-else-if="native"
         :key="endpoint"
         :tables="endpoint === 'outputs' ? ['inst_sink'] : ['inst_device']"
+        in-drawer
         guided
       />
       <TaskOutputCatalog v-else-if="endpoint === 'outputs'" :farm="farm" :base="base" />
@@ -297,7 +298,7 @@ function lit(kind: TaskConfigTab) {
       <p class="app-caption drawer-intro">{{ metadata[task].details }}</p>
       <el-skeleton v-if="!dataReady" :rows="4" animated />
       <template v-else>
-        <NativeConfigTable v-if="native" :key="task" :tables="[taskTable[task]]" />
+        <NativeConfigTable v-if="native" :key="task" :tables="[taskTable[task]]" in-drawer />
         <ConfigDraftEditor
           v-else-if="task === 'collect' || task === 'delivery'"
           :key="task + ':' + farm"

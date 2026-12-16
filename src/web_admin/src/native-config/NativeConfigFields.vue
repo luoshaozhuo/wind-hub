@@ -7,6 +7,7 @@ defineProps<{
   columns: Column[]
   values: Input
   options: Record<string, string[]>
+  unitSymbols?: Record<string, string>
   editing?: boolean
   locked?: string[]
   free?: string[]
@@ -31,10 +32,13 @@ const longFields = new Set([
 ])
 </script>
 <template>
-  <div class="native-field-grid">
+  <div class="native-field-grid" :class="{ 'business-fields': table === 'pt_business_point' }">
     <el-form-item
       v-for="c in columns"
       :key="c.name"
+      :class="{
+        'business-wide': table === 'pt_business_point' && ['name', 'description'].includes(c.name),
+      }"
       :label="
         table === 'inst_sink_ext_gateway' && c.name === 'gateway_id'
           ? '网关任务'
@@ -81,11 +85,17 @@ const longFields = new Set([
             []
           ).map((v) => ({
             value: v,
-            label: c.name === 'device_type' ? (modelTypes[v] ?? v) : v,
+            label:
+              c.name === 'device_type'
+                ? (modelTypes[v] ?? v)
+                : c.reference?.[0] === 'meta_unit' && unitSymbols?.[v] && unitSymbols[v] !== v
+                  ? v + ' · ' + unitSymbols[v]
+                  : v,
           }))
         "
         filterable
         clearable
+        :placeholder="c.reference?.[0] === 'meta_unit' ? '请选择单位' : '请选择'"
         :disabled="(editing && c.key > 0) || locked?.includes(c.name)"
         @change="(value: string | null | undefined) => emit('fieldChange', c.name, value)"
       />
@@ -94,6 +104,7 @@ const longFields = new Set([
         v-model="values[c.name]"
         :aria-label="fieldTitles[c.name] ?? c.name"
         :type="longFields.has(c.name) || c.type === 'BLOB' ? 'textarea' : 'text'"
+        :rows="table === 'pt_business_point' && c.name === 'description' ? 3 : undefined"
         :disabled="(editing && c.key > 0) || locked?.includes(c.name)"
         :placeholder="c.type === 'BLOB' ? '十六进制' : (c.defaultSql ?? undefined)"
       />
@@ -105,6 +116,9 @@ const longFields = new Set([
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(215px, 100%), 1fr));
   gap: 0 0.9rem;
+}
+.business-wide {
+  grid-column: 1 / -1;
 }
 .native-field-grid :deep(.el-select),
 .native-field-grid :deep(.el-select-v2) {

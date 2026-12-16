@@ -13,6 +13,7 @@ import {
   getMembership,
   getPointGroups,
   getTableFacets,
+  getUnitSymbols,
   getOptions,
   getTable,
   newConfig,
@@ -81,11 +82,14 @@ describe('configuration relationship map', () => {
         entities.find((entry) => entry.id === id)!,
         totals,
       )
-    expect(status('business', { meta_datatype: 1, meta_unit: 1 }).missing).toEqual([])
+    expect(
+      status('business', { meta_datatype: 1, meta_quantity: 1, meta_unit: 1 }).missing,
+    ).toEqual([])
     expect(
       status('points', {
         meta_datatype: 1,
         meta_unit: 1,
+        meta_quantity: 1,
         pt_group: 1,
         pt_business_point: 1,
         pt_set: 1,
@@ -95,6 +99,7 @@ describe('configuration relationship map', () => {
       status('points', {
         meta_datatype: 1,
         meta_unit: 1,
+        meta_quantity: 1,
         pt_business_point: 1,
         pt_set: 1,
         meta_protocol_datatype: 1,
@@ -118,7 +123,14 @@ describe('configuration relationship map', () => {
     const copied = entityStatus(units, { meta_quantity: 80, meta_unit: 269 })
     const blank = entityStatus(units, {})
     expect(entityBadge(units, copied, normal)).toBe('builtin')
-    expect(entityBadge(units, blank, normal)).toBe('readonly')
+    expect(entityBadge(units, blank, normal)).toBe('blocked')
+    expect(
+      entityBadge(
+        pick('quantities'),
+        entityStatus(pick('quantities'), { meta_quantity: 80 }),
+        normal,
+      ),
+    ).toBe('builtin')
     expect(
       entityBadge(units, blank, {
         ...normal,
@@ -143,6 +155,7 @@ describe('configuration relationship map', () => {
     const file = await newReleaseConfig()
     expect(file.version).toBe('2.1.0')
     expect(file.farms).toEqual([])
+    expect((await getUnitSymbols(file)).kilowatt).toBe('kW')
     const totals = await getConfigCounts(
       file,
       entities.flatMap((node) => node.tables),
@@ -184,6 +197,8 @@ describe('configuration relationship map', () => {
     expect(entities.flatMap((node) => node.tables)).not.toContain('inst_broker')
     expect(entities.find((node) => node.id === 'outputs')).toMatchObject({ tables: ['inst_sink'] })
     expect(links).toContainEqual({ from: 'pointGroups', to: 'points' })
+    expect(links).toContainEqual({ from: 'quantities', to: 'units' })
+    expect(links).not.toContainEqual({ from: 'units', to: 'quantities' })
     const index = new Map(entities.map((node) => [node.id, node]))
     const connected = new Set(links.flatMap(({ from, to }) => [from, to]))
     expect([...connected].sort()).toEqual(

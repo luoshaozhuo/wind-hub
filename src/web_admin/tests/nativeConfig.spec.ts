@@ -48,7 +48,12 @@ describe('authorable native SQLite', () => {
       }
       await write('dev_farm', { id: 'qa_farm', name: 'QA Farm', enabled: '1' })
       const baselineUnit = String((await getTable(file, 'meta_unit', '', '', 1)).data[0]!.unit)
-      await write('meta_quantity', { name: 'qa_signal', base_unit: baselineUnit })
+      await expect(
+        editConfig(file, {
+          table: 'meta_quantity',
+          input: { name: 'qa_signal', base_unit: baselineUnit },
+        }),
+      ).rejects.toThrow('不可独立编辑')
       await expect(
         editConfig(file, { table: 'meta_unit', input: { unit: 'qa_unit' } }),
       ).rejects.toThrow('不可独立编辑')

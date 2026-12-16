@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { facetOptions, type TableFilters, type TableSort } from '../domain/tableControls'
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
 import { modelGroupName, modelTypes } from './configMap'
 import serviceDefaults from './defaults.json'
+import NativeEditorShell from './NativeEditorShell.vue'
 import NativeConfigFields from './NativeConfigFields.vue'
 import {
   configTables,
@@ -18,6 +19,7 @@ import {
 import {
   editConfig,
   getOptions,
+  getUnitSymbols,
   getMembership,
   getPointGroups,
   getTableFacets,
@@ -34,7 +36,12 @@ import {
   type Row,
 } from './database'
 import { nativeDraft, nativeFarm, persistNative } from './store'
-const props = defineProps<{ tables: readonly Table[]; guided?: boolean; blocked?: boolean }>()
+const props = defineProps<{
+  tables: readonly Table[]
+  guided?: boolean
+  blocked?: boolean
+  inDrawer?: boolean
+}>()
 const choices = computed(() =>
   props.tables.filter(
     (t) => !t.startsWith('serv_energy_manager') || nativeDraft.value?.version === '2.1.0',
@@ -57,6 +64,7 @@ const current = ref<Input>(),
   form = ref<Input>({}),
   extra = ref<Input>({}),
   options = ref<Record<string, string[]>>({})
+const unitSymbols = ref<Record<string, string>>({})
 const children = ref<Awaited<ReturnType<typeof related>>>()
 const editingCols = ref<Column[]>([]),
   editingTable = ref<Table>(),
@@ -289,12 +297,21 @@ watch(
   { immediate: true },
 )
 
+let inlineTrigger: HTMLElement | undefined
+watch(opened, async (value) => {
+  if (value || !props.inDrawer) return
+  const trigger = inlineTrigger
+  inlineTrigger = undefined
+  await nextTick()
+  if (trigger?.isConnected) trigger.focus({ preventScroll: true })
+})
 const getInput = (input: Row) =>
   Object.fromEntries(
     Object.entries(input).map(([key, v]) => [key, v === null ? null : valueText(v)]),
   )
-function start(row?: Row) {
+function start(row?: Row, trigger?: EventTarget | null) {
   if (!nativeDraft.value || loading.value || needsFarm.value || (!row && props.blocked)) return
+  inlineTrigger = trigger instanceof HTMLElement ? trigger : undefined
   current.value = row ? getInput(row) : undefined
   form.value = row
     ? getInput(row)
@@ -328,6 +345,7 @@ function start(row?: Row) {
   pointGroupChoices.value = []
   children.value = undefined
   options.value = {}
+  unitSymbols.value = {}
   deviceModels.value = []
   deliveryPairs.value = []
   deliveryOutputs.value = []
@@ -359,17 +377,19 @@ watch(
       const refs = [...columns, ...(child?.columns ?? [])].flatMap((c) =>
         c.reference ? [c.reference] : [],
       )
-      const [next, models, pairs, outputs] = await Promise.all([
+      const [next, models, pairs, outputs, symbols] = await Promise.all([
         getOptions(draft, refs, editFarm.value, form.value['protocol'] ?? undefined),
         t === 'inst_device' ? getDeviceModelChoices(draft) : [],
         t === 'task_delivery' ? getDeliveryCollectorPairs(draft, editFarm.value) : [],
         t === 'task_delivery' ? getDeliveryOutputs(draft, editFarm.value) : [],
+        refs.some(([table]) => table === 'meta_unit') ? getUnitSymbols(draft) : {},
       ])
       if (active) {
         options.value = next
         deviceModels.value = models
         deliveryPairs.value = pairs
         deliveryOutputs.value = outputs
+        unitSymbols.value = symbols
       }
     } catch (e) {
       if (active) conflict.value = e instanceof Error ? e.message : String(e)
@@ -479,14 +499,14 @@ async function remove(row: Row) {
 }
 </script>
 <template>
-  <WorkbenchPanel v-if="table" compact :title="configTables[table]">
+  <WorkbenchPanel v-if="table" v-show="!inDrawer || !opened" compact :title="configTables[table]">
     <template #actions>
       <el-tag v-if="readonlyTables.has(table)" effect="plain" type="info">系统只读</el-tag>
       <el-button
         v-else
         type="primary"
         :disabled="loading || needsFarm || !!error || blocked"
-        @click="start()"
+        @click="start(undefined, $event.currentTarget)"
         >新增</el-button
       >
     </template>
@@ -547,7 +567,9 @@ async function remove(row: Row) {
         </el-table-column>
         <el-table-column v-if="!readonlyTables.has(table)" label="操作" width="122" fixed="right">
           <template #default="{ row }">
-            <el-button link type="primary" @click="start(row)">编辑</el-button>
+            <el-button link type="primary" @click="start(row, $event.currentTarget)"
+              >编辑</el-button
+            >
             <el-button link type="danger" @click="remove(row)">删除</el-button>
           </template>
         </el-table-column>
@@ -563,108 +585,108 @@ async function remove(row: Row) {
         />
       </div>
     </template>
-    <el-drawer
-      v-model="opened"
-      append-to-body
-      :title="(current ? '编辑' : '新增') + (editingTable ? configTables[editingTable] : '')"
-      size="min(680px, 100vw)"
-      :close-on-click-modal="false"
-    >
-      <el-alert v-if="conflict" :title="conflict" type="error" show-icon :closable="false" />
-      <el-form v-loading="loadingForm" label-position="top">
-        <p v-if="relationshipIssue" class="app-caption" role="status">{{ relationshipIssue }}</p>
-        <p v-if="guided && editingTable === 'dev_model' && !current" class="app-caption">
-          保存时会在当前风场建立或复用「{{
-            form.id ? modelGroupName(form.id) : '机型 · 型号编号'
-          }}」分组。
-        </p>
-        <p v-if="guided && editingTable === 'pt_point' && current" class="app-caption">
-          {{
-            attached
-              ? '该测点已被点表使用，定义和协议地址不可直接更改。'
-              : '测点定义不可直接更改；尚未加入点表，可更改协议地址。'
-          }}
-        </p>
-        <NativeConfigFields
-          :table="editingTable"
-          :columns="editingCols"
-          :presets="guided"
-          :values="form"
-          :options="fieldOptions"
-          @field-change="onFieldChange"
-          :editing="!!current"
-          :locked="[
-            'farm_id',
-            ...(editingTable === 'inst_device' ? ['protocol'] : []),
-            ...(editingTable === 'task_delivery' && !form.collector_id ? ['device_group'] : []),
-            ...(guided && editingTable === 'inst_broker' ? ['type'] : []),
-            ...(guided && editingTable === 'pt_point' && current
-              ? editingCols.map((c) => c.name)
-              : []),
-            ...(editingTable && current && childTables[editingTable]
-              ? ['protocol', 'target_type']
-              : []),
-          ]"
-        />
-        <template v-if="children">
-          <el-divider content-position="left">{{ configTables[children.table] }}</el-divider>
-          <NativeConfigFields
-            :table="children.table"
-            :columns="children.columns"
-            :locked="attached ? children.columns.map((c) => c.name) : []"
-            :values="extra"
-            :options="options"
-            :editing="!!current"
-          />
-        </template>
-        <el-form-item v-if="guided && membership" label="包含测点">
-          <el-select-v2
-            v-model="members"
-            :options="memberChoices"
-            :disabled="loadingForm || loadingMembers"
-            multiple
-            filterable
-            collapse-tags
-            collapse-tags-tooltip
-            :max-collapse-tags="3"
-            aria-label="包含测点"
-            style="width: 100%"
-            :placeholder="
-              memberChoices.length ? '按测点名或测点集查找' : '暂无可选测点，可先保存，再补充测点'
-            "
-          />
-        </el-form-item>
-        <el-form-item
-          v-if="guided && editingTable === 'pt_point'"
-          label="所属测点分组"
-          :required="!current"
-        >
-          <el-select-v2
-            v-model="pointGroups"
-            :options="pointGroupChoices"
-            :disabled="loadingMembers"
-            multiple
-            filterable
-            collapse-tags
-            collapse-tags-tooltip
-            aria-label="所属测点分组"
-            placeholder="选择已有测点分组"
-            style="width: 100%"
-          />
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button @click="opened = false">取消</el-button>
-        <el-button
-          :loading="busy"
-          :disabled="loadingForm || loadingMembers || !!relationshipIssue"
-          type="primary"
-          @click="save"
-          >保存</el-button
-        >
-      </template>
-    </el-drawer>
   </WorkbenchPanel>
+  <NativeEditorShell
+    v-model="opened"
+    :inline="inDrawer"
+    :busy="busy"
+    :title="(current ? '编辑' : '新增') + (editingTable ? configTables[editingTable] : '')"
+  >
+    <el-alert v-if="conflict" :title="conflict" type="error" show-icon :closable="false" />
+    <el-form v-loading="loadingForm" label-position="top" @submit.prevent="save">
+      <p v-if="relationshipIssue" class="app-caption" role="status">{{ relationshipIssue }}</p>
+      <p v-if="guided && editingTable === 'dev_model' && !current" class="app-caption">
+        保存时会在当前风场建立或复用「{{
+          form.id ? modelGroupName(form.id) : '机型 · 型号编号'
+        }}」分组。
+      </p>
+      <p v-if="guided && editingTable === 'pt_point' && current" class="app-caption">
+        {{
+          attached
+            ? '该测点已被点表使用，定义和协议地址不可直接更改。'
+            : '测点定义不可直接更改；尚未加入点表，可更改协议地址。'
+        }}
+      </p>
+      <NativeConfigFields
+        :table="editingTable"
+        :columns="editingCols"
+        :presets="guided"
+        :values="form"
+        :options="fieldOptions"
+        :unit-symbols="unitSymbols"
+        @field-change="onFieldChange"
+        :editing="!!current"
+        :locked="[
+          'farm_id',
+          ...(editingTable === 'inst_device' ? ['protocol'] : []),
+          ...(editingTable === 'task_delivery' && !form.collector_id ? ['device_group'] : []),
+          ...(guided && editingTable === 'inst_broker' ? ['type'] : []),
+          ...(guided && editingTable === 'pt_point' && current
+            ? editingCols.map((c) => c.name)
+            : []),
+          ...(editingTable && current && childTables[editingTable]
+            ? ['protocol', 'target_type']
+            : []),
+        ]"
+      />
+      <template v-if="children">
+        <el-divider content-position="left">{{ configTables[children.table] }}</el-divider>
+        <NativeConfigFields
+          :table="children.table"
+          :columns="children.columns"
+          :locked="attached ? children.columns.map((c) => c.name) : []"
+          :values="extra"
+          :options="options"
+          :editing="!!current"
+        />
+      </template>
+      <el-form-item v-if="guided && membership" label="包含测点">
+        <el-select-v2
+          v-model="members"
+          :options="memberChoices"
+          :disabled="loadingForm || loadingMembers"
+          multiple
+          filterable
+          collapse-tags
+          collapse-tags-tooltip
+          :max-collapse-tags="3"
+          aria-label="包含测点"
+          style="width: 100%"
+          :placeholder="
+            memberChoices.length ? '按测点名或测点集查找' : '暂无可选测点，可先保存，再补充测点'
+          "
+        />
+      </el-form-item>
+      <el-form-item
+        v-if="guided && editingTable === 'pt_point'"
+        label="所属测点分组"
+        :required="!current"
+      >
+        <el-select-v2
+          v-model="pointGroups"
+          :options="pointGroupChoices"
+          :disabled="loadingMembers"
+          multiple
+          filterable
+          collapse-tags
+          collapse-tags-tooltip
+          aria-label="所属测点分组"
+          placeholder="选择已有测点分组"
+          style="width: 100%"
+        />
+      </el-form-item>
+    </el-form>
+    <template #footer>
+      <el-button :disabled="busy" @click="opened = false">取消</el-button>
+      <el-button
+        :loading="busy"
+        :disabled="loadingForm || loadingMembers || !!relationshipIssue"
+        type="primary"
+        @click="save"
+        >保存</el-button
+      >
+    </template>
+  </NativeEditorShell>
 </template>
 <style scoped>
 .native-catalog-footer {

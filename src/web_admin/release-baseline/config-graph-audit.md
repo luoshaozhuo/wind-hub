@@ -6,8 +6,8 @@
 |---|---|---|
 | 项目设定（图外） | dev_farm、meta_db_version | Hash 由实际文件计算 |
 | 数据类型与 IEC 104 | meta_datatype、meta_protocol_datatype、meta_iec104_type、meta_iec104_cot | 协议为代码绑定的固定枚举，不单设 meta_protocol 编辑/查看项。原始类型四个字段独立，IEC 分 Code/Name/说明 |
-| 单位 | meta_unit | unit/symbol/quantity/scale_to_base/offset_to_base；只读 |
-| 物理量 | meta_quantity | name/base_unit；基准单位引用已有单位 |
+| 单位 | meta_unit | unit/symbol/quantity/scale_to_base/offset_to_base；引用物理量，只读字典 |
+| 物理量 | meta_quantity | name/base_unit；只读字典，基准单位为随库读取的原始字段 |
 | 业务点 | pt_business_point | name/dtype/unit/description；只要求实际用到的数据类型表和单位表 |
 | 测点集 | pt_set | id/name/description；兼容旧 Mock 不冒充当前 DB 有独立测点集 |
 | 测点 | pt_point | 复合身份 name + set_id；业务点、原始单位、原始协议类型及换算；三种 pt_point_ext_* 在测点内 |
