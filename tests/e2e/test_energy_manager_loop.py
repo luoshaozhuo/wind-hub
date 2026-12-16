@@ -22,6 +22,7 @@ from contracts import energy_manager_pb2 as em
 from contracts import energy_manager_pb2_grpc as em_rpc
 from tests.e2e.test_dcems_control import (
     _await_applied,
+    _command_evidence,
     _inject_env,
     _query_settled,
     running_generation,
@@ -201,7 +202,7 @@ def test_energy_manager_agc_reaches_generator_and_returns(
         updates = service.Watch(request, metadata=query, timeout=40)
         states = service.Watch(view, metadata=query, timeout=40)
 
-        def enable(scope: int, enabled: bool, **fields: Any) -> None:
+        def enable(scope: em.ControlScope.ValueType, enabled: bool, **fields: Any) -> None:
             change = em.SetControlEnabledRequest(
                 request_id=str(uuid4()), scope=scope, enabled=enabled, **fields
             )
@@ -282,7 +283,11 @@ def test_energy_manager_agc_reaches_generator_and_returns(
                 receipt.request_id,
                 spec["commander_query_token_env"],
             )
-            assert settled.io_settled and settled.state == "SUCCEEDED"
+            details = _command_evidence(settled)
+            (evidence_dir / "em-commander.json").write_text(
+                json.dumps(details, indent=2), encoding="utf-8"
+            )
+            assert settled.io_settled and settled.state == "SUCCEEDED", details
             (item,) = settled.commands
             assert item.io_settled and item.outcome == "CONFIRMED_SUCCESS"
             assert item.device_id == device and item.command_id == entry.command_id

@@ -18,6 +18,10 @@ from pathlib import Path
 from typing import Any
 
 from scripts.deployment.align_standard_seed import validate_standard_seed
+from tests.cross_module.prepare_control_wiring import (
+    _clone_modbus_interface,
+    _prepare_g1_point_table,
+)
 
 _ROOT = Path(__file__).resolve().parents[2]
 _COUNT = 10
@@ -107,6 +111,7 @@ def _database(db: sqlite3.Connection, *, reactive_unit: str | None = None) -> No
     # 空闲端口让出 15021 槽位，同时保留行本身以免孤儿化 sink 扩展引用。
     db.execute("UPDATE task_gateway SET enabled=0, listen_port=15099 WHERE id=?", (g1["id"],))
     db.execute("UPDATE task_delivery SET enabled=0 WHERE id=?", (delivery["id"],))
+    vendor_points = _prepare_g1_point_table(db, "WTG_SIM01")
     for index in range(1, _COUNT + 1):
         device_id = f"WTG_CTRL{index:03d}"
         g1_id = f"gateway:control-g1:{index:03d}"
@@ -149,7 +154,9 @@ def _database(db: sqlite3.Connection, *, reactive_unit: str | None = None) -> No
         source_g1 = dict(g1)
         source_g1.update(
             id=g1_id,
-            device_id=device_id,
+            device_id=_clone_modbus_interface(
+                db, "WTG_SIM01", f"ctrl{index:03d}", g1["listen_host"], _G1_PORT + index - 1
+            ),
             listen_port=_G1_PORT + index - 1,
             description="Independent DCEMS G1 Modbus control and feedback",
         )
@@ -162,6 +169,17 @@ def _database(db: sqlite3.Connection, *, reactive_unit: str | None = None) -> No
                     "value_scale": 1000.0 if reactive_unit == "kvar" else 1.0,
                 }
             )
+        # 与 INT 共用独立 DCEMS 点表。G1 不暴露 G2 的物理写入口。
+        command_map["mappings"] = [
+            {**m, "target_device_id": device_id}
+            for m in command_map["mappings"]
+            if m["variable_id"] in vendor_points
+        ]
+        if {m["variable_id"] for m in command_map["mappings"]} != (
+            {"ctrlActPow", "ctrlReActPow"} if reactive_unit else {"ctrlActPow"}
+        ):
+            raise ValueError("unexpected DCEMS command bindings")
+        command_map.pop("simulation", None)
         source_g1["control"] = json.dumps(command_map, separators=(",", ":"))
         _add(db, "task_gateway", source_g1)
 
@@ -260,7 +278,7 @@ def _database(db: sqlite3.Connection, *, reactive_unit: str | None = None) -> No
         raise ValueError("control device routes are incomplete")
 
 
-def _vendor_data(source: Path) -> dict[str, Any]:
+def vendor_data(source: Path, *, count: int) -> dict[str, Any]:
     data = _object(source.read_text(encoding="utf-8"))
     devices = data["devices"]
     servers = data["edgeServers"]
@@ -271,7 +289,7 @@ def _vendor_data(source: Path) -> dict[str, Any]:
     result = copy.deepcopy(data)
     result["devices"] = []
     result["edgeServers"] = []
-    for index in range(1, _COUNT + 1):
+    for index in range(1, count + 1):
         unit = copy.deepcopy(first)
         unit.update(
             id=None,
@@ -313,7 +331,7 @@ def create(
         if not candidate.parent.is_dir() or candidate.parent.is_symlink():
             raise ValueError("test output parent must be an existing real directory")
     validate_standard_seed(source)
-    data = _vendor_data(vendor_source)
+    data = vendor_data(vendor_source, count=_COUNT)
     with tempfile.TemporaryDirectory(prefix=".e2e-control-", dir=output.parent) as temp:
         db_path = Path(temp) / "control.sqlite3"
         with (

@@ -49,6 +49,7 @@
     "control_point": "ctrlActPow",
     "command_value_kw": 450,
     "expected_feedback_w": 450000,
+    "feedback_sql_unit": "W",
     "feedback_point": "REAL_DCEMS_FEEDBACK",
     "feedback_sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
     "source_device_id": "REAL_DEVICE",
@@ -448,7 +449,7 @@
         {
           "source": "dcems_web",
           "dcems_device_id": "REPLACE_WITH_ACTUAL_DEVICE",
-          "control_point": "REPLACE_WITH_VENDOR_POINT",
+          "control_point": "ctrlReActPow",
           "control_value": 0,
           "input_updates": [],
           "feedback_timeout_s": 60,
@@ -967,7 +968,7 @@
         {
           "source": "dcems_web",
           "dcems_device_id": "REPLACE_WITH_ACTUAL_DEVICE",
-          "control_point": "REPLACE_WITH_VENDOR_POINT",
+          "control_point": "ctrlReActPow",
           "control_value": 100,
           "input_updates": [],
           "feedback_timeout_s": 60,
@@ -1083,7 +1084,7 @@
         {
           "source": "dcems_web",
           "dcems_device_id": "REPLACE_WITH_ACTUAL_DEVICE",
-          "control_point": "REPLACE_WITH_VENDOR_POINT",
+          "control_point": "ctrlReActPow",
           "control_value": 0,
           "input_updates": [],
           "feedback_timeout_s": 60,

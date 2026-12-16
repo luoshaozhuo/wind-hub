@@ -1,6 +1,7 @@
 """串行联验供给与十机物理扰动回归。"""
 
 import json
+import sqlite3
 from pathlib import Path
 
 import pytest
@@ -34,6 +35,17 @@ def test_ten_unit_worlds(tmp_path: Path, unit: str | None) -> None:
         == 3
     )
     assert len(json.loads((output / "d12/data.json").read_text())["devices"]) == 10
+    vendor = json.loads((output / "int/data.json").read_text())
+    assert [item["port1"] for item in vendor["edgeServers"]] == [15021, 15022, 15023]
+    assert [item["deviceId"] for item in vendor["devices"]] == ["d10001", "d10002", "d10003"]
+    with sqlite3.connect(output / "em/configuration.sqlite3") as db:
+        (control,) = db.execute(
+            "SELECT control FROM task_gateway WHERE id='gateway-sim:gw-wtg-sim01'"
+        ).fetchone()
+        assert (
+            json.loads(control)["simulation"]["scenario_id"]
+            == "data-generator-sim:wind-plant-physical"
+        )
     reader = ConfigurationReader(output / "d12/configuration.sqlite3")
 
     def read(
@@ -47,7 +59,15 @@ def test_ten_unit_worlds(tmp_path: Path, unit: str | None) -> None:
     for index in range(1, 11):
         front = g1.servers[f"gateway:control-g1:{index:03d}"]
         back = g2.servers[f"gateway:control-g2:{index:03d}"]
-        assert front.settings.device_id == back.settings.device_id == f"WTG_CTRL{index:03d}"
+        assert front.settings.device_id == f"DCEMS_G1_CTRL{index:03d}"
+        assert back.settings.device_id == f"WTG_CTRL{index:03d}"
+        assert all(
+            m.target_device_id == back.settings.device_id for m in front.settings.control.mappings
+        )
+        assert (
+            len(front.variables) == 57
+            and "sim_active_power_setpoint__wtg_sim" not in front.variables
+        )
         assert front.settings.listen_port == 15020 + index
         assert back.settings.listen_port == 15399 + index
         assert {"ctrlActPow", "emsPowAct"} <= front.variables.keys()

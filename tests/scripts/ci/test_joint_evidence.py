@@ -7,6 +7,7 @@ import sqlite3
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -358,6 +359,7 @@ def test_outage_observation_needs_continuous_scoped_history(
     monkeypatch.setattr(safety, "_login", Mock())
     monkeypatch.setattr(safety, "docker_inspect", lambda *_: {"State": {"Paused": True}})
     monkeypatch.setattr(safety.time, "sleep", lambda _: None)
+    monkeypatch.setattr(safety, "_outage_results", Mock(return_value=[]))
     check = safety.test_ctrl08_paused_gateway_cannot_apply_stale_oem_write
     if scenario == "unrelated":
         check(config, "generation", tmp_path)
@@ -414,7 +416,7 @@ def test_paused_generator_timeout_still_checks_receipt(
             config, "generation"
         )
     send.assert_called_once()
-    settle.assert_called_once_with(config["commander"], "r")
+    settle.assert_called_once_with(config["commander"], "r", ingress=config["gateway_g1"])
     recover.assert_called_once_with("generator", "test")
 
 
@@ -486,3 +488,132 @@ def test_recovery_rejects_pre_recovery_sample(
     rows["dcems"].append(sample)
     matched, _ = fault._wait_common(config, "current", now, 1, diagnostic)
     assert matched == sample
+
+
+def test_control_feedback_units_and_identity(monkeypatch: pytest.MonkeyPatch) -> None:
+    from tests.e2e import test_dcems_control as control
+
+    def query(config: dict[str, Any]) -> list[dict[str, Any]]:
+        assert config["measurement_point_id"] == "emsPowAct"
+        return [{"value": 450.0}]
+
+    monkeypatch.setattr(control, "_dcems", query)
+    config = {
+        "feedback_sql": "SELECT 1",
+        "feedback_point": "emsPowAct",
+        "measurement_point_id": "other",
+    }
+    assert control._power_feedback({**config, "feedback_sql_unit": "kW"})[0]["value"] == 450000
+    assert control._power_feedback({**config, "feedback_sql_unit": "W"})[0]["value"] == 450
+    with pytest.raises(ValueError, match="feedback_sql_unit"):
+        control._power_feedback({**config, "feedback_sql_unit": "kvar"})
+
+
+def test_rejected_ingress_reports_only_matching_request(monkeypatch: pytest.MonkeyPatch) -> None:
+    from unittest.mock import Mock
+
+    from contracts import common_pb2 as common
+    from tests.e2e import test_dcems_control as control
+
+    events = [
+        common.Event(
+            source=source,
+            error_code="REJECTED",
+            message=f"forward REJECTED: {identity} reason=StatusCode.{reason} private-detail",
+        )
+        for source, identity, reason in [
+            ("g1", "id", "INVALID_ARGUMENT"),
+            ("g1", "id2", "NOT_FOUND"),
+            ("other", "id", "PERMISSION_DENIED"),
+        ]
+    ]
+    monkeypatch.setattr(control, "_events", Mock(return_value=events))
+    monkeypatch.setattr(control, "_query_settled", Mock(side_effect=AssertionError("missing")))
+    with pytest.raises(AssertionError, match="INVALID_ARGUMENT") as failure:
+        control._settled(
+            {"endpoint": "isolated", "gateway_query_token_env": "ref"},
+            "id",
+            ingress={"gateway_id": "g1"},
+        )
+    assert all(
+        token not in str(failure.value)
+        for token in ("NOT_FOUND", "PERMISSION_DENIED", "private-detail")
+    )
+
+
+def test_storage_drain_requires_assignment_and_settlement() -> None:
+    from contracts import storage_service_pb2 as storage
+    from tests.e2e.test_full_chain_fault import _drained, _progress
+
+    stats = storage.GetStorageStatsResponse()
+    assert not _drained(stats)
+    partition = stats.partitions.add(partition=2, lag=1)
+    assert not _drained(stats)
+    partition.lag = 0
+    partition.block_reason = "schema"
+    assert not _drained(stats)
+    assert _progress(stats)["partitions"][0]["block"] == "schema"
+    partition.block_reason = ""
+    stats.buffer_rows = 1
+    assert not _drained(stats)
+    stats.buffer_rows = 0
+    stats.replay_in_progress = True
+    assert not _drained(stats)
+    stats.replay_in_progress = False
+    assert _drained(stats)
+
+
+def test_control_draft_rejects_incomplete_phases_and_wrong_spelling() -> None:
+    from tests.e2e.test_control_matrix import _validate_phases
+
+    example = Path(__file__).resolve().parents[2] / "e2e/manifest.example.json"
+    cases = json.loads(example.read_text())["control_cases"]
+    for case_id in ("CTRL-05", "CTRL-06"):
+        case = cases[case_id]
+        _validate_phases(case)
+        with pytest.raises(AssertionError, match="missing phases"):
+            _validate_phases({**case, "phases": case["phases"][:3]})
+    cases["CTRL-01"]["phases"][2]["control_point"] = "ctrlReactPow"
+    with pytest.raises(AssertionError, match="ctrlReActPow"):
+        _validate_phases(cases["CTRL-01"])
+
+
+def test_outage_queries_command_and_real_execution_identity(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from unittest.mock import MagicMock, Mock
+
+    import grpc
+
+    from contracts import commander_pb2 as cmd
+    from contracts import commander_pb2_grpc as cmd_rpc
+    from contracts import data_generator_pb2 as dg
+    from contracts import data_generator_pb2_grpc as dg_rpc
+    from tests.e2e import test_control_safety as safety
+
+    config = {
+        "commander": {"endpoint": "test", "gateway_query_token_env": "query"},
+        "generator": {"endpoint": "test", "token_env": "dg"},
+    }
+    response = cmd.GetRequestResultResponse(request_id="req", state="FAILED", io_settled=True)
+    response.commands.add(command_id="id", error_code="EXECUTION_FAILED", message="not-for-report")
+    commander = Mock()
+    commander.GetRequestResult.return_value = response
+    generator = Mock()
+    generator.GetInputExecution.return_value = dg.GetInputExecutionResponse(
+        request_id="id", state="APPLIED", effective_step=22
+    )
+    monkeypatch.setattr(grpc, "insecure_channel", MagicMock())
+    monkeypatch.setattr(cmd_rpc, "CommanderServiceStub", Mock(return_value=commander))
+    monkeypatch.setattr(dg_rpc, "DataGeneratorServiceStub", Mock(return_value=generator))
+    monkeypatch.setattr(safety, "_metadata", Mock(return_value=()))
+    (record,) = safety._outage_results(config, "gen", ["req"])
+    assert "not-for-report" not in json.dumps(record)
+    assert record["commands"][0]["error_code"] == "EXECUTION_FAILED"
+    assert record["commands"][0]["effective_step"] == 22
+    assert commander.GetRequestResult.call_args.args[0].request_id == "req"
+    assert generator.GetInputExecution.call_args.args[0] == dg.GetInputExecutionRequest(
+        generation_id="gen", request_id="id"
+    )
+    commander.SubmitCommand.assert_not_called()
+    generator.UpdateVariables.assert_not_called()

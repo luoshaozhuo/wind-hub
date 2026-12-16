@@ -70,6 +70,25 @@ def _single_wtg_grid(db: sqlite3.Connection, plan: dict[str, Any]) -> None:
         scenario[section] = selected
     (turbine,) = [x for x in scenario["devices"] if x["device_id"] == device]
     (route,) = [x for x in scenario["gateways"] if x["device_id"] == device]
+    # G2 必须查找实际启动的任务 ID，发行种子中的短名称不对应此独占场景。
+    gateway = db.execute(
+        "SELECT g.id,g.control FROM task_gateway g JOIN task_commander c "
+        "ON c.gateway_task_id=g.id AND c.device_id=g.device_id "
+        "WHERE g.gateway_id='gateway-g2' AND g.device_id=? AND g.enabled=1 "
+        "AND c.commander_id='commander-main' AND c.enabled=1",
+        (device,),
+    ).fetchall()
+    if len(gateway) != 1 or gateway[0]["id"] != route["gateway_id"]:
+        raise ValueError("EM requires one matching Commander and G2 route")
+    control = json.loads(gateway[0]["control"])
+    if not control["enabled"] or not any(
+        item["variable_id"] == plan["points"]["p_set"]["point_id"] for item in control["mappings"]
+    ):
+        raise ValueError("EM setpoint missing from active G2 mappings")
+    control["simulation"]["scenario_id"] = task
+    db.execute(
+        "UPDATE task_gateway SET control=? WHERE id=?", (json.dumps(control), route["gateway_id"])
+    )
     models = params["models"]
     params["models"] = {x["model_ref"]: models[x["model_ref"]] for x in scenario["devices"]}
     model = models[turbine["model_ref"]]

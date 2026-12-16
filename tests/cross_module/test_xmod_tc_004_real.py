@@ -21,18 +21,20 @@ from tests.cross_module.real_plc_contract import verify_plc_protocol
 from tests.e2e.test_dcems_control import (
     _api,
     _await_applied,
+    _command_evidence,
     _events,
     _inject_env,
     _login,
     _metadata,
+    _power_feedback,
     _request_id,
     _require_active_control_hash,
     _require_commander_gateway_query,
     _require_control_token_pair,
     _require_modbus_g1_control_mapping,
     _settled,
+    _verify_route,
 )
-from tests.e2e.test_three_exit import _dcems, _sql
 
 pytestmark = [
     pytest.mark.cross_module,
@@ -65,7 +67,7 @@ def test_xmod_tc_004_vendor_gateway_commander_real_plc(
     commander_port = _require_commander_gateway_query(
         commander, generator["device_id"], int_manifest["config_hash"]
     )
-    _require_modbus_g1_control_mapping(
+    route = _require_modbus_g1_control_mapping(
         ingress,
         generator["device_id"],
         dcems["control_point"],
@@ -115,8 +117,9 @@ def test_xmod_tc_004_vendor_gateway_commander_real_plc(
             request_id = _request_id(
                 before, ingress, issued_at=issued_at, point=dcems["control_point"]
             )
-            settled = _settled(commander, request_id)
-            assert settled.state == "SUCCEEDED" and settled.io_settled, settled
+            settled = _settled(commander, request_id, ingress=ingress)
+            _verify_route(settled, route)
+            assert settled.state == "SUCCEEDED" and settled.io_settled, _command_evidence(settled)
             assert len(settled.commands) == 1
             result = settled.commands[0]
             assert (
@@ -132,7 +135,7 @@ def test_xmod_tc_004_vendor_gateway_commander_real_plc(
             deadline = time.monotonic() + float(int_segment.get("feedback_timeout_s", 90))
             feedback: list[dict[str, Any]] = []
             while time.monotonic() < deadline:
-                feedback = _dcems({**dcems, "sql": _sql(dcems["feedback_sql"])})
+                feedback = _power_feedback(dcems)
                 if any(
                     row["time"] >= issued_at
                     and math.isclose(
@@ -146,7 +149,11 @@ def test_xmod_tc_004_vendor_gateway_commander_real_plc(
                     break
                 time.sleep(2)
             else:
-                pytest.fail("FAIL: actual simulated PLC feedback was not re-acquired by DCEMS")
+                fresh = [row["value"] for row in feedback if row["time"] >= issued_at]
+                pytest.fail(
+                    f"{ingress['gateway_id']}: expected {dcems['expected_feedback_w']} W, "
+                    f"fresh_count={len(fresh)}, last_w={fresh[-3:]}"
+                )
             evidence = {
                 "tc": "XMOD-TC-004-01",
                 "run_id": int_manifest["run_id"],

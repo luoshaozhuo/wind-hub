@@ -14,14 +14,19 @@ from typing import Any
 import grpc
 import pytest
 
+from contracts import commander_pb2 as commander
+from contracts import commander_pb2_grpc as commander_rpc
+from contracts import data_generator_pb2 as dg
 from contracts import data_generator_pb2_grpc as dg_rpc
 from tests.e2e.conftest import docker_inspect
 from tests.e2e.test_dcems_control import (
     _api,
     _await_applied,
+    _command_evidence,
     _events,
     _inject_env,
     _login,
+    _metadata,
     _new_requests,
     _request_id,
     _route,
@@ -44,7 +49,7 @@ pytestmark = [
 ]
 
 
-def _write(dcems: dict[str, Any], token: str, point: str, value: float) -> dict:
+def _write(dcems: dict[str, Any], token: str, point: str, value: float) -> dict[str, Any]:
     response = _api(
         os.environ[dcems["url_env"]],
         "/api/config/setParam",
@@ -125,7 +130,7 @@ def test_ctrl07_concurrent_dcems_issuance_obeys_fencing_and_identity(
             )
             for item in case["commands"]
         ]
-        responses = []
+        responses: list[dict[str, Any] | None] = []
         for task in attempts:
             try:
                 responses.append(task.result(timeout=20))
@@ -141,7 +146,9 @@ def test_ctrl07_concurrent_dcems_issuance_obeys_fencing_and_identity(
     }
     proof.write_text(json.dumps(evidence, indent=2), encoding="utf-8")
     assert requests, "no real OEM command reached the industrial Gateway1 ingress"
-    outcomes = [_settled(config["commander"], request_id) for request_id in requests]
+    outcomes = [
+        _settled(config["commander"], request_id, ingress=gateway) for request_id in requests
+    ]
     for outcome in outcomes:
         _verify_route(outcome, route)
     applied_commands = [
@@ -202,6 +209,56 @@ def test_ctrl07_concurrent_dcems_issuance_obeys_fencing_and_identity(
     )
 
 
+def _outage_results(
+    config: dict[str, Any], generation: str, requests: list[str]
+) -> list[dict[str, Any]]:
+    """仅查原请求。即使执行被拒，恢复后的目标写入仍触发原失败判据。"""
+    if not requests:
+        return []
+    target = config["commander"]
+    source = config["generator"]
+    results: list[dict[str, Any]] = []
+    with (
+        grpc.insecure_channel(target["endpoint"]) as channel,
+        grpc.insecure_channel(source["endpoint"]) as inputs,
+    ):
+        commands = commander_rpc.CommanderServiceStub(channel)
+        generator = dg_rpc.DataGeneratorServiceStub(inputs)
+        deadline = time.monotonic() + 10
+        for identity in requests:
+            if time.monotonic() >= deadline:
+                results.append({"request_id": identity, "query": "NOT_RUN"})
+                continue
+            record: dict[str, Any] = {"request_id": identity}
+            results.append(record)
+            try:
+                result = commands.GetRequestResult(
+                    commander.GetRequestResultRequest(request_id=identity),
+                    metadata=_metadata(target["gateway_query_token_env"]),
+                    timeout=2,
+                )
+                assert result.request_id == identity
+                record.update(_command_evidence(result))
+            except grpc.RpcError as exc:
+                record["query"] = exc.code().name
+                continue
+            for item in record["commands"]:
+                try:
+                    execution = generator.GetInputExecution(
+                        dg.GetInputExecutionRequest(
+                            generation_id=generation, request_id=item["command_id"]
+                        ),
+                        metadata=_metadata(_inject_env(source)),
+                        timeout=2,
+                    )
+                    assert execution.request_id == item["command_id"]
+                    item["dg_state"] = execution.state
+                    item["effective_step"] = execution.effective_step
+                except grpc.RpcError as exc:
+                    item["dg_query"] = exc.code().name
+    return results
+
+
 def test_ctrl08_paused_gateway_cannot_apply_stale_oem_write(
     live_e2e: dict[str, Any],
     running_generation: str,
@@ -236,6 +293,7 @@ def test_ctrl08_paused_gateway_cannot_apply_stale_oem_write(
         time.sleep(hold)
     finally:
         _recover(container, project)
+    recovered_at = datetime.now(UTC)
     # 整个观察窗口必须可追溯到暂停前的事件。重启或环形缓冲覆盖不能证明零写入。
     time.sleep(watch)
     events = _events(gateway, "")
@@ -261,7 +319,9 @@ def test_ctrl08_paused_gateway_cannot_apply_stale_oem_write(
                 "gateway_id": gateway["gateway_id"],
                 "variable": case["point"],
                 "target": route,
+                "recovered_at": recovered_at.isoformat(),
                 "history_retained": retained,
+                "receipts": _outage_results(config, running_generation, requests),
                 "api_code": response.get("code") if response is not None else "TIMEOUT",
                 "all_new_writes": len(writes),
                 "target_request_ids": requests,
@@ -301,7 +361,7 @@ def test_ctrl09_command_receipt_cannot_claim_unexecuted_physical_input(
         except TimeoutError:
             response = None
         request_id = _request_id(prior, gateway, issued_at=issued_at, point=case["point"])
-        outcome = _settled(config["commander"], request_id)
+        outcome = _settled(config["commander"], request_id, ingress=gateway)
         _verify_route(outcome, route)
         assert outcome.state != "SUCCEEDED" and all(
             item.outcome != "CONFIRMED_SUCCESS" and item.state != "SUCCEEDED"

@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 import sqlite3
 from pathlib import Path
 
@@ -10,7 +11,7 @@ from scripts.rehearse_configuration_schema import rehearse
 from tests.cross_module.prepare_control_wiring import provision
 from tests.cross_module.prepare_control_world import supply_control_world
 from tests.e2e.provision_energy_manager import provision as provision_em
-from tests.support.prepare_control_e2e_supply import create
+from tests.support.prepare_control_e2e_supply import create, vendor_data
 
 
 def prepare(output: Path, *, reactive_unit: str | None = None) -> None:
@@ -33,6 +34,19 @@ def prepare(output: Path, *, reactive_unit: str | None = None) -> None:
             or db.execute("PRAGMA integrity_check").fetchone()[0] != "ok"
         ):
             raise ValueError("invalid isolated INT configuration")
+        # 三条路径均由 DCEMS 经 Modbus 进入 G1，下游各自使用原生 PLC 协议。
+        data = vendor_data(vendor, count=3)
+        for protocol, server in zip(("modbus", "iec104", "ads"), data["edgeServers"], strict=True):
+            endpoint = db.execute(
+                "SELECT listen_port FROM task_gateway "
+                "WHERE gateway_id='gateway-g1' AND enabled=1 AND device_id=?",
+                ("DCEMS_G1_" + protocol.upper(),),
+            ).fetchall()
+            if len(endpoint) != 1 or endpoint[0][0] != server["port1"]:
+                raise ValueError(f"INT {protocol} G1 endpoint mismatch")
+    catalog = output / "int/data.json"
+    catalog.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    os.chmod(catalog, 0o600)
     plan = json.loads(
         (root / "tests/e2e/energy_manager_plan.example.json").read_text(encoding="utf-8")
     )

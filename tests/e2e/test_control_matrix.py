@@ -25,6 +25,7 @@ from tests.e2e.conftest import docker_inspect
 from tests.e2e.test_dcems_control import (
     _api,
     _await_applied,
+    _command_evidence,
     _events,
     _inject_env,
     _login,
@@ -161,6 +162,8 @@ def _feedback(
     phase: dict[str, Any],
     issued_at: datetime,
     dcems: dict[str, Any],
+    *,
+    before_command: bool = False,
 ) -> dict[str, Any]:
     observations = phase["measurements"]
     assert isinstance(observations, list) and observations
@@ -190,9 +193,12 @@ def _feedback(
             required = int(measurement["min_samples"])
             assert required >= 3
             rows = rows[-required:]
-            if len(rows) < required or any(
-                not float(measurement["lower"]) <= row["value"] <= float(measurement["upper"])
-                for row in rows
+            if len(rows) < required or (
+                not before_command
+                and any(
+                    not float(measurement["lower"]) <= row["value"] <= float(measurement["upper"])
+                    for row in rows
+                )
             ):
                 matched = False
             else:
@@ -216,27 +222,24 @@ def _feedback(
     )
 
 
-@pytest.mark.parametrize("case_id", CONTROL_CASES)
-def test_oem_control_physical_response_and_recovery_matrix(
-    live_e2e: dict[str, Any],
-    evidence_dir: Path,
-    running_generation: str,
-    case_id: str,
-) -> None:
-    cases = live_e2e["control_cases"]
-    assert (
-        isinstance(cases, dict) and case_id in cases
-    ), f"BLOCKED: missing approved {case_id} control acceptance scenario"
-    case = cases[case_id]
-    assert case["id"] == case_id
+def _validate_phases(case: dict[str, Any]) -> None:
+    """发令前一次校验所有阶段，避免执行半套清单后才发现缺项。"""
+    case_id = case["id"]
     phases = case["phases"]
-    required_phases = REQUIRED_PHASE_KINDS[case_id]
-    assert isinstance(phases, list) and len(phases) >= len(required_phases)
-    assert {
-        phase["phase_kind"] for phase in phases
-    } >= required_phases, f"{case_id}: required physics, limits and recovery phases are missing"
+    assert isinstance(phases, list)
+    missing = REQUIRED_PHASE_KINDS[case_id] - {phase["phase_kind"] for phase in phases}
+    assert not missing, f"BLOCKED: {case_id} missing phases {sorted(missing)}"
+    for phase in phases:
+        assert (
+            phase["control_point"].casefold() != "ctrlreactpow"
+            or phase["control_point"] == "ctrlReActPow"
+        ), "BLOCKED: actual DCEMS point is ctrlReActPow"
     if case_id in {"CTRL-05", "CTRL-06"}:
-        assert len(phases) >= 3, "frequency/ROCOF scenario needs both directions and recovery"
+        assert phases[-1]["phase_kind"] == "recovery"
+        for phase in phases:
+            (update,) = phase["input_updates"]
+            assert update["point_id"] in {"grid_frequency_input", "sim_grid_frequency_input"}
+            assert math.isfinite(float(update["value"])) and float(update["value"]) > 0
         assert all(phase["source"] == "dg_disturbance" for phase in phases)
     if case_id in {"CTRL-03", "CTRL-04"}:
         participants = None
@@ -255,6 +258,23 @@ def test_oem_control_physical_response_and_recovery_matrix(
                 participants = pairs
             assert pairs == participants, "farm membership changed between phases"
         assert all("total_bounds" in phase for phase in phases)
+
+
+@pytest.mark.parametrize("case_id", CONTROL_CASES)
+def test_oem_control_physical_response_and_recovery_matrix(
+    live_e2e: dict[str, Any],
+    evidence_dir: Path,
+    running_generation: str,
+    case_id: str,
+) -> None:
+    cases = live_e2e["control_cases"]
+    assert (
+        isinstance(cases, dict) and case_id in cases
+    ), f"BLOCKED: missing approved {case_id} control acceptance scenario"
+    case = cases[case_id]
+    assert case["id"] == case_id
+    phases = case["phases"]
+    _validate_phases(case)
     dcems = live_e2e["dcems"]
     for role in ("generator", "gateway_g2", "commander"):
         docker_inspect(live_e2e[role]["container"], live_e2e["business_project"])
@@ -265,11 +285,32 @@ def test_oem_control_physical_response_and_recovery_matrix(
     ingress = live_e2e["gateway_g1"]
     generator = live_e2e["generator"]
     evidence: list[dict[str, Any]] = []
-    baseline_value: float | None = None
+    for point in dict.fromkeys(phase["control_point"] for phase in phases):
+        _route(live_e2e, point)
+    baselines: dict[tuple[tuple[str, str, str, str], ...], float] = {}
 
     with grpc.insecure_channel(generator["endpoint"]) as channel:
         dg_stub = dg_rpc.DataGeneratorServiceStub(channel)
         for phase_index, phase in enumerate(phases):
+            # 首次切换物理量时，先从同一组实际测点建立基线，禁止用有功基线计算无功变化。
+            channels = tuple(
+                (
+                    m["dcems_device_id"],
+                    m["dcems_point_id"],
+                    m["source_device_id"],
+                    m["source_point_id"],
+                )
+                for m in phase["measurements"]
+            )
+            if phase_index and channels not in baselines:
+                samples = _feedback(case, phase, datetime.now(UTC), dcems, before_command=True)[
+                    "measurements"
+                ]
+                baselines[channels] = (
+                    sum(m["last_value"] for m in samples)
+                    if case_id in {"CTRL-03", "CTRL-04"}
+                    else samples[0]["last_value"]
+                )
             method = phase["source"]
             assert method in {"dcems_web", "dg_disturbance"}
             route = _route(live_e2e, phase["control_point"])
@@ -309,10 +350,10 @@ def test_oem_control_physical_response_and_recovery_matrix(
             request_id = _request_id(
                 previous, ingress, issued_at=issued_at, point=phase["control_point"]
             )
-            result = _settled(live_e2e["commander"], request_id)
+            result = _settled(live_e2e["commander"], request_id, ingress=ingress)
             _verify_route(result, route)
             assert result.request_id == request_id
-            assert result.io_settled and result.state == "SUCCEEDED", result
+            assert result.io_settled and result.state == "SUCCEEDED", _command_evidence(result)
             assert result.commands, result
             for item in result.commands:
                 assert item.state == "SUCCEEDED"
@@ -345,15 +386,14 @@ def test_oem_control_physical_response_and_recovery_matrix(
                     measurement["measurements"][0]["last_value"],
                 )
             )
-            if baseline_value is None:
-                assert phase_index == 0
-                baseline_value = observed_value
+            if phase_index == 0:
+                baselines[channels] = observed_value
                 assert phase["expected_direction"] == "BASELINE"
             else:
                 minimum = float(phase["minimum_delta"])
                 assert minimum > 0
                 direction = phase["expected_direction"]
-                delta = observed_value - baseline_value
+                delta = observed_value - baselines[channels]
                 if direction == "UP":
                     assert delta >= minimum, (case_id, phase_index, delta)
                 elif direction == "DOWN":
@@ -373,6 +413,7 @@ def test_oem_control_physical_response_and_recovery_matrix(
                     "phase": phase_index,
                     "phase_kind": phase["phase_kind"],
                     "observed_value": observed_value,
+                    "baseline_value": baselines[channels],
                     "method": method,
                     "issued_at": issued_at.isoformat(),
                     "control_entry_gateway": "gateway_g1",

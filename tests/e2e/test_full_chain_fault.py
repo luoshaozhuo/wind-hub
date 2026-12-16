@@ -46,6 +46,37 @@ def _storage_stats(config: dict[str, Any]) -> storage.GetStorageStatsResponse:
         )
 
 
+def _progress(stats: storage.GetStorageStatsResponse) -> dict[str, Any]:
+    """区分持续输入、消费滞后、重放及阻塞。"""
+    return {
+        "time": datetime.now(UTC).isoformat(),
+        "buffer_rows": stats.buffer_rows,
+        "persisted": stats.persisted_points_total,
+        "replay": stats.replay_in_progress,
+        "unknown": stats.write_unknown_total,
+        "schema_conflicts": stats.schema_conflicts_total,
+        "partitions": [
+            {
+                "partition": p.partition,
+                "committed": p.committed_next_offset,
+                "confirmed": p.last_confirmed_offset,
+                "lag": p.lag,
+                "block": p.block_reason,
+            }
+            for p in stats.partitions
+        ],
+    }
+
+
+def _drained(stats: storage.GetStorageStatsResponse) -> bool:
+    return (
+        bool(stats.partitions)
+        and not stats.replay_in_progress
+        and not stats.buffer_rows
+        and not any(p.lag or p.block_reason for p in stats.partitions)
+    )
+
+
 def _outlets(
     config: dict[str, Any], start: datetime, end: datetime, window: _RedisWindow
 ) -> dict[str, list[dict[str, Any]]]:
@@ -121,6 +152,11 @@ def _wait_common(
             for name, rows in observed.items()
         },
     }
+    if "storage" in config:
+        try:
+            details["storage"] = _progress(_storage_stats(config["storage"]))
+        except grpc.RpcError as exc:
+            details["storage_rpc_error"] = exc.code().name
     diagnostic.write_text(json.dumps(details, indent=2), encoding="utf-8")
     pytest.fail(f"No common fresh source sample: {details}")
 
@@ -165,11 +201,12 @@ def test_fault_recovers_every_final_exit_without_replacing_source(
             try:
                 _docker("pause", container)
                 assert docker_inspect(container, project)["State"]["Paused"]
-                time.sleep(5)
+                time.sleep(7)
             finally:
                 _recover(container, project)
 
             recovered_at = datetime.now(UTC)
+            recovery_start = time.monotonic()
             matched, observed = _wait_common(
                 config,
                 started.generation_id,
@@ -177,66 +214,20 @@ def test_fault_recovers_every_final_exit_without_replacing_source(
                 150,
                 evidence_dir / f"{fault}-recovery.json",
             )
-            source_during_fault = [
-                item
-                for item in _truth(source, started.generation_id, beginning)
-                if injected_at <= item["time"] <= recovered_at
-            ]
-            assert source_during_fault, "physical Generator produced no fault-window truth"
-            threshold = float(config["recovery"]["min_source_persisted_fraction"][fault])
-            assert 0 <= threshold <= 1
-            # 空缓冲可能早于上游重放。固定故障窗口和分母，等待持久化追平。
-            deadline = time.monotonic() + 120
-            while True:
-                after = _storage_stats(storage_cfg)
-                durable = _storage(
-                    storage_cfg,
-                    injected_at - timedelta(seconds=2),
-                    recovered_at + timedelta(seconds=2),
-                )
-                reconciliation = reconcile_persisted(
-                    source_during_fault,
-                    durable,
-                    max_time_error_seconds=float(config["tolerance"]["storage_seconds"]),
-                    relative_value_error=float(config["tolerance"]["value_relative"]),
-                )
-                drained = not after.buffer_rows and not any(
-                    p.lag or p.block_reason for p in after.partitions
-                )
-                if (
-                    drained and reconciliation["coverage_fraction"] >= threshold
-                ) or time.monotonic() >= deadline:
-                    break
-                time.sleep(2)
-            (evidence_dir / f"full-chain-fault-{fault}.json").write_text(
-                json.dumps(
-                    {
-                        "fault": fault,
-                        "generation_id": started.generation_id,
-                        "fault_start": injected_at.isoformat(),
-                        "fault_end": recovered_at.isoformat(),
-                        "matched_device": matched["device_id"],
-                        "matched_point": matched["point_id"],
-                        "matched_time": matched["time"].isoformat(),
-                        "matched_value": matched["value"],
-                        "matched_quality": matched["quality"],
-                        "final_outlets": {name: len(rows) for name, rows in observed.items()},
-                        "persisted_delta_points": (
-                            after.persisted_points_total - before.persisted_points_total
-                        ),
-                        "buffer_rows": after.buffer_rows,
-                        "partition_lag": sum(p.lag for p in after.partitions),
-                        "source_durable_reconciliation": reconciliation,
-                        "approved_min_fraction": threshold,
-                        "kafka_ack_as_persistence_proof": False,
-                    },
-                    indent=2,
-                ),
-                encoding="utf-8",
-            )
-            assert drained
-            assert after.persisted_points_total >= before.persisted_points_total
-            assert reconciliation["coverage_fraction"] >= threshold, reconciliation
+            # 同一源恢复后保留完整观察窗口，再停止本次发生器进行尾部排空。
+            # 保留 Collector、Sink、Kafka 和 Storage，禁止重置消费组或清空缓存。
+            trace = evidence_dir / f"{fault}-storage.jsonl"
+
+            def sample_progress() -> storage.GetStorageStatsResponse:
+                stats = _storage_stats(storage_cfg)
+                with trace.open("a", encoding="utf-8") as stream:
+                    stream.write(json.dumps(_progress(stats)) + "\n")
+                return stats
+
+            live = _progress(sample_progress())
+            while (remaining := 30 - (time.monotonic() - recovery_start)) > 0:
+                time.sleep(min(remaining, 2))
+                live = _progress(sample_progress())
         finally:
             stopped = api.StopGeneration(
                 dg.StopGenerationRequest(generation_id=started.generation_id),
@@ -244,3 +235,64 @@ def test_fault_recovers_every_final_exit_without_replacing_source(
                 timeout=20,
             )
             assert stopped.accepted, stopped
+
+        source_during_fault = [
+            item
+            for item in _truth(source, started.generation_id, beginning)
+            if injected_at <= item["time"] <= recovered_at
+        ]
+        assert source_during_fault, "physical Generator produced no fault-window truth"
+        threshold = float(config["recovery"]["min_source_persisted_fraction"][fault])
+        assert 0 <= threshold <= 1
+        # 空缓冲可能早于上游重放。固定故障窗口和分母，等待持久化追平。
+        deadline = time.monotonic() + 120
+        while True:
+            after = sample_progress()
+            durable = _storage(
+                storage_cfg,
+                injected_at - timedelta(seconds=2),
+                recovered_at + timedelta(seconds=2),
+            )
+            reconciliation = reconcile_persisted(
+                source_during_fault,
+                durable,
+                max_time_error_seconds=float(config["tolerance"]["storage_seconds"]),
+                relative_value_error=float(config["tolerance"]["value_relative"]),
+            )
+            drained = _drained(after)
+            if (
+                drained and reconciliation["coverage_fraction"] >= threshold
+            ) or time.monotonic() >= deadline:
+                break
+            time.sleep(2)
+        (evidence_dir / f"full-chain-fault-{fault}.json").write_text(
+            json.dumps(
+                {
+                    "fault": fault,
+                    "generation_id": started.generation_id,
+                    "fault_start": injected_at.isoformat(),
+                    "fault_end": recovered_at.isoformat(),
+                    "matched_device": matched["device_id"],
+                    "matched_point": matched["point_id"],
+                    "matched_time": matched["time"].isoformat(),
+                    "matched_value": matched["value"],
+                    "matched_quality": matched["quality"],
+                    "final_outlets": {name: len(rows) for name, rows in observed.items()},
+                    "persisted_delta_points": (
+                        after.persisted_points_total - before.persisted_points_total
+                    ),
+                    "live_observation_end": live,
+                    "tail": _progress(after),
+                    "buffer_rows": after.buffer_rows,
+                    "partition_lag": sum(p.lag for p in after.partitions),
+                    "source_durable_reconciliation": reconciliation,
+                    "approved_min_fraction": threshold,
+                    "kafka_ack_as_persistence_proof": False,
+                },
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+        assert drained, _progress(after)
+        assert after.persisted_points_total >= before.persisted_points_total
+        assert reconciliation["coverage_fraction"] >= threshold, reconciliation

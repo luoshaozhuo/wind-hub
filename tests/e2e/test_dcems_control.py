@@ -18,6 +18,7 @@ import time
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 from uuid import uuid4
@@ -48,12 +49,12 @@ def _metadata(token_env: str) -> tuple[tuple[str, str], ...]:
     return (("authorization", f"Bearer {require_token(token_env)}"),)
 
 
-def _inject_env(generator_config: dict) -> str:
+def _inject_env(generator_config: dict[str, Any]) -> str:
     """Authorized model-input credential (variables_update), never the lifecycle one."""
     return str(generator_config.get("inject_token_env") or generator_config["token_env"])
 
 
-def _api(url: str, path: str, *, token: str | None = None, body: object = None) -> dict:
+def _api(url: str, path: str, *, token: str | None = None, body: object = None) -> dict[str, Any]:
     assert url.startswith(
         (
             "http://127.0.0.1:",
@@ -84,7 +85,7 @@ def _api(url: str, path: str, *, token: str | None = None, body: object = None) 
     return result
 
 
-def _login(config: dict) -> str:
+def _login(config: dict[str, Any]) -> str:
     user = os.environ[config["username_env"]]
     password = os.environ[config["password_env"]]
     now = str(int(time.time() * 1000))
@@ -96,7 +97,7 @@ def _login(config: dict) -> str:
     return str(next(iter(token)))
 
 
-def _events(config: dict, filter_text: str) -> list[common.Event]:
+def _events(config: dict[str, Any], filter_text: str) -> list[common.Event]:
     """固定查询上界，避免轮询期间新增事件推动分页偏移。"""
     request = common.GetEventsRequest(page_size=500, filter=filter_text)
     request.to_time.FromDatetime(datetime.now(UTC))
@@ -115,7 +116,9 @@ def _events(config: dict, filter_text: str) -> list[common.Event]:
             request.page_token = token
 
 
-def _require_active_control_hash(expected_hash: str, ingress: dict, commander_config: dict) -> None:
+def _require_active_control_hash(
+    expected_hash: str, ingress: dict[str, Any], commander_config: dict[str, Any]
+) -> None:
     """Reject stale Gateway/Commander instances before a real DCEMS control attempt."""
     assert len(expected_hash) == 64
     for name, config in (("gateway_g1", ingress), ("commander", commander_config)):
@@ -133,7 +136,10 @@ def _require_active_control_hash(expected_hash: str, ingress: dict, commander_co
 
 
 def _require_control_token_pair(
-    gateway_container: dict, commander_container: dict, project: str, query_token_env: str
+    gateway_container: dict[str, Any],
+    commander_container: dict[str, Any],
+    project: str,
+    query_token_env: str,
 ) -> None:
     """比对隔离容器中的实际成对令牌，不记录任何令牌原文。"""
     gateway = docker_inspect(
@@ -143,7 +149,7 @@ def _require_control_token_pair(
         commander_container["container"], commander_container.get("project", project)
     )
 
-    def credential(state: dict, name: str) -> str:
+    def credential(state: dict[str, Any], name: str) -> str:
         entries = [
             item.split("=", 1)[1] for item in state["Config"]["Env"] if item.startswith(name + "=")
         ]
@@ -160,7 +166,9 @@ def _require_control_token_pair(
     ), "BLOCKED: G1 outbound / Commander inbound / test gateway-query tokens differ"
 
 
-def _require_commander_gateway_query(config: dict, device_id: str, expected_hash: str) -> int:
+def _require_commander_gateway_query(
+    config: dict[str, Any], device_id: str, expected_hash: str
+) -> int:
     """同一 Gateway 调用者查询提交结果，绝不使用 CLI 身份绕过请求隔离。"""
     credential = config.get("gateway_query_token_env")
     assert isinstance(credential, str) and credential.startswith(
@@ -186,7 +194,7 @@ def _require_commander_gateway_query(config: dict, device_id: str, expected_hash
 
 
 def _require_modbus_g1_control_mapping(
-    ingress: dict,
+    ingress: dict[str, Any],
     target_device_id: str,
     control_point: str,
     *,
@@ -237,7 +245,7 @@ def _require_modbus_g1_control_mapping(
     return target_device_id, target["target_point_id"]
 
 
-def _route(config: dict, point: str) -> tuple[str, str]:
+def _route(config: dict[str, Any], point: str) -> tuple[str, str]:
     expected = config["configuration"]["expected_config_hash"]
     device = config["generator"]["device_id"]
     port = _require_commander_gateway_query(config["commander"], device, expected)
@@ -274,7 +282,9 @@ def _new_requests(
     return sorted(ids)
 
 
-def _request_id(before: set[str], config: dict, *, issued_at: datetime, point: str) -> str:
+def _request_id(
+    before: set[str], config: dict[str, Any], *, issued_at: datetime, point: str
+) -> str:
     deadline = time.monotonic() + 35
     while time.monotonic() < deadline:
         found = _new_requests(
@@ -287,8 +297,70 @@ def _request_id(before: set[str], config: dict, *, issued_at: datetime, point: s
     raise AssertionError(f"no G1 write for {config['gateway_id']}/{point}")
 
 
-def _settled(config: dict, request_id: str) -> commander.GetRequestResultResponse:
-    return _query_settled(config["endpoint"], request_id, config["gateway_query_token_env"])
+def _command_evidence(result: commander.GetRequestResultResponse) -> dict[str, Any]:
+    """保留每条命令的错误码，不向报告写入可能含凭据的异常原文。"""
+    return {
+        "request_id": result.request_id,
+        "state": result.state,
+        "io_settled": result.io_settled,
+        "commands": [
+            {
+                "command_id": item.command_id,
+                "device": item.device_id,
+                "point": item.point_id,
+                "state": item.state,
+                "outcome": item.outcome,
+                "error_code": item.error_code,
+                "io_settled": item.io_settled,
+            }
+            for item in result.commands
+        ],
+    }
+
+
+def _settled(
+    config: dict[str, Any], request_id: str, *, ingress: dict[str, Any] | None = None
+) -> commander.GetRequestResultResponse:
+    try:
+        return _query_settled(config["endpoint"], request_id, config["gateway_query_token_env"])
+    except AssertionError as failure:
+        if ingress is None:
+            raise
+        records = []
+        for event in _events(ingress, "forward "):
+            prefix, _, details = event.message.partition(": ")
+            if (
+                event.source == ingress["gateway_id"]
+                and prefix.startswith("forward ")
+                and details.partition(" ")[0] == request_id
+            ):
+                reason = details.partition(" reason=")[2]
+                # 仅记录已知的转发状态及 RPC 分类，原始报错可能包含授权信息。
+                category = next(
+                    (code.name for code in grpc.StatusCode if f"StatusCode.{code.name}" in reason),
+                    "",
+                )
+                records.append(
+                    (event.error_code, category, reason.startswith("device revision unavailable"))
+                )
+        raise AssertionError(
+            f"{failure}; G1={ingress['gateway_id']} forward(state,rpc,revision_failure)={records}"
+        ) from failure
+
+
+def _power_feedback(dcems: dict[str, Any]) -> list[dict[str, Any]]:
+    """以 SQL 结果单位为准。已在 SQL 转成 W 的回采值不得二次放大。"""
+    unit = dcems.get("feedback_sql_unit", "W")
+    if unit not in ("W", "kW"):
+        raise ValueError("feedback_sql_unit must be W or kW")
+    rows = _dcems(
+        {
+            **dcems,
+            "sql": _sql(dcems["feedback_sql"]),
+            "measurement_point_id": dcems.get("feedback_point") or dcems["measurement_point_id"],
+        }
+    )
+    return [{**item, "value": item["value"] * (1000 if unit == "kW" else 1)} for item in rows]
 
 
 def _query_settled(
@@ -357,7 +429,7 @@ def _await_applied(
 
 
 @pytest.fixture
-def running_generation(live_e2e: dict) -> Iterator[str]:
+def running_generation(live_e2e: dict[str, Any]) -> Iterator[str]:
     """Start and stop only this test's actual physical generation.
 
     The operating mode is pre-set through the same authorized model-input
@@ -404,7 +476,7 @@ def running_generation(live_e2e: dict) -> Iterator[str]:
 
 
 def test_real_dcems_command_produces_generator_execution_and_return_feedback(
-    live_e2e: dict, evidence_dir: Path, running_generation: str
+    live_e2e: dict[str, Any], evidence_dir: Path, running_generation: str
 ) -> None:
     config = live_e2e
     dcems = config["dcems"]
@@ -437,10 +509,10 @@ def test_real_dcems_command_produces_generator_execution_and_return_feedback(
     )
     assert result.get("code") == "200", "DCEMS rejected control input"
     request_id = _request_id(before, ingress, issued_at=issued_at, point=dcems["control_point"])
-    settled = _settled(config["commander"], request_id)
+    settled = _settled(config["commander"], request_id, ingress=ingress)
     _verify_route(settled, route)
     assert settled.request_id == request_id
-    assert settled.state == "SUCCEEDED" and settled.io_settled, settled
+    assert settled.state == "SUCCEEDED" and settled.io_settled, _command_evidence(settled)
     assert len(settled.commands) == 1
     command = settled.commands[0]
     assert command.state == "SUCCEEDED"
@@ -462,14 +534,9 @@ def test_real_dcems_command_produces_generator_execution_and_return_feedback(
     # DCEMS must re-acquire actual physical feedback; control web ACK and
     # Commander/DG acknowledgements are not accepted as measurement evidence.
     deadline = time.monotonic() + 90
-    feedback: list[dict] = []
+    feedback: list[dict[str, Any]] = []
     while time.monotonic() < deadline:
-        feedback = _dcems(
-            {
-                **dcems,
-                "sql": _sql(dcems["feedback_sql"]),
-            }
-        )
+        feedback = _power_feedback(dcems)
         candidates = [
             item
             for item in feedback
