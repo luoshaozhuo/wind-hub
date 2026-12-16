@@ -67,7 +67,18 @@
 .el-table th .sort-caret{left:3px}
 .el-table th .el-table__column-filter-trigger{flex:none;margin:0}
 .el-table [class*="el-table-fixed-column--right"]>.cell{white-space:nowrap}
-/* The horizontal bar stays visible only when the table actually overflows. */
+/* Reserve a separate rail below the viewport, instead of covering data cells. */
+.el-table--scrollable-x>.el-table__inner-wrapper>.el-table__body-wrapper>.el-scrollbar:has(>.el-scrollbar__bar.is-horizontal){
+  --app-table-scroll-rail:12px;
+  display:grid;
+  grid-template-rows:minmax(0,1fr) var(--app-table-scroll-rail);
+}
+.el-table--scrollable-x>.el-table__inner-wrapper>.el-table__body-wrapper>.el-scrollbar>.el-scrollbar__wrap{
+  min-height:0;
+}
+.el-table--scrollable-x>.el-table__inner-wrapper>.el-table__body-wrapper>.el-scrollbar>.el-scrollbar__bar.is-vertical{
+  bottom:calc(var(--app-table-scroll-rail,0px) + 2px);
+}
 .el-table--scrollable-x .el-table__body-wrapper>.el-scrollbar>.el-scrollbar__bar.is-horizontal{
   display:block!important;
   opacity:1;
