@@ -2,12 +2,17 @@
 import { computed, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
+import { modelGroupName, modelTypes } from './configMap'
 import serviceDefaults from './defaults.json'
 import NativeConfigFields from './NativeConfigFields.vue'
 import { configTables, fieldTitles, readonlyTables, childTables, type Table } from './catalog'
 import {
   editConfig,
   getOptions,
+  getMembership,
+  pointAttached,
+  getModelProtocol,
+  type PointIdentity,
   getTable,
   related,
   valueText,
@@ -16,7 +21,7 @@ import {
   type Row,
 } from './database'
 import { nativeDraft, nativeFarm, persistNative } from './store'
-const props = defineProps<{ tables: readonly Table[] }>()
+const props = defineProps<{ tables: readonly Table[]; guided?: boolean; blocked?: boolean }>()
 const choices = computed(() =>
   props.tables.filter(
     (t) => !t.startsWith('serv_energy_manager') || nativeDraft.value?.version === '2.1.0',
@@ -44,6 +49,20 @@ const children = ref<Awaited<ReturnType<typeof related>>>()
 const editingCols = ref<Column[]>([]),
   editingTable = ref<Table>(),
   editingVersion = ref<typeof nativeDraft.value>()
+const memberOptions = ref<{ label: string; value: string; protocol: string }[]>([])
+const members = ref<string[]>([])
+const loadingForm = ref(false)
+const loadingMembers = ref(false)
+const attached = ref(false)
+const editFarm = ref('')
+const membership = computed(
+  () => editingTable.value === 'pt_table' || editingTable.value === 'pt_group',
+)
+const memberChoices = computed(() =>
+  memberOptions.value.filter(
+    (option) => editingTable.value !== 'pt_table' || option.protocol === form.value.protocol,
+  ),
+)
 const scope = ref(false),
   conflict = ref('')
 const needsFarm = computed(() => scope.value && !nativeFarm.value)
@@ -56,6 +75,9 @@ const titles = computed(() => {
         'protocol',
         'target_type',
         'hostname',
+        'device_type',
+        'point_table_name',
+        'group',
         'dtype',
         'unit',
         'raw_unit',
@@ -114,7 +136,7 @@ const getInput = (input: Row) =>
     Object.entries(input).map(([key, v]) => [key, v === null ? null : valueText(v)]),
   )
 function start(row?: Row) {
-  if (!nativeDraft.value || loading.value || needsFarm.value) return
+  if (!nativeDraft.value || loading.value || needsFarm.value || (!row && props.blocked)) return
   current.value = row ? getInput(row) : undefined
   form.value = row
     ? getInput(row)
@@ -129,9 +151,20 @@ function start(row?: Row) {
                 ? '1'
                 : c.name === 'offset'
                   ? '0'
-                  : (defaults[table.value]?.[c.name] ?? ''),
+                  : table.value === 'inst_broker' && c.name === 'type'
+                    ? 'nats'
+                    : table.value === 'inst_broker' && c.name === 'port'
+                      ? '4222'
+                      : (defaults[table.value]?.[c.name] ?? ''),
         ]),
       )
+  editFarm.value = nativeFarm.value
+  loadingForm.value = true
+  loadingMembers.value =
+    props.guided === true && ['pt_table', 'pt_group', 'pt_point'].includes(table.value)
+  attached.value = false
+  memberOptions.value = []
+  members.value = []
   extra.value = {}
   baseUnit.value = { scale_to_base: '1', offset_to_base: '0' }
   children.value = undefined
@@ -147,6 +180,7 @@ watch(
   async ([open, t], _, onCleanup) => {
     const draft = editingVersion.value
     if (!open || !t || !draft) return
+    loadingForm.value = true
     let active = true
     onCleanup(() => {
       active = false
@@ -162,17 +196,95 @@ watch(
       const refs = [...columns, ...(child?.columns ?? [])].flatMap((c) =>
         c.reference ? [c.reference] : [],
       )
-      const next = await getOptions(draft, refs, nativeFarm.value)
+      const next = await getOptions(
+        draft,
+        refs,
+        editFarm.value,
+        form.value['protocol'] ?? undefined,
+      )
       if (active) options.value = next
+    } catch (e) {
+      if (active) conflict.value = e instanceof Error ? e.message : String(e)
+    } finally {
+      if (active) loadingForm.value = false
+    }
+  },
+)
+watch([opened, editingTable, editingVersion], async ([open, t, draft], _, onCleanup) => {
+  if (!open || !draft || !props.guided) return
+  let active = true
+  onCleanup(() => {
+    active = false
+  })
+  try {
+    if (t === 'pt_table' || t === 'pt_group') {
+      const result = await getMembership(draft, t, form.value, !!current.value)
+      if (active) {
+        memberOptions.value = result.options
+        members.value = result.selected
+      }
+    } else if (t === 'pt_point' && current.value) {
+      const locked = await pointAttached(draft, current.value)
+      if (active) attached.value = locked
+    }
+  } catch (e) {
+    if (active) conflict.value = e instanceof Error ? e.message : String(e)
+  } finally {
+    if (active) loadingMembers.value = false
+  }
+})
+watch(
+  () => form.value.model_id,
+  async (model, _, onCleanup) => {
+    const draft = editingVersion.value
+    if (
+      !props.guided ||
+      !opened.value ||
+      current.value ||
+      editingTable.value !== 'inst_device' ||
+      !draft ||
+      !model
+    )
+      return
+    let active = true
+    onCleanup(() => {
+      active = false
+    })
+    try {
+      const protocol = await getModelProtocol(draft, model)
+      const groups = await getOptions(draft, [['dev_group', 'group']], editFarm.value)
+      if (!active) return
+      if (protocol) form.value.protocol = protocol
+      const preferred = modelGroupName(model)
+      if (groups['dev_group.group']?.includes(preferred)) form.value.group = preferred
     } catch (e) {
       if (active) conflict.value = e instanceof Error ? e.message : String(e)
     }
   },
 )
+watch(
+  () => form.value.protocol,
+  (protocol, previous) => {
+    if (!opened.value || current.value || !previous || !protocol || !props.guided) return
+    if (editingTable.value === 'pt_point') form.value.raw_dtype = ''
+    if (editingTable.value === 'pt_table')
+      members.value = members.value.filter((v) =>
+        memberChoices.value.some((item) => item.value === v),
+      )
+  },
+)
 async function save() {
   const draft = editingVersion.value,
     t = editingTable.value
-  if (!draft || !t || busy.value) return
+  if (
+    !draft ||
+    !t ||
+    busy.value ||
+    loadingForm.value ||
+    loadingMembers.value ||
+    editFarm.value !== nativeFarm.value
+  )
+    return
   busy.value = true
   try {
     const next = await editConfig(draft, {
@@ -181,10 +293,15 @@ async function save() {
       current: current.value,
       child: children.value ? extra.value : undefined,
       baseUnit: newQuantity.value ? baseUnit.value : undefined,
+      modelFarm: props.guided && t === 'dev_model' ? editFarm.value : undefined,
+      members:
+        props.guided && membership.value
+          ? members.value.map((v) => JSON.parse(v) as PointIdentity)
+          : undefined,
     })
-    await persistNative(next, draft.hash)
+    if (next !== draft) await persistNative(next, draft.hash)
     opened.value = false
-    ElMessage.success('已写入原生 SQLite 草稿')
+    ElMessage.success(next === draft ? '没有修改' : '已写入原生 SQLite 草稿')
   } catch (error) {
     conflict.value = error instanceof Error ? error.message : String(error)
   } finally {
@@ -217,7 +334,11 @@ async function remove(row: Row) {
   <WorkbenchPanel v-if="table" compact :title="configTables[table]">
     <template #actions>
       <el-tag v-if="readonlyTables.has(table)" effect="plain" type="info">系统只读</el-tag>
-      <el-button v-else type="primary" :disabled="loading || needsFarm || !!error" @click="start()"
+      <el-button
+        v-else
+        type="primary"
+        :disabled="loading || needsFarm || !!error || blocked"
+        @click="start()"
         >新增</el-button
       >
     </template>
@@ -255,7 +376,13 @@ async function remove(row: Row) {
           show-overflow-tooltip
         >
           <template #default="{ row }">{{
-            c.name === 'enabled' ? (row[c.name] ? '启用' : '停用') : valueText(row[c.name]) || '—'
+            c.name === 'enabled'
+              ? row[c.name]
+                ? '启用'
+                : '停用'
+              : c.name === 'device_type'
+                ? (modelTypes[valueText(row[c.name])] ?? valueText(row[c.name]))
+                : valueText(row[c.name]) || '—'
           }}</template>
         </el-table-column>
         <el-table-column v-if="!readonlyTables.has(table)" label="操作" width="122" fixed="right">
@@ -275,20 +402,38 @@ async function remove(row: Row) {
     </template>
     <el-drawer
       v-model="opened"
+      append-to-body
       :title="(current ? '编辑' : '新增') + (editingTable ? configTables[editingTable] : '')"
       size="min(680px, 100vw)"
       :close-on-click-modal="false"
     >
       <el-alert v-if="conflict" :title="conflict" type="error" show-icon :closable="false" />
-      <el-form label-position="top">
+      <el-form v-loading="loadingForm" label-position="top">
+        <p v-if="guided && editingTable === 'dev_model' && !current" class="app-caption">
+          保存时会在当前风场建立或复用「{{
+            form.id ? modelGroupName(form.id) : '机型 · 型号编号'
+          }}」分组。
+        </p>
+        <p v-if="guided && editingTable === 'pt_point' && current" class="app-caption">
+          {{
+            attached
+              ? '该测点已被点表使用，定义和协议地址不可直接更改。'
+              : '测点定义不可直接更改；尚未加入点表，可更改协议地址。'
+          }}
+        </p>
         <NativeConfigFields
           :columns="editingCols"
+          :presets="guided"
           :values="form"
           :options="options"
           :editing="!!current"
           :free="newQuantity ? ['base_unit'] : []"
           :locked="[
             'farm_id',
+            ...(guided && editingTable === 'inst_broker' ? ['type'] : []),
+            ...(guided && editingTable === 'pt_point' && current
+              ? editingCols.map((c) => c.name)
+              : []),
             ...(editingTable && current && childTables[editingTable]
               ? ['protocol', 'target_type']
               : []),
@@ -298,11 +443,29 @@ async function remove(row: Row) {
           <el-divider content-position="left">{{ configTables[children.table] }}</el-divider>
           <NativeConfigFields
             :columns="children.columns"
+            :locked="attached ? children.columns.map((c) => c.name) : []"
             :values="extra"
             :options="options"
             :editing="!!current"
           />
         </template>
+        <el-form-item v-if="guided && membership" label="包含测点">
+          <el-select-v2
+            v-model="members"
+            :options="memberChoices"
+            :disabled="loadingForm || loadingMembers"
+            multiple
+            filterable
+            collapse-tags
+            collapse-tags-tooltip
+            :max-collapse-tags="3"
+            aria-label="包含测点"
+            style="width: 100%"
+            :placeholder="
+              memberChoices.length ? '按测点名或测点集查找' : '暂无可选测点，可先保存，再补充测点'
+            "
+          />
+        </el-form-item>
         <template v-if="newQuantity">
           <el-divider content-position="left">同时建立基准单位</el-divider>
           <NativeConfigFields :columns="unitFields" :values="baseUnit" :options="{}" />
@@ -310,7 +473,13 @@ async function remove(row: Row) {
       </el-form>
       <template #footer>
         <el-button @click="opened = false">取消</el-button>
-        <el-button :loading="busy" type="primary" @click="save">保存</el-button>
+        <el-button
+          :loading="busy"
+          :disabled="loadingForm || loadingMembers"
+          type="primary"
+          @click="save"
+          >保存</el-button
+        >
       </template>
     </el-drawer>
   </WorkbenchPanel>

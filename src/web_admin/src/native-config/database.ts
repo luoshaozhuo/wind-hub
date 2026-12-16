@@ -1,5 +1,6 @@
 import type { Database, Value } from 'sql.js'
 import { allowed, childKey, childTables, readonlyTables, type Table } from './catalog'
+import { modelGroupName } from './configMap'
 import resourceContracts from './contracts.json'
 import template10 from './template-1.0.0.sql?raw'
 import template21 from './template-2.1.0.sql?raw'
@@ -227,7 +228,14 @@ export function tableColumns(db: Database, table: Table): Column[] {
       required: required === 1 || Number(key) > 0,
       defaultSql: def === null ? null : String(def),
       key: Number(key),
-      reference: refs[String(name)],
+      reference:
+        table === 'inst_device' && name === 'group'
+          ? ['dev_group', 'group']
+          : table === 'pt_point' && name === 'raw_dtype'
+            ? ['meta_protocol_datatype', 'raw_dtype']
+            : table === 'inst_sink_ext_gateway' && name === 'gateway_id'
+              ? ['serv_gateway', 'id']
+              : refs[String(name)],
     }),
   )
 }
@@ -318,19 +326,24 @@ function keyWhere(cols: Column[], input: Input) {
 }
 function updateRow(db: Database, table: Table, input: Input, current?: Input) {
   const cols = tableColumns(db, table)
-  const chosen = cols.filter(
+  let chosen = cols.filter(
     (c) =>
       Object.prototype.hasOwnProperty.call(input, c.name) &&
       (!current || !c.key) &&
       (current || input[c.name] !== '' || c.defaultSql === null),
   )
+  const match = current && keyWhere(cols, current)
+  if (match) {
+    const old = rows(db, 'SELECT * FROM ' + quote(table) + ' WHERE ' + match.where, match.args)[0]
+    if (!old) throw Error('记录已不存在，请重新打开。')
+    chosen = chosen.filter((c) => !same(encode(c, input[c.name] ?? null), old[c.name]))
+  }
   const args = chosen.map((c) => encode(c, input[c.name] ?? null))
   chosen.forEach((c, i) => {
     if (c.required && args[i] === null) throw Error(c.name + ' 为必填项。')
   })
-  if (current) {
+  if (match) {
     if (!chosen.length) return
-    const match = keyWhere(cols, current)
     db.run(
       'UPDATE ' +
         quote(table) +
@@ -380,7 +393,12 @@ export async function related(file: Snapshot, table: Table, input: Input, carrie
     }
   })
 }
-export async function getOptions(file: Snapshot, refs: [string, string][], farm: string) {
+export async function getOptions(
+  file: Snapshot,
+  refs: [string, string][],
+  farm: string,
+  protocol?: string,
+) {
   return withDb(file, (db) =>
     Object.fromEntries(
       refs
@@ -388,7 +406,9 @@ export async function getOptions(file: Snapshot, refs: [string, string][], farm:
         .map(([table, key]) => {
           const cols = tableColumns(db, table as Table)
           if (!cols.some((c) => c.name === key)) return [table + '.' + key, []]
-          const filtered = farm && cols.some((c) => c.name === 'farm_id')
+          const filtered = cols.some((c) => c.name === 'farm_id')
+          const rawType = !!protocol && table === 'meta_protocol_datatype' && key === 'raw_dtype'
+          const filters = [...(filtered ? ['farm_id=?'] : []), ...(rawType ? ['protocol=?'] : [])]
           return [
             table + '.' + key,
             query(
@@ -397,11 +417,11 @@ export async function getOptions(file: Snapshot, refs: [string, string][], farm:
                 quote(key) +
                 ' FROM ' +
                 quote(table) +
-                (filtered ? ' WHERE farm_id=?' : '') +
+                (filters.length ? ' WHERE ' + filters.join(' AND ') : '') +
                 ' ORDER BY ' +
                 quote(key) +
                 ' LIMIT 3000',
-              filtered ? [farm] : [],
+              [...(filtered ? [farm] : []), ...(rawType ? [protocol] : [])],
             ).map((row) => valueText(row[0])),
           ]
         }),
@@ -414,6 +434,8 @@ export type Edit = {
   current?: Input
   child?: Input
   baseUnit?: Input
+  modelFarm?: string
+  members?: PointIdentity[]
   remove?: boolean
 }
 export async function editConfig(file: Snapshot, edit: Edit) {
@@ -428,12 +450,14 @@ export async function editConfig(file: Snapshot, edit: Edit) {
     db.run('PRAGMA foreign_keys=ON;BEGIN')
     const child = selectedChild(table, current ?? input),
       keys = childIdentity(table, current ?? input)
+    const before = Number(query(db, 'SELECT total_changes()')[0]?.[0])
     try {
       if (edit.remove && current) {
         if (child) {
           const match = keyWhere(tableColumns(db, child), keys)
           db.run('DELETE FROM ' + quote(child) + ' WHERE ' + match.where, match.args)
         }
+        if (table === 'pt_table' || table === 'pt_group') saveMembers(db, table, current, [])
         const match = keyWhere(tableColumns(db, table), current)
         db.run('DELETE FROM ' + quote(table) + ' WHERE ' + match.where, match.args)
       } else {
@@ -452,12 +476,27 @@ export async function editConfig(file: Snapshot, edit: Edit) {
             ).length !== 0
           updateRow(db, child, { ...edit.child, ...keys }, existing ? keys : undefined)
         }
+        if (table === 'dev_model' && !current && edit.modelFarm)
+          db.run(
+            'INSERT INTO dev_group ("group",description,farm_id) VALUES (?,?,?) ON CONFLICT(farm_id,"group") DO NOTHING',
+            [
+              modelGroupName(input.id ?? ''),
+              '设备型号：' + (input.name ?? input.id),
+              edit.modelFarm,
+            ],
+          )
+        if (edit.members && (table === 'pt_table' || table === 'pt_group'))
+          saveMembers(db, table, current ?? input, edit.members)
         if (table === 'meta_quantity' && !current && edit.baseUnit)
           updateRow(db, 'meta_unit', {
             ...edit.baseUnit,
             unit: input['base_unit'] ?? null,
             quantity: input['name'] ?? null,
           })
+      }
+      if (Number(query(db, 'SELECT total_changes()')[0]?.[0]) === before) {
+        db.run('ROLLBACK')
+        return file
       }
       basicIntegrity(db)
       if (file.version === '1.0.0')
@@ -473,4 +512,103 @@ export async function editConfig(file: Snapshot, edit: Edit) {
       throw error
     }
   })
+}
+
+export type PointIdentity = [name: string, set: string]
+type OwnerTable = 'pt_table' | 'pt_group'
+function memberTarget(table: OwnerTable, row: Input) {
+  return table === 'pt_table'
+    ? { table: 'pt_member', column: 'table_name', value: row.name ?? '' }
+    : { table: 'pt_point_group', column: 'group', value: row.group ?? '' }
+}
+function storedMembers(db: Database, table: OwnerTable, row: Input): PointIdentity[] {
+  const target = memberTarget(table, row)
+  return query(
+    db,
+    'SELECT point_name,point_set_id FROM ' +
+      quote(target.table) +
+      ' WHERE ' +
+      quote(target.column) +
+      '=? ORDER BY point_name,point_set_id',
+    [target.value],
+  ).map(([name, set]) => [String(name), String(set)])
+}
+function saveMembers(db: Database, table: OwnerTable, row: Input, members: PointIdentity[]) {
+  const target = memberTarget(table, row)
+  const old = storedMembers(db, table, row)
+  const existing = new Set(old.map((v) => JSON.stringify(v)))
+  const wanted = new Map(members.map((v) => [JSON.stringify(v), v]))
+  for (const pair of old)
+    if (!wanted.has(JSON.stringify(pair)))
+      db.run(
+        'DELETE FROM ' +
+          quote(target.table) +
+          ' WHERE ' +
+          quote(target.column) +
+          '=? AND point_name=? AND point_set_id=?',
+        [target.value, ...pair],
+      )
+  for (const [key, pair] of wanted)
+    if (!existing.has(key))
+      db.run(
+        'INSERT INTO ' +
+          quote(target.table) +
+          ' (' +
+          quote(target.column) +
+          ',point_name,point_set_id) VALUES (?,?,?)',
+        [target.value, ...pair],
+      )
+}
+export function getMembership(file: Snapshot, table: OwnerTable, row: Input, carried: boolean) {
+  return withDb(file, (db) => ({
+    selected: carried ? storedMembers(db, table, row).map((v) => JSON.stringify(v)) : [],
+    options: query(
+      db,
+      'SELECT p.name,p.set_id,s.name,p.protocol FROM pt_point p JOIN pt_set s ON p.set_id=s.id ORDER BY p.name,p.set_id',
+    ).map(([name, set, label, protocol]) => ({
+      value: JSON.stringify([name, set]),
+      label: String(name) + ' · ' + String(label) + ' (' + String(set) + ')',
+      protocol: String(protocol),
+    })),
+  }))
+}
+export function pointAttached(file: Snapshot, row: Input) {
+  return withDb(
+    file,
+    (db) =>
+      !!query(db, 'SELECT 1 FROM pt_member WHERE point_name=? AND point_set_id=? LIMIT 1', [
+        row.name ?? '',
+        row.set_id ?? '',
+      ]).length,
+  )
+}
+export function getModelProtocol(file: Snapshot, model: string) {
+  return withDb(file, (db) =>
+    valueText(
+      query(
+        db,
+        'SELECT t.protocol FROM dev_model m JOIN pt_table t ON t.name=m.point_table_name WHERE m.id=?',
+        [model],
+      )[0]?.[0],
+    ),
+  )
+}
+export function getConfigCounts(file: Snapshot, tables: readonly Table[], farm: string) {
+  return withDb(file, (db) =>
+    Object.fromEntries(
+      [...new Set(tables)].map((table) => {
+        const scoped = tableColumns(db, table).some((c) => c.name === 'farm_id')
+        return [
+          table,
+          Number(
+            query(
+              db,
+              'SELECT count(*) FROM ' + quote(table) + (scoped ? ' WHERE farm_id=?' : ''),
+              scoped ? [farm] : [],
+            )[0]?.[0],
+          ),
+        ]
+      }),
+    ),
+  )
 }

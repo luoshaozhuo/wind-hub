@@ -536,6 +536,9 @@ const canNotify = computed(
       <div class="db-identity">
         <div class="db-summary">
           <span class="app-caption">DB Hash</span>
+          <el-tag v-if="native" size="small" effect="plain" type="info"
+            >DB 版本 {{ native.version }}</el-tag
+          >
           <el-tag
             v-if="database && activeSite"
             size="small"

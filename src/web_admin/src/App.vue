@@ -3,7 +3,8 @@ import { Expand, Fold } from '@element-plus/icons-vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import OverviewPage from './pages/OverviewPage.vue'
 import NativeConfigTable from './native-config/NativeConfigTable.vue'
-import { dictionaries, points as nativePoints, taskTable } from './native-config/catalog'
+import { taskTable } from './native-config/catalog'
+import ConfigRelationshipMap from './native-config/ConfigRelationshipMap.vue'
 import {
   initializeNative,
   nativeDraft,
@@ -106,7 +107,13 @@ async function reenterPreview() {
   }
 }
 const selectedSite = ref('')
-const configurationTab = ref(location.value.configurationTab ?? 'project')
+const configurationTab = ref(location.value.configurationTab ? 'map' : 'project')
+const legacyMapNodes = { 'device-types': 'models', points: 'tables', devices: 'devices' }
+const mapInitial = computed(() =>
+  location.value.configurationTab && location.value.configurationTab !== 'map'
+    ? legacyMapNodes[location.value.configurationTab]
+    : '',
+)
 const taskTab = computed(() => location.value.taskTab ?? 'collect')
 const lastPage: Partial<Record<WorkspaceId, PageId>> = {}
 const workspace = computed(() => location.value.workspace)
@@ -117,8 +124,7 @@ const audit = useAuditPreview()
 const auditAttempt = useAuditAttempt()
 const governanceSection = computed(() => {
   if (WORKBENCH_MOCK && menu.value === 'Config') {
-    if (configurationTab.value === 'device-types') return '设备类型'
-    if (configurationTab.value === 'points') return '测点配置'
+    if (configurationTab.value === 'map') return '基本配置'
   }
   if (WORKBENCH_MOCK && menu.value === 'TaskConfig')
     return taskConfigTabs.find(([key]) => key === taskTab.value)?.[1]
@@ -192,6 +198,12 @@ const seededSiteView = computed(
 const { connecting, apiError, retry, settingsPending } = useServerSnapshot(
   computed(() => !signedOut.value && (!siteScoped.value || Boolean(activeSite.value))),
 )
+function setConfigTab(tab: string | number) {
+  if (!WORKBENCH_MOCK || menu.value !== 'Config') return
+  const path = tab === 'map' && !farmLocked.value ? '#/admin/Config/map' : '#/admin/Config'
+  if (window.location.hash !== path) window.history.pushState(null, '', path)
+  syncLocation()
+}
 function openSiteConfig() {
   configurationTab.value = 'project'
   navigate('admin', WORKBENCH_MOCK ? 'Config' : 'Settings')
@@ -204,7 +216,8 @@ const syncLocation = () => {
   const next = guarded?.target ?? readLocation()
   if (guarded?.redirect) window.history.replaceState(null, '', '#/admin/Config')
   if (farmLocked.value) configurationTab.value = 'project'
-  else if (next.configurationTab) configurationTab.value = next.configurationTab
+  else if (next.page === 'Config')
+    configurationTab.value = next.configurationTab ? 'map' : 'project'
   location.value = next
   lastPage[workspace.value.id] = menu.value
   mobileNavOpen.value = false
@@ -463,7 +476,7 @@ const energySection = computed(() =>
                 管理当前风场的项目、类型与分组、测点和设备实例。
               </p>
             </header>
-            <el-tabs v-model="configurationTab" aria-label="配置视图">
+            <el-tabs v-model="configurationTab" aria-label="配置视图" @tab-change="setConfigTab">
               <el-tab-pane :label="WORKBENCH_MOCK ? '项目设定' : '项目配置'" name="project" lazy>
                 <ProjectSettingsPage
                   v-if="WORKBENCH_MOCK && configurationTab === 'project'"
@@ -475,82 +488,19 @@ const energySection = computed(() =>
               </el-tab-pane>
               <el-tab-pane
                 v-if="WORKBENCH_MOCK"
-                label="数据字典"
-                name="dictionary"
+                label="配置关系图"
+                name="map"
                 :disabled="farmLocked"
                 lazy
               >
-                <NativeConfigTable
-                  v-if="nativeActive && configurationTab === 'dictionary'"
-                  :tables="dictionaries"
-                />
-                <el-empty
-                  v-else
-                  description="先到项目设定打开或新建原生配置库，维护业务点、单位和物理量。"
-                  :image-size="52"
-                >
-                  <el-button type="primary" plain @click="openSiteConfig">前往项目设定</el-button>
-                </el-empty>
-              </el-tab-pane>
-              <el-tab-pane
-                v-if="WORKBENCH_MOCK"
-                label="类型与分组"
-                name="device-types"
-                :disabled="farmLocked"
-                lazy
-              >
-                <NativeConfigTable
-                  v-if="nativeActive && configurationTab === 'device-types'"
-                  :tables="['dev_model', 'dev_group']"
-                />
-                <ConfigDraftEditor
-                  v-else-if="configurationTab === 'device-types'"
-                  :key="activeSite"
+                <ConfigRelationshipMap
+                  v-if="!farmLocked && configurationTab === 'map'"
                   :farm="activeSite"
                   :base="configStore.systemInfo.siteId.trim()"
-                  :tables="['device_types', 'device_models', 'point_groups', 'device_groups']"
+                  :native="nativeActive"
+                  :initial="mapInitial"
+                  @project="openSiteConfig"
                 />
-              </el-tab-pane>
-              <el-tab-pane
-                v-if="WORKBENCH_MOCK"
-                label="测点配置"
-                name="points"
-                :disabled="farmLocked"
-                lazy
-              >
-                <NativeConfigTable
-                  v-if="nativeActive && configurationTab === 'points'"
-                  :tables="nativePoints"
-                />
-                <template v-else-if="configurationTab === 'points'">
-                  <ConfigDraftEditor
-                    :key="activeSite"
-                    :farm="activeSite"
-                    :base="configStore.systemInfo.siteId.trim()"
-                    :tables="['point_tables']"
-                    drill-points
-                  />
-                </template>
-              </el-tab-pane>
-              <el-tab-pane
-                v-if="WORKBENCH_MOCK"
-                label="设备实例"
-                name="devices"
-                :disabled="farmLocked"
-                lazy
-              >
-                <NativeConfigTable
-                  v-if="nativeActive && configurationTab === 'devices'"
-                  :tables="['inst_device']"
-                />
-                <template v-else-if="configurationTab === 'devices'">
-                  <ConfigDraftEditor
-                    :key="activeSite"
-                    :farm="activeSite"
-                    :base="configStore.systemInfo.siteId.trim()"
-                    :tables="['instances']"
-                  />
-                </template>
               </el-tab-pane>
             </el-tabs>
           </section>

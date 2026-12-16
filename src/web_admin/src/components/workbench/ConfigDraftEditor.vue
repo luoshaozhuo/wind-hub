@@ -34,6 +34,7 @@ const props = defineProps<{
   base: string
   tables: DraftTable[]
   drillPoints?: boolean
+  guided?: boolean
 }>()
 const store = useConfigStore()
 const record = useAuditAttempt()
@@ -62,7 +63,19 @@ const serverRows = computed<DraftRow[]>(() =>
   })),
 )
 const schema = computed(() => draftSchema[table.value])
-const data = computed(() => workingFarmRows(props.farm, props.base, store))
+const data = computed(() => {
+  const rows = workingFarmRows(props.farm, props.base, store)
+  if (!props.guided || getFarmDraft(props.farm)?.native) return rows
+  return {
+    ...rows,
+    device_types: [
+      ...rows.device_types,
+      ...Object.entries({ turbine: '风力发电机', pv: '光伏', pcs: '储能' })
+        .filter(([id]) => !rows.device_types.some((row) => row.id === id))
+        .map(([id, name]) => ({ id, name })),
+    ],
+  }
+})
 const native = computed(() => getFarmDraft(props.farm)?.native === true)
 const editable = computed(
   () =>
@@ -406,7 +419,16 @@ async function persist(
     if (action === '新增') next.push(row)
     else if (action === '删除') next.splice(index, 1)
     else next[index] = row
-    await saveFarmDraft(farm, { ...current, [name]: next }, undefined, pointCatalog.value)
+    const updated = { ...current, [name]: next }
+    if (props.guided && action === '新增' && name === 'device_models') {
+      const id = 'model_' + row.id?.trim()
+      if (!current.device_groups.some((group) => group.id === id))
+        updated.device_groups = [
+          ...current.device_groups,
+          { id, name: '机型 · ' + row.name, type_id: row.type_id ?? '' },
+        ]
+    }
+    await saveFarmDraft(farm, updated, undefined, pointCatalog.value)
     log('成功')
     ElMessage.success('已保存到当前风场 DB')
     open.value = false

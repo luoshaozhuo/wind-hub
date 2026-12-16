@@ -68,8 +68,6 @@ export const dictionaries = [
   'meta_iec104_cot',
 ] as const
 export const services = [
-  'inst_broker',
-  'inst_sink',
   'serv_collector',
   'serv_sink',
   'serv_gateway',

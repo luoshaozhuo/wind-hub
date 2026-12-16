@@ -57,7 +57,7 @@ export const taskConfigTabs = [
 export type TaskConfigTab = (typeof taskConfigTabs)[number][0]
 
 export function resolveAdminPreviewLocation(hash: string): ReturnType<typeof resolveLocation> & {
-  configurationTab?: NonNullable<ReturnType<typeof legacyConfigurationTab>>
+  configurationTab?: NonNullable<ReturnType<typeof legacyConfigurationTab>> | 'map'
   taskTab?: TaskConfigTab
 } {
   const next = resolveLocation(hash)
@@ -72,7 +72,8 @@ export function resolveAdminPreviewLocation(hash: string): ReturnType<typeof res
             : (taskConfigTabs.find(([key]) => key === tab)?.[0] ?? 'collect')
       return { ...next, page: 'TaskConfig' as const, taskTab }
     }
-    const configurationTab = legacyConfigurationTab(next.page)
+    const configurationTab =
+      next.page === 'Config' && tab === 'map' ? 'map' : legacyConfigurationTab(next.page)
     if (configurationTab) return { ...next, page: 'Config' as const, configurationTab }
   }
   return next
