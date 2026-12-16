@@ -177,3 +177,7 @@ WH_HISTORY 在原流上修改为 File、Limits、DiscardOld，保留正数 MaxAg
 DiscardNew，容量及保留期须与活动配置一致。切勿删除流或 Durable。启动前确认具备
 Consumer 更新权限，核对原过滤条件及游标。Sink 仅原位调整 MaxAckPending。
 核查 SOURCE_RETENTION_RISK 时按过滤范围和数据身份对账，序号差不能直接计作丢数。
+
+Redis 实时出口使用单实例同库会话隔离。ACL 须允许 EVAL、GET、SET、TIME
+及所配置的 AUTH/SELECT，允许访问数据键和 <namespace>:__wh_session__:<随机标识>。
+会话键自动过期，禁止将它作为测点读取或手工恢复旧值。
