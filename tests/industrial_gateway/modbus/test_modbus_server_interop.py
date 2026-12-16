@@ -7,14 +7,32 @@ requests, authorization, concurrency, reconnect and resource release.
 from __future__ import annotations
 
 import asyncio
+import socket
+import time
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 from pymodbus.client import AsyncModbusTcpClient
+from pymodbus.constants import ExcCodes
 from pymodbus.pdu import ExceptionResponse
 
+from industrial_gateway.application.runtime import GatewayApplicationRuntime
 from industrial_gateway.application.variable_store import VariableStore
 from industrial_gateway.infrastructure.adapters.inbound.modbus.codec import RegisterMapping
 from industrial_gateway.infrastructure.adapters.inbound.modbus.server import DeviceModbusServer
+from industrial_gateway.infrastructure.config.resolution import (
+    ResolvedGateway,
+    ResolvedServer,
+    ResolvedVariable,
+)
+from industrial_gateway.infrastructure.config.schema import (
+    ControlTarget,
+    ServerConfig,
+    ServerControl,
+    TargetMapping,
+)
+from industrial_gateway.infrastructure.runtime import _make_listener
 from tests.industrial_gateway.protocol_helpers import WriteCapture, free_port
 
 pytestmark = pytest.mark.module
@@ -282,3 +300,116 @@ async def test_repeated_multi_writes_emit_per_point_events() -> None:
             client.close()
     finally:
         await endpoint.stop()
+
+
+def _control_runtime(port: int) -> GatewayApplicationRuntime:
+    """真实监听及生命周期，仅隔离 Commander 出口与遥测。"""
+    settings = ServerConfig(
+        server_id="g1",
+        device_id="dev1",
+        listen_host="127.0.0.1",
+        listen_port=port,
+        desired_state="START",
+        control=ServerControl(
+            enabled=True,
+            target=ControlTarget(
+                kind="commander",
+                endpoint="127.0.0.1:50052",
+                token_env="WIND_HUB_GATEWAY_COMMANDER_TOKEN",
+                request_timeout_ms=250,
+            ),
+            mappings=(TargetMapping(variable_id="status_word", target_point_id="target"),),
+        ),
+    )
+    resolved = ResolvedServer(
+        settings=settings,
+        protocol="modbus",
+        unit_id=UNIT,
+        variables={
+            "status_word": ResolvedVariable(
+                variable_id="status_word", data_type="uint16", address={}
+            )
+        },
+        registers=(_mappings()[2],),
+    )
+    return GatewayApplicationRuntime(
+        ResolvedGateway(service=SimpleNamespace(), servers={"g1": resolved}, revision="test"),
+        build_listener=_make_listener,
+        build_forwarder=lambda *_: Mock(
+            start=AsyncMock(), stop=AsyncMock(), capture=Mock(return_value=True)
+        ),
+        observability=Mock(stop=AsyncMock()),
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("pause_seconds", [0.35, 2.2])
+async def test_stall_rejects_existing_and_pending_tcp_writes_before_watchdog_restart(
+    pause_seconds: float,
+) -> None:
+    """暂停时已连接与尚未 accept 的两路 FC16 均不得在恢复后转发。"""
+    port = free_port()
+    runtime = _control_runtime(port)
+    await runtime.start()
+    instance = runtime.instances["g1"]
+    address = ("127.0.0.1", port)
+    request = bytes.fromhex("0040 0000 0009 07 10 0004 0001 02 002a")
+    try:
+        with socket.create_connection(address, timeout=1) as old:
+            # 空闲时间超过控制超时，但循环心跳仍在正常调度。
+            await asyncio.sleep(0.45)
+            assert instance.protocol_server.is_serving
+            # 同步阻塞事件循环，内核仍可完成握手、缓存请求。
+            with socket.create_connection(address, timeout=1) as pending:
+                old.sendall(request * 2)
+                pending.sendall(request * 2)
+                time.sleep(pause_seconds)
+                async with asyncio.timeout(6):
+                    while (
+                        instance.lifecycle.status.restart_count == 0
+                        or not instance.protocol_server.is_serving
+                    ):
+                        await asyncio.sleep(0.02)
+                for conn in (old, pending):
+                    try:
+                        received = await asyncio.to_thread(conn.recv, 32)
+                    except ConnectionResetError:
+                        continue
+                    assert received == b""
+        assert not runtime.write_events
+        assert instance.store.read("status_word").value is None
+        runtime.forwarders["g1"].capture.assert_not_called()
+        client = AsyncModbusTcpClient("127.0.0.1", port=port, timeout=1, retries=0)
+        try:
+            assert await client.connect()
+            for _ in range(2):
+                _check(await client.write_registers(4, [42], device_id=UNIT))
+            assert instance.store.read("status_word").value == 42
+            assert len(runtime.write_events) == 2
+            assert runtime.forwarders["g1"].capture.call_count == 2
+        finally:
+            client.close()
+    finally:
+        await runtime.stop()
+
+
+@pytest.mark.asyncio
+async def test_stall_fences_write_waiting_for_lock_and_stop_prevents_restart() -> None:
+    runtime = _control_runtime(free_port())
+    await runtime.start()
+    listener = runtime.instances["g1"].protocol_server
+    assert isinstance(listener, DeviceModbusServer)
+    try:
+        async with listener._access_lock:
+            task = asyncio.create_task(listener._handle_access(6, 4, 4, 1, [0], [42]))
+            await asyncio.sleep(0)
+            assert not task.done()
+            time.sleep(0.35)
+        assert await task == ExcCodes.DEVICE_FAILURE
+        assert not runtime.write_events
+        await runtime.stop_server("g1")
+        await asyncio.sleep(2.1)
+        assert not listener.is_serving
+        assert runtime.instances["g1"].lifecycle.status.restart_count == 0
+    finally:
+        await runtime.stop()
