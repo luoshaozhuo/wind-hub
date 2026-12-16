@@ -68,6 +68,22 @@ def reconcile_persisted(
         unused.remove(selected)
         matched += 1
 
+    def nearest(item: dict[str, Any]) -> dict[str, Any] | None:
+        same = (
+            row
+            for row in indexed
+            if row["device_id"] == item["device_id"] and row["point_id"] == item["point_id"]
+        )
+        row = min(same, key=lambda r: abs(r["time"] - item["time"]), default=None)
+        if row is None:
+            return None
+        return {
+            "time": row["time"].isoformat(),
+            "delta_ms": (row["time"] - item["time"]).total_seconds() * 1000,
+            "quality": row["quality"],
+            "value": row["value"],
+        }
+
     assert matched + len(unmatched) == len(truth)
     return {
         "truth_count": len(truth),
@@ -82,6 +98,7 @@ def reconcile_persisted(
                 "device_id": item["device_id"],
                 "point_id": item["point_id"],
                 "source_time": item["time"].isoformat(),
+                "nearest_observation": nearest(item),
                 "value": item["value"],
                 "quality": item["quality"],
             }

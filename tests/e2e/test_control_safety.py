@@ -60,26 +60,37 @@ def _write(dcems: dict[str, Any], token: str, point: str, value: float) -> dict[
     return response
 
 
+def _ingress_times(
+    events: list[Any], gateway_id: str, point: str, baseline: set[str], since: datetime
+) -> dict[str, str]:
+    """按实际 G1 时标关联请求，不能把 UUID 排序当作先后顺序。"""
+    times: dict[str, str] = {}
+    for event in events:
+        for identity in _new_requests([event], gateway_id, point, baseline, since):
+            stamp = event.timestamp.ToDatetime(tzinfo=UTC).isoformat(timespec="microseconds")
+            times[identity] = min(stamp, times.get(identity, stamp))
+    return times
+
+
 def _concurrent_requests(
     gateway: dict[str, Any], baseline: set[str], issued_at: datetime, point: str
-) -> list[str]:
-    # 两条请求可能分批可见，历史事件也可能滚出查询窗口。
+) -> dict[str, str]:
     deadline = time.monotonic() + 40
-    seen: set[str] = set()
+    seen: dict[str, str] = {}
     while time.monotonic() < deadline:
-        seen.update(
-            _new_requests(
-                _events(gateway, "protocol write event"),
-                gateway["gateway_id"],
-                point,
-                baseline,
-                issued_at,
-            )
+        page = _ingress_times(
+            _events(gateway, "protocol write event"),
+            gateway["gateway_id"],
+            point,
+            baseline,
+            issued_at,
         )
+        for identity, stamp in page.items():
+            seen[identity] = min(stamp, seen.get(identity, stamp))
         if len(seen) >= 2:
             break
         time.sleep(0.5)
-    return sorted(seen)
+    return dict(sorted(seen.items(), key=lambda item: item[1]))
 
 
 def _actual_feedback(
@@ -138,10 +149,14 @@ def test_ctrl07_concurrent_dcems_issuance_obeys_fencing_and_identity(
                 # 写入结果未知，禁止重发，继续收集两路执行证据。
                 responses.append(None)
 
-    requests = _concurrent_requests(gateway, baseline, issued_at, point)
+    ingress_times = _concurrent_requests(gateway, baseline, issued_at, point)
+    requests = list(ingress_times)
     proof = evidence_dir / "ctrl07-execution.json"
     evidence: dict[str, Any] = {
         "requests": requests,
+        "generation": running_generation,
+        "issued_at": issued_at.isoformat(),
+        "ingress_times": ingress_times,
         "timeouts": [i for i, response in enumerate(responses) if response is None],
     }
     proof.write_text(json.dumps(evidence, indent=2), encoding="utf-8")
@@ -149,6 +164,8 @@ def test_ctrl07_concurrent_dcems_issuance_obeys_fencing_and_identity(
     outcomes = [
         _settled(config["commander"], request_id, ingress=gateway) for request_id in requests
     ]
+    evidence["receipts"] = [_command_evidence(outcome) for outcome in outcomes]
+    proof.write_text(json.dumps(evidence, indent=2), encoding="utf-8")
     for outcome in outcomes:
         _verify_route(outcome, route)
     applied_commands = [
@@ -160,10 +177,17 @@ def test_ctrl07_concurrent_dcems_issuance_obeys_fencing_and_identity(
     # 失败也须保存两次实际请求及 DG 执行步，区分先后执行和同一步重复执行。
     records: list[dict[str, Any]] = []
     evidence["commands"] = records
+    owners = {
+        command.command_id: outcome.request_id
+        for outcome in outcomes
+        for command in outcome.commands
+    }
+    assert len(owners) == len(outcomes) and "" not in owners, "missing or reused command identity"
     for command in applied_commands:
         records.append(
             {
                 "command_id": command.command_id,
+                "request_id": owners[command.command_id],
                 "device_id": command.device_id,
                 "point_id": command.point_id,
                 "settled": command.io_settled,
@@ -179,9 +203,12 @@ def test_ctrl07_concurrent_dcems_issuance_obeys_fencing_and_identity(
             )
             record["effective_step"] = result.effective_step
             proof.write_text(json.dumps(evidence, indent=2), encoding="utf-8")
+    steps = [record["effective_step"] for record in records]
+    evidence["same_execution_step"] = len(steps) != len(set(steps))
+    proof.write_text(json.dumps(evidence, indent=2), encoding="utf-8")
     assert len(applied_commands) <= int(
         case["max_applied"]
-    ), "concurrent same-device control escaped arbitration/fencing"
+    ), "applied count exceeds manifest max_applied; inspect ingress and DG steps"
     assert applied_commands, "both actual DCEMS commands failed without recovery"
     assert all(command.io_settled for command in applied_commands)
 
@@ -290,8 +317,10 @@ def test_ctrl08_paused_gateway_cannot_apply_stale_oem_write(
         except TimeoutError:
             # 不重发不确定写入，仍执行恢复后陈旧命令检查。
             response = None
+        api_finished_at = datetime.now(UTC)
         time.sleep(hold)
     finally:
+        resume_requested_at = datetime.now(UTC)
         _recover(container, project)
     recovered_at = datetime.now(UTC)
     # 整个观察窗口必须可追溯到暂停前的事件。重启或环形缓冲覆盖不能证明零写入。
@@ -310,7 +339,15 @@ def test_ctrl08_paused_gateway_cannot_apply_stale_oem_write(
         if event.source == gateway["gateway_id"] and event.message.startswith("forward "):
             request_id = event.message.partition(": ")[2].split(" ", 1)[0]
             if request_id in target_ids:
-                forwards.append({"request_id": request_id, "state": event.error_code})
+                forwards.append(
+                    {
+                        "request_id": request_id,
+                        "state": event.error_code,
+                        "timestamp": event.timestamp.ToJsonString()
+                        if event.HasField("timestamp")
+                        else None,
+                    }
+                )
     (evidence_dir / "ctrl08-ingress.json").write_text(
         json.dumps(
             {
@@ -321,6 +358,11 @@ def test_ctrl08_paused_gateway_cannot_apply_stale_oem_write(
                 "target": route,
                 "recovered_at": recovered_at.isoformat(),
                 "history_retained": retained,
+                "api_finished_at": api_finished_at.isoformat(),
+                "resume_requested_at": resume_requested_at.isoformat(),
+                "ingress_times": _ingress_times(
+                    writes, gateway["gateway_id"], case["point"], prior, issued_at
+                ),
                 "receipts": _outage_results(config, running_generation, requests),
                 "api_code": response.get("code") if response is not None else "TIMEOUT",
                 "all_new_writes": len(writes),

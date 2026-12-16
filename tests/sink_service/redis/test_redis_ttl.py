@@ -15,7 +15,12 @@ from uuid import uuid4
 import pytest
 
 from sink_service.application.delivery_point import DeliveryPoint
-from sink_service.infrastructure.adapters.outbound.realtime_adapters import RedisOutput
+from sink_service.application.output_quota import OutputQuota
+from sink_service.infrastructure.adapters.outbound.realtime_adapters import (
+    _REDIS_BATCH_CAS,
+    RedisOutput,
+)
+from sink_service.infrastructure.realtime_runtime import _SerializedTarget
 from tests.support.redis_client import RedisTestClient, parse_address
 
 pytestmark = [
@@ -192,3 +197,46 @@ async def test_redis_preserves_non_good_quality(redis_service: str, quality: str
         assert stored["quality"] == quality
         assert stored["sample_id"] == sample.sample_id
         assert stored["value"] == sample.value
+
+
+async def test_unknown_requires_server_fence_before_next_sample(
+    redis_service: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """回执丢失后旧连接的迟到脚本不能写入，下一批可自动恢复。"""
+    async with _Chain(redis_service) as chain:
+        quota = OutputQuota(
+            global_capacity=1, sink_capacities={"a": 1}, endpoints={"a": redis_service}
+        )
+        target = _SerializedTarget(chain.writer, timeout_ms=2000, quota=quota, sink_id="a")
+        base = datetime.now(UTC)
+        token = chain.writer._token
+        receive = chain.writer._integer_array
+
+        async def lost_ack(count: int) -> None:
+            await receive(count)
+            raise TimeoutError("reply lost")
+
+        with monkeypatch.context() as patch:
+            patch.setattr(chain.writer, "_integer_array", lost_ack)
+            receipt = await target.write_batch((_sample(sample_time=base),))
+        assert receipt.native_unknown and not receipt.delivered and not receipt.settled
+        await quota.require_safe_shutdown()
+        assert chain.writer._token != token
+        with pytest.raises(RuntimeError, match="STALE_SESSION"):
+            await chain.reader._request(
+                "EVAL",
+                _REDIS_BATCH_CAS,
+                "2",
+                chain.key(),
+                chain.writer._session_key,
+                "{}",
+                "9999",
+                "old",
+                "",
+                token,
+            )
+        assert await chain.value() == 1.0
+        fresh = _sample(sample_time=base + timedelta(milliseconds=1), value=2.0, sample_id="fresh")
+        assert (await target.write_batch((fresh,))).delivered == (0,)
+        assert await chain.value() == 2.0
+        await quota.require_safe_shutdown()

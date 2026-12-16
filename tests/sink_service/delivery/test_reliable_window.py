@@ -324,3 +324,45 @@ async def test_full_window_jetstream_to_producer_confirmation(engine, nats_servi
         assert (
             after.num_pending == after.num_ack_pending == 0 and after.ack_floor.stream_seq == 1024
         )
+
+
+async def test_expired_pull_cannot_ack_late_response_or_reuse_inbox():
+    """首窗超时后，迟到消息仍归 Broker，后续独立拉取按实际投递逐条确认。"""
+    from unittest.mock import Mock
+
+    late = SimpleNamespace(
+        data=b"old",
+        subject="x",
+        headers={},
+        reply="old",
+        ack_sync=AsyncMock(),
+        metadata=SimpleNamespace(num_pending=0, num_delivered=2, timestamp=None),
+    )
+    fresh = SimpleNamespace(
+        data=b"new",
+        subject="x",
+        headers={},
+        reply="new",
+        ack_sync=AsyncMock(),
+        metadata=SimpleNamespace(num_pending=0, num_delivered=1, timestamp=None),
+    )
+    first = AsyncMock()
+    first.next_msg.side_effect = TimeoutError()
+    second = AsyncMock()
+    second.next_msg.side_effect = [fresh, late]
+    client = SimpleNamespace(
+        is_connected=True,
+        new_inbox=Mock(side_effect=["i1", "i2"]),
+        subscribe=AsyncMock(side_effect=[first, second]),
+        publish=AsyncMock(),
+    )
+    pull = BoundedPull(client, "history", "consumer", messages=2, size=4096, wait_ms=100)
+    assert await pull.fetch() == []
+    first.unsubscribe.assert_awaited_once()
+    messages = await pull.fetch()
+    assert [m.data for m in messages] == [b"new", b"old"]
+    assert [c.kwargs["reply"] for c in client.publish.await_args_list] == ["i1", "i2"]
+    await messages[0].ack(1)
+    late.ack_sync.assert_not_awaited()
+    await messages[1].ack(1)
+    late.ack_sync.assert_awaited_once()

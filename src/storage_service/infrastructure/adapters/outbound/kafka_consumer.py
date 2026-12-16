@@ -36,6 +36,7 @@ _LOG = logging.getLogger(__name__)
 class _AssignedPartition:
     offsets: PartitionOffsets
     generation: int
+    committed_next_offset: int
     blocked: bool = False
 
 
@@ -149,6 +150,7 @@ class KafkaStorageConsumer:
             # position; otherwise its already-polled suffix can skip records.
             self._consumer.seek(tp, committed)
             current = _AssignedPartition(
+                committed_next_offset=committed,
                 offsets=PartitionOffsets(
                     partition=tp.partition,
                     generation=self._generation,
@@ -449,6 +451,7 @@ class KafkaStorageConsumer:
             ):
                 return
             self._retry_failures.pop(tp, None)
+            state.committed_next_offset = state.offsets.next_commit_offset
             self._metrics.record_confirmed_records(state.offsets.next_commit_offset - retry_cursor)
             target = self._replay_targets.get(tp)
             if target is not None and state.offsets.next_commit_offset >= target:
@@ -779,16 +782,22 @@ class KafkaStorageConsumer:
         self,
     ) -> list[tuple[str, int, int, int, int, str, int | None, str]]:
         """Read broker end offsets for observed lag; never silently report zero lag."""
-        assignments = list(self._assignments)
+        owners = self._assignments.copy()
+        assignments = list(owners)
         if not assignments:
             return []
         last = await self._consumer.end_offsets(assignments)
+        # 查询期间发生重分配时不得将旧末端水位拼接到新一代提交位置。
+        if len(owners) != len(self._assignments) or any(
+            self._assignments.get(tp) is not owner for tp, owner in owners.items()
+        ):
+            return []
         result: list[tuple[str, int, int, int, int, str, int | None, str]] = []
         for tp in assignments:
             entry = self._assignments.get(tp)
             if entry is None:
                 continue
-            next_offset = entry.offsets.next_commit_offset
+            next_offset = entry.committed_next_offset
             end_offset = last[tp]
             blocked = self._metadata.get_blocked_partition(tp.topic, tp.partition)
             result.append(

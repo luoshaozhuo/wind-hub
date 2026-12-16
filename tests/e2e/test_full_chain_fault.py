@@ -57,15 +57,46 @@ def _progress(stats: storage.GetStorageStatsResponse) -> dict[str, Any]:
         "schema_conflicts": stats.schema_conflicts_total,
         "partitions": [
             {
+                "topic": p.topic,
+                "epoch": p.assignment_epoch,
                 "partition": p.partition,
                 "committed": p.committed_next_offset,
                 "confirmed": p.last_confirmed_offset,
                 "lag": p.lag,
                 "block": p.block_reason,
+                "blocked_offset": p.blocked_offset if p.HasField("blocked_offset") else None,
             }
             for p in stats.partitions
         ],
     }
+
+
+def _watermarks(stats: storage.GetStorageStatsResponse) -> dict[tuple[str, int], int]:
+    """提取各分区下一偏移量，拒绝空分配、重复分区及无效游标。"""
+    marks: dict[tuple[str, int], int] = {}
+    for p in stats.partitions:
+        key = (p.topic, p.partition)
+        if not p.topic or p.partition < 0 or p.committed_next_offset < 0 or key in marks:
+            return {}
+        marks[key] = p.committed_next_offset + p.lag
+    return marks
+
+
+def _prefix_drained(
+    stats: storage.GetStorageStatsResponse, marks: dict[tuple[str, int], int]
+) -> bool:
+    if not marks or _watermarks(stats).keys() != marks.keys() or stats.replay_in_progress:
+        return False
+    for p in stats.partitions:
+        target = marks[p.topic, p.partition]
+        if (
+            p.block_reason
+            or p.HasField("blocked_offset")
+            or p.committed_next_offset < target
+            or p.last_confirmed_offset < target - 1
+        ):
+            return False
+    return True
 
 
 def _drained(stats: storage.GetStorageStatsResponse) -> bool:
@@ -194,6 +225,8 @@ def test_fault_recovers_every_final_exit_without_replacing_source(
                 evidence_dir / f"{fault}-baseline.json",
             )
 
+            baseline = _storage_stats(storage_cfg)
+            baseline_progress = _progress(baseline)
             container = config[fault]["container"]
             project = config["infrastructure_project"]
             docker_inspect(container, project)
@@ -246,6 +279,15 @@ def test_fault_recovers_every_final_exit_without_replacing_source(
         assert 0 <= threshold <= 1
         # 空缓冲可能早于上游重放。固定故障窗口和分母，等待持久化追平。
         deadline = time.monotonic() + 120
+        frozen = sample_progress()
+        frozen_progress = _progress(frozen)
+        marks = _watermarks(frozen)
+        initial = _watermarks(baseline)
+        stable = (
+            bool(initial)
+            and marks.keys() == initial.keys()
+            and all(marks[k] >= v for k, v in initial.items())
+        )
         while True:
             after = sample_progress()
             durable = _storage(
@@ -259,7 +301,7 @@ def test_fault_recovers_every_final_exit_without_replacing_source(
                 max_time_error_seconds=float(config["tolerance"]["storage_seconds"]),
                 relative_value_error=float(config["tolerance"]["value_relative"]),
             )
-            drained = _drained(after)
+            drained = stable and _prefix_drained(after, marks) and time.monotonic() <= deadline
             if (
                 drained and reconciliation["coverage_fraction"] >= threshold
             ) or time.monotonic() >= deadline:
@@ -282,6 +324,10 @@ def test_fault_recovers_every_final_exit_without_replacing_source(
                         after.persisted_points_total - before.persisted_points_total
                     ),
                     "live_observation_end": live,
+                    "baseline": baseline_progress,
+                    "frozen": frozen_progress,
+                    "prefix_drained": drained,
+                    "global_idle": _drained(after),
                     "tail": _progress(after),
                     "buffer_rows": after.buffer_rows,
                     "partition_lag": sum(p.lag for p in after.partitions),

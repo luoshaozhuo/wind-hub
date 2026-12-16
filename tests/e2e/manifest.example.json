@@ -442,9 +442,7 @@
           ],
           "phase_kind": "p_zero",
           "expected_direction": "REPLACE_UP_OR_DOWN",
-          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA",
-          "maximum_recovery_error": "REPLACE_APPROVED_RECOVERY_ERROR",
-          "maximum_delta": "REPLACE_APPROVED_LIMIT"
+          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA"
         },
         {
           "source": "dcems_web",
@@ -467,9 +465,7 @@
           ],
           "phase_kind": "q_negative",
           "expected_direction": "REPLACE_UP_OR_DOWN",
-          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA",
-          "maximum_recovery_error": "REPLACE_APPROVED_RECOVERY_ERROR",
-          "maximum_delta": "REPLACE_APPROVED_LIMIT"
+          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA"
         },
         {
           "source": "dcems_web",
@@ -492,8 +488,6 @@
           ],
           "phase_kind": "limit",
           "expected_direction": "LIMITED",
-          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA",
-          "maximum_recovery_error": "REPLACE_APPROVED_RECOVERY_ERROR",
           "maximum_delta": "REPLACE_APPROVED_LIMIT"
         }
       ]
@@ -545,9 +539,7 @@
           ],
           "phase_kind": "mode_change",
           "expected_direction": "REPLACE_UP_OR_DOWN",
-          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA",
-          "maximum_recovery_error": "REPLACE_APPROVED_RECOVERY_ERROR",
-          "maximum_delta": "REPLACE_APPROVED_LIMIT"
+          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA"
         },
         {
           "source": "dcems_web",
@@ -570,9 +562,7 @@
           ],
           "phase_kind": "rate_limit",
           "expected_direction": "REPLACE_UP_OR_DOWN",
-          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA",
-          "maximum_recovery_error": "REPLACE_APPROVED_RECOVERY_ERROR",
-          "maximum_delta": "REPLACE_APPROVED_LIMIT"
+          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA"
         },
         {
           "source": "dcems_web",
@@ -595,9 +585,7 @@
           ],
           "phase_kind": "inertia_setting",
           "expected_direction": "REPLACE_UP_OR_DOWN",
-          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA",
-          "maximum_recovery_error": "REPLACE_APPROVED_RECOVERY_ERROR",
-          "maximum_delta": "REPLACE_APPROVED_LIMIT"
+          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA"
         }
       ]
     },
@@ -836,9 +824,7 @@
           ],
           "phase_kind": "unreachable_target",
           "expected_direction": "REPLACE_UP_OR_DOWN",
-          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA",
-          "maximum_recovery_error": "REPLACE_APPROVED_RECOVERY_ERROR",
-          "maximum_delta": "REPLACE_APPROVED_LIMIT"
+          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA"
         },
         {
           "source": "dcems_web",
@@ -955,9 +941,7 @@
           ],
           "phase_kind": "disabled_unit",
           "expected_direction": "REPLACE_UP_OR_DOWN",
-          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA",
-          "maximum_recovery_error": "REPLACE_APPROVED_RECOVERY_ERROR",
-          "maximum_delta": "REPLACE_APPROVED_LIMIT"
+          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA"
         }
       ]
     },
@@ -1196,9 +1180,7 @@
           ],
           "phase_kind": "q_negative",
           "expected_direction": "REPLACE_UP_OR_DOWN",
-          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA",
-          "maximum_recovery_error": "REPLACE_APPROVED_RECOVERY_ERROR",
-          "maximum_delta": "REPLACE_APPROVED_LIMIT"
+          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA"
         },
         {
           "source": "dcems_web",
@@ -1315,9 +1297,7 @@
           ],
           "phase_kind": "voltage_mode",
           "expected_direction": "REPLACE_UP_OR_DOWN",
-          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA",
-          "maximum_recovery_error": "REPLACE_APPROVED_RECOVERY_ERROR",
-          "maximum_delta": "REPLACE_APPROVED_LIMIT"
+          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA"
         }
       ]
     },
@@ -1382,9 +1362,7 @@
           ],
           "phase_kind": "low_frequency",
           "expected_direction": "REPLACE_UP_OR_DOWN",
-          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA",
-          "maximum_recovery_error": "REPLACE_APPROVED_RECOVERY_ERROR",
-          "maximum_delta": "REPLACE_APPROVED_LIMIT"
+          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA"
         },
         {
           "source": "dg_disturbance",
@@ -1413,9 +1391,7 @@
           ],
           "phase_kind": "high_frequency",
           "expected_direction": "REPLACE_UP_OR_DOWN",
-          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA",
-          "maximum_recovery_error": "REPLACE_APPROVED_RECOVERY_ERROR",
-          "maximum_delta": "REPLACE_APPROVED_LIMIT"
+          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA"
         },
         {
           "source": "dg_disturbance",
@@ -1444,9 +1420,7 @@
           ],
           "phase_kind": "boundary",
           "expected_direction": "REPLACE_UP_OR_DOWN",
-          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA",
-          "maximum_recovery_error": "REPLACE_APPROVED_RECOVERY_ERROR",
-          "maximum_delta": "REPLACE_APPROVED_LIMIT"
+          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA"
         },
         {
           "source": "dg_disturbance",
@@ -1475,9 +1449,7 @@
           ],
           "phase_kind": "recovery",
           "expected_direction": "RECOVER",
-          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA",
-          "maximum_recovery_error": "REPLACE_APPROVED_RECOVERY_ERROR",
-          "maximum_delta": "REPLACE_APPROVED_LIMIT"
+          "maximum_recovery_error": "REPLACE_APPROVED_RECOVERY_ERROR"
         }
       ]
     },
@@ -1542,9 +1514,7 @@
           ],
           "phase_kind": "falling_rocof",
           "expected_direction": "REPLACE_UP_OR_DOWN",
-          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA",
-          "maximum_recovery_error": "REPLACE_APPROVED_RECOVERY_ERROR",
-          "maximum_delta": "REPLACE_APPROVED_LIMIT"
+          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA"
         },
         {
           "source": "dg_disturbance",
@@ -1573,9 +1543,7 @@
           ],
           "phase_kind": "threshold",
           "expected_direction": "REPLACE_UP_OR_DOWN",
-          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA",
-          "maximum_recovery_error": "REPLACE_APPROVED_RECOVERY_ERROR",
-          "maximum_delta": "REPLACE_APPROVED_LIMIT"
+          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA"
         },
         {
           "source": "dg_disturbance",
@@ -1604,9 +1572,7 @@
           ],
           "phase_kind": "recovery",
           "expected_direction": "RECOVER",
-          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA",
-          "maximum_recovery_error": "REPLACE_APPROVED_RECOVERY_ERROR",
-          "maximum_delta": "REPLACE_APPROVED_LIMIT"
+          "maximum_recovery_error": "REPLACE_APPROVED_RECOVERY_ERROR"
         }
       ]
     }

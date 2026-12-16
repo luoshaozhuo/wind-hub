@@ -101,6 +101,9 @@ class _SerializedTarget:
                 return await self._quota.run(
                     self._sink_id,
                     lambda: self._writer.write_batch(samples),
+                    fence_unknown=self._writer.fence_unknown
+                    if isinstance(self._writer, RedisOutput)
+                    else None,
                 )
 
             operation = asyncio.create_task(write())

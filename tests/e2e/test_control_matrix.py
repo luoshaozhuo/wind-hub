@@ -168,11 +168,12 @@ def _feedback(
     observations = phase["measurements"]
     assert isinstance(observations, list) and observations
     deadline = time.monotonic() + float(phase["feedback_timeout_s"])
+    windows: list[dict[datetime, dict[str, Any]]] = [{} for _ in observations]
     last: list[dict[str, Any]] = []
     while time.monotonic() < deadline:
         last = []
         matched = True
-        for measurement in observations:
+        for measurement, by_time in zip(observations, windows, strict=True):
             sql = _sql(measurement["sql"])
             query = {
                 **dcems,
@@ -182,7 +183,6 @@ def _feedback(
                 "source_device_id": measurement["source_device_id"],
                 "source_point_id": measurement["source_point_id"],
             }
-            by_time: dict[datetime, dict[str, Any]] = {}
             for row in _dcems(query):
                 stamp = row["time"]
                 if stamp < issued_at:
@@ -201,6 +201,16 @@ def _feedback(
                 )
             ):
                 matched = False
+                last.append(
+                    {
+                        "device_id": measurement["dcems_device_id"],
+                        "point_id": measurement["dcems_point_id"],
+                        "count": len(rows),
+                        "required": required,
+                        "bounds": [measurement["lower"], measurement["upper"]],
+                        "observed": [(row["time"].isoformat(), row["value"]) for row in rows],
+                    }
+                )
             else:
                 last.append(
                     {
@@ -220,6 +230,26 @@ def _feedback(
         f"{case['id']}: actual DCEMS feedback did not satisfy the complete "
         f"device/point/time/quality/value acceptance vector: {last}"
     )
+
+
+def _response_limit(phase: dict[str, Any]) -> float:
+    """只使用本阶段已批准的判据，阈值未签发时不得发令。"""
+    fields = {
+        "UP": "minimum_delta",
+        "DOWN": "minimum_delta",
+        "LIMITED": "maximum_delta",
+        "RECOVER": "maximum_recovery_error",
+    }
+    direction = phase.get("expected_direction")
+    assert direction in fields, "BLOCKED: unapproved response direction"
+    key = fields[direction]
+    value = phase.get(key)
+    assert (
+        type(value) in (int, float)
+        and math.isfinite(value)
+        and (value > 0 if key == "minimum_delta" else value >= 0)
+    ), f"BLOCKED: missing or invalid {key}"
+    return float(value)
 
 
 def _validate_phases(case: dict[str, Any]) -> None:
@@ -285,8 +315,21 @@ def test_oem_control_physical_response_and_recovery_matrix(
     ingress = live_e2e["gateway_g1"]
     generator = live_e2e["generator"]
     evidence: list[dict[str, Any]] = []
+    routes: dict[str, tuple[str, str]] = {}
+    missing: dict[str, str] = {}
     for point in dict.fromkeys(phase["control_point"] for phase in phases):
-        _route(live_e2e, point)
+        try:
+            routes[point] = _route(live_e2e, point)
+        except AssertionError as exc:
+            if not str(exc).startswith("BLOCKED:"):
+                raise
+            missing[point] = str(exc)
+    (evidence_dir / f"{case_id}-routes.json").write_text(
+        json.dumps({"routes": routes, "blocked": missing}, indent=2), encoding="utf-8"
+    )
+    assert not missing, f"BLOCKED: {missing}"
+    assert phases[0]["expected_direction"] == "BASELINE"
+    limits = {index: _response_limit(phase) for index, phase in enumerate(phases) if index}
     baselines: dict[tuple[tuple[str, str, str, str], ...], float] = {}
 
     with grpc.insecure_channel(generator["endpoint"]) as channel:
@@ -314,6 +357,7 @@ def test_oem_control_physical_response_and_recovery_matrix(
             method = phase["source"]
             assert method in {"dcems_web", "dg_disturbance"}
             route = _route(live_e2e, phase["control_point"])
+            assert routes[phase["control_point"]] == route, "G1 route changed during control matrix"
             previous = {event.event_id for event in _events(ingress, "protocol write event")}
             issued_at = datetime.now(UTC)
             disturbance_ids: list[str] = []
@@ -390,24 +434,16 @@ def test_oem_control_physical_response_and_recovery_matrix(
                 baselines[channels] = observed_value
                 assert phase["expected_direction"] == "BASELINE"
             else:
-                minimum = float(phase["minimum_delta"])
-                assert minimum > 0
                 direction = phase["expected_direction"]
+                limit = limits[phase_index]
                 delta = observed_value - baselines[channels]
                 if direction == "UP":
-                    assert delta >= minimum, (case_id, phase_index, delta)
+                    assert delta >= limit, (case_id, phase_index, delta)
                 elif direction == "DOWN":
-                    assert delta <= -minimum, (case_id, phase_index, delta)
-                elif direction == "RECOVER":
-                    maximum = float(phase["maximum_recovery_error"])
-                    assert maximum >= 0
-                    assert abs(delta) <= maximum, (case_id, phase_index, delta)
-                elif direction == "LIMITED":
-                    assert abs(delta) <= float(phase["maximum_delta"])
+                    assert delta <= -limit, (case_id, phase_index, delta)
                 else:
-                    raise AssertionError(
-                        f"{case_id}: unapproved control response direction {direction}"
-                    )
+                    assert direction in {"LIMITED", "RECOVER"}
+                    assert abs(delta) <= limit, (case_id, phase_index, delta)
             evidence.append(
                 {
                     "phase": phase_index,

@@ -312,6 +312,9 @@ def _command_evidence(result: commander.GetRequestResultResponse) -> dict[str, A
                 "outcome": item.outcome,
                 "error_code": item.error_code,
                 "io_settled": item.io_settled,
+                "updated_at": item.updated_at.ToJsonString()
+                if item.HasField("updated_at")
+                else None,
             }
             for item in result.commands
         ],

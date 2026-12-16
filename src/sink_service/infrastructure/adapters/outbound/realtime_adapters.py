@@ -15,6 +15,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from importlib import import_module
 from typing import Any, Protocol, cast
+from uuid import uuid4
 
 from pymodbus.datastore import ModbusServerContext
 
@@ -32,10 +33,14 @@ def _redis_command(*parts: str) -> bytes:
 
 
 _REDIS_BATCH_CAS = (
+    "if redis.replicate_commands then redis.replicate_commands();end;"
+    "if redis.call('GET',KEYS[#KEYS])~=ARGV[#ARGV] then "
+    "return redis.error_reply('STALE_SESSION');end;"
+    "redis.call('SET',KEYS[#KEYS],ARGV[#ARGV],'PX',86400000);"
     "local result={};"
     "local clock=redis.call('TIME');"
     "local now=clock[1]*1000+math.floor(clock[2]/1000);"
-    "for i=1,#KEYS do "
+    "for i=1,#KEYS-1 do "
     "local base=(i-1)*4;"
     "local code=1;"
     "local cur=redis.call('GET',KEYS[i]);"
@@ -80,6 +85,8 @@ class RedisOutput:
             raise ValueError("invalid Redis namespace")
         self._host, self._port = host, port
         self._namespace = namespace
+        self._session_key = f"{namespace}:__wh_session__:{uuid4().hex}"
+        self._token = ""
         self._credential_ref = credential_ref
         self._db_index = db_index
         self._timeout = timeout_ms / 1000
@@ -88,7 +95,7 @@ class RedisOutput:
         self._lock = asyncio.Lock()
 
     async def _connect(self) -> None:
-        self._reader, self._writer = await asyncio.wait_for(
+        reader, writer = await asyncio.wait_for(
             asyncio.open_connection(self._host, self._port),
             timeout=self._timeout,
         )
@@ -113,10 +120,6 @@ class RedisOutput:
                     arguments = ("AUTH", identity["username"], identity["password"])
                 else:
                     raise ValueError("Redis Secret must be password or ACL JSON")
-                writer = self._writer
-                reader = self._reader
-                if writer is None or reader is None:
-                    raise ConnectionError("Redis authentication channel unavailable")
                 writer.write(_redis_command(*arguments))
                 await asyncio.wait_for(writer.drain(), timeout=self._timeout)
                 answer = await asyncio.wait_for(reader.readline(), timeout=self._timeout)
@@ -125,21 +128,32 @@ class RedisOutput:
             # SELECT is per connection. Reconnect must select again; otherwise
             # Redis silently writes to DB 0 after a transport interruption.
             if self._db_index:
-                writer = self._writer
-                reader = self._reader
-                if writer is None or reader is None:
-                    raise ConnectionError("Redis select channel unavailable")
                 writer.write(_redis_command("SELECT", str(self._db_index)))
                 await asyncio.wait_for(writer.drain(), timeout=self._timeout)
                 selected = await asyncio.wait_for(reader.readline(), timeout=self._timeout)
                 if selected != b"+OK\r\n":
                     raise ConnectionError("Redis SELECT failed")
+            # 认证和选库之后才允许切换会话。旧连接的迟到脚本必须在服务端失效。
+            token = uuid4().hex
+            writer.write(_redis_command("SET", self._session_key, token, "PX", "86400000"))
+            await asyncio.wait_for(writer.drain(), timeout=self._timeout)
+            if await asyncio.wait_for(reader.readline(), timeout=self._timeout) != b"+OK\r\n":
+                raise ConnectionError("Redis session fence not acknowledged")
+            self._reader, self._writer, self._token = reader, writer, token
         except BaseException:
-            writer, self._writer = self._writer, None
-            self._reader = None
-            if writer is not None:
-                writer.close()
+            writer.close()
             raise
+
+    async def fence_unknown(self) -> None:
+        """保持写入所有权，直到新会话得到同库确认，不重发结果未知的旧批次。"""
+        delay = 0.1
+        async with self._lock:
+            while self._writer is None:
+                try:
+                    await self._connect()
+                except OSError:
+                    await asyncio.sleep(delay)
+                    delay = min(2.0, delay * 2)
 
     async def open(self) -> None:
         async with self._lock:
@@ -252,7 +266,13 @@ class RedisOutput:
                     )
                     arguments.extend((encoded, timestamp, sample.sample_id, expiry))
                 command = _redis_command(
-                    "EVAL", _REDIS_BATCH_CAS, str(len(keys)), *keys, *arguments
+                    "EVAL",
+                    _REDIS_BATCH_CAS,
+                    str(len(keys) + 1),
+                    *keys,
+                    self._session_key,
+                    *arguments,
+                    self._token,
                 )
             except Exception as exc:
                 # 本地编码/校验失败发生在任何字节发送之前：确定性未写入。
@@ -294,8 +314,7 @@ class RedisOutput:
                 # Stable sample IDs and versions protect a subsequent retry.
                 self._writer = None
                 self._reader = None
-                writer.close()
-                await writer.wait_closed()
+                writer.transport.abort()
                 return BatchOutcome(
                     (),
                     (),

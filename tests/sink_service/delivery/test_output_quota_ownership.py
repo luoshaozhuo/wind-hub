@@ -177,3 +177,38 @@ async def test_shutdown_drains_completed_release_before_discard_callback() -> No
     await quota.require_safe_shutdown()
     assert not quota._release_tasks
     assert quota.in_flight == 0
+
+
+async def test_shared_endpoint_waits_for_authoritative_fence() -> None:
+    quota = _quota(shared=True)
+    started = asyncio.Event()
+    resume = asyncio.Event()
+
+    async def fence() -> None:
+        started.set()
+        await resume.wait()
+
+    owner = asyncio.create_task(quota.run("sink-a", _unknown_outcome, fence_unknown=fence))
+    await asyncio.wait_for(started.wait(), 1)
+    sibling = asyncio.create_task(quota.run("sink-b", _deterministic_failure))
+    await asyncio.sleep(0)
+    assert quota.in_flight == 1 and not sibling.done()
+    with pytest.raises(RuntimeError, match="in flight"):
+        await quota.require_safe_shutdown()
+    resume.set()
+    assert (await owner).native_unknown
+    await asyncio.wait_for(sibling, 1)
+    await quota.require_safe_shutdown()
+
+
+async def test_failed_fence_preserves_quarantine() -> None:
+    quota = _quota(shared=True)
+
+    async def fence() -> None:
+        raise ValueError("no fence")
+
+    with pytest.raises(ValueError, match="no fence"):
+        await quota.run("sink-a", _unknown_outcome, fence_unknown=fence)
+    with pytest.raises(RuntimeError, match="UNKNOWN"):
+        await quota.run("sink-b", _deterministic_failure)
+    assert quota.in_flight == 1

@@ -241,11 +241,13 @@ def test_concurrent_receipts_survive_separate_event_pages(monkeypatch: pytest.Mo
 
     from tests.e2e import test_control_safety as safety
 
-    pages = Mock(side_effect=[["first"], ["first"], ["second"]])
+    pages = Mock(side_effect=[{"second": "02"}, {"second": "02"}, {"first": "01"}])
     monkeypatch.setattr(safety, "_events", lambda *_: [])
-    monkeypatch.setattr(safety, "_new_requests", pages)
+    monkeypatch.setattr(safety, "_ingress_times", pages)
     monkeypatch.setattr(safety.time, "sleep", lambda _: None)
-    assert safety._concurrent_requests({"gateway_id": "g"}, set(), datetime.now(UTC), "p") == [
+    assert list(
+        safety._concurrent_requests({"gateway_id": "g"}, set(), datetime.now(UTC), "p")
+    ) == [
         "first",
         "second",
     ]
@@ -617,3 +619,66 @@ def test_outage_queries_command_and_real_execution_identity(
     )
     commander.SubmitCommand.assert_not_called()
     generator.UpdateVariables.assert_not_called()
+
+
+def test_fixed_prefix_still_requires_all_confirmations() -> None:
+    from contracts import storage_service_pb2 as storage
+    from tests.e2e.test_full_chain_fault import _drained, _prefix_drained, _watermarks
+
+    stats = storage.GetStorageStatsResponse(buffer_rows=7)
+    p = stats.partitions.add(
+        topic="t", partition=1, committed_next_offset=11, last_confirmed_offset=10, lag=2
+    )
+    stats.partitions.add(topic="t", partition=0, last_confirmed_offset=-1)
+    marks = _watermarks(stats)
+    assert not _prefix_drained(stats, marks)
+    p.committed_next_offset = 13
+    assert not _prefix_drained(stats, marks)
+    p.last_confirmed_offset = 12
+    assert _prefix_drained(stats, marks) and not _drained(stats)
+    stats.replay_in_progress = True
+    assert not _prefix_drained(stats, marks)
+    stats.replay_in_progress = False
+    p.blocked_offset = 13
+    assert not _prefix_drained(stats, marks)
+    p.ClearField("blocked_offset")
+    stats.partitions.add(topic="t", partition=1)
+    assert not _prefix_drained(stats, marks)
+    del stats.partitions[1:]
+    assert not _prefix_drained(stats, marks)
+    assert not _prefix_drained(stats, {})
+
+
+def test_feedback_accumulates_overlapping_pages(monkeypatch: pytest.MonkeyPatch) -> None:
+    from unittest.mock import Mock
+
+    from tests.e2e import test_control_matrix as matrix
+
+    now = datetime.now(UTC)
+    rows = [{"time": now + timedelta(milliseconds=i), "value": i} for i in range(5)]
+    measurement = {
+        "sql": "SELECT 1",
+        "dcems_device_id": "a",
+        "dcems_point_id": "p",
+        "source_device_id": "s",
+        "source_point_id": "q",
+        "lower": 0,
+        "upper": 4,
+        "min_samples": 5,
+    }
+    monkeypatch.setattr(matrix, "_dcems", Mock(side_effect=[rows[:3], rows[2:]]))
+    monkeypatch.setattr(matrix.time, "sleep", lambda _: None)
+    result = matrix._feedback(
+        {"id": "test"}, {"measurements": [measurement], "feedback_timeout_s": 2}, now, {}
+    )
+    assert result["measurements"][0]["count"] == 5
+
+
+def test_direction_uses_only_approved_phase_limit() -> None:
+    from tests.e2e.test_control_matrix import _response_limit
+
+    assert _response_limit({"expected_direction": "RECOVER", "maximum_recovery_error": 0}) == 0
+    assert _response_limit({"expected_direction": "LIMITED", "maximum_delta": 1}) == 1
+    for missing in (0, True, float("inf"), "REPLACE_APPROVED_MIN_DELTA", None):
+        with pytest.raises(AssertionError, match="BLOCKED"):
+            _response_limit({"expected_direction": "UP", "minimum_delta": missing})

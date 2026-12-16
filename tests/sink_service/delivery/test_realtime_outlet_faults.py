@@ -102,13 +102,17 @@ class RespPeer:
     async def _handle(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         try:
             request = await self._read_command(reader)
+            assert request[0] == "SET"
+            writer.write(b"+OK\r\n")
+            await writer.drain()
+            request = await self._read_command(reader)
             self.requests.append(" ".join(request))
             if self.mode == "hang":
                 await self._release.wait()
                 return  # never replied
             if self.mode == "drop":
                 return  # closing the socket is the failure signal
-            count = int(request[2])  # EVAL <script> <key count> ...
+            count = int(request[2]) - 1  # EVAL <script> <key count> ...
             writer.write(b"*%d\r\n" % count + b":1\r\n" * count)
             await writer.drain()
         except (asyncio.IncompleteReadError, AssertionError, ValueError):

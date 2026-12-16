@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import time
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -14,11 +14,17 @@ import pytest
 from contracts import data_generator_pb2 as dg
 from contracts import data_generator_pb2_grpc as dg_rpc
 from tests.e2e.conftest import docker_inspect, require_token
+from tests.e2e.reconcile import reconcile_persisted
 from tests.e2e.test_full_chain_fault import (
+    _drained,
+    _prefix_drained,
+    _progress,
     _storage_stats,
     _wait_common,
+    _watermarks,
 )
 from tests.e2e.test_recovery import _docker, _recover
+from tests.e2e.test_three_exit import _storage, _truth
 
 pytestmark = [
     pytest.mark.e2e,
@@ -72,6 +78,7 @@ def test_real_business_outage_does_not_make_stale_three_exit_data_new(
             _wait_common(
                 manifest, started.generation_id, begun, 100, evidence_dir / f"{role}-baseline.json"
             )
+            baseline = _watermarks(_storage_stats(manifest["storage"]))
             held_seconds = int(manifest["recovery"]["fault_hold_seconds"])
             assert 5 <= held_seconds <= 30
             injected_at = datetime.now(UTC)
@@ -126,3 +133,51 @@ def test_real_business_outage_does_not_make_stale_three_exit_data_new(
                 timeout=20,
             )
             assert stopped.accepted, stopped
+
+    # 补充观察单独归档，不能将实时出口恢复外推为历史数据完整。
+    deadline = time.monotonic() + 120
+    frozen = _storage_stats(manifest["storage"])
+    frozen_progress = _progress(frozen)
+    marks = _watermarks(frozen)
+    stable = (
+        bool(baseline)
+        and baseline.keys() == marks.keys()
+        and all(marks[k] >= v for k, v in baseline.items())
+    )
+    truth = [
+        row
+        for row in _truth(source, started.generation_id, begun)
+        if injected_at <= row["time"] <= recovered_at
+    ]
+    assert truth, "missing generator truth during business fault"
+    while True:
+        stats = _storage_stats(manifest["storage"])
+        rows = _storage(
+            manifest["storage"],
+            injected_at - timedelta(seconds=2),
+            recovered_at + timedelta(seconds=2),
+        )
+        match = reconcile_persisted(
+            truth,
+            rows,
+            max_time_error_seconds=float(manifest["tolerance"]["storage_seconds"]),
+            relative_value_error=float(manifest["tolerance"]["value_relative"]),
+        )
+        drained = stable and _prefix_drained(stats, marks) and time.monotonic() <= deadline
+        if (drained and not match["missing"]) or time.monotonic() >= deadline:
+            break
+        time.sleep(2)
+    (evidence_dir / f"{role}-persistence.json").write_text(
+        json.dumps(
+            {
+                "generation_id": started.generation_id,
+                "frozen": frozen_progress,
+                "tail": _progress(stats),
+                "global_idle": _drained(stats),
+                "prefix_drained": drained,
+                "source_durable_reconciliation": match,
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
