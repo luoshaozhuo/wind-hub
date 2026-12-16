@@ -15,6 +15,18 @@
   --el-component-size:var(--app-control-height);
 }
 
+/* Tooltips include table overflow hints rendered dynamically by Element Plus. */
+.el-popper[role="tooltip"]:not(.is-pure){
+  background:var(--app-bg-surface);
+  color:var(--app-text-primary);
+  border-color:var(--app-border);
+  box-shadow:var(--app-elevation-soft);
+}
+.el-popper[role="tooltip"]:not(.is-pure)>.el-popper__arrow::before{
+  background:var(--app-bg-surface);
+  border-color:var(--app-border);
+}
+
 .el-card{border-radius:var(--app-card-radius)}
 .el-dialog{border-radius:var(--app-dialog-radius)}
 .el-dialog__title{
