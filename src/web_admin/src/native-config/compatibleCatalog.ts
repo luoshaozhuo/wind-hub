@@ -2,7 +2,7 @@ import type { DraftRows } from '../domain/configDraftSchema'
 import { legacyPointCatalog, type PointCatalog } from '../domain/pointCatalog'
 
 type ViewRow = { name: string; detail?: string; unit?: string; dtype?: string }
-type View = { key: string; title: string; rows: ViewRow[] }
+export type CatalogView = { key: string; title: string; rows: ViewRow[]; reference?: true }
 export type CompatibilityCatalog = ReturnType<typeof compatibleCatalog>
 
 export function compatibleCatalog(rows: DraftRows, saved?: PointCatalog) {
@@ -15,7 +15,7 @@ export function compatibleCatalog(rows: DraftRows, saved?: PointCatalog) {
   ]
   const describe = (entries: { id: string; label?: string; unit?: string; dtype?: string }[]) =>
     entries.map(({ id, label, unit, dtype }) => ({ name: id, detail: label, unit, dtype }))
-  const byEntity: Record<string, View[]> = {
+  const byEntity: Record<string, CatalogView[]> = {
     standards: [
       { key: 'meta_protocol', title: '通信协议', rows: protocols.map((name) => ({ name })) },
       { key: 'meta_datatype', title: '数据类型', rows: describe(catalog.datatypes) },
@@ -46,4 +46,17 @@ export function compatibleCatalog(rows: DraftRows, saved?: PointCatalog) {
     Object.values(byEntity).flatMap((views) => views.map((view) => [view.key, view.rows.length])),
   )
   return { byEntity, counts }
+}
+
+/** Offer a reference without counting it or writing it into the working configuration. */
+export function withIec104Reference(views: CatalogView[], reference: CatalogView[]) {
+  return [
+    ...views.filter(
+      (view) => view.key !== 'meta_iec104_type' || view.rows.length || !reference.length,
+    ),
+    ...reference.filter(
+      (view) =>
+        view.key !== 'meta_iec104_type' || !views.some((v) => v.key === view.key && v.rows.length),
+    ),
+  ]
 }

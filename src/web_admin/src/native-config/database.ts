@@ -23,6 +23,15 @@ export type Snapshot = {
   bytes: Uint8Array<ArrayBuffer>
   farms: { id: string; name: string }[]
 }
+// Two released schema shapes share the same user-facing version.
+const sinkCheck = 'CHECK(max_inflight_per_sink<=max_inflight_global),'
+const template21Pull = template21.replace(
+  ',\n' + sinkCheck,
+  ', "pull_max_messages" INTEGER NOT NULL DEFAULT 1024 CHECK(pull_max_messages BETWEEN 1 AND 4096), ' +
+    '"pull_max_bytes" INTEGER NOT NULL DEFAULT 16777216 CHECK(pull_max_bytes BETWEEN 1024 AND 67108864), ' +
+    '"pull_max_wait_ms" INTEGER NOT NULL DEFAULT 100 CHECK(pull_max_wait_ms BETWEEN 1 AND 1000),\n' +
+    sinkCheck,
+)
 const templates = { '1.0.0': template10, '2.1.0': template21 }
 const quote = (x: string) => '"' + x.replace(/"/g, '""') + '"'
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
@@ -190,15 +199,19 @@ export async function openConfig(bytes: Uint8Array<ArrayBuffer>) {
       !/^CREATE TABLE\b/i.test(String(tableDefinition[0]?.[1]))
     )
       throw Error('缺少有效的配置库版本表。')
-    const version = versionOf(db),
-      template = new Database()
-    try {
-      template.run(templates[version])
-      if (!same(schema(db), schema(template)))
-        throw Error('结构与当前版本模板不一致，未替换原生草稿。')
-    } finally {
-      template.close()
-    }
+    const version = versionOf(db)
+    const actual = schema(db)
+    const candidates = version === '2.1.0' ? [template21Pull, template21] : [template10]
+    const recognized = candidates.some((ddl) => {
+      const template = new Database()
+      try {
+        template.run(ddl)
+        return same(actual, schema(template))
+      } finally {
+        template.close()
+      }
+    })
+    if (!recognized) throw Error('结构与当前版本模板不一致，未替换原生草稿。')
     basicIntegrity(db)
     const result = await snapshot(db, version)
     const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (x) =>

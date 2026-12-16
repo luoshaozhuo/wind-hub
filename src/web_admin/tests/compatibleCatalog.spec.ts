@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { emptyDraftRows } from '../src/domain/configDraftSchema'
 import { emptyPointCatalog } from '../src/domain/pointCatalog'
-import { compatibleCatalog } from '../src/native-config/compatibleCatalog'
+import { compatibleCatalog, withIec104Reference } from '../src/native-config/compatibleCatalog'
 import { resolveAdminPreviewLocation, previewRoute } from '../src/domain/workspaces'
 
 describe('configuration graph with a selected compatible DB', () => {
@@ -63,4 +63,26 @@ describe('task configuration previews', () => {
     expect(resolveAdminPreviewLocation('#/admin/TaskConfig/gateway').taskTab).toBe('gateway')
     expect(previewRoute('#/admin/TaskConfig/gateway', false).redirect).toBe(true)
   })
+})
+
+it('labels baseline references without replacing real IEC type data', () => {
+  const type = { key: 'meta_iec104_type', title: 'IEC 104', rows: [] }
+  const reference = [
+    {
+      key: 'meta_iec104_type',
+      title: '类型参考',
+      rows: [{ name: 'M_SP_NA_1' }],
+      reference: true as const,
+    },
+    {
+      key: 'meta_iec104_cot',
+      title: '传送原因参考',
+      rows: [{ name: 'spontaneous' }],
+      reference: true as const,
+    },
+  ]
+  expect(withIec104Reference([type], reference)).toEqual(reference)
+  const saved = { ...type, rows: [{ name: 'stored_type' }] }
+  expect(withIec104Reference([saved], reference)).toEqual([saved, reference[1]])
+  expect(type.rows).toEqual([])
 })

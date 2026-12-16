@@ -1,8 +1,11 @@
+import initSqlJs from 'sql.js'
+import previous21 from '../src/native-config/template-2.1.0.sql?raw'
 import { resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   editConfig,
   getConfigCounts,
+  getTable,
   newConfig,
   openConfig,
   validateForExport,
@@ -25,6 +28,8 @@ describe('release baseline for 2.1.0', () => {
       'meta_protocol',
       'meta_quantity',
       'meta_unit',
+      'meta_iec104_type',
+      'meta_iec104_cot',
       'pt_business_point',
       'inst_device',
       'inst_broker',
@@ -34,6 +39,8 @@ describe('release baseline for 2.1.0', () => {
       meta_protocol: 3,
       meta_quantity: 80,
       meta_unit: 269,
+      meta_iec104_type: 21,
+      meta_iec104_cot: 39,
       pt_business_point: 449,
       inst_device: 0,
       inst_broker: 0,
@@ -49,6 +56,41 @@ describe('release baseline for 2.1.0', () => {
     await validateForExport(reopened)
     expect(original.bytes).toEqual(releaseFixtureBytes())
     expect(fetcher).toHaveBeenCalledTimes(1)
+  })
+
+  it('preserves both released 2.1.0 schema shapes and their original bytes', async () => {
+    const sql = await initSqlJs({
+      locateFile: () => resolve('node_modules/sql.js/dist/sql-wasm.wasm'),
+    })
+    const db = new sql.Database()
+    try {
+      db.run(previous21)
+      const bytes = db.export()
+      const previous = await openConfig(bytes)
+      const current = await openConfig(releaseFixtureBytes())
+      const readColumns = async (snapshot: typeof previous) =>
+        (await getTable(snapshot, 'serv_sink', '', '', 1)).columns.map((c) => c.name)
+      expect((await readColumns(previous)).some((name) => name.startsWith('pull_max_'))).toBe(false)
+      expect((await readColumns(current)).slice(-3)).toEqual([
+        'pull_max_messages',
+        'pull_max_bytes',
+        'pull_max_wait_ms',
+      ])
+      expect(previous.bytes).toBe(bytes)
+      for (const snapshot of [previous, current]) {
+        const copy = await editConfig(snapshot, {
+          table: 'dev_farm',
+          input: { id: 'shape_qa', name: 'Shape QA', enabled: '1' },
+        })
+        const reopened = await openConfig(copy.bytes)
+        expect(await readColumns(reopened)).toEqual(await readColumns(snapshot))
+        await validateForExport(reopened)
+      }
+      db.run('ALTER TABLE serv_sink ADD COLUMN unsupported_shape TEXT')
+      await expect(openConfig(db.export())).rejects.toThrow('结构与当前版本模板不一致')
+    } finally {
+      db.close()
+    }
   })
 
   it('fails closed for transport errors or a same-size corrupted baseline; older creation and existing import do not fetch', async () => {

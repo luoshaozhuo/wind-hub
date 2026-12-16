@@ -19,10 +19,10 @@ import type { DraftTable } from '../domain/configDraftSchema'
 import ConfigDraftEditor from '../components/workbench/ConfigDraftEditor.vue'
 import NativeConfigTable from './NativeConfigTable.vue'
 import CompatibleCatalogPanel from './CompatibleCatalogPanel.vue'
-import { compatibleCatalog } from './compatibleCatalog'
+import { compatibleCatalog, withIec104Reference, type CatalogView } from './compatibleCatalog'
 import { useDrawerContent } from '../composables/useDrawerContent'
 import { entities, entityStatus, links } from './configMap'
-import { getConfigCounts } from './database'
+import { getConfigCounts, getTable, newConfig } from './database'
 import { nativeDraft } from './store'
 
 const props = defineProps<{ farm: string; base: string; native: boolean; initial?: string }>()
@@ -112,7 +112,55 @@ const inLoad = computed(
 const configured = computed(
   () => Object.values(statuses.value).filter((s) => s.state === 'ready').length,
 )
-const compatibleViews = computed(() => compatible.value?.byEntity[selected.value])
+const iecReference = ref<CatalogView[]>([])
+const referenceStatus = ref<'loading' | 'unavailable' | ''>('')
+const compatibleViews = computed(() => {
+  const views = compatible.value?.byEntity[selected.value]
+  return selected.value === 'standards' && views
+    ? withIec104Reference(views, iecReference.value)
+    : views
+})
+watch([contentReady, selected, () => props.native], async ([ready, id, native], _, onCleanup) => {
+  if (!ready || id !== 'standards' || native || iecReference.value.length) return
+  let cancelled = false
+  onCleanup(() => {
+    cancelled = true
+  })
+  referenceStatus.value = 'loading'
+  try {
+    const seed = await newConfig('2.1.0')
+    const dictionaries = [
+      ['meta_iec104_type', 'IEC 104 类型 · 发布参考'],
+      ['meta_iec104_cot', 'IEC 104 传送原因 · 发布参考'],
+    ] as const
+    const reference = await Promise.all(
+      dictionaries.map(async ([key, title]) => {
+        const first = await getTable(seed, key, '', '', 1)
+        const entries = [...first.data]
+        for (let page = 2; entries.length < first.total; page++) {
+          const next = await getTable(seed, key, '', '', page)
+          if (!next.data.length) break
+          entries.push(...next.data)
+        }
+        return {
+          key,
+          title,
+          reference: true as const,
+          rows: entries.map((row) => ({
+            name: String(row.code) + ' · ' + String(row.name),
+            detail: String(row.description),
+          })),
+        }
+      }),
+    )
+    if (!cancelled) {
+      iecReference.value = reference
+      referenceStatus.value = ''
+    }
+  } catch {
+    if (!cancelled) referenceStatus.value = 'unavailable'
+  }
+})
 function openNode(id: string) {
   if (!byId[id]) return
   selected.value = id
@@ -312,6 +360,7 @@ const statusText = (id: string) => {
         v-else-if="compatibleViews"
         :key="activeEntity.id"
         :views="compatibleViews"
+        :reference-status="selected === 'standards' ? referenceStatus : ''"
         :entity="activeEntity.id"
       />
     </template>
