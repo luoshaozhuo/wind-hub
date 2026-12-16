@@ -107,6 +107,8 @@ LEDGER: dict[str, tuple[str, ...]] = {
         "::test_commander_query_pages_match_cli_without_command_submission",
     ),
     "SINK-TC-01": (
+        "tests/sink_service/redis/test_redis_ttl.py"
+        "::test_unknown_requires_server_fence_before_next_sample",
         "tests/cross_module/test_sink_gateway_leases.py"
         "::test_independent_g1_watchdog_and_previous_process_lease",
         "tests/sink_service/redis/test_redis_ttl.py::test_redis_preserves_non_good_quality[bad]",
