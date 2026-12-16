@@ -1,7 +1,7 @@
 """D10 control scenarios: actual OEM issuance, physical DG execution and OEM feedback.
 
 Every configured phase is a separate real DCEMS request or model disturbance.
-The complete approved CTRL-01..06 matrix is mandatory; no silent omission.
+Only explicitly signed GRID measurement cases may report MEASURED without qualification.
 """
 
 from __future__ import annotations
@@ -157,6 +157,29 @@ def _grid_proof(
     raise AssertionError(f"No measured GRID response for {kind}")
 
 
+def _response_channels(case_id: str, phase: dict[str, Any]) -> list[dict[str, Any]]:
+    """方向比较使用指定响应点，其他点仍逐项核验。"""
+    rows = phase["measurements"]
+    if case_id != "CTRL-01" or (len(rows) == 1 and "response_point_id" not in phase):
+        return rows
+    point = phase.get("response_point_id")
+    matches = [
+        m
+        for m in rows
+        if m["source_point_id"] == point and m["dcems_device_id"] == phase["dcems_device_id"]
+    ]
+    assert point and len(matches) == 1, "BLOCKED: ambiguous P/Q response_point_id"
+    return [matches[0], *(m for m in rows if m is not matches[0])]
+
+
+def _require_farm_entry(phase: dict[str, Any]) -> None:
+    members = {m["dcems_device_id"] for m in phase["measurements"]}
+    entry = phase.get("dcems_device_id")
+    assert (
+        entry and entry not in members
+    ), "BLOCKED: single turbine command cannot prove farm dispatch"
+
+
 def _feedback(
     case: dict[str, Any],
     phase: dict[str, Any],
@@ -164,8 +187,9 @@ def _feedback(
     dcems: dict[str, Any],
     *,
     before_command: bool = False,
+    observations_path: Path | None = None,
 ) -> dict[str, Any]:
-    observations = phase["measurements"]
+    observations = _response_channels(case["id"], phase)
     assert isinstance(observations, list) and observations
     deadline = time.monotonic() + float(phase["feedback_timeout_s"])
     windows: list[dict[datetime, dict[str, Any]]] = [{} for _ in observations]
@@ -217,12 +241,18 @@ def _feedback(
                         "device_id": measurement["dcems_device_id"],
                         "point_id": measurement["dcems_point_id"],
                         "count": len(rows),
+                        "observed": [(row["time"].isoformat(), row["value"]) for row in rows],
                         "first_time": rows[0]["time"].isoformat(),
                         "last_time": rows[-1]["time"].isoformat(),
                         "first_value": rows[0]["value"],
                         "last_value": rows[-1]["value"],
                     }
                 )
+        if observations_path is not None:
+            observations_path.write_text(
+                json.dumps({"since": issued_at.isoformat(), "measurements": last}, indent=2),
+                encoding="utf-8",
+            )
         if matched:
             return {"measurements": last}
         time.sleep(1)
@@ -290,12 +320,60 @@ def _validate_phases(case: dict[str, Any]) -> None:
         assert all("total_bounds" in phase for phase in phases)
 
 
+def _measure_grid(
+    case: dict[str, Any], config: dict[str, Any], generation: str, path: Path
+) -> None:
+    """仅测量真实 GRID 扰动及独立功率反馈，不授予控制资格。"""
+    assert case["id"] in {"CTRL-05", "CTRL-06"}
+    generator = config["generator"]
+    phases: list[dict[str, Any]] = []
+    assert case["phases"]
+    with grpc.insecure_channel(generator["endpoint"]) as channel:
+        rpc = dg_rpc.DataGeneratorServiceStub(channel)
+        for phase in case["phases"]:
+            start = datetime.now(UTC)
+            ids = _disturbance(rpc, generation, phase["input_updates"], _inject_env(generator))
+            grid = _grid_proof(generator, generation, start, case, phase)
+            samples = _feedback(
+                case,
+                phase,
+                max(start, datetime.fromisoformat(grid["time"])),
+                config["dcems"],
+                before_command=True,
+            )
+            phases.append(
+                {
+                    "phase": phase["phase_kind"],
+                    "issued_at": start.isoformat(),
+                    "stimulus_request_ids": ids,
+                    "grid": grid,
+                    "feedback": samples,
+                }
+            )
+            path.write_text(
+                json.dumps(
+                    {
+                        "case": case["id"],
+                        "generation": generation,
+                        "status": "MEASURED"
+                        if len(phases) == len(case["phases"])
+                        else "INCOMPLETE",
+                        "qualified": False,
+                        "phases": phases,
+                    },
+                    indent=2,
+                ),
+                encoding="utf-8",
+            )
+
+
 @pytest.mark.parametrize("case_id", CONTROL_CASES)
 def test_oem_control_physical_response_and_recovery_matrix(
     live_e2e: dict[str, Any],
     evidence_dir: Path,
     running_generation: str,
     case_id: str,
+    request: pytest.FixtureRequest,
 ) -> None:
     cases = live_e2e["control_cases"]
     assert (
@@ -309,6 +387,17 @@ def test_oem_control_physical_response_and_recovery_matrix(
     for role in ("generator", "gateway_g2", "commander"):
         docker_inspect(live_e2e[role]["container"], live_e2e["business_project"])
     docker_inspect(dcems["db_container"], dcems["compose_project"])
+    mode = case.get("qualification_mode", "FORMAL")
+    assert mode in {"FORMAL", "MEASURED"}
+    if mode == "MEASURED":
+        assert case_id in {"CTRL-05", "CTRL-06"}
+        request.node.user_properties.append(("control_qualification", "MEASURED"))
+        _measure_grid(case, live_e2e, running_generation, evidence_dir / f"{case_id}-measured.json")
+        return
+    for phase in phases:
+        _response_channels(case_id, phase)
+        if case_id in {"CTRL-03", "CTRL-04"}:
+            _require_farm_entry(phase)
     session = _login(dcems)
     # Frozen design: the OEM control write enters on Gateway1 (plant control);
     # Gateway2 only appears later as the execution-side delivery to DG.
@@ -343,8 +432,10 @@ def test_oem_control_physical_response_and_recovery_matrix(
                     m["source_device_id"],
                     m["source_point_id"],
                 )
-                for m in phase["measurements"]
+                for m in _response_channels(case_id, phase)
             )
+            if case_id == "CTRL-01":
+                channels = channels[:1]
             if phase_index and channels not in baselines:
                 samples = _feedback(case, phase, datetime.now(UTC), dcems, before_command=True)[
                     "measurements"
@@ -412,7 +503,50 @@ def test_oem_control_physical_response_and_recovery_matrix(
                 )
                 assert applied.state == "APPLIED" and applied.effective_step > 0
 
-            measurement = _feedback(case, phase, issued_at, dcems)
+            (evidence_dir / f"{case_id}-{phase_index}-execution.json").write_text(
+                json.dumps(
+                    {
+                        "generation": running_generation,
+                        "issued_at": issued_at.isoformat(),
+                        "route": route,
+                        "receipt": _command_evidence(result),
+                        "effective_step": applied.effective_step,
+                    },
+                    indent=2,
+                ),
+                encoding="utf-8",
+            )
+            try:
+                measurement = _feedback(
+                    case,
+                    phase,
+                    issued_at,
+                    dcems,
+                    observations_path=evidence_dir / f"{case_id}-{phase_index}-feedback.json",
+                )
+            except AssertionError:
+                # 保留真实设定和输出轨迹，区分模型响应与 Vendor 回读差异。
+                points = {route} | {
+                    (m["source_device_id"], m["source_point_id"]) for m in phase["measurements"]
+                }
+                traces = []
+                for device, point in sorted(points):
+                    actual = _truth(
+                        {**generator, "device_id": device, "point_id": point},
+                        running_generation,
+                        issued_at,
+                    )
+                    traces.append(
+                        {
+                            "device": device,
+                            "point": point,
+                            "samples": [(r["time"].isoformat(), r["value"]) for r in actual],
+                        }
+                    )
+                (evidence_dir / f"{case_id}-{phase_index}-dg.json").write_text(
+                    json.dumps(traces), encoding="utf-8"
+                )
+                raise
             if case_id in {"CTRL-03", "CTRL-04"}:
                 total = sum(item["last_value"] for item in measurement["measurements"])
                 lower, upper = phase["total_bounds"]

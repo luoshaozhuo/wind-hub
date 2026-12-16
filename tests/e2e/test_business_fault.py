@@ -17,6 +17,7 @@ from tests.e2e.conftest import docker_inspect, require_token
 from tests.e2e.reconcile import reconcile_persisted
 from tests.e2e.test_full_chain_fault import (
     _drained,
+    _DrainWindow,
     _prefix_drained,
     _progress,
     _storage_stats,
@@ -135,15 +136,10 @@ def test_real_business_outage_does_not_make_stale_three_exit_data_new(
             assert stopped.accepted, stopped
 
     # 补充观察单独归档，不能将实时出口恢复外推为历史数据完整。
-    deadline = time.monotonic() + 120
+    drain_start = time.monotonic()
     frozen = _storage_stats(manifest["storage"])
     frozen_progress = _progress(frozen)
-    marks = _watermarks(frozen)
-    stable = (
-        bool(baseline)
-        and baseline.keys() == marks.keys()
-        and all(marks[k] >= v for k, v in baseline.items())
-    )
+    window = _DrainWindow(baseline, frozen, drain_start)
     truth = [
         row
         for row in _truth(source, started.generation_id, begun)
@@ -152,6 +148,8 @@ def test_real_business_outage_does_not_make_stale_three_exit_data_new(
     assert truth, "missing generator truth during business fault"
     while True:
         stats = _storage_stats(manifest["storage"])
+        window.observe(stats)
+        tail = _progress(stats)
         rows = _storage(
             manifest["storage"],
             injected_at - timedelta(seconds=2),
@@ -163,8 +161,8 @@ def test_real_business_outage_does_not_make_stale_three_exit_data_new(
             max_time_error_seconds=float(manifest["tolerance"]["storage_seconds"]),
             relative_value_error=float(manifest["tolerance"]["value_relative"]),
         )
-        drained = stable and _prefix_drained(stats, marks) and time.monotonic() <= deadline
-        if (drained and not match["missing"]) or time.monotonic() >= deadline:
+        drained = window.first is not None
+        if (drained and not match["missing"]) or time.monotonic() >= window.deadline:
             break
         time.sleep(2)
     (evidence_dir / f"{role}-persistence.json").write_text(
@@ -172,9 +170,11 @@ def test_real_business_outage_does_not_make_stale_three_exit_data_new(
             {
                 "generation_id": started.generation_id,
                 "frozen": frozen_progress,
-                "tail": _progress(stats),
+                "tail": tail,
                 "global_idle": _drained(stats),
                 "prefix_drained": drained,
+                "first_prefix_drain": window.first,
+                "tail_prefix_drained": _prefix_drained(stats, window.marks),
                 "source_durable_reconciliation": match,
             },
             indent=2,

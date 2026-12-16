@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import json
 import os
+import struct
 import subprocess
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from urllib.error import HTTPError
 
 import grpc
 import pytest
@@ -35,7 +37,7 @@ from tests.e2e.test_dcems_control import (
     running_generation,
 )
 from tests.e2e.test_recovery import _docker, _recover
-from tests.e2e.test_three_exit import _dcems, _sql
+from tests.e2e.test_three_exit import _dcems, _sql, _truth
 
 # running_generation 是跨模块 pytest fixture：导入即在本模块注册，供参数注入。
 __all__ = ["running_generation"]
@@ -47,6 +49,82 @@ pytestmark = [
     pytest.mark.docker,
     pytest.mark.slow,
 ]
+
+
+def _observer_rows(path: Path) -> list[dict[str, Any]]:
+    """只消费本次隔离运行目录内旁路观察器写完的 JSON 行。"""
+    assert path.is_file() and not path.is_symlink(), f"BLOCKED: missing {path.name}"
+    data = path.read_text(encoding="utf-8")
+    if not data.endswith("\n"):
+        data = data.rpartition("\n")[0]
+    return [json.loads(line) for line in data.splitlines() if line.strip()]
+
+
+def _fifo_order(records: list[dict[str, Any]], events: list[dict[str, Any]]) -> list[str]:
+    """以 Commander 受理时刻排序，逐条排除重复、交叠和执行倒序。"""
+    assert len(records) == 2 and len({r["request_id"] for r in records}) == 2
+    assert len({r["command_id"] for r in records}) == 2
+    assert len({(r["device_id"], r["point_id"]) for r in records}) == 1
+    ordered = []
+    for record in records:
+        rows = [e for e in events if e["command_id"] == record["command_id"]]
+        times = []
+        for state in ("ACCEPTED", "EXECUTING", "SUCCEEDED"):
+            hits = [e for e in rows if e["state"] == state]
+            assert len(hits) == 1, f"missing or repeated Commander {state}"
+            event = hits[0]
+            stamp = datetime.fromisoformat(event["occurred_at"])
+            assert stamp.tzinfo is not None
+            times.append(stamp)
+            if state == "ACCEPTED":
+                assert (
+                    event["request_id"] == record["request_id"] and event["caller_id"] == "gateway"
+                )
+                assert (event["device_id"], event["point_id"]) == (
+                    record["device_id"],
+                    record["point_id"],
+                )
+            if state == "SUCCEEDED":
+                assert event["outcome"] == "CONFIRMED_SUCCESS" and record["settled"]
+        assert times[0] <= times[1] <= times[2]
+        ordered.append((times, record))
+    ordered.sort(key=lambda item: item[0][0])
+    (first, left), (second, right) = ordered
+    assert first[0] < second[0], "BLOCKED: ambiguous admission order"
+    assert first[2] <= second[1], "overlapping or inverted execution"
+    assert 0 < left["effective_step"] < right["effective_step"], "invalid physical execution order"
+    return [left["command_id"], right["command_id"]]
+
+
+def _unchanged_target(
+    steps: list[tuple[int, datetime, float]], issued: datetime, recovered: datetime
+) -> None:
+    """故障前最后一步至观察结束必须连续，目标设定值不允许短暂变化。"""
+    before = [i for i, row in enumerate(steps) if row[1] < issued]
+    assert (
+        before and steps[-1][1] > recovered and any(issued <= row[1] < recovered for row in steps)
+    ), "BLOCKED: incomplete DG outage window"
+    start = before[-1]
+    for prior, current in zip(steps[start:-1], steps[start + 1 :], strict=True):
+        assert (
+            prior[0] + 1 == current[0] and prior[1] < current[1]
+        ), "BLOCKED: discontinuous DG execution"
+        assert prior[2] == current[2], "unexpected DG setpoint change during outage"
+
+
+def _paused_writes(
+    rows: list[dict[str, Any]], case: dict[str, Any], issued: datetime, resume: datetime
+) -> int:
+    """核对由目标 G1 专属观察器取得的 FC16 寄存器及浮点值。"""
+    words = struct.pack(">f", float(case["value"])).hex()
+    return sum(
+        1
+        for row in rows
+        if issued.timestamp() <= row["time"] < resume.timestamp()
+        and row["function"] == 16
+        and row["register"] == case["vendor_register"]
+        and row["words"].lower() == words
+    )
 
 
 def _write(dcems: dict[str, Any], token: str, point: str, value: float) -> dict[str, Any]:
@@ -116,6 +194,7 @@ def test_ctrl07_concurrent_dcems_issuance_obeys_fencing_and_identity(
 ) -> None:
     config = live_e2e
     case = config["control_safety"]["CTRL-07"]
+    assert "max_applied" not in case, "BLOCKED: obsolete CTRL-07 manifest"
     dcems = config["dcems"]
     gateway = config["gateway_g1"]
     for role in ("gateway_g1", "commander", "generator"):
@@ -206,14 +285,27 @@ def test_ctrl07_concurrent_dcems_issuance_obeys_fencing_and_identity(
     steps = [record["effective_step"] for record in records]
     evidence["same_execution_step"] = len(steps) != len(set(steps))
     proof.write_text(json.dumps(evidence, indent=2), encoding="utf-8")
-    assert len(applied_commands) <= int(
-        case["max_applied"]
-    ), "applied count exceeds manifest max_applied; inspect ingress and DG steps"
-    assert applied_commands, "both actual DCEMS commands failed without recovery"
+    assert len(requests) == len(attempts) == len(records) == 2, "two independent receipts required"
+    assert all(
+        result.request_id == identity and result.io_settled and result.state == "SUCCEEDED"
+        for identity, result in zip(requests, outcomes, strict=True)
+    )
+    event_path = evidence_dir / "events.jsonl"
+    # 独立审计进程可能稍晚才刷出末条结算记录。
+    deadline = time.monotonic() + 5
+    while True:
+        audit = _observer_rows(event_path) if event_path.exists() else []
+        settled_ids = {e["command_id"] for e in audit if e["state"] == "SUCCEEDED"}
+        if owners.keys() <= settled_ids:
+            break
+        assert time.monotonic() < deadline, "BLOCKED: missing Commander audit trail"
+        time.sleep(0.1)
+    evidence["fifo_commands"] = _fifo_order(records, audit)
+    proof.write_text(json.dumps(evidence, indent=2), encoding="utf-8")
     assert all(command.io_settled for command in applied_commands)
 
     assert not evidence["timeouts"], "incomplete DCEMS responses, see execution evidence"
-    assert len(requests) <= len(attempts), "unexpected additional ingress writes"
+    assert all(r is not None and str(r.get("code")) == "200" for r in responses)
     feedback = _actual_feedback(dcems, case["feedback"], issued_at)
     assert feedback, "no independent OEM physical feedback after arbitration"
     assert any(
@@ -293,6 +385,9 @@ def test_ctrl08_paused_gateway_cannot_apply_stale_oem_write(
 ) -> None:
     config = live_e2e
     case = config["control_safety"]["CTRL-08"]
+    assert (
+        type(case.get("vendor_register")) is int and 0 <= case["vendor_register"] <= 65535
+    ), "BLOCKED: missing scoped FC16 register"
     dcems = config["dcems"]
     gateway = config["gateway_g1"]
     container = gateway["container"]
@@ -314,6 +409,10 @@ def test_ctrl08_paused_gateway_cannot_apply_stale_oem_write(
         issued_at = datetime.now(UTC)
         try:
             response = _write(dcems, token, case["point"], float(case["value"]))
+        except HTTPError as exc:
+            if exc.code not in {502, 503, 504}:
+                raise
+            response = {"code": f"HTTP_{exc.code}"}
         except TimeoutError:
             # 不重发不确定写入，仍执行恢复后陈旧命令检查。
             response = None
@@ -348,6 +447,12 @@ def test_ctrl08_paused_gateway_cannot_apply_stale_oem_write(
                         else None,
                     }
                 )
+    trace = evidence_dir / "stamp.jsonl"
+    sent = (
+        _paused_writes(_observer_rows(trace), case, issued_at, resume_requested_at)
+        if trace.exists()
+        else 0
+    )
     (evidence_dir / "ctrl08-ingress.json").write_text(
         json.dumps(
             {
@@ -358,6 +463,7 @@ def test_ctrl08_paused_gateway_cannot_apply_stale_oem_write(
                 "target": route,
                 "recovered_at": recovered_at.isoformat(),
                 "history_retained": retained,
+                "vendor_writes_during_pause": sent,
                 "api_finished_at": api_finished_at.isoformat(),
                 "resume_requested_at": resume_requested_at.isoformat(),
                 "ingress_times": _ingress_times(
@@ -376,7 +482,20 @@ def test_ctrl08_paused_gateway_cannot_apply_stale_oem_write(
     assert not requests, f"post-outage write on the tested G1 target: {requests}"
     assert retained, "BLOCKED: incomplete G1 history after outage"
     assert _route(config, case["point"]) == route, "G1 route changed during outage"
-    assert response is not None and response.get("code") == "200", "DCEMS write not acknowledged"
+    assert sent > 0, "BLOCKED: no matching vendor write while paused"
+    generator = {**config["generator"], "device_id": route[0], "point_id": route[1]}
+    steps = sorted(
+        (row["sequence"], row["time"], row["value"])
+        for row in _truth(generator, running_generation, issued_at, with_sequence=True)
+    )
+    (evidence_dir / "ctrl08-steps.json").write_text(
+        json.dumps(steps, default=str), encoding="utf-8"
+    )
+    _unchanged_target(steps, issued_at, recovered_at)
+    if response is not None:
+        assert (
+            type(response.get("code")) in (int, str) and str(response["code"]).strip()
+        ), "missing DCEMS response code"
 
 
 def test_ctrl09_command_receipt_cannot_claim_unexecuted_physical_input(

@@ -419,6 +419,7 @@
             }
           ],
           "phase_kind": "p_positive",
+          "response_point_id": "REPLACE_WITH_MODEL_OUTPUT",
           "expected_direction": "BASELINE"
         },
         {
@@ -441,6 +442,7 @@
             }
           ],
           "phase_kind": "p_zero",
+          "response_point_id": "REPLACE_WITH_MODEL_OUTPUT",
           "expected_direction": "REPLACE_UP_OR_DOWN",
           "minimum_delta": "REPLACE_APPROVED_MIN_DELTA"
         },
@@ -464,6 +466,7 @@
             }
           ],
           "phase_kind": "q_negative",
+          "response_point_id": "REPLACE_WITH_MODEL_OUTPUT",
           "expected_direction": "REPLACE_UP_OR_DOWN",
           "minimum_delta": "REPLACE_APPROVED_MIN_DELTA"
         },
@@ -487,6 +490,7 @@
             }
           ],
           "phase_kind": "limit",
+          "response_point_id": "REPLACE_WITH_MODEL_OUTPUT",
           "expected_direction": "LIMITED",
           "maximum_delta": "REPLACE_APPROVED_LIMIT"
         }
@@ -1303,6 +1307,7 @@
     },
     "CTRL-05": {
       "id": "CTRL-05",
+      "qualification_mode": "FORMAL",
       "description": "PFR frequency deadband high low and recovery",
       "nominal_hz": 50.0,
       "deadband_hz": 0.05,
@@ -1455,6 +1460,7 @@
     },
     "CTRL-06": {
       "id": "CTRL-06",
+      "qualification_mode": "FORMAL",
       "description": "inertia ROCOF positive negative threshold recovery",
       "nominal_hz": 50.0,
       "threshold_hz_s": 0.5,
@@ -1631,7 +1637,6 @@
           "value": 250
         }
       ],
-      "max_applied": 1,
       "feedback": {
         "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
         "dcems_device_id": "REPLACE_ACTUAL_DEVICE",
@@ -1645,6 +1650,7 @@
     "CTRL-08": {
       "point": "REPLACE_CONTROL_POINT",
       "value": 450,
+      "vendor_register": "REPLACE_VERIFIED_G1_REGISTER",
       "outage_hold_seconds": 7,
       "stale_expiration_seconds": 30
     },

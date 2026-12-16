@@ -310,7 +310,9 @@ def test_gateway_event_pages_and_route(monkeypatch: pytest.MonkeyPatch) -> None:
         dc._verify_route(result, ("turbine", "q_set"))
 
 
-@pytest.mark.parametrize("scenario", ["unrelated", "target", "lost", "timeout"])
+@pytest.mark.parametrize(
+    "scenario", ["unrelated", "target", "lost", "timeout", "rejected", "unsent"]
+)
 def test_outage_observation_needs_continuous_scoped_history(
     scenario: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -325,9 +327,11 @@ def test_outage_observation_needs_continuous_scoped_history(
                 "point": "P",
                 "value": 50,
                 "outage_hold_seconds": 1,
+                "vendor_register": 41557,
                 "stale_expiration_seconds": 1,
             }
         },
+        "generator": {},
         "gateway_g1": {"container": "g", "gateway_id": "task"},
         "dcems": {},
         "business_project": "test",
@@ -350,9 +354,25 @@ def test_outage_observation_needs_continuous_scoped_history(
         event.timestamp.FromDatetime(datetime.now(UTC) + timedelta(seconds=1))
     after = writes if scenario == "lost" else [*writes, anchor]
     recover = Mock()
-    send = Mock(
-        return_value={"code": "200"}, side_effect=TimeoutError if scenario == "timeout" else None
-    )
+
+    def issue(*args: Any) -> dict[str, str]:
+        if scenario != "unsent":
+            (tmp_path / "stamp.jsonl").write_text(
+                json.dumps(
+                    {
+                        "time": datetime.now(UTC).timestamp(),
+                        "function": 16,
+                        "register": 41557,
+                        "words": "42480000",
+                    }
+                )
+                + "\n"
+            )
+        if scenario in {"timeout", "unsent"}:
+            raise TimeoutError
+        return {"code": "503" if scenario == "rejected" else "200"}
+
+    send = Mock(side_effect=issue)
     monkeypatch.setattr(safety, "_events", Mock(side_effect=[[anchor], after]))
     monkeypatch.setattr(safety, "_route", lambda *_: ("wtg", "p_set"))
     monkeypatch.setattr(safety, "_write", send)
@@ -362,14 +382,22 @@ def test_outage_observation_needs_continuous_scoped_history(
     monkeypatch.setattr(safety, "docker_inspect", lambda *_: {"State": {"Paused": True}})
     monkeypatch.setattr(safety.time, "sleep", lambda _: None)
     monkeypatch.setattr(safety, "_outage_results", Mock(return_value=[]))
+    monkeypatch.setattr(
+        safety,
+        "_truth",
+        lambda cfg, gen, since, **kwargs: [
+            {"sequence": i, "time": since + timedelta(seconds=i), "value": 100000}
+            for i in (-1, 0, 1)
+        ],
+    )
     check = safety.test_ctrl08_paused_gateway_cannot_apply_stale_oem_write
-    if scenario == "unrelated":
+    if scenario in {"unrelated", "timeout", "rejected"}:
         check(config, "generation", tmp_path)
     else:
         reason = {
             "target": "post-outage write",
             "lost": "incomplete G1 history",
-            "timeout": "not acknowledged",
+            "unsent": "no matching vendor write",
         }
         with pytest.raises(AssertionError, match=reason[scenario]):
             check(config, "generation", tmp_path)
@@ -682,3 +710,187 @@ def test_direction_uses_only_approved_phase_limit() -> None:
     for missing in (0, True, float("inf"), "REPLACE_APPROVED_MIN_DELTA", None):
         with pytest.raises(AssertionError, match="BLOCKED"):
             _response_limit({"expected_direction": "UP", "minimum_delta": missing})
+
+
+def test_first_prefix_drain_cannot_be_overwritten(monkeypatch: pytest.MonkeyPatch) -> None:
+    from contracts import storage_service_pb2 as storage
+    from tests.e2e import test_full_chain_fault as fault
+
+    clock = [0.0]
+    monkeypatch.setattr(fault.time, "monotonic", lambda: clock[0])
+    stats = storage.GetStorageStatsResponse()
+    p = stats.partitions.add(topic="t", partition=1, lag=4, last_confirmed_offset=-1)
+    window = fault._DrainWindow({("t", 1): 3}, stats, 0)
+    late = fault._DrainWindow({("t", 1): 3}, stats, 0)
+    unstable = fault._DrainWindow({("t", 1): 5}, stats, 0)
+    assert window.first is None
+    clock[0] = 120
+    p.committed_next_offset = 4
+    p.last_confirmed_offset = 3
+    window.observe(stats)
+    unstable.observe(stats)
+    assert unstable.first is None
+    clock[0] = 121
+    late.observe(stats)
+    assert late.first is None
+    p.block_reason = "fault"
+    window.observe(stats)
+    assert window.first["elapsed_s"] == 120
+    assert window.first["progress"]["partitions"][0]["block"] == ""
+    assert not fault._prefix_drained(stats, window.marks)
+
+
+def test_fifo_correlates_admission_execution_and_physical_order() -> None:
+    from tests.e2e.test_control_safety import _fifo_order
+
+    records = []
+    events = []
+    for index, command in enumerate(("z", "a")):
+        identity = {
+            "command_id": command,
+            "request_id": command + "-req",
+            "device_id": "wtg",
+            "point_id": "p",
+        }
+        records.append({**identity, "settled": True, "effective_step": index + 1})
+        for state, stamp in zip(
+            ("ACCEPTED", "EXECUTING", "SUCCEEDED"),
+            (index, 2 + index * 2, 3 + index * 2),
+            strict=True,
+        ):
+            events.append(
+                {
+                    **identity,
+                    "state": state,
+                    "caller_id": "gateway",
+                    "outcome": "CONFIRMED_SUCCESS",
+                    "occurred_at": f"2026-12-16T00:00:0{stamp}Z",
+                }
+            )
+    assert _fifo_order(records[::-1], events[::-1]) == ["z", "a"]
+    for invalid in [
+        events[:-1],
+        events + [events[0]],
+        [*events[:4], {**events[4], "occurred_at": events[1]["occurred_at"]}, events[5]],
+    ]:
+        with pytest.raises(AssertionError):
+            _fifo_order(records, invalid)
+    with pytest.raises(AssertionError, match="physical"):
+        _fifo_order([records[0], {**records[1], "effective_step": 1}], events)
+
+
+def test_wire_proof_excludes_wrong_target_value_and_late_write() -> None:
+    from tests.e2e.test_control_safety import _paused_writes
+
+    start = datetime.now(UTC)
+    end = start + timedelta(seconds=1)
+    row = {"function": 16, "register": 41557, "time": start.timestamp(), "words": "43e10000"}
+    case = {"vendor_register": 41557, "value": 450}
+    assert _paused_writes([row], case, start, end) == 1
+    for key, value in (
+        ("function", 3),
+        ("register", 41558),
+        ("time", end.timestamp()),
+        ("words", "00000000"),
+    ):
+        assert _paused_writes([{**row, key: value}], case, start, end) == 0
+
+
+def test_control_response_is_bound_to_identity_not_column_order() -> None:
+    from tests.e2e.test_control_matrix import _require_farm_entry, _response_channels
+
+    p = {"source_point_id": "P", "dcems_device_id": "one"}
+    q = {**p, "source_point_id": "Q"}
+    phase = {"dcems_device_id": "one", "measurements": [p, q], "response_point_id": "Q"}
+    assert _response_channels("CTRL-01", phase) == [q, p]
+    with pytest.raises(AssertionError, match="ambiguous"):
+        _response_channels("CTRL-01", {**phase, "measurements": [q, q]})
+    with pytest.raises(AssertionError, match="farm"):
+        _require_farm_entry(phase)
+    _require_farm_entry({**phase, "dcems_device_id": "plant"})
+
+
+def test_outage_rejects_transient_execution_and_recording_gap() -> None:
+    from tests.e2e.test_control_safety import _unchanged_target
+
+    start = datetime.now(UTC)
+    end = start + timedelta(seconds=2)
+    steps = [(i, start + timedelta(seconds=i), 100.0) for i in range(-1, 4)]
+    _unchanged_target(steps, start, end)
+    with pytest.raises(AssertionError, match="discontinuous"):
+        _unchanged_target(steps[:2] + steps[3:], start, end)
+    with pytest.raises(AssertionError, match="setpoint"):
+        _unchanged_target(steps[:2] + [(1, steps[2][1], 450.0)] + steps[3:], start, end)
+
+
+def test_grid_measurement_cannot_report_qualification(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from unittest.mock import MagicMock
+
+    from tests.e2e import test_control_matrix as matrix
+
+    monkeypatch.setattr(matrix.grpc, "insecure_channel", MagicMock())
+    monkeypatch.setattr(matrix, "_inject_env", lambda _: "TOKEN_ENV")
+    monkeypatch.setattr(matrix, "_disturbance", lambda *_: ["id"])
+    monkeypatch.setattr(
+        matrix,
+        "_grid_proof",
+        lambda *args: {"time": args[2].isoformat(), "hz": 50.2, "rocof_hz_s": 2},
+    )
+    monkeypatch.setattr(
+        matrix, "_feedback", lambda *args, **kwargs: {"measurements": [{"count": 5}]}
+    )
+    path = tmp_path / "measure.json"
+    case = {"id": "CTRL-05", "phases": [{"phase_kind": "high_frequency", "input_updates": [{}]}]}
+    config = {"generator": {"endpoint": "mock"}, "dcems": {}}
+    matrix._measure_grid(case, config, "gen", path)
+    result = json.loads(path.read_text())
+    assert result["status"] == "MEASURED" and result["qualified"] is False
+    with pytest.raises(AssertionError):
+        matrix._measure_grid({**case, "id": "CTRL-03"}, config, "gen", path)
+
+
+def test_physical_skew_does_not_mask_delivery_loss(tmp_path: Path) -> None:
+    from tests.e2e.reconcile import reconcile_fault_evidence
+
+    now = datetime.now(UTC)
+    stamp = now.isoformat()
+
+    def save(name: str, data: Any) -> None:
+        (tmp_path / name).write_text(json.dumps(data), encoding="utf-8")
+
+    def check() -> dict[str, Any]:
+        return reconcile_fault_evidence(
+            tmp_path, max_time_error_seconds=0.02, relative_value_error=0.005
+        )
+
+    save("summary.json", {"accepted": 1, "good": 1, "dg": 1, "case": "redis", "source": 1})
+    save(
+        "ids.json",
+        {"source": 1, "kafka": 1, "duplicates": 0, "identity_conflict": 0, "missing": []},
+    )
+    item = {
+        "sample_time": stamp,
+        "sample_id": "s",
+        "point_id": "p",
+        "quality": "good",
+        "value": 123.0,
+    }
+    target = {"batch": [stamp, [item], [0, 12, stamp, [item]]]}
+    save("target.json", target)
+    row = {"time": stamp, "device_id": "d", "point_id": "p", "quality": "GOOD", "value": 123.0}
+    rows = {
+        "dg": [{**row, "time": (now - timedelta(milliseconds=40)).isoformat()}],
+        "td": [row],
+        "rpc": [row],
+    }
+    save("rows.json", rows)
+    result = check()
+    assert result["dg_to_collector"]["matched"] == 0 and result["js_to_kafka"] == "PASS"
+    assert result["persistent_target"]["td"]["status"] == "PASS"
+    save("rows.json", {**rows, "td": []})
+    assert check()["persistent_target"]["td"]["status"] == "FAIL"
+    target["batch"][2][3] = [{**item, "sample_id": "changed"}]
+    save("target.json", target)
+    assert check()["js_to_kafka"] == "FAIL"

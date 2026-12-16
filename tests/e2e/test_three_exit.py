@@ -329,7 +329,9 @@ def _storage(config: dict[str, Any], since: datetime, until: datetime) -> list[d
     raise AssertionError("Storage pagination exceeded 1000 pages")
 
 
-def _truth(config: dict[str, Any], generation_id: str, since: datetime) -> list[dict[str, Any]]:
+def _truth(
+    config: dict[str, Any], generation_id: str, since: datetime, *, with_sequence: bool = False
+) -> list[dict[str, Any]]:
     root = Path(config["recording_dir"])
     assert root.is_dir() and not root.is_symlink(), root
     samples: list[dict[str, Any]] = []
@@ -360,6 +362,8 @@ def _truth(config: dict[str, Any], generation_id: str, since: datetime) -> list[
                         device_id=point["device_id"],
                         point_id=point["point_id"],
                     )
+                    if with_sequence:
+                        sample["sequence"] = record["sequence"]
                     if sample["time"] >= since - timedelta(seconds=2):
                         samples.append(sample)
     return samples

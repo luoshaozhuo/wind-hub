@@ -99,6 +99,37 @@ def _prefix_drained(
     return True
 
 
+class _DrainWindow:
+    """物理覆盖仍在等待时保留首次达标及其原始快照。"""
+
+    def __init__(
+        self,
+        baseline: dict[tuple[str, int], int],
+        frozen: storage.GetStorageStatsResponse,
+        started: float,
+    ) -> None:
+        self.started = started
+        self.deadline = started + 120
+        self.marks = _watermarks(frozen)
+        self.stable = (
+            bool(baseline)
+            and baseline.keys() == self.marks.keys()
+            and all(self.marks[k] >= v for k, v in baseline.items())
+        )
+        self.first: dict[str, Any] | None = None
+        self.observe(frozen)
+
+    def observe(self, stats: storage.GetStorageStatsResponse) -> None:
+        now = time.monotonic()
+        if (
+            self.first is None
+            and now <= self.deadline
+            and self.stable
+            and _prefix_drained(stats, self.marks)
+        ):
+            self.first = {"elapsed_s": now - self.started, "progress": _progress(stats)}
+
+
 def _drained(stats: storage.GetStorageStatsResponse) -> bool:
     return (
         bool(stats.partitions)
@@ -278,18 +309,14 @@ def test_fault_recovers_every_final_exit_without_replacing_source(
         threshold = float(config["recovery"]["min_source_persisted_fraction"][fault])
         assert 0 <= threshold <= 1
         # 空缓冲可能早于上游重放。固定故障窗口和分母，等待持久化追平。
-        deadline = time.monotonic() + 120
+        drain_start = time.monotonic()
         frozen = sample_progress()
         frozen_progress = _progress(frozen)
-        marks = _watermarks(frozen)
-        initial = _watermarks(baseline)
-        stable = (
-            bool(initial)
-            and marks.keys() == initial.keys()
-            and all(marks[k] >= v for k, v in initial.items())
-        )
+        window = _DrainWindow(_watermarks(baseline), frozen, drain_start)
         while True:
             after = sample_progress()
+            window.observe(after)
+            tail = _progress(after)
             durable = _storage(
                 storage_cfg,
                 injected_at - timedelta(seconds=2),
@@ -301,10 +328,10 @@ def test_fault_recovers_every_final_exit_without_replacing_source(
                 max_time_error_seconds=float(config["tolerance"]["storage_seconds"]),
                 relative_value_error=float(config["tolerance"]["value_relative"]),
             )
-            drained = stable and _prefix_drained(after, marks) and time.monotonic() <= deadline
+            drained = window.first is not None
             if (
                 drained and reconciliation["coverage_fraction"] >= threshold
-            ) or time.monotonic() >= deadline:
+            ) or time.monotonic() >= window.deadline:
                 break
             time.sleep(2)
         (evidence_dir / f"full-chain-fault-{fault}.json").write_text(
@@ -327,8 +354,10 @@ def test_fault_recovers_every_final_exit_without_replacing_source(
                     "baseline": baseline_progress,
                     "frozen": frozen_progress,
                     "prefix_drained": drained,
+                    "first_prefix_drain": window.first,
+                    "tail_prefix_drained": _prefix_drained(after, window.marks),
                     "global_idle": _drained(after),
-                    "tail": _progress(after),
+                    "tail": tail,
                     "buffer_rows": after.buffer_rows,
                     "partition_lag": sum(p.lag for p in after.partitions),
                     "source_durable_reconciliation": reconciliation,
