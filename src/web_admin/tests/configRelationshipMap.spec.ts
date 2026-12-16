@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { resolve } from 'node:path'
-import { entities, entityStatus, modelGroupName } from '../src/native-config/configMap'
+import { entities, entityBadge, entityStatus, modelGroupName } from '../src/native-config/configMap'
 import {
   editConfig,
   getConfigCounts,
@@ -83,6 +83,39 @@ describe('configuration relationship map', () => {
     expect(status('tables', {}).missing).toEqual([])
     expect(status('pointGroups', {}).missing).toEqual([])
     expect(status('devices', { dev_model: 1 }).missing).toEqual(['groups'])
+  })
+
+  it('distinguishes available built-in dictionaries, writable empty nodes and compatibility read-only nodes', () => {
+    const pick = (id: string) => entities.find((node) => node.id === id)!
+    const normal = {
+      native: true,
+      loading: false,
+      builtInReference: false,
+      compatibleReadOnly: false,
+    }
+    const units = pick('units')
+    const copied = entityStatus(units, { meta_quantity: 80, meta_unit: 269 })
+    const blank = entityStatus(units, {})
+    expect(entityBadge(units, copied, normal)).toBe('ready')
+    expect(entityBadge(units, blank, normal)).toBe('empty')
+    expect(
+      entityBadge(units, blank, {
+        ...normal,
+        native: false,
+        builtInReference: true,
+        compatibleReadOnly: true,
+      }),
+    ).toBe('builtin')
+    expect(blank.count).toBe(0)
+    expect(entityBadge(units, blank, { ...normal, native: false, compatibleReadOnly: true })).toBe(
+      'readonly',
+    )
+    const standards = pick('standards')
+    expect(entityBadge(standards, entityStatus(standards, { meta_datatype: 13 }), normal)).toBe(
+      'builtin',
+    )
+    const model = pick('models')
+    expect(entityBadge(model, entityStatus(model, {}), normal)).toBe('blocked')
   })
 
   it.each(['1.0.0', '2.1.0'] as const)(

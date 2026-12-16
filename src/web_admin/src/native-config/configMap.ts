@@ -4,6 +4,7 @@ export type Entity = {
   id: string
   title: string
   detail: string
+  diagramDetail?: string
   tables: readonly Table[]
   x: number
   y: number
@@ -15,6 +16,7 @@ export const entities: readonly Entity[] = [
     id: 'standards',
     title: '数据类型与 IEC 104',
     detail: '内置类型、协议原始类型与 IEC 104 字典',
+    diagramDetail: '原始类型与 IEC 104 字典',
     tables: ['meta_datatype', 'meta_protocol_datatype', 'meta_iec104_type', 'meta_iec104_cot'],
     x: 0,
     y: 8,
@@ -149,4 +151,30 @@ export const entityStatus = (node: Entity, totals: Record<string, number>) => {
     .filter(([, tables]) => tables.some((table) => !totals[table]))
     .map(([id]) => id)
   return { count, missing, state: count > 0 ? 'ready' : missing.length ? 'blocked' : 'empty' }
+}
+
+export const badgeText = {
+  ready: '已配置',
+  builtin: '内置字典',
+  empty: '未配置',
+  blocked: '缺少上游',
+  readonly: '只读',
+  loading: '读取中',
+} as const
+export function entityBadge(
+  node: Entity,
+  status: ReturnType<typeof entityStatus>,
+  options: {
+    native: boolean
+    loading: boolean
+    builtInReference: boolean
+    compatibleReadOnly: boolean
+  },
+): keyof typeof badgeText {
+  if (options.loading) return 'loading'
+  if (node.builtin && status.count) return 'builtin'
+  if (status.count) return 'ready'
+  if (options.builtInReference) return 'builtin'
+  if (node.builtin || options.compatibleReadOnly) return 'readonly'
+  return options.native && status.missing.length ? 'blocked' : 'empty'
 }

@@ -21,7 +21,8 @@ import NativeConfigTable from './NativeConfigTable.vue'
 import CompatibleCatalogPanel from './CompatibleCatalogPanel.vue'
 import { compatibleCatalog } from './compatibleCatalog'
 import { useDrawerContent } from '../composables/useDrawerContent'
-import { entities, entityStatus, links } from './configMap'
+import { badgeText, entities, entityBadge, entityStatus, links } from './configMap'
+import { releasePreset } from './releaseOriginal'
 import {
   getConfigCounts,
   readGraphDictionary,
@@ -124,32 +125,49 @@ const ariaLabels = {
   'controls.fitView.ariaLabel': '适应画布',
 }
 const edgeDefinitions = Object.fromEntries(links.map((link) => [link.from + ':' + link.to, link]))
-const drawEdges = computed<Edge[]>(() =>
-  links.map((link) => {
-    const id = link.from + ':' + link.to
-    const color =
-      statuses.value[link.from]?.state === 'ready'
-        ? 'var(--el-color-primary-light-3)'
-        : 'var(--el-border-color-darker)'
-    return {
-      id,
-      source: link.from,
-      target: link.to,
-      type: 'dependency',
-      sourceHandle: link.kind === 'automatic' ? 'down' : 'out',
-      targetHandle: link.kind === 'automatic' ? 'up' : 'in',
-      markerEnd: { type: MarkerType.ArrowClosed, color, width: 15, height: 15 },
-      style: { stroke: color, strokeWidth: 1.5, strokeDasharray: link.kind ? '5 4' : undefined },
-      selectable: false,
-      focusable: false,
-    }
-  }),
-)
+const drawEdges: Edge[] = links.map((link) => {
+  const id = link.from + ':' + link.to
+  const color = 'var(--el-text-color-placeholder)'
+  return {
+    id,
+    source: link.from,
+    target: link.to,
+    type: 'dependency',
+    sourceHandle: link.kind === 'automatic' ? 'down' : 'out',
+    targetHandle: link.kind === 'automatic' ? 'up' : 'in',
+    markerEnd: { type: MarkerType.ArrowClosed, color, width: 15, height: 15 },
+    style: { stroke: color, strokeWidth: 1.5, strokeDasharray: link.kind ? '5 4' : undefined },
+    selectable: false,
+    focusable: false,
+  }
+})
 const inLoad = computed(() => props.native && !scopeReady.value && !error.value)
-const configured = computed(
-  () => Object.values(statuses.value).filter((s) => s.state === 'ready').length,
-)
 const referenceStatus = ref<'loading' | 'unavailable' | ''>('')
+const readonlyCompatibility = new Set(['standards', 'units', 'sets', 'brokers', 'outputs'])
+const bundledCounts: Partial<Record<string, number>> = releasePreset.seed_rows
+const badges = computed(() =>
+  Object.fromEntries(
+    entities.map((node) => [
+      node.id,
+      entityBadge(node, statuses.value[node.id]!, {
+        native: props.native,
+        loading: inLoad.value,
+        builtInReference:
+          !props.native &&
+          ['standards', 'units'].includes(node.id) &&
+          referenceStatus.value !== 'unavailable' &&
+          node.tables.some(
+            (key) => compatible.value?.counts[key] === undefined && !!bundledCounts[key],
+          ),
+        compatibleReadOnly: !props.native && readonlyCompatibility.has(node.id),
+      }),
+    ]),
+  ),
+)
+const configured = computed(
+  () => Object.values(badges.value).filter((badge) => badge === 'ready').length,
+)
+const statusText = (id: string) => badgeText[badges.value[id] ?? 'loading']
 const compatibleViews = computed(() => compatible.value?.byEntity[selected.value])
 watch([contentReady, selected, () => props.native], async ([ready, id, native]) => {
   if (
@@ -232,17 +250,6 @@ function edgePath(edge: Parameters<typeof getSmoothStepPath>[0] & { id: string }
   }
   return getSmoothStepPath({ ...edge, borderRadius: 8, offset: 15 })[0]
 }
-const statusText = (id: string) => {
-  const status = statuses.value[id]
-  if (inLoad.value) return '读取中'
-  if (status?.count) return byId[id]?.builtin ? '系统内置' : '已配置'
-  if (!props.native && ['standards', 'units', 'sets', 'brokers', 'outputs'].includes(id)) {
-    const views = compatible.value?.byEntity[id]
-    if (views?.some((v) => v.source === 'current')) return '未配置'
-    return id === 'standards' || id === 'units' ? '可查内置字典' : '兼容视图'
-  }
-  return status?.missing.length && props.native ? '缺少上游' : '未配置'
-}
 </script>
 
 <template>
@@ -254,9 +261,11 @@ const statusText = (id: string) => {
           <h2 class="app-panel-title">配置关系图</h2>
         </div>
         <div class="map-legend" aria-label="图例">
-          <span><i class="dot ready-dot" />已配置 {{ configured }}/{{ entities.length }}</span>
-          <span><i class="dot empty-dot" />未配置</span>
-          <span><i class="dot blocked-dot" />缺少上游</span>
+          <span class="ready"><i class="dot" />已配置 {{ configured }}</span>
+          <span class="builtin"><i class="dot" />内置字典</span>
+          <span class="empty"><i class="dot" />未配置</span>
+          <span class="blocked"><i class="dot" />缺少上游</span>
+          <span class="readonly"><i class="dot" />只读</span>
         </div>
       </div>
     </template>
@@ -300,18 +309,22 @@ const statusText = (id: string) => {
           <button
             type="button"
             class="map-node nodrag nopan"
-            :class="[statuses[id]?.state ?? 'empty']"
+            :class="badges[id] ?? 'loading'"
             :aria-label="byId[id]?.title + '，' + statusText(id)"
             @click="openNode(id)"
           >
             <span class="node-heading"
               ><strong>{{ byId[id]?.title }}</strong>
-              <span v-if="statuses[id]?.count && !byId[id]?.builtin" class="node-count">{{
+              <span v-if="badges[id] === 'ready' && statuses[id]?.count" class="node-count">{{
                 statuses[id]?.count
               }}</span>
-              <el-icon v-else-if="statuses[id]?.count"><CircleCheck /></el-icon>
+              <el-icon v-else-if="badges[id] === 'builtin'" class="builtin-mark" aria-hidden="true"
+                ><CircleCheck
+              /></el-icon>
             </span>
-            <span class="node-detail">{{ byId[id]?.detail }}</span>
+            <span class="node-detail" :title="byId[id]?.detail">{{
+              byId[id]?.diagramDetail ?? byId[id]?.detail
+            }}</span>
             <span class="node-status"><i class="dot" />{{ statusText(id) }}</span>
           </button>
         </template>
@@ -424,18 +437,29 @@ const statusText = (id: string) => {
 .dot {
   width: 7px;
   height: 7px;
+  flex: 0 0 7px;
   border-radius: 50%;
   display: inline-block;
   background: currentColor;
 }
-.ready-dot {
-  color: var(--el-color-primary);
+.ready {
+  --graph-accent: var(--el-color-primary);
 }
-.empty-dot {
-  color: var(--el-text-color-placeholder);
+.builtin {
+  --graph-accent: var(--el-color-success);
 }
-.blocked-dot {
-  color: var(--el-color-warning);
+.empty {
+  --graph-accent: color-mix(in srgb, #8b5cc6 72%, var(--el-text-color-primary));
+}
+.blocked {
+  --graph-accent: var(--el-color-warning);
+}
+.readonly,
+.loading {
+  --graph-accent: var(--el-text-color-secondary);
+}
+.map-legend .dot {
+  color: var(--graph-accent);
 }
 .map-viewport {
   position: relative;
@@ -447,14 +471,16 @@ const statusText = (id: string) => {
     18px var(--el-fill-color-extra-light);
 }
 .map-node {
+  box-sizing: border-box;
   width: 185px;
   height: 92px;
+  overflow: hidden;
   text-align: left;
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 6px;
-  padding: 9px 13px;
+  gap: 4px;
+  padding: 8px 11px;
   font: inherit;
   background: var(--el-fill-color-light);
   border: 1px solid var(--el-border-color);
@@ -464,10 +490,10 @@ const statusText = (id: string) => {
   cursor: pointer;
   pointer-events: auto;
 }
-.map-node.ready {
-  background: var(--el-color-primary-light-9);
-  border-color: var(--el-color-primary-light-5);
-  border-left-color: var(--el-color-primary);
+.map-node:is(.ready, .builtin, .empty, .blocked) {
+  background: color-mix(in srgb, var(--graph-accent) 8%, var(--el-bg-color));
+  border-color: color-mix(in srgb, var(--graph-accent) 34%, var(--el-border-color));
+  border-left-color: var(--graph-accent);
   color: var(--el-text-color-primary);
 }
 .map-node:hover,
@@ -477,11 +503,27 @@ const statusText = (id: string) => {
 }
 .node-heading {
   width: 100%;
+  min-width: 0;
   justify-content: space-between;
-  gap: 6px;
+  gap: 5px;
   font-size: 16px;
+  line-height: 1.15;
+}
+.node-heading strong {
+  min-width: 0;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.builtin-mark {
+  color: var(--graph-accent);
+  flex: none;
 }
 .node-count {
+  flex: none;
   font-size: 12px;
   border-radius: 10px;
   padding: 1px 7px;
@@ -491,16 +533,15 @@ const statusText = (id: string) => {
 .node-detail {
   font-size: 12px;
   color: var(--el-text-color-secondary);
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 .node-status {
+  color: var(--graph-accent);
   font-size: 11px;
-}
-.ready .node-status {
-  color: var(--el-color-primary);
-}
-.blocked .node-status {
-  color: var(--el-color-warning);
 }
 .map-handle {
   opacity: 0;
